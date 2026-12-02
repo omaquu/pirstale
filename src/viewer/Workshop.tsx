@@ -1,7 +1,22 @@
-import { heroTraits,starterHero,tiers } from '../cards/heroes.mjs'
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
+import { heroTraits, starterHero, tiers } from '../cards/heroes.mjs'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from 'react'
 import { artPath, assembleCard, elements, type PracticeHit, type PracticeTable, type RaidRound } from '../cards/card'
-import { backgrounds, finishes, freshCondition, maxUses, collection, practiceMaxHealth, rarity, readDraft, starterCollection, starterDraft, weaponCards, type Draft, type Slot } from '../cards/equipment.mjs'
+import {
+  backgrounds,
+  cardStats,
+  collection,
+  finishes,
+  freshCondition,
+  maxUses,
+  practiceMaxHealth,
+  rarity,
+  readDraft,
+  starterCollection,
+  starterDraft,
+  weaponCards,
+  type Draft,
+  type Slot,
+} from '../cards/equipment.mjs'
 import { subscribeTable, tableUrl } from '../cards/practice'
 import { HeroCard } from './HeroCard'
 import { stockBackground } from '../cards/stock'
@@ -9,23 +24,56 @@ import { DamageNumber } from '../cards/DamageNumber'
 import { PracticeEffect } from './PracticeEffect'
 import './workshop.css'
 
+const HeroPreview3D = lazy(() => import('./HeroPreview3D'))
+
 const storageKey = 'card-raid.workshop.v3'
-const labels: Record<Slot | 'weapon', string> = { tail:'Häntä', wings: 'Siivet', clothing: 'Asu', ears: 'Korvat', glasses: 'Lasit', weapon: 'Asekortti' }
+const labels: Record<Slot | 'weapon', string> = { tail: 'Häntä', wings: 'Siivet', clothing: 'Asu', ears: 'Korvat', glasses: 'Lasit', weapon: 'Asekortti' }
 type Item = (typeof collection)[number] | (typeof weaponCards)[number]
-type Save = { draft: Draft; copies: Record<string, number>; profile: string; pendingHero?:string; pendingPack?: string; generation?: number }
+type Save = { draft: Draft; copies: Record<string, number>; profile: string; pendingHero?: string; pendingPack?: string; generation?: number }
+
+type StatDelta = { key: string; label: string; value: number; diff: number; suffix?: string }
+
+function draftWithItem(draft: Draft, item: Item): Draft {
+  return item.slot === 'weapon'
+    ? { ...draft, weapon: item.id }
+    : { ...draft, parts: { ...draft.parts, [item.slot]: item.id } }
+}
+
+function statDeltas(currentDraft: Draft, hoveredItem: Item | null): { list: StatDelta[]; roleChange?: string; elementChange?: string } {
+  const base = cardStats(currentDraft)
+  const next = hoveredItem ? cardStats(draftWithItem(currentDraft, hoveredItem)) : base
+  const list: StatDelta[] = [
+    { key: 'attack', label: 'Hyökkäys', value: base.attack, diff: next.attack - base.attack },
+    { key: 'shield', label: 'Suoja', value: base.shield, diff: next.shield - base.shield },
+    { key: 'vitality', label: 'HP', value: base.vitality, diff: next.vitality - base.vitality },
+    { key: 'speed', label: 'Nopeus', value: base.speed, diff: next.speed - base.speed },
+    { key: 'critical', label: 'Kritti', value: base.critical, diff: next.critical - base.critical, suffix: '%' },
+    { key: 'heal', label: 'Parannus', value: base.heal, diff: next.heal - base.heal },
+  ]
+  const roleChange = next.role !== base.role ? next.role : undefined
+  const elementChange = next.element !== base.element ? elements[next.element]?.label : undefined
+  return { list, roleChange, elementChange }
+}
 
 function persist(save: Save) {
-  try { localStorage.setItem(storageKey, JSON.stringify(save)) } catch { /* Continue with the current session. */ }
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(save))
+  } catch {
+    /* Continue with the current session. */
+  }
 }
 
 function loadCollection(): Save {
-  const starting: Save = { draft: starterDraft, profile: crypto.randomUUID(),
-    copies: Object.fromEntries(starterCollection.map((id) => [id, 1])) }
+  const starting: Save = {
+    draft: starterDraft,
+    profile: crypto.randomUUID(),
+    copies: Object.fromEntries(starterCollection.map((id) => [id, 1])),
+  }
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey) ?? 'null')
     const previous = JSON.parse(localStorage.getItem('card-raid.workshop.v2') ?? 'null')
-    const draft = readDraft(saved?.draft ?? previous?.draft ?? JSON.parse(localStorage.getItem('card-raid.workshop.v1') ?? 'null'))
-      ?? starterDraft
+    const draft =
+      readDraft(saved?.draft ?? previous?.draft ?? JSON.parse(localStorage.getItem('card-raid.workshop.v1') ?? 'null')) ?? starterDraft
     const equipped = Object.values(draft.parts)
     if (saved?.copies && typeof saved.profile === 'string') return { ...saved, draft }
     const owned = Array.isArray(previous?.owned) ? previous.owned : starterCollection
@@ -45,35 +93,154 @@ function ItemArt({ item }: { item: Item }) {
 
 function ItemFace({ item }: { item: Item }) {
   const grade = rarity(item.id)
-  return <>
-    <span className="card-type">{labels[item.slot]} <span>{elements[item.element].label}</span></span>
-    <strong className="item-name">{item.label}</strong>
-    <span className="item-art"><ItemArt item={item} /></span>
-    <span className="item-stats"><span>Hyökk. +{item.attack}</span><span>Suoja +{item.shield}</span></span>
-    {item.slot === 'weapon'
-      ? <span className="item-role">{item.role}{item.heal > 0 ? ` · Parannus +${item.heal}` : item.critical > 0 ? ` · Kriittinen +${item.critical}%` : ''}</span>
-      : grade !== 'regular' && <span className="item-role">{grade === 'unique' ? 'Uniikki' : 'Legendaarinen'}</span>}
-  </>
+  return (
+    <>
+      <span className="card-type">
+        {labels[item.slot]} <span>{elements[item.element].label}</span>
+      </span>
+      <strong className="item-name">{item.label}</strong>
+      <span className="item-art">
+        <ItemArt item={item} />
+      </span>
+      <span className="item-stats">
+        <span>Hyökk. +{item.attack}</span>
+        <span>Suoja +{item.shield}</span>
+      </span>
+      {item.slot === 'weapon' ? (
+        <span className="item-role">
+          {item.role}
+          {item.heal > 0 ? ` · Parannus +${item.heal}` : item.critical > 0 ? ` · Kriittinen +${item.critical}%` : ''}
+        </span>
+      ) : (
+        grade !== 'regular' && <span className="item-role">{grade === 'unique' ? 'Uniikki' : 'Legendaarinen'}</span>
+      )}
+    </>
+  )
 }
 
-function ItemCard({ item, equipped, count, fresh, busy, onEquip }: {
-  item: Item; equipped: boolean; count: number; fresh: boolean; busy: boolean; onEquip: (event: MouseEvent<HTMLButtonElement>, item: Item) => void
+function ItemCard({
+  item,
+  draft,
+  equipped,
+  count,
+  fresh,
+  busy,
+  onEquip,
+  onHover,
+}: {
+  item: Item
+  draft: Draft
+  equipped: boolean
+  count: number
+  fresh: boolean
+  busy: boolean
+  onEquip: (event: MouseEvent<HTMLButtonElement>, item: Item) => void
+  onHover: (item: Item | null) => void
 }) {
   const grade = rarity(item.id)
+  const [hovered, setHovered] = useState(false)
+  const motion = useRef({ x: 0, y: 0, frame: 0 })
+  const btnRef = useRef<HTMLButtonElement>(null)
+
+  useEffect(() => () => cancelAnimationFrame(motion.current.frame), [])
+
+  const delta = useMemo(() => (hovered ? statDeltas(draft, item) : null), [hovered, draft, item])
+  const changed = delta?.list.filter((d) => d.diff !== 0) ?? []
+
+  function paintTilt(dx: number, dy: number) {
+    motion.current.x = dx
+    motion.current.y = dy
+    const el = btnRef.current
+    if (!el) return
+    el.style.setProperty('--tilt-x', `${-dy * 15}deg`)
+    el.style.setProperty('--tilt-y', `${dx * 20}deg`)
+    el.style.setProperty('--pan-x', `${dx * 10}px`)
+    el.style.setProperty('--pan-y', `${dy * 8}px`)
+    if (grade !== 'regular') {
+      el.style.setProperty('--stock', stockBackground(grade, dx * 2))
+    }
+  }
+
+  function handleMove(event: PointerEvent<HTMLButtonElement>) {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    cancelAnimationFrame(motion.current.frame)
+    const rect = event.currentTarget.getBoundingClientRect()
+    const dx = (event.clientX - rect.left) / rect.width - 0.5
+    const dy = (event.clientY - rect.top) / rect.height - 0.5
+    paintTilt(dx, dy)
+  }
+
+  function handleLeave() {
+    setHovered(false)
+    onHover(null)
+    const m = motion.current
+    cancelAnimationFrame(m.frame)
+    const { x, y } = m
+    const start = performance.now()
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+    function step(now: number) {
+      const t = reduced ? 1 : Math.min(1, (now - start) / 480)
+      const w = (1 - t) ** 3
+      paintTilt(x * w, y * w)
+      if (t < 1) m.frame = requestAnimationFrame(step)
+      else if (btnRef.current) btnRef.current.style.setProperty('--stock', stockBackground(grade))
+    }
+    m.frame = requestAnimationFrame(step)
+  }
+
   return (
-    <button className={`collectible item-card${fresh ? ' fresh-card' : ''}`}
-      data-grade={grade} style={{ '--element': finishes[grade].color, '--stock': stockBackground(grade) } as CSSProperties} aria-pressed={equipped}
-      onPointerMove={event => {
-        if (grade === 'regular' || matchMedia('(prefers-reduced-motion: reduce)').matches) return
-        const rect = event.currentTarget.getBoundingClientRect()
-        event.currentTarget.style.setProperty('--stock', stockBackground(grade, 2 * (event.clientX - rect.left) / rect.width - 1))
-      }}
-      onPointerLeave={event => event.currentTarget.style.setProperty('--stock', stockBackground(grade))}
-      disabled={busy || equipped} onClick={(event) => onEquip(event, item)}>
-      <ItemFace item={item} />
-      <span className="item-state">{equipped ? 'Kiinnitetty' : item.slot === 'weapon' ? 'Valitse ase' : 'Kiinnitä'}
-        {item.slot !== 'weapon' && <span>{count} käyttöä</span>}</span>
-    </button>
+    <div className="item-card-wrap">
+      <button
+        ref={btnRef}
+        className={`collectible item-card${fresh ? ' fresh-card' : ''}`}
+        data-grade={grade}
+        style={{ '--element': finishes[grade].color, '--stock': stockBackground(grade) } as CSSProperties}
+        aria-pressed={equipped}
+        onPointerEnter={() => {
+          setHovered(true)
+          onHover(item)
+        }}
+        onPointerMove={handleMove}
+        onPointerLeave={handleLeave}
+        onFocus={() => {
+          setHovered(true)
+          onHover(item)
+        }}
+        onBlur={handleLeave}
+        disabled={busy || equipped}
+        onClick={(event) => onEquip(event, item)}
+      >
+        <ItemFace item={item} />
+        <span className="item-state">
+          {equipped ? 'Kiinnitetty' : item.slot === 'weapon' ? 'Valitse ase' : 'Kiinnitä'}
+          {item.slot !== 'weapon' && <span>{count} käyttöä</span>}
+        </span>
+      </button>
+      {hovered && (
+        <div className="item-hover-tip" role="tooltip">
+          <strong>{equipped ? 'Jo kiinnitetty' : `Kiinnitys: ${item.label}`}</strong>
+          {changed.length > 0 ? (
+            <div className="tip-deltas">
+              {changed.map((d) => (
+                <span key={d.key} className={d.diff > 0 ? 'pos' : 'neg'}>
+                  {d.label} {d.diff > 0 ? '+' : ''}
+                  {d.diff}
+                  {d.suffix ?? ''}
+                </span>
+              ))}
+            </div>
+          ) : (
+            <span className="tip-same">
+              Hyökk. +{item.attack} · Suoja +{item.shield}
+              {item.slot === 'weapon' && item.critical > 0 ? ` · Kritti +${item.critical}%` : ''}
+              {item.slot === 'weapon' && item.heal > 0 ? ` · Parannus +${item.heal}` : ''}
+            </span>
+          )}
+          {delta?.roleChange && <span className="tip-meta">Rooli → {delta.roleChange}</span>}
+          {delta?.elementChange && <span className="tip-meta">Elementti → {delta.elementChange}</span>}
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -88,11 +255,12 @@ export default function Workshop() {
   const [loot, setLoot] = useState<Item[]>([])
   const [fusion, setFusion] = useState(0)
   const [flight, setFlight] = useState<{ item: Item; style: CSSProperties } | null>(null)
+  const [hoveredItem, setHoveredItem] = useState<Item | null>(null)
   const [health, setHealth] = useState(practiceMaxHealth)
   const [hit, setHit] = useState<PracticeHit | null>(null)
-  const [heroes,setHeroes]=useState<NonNullable<PracticeTable['heroes']>>([])
-  const [characterPacks,setCharacterPacks]=useState(0)
-  const heroInfo=draft.hero??starterHero
+  const [heroes, setHeroes] = useState<NonNullable<PracticeTable['heroes']>>([])
+  const [characterPacks, setCharacterPacks] = useState(0)
+  const heroInfo = draft.hero ?? starterHero
   const [packs, setPacks] = useState<number>()
   const [round, setRound] = useState<RaidRound>()
   const [connected, setConnected] = useState(false)
@@ -100,6 +268,8 @@ export default function Workshop() {
   const timers = useRef(new Set<number>())
   const [condition, setCondition] = useState<typeof freshCondition>()
   const card = useMemo(() => assembleCard(draft, condition), [draft, condition])
+  const previewDraft = useMemo(() => (hoveredItem ? draftWithItem(draft, hoveredItem) : draft), [draft, hoveredItem])
+  const statDiff = useMemo(() => statDeltas(draft, hoveredItem), [draft, hoveredItem])
   const retired = condition?.fallen || card.condition.uses === 0
   const available = collection.filter((item) => copies[item.id] > 0 || draft.parts[item.slot] === item.id)
   const busy = animating || sending || opening || flight !== null
@@ -129,15 +299,21 @@ export default function Workshop() {
     const controller = new AbortController()
     fetch(`${tableUrl}?profile=${profile}`, { signal: controller.signal })
       .then((response) => response.json())
-      .then((state: PracticeTable) => { if (!controller.signal.aborted && state.ownCondition) {
-        setPacks(state.packs)
-        if(state.heroes) setHeroes(state.heroes)
-        setCharacterPacks(state.characterPacks??0)
-        if(state.active && (state.active!==(draft.hero?.id??'starter') || state.ownCondition.generation!==(save.generation??1)) && state.ownDraft){
-          setSave(current=>({...current,draft:state.ownDraft!,generation:state.ownCondition!.generation}))
-          setCondition(state.ownCondition)
-        } else restoreCondition(state.ownCondition)
-      } })
+      .then((state: PracticeTable) => {
+        if (!controller.signal.aborted && state.ownCondition) {
+          setPacks(state.packs)
+          if (state.heroes) setHeroes(state.heroes)
+          setCharacterPacks(state.characterPacks ?? 0)
+          if (
+            state.active &&
+            (state.active !== (draft.hero?.id ?? 'starter') || state.ownCondition.generation !== (save.generation ?? 1)) &&
+            state.ownDraft
+          ) {
+            setSave((current) => ({ ...current, draft: state.ownDraft!, generation: state.ownCondition!.generation }))
+            setCondition(state.ownCondition)
+          } else restoreCondition(state.ownCondition)
+        }
+      })
       .catch(() => {})
     return () => controller.abort()
   }, [connected, profile])
@@ -147,18 +323,30 @@ export default function Workshop() {
     if (!connected || !payload || !condition) return
     const controller = new AbortController()
     const delay = window.setTimeout(() => {
-      fetch(tableUrl, { method: 'PUT', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...payload, profile, generation: condition.generation }), signal: controller.signal }).catch(() => {})
+      fetch(tableUrl, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...payload, profile, generation: condition.generation }),
+        signal: controller.signal,
+      }).catch(() => {})
     }, 140)
-    return () => { clearTimeout(delay); controller.abort() }
+    return () => {
+      clearTimeout(delay)
+      controller.abort()
+    }
   }, [connected, draft, profile, condition])
 
   function restoreCondition(next: typeof freshCondition) {
     setCondition(next)
-    setSave(current => (current.generation ?? 1) === next.generation ? current : {
-      ...current, generation: next.generation,
-      draft: { ...starterDraft, player: current.draft.player, background: current.draft.background },
-    })
+    setSave((current) =>
+      (current.generation ?? 1) === next.generation
+        ? current
+        : {
+            ...current,
+            generation: next.generation,
+            draft: { ...starterDraft, player: current.draft.player, background: current.draft.background },
+          },
+    )
   }
 
   async function syncProfile() {
@@ -170,38 +358,63 @@ export default function Workshop() {
     setPacks(state.packs)
   }
 
-  useEffect(()=>{
-    if(!connected || !open)return
-    let cancelled=false
-    async function attend(){
-      if(document.visibilityState!=='visible')return
-      try{
-        const response=await fetch(tableUrl+'?attendance=1',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({profile})})
-        if(response.ok){const data:PracticeTable=await response.json();if(!cancelled)setCharacterPacks(data.characterPacks??0)}
-      }catch{ /* The next visible heartbeat retries. */ }
+  useEffect(() => {
+    if (!connected || !open) return
+    let cancelled = false
+    async function attend() {
+      if (document.visibilityState !== 'visible') return
+      try {
+        const response = await fetch(tableUrl + '?attendance=1', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ profile }),
+        })
+        if (response.ok) {
+          const data: PracticeTable = await response.json()
+          if (!cancelled) setCharacterPacks(data.characterPacks ?? 0)
+        }
+      } catch {
+        /* The next visible heartbeat retries. */
+      }
     }
     void attend()
-    const timer=setInterval(attend,30000)
-    document.addEventListener('visibilitychange',attend)
-    return ()=>{cancelled=true;clearInterval(timer);document.removeEventListener('visibilitychange',attend)}
-  },[connected,open,profile])
+    const timer = setInterval(attend, 30000)
+    document.addEventListener('visibilitychange', attend)
+    return () => {
+      cancelled = true
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', attend)
+    }
+  }, [connected, open, profile])
 
-  async function characterAction(target?:string){
-    if(busy||!condition)return
+  async function characterAction(target?: string) {
+    if (busy || !condition) return
     setSending(true)
-    try{
-      const action=save.pendingHero??crypto.randomUUID()
-      if(!target){const next={...save,pendingHero:action};persist(next);setSave(next)}
-      const state=await send({...draft,profile,action,active:heroInfo.id,select:target,generation:condition.generation},target?'?select=1':'?character=1')
-      if(!state.heroes||!state.ownCondition||!state.ownDraft)throw new Error('Missing character')
-      setHeroes(state.heroes);setCharacterPacks(state.characterPacks??0)
-      if(target){
-        setCondition(state.ownCondition);setHit(null)
-        setSave(current=>({...current,draft:{...state.ownDraft!,player:draft.player},generation:state.ownCondition!.generation}))
-      }else setSave(current=>({...current,pendingHero:undefined}))
-      setStatus(target?'Hahmokortti vaihdettu.':('Pakasta löytyi '+state.characterLoot?.name+' · '+tiers[state.characterLoot?.tier??0].label))
-    }catch{setStatus('Hahmokortin päivitys keskeytyi. Tarkista yhteys ja yritä uudelleen.')}
-    finally{setSending(false)}
+    try {
+      const action = save.pendingHero ?? crypto.randomUUID()
+      if (!target) {
+        const next = { ...save, pendingHero: action }
+        persist(next)
+        setSave(next)
+      }
+      const state = await send(
+        { ...draft, profile, action, active: heroInfo.id, select: target, generation: condition.generation },
+        target ? '?select=1' : '?character=1',
+      )
+      if (!state.heroes || !state.ownCondition || !state.ownDraft) throw new Error('Missing character')
+      setHeroes(state.heroes)
+      setCharacterPacks(state.characterPacks ?? 0)
+      if (target) {
+        setCondition(state.ownCondition)
+        setHit(null)
+        setSave((current) => ({ ...current, draft: { ...state.ownDraft!, player: draft.player }, generation: state.ownCondition!.generation }))
+      } else setSave((current) => ({ ...current, pendingHero: undefined }))
+      setStatus(target ? 'Hahmokortti vaihdettu.' : 'Pakasta löytyi ' + state.characterLoot?.name + ' · ' + tiers[state.characterLoot?.tier ?? 0].label)
+    } catch {
+      setStatus('Hahmokortin päivitys keskeytyi. Tarkista yhteys ja yritä uudelleen.')
+    } finally {
+      setSending(false)
+    }
   }
 
   function afterAnimation(callback: () => void, duration: number) {
@@ -218,20 +431,29 @@ export default function Workshop() {
     const start = event.currentTarget.getBoundingClientRect()
     const end = hero.current.getBoundingClientRect()
     setLoot([])
-    setFlight({ item, style: {
-      '--x': `${start.left + start.width / 2}px`, '--y': `${start.top + start.height / 2}px`,
-      '--dx': `${end.left + end.width / 2 - start.left - start.width / 2}px`,
-      '--dy': `${end.top + end.height / 2 - start.top - start.height / 2}px`,
-      '--element': finishes[rarity(item.id)].color, '--stock': stockBackground(rarity(item.id)),
-    } as CSSProperties })
+    setHoveredItem(null)
+    setFlight({
+      item,
+      style: {
+        '--x': `${start.left + start.width / 2}px`,
+        '--y': `${start.top + start.height / 2}px`,
+        '--dx': `${end.left + end.width / 2 - start.left - start.width / 2}px`,
+        '--dy': `${end.top + end.height / 2 - start.top - start.height / 2}px`,
+        '--element': finishes[rarity(item.id)].color,
+        '--stock': stockBackground(rarity(item.id)),
+      } as CSSProperties,
+    })
     afterAnimation(() => {
       hero.current?.scrollIntoView({ block: 'nearest', behavior: 'instant' })
-      setSave((current) => item.slot === 'weapon'
-        ? { ...current, draft: { ...current.draft, weapon: item.id } }
-        : { ...current,
-          copies: { ...current.copies, [item.id]: current.copies[item.id] - 1 },
-          draft: { ...current.draft, parts: { ...current.draft.parts, [item.slot]: item.id } },
-        })
+      setSave((current) =>
+        item.slot === 'weapon'
+          ? { ...current, draft: { ...current.draft, weapon: item.id } }
+          : {
+              ...current,
+              copies: { ...current.copies, [item.id]: current.copies[item.id] - 1 },
+              draft: { ...current.draft, parts: { ...current.draft.parts, [item.slot]: item.id } },
+            },
+      )
       setFlight(null)
       setFusion((value) => value + 1)
       setStatus(`${item.label} kiinnitetty korttiin ${card.name}.`)
@@ -255,9 +477,9 @@ export default function Workshop() {
       const drawn = collection.filter(({ id }) => state.loot?.includes(id))
       afterAnimation(() => {
         setSave((current) => {
-          const copies = { ...current.copies }
-          for (const { id } of drawn) copies[id] = (copies[id] ?? 0) + 1
-          const updated = { ...current, pendingPack: undefined, copies }
+          const nextCopies = { ...current.copies }
+          for (const { id } of drawn) nextCopies[id] = (nextCopies[id] ?? 0) + 1
+          const updated = { ...current, pendingPack: undefined, copies: nextCopies }
           persist(updated)
           return updated
         })
@@ -330,7 +552,10 @@ export default function Workshop() {
     setSending(true)
     setStatus('')
     try {
-      if (retired && heroInfo.id!=='starter'){await characterAction('starter');return}
+      if (retired && heroInfo.id !== 'starter') {
+        await characterAction('starter')
+        return
+      }
       if (retired) {
         const next = await send({ ...payload, profile, generation: condition.generation }, '?new=1')
         restoreCondition(next.condition)
@@ -338,18 +563,22 @@ export default function Workshop() {
         setStatus('Uusi Nyx on valmis varustettavaksi.')
         return
       }
-      const { hit: result, packs } = await send({ ...payload, profile, generation: condition.generation, spent: condition.spent })
+      const { hit: result, packs: nextPacks } = await send({ ...payload, profile, generation: condition.generation, spent: condition.spent })
       if (!result) throw new Error('Missing result')
       setCondition(result.condition)
       setHit(result)
       setAnimating(true)
       afterAnimation(() => setAnimating(false), result.critical ? 2160 : 1990)
       setHealth(result.health)
-      setPacks(packs)
+      setPacks(nextPacks)
       const impact = result.critical ? 'Kriittinen osuma' : 'Osuma'
-      const rest = result.health === 0 ? ' Vartija kukistui ja ansaitsit varustepakan.'
-        : result.healed > 0 ? ` ${card.name} paransi ${result.healed} HP.` : ''
-      const loss = result.condition.fallen ? ' '+card.name+' kaatui.' : result.condition.spent >= maxUses ? ' Hahmokortti hajosi.' : ''
+      const rest =
+        result.health === 0
+          ? ' Vartija kukistui ja ansaitsit varustepakan.'
+          : result.healed > 0
+            ? ` ${card.name} paransi ${result.healed} HP.`
+            : ''
+      const loss = result.condition.fallen ? ' ' + card.name + ' kaatui.' : result.condition.spent >= maxUses ? ' Hahmokortti hajosi.' : ''
       setStatus(`${impact} -${result.damage} HP.${rest}${loss}`)
     } catch {
       await syncProfile().catch(() => {})
@@ -362,38 +591,123 @@ export default function Workshop() {
   if (!open) return <button className="open-workshop" onClick={() => setOpen(true)}>Avaa korttipaja</button>
   return (
     <main className="workshop">
-      <header className="workshop-header"><h1>Korttipaja</h1>
-        <button className="close-workshop" onClick={() => setOpen(false)} aria-label="Pienennä korttipaja">−</button>
+      <header className="workshop-header">
+        <h1>Pirstale · Korttipaja</h1>
+        <button className="close-workshop" onClick={() => setOpen(false)} aria-label="Pienennä korttipaja">
+          −
+        </button>
       </header>
       <div className="workshop-scroll">
-        <section className="hero-column" aria-label="Oma hahmokortti ja harjoitusvastustaja">
-          <HeroCard card={card} fusion={fusion} target={hero} />
-          <label className="player-name">Kortin tausta
-            <select value={draft.background} disabled={busy} onChange={event => {
-              const background = event.target.value
-              setSave(current => ({ ...current, draft: { ...current.draft, background } }))
-            }}>{backgrounds.map(bg => <option key={bg.id} value={bg.id}>{bg.label}</option>)}</select>
+        <section className="hero-column" aria-label="Oma hahmokortti, 3D-esikatselu ja harjoitusvastustaja">
+          <div className="hero-showcase">
+            <HeroCard card={card} fusion={fusion} target={hero} />
+            <Suspense fallback={<div className="hero-3d-box loading">3D-hahmoa ladataan…</div>}>
+              <HeroPreview3D
+                draft={previewDraft}
+                label={draft.player || card.name}
+                previewing={hoveredItem && !isEquipped(hoveredItem) ? hoveredItem.label : undefined}
+              />
+            </Suspense>
+          </div>
+
+          <div className={`stat-preview-panel${hoveredItem ? ' previewing' : ''}`} aria-live="polite">
+            <div className="stat-preview-head">
+              <strong>{hoveredItem ? `Vertailu: ${hoveredItem.label}` : `${card.stats.role} · ${card.element.label}`}</strong>
+              {statDiff.roleChange && <span className="stat-badge">Rooli → {statDiff.roleChange}</span>}
+              {statDiff.elementChange && <span className="stat-badge">{statDiff.elementChange}</span>}
+            </div>
+            <div className="stat-preview-grid">
+              {statDiff.list.map((s) => (
+                <div key={s.key} className={`stat-cell${s.diff > 0 ? ' gain' : s.diff < 0 ? ' loss' : ''}`}>
+                  <span className="stat-label">{s.label}</span>
+                  <strong className="stat-val">
+                    {s.value}
+                    {s.suffix ?? ''}
+                    {s.diff !== 0 && (
+                      <em className={s.diff > 0 ? 'pos' : 'neg'}>
+                        {' '}
+                        {s.diff > 0 ? '+' : ''}
+                        {s.diff}
+                        {s.suffix ?? ''}
+                      </em>
+                    )}
+                  </strong>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <label className="player-name">
+            Kortin tausta
+            <select
+              value={draft.background}
+              disabled={busy}
+              onChange={(event) => {
+                const background = event.target.value
+                setSave((current) => ({ ...current, draft: { ...current.draft, background } }))
+              }}
+            >
+              {backgrounds.map((bg) => (
+                <option key={bg.id} value={bg.id}>
+                  {bg.label}
+                </option>
+              ))}
+            </select>
           </label>
-          <label className="player-name">Nimimerkki
-            <input maxLength={25} value={draft.player} placeholder="Valinnainen" autoComplete="off" disabled={sending} onChange={(event) =>
-              setSave((current) => ({ ...current, draft: { ...current.draft, player: event.target.value } }))} />
+          <label className="player-name">
+            Nimimerkki
+            <input
+              maxLength={25}
+              value={draft.player}
+              placeholder="Valinnainen"
+              autoComplete="off"
+              disabled={sending}
+              onChange={(event) => setSave((current) => ({ ...current, draft: { ...current.draft, player: event.target.value } }))}
+            />
           </label>
           <div className="practice">
             <div className="practice-target">
               <img src={`${artPath}/warden.png`} alt="" />
-              <div><h2>Harjoitusvartija</h2>
+              <div>
+                <h2>Harjoitusvartija</h2>
                 <progress value={health} max={practiceMaxHealth} aria-label="Vartijan elämä" />
-                <span>{health}/{practiceMaxHealth} HP</span>
+                <span>
+                  {health}/{practiceMaxHealth} HP
+                </span>
               </div>
               {hit && <PracticeEffect key={hit.id} weapon={hit.draft.weapon} />}
-              {hit && <div className="target-number" key={hit.id + '-damage'}><DamageNumber damage={hit.damage} critical={hit.critical} /></div>}
+              {hit && (
+                <div className="target-number" key={hit.id + '-damage'}>
+                  <DamageNumber damage={hit.damage} critical={hit.critical} />
+                </div>
+              )}
             </div>
             <div className="hero-vitals">
-              {hit && hit.counter > 0 && <div className="counter-number" key={hit.id}><DamageNumber target={card.name} damage={hit.counter} delay={940} /></div>}
-              <p className="hero-hp">{card.name} {card.condition.hp}/{card.condition.maximum} HP · {card.condition.uses}/{maxUses} käyttöä · ⚡ {card.condition.ult}% Ult</p></div>
-            {retired && <p className="equip-guide">{condition?.fallen ? card.name+' kaatui.' : 'Kortti hajosi.'} {heroInfo.id==='starter'?'Voit ottaa uuden peruskortin.':'Voit valita toisen kortin kokoelmasta.'}</p>}
-            <button className="play-card" disabled={busy || !connected || !condition || retired || round?.phase === 'REVEAL_AND_BATTLE' || round?.phase === 'REWARD'} onClick={joinRound}>
-              {round?.phase === 'REVEAL_AND_BATTLE' ? 'Taistelu käynnissä…' : round?.slots.some(s => s.profile === profile) ? 'Päivitä kortti kierrokselle' : 'Lähetä kortti kierrokselle'}
+              {hit && hit.counter > 0 && (
+                <div className="counter-number" key={hit.id}>
+                  <DamageNumber target={card.name} damage={hit.counter} delay={940} />
+                </div>
+              )}
+              <p className="hero-hp">
+                {card.name} {card.condition.hp}/{card.condition.maximum} HP · {card.condition.uses}/{maxUses} käyttöä · ⚡ {card.condition.ult}% Ult
+              </p>
+            </div>
+            {retired && (
+              <p className="equip-guide">
+                {condition?.fallen ? card.name + ' kaatui.' : 'Kortti hajosi.'}{' '}
+                {heroInfo.id === 'starter' ? 'Voit ottaa uuden peruskortin.' : 'Voit valita toisen kortin kokoelmasta.'}
+              </p>
+            )}
+            <button
+              className="play-card"
+              disabled={busy || !connected || !condition || retired || round?.phase === 'REVEAL_AND_BATTLE' || round?.phase === 'REWARD'}
+              onClick={joinRound}
+            >
+              {round?.phase === 'REVEAL_AND_BATTLE'
+                ? 'Taistelu käynnissä…'
+                : round?.slots.some((s) => s.profile === profile)
+                  ? 'Päivitä kortti kierrokselle'
+                  : 'Lähetä kortti kierrokselle'}
             </button>
             {round?.phase === 'PLAY_CARD' && round.slots.length > 0 && (
               <button className="play-card secondary-play" disabled={busy || !connected} onClick={startRoundNow}>
@@ -401,17 +715,28 @@ export default function Workshop() {
               </button>
             )}
             <button className="play-card secondary-play" disabled={busy || !connected || !condition} onClick={play}>
-              {sending ? 'Hyökkää…' : retired ? (heroInfo.id==='starter'?'Ota uusi hahmokortti':'Vaihda peruskorttiin') : 'Harjoitusisku'}
+              {sending ? 'Hyökkää…' : retired ? (heroInfo.id === 'starter' ? 'Ota uusi hahmokortti' : 'Vaihda peruskorttiin') : 'Harjoitusisku'}
             </button>
-            <a className="stage-link" href="/overlay?preview=1" target="_blank" rel="noreferrer">Avaa 3D-pöytä ↗</a>
+            <a className="stage-link" href="/overlay?preview=1" target="_blank" rel="noreferrer">
+              Avaa 3D-pöytä ↗
+            </a>
           </div>
         </section>
+
         <section className="collection-column" aria-label="Kokoelma">
           <div className="pack-section">
             <div className={`pack-stack${opening ? ' pack-opening' : ''}`} aria-hidden="true">
-              <div className="foil-pack"><img src={`${artPath}/portrait-photo.webp`} alt="" /><span>NYX<br />RAID</span></div>
+              <div className="foil-pack">
+                <img src={`${artPath}/portrait-photo.webp`} alt="" />
+                <span>
+                  NYX
+                  <br />
+                  RAID
+                </span>
+              </div>
             </div>
-            <div><h2>Varustepakka</h2>
+            <div>
+              <h2>Varustepakka</h2>
               <p>{packs ? `Pakkoja ${packs} · kolme korttia per pakka` : 'Voita vartija ja saat varustepakan.'}</p>
               <button className="open-pack" onClick={openPack} disabled={busy || !connected || (!packs && !pendingPack)}>
                 {opening ? 'Pakka aukeaa…' : 'Avaa pakka'}
@@ -420,33 +745,88 @@ export default function Workshop() {
           </div>
           {loot.length > 0 && <p className="loot-result">{loot.map(({ label }) => label).join(' · ')}</p>}
           <section className="hero-booster">
-            <div className="character-wrapper" aria-hidden="true"><img src={artPath+'/portrait-photo.webp'} alt=""/><span>ASTRA</span></div>
-            <div><h2>Hahmopakka</h2><p>{characterPacks} pakkaa · yksi hahmokortti</p><p>Ensimmäinen pakka on valmis. Saat uuden jokaisesta tunnista aktiivisessa korttipajassa.</p>
-              <button className="open-pack" disabled={busy||!connected||!condition||(!characterPacks&&!save.pendingHero)} onClick={()=>characterAction()}>Avaa hahmopakka</button></div>
+            <div className="character-wrapper" aria-hidden="true">
+              <img src={artPath + '/portrait-photo.webp'} alt="" />
+              <span>ASTRA</span>
+            </div>
+            <div>
+              <h2>Hahmopakka</h2>
+              <p>{characterPacks} pakkaa · yksi hahmokortti</p>
+              <p>Ensimmäinen pakka on valmis. Saat uuden jokaisesta tunnista aktiivisessa korttipajassa.</p>
+              <button
+                className="open-pack"
+                disabled={busy || !connected || !condition || (!characterPacks && !save.pendingHero)}
+                onClick={() => characterAction()}
+              >
+                Avaa hahmopakka
+              </button>
+            </div>
           </section>
-          <label className="player-name">Hahmokortit
-            <select aria-label="Hahmokortit" value={heroInfo.id} disabled={busy||!condition||!heroes.length} onChange={e=>characterAction(e.target.value)}>
-              {heroes.map(row=><option key={row.hero.id} value={row.hero.id}>{row.hero.name} · {tiers[row.hero.tier].label}{row.condition.fallen||row.condition.spent>=maxUses?' · poissa pelistä':''}</option>)}
+          <label className="player-name">
+            Hahmokortit
+            <select
+              aria-label="Hahmokortit"
+              value={heroInfo.id}
+              disabled={busy || !condition || !heroes.length}
+              onChange={(e) => characterAction(e.target.value)}
+            >
+              {heroes.map((row) => (
+                <option key={row.hero.id} value={row.hero.id}>
+                  {row.hero.name} · {tiers[row.hero.tier].label}
+                  {row.condition.fallen || row.condition.spent >= maxUses ? ' · poissa pelistä' : ''}
+                </option>
+              ))}
             </select>
           </label>
-          {heroTraits(heroInfo).length>0 && <p className="equip-guide">{heroTraits(heroInfo).join(' · ')}</p>}
+          {heroTraits(heroInfo).length > 0 && <p className="equip-guide">{heroTraits(heroInfo).join(' · ')}</p>}
           <h2 className="collection-title">Asekortit</h2>
-          <p className="equip-guide">Valitse ase, joka määrää hahmon roolin.</p>
+          <p className="equip-guide">Valitse ase, joka määrää hahmon roolin. Vie hiiri kortin päälle nähdäksesi muutokset.</p>
           <div className="inventory weapon-inventory">
-            {weaponCards.map((item) => <ItemCard key={item.id} item={item} count={0} fresh={false}
-              equipped={isEquipped(item)} busy={busy || !!retired || !condition} onEquip={equip} />)}
+            {weaponCards.map((item) => (
+              <ItemCard
+                key={item.id}
+                item={item}
+                draft={draft}
+                count={0}
+                fresh={false}
+                equipped={isEquipped(item)}
+                busy={busy || !!retired || !condition}
+                onEquip={equip}
+                onHover={setHoveredItem}
+              />
+            ))}
           </div>
           <h2 className="collection-title">Varustekortit</h2>
-          <p className="equip-guide">Yksi kortti kuluu kiinnityksessä. Varuste pysyy tällä hahmokortilla, kunnes korvaat sen. Jokainen isku kuluttaa yhden hahmokortin käyttökerran.</p>
+          <p className="equip-guide">
+            Yksi kortti kuluu kiinnityksessä. Varuste pysyy tällä hahmokortilla, kunnes korvaat sen. Vie hiiri kortin päälle nähdäksesi bonukset ja 3D-esikatselun.
+          </p>
           <div className="inventory">
-            {available.map((item) =>
-              <ItemCard key={item.id} item={item} equipped={isEquipped(item)} count={copies[item.id] ?? 0}
-                fresh={loot.includes(item)} busy={busy || !!retired || !condition} onEquip={equip} />)}
+            {available.map((item) => (
+              <ItemCard
+                key={item.id}
+                item={item}
+                draft={draft}
+                equipped={isEquipped(item)}
+                count={copies[item.id] ?? 0}
+                fresh={loot.includes(item)}
+                busy={busy || !!retired || !condition}
+                onEquip={equip}
+                onHover={setHoveredItem}
+              />
+            ))}
           </div>
         </section>
       </div>
-      <p className="play-status" role="status">{!connected ? 'Odotetaan yhteyttä 3D-pöytään. Käynnistä palvelin uudelleen päivityksen jälkeen.' : status || 'Rakenna hahmokortti ja kokeile sitä harjoitusvartijaan.'}</p>
-      {flight && <div className="collectible flying-item" data-grade={rarity(flight.item.id)} style={flight.style} aria-hidden="true"><ItemFace item={flight.item} /></div>}
+      <p className="play-status" role="status">
+        {!connected
+          ? 'Odotetaan yhteyttä 3D-pöytään. Käynnistä palvelin uudelleen päivityksen jälkeen.'
+          : status || 'Rakenna hahmokortti ja lähetä se kierrokselle tai kokeile harjoitusvartijaan.'}
+      </p>
+      {flight && (
+        <div className="collectible flying-item" data-grade={rarity(flight.item.id)} style={flight.style} aria-hidden="true">
+          <ItemFace item={flight.item} />
+        </div>
+      )}
     </main>
   )
 }

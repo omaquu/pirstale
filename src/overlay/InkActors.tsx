@@ -17,7 +17,7 @@ import {
   WebGLRenderTarget,
 } from 'three'
 import type { BossKind, Draft } from '../cards/card'
-import { BOSS_POS } from './formation'
+import { BOSS_POS, BOSS_YAW } from './formation'
 import poses from '../../public/cards/actors/poses.json'
 import manifest from '../../public/cards/actors/parts.json'
 
@@ -31,6 +31,7 @@ export type ActorSlot = {
   yaw: number
   scale: number
   fallen?: boolean
+  spin?: boolean
   attackAt?: number
   hurtAt?: number
   ultAt?: number
@@ -66,7 +67,7 @@ void main() {
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * mv;
   float scale = length(modelMatrix[0].xyz);
-  gl_PointSize = clamp(radius * heightPx * projectionMatrix[1][1] * scale * 1.55, 1.8, 16.0);
+  gl_PointSize = clamp(radius * heightPx * projectionMatrix[1][1] * scale * 2.15, 2.0, 18.0);
   vTint = mix(ink, vec3(1.0, 0.55, 0.25), recoil * 0.85);
   vOpacity = 1.0 - smoothstep(0.72, 1.55, shatter);
   vPartId = partId / 255.0;
@@ -109,8 +110,7 @@ float bayer4(vec2 p) {
 
 void main() {
   vec2 q = gl_PointCoord * 2.0 - 1.0;
-  float r2 = dot(q, q);
-  if (r2 > 1.0) discard;
+  if (dot(q, q) > 1.0) discard;
   if (vOpacity < bayer4(gl_FragCoord.xy)) discard;
   if (uIdPass > 0.5) {
     gl_FragColor = vec4(vPartId, vNdcDepth, vEmissive, vViewDepth);
@@ -171,24 +171,24 @@ void main() {
       outerEdge = 1.0;
     } else {
       vec4 nid = texture(tId, nuv);
-      if (abs(nid.r - myPart) > 0.0025 && myDepth < nid.a + 0.04) {
+      if (nid.a - myDepth > 0.24) {
         innerCrease = 1.0;
-      } else if (nid.a - myDepth > 0.22) {
-        innerCrease = 1.0;
+      } else if (abs(nid.r - myPart) > 0.003 && myDepth < nid.a + 0.03) {
+        innerCrease = max(innerCrease, 0.75);
       }
     }
   }
 
   vec3 c = col.rgb;
   if (myEm < 0.5) {
-    // 4x4 ordered dither + pixel ramp quantization
-    c = clamp(c + (bayer(px) - 0.5) * 0.055, 0.0, 1.0);
-    c = floor(c * 14.0 + 0.5) / 14.0;
-    vec3 ink = vec3(0.025, 0.022, 0.055);
-    float lineStrength = max(outerEdge * 0.86, innerCrease * 0.58);
+    // 4x4 ordered dither + smooth dark-fantasy pixel ramp quantization
+    c = clamp(c + (bayer(px) - 0.5) * 0.042, 0.0, 1.0);
+    c = floor(c * 18.0 + 0.5) / 18.0;
+    vec3 ink = vec3(0.02, 0.02, 0.048);
+    float lineStrength = max(outerEdge * 0.82, innerCrease * 0.42);
     c = mix(c, ink, lineStrength);
   } else {
-    c *= 1.55;
+    c *= 1.48;
   }
 
   fragColor = vec4(c, 1.0);
@@ -283,11 +283,11 @@ function pose(kind: keyof typeof poses, phase: number) {
 
 const sockets = {
   head: [0, 1.72, 0],
-  back: [0, 1.24, -0.13],
-  body: [0, 1.14, 0],
-  tail: [0, 0.84, -0.14],
-  hand: [0.38, 1.08, 0.18],
-  eyes: [0, 1.57, 0.14],
+  back: [0, 1.22, -0.14],
+  body: [0, 1.12, 0],
+  tail: [0, 0.82, -0.14],
+  hand: [0.39, 1.07, 0.19],
+  eyes: [0, 1.57, 0.15],
 } as const
 
 function PlayerSplatActor({
@@ -324,7 +324,7 @@ function PlayerSplatActor({
     const cheering = (ultAge >= 0 && ultAge < 1.8) || (cheerAge >= 0 && cheerAge < 2.4)
     const keyed = pose(
       cheering ? 'victory' : 'attack',
-      cheering ? (Math.min(ultAge, cheerAge) % 1) : attackAge >= 0 && attackAge < 1.1 ? Math.min(1, attackAge / 0.95) : 0,
+      cheering ? Math.min(ultAge, cheerAge) % 1 : attackAge >= 0 && attackAge < 1.1 ? Math.min(1, attackAge / 0.95) : 0,
     )
 
     const [bx, by, bz] = slot.position
@@ -333,10 +333,14 @@ function PlayerSplatActor({
       root.current.scale.set(s * keyed.sx, s * keyed.sy, s * keyed.sx)
       root.current.position.set(
         bx + (hurtAge < 0.45 ? Math.sin(hurtAge * 42) * 0.05 : 0),
-        by + 0.015 * Math.sin(t * 2.1) - keyed.y * 0.005,
-        bz - keyed.x * 0.008,
+        by + 0.014 * Math.sin(t * 2.1) - keyed.y * 0.004,
+        bz - keyed.x * 0.007,
       )
-      root.current.rotation.set(0, slot.yaw, 0.014 * Math.sin(t * 1.6) + (keyed.r * Math.PI) / 180)
+      root.current.rotation.set(
+        0,
+        slot.spin ? slot.yaw + Math.sin(t * 0.7) * 0.55 : slot.yaw,
+        0.014 * Math.sin(t * 1.6) + (keyed.r * Math.PI) / 180,
+      )
       hand.current.rotation.x = -0.32 - casting * 0.95 - (cheering ? 0.55 : 0)
       back.current.rotation.z = 0.04 * Math.sin(t * 2.3)
     } else {
@@ -350,7 +354,9 @@ function PlayerSplatActor({
   })
 
   function part(id: string | null) {
-    return id && id in manifest ? <Splat part={id as Part} data={data} idPass={idPass} pixelRows={pixelRows} shatter={shatterRef} strike={hurtRef} /> : null
+    return id && id in manifest ? (
+      <Splat part={id as Part} data={data} idPass={idPass} pixelRows={pixelRows} shatter={shatterRef} strike={hurtRef} />
+    ) : null
   }
 
   return (
@@ -373,6 +379,7 @@ function SplatStage({
   bossHitAt,
   bossAttackAt,
   bossShatterAt,
+  showBoss,
   reducedMotion,
   idPass,
   pixelRows,
@@ -383,6 +390,7 @@ function SplatStage({
   bossHitAt: number
   bossAttackAt: number
   bossShatterAt: number
+  showBoss: boolean
   reducedMotion: boolean
   idPass: { value: number }
   pixelRows: number
@@ -393,7 +401,7 @@ function SplatStage({
   const recoil = useRef(0)
 
   useFrame(({ clock }) => {
-    if (!boss.current) return
+    if (!boss.current || !showBoss) return
     const t = clock.elapsedTime
     const now = performance.now()
     const hitAge = (now - bossHitAt) / 1000
@@ -404,10 +412,17 @@ function SplatStage({
     crumble.current = testShatter ? Math.min(1.6, shatterAge) : bossHealth <= 0 ? Math.min(1.6, Math.max(0, hitAge - 0.15)) : 0
     recoil.current = hitAge >= 0 && hitAge < 0.48 ? Math.exp(-hitAge * 7.2) : 0
 
-    const lunge = !reducedMotion && atkAge >= 0 && atkAge < 0.55 ? Math.sin((atkAge / 0.55) * Math.PI) * 0.24 : 0
-    boss.current.position.set(BOSS_POS[0], BOSS_POS[1] + (reducedMotion ? 0 : Math.sin(t * 1.4) * 0.025), BOSS_POS[2] + lunge)
-    boss.current.rotation.x = reducedMotion ? 0 : -recoil.current * 0.12 + lunge * 0.22
-    boss.current.rotation.z = reducedMotion ? 0 : Math.sin(t * 1.05) * 0.016
+    const lunge = !reducedMotion && atkAge >= 0 && atkAge < 0.55 ? Math.sin((atkAge / 0.55) * Math.PI) * 0.28 : 0
+    boss.current.position.set(
+      BOSS_POS[0],
+      BOSS_POS[1] + (reducedMotion ? 0 : Math.sin(t * 1.4) * 0.022),
+      BOSS_POS[2] + lunge,
+    )
+    boss.current.rotation.set(
+      reducedMotion ? 0 : -recoil.current * 0.11 + lunge * 0.20,
+      BOSS_YAW,
+      reducedMotion ? 0 : Math.sin(t * 1.05) * 0.015,
+    )
   })
 
   return (
@@ -423,31 +438,36 @@ function SplatStage({
           reducedMotion={reducedMotion}
         />
       ))}
-      <group ref={boss} position={BOSS_POS} scale={bossId === 'spider' ? 1.02 : 1.08}>
-        <Splat part={bossId} data={data} idPass={idPass} pixelRows={pixelRows} shatter={crumble} strike={recoil} />
-      </group>
+      {showBoss && (
+        <group ref={boss} position={BOSS_POS} rotation-y={BOSS_YAW} scale={bossId === 'spider' ? 1.04 : 1.12}>
+          <Splat part={bossId} data={data} idPass={idPass} pixelRows={pixelRows} shatter={crumble} strike={recoil} />
+        </group>
+      )}
     </>
   )
 }
 
 export function InkActors({
   actors,
-  bossId,
-  bossHealth,
-  bossHitAt,
-  bossAttackAt,
+  bossId = 'warden',
+  bossHealth = 100,
+  bossHitAt = -Infinity,
+  bossAttackAt = -Infinity,
   bossShatterAt = -Infinity,
+  showBoss = true,
+  pixelRows = 360,
   reducedMotion,
 }: {
   actors: ActorSlot[]
-  bossId: BossKind
-  bossHealth: number
-  bossHitAt: number
-  bossAttackAt: number
+  bossId?: BossKind
+  bossHealth?: number
+  bossHitAt?: number
+  bossAttackAt?: number
   bossShatterAt?: number
+  showBoss?: boolean
+  pixelRows?: number
   reducedMotion: boolean
 }) {
-  const pixelRows = 270
   const offscreenScene = useMemo(() => new Scene(), [])
   const idPass = useMemo(() => ({ value: 0 }), [])
   const colorTarget = useMemo(
@@ -458,7 +478,7 @@ export function InkActors({
         magFilter: NearestFilter,
         depthBuffer: true,
       }),
-    [],
+    [pixelRows],
   )
   const idTarget = useMemo(
     () =>
@@ -468,7 +488,7 @@ export function InkActors({
         magFilter: NearestFilter,
         depthBuffer: true,
       }),
-    [],
+    [pixelRows],
   )
 
   const compositeGeo = useMemo(() => new PlaneGeometry(2, 2), [])
@@ -487,7 +507,7 @@ export function InkActors({
           uRes: { value: new Vector2(320, pixelRows) },
         },
       }),
-    [colorTarget, idTarget],
+    [colorTarget, idTarget, pixelRows],
   )
 
   useEffect(() => {
@@ -543,6 +563,7 @@ export function InkActors({
           bossHitAt={bossHitAt}
           bossAttackAt={bossAttackAt}
           bossShatterAt={bossShatterAt}
+          showBoss={showBoss}
           reducedMotion={reducedMotion}
           idPass={idPass}
           pixelRows={pixelRows}

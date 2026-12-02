@@ -321,10 +321,11 @@ export function HologramCard({
       position[2] + (1 - entryEase) * 1.35 - (activeTurn ? 0.18 : 0),
     )
     float.current.scale.setScalar(scale * (0.85 + 0.15 * entryEase + (activeTurn ? 0.06 : 0) + (ultLift > 0 ? 0.1 : 0)))
+    float.current.rotation.order = 'YXZ'
     float.current.rotation.x = MathUtils.damp(float.current.rotation.x, rotation[0] + tiltX, hovered ? 8 : 4, dt)
     float.current.rotation.y = MathUtils.damp(
       float.current.rotation.y,
-      rotation[1] + (reducedMotion ? 0 : Math.sin(time * 0.62 + seed) * 0.04) + tiltY,
+      rotation[1] + (reducedMotion ? 0 : Math.sin(time * 0.62 + seed) * 0.03) + tiltY,
       hovered ? 8 : 4,
       dt,
     )

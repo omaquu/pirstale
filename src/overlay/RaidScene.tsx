@@ -5,7 +5,7 @@ import { Suspense, useLayoutEffect, useRef, type RefObject } from 'react'
 import { HalfFloatType, type OrthographicCamera as Camera } from 'three'
 import type { BossKind, Card, Draft, PracticeHit } from '../cards/card'
 import { DamageNumber } from '../cards/DamageNumber'
-import { actorTransform, bossTargetPos, cardTransform } from './formation'
+import { actorTransform, BOSS_POS, bossTargetPos, CAMERA_POS, CAMERA_TARGET, cardTransform } from './formation'
 import { HologramCard } from './HologramCard'
 import { InkActors, type ActorSlot } from './InkActors'
 import { OverlayBloom } from './OverlayBloom'
@@ -59,16 +59,16 @@ function StageCamera() {
   const camera = useRef<Camera>(null)
   const { width, height } = useThree((state) => state.size)
   useLayoutEffect(() => {
-    camera.current?.lookAt(0, 1.08, 0.35)
+    camera.current?.lookAt(...CAMERA_TARGET)
   }, [])
   return (
     <OrthographicCamera
       ref={camera}
       makeDefault
-      position={[0, 6.47, 10.1]}
-      zoom={Math.min(width / 12.2, height / 7.5)}
+      position={CAMERA_POS}
+      zoom={Math.min(width / 11.4, height / 7.2)}
       near={0.1}
-      far={50}
+      far={60}
     />
   )
 }
@@ -147,7 +147,7 @@ export function RaidScene({
         />
       </Suspense>
 
-      <Html center position={[0, bossId === 'spider' ? 3.55 : 3.60, -1.78]} style={{ pointerEvents: 'none' }}>
+      <Html center position={[BOSS_POS[0], bossId === 'spider' ? 3.55 : 3.72, BOSS_POS[2]]} style={{ pointerEvents: 'none' }}>
         <div className="boss-hp">
           <b>{bossName}</b>
           <span>
@@ -156,6 +156,24 @@ export function RaidScene({
           <progress aria-label="Pomovastustajan HP" max={bossMaxHp} value={bossHp} />
         </div>
       </Html>
+
+      {slots.map((slot, index) => {
+        if (slot.fallen) return null
+        const atf = actorTransform(index, count)
+        return (
+          <Html
+            key={`name-${slot.id}`}
+            center
+            position={[atf.position[0], atf.position[1] + 2.02 * atf.scale + 0.14, atf.position[2]]}
+            zIndexRange={[7, 3]}
+            style={{ pointerEvents: 'none' }}
+          >
+            <div className={`actor-nameplate${slot.activeTurn ? ' active' : ''}`}>
+              {slot.card.player || slot.card.name}
+            </div>
+          </Html>
+        )
+      })}
 
       {popups.map((popup) => (
         <Html key={popup.id} center position={popup.position} zIndexRange={[10, 6]} style={{ pointerEvents: 'none' }}>

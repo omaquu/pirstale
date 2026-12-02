@@ -227,3 +227,21 @@ h1 {
   color: #ff9c47;
   font-size: 14px;
 }
+
+.actor-nameplate {
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid #9e7bc2;
+  background: #140d20df;
+  color: #f8ebff;
+  font: 700 10.5px/1.2 system-ui, sans-serif;
+  letter-spacing: 0.02em;
+  text-shadow: 0 1px 3px #000;
+  white-space: nowrap;
+}
+
+.actor-nameplate.active {
+  border-color: #ffbe5c;
+  color: #fff3c4;
+  box-shadow: 0 0 10px #ff983866;
+}

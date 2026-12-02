@@ -114,13 +114,14 @@ function resolveBattle(round) {
     maxHp: slot.maxHp,
     ult: slot.startUlt,
     hits: slot.condition.spent ?? 0,
+    frozen: false,
   }))
 
   let bossHp = round.bossMaxHp
   for (let i = 0; i < sim.length; i++) {
     timeline.push({
       id: randomUUID(),
-      atMs: 220 + i * 160,
+      atMs: 300 + i * 260,
       kind: 'reveal',
       slotId: sim[i].slot.id,
       slotHp: sim[i].hp,
@@ -129,8 +130,9 @@ function resolveBattle(round) {
     })
   }
 
-  let cursor = 550 + sim.length * 160
+  let cursor = 900 + sim.length * 260
   const maxRounds = 4
+  let bossTurnCount = 0
   let winner = null
 
   for (let turn = 0; turn < maxRounds && bossHp > 0; turn++) {
@@ -144,7 +146,36 @@ function resolveBattle(round) {
       const actor = order[idx]
       if (actor.hp <= 0 || bossHp <= 0) continue
 
+      // Frozen hero skips 1 turn while ice cracks and thaws!
+      if (actor.frozen) {
+        actor.frozen = false
+        timeline.push({
+          id: randomUUID(),
+          atMs: cursor,
+          kind: 'frozen_skip',
+          slotId: actor.slot.id,
+          slotHp: actor.hp,
+          bossHp,
+        })
+        cursor += 1450
+        continue
+      }
+
       const useUlt = actor.ult >= ultMax
+      // Phase 1: Charge-up! Card ignites with flames & hero winds up before firing!
+      timeline.push({
+        id: randomUUID(),
+        atMs: cursor,
+        kind: 'charge',
+        slotId: actor.slot.id,
+        weapon: actor.slot.draft.weapon,
+        ultimate: useUlt,
+        slotHp: actor.hp,
+        bossHp,
+      })
+      cursor += 1150
+
+      // Phase 2: Release! Flames extinguish and projectile/skill strikes boss!
       if (useUlt) {
         const ultBefore = actor.ult
         actor.ult = 0
@@ -173,7 +204,7 @@ function resolveBattle(round) {
               patient.hp += healed
               timeline.push({
                 id: randomUUID(),
-                atMs: cursor + 220,
+                atMs: cursor + 340,
                 kind: 'heal',
                 slotId: actor.slot.id,
                 targetId: patient.slot.id,
@@ -217,7 +248,7 @@ function resolveBattle(round) {
               patient.hp += healed
               timeline.push({
                 id: randomUUID(),
-                atMs: cursor + 240,
+                atMs: cursor + 340,
                 kind: 'heal',
                 slotId: actor.slot.id,
                 targetId: patient.slot.id,
@@ -230,7 +261,7 @@ function resolveBattle(round) {
         }
       }
 
-      cursor += 960
+      cursor += 1550
       if (bossHp <= 0) {
         winner = 'party'
         timeline.push({
@@ -242,21 +273,33 @@ function resolveBattle(round) {
         break
       }
 
-      // Boss counterattacks briskly against living actors
+      // Boss animated dual/single-arm slam OR Frost Breath (freezes target for 1 turn!)
       const counterStep = sim.length <= 2 ? 1 : 2
       if (idx % counterStep === 0 || idx === order.length - 1) {
         const living = sim.filter((s) => s.hp > 0)
         if (living.length) {
-          const target = actor.hp > 0 ? actor : living[idx % living.length]
-          const bossDmg = Math.max(2, 10 + Math.floor(sim.length * 1.2) - target.stats.shield)
+          bossTurnCount += 1
+          const unfrozen = living.filter((s) => !s.frozen)
+          const useFrostBreath = round.bossId === 'warden' && bossTurnCount % 2 === 0 && unfrozen.length > 0
+          const target = useFrostBreath
+            ? unfrozen[bossTurnCount % unfrozen.length]
+            : actor.hp > 0
+              ? actor
+              : living[idx % living.length]
+          const baseBossDmg = Math.max(2, 10 + Math.floor(sim.length * 1.2) - target.stats.shield)
+          const bossDmg = useFrostBreath ? Math.max(2, Math.round(baseBossDmg * 0.72)) : baseBossDmg
           target.hp = Math.max(0, target.hp - bossDmg)
           const ultBefore = target.ult
           target.ult = Math.min(ultMax, target.ult + ultGainDamaged)
+          if (useFrostBreath && target.hp > 0) target.frozen = true
+          const arm = bossTurnCount % 3 === 0 ? 'both' : bossTurnCount % 2 === 1 ? 'left' : 'right'
           timeline.push({
             id: randomUUID(),
             atMs: cursor,
-            kind: 'counter',
+            kind: useFrostBreath ? 'frost_breath' : round.bossId === 'warden' ? 'boss_slam' : 'counter',
             targetId: target.slot.id,
+            arm,
+            frozen: useFrostBreath && target.hp > 0,
             damage: bossDmg,
             ultBefore,
             ultAfter: target.ult,
@@ -267,14 +310,14 @@ function resolveBattle(round) {
           if (target.hp === 0) {
             timeline.push({
               id: randomUUID(),
-              atMs: cursor + 160,
+              atMs: cursor + 520,
               kind: 'card_down',
               targetId: target.slot.id,
               slotHp: 0,
               bossHp,
             })
           }
-          cursor += 860
+          cursor += useFrostBreath ? 2250 : 1850
         }
       }
     }

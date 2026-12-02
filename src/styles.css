@@ -246,6 +246,26 @@ h1 {
   box-shadow: 0 0 10px #ff983866;
 }
 
+.actor-nameplate.frozen {
+  border-color: #7ee8ff;
+  background: #0d2238ee;
+  color: #d6f7ff;
+  box-shadow: 0 0 12px #58d5ff99;
+}
+
+.frozen-tag {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid #88ebff;
+  background: #0b2238ee;
+  color: #dffbff;
+  font: 800 11px/1.2 system-ui, sans-serif;
+  letter-spacing: 0.04em;
+  text-shadow: 0 1px 4px #000;
+  white-space: nowrap;
+}
+
 .fx-browser {
   border-top: 1px solid #534066;
   padding: 6px 8px 8px;

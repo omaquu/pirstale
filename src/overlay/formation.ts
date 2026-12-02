@@ -13,12 +13,16 @@ export function bossTargetPos(bossId: BossKind): [number, number, number] {
   return bossId === 'spider' ? [0, 1.12, -2.05] : [0, 1.42, -1.85]
 }
 
+export function bossMouthPos(bossId: BossKind): [number, number, number] {
+  return bossId === 'spider' ? [0.15, 0.96, -1.80] : [0.30, 1.56, -1.28]
+}
+
 export function cardScale(count: number) {
-  if (count <= 1) return 0.72
-  if (count === 2) return 0.66
-  if (count === 3) return 0.60
-  if (count === 4) return 0.54
-  if (count === 5) return 0.49
+  if (count <= 1) return 0.56
+  if (count === 2) return 0.54
+  if (count === 3) return 0.52
+  if (count === 4) return 0.51
+  if (count === 5) return 0.50
   return Math.max(0.38, 2.45 / count)
 }
 
@@ -31,14 +35,14 @@ export function cardTransform(index: number, count: number): {
   const mid = (safeCount - 1) / 2
   const offset = index - mid
   const norm = safeCount > 1 ? offset / Math.max(1, mid) : 0
-  const spacing = Math.min(1.06, 4.75 / safeCount)
+  const spacing = Math.min(0.95, 4.75 / safeCount)
   const x = offset * spacing
-  const y = 0.48
+  const y = 0.068
   const z = 2.95 - Math.abs(norm) * 0.14
   return {
     position: [x, y, z],
-    // Applied with rotation.order = 'YXZ': turn toward 3/4 camera (+Y), then lean back (-X)
-    rotation: [-0.46, 0.64 - norm * 0.05, 0],
+    // Flat directly on the tabletop inside the glowing card slots (face normal +Y)
+    rotation: [-Math.PI / 2, 0, 0],
     scale: cardScale(safeCount),
   }
 }

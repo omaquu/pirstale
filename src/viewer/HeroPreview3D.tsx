@@ -97,7 +97,7 @@ export default function HeroPreview3D({
         <directionalLight position={[2, 4, 4]} intensity={2.4} color="#f5e3ff" />
         <MiniPlinth />
         <Suspense fallback={null}>
-          <InkActors actors={actors} showBoss={false} pixelRows={280} reducedMotion={reducedMotion} />
+          <InkActors actors={actors} showBoss={false} pixelRows={360} reducedMotion={reducedMotion} />
         </Suspense>
       </Canvas>
       <span className="hero-3d-caption">{previewing ? `Esikatselu: ${previewing}` : '3D Areena · vedä kääntääksesi'}</span>

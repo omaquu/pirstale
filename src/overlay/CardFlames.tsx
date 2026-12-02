@@ -72,9 +72,17 @@ export function CardFlames({
 
   const pxToWorld = 1.65 / 54
   return (
-    <mesh position={[0, (oy - height / 2) * pxToWorld, 0.082]} renderOrder={28}>
-      <planeGeometry args={[width * pxToWorld, height * pxToWorld]} />
-      <meshBasicMaterial map={runtime.texture} transparent depthWrite={false} toneMapped={false} />
-    </mesh>
+    <group>
+      {/* Perimeter flames hugging the flat tabletop card */}
+      <mesh position={[0, (oy - height / 2) * pxToWorld, 0.072]} renderOrder={28}>
+        <planeGeometry args={[width * pxToWorld, height * pxToWorld]} />
+        <meshBasicMaterial map={runtime.texture} transparent depthWrite={false} toneMapped={false} />
+      </mesh>
+      {/* Rising angled flame aura lifting upward off the flat card into the air */}
+      <mesh position={[0, 0.12, 0.44]} rotation-x={0.85} renderOrder={29}>
+        <planeGeometry args={[width * pxToWorld * 1.04, height * pxToWorld * 0.74]} />
+        <meshBasicMaterial map={runtime.texture} transparent opacity={0.82} depthWrite={false} toneMapped={false} />
+      </mesh>
+    </group>
   )
 }

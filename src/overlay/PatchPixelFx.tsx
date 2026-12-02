@@ -4,9 +4,11 @@ import { CanvasTexture, NearestFilter, Sprite, SRGBColorSpace, Vector3 } from 't
 import { clearFrame, composite, createFrame, createFx, drawActor, actorAlphaOf, painterFor, PAL, stockActor } from '../../vendor/pixelfx/core/index.js'
 import * as fxFireball from '../../vendor/pixelfx/fx/fire/fireball.js'
 import * as fxMeteor from '../../vendor/pixelfx/fx/fire/meteor.js'
+import * as fxBrazier from '../../vendor/pixelfx/fx/fire/brazier.js'
 import * as fxSmallExplosion from '../../vendor/pixelfx/fx/explosions/small-explosion.js'
 import * as fxPlasmaExplosion from '../../vendor/pixelfx/fx/explosions/plasma-explosion.js'
 import * as fxCritHit from '../../vendor/pixelfx/fx/impacts/crit-hit.js'
+import * as fxGroundSlam from '../../vendor/pixelfx/fx/impacts/ground-slam.js'
 import * as fxHeal from '../../vendor/pixelfx/fx/holy/heal.js'
 import * as fxSmite from '../../vendor/pixelfx/fx/holy/smite.js'
 import * as fxHolyPillar from '../../vendor/pixelfx/fx/holy/holy-pillar.js'
@@ -18,6 +20,9 @@ import * as fxArcaneOrb from '../../vendor/pixelfx/fx/arcane/arcane-orb.js'
 import * as fxStarFall from '../../vendor/pixelfx/fx/arcane/star-fall.js'
 import * as fxDissolveBurn from '../../vendor/pixelfx/fx/spawn/dissolve-burn.js'
 import * as fxFrostNova from '../../vendor/pixelfx/fx/ice/frost-nova.js'
+import * as fxFrostBreath from '../../vendor/pixelfx/fx/ice/frost-breath.js'
+import * as fxFreeze from '../../vendor/pixelfx/fx/ice/freeze.js'
+import * as fxIceShatter from '../../vendor/pixelfx/fx/ice/ice-shatter.js'
 import * as fxIceLance from '../../vendor/pixelfx/fx/ice/ice-lance.js'
 import * as fxLightningStrike from '../../vendor/pixelfx/fx/lightning/lightning-strike.js'
 import * as fxBallLightning from '../../vendor/pixelfx/fx/lightning/ball-lightning.js'
@@ -48,9 +53,11 @@ type PatchFxModule = {
 const moduleCache = new Map<string, PatchFxModule>([
   ['fire/fireball', fxFireball as unknown as PatchFxModule],
   ['fire/meteor', fxMeteor as unknown as PatchFxModule],
+  ['fire/brazier', fxBrazier as unknown as PatchFxModule],
   ['explosions/small-explosion', fxSmallExplosion as unknown as PatchFxModule],
   ['explosions/plasma-explosion', fxPlasmaExplosion as unknown as PatchFxModule],
   ['impacts/crit-hit', fxCritHit as unknown as PatchFxModule],
+  ['impacts/ground-slam', fxGroundSlam as unknown as PatchFxModule],
   ['holy/heal', fxHeal as unknown as PatchFxModule],
   ['holy/smite', fxSmite as unknown as PatchFxModule],
   ['holy/holy-pillar', fxHolyPillar as unknown as PatchFxModule],
@@ -62,6 +69,9 @@ const moduleCache = new Map<string, PatchFxModule>([
   ['arcane/star-fall', fxStarFall as unknown as PatchFxModule],
   ['spawn/dissolve-burn', fxDissolveBurn as unknown as PatchFxModule],
   ['ice/frost-nova', fxFrostNova as unknown as PatchFxModule],
+  ['ice/frost-breath', fxFrostBreath as unknown as PatchFxModule],
+  ['ice/freeze', fxFreeze as unknown as PatchFxModule],
+  ['ice/ice-shatter', fxIceShatter as unknown as PatchFxModule],
   ['ice/ice-lance', fxIceLance as unknown as PatchFxModule],
   ['lightning/lightning-strike', fxLightningStrike as unknown as PatchFxModule],
   ['lightning/ball-lightning', fxBallLightning as unknown as PatchFxModule],
@@ -95,6 +105,7 @@ export function PatchPixelFx({
   from,
   to,
   travelDuration,
+  beam = false,
   loop,
   reducedMotion = false,
   renderOrder = 32,
@@ -111,6 +122,7 @@ export function PatchPixelFx({
   from?: [number, number, number]
   to?: [number, number, number]
   travelDuration?: number
+  beam?: boolean
   loop?: boolean
   reducedMotion?: boolean
   renderOrder?: number
@@ -268,13 +280,22 @@ export function PatchPixelFx({
     obj.scale.set(worldW, worldW * aspect, 1)
 
     if (from && to && !reducedMotion) {
-      const progress = Math.max(0, Math.min(1, runtime.flightTime / Math.max(0.18, travelDur)))
-      const arc = Math.sin(Math.PI * progress) * 0.36
-      obj.position.set(
-        from[0] + (to[0] - from[0]) * progress,
-        from[1] + (to[1] - from[1]) * progress + arc,
-        from[2] + (to[2] - from[2]) * progress,
-      )
+      if (beam) {
+        // Directional breath/beam cone anchored from shooter mouth toward target!
+        obj.position.set(
+          from[0] + (to[0] - from[0]) * 0.44,
+          from[1] + (to[1] - from[1]) * 0.44,
+          from[2] + (to[2] - from[2]) * 0.44,
+        )
+      } else {
+        const progress = Math.max(0, Math.min(1, runtime.flightTime / Math.max(0.18, travelDur)))
+        const arc = Math.sin(Math.PI * progress) * 0.36
+        obj.position.set(
+          from[0] + (to[0] - from[0]) * progress,
+          from[1] + (to[1] - from[1]) * progress + arc,
+          from[2] + (to[2] - from[2]) * progress,
+        )
+      }
       if (directional) {
         tmpFrom.set(from[0], from[1], from[2]).project(camera)
         tmpTo.set(to[0], to[1], to[2]).project(camera)

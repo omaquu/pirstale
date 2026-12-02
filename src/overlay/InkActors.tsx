@@ -21,7 +21,19 @@ import { BOSS_POS, BOSS_YAW } from './formation'
 import poses from '../../public/cards/actors/poses.json'
 import manifest from '../../public/cards/actors/parts.json'
 
-export type TrialKind = 'damage' | 'destroy' | 'fireball' | 'burn' | 'ultimate' | 'gear' | 'shatter' | 'reset' | 'boss' | 'raid5'
+export type TrialKind =
+  | 'damage'
+  | 'destroy'
+  | 'fireball'
+  | 'burn'
+  | 'boss_slam'
+  | 'frost_breath'
+  | 'ultimate'
+  | 'gear'
+  | 'shatter'
+  | 'reset'
+  | 'boss'
+  | 'raid5'
 export type Trial = { kind: TrialKind; at: number; seed: number }
 
 export type ActorSlot = {
@@ -31,6 +43,8 @@ export type ActorSlot = {
   yaw: number
   scale: number
   fallen?: boolean
+  frozen?: boolean
+  charging?: boolean
   spin?: boolean
   attackAt?: number
   hurtAt?: number
@@ -46,6 +60,9 @@ attribute float emissive;
 uniform float heightPx;
 uniform float shatter;
 uniform float recoil;
+uniform float frozen;
+uniform float livePulse;
+uniform vec3 liveCol;
 varying vec3 vTint;
 varying float vOpacity;
 varying float vPartId;
@@ -67,13 +84,21 @@ void main() {
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * mv;
   float scale = length(modelMatrix[0].xyz);
-  gl_PointSize = clamp(radius * heightPx * projectionMatrix[1][1] * scale * 2.15, 2.0, 18.0);
-  vTint = mix(ink, vec3(1.0, 0.55, 0.25), recoil * 0.85);
+  gl_PointSize = clamp(radius * heightPx * projectionMatrix[1][1] * scale * 1.92, 1.25, 16.0);
+  vec3 base = ink;
+  if (emissive < 0.5) {
+    // Subtle SyntaxSplat dynamic live-light rim bounce from braziers / arena glow
+    float rim = smoothstep(0.1, 1.8, p.y);
+    base += liveCol * livePulse * (0.08 + 0.12 * rim);
+  }
+  base = mix(base, vec3(1.0, 0.55, 0.25), recoil * 0.85);
+  base = mix(base, vec3(0.58, 0.90, 1.0), frozen * 0.62);
+  vTint = base;
   vOpacity = 1.0 - smoothstep(0.72, 1.55, shatter);
   vPartId = partId / 255.0;
   vNdcDepth = (gl_Position.z / gl_Position.w) * 0.5 + 0.5;
   vViewDepth = -mv.z;
-  vEmissive = emissive;
+  vEmissive = max(emissive, frozen * 0.35);
 }
 `
 
@@ -205,6 +230,8 @@ function Splat({
   pixelRows,
   shatter,
   strike,
+  frozen,
+  liveColor = '#4bf7c8',
 }: {
   part: Part
   data: ArrayBuffer
@@ -212,6 +239,8 @@ function Splat({
   pixelRows: number
   shatter?: RefObject<number>
   strike?: RefObject<number>
+  frozen?: RefObject<number>
+  liveColor?: string
 }) {
   const mesh = useMemo(() => {
     const [offset, count] = manifest[part]
@@ -253,22 +282,124 @@ function Splat({
           heightPx: { value: pixelRows },
           shatter: { value: 0 },
           recoil: { value: 0 },
+          frozen: { value: 0 },
+          livePulse: { value: 0.45 },
+          liveCol: { value: new Color(liveColor) },
+          uIdPass: idPass,
+        },
+      }),
+    [idPass, pixelRows, liveColor],
+  )
+
+  useEffect(() => () => mesh.dispose(), [mesh])
+  useEffect(() => () => shader.dispose(), [shader])
+
+  useFrame(({ clock }) => {
+    shader.uniforms.heightPx.value = pixelRows
+    shader.uniforms.shatter.value = shatter?.current ?? 0
+    shader.uniforms.recoil.value = strike?.current ?? 0
+    shader.uniforms.frozen.value = frozen?.current ?? 0
+    shader.uniforms.livePulse.value = 0.42 + 0.25 * Math.sin(clock.elapsedTime * 5.2) + 0.14 * Math.sin(clock.elapsedTime * 11.7)
+  })
+
+  return <points geometry={mesh} material={shader} frustumCulled={false} />
+}
+
+// SyntaxSplat RENDERER_FEATURES.md GPU-driven ambient particles (rising soul embers / frost dust / cavern motes)
+const particleVertex = /* glsl */ `
+attribute vec3 seed;
+attribute vec3 ink;
+uniform float uTime;
+uniform float heightPx;
+varying vec3 vCol;
+varying float vAlpha;
+void main() {
+  float life = 2.6 + seed.x * 2.2;
+  float age = mod(uTime + seed.y * life, life);
+  float u = age / life;
+  vec3 p = position;
+  p.y += u * (1.25 + seed.z * 0.9);
+  p.x += sin(uTime * 1.4 + seed.y * 12.0) * 0.16;
+  p.z += cos(uTime * 1.2 + seed.x * 11.0) * 0.14;
+  vec4 mv = modelViewMatrix * vec4(p, 1.0);
+  gl_Position = projectionMatrix * mv;
+  gl_PointSize = clamp((1.0 - u * 0.65) * 0.024 * heightPx * projectionMatrix[1][1] * 2.1, 1.5, 5.0);
+  vCol = ink;
+  vAlpha = sin(u * 3.14159);
+}
+`
+const particleFragment = /* glsl */ `
+uniform float uIdPass;
+varying vec3 vCol;
+varying float vAlpha;
+void main() {
+  if (vAlpha < 0.25) discard;
+  if (uIdPass > 0.5) {
+    gl_FragColor = vec4(0.0, gl_FragCoord.z, 1.0, 99.0);
+  } else {
+    gl_FragColor = vec4(vCol, 1.0);
+  }
+}
+`
+
+function AmbientParticles({
+  bossId,
+  idPass,
+  pixelRows,
+  reducedMotion,
+}: {
+  bossId: BossKind
+  idPass: { value: number }
+  pixelRows: number
+  reducedMotion: boolean
+}) {
+  const geo = useMemo(() => {
+    const count = 56
+    const pos: number[] = []
+    const seeds: number[] = []
+    const cols: number[] = []
+    const cA = new Color(bossId === 'warden' ? '#4bf7c8' : '#7cd8ff')
+    const cB = new Color(bossId === 'warden' ? '#ffae42' : '#ff4c98')
+    for (let i = 0; i < count; i++) {
+      const a = (i * 2.39996) % (Math.PI * 2)
+      const r = 0.5 + ((i * 19) % 100) / 100 * 2.3
+      pos.push(BOSS_POS[0] + Math.cos(a) * r, 0.18 + ((i * 7) % 10) * 0.12, BOSS_POS[2] + Math.sin(a) * r * 0.85)
+      seeds.push(((i * 37) % 100) / 100, ((i * 61) % 100) / 100, ((i * 83) % 100) / 100)
+      const c = i % 3 === 0 ? cB : cA
+      cols.push(c.r, c.g, c.b)
+    }
+    const g = new BufferGeometry()
+    g.setAttribute('position', new Float32BufferAttribute(pos, 3))
+    g.setAttribute('seed', new Float32BufferAttribute(seeds, 3))
+    g.setAttribute('ink', new Float32BufferAttribute(cols, 3))
+    return g
+  }, [bossId])
+
+  const mat = useMemo(
+    () =>
+      new ShaderMaterial({
+        vertexShader: particleVertex,
+        fragmentShader: particleFragment,
+        transparent: false,
+        blending: NoBlending,
+        depthTest: true,
+        depthWrite: false,
+        uniforms: {
+          uTime: { value: 0 },
+          heightPx: { value: pixelRows },
           uIdPass: idPass,
         },
       }),
     [idPass, pixelRows],
   )
 
-  useEffect(() => () => mesh.dispose(), [mesh])
-  useEffect(() => () => shader.dispose(), [shader])
-
-  useFrame(() => {
-    shader.uniforms.heightPx.value = pixelRows
-    shader.uniforms.shatter.value = shatter?.current ?? 0
-    shader.uniforms.recoil.value = strike?.current ?? 0
+  useEffect(() => () => { geo.dispose(); mat.dispose() }, [geo, mat])
+  useFrame(({ clock }) => {
+    mat.uniforms.heightPx.value = pixelRows
+    if (!reducedMotion) mat.uniforms.uTime.value = clock.elapsedTime
   })
 
-  return <points geometry={mesh} material={shader} frustumCulled={false} />
+  return <points geometry={geo} material={mat} frustumCulled={false} />
 }
 
 function pose(kind: keyof typeof poses, phase: number) {
@@ -310,6 +441,7 @@ function PlayerSplatActor({
   const hand = useRef<Group>(null)
   const hurtRef = useRef(0)
   const shatterRef = useRef(0)
+  const frozenRef = useRef(0)
 
   useFrame(({ clock }) => {
     if (!root.current || !back.current || !hand.current) return
@@ -329,11 +461,18 @@ function PlayerSplatActor({
 
     const [bx, by, bz] = slot.position
     const s = slot.scale
-    if (!reducedMotion) {
+    if (slot.frozen) {
+      // Frozen solid: rigid pose + icy shader tint
+      root.current.scale.setScalar(s)
+      root.current.position.set(bx, by, bz)
+      root.current.rotation.set(0, slot.yaw, 0)
+      hand.current.rotation.x = -0.25
+    } else if (!reducedMotion) {
+      const chargeRaise = slot.charging ? 0.85 + Math.sin(t * 14) * 0.08 : 0
       root.current.scale.set(s * keyed.sx, s * keyed.sy, s * keyed.sx)
       root.current.position.set(
         bx + (hurtAge < 0.45 ? Math.sin(hurtAge * 42) * 0.05 : 0),
-        by + 0.014 * Math.sin(t * 2.1) - keyed.y * 0.004,
+        by + 0.014 * Math.sin(t * 2.1) - keyed.y * 0.004 + (slot.charging ? 0.03 : 0),
         bz - keyed.x * 0.007,
       )
       root.current.rotation.set(
@@ -341,7 +480,7 @@ function PlayerSplatActor({
         slot.spin ? slot.yaw + Math.sin(t * 0.7) * 0.55 : slot.yaw,
         0.014 * Math.sin(t * 1.6) + (keyed.r * Math.PI) / 180,
       )
-      hand.current.rotation.x = -0.32 - casting * 0.95 - (cheering ? 0.55 : 0)
+      hand.current.rotation.x = -0.32 - casting * 0.95 - (cheering ? 0.55 : 0) - chargeRaise
       back.current.rotation.z = 0.04 * Math.sin(t * 2.3)
     } else {
       root.current.scale.setScalar(s)
@@ -351,17 +490,18 @@ function PlayerSplatActor({
 
     hurtRef.current = hurtAge >= 0 && hurtAge < 0.45 ? Math.exp(-hurtAge * 7.5) : 0
     shatterRef.current = slot.fallen ? 1.0 : 0
+    frozenRef.current = slot.frozen ? 1.0 : 0
   })
 
   function part(id: string | null) {
     return id && id in manifest ? (
-      <Splat part={id as Part} data={data} idPass={idPass} pixelRows={pixelRows} shatter={shatterRef} strike={hurtRef} />
+      <Splat part={id as Part} data={data} idPass={idPass} pixelRows={pixelRows} shatter={shatterRef} strike={hurtRef} frozen={frozenRef} />
     ) : null
   }
 
   return (
     <group ref={root} position={slot.position} rotation-y={slot.yaw} scale={slot.scale}>
-      <Splat part="hero" data={data} idPass={idPass} pixelRows={pixelRows} shatter={shatterRef} strike={hurtRef} />
+      <Splat part="hero" data={data} idPass={idPass} pixelRows={pixelRows} shatter={shatterRef} strike={hurtRef} frozen={frozenRef} />
       <group position={sockets.head}>{part(slot.draft.parts.ears)}</group>
       <group ref={back} position={sockets.back}>{part(slot.draft.parts.wings)}</group>
       <group position={sockets.body}>{part(slot.draft.parts.clothing)}</group>
@@ -378,6 +518,8 @@ function SplatStage({
   bossHealth,
   bossHitAt,
   bossAttackAt,
+  bossSlamArm = 'both',
+  bossBreathAt = -Infinity,
   bossShatterAt,
   showBoss,
   reducedMotion,
@@ -389,6 +531,8 @@ function SplatStage({
   bossHealth: number
   bossHitAt: number
   bossAttackAt: number
+  bossSlamArm?: 'left' | 'right' | 'both'
+  bossBreathAt?: number
   bossShatterAt: number
   showBoss: boolean
   reducedMotion: boolean
@@ -397,6 +541,9 @@ function SplatStage({
 }) {
   const data = useLoader(FileLoader, '/cards/actors/raid.splatbin', (l) => l.setResponseType('arraybuffer')) as ArrayBuffer
   const boss = useRef<Group>(null)
+  const armL = useRef<Group>(null)
+  const armR = useRef<Group>(null)
+  const jaw = useRef<Group>(null)
   const crumble = useRef(0)
   const recoil = useRef(0)
 
@@ -406,24 +553,81 @@ function SplatStage({
     const now = performance.now()
     const hitAge = (now - bossHitAt) / 1000
     const atkAge = (now - bossAttackAt) / 1000
+    const breathAge = (now - bossBreathAt) / 1000
     const shatterAge = (now - bossShatterAt) / 1000
 
     const testShatter = shatterAge >= 0 && shatterAge < 3.0
     crumble.current = testShatter ? Math.min(1.6, shatterAge) : bossHealth <= 0 ? Math.min(1.6, Math.max(0, hitAge - 0.15)) : 0
     recoil.current = hitAge >= 0 && hitAge < 0.48 ? Math.exp(-hitAge * 7.2) : 0
 
-    const lunge = !reducedMotion && atkAge >= 0 && atkAge < 0.55 ? Math.sin((atkAge / 0.55) * Math.PI) * 0.28 : 0
+    // Articulated giant arm-slam curve (0..0.46s windup high -> 0.46..0.64s SMASH down -> 0.64..1.25s recover!)
+    let slamPitch = 0
+    let bodyPitch = 0
+    let lunge = 0
+    if (!reducedMotion && atkAge >= 0 && atkAge < 1.25) {
+      if (atkAge < 0.46) {
+        const u = atkAge / 0.46
+        const ease = 1 - (1 - u) ** 2
+        slamPitch = -1.28 * ease
+        bodyPitch = -0.10 * ease
+      } else if (atkAge < 0.64) {
+        const u = (atkAge - 0.46) / 0.18
+        slamPitch = -1.28 + 1.62 * (u * u)
+        bodyPitch = -0.10 + 0.24 * u
+        lunge = 0.24 * u
+      } else {
+        const u = (atkAge - 0.64) / 0.61
+        const ease = 1 - (1 - u) ** 2
+        slamPitch = 0.34 * (1 - ease)
+        bodyPitch = 0.14 * (1 - ease)
+        lunge = 0.24 * (1 - ease)
+      }
+    }
+
+    // Articulated jaw-open curve during Frost Breath (0..0.38s inhale -> 0.38..1.55s blast -> 1.55..1.95s close!)
+    let jawOpen = reducedMotion ? 0 : 0.04 + Math.sin(t * 1.8) * 0.03
+    let breathTilt = 0
+    if (!reducedMotion && breathAge >= 0 && breathAge < 1.95) {
+      if (breathAge < 0.38) {
+        const u = breathAge / 0.38
+        jawOpen = 0.56 * u
+        breathTilt = -0.15 * u
+      } else if (breathAge < 1.55) {
+        jawOpen = 0.58 + Math.sin(breathAge * 26) * 0.06
+        breathTilt = 0.08
+      } else {
+        const u = (breathAge - 1.55) / 0.40
+        jawOpen = 0.58 * (1 - u)
+        breathTilt = 0.08 * (1 - u)
+      }
+    }
+
     boss.current.position.set(
       BOSS_POS[0],
-      BOSS_POS[1] + (reducedMotion ? 0 : Math.sin(t * 1.4) * 0.022),
+      BOSS_POS[1] + (reducedMotion ? 0 : Math.sin(t * 1.4) * 0.016),
       BOSS_POS[2] + lunge,
     )
     boss.current.rotation.set(
-      reducedMotion ? 0 : -recoil.current * 0.11 + lunge * 0.20,
+      reducedMotion ? 0 : -recoil.current * 0.11 + bodyPitch + breathTilt,
       BOSS_YAW,
-      reducedMotion ? 0 : Math.sin(t * 1.05) * 0.015,
+      reducedMotion ? 0 : Math.sin(t * 1.05) * 0.012,
     )
+
+    if (armL.current && armR.current) {
+      const idleL = reducedMotion ? 0 : Math.sin(t * 1.5) * 0.04
+      const idleR = reducedMotion ? 0 : Math.sin(t * 1.5 + 0.9) * 0.04
+      const useL = bossSlamArm === 'left' || bossSlamArm === 'both'
+      const useR = bossSlamArm === 'right' || bossSlamArm === 'both'
+      const braceBreath = breathAge >= 0 && breathAge < 1.85 ? -0.22 : 0
+      armL.current.rotation.set(idleL + (useL ? slamPitch : 0) + braceBreath, 0, useL && slamPitch < 0 ? -0.22 * (-slamPitch / 1.28) : 0)
+      armR.current.rotation.set(idleR + (useR ? slamPitch : 0) + braceBreath, 0, useR && slamPitch < 0 ? 0.22 * (-slamPitch / 1.28) : 0)
+    }
+    if (jaw.current) {
+      jaw.current.rotation.set(jawOpen, 0, 0)
+    }
   })
+
+  const bossGlow = bossId === 'warden' ? '#4bf7c8' : '#ff4c98'
 
   return (
     <>
@@ -439,9 +643,25 @@ function SplatStage({
         />
       ))}
       {showBoss && (
-        <group ref={boss} position={BOSS_POS} rotation-y={BOSS_YAW} scale={bossId === 'spider' ? 0.96 : 1.0}>
-          <Splat part={bossId} data={data} idPass={idPass} pixelRows={pixelRows} shatter={crumble} strike={recoil} />
-        </group>
+        <>
+          <group ref={boss} position={BOSS_POS} rotation-y={BOSS_YAW} scale={bossId === 'spider' ? 0.96 : 1.0}>
+            <Splat part={bossId} data={data} idPass={idPass} pixelRows={pixelRows} shatter={crumble} strike={recoil} liveColor={bossGlow} />
+            {bossId === 'warden' && (
+              <>
+                <group ref={armL} position={[-0.52, 1.58, -0.44]}>
+                  <Splat part="warden_arm_l" data={data} idPass={idPass} pixelRows={pixelRows} shatter={crumble} strike={recoil} liveColor={bossGlow} />
+                </group>
+                <group ref={armR} position={[0.52, 1.58, -0.44]}>
+                  <Splat part="warden_arm_r" data={data} idPass={idPass} pixelRows={pixelRows} shatter={crumble} strike={recoil} liveColor={bossGlow} />
+                </group>
+                <group ref={jaw} position={[0, 1.66, 0.26]}>
+                  <Splat part="warden_jaw" data={data} idPass={idPass} pixelRows={pixelRows} shatter={crumble} strike={recoil} liveColor={bossGlow} />
+                </group>
+              </>
+            )}
+          </group>
+          <AmbientParticles bossId={bossId} idPass={idPass} pixelRows={pixelRows} reducedMotion={reducedMotion} />
+        </>
       )}
     </>
   )
@@ -453,9 +673,11 @@ export function InkActors({
   bossHealth = 100,
   bossHitAt = -Infinity,
   bossAttackAt = -Infinity,
+  bossSlamArm = 'both',
+  bossBreathAt = -Infinity,
   bossShatterAt = -Infinity,
   showBoss = true,
-  pixelRows = 360,
+  pixelRows = 540,
   reducedMotion,
 }: {
   actors: ActorSlot[]
@@ -463,6 +685,8 @@ export function InkActors({
   bossHealth?: number
   bossHitAt?: number
   bossAttackAt?: number
+  bossSlamArm?: 'left' | 'right' | 'both'
+  bossBreathAt?: number
   bossShatterAt?: number
   showBoss?: boolean
   pixelRows?: number
@@ -562,6 +786,8 @@ export function InkActors({
           bossHealth={bossHealth}
           bossHitAt={bossHitAt}
           bossAttackAt={bossAttackAt}
+          bossSlamArm={bossSlamArm}
+          bossBreathAt={bossBreathAt}
           bossShatterAt={bossShatterAt}
           showBoss={showBoss}
           reducedMotion={reducedMotion}

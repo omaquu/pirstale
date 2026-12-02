@@ -164,29 +164,30 @@ export function paintFace(
     ctx.font = '17px sans-serif'
     ctx.fillText('@' + card.player, 477, 686, 270)
   }
-  if (damageWear > 0.05) {
+  if (damageWear > 0.08) {
     ctx.save()
     ctx.beginPath()
     ctx.roundRect(2, 2, 508, 716, 25)
     ctx.clip()
-    const edgeGrad = ctx.createRadialGradient(width / 2, height / 2, 180, width / 2, height / 2, 430)
-    edgeGrad.addColorStop(0, 'rgba(18, 9, 14, 0)')
-    edgeGrad.addColorStop(1, `rgba(18, 9, 14, ${(damageWear * 0.65).toFixed(3)})`)
-    ctx.fillStyle = edgeGrad
-    ctx.fillRect(0, 0, width, height)
-    ctx.strokeStyle = `rgba(215, 168, 118, ${(0.25 + damageWear * 0.48).toFixed(3)})`
-    ctx.lineWidth = 1.6
-    const creases = Math.min(8, Math.ceil(damageWear * 8))
+    // Authentic white cardstock fold creases along frame borders (Images 2 & 3 — no grey smudge!)
     const lines: [number, number, number, number][] = [
-      [8, 62, 54, 14], [454, 12, 504, 72], [14, 648, 72, 708], [442, 706, 506, 636],
-      [6, 320, 42, 355], [468, 390, 506, 432], [18, 190, 46, 224], [472, 210, 504, 248],
+      [8, 78, 78, 12], [430, 10, 504, 88], [10, 628, 86, 708], [428, 708, 506, 620],
+      [6, 488, 138, 548], [362, 565, 506, 492], [20, 665, 210, 588], [285, 595, 494, 680],
     ]
+    const creases = Math.min(lines.length, Math.ceil(damageWear * lines.length))
     for (let i = 0; i < creases; i++) {
       const [x1, y1, x2, y2] = lines[i]
+      const mx = (x1 + x2) / 2 + (i % 2 ? 9 : -9)
+      const my = (y1 + y2) / 2 + 6
+      ctx.strokeStyle = `rgba(14, 10, 20, ${(0.35 + damageWear * 0.35).toFixed(3)})`
+      ctx.lineWidth = 2.0
       ctx.beginPath()
-      ctx.moveTo(x1, y1)
-      ctx.lineTo((x1 + x2) / 2 + (i % 2 ? 7 : -7), (y1 + y2) / 2 + 5)
-      ctx.lineTo(x2, y2)
+      ctx.moveTo(x1 + 1.5, y1 + 1.5); ctx.lineTo(mx + 1.5, my + 1.5); ctx.lineTo(x2 + 1.5, y2 + 1.5)
+      ctx.stroke()
+      ctx.strokeStyle = `rgba(248, 245, 238, ${(0.52 + damageWear * 0.42).toFixed(3)})`
+      ctx.lineWidth = 1.8
+      ctx.beginPath()
+      ctx.moveTo(x1, y1); ctx.lineTo(mx, my); ctx.lineTo(x2, y2)
       ctx.stroke()
     }
     ctx.restore()

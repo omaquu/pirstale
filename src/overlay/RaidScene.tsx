@@ -26,6 +26,8 @@ export type TableCardSlot = {
   wear: number
   faceDown?: boolean
   burning?: boolean
+  charging?: boolean
+  frozen?: boolean
   activeTurn?: boolean
   fallen?: boolean
   keepVisible?: boolean
@@ -54,6 +56,7 @@ export type DamagePopup = {
   delay?: number
   target?: string
   ultGain?: number
+  statusText?: string
   position: [number, number, number]
   isCounter?: boolean
 }
@@ -84,6 +87,8 @@ export function RaidScene({
   bossMaxHp,
   bossHitAt,
   bossAttackAt,
+  bossSlamArm = 'both',
+  bossBreathAt = -Infinity,
   bossShatterAt,
   strike,
   liveFx = [],
@@ -100,6 +105,8 @@ export function RaidScene({
   bossMaxHp: number
   bossHitAt: number
   bossAttackAt: number
+  bossSlamArm?: 'left' | 'right' | 'both'
+  bossBreathAt?: number
   bossShatterAt?: number
   strike?: StrikeSignal
   liveFx?: PatchFxSpec[]
@@ -119,6 +126,8 @@ export function RaidScene({
       yaw: tf.yaw,
       scale: tf.scale,
       fallen: slot.fallen,
+      frozen: slot.frozen,
+      charging: slot.charging,
       attackAt: slot.attackAt,
       hurtAt: slot.hitAt,
       ultAt: slot.ultAt,
@@ -134,11 +143,11 @@ export function RaidScene({
       fallback={<p className="scene-error">3D-näkymä tarvitsee WebGL 2:n.</p>}
     >
       <StageCamera />
-      <ambientLight intensity={0.95} color="#c4b8ff" />
-      <directionalLight position={[-3, 5, 6]} intensity={3.1} color="#e5c4ff" />
-      <directionalLight position={[3, 4, -4]} intensity={3.6} color="#a94bf8" />
+      <ambientLight intensity={0.95} color={bossId === 'warden' ? '#a8d6e8' : '#c4b8ff'} />
+      <directionalLight position={[-3, 5, 6]} intensity={3.1} color={bossId === 'warden' ? '#c8ecff' : '#e5c4ff'} />
+      <directionalLight position={[3, 4, -4]} intensity={3.4} color={bossId === 'warden' ? '#46e2b8' : '#a94bf8'} />
       <directionalLight position={[4, 2, 1]} intensity={0.95} color="#ff9d9a" />
-      <RitualTable reducedMotion={reducedMotion} />
+      <RitualTable bossId={bossId} reducedMotion={reducedMotion} />
 
       <Suspense fallback={null}>
         <InkActors
@@ -147,7 +156,10 @@ export function RaidScene({
           bossHealth={bossHp}
           bossHitAt={bossHitAt}
           bossAttackAt={bossAttackAt}
+          bossSlamArm={bossSlamArm}
+          bossBreathAt={bossBreathAt}
           bossShatterAt={bossShatterAt}
+          pixelRows={540}
           reducedMotion={reducedMotion}
         />
       </Suspense>
@@ -173,7 +185,8 @@ export function RaidScene({
             zIndexRange={[7, 3]}
             style={{ pointerEvents: 'none' }}
           >
-            <div className={`actor-nameplate${slot.activeTurn ? ' active' : ''}`}>
+            <div className={`actor-nameplate${slot.frozen ? ' frozen' : slot.activeTurn || slot.charging ? ' active' : ''}`}>
+              {slot.frozen ? '❄ ' : ''}
               {slot.card.player || slot.card.name}
             </div>
           </Html>
@@ -183,7 +196,10 @@ export function RaidScene({
       {popups.map((popup) => (
         <Html key={popup.id} center position={popup.position} zIndexRange={[10, 6]} style={{ pointerEvents: 'none' }}>
           <div className={`table-number${popup.isCounter ? ' counter' : ''}`}>
-            <DamageNumber damage={popup.damage} critical={popup.critical} delay={popup.delay ?? 0} target={popup.target} />
+            {popup.damage > 0 && (
+              <DamageNumber damage={popup.damage} critical={popup.critical} delay={popup.delay ?? 0} target={popup.target} />
+            )}
+            {popup.statusText && <span className="frozen-tag">{popup.statusText}</span>}
             {popup.ultGain && popup.ultGain > 0 && (
               <span className={`ult-gain${popup.critical ? ' crit' : ''}`}>ULT +{popup.ultGain}%</span>
             )}
@@ -216,6 +232,7 @@ export function RaidScene({
             from={fx.from}
             to={fx.to}
             travelDuration={fx.travelDuration}
+            beam={fx.beam}
             loop={fx.loop}
             reducedMotion={reducedMotion}
             renderOrder={32 + idx}
@@ -224,47 +241,30 @@ export function RaidScene({
         {slots.map((slot, index) => {
           const tf = cardTransform(index, count)
           return (
-            <group key={slot.id}>
-              <HologramCard
-                card={slot.card}
-                wear={slot.wear}
-                position={tf.position}
-                rotation={tf.rotation}
-                scale={tf.scale}
-                faceDown={slot.faceDown}
-                flipped={!!flippedIds[slot.id]}
-                onFlip={() => onFlipSlot(slot.id)}
-                ultCharge={slot.ult}
-                burning={slot.burning}
-                activeTurn={slot.activeTurn}
-                hitAt={slot.hitAt}
-                ultAt={slot.ultAt}
-                fireAt={slot.fireAt}
-                destroyAt={slot.destroyAt}
-                seed={slot.seed}
-                flyIn={slot.flyIn}
-                keepVisible={slot.keepVisible}
-                reducedMotion={reducedMotion}
-              />
-              {!slot.faceDown && (
-                <Html
-                  center
-                  position={[tf.position[0], tf.position[1] - 0.94 * tf.scale, tf.position[2] + 0.38]}
-                  zIndexRange={[6, 2]}
-                  style={{ pointerEvents: 'none' }}
-                >
-                  <div className={`card-mini-hud${slot.ult >= 100 ? ' ult-ready' : ''}${slot.fallen ? ' fallen' : ''}`}>
-                    <span>{slot.card.player ? `@${slot.card.player}` : slot.card.name}</span>
-                    <div className="mini-bars">
-                      <span className="mini-hp">
-                        {slot.hp}/{slot.maxHp}
-                      </span>
-                      <span className="mini-ult">⚡{slot.ult}%</span>
-                    </div>
-                  </div>
-                </Html>
-              )}
-            </group>
+            <HologramCard
+              key={slot.id}
+              card={slot.card}
+              wear={slot.wear}
+              position={tf.position}
+              rotation={tf.rotation}
+              scale={tf.scale}
+              faceDown={slot.faceDown}
+              flipped={!!flippedIds[slot.id]}
+              onFlip={() => onFlipSlot(slot.id)}
+              ultCharge={slot.ult}
+              burning={slot.burning}
+              charging={slot.charging}
+              frozen={slot.frozen}
+              activeTurn={slot.activeTurn}
+              hitAt={slot.hitAt}
+              ultAt={slot.ultAt}
+              fireAt={slot.fireAt}
+              destroyAt={slot.destroyAt}
+              seed={slot.seed}
+              flyIn={slot.flyIn}
+              keepVisible={slot.keepVisible}
+              reducedMotion={reducedMotion}
+            />
           )
         })}
       </Suspense>

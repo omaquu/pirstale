@@ -245,3 +245,68 @@ h1 {
   color: #fff3c4;
   box-shadow: 0 0 10px #ff983866;
 }
+
+.fx-browser {
+  border-top: 1px solid #534066;
+  padding: 6px 8px 8px;
+}
+
+.fx-browser-toggle {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 5px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: #241b32;
+  color: #e9d7ff;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.fx-browser-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 6px;
+}
+
+.fx-browser-controls select {
+  width: 100%;
+  padding: 4px 6px;
+  border: 1px solid #5e4d67;
+  border-radius: 5px;
+  background: #231932;
+  color: #f6eadb;
+  font-size: 12px;
+}
+
+.fx-browser-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+  align-items: center;
+}
+
+.fx-mirror-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: #e4d4f5;
+}
+
+.fx-play-btn {
+  padding: 6px 8px;
+  border: 1px solid #e0bb81;
+  border-radius: 6px;
+  background: #4e3461;
+  color: #ffefcf;
+  font-weight: 700;
+  font-size: 12px;
+}
+
+.fx-play-btn:hover {
+  background: #67457f;
+}

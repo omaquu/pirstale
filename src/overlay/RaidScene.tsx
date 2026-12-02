@@ -9,10 +9,12 @@ import { actorTransform, BOSS_POS, bossTargetPos, CAMERA_POS, CAMERA_TARGET, car
 import { HologramCard } from './HologramCard'
 import { InkActors, type ActorSlot } from './InkActors'
 import { OverlayBloom } from './OverlayBloom'
+import { PatchPixelFx } from './PatchPixelFx'
 import { PixelStrike } from './PixelStrike'
 import { RaidPack } from './RaidPack'
 import { RitualTable } from './RitualTable'
 import type { PackReveal } from '../cards/card'
+import type { PatchFxSpec } from '../cards/skillEffects'
 
 export type TableCardSlot = {
   id: string
@@ -83,6 +85,7 @@ export function RaidScene({
   bossAttackAt,
   bossShatterAt,
   strike,
+  liveFx = [],
   popups,
   opening,
   flippedIds,
@@ -98,6 +101,7 @@ export function RaidScene({
   bossAttackAt: number
   bossShatterAt?: number
   strike?: StrikeSignal
+  liveFx?: PatchFxSpec[]
   popups: DamagePopup[]
   opening?: PackReveal
   flippedIds: Record<string, boolean>
@@ -196,6 +200,25 @@ export function RaidScene({
             reducedMotion={reducedMotion}
           />
         )}
+        {liveFx.map((fx, idx) => (
+          <PatchPixelFx
+            key={fx.id}
+            playKey={fx.id}
+            effect={fx.effect}
+            palette={fx.palette}
+            speed={fx.speed}
+            size={fx.size}
+            mirror={fx.mirror}
+            character={fx.character}
+            seed={fx.seed}
+            position={fx.position}
+            from={fx.from}
+            to={fx.to}
+            loop={fx.loop}
+            reducedMotion={reducedMotion}
+            renderOrder={32 + idx}
+          />
+        ))}
         {slots.map((slot, index) => {
           const tf = cardTransform(index, count)
           return (

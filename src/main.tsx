@@ -1,8 +1,16 @@
 import { Component, lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { assembleCard, type BossKind, type PackReveal, type PracticeHit, type PracticeTable } from './cards/card'
-import { collection, maxUses, practiceMaxHealth, rarity, starterDraft } from './cards/equipment.mjs'
+import { cardStats, collection, maxUses, practiceMaxHealth, rarity, starterDraft } from './cards/equipment.mjs'
 import { subscribeTable, tableUrl } from './cards/practice'
+import patchCatalog from './cards/patch-fx-catalog.json'
+import {
+  attackEffectFor,
+  bossCounterEffectFor,
+  ultimateEffectFor,
+  type PatchFxSize,
+  type PatchFxSpec,
+} from './cards/skillEffects'
 import { actorTransform, bossTargetPos } from './overlay/formation'
 import type { Trial, TrialKind } from './overlay/InkActors'
 import type { DamagePopup, StrikeSignal, TableCardSlot } from './overlay/RaidScene'
@@ -26,6 +34,8 @@ const actions: [TrialKind, string][] = [
   ['gear', 'Vaihda varusteet'],
   ['shatter', 'Hajota bossi'],
 ]
+
+const fxGroups = Array.from(new Set(patchCatalog.effects.map((e) => e.group)))
 
 class ViewErrorBoundary extends Component<{ children: ReactNode; fallback: ReactNode }, { failed: boolean }> {
   state = { failed: false }
@@ -55,6 +65,14 @@ function Overlay() {
   const [wear, setWear] = useState(0)
   const [localUlt, setLocalUlt] = useState(0)
   const [panel, setPanel] = useState(true)
+  const [fxBrowserOpen, setFxBrowserOpen] = useState(false)
+  const [fxGroup, setFxGroup] = useState('Fire')
+  const [fxId, setFxId] = useState('fire/meteor')
+  const [fxPalette, setFxPalette] = useState('own')
+  const [fxSize, setFxSize] = useState<PatchFxSize>('large')
+  const [fxSpeed, setFxSpeed] = useState(1)
+  const [fxMirror, setFxMirror] = useState(false)
+  const [localLiveFx, setLocalLiveFx] = useState<PatchFxSpec[]>([])
   const [flippedIds, setFlippedIds] = useState<Record<string, boolean>>({})
   const [backdrop, setBackdrop] = useState(true)
   const [reducedMotion, setReducedMotion] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches)
@@ -62,8 +80,6 @@ function Overlay() {
 
   const strikeClock = useRef(-Infinity)
   const [strikeWeapon, setStrikeWeapon] = useState<string | null>(null)
-  const [strikeFrom, setStrikeFrom] = useState<[number, number, number]>(() => actorTransform(0, 1).position)
-  const [strikeTo, setStrikeTo] = useState<[number, number, number]>(() => bossTargetPos('warden'))
   const [strikeId, setStrikeId] = useState('idle')
 
   const [localBossHitAt, setLocalBossHitAt] = useState(-Infinity)
@@ -78,6 +94,17 @@ function Overlay() {
   const bossId: BossKind = table?.bossId ?? localBoss
   const round = table?.round
   const roundActive = !!round && round.phase !== 'IDLE'
+
+  const groupEffects = useMemo(() => patchCatalog.effects.filter((e) => e.group === fxGroup), [fxGroup])
+
+  function spawnLocalFx(spec: Omit<PatchFxSpec, 'id'>, ttlMs = 3000) {
+    const id = `fx-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
+    setLocalLiveFx((cur) => [...cur.slice(-6), { ...spec, id }])
+    const t = window.setTimeout(() => {
+      setLocalLiveFx((cur) => cur.filter((item) => item.id !== id))
+    }, ttlMs)
+    timers.current.push(t)
+  }
 
   useEffect(() => {
     if (!roundActive) return
@@ -140,22 +167,53 @@ function Overlay() {
     timers.current.forEach(clearTimeout)
     setLoadout(undefined)
     const actorPos = actorTransform(0, 1).position
+    const bPos = bossTargetPos(bossId)
+    const stats = cardStats(hit.draft)
     strikeClock.current = performance.now()
     setStrikeId(hit.id)
-    setStrikeWeapon(hit.draft.weapon)
-    setStrikeFrom([actorPos[0], actorPos[1] + 1.05, actorPos[2]])
-    setStrikeTo(bossTargetPos(bossId))
-    setLocalBossHitAt(performance.now() + 580)
-    if (hit.ultimate) setLocalUltAt(performance.now())
-    else if (hit.draft.weapon === 'wand') setLocalFireAt(performance.now())
+    setStrikeWeapon(null)
+    setLocalBossHitAt(performance.now() + 560)
+
+    if (hit.ultimate) {
+      setLocalUltAt(performance.now())
+      const ultFx = ultimateEffectFor(stats.element, hit.draft.hero?.skill === 'nova')
+      spawnLocalFx({ effect: ultFx.effect, palette: ultFx.palette, size: ultFx.size, position: bPos, loop: false }, 2600)
+    } else {
+      if (hit.draft.weapon === 'wand') setLocalFireAt(performance.now())
+      const atkFx = attackEffectFor(hit.draft.weapon, stats.element)
+      spawnLocalFx(
+        atkFx.travel
+          ? { effect: atkFx.effect, palette: atkFx.palette, size: atkFx.size, from: [actorPos[0], actorPos[1] + 0.85, actorPos[2]], to: bPos, loop: false }
+          : { effect: atkFx.effect, palette: atkFx.palette, size: atkFx.size, position: bPos, loop: false },
+        2200,
+      )
+      if (hit.critical) {
+        timers.current.push(
+          window.setTimeout(() => {
+            spawnLocalFx({ effect: 'impacts/crit-hit', palette: 'gold', size: 'medium', position: bPos, loop: false }, 1400)
+          }, 420),
+        )
+      }
+    }
+
+    if (hit.healed > 0) {
+      spawnLocalFx({ effect: 'holy/heal', palette: 'heal', size: 'small', position: [actorPos[0], actorPos[1] + 0.75, actorPos[2]], loop: false }, 1800)
+    }
 
     if (hit.condition.fallen || hit.condition.spent >= maxUses) {
-      timers.current.push(window.setTimeout(() => setLocalDestroyAt(performance.now()), hit.ultimate ? 2500 : 1250))
+      timers.current.push(
+        window.setTimeout(() => {
+          setLocalDestroyAt(performance.now())
+          spawnLocalFx({ effect: 'spawn/dissolve-burn', palette: 'fire', size: 'medium', position: [actorPos[0], actorPos[1] + 0.75, actorPos[2]], loop: false }, 2000)
+        }, hit.ultimate ? 2500 : 1250),
+      )
     } else if (hit.counter && !hit.ultimate) {
       timers.current.push(
         window.setTimeout(() => {
           setLocalBossAtkAt(performance.now())
           setLocalHitAt(performance.now() + 180)
+          const cFx = bossCounterEffectFor(bossId)
+          spawnLocalFx({ effect: cFx.effect, palette: cFx.palette, size: cFx.size, position: [actorPos[0], actorPos[1] + 0.75, actorPos[2]], loop: false }, 1800)
         }, 900),
       )
     }
@@ -181,9 +239,29 @@ function Overlay() {
     return () => preference.removeEventListener('change', update)
   }, [])
 
+  function playSelectedPatchFx() {
+    const bPos = bossTargetPos(bossId)
+    const spec = patchCatalog.effects.find((e) => e.id === fxId)
+    spawnLocalFx(
+      {
+        effect: fxId,
+        palette: fxPalette,
+        speed: fxSpeed,
+        size: fxSize,
+        mirror: fxMirror,
+        seed: Math.floor(Math.random() * 9998) + 1,
+        position: [bPos[0] * 0.4, 1.25, -0.8],
+        loop: false,
+      },
+      Math.max(2200, Math.round(((spec?.duration ?? 1.5) / Math.max(0.2, fxSpeed)) * 1000 + 600)),
+    )
+  }
+
   function triggerTest(kind: TrialKind) {
     timers.current.forEach(clearTimeout)
     const now = performance.now()
+    const actorPos = actorTransform(0, 1).position
+    const bPos = bossTargetPos(bossId)
     setHit(undefined)
     setTrial({ kind, at: now, seed: Math.random() })
 
@@ -216,34 +294,51 @@ function Overlay() {
       setWear((c) => Math.min(0.95, c + 0.24))
       setLocalBossAtkAt(now)
       setLocalHitAt(now + 120)
+      const cFx = bossCounterEffectFor(bossId)
+      spawnLocalFx({ effect: cFx.effect, palette: cFx.palette, size: cFx.size, position: [actorPos[0], actorPos[1] + 0.78, actorPos[2]], loop: false }, 1800)
       return
     }
 
     if (kind === 'fireball' || kind === 'burn') {
-      const actorPos = actorTransform(0, 1).position
       setLocalFireAt(now)
-      strikeClock.current = now + 350
-      setStrikeId(`fire-${now}`)
-      setStrikeWeapon('fireball')
-      setStrikeFrom([actorPos[0], actorPos[1] + 1.05, actorPos[2]])
-      setStrikeTo(bossTargetPos(bossId))
-      timers.current.push(window.setTimeout(() => setLocalBossHitAt(performance.now()), 920))
+      spawnLocalFx(
+        {
+          effect: 'fire/fireball',
+          palette: 'fire',
+          size: 'large',
+          from: [actorPos[0], actorPos[1] + 0.85, actorPos[2]],
+          to: bPos,
+          loop: false,
+        },
+        2100,
+      )
+      timers.current.push(
+        window.setTimeout(() => {
+          setLocalBossHitAt(performance.now())
+          spawnLocalFx({ effect: 'explosions/small-explosion', palette: 'fire', size: 'medium', position: bPos, loop: false }, 1500)
+        }, 720),
+      )
       return
     }
 
     if (kind === 'ultimate') {
       setLocalUlt(100)
       setLocalUltAt(now)
+      const ultFx = ultimateEffectFor(card.stats.element, draft.hero?.skill === 'nova')
+      spawnLocalFx({ effect: ultFx.effect, palette: ultFx.palette, size: ultFx.size, position: bPos, loop: false }, 2600)
+      timers.current.push(window.setTimeout(() => setLocalBossHitAt(performance.now()), 520))
       return
     }
 
     if (kind === 'destroy') {
       setLocalDestroyAt(now)
+      spawnLocalFx({ effect: 'spawn/dissolve-burn', palette: 'fire', size: 'medium', position: [actorPos[0], actorPos[1] + 0.78, actorPos[2]], loop: false }, 2200)
       return
     }
 
     if (kind === 'shatter') {
       setLocalBossShatterAt(now)
+      spawnLocalFx({ effect: 'explosions/plasma-explosion', palette: 'arcane', size: 'large', position: bPos, loop: false }, 2400)
       return
     }
 
@@ -251,6 +346,7 @@ function Overlay() {
       setWear(0)
       setLocalUlt(0)
       setLoadout(undefined)
+      setLocalLiveFx([])
       setLocalHitAt(-Infinity)
       setLocalFireAt(-Infinity)
       setLocalUltAt(-Infinity)
@@ -263,13 +359,14 @@ function Overlay() {
     }
   }
 
-  // Build active RaidScene view either from shared server round OR local practice card
+  // Build active RaidScene view from shared server round
   const roundView = useMemo(() => {
     if (!round || round.phase === 'IDLE') return null
     const nowEpoch = roundClock
     const nowPerf = performance.now()
     const elapsed = round.phase === 'PLAY_CARD' ? -1 : Math.max(0, nowEpoch - round.startedAt)
     const count = round.slots.length
+    const bPos = bossTargetPos(round.bossId)
 
     const slotState = new Map(
       round.slots.map((s, idx) => [
@@ -277,6 +374,7 @@ function Overlay() {
         {
           id: s.id,
           draft: s.draft,
+          element: cardStats(s.draft).element,
           hp: s.startHp,
           maxHp: s.maxHp,
           ult: s.startUlt,
@@ -298,8 +396,8 @@ function Overlay() {
     let bossHitAt = -Infinity
     let bossAtkAt = -Infinity
     let bossShatterAt = -Infinity
-    let latestStrike: { id: string; atMs: number; slotIndex: number; weapon: string | null } | null = null
     const popups: DamagePopup[] = []
+    const liveFx: PatchFxSpec[] = []
 
     for (const ev of round.timeline) {
       if (ev.atMs > elapsed) break
@@ -322,21 +420,30 @@ function Overlay() {
           if (ev.weapon === 'wand') s.fireAt = perfAt
           s.activeTurn = ageMs < 950
         }
-        if (ageMs < 1350 && idx >= 0) {
-          latestStrike = { id: ev.id, atMs: perfAt, slotIndex: idx, weapon: ev.weapon ?? null }
+        if (ageMs < 2400 && idx >= 0 && s) {
+          const aPos = actorTransform(idx, count).position
+          if (ev.kind === 'ultimate') {
+            const ultFx = ultimateEffectFor(s.element, ev.nova)
+            liveFx.push({ id: ev.id + '-ult', effect: ultFx.effect, palette: ultFx.palette, size: ultFx.size, position: bPos, loop: false })
+          } else {
+            const atkFx = attackEffectFor(ev.weapon, s.element)
+            liveFx.push(
+              atkFx.travel
+                ? { id: ev.id + '-atk', effect: atkFx.effect, palette: atkFx.palette, size: atkFx.size, from: [aPos[0], aPos[1] + 0.78, aPos[2]], to: bPos, loop: false }
+                : { id: ev.id + '-atk', effect: atkFx.effect, palette: atkFx.palette, size: atkFx.size, position: bPos, loop: false },
+            )
+            if (ev.critical && ageMs >= 420 && ageMs < 1800) {
+              liveFx.push({ id: ev.id + '-crit', effect: 'impacts/crit-hit', palette: 'gold', size: 'medium', position: bPos, loop: false })
+            }
+          }
         }
-        if (ageMs < 650) {
-          bossHitAt = perfAt + 550
-        } else if (ageMs >= 550 && ageMs < 1050) {
-          bossHitAt = perfAt + 550
-        }
+        if (ageMs < 1050) bossHitAt = perfAt + 520
         if (ev.damage && ageMs < 1700) {
-          const bPos = bossTargetPos(round.bossId)
           popups.push({
             id: ev.id,
             damage: ev.damage,
             critical: ev.critical,
-            delay: 520,
+            delay: 480,
             target: round.bossName,
             ultGain: ev.ultGain,
             position: [bPos[0] + (idx - (count - 1) / 2) * 0.22, bPos[1] + 0.55, bPos[2] + 0.2],
@@ -351,30 +458,47 @@ function Overlay() {
           s.hitAt = perfAt + 120
         }
         bossAtkAt = perfAt
-        if (ev.damage && ageMs < 1500 && idx >= 0) {
+        if (idx >= 0 && ageMs < 1700) {
           const aPos = actorTransform(idx, count).position
-          popups.push({
-            id: ev.id,
-            damage: ev.damage,
-            delay: 150,
-            target: s?.draft.player || s?.draft.hero?.name || 'Nyx',
-            position: [aPos[0], aPos[1] + 1.85, aPos[2]],
-            isCounter: true,
-          })
+          const cFx = bossCounterEffectFor(round.bossId)
+          liveFx.push({ id: ev.id + '-cnt', effect: cFx.effect, palette: cFx.palette, size: cFx.size, position: [aPos[0], aPos[1] + 0.72, aPos[2]], loop: false })
+          if (ev.damage) {
+            popups.push({
+              id: ev.id,
+              damage: ev.damage,
+              delay: 150,
+              target: s?.draft.player || s?.draft.hero?.name || 'Nyx',
+              position: [aPos[0], aPos[1] + 1.55, aPos[2]],
+              isCounter: true,
+            })
+          }
         }
       } else if (ev.kind === 'heal' && ev.targetId) {
         const s = slotState.get(ev.targetId)
+        const idx = round.slots.findIndex((r) => r.id === ev.targetId)
         if (s && ev.slotHp !== undefined) s.hp = ev.slotHp
+        if (idx >= 0 && ageMs < 1800) {
+          const aPos = actorTransform(idx, count).position
+          liveFx.push({ id: ev.id + '-heal', effect: 'holy/heal', palette: 'heal', size: 'small', position: [aPos[0], aPos[1] + 0.72, aPos[2]], loop: false })
+        }
       } else if (ev.kind === 'card_down' && ev.targetId) {
         const s = slotState.get(ev.targetId)
+        const idx = round.slots.findIndex((r) => r.id === ev.targetId)
         if (s) {
           s.hp = 0
           s.fallen = true
           s.destroyAt = perfAt
         }
+        if (idx >= 0 && ageMs < 2000) {
+          const aPos = actorTransform(idx, count).position
+          liveFx.push({ id: ev.id + '-down', effect: 'spawn/dissolve-burn', palette: 'fire', size: 'medium', position: [aPos[0], aPos[1] + 0.72, aPos[2]], loop: false })
+        }
       } else if (ev.kind === 'boss_down') {
         bossHp = 0
         bossShatterAt = perfAt
+        if (ageMs < 2400) {
+          liveFx.push({ id: ev.id + '-boom', effect: 'explosions/plasma-explosion', palette: 'arcane', size: 'large', position: bPos, loop: false })
+        }
         for (const s of slotState.values()) {
           if (!s.fallen) s.cheerAt = perfAt
         }
@@ -409,23 +533,6 @@ function Overlay() {
       }
     })
 
-    if (latestStrike) {
-      strikeClock.current = latestStrike.atMs
-    }
-    const strikeSignal: StrikeSignal | undefined = latestStrike
-      ? {
-          id: latestStrike.id,
-          clock: strikeClock,
-          weapon: latestStrike.weapon,
-          from: [
-            actorTransform(latestStrike.slotIndex, count).position[0],
-            actorTransform(latestStrike.slotIndex, count).position[1] + 1.05,
-            actorTransform(latestStrike.slotIndex, count).position[2],
-          ],
-          to: bossTargetPos(round.bossId),
-        }
-      : undefined
-
     return {
       slots: cards,
       bossId: round.bossId,
@@ -435,7 +542,7 @@ function Overlay() {
       bossHitAt,
       bossAttackAt: bossAtkAt,
       bossShatterAt,
-      strike: strikeSignal,
+      liveFx: liveFx.slice(-8),
       popups,
     }
   }, [round, roundClock])
@@ -473,7 +580,7 @@ function Overlay() {
         id: visualHit.id + '-dmg',
         damage: visualHit.damage,
         critical: visualHit.critical,
-        delay: 520,
+        delay: 480,
         target: bossId === 'spider' ? 'Varjolukki' : 'Luuvartija',
         position: [bPos[0], bPos[1] + 0.5, bPos[2] + 0.2],
       })
@@ -484,7 +591,7 @@ function Overlay() {
           damage: visualHit.counter,
           delay: 900,
           target: card.name,
-          position: [aPos[0], aPos[1] + 1.85, aPos[2]],
+          position: [aPos[0], aPos[1] + 1.55, aPos[2]],
           isCounter: true,
         })
       }
@@ -493,17 +600,18 @@ function Overlay() {
   }, [visualHit, bossId, card.name])
 
   const localStrike: StrikeSignal | undefined =
-    strikeWeapon !== null || hit
+    strikeWeapon !== null
       ? {
           id: strikeId,
           clock: strikeClock,
           weapon: strikeWeapon,
-          from: strikeFrom,
-          to: strikeTo,
+          from: actorTransform(0, 1).position,
+          to: bossTargetPos(bossId),
         }
       : undefined
 
-  const obsIdleFade = !controls && !roundActive && !hit && !opening
+  const combinedLiveFx = roundView ? [...roundView.liveFx, ...localLiveFx].slice(-8) : localLiveFx
+  const obsIdleFade = !controls && !roundActive && !hit && !opening && localLiveFx.length === 0
   const activeBossName = roundView ? roundView.bossName : bossId === 'spider' ? 'Varjolukki' : 'Luuvartija'
   const secondsLeft = round && round.phase === 'PLAY_CARD' ? Math.max(0, Math.ceil((round.phaseEndsAt - roundClock) / 1000)) : 0
 
@@ -521,7 +629,8 @@ function Overlay() {
               bossHitAt={roundView ? roundView.bossHitAt : localBossHitAt}
               bossAttackAt={roundView ? roundView.bossAttackAt : localBossAtkAt}
               bossShatterAt={roundView ? roundView.bossShatterAt : localBossShatterAt}
-              strike={roundView ? roundView.strike : localStrike}
+              strike={roundView ? undefined : localStrike}
+              liveFx={combinedLiveFx}
               popups={roundView ? roundView.popups : localPopups}
               opening={opening}
               flippedIds={flippedIds}
@@ -554,15 +663,82 @@ function Overlay() {
             Testipöytä <span>{panel ? '−' : '+'}</span>
           </button>
           {panel && (
-            <div className="trial-actions">
-              {actions.map(([key, label]) => (
-                <button type="button" key={key} onClick={() => triggerTest(key)}>
-                  {label}
+            <div className="trial-body">
+              <div className="trial-actions">
+                {actions.map(([key, label]) => (
+                  <button type="button" key={key} onClick={() => triggerTest(key)}>
+                    {label}
+                  </button>
+                ))}
+                <button type="button" className="trial-reset" onClick={() => triggerTest('reset')}>
+                  Palauta pöytä
                 </button>
-              ))}
-              <button type="button" className="trial-reset" onClick={() => triggerTest('reset')}>
-                Palauta pöytä
-              </button>
+              </div>
+              <div className="fx-browser">
+                <button
+                  type="button"
+                  className="fx-browser-toggle"
+                  onClick={() => setFxBrowserOpen((o) => !o)}
+                  aria-expanded={fxBrowserOpen}
+                >
+                  Patch Pixel Effects ({patchCatalog.effects.length}) <span>{fxBrowserOpen ? '−' : '+'}</span>
+                </button>
+                {fxBrowserOpen && (
+                  <div className="fx-browser-controls">
+                    <select
+                      aria-label="Efektikategoria"
+                      value={fxGroup}
+                      onChange={(e) => {
+                        const nextGroup = e.target.value
+                        setFxGroup(nextGroup)
+                        const first = patchCatalog.effects.find((item) => item.group === nextGroup)
+                        if (first) setFxId(first.id)
+                      }}
+                    >
+                      {fxGroups.map((g) => (
+                        <option key={g} value={g}>
+                          {g}
+                        </option>
+                      ))}
+                    </select>
+                    <select aria-label="Pikseliefekti" value={fxId} onChange={(e) => setFxId(e.target.value)}>
+                      {groupEffects.map((e) => (
+                        <option key={e.id} value={e.id}>
+                          {e.label}
+                        </option>
+                      ))}
+                    </select>
+                    <div className="fx-browser-row">
+                      <select aria-label="Väripaletti" value={fxPalette} onChange={(e) => setFxPalette(e.target.value)}>
+                        {patchCatalog.palettes.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.label}
+                          </option>
+                        ))}
+                      </select>
+                      <select aria-label="Koko" value={fxSize} onChange={(e) => setFxSize(e.target.value as PatchFxSize)}>
+                        <option value="small">Pieni</option>
+                        <option value="medium">Keski</option>
+                        <option value="large">Suuri</option>
+                      </select>
+                    </div>
+                    <div className="fx-browser-row">
+                      <select aria-label="Nopeus" value={fxSpeed} onChange={(e) => setFxSpeed(Number(e.target.value))}>
+                        <option value={0.5}>0.5×</option>
+                        <option value={1}>1×</option>
+                        <option value={1.5}>1.5×</option>
+                        <option value={2}>2×</option>
+                      </select>
+                      <label className="fx-mirror-toggle">
+                        <input type="checkbox" checked={fxMirror} onChange={(e) => setFxMirror(e.target.checked)} /> Peilaa
+                      </label>
+                    </div>
+                    <button type="button" className="fx-play-btn" onClick={playSelectedPatchFx}>
+                      Toista efekti
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
           )}
         </aside>

@@ -1,0 +1,74 @@
+import type { BossKind } from './card'
+
+export type PatchFxSize = 'small' | 'medium' | 'large'
+
+export type PatchFxSpec = {
+  id: string
+  effect: string
+  palette?: string
+  speed?: number
+  size?: PatchFxSize
+  mirror?: boolean
+  character?: boolean
+  seed?: number
+  position?: [number, number, number]
+  from?: [number, number, number]
+  to?: [number, number, number]
+  loop?: boolean
+}
+
+const elementPalette: Record<string, string> = {
+  shadow: 'shadow',
+  ice: 'ice',
+  gold: 'gold',
+  fire: 'fire',
+  lightning: 'electric',
+}
+
+export function paletteForElement(element?: string): string {
+  return (element && elementPalette[element]) || 'own'
+}
+
+export function attackEffectFor(weapon: string | null | undefined, element?: string): {
+  effect: string
+  palette: string
+  travel: boolean
+  size: PatchFxSize
+} {
+  if (weapon === 'fireball') return { effect: 'fire/fireball', palette: 'fire', travel: true, size: 'large' }
+  if (weapon === 'blade') return { effect: 'melee/scythe-reap', palette: element === 'fire' ? 'fire' : paletteForElement(element), travel: false, size: 'medium' }
+  if (weapon === 'bow') return { effect: 'projectiles/arrow', palette: element === 'lightning' ? 'electric' : 'own', travel: true, size: 'medium' }
+  if (weapon === 'relic') return { effect: 'holy/smite', palette: 'holy', travel: false, size: 'medium' }
+  if (weapon === 'wand') {
+    if (element === 'fire') return { effect: 'fire/fireball', palette: 'fire', travel: true, size: 'medium' }
+    if (element === 'ice') return { effect: 'ice/ice-lance', palette: 'ice', travel: true, size: 'medium' }
+    if (element === 'lightning') return { effect: 'lightning/ball-lightning', palette: 'electric', travel: true, size: 'medium' }
+    return { effect: 'arcane/arcane-orb', palette: paletteForElement(element), travel: true, size: 'medium' }
+  }
+  return { effect: 'projectiles/magic-missile', palette: paletteForElement(element), travel: true, size: 'medium' }
+}
+
+export function ultimateEffectFor(element?: string, nova?: boolean): {
+  effect: string
+  palette: string
+  size: PatchFxSize
+} {
+  if (nova) return { effect: 'arcane/star-fall', palette: 'gold', size: 'large' }
+  switch (element) {
+    case 'fire':
+      return { effect: 'fire/meteor', palette: 'fire', size: 'large' }
+    case 'ice':
+      return { effect: 'ice/frost-nova', palette: 'ice', size: 'large' }
+    case 'lightning':
+      return { effect: 'lightning/lightning-strike', palette: 'volt', size: 'large' }
+    case 'gold':
+      return { effect: 'holy/holy-pillar', palette: 'holy', size: 'large' }
+    default:
+      return { effect: 'shadow/dark-explosion', palette: 'arcane', size: 'large' }
+  }
+}
+
+export function bossCounterEffectFor(bossId: BossKind): { effect: string; palette: string; size: PatchFxSize } {
+  if (bossId === 'spider') return { effect: 'nature/poison-cloud', palette: 'poison', size: 'medium' }
+  return { effect: 'melee/claw-swipe', palette: 'ice', size: 'medium' }
+}

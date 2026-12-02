@@ -1,0 +1,3831 @@
+{
+  "version": "1.0.4",
+  "palettes": [
+    {
+      "id": "own",
+      "label": "Its own"
+    },
+    {
+      "id": "fire",
+      "label": "Fire"
+    },
+    {
+      "id": "ember",
+      "label": "Ember"
+    },
+    {
+      "id": "lava",
+      "label": "Lava"
+    },
+    {
+      "id": "smoke",
+      "label": "Smoke"
+    },
+    {
+      "id": "dust",
+      "label": "Dust"
+    },
+    {
+      "id": "ice",
+      "label": "Ice"
+    },
+    {
+      "id": "water",
+      "label": "Water"
+    },
+    {
+      "id": "electric",
+      "label": "Electric"
+    },
+    {
+      "id": "volt",
+      "label": "Volt"
+    },
+    {
+      "id": "poison",
+      "label": "Poison"
+    },
+    {
+      "id": "holy",
+      "label": "Holy"
+    },
+    {
+      "id": "heal",
+      "label": "Heal"
+    },
+    {
+      "id": "arcane",
+      "label": "Arcane"
+    },
+    {
+      "id": "shadow",
+      "label": "Shadow"
+    },
+    {
+      "id": "blood",
+      "label": "Blood"
+    },
+    {
+      "id": "earth",
+      "label": "Earth"
+    },
+    {
+      "id": "stone",
+      "label": "Stone"
+    },
+    {
+      "id": "gold",
+      "label": "Gold"
+    },
+    {
+      "id": "leaf",
+      "label": "Leaf"
+    },
+    {
+      "id": "wood",
+      "label": "Wood"
+    },
+    {
+      "id": "metal",
+      "label": "Metal"
+    },
+    {
+      "id": "bone",
+      "label": "Bone"
+    },
+    {
+      "id": "neon",
+      "label": "Neon"
+    },
+    {
+      "id": "cyber",
+      "label": "Cyber"
+    },
+    {
+      "id": "matrix",
+      "label": "Matrix"
+    },
+    {
+      "id": "candy",
+      "label": "Candy"
+    },
+    {
+      "id": "night",
+      "label": "Night"
+    }
+  ],
+  "effects": [
+    {
+      "id": "fire/brazier",
+      "group": "Fire",
+      "label": "Brazier",
+      "duration": 3,
+      "loop": true,
+      "size": [
+        112,
+        148
+      ],
+      "origin": [
+        56,
+        136
+      ],
+      "actor": false
+    },
+    {
+      "id": "fire/campfire",
+      "group": "Fire",
+      "label": "Campfire",
+      "duration": 3,
+      "loop": true,
+      "size": [
+        128,
+        128
+      ],
+      "origin": [
+        64,
+        112
+      ],
+      "actor": false
+    },
+    {
+      "id": "fire/candle",
+      "group": "Fire",
+      "label": "Candle",
+      "duration": 4,
+      "loop": true,
+      "size": [
+        56,
+        76
+      ],
+      "origin": [
+        28,
+        64
+      ],
+      "actor": false
+    },
+    {
+      "id": "fire/fire-breath",
+      "group": "Fire",
+      "label": "Fire breath",
+      "duration": 1.5,
+      "loop": true,
+      "size": [
+        160,
+        116
+      ],
+      "origin": [
+        12,
+        72
+      ],
+      "actor": false
+    },
+    {
+      "id": "fire/fire-ring",
+      "group": "Fire",
+      "label": "Fire ring",
+      "duration": 3.9,
+      "loop": false,
+      "size": [
+        224,
+        128
+      ],
+      "origin": [
+        112,
+        92
+      ],
+      "actor": true
+    },
+    {
+      "id": "fire/fire-tornado",
+      "group": "Fire",
+      "label": "Fire tornado",
+      "duration": 2,
+      "loop": true,
+      "size": [
+        120,
+        152
+      ],
+      "origin": [
+        60,
+        136
+      ],
+      "actor": false
+    },
+    {
+      "id": "fire/fireball",
+      "group": "Fire",
+      "label": "Fireball",
+      "duration": 1.2,
+      "loop": true,
+      "size": [
+        136,
+        56
+      ],
+      "origin": [
+        112,
+        28
+      ],
+      "actor": false
+    },
+    {
+      "id": "fire/flame-pillar",
+      "group": "Fire",
+      "label": "Flame pillar",
+      "duration": 5,
+      "loop": false,
+      "size": [
+        184,
+        256
+      ],
+      "origin": [
+        92,
+        232
+      ],
+      "actor": false
+    },
+    {
+      "id": "fire/flamethrower",
+      "group": "Fire",
+      "label": "Flamethrower",
+      "duration": 1.6,
+      "loop": true,
+      "size": [
+        184,
+        104
+      ],
+      "origin": [
+        30,
+        60
+      ],
+      "actor": false
+    },
+    {
+      "id": "fire/meteor",
+      "group": "Fire",
+      "label": "Meteor",
+      "duration": 5,
+      "loop": false,
+      "size": [
+        272,
+        232
+      ],
+      "origin": [
+        150,
+        208
+      ],
+      "actor": false
+    },
+    {
+      "id": "fire/spirit-flame",
+      "group": "Fire",
+      "label": "Spirit flame",
+      "duration": 3,
+      "loop": true,
+      "size": [
+        80,
+        124
+      ],
+      "origin": [
+        40,
+        94
+      ],
+      "actor": false
+    },
+    {
+      "id": "fire/torch",
+      "group": "Fire",
+      "label": "Torch",
+      "duration": 2,
+      "loop": true,
+      "size": [
+        72,
+        120
+      ],
+      "origin": [
+        36,
+        94
+      ],
+      "actor": false
+    },
+    {
+      "id": "explosions/barrel-explosion",
+      "group": "Explosions",
+      "label": "Barrel explosion",
+      "duration": 5.2,
+      "loop": false,
+      "size": [
+        300,
+        240
+      ],
+      "origin": [
+        150,
+        204
+      ],
+      "actor": false
+    },
+    {
+      "id": "explosions/big-explosion",
+      "group": "Explosions",
+      "label": "Big explosion",
+      "duration": 7.2,
+      "loop": false,
+      "size": [
+        360,
+        300
+      ],
+      "origin": [
+        180,
+        262
+      ],
+      "actor": false
+    },
+    {
+      "id": "explosions/cartoon-pow",
+      "group": "Explosions",
+      "label": "Cartoon POW",
+      "duration": 1.05,
+      "loop": false,
+      "size": [
+        184,
+        144
+      ],
+      "origin": [
+        92,
+        72
+      ],
+      "actor": false
+    },
+    {
+      "id": "explosions/dirt-explosion",
+      "group": "Explosions",
+      "label": "Dirt explosion",
+      "duration": 3.6,
+      "loop": false,
+      "size": [
+        260,
+        240
+      ],
+      "origin": [
+        130,
+        206
+      ],
+      "actor": false
+    },
+    {
+      "id": "explosions/firework-burst",
+      "group": "Explosions",
+      "label": "Firework burst",
+      "duration": 3.6,
+      "loop": false,
+      "size": [
+        240,
+        248
+      ],
+      "origin": [
+        120,
+        100
+      ],
+      "actor": false
+    },
+    {
+      "id": "explosions/firework-rocket",
+      "group": "Explosions",
+      "label": "Firework rocket",
+      "duration": 3.8,
+      "loop": false,
+      "size": [
+        300,
+        300
+      ],
+      "origin": [
+        150,
+        288
+      ],
+      "actor": false
+    },
+    {
+      "id": "explosions/grenade",
+      "group": "Explosions",
+      "label": "Grenade",
+      "duration": 4.2,
+      "loop": false,
+      "size": [
+        300,
+        200
+      ],
+      "origin": [
+        160,
+        170
+      ],
+      "actor": false
+    },
+    {
+      "id": "explosions/implosion",
+      "group": "Explosions",
+      "label": "Implosion",
+      "duration": 1.65,
+      "loop": false,
+      "size": [
+        208,
+        184
+      ],
+      "origin": [
+        104,
+        92
+      ],
+      "actor": false
+    },
+    {
+      "id": "explosions/nuke",
+      "group": "Explosions",
+      "label": "Nuke",
+      "duration": 9,
+      "loop": false,
+      "size": [
+        400,
+        320
+      ],
+      "origin": [
+        200,
+        284
+      ],
+      "actor": false
+    },
+    {
+      "id": "explosions/plasma-explosion",
+      "group": "Explosions",
+      "label": "Plasma explosion",
+      "duration": 1.7,
+      "loop": false,
+      "size": [
+        224,
+        200
+      ],
+      "origin": [
+        112,
+        100
+      ],
+      "actor": false
+    },
+    {
+      "id": "explosions/small-explosion",
+      "group": "Explosions",
+      "label": "Explosion",
+      "duration": 5.4,
+      "loop": false,
+      "size": [
+        300,
+        240
+      ],
+      "origin": [
+        150,
+        196
+      ],
+      "actor": false
+    },
+    {
+      "id": "explosions/smoke-bomb",
+      "group": "Explosions",
+      "label": "Smoke bomb",
+      "duration": 5,
+      "loop": false,
+      "size": [
+        260,
+        176
+      ],
+      "origin": [
+        130,
+        156
+      ],
+      "actor": false
+    },
+    {
+      "id": "water/bubbles",
+      "group": "Water",
+      "label": "Bubbles",
+      "duration": 4,
+      "loop": true,
+      "size": [
+        104,
+        112
+      ],
+      "origin": [
+        52,
+        104
+      ],
+      "actor": false
+    },
+    {
+      "id": "water/drip",
+      "group": "Water",
+      "label": "Drip",
+      "duration": 1.6,
+      "loop": true,
+      "size": [
+        72,
+        88
+      ],
+      "origin": [
+        36,
+        78
+      ],
+      "actor": false
+    },
+    {
+      "id": "water/fountain",
+      "group": "Water",
+      "label": "Fountain",
+      "duration": 2,
+      "loop": true,
+      "size": [
+        120,
+        104
+      ],
+      "origin": [
+        60,
+        96
+      ],
+      "actor": false
+    },
+    {
+      "id": "water/geyser",
+      "group": "Water",
+      "label": "Geyser",
+      "duration": 5,
+      "loop": false,
+      "size": [
+        184,
+        168
+      ],
+      "origin": [
+        92,
+        146
+      ],
+      "actor": false
+    },
+    {
+      "id": "water/rain-splash",
+      "group": "Water",
+      "label": "Rain splash",
+      "duration": 2.4,
+      "loop": true,
+      "size": [
+        176,
+        80
+      ],
+      "origin": [
+        88,
+        50
+      ],
+      "actor": false
+    },
+    {
+      "id": "water/ripples",
+      "group": "Water",
+      "label": "Ripples",
+      "duration": 2,
+      "loop": true,
+      "size": [
+        136,
+        52
+      ],
+      "origin": [
+        68,
+        30
+      ],
+      "actor": false
+    },
+    {
+      "id": "water/splash",
+      "group": "Water",
+      "label": "Splash",
+      "duration": 2.5,
+      "loop": false,
+      "size": [
+        176,
+        100
+      ],
+      "origin": [
+        88,
+        78
+      ],
+      "actor": false
+    },
+    {
+      "id": "water/water-jet",
+      "group": "Water",
+      "label": "Water jet",
+      "duration": 1,
+      "loop": true,
+      "size": [
+        188,
+        80
+      ],
+      "origin": [
+        14,
+        32
+      ],
+      "actor": false
+    },
+    {
+      "id": "water/water-orb",
+      "group": "Water",
+      "label": "Water orb",
+      "duration": 3,
+      "loop": true,
+      "size": [
+        100,
+        108
+      ],
+      "origin": [
+        50,
+        100
+      ],
+      "actor": false
+    },
+    {
+      "id": "water/waterfall",
+      "group": "Water",
+      "label": "Waterfall",
+      "duration": 2,
+      "loop": true,
+      "size": [
+        144,
+        136
+      ],
+      "origin": [
+        72,
+        118
+      ],
+      "actor": false
+    },
+    {
+      "id": "water/wave-crash",
+      "group": "Water",
+      "label": "Wave crash",
+      "duration": 3.2,
+      "loop": false,
+      "size": [
+        224,
+        104
+      ],
+      "origin": [
+        112,
+        86
+      ],
+      "actor": false
+    },
+    {
+      "id": "water/whirlpool",
+      "group": "Water",
+      "label": "Whirlpool",
+      "duration": 3,
+      "loop": true,
+      "size": [
+        128,
+        84
+      ],
+      "origin": [
+        64,
+        42
+      ],
+      "actor": false
+    },
+    {
+      "id": "ice/blizzard-vortex",
+      "group": "Ice",
+      "label": "Blizzard vortex",
+      "duration": 2,
+      "loop": true,
+      "size": [
+        128,
+        116
+      ],
+      "origin": [
+        64,
+        102
+      ],
+      "actor": false
+    },
+    {
+      "id": "ice/freeze",
+      "group": "Ice",
+      "label": "Freeze",
+      "duration": 4,
+      "loop": false,
+      "size": [
+        176,
+        128
+      ],
+      "origin": [
+        88,
+        108
+      ],
+      "actor": true
+    },
+    {
+      "id": "ice/frost-breath",
+      "group": "Ice",
+      "label": "Frost breath",
+      "duration": 1.2,
+      "loop": true,
+      "size": [
+        184,
+        104
+      ],
+      "origin": [
+        12,
+        50
+      ],
+      "actor": false
+    },
+    {
+      "id": "ice/frost-nova",
+      "group": "Ice",
+      "label": "Frost nova",
+      "duration": 3.4,
+      "loop": false,
+      "size": [
+        288,
+        192
+      ],
+      "origin": [
+        144,
+        150
+      ],
+      "actor": true
+    },
+    {
+      "id": "ice/ice-crystal",
+      "group": "Ice",
+      "label": "Ice crystal",
+      "duration": 3,
+      "loop": true,
+      "size": [
+        96,
+        100
+      ],
+      "origin": [
+        48,
+        92
+      ],
+      "actor": false
+    },
+    {
+      "id": "ice/ice-lance",
+      "group": "Ice",
+      "label": "Ice lance",
+      "duration": 0.8,
+      "loop": true,
+      "size": [
+        176,
+        64
+      ],
+      "origin": [
+        146,
+        32
+      ],
+      "actor": false
+    },
+    {
+      "id": "ice/ice-shatter",
+      "group": "Ice",
+      "label": "Ice shatter",
+      "duration": 2.8,
+      "loop": false,
+      "size": [
+        224,
+        112
+      ],
+      "origin": [
+        68,
+        90
+      ],
+      "actor": false
+    },
+    {
+      "id": "ice/ice-spikes",
+      "group": "Ice",
+      "label": "Ice spikes",
+      "duration": 3,
+      "loop": false,
+      "size": [
+        264,
+        112
+      ],
+      "origin": [
+        24,
+        96
+      ],
+      "actor": false
+    },
+    {
+      "id": "ice/icicle-fall",
+      "group": "Ice",
+      "label": "Icicle fall",
+      "duration": 2.6,
+      "loop": false,
+      "size": [
+        152,
+        120
+      ],
+      "origin": [
+        76,
+        100
+      ],
+      "actor": false
+    },
+    {
+      "id": "ice/snowflake-burst",
+      "group": "Ice",
+      "label": "Snowflake burst",
+      "duration": 3.2,
+      "loop": false,
+      "size": [
+        140,
+        120
+      ],
+      "origin": [
+        70,
+        106
+      ],
+      "actor": false
+    },
+    {
+      "id": "lightning/ball-lightning",
+      "group": "Lightning",
+      "label": "Ball lightning",
+      "duration": 4,
+      "loop": true,
+      "size": [
+        136,
+        104
+      ],
+      "origin": [
+        68,
+        92
+      ],
+      "actor": false
+    },
+    {
+      "id": "lightning/chain-lightning",
+      "group": "Lightning",
+      "label": "Chain lightning",
+      "duration": 1.8,
+      "loop": false,
+      "size": [
+        248,
+        104
+      ],
+      "origin": [
+        40,
+        82
+      ],
+      "actor": true
+    },
+    {
+      "id": "lightning/charge-up",
+      "group": "Lightning",
+      "label": "Charge up",
+      "duration": 2.7,
+      "loop": false,
+      "size": [
+        272,
+        184
+      ],
+      "origin": [
+        124,
+        148
+      ],
+      "actor": true
+    },
+    {
+      "id": "lightning/electrified",
+      "group": "Lightning",
+      "label": "Electrified",
+      "duration": 2,
+      "loop": true,
+      "size": [
+        108,
+        92
+      ],
+      "origin": [
+        54,
+        76
+      ],
+      "actor": true
+    },
+    {
+      "id": "lightning/lightning-strike",
+      "group": "Lightning",
+      "label": "Lightning strike",
+      "duration": 3,
+      "loop": false,
+      "size": [
+        240,
+        264
+      ],
+      "origin": [
+        120,
+        228
+      ],
+      "actor": false
+    },
+    {
+      "id": "lightning/plasma-ball",
+      "group": "Lightning",
+      "label": "Plasma ball",
+      "duration": 3,
+      "loop": true,
+      "size": [
+        112,
+        104
+      ],
+      "origin": [
+        56,
+        96
+      ],
+      "actor": false
+    },
+    {
+      "id": "lightning/spark-arc",
+      "group": "Lightning",
+      "label": "Spark arc",
+      "duration": 2,
+      "loop": true,
+      "size": [
+        124,
+        120
+      ],
+      "origin": [
+        62,
+        108
+      ],
+      "actor": false
+    },
+    {
+      "id": "lightning/storm-cloud",
+      "group": "Lightning",
+      "label": "Storm cloud",
+      "duration": 3,
+      "loop": true,
+      "size": [
+        168,
+        176
+      ],
+      "origin": [
+        84,
+        164
+      ],
+      "actor": false
+    },
+    {
+      "id": "lightning/tesla-coil",
+      "group": "Lightning",
+      "label": "Tesla coil",
+      "duration": 2.4,
+      "loop": true,
+      "size": [
+        224,
+        136
+      ],
+      "origin": [
+        112,
+        120
+      ],
+      "actor": false
+    },
+    {
+      "id": "lightning/thunderclap",
+      "group": "Lightning",
+      "label": "Thunderclap",
+      "duration": 1.9,
+      "loop": false,
+      "size": [
+        288,
+        156
+      ],
+      "origin": [
+        144,
+        124
+      ],
+      "actor": true
+    },
+    {
+      "id": "lightning/zap-hit",
+      "group": "Lightning",
+      "label": "Zap hit",
+      "duration": 0.9,
+      "loop": false,
+      "size": [
+        144,
+        112
+      ],
+      "origin": [
+        76,
+        56
+      ],
+      "actor": false
+    },
+    {
+      "id": "scifi/emp-blast",
+      "group": "Sci-fi",
+      "label": "EMP blast",
+      "duration": 3.2,
+      "loop": false,
+      "size": [
+        152,
+        116
+      ],
+      "origin": [
+        76,
+        84
+      ],
+      "actor": false
+    },
+    {
+      "id": "scifi/energy-core",
+      "group": "Sci-fi",
+      "label": "Energy core",
+      "duration": 2.4,
+      "loop": true,
+      "size": [
+        112,
+        100
+      ],
+      "origin": [
+        56,
+        88
+      ],
+      "actor": false
+    },
+    {
+      "id": "scifi/force-field",
+      "group": "Sci-fi",
+      "label": "Force field",
+      "duration": 2.4,
+      "loop": true,
+      "size": [
+        184,
+        104
+      ],
+      "origin": [
+        76,
+        84
+      ],
+      "actor": true
+    },
+    {
+      "id": "scifi/glitch",
+      "group": "Sci-fi",
+      "label": "Glitch",
+      "duration": 2.4,
+      "loop": true,
+      "size": [
+        88,
+        64
+      ],
+      "origin": [
+        44,
+        54
+      ],
+      "actor": true
+    },
+    {
+      "id": "scifi/hologram",
+      "group": "Sci-fi",
+      "label": "Hologram",
+      "duration": 4,
+      "loop": true,
+      "size": [
+        112,
+        104
+      ],
+      "origin": [
+        56,
+        92
+      ],
+      "actor": false
+    },
+    {
+      "id": "scifi/jetpack",
+      "group": "Sci-fi",
+      "label": "Jetpack",
+      "duration": 2,
+      "loop": true,
+      "size": [
+        96,
+        116
+      ],
+      "origin": [
+        48,
+        30
+      ],
+      "actor": false
+    },
+    {
+      "id": "scifi/laser-grid",
+      "group": "Sci-fi",
+      "label": "Laser grid",
+      "duration": 3,
+      "loop": true,
+      "size": [
+        128,
+        84
+      ],
+      "origin": [
+        64,
+        76
+      ],
+      "actor": false
+    },
+    {
+      "id": "scifi/scanner",
+      "group": "Sci-fi",
+      "label": "Scanner",
+      "duration": 3.2,
+      "loop": true,
+      "size": [
+        112,
+        78
+      ],
+      "origin": [
+        42,
+        58
+      ],
+      "actor": true
+    },
+    {
+      "id": "scifi/teleporter-pad",
+      "group": "Sci-fi",
+      "label": "Teleporter pad",
+      "duration": 2.4,
+      "loop": true,
+      "size": [
+        96,
+        104
+      ],
+      "origin": [
+        48,
+        92
+      ],
+      "actor": false
+    },
+    {
+      "id": "scifi/tractor-beam",
+      "group": "Sci-fi",
+      "label": "Tractor beam",
+      "duration": 3,
+      "loop": true,
+      "size": [
+        120,
+        132
+      ],
+      "origin": [
+        60,
+        114
+      ],
+      "actor": false
+    },
+    {
+      "id": "scifi/warp-in",
+      "group": "Sci-fi",
+      "label": "Warp in",
+      "duration": 3,
+      "loop": false,
+      "size": [
+        192,
+        168
+      ],
+      "origin": [
+        96,
+        128
+      ],
+      "actor": true
+    },
+    {
+      "id": "scifi/warp-out",
+      "group": "Sci-fi",
+      "label": "Warp out",
+      "duration": 2.6,
+      "loop": false,
+      "size": [
+        128,
+        168
+      ],
+      "origin": [
+        64,
+        128
+      ],
+      "actor": true
+    },
+    {
+      "id": "melee/claw-swipe",
+      "group": "Melee",
+      "label": "Claw swipe",
+      "duration": 0.9,
+      "loop": false,
+      "size": [
+        128,
+        96
+      ],
+      "origin": [
+        36,
+        84
+      ],
+      "actor": true
+    },
+    {
+      "id": "melee/dagger-flurry",
+      "group": "Melee",
+      "label": "Dagger flurry",
+      "duration": 0.95,
+      "loop": false,
+      "size": [
+        148,
+        104
+      ],
+      "origin": [
+        36,
+        86
+      ],
+      "actor": true
+    },
+    {
+      "id": "melee/double-slash",
+      "group": "Melee",
+      "label": "Double slash",
+      "duration": 0.8,
+      "loop": false,
+      "size": [
+        164,
+        108
+      ],
+      "origin": [
+        44,
+        92
+      ],
+      "actor": true
+    },
+    {
+      "id": "melee/hammer-smash",
+      "group": "Melee",
+      "label": "Hammer smash",
+      "duration": 2,
+      "loop": false,
+      "size": [
+        208,
+        112
+      ],
+      "origin": [
+        80,
+        92
+      ],
+      "actor": true
+    },
+    {
+      "id": "melee/heavy-cleave",
+      "group": "Melee",
+      "label": "Heavy cleave",
+      "duration": 1.9,
+      "loop": false,
+      "size": [
+        208,
+        116
+      ],
+      "origin": [
+        68,
+        96
+      ],
+      "actor": true
+    },
+    {
+      "id": "melee/scythe-reap",
+      "group": "Melee",
+      "label": "Scythe reap",
+      "duration": 2.1,
+      "loop": false,
+      "size": [
+        184,
+        116
+      ],
+      "origin": [
+        84,
+        98
+      ],
+      "actor": true
+    },
+    {
+      "id": "melee/spear-sweep",
+      "group": "Melee",
+      "label": "Spear sweep",
+      "duration": 1.5,
+      "loop": false,
+      "size": [
+        216,
+        84
+      ],
+      "origin": [
+        104,
+        70
+      ],
+      "actor": true
+    },
+    {
+      "id": "melee/spin-slash",
+      "group": "Melee",
+      "label": "Spin slash",
+      "duration": 0.8,
+      "loop": false,
+      "size": [
+        208,
+        104
+      ],
+      "origin": [
+        104,
+        84
+      ],
+      "actor": true
+    },
+    {
+      "id": "melee/sword-slash",
+      "group": "Melee",
+      "label": "Sword slash",
+      "duration": 0.75,
+      "loop": false,
+      "size": [
+        136,
+        104
+      ],
+      "origin": [
+        44,
+        92
+      ],
+      "actor": true
+    },
+    {
+      "id": "melee/thrust",
+      "group": "Melee",
+      "label": "Thrust",
+      "duration": 0.75,
+      "loop": false,
+      "size": [
+        196,
+        76
+      ],
+      "origin": [
+        34,
+        62
+      ],
+      "actor": true
+    },
+    {
+      "id": "melee/uppercut",
+      "group": "Melee",
+      "label": "Uppercut",
+      "duration": 0.85,
+      "loop": false,
+      "size": [
+        132,
+        128
+      ],
+      "origin": [
+        48,
+        110
+      ],
+      "actor": true
+    },
+    {
+      "id": "melee/whip-crack",
+      "group": "Melee",
+      "label": "Whip crack",
+      "duration": 0.85,
+      "loop": false,
+      "size": [
+        192,
+        80
+      ],
+      "origin": [
+        30,
+        68
+      ],
+      "actor": true
+    },
+    {
+      "id": "impacts/blunt-hit",
+      "group": "Impacts",
+      "label": "Blunt hit",
+      "duration": 0.9,
+      "loop": false,
+      "size": [
+        128,
+        88
+      ],
+      "origin": [
+        64,
+        72
+      ],
+      "actor": false
+    },
+    {
+      "id": "impacts/bullet-impact",
+      "group": "Impacts",
+      "label": "Bullet impact",
+      "duration": 1.4,
+      "loop": false,
+      "size": [
+        152,
+        100
+      ],
+      "origin": [
+        116,
+        84
+      ],
+      "actor": false
+    },
+    {
+      "id": "impacts/crit-hit",
+      "group": "Impacts",
+      "label": "Critical hit",
+      "duration": 0.9,
+      "loop": false,
+      "size": [
+        216,
+        136
+      ],
+      "origin": [
+        84,
+        106
+      ],
+      "actor": false
+    },
+    {
+      "id": "impacts/ground-slam",
+      "group": "Impacts",
+      "label": "Ground slam",
+      "duration": 3.2,
+      "loop": false,
+      "size": [
+        288,
+        208
+      ],
+      "origin": [
+        144,
+        164
+      ],
+      "actor": false
+    },
+    {
+      "id": "impacts/heavy-landing",
+      "group": "Impacts",
+      "label": "Heavy landing",
+      "duration": 1.6,
+      "loop": false,
+      "size": [
+        176,
+        80
+      ],
+      "origin": [
+        88,
+        60
+      ],
+      "actor": true
+    },
+    {
+      "id": "impacts/hit-flash",
+      "group": "Impacts",
+      "label": "Hit flash",
+      "duration": 0.5,
+      "loop": false,
+      "size": [
+        80,
+        64
+      ],
+      "origin": [
+        40,
+        54
+      ],
+      "actor": true
+    },
+    {
+      "id": "impacts/hit-spark",
+      "group": "Impacts",
+      "label": "Hit spark",
+      "duration": 0.5,
+      "loop": false,
+      "size": [
+        136,
+        80
+      ],
+      "origin": [
+        44,
+        64
+      ],
+      "actor": false
+    },
+    {
+      "id": "impacts/impact-frame",
+      "group": "Impacts",
+      "label": "Impact frame",
+      "duration": 0.3,
+      "loop": false,
+      "size": [
+        320,
+        180
+      ],
+      "origin": [
+        160,
+        90
+      ],
+      "actor": false
+    },
+    {
+      "id": "impacts/parry",
+      "group": "Impacts",
+      "label": "Parry",
+      "duration": 1,
+      "loop": false,
+      "size": [
+        200,
+        112
+      ],
+      "origin": [
+        100,
+        96
+      ],
+      "actor": false
+    },
+    {
+      "id": "impacts/ricochet",
+      "group": "Impacts",
+      "label": "Ricochet",
+      "duration": 1.1,
+      "loop": false,
+      "size": [
+        232,
+        84
+      ],
+      "origin": [
+        64,
+        60
+      ],
+      "actor": false
+    },
+    {
+      "id": "impacts/shield-block",
+      "group": "Impacts",
+      "label": "Shield block",
+      "duration": 1.1,
+      "loop": false,
+      "size": [
+        148,
+        104
+      ],
+      "origin": [
+        40,
+        88
+      ],
+      "actor": true
+    },
+    {
+      "id": "projectiles/arrow",
+      "group": "Projectiles",
+      "label": "Arrow",
+      "duration": 0.6,
+      "loop": true,
+      "size": [
+        112,
+        32
+      ],
+      "origin": [
+        92,
+        16
+      ],
+      "actor": false
+    },
+    {
+      "id": "projectiles/bullet-tracer",
+      "group": "Projectiles",
+      "label": "Bullet tracer",
+      "duration": 0.6,
+      "loop": true,
+      "size": [
+        200,
+        40
+      ],
+      "origin": [
+        184,
+        18
+      ],
+      "actor": false
+    },
+    {
+      "id": "projectiles/cannonball",
+      "group": "Projectiles",
+      "label": "Cannon shot",
+      "duration": 3.8,
+      "loop": false,
+      "size": [
+        208,
+        116
+      ],
+      "origin": [
+        48,
+        102
+      ],
+      "actor": false
+    },
+    {
+      "id": "projectiles/energy-disc",
+      "group": "Projectiles",
+      "label": "Energy disc",
+      "duration": 0.5,
+      "loop": true,
+      "size": [
+        120,
+        52
+      ],
+      "origin": [
+        92,
+        26
+      ],
+      "actor": false
+    },
+    {
+      "id": "projectiles/flare",
+      "group": "Projectiles",
+      "label": "Signal flare",
+      "duration": 5,
+      "loop": false,
+      "size": [
+        152,
+        232
+      ],
+      "origin": [
+        76,
+        226
+      ],
+      "actor": false
+    },
+    {
+      "id": "projectiles/homing-missile",
+      "group": "Projectiles",
+      "label": "Homing missile",
+      "duration": 3.8,
+      "loop": false,
+      "size": [
+        248,
+        140
+      ],
+      "origin": [
+        160,
+        120
+      ],
+      "actor": false
+    },
+    {
+      "id": "projectiles/laser-bolt",
+      "group": "Projectiles",
+      "label": "Laser bolt",
+      "duration": 0.5,
+      "loop": true,
+      "size": [
+        128,
+        32
+      ],
+      "origin": [
+        108,
+        16
+      ],
+      "actor": false
+    },
+    {
+      "id": "projectiles/magic-missile",
+      "group": "Projectiles",
+      "label": "Magic missile",
+      "duration": 1.9,
+      "loop": false,
+      "size": [
+        208,
+        112
+      ],
+      "origin": [
+        24,
+        104
+      ],
+      "actor": false
+    },
+    {
+      "id": "projectiles/muzzle-pistol",
+      "group": "Projectiles",
+      "label": "Pistol shot",
+      "duration": 1.8,
+      "loop": false,
+      "size": [
+        96,
+        72
+      ],
+      "origin": [
+        44,
+        66
+      ],
+      "actor": false
+    },
+    {
+      "id": "projectiles/muzzle-shotgun",
+      "group": "Projectiles",
+      "label": "Shotgun blast",
+      "duration": 3.2,
+      "loop": false,
+      "size": [
+        160,
+        88
+      ],
+      "origin": [
+        44,
+        82
+      ],
+      "actor": false
+    },
+    {
+      "id": "projectiles/muzzle-smg",
+      "group": "Projectiles",
+      "label": "SMG burst",
+      "duration": 1,
+      "loop": true,
+      "size": [
+        112,
+        72
+      ],
+      "origin": [
+        56,
+        66
+      ],
+      "actor": false
+    },
+    {
+      "id": "projectiles/plasma-shot",
+      "group": "Projectiles",
+      "label": "Plasma shot",
+      "duration": 0.8,
+      "loop": true,
+      "size": [
+        144,
+        60
+      ],
+      "origin": [
+        108,
+        30
+      ],
+      "actor": false
+    },
+    {
+      "id": "projectiles/rocket",
+      "group": "Projectiles",
+      "label": "Rocket",
+      "duration": 1.2,
+      "loop": true,
+      "size": [
+        288,
+        76
+      ],
+      "origin": [
+        252,
+        42
+      ],
+      "actor": false
+    },
+    {
+      "id": "spawn/coin-drop",
+      "group": "Spawn & death",
+      "label": "Coin drop",
+      "duration": 3,
+      "loop": false,
+      "size": [
+        160,
+        88
+      ],
+      "origin": [
+        80,
+        78
+      ],
+      "actor": false
+    },
+    {
+      "id": "spawn/disintegrate",
+      "group": "Spawn & death",
+      "label": "Disintegrate",
+      "duration": 3.4,
+      "loop": false,
+      "size": [
+        176,
+        100
+      ],
+      "origin": [
+        48,
+        86
+      ],
+      "actor": true
+    },
+    {
+      "id": "spawn/dissolve-burn",
+      "group": "Spawn & death",
+      "label": "Dissolve burn",
+      "duration": 3.6,
+      "loop": false,
+      "size": [
+        96,
+        112
+      ],
+      "origin": [
+        48,
+        100
+      ],
+      "actor": true
+    },
+    {
+      "id": "spawn/egg-hatch",
+      "group": "Spawn & death",
+      "label": "Egg hatch",
+      "duration": 3.1,
+      "loop": false,
+      "size": [
+        120,
+        96
+      ],
+      "origin": [
+        60,
+        84
+      ],
+      "actor": false
+    },
+    {
+      "id": "spawn/poof",
+      "group": "Spawn & death",
+      "label": "Poof",
+      "duration": 1.6,
+      "loop": false,
+      "size": [
+        112,
+        92
+      ],
+      "origin": [
+        56,
+        80
+      ],
+      "actor": false
+    },
+    {
+      "id": "spawn/respawn-beam",
+      "group": "Spawn & death",
+      "label": "Respawn beam",
+      "duration": 2.5,
+      "loop": false,
+      "size": [
+        128,
+        150
+      ],
+      "origin": [
+        64,
+        136
+      ],
+      "actor": true
+    },
+    {
+      "id": "spawn/shatter-death",
+      "group": "Spawn & death",
+      "label": "Shatter death",
+      "duration": 3.3,
+      "loop": false,
+      "size": [
+        168,
+        96
+      ],
+      "origin": [
+        84,
+        84
+      ],
+      "actor": true
+    },
+    {
+      "id": "spawn/soul-rise",
+      "group": "Spawn & death",
+      "label": "Soul rise",
+      "duration": 3.2,
+      "loop": false,
+      "size": [
+        96,
+        140
+      ],
+      "origin": [
+        48,
+        126
+      ],
+      "actor": true
+    },
+    {
+      "id": "spawn/spawn-portal",
+      "group": "Spawn & death",
+      "label": "Spawn portal",
+      "duration": 3.8,
+      "loop": false,
+      "size": [
+        208,
+        150
+      ],
+      "origin": [
+        104,
+        122
+      ],
+      "actor": false
+    },
+    {
+      "id": "spawn/summon-rise",
+      "group": "Spawn & death",
+      "label": "Summon rise",
+      "duration": 4.6,
+      "loop": false,
+      "size": [
+        176,
+        116
+      ],
+      "origin": [
+        88,
+        94
+      ],
+      "actor": false
+    },
+    {
+      "id": "arcane/arcane-beam",
+      "group": "Arcane",
+      "label": "Arcane beam",
+      "duration": 1.2,
+      "loop": true,
+      "size": [
+        264,
+        100
+      ],
+      "origin": [
+        26,
+        84
+      ],
+      "actor": true
+    },
+    {
+      "id": "arcane/arcane-missiles",
+      "group": "Arcane",
+      "label": "Arcane missiles",
+      "duration": 1.75,
+      "loop": false,
+      "size": [
+        240,
+        116
+      ],
+      "origin": [
+        26,
+        88
+      ],
+      "actor": true
+    },
+    {
+      "id": "arcane/arcane-orb",
+      "group": "Arcane",
+      "label": "Arcane orb",
+      "duration": 2.4,
+      "loop": true,
+      "size": [
+        136,
+        112
+      ],
+      "origin": [
+        68,
+        104
+      ],
+      "actor": false
+    },
+    {
+      "id": "arcane/blink-in",
+      "group": "Arcane",
+      "label": "Blink in",
+      "duration": 1.4,
+      "loop": false,
+      "size": [
+        136,
+        96
+      ],
+      "origin": [
+        68,
+        80
+      ],
+      "actor": true
+    },
+    {
+      "id": "arcane/blink-out",
+      "group": "Arcane",
+      "label": "Blink out",
+      "duration": 1.6,
+      "loop": false,
+      "size": [
+        136,
+        96
+      ],
+      "origin": [
+        68,
+        80
+      ],
+      "actor": true
+    },
+    {
+      "id": "arcane/magic-circle-cast",
+      "group": "Arcane",
+      "label": "Magic circle cast",
+      "duration": 3.9,
+      "loop": false,
+      "size": [
+        200,
+        220
+      ],
+      "origin": [
+        100,
+        192
+      ],
+      "actor": false
+    },
+    {
+      "id": "arcane/mana-burst",
+      "group": "Arcane",
+      "label": "Mana burst",
+      "duration": 1.8,
+      "loop": false,
+      "size": [
+        208,
+        150
+      ],
+      "origin": [
+        104,
+        124
+      ],
+      "actor": false
+    },
+    {
+      "id": "arcane/portal",
+      "group": "Arcane",
+      "label": "Portal",
+      "duration": 2.4,
+      "loop": true,
+      "size": [
+        152,
+        116
+      ],
+      "origin": [
+        76,
+        106
+      ],
+      "actor": false
+    },
+    {
+      "id": "arcane/rune-circle",
+      "group": "Arcane",
+      "label": "Rune circle",
+      "duration": 4,
+      "loop": true,
+      "size": [
+        136,
+        100
+      ],
+      "origin": [
+        68,
+        80
+      ],
+      "actor": false
+    },
+    {
+      "id": "arcane/spell-charge",
+      "group": "Arcane",
+      "label": "Spell charge",
+      "duration": 1.6,
+      "loop": true,
+      "size": [
+        120,
+        86
+      ],
+      "origin": [
+        44,
+        80
+      ],
+      "actor": true
+    },
+    {
+      "id": "arcane/star-fall",
+      "group": "Arcane",
+      "label": "Star fall",
+      "duration": 2.5,
+      "loop": false,
+      "size": [
+        232,
+        172
+      ],
+      "origin": [
+        124,
+        150
+      ],
+      "actor": false
+    },
+    {
+      "id": "arcane/time-stop",
+      "group": "Arcane",
+      "label": "Time stop",
+      "duration": 3.6,
+      "loop": false,
+      "size": [
+        196,
+        136
+      ],
+      "origin": [
+        98,
+        118
+      ],
+      "actor": false
+    },
+    {
+      "id": "holy/blessing",
+      "group": "Holy",
+      "label": "Blessing",
+      "duration": 3,
+      "loop": true,
+      "size": [
+        80,
+        128
+      ],
+      "origin": [
+        40,
+        108
+      ],
+      "actor": true
+    },
+    {
+      "id": "holy/divine-shield",
+      "group": "Holy",
+      "label": "Divine shield",
+      "duration": 2.4,
+      "loop": true,
+      "size": [
+        88,
+        84
+      ],
+      "origin": [
+        44,
+        68
+      ],
+      "actor": true
+    },
+    {
+      "id": "holy/feather-burst",
+      "group": "Holy",
+      "label": "Feather burst",
+      "duration": 3,
+      "loop": false,
+      "size": [
+        160,
+        160
+      ],
+      "origin": [
+        80,
+        60
+      ],
+      "actor": false
+    },
+    {
+      "id": "holy/halo",
+      "group": "Holy",
+      "label": "Halo",
+      "duration": 2,
+      "loop": true,
+      "size": [
+        56,
+        80
+      ],
+      "origin": [
+        28,
+        70
+      ],
+      "actor": true
+    },
+    {
+      "id": "holy/heal",
+      "group": "Holy",
+      "label": "Heal",
+      "duration": 1.9,
+      "loop": false,
+      "size": [
+        80,
+        104
+      ],
+      "origin": [
+        40,
+        92
+      ],
+      "actor": true
+    },
+    {
+      "id": "holy/heal-aoe",
+      "group": "Holy",
+      "label": "Healing ring",
+      "duration": 2.9,
+      "loop": false,
+      "size": [
+        256,
+        136
+      ],
+      "origin": [
+        128,
+        104
+      ],
+      "actor": false
+    },
+    {
+      "id": "holy/holy-pillar",
+      "group": "Holy",
+      "label": "Holy pillar",
+      "duration": 3.5,
+      "loop": false,
+      "size": [
+        192,
+        232
+      ],
+      "origin": [
+        96,
+        204
+      ],
+      "actor": false
+    },
+    {
+      "id": "holy/resurrection",
+      "group": "Holy",
+      "label": "Resurrection",
+      "duration": 4.8,
+      "loop": false,
+      "size": [
+        192,
+        160
+      ],
+      "origin": [
+        96,
+        140
+      ],
+      "actor": true
+    },
+    {
+      "id": "holy/smite",
+      "group": "Holy",
+      "label": "Smite",
+      "duration": 2.8,
+      "loop": false,
+      "size": [
+        224,
+        176
+      ],
+      "origin": [
+        112,
+        148
+      ],
+      "actor": false
+    },
+    {
+      "id": "holy/sunburst",
+      "group": "Holy",
+      "label": "Sunburst",
+      "duration": 4,
+      "loop": true,
+      "size": [
+        128,
+        128
+      ],
+      "origin": [
+        64,
+        64
+      ],
+      "actor": false
+    },
+    {
+      "id": "shadow/black-hole",
+      "group": "Shadow",
+      "label": "Black hole",
+      "duration": 4,
+      "loop": true,
+      "size": [
+        184,
+        132
+      ],
+      "origin": [
+        92,
+        124
+      ],
+      "actor": false
+    },
+    {
+      "id": "shadow/curse",
+      "group": "Shadow",
+      "label": "Curse",
+      "duration": 3.4,
+      "loop": false,
+      "size": [
+        112,
+        124
+      ],
+      "origin": [
+        56,
+        108
+      ],
+      "actor": true
+    },
+    {
+      "id": "shadow/dark-explosion",
+      "group": "Shadow",
+      "label": "Dark explosion",
+      "duration": 3.8,
+      "loop": false,
+      "size": [
+        280,
+        248
+      ],
+      "origin": [
+        140,
+        206
+      ],
+      "actor": false
+    },
+    {
+      "id": "shadow/eclipse",
+      "group": "Shadow",
+      "label": "Eclipse",
+      "duration": 4,
+      "loop": true,
+      "size": [
+        160,
+        144
+      ],
+      "origin": [
+        80,
+        72
+      ],
+      "actor": false
+    },
+    {
+      "id": "shadow/grasping-hands",
+      "group": "Shadow",
+      "label": "Grasping hands",
+      "duration": 3.1,
+      "loop": false,
+      "size": [
+        200,
+        116
+      ],
+      "origin": [
+        100,
+        100
+      ],
+      "actor": false
+    },
+    {
+      "id": "shadow/hex-sigil",
+      "group": "Shadow",
+      "label": "Hex sigil",
+      "duration": 4.2,
+      "loop": false,
+      "size": [
+        168,
+        128
+      ],
+      "origin": [
+        84,
+        112
+      ],
+      "actor": false
+    },
+    {
+      "id": "shadow/life-steal",
+      "group": "Shadow",
+      "label": "Life steal",
+      "duration": 2.2,
+      "loop": false,
+      "size": [
+        184,
+        100
+      ],
+      "origin": [
+        36,
+        92
+      ],
+      "actor": true
+    },
+    {
+      "id": "shadow/necro-skulls",
+      "group": "Shadow",
+      "label": "Necro skulls",
+      "duration": 3,
+      "loop": true,
+      "size": [
+        136,
+        116
+      ],
+      "origin": [
+        68,
+        108
+      ],
+      "actor": false
+    },
+    {
+      "id": "shadow/shadow-flames",
+      "group": "Shadow",
+      "label": "Shadow flames",
+      "duration": 2.4,
+      "loop": true,
+      "size": [
+        104,
+        112
+      ],
+      "origin": [
+        52,
+        102
+      ],
+      "actor": false
+    },
+    {
+      "id": "shadow/shadow-tendrils",
+      "group": "Shadow",
+      "label": "Shadow tendrils",
+      "duration": 3.2,
+      "loop": false,
+      "size": [
+        208,
+        130
+      ],
+      "origin": [
+        104,
+        106
+      ],
+      "actor": false
+    },
+    {
+      "id": "shadow/soul-drain",
+      "group": "Shadow",
+      "label": "Soul drain",
+      "duration": 3.2,
+      "loop": true,
+      "size": [
+        208,
+        120
+      ],
+      "origin": [
+        40,
+        110
+      ],
+      "actor": false
+    },
+    {
+      "id": "shadow/void-orb",
+      "group": "Shadow",
+      "label": "Void orb",
+      "duration": 3.2,
+      "loop": true,
+      "size": [
+        168,
+        160
+      ],
+      "origin": [
+        84,
+        150
+      ],
+      "actor": false
+    },
+    {
+      "id": "status/bleeding",
+      "group": "Status",
+      "label": "Bleeding",
+      "duration": 2.4,
+      "loop": true,
+      "size": [
+        60,
+        56
+      ],
+      "origin": [
+        30,
+        46
+      ],
+      "actor": true
+    },
+    {
+      "id": "status/burning",
+      "group": "Status",
+      "label": "Burning",
+      "duration": 1.2,
+      "loop": true,
+      "size": [
+        72,
+        80
+      ],
+      "origin": [
+        36,
+        70
+      ],
+      "actor": true
+    },
+    {
+      "id": "status/charmed",
+      "group": "Status",
+      "label": "Charmed",
+      "duration": 2.4,
+      "loop": true,
+      "size": [
+        60,
+        76
+      ],
+      "origin": [
+        30,
+        68
+      ],
+      "actor": true
+    },
+    {
+      "id": "status/confused",
+      "group": "Status",
+      "label": "Confused",
+      "duration": 2.4,
+      "loop": true,
+      "size": [
+        60,
+        78
+      ],
+      "origin": [
+        30,
+        70
+      ],
+      "actor": true
+    },
+    {
+      "id": "status/cursed",
+      "group": "Status",
+      "label": "Cursed",
+      "duration": 2.4,
+      "loop": true,
+      "size": [
+        64,
+        84
+      ],
+      "origin": [
+        32,
+        76
+      ],
+      "actor": true
+    },
+    {
+      "id": "status/frozen",
+      "group": "Status",
+      "label": "Frozen",
+      "duration": 2,
+      "loop": true,
+      "size": [
+        72,
+        64
+      ],
+      "origin": [
+        36,
+        54
+      ],
+      "actor": true
+    },
+    {
+      "id": "status/haste",
+      "group": "Status",
+      "label": "Haste",
+      "duration": 1.2,
+      "loop": true,
+      "size": [
+        100,
+        56
+      ],
+      "origin": [
+        64,
+        48
+      ],
+      "actor": true
+    },
+    {
+      "id": "status/petrified",
+      "group": "Status",
+      "label": "Petrified",
+      "duration": 3.8,
+      "loop": false,
+      "size": [
+        120,
+        74
+      ],
+      "origin": [
+        60,
+        64
+      ],
+      "actor": true
+    },
+    {
+      "id": "status/poisoned",
+      "group": "Status",
+      "label": "Poisoned",
+      "duration": 1.6,
+      "loop": true,
+      "size": [
+        72,
+        64
+      ],
+      "origin": [
+        36,
+        54
+      ],
+      "actor": true
+    },
+    {
+      "id": "status/rage",
+      "group": "Status",
+      "label": "Rage",
+      "duration": 1.2,
+      "loop": true,
+      "size": [
+        80,
+        80
+      ],
+      "origin": [
+        40,
+        70
+      ],
+      "actor": true
+    },
+    {
+      "id": "status/sleep",
+      "group": "Status",
+      "label": "Sleep",
+      "duration": 2.4,
+      "loop": true,
+      "size": [
+        60,
+        82
+      ],
+      "origin": [
+        26,
+        74
+      ],
+      "actor": true
+    },
+    {
+      "id": "status/slowed",
+      "group": "Status",
+      "label": "Slowed",
+      "duration": 2.4,
+      "loop": true,
+      "size": [
+        64,
+        76
+      ],
+      "origin": [
+        32,
+        68
+      ],
+      "actor": true
+    },
+    {
+      "id": "status/stunned",
+      "group": "Status",
+      "label": "Stunned",
+      "duration": 2,
+      "loop": true,
+      "size": [
+        60,
+        64
+      ],
+      "origin": [
+        30,
+        56
+      ],
+      "actor": true
+    },
+    {
+      "id": "nature/acid-splash",
+      "group": "Nature",
+      "label": "Acid splash",
+      "duration": 2.8,
+      "loop": false,
+      "size": [
+        184,
+        116
+      ],
+      "origin": [
+        92,
+        100
+      ],
+      "actor": false
+    },
+    {
+      "id": "nature/boulder",
+      "group": "Nature",
+      "label": "Boulder",
+      "duration": 2.3,
+      "loop": false,
+      "size": [
+        264,
+        120
+      ],
+      "origin": [
+        40,
+        104
+      ],
+      "actor": false
+    },
+    {
+      "id": "nature/earth-spike",
+      "group": "Nature",
+      "label": "Earth spike",
+      "duration": 3.4,
+      "loop": false,
+      "size": [
+        272,
+        150
+      ],
+      "origin": [
+        136,
+        132
+      ],
+      "actor": false
+    },
+    {
+      "id": "nature/healing-bloom",
+      "group": "Nature",
+      "label": "Healing bloom",
+      "duration": 3.3,
+      "loop": false,
+      "size": [
+        124,
+        120
+      ],
+      "origin": [
+        62,
+        108
+      ],
+      "actor": false
+    },
+    {
+      "id": "nature/leaf-storm",
+      "group": "Nature",
+      "label": "Leaf storm",
+      "duration": 2.4,
+      "loop": true,
+      "size": [
+        112,
+        104
+      ],
+      "origin": [
+        56,
+        92
+      ],
+      "actor": true
+    },
+    {
+      "id": "nature/poison-cloud",
+      "group": "Nature",
+      "label": "Poison cloud",
+      "duration": 4,
+      "loop": true,
+      "size": [
+        256,
+        100
+      ],
+      "origin": [
+        128,
+        86
+      ],
+      "actor": false
+    },
+    {
+      "id": "nature/quake",
+      "group": "Nature",
+      "label": "Quake",
+      "duration": 3.1,
+      "loop": false,
+      "size": [
+        288,
+        104
+      ],
+      "origin": [
+        144,
+        88
+      ],
+      "actor": false
+    },
+    {
+      "id": "nature/root-snare",
+      "group": "Nature",
+      "label": "Root snare",
+      "duration": 2.7,
+      "loop": false,
+      "size": [
+        128,
+        96
+      ],
+      "origin": [
+        64,
+        78
+      ],
+      "actor": true
+    },
+    {
+      "id": "nature/spore-burst",
+      "group": "Nature",
+      "label": "Spore burst",
+      "duration": 3.2,
+      "loop": false,
+      "size": [
+        212,
+        132
+      ],
+      "origin": [
+        106,
+        118
+      ],
+      "actor": false
+    },
+    {
+      "id": "nature/thorns",
+      "group": "Nature",
+      "label": "Thorns",
+      "duration": 2.4,
+      "loop": false,
+      "size": [
+        232,
+        92
+      ],
+      "origin": [
+        48,
+        78
+      ],
+      "actor": false
+    },
+    {
+      "id": "nature/tornado",
+      "group": "Nature",
+      "label": "Tornado",
+      "duration": 2,
+      "loop": true,
+      "size": [
+        196,
+        168
+      ],
+      "origin": [
+        98,
+        152
+      ],
+      "actor": false
+    },
+    {
+      "id": "nature/toxic-puddle",
+      "group": "Nature",
+      "label": "Toxic puddle",
+      "duration": 4,
+      "loop": true,
+      "size": [
+        176,
+        100
+      ],
+      "origin": [
+        88,
+        86
+      ],
+      "actor": false
+    },
+    {
+      "id": "nature/vine-whip",
+      "group": "Nature",
+      "label": "Vine whip",
+      "duration": 1.4,
+      "loop": false,
+      "size": [
+        216,
+        128
+      ],
+      "origin": [
+        60,
+        114
+      ],
+      "actor": false
+    },
+    {
+      "id": "weather/aurora",
+      "group": "Weather",
+      "label": "Aurora",
+      "duration": 12,
+      "loop": true,
+      "size": [
+        320,
+        180
+      ],
+      "origin": [
+        160,
+        180
+      ],
+      "actor": false
+    },
+    {
+      "id": "weather/blizzard",
+      "group": "Weather",
+      "label": "Blizzard",
+      "duration": 8,
+      "loop": true,
+      "size": [
+        320,
+        180
+      ],
+      "origin": [
+        160,
+        170
+      ],
+      "actor": false
+    },
+    {
+      "id": "weather/cherry-blossoms",
+      "group": "Weather",
+      "label": "Cherry blossoms",
+      "duration": 10,
+      "loop": true,
+      "size": [
+        320,
+        180
+      ],
+      "origin": [
+        160,
+        170
+      ],
+      "actor": false
+    },
+    {
+      "id": "weather/clouds",
+      "group": "Weather",
+      "label": "Clouds",
+      "duration": 12,
+      "loop": true,
+      "size": [
+        320,
+        180
+      ],
+      "origin": [
+        160,
+        180
+      ],
+      "actor": false
+    },
+    {
+      "id": "weather/falling-leaves",
+      "group": "Weather",
+      "label": "Falling leaves",
+      "duration": 10,
+      "loop": true,
+      "size": [
+        320,
+        180
+      ],
+      "origin": [
+        160,
+        170
+      ],
+      "actor": false
+    },
+    {
+      "id": "weather/fireflies",
+      "group": "Weather",
+      "label": "Fireflies",
+      "duration": 12,
+      "loop": true,
+      "size": [
+        320,
+        180
+      ],
+      "origin": [
+        160,
+        170
+      ],
+      "actor": false
+    },
+    {
+      "id": "weather/fog",
+      "group": "Weather",
+      "label": "Fog",
+      "duration": 12,
+      "loop": true,
+      "size": [
+        320,
+        180
+      ],
+      "origin": [
+        160,
+        170
+      ],
+      "actor": false
+    },
+    {
+      "id": "weather/god-rays",
+      "group": "Weather",
+      "label": "God rays",
+      "duration": 10,
+      "loop": true,
+      "size": [
+        320,
+        180
+      ],
+      "origin": [
+        160,
+        170
+      ],
+      "actor": false
+    },
+    {
+      "id": "weather/rain",
+      "group": "Weather",
+      "label": "Rain",
+      "duration": 8,
+      "loop": true,
+      "size": [
+        320,
+        180
+      ],
+      "origin": [
+        160,
+        170
+      ],
+      "actor": false
+    },
+    {
+      "id": "weather/shooting-stars",
+      "group": "Weather",
+      "label": "Shooting stars",
+      "duration": 10,
+      "loop": true,
+      "size": [
+        320,
+        180
+      ],
+      "origin": [
+        160,
+        180
+      ],
+      "actor": false
+    },
+    {
+      "id": "weather/snow",
+      "group": "Weather",
+      "label": "Snow",
+      "duration": 12,
+      "loop": true,
+      "size": [
+        320,
+        180
+      ],
+      "origin": [
+        160,
+        170
+      ],
+      "actor": false
+    },
+    {
+      "id": "weather/storm",
+      "group": "Weather",
+      "label": "Storm",
+      "duration": 10,
+      "loop": true,
+      "size": [
+        320,
+        180
+      ],
+      "origin": [
+        160,
+        170
+      ],
+      "actor": false
+    },
+    {
+      "id": "ui/achievement",
+      "group": "UI",
+      "label": "Achievement",
+      "duration": 2.4,
+      "loop": false,
+      "size": [
+        220,
+        72
+      ],
+      "origin": [
+        110,
+        36
+      ],
+      "actor": false
+    },
+    {
+      "id": "ui/coin-collect",
+      "group": "UI",
+      "label": "Coin collect",
+      "duration": 2.45,
+      "loop": false,
+      "size": [
+        176,
+        116
+      ],
+      "origin": [
+        60,
+        102
+      ],
+      "actor": false
+    },
+    {
+      "id": "ui/combo-counter",
+      "group": "UI",
+      "label": "Combo counter",
+      "duration": 1.45,
+      "loop": false,
+      "size": [
+        208,
+        100
+      ],
+      "origin": [
+        104,
+        50
+      ],
+      "actor": false
+    },
+    {
+      "id": "ui/confetti",
+      "group": "UI",
+      "label": "Confetti",
+      "duration": 3.4,
+      "loop": false,
+      "size": [
+        200,
+        140
+      ],
+      "origin": [
+        100,
+        126
+      ],
+      "actor": false
+    },
+    {
+      "id": "ui/countdown",
+      "group": "UI",
+      "label": "Countdown",
+      "duration": 3.1,
+      "loop": false,
+      "size": [
+        152,
+        136
+      ],
+      "origin": [
+        76,
+        68
+      ],
+      "actor": false
+    },
+    {
+      "id": "ui/crit-number",
+      "group": "UI",
+      "label": "Crit number",
+      "duration": 1.5,
+      "loop": false,
+      "size": [
+        152,
+        120
+      ],
+      "origin": [
+        76,
+        60
+      ],
+      "actor": false
+    },
+    {
+      "id": "ui/damage-number",
+      "group": "UI",
+      "label": "Damage number",
+      "duration": 1.05,
+      "loop": false,
+      "size": [
+        76,
+        68
+      ],
+      "origin": [
+        30,
+        52
+      ],
+      "actor": false
+    },
+    {
+      "id": "ui/exclamation",
+      "group": "UI",
+      "label": "Exclamation",
+      "duration": 1.4,
+      "loop": false,
+      "size": [
+        84,
+        104
+      ],
+      "origin": [
+        42,
+        92
+      ],
+      "actor": true
+    },
+    {
+      "id": "ui/health-bar-hit",
+      "group": "UI",
+      "label": "Health bar hit",
+      "duration": 2,
+      "loop": false,
+      "size": [
+        160,
+        64
+      ],
+      "origin": [
+        80,
+        30
+      ],
+      "actor": false
+    },
+    {
+      "id": "ui/heart-lost",
+      "group": "UI",
+      "label": "Heart lost",
+      "duration": 1.5,
+      "loop": false,
+      "size": [
+        96,
+        88
+      ],
+      "origin": [
+        48,
+        34
+      ],
+      "actor": false
+    },
+    {
+      "id": "ui/level-up",
+      "group": "UI",
+      "label": "Level up",
+      "duration": 3.2,
+      "loop": false,
+      "size": [
+        176,
+        138
+      ],
+      "origin": [
+        88,
+        114
+      ],
+      "actor": true
+    },
+    {
+      "id": "ui/quest-complete",
+      "group": "UI",
+      "label": "Quest complete",
+      "duration": 2.6,
+      "loop": false,
+      "size": [
+        204,
+        92
+      ],
+      "origin": [
+        102,
+        46
+      ],
+      "actor": false
+    },
+    {
+      "id": "pickups/chest-open",
+      "group": "Pickups",
+      "label": "Chest open",
+      "duration": 4.6,
+      "loop": false,
+      "size": [
+        176,
+        112
+      ],
+      "origin": [
+        88,
+        96
+      ],
+      "actor": false
+    },
+    {
+      "id": "pickups/coin-spin",
+      "group": "Pickups",
+      "label": "Coin spin",
+      "duration": 1.6,
+      "loop": true,
+      "size": [
+        56,
+        56
+      ],
+      "origin": [
+        28,
+        48
+      ],
+      "actor": false
+    },
+    {
+      "id": "pickups/collect-burst",
+      "group": "Pickups",
+      "label": "Collect burst",
+      "duration": 1.35,
+      "loop": false,
+      "size": [
+        112,
+        108
+      ],
+      "origin": [
+        56,
+        94
+      ],
+      "actor": false
+    },
+    {
+      "id": "pickups/crystal-shard",
+      "group": "Pickups",
+      "label": "Crystal shard",
+      "duration": 3.2,
+      "loop": true,
+      "size": [
+        64,
+        76
+      ],
+      "origin": [
+        32,
+        68
+      ],
+      "actor": false
+    },
+    {
+      "id": "pickups/gem-spin",
+      "group": "Pickups",
+      "label": "Gem spin",
+      "duration": 2.4,
+      "loop": true,
+      "size": [
+        64,
+        64
+      ],
+      "origin": [
+        32,
+        56
+      ],
+      "actor": false
+    },
+    {
+      "id": "pickups/heart-pickup",
+      "group": "Pickups",
+      "label": "Heart pickup",
+      "duration": 1.2,
+      "loop": true,
+      "size": [
+        56,
+        60
+      ],
+      "origin": [
+        28,
+        52
+      ],
+      "actor": false
+    },
+    {
+      "id": "pickups/key-glint",
+      "group": "Pickups",
+      "label": "Key glint",
+      "duration": 2,
+      "loop": true,
+      "size": [
+        72,
+        60
+      ],
+      "origin": [
+        36,
+        54
+      ],
+      "actor": false
+    },
+    {
+      "id": "pickups/loot-beam",
+      "group": "Pickups",
+      "label": "Loot beam",
+      "duration": 2.4,
+      "loop": true,
+      "size": [
+        96,
+        176
+      ],
+      "origin": [
+        48,
+        162
+      ],
+      "actor": false
+    },
+    {
+      "id": "pickups/potion",
+      "group": "Pickups",
+      "label": "Potion",
+      "duration": 2.4,
+      "loop": true,
+      "size": [
+        56,
+        72
+      ],
+      "origin": [
+        28,
+        64
+      ],
+      "actor": false
+    },
+    {
+      "id": "pickups/power-star",
+      "group": "Pickups",
+      "label": "Power star",
+      "duration": 1.6,
+      "loop": true,
+      "size": [
+        88,
+        84
+      ],
+      "origin": [
+        44,
+        76
+      ],
+      "actor": false
+    },
+    {
+      "id": "pickups/xp-orb",
+      "group": "Pickups",
+      "label": "XP orb",
+      "duration": 1.8,
+      "loop": true,
+      "size": [
+        72,
+        56
+      ],
+      "origin": [
+        36,
+        48
+      ],
+      "actor": false
+    },
+    {
+      "id": "transitions/blinds",
+      "group": "Transitions",
+      "label": "Blinds",
+      "duration": 2,
+      "loop": false,
+      "size": [
+        320,
+        180
+      ],
+      "origin": [
+        0,
+        0
+      ],
+      "actor": false
+    },
+    {
+      "id": "transitions/burn-away",
+      "group": "Transitions",
+      "label": "Burn away",
+      "duration": 3,
+      "loop": false,
+      "size": [
+        320,
+        180
+      ],
+      "origin": [
+        0,
+        0
+      ],
+      "actor": false
+    },
+    {
+      "id": "transitions/crt-off",
+      "group": "Transitions",
+      "label": "CRT off",
+      "duration": 2,
+      "loop": false,
+      "size": [
+        320,
+        180
+      ],
+      "origin": [
+        0,
+        0
+      ],
+      "actor": false
+    },
+    {
+      "id": "transitions/diamond-wipe",
+      "group": "Transitions",
+      "label": "Diamond wipe",
+      "duration": 2,
+      "loop": false,
+      "size": [
+        320,
+        180
+      ],
+      "origin": [
+        0,
+        0
+      ],
+      "actor": false
+    },
+    {
+      "id": "transitions/glitch-wipe",
+      "group": "Transitions",
+      "label": "Glitch wipe",
+      "duration": 1.8,
+      "loop": false,
+      "size": [
+        320,
+        180
+      ],
+      "origin": [
+        0,
+        0
+      ],
+      "actor": false
+    },
+    {
+      "id": "transitions/iris",
+      "group": "Transitions",
+      "label": "Iris",
+      "duration": 2.2,
+      "loop": false,
+      "size": [
+        320,
+        180
+      ],
+      "origin": [
+        0,
+        0
+      ],
+      "actor": false
+    },
+    {
+      "id": "transitions/pixel-dissolve",
+      "group": "Transitions",
+      "label": "Pixel dissolve",
+      "duration": 2.2,
+      "loop": false,
+      "size": [
+        320,
+        180
+      ],
+      "origin": [
+        0,
+        0
+      ],
+      "actor": false
+    },
+    {
+      "id": "transitions/shatter-wipe",
+      "group": "Transitions",
+      "label": "Shatter wipe",
+      "duration": 2.8,
+      "loop": false,
+      "size": [
+        320,
+        180
+      ],
+      "origin": [
+        0,
+        0
+      ],
+      "actor": false
+    },
+    {
+      "id": "transitions/slash-wipe",
+      "group": "Transitions",
+      "label": "Slash wipe",
+      "duration": 1.7,
+      "loop": false,
+      "size": [
+        320,
+        180
+      ],
+      "origin": [
+        0,
+        0
+      ],
+      "actor": false
+    },
+    {
+      "id": "transitions/star-iris",
+      "group": "Transitions",
+      "label": "Star iris",
+      "duration": 2.2,
+      "loop": false,
+      "size": [
+        320,
+        180
+      ],
+      "origin": [
+        0,
+        0
+      ],
+      "actor": false
+    },
+    {
+      "id": "critters/bat",
+      "group": "Critters",
+      "label": "Bat",
+      "duration": 2.4,
+      "loop": true,
+      "size": [
+        112,
+        80
+      ],
+      "origin": [
+        56,
+        40
+      ],
+      "actor": false
+    },
+    {
+      "id": "critters/bird",
+      "group": "Critters",
+      "label": "Bird",
+      "duration": 2.4,
+      "loop": true,
+      "size": [
+        112,
+        80
+      ],
+      "origin": [
+        56,
+        40
+      ],
+      "actor": false
+    },
+    {
+      "id": "critters/butterfly",
+      "group": "Critters",
+      "label": "Butterfly",
+      "duration": 3.2,
+      "loop": true,
+      "size": [
+        128,
+        88
+      ],
+      "origin": [
+        64,
+        44
+      ],
+      "actor": false
+    },
+    {
+      "id": "critters/eyeball",
+      "group": "Critters",
+      "label": "Eyeball",
+      "duration": 3.2,
+      "loop": true,
+      "size": [
+        96,
+        108
+      ],
+      "origin": [
+        48,
+        100
+      ],
+      "actor": false
+    },
+    {
+      "id": "critters/fish-school",
+      "group": "Critters",
+      "label": "Fish school",
+      "duration": 4.8,
+      "loop": true,
+      "size": [
+        136,
+        80
+      ],
+      "origin": [
+        68,
+        40
+      ],
+      "actor": false
+    },
+    {
+      "id": "critters/flying-skull",
+      "group": "Critters",
+      "label": "Flying skull",
+      "duration": 2.4,
+      "loop": true,
+      "size": [
+        96,
+        132
+      ],
+      "origin": [
+        48,
+        120
+      ],
+      "actor": false
+    },
+    {
+      "id": "critters/frog",
+      "group": "Critters",
+      "label": "Frog",
+      "duration": 2.6,
+      "loop": true,
+      "size": [
+        112,
+        88
+      ],
+      "origin": [
+        56,
+        80
+      ],
+      "actor": false
+    },
+    {
+      "id": "critters/ghost",
+      "group": "Critters",
+      "label": "Ghost",
+      "duration": 2.4,
+      "loop": true,
+      "size": [
+        96,
+        100
+      ],
+      "origin": [
+        48,
+        90
+      ],
+      "actor": false
+    },
+    {
+      "id": "critters/jellyfish",
+      "group": "Critters",
+      "label": "Jellyfish",
+      "duration": 3.2,
+      "loop": true,
+      "size": [
+        96,
+        120
+      ],
+      "origin": [
+        48,
+        38
+      ],
+      "actor": false
+    },
+    {
+      "id": "critters/slime",
+      "group": "Critters",
+      "label": "Slime",
+      "duration": 1.8,
+      "loop": true,
+      "size": [
+        112,
+        88
+      ],
+      "origin": [
+        56,
+        72
+      ],
+      "actor": false
+    },
+    {
+      "id": "critters/snake",
+      "group": "Critters",
+      "label": "Snake",
+      "duration": 2.4,
+      "loop": true,
+      "size": [
+        136,
+        56
+      ],
+      "origin": [
+        68,
+        48
+      ],
+      "actor": false
+    },
+    {
+      "id": "critters/wisp",
+      "group": "Critters",
+      "label": "Wisp",
+      "duration": 3.2,
+      "loop": true,
+      "size": [
+        128,
+        104
+      ],
+      "origin": [
+        64,
+        96
+      ],
+      "actor": false
+    }
+  ]
+}

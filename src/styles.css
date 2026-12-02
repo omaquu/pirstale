@@ -253,6 +253,13 @@ h1 {
   box-shadow: 0 0 12px #58d5ff99;
 }
 
+.actor-nameplate.stunned {
+  border-color: #ffe26a;
+  background: #2e240dee;
+  color: #fff6bf;
+  box-shadow: 0 0 12px #ffcf3399;
+}
+
 .frozen-tag {
   display: inline-block;
   padding: 3px 8px;

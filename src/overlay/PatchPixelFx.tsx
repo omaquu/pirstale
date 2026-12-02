@@ -13,6 +13,7 @@ import * as fxHeal from '../../vendor/pixelfx/fx/holy/heal.js'
 import * as fxSmite from '../../vendor/pixelfx/fx/holy/smite.js'
 import * as fxHolyPillar from '../../vendor/pixelfx/fx/holy/holy-pillar.js'
 import * as fxClawSwipe from '../../vendor/pixelfx/fx/melee/claw-swipe.js'
+import * as fxHeavyCleave from '../../vendor/pixelfx/fx/melee/heavy-cleave.js'
 import * as fxScytheReap from '../../vendor/pixelfx/fx/melee/scythe-reap.js'
 import * as fxArrow from '../../vendor/pixelfx/fx/projectiles/arrow.js'
 import * as fxMagicMissile from '../../vendor/pixelfx/fx/projectiles/magic-missile.js'
@@ -62,6 +63,7 @@ const moduleCache = new Map<string, PatchFxModule>([
   ['holy/smite', fxSmite as unknown as PatchFxModule],
   ['holy/holy-pillar', fxHolyPillar as unknown as PatchFxModule],
   ['melee/claw-swipe', fxClawSwipe as unknown as PatchFxModule],
+  ['melee/heavy-cleave', fxHeavyCleave as unknown as PatchFxModule],
   ['melee/scythe-reap', fxScytheReap as unknown as PatchFxModule],
   ['projectiles/arrow', fxArrow as unknown as PatchFxModule],
   ['projectiles/magic-missile', fxMagicMissile as unknown as PatchFxModule],

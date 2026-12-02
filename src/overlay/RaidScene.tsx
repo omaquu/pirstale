@@ -1,5 +1,5 @@
 import { Html, OrthographicCamera } from '@react-three/drei'
-import { Canvas, useThree } from '@react-three/fiber'
+import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { EffectComposer } from '@react-three/postprocessing'
 import { Suspense, useLayoutEffect, useRef, type RefObject } from 'react'
 import { HalfFloatType, type OrthographicCamera as Camera } from 'three'
@@ -7,9 +7,10 @@ import type { BossKind, Card, Draft, PracticeHit } from '../cards/card'
 import { DamageNumber } from '../cards/DamageNumber'
 import { actorTransform, BOSS_POS, bossTargetPos, CAMERA_POS, CAMERA_TARGET, cardTransform } from './formation'
 import { HologramCard } from './HologramCard'
-import { InkActors, type ActorSlot } from './InkActors'
+import { InkActors } from './InkActors'
 import { OverlayBloom } from './OverlayBloom'
 import { PatchPixelFx } from './PatchPixelFx'
+import { PixelHero } from './PixelHero'
 import { PixelStrike } from './PixelStrike'
 import { RaidPack } from './RaidPack'
 import { RitualTable } from './RitualTable'
@@ -28,6 +29,8 @@ export type TableCardSlot = {
   burning?: boolean
   charging?: boolean
   frozen?: boolean
+  stunned?: boolean
+  knockedDown?: boolean
   activeTurn?: boolean
   fallen?: boolean
   keepVisible?: boolean
@@ -61,12 +64,26 @@ export type DamagePopup = {
   isCounter?: boolean
 }
 
-function StageCamera() {
+function StageCamera({ shakeAt = -Infinity, reducedMotion }: { shakeAt?: number; reducedMotion: boolean }) {
   const camera = useRef<Camera>(null)
   const { width, height } = useThree((state) => state.size)
   useLayoutEffect(() => {
     camera.current?.lookAt(...CAMERA_TARGET)
   }, [])
+  useFrame(() => {
+    if (!camera.current) return
+    const age = (performance.now() - shakeAt) / 1000
+    if (!reducedMotion && age >= 0 && age < 0.55) {
+      const amp = Math.exp(-age * 7.5) * 0.22
+      const ox = Math.sin(age * 64) * amp
+      const oy = Math.cos(age * 78) * amp * 0.85
+      camera.current.position.set(CAMERA_POS[0] + ox, CAMERA_POS[1] + oy, CAMERA_POS[2])
+      camera.current.lookAt(CAMERA_TARGET[0] + ox * 0.3, CAMERA_TARGET[1] + oy * 0.3, CAMERA_TARGET[2])
+    } else {
+      camera.current.position.set(...CAMERA_POS)
+      camera.current.lookAt(...CAMERA_TARGET)
+    }
+  })
   return (
     <OrthographicCamera
       ref={camera}
@@ -87,9 +104,11 @@ export function RaidScene({
   bossMaxHp,
   bossHitAt,
   bossAttackAt,
-  bossSlamArm = 'both',
+  bossSlamArm = 'left',
+  bossSweepAt = -Infinity,
   bossBreathAt = -Infinity,
   bossShatterAt,
+  cameraShakeAt = -Infinity,
   strike,
   liveFx = [],
   popups,
@@ -106,8 +125,10 @@ export function RaidScene({
   bossHitAt: number
   bossAttackAt: number
   bossSlamArm?: 'left' | 'right' | 'both'
+  bossSweepAt?: number
   bossBreathAt?: number
   bossShatterAt?: number
+  cameraShakeAt?: number
   strike?: StrikeSignal
   liveFx?: PatchFxSpec[]
   popups: DamagePopup[]
@@ -117,23 +138,6 @@ export function RaidScene({
   reducedMotion: boolean
 }) {
   const count = slots.length
-  const actorSlots: ActorSlot[] = slots.map((slot, index) => {
-    const tf = actorTransform(index, count)
-    return {
-      id: slot.id,
-      draft: slot.draft,
-      position: tf.position,
-      yaw: tf.yaw,
-      scale: tf.scale,
-      fallen: slot.fallen,
-      frozen: slot.frozen,
-      charging: slot.charging,
-      attackAt: slot.attackAt,
-      hurtAt: slot.hitAt,
-      ultAt: slot.ultAt,
-      cheerAt: slot.cheerAt,
-    }
-  })
 
   return (
     <Canvas
@@ -142,7 +146,7 @@ export function RaidScene({
       onCreated={({ gl }) => gl.setClearColor(0x000000, 0)}
       fallback={<p className="scene-error">3D-näkymä tarvitsee WebGL 2:n.</p>}
     >
-      <StageCamera />
+      <StageCamera shakeAt={cameraShakeAt} reducedMotion={reducedMotion} />
       <ambientLight intensity={0.95} color={bossId === 'warden' ? '#a8d6e8' : '#c4b8ff'} />
       <directionalLight position={[-3, 5, 6]} intensity={3.1} color={bossId === 'warden' ? '#c8ecff' : '#e5c4ff'} />
       <directionalLight position={[3, 4, -4]} intensity={3.4} color={bossId === 'warden' ? '#46e2b8' : '#a94bf8'} />
@@ -151,18 +155,43 @@ export function RaidScene({
 
       <Suspense fallback={null}>
         <InkActors
-          actors={actorSlots}
+          actors={[]}
           bossId={bossId}
           bossHealth={bossHp}
           bossHitAt={bossHitAt}
           bossAttackAt={bossAttackAt}
           bossSlamArm={bossSlamArm}
+          bossSweepAt={bossSweepAt}
           bossBreathAt={bossBreathAt}
           bossShatterAt={bossShatterAt}
           pixelRows={540}
           reducedMotion={reducedMotion}
         />
       </Suspense>
+
+      {/* Handcrafted Mathematical Pixel-Art Player Heroes (NO SDF, crisp outlines, live flapping wings & gear!) */}
+      {slots.map((slot, index) => {
+        const atf = actorTransform(index, count)
+        return (
+          <PixelHero
+            key={`pixel-hero-${slot.id}`}
+            draft={slot.draft}
+            position={atf.position}
+            scale={atf.scale * 1.24}
+            seed={slot.seed}
+            charging={slot.charging}
+            frozen={slot.frozen}
+            stunned={slot.stunned}
+            knockedDown={slot.knockedDown}
+            fallen={slot.fallen}
+            attackAt={slot.attackAt}
+            hurtAt={slot.hitAt}
+            ultAt={slot.ultAt}
+            cheerAt={slot.cheerAt}
+            reducedMotion={reducedMotion}
+          />
+        )
+      })}
 
       <Html center position={[BOSS_POS[0], bossId === 'spider' ? 3.25 : 3.55, BOSS_POS[2]]} style={{ pointerEvents: 'none' }}>
         <div className="boss-hp">
@@ -181,12 +210,16 @@ export function RaidScene({
           <Html
             key={`name-${slot.id}`}
             center
-            position={[atf.position[0], atf.position[1] + 2.02 * atf.scale + 0.14, atf.position[2]]}
+            position={[atf.position[0], atf.position[1] + 2.15 * atf.scale + 0.16, atf.position[2]]}
             zIndexRange={[7, 3]}
             style={{ pointerEvents: 'none' }}
           >
-            <div className={`actor-nameplate${slot.frozen ? ' frozen' : slot.activeTurn || slot.charging ? ' active' : ''}`}>
-              {slot.frozen ? '❄ ' : ''}
+            <div
+              className={`actor-nameplate${
+                slot.frozen ? ' frozen' : slot.stunned ? ' stunned' : slot.activeTurn || slot.charging ? ' active' : ''
+              }`}
+            >
+              {slot.frozen ? '❄ ' : slot.stunned ? '★ ' : ''}
               {slot.card.player || slot.card.name}
             </div>
           </Html>

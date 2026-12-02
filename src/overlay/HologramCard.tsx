@@ -43,7 +43,7 @@ windowHole.lineTo(right, bottom)
 windowHole.lineTo(left, bottom)
 windowHole.closePath()
 cardShape.holes.push(windowHole)
-const extrusion = { depth: 0.096, bevelEnabled: false, curveSegments: 7 }
+const extrusion = { depth: 0.012, bevelEnabled: false, curveSegments: 7 }
 
 const wearFrontVertex = /* glsl */ `
 varying vec2 vUv;
@@ -52,13 +52,12 @@ uniform float uSeed;
 void main() {
   vUv = uv;
   vec3 p = position;
-  float rimX = smoothstep(0.30, 0.50, abs(vUv.x - 0.5));
-  float rimY = smoothstep(0.32, 0.50, abs(vUv.y - 0.5));
-  float corner = rimX * rimY;
-  float bend = sin(vUv.y * 42.0 + uSeed) * rimX * 0.068
-             + cos(vUv.x * 29.0 + uSeed * 1.7) * corner * 0.075
-             + sin(vUv.x * 13.0 + vUv.y * 19.0 + uSeed) * 0.016;
-  p.z += uWear * bend;
+  float rimX = smoothstep(0.32, 0.50, abs(vUv.x - 0.5));
+  float rimY = smoothstep(0.34, 0.50, abs(vUv.y - 0.5));
+  // Strictly upward corner & rim curl so damaged edges lift gently off the table without ever clipping!
+  float cornerLift = rimX * rimY * 0.072;
+  float edgeCurl = max(rimX, rimY) * 0.020 * (0.5 + 0.5 * sin(vUv.y * 19.0 + vUv.x * 13.0 + uSeed));
+  p.z += uWear * (cornerLift + edgeCurl);
   gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
 }
 `
@@ -74,12 +73,10 @@ uniform float uTime;
 varying vec2 vUv;
 
 float edgeNotch(vec2 uv, float wear, float seed) {
-  float nx = pow(max(0.0, sin(uv.y * 57.0 + seed) * cos(uv.y * 21.0 + seed * 0.5)), 7.0);
-  float ny = pow(max(0.0, sin(uv.x * 49.0 + seed * 1.3) * cos(uv.x * 17.0)), 7.0);
-  // Prominent top V-rip & bottom-left tear at heavy damage (Image 2!)
-  float topRip = max(0.0, 1.0 - abs(uv.x - 0.48) * 16.0) * smoothstep(0.42, 0.92, wear) * 0.068 * step(0.85, uv.y);
-  float cornerRip = smoothstep(0.44, 0.94, wear) * max(0.0, 0.14 - length(uv - vec2(0.0, 0.0))) * 0.55;
-  return max(max(nx, ny) * 0.036 * wear, max(topRip, cornerRip));
+  float nx = pow(max(0.0, sin(uv.y * 61.0 + seed) * cos(uv.y * 23.0 + seed * 0.5)), 8.0);
+  float ny = pow(max(0.0, sin(uv.x * 53.0 + seed * 1.3) * cos(uv.x * 19.0)), 8.0);
+  float topRip = max(0.0, 1.0 - abs(uv.x - 0.48) * 20.0) * smoothstep(0.45, 0.95, wear) * 0.032 * step(0.88, uv.y);
+  return max(max(nx, ny) * 0.024 * wear, topRip);
 }
 
 void main() {
@@ -93,10 +90,10 @@ void main() {
   if (edge < notch) discard;
 
   if (uWear > 0.06) {
-    // Bright white exposed cardstock fibers right along torn edges & frayed rim (Images 2 & 3!)
-    float tearRim = 1.0 - smoothstep(0.0, 0.011, abs(edge - notch - 0.005));
-    float fray = smoothstep(0.25, 0.9, uWear) * exp(-edge * 52.0);
-    c.rgb = mix(c.rgb, vec3(0.95, 0.93, 0.89), clamp(max(tearRim * 0.92, fray * 0.55) * uWear, 0.0, 0.92));
+    // Crisp thin white cardstock edge rim right along frayed notches
+    float tearRim = 1.0 - smoothstep(0.0, 0.008, abs(edge - notch - 0.004));
+    float fray = smoothstep(0.30, 0.92, uWear) * exp(-edge * 72.0);
+    c.rgb = mix(c.rgb, vec3(0.95, 0.93, 0.89), clamp(max(tearRim * 0.85, fray * 0.42) * uWear, 0.0, 0.85));
   }
 
   // Frozen crystalline ice tint across card face when frozen by Boss Frost Breath!
@@ -121,11 +118,10 @@ uniform float uSeed;
 varying vec2 vUv;
 
 float edgeNotch(vec2 uv, float wear, float seed) {
-  float nx = pow(max(0.0, sin(uv.y * 57.0 + seed) * cos(uv.y * 21.0 + seed * 0.5)), 7.0);
-  float ny = pow(max(0.0, sin(uv.x * 49.0 + seed * 1.3) * cos(uv.x * 17.0)), 7.0);
-  float topRip = max(0.0, 1.0 - abs(uv.x - 0.48) * 16.0) * smoothstep(0.42, 0.92, wear) * 0.068 * step(0.85, uv.y);
-  float cornerRip = smoothstep(0.44, 0.94, wear) * max(0.0, 0.14 - length(uv - vec2(0.0, 0.0))) * 0.55;
-  return max(max(nx, ny) * 0.036 * wear, max(topRip, cornerRip));
+  float nx = pow(max(0.0, sin(uv.y * 61.0 + seed) * cos(uv.y * 23.0 + seed * 0.5)), 8.0);
+  float ny = pow(max(0.0, sin(uv.x * 53.0 + seed * 1.3) * cos(uv.x * 19.0)), 8.0);
+  float topRip = max(0.0, 1.0 - abs(uv.x - 0.48) * 20.0) * smoothstep(0.45, 0.95, wear) * 0.032 * step(0.88, uv.y);
+  return max(max(nx, ny) * 0.024 * wear, topRip);
 }
 
 void main() {
@@ -146,9 +142,11 @@ uniform vec2 uSize;
 void main() {
   vUv = position.xy / uSize + 0.5;
   vec3 p = position;
-  float rimX = smoothstep(0.30, 0.50, abs(vUv.x - 0.5));
-  float rimY = smoothstep(0.32, 0.50, abs(vUv.y - 0.5));
-  p.z += uWear * rimX * rimY * 0.052 * sin(vUv.y * 42.0 + uSeed);
+  float rimX = smoothstep(0.32, 0.50, abs(vUv.x - 0.5));
+  float rimY = smoothstep(0.34, 0.50, abs(vUv.y - 0.5));
+  float cornerLift = rimX * rimY * 0.072;
+  float edgeCurl = max(rimX, rimY) * 0.020 * (0.5 + 0.5 * sin(vUv.y * 19.0 + vUv.x * 13.0 + uSeed));
+  p.z += uWear * (cornerLift + edgeCurl);
   gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
 }
 `
@@ -161,12 +159,12 @@ varying vec2 vUv;
 
 void main() {
   float edge = min(min(vUv.x, 1.0 - vUv.x), min(vUv.y, 1.0 - vUv.y));
-  float nx = pow(max(0.0, sin(vUv.y * 63.0 + uSeed) * cos(vUv.y * 23.0 + uSeed * 0.5)), 6.0);
-  float ny = pow(max(0.0, sin(vUv.x * 51.0 + uSeed * 1.3) * cos(vUv.x * 19.0)), 6.0);
-  float notch = max(nx, ny) * 0.052 * uWear;
+  float nx = pow(max(0.0, sin(vUv.y * 61.0 + uSeed) * cos(vUv.y * 23.0 + uSeed * 0.5)), 8.0);
+  float ny = pow(max(0.0, sin(vUv.x * 53.0 + uSeed * 1.3) * cos(vUv.x * 19.0)), 8.0);
+  float topRip = max(0.0, 1.0 - abs(vUv.x - 0.48) * 20.0) * smoothstep(0.45, 0.95, uWear) * 0.032 * step(0.88, vUv.y);
+  float notch = max(max(nx, ny) * 0.024 * uWear, topRip);
   if (edge < notch) discard;
-  vec3 c = mix(uColor, vec3(0.09, 0.04, 0.05), smoothstep(0.42, 0.9, uWear) * 0.65);
-  gl_FragColor = vec4(c, 1.0);
+  gl_FragColor = vec4(uColor, 1.0);
 }
 `
 
@@ -421,28 +419,28 @@ export function HologramCard({
     <group ref={float} position={position} rotation={rotation} scale={scale}>
       <group ref={face}>
         <group ref={intact}>
-          <mesh position-z={-0.049} material={edgeMat}>
+          <mesh position-z={-0.012} material={edgeMat}>
             <extrudeGeometry args={[cardShape, extrusion]} />
           </mesh>
-          <mesh position-z={0.049} material={frontMat}>
+          <mesh position-z={0.008} material={frontMat}>
             <planeGeometry args={[width - 0.034, height - 0.034, 16, 24]} />
           </mesh>
-          <ArtLayer map={scenery} depth={-0.042} rect={imageWindow} />
+          <ArtLayer map={scenery} depth={0.001} rect={imageWindow} />
           <group ref={character}>
-            <ArtLayer map={portraitMap} depth={0.002} />
+            <ArtLayer map={portraitMap} depth={0.004} />
           </group>
           {wearBucket > 0.05 && (
-            <mesh position-z={0.053} material={wearMat} renderOrder={18}>
+            <mesh position-z={0.011} material={wearMat} renderOrder={18}>
               <planeGeometry args={[width - 0.034, height - 0.034, 16, 24]} />
             </mesh>
           )}
           {frozen && !faceDown && (
-            <mesh position-z={0.062} renderOrder={22}>
+            <mesh position-z={0.015} renderOrder={22}>
               <planeGeometry args={[width + 0.04, height + 0.04]} />
               <meshBasicMaterial map={frostOverlay} transparent depthWrite={false} toneMapped={false} />
             </mesh>
           )}
-          <mesh rotation-y={Math.PI} position-z={-0.051}>
+          <mesh rotation-y={Math.PI} position-z={-0.014}>
             <planeGeometry args={[width - 0.034, height - 0.034]} />
             <meshBasicMaterial map={back} alphaTest={0.5} toneMapped={false} />
           </mesh>

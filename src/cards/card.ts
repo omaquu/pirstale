@@ -19,12 +19,27 @@ export type RoundSlot = {
 export type BattleEvent = {
   id: string
   atMs: number
-  kind: 'reveal' | 'charge' | 'attack' | 'ultimate' | 'heal' | 'counter' | 'boss_slam' | 'frost_breath' | 'frozen_skip' | 'card_down' | 'boss_down'
+  kind:
+    | 'reveal'
+    | 'charge'
+    | 'attack'
+    | 'ultimate'
+    | 'heal'
+    | 'counter'
+    | 'boss_slam'
+    | 'boss_sweep'
+    | 'frost_breath'
+    | 'frozen_skip'
+    | 'stun_skip'
+    | 'card_down'
+    | 'boss_down'
   slotId?: string
   targetId?: string
   weapon?: string | null
   arm?: 'left' | 'right' | 'both'
   frozen?: boolean
+  stunned?: boolean
+  knockdown?: boolean
   ultimate?: boolean
   damage?: number
   healed?: number
@@ -35,6 +50,7 @@ export type BattleEvent = {
   slotHp?: number
   bossHp?: number
   nova?: boolean
+  hits?: { targetId: string; damage: number; slotHp: number; ultAfter: number }[]
 }
 
 export type RaidRound = {

@@ -27,6 +27,7 @@ export type TrialKind =
   | 'fireball'
   | 'burn'
   | 'boss_slam'
+  | 'boss_sweep'
   | 'frost_breath'
   | 'ultimate'
   | 'gear'
@@ -84,12 +85,12 @@ void main() {
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * mv;
   float scale = length(modelMatrix[0].xyz);
-  gl_PointSize = clamp(radius * heightPx * projectionMatrix[1][1] * scale * 1.92, 1.25, 16.0);
+  gl_PointSize = clamp(radius * heightPx * projectionMatrix[1][1] * scale * 2.05, 2.1, 16.0);
   vec3 base = ink;
   if (emissive < 0.5) {
-    // Subtle SyntaxSplat dynamic live-light rim bounce from braziers / arena glow
+    // Gentle non-flickering arena ambient rim tint
     float rim = smoothstep(0.1, 1.8, p.y);
-    base += liveCol * livePulse * (0.08 + 0.12 * rim);
+    base += liveCol * livePulse * (0.04 + 0.06 * rim);
   }
   base = mix(base, vec3(1.0, 0.55, 0.25), recoil * 0.85);
   base = mix(base, vec3(0.58, 0.90, 1.0), frozen * 0.62);
@@ -299,7 +300,7 @@ function Splat({
     shader.uniforms.shatter.value = shatter?.current ?? 0
     shader.uniforms.recoil.value = strike?.current ?? 0
     shader.uniforms.frozen.value = frozen?.current ?? 0
-    shader.uniforms.livePulse.value = 0.42 + 0.25 * Math.sin(clock.elapsedTime * 5.2) + 0.14 * Math.sin(clock.elapsedTime * 11.7)
+    shader.uniforms.livePulse.value = 0.18 + 0.04 * Math.sin(clock.elapsedTime * 1.6)
   })
 
   return <points geometry={mesh} material={shader} frustumCulled={false} />
@@ -518,7 +519,8 @@ function SplatStage({
   bossHealth,
   bossHitAt,
   bossAttackAt,
-  bossSlamArm = 'both',
+  bossSlamArm = 'left',
+  bossSweepAt = -Infinity,
   bossBreathAt = -Infinity,
   bossShatterAt,
   showBoss,
@@ -532,6 +534,7 @@ function SplatStage({
   bossHitAt: number
   bossAttackAt: number
   bossSlamArm?: 'left' | 'right' | 'both'
+  bossSweepAt?: number
   bossBreathAt?: number
   bossShatterAt: number
   showBoss: boolean
@@ -553,6 +556,7 @@ function SplatStage({
     const now = performance.now()
     const hitAge = (now - bossHitAt) / 1000
     const atkAge = (now - bossAttackAt) / 1000
+    const sweepAge = (now - bossSweepAt) / 1000
     const breathAge = (now - bossBreathAt) / 1000
     const shatterAge = (now - bossShatterAt) / 1000
 
@@ -560,7 +564,7 @@ function SplatStage({
     crumble.current = testShatter ? Math.min(1.6, shatterAge) : bossHealth <= 0 ? Math.min(1.6, Math.max(0, hitAge - 0.15)) : 0
     recoil.current = hitAge >= 0 && hitAge < 0.48 ? Math.exp(-hitAge * 7.2) : 0
 
-    // Articulated giant arm-slam curve (0..0.46s windup high -> 0.46..0.64s SMASH down -> 0.64..1.25s recover!)
+    // Attack 1: Articulated Left/Dual Hand Slam (0..0.46s raise high -> 0.46..0.64s SMASH -> 0.64..1.25s recover)
     let slamPitch = 0
     let bodyPitch = 0
     let lunge = 0
@@ -568,24 +572,55 @@ function SplatStage({
       if (atkAge < 0.46) {
         const u = atkAge / 0.46
         const ease = 1 - (1 - u) ** 2
-        slamPitch = -1.28 * ease
+        slamPitch = -1.32 * ease
         bodyPitch = -0.10 * ease
       } else if (atkAge < 0.64) {
         const u = (atkAge - 0.46) / 0.18
-        slamPitch = -1.28 + 1.62 * (u * u)
+        slamPitch = -1.32 + 1.68 * (u * u)
         bodyPitch = -0.10 + 0.24 * u
         lunge = 0.24 * u
       } else {
         const u = (atkAge - 0.64) / 0.61
         const ease = 1 - (1 - u) ** 2
-        slamPitch = 0.34 * (1 - ease)
+        slamPitch = 0.36 * (1 - ease)
         bodyPitch = 0.14 * (1 - ease)
         lunge = 0.24 * (1 - ease)
       }
     }
 
-    // Articulated jaw-open curve during Frost Breath (0..0.38s inhale -> 0.38..1.55s blast -> 1.55..1.95s close!)
-    let jawOpen = reducedMotion ? 0 : 0.04 + Math.sin(t * 1.8) * 0.03
+    // Attack 2: Articulated Right-Hand Horizontal Arena-Wide Claw Sweep (0..0.40s coil wide -> 0.40..0.72s SWEEP -> 0.72..1.35s recover)
+    let sweepYawR = 0
+    let sweepPitchR = 0
+    let sweepRollR = 0
+    let bodyYawTwist = 0
+    if (!reducedMotion && sweepAge >= 0 && sweepAge < 1.35) {
+      if (sweepAge < 0.40) {
+        const u = sweepAge / 0.40
+        const ease = 1 - (1 - u) ** 2
+        sweepYawR = -1.10 * ease
+        sweepPitchR = -0.58 * ease
+        sweepRollR = 0.36 * ease
+        bodyYawTwist = -0.18 * ease
+      } else if (sweepAge < 0.72) {
+        const u = (sweepAge - 0.40) / 0.32
+        const ease = u * u * (3 - 2 * u)
+        sweepYawR = -1.10 + 2.38 * ease
+        sweepPitchR = -0.58 + 0.80 * ease
+        sweepRollR = 0.36 - 0.56 * ease
+        bodyYawTwist = -0.18 + 0.44 * ease
+        lunge = Math.max(lunge, 0.22 * Math.sin(u * Math.PI))
+      } else {
+        const u = (sweepAge - 0.72) / 0.63
+        const ease = 1 - (1 - u) ** 2
+        sweepYawR = 1.28 * (1 - ease)
+        sweepPitchR = 0.22 * (1 - ease)
+        sweepRollR = -0.20 * (1 - ease)
+        bodyYawTwist = 0.26 * (1 - ease)
+      }
+    }
+
+    // Attack 3: Articulated Jaw-Open Frost Breath (0..0.38s inhale -> 0.38..1.55s blast -> 1.55..1.95s close)
+    let jawOpen = reducedMotion ? 0 : 0.04 + Math.sin(t * 1.8) * 0.025
     let breathTilt = 0
     if (!reducedMotion && breathAge >= 0 && breathAge < 1.95) {
       if (breathAge < 0.38) {
@@ -593,7 +628,7 @@ function SplatStage({
         jawOpen = 0.56 * u
         breathTilt = -0.15 * u
       } else if (breathAge < 1.55) {
-        jawOpen = 0.58 + Math.sin(breathAge * 26) * 0.06
+        jawOpen = 0.58 + Math.sin(breathAge * 26) * 0.05
         breathTilt = 0.08
       } else {
         const u = (breathAge - 1.55) / 0.40
@@ -602,25 +637,30 @@ function SplatStage({
       }
     }
 
+    // ONLY the living boss body moves — the graveyard/cavern arena stays 100% anchored and still!
     boss.current.position.set(
       BOSS_POS[0],
-      BOSS_POS[1] + (reducedMotion ? 0 : Math.sin(t * 1.4) * 0.016),
+      BOSS_POS[1] + (reducedMotion ? 0 : Math.sin(t * 1.35) * 0.014),
       BOSS_POS[2] + lunge,
     )
     boss.current.rotation.set(
       reducedMotion ? 0 : -recoil.current * 0.11 + bodyPitch + breathTilt,
-      BOSS_YAW,
-      reducedMotion ? 0 : Math.sin(t * 1.05) * 0.012,
+      BOSS_YAW + bodyYawTwist,
+      reducedMotion ? 0 : Math.sin(t * 1.0) * 0.010,
     )
 
     if (armL.current && armR.current) {
-      const idleL = reducedMotion ? 0 : Math.sin(t * 1.5) * 0.04
-      const idleR = reducedMotion ? 0 : Math.sin(t * 1.5 + 0.9) * 0.04
+      const idleL = reducedMotion ? 0 : Math.sin(t * 1.4) * 0.03
+      const idleR = reducedMotion ? 0 : Math.sin(t * 1.4 + 0.9) * 0.03
       const useL = bossSlamArm === 'left' || bossSlamArm === 'both'
       const useR = bossSlamArm === 'right' || bossSlamArm === 'both'
       const braceBreath = breathAge >= 0 && breathAge < 1.85 ? -0.22 : 0
-      armL.current.rotation.set(idleL + (useL ? slamPitch : 0) + braceBreath, 0, useL && slamPitch < 0 ? -0.22 * (-slamPitch / 1.28) : 0)
-      armR.current.rotation.set(idleR + (useR ? slamPitch : 0) + braceBreath, 0, useR && slamPitch < 0 ? 0.22 * (-slamPitch / 1.28) : 0)
+      armL.current.rotation.set(idleL + (useL ? slamPitch : 0) + braceBreath, 0, useL && slamPitch < 0 ? -0.22 * (-slamPitch / 1.32) : 0)
+      armR.current.rotation.set(
+        idleR + (useR ? slamPitch : 0) + sweepPitchR + braceBreath,
+        sweepYawR,
+        (useR && slamPitch < 0 ? 0.22 * (-slamPitch / 1.32) : 0) + sweepRollR,
+      )
     }
     if (jaw.current) {
       jaw.current.rotation.set(jawOpen, 0, 0)
@@ -628,6 +668,7 @@ function SplatStage({
   })
 
   const bossGlow = bossId === 'warden' ? '#4bf7c8' : '#ff4c98'
+  const bossScale = bossId === 'spider' ? 0.96 : 1.0
 
   return (
     <>
@@ -644,7 +685,12 @@ function SplatStage({
       ))}
       {showBoss && (
         <>
-          <group ref={boss} position={BOSS_POS} rotation-y={BOSS_YAW} scale={bossId === 'spider' ? 0.96 : 1.0}>
+          {/* Stationary boss arena backdrop (graveyard plinth/arches/braziers OR spider cavern/cobweb) — NEVER sways! */}
+          <group position={BOSS_POS} rotation-y={BOSS_YAW} scale={bossScale}>
+            <Splat part={bossId === 'spider' ? 'spider_arena' : 'warden_arena'} data={data} idPass={idPass} pixelRows={pixelRows} liveColor={bossGlow} />
+          </group>
+          {/* Animated Skeleton Dragon / Spider Boss body + articulated arms & jaw */}
+          <group ref={boss} position={BOSS_POS} rotation-y={BOSS_YAW} scale={bossScale}>
             <Splat part={bossId} data={data} idPass={idPass} pixelRows={pixelRows} shatter={crumble} strike={recoil} liveColor={bossGlow} />
             {bossId === 'warden' && (
               <>
@@ -673,7 +719,8 @@ export function InkActors({
   bossHealth = 100,
   bossHitAt = -Infinity,
   bossAttackAt = -Infinity,
-  bossSlamArm = 'both',
+  bossSlamArm = 'left',
+  bossSweepAt = -Infinity,
   bossBreathAt = -Infinity,
   bossShatterAt = -Infinity,
   showBoss = true,
@@ -686,6 +733,7 @@ export function InkActors({
   bossHitAt?: number
   bossAttackAt?: number
   bossSlamArm?: 'left' | 'right' | 'both'
+  bossSweepAt?: number
   bossBreathAt?: number
   bossShatterAt?: number
   showBoss?: boolean
@@ -787,6 +835,7 @@ export function InkActors({
           bossHitAt={bossHitAt}
           bossAttackAt={bossAttackAt}
           bossSlamArm={bossSlamArm}
+          bossSweepAt={bossSweepAt}
           bossBreathAt={bossBreathAt}
           bossShatterAt={bossShatterAt}
           showBoss={showBoss}

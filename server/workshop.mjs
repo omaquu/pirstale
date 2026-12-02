@@ -115,6 +115,7 @@ function resolveBattle(round) {
     ult: slot.startUlt,
     hits: slot.condition.spent ?? 0,
     frozen: false,
+    stunned: false,
   }))
 
   let bossHp = round.bossMaxHp
@@ -158,6 +159,21 @@ function resolveBattle(round) {
           bossHp,
         })
         cursor += 1450
+        continue
+      }
+
+      // Stunned hero (from boss hand slam knockdown) skips 1 turn!
+      if (actor.stunned) {
+        actor.stunned = false
+        timeline.push({
+          id: randomUUID(),
+          atMs: cursor,
+          kind: 'stun_skip',
+          slotId: actor.slot.id,
+          slotHp: actor.hp,
+          bossHp,
+        })
+        cursor += 1350
         continue
       }
 
@@ -273,51 +289,89 @@ function resolveBattle(round) {
         break
       }
 
-      // Boss animated dual/single-arm slam OR Frost Breath (freezes target for 1 turn!)
+      // Boss moveset: 1) Left-Hand Ground Slam (knockdown + stun chance!) -> 2) Right-Hand Arena Claw Sweep (AoE!) -> 3) Frost Breath (freeze!)
       const counterStep = sim.length <= 2 ? 1 : 2
       if (idx % counterStep === 0 || idx === order.length - 1) {
         const living = sim.filter((s) => s.hp > 0)
         if (living.length) {
           bossTurnCount += 1
-          const unfrozen = living.filter((s) => !s.frozen)
-          const useFrostBreath = round.bossId === 'warden' && bossTurnCount % 2 === 0 && unfrozen.length > 0
-          const target = useFrostBreath
-            ? unfrozen[bossTurnCount % unfrozen.length]
-            : actor.hp > 0
-              ? actor
-              : living[idx % living.length]
-          const baseBossDmg = Math.max(2, 10 + Math.floor(sim.length * 1.2) - target.stats.shield)
-          const bossDmg = useFrostBreath ? Math.max(2, Math.round(baseBossDmg * 0.72)) : baseBossDmg
-          target.hp = Math.max(0, target.hp - bossDmg)
-          const ultBefore = target.ult
-          target.ult = Math.min(ultMax, target.ult + ultGainDamaged)
-          if (useFrostBreath && target.hp > 0) target.frozen = true
-          const arm = bossTurnCount % 3 === 0 ? 'both' : bossTurnCount % 2 === 1 ? 'left' : 'right'
-          timeline.push({
-            id: randomUUID(),
-            atMs: cursor,
-            kind: useFrostBreath ? 'frost_breath' : round.bossId === 'warden' ? 'boss_slam' : 'counter',
-            targetId: target.slot.id,
-            arm,
-            frozen: useFrostBreath && target.hp > 0,
-            damage: bossDmg,
-            ultBefore,
-            ultAfter: target.ult,
-            ultGain: target.ult - ultBefore,
-            slotHp: target.hp,
-            bossHp,
-          })
-          if (target.hp === 0) {
+          const pattern = bossTurnCount % 3
+          if (round.bossId === 'warden' && pattern === 2) {
+            // Attack 2: Giant Right-Hand Arena-Wide Claw Sweep hitting ALL living players!
+            const sweepHits = []
+            for (const target of living) {
+              const dmg = Math.max(2, Math.round((8 + sim.length * 0.8) - target.stats.shield * 0.7))
+              target.hp = Math.max(0, target.hp - dmg)
+              target.ult = Math.min(ultMax, target.ult + ultGainDamaged)
+              sweepHits.push({ targetId: target.slot.id, damage: dmg, slotHp: target.hp, ultAfter: target.ult })
+            }
             timeline.push({
               id: randomUUID(),
-              atMs: cursor + 520,
-              kind: 'card_down',
-              targetId: target.slot.id,
-              slotHp: 0,
+              atMs: cursor,
+              kind: 'boss_sweep',
+              arm: 'right',
+              hits: sweepHits,
               bossHp,
             })
+            for (const h of sweepHits) {
+              if (h.slotHp === 0) {
+                timeline.push({
+                  id: randomUUID(),
+                  atMs: cursor + 560,
+                  kind: 'card_down',
+                  targetId: h.targetId,
+                  slotHp: 0,
+                  bossHp,
+                })
+              }
+            }
+            cursor += 2050
+          } else {
+            const unfrozen = living.filter((s) => !s.frozen)
+            const useFrostBreath = round.bossId === 'warden' && pattern === 0 && unfrozen.length > 0
+            const target = useFrostBreath
+              ? unfrozen[bossTurnCount % unfrozen.length]
+              : actor.hp > 0
+                ? actor
+                : living[idx % living.length]
+            const baseBossDmg = Math.max(2, 10 + Math.floor(sim.length * 1.2) - target.stats.shield)
+            const bossDmg = useFrostBreath ? Math.max(2, Math.round(baseBossDmg * 0.72)) : baseBossDmg
+            target.hp = Math.max(0, target.hp - bossDmg)
+            const ultBefore = target.ult
+            target.ult = Math.min(ultMax, target.ult + ultGainDamaged)
+            if (useFrostBreath && target.hp > 0) target.frozen = true
+            // Left-hand ground slam knocks target down with a stun chance (45%, guaranteed on first slam in multi-card raids)
+            const isSlam = !useFrostBreath && round.bossId === 'warden'
+            const stunned = isSlam && target.hp > 0 && !target.frozen && (bossTurnCount === 1 || Math.random() < 0.45)
+            if (stunned) target.stunned = true
+            timeline.push({
+              id: randomUUID(),
+              atMs: cursor,
+              kind: useFrostBreath ? 'frost_breath' : isSlam ? 'boss_slam' : 'counter',
+              targetId: target.slot.id,
+              arm: 'left',
+              knockdown: isSlam && target.hp > 0,
+              stunned,
+              frozen: useFrostBreath && target.hp > 0,
+              damage: bossDmg,
+              ultBefore,
+              ultAfter: target.ult,
+              ultGain: target.ult - ultBefore,
+              slotHp: target.hp,
+              bossHp,
+            })
+            if (target.hp === 0) {
+              timeline.push({
+                id: randomUUID(),
+                atMs: cursor + 520,
+                kind: 'card_down',
+                targetId: target.slot.id,
+                slotHp: 0,
+                bossHp,
+              })
+            }
+            cursor += useFrostBreath ? 2250 : 1950
           }
-          cursor += useFrostBreath ? 2250 : 1850
         }
       }
     }
@@ -608,7 +662,7 @@ export function createWorkshopHandler() {
         }
         for (let i = 0; slots.length < 5 && i < botTemplates.length; i++) {
           const bot = botTemplates[i]
-          const cond = { ...freshCondition, ult: i === 1 ? 50 : i === 3 ? 75 : 25 }
+          const cond = { ...freshCondition, ult: i === 1 || i === 3 ? 75 : 25 }
           const view = conditionOf(bot, cond)
           slots.push({
             id: randomUUID(),
@@ -621,7 +675,7 @@ export function createWorkshopHandler() {
             startUlt: view.ult,
           })
         }
-        const bossMaxHp = 100 + Math.max(0, slots.length - 1) * 55
+        const bossMaxHp = 100 + Math.max(0, slots.length - 1) * 70
         state = {
           ...state,
           round: {

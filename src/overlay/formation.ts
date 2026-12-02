@@ -37,7 +37,7 @@ export function cardTransform(index: number, count: number): {
   const norm = safeCount > 1 ? offset / Math.max(1, mid) : 0
   const spacing = Math.min(0.95, 4.75 / safeCount)
   const x = offset * spacing
-  const y = 0.068
+  const y = 0.036
   const z = 2.95 - Math.abs(norm) * 0.14
   return {
     position: [x, y, z],

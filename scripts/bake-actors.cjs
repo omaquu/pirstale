@@ -455,16 +455,17 @@ function bakeActor(name, buildFn, lighting, seedBase) {
 // Color palettes (albedos designed for baked lighting per AUTHORING.md §5)
 // ---------------------------------------------------------------------------
 const C = {
-  // Bone Dread Boss (Image 1 & Image 2: icy pale bone-slate + spectral teal core + warm brazier amber)
-  boneDark: hex(0x3a5572),
-  boneMid: hex(0x88b4ce),
-  boneLight: hex(0xd4eef9),
-  boneTip: hex(0xf2fbff),
-  plinthDark: hex(0x232d3f),
+  // Skeleton Dragon Boss: warm aged ivory highlights -> cool slate-blue bone shadows + spectral teal soul fire
+  boneDark: hex(0x2b415a),
+  boneMid: hex(0x7ca6c2),
+  boneLight: hex(0xe7e3d0),
+  boneTip: hex(0xfff9e8),
+  hornDark: hex(0x3a3238),
+  plinthDark: hex(0x212a3a),
   plinthMid: hex(0x465872),
   soulTeal: hex(0x4bf7c8),
   soulCore: hex(0xc8fff0),
-  wingDark: hex(0x281e24),
+  wingDark: hex(0x251a20),
   amberHot: hex(0xffb84d),
   amberCore: hex(0xffe999),
   // Hero crisp high-contrast details
@@ -928,17 +929,28 @@ bakedActors.push(
           ...curve(catmull([[s * 0.30, 1.94, -0.02], [s * 0.80, 2.22, -0.16], [s * 1.28, 2.48, -0.32]], 2), 0.048, 0.007, { tag: 'spike' }),
           ...curve(catmull([[s * 0.28, 1.84, -0.06], [s * 0.74, 1.94, -0.20], [s * 1.18, 1.98, -0.34]], 2), 0.038, 0.007, { tag: 'spike' }),
         ]),
-        colorFn: (p) => mix3(C.boneDark, C.boneLight, smooth(1.9, 3.45, p[1]) * 0.8 + noise(p[0] * 5, p[1] * 5, p[2] * 5) * 0.2),
+        colorFn: (p, n, q) => {
+          const tip = smooth(2.0, 3.5, p[1])
+          const base = q.tag === 'mainHorn' ? mix3(C.boneDark, C.boneLight, clamp(0.2 + n[1] * 0.45 + (1 - tip) * 0.35, 0, 1)) : mix3(C.boneDark, C.boneMid, tip * 0.7)
+          return mix3(base, C.hornDark, smooth(2.85, 3.55, p[1]) * 0.55)
+        },
       })
 
-      // Part 5: Gaunt arched bony neck, spine & exposed ribs
+      // Part 5: Gaunt arched bony neck, segmented spine vertebrae, dorsal spikes & exposed ribs
       addPart({
         partId: 5,
-        k: 0.04,
-        size: 0.021,
-        coverage: 3.3,
+        k: 0.036,
+        size: 0.020,
+        coverage: 3.4,
         prims: [
-          ...curve(catmull([[0, 1.84, -0.14], [0, 1.66, -0.58], [0, 1.12, -0.84], [0, 0.44, -0.72]], 3), 0.13, 0.095, { rib: 0.22, freq: 22, tag: 'spine' }),
+          ...curve(catmull([[0, 1.84, -0.14], [0, 1.66, -0.58], [0, 1.12, -0.84], [0, 0.44, -0.72]], 3), 0.13, 0.095, { rib: 0.24, freq: 24, tag: 'spine' }),
+          // Dorsal vertebrae fin spines running along the arched neck
+          ...[0, 1, 2, 3, 4].map((i) => {
+            const u = i / 4
+            const y = 1.72 - u * 0.92
+            const z = -0.44 - Math.sin(u * Math.PI) * 0.42
+            return limb([0, y, z], [0, y + 0.16, z - 0.18], 0.032, 0.008, { tag: 'vertebra' })
+          }),
           ...[0, 1, 2, 3].flatMap((i) => {
             const y = 1.44 - i * 0.21
             const w = 0.44 - i * 0.04
@@ -947,7 +959,10 @@ bakedActors.push(
             )
           }),
         ],
-        colorFn: (p) => mix3(C.boneDark, C.boneMid, smooth(0.4, 1.8, p[1])),
+        colorFn: (p, n, q) => {
+          if (q.tag === 'vertebra') return C.boneTip
+          return mix3(C.boneDark, C.boneLight, clamp(0.25 + n[1] * 0.45 + smooth(0.5, 1.8, p[1]) * 0.3, 0, 1))
+        },
       })
 
       // Part 26: Glowing spectral emerald-teal soul fire inside Dracolich ribcage (Image 1!)
@@ -970,25 +985,55 @@ bakedActors.push(
         size: 0.019,
         coverage: 3.2,
         prims: [-1, 1].flatMap((s) => [
-          // Main wing arm bone sweeping high & outward
           ...curve(catmull([[s * 0.38, 1.56, -0.56], [s * 0.98, 2.28, -0.82], [s * 1.56, 2.74, -0.96]], 2), 0.068, 0.022, { tag: 'wingBone' }),
-          // 3 wing finger spars fanning downward
           ...curve([[s * 1.56, 2.74, -0.96], [s * 1.82, 2.08, -0.88], [s * 1.72, 1.36, -0.78]], 0.034, 0.012, { tag: 'wingBone' }),
           ...curve([[s * 1.36, 2.54, -0.90], [s * 1.48, 1.88, -0.82], [s * 1.36, 1.22, -0.74]], 0.030, 0.010, { tag: 'wingBone' }),
           ...curve([[s * 1.04, 2.26, -0.80], [s * 1.08, 1.66, -0.74], [s * 0.98, 1.14, -0.68]], 0.026, 0.010, { tag: 'wingBone' }),
-          // Thin tattered dark wing membrane panels + glowing spectral cyan edge rips
           prim(box(0.36, 0.48, 0.022, 0.01), { pos: [s * 1.24, 1.98, -0.84], rot: [0.06, s * -0.18, s * 0.14], tag: 'membrane' }),
           prim(box(0.28, 0.36, 0.022, 0.01), { pos: [s * 1.56, 1.86, -0.86], rot: [0.05, s * -0.22, s * 0.08], tag: 'membrane' }),
           ...curve([[s * 1.02, 1.46, -0.76], [s * 1.32, 1.56, -0.82], [s * 1.62, 1.44, -0.84]], 0.024, 0.018, { color: C.soulTeal, emissive: 1, tag: 'wingGlow' }),
         ]),
-        colorFn: (_p, _n, q) => {
+        colorFn: (_p, n, q) => {
           if (q.tag === 'wingGlow') return C.soulTeal
           if (q.tag === 'membrane') return C.wingDark
-          return C.boneMid
+          return mix3(C.boneDark, C.boneLight, clamp(0.35 + n[1] * 0.45, 0, 1))
         },
       })
 
-      // Part 8 & 9: Twin carved graveyard stone fire braziers with flickering warm flames (Image 1!)
+      // Part 23: Complete skeletal hind legs, pelvis & curled bone tail anchoring boss firmly to the plinth!
+      addPart({
+        partId: 23,
+        k: 0.03,
+        size: 0.020,
+        coverage: 3.4,
+        prims: [
+          prim(ellipsoid(0.32, 0.16, 0.22), { pos: [0, 0.48, -0.74], tag: 'pelvis' }),
+          ...[-1, 1].flatMap((s) => [
+            ...curve(catmull([[s * 0.26, 0.50, -0.74], [s * 0.68, 0.72, -0.82], [s * 0.76, 0.34, -0.96], [s * 0.66, 0.08, -0.72]], 2), 0.105, 0.068, { rib: 0.08, freq: 18, tag: 'hindLeg' }),
+            prim(sphere(0.10), { pos: [s * 0.68, 0.72, -0.82], tag: 'knee' }),
+            ...[-1, 0, 1].map((t) =>
+              limb([s * 0.66, 0.09, -0.72], [s * 0.66 + t * 0.11, 0.03, -0.44 + Math.abs(t) * 0.06], 0.036, 0.010, { tag: 'hindClaw' }),
+            ),
+          ]),
+          ...curve(catmull([[0, 0.44, -0.86], [0.42, 0.22, -1.26], [0.96, 0.12, -1.22], [1.34, 0.14, -0.88]], 3), 0.095, 0.018, { rib: 0.18, freq: 20, tag: 'tail' }),
+        ],
+        colorFn: (p, n, q) => {
+          if (q.tag === 'hindClaw') return C.boneTip
+          return mix3(C.boneDark, C.boneLight, clamp(0.28 + n[1] * 0.45 + noise(p[0] * 4, p[1] * 4, p[2] * 4) * 0.2, 0, 1))
+        },
+      })
+    },
+    bossBoneLighting,
+    5001,
+  ),
+)
+
+// Stationary Dracolich Graveyard Arena (NEVER bobs or moves with the boss!)
+bakedActors.push(
+  bakeActor(
+    'warden_arena',
+    (addPart) => {
+      // Twin carved graveyard stone fire braziers + flickering flames
       addPart({
         partId: 8,
         k: 0.02,
@@ -1013,57 +1058,28 @@ bakedActors.push(
         colorFn: (p) => mix3(C.amberCore, C.amberHot, smooth(0.48, 0.82, p[1])),
       })
 
-      // Part 23: Complete skeletal hind legs, pelvis & curled bone tail anchoring boss firmly to the plinth!
-      addPart({
-        partId: 23,
-        k: 0.03,
-        size: 0.020,
-        coverage: 3.4,
-        prims: [
-          prim(ellipsoid(0.32, 0.16, 0.22), { pos: [0, 0.48, -0.74], tag: 'pelvis' }),
-          ...[-1, 1].flatMap((s) => [
-            ...curve(catmull([[s * 0.26, 0.50, -0.74], [s * 0.68, 0.72, -0.82], [s * 0.76, 0.34, -0.96], [s * 0.66, 0.08, -0.72]], 2), 0.105, 0.068, { rib: 0.08, freq: 18, tag: 'hindLeg' }),
-            prim(sphere(0.10), { pos: [s * 0.68, 0.72, -0.82], tag: 'knee' }),
-            ...[-1, 0, 1].map((t) =>
-              limb([s * 0.66, 0.09, -0.72], [s * 0.66 + t * 0.11, 0.03, -0.44 + Math.abs(t) * 0.06], 0.036, 0.010, { tag: 'hindClaw' }),
-            ),
-          ]),
-          ...curve(catmull([[0, 0.44, -0.86], [0.42, 0.22, -1.26], [0.96, 0.12, -1.22], [1.34, 0.14, -0.88]], 3), 0.095, 0.018, { rib: 0.18, freq: 20, tag: 'tail' }),
-        ],
-        colorFn: (p, n, q) => {
-          if (q.tag === 'hindClaw') return C.boneTip
-          return mix3(C.boneDark, C.boneMid, clamp(0.3 + n[1] * 0.5 + noise(p[0] * 4, p[1] * 4, p[2] * 4) * 0.2, 0, 1))
-        },
-      })
-
-      // Part 24: Dracolich Graveyard Diorama — stepped stone plinth, broken gothic cemetery arches, tombstones & gnarled dead tree (Image 1!)
+      // Stepped stone plinth, broken gothic cemetery arches, tombstones & gnarled dead tree
       addPart({
         partId: 24,
         k: 0.04,
         size: 0.025,
         coverage: 3.0,
         prims: [
-          // Stepped hexagonal graveyard stone altar plinth
           prim(cylinder(1.52, 0.075), { pos: [0, 0.02, -0.05], tag: 'plinth' }),
           prim(cylinder(1.06, 0.12), { pos: [0, 0.10, -0.42], tag: 'plinth' }),
-          // Left broken gothic cemetery pillar + curved arch span (Image 1!)
           prim(box(0.24, 1.48, 0.24, 0.03), { pos: [-1.52, 0.76, -1.04], tag: 'arch' }),
           prim(box(0.32, 0.12, 0.32, 0.02), { pos: [-1.52, 1.52, -1.04], tag: 'arch' }),
           ...curve(catmull([[-1.48, 1.54, -1.04], [-1.22, 2.12, -1.16], [-0.74, 2.38, -1.22]], 2), 0.115, 0.085, { tag: 'arch' }),
-          // Right broken gothic pointed cemetery arch + twin pillars (Image 1!)
           prim(box(0.24, 1.42, 0.24, 0.03), { pos: [1.56, 0.74, -1.02], tag: 'arch' }),
           prim(box(0.32, 0.12, 0.32, 0.02), { pos: [1.56, 1.48, -1.02], tag: 'arch' }),
           ...curve(catmull([[1.54, 1.50, -1.02], [1.26, 2.18, -1.14], [0.78, 2.44, -1.20], [0.46, 2.02, -1.22]], 3), 0.115, 0.078, { tag: 'arch' }),
-          // Weathered graveyard tombstones & Celtic stone cross
           prim(box(0.24, 0.44, 0.08, 0.03), { pos: [-1.42, 0.24, 0.22], rot: [0.05, 0.34, 0.06], tag: 'tomb' }),
           prim(box(0.20, 0.36, 0.07, 0.03), { pos: [1.46, 0.20, 0.24], rot: [-0.04, -0.32, -0.05], tag: 'tomb' }),
           limb([-1.58, 0.04, -0.36], [-1.58, 0.78, -0.36], 0.06, 0.05, { tag: 'tomb' }),
           limb([-1.78, 0.56, -0.36], [-1.38, 0.56, -0.36], 0.05, 0.05, { tag: 'tomb' }),
-          // Gnarled dead cemetery tree branches on right rear flank
           ...curve(catmull([[1.64, 0.04, -0.34], [1.74, 0.68, -0.42], [1.96, 1.18, -0.38]], 2), 0.085, 0.022, { tag: 'tree' }),
           ...curve([[1.76, 0.74, -0.40], [1.52, 1.08, -0.26]], 0.045, 0.015, { tag: 'tree' }),
           ...curve([[1.86, 0.96, -0.40], [2.14, 1.24, -0.52]], 0.040, 0.012, { tag: 'tree' }),
-          // Scattered graveyard rocks around front rim
           prim(ellipsoid(0.20, 0.10, 0.15), { pos: [-0.92, 0.08, 1.02], tag: 'rock' }),
           prim(ellipsoid(0.18, 0.09, 0.14), { pos: [0.92, 0.08, 1.02], tag: 'rock' }),
         ],
@@ -1075,7 +1091,6 @@ bakedActors.push(
         },
       })
 
-      // Part 28: Glowing spectral teal necromantic ritual ring etched around the plinth base (Image 1!)
       addPart({
         partId: 28,
         emissive: true,
@@ -1089,7 +1104,7 @@ bakedActors.push(
       })
     },
     bossBoneLighting,
-    5001,
+    5401,
   ),
 )
 
@@ -1289,7 +1304,17 @@ bakedActors.push(
         })
       })
 
-      // Part 22: Crisp fine radial + concentric glowing ice-blue cobweb backdrop (Image 3!)
+    },
+    bossSpiderLighting,
+    7001,
+  ),
+)
+
+// Stationary Spider Cavern Arena (cobweb, stalagmites, silk cocoon, rune crystals — NEVER moves with spider!)
+bakedActors.push(
+  bakeActor(
+    'spider_arena',
+    (addPart) => {
       addPart({
         partId: 22,
         emissive: true,
@@ -1321,7 +1346,6 @@ bakedActors.push(
         })(),
       })
 
-      // Part 25: Jagged dark-blue cavern stalagmites, silk cocoon pods & cavern plinth (Image 3 backdrop!)
       addPart({
         partId: 25,
         k: 0.05,
@@ -1333,7 +1357,6 @@ bakedActors.push(
           prim(cone(1.44, 0.46, 0.035), { pos: [1.62, 1.42, -1.22], rot: [0.02, 0, -0.06], tag: 'spire' }),
           prim(cone(0.84, 0.32, 0.04), { pos: [-1.72, 0.82, 0.18], rot: [0.06, 0, 0.10], tag: 'spire' }),
           prim(cone(0.86, 0.32, 0.04), { pos: [1.72, 0.84, 0.16], rot: [0.05, 0, -0.09], tag: 'spire' }),
-          // Hanging silk cocoon wrapped in ice-blue web thread on right flank (Image 3!)
           limb([1.22, 2.75, -1.24], [1.22, 1.38, -1.24], 0.014, 0.014, { tag: 'silk' }),
           prim(ellipsoid(0.14, 0.24, 0.14), { pos: [1.22, 1.24, -1.24], tag: 'silk' }),
         ],
@@ -1343,7 +1366,6 @@ bakedActors.push(
             : mix3(C.obsDark, C.obsEdge, clamp(n[1] * 0.55 + noise(p[0] * 3.5, p[1] * 3.5, p[2] * 3.5) * 0.35, 0, 1)),
       })
 
-      // Part 26b (partId 29): Glowing crimson-pink & ice-blue cavern rune crystals around spider plinth
       addPart({
         partId: 28,
         emissive: true,
@@ -1358,7 +1380,7 @@ bakedActors.push(
       })
     },
     bossSpiderLighting,
-    7001,
+    7201,
   ),
 )
 

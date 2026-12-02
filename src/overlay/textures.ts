@@ -198,39 +198,32 @@ export function cardWearOverlay(wear: number, seed = 1) {
       }
     }
 
-    // Crisp white cardstock edge scuffing & whitening along all 4 rims (Image 3!)
-    const scuffs = Math.round(wear * 65)
+    // Crisp delicate white cardstock edge scuffs & frayed micro-tears along outer border (no solid corner blobs!)
+    const scuffs = Math.round(wear * 42)
     for (let i = 0; i < scuffs; i++) {
       const side = i % 4
       const pos = rand()
-      const len = 8 + rand() * (22 + wear * 28)
-      const thick = 2 + rand() * (3 + wear * 5)
-      ctx.fillStyle = `rgba(246, 243, 236, ${(0.38 + rand() * 0.52 * wear).toFixed(3)})`
-      if (side === 0) ctx.fillRect(pos * 480, 2, len, thick)
-      else if (side === 1) ctx.fillRect(pos * 480, 718 - thick, len, thick)
-      else if (side === 2) ctx.fillRect(2, pos * 690, thick, len)
-      else ctx.fillRect(510 - thick, pos * 690, thick, len)
+      const len = 6 + rand() * (14 + wear * 18)
+      const thick = 1.5 + rand() * (2 + wear * 3.5)
+      ctx.fillStyle = `rgba(246, 243, 236, ${(0.35 + rand() * 0.48 * wear).toFixed(3)})`
+      if (side === 0) ctx.fillRect(pos * 485, 2, len, thick)
+      else if (side === 1) ctx.fillRect(pos * 485, 718 - thick, len, thick)
+      else if (side === 2) ctx.fillRect(2, pos * 695, thick, len)
+      else ctx.fillRect(510 - thick, pos * 695, thick, len)
     }
 
-    // Corner whitening / frayed peel at high damage (Image 2 bottom-left & top V-rip!)
-    if (wear >= 0.48) {
-      const a = Math.min(0.95, (wear - 0.42) * 1.65)
-      ctx.fillStyle = `rgba(246, 242, 234, ${a.toFixed(3)})`
-      // Top-center V-notch white paper tear rim
-      ctx.beginPath()
-      ctx.moveTo(212, 0)
-      ctx.lineTo(246, 28 + wear * 34)
-      ctx.lineTo(278, 0)
-      ctx.closePath()
-      ctx.fill()
-      // Bottom-left frayed white cardstock corner
-      ctx.beginPath()
-      ctx.moveTo(0, 625 - wear * 35)
-      ctx.lineTo(38 + wear * 32, 682)
-      ctx.lineTo(66 + wear * 24, 720)
-      ctx.lineTo(0, 720)
-      ctx.closePath()
-      ctx.fill()
+    // Crisp cross-scratches across the glossy surface
+    const scratches = Math.round(wear * 6)
+    for (let i = 0; i < scratches; i++) {
+      const sx = 30 + rand() * 450
+      const sy = 40 + rand() * 640
+      const angle = (rand() - 0.5) * 1.4
+      const len = 45 + rand() * 140
+      creasePath(
+        jaggedLine(sx, sy, sx + Math.cos(angle) * len, sy + Math.sin(angle) * len, 4, 5),
+        1.15,
+        0.65 + wear * 0.25,
+      )
     }
 
     ctx.restore()

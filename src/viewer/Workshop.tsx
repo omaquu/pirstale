@@ -18,6 +18,7 @@ import {
   type Slot,
 } from '../cards/equipment.mjs'
 import { subscribeTable, tableUrl } from '../cards/practice'
+import type { CardStatDeltas } from '../cards/face'
 import { HeroCard } from './HeroCard'
 import { stockBackground } from '../cards/stock'
 import { DamageNumber } from '../cards/DamageNumber'
@@ -270,6 +271,20 @@ export default function Workshop() {
   const card = useMemo(() => assembleCard(draft, condition), [draft, condition])
   const previewDraft = useMemo(() => (hoveredItem ? draftWithItem(draft, hoveredItem) : draft), [draft, hoveredItem])
   const statDiff = useMemo(() => statDeltas(draft, hoveredItem), [draft, hoveredItem])
+  const cardDeltas = useMemo<CardStatDeltas | undefined>(() => {
+    if (!hoveredItem) return undefined
+    const byKey = Object.fromEntries(statDiff.list.map((s) => [s.key, s.diff]))
+    return {
+      hp: byKey.vitality || 0,
+      attack: byKey.attack || 0,
+      shield: byKey.shield || 0,
+      speed: byKey.speed || 0,
+      critical: byKey.critical || 0,
+      heal: byKey.heal || 0,
+      role: statDiff.roleChange,
+      element: statDiff.elementChange,
+    }
+  }, [hoveredItem, statDiff])
   const retired = condition?.fallen || card.condition.uses === 0
   const available = collection.filter((item) => copies[item.id] > 0 || draft.parts[item.slot] === item.id)
   const busy = animating || sending || opening || flight !== null
@@ -600,7 +615,7 @@ export default function Workshop() {
       <div className="workshop-scroll">
         <section className="hero-column" aria-label="Oma hahmokortti, 3D-esikatselu ja harjoitusvastustaja">
           <div className="hero-showcase">
-            <HeroCard card={card} fusion={fusion} target={hero} />
+            <HeroCard card={card} deltas={cardDeltas} fusion={fusion} target={hero} />
             <Suspense fallback={<div className="hero-3d-box loading">3D-hahmoa ladataan…</div>}>
               <HeroPreview3D
                 draft={previewDraft}
@@ -608,33 +623,6 @@ export default function Workshop() {
                 previewing={hoveredItem && !isEquipped(hoveredItem) ? hoveredItem.label : undefined}
               />
             </Suspense>
-          </div>
-
-          <div className={`stat-preview-panel${hoveredItem ? ' previewing' : ''}`} aria-live="polite">
-            <div className="stat-preview-head">
-              <strong>{hoveredItem ? `Vertailu: ${hoveredItem.label}` : `${card.stats.role} · ${card.element.label}`}</strong>
-              {statDiff.roleChange && <span className="stat-badge">Rooli → {statDiff.roleChange}</span>}
-              {statDiff.elementChange && <span className="stat-badge">{statDiff.elementChange}</span>}
-            </div>
-            <div className="stat-preview-grid">
-              {statDiff.list.map((s) => (
-                <div key={s.key} className={`stat-cell${s.diff > 0 ? ' gain' : s.diff < 0 ? ' loss' : ''}`}>
-                  <span className="stat-label">{s.label}</span>
-                  <strong className="stat-val">
-                    {s.value}
-                    {s.suffix ?? ''}
-                    {s.diff !== 0 && (
-                      <em className={s.diff > 0 ? 'pos' : 'neg'}>
-                        {' '}
-                        {s.diff > 0 ? '+' : ''}
-                        {s.diff}
-                        {s.suffix ?? ''}
-                      </em>
-                    )}
-                  </strong>
-                </div>
-              ))}
-            </div>
           </div>
 
           <label className="player-name">

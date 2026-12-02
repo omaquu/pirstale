@@ -81,9 +81,12 @@ export const elements: Record<string, Card['element']> = {
 }
 export function assembleCard(draft: Draft, condition = freshCondition): Card {
   const hero = draft.hero ?? starterHero
-  const portrait = ['Vesper','Lyra','Selene','Iris','Astra','Mira'].includes(hero.name) ? hero.name.toLowerCase() : 'photo'
+  const portraitFile =
+    hero.name === 'Lilith'
+      ? 'portrait-lilith.png'
+      : `portrait-${['Vesper', 'Lyra', 'Selene', 'Iris', 'Astra', 'Mira'].includes(hero.name) ? hero.name.toLowerCase() : 'photo'}.webp`
   const weapon = weapons.find((item) => item.id === draft.weapon)
-  const art = { tail:'', wings: '', clothing: '', ears: '', glasses: '', portrait: `${artPath}/portrait-${portrait}.webp`,
+  const art = { tail:'', wings: '', clothing: '', ears: '', glasses: '', portrait: `${artPath}/${portraitFile}`,
     weapon: `${artPath}/${weapon?.image ?? 'empty'}.png` }
   for (const slot of slots) {
     const item = equipment[slot].find((item) => item.id === draft.parts[slot])

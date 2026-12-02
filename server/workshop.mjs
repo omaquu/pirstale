@@ -1,4 +1,4 @@
-import { drawHero, starterHero, tiers } from '../src/cards/heroes.mjs'
+import { drawHero, lilithHero, starterHero, tiers } from '../src/cards/heroes.mjs'
 import { randomUUID } from 'node:crypto'
 import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -30,11 +30,11 @@ const bosses = {
 
 const botTemplates = [
   {
-    player: 'Vespera',
-    weapon: 'blade',
-    background: 'moon',
-    parts: { wings: 'bat', clothing: 'armor', ears: 'horns', glasses: null, tail: null },
-    hero: { id: 'bot-1', name: 'Vesper', tier: 3, prefix: 0, suffix: 1, skill: '' },
+    player: 'LilithGoth',
+    weapon: 'wand',
+    background: 'goth',
+    parts: { wings: 'bat', clothing: 'hoodie', ears: 'cat', glasses: null, tail: null },
+    hero: { id: 'bot-1', name: 'Lilith', tier: 4, prefix: 0, suffix: 1, skill: 'nova' },
   },
   {
     player: 'Ketunhäntä',
@@ -44,11 +44,11 @@ const botTemplates = [
     hero: { id: 'bot-2', name: 'Lyra', tier: 4, prefix: 0, suffix: 2, skill: 'nova' },
   },
   {
-    player: 'NoitaSini',
-    weapon: 'wand',
+    player: 'Vespera',
+    weapon: 'blade',
     background: 'moon',
-    parts: { wings: 'bat', clothing: 'hoodie', ears: 'cat', glasses: 'glasses', tail: null },
-    hero: { id: 'bot-3', name: 'Selene', tier: 2, prefix: 2, suffix: 1, skill: '' },
+    parts: { wings: 'bat', clothing: 'armor', ears: 'horns', glasses: null, tail: null },
+    hero: { id: 'bot-3', name: 'Vesper', tier: 3, prefix: 0, suffix: 1, skill: '' },
   },
   {
     player: 'Aamunkajo',
@@ -333,6 +333,13 @@ export function createWorkshopHandler() {
     const baseHeroes = Array.isArray(saved.heroes)
       ? saved.heroes.map((row) => ({ ...row, condition: { ...freshCondition, ...(row.condition ?? {}) } }))
       : [{ hero: starterHero, draft: starterDraft, condition: baseCondition }]
+    if (!baseHeroes.some((row) => row.hero?.id === 'lilith')) {
+      baseHeroes.push({
+        hero: lilithHero,
+        draft: { ...starterDraft, background: 'goth', weapon: 'wand', hero: lilithHero },
+        condition: { ...freshCondition },
+      })
+    }
     return {
       characterPacks: 1,
       active: 'starter',

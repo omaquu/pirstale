@@ -7,7 +7,24 @@ export const imageWindow = { x: 23, y: 121, width: 466, height: 343 }
 export const portraitWindow = { x: 71, y: 75, width: 370, height: 399 }
 export const landscapeWindow = { x: 3, y: 96, width: 506, height: 393 }
 
-export function paintFace(ctx: CanvasRenderingContext2D, card: Card, angle = 0, wearOverride?: number) {
+export type CardStatDeltas = {
+  hp?: number
+  attack?: number
+  shield?: number
+  speed?: number
+  critical?: number
+  heal?: number
+  role?: string
+  element?: string
+}
+
+export function paintFace(
+  ctx: CanvasRenderingContext2D,
+  card: Card,
+  angle = 0,
+  wearOverride?: number,
+  deltas?: CardStatDeltas,
+) {
   const { width, height } = faceSize
   const finish = { color:card.tint, label:card.tierLabel + (card.grade === 'regular' ? '' : ' · '+finishes[card.grade].label) }
   const autoWear = Math.max(
@@ -61,16 +78,71 @@ export function paintFace(ctx: CanvasRenderingContext2D, card: Card, angle = 0, 
   ctx.globalCompositeOperation = 'destination-out'
   panel(x, top, w, h, 5, '#000')
   ctx.restore()
+  function drawDelta(value: string, x: number, y: number, positive: boolean, font: string, align: CanvasTextAlign = 'left', maxWidth?: number) {
+    ctx.save()
+    ctx.font = font
+    ctx.textAlign = align
+    ctx.lineJoin = 'round'
+    ctx.lineWidth = 4
+    ctx.strokeStyle = '#120b1c'
+    if (maxWidth !== undefined) ctx.strokeText(value, x, y, maxWidth)
+    else ctx.strokeText(value, x, y)
+    ctx.fillStyle = positive ? '#6cff97' : '#ff6c82'
+    if (maxWidth !== undefined) ctx.fillText(value, x, y, maxWidth)
+    else ctx.fillText(value, x, y)
+    ctx.restore()
+  }
   text(finish.label.toLocaleUpperCase('fi'), 35, 54, 'bold 19px sans-serif', finish.color)
-  text(card.name, 32, 102, 'bold 51px Georgia', '#fff4e5')
-  text(card.condition.hp + '/' + card.condition.maximum + ' HP', 475, 88, 'bold 30px Georgia', '#ffd2cd', 'right')
-  text(card.stats.role + '  ·  ' + card.element.label, 32, 502, 'bold 25px Georgia', '#fff1db')
-  const stats = [['HYÖKK.',card.stats.attack],['SUOJA',card.stats.shield],['NOP.',card.stats.speed],
-    ['KRIT.',card.stats.critical + '%'],['PAR.',card.stats.heal]]
-  stats.forEach(([label, value], i) => {
-    const x = 33 + i * 91
-    text(String(label), x, 533, 'bold 17px sans-serif', '#d2becd')
-    text(String(value), x, 562, 'bold 29px Georgia', '#fff6e8')
+  ctx.font = 'bold 51px Georgia'
+  ctx.textAlign = 'left'
+  ctx.fillStyle = '#fff4e5'
+  ctx.fillText(card.name, 32, 102, 255)
+  const hpLabel = card.condition.hp + '/' + card.condition.maximum + ' HP'
+  if (deltas?.hp) {
+    const dStr = (deltas.hp > 0 ? '+' : '') + deltas.hp
+    ctx.font = 'bold 23px sans-serif'
+    const dWidth = ctx.measureText(dStr).width
+    drawDelta(dStr, 475, 87, deltas.hp > 0, 'bold 23px sans-serif', 'right')
+    text(hpLabel, 475 - dWidth - 7, 88, 'bold 27px Georgia', '#ffd2cd', 'right')
+  } else {
+    text(hpLabel, 475, 88, 'bold 30px Georgia', '#ffd2cd', 'right')
+  }
+  const roleLine = card.stats.role + '  ·  ' + card.element.label
+  if (deltas?.role || deltas?.element) {
+    text(roleLine, 32, 502, 'bold 22px Georgia', '#fff1db')
+    ctx.font = 'bold 22px Georgia'
+    const baseW = ctx.measureText(roleLine).width
+    const change = ' → ' + [deltas.role, deltas.element].filter(Boolean).join(' · ')
+    ctx.save()
+    ctx.font = 'bold 19px sans-serif'
+    ctx.textAlign = 'left'
+    ctx.fillStyle = '#ffe08c'
+    ctx.fillText(change, 32 + baseW + 4, 502, Math.max(80, 444 - baseW))
+    ctx.restore()
+  } else {
+    text(roleLine, 32, 502, 'bold 25px Georgia', '#fff1db')
+  }
+  const stats: [string, string, number, string][] = [
+    ['HYÖKK.', String(card.stats.attack), deltas?.attack ?? 0, ''],
+    ['SUOJA', String(card.stats.shield), deltas?.shield ?? 0, ''],
+    ['NOP.', String(card.stats.speed), deltas?.speed ?? 0, ''],
+    ['KRIT.', card.stats.critical + '%', deltas?.critical ?? 0, '%'],
+    ['PAR.', String(card.stats.heal), deltas?.heal ?? 0, ''],
+  ]
+  stats.forEach(([label, value, diff, suffix], i) => {
+    const colX = 33 + i * 91
+    text(label, colX, 533, 'bold 17px sans-serif', '#d2becd')
+    if (diff !== 0) {
+      const valFont = i === 3 && value.length >= 3 ? 'bold 21px Georgia' : 'bold 24px Georgia'
+      text(value, colX, 562, valFont, '#fff6e8')
+      ctx.font = valFont
+      const valW = ctx.measureText(value).width
+      const dStr = (diff > 0 ? '+' : '') + diff + suffix
+      const dFont = suffix ? 'bold 16px sans-serif' : 'bold 19px sans-serif'
+      drawDelta(dStr, colX + valW + 3, 561, diff > 0, dFont, 'left', Math.max(24, 86 - valW))
+    } else {
+      text(value, colX, 562, 'bold 29px Georgia', '#fff6e8')
+    }
   })
   ctx.fillStyle = finish.color
   ctx.fillRect(33, 575, 446, 2)

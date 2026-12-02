@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, type CSSProperties, type PointerEvent, type RefObject } from 'react'
 import { artPath, type Card } from '../cards/card'
-import { faceSize, imageWindow, landscapeWindow, paintFace, portraitWindow } from '../cards/face'
+import { faceSize, imageWindow, landscapeWindow, paintFace, portraitWindow, type CardStatDeltas } from '../cards/face'
 import { finishes } from '../cards/equipment.mjs'
 
 function placement(rect: typeof imageWindow, bounds = { x: 0, y: 0, ...faceSize }): CSSProperties {
@@ -8,21 +8,21 @@ function placement(rect: typeof imageWindow, bounds = { x: 0, y: 0, ...faceSize 
     width: rect.width / bounds.width * 100 + '%', height: rect.height / bounds.height * 100 + '%' }
 }
 
-export function HeroCard({ card, fusion, target }: {
-  card: Card; fusion: number; target: RefObject<HTMLDivElement | null>
+export function HeroCard({ card, deltas, fusion, target }: {
+  card: Card; deltas?: CardStatDeltas; fusion: number; target: RefObject<HTMLDivElement | null>
 }) {
   const panel = useRef<HTMLCanvasElement>(null)
   const lastAngle = useRef(0)
   useLayoutEffect(() => {
     const ctx = panel.current?.getContext('2d')
-    if (ctx) paintFace(ctx, card, lastAngle.current)
-  }, [card])
+    if (ctx) paintFace(ctx, card, lastAngle.current, undefined, deltas)
+  }, [card, deltas])
   function reflect(angle: number) {
     const next = Math.round(angle * 12) / 12
     if (lastAngle.current === next || card.grade === 'regular') return
     lastAngle.current = next
     const ctx = panel.current?.getContext('2d')
-    if (ctx) paintFace(ctx, card, next)
+    if (ctx) paintFace(ctx, card, next, undefined, deltas)
   }
   const motion = useRef({ x: 0, y: 0, frame: 0 })
   useLayoutEffect(() => () => cancelAnimationFrame(motion.current.frame), [])
@@ -62,9 +62,8 @@ export function HeroCard({ card, fusion, target }: {
     <div className="hero-face" data-grade={card.grade} style={{ '--element': finishes[card.grade].color } as CSSProperties}>
       <div className="art-aperture" style={placement(imageWindow)}>
         <img className="printed-background" src={artPath + '/bg-' + card.background + '.png'} alt="" style={placement(landscapeWindow, imageWindow)} />
-        {[card.art.tail, card.art.wings, card.art.portrait, card.art.clothing, card.art.ears, card.art.glasses, card.art.weapon].map((src,i) =>
-          <img key={i} className={'printed-layer ' + (i < 2 ? 'wing-layer' : 'body-layer')} alt="" draggable={false}
-            src={src} style={placement(portraitWindow, imageWindow)} />)}
+        <img className="printed-layer body-layer" alt="" draggable={false}
+          src={card.art.portrait} style={placement(portraitWindow, imageWindow)} />
       </div>
       <canvas className="printed-frame" ref={panel} width={faceSize.width} height={faceSize.height} aria-hidden="true" />
       <div className="readable-card"><h2>{card.name}</h2><p>{finishes[card.grade].label} · {card.stats.role} · {card.element.label}</p>

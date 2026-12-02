@@ -48,6 +48,10 @@ export function CardFlames({
   )
   const lastTick = useRef(-1)
 
+  useEffect(() => {
+    lastTick.current = -1
+  }, [active, fx])
+
   useEffect(() => () => runtime.texture.dispose(), [runtime])
 
   useFrame(({ clock }) => {
@@ -66,9 +70,9 @@ export function CardFlames({
 
   if (!active || intensity <= 0.05) return null
 
-  const pxToWorld = 1.65 / 60
+  const pxToWorld = 1.65 / 54
   return (
-    <mesh position={[0, (oy - height / 2) * pxToWorld, 0.056]} renderOrder={24}>
+    <mesh position={[0, (oy - height / 2) * pxToWorld, 0.082]} renderOrder={28}>
       <planeGeometry args={[width * pxToWorld, height * pxToWorld]} />
       <meshBasicMaterial map={runtime.texture} transparent depthWrite={false} toneMapped={false} />
     </mesh>

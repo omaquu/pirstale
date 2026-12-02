@@ -8,17 +8,48 @@ const cyan = new Color('#8ee4ff').multiplyScalar(2.4)
 const indigo = '#322443'
 const metal = '#6f5276'
 const shadow = '#20192c'
-const tableWidth = 0.72
+const tableWidth = 0.86
 const tableLength = 1.08
+const tableSegments = 24
 
 function TableBand({ y, upper, lower, thickness, color }: {
   y: number; upper: number; lower: number; thickness: number; color: string
 }) {
   return (
-    <mesh position-y={y} scale={[tableWidth, 1, tableLength]} rotation-y={Math.PI / 8}>
-      <cylinderGeometry args={[upper, lower, thickness, 8]} />
+    <mesh position-y={y} scale={[tableWidth, 1, tableLength]}>
+      <cylinderGeometry args={[upper, lower, thickness, tableSegments]} />
       <meshStandardMaterial color={color} metalness={0.45} roughness={0.51} />
     </mesh>
+  )
+}
+
+function CardSlotPad({ x, z }: { x: number; z: number }) {
+  const w = 0.78
+  const h = 1.08
+  const t = 0.028
+  return (
+    <group position={[x, 0.022, z]} rotation-x={-Math.PI / 2}>
+      <mesh>
+        <planeGeometry args={[w, h]} />
+        <meshBasicMaterial color="#170f24" transparent opacity={0.62} depthWrite={false} />
+      </mesh>
+      <mesh position={[0, h / 2 - t / 2, 0.002]}>
+        <planeGeometry args={[w, t]} />
+        <meshBasicMaterial color="#b480f2" transparent opacity={0.78} toneMapped={false} depthWrite={false} />
+      </mesh>
+      <mesh position={[0, -h / 2 + t / 2, 0.002]}>
+        <planeGeometry args={[w, t]} />
+        <meshBasicMaterial color="#b480f2" transparent opacity={0.78} toneMapped={false} depthWrite={false} />
+      </mesh>
+      <mesh position={[-w / 2 + t / 2, 0, 0.002]}>
+        <planeGeometry args={[t, h]} />
+        <meshBasicMaterial color="#b480f2" transparent opacity={0.78} toneMapped={false} depthWrite={false} />
+      </mesh>
+      <mesh position={[w / 2 - t / 2, 0, 0.002]}>
+        <planeGeometry args={[t, h]} />
+        <meshBasicMaterial color="#b480f2" transparent opacity={0.78} toneMapped={false} depthWrite={false} />
+      </mesh>
+    </group>
   )
 }
 
@@ -94,37 +125,28 @@ export function RitualTable({ reducedMotion }: { reducedMotion: boolean }) {
       <TableBand y={-0.46} upper={3.77} lower={3.38} thickness={0.22} color={indigo} />
       <TableBand y={-0.32} upper={4.08} lower={3.82} thickness={0.10} color={metal} />
       <TableBand y={-0.19} upper={4.21} lower={4.05} thickness={0.19} color={shadow} />
-      <mesh position-y={-0.091} scale={[tableWidth, 1, tableLength]} rotation-y={Math.PI / 8}>
-        <cylinderGeometry args={[4.24, 4.2, 0.025, 8, 1, true]} />
+      <mesh position-y={-0.091} scale={[tableWidth, 1, tableLength]}>
+        <cylinderGeometry args={[4.24, 4.2, 0.025, tableSegments, 1, true]} />
         <meshBasicMaterial color={neon} toneMapped={false} />
       </mesh>
       <TableBand y={-0.04} upper={4.31} lower={4.19} thickness={0.085} color={indigo} />
-      <mesh position-y={0.007} rotation={[-Math.PI / 2, 0, Math.PI / 8]} scale={[tableWidth, tableLength, 1]}>
-        <circleGeometry args={[4.19, 8]} />
+      <mesh position-y={0.007} rotation={[-Math.PI / 2, 0, 0]} scale={[tableWidth, tableLength, 1]}>
+        <circleGeometry args={[4.19, tableSegments]} />
         <meshStandardMaterial color="#d9bce3" map={top} metalness={0.2} roughness={0.78} />
       </mesh>
-      <mesh position-y={0.012} rotation={[-Math.PI / 2, 0, Math.PI / 8]} scale={[tableWidth, tableLength, 1]}>
-        <ringGeometry args={[4.09, 4.13, 8]} />
+      <mesh position-y={0.012} rotation={[-Math.PI / 2, 0, 0]} scale={[tableWidth, tableLength, 1]}>
+        <ringGeometry args={[4.09, 4.13, tableSegments]} />
         <meshBasicMaterial color="#a17bb7" />
       </mesh>
-      <mesh position={[0, 0.019, 0.1]} rotation-x={-Math.PI / 2}>
-        <planeGeometry args={[4.2, 5.8]} />
+      <mesh position={[0, 0.019, 0.05]} rotation-x={-Math.PI / 2}>
+        <planeGeometry args={[4.6, 5.6]} />
         <meshBasicMaterial map={inlay} transparent depthWrite={false} opacity={0.85} />
       </mesh>
+      {[-2, -1, 0, 1, 2].map((slot) => (
+        <CardSlotPad key={slot} x={slot * 0.95} z={2.95 - Math.abs(slot / 2) * 0.14} />
+      ))}
       {[-1, 1].map((side) => (
-        <group key={side}>
-          <CrystalLamp x={side * 2.38} z={-0.65} reducedMotion={reducedMotion} />
-          <group position={[side * 1.15, -0.25, 4.18]}>
-            <mesh rotation-z={Math.PI / 4}>
-              <boxGeometry args={[0.24, 0.24, 0.09]} />
-              <meshStandardMaterial color={metal} metalness={0.55} roughness={0.51} />
-            </mesh>
-            <mesh position-z={0.062} scale={[0.068, 0.11, 0.025]}>
-              <octahedronGeometry />
-              <meshBasicMaterial color={neon} toneMapped={false} />
-            </mesh>
-          </group>
-        </group>
+        <CrystalLamp key={side} x={side * 2.82} z={-0.55} reducedMotion={reducedMotion} />
       ))}
     </group>
   )

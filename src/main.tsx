@@ -2,6 +2,7 @@ import { Component, lazy, Suspense, useEffect, useMemo, useRef, useState, type R
 import { createRoot } from 'react-dom/client'
 import { assembleCard, type BossKind, type PackReveal, type PracticeHit, type PracticeTable } from './cards/card'
 import { cardStats, collection, maxUses, practiceMaxHealth, rarity, starterDraft } from './cards/equipment.mjs'
+import { lilithHero } from './cards/heroes.mjs'
 import { subscribeTable, tableUrl } from './cards/practice'
 import patchCatalog from './cards/patch-fx-catalog.json'
 import {
@@ -21,8 +22,20 @@ const Workshop = lazy(() => import('./viewer/Workshop'))
 const preview = /^\/?$/.test(location.pathname) || new URLSearchParams(location.search).get('preview') === '1'
 const controls = new URLSearchParams(location.search).get('obs') !== '1'
 
-const demoGear = { ...starterDraft, weapon: 'wand', parts: { ...starterDraft.parts, ears: 'cat', wings: 'angel', clothing: 'hoodie' } }
-const alternateGear = { ...starterDraft, weapon: 'blade', parts: { ...starterDraft.parts, ears: 'fox', wings: 'bat', clothing: 'armor', tail: 'tail' } }
+const demoGear = {
+  ...starterDraft,
+  hero: lilithHero,
+  background: 'goth',
+  weapon: 'wand',
+  parts: { ...starterDraft.parts, ears: 'cat', wings: 'bat', clothing: 'hoodie' },
+}
+const alternateGear = {
+  ...starterDraft,
+  hero: lilithHero,
+  background: 'goth',
+  weapon: 'blade',
+  parts: { ...starterDraft.parts, ears: 'fox', wings: 'angel', clothing: 'armor', tail: 'tail' },
+}
 
 const actions: [TrialKind, string][] = [
   ['damage', 'Ota osuma'],
@@ -85,8 +98,10 @@ function Overlay() {
   const [localBossHitAt, setLocalBossHitAt] = useState(-Infinity)
   const [localBossAtkAt, setLocalBossAtkAt] = useState(-Infinity)
   const [localBossShatterAt, setLocalBossShatterAt] = useState(-Infinity)
+  const [localAttackAt, setLocalAttackAt] = useState(-Infinity)
   const [localHitAt, setLocalHitAt] = useState(-Infinity)
   const [localFireAt, setLocalFireAt] = useState(-Infinity)
+  const [localBurning, setLocalBurning] = useState(false)
   const [localUltAt, setLocalUltAt] = useState(-Infinity)
   const [localDestroyAt, setLocalDestroyAt] = useState(-Infinity)
 
@@ -183,7 +198,7 @@ function Overlay() {
       const atkFx = attackEffectFor(hit.draft.weapon, stats.element)
       spawnLocalFx(
         atkFx.travel
-          ? { effect: atkFx.effect, palette: atkFx.palette, size: atkFx.size, from: [actorPos[0], actorPos[1] + 0.85, actorPos[2]], to: bPos, loop: false }
+          ? { effect: atkFx.effect, palette: atkFx.palette, size: atkFx.size, from: [actorPos[0], actorPos[1] + 0.85, actorPos[2]], to: bPos, travelDuration: 0.72, loop: true }
           : { effect: atkFx.effect, palette: atkFx.palette, size: atkFx.size, position: bPos, loop: false },
         2200,
       )
@@ -300,23 +315,31 @@ function Overlay() {
     }
 
     if (kind === 'fireball' || kind === 'burn') {
+      setLocalAttackAt(now)
       setLocalFireAt(now)
+      setLocalBurning(true)
+      timers.current.push(
+        window.setTimeout(() => {
+          setLocalBurning(false)
+        }, 4600),
+      )
       spawnLocalFx(
         {
           effect: 'fire/fireball',
           palette: 'fire',
           size: 'large',
-          from: [actorPos[0], actorPos[1] + 0.85, actorPos[2]],
+          from: [actorPos[0], actorPos[1] + 0.92, actorPos[2]],
           to: bPos,
-          loop: false,
+          travelDuration: 0.85,
+          loop: true,
         },
-        2100,
+        1350,
       )
       timers.current.push(
         window.setTimeout(() => {
           setLocalBossHitAt(performance.now())
-          spawnLocalFx({ effect: 'explosions/small-explosion', palette: 'fire', size: 'medium', position: bPos, loop: false }, 1500)
-        }, 720),
+          spawnLocalFx({ effect: 'explosions/small-explosion', palette: 'fire', size: 'large', position: bPos, loop: false }, 1500)
+        }, 820),
       )
       return
     }
@@ -347,8 +370,10 @@ function Overlay() {
       setLocalUlt(0)
       setLoadout(undefined)
       setLocalLiveFx([])
+      setLocalAttackAt(-Infinity)
       setLocalHitAt(-Infinity)
       setLocalFireAt(-Infinity)
+      setLocalBurning(false)
       setLocalUltAt(-Infinity)
       setLocalDestroyAt(-Infinity)
       setLocalBossHitAt(-Infinity)
@@ -429,7 +454,7 @@ function Overlay() {
             const atkFx = attackEffectFor(ev.weapon, s.element)
             liveFx.push(
               atkFx.travel
-                ? { id: ev.id + '-atk', effect: atkFx.effect, palette: atkFx.palette, size: atkFx.size, from: [aPos[0], aPos[1] + 0.78, aPos[2]], to: bPos, loop: false }
+                ? { id: ev.id + '-atk', effect: atkFx.effect, palette: atkFx.palette, size: atkFx.size, from: [aPos[0], aPos[1] + 0.78, aPos[2]], to: bPos, travelDuration: 0.72, loop: true }
                 : { id: ev.id + '-atk', effect: atkFx.effect, palette: atkFx.palette, size: atkFx.size, position: bPos, loop: false },
             )
             if (ev.critical && ageMs >= 420 && ageMs < 1800) {
@@ -560,9 +585,10 @@ function Overlay() {
         maxHp: card.condition.maximum,
         ult: condUlt,
         wear: effWear,
-        burning: effWear >= 0.65 || condUlt >= 100 || performance.now() - localFireAt < 2200,
+        burning: localBurning || effWear >= 0.65 || condUlt >= 100,
         fallen: card.condition.hp === 0,
-        attackAt: hit ? strikeClock.current : -Infinity,
+        keepVisible: true,
+        attackAt: hit ? strikeClock.current : localAttackAt,
         hitAt: localHitAt,
         ultAt: localUltAt,
         fireAt: localFireAt,
@@ -570,7 +596,7 @@ function Overlay() {
         seed: 1.5,
       },
     ]
-  }, [card, draft, hit, localDestroyAt, localFireAt, localHitAt, localUlt, localUltAt, table?.condition?.ult, wear])
+  }, [card, draft, hit, localAttackAt, localBurning, localDestroyAt, localFireAt, localHitAt, localUlt, localUltAt, table?.condition?.ult, wear])
 
   const localPopups: DamagePopup[] = useMemo(() => {
     const list: DamagePopup[] = []

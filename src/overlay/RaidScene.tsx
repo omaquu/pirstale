@@ -28,6 +28,7 @@ export type TableCardSlot = {
   burning?: boolean
   activeTurn?: boolean
   fallen?: boolean
+  keepVisible?: boolean
   flyIn?: boolean
   attackAt?: number
   hitAt?: number
@@ -68,7 +69,7 @@ function StageCamera() {
       ref={camera}
       makeDefault
       position={CAMERA_POS}
-      zoom={Math.min(width / 11.4, height / 7.2)}
+      zoom={Math.min(width / 18.2, height / 11.6)}
       near={0.1}
       far={60}
     />
@@ -151,7 +152,7 @@ export function RaidScene({
         />
       </Suspense>
 
-      <Html center position={[BOSS_POS[0], bossId === 'spider' ? 3.55 : 3.72, BOSS_POS[2]]} style={{ pointerEvents: 'none' }}>
+      <Html center position={[BOSS_POS[0], bossId === 'spider' ? 3.25 : 3.55, BOSS_POS[2]]} style={{ pointerEvents: 'none' }}>
         <div className="boss-hp">
           <b>{bossName}</b>
           <span>
@@ -214,6 +215,7 @@ export function RaidScene({
             position={fx.position}
             from={fx.from}
             to={fx.to}
+            travelDuration={fx.travelDuration}
             loop={fx.loop}
             reducedMotion={reducedMotion}
             renderOrder={32 + idx}
@@ -241,6 +243,7 @@ export function RaidScene({
                 destroyAt={slot.destroyAt}
                 seed={slot.seed}
                 flyIn={slot.flyIn}
+                keepVisible={slot.keepVisible}
                 reducedMotion={reducedMotion}
               />
               {!slot.faceDown && (

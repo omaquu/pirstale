@@ -40,7 +40,8 @@ function RareCard({ id, index, count }: { id: string; index: number; count: numb
 }
 
 function CharacterPrize({opening}:{opening:PackReveal}){
-  const portrait=useTexture(artPath+'/portrait-'+opening.character!.toLowerCase()+'.webp')
+  const ext = opening.character === 'Lilith' ? '.png' : '.webp'
+  const portrait=useTexture(artPath+'/portrait-'+opening.character!.toLowerCase()+ext)
   const face=useMemo(()=>drawTexture(300,420,ctx=>{
     const tint=opening.characterTier==='Unique'?'#9aeadd':'#eec37a'
     ctx.fillStyle='#231c31';ctx.fillRect(0,0,300,420)

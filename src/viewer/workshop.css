@@ -38,7 +38,7 @@
 }
 .workshop-scroll {
   display: grid;
-  grid-template-columns: 396px minmax(0, 1fr);
+  grid-template-columns: 416px minmax(0, 1fr);
   gap: 22px;
   padding: 18px 20px;
   overflow: auto;
@@ -225,7 +225,7 @@
 
 .hero-showcase {
   display: grid;
-  grid-template-columns: minmax(175px, 212px) minmax(140px, 1fr);
+  grid-template-columns: minmax(196px, 232px) minmax(140px, 1fr);
   gap: 10px;
   align-items: stretch;
   margin-bottom: 10px;
@@ -280,55 +280,6 @@
   text-shadow: 0 1px 3px #000;
 }
 
-.stat-preview-panel {
-  margin-bottom: 10px;
-  padding: 8px 10px;
-  border: 1px solid #59416e;
-  border-radius: 10px;
-  background: #20152d;
-  transition: border-color 140ms ease, box-shadow 140ms ease;
-}
-.stat-preview-panel.previewing {
-  border-color: #d8a7ff;
-  box-shadow: 0 0 14px #a66ee838;
-}
-.stat-preview-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 6px;
-  font-size: 0.74rem;
-  color: #f4dfff;
-}
-.stat-badge {
-  padding: 1px 6px;
-  border-radius: 999px;
-  background: #3d2858;
-  color: #ffe3ab;
-  font-size: 0.67rem;
-  font-weight: 600;
-}
-.stat-preview-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 5px;
-}
-.stat-cell {
-  display: flex;
-  flex-direction: column;
-  padding: 4px 6px;
-  border-radius: 6px;
-  background: #160e21;
-  border: 1px solid #3c2b4f;
-}
-.stat-cell.gain { border-color: #469d66; background: #14261d; }
-.stat-cell.loss { border-color: #a8485a; background: #29141b; }
-.stat-label { font-size: 0.63rem; color: #c8b3d8; }
-.stat-val { font-size: 0.84rem; color: #fff6ff; font-weight: 700; }
-.stat-val em { font-style: normal; font-size: 0.74rem; }
-.stat-val em.pos { color: #8af5a8; }
-.stat-val em.neg { color: #ff8e9e; }
 .item-stats { font-size: .63rem; }
 .item-role { font: italic .76rem Georgia, serif; color: #ead4a6; }
 .item-state { margin-top: auto; display: flex; justify-content: space-between; gap: 3px; font-size: .71rem; color: #e2bbf6; }
@@ -395,8 +346,7 @@
   box-shadow: inset 2px 3px 5px #0f091aaf, inset -1px -1px 3px #100a2055; }
 .printed-background { transform: translate(calc(var(--pan-x, 0px) * -1.6),calc(var(--pan-y, 0px) * -1.6)); }
 .wing-layer { transform: translate(calc(var(--pan-x, 0px) * -.84),calc(var(--pan-y, 0px) * -.84)); }
-.body-layer { transform: translate(calc(var(--pan-x, 0px) * -.22),calc(var(--pan-y, 0px) * -.22)); }
-.body-layer:nth-of-type(3) { filter: drop-shadow(1px 3px 2px #0d0b1b8c); }
+.body-layer { transform: translate(calc(var(--pan-x, 0px) * -.22),calc(var(--pan-y, 0px) * -.22)); filter: drop-shadow(1px 3px 2px #0d0b1b8c); }
 .hero-face .printed-frame { position: absolute; inset: 0; pointer-events: none; }
 .item-card, .flying-item { background: linear-gradient(152deg,#24212a62,#14101caa) padding-box,
   var(--stock) 0 0 / 90px 90px padding-box,

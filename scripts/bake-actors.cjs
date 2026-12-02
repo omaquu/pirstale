@@ -527,72 +527,110 @@ const heroLighting = {
 const bakedActors = []
 
 // ---------------------------------------------------------------------------
-// 1. HERO + MODULAR EQUIPMENT (bright, crisp, clearly distinguishable at small scale!)
+// 1. HERO + MODULAR EQUIPMENT (sleek, sharp, angular dark-fantasy silhouette!)
 // ---------------------------------------------------------------------------
 bakedActors.push(
   bakeActor(
     'hero',
     (addPart) => {
-      // Flared dark-violet tunic/cloak + golden waist sash
+      // Slim hourglass gothic bodice, collared V-neck, silver belt & 8-pleat sharp miniskirt
       addPart({
         partId: 30,
-        k: 0.04,
-        size: 0.017,
-        coverage: 3.6,
+        k: 0.016,
+        size: 0.012,
+        coverage: 3.8,
         prims: [
-          limb([0, 0.36, 0], [0, 0.96, 0], 0.25, 0.13, { tag: 'skirt' }),
-          prim(box(0.15, 0.20, 0.10, 0.04), { pos: [0, 1.14, 0], tag: 'torso' }),
-          prim(torus(0.15, 0.032), { pos: [0, 0.95, 0], tag: 'belt' }),
-          prim(torus(0.14, 0.034), { pos: [0, 1.33, 0], tag: 'collar' }),
+          // Narrow waist & slim angular upper bodice
+          prim(box(0.088, 0.11, 0.068, 0.018), { pos: [0, 0.96, 0], tag: 'waist' }),
+          prim(box(0.132, 0.125, 0.082, 0.022), { pos: [0, 1.15, 0.01], tag: 'bodice' }),
+          // Sharp gothic ruffled shoulder trim & collar
+          prim(box(0.165, 0.032, 0.075, 0.010), { pos: [0, 1.26, 0], tag: 'trim' }),
+          prim(torus(0.062, 0.016), { pos: [0, 1.32, 0.01], tag: 'choker' }),
+          // Belt + silver buckle
+          prim(box(0.105, 0.028, 0.082, 0.008), { pos: [0, 0.88, 0], tag: 'belt' }),
+          // 8 sharp angled skirt pleats flaring outward from waist (crisp goth miniskirt, NOT a round cone!)
+          ...Array.from({ length: 8 }, (_, i) => {
+            const a = (i / 8) * Math.PI * 2 + Math.PI / 8
+            const ca = Math.cos(a), sa = Math.sin(a)
+            return limb(
+              [ca * 0.09, 0.87, sa * 0.075],
+              [ca * 0.195, 0.62, sa * 0.165],
+              0.044,
+              0.032,
+              { tag: i % 2 === 0 ? 'pleat' : 'pleatDark' },
+            )
+          }),
         ],
         colorFn: (p, _n, q) => {
-          if (q.tag === 'belt' || q.tag === 'collar') return C.cloakTrim
-          const g = noise(p[0] * 6, p[1] * 6, p[2] * 6)
-          return mix3(C.cloakDark, C.cloakMid, smooth(0.35, 1.3, p[1]) * 0.7 + g * 0.3)
+          if (q.tag === 'belt' || q.tag === 'choker') return C.goldBright
+          if (q.tag === 'trim') return C.hairLight
+          if (q.tag === 'pleatDark') return C.obsDark
+          const g = noise(p[0] * 9, p[1] * 9, p[2] * 9)
+          return mix3(C.cloakDark, C.cloakMid, smooth(0.62, 1.28, p[1]) * 0.6 + g * 0.4)
         },
       })
 
-      // Legs, armored boots & arms
+      // Slim separated legs, thigh-high goth boots & slender arms
       addPart({
         partId: 31,
-        k: 0.02,
-        size: 0.015,
-        coverage: 3.6,
-        prims: [
-          ...[-1, 1].flatMap((s) => [
-            limb([s * 0.10, 0.74, 0], [s * 0.11, 0.10, 0.02], 0.068, 0.052, { tag: 'leg' }),
-            prim(ellipsoid(0.072, 0.058, 0.115), { pos: [s * 0.11, 0.06, 0.06], tag: 'boot' }),
-            ...curve([[s * 0.19, 1.29, 0], [s * 0.30, 1.09, 0.06], [s * 0.38, 1.07, 0.18]], 0.055, 0.042, { tag: 'arm' }),
-            prim(sphere(0.052), { pos: [s * 0.39, 1.07, 0.19], tag: 'hand' }),
-          ]),
-        ],
-        colorFn: (_p, _n, q) => (q.tag === 'hand' ? C.skin : q.tag === 'boot' ? C.armorLight : C.bootSteel),
+        k: 0.012,
+        size: 0.011,
+        coverage: 3.8,
+        prims: [-1, 1].flatMap((s) => [
+          // Upper thigh (skin gap between miniskirt and thigh-high boot!)
+          limb([s * 0.082, 0.68, 0], [s * 0.086, 0.46, 0.01], 0.050, 0.042, { tag: 'thigh' }),
+          // Sleek knee-high / thigh-high dark boot with sharp cuff & pointed toe
+          prim(torus(0.046, 0.014), { pos: [s * 0.086, 0.47, 0.01], tag: 'cuff' }),
+          limb([s * 0.086, 0.46, 0.01], [s * 0.092, 0.07, 0.01], 0.044, 0.032, { tag: 'boot' }),
+          prim(box(0.038, 0.032, 0.085, 0.010), { pos: [s * 0.092, 0.04, 0.055], tag: 'boot' }),
+          // Slender angular arms + crisp cuffed gloves
+          ...curve([[s * 0.16, 1.24, 0], [s * 0.25, 1.04, 0.04], [s * 0.33, 1.02, 0.16]], 0.038, 0.028, { tag: 'arm' }),
+          prim(box(0.032, 0.032, 0.042, 0.010), { pos: [s * 0.34, 1.02, 0.18], tag: 'hand' }),
+        ]),
+        colorFn: (_p, _n, q) => {
+          if (q.tag === 'thigh' || q.tag === 'hand') return C.skin
+          if (q.tag === 'cuff') return C.goldBright
+          if (q.tag === 'arm') return C.cloakMid
+          return C.obsMid
+        },
       })
 
-      // Head
+      // Tapered angular head + slender neck (sharp jawline, NOT a round ball!)
       addPart({
         partId: 32,
-        size: 0.015,
-        coverage: 3.6,
-        prims: [prim(ellipsoid(0.16, 0.185, 0.15), { pos: [0, 1.56, 0.02], color: C.skin })],
+        k: 0.018,
+        size: 0.011,
+        coverage: 3.8,
+        prims: [
+          limb([0, 1.28, 0], [0, 1.41, 0.01], 0.042, 0.038, { tag: 'neck' }),
+          prim(ellipsoid(0.118, 0.135, 0.115), { pos: [0, 1.54, 0.015], tag: 'face' }),
+          // Tapered sharp chin
+          prim(cone(0.055, 0.088, 0.022), { pos: [0, 1.43, 0.03], rot: [Math.PI, 0, 0], tag: 'face' }),
+        ],
+        colorFn: () => C.skin,
       })
 
-      // Bright sculpted lilac hair + flowing twin-tails (super readable from behind!)
+      // Sharp layered gothic hair + pointed bangs + long sweeping twin-tail locks
       addPart({
         partId: 33,
-        k: 0.04,
-        size: 0.016,
-        coverage: 3.6,
+        k: 0.022,
+        size: 0.012,
+        coverage: 3.8,
         prims: [
-          prim(ellipsoid(0.195, 0.18, 0.18), { pos: [0, 1.63, -0.02], tag: 'crown' }),
+          prim(ellipsoid(0.145, 0.135, 0.138), { pos: [0, 1.60, -0.02], tag: 'crown' }),
+          // Pointed side-framing hair locks
           ...[-1, 1].flatMap((s) => [
-            ...curve(catmull([[s * 0.12, 1.70, -0.05], [s * 0.20, 1.44, -0.14], [s * 0.16, 1.06, -0.19], [s * 0.10, 0.84, -0.18]], 2), 0.085, 0.022, { tag: 'tail' }),
-            prim(sphere(0.052), { pos: [s * 0.16, 1.62, -0.11], tag: 'tie' }),
+            ...curve([[s * 0.12, 1.62, 0.03], [s * 0.145, 1.46, 0.05], [s * 0.11, 1.28, 0.04]], 0.038, 0.008, { tag: 'bang' }),
+            // Sweeping long angular back twin-tails
+            ...curve(catmull([[s * 0.10, 1.66, -0.05], [s * 0.19, 1.42, -0.14], [s * 0.17, 1.02, -0.20], [s * 0.12, 0.66, -0.17]], 2), 0.068, 0.010, { tag: 'tail' }),
+            prim(box(0.032, 0.032, 0.032, 0.008), { pos: [s * 0.14, 1.60, -0.10], rot: [0, 0, 0.78], tag: 'tie' }),
           ]),
+          // Sharp back hair cape center lock
+          ...curve(catmull([[0, 1.60, -0.10], [0, 1.26, -0.16], [0, 0.88, -0.18]], 2), 0.085, 0.018, { tag: 'tail' }),
         ],
         colorFn: (p, _n, q) => {
-          if (q.tag === 'tie') return C.goldBright
-          return mix3(C.hairDark, C.hairLight, smooth(0.85, 1.78, p[1]) * 0.75 + noise(p[0] * 7, p[1] * 7, p[2] * 7) * 0.25)
+          if (q.tag === 'tie') return C.crimson
+          return mix3(C.hairDark, C.hairLight, smooth(0.68, 1.72, p[1]) * 0.72 + noise(p[0] * 8, p[1] * 8, p[2] * 8) * 0.28)
         },
       })
     },
@@ -712,7 +750,7 @@ for (const [idx, type] of ['blade', 'wand', 'bow', 'relic'].entries()) {
   )
 }
 
-// Armor / Hoodie, Tail, Visor
+// Armor / Hoodie, Tail, Visor (sleek contoured silhouette matching the slimmer hero)
 for (const [idx, type] of ['hoodie', 'armor'].entries()) {
   bakedActors.push(
     bakeActor(
@@ -720,12 +758,12 @@ for (const [idx, type] of ['hoodie', 'armor'].entries()) {
       (addPart) => {
         addPart({
           partId: 44,
-          k: 0.03,
-          size: 0.016,
-          coverage: 3.6,
+          k: 0.018,
+          size: 0.013,
+          coverage: 3.8,
           prims: [
-            prim(box(0.20, 0.22, 0.13, 0.04), { pos: [0, 0.02, 0], tag: 'chest' }),
-            ...[-1, 1].flatMap((s) => curve([[s * 0.14, 0.17, 0], [s * 0.27, 0.21, 0], [s * 0.30, 0.08, 0]], 0.088, 0.045, { tag: 'pauldron' })),
+            prim(box(0.148, 0.165, 0.095, 0.024), { pos: [0, 0.03, 0], tag: 'chest' }),
+            ...[-1, 1].flatMap((s) => curve([[s * 0.11, 0.15, 0], [s * 0.22, 0.18, 0], [s * 0.25, 0.07, 0]], 0.058, 0.026, { tag: 'pauldron' })),
           ],
           colorFn: (_p, _n, q) =>
             type === 'armor'
@@ -946,6 +984,59 @@ bakedActors.push(
         ),
         colorFn: (p) => mix3(C.amberCore, C.amberHot, smooth(0.40, 0.62, p[1])),
       })
+
+      // Part 23: Complete skeletal hind legs, pelvis & curled bone tail anchoring boss firmly to the plinth!
+      addPart({
+        partId: 23,
+        k: 0.03,
+        size: 0.020,
+        coverage: 3.4,
+        prims: [
+          // Pelvis anchoring bottom of spine
+          prim(ellipsoid(0.32, 0.16, 0.22), { pos: [0, 0.48, -0.74], tag: 'pelvis' }),
+          // Left & right crouching skeletal hind legs + 3-clawed rear feet firmly on ground
+          ...[-1, 1].flatMap((s) => [
+            ...curve(catmull([[s * 0.26, 0.50, -0.74], [s * 0.68, 0.72, -0.82], [s * 0.76, 0.34, -0.96], [s * 0.66, 0.08, -0.72]], 2), 0.105, 0.068, { rib: 0.08, freq: 18, tag: 'hindLeg' }),
+            prim(sphere(0.10), { pos: [s * 0.68, 0.72, -0.82], tag: 'knee' }),
+            ...[-1, 0, 1].map((t) =>
+              limb([s * 0.66, 0.09, -0.72], [s * 0.66 + t * 0.11, 0.03, -0.44 + Math.abs(t) * 0.06], 0.036, 0.010, { tag: 'hindClaw' }),
+            ),
+          ]),
+          // Curled segmented bone tail wrapping around the rear plinth
+          ...curve(catmull([[0, 0.44, -0.86], [0.42, 0.22, -1.26], [0.96, 0.12, -1.22], [1.34, 0.14, -0.88]], 3), 0.095, 0.018, { rib: 0.18, freq: 20, tag: 'tail' }),
+        ],
+        colorFn: (p, n, q) => {
+          if (q.tag === 'hindClaw') return C.boneTip
+          return mix3(C.boneDark, C.boneMid, clamp(0.3 + n[1] * 0.5 + noise(p[0] * 4, p[1] * 4, p[2] * 4) * 0.2, 0, 1))
+        },
+      })
+
+      // Part 24: Grounded rocky plinth floor & banded dark-slate stalagmite spires (Image 2 backdrop!)
+      addPart({
+        partId: 24,
+        k: 0.05,
+        size: 0.028,
+        coverage: 2.8,
+        prims: [
+          // Rocky stepped dungeon plinth floor beneath claws & hind legs
+          prim(cylinder(1.52, 0.065), { pos: [0, 0.01, 0.02], tag: 'plinth' }),
+          // Jagged banded stalagmite spires framing left & right flanks (Image 2 signature!)
+          prim(cone(0.72, 0.34, 0.035), { pos: [-1.52, 0.72, 0.42], rot: [0.06, 0, 0.10], tag: 'spire' }),
+          prim(cone(0.95, 0.38, 0.035), { pos: [-1.34, 0.94, -0.88], rot: [-0.05, 0, 0.08], tag: 'spire' }),
+          prim(cone(0.76, 0.34, 0.035), { pos: [1.52, 0.75, 0.38], rot: [0.05, 0, -0.10], tag: 'spire' }),
+          prim(cone(1.02, 0.40, 0.035), { pos: [1.36, 1.00, -0.86], rot: [-0.04, 0, -0.07], tag: 'spire' }),
+          prim(cone(0.62, 0.30, 0.04), { pos: [0.08, 0.60, -1.46], rot: [-0.08, 0, 0.02], tag: 'spire' }),
+          // Scattered craggy rocks around the front rim
+          prim(ellipsoid(0.20, 0.11, 0.16), { pos: [-1.18, 0.09, 0.96], tag: 'rock' }),
+          prim(ellipsoid(0.18, 0.10, 0.15), { pos: [1.15, 0.08, 0.98], tag: 'rock' }),
+          prim(ellipsoid(0.14, 0.08, 0.12), { pos: [-0.14, 0.07, 1.06], tag: 'rock' }),
+        ],
+        colorFn: (p, n, q) => {
+          const band = 0.5 + 0.5 * Math.sin(p[1] * 14 + noise(p[0] * 3, p[1] * 3, p[2] * 3) * 2.5)
+          if (q.tag === 'plinth') return mix3(C.plinthDark, C.plinthMid, clamp(0.25 + noise(p[0] * 4, 0, p[2] * 4) * 0.5, 0, 1))
+          return mix3(C.plinthDark, C.boneMid, clamp(band * 0.45 + n[1] * 0.35, 0, 1))
+        },
+      })
     },
     bossBoneLighting,
     5001,
@@ -1076,6 +1167,22 @@ bakedActors.push(
           }
           return web
         })(),
+      })
+
+      // Part 25: Jagged dark-blue cavern stalagmites anchoring the cobweb & spider plinth (Image 3 backdrop!)
+      addPart({
+        partId: 25,
+        k: 0.05,
+        size: 0.028,
+        coverage: 2.7,
+        prims: [
+          prim(cylinder(1.55, 0.065), { pos: [0, 0.01, -0.05], tag: 'plinth' }),
+          prim(cone(1.28, 0.42, 0.035), { pos: [-1.62, 1.26, -1.22], rot: [0.03, 0, 0.06], tag: 'spire' }),
+          prim(cone(1.34, 0.44, 0.035), { pos: [1.62, 1.32, -1.22], rot: [0.02, 0, -0.06], tag: 'spire' }),
+          prim(cone(0.74, 0.30, 0.04), { pos: [-1.72, 0.72, 0.18], rot: [0.06, 0, 0.10], tag: 'spire' }),
+          prim(cone(0.76, 0.30, 0.04), { pos: [1.72, 0.74, 0.16], rot: [0.05, 0, -0.09], tag: 'spire' }),
+        ],
+        colorFn: (p, n) => mix3(C.obsDark, C.obsEdge, clamp(n[1] * 0.55 + noise(p[0] * 3.5, p[1] * 3.5, p[2] * 3.5) * 0.35, 0, 1)),
       })
     },
     bossSpiderLighting,

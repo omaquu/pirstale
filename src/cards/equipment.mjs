@@ -69,6 +69,7 @@ export function readDraft(value) {
 }
 
 export const backgrounds = [
+  { id: 'goth', label: 'Goth-katedraali' },
   { id: 'moon', label: 'Kuutorni' },
   { id: 'forest', label: 'Usvametsä' },
   { id: 'sun', label: 'Auringon temppeli' },

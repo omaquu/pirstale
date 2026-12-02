@@ -167,6 +167,7 @@ export function HologramCard({
   destroyAt = -Infinity,
   seed = 1,
   flyIn = false,
+  keepVisible = false,
 }: {
   card: Card
   hit?: PracticeHit
@@ -189,12 +190,12 @@ export function HologramCard({
   destroyAt?: number
   seed?: number
   flyIn?: boolean
+  keepVisible?: boolean
 }) {
   const float = useRef<Group>(null)
   const intact = useRef<Group>(null)
   const face = useRef<Group>(null)
   const lastReflection = useRef(0)
-  const wings = useRef<Group>(null)
   const character = useRef<Group>(null)
   const pointer = useRef({ x: 0, y: 0 })
   const mountAt = useRef(performance.now())
@@ -211,15 +212,9 @@ export function HologramCard({
   const back = useMemo(() => cardBack(card), [card])
   const edge = useMemo(() => new Color(card.tint).multiplyScalar(card.grade === 'regular' ? 0.5 : 0.86), [card.grade, card.tint])
 
-  const [backgroundMap, tailMap, wingsMap, portraitMap, clothingMap, earsMap, glassesMap, weaponMap] = useTexture([
+  const [backgroundMap, portraitMap] = useTexture([
     `${artPath}/bg-${card.background}.png`,
-    card.art.tail,
-    card.art.wings,
     card.art.portrait,
-    card.art.clothing,
-    card.art.ears,
-    card.art.glasses,
-    card.art.weapon,
   ])
 
   const strikeId = useRef<string>(null)
@@ -276,12 +271,12 @@ export function HologramCard({
   }, [hit, strikeClock, onStrike])
 
   useEffect(() => {
-    for (const texture of [backgroundMap, tailMap, wingsMap, portraitMap, clothingMap, earsMap, glassesMap, weaponMap]) {
+    for (const texture of [backgroundMap, portraitMap]) {
       texture.colorSpace = SRGBColorSpace
       texture.anisotropy = 4
       texture.needsUpdate = true
     }
-  }, [backgroundMap, tailMap, wingsMap, portraitMap, clothingMap, earsMap, glassesMap, weaponMap])
+  }, [backgroundMap, portraitMap])
 
   useEffect(() => () => {
     panel.dispose()
@@ -289,7 +284,7 @@ export function HologramCard({
   }, [panel, back])
 
   useFrame(({ clock }, dt) => {
-    if (!float.current || !face.current || !wings.current || !character.current) return
+    if (!float.current || !face.current || !character.current) return
     const time = clock.elapsedTime
     const now = performance.now()
     const tiltX = hovered && !reducedMotion ? pointer.current.y * -0.21 : 0
@@ -310,7 +305,7 @@ export function HologramCard({
     const entryEase = 1 - (1 - entry) ** 3
 
     const retired = card.condition.hp === 0 || card.condition.uses === 0
-    float.current.visible = !retired || tearing || shock || (!!hit && strikeClock !== undefined && (now - strikeClock.current) / 1000 < 2.4)
+    float.current.visible = keepVisible || !retired || tearing || shock || (!!hit && strikeClock !== undefined && (now - strikeClock.current) / 1000 < 2.4)
     if (intact.current) intact.current.visible = !tearing
 
     const shakeX = shock && !reducedMotion ? 0.12 * Math.sin(hurtAge * 78) * Math.exp(-hurtAge * 5) : 0
@@ -344,7 +339,6 @@ export function HologramCard({
     const viewX = Math.sin(yaw)
     const viewY = Math.sin(float.current.rotation.x + 0.46)
     scenery.offset.set((1 - scenery.repeat.x) * (0.5 + 0.48 * viewX), (1 - scenery.repeat.y) * (0.5 + 0.48 * viewY))
-    wings.current.position.set(-viewX * 0.085, -viewY * 0.06 + (reducedMotion ? 0 : Math.sin(time * 2.3) * 0.008), 0)
     character.current.position.set(-viewX * 0.025, -viewY * 0.018 + (reducedMotion ? 0 : Math.sin(time * 1.65) * 0.004), 0)
 
     if (card.grade !== 'regular' && !reducedMotion && !faceDown) {
@@ -383,16 +377,8 @@ export function HologramCard({
             <planeGeometry args={[width - 0.034, height - 0.034, 16, 24]} />
           </mesh>
           <ArtLayer map={scenery} depth={-0.042} rect={imageWindow} />
-          <group ref={wings}>
-            <ArtLayer map={tailMap} depth={-0.025} />
-            <ArtLayer map={wingsMap} depth={-0.021} />
-          </group>
           <group ref={character}>
             <ArtLayer map={portraitMap} depth={0.002} />
-            <ArtLayer map={clothingMap} depth={0.004} />
-            <ArtLayer map={earsMap} depth={0.006} />
-            <ArtLayer map={glassesMap} depth={0.008} />
-            <ArtLayer map={weaponMap} depth={0.011} />
           </group>
           <mesh rotation-y={Math.PI} position-z={-0.051}>
             <planeGeometry args={[width - 0.034, height - 0.034]} />
@@ -409,7 +395,7 @@ export function HologramCard({
         />
 
         <CardImpact
-          textures={[panel, backgroundMap, tailMap, wingsMap, portraitMap, clothingMap, earsMap, glassesMap, weaponMap]}
+          textures={[panel, backgroundMap, portraitMap]}
           destroyAt={destroyAt}
           ultAt={ultAt}
           fireAt={fireAt}

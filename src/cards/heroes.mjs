@@ -14,11 +14,12 @@ export const suffixes = [
 ]
 export const skills = { nova:'Tähtinova', aura:'Aamukehä' }
 export const starterHero = {id:'starter',name:'Nyx',tier:0,prefix:-1,suffix:-1,skill:''}
+export const lilithHero = {id:'lilith',name:'Lilith',tier:3,prefix:0,suffix:1,skill:''}
 export function drawHero(id, random=Math.random) {
   let n=random()*100
   const tier=Math.max(0,tiers.findIndex(row=>(n-=row.weight)<0))
   const pick=list=>Math.floor(random()*list.length)
-  const names=['Vesper','Lyra','Selene','Iris','Astra','Mira']
+  const names=['Lilith','Vesper','Lyra','Selene','Iris','Astra','Mira']
   return {id,name:names[pick(names)],tier,
     prefix:pick(prefixes),suffix:tier>0?pick(suffixes):-1,skill:tier>=4?(random()<.5?'nova':'aura'):''}
 }

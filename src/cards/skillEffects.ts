@@ -14,6 +14,7 @@ export type PatchFxSpec = {
   position?: [number, number, number]
   from?: [number, number, number]
   to?: [number, number, number]
+  travelDuration?: number
   loop?: boolean
 }
 

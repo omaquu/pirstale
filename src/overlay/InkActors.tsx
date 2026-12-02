@@ -283,11 +283,11 @@ function pose(kind: keyof typeof poses, phase: number) {
 
 const sockets = {
   head: [0, 1.72, 0],
-  back: [0, 1.22, -0.14],
+  back: [0, 1.20, -0.13],
   body: [0, 1.12, 0],
-  tail: [0, 0.82, -0.14],
-  hand: [0.39, 1.07, 0.19],
-  eyes: [0, 1.57, 0.15],
+  tail: [0, 0.84, -0.13],
+  hand: [0.35, 1.02, 0.18],
+  eyes: [0, 1.54, 0.13],
 } as const
 
 function PlayerSplatActor({
@@ -439,7 +439,7 @@ function SplatStage({
         />
       ))}
       {showBoss && (
-        <group ref={boss} position={BOSS_POS} rotation-y={BOSS_YAW} scale={bossId === 'spider' ? 1.04 : 1.12}>
+        <group ref={boss} position={BOSS_POS} rotation-y={BOSS_YAW} scale={bossId === 'spider' ? 0.96 : 1.0}>
           <Splat part={bossId} data={data} idPass={idPass} pixelRows={pixelRows} shatter={crumble} strike={recoil} />
         </group>
       )}

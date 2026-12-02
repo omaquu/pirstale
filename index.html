@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="fi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#161025" />
+    <title>Pirstale</title>
+    <style>
+      .workshop-message {
+        position: fixed;
+        right: 16px;
+        bottom: 16px;
+        width: min(320px, calc(100vw - 32px));
+        box-sizing: border-box;
+        padding: 16px;
+        border: 1px solid #73547c;
+        border-radius: 12px;
+        background: #1b1426;
+        color: #f9efff;
+        font: 16px system-ui, sans-serif;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root">
+      <p class="workshop-message" role="status" hidden>Korttipajaa ladataan…</p>
+    </div>
+    <script>
+      if (location.pathname === '/viewer' || location.pathname === '/viewer/') {
+        const status = document.querySelector('.workshop-message')
+        status.hidden = false
+        window.addEventListener('error', (event) => {
+          if (event.target instanceof HTMLScriptElement || event.error) {
+            status.textContent = 'Korttipaja ei latautunut. Päivitä sivu.'
+          }
+        }, true)
+      }
+    </script>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

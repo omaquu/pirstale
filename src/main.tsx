@@ -1,0 +1,640 @@
+import { Component, lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createRoot } from 'react-dom/client'
+import { assembleCard, type BossKind, type PackReveal, type PracticeHit, type PracticeTable } from './cards/card'
+import { collection, maxUses, practiceMaxHealth, rarity, starterDraft } from './cards/equipment.mjs'
+import { subscribeTable, tableUrl } from './cards/practice'
+import { actorTransform, bossTargetPos } from './overlay/formation'
+import type { Trial, TrialKind } from './overlay/InkActors'
+import type { DamagePopup, StrikeSignal, TableCardSlot } from './overlay/RaidScene'
+import './styles.css'
+
+const RaidScene = lazy(() => import('./overlay/RaidScene').then((module) => ({ default: module.RaidScene })))
+const Workshop = lazy(() => import('./viewer/Workshop'))
+const preview = /^\/?$/.test(location.pathname) || new URLSearchParams(location.search).get('preview') === '1'
+const controls = new URLSearchParams(location.search).get('obs') !== '1'
+
+const demoGear = { ...starterDraft, weapon: 'wand', parts: { ...starterDraft.parts, ears: 'cat', wings: 'angel', clothing: 'hoodie' } }
+const alternateGear = { ...starterDraft, weapon: 'blade', parts: { ...starterDraft.parts, ears: 'fox', wings: 'bat', clothing: 'armor', tail: 'tail' } }
+
+const actions: [TrialKind, string][] = [
+  ['damage', 'Ota osuma'],
+  ['fireball', 'Liekit & Tulipallo'],
+  ['ultimate', 'Ultimate'],
+  ['destroy', 'Revi kortti'],
+  ['raid5', '5 kortin raid'],
+  ['boss', 'Vaihda bossi'],
+  ['gear', 'Vaihda varusteet'],
+  ['shatter', 'Hajota bossi'],
+]
+
+class ViewErrorBoundary extends Component<{ children: ReactNode; fallback: ReactNode }, { failed: boolean }> {
+  state = { failed: false }
+
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+
+  componentDidCatch(error: Error) {
+    console.error('Pirstale:', error)
+  }
+
+  render() {
+    return this.state.failed ? this.props.fallback : this.props.children
+  }
+}
+
+function Overlay() {
+  const [table, setTable] = useState<PracticeTable>()
+  const [hit, setHit] = useState<PracticeHit>()
+  const [opening, setOpening] = useState<PackReveal>()
+  const [connected, setConnected] = useState(false)
+  const [visualHit, setVisualHit] = useState<PracticeHit>()
+  const [trial, setTrial] = useState<Trial>()
+  const [loadout, setLoadout] = useState<number>()
+  const [localBoss, setLocalBoss] = useState<BossKind>('warden')
+  const [wear, setWear] = useState(0)
+  const [localUlt, setLocalUlt] = useState(0)
+  const [panel, setPanel] = useState(true)
+  const [flippedIds, setFlippedIds] = useState<Record<string, boolean>>({})
+  const [backdrop, setBackdrop] = useState(true)
+  const [reducedMotion, setReducedMotion] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches)
+  const [roundClock, setRoundClock] = useState(() => Date.now())
+
+  const strikeClock = useRef(-Infinity)
+  const [strikeWeapon, setStrikeWeapon] = useState<string | null>(null)
+  const [strikeFrom, setStrikeFrom] = useState<[number, number, number]>(() => actorTransform(0, 1).position)
+  const [strikeTo, setStrikeTo] = useState<[number, number, number]>(() => bossTargetPos('warden'))
+  const [strikeId, setStrikeId] = useState('idle')
+
+  const [localBossHitAt, setLocalBossHitAt] = useState(-Infinity)
+  const [localBossAtkAt, setLocalBossAtkAt] = useState(-Infinity)
+  const [localBossShatterAt, setLocalBossShatterAt] = useState(-Infinity)
+  const [localHitAt, setLocalHitAt] = useState(-Infinity)
+  const [localFireAt, setLocalFireAt] = useState(-Infinity)
+  const [localUltAt, setLocalUltAt] = useState(-Infinity)
+  const [localDestroyAt, setLocalDestroyAt] = useState(-Infinity)
+
+  const timers = useRef<number[]>([])
+  const bossId: BossKind = table?.bossId ?? localBoss
+  const round = table?.round
+  const roundActive = !!round && round.phase !== 'IDLE'
+
+  useEffect(() => {
+    if (!roundActive) return
+    const id = window.setInterval(() => setRoundClock(Date.now()), 60)
+    return () => clearInterval(id)
+  }, [roundActive])
+
+  const published = table?.draft
+  const blankDemo =
+    controls &&
+    published &&
+    !published.weapon &&
+    !Object.values(published.parts).some(Boolean) &&
+    !table?.hit &&
+    (!published.hero || published.hero.id === 'starter')
+  const drawn = blankDemo ? { ...demoGear, player: published.player, background: published.background } : published
+  const draft = useMemo(
+    () =>
+      loadout === undefined
+        ? drawn ?? demoGear
+        : { ...(drawn ?? starterDraft), ...(loadout % 2 === 1 ? alternateGear : demoGear), hero: drawn?.hero, player: drawn?.player ?? '' },
+    [drawn, loadout],
+  )
+
+  const card = useMemo(() => {
+    const face = assembleCard(draft, table?.condition)
+    if (wear > 0) face.condition.hp = Math.max(1, Math.round(face.condition.hp * (1 - wear)))
+    return face
+  }, [draft, table?.condition, wear])
+
+  useEffect(() => {
+    let previous: PracticeTable | undefined
+    return subscribeTable((next) => {
+      if (next.bossId) setLocalBoss(next.bossId)
+      if (previous?.run === next.run) {
+        if (next.hit && previous.hit?.id !== next.hit.id) {
+          setHit(next.hit)
+          setVisualHit(next.hit)
+          setFlippedIds({})
+        }
+        if (next.opening && previous.opening?.id !== next.opening.id) setOpening(next.opening)
+      } else {
+        setHit(undefined)
+        setOpening(undefined)
+        setVisualHit(undefined)
+      }
+      previous = next
+      setTable(next)
+    }, setConnected)
+  }, [])
+
+  useEffect(() => {
+    if (!opening) return
+    const timer = window.setTimeout(() => setOpening(undefined), 5500)
+    return () => clearTimeout(timer)
+  }, [opening])
+
+  useEffect(() => {
+    if (!hit) return
+    timers.current.forEach(clearTimeout)
+    setLoadout(undefined)
+    const actorPos = actorTransform(0, 1).position
+    strikeClock.current = performance.now()
+    setStrikeId(hit.id)
+    setStrikeWeapon(hit.draft.weapon)
+    setStrikeFrom([actorPos[0], actorPos[1] + 1.05, actorPos[2]])
+    setStrikeTo(bossTargetPos(bossId))
+    setLocalBossHitAt(performance.now() + 580)
+    if (hit.ultimate) setLocalUltAt(performance.now())
+    else if (hit.draft.weapon === 'wand') setLocalFireAt(performance.now())
+
+    if (hit.condition.fallen || hit.condition.spent >= maxUses) {
+      timers.current.push(window.setTimeout(() => setLocalDestroyAt(performance.now()), hit.ultimate ? 2500 : 1250))
+    } else if (hit.counter && !hit.ultimate) {
+      timers.current.push(
+        window.setTimeout(() => {
+          setLocalBossAtkAt(performance.now())
+          setLocalHitAt(performance.now() + 180)
+        }, 900),
+      )
+    }
+
+    const clearTimer = window.setTimeout(() => setHit(undefined), 4200)
+    return () => clearTimeout(clearTimer)
+  }, [hit, bossId])
+
+  useEffect(() => {
+    if (!visualHit) return
+    const timer = window.setTimeout(() => {
+      setVisualHit(undefined)
+    }, 2250)
+    return () => clearTimeout(timer)
+  }, [visualHit])
+
+  useEffect(() => () => timers.current.forEach(clearTimeout), [])
+
+  useEffect(() => {
+    const preference = matchMedia('(prefers-reduced-motion: reduce)')
+    const update = () => setReducedMotion(preference.matches)
+    preference.addEventListener('change', update)
+    return () => preference.removeEventListener('change', update)
+  }, [])
+
+  function triggerTest(kind: TrialKind) {
+    timers.current.forEach(clearTimeout)
+    const now = performance.now()
+    setHit(undefined)
+    setTrial({ kind, at: now, seed: Math.random() })
+
+    if (kind === 'boss') {
+      const nextBoss: BossKind = bossId === 'warden' ? 'spider' : 'warden'
+      setLocalBoss(nextBoss)
+      fetch(`${tableUrl}?boss=1`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ bossId: nextBoss }),
+      }).catch(() => {})
+      return
+    }
+
+    if (kind === 'raid5') {
+      fetch(`${tableUrl}?demoRaid=1`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ bossId }),
+      }).catch(() => {})
+      return
+    }
+
+    if (kind === 'gear') {
+      setLoadout((c) => (c ?? 0) + 1)
+      return
+    }
+
+    if (kind === 'damage') {
+      setWear((c) => Math.min(0.95, c + 0.24))
+      setLocalBossAtkAt(now)
+      setLocalHitAt(now + 120)
+      return
+    }
+
+    if (kind === 'fireball' || kind === 'burn') {
+      const actorPos = actorTransform(0, 1).position
+      setLocalFireAt(now)
+      strikeClock.current = now + 350
+      setStrikeId(`fire-${now}`)
+      setStrikeWeapon('fireball')
+      setStrikeFrom([actorPos[0], actorPos[1] + 1.05, actorPos[2]])
+      setStrikeTo(bossTargetPos(bossId))
+      timers.current.push(window.setTimeout(() => setLocalBossHitAt(performance.now()), 920))
+      return
+    }
+
+    if (kind === 'ultimate') {
+      setLocalUlt(100)
+      setLocalUltAt(now)
+      return
+    }
+
+    if (kind === 'destroy') {
+      setLocalDestroyAt(now)
+      return
+    }
+
+    if (kind === 'shatter') {
+      setLocalBossShatterAt(now)
+      return
+    }
+
+    if (kind === 'reset') {
+      setWear(0)
+      setLocalUlt(0)
+      setLoadout(undefined)
+      setLocalHitAt(-Infinity)
+      setLocalFireAt(-Infinity)
+      setLocalUltAt(-Infinity)
+      setLocalDestroyAt(-Infinity)
+      setLocalBossHitAt(-Infinity)
+      setLocalBossAtkAt(-Infinity)
+      setLocalBossShatterAt(-Infinity)
+      setFlippedIds({})
+      setTrial(undefined)
+    }
+  }
+
+  // Build active RaidScene view either from shared server round OR local practice card
+  const roundView = useMemo(() => {
+    if (!round || round.phase === 'IDLE') return null
+    const nowEpoch = roundClock
+    const nowPerf = performance.now()
+    const elapsed = round.phase === 'PLAY_CARD' ? -1 : Math.max(0, nowEpoch - round.startedAt)
+    const count = round.slots.length
+
+    const slotState = new Map(
+      round.slots.map((s, idx) => [
+        s.id,
+        {
+          id: s.id,
+          draft: s.draft,
+          hp: s.startHp,
+          maxHp: s.maxHp,
+          ult: s.startUlt,
+          faceDown: round.phase === 'PLAY_CARD',
+          fallen: s.condition.fallen,
+          attackAt: -Infinity,
+          hitAt: -Infinity,
+          ultAt: -Infinity,
+          fireAt: -Infinity,
+          destroyAt: -Infinity,
+          cheerAt: -Infinity,
+          activeTurn: false,
+          seed: idx + 1.37,
+        },
+      ]),
+    )
+
+    let bossHp = round.bossMaxHp
+    let bossHitAt = -Infinity
+    let bossAtkAt = -Infinity
+    let bossShatterAt = -Infinity
+    let latestStrike: { id: string; atMs: number; slotIndex: number; weapon: string | null } | null = null
+    const popups: DamagePopup[] = []
+
+    for (const ev of round.timeline) {
+      if (ev.atMs > elapsed) break
+      const ageMs = elapsed - ev.atMs
+      const perfAt = nowPerf - ageMs
+
+      if (ev.bossHp !== undefined) bossHp = ev.bossHp
+
+      if (ev.kind === 'reveal' && ev.slotId) {
+        const s = slotState.get(ev.slotId)
+        if (s) s.faceDown = false
+      } else if ((ev.kind === 'attack' || ev.kind === 'ultimate') && ev.slotId) {
+        const s = slotState.get(ev.slotId)
+        const idx = round.slots.findIndex((r) => r.id === ev.slotId)
+        if (s) {
+          s.faceDown = false
+          if (ev.ultAfter !== undefined) s.ult = ev.ultAfter
+          if (ev.kind === 'ultimate') s.ultAt = perfAt
+          else s.attackAt = perfAt
+          if (ev.weapon === 'wand') s.fireAt = perfAt
+          s.activeTurn = ageMs < 950
+        }
+        if (ageMs < 1350 && idx >= 0) {
+          latestStrike = { id: ev.id, atMs: perfAt, slotIndex: idx, weapon: ev.weapon ?? null }
+        }
+        if (ageMs < 650) {
+          bossHitAt = perfAt + 550
+        } else if (ageMs >= 550 && ageMs < 1050) {
+          bossHitAt = perfAt + 550
+        }
+        if (ev.damage && ageMs < 1700) {
+          const bPos = bossTargetPos(round.bossId)
+          popups.push({
+            id: ev.id,
+            damage: ev.damage,
+            critical: ev.critical,
+            delay: 520,
+            target: round.bossName,
+            ultGain: ev.ultGain,
+            position: [bPos[0] + (idx - (count - 1) / 2) * 0.22, bPos[1] + 0.55, bPos[2] + 0.2],
+          })
+        }
+      } else if (ev.kind === 'counter' && ev.targetId) {
+        const s = slotState.get(ev.targetId)
+        const idx = round.slots.findIndex((r) => r.id === ev.targetId)
+        if (s) {
+          if (ev.slotHp !== undefined) s.hp = ev.slotHp
+          if (ev.ultAfter !== undefined) s.ult = ev.ultAfter
+          s.hitAt = perfAt + 120
+        }
+        bossAtkAt = perfAt
+        if (ev.damage && ageMs < 1500 && idx >= 0) {
+          const aPos = actorTransform(idx, count).position
+          popups.push({
+            id: ev.id,
+            damage: ev.damage,
+            delay: 150,
+            target: s?.draft.player || s?.draft.hero?.name || 'Nyx',
+            position: [aPos[0], aPos[1] + 1.85, aPos[2]],
+            isCounter: true,
+          })
+        }
+      } else if (ev.kind === 'heal' && ev.targetId) {
+        const s = slotState.get(ev.targetId)
+        if (s && ev.slotHp !== undefined) s.hp = ev.slotHp
+      } else if (ev.kind === 'card_down' && ev.targetId) {
+        const s = slotState.get(ev.targetId)
+        if (s) {
+          s.hp = 0
+          s.fallen = true
+          s.destroyAt = perfAt
+        }
+      } else if (ev.kind === 'boss_down') {
+        bossHp = 0
+        bossShatterAt = perfAt
+        for (const s of slotState.values()) {
+          if (!s.fallen) s.cheerAt = perfAt
+        }
+      }
+    }
+
+    const cards: TableCardSlot[] = round.slots.map((slot, idx) => {
+      const st = slotState.get(slot.id)!
+      const cond = { ...slot.condition, wounds: Math.max(0, st.maxHp - st.hp), fallen: st.fallen, ult: st.ult }
+      const c = assembleCard(slot.draft, cond)
+      const cardWear = Math.max(1 - st.hp / Math.max(1, st.maxHp), ((maxUses - c.condition.uses) / maxUses) * 0.45)
+      return {
+        id: slot.id,
+        card: c,
+        draft: slot.draft,
+        hp: st.hp,
+        maxHp: st.maxHp,
+        ult: st.ult,
+        wear: cardWear,
+        faceDown: st.faceDown,
+        burning: st.ult >= 100 || cardWear >= 0.65 || (nowPerf - st.fireAt >= 0 && nowPerf - st.fireAt < 2000),
+        activeTurn: st.activeTurn,
+        fallen: st.fallen,
+        flyIn: true,
+        attackAt: st.attackAt,
+        hitAt: st.hitAt,
+        ultAt: st.ultAt,
+        fireAt: st.fireAt,
+        destroyAt: st.destroyAt,
+        cheerAt: st.cheerAt,
+        seed: st.seed + idx * 0.41,
+      }
+    })
+
+    if (latestStrike) {
+      strikeClock.current = latestStrike.atMs
+    }
+    const strikeSignal: StrikeSignal | undefined = latestStrike
+      ? {
+          id: latestStrike.id,
+          clock: strikeClock,
+          weapon: latestStrike.weapon,
+          from: [
+            actorTransform(latestStrike.slotIndex, count).position[0],
+            actorTransform(latestStrike.slotIndex, count).position[1] + 1.05,
+            actorTransform(latestStrike.slotIndex, count).position[2],
+          ],
+          to: bossTargetPos(round.bossId),
+        }
+      : undefined
+
+    return {
+      slots: cards,
+      bossId: round.bossId,
+      bossName: round.bossName,
+      bossHp,
+      bossMaxHp: round.bossMaxHp,
+      bossHitAt,
+      bossAttackAt: bossAtkAt,
+      bossShatterAt,
+      strike: strikeSignal,
+      popups,
+    }
+  }, [round, roundClock])
+
+  const localBossHp = trial?.kind === 'shatter' && performance.now() - localBossShatterAt < 3000 ? 0 : table?.hit?.health ?? practiceMaxHealth
+  const localSlots: TableCardSlot[] = useMemo(() => {
+    const condUlt = table?.condition?.ult ?? localUlt
+    const effWear = Math.max(wear, 1 - card.condition.hp / Math.max(1, card.condition.maximum))
+    return [
+      {
+        id: 'local-slot',
+        card,
+        draft,
+        hp: card.condition.hp,
+        maxHp: card.condition.maximum,
+        ult: condUlt,
+        wear: effWear,
+        burning: effWear >= 0.65 || condUlt >= 100 || performance.now() - localFireAt < 2200,
+        fallen: card.condition.hp === 0,
+        attackAt: hit ? strikeClock.current : -Infinity,
+        hitAt: localHitAt,
+        ultAt: localUltAt,
+        fireAt: localFireAt,
+        destroyAt: localDestroyAt,
+        seed: 1.5,
+      },
+    ]
+  }, [card, draft, hit, localDestroyAt, localFireAt, localHitAt, localUlt, localUltAt, table?.condition?.ult, wear])
+
+  const localPopups: DamagePopup[] = useMemo(() => {
+    const list: DamagePopup[] = []
+    if (visualHit) {
+      const bPos = bossTargetPos(bossId)
+      list.push({
+        id: visualHit.id + '-dmg',
+        damage: visualHit.damage,
+        critical: visualHit.critical,
+        delay: 520,
+        target: bossId === 'spider' ? 'Varjolukki' : 'Luuvartija',
+        position: [bPos[0], bPos[1] + 0.5, bPos[2] + 0.2],
+      })
+      if (visualHit.counter > 0) {
+        const aPos = actorTransform(0, 1).position
+        list.push({
+          id: visualHit.id + '-cnt',
+          damage: visualHit.counter,
+          delay: 900,
+          target: card.name,
+          position: [aPos[0], aPos[1] + 1.85, aPos[2]],
+          isCounter: true,
+        })
+      }
+    }
+    return list
+  }, [visualHit, bossId, card.name])
+
+  const localStrike: StrikeSignal | undefined =
+    strikeWeapon !== null || hit
+      ? {
+          id: strikeId,
+          clock: strikeClock,
+          weapon: strikeWeapon,
+          from: strikeFrom,
+          to: strikeTo,
+        }
+      : undefined
+
+  const obsIdleFade = !controls && !roundActive && !hit && !opening
+  const activeBossName = roundView ? roundView.bossName : bossId === 'spider' ? 'Varjolukki' : 'Luuvartija'
+  const secondsLeft = round && round.phase === 'PLAY_CARD' ? Math.max(0, Math.ceil((round.phaseEndsAt - roundClock) / 1000)) : 0
+
+  return (
+    <main className={`${preview && backdrop ? 'overlay checkerboard' : 'overlay'}${obsIdleFade ? ' obs-hidden' : ''}`}>
+      <div className="scene">
+        <ViewErrorBoundary fallback={<p className="scene-error">3D-näkymä ei käynnistynyt. Tarkista WebGL 2 ja selaimen laitteistokiihdytys.</p>}>
+          <Suspense fallback={null}>
+            <RaidScene
+              slots={roundView ? roundView.slots : localSlots}
+              bossId={roundView ? roundView.bossId : bossId}
+              bossName={activeBossName}
+              bossHp={roundView ? roundView.bossHp : localBossHp}
+              bossMaxHp={roundView ? roundView.bossMaxHp : practiceMaxHealth}
+              bossHitAt={roundView ? roundView.bossHitAt : localBossHitAt}
+              bossAttackAt={roundView ? roundView.bossAttackAt : localBossAtkAt}
+              bossShatterAt={roundView ? roundView.bossShatterAt : localBossShatterAt}
+              strike={roundView ? roundView.strike : localStrike}
+              popups={roundView ? roundView.popups : localPopups}
+              opening={opening}
+              flippedIds={flippedIds}
+              onFlipSlot={(id) => setFlippedIds((cur) => ({ ...cur, [id]: !cur[id] }))}
+              reducedMotion={reducedMotion}
+            />
+          </Suspense>
+        </ViewErrorBoundary>
+      </div>
+
+      {roundActive && (
+        <div className="round-banner" role="status">
+          {round.phase === 'PLAY_CARD' && (
+            <span>
+              VALITSE KORTTI · {secondsLeft}s · {round.slots.length} korttia pöydällä
+            </span>
+          )}
+          {round.phase === 'REVEAL_AND_BATTLE' && <span>KIERROS KÄYNNISSÄ · {activeBossName}</span>}
+          {round.phase === 'REWARD' && (
+            <span>
+              {round.winner === 'party' ? 'VOITTO · Palkintopakka jaettu osallistujille!' : `${activeBossName} selvisi kierroksesta`}
+            </span>
+          )}
+        </div>
+      )}
+
+      {controls && (
+        <aside className="trial-panel">
+          <button className="trial-toggle" type="button" onClick={() => setPanel(!panel)} aria-expanded={panel}>
+            Testipöytä <span>{panel ? '−' : '+'}</span>
+          </button>
+          {panel && (
+            <div className="trial-actions">
+              {actions.map(([key, label]) => (
+                <button type="button" key={key} onClick={() => triggerTest(key)}>
+                  {label}
+                </button>
+              ))}
+              <button type="button" className="trial-reset" onClick={() => triggerTest('reset')}>
+                Palauta pöytä
+              </button>
+            </div>
+          )}
+        </aside>
+      )}
+
+      {visualHit && (
+        <div className="raid-hit" key={visualHit.id} role="status">
+          <span className="spoken-hit">
+            {visualHit.critical ? 'Kriittinen osuma' : card.name} -{visualHit.damage} HP
+          </span>
+          {visualHit.health === 0 && ' · Vartija kukistui'}
+          {visualHit.condition.fallen ? ` · ${card.name} kaatui` : visualHit.condition.spent >= maxUses ? ' · Kortti hajosi' : ''}
+        </div>
+      )}
+
+      {opening && (
+        <aside className="raid-loot" key={opening.id} role="status">
+          <strong>
+            {opening.player} avasi {opening.kind === 'character' ? 'hahmopakan' : 'varustepakan'}
+          </strong>
+          {opening.character && (
+            <span>
+              {opening.characterTier} · {opening.character}
+            </span>
+          )}
+          {opening.rare.map((id) => (
+            <span key={id}>
+              {rarity(id) === 'unique' ? 'Uniikki' : 'Legendaarinen'} · {collection.find((item) => item.id === id)?.label}
+            </span>
+          ))}
+        </aside>
+      )}
+
+      {preview && (
+        <header className="preview-toolbar">
+          <h1>Pirstale</h1>
+          <div className="preview-actions">
+            <span className="table-status">
+              {connected ? `${card.name} · ${card.stats.role} · ${card.stats.attack} hyökkäys` : 'Odotetaan yhteyttä korttipajaan'}
+            </span>
+            <a href="/viewer">Korttipaja</a>
+            <button type="button" onClick={() => setFlippedIds((c) => ({ ...c, 'local-slot': !c['local-slot'] }))}>
+              {flippedIds['local-slot'] ? 'Näytä etupuoli' : 'Näytä kääntöpuoli'}
+            </button>
+            <button type="button" onClick={() => setBackdrop((value) => !value)} aria-pressed={backdrop}>
+              Taustaruutu
+            </button>
+            <a href="/overlay?obs=1">
+              OBS-näkymä <span aria-hidden="true">↗</span>
+            </a>
+          </div>
+        </header>
+      )}
+    </main>
+  )
+}
+
+const viewer = location.pathname.replace(/\/$/, '') === '/viewer'
+createRoot(document.getElementById('root')!).render(
+  viewer ? (
+    <ViewErrorBoundary
+      fallback={
+        <div className="workshop-message" role="alert">
+          Korttipaja ei latautunut. <button onClick={() => location.reload()}>Päivitä sivu</button>
+        </div>
+      }
+    >
+      <Suspense fallback={<p className="workshop-message" role="status">Korttipajaa ladataan…</p>}>
+        <Workshop />
+      </Suspense>
+    </ViewErrorBoundary>
+  ) : (
+    <Overlay />
+  ),
+)

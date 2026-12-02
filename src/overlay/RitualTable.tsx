@@ -1,0 +1,130 @@
+import { useFrame } from '@react-three/fiber'
+import { useEffect, useMemo, useRef } from 'react'
+import { Color, Group } from 'three'
+import { drawTexture, tableInlay } from './textures'
+
+const neon = new Color('#a95eea').multiplyScalar(2.4)
+const cyan = new Color('#8ee4ff').multiplyScalar(2.4)
+const indigo = '#322443'
+const metal = '#6f5276'
+const shadow = '#20192c'
+const tableDepth = 0.63
+
+function TableBand({ y, upper, lower, thickness, color }: {
+  y: number; upper: number; lower: number; thickness: number; color: string
+}) {
+  return (
+    <mesh position-y={y} scale={[1, 1, tableDepth]} rotation-y={Math.PI / 8}>
+      <cylinderGeometry args={[upper, lower, thickness, 8]} />
+      <meshStandardMaterial color={color} metalness={0.45} roughness={0.51} />
+    </mesh>
+  )
+}
+
+function CrystalLamp({ x, z, reducedMotion }: { x: number; z: number; reducedMotion: boolean }) {
+  const crystal = useRef<Group>(null)
+  useFrame(({ clock }) => {
+    if (!crystal.current || reducedMotion) return
+    crystal.current.rotation.y = clock.elapsedTime * (x < 0 ? 0.65 : -0.65)
+    crystal.current.position.y = 0.52 + Math.sin(clock.elapsedTime * 1.8 + x) * 0.036
+  })
+  return (
+    <group position={[x, 0.04, z]}>
+      <mesh position-y={0.06}>
+        <cylinderGeometry args={[0.26, 0.31, 0.12, 8]} />
+        <meshStandardMaterial color={shadow} metalness={0.54} roughness={0.43} />
+      </mesh>
+      <mesh position-y={0.14}>
+        <cylinderGeometry args={[0.21, 0.25, 0.05, 8]} />
+        <meshStandardMaterial color={metal} metalness={0.48} roughness={0.44} />
+      </mesh>
+      <mesh position-y={0.171} rotation-x={-Math.PI / 2}>
+        <ringGeometry args={[0.127, 0.17, 8]} />
+        <meshBasicMaterial color={cyan} toneMapped={false} />
+      </mesh>
+      <group ref={crystal} position-y={0.52}>
+        <mesh scale={[0.13, 0.3, 0.13]} rotation-z={0.19}>
+          <octahedronGeometry />
+          <meshStandardMaterial color="#a6e5ff" emissive="#577de9" emissiveIntensity={2.2}
+            metalness={0.18} roughness={0.29} flatShading />
+        </mesh>
+        <mesh rotation-x={Math.PI / 2.4}>
+          <torusGeometry args={[0.23, 0.006, 5, 28]} />
+          <meshBasicMaterial color={cyan} toneMapped={false} />
+        </mesh>
+      </group>
+    </group>
+  )
+}
+
+export function RitualTable({ reducedMotion }: { reducedMotion: boolean }) {
+  const inlay = useMemo(tableInlay, [])
+  const top = useMemo(() => drawTexture(1024, 1024, (ctx) => {
+    const stone = ctx.createRadialGradient(512, 470, 120, 512, 512, 630)
+    stone.addColorStop(0, '#40324f')
+    stone.addColorStop(1, '#20192b')
+    ctx.fillStyle = stone
+    ctx.fillRect(0, 0, 1024, 1024)
+    for (let index = 0; index < 130; index++) {
+      const offset = (index * 91) % 1024
+      ctx.strokeStyle = index % 8 === 0 ? '#110c1c47' : '#9a7cb317'
+      ctx.beginPath()
+      ctx.moveTo(0, offset)
+      ctx.bezierCurveTo(340, offset - 30, 620, offset + 30, 1024, offset - 15)
+      ctx.stroke()
+    }
+    for (const offset of [197, 415, 610, 817]) {
+      ctx.strokeStyle = '#171020'
+      ctx.lineWidth = 3
+      ctx.beginPath()
+      ctx.moveTo(0, offset)
+      ctx.lineTo(1024, offset)
+      ctx.stroke()
+    }
+  }), [])
+  useEffect(() => () => {
+    inlay.dispose()
+    top.dispose()
+  }, [inlay, top])
+
+  return (
+    <group>
+      <TableBand y={-0.64} upper={3.3} lower={3.16} thickness={0.28} color={shadow} />
+      <TableBand y={-0.46} upper={3.77} lower={3.38} thickness={0.22} color={indigo} />
+      <TableBand y={-0.32} upper={4.08} lower={3.82} thickness={0.10} color={metal} />
+      <TableBand y={-0.19} upper={4.21} lower={4.05} thickness={0.19} color={shadow} />
+      <mesh position-y={-0.091} scale={[1, 1, tableDepth]} rotation-y={Math.PI / 8}>
+        <cylinderGeometry args={[4.24, 4.2, 0.025, 8, 1, true]} />
+        <meshBasicMaterial color={neon} toneMapped={false} />
+      </mesh>
+      <TableBand y={-0.04} upper={4.31} lower={4.19} thickness={0.085} color={indigo} />
+      <mesh position-y={0.007} rotation={[-Math.PI / 2, 0, Math.PI / 8]} scale={[1, tableDepth, 1]}>
+        <circleGeometry args={[4.19, 8]} />
+        <meshStandardMaterial color="#d9bce3" map={top} metalness={0.2} roughness={0.78} />
+      </mesh>
+      <mesh position-y={0.012} rotation={[-Math.PI / 2, 0, Math.PI / 8]} scale={[1, tableDepth, 1]}>
+        <ringGeometry args={[4.09, 4.13, 8]} />
+        <meshBasicMaterial color="#a17bb7" />
+      </mesh>
+      <mesh position={[0, 0.019, 0.37]} rotation-x={-Math.PI / 2}>
+        <planeGeometry args={[5.45, 3.58]} />
+        <meshBasicMaterial map={inlay} transparent depthWrite={false} opacity={0.88} />
+      </mesh>
+      {[-1, 1].map((side) => (
+        <group key={side}>
+          <CrystalLamp x={side * 2.85} z={-0.73} reducedMotion={reducedMotion} />
+          <group position={[side * 1.54, -0.25, 2.39]}>
+            <mesh rotation-z={Math.PI / 4}>
+              <boxGeometry args={[0.24, 0.24, 0.09]} />
+              <meshStandardMaterial color={metal} metalness={0.55} roughness={0.51} />
+            </mesh>
+            <mesh position-z={0.062} scale={[0.068, 0.11, 0.025]}>
+              <octahedronGeometry />
+              <meshBasicMaterial color={neon} toneMapped={false} />
+            </mesh>
+          </group>
+        </group>
+      ))}
+    </group>
+  )
+}

@@ -1,0 +1,50 @@
+{
+  "arcane-orb": {
+    "frames": 48,
+    "frameSize": [
+      136,
+      112
+    ],
+    "columns": 7
+  },
+  "smite": {
+    "frames": 57,
+    "frameSize": [
+      224,
+      176
+    ],
+    "columns": 7
+  },
+  "hit-spark": {
+    "frames": 11,
+    "frameSize": [
+      136,
+      80
+    ],
+    "columns": 3
+  },
+  "scythe-reap": {
+    "frames": 43,
+    "frameSize": [
+      184,
+      116
+    ],
+    "columns": 6
+  },
+  "arrow": {
+    "frames": 12,
+    "frameSize": [
+      112,
+      32
+    ],
+    "columns": 2
+  },
+  "fireball": {
+    "frames": 24,
+    "frameSize": [
+      136,
+      56
+    ],
+    "columns": 4
+  }
+}

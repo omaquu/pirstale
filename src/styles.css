@@ -1,0 +1,229 @@
+:root {
+  font-family: system-ui, sans-serif;
+  color-scheme: dark;
+  color: #f2e7fb;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body, #root {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+}
+
+.overlay, .scene {
+  position: absolute;
+  inset: 0;
+  background: transparent;
+  transition: opacity 700ms ease;
+}
+
+.overlay.obs-hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.checkerboard {
+  background:
+    radial-gradient(ellipse at 50% 56%, #4f39673d, #110d1b80),
+    repeating-conic-gradient(#292235 0 25%, #241d30 0 50%) 0 0 / 44px 44px;
+}
+
+.preview-toolbar {
+  position: absolute;
+  z-index: 1;
+  top: 24px;
+  right: 24px;
+  left: 24px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px 12px 20px;
+  border: 1px solid #6d5286;
+  border-radius: 12px;
+  background: #1c1428;
+}
+
+h1 {
+  margin: 0;
+  font-family: Georgia, serif;
+  font-size: clamp(1.05rem, 3vw, 1.45rem);
+  letter-spacing: 0.025em;
+}
+
+.preview-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.preview-actions :is(a, button) {
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  background: #2a1e39;
+  border: 1px solid #78568e;
+  border-radius: 7px;
+  color: inherit;
+  text-decoration: none;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.preview-actions a, .preview-actions [aria-pressed="true"] { background: #402756; }
+.preview-actions :is(a, button):hover { background: #5b3b73; }
+.preview-actions :focus-visible { outline: 2px solid #dab8ff; outline-offset: 3px; }
+
+.scene-error {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(90%, 32rem);
+  margin: 0;
+  padding: 1rem;
+  border-radius: 8px;
+  background: #251930;
+  text-align: center;
+  transform: translate(-50%, -50%);
+}
+
+@media (max-width: 630px) {
+  .preview-toolbar { top: 10px; left: 10px; right: 10px; padding: 10px; }
+}
+.raid-hit {
+  position: absolute;
+  left: 58%;
+  top: 42%;
+  padding: 5px 9px;
+  border: 1px solid #e7af7e;
+  border-radius: 6px;
+  background: #261321;
+  color: #ffe3b4;
+  font-weight: 750;
+  pointer-events: none;
+  animation: raid-hit 1.65s both;
+}
+.table-status { align-self: center; padding: 6px; color: #dec8ee; font-size: .81rem; }
+.raid-loot {
+  position: absolute;
+  top: 24%;
+  left: 50%;
+  transform: translateX(-50%);
+  display: grid;
+  gap: 5px;
+  padding: 7px 12px;
+  text-align: center;
+  border: 1px solid #a47760;
+  border-radius: 8px;
+  background: #25172ee8;
+  color: #ffe4b2;
+  pointer-events: none;
+}
+.raid-loot span { animation: raid-loot-item .95s both; }
+@keyframes raid-loot-item { 0%, 74% { opacity: 0; } 100% { opacity: 1; } }
+@keyframes raid-hit {
+  0%, 25% { opacity: 0; }
+  36%, 77% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+.boss-hp { white-space: nowrap; display: grid; grid-template-columns: auto auto; align-items: baseline; gap: 3px 12px;
+  padding: 5px 9px; border-radius: 5px; background: #1d1022e8; color: #ffe4e6;
+  border: 1px solid #9a5d69; font: 600 clamp(10px,1vw,16px) system-ui,sans-serif; }
+.boss-hp progress { grid-column: span 2; width: 100%; height: 7px; accent-color: #ef7888; }
+
+.damage-number { display: block; width: 100%; height: auto; image-rendering: pixelated; pointer-events: none; }
+.table-number { width: clamp(72px, 11vw, 190px); }
+.table-number:has([data-effect="crit-number"]) { width: clamp(130px, 17vw, 280px); }
+.table-number.counter { width: clamp(64px, 8vw, 145px); }
+.spoken-hit { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.raid-hit:has(.spoken-hit:only-child) { background: transparent; padding: 0; border: 0; }
+
+.trial-panel { position:absolute; right:clamp(12px,2vw,30px); bottom:clamp(12px,2vw,26px); z-index:12; width:min(255px,calc(100vw - 24px)); border:1px solid #8e739259; border-radius:12px; background:#171321ef; box-shadow:0 6px 24px #06040b44; color:#f6eadb; overflow:hidden; font:14px system-ui,sans-serif; }
+.trial-panel button {cursor:pointer;color:inherit;font:inherit;}
+.trial-toggle {width:100%;display:flex;justify-content:space-between;padding:11px 15px;align-items:center;font-weight:650!important;background:#282135;border:0;}
+.trial-toggle span {color:#dfb977;}
+.trial-actions {padding:8px;display:grid;grid-template-columns:repeat(2,1fr);gap:5px;}
+.trial-actions button {background:#332b40;border:1px solid #5e4d67;border-radius:6px;padding:7px 3px;}
+.trial-actions button:hover,.trial-actions button:focus-visible {border-color:#e0bb81;background:#4b3b55;}
+.trial-actions .trial-reset {grid-column:span 2;color:#d4bd9f;background:transparent;}
+
+.round-banner {
+  position: absolute;
+  top: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  padding: 6px 16px;
+  border: 1px solid #9e74bf;
+  border-radius: 999px;
+  background: #1a1127e6;
+  color: #f9e8ff;
+  font: 700 0.86rem/1.3 system-ui, sans-serif;
+  letter-spacing: 0.04em;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.overlay:has(.preview-toolbar) .round-banner {
+  top: 132px;
+}
+
+.card-mini-hud {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  max-width: 76px;
+  padding: 2px 5px;
+  border-radius: 6px;
+  border: 1px solid #6e5285;
+  background: #171022e8;
+  color: #f6e7ff;
+  font: 600 9.5px/1.2 system-ui, sans-serif;
+  white-space: nowrap;
+}
+
+.card-mini-hud > span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.card-mini-hud.ult-ready {
+  border-color: #ff9f43;
+  box-shadow: 0 0 10px #ff7b1c88;
+}
+
+.card-mini-hud.fallen {
+  opacity: 0.5;
+  border-color: #6b3b49;
+}
+
+.mini-bars {
+  display: flex;
+  gap: 6px;
+  font-size: 9px;
+}
+
+.mini-hp { color: #ffbcc6; }
+.mini-ult { color: #ffd475; }
+
+.ult-gain {
+  display: block;
+  margin-top: -6px;
+  text-align: center;
+  font: 800 12px/1.1 system-ui, sans-serif;
+  color: #ffd574;
+  text-shadow: 0 1px 4px #000;
+}
+
+.ult-gain.crit {
+  color: #ff9c47;
+  font-size: 14px;
+}

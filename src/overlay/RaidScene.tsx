@@ -1,0 +1,237 @@
+import { Html, OrthographicCamera } from '@react-three/drei'
+import { Canvas, useThree } from '@react-three/fiber'
+import { EffectComposer } from '@react-three/postprocessing'
+import { Suspense, useLayoutEffect, useRef, type RefObject } from 'react'
+import { HalfFloatType, type OrthographicCamera as Camera } from 'three'
+import type { BossKind, Card, Draft, PracticeHit } from '../cards/card'
+import { DamageNumber } from '../cards/DamageNumber'
+import { actorTransform, bossTargetPos, cardTransform } from './formation'
+import { HologramCard } from './HologramCard'
+import { InkActors, type ActorSlot } from './InkActors'
+import { OverlayBloom } from './OverlayBloom'
+import { PixelStrike } from './PixelStrike'
+import { RaidPack } from './RaidPack'
+import { RitualTable } from './RitualTable'
+import type { PackReveal } from '../cards/card'
+
+export type TableCardSlot = {
+  id: string
+  card: Card
+  draft: Draft
+  hp: number
+  maxHp: number
+  ult: number
+  wear: number
+  faceDown?: boolean
+  burning?: boolean
+  activeTurn?: boolean
+  fallen?: boolean
+  flyIn?: boolean
+  attackAt?: number
+  hitAt?: number
+  ultAt?: number
+  fireAt?: number
+  destroyAt?: number
+  cheerAt?: number
+  seed: number
+}
+
+export type StrikeSignal = {
+  id: string
+  clock: RefObject<number>
+  weapon: string | null
+  from: [number, number, number]
+  to: [number, number, number]
+}
+
+export type DamagePopup = {
+  id: string
+  damage: number
+  critical?: boolean
+  delay?: number
+  target?: string
+  ultGain?: number
+  position: [number, number, number]
+  isCounter?: boolean
+}
+
+function StageCamera() {
+  const camera = useRef<Camera>(null)
+  const { width, height } = useThree((state) => state.size)
+  useLayoutEffect(() => {
+    camera.current?.lookAt(0, 1.08, 0.35)
+  }, [])
+  return (
+    <OrthographicCamera
+      ref={camera}
+      makeDefault
+      position={[0, 6.47, 10.1]}
+      zoom={Math.min(width / 12.2, height / 7.5)}
+      near={0.1}
+      far={50}
+    />
+  )
+}
+
+export function RaidScene({
+  slots,
+  bossId,
+  bossName,
+  bossHp,
+  bossMaxHp,
+  bossHitAt,
+  bossAttackAt,
+  bossShatterAt,
+  strike,
+  popups,
+  opening,
+  flippedIds,
+  onFlipSlot,
+  reducedMotion,
+}: {
+  slots: TableCardSlot[]
+  bossId: BossKind
+  bossName: string
+  bossHp: number
+  bossMaxHp: number
+  bossHitAt: number
+  bossAttackAt: number
+  bossShatterAt?: number
+  strike?: StrikeSignal
+  popups: DamagePopup[]
+  opening?: PackReveal
+  flippedIds: Record<string, boolean>
+  onFlipSlot: (id: string) => void
+  reducedMotion: boolean
+}) {
+  const count = slots.length
+  const actorSlots: ActorSlot[] = slots.map((slot, index) => {
+    const tf = actorTransform(index, count)
+    return {
+      id: slot.id,
+      draft: slot.draft,
+      position: tf.position,
+      yaw: tf.yaw,
+      scale: tf.scale,
+      fallen: slot.fallen,
+      attackAt: slot.attackAt,
+      hurtAt: slot.hitAt,
+      ultAt: slot.ultAt,
+      cheerAt: slot.cheerAt,
+    }
+  })
+
+  return (
+    <Canvas
+      dpr={[1, 1.5]}
+      gl={{ alpha: true, premultipliedAlpha: true, antialias: true, powerPreference: 'high-performance' }}
+      onCreated={({ gl }) => gl.setClearColor(0x000000, 0)}
+      fallback={<p className="scene-error">3D-näkymä tarvitsee WebGL 2:n.</p>}
+    >
+      <StageCamera />
+      <ambientLight intensity={0.95} color="#c4b8ff" />
+      <directionalLight position={[-3, 5, 6]} intensity={3.1} color="#e5c4ff" />
+      <directionalLight position={[3, 4, -4]} intensity={3.6} color="#a94bf8" />
+      <directionalLight position={[4, 2, 1]} intensity={0.95} color="#ff9d9a" />
+      <RitualTable reducedMotion={reducedMotion} />
+
+      <Suspense fallback={null}>
+        <InkActors
+          actors={actorSlots}
+          bossId={bossId}
+          bossHealth={bossHp}
+          bossHitAt={bossHitAt}
+          bossAttackAt={bossAttackAt}
+          bossShatterAt={bossShatterAt}
+          reducedMotion={reducedMotion}
+        />
+      </Suspense>
+
+      <Html center position={[0, bossId === 'spider' ? 3.55 : 3.60, -1.78]} style={{ pointerEvents: 'none' }}>
+        <div className="boss-hp">
+          <b>{bossName}</b>
+          <span>
+            {bossHp}/{bossMaxHp} HP
+          </span>
+          <progress aria-label="Pomovastustajan HP" max={bossMaxHp} value={bossHp} />
+        </div>
+      </Html>
+
+      {popups.map((popup) => (
+        <Html key={popup.id} center position={popup.position} zIndexRange={[10, 6]} style={{ pointerEvents: 'none' }}>
+          <div className={`table-number${popup.isCounter ? ' counter' : ''}`}>
+            <DamageNumber damage={popup.damage} critical={popup.critical} delay={popup.delay ?? 0} target={popup.target} />
+            {popup.ultGain && popup.ultGain > 0 && (
+              <span className={`ult-gain${popup.critical ? ' crit' : ''}`}>ULT +{popup.ultGain}%</span>
+            )}
+          </div>
+        </Html>
+      ))}
+
+      <Suspense fallback={null}>
+        {strike && (
+          <PixelStrike
+            clock={strike.clock}
+            weapon={strike.weapon}
+            from={strike.from}
+            to={strike.to ?? bossTargetPos(bossId)}
+            reducedMotion={reducedMotion}
+          />
+        )}
+        {slots.map((slot, index) => {
+          const tf = cardTransform(index, count)
+          return (
+            <group key={slot.id}>
+              <HologramCard
+                card={slot.card}
+                wear={slot.wear}
+                position={tf.position}
+                rotation={tf.rotation}
+                scale={tf.scale}
+                faceDown={slot.faceDown}
+                flipped={!!flippedIds[slot.id]}
+                onFlip={() => onFlipSlot(slot.id)}
+                ultCharge={slot.ult}
+                burning={slot.burning}
+                activeTurn={slot.activeTurn}
+                hitAt={slot.hitAt}
+                ultAt={slot.ultAt}
+                fireAt={slot.fireAt}
+                destroyAt={slot.destroyAt}
+                seed={slot.seed}
+                flyIn={slot.flyIn}
+                reducedMotion={reducedMotion}
+              />
+              {!slot.faceDown && (
+                <Html
+                  center
+                  position={[tf.position[0], tf.position[1] - 0.94 * tf.scale, tf.position[2] + 0.38]}
+                  zIndexRange={[6, 2]}
+                  style={{ pointerEvents: 'none' }}
+                >
+                  <div className={`card-mini-hud${slot.ult >= 100 ? ' ult-ready' : ''}${slot.fallen ? ' fallen' : ''}`}>
+                    <span>{slot.card.player ? `@${slot.card.player}` : slot.card.name}</span>
+                    <div className="mini-bars">
+                      <span className="mini-hp">
+                        {slot.hp}/{slot.maxHp}
+                      </span>
+                      <span className="mini-ult">⚡{slot.ult}%</span>
+                    </div>
+                  </div>
+                </Html>
+              )}
+            </group>
+          )
+        })}
+      </Suspense>
+
+      {opening && <RaidPack key={opening.id} opening={opening} reducedMotion={reducedMotion} />}
+
+      <EffectComposer depthBuffer multisampling={4} frameBufferType={HalfFloatType}>
+        <OverlayBloom />
+      </EffectComposer>
+    </Canvas>
+  )
+}
+
+export type { PracticeHit }

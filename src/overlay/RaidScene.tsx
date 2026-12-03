@@ -472,6 +472,7 @@ export function RaidScene({
                 {
                   '--popup-scale': devCfg.popupScale,
                   '--popup-dur': `${devCfg.popupDuration}s`,
+                  '--popup-opacity': devCfg.popupOpacity,
                 } as React.CSSProperties
               }
             >

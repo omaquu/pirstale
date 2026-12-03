@@ -398,12 +398,30 @@ export function DevRenderPanel({ embedded = false }: { embedded?: boolean }) {
             />
           </label>
 
+          <label className="dev-slider-row">
+            <span>
+              Tekstien läpinäkyvyys <b>{Math.round(s.popupOpacity * 100)}%</b>
+            </span>
+            <input
+              type="range"
+              min={0.25}
+              max={1.0}
+              step={0.05}
+              value={s.popupOpacity}
+              onChange={(e) => {
+                updateDevRenderSettings({ popupOpacity: Number(e.target.value) })
+                setPreviewTick((v) => v + 1)
+              }}
+            />
+          </label>
+
           <div
             className={`dev-live-preview${s.tablePixelate ? ' pixelated' : ''}`}
             style={
               {
                 '--popup-scale': s.popupScale,
                 '--popup-dur': `${s.popupDuration}s`,
+                '--popup-opacity': s.popupOpacity,
               } as React.CSSProperties
             }
           >

@@ -40,6 +40,7 @@ export type DevRenderSettings = {
   tableDither: boolean
   popupScale: number
   popupDuration: number
+  popupOpacity: number
 }
 
 export const DEFAULT_DEV_RENDER_SETTINGS: DevRenderSettings = {
@@ -68,6 +69,7 @@ export const DEFAULT_DEV_RENDER_SETTINGS: DevRenderSettings = {
   tableDither: false,
   popupScale: 1.28,
   popupDuration: 3.4,
+  popupOpacity: 1.0,
 }
 
 export const PALETTE_INDEX: Record<PaletteMode, number> = {

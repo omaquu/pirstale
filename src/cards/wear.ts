@@ -1,9 +1,9 @@
 /**
  * Realistic TCG wear progression:
- * - Uses > 8 (e.g. Epic Lilith at 12/16): 0 scratches, 0 curl!
- * - Uses <= 8: subtle scratches & edge scuffs start appearing (ramping 8 -> 0).
- * - Uses <= 4: physical corner curling starts (ramping 4 -> 0).
- * - Unique (infinite): never wears from durability, only light battle HP scuffs.
+ * - Intact > 75% (including ANY brand-new card: 5/5 Common, 8/8 Uncommon, 16/16 Epic, etc.): 0 scratches, 0 curl!
+ * - Intact <= 75% (durability or HP drops to 75% or below): scratches & edge scuffs appear smoothly.
+ * - Uses <= 4 AND intact <= 55% (or HP <= 35%): physical 3D corner curling begins.
+ * - Unique (infinite): never wears from durability, only light scratches when HP <= 75%.
  */
 export function cardWearLevels(condition: {
   hp: number
@@ -13,24 +13,29 @@ export function cardWearLevels(condition: {
   infinite?: boolean
 }): { scratchWear: number; curlWear: number; isBroken: boolean } {
   const isBroken = condition.hp === 0 || (!condition.infinite && condition.uses === 0)
-  const hpLoss = 1 - condition.hp / Math.max(1, condition.maximum)
+  const hpRatio = Math.max(0, Math.min(1, condition.hp / Math.max(1, condition.maximum)))
   if (condition.infinite) {
-    return {
-      scratchWear: Math.max(0, Math.min(1, hpLoss * 0.45)),
-      curlWear: 0,
-      isBroken,
-    }
+    const scratchWear = hpRatio > 0.75 ? 0 : Math.min(1, ((0.75 - hpRatio) / 0.75) * 0.75 + 0.12)
+    return { scratchWear, curlWear: 0, isBroken }
   }
   const uses = Math.max(0, Number.isFinite(condition.uses) ? condition.uses : 0)
-  const durScratch = uses > 8 ? 0 : Math.min(1, (9 - uses) / 9)
-  const durCurl = uses > 4 ? 0 : Math.min(1, (5 - uses) / 5)
-  const scratchWear = Math.max(durScratch, hpLoss * 0.6)
-  const curlWear = Math.max(durCurl, hpLoss > 0.72 ? (hpLoss - 0.72) * 1.4 : 0)
-  return {
-    scratchWear: Math.max(0, Math.min(1, scratchWear)),
-    curlWear: Math.max(0, Math.min(1, curlWear)),
-    isBroken,
+  const maxU = Math.max(1, Number.isFinite(condition.maxUses ?? 8) ? (condition.maxUses ?? 8) : 8)
+  const durRatio = Math.max(0, Math.min(1, uses / maxU))
+  const intactRatio = Math.min(hpRatio, durRatio)
+  if (intactRatio > 0.75) {
+    return { scratchWear: 0, curlWear: 0, isBroken: false }
   }
+  // Ramp scratches smoothly from 0.16 at 75% intact up to 1.0 at 0%
+  const scratchWear = Math.max(0, Math.min(1, 0.16 + ((0.75 - intactRatio) / 0.75) * 0.84))
+  // Physical 3D corner curl only starts once uses <= 4 AND card is <= 55% intact (or critically wounded HP <= 35%)
+  let curlWear = 0
+  if (uses <= 4 && durRatio <= 0.55) {
+    curlWear = Math.max(curlWear, Math.min(1, (5 - uses) / 5))
+  }
+  if (hpRatio <= 0.35) {
+    curlWear = Math.max(curlWear, Math.min(1, (0.35 - hpRatio) / 0.35))
+  }
+  return { scratchWear, curlWear, isBroken }
 }
 
 function seededRng(seed: number) {

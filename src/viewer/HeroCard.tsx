@@ -1,4 +1,4 @@
-import { lazy, Suspense, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type RefObject } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type RefObject } from 'react'
 import { artPath, type Card } from '../cards/card'
 import { faceSize, imageWindow, landscapeWindow, paintFace, portraitRectFor, type CardStatDeltas } from '../cards/face'
 import { stockBackground } from '../cards/stock'
@@ -48,11 +48,28 @@ export function HeroCard({
   const wearPanel = useRef<HTMLCanvasElement>(null)
   const lastAngle = useRef(0)
   const [hoveredSlot, setHoveredSlot] = useState<number | null>(null)
-  const [hoveredStackItem, setHoveredStackItem] = useState<AttachedCardItem | null>(null)
+  const [activeStackIdx, setActiveStackIdx] = useState<number | null>(null)
   const [showBack, setShowBack] = useState(false)
+  useEffect(() => {
+    setActiveStackIdx((cur) => (cur !== null && cur < attached.length ? cur : null))
+  }, [attached.length])
+  const activeStackItem = activeStackIdx !== null ? attached[activeStackIdx] ?? null : null
   const activePreviewItem =
-    hoveredStackItem ?? (hoveredSlot !== null ? slotCards[hoveredSlot] ?? null : null)
+    hoveredSlot !== null ? slotCards[hoveredSlot] ?? null : activeStackItem
   const hoveredSlotLocked = hoveredSlot !== null && hoveredSlot > (card.maxGearSlots ?? 5)
+
+  function cycleBackStack(clickedIdx: number) {
+    setHoveredSlot(null)
+    if (attached.length === 0) {
+      setActiveStackIdx(null)
+      return
+    }
+    setActiveStackIdx((cur) => {
+      if (cur === null) return clickedIdx
+      const next = cur + 1
+      return next >= attached.length ? null : next
+    })
+  }
   const { scratchWear, curlWear, isBroken } = cardWearLevels(card.condition)
   const cardWear = scratchWear
   const wearSeed = useMemo(() => {
@@ -123,61 +140,61 @@ export function HeroCard({
   }
   return (
     <div
-      className={`card-stage${attached.length > 0 ? ' has-stack' : ''}${hoveredStackItem ? ' stack-peeking' : ''}`}
+      className={`card-stage${attached.length > 0 ? ' has-stack' : ''}${activeStackItem ? ' stack-peeking' : ''}`}
       ref={target}
       onPointerMove={tilt}
       onPointerCancel={rest}
       onPointerLeave={() => {
         rest()
         setHoveredSlot(null)
-        setHoveredStackItem(null)
       }}
       onPointerUp={(e) => { if (e.pointerType === 'touch') rest() }}
     >
-      {/* Attached Equipment & Weapon Cards: normal full-proportion inventory cards tucked behind HeroCard, only a small edge peeks out! */}
+      {/* Attached Equipment & Weapon Cards: normal full-size 1:1 cards behind HeroCard — click to cycle through & peek each card! */}
       {attached.length > 0 && (
         <div
           className="card-stack-behind"
-          aria-label={`Kiinnitetyt kortit (${attached.length})`}
+          aria-label={`Kiinnitetyt kortit (${attached.length}) — klikkaa selataksesi`}
         >
-          {attached.map((item, idx) => (
-            <button
-              key={item.id}
-              type="button"
-              className={`collectible stack-slice${hoveredStackItem?.id === item.id ? ' active' : ''}`}
-              data-grade={item.grade}
-              style={{
-                '--slice-i': idx,
-                '--element': item.color,
-                '--slice-col': item.color,
-                '--stock': stockBackground(item.grade, 0, item.tierLabel.toLowerCase()),
-              } as CSSProperties}
-              aria-label={`${item.label} (${item.slotLabel})`}
-              onPointerEnter={() => {
-                setHoveredSlot(null)
-                setHoveredStackItem(item)
-              }}
-              onPointerLeave={() => setHoveredStackItem((cur) => (cur?.id === item.id ? null : cur))}
-              onFocus={() => setHoveredStackItem(item)}
-              onBlur={() => setHoveredStackItem((cur) => (cur?.id === item.id ? null : cur))}
-            >
-              <span className="card-type">
-                {item.slotLabel} <span>{item.elementLabel}</span>
-              </span>
-              <strong className="item-name">{item.label}</strong>
-              <span className="item-art">
-                <img src={`${artPath}/collectibles/${item.image}.png`} alt="" draggable={false} />
-              </span>
-              <span className="item-stats">
-                <span>Hyökk. +{item.attack}</span>
-                <span>Suoja +{item.shield}</span>
-              </span>
-            </button>
-          ))}
+          {attached.map((item, idx) => {
+            const isSelected = activeStackIdx === idx
+            return (
+              <button
+                key={item.id}
+                type="button"
+                className={`collectible stack-slice${isSelected ? ' active' : ''}`}
+                data-grade={item.grade}
+                style={{
+                  '--slice-i': idx,
+                  '--element': item.color,
+                  '--slice-col': item.color,
+                  '--stock': stockBackground(item.grade, 0, item.tierLabel.toLowerCase()),
+                } as CSSProperties}
+                title={`Klikkaa nähdäksesi kiinnitetyt kortit (${idx + 1}/${attached.length})`}
+                aria-label={`${item.label} (${item.slotLabel}) — klikkaa seuraavaan`}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  cycleBackStack(idx)
+                }}
+              >
+                <span className="card-type">
+                  {item.slotLabel} <span>{item.elementLabel}</span>
+                </span>
+                <strong className="item-name">{item.label}</strong>
+                <span className="item-art">
+                  <img src={`${artPath}/collectibles/${item.image}.png`} alt="" draggable={false} />
+                </span>
+                <span className="item-stats">
+                  <span>Hyökk. +{item.attack}</span>
+                  <span>Suoja +{item.shield}</span>
+                </span>
+              </button>
+            )
+          })}
         </div>
       )}
 
-      {/* Single-Card Tooltip shown when hovering one of the 6 top-right squares OR one card in the back stack */}
+      {/* Single-Card Tooltip shown when hovering one of the 6 top-right squares OR cycling through back-stack cards on click */}
       {(activePreviewItem || hoveredSlot !== null) && (
         <div className="single-slot-popover" role="tooltip">
           {activePreviewItem ? (
@@ -199,6 +216,11 @@ export function HeroCard({
               </div>
               <div className="scp-stats">{activePreviewItem.summary}</div>
               {activePreviewItem.lore && <p className="scp-lore">{activePreviewItem.lore}</p>}
+              {activeStackIdx !== null && hoveredSlot === null && attached.length > 1 && (
+                <div className="scp-cycle-hint">
+                  Kortti {activeStackIdx + 1}/{attached.length} · klikkaa taustakorttia seuraavaan
+                </div>
+              )}
             </div>
           ) : hoveredSlotLocked ? (
             <div className="single-slot-empty locked">
@@ -258,12 +280,10 @@ export function HeroCard({
                               : `Tyhjä varustepaikka ${idx}`
                       }
                       onPointerEnter={() => {
-                        setHoveredStackItem(null)
                         setHoveredSlot(idx)
                       }}
                       onPointerLeave={() => setHoveredSlot((cur) => (cur === idx ? null : cur))}
                       onFocus={() => {
-                        setHoveredStackItem(null)
                         setHoveredSlot(idx)
                       }}
                       onBlur={() => setHoveredSlot((cur) => (cur === idx ? null : cur))}
@@ -322,12 +342,10 @@ export function HeroCard({
                               : `Tyhjä varustepaikka ${idx}`
                       }
                       onPointerEnter={() => {
-                        setHoveredStackItem(null)
                         setHoveredSlot(idx)
                       }}
                       onPointerLeave={() => setHoveredSlot((cur) => (cur === idx ? null : cur))}
                       onFocus={() => {
-                        setHoveredStackItem(null)
                         setHoveredSlot(idx)
                       }}
                       onBlur={() => setHoveredSlot((cur) => (cur === idx ? null : cur))}
@@ -357,6 +375,119 @@ export function HeroCard({
           ↻
         </button>
       </div>
+    </div>
+  )
+}
+
+/**
+ * Full authentic HeroCard rendered at compact inventory card size (512x720 canvas with ALL text,
+ * stats, ultimate, lore, durability & the 6 top-right equipped equipment squares) + identical 3D
+ * pointer tilt & holo reflection movement as weapon/equipment ItemCards!
+ */
+export function MiniHeroCard({
+  card,
+  active,
+  disabled,
+  onSelect,
+}: {
+  card: Card
+  active: boolean
+  disabled: boolean
+  onSelect: () => void
+}) {
+  const panelRef = useRef<HTMLCanvasElement>(null)
+  const wearRef = useRef<HTMLCanvasElement>(null)
+  const btnRef = useRef<HTMLButtonElement>(null)
+  const lastAngle = useRef(0)
+  const motion = useRef({ x: 0, y: 0, frame: 0 })
+  const { scratchWear, isBroken } = cardWearLevels(card.condition)
+  const wearSeed = useMemo(() => {
+    const u = Number.isFinite(card.condition.uses) ? card.condition.uses : 30
+    let seed = 17 + card.lore.length * 13 + u * 7
+    for (let i = 0; i < card.name.length; i++) seed += card.name.charCodeAt(i) * (i + 5)
+    return seed
+  }, [card.name, card.lore.length, card.condition.uses])
+
+  useEffect(() => () => cancelAnimationFrame(motion.current.frame), [])
+
+  useLayoutEffect(() => {
+    const ctx = panelRef.current?.getContext('2d')
+    if (ctx) paintFace(ctx, card, lastAngle.current, scratchWear, undefined, wearSeed)
+    const wctx = wearRef.current?.getContext('2d')
+    if (wctx) paintWearOverlay(wctx, scratchWear, wearSeed, true, lastAngle.current, true)
+  }, [card, scratchWear, wearSeed])
+
+  function paintTilt(dx: number, dy: number) {
+    motion.current.x = dx
+    motion.current.y = dy
+    const el = btnRef.current
+    if (!el) return
+    el.style.setProperty('--tilt-x', `${-dy * 15}deg`)
+    el.style.setProperty('--tilt-y', `${dx * 20}deg`)
+    el.style.setProperty('--pan-x', `${dx * 10}px`)
+    el.style.setProperty('--pan-y', `${dy * 8}px`)
+    const nextAngle = Math.round((dx * 1.4 - dy * 0.6) * 12) / 12
+    if (lastAngle.current !== nextAngle) {
+      lastAngle.current = nextAngle
+      if (card.grade !== 'regular' || card.tierId === 'epic') {
+        const ctx = panelRef.current?.getContext('2d')
+        if (ctx) paintFace(ctx, card, nextAngle, scratchWear, undefined, wearSeed)
+      }
+      if (scratchWear > 0.04) {
+        const wctx = wearRef.current?.getContext('2d')
+        if (wctx) paintWearOverlay(wctx, scratchWear, wearSeed, true, nextAngle, true)
+      }
+    }
+  }
+
+  function handleMove(event: PointerEvent<HTMLButtonElement>) {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    cancelAnimationFrame(motion.current.frame)
+    const rect = event.currentTarget.getBoundingClientRect()
+    paintTilt((event.clientX - rect.left) / rect.width - 0.5, (event.clientY - rect.top) / rect.height - 0.5)
+  }
+
+  function handleLeave() {
+    const m = motion.current
+    cancelAnimationFrame(m.frame)
+    const { x, y } = m
+    const start = performance.now()
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+    function step(now: number) {
+      const t = reduced ? 1 : Math.min(1, (now - start) / 480)
+      const w = (1 - t) ** 3
+      paintTilt(x * w, y * w)
+      if (t < 1) m.frame = requestAnimationFrame(step)
+    }
+    m.frame = requestAnimationFrame(step)
+  }
+
+  return (
+    <div className="item-card-wrap">
+      <button
+        ref={btnRef}
+        type="button"
+        className={`mini-hero-full-btn${active ? ' active-hero-mini' : ''}${isBroken ? ' is-broken' : ''}`}
+        data-grade={card.grade}
+        disabled={disabled}
+        aria-pressed={active}
+        title={`${card.name} · ${card.tierLabel}${active ? ' (Käytössä)' : ' — klikkaa valitaksesi'}`}
+        onPointerMove={handleMove}
+        onPointerLeave={handleLeave}
+        onBlur={handleLeave}
+        onClick={onSelect}
+      >
+        <div className="mini-hero-full-face">
+          <div className="art-aperture" style={placement(imageWindow)}>
+            <img className="printed-background" src={`${artPath}/bg-${card.background}.png`} alt="" style={placement(landscapeWindow, imageWindow)} />
+            <img className="printed-layer body-layer" alt="" draggable={false} src={card.art.portrait} style={placement(portraitRectFor(card.name), imageWindow)} />
+          </div>
+          <canvas className="printed-frame" ref={panelRef} width={faceSize.width} height={faceSize.height} aria-hidden="true" />
+          <canvas className="printed-wear" ref={wearRef} width={faceSize.width} height={faceSize.height} aria-hidden="true" />
+          {card.grade === 'legendary' && !isBroken && <span className="legendary-gold-sheen" aria-hidden="true" />}
+        </div>
+        {active && <span className="mini-hero-active-pill">Käytössä</span>}
+      </button>
     </div>
   )
 }

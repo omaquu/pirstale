@@ -23,7 +23,7 @@ import {
 } from '../cards/equipment.mjs'
 import { subscribeTable, workshopFetch } from '../cards/practice'
 import type { CardStatDeltas } from '../cards/face'
-import { HeroCard, type AttachedCardItem } from './HeroCard'
+import { HeroCard, MiniHeroCard, type AttachedCardItem } from './HeroCard'
 import { PackOpeningModal, type PackModalData } from './PackOpeningModal'
 import { stockBackground } from '../cards/stock'
 import './workshop.css'
@@ -959,40 +959,18 @@ export default function Workshop() {
           <div className="inventory carousel-row">
             {visibleHeroes.length > 0 ? (
               visibleHeroes.map((row) => {
-                const rowCard = assembleCard({ ...row.draft, hero: row.hero }, row.condition)
                 const isActive = row.hero.id === heroInfo.id
-                const rowMax = maxUsesForTier(row.hero.tier)
-                const rowBroken = row.condition.fallen || (Number.isFinite(rowMax) && (row.condition.spent ?? 0) >= rowMax)
-                const tInfo = tiers[row.hero.tier] ?? tiers[0]
+                const rowDraft = isActive ? draft : { ...row.draft, hero: row.hero }
+                const rowCond = isActive ? (condition ?? row.condition) : row.condition
+                const rowCard = assembleCard(rowDraft, rowCond)
                 return (
-                  <button
+                  <MiniHeroCard
                     key={row.hero.id}
-                    type="button"
-                    className={`collectible item-card hero-mini-card${isActive ? ' active-hero-mini' : ''}${rowBroken ? ' is-broken' : ''}`}
-                    style={
-                      {
-                        '--element': tInfo.color,
-                        '--stock': stockBackground(rowCard.grade, 0, tInfo.id),
-                      } as CSSProperties
-                    }
+                    card={rowCard}
+                    active={isActive}
                     disabled={busy || !condition || isActive}
-                    onClick={() => characterAction(row.hero.id)}
-                  >
-                    <span className="card-type">
-                      {tInfo.label} <span>{rowCard.element.label}</span>
-                    </span>
-                    <strong className="item-name">{row.hero.name}</strong>
-                    <span className="item-art hero-mini-art">
-                      <img src={rowCard.art.portrait} alt="" draggable={false} />
-                    </span>
-                    <span className="item-stats">
-                      <span>HP {rowCard.condition.hp}/{rowCard.condition.maximum}</span>
-                      <span>{rowCard.condition.infinite ? '∞' : `${rowCard.condition.uses}/${rowCard.condition.maxUses}`}</span>
-                    </span>
-                    <span className="item-state">
-                      {isActive ? 'Käytössä' : rowBroken ? 'Hajonnut' : 'Valitse'}
-                    </span>
-                  </button>
+                    onSelect={() => characterAction(row.hero.id)}
+                  />
                 )
               })
             ) : (

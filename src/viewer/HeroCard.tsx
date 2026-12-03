@@ -8,6 +8,9 @@ import { finishes } from '../cards/equipment.mjs'
 
 const CurledCardCanvas = lazy(() => import('./CurledCardCanvas'))
 
+// Disabled for now (kept intact so it can be re-enabled later): stacked equipment cards behind HeroCard.
+const SHOW_BACK_EQUIP_STACK = false
+
 export type AttachedCardItem = {
   id: string
   label: string
@@ -53,7 +56,7 @@ export function HeroCard({
   useEffect(() => {
     setActiveStackIdx((cur) => (cur !== null && cur < attached.length ? cur : null))
   }, [attached.length])
-  const activeStackItem = activeStackIdx !== null ? attached[activeStackIdx] ?? null : null
+  const activeStackItem = SHOW_BACK_EQUIP_STACK && activeStackIdx !== null ? attached[activeStackIdx] ?? null : null
   const activePreviewItem =
     hoveredSlot !== null ? slotCards[hoveredSlot] ?? null : activeStackItem
   const hoveredSlotLocked = hoveredSlot !== null && hoveredSlot > (card.maxGearSlots ?? 5)
@@ -140,7 +143,7 @@ export function HeroCard({
   }
   return (
     <div
-      className={`card-stage${attached.length > 0 ? ' has-stack' : ''}${activeStackItem ? ' stack-peeking' : ''}`}
+      className={`card-stage${SHOW_BACK_EQUIP_STACK && attached.length > 0 ? ' has-stack' : ''}${activeStackItem ? ' stack-peeking' : ''}`}
       ref={target}
       onPointerMove={tilt}
       onPointerCancel={rest}
@@ -151,7 +154,7 @@ export function HeroCard({
       onPointerUp={(e) => { if (e.pointerType === 'touch') rest() }}
     >
       {/* Attached Equipment & Weapon Cards: normal full-size 1:1 cards behind HeroCard — click to cycle through & peek each card! */}
-      {attached.length > 0 && (
+      {SHOW_BACK_EQUIP_STACK && attached.length > 0 && (
         <div
           className="card-stack-behind"
           aria-label={`Kiinnitetyt kortit (${attached.length}) — klikkaa selataksesi`}

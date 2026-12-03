@@ -13,6 +13,7 @@ import {
   type PatchFxSpec,
 } from './cards/skillEffects'
 import { actorTransform, bossMouthPos, bossTargetPos, spiderSpinneretPos } from './overlay/formation'
+import { DevRenderPanel } from './overlay/DevRenderPanel'
 import type { Trial, TrialKind } from './overlay/InkActors'
 import type { DamagePopup, StrikeSignal, TableCardSlot } from './overlay/RaidScene'
 import './styles.css'
@@ -1721,6 +1722,8 @@ function Overlay() {
           )}
         </div>
       )}
+
+      {controls && <DevRenderPanel />}
 
       {controls && (
         <aside className="trial-panel">

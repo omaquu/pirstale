@@ -1,0 +1,121 @@
+import { useSyncExternalStore } from 'react'
+
+export type PaletteMode = 'full' | 'rich128' | 'retro32' | 'darkfantasy24' | 'sweetie16' | 'pico8'
+export type SplatShapeMode = 'auto' | 'square' | 'round'
+
+export type DevRenderSettings = {
+  pixelSize: number
+  supersample2x: boolean
+  hardPixel: boolean
+  splatShape: SplatShapeMode
+  palette: PaletteMode
+  dither: number
+  outline: boolean
+  outlineStrength: number
+  creaseStrength: number
+  brightness: number
+  saturation: number
+  lightAzimuth: number
+  lightElevation: number
+  keyIntensity: number
+  ambientFill: number
+  rimIntensity: number
+}
+
+export const DEFAULT_DEV_RENDER_SETTINGS: DevRenderSettings = {
+  pixelSize: 2,
+  supersample2x: true,
+  hardPixel: true,
+  splatShape: 'auto',
+  palette: 'full',
+  dither: 0.06,
+  outline: true,
+  outlineStrength: 0.46,
+  creaseStrength: 0.24,
+  brightness: 1.16,
+  saturation: 1.16,
+  lightAzimuth: -28,
+  lightElevation: 44,
+  keyIntensity: 1.14,
+  ambientFill: 0.72,
+  rimIntensity: 0.62,
+}
+
+export const PALETTE_INDEX: Record<PaletteMode, number> = {
+  full: 0,
+  rich128: 1,
+  retro32: 2,
+  darkfantasy24: 3,
+  sweetie16: 4,
+  pico8: 5,
+}
+
+export const SHAPE_INDEX: Record<SplatShapeMode, number> = {
+  auto: 0,
+  square: 1,
+  round: 2,
+}
+
+const STORAGE_KEY = 'pirstale-dev-render-v1'
+
+function loadSettings(): DevRenderSettings {
+  try {
+    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(STORAGE_KEY) : null
+    if (!raw) return { ...DEFAULT_DEV_RENDER_SETTINGS }
+    const parsed = JSON.parse(raw) as Partial<DevRenderSettings>
+    return { ...DEFAULT_DEV_RENDER_SETTINGS, ...parsed }
+  } catch {
+    return { ...DEFAULT_DEV_RENDER_SETTINGS }
+  }
+}
+
+let current: DevRenderSettings = loadSettings()
+const listeners = new Set<() => void>()
+
+function emit() {
+  for (const fn of listeners) fn()
+}
+
+export function getDevRenderSettings(): DevRenderSettings {
+  return current
+}
+
+export function updateDevRenderSettings(patch: Partial<DevRenderSettings>) {
+  current = { ...current, ...patch }
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(current))
+  } catch {
+    // ignore storage errors
+  }
+  emit()
+}
+
+export function resetDevRenderSettings() {
+  current = { ...DEFAULT_DEV_RENDER_SETTINGS }
+  try {
+    localStorage.removeItem(STORAGE_KEY)
+  } catch {
+    // ignore storage errors
+  }
+  emit()
+}
+
+export function subscribeDevRenderSettings(listener: () => void) {
+  listeners.add(listener)
+  return () => {
+    listeners.delete(listener)
+  }
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (event) => {
+    if (event.key === STORAGE_KEY) {
+      current = loadSettings()
+      emit()
+    }
+  })
+}
+
+export function useDevRenderSettings(): DevRenderSettings {
+  return useSyncExternalStore(subscribeDevRenderSettings, getDevRenderSettings, getDevRenderSettings)
+}

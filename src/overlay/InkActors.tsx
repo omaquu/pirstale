@@ -21,6 +21,7 @@ import {
   type WebGLRenderer,
 } from 'three'
 import type { BossKind, Draft } from '../cards/card'
+import { getDevRenderSettings, PALETTE_INDEX, SHAPE_INDEX, useDevRenderSettings } from './devRenderSettings'
 import { BOSS_POS, BOSS_YAW } from './formation'
 import poses from '../../public/cards/actors/poses.json'
 import manifest from '../../public/cards/actors/parts.json'
@@ -87,6 +88,8 @@ function hairColorFor(name?: string) {
 
 const splatVertex = /* glsl */ `
 attribute vec3 ink;
+attribute vec3 splatNormal;
+attribute float splatShape;
 attribute float partId;
 attribute float radius;
 attribute float emissive;
@@ -101,12 +104,23 @@ uniform float guarding;
 uniform float livePulse;
 uniform vec3 liveCol;
 uniform vec3 hairCol;
+uniform vec3 uKeyDir;
+uniform vec3 uKeyCol;
+uniform vec3 uAmbCol;
+uniform vec3 uRimCol;
+uniform vec3 uRimDir;
+uniform float uKeyIntensity;
+uniform float uAmbientFill;
+uniform float uRimIntensity;
+uniform float uBrightness;
+uniform float uSaturation;
 varying vec3 vTint;
 varying float vOpacity;
 varying float vPartId;
 varying float vNdcDepth;
 varying float vViewDepth;
 varying float vEmissive;
+varying float vShape;
 
 float hash(vec3 p) {
   return fract(sin(dot(p, vec3(73.23, 31.72, 91.14))) * 4375.13);
@@ -122,18 +136,35 @@ void main() {
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * mv;
   float scale = length(modelMatrix[0].xyz);
-  // Crisp Image-2 high-precision pixel splat sizing for heroes (partId >= 30) and solid volumetric sizing for bosses
-  float sizeBoost = partId >= 29.5 ? 1.72 : 2.16;
-  gl_PointSize = clamp((radius * heightPx * projectionMatrix[1][1] * scale * sizeBoost) / max(0.5, gl_Position.w), 1.35, 9.5);
+  // Crisp high-precision pixel splat sizing for heroes (partId >= 30) and solid volumetric sizing for bosses
+  float sizeBoost = partId >= 29.5 ? 1.85 : 2.28;
+  gl_PointSize = clamp((radius * heightPx * projectionMatrix[1][1] * scale * sizeBoost) / max(0.5, gl_Position.w), 1.25, 22.0);
   vec3 base = ink;
   // Per-hero hair tinting on partId 33 (baked in high-contrast luminance!)
   if (abs(partId - 33.0) < 0.5) {
     base *= hairCol;
   }
   if (emissive < 0.5) {
+    vec3 wn = normalize(mat3(modelMatrix) * splatNormal);
+    float ndl = dot(wn, uKeyDir);
+    float rim = smoothstep(0.32, 0.86, dot(wn, uRimDir));
+    if (partId >= 29.5) {
+      // 3-tone crisp cel lighting for heroes & gear driven by live Dev light controls
+      float band = smoothstep(-0.18, 0.08, ndl) * 0.58 + smoothstep(0.32, 0.55, ndl) * 0.42;
+      base *= (uAmbCol * uAmbientFill + uKeyCol * (band * uKeyIntensity) + uRimCol * (rim * uRimIntensity)) * uBrightness;
+    } else {
+      // Preserve rich baked dark-fantasy boss lighting while responding cleanly to live Dev lighting controls
+      float lift = mix(0.76, 1.26, smoothstep(-0.25, 0.72, ndl));
+      float keyFactor = mix(1.0, lift, clamp(uKeyIntensity * 0.62, 0.0, 1.0));
+      float ambFactor = 0.72 + uAmbientFill * 0.48;
+      base = (base * keyFactor * ambFactor + base * uRimCol * (rim * uRimIntensity * 0.42)) * uBrightness;
+    }
     // Gentle non-flickering arena ambient rim tint
-    float rim = smoothstep(0.1, 1.8, p.y);
-    base += liveCol * livePulse * (0.018 + 0.03 * rim);
+    float yRim = smoothstep(0.1, 1.8, p.y);
+    base += liveCol * livePulse * (0.015 + 0.025 * yRim);
+    // Vibrant color saturation control ("colorit tapissa")
+    float luma = dot(base, vec3(0.299, 0.587, 0.114));
+    base = clamp(mix(vec3(luma), base, uSaturation), 0.0, 1.0);
   }
   base = mix(base, vec3(1.0, 0.55, 0.25), recoil * 0.85);
   base = mix(base, vec3(0.58, 0.90, 1.0), frozen * 0.62);
@@ -160,17 +191,21 @@ void main() {
   vNdcDepth = (gl_Position.z / gl_Position.w) * 0.5 + 0.5;
   vViewDepth = -mv.z;
   vEmissive = max(emissive, max(frozen * 0.35, max(burning * 0.25, guarding * 0.38))) * (1.0 - dead);
+  vShape = splatShape;
 }
 `
 
 const splatFragment = /* glsl */ `
 uniform float uIdPass;
+uniform float uShapeMode;
+uniform float uHardPixel;
 varying vec3 vTint;
 varying float vOpacity;
 varying float vPartId;
 varying float vNdcDepth;
 varying float vViewDepth;
 varying float vEmissive;
+varying float vShape;
 
 float bayer4(vec2 p) {
   int x = int(mod(p.x, 4.0));
@@ -195,8 +230,27 @@ float bayer4(vec2 p) {
 }
 
 void main() {
-  // Crisp SQUARE volumetric splats (Square brush — zero circular disc discard!)
-  if (vOpacity < bayer4(gl_FragCoord.xy)) discard;
+  vec2 pd = gl_PointCoord - 0.5;
+  // Auto mode (0): organic curves use round surfels, sharp edges/weapons/glasses/plinths use crisp square splats!
+  bool isSquare = (uShapeMode > 0.5 && uShapeMode < 1.5) || (uShapeMode < 0.5 && vShape > 0.5);
+  if (isSquare) {
+    if (uHardPixel < 0.5) {
+      float edge = max(abs(pd.x), abs(pd.y));
+      float soft = 1.0 - smoothstep(0.28, 0.50, edge);
+      if (vOpacity * soft < bayer4(gl_FragCoord.xy)) discard;
+    } else {
+      if (vOpacity < bayer4(gl_FragCoord.xy)) discard;
+    }
+  } else {
+    float r2 = dot(pd, pd);
+    if (uHardPixel > 0.5) {
+      if (r2 > 0.25) discard;
+      if (vOpacity < bayer4(gl_FragCoord.xy)) discard;
+    } else {
+      float g = exp(-r2 * 10.5);
+      if (vOpacity * g < bayer4(gl_FragCoord.xy)) discard;
+    }
+  }
   if (uIdPass > 0.5) {
     gl_FragColor = vec4(vPartId, vNdcDepth, vEmissive, vViewDepth);
   } else {
@@ -217,8 +271,16 @@ const pixelCompositeFragment = /* glsl */ `
 precision highp float;
 uniform sampler2D tColor;
 uniform sampler2D tId;
-uniform vec2 uRes;
+uniform vec2 uArtRes;
+uniform vec2 uRtRes;
+uniform float uSupersample;
+uniform float uHardPixel;
 uniform vec2 uCamDitherOffset;
+uniform float uDither;
+uniform float uPaletteMode;
+uniform float uOutlineEnabled;
+uniform float uOutlineStrength;
+uniform float uCreaseStrength;
 in vec2 vUv;
 out vec4 fragColor;
 
@@ -237,53 +299,159 @@ float bayer(vec2 p) {
   return m[idx] / 16.0;
 }
 
-void main() {
-  vec2 px = floor(vUv * uRes);
-  vec2 uv = (px + 0.5) / uRes;
-  vec4 col = texture(tColor, uv);
-  if (col.a < 0.1) discard;
+vec3 snapDarkFantasy24(vec3 c) {
+  vec3 pal[24] = vec3[24](
+    vec3(0.06, 0.05, 0.10), vec3(0.12, 0.14, 0.24), vec3(0.20, 0.25, 0.40), vec3(0.36, 0.47, 0.68),
+    vec3(0.62, 0.76, 0.90), vec3(0.95, 0.94, 0.89), vec3(0.24, 0.14, 0.36), vec3(0.49, 0.32, 0.75),
+    vec3(0.78, 0.58, 0.96), vec3(0.18, 0.68, 0.62), vec3(0.34, 0.98, 0.84), vec3(0.84, 0.61, 0.51),
+    vec3(0.97, 0.80, 0.71), vec3(0.88, 0.54, 0.57), vec3(0.60, 0.16, 0.24), vec3(0.96, 0.27, 0.46),
+    vec3(0.96, 0.31, 0.08), vec3(1.00, 0.58, 0.14), vec3(0.98, 0.79, 0.42), vec3(1.00, 0.95, 0.68),
+    vec3(0.25, 0.18, 0.20), vec3(0.44, 0.36, 0.34), vec3(0.75, 0.71, 0.60), vec3(0.95, 0.92, 0.82)
+  );
+  vec3 best = pal[0];
+  float bestD = 1e9;
+  for (int i = 0; i < 24; i++) {
+    vec3 diff = c - pal[i];
+    float d = dot(diff, diff);
+    if (d < bestD) { bestD = d; best = pal[i]; }
+  }
+  return best;
+}
 
-  vec4 id = texture(tId, uv);
+vec3 snapSweetie16(vec3 c) {
+  vec3 pal[16] = vec3[16](
+    vec3(0.10, 0.11, 0.17), vec3(0.36, 0.17, 0.38), vec3(0.69, 0.24, 0.33), vec3(0.94, 0.49, 0.34),
+    vec3(1.00, 0.80, 0.46), vec3(0.65, 0.94, 0.44), vec3(0.22, 0.72, 0.39), vec3(0.15, 0.44, 0.47),
+    vec3(0.16, 0.21, 0.44), vec3(0.23, 0.36, 0.79), vec3(0.25, 0.65, 0.96), vec3(0.45, 0.94, 0.97),
+    vec3(0.96, 0.96, 0.96), vec3(0.58, 0.69, 0.76), vec3(0.34, 0.42, 0.53), vec3(0.20, 0.24, 0.34)
+  );
+  vec3 best = pal[0];
+  float bestD = 1e9;
+  for (int i = 0; i < 16; i++) {
+    vec3 diff = c - pal[i];
+    float d = dot(diff, diff);
+    if (d < bestD) { bestD = d; best = pal[i]; }
+  }
+  return best;
+}
+
+vec3 snapPico8(vec3 c) {
+  vec3 pal[16] = vec3[16](
+    vec3(0.00, 0.00, 0.00), vec3(0.11, 0.17, 0.33), vec3(0.49, 0.15, 0.33), vec3(0.00, 0.53, 0.32),
+    vec3(0.67, 0.32, 0.21), vec3(0.37, 0.34, 0.31), vec3(0.76, 0.76, 0.78), vec3(1.00, 0.95, 0.91),
+    vec3(1.00, 0.00, 0.30), vec3(1.00, 0.64, 0.00), vec3(1.00, 0.93, 0.15), vec3(0.00, 0.89, 0.21),
+    vec3(0.16, 0.68, 1.00), vec3(0.51, 0.46, 0.61), vec3(1.00, 0.47, 0.66), vec3(1.00, 0.80, 0.67)
+  );
+  vec3 best = pal[0];
+  float bestD = 1e9;
+  for (int i = 0; i < 16; i++) {
+    vec3 diff = c - pal[i];
+    float d = dot(diff, diff);
+    if (d < bestD) { bestD = d; best = pal[i]; }
+  }
+  return best;
+}
+
+// Resolve one art-pixel cell (supports crisp 2x2 supersampling with coverage threshold + nearest-depth foreground vote!)
+bool sampleCell(vec2 artPx, out vec4 outCol, out vec4 outId) {
+  if (uSupersample < 1.5) {
+    vec2 uv = (artPx + 0.5) / uArtRes;
+    outCol = texture(tColor, uv);
+    outId = texture(tId, uv);
+    return outCol.a >= 0.1;
+  }
+  vec2 basePx = artPx * 2.0;
+  int hits = 0;
+  float bestDepth = 1e9;
+  vec4 bestCol = vec4(0.0);
+  vec4 bestId = vec4(0.0);
+  for (int oy = 0; oy < 2; oy++) {
+    for (int ox = 0; ox < 2; ox++) {
+      vec2 suv = (basePx + vec2(float(ox), float(oy)) + 0.5) / uRtRes;
+      vec4 sc = texture(tColor, suv);
+      if (sc.a >= 0.1) {
+        hits++;
+        vec4 sid = texture(tId, suv);
+        if (sid.a < bestDepth) {
+          bestDepth = sid.a;
+          bestCol = sc;
+          bestId = sid;
+        }
+      }
+    }
+  }
+  int minHits = uHardPixel > 0.5 ? 2 : 1;
+  if (hits < minHits) {
+    outCol = vec4(0.0);
+    outId = vec4(0.0);
+    return false;
+  }
+  outCol = bestCol;
+  outId = bestId;
+  return true;
+}
+
+void main() {
+  vec2 px = floor(vUv * uArtRes);
+  vec4 col;
+  vec4 id;
+  if (!sampleCell(px, col, id)) discard;
+
   float myPart = id.r;
   float myDepth = id.a;
   float myEm = id.b;
 
   float outerEdge = 0.0;
   float innerCrease = 0.0;
-  vec2 texel = 1.0 / uRes;
-  vec2 dirs[4] = vec2[4](vec2(1.0, 0.0), vec2(-1.0, 0.0), vec2(0.0, 1.0), vec2(0.0, -1.0));
-  for (int i = 0; i < 4; i++) {
-    vec2 nuv = uv + dirs[i] * texel;
-    vec4 nc = texture(tColor, nuv);
-    if (nc.a < 0.1) {
-      outerEdge = 1.0;
-    } else {
-      vec4 nid = texture(tId, nuv);
-      if (nid.a - myDepth > 0.24) {
-        innerCrease = 1.0;
-      } else if (abs(nid.r - myPart) > 0.003 && myDepth < nid.a + 0.03) {
-        innerCrease = max(innerCrease, 0.75);
+  if (uOutlineEnabled > 0.5) {
+    vec2 dirs[4] = vec2[4](vec2(1.0, 0.0), vec2(-1.0, 0.0), vec2(0.0, 1.0), vec2(0.0, -1.0));
+    for (int i = 0; i < 4; i++) {
+      vec4 nc;
+      vec4 nid;
+      if (!sampleCell(px + dirs[i], nc, nid)) {
+        outerEdge = 1.0;
+      } else {
+        if (nid.a - myDepth > 0.22) {
+          innerCrease = 1.0;
+        } else if (abs(nid.r - myPart) > 0.003 && myDepth < nid.a + 0.03) {
+          innerCrease = max(innerCrease, 0.75);
+        }
       }
     }
   }
 
   vec3 c = col.rgb;
-  // Move Bayer dither pattern with camera (world-anchored dither prevents shimmering!)
+  // Move Bayer dither pattern rigidly with camera (world-anchored dither prevents shimmering!)
   float d = bayer(px - uCamDitherOffset) - 0.5;
   bool isHero = myPart >= (29.5 / 255.0);
+
   if (myEm < 0.5) {
-    if (isHero) {
-      // Rich 128-level (7-bit) color space for silky face/clothing/gear detail + subtle camera-locked dither
-      c = clamp(c + d * 0.005, 0.0, 1.0);
+    if (uDither > 0.001) {
+      float dAmp = uPaletteMode < 0.5 ? 0.045 : uPaletteMode < 1.5 ? 0.04 : 0.14;
+      c = clamp(c + d * dAmp * uDither, 0.0, 1.0);
+    }
+
+    if (uPaletteMode > 0.5 && uPaletteMode < 1.5) {
       c = floor(c * 128.0 + 0.5) / 128.0;
-      c *= (1.0 - outerEdge * 0.22 - innerCrease * 0.05);
-    } else {
-      // Expanded 96-level dark-fantasy color space for boss bone/chitin/obsidian detail + crisp ink silhouette
-      c = clamp(c + d * 0.008, 0.0, 1.0);
-      c = floor(c * 96.0 + 0.5) / 96.0;
-      vec3 ink = vec3(0.02, 0.02, 0.048);
-      float lineStrength = max(outerEdge * 0.78, innerCrease * 0.20);
-      c = mix(c, ink, lineStrength);
+    } else if (uPaletteMode >= 1.5 && uPaletteMode < 2.5) {
+      c = floor(c * 32.0 + 0.5) / 32.0;
+    } else if (uPaletteMode >= 2.5 && uPaletteMode < 3.5) {
+      c = snapDarkFantasy24(c);
+    } else if (uPaletteMode >= 3.5 && uPaletteMode < 4.5) {
+      c = snapSweetie16(c);
+    } else if (uPaletteMode >= 4.5) {
+      c = snapPico8(c);
+    }
+
+    if (uOutlineEnabled > 0.5) {
+      if (isHero) {
+        // Darkened native-hue pixel-art silhouette & crisp part crease lines!
+        c *= (1.0 - max(outerEdge * uOutlineStrength, innerCrease * uCreaseStrength));
+      } else {
+        vec3 ink = mix(c * 0.18, vec3(0.02, 0.02, 0.05), 0.65);
+        float lineStrength = max(outerEdge * min(1.0, uOutlineStrength * 1.35), innerCrease * uCreaseStrength);
+        c = mix(c, ink, lineStrength);
+      }
     }
   } else {
     c *= 1.38;
@@ -293,6 +461,28 @@ void main() {
   gl_FragDepth = clamp(id.g, 0.001, 0.999);
 }
 `
+
+const heroLight = {
+  uKeyDir: { value: new Vector3(-0.35, 0.80, 0.50).normalize() },
+  uKeyCol: { value: new Color('#c8c4c0') },
+  uAmbCol: { value: new Color('#5a5870') },
+  uRimCol: { value: new Color('#4bf7c8') },
+  uRimDir: { value: new Vector3(0.1, 0.30, -1).normalize() },
+  uKeyIntensity: { value: 1.12 },
+  uAmbientFill: { value: 0.58 },
+  uRimIntensity: { value: 0.62 },
+  uBrightness: { value: 1.14 },
+  uSaturation: { value: 1.18 },
+  uShapeMode: { value: 0 },
+  uHardPixel: { value: 1 },
+}
+
+const HERO_LIGHT_PRESETS: Record<string, { key: string; amb: string; rim: string }> = {
+  warden: { key: '#eef4ff', amb: '#7e8ba8', rim: '#4bf7c8' },
+  spider: { key: '#f2ecff', amb: '#7c72a0', rim: '#ff4c98' },
+  ember: { key: '#ffeedc', amb: '#8c6e68', rim: '#ff7c24' },
+  studio: { key: '#fff6f0', amb: '#8e86a4', rim: '#c49eff' },
+}
 
 type Part = keyof typeof manifest
 
@@ -329,9 +519,11 @@ function getCachedSplatGeometry(gl: WebGLRenderer, data: ArrayBuffer, part: Part
   const view = new DataView(data, offset, count * 16)
   const points = new Float32Array(count * 3)
   const colors = new Float32Array(count * 3)
+  const normals = new Float32Array(count * 3)
   const partIds = new Float32Array(count)
   const radii = new Float32Array(count)
   const emissives = new Float32Array(count)
+  const shapes = new Float32Array(count)
   const invPos = 1 / 4096
   const invRad = 1 / 16384
 
@@ -346,12 +538,19 @@ function getCachedSplatGeometry(gl: WebGLRenderer, data: ArrayBuffer, part: Part
     colors[p3 + 2] = SRGB_LUT[view.getUint8(n + 8)]
     partIds[i] = view.getUint8(n + 9)
     radii[i] = view.getUint16(n + 10, true) * invRad
-    emissives[i] = view.getUint8(n + 12) > 0 ? 1 : 0
+    const flags = view.getUint8(n + 12)
+    emissives[i] = (flags & 1) !== 0 ? 1 : 0
+    shapes[i] = (flags & 2) !== 0 ? 1 : 0
+    normals[p3] = view.getUint8(n + 13) / 127.5 - 1
+    normals[p3 + 1] = view.getUint8(n + 14) / 127.5 - 1
+    normals[p3 + 2] = view.getUint8(n + 15) / 127.5 - 1
   }
 
   const geometry = new BufferGeometry()
   geometry.setAttribute('position', new BufferAttribute(points, 3))
   geometry.setAttribute('ink', new BufferAttribute(colors, 3))
+  geometry.setAttribute('splatNormal', new BufferAttribute(normals, 3))
+  geometry.setAttribute('splatShape', new BufferAttribute(shapes, 1))
   geometry.setAttribute('partId', new BufferAttribute(partIds, 1))
   geometry.setAttribute('radius', new BufferAttribute(radii, 1))
   geometry.setAttribute('emissive', new BufferAttribute(emissives, 1))
@@ -413,6 +612,7 @@ function Splat({
           liveCol: { value: new Color(liveColor) },
           hairCol: { value: new Color(hairColor) },
           uIdPass: idPass,
+          ...heroLight,
         },
       }),
     [idPass, pixelRows, liveColor, hairColor],
@@ -487,6 +687,7 @@ function StunStars({ idPass, pixelRows }: { idPass: { value: number }; pixelRows
           liveCol: { value: new Color('#ffffff') },
           hairCol: { value: new Color('#ffffff') },
           uIdPass: idPass,
+          ...heroLight,
         },
       }),
     [idPass, pixelRows],
@@ -611,7 +812,7 @@ function pose(kind: keyof typeof poses, phase: number) {
 }
 
 const sockets = {
-  head: [0, 1.21, -0.005],
+  head: [0, 1.19, -0.005],
   wingL: [-0.042, 0.86, -0.056],
   wingR: [0.042, 0.86, -0.056],
   body: [0, 0.82, 0],
@@ -850,6 +1051,12 @@ function SplatStage({
   pixelRows: number
 }) {
   const data = useLoader(FileLoader, SPLAT_URL, (l) => l.setResponseType('arraybuffer')) as ArrayBuffer
+  useEffect(() => {
+    const preset = HERO_LIGHT_PRESETS[showBoss ? bossId : 'studio'] ?? HERO_LIGHT_PRESETS.studio
+    heroLight.uKeyCol.value.set(preset.key)
+    heroLight.uAmbCol.value.set(preset.amb)
+    heroLight.uRimCol.value.set(preset.rim)
+  }, [bossId, showBoss])
   const boss = useRef<Group>(null)
   const armL = useRef<Group>(null)
   const armR = useRef<Group>(null)
@@ -1377,28 +1584,33 @@ export function InkActors({
   pixelRows?: number
   reducedMotion: boolean
 }) {
+  const viewH = useThree((s) => s.size.height)
+  const dev = useDevRenderSettings()
+  const artRows = Math.max(120, Math.round(Math.max(viewH || pixelRows, 240) / Math.max(1, dev.pixelSize)))
+  const ss = dev.supersample2x ? 2 : 1
+  const rtRows = artRows * ss
   const offscreenScene = useMemo(() => new Scene(), [])
   const idPass = useMemo(() => ({ value: 0 }), [])
   const ditherAnchor = useMemo(() => new Vector3(), [])
   const colorTarget = useMemo(
     () =>
-      new WebGLRenderTarget(320, pixelRows, {
+      new WebGLRenderTarget(320, 320, {
         type: UnsignedByteType,
         minFilter: NearestFilter,
         magFilter: NearestFilter,
         depthBuffer: true,
       }),
-    [pixelRows],
+    [],
   )
   const idTarget = useMemo(
     () =>
-      new WebGLRenderTarget(320, pixelRows, {
+      new WebGLRenderTarget(320, 320, {
         type: HalfFloatType,
         minFilter: NearestFilter,
         magFilter: NearestFilter,
         depthBuffer: true,
       }),
-    [pixelRows],
+    [],
   )
 
   const compositeGeo = useMemo(() => new PlaneGeometry(2, 2), [])
@@ -1414,11 +1626,19 @@ export function InkActors({
         uniforms: {
           tColor: { value: colorTarget.texture },
           tId: { value: idTarget.texture },
-          uRes: { value: new Vector2(320, pixelRows) },
+          uArtRes: { value: new Vector2(320, 320) },
+          uRtRes: { value: new Vector2(320, 320) },
+          uSupersample: { value: 2 },
+          uHardPixel: { value: 1 },
           uCamDitherOffset: { value: new Vector2(0, 0) },
+          uDither: { value: 0.06 },
+          uPaletteMode: { value: 0 },
+          uOutlineEnabled: { value: 1 },
+          uOutlineStrength: { value: 0.5 },
+          uCreaseStrength: { value: 0.28 },
         },
       }),
-    [colorTarget, idTarget, pixelRows],
+    [colorTarget, idTarget],
   )
 
   useEffect(() => {
@@ -1433,19 +1653,48 @@ export function InkActors({
   const prevClear = useMemo(() => new Color(), [])
 
   useFrame(({ gl, camera, size }) => {
+    const cfg = getDevRenderSettings()
     const aspect = Math.max(0.25, size.width / Math.max(1, size.height))
-    const cols = Math.max(64, Math.round(pixelRows * aspect))
-    if (colorTarget.width !== cols || colorTarget.height !== pixelRows) {
-      colorTarget.setSize(cols, pixelRows)
-      idTarget.setSize(cols, pixelRows)
-      compositeMat.uniforms.uRes.value.set(cols, pixelRows)
+    const aRows = Math.max(120, Math.round(Math.max(size.height, 240) / Math.max(1, cfg.pixelSize)))
+    const aCols = Math.max(64, Math.round(aRows * aspect))
+    const sup = cfg.supersample2x ? 2 : 1
+    const targetW = aCols * sup
+    const targetH = aRows * sup
+
+    if (colorTarget.width !== targetW || colorTarget.height !== targetH) {
+      colorTarget.setSize(targetW, targetH)
+      idTarget.setSize(targetW, targetH)
     }
+
+    // Sync live Dev lighting, shape & hard-pixel uniforms to all splats
+    const az = (cfg.lightAzimuth * Math.PI) / 180
+    const el = (cfg.lightElevation * Math.PI) / 180
+    const cosEl = Math.cos(el)
+    heroLight.uKeyDir.value.set(Math.sin(az) * cosEl, Math.sin(el), Math.cos(az) * cosEl).normalize()
+    heroLight.uKeyIntensity.value = cfg.keyIntensity
+    heroLight.uAmbientFill.value = cfg.ambientFill
+    heroLight.uRimIntensity.value = cfg.rimIntensity
+    heroLight.uBrightness.value = cfg.brightness
+    heroLight.uSaturation.value = cfg.saturation
+    heroLight.uShapeMode.value = SHAPE_INDEX[cfg.splatShape] ?? 0
+    heroLight.uHardPixel.value = cfg.hardPixel ? 1 : 0
+
+    // Sync live Dev pixel-art post-processing uniforms
+    compositeMat.uniforms.uArtRes.value.set(aCols, aRows)
+    compositeMat.uniforms.uRtRes.value.set(targetW, targetH)
+    compositeMat.uniforms.uSupersample.value = sup
+    compositeMat.uniforms.uHardPixel.value = cfg.hardPixel ? 1 : 0
+    compositeMat.uniforms.uDither.value = cfg.dither
+    compositeMat.uniforms.uPaletteMode.value = PALETTE_INDEX[cfg.palette] ?? 0
+    compositeMat.uniforms.uOutlineEnabled.value = cfg.outline ? 1 : 0
+    compositeMat.uniforms.uOutlineStrength.value = cfg.outlineStrength
+    compositeMat.uniforms.uCreaseStrength.value = cfg.creaseStrength
 
     // Move the Bayer dither pattern rigidly with camera projection (world-space locked dither!)
     ditherAnchor.set(0, 0, 0).project(camera)
     compositeMat.uniforms.uCamDitherOffset.value.set(
-      Math.floor((ditherAnchor.x * 0.5 + 0.5) * cols),
-      Math.floor((ditherAnchor.y * 0.5 + 0.5) * pixelRows),
+      Math.floor((ditherAnchor.x * 0.5 + 0.5) * aCols),
+      Math.floor((ditherAnchor.y * 0.5 + 0.5) * aRows),
     )
 
     const prevTarget = gl.getRenderTarget()
@@ -1494,7 +1743,7 @@ export function InkActors({
           showBoss={showBoss}
           reducedMotion={reducedMotion}
           idPass={idPass}
-          pixelRows={pixelRows}
+          pixelRows={rtRows}
         />,
         offscreenScene,
       )}

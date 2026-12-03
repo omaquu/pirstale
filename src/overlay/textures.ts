@@ -1,5 +1,6 @@
 import { CanvasTexture, SRGBColorSpace } from 'three'
 import { paintFace } from '../cards/face'
+import { paintWearOverlay } from '../cards/wear'
 import { finishes } from '../cards/equipment.mjs'
 import type { BossKind, Card } from '../cards/card'
 
@@ -119,115 +120,7 @@ function seededRng(seed: number) {
 
 // Authentic damaged trading-card fold creases, spiderweb cracks & frayed white paper edges (Images 2 & 3!)
 export function cardWearOverlay(wear: number, seed = 1) {
-  return drawTexture(512, 720, (ctx) => {
-    ctx.clearRect(0, 0, 512, 720)
-    if (wear <= 0.04) return
-    const rand = seededRng(seed * 13.7 + 1)
-
-    ctx.save()
-    ctx.beginPath()
-    ctx.roundRect(2, 2, 508, 716, 25)
-    ctx.clip()
-
-    function creasePath(pts: [number, number][], width: number, alpha: number) {
-      if (pts.length < 2) return
-      // Subtle translucent paper-scuff halo along the fold
-      ctx.save()
-      ctx.lineJoin = 'bevel'
-      ctx.lineCap = 'round'
-      ctx.strokeStyle = `rgba(244, 240, 232, ${(alpha * 0.24).toFixed(3)})`
-      ctx.lineWidth = width * 3.8
-      ctx.beginPath()
-      ctx.moveTo(pts[0][0], pts[0][1])
-      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1])
-      ctx.stroke()
-      // Dark 1px shadow trough right next to the crease so it reads 3D bent
-      ctx.strokeStyle = `rgba(14, 10, 22, ${(alpha * 0.58).toFixed(3)})`
-      ctx.lineWidth = width * 1.15
-      ctx.beginPath()
-      ctx.moveTo(pts[0][0] + 1.5, pts[0][1] + 1.8)
-      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0] + 1.5, pts[i][1] + 1.8)
-      ctx.stroke()
-      // Sharp bright white exposed cardstock fiber crack line!
-      ctx.strokeStyle = `rgba(248, 245, 238, ${Math.min(0.96, alpha).toFixed(3)})`
-      ctx.lineWidth = width
-      ctx.beginPath()
-      ctx.moveTo(pts[0][0], pts[0][1])
-      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1])
-      ctx.stroke()
-      ctx.restore()
-    }
-
-    function jaggedLine(x0: number, y0: number, x1: number, y1: number, segs: number, jitter: number): [number, number][] {
-      const pts: [number, number][] = [[x0, y0]]
-      for (let i = 1; i < segs; i++) {
-        const u = i / segs
-        pts.push([
-          x0 + (x1 - x0) * u + (rand() - 0.5) * jitter,
-          y0 + (y1 - y0) * u + (rand() - 0.5) * jitter,
-        ])
-      }
-      pts.push([x1, y1])
-      return pts
-    }
-
-    // Progressive fold & crack network (appears stage by stage as wear rises!)
-    const mainCreases: { minWear: number; pts: [number, number][]; w: number; a: number }[] = [
-      // Stage 1: Diagonal corner bends & hairline creases
-      { minWear: 0.10, pts: jaggedLine(0, 145, 165, 0, 5, 10), w: 1.6, a: 0.78 },
-      { minWear: 0.16, pts: jaggedLine(370, 720, 512, 560, 5, 11), w: 1.7, a: 0.80 },
-      // Stage 2: Deep crossing diagonal & horizontal folds right across the card face!
-      { minWear: 0.28, pts: jaggedLine(0, 410, 512, 340, 8, 16), w: 2.1, a: 0.88 },
-      { minWear: 0.36, pts: jaggedLine(88, 0, 430, 720, 9, 18), w: 2.0, a: 0.86 },
-      { minWear: 0.44, pts: jaggedLine(512, 165, 120, 610, 8, 18), w: 1.8, a: 0.84 },
-      // Stage 3: Branching spiderweb cracks across portrait & stats (Images 2 & 3!)
-      { minWear: 0.52, pts: jaggedLine(235, 25, 95, 510, 7, 15), w: 2.2, a: 0.90 },
-      { minWear: 0.58, pts: jaggedLine(265, 12, 495, 255, 6, 14), w: 1.8, a: 0.86 },
-      { minWear: 0.64, pts: jaggedLine(0, 260, 345, 490, 7, 16), w: 1.9, a: 0.88 },
-      { minWear: 0.70, pts: jaggedLine(18, 635, 340, 415, 6, 14), w: 2.3, a: 0.92 },
-      // Stage 4: Heavy shatter spiderweb creases across entire card
-      { minWear: 0.78, pts: jaggedLine(310, 0, 210, 720, 9, 22), w: 2.4, a: 0.94 },
-      { minWear: 0.84, pts: jaggedLine(0, 545, 512, 455, 8, 18), w: 2.2, a: 0.92 },
-      { minWear: 0.90, pts: jaggedLine(480, 40, 24, 340, 7, 18), w: 2.1, a: 0.92 },
-    ]
-
-    for (const c of mainCreases) {
-      if (wear >= c.minWear) {
-        const strength = Math.min(1, 0.55 + (wear - c.minWear) * 1.4)
-        creasePath(c.pts, c.w * (0.75 + strength * 0.35), c.a * strength)
-      }
-    }
-
-    // Crisp delicate white cardstock edge scuffs & frayed micro-tears along outer border (no solid corner blobs!)
-    const scuffs = Math.round(wear * 42)
-    for (let i = 0; i < scuffs; i++) {
-      const side = i % 4
-      const pos = rand()
-      const len = 6 + rand() * (14 + wear * 18)
-      const thick = 1.5 + rand() * (2 + wear * 3.5)
-      ctx.fillStyle = `rgba(246, 243, 236, ${(0.35 + rand() * 0.48 * wear).toFixed(3)})`
-      if (side === 0) ctx.fillRect(pos * 485, 2, len, thick)
-      else if (side === 1) ctx.fillRect(pos * 485, 718 - thick, len, thick)
-      else if (side === 2) ctx.fillRect(2, pos * 695, thick, len)
-      else ctx.fillRect(510 - thick, pos * 695, thick, len)
-    }
-
-    // Crisp cross-scratches across the glossy surface
-    const scratches = Math.round(wear * 6)
-    for (let i = 0; i < scratches; i++) {
-      const sx = 30 + rand() * 450
-      const sy = 40 + rand() * 640
-      const angle = (rand() - 0.5) * 1.4
-      const len = 45 + rand() * 140
-      creasePath(
-        jaggedLine(sx, sy, sx + Math.cos(angle) * len, sy + Math.sin(angle) * len, 4, 5),
-        1.15,
-        0.65 + wear * 0.25,
-      )
-    }
-
-    ctx.restore()
-  })
+  return drawTexture(512, 720, (ctx) => paintWearOverlay(ctx, wear, seed))
 }
 
 // Translucent jagged crystalline frost glaze & ice-spike frame for Frozen cards!
@@ -366,6 +259,72 @@ export function tableInlay(bossId: BossKind = 'warden') {
       diamond(ctx, 0, 0, 114)
       ctx.stroke()
       diamond(ctx, 0, 0, 68)
+      ctx.stroke()
+      return
+    }
+
+    if (bossId === 'ember') {
+      // Tuhkakuningas Volcanic Magma Citadel: molten amber-crimson caldera rune ring & lava fissures!
+      const gradient = ctx.createRadialGradient(0, -35, 0, 0, 0, 480)
+      gradient.addColorStop(0, '#ff6a1f3c')
+      gradient.addColorStop(0.55, '#b8250a26')
+      gradient.addColorStop(1, '#1a090600')
+      ctx.fillStyle = gradient
+      ctx.fillRect(-512, -512, 1024, 1024)
+      // Cracked volcanic lava fissures radiating from caldera center
+      const rand = seededRng(77.3)
+      for (let i = 0; i < 14; i++) {
+        const baseA = (i / 14) * Math.PI * 2 + (rand() - 0.5) * 0.16
+        ctx.save()
+        ctx.beginPath()
+        ctx.moveTo(Math.cos(baseA) * 76, Math.sin(baseA) * 76)
+        for (let s = 1; s <= 6; s++) {
+          const r = 76 + s * 62
+          const a = baseA + (rand() - 0.5) * 0.11
+          ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r)
+        }
+        ctx.strokeStyle = 'rgba(255, 86, 20, 0.38)'
+        ctx.lineWidth = 7
+        ctx.stroke()
+        ctx.strokeStyle = 'rgba(255, 206, 98, 0.86)'
+        ctx.lineWidth = 2.1
+        ctx.stroke()
+        ctx.restore()
+      }
+      for (const radius of [118, 224, 318, 438, 466]) {
+        ctx.strokeStyle = radius === 438 || radius === 224 ? '#ff9638' : '#a83c18'
+        ctx.lineWidth = radius === 438 ? 5.2 : 2.4
+        ctx.beginPath()
+        ctx.arc(0, 0, radius, 0, Math.PI * 2)
+        ctx.stroke()
+      }
+      // Forge-anvil & volcanic crown glyphs around ring
+      for (let index = 0; index < 24; index++) {
+        ctx.save()
+        ctx.rotate((index * Math.PI) / 12)
+        ctx.fillStyle = index % 3 === 0 ? '#ffd87a' : '#ff6f28'
+        ctx.strokeStyle = '#ff9c42'
+        ctx.lineWidth = 2.6
+        ctx.beginPath()
+        ctx.moveTo(-12, -338)
+        ctx.lineTo(0, -396)
+        ctx.lineTo(12, -338)
+        ctx.stroke()
+        diamond(ctx, 0, -418, index % 3 === 0 ? 12 : 5)
+        ctx.fill()
+        ctx.restore()
+      }
+      // Central molten octagonal seal
+      ctx.strokeStyle = '#ffc55a'
+      ctx.lineWidth = 3.6
+      ctx.beginPath()
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2
+        const r = i % 2 === 0 ? 122 : 84
+        if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r)
+        else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r)
+      }
+      ctx.closePath()
       ctx.stroke()
       return
     }

@@ -9,14 +9,14 @@ function PreviewCamera() {
   const camera = useRef<Camera>(null)
   const { width, height } = useThree((state) => state.size)
   useLayoutEffect(() => {
-    camera.current?.lookAt(0, 0.56, 0)
+    camera.current?.lookAt(0, 0.59, 0)
   }, [])
   return (
     <OrthographicCamera
       ref={camera}
       makeDefault
-      position={[0, 1.02, 4.6]}
-      zoom={Math.min(width / 1.48, height / 1.68)}
+      position={[0, 1.06, 4.6]}
+      zoom={Math.min(width / 1.54, height / 1.76)}
       near={0.1}
       far={25}
     />

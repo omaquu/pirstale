@@ -37,6 +37,10 @@ const alternateGear = {
   parts: { ...starterDraft.parts, ears: 'fox', wings: 'angel', clothing: 'armor', tail: 'tail' },
 }
 
+function bossTitle(boss: BossKind) {
+  return boss === 'spider' ? 'Varjolukki' : boss === 'ember' ? 'Tuhkakuningas' : 'Luuvartija'
+}
+
 function actionsForBoss(boss: BossKind): [TrialKind, string][] {
   const bossMoves: [TrialKind, string][] =
     boss === 'spider'
@@ -45,11 +49,17 @@ function actionsForBoss(boss: BossKind): [TrialKind, string][] {
           ['spider_bite', 'Myrkkypurema'],
           ['web_rain', 'Seittisade (AoE)'],
         ]
-      : [
-          ['boss_slam', 'Bossin isku'],
-          ['boss_sweep', 'Raapaisu (AoE)'],
-          ['frost_breath', 'Jäähenkäys'],
-        ]
+      : boss === 'ember'
+        ? [
+            ['ember_cleave', 'Laavamurska'],
+            ['ember_burn', 'Polttomerkki'],
+            ['ember_nova', 'Tulimyrsky (AoE)'],
+          ]
+        : [
+            ['boss_slam', 'Bossin isku'],
+            ['boss_sweep', 'Raapaisu (AoE)'],
+            ['frost_breath', 'Jäähenkäys'],
+          ]
   return [
     ['damage', 'Ota osuma'],
     ['fireball', 'Liekit & Tulipallo'],
@@ -119,8 +129,13 @@ function Overlay() {
   const [localBossWebAt, setLocalBossWebAt] = useState(-Infinity)
   const [localBossBiteAt, setLocalBossBiteAt] = useState(-Infinity)
   const [localBossWebRainAt, setLocalBossWebRainAt] = useState(-Infinity)
+  const [localBossEmberCleaveAt, setLocalBossEmberCleaveAt] = useState(-Infinity)
+  const [localBossEmberBurnAt, setLocalBossEmberBurnAt] = useState(-Infinity)
+  const [localBossEmberNovaAt, setLocalBossEmberNovaAt] = useState(-Infinity)
   const [localBossShatterAt, setLocalBossShatterAt] = useState(-Infinity)
   const [localCameraShakeAt, setLocalCameraShakeAt] = useState(-Infinity)
+  const [localTicker, setLocalTicker] = useState('')
+  const [localGuardAt, setLocalGuardAt] = useState(-Infinity)
   const [localAttackAt, setLocalAttackAt] = useState(-Infinity)
   const [localHitAt, setLocalHitAt] = useState(-Infinity)
   const [localFireAt, setLocalFireAt] = useState(-Infinity)
@@ -336,8 +351,11 @@ function Overlay() {
     setTrial({ kind, at: now, seed: Math.random() })
 
     if (kind === 'boss') {
-      const nextBoss: BossKind = bossId === 'warden' ? 'spider' : 'warden'
+      const order: BossKind[] = ['warden', 'spider', 'ember']
+      const nextBoss: BossKind = order[(order.indexOf(bossId) + 1) % order.length]
       setLocalBoss(nextBoss)
+      setLocalTicker(`Areena vaihdettu: ${bossTitle(nextBoss)}`)
+      timers.current.push(window.setTimeout(() => setLocalTicker(''), 2600))
       fetch(`${tableUrl}?boss=1`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -584,6 +602,92 @@ function Overlay() {
       return
     }
 
+    if (kind === 'ember_cleave') {
+      const isTank = card.stats.role === 'Tankki'
+      setLocalBossTargetX(actorPos[0])
+      setLocalBossEmberCleaveAt(now)
+      setLocalTicker(isTank ? `🛡 ${card.name} torjui Tuhkakuninkaan Laavamurskan!` : `⚔ Tuhkakuningas: Laavamurska!`)
+      timers.current.push(
+        window.setTimeout(() => {
+          const hitTime = performance.now()
+          setWear((c) => Math.min(0.95, c + (isTank ? 0.14 : 0.30)))
+          setLocalHitAt(hitTime)
+          if (isTank) setLocalGuardAt(hitTime)
+          setLocalCameraShakeAt(hitTime)
+          setLocalPopup({
+            id: `ecleave-${hitTime}`,
+            damage: isTank ? 15 : 32,
+            statusText: isTank ? '🛡 KILPIMUURI · TORJUTTU!' : '⚔ LAAVAMURSKA!',
+            position: [actorPos[0], actorPos[1] + 1.52, actorPos[2]],
+            isCounter: true,
+          })
+          spawnLocalFx({ effect: 'melee/heavy-cleave', palette: 'fire', size: 'large', position: [actorPos[0], actorPos[1] + 0.58, actorPos[2]], loop: false }, 1800)
+          spawnLocalFx({ effect: 'fire/flame-pillar', palette: 'fire', size: 'large', position: [actorPos[0], 0.06, actorPos[2]], loop: false }, 1800)
+          if (isTank) {
+            spawnLocalFx({ effect: 'holy/divine-shield', palette: 'gold', size: 'medium', position: [actorPos[0], actorPos[1] + 0.52, actorPos[2]], loop: false }, 1600)
+          }
+          timers.current.push(window.setTimeout(() => setLocalPopup(null), 2200))
+          timers.current.push(window.setTimeout(() => setLocalTicker(''), 3200))
+        }, 560),
+      )
+      return
+    }
+
+    if (kind === 'ember_burn') {
+      setLocalBossTargetX(actorPos[0])
+      setLocalBossEmberBurnAt(now)
+      setLocalTicker(`🔥 Tuhkakuningas polttomerkitsi: ${card.name} palaa 2 vuoroa!`)
+      timers.current.push(
+        window.setTimeout(() => {
+          const hitTime = performance.now()
+          setLocalBurning(true)
+          setLocalHitAt(hitTime)
+          setLocalPopup({
+            id: `eburn-${hitTime}`,
+            damage: 13,
+            statusText: '🔥 POLTTOMERKKI · 2 VUOROA',
+            position: [actorPos[0], actorPos[1] + 1.52, actorPos[2]],
+            isCounter: true,
+          })
+          spawnLocalFx({ effect: 'fire/fire-ring', palette: 'fire', size: 'medium', position: [actorPos[0], 0.055, actorPos[2]], groundPlane: true, loop: false }, 2200)
+          spawnLocalFx({ effect: 'fire/fire-tornado', palette: 'fire', size: 'medium', position: [actorPos[0], 0.08, actorPos[2]], loop: false }, 1900)
+          timers.current.push(window.setTimeout(() => setLocalPopup(null), 2200))
+        }, 460),
+      )
+      timers.current.push(window.setTimeout(() => { setLocalBurning(false); setLocalTicker('') }, 5600))
+      return
+    }
+
+    if (kind === 'ember_nova') {
+      setLocalBossTargetX(0)
+      setLocalBossEmberNovaAt(now)
+      setLocalTicker('🌋 Tuhkakuningas laukaisi Tulimyrskyn koko areenalle!')
+      timers.current.push(
+        window.setTimeout(() => {
+          const hitTime = performance.now()
+          setWear((c) => Math.min(0.95, c + 0.24))
+          setLocalHitAt(hitTime)
+          setLocalCameraShakeAt(hitTime)
+          setLocalBurning(true)
+          setLocalPopup({
+            id: `enova-${hitTime}`,
+            damage: 19,
+            statusText: '🌋 TULIMYRSKY!',
+            position: [actorPos[0], actorPos[1] + 1.54, actorPos[2]],
+            isCounter: true,
+          })
+          spawnLocalFx({ effect: 'fire/fire-ring', palette: 'fire', size: 'large', position: [0, 0.055, 0.65], groundPlane: true, loop: false }, 2200)
+          for (const [ri, rx] of [-1.05, 0, 1.05].entries()) {
+            spawnLocalFx({ effect: 'fire/flame-pillar', palette: 'fire', size: 'medium', seed: 31 + ri * 7, position: [rx, 0.06, 0.72], loop: false }, 2000)
+          }
+          spawnLocalFx({ effect: 'explosions/big-explosion', palette: 'fire', size: 'large', position: [0, 0.72, 0.35], loop: false }, 1800)
+          timers.current.push(window.setTimeout(() => setLocalPopup(null), 2200))
+        }, 520),
+      )
+      timers.current.push(window.setTimeout(() => { setLocalBurning(false); setLocalTicker('') }, 5600))
+      return
+    }
+
     if (kind === 'fireball' || kind === 'burn') {
       // Phase 1 (0..1150ms): Card catches fire & gently lifts off table while hero charges up!
       setLocalCharging(true)
@@ -711,8 +815,13 @@ function Overlay() {
       setLocalBossWebAt(-Infinity)
       setLocalBossBiteAt(-Infinity)
       setLocalBossWebRainAt(-Infinity)
+      setLocalBossEmberCleaveAt(-Infinity)
+      setLocalBossEmberBurnAt(-Infinity)
+      setLocalBossEmberNovaAt(-Infinity)
       setLocalBossShatterAt(-Infinity)
       setLocalCameraShakeAt(-Infinity)
+      setLocalGuardAt(-Infinity)
+      setLocalTicker('')
       setFlippedIds({})
       setTrial(undefined)
     }
@@ -743,10 +852,12 @@ function Overlay() {
           stunned: false,
           knockedDown: false,
           webbed: false,
+          guarded: false,
           charging: false,
           burning: false,
           attackAt: -Infinity,
           hitAt: -Infinity,
+          guardAt: -Infinity,
           ultAt: -Infinity,
           fireAt: -Infinity,
           destroyAt: -Infinity,
@@ -767,8 +878,12 @@ function Overlay() {
     let bossWebAt = -Infinity
     let bossBiteAt = -Infinity
     let bossWebRainAt = -Infinity
+    let bossEmberCleaveAt = -Infinity
+    let bossEmberBurnAt = -Infinity
+    let bossEmberNovaAt = -Infinity
     let bossShatterAt = -Infinity
     let cameraShakeAt = -Infinity
+    let combatTicker = ''
     const popups: DamagePopup[] = []
     const liveFx: PatchFxSpec[] = []
 
@@ -778,6 +893,7 @@ function Overlay() {
       const perfAt = nowPerf - ageMs
 
       if (ev.bossHp !== undefined) bossHp = ev.bossHp
+      if (ev.ticker && ageMs < 3600) combatTicker = ev.ticker
 
       if (ev.kind === 'reveal' && ev.slotId) {
         const s = slotState.get(ev.slotId)
@@ -789,6 +905,25 @@ function Overlay() {
           s.charging = ageMs < 1140
           s.burning = ageMs < 1140
           s.activeTurn = ageMs < 1140
+        }
+      } else if (ev.kind === 'burn_tick' && ev.slotId) {
+        const s = slotState.get(ev.slotId)
+        const idx = round.slots.findIndex((r) => r.id === ev.slotId)
+        if (s) {
+          if (ev.slotHp !== undefined) s.hp = ev.slotHp
+          s.burning = Boolean(ev.burning)
+          s.hitAt = perfAt
+        }
+        if (idx >= 0 && ageMs < 1350) {
+          const aPos = actorTransform(idx, count).position
+          liveFx.push({ id: ev.id + '-btick', effect: 'fire/flame-pillar', palette: 'fire', size: 'small', position: [aPos[0], 0.06, aPos[2]], loop: false })
+          popups.push({
+            id: ev.id + '-bpop',
+            damage: ev.damage ?? 0,
+            statusText: '🔥 POLTTO!',
+            position: [aPos[0], aPos[1] + 1.50, aPos[2]],
+            isCounter: true,
+          })
         }
       } else if (ev.kind === 'frozen_skip' && ev.slotId) {
         const s = slotState.get(ev.slotId)
@@ -847,6 +982,7 @@ function Overlay() {
                 ally.frozen = false
                 ally.stunned = false
                 ally.webbed = false
+                ally.burning = false
               }
             }
           }
@@ -956,6 +1092,10 @@ function Overlay() {
           if (ev.ultAfter !== undefined) s.ult = ev.ultAfter
           if (ev.stunned) s.stunned = true
           if (ev.knockdown && ageMs >= 520 && ageMs < 1650) s.knockedDown = true
+          if (ev.guarded) {
+            s.guarded = ageMs < 1600
+            s.guardAt = perfAt + 420
+          }
           s.hitAt = perfAt + 520
         }
         bossAtkAt = perfAt
@@ -972,14 +1112,17 @@ function Overlay() {
             const cFx = bossCounterEffectFor(round.bossId)
             liveFx.push({ id: ev.id + '-cnt', effect: cFx.effect, palette: cFx.palette, size: cFx.size, position: [aPos[0], aPos[1] + 0.65, aPos[2]], loop: false })
           }
+          if (ev.guarded) {
+            liveFx.push({ id: ev.id + '-guard', effect: 'holy/divine-shield', palette: 'gold', size: 'medium', position: [aPos[0], aPos[1] + 0.52, aPos[2]], loop: false })
+          }
           if (ev.damage) {
             popups.push({
               id: ev.id,
               damage: ev.damage,
-              statusText: ev.stunned ? '★ TAINNUTETTU!' : undefined,
+              statusText: ev.guarded ? '🛡 KILPIMUURI!' : ev.stunned ? '★ TAINNUTETTU!' : undefined,
               delay: 80,
               target: s?.draft.player || s?.draft.hero?.name || 'Nyx',
-              position: [aPos[0], aPos[1] + 1.48, aPos[2]],
+              position: [aPos[0], aPos[1] + 1.50, aPos[2]],
               isCounter: true,
             })
           }
@@ -1154,6 +1297,100 @@ function Overlay() {
             })
           }
         }
+      } else if (ev.kind === 'ember_cleave' && ev.targetId) {
+        const s = slotState.get(ev.targetId)
+        const idx = round.slots.findIndex((r) => r.id === ev.targetId)
+        const aPos = idx >= 0 ? actorTransform(idx, count).position : ([0, 0.03, 0.74] as [number, number, number])
+        if (s) {
+          if (ev.slotHp !== undefined) s.hp = ev.slotHp
+          if (ev.ultAfter !== undefined) s.ult = ev.ultAfter
+          if (ev.guarded) {
+            s.guarded = ageMs < 1700
+            s.guardAt = perfAt + 420
+          }
+          s.hitAt = perfAt + 560
+        }
+        bossEmberCleaveAt = perfAt
+        bossTargetX = aPos[0]
+        if (ageMs >= 540 && ageMs < 1200) cameraShakeAt = perfAt + 560
+        if (idx >= 0 && ageMs >= 520 && ageMs < 2300) {
+          liveFx.push({ id: ev.id + '-ecleave', effect: 'melee/heavy-cleave', palette: 'fire', size: 'large', position: [aPos[0], aPos[1] + 0.58, aPos[2]], loop: false })
+          liveFx.push({ id: ev.id + '-epillar', effect: 'fire/flame-pillar', palette: 'fire', size: 'large', position: [aPos[0], 0.06, aPos[2]], loop: false })
+          if (ev.guarded) {
+            liveFx.push({ id: ev.id + '-eguard', effect: 'holy/divine-shield', palette: 'gold', size: 'medium', position: [aPos[0], aPos[1] + 0.52, aPos[2]], loop: false })
+          }
+          if (ev.damage) {
+            popups.push({
+              id: ev.id,
+              damage: ev.damage,
+              statusText: ev.guarded ? '🛡 KILPIMUURI · TORJUTTU!' : '⚔ LAAVAMURSKA!',
+              target: s?.draft.player || s?.draft.hero?.name || 'Nyx',
+              position: [aPos[0], aPos[1] + 1.54, aPos[2]],
+              isCounter: true,
+            })
+          }
+        }
+      } else if (ev.kind === 'ember_burn' && ev.targetId) {
+        const s = slotState.get(ev.targetId)
+        const idx = round.slots.findIndex((r) => r.id === ev.targetId)
+        const aPos = idx >= 0 ? actorTransform(idx, count).position : ([0, 0.03, 0.74] as [number, number, number])
+        if (s) {
+          if (ev.slotHp !== undefined) s.hp = ev.slotHp
+          if (ev.ultAfter !== undefined) s.ult = ev.ultAfter
+          if (ev.burning) s.burning = true
+          s.hitAt = perfAt + 480
+        }
+        bossEmberBurnAt = perfAt
+        bossTargetX = aPos[0]
+        if (idx >= 0 && ageMs >= 460 && ageMs < 2250) {
+          liveFx.push({ id: ev.id + '-ebring', effect: 'fire/fire-ring', palette: 'fire', size: 'medium', position: [aPos[0], 0.055, aPos[2]], groundPlane: true, loop: false })
+          liveFx.push({ id: ev.id + '-ebtorn', effect: 'fire/fire-tornado', palette: 'fire', size: 'medium', position: [aPos[0], 0.08, aPos[2]], loop: false })
+          popups.push({
+            id: ev.id,
+            damage: ev.damage ?? 0,
+            statusText: '🔥 POLTTOMERKKI!',
+            target: s?.draft.player || s?.draft.hero?.name || 'Nyx',
+            position: [aPos[0], aPos[1] + 1.52, aPos[2]],
+            isCounter: true,
+          })
+        }
+      } else if (ev.kind === 'ember_nova' && ev.hits) {
+        bossEmberNovaAt = perfAt
+        bossTargetX = 0
+        if (ageMs >= 500 && ageMs < 1200) cameraShakeAt = perfAt + 520
+        if (ageMs >= 480 && ageMs < 2300) {
+          liveFx.push({ id: ev.id + '-enring', effect: 'fire/fire-ring', palette: 'fire', size: 'large', position: [0, 0.055, 0.65], groundPlane: true, loop: false })
+          for (const [ri, rx] of [-1.1, 0, 1.1].entries()) {
+            liveFx.push({ id: ev.id + '-enp-' + ri, effect: 'fire/flame-pillar', palette: 'fire', size: 'medium', seed: 35 + ri * 7, position: [rx, 0.06, 0.72], loop: false })
+          }
+          liveFx.push({ id: ev.id + '-enboom', effect: 'explosions/big-explosion', palette: 'fire', size: 'large', position: [0, 0.72, 0.35], loop: false })
+        }
+        for (const h of ev.hits) {
+          const s = slotState.get(h.targetId)
+          const idx = round.slots.findIndex((r) => r.id === h.targetId)
+          if (s) {
+            s.hp = h.slotHp
+            s.ult = h.ultAfter
+            if (h.burning) s.burning = true
+            if (h.guarded) {
+              s.guarded = ageMs < 1600
+              s.guardAt = perfAt + 420
+            }
+            s.hitAt = perfAt + 540
+          }
+          if (idx >= 0 && ageMs >= 540 && ageMs < 2150) {
+            const aPos = actorTransform(idx, count).position
+            popups.push({
+              id: ev.id + '-' + h.targetId,
+              damage: h.damage,
+              statusText: h.guarded ? '🛡 KILPIMUURI' : h.burning ? '🔥 PALAA!' : undefined,
+              delay: idx * 55,
+              target: s?.draft.player || s?.draft.hero?.name || 'Nyx',
+              position: [aPos[0], aPos[1] + 1.50, aPos[2]],
+              isCounter: true,
+            })
+          }
+        }
       } else if (ev.kind === 'heal' && ev.targetId) {
         const s = slotState.get(ev.targetId)
         const idx = round.slots.findIndex((r) => r.id === ev.targetId)
@@ -1210,11 +1447,13 @@ function Overlay() {
         stunned: st.stunned,
         knockedDown: st.knockedDown,
         webbed: st.webbed,
+        guarded: st.guarded,
         activeTurn: st.activeTurn,
         fallen: st.fallen,
         flyIn: true,
         attackAt: st.attackAt,
         hitAt: st.hitAt,
+        guardAt: st.guardAt,
         ultAt: st.ultAt,
         fireAt: st.fireAt,
         destroyAt: st.destroyAt,
@@ -1238,8 +1477,12 @@ function Overlay() {
       bossWebAt,
       bossBiteAt,
       bossWebRainAt,
+      bossEmberCleaveAt,
+      bossEmberBurnAt,
+      bossEmberNovaAt,
       bossShatterAt,
       cameraShakeAt,
+      combatTicker,
       liveFx: liveFx.slice(-10),
       popups,
     }
@@ -1268,6 +1511,7 @@ function Overlay() {
         keepVisible: true,
         attackAt: hit ? strikeClock.current : localAttackAt,
         hitAt: localHitAt,
+        guardAt: localGuardAt,
         ultAt: localUltAt,
         fireAt: localFireAt,
         destroyAt: localDestroyAt,
@@ -1284,6 +1528,7 @@ function Overlay() {
     localDestroyAt,
     localFireAt,
     localFrozen,
+    localGuardAt,
     localHitAt,
     localKnockedDown,
     localStunned,
@@ -1304,7 +1549,7 @@ function Overlay() {
         damage: visualHit.damage,
         critical: visualHit.critical,
         delay: 480,
-        target: bossId === 'spider' ? 'Varjolukki' : 'Luuvartija',
+        target: bossTitle(bossId),
         position: [bPos[0], bPos[1] + 0.5, bPos[2] + 0.2],
       })
       if (visualHit.counter > 0) {
@@ -1335,7 +1580,8 @@ function Overlay() {
 
   const combinedLiveFx = roundView ? [...roundView.liveFx, ...localLiveFx].slice(-8) : localLiveFx
   const obsIdleFade = !controls && !roundActive && !hit && !opening && localLiveFx.length === 0
-  const activeBossName = roundView ? roundView.bossName : bossId === 'spider' ? 'Varjolukki' : 'Luuvartija'
+  const activeBossName = roundView ? roundView.bossName : bossTitle(bossId)
+  const activeTicker = roundView ? roundView.combatTicker : localTicker
   const secondsLeft = round && round.phase === 'PLAY_CARD' ? Math.max(0, Math.ceil((round.phaseEndsAt - roundClock) / 1000)) : 0
 
   return (
@@ -1358,6 +1604,9 @@ function Overlay() {
               bossWebAt={roundView ? roundView.bossWebAt : localBossWebAt}
               bossBiteAt={roundView ? roundView.bossBiteAt : localBossBiteAt}
               bossWebRainAt={roundView ? roundView.bossWebRainAt : localBossWebRainAt}
+              bossEmberCleaveAt={roundView ? roundView.bossEmberCleaveAt : localBossEmberCleaveAt}
+              bossEmberBurnAt={roundView ? roundView.bossEmberBurnAt : localBossEmberBurnAt}
+              bossEmberNovaAt={roundView ? roundView.bossEmberNovaAt : localBossEmberNovaAt}
               bossShatterAt={roundView ? roundView.bossShatterAt : localBossShatterAt}
               cameraShakeAt={roundView ? roundView.cameraShakeAt : localCameraShakeAt}
               strike={roundView ? undefined : localStrike}
@@ -1371,6 +1620,12 @@ function Overlay() {
           </Suspense>
         </ViewErrorBoundary>
       </div>
+
+      {activeTicker && (
+        <div className="combat-ticker" role="status">
+          {activeTicker}
+        </div>
+      )}
 
       {roundActive && (
         <div className="round-banner" role="status">

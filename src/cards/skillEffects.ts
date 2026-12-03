@@ -64,6 +64,7 @@ export function attackEffectFor(weapon: string | null | undefined, element?: str
   size: PatchFxSize
 } {
   if (weapon === 'fireball') return { effect: 'fire/fireball', palette: 'fire', travel: true, size: 'large' }
+  if (weapon === 'shield') return { effect: 'holy/smite', palette: 'gold', travel: false, size: 'medium' }
   if (weapon === 'blade') return { effect: 'melee/scythe-reap', palette: element === 'fire' ? 'fire' : paletteForElement(element), travel: false, size: 'medium' }
   if (weapon === 'bow') return { effect: 'projectiles/arrow', palette: element === 'lightning' ? 'electric' : 'own', travel: true, size: 'medium' }
   if (weapon === 'relic') return { effect: 'holy/smite', palette: 'holy', travel: false, size: 'medium' }
@@ -98,5 +99,6 @@ export function ultimateEffectFor(element?: string, nova?: boolean): {
 
 export function bossCounterEffectFor(bossId: BossKind): { effect: string; palette: string; size: PatchFxSize } {
   if (bossId === 'spider') return { effect: 'nature/poison-cloud', palette: 'poison', size: 'medium' }
+  if (bossId === 'ember') return { effect: 'fire/flame-pillar', palette: 'fire', size: 'large' }
   return { effect: 'melee/claw-swipe', palette: 'ice', size: 'medium' }
 }

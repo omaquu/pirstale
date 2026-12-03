@@ -14,6 +14,7 @@ import {
   Scene,
   ShaderMaterial,
   Vector2,
+  Vector3,
   WebGLRenderTarget,
 } from 'three'
 import type { BossKind, Draft } from '../cards/card'
@@ -32,6 +33,9 @@ export type TrialKind =
   | 'spider_web'
   | 'spider_bite'
   | 'web_rain'
+  | 'ember_cleave'
+  | 'ember_burn'
+  | 'ember_nova'
   | 'ultimate'
   | 'gear'
   | 'shatter'
@@ -51,11 +55,13 @@ export type ActorSlot = {
   stunned?: boolean
   knockedDown?: boolean
   webbed?: boolean
+  burning?: boolean
   charging?: boolean
   spin?: boolean
   backView?: boolean
   attackAt?: number
   hurtAt?: number
+  guardAt?: number
   ultAt?: number
   cheerAt?: number
 }
@@ -85,6 +91,8 @@ uniform float shatter;
 uniform float recoil;
 uniform float frozen;
 uniform float webbed;
+uniform float burning;
+uniform float guarding;
 uniform float livePulse;
 uniform vec3 liveCol;
 uniform vec3 hairCol;
@@ -109,8 +117,9 @@ void main() {
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * mv;
   float scale = length(modelMatrix[0].xyz);
-  // Perspective & Orthographic accurate pixel diameter divided by clip w
-  gl_PointSize = clamp((radius * heightPx * projectionMatrix[1][1] * scale * 2.25) / max(0.5, gl_Position.w), 1.75, 10.5);
+  // Crisp Image-1 pixel splat sizing for heroes (partId >= 30) and dense volumetric sizing for bosses
+  float sizeBoost = partId >= 29.5 ? 1.82 : 2.18;
+  gl_PointSize = clamp((radius * heightPx * projectionMatrix[1][1] * scale * sizeBoost) / max(0.5, gl_Position.w), 1.35, 9.5);
   vec3 base = ink;
   // Per-hero hair tinting on partId 33 (baked in high-contrast luminance!)
   if (abs(partId - 33.0) < 0.5) {
@@ -119,10 +128,17 @@ void main() {
   if (emissive < 0.5) {
     // Gentle non-flickering arena ambient rim tint
     float rim = smoothstep(0.1, 1.8, p.y);
-    base += liveCol * livePulse * (0.025 + 0.04 * rim);
+    base += liveCol * livePulse * (0.02 + 0.035 * rim);
   }
   base = mix(base, vec3(1.0, 0.55, 0.25), recoil * 0.85);
   base = mix(base, vec3(0.58, 0.90, 1.0), frozen * 0.62);
+  if (burning > 0.01) {
+    float emberBand = smoothstep(0.15, 0.95, fract(p.y * 5.0 + livePulse * 8.0));
+    base = mix(base, vec3(1.0, 0.44, 0.12), burning * (0.28 + emberBand * 0.30));
+  }
+  if (guarding > 0.01) {
+    base = mix(base, vec3(1.0, 0.86, 0.42), guarding * 0.48);
+  }
   if (webbed > 0.01) {
     float webBand = step(0.45, fract((p.y * 9.0 + p.x * 7.0)));
     base = mix(base, vec3(0.84, 0.92, 0.99), webbed * (0.32 + webBand * 0.34));
@@ -132,7 +148,7 @@ void main() {
   vPartId = partId / 255.0;
   vNdcDepth = (gl_Position.z / gl_Position.w) * 0.5 + 0.5;
   vViewDepth = -mv.z;
-  vEmissive = max(emissive, frozen * 0.35);
+  vEmissive = max(emissive, max(frozen * 0.35, max(burning * 0.25, guarding * 0.38)));
 }
 `
 
@@ -191,12 +207,15 @@ precision highp float;
 uniform sampler2D tColor;
 uniform sampler2D tId;
 uniform vec2 uRes;
+uniform vec2 uCamDitherOffset;
 in vec2 vUv;
 out vec4 fragColor;
 
 float bayer(vec2 p) {
   int x = int(mod(p.x, 4.0));
   int y = int(mod(p.y, 4.0));
+  if (x < 0) x += 4;
+  if (y < 0) y += 4;
   int idx = x + y * 4;
   float m[16] = float[16](
     0.0, 8.0, 2.0, 10.0,
@@ -238,15 +257,25 @@ void main() {
   }
 
   vec3 c = col.rgb;
+  // Move Bayer dither pattern with camera (world-anchored dither prevents shimmering!)
+  float d = bayer(px - uCamDitherOffset) - 0.5;
+  bool isHero = myPart >= (29.5 / 255.0);
   if (myEm < 0.5) {
-    // 4x4 ordered dither + smooth dark-fantasy pixel ramp quantization
-    c = clamp(c + (bayer(px) - 0.5) * 0.032, 0.0, 1.0);
-    c = floor(c * 22.0 + 0.5) / 22.0;
-    vec3 ink = vec3(0.02, 0.02, 0.048);
-    float lineStrength = max(outerEdge * 0.84, innerCrease * 0.28);
-    c = mix(c, ink, lineStrength);
+    if (isHero) {
+      // Image-1 / Image-2 crisp painterly pixel-splat shading: gentle silhouette darkening, zero black mud on face/eyes!
+      c = clamp(c + d * 0.026, 0.0, 1.0);
+      c = floor(c * 26.0 + 0.5) / 26.0;
+      c *= (1.0 - outerEdge * 0.28 - innerCrease * 0.07);
+    } else {
+      // Dark-fantasy SyntaxSplat boss outline + camera-locked 4x4 Bayer dither
+      c = clamp(c + d * 0.032, 0.0, 1.0);
+      c = floor(c * 22.0 + 0.5) / 22.0;
+      vec3 ink = vec3(0.02, 0.02, 0.048);
+      float lineStrength = max(outerEdge * 0.80, innerCrease * 0.24);
+      c = mix(c, ink, lineStrength);
+    }
   } else {
-    c *= 1.42;
+    c *= 1.38;
   }
 
   fragColor = vec4(c, 1.0);
@@ -265,6 +294,8 @@ function Splat({
   strike,
   frozen,
   webbed,
+  burning,
+  guarding,
   hairColor = '#ffffff',
   liveColor = '#4bf7c8',
 }: {
@@ -276,6 +307,8 @@ function Splat({
   strike?: RefObject<number>
   frozen?: RefObject<number>
   webbed?: RefObject<number>
+  burning?: RefObject<number>
+  guarding?: RefObject<number>
   hairColor?: string
   liveColor?: string
 }) {
@@ -321,6 +354,8 @@ function Splat({
           recoil: { value: 0 },
           frozen: { value: 0 },
           webbed: { value: 0 },
+          burning: { value: 0 },
+          guarding: { value: 0 },
           livePulse: { value: 0.2 },
           liveCol: { value: new Color(liveColor) },
           hairCol: { value: new Color(hairColor) },
@@ -339,6 +374,8 @@ function Splat({
     shader.uniforms.recoil.value = strike?.current ?? 0
     shader.uniforms.frozen.value = frozen?.current ?? 0
     shader.uniforms.webbed.value = webbed?.current ?? 0
+    shader.uniforms.burning.value = burning?.current ?? 0
+    shader.uniforms.guarding.value = guarding?.current ?? 0
     shader.uniforms.livePulse.value = 0.16 + 0.03 * Math.sin(clock.elapsedTime * 1.5)
   })
 
@@ -390,6 +427,8 @@ function StunStars({ idPass, pixelRows }: { idPass: { value: number }; pixelRows
           recoil: { value: 0 },
           frozen: { value: 0 },
           webbed: { value: 0 },
+          burning: { value: 0 },
+          guarding: { value: 0 },
           livePulse: { value: 0 },
           liveCol: { value: new Color('#ffffff') },
           hairCol: { value: new Color('#ffffff') },
@@ -404,7 +443,7 @@ function StunStars({ idPass, pixelRows }: { idPass: { value: number }; pixelRows
     if (grp.current) grp.current.rotation.y = clock.elapsedTime * 4.4
   })
   return (
-    <group ref={grp} position={[0, 1.18, 0]}>
+    <group ref={grp} position={[0, 1.24, 0]}>
       <points geometry={geo} material={mat} frustumCulled={false} />
     </group>
   )
@@ -463,8 +502,8 @@ function AmbientParticles({
     const pos: number[] = []
     const seeds: number[] = []
     const cols: number[] = []
-    const cA = new Color(bossId === 'warden' ? '#4bf7c8' : '#7cd8ff')
-    const cB = new Color(bossId === 'warden' ? '#ffae42' : '#ff4c98')
+    const cA = new Color(bossId === 'warden' ? '#4bf7c8' : bossId === 'ember' ? '#ff7c24' : '#7cd8ff')
+    const cB = new Color(bossId === 'warden' ? '#ffae42' : bossId === 'ember' ? '#ffe078' : '#ff4c98')
     for (let i = 0; i < count; i++) {
       const a = (i * 2.39996) % (Math.PI * 2)
       const r = 0.5 + ((i * 19) % 100) / 100 * 2.3
@@ -518,13 +557,13 @@ function pose(kind: keyof typeof poses, phase: number) {
 }
 
 const sockets = {
-  head: [0, 1.06, 0],
-  wingL: [-0.048, 0.725, -0.064],
-  wingR: [0.048, 0.725, -0.064],
-  body: [0, 0.695, 0],
-  tail: [0, 0.52, -0.068],
-  hand: [0.218, 0.636, 0.125],
-  eyes: [0, 0.968, 0.088],
+  head: [0, 1.135, -0.006],
+  wingL: [-0.046, 0.79, -0.062],
+  wingR: [0.046, 0.79, -0.062],
+  body: [0, 0.755, 0],
+  tail: [0, 0.56, -0.072],
+  hand: [0.188, 0.686, 0.124],
+  eyes: [0, 1.016, 0.080],
 } as const
 
 function PlayerSplatActor({
@@ -550,6 +589,8 @@ function PlayerSplatActor({
   const shatterRef = useRef(0)
   const frozenRef = useRef(0)
   const webbedRef = useRef(0)
+  const burningRef = useRef(0)
+  const guardingRef = useRef(0)
 
   const hairColor = hairColorFor(slot.draft.hero?.name)
   const wings = slot.draft.parts.wings
@@ -562,9 +603,11 @@ function PlayerSplatActor({
     const attackAge = slot.attackAt ? (now - slot.attackAt) / 1000 : 99
     const ultAge = slot.ultAt ? (now - slot.ultAt) / 1000 : 99
     const hurtAge = slot.hurtAt ? (now - slot.hurtAt) / 1000 : 99
+    const guardAge = slot.guardAt ? (now - slot.guardAt) / 1000 : 99
     const cheerAge = slot.cheerAt ? (now - slot.cheerAt) / 1000 : 99
 
     const casting = attackAge >= 0 && attackAge < 1.1 ? Math.sin((attackAge / 1.1) * Math.PI) : 0
+    const guardBrace = guardAge >= 0 && guardAge < 1.25 ? Math.sin((guardAge / 1.25) * Math.PI) : 0
     const cheering = (ultAge >= 0 && ultAge < 1.8) || (cheerAge >= 0 && cheerAge < 2.4)
     const keyed = pose(
       cheering ? 'victory' : 'attack',
@@ -595,14 +638,14 @@ function PlayerSplatActor({
       root.current.position.set(
         bx + (hurtAge < 0.45 ? Math.sin(hurtAge * 42) * 0.05 : 0),
         by + 0.012 * Math.sin(t * 2.1 * webSlow) - keyed.y * 0.003 + (slot.charging ? 0.025 : 0),
-        bz - keyed.x * 0.006,
+        bz - keyed.x * 0.006 - guardBrace * 0.18,
       )
       root.current.rotation.set(
-        0,
+        guardBrace * 0.14,
         slot.spin ? baseYaw + Math.sin(t * 0.7) * 0.55 : baseYaw,
         0.012 * Math.sin(t * 1.6) + (keyed.r * Math.PI) / 180 + stunWobble,
       )
-      hand.current.rotation.x = -0.28 - casting * 0.92 - (cheering ? 0.52 : 0) - chargeRaise
+      hand.current.rotation.x = -0.28 - casting * 0.92 - (cheering ? 0.52 : 0) - chargeRaise - guardBrace * 0.45
     } else {
       root.current.scale.setScalar(s)
       root.current.position.set(bx, by, bz)
@@ -623,6 +666,8 @@ function PlayerSplatActor({
     shatterRef.current = slot.fallen ? 1.0 : 0
     frozenRef.current = slot.frozen ? 1.0 : 0
     webbedRef.current = slot.webbed ? 1.0 : 0
+    burningRef.current = slot.burning ? 1.0 : 0
+    guardingRef.current = guardBrace
   })
 
   function part(id: string | null) {
@@ -636,6 +681,8 @@ function PlayerSplatActor({
         strike={hurtRef}
         frozen={frozenRef}
         webbed={webbedRef}
+        burning={burningRef}
+        guarding={guardingRef}
       />
     ) : null
   }
@@ -651,6 +698,8 @@ function PlayerSplatActor({
         strike={hurtRef}
         frozen={frozenRef}
         webbed={webbedRef}
+        burning={burningRef}
+        guarding={guardingRef}
         hairColor={hairColor}
       />
       <group position={sockets.head}>{part(slot.draft.parts.ears)}</group>
@@ -682,6 +731,9 @@ function SplatStage({
   bossWebAt = -Infinity,
   bossBiteAt = -Infinity,
   bossWebRainAt = -Infinity,
+  bossEmberCleaveAt = -Infinity,
+  bossEmberBurnAt = -Infinity,
+  bossEmberNovaAt = -Infinity,
   bossShatterAt,
   showBoss,
   reducedMotion,
@@ -700,6 +752,9 @@ function SplatStage({
   bossWebAt?: number
   bossBiteAt?: number
   bossWebRainAt?: number
+  bossEmberCleaveAt?: number
+  bossEmberBurnAt?: number
+  bossEmberNovaAt?: number
   bossShatterAt: number
   showBoss: boolean
   reducedMotion: boolean
@@ -711,6 +766,8 @@ function SplatStage({
   const armL = useRef<Group>(null)
   const armR = useRef<Group>(null)
   const jaw = useRef<Group>(null)
+  const emberSwordR = useRef<Group>(null)
+  const emberArmL = useRef<Group>(null)
   const crumble = useRef(0)
   const recoil = useRef(0)
 
@@ -725,6 +782,9 @@ function SplatStage({
     const webAge = (now - bossWebAt) / 1000
     const biteAge = (now - bossBiteAt) / 1000
     const rainAge = (now - bossWebRainAt) / 1000
+    const emberCleaveAge = (now - bossEmberCleaveAt) / 1000
+    const emberBurnAge = (now - bossEmberBurnAt) / 1000
+    const emberNovaAge = (now - bossEmberNovaAt) / 1000
     const shatterAge = (now - bossShatterAt) / 1000
 
     const testShatter = shatterAge >= 0 && shatterAge < 3.0
@@ -911,7 +971,71 @@ function SplatStage({
       }
     }
 
-    // ONLY the living boss body moves — the graveyard/cavern arena stays 100% anchored and still!
+    // Tuhkakuningas (ember) Skill 1: Laavamurska — raises blazing obsidian greatsword overhead & slams onto Tankki/target!
+    let emberSwordPitch = 0
+    let emberSwordRoll = 0
+    let emberArmLPitch = 0
+    let emberArmLRoll = 0
+    if (!reducedMotion && bossId === 'ember' && emberCleaveAge >= 0 && emberCleaveAge < 1.42) {
+      if (emberCleaveAge < 0.42) {
+        const u = emberCleaveAge / 0.42
+        const ease = 1 - (1 - u) ** 2
+        emberSwordPitch = -1.25 * ease
+        emberSwordRoll = 0.22 * ease
+        bodyPitch += -0.14 * ease
+        lungeZ += 0.35 * ease
+        lungeX += bossTargetX * 0.28 * ease
+        bodyYawTwist += aimYaw * ease
+      } else if (emberCleaveAge < 0.60) {
+        const u = (emberCleaveAge - 0.42) / 0.18
+        const slamEase = u * u
+        // Stops cleanly above tabletop at +0.34 rad so blazing blade hits hero cleanly!
+        emberSwordPitch = -1.25 + 1.59 * slamEase
+        emberSwordRoll = 0.22 - 0.34 * slamEase
+        bodyPitch += -0.14 + 0.28 * slamEase
+        lungeZ += 0.35 + 1.05 * slamEase
+        lungeX += bossTargetX * (0.28 + 0.46 * slamEase)
+        bodyYawTwist += aimYaw
+      } else if (emberCleaveAge < 0.92) {
+        emberSwordPitch = 0.34
+        emberSwordRoll = -0.12
+        bodyPitch += 0.14
+        lungeZ += 1.40
+        lungeX += bossTargetX * 0.74
+        bodyYawTwist += aimYaw
+      } else {
+        const u = (emberCleaveAge - 0.92) / 0.50
+        const ease = 1 - (1 - u) ** 2
+        emberSwordPitch = 0.34 * (1 - ease)
+        emberSwordRoll = -0.12 * (1 - ease)
+        bodyPitch += 0.14 * (1 - ease)
+        lungeZ += 1.40 * (1 - ease)
+        lungeX += bossTargetX * 0.74 * (1 - ease)
+        bodyYawTwist += aimYaw * (1 - ease)
+      }
+    }
+
+    // Tuhkakuningas (ember) Skill 2: Polttomerkki — thrusts glowing left magma gauntlet forward to brand hero!
+    if (!reducedMotion && bossId === 'ember' && emberBurnAge >= 0 && emberBurnAge < 1.35) {
+      const wave = emberBurnAge < 0.38 ? emberBurnAge / 0.38 : emberBurnAge < 0.88 ? 1 : 1 - (emberBurnAge - 0.88) / 0.47
+      emberArmLPitch = -0.92 * wave
+      emberArmLRoll = -0.18 * wave
+      bodyYawTwist += (aimYaw + 0.18) * wave
+      lungeZ += 0.42 * wave
+    }
+
+    // Tuhkakuningas (ember) Skill 3: Tulimyrsky (AoE) — spreads both blazing arms skyward and triggers volcanic nova!
+    if (!reducedMotion && bossId === 'ember' && emberNovaAge >= 0 && emberNovaAge < 1.85) {
+      const wave = emberNovaAge < 0.44 ? emberNovaAge / 0.44 : emberNovaAge < 1.35 ? 1 : 1 - (emberNovaAge - 1.35) / 0.50
+      emberSwordPitch = -0.98 * wave
+      emberSwordRoll = 0.48 * wave
+      emberArmLPitch = -1.04 * wave
+      emberArmLRoll = -0.46 * wave
+      bodyPitch += -0.22 * wave
+      liftY += 0.18 * wave
+    }
+
+    // ONLY the living boss body moves — the graveyard/cavern/volcanic arena stays 100% anchored and still!
     boss.current.position.set(
       BOSS_POS[0] + lungeX,
       BOSS_POS[1] + liftY + (reducedMotion ? 0 : Math.sin(t * 1.35) * 0.014),
@@ -950,13 +1074,19 @@ function SplatStage({
         (useR && slamPitch < 0 ? 0.22 * (-slamPitch / 1.14) : 0) + sweepRollR,
       )
     }
+    if (emberSwordR.current && emberArmL.current) {
+      const idleS = reducedMotion ? 0 : Math.sin(t * 1.5) * 0.03
+      emberSwordR.current.rotation.set(idleS + emberSwordPitch, 0, emberSwordRoll)
+      emberArmL.current.rotation.set(-idleS + emberArmLPitch, 0, emberArmLRoll)
+    }
     if (jaw.current) {
       jaw.current.rotation.set(jawOpen, 0, 0)
     }
   })
 
-  const bossGlow = bossId === 'warden' ? '#4bf7c8' : '#ff4c98'
+  const bossGlow = bossId === 'warden' ? '#4bf7c8' : bossId === 'ember' ? '#ff7c24' : '#ff4c98'
   const bossScale = bossId === 'spider' ? 0.96 : 1.0
+  const arenaPart: Part = bossId === 'spider' ? 'spider_arena' : bossId === 'ember' ? 'ember_arena' : 'warden_arena'
 
   return (
     <>
@@ -973,11 +1103,11 @@ function SplatStage({
       ))}
       {showBoss && (
         <>
-          {/* Stationary boss arena backdrop (graveyard plinth/arches/braziers OR spider cavern/cobweb) — NEVER sways! */}
+          {/* Stationary boss arena backdrop (graveyard / spider cavern / volcanic citadel) — NEVER sways! */}
           <group position={BOSS_POS} rotation-y={BOSS_YAW} scale={bossScale}>
-            <Splat part={bossId === 'spider' ? 'spider_arena' : 'warden_arena'} data={data} idPass={idPass} pixelRows={pixelRows} liveColor={bossGlow} />
+            <Splat part={arenaPart} data={data} idPass={idPass} pixelRows={pixelRows} liveColor={bossGlow} />
           </group>
-          {/* Animated Skeleton Dragon / Spider Boss body + articulated arms & jaw */}
+          {/* Animated Skeleton Dragon / Spider / Tuhkakuningas Boss body + articulated arms & weapons */}
           <group ref={boss} position={BOSS_POS} rotation-y={BOSS_YAW} scale={bossScale}>
             <Splat part={bossId} data={data} idPass={idPass} pixelRows={pixelRows} shatter={crumble} strike={recoil} liveColor={bossGlow} />
             {bossId === 'warden' && (
@@ -990,6 +1120,16 @@ function SplatStage({
                 </group>
                 <group ref={jaw} position={[0, 1.66, 0.26]}>
                   <Splat part="warden_jaw" data={data} idPass={idPass} pixelRows={pixelRows} shatter={crumble} strike={recoil} liveColor={bossGlow} />
+                </group>
+              </>
+            )}
+            {bossId === 'ember' && (
+              <>
+                <group ref={emberArmL} position={[-0.66, 1.92, -0.22]}>
+                  <Splat part="ember_arm_l" data={data} idPass={idPass} pixelRows={pixelRows} shatter={crumble} strike={recoil} liveColor={bossGlow} />
+                </group>
+                <group ref={emberSwordR} position={[0.66, 1.92, -0.22]}>
+                  <Splat part="ember_sword_r" data={data} idPass={idPass} pixelRows={pixelRows} shatter={crumble} strike={recoil} liveColor={bossGlow} />
                 </group>
               </>
             )}
@@ -1014,6 +1154,9 @@ export function InkActors({
   bossWebAt = -Infinity,
   bossBiteAt = -Infinity,
   bossWebRainAt = -Infinity,
+  bossEmberCleaveAt = -Infinity,
+  bossEmberBurnAt = -Infinity,
+  bossEmberNovaAt = -Infinity,
   bossShatterAt = -Infinity,
   showBoss = true,
   pixelRows = 540,
@@ -1031,6 +1174,9 @@ export function InkActors({
   bossWebAt?: number
   bossBiteAt?: number
   bossWebRainAt?: number
+  bossEmberCleaveAt?: number
+  bossEmberBurnAt?: number
+  bossEmberNovaAt?: number
   bossShatterAt?: number
   showBoss?: boolean
   pixelRows?: number
@@ -1038,6 +1184,7 @@ export function InkActors({
 }) {
   const offscreenScene = useMemo(() => new Scene(), [])
   const idPass = useMemo(() => ({ value: 0 }), [])
+  const ditherAnchor = useMemo(() => new Vector3(), [])
   const colorTarget = useMemo(
     () =>
       new WebGLRenderTarget(320, pixelRows, {
@@ -1073,6 +1220,7 @@ export function InkActors({
           tColor: { value: colorTarget.texture },
           tId: { value: idTarget.texture },
           uRes: { value: new Vector2(320, pixelRows) },
+          uCamDitherOffset: { value: new Vector2(0, 0) },
         },
       }),
     [colorTarget, idTarget, pixelRows],
@@ -1097,6 +1245,13 @@ export function InkActors({
       idTarget.setSize(cols, pixelRows)
       compositeMat.uniforms.uRes.value.set(cols, pixelRows)
     }
+
+    // Move the Bayer dither pattern rigidly with camera projection (world-space locked dither!)
+    ditherAnchor.set(0, 0, 0).project(camera)
+    compositeMat.uniforms.uCamDitherOffset.value.set(
+      Math.floor((ditherAnchor.x * 0.5 + 0.5) * cols),
+      Math.floor((ditherAnchor.y * 0.5 + 0.5) * pixelRows),
+    )
 
     const prevTarget = gl.getRenderTarget()
     gl.getClearColor(prevClear)
@@ -1137,6 +1292,9 @@ export function InkActors({
           bossWebAt={bossWebAt}
           bossBiteAt={bossBiteAt}
           bossWebRainAt={bossWebRainAt}
+          bossEmberCleaveAt={bossEmberCleaveAt}
+          bossEmberBurnAt={bossEmberBurnAt}
+          bossEmberNovaAt={bossEmberNovaAt}
           bossShatterAt={bossShatterAt}
           showBoss={showBoss}
           reducedMotion={reducedMotion}

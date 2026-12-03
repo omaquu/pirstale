@@ -1,8 +1,8 @@
-import { heroUltimateOf, tiers, starterHero } from './heroes.mjs'
+import { heroLoreOf, heroUltimateOf, tiers, starterHero } from './heroes.mjs'
 import { cardGrade, cardStats, conditionOf, equipment, finishes, freshCondition, itemTier, slots, starterDraft, weapons, type Draft } from './equipment.mjs'
 
 export type { Draft }
-export type BossKind = 'warden' | 'spider'
+export type BossKind = 'warden' | 'spider' | 'ember'
 export type RoundPhase = 'IDLE' | 'PLAY_CARD' | 'REVEAL_AND_BATTLE' | 'REWARD'
 
 export type RoundSlot = {
@@ -26,6 +26,7 @@ export type BattleEvent = {
     | 'ultimate'
     | 'buff_ultimate'
     | 'heal'
+    | 'burn_tick'
     | 'counter'
     | 'boss_slam'
     | 'boss_sweep'
@@ -33,6 +34,9 @@ export type BattleEvent = {
     | 'spider_web'
     | 'spider_bite'
     | 'web_rain'
+    | 'ember_cleave'
+    | 'ember_burn'
+    | 'ember_nova'
     | 'frozen_skip'
     | 'stun_skip'
     | 'card_down'
@@ -46,6 +50,11 @@ export type BattleEvent = {
   knockdown?: boolean
   webbed?: boolean
   webbedTurns?: number
+  burning?: boolean
+  burningTurns?: number
+  guarded?: boolean
+  taunted?: boolean
+  ticker?: string
   ultimate?: boolean
   ultName?: string
   buffText?: string
@@ -58,7 +67,7 @@ export type BattleEvent = {
   slotHp?: number
   bossHp?: number
   nova?: boolean
-  hits?: { targetId: string; damage: number; slotHp: number; ultAfter: number; webbed?: boolean }[]
+  hits?: { targetId: string; damage: number; slotHp: number; ultAfter: number; webbed?: boolean; burning?: boolean; guarded?: boolean }[]
 }
 
 export type RaidRound = {
@@ -140,26 +149,10 @@ export function assembleCard(draft: Draft, condition = freshCondition): Card {
     slotColors,
     ultimateName: ultDef.name,
     ultimateSummary: ultDef.summary,
-    lore: cardLore(draft).replace(/Nyx/g, hero.name),
+    lore: heroLoreOf(hero),
     element: elements[stats.element],
     art,
   }
-}
-
-function cardLore({ parts, weapon }: Draft) {
-  if (parts.wings === 'bat' && parts.glasses === 'glasses') {
-    return 'Lepakkokerhon noita Nyx lukee sinisistä linsseistään loitsuja, jotka muu kerho näkee vain pimeässä.'
-  }
-  if (parts.wings === 'angel' && weapon === 'relic') {
-    return 'Aamunkajon vartija Nyx ompelee särkyneet siivet yhteen aamun ensimmäisellä säteellä.'
-  }
-  if (parts.ears === 'fox' && weapon === 'bow') {
-    return 'Kuusimetsän tiedustelija Nyx kuulee ketunkorvillaan, mihin vartija laskee seuraavan askeleensa.'
-  }
-  if (parts.clothing === 'armor' && weapon === 'blade') {
-    return 'Kuuportin ritari Nyx vannoi kantavansa sirppiä niin kauan kuin portin takana palaa yksikin lyhty.'
-  }
-  return 'Kun tornin viimeinen lyhty sammuu, Nyx lähtee etsimään kaupungin kadonneita loitsuja.'
 }
 
 export const demoCard = assembleCard(starterDraft)

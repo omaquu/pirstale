@@ -5,6 +5,11 @@ import { clearFrame, composite, createFrame, createFx, drawActor, actorAlphaOf, 
 import * as fxFireball from '../../vendor/pixelfx/fx/fire/fireball.js'
 import * as fxMeteor from '../../vendor/pixelfx/fx/fire/meteor.js'
 import * as fxBrazier from '../../vendor/pixelfx/fx/fire/brazier.js'
+import * as fxFlamePillar from '../../vendor/pixelfx/fx/fire/flame-pillar.js'
+import * as fxFireRing from '../../vendor/pixelfx/fx/fire/fire-ring.js'
+import * as fxFireTornado from '../../vendor/pixelfx/fx/fire/fire-tornado.js'
+import * as fxFireBreath from '../../vendor/pixelfx/fx/fire/fire-breath.js'
+import * as fxBigExplosion from '../../vendor/pixelfx/fx/explosions/big-explosion.js'
 import * as fxSmallExplosion from '../../vendor/pixelfx/fx/explosions/small-explosion.js'
 import * as fxPlasmaExplosion from '../../vendor/pixelfx/fx/explosions/plasma-explosion.js'
 import * as fxFireworkBurst from '../../vendor/pixelfx/fx/explosions/firework-burst.js'
@@ -72,6 +77,11 @@ const moduleCache = new Map<string, PatchFxModule>([
   ['fire/fireball', fxFireball as unknown as PatchFxModule],
   ['fire/meteor', fxMeteor as unknown as PatchFxModule],
   ['fire/brazier', fxBrazier as unknown as PatchFxModule],
+  ['fire/flame-pillar', fxFlamePillar as unknown as PatchFxModule],
+  ['fire/fire-ring', fxFireRing as unknown as PatchFxModule],
+  ['fire/fire-tornado', fxFireTornado as unknown as PatchFxModule],
+  ['fire/fire-breath', fxFireBreath as unknown as PatchFxModule],
+  ['explosions/big-explosion', fxBigExplosion as unknown as PatchFxModule],
   ['explosions/small-explosion', fxSmallExplosion as unknown as PatchFxModule],
   ['explosions/plasma-explosion', fxPlasmaExplosion as unknown as PatchFxModule],
   ['explosions/firework-burst', fxFireworkBurst as unknown as PatchFxModule],

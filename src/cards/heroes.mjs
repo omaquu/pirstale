@@ -13,6 +13,85 @@ export const suffixes = [
   {name:'Aamunkajon suojatti',stat:'heal'}, {name:'Kuutornin kasvatti',stat:'critical'}, {name:'Usvan kulkija',stat:'speed'}
 ]
 export const skills = { nova:'Tähtinova', aura:'Aamukehä' }
+export const heroRoles = ['Lähitaistelija', 'Tankki', 'Jousiampuja', 'Taikuri', 'Parantaja']
+
+const ROLE_LORE_TEMPLATES = {
+  Jousiampuja: [
+    'Pimeyden metsän oksistoissa kasvanut {name} oppi lukemaan tuulen suunnan ennen kuin yksikään jänne ehti soida — siksi hän on nopeampi kuin varjo itse.',
+    'Kun usva nousee kuusten väliin, {name} tähtää jo sinne missä peto vasta tulee olemaan. Kaukaa iskiessään hän ei tunne epäröintiä.',
+    'Kallioharjanteiden yksinäinen vahti {name} mittaa etäisyydet sydämenlyönneissä; jokainen kaukaisku terävöittää hänen katseensa.',
+  ],
+  Tankki: [
+    'Rautaportin raunioilla kasvanut {name} ei väistänyt koskaan ensimmäistä iskua. Raskas kilpi käsivarrellaan hän murtaa myrskynkin eturivissä.',
+    'Katedraalin holvien suojelijana {name} kantaa muiden haavat harteillaan — mitä ankarampi peto, sitä vankemmin hän seisoo joukkueen edessä.',
+    'Muiden paetessa tuhkasateesta {name} astuu askeleen eteenpäin; hänen tahtonsa taipuu vasta kun kilpimuuri hänen edessään särkyy.',
+  ],
+  'Lähitaistelija': [
+    'Tornien varjossa taottu {name} viihtyy vasta silloin, kun petojen hengitys tuntuu kasvoilla. Terä kädessään hän ratkaisee lähikohtaamisen yhdellä viillolla.',
+    'Kylmän teräksen laulu kulkee {name}n veressä — etulinjan tungoksessa hänen lähitaistelunsa murtaa vahvimmankin panssarin.',
+    'Kuutornin kaksintaisteluissa karaistunut {name} ei luota loitsuihin vaan nopeaan terään, joka katkaisee vastustajan puolustuksen läheltä.',
+  ],
+  Taikuri: [
+    'Unohdetun kirjaston kynttilänvalossa {name} oppi sitomaan kipinät ja varjot yhteen. Sauvaa kantaessaan hänen loitsunsa palavat kirkkaammin kuin kuunvalo.',
+    'Riimukivien kuiskaus seurasi {name}a lapsuudesta asti — kun hän kanavoi voimansa taikasauvaan, koko areena värähtää sen tahdissa.',
+    'Yön arkistojen kasvatti {name} näkee maailman puhtaana energiana; loitsujen virrassa hänestä tulee pysäyttämätön myrsky.',
+  ],
+  Parantaja: [
+    'Aamunkajon luostarissa kasvanut {name} kuulee murtuneen sydämen rytmin jo taistelun melun läpi. Pyhä reliikki kädessään hän nostaa liittolaiset tuhkasta.',
+    'Pimeimpinäkin öinä {name} kantoi viimeistä lyhtyä matkalaisille — hänen parantava valonsa vahvistuu aina kun muut tarvitsevat häntä eniten.',
+    'Kultaisen kasteen kerääjä {name} sitoo haavat ennen kuin ne ehtivät syvetä; hänen kutsunsa pitää koko joukkueen taistelukykyisenä.',
+  ],
+}
+
+const DEFAULT_AFFINITY_BY_NAME = {
+  Nyx: 'Taikuri',
+  Lilith: 'Taikuri',
+  Vesper: 'Tankki',
+  Lyra: 'Jousiampuja',
+  Selene: 'Tankki',
+  Iris: 'Lähitaistelija',
+  Astra: 'Parantaja',
+  Mira: 'Taikuri',
+}
+
+function stableHash(str = '') {
+  let h = 2166136261
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i)
+    h = Math.imul(h, 16777619)
+  }
+  return h >>> 0
+}
+
+export function makeHeroLore(name, affinity, seedStr = name) {
+  const list = ROLE_LORE_TEMPLATES[affinity] ?? ROLE_LORE_TEMPLATES.Taikuri
+  const tmpl = list[stableHash(seedStr) % list.length]
+  return tmpl.replace(/\{name\}/g, name)
+}
+
+export function heroAffinityOf(hero = starterHero) {
+  if (hero?.affinity && ROLE_LORE_TEMPLATES[hero.affinity]) return hero.affinity
+  return DEFAULT_AFFINITY_BY_NAME[hero?.name] ?? 'Taikuri'
+}
+
+export function heroLoreOf(hero = starterHero) {
+  if (hero?.lore && typeof hero.lore === 'string') return hero.lore
+  if (hero?.id === 'lilith') return lilithHero.lore
+  const affinity = heroAffinityOf(hero)
+  return makeHeroLore(hero?.name ?? 'Nyx', affinity, `${hero?.id ?? 'starter'}:${hero?.name ?? 'Nyx'}`)
+}
+
+export function roleSynergyBonus(hero = starterHero, activeRole = '') {
+  const affinity = heroAffinityOf(hero)
+  const empty = { active: false, affinity, label: '', attack: 0, shield: 0, vitality: 0, speed: 0, critical: 0, heal: 0 }
+  if (!activeRole || activeRole !== affinity) return empty
+  if (affinity === 'Tankki') return { ...empty, active: true, label: 'Luontainen Tankki (+16 HP · +5 Suoja)', vitality: 16, shield: 5 }
+  if (affinity === 'Lähitaistelija') return { ...empty, active: true, label: 'Luontainen Lähitaistelija (+5 Hyökk. · +8 HP)', attack: 5, vitality: 8 }
+  if (affinity === 'Jousiampuja') return { ...empty, active: true, label: 'Luontainen Jousiampuja (+10% Kritti · +3 Nop.)', critical: 10, speed: 3 }
+  if (affinity === 'Parantaja') return { ...empty, active: true, label: 'Luontainen Parantaja (+7 Par. · +4 Suoja)', heal: 7, shield: 4 }
+  return { ...empty, active: true, label: 'Luontainen Taikuri (+6 Hyökk. · +5% Kritti)', attack: 6, critical: 5 }
+}
+
 export const heroUltimates = {
   Lilith: {
     name: 'Varjopimennys',
@@ -116,14 +195,35 @@ export const heroUltimates = {
 export function heroUltimateOf(name) {
   return heroUltimates[name] ?? heroUltimates.Nyx
 }
-export const starterHero = {id:'starter',name:'Nyx',tier:0,prefix:-1,suffix:-1,skill:''}
-export const lilithHero = {id:'lilith',name:'Lilith',tier:3,prefix:0,suffix:1,skill:''}
+export const starterHero = {
+  id: 'starter',
+  name: 'Nyx',
+  tier: 0,
+  prefix: -1,
+  suffix: -1,
+  skill: '',
+  affinity: 'Taikuri',
+  lore: makeHeroLore('Nyx', 'Taikuri', 'starter:Nyx'),
+}
+export const lilithHero = {
+  id: 'lilith',
+  name: 'Lilith',
+  tier: 3,
+  prefix: 0,
+  suffix: 1,
+  skill: '',
+  affinity: 'Taikuri',
+  lore: 'Goth-katedraalin verikuun alla Lilith sitoi riimut mustaan pitsiin. Kun sauva kohoaa hänen kädessään, loitsujen liekit polttavat kirkkaammin kuin tähdet.',
+}
 export function drawHero(id, random=Math.random) {
   let n=random()*100
   const tier=Math.max(0,tiers.findIndex(row=>(n-=row.weight)<0))
   const pick=list=>Math.floor(random()*list.length)
   const names=['Lilith','Vesper','Lyra','Selene','Iris','Astra','Mira']
-  return {id,name:names[pick(names)],tier,
+  const name=names[pick(names)]
+  const affinity=heroRoles[pick(heroRoles)]
+  const lore=makeHeroLore(name, affinity, `${id}:${name}:${Math.floor(random()*10000)}`)
+  return {id,name,tier,affinity,lore,
     prefix:pick(prefixes),suffix:tier>0?pick(suffixes):-1,skill:tier>=4?(random()<.5?'nova':'aura'):''}
 }
 export function heroBonuses(hero=starterHero){

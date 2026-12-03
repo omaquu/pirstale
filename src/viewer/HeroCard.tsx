@@ -1,7 +1,8 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type RefObject } from 'react'
 import { artPath, type Card } from '../cards/card'
 import { faceSize, imageWindow, landscapeWindow, paintFace, portraitWindow, type CardStatDeltas } from '../cards/face'
-import { finishes } from '../cards/equipment.mjs'
+import { paintWearOverlay } from '../cards/wear'
+import { finishes, maxUses } from '../cards/equipment.mjs'
 
 export type AttachedCardItem = {
   id: string
@@ -11,6 +12,7 @@ export type AttachedCardItem = {
   color: string
   tierLabel: string
   summary: string
+  lore?: string
 }
 
 function placement(rect: typeof imageWindow, bounds = { x: 0, y: 0, ...faceSize }): CSSProperties {
@@ -32,20 +34,30 @@ export function HeroCard({
   target: RefObject<HTMLDivElement | null>
 }) {
   const panel = useRef<HTMLCanvasElement>(null)
+  const wearPanel = useRef<HTMLCanvasElement>(null)
   const lastAngle = useRef(0)
   const [peeking, setPeeking] = useState(false)
   const [pinned, setPinned] = useState(false)
   const showStack = peeking || pinned
+  const usedWear = (maxUses - card.condition.uses) / maxUses
+  const hpWear = 1 - card.condition.hp / Math.max(1, card.condition.maximum)
+  const cardWear = Math.max(0, Math.min(1, Math.max(hpWear, usedWear * 0.92)))
   useLayoutEffect(() => {
     const ctx = panel.current?.getContext('2d')
-    if (ctx) paintFace(ctx, card, lastAngle.current, undefined, deltas)
-  }, [card, deltas])
+    if (ctx) paintFace(ctx, card, lastAngle.current, cardWear, deltas)
+    const wctx = wearPanel.current?.getContext('2d')
+    if (wctx) {
+      let seed = 17
+      for (let i = 0; i < card.name.length; i++) seed += card.name.charCodeAt(i) * (i + 3)
+      paintWearOverlay(wctx, cardWear, seed)
+    }
+  }, [card, cardWear, deltas])
   function reflect(angle: number) {
     const next = Math.round(angle * 12) / 12
     if (lastAngle.current === next || card.grade === 'regular') return
     lastAngle.current = next
     const ctx = panel.current?.getContext('2d')
-    if (ctx) paintFace(ctx, card, next, undefined, deltas)
+    if (ctx) paintFace(ctx, card, next, cardWear, deltas)
   }
   const motion = useRef({ x: 0, y: 0, frame: 0 })
   useLayoutEffect(() => () => cancelAnimationFrame(motion.current.frame), [])
@@ -143,6 +155,7 @@ export function HeroCard({
                     {item.slotLabel} · <em style={{ color: item.color }}>{item.tierLabel}</em>
                   </span>
                   <small>{item.summary}</small>
+                  {item.lore && <p className="stack-pop-lore">{item.lore}</p>}
                 </div>
               </li>
             ))}
@@ -157,6 +170,7 @@ export function HeroCard({
               src={card.art.portrait} style={placement(portraitWindow, imageWindow)} />
           </div>
           <canvas className="printed-frame" ref={panel} width={faceSize.width} height={faceSize.height} aria-hidden="true" />
+          <canvas className="printed-wear" ref={wearPanel} width={faceSize.width} height={faceSize.height} aria-hidden="true" />
           <div className="readable-card"><h2>{card.name}</h2><p>{finishes[card.grade].label} · {card.stats.role} · {card.element.label}</p>
             <p>{card.condition.hp}/{card.condition.maximum} HP · {card.condition.uses} käyttöä</p>
             <p>Hyökkäys {card.stats.attack}, suoja {card.stats.shield}, nopeus {card.stats.speed}, kriittinen {card.stats.critical} %, parannus {card.stats.heal}.</p>

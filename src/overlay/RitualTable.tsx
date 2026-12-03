@@ -31,6 +31,17 @@ const themes = {
     slotFill: '#140e24',
     slotRim: '#8be0ff',
   },
+  ember: {
+    neon: new Color('#ff6c1e').multiplyScalar(2.3),
+    secondary: new Color('#ffd466').multiplyScalar(2.5),
+    bandDark: '#1a1012',
+    bandMid: '#311c1b',
+    bandMetal: '#663c30',
+    topTint: '#d8b7ab',
+    ringLine: '#ff8a30',
+    slotFill: '#1c0f0e',
+    slotRim: '#ff963c',
+  },
 } as const
 
 function TableBand({ y, upper, lower, thickness, color }: {
@@ -185,6 +196,36 @@ export function RitualTable({ bossId = 'warden', reducedMotion }: { bossId?: Bos
         ctx.lineTo(ox + 18, oy + 46)
         ctx.stroke()
       }
+    } else if (bossId === 'ember') {
+      // Charred volcanic basalt flagstones with glowing molten lava cracks (Tuhkakuningas Citadel!)
+      const stone = ctx.createRadialGradient(512, 460, 100, 512, 512, 620)
+      stone.addColorStop(0, '#3a1d19')
+      stone.addColorStop(0.58, '#231315')
+      stone.addColorStop(1, '#120a0d')
+      ctx.fillStyle = stone
+      ctx.fillRect(0, 0, 1024, 1024)
+      ctx.strokeStyle = '#0c0507'
+      ctx.lineWidth = 4
+      for (let row = 0; row < 8; row++) {
+        const y = row * 128
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(1024, y); ctx.stroke()
+        const shift = (row % 2) * 80
+        for (let col = 0; col < 7; col++) {
+          const x = col * 160 + shift
+          ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + 128); ctx.stroke()
+        }
+      }
+      for (let i = 0; i < 75; i++) {
+        const ox = (i * 151) % 1024
+        const oy = (i * 97) % 1024
+        ctx.strokeStyle = i % 3 === 0 ? '#ff6f1c55' : '#ffbe5228'
+        ctx.lineWidth = i % 3 === 0 ? 3.2 : 1.8
+        ctx.beginPath()
+        ctx.moveTo(ox, oy)
+        ctx.lineTo(ox + 44, oy + 22)
+        ctx.lineTo(ox + 26, oy + 62)
+        ctx.stroke()
+      }
     } else {
       // Midnight obsidian cavern rock tabletop (matching Varjolukki Image 3!)
       const stone = ctx.createRadialGradient(512, 470, 120, 512, 512, 630)
@@ -240,13 +281,12 @@ export function RitualTable({ bossId = 'warden', reducedMotion }: { bossId?: Bos
         />
       ))}
       {[-1, 1].map((side) =>
-        bossId === 'warden' ? (
+        bossId === 'warden' || bossId === 'ember' ? (
           <group key={side}>
             <BrazierLamp x={side * 2.86} z={-0.45} reducedMotion={reducedMotion} />
-            {/* Weathered low graveyard fence bollard on table rim */}
             <mesh position={[side * 3.12, 0.14, 0.85]} rotation-y={side * 0.32}>
               <boxGeometry args={[0.16, 0.28, 0.16]} />
-              <meshStandardMaterial color="#2c3a4c" roughness={0.82} />
+              <meshStandardMaterial color={bossId === 'ember' ? '#3a1d19' : '#2c3a4c'} roughness={0.82} />
             </mesh>
           </group>
         ) : (

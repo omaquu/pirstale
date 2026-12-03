@@ -123,11 +123,18 @@ function ItemFace({ item }: { item: Item }) {
       {item.slot === 'weapon' ? (
         <span className="item-role">
           {item.role}
-          {item.heal > 0 ? ` · Parannus +${item.heal}` : item.critical > 0 ? ` · Kriittinen +${item.critical}%` : ''}
+          {item.heal > 0
+            ? ` · Par. +${item.heal}`
+            : item.vitality > 0
+              ? ` · HP +${item.vitality}`
+              : item.critical > 0
+                ? ` · Kritti +${item.critical}%`
+                : ''}
         </span>
       ) : (
         grade !== 'regular' && <span className="item-role">{grade === 'unique' ? 'Uniikki' : 'Legendaarinen'}</span>
       )}
+      {'lore' in item && item.lore && <span className="item-lore">{item.lore}</span>}
     </>
   )
 }
@@ -253,6 +260,7 @@ function ItemCard({
           )}
           {delta?.roleChange && <span className="tip-meta">Rooli → {delta.roleChange}</span>}
           {delta?.elementChange && <span className="tip-meta">Elementti → {delta.elementChange}</span>}
+          {'lore' in item && item.lore && <span className="tip-lore">{item.lore}</span>}
         </div>
       )}
     </div>
@@ -274,6 +282,7 @@ export default function Workshop() {
   const [health, setHealth] = useState(practiceMaxHealth)
   const [hit, setHit] = useState<PracticeHit | null>(null)
   const [heroes, setHeroes] = useState<NonNullable<PracticeTable['heroes']>>([])
+  const [sacrificeId, setSacrificeId] = useState('')
   const [characterPacks, setCharacterPacks] = useState(0)
   const heroInfo = draft.hero ?? starterHero
   const [packs, setPacks] = useState<number>()
@@ -311,10 +320,11 @@ export default function Workshop() {
         const extras = [
           `Hyökk. +${w.attack}`,
           w.shield ? `Suoja +${w.shield}` : '',
+          w.vitality ? `HP +${w.vitality}` : '',
           w.critical ? `Kritti +${w.critical}%` : '',
           w.heal ? `Par. +${w.heal}` : '',
         ].filter(Boolean)
-        out.push({ id: w.id, label: w.label, slotLabel: 'Asekortti', image: w.image, color: t.color, tierLabel: t.label, summary: extras.join(' · ') })
+        out.push({ id: w.id, label: w.label, slotLabel: 'Asekortti', image: w.image, color: t.color, tierLabel: t.label, summary: extras.join(' · '), lore: w.lore })
       }
     }
     for (const slot of slots) {
@@ -331,10 +341,18 @@ export default function Workshop() {
         color: t.color,
         tierLabel: t.label,
         summary: `Hyökk. +${item.attack} · Suoja +${item.shield}`,
+        lore: item.lore,
       })
     }
     return out
   }, [draft])
+  const repairCandidates = useMemo(
+    () => heroes.filter((row) => row.hero.id !== heroInfo.id && row.hero.tier === heroInfo.tier),
+    [heroes, heroInfo.id, heroInfo.tier],
+  )
+  const selectedSacrifice =
+    repairCandidates.find((r) => r.hero.id === sacrificeId)?.hero.id ?? repairCandidates[0]?.hero.id ?? ''
+  const needsRepair = Boolean(condition && ((condition.spent ?? 0) > 0 || (condition.wounds ?? 0) > 0 || condition.fallen))
   const busy = animating || sending || opening || flight !== null
 
   useEffect(() => persist(save), [save])
@@ -475,6 +493,27 @@ export default function Workshop() {
       setStatus(target ? 'Hahmokortti vaihdettu.' : 'Pakasta löytyi ' + state.characterLoot?.name + ' · ' + tiers[state.characterLoot?.tier ?? 0].label)
     } catch {
       setStatus('Hahmokortin päivitys keskeytyi. Tarkista yhteys ja yritä uudelleen.')
+    } finally {
+      setSending(false)
+    }
+  }
+
+  async function repairHero() {
+    if (busy || !connected || !condition || !selectedSacrifice || !needsRepair) return
+    const sacrificed = repairCandidates.find((r) => r.hero.id === selectedSacrifice)
+    setSending(true)
+    setStatus('')
+    try {
+      const state = await send({ profile, targetId: heroInfo.id, sacrificeId: selectedSacrifice }, '?repair=1')
+      if (!state.heroes || !state.ownCondition) throw new Error('Repair failed')
+      setHeroes(state.heroes)
+      setCondition(state.ownCondition)
+      setSacrificeId('')
+      setFusion((v) => v + 1)
+      setStatus(`${sacrificed?.hero.name ?? 'Kortti'} uhrattu — ${card.name} kesto ja HP palautettu täyteen (${maxUses}/${maxUses})!`)
+    } catch {
+      await syncProfile().catch(() => {})
+      setStatus('Kortin korjaus epäonnistui. Varmista, että uhrattava kortti on samaa harvinaisuustasoa.')
     } finally {
       setSending(false)
     }
@@ -676,6 +715,11 @@ export default function Workshop() {
           <p className="ult-summary-line">
             ⚡ <strong>{card.ultimateName}</strong> · {card.ultimateSummary}
           </p>
+          <p className={`synergy-line${card.stats.synergy ? ' active' : ''}`}>
+            {card.stats.synergy
+              ? `✨ ${card.stats.synergy}`
+              : '📜 Kortin tarina vihjaa hahmon luontaisen roolin — löydä oikea ase roolibonukseen!'}
+          </p>
 
           <label className="player-name">
             Kortin tausta
@@ -819,6 +863,45 @@ export default function Workshop() {
             </select>
           </label>
           {heroTraits(heroInfo).length > 0 && <p className="equip-guide">{heroTraits(heroInfo).join(' · ')}</p>}
+          <div className={`repair-panel${needsRepair ? ' needs-repair' : ''}`}>
+            <div className="repair-head">
+              <strong>Kortin keston korjaus ({card.condition.uses}/{maxUses})</strong>
+              <span className="repair-tier" style={{ color: tiers[heroInfo.tier]?.color }}>
+                Taso: {tiers[heroInfo.tier]?.label}
+              </span>
+            </div>
+            <p className="repair-desc">
+              Uhraa toinen samantasoinen ({tiers[heroInfo.tier]?.label}) hahmokortti palauttaaksesi kortin keston ja elämän täyteen.
+            </p>
+            {repairCandidates.length > 0 ? (
+              <div className="repair-controls">
+                <select
+                  aria-label="Uhrattava samantasoinen kortti"
+                  value={selectedSacrifice}
+                  disabled={busy || !connected}
+                  onChange={(e) => setSacrificeId(e.target.value)}
+                >
+                  {repairCandidates.map((row) => (
+                    <option key={row.hero.id} value={row.hero.id}>
+                      {row.hero.name} · {tiers[row.hero.tier]?.label} ({Math.max(0, maxUses - (row.condition.spent ?? 0))}/{maxUses})
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  className="repair-btn"
+                  disabled={busy || !connected || !needsRepair || !selectedSacrifice}
+                  onClick={repairHero}
+                >
+                  {needsRepair ? 'Uhraa & korjaa 8/8' : 'Kesto täynnä'}
+                </button>
+              </div>
+            ) : (
+              <p className="repair-empty">
+                Ei samantasoisia ({tiers[heroInfo.tier]?.label}) varakortteja uhrattavaksi — avaa hahmopakkoja.
+              </p>
+            )}
+          </div>
           <h2 className="collection-title">Asekortit</h2>
           <p className="equip-guide">
             Kertakäyttöinen asekortti siirtyy pääkortin taakse korttipinoon ja määrää hahmon roolin. Vie hiiri kortin päälle nähdäksesi muutokset.

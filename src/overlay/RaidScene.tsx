@@ -31,12 +31,14 @@ export type TableCardSlot = {
   stunned?: boolean
   knockedDown?: boolean
   webbed?: boolean
+  guarded?: boolean
   activeTurn?: boolean
   fallen?: boolean
   keepVisible?: boolean
   flyIn?: boolean
   attackAt?: number
   hitAt?: number
+  guardAt?: number
   ultAt?: number
   fireAt?: number
   destroyAt?: number
@@ -111,6 +113,9 @@ export function RaidScene({
   bossWebAt = -Infinity,
   bossBiteAt = -Infinity,
   bossWebRainAt = -Infinity,
+  bossEmberCleaveAt = -Infinity,
+  bossEmberBurnAt = -Infinity,
+  bossEmberNovaAt = -Infinity,
   bossShatterAt,
   cameraShakeAt = -Infinity,
   strike,
@@ -135,6 +140,9 @@ export function RaidScene({
   bossWebAt?: number
   bossBiteAt?: number
   bossWebRainAt?: number
+  bossEmberCleaveAt?: number
+  bossEmberBurnAt?: number
+  bossEmberNovaAt?: number
   bossShatterAt?: number
   cameraShakeAt?: number
   strike?: StrikeSignal
@@ -159,9 +167,11 @@ export function RaidScene({
       stunned: slot.stunned,
       knockedDown: slot.knockedDown,
       webbed: slot.webbed,
+      burning: slot.burning,
       charging: slot.charging,
       attackAt: slot.attackAt,
       hurtAt: slot.hitAt,
+      guardAt: slot.guardAt,
       ultAt: slot.ultAt,
       cheerAt: slot.cheerAt,
     }
@@ -175,9 +185,9 @@ export function RaidScene({
       fallback={<p className="scene-error">3D-näkymä tarvitsee WebGL 2:n.</p>}
     >
       <StageCamera shakeAt={cameraShakeAt} reducedMotion={reducedMotion} />
-      <ambientLight intensity={0.95} color={bossId === 'warden' ? '#a8d6e8' : '#c4b8ff'} />
-      <directionalLight position={[-3, 5, 6]} intensity={3.1} color={bossId === 'warden' ? '#c8ecff' : '#e5c4ff'} />
-      <directionalLight position={[3, 4, -4]} intensity={3.4} color={bossId === 'warden' ? '#46e2b8' : '#a94bf8'} />
+      <ambientLight intensity={0.95} color={bossId === 'warden' ? '#a8d6e8' : bossId === 'ember' ? '#ffd0b8' : '#c4b8ff'} />
+      <directionalLight position={[-3, 5, 6]} intensity={3.1} color={bossId === 'warden' ? '#c8ecff' : bossId === 'ember' ? '#ffe0c4' : '#e5c4ff'} />
+      <directionalLight position={[3, 4, -4]} intensity={3.4} color={bossId === 'warden' ? '#46e2b8' : bossId === 'ember' ? '#ff7c2c' : '#a94bf8'} />
       <directionalLight position={[4, 2, 1]} intensity={0.95} color="#ff9d9a" />
       <RitualTable bossId={bossId} reducedMotion={reducedMotion} />
 
@@ -195,6 +205,9 @@ export function RaidScene({
           bossWebAt={bossWebAt}
           bossBiteAt={bossBiteAt}
           bossWebRainAt={bossWebRainAt}
+          bossEmberCleaveAt={bossEmberCleaveAt}
+          bossEmberBurnAt={bossEmberBurnAt}
+          bossEmberNovaAt={bossEmberNovaAt}
           bossShatterAt={bossShatterAt}
           pixelRows={540}
           reducedMotion={reducedMotion}
@@ -214,20 +227,33 @@ export function RaidScene({
       {slots.map((slot, index) => {
         if (slot.fallen) return null
         const atf = actorTransform(index, count)
+        const isTank = slot.card.stats.role === 'Tankki'
         return (
           <Html
             key={`name-${slot.id}`}
             center
-            position={[atf.position[0], atf.position[1] + 1.32, atf.position[2]]}
+            position={[atf.position[0], atf.position[1] + 1.38, atf.position[2]]}
             zIndexRange={[7, 3]}
             style={{ pointerEvents: 'none' }}
           >
             <div
               className={`actor-nameplate${
-                slot.frozen ? ' frozen' : slot.stunned ? ' stunned' : slot.webbed ? ' webbed' : slot.activeTurn || slot.charging ? ' active' : ''
+                slot.frozen
+                  ? ' frozen'
+                  : slot.stunned
+                    ? ' stunned'
+                    : slot.burning
+                      ? ' burning'
+                      : slot.webbed
+                        ? ' webbed'
+                        : slot.guarded || isTank
+                          ? ' tank'
+                          : slot.activeTurn || slot.charging
+                            ? ' active'
+                            : ''
               }`}
             >
-              {slot.frozen ? '❄ ' : slot.stunned ? '★ ' : slot.webbed ? '🕸 ' : ''}
+              {slot.frozen ? '❄ ' : slot.stunned ? '★ ' : slot.burning ? '🔥 ' : slot.webbed ? '🕸 ' : isTank ? '🛡 ' : ''}
               {slot.card.player || slot.card.name}
             </div>
           </Html>

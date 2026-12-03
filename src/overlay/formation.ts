@@ -10,11 +10,11 @@ export const BOSS_POS: [number, number, number] = [0, 0.03, -2.30]
 export const BOSS_YAW = 0.34 // Slight 3/4 turn toward camera so dragon skull/teeth read in profile
 
 export function bossTargetPos(bossId: BossKind): [number, number, number] {
-  return bossId === 'spider' ? [0, 1.12, -2.05] : [0, 1.42, -1.85]
+  return bossId === 'spider' ? [0, 1.12, -2.05] : bossId === 'ember' ? [0, 1.50, -1.95] : [0, 1.42, -1.85]
 }
 
 export function bossMouthPos(bossId: BossKind): [number, number, number] {
-  return bossId === 'spider' ? [0.16, 1.02, -1.68] : [0.35, 1.58, -1.30]
+  return bossId === 'spider' ? [0.16, 1.02, -1.68] : bossId === 'ember' ? [0.22, 1.54, -1.52] : [0.35, 1.58, -1.30]
 }
 
 export function spiderSpinneretPos(): [number, number, number] {
@@ -67,8 +67,9 @@ export function actorTransform(index: number, count: number): {
   const z = 0.74 - norm * norm * 0.10
   return {
     position: [x, y, z],
-    yaw: Math.PI - norm * 0.14,
-    // Authored directly at exact native arena scale (1.08u tall) — zero runtime shrinking or scaling!
+    // Classic 3/4 isometric tactical stance: faces diagonally toward the Boss (top-right) while showing crisp Image-1 face, blouse, skirt & gear!
+    yaw: 1.48 - norm * 0.10,
+    // Authored directly at exact native arena scale (1.16u tall) — zero runtime shrinking or scaling!
     scale: 1.0,
   }
 }

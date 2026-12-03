@@ -178,18 +178,25 @@ export function paintFace(
     }
   })
   ctx.fillStyle = finish.color
-  ctx.fillRect(33, 575, 446, 2)
-  ctx.font = 'italic 21px Georgia'
-  let line = '', y = 604
+  ctx.fillRect(33, 574, 446, 2)
+  const loreFont = 'italic 17px Georgia'
+  ctx.font = loreFont
+  let line = '', y = 597, lineCount = 0
   for (const word of card.lore.split(' ')) {
     const candidate = line ? line + ' ' + word : word
-    if (line && ctx.measureText(candidate).width > 445) {
-      text(line, 33, y, 'italic 21px Georgia', '#eee2db')
-      y += 24
-      line = word
+    if (line && ctx.measureText(candidate).width > 444) {
+      if (lineCount < 3) {
+        text(line, 33, y, loreFont, '#eee2db')
+        y += 20
+        lineCount++
+        line = word
+      } else {
+        line = line.replace(/[.,;:\s]+$/, '') + '…'
+        break
+      }
     } else line = candidate
   }
-  text(line, 33, y, 'italic 21px Georgia', '#eee2db')
+  if (line) text(line, 33, y, loreFont, '#eee2db', 'left')
   const wear = card.condition.hp === 0 ? 'KAATUNUT' : card.condition.uses === 0 ? 'HAJONNUT' : 'KESTO ' + card.condition.uses + '/' + maxUses
   text(wear, 33, 686, 'bold 18px sans-serif', finish.color)
   if (card.player) {

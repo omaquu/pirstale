@@ -1,5 +1,6 @@
 import type { PracticeTable } from './card'
 import { createWorkshopEngine } from '../../server/workshop-core.mjs'
+import { getTwitchAuthToken } from './twitch'
 
 const API_STORAGE_KEY = 'pirstale.api.override'
 const LOCAL_TABLE_KEY = 'pirstale.local.table.v6'
@@ -94,6 +95,10 @@ function getLocalEngine() {
       all[key] = ts
       writeJsonStore(LOCAL_ATTENDANCE_KEY, all)
     },
+    async listProfiles() {
+      const all = readJsonStore<Record<string, Record<string, unknown>>>(LOCAL_PROFILES_KEY, {})
+      return Object.entries(all).map(([id, value]) => ({ id, ...value }))
+    },
   }
 
   localEngine = createWorkshopEngine({
@@ -134,7 +139,12 @@ async function detectBackend(): Promise<'remote' | 'local'> {
 export async function workshopFetch(query = '', init?: RequestInit): Promise<Response> {
   const mode = await detectBackend()
   if (mode === 'remote') {
-    return fetch(`${tableUrl}${query}`, init)
+    const token = getTwitchAuthToken()
+    const headers = new Headers(init?.headers)
+    if (token && !headers.has('Authorization')) {
+      headers.set('Authorization', `Bearer ${token}`)
+    }
+    return fetch(`${tableUrl}${query}`, { ...init, headers })
   }
 
   const engine = getLocalEngine()

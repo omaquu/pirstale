@@ -3,30 +3,30 @@ export const equipment = {
   wings: [
     { id: 'bat', label: 'Lepakonsiivet', image: 'wings', element: 'shadow', attack: 4, shield: 1,
       lore: '”Yön kerhon siivet eivät kanna kohti aurinkoa, vaan suoraan varjojen ytimeen.”' },
-    { id: 'angel', label: 'Enkelinsiivet', image: 'angel-wings', element: 'ice', attack: 1, shield: 5,
+    { id: 'angel', label: 'Enkelinsiivet', image: 'angel-wings', element: 'ice', attack: 1, shield: 5, doubleAttack: 14, rarityFind: 14,
       lore: '”Jokainen höyhen muistaa lupauksen, joka vannottiin ennen tornien sortumista.”' },
   ],
   clothing: [
-    { id: 'hoodie', label: 'Huppari', image: 'clothing', element: 'shadow', attack: 3, shield: 4,
+    { id: 'hoodie', label: 'Huppari', image: 'clothing', element: 'shadow', attack: 3, shield: 4, doubleAttack: 8,
       lore: '”Hopealangoilla ommellut riimut kätkevät kantajansa katseilta — mutta eivät kohtalolta.”' },
-    { id: 'armor', label: 'Haarniska', image: 'armor', element: 'gold', attack: 1, shield: 7,
+    { id: 'armor', label: 'Haarniska', image: 'armor', element: 'gold', attack: 1, shield: 7, shieldGrant: 16,
       lore: '”Valkyyrioiden teräs ei koskaan ruostu; se vain kerää taistelujen arpia kuin mitaleita.”' },
   ],
   ears: [
     { id: 'cat', label: 'Kissankorvat', image: 'ears', element: 'shadow', attack: 4, shield: 1,
       lore: '”Kuuvalossa niistä kuuluu kuiskaus, joka paljastaa vastustajan seuraavan siirron.”' },
-    { id: 'horns', label: 'Sarvet', image: 'horns', element: 'fire', attack: 7, shield: 0,
+    { id: 'horns', label: 'Sarvet', image: 'horns', element: 'fire', attack: 7, shield: 0, doubleAttack: 12,
       lore: '”Tuhkakruunun sirpaleista taotut sarvet hehkuvat sitä kuumempina, mitä lähempänä peto on.”' },
-    { id: 'fox', label: 'Ketunkorvat', image: 'fox-ears', element: 'fire', attack: 3, shield: 4,
-      lore: '”Kitsunen vanha oveluus kuulee askeleet lumenkin alta ennen kuin jälki syntyy.”' },
+    { id: 'fox', label: 'Ketunkorvat', image: 'fox-ears', element: 'fire', attack: 3, shield: 4, lootLuck: 12, rarityFind: 10,
+      lore: '”Kitsunen vanha oveluus kuulee askeleet lumenkin alta — ja haistaa kätketyt aarteet.”' },
   ],
-  tail: [{ id: 'tail', label: 'Ketunhäntä', image: 'tail', element: 'fire', attack: 2, shield: 2,
-    lore: '”Kultasoljella sidottu kipinä, joka syttyy jokaisesta väistöstä.”' }],
+  tail: [{ id: 'tail', label: 'Ketunhäntä', image: 'tail', element: 'fire', attack: 2, shield: 2, lootLuck: 16, rarityFind: 8,
+    lore: '”Kultasoljella sidottu onnenkipinä, joka houkuttelee harvinaisia korttipakkoja.”' }],
   glasses: [
-    { id: 'glasses', label: 'Sinivalolasit', image: 'glasses', element: 'shadow', attack: 3, shield: 3,
-      lore: '”Safiirilinssien läpi näkee loitsut, jotka paljas silmä luulee vain pimeydeksi.”' },
-    { id: 'visor', label: 'Salamavisiiri', image: 'visor', element: 'lightning', attack: 6, shield: 1,
-      lore: '”Yksi salamanisku vangittuna kristalliin — tarpeeksi halkaisemaan minkä tahansa suojan.”' },
+    { id: 'glasses', label: 'Sinivalolasit', image: 'glasses', element: 'water', attack: 3, shield: 3, rarityFind: 15,
+      lore: '”Safiirilinssien läpi näkee syvyyden virtaukset ja piilotetut harvinaisuudet.”' },
+    { id: 'visor', label: 'Salamavisiiri', image: 'visor', element: 'lightning', attack: 6, shield: 1, doubleAttack: 24, lootLuck: 16, rarityFind: 22,
+      lore: '”Yksi salamanisku vangittuna kristalliin — tuplaa iskut ja vetää puoleensa parhaan luutin.”' },
   ],
 }
 
@@ -48,25 +48,28 @@ export const weapons = [
     attack: 7, shield: 4, vitality: 10, speed: 0, critical: 0, heal: 0,
     lore: '”Rubiinisirppi jättää ilmaan punaisen kaaren, joka sammuu vasta taistelun päätyttyä.”' },
   { id: 'shield', label: 'Riimukilpi', image: 'shield', role: 'Tankki', element: 'gold',
-    attack: 4, shield: 11, vitality: 34, speed: -1, critical: 0, heal: 0,
-    lore: '”Se, joka nostaa tämän kilven, vetää petojen vihan puoleensa ja pitää liittolaiset pystyssä.”' },
+    attack: 4, shield: 11, vitality: 34, speed: -1, critical: 0, heal: 0, shieldGrant: 14,
+    lore: '”Se, joka nostaa tämän kilven ja miekan, vetää petojen vihan puoleensa ja suojaa joukkuetta.”' },
   { id: 'bow', label: 'Ketunjousi', image: 'bow', role: 'Jousiampuja', element: 'lightning',
-    attack: 5, shield: 0, vitality: 0, speed: 5, critical: 20, heal: 0,
+    attack: 5, shield: 0, vitality: 0, speed: 5, critical: 20, heal: 0, doubleAttack: 10,
     lore: '”Jänne laulaa vain kerran — se riittää löytämään raon paksummankin haarniskan välistä.”' },
   { id: 'wand', label: 'Varjosauva', image: 'wand', role: 'Taikuri', element: 'shadow',
-    attack: 9, shield: 0, vitality: 0, speed: 2, critical: 5, heal: 0,
+    attack: 9, shield: 0, vitality: 0, speed: 2, critical: 5, heal: 0, doubleAttack: 12,
     lore: '”Kärjen ametisti sykkii samaa tahtia kiellettyjen loitsujen kanssa.”' },
   { id: 'relic', label: 'Aamunkajo', image: 'relic', role: 'Parantaja', element: 'gold',
-    attack: 2, shield: 3, vitality: 8, speed: 0, critical: 0, heal: 14,
+    attack: 2, shield: 3, vitality: 8, speed: 0, critical: 0, heal: 14, lootLuck: 12, rarityFind: 10,
     lore: '”Yksi säde tästä reliikistä kääntää varman tappion uudeksi aluksi.”' },
+  { id: 'trident', label: 'Aaltokeihäs', image: 'blade', role: 'Lähitaistelija', element: 'water',
+    attack: 8, shield: 3, vitality: 12, speed: 2, critical: 6, heal: 0, doubleAttack: 15,
+    lore: '”Syvyyden aalloista taottu kolmikärki — sammuttaa liekit ja iskee tuplavoimalla.”' },
 ]
 
 export const collection = slots.flatMap((slot) => equipment[slot].map((item) => ({ ...item, slot })))
 export const weaponCards = weapons.map((item) => ({ ...item, slot: /** @type {const} */ ('weapon') }))
 export const allConsumables = [...collection, ...weaponCards]
 export const starterCollection = ['bat', 'hoodie', 'cat', 'glasses']
-export const starterWeapons = ['blade', 'shield', 'bow', 'wand', 'relic']
-export const rarity = (id) => id === 'visor' ? 'unique' : ['angel', 'armor'].includes(id) ? 'legendary' : 'regular'
+export const starterWeapons = ['blade', 'shield', 'bow', 'wand', 'relic', 'trident']
+export const rarity = (id) => id === 'visor' ? 'unique' : ['angel', 'armor', 'relic'].includes(id) ? 'legendary' : 'regular'
 
 const ITEM_TIER_MAP = {
   bat: { tier: 'uncommon', label: 'Uncommon', color: '#5ce08d' },
@@ -80,6 +83,7 @@ const ITEM_TIER_MAP = {
   hoodie: { tier: 'epic', label: 'Epic', color: '#c77dff' },
   horns: { tier: 'epic', label: 'Epic', color: '#c77dff' },
   wand: { tier: 'epic', label: 'Epic', color: '#c77dff' },
+  trident: { tier: 'epic', label: 'Epic', color: '#c77dff' },
   angel: { tier: 'legendary', label: 'Legendary', color: '#f2c15a' },
   armor: { tier: 'legendary', label: 'Legendary', color: '#f2c15a' },
   relic: { tier: 'legendary', label: 'Legendary', color: '#f2c15a' },
@@ -152,11 +156,19 @@ export function cardStats(draft) {
   const syn = roleSynergyBonus(draft.hero, weapon?.role ?? '')
   let attack = 10 + mods.attack + syn.attack + (weapon?.attack ?? 0)
   let shield = 3 + mods.shield + syn.shield + (weapon?.shield ?? 0)
+  let doubleAttack = (mods.doubleAttack ?? 0) + (weapon?.doubleAttack ?? 0)
+  let lootLuck = (mods.lootLuck ?? 0) + (weapon?.lootLuck ?? 0)
+  let rarityFind = (mods.rarityFind ?? 0) + (weapon?.rarityFind ?? 0)
+  let startShield = weapon?.shieldGrant ?? 0
   for (const slot of slots) {
     const item = equipment[slot].find((item) => item.id === draft.parts[slot])
     if (!item) continue
     attack += item.attack
     shield += item.shield
+    doubleAttack += item.doubleAttack ?? 0
+    lootLuck += item.lootLuck ?? 0
+    rarityFind += item.rarityFind ?? 0
+    startShield += item.shieldGrant ?? 0
     const strength = item.element === 'shadow' ? 1 : 4
     affinity.set(item.element, (affinity.get(item.element) ?? 0) + strength)
   }
@@ -172,6 +184,10 @@ export function cardStats(draft) {
     speed: Math.max(2, 7 + mods.speed + syn.speed + (weapon?.speed ?? 0) - (draft.parts.clothing === 'armor' ? 2 : 0)),
     critical: 5 + mods.critical + syn.critical + (weapon?.critical ?? 0) + (draft.parts.glasses === 'visor' ? 5 : 0),
     heal: mods.heal + syn.heal + (weapon?.heal ?? 0),
+    doubleAttack: Math.min(75, doubleAttack),
+    lootLuck,
+    rarityFind,
+    startShield,
   }
 }
 

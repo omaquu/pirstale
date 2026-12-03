@@ -2,6 +2,7 @@ import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import { Color, Group, type PointLight } from 'three'
 import type { BossKind } from '../cards/card'
+import { cardTransform } from './formation'
 import { drawTexture, tableInlay } from './textures'
 
 const tableWidth = 0.86
@@ -42,6 +43,28 @@ const themes = {
     slotFill: '#1c0f0e',
     slotRim: '#ff963c',
   },
+  angler: {
+    neon: new Color('#2ce6ff').multiplyScalar(2.2),
+    secondary: new Color('#6ef8ff').multiplyScalar(2.4),
+    bandDark: '#0b1826',
+    bandMid: '#13283d',
+    bandMetal: '#2d5878',
+    topTint: '#c6eef8',
+    ringLine: '#38ecff',
+    slotFill: '#071a26',
+    slotRim: '#48f0ff',
+  },
+  wasp: {
+    neon: new Color('#ffd438').multiplyScalar(2.2),
+    secondary: new Color('#94f034').multiplyScalar(2.4),
+    bandDark: '#19140a',
+    bandMid: '#2e2410',
+    bandMetal: '#755c22',
+    topTint: '#f2e6c2',
+    ringLine: '#ffd844',
+    slotFill: '#1b1608',
+    slotRim: '#ffe052',
+  },
 } as const
 
 function TableBand({
@@ -65,12 +88,26 @@ function TableBand({
   )
 }
 
-function CardSlotPad({ x, z, fill, rim }: { x: number; z: number; fill: string; rim: string }) {
-  const w = 0.86
-  const h = 1.22
-  const t = 0.026
+function CardSlotPad({
+  x,
+  z,
+  rotZ = 0,
+  scale = 1,
+  fill,
+  rim,
+}: {
+  x: number
+  z: number
+  rotZ?: number
+  scale?: number
+  fill: string
+  rim: string
+}) {
+  const w = 0.86 * scale
+  const h = 1.22 * scale
+  const t = 0.024
   return (
-    <group position={[x, 0.022, z]} rotation-x={-Math.PI / 2}>
+    <group position={[x, 0.022, z]} rotation={[-Math.PI / 2, 0, rotZ]}>
       <mesh>
         <planeGeometry args={[w, h]} />
         <meshBasicMaterial color={fill} transparent opacity={0.56} depthWrite={false} />
@@ -104,116 +141,131 @@ function BrazierLamp({ x, z, reducedMotion }: { x: number; z: number; reducedMot
   useFrame(({ clock }) => {
     const t = clock.elapsedTime + x * 0.7
     if (flame.current && !reducedMotion) {
-      const flicker = Math.sin(t * 13.4) * 0.14 + Math.sin(t * 23.1) * 0.07
+      const flicker = Math.sin(t * 11.4) * 0.12 + Math.sin(t * 19.1) * 0.06
       flame.current.scale.set(
-        1 + Math.sin(t * 11.2) * 0.12,
-        1 + flicker + 0.08,
-        1 + Math.cos(t * 9.8) * 0.12,
+        1 + Math.sin(t * 9.2) * 0.10,
+        1 + flicker + 0.06,
+        1 + Math.cos(t * 8.8) * 0.10,
       )
-      flame.current.rotation.y = t * 1.9
-      flame.current.rotation.z = Math.sin(t * 8.4) * 0.10
+      flame.current.rotation.y = t * 1.4
+      flame.current.rotation.z = Math.sin(t * 7.2) * 0.08
     }
     if (sparkA.current && sparkB.current && !reducedMotion) {
-      const p1 = (t * 0.75) % 1
-      const p2 = (t * 0.75 + 0.5) % 1
-      sparkA.current.position.set(Math.sin(t * 4.5) * 0.09, 0.62 + p1 * 0.48, Math.cos(t * 3.8) * 0.09)
-      sparkA.current.scale.setScalar(Math.max(0.01, (1 - p1) * 1.1))
-      sparkB.current.position.set(Math.cos(t * 4.1) * 0.10, 0.60 + p2 * 0.44, Math.sin(t * 5.2) * 0.08)
-      sparkB.current.scale.setScalar(Math.max(0.01, (1 - p2) * 0.95))
+      const p1 = (t * 0.62) % 1
+      const p2 = (t * 0.62 + 0.5) % 1
+      sparkA.current.position.set(Math.sin(t * 4.1) * 0.09, 0.86 + p1 * 0.45, Math.cos(t * 3.5) * 0.09)
+      sparkA.current.scale.setScalar(Math.max(0.01, (1 - p1) * 1.0))
+      sparkB.current.position.set(Math.cos(t * 3.8) * 0.10, 0.84 + p2 * 0.42, Math.sin(t * 4.6) * 0.08)
+      sparkB.current.scale.setScalar(Math.max(0.01, (1 - p2) * 0.88))
     }
     if (lightRef.current) {
       const pulse = reducedMotion
         ? 0
-        : Math.sin(t * 12.6) * 0.65 + Math.sin(t * 21.3) * 0.35 + Math.cos(t * 7.1) * 0.25
-      lightRef.current.intensity = 4.6 + pulse
+        : Math.sin(t * 10.6) * 0.55 + Math.sin(t * 17.3) * 0.28 + Math.cos(t * 6.4) * 0.20
+      lightRef.current.intensity = 5.4 + pulse
       lightRef.current.position.set(
-        Math.sin(t * 8.2) * 0.03,
-        0.92 + Math.sin(t * 14.0) * 0.025,
-        Math.cos(t * 7.4) * 0.03,
+        Math.sin(t * 7.2) * 0.025,
+        1.14 + Math.sin(t * 12.0) * 0.02,
+        Math.cos(t * 6.4) * 0.025,
       )
     }
   })
 
   return (
     <group position={[x, 0.02, z]}>
-      {/* Dynamic flickering warm torch light illuminating the billiard felt & nearby heroes/boss! */}
-      <pointLight ref={lightRef} position={[0, 0.92, 0]} color="#ff9234" intensity={4.6} distance={7.2} decay={1.65} />
+      {/* Dynamic flickering warm lantern light illuminating the billiard felt & arena! */}
+      <pointLight ref={lightRef} position={[0, 1.14, 0]} color="#ff9e42" intensity={5.4} distance={8.5} decay={1.55} />
 
-      {/* Sculpted stepped iron & antique-brass Gothic torch pedestal */}
-      <mesh position-y={0.04}>
-        <cylinderGeometry args={[0.24, 0.29, 0.08, 8]} />
-        <meshStandardMaterial color="#191f2b" metalness={0.55} roughness={0.52} />
+      {/* Grounded contact shadow beneath the standing iron lantern */}
+      <mesh position-y={0.004} rotation-x={-Math.PI / 2}>
+        <circleGeometry args={[0.36, 12]} />
+        <meshBasicMaterial color="#05030a" transparent opacity={0.58} depthWrite={false} />
       </mesh>
-      <mesh position-y={0.11}>
-        <cylinderGeometry args={[0.15, 0.22, 0.07, 8]} />
-        <meshStandardMaterial color="#7d5c32" metalness={0.72} roughness={0.34} />
+
+      {/* Stepped gothic iron & gilded-bronze plinth */}
+      <mesh position-y={0.05} castShadow>
+        <cylinderGeometry args={[0.25, 0.31, 0.10, 8]} />
+        <meshStandardMaterial color="#181d28" metalness={0.58} roughness={0.48} />
       </mesh>
-      {/* Fluted wrought-iron torch shaft */}
-      <mesh position-y={0.28}>
-        <cylinderGeometry args={[0.075, 0.11, 0.30, 8]} />
-        <meshStandardMaterial color="#232c3b" metalness={0.52} roughness={0.58} />
+      <mesh position-y={0.13} castShadow>
+        <cylinderGeometry args={[0.16, 0.23, 0.07, 8]} />
+        <meshStandardMaterial color="#967038" metalness={0.78} roughness={0.30} />
       </mesh>
-      {/* Brass decorative collar ring */}
-      <mesh position-y={0.41} rotation-x={Math.PI / 2}>
-        <torusGeometry args={[0.105, 0.022, 6, 12]} />
-        <meshStandardMaterial color="#c89445" metalness={0.78} roughness={0.28} />
+      {/* Tall fluted wrought-iron lantern pillar */}
+      <mesh position-y={0.38} castShadow>
+        <cylinderGeometry args={[0.068, 0.105, 0.44, 8]} />
+        <meshStandardMaterial color="#202838" metalness={0.56} roughness={0.52} />
       </mesh>
-      {/* Flared wrought-iron brazier fire-bowl + 4 curved gothic iron ribs */}
-      <mesh position-y={0.49}>
-        <cylinderGeometry args={[0.25, 0.11, 0.15, 8]} />
-        <meshStandardMaterial color="#1e2532" metalness={0.62} roughness={0.46} />
+      {/* Ornate gold collar & flared ember chalice */}
+      <mesh position-y={0.58} rotation-x={Math.PI / 2}>
+        <torusGeometry args={[0.11, 0.022, 6, 12]} />
+        <meshStandardMaterial color="#d4a048" metalness={0.82} roughness={0.26} />
       </mesh>
-      <mesh position-y={0.565} rotation-x={Math.PI / 2}>
-        <torusGeometry args={[0.245, 0.018, 6, 12]} />
-        <meshStandardMaterial color="#b37f38" metalness={0.76} roughness={0.30} />
+      <mesh position-y={0.67} castShadow>
+        <cylinderGeometry args={[0.24, 0.10, 0.16, 8]} />
+        <meshStandardMaterial color="#1c2331" metalness={0.65} roughness={0.42} />
       </mesh>
+      <mesh position-y={0.75} rotation-x={Math.PI / 2}>
+        <torusGeometry args={[0.235, 0.018, 6, 12]} />
+        <meshStandardMaterial color="#c99640" metalness={0.80} roughness={0.28} />
+      </mesh>
+      {/* Gothic iron lantern cage bars + arched crown cap */}
       {[0, 1, 2, 3].map((idx) => {
         const a = (idx / 4) * Math.PI * 2 + Math.PI / 4
         return (
           <mesh
             key={idx}
-            position={[Math.cos(a) * 0.21, 0.57, Math.sin(a) * 0.21]}
-            rotation={[Math.sin(a) * 0.22, 0, -Math.cos(a) * 0.22]}
+            position={[Math.cos(a) * 0.20, 0.94, Math.sin(a) * 0.20]}
+            rotation={[Math.sin(a) * 0.08, 0, -Math.cos(a) * 0.08]}
           >
-            <boxGeometry args={[0.028, 0.19, 0.028]} />
-            <meshStandardMaterial color="#283142" metalness={0.65} roughness={0.42} />
+            <boxGeometry args={[0.024, 0.38, 0.024]} />
+            <meshStandardMaterial color="#2a3346" metalness={0.68} roughness={0.38} />
           </mesh>
         )
       })}
-      {/* Glowing ember coal bed */}
-      <mesh position-y={0.568} rotation-x={-Math.PI / 2}>
-        <circleGeometry args={[0.215, 10]} />
-        <meshBasicMaterial color="#ff5a14" toneMapped={false} />
+      {/* Lantern roof finial cap */}
+      <mesh position-y={1.15}>
+        <coneGeometry args={[0.24, 0.15, 8]} />
+        <meshStandardMaterial color="#1d2432" metalness={0.68} roughness={0.40} />
       </mesh>
-      {/* Multi-layered dancing flame plumes */}
-      <group ref={flame} position-y={0.68}>
-        <mesh scale={[0.16, 0.34, 0.16]}>
-          <coneGeometry args={[1, 1.45, 6]} />
+      <mesh position-y={1.24}>
+        <sphereGeometry args={[0.04, 6, 5]} />
+        <meshStandardMaterial color="#e0ad52" metalness={0.84} roughness={0.24} />
+      </mesh>
+      {/* Glowing ember core & warm frosted amber lantern glow */}
+      <mesh position-y={0.755} rotation-x={-Math.PI / 2}>
+        <circleGeometry args={[0.20, 10]} />
+        <meshBasicMaterial color="#ff5e18" toneMapped={false} />
+      </mesh>
+      <mesh position-y={0.93}>
+        <cylinderGeometry args={[0.16, 0.16, 0.30, 8, 1, true]} />
+        <meshBasicMaterial color="#ffb44c" transparent opacity={0.22} toneMapped={false} depthWrite={false} />
+      </mesh>
+      {/* Multi-layered dancing flame plumes inside lantern */}
+      <group ref={flame} position-y={0.87}>
+        <mesh scale={[0.13, 0.28, 0.13]}>
+          <coneGeometry args={[1, 1.35, 6]} />
           <meshBasicMaterial color="#ff6a18" toneMapped={false} />
         </mesh>
-        <mesh position={[0.04, -0.02, 0.02]} rotation-z={-0.18} scale={[0.11, 0.26, 0.11]}>
-          <coneGeometry args={[1, 1.35, 5]} />
-          <meshBasicMaterial color="#ff9e2c" toneMapped={false} />
-        </mesh>
-        <mesh position={[-0.04, -0.03, -0.02]} rotation-z={0.16} scale={[0.10, 0.24, 0.10]}>
-          <coneGeometry args={[1, 1.3, 5]} />
-          <meshBasicMaterial color="#ffae34" toneMapped={false} />
-        </mesh>
-        <mesh position-y={-0.05} scale={[0.085, 0.20, 0.085]}>
+        <mesh position={[0.03, -0.02, 0.02]} rotation-z={-0.14} scale={[0.09, 0.21, 0.09]}>
           <coneGeometry args={[1, 1.25, 5]} />
-          <meshBasicMaterial color="#fff3b0" toneMapped={false} />
+          <meshBasicMaterial color="#ffaa32" toneMapped={false} />
+        </mesh>
+        <mesh position-y={-0.04} scale={[0.068, 0.16, 0.068]}>
+          <coneGeometry args={[1, 1.2, 5]} />
+          <meshBasicMaterial color="#fff4b8" toneMapped={false} />
         </mesh>
       </group>
       {/* Rising ember sparks */}
-      <group ref={sparkA} position={[0, 0.85, 0]}>
+      <group ref={sparkA} position={[0, 0.96, 0]}>
         <mesh>
-          <boxGeometry args={[0.026, 0.026, 0.026]} />
+          <boxGeometry args={[0.024, 0.024, 0.024]} />
           <meshBasicMaterial color="#ffd966" toneMapped={false} />
         </mesh>
       </group>
-      <group ref={sparkB} position={[0, 0.96, 0]}>
+      <group ref={sparkB} position={[0, 1.05, 0]}>
         <mesh>
-          <boxGeometry args={[0.022, 0.022, 0.022]} />
+          <boxGeometry args={[0.020, 0.020, 0.020]} />
           <meshBasicMaterial color="#ff8c2c" toneMapped={false} />
         </mesh>
       </group>
@@ -277,17 +329,24 @@ function drawBilliardFeltTexture(bossId: BossKind) {
     // Rich casino/billiard baize felt gradient tailored to each arena
     const grad = ctx.createRadialGradient(512, 470, 90, 512, 512, 620)
     if (bossId === 'warden') {
-      // Classic deep emerald-teal tournament billiard cloth!
       grad.addColorStop(0, '#1c5347')
       grad.addColorStop(0.58, '#133a33')
       grad.addColorStop(1, '#0b221e')
     } else if (bossId === 'ember') {
-      // Deep velvet crimson-obsidian felt cloth
       grad.addColorStop(0, '#4a1c1f')
       grad.addColorStop(0.58, '#2d1115')
       grad.addColorStop(1, '#16080b')
+    } else if (bossId === 'angler') {
+      // Deep oceanic abyssal billiard felt cloth
+      grad.addColorStop(0, '#0f445c')
+      grad.addColorStop(0.58, '#092c40')
+      grad.addColorStop(1, '#051724')
+    } else if (bossId === 'wasp') {
+      // Warm obsidian-olive honeycomb velvet felt cloth
+      grad.addColorStop(0, '#3e3516')
+      grad.addColorStop(0.58, '#26200d')
+      grad.addColorStop(1, '#141106')
     } else {
-      // Midnight royal indigo-violet billiard felt cloth
       grad.addColorStop(0, '#2c2252')
       grad.addColorStop(0.58, '#1c1538')
       grad.addColorStop(1, '#0e0a1f')
@@ -305,24 +364,24 @@ function drawBilliardFeltTexture(bossId: BossKind) {
         let h = Math.imul(x + 374761, 668265263) ^ Math.imul(y + 127412, 374761393)
         h = Math.imul(h ^ (h >>> 13), 1274126177)
         const n = ((h ^ (h >>> 16)) >>> 0) / 4294967296
-        // Fine 45-degree twill textile weave + perpendicular cross-thread
-        const twill = Math.sin((x + y) * 1.15) * 4.5 + Math.sin((x - y) * 0.9) * 2.5
-        const nap = (n - 0.5) * 18 + twill
+        // Fine 45-degree billiard baize twill weave + perpendicular wool cross-thread (clearly readable cloth texture!)
+        const twill = Math.sin((x + y) * 0.78) * 9.5 + Math.sin((x - y) * 0.72) * 5.2
+        const nap = (n - 0.5) * 26 + twill
         d[i] = Math.max(0, Math.min(255, d[i] + nap))
-        d[i + 1] = Math.max(0, Math.min(255, d[i + 1] + nap * 1.05))
-        d[i + 2] = Math.max(0, Math.min(255, d[i + 2] + nap * 0.96))
+        d[i + 1] = Math.max(0, Math.min(255, d[i + 1] + nap * 1.06))
+        d[i + 2] = Math.max(0, Math.min(255, d[i + 2] + nap * 0.95))
       }
     }
     ctx.putImageData(img, 0, 0)
 
-    // Subtle wool micro-fibers brushed across the felt surface
-    ctx.lineWidth = 0.7
-    for (let i = 0; i < 1800; i++) {
+    // Visible tactile wool micro-fibers & subtle felt nap streaks across the baize surface
+    ctx.lineWidth = 0.85
+    for (let i = 0; i < 2800; i++) {
       const fx = ((i * 397) % 1024)
       const fy = ((i * 613) % 1024)
       const ang = ((i * 73) % 360) * (Math.PI / 180)
-      const len = 3 + (i % 6)
-      ctx.strokeStyle = i % 3 === 0 ? 'rgba(255,255,255,0.032)' : 'rgba(0,0,0,0.048)'
+      const len = 4 + (i % 7)
+      ctx.strokeStyle = i % 3 === 0 ? 'rgba(255,255,255,0.055)' : 'rgba(0,0,0,0.075)'
       ctx.beginPath()
       ctx.moveTo(fx, fy)
       ctx.lineTo(fx + Math.cos(ang) * len, fy + Math.sin(ang) * len)
@@ -338,10 +397,19 @@ function drawBilliardFeltTexture(bossId: BossKind) {
   })
 }
 
-export function RitualTable({ bossId = 'warden', reducedMotion }: { bossId?: BossKind; reducedMotion: boolean }) {
-  const theme = themes[bossId]
+export function RitualTable({
+  bossId = 'warden',
+  slotCount = 5,
+  reducedMotion,
+}: {
+  bossId?: BossKind
+  slotCount?: number
+  reducedMotion: boolean
+}) {
+  const theme = themes[bossId] ?? themes.warden
   const inlay = useMemo(() => tableInlay(bossId), [bossId])
   const top = useMemo(() => drawBilliardFeltTexture(bossId), [bossId])
+  const padCount = Math.max(5, Math.min(10, slotCount))
 
   useEffect(
     () => () => {
@@ -363,10 +431,10 @@ export function RitualTable({ bossId = 'warden', reducedMotion }: { bossId?: Bos
       </mesh>
       {/* Cushioned wooden/dark-metal billiard rail lip */}
       <TableBand y={-0.035} upper={4.33} lower={4.20} thickness={0.095} color={theme.bandMid} />
-      {/* Matte woven billiard felt tabletop surface responding to dynamic torch point lights! */}
-      <mesh position-y={0.007} rotation={[-Math.PI / 2, 0, 0]} scale={[tableWidth, tableLength, 1]}>
+      {/* Matte woven billiard felt tabletop surface responding to dynamic lights & catching real proxy shadows! */}
+      <mesh position-y={0.007} rotation={[-Math.PI / 2, 0, 0]} scale={[tableWidth, tableLength, 1]} receiveShadow>
         <circleGeometry args={[4.19, tableSegments]} />
-        <meshStandardMaterial color={theme.topTint} map={top} metalness={0.04} roughness={0.93} />
+        <meshStandardMaterial color={theme.topTint} map={top} metalness={0.02} roughness={0.96} />
       </mesh>
       <mesh position-y={0.012} rotation={[-Math.PI / 2, 0, 0]} scale={[tableWidth, tableLength, 1]}>
         <ringGeometry args={[4.09, 4.13, tableSegments]} />
@@ -376,25 +444,35 @@ export function RitualTable({ bossId = 'warden', reducedMotion }: { bossId?: Bos
         <planeGeometry args={[4.6, 5.6]} />
         <meshBasicMaterial map={inlay} transparent depthWrite={false} opacity={0.82} />
       </mesh>
-      {[-2, -1, 0, 1, 2].map((slot) => (
-        <CardSlotPad
-          key={slot}
-          x={slot * 0.95}
-          z={2.95 - Math.abs(slot / 2) * 0.14}
-          fill={theme.slotFill}
-          rim={theme.slotRim}
-        />
-      ))}
+      {/* Dedicated Shadow Catcher disc flush over felt + inlay so heroes & bosses cast crisp directional shadows! */}
+      <mesh position-y={0.023} rotation={[-Math.PI / 2, 0, 0]} scale={[tableWidth, tableLength, 1]} receiveShadow renderOrder={6}>
+        <circleGeometry args={[4.15, tableSegments]} />
+        <shadowMaterial transparent opacity={0.46} depthWrite={false} />
+      </mesh>
+      {Array.from({ length: padCount }, (_, idx) => {
+        const tf = cardTransform(idx, padCount)
+        const padScale = padCount > 5 ? 0.78 : 0.96
+        return (
+          <CardSlotPad
+            key={`${padCount}-${idx}`}
+            x={tf.position[0]}
+            z={tf.position[2]}
+            rotZ={tf.rotation[2]}
+            scale={padScale}
+            fill={theme.slotFill}
+            rim={theme.slotRim}
+          />
+        )
+      })}
+      {/* Exactly 2 ornate flanking arena lights (1 left, 1 right) illuminating the felt tabletop! */}
       {[-1, 1].map((side) =>
-        bossId === 'warden' || bossId === 'ember' ? (
+        bossId === 'warden' || bossId === 'ember' || bossId === 'wasp' ? (
           <group key={side}>
-            <BrazierLamp x={side * 2.86} z={-0.45} reducedMotion={reducedMotion} />
-            <BrazierLamp x={side * 2.95} z={1.45} reducedMotion={reducedMotion} />
+            <BrazierLamp x={side * 3.02} z={-0.72} reducedMotion={reducedMotion} />
           </group>
         ) : (
           <group key={side}>
-            <CrystalLamp x={side * 2.86} z={-0.45} reducedMotion={reducedMotion} />
-            <CrystalLamp x={side * 2.95} z={1.45} reducedMotion={reducedMotion} />
+            <CrystalLamp x={side * 3.02} z={-0.72} reducedMotion={reducedMotion} />
           </group>
         ),
       )}

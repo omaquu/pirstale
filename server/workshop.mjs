@@ -63,6 +63,9 @@ export function createWorkshopHandler() {
     async setAttendance(key, ts) {
       attendance.set(key, ts)
     },
+    async listProfiles() {
+      return [...ledger.entries()].map(([id, value]) => ({ id, ...value }))
+    },
   }
 
   const engine = createWorkshopEngine({
@@ -79,7 +82,7 @@ export function createWorkshopHandler() {
     if (req.url?.split('?')[0] !== '/api/workshop/table') return next()
     const query = new URLSearchParams(req.url.split('?')[1])
 
-    if (req.method === 'GET' && !query.has('profile') && !query.has('snapshot')) {
+    if (req.method === 'GET' && !query.has('profile') && !query.has('snapshot') && !query.has('admin')) {
       const pub = await engine.getPublicState()
       res.writeHead(200, {
         'Content-Type': 'text/event-stream',

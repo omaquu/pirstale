@@ -8,8 +8,67 @@ function corsHeaders(request: Request): Record<string, string> {
   return {
     'Access-Control-Allow-Origin': origin,
     'Access-Control-Allow-Methods': 'GET, POST, PUT, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
     Vary: 'Origin',
+  }
+}
+
+type TwitchJwtClaims = {
+  user_id?: string
+  opaque_user_id?: string
+  channel_id?: string
+  role?: string
+  exp?: number
+}
+
+function base64UrlToBytes(input: string): Uint8Array {
+  const b64 = input.replace(/-/g, '+').replace(/_/g, '/')
+  const padded = b64 + '='.repeat((4 - (b64.length % 4)) % 4)
+  const raw = atob(padded)
+  const bytes = new Uint8Array(raw.length)
+  for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i)
+  return bytes
+}
+
+async function twitchIdToUuid(rawId: string): Promise<string> {
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`pirstale-twitch:${rawId}`)))
+  hash[6] = (hash[6] & 0x0f) | 0x50
+  hash[8] = (hash[8] & 0x3f) | 0x80
+  const hex = Array.from(hash.slice(0, 16), (b) => b.toString(16).padStart(2, '0')).join('')
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`
+}
+
+async function verifyTwitchJwt(
+  authHeader: string | null,
+  secretBase64?: string,
+): Promise<{ profileId: string; role: string; channelId: string } | null> {
+  if (!authHeader || !secretBase64) return null
+  const match = /^Bearer\s+([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/.exec(authHeader.trim())
+  if (!match) return null
+  const [headerB64, payloadB64, sigB64] = match[1].split('.')
+  try {
+    const secretRaw = atob(secretBase64.trim())
+    const secretBytes = new Uint8Array(secretRaw.length)
+    for (let i = 0; i < secretRaw.length; i++) secretBytes[i] = secretRaw.charCodeAt(i)
+    const key = await crypto.subtle.importKey('raw', secretBytes, { name: 'HMAC', hash: 'SHA-256' }, false, ['verify'])
+    const valid = await crypto.subtle.verify(
+      'HMAC',
+      key,
+      base64UrlToBytes(sigB64),
+      new TextEncoder().encode(`${headerB64}.${payloadB64}`),
+    )
+    if (!valid) return null
+    const claims = JSON.parse(new TextDecoder().decode(base64UrlToBytes(payloadB64))) as TwitchJwtClaims
+    if (typeof claims.exp === 'number' && claims.exp * 1000 <= Date.now()) return null
+    const rawUser = claims.user_id || claims.opaque_user_id
+    if (!rawUser) return null
+    return {
+      profileId: await twitchIdToUuid(rawUser),
+      role: claims.role ?? 'viewer',
+      channelId: claims.channel_id ?? '',
+    }
+  } catch {
+    return null
   }
 }
 
@@ -56,6 +115,12 @@ function createD1Storage(db: D1Database) {
         )
         .bind(key, ts)
         .run()
+    },
+    async listProfiles() {
+      const rows = await db
+        .prepare('SELECT id, data FROM profiles ORDER BY updated_at DESC LIMIT 200')
+        .all<{ id: string; data: string }>()
+      return (rows.results ?? []).map((row) => ({ id: row.id, ...JSON.parse(row.data) }))
     },
   }
 }
@@ -121,13 +186,36 @@ export default {
     }
 
     try {
+      const authHeader = request.headers.get('Authorization')
+      const twitchAuth = await verifyTwitchJwt(authHeader, env.TWITCH_EXT_SECRET)
+      if (authHeader && env.TWITCH_EXT_SECRET && !twitchAuth) {
+        return new Response(JSON.stringify({ error: 'invalid_twitch_jwt' }), {
+          status: 401,
+          headers: { ...cors, 'Content-Type': 'application/json; charset=utf-8' },
+        })
+      }
+      if (twitchAuth && url.searchParams.has('admin') && twitchAuth.role !== 'broadcaster' && twitchAuth.role !== 'moderator') {
+        return new Response(JSON.stringify({ error: 'broadcaster_only' }), {
+          status: 403,
+          headers: { ...cors, 'Content-Type': 'application/json; charset=utf-8' },
+        })
+      }
+
+      const query = new URLSearchParams(url.searchParams)
+      if (twitchAuth) {
+        if (query.has('profile')) query.set('profile', twitchAuth.profileId)
+        if (input && typeof input === 'object' && !Array.isArray(input) && 'profile' in (input as Record<string, unknown>)) {
+          input = { ...(input as Record<string, unknown>), profile: twitchAuth.profileId }
+        }
+      }
+
       const engine = createWorkshopEngine({
         storage: createD1Storage(env.DB),
       })
 
-      // For EventSource requests without ?snapshot=1 or ?profile=, emit a valid single-event SSE payload
+      // For EventSource requests without ?snapshot=1, ?profile=, or ?admin=1, emit a valid single-event SSE payload
       // with a short retry so browsers cleanly stay in sync without holding open Worker isolates.
-      if (request.method === 'GET' && !url.searchParams.has('profile') && !url.searchParams.has('snapshot')) {
+      if (request.method === 'GET' && !query.has('profile') && !query.has('snapshot') && !query.has('admin')) {
         const pub = await engine.getPublicState()
         const body = `retry: 1200\ndata: ${JSON.stringify(pub)}\n\n`
         return new Response(body, {
@@ -142,7 +230,7 @@ export default {
 
       const result = await engine.handleRequest({
         method: request.method,
-        query: url.searchParams,
+        query,
         input,
       })
 

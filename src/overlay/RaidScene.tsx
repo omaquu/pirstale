@@ -1,20 +1,22 @@
 import { Html, OrthographicCamera } from '@react-three/drei'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { EffectComposer } from '@react-three/postprocessing'
-import { Suspense, useLayoutEffect, useRef, type RefObject } from 'react'
-import { HalfFloatType, type OrthographicCamera as Camera } from 'three'
-import type { BossKind, Card, Draft, PracticeHit } from '../cards/card'
+import { Suspense, useLayoutEffect, useMemo, useRef, type RefObject } from 'react'
+import { HalfFloatType, MathUtils, type OrthographicCamera as Camera } from 'three'
+import type { BossKind, Card, ChestDrop, Draft, PackReveal, PracticeHit } from '../cards/card'
 import { DamageNumber } from '../cards/DamageNumber'
+import { BossFloorGauge } from './BossFloorGauge'
 import { getDevRenderSettings } from './devRenderSettings'
-import { actorTransform, BOSS_POS, bossTargetPos, CAMERA_POS, CAMERA_TARGET, cardTransform } from './formation'
+import { FlyingLootPacks } from './FlyingLootPacks'
+import { actorTransform, bossTargetPos, CAMERA_POS, CAMERA_TARGET, cardTransform } from './formation'
 import { HologramCard } from './HologramCard'
 import { InkActors, type ActorSlot } from './InkActors'
 import { OverlayBloom } from './OverlayBloom'
-import { PatchPixelFx } from './PatchPixelFx'
 import { PixelStrike } from './PixelStrike'
 import { RaidPack } from './RaidPack'
 import { RitualTable } from './RitualTable'
-import type { PackReveal } from '../cards/card'
+import { ActorShadowProxies, DynamicShadowLight } from './ShadowProxies'
+import { SplatFxList } from './SplatFx'
 import type { PatchFxSpec } from '../cards/skillEffects'
 
 export type TableCardSlot = {
@@ -23,6 +25,7 @@ export type TableCardSlot = {
   draft: Draft
   hp: number
   maxHp: number
+  shieldHp?: number
   ult: number
   wear: number
   faceDown?: boolean
@@ -32,7 +35,9 @@ export type TableCardSlot = {
   stunned?: boolean
   knockedDown?: boolean
   webbed?: boolean
+  poisoned?: boolean
   guarded?: boolean
+  buffs?: { atk?: boolean; shield?: boolean; crit?: boolean; doubleAtk?: boolean; loot?: boolean }
   activeTurn?: boolean
   fallen?: boolean
   keepVisible?: boolean
@@ -74,11 +79,26 @@ const CAM_RADIUS = Math.hypot(CAM_DX, CAM_DY, CAM_DZ)
 const CAM_BASE_YAW = Math.atan2(CAM_DX, CAM_DZ)
 const CAM_BASE_PITCH = Math.asin(CAM_DY / CAM_RADIUS)
 
-function StageCamera({ shakeAt = -Infinity, reducedMotion }: { shakeAt?: number; reducedMotion: boolean }) {
+function StageCamera({
+  shakeAt = -Infinity,
+  focusX = 0,
+  focusZ = 0,
+  focusIntensity = 0,
+  reducedMotion,
+}: {
+  shakeAt?: number
+  focusX?: number
+  focusZ?: number
+  focusIntensity?: number
+  reducedMotion: boolean
+}) {
   const camera = useRef<Camera>(null)
   const { width, height } = useThree((state) => state.size)
   const cineClock = useRef(0)
   const lastZoom = useRef(0)
+  const smoothFocusX = useRef(0)
+  const smoothFocusZ = useRef(0)
+  const smoothFocusInt = useRef(0)
 
   useLayoutEffect(() => {
     camera.current?.lookAt(...CAMERA_TARGET)
@@ -92,21 +112,39 @@ function StageCamera({ shakeAt = -Infinity, reducedMotion }: { shakeAt?: number;
       cineClock.current += dt
     }
 
-    const cineYaw = cfg.cinematicCamera && !reducedMotion ? Math.sin(cineClock.current * 0.28) * 0.46 : 0
-    const cinePitch = cfg.cinematicCamera && !reducedMotion ? Math.sin(cineClock.current * 0.21 + 0.7) * 0.085 : 0
-    const cineZoom = cfg.cinematicCamera && !reducedMotion ? 1.04 + Math.sin(cineClock.current * 0.34) * 0.055 : 1.0
+    // Slow, graceful cinematic drift that subtly reacts to combat focus (hero attack, boss telegraph, ultimate, treasure chest)!
+    smoothFocusX.current = MathUtils.damp(smoothFocusX.current, cfg.cinematicCamera ? focusX : 0, 1.35, dt)
+    smoothFocusZ.current = MathUtils.damp(smoothFocusZ.current, cfg.cinematicCamera ? focusZ : 0, 1.35, dt)
+    smoothFocusInt.current = MathUtils.damp(smoothFocusInt.current, cfg.cinematicCamera ? focusIntensity : 0, 1.45, dt)
+
+    const cineYaw =
+      cfg.cinematicCamera && !reducedMotion
+        ? Math.sin(cineClock.current * 0.095) * 0.30 + smoothFocusX.current * 0.085
+        : 0
+    const cinePitch =
+      cfg.cinematicCamera && !reducedMotion
+        ? Math.sin(cineClock.current * 0.072 + 0.6) * 0.048 - smoothFocusInt.current * 0.035
+        : 0
+    const cineZoom =
+      cfg.cinematicCamera && !reducedMotion
+        ? 1.02 + Math.sin(cineClock.current * 0.11) * 0.03 + smoothFocusInt.current * 0.09
+        : 1.0
 
     const yaw = CAM_BASE_YAW + (cfg.cameraYaw * Math.PI) / 180 + cineYaw
     const pitchDeg = Math.max(15, Math.min(72, (CAM_BASE_PITCH * 180) / Math.PI + (cfg.cameraPitch - 40)))
     const pitch = Math.max(0.24, Math.min(1.26, (pitchDeg * Math.PI) / 180 + cinePitch))
 
+    const targetX = CAMERA_TARGET[0] + smoothFocusX.current * 0.34
+    const targetY = CAMERA_TARGET[1]
+    const targetZ = CAMERA_TARGET[2] + smoothFocusZ.current * 0.38
+
     const horiz = Math.cos(pitch) * CAM_RADIUS
-    const cx = CAMERA_TARGET[0] + Math.sin(yaw) * horiz
-    const cy = CAMERA_TARGET[1] + Math.sin(pitch) * CAM_RADIUS
-    const cz = CAMERA_TARGET[2] + Math.cos(yaw) * horiz
+    const cx = targetX + Math.sin(yaw) * horiz
+    const cy = targetY + Math.sin(pitch) * CAM_RADIUS
+    const cz = targetZ + Math.cos(yaw) * horiz
 
     const baseZoom = Math.min(width / 18.2, height / 11.6) * cfg.cameraZoom * cineZoom
-    if (Math.abs(baseZoom - lastZoom.current) > 0.01) {
+    if (Math.abs(baseZoom - lastZoom.current) > 0.005) {
       camera.current.zoom = baseZoom
       camera.current.updateProjectionMatrix()
       lastZoom.current = baseZoom
@@ -118,10 +156,10 @@ function StageCamera({ shakeAt = -Infinity, reducedMotion }: { shakeAt?: number;
       const ox = Math.sin(age * 64) * amp
       const oy = Math.cos(age * 78) * amp * 0.85
       camera.current.position.set(cx + ox, cy + oy, cz)
-      camera.current.lookAt(CAMERA_TARGET[0] + ox * 0.3, CAMERA_TARGET[1] + oy * 0.3, CAMERA_TARGET[2])
+      camera.current.lookAt(targetX + ox * 0.3, targetY + oy * 0.3, targetZ)
     } else {
       camera.current.position.set(cx, cy, cz)
-      camera.current.lookAt(...CAMERA_TARGET)
+      camera.current.lookAt(targetX, targetY, targetZ)
     }
   })
 
@@ -143,6 +181,8 @@ export function RaidScene({
   bossName,
   bossHp,
   bossMaxHp,
+  bossResistances = [],
+  bossWeaknesses = [],
   bossHitAt,
   bossAttackAt,
   bossSlamArm = 'left',
@@ -156,6 +196,9 @@ export function RaidScene({
   bossEmberBurnAt = -Infinity,
   bossEmberNovaAt = -Infinity,
   bossShatterAt,
+  chestOpenAt = -Infinity,
+  chestDrops = [],
+  onDropLand,
   cameraShakeAt = -Infinity,
   strike,
   liveFx = [],
@@ -170,6 +213,8 @@ export function RaidScene({
   bossName: string
   bossHp: number
   bossMaxHp: number
+  bossResistances?: string[]
+  bossWeaknesses?: string[]
   bossHitAt: number
   bossAttackAt: number
   bossSlamArm?: 'left' | 'right' | 'both'
@@ -183,6 +228,9 @@ export function RaidScene({
   bossEmberBurnAt?: number
   bossEmberNovaAt?: number
   bossShatterAt?: number
+  chestOpenAt?: number
+  chestDrops?: ChestDrop[]
+  onDropLand?: (drop: ChestDrop) => void
   cameraShakeAt?: number
   strike?: StrikeSignal
   liveFx?: PatchFxSpec[]
@@ -193,6 +241,14 @@ export function RaidScene({
   reducedMotion: boolean
 }) {
   const count = slots.length
+  const slotPositions = useMemo(() => {
+    const map = new Map<string, [number, number, number]>()
+    slots.forEach((slot, index) => {
+      map.set(slot.id, actorTransform(index, count).position)
+    })
+    return map
+  }, [slots, count])
+  const chestVisible = Number.isFinite(chestOpenAt) && bossHp <= 0
   const actorSlots: ActorSlot[] = slots.map((slot, index) => {
     const atf = actorTransform(index, count)
     return {
@@ -216,8 +272,37 @@ export function RaidScene({
     }
   })
 
+  // Compute reactive cinematic camera focus from current combat action (active hero, boss wind-up, ultimate, or treasure chest)
+  const nowPerf = performance.now()
+  const activeHeroIdx = slots.findIndex((s) => s.activeTurn || s.charging || (nowPerf - (s.ultAt ?? -Infinity) < 1800))
+  const bossActing =
+    nowPerf - bossAttackAt < 1400 ||
+    nowPerf - bossSweepAt < 1400 ||
+    nowPerf - bossBreathAt < 1600 ||
+    nowPerf - bossEmberCleaveAt < 1500 ||
+    nowPerf - bossEmberNovaAt < 1500
+  let camFocusX = 0
+  let camFocusZ = 0
+  let camFocusInt = 0
+  if (chestVisible) {
+    camFocusX = 0
+    camFocusZ = -1.35
+    camFocusInt = 0.85
+  } else if (bossActing) {
+    camFocusX = bossTargetX * 0.35
+    camFocusZ = -1.1
+    camFocusInt = 0.72
+  } else if (activeHeroIdx >= 0) {
+    const atf = actorTransform(activeHeroIdx, count).position
+    camFocusX = atf[0] * 0.55
+    camFocusZ = atf[2] * 0.45
+    const isUlt = nowPerf - (slots[activeHeroIdx].ultAt ?? -Infinity) < 1800
+    camFocusInt = isUlt ? 0.95 : 0.45
+  }
+
   return (
     <Canvas
+      shadows="percentage"
       dpr={[1, 1.25]}
       gl={{ alpha: true, premultipliedAlpha: true, antialias: false, powerPreference: 'high-performance' }}
       onCreated={({ gl }) => {
@@ -226,12 +311,70 @@ export function RaidScene({
       }}
       fallback={<p className="scene-error">3D-näkymä tarvitsee WebGL 2:n.</p>}
     >
-      <StageCamera shakeAt={cameraShakeAt} reducedMotion={reducedMotion} />
-      <ambientLight intensity={0.95} color={bossId === 'warden' ? '#a8d6e8' : bossId === 'ember' ? '#ffd0b8' : '#c4b8ff'} />
-      <directionalLight position={[-3, 5, 6]} intensity={3.1} color={bossId === 'warden' ? '#c8ecff' : bossId === 'ember' ? '#ffe0c4' : '#e5c4ff'} />
-      <directionalLight position={[3, 4, -4]} intensity={3.4} color={bossId === 'warden' ? '#46e2b8' : bossId === 'ember' ? '#ff7c2c' : '#a94bf8'} />
+      <StageCamera
+        shakeAt={cameraShakeAt}
+        focusX={camFocusX}
+        focusZ={camFocusZ}
+        focusIntensity={camFocusInt}
+        reducedMotion={reducedMotion}
+      />
+      <DynamicShadowLight />
+      <ambientLight
+        intensity={0.95}
+        color={
+          bossId === 'warden'
+            ? '#a8d6e8'
+            : bossId === 'ember'
+              ? '#ffd0b8'
+              : bossId === 'angler'
+                ? '#78c8e8'
+                : bossId === 'wasp'
+                  ? '#f5dc9a'
+                  : '#c4b8ff'
+        }
+      />
+      <directionalLight
+        position={[-3, 5, 6]}
+        intensity={2.2}
+        color={
+          bossId === 'warden'
+            ? '#c8ecff'
+            : bossId === 'ember'
+              ? '#ffe0c4'
+              : bossId === 'angler'
+                ? '#9ce8ff'
+                : bossId === 'wasp'
+                  ? '#ffebb0'
+                  : '#e5c4ff'
+        }
+      />
+      <directionalLight
+        position={[3, 4, -4]}
+        intensity={3.0}
+        color={
+          bossId === 'warden'
+            ? '#46e2b8'
+            : bossId === 'ember'
+              ? '#ff7c2c'
+              : bossId === 'angler'
+                ? '#26d8ff'
+                : bossId === 'wasp'
+                  ? '#b8f046'
+                  : '#a94bf8'
+        }
+      />
       <directionalLight position={[4, 2, 1]} intensity={0.95} color="#ff9d9a" />
-      <RitualTable bossId={bossId} reducedMotion={reducedMotion} />
+      <RitualTable bossId={bossId} slotCount={count} reducedMotion={reducedMotion} />
+      <ActorShadowProxies actors={actorSlots} bossId={bossId} chestVisible={chestVisible} />
+      <BossFloorGauge
+        bossId={bossId}
+        bossName={bossName}
+        bossHp={bossHp}
+        bossMaxHp={bossMaxHp}
+        resistances={bossResistances}
+        weaknesses={bossWeaknesses}
+        chestMode={chestVisible}
+      />
 
       <Suspense fallback={null}>
         <InkActors
@@ -251,20 +394,19 @@ export function RaidScene({
           bossEmberBurnAt={bossEmberBurnAt}
           bossEmberNovaAt={bossEmberNovaAt}
           bossShatterAt={bossShatterAt}
+          chestOpenAt={chestOpenAt}
           pixelRows={620}
           reducedMotion={reducedMotion}
         />
+        {chestVisible && chestDrops.length > 0 && (
+          <FlyingLootPacks
+            drops={chestDrops}
+            startedAt={chestOpenAt}
+            slotPositions={slotPositions}
+            onDropLand={onDropLand ?? (() => {})}
+          />
+        )}
       </Suspense>
-
-      <Html center position={[BOSS_POS[0], bossId === 'spider' ? 3.25 : 3.55, BOSS_POS[2]]} style={{ pointerEvents: 'none' }}>
-        <div className="boss-hp">
-          <b>{bossName}</b>
-          <span>
-            {bossHp}/{bossMaxHp} HP
-          </span>
-          <progress aria-label="Pomovastustajan HP" max={bossMaxHp} value={bossHp} />
-        </div>
-      </Html>
 
       {slots.map((slot, index) => {
         if (slot.fallen) return null
@@ -295,7 +437,7 @@ export function RaidScene({
                             : ''
               }`}
             >
-              {slot.frozen ? '❄ ' : slot.stunned ? '★ ' : slot.burning ? '🔥 ' : slot.webbed ? '🕸 ' : isTank ? '🛡 ' : ''}
+              {slot.frozen ? '❄ ' : slot.stunned ? '★ ' : slot.poisoned ? '☠ ' : slot.burning ? '🔥 ' : slot.webbed ? '🕸 ' : isTank ? '🛡 ' : ''}
               {slot.card.player || slot.card.name}
             </div>
           </Html>
@@ -326,28 +468,7 @@ export function RaidScene({
             reducedMotion={reducedMotion}
           />
         )}
-        {liveFx.map((fx, idx) => (
-          <PatchPixelFx
-            key={fx.id}
-            playKey={fx.id}
-            effect={fx.effect}
-            palette={fx.palette}
-            speed={fx.speed}
-            size={fx.size}
-            mirror={fx.mirror}
-            character={fx.character}
-            seed={fx.seed}
-            position={fx.position}
-            from={fx.from}
-            to={fx.to}
-            travelDuration={fx.travelDuration}
-            beam={fx.beam}
-            groundPlane={fx.groundPlane}
-            loop={fx.loop}
-            reducedMotion={reducedMotion}
-            renderOrder={32 + idx}
-          />
-        ))}
+        <SplatFxList effects={liveFx} reducedMotion={reducedMotion} />
         {slots.map((slot, index) => {
           const tf = cardTransform(index, count)
           return (
@@ -363,12 +484,17 @@ export function RaidScene({
               flipped={!!flippedIds[slot.id]}
               onFlip={() => onFlipSlot(slot.id)}
               ultCharge={slot.ult}
+              hp={slot.hp}
+              maxHp={slot.maxHp}
+              shieldHp={slot.shieldHp}
               burning={slot.burning}
               charging={slot.charging}
               frozen={slot.frozen}
               stunned={slot.stunned}
               webbed={slot.webbed}
+              poisoned={slot.poisoned}
               guarded={slot.guarded}
+              buffs={slot.buffs}
               activeTurn={slot.activeTurn}
               hitAt={slot.hitAt}
               ultAt={slot.ultAt}

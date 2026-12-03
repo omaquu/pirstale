@@ -1,0 +1,415 @@
+.admin-shell {
+  min-height: 100vh;
+  background: radial-gradient(circle at 20% 0%, #241638, #110b19 65%);
+  color: #f4e8ff;
+  font-family: system-ui, -apple-system, sans-serif;
+  padding: 20px 24px 48px;
+  box-sizing: border-box;
+}
+
+.admin-topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px 18px;
+  border: 1px solid #594375;
+  border-radius: 14px;
+  background: #1b1229eb;
+  margin-bottom: 16px;
+}
+
+.admin-brand h1 {
+  margin: 0;
+  font-size: 20px;
+  color: #ffe3a3;
+}
+
+.admin-brand span {
+  display: block;
+  margin-top: 3px;
+  font-size: 12.5px;
+  color: #cbb6e4;
+}
+
+.admin-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.admin-links a,
+.admin-links button {
+  padding: 7px 12px;
+  border-radius: 8px;
+  border: 1px solid #6b5386;
+  background: #271a3b;
+  color: #f4e6ff;
+  text-decoration: none;
+  font: 600 12.5px/1.2 system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.admin-links a:hover,
+.admin-links button:hover {
+  background: #3a2757;
+  border-color: #e4ba6e;
+}
+
+.admin-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.admin-tabs button {
+  padding: 9px 15px;
+  border-radius: 10px;
+  border: 1px solid #4e3b68;
+  background: #1b1229;
+  color: #d7c3ee;
+  font: 600 13px/1.2 system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.admin-tabs button.active {
+  border-color: #e8be6c;
+  background: #3b2657;
+  color: #fff2cf;
+}
+
+.admin-notice {
+  margin-bottom: 14px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid #e4ba6e;
+  background: #2e203f;
+  color: #ffe8b3;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.admin-section {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.admin-section h2 {
+  margin: 6px 0 0;
+  font-size: 16px;
+  color: #f5dfb2;
+}
+
+.admin-quick-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+
+.admin-quick-bar button,
+.boss-card-actions button,
+.player-actions button {
+  padding: 8px 13px;
+  border-radius: 9px;
+  border: 1px solid #695085;
+  background: #271b3b;
+  color: #f5e9ff;
+  font: 600 12.5px/1.2 system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.admin-quick-bar button.primary,
+.boss-card-actions button.primary {
+  border-color: #ecc16b;
+  background: linear-gradient(180deg, #5d3a7c, #42275c);
+  color: #fff5d6;
+}
+
+.admin-quick-bar button.danger {
+  border-color: #c9586a;
+  background: #3d1824;
+  color: #ffd5dc;
+}
+
+.admin-quick-bar button:disabled,
+.boss-card-actions button:disabled,
+.player-actions button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.boss-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+  gap: 14px;
+}
+
+.boss-card {
+  padding: 15px;
+  border-radius: 14px;
+  border: 1px solid #4d3a68;
+  background: #1a1228;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.boss-card.active {
+  border-color: #f0c975;
+  box-shadow: 0 0 22px #f0c97529;
+}
+
+.boss-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.boss-card-head h2 {
+  margin: 0;
+  font-size: 17px;
+  color: #ffebc0;
+}
+
+.boss-card-head small {
+  color: #bca5d6;
+  font-size: 12px;
+}
+
+.pill-active {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #4d3415;
+  border: 1px solid #f2c968;
+  color: #ffe9ad;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.boss-stats-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.boss-stats-grid div {
+  padding: 7px 9px;
+  border-radius: 8px;
+  background: #130d1f;
+  border: 1px solid #35274a;
+}
+
+.boss-stats-grid span {
+  display: block;
+  font-size: 10.5px;
+  color: #a992c7;
+}
+
+.boss-stats-grid b {
+  font-size: 13px;
+  color: #fff2dc;
+}
+
+.boss-el-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 11.5px;
+}
+
+.boss-el-row > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.el-label {
+  color: #bba5d6;
+  font-weight: 600;
+}
+
+.el-chip {
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 11px;
+}
+
+.el-chip.res {
+  background: #182b47;
+  border: 1px solid #63b3ff;
+  color: #d6eeff;
+}
+
+.el-chip.weak {
+  background: #3f1f16;
+  border: 1px solid #ff9952;
+  color: #ffe3c8;
+}
+
+.boss-card-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: auto;
+}
+
+.catalog-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(245px, 1fr));
+  gap: 10px;
+}
+
+.catalog-card {
+  padding: 11px 13px;
+  border-radius: 11px;
+  border: 1px solid #483661;
+  background: #1a1127;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.catalog-card.tier-epic {
+  border-color: #a86ce8;
+}
+
+.catalog-card.tier-legendary {
+  border-color: #edb758;
+}
+
+.catalog-card.tier-unique {
+  border-color: #6ce8dc;
+}
+
+.catalog-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.role-pill {
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #2b1d42;
+  color: #dbc6f5;
+  text-transform: capitalize;
+}
+
+.catalog-sub {
+  margin: 0;
+  font-size: 12px;
+  color: #c9b4e3;
+}
+
+.stat-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.stat-chips span {
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: #231835;
+  color: #ece0fb;
+}
+
+.stat-chips span.hi {
+  background: #391c52;
+  color: #ecc4ff;
+}
+
+.stat-chips span.luck {
+  background: #163723;
+  color: #a8f7c4;
+}
+
+.stat-chips span.shield {
+  background: #133147;
+  color: #9be2ff;
+}
+
+.tier-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tier-legend span {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.players-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.player-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 15px;
+  border-radius: 12px;
+  border: 1px solid #4c3a66;
+  background: #1a1127;
+}
+
+.player-row code {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  color: #9f89bd;
+}
+
+.player-counts {
+  display: flex;
+  gap: 12px;
+  margin-top: 6px;
+  font-size: 12px;
+  color: #dfcef4;
+}
+
+.player-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.admin-empty {
+  color: #bca5d6;
+  font-size: 13px;
+}
+
+.admin-dev-wrap {
+  max-width: 440px;
+}
+
+.admin-dev-hint {
+  margin: 0;
+  color: #cbb7e6;
+  font-size: 13px;
+}
+
+.dev-render-panel.embedded {
+  position: static;
+  width: 100%;
+  box-shadow: none;
+}
+
+.dev-render-panel.embedded .dev-render-body {
+  max-height: none;
+}

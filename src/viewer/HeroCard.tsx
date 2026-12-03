@@ -191,7 +191,8 @@ export function HeroCard({
           </ul>
         </div>
       )}
-      <div className="hero-face-3d">
+      <div className="hero-face-3d" data-worn={cardWear > 0.04 ? '1' : undefined} style={{ '--wear': cardWear.toFixed(3) } as CSSProperties}>
+        {cardWear > 0.04 && <span className="hero-curl-shadow" aria-hidden="true" />}
         <div
           className={`hero-face${showBack ? ' showing-back' : ''}`}
           data-grade={card.grade}
@@ -217,6 +218,8 @@ export function HeroCard({
               <canvas className="printed-wear" ref={wearPanel} width={faceSize.width} height={faceSize.height} aria-hidden="true" />
             </>
           )}
+          {card.grade === 'legendary' && !showBack && <span className="legendary-gold-sheen" aria-hidden="true" />}
+          {cardWear > 0.04 && <span className="wear-curl-overlay" aria-hidden="true" />}
           {cardWear > 0.04 && <span className="wear-glint" aria-hidden="true" />}
           <div className="readable-card"><h2>{card.name}</h2><p>{finishes[card.grade].label} · {card.stats.role} · {card.element.label}</p>
             <p>{card.condition.hp}/{card.condition.maximum} HP · {card.condition.uses} käyttöä</p>

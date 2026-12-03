@@ -460,6 +460,69 @@ export function tableInlay(bossId: BossKind = 'warden') {
       return
     }
 
+    if (bossId === 'angler') {
+      // Syvyysahven Abyssal Trench: concentric sonar/wave rings + glowing bioluminescent teal currents
+      const gradient = ctx.createRadialGradient(0, -20, 0, 0, 0, 475)
+      gradient.addColorStop(0, '#28e6ff2c')
+      gradient.addColorStop(0.55, '#0b5b8c20')
+      gradient.addColorStop(1, '#04142400')
+      ctx.fillStyle = gradient
+      ctx.fillRect(-512, -512, 1024, 1024)
+      for (const [r, w, col] of [[448, 4.5, '#38ecff'], [376, 2.2, '#229ec4'], [290, 2.4, '#44f2ff99'], [195, 2.0, '#28b4d888'], [104, 3.0, '#6cf8ff']] as const) {
+        ctx.strokeStyle = col
+        ctx.lineWidth = w
+        ctx.beginPath()
+        ctx.arc(0, 0, r, 0, Math.PI * 2)
+        ctx.stroke()
+      }
+      for (let i = 0; i < 16; i++) {
+        ctx.save()
+        ctx.rotate((i * Math.PI) / 8)
+        ctx.strokeStyle = '#48f0ff88'
+        ctx.lineWidth = 2.4
+        ctx.beginPath()
+        ctx.moveTo(0, -125)
+        ctx.quadraticCurveTo(28, -240, 0, -370)
+        ctx.stroke()
+        diamond(ctx, 0, -412, i % 2 === 0 ? 11 : 5)
+        ctx.fillStyle = i % 2 === 0 ? '#6ef8ff' : '#2eaad8'
+        ctx.fill()
+        ctx.restore()
+      }
+      return
+    }
+
+    if (bossId === 'wasp') {
+      // Ampiaiskuningatar Hive: golden honeycomb hex seal + venomous lime runes
+      const gradient = ctx.createRadialGradient(0, -20, 0, 0, 0, 475)
+      gradient.addColorStop(0, '#ffd83b28')
+      gradient.addColorStop(0.55, '#66b81818')
+      gradient.addColorStop(1, '#120f0500')
+      ctx.fillStyle = gradient
+      ctx.fillRect(-512, -512, 1024, 1024)
+      for (const [r, w, col] of [[448, 4.5, '#ffd844'], [366, 2.4, '#92e832'], [264, 2.6, '#ffcb3899'], [152, 3.0, '#ffe166']] as const) {
+        ctx.strokeStyle = col
+        ctx.lineWidth = w
+        ctx.beginPath()
+        for (let s = 0; s < 6; s++) {
+          const a = (s / 6) * Math.PI * 2 - Math.PI / 6
+          if (s === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r)
+          else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r)
+        }
+        ctx.closePath()
+        ctx.stroke()
+      }
+      for (let i = 0; i < 12; i++) {
+        ctx.save()
+        ctx.rotate((i * Math.PI) / 6)
+        diamond(ctx, 0, -408, i % 2 === 0 ? 12 : 6)
+        ctx.fillStyle = i % 2 === 0 ? '#ffe052' : '#8ef028'
+        ctx.fill()
+        ctx.restore()
+      }
+      return
+    }
+
     // Varjolukki Spider Cavern: glowing ice-blue cobweb spokes + neon crimson-magenta runes (Image 3!)
     const gradient = ctx.createRadialGradient(0, -30, 0, 0, 0, 475)
     gradient.addColorStop(0, '#ff3e8a26')

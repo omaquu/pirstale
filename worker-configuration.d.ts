@@ -4,6 +4,7 @@
 interface __BaseEnv_Env {
 	DB: D1Database;
 	ASSETS: Fetcher;
+	TWITCH_EXT_SECRET?: string;
 }
 declare namespace Cloudflare {
 	interface GlobalProps {

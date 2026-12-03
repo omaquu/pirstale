@@ -2,6 +2,7 @@ import { drawHero, heroUltimateOf, lilithHero, starterHero, tiers } from '../src
 import {
   allConsumables,
   cardStats,
+  collection,
   conditionOf,
   freshCondition,
   maxUses,
@@ -13,20 +14,87 @@ import {
   ultGainDamaged,
   ultGainHit,
   ultMax,
+  weapons,
 } from '../src/cards/equipment.mjs'
 
 const isKey = (value) => typeof value === 'string' && /^[a-f\d-]{36}$/i.test(value)
 const nextId = () => crypto.randomUUID()
 
+export const MAX_RAID_SLOTS = 10
+
 export const bosses = {
-  warden: { id: 'warden', name: 'Luuvartija', baseHp: 115, perSlotHp: 72 },
-  spider: { id: 'spider', name: 'Varjolukki', baseHp: 125, perSlotHp: 78 },
-  ember: { id: 'ember', name: 'Tuhkakuningas', baseHp: 145, perSlotHp: 88 },
+  warden: {
+    id: 'warden',
+    name: 'Luuvartija',
+    element: 'ice',
+    baseline5Hp: 520,
+    resistances: ['ice'],
+    weaknesses: ['fire', 'gold'],
+    equipDropMult: 1.0,
+    heroDropMult: 1.0,
+    rarityBonus: 0,
+    difficulty: 1.0,
+  },
+  spider: {
+    id: 'spider',
+    name: 'Varjolukki',
+    element: 'shadow',
+    baseline5Hp: 560,
+    resistances: ['shadow'],
+    weaknesses: ['fire', 'gold'],
+    equipDropMult: 1.15,
+    heroDropMult: 1.12,
+    rarityBonus: 8,
+    difficulty: 1.08,
+  },
+  ember: {
+    id: 'ember',
+    name: 'Tuhkakuningas',
+    element: 'fire',
+    baseline5Hp: 620,
+    resistances: ['fire'],
+    weaknesses: ['water', 'ice'],
+    equipDropMult: 1.28,
+    heroDropMult: 1.25,
+    rarityBonus: 14,
+    difficulty: 1.16,
+  },
+  angler: {
+    id: 'angler',
+    name: 'Syvyysahven',
+    element: 'water',
+    baseline5Hp: 660,
+    resistances: ['water'],
+    weaknesses: ['lightning'],
+    equipDropMult: 1.38,
+    heroDropMult: 1.35,
+    rarityBonus: 20,
+    difficulty: 1.22,
+  },
+  wasp: {
+    id: 'wasp',
+    name: 'Ampiaiskuningatar',
+    element: 'lightning',
+    baseline5Hp: 710,
+    resistances: ['lightning', 'shadow'],
+    weaknesses: ['fire', 'ice'],
+    equipDropMult: 1.52,
+    heroDropMult: 1.48,
+    rarityBonus: 28,
+    difficulty: 1.30,
+  },
 }
 
+/**
+ * Dynamic boss HP scaling calibrated on a 5-player baseline:
+ * - At 5 players: exact boss.baseline5Hp
+ * - At 10 players: exact 2.0x boss.baseline5Hp (equally challenging as 5v1!)
+ * - At 1..4 players: scales down proportionally with a sensible solo floor.
+ */
 export function bossHpFor(bossId, slotCount) {
   const boss = bosses[bossId] ?? bosses.warden
-  return boss.baseHp + Math.max(0, slotCount - 1) * boss.perSlotHp
+  const count = Math.max(1, Math.min(MAX_RAID_SLOTS, slotCount))
+  return Math.max(115, Math.round(boss.baseline5Hp * (count / 5)))
 }
 
 const botTemplates = [
@@ -60,18 +128,59 @@ const botTemplates = [
   },
   {
     player: 'Kuunkipinä',
-    weapon: 'blade',
+    weapon: 'trident',
     background: 'sun',
-    parts: { wings: 'angel', clothing: 'hoodie', ears: 'cat', glasses: 'visor', tail: 'tail' },
+    parts: { wings: 'angel', clothing: 'hoodie', ears: 'cat', glasses: 'glasses', tail: 'tail' },
     hero: { id: 'bot-5', name: 'Mira', tier: 3, prefix: 2, suffix: 2, skill: '', affinity: 'Lähitaistelija' },
+  },
+  {
+    player: 'KiraAarre',
+    weapon: 'bow',
+    background: 'forest',
+    parts: { wings: null, clothing: 'hoodie', ears: 'fox', glasses: 'visor', tail: 'tail' },
+    hero: { id: 'bot-6', name: 'Kira', tier: 4, prefix: 0, suffix: 2, skill: '', affinity: 'Jousiampuja' },
+  },
+  {
+    player: 'Kuukilpi',
+    weapon: 'shield',
+    background: 'moon',
+    parts: { wings: 'angel', clothing: 'armor', ears: null, glasses: null, tail: null },
+    hero: { id: 'bot-7', name: 'Selene', tier: 4, prefix: 1, suffix: 0, skill: 'aura', affinity: 'Tankki' },
+  },
+  {
+    player: 'Salamaterä',
+    weapon: 'blade',
+    background: 'goth',
+    parts: { wings: 'bat', clothing: 'hoodie', ears: 'horns', glasses: 'visor', tail: null },
+    hero: { id: 'bot-8', name: 'Iris', tier: 4, prefix: 0, suffix: 1, skill: 'nova', affinity: 'Lähitaistelija' },
+  },
+  {
+    player: 'Yöloitsu',
+    weapon: 'wand',
+    background: 'moon',
+    parts: { wings: 'bat', clothing: 'hoodie', ears: 'cat', glasses: 'glasses', tail: null },
+    hero: { id: 'bot-9', name: 'Nyx', tier: 3, prefix: 0, suffix: 1, skill: '', affinity: 'Taikuri' },
+  },
+  {
+    player: 'Aaltomyrsky',
+    weapon: 'trident',
+    background: 'sun',
+    parts: { wings: null, clothing: 'armor', ears: 'fox', glasses: null, tail: 'tail' },
+    hero: { id: 'bot-10', name: 'Mira', tier: 3, prefix: 2, suffix: 1, skill: '', affinity: 'Lähitaistelija' },
   },
 ]
 
-function drawPack(unique) {
+function drawPack(unique, rarityFind = 0) {
   const pool = allConsumables.filter(({ id }) => !unique.includes(id))
+  const boost = Math.max(0, Math.min(1.5, rarityFind / 100))
   const loot = []
   while (loot.length < 3 && pool.length) {
-    const weights = pool.map(({ id }) => ({ regular: 16, legendary: 2, unique: 1 })[rarity(id)])
+    const weights = pool.map(({ id }) => {
+      const r = rarity(id)
+      if (r === 'unique') return 1 * (1 + boost * 1.4)
+      if (r === 'legendary') return 2 * (1 + boost * 1.1)
+      return Math.max(6, 16 * (1 - boost * 0.25))
+    })
     let roll = Math.random() * weights.reduce((sum, weight) => sum + weight, 0)
     const index = weights.findIndex((weight) => (roll -= weight) < 0)
     loot.push(pool.splice(index, 1)[0].id)
@@ -86,6 +195,8 @@ export function makeIdleRound(bossId = 'warden') {
     phase: 'IDLE',
     bossId: boss.id,
     bossName: boss.name,
+    bossResistances: boss.resistances,
+    bossWeaknesses: boss.weaknesses,
     bossMaxHp: practiceMaxHealth,
     bossHp: practiceMaxHealth,
     startedAt: 0,
@@ -93,6 +204,8 @@ export function makeIdleRound(bossId = 'warden') {
     winner: null,
     slots: [],
     timeline: [],
+    chestDrops: [],
+    combatReport: [],
   }
 }
 
@@ -162,53 +275,194 @@ function withCard(profile, draft, condition) {
   }
 }
 
-export function resolveBattle(round) {
-  const timeline = []
-  const sim = round.slots.map((slot) => ({
-    slot,
-    stats: cardStats(slot.draft),
-    hero: slot.draft.hero ?? starterHero,
-    hp: slot.startHp,
-    maxHp: slot.maxHp,
-    ult: slot.startUlt,
-    hits: slot.condition.spent ?? 0,
-    frozen: false,
-    stunned: false,
-    webbedTurns: 0,
-    burningTurns: 0,
-    buffAtk: 0,
-    buffShield: 0,
-    buffCrit: 0,
-  }))
+/**
+ * Rolls Treasure Chest drops on boss defeat using halving probability curves:
+ * - Equipment packs: 1st = 100%, 2nd = 50% * mult, 3rd = 25% * mult, 4th = 12.5% * mult...
+ * - Hero packs: 1st = 25% * mult, 2nd = 12.5% * mult, 3rd = 6.25% * mult...
+ * Each dropped pack is assigned randomly among participating players (weighted by 1 + lootLuck/100).
+ */
+export function rollChestDrops(round, simEntries) {
+  const boss = bosses[round.bossId] ?? bosses.warden
+  if (!round.slots.length) return []
 
+  const avgLootLuck =
+    simEntries.reduce((sum, s) => sum + (s.stats.lootLuck ?? 0) + (s.buffLoot ?? 0), 0) / Math.max(1, simEntries.length)
+  const luckMult = 1 + avgLootLuck / 100
+
+  const pickRecipient = () => {
+    const weights = simEntries.map((s) => 1 + ((s.stats.lootLuck ?? 0) + (s.buffLoot ?? 0)) / 100)
+    const total = weights.reduce((a, b) => a + b, 0)
+    let r = Math.random() * total
+    const idx = weights.findIndex((w) => (r -= w) < 0)
+    return simEntries[idx >= 0 ? idx : 0]
+  }
+
+  const drops = []
+  let launchOffset = 750
+
+  // 1. Equipment packs: guaranteed 1st (100%), then halving (50%, 25%, 12.5%, 6.25%...)
+  let equipChance = 1.0
+  for (let i = 0; i < 6; i++) {
+    const effective = i === 0 ? 1.0 : Math.min(0.95, equipChance * boss.equipDropMult * luckMult)
+    if (Math.random() <= effective) {
+      const winner = pickRecipient()
+      drops.push({
+        id: nextId(),
+        kind: 'equipment',
+        slotId: winner.slot.id,
+        profile: winner.slot.profile,
+        recipientName: winner.slot.draft.player || winner.hero.name || 'Sankari',
+        launchAtMs: launchOffset,
+        landAtMs: launchOffset + 850,
+      })
+      launchOffset += 460
+      equipChance *= 0.5
+    } else {
+      break
+    }
+  }
+
+  // 2. Hero packs: starts at 25%, then halving (12.5%, 6.25%...)
+  let heroChance = 0.25
+  for (let i = 0; i < 3; i++) {
+    const effective = Math.min(0.85, heroChance * boss.heroDropMult * luckMult)
+    if (Math.random() <= effective) {
+      const winner = pickRecipient()
+      drops.push({
+        id: nextId(),
+        kind: 'hero',
+        slotId: winner.slot.id,
+        profile: winner.slot.profile,
+        recipientName: winner.slot.draft.player || winner.hero.name || 'Sankari',
+        launchAtMs: launchOffset,
+        landAtMs: launchOffset + 900,
+      })
+      launchOffset += 520
+      heroChance *= 0.5
+    } else {
+      break
+    }
+  }
+
+  return drops
+}
+
+export function resolveBattle(round) {
+  const boss = bosses[round.bossId] ?? bosses.warden
+  const timeline = []
+  const sim = round.slots.map((slot) => {
+    const stats = cardStats(slot.draft)
+    return {
+      slot,
+      stats,
+      hero: slot.draft.hero ?? starterHero,
+      hp: slot.startHp,
+      maxHp: slot.maxHp,
+      shieldHp: stats.startShield ?? 0,
+      shieldProviderId: (stats.startShield ?? 0) > 0 ? slot.id : null,
+      ult: slot.startUlt,
+      hits: slot.condition.spent ?? 0,
+      frozen: false,
+      stunned: false,
+      webbedTurns: 0,
+      burningTurns: 0,
+      poisonTurns: 0,
+      buffAtk: 0,
+      buffShield: 0,
+      buffCrit: 0,
+      buffLoot: 0,
+      /** @type {{ providerId: string, atk: number, crit: number }[]} */
+      atkBuffSources: [],
+      report: {
+        slotId: slot.id,
+        profile: slot.profile,
+        name: slot.draft.player || slot.draft.hero?.name || 'Sankari',
+        heroName: slot.draft.hero?.name || 'Nyx',
+        role: stats.role,
+        directDamage: 0,
+        buffDamageGiven: 0,
+        healingDone: 0,
+        shieldBlocked: 0,
+        doubleAttacks: 0,
+        equipPacksWon: 0,
+        heroPacksWon: 0,
+        survived: true,
+      },
+    }
+  })
+
+  const byId = new Map(sim.map((s) => [s.slot.id, s]))
   const labelOf = (a) => a.slot.draft.player || a.hero.name || 'Sankari'
+
+  const elementMod = (element) => {
+    if (boss.resistances.includes(element)) return { mult: 0.6, resisted: true, weakHit: false }
+    if (boss.weaknesses.includes(element)) return { mult: 1.3, resisted: false, weakHit: true }
+    return { mult: 1.0, resisted: false, weakHit: false }
+  }
+
   const pickTankOr = (living, fallback) => {
-    const tanks = living.filter((s) => s.stats.role === 'Tankki').sort((a, b) => b.hp - a.hp)
+    const tanks = living.filter((s) => s.stats.role === 'Tankki').sort((a, b) => b.hp + b.shieldHp - (a.hp + a.shieldHp))
     if (tanks.length) return { target: tanks[0], taunted: true }
     return { target: fallback, taunted: false }
   }
-  const mitigateBossHit = (target, rawDmg) => {
+
+  const applyDamageToHero = (target, rawDmg) => {
     const effShield = target.stats.shield + target.buffShield
-    let dmg = Math.max(2, Math.round(rawDmg - effShield * 0.72))
+    let dmg = Math.max(2, Math.round(rawDmg * boss.difficulty - effShield * 0.72))
     const guarded = target.stats.role === 'Tankki'
     if (guarded) dmg = Math.max(2, Math.round(dmg * 0.55))
-    return { dmg, guarded }
+    // Blue Absorb Shield blocks damage BEFORE HP is lost!
+    let blocked = 0
+    if (target.shieldHp > 0) {
+      blocked = Math.min(target.shieldHp, dmg)
+      target.shieldHp -= blocked
+      dmg -= blocked
+      const provider = (target.shieldProviderId && byId.get(target.shieldProviderId)) || target
+      provider.report.shieldBlocked += blocked
+    }
+    target.hp = Math.max(0, target.hp - dmg)
+    return { dmg, blocked, guarded }
+  }
+
+  const attributeBuffDamage = (actor, baseRaw, actualDmg) => {
+    const extra = Math.max(0, actualDmg - baseRaw)
+    if (extra <= 0 || !actor.atkBuffSources.length) {
+      actor.report.directDamage += actualDmg
+      return
+    }
+    // Split buff-contributed damage proportionally among all support buff providers!
+    const totalWeight = actor.atkBuffSources.reduce((s, b) => s + b.atk + b.crit * 0.35, 0)
+    if (totalWeight <= 0) {
+      actor.report.directDamage += actualDmg
+      return
+    }
+    let credited = 0
+    for (const src of actor.atkBuffSources) {
+      const share = Math.round((extra * (src.atk + src.crit * 0.35)) / totalWeight)
+      const provider = byId.get(src.providerId)
+      if (provider && share > 0) {
+        provider.report.buffDamageGiven += share
+        credited += share
+      }
+    }
+    actor.report.directDamage += Math.max(0, actualDmg - credited)
   }
 
   let bossHp = round.bossMaxHp
   for (let i = 0; i < sim.length; i++) {
     timeline.push({
       id: nextId(),
-      atMs: 300 + i * 260,
+      atMs: 260 + i * 190,
       kind: 'reveal',
       slotId: sim[i].slot.id,
       slotHp: sim[i].hp,
+      shieldAfter: sim[i].shieldHp,
       ultAfter: sim[i].ult,
       bossHp,
     })
   }
 
-  let cursor = 900 + sim.length * 260
+  let cursor = 750 + sim.length * 190
   const maxRounds = 5
   let bossTurnCount = 0
   let winner = null
@@ -224,16 +478,22 @@ export function resolveBattle(round) {
       const actor = order[idx]
       if (actor.hp <= 0 || bossHp <= 0) continue
 
+      // Burn DoT tick
       if (actor.burningTurns > 0) {
         actor.burningTurns = Math.max(0, actor.burningTurns - 1)
         const burnDmg = actor.stats.role === 'Tankki' ? 5 : 7
-        actor.hp = Math.max(0, actor.hp - burnDmg)
+        const blocked = Math.min(actor.shieldHp, burnDmg)
+        actor.shieldHp -= blocked
+        const hpLoss = burnDmg - blocked
+        actor.hp = Math.max(0, actor.hp - hpLoss)
         timeline.push({
           id: nextId(),
           atMs: cursor,
           kind: 'burn_tick',
           slotId: actor.slot.id,
-          damage: burnDmg,
+          damage: hpLoss,
+          shieldBlocked: blocked,
+          shieldAfter: actor.shieldHp,
           burning: actor.burningTurns > 0 && actor.hp > 0,
           burningTurns: actor.burningTurns,
           slotHp: actor.hp,
@@ -241,11 +501,41 @@ export function resolveBattle(round) {
           ticker: `🔥 ${labelOf(actor)} kärsii polttomerkistä (-${burnDmg} HP)`,
         })
         if (actor.hp === 0) {
-          timeline.push({ id: nextId(), atMs: cursor + 460, kind: 'card_down', targetId: actor.slot.id, slotHp: 0, bossHp })
-          cursor += 1100
+          timeline.push({ id: nextId(), atMs: cursor + 420, kind: 'card_down', targetId: actor.slot.id, slotHp: 0, bossHp })
+          cursor += 950
           continue
         }
-        cursor += 950
+        cursor += 820
+      }
+
+      // Poison DoT tick (from Ampiaiskuningatar!)
+      if (actor.poisonTurns > 0) {
+        actor.poisonTurns = Math.max(0, actor.poisonTurns - 1)
+        const poisonDmg = actor.stats.role === 'Tankki' ? 4 : 6
+        const blocked = Math.min(actor.shieldHp, poisonDmg)
+        actor.shieldHp -= blocked
+        const hpLoss = poisonDmg - blocked
+        actor.hp = Math.max(0, actor.hp - hpLoss)
+        timeline.push({
+          id: nextId(),
+          atMs: cursor,
+          kind: 'poison_tick',
+          slotId: actor.slot.id,
+          damage: hpLoss,
+          shieldBlocked: blocked,
+          shieldAfter: actor.shieldHp,
+          poisoned: actor.poisonTurns > 0 && actor.hp > 0,
+          poisonTurns: actor.poisonTurns,
+          slotHp: actor.hp,
+          bossHp,
+          ticker: `☠ ${labelOf(actor)} kärsii myrkystä (-${poisonDmg} HP)`,
+        })
+        if (actor.hp === 0) {
+          timeline.push({ id: nextId(), atMs: cursor + 420, kind: 'card_down', targetId: actor.slot.id, slotHp: 0, bossHp })
+          cursor += 950
+          continue
+        }
+        cursor += 820
       }
 
       if (actor.frozen) {
@@ -256,10 +546,11 @@ export function resolveBattle(round) {
           kind: 'frozen_skip',
           slotId: actor.slot.id,
           slotHp: actor.hp,
+          shieldAfter: actor.shieldHp,
           bossHp,
           ticker: `❄ ${labelOf(actor)} on jäätynyt — vuoro ohitettu`,
         })
-        cursor += 1450
+        cursor += 1250
         continue
       }
 
@@ -271,10 +562,11 @@ export function resolveBattle(round) {
           kind: 'stun_skip',
           slotId: actor.slot.id,
           slotHp: actor.hp,
+          shieldAfter: actor.shieldHp,
           bossHp,
           ticker: `★ ${labelOf(actor)} on tainnutettu — vuoro ohitettu`,
         })
-        cursor += 1350
+        cursor += 1200
         continue
       }
 
@@ -287,9 +579,12 @@ export function resolveBattle(round) {
         weapon: actor.slot.draft.weapon,
         ultimate: useUlt,
         slotHp: actor.hp,
+        shieldAfter: actor.shieldHp,
         bossHp,
       })
-      cursor += 1150
+      cursor += sim.length > 6 ? 1120 : 1380
+
+      const elMod = elementMod(actor.stats.element)
 
       if (useUlt) {
         const ultBefore = actor.ult
@@ -302,18 +597,38 @@ export function resolveBattle(round) {
             if (ultDef.buffAttack) ally.buffAtk += ultDef.buffAttack
             if (ultDef.buffShield) ally.buffShield += ultDef.buffShield
             if (ultDef.buffCrit) ally.buffCrit += ultDef.buffCrit
+            if (ultDef.buffLoot) ally.buffLoot += ultDef.buffLoot
+            if (ultDef.buffAttack || ultDef.buffCrit) {
+              ally.atkBuffSources.push({
+                providerId: actor.slot.id,
+                atk: ultDef.buffAttack ?? 0,
+                crit: ultDef.buffCrit ?? 0,
+              })
+            }
+            if (ultDef.shieldGrant) {
+              ally.shieldHp += ultDef.shieldGrant
+              ally.shieldProviderId = actor.slot.id
+            }
             if (ultDef.cleanse) {
               ally.frozen = false
               ally.stunned = false
               ally.webbedTurns = 0
               ally.burningTurns = 0
+              ally.poisonTurns = 0
             }
             let healedAmt = 0
             if (ultDef.healAll) {
               healedAmt = Math.min(ultDef.healAll, ally.maxHp - ally.hp)
               ally.hp += healedAmt
+              actor.report.healingDone += healedAmt
             }
-            allyHits.push({ targetId: ally.slot.id, damage: -healedAmt, slotHp: ally.hp, ultAfter: ally.ult })
+            allyHits.push({
+              targetId: ally.slot.id,
+              damage: -healedAmt,
+              slotHp: ally.hp,
+              shieldAfter: ally.shieldHp,
+              ultAfter: ally.ult,
+            })
           }
           timeline.push({
             id: nextId(),
@@ -323,20 +638,28 @@ export function resolveBattle(round) {
             weapon: actor.slot.draft.weapon,
             ultName: ultDef.name,
             buffText: ultDef.buffText,
+            buffAtk: ultDef.buffAttack ?? 0,
+            buffShield: (ultDef.buffShield ?? 0) + (ultDef.shieldGrant ?? 0),
+            buffCrit: ultDef.buffCrit ?? 0,
+            buffLoot: ultDef.buffLoot ?? 0,
             healed: ultDef.healAll ?? 0,
             ultBefore,
             ultAfter: 0,
             ultGain: 0,
             slotHp: actor.hp,
+            shieldAfter: actor.shieldHp,
             bossHp,
             hits: allyHits,
             ticker: `⚡ ${labelOf(actor)} käytti: ${ultDef.name}!`,
           })
         } else {
           const effAtk = actor.stats.attack + actor.buffAtk
-          const raw = Math.round(effAtk * (ultDef.damageMult ?? 2.25) + actor.hero.tier * 4 + (actor.hero.skill === 'nova' ? 14 : 0))
-          const damage = Math.min(bossHp, raw)
+          const mult = ultDef.damageMult ?? 2.25
+          const unbuffedRaw = Math.round((actor.stats.attack * mult + actor.hero.tier * 4 + (actor.hero.skill === 'nova' ? 14 : 0)) * elMod.mult)
+          const raw = Math.round((effAtk * mult + actor.hero.tier * 4 + (actor.hero.skill === 'nova' ? 14 : 0)) * elMod.mult)
+          const damage = Math.min(bossHp, Math.max(2, raw))
           bossHp -= damage
+          attributeBuffDamage(actor, Math.min(damage, unbuffedRaw), damage)
           timeline.push({
             id: nextId(),
             atMs: cursor,
@@ -346,12 +669,15 @@ export function resolveBattle(round) {
             ultName: ultDef.name,
             damage,
             critical: true,
+            resisted: elMod.resisted,
+            weakHit: elMod.weakHit,
             ultBefore,
             ultAfter: 0,
             ultGain: 0,
             slotHp: actor.hp,
+            shieldAfter: actor.shieldHp,
             bossHp,
-            ticker: `⚡ ${labelOf(actor)}: ${ultDef.name} → -${damage} HP!`,
+            ticker: `⚡ ${labelOf(actor)}: ${ultDef.name} → -${damage} HP${elMod.weakHit ? ' (HEIKKOUS!)' : elMod.resisted ? ' (VASTUSTETTU)' : ''}!`,
           })
           if (actor.slot.draft.weapon === 'relic' && actor.stats.heal > 0) {
             const patient = [...sim].filter((s) => s.hp > 0).sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0]
@@ -359,6 +685,7 @@ export function resolveBattle(round) {
               const healed = Math.min(Math.round(actor.stats.heal * 1.4), patient.maxHp - patient.hp)
               if (healed > 0) {
                 patient.hp += healed
+                actor.report.healingDone += healed
                 timeline.push({
                   id: nextId(),
                   atMs: cursor + 340,
@@ -367,6 +694,7 @@ export function resolveBattle(round) {
                   targetId: patient.slot.id,
                   healed,
                   slotHp: patient.hp,
+                  shieldAfter: patient.shieldHp,
                   bossHp,
                 })
               }
@@ -374,43 +702,73 @@ export function resolveBattle(round) {
           }
         }
       } else {
-        const effCrit = Math.min(95, actor.stats.critical + actor.buffCrit)
-        const critical = Math.random() * 100 < effCrit
-        const nova = actor.hero.skill === 'nova' && (actor.hits + 1) % 3 === 0
-        actor.hits += 1
-        const webbedNow = actor.webbedTurns > 0
-        const webMult = webbedNow ? 0.6 : 1
-        if (webbedNow) actor.webbedTurns = Math.max(0, actor.webbedTurns - 1)
-        const base = Math.max(2, Math.round((actor.stats.attack + actor.buffAtk + (nova ? 12 + actor.hero.tier * 2 : 0)) * webMult))
-        const damage = Math.min(bossHp, critical ? Math.round(base * 1.5) : base)
-        bossHp -= damage
-        const ultBefore = actor.ult
-        const ultGain = critical ? ultGainCrit : ultGainHit
-        actor.ult = Math.min(ultMax, actor.ult + ultGain)
-        timeline.push({
-          id: nextId(),
-          atMs: cursor,
-          kind: 'attack',
-          slotId: actor.slot.id,
-          weapon: actor.slot.draft.weapon,
-          damage,
-          critical,
-          nova,
-          webbed: webbedNow,
-          webbedTurns: actor.webbedTurns,
-          ultBefore,
-          ultAfter: actor.ult,
-          ultGain,
-          slotHp: actor.hp,
-          bossHp,
-          ticker: critical ? `💥 ${labelOf(actor)} KRIITTINEN isku (-${damage} HP)!` : undefined,
-        })
+        const executeStrike = (isFollowup) => {
+          const baseCrit = Math.min(95, actor.stats.critical)
+          const effCrit = Math.min(95, actor.stats.critical + actor.buffCrit)
+          const critRoll = Math.random() * 100
+          const critical = critRoll < effCrit
+          const critOnlyFromBuff = critical && critRoll >= baseCrit
+          const nova = !isFollowup && actor.hero.skill === 'nova' && (actor.hits + 1) % 3 === 0
+          actor.hits += 1
+          const webbedNow = actor.webbedTurns > 0
+          const webMult = webbedNow ? 0.6 : 1
+          if (webbedNow && !isFollowup) actor.webbedTurns = Math.max(0, actor.webbedTurns - 1)
+          const unbuffedBase = Math.max(2, Math.round((actor.stats.attack + (nova ? 12 + actor.hero.tier * 2 : 0)) * webMult * elMod.mult))
+          const base = Math.max(2, Math.round((actor.stats.attack + actor.buffAtk + (nova ? 12 + actor.hero.tier * 2 : 0)) * webMult * elMod.mult))
+          const unbuffedDmg = critOnlyFromBuff ? unbuffedBase : critical ? Math.round(unbuffedBase * 1.5) : unbuffedBase
+          const rawDmg = critical ? Math.round(base * 1.5) : base
+          const damage = Math.min(bossHp, Math.max(2, isFollowup ? Math.round(rawDmg * 0.8) : rawDmg))
+          bossHp -= damage
+          attributeBuffDamage(actor, Math.min(damage, isFollowup ? Math.round(unbuffedDmg * 0.8) : unbuffedDmg), damage)
+          const ultBefore = actor.ult
+          const ultGain = isFollowup ? 15 : critical ? ultGainCrit : ultGainHit
+          actor.ult = Math.min(ultMax, actor.ult + ultGain)
+          if (isFollowup) actor.report.doubleAttacks += 1
+          timeline.push({
+            id: nextId(),
+            atMs: cursor,
+            kind: 'attack',
+            slotId: actor.slot.id,
+            weapon: actor.slot.draft.weapon,
+            damage,
+            critical,
+            doubleAttack: isFollowup,
+            resisted: elMod.resisted,
+            weakHit: elMod.weakHit,
+            nova,
+            webbed: webbedNow,
+            webbedTurns: actor.webbedTurns,
+            ultBefore,
+            ultAfter: actor.ult,
+            ultGain,
+            slotHp: actor.hp,
+            shieldAfter: actor.shieldHp,
+            bossHp,
+            ticker: isFollowup
+              ? `⚡ ${labelOf(actor)} TUPLAISKU (-${damage} HP)!`
+              : critical
+                ? `💥 ${labelOf(actor)} KRIITTINEN isku (-${damage} HP)!`
+                : elMod.weakHit
+                  ? `✨ ${labelOf(actor)} osui heikkouteen (-${damage} HP)!`
+                  : undefined,
+          })
+        }
+
+        executeStrike(false)
+
+        // Epic+ Double Attack chance!
+        if (bossHp > 0 && (actor.stats.doubleAttack ?? 0) > 0 && Math.random() * 100 < actor.stats.doubleAttack) {
+          cursor += 880
+          executeStrike(true)
+        }
+
         if (actor.slot.draft.weapon === 'relic' && actor.stats.heal > 0) {
           const patient = [...sim].filter((s) => s.hp > 0).sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0]
           if (patient) {
             const healed = Math.min(actor.stats.heal, patient.maxHp - patient.hp)
             if (healed > 0) {
               patient.hp += healed
+              actor.report.healingDone += healed
               timeline.push({
                 id: nextId(),
                 atMs: cursor + 340,
@@ -419,6 +777,7 @@ export function resolveBattle(round) {
                 targetId: patient.slot.id,
                 healed,
                 slotHp: patient.hp,
+                shieldAfter: patient.shieldHp,
                 bossHp,
                 ticker: `💚 ${labelOf(actor)} paransi: ${labelOf(patient)} +${healed} HP`,
               })
@@ -427,7 +786,7 @@ export function resolveBattle(round) {
         }
       }
 
-      cursor += 1600
+      cursor += sim.length > 6 ? 1580 : 2050
       if (bossHp <= 0) {
         winner = 'party'
         timeline.push({
@@ -435,25 +794,174 @@ export function resolveBattle(round) {
           atMs: cursor,
           kind: 'boss_down',
           bossHp: 0,
-          ticker: `🏆 ${round.bossName} kukistettu!`,
+          ticker: `🏆 ${round.bossName} kukistettu — Aarrearkku ilmestyy!`,
         })
         break
       }
 
-      const counterStep = sim.length <= 2 ? 1 : 2
+      // Boss counter cadence scales cleanly with party size (5..10 players)
+      const counterStep = sim.length <= 2 ? 1 : sim.length <= 6 ? 2 : 3
       if (idx % counterStep === 0 || idx === order.length - 1) {
         const living = sim.filter((s) => s.hp > 0)
         if (living.length) {
           bossTurnCount += 1
           const pattern = bossTurnCount % 3
+          const sizeScale = Math.min(1.35, 0.85 + sim.length * 0.06)
 
-          if (round.bossId === 'ember') {
+          if (round.bossId === 'angler') {
             if (pattern === 1) {
               const fallback = [...living].sort((a, b) => b.hp - a.hp)[0]
               const { target, taunted } = pickTankOr(living, fallback)
-              const raw = 28 + sim.length * 3.2
-              const { dmg, guarded } = mitigateBossHit(target, raw)
-              target.hp = Math.max(0, target.hp - dmg)
+              const { dmg, blocked, guarded } = applyDamageToHero(target, 22 * sizeScale)
+              const ultBefore = target.ult
+              target.ult = Math.min(ultMax, target.ult + ultGainDamaged + (guarded ? 6 : 0))
+              timeline.push({
+                id: nextId(),
+                atMs: cursor,
+                kind: 'angler_jet',
+                targetId: target.slot.id,
+                damage: dmg,
+                shieldBlocked: blocked,
+                shieldAfter: target.shieldHp,
+                guarded,
+                taunted,
+                ultBefore,
+                ultAfter: target.ult,
+                ultGain: target.ult - ultBefore,
+                slotHp: target.hp,
+                bossHp,
+                ticker: `💧 Syvyysahven: Syvyyspaine → ${labelOf(target)} (-${dmg} HP${blocked ? `, kilpi torjui ${blocked}` : ''})!`,
+              })
+              if (target.hp === 0) timeline.push({ id: nextId(), atMs: cursor + 480, kind: 'card_down', targetId: target.slot.id, slotHp: 0, bossHp })
+              cursor += 1850
+            } else if (pattern === 2) {
+              const target = living[bossTurnCount % living.length]
+              const { dmg, blocked, guarded } = applyDamageToHero(target, 15 * sizeScale)
+              if (target.hp > 0 && !guarded) target.stunned = true
+              const ultBefore = target.ult
+              target.ult = Math.min(ultMax, target.ult + ultGainDamaged)
+              timeline.push({
+                id: nextId(),
+                atMs: cursor,
+                kind: 'angler_lure',
+                targetId: target.slot.id,
+                damage: dmg,
+                shieldBlocked: blocked,
+                shieldAfter: target.shieldHp,
+                stunned: target.stunned,
+                guarded,
+                ultBefore,
+                ultAfter: target.ult,
+                ultGain: target.ult - ultBefore,
+                slotHp: target.hp,
+                bossHp,
+                ticker: `💡 Syvyysahven: Lyhtyloukku sokaisee kohteen ${labelOf(target)}!`,
+              })
+              if (target.hp === 0) timeline.push({ id: nextId(), atMs: cursor + 480, kind: 'card_down', targetId: target.slot.id, slotHp: 0, bossHp })
+              cursor += 1850
+            } else {
+              const waveHits = []
+              for (const target of living) {
+                const { dmg, guarded } = applyDamageToHero(target, 15 * sizeScale)
+                target.ult = Math.min(ultMax, target.ult + ultGainDamaged)
+                waveHits.push({ targetId: target.slot.id, damage: dmg, slotHp: target.hp, shieldAfter: target.shieldHp, ultAfter: target.ult, guarded })
+              }
+              timeline.push({
+                id: nextId(),
+                atMs: cursor,
+                kind: 'angler_wave',
+                hits: waveHits,
+                bossHp,
+                ticker: `🌊 Syvyysahven nostatti Hyökyaallon koko areenalle!`,
+              })
+              for (const h of waveHits) {
+                if (h.slotHp === 0) timeline.push({ id: nextId(), atMs: cursor + 540, kind: 'card_down', targetId: h.targetId, slotHp: 0, bossHp })
+              }
+              cursor += 2050
+            }
+          } else if (round.bossId === 'wasp') {
+            if (pattern === 1) {
+              const fallback = living[bossTurnCount % living.length]
+              const { target, taunted } = pickTankOr(living, fallback)
+              const { dmg, blocked, guarded } = applyDamageToHero(target, 21 * sizeScale)
+              if (target.hp > 0) target.poisonTurns = 2
+              const ultBefore = target.ult
+              target.ult = Math.min(ultMax, target.ult + ultGainDamaged)
+              timeline.push({
+                id: nextId(),
+                atMs: cursor,
+                kind: 'wasp_sting',
+                targetId: target.slot.id,
+                damage: dmg,
+                shieldBlocked: blocked,
+                shieldAfter: target.shieldHp,
+                poisoned: target.hp > 0,
+                poisonTurns: target.poisonTurns,
+                guarded,
+                taunted,
+                ultBefore,
+                ultAfter: target.ult,
+                ultGain: target.ult - ultBefore,
+                slotHp: target.hp,
+                bossHp,
+                ticker: `🐝 Ampiaiskuningatar: Myrkkypisto → ${labelOf(target)} (-${dmg} HP, myrkky 2v)!`,
+              })
+              if (target.hp === 0) timeline.push({ id: nextId(), atMs: cursor + 480, kind: 'card_down', targetId: target.slot.id, slotHp: 0, bossHp })
+              cursor += 1850
+            } else if (pattern === 2) {
+              const target = living[bossTurnCount % living.length]
+              const { dmg, blocked, guarded } = applyDamageToHero(target, 14 * sizeScale)
+              if (target.hp > 0) target.webbedTurns = 2
+              const ultBefore = target.ult
+              target.ult = Math.min(ultMax, target.ult + ultGainDamaged)
+              timeline.push({
+                id: nextId(),
+                atMs: cursor,
+                kind: 'wasp_honey',
+                targetId: target.slot.id,
+                damage: dmg,
+                shieldBlocked: blocked,
+                shieldAfter: target.shieldHp,
+                webbed: target.hp > 0,
+                webbedTurns: target.webbedTurns,
+                guarded,
+                ultBefore,
+                ultAfter: target.ult,
+                ultGain: target.ult - ultBefore,
+                slotHp: target.hp,
+                bossHp,
+                ticker: `🍯 Ampiaiskuningatar: Hunaja-ansa hidastaa kohdetta ${labelOf(target)}!`,
+              })
+              if (target.hp === 0) timeline.push({ id: nextId(), atMs: cursor + 480, kind: 'card_down', targetId: target.slot.id, slotHp: 0, bossHp })
+              cursor += 1850
+            } else {
+              const swarmHits = []
+              for (let rIdx = 0; rIdx < living.length; rIdx++) {
+                const target = living[rIdx]
+                const { dmg, guarded } = applyDamageToHero(target, 15.5 * sizeScale)
+                target.ult = Math.min(ultMax, target.ult + ultGainDamaged)
+                const gotPoison = target.hp > 0 && rIdx % 2 === 0
+                if (gotPoison) target.poisonTurns = Math.max(target.poisonTurns, 2)
+                swarmHits.push({ targetId: target.slot.id, damage: dmg, slotHp: target.hp, shieldAfter: target.shieldHp, ultAfter: target.ult, poisoned: gotPoison, guarded })
+              }
+              timeline.push({
+                id: nextId(),
+                atMs: cursor,
+                kind: 'wasp_swarm',
+                hits: swarmHits,
+                bossHp,
+                ticker: `🐝 Ampiaiskuningatar päästi Parvi-iskun koko areenalle!`,
+              })
+              for (const h of swarmHits) {
+                if (h.slotHp === 0) timeline.push({ id: nextId(), atMs: cursor + 540, kind: 'card_down', targetId: h.targetId, slotHp: 0, bossHp })
+              }
+              cursor += 2050
+            }
+          } else if (round.bossId === 'ember') {
+            if (pattern === 1) {
+              const fallback = [...living].sort((a, b) => b.hp - a.hp)[0]
+              const { target, taunted } = pickTankOr(living, fallback)
+              const { dmg, blocked, guarded } = applyDamageToHero(target, 26 * sizeScale)
               const ultBefore = target.ult
               target.ult = Math.min(ultMax, target.ult + ultGainDamaged + (guarded ? 8 : 0))
               timeline.push({
@@ -462,6 +970,8 @@ export function resolveBattle(round) {
                 kind: 'ember_cleave',
                 targetId: target.slot.id,
                 damage: dmg,
+                shieldBlocked: blocked,
+                shieldAfter: target.shieldHp,
                 guarded,
                 taunted,
                 ultBefore,
@@ -473,15 +983,12 @@ export function resolveBattle(round) {
                   ? `🛡 ${labelOf(target)} torjui Tuhkakuninkaan Laavamurskan (-${dmg} HP)!`
                   : `⚔ Tuhkakuningas: Laavamurska → ${labelOf(target)} (-${dmg} HP)!`,
               })
-              if (target.hp === 0) {
-                timeline.push({ id: nextId(), atMs: cursor + 540, kind: 'card_down', targetId: target.slot.id, slotHp: 0, bossHp })
-              }
-              cursor += 2050
+              if (target.hp === 0) timeline.push({ id: nextId(), atMs: cursor + 500, kind: 'card_down', targetId: target.slot.id, slotHp: 0, bossHp })
+              cursor += 1900
             } else if (pattern === 2) {
               const unburned = living.filter((s) => s.burningTurns === 0)
               const target = unburned[bossTurnCount % unburned.length] ?? living[idx % living.length]
-              const { dmg, guarded } = mitigateBossHit(target, 14 + sim.length * 1.4)
-              target.hp = Math.max(0, target.hp - dmg)
+              const { dmg, blocked, guarded } = applyDamageToHero(target, 15 * sizeScale)
               const ultBefore = target.ult
               target.ult = Math.min(ultMax, target.ult + ultGainDamaged)
               if (target.hp > 0) target.burningTurns = 2
@@ -491,6 +998,8 @@ export function resolveBattle(round) {
                 kind: 'ember_burn',
                 targetId: target.slot.id,
                 damage: dmg,
+                shieldBlocked: blocked,
+                shieldAfter: target.shieldHp,
                 guarded,
                 burning: target.hp > 0,
                 burningTurns: target.burningTurns,
@@ -501,20 +1010,17 @@ export function resolveBattle(round) {
                 bossHp,
                 ticker: `🔥 Tuhkakuningas polttomerkitsi: ${labelOf(target)} palaa 2 vuoroa!`,
               })
-              if (target.hp === 0) {
-                timeline.push({ id: nextId(), atMs: cursor + 520, kind: 'card_down', targetId: target.slot.id, slotHp: 0, bossHp })
-              }
-              cursor += 2050
+              if (target.hp === 0) timeline.push({ id: nextId(), atMs: cursor + 500, kind: 'card_down', targetId: target.slot.id, slotHp: 0, bossHp })
+              cursor += 1900
             } else {
               const novaHits = []
               for (let rIdx = 0; rIdx < living.length; rIdx++) {
                 const target = living[rIdx]
-                const { dmg, guarded } = mitigateBossHit(target, 16 + sim.length * 1.3)
-                target.hp = Math.max(0, target.hp - dmg)
+                const { dmg, guarded } = applyDamageToHero(target, 15.5 * sizeScale)
                 target.ult = Math.min(ultMax, target.ult + ultGainDamaged)
                 const ignited = target.hp > 0 && rIdx === 0
                 if (ignited) target.burningTurns = Math.max(target.burningTurns, 2)
-                novaHits.push({ targetId: target.slot.id, damage: dmg, slotHp: target.hp, ultAfter: target.ult, burning: ignited, guarded })
+                novaHits.push({ targetId: target.slot.id, damage: dmg, slotHp: target.hp, shieldAfter: target.shieldHp, ultAfter: target.ult, burning: ignited, guarded })
               }
               timeline.push({
                 id: nextId(),
@@ -525,18 +1031,15 @@ export function resolveBattle(round) {
                 ticker: `🌋 Tuhkakuningas laukaisi Tulimyrskyn koko areenalle!`,
               })
               for (const h of novaHits) {
-                if (h.slotHp === 0) {
-                  timeline.push({ id: nextId(), atMs: cursor + 600, kind: 'card_down', targetId: h.targetId, slotHp: 0, bossHp })
-                }
+                if (h.slotHp === 0) timeline.push({ id: nextId(), atMs: cursor + 560, kind: 'card_down', targetId: h.targetId, slotHp: 0, bossHp })
               }
-              cursor += 2250
+              cursor += 2050
             }
           } else if (round.bossId === 'spider') {
             if (pattern === 1) {
               const unwebbed = living.filter((s) => s.webbedTurns === 0)
               const target = unwebbed[bossTurnCount % unwebbed.length] ?? living[idx % living.length]
-              const { dmg, guarded } = mitigateBossHit(target, 12 + sim.length * 1.3)
-              target.hp = Math.max(0, target.hp - dmg)
+              const { dmg, blocked, guarded } = applyDamageToHero(target, 14 * sizeScale)
               const ultBefore = target.ult
               target.ult = Math.min(ultMax, target.ult + ultGainDamaged)
               if (target.hp > 0) target.webbedTurns = 2
@@ -546,6 +1049,8 @@ export function resolveBattle(round) {
                 kind: 'spider_web',
                 targetId: target.slot.id,
                 damage: dmg,
+                shieldBlocked: blocked,
+                shieldAfter: target.shieldHp,
                 guarded,
                 webbed: target.hp > 0,
                 webbedTurns: target.webbedTurns,
@@ -556,15 +1061,12 @@ export function resolveBattle(round) {
                 bossHp,
                 ticker: `🕸 Varjolukki: Seittilaukaus → ${labelOf(target)} (-40% isku)`,
               })
-              if (target.hp === 0) {
-                timeline.push({ id: nextId(), atMs: cursor + 520, kind: 'card_down', targetId: target.slot.id, slotHp: 0, bossHp })
-              }
-              cursor += 2050
+              if (target.hp === 0) timeline.push({ id: nextId(), atMs: cursor + 500, kind: 'card_down', targetId: target.slot.id, slotHp: 0, bossHp })
+              cursor += 1900
             } else if (pattern === 2) {
               const fallback = actor.hp > 0 ? actor : living[idx % living.length]
               const { target, taunted } = pickTankOr(living, fallback)
-              const { dmg, guarded } = mitigateBossHit(target, 20 + sim.length * 2.0)
-              target.hp = Math.max(0, target.hp - dmg)
+              const { dmg, blocked, guarded } = applyDamageToHero(target, 21 * sizeScale)
               const ultBefore = target.ult
               target.ult = Math.min(ultMax, target.ult + ultGainDamaged)
               timeline.push({
@@ -573,6 +1075,8 @@ export function resolveBattle(round) {
                 kind: 'spider_bite',
                 targetId: target.slot.id,
                 damage: dmg,
+                shieldBlocked: blocked,
+                shieldAfter: target.shieldHp,
                 guarded,
                 taunted,
                 ultBefore,
@@ -584,20 +1088,17 @@ export function resolveBattle(round) {
                   ? `🛡 ${labelOf(target)} torjui Varjolukin Myrkkypureman (-${dmg} HP)!`
                   : `🕷 Varjolukki: Myrkkypurema → ${labelOf(target)} (-${dmg} HP)!`,
               })
-              if (target.hp === 0) {
-                timeline.push({ id: nextId(), atMs: cursor + 520, kind: 'card_down', targetId: target.slot.id, slotHp: 0, bossHp })
-              }
-              cursor += 1950
+              if (target.hp === 0) timeline.push({ id: nextId(), atMs: cursor + 500, kind: 'card_down', targetId: target.slot.id, slotHp: 0, bossHp })
+              cursor += 1850
             } else {
               const rainHits = []
               for (let rIdx = 0; rIdx < living.length; rIdx++) {
                 const target = living[rIdx]
-                const { dmg, guarded } = mitigateBossHit(target, 13.5 + sim.length * 1.2)
-                target.hp = Math.max(0, target.hp - dmg)
+                const { dmg, guarded } = applyDamageToHero(target, 14 * sizeScale)
                 target.ult = Math.min(ultMax, target.ult + ultGainDamaged)
                 const gotWebbed = target.hp > 0 && rIdx === 0
                 if (gotWebbed) target.webbedTurns = Math.max(target.webbedTurns, 2)
-                rainHits.push({ targetId: target.slot.id, damage: dmg, slotHp: target.hp, ultAfter: target.ult, webbed: gotWebbed, guarded })
+                rainHits.push({ targetId: target.slot.id, damage: dmg, slotHp: target.hp, shieldAfter: target.shieldHp, ultAfter: target.ult, webbed: gotWebbed, guarded })
               }
               timeline.push({
                 id: nextId(),
@@ -608,19 +1109,16 @@ export function resolveBattle(round) {
                 ticker: `🕸 Varjolukki kutsui Seittisateen koko areenalle!`,
               })
               for (const h of rainHits) {
-                if (h.slotHp === 0) {
-                  timeline.push({ id: nextId(), atMs: cursor + 600, kind: 'card_down', targetId: h.targetId, slotHp: 0, bossHp })
-                }
+                if (h.slotHp === 0) timeline.push({ id: nextId(), atMs: cursor + 560, kind: 'card_down', targetId: h.targetId, slotHp: 0, bossHp })
               }
-              cursor += 2200
+              cursor += 2050
             }
           } else if (pattern === 2) {
             const sweepHits = []
             for (const target of living) {
-              const { dmg, guarded } = mitigateBossHit(target, 13 + sim.length * 1.2)
-              target.hp = Math.max(0, target.hp - dmg)
+              const { dmg, guarded } = applyDamageToHero(target, 14 * sizeScale)
               target.ult = Math.min(ultMax, target.ult + ultGainDamaged)
-              sweepHits.push({ targetId: target.slot.id, damage: dmg, slotHp: target.hp, ultAfter: target.ult, guarded })
+              sweepHits.push({ targetId: target.slot.id, damage: dmg, slotHp: target.hp, shieldAfter: target.shieldHp, ultAfter: target.ult, guarded })
             }
             timeline.push({
               id: nextId(),
@@ -632,18 +1130,9 @@ export function resolveBattle(round) {
               ticker: `💀 Luuvartija raapaisi koko areenan läpi!`,
             })
             for (const h of sweepHits) {
-              if (h.slotHp === 0) {
-                timeline.push({
-                  id: nextId(),
-                  atMs: cursor + 560,
-                  kind: 'card_down',
-                  targetId: h.targetId,
-                  slotHp: 0,
-                  bossHp,
-                })
-              }
+              if (h.slotHp === 0) timeline.push({ id: nextId(), atMs: cursor + 540, kind: 'card_down', targetId: h.targetId, slotHp: 0, bossHp })
             }
-            cursor += 2050
+            cursor += 1900
           } else {
             const unfrozen = living.filter((s) => !s.frozen)
             const useFrostBreath = pattern === 0 && unfrozen.length > 0
@@ -654,9 +1143,8 @@ export function resolveBattle(round) {
                 : living[idx % living.length]
             const picked = useFrostBreath ? { target: fallback, taunted: false } : pickTankOr(living, fallback)
             const target = picked.target
-            const rawDmg = useFrostBreath ? 12 + sim.length * 1.1 : 19 + sim.length * 1.9
-            const { dmg: bossDmg, guarded } = mitigateBossHit(target, rawDmg)
-            target.hp = Math.max(0, target.hp - bossDmg)
+            const rawDmg = (useFrostBreath ? 13 : 20) * sizeScale
+            const { dmg: bossDmg, blocked, guarded } = applyDamageToHero(target, rawDmg)
             const ultBefore = target.ult
             target.ult = Math.min(ultMax, target.ult + ultGainDamaged)
             if (useFrostBreath && target.hp > 0) target.frozen = true
@@ -675,6 +1163,8 @@ export function resolveBattle(round) {
               taunted: picked.taunted,
               frozen: useFrostBreath && target.hp > 0,
               damage: bossDmg,
+              shieldBlocked: blocked,
+              shieldAfter: target.shieldHp,
               ultBefore,
               ultAfter: target.ult,
               ultGain: target.ult - ultBefore,
@@ -686,17 +1176,8 @@ export function resolveBattle(round) {
                   ? `🛡 ${labelOf(target)} torjui Luuvartijan murskaiskun (-${bossDmg} HP)!`
                   : `💀 Luuvartijan murskaisku → ${labelOf(target)} (-${bossDmg} HP)!`,
             })
-            if (target.hp === 0) {
-              timeline.push({
-                id: nextId(),
-                atMs: cursor + 520,
-                kind: 'card_down',
-                targetId: target.slot.id,
-                slotHp: 0,
-                bossHp,
-              })
-            }
-            cursor += useFrostBreath ? 2250 : 1950
+            if (target.hp === 0) timeline.push({ id: nextId(), atMs: cursor + 500, kind: 'card_down', targetId: target.slot.id, slotHp: 0, bossHp })
+            cursor += useFrostBreath ? 2050 : 1850
           }
         }
       }
@@ -709,20 +1190,43 @@ export function resolveBattle(round) {
   }
 
   if (!winner) winner = bossHp <= 0 ? 'party' : 'boss'
+  const chestDrops = winner === 'party' ? rollChestDrops(round, sim) : []
+  for (const drop of chestDrops) {
+    const entry = byId.get(drop.slotId)
+    if (entry) {
+      if (drop.kind === 'hero') entry.report.heroPacksWon += 1
+      else entry.report.equipPacksWon += 1
+    }
+  }
+  for (const s of sim) s.report.survived = s.hp > 0
+
+  const combatReport = sim
+    .map((s) => s.report)
+    .sort((a, b) => b.directDamage + b.buffDamageGiven + b.healingDone * 0.7 - (a.directDamage + a.buffDamageGiven + a.healingDone * 0.7))
+
   const durationMs = cursor + 1400
-  const outcomes = Object.fromEntries(sim.map((s) => [s.slot.id, { hp: s.hp, ult: s.ult }]))
-  return { timeline, durationMs, winner, bossHp, outcomes }
+  const outcomes = Object.fromEntries(
+    sim.map((s) => [
+      s.slot.id,
+      {
+        hp: s.hp,
+        ult: s.ult,
+        equipPacksWon: s.report.equipPacksWon,
+        heroPacksWon: s.report.heroPacksWon,
+      },
+    ]),
+  )
+  return { timeline, durationMs, winner, bossHp, outcomes, chestDrops, combatReport }
 }
 
 /**
  * Runtime-agnostic workshop engine backed by an async storage adapter.
- * Works identically in Node.js (local dev/OBS), Cloudflare Workers + D1, and browser localStorage.
  * @param {{ storage: any, playWindowMs?: number, rewardWindowMs?: number, onBroadcast?: ((pub: any) => void) | null }} options
  */
 export function createWorkshopEngine({
   storage,
   playWindowMs = 18000,
-  rewardWindowMs = 5500,
+  rewardWindowMs = 11000,
   onBroadcast = null,
 }) {
   async function loadTable() {
@@ -750,7 +1254,7 @@ export function createWorkshopEngine({
     if (!state.round.slots.length) {
       return saveTable({ ...state, round: makeIdleRound(state.bossId), pendingOutcomes: {} }, true)
     }
-    const { timeline, durationMs, winner, bossHp, outcomes } = resolveBattle(state.round)
+    const { timeline, durationMs, winner, bossHp, outcomes, chestDrops, combatReport } = resolveBattle(state.round)
     const next = {
       ...state,
       pendingOutcomes: outcomes,
@@ -762,6 +1266,8 @@ export function createWorkshopEngine({
         winner,
         bossHp,
         timeline,
+        chestDrops,
+        combatReport,
       },
     }
     return saveTable(next, true)
@@ -779,7 +1285,7 @@ export function createWorkshopEngine({
       const heroId = slot.draft.hero?.id ?? 'starter'
       const row = profile.heroes.find((r) => r.hero.id === heroId)
       if (!row) continue
-      const outcome = outcomes[slot.id] ?? { hp: slot.startHp, ult: slot.startUlt }
+      const outcome = outcomes[slot.id] ?? { hp: slot.startHp, ult: slot.startUlt, equipPacksWon: 0, heroPacksWon: 0 }
       const nextCondition = {
         ...row.condition,
         wounds: Math.max(0, slot.maxHp - outcome.hp),
@@ -789,7 +1295,8 @@ export function createWorkshopEngine({
       }
       const nextProfile = {
         ...profile,
-        packs: profile.packs + Number(round.winner === 'party'),
+        packs: profile.packs + (outcome.equipPacksWon ?? 0),
+        characterPacks: (profile.characterPacks ?? 0) + (outcome.heroPacksWon ?? 0),
         condition: profile.active === heroId ? nextCondition : profile.condition,
         heroes: profile.heroes.map((r) => (r.hero.id === heroId ? { ...r, condition: nextCondition } : r)),
       }
@@ -806,6 +1313,7 @@ export function createWorkshopEngine({
         round: {
           ...round,
           phase: 'REWARD',
+          startedAt: now,
           phaseEndsAt: now + rewardWindowMs,
         },
       },
@@ -827,10 +1335,6 @@ export function createWorkshopEngine({
     return state
   }
 
-  /**
-   * Handles a single API request to `/api/workshop/table`.
-   * Returns `{ status, headers?, body? }`.
-   */
   async function handleRequest({ method, query, input }) {
     const now = Date.now()
     let state = await reconcile(now)
@@ -838,6 +1342,106 @@ export function createWorkshopEngine({
       status: 200,
       body: { ...publicTableState(state), ...privateState },
     })
+
+    // Streamer Admin API (?admin=1)
+    if (query.has('admin')) {
+      if (method === 'GET') {
+        const profiles = storage.listProfiles ? await storage.listProfiles() : []
+        return {
+          status: 200,
+          body: {
+            table: publicTableState(state),
+            bosses: Object.values(bosses),
+            weapons,
+            equipment: collection,
+            profiles,
+          },
+        }
+      }
+      if (method === 'POST') {
+        const action = input?.action
+        if (action === 'reset_round') {
+          state = await saveTable({ ...state, pendingOutcomes: {}, round: makeIdleRound(input?.bossId && bosses[input.bossId] ? input.bossId : state.bossId) }, true)
+          return respond()
+        }
+        if (action === 'grant_pack' && isKey(input?.targetProfile)) {
+          const p = await getProfile(input.targetProfile)
+          const next = {
+            ...p,
+            packs: p.packs + Number(input?.equipPacks ?? 0),
+            characterPacks: (p.characterPacks ?? 0) + Number(input?.heroPacks ?? 0),
+          }
+          await storage.setProfile(input.targetProfile, next)
+          return { status: 200, body: { ok: true, profile: next } }
+        }
+        if (action === 'trigger_chest') {
+          const boss = bosses[input?.bossId && bosses[input.bossId] ? input.bossId : state.bossId] ?? bosses.warden
+          const count = Math.max(1, Math.min(MAX_RAID_SLOTS, Number(input?.count ?? 5)))
+          const slots = botTemplates.slice(0, count).map((bot, i) => {
+            const cond = { ...freshCondition, ult: 40 }
+            const view = conditionOf(bot, cond)
+            return {
+              id: nextId(),
+              profile: `bot-${i + 1}`,
+              bot: true,
+              draft: bot,
+              condition: cond,
+              maxHp: view.maximum,
+              startHp: view.hp,
+              startUlt: view.ult,
+            }
+          })
+          const simMock = slots.map((slot) => ({
+            slot,
+            stats: cardStats(slot.draft),
+            hero: slot.draft.hero ?? starterHero,
+            buffLoot: 0,
+          }))
+          const chestDrops = rollChestDrops({ bossId: boss.id, slots }, simMock)
+          const combatReport = simMock.map((s) => ({
+            slotId: s.slot.id,
+            profile: s.slot.profile,
+            name: s.slot.draft.player || s.hero.name,
+            heroName: s.hero.name,
+            role: s.stats.role,
+            directDamage: 48 + Math.round(Math.random() * 85),
+            buffDamageGiven: s.stats.role === 'Parantaja' || s.hero.name === 'Lyra' ? 28 + Math.round(Math.random() * 36) : 0,
+            healingDone: s.stats.heal > 0 ? 24 + Math.round(Math.random() * 28) : 0,
+            shieldBlocked: s.stats.role === 'Tankki' ? 32 + Math.round(Math.random() * 26) : 0,
+            doubleAttacks: Math.random() < 0.5 ? 1 : 0,
+            equipPacksWon: chestDrops.filter((d) => d.slotId === s.slot.id && d.kind === 'equipment').length,
+            heroPacksWon: chestDrops.filter((d) => d.slotId === s.slot.id && d.kind === 'hero').length,
+            survived: true,
+          }))
+          state = await saveTable(
+            {
+              ...state,
+              bossId: boss.id,
+              pendingOutcomes: {},
+              round: {
+                id: nextId(),
+                phase: 'REWARD',
+                bossId: boss.id,
+                bossName: boss.name,
+                bossResistances: boss.resistances,
+                bossWeaknesses: boss.weaknesses,
+                bossMaxHp: bossHpFor(boss.id, slots.length),
+                bossHp: 0,
+                startedAt: now,
+                phaseEndsAt: now + Math.max(12000, rewardWindowMs),
+                winner: 'party',
+                slots,
+                timeline: [],
+                chestDrops,
+                combatReport,
+              },
+            },
+            true,
+          )
+          return respond()
+        }
+      }
+    }
 
     if (method === 'GET') {
       const key = query.get('profile')
@@ -854,7 +1458,7 @@ export function createWorkshopEngine({
 
     const key = input?.profile
 
-    // Switch boss (warden | spider | ember)
+    // Switch boss (warden | spider | ember | angler | wasp)
     if (method === 'POST' && query.has('boss')) {
       const nextBoss = bosses[input?.bossId] ? input.bossId : 'warden'
       const boss = bosses[nextBoss]
@@ -865,7 +1469,15 @@ export function createWorkshopEngine({
           bossId: boss.id,
           round:
             state.round.phase === 'IDLE' || state.round.phase === 'PLAY_CARD'
-              ? { ...state.round, bossId: boss.id, bossName: boss.name, bossMaxHp: nextMaxHp, bossHp: nextMaxHp }
+              ? {
+                  ...state.round,
+                  bossId: boss.id,
+                  bossName: boss.name,
+                  bossResistances: boss.resistances,
+                  bossWeaknesses: boss.weaknesses,
+                  bossMaxHp: nextMaxHp,
+                  bossHp: nextMaxHp,
+                }
               : state.round,
         },
         true,
@@ -903,10 +1515,11 @@ export function createWorkshopEngine({
       return respond(privateData(nextProfile))
     }
 
-    // Trigger 5-card automated demo raid
+    // Trigger 5-card or 10-card automated demo raid
     if (method === 'POST' && query.has('demoRaid')) {
       const nextBossId = input?.bossId && bosses[input.bossId] ? input.bossId : state.bossId
       const boss = bosses[nextBossId] ?? bosses.warden
+      const desiredCount = Math.max(1, Math.min(MAX_RAID_SLOTS, Number(input?.count ?? 5)))
       const slots = []
       if (isKey(key)) {
         const profile = await getProfile(key)
@@ -928,9 +1541,9 @@ export function createWorkshopEngine({
           })
         }
       }
-      for (let i = 0; slots.length < 5 && i < botTemplates.length; i++) {
+      for (let i = 0; slots.length < desiredCount && i < botTemplates.length; i++) {
         const bot = botTemplates[i]
-        const cond = { ...freshCondition, ult: i === 1 || i === 3 ? 75 : 25 }
+        const cond = { ...freshCondition, ult: i % 2 === 1 ? 85 : 30 }
         const view = conditionOf(bot, cond)
         slots.push({
           id: nextId(),
@@ -952,6 +1565,8 @@ export function createWorkshopEngine({
           phase: 'PLAY_CARD',
           bossId: boss.id,
           bossName: boss.name,
+          bossResistances: boss.resistances,
+          bossWeaknesses: boss.weaknesses,
           bossMaxHp,
           bossHp: bossMaxHp,
           startedAt: now,
@@ -959,6 +1574,8 @@ export function createWorkshopEngine({
           winner: null,
           slots,
           timeline: [],
+          chestDrops: [],
+          combatReport: [],
         },
       }
       state = await beginBattle(prepared, now)
@@ -974,7 +1591,7 @@ export function createWorkshopEngine({
       return respond(isKey(key) ? privateData(await getProfile(key)) : {})
     }
 
-    // Join shared PLAY_CARD round
+    // Join shared PLAY_CARD round (up to 10 cards!)
     if (method === 'POST' && query.has('join')) {
       if (!isKey(key)) return { status: 400 }
       let draft = readDraft(input)
@@ -1000,6 +1617,8 @@ export function createWorkshopEngine({
           phase: 'PLAY_CARD',
           bossId: boss.id,
           bossName: boss.name,
+          bossResistances: boss.resistances,
+          bossWeaknesses: boss.weaknesses,
           bossMaxHp: practiceMaxHealth,
           bossHp: practiceMaxHealth,
           startedAt: now,
@@ -1007,6 +1626,8 @@ export function createWorkshopEngine({
           winner: null,
           slots: [],
           timeline: [],
+          chestDrops: [],
+          combatReport: [],
         }
       }
 
@@ -1025,7 +1646,7 @@ export function createWorkshopEngine({
       const nextSlots =
         existingIndex >= 0
           ? round.slots.map((s, i) => (i === existingIndex ? { ...entry, id: s.id } : s))
-          : round.slots.length < 8
+          : round.slots.length < MAX_RAID_SLOTS
             ? [...round.slots, entry]
             : null
       if (!nextSlots) return { status: 409 }
@@ -1068,7 +1689,8 @@ export function createWorkshopEngine({
           return respond({ ...privateData(profile), characterLoot: profile.lastHeroPack.hero })
         }
         if (profile.characterPacks < 1) return { status: 409 }
-        const hero = drawHero(nextId())
+        const activeStats = cardStats(selected(profile).draft)
+        const hero = drawHero(nextId(), Math.random, activeStats.rarityFind ?? 0)
         const next = {
           ...profile,
           characterPacks: profile.characterPacks - 1,
@@ -1116,7 +1738,8 @@ export function createWorkshopEngine({
       const profile = await getProfile(key)
       if (profile.lastPack?.id === input.action) return respond({ packs: profile.packs, loot: profile.lastPack.loot })
       if (!profile.packs) return { status: 409 }
-      const loot = drawPack(profile.unique)
+      const activeStats = cardStats(selected(profile).draft)
+      const loot = drawPack(profile.unique, activeStats.rarityFind ?? 0)
       const packs = profile.packs - 1
       await storage.setProfile(key, {
         ...profile,

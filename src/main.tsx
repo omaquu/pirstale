@@ -1,6 +1,6 @@
-import { Component, lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { assembleCard, type BossKind, type PackReveal, type PracticeHit, type PracticeTable } from './cards/card'
+import { assembleCard, type BossKind, type ChestDrop, type PackReveal, type PracticeHit, type PracticeTable } from './cards/card'
 import { cardStats, collection, maxUses, practiceMaxHealth, rarity, starterDraft } from './cards/equipment.mjs'
 import { lilithHero } from './cards/heroes.mjs'
 import { subscribeTable, workshopFetch } from './cards/practice'
@@ -13,6 +13,7 @@ import {
   type PatchFxSpec,
 } from './cards/skillEffects'
 import { actorTransform, bossMouthPos, bossTargetPos, spiderSpinneretPos } from './overlay/formation'
+import { CombatReportModal } from './overlay/CombatReportModal'
 import { DevRenderPanel } from './overlay/DevRenderPanel'
 import type { Trial, TrialKind } from './overlay/InkActors'
 import type { DamagePopup, StrikeSignal, TableCardSlot } from './overlay/RaidScene'
@@ -20,6 +21,7 @@ import './styles.css'
 
 const RaidScene = lazy(() => import('./overlay/RaidScene').then((module) => ({ default: module.RaidScene })))
 const Workshop = lazy(() => import('./viewer/Workshop'))
+const AdminPanel = lazy(() => import('./admin/AdminPanel'))
 const basePath = import.meta.env.BASE_URL
 const relativePath = (() => {
   const normBase = basePath.replace(/\/$/, '')
@@ -63,8 +65,16 @@ function ultImpactPos(effect: string, groundPlane: boolean | undefined, bossId: 
   return [bPos[0], bPos[1] - 0.15, bPos[2]]
 }
 
+const BOSS_META: Record<BossKind, { name: string; resistances: string[]; weaknesses: string[] }> = {
+  warden: { name: 'Luuvartija', resistances: ['ice'], weaknesses: ['fire', 'gold'] },
+  spider: { name: 'Varjolukki', resistances: ['shadow'], weaknesses: ['fire', 'gold'] },
+  ember: { name: 'Tuhkakuningas', resistances: ['fire'], weaknesses: ['water', 'ice'] },
+  angler: { name: 'Syvyysahven', resistances: ['water'], weaknesses: ['lightning'] },
+  wasp: { name: 'Ampiaiskuningatar', resistances: ['lightning', 'shadow'], weaknesses: ['fire', 'ice'] },
+}
+
 function bossTitle(boss: BossKind) {
-  return boss === 'spider' ? 'Varjolukki' : boss === 'ember' ? 'Tuhkakuningas' : 'Luuvartija'
+  return BOSS_META[boss]?.name ?? 'Luuvartija'
 }
 
 function actionsForBoss(boss: BossKind): [TrialKind, string][] {
@@ -81,11 +91,23 @@ function actionsForBoss(boss: BossKind): [TrialKind, string][] {
             ['ember_burn', 'Polttomerkki'],
             ['ember_nova', 'Tulimyrsky (AoE)'],
           ]
-        : [
-            ['boss_slam', 'Bossin isku'],
-            ['boss_sweep', 'Raapaisu (AoE)'],
-            ['frost_breath', 'Jäähenkäys'],
-          ]
+        : boss === 'angler'
+          ? [
+              ['angler_jet', 'Syvyyspaine'],
+              ['angler_lure', 'Lyhtyloukku'],
+              ['angler_wave', 'Hyökyaalto (AoE)'],
+            ]
+          : boss === 'wasp'
+            ? [
+                ['wasp_sting', 'Myrkkypisto'],
+                ['wasp_honey', 'Hunaja-ansa'],
+                ['wasp_swarm', 'Parvi-isku (AoE)'],
+              ]
+            : [
+                ['boss_slam', 'Bossin isku'],
+                ['boss_sweep', 'Raapaisu (AoE)'],
+                ['frost_breath', 'Jäähenkäys'],
+              ]
   return [
     ['damage', 'Ota osuma'],
     ['fireball', 'Liekit & Tulipallo'],
@@ -93,6 +115,8 @@ function actionsForBoss(boss: BossKind): [TrialKind, string][] {
     ['ultimate', 'Ultimate'],
     ['destroy', 'Revi kortti'],
     ['raid5', '5 kortin raid'],
+    ['raid10', '10 kortin raid'],
+    ['chest_demo', 'Aarrearkku (Luutti)'],
     ['boss', 'Vaihda bossi'],
     ['gear', 'Vaihda varusteet'],
     ['shatter', 'Hajota bossi'],
@@ -169,12 +193,17 @@ function Overlay() {
   const [localCharging, setLocalCharging] = useState(false)
   const [localFrozen, setLocalFrozen] = useState(false)
   const [localWebbed, setLocalWebbed] = useState(false)
+  const [localPoisoned, setLocalPoisoned] = useState(false)
   const [localKnockedDown, setLocalKnockedDown] = useState(false)
   const [localStunned, setLocalStunned] = useState(false)
   const [localUltAt, setLocalUltAt] = useState(-Infinity)
   const [localDestroyAt, setLocalDestroyAt] = useState(-Infinity)
   const [localFallen, setLocalFallen] = useState(false)
   const [localPopup, setLocalPopup] = useState<DamagePopup | null>(null)
+  const [landedCheers, setLandedCheers] = useState<Record<string, number>>({})
+  const [lootPopups, setLootPopups] = useState<DamagePopup[]>([])
+  const [reportDismissedId, setReportDismissedId] = useState<string | null>(null)
+  const chestOpenRef = useRef<{ key: string; perfAt: number }>({ key: '', perfAt: -Infinity })
   const slamIndex = useRef(0)
 
   const timers = useRef<number[]>([])
@@ -195,7 +224,7 @@ function Overlay() {
 
   useEffect(() => {
     if (!roundActive) return
-    const id = window.setInterval(() => setRoundClock(Date.now()), 60)
+    const id = window.setInterval(() => setRoundClock(Date.now()), 125)
     return () => clearInterval(id)
   }, [roundActive])
 
@@ -380,7 +409,7 @@ function Overlay() {
     setTrial({ kind, at: now, seed: Math.random() })
 
     if (kind === 'boss') {
-      const order: BossKind[] = ['warden', 'spider', 'ember']
+      const order: BossKind[] = ['warden', 'spider', 'ember', 'angler', 'wasp']
       const nextBoss: BossKind = order[(order.indexOf(bossId) + 1) % order.length]
       setLocalBoss(nextBoss)
       setLocalTicker(`Areena vaihdettu: ${bossTitle(nextBoss)}`)
@@ -389,16 +418,41 @@ function Overlay() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ bossId: nextBoss }),
-      }).catch(() => {})
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => { if (d?.version === 6) setTable(d) })
+        .catch(() => {})
       return
     }
 
-    if (kind === 'raid5') {
+    if (kind === 'raid5' || kind === 'raid10') {
+      const count = kind === 'raid10' ? 10 : 5
+      setReportDismissedId(null)
+      setLandedCheers({})
+      setLootPopups([])
       workshopFetch('?demoRaid=1', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ bossId }),
-      }).catch(() => {})
+        body: JSON.stringify({ bossId, count }),
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => { if (d?.version === 6) setTable(d) })
+        .catch(() => {})
+      return
+    }
+
+    if (kind === 'chest_demo') {
+      setReportDismissedId(null)
+      setLandedCheers({})
+      setLootPopups([])
+      workshopFetch('?admin=1', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'trigger_chest', bossId, count: 5 }),
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => { if (d?.version === 6) setTable(d) })
+        .catch(() => {})
       return
     }
 
@@ -458,7 +512,7 @@ function Overlay() {
             const cFx = bossCounterEffectFor(bossId)
             spawnLocalFx({ effect: cFx.effect, palette: cFx.palette, size: cFx.size, position: [actorPos[0], actorPos[1] + 0.65, actorPos[2]], loop: false }, 1800)
           }
-        }, 520),
+        }, 780),
       )
       return
     }
@@ -466,15 +520,16 @@ function Overlay() {
     if (kind === 'boss_sweep') {
       setLocalBossTargetX(0)
       setLocalBossSweepAt(now)
+      // Wait for boss slow ominous claw pull-back (720ms) before snapping the 3D claw slash directly across the hero!
       timers.current.push(
         window.setTimeout(() => {
           const hitTime = performance.now()
           setWear((c) => Math.min(0.95, c + 0.22))
           setLocalHitAt(hitTime)
           setLocalCameraShakeAt(hitTime)
-          spawnLocalFx({ effect: 'melee/heavy-cleave', palette: 'ice', size: 'large', mirror: true, position: [0.55, 0.08, 0.15], loop: false }, 1600)
-          spawnLocalFx({ effect: 'melee/claw-swipe', palette: 'ice', size: 'large', mirror: true, position: [actorPos[0], actorPos[1] + 0.65, actorPos[2]], loop: false }, 1400)
-        }, 480),
+          spawnLocalFx({ effect: 'melee/heavy-cleave', palette: 'ice', size: 'large', mirror: true, position: [actorPos[0], actorPos[1] + 0.62, actorPos[2]], loop: false }, 1500)
+          spawnLocalFx({ effect: 'melee/claw-swipe', palette: 'ice', size: 'large', mirror: true, position: [actorPos[0], actorPos[1] + 0.56, actorPos[2]], loop: false }, 1400)
+        }, 740),
       )
       return
     }
@@ -673,7 +728,7 @@ function Overlay() {
           }
           timers.current.push(window.setTimeout(() => setLocalPopup(null), 2200))
           timers.current.push(window.setTimeout(() => setLocalTicker(''), 3200))
-        }, 560),
+        }, 800),
       )
       return
     }
@@ -730,6 +785,99 @@ function Overlay() {
         }, 520),
       )
       timers.current.push(window.setTimeout(() => { setLocalBurning(false); setLocalTicker('') }, 5600))
+      return
+    }
+
+    if (kind === 'angler_jet' || kind === 'angler_lure' || kind === 'angler_wave') {
+      setLocalBossTargetX(kind === 'angler_wave' ? 0 : actorPos[0])
+      setLocalBossAtkAt(now)
+      const label =
+        kind === 'angler_jet'
+          ? '💧 Syvyysahven: Syvyyspaine!'
+          : kind === 'angler_lure'
+            ? '💡 Syvyysahven: Lyhtyloukku tainnuttaa!'
+            : '🌊 Syvyysahven laukaisi Hyökyaallon!'
+      setLocalTicker(label)
+      timers.current.push(
+        window.setTimeout(() => {
+          const hitTime = performance.now()
+          setWear((c) => Math.min(0.95, c + 0.22))
+          setLocalHitAt(hitTime)
+          setLocalCameraShakeAt(hitTime)
+          if (kind === 'angler_lure') {
+            setLocalStunned(true)
+            timers.current.push(window.setTimeout(() => setLocalStunned(false), 4200))
+          }
+          setLocalPopup({
+            id: `${kind}-${hitTime}`,
+            damage: kind === 'angler_wave' ? 18 : kind === 'angler_jet' ? 22 : 12,
+            statusText: kind === 'angler_lure' ? '💡 TAINNUTETTU!' : kind === 'angler_wave' ? '🌊 HYÖKYAALTO!' : '💧 SYVYYSPAINE!',
+            position: [actorPos[0], actorPos[1] + 1.52, actorPos[2]],
+            isCounter: true,
+          })
+          spawnLocalFx(
+            {
+              effect: kind === 'angler_lure' ? 'lightning/chain-lightning' : 'water/geyser',
+              palette: kind === 'angler_lure' ? 'ice' : 'water',
+              size: 'large',
+              position: kind === 'angler_wave' ? [0, 0.08, 0.65] : [actorPos[0], 0.08, actorPos[2]],
+              loop: false,
+            },
+            2000,
+          )
+          timers.current.push(window.setTimeout(() => setLocalPopup(null), 2200))
+          timers.current.push(window.setTimeout(() => setLocalTicker(''), 3200))
+        }, 480),
+      )
+      return
+    }
+
+    if (kind === 'wasp_sting' || kind === 'wasp_honey' || kind === 'wasp_swarm') {
+      setLocalBossTargetX(kind === 'wasp_swarm' ? 0 : actorPos[0])
+      setLocalBossAtkAt(now)
+      const label =
+        kind === 'wasp_sting'
+          ? '☠ Ampiaiskuningatar: Myrkkypisto!'
+          : kind === 'wasp_honey'
+            ? '🍯 Ampiaiskuningatar: Hunaja-ansa!'
+            : '🐝 Ampiaiskuningatar: Parvi-isku (AoE)!'
+      setLocalTicker(label)
+      timers.current.push(
+        window.setTimeout(() => {
+          const hitTime = performance.now()
+          setWear((c) => Math.min(0.95, c + 0.24))
+          setLocalHitAt(hitTime)
+          setLocalCameraShakeAt(hitTime)
+          if (kind === 'wasp_sting' || kind === 'wasp_swarm') {
+            setLocalPoisoned(true)
+            timers.current.push(window.setTimeout(() => setLocalPoisoned(false), 5400))
+          }
+          if (kind === 'wasp_honey') {
+            setLocalWebbed(true)
+            timers.current.push(window.setTimeout(() => setLocalWebbed(false), 5400))
+          }
+          setLocalPopup({
+            id: `${kind}-${hitTime}`,
+            damage: kind === 'wasp_sting' ? 20 : kind === 'wasp_swarm' ? 16 : 11,
+            statusText: kind === 'wasp_honey' ? '🍯 HUNAJA-ANSA!' : kind === 'wasp_swarm' ? '🐝 PARVI-ISKU!' : '☠ MYRKKY!',
+            position: [actorPos[0], actorPos[1] + 1.52, actorPos[2]],
+            isCounter: true,
+          })
+          spawnLocalFx(
+            {
+              effect: kind === 'wasp_honey' ? 'nature/root-snare' : 'nature/acid-splash',
+              palette: kind === 'wasp_honey' ? 'gold' : 'poison',
+              size: 'large',
+              position: kind === 'wasp_swarm' ? [0, 0.08, 0.65] : [actorPos[0], 0.12, actorPos[2]],
+              groundPlane: kind === 'wasp_honey',
+              loop: false,
+            },
+            2000,
+          )
+          timers.current.push(window.setTimeout(() => setLocalPopup(null), 2200))
+          timers.current.push(window.setTimeout(() => setLocalTicker(''), 3200))
+        }, 480),
+      )
       return
     }
 
@@ -891,12 +1039,16 @@ function Overlay() {
       setLocalCharging(false)
       setLocalFrozen(false)
       setLocalWebbed(false)
+      setLocalPoisoned(false)
       setLocalKnockedDown(false)
       setLocalStunned(false)
       setLocalFallen(false)
       setLocalUltAt(-Infinity)
       setLocalDestroyAt(-Infinity)
       setLocalPopup(null)
+      setLandedCheers({})
+      setLootPopups([])
+      setReportDismissedId(null)
       setLocalBossHitAt(-Infinity)
       setLocalBossAtkAt(-Infinity)
       setLocalBossTargetX(0)
@@ -914,6 +1066,13 @@ function Overlay() {
       setLocalTicker('')
       setFlippedIds({})
       setTrial(undefined)
+      if (roundActive) {
+        workshopFetch('?admin=1', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'reset_round', bossId }),
+        }).catch(() => {})
+      }
     }
   }
 
@@ -927,38 +1086,50 @@ function Overlay() {
     const bPos = bossTargetPos(round.bossId)
 
     const slotState = new Map(
-      round.slots.map((s, idx) => [
-        s.id,
-        {
-          id: s.id,
-          draft: s.draft,
-          element: cardStats(s.draft).element,
-          hp: s.startHp,
-          maxHp: s.maxHp,
-          ult: s.startUlt,
-          faceDown: round.phase === 'PLAY_CARD',
-          fallen: s.condition.fallen,
-          frozen: false,
-          stunned: false,
-          knockedDown: false,
-          webbed: false,
-          guarded: false,
-          charging: false,
-          burning: false,
-          attackAt: -Infinity,
-          hitAt: -Infinity,
-          guardAt: -Infinity,
-          ultAt: -Infinity,
-          fireAt: -Infinity,
-          destroyAt: -Infinity,
-          cheerAt: -Infinity,
-          activeTurn: false,
-          seed: idx + 1.37,
-        },
-      ]),
+      round.slots.map((s, idx) => {
+        const st = cardStats(s.draft)
+        return [
+          s.id,
+          {
+            id: s.id,
+            draft: s.draft,
+            element: st.element,
+            hp: s.startHp,
+            maxHp: s.maxHp,
+            shieldHp: st.startShield ?? 0,
+            ult: s.startUlt,
+            faceDown: round.phase === 'PLAY_CARD',
+            fallen: s.condition.fallen,
+            frozen: false,
+            stunned: false,
+            knockedDown: false,
+            webbed: false,
+            poisoned: false,
+            guarded: false,
+            buffs: {
+              atk: false,
+              shield: (st.startShield ?? 0) > 0,
+              crit: false,
+              doubleAtk: (st.doubleAttack ?? 0) > 0,
+              loot: (st.lootLuck ?? 0) > 0,
+            },
+            charging: false,
+            burning: false,
+            attackAt: -Infinity,
+            hitAt: -Infinity,
+            guardAt: -Infinity,
+            ultAt: -Infinity,
+            fireAt: -Infinity,
+            destroyAt: -Infinity,
+            cheerAt: -Infinity,
+            activeTurn: false,
+            seed: idx + 1.37,
+          },
+        ]
+      }),
     )
 
-    let bossHp = round.bossMaxHp
+    let bossHp = round.phase === 'REWARD' ? round.bossHp : round.bossMaxHp
     let bossHitAt = -Infinity
     let bossAtkAt = -Infinity
     let bossSlamArm: 'left' | 'right' | 'both' = 'left'
@@ -998,11 +1169,32 @@ function Overlay() {
           s.burning = ageMs < 1140 && isFireCaster
           s.activeTurn = ageMs < 1140
         }
+      } else if (ev.kind === 'poison_tick' && ev.slotId) {
+        const s = slotState.get(ev.slotId)
+        const idx = round.slots.findIndex((r) => r.id === ev.slotId)
+        if (s) {
+          if (ev.slotHp !== undefined) s.hp = ev.slotHp
+          if (ev.shieldAfter !== undefined) s.shieldHp = ev.shieldAfter
+          s.poisoned = Boolean(ev.poisoned)
+          s.hitAt = perfAt
+        }
+        if (idx >= 0 && ageMs < 1350) {
+          const aPos = actorTransform(idx, count).position
+          liveFx.push({ id: ev.id + '-ptick', effect: 'nature/poison-cloud', palette: 'poison', size: 'small', position: [aPos[0], 0.35, aPos[2]], loop: false })
+          popups.push({
+            id: ev.id + '-ppop',
+            damage: ev.damage ?? 0,
+            statusText: '☠ MYRKKY!',
+            position: [aPos[0], aPos[1] + 1.50, aPos[2]],
+            isCounter: true,
+          })
+        }
       } else if (ev.kind === 'burn_tick' && ev.slotId) {
         const s = slotState.get(ev.slotId)
         const idx = round.slots.findIndex((r) => r.id === ev.slotId)
         if (s) {
           if (ev.slotHp !== undefined) s.hp = ev.slotHp
+          if (ev.shieldAfter !== undefined) s.shieldHp = ev.shieldAfter
           s.burning = Boolean(ev.burning)
           s.hitAt = perfAt
         }
@@ -1069,12 +1261,18 @@ function Overlay() {
             const ally = slotState.get(h.targetId)
             if (ally) {
               ally.hp = h.slotHp
+              if (h.shieldAfter !== undefined) ally.shieldHp = h.shieldAfter
               const ultDef = heroUltimateFor(s?.draft.hero?.name)
+              if (ev.buffAtk) ally.buffs.atk = true
+              if (ev.buffShield || (ev.shieldGrant ?? 0) > 0 || (h.shieldAfter ?? 0) > 0) ally.buffs.shield = true
+              if (ev.buffCrit) ally.buffs.crit = true
+              if (ev.buffLoot) ally.buffs.loot = true
               if (ultDef.cleanse) {
                 ally.frozen = false
                 ally.stunned = false
                 ally.webbed = false
                 ally.burning = false
+                ally.poisoned = false
               }
             }
           }
@@ -1196,11 +1394,16 @@ function Overlay() {
         }
         if (ageMs < 1350) bossHitAt = perfAt + (ev.kind === 'ultimate' ? 420 : 780)
         if (ev.damage && ageMs < 2200) {
+          const tagParts: string[] = []
+          if (ev.kind === 'ultimate' && ev.ultName) tagParts.push(`⚡ ${ev.ultName.toUpperCase()}!`)
+          if (ev.doubleAttack) tagParts.push('⚡ TUPLAISKU!')
+          if (ev.resisted) tagParts.push('🛡 KESTÄVYYS -40%')
+          else if (ev.weakHit) tagParts.push('💥 HEIKKOUS +30%')
           popups.push({
             id: ev.id,
             damage: ev.damage,
             critical: ev.critical,
-            statusText: ev.kind === 'ultimate' && ev.ultName ? `⚡ ${ev.ultName.toUpperCase()}!` : undefined,
+            statusText: tagParts.length ? tagParts.join(' · ') : undefined,
             delay: ev.kind === 'ultimate' ? 280 : 720,
             target: round.bossName,
             ultGain: ev.ultGain,
@@ -1213,6 +1416,7 @@ function Overlay() {
         const aPos = idx >= 0 ? actorTransform(idx, count).position : ([0, 0.03, 0.74] as [number, number, number])
         if (s) {
           if (ev.slotHp !== undefined) s.hp = ev.slotHp
+          if (ev.shieldAfter !== undefined) s.shieldHp = ev.shieldAfter
           if (ev.ultAfter !== undefined) s.ult = ev.ultAfter
           if (ev.stunned) s.stunned = true
           if (ev.knockdown && ageMs >= 520 && ageMs < 1650) s.knockedDown = true
@@ -1254,19 +1458,21 @@ function Overlay() {
       } else if (ev.kind === 'boss_sweep' && ev.hits) {
         bossSweepAt = perfAt
         bossTargetX = 0
-        if (ageMs >= 460 && ageMs < 1050) cameraShakeAt = perfAt + 480
-        if (ageMs >= 440 && ageMs < 1950) {
-          liveFx.push({ id: ev.id + '-sweep', effect: 'melee/heavy-cleave', palette: 'ice', size: 'large', mirror: true, position: [0.55, 0.08, 0.15], loop: false })
+        if (ageMs >= 720 && ageMs < 1300) cameraShakeAt = perfAt + 740
+        if (ageMs >= 700 && ageMs < 2150) {
+          // Place 3D claw sweep directly across the heroes' front semicircle arc (NOT behind them!)
+          liveFx.push({ id: ev.id + '-sweep', effect: 'melee/heavy-cleave', palette: 'ice', size: 'large', mirror: true, position: [0, 0.62, 1.35], loop: false })
         }
         for (const h of ev.hits) {
           const s = slotState.get(h.targetId)
           const idx = round.slots.findIndex((r) => r.id === h.targetId)
           if (s) {
             s.hp = h.slotHp
+            if (h.shieldAfter !== undefined) s.shieldHp = h.shieldAfter
             s.ult = h.ultAfter
-            s.hitAt = perfAt + 480
+            s.hitAt = perfAt + 740
           }
-          if (idx >= 0 && ageMs >= 480 && ageMs < 1950) {
+          if (idx >= 0 && ageMs >= 740 && ageMs < 2150) {
             const aPos = actorTransform(idx, count).position
             popups.push({
               id: ev.id + '-' + h.targetId,
@@ -1517,6 +1723,100 @@ function Overlay() {
             })
           }
         }
+      } else if ((ev.kind === 'angler_jet' || ev.kind === 'angler_lure' || ev.kind === 'wasp_sting' || ev.kind === 'wasp_honey') && ev.targetId) {
+        const s = slotState.get(ev.targetId)
+        const idx = round.slots.findIndex((r) => r.id === ev.targetId)
+        const aPos = idx >= 0 ? actorTransform(idx, count).position : ([0, 0.03, 0.74] as [number, number, number])
+        if (s) {
+          if (ev.slotHp !== undefined) s.hp = ev.slotHp
+          if (ev.shieldAfter !== undefined) s.shieldHp = ev.shieldAfter
+          if (ev.ultAfter !== undefined) s.ult = ev.ultAfter
+          if (ev.stunned) s.stunned = true
+          if (ev.webbed) s.webbed = true
+          if (ev.poisoned) s.poisoned = true
+          if (ev.guarded) {
+            s.guarded = ageMs < 1600
+            s.guardAt = perfAt + 420
+          }
+          s.hitAt = perfAt + 480
+        }
+        bossAtkAt = perfAt
+        bossTargetX = aPos[0]
+        if (ageMs >= 460 && ageMs < 1100) cameraShakeAt = perfAt + 480
+        if (idx >= 0 && ageMs >= 460 && ageMs < 2200) {
+          const fx =
+            ev.kind === 'angler_lure'
+              ? { effect: 'lightning/chain-lightning', palette: 'ice', groundPlane: false }
+              : ev.kind === 'angler_jet'
+                ? { effect: 'water/geyser', palette: 'water', groundPlane: false }
+                : ev.kind === 'wasp_honey'
+                  ? { effect: 'nature/root-snare', palette: 'gold', groundPlane: true }
+                  : { effect: 'nature/acid-splash', palette: 'poison', groundPlane: false }
+          liveFx.push({
+            id: ev.id + '-bossfx',
+            effect: fx.effect,
+            palette: fx.palette,
+            size: 'large',
+            position: [aPos[0], fx.groundPlane ? 0.055 : 0.14, aPos[2]],
+            groundPlane: fx.groundPlane,
+            loop: false,
+          })
+          popups.push({
+            id: ev.id,
+            damage: ev.damage ?? 0,
+            statusText:
+              ev.kind === 'angler_lure'
+                ? '💡 TAINNUTETTU!'
+                : ev.kind === 'angler_jet'
+                  ? '💧 SYVYYSPAINE!'
+                  : ev.kind === 'wasp_honey'
+                    ? '🍯 HUNAJA-ANSA!'
+                    : '☠ MYRKKY!',
+            target: s?.draft.player || s?.draft.hero?.name || 'Nyx',
+            position: [aPos[0], aPos[1] + 1.52, aPos[2]],
+            isCounter: true,
+          })
+        }
+      } else if ((ev.kind === 'angler_wave' || ev.kind === 'wasp_swarm') && ev.hits) {
+        bossAtkAt = perfAt
+        bossTargetX = 0
+        if (ageMs >= 480 && ageMs < 1200) cameraShakeAt = perfAt + 500
+        if (ageMs >= 440 && ageMs < 2250) {
+          for (const [ri, rx] of [-1.2, 0, 1.2].entries()) {
+            liveFx.push({
+              id: `${ev.id}-aoe-${ri}`,
+              effect: ev.kind === 'angler_wave' ? 'water/geyser' : 'nature/acid-splash',
+              palette: ev.kind === 'angler_wave' ? 'water' : 'poison',
+              size: 'large',
+              seed: 41 + ri * 9,
+              position: [rx, 0.08, 0.72],
+              loop: false,
+            })
+          }
+        }
+        for (const h of ev.hits) {
+          const s = slotState.get(h.targetId)
+          const idx = round.slots.findIndex((r) => r.id === h.targetId)
+          if (s) {
+            s.hp = h.slotHp
+            if (h.shieldAfter !== undefined) s.shieldHp = h.shieldAfter
+            s.ult = h.ultAfter
+            if (h.poisoned) s.poisoned = true
+            s.hitAt = perfAt + 520
+          }
+          if (idx >= 0 && ageMs >= 520 && ageMs < 2100) {
+            const aPos = actorTransform(idx, count).position
+            popups.push({
+              id: ev.id + '-' + h.targetId,
+              damage: h.damage,
+              statusText: ev.kind === 'angler_wave' ? '🌊 HYÖKYAALTO' : h.poisoned ? '☠ MYRKKY!' : undefined,
+              delay: idx * 45,
+              target: s?.draft.player || s?.draft.hero?.name || 'Nyx',
+              position: [aPos[0], aPos[1] + 1.48, aPos[2]],
+              isCounter: true,
+            })
+          }
+        }
       } else if (ev.kind === 'heal' && ev.targetId) {
         const s = slotState.get(ev.targetId)
         const idx = round.slots.findIndex((r) => r.id === ev.targetId)
@@ -1558,12 +1858,14 @@ function Overlay() {
       const cond = { ...slot.condition, wounds: Math.max(0, st.maxHp - st.hp), fallen: st.fallen, ult: st.ult }
       const c = assembleCard(slot.draft, cond)
       const cardWear = Math.max(1 - st.hp / Math.max(1, st.maxHp), ((maxUses - c.condition.uses) / maxUses) * 0.45)
+      const landedCheer = landedCheers[slot.id] ?? -Infinity
       return {
         id: slot.id,
         card: c,
         draft: slot.draft,
         hp: st.hp,
         maxHp: st.maxHp,
+        shieldHp: st.shieldHp,
         ult: st.ult,
         wear: cardWear,
         faceDown: st.faceDown,
@@ -1573,7 +1875,9 @@ function Overlay() {
         stunned: st.stunned,
         knockedDown: st.knockedDown,
         webbed: st.webbed,
+        poisoned: st.poisoned,
         guarded: st.guarded,
+        buffs: st.buffs,
         activeTurn: st.activeTurn,
         fallen: st.fallen,
         flyIn: true,
@@ -1583,7 +1887,7 @@ function Overlay() {
         ultAt: st.ultAt,
         fireAt: st.fireAt,
         destroyAt: st.destroyAt,
-        cheerAt: st.cheerAt,
+        cheerAt: Math.max(st.cheerAt, landedCheer),
         seed: st.seed + idx * 0.41,
       }
     })
@@ -1592,6 +1896,8 @@ function Overlay() {
       slots: cards,
       bossId: round.bossId,
       bossName: round.bossName,
+      bossResistances: round.bossResistances ?? BOSS_META[round.bossId]?.resistances ?? [],
+      bossWeaknesses: round.bossWeaknesses ?? BOSS_META[round.bossId]?.weaknesses ?? [],
       bossHp,
       bossMaxHp: round.bossMaxHp,
       bossHitAt,
@@ -1610,14 +1916,63 @@ function Overlay() {
       cameraShakeAt,
       combatTicker,
       liveFx: liveFx.slice(-10),
-      popups,
+      popups: [...popups, ...lootPopups],
     }
-  }, [round, roundClock])
+  }, [round, roundClock, landedCheers, lootPopups])
+
+  const chestOpenAt = useMemo(() => {
+    if (!round || round.phase !== 'REWARD' || round.winner !== 'party') return -Infinity
+    const key = `${round.id}:REWARD`
+    if (chestOpenRef.current.key !== key) {
+      chestOpenRef.current = {
+        key,
+        perfAt: performance.now() - Math.max(0, Date.now() - round.startedAt),
+      }
+    }
+    return chestOpenRef.current.perfAt
+  }, [round?.id, round?.phase, round?.winner, round?.startedAt])
+
+  const handleDropLand = useCallback(
+    (drop: ChestDrop) => {
+      const nowPerf = performance.now()
+      setLandedCheers((cur) => ({ ...cur, [drop.slotId]: nowPerf }))
+      const slots = round?.slots ?? []
+      const idx = slots.findIndex((s) => s.id === drop.slotId)
+      const aPos = idx >= 0 ? actorTransform(idx, slots.length).position : ([0, 0.03, 0.74] as [number, number, number])
+      spawnLocalFx(
+        {
+          effect: drop.kind === 'hero' ? 'holy/heal' : 'explosions/small-explosion',
+          palette: drop.kind === 'hero' ? 'arcane' : 'gold',
+          size: 'medium',
+          position: [aPos[0], aPos[1] + 0.65, aPos[2]],
+          loop: false,
+        },
+        1600,
+      )
+      const popId = `loot-${drop.id}`
+      setLootPopups((cur) => [
+        ...cur.slice(-8),
+        {
+          id: popId,
+          damage: 0,
+          statusText: drop.kind === 'hero' ? '🌟 +1 HAHMOPAKKA!' : '🎁 +1 VARUSTEPAKKA!',
+          position: [aPos[0], aPos[1] + 1.56, aPos[2]],
+        },
+      ])
+      timers.current.push(
+        window.setTimeout(() => {
+          setLootPopups((cur) => cur.filter((p) => p.id !== popId))
+        }, 2800),
+      )
+    },
+    [round?.slots],
+  )
 
   const localBossHp = trial?.kind === 'shatter' && performance.now() - localBossShatterAt < 3000 ? 0 : table?.hit?.health ?? practiceMaxHealth
   const localSlots: TableCardSlot[] = useMemo(() => {
     const condUlt = table?.condition?.ult ?? localUlt
     const effWear = Math.max(wear, 1 - card.condition.hp / Math.max(1, card.condition.maximum))
+    const st = cardStats(draft)
     return [
       {
         id: 'local-slot',
@@ -1625,14 +1980,21 @@ function Overlay() {
         draft,
         hp: card.condition.hp,
         maxHp: card.condition.maximum,
+        shieldHp: st.startShield ?? 0,
         ult: condUlt,
         wear: effWear,
         burning: localBurning,
         charging: localCharging,
         frozen: localFrozen,
         webbed: localWebbed,
+        poisoned: localPoisoned,
         stunned: localStunned,
         knockedDown: localKnockedDown,
+        buffs: {
+          shield: (st.startShield ?? 0) > 0,
+          doubleAtk: (st.doubleAttack ?? 0) > 0,
+          loot: (st.lootLuck ?? 0) > 0,
+        },
         fallen: localFallen || card.condition.hp === 0,
         keepVisible: true,
         attackAt: hit ? strikeClock.current : localAttackAt,
@@ -1658,6 +2020,7 @@ function Overlay() {
     localGuardAt,
     localHitAt,
     localKnockedDown,
+    localPoisoned,
     localStunned,
     localUlt,
     localUltAt,
@@ -1722,6 +2085,8 @@ function Overlay() {
               bossName={activeBossName}
               bossHp={roundView ? roundView.bossHp : localBossHp}
               bossMaxHp={roundView ? roundView.bossMaxHp : practiceMaxHealth}
+              bossResistances={roundView ? roundView.bossResistances : BOSS_META[bossId]?.resistances ?? []}
+              bossWeaknesses={roundView ? roundView.bossWeaknesses : BOSS_META[bossId]?.weaknesses ?? []}
               bossHitAt={roundView ? roundView.bossHitAt : localBossHitAt}
               bossAttackAt={roundView ? roundView.bossAttackAt : localBossAtkAt}
               bossSlamArm={roundView ? roundView.bossSlamArm : localBossSlamArm}
@@ -1735,6 +2100,9 @@ function Overlay() {
               bossEmberBurnAt={roundView ? roundView.bossEmberBurnAt : localBossEmberBurnAt}
               bossEmberNovaAt={roundView ? roundView.bossEmberNovaAt : localBossEmberNovaAt}
               bossShatterAt={roundView ? roundView.bossShatterAt : localBossShatterAt}
+              chestOpenAt={chestOpenAt}
+              chestDrops={round?.phase === 'REWARD' && round.winner === 'party' ? (round.chestDrops ?? []) : []}
+              onDropLand={handleDropLand}
               cameraShakeAt={roundView ? roundView.cameraShakeAt : localCameraShakeAt}
               strike={roundView ? undefined : localStrike}
               liveFx={combinedLiveFx}
@@ -1768,6 +2136,15 @@ function Overlay() {
             </span>
           )}
         </div>
+      )}
+
+      {roundActive && round.phase === 'REWARD' && (round.combatReport?.length ?? 0) > 0 && reportDismissedId !== round.id && (
+        <CombatReportModal
+          bossName={activeBossName}
+          winner={round.winner}
+          entries={round.combatReport!}
+          onClose={() => setReportDismissedId(round.id)}
+        />
       )}
 
       {controls && <DevRenderPanel />}
@@ -1895,6 +2272,7 @@ function Overlay() {
               {connected ? `${card.name} · ${card.stats.role} · ${card.stats.attack} hyökkäys` : 'Odotetaan yhteyttä korttipajaan'}
             </span>
             <a href={`${basePath}viewer`}>Korttipaja</a>
+            <a href={`${basePath}admin`}>Admin</a>
             <button type="button" onClick={() => setFlippedIds((c) => ({ ...c, 'local-slot': !c['local-slot'] }))}>
               {flippedIds['local-slot'] ? 'Näytä etupuoli' : 'Näytä kääntöpuoli'}
             </button>
@@ -1911,7 +2289,9 @@ function Overlay() {
   )
 }
 
-const viewer = relativePath === '/viewer'
+const forcedView = document.querySelector<HTMLMetaElement>('meta[name="pirstale-view"]')?.content?.trim()
+const viewer = forcedView ? forcedView === 'viewer' : relativePath === '/viewer'
+const admin = forcedView ? forcedView === 'admin' : relativePath === '/admin'
 createRoot(document.getElementById('root')!).render(
   viewer ? (
     <ViewErrorBoundary
@@ -1923,6 +2303,18 @@ createRoot(document.getElementById('root')!).render(
     >
       <Suspense fallback={<p className="workshop-message" role="status">Korttipajaa ladataan…</p>}>
         <Workshop />
+      </Suspense>
+    </ViewErrorBoundary>
+  ) : admin ? (
+    <ViewErrorBoundary
+      fallback={
+        <div className="workshop-message" role="alert">
+          Admin-paneeli ei latautunut. <button onClick={() => location.reload()}>Päivitä sivu</button>
+        </div>
+      }
+    >
+      <Suspense fallback={<p className="workshop-message" role="status">Admin-paneelia ladataan…</p>}>
+        <AdminPanel />
       </Suspense>
     </ViewErrorBoundary>
   ) : (

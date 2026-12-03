@@ -30,23 +30,25 @@ function formatPx(px: number) {
   return Number.isInteger(px) ? `${px}px` : `${px.toFixed(2).replace(/0$/, '')}px`
 }
 
-export function DevRenderPanel() {
-  const [open, setOpen] = useState(false)
+export function DevRenderPanel({ embedded = false }: { embedded?: boolean }) {
+  const [open, setOpen] = useState(embedded)
   const s = useDevRenderSettings()
 
   return (
-    <aside className="dev-render-panel" aria-label="Dev-grafiikkasäädöt">
-      <button
-        type="button"
-        className="dev-render-toggle"
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
-      >
-        <span>Dev-säädöt · {formatPx(s.pixelSize)}</span>
-        <span>{open ? '−' : '+'}</span>
-      </button>
+    <aside className={`dev-render-panel${embedded ? ' embedded' : ''}`} aria-label="Dev-grafiikkasäädöt">
+      {!embedded && (
+        <button
+          type="button"
+          className="dev-render-toggle"
+          onClick={() => setOpen((v) => !v)}
+          aria-expanded={open}
+        >
+          <span>Dev-säädöt · {formatPx(s.pixelSize)}</span>
+          <span>{open ? '−' : '+'}</span>
+        </button>
+      )}
 
-      {open && (
+      {(open || embedded) && (
         <div className="dev-render-body">
           <div className="dev-section-label">Pikselirasteri &amp; Splatit</div>
 

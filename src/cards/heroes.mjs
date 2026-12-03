@@ -52,6 +52,7 @@ const DEFAULT_AFFINITY_BY_NAME = {
   Iris: 'Lähitaistelija',
   Astra: 'Parantaja',
   Mira: 'Taikuri',
+  Kira: 'Jousiampuja',
 }
 
 function stableHash(str = '') {
@@ -151,9 +152,10 @@ export const heroUltimates = {
     secondaryGround: true,
     size: 'large',
     buffShield: 8,
+    shieldGrant: 24,
     cleanse: true,
-    buffText: 'KUUKILPI · +8 SUOJA & PUHDISTUS',
-    summary: 'Tiimibuffi (+8 suoja & poistaa jää/seitin)',
+    buffText: 'KUUKILPI · +24 KILPI & +8 SUOJA',
+    summary: 'Tiimikilpi (+24 sininen kilpi, +8 suoja & puhdistus)',
   },
   Iris: {
     name: 'Taivaan Salama',
@@ -177,8 +179,9 @@ export const heroUltimates = {
     size: 'large',
     healAll: 18,
     buffAttack: 5,
-    buffText: 'AAMUNKAJON SIUNAUS · +18 HP & +5 HYÖKK.',
-    summary: 'Tiimiparannus (+18 HP & +5 hyökkäys)',
+    shieldGrant: 12,
+    buffText: 'AAMUNKAJON SIUNAUS · +18 HP, +12 KILPI & +5 HYÖKK.',
+    summary: 'Tiimiparannus (+18 HP, +12 kilpi & +5 hyökkäys)',
   },
   Mira: {
     name: 'Tulimeteori',
@@ -190,6 +193,21 @@ export const heroUltimates = {
     size: 'large',
     damageMult: 2.4,
     summary: 'Tulimeteori (2.4× tuli-isku)',
+  },
+  Kira: {
+    name: 'Aarresade',
+    kind: 'buff',
+    effect: 'holy/sunburst',
+    palette: 'gold',
+    secondaryEffect: 'holy/blessing',
+    secondaryPalette: 'gold',
+    secondaryGround: true,
+    size: 'large',
+    buffCrit: 18,
+    buffAttack: 4,
+    buffLoot: 25,
+    buffText: 'AARRESADE · +18% KRIT. & +25% LUUTTIONNI',
+    summary: 'Aarteenmetsästäjä (+18% kritti, +4 hyökk. & +25% luuttionni)',
   },
 }
 export function heroUltimateOf(name) {
@@ -215,30 +233,58 @@ export const lilithHero = {
   affinity: 'Taikuri',
   lore: 'Goth-katedraalin verikuun alla Lilith sitoi riimut mustaan pitsiin. Kun sauva kohoaa hänen kädessään, loitsujen liekit polttavat kirkkaammin kuin tähdet.',
 }
-export function drawHero(id, random=Math.random) {
-  let n=random()*100
-  const tier=Math.max(0,tiers.findIndex(row=>(n-=row.weight)<0))
-  const pick=list=>Math.floor(random()*list.length)
-  const names=['Lilith','Vesper','Lyra','Selene','Iris','Astra','Mira']
-  const name=names[pick(names)]
-  const affinity=heroRoles[pick(heroRoles)]
-  const lore=makeHeroLore(name, affinity, `${id}:${name}:${Math.floor(random()*10000)}`)
-  return {id,name,tier,affinity,lore,
-    prefix:pick(prefixes),suffix:tier>0?pick(suffixes):-1,skill:tier>=4?(random()<.5?'nova':'aura'):''}
+export function drawHero(id, random = Math.random, rarityFind = 0) {
+  // Rarity Find shifts drop weights toward higher tiers (Uncommon/Rare/Epic/Legendary/Unique)
+  const boost = Math.max(0, Math.min(1.5, rarityFind / 100))
+  const weights = tiers.map((row, idx) => (idx === 0 ? Math.max(12, row.weight * (1 - boost * 0.45)) : row.weight * (1 + boost * idx * 0.32)))
+  const total = weights.reduce((s, w) => s + w, 0)
+  let n = random() * total
+  const tier = Math.max(0, weights.findIndex((w) => (n -= w) < 0))
+  const pick = (list) => Math.floor(random() * list.length)
+  const names = ['Lilith', 'Vesper', 'Lyra', 'Selene', 'Iris', 'Astra', 'Mira', 'Kira']
+  const name = names[pick(names)]
+  const affinity = name === 'Kira' ? 'Jousiampuja' : heroRoles[pick(heroRoles)]
+  const lore = makeHeroLore(name, affinity, `${id}:${name}:${Math.floor(random() * 10000)}`)
+  return {
+    id,
+    name,
+    tier,
+    affinity,
+    lore,
+    prefix: pick(prefixes),
+    suffix: tier > 0 ? pick(suffixes) : -1,
+    skill: tier >= 4 ? (random() < 0.5 ? 'nova' : 'aura') : '',
+  }
 }
-export function heroBonuses(hero=starterHero){
-  const mods={attack:0,shield:0,vitality:0,heal:0,critical:0,speed:0}
-  const magnitude=hero.tier+1
-  if(prefixes[hero.prefix])mods[prefixes[hero.prefix].stat]+=magnitude
-  if(suffixes[hero.suffix])mods[suffixes[hero.suffix].stat]+=magnitude
-  if(hero.skill==='aura')mods.shield+=4+hero.tier
+export function heroBonuses(hero = starterHero) {
+  const mods = { attack: 0, shield: 0, vitality: 0, heal: 0, critical: 0, speed: 0, doubleAttack: 0, lootLuck: 0, rarityFind: 0 }
+  const magnitude = (hero?.tier ?? 0) + 1
+  if (prefixes[hero?.prefix]) mods[prefixes[hero.prefix].stat] += magnitude
+  if (suffixes[hero?.suffix]) mods[suffixes[hero.suffix].stat] += magnitude
+  if (hero?.skill === 'aura') mods.shield += 4 + (hero?.tier ?? 0)
+  // Epic (tier 3), Legendary (tier 4), Unique (tier 5) heroes naturally gain Double Attack chance!
+  if ((hero?.tier ?? 0) >= 3) {
+    mods.doubleAttack += hero.tier === 3 ? 10 : hero.tier === 4 ? 18 : 26
+  }
+  // Kira (Aarteenmetsästäjä) boosts party loot & rarity odds!
+  if (hero?.name === 'Kira') {
+    mods.lootLuck += 18 + (hero?.tier ?? 0) * 3
+    mods.rarityFind += 16 + (hero?.tier ?? 0) * 3
+  }
   return mods
 }
-export function heroTraits(hero=starterHero){
-  const m=hero.tier+1
-  const labels={attack:'hyökkäys',shield:'suoja',vitality:'HP',heal:'parannus',critical:'kriittinen %',speed:'nopeus'}
-  const mods=[prefixes[hero.prefix],suffixes[hero.suffix]].filter(Boolean).map(p=>p.name+' +'+m+' '+labels[p.stat])
-  if(hero.skill==='nova')mods.push('Tähtinova · joka kolmas isku +'+(12+hero.tier*2)+' vahinkoa')
-  if(hero.skill==='aura')mods.push('Aamukehä · jatkuva suoja +'+(4+hero.tier))
+export function heroTraits(hero = starterHero) {
+  const m = (hero?.tier ?? 0) + 1
+  const labels = { attack: 'hyökkäys', shield: 'suoja', vitality: 'HP', heal: 'parannus', critical: 'kriittinen %', speed: 'nopeus' }
+  const mods = [prefixes[hero?.prefix], suffixes[hero?.suffix]].filter(Boolean).map((p) => p.name + ' +' + m + ' ' + labels[p.stat])
+  if (hero?.skill === 'nova') mods.push('Tähtinova · joka kolmas isku +' + (12 + hero.tier * 2) + ' vahinkoa')
+  if (hero?.skill === 'aura') mods.push('Aamukehä · jatkuva suoja +' + (4 + hero.tier))
+  if ((hero?.tier ?? 0) >= 3) {
+    const da = hero.tier === 3 ? 10 : hero.tier === 4 ? 18 : 26
+    mods.push(`Tuplaisku · ${da}% mahdollisuus iskeä kahdesti`)
+  }
+  if (hero?.name === 'Kira') {
+    mods.push(`Aarteenmetsästäjä · +${18 + (hero.tier ?? 0) * 3}% Luuttionni · +${16 + (hero.tier ?? 0) * 3}% Harvinaisuus`)
+  }
   return mods
 }

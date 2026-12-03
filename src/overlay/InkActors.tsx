@@ -42,12 +42,20 @@ export type TrialKind =
   | 'ember_cleave'
   | 'ember_burn'
   | 'ember_nova'
+  | 'angler_jet'
+  | 'angler_lure'
+  | 'angler_wave'
+  | 'wasp_sting'
+  | 'wasp_honey'
+  | 'wasp_swarm'
   | 'ultimate'
   | 'gear'
   | 'shatter'
   | 'reset'
   | 'boss'
   | 'raid5'
+  | 'raid10'
+  | 'chest_demo'
 export type Trial = { kind: TrialKind; at: number; seed: number }
 
 export type ActorSlot = {
@@ -82,6 +90,7 @@ const HERO_HAIR_COLORS: Record<string, string> = {
   Iris: '#5de2c6',
   Astra: '#ffd978',
   Mira: '#ff87c6',
+  Kira: '#f5b841',
 }
 
 function hairColorFor(name?: string) {
@@ -588,6 +597,8 @@ const HERO_LIGHT_PRESETS: Record<string, { key: string; amb: string; rim: string
   warden: { key: '#eef4ff', amb: '#7e8ba8', rim: '#4bf7c8' },
   spider: { key: '#f2ecff', amb: '#7c72a0', rim: '#ff4c98' },
   ember: { key: '#ffeedc', amb: '#8c6e68', rim: '#ff7c24' },
+  angler: { key: '#dff8ff', amb: '#688ea8', rim: '#38f0ff' },
+  wasp: { key: '#fff7d8', amb: '#8e8462', rim: '#ffe044' },
   studio: { key: '#fff6f0', amb: '#8e86a4', rim: '#c49eff' },
 }
 
@@ -968,12 +979,36 @@ function PlayerSplatActor({
     const guardAge = slot.guardAt ? (now - slot.guardAt) / 1000 : 99
     const cheerAge = slot.cheerAt ? (now - slot.cheerAt) / 1000 : 99
 
-    const casting = attackAge >= 0 && attackAge < 1.1 ? Math.sin((attackAge / 1.1) * Math.PI) : 0
-    const guardBrace = guardAge >= 0 && guardAge < 1.25 ? Math.sin((guardAge / 1.25) * Math.PI) : 0
-    const cheering = (ultAge >= 0 && ultAge < 1.8) || (cheerAge >= 0 && cheerAge < 2.4)
+    // Slow dramatic wind-up (0..0.58s) -> fast snappy strike (0.58..0.82s) -> smooth follow-through (0.82..1.55s)!
+    let heroWindPitch = 0
+    let heroLungeZ = 0
+    let heroArmSwing = 0
+    if (attackAge >= 0 && attackAge < 1.55) {
+      if (attackAge < 0.58) {
+        const u = attackAge / 0.58
+        const ease = 1 - (1 - u) ** 2
+        heroWindPitch = -0.14 * ease
+        heroLungeZ = 0.09 * ease
+        heroArmSwing = -1.18 * ease
+      } else if (attackAge < 0.82) {
+        const u = (attackAge - 0.58) / 0.24
+        const snap = u * u
+        heroWindPitch = -0.14 + 0.34 * snap
+        heroLungeZ = 0.09 - 0.26 * snap
+        heroArmSwing = -1.18 + 1.58 * snap
+      } else {
+        const u = (attackAge - 0.82) / 0.73
+        const ease = 1 - (1 - u) ** 2
+        heroWindPitch = 0.20 * (1 - ease)
+        heroLungeZ = -0.17 * (1 - ease)
+        heroArmSwing = 0.40 * (1 - ease)
+      }
+    }
+    const guardBrace = guardAge >= 0 && guardAge < 1.35 ? Math.sin((guardAge / 1.35) * Math.PI) : 0
+    const cheering = (ultAge >= 0 && ultAge < 2.0) || (cheerAge >= 0 && cheerAge < 2.4)
     const keyed = pose(
       cheering ? 'victory' : 'attack',
-      cheering ? Math.min(ultAge, cheerAge) % 1 : attackAge >= 0 && attackAge < 1.1 ? Math.min(1, attackAge / 0.95) : 0,
+      cheering ? Math.min(ultAge, cheerAge) % 1 : attackAge >= 0 && attackAge < 1.45 ? Math.min(1, attackAge / 1.35) : 0,
     )
 
     const [bx, by, bz] = slot.position
@@ -1020,14 +1055,14 @@ function PlayerSplatActor({
       root.current.position.set(
         bx + (hurtAge < 0.45 ? Math.sin(hurtAge * 42) * 0.05 : 0),
         by + 0.012 * Math.sin(t * 2.1 * webSlow) - keyed.y * 0.003 + (slot.charging ? 0.025 : 0),
-        bz - keyed.x * 0.006 - guardBrace * 0.18,
+        bz - keyed.x * 0.006 + heroLungeZ - guardBrace * 0.18,
       )
       root.current.rotation.set(
-        basePitch + guardBrace * 0.14,
+        basePitch + heroWindPitch + guardBrace * 0.14,
         slot.spin ? baseYaw + Math.sin(t * 0.7) * 0.42 : baseYaw,
         0.010 * Math.sin(t * 1.6) + (keyed.r * Math.PI) / 180 + stunWobble,
       )
-      hand.current.rotation.set(-0.28 - casting * 0.92 - (cheering ? 0.52 : 0) - chargeRaise - guardBrace * 0.45, 0, 0)
+      hand.current.rotation.set(-0.28 + heroArmSwing - (cheering ? 0.52 : 0) - chargeRaise - guardBrace * 0.45, 0, 0)
     } else {
       root.current.scale.setScalar(s)
       root.current.position.set(bx, by, bz)
@@ -1137,6 +1172,7 @@ function SplatStage({
   bossEmberBurnAt = -Infinity,
   bossEmberNovaAt = -Infinity,
   bossShatterAt,
+  chestOpenAt = -Infinity,
   showBoss,
   reducedMotion,
   idPass,
@@ -1158,11 +1194,20 @@ function SplatStage({
   bossEmberBurnAt?: number
   bossEmberNovaAt?: number
   bossShatterAt: number
+  chestOpenAt?: number
   showBoss: boolean
   reducedMotion: boolean
   idPass: { value: number }
   pixelRows: { value: number }
 }) {
+  const anglerJawRef = useRef<Group>(null)
+  const anglerFinL = useRef<Group>(null)
+  const anglerFinR = useRef<Group>(null)
+  const waspWingL = useRef<Group>(null)
+  const waspWingR = useRef<Group>(null)
+  const waspStingRef = useRef<Group>(null)
+  const chestGroupRef = useRef<Group>(null)
+  const chestLidRef = useRef<Group>(null)
   const data = useLoader(FileLoader, SPLAT_URL, (l) => l.setResponseType('arraybuffer')) as ArrayBuffer
   useEffect(() => {
     const preset = HERO_LIGHT_PRESETS[showBoss ? bossId : 'studio'] ?? HERO_LIGHT_PRESETS.studio
@@ -1213,8 +1258,7 @@ function SplatStage({
     // Aim delta toward target hero (clamped cleanly so boss stays grounded on plinth)
     const aimYaw = Math.max(-0.55, Math.min(0.55, Math.atan2(bossTargetX, 3.0) - BOSS_YAW))
 
-    // Attack 1 (Luuvartija): Articulated Left/Right/Dual Hand Slam
-    // Snappy windup (0..0.34s), fast SMASH (0.34..0.50s) directly ONTO the hero stopping flush on tabletop (y >= 0.13, ZERO floor clipping!), impact hold (0.50..0.86s), recover (0.86..1.35s)
+    // Attack 1 (Luuvartija): Slow dramatic wind-up (0..0.72s) -> explosive full-speed SMASH (0.72..0.90s) -> hold (0.90..1.35s) -> recover (1.35..1.95s)!
     let slamPitch = 0
     let slamArmReachZ = 0
     let slamArmPullIn = 0
@@ -1223,80 +1267,79 @@ function SplatStage({
     let lungeX = 0
     let liftY = 0
     let bodyYawTwist = 0
-    if (!reducedMotion && atkAge >= 0 && atkAge < 1.38) {
-      if (atkAge < 0.34) {
-        const u = atkAge / 0.34
-        const ease = 1 - (1 - u) ** 2
-        slamPitch = -1.16 * ease
-        bodyPitch = -0.10 * ease
-        lungeZ = 0.28 * ease
+    if (!reducedMotion && atkAge >= 0 && atkAge < 1.95) {
+      if (atkAge < 0.72) {
+        const u = atkAge / 0.72
+        const ease = 1 - (1 - u) ** 2.2
+        const tremble = u > 0.75 ? Math.sin(atkAge * 42) * 0.035 : 0
+        slamPitch = -1.32 * ease + tremble
+        bodyPitch = -0.15 * ease
+        lungeZ = 0.24 * ease
         lungeX = bossTargetX * 0.25 * ease
         bodyYawTwist = aimYaw * ease
-      } else if (atkAge < 0.50) {
-        const u = (atkAge - 0.34) / 0.16
+      } else if (atkAge < 0.90) {
+        const u = (atkAge - 0.72) / 0.18
         const slamEase = u * u
         // Stops cleanly at -0.05 rad (fist flush at hero height y ~ 0.13, NEVER dipping under floor!)
-        slamPitch = -1.16 + 1.11 * slamEase
-        slamArmReachZ = 0.74 * slamEase
+        slamPitch = -1.32 + 1.27 * slamEase
+        slamArmReachZ = 0.76 * slamEase
         slamArmPullIn = 0.44 * slamEase
-        bodyPitch = -0.10 + 0.18 * slamEase
-        lungeZ = 0.28 + 0.96 * slamEase
+        bodyPitch = -0.15 + 0.24 * slamEase
+        lungeZ = 0.24 + 1.02 * slamEase
         lungeX = bossTargetX * (0.25 + 0.48 * slamEase)
         bodyYawTwist = aimYaw
-      } else if (atkAge < 0.88) {
-        // Impact hold on hero so fist-on-hero smash reads unmistakably!
+      } else if (atkAge < 1.35) {
         slamPitch = -0.05
-        slamArmReachZ = 0.74
+        slamArmReachZ = 0.76
         slamArmPullIn = 0.44
-        bodyPitch = 0.08
-        lungeZ = 1.24
+        bodyPitch = 0.09
+        lungeZ = 1.26
         lungeX = bossTargetX * 0.73
         bodyYawTwist = aimYaw
       } else {
-        const u = (atkAge - 0.88) / 0.50
+        const u = (atkAge - 1.35) / 0.60
         const ease = 1 - (1 - u) ** 2
         slamPitch = -0.05 * (1 - ease)
-        slamArmReachZ = 0.74 * (1 - ease)
+        slamArmReachZ = 0.76 * (1 - ease)
         slamArmPullIn = 0.44 * (1 - ease)
-        bodyPitch = 0.08 * (1 - ease)
-        lungeZ = 1.24 * (1 - ease)
+        bodyPitch = 0.09 * (1 - ease)
+        lungeZ = 1.26 * (1 - ease)
         lungeX = bossTargetX * 0.73 * (1 - ease)
         bodyYawTwist = aimYaw * (1 - ease)
       }
     }
 
-    // Attack 2 (Luuvartija): Articulated Right-Hand Horizontal Arena-Wide Claw Sweep (stays ABOVE floor!)
+    // Attack 2 (Luuvartija): Slow tense pull-back wind-up (0..0.72s) -> fast arena-wide claw rake (0.72..1.04s) -> recover (1.04..1.92s)!
     let sweepYawR = 0
     let sweepPitchR = 0
     let sweepRollR = 0
     let sweepReachZ = 0
-    if (!reducedMotion && sweepAge >= 0 && sweepAge < 1.38) {
-      if (sweepAge < 0.40) {
-        const u = sweepAge / 0.40
-        const ease = 1 - (1 - u) ** 2
-        sweepYawR = -1.12 * ease
-        sweepPitchR = -0.52 * ease
-        sweepRollR = 0.32 * ease
-        bodyYawTwist += -0.22 * ease
-        lungeZ = Math.max(lungeZ, 0.35 * ease)
-      } else if (sweepAge < 0.76) {
-        const u = (sweepAge - 0.40) / 0.36
+    if (!reducedMotion && sweepAge >= 0 && sweepAge < 1.92) {
+      if (sweepAge < 0.72) {
+        const u = sweepAge / 0.72
+        const ease = 1 - (1 - u) ** 2.2
+        sweepYawR = -1.24 * ease
+        sweepPitchR = -0.58 * ease
+        sweepRollR = 0.36 * ease
+        bodyYawTwist += -0.28 * ease
+        lungeZ = Math.max(lungeZ, 0.30 * ease)
+      } else if (sweepAge < 1.04) {
+        const u = (sweepAge - 0.72) / 0.32
         const ease = u * u * (3 - 2 * u)
-        sweepYawR = -1.12 + 2.40 * ease
-        // Keep arm raised slightly (-0.52 -> -0.18) so claw rakes across hero waists without clipping floor!
-        sweepPitchR = -0.52 + 0.34 * ease
-        sweepRollR = 0.32 - 0.50 * ease
-        sweepReachZ = 0.62 * Math.sin(u * Math.PI)
-        bodyYawTwist += -0.22 + 0.52 * ease
-        lungeZ = Math.max(lungeZ, 0.35 + 0.62 * Math.sin(u * Math.PI))
+        sweepYawR = -1.24 + 2.54 * ease
+        sweepPitchR = -0.58 + 0.40 * ease
+        sweepRollR = 0.36 - 0.54 * ease
+        sweepReachZ = 0.72 * Math.sin(u * Math.PI)
+        bodyYawTwist += -0.28 + 0.62 * ease
+        lungeZ = Math.max(lungeZ, 0.30 + 0.76 * Math.sin(u * Math.PI))
       } else {
-        const u = (sweepAge - 0.76) / 0.62
+        const u = (sweepAge - 1.04) / 0.88
         const ease = 1 - (1 - u) ** 2
-        sweepYawR = 1.28 * (1 - ease)
+        sweepYawR = 1.30 * (1 - ease)
         sweepPitchR = -0.18 * (1 - ease)
         sweepRollR = -0.18 * (1 - ease)
-        bodyYawTwist += 0.30 * (1 - ease)
-        lungeZ = Math.max(lungeZ, 0.35 * (1 - ease))
+        bodyYawTwist += 0.34 * (1 - ease)
+        lungeZ = Math.max(lungeZ, 0.30 * (1 - ease))
       }
     }
 
@@ -1390,32 +1433,32 @@ function SplatStage({
       }
     }
 
-    // Tuhkakuningas (ember) Skill 1: Laavamurska — raises blazing obsidian greatsword overhead & slams onto Tankki/target!
+    // Tuhkakuningas (ember) Skill 1: Slow dramatic obsidian greatsword raise (0..0.74s) -> full-speed molten cleave (0.74..0.94s)!
     let emberSwordPitch = 0
     let emberSwordRoll = 0
     let emberArmLPitch = 0
     let emberArmLRoll = 0
-    if (!reducedMotion && bossId === 'ember' && emberCleaveAge >= 0 && emberCleaveAge < 1.42) {
-      if (emberCleaveAge < 0.42) {
-        const u = emberCleaveAge / 0.42
-        const ease = 1 - (1 - u) ** 2
-        emberSwordPitch = -1.25 * ease
-        emberSwordRoll = 0.22 * ease
-        bodyPitch += -0.14 * ease
-        lungeZ += 0.35 * ease
+    if (!reducedMotion && bossId === 'ember' && emberCleaveAge >= 0 && emberCleaveAge < 1.92) {
+      if (emberCleaveAge < 0.74) {
+        const u = emberCleaveAge / 0.74
+        const ease = 1 - (1 - u) ** 2.2
+        emberSwordPitch = -1.38 * ease
+        emberSwordRoll = 0.24 * ease
+        bodyPitch += -0.18 * ease
+        lungeZ += 0.30 * ease
         lungeX += bossTargetX * 0.28 * ease
         bodyYawTwist += aimYaw * ease
-      } else if (emberCleaveAge < 0.60) {
-        const u = (emberCleaveAge - 0.42) / 0.18
+      } else if (emberCleaveAge < 0.94) {
+        const u = (emberCleaveAge - 0.74) / 0.20
         const slamEase = u * u
         // Stops cleanly above tabletop at +0.34 rad so blazing blade hits hero cleanly!
-        emberSwordPitch = -1.25 + 1.59 * slamEase
-        emberSwordRoll = 0.22 - 0.34 * slamEase
-        bodyPitch += -0.14 + 0.28 * slamEase
-        lungeZ += 0.35 + 1.05 * slamEase
+        emberSwordPitch = -1.38 + 1.72 * slamEase
+        emberSwordRoll = 0.24 - 0.36 * slamEase
+        bodyPitch += -0.18 + 0.32 * slamEase
+        lungeZ += 0.30 + 1.10 * slamEase
         lungeX += bossTargetX * (0.28 + 0.46 * slamEase)
         bodyYawTwist += aimYaw
-      } else if (emberCleaveAge < 0.92) {
+      } else if (emberCleaveAge < 1.38) {
         emberSwordPitch = 0.34
         emberSwordRoll = -0.12
         bodyPitch += 0.14
@@ -1423,7 +1466,7 @@ function SplatStage({
         lungeX += bossTargetX * 0.74
         bodyYawTwist += aimYaw
       } else {
-        const u = (emberCleaveAge - 0.92) / 0.50
+        const u = (emberCleaveAge - 1.38) / 0.54
         const ease = 1 - (1 - u) ** 2
         emberSwordPitch = 0.34 * (1 - ease)
         emberSwordRoll = -0.12 * (1 - ease)
@@ -1569,11 +1612,67 @@ function SplatStage({
     if (jaw.current) {
       jaw.current.rotation.set(jawOpen, 0, 0)
     }
+    if (anglerJawRef.current) {
+      const atkAge = (now - bossAttackAt) / 1000
+      const chomp =
+        !reducedMotion && atkAge >= 0 && atkAge < 1.0
+          ? Math.abs(Math.sin(atkAge * 14)) * 0.58
+          : reducedMotion
+            ? 0
+            : 0.1 + Math.sin(t * 2.2) * 0.08
+      anglerJawRef.current.rotation.set(chomp, 0, 0)
+    }
+    if (anglerFinL.current && anglerFinR.current) {
+      const wave = reducedMotion ? 0 : Math.sin(t * 3.8) * 0.28
+      anglerFinL.current.rotation.set(0, wave, wave * 0.4)
+      anglerFinR.current.rotation.set(0, -wave, -wave * 0.4)
+    }
+    if (waspWingL.current && waspWingR.current) {
+      const buzz = reducedMotion ? 0 : Math.sin(t * 36) * 0.42
+      waspWingL.current.rotation.set(0.1, buzz * 0.3, buzz)
+      waspWingR.current.rotation.set(0.1, -buzz * 0.3, -buzz)
+    }
+    if (waspStingRef.current) {
+      const atkAge = (now - bossAttackAt) / 1000
+      const thrust = !reducedMotion && atkAge >= 0 && atkAge < 1.1 ? Math.sin((atkAge / 1.1) * Math.PI) * 0.65 : 0
+      waspStingRef.current.rotation.set(-thrust, 0, 0)
+    }
+    if (chestGroupRef.current && chestLidRef.current) {
+      const cAge = Number.isFinite(chestOpenAt) ? Math.max(0, (now - chestOpenAt) / 1000) : -1
+      if (cAge >= 0) {
+        const dropIn = Math.min(1, cAge / 0.45)
+        const bounce = dropIn < 0.7 ? (dropIn / 0.7) ** 2 : 1 - Math.sin(((dropIn - 0.7) / 0.3) * Math.PI) * 0.14
+        chestGroupRef.current.position.set(BOSS_POS[0], BOSS_POS[1] + 0.18 + (1 - bounce) * 1.4, BOSS_POS[2] + 0.15)
+        const openU = Math.max(0, Math.min(1, (cAge - 0.38) / 0.55))
+        const openEase = 1 - (1 - openU) ** 3
+        chestLidRef.current.rotation.set(-1.82 * openEase, 0, 0)
+      }
+    }
   })
 
-  const bossGlow = bossId === 'warden' ? '#4bf7c8' : bossId === 'ember' ? '#ff7c24' : '#ff4c98'
+  const bossGlow =
+    bossId === 'warden'
+      ? '#4bf7c8'
+      : bossId === 'ember'
+        ? '#ff7c24'
+        : bossId === 'angler'
+          ? '#38f0ff'
+          : bossId === 'wasp'
+            ? '#ffe044'
+            : '#ff4c98'
   const bossScale = bossId === 'spider' ? 0.96 : 1.0
-  const arenaPart: Part = bossId === 'spider' ? 'spider_arena' : bossId === 'ember' ? 'ember_arena' : 'warden_arena'
+  const arenaPart: Part =
+    bossId === 'spider'
+      ? 'spider_arena'
+      : bossId === 'ember'
+        ? 'ember_arena'
+        : bossId === 'angler'
+          ? 'angler_arena'
+          : bossId === 'wasp'
+            ? 'wasp_arena'
+            : 'warden_arena'
+  const chestVisible = Number.isFinite(chestOpenAt) && bossHealth <= 0
+  const hideDeadBoss = chestVisible
 
   return (
     <>
@@ -1590,65 +1689,99 @@ function SplatStage({
       ))}
       {showBoss && (
         <>
-          {/* Stationary boss arena backdrop (graveyard / spider cavern / volcanic citadel) — NEVER sways! */}
           <group position={BOSS_POS} rotation-y={BOSS_YAW} scale={bossScale}>
             <Splat part={arenaPart} data={data} idPass={idPass} pixelRows={pixelRows} liveColor={bossGlow} />
           </group>
-          {/* Animated Skeleton Dragon / Spider / Tuhkakuningas Boss body + articulated walking legs, arms & biting fangs */}
-          <group ref={boss} position={[BOSS_POS[0], BOSS_POS[1] + (bossId === 'spider' ? 0.068 : 0.20), BOSS_POS[2]]} rotation-y={BOSS_YAW} scale={bossScale}>
-            <Splat part={bossId} data={data} idPass={idPass} pixelRows={pixelRows} shatter={crumble} strike={recoil} liveColor={bossGlow} />
-            {bossId === 'warden' && (
-              <>
-                <group ref={armL} position={[-0.52, 1.58, -0.44]}>
-                  <Splat part="warden_arm_l" data={data} idPass={idPass} pixelRows={pixelRows} shatter={crumble} strike={recoil} liveColor={bossGlow} />
-                </group>
-                <group ref={armR} position={[0.52, 1.58, -0.44]}>
-                  <Splat part="warden_arm_r" data={data} idPass={idPass} pixelRows={pixelRows} shatter={crumble} strike={recoil} liveColor={bossGlow} />
-                </group>
-                <group ref={wardenLegL} position={[-0.26, 0.50, -0.74]}>
-                  <Splat part="warden_leg_l" data={data} idPass={idPass} pixelRows={pixelRows} shatter={crumble} strike={recoil} liveColor={bossGlow} />
-                </group>
-                <group ref={wardenLegR} position={[0.26, 0.50, -0.74]}>
-                  <Splat part="warden_leg_r" data={data} idPass={idPass} pixelRows={pixelRows} shatter={crumble} strike={recoil} liveColor={bossGlow} />
-                </group>
-                <group ref={jaw} position={[0, 1.66, 0.26]}>
-                  <Splat part="warden_jaw" data={data} idPass={idPass} pixelRows={pixelRows} shatter={crumble} strike={recoil} liveColor={bossGlow} />
-                </group>
-              </>
-            )}
-            {bossId === 'spider' && (
-              <>
-                <group ref={spiderLegsA} position={[0, 0.96, 0.04]}>
-                  <Splat part="spider_legs_a" data={data} idPass={idPass} pixelRows={pixelRows} shatter={crumble} strike={recoil} liveColor={bossGlow} />
-                </group>
-                <group ref={spiderLegsB} position={[0, 0.96, 0.04]}>
-                  <Splat part="spider_legs_b" data={data} idPass={idPass} pixelRows={pixelRows} shatter={crumble} strike={recoil} liveColor={bossGlow} />
-                </group>
-                <group ref={spiderFangL} position={[-0.14, 0.88, 0.44]}>
-                  <Splat part="spider_fang_l" data={data} idPass={idPass} pixelRows={pixelRows} shatter={crumble} strike={recoil} liveColor={bossGlow} />
-                </group>
-                <group ref={spiderFangR} position={[0.14, 0.88, 0.44]}>
-                  <Splat part="spider_fang_r" data={data} idPass={idPass} pixelRows={pixelRows} shatter={crumble} strike={recoil} liveColor={bossGlow} />
-                </group>
-              </>
-            )}
-            {bossId === 'ember' && (
-              <>
-                <group ref={emberArmL} position={[-0.66, 1.92, -0.22]}>
-                  <Splat part="ember_arm_l" data={data} idPass={idPass} pixelRows={pixelRows} shatter={crumble} strike={recoil} liveColor={bossGlow} />
-                </group>
-                <group ref={emberSwordR} position={[0.66, 1.92, -0.22]}>
-                  <Splat part="ember_sword_r" data={data} idPass={idPass} pixelRows={pixelRows} shatter={crumble} strike={recoil} liveColor={bossGlow} />
-                </group>
-                <group ref={emberLegL} position={[-0.28, 0.92, -0.12]}>
-                  <Splat part="ember_leg_l" data={data} idPass={idPass} pixelRows={pixelRows} shatter={crumble} strike={recoil} liveColor={bossGlow} />
-                </group>
-                <group ref={emberLegR} position={[0.28, 0.92, -0.12]}>
-                  <Splat part="ember_leg_r" data={data} idPass={idPass} pixelRows={pixelRows} shatter={crumble} strike={recoil} liveColor={bossGlow} />
-                </group>
-              </>
-            )}
-          </group>
+          {!hideDeadBoss && (
+            <group ref={boss} position={[BOSS_POS[0], BOSS_POS[1] + (bossId === 'spider' ? 0.068 : 0.20), BOSS_POS[2]]} rotation-y={BOSS_YAW} scale={bossScale}>
+              <Splat part={bossId} data={data} idPass={idPass} pixelRows={pixelRows} shatter={crumble} strike={recoil} liveColor={bossGlow} />
+              {bossId === 'warden' && (
+                <>
+                  <group ref={armL} position={[-0.52, 1.58, -0.44]}>
+                    <Splat part="warden_arm_l" data={data} idPass={idPass} pixelRows={pixelRows} shatter={crumble} strike={recoil} liveColor={bossGlow} />
+                  </group>
+                  <group ref={armR} position={[0.52, 1.58, -0.44]}>
+                    <Splat part="warden_arm_r" data={data} idPass={idPass} pixelRows={pixelRows} shatter={crumble} strike={recoil} liveColor={bossGlow} />
+                  </group>
+                  <group ref={wardenLegL} position={[-0.26, 0.50, -0.74]}>
+                    <Splat part="warden_leg_l" data={data} idPass={idPass} pixelRows={pixelRows} shatter={crumble} strike={recoil} liveColor={bossGlow} />
+                  </group>
+                  <group ref={wardenLegR} position={[0.26, 0.50, -0.74]}>
+                    <Splat part="warden_leg_r" data={data} idPass={idPass} pixelRows={pixelRows} shatter={crumble} strike={recoil} liveColor={bossGlow} />
+                  </group>
+                  <group ref={jaw} position={[0, 1.66, 0.26]}>
+                    <Splat part="warden_jaw" data={data} idPass={idPass} pixelRows={pixelRows} shatter={crumble} strike={recoil} liveColor={bossGlow} />
+                  </group>
+                </>
+              )}
+              {bossId === 'spider' && (
+                <>
+                  <group ref={spiderLegsA} position={[0, 0.96, 0.04]}>
+                    <Splat part="spider_legs_a" data={data} idPass={idPass} pixelRows={pixelRows} shatter={crumble} strike={recoil} liveColor={bossGlow} />
+                  </group>
+                  <group ref={spiderLegsB} position={[0, 0.96, 0.04]}>
+                    <Splat part="spider_legs_b" data={data} idPass={idPass} pixelRows={pixelRows} shatter={crumble} strike={recoil} liveColor={bossGlow} />
+                  </group>
+                  <group ref={spiderFangL} position={[-0.14, 0.88, 0.44]}>
+                    <Splat part="spider_fang_l" data={data} idPass={idPass} pixelRows={pixelRows} shatter={crumble} strike={recoil} liveColor={bossGlow} />
+                  </group>
+                  <group ref={spiderFangR} position={[0.14, 0.88, 0.44]}>
+                    <Splat part="spider_fang_r" data={data} idPass={idPass} pixelRows={pixelRows} shatter={crumble} strike={recoil} liveColor={bossGlow} />
+                  </group>
+                </>
+              )}
+              {bossId === 'ember' && (
+                <>
+                  <group ref={emberArmL} position={[-0.66, 1.92, -0.22]}>
+                    <Splat part="ember_arm_l" data={data} idPass={idPass} pixelRows={pixelRows} shatter={crumble} strike={recoil} liveColor={bossGlow} />
+                  </group>
+                  <group ref={emberSwordR} position={[0.66, 1.92, -0.22]}>
+                    <Splat part="ember_sword_r" data={data} idPass={idPass} pixelRows={pixelRows} shatter={crumble} strike={recoil} liveColor={bossGlow} />
+                  </group>
+                  <group ref={emberLegL} position={[-0.28, 0.92, -0.12]}>
+                    <Splat part="ember_leg_l" data={data} idPass={idPass} pixelRows={pixelRows} shatter={crumble} strike={recoil} liveColor={bossGlow} />
+                  </group>
+                  <group ref={emberLegR} position={[0.28, 0.92, -0.12]}>
+                    <Splat part="ember_leg_r" data={data} idPass={idPass} pixelRows={pixelRows} shatter={crumble} strike={recoil} liveColor={bossGlow} />
+                  </group>
+                </>
+              )}
+              {bossId === 'angler' && (
+                <>
+                  <group ref={anglerJawRef} position={[0, 1.06, 0.18]}>
+                    <Splat part="angler_jaw" data={data} idPass={idPass} pixelRows={pixelRows} shatter={crumble} strike={recoil} liveColor={bossGlow} />
+                  </group>
+                  <group ref={anglerFinL} position={[-0.64, 1.18, -0.08]}>
+                    <Splat part="angler_fin_l" data={data} idPass={idPass} pixelRows={pixelRows} shatter={crumble} strike={recoil} liveColor={bossGlow} />
+                  </group>
+                  <group ref={anglerFinR} position={[0.64, 1.18, -0.08]}>
+                    <Splat part="angler_fin_r" data={data} idPass={idPass} pixelRows={pixelRows} shatter={crumble} strike={recoil} liveColor={bossGlow} />
+                  </group>
+                </>
+              )}
+              {bossId === 'wasp' && (
+                <>
+                  <group ref={waspWingL} position={[-0.28, 1.88, -0.05]}>
+                    <Splat part="wasp_wing_l" data={data} idPass={idPass} pixelRows={pixelRows} shatter={crumble} strike={recoil} liveColor={bossGlow} />
+                  </group>
+                  <group ref={waspWingR} position={[0.28, 1.88, -0.05]}>
+                    <Splat part="wasp_wing_r" data={data} idPass={idPass} pixelRows={pixelRows} shatter={crumble} strike={recoil} liveColor={bossGlow} />
+                  </group>
+                  <group ref={waspStingRef} position={[0, 0.96, -0.96]}>
+                    <Splat part="wasp_stinger" data={data} idPass={idPass} pixelRows={pixelRows} shatter={crumble} strike={recoil} liveColor={bossGlow} />
+                  </group>
+                </>
+              )}
+            </group>
+          )}
+          {chestVisible && (
+            <group ref={chestGroupRef} position={[BOSS_POS[0], BOSS_POS[1] + 0.18, BOSS_POS[2] + 0.15]} rotation-y={0.28} scale={1.15}>
+              <Splat part="chest_base" data={data} idPass={idPass} pixelRows={pixelRows} liveColor="#ffd866" />
+              <group ref={chestLidRef} position={[0, 0.70, -0.44]}>
+                <Splat part="chest_lid" data={data} idPass={idPass} pixelRows={pixelRows} liveColor="#ffd866" />
+              </group>
+            </group>
+          )}
           <AmbientParticles bossId={bossId} idPass={idPass} pixelRows={pixelRows} reducedMotion={reducedMotion} />
         </>
       )}
@@ -1725,6 +1858,7 @@ export function InkActors({
   bossEmberBurnAt = -Infinity,
   bossEmberNovaAt = -Infinity,
   bossShatterAt = -Infinity,
+  chestOpenAt = -Infinity,
   showBoss = true,
   pixelRows = 540,
   reducedMotion,
@@ -1745,6 +1879,7 @@ export function InkActors({
   bossEmberBurnAt?: number
   bossEmberNovaAt?: number
   bossShatterAt?: number
+  chestOpenAt?: number
   showBoss?: boolean
   pixelRows?: number
   reducedMotion: boolean
@@ -1902,6 +2037,7 @@ export function InkActors({
           bossEmberBurnAt={bossEmberBurnAt}
           bossEmberNovaAt={bossEmberNovaAt}
           bossShatterAt={bossShatterAt}
+          chestOpenAt={chestOpenAt}
           showBoss={showBoss}
           reducedMotion={reducedMotion}
           idPass={idPass}

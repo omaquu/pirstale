@@ -87,37 +87,43 @@ export function stockTile(grade: Card['grade'], angle = 0, tierId?: string) {
   }
 
   if (grade === 'legendary') {
-    // Distinct LEGENDARY foil holo: brushed solar-gold diagonal ribbon beams + warm champagne micro-sparkle (distinct from Unique prism!)
+    // Rich 24k LEGENDARY golden metallic sheen ("kultainen kiilto") with warm specular foil sweep + gold star glints!
     ctx.save()
-    const shift = step * 9
+    const shift = step * 10
+    const baseGold = ctx.createLinearGradient(0, 0, tileSize, tileSize)
+    baseGold.addColorStop(0, 'rgba(255, 205, 72, 0.28)')
+    baseGold.addColorStop(0.5, 'rgba(255, 232, 134, 0.36)')
+    baseGold.addColorStop(1, 'rgba(218, 138, 28, 0.26)')
+    ctx.fillStyle = baseGold
+    ctx.fillRect(0, 0, tileSize, tileSize)
     for (let band = -2; band <= 4; band++) {
-      const bx = band * 54 + shift
-      const g = ctx.createLinearGradient(bx, 0, bx + 42, tileSize)
-      g.addColorStop(0, 'rgba(255, 206, 86, 0)')
-      g.addColorStop(0.35, 'rgba(255, 214, 102, 0.22)')
-      g.addColorStop(0.5, 'rgba(255, 248, 204, 0.44)')
-      g.addColorStop(0.65, 'rgba(242, 152, 52, 0.20)')
-      g.addColorStop(1, 'rgba(255, 190, 68, 0)')
+      const bx = band * 48 + shift
+      const g = ctx.createLinearGradient(bx, 0, bx + 46, tileSize)
+      g.addColorStop(0, 'rgba(255, 210, 82, 0)')
+      g.addColorStop(0.32, 'rgba(255, 224, 118, 0.36)')
+      g.addColorStop(0.5, 'rgba(255, 252, 218, 0.68)')
+      g.addColorStop(0.68, 'rgba(246, 172, 48, 0.34)')
+      g.addColorStop(1, 'rgba(255, 196, 66, 0)')
       ctx.fillStyle = g
       ctx.fillRect(0, 0, tileSize, tileSize)
     }
     // Fine brushed metallic gold crosshatch + golden star glints
-    ctx.strokeStyle = 'rgba(255, 232, 160, 0.16)'
-    ctx.lineWidth = 0.8
-    for (let i = -tileSize; i < tileSize * 2; i += 8) {
+    ctx.strokeStyle = 'rgba(255, 238, 170, 0.24)'
+    ctx.lineWidth = 0.85
+    for (let i = -tileSize; i < tileSize * 2; i += 7) {
       ctx.beginPath()
       ctx.moveTo(i, 0)
       ctx.lineTo(i - tileSize * 0.5, tileSize)
       ctx.stroke()
     }
-    for (let i = 0; i < 38; i++) {
+    for (let i = 0; i < 48; i++) {
       const px = noise(i, 11) * tileSize
       const py = noise(i, 19) * tileSize
-      const phase = Math.max(0, Math.cos(noise(i, 23) * Math.PI * 2 - step * 0.24)) ** 6
-      if (phase > 0.12) {
-        ctx.fillStyle = `rgba(255, 245, 198, ${(phase * 0.85).toFixed(2)})`
-        ctx.fillRect(px - 2.5, py - 0.5, 5, 1)
-        ctx.fillRect(px - 0.5, py - 2.5, 1, 5)
+      const phase = Math.max(0, Math.cos(noise(i, 23) * Math.PI * 2 - step * 0.24)) ** 5
+      if (phase > 0.1) {
+        ctx.fillStyle = `rgba(255, 248, 206, ${(phase * 0.95).toFixed(2)})`
+        ctx.fillRect(px - 3, py - 0.6, 6, 1.2)
+        ctx.fillRect(px - 0.6, py - 3, 1.2, 6)
       }
     }
     ctx.restore()

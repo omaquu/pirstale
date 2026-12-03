@@ -1,0 +1,33 @@
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+const root = process.cwd()
+const distDir = join(root, 'dist')
+const outDir = join(root, 'dist-twitch')
+
+if (!existsSync(join(distDir, 'index.html'))) {
+  throw new Error('dist/index.html not found. Run Vite build with VITE_BASE=./ first.')
+}
+
+rmSync(outDir, { recursive: true, force: true })
+mkdirSync(outDir, { recursive: true })
+cpSync(distDir, outDir, { recursive: true })
+
+const baseHtml = readFileSync(join(distDir, 'index.html'), 'utf8')
+const helperTag = '    <script src="https://extension-files.twitch.tv/helper/v1/twitch-ext.min.js"></script>\n'
+
+function makeEntryHtml(view, title) {
+  const metaTag = `    <meta name="pirstale-view" content="${view}" />\n`
+  let html = baseHtml
+  if (/<title>.*<\/title>/i.test(html)) {
+    html = html.replace(/<title>.*<\/title>/i, `<title>${title}</title>`)
+  }
+  return html.replace('</head>', `${metaTag}${helperTag}  </head>`)
+}
+
+writeFileSync(join(outDir, 'panel.html'), makeEntryHtml('viewer', 'Pirstale · Korttipaja'))
+writeFileSync(join(outDir, 'mobile.html'), makeEntryHtml('viewer', 'Pirstale · Korttipaja'))
+writeFileSync(join(outDir, 'config.html'), makeEntryHtml('admin', 'Pirstale · Admin-asetukset'))
+writeFileSync(join(outDir, 'video_overlay.html'), makeEntryHtml('overlay', 'Pirstale · Pelipöytä'))
+
+console.log('Built CSP-clean Twitch Extension bundle in dist-twitch/ (panel.html, mobile.html, config.html, video_overlay.html)')

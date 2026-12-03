@@ -1,14 +1,204 @@
-import { Html, useCursor } from '@react-three/drei'
+import { useCursor } from '@react-three/drei'
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
-import { Color, Group, MathUtils, Path, ShaderMaterial, Shape, SRGBColorSpace, Texture, TextureLoader } from 'three'
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { CanvasTexture, Color, Group, MathUtils, Path, ShaderMaterial, Shape, SRGBColorSpace, Texture, TextureLoader } from 'three'
 import { artPath } from '../cards/card'
-import { faceSize, imageWindow, landscapeWindow, paintFace, portraitRectFor, portraitWindow } from '../cards/face'
+import { faceSize, imageWindow, landscapeWindow, portraitRectFor, portraitWindow } from '../cards/face'
 import { maxUses } from '../cards/equipment.mjs'
 import type { Card, PracticeHit } from '../cards/card'
 import { CardFlames, type CardAuraMode } from './CardFlames'
 import { CardImpact } from './CardImpact'
 import { cardBack, cardFront, cardFrostOverlay, cardWearOverlay } from './textures'
+
+// Shared soft dark tabletop drop-shadow underneath curled / worn cards (so lifted corners cast shadow, never flat purple backing!)
+let cachedCardShadow: CanvasTexture | null = null
+function getCardShadowTexture(): CanvasTexture {
+  if (cachedCardShadow) return cachedCardShadow
+  const c = document.createElement('canvas')
+  c.width = 128
+  c.height = 180
+  const ctx = c.getContext('2d')!
+  ctx.clearRect(0, 0, 128, 180)
+  ctx.save()
+  ctx.filter = 'blur(7px)'
+  ctx.fillStyle = 'rgba(4, 2, 10, 0.88)'
+  ctx.beginPath()
+  ctx.roundRect(14, 14, 100, 152, 14)
+  ctx.fill()
+  ctx.restore()
+  const tex = new CanvasTexture(c)
+  tex.colorSpace = SRGBColorSpace
+  cachedCardShadow = tex
+  return tex
+}
+
+const DEBUFF_SOCKETS = [
+  { key: 'burning', icon: '🔥', glow: '#ff6a22', bg: '#3b1508' },
+  { key: 'frozen', icon: '❄', glow: '#66e6ff', bg: '#0c2a3a' },
+  { key: 'stunned', icon: '★', glow: '#ffe158', bg: '#382d08' },
+  { key: 'webbed', icon: '🕸', glow: '#c88cff', bg: '#26143d' },
+  { key: 'poisoned', icon: '☠', glow: '#72f042', bg: '#15300c' },
+] as const
+
+const BUFF_SOCKETS = [
+  { key: 'shield', icon: '🛡', glow: '#54ccff', bg: '#0d2a42' },
+  { key: 'atk', icon: '⚔', glow: '#ff9d42', bg: '#3b1f0b' },
+  { key: 'crit', icon: '🎯', glow: '#ffd95e', bg: '#3a2d0a' },
+  { key: 'doubleAtk', icon: '⚡', glow: '#d482ff', bg: '#2c1444' },
+  { key: 'loot', icon: '🍀', glow: '#5ee88d', bg: '#0f321c' },
+] as const
+
+function paintTopDebuffPlate(canvas: HTMLCanvasElement, active: Record<string, boolean>) {
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return
+  ctx.clearRect(0, 0, canvas.width, canvas.height)
+  const slotW = 46
+  const gap = 4
+  const totalW = DEBUFF_SOCKETS.length * slotW + (DEBUFF_SOCKETS.length - 1) * gap
+  const startX = (canvas.width - totalW) / 2
+  const cy = canvas.height / 2
+
+  DEBUFF_SOCKETS.forEach((sock, i) => {
+    const on = Boolean(active[sock.key])
+    const cx = startX + i * (slotW + gap) + slotW / 2
+    ctx.save()
+    ctx.beginPath()
+    ctx.arc(cx, cy, 19, 0, Math.PI * 2)
+    if (on) {
+      ctx.shadowColor = sock.glow
+      ctx.shadowBlur = 14
+      ctx.fillStyle = sock.bg
+      ctx.fill()
+      ctx.lineWidth = 2.6
+      ctx.strokeStyle = sock.glow
+      ctx.stroke()
+      ctx.shadowBlur = 0
+      ctx.globalAlpha = 1
+    } else {
+      ctx.fillStyle = 'rgba(10, 8, 18, 0.52)'
+      ctx.fill()
+      ctx.lineWidth = 1.4
+      ctx.strokeStyle = 'rgba(130, 118, 158, 0.28)'
+      ctx.stroke()
+      ctx.globalAlpha = 0.24
+    }
+    ctx.font = 'bold 21px "Segoe UI Emoji", "Apple Color Emoji", sans-serif'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillStyle = on ? '#ffffff' : '#9688b4'
+    ctx.fillText(sock.icon, cx, cy + 1)
+    ctx.restore()
+  })
+}
+
+function paintBottomHudPlate(
+  canvas: HTMLCanvasElement,
+  hp: number,
+  maxHp: number,
+  shieldHp: number,
+  activeBuffs: Record<string, boolean>,
+) {
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return
+  ctx.clearRect(0, 0, canvas.width, canvas.height)
+
+  // Flush tabletop HP bar + blue absorb shield segment
+  const barX = 12
+  const barY = 8
+  const barW = canvas.width - 24
+  const barH = 30
+  ctx.save()
+  ctx.beginPath()
+  ctx.roundRect(barX, barY, barW, barH, 15)
+  ctx.fillStyle = 'rgba(12, 8, 22, 0.88)'
+  ctx.fill()
+  ctx.lineWidth = 2
+  ctx.strokeStyle = shieldHp > 0 ? '#5cd4ff' : 'rgba(155, 130, 194, 0.72)'
+  ctx.stroke()
+
+  ctx.save()
+  ctx.beginPath()
+  ctx.roundRect(barX + 2, barY + 2, barW - 4, barH - 4, 13)
+  ctx.clip()
+
+  const denom = Math.max(1, maxHp, hp + shieldHp)
+  const hpW = Math.max(0, Math.min(barW - 4, ((barW - 4) * hp) / denom))
+  const shW = Math.max(0, Math.min(barW - 4 - hpW, ((barW - 4) * shieldHp) / denom))
+  const ratio = hp / Math.max(1, maxHp)
+  const hpGrad = ctx.createLinearGradient(barX, 0, barX + barW, 0)
+  if (ratio <= 0.3) {
+    hpGrad.addColorStop(0, '#c7263b')
+    hpGrad.addColorStop(1, '#ff6464')
+  } else if (ratio <= 0.6) {
+    hpGrad.addColorStop(0, '#d89a24')
+    hpGrad.addColorStop(1, '#ffd45e')
+  } else {
+    hpGrad.addColorStop(0, '#2bb86d')
+    hpGrad.addColorStop(1, '#6ef0a4')
+  }
+  if (hpW > 0) {
+    ctx.fillStyle = hpGrad
+    ctx.fillRect(barX + 2, barY + 2, hpW, barH - 4)
+  }
+  if (shW > 0) {
+    const shGrad = ctx.createLinearGradient(barX + hpW, 0, barX + hpW + shW, 0)
+    shGrad.addColorStop(0, '#26b0ff')
+    shGrad.addColorStop(1, '#8cf0ff')
+    ctx.fillStyle = shGrad
+    ctx.fillRect(barX + 2 + hpW, barY + 2, shW, barH - 4)
+  }
+  ctx.restore()
+
+  const label = `${hp}${shieldHp > 0 ? `+${shieldHp}` : ''}/${maxHp}`
+  ctx.font = '800 18px system-ui, sans-serif'
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.lineWidth = 4
+  ctx.strokeStyle = 'rgba(6, 3, 12, 0.92)'
+  ctx.strokeText(label, canvas.width / 2, barY + barH / 2 + 1)
+  ctx.fillStyle = '#ffffff'
+  ctx.fillText(label, canvas.width / 2, barY + barH / 2 + 1)
+  ctx.restore()
+
+  // Engraved tabletop Buff sockets directly under the HP bar (dim when inactive, lit up when active!)
+  const slotW = 44
+  const gap = 5
+  const totalW = BUFF_SOCKETS.length * slotW + (BUFF_SOCKETS.length - 1) * gap
+  const startX = (canvas.width - totalW) / 2
+  const cy = 67
+
+  BUFF_SOCKETS.forEach((sock, i) => {
+    const on = Boolean(activeBuffs[sock.key])
+    const cx = startX + i * (slotW + gap) + slotW / 2
+    ctx.save()
+    ctx.beginPath()
+    ctx.arc(cx, cy, 18, 0, Math.PI * 2)
+    if (on) {
+      ctx.shadowColor = sock.glow
+      ctx.shadowBlur = 13
+      ctx.fillStyle = sock.bg
+      ctx.fill()
+      ctx.lineWidth = 2.5
+      ctx.strokeStyle = sock.glow
+      ctx.stroke()
+      ctx.shadowBlur = 0
+      ctx.globalAlpha = 1
+    } else {
+      ctx.fillStyle = 'rgba(10, 8, 18, 0.52)'
+      ctx.fill()
+      ctx.lineWidth = 1.4
+      ctx.strokeStyle = 'rgba(130, 118, 158, 0.28)'
+      ctx.stroke()
+      ctx.globalAlpha = 0.24
+    }
+    ctx.font = 'bold 19px "Segoe UI Emoji", "Apple Color Emoji", sans-serif'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillStyle = on ? '#ffffff' : '#9688b4'
+    ctx.fillText(sock.icon, cx, cy + 1)
+    ctx.restore()
+  })
+}
 
 const AURA_COLORS: Record<CardAuraMode, string> = {
   fire: '#ff5c1a',
@@ -131,6 +321,8 @@ uniform float uHeat;
 uniform vec3 uAuraColor;
 uniform float uFrozen;
 uniform float uWebbed;
+uniform float uFoilMode;
+uniform float uViewAngle;
 uniform float uTime;
 varying vec2 vUv;
 
@@ -151,6 +343,29 @@ void main() {
   float edge = min(edgeX, edgeY);
   float notch = edgeNotch(vUv, uWear, uSeed);
   if (edge < notch) discard;
+
+  // Real-time GPU foil shimmer (0 CPU cost -> eliminates 5-card/10-card raid lag!):
+  // uFoilMode: 1 = Epic amethyst lustre, 2 = Legendary 24k golden sheen ("kultainen kiilto"), 3 = Unique prismatic rainbow holo
+  if (uFoilMode > 0.5) {
+    float diag = vUv.x * 1.15 + vUv.y * 0.85;
+    if (uFoilMode < 1.5) {
+      float sweep = pow(max(0.0, cos((diag - uTime * 0.22 - uViewAngle * 0.45) * 6.2831)), 6.0);
+      c.rgb += vec3(0.55, 0.32, 0.85) * sweep * 0.16;
+    } else if (uFoilMode < 2.5) {
+      // Legendary: rich sweeping metallic 24k gold sheen + warm gold rim specular!
+      float waveA = pow(max(0.0, cos((diag * 1.4 - uTime * 0.32 - uViewAngle * 0.65) * 6.2831)), 5.0);
+      float waveB = pow(max(0.0, sin((vUv.x * 3.2 - vUv.y * 2.1 + uTime * 0.45) * 3.14159)), 8.0);
+      float goldRim = exp(-edge * 18.0);
+      c.rgb += vec3(1.0, 0.82, 0.34) * (waveA * 0.38 + waveB * 0.14 + goldRim * 0.28);
+      c.rgb += vec3(1.0, 0.96, 0.78) * pow(waveA, 2.5) * 0.34;
+    } else {
+      // Unique: full-spectrum prismatic aurora holo!
+      float phase = diag * 5.2 + uTime * 0.55 + uViewAngle * 1.4;
+      vec3 rainbow = 0.5 + 0.5 * cos(phase + vec3(0.0, 2.094, 4.188));
+      float glint = pow(max(0.0, cos((diag * 1.8 - uTime * 0.38 - uViewAngle * 0.8) * 6.2831)), 4.0);
+      c.rgb += rainbow * (0.14 + glint * 0.36);
+    }
+  }
 
   if (uWear > 0.04) {
     // Crisp TCG edge-whitening & exposed cardboard fiber hairline along worn borders & corners
@@ -244,10 +459,18 @@ void main() {
 const wearEdgeVertex = /* glsl */ `
 varying vec2 vUv;
 uniform vec2 uSize;
+uniform float uWear;
+uniform float uSeed;
 void main() {
   vUv = position.xy / uSize + 0.5;
-  // Keep cardstock backing strictly underneath the curled front face so it NEVER pokes through the borders!
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  vec3 p = position;
+  // Curl the extruded cardstock rim UP together with the front face so flat purple backing NEVER pokes out underneath!
+  float rimX = smoothstep(0.32, 0.50, abs(vUv.x - 0.5));
+  float rimY = smoothstep(0.34, 0.50, abs(vUv.y - 0.5));
+  float cornerLift = rimX * rimY * 0.072;
+  float edgeCurl = max(rimX, rimY) * 0.020 * (0.5 + 0.5 * sin(vUv.y * 19.0 + vUv.x * 13.0 + uSeed));
+  p.z += uWear * (cornerLift + edgeCurl);
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
 }
 `
 
@@ -268,7 +491,7 @@ void main() {
 }
 `
 
-export function HologramCard({
+export const HologramCard = memo(function HologramCard({
   card,
   weapon = null,
   hit,
@@ -283,12 +506,17 @@ export function HologramCard({
   scale = 0.84,
   faceDown = false,
   ultCharge = 0,
+  hp,
+  maxHp,
+  shieldHp = 0,
   burning = false,
   charging = false,
   frozen = false,
   stunned = false,
   webbed = false,
+  poisoned = false,
   guarded = false,
+  buffs,
   activeTurn = false,
   hitAt = -Infinity,
   ultAt = -Infinity,
@@ -312,12 +540,17 @@ export function HologramCard({
   scale?: number
   faceDown?: boolean
   ultCharge?: number
+  hp?: number
+  maxHp?: number
+  shieldHp?: number
   burning?: boolean
   charging?: boolean
   frozen?: boolean
   stunned?: boolean
   webbed?: boolean
+  poisoned?: boolean
   guarded?: boolean
+  buffs?: { atk?: boolean; shield?: boolean; crit?: boolean; doubleAtk?: boolean; loot?: boolean }
   activeTurn?: boolean
   hitAt?: number
   ultAt?: number
@@ -330,7 +563,6 @@ export function HologramCard({
   const float = useRef<Group>(null)
   const intact = useRef<Group>(null)
   const face = useRef<Group>(null)
-  const lastReflection = useRef(0)
   const character = useRef<Group>(null)
   const pointer = useRef({ x: 0, y: 0 })
   const turnLift = useRef(0)
@@ -344,15 +576,72 @@ export function HologramCard({
     ((maxUses - card.condition.uses) / maxUses) * 0.5,
   )
   const wearBucket = Math.round(effectiveWear * 10) / 10
+  const foilMode = card.grade === 'unique' ? 3 : card.grade === 'legendary' ? 2 : card.tierId === 'epic' ? 1 : 0
 
-  const panel = useMemo(() => cardFront(card, effectiveWear), [card, effectiveWear])
+  // Stable string fingerprint prevents recreating 512x720 canvases & ShaderMaterials on every roundClock tick!
+  const cardKey = `${card.name}|${card.tierId}|${card.grade}|${card.condition.hp}/${card.condition.maximum}|${card.condition.uses}|${card.stats.attack}|${card.stats.shield}|${card.stats.role}|${card.stats.element}|${(card.slotColors ?? []).join(',')}|${wearBucket}`
+  const cardRef = useRef(card)
+  cardRef.current = card
+
+  const panel = useMemo(() => cardFront(cardRef.current, wearBucket), [cardKey, wearBucket])
   const wearOverlay = useMemo(() => cardWearOverlay(wearBucket, seed), [wearBucket, seed])
   const frostOverlay = useMemo(() => cardFrostOverlay(seed), [seed])
-  const back = useMemo(() => cardBack(card, wearBucket, seed), [card, wearBucket, seed])
+  const back = useMemo(() => cardBack(cardRef.current, wearBucket, seed), [cardKey, wearBucket, seed])
   const edge = useMemo(
     () => new Color(card.tint).multiplyScalar(0.32).lerp(new Color('#1d1728'), 0.48),
     [card.tint],
   )
+  const shadowMap = useMemo(() => getCardShadowTexture(), [])
+
+  // Diegetic flush-on-tabletop debuff & HP/shield/buff socket textures (repainted ONLY when status/HP changes!)
+  const topPlateTex = useMemo(() => {
+    const c = document.createElement('canvas')
+    c.width = 256
+    c.height = 56
+    const tex = new CanvasTexture(c)
+    tex.colorSpace = SRGBColorSpace
+    return tex
+  }, [])
+  const bottomPlateTex = useMemo(() => {
+    const c = document.createElement('canvas')
+    c.width = 256
+    c.height = 96
+    const tex = new CanvasTexture(c)
+    tex.colorSpace = SRGBColorSpace
+    return tex
+  }, [])
+  useEffect(() => () => { topPlateTex.dispose(); bottomPlateTex.dispose() }, [topPlateTex, bottomPlateTex])
+
+  const displayHp = hp ?? card.condition.hp
+  const displayMaxHp = Math.max(1, maxHp ?? card.condition.maximum)
+  const debuffBurn = burning && !charging
+  const buffShield = shieldHp > 0 || Boolean(buffs?.shield) || guarded
+  const buffAtk = Boolean(buffs?.atk)
+  const buffCrit = Boolean(buffs?.crit)
+  const buffDbl = Boolean(buffs?.doubleAtk)
+  const buffLoot = Boolean(buffs?.loot)
+
+  useEffect(() => {
+    paintTopDebuffPlate(topPlateTex.image as HTMLCanvasElement, {
+      burning: debuffBurn,
+      frozen,
+      stunned,
+      webbed,
+      poisoned,
+    })
+    topPlateTex.needsUpdate = true
+  }, [topPlateTex, debuffBurn, frozen, stunned, webbed, poisoned])
+
+  useEffect(() => {
+    paintBottomHudPlate(bottomPlateTex.image as HTMLCanvasElement, displayHp, displayMaxHp, shieldHp, {
+      shield: buffShield,
+      atk: buffAtk,
+      crit: buffCrit,
+      doubleAtk: buffDbl,
+      loot: buffLoot,
+    })
+    bottomPlateTex.needsUpdate = true
+  }, [bottomPlateTex, displayHp, displayMaxHp, shieldHp, buffShield, buffAtk, buffCrit, buffDbl, buffLoot])
 
   const backgroundMap = useSafeCardTexture(`${artPath}/bg-${card.background}.png`)
   const portraitMap = useSafeCardTexture(card.art.portrait)
@@ -383,10 +672,12 @@ export function HologramCard({
           uAuraColor: { value: new Color('#b868ff') },
           uFrozen: { value: 0 },
           uWebbed: { value: 0 },
+          uFoilMode: { value: foilMode },
+          uViewAngle: { value: 0 },
           uTime: { value: 0 },
         },
       }),
-    [panel, seed],
+    [panel, seed, foilMode],
   )
 
   const backMat = useMemo(
@@ -503,15 +794,17 @@ export function HologramCard({
     const auraMode = resolveAuraMode(weapon, card.stats.element, burning, charging, firing)
     const debuffGlowColor = burning
       ? '#ff5a16'
-      : frozen
-        ? '#6ce8ff'
-        : stunned
-          ? '#ffe058'
-          : webbed
-            ? '#c284ff'
-            : guarded
-              ? '#f5cb6c'
-              : null
+      : poisoned
+        ? '#6ee842'
+        : frozen
+          ? '#6ce8ff'
+          : stunned
+            ? '#ffe058'
+            : webbed
+              ? '#c284ff'
+              : guarded
+                ? '#f5cb6c'
+                : null
     const hasDebuffGlow = !isTorn && !faceDown && !!debuffGlowColor
     frontMat.uniforms.uWear.value = effectiveWear
     frontMat.uniforms.uFlash.value = shock ? Math.exp(-hurtAge * 5) : 0
@@ -533,19 +826,12 @@ export function HologramCard({
     const yaw = float.current.rotation.y + face.current.rotation.y
     const viewX = Math.sin(yaw)
     const viewY = Math.sin(float.current.rotation.x + Math.PI / 2)
-    wearMat.uniforms.uViewAngle.value = viewX * 1.4 - viewY * 0.6
+    const viewAngle = viewX * 1.4 - viewY * 0.6
+    frontMat.uniforms.uViewAngle.value = viewAngle
+    frontMat.uniforms.uFoilMode.value = foilMode
+    wearMat.uniforms.uViewAngle.value = viewAngle
     scenery?.offset.set((1 - scenery.repeat.x) * (0.5 + 0.42 * viewX), (1 - scenery.repeat.y) * (0.5 + 0.42 * viewY))
     character.current.position.set(-viewX * 0.022, -viewY * 0.016, 0)
-
-    if (card.grade !== 'regular' && !reducedMotion && !faceDown) {
-      const reflection = Math.round(MathUtils.clamp(viewX * 2.4 - viewY * 0.6, -1, 1) * 12)
-      if (reflection !== lastReflection.current) {
-        const ctx = (panel.image as HTMLCanvasElement).getContext('2d')
-        if (ctx) paintFace(ctx, card, reflection / 12, effectiveWear)
-        panel.needsUpdate = true
-        lastReflection.current = reflection
-      }
-    }
   })
 
   function moveCard(event: ThreeEvent<PointerEvent>) {
@@ -565,94 +851,100 @@ export function HologramCard({
   const flameActive = !faceDown && !tearActive && !frozen && (burning || charging || activeTurn || ultReady || ultActive || fireActive)
   const flameIntensity = ultActive ? 1.15 : burning || charging || activeTurn || fireActive ? 1.05 : ultReady ? 0.85 : 0
 
-  const debuffs: { cls: string; icon: string; label: string }[] = []
-  if (!tearActive && !faceDown) {
-    if (frozen) debuffs.push({ cls: 'frozen', icon: '❄', label: 'Jäätynyt' })
-    if (stunned) debuffs.push({ cls: 'stunned', icon: '★', label: 'Tainnutettu' })
-    if (webbed) debuffs.push({ cls: 'webbed', icon: '🕸', label: 'Seitissä' })
-    if (burning && !charging) debuffs.push({ cls: 'burning', icon: '🔥', label: 'Palaa' })
-    if (guarded) debuffs.push({ cls: 'guarded', icon: '🛡', label: 'Kilpimuuri' })
-  }
-
   return (
-    <group ref={float} position={position} rotation={rotation} scale={scale}>
-      <group ref={face}>
-        <group ref={intact}>
-          <mesh position-z={-0.015} material={edgeMat}>
-            <extrudeGeometry args={[cardShape, extrusion]} />
-          </mesh>
-          <mesh position-z={0.008} material={frontMat}>
-            <planeGeometry args={[width - 0.034, height - 0.034, 16, 24]} />
-          </mesh>
-          {scenery && <ArtLayer map={scenery} depth={0.001} rect={imageWindow} />}
-          <group ref={character}>
-            {portraitMap && <ArtLayer map={portraitMap} depth={0.004} rect={portraitRectFor(card.name)} />}
-          </group>
-          {wearBucket > 0.04 && (
-            <mesh position-z={0.012} material={wearMat} renderOrder={18}>
+    <group>
+      {/* Diegetic tabletop drop-shadow & embedded status/HP/buff sockets mounted FLUSH on the tabletop surface! */}
+      <group position={[position[0], 0.025, position[2]]} rotation={rotation} scale={scale}>
+        <mesh position-z={-0.002} renderOrder={4}>
+          <planeGeometry args={[width * 1.07, height * 1.05]} />
+          <meshBasicMaterial
+            map={shadowMap}
+            transparent
+            opacity={0.45 + effectiveWear * 0.34}
+            depthWrite={false}
+          />
+        </mesh>
+        {!tearActive && !faceDown && (
+          <>
+            <mesh position={[0, height * 0.62, 0.003]} renderOrder={9}>
+              <planeGeometry args={[width * 1.08, 0.36]} />
+              <meshBasicMaterial map={topPlateTex} transparent depthWrite={false} toneMapped={false} />
+            </mesh>
+            <mesh position={[0, -height * 0.66, 0.003]} renderOrder={9}>
+              <planeGeometry args={[width * 1.12, 0.62]} />
+              <meshBasicMaterial map={bottomPlateTex} transparent depthWrite={false} toneMapped={false} />
+            </mesh>
+          </>
+        )}
+      </group>
+
+      <group ref={float} position={position} rotation={rotation} scale={scale}>
+        <group ref={face}>
+          <group ref={intact}>
+            <mesh position-z={-0.011} material={edgeMat}>
+              <extrudeGeometry args={[cardShape, extrusion]} />
+            </mesh>
+            <mesh position-z={0.008} material={frontMat}>
               <planeGeometry args={[width - 0.034, height - 0.034, 16, 24]} />
             </mesh>
-          )}
-          {frozen && !faceDown && (
-            <mesh position-z={0.015} renderOrder={22}>
-              <planeGeometry args={[width + 0.04, height + 0.04]} />
-              <meshBasicMaterial map={frostOverlay} transparent depthWrite={false} toneMapped={false} />
+            {scenery && <ArtLayer map={scenery} depth={0.001} rect={imageWindow} />}
+            <group ref={character}>
+              {portraitMap && <ArtLayer map={portraitMap} depth={0.004} rect={portraitRectFor(card.name)} />}
+            </group>
+            {wearBucket > 0.04 && (
+              <mesh position-z={0.012} material={wearMat} renderOrder={18}>
+                <planeGeometry args={[width - 0.034, height - 0.034, 16, 24]} />
+              </mesh>
+            )}
+            {frozen && !faceDown && (
+              <mesh position-z={0.015} renderOrder={22}>
+                <planeGeometry args={[width + 0.04, height + 0.04]} />
+                <meshBasicMaterial map={frostOverlay} transparent depthWrite={false} toneMapped={false} />
+              </mesh>
+            )}
+            <mesh rotation-y={Math.PI} position-z={-0.017} material={backMat}>
+              <planeGeometry args={[width - 0.034, height - 0.034, 16, 24]} />
             </mesh>
-          )}
-          <mesh rotation-y={Math.PI} position-z={-0.017} material={backMat}>
-            <planeGeometry args={[width - 0.034, height - 0.034, 16, 24]} />
+          </group>
+
+          <CardFlames
+            active={flameActive}
+            mode={auraMode}
+            intensity={flameIntensity}
+            tint={auraMode === 'fire' && (ultReady || ultActive) ? card.tint : undefined}
+            seed={Math.round(seed * 97) + 3}
+            reducedMotion={reducedMotion}
+          />
+
+          <CardImpact
+            textures={[panel, backgroundMap, portraitMap]}
+            destroyAt={destroyAt}
+            torn={tearActive}
+            ultAt={ultAt}
+            fireAt={fireAt}
+            seed={seed}
+            wear={effectiveWear}
+            color={card.tint}
+            reducedMotion={reducedMotion}
+          />
+
+          <mesh
+            visible={false}
+            onPointerOver={() => setHovered(true)}
+            onPointerOut={() => setHovered(false)}
+            onPointerMove={moveCard}
+            onClick={(event) => {
+              event.stopPropagation()
+              onFlip()
+            }}
+          >
+            <boxGeometry args={[width, height, 0.13]} />
           </mesh>
         </group>
-
-        {debuffs.length > 0 && (
-          <Html center position={[0, height * 0.58, 0.10]} zIndexRange={[8, 4]} style={{ pointerEvents: 'none' }}>
-            <div className="card-debuff-stack">
-              {debuffs.map((d) => (
-                <span key={d.cls} className={`card-debuff-pill ${d.cls}`} title={d.label} aria-label={d.label}>
-                  {d.icon}
-                </span>
-              ))}
-            </div>
-          </Html>
-        )}
-
-        <CardFlames
-          active={flameActive}
-          mode={auraMode}
-          intensity={flameIntensity}
-          tint={auraMode === 'fire' && (ultReady || ultActive) ? card.tint : undefined}
-          seed={Math.round(seed * 97) + 3}
-          reducedMotion={reducedMotion}
-        />
-
-        <CardImpact
-          textures={[panel, backgroundMap, portraitMap]}
-          destroyAt={destroyAt}
-          torn={tearActive}
-          ultAt={ultAt}
-          fireAt={fireAt}
-          seed={seed}
-          wear={effectiveWear}
-          color={card.tint}
-          reducedMotion={reducedMotion}
-        />
-
-        <mesh
-          visible={false}
-          onPointerOver={() => setHovered(true)}
-          onPointerOut={() => setHovered(false)}
-          onPointerMove={moveCard}
-          onClick={(event) => {
-            event.stopPropagation()
-            onFlip()
-          }}
-        >
-          <boxGeometry args={[width, height, 0.13]} />
-        </mesh>
       </group>
     </group>
   )
-}
+})
 
 function ArtLayer({ map, depth, rect = portraitWindow }: { map: Texture; depth: number; rect?: typeof portraitWindow }) {
   return (

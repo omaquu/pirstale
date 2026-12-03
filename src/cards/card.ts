@@ -2,8 +2,34 @@ import { heroLoreOf, heroUltimateOf, tiers, starterHero } from './heroes.mjs'
 import { cardGrade, cardStats, conditionOf, equipment, finishes, freshCondition, itemTier, slots, starterDraft, weapons, type Draft } from './equipment.mjs'
 
 export type { Draft }
-export type BossKind = 'warden' | 'spider' | 'ember'
+export type BossKind = 'warden' | 'spider' | 'ember' | 'angler' | 'wasp'
 export type RoundPhase = 'IDLE' | 'PLAY_CARD' | 'REVEAL_AND_BATTLE' | 'REWARD'
+
+export type ChestDrop = {
+  id: string
+  kind: 'equipment' | 'hero'
+  slotId: string
+  profile: string
+  recipientName: string
+  launchAtMs: number
+  landAtMs: number
+}
+
+export type CombatReportEntry = {
+  slotId: string
+  profile: string
+  name: string
+  heroName: string
+  role: string
+  directDamage: number
+  buffDamageGiven: number
+  healingDone: number
+  shieldBlocked: number
+  doubleAttacks: number
+  equipPacksWon: number
+  heroPacksWon: number
+  survived: boolean
+}
 
 export type RoundSlot = {
   id: string
@@ -37,6 +63,13 @@ export type BattleEvent = {
     | 'ember_cleave'
     | 'ember_burn'
     | 'ember_nova'
+    | 'angler_jet'
+    | 'angler_lure'
+    | 'angler_wave'
+    | 'wasp_sting'
+    | 'wasp_honey'
+    | 'wasp_swarm'
+    | 'poison_tick'
     | 'frozen_skip'
     | 'stun_skip'
     | 'card_down'
@@ -52,12 +85,24 @@ export type BattleEvent = {
   webbedTurns?: number
   burning?: boolean
   burningTurns?: number
+  poisoned?: boolean
+  poisonTurns?: number
   guarded?: boolean
   taunted?: boolean
   ticker?: string
   ultimate?: boolean
+  doubleAttack?: boolean
+  resisted?: boolean
+  weakHit?: boolean
   ultName?: string
   buffText?: string
+  buffAtk?: number
+  buffShield?: number
+  buffCrit?: number
+  buffLoot?: number
+  shieldGrant?: number
+  shieldAfter?: number
+  shieldBlocked?: number
   damage?: number
   healed?: number
   critical?: boolean
@@ -67,7 +112,17 @@ export type BattleEvent = {
   slotHp?: number
   bossHp?: number
   nova?: boolean
-  hits?: { targetId: string; damage: number; slotHp: number; ultAfter: number; webbed?: boolean; burning?: boolean; guarded?: boolean }[]
+  hits?: {
+    targetId: string
+    damage: number
+    slotHp: number
+    shieldAfter?: number
+    ultAfter: number
+    webbed?: boolean
+    burning?: boolean
+    poisoned?: boolean
+    guarded?: boolean
+  }[]
 }
 
 export type RaidRound = {
@@ -75,6 +130,8 @@ export type RaidRound = {
   phase: RoundPhase
   bossId: BossKind
   bossName: string
+  bossResistances?: string[]
+  bossWeaknesses?: string[]
   bossMaxHp: number
   bossHp: number
   startedAt: number
@@ -82,6 +139,8 @@ export type RaidRound = {
   winner: 'party' | 'boss' | null
   slots: RoundSlot[]
   timeline: BattleEvent[]
+  chestDrops?: ChestDrop[]
+  combatReport?: CombatReportEntry[]
 }
 
 export type Card = {
@@ -115,6 +174,7 @@ export const artPath = `${import.meta.env.BASE_URL}cards/nyx`
 export const elements: Record<string, Card['element']> = {
   shadow: { label: 'Varjo', color: '#b578ff' },
   ice: { label: 'Jää', color: '#87deff' },
+  water: { label: 'Vesi', color: '#44c8ff' },
   gold: { label: 'Kulta', color: '#f5cb79' },
   fire: { label: 'Tuli', color: '#ff986c' },
   lightning: { label: 'Salama', color: '#d9ee77' },
@@ -124,7 +184,9 @@ export function assembleCard(draft: Draft, condition = freshCondition): Card {
   const portraitFile =
     hero.name === 'Lilith'
       ? 'portrait-lilith.png'
-      : `portrait-${['Vesper', 'Lyra', 'Selene', 'Iris', 'Astra', 'Mira'].includes(hero.name) ? hero.name.toLowerCase() : 'photo'}.webp`
+      : hero.name === 'Kira'
+        ? 'portrait-lyra.webp'
+        : `portrait-${['Vesper', 'Lyra', 'Selene', 'Iris', 'Astra', 'Mira'].includes(hero.name) ? hero.name.toLowerCase() : 'photo'}.webp`
   const weapon = weapons.find((item) => item.id === draft.weapon)
   const art = { tail:'', wings: '', clothing: '', ears: '', glasses: '', portrait: `${artPath}/${portraitFile}`,
     weapon: `${artPath}/${weapon?.image ?? 'empty'}.png` }

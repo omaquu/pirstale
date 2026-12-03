@@ -1,35 +1,51 @@
 import type { BossKind } from '../cards/card'
 
-// Diagonal 3/4 battle arena layout matching user's Image 1 sketch:
-// Camera sits at front-right-up (+6.8, +7.2, +8.4) looking toward (-0.25, 0.85, 0.20),
-// so -Z maps to TOP-RIGHT (Boss) and +Z maps to BOTTOM-LEFT (Kortit).
 export const CAMERA_POS: [number, number, number] = [7.2, 7.6, 8.8]
 export const CAMERA_TARGET: [number, number, number] = [-0.15, 0.95, 0.18]
 
 export const BOSS_POS: [number, number, number] = [0, 0.03, -2.30]
-export const BOSS_YAW = 0.34 // Slight 3/4 turn toward camera so dragon skull/teeth read in profile
+export const BOSS_YAW = 0.34
 
 export function bossTargetPos(bossId: BossKind): [number, number, number] {
-  return bossId === 'spider' ? [0, 1.18, -2.05] : bossId === 'ember' ? [0, 1.72, -1.95] : [0, 1.62, -1.85]
+  if (bossId === 'spider') return [0, 1.18, -2.05]
+  if (bossId === 'ember') return [0, 1.72, -1.95]
+  if (bossId === 'angler') return [0, 1.38, -1.98]
+  if (bossId === 'wasp') return [0, 1.68, -1.92]
+  return [0, 1.62, -1.85]
 }
 
 export function bossMouthPos(bossId: BossKind): [number, number, number] {
-  // Exact world position of boss jaws standing ON TOP of their platform plinth!
-  return bossId === 'spider' ? [0.18, 1.04, -1.68] : bossId === 'ember' ? [0.22, 1.76, -1.52] : [0.28, 1.86, -1.48]
+  if (bossId === 'spider') return [0.18, 1.04, -1.68]
+  if (bossId === 'ember') return [0.22, 1.76, -1.52]
+  if (bossId === 'angler') return [0.16, 1.32, -1.48]
+  if (bossId === 'wasp') return [0.14, 1.48, -1.52]
+  return [0.28, 1.86, -1.48]
 }
 
 export function spiderSpinneretPos(): [number, number, number] {
-  // World position of Varjolukki's abdomen spinnerets when spun 180° to fire web toward heroes
   return [0.22, 1.30, -1.58]
 }
 
 export function cardScale(count: number) {
   if (count <= 1) return 0.56
-  if (count === 2) return 0.54
-  if (count === 3) return 0.52
-  if (count === 4) return 0.51
-  if (count === 5) return 0.50
-  return Math.max(0.38, 2.45 / count)
+  if (count <= 3) return 0.52
+  if (count <= 5) return 0.49
+  if (count <= 7) return 0.43
+  return 0.37
+}
+
+/**
+ * Curved semicircle / horseshoe arc around the circular tabletop rim (supports 1..10 cards cleanly!).
+ * Angle 0 = front-center (+Z), negative = left arc, positive = right arc.
+ */
+function arcAngle(index: number, count: number) {
+  const safeCount = Math.max(1, count)
+  if (safeCount === 1) return 0
+  // Center the curved semicircle slightly toward the isometric camera (+0.26 rad) so all 10 cards spread evenly across the foreground rim!
+  const centerBias = safeCount <= 3 ? 0 : safeCount <= 5 ? 0.14 : 0.28
+  const maxHalfSpan = safeCount <= 5 ? (safeCount - 1) * 0.21 : Math.min(1.28, 0.88 + (safeCount - 5) * 0.08)
+  const t = (index / (safeCount - 1)) * 2 - 1 // -1 .. +1
+  return centerBias + t * maxHalfSpan
 }
 
 export function cardTransform(index: number, count: number): {
@@ -37,19 +53,18 @@ export function cardTransform(index: number, count: number): {
   rotation: [number, number, number]
   scale: number
 } {
-  const safeCount = Math.max(1, count)
-  const mid = (safeCount - 1) / 2
-  const offset = index - mid
-  const norm = safeCount > 1 ? offset / Math.max(1, mid) : 0
-  const spacing = Math.min(0.95, 4.75 / safeCount)
-  const x = offset * spacing
+  const theta = arcAngle(index, count)
+  // Oval table outer arc matching tableWidth (0.86) x tableLength (1.08)
+  const rx = 2.95
+  const rz = 3.35
+  const x = Math.sin(theta) * rx
+  const z = 0.05 + Math.cos(theta) * rz
   const y = 0.036
-  const z = 2.95 - Math.abs(norm) * 0.14
   return {
     position: [x, y, z],
-    // Flat directly on the tabletop inside the glowing card slots (face normal +Y)
-    rotation: [-Math.PI / 2, 0, 0],
-    scale: cardScale(safeCount),
+    // Flat on the tabletop, rotated tangent to the horseshoe rim!
+    rotation: [-Math.PI / 2, 0, theta],
+    scale: cardScale(count),
   }
 }
 
@@ -58,19 +73,20 @@ export function actorTransform(index: number, count: number): {
   yaw: number
   scale: number
 } {
-  const safeCount = Math.max(1, count)
-  const mid = (safeCount - 1) / 2
-  const offset = index - mid
-  const norm = safeCount > 1 ? offset / Math.max(1, mid) : 0
-  const spacing = Math.min(0.96, 4.10 / safeCount)
-  const x = offset * spacing
+  const theta = arcAngle(index, count)
+  // Matching inner semicircle arc so all 1..10 heroes face the Boss with clear sightlines!
+  const rx = count <= 5 ? 1.85 : 2.15
+  const rz = count <= 5 ? 1.55 : 1.88
+  const x = Math.sin(theta) * rx
+  const z = -0.35 + Math.cos(theta) * rz
   const y = 0.03
-  const z = 0.74 - norm * norm * 0.10
+  // Face directly toward BOSS_POS!
+  const dx = BOSS_POS[0] - x
+  const dz = BOSS_POS[2] - z
+  const yaw = Math.atan2(dx, dz)
   return {
     position: [x, y, z],
-    // Face directly toward the Boss (-Z, top-right on screen) with slight formation convergence!
-    yaw: Math.PI - 0.14 - norm * 0.12,
-    // Authored directly at exact native arena scale (1.24u tall) — zero runtime shrinking or scaling!
-    scale: 1.0,
+    yaw,
+    scale: count <= 6 ? 1.0 : 0.92,
   }
 }

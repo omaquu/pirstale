@@ -1111,7 +1111,7 @@ for (const [idx, type] of ['bat', 'angel'].entries()) {
 }
 
 // Modular Native-Scale RAZOR-THIN DETAILED Weapons (socket: hand [0.155, 0.745, 0.118], shield on offhand)
-for (const [idx, type] of ['blade', 'wand', 'bow', 'relic', 'shield', 'tank_sword'].entries()) {
+for (const [idx, type] of ['blade', 'wand', 'bow', 'relic', 'shield', 'tank_sword', 'trident'].entries()) {
   bakedActors.push(
     bakeActor(
       type,
@@ -1186,7 +1186,18 @@ for (const [idx, type] of ['blade', 'wand', 'bow', 'relic', 'shield', 'tank_swor
                       // Crimson hanging tassel ruby
                       limb([0.02, 0.22, 0], [0.04, 0.12, 0], 0.004, 0.003, { tag: 'ruby' }),
                     ]
-                  : type === 'relic'
+                  : type === 'trident'
+                    ? [
+                        // Razor-thin Aaltokeihäs water trident with 3 barbed aqua prongs & golden collar
+                        limb([0, -0.28, 0], [0, 0.36, 0], 0.0085, 0.0075, { tag: 'gold' }),
+                        prim(box(0.088, 0.012, 0.012, 0.003), { pos: [0, 0.36, 0], tag: 'gold' }),
+                        // Center spear prong + curved outer water prongs
+                        limb([0, 0.36, 0], [0, 0.54, 0], 0.008, 0.002, { tag: 'steel' }),
+                        ...[-1, 1].flatMap((s) =>
+                          curve([[s * 0.042, 0.36, 0], [s * 0.068, 0.44, 0], [s * 0.048, 0.51, 0]], 0.007, 0.0025, { tag: 'steel' }),
+                        ),
+                      ]
+                    : type === 'relic'
                     ? [
                         // Delicate Aamunkajo golden sunburst staff (openwork ring + 8 fine sun rays!)
                         limb([0, -0.26, 0], [0, 0.36, 0], 0.0085, 0.0075, { tag: 'gold' }),
@@ -1212,7 +1223,7 @@ for (const [idx, type] of ['blade', 'wand', 'bow', 'relic', 'shield', 'tank_swor
             return q.tag === 'steel' || q.tag === 'string' ? C.bladeSteel : C.goldBright
           },
         })
-        if (type === 'wand' || type === 'relic' || type === 'shield' || type === 'blade' || type === 'tank_sword') {
+        if (type === 'wand' || type === 'relic' || type === 'shield' || type === 'blade' || type === 'tank_sword' || type === 'trident') {
           addPart({
             partId: 43,
             shape: 'square',
@@ -1224,9 +1235,22 @@ for (const [idx, type] of ['blade', 'wand', 'bow', 'relic', 'shield', 'tank_swor
                 ? [prim(ellipsoid(0.016, 0.022, 0.006), { pos: [-0.015, 0.042, 0.066], color: C.amberCore, emissive: 1.05 })]
                 : type === 'tank_sword'
                   ? [prim(box(0.007, 0.007, 0.005), { pos: [0, 0.058, 0.008], color: C.amberCore, emissive: 1.05 })]
-                  : type === 'blade'
+                  : type === 'trident'
+                    ? [prim(sphere(0.015), { pos: [0, 0.36, 0.006], color: C.runeCyan, emissive: 1.1 })]
+                    : type === 'blade'
                   ? [prim(box(0.008, 0.008, 0.004), { pos: [0.04, 0.25, 0.010], color: C.crimson, emissive: 1.05 })]
-                  : type === 'relic'
+                  : type === 'trident'
+                    ? [
+                        // Razor-thin Aaltokeihäs water trident with 3 barbed aqua prongs & golden collar
+                        limb([0, -0.28, 0], [0, 0.36, 0], 0.0085, 0.0075, { tag: 'gold' }),
+                        prim(box(0.088, 0.012, 0.012, 0.003), { pos: [0, 0.36, 0], tag: 'gold' }),
+                        // Center spear prong + curved outer water prongs
+                        limb([0, 0.36, 0], [0, 0.54, 0], 0.008, 0.002, { tag: 'steel' }),
+                        ...[-1, 1].flatMap((s) =>
+                          curve([[s * 0.042, 0.36, 0], [s * 0.068, 0.44, 0], [s * 0.048, 0.51, 0]], 0.007, 0.0025, { tag: 'steel' }),
+                        ),
+                      ]
+                    : type === 'relic'
                     ? [prim(ellipsoid(0.018, 0.018, 0.008), { pos: [0, 0.43, 0], color: C.amberCore, emissive: 1.1 })]
                     : [prim(box(0.012, 0.030, 0.012), { pos: [0, 0.43, 0], rot: [0, Math.PI / 4, 0], color: C.runeCyan, emissive: 1.05 })],
           })
@@ -2350,6 +2374,432 @@ bakedActors.push(
     ),
   )
 }
+
+// ===========================================================================
+// 5. NEW BOSS 4: SYVYYSAHVEN (Abyssal Bioluminescent Anglerfish Boss — Water)
+// ===========================================================================
+const bossAnglerLighting = {
+  sun: { dir: [-0.42, 0.80, 0.44], col: [0.56, 0.84, 1.0], reach: 6, shadow: true },
+  sky: [0.16, 0.46, 0.68],
+  ground: [0.04, 0.14, 0.24],
+  aoMin: 0.18,
+  lights: [
+    { pos: [0.0, 1.88, 1.18], col: [0.32, 0.98, 1.0], power: 1.45, k: 1.8 },
+    { pos: [1.22, 1.26, -0.52], col: [0.22, 0.86, 1.0], power: 0.85, k: 2.0 },
+    { pos: [-1.22, 1.26, -0.52], col: [0.22, 0.86, 1.0], power: 0.85, k: 2.0 },
+  ],
+}
+
+bakedActors.push(
+  bakeActor(
+    'angler_arena',
+    (addPart) => {
+      addPart({
+        partId: 1,
+        shape: 'square',
+        k: 0.025,
+        size: 0.020,
+        coverage: 3.4,
+        prims: [
+          prim(cylinder(1.58, 0.24), { pos: [0, 0.12, 0], tag: 'reef' }),
+          prim(cylinder(1.36, 0.16), { pos: [0, 0.28, -0.05], tag: 'reef' }),
+          // Jagged deep-sea coral spires flanking the trench plinth
+          ...[-1, 1].flatMap((s) => [
+            ...curve([[s * 1.18, 0.22, -0.35], [s * 1.36, 0.78, -0.45], [s * 1.22, 1.24, -0.52]], 0.15, 0.045, { tag: 'coral' }),
+            ...curve([[s * 0.96, 0.22, 0.35], [s * 1.12, 0.56, 0.42]], 0.11, 0.04, { tag: 'coral' }),
+          ]),
+        ],
+        colorFn: (_p, n, q) =>
+          q.tag === 'coral'
+            ? mix3([0.07, 0.20, 0.32], [0.18, 0.56, 0.68], clamp(0.28 + n[1] * 0.52, 0, 1))
+            : mix3([0.05, 0.11, 0.20], [0.16, 0.32, 0.46], clamp(0.24 + n[1] * 0.55, 0, 1)),
+      })
+      addPart({
+        partId: 8,
+        emissive: true,
+        size: 0.015,
+        coverage: 3.8,
+        prims: [-1, 1].flatMap((s) => [
+          prim(sphere(0.075), { pos: [s * 1.22, 1.26, -0.52], color: [0.24, 0.96, 1.0], emissive: 1.1 }),
+          prim(sphere(0.055), { pos: [s * 1.12, 0.58, 0.42], color: [0.35, 0.88, 1.0], emissive: 1.0 }),
+        ]),
+      })
+    },
+    bossAnglerLighting,
+    9001,
+  ),
+)
+
+bakedActors.push(
+  bakeActor(
+    'angler',
+    (addPart) => {
+      // Bulbous abyssal anglerfish body, dorsal spines, tail fin & glowing lantern stalk
+      addPart({
+        partId: 2,
+        k: 0.04,
+        size: 0.019,
+        coverage: 3.6,
+        prims: [
+          // Main heavy deep-sea fish body & head dome
+          prim(ellipsoid(0.68, 0.58, 0.78), { pos: [0, 1.28, -0.05], tag: 'body' }),
+          prim(ellipsoid(0.56, 0.36, 0.58), { pos: [0, 1.54, 0.22], tag: 'brow' }),
+          // Tapered muscular tail body & forked caudal tail fin sweeping back
+          ...curve([[0, 1.26, -0.62], [0, 1.32, -1.16], [0, 1.46, -1.58]], 0.36, 0.12, { tag: 'tail' }),
+          prim(box(0.055, 0.52, 0.36, 0.02), { pos: [0, 1.50, -1.68], rot: [0.25, 0, 0], tag: 'fin', shape: 'square' }),
+          // Spiny dorsal crest fins along back
+          ...Array.from({ length: 5 }, (_, i) =>
+            limb([0, 1.74 - i * 0.06, -0.10 - i * 0.22], [0, 2.12 - i * 0.08, -0.26 - i * 0.24], 0.055, 0.016, { tag: 'spine' }),
+          ),
+          // Upper jaw needle fangs curving down
+          ...[-0.36, -0.22, -0.08, 0.08, 0.22, 0.36].map((tx) =>
+            limb([tx, 1.30, 0.66 - Math.abs(tx) * 0.35], [tx * 0.94, 1.06, 0.70 - Math.abs(tx) * 0.35], 0.028, 0.008, { tag: 'tooth', shape: 'square' }),
+          ),
+          // Curving anglerfish bioluminescent lure stalk (illicium) arching forward over snout!
+          ...curve(
+            catmull([[0, 1.78, 0.24], [0, 2.34, 0.52], [0, 2.28, 1.02], [0, 1.92, 1.18]], 3),
+            0.036,
+            0.014,
+            { tag: 'stalk' },
+          ),
+        ],
+        colorFn: (p, n, q) => {
+          if (q.tag === 'tooth') return [0.92, 0.96, 1.0]
+          if (q.tag === 'fin' || q.tag === 'spine') return mix3([0.08, 0.28, 0.44], [0.22, 0.78, 0.88], clamp(0.32 + n[1] * 0.52, 0, 1))
+          const belly = smooth(1.20, 0.78, p[1])
+          const base = mix3([0.06, 0.14, 0.26], [0.16, 0.44, 0.60], clamp(0.25 + n[1] * 0.48 + n[2] * 0.22, 0, 1))
+          return mix3(base, [0.22, 0.56, 0.68], belly * 0.45)
+        },
+      })
+      // Glowing bioluminescent esca lantern bulb + glowing fierce eyes + lateral spots!
+      addPart({
+        partId: 8,
+        emissive: true,
+        size: 0.015,
+        coverage: 4.2,
+        prims: [
+          prim(ellipsoid(0.11, 0.14, 0.11), { pos: [0, 1.84, 1.18], color: [0.46, 0.98, 1.0], emissive: 1.25 }),
+          ...[-1, 1].flatMap((s) => [
+            prim(sphere(0.085), { pos: [s * 0.42, 1.54, 0.52], color: [0.98, 0.92, 0.36], emissive: 1.15 }),
+            prim(sphere(0.042), { pos: [s * 0.62, 1.32, -0.05], color: [0.25, 0.92, 1.0], emissive: 1.0 }),
+            prim(sphere(0.036), { pos: [s * 0.54, 1.30, -0.42], color: [0.25, 0.92, 1.0], emissive: 1.0 }),
+          ]),
+        ],
+      })
+    },
+    bossAnglerLighting,
+    9011,
+  ),
+)
+
+// Anglerfish hinged massive lower jaw with sharp upward fangs (pivot [0, 1.06, 0.18])
+bakedActors.push(
+  bakeActor(
+    'angler_jaw',
+    (addPart) => {
+      addPart({
+        partId: 4,
+        k: 0.025,
+        size: 0.017,
+        coverage: 3.6,
+        prims: [
+          prim(ellipsoid(0.56, 0.18, 0.54), { pos: [0, -0.06, 0.34], tag: 'jaw' }),
+          ...[-0.42, -0.26, -0.10, 0.10, 0.26, 0.42].map((tx) =>
+            limb([tx, 0.02, 0.66 - Math.abs(tx) * 0.42], [tx * 0.92, 0.34, 0.58 - Math.abs(tx) * 0.42], 0.030, 0.008, { tag: 'tooth', shape: 'square' }),
+          ),
+        ],
+        colorFn: (_p, n, q) =>
+          q.tag === 'tooth'
+            ? [0.94, 0.98, 1.0]
+            : mix3([0.05, 0.14, 0.26], [0.16, 0.42, 0.58], clamp(0.28 + n[1] * 0.5, 0, 1)),
+      })
+    },
+    bossAnglerLighting,
+    9021,
+  ),
+)
+
+for (const [sideIdx, side] of [-1, 1].entries()) {
+  bakedActors.push(
+    bakeActor(
+      side < 0 ? 'angler_fin_l' : 'angler_fin_r',
+      (addPart) => {
+        addPart({
+          partId: 5 + sideIdx,
+          shape: 'square',
+          k: 0.015,
+          size: 0.015,
+          coverage: 3.6,
+          prims: [
+            prim(box(0.46, 0.24, 0.045, 0.015), { pos: [side * 0.26, -0.04, -0.04], rot: [0.22, side * -0.35, side * -0.20], tag: 'fin' }),
+            ...[-0.08, 0, 0.08].map((fy) =>
+              limb([0, fy, 0], [side * 0.52, fy - 0.06, -0.14], 0.022, 0.009, { tag: 'ray' }),
+            ),
+          ],
+          colorFn: (_p, n, q) =>
+            q.tag === 'ray'
+              ? [0.36, 0.90, 0.98]
+              : mix3([0.08, 0.24, 0.42], [0.20, 0.66, 0.80], clamp(0.32 + n[1] * 0.5, 0, 1)),
+        })
+      },
+      bossAnglerLighting,
+      9031 + sideIdx * 13,
+    ),
+  )
+}
+
+// ===========================================================================
+// 6. NEW BOSS 5: AMPIAISKUNINGATAR (Giant Armored Hornet/Wasp Queen — Venom)
+// ===========================================================================
+const bossWaspLighting = {
+  sun: { dir: [-0.38, 0.82, 0.46], col: [0.96, 0.86, 0.48], reach: 6, shadow: true },
+  sky: [0.42, 0.34, 0.16],
+  ground: [0.14, 0.10, 0.04],
+  aoMin: 0.16,
+  lights: [
+    { pos: [0.0, 1.80, 0.90], col: [1.0, 0.86, 0.28], power: 1.15, k: 1.8 },
+    { pos: [-1.12, 0.65, 0.0], col: [0.76, 0.96, 0.24], power: 0.90, k: 2.0 },
+    { pos: [1.12, 0.65, 0.0], col: [0.76, 0.96, 0.24], power: 0.90, k: 2.0 },
+  ],
+}
+
+bakedActors.push(
+  bakeActor(
+    'wasp_arena',
+    (addPart) => {
+      addPart({
+        partId: 1,
+        shape: 'square',
+        k: 0.02,
+        size: 0.020,
+        coverage: 3.4,
+        prims: [
+          // Hexagonal dark-amber honeycomb hive plinth!
+          prim(cylinder(1.56, 0.24), { pos: [0, 0.12, 0], tag: 'hive' }),
+          prim(cylinder(1.24, 0.18), { pos: [0, 0.30, -0.06], tag: 'hive' }),
+          ...Array.from({ length: 6 }, (_, i) => {
+            const a = (i / 6) * Math.PI * 2
+            return prim(cylinder(0.24, 0.44), { pos: [Math.cos(a) * 1.12, 0.28 + (i % 2) * 0.14, Math.sin(a) * 0.95], tag: 'cell' })
+          }),
+        ],
+        colorFn: (p, n, q) =>
+          q.tag === 'cell'
+            ? mix3([0.28, 0.17, 0.05], [0.86, 0.58, 0.12], clamp(0.30 + n[1] * 0.55, 0, 1))
+            : mix3([0.14, 0.10, 0.05], [0.46, 0.32, 0.10], clamp(0.22 + smooth(0.05, 0.38, p[1]) * 0.55, 0, 1)),
+      })
+      addPart({
+        partId: 8,
+        emissive: true,
+        size: 0.015,
+        coverage: 3.6,
+        prims: [-1, 1].map((s) =>
+          prim(cylinder(0.16, 0.05), { pos: [s * 1.12, 0.52, 0], color: [0.98, 0.78, 0.18], emissive: 1.0 }),
+        ),
+      })
+    },
+    bossWaspLighting,
+    9101,
+  ),
+)
+
+bakedActors.push(
+  bakeActor(
+    'wasp',
+    (addPart) => {
+      addPart({
+        partId: 2,
+        k: 0.025,
+        size: 0.018,
+        coverage: 3.7,
+        prims: [
+          // Armored obsidian-gold thorax
+          prim(ellipsoid(0.46, 0.42, 0.52), { pos: [0, 1.56, 0.05], tag: 'thorax' }),
+          // Fierce angled hornet head + mandibles + antennae
+          prim(ellipsoid(0.32, 0.34, 0.30), { pos: [0, 1.62, 0.62], rot: [0.30, 0, 0], tag: 'head' }),
+          ...[-1, 1].flatMap((s) => [
+            limb([s * 0.10, 1.38, 0.80], [s * 0.04, 1.18, 0.90], 0.048, 0.012, { tag: 'mandible', shape: 'square' }),
+            ...curve([[s * 0.12, 1.88, 0.68], [s * 0.32, 2.22, 0.84], [s * 0.50, 2.08, 1.04]], 0.028, 0.012, { tag: 'antenna' }),
+            // 3 pairs of articulated black-gold insect legs tucked ready to strike
+            ...curve([[s * 0.36, 1.32, 0.24], [s * 0.72, 1.04, 0.42], [s * 0.54, 0.68, 0.54]], 0.045, 0.018, { tag: 'leg' }),
+            ...curve([[s * 0.38, 1.30, -0.08], [s * 0.82, 0.98, -0.02], [s * 0.64, 0.64, 0.08]], 0.045, 0.018, { tag: 'leg' }),
+          ]),
+          // Iconic bold BLACK-AND-YELLOW STRIPED hornet abdomen arching down behind thorax!
+          ...curve(
+            catmull([[0, 1.52, -0.34], [0, 1.56, -0.78], [0, 1.24, -1.16], [0, 0.92, -1.04]], 3),
+            0.38,
+            0.18,
+            { tag: 'abdomen' },
+          ),
+        ],
+        colorFn: (p, n, q) => {
+          if (q.tag === 'abdomen') {
+            // Bold classic wasp yellow & jet-black warning stripes!
+            const stripe = Math.sin((p[2] * 13.5 - p[1] * 8.0)) > -0.08
+            return stripe
+              ? mix3([0.82, 0.60, 0.06], [1.0, 0.88, 0.18], clamp(0.38 + n[1] * 0.5, 0, 1))
+              : mix3([0.05, 0.05, 0.07], [0.20, 0.18, 0.22], clamp(0.25 + n[1] * 0.45, 0, 1))
+          }
+          if (q.tag === 'thorax') {
+            const band = p[1] > 1.78
+            return band ? [0.98, 0.80, 0.16] : mix3([0.07, 0.06, 0.08], [0.24, 0.20, 0.16], clamp(0.25 + n[1] * 0.5, 0, 1))
+          }
+          if (q.tag === 'head') return mix3([0.76, 0.56, 0.08], [1.0, 0.84, 0.20], clamp(0.35 + n[1] * 0.48, 0, 1))
+          return mix3([0.06, 0.06, 0.08], [0.28, 0.22, 0.12], clamp(0.25 + n[1] * 0.5, 0, 1))
+        },
+      })
+      // Glowing faceted emerald-venom compound eyes & golden queen crown gem
+      addPart({
+        partId: 8,
+        emissive: true,
+        size: 0.014,
+        coverage: 4.2,
+        prims: [
+          ...[-1, 1].map((s) =>
+            prim(ellipsoid(0.11, 0.16, 0.10), { pos: [s * 0.24, 1.66, 0.78], color: [0.68, 1.0, 0.22], emissive: 1.15 }),
+          ),
+          prim(box(0.08, 0.14, 0.06, 0.02), { pos: [0, 1.98, 0.58], color: [1.0, 0.86, 0.22], emissive: 1.1 }),
+        ],
+      })
+    },
+    bossWaspLighting,
+    9111,
+  ),
+)
+
+// Articulated venomous hornet stinger (pivot [0, 0.96, -0.96])
+bakedActors.push(
+  bakeActor(
+    'wasp_stinger',
+    (addPart) => {
+      addPart({
+        partId: 4,
+        shape: 'square',
+        k: 0.01,
+        size: 0.014,
+        coverage: 4.0,
+        prims: [limb([0, 0, 0], [0, -0.26, 0.34], 0.075, 0.012, { tag: 'sting' })],
+        colorFn: () => [0.12, 0.10, 0.12],
+      })
+      addPart({
+        partId: 8,
+        emissive: true,
+        size: 0.012,
+        coverage: 4.0,
+        prims: [prim(sphere(0.048), { pos: [0, -0.25, 0.33], color: [0.64, 1.0, 0.18], emissive: 1.2 })],
+      })
+    },
+    bossWaspLighting,
+    9121,
+  ),
+)
+
+// Translucent razor-thin vibrating wasp wings (pivot [±0.28, 1.88, -0.05])
+for (const [sideIdx, side] of [-1, 1].entries()) {
+  bakedActors.push(
+    bakeActor(
+      side < 0 ? 'wasp_wing_l' : 'wasp_wing_r',
+      (addPart) => {
+        addPart({
+          partId: 5 + sideIdx,
+          shape: 'square',
+          k: 0.01,
+          size: 0.015,
+          coverage: 3.4,
+          prims: [
+            prim(box(0.88, 0.26, 0.022, 0.01), { pos: [side * 0.54, 0.18, -0.18], rot: [0.18, side * -0.26, side * 0.24], tag: 'wing' }),
+            prim(box(0.60, 0.18, 0.018, 0.01), { pos: [side * 0.42, -0.06, -0.34], rot: [0.12, side * -0.34, side * 0.08], tag: 'wing' }),
+            limb([0, 0, 0], [side * 0.96, 0.30, -0.10], 0.020, 0.008, { tag: 'vein' }),
+          ],
+          colorFn: (_p, _n, q) => (q.tag === 'vein' ? [0.95, 0.78, 0.24] : [0.88, 0.95, 0.76]),
+        })
+      },
+      bossWaspLighting,
+      9131 + sideIdx * 13,
+    ),
+  )
+}
+
+// ===========================================================================
+// 7. 3D PIXEL-SPLAT TREASURE CHEST (Aarrearkku: spawns on boss defeat!)
+// ===========================================================================
+const chestLighting = {
+  sun: { dir: [-0.32, 0.84, 0.48], col: [1.0, 0.88, 0.56], reach: 4, shadow: true },
+  sky: [0.48, 0.38, 0.22],
+  ground: [0.16, 0.10, 0.05],
+  aoMin: 0.22,
+  lights: [
+    { pos: [0.0, 1.1, 0.5], col: [1.0, 0.84, 0.32], power: 1.35, k: 1.6 },
+  ],
+}
+
+bakedActors.push(
+  bakeActor(
+    'chest_base',
+    (addPart) => {
+      addPart({
+        partId: 12,
+        shape: 'square',
+        k: 0.01,
+        size: 0.015,
+        coverage: 4.0,
+        prims: [
+          // Dark carved oak chest body
+          prim(box(0.68, 0.36, 0.44, 0.025), { pos: [0, 0.36, 0], tag: 'wood' }),
+          // Ornate golden corner iron-bands & front padlock plate
+          ...[-1, 1].map((s) => prim(box(0.06, 0.38, 0.46, 0.01), { pos: [s * 0.56, 0.36, 0], tag: 'gold' })),
+          prim(box(0.70, 0.055, 0.46, 0.01), { pos: [0, 0.04, 0], tag: 'gold' }),
+          prim(box(0.70, 0.055, 0.46, 0.01), { pos: [0, 0.68, 0], tag: 'gold' }),
+          prim(box(0.11, 0.14, 0.04, 0.01), { pos: [0, 0.62, 0.46], tag: 'gold' }),
+        ],
+        colorFn: (_p, n, q) =>
+          q.tag === 'gold'
+            ? mix3([0.74, 0.50, 0.12], [1.0, 0.88, 0.36], clamp(0.35 + n[1] * 0.5 + n[2] * 0.2, 0, 1))
+            : mix3([0.18, 0.10, 0.06], [0.42, 0.24, 0.14], clamp(0.28 + n[1] * 0.45 + n[2] * 0.25, 0, 1)),
+      })
+      // Overflowing glowing golden coins & arcane gems inside the chest!
+      addPart({
+        partId: 13,
+        emissive: true,
+        size: 0.013,
+        coverage: 4.2,
+        prims: [
+          prim(ellipsoid(0.56, 0.12, 0.34), { pos: [0, 0.72, 0], color: [1.0, 0.84, 0.26], emissive: 1.15 }),
+          prim(sphere(0.08), { pos: [-0.22, 0.78, 0.06], color: [0.46, 0.96, 1.0], emissive: 1.2 }),
+          prim(sphere(0.08), { pos: [0.24, 0.78, -0.04], color: [0.98, 0.36, 0.78], emissive: 1.2 }),
+        ],
+      })
+    },
+    chestLighting,
+    9201,
+  ),
+)
+
+// Hinged vaulted Treasure Chest lid (pivot at rear hinge [0, 0.70, -0.44])
+bakedActors.push(
+  bakeActor(
+    'chest_lid',
+    (addPart) => {
+      addPart({
+        partId: 14,
+        shape: 'square',
+        k: 0.01,
+        size: 0.015,
+        coverage: 4.0,
+        prims: [
+          prim(box(0.68, 0.16, 0.44, 0.03), { pos: [0, 0.16, 0.44], tag: 'wood' }),
+          prim(cylinder(0.36, 0.68), { pos: [0, 0.22, 0.44], rot: [0, 0, Math.PI / 2], tag: 'wood' }),
+          ...[-1, 0, 1].map((s) => prim(box(0.06, 0.22, 0.46, 0.01), { pos: [s * 0.56, 0.20, 0.44], tag: 'gold' })),
+        ],
+        colorFn: (_p, n, q) =>
+          q.tag === 'gold'
+            ? mix3([0.74, 0.50, 0.12], [1.0, 0.88, 0.36], clamp(0.35 + n[1] * 0.5 + n[2] * 0.2, 0, 1))
+            : mix3([0.20, 0.11, 0.07], [0.46, 0.27, 0.15], clamp(0.28 + n[1] * 0.5, 0, 1)),
+      })
+    },
+    chestLighting,
+    9211,
+  ),
+)
 
 // Write raid.splatbin, parts.json, poses.json
 const manifest = {}

@@ -113,6 +113,11 @@ export function DevRenderPanel({ embedded = false }: { embedded?: boolean }) {
               />
               Outline
             </label>
+          </div>
+
+          <div className="dev-section-label">Pelipöytä (Pikselöinti &amp; Dither)</div>
+
+          <div className="dev-toggles">
             <label className="dev-check">
               <input
                 type="checkbox"
@@ -130,6 +135,34 @@ export function DevRenderPanel({ embedded = false }: { embedded?: boolean }) {
               Pöydän dither
             </label>
           </div>
+
+          <label className="dev-slider-row">
+            <span>
+              Pöydän pikselikoko <b>{s.tablePixelSize.toFixed(2)}px</b>
+            </span>
+            <input
+              type="range"
+              min={1}
+              max={10}
+              step={0.25}
+              value={s.tablePixelSize}
+              onChange={(e) => updateDevRenderSettings({ tablePixelSize: Number(e.target.value) })}
+            />
+          </label>
+
+          <label className="dev-slider-row">
+            <span>
+              Pöydän dither <b>{Math.round(s.tableDitherStrength * 100)}%</b>
+            </span>
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.02}
+              value={s.tableDitherStrength}
+              onChange={(e) => updateDevRenderSettings({ tableDitherStrength: Number(e.target.value) })}
+            />
+          </label>
 
           <label className="dev-select-row">
             <span>Splat-muoto</span>

@@ -58,10 +58,11 @@ void main() {
   if (c.a < 0.05) discard;
   float depth = texture(tDepth, snappedUv).r;
   vec3 col = c.rgb;
-  if (uDither > 0.5) {
+  if (uDither > 0.5 && uDitherAmt > 0.005) {
     float b = bayer4(px) - 0.5;
-    float levels = mix(20.0, 9.0, clamp(uDitherAmt, 0.0, 1.0));
-    col = floor(col * levels + b * (0.75 + uDitherAmt * 0.9) + 0.5) / levels;
+    float amt = clamp(uDitherAmt, 0.0, 1.0);
+    float levels = mix(28.0, 5.0, amt);
+    col = floor(col * levels + b * mix(0.25, 1.35, amt) + 0.5) / levels;
   }
   fragColor = vec4(col, c.a);
   gl_FragDepth = clamp(depth, 0.001, 0.999);
@@ -146,11 +147,12 @@ void main() {
 
   col *= uBrightness;
 
-  if (uDither > 0.5) {
+  if (uDither > 0.5 && uDitherAmt > 0.005) {
     vec2 cell = uPixelate > 0.5 ? floor(vUv * uPixelSteps) : floor(gl_FragCoord.xy / 2.0);
     float b = bayer4(cell) - 0.5;
-    float levels = mix(18.0, 8.0, clamp(uDitherAmt, 0.0, 1.0));
-    col = floor(col * levels + b * (0.75 + uDitherAmt * 0.95) + 0.5) / levels;
+    float amt = clamp(uDitherAmt, 0.0, 1.0);
+    float levels = mix(28.0, 5.0, amt);
+    col = floor(col * levels + b * mix(0.25, 1.35, amt) + 0.5) / levels;
   }
   gl_FragColor = vec4(col, tex.a * uOpacity);
   #include <colorspace_fragment>
@@ -646,28 +648,30 @@ export function RitualTable({
 
   useFrame(({ gl, camera, size }) => {
     const cfg = getDevRenderSettings()
-    const steps = Math.max(28, Math.round(132 / Math.max(1, cfg.pixelSize)))
+    const tablePx = Math.max(1, cfg.tablePixelSize ?? cfg.pixelSize ?? 3)
+    const tableDith = Math.max(0, Math.min(1, cfg.tableDitherStrength ?? cfg.dither ?? 0.4))
+    const steps = Math.max(18, Math.round(160 / tablePx))
     feltMat.uniforms.uPixelate.value = cfg.tablePixelate ? 1.0 : 0.0
     feltMat.uniforms.uPixelSteps.value = steps
     feltMat.uniforms.uDither.value = cfg.tableDither && !usePixelPass ? 1.0 : 0.0
-    feltMat.uniforms.uDitherAmt.value = Math.max(0.35, cfg.dither)
+    feltMat.uniforms.uDitherAmt.value = tableDith
     feltMat.uniforms.uBrightness.value = 0.94 * cfg.brightness
     inlayMat.uniforms.uPixelate.value = cfg.tablePixelate ? 1.0 : 0.0
     inlayMat.uniforms.uPixelSteps.value = Math.round(steps * 0.95)
     inlayMat.uniforms.uDither.value = cfg.tableDither && !usePixelPass ? 1.0 : 0.0
-    inlayMat.uniforms.uDitherAmt.value = Math.max(0.35, cfg.dither)
+    inlayMat.uniforms.uDitherAmt.value = tableDith
     inlayMat.uniforms.uBrightness.value = cfg.brightness
 
     if (!usePixelPass) return
-    const pxDiv = cfg.tablePixelate ? Math.max(2, cfg.pixelSize * 1.65) : 1.0
-    const targetW = Math.max(96, Math.round(Math.max(size.width, 320) / pxDiv))
-    const targetH = Math.max(64, Math.round(Math.max(size.height, 200) / pxDiv))
+    const pxDiv = cfg.tablePixelate ? Math.max(1.25, tablePx * 1.35) : 1.0
+    const targetW = Math.max(80, Math.round(Math.max(size.width, 320) / pxDiv))
+    const targetH = Math.max(54, Math.round(Math.max(size.height, 200) / pxDiv))
     if (tableRt.width !== targetW || tableRt.height !== targetH) {
       tableRt.setSize(targetW, targetH)
     }
     blitMat.uniforms.uArtRes.value.set(targetW, targetH)
     blitMat.uniforms.uDither.value = cfg.tableDither ? 1.0 : 0.0
-    blitMat.uniforms.uDitherAmt.value = Math.max(0.35, cfg.dither)
+    blitMat.uniforms.uDitherAmt.value = tableDith
 
     const prevTarget = gl.getRenderTarget()
     const prevShadow = gl.shadowMap.enabled

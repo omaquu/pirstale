@@ -38,6 +38,8 @@ export type DevRenderSettings = {
   cinematicCamera: boolean
   tablePixelate: boolean
   tableDither: boolean
+  tablePixelSize: number
+  tableDitherStrength: number
   popupScale: number
   popupDuration: number
   popupOpacity: number
@@ -67,6 +69,8 @@ export const DEFAULT_DEV_RENDER_SETTINGS: DevRenderSettings = {
   cinematicCamera: false,
   tablePixelate: false,
   tableDither: false,
+  tablePixelSize: 3.0,
+  tableDitherStrength: 0.4,
   popupScale: 1.28,
   popupDuration: 3.4,
   popupOpacity: 1.0,

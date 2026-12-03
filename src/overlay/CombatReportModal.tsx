@@ -42,11 +42,21 @@ export function CombatReportModal({
             <div key={e.slotId} className={`report-row${idx === 0 ? ' mvp' : ''}`}>
               <div className="report-row-top">
                 <span className="report-name">
-                  {idx === 0 && <em className="mvp-crown" title="MVP">👑 </em>}
+                  {idx === 0 && <em className="mvp-crown" title="MVP (#1 · +7% kultabonus)">👑 </em>}
+                  {idx === 1 && <em className="mvp-crown" title="#2 · +5% kultabonus">🥈 </em>}
+                  {idx === 2 && <em className="mvp-crown" title="#3 · +3% kultabonus">🥉 </em>}
                   <b>{e.name}</b> <small>{e.heroName} · {e.role}</small>
                 </span>
                 <span className="report-loot-tags">
-                  {(e.goldWon ?? 0) > 0 && <span className="loot-badge gold">🪙 +{e.goldWon!.toFixed(2).replace(/\.?0+$/, '')}</span>}
+                  {(e.goldWon ?? 0) > 0 && (
+                    <span
+                      className="loot-badge gold"
+                      title={e.goldBonusPct ? `Sisältää Top-${idx + 1} bonuksen (+${e.goldBonusPct}%)` : 'Tasajako-osuus potista'}
+                    >
+                      🪙 +{e.goldWon!.toFixed(2).replace(/\.?0+$/, '')}
+                      {e.goldBonusPct ? ` (+${e.goldBonusPct}%)` : ''}
+                    </span>
+                  )}
                   {e.equipPacksWon > 0 && <span className="loot-badge equip">🎁 ×{e.equipPacksWon}</span>}
                   {e.heroPacksWon > 0 && <span className="loot-badge hero">🌟 ×{e.heroPacksWon}</span>}
                   {e.doubleAttacks > 0 && <span className="loot-badge dbl">⚡ ×{e.doubleAttacks}</span>}

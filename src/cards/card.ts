@@ -43,6 +43,7 @@ export type CombatReportEntry = {
   equipPacksWon: number
   heroPacksWon: number
   goldWon?: number
+  goldBonusPct?: number
   survived: boolean
 }
 

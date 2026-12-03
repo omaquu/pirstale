@@ -1258,8 +1258,6 @@ export function resolveBattle(round) {
 
   if (!winner) winner = bossHp <= 0 ? 'party' : 'boss'
   const chestDrops = winner === 'party' ? rollChestDrops(round, sim) : []
-  // Every defeated boss drops 1.00 gold coin split equally among all raid participants!
-  const goldShare = winner === 'party' ? roundGold(1 / Math.max(1, sim.length)) : 0
   for (const drop of chestDrops) {
     const entry = byId.get(drop.slotId)
     if (entry) {
@@ -1267,14 +1265,28 @@ export function resolveBattle(round) {
       else entry.report.equipPacksWon += 1
     }
   }
-  for (const s of sim) {
+
+  // Rank participants by total battle contribution (damage + support buff damage + healing + shielding)
+  const contributionScore = (r) =>
+    (r.directDamage ?? 0) + (r.buffDamageGiven ?? 0) + (r.healingDone ?? 0) + (r.shieldBlocked ?? 0)
+  const rankedSim = [...sim].sort((a, b) => contributionScore(b.report) - contributionScore(a.report))
+
+  // Boss drops 1.00 gold pot: Top 3 contributors claim +7% / +5% / +3% bonus (= 15% pool),
+  // and the remaining pot (85% when 3+ players) is divided equally among all participants!
+  const top3Bonuses = [0.07, 0.05, 0.03]
+  const appliedBonuses = rankedSim.map((_, i) => (winner === 'party' && i < top3Bonuses.length ? top3Bonuses[i] : 0))
+  const totalBonusPool = appliedBonuses.reduce((sum, v) => sum + v, 0)
+  const baseShare = winner === 'party' ? Math.max(0, 1 - totalBonusPool) / Math.max(1, rankedSim.length) : 0
+
+  for (let i = 0; i < rankedSim.length; i++) {
+    const s = rankedSim[i]
+    const bonus = appliedBonuses[i]
     s.report.survived = s.hp > 0
-    s.report.goldWon = goldShare
+    s.report.goldWon = winner === 'party' ? roundGold(baseShare + bonus) : 0
+    s.report.goldBonusPct = winner === 'party' && bonus > 0 ? Math.round(bonus * 100) : 0
   }
 
-  const combatReport = sim
-    .map((s) => s.report)
-    .sort((a, b) => b.directDamage + b.buffDamageGiven + b.healingDone * 0.7 - (a.directDamage + a.buffDamageGiven + a.healingDone * 0.7))
+  const combatReport = rankedSim.map((s) => s.report)
 
   const durationMs = cursor + 1400
   const outcomes = Object.fromEntries(
@@ -1285,7 +1297,7 @@ export function resolveBattle(round) {
         ult: s.ult,
         equipPacksWon: s.report.equipPacksWon,
         heroPacksWon: s.report.heroPacksWon,
-        goldWon: goldShare,
+        goldWon: s.report.goldWon ?? 0,
       },
     ]),
   )

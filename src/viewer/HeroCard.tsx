@@ -2,7 +2,8 @@ import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type Po
 import { artPath, type Card } from '../cards/card'
 import { faceSize, imageWindow, landscapeWindow, paintFace, portraitWindow, type CardStatDeltas } from '../cards/face'
 import { stockBackground } from '../cards/stock'
-import { paintWearOverlay, raggedCardClipPath } from '../cards/wear'
+import { paintWearOverlay, raggedCardClipPath, raggedCardPolygon } from '../cards/wear'
+import { paintCardBack } from '../overlay/textures'
 import { finishes, maxUses } from '../cards/equipment.mjs'
 
 export type AttachedCardItem = {
@@ -36,10 +37,12 @@ export function HeroCard({
   target: RefObject<HTMLDivElement | null>
 }) {
   const panel = useRef<HTMLCanvasElement>(null)
+  const backPanel = useRef<HTMLCanvasElement>(null)
   const wearPanel = useRef<HTMLCanvasElement>(null)
   const lastAngle = useRef(0)
   const [peeking, setPeeking] = useState(false)
   const [pinned, setPinned] = useState(false)
+  const [showBack, setShowBack] = useState(false)
   const showStack = peeking || pinned
   const usedWear = (maxUses - card.condition.uses) / maxUses
   const hpWear = 1 - card.condition.hp / Math.max(1, card.condition.maximum)
@@ -49,13 +52,20 @@ export function HeroCard({
     for (let i = 0; i < card.name.length; i++) seed += card.name.charCodeAt(i) * (i + 3)
     return seed
   }, [card.name])
-  const raggedClip = useMemo(() => raggedCardClipPath(cardWear, wearSeed), [cardWear, wearSeed])
+  const raggedClip = useMemo(() => {
+    if (!showBack) return raggedCardClipPath(cardWear, wearSeed)
+    const pts = raggedCardPolygon(cardWear, wearSeed)
+    if (!pts) return undefined
+    return `polygon(${pts.map(([x, y]) => `${(100 - x).toFixed(2)}% ${y.toFixed(2)}%`).join(', ')})`
+  }, [cardWear, wearSeed, showBack])
   useLayoutEffect(() => {
     const ctx = panel.current?.getContext('2d')
     if (ctx) paintFace(ctx, card, lastAngle.current, cardWear, deltas, wearSeed)
+    const bctx = backPanel.current?.getContext('2d')
+    if (bctx) paintCardBack(bctx, card, cardWear, wearSeed)
     const wctx = wearPanel.current?.getContext('2d')
     if (wctx) paintWearOverlay(wctx, cardWear, wearSeed)
-  }, [card, cardWear, deltas, wearSeed])
+  }, [card, cardWear, deltas, wearSeed, showBack])
   function reflect(angle: number) {
     const next = Math.round(angle * 12) / 12
     if (lastAngle.current === next || card.grade === 'regular') return
@@ -174,7 +184,7 @@ export function HeroCard({
       )}
       <div className="hero-face-3d">
         <div
-          className="hero-face"
+          className={`hero-face${showBack ? ' showing-back' : ''}`}
           data-grade={card.grade}
           data-worn={cardWear > 0.04 ? '1' : undefined}
           style={
@@ -185,13 +195,19 @@ export function HeroCard({
             } as CSSProperties
           }
         >
-          <div className="art-aperture" style={placement(imageWindow)}>
-            <img className="printed-background" src={artPath + '/bg-' + card.background + '.png'} alt="" style={placement(landscapeWindow, imageWindow)} />
-            <img className="printed-layer body-layer" alt="" draggable={false}
-              src={card.art.portrait} style={placement(portraitWindow, imageWindow)} />
-          </div>
-          <canvas className="printed-frame" ref={panel} width={faceSize.width} height={faceSize.height} aria-hidden="true" />
-          <canvas className="printed-wear" ref={wearPanel} width={faceSize.width} height={faceSize.height} aria-hidden="true" />
+          {showBack ? (
+            <canvas className="printed-back" ref={backPanel} width={faceSize.width} height={faceSize.height} aria-label="Kortin kääntöpuoli" />
+          ) : (
+            <>
+              <div className="art-aperture" style={placement(imageWindow)}>
+                <img className="printed-background" src={artPath + '/bg-' + card.background + '.png'} alt="" style={placement(landscapeWindow, imageWindow)} />
+                <img className="printed-layer body-layer" alt="" draggable={false}
+                  src={card.art.portrait} style={placement(portraitWindow, imageWindow)} />
+              </div>
+              <canvas className="printed-frame" ref={panel} width={faceSize.width} height={faceSize.height} aria-hidden="true" />
+              <canvas className="printed-wear" ref={wearPanel} width={faceSize.width} height={faceSize.height} aria-hidden="true" />
+            </>
+          )}
           {cardWear > 0.04 && <span className="wear-glint" aria-hidden="true" />}
           <div className="readable-card"><h2>{card.name}</h2><p>{finishes[card.grade].label} · {card.stats.role} · {card.element.label}</p>
             <p>{card.condition.hp}/{card.condition.maximum} HP · {card.condition.uses} käyttöä</p>
@@ -200,6 +216,15 @@ export function HeroCard({
             <p>{card.lore}</p></div>
           {fusion > 0 && <span key={fusion} className="fusion-burst" aria-hidden="true" />}
         </div>
+        <button
+          type="button"
+          className="card-flip-btn"
+          title={showBack ? 'Näytä etupuoli' : 'Käännä kortin takapuoli'}
+          aria-pressed={showBack}
+          onClick={() => setShowBack((v) => !v)}
+        >
+          ↻
+        </button>
       </div>
     </div>
   )

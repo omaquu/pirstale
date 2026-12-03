@@ -480,33 +480,52 @@
 .printed-background { transform: translate(calc(var(--pan-x, 0px) * -1.6),calc(var(--pan-y, 0px) * -1.6)); }
 .wing-layer { transform: translate(calc(var(--pan-x, 0px) * -.84),calc(var(--pan-y, 0px) * -.84)); }
 .body-layer { transform: translate(calc(var(--pan-x, 0px) * -.22),calc(var(--pan-y, 0px) * -.22)); filter: drop-shadow(1px 3px 2px #0d0b1b8c); }
-.hero-face .printed-frame { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+.hero-face .printed-frame, .hero-face .printed-back { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
 .hero-face .printed-wear {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  z-index: 4;
-  transform: translate(calc(var(--pan-x, 0px) * 0.56), calc(var(--pan-y, 0px) * 0.56)) scale(1.045);
-  transition: transform 95ms ease-out;
-  filter: drop-shadow(calc(var(--pan-x, 0px) * -0.18) calc(var(--pan-y, 0px) * -0.18) 1.5px rgba(10, 6, 18, 0.55));
+  z-index: 3;
 }
 .wear-glint {
   position: absolute;
   inset: -12%;
   pointer-events: none;
-  z-index: 5;
+  z-index: 4;
   mix-blend-mode: screen;
-  opacity: calc(0.16 + var(--wear, 0) * 0.28);
+  opacity: calc(0.06 + var(--wear, 0) * 0.14);
   background: linear-gradient(
     126deg,
-    transparent 34%,
-    rgba(255, 248, 232, 0.24) 47%,
-    rgba(255, 255, 255, 0.42) 50%,
-    rgba(230, 218, 255, 0.16) 54%,
-    transparent 68%
+    transparent 36%,
+    rgba(255, 248, 232, 0.18) 48%,
+    rgba(255, 255, 255, 0.30) 50%,
+    rgba(230, 218, 255, 0.12) 53%,
+    transparent 66%
   );
-  transform: translate(calc(var(--pan-x, 0px) * 2.4), calc(var(--pan-y, 0px) * 1.8));
+  transform: translate(calc(var(--pan-x, 0px) * 1.9), calc(var(--pan-y, 0px) * 1.4));
   transition: transform 95ms ease-out;
+}
+.card-flip-btn {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  z-index: 14;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  border: 1px solid #9e7bc2;
+  background: #171024cc;
+  color: #f6e7ff;
+  font: 700 13px/1 system-ui, sans-serif;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  opacity: 0.72;
+  transition: opacity 140ms ease, background 140ms ease;
+}
+.card-flip-btn:hover, .card-flip-btn[aria-pressed='true'] {
+  opacity: 1;
+  background: #3a2356ee;
 }
 .item-lore {
   font: italic 0.62rem/1.24 Georgia, serif;

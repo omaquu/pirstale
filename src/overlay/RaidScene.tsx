@@ -235,7 +235,7 @@ export function RaidScene({
           <Html
             key={`name-${slot.id}`}
             center
-            position={[atf.position[0], atf.position[1] + 1.44, atf.position[2]]}
+            position={[atf.position[0], atf.position[1] + 0.015, atf.position[2] + 0.34]}
             zIndexRange={[7, 3]}
             style={{ pointerEvents: 'none' }}
           >
@@ -326,7 +326,9 @@ export function RaidScene({
               burning={slot.burning}
               charging={slot.charging}
               frozen={slot.frozen}
+              stunned={slot.stunned}
               webbed={slot.webbed}
+              guarded={slot.guarded}
               activeTurn={slot.activeTurn}
               hitAt={slot.hitAt}
               ultAt={slot.ultAt}

@@ -1,9 +1,22 @@
 import { OrthographicCamera } from '@react-three/drei'
 import { Canvas, useThree } from '@react-three/fiber'
-import { Suspense, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
+import { Component, Suspense, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import type { OrthographicCamera as Camera } from 'three'
 import type { Draft } from '../cards/card'
 import { InkActors, type ActorSlot } from '../overlay/InkActors'
+
+class PreviewBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false }
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+  componentDidCatch(err: Error) {
+    console.error('HeroPreview3D:', err)
+  }
+  render() {
+    return this.state.failed ? <div className="hero-3d-box loading">3D-esikatselu ei käytettävissä</div> : this.props.children
+  }
+}
 
 function PreviewCamera() {
   const camera = useRef<Camera>(null)
@@ -112,27 +125,29 @@ export default function HeroPreview3D({
       title="Vedä pyörittääksesi hahmoa 360° · tuplaklikkaa palauttaaksesi"
     >
       <div className="hero-3d-name">{label}</div>
-      <Canvas
-        dpr={[1, 1.25]}
-        gl={{ alpha: true, antialias: false, powerPreference: 'high-performance' }}
-        onCreated={({ gl }) => {
-          gl.setClearColor(0x000000, 0)
-          gl.domElement.addEventListener('webglcontextlost', (e) => e.preventDefault(), false)
-        }}
-      >
-        <PreviewCamera />
-        <ambientLight intensity={1.1} color="#d4c4ff" />
-        <directionalLight position={[2, 4, 4]} intensity={2.4} color="#f5e3ff" />
-        <MiniPlinth />
-        <Suspense fallback={null}>
-          <InkActors
-            actors={actorSlots}
-            showBoss={false}
-            pixelRows={440}
-            reducedMotion={reducedMotion}
-          />
-        </Suspense>
-      </Canvas>
+      <PreviewBoundary>
+        <Canvas
+          dpr={[1, 1.25]}
+          gl={{ alpha: true, antialias: false, powerPreference: 'high-performance' }}
+          onCreated={({ gl }) => {
+            gl.setClearColor(0x000000, 0)
+            gl.domElement.addEventListener('webglcontextlost', (e) => e.preventDefault(), false)
+          }}
+        >
+          <PreviewCamera />
+          <ambientLight intensity={1.1} color="#d4c4ff" />
+          <directionalLight position={[2, 4, 4]} intensity={2.4} color="#f5e3ff" />
+          <MiniPlinth />
+          <Suspense fallback={null}>
+            <InkActors
+              actors={actorSlots}
+              showBoss={false}
+              pixelRows={440}
+              reducedMotion={reducedMotion}
+            />
+          </Suspense>
+        </Canvas>
+      </PreviewBoundary>
       <span className="hero-3d-caption">
         {previewing ? `Esikatselu: ${previewing}` : 'Vedä pyörittääksesi 360°'}
       </span>

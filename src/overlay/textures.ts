@@ -1,6 +1,6 @@
 import { CanvasTexture, SRGBColorSpace } from 'three'
 import { paintFace } from '../cards/face'
-import { paintWearOverlay } from '../cards/wear'
+import { paintRaggedEdgeRim, paintWearOverlay } from '../cards/wear'
 import { finishes } from '../cards/equipment.mjs'
 import type { BossKind, Card } from '../cards/card'
 
@@ -60,52 +60,76 @@ export function cardFront(card: Card, wear = 0) {
   return drawTexture(512, 720, (ctx) => paintFace(ctx, card, 0, wear))
 }
 
-export function cardBack(card: Card) {
-  return drawTexture(512, 720, (ctx) => {
-    cardBorder(ctx, finishes[card.grade].color)
-    ctx.translate(256, 343)
-    ctx.strokeStyle = '#654276'
-    ctx.lineWidth = 2
-    for (const radius of [109, 136, 156]) {
-      ctx.beginPath()
-      ctx.arc(0, 0, radius, 0, Math.PI * 2)
-      ctx.stroke()
-    }
-    for (let i = 0; i < 24; i++) {
-      ctx.save()
-      ctx.rotate(i * Math.PI / 12)
-      diamond(ctx, 0, -156, i % 3 === 0 ? 10 : 4)
-      ctx.fillStyle = i % 3 === 0 ? '#d9a1f3' : '#79608f'
-      ctx.fill()
-      ctx.restore()
-    }
-    ctx.fillStyle = '#ddadff'
+export function paintCardBack(ctx: CanvasRenderingContext2D, card: Card, wear = 0, seed = 1) {
+  ctx.clearRect(0, 0, 512, 720)
+  ctx.save()
+  cardBorder(ctx, finishes[card.grade].color)
+  ctx.save()
+  ctx.translate(256, 343)
+  ctx.strokeStyle = '#654276'
+  ctx.lineWidth = 2
+  for (const radius of [109, 136, 156]) {
     ctx.beginPath()
-    ctx.arc(-12, 0, 60, Math.PI * 0.38, Math.PI * 1.62)
-    ctx.bezierCurveTo(-29, -26, -29, 26, 10, 56)
+    ctx.arc(0, 0, radius, 0, Math.PI * 2)
+    ctx.stroke()
+  }
+  for (let i = 0; i < 24; i++) {
+    ctx.save()
+    ctx.rotate((i * Math.PI) / 12)
+    diamond(ctx, 0, -156, i % 3 === 0 ? 10 : 4)
+    ctx.fillStyle = i % 3 === 0 ? '#d9a1f3' : '#79608f'
     ctx.fill()
-    diamond(ctx, 40, -26, 20)
-    ctx.fill()
-    ctx.font = 'bold 31px sans-serif'
-    ctx.textAlign = 'center'
-    ctx.fillText(card.player ? `@${card.player}` : card.stats.role, 0, 243, 397)
-    ctx.fillStyle = '#d9c4e7'
-    ctx.font = '19px Georgia, serif'
-    const words = card.lore.split(' ')
-    let line = ''
-    let y = 172
-    for (const word of words) {
-      const proposed = line ? `${line} ${word}` : word
-      if (ctx.measureText(proposed).width > 380) {
+    ctx.restore()
+  }
+  ctx.fillStyle = '#ddadff'
+  ctx.beginPath()
+  ctx.arc(-12, 0, 60, Math.PI * 0.38, Math.PI * 1.62)
+  ctx.bezierCurveTo(-29, -26, -29, 26, 10, 56)
+  ctx.fill()
+  diamond(ctx, 40, -26, 20)
+  ctx.fill()
+  ctx.font = 'bold 28px sans-serif'
+  ctx.textAlign = 'center'
+  ctx.fillText(card.player ? `@${card.player}` : card.stats.role, 0, 294, 397)
+  ctx.fillStyle = '#d9c4e7'
+  ctx.font = 'italic 17px Georgia, serif'
+  const words = card.lore.split(' ')
+  let line = ''
+  let y = 186
+  let lineCount = 0
+  for (const word of words) {
+    const proposed = line ? `${line} ${word}` : word
+    if (line && ctx.measureText(proposed).width > 384) {
+      if (lineCount < 2) {
         ctx.fillText(line, 0, y)
         y += 22
+        lineCount++
         line = word
       } else {
-        line = proposed
+        line = line.replace(/[.,;:\s]+$/, '') + '…'
+        break
       }
+    } else {
+      line = proposed
     }
-    ctx.fillText(line, 0, y)
-  })
+  }
+  if (line) ctx.fillText(line, 0, y)
+  ctx.restore()
+
+  // Matching physical cardboard wear on the card back (mirrored X so creases & edge dents align front-to-back!)
+  if (wear > 0.04) {
+    ctx.save()
+    ctx.translate(512, 0)
+    ctx.scale(-1, 1)
+    paintWearOverlay(ctx, wear, seed, false)
+    paintRaggedEdgeRim(ctx, wear, seed)
+    ctx.restore()
+  }
+  ctx.restore()
+}
+
+export function cardBack(card: Card, wear = 0, seed = 1) {
+  return drawTexture(512, 720, (ctx) => paintCardBack(ctx, card, wear, seed))
 }
 
 function seededRng(seed: number) {

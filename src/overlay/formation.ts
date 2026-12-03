@@ -10,16 +10,17 @@ export const BOSS_POS: [number, number, number] = [0, 0.03, -2.30]
 export const BOSS_YAW = 0.34 // Slight 3/4 turn toward camera so dragon skull/teeth read in profile
 
 export function bossTargetPos(bossId: BossKind): [number, number, number] {
-  return bossId === 'spider' ? [0, 1.12, -2.05] : bossId === 'ember' ? [0, 1.50, -1.95] : [0, 1.42, -1.85]
+  return bossId === 'spider' ? [0, 1.18, -2.05] : bossId === 'ember' ? [0, 1.72, -1.95] : [0, 1.62, -1.85]
 }
 
 export function bossMouthPos(bossId: BossKind): [number, number, number] {
-  return bossId === 'spider' ? [0.16, 1.02, -1.68] : bossId === 'ember' ? [0.22, 1.54, -1.52] : [0.35, 1.58, -1.30]
+  // Exact world position of boss jaws standing ON TOP of their platform plinth!
+  return bossId === 'spider' ? [0.18, 1.04, -1.68] : bossId === 'ember' ? [0.22, 1.76, -1.52] : [0.28, 1.86, -1.48]
 }
 
 export function spiderSpinneretPos(): [number, number, number] {
   // World position of Varjolukki's abdomen spinnerets when spun 180° to fire web toward heroes
-  return [0.22, 1.24, -1.58]
+  return [0.22, 1.30, -1.58]
 }
 
 export function cardScale(count: number) {

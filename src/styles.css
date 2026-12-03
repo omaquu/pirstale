@@ -137,8 +137,34 @@ h1 {
   border: 1px solid #9a5d69; font: 600 clamp(10px,1vw,16px) system-ui,sans-serif; }
 .boss-hp progress { grid-column: span 2; width: 100%; height: 7px; accent-color: #ef7888; }
 
+@keyframes float-ghost-fade {
+  0% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.95);
+  }
+  16% {
+    opacity: 0.28;
+    transform: translateY(0px) scale(0.92);
+  }
+  58% {
+    opacity: 0.22;
+    transform: translateY(-22px) scale(0.74);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-48px) scale(0.50);
+  }
+}
+
 .damage-number { display: block; width: 100%; height: auto; image-rendering: pixelated; pointer-events: none; }
-.table-number { width: clamp(72px, 11vw, 190px); }
+.table-number {
+  width: clamp(72px, 11vw, 190px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  animation: float-ghost-fade 1.75s ease-out forwards;
+  pointer-events: none;
+}
 .table-number:has([data-effect="crit-number"]) { width: clamp(130px, 17vw, 280px); }
 .table-number.counter { width: clamp(64px, 8vw, 145px); }
 .spoken-hit { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -229,56 +255,108 @@ h1 {
 }
 
 .actor-nameplate {
-  padding: 2px 7px;
+  padding: 1px 6px;
   border-radius: 999px;
-  border: 1px solid #9e7bc2;
-  background: #140d20df;
+  border: 1px solid #b493d640;
+  background: #140d205c;
   color: #f8ebff;
-  font: 700 10.5px/1.2 system-ui, sans-serif;
-  letter-spacing: 0.02em;
-  text-shadow: 0 1px 3px #000;
+  opacity: 0.42;
+  font: 600 9.5px/1.15 system-ui, sans-serif;
+  letter-spacing: 0.03em;
+  text-shadow: 0 1px 2px #00000099;
   white-space: nowrap;
 }
 
 .actor-nameplate.active {
-  border-color: #ffbe5c;
+  border-color: #ffbe5c66;
   color: #fff3c4;
-  box-shadow: 0 0 10px #ff983866;
+  opacity: 0.56;
 }
 
 .actor-nameplate.frozen {
-  border-color: #7ee8ff;
-  background: #0d2238ee;
+  border-color: #7ee8ff66;
+  background: #0d223870;
   color: #d6f7ff;
-  box-shadow: 0 0 12px #58d5ff99;
+  opacity: 0.54;
 }
 
 .actor-nameplate.stunned {
-  border-color: #ffe26a;
-  background: #2e240dee;
+  border-color: #ffe26a66;
+  background: #2e240d70;
   color: #fff6bf;
-  box-shadow: 0 0 12px #ffcf3399;
+  opacity: 0.54;
 }
 
 .actor-nameplate.webbed {
-  border-color: #c2e3ff;
-  background: #1b2236ee;
+  border-color: #c2e3ff66;
+  background: #1b223670;
   color: #e2f2ff;
-  box-shadow: 0 0 11px #9fd4ff88;
+  opacity: 0.54;
 }
 
 .actor-nameplate.burning {
-  border-color: #ff8030;
-  background: #33130aee;
+  border-color: #ff803066;
+  background: #33130a70;
   color: #ffe2b8;
-  box-shadow: 0 0 12px #ff621c99;
+  opacity: 0.54;
 }
 
 .actor-nameplate.tank {
-  border-color: #f3c86b;
-  background: #221c10ee;
+  border-color: #f3c86b66;
+  background: #221c1070;
   color: #fff2c4;
-  box-shadow: 0 0 10px #f0be5566;
+  opacity: 0.52;
+}
+
+.card-debuff-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  pointer-events: none;
+}
+
+.card-debuff-pill {
+  padding: 2px 7px;
+  border-radius: 5px;
+  border: 1px solid #c6a8e8;
+  background: #140c21d8;
+  color: #f8eeff;
+  font: 800 9.5px/1.15 system-ui, sans-serif;
+  letter-spacing: 0.04em;
+  text-shadow: 0 1px 3px #000;
+  box-shadow: 0 2px 8px #05020ac0;
+  white-space: nowrap;
+}
+
+.card-debuff-pill.frozen {
+  border-color: #7ee8ff;
+  background: #0b263de0;
+  color: #d9fbff;
+}
+
+.card-debuff-pill.stunned {
+  border-color: #ffe26a;
+  background: #2d2209e0;
+  color: #fff7c2;
+}
+
+.card-debuff-pill.webbed {
+  border-color: #cde6ff;
+  background: #1a2138e0;
+  color: #eaf5ff;
+}
+
+.card-debuff-pill.burning {
+  border-color: #ff8030;
+  background: #381207e0;
+  color: #ffe5bd;
+}
+
+.card-debuff-pill.guarded {
+  border-color: #f3c86b;
+  background: #241c0de0;
+  color: #fff2c4;
 }
 
 .combat-ticker {
@@ -311,14 +389,14 @@ h1 {
 
 .frozen-tag {
   display: inline-block;
-  padding: 3px 8px;
+  padding: 2px 7px;
   border-radius: 6px;
-  border: 1px solid #88ebff;
-  background: #0b2238ee;
+  border: 1px solid #88ebff66;
+  background: #0b223866;
   color: #dffbff;
-  font: 800 11px/1.2 system-ui, sans-serif;
+  font: 700 10.5px/1.2 system-ui, sans-serif;
   letter-spacing: 0.04em;
-  text-shadow: 0 1px 4px #000;
+  text-shadow: 0 1px 3px #000000aa;
   white-space: nowrap;
 }
 

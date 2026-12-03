@@ -56,7 +56,7 @@ export function CardImpact({
   color,
   reducedMotion,
 }: {
-  textures: Texture[]
+  textures: (Texture | null)[]
   destroyAt?: number
   torn?: boolean
   ultAt?: number
@@ -80,12 +80,18 @@ export function CardImpact({
     ctx.beginPath()
     ctx.rect(imageWindow.x, imageWindow.y, imageWindow.width, imageWindow.height)
     ctx.clip()
-    ctx.drawImage(bg.image as CanvasImageSource, imageWindow.x, imageWindow.y, imageWindow.width, imageWindow.height)
+    if (bg?.image) {
+      ctx.drawImage(bg.image as CanvasImageSource, imageWindow.x, imageWindow.y, imageWindow.width, imageWindow.height)
+    }
     for (const map of layers) {
-      ctx.drawImage(map.image as CanvasImageSource, portraitWindow.x, portraitWindow.y, portraitWindow.width, portraitWindow.height)
+      if (map?.image) {
+        ctx.drawImage(map.image as CanvasImageSource, portraitWindow.x, portraitWindow.y, portraitWindow.width, portraitWindow.height)
+      }
     }
     ctx.restore()
-    ctx.drawImage(frame.image as CanvasImageSource, 0, 0)
+    if (frame?.image) {
+      ctx.drawImage(frame.image as CanvasImageSource, 0, 0)
+    }
     const result = new CanvasTexture(canvas)
     result.colorSpace = SRGBColorSpace
     return result

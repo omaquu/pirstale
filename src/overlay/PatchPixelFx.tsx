@@ -51,6 +51,7 @@ import * as fxRootSnare from '../../vendor/pixelfx/fx/nature/root-snare.js'
 import * as fxAcidSplash from '../../vendor/pixelfx/fx/nature/acid-splash.js'
 import * as fxSporeBurst from '../../vendor/pixelfx/fx/nature/spore-burst.js'
 import * as fxThorns from '../../vendor/pixelfx/fx/nature/thorns.js'
+import * as fxWebRain from '../../vendor/pixelfx/fx/nature/web-rain.js'
 import type { PatchFxSize } from '../cards/skillEffects'
 
 // Lazy dynamic loader for all 232 Patch pixel-effects (+ custom fire/card-flames)
@@ -123,6 +124,7 @@ const moduleCache = new Map<string, PatchFxModule>([
   ['nature/acid-splash', fxAcidSplash as unknown as PatchFxModule],
   ['nature/spore-burst', fxSporeBurst as unknown as PatchFxModule],
   ['nature/thorns', fxThorns as unknown as PatchFxModule],
+  ['nature/web-rain', fxWebRain as unknown as PatchFxModule],
 ])
 
 const tmpFrom = new Vector3()
@@ -216,8 +218,9 @@ export function PatchPixelFx({
     }
     const [baseW, baseH] = meta.size
     const [baseOx, baseOy] = meta.origin
-    // Generous transparent padding around the FX canvas so radial fire/magic glow halos NEVER clip into a square box!
-    const pad = Math.round(Math.max(baseW, baseH) * 0.36)
+    // Generous transparent padding for radial fire/magic halos so they NEVER clip into a square box,
+    // and compact padding for directional mouth beams so the cone spans full length from mouth to target!
+    const pad = beam ? 14 : Math.round(Math.max(baseW, baseH) * 0.36)
     const w = baseW + pad * 2
     const h = baseH + pad * 2
     const ox = baseOx + pad
@@ -237,12 +240,13 @@ export function PatchPixelFx({
     const palTable = PAL as Record<string, string[]>
     const palOpt = palette !== 'own' && palTable[palette] ? { palette: palTable[palette] } : {}
     const fx = createFx(mod, { x: ox, y: oy, flip: mirror, seed, ...palOpt })
-    // Pre-warm breath/cone loops slightly so frame 0 already bursts vividly out of the jaw!
-    if (beam) fx.update(0.18)
+    // Pre-warm breath/cone loops so frame 0 already blasts ice vividly right out of the dragon's mouth!
+    if (beam) fx.update(0.32)
     return {
       meta,
       baseW,
       baseH,
+      baseOx,
       w,
       h,
       ox,
@@ -267,14 +271,15 @@ export function PatchPixelFx({
     const obj = groundPlane ? groundRef.current : spriteRef.current
     if (!obj || !runtime || !mod) return
 
-    const { meta, fx, frame, image, ctx, texture, ox, oy, w, h, baseW, baseH, shouldLoop, directional } = runtime
+    const { meta, fx, frame, image, ctx, texture, ox, oy, w, h, baseW, baseH, baseOx, shouldLoop, directional } = runtime
     const step = 1 / Math.max(10, meta.fps)
     const clampedSpeed = Math.max(0.1, Math.min(3, speed))
     const isTravelling = !!(from && to)
     const travelDur = travelDuration ?? (beam ? 1.45 : 0.85)
 
-    // Smooth radial edge vignette so soft additive glow halos fade out naturally with ZERO square edge cutoff!
+    // Smooth radial edge vignette for radial glow halos (skipped for directional mouth beams so mouth jet stays bright!)
     const featherEdges = () => {
+      if (beam) return
       const data = image.data
       const cx = w * 0.5
       const cy = h * 0.5
@@ -395,15 +400,18 @@ export function PatchPixelFx({
       const dyPx = dyNdc * viewport.height
 
       if (beam) {
-        // Anchor mouth (ox, oy) directly on shooter mouth and stretch full cone right onto target hero!
+        // Anchor mouth (ox, oy) directly inside the boss's open jaws and stretch the full icy cone straight onto the target hero!
         const halfVisW = 1 / Math.max(0.02, Math.abs(camera.projectionMatrix.elements[0] || 0.1))
         const halfVisH = 1 / Math.max(0.02, Math.abs(camera.projectionMatrix.elements[5] || 0.1))
-        const distWorld = Math.hypot(dxNdc * halfVisW, dyNdc * halfVisH)
-        const beamW = Math.max(3.2, distWorld * 1.32)
-        const beamH = beamW * aspect * 1.25
+        const dxWorld = dxNdc * halfVisW
+        const dyWorld = dyNdc * halfVisH
+        const distWorld = Math.hypot(dxWorld, dyWorld)
+        const activeFrac = Math.max(0.45, (baseW - baseOx) / Math.max(1, w))
+        const beamW = Math.max(3.6, (distWorld * 1.18) / activeFrac)
+        const beamH = beamW * aspect * 1.38
         sprite.scale.set(beamW, beamH, 1)
         sprite.position.set(from[0], from[1], from[2])
-        sprite.material.rotation = Math.atan2(dyPx, dxPx)
+        sprite.material.rotation = Math.atan2(dyWorld, dxWorld)
       } else if (!reducedMotion) {
         const progress = Math.max(0, Math.min(1, runtime.flightTime / Math.max(0.18, travelDur)))
         const arc = Math.sin(Math.PI * progress) * 0.36

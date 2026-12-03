@@ -828,7 +828,7 @@ for (const [idx, type] of ['cat', 'fox', 'horns'].entries()) {
   )
 }
 
-// Modular Native-Scale RAZOR-THIN Delicate Articulated Left & Right 3D Flapping Wings!
+// Modular Native-Scale COMPACT & PAPER-THIN Delicate Articulated Left & Right 3D Flapping Wings!
 // Sockets: wingL = [-0.042, 0.86, -0.056], wingR = [0.042, 0.86, -0.056]
 for (const [idx, type] of ['bat', 'angel'].entries()) {
   for (const [sideName, s, sideSeed] of [
@@ -841,49 +841,49 @@ for (const [idx, type] of ['bat', 'angel'].entries()) {
         (addPart) => {
           addPart({
             partId: 41,
-            k: 0.006,
-            size: 0.0074,
-            coverage: 3.9,
+            k: 0.0025,
+            size: 0.0048,
+            coverage: 4.1,
             prims: (() => {
               const topRidge = curve(
-                catmull([[0, 0.02, 0], [s * 0.19, 0.16, -0.032], [s * 0.38, 0.29, -0.056], [s * 0.58, 0.24, -0.044]], 2),
-                0.011,
-                0.004,
+                catmull([[0, 0.015, 0], [s * 0.125, 0.105, -0.020], [s * 0.255, 0.195, -0.036], [s * 0.385, 0.155, -0.028]], 2),
+                0.0068,
+                0.0026,
                 { tag: 'ridge' },
               )
               if (type === 'bat') {
                 const spars = [
-                  ...curve([[s * 0.18, 0.14, -0.030], [s * 0.22, -0.05, -0.044], [s * 0.24, -0.19, -0.050]], 0.0085, 0.003, { tag: 'ridge' }),
-                  ...curve([[s * 0.34, 0.26, -0.050], [s * 0.39, 0.02, -0.062], [s * 0.42, -0.17, -0.066]], 0.0085, 0.003, { tag: 'ridge' }),
-                  ...curve([[s * 0.48, 0.27, -0.052], [s * 0.56, 0.05, -0.062], [s * 0.62, -0.12, -0.066]], 0.0075, 0.003, { tag: 'tip' }),
-                  prim(box(0.088, 0.145, 0.0042, 0.002), { pos: [s * 0.12, 0.00, -0.036], rot: [0.06, s * -0.14, s * 0.16], tag: 'blade' }),
-                  prim(box(0.095, 0.185, 0.0042, 0.002), { pos: [s * 0.29, 0.04, -0.050], rot: [0.05, s * -0.14, s * 0.10], tag: 'blade' }),
-                  prim(box(0.095, 0.165, 0.0042, 0.002), { pos: [s * 0.47, 0.08, -0.056], rot: [0.04, s * -0.12, s * -0.08], tag: 'blade' }),
+                  ...curve([[s * 0.12, 0.095, -0.019], [s * 0.145, -0.035, -0.028], [s * 0.16, -0.125, -0.032]], 0.0052, 0.0022, { tag: 'ridge' }),
+                  ...curve([[s * 0.225, 0.172, -0.032], [s * 0.26, 0.012, -0.040], [s * 0.28, -0.112, -0.043]], 0.0052, 0.0022, { tag: 'ridge' }),
+                  ...curve([[s * 0.32, 0.178, -0.034], [s * 0.37, 0.032, -0.040], [s * 0.405, -0.078, -0.043]], 0.0048, 0.0020, { tag: 'tip' }),
+                  prim(box(0.056, 0.096, 0.0022, 0.001), { pos: [s * 0.082, 0.00, -0.024], rot: [0.05, s * -0.14, s * 0.16], tag: 'blade' }),
+                  prim(box(0.062, 0.122, 0.0022, 0.001), { pos: [s * 0.192, 0.028, -0.034], rot: [0.04, s * -0.14, s * 0.10], tag: 'blade' }),
+                  prim(box(0.060, 0.108, 0.0022, 0.001), { pos: [s * 0.312, 0.052, -0.038], rot: [0.04, s * -0.12, s * -0.08], tag: 'blade' }),
                 ]
                 return [...topRidge, ...spars]
               }
               const feathers = []
               for (let i = 0; i < 8; i++) {
                 const u = i / 7
-                const x = 0.09 + u * 0.45
-                const y = 0.10 + 0.17 * Math.sin(u * 1.65)
-                const len = 0.16 + 0.21 * Math.sin(u * 2.25)
+                const x = 0.060 + u * 0.295
+                const y = 0.065 + 0.112 * Math.sin(u * 1.65)
+                const len = 0.108 + 0.138 * Math.sin(u * 2.25)
                 feathers.push(
-                  prim(ellipsoid(0.017, len * 0.56, 0.0045), {
-                    pos: [s * (x + 0.025), y - len * 0.48, -0.048 - u * 0.018],
-                    rot: [0.05, s * -0.12, s * (-0.18 - u * 0.22)],
+                  prim(ellipsoid(0.0115, len * 0.56, 0.0022), {
+                    pos: [s * (x + 0.016), y - len * 0.48, -0.030 - u * 0.012],
+                    rot: [0.04, s * -0.12, s * (-0.18 - u * 0.22)],
                     tag: i >= 6 ? 'tip' : 'blade',
                   }),
                 )
               }
               for (let i = 0; i < 5; i++) {
                 const u = i / 4
-                const x = 0.08 + u * 0.30
-                const y = 0.06 + 0.12 * Math.sin(u * 1.5)
+                const x = 0.052 + u * 0.195
+                const y = 0.040 + 0.080 * Math.sin(u * 1.5)
                 feathers.push(
-                  prim(ellipsoid(0.015, 0.085, 0.0045), {
-                    pos: [s * (x + 0.015), y - 0.05, -0.040 - u * 0.012],
-                    rot: [0.05, s * -0.12, s * (-0.14 - u * 0.18)],
+                  prim(ellipsoid(0.010, 0.056, 0.0022), {
+                    pos: [s * (x + 0.010), y - 0.032, -0.025 - u * 0.008],
+                    rot: [0.04, s * -0.12, s * (-0.14 - u * 0.18)],
                     tag: 'ridge',
                   }),
                 )
@@ -894,7 +894,7 @@ for (const [idx, type] of ['bat', 'angel'].entries()) {
               if (type === 'angel') {
                 if (q.tag === 'ridge') return C.goldBright
                 if (q.tag === 'tip') return C.runeCyan
-                return mix3(C.angelFeather, C.runeCyan, smooth(0.22, -0.18, p[1]) * 0.28)
+                return mix3(C.angelFeather, C.runeCyan, smooth(0.15, -0.12, p[1]) * 0.28)
               }
               if (q.tag === 'ridge') return C.batEdge
               if (q.tag === 'tip') return C.crimson
@@ -1294,33 +1294,63 @@ bakedActors.push(
         },
       })
 
-      // Part 23: Complete skeletal hind legs, pelvis & curled bone tail anchoring boss firmly to the plinth!
+      // Part 23: Pelvis & curled bone tail (articulated walking hind legs baked separately in warden_leg_l/r!)
       addPart({
         partId: 23,
         k: 0.03,
         size: 0.020,
-        coverage: 3.4,
+        coverage: 3.3,
         prims: [
           prim(ellipsoid(0.32, 0.16, 0.22), { pos: [0, 0.48, -0.74], tag: 'pelvis' }),
-          ...[-1, 1].flatMap((s) => [
-            ...curve(catmull([[s * 0.26, 0.50, -0.74], [s * 0.68, 0.72, -0.82], [s * 0.76, 0.34, -0.96], [s * 0.66, 0.08, -0.72]], 2), 0.105, 0.068, { rib: 0.08, freq: 18, tag: 'hindLeg' }),
-            prim(sphere(0.10), { pos: [s * 0.68, 0.72, -0.82], tag: 'knee' }),
-            ...[-1, 0, 1].map((t) =>
-              limb([s * 0.66, 0.09, -0.72], [s * 0.66 + t * 0.11, 0.03, -0.44 + Math.abs(t) * 0.06], 0.036, 0.010, { tag: 'hindClaw' }),
-            ),
-          ]),
           ...curve(catmull([[0, 0.44, -0.86], [0.42, 0.22, -1.26], [0.96, 0.12, -1.22], [1.34, 0.14, -0.88]], 3), 0.095, 0.018, { rib: 0.18, freq: 20, tag: 'tail' }),
         ],
-        colorFn: (p, n, q) => {
-          if (q.tag === 'hindClaw') return C.boneTip
-          return mix3(C.boneDark, C.boneLight, clamp(0.28 + n[1] * 0.45 + noise(p[0] * 4, p[1] * 4, p[2] * 4) * 0.2, 0, 1))
-        },
+        colorFn: (p, n) => mix3(C.boneDark, C.boneLight, clamp(0.28 + n[1] * 0.45 + noise(p[0] * 4, p[1] * 4, p[2] * 4) * 0.2, 0, 1)),
       })
     },
     bossBoneLighting,
     5001,
   ),
 )
+
+// Articulated Walking Skeletal Hind Legs for Luuvartija (hip pivots [±0.26, 0.50, -0.74])
+for (const [name, partId, s, seed] of [
+  ['warden_leg_l', 23, -1, 5351],
+  ['warden_leg_r', 23, 1, 5371],
+]) {
+  const px = s * 0.26, py = 0.50, pz = -0.74
+  const rel = (pt) => [pt[0] - px, pt[1] - py, pt[2] - pz]
+  const legLighting = {
+    ...bossBoneLighting,
+    lights: bossBoneLighting.lights.map((L) => ({ ...L, pos: rel(L.pos) })),
+  }
+  bakedActors.push(
+    bakeActor(
+      name,
+      (addPart) => {
+        addPart({
+          partId,
+          k: 0.026,
+          size: 0.018,
+          coverage: 3.5,
+          prims: [
+            prim(sphere(0.11), { pos: [0, 0, 0], tag: 'joint' }),
+            ...curve(catmull([rel([s * 0.26, 0.50, -0.74]), rel([s * 0.66, 0.72, -0.82]), rel([s * 0.74, 0.34, -0.94]), rel([s * 0.64, 0.08, -0.70])], 2), 0.102, 0.068, { rib: 0.08, freq: 18, tag: 'hindLeg' }),
+            prim(sphere(0.10), { pos: rel([s * 0.66, 0.72, -0.82]), tag: 'knee' }),
+            ...[-1, 0, 1].map((t) =>
+              limb(rel([s * 0.64, 0.09, -0.70]), rel([s * 0.64 + t * 0.11, 0.025, -0.42 + Math.abs(t) * 0.06]), 0.036, 0.010, { tag: 'hindClaw' }),
+            ),
+          ],
+          colorFn: (p, n, q) => {
+            if (q.tag === 'hindClaw') return C.boneTip
+            return mix3(C.boneDark, C.boneLight, clamp(0.28 + n[1] * 0.45 + noise(p[0] * 4, p[1] * 4, p[2] * 4) * 0.2, 0, 1))
+          },
+        })
+      },
+      legLighting,
+      seed,
+    ),
+  )
+}
 
 // Stationary Dracolich Graveyard Arena (NEVER bobs or moves with the boss!)
 bakedActors.push(
@@ -1548,7 +1578,7 @@ bakedActors.push(
         colorFn: (p) => (Math.abs(p[0]) < 0.08 ? C.spiderGlow : C.spiderPink),
       })
 
-      // Part 12: Armored cephalothorax & curved fangs
+      // Part 12: Armored cephalothorax (articulated biting fangs baked separately in spider_fang_l/r!)
       addPart({
         partId: 12,
         k: 0.04,
@@ -1556,7 +1586,6 @@ bakedActors.push(
         coverage: 3.5,
         prims: [
           prim(ellipsoid(0.35, 0.28, 0.38), { pos: [0, 0.96, 0.18], tag: 'head' }),
-          ...[-1, 1].flatMap((s) => curve([[s * 0.15, 0.86, 0.44], [s * 0.19, 0.66, 0.60], [s * 0.08, 0.50, 0.52]], 0.065, 0.012, { tag: 'fang' })),
         ],
         colorFn: (_p, n) => mix3(C.obsDark, C.obsEdge, clamp(0.25 + n[1] * 0.6, 0, 1)),
       })
@@ -1573,47 +1602,114 @@ bakedActors.push(
           prim(sphere(0.028), { pos: [s * 0.05, 1.11, 0.49], color: C.spiderGlow, emissive: 1 }),
         ]),
       })
-
-      // Parts 14..21: 8 tall sharply-arched segmented spider legs (Image 3 signature!)
-      const legSpecs = [
-        [-1, 0.30, -0.96, 2.08, 0.94],
-        [ 1, 0.30,  0.96, 2.08, 0.94],
-        [-1, 0.14, -1.32, 2.22, 0.42],
-        [ 1, 0.14,  1.32, 2.22, 0.42],
-        [-1,-0.04, -1.38, 2.02,-0.24],
-        [ 1,-0.04,  1.38, 2.02,-0.24],
-        [-1,-0.22, -1.10, 1.76,-0.82],
-        [ 1,-0.22,  1.10, 1.76,-0.82],
-      ]
-      legSpecs.forEach(([s, rootZ, kneeX, kneeY, footZ], i) => {
-        addPart({
-          partId: 14 + i,
-          k: 0.025,
-          size: 0.019,
-          coverage: 3.4,
-          prims: [
-            limb([s * 0.26, 0.96, rootZ], [kneeX * 0.78, kneeY, rootZ + (footZ - rootZ) * 0.35], 0.095, 0.068, { rib: 0.07, freq: 16, tag: 'femur' }),
-            prim(sphere(0.085), { pos: [kneeX * 0.78, kneeY, rootZ + (footZ - rootZ) * 0.35], tag: 'knee' }),
-            ...curve(
-              catmull([
-                [kneeX * 0.78, kneeY, rootZ + (footZ - rootZ) * 0.35],
-                [kneeX * 1.08, kneeY * 0.56, footZ * 0.88],
-                [kneeX * 0.94, 0.04, footZ],
-              ], 2),
-              0.066,
-              0.015,
-              { tag: 'tibia' },
-            ),
-          ],
-          colorFn: (p, n) => mix3(C.obsDark, C.obsEdge, clamp(n[1] * 0.65 + smooth(0.2, 2.1, p[1]) * 0.35, 0, 1)),
-        })
-      })
-
     },
     bossSpiderLighting,
     7001,
   ),
 )
+
+// Articulated Snapping Venomous Fangs (Chelicerae) for Varjolukki (hinge pivots [±0.14, 0.88, 0.44])
+for (const [name, s, seed] of [
+  ['spider_fang_l', -1, 7041],
+  ['spider_fang_r', 1, 7061],
+]) {
+  const px = s * 0.14, py = 0.88, pz = 0.44
+  const rel = (pt) => [pt[0] - px, pt[1] - py, pt[2] - pz]
+  bakedActors.push(
+    bakeActor(
+      name,
+      (addPart) => {
+        addPart({
+          partId: 12,
+          k: 0.018,
+          size: 0.013,
+          coverage: 3.8,
+          prims: [
+            prim(ellipsoid(0.082, 0.088, 0.095), { pos: [0, 0, 0], tag: 'base' }),
+            ...curve(
+              catmull([rel([s * 0.14, 0.88, 0.44]), rel([s * 0.21, 0.66, 0.65]), rel([s * 0.14, 0.44, 0.68]), rel([s * 0.04, 0.36, 0.56])], 2),
+              0.072,
+              0.012,
+              { tag: 'fang' },
+            ),
+          ],
+          colorFn: (p, n, q) => {
+            if (q.tag === 'fang' && p[1] < -0.34) return C.spiderPink
+            return mix3(C.obsDark, C.boneTip, clamp(0.24 + smooth(-0.1, -0.45, p[1]) * 0.68 + n[1] * 0.25, 0, 1))
+          },
+        })
+        // Glowing neon venom droplet at fang tip!
+        addPart({
+          partId: 13,
+          emissive: true,
+          size: 0.011,
+          coverage: 3.8,
+          prims: [prim(sphere(0.028), { pos: rel([s * 0.05, 0.38, 0.58]), color: C.spiderPink, emissive: 1.1 })],
+        })
+      },
+      bossSpiderLighting,
+      seed,
+    ),
+  )
+}
+
+// Articulated Alternating Tetrapod Scuttling Leg Sets for Varjolukki (hip pivot [0, 0.96, 0.04])
+{
+  const legSpecs = [
+    [-1, 0.30, -0.96, 2.08, 0.94],
+    [ 1, 0.30,  0.96, 2.08, 0.94],
+    [-1, 0.14, -1.32, 2.22, 0.42],
+    [ 1, 0.14,  1.32, 2.22, 0.42],
+    [-1,-0.04, -1.38, 2.02,-0.24],
+    [ 1,-0.04,  1.38, 2.02,-0.24],
+    [-1,-0.22, -1.10, 1.76,-0.82],
+    [ 1,-0.22,  1.10, 1.76,-0.82],
+  ]
+  const px = 0, py = 0.96, pz = 0.04
+  const rel = (pt) => [pt[0] - px, pt[1] - py, pt[2] - pz]
+  const legLighting = {
+    ...bossSpiderLighting,
+    lights: bossSpiderLighting.lights.map((L) => ({ ...L, pos: rel(L.pos) })),
+  }
+  for (const [name, indices, seed] of [
+    ['spider_legs_a', [0, 3, 4, 7], 7081],
+    ['spider_legs_b', [1, 2, 5, 6], 7101],
+  ]) {
+    bakedActors.push(
+      bakeActor(
+        name,
+        (addPart) => {
+          for (const i of indices) {
+            const [s, rootZ, kneeX, kneeY, footZ] = legSpecs[i]
+            addPart({
+              partId: 14 + i,
+              k: 0.024,
+              size: 0.019,
+              coverage: 3.3,
+              prims: [
+                limb(rel([s * 0.26, 0.96, rootZ]), rel([kneeX * 0.78, kneeY, rootZ + (footZ - rootZ) * 0.35]), 0.095, 0.068, { rib: 0.07, freq: 16, tag: 'femur' }),
+                prim(sphere(0.085), { pos: rel([kneeX * 0.78, kneeY, rootZ + (footZ - rootZ) * 0.35]), tag: 'knee' }),
+                ...curve(
+                  catmull([
+                    rel([kneeX * 0.78, kneeY, rootZ + (footZ - rootZ) * 0.35]),
+                    rel([kneeX * 1.08, kneeY * 0.56, footZ * 0.88]),
+                    rel([kneeX * 0.94, 0.025, footZ]),
+                  ], 2),
+                  0.066,
+                  0.015,
+                  { tag: 'tibia' },
+                ),
+              ],
+              colorFn: (p, n) => mix3(C.obsDark, C.obsEdge, clamp(n[1] * 0.65 + smooth(-0.75, 1.15, p[1]) * 0.35, 0, 1)),
+            })
+          }
+        },
+        legLighting,
+        seed,
+      ),
+    )
+  }
+}
 
 // Stationary Spider Cavern Arena (cobweb, stalagmites, silk cocoon, rune crystals — NEVER moves with spider!)
 bakedActors.push(
@@ -1750,16 +1846,11 @@ bakedActors.push(
           // Armored gorget collar & waist belt plate
           prim(torus(0.32, 0.075), { pos: [0, 2.04, -0.02], tag: 'armor' }),
           prim(box(0.46, 0.16, 0.34, 0.05), { pos: [0, 0.98, -0.12], tag: 'armor' }),
-          // Colossal spiked obsidian pauldrons
+          // Colossal spiked obsidian pauldrons (articulated marching legs baked separately in ember_leg_l/r!)
           ...[-1, 1].flatMap((s) => [
             prim(ellipsoid(0.34, 0.26, 0.30), { pos: [s * 0.68, 1.98, -0.18], rot: [0, 0, s * -0.24], tag: 'pauldron' }),
             limb([s * 0.72, 2.14, -0.18], [s * 1.06, 2.52, -0.24], 0.068, 0.012, { tag: 'spike' }),
             limb([s * 0.84, 1.94, -0.12], [s * 1.18, 2.14, -0.08], 0.052, 0.010, { tag: 'spike' }),
-            // Armored volcanic thighs, knee spikes & heavy sabatons rooted solidly to pedestal!
-            limb([s * 0.28, 0.92, -0.12], [s * 0.44, 0.48, 0.04], 0.165, 0.135, { tag: 'leg' }),
-            limb([s * 0.44, 0.48, 0.04], [s * 0.48, 0.08, -0.04], 0.135, 0.118, { tag: 'leg' }),
-            limb([s * 0.44, 0.50, 0.14], [s * 0.46, 0.60, 0.32], 0.048, 0.010, { tag: 'spike' }),
-            prim(box(0.16, 0.085, 0.26, 0.028), { pos: [s * 0.48, 0.06, 0.08], tag: 'leg' }),
           ]),
           // Tattered dark basalt-ash war-cape billowing behind his back
           prim(box(0.68, 0.88, 0.045, 0.02), { pos: [0, 1.14, -0.62], rot: [0.22, 0, 0], tag: 'cape' }),
@@ -1803,6 +1894,48 @@ bakedActors.push(
     8001,
   ),
 )
+
+// Articulated Marching Obsidian Armored Legs for Tuhkakuningas (hip pivots [±0.28, 0.92, -0.12], boot sole at y=0.02!)
+for (const [name, s, seed] of [
+  ['ember_leg_l', -1, 8051],
+  ['ember_leg_r', 1, 8071],
+]) {
+  const px = s * 0.28, py = 0.92, pz = -0.12
+  const rel = (pt) => [pt[0] - px, pt[1] - py, pt[2] - pz]
+  const legLighting = {
+    ...bossEmberLighting,
+    lights: bossEmberLighting.lights.map((L) => ({ ...L, pos: rel(L.pos) })),
+  }
+  bakedActors.push(
+    bakeActor(
+      name,
+      (addPart) => {
+        addPart({
+          partId: 5,
+          k: 0.032,
+          size: 0.019,
+          coverage: 3.4,
+          prims: [
+            prim(sphere(0.14), { pos: [0, 0, 0], tag: 'leg' }),
+            limb(rel([s * 0.28, 0.92, -0.12]), rel([s * 0.42, 0.48, 0.04]), 0.16, 0.13, { tag: 'leg' }),
+            limb(rel([s * 0.42, 0.48, 0.04]), rel([s * 0.46, 0.10, -0.02]), 0.13, 0.115, { tag: 'leg' }),
+            limb(rel([s * 0.42, 0.50, 0.14]), rel([s * 0.44, 0.60, 0.30]), 0.046, 0.010, { tag: 'spike' }),
+            prim(box(0.155, 0.065, 0.25, 0.024), { pos: rel([s * 0.46, 0.085, 0.08]), tag: 'leg' }),
+          ],
+          colorFn: (p, n, q) => {
+            const g = fbm(p[0] * 5, p[1] * 5, p[2] * 5, 3)
+            if (q.tag === 'spike') return mix3(C.obsidianMid, C.magmaOrange, 0.55)
+            const iron = mix3(C.obsidianDark, C.obsidianRim, clamp(0.24 + n[1] * 0.46 + g * 0.24, 0, 1))
+            const crack = smooth(0.76, 0.85, Math.abs(Math.sin(p[0] * 12 + g * 5) * Math.cos(p[1] * 10 - g * 4)))
+            return mix3(iron, C.magmaOrange, crack * 0.45)
+          },
+        })
+      },
+      legLighting,
+      seed,
+    ),
+  )
+}
 
 // Stationary Volcanic Magma Citadel Arena (NEVER moves with Tuhkakuningas!)
 bakedActors.push(

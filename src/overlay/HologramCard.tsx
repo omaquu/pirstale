@@ -1,7 +1,7 @@
-import { useCursor, useTexture } from '@react-three/drei'
+import { Html, useCursor } from '@react-three/drei'
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
-import { Color, Group, MathUtils, Path, ShaderMaterial, Shape, SRGBColorSpace, type Texture } from 'three'
+import { Color, Group, MathUtils, Path, ShaderMaterial, Shape, SRGBColorSpace, Texture, TextureLoader } from 'three'
 import { artPath } from '../cards/card'
 import { faceSize, imageWindow, landscapeWindow, paintFace, portraitWindow } from '../cards/face'
 import { maxUses } from '../cards/equipment.mjs'
@@ -9,6 +9,39 @@ import type { Card, PracticeHit } from '../cards/card'
 import { CardFlames } from './CardFlames'
 import { CardImpact } from './CardImpact'
 import { cardBack, cardFront, cardFrostOverlay, cardWearOverlay } from './textures'
+
+const imageTexLoader = new TextureLoader()
+const imageTexCache = new Map<string, Texture>()
+
+function useSafeCardTexture(url: string): Texture | null {
+  const [tex, setTex] = useState<Texture | null>(() => imageTexCache.get(url) ?? null)
+  useEffect(() => {
+    const cached = imageTexCache.get(url)
+    if (cached) {
+      setTex(cached)
+      return
+    }
+    let alive = true
+    imageTexLoader.load(
+      url,
+      (loaded) => {
+        loaded.colorSpace = SRGBColorSpace
+        loaded.anisotropy = 4
+        loaded.needsUpdate = true
+        imageTexCache.set(url, loaded)
+        if (alive) setTex(loaded)
+      },
+      undefined,
+      () => {
+        if (alive) setTex(null)
+      },
+    )
+    return () => {
+      alive = false
+    }
+  }, [url])
+  return tex
+}
 
 const width = 1.65
 const height = 2.32
@@ -74,11 +107,11 @@ uniform float uTime;
 varying vec2 vUv;
 
 float edgeNotch(vec2 uv, float wear, float seed) {
-  float nx = pow(max(0.0, sin(uv.y * 57.0 + seed) * cos(uv.y * 23.0 + seed * 0.5)), 5.0);
-  float ny = pow(max(0.0, sin(uv.x * 49.0 + seed * 1.3) * cos(uv.x * 19.0)), 5.0);
-  float cornerChip = smoothstep(0.41, 0.50, abs(uv.x - 0.5)) * smoothstep(0.41, 0.50, abs(uv.y - 0.5)) * 0.026 * smoothstep(0.28, 0.92, wear);
-  float topRip = max(0.0, 1.0 - abs(uv.x - 0.48) * 18.0) * smoothstep(0.40, 0.95, wear) * 0.042 * step(0.86, uv.y);
-  return max(max(max(nx, ny) * 0.030 * wear, topRip), cornerChip);
+  // Authentic subtle TCG cardboard wear: rigid straight sides with localized top dent & side crease split
+  float topDent = max(0.0, 1.0 - abs(uv.x - 0.36) * 22.0) * smoothstep(0.14, 0.90, wear) * 0.017 * step(0.92, uv.y);
+  float rightNick = max(0.0, 1.0 - abs(uv.y - 0.50) * 32.0) * smoothstep(0.24, 0.95, wear) * 0.013 * step(0.92, uv.x);
+  float micro = pow(max(0.0, sin(uv.y * 41.0 + seed) * cos(uv.x * 37.0 + seed * 0.7)), 10.0) * 0.005 * wear;
+  return max(max(topDent, rightNick), micro);
 }
 
 void main() {
@@ -92,10 +125,11 @@ void main() {
   if (edge < notch) discard;
 
   if (uWear > 0.06) {
-    // Crisp thin white cardstock edge rim right along frayed notches
-    float tearRim = 1.0 - smoothstep(0.0, 0.008, abs(edge - notch - 0.004));
-    float fray = smoothstep(0.30, 0.92, uWear) * exp(-edge * 72.0);
-    c.rgb = mix(c.rgb, vec3(0.95, 0.93, 0.89), clamp(max(tearRim * 0.85, fray * 0.42) * uWear, 0.0, 0.85));
+    // Crisp TCG edge-whitening & exposed cardboard fiber hairline along worn borders & corners
+    float corner = smoothstep(0.36, 0.50, abs(vUv.x - 0.5)) * smoothstep(0.36, 0.50, abs(vUv.y - 0.5));
+    float tearRim = 1.0 - smoothstep(0.0, 0.006, abs(edge - notch - 0.003));
+    float fray = smoothstep(0.16, 0.92, uWear) * exp(-edge * 92.0) * (0.45 + corner * 1.15);
+    c.rgb = mix(c.rgb, vec3(0.95, 0.93, 0.89), clamp(max(tearRim * 0.65, fray * 0.72) * uWear, 0.0, 0.86));
   }
 
   // Frozen crystalline ice tint across card face when frozen by Boss Frost Breath!
@@ -128,11 +162,10 @@ uniform float uSeed;
 varying vec2 vUv;
 
 float edgeNotch(vec2 uv, float wear, float seed) {
-  float nx = pow(max(0.0, sin(uv.y * 57.0 + seed) * cos(uv.y * 23.0 + seed * 0.5)), 5.0);
-  float ny = pow(max(0.0, sin(uv.x * 49.0 + seed * 1.3) * cos(uv.x * 19.0)), 5.0);
-  float cornerChip = smoothstep(0.41, 0.50, abs(uv.x - 0.5)) * smoothstep(0.41, 0.50, abs(uv.y - 0.5)) * 0.026 * smoothstep(0.28, 0.92, wear);
-  float topRip = max(0.0, 1.0 - abs(uv.x - 0.48) * 18.0) * smoothstep(0.40, 0.95, wear) * 0.042 * step(0.86, uv.y);
-  return max(max(max(nx, ny) * 0.030 * wear, topRip), cornerChip);
+  float topDent = max(0.0, 1.0 - abs(uv.x - 0.36) * 22.0) * smoothstep(0.14, 0.90, wear) * 0.017 * step(0.92, uv.y);
+  float rightNick = max(0.0, 1.0 - abs(uv.y - 0.50) * 32.0) * smoothstep(0.24, 0.95, wear) * 0.013 * step(0.92, uv.x);
+  float micro = pow(max(0.0, sin(uv.y * 41.0 + seed) * cos(uv.x * 37.0 + seed * 0.7)), 10.0) * 0.005 * wear;
+  return max(max(topDent, rightNick), micro);
 }
 
 void main() {
@@ -141,6 +174,37 @@ void main() {
   float edge = min(min(vUv.x, 1.0 - vUv.x), min(vUv.y, 1.0 - vUv.y));
   if (edge < edgeNotch(vUv, uWear, uSeed)) discard;
   gl_FragColor = c;
+  #include <colorspace_fragment>
+}
+`
+
+const wearBackFragment = /* glsl */ `
+uniform sampler2D uMap;
+uniform float uWear;
+uniform float uSeed;
+varying vec2 vUv;
+
+float edgeNotchBack(vec2 uv, float wear, float seed) {
+  vec2 muv = vec2(1.0 - uv.x, uv.y);
+  float topDent = max(0.0, 1.0 - abs(muv.x - 0.36) * 22.0) * smoothstep(0.14, 0.90, wear) * 0.017 * step(0.92, muv.y);
+  float rightNick = max(0.0, 1.0 - abs(muv.y - 0.50) * 32.0) * smoothstep(0.24, 0.95, wear) * 0.013 * step(0.92, muv.x);
+  float micro = pow(max(0.0, sin(muv.y * 41.0 + seed) * cos(muv.x * 37.0 + seed * 0.7)), 10.0) * 0.005 * wear;
+  return max(max(topDent, rightNick), micro);
+}
+
+void main() {
+  vec4 c = texture2D(uMap, vUv);
+  if (c.a < 0.5) discard;
+  float edge = min(min(vUv.x, 1.0 - vUv.x), min(vUv.y, 1.0 - vUv.y));
+  float notch = edgeNotchBack(vUv, uWear, uSeed);
+  if (edge < notch) discard;
+  if (uWear > 0.06) {
+    float corner = smoothstep(0.36, 0.50, abs(vUv.x - 0.5)) * smoothstep(0.36, 0.50, abs(vUv.y - 0.5));
+    float tearRim = 1.0 - smoothstep(0.0, 0.006, abs(edge - notch - 0.003));
+    float fray = smoothstep(0.16, 0.92, uWear) * exp(-edge * 92.0) * (0.45 + corner * 1.15);
+    c.rgb = mix(c.rgb, vec3(0.95, 0.93, 0.89), clamp(max(tearRim * 0.65, fray * 0.72) * uWear, 0.0, 0.86));
+  }
+  gl_FragColor = vec4(c.rgb, c.a);
   #include <colorspace_fragment>
 }
 `
@@ -163,11 +227,10 @@ varying vec2 vUv;
 
 void main() {
   float edge = min(min(vUv.x, 1.0 - vUv.x), min(vUv.y, 1.0 - vUv.y));
-  float nx = pow(max(0.0, sin(vUv.y * 57.0 + uSeed) * cos(vUv.y * 23.0 + uSeed * 0.5)), 5.0);
-  float ny = pow(max(0.0, sin(vUv.x * 49.0 + uSeed * 1.3) * cos(vUv.x * 19.0)), 5.0);
-  float cornerChip = smoothstep(0.41, 0.50, abs(vUv.x - 0.5)) * smoothstep(0.41, 0.50, abs(vUv.y - 0.5)) * 0.026 * smoothstep(0.28, 0.92, uWear);
-  float topRip = max(0.0, 1.0 - abs(vUv.x - 0.48) * 18.0) * smoothstep(0.40, 0.95, uWear) * 0.042 * step(0.86, vUv.y);
-  float notch = max(max(max(nx, ny) * 0.030 * uWear, topRip), cornerChip);
+  float topDent = max(0.0, 1.0 - abs(vUv.x - 0.36) * 22.0) * smoothstep(0.14, 0.90, uWear) * 0.017 * step(0.92, vUv.y);
+  float rightNick = max(0.0, 1.0 - abs(vUv.y - 0.50) * 32.0) * smoothstep(0.24, 0.95, uWear) * 0.013 * step(0.92, vUv.x);
+  float micro = pow(max(0.0, sin(vUv.y * 41.0 + uSeed) * cos(vUv.x * 37.0 + uSeed * 0.7)), 10.0) * 0.005 * uWear;
+  float notch = max(max(topDent, rightNick), micro);
   if (edge < notch) discard;
   gl_FragColor = vec4(uColor, 1.0);
 }
@@ -190,7 +253,9 @@ export function HologramCard({
   burning = false,
   charging = false,
   frozen = false,
+  stunned = false,
   webbed = false,
+  guarded = false,
   activeTurn = false,
   hitAt = -Infinity,
   ultAt = -Infinity,
@@ -216,7 +281,9 @@ export function HologramCard({
   burning?: boolean
   charging?: boolean
   frozen?: boolean
+  stunned?: boolean
   webbed?: boolean
+  guarded?: boolean
   activeTurn?: boolean
   hitAt?: number
   ultAt?: number
@@ -247,26 +314,25 @@ export function HologramCard({
   const panel = useMemo(() => cardFront(card, effectiveWear), [card, effectiveWear])
   const wearOverlay = useMemo(() => cardWearOverlay(wearBucket, seed), [wearBucket, seed])
   const frostOverlay = useMemo(() => cardFrostOverlay(seed), [seed])
-  const back = useMemo(() => cardBack(card), [card])
+  const back = useMemo(() => cardBack(card, wearBucket, seed), [card, wearBucket, seed])
   const edge = useMemo(
     () => new Color(card.tint).multiplyScalar(0.32).lerp(new Color('#1d1728'), 0.48),
     [card.tint],
   )
 
-  const [backgroundMap, portraitMap] = useTexture([
-    `${artPath}/bg-${card.background}.png`,
-    card.art.portrait,
-  ])
+  const backgroundMap = useSafeCardTexture(`${artPath}/bg-${card.background}.png`)
+  const portraitMap = useSafeCardTexture(card.art.portrait)
 
   const strikeId = useRef<string>(null)
   const scenery = useMemo(() => {
+    if (!backgroundMap) return null
     const texture = backgroundMap.clone()
     texture.colorSpace = SRGBColorSpace
     texture.repeat.set(imageWindow.width / landscapeWindow.width, imageWindow.height / landscapeWindow.height)
     texture.needsUpdate = true
     return texture
   }, [backgroundMap])
-  useEffect(() => () => scenery.dispose(), [scenery])
+  useEffect(() => () => scenery?.dispose(), [scenery])
 
   const frontMat = useMemo(
     () =>
@@ -286,6 +352,21 @@ export function HologramCard({
         },
       }),
     [panel, seed],
+  )
+
+  const backMat = useMemo(
+    () =>
+      new ShaderMaterial({
+        transparent: true,
+        vertexShader: wearFrontVertex,
+        fragmentShader: wearBackFragment,
+        uniforms: {
+          uMap: { value: back },
+          uWear: { value: effectiveWear },
+          uSeed: { value: seed * 17.3 },
+        },
+      }),
+    [back, seed],
   )
 
   const wearMat = useMemo(
@@ -320,9 +401,13 @@ export function HologramCard({
   )
 
   useEffect(() => () => frontMat.dispose(), [frontMat])
+  useEffect(() => () => backMat.dispose(), [backMat])
   useEffect(() => () => wearMat.dispose(), [wearMat])
   useEffect(() => () => edgeMat.dispose(), [edgeMat])
-  useEffect(() => () => { wearOverlay.dispose(); frostOverlay.dispose() }, [wearOverlay, frostOverlay])
+  useEffect(() => () => panel.dispose(), [panel])
+  useEffect(() => () => back.dispose(), [back])
+  useEffect(() => () => wearOverlay.dispose(), [wearOverlay])
+  useEffect(() => () => frostOverlay.dispose(), [frostOverlay])
 
   useLayoutEffect(() => {
     if (!hit || strikeId.current === hit.id) return
@@ -330,19 +415,6 @@ export function HologramCard({
     if (strikeClock) strikeClock.current = performance.now()
     onStrike?.(hit)
   }, [hit, strikeClock, onStrike])
-
-  useEffect(() => {
-    for (const texture of [backgroundMap, portraitMap]) {
-      texture.colorSpace = SRGBColorSpace
-      texture.anisotropy = 4
-      texture.needsUpdate = true
-    }
-  }, [backgroundMap, portraitMap])
-
-  useEffect(() => () => {
-    panel.dispose()
-    back.dispose()
-  }, [panel, back])
 
   useFrame(({ clock }, dt) => {
     if (!float.current || !face.current || !character.current) return
@@ -398,13 +470,14 @@ export function HologramCard({
     frontMat.uniforms.uFrozen.value = frozen ? 1.0 : 0.0
     frontMat.uniforms.uWebbed.value = webbed ? 1.0 : 0.0
     frontMat.uniforms.uTime.value = time
+    backMat.uniforms.uWear.value = effectiveWear
     wearMat.uniforms.uWear.value = effectiveWear
     edgeMat.uniforms.uWear.value = effectiveWear
 
     const yaw = float.current.rotation.y + face.current.rotation.y
     const viewX = Math.sin(yaw)
     const viewY = Math.sin(float.current.rotation.x + Math.PI / 2)
-    scenery.offset.set((1 - scenery.repeat.x) * (0.5 + 0.42 * viewX), (1 - scenery.repeat.y) * (0.5 + 0.42 * viewY))
+    scenery?.offset.set((1 - scenery.repeat.x) * (0.5 + 0.42 * viewX), (1 - scenery.repeat.y) * (0.5 + 0.42 * viewY))
     character.current.position.set(-viewX * 0.022, -viewY * 0.016, 0)
 
     if (card.grade !== 'regular' && !reducedMotion && !faceDown) {
@@ -434,6 +507,15 @@ export function HologramCard({
   const flameActive = !faceDown && !tearActive && !frozen && (burning || charging || ultReady || ultActive || fireActive)
   const flameIntensity = ultActive ? 1.15 : burning || charging || fireActive ? 1.05 : ultReady ? 0.85 : 0
 
+  const debuffs: { cls: string; text: string }[] = []
+  if (!tearActive && !faceDown) {
+    if (frozen) debuffs.push({ cls: 'frozen', text: '❄ JÄÄTYNYT' })
+    if (stunned) debuffs.push({ cls: 'stunned', text: '★ TAINNUTETTU' })
+    if (webbed) debuffs.push({ cls: 'webbed', text: '🕸 SEITISSÄ -40%' })
+    if (burning && !charging) debuffs.push({ cls: 'burning', text: '🔥 PALAA' })
+    if (guarded) debuffs.push({ cls: 'guarded', text: '🛡 KILPIMUURI' })
+  }
+
   return (
     <group ref={float} position={position} rotation={rotation} scale={scale}>
       <group ref={face}>
@@ -444,9 +526,9 @@ export function HologramCard({
           <mesh position-z={0.008} material={frontMat}>
             <planeGeometry args={[width - 0.034, height - 0.034, 16, 24]} />
           </mesh>
-          <ArtLayer map={scenery} depth={0.001} rect={imageWindow} />
+          {scenery && <ArtLayer map={scenery} depth={0.001} rect={imageWindow} />}
           <group ref={character}>
-            <ArtLayer map={portraitMap} depth={0.004} />
+            {portraitMap && <ArtLayer map={portraitMap} depth={0.004} />}
           </group>
           {wearBucket > 0.05 && (
             <mesh position-z={0.012} material={wearMat} renderOrder={18}>
@@ -459,11 +541,22 @@ export function HologramCard({
               <meshBasicMaterial map={frostOverlay} transparent depthWrite={false} toneMapped={false} />
             </mesh>
           )}
-          <mesh rotation-y={Math.PI} position-z={-0.017}>
-            <planeGeometry args={[width - 0.034, height - 0.034]} />
-            <meshBasicMaterial map={back} alphaTest={0.5} toneMapped={false} />
+          <mesh rotation-y={Math.PI} position-z={-0.017} material={backMat}>
+            <planeGeometry args={[width - 0.034, height - 0.034, 16, 24]} />
           </mesh>
         </group>
+
+        {debuffs.length > 0 && (
+          <Html center position={[0, 0.12, 0.08]} zIndexRange={[8, 4]} style={{ pointerEvents: 'none' }}>
+            <div className="card-debuff-stack">
+              {debuffs.map((d) => (
+                <span key={d.text} className={`card-debuff-pill ${d.cls}`}>
+                  {d.text}
+                </span>
+              ))}
+            </div>
+          </Html>
+        )}
 
         <CardFlames
           active={flameActive}

@@ -160,7 +160,7 @@ function Overlay() {
 
   function spawnLocalFx(spec: Omit<PatchFxSpec, 'id'>, ttlMs = 3000) {
     const id = `fx-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
-    setLocalLiveFx((cur) => [...cur.slice(-6), { ...spec, id }])
+    setLocalLiveFx((cur) => [...cur.slice(-10), { ...spec, id }])
     const t = window.setTimeout(() => {
       setLocalLiveFx((cur) => cur.filter((item) => item.id !== id))
     }, ttlMs)
@@ -454,22 +454,44 @@ function Overlay() {
     if (kind === 'frost_breath') {
       setLocalBossTargetX(actorPos[0])
       setLocalBossBreathAt(now)
+      const mouth = bossMouthPos(bossId)
+      const heroMid: [number, number, number] = [actorPos[0], actorPos[1] + 0.62, actorPos[2]]
       timers.current.push(
         window.setTimeout(() => {
           spawnLocalFx(
             {
               effect: 'ice/frost-breath',
-              palette: 'ice',
+              palette: 'own',
               size: 'large',
-              from: bossMouthPos(bossId),
-              to: [actorPos[0], actorPos[1] + 0.62, actorPos[2]],
+              from: mouth,
+              to: heroMid,
               beam: true,
               travelDuration: 1.55,
               loop: true,
             },
             1750,
           )
-        }, 220),
+          // Streaking ice lances bursting straight out of the dragon's open jaws toward the hero!
+          for (const [idx, delay] of [0, 240, 480].entries()) {
+            timers.current.push(
+              window.setTimeout(() => {
+                spawnLocalFx(
+                  {
+                    effect: 'ice/ice-lance',
+                    palette: 'own',
+                    size: 'medium',
+                    seed: 41 + idx * 13,
+                    from: mouth,
+                    to: [heroMid[0] + (idx - 1) * 0.16, heroMid[1], heroMid[2]],
+                    travelDuration: 0.46,
+                    loop: true,
+                  },
+                  620,
+                )
+              }, delay),
+            )
+          }
+        }, 200),
       )
       timers.current.push(
         window.setTimeout(() => {
@@ -579,23 +601,22 @@ function Overlay() {
             position: [actorPos[0], actorPos[1] + 1.52, actorPos[2]],
             isCounter: true,
           })
-          // Falling webs & venom shards from the sky across the hero line!
-          for (const [ri, rx] of [-1.05, 0, 1.05].entries()) {
+          // Sticky silver-white spiderwebs & silk strands raining down from the sky across the hero line!
+          for (const [ri, rx] of [-1.28, 0, 1.28].entries()) {
             spawnLocalFx(
               {
-                effect: 'ice/icicle-fall',
-                palette: 'ice',
+                effect: 'nature/web-rain',
+                palette: 'own',
                 size: 'large',
-                speed: 1.5,
-                seed: 10 + ri * 7,
-                position: [rx, 0.06, 0.72],
+                speed: 1.0,
+                seed: 10 + ri * 17,
+                position: [rx, 0.08, 0.72],
                 loop: false,
               },
               2200,
             )
           }
           spawnLocalFx({ effect: 'nature/root-snare', palette: 'ice', size: 'large', position: [0, 0.055, 0.72], groundPlane: true, loop: false }, 2000)
-          spawnLocalFx({ effect: 'nature/spore-burst', palette: 'poison', size: 'large', position: [0, 0.58, 0.72], loop: false }, 1800)
           timers.current.push(window.setTimeout(() => setLocalPopup(null), 2200))
         }, 460),
       )
@@ -1173,11 +1194,11 @@ function Overlay() {
         bossBreathAt = perfAt
         bossTargetX = aPos[0]
         if (idx >= 0) {
-          if (ageMs >= 220 && ageMs < 1780) {
+          if (ageMs >= 200 && ageMs < 1780) {
             liveFx.push({
               id: ev.id + '-breath',
               effect: 'ice/frost-breath',
-              palette: 'ice',
+              palette: 'own',
               size: 'large',
               from: bossMouthPos(round.bossId),
               to: [aPos[0], aPos[1] + 0.62, aPos[2]],
@@ -1185,6 +1206,18 @@ function Overlay() {
               travelDuration: 1.50,
               loop: true,
             })
+            if (ageMs < 950) {
+              liveFx.push({
+                id: ev.id + '-lance',
+                effect: 'ice/ice-lance',
+                palette: 'own',
+                size: 'medium',
+                from: bossMouthPos(round.bossId),
+                to: [aPos[0], aPos[1] + 0.62, aPos[2]],
+                travelDuration: 0.52,
+                loop: true,
+              })
+            }
           }
           if (ageMs >= 680 && ageMs < 2400) {
             liveFx.push({ id: ev.id + '-freeze', effect: 'ice/freeze', palette: 'ice', size: 'medium', position: [aPos[0], aPos[1] + 0.08, aPos[2]], loop: false })
@@ -1266,16 +1299,16 @@ function Overlay() {
         bossWebRainAt = perfAt
         bossTargetX = 0
         if (ageMs >= 460 && ageMs < 1150) cameraShakeAt = perfAt + 480
-        if (ageMs >= 420 && ageMs < 2250) {
-          for (const [ri, rx] of [-1.1, 0, 1.1].entries()) {
+        if (ageMs >= 380 && ageMs < 2250) {
+          for (const [ri, rx] of [-1.28, 0, 1.28].entries()) {
             liveFx.push({
               id: ev.id + '-rain-' + ri,
-              effect: 'ice/icicle-fall',
-              palette: 'ice',
+              effect: 'nature/web-rain',
+              palette: 'own',
               size: 'large',
-              speed: 1.5,
-              seed: 12 + ri * 9,
-              position: [rx, 0.06, 0.72],
+              speed: 1.0,
+              seed: 12 + ri * 19,
+              position: [rx, 0.08, 0.72],
               loop: false,
             })
           }

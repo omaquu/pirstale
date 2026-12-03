@@ -238,22 +238,22 @@ export function paintWearOverlay(
     ctx.lineCap = 'round'
     ctx.lineJoin = 'round'
 
-    // Subtle dark etched micro-groove
-    ctx.strokeStyle = `rgba(10, 7, 18, ${(baseVis * (0.28 + (1 - spec) * 0.24)).toFixed(3)})`
-    ctx.lineWidth = width
+    // Crisp dark etched micro-groove
+    ctx.strokeStyle = `rgba(8, 5, 16, ${Math.min(0.82, baseVis * (0.48 + (1 - spec) * 0.36)).toFixed(3)})`
+    ctx.lineWidth = width * 1.15
     ctx.beginPath()
-    ctx.moveTo(x0 + nx * 0.65, y0 + ny * 0.65)
-    ctx.quadraticCurveTo(midX + nx * 0.65, midY + ny * 0.65, x0 + dx + nx * 0.65, y0 + dy + ny * 0.65)
+    ctx.moveTo(x0 + nx * 0.9, y0 + ny * 0.9)
+    ctx.quadraticCurveTo(midX + nx * 0.9, midY + ny * 0.9, x0 + dx + nx * 0.9, y0 + dy + ny * 0.9)
     ctx.stroke()
 
-    // Specular light-catching micro-glint along the scratch ridge
-    const glintAlpha = baseVis * (0.14 + spec * 0.72)
+    // Specular light-catching micro-glint along the scratch ridge (clearly readable on tabletop & Korttipaja!)
+    const glintAlpha = Math.min(0.95, baseVis * (0.38 + spec * 0.78))
     const grad = ctx.createLinearGradient(x0, y0, x0 + dx, y0 + dy)
-    grad.addColorStop(0, `rgba(255, 250, 238, ${(glintAlpha * 0.22).toFixed(3)})`)
-    grad.addColorStop(0.5, `rgba(255, 252, 244, ${Math.min(0.82, glintAlpha).toFixed(3)})`)
-    grad.addColorStop(1, `rgba(232, 240, 255, ${(glintAlpha * 0.20).toFixed(3)})`)
+    grad.addColorStop(0, `rgba(255, 250, 238, ${(glintAlpha * 0.32).toFixed(3)})`)
+    grad.addColorStop(0.5, `rgba(255, 253, 246, ${glintAlpha.toFixed(3)})`)
+    grad.addColorStop(1, `rgba(232, 242, 255, ${(glintAlpha * 0.30).toFixed(3)})`)
     ctx.strokeStyle = grad
-    ctx.lineWidth = width * (0.85 + spec * 0.35)
+    ctx.lineWidth = width * (1.05 + spec * 0.45)
     ctx.beginPath()
     ctx.moveTo(x0, y0)
     ctx.quadraticCurveTo(midX, midY, x0 + dx, y0 + dy)
@@ -280,14 +280,14 @@ export function paintWearOverlay(
     return [18 + rand() * 476, 434 + rand() * 270]
   }
 
-  // Small delicate reflective micro-scratches (12–42px long, thin hairlines that glint as light angle changes)
-  const scratchCount = Math.round(4 + w * 18)
+  // Small delicate reflective micro-scratches (16–52px long, crisp hairlines outside hero portrait!)
+  const scratchCount = Math.round(8 + w * 22)
   for (let i = 0; i < scratchCount; i++) {
     const [sx, sy] = pickFramePoint()
     const theta = rand() * Math.PI
-    const len = 12 + rand() * (18 + w * 14)
-    const width = 0.65 + rand() * 0.42
-    const vis = 0.34 + w * 0.42
+    const len = 16 + rand() * (22 + w * 18)
+    const width = 1.15 + rand() * 0.72
+    const vis = 0.56 + w * 0.40
     microScratch(sx, sy, theta, len, width, vis)
   }
 

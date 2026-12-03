@@ -80,7 +80,7 @@ export function skillLabelFor(
     if (element === 'lightning') return '⚡ SALAMAPALLO'
     return '🔮 VARJOLOITSU'
   }
-  return '✨ LOITSU-ISKU'
+  return '👊 PERUSLYÖNTI'
 }
 
 export function attackEffectFor(weapon: string | null | undefined, element?: string): {
@@ -102,7 +102,8 @@ export function attackEffectFor(weapon: string | null | undefined, element?: str
     if (element === 'lightning') return { effect: 'lightning/ball-lightning', palette: 'lightning', travel: true, size: 'medium' }
     return { effect: 'arcane/arcane-orb', palette: paletteForElement(element), travel: true, size: 'medium' }
   }
-  return { effect: 'projectiles/magic-missile', palette: paletteForElement(element), travel: true, size: 'medium' }
+  // Unarmed hero: close-range basic melee strike (no spells!)
+  return { effect: 'melee/slash', palette: 'own', travel: false, size: 'small' }
 }
 
 export function ultimateEffectFor(element?: string, nova?: boolean): {

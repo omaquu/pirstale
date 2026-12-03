@@ -27,12 +27,14 @@ export function HeroCard({
   card,
   deltas,
   attached = [],
+  slotCards = [null, null, null, null, null, null],
   fusion,
   target,
 }: {
   card: Card
   deltas?: CardStatDeltas
   attached?: AttachedCardItem[]
+  slotCards?: (AttachedCardItem | null)[]
   fusion: number
   target: RefObject<HTMLDivElement | null>
 }) {
@@ -40,10 +42,12 @@ export function HeroCard({
   const backPanel = useRef<HTMLCanvasElement>(null)
   const wearPanel = useRef<HTMLCanvasElement>(null)
   const lastAngle = useRef(0)
-  const [peeking, setPeeking] = useState(false)
-  const [pinned, setPinned] = useState(false)
+  const [hoveredSlot, setHoveredSlot] = useState<number | null>(null)
+  const [hoveredStackItem, setHoveredStackItem] = useState<AttachedCardItem | null>(null)
   const [showBack, setShowBack] = useState(false)
-  const showStack = peeking || pinned
+  const activePreviewItem =
+    hoveredStackItem ?? (hoveredSlot !== null ? slotCards[hoveredSlot] ?? null : null)
+  const hoveredSlotLocked = hoveredSlot !== null && hoveredSlot > (card.maxGearSlots ?? 5)
   const usedWear = (maxUses - card.condition.uses) / maxUses
   const hpWear = 1 - card.condition.hp / Math.max(1, card.condition.maximum)
   const cardWear =
@@ -117,80 +121,94 @@ export function HeroCard({
   }
   return (
     <div
-      className={`card-stage${attached.length > 0 ? ' has-stack' : ''}${showStack ? ' stack-peeking' : ''}`}
+      className={`card-stage${attached.length > 0 ? ' has-stack' : ''}${hoveredStackItem ? ' stack-peeking' : ''}`}
       ref={target}
       onPointerMove={tilt}
       onPointerCancel={rest}
       onPointerLeave={() => {
         rest()
-        setPeeking(false)
+        setHoveredSlot(null)
+        setHoveredStackItem(null)
       }}
       onPointerUp={(e) => { if (e.pointerType === 'touch') rest() }}
     >
-      {/* Attached Equipment & Weapon Card Stack peeking behind HeroCard ("Korttipino") */}
+      {/* Attached Equipment & Weapon Cards fanning realistically behind HeroCard */}
       {attached.length > 0 && (
         <div
           className="card-stack-behind"
-          role="button"
-          tabIndex={0}
-          aria-expanded={showStack}
-          aria-label={`Kiinnitetyt kortit (${attached.length}) — vie hiiri päälle vilkaisemaan`}
-          onPointerEnter={() => setPeeking(true)}
-          onMouseEnter={() => setPeeking(true)}
-          onClick={() => setPinned((v) => !v)}
-          onFocus={() => setPeeking(true)}
-          onBlur={() => setPeeking(false)}
+          aria-label={`Kiinnitetyt kortit (${attached.length})`}
         >
           {attached.map((item, idx) => (
-            <span
+            <button
               key={item.id}
-              className="stack-slice"
+              type="button"
+              className={`stack-slice${hoveredStackItem?.id === item.id ? ' active' : ''}`}
               data-grade={item.grade}
               style={{
                 '--slice-i': idx,
                 '--slice-col': item.color,
                 '--stock': stockBackground(item.grade, 0, item.tierLabel.toLowerCase()),
               } as CSSProperties}
-              aria-hidden="true"
+              aria-label={`${item.label} (${item.slotLabel})`}
+              onPointerEnter={() => {
+                setHoveredSlot(null)
+                setHoveredStackItem(item)
+              }}
+              onPointerLeave={() => setHoveredStackItem((cur) => (cur?.id === item.id ? null : cur))}
+              onFocus={() => setHoveredStackItem(item)}
+              onBlur={() => setHoveredStackItem((cur) => (cur?.id === item.id ? null : cur))}
             >
+              <span className="stack-slice-header">{item.slotLabel}</span>
               <span className="stack-slice-inner">
                 <img src={`${artPath}/collectibles/${item.image}.png`} alt="" draggable={false} />
               </span>
-            </span>
+              <span className="stack-slice-footer">{item.label}</span>
+            </button>
           ))}
-          <span className="stack-count-badge" title="Vie hiiri pinoon nähdäksesi kiinnitetyt kortit">
-            +{attached.length}
-          </span>
         </div>
       )}
-      {attached.length > 0 && showStack && (
-        <div
-          className="card-stack-popover"
-          role="tooltip"
-          onPointerEnter={() => setPeeking(true)}
-          onMouseEnter={() => setPeeking(true)}
-          onPointerLeave={() => setPeeking(false)}
-        >
-          <div className="stack-pop-head">
-            <strong>Kiinnitetty korttipino ({attached.length})</strong>
-          </div>
-          <ul className="stack-pop-list">
-            {attached.map((item) => (
-              <li key={item.id} style={{ '--slice-col': item.color } as CSSProperties}>
-                <img src={`${artPath}/collectibles/${item.image}.png`} alt="" />
-                <div>
-                  <b>{item.label}</b>
-                  <span>
-                    {item.slotLabel} · <em style={{ color: item.color }}>{item.tierLabel}</em>
-                  </span>
-                  <small>{item.summary}</small>
-                  {item.lore && <p className="stack-pop-lore">{item.lore}</p>}
-                </div>
-              </li>
-            ))}
-          </ul>
+
+      {/* Single-Card Tooltip shown when hovering one of the 6 top-right squares OR one card in the back stack */}
+      {(activePreviewItem || hoveredSlot !== null) && (
+        <div className="single-slot-popover" role="tooltip">
+          {activePreviewItem ? (
+            <div
+              className="single-card-preview"
+              data-grade={activePreviewItem.grade}
+              style={{
+                '--slice-col': activePreviewItem.color,
+                '--stock': stockBackground(activePreviewItem.grade, 0, activePreviewItem.tierLabel.toLowerCase()),
+              } as CSSProperties}
+            >
+              <div className="scp-top">
+                <span>{activePreviewItem.slotLabel}</span>
+                <em style={{ color: activePreviewItem.color }}>{activePreviewItem.tierLabel}</em>
+              </div>
+              <strong className="scp-name">{activePreviewItem.label}</strong>
+              <div className="scp-art">
+                <img src={`${artPath}/collectibles/${activePreviewItem.image}.png`} alt="" />
+              </div>
+              <div className="scp-stats">{activePreviewItem.summary}</div>
+              {activePreviewItem.lore && <p className="scp-lore">{activePreviewItem.lore}</p>}
+            </div>
+          ) : hoveredSlotLocked ? (
+            <div className="single-slot-empty locked">
+              <strong>Lukittu korttipaikka</strong>
+              <span>Vaatii harvinaisemman hahmokortin (Common: 1 ase + 1 varuste).</span>
+            </div>
+          ) : (
+            <div className="single-slot-empty">
+              <strong>{hoveredSlot === 0 ? 'Asepaikka · Tyhjä' : `Varustepaikka ${hoveredSlot} · Tyhjä`}</strong>
+              <span>
+                {hoveredSlot === 0
+                  ? 'Ei asekorttia — hahmo käyttää peruslyöntiä.'
+                  : 'Kiinnitä varustekortti varastosta.'}
+              </span>
+            </div>
+          )}
         </div>
       )}
+
       <div className="hero-face-3d" data-worn={cardWear > 0.04 ? '1' : undefined} style={{ '--wear': cardWear.toFixed(3) } as CSSProperties}>
         {cardWear > 0.04 && <span className="hero-curl-shadow" aria-hidden="true" />}
         <div
@@ -216,6 +234,44 @@ export function HeroCard({
               </div>
               <canvas className="printed-frame" ref={panel} width={faceSize.width} height={faceSize.height} aria-hidden="true" />
               <canvas className="printed-wear" ref={wearPanel} width={faceSize.width} height={faceSize.height} aria-hidden="true" />
+              {/* 6 Interactive hover hitboxes aligned directly over the 6 top-right slot squares */}
+              <div className="slot-square-hotspots" aria-label="Kiinnitetyt korttipaikat">
+                {[0, 1, 2, 3, 4, 5].map((idx) => {
+                  const locked = idx > (card.maxGearSlots ?? 5)
+                  const item = slotCards[idx] ?? null
+                  const leftPct = ((328 + idx * 24) / faceSize.width) * 100
+                  const topPct = (33 / faceSize.height) * 100
+                  const wPct = (23 / faceSize.width) * 100
+                  const hPct = (23 / faceSize.height) * 100
+                  return (
+                    <button
+                      key={idx}
+                      type="button"
+                      className={`slot-hotspot${hoveredSlot === idx ? ' active' : ''}${locked ? ' locked' : ''}`}
+                      style={{ left: `${leftPct}%`, top: `${topPct}%`, width: `${wPct}%`, height: `${hPct}%` }}
+                      aria-label={
+                        item
+                          ? `${item.slotLabel}: ${item.label}`
+                          : locked
+                            ? 'Lukittu paikka'
+                            : idx === 0
+                              ? 'Tyhjä asepaikka'
+                              : `Tyhjä varustepaikka ${idx}`
+                      }
+                      onPointerEnter={() => {
+                        setHoveredStackItem(null)
+                        setHoveredSlot(idx)
+                      }}
+                      onPointerLeave={() => setHoveredSlot((cur) => (cur === idx ? null : cur))}
+                      onFocus={() => {
+                        setHoveredStackItem(null)
+                        setHoveredSlot(idx)
+                      }}
+                      onBlur={() => setHoveredSlot((cur) => (cur === idx ? null : cur))}
+                    />
+                  )
+                })}
+              </div>
             </>
           )}
           {card.grade === 'legendary' && !showBack && <span className="legendary-gold-sheen" aria-hidden="true" />}

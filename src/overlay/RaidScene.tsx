@@ -50,6 +50,7 @@ export type TableCardSlot = {
   fireAt?: number
   destroyAt?: number
   cheerAt?: number
+  lootWon?: 'equipment' | 'hero' | null
   seed: number
 }
 
@@ -273,6 +274,7 @@ export function RaidScene({
       guardAt: slot.guardAt,
       ultAt: slot.ultAt,
       cheerAt: slot.cheerAt,
+      lootWon: slot.lootWon,
     }
   })
 
@@ -306,7 +308,7 @@ export function RaidScene({
 
   return (
     <Canvas
-      shadows="percentage"
+      shadows="soft"
       dpr={[1, 1.25]}
       gl={{ alpha: true, premultipliedAlpha: true, antialias: false, powerPreference: 'high-performance' }}
       onCreated={({ gl }) => {
@@ -447,8 +449,8 @@ export function RaidScene({
                             : ''
               }`}
             >
-              {slot.frozen ? '❄ ' : slot.stunned ? '★ ' : slot.poisoned ? '☠ ' : slot.burning ? '🔥 ' : slot.webbed ? '🕸 ' : isTank ? '🛡 ' : ''}
-              {slot.card.player || slot.card.name}
+              {slot.frozen ? '❄ ' : slot.stunned ? '★ ' : slot.poisoned ? '☠ ' : slot.burning ? '🔥 ' : slot.webbed ? '🕸 ' : slot.lootWon ? '🎁 ' : isTank ? '🛡 ' : ''}
+              {slot.card.player || 'Katsoja'}
             </div>
           </Html>
         )

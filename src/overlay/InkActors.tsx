@@ -79,6 +79,7 @@ export type ActorSlot = {
   guardAt?: number
   ultAt?: number
   cheerAt?: number
+  lootWon?: 'equipment' | 'hero' | null
 }
 
 const HERO_HAIR_COLORS: Record<string, string> = {
@@ -599,7 +600,7 @@ const HERO_LIGHT_PRESETS: Record<string, { key: string; amb: string; rim: string
   ember: { key: '#ffeedc', amb: '#8c6e68', rim: '#ff7c24' },
   angler: { key: '#dff8ff', amb: '#688ea8', rim: '#38f0ff' },
   wasp: { key: '#fff7d8', amb: '#8e8462', rim: '#ffe044' },
-  studio: { key: '#fff6f0', amb: '#8e86a4', rim: '#c49eff' },
+  studio: { key: '#ffffff', amb: '#b8b2cc', rim: '#e4ccff' },
 }
 
 type Part = keyof typeof manifest
@@ -1005,10 +1006,12 @@ function PlayerSplatActor({
       }
     }
     const guardBrace = guardAge >= 0 && guardAge < 1.35 ? Math.sin((guardAge / 1.35) * Math.PI) : 0
-    const cheering = (ultAge >= 0 && ultAge < 2.0) || (cheerAge >= 0 && cheerAge < 2.4)
+    const dancing = Boolean(slot.lootWon) && !slot.fallen
+    const cheering = dancing || (ultAge >= 0 && ultAge < 2.0) || (cheerAge >= 0 && cheerAge < 2.4)
+    const danceStyle = index % 4
     const keyed = pose(
       cheering ? 'victory' : 'attack',
-      cheering ? Math.min(ultAge, cheerAge) % 1 : attackAge >= 0 && attackAge < 1.45 ? Math.min(1, attackAge / 1.35) : 0,
+      cheering ? (dancing ? (t * 1.15) % 1 : Math.min(ultAge, cheerAge) % 1) : attackAge >= 0 && attackAge < 1.45 ? Math.min(1, attackAge / 1.35) : 0,
     )
 
     const [bx, by, bz] = slot.position
@@ -1051,18 +1054,53 @@ function PlayerSplatActor({
       const chargeRaise = slot.charging ? 0.85 + Math.sin(t * 14) * 0.08 : 0
       const stunWobble = slot.stunned ? Math.sin(t * 7.5) * 0.11 : 0
       const webSlow = slot.webbed ? 0.55 : 1.0
+      // 4 distinct celebratory victory dance choreographies when a hero wins a loot pack from the Treasure Chest!
+      let danceX = 0
+      let danceY = 0
+      let danceYaw = 0
+      let danceRoll = 0
+      let danceArm = 0
+      if (dancing) {
+        if (danceStyle === 0) {
+          // Style 0: Happy hip-sway + double-bounce + arm wave
+          danceX = Math.sin(t * 5.2) * 0.08
+          danceY = Math.abs(Math.sin(t * 5.2)) * 0.14
+          danceRoll = Math.sin(t * 5.2) * 0.16
+          danceArm = -0.75 + Math.sin(t * 10.4) * 0.45
+        } else if (danceStyle === 1) {
+          // Style 1: Joyful spin-twirl + hop!
+          danceYaw = t * 3.8
+          danceY = Math.abs(Math.sin(t * 6.4)) * 0.19
+          danceRoll = Math.sin(t * 3.2) * 0.10
+          danceArm = -0.95 + Math.cos(t * 6.4) * 0.30
+        } else if (danceStyle === 2) {
+          // Style 2: Rhythmic side-step groove + shoulder bob!
+          danceX = Math.sin(t * 4.4) * 0.14
+          danceY = Math.abs(Math.sin(t * 8.8)) * 0.09
+          danceYaw = Math.cos(t * 4.4) * 0.36
+          danceRoll = Math.sin(t * 4.4) * 0.14
+          danceArm = -0.55 + Math.sin(t * 8.8) * 0.55
+        } else {
+          // Style 3: Celebratory fist-pump double-jump!
+          const hop = Math.max(0, Math.sin(t * 7.2))
+          danceY = hop * hop * 0.24
+          danceRoll = Math.sin(t * 3.6) * 0.12
+          danceYaw = Math.sin(t * 3.6) * 0.24
+          danceArm = -1.25 * hop - 0.35
+        }
+      }
       root.current.scale.set(s * keyed.sx, s * keyed.sy, s * keyed.sx)
       root.current.position.set(
-        bx + (hurtAge < 0.45 ? Math.sin(hurtAge * 42) * 0.05 : 0),
-        by + 0.012 * Math.sin(t * 2.1 * webSlow) - keyed.y * 0.003 + (slot.charging ? 0.025 : 0),
+        bx + danceX + (hurtAge < 0.45 ? Math.sin(hurtAge * 42) * 0.05 : 0),
+        by + danceY + 0.012 * Math.sin(t * 2.1 * webSlow) - keyed.y * 0.003 + (slot.charging ? 0.025 : 0),
         bz - keyed.x * 0.006 + heroLungeZ - guardBrace * 0.18,
       )
       root.current.rotation.set(
         basePitch + heroWindPitch + guardBrace * 0.14,
-        slot.spin ? baseYaw + Math.sin(t * 0.7) * 0.42 : baseYaw,
-        0.010 * Math.sin(t * 1.6) + (keyed.r * Math.PI) / 180 + stunWobble,
+        slot.spin ? baseYaw + Math.sin(t * 0.7) * 0.42 : baseYaw + danceYaw,
+        0.010 * Math.sin(t * 1.6) + (keyed.r * Math.PI) / 180 + stunWobble + danceRoll,
       )
-      hand.current.rotation.set(-0.28 + heroArmSwing - (cheering ? 0.52 : 0) - chargeRaise - guardBrace * 0.45, 0, 0)
+      hand.current.rotation.set(-0.28 + heroArmSwing + danceArm - (cheering && !dancing ? 0.52 : 0) - chargeRaise - guardBrace * 0.45, 0, 0)
     } else {
       root.current.scale.setScalar(s)
       root.current.position.set(bx, by, bz)
@@ -1995,10 +2033,12 @@ export function InkActors({
     )
 
     const prevTarget = gl.getRenderTarget()
+    const prevShadow = gl.shadowMap.enabled
     gl.getClearColor(prevClear)
     const prevAlpha = gl.getClearAlpha()
     const prevAutoClear = gl.autoClear
 
+    gl.shadowMap.enabled = false
     gl.autoClear = true
     gl.setClearColor(0x000000, 0)
 
@@ -2015,6 +2055,7 @@ export function InkActors({
     gl.setRenderTarget(prevTarget)
     gl.setClearColor(prevClear, prevAlpha)
     gl.autoClear = prevAutoClear
+    gl.shadowMap.enabled = prevShadow
   }, 0)
 
   return (
@@ -2046,14 +2087,50 @@ export function InkActors({
         offscreenScene,
       )}
       {actors.map((slot) => (
-        <CastShadowBlob
-          key={`shadow-${slot.id}`}
-          position={slot.position}
-          radiusX={(slot.fallen || slot.knockedDown ? 0.92 : 0.62) * slot.scale}
-          radiusZ={(slot.fallen || slot.knockedDown ? 0.95 : 0.58) * slot.scale}
-          heightFactor={slot.fallen || slot.knockedDown ? 0.25 : 0.95 * slot.scale}
-          opacity={slot.fallen ? 0.58 : 0.78}
-        />
+        <group key={`shadow-${slot.id}`}>
+          <CastShadowBlob
+            position={slot.position}
+            radiusX={(slot.fallen || slot.knockedDown ? 0.92 : 0.62) * slot.scale}
+            radiusZ={(slot.fallen || slot.knockedDown ? 0.95 : 0.58) * slot.scale}
+            heightFactor={slot.fallen || slot.knockedDown ? 0.25 : 0.95 * slot.scale}
+            opacity={slot.fallen ? 0.58 : 0.78}
+          />
+          {slot.lootWon && !slot.fallen && (
+            <group position={[slot.position[0], 0.032, slot.position[2]]}>
+              {/* Radiant glowing loot-winner halo & rising light pillar beneath the dancing hero's feet! */}
+              <mesh rotation-x={-Math.PI / 2} renderOrder={7}>
+                <ringGeometry args={[0.24, 0.46, 20]} />
+                <meshBasicMaterial
+                  color={slot.lootWon === 'hero' ? '#5ef6ff' : '#ffd85c'}
+                  transparent
+                  opacity={0.85}
+                  toneMapped={false}
+                  depthWrite={false}
+                />
+              </mesh>
+              <mesh rotation-x={-Math.PI / 2} renderOrder={7}>
+                <circleGeometry args={[0.38, 20]} />
+                <meshBasicMaterial
+                  color={slot.lootWon === 'hero' ? '#3ae8ff' : '#ffaa28'}
+                  transparent
+                  opacity={0.34}
+                  toneMapped={false}
+                  depthWrite={false}
+                />
+              </mesh>
+              <mesh position-y={0.68} renderOrder={8}>
+                <cylinderGeometry args={[0.22, 0.36, 1.36, 16, 1, true]} />
+                <meshBasicMaterial
+                  color={slot.lootWon === 'hero' ? '#68f8ff' : '#ffe06e'}
+                  transparent
+                  opacity={0.22}
+                  toneMapped={false}
+                  depthWrite={false}
+                />
+              </mesh>
+            </group>
+          )}
+        </group>
       ))}
       {showBoss && (
         <CastShadowBlob

@@ -204,6 +204,7 @@ function Overlay() {
   const [localFallen, setLocalFallen] = useState(false)
   const [localPopup, setLocalPopup] = useState<DamagePopup | null>(null)
   const [landedCheers, setLandedCheers] = useState<Record<string, number>>({})
+  const [landedLoot, setLandedLoot] = useState<Record<string, 'equipment' | 'hero'>>({})
   const [lootPopups, setLootPopups] = useState<DamagePopup[]>([])
   const [reportDismissedId, setReportDismissedId] = useState<string | null>(null)
   const chestOpenRef = useRef<{ key: string; perfAt: number }>({ key: '', perfAt: -Infinity })
@@ -437,6 +438,7 @@ function Overlay() {
       const count = kind === 'raid10' ? 10 : 5
       setReportDismissedId(null)
       setLandedCheers({})
+      setLandedLoot({})
       setLootPopups([])
       workshopFetch('?demoRaid=1', {
         method: 'POST',
@@ -452,6 +454,7 @@ function Overlay() {
     if (kind === 'chest_demo') {
       setReportDismissedId(null)
       setLandedCheers({})
+      setLandedLoot({})
       setLootPopups([])
       workshopFetch('?admin=1', {
         method: 'POST',
@@ -1098,6 +1101,7 @@ function Overlay() {
       setLocalDestroyAt(-Infinity)
       setLocalPopup(null)
       setLandedCheers({})
+      setLandedLoot({})
       setLootPopups([])
       setReportDismissedId(null)
       setLocalBossHitAt(-Infinity)
@@ -2018,6 +2022,7 @@ function Overlay() {
         fireAt: st.fireAt,
         destroyAt: st.destroyAt,
         cheerAt: Math.max(st.cheerAt, landedCheer),
+        lootWon: landedLoot[slot.id] ?? null,
         seed: st.seed + idx * 0.41,
       }
     })
@@ -2049,7 +2054,7 @@ function Overlay() {
       liveFx: liveFx.slice(-10),
       popups: [...popups, ...lootPopups],
     }
-  }, [round, roundClock, landedCheers, lootPopups])
+  }, [round, roundClock, landedCheers, landedLoot, lootPopups])
 
   const chestOpenAt = useMemo(() => {
     if (!round || round.phase !== 'REWARD' || round.winner !== 'party') return -Infinity
@@ -2067,6 +2072,7 @@ function Overlay() {
     (drop: ChestDrop) => {
       const nowPerf = performance.now()
       setLandedCheers((cur) => ({ ...cur, [drop.slotId]: nowPerf }))
+      setLandedLoot((cur) => ({ ...cur, [drop.slotId]: drop.kind === 'hero' ? 'hero' : cur[drop.slotId] ?? 'equipment' }))
       const slots = round?.slots ?? []
       const idx = slots.findIndex((s) => s.id === drop.slotId)
       const aPos = idx >= 0 ? actorTransform(idx, slots.length).position : ([0, 0.03, 0.74] as [number, number, number])
@@ -2099,7 +2105,12 @@ function Overlay() {
     [round?.slots],
   )
 
-  const localBossHp = trial?.kind === 'shatter' && performance.now() - localBossShatterAt < 3000 ? 0 : table?.hit?.health ?? practiceMaxHealth
+  const localBossHp =
+    trial?.kind === 'shatter' && performance.now() - localBossShatterAt < 3000
+      ? 0
+      : (table?.hit?.health ?? 0) > 0
+        ? table!.hit!.health
+        : practiceMaxHealth
   const localSlots: TableCardSlot[] = useMemo(() => {
     const condUlt = table?.condition?.ult ?? localUlt
     const effWear = Math.max(wear, 1 - card.condition.hp / Math.max(1, card.condition.maximum))

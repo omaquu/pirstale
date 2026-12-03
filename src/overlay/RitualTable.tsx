@@ -8,15 +8,20 @@ import { drawTexture, tableInlay } from './textures'
 
 const tablePixelVertex = /* glsl */ `
 varying vec2 vUv;
+varying vec3 vWorldPos;
 void main() {
   vUv = uv;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  vec4 wp = modelMatrix * vec4(position, 1.0);
+  vWorldPos = wp.xyz;
+  gl_Position = projectionMatrix * viewMatrix * wp;
 }
 `
 
 const tablePixelFragment = /* glsl */ `
 uniform sampler2D uMap;
 uniform vec3 uTint;
+uniform vec3 uLampColor;
+uniform float uIsCloth;
 uniform float uPixelate;
 uniform float uPixelSteps;
 uniform float uDither;
@@ -24,6 +29,13 @@ uniform float uDitherAmt;
 uniform float uOpacity;
 uniform float uBrightness;
 varying vec2 vUv;
+varying vec3 vWorldPos;
+
+float hash21(vec2 p) {
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
 
 float bayer4(vec2 p) {
   int x = int(mod(p.x, 4.0));
@@ -53,12 +65,29 @@ void main() {
     : vUv;
   vec4 tex = texture2D(uMap, uv);
   if (tex.a < 0.01) discard;
-  vec3 col = tex.rgb * uTint * uBrightness;
+  vec3 col = tex.rgb * uTint;
+
+  if (uIsCloth > 0.5) {
+    // Tactile matte woven billiard baize cloth (crisscross diagonal twill + wool felt nap, ZERO specular gloss!)
+    vec2 clothCoord = uPixelate > 0.5 ? floor(vUv * uPixelSteps) : vWorldPos.xz * 26.0;
+    float twillA = sin((clothCoord.x + clothCoord.y) * 3.14159);
+    float twillB = sin((clothCoord.x - clothCoord.y) * 3.14159);
+    float weave = (twillA * 0.55 + twillB * 0.45) * 0.065;
+    float woolGrain = (hash21(floor(clothCoord * 1.6)) - 0.5) * 0.095;
+    // Matte felt cushion edge darkening + warm diffuse pools from the 2 flanking lanterns
+    float distL = length(vWorldPos.xz - vec2(-3.12, -0.78));
+    float distR = length(vWorldPos.xz - vec2(3.12, -0.78));
+    float lampPool = (1.0 / (1.0 + distL * distL * 0.34)) + (1.0 / (1.0 + distR * distR * 0.34));
+    col = col * (0.88 + weave + woolGrain) + uLampColor * lampPool * 0.16;
+  }
+
+  col *= uBrightness;
+
   if (uDither > 0.5) {
     vec2 cell = uPixelate > 0.5 ? floor(vUv * uPixelSteps) : floor(gl_FragCoord.xy / 2.0);
     float b = bayer4(cell) - 0.5;
-    float levels = mix(24.0, 10.0, clamp(uDitherAmt, 0.0, 1.0));
-    col = floor(col * levels + b * (0.65 + uDitherAmt * 0.9) + 0.5) / levels;
+    float levels = mix(18.0, 8.0, clamp(uDitherAmt, 0.0, 1.0));
+    col = floor(col * levels + b * (0.75 + uDitherAmt * 0.95) + 0.5) / levels;
   }
   gl_FragColor = vec4(col, tex.a * uOpacity);
   #include <colorspace_fragment>
@@ -143,7 +172,7 @@ function TableBand({
   return (
     <mesh position-y={y} scale={[tableWidth, 1, tableLength]}>
       <cylinderGeometry args={[upper, lower, thickness, tableSegments]} />
-      <meshStandardMaterial color={color} metalness={0.38} roughness={0.58} />
+      <meshStandardMaterial color={color} metalness={0.05} roughness={0.94} />
     </mesh>
   )
 }
@@ -469,6 +498,7 @@ export function RitualTable({
   const theme = themes[bossId] ?? themes.warden
   const inlay = useMemo(() => tableInlay(bossId), [bossId])
   const top = useMemo(() => drawBilliardFeltTexture(bossId), [bossId])
+  const lampColor = bossId === 'spider' || bossId === 'angler' ? '#9e72ff' : '#ff9c3e'
   const feltMat = useMemo(
     () =>
       new ShaderMaterial({
@@ -477,15 +507,17 @@ export function RitualTable({
         uniforms: {
           uMap: { value: top },
           uTint: { value: new Color(theme.topTint) },
+          uLampColor: { value: new Color(lampColor) },
+          uIsCloth: { value: 1.0 },
           uPixelate: { value: 0 },
-          uPixelSteps: { value: 180 },
+          uPixelSteps: { value: 110 },
           uDither: { value: 0 },
-          uDitherAmt: { value: 0.2 },
+          uDitherAmt: { value: 0.25 },
           uOpacity: { value: 1.0 },
           uBrightness: { value: 1.0 },
         },
       }),
-    [top, theme.topTint],
+    [top, theme.topTint, lampColor],
   )
   const inlayMat = useMemo(
     () =>
@@ -497,10 +529,12 @@ export function RitualTable({
         uniforms: {
           uMap: { value: inlay },
           uTint: { value: new Color('#ffffff') },
+          uLampColor: { value: new Color('#000000') },
+          uIsCloth: { value: 0.0 },
           uPixelate: { value: 0 },
-          uPixelSteps: { value: 160 },
+          uPixelSteps: { value: 110 },
           uDither: { value: 0 },
-          uDitherAmt: { value: 0.2 },
+          uDitherAmt: { value: 0.25 },
           uOpacity: { value: 0.84 },
           uBrightness: { value: 1.0 },
         },
@@ -510,16 +544,17 @@ export function RitualTable({
 
   useFrame(() => {
     const cfg = getDevRenderSettings()
-    const steps = Math.max(48, Math.round(320 / Math.max(1, cfg.pixelSize)))
+    // Chunky, clearly visible pixelation across the entire billiard cloth surface + rune inlay!
+    const steps = Math.max(36, Math.round(180 / Math.max(1, cfg.pixelSize)))
     feltMat.uniforms.uPixelate.value = cfg.tablePixelate ? 1.0 : 0.0
     feltMat.uniforms.uPixelSteps.value = steps
     feltMat.uniforms.uDither.value = cfg.tableDither ? 1.0 : 0.0
-    feltMat.uniforms.uDitherAmt.value = Math.max(0.18, cfg.dither)
-    feltMat.uniforms.uBrightness.value = 0.86 * cfg.brightness
+    feltMat.uniforms.uDitherAmt.value = Math.max(0.28, cfg.dither)
+    feltMat.uniforms.uBrightness.value = 0.88 * cfg.brightness
     inlayMat.uniforms.uPixelate.value = cfg.tablePixelate ? 1.0 : 0.0
-    inlayMat.uniforms.uPixelSteps.value = Math.round(steps * 0.9)
+    inlayMat.uniforms.uPixelSteps.value = Math.round(steps * 0.92)
     inlayMat.uniforms.uDither.value = cfg.tableDither ? 1.0 : 0.0
-    inlayMat.uniforms.uDitherAmt.value = Math.max(0.18, cfg.dither)
+    inlayMat.uniforms.uDitherAmt.value = Math.max(0.28, cfg.dither)
     inlayMat.uniforms.uBrightness.value = cfg.brightness
   })
 

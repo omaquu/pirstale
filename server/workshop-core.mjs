@@ -4,7 +4,9 @@ import {
   cardStats,
   collection,
   conditionOf,
+  enforceDraftLimits,
   freshCondition,
+  hasUltimateForTier,
   maxUses,
   practiceMaxHealth,
   rarity,
@@ -352,15 +354,18 @@ export function resolveBattle(round) {
   const timeline = []
   const sim = round.slots.map((slot) => {
     const stats = cardStats(slot.draft)
+    const hero = slot.draft.hero ?? starterHero
+    const canUlt = hasUltimateForTier(hero.tier)
     return {
       slot,
       stats,
-      hero: slot.draft.hero ?? starterHero,
+      hero,
+      canUlt,
       hp: slot.startHp,
       maxHp: slot.maxHp,
       shieldHp: stats.startShield ?? 0,
       shieldProviderId: (stats.startShield ?? 0) > 0 ? slot.id : null,
-      ult: slot.startUlt,
+      ult: canUlt ? slot.startUlt : 0,
       hits: slot.condition.spent ?? 0,
       frozen: false,
       stunned: false,
@@ -393,6 +398,12 @@ export function resolveBattle(round) {
 
   const byId = new Map(sim.map((s) => [s.slot.id, s]))
   const labelOf = (a) => a.slot.draft.player || a.hero.name || 'Sankari'
+  const addUlt = (t, amt) => {
+    if (!t.canUlt) return 0
+    const before = t.ult
+    t.ult = Math.min(ultMax, t.ult + amt)
+    return t.ult - before
+  }
 
   const elementMod = (element) => {
     if (boss.resistances.includes(element)) return { mult: 0.6, resisted: true, weakHit: false }
@@ -570,7 +581,7 @@ export function resolveBattle(round) {
         continue
       }
 
-      const useUlt = actor.ult >= ultMax
+      const useUlt = actor.canUlt && actor.ult >= ultMax
       timeline.push({
         id: nextId(),
         atMs: cursor,
@@ -721,8 +732,7 @@ export function resolveBattle(round) {
           bossHp -= damage
           attributeBuffDamage(actor, Math.min(damage, isFollowup ? Math.round(unbuffedDmg * 0.8) : unbuffedDmg), damage)
           const ultBefore = actor.ult
-          const ultGain = isFollowup ? 15 : critical ? ultGainCrit : ultGainHit
-          actor.ult = Math.min(ultMax, actor.ult + ultGain)
+          const ultGain = addUlt(actor, isFollowup ? 15 : critical ? ultGainCrit : ultGainHit)
           if (isFollowup) actor.report.doubleAttacks += 1
           timeline.push({
             id: nextId(),
@@ -814,7 +824,7 @@ export function resolveBattle(round) {
               const { target, taunted } = pickTankOr(living, fallback)
               const { dmg, blocked, guarded } = applyDamageToHero(target, 22 * sizeScale)
               const ultBefore = target.ult
-              target.ult = Math.min(ultMax, target.ult + ultGainDamaged + (guarded ? 6 : 0))
+              addUlt(target, ultGainDamaged + (guarded ? 6 : 0))
               timeline.push({
                 id: nextId(),
                 atMs: cursor,
@@ -839,7 +849,7 @@ export function resolveBattle(round) {
               const { dmg, blocked, guarded } = applyDamageToHero(target, 15 * sizeScale)
               if (target.hp > 0 && !guarded) target.stunned = true
               const ultBefore = target.ult
-              target.ult = Math.min(ultMax, target.ult + ultGainDamaged)
+              target.ult = target.canUlt ? Math.min(ultMax, target.ult + ultGainDamaged) : 0
               timeline.push({
                 id: nextId(),
                 atMs: cursor,
@@ -863,7 +873,7 @@ export function resolveBattle(round) {
               const waveHits = []
               for (const target of living) {
                 const { dmg, guarded } = applyDamageToHero(target, 15 * sizeScale)
-                target.ult = Math.min(ultMax, target.ult + ultGainDamaged)
+                target.ult = target.canUlt ? Math.min(ultMax, target.ult + ultGainDamaged) : 0
                 waveHits.push({ targetId: target.slot.id, damage: dmg, slotHp: target.hp, shieldAfter: target.shieldHp, ultAfter: target.ult, guarded })
               }
               timeline.push({
@@ -886,7 +896,7 @@ export function resolveBattle(round) {
               const { dmg, blocked, guarded } = applyDamageToHero(target, 21 * sizeScale)
               if (target.hp > 0) target.poisonTurns = 2
               const ultBefore = target.ult
-              target.ult = Math.min(ultMax, target.ult + ultGainDamaged)
+              target.ult = target.canUlt ? Math.min(ultMax, target.ult + ultGainDamaged) : 0
               timeline.push({
                 id: nextId(),
                 atMs: cursor,
@@ -913,7 +923,7 @@ export function resolveBattle(round) {
               const { dmg, blocked, guarded } = applyDamageToHero(target, 14 * sizeScale)
               if (target.hp > 0) target.webbedTurns = 2
               const ultBefore = target.ult
-              target.ult = Math.min(ultMax, target.ult + ultGainDamaged)
+              target.ult = target.canUlt ? Math.min(ultMax, target.ult + ultGainDamaged) : 0
               timeline.push({
                 id: nextId(),
                 atMs: cursor,
@@ -939,7 +949,7 @@ export function resolveBattle(round) {
               for (let rIdx = 0; rIdx < living.length; rIdx++) {
                 const target = living[rIdx]
                 const { dmg, guarded } = applyDamageToHero(target, 15.5 * sizeScale)
-                target.ult = Math.min(ultMax, target.ult + ultGainDamaged)
+                target.ult = target.canUlt ? Math.min(ultMax, target.ult + ultGainDamaged) : 0
                 const gotPoison = target.hp > 0 && rIdx % 2 === 0
                 if (gotPoison) target.poisonTurns = Math.max(target.poisonTurns, 2)
                 swarmHits.push({ targetId: target.slot.id, damage: dmg, slotHp: target.hp, shieldAfter: target.shieldHp, ultAfter: target.ult, poisoned: gotPoison, guarded })
@@ -963,7 +973,7 @@ export function resolveBattle(round) {
               const { target, taunted } = pickTankOr(living, fallback)
               const { dmg, blocked, guarded } = applyDamageToHero(target, 26 * sizeScale)
               const ultBefore = target.ult
-              target.ult = Math.min(ultMax, target.ult + ultGainDamaged + (guarded ? 8 : 0))
+              addUlt(target, ultGainDamaged + (guarded ? 8 : 0))
               timeline.push({
                 id: nextId(),
                 atMs: cursor,
@@ -990,7 +1000,7 @@ export function resolveBattle(round) {
               const target = unburned[bossTurnCount % unburned.length] ?? living[idx % living.length]
               const { dmg, blocked, guarded } = applyDamageToHero(target, 15 * sizeScale)
               const ultBefore = target.ult
-              target.ult = Math.min(ultMax, target.ult + ultGainDamaged)
+              target.ult = target.canUlt ? Math.min(ultMax, target.ult + ultGainDamaged) : 0
               if (target.hp > 0) target.burningTurns = 2
               timeline.push({
                 id: nextId(),
@@ -1017,7 +1027,7 @@ export function resolveBattle(round) {
               for (let rIdx = 0; rIdx < living.length; rIdx++) {
                 const target = living[rIdx]
                 const { dmg, guarded } = applyDamageToHero(target, 15.5 * sizeScale)
-                target.ult = Math.min(ultMax, target.ult + ultGainDamaged)
+                target.ult = target.canUlt ? Math.min(ultMax, target.ult + ultGainDamaged) : 0
                 const ignited = target.hp > 0 && rIdx === 0
                 if (ignited) target.burningTurns = Math.max(target.burningTurns, 2)
                 novaHits.push({ targetId: target.slot.id, damage: dmg, slotHp: target.hp, shieldAfter: target.shieldHp, ultAfter: target.ult, burning: ignited, guarded })
@@ -1041,7 +1051,7 @@ export function resolveBattle(round) {
               const target = unwebbed[bossTurnCount % unwebbed.length] ?? living[idx % living.length]
               const { dmg, blocked, guarded } = applyDamageToHero(target, 14 * sizeScale)
               const ultBefore = target.ult
-              target.ult = Math.min(ultMax, target.ult + ultGainDamaged)
+              target.ult = target.canUlt ? Math.min(ultMax, target.ult + ultGainDamaged) : 0
               if (target.hp > 0) target.webbedTurns = 2
               timeline.push({
                 id: nextId(),
@@ -1068,7 +1078,7 @@ export function resolveBattle(round) {
               const { target, taunted } = pickTankOr(living, fallback)
               const { dmg, blocked, guarded } = applyDamageToHero(target, 21 * sizeScale)
               const ultBefore = target.ult
-              target.ult = Math.min(ultMax, target.ult + ultGainDamaged)
+              target.ult = target.canUlt ? Math.min(ultMax, target.ult + ultGainDamaged) : 0
               timeline.push({
                 id: nextId(),
                 atMs: cursor,
@@ -1095,7 +1105,7 @@ export function resolveBattle(round) {
               for (let rIdx = 0; rIdx < living.length; rIdx++) {
                 const target = living[rIdx]
                 const { dmg, guarded } = applyDamageToHero(target, 14 * sizeScale)
-                target.ult = Math.min(ultMax, target.ult + ultGainDamaged)
+                target.ult = target.canUlt ? Math.min(ultMax, target.ult + ultGainDamaged) : 0
                 const gotWebbed = target.hp > 0 && rIdx === 0
                 if (gotWebbed) target.webbedTurns = Math.max(target.webbedTurns, 2)
                 rainHits.push({ targetId: target.slot.id, damage: dmg, slotHp: target.hp, shieldAfter: target.shieldHp, ultAfter: target.ult, webbed: gotWebbed, guarded })
@@ -1117,7 +1127,7 @@ export function resolveBattle(round) {
             const sweepHits = []
             for (const target of living) {
               const { dmg, guarded } = applyDamageToHero(target, 14 * sizeScale)
-              target.ult = Math.min(ultMax, target.ult + ultGainDamaged)
+              target.ult = target.canUlt ? Math.min(ultMax, target.ult + ultGainDamaged) : 0
               sweepHits.push({ targetId: target.slot.id, damage: dmg, slotHp: target.hp, shieldAfter: target.shieldHp, ultAfter: target.ult, guarded })
             }
             timeline.push({
@@ -1146,7 +1156,7 @@ export function resolveBattle(round) {
             const rawDmg = (useFrostBreath ? 13 : 20) * sizeScale
             const { dmg: bossDmg, blocked, guarded } = applyDamageToHero(target, rawDmg)
             const ultBefore = target.ult
-            target.ult = Math.min(ultMax, target.ult + ultGainDamaged)
+            target.ult = target.canUlt ? Math.min(ultMax, target.ult + ultGainDamaged) : 0
             if (useFrostBreath && target.hp > 0) target.frozen = true
             const isSlam = !useFrostBreath
             const stunned = isSlam && target.hp > 0 && !target.frozen && (!guarded && (bossTurnCount === 1 || Math.random() < 0.45))
@@ -1226,7 +1236,7 @@ export function resolveBattle(round) {
 export function createWorkshopEngine({
   storage,
   playWindowMs = 18000,
-  rewardWindowMs = 11000,
+  rewardWindowMs = 18000,
   onBroadcast = null,
 }) {
   async function loadTable() {
@@ -1605,7 +1615,7 @@ export function createWorkshopEngine({
       const condition = row.condition
       if (condition.fallen || (condition.spent ?? 0) >= maxUses) return { status: 409 }
       if ((input.generation ?? 1) !== condition.generation) return { status: 409 }
-      draft = { ...draft, hero: row.hero }
+      draft = enforceDraftLimits({ ...draft, hero: row.hero })
       const savedProfile = withCard(profile, draft, condition)
       await storage.setProfile(key, savedProfile)
 
@@ -1762,7 +1772,7 @@ export function createWorkshopEngine({
     const profile = await getProfile(key)
     const row = selected(profile)
     if ((draft.hero?.id ?? 'starter') !== profile.active) return { status: 409 }
-    draft = { ...draft, hero: row.hero }
+    draft = enforceDraftLimits({ ...draft, hero: row.hero })
     let condition = row.condition
     if ((input.generation ?? 1) !== condition.generation) return { status: 409 }
 
@@ -1778,9 +1788,10 @@ export function createWorkshopEngine({
       const stats = cardStats(draft)
       const critical = Math.random() * 100 < stats.critical
       const bossBefore = hit?.health || practiceMaxHealth
-      const currentUlt = condition.ult ?? 0
-      const ultFired = currentUlt >= ultMax
-      const ultimate = ultFired || (row.hero.skill === 'nova' && (condition.spent + 1) % 3 === 0)
+      const canUlt = hasUltimateForTier(row.hero.tier)
+      const currentUlt = canUlt ? (condition.ult ?? 0) : 0
+      const ultFired = canUlt && currentUlt >= ultMax
+      const ultimate = ultFired || (canUlt && row.hero.skill === 'nova' && (condition.spent + 1) % 3 === 0)
       const base = ultFired ? Math.round(stats.attack * 2.1 + row.hero.tier * 4) : stats.attack + (ultimate ? 12 + row.hero.tier * 2 : 0)
       const damage = Math.min(bossBefore, critical ? Math.round(base * 1.5) : base)
       const health = bossBefore - damage
@@ -1789,8 +1800,8 @@ export function createWorkshopEngine({
       const healed = afterCounter > 0 ? Math.min(stats.heal, stats.vitality - afterCounter) : 0
       const id = nextId()
       const heroHealth = afterCounter + healed
-      const ultGain = ultFired ? 0 : (critical ? ultGainCrit : ultGainHit) + (previousHero - afterCounter > 0 ? ultGainDamaged : 0)
-      const nextUlt = ultFired ? 0 : Math.min(ultMax, currentUlt + ultGain)
+      const ultGain = !canUlt || ultFired ? 0 : (critical ? ultGainCrit : ultGainHit) + (previousHero - afterCounter > 0 ? ultGainDamaged : 0)
+      const nextUlt = !canUlt || ultFired ? 0 : Math.min(ultMax, currentUlt + ultGain)
       condition = { ...condition, wounds: stats.vitality - heroHealth, spent: condition.spent + 1, fallen: heroHealth === 0, ult: nextUlt }
       nextPacks = profile.packs + Number(health === 0)
       await storage.setProfile(key, { ...withCard(profile, draft, condition), packs: nextPacks })

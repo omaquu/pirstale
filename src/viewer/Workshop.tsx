@@ -8,6 +8,7 @@ import {
   collection,
   freshCondition,
   itemTier,
+  maxGearSlotsForTier,
   maxUses,
   practiceMaxHealth,
   rarity,
@@ -39,9 +40,17 @@ type Save = { draft: Draft; copies: Record<string, number>; profile: string; pen
 type StatDelta = { key: string; label: string; value: number; diff: number; suffix?: string }
 
 function draftWithItem(draft: Draft, item: Item): Draft {
-  return item.slot === 'weapon'
-    ? { ...draft, weapon: item.id }
-    : { ...draft, parts: { ...draft.parts, [item.slot]: item.id } }
+  if (item.slot === 'weapon') return { ...draft, weapon: item.id }
+  const nextParts = { ...draft.parts }
+  const maxGear = maxGearSlotsForTier(draft.hero?.tier ?? 0)
+  if (!nextParts[item.slot]) {
+    const activeSlots = slots.filter((s) => Boolean(nextParts[s]))
+    if (activeSlots.length >= maxGear && activeSlots[0]) {
+      nextParts[activeSlots[0]] = null
+    }
+  }
+  nextParts[item.slot] = item.id
+  return { ...draft, parts: nextParts }
 }
 
 function statDeltas(currentDraft: Draft, hoveredItem: Item | null): { list: StatDelta[]; roleChange?: string; elementChange?: string } {
@@ -317,8 +326,12 @@ export default function Workshop() {
   // True consumable inventory: equipped/used cards disappear completely from inventory until new copies are pulled!
   const available = collection.filter((item) => (copies[item.id] ?? 0) > 0)
   const availableWeapons = weaponCards.filter((item) => (copies[item.id] ?? 0) > 0)
-  const attachedCards = useMemo<AttachedCardItem[]>(() => {
+  const maxGearSlots = maxGearSlotsForTier(heroInfo.tier)
+  const equippedGearCount = slots.filter((s) => Boolean(draft.parts[s])).length
+  const { attachedCards, slotCards } = useMemo(() => {
     const out: AttachedCardItem[] = []
+    let weaponCard: AttachedCardItem | null = null
+    const gearCards: AttachedCardItem[] = []
     if (draft.weapon) {
       const w = weaponCards.find((x) => x.id === draft.weapon)
       if (w) {
@@ -330,7 +343,7 @@ export default function Workshop() {
           w.critical ? `Kritti +${w.critical}%` : '',
           w.heal ? `Par. +${w.heal}` : '',
         ].filter(Boolean)
-        out.push({
+        weaponCard = {
           id: w.id,
           label: w.label,
           slotLabel: 'Asekortti',
@@ -340,7 +353,8 @@ export default function Workshop() {
           tierLabel: t.label,
           summary: extras.join(' · '),
           lore: w.lore,
-        })
+        }
+        out.push(weaponCard)
       }
     }
     for (const slot of slots) {
@@ -349,7 +363,7 @@ export default function Workshop() {
       const item = collection.find((x) => x.id === id)
       if (!item) continue
       const t = itemTier(item.id)
-      out.push({
+      const entry: AttachedCardItem = {
         id: item.id,
         label: item.label,
         slotLabel: labels[slot],
@@ -359,10 +373,16 @@ export default function Workshop() {
         tierLabel: t.label,
         summary: `Hyökk. +${item.attack} · Suoja +${item.shield}`,
         lore: item.lore,
-      })
+      }
+      gearCards.push(entry)
+      out.push(entry)
     }
-    return out
-  }, [draft])
+    const perSquare: (AttachedCardItem | null)[] = [
+      weaponCard,
+      ...Array.from({ length: 5 }, (_, idx) => (idx < maxGearSlots ? gearCards[idx] ?? null : null)),
+    ]
+    return { attachedCards: out, slotCards: perSquare }
+  }, [draft, maxGearSlots])
   const repairCandidates = useMemo(
     () => heroes.filter((row) => row.hero.id !== heroInfo.id && row.hero.tier === heroInfo.tier),
     [heroes, heroInfo.id, heroInfo.tier],
@@ -570,19 +590,39 @@ export default function Workshop() {
     })
     afterAnimation(() => {
       hero.current?.scrollIntoView({ block: 'nearest', behavior: 'instant' })
+      let swappedOutLabel = ''
       setSave((current) => {
         const nextCopies = { ...current.copies, [item.id]: Math.max(0, (current.copies[item.id] ?? 1) - 1) }
-        return item.slot === 'weapon'
-          ? { ...current, copies: nextCopies, draft: { ...current.draft, weapon: item.id } }
-          : {
-              ...current,
-              copies: nextCopies,
-              draft: { ...current.draft, parts: { ...current.draft.parts, [item.slot]: item.id } },
+        if (item.slot === 'weapon') {
+          return { ...current, copies: nextCopies, draft: { ...current.draft, weapon: item.id } }
+        }
+        const limit = maxGearSlotsForTier(current.draft.hero?.tier ?? 0)
+        const nextParts = { ...current.draft.parts }
+        if (!nextParts[item.slot]) {
+          const activeSlots = slots.filter((s) => Boolean(nextParts[s]))
+          if (activeSlots.length >= limit && activeSlots[0]) {
+            const evictedId = nextParts[activeSlots[0]]
+            if (evictedId) {
+              nextCopies[evictedId] = (nextCopies[evictedId] ?? 0) + 1
+              swappedOutLabel = collection.find((c) => c.id === evictedId)?.label ?? ''
             }
+            nextParts[activeSlots[0]] = null
+          }
+        }
+        nextParts[item.slot] = item.id
+        return {
+          ...current,
+          copies: nextCopies,
+          draft: { ...current.draft, parts: nextParts },
+        }
       })
       setFlight(null)
       setFusion((value) => value + 1)
-      setStatus(`${item.label} siirretty korttipinoon kortin ${card.name} taakse.`)
+      setStatus(
+        swappedOutLabel
+          ? `${item.label} kiinnitetty (${tiers[heroInfo.tier]?.label}: max 1 ase + ${maxGearSlots} varuste — ${swappedOutLabel} palautettiin varastoon).`
+          : `${item.label} siirretty korttipinoon kortin ${card.name} taakse.`,
+      )
     }, 620)
   }
 
@@ -727,7 +767,7 @@ export default function Workshop() {
       <div className="workshop-scroll">
         <section className="hero-column" aria-label="Oma hahmokortti, 3D-esikatselu ja harjoitusvastustaja">
           <div className="hero-showcase">
-            <HeroCard card={card} deltas={cardDeltas} attached={attachedCards} fusion={fusion} target={hero} />
+            <HeroCard card={card} deltas={cardDeltas} attached={attachedCards} slotCards={slotCards} fusion={fusion} target={hero} />
             <Suspense fallback={<div className="hero-3d-box loading">3D-hahmoa ladataan…</div>}>
               <HeroPreview3D
                 draft={previewDraft}
@@ -755,11 +795,11 @@ export default function Workshop() {
             </select>
           </label>
           <label className="player-name">
-            Nimimerkki
+            Twitch / Kick -käyttäjänimi
             <input
               maxLength={25}
               value={draft.player}
-              placeholder="Valinnainen"
+              placeholder="OmaTwitchNimi"
               autoComplete="off"
               disabled={sending}
               onChange={(event) => setSave((current) => ({ ...current, draft: { ...current.draft, player: event.target.value } }))}
@@ -789,7 +829,8 @@ export default function Workshop() {
                 </div>
               )}
               <p className="hero-hp">
-                {card.name} {card.condition.hp}/{card.condition.maximum} HP · {card.condition.uses}/{maxUses} käyttöä · ⚡ {card.condition.ult}% Ult
+                {card.name} {card.condition.hp}/{card.condition.maximum} HP · {card.condition.uses}/{maxUses} käyttöä ·{' '}
+                {card.hasUltimate ? `⚡ ${card.condition.ult}% Ult` : 'Ei Ultimatea (Epic+)'}
               </p>
             </div>
             {retired && (
@@ -941,9 +982,14 @@ export default function Workshop() {
               <p className="inventory-empty">Ei vapaita asekortteja varastossa — avaa varustepakka saadaksesi lisää.</p>
             )}
           </div>
-          <h2 className="collection-title">Varustekortit</h2>
+          <h2 className="collection-title">
+            Varustekortit{' '}
+            <span>
+              Paikat {equippedGearCount}/{maxGearSlots} ({tiers[heroInfo.tier]?.label}: 1 ase + {maxGearSlots} varuste{maxGearSlots > 1 ? 'tta' : ''})
+            </span>
+          </h2>
           <p className="equip-guide">
-            Kertakäyttöinen varustekortti siirtyy pääkortin taakse korttipinoon (vie hiiri vasemman reunan pinoon vilkaisemaan) ja poistuu varastosta käytön jälkeen.
+            Vie hiiri pääkortin oikean yläkulman neliöihin nähdäksesi kiinnitetyn yksittäisen kortin. Ilman asekorttia hahmo käyttää peruslyöntiä.
           </p>
           <div className="inventory">
             {available.length > 0 ? (

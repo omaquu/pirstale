@@ -1,5 +1,19 @@
 import { heroLoreOf, heroUltimateOf, tiers, starterHero } from './heroes.mjs'
-import { cardGrade, cardStats, conditionOf, equipment, finishes, freshCondition, itemTier, slots, starterDraft, weapons, type Draft } from './equipment.mjs'
+import {
+  cardGrade,
+  cardStats,
+  conditionOf,
+  equipment,
+  finishes,
+  freshCondition,
+  hasUltimateForTier,
+  itemTier,
+  maxGearSlotsForTier,
+  slots,
+  starterDraft,
+  weapons,
+  type Draft,
+} from './equipment.mjs'
 
 export type { Draft }
 export type BossKind = 'warden' | 'spider' | 'ember' | 'angler' | 'wasp'
@@ -155,6 +169,8 @@ export type Card = {
   element: { label: string; color: string }
   stats: ReturnType<typeof cardStats>
   slotColors: (string | null)[]
+  maxGearSlots: number
+  hasUltimate: boolean
   ultimateName: string
   ultimateSummary: string
   lore: string
@@ -197,11 +213,19 @@ export function assembleCard(draft: Draft, condition = freshCondition): Card {
   }
   const stats = cardStats(draft)
   const grade = cardGrade(draft)
-  const tier = tiers[grade === 'unique' ? 5 : grade === 'legendary' ? 4 : hero.tier] ?? tiers[0]
-  // 6 attached slot squares: weapon + 5 equipment slots (lights up in each attached card's rarity color!)
-  const slotColors = [
+  const heroTier = hero.tier ?? 0
+  const maxGearSlots = maxGearSlotsForTier(heroTier)
+  const hasUltimate = hasUltimateForTier(heroTier)
+  const tier = tiers[grade === 'unique' ? 5 : grade === 'legendary' ? 4 : heroTier] ?? tiers[0]
+  // 6 attached slot squares: square 0 = weapon, squares 1..maxGearSlots = active gear slots, rest = locked!
+  const equippedGearColors = slots
+    .map((slot) => draft.parts[slot])
+    .filter((id): id is string => Boolean(id))
+    .slice(0, maxGearSlots)
+    .map((id) => itemTier(id).color)
+  const slotColors: (string | null)[] = [
     draft.weapon ? itemTier(draft.weapon).color : null,
-    ...slots.map((slot) => (draft.parts[slot] ? itemTier(draft.parts[slot]).color : null)),
+    ...Array.from({ length: 5 }, (_, idx) => equippedGearColors[idx] ?? null),
   ]
   const ultDef = heroUltimateOf(hero.name)
   return {
@@ -215,8 +239,10 @@ export function assembleCard(draft: Draft, condition = freshCondition): Card {
     condition: conditionOf(draft, condition),
     stats,
     slotColors,
-    ultimateName: ultDef.name,
-    ultimateSummary: ultDef.summary,
+    maxGearSlots,
+    hasUltimate,
+    ultimateName: hasUltimate ? ultDef.name : '',
+    ultimateSummary: hasUltimate ? ultDef.summary : 'Ei Ultimatea (vaatii Epic+)',
     lore: heroLoreOf(hero),
     element: elements[stats.element],
     art,

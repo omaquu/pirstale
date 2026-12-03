@@ -800,7 +800,18 @@ export const HologramCard = memo(function HologramCard({
             <mesh position-z={0.008} material={frontMat}>
               <planeGeometry args={[width - 0.034, height - 0.034, 16, 24]} />
             </mesh>
-            {scenery && <ArtLayer map={scenery} depth={0.001} rect={imageWindow} />}
+            {/* 100% opaque cardstock backing behind portrait window so neighboring cards NEVER bleed through when a card lifts! */}
+            <mesh
+              position={[
+                (imageWindow.x + imageWindow.width / 2 - faceSize.width / 2) * sx,
+                (faceSize.height / 2 - imageWindow.y - imageWindow.height / 2) * sy,
+                -0.001,
+              ]}
+            >
+              <planeGeometry args={[imageWindow.width * sx + 0.01, imageWindow.height * sy + 0.01]} />
+              <meshBasicMaterial color="#120b1f" transparent={false} depthWrite={true} />
+            </mesh>
+            {scenery && <ArtLayer map={scenery} depth={0.001} rect={imageWindow} opaque />}
             <group ref={character}>
               {portraitMap && <ArtLayer map={portraitMap} depth={0.004} rect={portraitRectFor(card.name)} />}
             </group>
@@ -865,11 +876,27 @@ export const HologramCard = memo(function HologramCard({
   )
 })
 
-function ArtLayer({ map, depth, rect = portraitWindow }: { map: Texture; depth: number; rect?: typeof portraitWindow }) {
+function ArtLayer({
+  map,
+  depth,
+  rect = portraitWindow,
+  opaque = false,
+}: {
+  map: Texture
+  depth: number
+  rect?: typeof portraitWindow
+  opaque?: boolean
+}) {
   return (
     <mesh position={[(rect.x + rect.width / 2 - faceSize.width / 2) * sx, (faceSize.height / 2 - rect.y - rect.height / 2) * sy, depth]} renderOrder={depth * 40}>
       <planeGeometry args={[rect.width * sx, rect.height * sy]} />
-      <meshBasicMaterial map={map} transparent alphaTest={0.025} depthWrite={false} toneMapped={false} />
+      <meshBasicMaterial
+        map={map}
+        transparent={!opaque}
+        alphaTest={opaque ? 0 : 0.025}
+        depthWrite={opaque}
+        toneMapped={false}
+      />
     </mesh>
   )
 }

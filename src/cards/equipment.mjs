@@ -94,23 +94,65 @@ export function itemTier(id) {
   return (id && ITEM_TIER_MAP[id]) || { tier: 'common', label: 'Common', color: '#b2bdc7' }
 }
 
+/** Max equipment cards (excluding weapon) allowed by hero rarity tier:
+ * Common (0): 1 weapon + 1 equipment = 2 cards total
+ * Uncommon (1): 1 weapon + 2 equipment
+ * Rare (2): 1 weapon + 3 equipment
+ * Epic (3): 1 weapon + 4 equipment
+ * Legendary (4) / Unique (5): 1 weapon + 5 equipment
+ */
+export function maxGearSlotsForTier(tier = 0) {
+  const t = Number(tier ?? 0)
+  if (t <= 0) return 1
+  if (t === 1) return 2
+  if (t === 2) return 3
+  if (t === 3) return 4
+  return 5
+}
+
+/** Only Epic (tier 3), Legendary (tier 4), and Unique (tier 5) heroes have an Ultimate. */
+export function hasUltimateForTier(tier = 0) {
+  return Number(tier ?? 0) >= 3
+}
+
+/** Trim any equipment cards beyond the hero rarity tier limit. */
+export function enforceDraftLimits(draft) {
+  const limit = maxGearSlotsForTier(draft?.hero?.tier ?? 0)
+  const parts = { ...starterDraft.parts }
+  let used = 0
+  for (const slot of slots) {
+    const id = draft?.parts?.[slot] ?? null
+    if (id && used < limit) {
+      parts[slot] = id
+      used++
+    }
+  }
+  return { ...draft, parts }
+}
+
 /** Return a fresh draft containing only the player's name and valid equipment IDs. */
 export function readDraft(value) {
   if (!value || typeof value.player !== 'string' || !value.parts) return null
   const player = value.player.trim()
   if (player.length > 25) return null
+  const hero = value.hero ?? starterHero
+  const gearLimit = maxGearSlotsForTier(hero.tier)
   const parts = { ...starterDraft.parts }
+  let used = 0
   for (const slot of slots) {
     if (value.parts[slot] == null) continue
     const item = equipment[slot].find((item) => item.id === value.parts[slot])
     if (!item) return null
-    parts[slot] = item.id
+    if (used < gearLimit) {
+      parts[slot] = item.id
+      used++
+    }
   }
   const weapon = value.weapon ?? null
   if (weapon !== null && !weapons.some((item) => item.id === weapon)) return null
   const background = value.background ?? starterDraft.background
   if (!backgrounds.some((entry) => entry.id === background)) return null
-  return { player, parts, weapon, background, hero: value.hero ?? starterHero }
+  return { player, parts, weapon, background, hero }
 }
 
 export const backgrounds = [
@@ -177,7 +219,8 @@ export function cardStats(draft) {
     attack,
     shield,
     element,
-    role: weapon?.role ?? 'Seikkailija',
+    role: weapon?.role ?? 'Perustaistelija',
+    unarmed: !weapon,
     synergy: syn.active ? syn.label : '',
     affinity: syn.affinity,
     vitality: 40 + mods.vitality + syn.vitality + shield + (weapon?.vitality ?? 0),

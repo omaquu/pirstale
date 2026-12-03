@@ -112,17 +112,19 @@ export function paintFace(
   ctx.textAlign = 'left'
   ctx.fillStyle = finish.color
   ctx.fillText(finish.label.toLocaleUpperCase('fi'), 35, 54, 304)
-  // 6 attached card rarity indicators in top-right corner (weapon + 5 equipment slots; dark if empty, bright rarity color if equipped!)
+  // 6 attached card rarity indicators in top-right corner (square 0 = weapon, 1..maxGearSlots = gear, >maxGearSlots = locked!)
   const slotColors = card.slotColors ?? [null, null, null, null, null, null]
+  const maxGear = card.maxGearSlots ?? 5
   const slotCount = Math.max(6, slotColors.length)
   for (let i = 0; i < slotCount; i++) {
     const sx = 330 + i * 24
     const sy = 35
     const col = slotColors[i]
+    const locked = i > maxGear
     ctx.save()
     ctx.beginPath()
     ctx.roundRect(sx, sy, 19, 19, 4)
-    if (col) {
+    if (col && !locked) {
       ctx.shadowColor = col
       ctx.shadowBlur = 10
       ctx.fillStyle = col
@@ -134,11 +136,25 @@ export function paintFace(
       ctx.strokeStyle = '#fff5e6'
       ctx.lineWidth = 1.5
       ctx.stroke()
-    } else {
-      ctx.fillStyle = '#120c1d'
+    } else if (locked) {
+      ctx.fillStyle = 'rgba(9, 6, 16, 0.72)'
       ctx.fill()
-      ctx.strokeStyle = '#625076'
-      ctx.lineWidth = 1.4
+      ctx.strokeStyle = 'rgba(84, 68, 104, 0.55)'
+      ctx.lineWidth = 1.1
+      ctx.stroke()
+      ctx.beginPath()
+      ctx.moveTo(sx + 5, sy + 5)
+      ctx.lineTo(sx + 14, sy + 14)
+      ctx.moveTo(sx + 14, sy + 5)
+      ctx.lineTo(sx + 5, sy + 14)
+      ctx.strokeStyle = 'rgba(130, 108, 154, 0.55)'
+      ctx.lineWidth = 1.3
+      ctx.stroke()
+    } else {
+      ctx.fillStyle = '#150d24'
+      ctx.fill()
+      ctx.strokeStyle = i === 0 ? '#d8b778' : '#8a72a8'
+      ctx.lineWidth = 1.6
       ctx.stroke()
     }
     ctx.restore()
@@ -201,21 +217,28 @@ export function paintFace(
   ctx.globalAlpha = 0.45
   ctx.fillRect(33, 524, 446, 1.2)
   ctx.globalAlpha = 1
-  const ultTitle = '✦ ' + card.ultimateName
-  const escapedUlt = card.ultimateName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  const ultDesc = card.ultimateSummary
-    .replace(new RegExp('^' + escapedUlt + '\\s*[:·-]?\\s*', 'i'), '')
-    .replace(/^\((.+)\)$/, '$1')
-    .trim()
-  ctx.font = 'bold 17px Georgia'
-  ctx.textAlign = 'left'
-  ctx.fillStyle = '#f6dfb4'
-  ctx.fillText(ultTitle, 33, 546, 200)
-  const ultW = Math.min(200, ctx.measureText(ultTitle).width)
-  if (ultDesc) {
-    ctx.font = '15px Georgia'
-    ctx.fillStyle = '#dfd0e4'
-    ctx.fillText(' · ' + ultDesc, 33 + ultW, 546, Math.max(80, 446 - ultW))
+  if (card.hasUltimate && card.ultimateName) {
+    const ultTitle = '✦ ' + card.ultimateName
+    const escapedUlt = card.ultimateName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const ultDesc = card.ultimateSummary
+      .replace(new RegExp('^' + escapedUlt + '\\s*[:·-]?\\s*', 'i'), '')
+      .replace(/^\((.+)\)$/, '$1')
+      .trim()
+    ctx.font = 'bold 17px Georgia'
+    ctx.textAlign = 'left'
+    ctx.fillStyle = '#f6dfb4'
+    ctx.fillText(ultTitle, 33, 546, 200)
+    const ultW = Math.min(200, ctx.measureText(ultTitle).width)
+    if (ultDesc) {
+      ctx.font = '15px Georgia'
+      ctx.fillStyle = '#dfd0e4'
+      ctx.fillText(' · ' + ultDesc, 33 + ultW, 546, Math.max(80, 446 - ultW))
+    }
+  } else {
+    ctx.font = 'italic 15px Georgia'
+    ctx.textAlign = 'left'
+    ctx.fillStyle = '#a896bc'
+    ctx.fillText('✦ Ei Ultimatea (vain Epic+ hahmoilla)', 33, 546, 446)
   }
   if (card.stats.synergy) {
     ctx.font = 'italic bold 14.5px Georgia'

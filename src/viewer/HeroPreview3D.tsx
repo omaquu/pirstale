@@ -22,14 +22,14 @@ function PreviewCamera() {
   const camera = useRef<Camera>(null)
   const { width, height } = useThree((state) => state.size)
   useLayoutEffect(() => {
-    camera.current?.lookAt(0, 0.63, 0)
+    camera.current?.lookAt(0, 0.64, 0)
   }, [])
   return (
     <OrthographicCamera
       ref={camera}
       makeDefault
-      position={[0, 1.08, 4.6]}
-      zoom={Math.min(width / 1.56, height / 1.78)}
+      position={[0, 1.05, 4.6]}
+      zoom={Math.min(width / 1.95, height / 1.62)}
       near={0.1}
       far={25}
     />
@@ -61,30 +61,26 @@ export default function HeroPreview3D({
   previewing?: string
 }) {
   const [yaw, setYaw] = useState(0.24)
-  const [pitch, setPitch] = useState(0)
   const [userTurned, setUserTurned] = useState(false)
-  const drag = useRef<{ active: boolean; id: number; x: number; y: number; startYaw: number; startPitch: number }>({
+  const drag = useRef<{ active: boolean; id: number; x: number; startYaw: number }>({
     active: false,
     id: -1,
     x: 0,
-    y: 0,
     startYaw: 0.24,
-    startPitch: 0,
   })
   const reducedMotion = useMemo(() => matchMedia('(prefers-reduced-motion: reduce)').matches, [])
 
   function onPointerDown(e: PointerEvent<HTMLDivElement>) {
-    drag.current = { active: true, id: e.pointerId, x: e.clientX, y: e.clientY, startYaw: yaw, startPitch: pitch }
+    drag.current = { active: true, id: e.pointerId, x: e.clientX, startYaw: yaw }
     e.currentTarget.setPointerCapture(e.pointerId)
     setUserTurned(true)
   }
 
   function onPointerMove(e: PointerEvent<HTMLDivElement>) {
     if (!drag.current.active || drag.current.id !== e.pointerId) return
+    // Strict horizontal turntable rotation only (no diagonal/vertical pitch tilt!)
     const dx = e.clientX - drag.current.x
-    const dy = e.clientY - drag.current.y
     setYaw(drag.current.startYaw + dx * 0.016)
-    setPitch(Math.max(-0.28, Math.min(0.28, drag.current.startPitch + dy * 0.006)))
   }
 
   function onPointerUp(e: PointerEvent<HTMLDivElement>) {
@@ -95,7 +91,6 @@ export default function HeroPreview3D({
 
   function onDoubleClick() {
     setYaw(0.24)
-    setPitch(0)
     setUserTurned(false)
   }
 
@@ -106,12 +101,12 @@ export default function HeroPreview3D({
         draft,
         position: [0, 0.02, 0],
         yaw,
-        pitch,
+        pitch: 0,
         scale: 1.0,
         spin: !userTurned,
       },
     ],
-    [draft, yaw, pitch, userTurned],
+    [draft, yaw, userTurned],
   )
 
   return (
@@ -122,7 +117,7 @@ export default function HeroPreview3D({
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
       onDoubleClick={onDoubleClick}
-      title="Vedä pyörittääksesi hahmoa 360° · tuplaklikkaa palauttaaksesi"
+      title="Vedä sivuttain pyörittääksesi hahmoa 360° · tuplaklikkaa palauttaaksesi"
     >
       <div className="hero-3d-name">{label}</div>
       <PreviewBoundary>
@@ -135,21 +130,23 @@ export default function HeroPreview3D({
           }}
         >
           <PreviewCamera />
-          <ambientLight intensity={1.1} color="#d4c4ff" />
-          <directionalLight position={[2, 4, 4]} intensity={2.4} color="#f5e3ff" />
+          <ambientLight intensity={1.9} color="#faf4ff" />
+          <directionalLight position={[2, 4, 5]} intensity={3.2} color="#ffffff" />
+          <directionalLight position={[-3, 2, 3]} intensity={1.7} color="#eee4ff" />
+          <directionalLight position={[0, 3, -4]} intensity={1.9} color="#cdb8ff" />
           <MiniPlinth />
           <Suspense fallback={null}>
             <InkActors
               actors={actorSlots}
               showBoss={false}
-              pixelRows={500}
+              pixelRows={520}
               reducedMotion={reducedMotion}
             />
           </Suspense>
         </Canvas>
       </PreviewBoundary>
       <span className="hero-3d-caption">
-        {previewing ? `Esikatselu: ${previewing}` : 'Vedä pyörittääksesi 360°'}
+        {previewing ? `Esikatselu: ${previewing}` : 'Vedä sivuttain pyörittääksesi 360°'}
       </span>
     </div>
   )

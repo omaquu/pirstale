@@ -2,7 +2,7 @@ import sheets from './fx-atlas.json'
 export const effects = sheets
 export type EffectId = keyof typeof sheets
 export const effectIds = Object.keys(sheets) as EffectId[]
-export const effectUrl = (id: EffectId) => '/cards/fx/' + id + '.png'
+export const effectUrl = (id: EffectId) => `${import.meta.env.BASE_URL}cards/fx/${id}.png`
 
 export function strikeFrame(weapon: string | null, seconds: number, reduced: boolean) {
   if (seconds < 0 || seconds >= 1.32) return null

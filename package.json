@@ -11,6 +11,13 @@
     "obs": "node serve-overlay.mjs",
     "dev": "vite --host 127.0.0.1 --port 5173 --strictPort",
     "build": "tsc --noEmit && vite build",
+    "build:worker": "tsc -p tsconfig.worker.json",
+    "build:pages": "vite build && node scripts/prepare-pages.mjs",
+    "cf:types": "wrangler types",
+    "cf:migrate:local": "wrangler d1 migrations apply pirstale-db --local",
+    "cf:migrate:remote": "wrangler d1 migrations apply pirstale-db --remote",
+    "cf:dev": "npm run build && npm run cf:migrate:local && wrangler dev --port 8787",
+    "cf:deploy": "npm run build && wrangler deploy",
     "preview": "vite preview --host 127.0.0.1 --port 4173 --strictPort"
   },
   "dependencies": {
@@ -29,6 +36,7 @@
     "@types/three": "0.183.1",
     "@vitejs/plugin-react": "5.1.4",
     "typescript": "5.9.3",
-    "vite": "7.3.1"
+    "vite": "7.3.1",
+    "wrangler": "^4.170.0"
   }
 }

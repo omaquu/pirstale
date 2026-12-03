@@ -490,7 +490,7 @@ const HERO_LIGHT_PRESETS: Record<string, { key: string; amb: string; rim: string
 type Part = keyof typeof manifest
 
 const SPLAT_VER = Object.values(manifest).reduce((max, [o, c]) => Math.max(max, o + c * 16), 0)
-const SPLAT_URL = `/cards/actors/raid.splatbin?v=${SPLAT_VER}`
+const SPLAT_URL = `${import.meta.env.BASE_URL}cards/actors/raid.splatbin?v=${SPLAT_VER}`
 
 const SRGB_LUT = new Float32Array(256)
 for (let i = 0; i < 256; i++) {

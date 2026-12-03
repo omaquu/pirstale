@@ -20,7 +20,7 @@ import {
   type Draft,
   type Slot,
 } from '../cards/equipment.mjs'
-import { subscribeTable, tableUrl } from '../cards/practice'
+import { subscribeTable, workshopFetch } from '../cards/practice'
 import type { CardStatDeltas } from '../cards/face'
 import { HeroCard, type AttachedCardItem } from './HeroCard'
 import { PackOpeningModal, type PackModalData } from './PackOpeningModal'
@@ -392,7 +392,7 @@ export default function Workshop() {
   useEffect(() => {
     if (!connected) return
     const controller = new AbortController()
-    fetch(`${tableUrl}?profile=${profile}`, { signal: controller.signal })
+    workshopFetch(`?profile=${profile}`, { signal: controller.signal })
       .then((response) => response.json())
       .then((state: PracticeTable) => {
         if (!controller.signal.aborted && state.ownCondition) {
@@ -418,7 +418,7 @@ export default function Workshop() {
     if (!connected || !payload || !condition) return
     const controller = new AbortController()
     const delay = window.setTimeout(() => {
-      fetch(tableUrl, {
+      workshopFetch('', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...payload, profile, generation: condition.generation }),
@@ -445,7 +445,7 @@ export default function Workshop() {
   }
 
   async function syncProfile() {
-    const response = await fetch(tableUrl + '?profile=' + profile, { cache: 'no-store' })
+    const response = await workshopFetch('?profile=' + profile, { cache: 'no-store' })
     const state: PracticeTable = await response.json()
     if (state.ownCondition) restoreCondition(state.ownCondition)
     if (state.heroes) setHeroes(state.heroes)
@@ -459,7 +459,7 @@ export default function Workshop() {
     async function attend() {
       if (document.visibilityState !== 'visible') return
       try {
-        const response = await fetch(tableUrl + '?attendance=1', {
+        const response = await workshopFetch('?attendance=1', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ profile }),
@@ -625,7 +625,7 @@ export default function Workshop() {
   }
 
   async function send(payload: object, query = ''): Promise<PracticeTable> {
-    const response = await fetch(tableUrl + query, {
+    const response = await workshopFetch(query, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
@@ -814,7 +814,7 @@ export default function Workshop() {
             <button className="play-card secondary-play" disabled={busy || !connected || !condition} onClick={play}>
               {sending ? 'Hyökkää…' : retired ? (heroInfo.id === 'starter' ? 'Ota uusi hahmokortti' : 'Vaihda peruskorttiin') : 'Harjoitusisku'}
             </button>
-            <a className="stage-link" href="/overlay?preview=1" target="_blank" rel="noreferrer">
+            <a className="stage-link" href={`${import.meta.env.BASE_URL}overlay?preview=1`} target="_blank" rel="noreferrer">
               Avaa 3D-pöytä ↗
             </a>
           </div>

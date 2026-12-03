@@ -1,13 +1,171 @@
 import type { PracticeTable } from './card'
+import { createWorkshopEngine } from '../../server/workshop-core.mjs'
 
-export const tableUrl = '/api/workshop/table'
+const API_STORAGE_KEY = 'pirstale.api.override'
+const LOCAL_TABLE_KEY = 'pirstale.local.table.v6'
+const LOCAL_PROFILES_KEY = 'pirstale.local.profiles.v6'
+const LOCAL_ATTENDANCE_KEY = 'pirstale.local.attendance.v6'
+const CHANNEL_NAME = 'pirstale-workshop-v6'
+
+function resolveTableUrl(): string {
+  try {
+    const params = new URLSearchParams(window.location.search)
+    const apiParam = params.get('api')
+    if (apiParam !== null) {
+      const cleaned = apiParam.trim().replace(/\/+$/, '')
+      if (cleaned) {
+        sessionStorage.setItem(API_STORAGE_KEY, cleaned)
+        return cleaned.endsWith('/api/workshop/table') ? cleaned : `${cleaned}/api/workshop/table`
+      }
+      sessionStorage.removeItem(API_STORAGE_KEY)
+    }
+    const stored = sessionStorage.getItem(API_STORAGE_KEY)
+    if (stored) {
+      return stored.endsWith('/api/workshop/table') ? stored : `${stored}/api/workshop/table`
+    }
+  } catch {
+    /* Ignore storage access issues */
+  }
+  const envBase = (import.meta.env.VITE_API_BASE as string | undefined)?.trim().replace(/\/+$/, '')
+  if (envBase) return envBase.endsWith('/api/workshop/table') ? envBase : `${envBase}/api/workshop/table`
+  return '/api/workshop/table'
+}
+
+export const tableUrl = resolveTableUrl()
+
+type BackendMode = 'unknown' | 'remote' | 'local'
+let backendMode: BackendMode = 'unknown'
+let detectPromise: Promise<'remote' | 'local'> | null = null
+let localEngine: ReturnType<typeof createWorkshopEngine> | null = null
+let broadcastChannel: BroadcastChannel | null = null
+const localSubscribers = new Set<(table: PracticeTable) => void>()
+
+function readJsonStore<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key)
+    return raw ? (JSON.parse(raw) as T) : fallback
+  } catch {
+    return fallback
+  }
+}
+
+function writeJsonStore(key: string, value: unknown) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value))
+  } catch {
+    /* Continue in-memory if localStorage is full */
+  }
+}
+
+function getLocalEngine() {
+  if (localEngine) return localEngine
+  if (typeof BroadcastChannel !== 'undefined' && !broadcastChannel) {
+    broadcastChannel = new BroadcastChannel(CHANNEL_NAME)
+    broadcastChannel.onmessage = (event) => {
+      const data = event.data as PracticeTable
+      if (data?.version === 6) {
+        for (const fn of localSubscribers) fn(data)
+      }
+    }
+  }
+
+  const storage = {
+    async getTable() {
+      return readJsonStore<Record<string, unknown> | null>(LOCAL_TABLE_KEY, null)
+    },
+    async setTable(next: unknown) {
+      writeJsonStore(LOCAL_TABLE_KEY, next)
+    },
+    async getProfile(key: string) {
+      const all = readJsonStore<Record<string, unknown>>(LOCAL_PROFILES_KEY, {})
+      return all[key] ?? null
+    },
+    async setProfile(key: string, value: unknown) {
+      const all = readJsonStore<Record<string, unknown>>(LOCAL_PROFILES_KEY, {})
+      all[key] = value
+      writeJsonStore(LOCAL_PROFILES_KEY, all)
+    },
+    async getAttendance(key: string) {
+      const all = readJsonStore<Record<string, number>>(LOCAL_ATTENDANCE_KEY, {})
+      return typeof all[key] === 'number' ? all[key] : null
+    },
+    async setAttendance(key: string, ts: number) {
+      const all = readJsonStore<Record<string, number>>(LOCAL_ATTENDANCE_KEY, {})
+      all[key] = ts
+      writeJsonStore(LOCAL_ATTENDANCE_KEY, all)
+    },
+  }
+
+  localEngine = createWorkshopEngine({
+    storage,
+    onBroadcast(pub: PracticeTable) {
+      for (const fn of localSubscribers) fn(pub)
+      broadcastChannel?.postMessage(pub)
+    },
+  })
+  return localEngine
+}
+
+async function detectBackend(): Promise<'remote' | 'local'> {
+  if (backendMode !== 'unknown') return backendMode
+  if (detectPromise) return detectPromise
+  detectPromise = (async () => {
+    try {
+      const response = await fetch(`${tableUrl}?snapshot=1`, {
+        cache: 'no-store',
+        signal: AbortSignal.timeout(1800),
+      })
+      if (response.ok && response.headers.get('content-type')?.includes('application/json')) {
+        const data = (await response.json()) as Partial<PracticeTable>
+        if (data?.version === 6) {
+          backendMode = 'remote'
+          return 'remote'
+        }
+      }
+    } catch {
+      /* Static hosting without API server — switch cleanly to browser-local engine */
+    }
+    backendMode = 'local'
+    return 'local'
+  })()
+  return detectPromise
+}
+
+export async function workshopFetch(query = '', init?: RequestInit): Promise<Response> {
+  const mode = await detectBackend()
+  if (mode === 'remote') {
+    return fetch(`${tableUrl}${query}`, init)
+  }
+
+  const engine = getLocalEngine()
+  const method = (init?.method ?? 'GET').toUpperCase()
+  const params = new URLSearchParams(query.startsWith('?') ? query.slice(1) : query)
+  let input: unknown = null
+  if (typeof init?.body === 'string' && init.body.length > 0) {
+    try {
+      input = JSON.parse(init.body)
+    } catch {
+      return new Response(null, { status: 400 })
+    }
+  }
+  const result = await engine.handleRequest({ method, query: params, input })
+  if ('body' in result && result.body !== undefined) {
+    return new Response(JSON.stringify(result.body), {
+      status: result.status,
+      headers: { 'Content-Type': 'application/json' },
+    })
+  }
+  return new Response(null, { status: result.status })
+}
 
 export function subscribeTable(onState: (table: PracticeTable) => void, onConnection: (connected: boolean) => void) {
-  const stream = new EventSource(tableUrl)
   let revision = -1
   let run = ''
   let active = true
   let streaming = false
+  let stream: EventSource | null = null
+  let poll: number | undefined
+
   function receive(value: PracticeTable) {
     if (!active) return
     if (value?.version !== 6) {
@@ -23,11 +181,12 @@ export function subscribeTable(onState: (table: PracticeTable) => void, onConnec
     revision = value.revision
     onState(value)
   }
+
   async function snapshot() {
     try {
-      const response = await fetch(tableUrl + '?snapshot=1', { cache: 'no-store', signal: AbortSignal.timeout(2000) })
+      const response = await fetch(`${tableUrl}?snapshot=1`, { cache: 'no-store', signal: AbortSignal.timeout(2000) })
       if (response.ok && response.headers.get('content-type')?.includes('application/json')) {
-        if (!streaming) receive(await response.json())
+        if (!streaming) receive((await response.json()) as PracticeTable)
       } else if (active && !streaming) {
         onConnection(false)
       }
@@ -35,21 +194,54 @@ export function subscribeTable(onState: (table: PracticeTable) => void, onConnec
       if (active && !streaming) onConnection(false)
     }
   }
-  stream.onmessage = ({ data }) => {
+
+  const onStorage = (event: StorageEvent) => {
+    if (event.key !== LOCAL_TABLE_KEY || !event.newValue) return
     try {
-      const value = JSON.parse(data)
-      streaming = value?.version === 6
-      receive(value)
+      const value = JSON.parse(event.newValue) as PracticeTable
+      if (value?.version === 6) receive(value)
     } catch {
-      onConnection(false)
+      /* Ignore malformed storage events */
     }
   }
-  stream.onerror = () => { streaming = false }
-  void snapshot()
-  const poll = window.setInterval(() => { if (!streaming) void snapshot() }, 1000)
+
+  void detectBackend().then(async (mode) => {
+    if (!active) return
+    if (mode === 'local') {
+      const engine = getLocalEngine()
+      localSubscribers.add(receive)
+      window.addEventListener('storage', onStorage)
+      receive((await engine.getPublicState()) as PracticeTable)
+      poll = window.setInterval(() => {
+        void engine.getPublicState().then((pub) => receive(pub as PracticeTable))
+      }, 600)
+      return
+    }
+
+    stream = new EventSource(tableUrl)
+    stream.onmessage = ({ data }) => {
+      try {
+        const value = JSON.parse(data) as PracticeTable
+        streaming = value?.version === 6
+        receive(value)
+      } catch {
+        onConnection(false)
+      }
+    }
+    stream.onerror = () => {
+      streaming = false
+    }
+    void snapshot()
+    poll = window.setInterval(() => {
+      if (!streaming) void snapshot()
+    }, 1000)
+  })
+
   return () => {
     active = false
-    stream.close()
-    clearInterval(poll)
+    localSubscribers.delete(receive)
+    window.removeEventListener('storage', onStorage)
+    stream?.close()
+    if (poll !== undefined) clearInterval(poll)
   }
 }

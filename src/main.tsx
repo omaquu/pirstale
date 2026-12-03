@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { assembleCard, type BossKind, type PackReveal, type PracticeHit, type PracticeTable } from './cards/card'
 import { cardStats, collection, maxUses, practiceMaxHealth, rarity, starterDraft } from './cards/equipment.mjs'
 import { lilithHero } from './cards/heroes.mjs'
-import { subscribeTable, tableUrl } from './cards/practice'
+import { subscribeTable, workshopFetch } from './cards/practice'
 import patchCatalog from './cards/patch-fx-catalog.json'
 import {
   attackEffectFor,
@@ -20,7 +20,14 @@ import './styles.css'
 
 const RaidScene = lazy(() => import('./overlay/RaidScene').then((module) => ({ default: module.RaidScene })))
 const Workshop = lazy(() => import('./viewer/Workshop'))
-const preview = /^\/?$/.test(location.pathname) || new URLSearchParams(location.search).get('preview') === '1'
+const basePath = import.meta.env.BASE_URL
+const relativePath = (() => {
+  const normBase = basePath.replace(/\/$/, '')
+  const p = location.pathname
+  const stripped = normBase && p.startsWith(normBase) ? p.slice(normBase.length) : p
+  return stripped.replace(/\/$/, '') || '/'
+})()
+const preview = relativePath === '/' || new URLSearchParams(location.search).get('preview') === '1'
 const controls = new URLSearchParams(location.search).get('obs') !== '1'
 
 const demoGear = {
@@ -378,7 +385,7 @@ function Overlay() {
       setLocalBoss(nextBoss)
       setLocalTicker(`Areena vaihdettu: ${bossTitle(nextBoss)}`)
       timers.current.push(window.setTimeout(() => setLocalTicker(''), 2600))
-      fetch(`${tableUrl}?boss=1`, {
+      workshopFetch('?boss=1', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ bossId: nextBoss }),
@@ -387,7 +394,7 @@ function Overlay() {
     }
 
     if (kind === 'raid5') {
-      fetch(`${tableUrl}?demoRaid=1`, {
+      workshopFetch('?demoRaid=1', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ bossId }),
@@ -1847,14 +1854,14 @@ function Overlay() {
             <span className="table-status">
               {connected ? `${card.name} · ${card.stats.role} · ${card.stats.attack} hyökkäys` : 'Odotetaan yhteyttä korttipajaan'}
             </span>
-            <a href="/viewer">Korttipaja</a>
+            <a href={`${basePath}viewer`}>Korttipaja</a>
             <button type="button" onClick={() => setFlippedIds((c) => ({ ...c, 'local-slot': !c['local-slot'] }))}>
               {flippedIds['local-slot'] ? 'Näytä etupuoli' : 'Näytä kääntöpuoli'}
             </button>
             <button type="button" onClick={() => setBackdrop((value) => !value)} aria-pressed={backdrop}>
               Taustaruutu
             </button>
-            <a href="/overlay?obs=1">
+            <a href={`${basePath}overlay?obs=1`}>
               OBS-näkymä <span aria-hidden="true">↗</span>
             </a>
           </div>
@@ -1864,7 +1871,7 @@ function Overlay() {
   )
 }
 
-const viewer = location.pathname.replace(/\/$/, '') === '/viewer'
+const viewer = relativePath === '/viewer'
 createRoot(document.getElementById('root')!).render(
   viewer ? (
     <ViewErrorBoundary

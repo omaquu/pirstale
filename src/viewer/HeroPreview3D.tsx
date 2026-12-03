@@ -142,7 +142,7 @@ export default function HeroPreview3D({
             <InkActors
               actors={actorSlots}
               showBoss={false}
-              pixelRows={440}
+              pixelRows={500}
               reducedMotion={reducedMotion}
             />
           </Suspense>

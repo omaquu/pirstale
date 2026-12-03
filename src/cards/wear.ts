@@ -15,7 +15,7 @@ function seededRng(seed: number) {
  * small edge dents/chips where fold creases reach the border.
  */
 export function raggedCardPolygon(wear: number, seed = 1): [number, number][] | null {
-  if (wear <= 0.04) return null
+  if (wear <= 0.06) return null
   const w = Math.max(0, Math.min(1, wear))
   const rand = seededRng(seed * 29.3 + 7)
   const pts: [number, number][] = []
@@ -132,8 +132,8 @@ export function paintRaggedEdgeRim(ctx: CanvasRenderingContext2D, wear: number, 
   ctx.clip()
 
   // Subtle thin raw white cardboard edge-whitening hairline around the perimeter
-  ctx.strokeStyle = `rgba(244, 240, 232, ${(0.28 + w * 0.42).toFixed(3)})`
-  ctx.lineWidth = 1.6 + w * 2.2
+  ctx.strokeStyle = `rgba(244, 240, 232, ${(0.14 + w * 0.30).toFixed(3)})`
+  ctx.lineWidth = 1.1 + w * 1.6
   ctx.lineJoin = 'round'
   ctx.stroke()
 
@@ -148,16 +148,16 @@ export function paintRaggedEdgeRim(ctx: CanvasRenderingContext2D, wear: number, 
       (pxPct < 99.55 && pxPct > 95) ||
       (pxPct > 0.45 && pxPct < 5) ||
       (pyPct < 99.55 && pyPct > 95)
-    const prob = nearCorner ? 0.65 + w * 0.3 : indented ? 0.55 + w * 0.35 : 0.18 + w * 0.28
+    const prob = nearCorner ? 0.42 + w * 0.34 : indented ? 0.45 + w * 0.32 : 0.10 + w * 0.20
     if (rand() > prob) continue
     const nx = (256 - x) / 360
     const ny = (360 - y) / 360
-    const chipW = (nearCorner ? 3.5 : indented ? 4.5 : 1.6) + rand() * (3.0 + w * 6.5)
-    const chipH = 2.0 + rand() * (3.5 + w * 5.0)
+    const chipW = (nearCorner ? 2.6 : indented ? 3.2 : 1.3) + rand() * (2.2 + w * 4.5)
+    const chipH = 1.4 + rand() * (2.4 + w * 3.4)
     ctx.save()
-    ctx.translate(x + nx * chipW * 0.45, y + ny * chipW * 0.45)
+    ctx.translate(x + nx * chipW * 0.42, y + ny * chipW * 0.42)
     ctx.rotate(rand() * Math.PI)
-    ctx.fillStyle = `rgba(246, 243, 236, ${(0.34 + rand() * 0.56 * Math.min(1, w + 0.25)).toFixed(3)})`
+    ctx.fillStyle = `rgba(246, 243, 236, ${(0.18 + rand() * 0.42 * w).toFixed(3)})`
     ctx.beginPath()
     ctx.ellipse(0, 0, chipW * 0.5, chipH * 0.35, 0, 0, Math.PI * 2)
     ctx.fill()
@@ -173,8 +173,10 @@ export function paintRaggedEdgeRim(ctx: CanvasRenderingContext2D, wear: number, 
  */
 export function paintWearOverlay(ctx: CanvasRenderingContext2D, wear: number, seed = 1, clear = true) {
   if (clear) ctx.clearRect(0, 0, 512, 720)
-  if (wear <= 0.04) return
-  const rand = seededRng(seed * 13.7 + 1)
+  // Mint / intact cards stay completely spotless — zero scratches!
+  if (wear <= 0.06) return
+  const w = Math.max(0, Math.min(1, wear))
+  const rand = seededRng(seed * 19.7 + 3)
 
   ctx.save()
   ctx.beginPath()
@@ -186,19 +188,22 @@ export function paintWearOverlay(ctx: CanvasRenderingContext2D, wear: number, se
     ctx.save()
     ctx.lineJoin = 'bevel'
     ctx.lineCap = 'round'
-    ctx.strokeStyle = `rgba(244, 240, 232, ${(alpha * 0.24).toFixed(3)})`
-    ctx.lineWidth = width * 3.8
+    // Soft subtle cardstock stress halo
+    ctx.strokeStyle = `rgba(244, 240, 232, ${(alpha * 0.16).toFixed(3)})`
+    ctx.lineWidth = width * 2.8
     ctx.beginPath()
     ctx.moveTo(pts[0][0], pts[0][1])
     for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1])
     ctx.stroke()
-    ctx.strokeStyle = `rgba(14, 10, 22, ${(alpha * 0.58).toFixed(3)})`
-    ctx.lineWidth = width * 1.15
+    // Delicate dark recessed fold shadow
+    ctx.strokeStyle = `rgba(14, 10, 22, ${(alpha * 0.42).toFixed(3)})`
+    ctx.lineWidth = width * 1.0
     ctx.beginPath()
-    ctx.moveTo(pts[0][0] + 1.5, pts[0][1] + 1.8)
-    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0] + 1.5, pts[i][1] + 1.8)
+    ctx.moveTo(pts[0][0] + 1.1, pts[0][1] + 1.2)
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0] + 1.1, pts[i][1] + 1.2)
     ctx.stroke()
-    ctx.strokeStyle = `rgba(248, 245, 238, ${Math.min(0.96, alpha).toFixed(3)})`
+    // Fine etched white paper-fiber stress hairline (understated, embedded in the cardstock!)
+    ctx.strokeStyle = `rgba(246, 243, 236, ${Math.min(0.64, alpha).toFixed(3)})`
     ctx.lineWidth = width
     ctx.beginPath()
     ctx.moveTo(pts[0][0], pts[0][1])
@@ -220,53 +225,52 @@ export function paintWearOverlay(ctx: CanvasRenderingContext2D, wear: number, se
     return pts
   }
 
+  // Unique seeded per-card diagonal fold creases — gentle & subtle at light wear, deeper only on heavy damage!
+  const jx = (rand() - 0.5) * 90
+  const jy = (rand() - 0.5) * 110
   const mainCreases: { minWear: number; pts: [number, number][]; w: number; a: number }[] = [
-    { minWear: 0.08, pts: jaggedLine(0, 145, 165, 0, 5, 10), w: 1.6, a: 0.78 },
-    { minWear: 0.14, pts: jaggedLine(370, 720, 512, 560, 5, 11), w: 1.7, a: 0.80 },
-    { minWear: 0.24, pts: jaggedLine(0, 410, 512, 340, 8, 16), w: 2.1, a: 0.88 },
-    { minWear: 0.34, pts: jaggedLine(88, 0, 430, 720, 9, 18), w: 2.0, a: 0.86 },
-    { minWear: 0.44, pts: jaggedLine(512, 165, 120, 610, 8, 18), w: 1.8, a: 0.84 },
-    { minWear: 0.52, pts: jaggedLine(235, 25, 95, 510, 7, 15), w: 2.2, a: 0.90 },
-    { minWear: 0.58, pts: jaggedLine(265, 12, 495, 255, 6, 14), w: 1.8, a: 0.86 },
-    { minWear: 0.64, pts: jaggedLine(0, 260, 345, 490, 7, 16), w: 1.9, a: 0.88 },
-    { minWear: 0.70, pts: jaggedLine(18, 635, 340, 415, 6, 14), w: 2.3, a: 0.92 },
-    { minWear: 0.78, pts: jaggedLine(310, 0, 210, 720, 9, 22), w: 2.4, a: 0.94 },
-    { minWear: 0.84, pts: jaggedLine(0, 545, 512, 455, 8, 18), w: 2.2, a: 0.92 },
-    { minWear: 0.90, pts: jaggedLine(480, 40, 24, 340, 7, 18), w: 2.1, a: 0.92 },
+    { minWear: 0.14, pts: jaggedLine(0, 115 + jy * 0.4, 130 + jx * 0.4, 0, 5, 8), w: 1.05, a: 0.36 },
+    { minWear: 0.22, pts: jaggedLine(390 + jx * 0.3, 720, 512, 585 + jy * 0.4, 5, 9), w: 1.10, a: 0.38 },
+    { minWear: 0.34, pts: jaggedLine(0, 420 + jy * 0.5, 512, 330 - jy * 0.5, 8, 13), w: 1.25, a: 0.44 },
+    { minWear: 0.46, pts: jaggedLine(110 + jx * 0.6, 0, 415 - jx * 0.5, 720, 9, 15), w: 1.25, a: 0.46 },
+    { minWear: 0.58, pts: jaggedLine(512, 185 + jy * 0.5, 135 + jx * 0.5, 625, 8, 14), w: 1.20, a: 0.48 },
+    { minWear: 0.70, pts: jaggedLine(245 + jx * 0.5, 18, 92, 520 + jy * 0.4, 7, 13), w: 1.35, a: 0.52 },
+    { minWear: 0.80, pts: jaggedLine(16, 610 + jy * 0.4, 345, 410 - jy * 0.3, 6, 12), w: 1.40, a: 0.56 },
+    { minWear: 0.88, pts: jaggedLine(325 - jx * 0.4, 0, 200 + jx * 0.4, 720, 8, 16), w: 1.45, a: 0.58 },
   ]
 
   for (const c of mainCreases) {
-    if (wear >= c.minWear) {
-      const strength = Math.min(1, 0.55 + (wear - c.minWear) * 1.4)
-      creasePath(c.pts, c.w * (0.75 + strength * 0.35), c.a * strength)
+    if (w >= c.minWear) {
+      const strength = Math.min(1, 0.45 + (w - c.minWear) * 1.15)
+      creasePath(c.pts, c.w * (0.78 + strength * 0.25), c.a * strength)
     }
   }
 
-  // Frayed white cardstock micro-scuffs & edge chips around outer borders
-  const scuffs = Math.round(wear * 48)
+  // Subtle frayed white cardstock micro-scuffs around borders (matching tabletop wear!)
+  const scuffs = Math.round(w * 28)
   for (let i = 0; i < scuffs; i++) {
     const side = i % 4
     const pos = rand()
-    const len = 6 + rand() * (14 + wear * 20)
-    const thick = 1.6 + rand() * (2.2 + wear * 3.8)
-    ctx.fillStyle = `rgba(246, 243, 236, ${(0.38 + rand() * 0.50 * wear).toFixed(3)})`
+    const len = 5 + rand() * (10 + w * 16)
+    const thick = 1.1 + rand() * (1.4 + w * 2.4)
+    ctx.fillStyle = `rgba(246, 243, 236, ${(0.20 + rand() * 0.34 * w).toFixed(3)})`
     if (side === 0) ctx.fillRect(pos * 485, 2, len, thick)
     else if (side === 1) ctx.fillRect(pos * 485, 718 - thick, len, thick)
     else if (side === 2) ctx.fillRect(2, pos * 695, thick, len)
     else ctx.fillRect(510 - thick, pos * 695, thick, len)
   }
 
-  // Fine diagonal surface scratches across portrait & foil
-  const scratches = Math.round(2 + wear * 8)
+  // Fine subtle micro-scratches across surface (varied per card, understated!)
+  const scratches = Math.round(w * 6)
   for (let i = 0; i < scratches; i++) {
-    const sx = 28 + rand() * 454
-    const sy = 36 + rand() * 648
-    const angle = (rand() - 0.5) * 1.5
-    const len = 40 + rand() * 145
+    const sx = 34 + rand() * 444
+    const sy = 42 + rand() * 636
+    const angle = (rand() - 0.5) * 1.8
+    const len = 28 + rand() * 96
     creasePath(
-      jaggedLine(sx, sy, sx + Math.cos(angle) * len, sy + Math.sin(angle) * len, 4, 5),
-      1.15,
-      0.58 + wear * 0.30,
+      jaggedLine(sx, sy, sx + Math.cos(angle) * len, sy + Math.sin(angle) * len, 4, 4),
+      0.82,
+      0.24 + w * 0.22,
     )
   }
 

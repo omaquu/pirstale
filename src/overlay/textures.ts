@@ -1,5 +1,6 @@
 import { CanvasTexture, SRGBColorSpace } from 'three'
 import { paintFace } from '../cards/face'
+import { stockTile } from '../cards/stock'
 import { paintRaggedEdgeRim, paintWearOverlay } from '../cards/wear'
 import { finishes } from '../cards/equipment.mjs'
 import type { BossKind, Card } from '../cards/card'
@@ -63,12 +64,108 @@ export function cardFront(card: Card, wear = 0) {
 export function paintCardBack(ctx: CanvasRenderingContext2D, card: Card, wear = 0, seed = 1) {
   ctx.clearRect(0, 0, 512, 720)
   ctx.save()
-  cardBorder(ctx, finishes[card.grade].color)
+  const accent = finishes[card.grade].color
+  cardBorder(ctx, accent)
+
+  // Rich embossed cardstock grain texture & swirling astral backdrop graphic across the entire card back!
   ctx.save()
-  ctx.translate(256, 343)
-  ctx.strokeStyle = '#654276'
-  ctx.lineWidth = 2
-  for (const radius of [109, 136, 156]) {
+  ctx.beginPath()
+  ctx.roundRect(18, 19, 476, 682, 20)
+  ctx.clip()
+
+  const grain = ctx.createPattern(stockTile(card.grade, 0.25), 'repeat')
+  if (grain) {
+    ctx.fillStyle = grain
+    ctx.globalAlpha = card.grade === 'regular' ? 0.42 : 0.68
+    ctx.fillRect(0, 0, 512, 720)
+  }
+
+  // Deep cosmic astral radial vignette glow behind central emblem
+  ctx.globalAlpha = 1
+  const aura = ctx.createRadialGradient(256, 330, 24, 256, 330, 320)
+  aura.addColorStop(0, 'rgba(176, 108, 255, 0.34)')
+  aura.addColorStop(0.42, 'rgba(92, 46, 152, 0.24)')
+  aura.addColorStop(0.78, 'rgba(26, 16, 46, 0.36)')
+  aura.addColorStop(1, 'rgba(10, 6, 20, 0.72)')
+  ctx.fillStyle = aura
+  ctx.fillRect(0, 0, 512, 720)
+
+  // Ornate gothic diamond-lattice wallpaper pattern
+  ctx.strokeStyle = 'rgba(168, 124, 214, 0.14)'
+  ctx.lineWidth = 1.1
+  for (let gx = -320; gx <= 820; gx += 32) {
+    ctx.beginPath()
+    ctx.moveTo(gx, 0)
+    ctx.lineTo(gx + 360, 720)
+    ctx.moveTo(gx + 360, 0)
+    ctx.lineTo(gx, 720)
+    ctx.stroke()
+  }
+
+  // Guilloche wave tapestry top & bottom ribbons
+  ctx.strokeStyle = accent
+  ctx.globalAlpha = 0.22
+  ctx.lineWidth = 1.0
+  for (let row = 0; row < 10; row++) {
+    ctx.beginPath()
+    for (let x = 18; x <= 494; x += 4) {
+      const y = 42 + row * 6 + Math.sin(x / 18 + row * 0.5) * 6
+      if (x === 18) ctx.moveTo(x, y)
+      else ctx.lineTo(x, y)
+    }
+    ctx.stroke()
+    ctx.beginPath()
+    for (let x = 18; x <= 494; x += 4) {
+      const y = 626 + row * 6 + Math.cos(x / 18 + row * 0.5) * 6
+      if (x === 18) ctx.moveTo(x, y)
+      else ctx.lineTo(x, y)
+    }
+    ctx.stroke()
+  }
+
+  // Filigree gothic corner brackets
+  ctx.globalAlpha = 0.72
+  ctx.strokeStyle = accent
+  ctx.lineWidth = 2.0
+  for (const [cx, cy, sx, sy] of [[34, 34, 1, 1], [478, 34, -1, 1], [34, 686, 1, -1], [478, 686, -1, -1]]) {
+    ctx.save()
+    ctx.translate(cx, cy)
+    ctx.scale(sx, sy)
+    ctx.beginPath()
+    ctx.moveTo(0, 62); ctx.lineTo(0, 12); ctx.quadraticCurveTo(0, 0, 12, 0); ctx.lineTo(62, 0)
+    ctx.moveTo(10, 44); ctx.lineTo(10, 14); ctx.lineTo(44, 10)
+    ctx.stroke()
+    ctx.restore()
+  }
+  ctx.restore()
+
+  // Central PIRSTALE Celestial Seal + 8-point astral star + crescent moon emblem
+  ctx.save()
+  ctx.translate(256, 326)
+  // Top embossed title arc
+  ctx.fillStyle = '#e9d3b0'
+  ctx.font = 'bold 21px Georgia, serif'
+  ctx.textAlign = 'center'
+  ctx.fillText('P I R S T A L E', 0, -236)
+
+  // 8-point filigree star behind rings
+  ctx.strokeStyle = 'rgba(218, 174, 255, 0.36)'
+  ctx.fillStyle = 'rgba(130, 74, 198, 0.22)'
+  ctx.lineWidth = 1.6
+  ctx.beginPath()
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2 - Math.PI / 2
+    const r = i % 2 === 0 ? 186 : 74
+    if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r)
+    else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r)
+  }
+  ctx.closePath()
+  ctx.fill()
+  ctx.stroke()
+
+  ctx.strokeStyle = '#8b5ea3'
+  ctx.lineWidth = 2.2
+  for (const radius of [92, 118, 148, 166]) {
     ctx.beginPath()
     ctx.arc(0, 0, radius, 0, Math.PI * 2)
     ctx.stroke()
@@ -76,26 +173,36 @@ export function paintCardBack(ctx: CanvasRenderingContext2D, card: Card, wear = 
   for (let i = 0; i < 24; i++) {
     ctx.save()
     ctx.rotate((i * Math.PI) / 12)
-    diamond(ctx, 0, -156, i % 3 === 0 ? 10 : 4)
-    ctx.fillStyle = i % 3 === 0 ? '#d9a1f3' : '#79608f'
+    diamond(ctx, 0, -156, i % 3 === 0 ? 11 : 4.5)
+    ctx.fillStyle = i % 3 === 0 ? '#f0c8ff' : '#8e71a8'
     ctx.fill()
     ctx.restore()
   }
-  ctx.fillStyle = '#ddadff'
+  // Glowing crescent moon + companion star
+  const moonGrad = ctx.createLinearGradient(-60, -60, 48, 56)
+  moonGrad.addColorStop(0, '#fff2ff')
+  moonGrad.addColorStop(0.55, '#dcb0ff')
+  moonGrad.addColorStop(1, '#9d68e0')
+  ctx.fillStyle = moonGrad
   ctx.beginPath()
   ctx.arc(-12, 0, 60, Math.PI * 0.38, Math.PI * 1.62)
   ctx.bezierCurveTo(-29, -26, -29, 26, 10, 56)
   ctx.fill()
+  ctx.fillStyle = '#ffe9b2'
   diamond(ctx, 40, -26, 20)
   ctx.fill()
-  ctx.font = 'bold 28px sans-serif'
+  diamond(ctx, 22, 34, 9)
+  ctx.fill()
+
+  ctx.font = 'bold 26px Georgia, serif'
+  ctx.fillStyle = '#f2ddf8'
   ctx.textAlign = 'center'
-  ctx.fillText(card.player ? `@${card.player}` : card.stats.role, 0, 294, 397)
+  ctx.fillText(card.player ? `@${card.player}` : card.stats.role, 0, 314, 397)
   ctx.fillStyle = '#d9c4e7'
-  ctx.font = 'italic 17px Georgia, serif'
+  ctx.font = 'italic 16.5px Georgia, serif'
   const words = card.lore.split(' ')
   let line = ''
-  let y = 186
+  let y = 204
   let lineCount = 0
   for (const word of words) {
     const proposed = line ? `${line} ${word}` : word
@@ -116,8 +223,8 @@ export function paintCardBack(ctx: CanvasRenderingContext2D, card: Card, wear = 
   if (line) ctx.fillText(line, 0, y)
   ctx.restore()
 
-  // Matching physical cardboard wear on the card back (mirrored X so creases & edge dents align front-to-back!)
-  if (wear > 0.04) {
+  // Matching physical cardboard wear on the card back (ZERO wear on mint/intact cards!)
+  if (wear > 0.06) {
     ctx.save()
     ctx.translate(512, 0)
     ctx.scale(-1, 1)

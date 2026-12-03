@@ -273,14 +273,14 @@ void main() {
   bool isHero = myPart >= (29.5 / 255.0);
   if (myEm < 0.5) {
     if (isHero) {
-      // High color-bit (64-level / 6-bit) silky painterly pixel-splat shading + fine camera-locked dither!
-      c = clamp(c + d * 0.011, 0.0, 1.0);
-      c = floor(c * 64.0 + 0.5) / 64.0;
+      // Rich 128-level (7-bit) color space for silky face/clothing/gear detail + subtle camera-locked dither
+      c = clamp(c + d * 0.005, 0.0, 1.0);
+      c = floor(c * 128.0 + 0.5) / 128.0;
       c *= (1.0 - outerEdge * 0.22 - innerCrease * 0.05);
     } else {
-      // Richer 48-level dark-fantasy SyntaxSplat boss shading + fine camera-locked dither + crisp ink silhouette
-      c = clamp(c + d * 0.015, 0.0, 1.0);
-      c = floor(c * 48.0 + 0.5) / 48.0;
+      // Expanded 96-level dark-fantasy color space for boss bone/chitin/obsidian detail + crisp ink silhouette
+      c = clamp(c + d * 0.008, 0.0, 1.0);
+      c = floor(c * 96.0 + 0.5) / 96.0;
       vec3 ink = vec3(0.02, 0.02, 0.048);
       float lineStrength = max(outerEdge * 0.78, innerCrease * 0.20);
       c = mix(c, ink, lineStrength);
@@ -642,7 +642,7 @@ function PlayerSplatActor({
   const hand = useRef<Group>(null)
   const hurtRef = useRef(0)
   const deadRef = useRef(0)
-  const fallProgress = useRef(0)
+  const fallenAtRef = useRef(-Infinity)
   const frozenRef = useRef(0)
   const webbedRef = useRef(0)
   const burningRef = useRef(0)
@@ -652,9 +652,8 @@ function PlayerSplatActor({
   const wings = slot.draft.parts.wings
   const eyePart = slot.draft.parts.glasses === 'visor' ? 'visor' : slot.draft.parts.glasses ? 'glasses' : null
 
-  useFrame(({ clock }, rawDt) => {
+  useFrame(({ clock }) => {
     if (!root.current || !hand.current) return
-    const dt = Math.min(0.1, rawDt)
     const t = clock.elapsedTime + index * 1.17
     const now = performance.now()
     const attackAge = slot.attackAt ? (now - slot.attackAt) / 1000 : 99
@@ -676,31 +675,37 @@ function PlayerSplatActor({
     const baseYaw = slot.backView ? slot.yaw + Math.PI : slot.yaw
     const basePitch = slot.pitch ?? 0
 
-    // Smoothly transition into grey collapsed dead pose on the tabletop when fallen (NEVER shatters/disappears!)
-    const targetFall = slot.fallen ? 1 : 0
-    fallProgress.current = reducedMotion
-      ? targetFall
-      : fallProgress.current + (targetFall - fallProgress.current) * Math.min(1, dt * 6.5)
+    // Wall-clock ragdoll collapse BACKWARD onto her BACK (face up to the sky, framerate-independent!)
+    if (slot.fallen) {
+      if (!Number.isFinite(fallenAtRef.current)) fallenAtRef.current = now
+    } else {
+      fallenAtRef.current = -Infinity
+    }
+    const fallAge = Number.isFinite(fallenAtRef.current) ? Math.max(0, (now - fallenAtRef.current) / 1000) : 0
+    const fp = slot.fallen ? (reducedMotion ? 1 : Math.min(1, fallAge / 0.56)) : 0
 
-    if (slot.fallen || fallProgress.current > 0.02) {
-      const fp = fallProgress.current
-      const ease = fp * fp * (3 - 2 * fp)
+    // Use YXZ order so local pitch (-X) ALWAYS tilts backward onto her back (face up) regardless of facing yaw!
+    root.current.rotation.order = 'YXZ'
+
+    if (slot.fallen) {
+      // Gravity-accelerated ragdoll drop with subtle bounce on hitting the tabletop
+      const grav = fp < 0.76 ? (fp / 0.76) ** 2 : 1 - Math.sin(((fp - 0.76) / 0.24) * Math.PI) * 0.08
       root.current.scale.setScalar(s)
-      root.current.position.set(bx, by + 0.08 * ease, bz + 0.22 * ease)
-      root.current.rotation.set(-1.42 * ease, baseYaw, 0.16 * ease)
-      hand.current.rotation.x = -0.15
+      root.current.position.set(bx + 0.04 * grav, by + 0.12 * grav, bz - 0.10 * grav)
+      root.current.rotation.set(-1.52 * grav, baseYaw, 0.22 * grav)
+      hand.current.rotation.set(0.42 * grav, 0, 0.68 * grav)
     } else if (slot.knockedDown) {
-      // Knocked flat onto the arena floor by Boss Hand Slam!
+      // Knocked flat BACKWARD onto her back on the arena floor by Boss Hand Slam!
       root.current.scale.setScalar(s)
-      root.current.position.set(bx, by + 0.10, bz + 0.22)
-      root.current.rotation.set(-1.32, baseYaw, 0.16)
-      hand.current.rotation.x = -0.15
+      root.current.position.set(bx, by + 0.11, bz - 0.06)
+      root.current.rotation.set(-1.42, baseYaw, 0.18)
+      hand.current.rotation.set(0.28, 0, 0.42)
     } else if (slot.frozen) {
       // Frozen solid: rigid pose + icy shader tint
       root.current.scale.setScalar(s)
       root.current.position.set(bx, by, bz)
       root.current.rotation.set(basePitch, baseYaw, 0)
-      hand.current.rotation.x = -0.25
+      hand.current.rotation.set(-0.25, 0, 0)
     } else if (!reducedMotion) {
       const chargeRaise = slot.charging ? 0.85 + Math.sin(t * 14) * 0.08 : 0
       const stunWobble = slot.stunned ? Math.sin(t * 7.5) * 0.11 : 0
@@ -716,11 +721,12 @@ function PlayerSplatActor({
         slot.spin ? baseYaw + Math.sin(t * 0.7) * 0.42 : baseYaw,
         0.010 * Math.sin(t * 1.6) + (keyed.r * Math.PI) / 180 + stunWobble,
       )
-      hand.current.rotation.x = -0.28 - casting * 0.92 - (cheering ? 0.52 : 0) - chargeRaise - guardBrace * 0.45
+      hand.current.rotation.set(-0.28 - casting * 0.92 - (cheering ? 0.52 : 0) - chargeRaise - guardBrace * 0.45, 0, 0)
     } else {
       root.current.scale.setScalar(s)
       root.current.position.set(bx, by, bz)
       root.current.rotation.set(basePitch, baseYaw, 0)
+      hand.current.rotation.set(0, 0, 0)
     }
 
     // Active 3D Wing Flapping Animation (stops cleanly when dead/frozen/knocked down!)
@@ -745,7 +751,7 @@ function PlayerSplatActor({
     }
 
     hurtRef.current = hurtAge >= 0 && hurtAge < 0.45 ? Math.exp(-hurtAge * 7.5) : 0
-    deadRef.current = fallProgress.current
+    deadRef.current = slot.fallen ? Math.min(1, fp * 1.25) : 0
     frozenRef.current = slot.frozen && !slot.fallen ? 1.0 : 0
     webbedRef.current = slot.webbed && !slot.fallen ? 1.0 : 0
     burningRef.current = slot.burning && !slot.fallen ? 1.0 : 0

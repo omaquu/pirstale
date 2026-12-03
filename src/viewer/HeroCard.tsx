@@ -46,12 +46,15 @@ export function HeroCard({
   const showStack = peeking || pinned
   const usedWear = (maxUses - card.condition.uses) / maxUses
   const hpWear = 1 - card.condition.hp / Math.max(1, card.condition.maximum)
-  const cardWear = Math.max(0, Math.min(1, Math.max(hpWear, usedWear * 0.92)))
+  const cardWear =
+    card.condition.uses >= maxUses && card.condition.hp >= card.condition.maximum
+      ? 0
+      : Math.max(0, Math.min(1, Math.max(hpWear, usedWear * 0.82)))
   const wearSeed = useMemo(() => {
-    let seed = 17
-    for (let i = 0; i < card.name.length; i++) seed += card.name.charCodeAt(i) * (i + 3)
+    let seed = 17 + card.lore.length * 13 + card.condition.uses * 7
+    for (let i = 0; i < card.name.length; i++) seed += card.name.charCodeAt(i) * (i + 5)
     return seed
-  }, [card.name])
+  }, [card.name, card.lore.length, card.condition.uses])
   const raggedClip = useMemo(() => {
     if (!showBack) return raggedCardClipPath(cardWear, wearSeed)
     const pts = raggedCardPolygon(cardWear, wearSeed)
@@ -186,7 +189,7 @@ export function HeroCard({
         <div
           className={`hero-face${showBack ? ' showing-back' : ''}`}
           data-grade={card.grade}
-          data-worn={cardWear > 0.04 ? '1' : undefined}
+          data-worn={cardWear > 0.06 ? '1' : undefined}
           style={
             {
               '--element': finishes[card.grade].color,
@@ -208,7 +211,7 @@ export function HeroCard({
               <canvas className="printed-wear" ref={wearPanel} width={faceSize.width} height={faceSize.height} aria-hidden="true" />
             </>
           )}
-          {cardWear > 0.04 && <span className="wear-glint" aria-hidden="true" />}
+          {cardWear > 0.06 && <span className="wear-glint" aria-hidden="true" />}
           <div className="readable-card"><h2>{card.name}</h2><p>{finishes[card.grade].label} · {card.stats.role} · {card.element.label}</p>
             <p>{card.condition.hp}/{card.condition.maximum} HP · {card.condition.uses} käyttöä</p>
             <p>Hyökkäys {card.stats.attack}, suoja {card.stats.shield}, nopeus {card.stats.speed}, kriittinen {card.stats.critical} %, parannus {card.stats.heal}.</p>

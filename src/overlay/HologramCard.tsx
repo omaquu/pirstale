@@ -6,9 +6,36 @@ import { artPath } from '../cards/card'
 import { faceSize, imageWindow, landscapeWindow, paintFace, portraitWindow } from '../cards/face'
 import { maxUses } from '../cards/equipment.mjs'
 import type { Card, PracticeHit } from '../cards/card'
-import { CardFlames } from './CardFlames'
+import { CardFlames, type CardAuraMode } from './CardFlames'
 import { CardImpact } from './CardImpact'
 import { cardBack, cardFront, cardFrostOverlay, cardWearOverlay } from './textures'
+
+const AURA_COLORS: Record<CardAuraMode, string> = {
+  fire: '#ff5c1a',
+  arrows: '#6cf0ff',
+  shadow: '#b868ff',
+  ice: '#6ee2ff',
+  holy: '#ffd86b',
+  lightning: '#e6ff66',
+  slash: '#ff5c8a',
+}
+
+function resolveAuraMode(
+  weapon: string | null | undefined,
+  element: string,
+  burning: boolean,
+  charging: boolean,
+  fireActive: boolean,
+): CardAuraMode {
+  if (fireActive || (burning && !charging)) return 'fire'
+  if (weapon === 'bow') return 'arrows'
+  if (weapon === 'relic' || weapon === 'shield' || element === 'gold') return 'holy'
+  if (element === 'ice') return 'ice'
+  if (element === 'lightning') return 'lightning'
+  if (weapon === 'blade') return element === 'shadow' ? 'shadow' : 'slash'
+  if (element === 'fire') return 'fire'
+  return 'shadow'
+}
 
 const imageTexLoader = new TextureLoader()
 const imageTexCache = new Map<string, Texture>()
@@ -101,6 +128,7 @@ uniform float uWear;
 uniform float uSeed;
 uniform float uFlash;
 uniform float uHeat;
+uniform vec3 uAuraColor;
 uniform float uFrozen;
 uniform float uWebbed;
 uniform float uTime;
@@ -149,7 +177,7 @@ void main() {
   }
 
   c.rgb = mix(c.rgb, vec3(1.0, 0.08, 0.04), uFlash * 0.68);
-  c.rgb += vec3(2.2, 0.52, 0.04) * uHeat * exp(-edge * (26.0 + 8.0 * sin(vUv.y * 24.0 + uTime * 9.0)));
+  c.rgb += uAuraColor * 1.9 * uHeat * exp(-edge * (26.0 + 8.0 * sin(vUv.y * 24.0 + uTime * 9.0)));
   gl_FragColor = vec4(c.rgb, c.a);
   #include <colorspace_fragment>
 }
@@ -238,6 +266,7 @@ void main() {
 
 export function HologramCard({
   card,
+  weapon = null,
   hit,
   strikeClock,
   onStrike,
@@ -266,6 +295,7 @@ export function HologramCard({
   keepVisible = false,
 }: {
   card: Card
+  weapon?: string | null
   hit?: PracticeHit
   strikeClock?: RefObject<number>
   onStrike?: (hit: PracticeHit) => void
@@ -346,6 +376,7 @@ export function HologramCard({
           uSeed: { value: seed * 17.3 },
           uFlash: { value: 0 },
           uHeat: { value: 0 },
+          uAuraColor: { value: new Color('#b868ff') },
           uFrozen: { value: 0 },
           uWebbed: { value: 0 },
           uTime: { value: 0 },
@@ -464,9 +495,11 @@ export function HologramCard({
     float.current.rotation.y = MathUtils.damp(float.current.rotation.y, rotation[1] + tiltY * 0.45, hovered ? 8 : 5, dt)
     float.current.rotation.z = rotation[2]
 
+    const auraMode = resolveAuraMode(weapon, card.stats.element, burning, charging, firing)
     frontMat.uniforms.uWear.value = effectiveWear
     frontMat.uniforms.uFlash.value = shock ? Math.exp(-hurtAge * 5) : 0
-    frontMat.uniforms.uHeat.value = !frozen && (firing || burning || charging) ? 0.95 : ultLift > 0 ? 0.78 : 0
+    frontMat.uniforms.uHeat.value = !frozen && (firing || burning || charging || activeTurn) ? 0.92 : ultLift > 0 ? 0.85 : 0
+    frontMat.uniforms.uAuraColor.value.set(AURA_COLORS[auraMode])
     frontMat.uniforms.uFrozen.value = frozen ? 1.0 : 0.0
     frontMat.uniforms.uWebbed.value = webbed ? 1.0 : 0.0
     frontMat.uniforms.uTime.value = time
@@ -503,9 +536,10 @@ export function HologramCard({
   const fireActive = now - fireAt >= 0 && now - fireAt < 1150
   const retired = card.condition.hp === 0 || card.condition.uses === 0
   const tearActive = (Number.isFinite(destroyAt) && now - destroyAt >= 0) || (retired && !keepVisible)
-  // Flames ignite while charging / burning / ult-ready, and extinguish cleanly once the fireball fires!
-  const flameActive = !faceDown && !tearActive && !frozen && (burning || charging || ultReady || ultActive || fireActive)
-  const flameIntensity = ultActive ? 1.15 : burning || charging || fireActive ? 1.05 : ultReady ? 0.85 : 0
+  // Skill-specific perimeter aura (arrows for Bow, purple glow for Shadow, frost for Ice, gold for Holy, flames ONLY for Fire/Burning!)
+  const auraMode = resolveAuraMode(weapon, card.stats.element, burning, charging, fireActive)
+  const flameActive = !faceDown && !tearActive && !frozen && (burning || charging || activeTurn || ultReady || ultActive || fireActive)
+  const flameIntensity = ultActive ? 1.15 : burning || charging || activeTurn || fireActive ? 1.05 : ultReady ? 0.85 : 0
 
   const debuffs: { cls: string; text: string }[] = []
   if (!tearActive && !faceDown) {
@@ -560,8 +594,9 @@ export function HologramCard({
 
         <CardFlames
           active={flameActive}
+          mode={auraMode}
           intensity={flameIntensity}
-          tint={ultReady || ultActive ? card.tint : undefined}
+          tint={auraMode === 'fire' && (ultReady || ultActive) ? card.tint : undefined}
           seed={Math.round(seed * 97) + 3}
           reducedMotion={reducedMotion}
         />

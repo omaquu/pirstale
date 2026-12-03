@@ -180,51 +180,44 @@ export function paintFace(
     }
   })
 
-  // Printed Ultimate & Role Synergy ability banner directly ON the card face!
+  // Printed Ultimate & Role Synergy typography natively integrated onto the cardstock (flat serif print, no 3D box!)
   ctx.save()
-  ctx.beginPath()
-  ctx.roundRect(30, 523, 452, 52, 8)
-  ctx.fillStyle = card.stats.synergy ? '#172826' : '#1b1427'
-  ctx.fill()
-  ctx.strokeStyle = card.stats.synergy ? '#7ee39b' : finish.color
-  ctx.globalAlpha = card.stats.synergy ? 0.85 : 0.65
-  ctx.lineWidth = 1.4
-  ctx.stroke()
-  ctx.restore()
-
-  const ultTitle = '⚡ ' + card.ultimateName
+  ctx.fillStyle = finish.color
+  ctx.globalAlpha = 0.45
+  ctx.fillRect(33, 524, 446, 1.2)
+  ctx.globalAlpha = 1
+  const ultTitle = '✦ ' + card.ultimateName
   const escapedUlt = card.ultimateName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   const ultDesc = card.ultimateSummary
     .replace(new RegExp('^' + escapedUlt + '\\s*[:·-]?\\s*', 'i'), '')
     .replace(/^\((.+)\)$/, '$1')
     .trim()
-  ctx.save()
-  ctx.font = 'bold 16px sans-serif'
+  ctx.font = 'bold 17px Georgia'
   ctx.textAlign = 'left'
-  ctx.fillStyle = '#ffe28c'
-  ctx.fillText(ultTitle, 40, 544, 195)
-  const ultW = Math.min(195, ctx.measureText(ultTitle).width)
+  ctx.fillStyle = '#f6dfb4'
+  ctx.fillText(ultTitle, 33, 546, 200)
+  const ultW = Math.min(200, ctx.measureText(ultTitle).width)
   if (ultDesc) {
-    ctx.font = '14px sans-serif'
-    ctx.fillStyle = '#eee2fa'
-    ctx.fillText(' · ' + ultDesc, 40 + ultW, 544, Math.max(80, 434 - ultW))
+    ctx.font = '15px Georgia'
+    ctx.fillStyle = '#dfd0e4'
+    ctx.fillText(' · ' + ultDesc, 33 + ultW, 546, Math.max(80, 446 - ultW))
   }
   if (card.stats.synergy) {
-    ctx.font = 'bold 13.5px sans-serif'
-    ctx.fillStyle = '#8ef8b0'
-    ctx.fillText('✨ ' + card.stats.synergy, 40, 565, 434)
+    ctx.font = 'italic bold 14.5px Georgia'
+    ctx.fillStyle = '#bde5c2'
+    ctx.fillText('◆ ' + card.stats.synergy, 33, 568, 446)
   } else {
-    ctx.font = 'italic 12.5px sans-serif'
-    ctx.fillStyle = '#c4b0d8'
-    ctx.fillText('✦ Tarina vihjaa luontaisen roolin — löydä sopiva ase bonukseen', 40, 565, 434)
+    ctx.font = 'italic 13.5px Georgia'
+    ctx.fillStyle = '#b9a6c4'
+    ctx.fillText('◆ Tarina vihjaa luontaisen roolin — löydä sopiva ase bonukseen', 33, 568, 446)
   }
   ctx.restore()
 
   ctx.fillStyle = finish.color
-  ctx.fillRect(33, 584, 446, 2)
+  ctx.fillRect(33, 581, 446, 1.5)
   const loreFont = 'italic 15.5px Georgia'
   ctx.font = loreFont
-  let line = '', y = 605, lineCount = 0
+  let line = '', y = 603, lineCount = 0
   for (const word of card.lore.split(' ')) {
     const candidate = line ? line + ' ' + word : word
     if (line && ctx.measureText(candidate).width > 444) {
@@ -247,35 +240,7 @@ export function paintFace(
     ctx.font = '17px sans-serif'
     ctx.fillText('@' + card.player, 477, 686, 270)
   }
-  if (damageWear > 0.08) {
-    ctx.save()
-    ctx.beginPath()
-    ctx.roundRect(2, 2, 508, 716, 25)
-    ctx.clip()
-    // Authentic white cardstock fold creases along frame borders (Images 2 & 3 — no grey smudge!)
-    const lines: [number, number, number, number][] = [
-      [8, 78, 78, 12], [430, 10, 504, 88], [10, 628, 86, 708], [428, 708, 506, 620],
-      [6, 488, 138, 548], [362, 565, 506, 492], [20, 665, 210, 588], [285, 595, 494, 680],
-    ]
-    const creases = Math.min(lines.length, Math.ceil(damageWear * lines.length))
-    for (let i = 0; i < creases; i++) {
-      const [x1, y1, x2, y2] = lines[i]
-      const mx = (x1 + x2) / 2 + (i % 2 ? 9 : -9)
-      const my = (y1 + y2) / 2 + 6
-      ctx.strokeStyle = `rgba(14, 10, 20, ${(0.35 + damageWear * 0.35).toFixed(3)})`
-      ctx.lineWidth = 2.0
-      ctx.beginPath()
-      ctx.moveTo(x1 + 1.5, y1 + 1.5); ctx.lineTo(mx + 1.5, my + 1.5); ctx.lineTo(x2 + 1.5, y2 + 1.5)
-      ctx.stroke()
-      ctx.strokeStyle = `rgba(248, 245, 238, ${(0.52 + damageWear * 0.42).toFixed(3)})`
-      ctx.lineWidth = 1.8
-      ctx.beginPath()
-      ctx.moveTo(x1, y1); ctx.lineTo(mx, my); ctx.lineTo(x2, y2)
-      ctx.stroke()
-    }
-    ctx.restore()
-  }
-  if (raggedSeed !== undefined && damageWear > 0.04) {
+  if (raggedSeed !== undefined && damageWear > 0.06) {
     paintRaggedEdgeRim(ctx, damageWear, raggedSeed)
   }
   ctx.restore()

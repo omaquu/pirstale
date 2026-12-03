@@ -23,6 +23,7 @@ import {
 import { subscribeTable, tableUrl } from '../cards/practice'
 import type { CardStatDeltas } from '../cards/face'
 import { HeroCard, type AttachedCardItem } from './HeroCard'
+import { PackOpeningModal, type PackModalData } from './PackOpeningModal'
 import { stockBackground } from '../cards/stock'
 import { DamageNumber } from '../cards/DamageNumber'
 import { PracticeEffect } from './PracticeEffect'
@@ -275,6 +276,7 @@ export default function Workshop() {
   const [sending, setSending] = useState(false)
   const [status, setStatus] = useState('')
   const [opening, setOpening] = useState(false)
+  const [packModal, setPackModal] = useState<PackModalData | null>(null)
   const [loot, setLoot] = useState<Item[]>([])
   const [fusion, setFusion] = useState(0)
   const [flight, setFlight] = useState<{ item: Item; style: CSSProperties } | null>(null)
@@ -309,8 +311,9 @@ export default function Workshop() {
     }
   }, [hoveredItem, statDiff])
   const retired = condition?.fallen || card.condition.uses === 0
-  const available = collection.filter((item) => (copies[item.id] ?? 0) > 0 || draft.parts[item.slot] === item.id)
-  const availableWeapons = weaponCards.filter((item) => (copies[item.id] ?? 0) > 0 || draft.weapon === item.id)
+  // True consumable inventory: equipped/used cards disappear completely from inventory until new copies are pulled!
+  const available = collection.filter((item) => (copies[item.id] ?? 0) > 0)
+  const availableWeapons = weaponCards.filter((item) => (copies[item.id] ?? 0) > 0)
   const attachedCards = useMemo<AttachedCardItem[]>(() => {
     const out: AttachedCardItem[] = []
     if (draft.weapon) {
@@ -500,8 +503,14 @@ export default function Workshop() {
         setCondition(state.ownCondition)
         setHit(null)
         setSave((current) => ({ ...current, draft: { ...state.ownDraft!, player: draft.player }, generation: state.ownCondition!.generation }))
-      } else setSave((current) => ({ ...current, pendingHero: undefined }))
-      setStatus(target ? 'Hahmokortti vaihdettu.' : 'Pakasta löytyi ' + state.characterLoot?.name + ' · ' + tiers[state.characterLoot?.tier ?? 0].label)
+        setStatus('Hahmokortti vaihdettu.')
+      } else {
+        setSave((current) => ({ ...current, pendingHero: undefined }))
+        if (state.characterLoot) {
+          setPackModal({ kind: 'hero', hero: state.characterLoot })
+        }
+        setStatus('Pakasta löytyi ' + state.characterLoot?.name + ' · ' + tiers[state.characterLoot?.tier ?? 0].label)
+      }
     } catch {
       setStatus('Hahmokortin päivitys keskeytyi. Tarkista yhteys ja yritä uudelleen.')
     } finally {
@@ -588,20 +597,21 @@ export default function Workshop() {
     try {
       const state = await send({ ...draft, profile, action }, '?open=1')
       if (!state.loot) throw new Error('Missing loot')
-      const drawn = allConsumables.filter(({ id }) => state.loot?.includes(id))
-      afterAnimation(() => {
-        setSave((current) => {
-          const nextCopies = { ...current.copies }
-          for (const { id } of drawn) nextCopies[id] = (nextCopies[id] ?? 0) + 1
-          const updated = { ...current, pendingPack: undefined, copies: nextCopies }
-          persist(updated)
-          return updated
-        })
-        setLoot(drawn)
-        setPacks(state.packs)
-        setOpening(false)
-        setStatus(`Pakasta löytyi ${drawn.length} korttia.`)
-      }, 500)
+      const drawn = state.loot
+        .map((id) => allConsumables.find((c) => c.id === id))
+        .filter((x): x is Item => Boolean(x))
+      setSave((current) => {
+        const nextCopies = { ...current.copies }
+        for (const { id } of drawn) nextCopies[id] = (nextCopies[id] ?? 0) + 1
+        const updated = { ...current, pendingPack: undefined, copies: nextCopies }
+        persist(updated)
+        return updated
+      })
+      setPacks(state.packs)
+      setOpening(false)
+      setPackModal({ kind: 'equipment', items: drawn })
+      setLoot(drawn)
+      setStatus(`Pakasta löytyi ${drawn.length} korttia.`)
     } catch (error) {
       setOpening(false)
       if (error instanceof Error && error.message === 'No packs') {
@@ -910,38 +920,46 @@ export default function Workshop() {
             Kertakäyttöinen asekortti siirtyy pääkortin taakse korttipinoon ja määrää hahmon roolin. Vie hiiri kortin päälle nähdäksesi muutokset.
           </p>
           <div className="inventory weapon-inventory">
-            {availableWeapons.map((item) => (
-              <ItemCard
-                key={item.id}
-                item={item}
-                draft={draft}
-                count={copies[item.id] ?? 0}
-                fresh={loot.includes(item)}
-                equipped={isEquipped(item)}
-                busy={busy || !!retired || !condition}
-                onEquip={equip}
-                onHover={setHoveredItem}
-              />
-            ))}
+            {availableWeapons.length > 0 ? (
+              availableWeapons.map((item) => (
+                <ItemCard
+                  key={item.id}
+                  item={item}
+                  draft={draft}
+                  count={copies[item.id] ?? 0}
+                  fresh={loot.includes(item)}
+                  equipped={isEquipped(item)}
+                  busy={busy || !!retired || !condition}
+                  onEquip={equip}
+                  onHover={setHoveredItem}
+                />
+              ))
+            ) : (
+              <p className="inventory-empty">Ei vapaita asekortteja varastossa — avaa varustepakka saadaksesi lisää.</p>
+            )}
           </div>
           <h2 className="collection-title">Varustekortit</h2>
           <p className="equip-guide">
-            Kertakäyttöinen varustekortti siirtyy pääkortin taakse korttipinoon (vie hiiri vasemman reunan pinoon vilkaisemaan). Yläkulman 5 neliötä näyttävät varustepaikkojen harvinaisuuden.
+            Kertakäyttöinen varustekortti siirtyy pääkortin taakse korttipinoon (vie hiiri vasemman reunan pinoon vilkaisemaan) ja poistuu varastosta käytön jälkeen.
           </p>
           <div className="inventory">
-            {available.map((item) => (
-              <ItemCard
-                key={item.id}
-                item={item}
-                draft={draft}
-                equipped={isEquipped(item)}
-                count={copies[item.id] ?? 0}
-                fresh={loot.includes(item)}
-                busy={busy || !!retired || !condition}
-                onEquip={equip}
-                onHover={setHoveredItem}
-              />
-            ))}
+            {available.length > 0 ? (
+              available.map((item) => (
+                <ItemCard
+                  key={item.id}
+                  item={item}
+                  draft={draft}
+                  equipped={isEquipped(item)}
+                  count={copies[item.id] ?? 0}
+                  fresh={loot.includes(item)}
+                  busy={busy || !!retired || !condition}
+                  onEquip={equip}
+                  onHover={setHoveredItem}
+                />
+              ))
+            ) : (
+              <p className="inventory-empty">Ei vapaita varustekortteja varastossa — avaa varustepakka saadaksesi lisää.</p>
+            )}
           </div>
         </section>
       </div>
@@ -954,6 +972,19 @@ export default function Workshop() {
         <div className="collectible flying-item" data-grade={rarity(flight.item.id)} style={flight.style} aria-hidden="true">
           <ItemFace item={flight.item} />
         </div>
+      )}
+      {packModal && (
+        <PackOpeningModal
+          pack={packModal}
+          onCollect={() => {
+            setPackModal(null)
+            setStatus(
+              packModal.kind === 'hero'
+                ? `${packModal.hero.name} lisätty hahmokorttivarastoon!`
+                : `${packModal.items.length} korttia lisätty korttivarastoon!`,
+            )
+          }}
+        />
       )}
     </main>
   )

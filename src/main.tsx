@@ -37,6 +37,24 @@ const alternateGear = {
   parts: { ...starterDraft.parts, ears: 'fox', wings: 'angel', clothing: 'armor', tail: 'tail' },
 }
 
+function ultImpactPos(effect: string, groundPlane: boolean | undefined, bossId: BossKind, bPos: [number, number, number]): [number, number, number] {
+  if (groundPlane) return [bPos[0], 0.055, bPos[2]]
+  // Sky-falling & ground-ring ultimates (Nyx's Tähtisade / star-fall, meteor, holy-pillar, smite, lightning) land flush at the boss's feet!
+  if (
+    effect === 'arcane/star-fall' ||
+    effect === 'fire/meteor' ||
+    effect === 'holy/holy-pillar' ||
+    effect === 'holy/smite' ||
+    effect === 'lightning/lightning-strike'
+  ) {
+    return [bPos[0], 0.08, bPos[2] + 0.38]
+  }
+  if (effect === 'shadow/eclipse') {
+    return [bPos[0], bossId === 'spider' ? 0.16 : 0.26, bPos[2] + 0.24]
+  }
+  return [bPos[0], bPos[1] - 0.15, bPos[2]]
+}
+
 function bossTitle(boss: BossKind) {
   return boss === 'spider' ? 'Varjolukki' : boss === 'ember' ? 'Tuhkakuningas' : 'Luuvartija'
 }
@@ -239,7 +257,9 @@ function Overlay() {
       setLocalUltAt(performance.now())
       const ultDef = heroUltimateFor(hit.draft.hero?.name)
       const fxPos: [number, number, number] =
-        ultDef.kind === 'attack' ? bPos : [actorPos[0], ultDef.groundPlane ? 0.055 : 0.72, actorPos[2]]
+        ultDef.kind === 'attack'
+          ? ultImpactPos(ultDef.effect, ultDef.groundPlane, bossId, bPos)
+          : [actorPos[0], ultDef.groundPlane ? 0.055 : 0.72, actorPos[2]]
       spawnLocalFx(
         {
           effect: ultDef.effect,
@@ -444,8 +464,8 @@ function Overlay() {
           setWear((c) => Math.min(0.95, c + 0.22))
           setLocalHitAt(hitTime)
           setLocalCameraShakeAt(hitTime)
-          spawnLocalFx({ effect: 'melee/heavy-cleave', palette: 'ice', size: 'large', position: [0, 0.72, 0.65], loop: false }, 1600)
-          spawnLocalFx({ effect: 'melee/claw-swipe', palette: 'ice', size: 'large', position: [actorPos[0], actorPos[1] + 0.65, actorPos[2]], loop: false }, 1400)
+          spawnLocalFx({ effect: 'melee/heavy-cleave', palette: 'ice', size: 'large', mirror: true, position: [0.55, 0.08, 0.15], loop: false }, 1600)
+          spawnLocalFx({ effect: 'melee/claw-swipe', palette: 'ice', size: 'large', mirror: true, position: [actorPos[0], actorPos[1] + 0.65, actorPos[2]], loop: false }, 1400)
         }, 480),
       )
       return
@@ -629,6 +649,22 @@ function Overlay() {
       setLocalBossTargetX(actorPos[0])
       setLocalBossEmberCleaveAt(now)
       setLocalTicker(isTank ? `🛡 ${card.name} torjui Tuhkakuninkaan Laavamurskan!` : `⚔ Tuhkakuningas: Laavamurska!`)
+      // Start heavy-cleave windup & giant downward arc right as Tuhkakuningas raises his blade (sweeps boss → hero!)
+      timers.current.push(
+        window.setTimeout(() => {
+          spawnLocalFx(
+            {
+              effect: 'melee/heavy-cleave',
+              palette: 'fire',
+              size: 'large',
+              mirror: true,
+              position: [actorPos[0] + 1.50, 0.14, actorPos[2] - 1.30],
+              loop: false,
+            },
+            1900,
+          )
+        }, 280),
+      )
       timers.current.push(
         window.setTimeout(() => {
           const hitTime = performance.now()
@@ -643,7 +679,6 @@ function Overlay() {
             position: [actorPos[0], actorPos[1] + 1.52, actorPos[2]],
             isCounter: true,
           })
-          spawnLocalFx({ effect: 'melee/heavy-cleave', palette: 'fire', size: 'large', position: [actorPos[0], actorPos[1] + 0.58, actorPos[2]], loop: false }, 1800)
           spawnLocalFx({ effect: 'fire/flame-pillar', palette: 'fire', size: 'large', position: [actorPos[0], 0.06, actorPos[2]], loop: false }, 1800)
           if (isTank) {
             spawnLocalFx({ effect: 'holy/divine-shield', palette: 'gold', size: 'medium', position: [actorPos[0], actorPos[1] + 0.52, actorPos[2]], loop: false }, 1600)
@@ -756,7 +791,7 @@ function Overlay() {
       const isBuff = ultDef.kind === 'buff' || ultDef.kind === 'heal_buff'
       const fxTarget: [number, number, number] = isBuff
         ? [actorPos[0], ultDef.groundPlane ? 0.055 : 0.72, actorPos[2]]
-        : [bPos[0], ultDef.groundPlane ? 0.055 : bPos[1] - 0.15, bPos[2]]
+        : ultImpactPos(ultDef.effect, ultDef.groundPlane, bossId, bPos)
       spawnLocalFx(
         {
           effect: ultDef.effect,
@@ -806,7 +841,7 @@ function Overlay() {
       setLocalBurning(false)
       setLocalCharging(false)
       setLocalTicker(`💀 ${card.name} kaatui — kortti repeytyi kahtia!`)
-      spawnLocalFx({ effect: 'spawn/dissolve-burn', palette: 'fire', size: 'medium', position: [actorPos[0], actorPos[1] + 0.65, actorPos[2]], loop: false }, 2200)
+      spawnLocalFx({ effect: 'shadow/dark-explosion', palette: 'shadow', size: 'small', position: [actorPos[0], actorPos[1] + 0.45, actorPos[2]], loop: false }, 950)
       return
     }
 
@@ -930,7 +965,9 @@ function Overlay() {
         if (s) {
           s.faceDown = false
           s.charging = ageMs < 1140
-          s.burning = ageMs < 1140
+          // Only ignite fire flames during charge for fire-element spellcasters (bow/shield/relic/blade keep their own skill aura!)
+          const isFireCaster = s.element === 'fire' && (s.draft.weapon === 'wand' || !s.draft.weapon)
+          s.burning = ageMs < 1140 && isFireCaster
           s.activeTurn = ageMs < 1140
         }
       } else if (ev.kind === 'burn_tick' && ev.slotId) {
@@ -1061,7 +1098,7 @@ function Overlay() {
           const aPos = actorTransform(idx, count).position
           if (ev.kind === 'ultimate') {
             const ultDef = heroUltimateFor(s.draft.hero?.name)
-            const fxPos: [number, number, number] = [bPos[0], ultDef.groundPlane ? 0.055 : bPos[1] - 0.15, bPos[2]]
+            const fxPos = ultImpactPos(ultDef.effect, ultDef.groundPlane, round.bossId, bPos)
             liveFx.push({
               id: ev.id + '-ult',
               effect: ultDef.effect,
@@ -1159,7 +1196,7 @@ function Overlay() {
         bossTargetX = 0
         if (ageMs >= 460 && ageMs < 1050) cameraShakeAt = perfAt + 480
         if (ageMs >= 440 && ageMs < 1950) {
-          liveFx.push({ id: ev.id + '-sweep', effect: 'melee/heavy-cleave', palette: 'ice', size: 'large', position: [0, 0.72, 0.65], loop: false })
+          liveFx.push({ id: ev.id + '-sweep', effect: 'melee/heavy-cleave', palette: 'ice', size: 'large', mirror: true, position: [0.55, 0.08, 0.15], loop: false })
         }
         for (const h of ev.hits) {
           const s = slotState.get(h.targetId)
@@ -1352,8 +1389,10 @@ function Overlay() {
         bossEmberCleaveAt = perfAt
         bossTargetX = aPos[0]
         if (ageMs >= 540 && ageMs < 1200) cameraShakeAt = perfAt + 560
+        if (idx >= 0 && ageMs >= 280 && ageMs < 2200) {
+          liveFx.push({ id: ev.id + '-ecleave', effect: 'melee/heavy-cleave', palette: 'fire', size: 'large', mirror: true, position: [aPos[0] + 1.50, 0.14, aPos[2] - 1.30], loop: false })
+        }
         if (idx >= 0 && ageMs >= 520 && ageMs < 2300) {
-          liveFx.push({ id: ev.id + '-ecleave', effect: 'melee/heavy-cleave', palette: 'fire', size: 'large', position: [aPos[0], aPos[1] + 0.58, aPos[2]], loop: false })
           liveFx.push({ id: ev.id + '-epillar', effect: 'fire/flame-pillar', palette: 'fire', size: 'large', position: [aPos[0], 0.06, aPos[2]], loop: false })
           if (ev.guarded) {
             liveFx.push({ id: ev.id + '-eguard', effect: 'holy/divine-shield', palette: 'gold', size: 'medium', position: [aPos[0], aPos[1] + 0.52, aPos[2]], loop: false })
@@ -1450,9 +1489,9 @@ function Overlay() {
           s.webbed = false
           s.destroyAt = perfAt
         }
-        if (idx >= 0 && ageMs < 2000) {
+        if (idx >= 0 && ageMs < 950) {
           const aPos = actorTransform(idx, count).position
-          liveFx.push({ id: ev.id + '-down', effect: 'spawn/dissolve-burn', palette: 'fire', size: 'medium', position: [aPos[0], aPos[1] + 0.58, aPos[2]], loop: false })
+          liveFx.push({ id: ev.id + '-down', effect: 'shadow/dark-explosion', palette: 'shadow', size: 'small', position: [aPos[0], aPos[1] + 0.45, aPos[2]], loop: false })
         }
       } else if (ev.kind === 'boss_down') {
         bossHp = 0

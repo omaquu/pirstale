@@ -1034,19 +1034,34 @@ for (const [idx, type] of ['hoodie', 'armor'].entries()) {
           prims:
             type === 'armor'
               ? [
-                  // Slim sculpted Valkyrie filigree cuirass + wafer-thin winged gold pauldrons!
-                  prim(box(0.066, 0.084, 0.044, 0.012), { pos: [0, 0.012, 0.004], tag: 'chest' }),
+                  // Gleaming Valkyrie filigree cuirass cleanly wrapping OVER the blouse & shoulders!
+                  prim(box(0.086, 0.106, 0.060, 0.015), { pos: [0, 0.030, 0.005], tag: 'chest' }),
+                  // Gold collar gorget & armored waist belt + filigree front tassets
+                  prim(torus(0.058, 0.012), { pos: [0, 0.118, 0.002], rot: [0.16, 0, 0], tag: 'pauldron' }),
+                  prim(box(0.088, 0.022, 0.064, 0.008), { pos: [0, -0.076, 0.004], tag: 'pauldron' }),
                   ...[-1, 1].flatMap((s) => [
-                    prim(ellipsoid(0.042, 0.024, 0.009), { pos: [s * 0.095, 0.086, 0.002], rot: [0.08, s * -0.18, s * -0.32], tag: 'pauldron' }),
-                    limb([s * 0.068, 0.086, 0.012], [s * 0.132, 0.118, -0.010], 0.007, 0.003, { tag: 'pauldron' }),
+                    // Sculpted armored shoulder pauldrons + sweeping wafer-thin golden wings!
+                    prim(ellipsoid(0.052, 0.036, 0.044), { pos: [s * 0.112, 0.092, 0.002], rot: [0.06, s * -0.14, s * -0.26], tag: 'pauldron' }),
+                    limb([s * 0.088, 0.104, 0.010], [s * 0.172, 0.148, -0.014], 0.009, 0.0035, { tag: 'pauldron' }),
+                    limb([s * 0.098, 0.086, 0.004], [s * 0.164, 0.116, -0.016], 0.007, 0.003, { tag: 'pauldron' }),
+                    // Hip side armor tasset plates over upper skirt
+                    prim(box(0.032, 0.062, 0.016, 0.006), { pos: [s * 0.072, -0.118, 0.038], rot: [-0.14, s * 0.25, s * 0.14], tag: 'chest' }),
                   ]),
-                  prim(ellipsoid(0.013, 0.018, 0.009), { pos: [0, 0.028, 0.050], color: C.runeCyan, emissive: 1, tag: 'gem' }),
+                  prim(ellipsoid(0.017, 0.024, 0.012), { pos: [0, 0.044, 0.068], color: C.runeCyan, emissive: 1, tag: 'gem' }),
                 ]
               : [
-                  // Sleek fitted Goth-huppari jacket + thin draped collar & fine rune drawstrings
-                  prim(box(0.068, 0.090, 0.046, 0.014), { pos: [0, 0.010, 0.004], tag: 'chest' }),
-                  prim(torus(0.052, 0.011), { pos: [0, 0.090, -0.014], rot: [0.32, 0, 0], tag: 'pauldron' }),
-                  ...[-1, 1].map((s) => limb([s * 0.018, 0.076, 0.049], [s * 0.020, -0.022, 0.052], 0.0038, 0.0035, { tag: 'string' })),
+                  // Tailored Goth-huppari jacket wrapping cleanly OVER the blouse + dark sleeves + sculpted draped hood!
+                  prim(box(0.086, 0.118, 0.060, 0.016), { pos: [0, 0.022, 0.004], tag: 'chest' }),
+                  // Fitted gothic sleeves over upper arms
+                  ...[-1, 1].map((s) =>
+                    prim(ellipsoid(0.046, 0.064, 0.044), { pos: [s * 0.102, 0.054, 0.003], rot: [0, 0, s * -0.14], tag: 'chest' }),
+                  ),
+                  // Plush gothic hood collar & cowl resting behind neck/shoulders
+                  prim(torus(0.066, 0.020), { pos: [0, 0.118, -0.012], rot: [0.34, 0, 0], tag: 'pauldron' }),
+                  prim(ellipsoid(0.072, 0.044, 0.042), { pos: [0, 0.112, -0.056], tag: 'pauldron' }),
+                  // Glowing rune zipper trim & bright hoodie drawstrings down the chest
+                  limb([0, 0.102, 0.065], [0, -0.088, 0.064], 0.0055, 0.0055, { tag: 'pauldron' }),
+                  ...[-1, 1].map((s) => limb([s * 0.024, 0.096, 0.066], [s * 0.026, -0.018, 0.068], 0.005, 0.0045, { tag: 'string' })),
                 ],
           colorFn: (_p, _n, q) => {
             if (q.tag === 'gem' || q.tag === 'string') return C.runeCyan

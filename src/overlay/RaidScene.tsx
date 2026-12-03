@@ -212,7 +212,7 @@ export function RaidScene({
           bossEmberBurnAt={bossEmberBurnAt}
           bossEmberNovaAt={bossEmberNovaAt}
           bossShatterAt={bossShatterAt}
-          pixelRows={560}
+          pixelRows={620}
           reducedMotion={reducedMotion}
         />
       </Suspense>
@@ -315,6 +315,7 @@ export function RaidScene({
             <HologramCard
               key={slot.id}
               card={slot.card}
+              weapon={slot.draft.weapon}
               wear={slot.wear}
               position={tf.position}
               rotation={tf.rotation}

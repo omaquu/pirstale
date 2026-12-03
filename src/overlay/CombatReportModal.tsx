@@ -46,6 +46,7 @@ export function CombatReportModal({
                   <b>{e.name}</b> <small>{e.heroName} · {e.role}</small>
                 </span>
                 <span className="report-loot-tags">
+                  {(e.goldWon ?? 0) > 0 && <span className="loot-badge gold">🪙 +{e.goldWon!.toFixed(2).replace(/\.?0+$/, '')}</span>}
                   {e.equipPacksWon > 0 && <span className="loot-badge equip">🎁 ×{e.equipPacksWon}</span>}
                   {e.heroPacksWon > 0 && <span className="loot-badge hero">🌟 ×{e.heroPacksWon}</span>}
                   {e.doubleAttacks > 0 && <span className="loot-badge dbl">⚡ ×{e.doubleAttacks}</span>}

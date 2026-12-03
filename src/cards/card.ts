@@ -42,6 +42,7 @@ export type CombatReportEntry = {
   doubleAttacks: number
   equipPacksWon: number
   heroPacksWon: number
+  goldWon?: number
   survived: boolean
 }
 
@@ -285,5 +286,6 @@ export type PracticeTable = {
   ownDraft?:Draft
   characterLoot?:typeof starterHero
   packs?: number
+  gold?: number
   loot?: string[]
 }

@@ -962,6 +962,13 @@ h1 {
   color: #ecd0ff;
 }
 
+.loot-badge.gold {
+  background: linear-gradient(180deg, #4b3510, #2e1f08);
+  border: 1px solid #ffd56b;
+  color: #fff0b8;
+  box-shadow: 0 0 8px rgba(255, 213, 107, 0.3);
+}
+
 .report-bar-track {
   display: flex;
   height: 7px;

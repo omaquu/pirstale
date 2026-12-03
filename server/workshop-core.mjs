@@ -6,6 +6,8 @@ import {
   conditionOf,
   enforceDraftLimits,
   freshCondition,
+  GOLD_REPAIR_PER_USE,
+  GOLD_SHOP_PER_USE,
   hasUltimateForTier,
   maxUses,
   maxUsesForTier,
@@ -22,6 +24,7 @@ import {
 
 const isKey = (value) => typeof value === 'string' && /^[a-f\d-]{36}$/i.test(value)
 const nextId = () => crypto.randomUUID()
+const roundGold = (v) => Math.round(Number(v || 0) * 100) / 100
 
 export const MAX_RAID_SLOTS = 12
 
@@ -224,16 +227,17 @@ export function makeInitialTableState() {
     hit: null,
     opening: null,
     pendingOutcomes: {},
+    repairShopProfiles: [],
   }
 }
 
 export function publicTableState(state) {
-  const { pendingOutcomes: _pending, ...pub } = state
+  const { pendingOutcomes: _pending, repairShopProfiles: _shop, ...pub } = state
   return pub
 }
 
 export function normalizeProfile(saved) {
-  const base = saved ?? { packs: 1, unique: [], lastPack: null }
+  const base = saved ?? { packs: 1, gold: 0, unique: [], lastPack: null }
   const baseCondition = { ...freshCondition, ...(base.condition ?? {}) }
   const baseHeroes = Array.isArray(base.heroes)
     ? base.heroes.map((row) => ({ ...row, condition: { ...freshCondition, ...(row.condition ?? {}) } }))
@@ -249,6 +253,7 @@ export function normalizeProfile(saved) {
     characterPacks: 1,
     active: 'starter',
     ...base,
+    gold: roundGold(base.gold ?? 0),
     condition: baseCondition,
     heroes: baseHeroes,
   }
@@ -263,6 +268,7 @@ function privateData(profile) {
   return {
     packs: profile.packs,
     characterPacks: profile.characterPacks,
+    gold: roundGold(profile.gold ?? 0),
     active: profile.active,
     heroes: profile.heroes,
     ownDraft: row.draft,
@@ -1252,6 +1258,8 @@ export function resolveBattle(round) {
 
   if (!winner) winner = bossHp <= 0 ? 'party' : 'boss'
   const chestDrops = winner === 'party' ? rollChestDrops(round, sim) : []
+  // Every defeated boss drops 1.00 gold coin split equally among all raid participants!
+  const goldShare = winner === 'party' ? roundGold(1 / Math.max(1, sim.length)) : 0
   for (const drop of chestDrops) {
     const entry = byId.get(drop.slotId)
     if (entry) {
@@ -1259,7 +1267,10 @@ export function resolveBattle(round) {
       else entry.report.equipPacksWon += 1
     }
   }
-  for (const s of sim) s.report.survived = s.hp > 0
+  for (const s of sim) {
+    s.report.survived = s.hp > 0
+    s.report.goldWon = goldShare
+  }
 
   const combatReport = sim
     .map((s) => s.report)
@@ -1274,6 +1285,7 @@ export function resolveBattle(round) {
         ult: s.ult,
         equipPacksWon: s.report.equipPacksWon,
         heroPacksWon: s.report.heroPacksWon,
+        goldWon: goldShare,
       },
     ]),
   )
@@ -1293,7 +1305,7 @@ export function createWorkshopEngine({
   async function loadTable() {
     const saved = await storage.getTable()
     if (saved && saved.version === 6 && saved.round) {
-      return { pendingOutcomes: {}, ...saved }
+      return { pendingOutcomes: {}, repairShopProfiles: [], ...saved }
     }
     const fresh = makeInitialTableState()
     await storage.setTable(fresh)
@@ -1346,19 +1358,21 @@ export function createWorkshopEngine({
       const heroId = slot.draft.hero?.id ?? 'starter'
       const row = profile.heroes.find((r) => r.hero.id === heroId)
       if (!row) continue
-      const outcome = outcomes[slot.id] ?? { hp: slot.startHp, ult: slot.startUlt, equipPacksWon: 0, heroPacksWon: 0 }
+      const outcome = outcomes[slot.id] ?? { hp: slot.startHp, ult: slot.startUlt, equipPacksWon: 0, heroPacksWon: 0, goldWon: 0 }
       const tierMax = maxUsesForTier(row.hero.tier)
+      // Heroes ALWAYS recover to 100% full HP after every boss battle — ONLY durability (spent) wears down!
       const nextCondition = {
         ...row.condition,
-        wounds: Math.max(0, slot.maxHp - outcome.hp),
+        wounds: 0,
         spent: Number.isFinite(tierMax) ? Math.min(tierMax, (row.condition.spent ?? 0) + 1) : (row.condition.spent ?? 0),
-        fallen: outcome.hp === 0,
+        fallen: false,
         ult: outcome.ult,
       }
       const nextProfile = {
         ...profile,
         packs: profile.packs + (outcome.equipPacksWon ?? 0),
         characterPacks: (profile.characterPacks ?? 0) + (outcome.heroPacksWon ?? 0),
+        gold: roundGold((profile.gold ?? 0) + (outcome.goldWon ?? 0)),
         condition: profile.active === heroId ? nextCondition : profile.condition,
         heroes: profile.heroes.map((r) => (r.hero.id === heroId ? { ...r, condition: nextCondition } : r)),
       }
@@ -1368,10 +1382,49 @@ export function createWorkshopEngine({
       }
     }
 
+    // Tick down Repair Shop progress across all profiles with cards currently in the shop (1 full boss battle = -1 round & +1 durability!)
+    const shopList = Array.isArray(nextState.repairShopProfiles) ? nextState.repairShopProfiles : []
+    const stillRepairing = []
+    for (const profKey of shopList) {
+      if (!isKey(profKey)) continue
+      const profile = await getProfile(profKey)
+      let changed = false
+      let anyLeft = false
+      const nextHeroes = profile.heroes.map((r) => {
+        const rem = r.condition.repairingRounds ?? 0
+        if (rem <= 0) return r
+        changed = true
+        const nextRem = Math.max(0, rem - 1)
+        const nextSpent = Math.max(0, (r.condition.spent ?? 0) - 1)
+        if (nextRem > 0) anyLeft = true
+        return {
+          ...r,
+          condition: {
+            ...r.condition,
+            wounds: 0,
+            fallen: false,
+            spent: nextSpent,
+            repairingRounds: nextRem,
+            repairingTotal: nextRem > 0 ? (r.condition.repairingTotal ?? rem) : 0,
+          },
+        }
+      })
+      if (changed) {
+        const activeRow = nextHeroes.find((r) => r.hero.id === profile.active) ?? nextHeroes[0]
+        await storage.setProfile(profKey, {
+          ...profile,
+          condition: activeRow.condition,
+          heroes: nextHeroes,
+        })
+      }
+      if (anyLeft) stillRepairing.push(profKey)
+    }
+
     return saveTable(
       {
         ...nextState,
         pendingOutcomes: {},
+        repairShopProfiles: stillRepairing,
         round: {
           ...round,
           phase: 'REWARD',
@@ -1547,18 +1600,59 @@ export function createWorkshopEngine({
       return respond(isKey(key) ? privateData(await getProfile(key)) : {})
     }
 
-    // Sacrifice a same-tier spare hero card to restore target hero durability
+    // Repair hero card durability via:
+    // 1) mode='gold_instant' (0.1 gold / durability, instant)
+    // 2) mode='gold_shop' (0.05 gold / durability = -50% discount, sits out 1 full boss battle per durability point!)
+    // 3) mode='sacrifice' (default: sacrifice a same-tier spare hero card for free full repair)
     if (method === 'POST' && query.has('repair')) {
-      if (!isKey(key) || typeof input?.targetId !== 'string' || typeof input?.sacrificeId !== 'string') {
+      if (!isKey(key) || typeof input?.targetId !== 'string') {
         return { status: 400 }
       }
-      if (input.targetId === input.sacrificeId) return { status: 409 }
       const profile = await getProfile(key)
       const target = profile.heroes.find((r) => r.hero.id === input.targetId)
+      if (!target) return { status: 409 }
+      const mode = typeof input.mode === 'string' ? input.mode : 'sacrifice'
+
+      if (mode === 'gold_instant' || mode === 'gold_shop') {
+        const spent = Math.max(0, target.condition.spent ?? 0)
+        if (spent <= 0 || (target.condition.repairingRounds ?? 0) > 0) return { status: 409 }
+        const reqAmt = Math.max(1, Math.min(spent, Math.floor(Number(input.amount ?? spent))))
+        const unitCost = mode === 'gold_shop' ? GOLD_SHOP_PER_USE : GOLD_REPAIR_PER_USE
+        const cost = roundGold(reqAmt * unitCost)
+        const currentGold = roundGold(profile.gold ?? 0)
+        if (currentGold + 0.0001 < cost) return { status: 409 }
+        const nextGold = roundGold(Math.max(0, currentGold - cost))
+        const nextCond =
+          mode === 'gold_instant'
+            ? { ...target.condition, wounds: 0, fallen: false, spent: Math.max(0, spent - reqAmt), repairingRounds: 0, repairingTotal: 0 }
+            : { ...target.condition, wounds: 0, fallen: false, repairingRounds: reqAmt, repairingTotal: reqAmt }
+        const nextHeroes = profile.heroes.map((r) => (r.hero.id === input.targetId ? { ...r, condition: nextCond } : r))
+        const nextProfile = {
+          ...profile,
+          gold: nextGold,
+          condition: profile.active === input.targetId ? nextCond : profile.condition,
+          heroes: nextHeroes,
+        }
+        await storage.setProfile(key, nextProfile)
+        const nextShop =
+          mode === 'gold_shop'
+            ? Array.from(new Set([...(state.repairShopProfiles ?? []), key]))
+            : (state.repairShopProfiles ?? [])
+        state = await saveTable(
+          {
+            ...state,
+            repairShopProfiles: nextShop,
+            condition: profile.active === input.targetId ? nextCond : state.condition,
+          },
+          true,
+        )
+        return respond(privateData(nextProfile))
+      }
+
+      if (typeof input?.sacrificeId !== 'string' || input.targetId === input.sacrificeId) return { status: 409 }
       const sacrifice = profile.heroes.find((r) => r.hero.id === input.sacrificeId)
-      if (!target || !sacrifice) return { status: 409 }
-      if (target.hero.tier !== sacrifice.hero.tier) return { status: 409 }
-      const restored = { ...target.condition, wounds: 0, spent: 0, fallen: false }
+      if (!sacrifice || target.hero.tier !== sacrifice.hero.tier) return { status: 409 }
+      const restored = { ...target.condition, wounds: 0, spent: 0, fallen: false, repairingRounds: 0, repairingTotal: 0 }
       const remainingHeroes = profile.heroes
         .filter((r) => r.hero.id !== input.sacrificeId)
         .map((r) => (r.hero.id === input.targetId ? { ...r, condition: restored } : r))
@@ -1588,7 +1682,8 @@ export function createWorkshopEngine({
         const row = selected(profile)
         const incoming = readDraft(input) ?? row.draft
         const cond = row.condition
-        if (!cond.fallen && (cond.spent ?? 0) < maxUses) {
+        const tierMax = maxUsesForTier(row.hero.tier)
+        if ((cond.repairingRounds ?? 0) === 0 && (!Number.isFinite(tierMax) || (cond.spent ?? 0) < tierMax)) {
           const draft = { ...incoming, hero: row.hero }
           const view = conditionOf(draft, cond)
           slots.push({
@@ -1666,7 +1761,12 @@ export function createWorkshopEngine({
       if ((draft.hero?.id ?? 'starter') !== profile.active) return { status: 409 }
       const condition = row.condition
       const tierMax = maxUsesForTier(row.hero.tier)
-      if (condition.fallen || (Number.isFinite(tierMax) && (condition.spent ?? 0) >= tierMax)) return { status: 409 }
+      if (
+        (condition.repairingRounds ?? 0) > 0 ||
+        (Number.isFinite(tierMax) && (condition.spent ?? 0) >= tierMax)
+      ) {
+        return { status: 409 }
+      }
       if ((input.generation ?? 1) !== condition.generation) return { status: 409 }
       draft = enforceDraftLimits({ ...draft, hero: row.hero })
       const savedProfile = withCard(profile, draft, condition)

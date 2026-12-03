@@ -293,6 +293,17 @@ export function HeroCard({
               </div>
             )}
             {fusion > 0 && <span key={fusion} className="fusion-burst" aria-hidden="true" />}
+            {card.condition.repairingRounds > 0 && (
+              <div className="card-repair-overlay" aria-label={`Kortti korjaamolla, ${card.condition.repairingRounds} kierrosta jäljellä`}>
+                <span className="repair-scan-beam" aria-hidden="true" />
+                <span className="repair-sparks" aria-hidden="true" />
+                <div className="repair-badge-center">
+                  <span className="repair-wrench-icon" aria-hidden="true">🔧</span>
+                  <strong>KORJAAMOLLA</strong>
+                  <span>{card.condition.repairingRounds} kierrosta jäljellä</span>
+                </div>
+              </div>
+            )}
           </div>
         ) : (
         <div
@@ -363,6 +374,17 @@ export function HeroCard({
             {card.hasUltimate && <p>Ultimate: {card.ultimateName} · {card.ultimateSummary}.</p>}
             <p>{card.lore}</p></div>
           {fusion > 0 && <span key={fusion} className="fusion-burst" aria-hidden="true" />}
+          {card.condition.repairingRounds > 0 && (
+            <div className="card-repair-overlay" aria-label={`Kortti korjaamolla, ${card.condition.repairingRounds} kierrosta jäljellä`}>
+              <span className="repair-scan-beam" aria-hidden="true" />
+              <span className="repair-sparks" aria-hidden="true" />
+              <div className="repair-badge-center">
+                <span className="repair-wrench-icon" aria-hidden="true">🔧</span>
+                <strong>KORJAAMOLLA</strong>
+                <span>{card.condition.repairingRounds} kierrosta jäljellä</span>
+              </div>
+            </div>
+          )}
         </div>
         )}
         <button
@@ -485,6 +507,15 @@ export function MiniHeroCard({
           <canvas className="printed-frame" ref={panelRef} width={faceSize.width} height={faceSize.height} aria-hidden="true" />
           <canvas className="printed-wear" ref={wearRef} width={faceSize.width} height={faceSize.height} aria-hidden="true" />
           {card.grade === 'legendary' && !isBroken && <span className="legendary-gold-sheen" aria-hidden="true" />}
+          {card.condition.repairingRounds > 0 && (
+            <div className="card-repair-overlay mini" aria-hidden="true">
+              <span className="repair-scan-beam" />
+              <div className="repair-badge-mini">
+                <span className="repair-wrench-icon">🔧</span>
+                <b>{card.condition.repairingRounds}k</b>
+              </div>
+            </div>
+          )}
         </div>
         {active && <span className="mini-hero-active-pill">Käytössä</span>}
       </button>

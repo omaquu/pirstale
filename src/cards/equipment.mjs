@@ -193,23 +193,29 @@ export function maxUsesForTier(tier = 0) {
 }
 
 export const maxUses = 8
+export const GOLD_REPAIR_PER_USE = 0.1
+export const GOLD_SHOP_PER_USE = 0.05
 export const ultMax = 100
 export const ultGainHit = 25
 export const ultGainCrit = 55
 export const ultGainDamaged = 10
-export const freshCondition = { generation: 1, wounds: 0, spent: 0, fallen: false, ult: 0 }
+export const freshCondition = { generation: 1, wounds: 0, spent: 0, fallen: false, ult: 0, repairingRounds: 0, repairingTotal: 0 }
 export function conditionOf(draft, condition = freshCondition) {
   const maximum = cardStats(draft).vitality
   const hp = condition.fallen ? 0 : Math.max(1, maximum - (condition.wounds ?? 0))
   const tierMax = maxUsesForTier(draft?.hero?.tier ?? 0)
   const infinite = !Number.isFinite(tierMax)
+  const spent = infinite ? 0 : Math.max(0, Math.min(tierMax, condition.spent ?? 0))
   return {
     hp,
     maximum,
     maxUses: tierMax,
     infinite,
-    uses: infinite ? Infinity : Math.max(0, tierMax - (condition.spent ?? 0)),
+    spent,
+    uses: infinite ? Infinity : Math.max(0, tierMax - spent),
     ult: Math.min(ultMax, Math.max(0, condition.ult ?? 0)),
+    repairingRounds: Math.max(0, condition.repairingRounds ?? 0),
+    repairingTotal: Math.max(0, condition.repairingTotal ?? 0),
   }
 }
 

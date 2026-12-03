@@ -8,6 +8,8 @@ import {
   cardStats,
   collection,
   freshCondition,
+  GOLD_REPAIR_PER_USE,
+  GOLD_SHOP_PER_USE,
   itemTier,
   maxGearSlotsForTier,
   maxUsesForTier,
@@ -298,6 +300,8 @@ export default function Workshop() {
   const [weaponPage, setWeaponPage] = useState(0)
   const [gearPage, setGearPage] = useState(0)
   const [sacrificeId, setSacrificeId] = useState('')
+  const [repairAmount, setRepairAmount] = useState(1)
+  const [gold, setGold] = useState(0)
   const [characterPacks, setCharacterPacks] = useState(0)
   const heroInfo = draft.hero ?? starterHero
   const [packs, setPacks] = useState<number>()
@@ -324,7 +328,9 @@ export default function Workshop() {
     }
   }, [hoveredItem, statDiff])
   const tierMaxUses = maxUsesForTier(heroInfo.tier)
-  const retired = Boolean(condition?.fallen || (!card.condition.infinite && card.condition.uses === 0))
+  const inRepairShop = card.condition.repairingRounds > 0
+  const spentDurability = card.condition.infinite ? 0 : card.condition.spent
+  const retired = Boolean(!card.condition.infinite && card.condition.uses === 0)
   const autoCap = card.condition.infinite ? AUTO_MAX_ROUNDS : Math.min(AUTO_MAX_ROUNDS, card.condition.uses)
   const autoRemaining = Math.max(0, autoCap - autoSentCount)
   // True consumable inventory: equipped/used cards disappear completely from inventory until new copies are pulled!
@@ -399,8 +405,15 @@ export default function Workshop() {
   )
   const selectedSacrifice =
     repairCandidates.find((r) => r.hero.id === sacrificeId)?.hero.id ?? repairCandidates[0]?.hero.id ?? ''
-  const needsRepair = Boolean(condition && ((!card.condition.infinite && (condition.spent ?? 0) > 0) || (condition.wounds ?? 0) > 0 || condition.fallen))
+  const needsRepair = Boolean(condition && !card.condition.infinite && spentDurability > 0 && !inRepairShop)
+  const clampedRepairAmt = Math.max(1, Math.min(Math.max(1, spentDurability), repairAmount))
+  const instantGoldCost = Math.round(clampedRepairAmt * GOLD_REPAIR_PER_USE * 100) / 100
+  const shopGoldCost = Math.round(clampedRepairAmt * GOLD_SHOP_PER_USE * 100) / 100
   const busy = sending || opening || flight !== null
+
+  useEffect(() => {
+    if (spentDurability > 0) setRepairAmount(spentDurability)
+  }, [heroInfo.id, spentDurability])
 
   useEffect(() => persist(save), [save])
 
@@ -429,6 +442,7 @@ export default function Workshop() {
       .then((state: PracticeTable) => {
         if (!controller.signal.aborted && state.ownCondition) {
           setPacks(state.packs)
+          if (state.gold !== undefined) setGold(state.gold)
           if (state.heroes) setHeroes(state.heroes)
           setCharacterPacks(state.characterPacks ?? 0)
           if (
@@ -482,6 +496,7 @@ export default function Workshop() {
     if (state.ownCondition) restoreCondition(state.ownCondition)
     if (state.heroes) setHeroes(state.heroes)
     if (state.characterPacks !== undefined) setCharacterPacks(state.characterPacks)
+    if (state.gold !== undefined) setGold(state.gold)
     setPacks(state.packs)
   }
 
@@ -551,24 +566,41 @@ export default function Workshop() {
     }
   }
 
-  async function repairHero() {
-    if (busy || !connected || !condition || !selectedSacrifice || !needsRepair) return
+  async function repairHero(mode: 'sacrifice' | 'gold_instant' | 'gold_shop' = 'sacrifice') {
+    if (busy || !connected || !condition || !needsRepair) return
+    if (mode === 'sacrifice' && !selectedSacrifice) return
     const sacrificed = repairCandidates.find((r) => r.hero.id === selectedSacrifice)
     setSending(true)
     setStatus('')
     try {
-      const state = await send({ profile, targetId: heroInfo.id, sacrificeId: selectedSacrifice }, '?repair=1')
+      const payload =
+        mode === 'sacrifice'
+          ? { profile, mode, targetId: heroInfo.id, sacrificeId: selectedSacrifice }
+          : { profile, mode, targetId: heroInfo.id, amount: clampedRepairAmt }
+      const state = await send(payload, '?repair=1')
       if (!state.heroes || !state.ownCondition) throw new Error('Repair failed')
       setHeroes(state.heroes)
       setCondition(state.ownCondition)
+      if (state.gold !== undefined) setGold(state.gold)
       setSacrificeId('')
       setFusion((v) => v + 1)
-      setStatus(
-        `${sacrificed?.hero.name ?? 'Kortti'} uhrattu — ${card.name} kesto ja HP palautettu täyteen (${card.condition.infinite ? '∞' : `${tierMaxUses}/${tierMaxUses}`})!`,
-      )
+      if (mode === 'gold_instant') {
+        setStatus(`🪙 ${card.name} korjattiin heti (+${clampedRepairAmt} kestoa, -${instantGoldCost.toFixed(2)} kultaa)!`)
+      } else if (mode === 'gold_shop') {
+        setAutoSend(false)
+        setStatus(`🔧 ${card.name} lähetettiin korjaamoon -50% (-${shopGoldCost.toFixed(2)} kultaa · poissa ${clampedRepairAmt} bossitaistelua).`)
+      } else {
+        setStatus(
+          `${sacrificed?.hero.name ?? 'Kortti'} uhrattu — ${card.name} kesto palautettu täyteen (${card.condition.infinite ? '∞' : `${tierMaxUses}/${tierMaxUses}`})!`,
+        )
+      }
     } catch {
       await syncProfile().catch(() => {})
-      setStatus('Kortin korjaus epäonnistui. Varmista, että uhrattava kortti on samaa harvinaisuustasoa.')
+      setStatus(
+        mode === 'sacrifice'
+          ? 'Kortin korjaus epäonnistui. Varmista, että uhrattava kortti on samaa harvinaisuustasoa.'
+          : 'Kultakorjaus epäonnistui. Tarkista, että kultakolikoita on riittävästi.',
+      )
     } finally {
       setSending(false)
     }
@@ -749,6 +781,10 @@ export default function Workshop() {
   // Auto-send card to every new raid round for the card's remaining durability (max 30 rounds for Unique!)
   useEffect(() => {
     if (!autoSend || !connected || !condition || busy) return
+    if (inRepairShop) {
+      setAutoSend(false)
+      return
+    }
     if (retired) {
       setAutoSend(false)
       setStatus(`${card.name} kului loppuun — korjaa kortti lähettääksesi uudelleen!`)
@@ -787,9 +823,14 @@ export default function Workshop() {
     <main className="workshop">
       <header className="workshop-header">
         <h1>Pirstale · Korttipaja</h1>
-        <button className="close-workshop" onClick={() => setOpen(false)} aria-label="Pienennä korttipaja">
-          −
-        </button>
+        <div className="workshop-header-right">
+          <span className="gold-balance-pill" title="Kultakolikot (1.00 kolikko per voitettu bossi jaettuna pelaajien kesken)">
+            🪙 {gold.toFixed(2)} kultaa
+          </span>
+          <button className="close-workshop" onClick={() => setOpen(false)} aria-label="Pienennä korttipaja">
+            −
+          </button>
+        </div>
       </header>
       <div className="workshop-scroll">
         <section className="hero-column" aria-label="Oma hahmokortti, 3D-esikatselu ja harjoitusvastustaja">
@@ -798,22 +839,24 @@ export default function Workshop() {
             <div className="raid-send-bar">
               <button
                 className="play-card raid-send-primary"
-                disabled={busy || !connected || !condition || retired || round?.phase === 'REVEAL_AND_BATTLE' || round?.phase === 'REWARD'}
+                disabled={busy || !connected || !condition || retired || inRepairShop || round?.phase === 'REVEAL_AND_BATTLE' || round?.phase === 'REWARD'}
                 onClick={joinRound}
               >
                 {round?.phase === 'REVEAL_AND_BATTLE'
                   ? 'Taistelu käynnissä…'
-                  : retired
-                    ? 'Kortti hajonnut — korjaa kortti'
-                    : round?.slots.some((s) => s.profile === profile)
-                      ? 'Päivitä kortti kierrokselle'
-                      : 'Lähetä kortti kierrokselle'}
+                  : inRepairShop
+                    ? `🔧 Korjaamolla (${card.condition.repairingRounds} kierrosta)`
+                    : retired
+                      ? 'Kortti hajonnut — korjaa kortti'
+                      : round?.slots.some((s) => s.profile === profile)
+                        ? 'Päivitä kortti kierrokselle'
+                        : 'Lähetä kortti kierrokselle'}
               </button>
               <label className="auto-send-toggle">
                 <input
                   type="checkbox"
                   checked={autoSend}
-                  disabled={!connected || !condition || retired}
+                  disabled={!connected || !condition || retired || inRepairShop}
                   onChange={(e) => {
                     const next = e.target.checked
                     setAutoSend(next)
@@ -978,51 +1021,100 @@ export default function Workshop() {
             )}
           </div>
           {heroTraits(heroInfo).length > 0 && <p className="equip-guide">{heroTraits(heroInfo).join(' · ')}</p>}
-          <div className={`repair-panel${needsRepair ? ' needs-repair' : ''}`}>
+          <div className={`repair-panel${needsRepair ? ' needs-repair' : ''}${inRepairShop ? ' in-shop' : ''}`}>
             <div className="repair-head">
               <strong>
-                Kortin keston korjaus ({card.condition.infinite ? '∞ Ikuinen' : `${card.condition.uses}/${card.condition.maxUses}`})
+                Kortin korjaus ({card.condition.infinite ? '∞ Ikuinen' : `${card.condition.uses}/${card.condition.maxUses}`})
               </strong>
-              <span className="repair-tier" style={{ color: tiers[heroInfo.tier]?.color }}>
-                Taso: {tiers[heroInfo.tier]?.label}
+              <span className="repair-tier" style={{ color: '#ffd966' }}>
+                🪙 {gold.toFixed(2)} kultaa
               </span>
             </div>
-            <p className="repair-desc">
-              {card.condition.infinite
-                ? 'Unique-kortti ei koskaan hajoa kulumisesta — voit silti parantaa kaatuneen kortin uhraamalla toisen samantasoisen kortin.'
-                : `Uhraa toinen samantasoinen (${tiers[heroInfo.tier]?.label}) hahmokortti palauttaaksesi kortin keston (${tierMaxUses}/${tierMaxUses}) ja elämän täyteen.`}
-            </p>
-            {repairCandidates.length > 0 ? (
-              <div className="repair-controls">
-                <select
-                  aria-label="Uhrattava samantasoinen kortti"
-                  value={selectedSacrifice}
-                  disabled={busy || !connected}
-                  onChange={(e) => setSacrificeId(e.target.value)}
-                >
-                  {repairCandidates.map((row) => {
-                    const rMax = maxUsesForTier(row.hero.tier)
-                    const rLabel = Number.isFinite(rMax) ? `${Math.max(0, rMax - (row.condition.spent ?? 0))}/${rMax}` : '∞'
-                    return (
-                      <option key={row.hero.id} value={row.hero.id}>
-                        {row.hero.name} · {tiers[row.hero.tier]?.label} ({rLabel})
-                      </option>
-                    )
-                  })}
-                </select>
-                <button
-                  type="button"
-                  className="repair-btn"
-                  disabled={busy || !connected || !needsRepair || !selectedSacrifice}
-                  onClick={repairHero}
-                >
-                  {needsRepair ? `Uhraa & korjaa ${card.condition.infinite ? 'HP' : `${tierMaxUses}/${tierMaxUses}`}` : 'Kesto täynnä'}
-                </button>
+
+            {inRepairShop ? (
+              <p className="repair-shop-status">
+                🔧 <strong>{card.name} on korjaamolla!</strong> Poissa vielä <b>{card.condition.repairingRounds}</b> kokonaista bossitaistelua (+1 kesto / taistelu).
+              </p>
+            ) : card.condition.infinite ? (
+              <p className="repair-desc">Unique-kortti ei kulu koskaan, ja kaikkien hahmojen HP palautuu täyteen jokaisen matsin jälkeen.</p>
+            ) : spentDurability > 0 ? (
+              <div className="repair-gold-block">
+                <label className="repair-amount-row">
+                  <span>
+                    Korjattava kesto: <b>+{clampedRepairAmt}</b> ({card.condition.uses} → {card.condition.uses + clampedRepairAmt}/{card.condition.maxUses})
+                  </span>
+                  {spentDurability > 1 && (
+                    <input
+                      type="range"
+                      min={1}
+                      max={spentDurability}
+                      step={1}
+                      value={clampedRepairAmt}
+                      onChange={(e) => setRepairAmount(Number(e.target.value))}
+                    />
+                  )}
+                </label>
+                <div className="repair-gold-actions">
+                  <button
+                    type="button"
+                    className="repair-btn"
+                    disabled={busy || !connected || gold + 0.0001 < instantGoldCost}
+                    onClick={() => repairHero('gold_instant')}
+                    title="0.10 kultaa / kesto — heti pelattavissa"
+                  >
+                    🪙 Korjaa heti ({instantGoldCost.toFixed(2)}🪙)
+                  </button>
+                  <button
+                    type="button"
+                    className="repair-btn shop-btn"
+                    disabled={busy || !connected || gold + 0.0001 < shopGoldCost}
+                    onClick={() => repairHero('gold_shop')}
+                    title="-50% alennus (0.05 kultaa / kesto) — kortti huilaa korjaamolla"
+                  >
+                    🔧 Korjaamoon -50% ({shopGoldCost.toFixed(2)}🪙 · {clampedRepairAmt}k)
+                  </button>
+                </div>
               </div>
             ) : (
-              <p className="repair-empty">
-                Ei samantasoisia ({tiers[heroInfo.tier]?.label}) varakortteja uhrattavaksi — avaa hahmopakkoja.
+              <p className="repair-desc">
+                Kesto on täynnä! Hahmo palautuu aina täyteen HP:hen matsin jälkeen; vain kesto kuluu.
               </p>
+            )}
+
+            {!card.condition.infinite && !inRepairShop && (
+              <div className="repair-sacrifice-block">
+                <span className="repair-sub-label">Tai uhraa samantasoinen ({tiers[heroInfo.tier]?.label}) kortti ilmaiseksi:</span>
+                {repairCandidates.length > 0 ? (
+                  <div className="repair-controls">
+                    <select
+                      aria-label="Uhrattava samantasoinen kortti"
+                      value={selectedSacrifice}
+                      disabled={busy || !connected}
+                      onChange={(e) => setSacrificeId(e.target.value)}
+                    >
+                      {repairCandidates.map((row) => {
+                        const rMax = maxUsesForTier(row.hero.tier)
+                        const rLabel = Number.isFinite(rMax) ? `${Math.max(0, rMax - (row.condition.spent ?? 0))}/${rMax}` : '∞'
+                        return (
+                          <option key={row.hero.id} value={row.hero.id}>
+                            {row.hero.name} · {tiers[row.hero.tier]?.label} ({rLabel})
+                          </option>
+                        )
+                      })}
+                    </select>
+                    <button
+                      type="button"
+                      className="repair-btn"
+                      disabled={busy || !connected || !needsRepair || !selectedSacrifice}
+                      onClick={() => repairHero('sacrifice')}
+                    >
+                      {needsRepair ? `Uhraa (${tierMaxUses}/${tierMaxUses})` : 'Kesto täynnä'}
+                    </button>
+                  </div>
+                ) : (
+                  <p className="repair-empty">Ei samantasoisia varakortteja uhrattavaksi.</p>
+                )}
+              </div>
             )}
           </div>
           <div className="carousel-header">

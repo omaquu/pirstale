@@ -8,12 +8,11 @@ import {
 } from './devRenderSettings'
 
 const PALETTE_OPTIONS: { id: PaletteMode; label: string }[] = [
-  { id: 'full', label: 'Full Color (Tapissa)' },
-  { id: 'rich128', label: 'Rich 128-lvl' },
-  { id: 'retro32', label: 'Retro 32-lvl' },
   { id: 'darkfantasy24', label: 'Dark Fantasy 24' },
   { id: 'sweetie16', label: 'Sweetie 16' },
   { id: 'pico8', label: 'PICO-8 (16)' },
+  { id: 'retro32', label: 'Retro 32-lvl' },
+  { id: 'rich128', label: 'Rich 128-lvl' },
 ]
 
 const SHAPE_OPTIONS: { id: SplatShapeMode; label: string }[] = [
@@ -21,6 +20,10 @@ const SHAPE_OPTIONS: { id: SplatShapeMode; label: string }[] = [
   { id: 'square', label: 'Kaikki Neliö' },
   { id: 'round', label: 'Kaikki Pyöreä' },
 ]
+
+function formatPx(px: number) {
+  return Number.isInteger(px) ? `${px}px` : `${px.toFixed(2).replace(/0$/, '')}px`
+}
 
 export function DevRenderPanel() {
   const [open, setOpen] = useState(false)
@@ -34,7 +37,7 @@ export function DevRenderPanel() {
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
       >
-        <span>Dev-säädöt · {s.pixelSize}px</span>
+        <span>Dev-säädöt · {formatPx(s.pixelSize)}</span>
         <span>{open ? '−' : '+'}</span>
       </button>
 
@@ -42,20 +45,31 @@ export function DevRenderPanel() {
         <div className="dev-render-body">
           <div className="dev-section-label">Pikselirasteri &amp; Splatit</div>
 
-          <div className="dev-row">
-            <span>Pixel Size</span>
-            <div className="dev-seg">
-              {[1, 2, 3, 4].map((px) => (
-                <button
-                  key={px}
-                  type="button"
-                  className={s.pixelSize === px ? 'active' : ''}
-                  onClick={() => updateDevRenderSettings({ pixelSize: px })}
-                >
-                  {px}px
-                </button>
-              ))}
-            </div>
+          <label className="dev-slider-row">
+            <span>
+              Pixel Size <b>{formatPx(s.pixelSize)}</b>
+            </span>
+            <input
+              type="range"
+              min={1}
+              max={6}
+              step={0.25}
+              value={s.pixelSize}
+              onChange={(e) => updateDevRenderSettings({ pixelSize: Number(e.target.value) })}
+            />
+          </label>
+
+          <div className="dev-seg">
+            {[1, 2, 3, 4].map((px) => (
+              <button
+                key={px}
+                type="button"
+                className={Math.abs(s.pixelSize - px) < 0.01 ? 'active' : ''}
+                onClick={() => updateDevRenderSettings({ pixelSize: px })}
+              >
+                {px}px
+              </button>
+            ))}
           </div>
 
           <div className="dev-toggles">
@@ -74,6 +88,14 @@ export function DevRenderPanel() {
                 onChange={(e) => updateDevRenderSettings({ hardPixel: e.target.checked })}
               />
               Hard Pixel
+            </label>
+            <label className="dev-check">
+              <input
+                type="checkbox"
+                checked={s.paletteEnabled}
+                onChange={(e) => updateDevRenderSettings({ paletteEnabled: e.target.checked })}
+              />
+              Palette
             </label>
             <label className="dev-check">
               <input
@@ -99,19 +121,21 @@ export function DevRenderPanel() {
             </select>
           </label>
 
-          <label className="dev-select-row">
-            <span>Palette</span>
-            <select
-              value={s.palette}
-              onChange={(e) => updateDevRenderSettings({ palette: e.target.value as PaletteMode })}
-            >
-              {PALETTE_OPTIONS.map((opt) => (
-                <option key={opt.id} value={opt.id}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-          </label>
+          {s.paletteEnabled && (
+            <label className="dev-select-row">
+              <span>Paletti</span>
+              <select
+                value={s.palette}
+                onChange={(e) => updateDevRenderSettings({ palette: e.target.value as PaletteMode })}
+              >
+                {PALETTE_OPTIONS.map((opt) => (
+                  <option key={opt.id} value={opt.id}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
 
           <label className="dev-slider-row">
             <span>

@@ -224,11 +224,11 @@ export function paintCardBack(ctx: CanvasRenderingContext2D, card: Card, wear = 
   ctx.restore()
 
   // Matching physical cardboard wear on the card back (ZERO wear on mint/intact cards!)
-  if (wear > 0.06) {
+  if (wear > 0.04) {
     ctx.save()
     ctx.translate(512, 0)
     ctx.scale(-1, 1)
-    paintWearOverlay(ctx, wear, seed, false)
+    paintWearOverlay(ctx, wear, seed, false, 0.35, false)
     paintRaggedEdgeRim(ctx, wear, seed)
     ctx.restore()
   }
@@ -249,9 +249,9 @@ function seededRng(seed: number) {
   }
 }
 
-// Authentic damaged trading-card fold creases, spiderweb cracks & frayed white paper edges (Images 2 & 3!)
+// Portrait-safe small light-reflective micro-scratches & frayed cardstock edges
 export function cardWearOverlay(wear: number, seed = 1) {
-  return drawTexture(512, 720, (ctx) => paintWearOverlay(ctx, wear, seed))
+  return drawTexture(512, 720, (ctx) => paintWearOverlay(ctx, wear, seed, true, 0.35, true))
 }
 
 // Translucent jagged crystalline frost glaze & ice-spike frame for Frozen cards!

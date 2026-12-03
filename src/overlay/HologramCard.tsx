@@ -135,10 +135,10 @@ uniform float uTime;
 varying vec2 vUv;
 
 float edgeNotch(vec2 uv, float wear, float seed) {
-  // Authentic subtle TCG cardboard wear: rigid straight sides with localized top dent & side crease split
-  float topDent = max(0.0, 1.0 - abs(uv.x - 0.36) * 22.0) * smoothstep(0.14, 0.90, wear) * 0.017 * step(0.92, uv.y);
-  float rightNick = max(0.0, 1.0 - abs(uv.y - 0.50) * 32.0) * smoothstep(0.24, 0.95, wear) * 0.013 * step(0.92, uv.x);
-  float micro = pow(max(0.0, sin(uv.y * 41.0 + seed) * cos(uv.x * 37.0 + seed * 0.7)), 10.0) * 0.005 * wear;
+  // Progressive TCG cardboard edge wear matching Korttipaja as durability decreases
+  float topDent = max(0.0, 1.0 - abs(uv.x - 0.36) * 20.0) * smoothstep(0.08, 0.88, wear) * 0.022 * step(0.91, uv.y);
+  float rightNick = max(0.0, 1.0 - abs(uv.y - 0.50) * 28.0) * smoothstep(0.18, 0.92, wear) * 0.018 * step(0.91, uv.x);
+  float micro = pow(max(0.0, sin(uv.y * 41.0 + seed) * cos(uv.x * 37.0 + seed * 0.7)), 10.0) * 0.006 * wear;
   return max(max(topDent, rightNick), micro);
 }
 
@@ -152,11 +152,11 @@ void main() {
   float notch = edgeNotch(vUv, uWear, uSeed);
   if (edge < notch) discard;
 
-  if (uWear > 0.06) {
+  if (uWear > 0.04) {
     // Crisp TCG edge-whitening & exposed cardboard fiber hairline along worn borders & corners
     float corner = smoothstep(0.36, 0.50, abs(vUv.x - 0.5)) * smoothstep(0.36, 0.50, abs(vUv.y - 0.5));
     float tearRim = 1.0 - smoothstep(0.0, 0.006, abs(edge - notch - 0.003));
-    float fray = smoothstep(0.16, 0.92, uWear) * exp(-edge * 92.0) * (0.45 + corner * 1.15);
+    float fray = smoothstep(0.08, 0.90, uWear) * exp(-edge * 92.0) * (0.45 + corner * 1.15);
     c.rgb = mix(c.rgb, vec3(0.95, 0.93, 0.89), clamp(max(tearRim * 0.65, fray * 0.72) * uWear, 0.0, 0.86));
   }
 
@@ -187,12 +187,13 @@ const wearOverlayFragment = /* glsl */ `
 uniform sampler2D uMap;
 uniform float uWear;
 uniform float uSeed;
+uniform float uViewAngle;
 varying vec2 vUv;
 
 float edgeNotch(vec2 uv, float wear, float seed) {
-  float topDent = max(0.0, 1.0 - abs(uv.x - 0.36) * 22.0) * smoothstep(0.14, 0.90, wear) * 0.017 * step(0.92, uv.y);
-  float rightNick = max(0.0, 1.0 - abs(uv.y - 0.50) * 32.0) * smoothstep(0.24, 0.95, wear) * 0.013 * step(0.92, uv.x);
-  float micro = pow(max(0.0, sin(uv.y * 41.0 + seed) * cos(uv.x * 37.0 + seed * 0.7)), 10.0) * 0.005 * wear;
+  float topDent = max(0.0, 1.0 - abs(uv.x - 0.36) * 20.0) * smoothstep(0.08, 0.88, wear) * 0.022 * step(0.91, uv.y);
+  float rightNick = max(0.0, 1.0 - abs(uv.y - 0.50) * 28.0) * smoothstep(0.18, 0.92, wear) * 0.018 * step(0.91, uv.x);
+  float micro = pow(max(0.0, sin(uv.y * 41.0 + seed) * cos(uv.x * 37.0 + seed * 0.7)), 10.0) * 0.006 * wear;
   return max(max(topDent, rightNick), micro);
 }
 
@@ -201,6 +202,9 @@ void main() {
   if (c.a < 0.02) discard;
   float edge = min(min(vUv.x, 1.0 - vUv.x), min(vUv.y, 1.0 - vUv.y));
   if (edge < edgeNotch(vUv, uWear, uSeed)) discard;
+  // Subtle anisotropic light glint shift on small cardstock micro-scratches as the card tilts!
+  float glint = 0.75 + 0.50 * pow(abs(sin(vUv.x * 9.0 + vUv.y * 7.0 + uViewAngle * 3.2)), 3.0);
+  c.rgb = clamp(c.rgb * glint, 0.0, 1.0);
   gl_FragColor = c;
   #include <colorspace_fragment>
 }
@@ -214,9 +218,9 @@ varying vec2 vUv;
 
 float edgeNotchBack(vec2 uv, float wear, float seed) {
   vec2 muv = vec2(1.0 - uv.x, uv.y);
-  float topDent = max(0.0, 1.0 - abs(muv.x - 0.36) * 22.0) * smoothstep(0.14, 0.90, wear) * 0.017 * step(0.92, muv.y);
-  float rightNick = max(0.0, 1.0 - abs(muv.y - 0.50) * 32.0) * smoothstep(0.24, 0.95, wear) * 0.013 * step(0.92, muv.x);
-  float micro = pow(max(0.0, sin(muv.y * 41.0 + seed) * cos(muv.x * 37.0 + seed * 0.7)), 10.0) * 0.005 * wear;
+  float topDent = max(0.0, 1.0 - abs(muv.x - 0.36) * 20.0) * smoothstep(0.08, 0.88, wear) * 0.022 * step(0.91, muv.y);
+  float rightNick = max(0.0, 1.0 - abs(muv.y - 0.50) * 28.0) * smoothstep(0.18, 0.92, wear) * 0.018 * step(0.91, muv.x);
+  float micro = pow(max(0.0, sin(muv.y * 41.0 + seed) * cos(muv.x * 37.0 + seed * 0.7)), 10.0) * 0.006 * wear;
   return max(max(topDent, rightNick), micro);
 }
 
@@ -226,10 +230,10 @@ void main() {
   float edge = min(min(vUv.x, 1.0 - vUv.x), min(vUv.y, 1.0 - vUv.y));
   float notch = edgeNotchBack(vUv, uWear, uSeed);
   if (edge < notch) discard;
-  if (uWear > 0.06) {
+  if (uWear > 0.04) {
     float corner = smoothstep(0.36, 0.50, abs(vUv.x - 0.5)) * smoothstep(0.36, 0.50, abs(vUv.y - 0.5));
     float tearRim = 1.0 - smoothstep(0.0, 0.006, abs(edge - notch - 0.003));
-    float fray = smoothstep(0.16, 0.92, uWear) * exp(-edge * 92.0) * (0.45 + corner * 1.15);
+    float fray = smoothstep(0.08, 0.90, uWear) * exp(-edge * 92.0) * (0.45 + corner * 1.15);
     c.rgb = mix(c.rgb, vec3(0.95, 0.93, 0.89), clamp(max(tearRim * 0.65, fray * 0.72) * uWear, 0.0, 0.86));
   }
   gl_FragColor = vec4(c.rgb, c.a);
@@ -255,9 +259,9 @@ varying vec2 vUv;
 
 void main() {
   float edge = min(min(vUv.x, 1.0 - vUv.x), min(vUv.y, 1.0 - vUv.y));
-  float topDent = max(0.0, 1.0 - abs(vUv.x - 0.36) * 22.0) * smoothstep(0.14, 0.90, uWear) * 0.017 * step(0.92, vUv.y);
-  float rightNick = max(0.0, 1.0 - abs(vUv.y - 0.50) * 32.0) * smoothstep(0.24, 0.95, uWear) * 0.013 * step(0.92, vUv.x);
-  float micro = pow(max(0.0, sin(vUv.y * 41.0 + uSeed) * cos(vUv.x * 37.0 + uSeed * 0.7)), 10.0) * 0.005 * uWear;
+  float topDent = max(0.0, 1.0 - abs(vUv.x - 0.36) * 20.0) * smoothstep(0.08, 0.88, uWear) * 0.022 * step(0.91, vUv.y);
+  float rightNick = max(0.0, 1.0 - abs(vUv.y - 0.50) * 28.0) * smoothstep(0.18, 0.92, uWear) * 0.018 * step(0.91, vUv.x);
+  float micro = pow(max(0.0, sin(vUv.y * 41.0 + uSeed) * cos(vUv.x * 37.0 + uSeed * 0.7)), 10.0) * 0.006 * uWear;
   float notch = max(max(topDent, rightNick), micro);
   if (edge < notch) discard;
   gl_FragColor = vec4(uColor, 1.0);
@@ -411,6 +415,7 @@ export function HologramCard({
           uMap: { value: wearOverlay },
           uWear: { value: effectiveWear },
           uSeed: { value: seed * 17.3 },
+          uViewAngle: { value: 0 },
         },
       }),
     [wearOverlay, seed],
@@ -510,6 +515,7 @@ export function HologramCard({
     const yaw = float.current.rotation.y + face.current.rotation.y
     const viewX = Math.sin(yaw)
     const viewY = Math.sin(float.current.rotation.x + Math.PI / 2)
+    wearMat.uniforms.uViewAngle.value = viewX * 1.4 - viewY * 0.6
     scenery?.offset.set((1 - scenery.repeat.x) * (0.5 + 0.42 * viewX), (1 - scenery.repeat.y) * (0.5 + 0.42 * viewY))
     character.current.position.set(-viewX * 0.022, -viewY * 0.016, 0)
 
@@ -564,7 +570,7 @@ export function HologramCard({
           <group ref={character}>
             {portraitMap && <ArtLayer map={portraitMap} depth={0.004} />}
           </group>
-          {wearBucket > 0.05 && (
+          {wearBucket > 0.04 && (
             <mesh position-z={0.012} material={wearMat} renderOrder={18}>
               <planeGeometry args={[width - 0.034, height - 0.034, 16, 24]} />
             </mesh>

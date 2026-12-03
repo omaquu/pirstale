@@ -21,7 +21,7 @@ import {
   type WebGLRenderer,
 } from 'three'
 import type { BossKind, Draft } from '../cards/card'
-import { getDevRenderSettings, PALETTE_INDEX, SHAPE_INDEX, useDevRenderSettings } from './devRenderSettings'
+import { getDevRenderSettings, PALETTE_INDEX, SHAPE_INDEX } from './devRenderSettings'
 import { BOSS_POS, BOSS_YAW } from './formation'
 import poses from '../../public/cards/actors/poses.json'
 import manifest from '../../public/cards/actors/parts.json'
@@ -299,55 +299,58 @@ float bayer(vec2 p) {
   return m[idx] / 16.0;
 }
 
+const vec3 PAL_DF24[24] = vec3[24](
+  vec3(0.06, 0.05, 0.10), vec3(0.12, 0.14, 0.24), vec3(0.20, 0.25, 0.40), vec3(0.36, 0.47, 0.68),
+  vec3(0.62, 0.76, 0.90), vec3(0.95, 0.94, 0.89), vec3(0.24, 0.14, 0.36), vec3(0.49, 0.32, 0.75),
+  vec3(0.78, 0.58, 0.96), vec3(0.18, 0.68, 0.62), vec3(0.34, 0.98, 0.84), vec3(0.84, 0.61, 0.51),
+  vec3(0.97, 0.80, 0.71), vec3(0.88, 0.54, 0.57), vec3(0.60, 0.16, 0.24), vec3(0.96, 0.27, 0.46),
+  vec3(0.96, 0.31, 0.08), vec3(1.00, 0.58, 0.14), vec3(0.98, 0.79, 0.42), vec3(1.00, 0.95, 0.68),
+  vec3(0.25, 0.18, 0.20), vec3(0.44, 0.36, 0.34), vec3(0.75, 0.71, 0.60), vec3(0.95, 0.92, 0.82)
+);
+
+const vec3 PAL_SW16[16] = vec3[16](
+  vec3(0.10, 0.11, 0.17), vec3(0.36, 0.17, 0.38), vec3(0.69, 0.24, 0.33), vec3(0.94, 0.49, 0.34),
+  vec3(1.00, 0.80, 0.46), vec3(0.65, 0.94, 0.44), vec3(0.22, 0.72, 0.39), vec3(0.15, 0.44, 0.47),
+  vec3(0.16, 0.21, 0.44), vec3(0.23, 0.36, 0.79), vec3(0.25, 0.65, 0.96), vec3(0.45, 0.94, 0.97),
+  vec3(0.96, 0.96, 0.96), vec3(0.58, 0.69, 0.76), vec3(0.34, 0.42, 0.53), vec3(0.20, 0.24, 0.34)
+);
+
+const vec3 PAL_PICO8[16] = vec3[16](
+  vec3(0.00, 0.00, 0.00), vec3(0.11, 0.17, 0.33), vec3(0.49, 0.15, 0.33), vec3(0.00, 0.53, 0.32),
+  vec3(0.67, 0.32, 0.21), vec3(0.37, 0.34, 0.31), vec3(0.76, 0.76, 0.78), vec3(1.00, 0.95, 0.91),
+  vec3(1.00, 0.00, 0.30), vec3(1.00, 0.64, 0.00), vec3(1.00, 0.93, 0.15), vec3(0.00, 0.89, 0.21),
+  vec3(0.16, 0.68, 1.00), vec3(0.51, 0.46, 0.61), vec3(1.00, 0.47, 0.66), vec3(1.00, 0.80, 0.67)
+);
+
 vec3 snapDarkFantasy24(vec3 c) {
-  vec3 pal[24] = vec3[24](
-    vec3(0.06, 0.05, 0.10), vec3(0.12, 0.14, 0.24), vec3(0.20, 0.25, 0.40), vec3(0.36, 0.47, 0.68),
-    vec3(0.62, 0.76, 0.90), vec3(0.95, 0.94, 0.89), vec3(0.24, 0.14, 0.36), vec3(0.49, 0.32, 0.75),
-    vec3(0.78, 0.58, 0.96), vec3(0.18, 0.68, 0.62), vec3(0.34, 0.98, 0.84), vec3(0.84, 0.61, 0.51),
-    vec3(0.97, 0.80, 0.71), vec3(0.88, 0.54, 0.57), vec3(0.60, 0.16, 0.24), vec3(0.96, 0.27, 0.46),
-    vec3(0.96, 0.31, 0.08), vec3(1.00, 0.58, 0.14), vec3(0.98, 0.79, 0.42), vec3(1.00, 0.95, 0.68),
-    vec3(0.25, 0.18, 0.20), vec3(0.44, 0.36, 0.34), vec3(0.75, 0.71, 0.60), vec3(0.95, 0.92, 0.82)
-  );
-  vec3 best = pal[0];
+  vec3 best = PAL_DF24[0];
   float bestD = 1e9;
   for (int i = 0; i < 24; i++) {
-    vec3 diff = c - pal[i];
+    vec3 diff = c - PAL_DF24[i];
     float d = dot(diff, diff);
-    if (d < bestD) { bestD = d; best = pal[i]; }
+    if (d < bestD) { bestD = d; best = PAL_DF24[i]; }
   }
   return best;
 }
 
 vec3 snapSweetie16(vec3 c) {
-  vec3 pal[16] = vec3[16](
-    vec3(0.10, 0.11, 0.17), vec3(0.36, 0.17, 0.38), vec3(0.69, 0.24, 0.33), vec3(0.94, 0.49, 0.34),
-    vec3(1.00, 0.80, 0.46), vec3(0.65, 0.94, 0.44), vec3(0.22, 0.72, 0.39), vec3(0.15, 0.44, 0.47),
-    vec3(0.16, 0.21, 0.44), vec3(0.23, 0.36, 0.79), vec3(0.25, 0.65, 0.96), vec3(0.45, 0.94, 0.97),
-    vec3(0.96, 0.96, 0.96), vec3(0.58, 0.69, 0.76), vec3(0.34, 0.42, 0.53), vec3(0.20, 0.24, 0.34)
-  );
-  vec3 best = pal[0];
+  vec3 best = PAL_SW16[0];
   float bestD = 1e9;
   for (int i = 0; i < 16; i++) {
-    vec3 diff = c - pal[i];
+    vec3 diff = c - PAL_SW16[i];
     float d = dot(diff, diff);
-    if (d < bestD) { bestD = d; best = pal[i]; }
+    if (d < bestD) { bestD = d; best = PAL_SW16[i]; }
   }
   return best;
 }
 
 vec3 snapPico8(vec3 c) {
-  vec3 pal[16] = vec3[16](
-    vec3(0.00, 0.00, 0.00), vec3(0.11, 0.17, 0.33), vec3(0.49, 0.15, 0.33), vec3(0.00, 0.53, 0.32),
-    vec3(0.67, 0.32, 0.21), vec3(0.37, 0.34, 0.31), vec3(0.76, 0.76, 0.78), vec3(1.00, 0.95, 0.91),
-    vec3(1.00, 0.00, 0.30), vec3(1.00, 0.64, 0.00), vec3(1.00, 0.93, 0.15), vec3(0.00, 0.89, 0.21),
-    vec3(0.16, 0.68, 1.00), vec3(0.51, 0.46, 0.61), vec3(1.00, 0.47, 0.66), vec3(1.00, 0.80, 0.67)
-  );
-  vec3 best = pal[0];
+  vec3 best = PAL_PICO8[0];
   float bestD = 1e9;
   for (int i = 0; i < 16; i++) {
-    vec3 diff = c - pal[i];
+    vec3 diff = c - PAL_PICO8[i];
     float d = dot(diff, diff);
-    if (d < bestD) { bestD = d; best = pal[i]; }
+    if (d < bestD) { bestD = d; best = PAL_PICO8[i]; }
   }
   return best;
 }
@@ -576,7 +579,7 @@ function Splat({
   part: Part
   data: ArrayBuffer
   idPass: { value: number }
-  pixelRows: number
+  pixelRows: { value: number }
   shatter?: RefObject<number>
   dead?: RefObject<number>
   strike?: RefObject<number>
@@ -600,7 +603,7 @@ function Splat({
         depthTest: true,
         depthWrite: true,
         uniforms: {
-          heightPx: { value: pixelRows },
+          heightPx: pixelRows,
           shatter: { value: 0 },
           dead: { value: 0 },
           recoil: { value: 0 },
@@ -621,7 +624,6 @@ function Splat({
   useEffect(() => () => shader.dispose(), [shader])
 
   useFrame(({ clock }) => {
-    shader.uniforms.heightPx.value = pixelRows
     shader.uniforms.shatter.value = shatter?.current ?? 0
     shader.uniforms.dead.value = dead?.current ?? 0
     shader.uniforms.recoil.value = strike?.current ?? 0
@@ -636,7 +638,7 @@ function Splat({
 }
 
 // Orbiting golden pixel stun stars rendered inside the splat pass above a stunned hero's head
-function StunStars({ idPass, pixelRows }: { idPass: { value: number }; pixelRows: number }) {
+function StunStars({ idPass, pixelRows }: { idPass: { value: number }; pixelRows: { value: number } }) {
   const grp = useRef<Group>(null)
   const geo = useMemo(() => {
     const pos: number[] = []
@@ -675,7 +677,7 @@ function StunStars({ idPass, pixelRows }: { idPass: { value: number }; pixelRows
         depthTest: true,
         depthWrite: true,
         uniforms: {
-          heightPx: { value: pixelRows },
+          heightPx: pixelRows,
           shatter: { value: 0 },
           dead: { value: 0 },
           recoil: { value: 0 },
@@ -694,7 +696,6 @@ function StunStars({ idPass, pixelRows }: { idPass: { value: number }; pixelRows
   )
   useEffect(() => () => { geo.dispose(); mat.dispose() }, [geo, mat])
   useFrame(({ clock }) => {
-    mat.uniforms.heightPx.value = pixelRows
     if (grp.current) grp.current.rotation.y = clock.elapsedTime * 4.4
   })
   return (
@@ -749,7 +750,7 @@ function AmbientParticles({
 }: {
   bossId: BossKind
   idPass: { value: number }
-  pixelRows: number
+  pixelRows: { value: number }
   reducedMotion: boolean
 }) {
   const geo = useMemo(() => {
@@ -785,7 +786,7 @@ function AmbientParticles({
         depthWrite: false,
         uniforms: {
           uTime: { value: 0 },
-          heightPx: { value: pixelRows },
+          heightPx: pixelRows,
           uIdPass: idPass,
         },
       }),
@@ -794,7 +795,6 @@ function AmbientParticles({
 
   useEffect(() => () => { geo.dispose(); mat.dispose() }, [geo, mat])
   useFrame(({ clock }) => {
-    mat.uniforms.heightPx.value = pixelRows
     if (!reducedMotion) mat.uniforms.uTime.value = clock.elapsedTime
   })
 
@@ -833,7 +833,7 @@ function PlayerSplatActor({
   index: number
   data: ArrayBuffer
   idPass: { value: number }
-  pixelRows: number
+  pixelRows: { value: number }
   reducedMotion: boolean
 }) {
   const root = useRef<Group>(null)
@@ -1048,7 +1048,7 @@ function SplatStage({
   showBoss: boolean
   reducedMotion: boolean
   idPass: { value: number }
-  pixelRows: number
+  pixelRows: { value: number }
 }) {
   const data = useLoader(FileLoader, SPLAT_URL, (l) => l.setResponseType('arraybuffer')) as ArrayBuffer
   useEffect(() => {
@@ -1584,13 +1584,9 @@ export function InkActors({
   pixelRows?: number
   reducedMotion: boolean
 }) {
-  const viewH = useThree((s) => s.size.height)
-  const dev = useDevRenderSettings()
-  const artRows = Math.max(120, Math.round(Math.max(viewH || pixelRows, 240) / Math.max(1, dev.pixelSize)))
-  const ss = dev.supersample2x ? 2 : 1
-  const rtRows = artRows * ss
   const offscreenScene = useMemo(() => new Scene(), [])
   const idPass = useMemo(() => ({ value: 0 }), [])
+  const rtHeightUniform = useMemo(() => ({ value: Math.max(240, pixelRows) }), [])
   const ditherAnchor = useMemo(() => new Vector3(), [])
   const colorTarget = useMemo(
     () =>
@@ -1655,11 +1651,12 @@ export function InkActors({
   useFrame(({ gl, camera, size }) => {
     const cfg = getDevRenderSettings()
     const aspect = Math.max(0.25, size.width / Math.max(1, size.height))
-    const aRows = Math.max(120, Math.round(Math.max(size.height, 240) / Math.max(1, cfg.pixelSize)))
+    const aRows = Math.max(100, Math.round(Math.max(size.height || pixelRows, 240) / Math.max(1, cfg.pixelSize)))
     const aCols = Math.max(64, Math.round(aRows * aspect))
     const sup = cfg.supersample2x ? 2 : 1
     const targetW = aCols * sup
     const targetH = aRows * sup
+    rtHeightUniform.value = targetH
 
     if (colorTarget.width !== targetW || colorTarget.height !== targetH) {
       colorTarget.setSize(targetW, targetH)
@@ -1685,7 +1682,7 @@ export function InkActors({
     compositeMat.uniforms.uSupersample.value = sup
     compositeMat.uniforms.uHardPixel.value = cfg.hardPixel ? 1 : 0
     compositeMat.uniforms.uDither.value = cfg.dither
-    compositeMat.uniforms.uPaletteMode.value = PALETTE_INDEX[cfg.palette] ?? 0
+    compositeMat.uniforms.uPaletteMode.value = cfg.paletteEnabled ? (PALETTE_INDEX[cfg.palette] ?? 3) : 0
     compositeMat.uniforms.uOutlineEnabled.value = cfg.outline ? 1 : 0
     compositeMat.uniforms.uOutlineStrength.value = cfg.outlineStrength
     compositeMat.uniforms.uCreaseStrength.value = cfg.creaseStrength
@@ -1743,7 +1740,7 @@ export function InkActors({
           showBoss={showBoss}
           reducedMotion={reducedMotion}
           idPass={idPass}
-          pixelRows={rtRows}
+          pixelRows={rtHeightUniform}
         />,
         offscreenScene,
       )}

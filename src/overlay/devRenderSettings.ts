@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 
-export type PaletteMode = 'full' | 'rich128' | 'retro32' | 'darkfantasy24' | 'sweetie16' | 'pico8'
+export type PaletteMode = 'rich128' | 'retro32' | 'darkfantasy24' | 'sweetie16' | 'pico8'
 export type SplatShapeMode = 'auto' | 'square' | 'round'
 
 export type DevRenderSettings = {
@@ -8,6 +8,7 @@ export type DevRenderSettings = {
   supersample2x: boolean
   hardPixel: boolean
   splatShape: SplatShapeMode
+  paletteEnabled: boolean
   palette: PaletteMode
   dither: number
   outline: boolean
@@ -27,7 +28,8 @@ export const DEFAULT_DEV_RENDER_SETTINGS: DevRenderSettings = {
   supersample2x: true,
   hardPixel: true,
   splatShape: 'auto',
-  palette: 'full',
+  paletteEnabled: false,
+  palette: 'darkfantasy24',
   dither: 0.06,
   outline: true,
   outlineStrength: 0.46,
@@ -42,7 +44,6 @@ export const DEFAULT_DEV_RENDER_SETTINGS: DevRenderSettings = {
 }
 
 export const PALETTE_INDEX: Record<PaletteMode, number> = {
-  full: 0,
   rich128: 1,
   retro32: 2,
   darkfantasy24: 3,
@@ -56,14 +57,16 @@ export const SHAPE_INDEX: Record<SplatShapeMode, number> = {
   round: 2,
 }
 
-const STORAGE_KEY = 'pirstale-dev-render-v1'
+const STORAGE_KEY = 'pirstale-dev-render-v2'
 
 function loadSettings(): DevRenderSettings {
   try {
     const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(STORAGE_KEY) : null
     if (!raw) return { ...DEFAULT_DEV_RENDER_SETTINGS }
     const parsed = JSON.parse(raw) as Partial<DevRenderSettings>
-    return { ...DEFAULT_DEV_RENDER_SETTINGS, ...parsed }
+    const merged = { ...DEFAULT_DEV_RENDER_SETTINGS, ...parsed }
+    if (!(merged.palette in PALETTE_INDEX)) merged.palette = 'darkfantasy24'
+    return merged
   } catch {
     return { ...DEFAULT_DEV_RENDER_SETTINGS }
   }

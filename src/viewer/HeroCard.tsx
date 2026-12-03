@@ -49,7 +49,7 @@ export function HeroCard({
   const cardWear =
     card.condition.uses >= maxUses && card.condition.hp >= card.condition.maximum
       ? 0
-      : Math.max(0, Math.min(1, Math.max(hpWear, usedWear * 0.82)))
+      : Math.max(0, Math.min(1, Math.max(hpWear, usedWear)))
   const wearSeed = useMemo(() => {
     let seed = 17 + card.lore.length * 13 + card.condition.uses * 7
     for (let i = 0; i < card.name.length; i++) seed += card.name.charCodeAt(i) * (i + 5)
@@ -67,14 +67,20 @@ export function HeroCard({
     const bctx = backPanel.current?.getContext('2d')
     if (bctx) paintCardBack(bctx, card, cardWear, wearSeed)
     const wctx = wearPanel.current?.getContext('2d')
-    if (wctx) paintWearOverlay(wctx, cardWear, wearSeed)
+    if (wctx) paintWearOverlay(wctx, cardWear, wearSeed, true, lastAngle.current, true)
   }, [card, cardWear, deltas, wearSeed, showBack])
   function reflect(angle: number) {
-    const next = Math.round(angle * 12) / 12
-    if (lastAngle.current === next || card.grade === 'regular') return
+    const next = Math.round(angle * 16) / 16
+    if (lastAngle.current === next) return
     lastAngle.current = next
-    const ctx = panel.current?.getContext('2d')
-    if (ctx) paintFace(ctx, card, next, cardWear, deltas, wearSeed)
+    if (card.grade !== 'regular') {
+      const ctx = panel.current?.getContext('2d')
+      if (ctx) paintFace(ctx, card, next, cardWear, deltas, wearSeed)
+    }
+    if (cardWear > 0.04) {
+      const wctx = wearPanel.current?.getContext('2d')
+      if (wctx) paintWearOverlay(wctx, cardWear, wearSeed, true, next, true)
+    }
   }
   const motion = useRef({ x: 0, y: 0, frame: 0 })
   useLayoutEffect(() => () => cancelAnimationFrame(motion.current.frame), [])
@@ -189,7 +195,7 @@ export function HeroCard({
         <div
           className={`hero-face${showBack ? ' showing-back' : ''}`}
           data-grade={card.grade}
-          data-worn={cardWear > 0.06 ? '1' : undefined}
+          data-worn={cardWear > 0.04 ? '1' : undefined}
           style={
             {
               '--element': finishes[card.grade].color,
@@ -211,7 +217,7 @@ export function HeroCard({
               <canvas className="printed-wear" ref={wearPanel} width={faceSize.width} height={faceSize.height} aria-hidden="true" />
             </>
           )}
-          {cardWear > 0.06 && <span className="wear-glint" aria-hidden="true" />}
+          {cardWear > 0.04 && <span className="wear-glint" aria-hidden="true" />}
           <div className="readable-card"><h2>{card.name}</h2><p>{finishes[card.grade].label} · {card.stats.role} · {card.element.label}</p>
             <p>{card.condition.hp}/{card.condition.maximum} HP · {card.condition.uses} käyttöä</p>
             <p>Hyökkäys {card.stats.attack}, suoja {card.stats.shield}, nopeus {card.stats.speed}, kriittinen {card.stats.critical} %, parannus {card.stats.heal}.</p>

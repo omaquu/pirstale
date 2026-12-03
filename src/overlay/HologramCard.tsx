@@ -69,6 +69,7 @@ uniform float uSeed;
 uniform float uFlash;
 uniform float uHeat;
 uniform float uFrozen;
+uniform float uWebbed;
 uniform float uTime;
 varying vec2 vUv;
 
@@ -102,6 +103,14 @@ void main() {
     float glint = 0.5 + 0.5 * sin(vUv.x * 18.0 + vUv.y * 24.0 + uTime * 3.0);
     c.rgb = mix(c.rgb, vec3(0.68, 0.93, 1.0), uFrozen * (0.36 + frostRim * 0.45));
     c.rgb += vec3(0.35, 0.72, 1.0) * uFrozen * frostRim * (0.55 + 0.35 * glint);
+  }
+
+  // Sticky silver silk web strands across card when webbed by Varjolukki!
+  if (uWebbed > 0.01) {
+    float strandA = smoothstep(0.92, 0.99, abs(sin((vUv.x * 11.0 + vUv.y * 7.0) * 3.14159)));
+    float strandB = smoothstep(0.92, 0.99, abs(sin((vUv.x * 8.0 - vUv.y * 12.0) * 3.14159)));
+    float webMask = clamp(strandA + strandB, 0.0, 1.0) * (0.55 + 0.45 * exp(-edge * 10.0));
+    c.rgb = mix(c.rgb, vec3(0.88, 0.95, 1.0), uWebbed * (0.14 + webMask * 0.65));
   }
 
   c.rgb = mix(c.rgb, vec3(1.0, 0.08, 0.04), uFlash * 0.68);
@@ -185,6 +194,7 @@ export function HologramCard({
   burning = false,
   charging = false,
   frozen = false,
+  webbed = false,
   activeTurn = false,
   hitAt = -Infinity,
   ultAt = -Infinity,
@@ -210,6 +220,7 @@ export function HologramCard({
   burning?: boolean
   charging?: boolean
   frozen?: boolean
+  webbed?: boolean
   activeTurn?: boolean
   hitAt?: number
   ultAt?: number
@@ -225,6 +236,7 @@ export function HologramCard({
   const lastReflection = useRef(0)
   const character = useRef<Group>(null)
   const pointer = useRef({ x: 0, y: 0 })
+  const turnLift = useRef(0)
   const mountAt = useRef(performance.now())
   const [hovered, setHovered] = useState(false)
   useCursor(hovered, 'pointer', 'auto')
@@ -270,6 +282,7 @@ export function HologramCard({
           uFlash: { value: 0 },
           uHeat: { value: 0 },
           uFrozen: { value: 0 },
+          uWebbed: { value: 0 },
           uTime: { value: 0 },
         },
       }),
@@ -347,8 +360,13 @@ export function HologramCard({
     const shock = hurtAge >= 0 && hurtAge < 0.75
     const tearing = tearAge >= 0 && tearAge < 2.6
     const firing = fireAge >= 0 && fireAge < 1.15
-    const ultLift = ultAge >= 0 && ultAge < 2.2 ? Math.sin(Math.min(1, ultAge / 2.2) * Math.PI) * 0.14 : 0
-    const chargeLift = charging || activeTurn ? 0.045 : 0
+    const ultActive = ultAge >= 0 && ultAge < 2.3
+    const ultLift = ultActive ? Math.sin(Math.min(1, ultAge / 2.3) * Math.PI) * 0.24 : 0
+    // Card stays flush ON the table while idle, and gently lifts up floating slightly ONLY when it is its turn to act!
+    const isActing = charging || activeTurn || firing || ultActive
+    const targetTurnLift = isActing ? 0.26 + (reducedMotion ? 0 : Math.sin(time * 4.4) * 0.028) : 0
+    turnLift.current = reducedMotion ? targetTurnLift : MathUtils.damp(turnLift.current, targetTurnLift, 8, dt)
+    const turnTiltX = isActing ? 0.28 : 0
 
     const entry = flyIn && !reducedMotion ? Math.min(1, (now - mountAt.current) / 480) : 1
     const entryEase = 1 - (1 - entry) ** 3
@@ -363,22 +381,22 @@ export function HologramCard({
     const flipArc = Math.sin(face.current.rotation.y) * 0.44 * scale
 
     const shakeX = shock && !reducedMotion ? 0.09 * Math.sin(hurtAge * 78) * Math.exp(-hurtAge * 5) : 0
-    // Resting flush ON the table (zero idle floating bob!)
     float.current.position.set(
       position[0] + shakeX,
-      position[1] + flipArc + ultLift + chargeLift + (1 - entryEase) * 0.85,
+      position[1] + flipArc + Math.max(turnLift.current, ultLift) + (1 - entryEase) * 0.85,
       position[2] + (1 - entryEase) * 1.15,
     )
-    float.current.scale.setScalar(scale * (0.88 + 0.12 * entryEase + (charging || activeTurn ? 0.04 : 0) + (ultLift > 0 ? 0.06 : 0)))
+    float.current.scale.setScalar(scale * (0.88 + 0.12 * entryEase + (isActing ? 0.05 : 0) + (ultActive ? 0.05 : 0)))
     float.current.rotation.order = 'YXZ'
-    float.current.rotation.x = MathUtils.damp(float.current.rotation.x, rotation[0] + tiltX * 0.45, hovered ? 8 : 5, dt)
+    float.current.rotation.x = MathUtils.damp(float.current.rotation.x, rotation[0] + turnTiltX + tiltX * 0.45, hovered || isActing ? 8 : 5, dt)
     float.current.rotation.y = MathUtils.damp(float.current.rotation.y, rotation[1] + tiltY * 0.45, hovered ? 8 : 5, dt)
     float.current.rotation.z = rotation[2]
 
     frontMat.uniforms.uWear.value = effectiveWear
     frontMat.uniforms.uFlash.value = shock ? Math.exp(-hurtAge * 5) : 0
-    frontMat.uniforms.uHeat.value = !frozen && (firing || burning || charging) ? 0.95 : ultLift > 0 ? 0.7 : 0
+    frontMat.uniforms.uHeat.value = !frozen && (firing || burning || charging) ? 0.95 : ultLift > 0 ? 0.78 : 0
     frontMat.uniforms.uFrozen.value = frozen ? 1.0 : 0.0
+    frontMat.uniforms.uWebbed.value = webbed ? 1.0 : 0.0
     frontMat.uniforms.uTime.value = time
     wearMat.uniforms.uWear.value = effectiveWear
     edgeMat.uniforms.uWear.value = effectiveWear

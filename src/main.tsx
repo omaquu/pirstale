@@ -8,11 +8,11 @@ import patchCatalog from './cards/patch-fx-catalog.json'
 import {
   attackEffectFor,
   bossCounterEffectFor,
-  ultimateEffectFor,
+  heroUltimateFor,
   type PatchFxSize,
   type PatchFxSpec,
 } from './cards/skillEffects'
-import { actorTransform, bossMouthPos, bossTargetPos } from './overlay/formation'
+import { actorTransform, bossMouthPos, bossTargetPos, spiderSpinneretPos } from './overlay/formation'
 import type { Trial, TrialKind } from './overlay/InkActors'
 import type { DamagePopup, StrikeSignal, TableCardSlot } from './overlay/RaidScene'
 import './styles.css'
@@ -37,19 +37,31 @@ const alternateGear = {
   parts: { ...starterDraft.parts, ears: 'fox', wings: 'angel', clothing: 'armor', tail: 'tail' },
 }
 
-const actions: [TrialKind, string][] = [
-  ['damage', 'Ota osuma'],
-  ['fireball', 'Liekit & Tulipallo'],
-  ['boss_slam', 'Bossin isku'],
-  ['boss_sweep', 'Raapaisu (AoE)'],
-  ['frost_breath', 'Jäähenkäys'],
-  ['ultimate', 'Ultimate'],
-  ['destroy', 'Revi kortti'],
-  ['raid5', '5 kortin raid'],
-  ['boss', 'Vaihda bossi'],
-  ['gear', 'Vaihda varusteet'],
-  ['shatter', 'Hajota bossi'],
-]
+function actionsForBoss(boss: BossKind): [TrialKind, string][] {
+  const bossMoves: [TrialKind, string][] =
+    boss === 'spider'
+      ? [
+          ['spider_web', 'Seittilaukaus'],
+          ['spider_bite', 'Myrkkypurema'],
+          ['web_rain', 'Seittisade (AoE)'],
+        ]
+      : [
+          ['boss_slam', 'Bossin isku'],
+          ['boss_sweep', 'Raapaisu (AoE)'],
+          ['frost_breath', 'Jäähenkäys'],
+        ]
+  return [
+    ['damage', 'Ota osuma'],
+    ['fireball', 'Liekit & Tulipallo'],
+    ...bossMoves,
+    ['ultimate', 'Ultimate'],
+    ['destroy', 'Revi kortti'],
+    ['raid5', '5 kortin raid'],
+    ['boss', 'Vaihda bossi'],
+    ['gear', 'Vaihda varusteet'],
+    ['shatter', 'Hajota bossi'],
+  ]
+}
 
 const fxGroups = Array.from(new Set(patchCatalog.effects.map((e) => e.group)))
 
@@ -101,8 +113,12 @@ function Overlay() {
   const [localBossHitAt, setLocalBossHitAt] = useState(-Infinity)
   const [localBossAtkAt, setLocalBossAtkAt] = useState(-Infinity)
   const [localBossSlamArm, setLocalBossSlamArm] = useState<'left' | 'right' | 'both'>('left')
+  const [localBossTargetX, setLocalBossTargetX] = useState(0)
   const [localBossSweepAt, setLocalBossSweepAt] = useState(-Infinity)
   const [localBossBreathAt, setLocalBossBreathAt] = useState(-Infinity)
+  const [localBossWebAt, setLocalBossWebAt] = useState(-Infinity)
+  const [localBossBiteAt, setLocalBossBiteAt] = useState(-Infinity)
+  const [localBossWebRainAt, setLocalBossWebRainAt] = useState(-Infinity)
   const [localBossShatterAt, setLocalBossShatterAt] = useState(-Infinity)
   const [localCameraShakeAt, setLocalCameraShakeAt] = useState(-Infinity)
   const [localAttackAt, setLocalAttackAt] = useState(-Infinity)
@@ -111,10 +127,12 @@ function Overlay() {
   const [localBurning, setLocalBurning] = useState(false)
   const [localCharging, setLocalCharging] = useState(false)
   const [localFrozen, setLocalFrozen] = useState(false)
+  const [localWebbed, setLocalWebbed] = useState(false)
   const [localKnockedDown, setLocalKnockedDown] = useState(false)
   const [localStunned, setLocalStunned] = useState(false)
   const [localUltAt, setLocalUltAt] = useState(-Infinity)
   const [localDestroyAt, setLocalDestroyAt] = useState(-Infinity)
+  const [localPopup, setLocalPopup] = useState<DamagePopup | null>(null)
   const slamIndex = useRef(0)
 
   const timers = useRef<number[]>([])
@@ -203,8 +221,33 @@ function Overlay() {
 
     if (hit.ultimate) {
       setLocalUltAt(performance.now())
-      const ultFx = ultimateEffectFor(stats.element, hit.draft.hero?.skill === 'nova')
-      spawnLocalFx({ effect: ultFx.effect, palette: ultFx.palette, size: ultFx.size, position: bPos, loop: false }, 2600)
+      const ultDef = heroUltimateFor(hit.draft.hero?.name)
+      const fxPos: [number, number, number] =
+        ultDef.kind === 'attack' ? bPos : [actorPos[0], ultDef.groundPlane ? 0.055 : 0.72, actorPos[2]]
+      spawnLocalFx(
+        {
+          effect: ultDef.effect,
+          palette: ultDef.palette,
+          size: ultDef.size,
+          position: fxPos,
+          groundPlane: !!ultDef.groundPlane,
+          loop: false,
+        },
+        2600,
+      )
+      if (ultDef.secondaryEffect) {
+        spawnLocalFx(
+          {
+            effect: ultDef.secondaryEffect,
+            palette: ultDef.secondaryPalette ?? ultDef.palette,
+            size: ultDef.size,
+            position: ultDef.secondaryGround ? [fxPos[0], 0.055, fxPos[2]] : fxPos,
+            groundPlane: !!ultDef.secondaryGround,
+            loop: false,
+          },
+          2600,
+        )
+      }
     } else {
       if (hit.draft.weapon === 'wand') setLocalFireAt(performance.now())
       const atkFx = attackEffectFor(hit.draft.weapon, stats.element)
@@ -319,6 +362,7 @@ function Overlay() {
 
     if (kind === 'damage' || kind === 'boss_slam') {
       const arm: 'left' | 'right' | 'both' = kind === 'boss_slam' ? (slamIndex.current++ % 2 === 0 ? 'left' : 'both') : 'left'
+      setLocalBossTargetX(actorPos[0])
       setLocalBossSlamArm(arm)
       setLocalBossAtkAt(now)
       timers.current.push(
@@ -330,23 +374,42 @@ function Overlay() {
           if (kind === 'boss_slam') {
             setLocalKnockedDown(true)
             setLocalStunned(true)
+            setLocalPopup({
+              id: `slam-${hitTime}`,
+              damage: 14,
+              statusText: '★ TAINNUTETTU!',
+              position: [actorPos[0], actorPos[1] + 1.48, actorPos[2]],
+              isCounter: true,
+            })
             timers.current.push(window.setTimeout(() => setLocalKnockedDown(false), 1250))
             timers.current.push(window.setTimeout(() => setLocalStunned(false), 4200))
+            timers.current.push(window.setTimeout(() => setLocalPopup(null), 2000))
           }
           if (bossId === 'warden') {
+            // Centered EXACTLY on hero's tile (origin-anchored ground slam shockwave + crater!)
             spawnLocalFx(
               {
                 effect: 'impacts/ground-slam',
                 palette: 'ice',
                 size: 'large',
-                position: [actorPos[0], 0.16, actorPos[2] - 0.15],
+                position: [actorPos[0], 0.05, actorPos[2]],
                 loop: false,
               },
               2200,
             )
+            spawnLocalFx(
+              {
+                effect: 'impacts/crit-hit',
+                palette: 'ice',
+                size: 'medium',
+                position: [actorPos[0], 0.55, actorPos[2]],
+                loop: false,
+              },
+              1200,
+            )
           } else {
             const cFx = bossCounterEffectFor(bossId)
-            spawnLocalFx({ effect: cFx.effect, palette: cFx.palette, size: cFx.size, position: [actorPos[0], actorPos[1] + 0.78, actorPos[2]], loop: false }, 1800)
+            spawnLocalFx({ effect: cFx.effect, palette: cFx.palette, size: cFx.size, position: [actorPos[0], actorPos[1] + 0.65, actorPos[2]], loop: false }, 1800)
           }
         }, 520),
       )
@@ -354,6 +417,7 @@ function Overlay() {
     }
 
     if (kind === 'boss_sweep') {
+      setLocalBossTargetX(0)
       setLocalBossSweepAt(now)
       timers.current.push(
         window.setTimeout(() => {
@@ -361,14 +425,15 @@ function Overlay() {
           setWear((c) => Math.min(0.95, c + 0.22))
           setLocalHitAt(hitTime)
           setLocalCameraShakeAt(hitTime)
-          spawnLocalFx({ effect: 'melee/heavy-cleave', palette: 'ice', size: 'large', position: [0, 0.82, 0.55], loop: false }, 1600)
-          spawnLocalFx({ effect: 'melee/claw-swipe', palette: 'ice', size: 'large', position: [actorPos[0], actorPos[1] + 0.8, actorPos[2]], loop: false }, 1400)
+          spawnLocalFx({ effect: 'melee/heavy-cleave', palette: 'ice', size: 'large', position: [0, 0.72, 0.65], loop: false }, 1600)
+          spawnLocalFx({ effect: 'melee/claw-swipe', palette: 'ice', size: 'large', position: [actorPos[0], actorPos[1] + 0.65, actorPos[2]], loop: false }, 1400)
         }, 480),
       )
       return
     }
 
     if (kind === 'frost_breath') {
+      setLocalBossTargetX(actorPos[0])
       setLocalBossBreathAt(now)
       timers.current.push(
         window.setTimeout(() => {
@@ -378,33 +443,149 @@ function Overlay() {
               palette: 'ice',
               size: 'large',
               from: bossMouthPos(bossId),
-              to: [actorPos[0], actorPos[1] + 0.85, actorPos[2]],
+              to: [actorPos[0], actorPos[1] + 0.62, actorPos[2]],
               beam: true,
-              travelDuration: 1.25,
+              travelDuration: 1.55,
               loop: true,
             },
-            1500,
+            1750,
           )
-        }, 360),
+        }, 220),
       )
       timers.current.push(
         window.setTimeout(() => {
+          const hitTime = performance.now()
           setLocalFrozen(true)
-          setLocalHitAt(performance.now())
-          spawnLocalFx({ effect: 'ice/freeze', palette: 'ice', size: 'medium', position: [actorPos[0], actorPos[1] + 0.72, actorPos[2]], loop: false }, 2200)
-        }, 820),
+          setLocalHitAt(hitTime)
+          setLocalPopup({
+            id: `freeze-${hitTime}`,
+            damage: 9,
+            statusText: '❄ JÄÄTYNYT!',
+            position: [actorPos[0], actorPos[1] + 1.48, actorPos[2]],
+            isCounter: true,
+          })
+          spawnLocalFx({ effect: 'ice/freeze', palette: 'ice', size: 'medium', position: [actorPos[0], actorPos[1] + 0.08, actorPos[2]], loop: false }, 2200)
+          spawnLocalFx({ effect: 'ice/frost-nova', palette: 'ice', size: 'medium', position: [actorPos[0], 0.08, actorPos[2]], loop: false }, 1600)
+          timers.current.push(window.setTimeout(() => setLocalPopup(null), 2200))
+        }, 680),
       )
       timers.current.push(
         window.setTimeout(() => {
           setLocalFrozen(false)
-          spawnLocalFx({ effect: 'ice/ice-shatter', palette: 'ice', size: 'medium', position: [actorPos[0], actorPos[1] + 0.72, actorPos[2]], loop: false }, 1400)
+          spawnLocalFx({ effect: 'ice/ice-shatter', palette: 'ice', size: 'medium', position: [actorPos[0], actorPos[1] + 0.55, actorPos[2]], loop: false }, 1400)
         }, 5800),
       )
       return
     }
 
+    if (kind === 'spider_web') {
+      setLocalBossTargetX(actorPos[0])
+      setLocalBossWebAt(now)
+      // Varjolukki spins 180° around and fires silk web shot weakening hero attacks (-40% for 2 turns!)
+      timers.current.push(
+        window.setTimeout(() => {
+          spawnLocalFx(
+            {
+              effect: 'projectiles/magic-missile',
+              palette: 'ice',
+              size: 'large',
+              from: spiderSpinneretPos(),
+              to: [actorPos[0], actorPos[1] + 0.58, actorPos[2]],
+              travelDuration: 0.55,
+              loop: true,
+            },
+            720,
+          )
+        }, 420),
+      )
+      timers.current.push(
+        window.setTimeout(() => {
+          const hitTime = performance.now()
+          setLocalWebbed(true)
+          setLocalHitAt(hitTime)
+          setLocalPopup({
+            id: `web-${hitTime}`,
+            damage: 7,
+            statusText: '🕸 SEITISSÄ · -40% ISKU',
+            position: [actorPos[0], actorPos[1] + 1.48, actorPos[2]],
+            isCounter: true,
+          })
+          spawnLocalFx({ effect: 'nature/root-snare', palette: 'ice', size: 'medium', position: [actorPos[0], 0.055, actorPos[2]], groundPlane: true, loop: false }, 2600)
+          spawnLocalFx({ effect: 'nature/spore-burst', palette: 'ice', size: 'medium', position: [actorPos[0], actorPos[1] + 0.52, actorPos[2]], loop: false }, 1600)
+          timers.current.push(window.setTimeout(() => setLocalPopup(null), 2400))
+        }, 940),
+      )
+      timers.current.push(window.setTimeout(() => setLocalWebbed(false), 6200))
+      return
+    }
+
+    if (kind === 'spider_bite') {
+      setLocalBossTargetX(actorPos[0])
+      setLocalBossBiteAt(now)
+      timers.current.push(
+        window.setTimeout(() => {
+          const hitTime = performance.now()
+          setWear((c) => Math.min(0.95, c + 0.25))
+          setLocalHitAt(hitTime)
+          setLocalCameraShakeAt(hitTime)
+          setLocalPopup({
+            id: `bite-${hitTime}`,
+            damage: 15,
+            statusText: 'MYRKKYPUREMA!',
+            position: [actorPos[0], actorPos[1] + 1.48, actorPos[2]],
+            isCounter: true,
+          })
+          spawnLocalFx({ effect: 'nature/acid-splash', palette: 'poison', size: 'large', position: [actorPos[0], actorPos[1] + 0.45, actorPos[2]], loop: false }, 1800)
+          spawnLocalFx({ effect: 'nature/poison-cloud', palette: 'poison', size: 'medium', position: [actorPos[0], actorPos[1] + 0.55, actorPos[2]], loop: false }, 2000)
+          timers.current.push(window.setTimeout(() => setLocalPopup(null), 2000))
+        }, 480),
+      )
+      return
+    }
+
+    if (kind === 'web_rain') {
+      setLocalBossTargetX(0)
+      setLocalBossWebRainAt(now)
+      timers.current.push(
+        window.setTimeout(() => {
+          const hitTime = performance.now()
+          setWear((c) => Math.min(0.95, c + 0.20))
+          setLocalHitAt(hitTime)
+          setLocalCameraShakeAt(hitTime)
+          setLocalWebbed(true)
+          setLocalPopup({
+            id: `rain-${hitTime}`,
+            damage: 11,
+            statusText: '🕸 SEITTISADE!',
+            position: [actorPos[0], actorPos[1] + 1.52, actorPos[2]],
+            isCounter: true,
+          })
+          // Falling webs & venom shards from the sky across the hero line!
+          for (const [ri, rx] of [-1.05, 0, 1.05].entries()) {
+            spawnLocalFx(
+              {
+                effect: 'ice/icicle-fall',
+                palette: 'ice',
+                size: 'large',
+                speed: 1.5,
+                seed: 10 + ri * 7,
+                position: [rx, 0.06, 0.72],
+                loop: false,
+              },
+              2200,
+            )
+          }
+          spawnLocalFx({ effect: 'nature/root-snare', palette: 'ice', size: 'large', position: [0, 0.055, 0.72], groundPlane: true, loop: false }, 2000)
+          spawnLocalFx({ effect: 'nature/spore-burst', palette: 'poison', size: 'large', position: [0, 0.58, 0.72], loop: false }, 1800)
+          timers.current.push(window.setTimeout(() => setLocalPopup(null), 2200))
+        }, 460),
+      )
+      timers.current.push(window.setTimeout(() => setLocalWebbed(false), 5800))
+      return
+    }
+
     if (kind === 'fireball' || kind === 'burn') {
-      // Phase 1 (0..1150ms): Card catches fire while hero charges up!
+      // Phase 1 (0..1150ms): Card catches fire & gently lifts off table while hero charges up!
       setLocalCharging(true)
       setLocalBurning(true)
       setLocalFireAt(now)
@@ -420,7 +601,7 @@ function Overlay() {
               effect: 'fire/fireball',
               palette: 'fire',
               size: 'large',
-              from: [actorPos[0], actorPos[1] + 0.92, actorPos[2]],
+              from: [actorPos[0], actorPos[1] + 0.72, actorPos[2]],
               to: bPos,
               travelDuration: 0.95,
               loop: true,
@@ -440,11 +621,56 @@ function Overlay() {
     }
 
     if (kind === 'ultimate') {
+      setLocalFrozen(false)
+      setLocalKnockedDown(false)
+      setLocalStunned(false)
       setLocalUlt(100)
       setLocalUltAt(now)
-      const ultFx = ultimateEffectFor(card.stats.element, draft.hero?.skill === 'nova')
-      spawnLocalFx({ effect: ultFx.effect, palette: ultFx.palette, size: ultFx.size, position: bPos, loop: false }, 2600)
-      timers.current.push(window.setTimeout(() => setLocalBossHitAt(performance.now()), 520))
+      const ultDef = heroUltimateFor(draft.hero?.name)
+      const isBuff = ultDef.kind === 'buff' || ultDef.kind === 'heal_buff'
+      const fxTarget: [number, number, number] = isBuff
+        ? [actorPos[0], ultDef.groundPlane ? 0.055 : 0.72, actorPos[2]]
+        : [bPos[0], ultDef.groundPlane ? 0.055 : bPos[1] - 0.15, bPos[2]]
+      spawnLocalFx(
+        {
+          effect: ultDef.effect,
+          palette: ultDef.palette,
+          size: ultDef.size,
+          position: fxTarget,
+          groundPlane: !!ultDef.groundPlane,
+          loop: false,
+        },
+        2700,
+      )
+      if (ultDef.secondaryEffect) {
+        spawnLocalFx(
+          {
+            effect: ultDef.secondaryEffect,
+            palette: ultDef.secondaryPalette ?? ultDef.palette,
+            size: ultDef.size,
+            position: ultDef.secondaryGround ? [fxTarget[0], 0.055, fxTarget[2]] : fxTarget,
+            groundPlane: !!ultDef.secondaryGround,
+            loop: false,
+          },
+          2500,
+        )
+      }
+      setLocalPopup({
+        id: `ult-${now}`,
+        damage: isBuff ? 0 : Math.round(card.stats.attack * (ultDef.damageMult ?? 2.3)),
+        critical: !isBuff,
+        statusText: isBuff ? `⚡ ${ultDef.buffText ?? ultDef.name.toUpperCase()}` : `⚡ ${ultDef.name.toUpperCase()}!`,
+        position: isBuff ? [actorPos[0], actorPos[1] + 1.56, actorPos[2]] : [bPos[0], bPos[1] + 0.65, bPos[2] + 0.2],
+      })
+      if (!isBuff) {
+        timers.current.push(
+          window.setTimeout(() => {
+            setLocalBossHitAt(performance.now())
+            setLocalCameraShakeAt(performance.now())
+          }, 420),
+        )
+      }
+      timers.current.push(window.setTimeout(() => setLocalPopup(null), 2600))
       return
     }
 
@@ -471,14 +697,20 @@ function Overlay() {
       setLocalBurning(false)
       setLocalCharging(false)
       setLocalFrozen(false)
+      setLocalWebbed(false)
       setLocalKnockedDown(false)
       setLocalStunned(false)
       setLocalUltAt(-Infinity)
       setLocalDestroyAt(-Infinity)
+      setLocalPopup(null)
       setLocalBossHitAt(-Infinity)
       setLocalBossAtkAt(-Infinity)
+      setLocalBossTargetX(0)
       setLocalBossSweepAt(-Infinity)
       setLocalBossBreathAt(-Infinity)
+      setLocalBossWebAt(-Infinity)
+      setLocalBossBiteAt(-Infinity)
+      setLocalBossWebRainAt(-Infinity)
       setLocalBossShatterAt(-Infinity)
       setLocalCameraShakeAt(-Infinity)
       setFlippedIds({})
@@ -510,6 +742,7 @@ function Overlay() {
           frozen: false,
           stunned: false,
           knockedDown: false,
+          webbed: false,
           charging: false,
           burning: false,
           attackAt: -Infinity,
@@ -528,8 +761,12 @@ function Overlay() {
     let bossHitAt = -Infinity
     let bossAtkAt = -Infinity
     let bossSlamArm: 'left' | 'right' | 'both' = 'left'
+    let bossTargetX = 0
     let bossSweepAt = -Infinity
     let bossBreathAt = -Infinity
+    let bossWebAt = -Infinity
+    let bossBiteAt = -Infinity
+    let bossWebRainAt = -Infinity
     let bossShatterAt = -Infinity
     let cameraShakeAt = -Infinity
     const popups: DamagePopup[] = []
@@ -563,12 +800,12 @@ function Overlay() {
         }
         if (idx >= 0 && ageMs < 1400) {
           const aPos = actorTransform(idx, count).position
-          liveFx.push({ id: ev.id + '-thaw', effect: 'ice/ice-shatter', palette: 'ice', size: 'medium', position: [aPos[0], aPos[1] + 0.72, aPos[2]], loop: false })
+          liveFx.push({ id: ev.id + '-thaw', effect: 'ice/ice-shatter', palette: 'ice', size: 'medium', position: [aPos[0], aPos[1] + 0.55, aPos[2]], loop: false })
           popups.push({
             id: ev.id + '-skip',
             damage: 0,
             statusText: '❄ JÄÄTYNYT · VUORO OHITETTU',
-            position: [aPos[0], aPos[1] + 1.58, aPos[2]],
+            position: [aPos[0], aPos[1] + 1.48, aPos[2]],
           })
         }
       } else if (ev.kind === 'stun_skip' && ev.slotId) {
@@ -586,7 +823,62 @@ function Overlay() {
             id: ev.id + '-stunskip',
             damage: 0,
             statusText: '★ TAINNUTETTU · VUORO OHITETTU',
-            position: [aPos[0], aPos[1] + 1.58, aPos[2]],
+            position: [aPos[0], aPos[1] + 1.48, aPos[2]],
+          })
+        }
+      } else if (ev.kind === 'buff_ultimate' && ev.slotId) {
+        const s = slotState.get(ev.slotId)
+        const idx = round.slots.findIndex((r) => r.id === ev.slotId)
+        if (s) {
+          s.faceDown = false
+          s.charging = false
+          s.burning = false
+          if (ev.ultAfter !== undefined) s.ult = ev.ultAfter
+          s.ultAt = perfAt
+          s.activeTurn = ageMs < 1150
+        }
+        if (ev.hits) {
+          for (const h of ev.hits) {
+            const ally = slotState.get(h.targetId)
+            if (ally) {
+              ally.hp = h.slotHp
+              const ultDef = heroUltimateFor(s?.draft.hero?.name)
+              if (ultDef.cleanse) {
+                ally.frozen = false
+                ally.stunned = false
+                ally.webbed = false
+              }
+            }
+          }
+        }
+        if (idx >= 0 && s && ageMs < 2500) {
+          const aPos = actorTransform(idx, count).position
+          const ultDef = heroUltimateFor(s.draft.hero?.name)
+          liveFx.push({
+            id: ev.id + '-bult',
+            effect: ultDef.effect,
+            palette: ultDef.palette,
+            size: ultDef.size,
+            position: ultDef.groundPlane ? [0, 0.055, 0.72] : [aPos[0], 0.65, aPos[2]],
+            groundPlane: !!ultDef.groundPlane,
+            loop: false,
+          })
+          if (ultDef.secondaryEffect) {
+            liveFx.push({
+              id: ev.id + '-bult2',
+              effect: ultDef.secondaryEffect,
+              palette: ultDef.secondaryPalette ?? ultDef.palette,
+              size: ultDef.size,
+              position: ultDef.secondaryGround ? [0, 0.055, 0.72] : [aPos[0], 0.65, aPos[2]],
+              groundPlane: !!ultDef.secondaryGround,
+              loop: false,
+            })
+          }
+          popups.push({
+            id: ev.id + '-buffpop',
+            damage: 0,
+            statusText: `⚡ ${ev.buffText || (ev.ultName ?? 'BUFF').toUpperCase()}`,
+            position: [aPos[0], aPos[1] + 1.56, aPos[2]],
           })
         }
       } else if ((ev.kind === 'attack' || ev.kind === 'ultimate') && ev.slotId) {
@@ -597,20 +889,41 @@ function Overlay() {
           s.charging = false
           s.burning = false
           if (ev.ultAfter !== undefined) s.ult = ev.ultAfter
+          if (ev.webbedTurns !== undefined) s.webbed = ev.webbedTurns > 0
           if (ev.kind === 'ultimate') s.ultAt = perfAt
           else s.attackAt = perfAt
-          s.activeTurn = ageMs < 950
+          s.activeTurn = ageMs < 1050
         }
-        if (ageMs < 2400 && idx >= 0 && s) {
+        if (ageMs < 2500 && idx >= 0 && s) {
           const aPos = actorTransform(idx, count).position
           if (ev.kind === 'ultimate') {
-            const ultFx = ultimateEffectFor(s.element, ev.nova)
-            liveFx.push({ id: ev.id + '-ult', effect: ultFx.effect, palette: ultFx.palette, size: ultFx.size, position: bPos, loop: false })
+            const ultDef = heroUltimateFor(s.draft.hero?.name)
+            const fxPos: [number, number, number] = [bPos[0], ultDef.groundPlane ? 0.055 : bPos[1] - 0.15, bPos[2]]
+            liveFx.push({
+              id: ev.id + '-ult',
+              effect: ultDef.effect,
+              palette: ultDef.palette,
+              size: ultDef.size,
+              position: fxPos,
+              groundPlane: !!ultDef.groundPlane,
+              loop: false,
+            })
+            if (ultDef.secondaryEffect) {
+              liveFx.push({
+                id: ev.id + '-ult2',
+                effect: ultDef.secondaryEffect,
+                palette: ultDef.secondaryPalette ?? ultDef.palette,
+                size: ultDef.size,
+                position: ultDef.secondaryGround ? [bPos[0], 0.055, bPos[2]] : fxPos,
+                groundPlane: !!ultDef.secondaryGround,
+                loop: false,
+              })
+            }
           } else {
             const atkFx = attackEffectFor(ev.weapon, s.element)
             liveFx.push(
               atkFx.travel
-                ? { id: ev.id + '-atk', effect: atkFx.effect, palette: atkFx.palette, size: atkFx.size, from: [aPos[0], aPos[1] + 0.82, aPos[2]], to: bPos, travelDuration: 0.90, loop: true }
+                ? { id: ev.id + '-atk', effect: atkFx.effect, palette: atkFx.palette, size: atkFx.size, from: [aPos[0], aPos[1] + 0.70, aPos[2]], to: bPos, travelDuration: 0.90, loop: true }
                 : { id: ev.id + '-atk', effect: atkFx.effect, palette: atkFx.palette, size: atkFx.size, position: bPos, loop: false },
             )
             if (atkFx.effect === 'fire/fireball' && ageMs >= 840 && ageMs < 2100) {
@@ -621,21 +934,23 @@ function Overlay() {
             }
           }
         }
-        if (ageMs < 1350) bossHitAt = perfAt + 780
-        if (ev.damage && ageMs < 2100) {
+        if (ageMs < 1350) bossHitAt = perfAt + (ev.kind === 'ultimate' ? 420 : 780)
+        if (ev.damage && ageMs < 2200) {
           popups.push({
             id: ev.id,
             damage: ev.damage,
             critical: ev.critical,
-            delay: 720,
+            statusText: ev.kind === 'ultimate' && ev.ultName ? `⚡ ${ev.ultName.toUpperCase()}!` : undefined,
+            delay: ev.kind === 'ultimate' ? 280 : 720,
             target: round.bossName,
             ultGain: ev.ultGain,
-            position: [bPos[0] + (idx - (count - 1) / 2) * 0.22, bPos[1] + 0.55, bPos[2] + 0.2],
+            position: [bPos[0] + (idx - (count - 1) / 2) * 0.22, bPos[1] + 0.58, bPos[2] + 0.2],
           })
         }
       } else if ((ev.kind === 'counter' || ev.kind === 'boss_slam') && ev.targetId) {
         const s = slotState.get(ev.targetId)
         const idx = round.slots.findIndex((r) => r.id === ev.targetId)
+        const aPos = idx >= 0 ? actorTransform(idx, count).position : ([0, 0.03, 0.74] as [number, number, number])
         if (s) {
           if (ev.slotHp !== undefined) s.hp = ev.slotHp
           if (ev.ultAfter !== undefined) s.ult = ev.ultAfter
@@ -645,16 +960,17 @@ function Overlay() {
         }
         bossAtkAt = perfAt
         bossSlamArm = ev.arm ?? 'left'
+        bossTargetX = aPos[0]
         if (ev.kind === 'boss_slam' && ageMs >= 500 && ageMs < 1150) {
           cameraShakeAt = perfAt + 520
         }
         if (idx >= 0 && ageMs >= 460 && ageMs < 2200) {
-          const aPos = actorTransform(idx, count).position
           if (ev.kind === 'boss_slam') {
-            liveFx.push({ id: ev.id + '-slam', effect: 'impacts/ground-slam', palette: 'ice', size: 'large', position: [aPos[0], 0.16, aPos[2] - 0.14], loop: false })
+            liveFx.push({ id: ev.id + '-slam', effect: 'impacts/ground-slam', palette: 'ice', size: 'large', position: [aPos[0], 0.05, aPos[2]], loop: false })
+            liveFx.push({ id: ev.id + '-slamhit', effect: 'impacts/crit-hit', palette: 'ice', size: 'medium', position: [aPos[0], 0.55, aPos[2]], loop: false })
           } else {
             const cFx = bossCounterEffectFor(round.bossId)
-            liveFx.push({ id: ev.id + '-cnt', effect: cFx.effect, palette: cFx.palette, size: cFx.size, position: [aPos[0], aPos[1] + 0.72, aPos[2]], loop: false })
+            liveFx.push({ id: ev.id + '-cnt', effect: cFx.effect, palette: cFx.palette, size: cFx.size, position: [aPos[0], aPos[1] + 0.65, aPos[2]], loop: false })
           }
           if (ev.damage) {
             popups.push({
@@ -663,16 +979,17 @@ function Overlay() {
               statusText: ev.stunned ? '★ TAINNUTETTU!' : undefined,
               delay: 80,
               target: s?.draft.player || s?.draft.hero?.name || 'Nyx',
-              position: [aPos[0], aPos[1] + 1.55, aPos[2]],
+              position: [aPos[0], aPos[1] + 1.48, aPos[2]],
               isCounter: true,
             })
           }
         }
       } else if (ev.kind === 'boss_sweep' && ev.hits) {
         bossSweepAt = perfAt
+        bossTargetX = 0
         if (ageMs >= 460 && ageMs < 1050) cameraShakeAt = perfAt + 480
         if (ageMs >= 440 && ageMs < 1950) {
-          liveFx.push({ id: ev.id + '-sweep', effect: 'melee/heavy-cleave', palette: 'ice', size: 'large', position: [0, 0.85, 0.55], loop: false })
+          liveFx.push({ id: ev.id + '-sweep', effect: 'melee/heavy-cleave', palette: 'ice', size: 'large', position: [0, 0.72, 0.65], loop: false })
         }
         for (const h of ev.hits) {
           const s = slotState.get(h.targetId)
@@ -689,7 +1006,7 @@ function Overlay() {
               damage: h.damage,
               delay: idx * 55,
               target: s?.draft.player || s?.draft.hero?.name || 'Nyx',
-              position: [aPos[0], aPos[1] + 1.52, aPos[2]],
+              position: [aPos[0], aPos[1] + 1.45, aPos[2]],
               isCounter: true,
             })
           }
@@ -697,36 +1014,142 @@ function Overlay() {
       } else if (ev.kind === 'frost_breath' && ev.targetId) {
         const s = slotState.get(ev.targetId)
         const idx = round.slots.findIndex((r) => r.id === ev.targetId)
+        const aPos = idx >= 0 ? actorTransform(idx, count).position : ([0, 0.03, 0.74] as [number, number, number])
         if (s) {
           if (ev.slotHp !== undefined) s.hp = ev.slotHp
           if (ev.ultAfter !== undefined) s.ult = ev.ultAfter
           if (ev.frozen) s.frozen = true
-          s.hitAt = perfAt + 780
+          s.hitAt = perfAt + 680
         }
         bossBreathAt = perfAt
+        bossTargetX = aPos[0]
         if (idx >= 0) {
-          const aPos = actorTransform(idx, count).position
-          if (ageMs >= 340 && ageMs < 1700) {
+          if (ageMs >= 220 && ageMs < 1780) {
             liveFx.push({
               id: ev.id + '-breath',
               effect: 'ice/frost-breath',
               palette: 'ice',
               size: 'large',
               from: bossMouthPos(round.bossId),
-              to: [aPos[0], aPos[1] + 0.85, aPos[2]],
+              to: [aPos[0], aPos[1] + 0.62, aPos[2]],
               beam: true,
-              travelDuration: 1.25,
+              travelDuration: 1.50,
               loop: true,
             })
           }
-          if (ageMs >= 780 && ageMs < 2400) {
-            liveFx.push({ id: ev.id + '-freeze', effect: 'ice/freeze', palette: 'ice', size: 'medium', position: [aPos[0], aPos[1] + 0.72, aPos[2]], loop: false })
+          if (ageMs >= 680 && ageMs < 2400) {
+            liveFx.push({ id: ev.id + '-freeze', effect: 'ice/freeze', palette: 'ice', size: 'medium', position: [aPos[0], aPos[1] + 0.08, aPos[2]], loop: false })
+            liveFx.push({ id: ev.id + '-fnova', effect: 'ice/frost-nova', palette: 'ice', size: 'medium', position: [aPos[0], 0.08, aPos[2]], loop: false })
             popups.push({
               id: ev.id,
               damage: ev.damage ?? 0,
               statusText: ev.frozen ? '❄ JÄÄTYNYT!' : undefined,
               target: s?.draft.player || s?.draft.hero?.name || 'Nyx',
-              position: [aPos[0], aPos[1] + 1.62, aPos[2]],
+              position: [aPos[0], aPos[1] + 1.52, aPos[2]],
+              isCounter: true,
+            })
+          }
+        }
+      } else if (ev.kind === 'spider_web' && ev.targetId) {
+        const s = slotState.get(ev.targetId)
+        const idx = round.slots.findIndex((r) => r.id === ev.targetId)
+        const aPos = idx >= 0 ? actorTransform(idx, count).position : ([0, 0.03, 0.74] as [number, number, number])
+        if (s) {
+          if (ev.slotHp !== undefined) s.hp = ev.slotHp
+          if (ev.ultAfter !== undefined) s.ult = ev.ultAfter
+          if (ev.webbed) s.webbed = true
+          s.hitAt = perfAt + 900
+        }
+        bossWebAt = perfAt
+        bossTargetX = aPos[0]
+        if (idx >= 0) {
+          if (ageMs >= 400 && ageMs < 1050) {
+            liveFx.push({
+              id: ev.id + '-webshot',
+              effect: 'projectiles/magic-missile',
+              palette: 'ice',
+              size: 'large',
+              from: spiderSpinneretPos(),
+              to: [aPos[0], aPos[1] + 0.58, aPos[2]],
+              travelDuration: 0.55,
+              loop: true,
+            })
+          }
+          if (ageMs >= 880 && ageMs < 2450) {
+            liveFx.push({ id: ev.id + '-snare', effect: 'nature/root-snare', palette: 'ice', size: 'medium', position: [aPos[0], 0.055, aPos[2]], groundPlane: true, loop: false })
+            popups.push({
+              id: ev.id,
+              damage: ev.damage ?? 0,
+              statusText: '🕸 SEITISSÄ · -40% ISKU',
+              target: s?.draft.player || s?.draft.hero?.name || 'Nyx',
+              position: [aPos[0], aPos[1] + 1.50, aPos[2]],
+              isCounter: true,
+            })
+          }
+        }
+      } else if (ev.kind === 'spider_bite' && ev.targetId) {
+        const s = slotState.get(ev.targetId)
+        const idx = round.slots.findIndex((r) => r.id === ev.targetId)
+        const aPos = idx >= 0 ? actorTransform(idx, count).position : ([0, 0.03, 0.74] as [number, number, number])
+        if (s) {
+          if (ev.slotHp !== undefined) s.hp = ev.slotHp
+          if (ev.ultAfter !== undefined) s.ult = ev.ultAfter
+          s.hitAt = perfAt + 480
+        }
+        bossBiteAt = perfAt
+        bossTargetX = aPos[0]
+        if (ageMs >= 460 && ageMs < 1050) cameraShakeAt = perfAt + 480
+        if (idx >= 0 && ageMs >= 460 && ageMs < 2000) {
+          liveFx.push({ id: ev.id + '-bite', effect: 'nature/acid-splash', palette: 'poison', size: 'large', position: [aPos[0], aPos[1] + 0.45, aPos[2]], loop: false })
+          liveFx.push({ id: ev.id + '-venom', effect: 'nature/poison-cloud', palette: 'poison', size: 'medium', position: [aPos[0], aPos[1] + 0.55, aPos[2]], loop: false })
+          if (ev.damage) {
+            popups.push({
+              id: ev.id,
+              damage: ev.damage,
+              statusText: 'MYRKKYPUREMA!',
+              target: s?.draft.player || s?.draft.hero?.name || 'Nyx',
+              position: [aPos[0], aPos[1] + 1.48, aPos[2]],
+              isCounter: true,
+            })
+          }
+        }
+      } else if (ev.kind === 'web_rain' && ev.hits) {
+        bossWebRainAt = perfAt
+        bossTargetX = 0
+        if (ageMs >= 460 && ageMs < 1150) cameraShakeAt = perfAt + 480
+        if (ageMs >= 420 && ageMs < 2250) {
+          for (const [ri, rx] of [-1.1, 0, 1.1].entries()) {
+            liveFx.push({
+              id: ev.id + '-rain-' + ri,
+              effect: 'ice/icicle-fall',
+              palette: 'ice',
+              size: 'large',
+              speed: 1.5,
+              seed: 12 + ri * 9,
+              position: [rx, 0.06, 0.72],
+              loop: false,
+            })
+          }
+          liveFx.push({ id: ev.id + '-rain-floor', effect: 'nature/root-snare', palette: 'ice', size: 'large', position: [0, 0.055, 0.72], groundPlane: true, loop: false })
+        }
+        for (const h of ev.hits) {
+          const s = slotState.get(h.targetId)
+          const idx = round.slots.findIndex((r) => r.id === h.targetId)
+          if (s) {
+            s.hp = h.slotHp
+            s.ult = h.ultAfter
+            if (h.webbed) s.webbed = true
+            s.hitAt = perfAt + 520
+          }
+          if (idx >= 0 && ageMs >= 520 && ageMs < 2100) {
+            const aPos = actorTransform(idx, count).position
+            popups.push({
+              id: ev.id + '-' + h.targetId,
+              damage: h.damage,
+              statusText: h.webbed ? '🕸 SEITISSÄ!' : undefined,
+              delay: idx * 55,
+              target: s?.draft.player || s?.draft.hero?.name || 'Nyx',
+              position: [aPos[0], aPos[1] + 1.48, aPos[2]],
               isCounter: true,
             })
           }
@@ -737,7 +1160,7 @@ function Overlay() {
         if (s && ev.slotHp !== undefined) s.hp = ev.slotHp
         if (idx >= 0 && ageMs < 1800) {
           const aPos = actorTransform(idx, count).position
-          liveFx.push({ id: ev.id + '-heal', effect: 'holy/heal', palette: 'heal', size: 'small', position: [aPos[0], aPos[1] + 0.72, aPos[2]], loop: false })
+          liveFx.push({ id: ev.id + '-heal', effect: 'holy/heal', palette: 'heal', size: 'small', position: [aPos[0], aPos[1] + 0.60, aPos[2]], loop: false })
         }
       } else if (ev.kind === 'card_down' && ev.targetId) {
         const s = slotState.get(ev.targetId)
@@ -748,11 +1171,12 @@ function Overlay() {
           s.frozen = false
           s.stunned = false
           s.knockedDown = false
+          s.webbed = false
           s.destroyAt = perfAt
         }
         if (idx >= 0 && ageMs < 2000) {
           const aPos = actorTransform(idx, count).position
-          liveFx.push({ id: ev.id + '-down', effect: 'spawn/dissolve-burn', palette: 'fire', size: 'medium', position: [aPos[0], aPos[1] + 0.72, aPos[2]], loop: false })
+          liveFx.push({ id: ev.id + '-down', effect: 'spawn/dissolve-burn', palette: 'fire', size: 'medium', position: [aPos[0], aPos[1] + 0.58, aPos[2]], loop: false })
         }
       } else if (ev.kind === 'boss_down') {
         bossHp = 0
@@ -785,6 +1209,7 @@ function Overlay() {
         frozen: st.frozen,
         stunned: st.stunned,
         knockedDown: st.knockedDown,
+        webbed: st.webbed,
         activeTurn: st.activeTurn,
         fallen: st.fallen,
         flyIn: true,
@@ -807,11 +1232,15 @@ function Overlay() {
       bossHitAt,
       bossAttackAt: bossAtkAt,
       bossSlamArm,
+      bossTargetX,
       bossSweepAt,
       bossBreathAt,
+      bossWebAt,
+      bossBiteAt,
+      bossWebRainAt,
       bossShatterAt,
       cameraShakeAt,
-      liveFx: liveFx.slice(-8),
+      liveFx: liveFx.slice(-10),
       popups,
     }
   }, [round, roundClock])
@@ -832,6 +1261,7 @@ function Overlay() {
         burning: localBurning,
         charging: localCharging,
         frozen: localFrozen,
+        webbed: localWebbed,
         stunned: localStunned,
         knockedDown: localKnockedDown,
         fallen: card.condition.hp === 0,
@@ -859,12 +1289,14 @@ function Overlay() {
     localStunned,
     localUlt,
     localUltAt,
+    localWebbed,
     table?.condition?.ult,
     wear,
   ])
 
   const localPopups: DamagePopup[] = useMemo(() => {
     const list: DamagePopup[] = []
+    if (localPopup) list.push(localPopup)
     if (visualHit) {
       const bPos = bossTargetPos(bossId)
       list.push({
@@ -882,13 +1314,13 @@ function Overlay() {
           damage: visualHit.counter,
           delay: 900,
           target: card.name,
-          position: [aPos[0], aPos[1] + 1.55, aPos[2]],
+          position: [aPos[0], aPos[1] + 1.48, aPos[2]],
           isCounter: true,
         })
       }
     }
     return list
-  }, [visualHit, bossId, card.name])
+  }, [visualHit, bossId, card.name, localPopup])
 
   const localStrike: StrikeSignal | undefined =
     strikeWeapon !== null
@@ -920,8 +1352,12 @@ function Overlay() {
               bossHitAt={roundView ? roundView.bossHitAt : localBossHitAt}
               bossAttackAt={roundView ? roundView.bossAttackAt : localBossAtkAt}
               bossSlamArm={roundView ? roundView.bossSlamArm : localBossSlamArm}
+              bossTargetX={roundView ? roundView.bossTargetX : localBossTargetX}
               bossSweepAt={roundView ? roundView.bossSweepAt : localBossSweepAt}
               bossBreathAt={roundView ? roundView.bossBreathAt : localBossBreathAt}
+              bossWebAt={roundView ? roundView.bossWebAt : localBossWebAt}
+              bossBiteAt={roundView ? roundView.bossBiteAt : localBossBiteAt}
+              bossWebRainAt={roundView ? roundView.bossWebRainAt : localBossWebRainAt}
               bossShatterAt={roundView ? roundView.bossShatterAt : localBossShatterAt}
               cameraShakeAt={roundView ? roundView.cameraShakeAt : localCameraShakeAt}
               strike={roundView ? undefined : localStrike}
@@ -960,7 +1396,7 @@ function Overlay() {
           {panel && (
             <div className="trial-body">
               <div className="trial-actions">
-                {actions.map(([key, label]) => (
+                {actionsForBoss(roundView ? roundView.bossId : bossId).map(([key, label]) => (
                   <button type="button" key={key} onClick={() => triggerTest(key)}>
                     {label}
                   </button>

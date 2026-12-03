@@ -1,5 +1,5 @@
-import { tiers,starterHero } from './heroes.mjs'
-import { cardGrade, cardStats, conditionOf, equipment, finishes, freshCondition, slots, starterDraft, weapons, type Draft } from './equipment.mjs'
+import { heroUltimateOf, tiers, starterHero } from './heroes.mjs'
+import { cardGrade, cardStats, conditionOf, equipment, finishes, freshCondition, itemTier, slots, starterDraft, weapons, type Draft } from './equipment.mjs'
 
 export type { Draft }
 export type BossKind = 'warden' | 'spider'
@@ -24,11 +24,15 @@ export type BattleEvent = {
     | 'charge'
     | 'attack'
     | 'ultimate'
+    | 'buff_ultimate'
     | 'heal'
     | 'counter'
     | 'boss_slam'
     | 'boss_sweep'
     | 'frost_breath'
+    | 'spider_web'
+    | 'spider_bite'
+    | 'web_rain'
     | 'frozen_skip'
     | 'stun_skip'
     | 'card_down'
@@ -40,7 +44,11 @@ export type BattleEvent = {
   frozen?: boolean
   stunned?: boolean
   knockdown?: boolean
+  webbed?: boolean
+  webbedTurns?: number
   ultimate?: boolean
+  ultName?: string
+  buffText?: string
   damage?: number
   healed?: number
   critical?: boolean
@@ -50,7 +58,7 @@ export type BattleEvent = {
   slotHp?: number
   bossHp?: number
   nova?: boolean
-  hits?: { targetId: string; damage: number; slotHp: number; ultAfter: number }[]
+  hits?: { targetId: string; damage: number; slotHp: number; ultAfter: number; webbed?: boolean }[]
 }
 
 export type RaidRound = {
@@ -77,6 +85,9 @@ export type Card = {
   player: string
   element: { label: string; color: string }
   stats: ReturnType<typeof cardStats>
+  slotColors: (string | null)[]
+  ultimateName: string
+  ultimateSummary: string
   lore: string
   art: {
     tail:string
@@ -115,8 +126,24 @@ export function assembleCard(draft: Draft, condition = freshCondition): Card {
   const stats = cardStats(draft)
   const grade = cardGrade(draft)
   const tier = tiers[grade === 'unique' ? 5 : grade === 'legendary' ? 4 : hero.tier] ?? tiers[0]
-  return { name: hero.name, tint:tier.color, tierLabel:tier.label, player: draft.player, grade: cardGrade(draft), background: draft.background,
-    condition: conditionOf(draft, condition), stats, lore: cardLore(draft).replace(/Nyx/g,hero.name), element: elements[stats.element], art }
+  const slotColors = slots.map((slot) => (draft.parts[slot] ? itemTier(draft.parts[slot]).color : null))
+  const ultDef = heroUltimateOf(hero.name)
+  return {
+    name: hero.name,
+    tint: tier.color,
+    tierLabel: tier.label,
+    player: draft.player,
+    grade: cardGrade(draft),
+    background: draft.background,
+    condition: conditionOf(draft, condition),
+    stats,
+    slotColors,
+    ultimateName: ultDef.name,
+    ultimateSummary: ultDef.summary,
+    lore: cardLore(draft).replace(/Nyx/g, hero.name),
+    element: elements[stats.element],
+    art,
+  }
 }
 
 function cardLore({ parts, weapon }: Draft) {

@@ -1,8 +1,9 @@
-import { drawHero, lilithHero, starterHero, tiers } from '../src/cards/heroes.mjs'
+import { drawHero, heroUltimateOf, lilithHero, starterHero, tiers } from '../src/cards/heroes.mjs'
 import { randomUUID } from 'node:crypto'
 import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import {
+  allConsumables,
   cardStats,
   collection,
   conditionOf,
@@ -76,7 +77,7 @@ function readProgress() {
 }
 
 function drawPack(unique) {
-  const pool = collection.filter(({ id }) => !unique.includes(id))
+  const pool = allConsumables.filter(({ id }) => !unique.includes(id))
   const loot = []
   while (loot.length < 3 && pool.length) {
     const weights = pool.map(({ id }) => ({ regular: 16, legendary: 2, unique: 1 })[rarity(id)])
@@ -116,6 +117,10 @@ function resolveBattle(round) {
     hits: slot.condition.spent ?? 0,
     frozen: false,
     stunned: false,
+    webbedTurns: 0,
+    buffAtk: 0,
+    buffShield: 0,
+    buffCrit: 0,
   }))
 
   let bossHp = round.bossMaxHp
@@ -191,51 +196,95 @@ function resolveBattle(round) {
       })
       cursor += 1150
 
-      // Phase 2: Release! Flames extinguish and projectile/skill strikes boss!
+      // Phase 2: Release! Flames extinguish and hero fires signature Ultimate or attack!
       if (useUlt) {
         const ultBefore = actor.ult
         actor.ult = 0
-        const raw = Math.round(actor.stats.attack * 2.1 + actor.hero.tier * 4 + (actor.hero.skill === 'nova' ? 14 : 0))
-        const damage = Math.min(bossHp, raw)
-        bossHp -= damage
-        timeline.push({
-          id: randomUUID(),
-          atMs: cursor,
-          kind: 'ultimate',
-          slotId: actor.slot.id,
-          weapon: actor.slot.draft.weapon,
-          damage,
-          critical: true,
-          ultBefore,
-          ultAfter: 0,
-          ultGain: 0,
-          slotHp: actor.hp,
-          bossHp,
-        })
-        if (actor.slot.draft.weapon === 'relic' && actor.stats.heal > 0) {
-          const patient = [...sim].filter((s) => s.hp > 0).sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0]
-          if (patient) {
-            const healed = Math.min(Math.round(actor.stats.heal * 1.4), patient.maxHp - patient.hp)
-            if (healed > 0) {
-              patient.hp += healed
-              timeline.push({
-                id: randomUUID(),
-                atMs: cursor + 340,
-                kind: 'heal',
-                slotId: actor.slot.id,
-                targetId: patient.slot.id,
-                healed,
-                slotHp: patient.hp,
-                bossHp,
-              })
+        const ultDef = heroUltimateOf(actor.hero.name)
+        if (ultDef.kind === 'buff' || ultDef.kind === 'heal_buff') {
+          const livingAllies = sim.filter((s) => s.hp > 0)
+          const allyHits = []
+          for (const ally of livingAllies) {
+            if (ultDef.buffAttack) ally.buffAtk += ultDef.buffAttack
+            if (ultDef.buffShield) ally.buffShield += ultDef.buffShield
+            if (ultDef.buffCrit) ally.buffCrit += ultDef.buffCrit
+            if (ultDef.cleanse) {
+              ally.frozen = false
+              ally.stunned = false
+              ally.webbedTurns = 0
+            }
+            let healedAmt = 0
+            if (ultDef.healAll) {
+              healedAmt = Math.min(ultDef.healAll, ally.maxHp - ally.hp)
+              ally.hp += healedAmt
+            }
+            allyHits.push({ targetId: ally.slot.id, damage: -healedAmt, slotHp: ally.hp, ultAfter: ally.ult })
+          }
+          timeline.push({
+            id: randomUUID(),
+            atMs: cursor,
+            kind: 'buff_ultimate',
+            slotId: actor.slot.id,
+            weapon: actor.slot.draft.weapon,
+            ultName: ultDef.name,
+            buffText: ultDef.buffText,
+            healed: ultDef.healAll ?? 0,
+            ultBefore,
+            ultAfter: 0,
+            ultGain: 0,
+            slotHp: actor.hp,
+            bossHp,
+            hits: allyHits,
+          })
+        } else {
+          const effAtk = actor.stats.attack + actor.buffAtk
+          const raw = Math.round(effAtk * (ultDef.damageMult ?? 2.25) + actor.hero.tier * 4 + (actor.hero.skill === 'nova' ? 14 : 0))
+          const damage = Math.min(bossHp, raw)
+          bossHp -= damage
+          timeline.push({
+            id: randomUUID(),
+            atMs: cursor,
+            kind: 'ultimate',
+            slotId: actor.slot.id,
+            weapon: actor.slot.draft.weapon,
+            ultName: ultDef.name,
+            damage,
+            critical: true,
+            ultBefore,
+            ultAfter: 0,
+            ultGain: 0,
+            slotHp: actor.hp,
+            bossHp,
+          })
+          if (actor.slot.draft.weapon === 'relic' && actor.stats.heal > 0) {
+            const patient = [...sim].filter((s) => s.hp > 0).sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0]
+            if (patient) {
+              const healed = Math.min(Math.round(actor.stats.heal * 1.4), patient.maxHp - patient.hp)
+              if (healed > 0) {
+                patient.hp += healed
+                timeline.push({
+                  id: randomUUID(),
+                  atMs: cursor + 340,
+                  kind: 'heal',
+                  slotId: actor.slot.id,
+                  targetId: patient.slot.id,
+                  healed,
+                  slotHp: patient.hp,
+                  bossHp,
+                })
+              }
             }
           }
         }
       } else {
-        const critical = Math.random() * 100 < actor.stats.critical
+        const effCrit = Math.min(95, actor.stats.critical + actor.buffCrit)
+        const critical = Math.random() * 100 < effCrit
         const nova = actor.hero.skill === 'nova' && (actor.hits + 1) % 3 === 0
         actor.hits += 1
-        const base = actor.stats.attack + (nova ? 12 + actor.hero.tier * 2 : 0)
+        const webbedNow = actor.webbedTurns > 0
+        const webMult = webbedNow ? 0.6 : 1
+        if (webbedNow) actor.webbedTurns = Math.max(0, actor.webbedTurns - 1)
+        const base = Math.max(2, Math.round((actor.stats.attack + actor.buffAtk + (nova ? 12 + actor.hero.tier * 2 : 0)) * webMult))
         const damage = Math.min(bossHp, critical ? Math.round(base * 1.5) : base)
         bossHp -= damage
         const ultBefore = actor.ult
@@ -250,6 +299,8 @@ function resolveBattle(round) {
           damage,
           critical,
           nova,
+          webbed: webbedNow,
+          webbedTurns: actor.webbedTurns,
           ultBefore,
           ultAfter: actor.ult,
           ultGain,
@@ -277,7 +328,7 @@ function resolveBattle(round) {
         }
       }
 
-      cursor += 1550
+      cursor += 1600
       if (bossHp <= 0) {
         winner = 'party'
         timeline.push({
@@ -289,18 +340,98 @@ function resolveBattle(round) {
         break
       }
 
-      // Boss moveset: 1) Left-Hand Ground Slam (knockdown + stun chance!) -> 2) Right-Hand Arena Claw Sweep (AoE!) -> 3) Frost Breath (freeze!)
+      // Boss movesets:
+      // - Luuvartija (warden): 1) Hand Slam (knockdown + stun!) -> 2) Claw Sweep (AoE!) -> 3) Frost Breath (freeze skip!)
+      // - Varjolukki (spider): 1) Seittilaukaus (spin 180° + web debuff -40% atk for 2 turns!) -> 2) Myrkkypurema (lunge bite!) -> 3) Seittisade (sky web/venom rain AoE!)
       const counterStep = sim.length <= 2 ? 1 : 2
       if (idx % counterStep === 0 || idx === order.length - 1) {
         const living = sim.filter((s) => s.hp > 0)
         if (living.length) {
           bossTurnCount += 1
           const pattern = bossTurnCount % 3
-          if (round.bossId === 'warden' && pattern === 2) {
-            // Attack 2: Giant Right-Hand Arena-Wide Claw Sweep hitting ALL living players!
+
+          if (round.bossId === 'spider') {
+            if (pattern === 1) {
+              // Skill 1: Seittilaukaus — spins around and shoots sticky web weakening attack -40% for 2 turns!
+              const unwebbed = living.filter((s) => s.webbedTurns === 0)
+              const target = unwebbed[bossTurnCount % unwebbed.length] ?? living[idx % living.length]
+              const dmg = Math.max(2, Math.round((7 + sim.length) - (target.stats.shield + target.buffShield) * 0.7))
+              target.hp = Math.max(0, target.hp - dmg)
+              const ultBefore = target.ult
+              target.ult = Math.min(ultMax, target.ult + ultGainDamaged)
+              if (target.hp > 0) target.webbedTurns = 2
+              timeline.push({
+                id: randomUUID(),
+                atMs: cursor,
+                kind: 'spider_web',
+                targetId: target.slot.id,
+                damage: dmg,
+                webbed: target.hp > 0,
+                webbedTurns: target.webbedTurns,
+                ultBefore,
+                ultAfter: target.ult,
+                ultGain: target.ult - ultBefore,
+                slotHp: target.hp,
+                bossHp,
+              })
+              if (target.hp === 0) {
+                timeline.push({ id: randomUUID(), atMs: cursor + 520, kind: 'card_down', targetId: target.slot.id, slotHp: 0, bossHp })
+              }
+              cursor += 2050
+            } else if (pattern === 2) {
+              // Skill 2: Myrkkypurema — lunges onto hero and venom-bites for heavy damage!
+              const target = actor.hp > 0 ? actor : living[idx % living.length]
+              const dmg = Math.max(3, Math.round(12 + sim.length * 1.3 - (target.stats.shield + target.buffShield)))
+              target.hp = Math.max(0, target.hp - dmg)
+              const ultBefore = target.ult
+              target.ult = Math.min(ultMax, target.ult + ultGainDamaged)
+              timeline.push({
+                id: randomUUID(),
+                atMs: cursor,
+                kind: 'spider_bite',
+                targetId: target.slot.id,
+                damage: dmg,
+                ultBefore,
+                ultAfter: target.ult,
+                ultGain: target.ult - ultBefore,
+                slotHp: target.hp,
+                bossHp,
+              })
+              if (target.hp === 0) {
+                timeline.push({ id: randomUUID(), atMs: cursor + 520, kind: 'card_down', targetId: target.slot.id, slotHp: 0, bossHp })
+              }
+              cursor += 1950
+            } else {
+              // Special 3: Seittisade — webs & venom rain down from the sky across ALL heroes!
+              const rainHits = []
+              for (let rIdx = 0; rIdx < living.length; rIdx++) {
+                const target = living[rIdx]
+                const dmg = Math.max(2, Math.round((8.5 + sim.length * 0.9) - (target.stats.shield + target.buffShield) * 0.65))
+                target.hp = Math.max(0, target.hp - dmg)
+                target.ult = Math.min(ultMax, target.ult + ultGainDamaged)
+                const gotWebbed = target.hp > 0 && rIdx === 0
+                if (gotWebbed) target.webbedTurns = Math.max(target.webbedTurns, 2)
+                rainHits.push({ targetId: target.slot.id, damage: dmg, slotHp: target.hp, ultAfter: target.ult, webbed: gotWebbed })
+              }
+              timeline.push({
+                id: randomUUID(),
+                atMs: cursor,
+                kind: 'web_rain',
+                hits: rainHits,
+                bossHp,
+              })
+              for (const h of rainHits) {
+                if (h.slotHp === 0) {
+                  timeline.push({ id: randomUUID(), atMs: cursor + 600, kind: 'card_down', targetId: h.targetId, slotHp: 0, bossHp })
+                }
+              }
+              cursor += 2200
+            }
+          } else if (pattern === 2) {
+            // Luuvartija Attack 2: Giant Right-Hand Arena-Wide Claw Sweep hitting ALL living players!
             const sweepHits = []
             for (const target of living) {
-              const dmg = Math.max(2, Math.round((8 + sim.length * 0.8) - target.stats.shield * 0.7))
+              const dmg = Math.max(2, Math.round((8 + sim.length * 0.8) - (target.stats.shield + target.buffShield) * 0.7))
               target.hp = Math.max(0, target.hp - dmg)
               target.ult = Math.min(ultMax, target.ult + ultGainDamaged)
               sweepHits.push({ targetId: target.slot.id, damage: dmg, slotHp: target.hp, ultAfter: target.ult })
@@ -328,26 +459,26 @@ function resolveBattle(round) {
             cursor += 2050
           } else {
             const unfrozen = living.filter((s) => !s.frozen)
-            const useFrostBreath = round.bossId === 'warden' && pattern === 0 && unfrozen.length > 0
+            const useFrostBreath = pattern === 0 && unfrozen.length > 0
             const target = useFrostBreath
               ? unfrozen[bossTurnCount % unfrozen.length]
               : actor.hp > 0
                 ? actor
                 : living[idx % living.length]
-            const baseBossDmg = Math.max(2, 10 + Math.floor(sim.length * 1.2) - target.stats.shield)
+            const baseBossDmg = Math.max(2, 10 + Math.floor(sim.length * 1.2) - (target.stats.shield + target.buffShield))
             const bossDmg = useFrostBreath ? Math.max(2, Math.round(baseBossDmg * 0.72)) : baseBossDmg
             target.hp = Math.max(0, target.hp - bossDmg)
             const ultBefore = target.ult
             target.ult = Math.min(ultMax, target.ult + ultGainDamaged)
             if (useFrostBreath && target.hp > 0) target.frozen = true
             // Left-hand ground slam knocks target down with a stun chance (45%, guaranteed on first slam in multi-card raids)
-            const isSlam = !useFrostBreath && round.bossId === 'warden'
+            const isSlam = !useFrostBreath
             const stunned = isSlam && target.hp > 0 && !target.frozen && (bossTurnCount === 1 || Math.random() < 0.45)
             if (stunned) target.stunned = true
             timeline.push({
               id: randomUUID(),
               atMs: cursor,
-              kind: useFrostBreath ? 'frost_breath' : isSlam ? 'boss_slam' : 'counter',
+              kind: useFrostBreath ? 'frost_breath' : 'boss_slam',
               targetId: target.slot.id,
               arm: 'left',
               knockdown: isSlam && target.hp > 0,

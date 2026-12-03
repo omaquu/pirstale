@@ -46,8 +46,31 @@ export const weapons = [
 
 export const collection = slots.flatMap((slot) => equipment[slot].map((item) => ({ ...item, slot })))
 export const weaponCards = weapons.map((item) => ({ ...item, slot: /** @type {const} */ ('weapon') }))
+export const allConsumables = [...collection, ...weaponCards]
 export const starterCollection = ['bat', 'hoodie', 'cat', 'glasses']
+export const starterWeapons = ['blade', 'bow', 'wand', 'relic']
 export const rarity = (id) => id === 'visor' ? 'unique' : ['angel', 'armor'].includes(id) ? 'legendary' : 'regular'
+
+const ITEM_TIER_MAP = {
+  bat: { tier: 'uncommon', label: 'Uncommon', color: '#5ce08d' },
+  cat: { tier: 'uncommon', label: 'Uncommon', color: '#5ce08d' },
+  tail: { tier: 'uncommon', label: 'Uncommon', color: '#5ce08d' },
+  fox: { tier: 'rare', label: 'Rare', color: '#66b2ff' },
+  glasses: { tier: 'rare', label: 'Rare', color: '#66b2ff' },
+  blade: { tier: 'rare', label: 'Rare', color: '#66b2ff' },
+  bow: { tier: 'rare', label: 'Rare', color: '#66b2ff' },
+  hoodie: { tier: 'epic', label: 'Epic', color: '#c77dff' },
+  horns: { tier: 'epic', label: 'Epic', color: '#c77dff' },
+  wand: { tier: 'epic', label: 'Epic', color: '#c77dff' },
+  angel: { tier: 'legendary', label: 'Legendary', color: '#f2c15a' },
+  armor: { tier: 'legendary', label: 'Legendary', color: '#f2c15a' },
+  relic: { tier: 'legendary', label: 'Legendary', color: '#f2c15a' },
+  visor: { tier: 'unique', label: 'Unique', color: '#7ef2de' },
+}
+
+export function itemTier(id) {
+  return (id && ITEM_TIER_MAP[id]) || { tier: 'common', label: 'Common', color: '#b2bdc7' }
+}
 
 /** Return a fresh draft containing only the player's name and valid equipment IDs. */
 export function readDraft(value) {

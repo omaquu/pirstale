@@ -29,6 +29,9 @@ export type TrialKind =
   | 'boss_slam'
   | 'boss_sweep'
   | 'frost_breath'
+  | 'spider_web'
+  | 'spider_bite'
+  | 'web_rain'
   | 'ultimate'
   | 'gear'
   | 'shatter'
@@ -45,12 +48,31 @@ export type ActorSlot = {
   scale: number
   fallen?: boolean
   frozen?: boolean
+  stunned?: boolean
+  knockedDown?: boolean
+  webbed?: boolean
   charging?: boolean
   spin?: boolean
+  backView?: boolean
   attackAt?: number
   hurtAt?: number
   ultAt?: number
   cheerAt?: number
+}
+
+const HERO_HAIR_COLORS: Record<string, string> = {
+  Lilith: '#4c346b',
+  Nyx: '#9f6cff',
+  Lyra: '#e88b4f',
+  Vesper: '#8cc4f7',
+  Selene: '#cbb9ff',
+  Iris: '#5de2c6',
+  Astra: '#ffd978',
+  Mira: '#ff87c6',
+}
+
+function hairColorFor(name?: string) {
+  return (name && HERO_HAIR_COLORS[name]) || '#9f6cff'
 }
 
 const splatVertex = /* glsl */ `
@@ -62,8 +84,10 @@ uniform float heightPx;
 uniform float shatter;
 uniform float recoil;
 uniform float frozen;
+uniform float webbed;
 uniform float livePulse;
 uniform vec3 liveCol;
+uniform vec3 hairCol;
 varying vec3 vTint;
 varying float vOpacity;
 varying float vPartId;
@@ -85,15 +109,24 @@ void main() {
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * mv;
   float scale = length(modelMatrix[0].xyz);
-  gl_PointSize = clamp(radius * heightPx * projectionMatrix[1][1] * scale * 2.05, 2.1, 16.0);
+  // Perspective & Orthographic accurate pixel diameter divided by clip w
+  gl_PointSize = clamp((radius * heightPx * projectionMatrix[1][1] * scale * 2.25) / max(0.5, gl_Position.w), 1.75, 10.5);
   vec3 base = ink;
+  // Per-hero hair tinting on partId 33 (baked in high-contrast luminance!)
+  if (abs(partId - 33.0) < 0.5) {
+    base *= hairCol;
+  }
   if (emissive < 0.5) {
     // Gentle non-flickering arena ambient rim tint
     float rim = smoothstep(0.1, 1.8, p.y);
-    base += liveCol * livePulse * (0.04 + 0.06 * rim);
+    base += liveCol * livePulse * (0.025 + 0.04 * rim);
   }
   base = mix(base, vec3(1.0, 0.55, 0.25), recoil * 0.85);
   base = mix(base, vec3(0.58, 0.90, 1.0), frozen * 0.62);
+  if (webbed > 0.01) {
+    float webBand = step(0.45, fract((p.y * 9.0 + p.x * 7.0)));
+    base = mix(base, vec3(0.84, 0.92, 0.99), webbed * (0.32 + webBand * 0.34));
+  }
   vTint = base;
   vOpacity = 1.0 - smoothstep(0.72, 1.55, shatter);
   vPartId = partId / 255.0;
@@ -135,8 +168,7 @@ float bayer4(vec2 p) {
 }
 
 void main() {
-  vec2 q = gl_PointCoord * 2.0 - 1.0;
-  if (dot(q, q) > 1.0) discard;
+  // Crisp SQUARE volumetric splats (Square brush — zero circular disc discard!)
   if (vOpacity < bayer4(gl_FragCoord.xy)) discard;
   if (uIdPass > 0.5) {
     gl_FragColor = vec4(vPartId, vNdcDepth, vEmissive, vViewDepth);
@@ -208,13 +240,13 @@ void main() {
   vec3 c = col.rgb;
   if (myEm < 0.5) {
     // 4x4 ordered dither + smooth dark-fantasy pixel ramp quantization
-    c = clamp(c + (bayer(px) - 0.5) * 0.042, 0.0, 1.0);
-    c = floor(c * 18.0 + 0.5) / 18.0;
+    c = clamp(c + (bayer(px) - 0.5) * 0.032, 0.0, 1.0);
+    c = floor(c * 22.0 + 0.5) / 22.0;
     vec3 ink = vec3(0.02, 0.02, 0.048);
-    float lineStrength = max(outerEdge * 0.82, innerCrease * 0.42);
+    float lineStrength = max(outerEdge * 0.84, innerCrease * 0.28);
     c = mix(c, ink, lineStrength);
   } else {
-    c *= 1.48;
+    c *= 1.42;
   }
 
   fragColor = vec4(c, 1.0);
@@ -232,6 +264,8 @@ function Splat({
   shatter,
   strike,
   frozen,
+  webbed,
+  hairColor = '#ffffff',
   liveColor = '#4bf7c8',
 }: {
   part: Part
@@ -241,6 +275,8 @@ function Splat({
   shatter?: RefObject<number>
   strike?: RefObject<number>
   frozen?: RefObject<number>
+  webbed?: RefObject<number>
+  hairColor?: string
   liveColor?: string
 }) {
   const mesh = useMemo(() => {
@@ -284,12 +320,14 @@ function Splat({
           shatter: { value: 0 },
           recoil: { value: 0 },
           frozen: { value: 0 },
-          livePulse: { value: 0.45 },
+          webbed: { value: 0 },
+          livePulse: { value: 0.2 },
           liveCol: { value: new Color(liveColor) },
+          hairCol: { value: new Color(hairColor) },
           uIdPass: idPass,
         },
       }),
-    [idPass, pixelRows, liveColor],
+    [idPass, pixelRows, liveColor, hairColor],
   )
 
   useEffect(() => () => mesh.dispose(), [mesh])
@@ -300,10 +338,76 @@ function Splat({
     shader.uniforms.shatter.value = shatter?.current ?? 0
     shader.uniforms.recoil.value = strike?.current ?? 0
     shader.uniforms.frozen.value = frozen?.current ?? 0
-    shader.uniforms.livePulse.value = 0.18 + 0.04 * Math.sin(clock.elapsedTime * 1.6)
+    shader.uniforms.webbed.value = webbed?.current ?? 0
+    shader.uniforms.livePulse.value = 0.16 + 0.03 * Math.sin(clock.elapsedTime * 1.5)
   })
 
   return <points geometry={mesh} material={shader} frustumCulled={false} />
+}
+
+// Orbiting golden pixel stun stars rendered inside the splat pass above a stunned hero's head
+function StunStars({ idPass, pixelRows }: { idPass: { value: number }; pixelRows: number }) {
+  const grp = useRef<Group>(null)
+  const geo = useMemo(() => {
+    const pos: number[] = []
+    const col: number[] = []
+    const pid: number[] = []
+    const rad: number[] = []
+    const em: number[] = []
+    const gold = new Color('#ffe96a')
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2
+      const cx = Math.cos(a) * 0.16
+      const cz = Math.sin(a) * 0.16
+      for (const [dx, dy] of [[0, 0], [0.022, 0], [-0.022, 0], [0, 0.022], [0, -0.022]]) {
+        pos.push(cx + dx, dy, cz)
+        col.push(gold.r, gold.g, gold.b)
+        pid.push(99)
+        rad.push(0.014)
+        em.push(1)
+      }
+    }
+    const g = new BufferGeometry()
+    g.setAttribute('position', new Float32BufferAttribute(pos, 3))
+    g.setAttribute('ink', new Float32BufferAttribute(col, 3))
+    g.setAttribute('partId', new Float32BufferAttribute(pid, 1))
+    g.setAttribute('radius', new Float32BufferAttribute(rad, 1))
+    g.setAttribute('emissive', new Float32BufferAttribute(em, 1))
+    return g
+  }, [])
+  const mat = useMemo(
+    () =>
+      new ShaderMaterial({
+        vertexShader: splatVertex,
+        fragmentShader: splatFragment,
+        transparent: false,
+        blending: NoBlending,
+        depthTest: true,
+        depthWrite: true,
+        uniforms: {
+          heightPx: { value: pixelRows },
+          shatter: { value: 0 },
+          recoil: { value: 0 },
+          frozen: { value: 0 },
+          webbed: { value: 0 },
+          livePulse: { value: 0 },
+          liveCol: { value: new Color('#ffffff') },
+          hairCol: { value: new Color('#ffffff') },
+          uIdPass: idPass,
+        },
+      }),
+    [idPass, pixelRows],
+  )
+  useEffect(() => () => { geo.dispose(); mat.dispose() }, [geo, mat])
+  useFrame(({ clock }) => {
+    mat.uniforms.heightPx.value = pixelRows
+    if (grp.current) grp.current.rotation.y = clock.elapsedTime * 4.4
+  })
+  return (
+    <group ref={grp} position={[0, 1.18, 0]}>
+      <points geometry={geo} material={mat} frustumCulled={false} />
+    </group>
+  )
 }
 
 // SyntaxSplat RENDERER_FEATURES.md GPU-driven ambient particles (rising soul embers / frost dust / cavern motes)
@@ -414,12 +518,13 @@ function pose(kind: keyof typeof poses, phase: number) {
 }
 
 const sockets = {
-  head: [0, 1.72, 0],
-  back: [0, 1.20, -0.13],
-  body: [0, 1.12, 0],
-  tail: [0, 0.84, -0.13],
-  hand: [0.35, 1.02, 0.18],
-  eyes: [0, 1.54, 0.13],
+  head: [0, 1.06, 0],
+  wingL: [-0.048, 0.725, -0.064],
+  wingR: [0.048, 0.725, -0.064],
+  body: [0, 0.695, 0],
+  tail: [0, 0.52, -0.068],
+  hand: [0.218, 0.636, 0.125],
+  eyes: [0, 0.968, 0.088],
 } as const
 
 function PlayerSplatActor({
@@ -438,14 +543,20 @@ function PlayerSplatActor({
   reducedMotion: boolean
 }) {
   const root = useRef<Group>(null)
-  const back = useRef<Group>(null)
+  const wingL = useRef<Group>(null)
+  const wingR = useRef<Group>(null)
   const hand = useRef<Group>(null)
   const hurtRef = useRef(0)
   const shatterRef = useRef(0)
   const frozenRef = useRef(0)
+  const webbedRef = useRef(0)
+
+  const hairColor = hairColorFor(slot.draft.hero?.name)
+  const wings = slot.draft.parts.wings
+  const eyePart = slot.draft.parts.glasses === 'visor' ? 'visor' : slot.draft.parts.glasses ? 'glasses' : null
 
   useFrame(({ clock }) => {
-    if (!root.current || !back.current || !hand.current) return
+    if (!root.current || !hand.current) return
     const t = clock.elapsedTime + index * 1.17
     const now = performance.now()
     const attackAge = slot.attackAt ? (now - slot.attackAt) / 1000 : 99
@@ -462,53 +573,98 @@ function PlayerSplatActor({
 
     const [bx, by, bz] = slot.position
     const s = slot.scale
-    if (slot.frozen) {
+    const baseYaw = slot.backView ? slot.yaw + Math.PI : slot.yaw
+
+    if (slot.knockedDown) {
+      // Knocked flat onto the arena floor by Boss Hand Slam!
+      root.current.scale.setScalar(s)
+      root.current.position.set(bx, by + 0.11, bz + 0.22)
+      root.current.rotation.set(-1.32, baseYaw, 0.16)
+      hand.current.rotation.x = -0.15
+    } else if (slot.frozen) {
       // Frozen solid: rigid pose + icy shader tint
       root.current.scale.setScalar(s)
       root.current.position.set(bx, by, bz)
-      root.current.rotation.set(0, slot.yaw, 0)
+      root.current.rotation.set(0, baseYaw, 0)
       hand.current.rotation.x = -0.25
     } else if (!reducedMotion) {
       const chargeRaise = slot.charging ? 0.85 + Math.sin(t * 14) * 0.08 : 0
+      const stunWobble = slot.stunned ? Math.sin(t * 7.5) * 0.11 : 0
+      const webSlow = slot.webbed ? 0.55 : 1.0
       root.current.scale.set(s * keyed.sx, s * keyed.sy, s * keyed.sx)
       root.current.position.set(
         bx + (hurtAge < 0.45 ? Math.sin(hurtAge * 42) * 0.05 : 0),
-        by + 0.014 * Math.sin(t * 2.1) - keyed.y * 0.004 + (slot.charging ? 0.03 : 0),
-        bz - keyed.x * 0.007,
+        by + 0.012 * Math.sin(t * 2.1 * webSlow) - keyed.y * 0.003 + (slot.charging ? 0.025 : 0),
+        bz - keyed.x * 0.006,
       )
       root.current.rotation.set(
         0,
-        slot.spin ? slot.yaw + Math.sin(t * 0.7) * 0.55 : slot.yaw,
-        0.014 * Math.sin(t * 1.6) + (keyed.r * Math.PI) / 180,
+        slot.spin ? baseYaw + Math.sin(t * 0.7) * 0.55 : baseYaw,
+        0.012 * Math.sin(t * 1.6) + (keyed.r * Math.PI) / 180 + stunWobble,
       )
-      hand.current.rotation.x = -0.32 - casting * 0.95 - (cheering ? 0.55 : 0) - chargeRaise
-      back.current.rotation.z = 0.04 * Math.sin(t * 2.3)
+      hand.current.rotation.x = -0.28 - casting * 0.92 - (cheering ? 0.52 : 0) - chargeRaise
     } else {
       root.current.scale.setScalar(s)
       root.current.position.set(bx, by, bz)
-      root.current.rotation.set(0, slot.yaw, 0)
+      root.current.rotation.set(0, baseYaw, 0)
+    }
+
+    // Active 3D Wing Flapping Animation!
+    if (wingL.current && wingR.current) {
+      const still = reducedMotion || slot.frozen || slot.knockedDown || slot.fallen
+      const speed = slot.charging || cheering ? 7.8 : slot.webbed ? 2.1 : 4.2
+      const amp = slot.charging || cheering ? 0.52 : 0.34
+      const flap = still ? 0 : Math.sin(t * speed) * amp
+      wingL.current.rotation.set(0, 0.24 + flap, -flap * 0.32)
+      wingR.current.rotation.set(0, -0.24 - flap, flap * 0.32)
     }
 
     hurtRef.current = hurtAge >= 0 && hurtAge < 0.45 ? Math.exp(-hurtAge * 7.5) : 0
     shatterRef.current = slot.fallen ? 1.0 : 0
     frozenRef.current = slot.frozen ? 1.0 : 0
+    webbedRef.current = slot.webbed ? 1.0 : 0
   })
 
   function part(id: string | null) {
     return id && id in manifest ? (
-      <Splat part={id as Part} data={data} idPass={idPass} pixelRows={pixelRows} shatter={shatterRef} strike={hurtRef} frozen={frozenRef} />
+      <Splat
+        part={id as Part}
+        data={data}
+        idPass={idPass}
+        pixelRows={pixelRows}
+        shatter={shatterRef}
+        strike={hurtRef}
+        frozen={frozenRef}
+        webbed={webbedRef}
+      />
     ) : null
   }
 
   return (
     <group ref={root} position={slot.position} rotation-y={slot.yaw} scale={slot.scale}>
-      <Splat part="hero" data={data} idPass={idPass} pixelRows={pixelRows} shatter={shatterRef} strike={hurtRef} frozen={frozenRef} />
+      <Splat
+        part="hero"
+        data={data}
+        idPass={idPass}
+        pixelRows={pixelRows}
+        shatter={shatterRef}
+        strike={hurtRef}
+        frozen={frozenRef}
+        webbed={webbedRef}
+        hairColor={hairColor}
+      />
       <group position={sockets.head}>{part(slot.draft.parts.ears)}</group>
-      <group ref={back} position={sockets.back}>{part(slot.draft.parts.wings)}</group>
+      {wings && (
+        <>
+          <group ref={wingL} position={sockets.wingL}>{part(`${wings}_l`)}</group>
+          <group ref={wingR} position={sockets.wingR}>{part(`${wings}_r`)}</group>
+        </>
+      )}
       <group position={sockets.body}>{part(slot.draft.parts.clothing)}</group>
       <group position={sockets.tail}>{part(slot.draft.parts.tail)}</group>
-      <group position={sockets.eyes}>{slot.draft.parts.glasses && part('glasses')}</group>
+      <group position={sockets.eyes}>{part(eyePart)}</group>
       <group ref={hand} position={sockets.hand}>{part(slot.draft.weapon)}</group>
+      {slot.stunned && !slot.fallen && <StunStars idPass={idPass} pixelRows={pixelRows} />}
     </group>
   )
 }
@@ -520,8 +676,12 @@ function SplatStage({
   bossHitAt,
   bossAttackAt,
   bossSlamArm = 'left',
+  bossTargetX = 0,
   bossSweepAt = -Infinity,
   bossBreathAt = -Infinity,
+  bossWebAt = -Infinity,
+  bossBiteAt = -Infinity,
+  bossWebRainAt = -Infinity,
   bossShatterAt,
   showBoss,
   reducedMotion,
@@ -534,8 +694,12 @@ function SplatStage({
   bossHitAt: number
   bossAttackAt: number
   bossSlamArm?: 'left' | 'right' | 'both'
+  bossTargetX?: number
   bossSweepAt?: number
   bossBreathAt?: number
+  bossWebAt?: number
+  bossBiteAt?: number
+  bossWebRainAt?: number
   bossShatterAt: number
   showBoss: boolean
   reducedMotion: boolean
@@ -558,90 +722,200 @@ function SplatStage({
     const atkAge = (now - bossAttackAt) / 1000
     const sweepAge = (now - bossSweepAt) / 1000
     const breathAge = (now - bossBreathAt) / 1000
+    const webAge = (now - bossWebAt) / 1000
+    const biteAge = (now - bossBiteAt) / 1000
+    const rainAge = (now - bossWebRainAt) / 1000
     const shatterAge = (now - bossShatterAt) / 1000
 
     const testShatter = shatterAge >= 0 && shatterAge < 3.0
     crumble.current = testShatter ? Math.min(1.6, shatterAge) : bossHealth <= 0 ? Math.min(1.6, Math.max(0, hitAge - 0.15)) : 0
     recoil.current = hitAge >= 0 && hitAge < 0.48 ? Math.exp(-hitAge * 7.2) : 0
 
-    // Attack 1: Articulated Left/Dual Hand Slam (0..0.46s raise high -> 0.46..0.64s SMASH -> 0.64..1.25s recover)
+    // Aim delta toward target hero (clamped cleanly so boss stays grounded on plinth)
+    const aimYaw = Math.max(-0.55, Math.min(0.55, Math.atan2(bossTargetX, 3.0) - BOSS_YAW))
+
+    // Attack 1 (Luuvartija): Articulated Left/Right/Dual Hand Slam
+    // Snappy windup (0..0.34s), fast SMASH (0.34..0.50s) directly ONTO the hero stopping flush on tabletop (y >= 0.13, ZERO floor clipping!), impact hold (0.50..0.86s), recover (0.86..1.35s)
     let slamPitch = 0
+    let slamArmReachZ = 0
+    let slamArmPullIn = 0
     let bodyPitch = 0
-    let lunge = 0
-    if (!reducedMotion && atkAge >= 0 && atkAge < 1.25) {
-      if (atkAge < 0.46) {
-        const u = atkAge / 0.46
+    let lungeZ = 0
+    let lungeX = 0
+    let liftY = 0
+    let bodyYawTwist = 0
+    if (!reducedMotion && atkAge >= 0 && atkAge < 1.38) {
+      if (atkAge < 0.34) {
+        const u = atkAge / 0.34
         const ease = 1 - (1 - u) ** 2
-        slamPitch = -1.32 * ease
+        slamPitch = -1.16 * ease
         bodyPitch = -0.10 * ease
-      } else if (atkAge < 0.64) {
-        const u = (atkAge - 0.46) / 0.18
-        slamPitch = -1.32 + 1.68 * (u * u)
-        bodyPitch = -0.10 + 0.24 * u
-        lunge = 0.24 * u
+        lungeZ = 0.28 * ease
+        lungeX = bossTargetX * 0.25 * ease
+        bodyYawTwist = aimYaw * ease
+      } else if (atkAge < 0.50) {
+        const u = (atkAge - 0.34) / 0.16
+        const slamEase = u * u
+        // Stops cleanly at -0.05 rad (fist flush at hero height y ~ 0.13, NEVER dipping under floor!)
+        slamPitch = -1.16 + 1.11 * slamEase
+        slamArmReachZ = 0.74 * slamEase
+        slamArmPullIn = 0.44 * slamEase
+        bodyPitch = -0.10 + 0.18 * slamEase
+        lungeZ = 0.28 + 0.96 * slamEase
+        lungeX = bossTargetX * (0.25 + 0.48 * slamEase)
+        bodyYawTwist = aimYaw
+      } else if (atkAge < 0.88) {
+        // Impact hold on hero so fist-on-hero smash reads unmistakably!
+        slamPitch = -0.05
+        slamArmReachZ = 0.74
+        slamArmPullIn = 0.44
+        bodyPitch = 0.08
+        lungeZ = 1.24
+        lungeX = bossTargetX * 0.73
+        bodyYawTwist = aimYaw
       } else {
-        const u = (atkAge - 0.64) / 0.61
+        const u = (atkAge - 0.88) / 0.50
         const ease = 1 - (1 - u) ** 2
-        slamPitch = 0.36 * (1 - ease)
-        bodyPitch = 0.14 * (1 - ease)
-        lunge = 0.24 * (1 - ease)
+        slamPitch = -0.05 * (1 - ease)
+        slamArmReachZ = 0.74 * (1 - ease)
+        slamArmPullIn = 0.44 * (1 - ease)
+        bodyPitch = 0.08 * (1 - ease)
+        lungeZ = 1.24 * (1 - ease)
+        lungeX = bossTargetX * 0.73 * (1 - ease)
+        bodyYawTwist = aimYaw * (1 - ease)
       }
     }
 
-    // Attack 2: Articulated Right-Hand Horizontal Arena-Wide Claw Sweep (0..0.40s coil wide -> 0.40..0.72s SWEEP -> 0.72..1.35s recover)
+    // Attack 2 (Luuvartija): Articulated Right-Hand Horizontal Arena-Wide Claw Sweep (stays ABOVE floor!)
     let sweepYawR = 0
     let sweepPitchR = 0
     let sweepRollR = 0
-    let bodyYawTwist = 0
-    if (!reducedMotion && sweepAge >= 0 && sweepAge < 1.35) {
+    let sweepReachZ = 0
+    if (!reducedMotion && sweepAge >= 0 && sweepAge < 1.38) {
       if (sweepAge < 0.40) {
         const u = sweepAge / 0.40
         const ease = 1 - (1 - u) ** 2
-        sweepYawR = -1.10 * ease
-        sweepPitchR = -0.58 * ease
-        sweepRollR = 0.36 * ease
-        bodyYawTwist = -0.18 * ease
-      } else if (sweepAge < 0.72) {
-        const u = (sweepAge - 0.40) / 0.32
+        sweepYawR = -1.12 * ease
+        sweepPitchR = -0.52 * ease
+        sweepRollR = 0.32 * ease
+        bodyYawTwist += -0.22 * ease
+        lungeZ = Math.max(lungeZ, 0.35 * ease)
+      } else if (sweepAge < 0.76) {
+        const u = (sweepAge - 0.40) / 0.36
         const ease = u * u * (3 - 2 * u)
-        sweepYawR = -1.10 + 2.38 * ease
-        sweepPitchR = -0.58 + 0.80 * ease
-        sweepRollR = 0.36 - 0.56 * ease
-        bodyYawTwist = -0.18 + 0.44 * ease
-        lunge = Math.max(lunge, 0.22 * Math.sin(u * Math.PI))
+        sweepYawR = -1.12 + 2.40 * ease
+        // Keep arm raised slightly (-0.52 -> -0.18) so claw rakes across hero waists without clipping floor!
+        sweepPitchR = -0.52 + 0.34 * ease
+        sweepRollR = 0.32 - 0.50 * ease
+        sweepReachZ = 0.62 * Math.sin(u * Math.PI)
+        bodyYawTwist += -0.22 + 0.52 * ease
+        lungeZ = Math.max(lungeZ, 0.35 + 0.62 * Math.sin(u * Math.PI))
       } else {
-        const u = (sweepAge - 0.72) / 0.63
+        const u = (sweepAge - 0.76) / 0.62
         const ease = 1 - (1 - u) ** 2
         sweepYawR = 1.28 * (1 - ease)
-        sweepPitchR = 0.22 * (1 - ease)
-        sweepRollR = -0.20 * (1 - ease)
-        bodyYawTwist = 0.26 * (1 - ease)
+        sweepPitchR = -0.18 * (1 - ease)
+        sweepRollR = -0.18 * (1 - ease)
+        bodyYawTwist += 0.30 * (1 - ease)
+        lungeZ = Math.max(lungeZ, 0.35 * (1 - ease))
       }
     }
 
-    // Attack 3: Articulated Jaw-Open Frost Breath (0..0.38s inhale -> 0.38..1.55s blast -> 1.55..1.95s close)
+    // Attack 3 (Luuvartija): Articulated Jaw-Open Frost Breath
     let jawOpen = reducedMotion ? 0 : 0.04 + Math.sin(t * 1.8) * 0.025
     let breathTilt = 0
-    if (!reducedMotion && breathAge >= 0 && breathAge < 1.95) {
+    if (!reducedMotion && breathAge >= 0 && breathAge < 2.05) {
       if (breathAge < 0.38) {
         const u = breathAge / 0.38
-        jawOpen = 0.56 * u
-        breathTilt = -0.15 * u
-      } else if (breathAge < 1.55) {
-        jawOpen = 0.58 + Math.sin(breathAge * 26) * 0.05
-        breathTilt = 0.08
+        jawOpen = 0.62 * u
+        breathTilt = -0.14 * u
+        bodyYawTwist += aimYaw * u
+      } else if (breathAge < 1.65) {
+        jawOpen = 0.64 + Math.sin(breathAge * 26) * 0.05
+        breathTilt = 0.06
+        bodyYawTwist += aimYaw
       } else {
-        const u = (breathAge - 1.55) / 0.40
-        jawOpen = 0.58 * (1 - u)
-        breathTilt = 0.08 * (1 - u)
+        const u = (breathAge - 1.65) / 0.40
+        jawOpen = 0.64 * (1 - u)
+        breathTilt = 0.06 * (1 - u)
+        bodyYawTwist += aimYaw * (1 - u)
+      }
+    }
+
+    // Varjolukki Skill 1: Seittilaukaus — SPINS 180° around and fires silk web from abdomen!
+    if (!reducedMotion && bossId === 'spider' && webAge >= 0 && webAge < 1.65) {
+      if (webAge < 0.38) {
+        const u = webAge / 0.38
+        const ease = u * u * (3 - 2 * u)
+        bodyYawTwist += (Math.PI + aimYaw) * ease
+        bodyPitch += -0.22 * ease
+      } else if (webAge < 1.20) {
+        const recoilKick = Math.sin((webAge - 0.38) * 16) * 0.06
+        bodyYawTwist += Math.PI + aimYaw
+        bodyPitch += -0.24 + recoilKick
+        lungeZ += -0.12 * Math.max(0, Math.sin((webAge - 0.38) * 7))
+      } else {
+        const u = (webAge - 1.20) / 0.45
+        const ease = 1 - u * u * (3 - 2 * u)
+        bodyYawTwist += (Math.PI + aimYaw) * ease
+        bodyPitch += -0.22 * ease
+      }
+    }
+
+    // Varjolukki Skill 2: Myrkkypurema — crouches and LUNGES rapidly onto the target hero to bite!
+    if (!reducedMotion && bossId === 'spider' && biteAge >= 0 && biteAge < 1.25) {
+      if (biteAge < 0.30) {
+        const u = biteAge / 0.30
+        const ease = 1 - (1 - u) ** 2
+        lungeZ += -0.24 * ease
+        liftY += -0.10 * ease
+        bodyYawTwist += aimYaw * ease
+      } else if (biteAge < 0.56) {
+        const u = (biteAge - 0.30) / 0.26
+        const ease = u * u
+        lungeZ += -0.24 + 2.02 * ease
+        lungeX += bossTargetX * 0.72 * ease
+        liftY += -0.10 + 0.14 * Math.sin(u * Math.PI)
+        bodyPitch += 0.30 * ease
+        bodyYawTwist += aimYaw
+      } else if (biteAge < 0.74) {
+        lungeZ += 1.78
+        lungeX += bossTargetX * 0.72
+        bodyPitch += 0.32 + Math.sin(biteAge * 40) * 0.05
+        bodyYawTwist += aimYaw
+      } else {
+        const u = (biteAge - 0.74) / 0.51
+        const ease = 1 - (1 - u) ** 2
+        lungeZ += 1.78 * (1 - ease)
+        lungeX += bossTargetX * 0.72 * (1 - ease)
+        bodyPitch += 0.30 * (1 - ease)
+        bodyYawTwist += aimYaw * (1 - ease)
+      }
+    }
+
+    // Varjolukki Special: Seittisade — rears up high while webs & venom needles rain from the sky!
+    if (!reducedMotion && bossId === 'spider' && rainAge >= 0 && rainAge < 1.95) {
+      if (rainAge < 0.42) {
+        const u = rainAge / 0.42
+        const ease = 1 - (1 - u) ** 2
+        bodyPitch += -0.36 * ease
+        liftY += 0.24 * ease
+      } else if (rainAge < 1.48) {
+        bodyPitch += -0.36 + Math.sin(rainAge * 24) * 0.04
+        liftY += 0.24 + Math.sin(rainAge * 18) * 0.03
+      } else {
+        const u = (rainAge - 1.48) / 0.47
+        const ease = 1 - (1 - u) ** 2
+        bodyPitch += -0.36 * (1 - ease)
+        liftY += 0.24 * (1 - ease)
       }
     }
 
     // ONLY the living boss body moves — the graveyard/cavern arena stays 100% anchored and still!
     boss.current.position.set(
-      BOSS_POS[0],
-      BOSS_POS[1] + (reducedMotion ? 0 : Math.sin(t * 1.35) * 0.014),
-      BOSS_POS[2] + lunge,
+      BOSS_POS[0] + lungeX,
+      BOSS_POS[1] + liftY + (reducedMotion ? 0 : Math.sin(t * 1.35) * 0.014),
+      BOSS_POS[2] + lungeZ,
     )
     boss.current.rotation.set(
       reducedMotion ? 0 : -recoil.current * 0.11 + bodyPitch + breathTilt,
@@ -650,16 +924,30 @@ function SplatStage({
     )
 
     if (armL.current && armR.current) {
-      const idleL = reducedMotion ? 0 : Math.sin(t * 1.4) * 0.03
-      const idleR = reducedMotion ? 0 : Math.sin(t * 1.4 + 0.9) * 0.03
+      const idleL = reducedMotion ? 0 : Math.sin(t * 1.4) * 0.025
+      const idleR = reducedMotion ? 0 : Math.sin(t * 1.4 + 0.9) * 0.025
       const useL = bossSlamArm === 'left' || bossSlamArm === 'both'
       const useR = bossSlamArm === 'right' || bossSlamArm === 'both'
-      const braceBreath = breathAge >= 0 && breathAge < 1.85 ? -0.22 : 0
-      armL.current.rotation.set(idleL + (useL ? slamPitch : 0) + braceBreath, 0, useL && slamPitch < 0 ? -0.22 * (-slamPitch / 1.32) : 0)
+      const braceBreath = breathAge >= 0 && breathAge < 1.95 ? -0.22 : 0
+      armL.current.position.set(
+        -0.52 + (useL ? slamArmPullIn : 0),
+        1.58,
+        -0.44 + (useL ? slamArmReachZ : 0),
+      )
+      armR.current.position.set(
+        0.52 - (useR ? slamArmPullIn : 0),
+        1.58,
+        -0.44 + (useR ? slamArmReachZ : 0) + sweepReachZ,
+      )
+      armL.current.rotation.set(
+        idleL + (useL ? slamPitch : 0) + braceBreath,
+        0,
+        useL && slamPitch < 0 ? -0.22 * (-slamPitch / 1.14) : 0,
+      )
       armR.current.rotation.set(
         idleR + (useR ? slamPitch : 0) + sweepPitchR + braceBreath,
         sweepYawR,
-        (useR && slamPitch < 0 ? 0.22 * (-slamPitch / 1.32) : 0) + sweepRollR,
+        (useR && slamPitch < 0 ? 0.22 * (-slamPitch / 1.14) : 0) + sweepRollR,
       )
     }
     if (jaw.current) {
@@ -720,8 +1008,12 @@ export function InkActors({
   bossHitAt = -Infinity,
   bossAttackAt = -Infinity,
   bossSlamArm = 'left',
+  bossTargetX = 0,
   bossSweepAt = -Infinity,
   bossBreathAt = -Infinity,
+  bossWebAt = -Infinity,
+  bossBiteAt = -Infinity,
+  bossWebRainAt = -Infinity,
   bossShatterAt = -Infinity,
   showBoss = true,
   pixelRows = 540,
@@ -733,8 +1025,12 @@ export function InkActors({
   bossHitAt?: number
   bossAttackAt?: number
   bossSlamArm?: 'left' | 'right' | 'both'
+  bossTargetX?: number
   bossSweepAt?: number
   bossBreathAt?: number
+  bossWebAt?: number
+  bossBiteAt?: number
+  bossWebRainAt?: number
   bossShatterAt?: number
   showBoss?: boolean
   pixelRows?: number
@@ -835,8 +1131,12 @@ export function InkActors({
           bossHitAt={bossHitAt}
           bossAttackAt={bossAttackAt}
           bossSlamArm={bossSlamArm}
+          bossTargetX={bossTargetX}
           bossSweepAt={bossSweepAt}
           bossBreathAt={bossBreathAt}
+          bossWebAt={bossWebAt}
+          bossBiteAt={bossBiteAt}
+          bossWebRainAt={bossWebRainAt}
           bossShatterAt={bossShatterAt}
           showBoss={showBoss}
           reducedMotion={reducedMotion}

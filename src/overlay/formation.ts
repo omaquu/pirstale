@@ -14,7 +14,12 @@ export function bossTargetPos(bossId: BossKind): [number, number, number] {
 }
 
 export function bossMouthPos(bossId: BossKind): [number, number, number] {
-  return bossId === 'spider' ? [0.15, 0.96, -1.80] : [0.30, 1.56, -1.28]
+  return bossId === 'spider' ? [0.16, 1.02, -1.68] : [0.35, 1.58, -1.30]
+}
+
+export function spiderSpinneretPos(): [number, number, number] {
+  // World position of Varjolukki's abdomen spinnerets when spun 180° to fire web toward heroes
+  return [0.22, 1.24, -1.58]
 }
 
 export function cardScale(count: number) {
@@ -63,6 +68,7 @@ export function actorTransform(index: number, count: number): {
   return {
     position: [x, y, z],
     yaw: Math.PI - norm * 0.14,
-    scale: safeCount <= 2 ? 0.60 : 0.52,
+    // Authored directly at exact native arena scale (1.08u tall) — zero runtime shrinking or scaling!
+    scale: 1.0,
   }
 }

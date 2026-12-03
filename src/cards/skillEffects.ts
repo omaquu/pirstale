@@ -1,4 +1,5 @@
 import type { BossKind } from './card'
+import { heroUltimateOf } from './heroes.mjs'
 
 export type PatchFxSize = 'small' | 'medium' | 'large'
 
@@ -16,7 +17,32 @@ export type PatchFxSpec = {
   to?: [number, number, number]
   travelDuration?: number
   beam?: boolean
+  groundPlane?: boolean
   loop?: boolean
+}
+
+export type HeroUltimateDef = {
+  name: string
+  kind: 'attack' | 'buff' | 'heal_buff'
+  effect: string
+  palette: string
+  secondaryEffect?: string
+  secondaryPalette?: string
+  secondaryGround?: boolean
+  groundPlane?: boolean
+  size: PatchFxSize
+  damageMult?: number
+  buffAttack?: number
+  buffShield?: number
+  buffCrit?: number
+  healAll?: number
+  cleanse?: boolean
+  buffText?: string
+  summary: string
+}
+
+export function heroUltimateFor(heroName?: string): HeroUltimateDef {
+  return heroUltimateOf(heroName) as HeroUltimateDef
 }
 
 const elementPalette: Record<string, string> = {

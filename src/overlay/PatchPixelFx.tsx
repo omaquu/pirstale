@@ -1,17 +1,22 @@
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { CanvasTexture, NearestFilter, Sprite, SRGBColorSpace, Vector3 } from 'three'
+import { CanvasTexture, DoubleSide, Mesh, NearestFilter, Sprite, SRGBColorSpace, Vector3 } from 'three'
 import { clearFrame, composite, createFrame, createFx, drawActor, actorAlphaOf, painterFor, PAL, stockActor } from '../../vendor/pixelfx/core/index.js'
 import * as fxFireball from '../../vendor/pixelfx/fx/fire/fireball.js'
 import * as fxMeteor from '../../vendor/pixelfx/fx/fire/meteor.js'
 import * as fxBrazier from '../../vendor/pixelfx/fx/fire/brazier.js'
 import * as fxSmallExplosion from '../../vendor/pixelfx/fx/explosions/small-explosion.js'
 import * as fxPlasmaExplosion from '../../vendor/pixelfx/fx/explosions/plasma-explosion.js'
+import * as fxFireworkBurst from '../../vendor/pixelfx/fx/explosions/firework-burst.js'
 import * as fxCritHit from '../../vendor/pixelfx/fx/impacts/crit-hit.js'
 import * as fxGroundSlam from '../../vendor/pixelfx/fx/impacts/ground-slam.js'
 import * as fxHeal from '../../vendor/pixelfx/fx/holy/heal.js'
+import * as fxHealAoe from '../../vendor/pixelfx/fx/holy/heal-aoe.js'
 import * as fxSmite from '../../vendor/pixelfx/fx/holy/smite.js'
 import * as fxHolyPillar from '../../vendor/pixelfx/fx/holy/holy-pillar.js'
+import * as fxDivineShield from '../../vendor/pixelfx/fx/holy/divine-shield.js'
+import * as fxBlessing from '../../vendor/pixelfx/fx/holy/blessing.js'
+import * as fxSunburst from '../../vendor/pixelfx/fx/holy/sunburst.js'
 import * as fxClawSwipe from '../../vendor/pixelfx/fx/melee/claw-swipe.js'
 import * as fxHeavyCleave from '../../vendor/pixelfx/fx/melee/heavy-cleave.js'
 import * as fxScytheReap from '../../vendor/pixelfx/fx/melee/scythe-reap.js'
@@ -25,10 +30,22 @@ import * as fxFrostBreath from '../../vendor/pixelfx/fx/ice/frost-breath.js'
 import * as fxFreeze from '../../vendor/pixelfx/fx/ice/freeze.js'
 import * as fxIceShatter from '../../vendor/pixelfx/fx/ice/ice-shatter.js'
 import * as fxIceLance from '../../vendor/pixelfx/fx/ice/ice-lance.js'
+import * as fxBlizzardVortex from '../../vendor/pixelfx/fx/ice/blizzard-vortex.js'
+import * as fxIceSpikes from '../../vendor/pixelfx/fx/ice/ice-spikes.js'
+import * as fxIcicleFall from '../../vendor/pixelfx/fx/ice/icicle-fall.js'
 import * as fxLightningStrike from '../../vendor/pixelfx/fx/lightning/lightning-strike.js'
 import * as fxBallLightning from '../../vendor/pixelfx/fx/lightning/ball-lightning.js'
+import * as fxStormCloud from '../../vendor/pixelfx/fx/lightning/storm-cloud.js'
+import * as fxChainLightning from '../../vendor/pixelfx/fx/lightning/chain-lightning.js'
+import * as fxChargeUp from '../../vendor/pixelfx/fx/lightning/charge-up.js'
 import * as fxDarkExplosion from '../../vendor/pixelfx/fx/shadow/dark-explosion.js'
+import * as fxEclipse from '../../vendor/pixelfx/fx/shadow/eclipse.js'
 import * as fxPoisonCloud from '../../vendor/pixelfx/fx/nature/poison-cloud.js'
+import * as fxHealingBloom from '../../vendor/pixelfx/fx/nature/healing-bloom.js'
+import * as fxRootSnare from '../../vendor/pixelfx/fx/nature/root-snare.js'
+import * as fxAcidSplash from '../../vendor/pixelfx/fx/nature/acid-splash.js'
+import * as fxSporeBurst from '../../vendor/pixelfx/fx/nature/spore-burst.js'
+import * as fxThorns from '../../vendor/pixelfx/fx/nature/thorns.js'
 import type { PatchFxSize } from '../cards/skillEffects'
 
 // Lazy dynamic loader for all 232 Patch pixel-effects (+ custom fire/card-flames)
@@ -57,11 +74,16 @@ const moduleCache = new Map<string, PatchFxModule>([
   ['fire/brazier', fxBrazier as unknown as PatchFxModule],
   ['explosions/small-explosion', fxSmallExplosion as unknown as PatchFxModule],
   ['explosions/plasma-explosion', fxPlasmaExplosion as unknown as PatchFxModule],
+  ['explosions/firework-burst', fxFireworkBurst as unknown as PatchFxModule],
   ['impacts/crit-hit', fxCritHit as unknown as PatchFxModule],
   ['impacts/ground-slam', fxGroundSlam as unknown as PatchFxModule],
   ['holy/heal', fxHeal as unknown as PatchFxModule],
+  ['holy/heal-aoe', fxHealAoe as unknown as PatchFxModule],
   ['holy/smite', fxSmite as unknown as PatchFxModule],
   ['holy/holy-pillar', fxHolyPillar as unknown as PatchFxModule],
+  ['holy/divine-shield', fxDivineShield as unknown as PatchFxModule],
+  ['holy/blessing', fxBlessing as unknown as PatchFxModule],
+  ['holy/sunburst', fxSunburst as unknown as PatchFxModule],
   ['melee/claw-swipe', fxClawSwipe as unknown as PatchFxModule],
   ['melee/heavy-cleave', fxHeavyCleave as unknown as PatchFxModule],
   ['melee/scythe-reap', fxScytheReap as unknown as PatchFxModule],
@@ -75,10 +97,22 @@ const moduleCache = new Map<string, PatchFxModule>([
   ['ice/freeze', fxFreeze as unknown as PatchFxModule],
   ['ice/ice-shatter', fxIceShatter as unknown as PatchFxModule],
   ['ice/ice-lance', fxIceLance as unknown as PatchFxModule],
+  ['ice/blizzard-vortex', fxBlizzardVortex as unknown as PatchFxModule],
+  ['ice/ice-spikes', fxIceSpikes as unknown as PatchFxModule],
+  ['ice/icicle-fall', fxIcicleFall as unknown as PatchFxModule],
   ['lightning/lightning-strike', fxLightningStrike as unknown as PatchFxModule],
   ['lightning/ball-lightning', fxBallLightning as unknown as PatchFxModule],
+  ['lightning/storm-cloud', fxStormCloud as unknown as PatchFxModule],
+  ['lightning/chain-lightning', fxChainLightning as unknown as PatchFxModule],
+  ['lightning/charge-up', fxChargeUp as unknown as PatchFxModule],
   ['shadow/dark-explosion', fxDarkExplosion as unknown as PatchFxModule],
+  ['shadow/eclipse', fxEclipse as unknown as PatchFxModule],
   ['nature/poison-cloud', fxPoisonCloud as unknown as PatchFxModule],
+  ['nature/healing-bloom', fxHealingBloom as unknown as PatchFxModule],
+  ['nature/root-snare', fxRootSnare as unknown as PatchFxModule],
+  ['nature/acid-splash', fxAcidSplash as unknown as PatchFxModule],
+  ['nature/spore-burst', fxSporeBurst as unknown as PatchFxModule],
+  ['nature/thorns', fxThorns as unknown as PatchFxModule],
 ])
 
 const tmpFrom = new Vector3()
@@ -89,9 +123,9 @@ function modulePath(effectId: string) {
 }
 
 const SIZE_SCALE: Record<PatchFxSize, number> = {
-  small: 1.85,
-  medium: 2.75,
-  large: 4.1,
+  small: 1.95,
+  medium: 2.9,
+  large: 4.35,
 }
 
 export function PatchPixelFx({
@@ -108,6 +142,7 @@ export function PatchPixelFx({
   to,
   travelDuration,
   beam = false,
+  groundPlane = false,
   loop,
   reducedMotion = false,
   renderOrder = 32,
@@ -125,11 +160,13 @@ export function PatchPixelFx({
   to?: [number, number, number]
   travelDuration?: number
   beam?: boolean
+  groundPlane?: boolean
   loop?: boolean
   reducedMotion?: boolean
   renderOrder?: number
 }) {
   const spriteRef = useRef<Sprite>(null)
+  const groundRef = useRef<Mesh>(null)
   const [mod, setMod] = useState<PatchFxModule | null>(() => moduleCache.get(effect) ?? null)
 
   useEffect(() => {
@@ -184,6 +221,8 @@ export function PatchPixelFx({
     const palTable = PAL as Record<string, string[]>
     const palOpt = palette !== 'own' && palTable[palette] ? { palette: palTable[palette] } : {}
     const fx = createFx(mod, { x: ox, y: oy, flip: mirror, seed, ...palOpt })
+    // Pre-warm breath/cone loops slightly so frame 0 already bursts vividly out of the jaw!
+    if (beam) fx.update(0.18)
     return {
       meta,
       w,
@@ -202,30 +241,30 @@ export function PatchPixelFx({
       shouldLoop: loop ?? !!meta.loop,
       directional: Array.isArray(meta.tags) && meta.tags.includes('directional'),
     }
-  }, [mod, palette, mirror, seed, playKey, loop])
+  }, [mod, palette, mirror, seed, playKey, loop, beam])
 
   useEffect(() => () => runtime?.texture.dispose(), [runtime])
 
   useFrame(({ camera, size: viewport }, rawDt) => {
-    const obj = spriteRef.current
+    const obj = groundPlane ? groundRef.current : spriteRef.current
     if (!obj || !runtime || !mod) return
 
-    const { meta, fx, frame, image, ctx, texture, ox, oy, shouldLoop, directional } = runtime
+    const { meta, fx, frame, image, ctx, texture, ox, oy, w, h, shouldLoop, directional } = runtime
     const step = 1 / Math.max(10, meta.fps)
     const clampedSpeed = Math.max(0.1, Math.min(3, speed))
     const isTravelling = !!(from && to)
-    const travelDur = travelDuration ?? 0.85
+    const travelDur = travelDuration ?? (beam ? 1.45 : 0.85)
 
     if (reducedMotion) {
       if (!runtime.drewOnce) {
-        fx.update(Math.min(0.35, meta.duration * 0.4))
+        fx.update(Math.min(0.45, meta.duration * 0.4))
         clearFrame(frame)
         fx.draw(frame, 'back')
         if (meta.actor && character) {
           drawActor(painterFor(frame).place(ox, oy, mirror), fx.options.actor ?? stockActor(), actorAlphaOf(mod, fx.t, fx.options))
         }
         fx.draw(frame, 'front')
-        composite(frame, image.data, null)
+        composite(frame, image.data, null, 1.55)
         ctx.putImageData(image, 0, 0)
         texture.needsUpdate = true
         runtime.drewOnce = true
@@ -266,7 +305,7 @@ export function PatchPixelFx({
           drawActor(painterFor(frame).place(ox, oy, mirror), fx.options.actor ?? stockActor(), actorAlphaOf(mod, tt, fx.options))
         }
         fx.draw(frame, 'front')
-        composite(frame, image.data, null)
+        composite(frame, image.data, null, 1.55)
         ctx.putImageData(image, 0, 0)
         texture.needsUpdate = true
         runtime.drewOnce = true
@@ -275,45 +314,86 @@ export function PatchPixelFx({
     }
 
     const baseScale = SIZE_SCALE[size]
-    const aspect = runtime.h / Math.max(1, runtime.w)
-    const maxDim = Math.max(runtime.w, runtime.h)
-    const normalized = Math.min(1.4, Math.max(0.75, maxDim / 128))
+    const aspect = h / Math.max(1, w)
+    const maxDim = Math.max(w, h)
+    const normalized = Math.min(1.4, Math.max(0.78, maxDim / 128))
     const worldW = baseScale * normalized
-    obj.scale.set(worldW, worldW * aspect, 1)
+    const worldH = worldW * aspect
 
-    if (from && to && !reducedMotion) {
+    if (groundPlane && groundRef.current) {
+      // 45° isometric flat tabletop plane (shockwaves, frost rings, snare webs, holy blessing circles!)
+      const flatW = worldW * 1.12
+      const flatH = flatW
+      const offX = (0.5 - ox / w) * flatW
+      const offZ = (0.5 - oy / h) * flatH
+      groundRef.current.scale.set(flatW, flatH, 1)
+      groundRef.current.position.set(position[0] + offX, Math.max(0.055, position[1]), position[2] + offZ)
+      return
+    }
+
+    const sprite = spriteRef.current
+    if (!sprite) return
+
+    // Anchor sprite pivot EXACTLY on meta.origin (ox, oy) so craters, slashes, freeze & frost breath hit dead-center!
+    const pivotX = mirror ? 1 - ox / w : ox / w
+    const pivotY = 1 - oy / h
+    sprite.center.set(pivotX, pivotY)
+    sprite.scale.set(worldW, worldH, 1)
+
+    if (from && to) {
+      tmpFrom.set(from[0], from[1], from[2]).project(camera)
+      tmpTo.set(to[0], to[1], to[2]).project(camera)
+      const dxNdc = tmpTo.x - tmpFrom.x
+      const dyNdc = tmpTo.y - tmpFrom.y
+      const dxPx = dxNdc * viewport.width
+      const dyPx = dyNdc * viewport.height
+
       if (beam) {
-        // Directional breath/beam cone anchored from shooter mouth toward target!
-        obj.position.set(
-          from[0] + (to[0] - from[0]) * 0.44,
-          from[1] + (to[1] - from[1]) * 0.44,
-          from[2] + (to[2] - from[2]) * 0.44,
-        )
-      } else {
+        // Anchor mouth (ox, oy) directly on shooter mouth and stretch full cone right onto target hero!
+        const halfVisW = 1 / Math.max(0.02, Math.abs(camera.projectionMatrix.elements[0] || 0.1))
+        const halfVisH = 1 / Math.max(0.02, Math.abs(camera.projectionMatrix.elements[5] || 0.1))
+        const distWorld = Math.hypot(dxNdc * halfVisW, dyNdc * halfVisH)
+        const beamW = Math.max(3.2, distWorld * 1.32)
+        const beamH = beamW * aspect * 1.25
+        sprite.scale.set(beamW, beamH, 1)
+        sprite.position.set(from[0], from[1], from[2])
+        sprite.material.rotation = Math.atan2(dyPx, dxPx)
+      } else if (!reducedMotion) {
         const progress = Math.max(0, Math.min(1, runtime.flightTime / Math.max(0.18, travelDur)))
         const arc = Math.sin(Math.PI * progress) * 0.36
-        obj.position.set(
+        sprite.position.set(
           from[0] + (to[0] - from[0]) * progress,
           from[1] + (to[1] - from[1]) * progress + arc,
           from[2] + (to[2] - from[2]) * progress,
         )
-      }
-      if (directional) {
-        tmpFrom.set(from[0], from[1], from[2]).project(camera)
-        tmpTo.set(to[0], to[1], to[2]).project(camera)
-        const dx = (tmpTo.x - tmpFrom.x) * viewport.width
-        const dy = (tmpTo.y - tmpFrom.y) * viewport.height
-        obj.material.rotation = Math.atan2(dy, dx)
+        sprite.material.rotation = directional ? Math.atan2(dyPx, dxPx) : 0
       } else {
-        obj.material.rotation = 0
+        sprite.position.set(to[0], to[1], to[2])
+        sprite.material.rotation = 0
       }
     } else {
-      obj.position.set(position[0], position[1], position[2])
-      obj.material.rotation = 0
+      sprite.position.set(position[0], position[1], position[2])
+      sprite.material.rotation = 0
     }
   })
 
   if (!runtime) return null
+
+  if (groundPlane) {
+    return (
+      <mesh ref={groundRef} rotation={[-Math.PI / 2, 0, 0]} visible={false} renderOrder={renderOrder}>
+        <planeGeometry args={[1, 1]} />
+        <meshBasicMaterial
+          map={runtime.texture}
+          transparent
+          depthWrite={false}
+          depthTest={false}
+          toneMapped={false}
+          side={DoubleSide}
+        />
+      </mesh>
+    )
+  }
 
   return (
     <sprite ref={spriteRef} visible={false} renderOrder={renderOrder}>

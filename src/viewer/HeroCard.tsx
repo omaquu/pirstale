@@ -1,18 +1,41 @@
-import { useLayoutEffect, useRef, type CSSProperties, type PointerEvent, type RefObject } from 'react'
+import { useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type RefObject } from 'react'
 import { artPath, type Card } from '../cards/card'
 import { faceSize, imageWindow, landscapeWindow, paintFace, portraitWindow, type CardStatDeltas } from '../cards/face'
 import { finishes } from '../cards/equipment.mjs'
+
+export type AttachedCardItem = {
+  id: string
+  label: string
+  slotLabel: string
+  image: string
+  color: string
+  tierLabel: string
+  summary: string
+}
 
 function placement(rect: typeof imageWindow, bounds = { x: 0, y: 0, ...faceSize }): CSSProperties {
   return { left: (rect.x - bounds.x) / bounds.width * 100 + '%', top: (rect.y - bounds.y) / bounds.height * 100 + '%',
     width: rect.width / bounds.width * 100 + '%', height: rect.height / bounds.height * 100 + '%' }
 }
 
-export function HeroCard({ card, deltas, fusion, target }: {
-  card: Card; deltas?: CardStatDeltas; fusion: number; target: RefObject<HTMLDivElement | null>
+export function HeroCard({
+  card,
+  deltas,
+  attached = [],
+  fusion,
+  target,
+}: {
+  card: Card
+  deltas?: CardStatDeltas
+  attached?: AttachedCardItem[]
+  fusion: number
+  target: RefObject<HTMLDivElement | null>
 }) {
   const panel = useRef<HTMLCanvasElement>(null)
   const lastAngle = useRef(0)
+  const [peeking, setPeeking] = useState(false)
+  const [pinned, setPinned] = useState(false)
+  const showStack = peeking || pinned
   useLayoutEffect(() => {
     const ctx = panel.current?.getContext('2d')
     if (ctx) paintFace(ctx, card, lastAngle.current, undefined, deltas)
@@ -57,20 +80,90 @@ export function HeroCard({ card, deltas, fusion, target }: {
     style.setProperty('--pan-y', dy * 8 + 'px')
     reflect(dx * 1.4 - dy * .6)
   }
-  return <div className="card-stage" ref={target} onPointerMove={tilt}
-    onPointerCancel={rest} onPointerLeave={rest} onPointerUp={e => { if (e.pointerType === 'touch') rest() }}>
-    <div className="hero-face" data-grade={card.grade} style={{ '--element': finishes[card.grade].color } as CSSProperties}>
-      <div className="art-aperture" style={placement(imageWindow)}>
-        <img className="printed-background" src={artPath + '/bg-' + card.background + '.png'} alt="" style={placement(landscapeWindow, imageWindow)} />
-        <img className="printed-layer body-layer" alt="" draggable={false}
-          src={card.art.portrait} style={placement(portraitWindow, imageWindow)} />
+  return (
+    <div
+      className={`card-stage${attached.length > 0 ? ' has-stack' : ''}${showStack ? ' stack-peeking' : ''}`}
+      ref={target}
+      onPointerMove={tilt}
+      onPointerCancel={rest}
+      onPointerLeave={() => {
+        rest()
+        setPeeking(false)
+      }}
+      onPointerUp={(e) => { if (e.pointerType === 'touch') rest() }}
+    >
+      {/* Attached Equipment & Weapon Card Stack peeking behind HeroCard ("Korttipino") */}
+      {attached.length > 0 && (
+        <div
+          className="card-stack-behind"
+          role="button"
+          tabIndex={0}
+          aria-expanded={showStack}
+          aria-label={`Kiinnitetyt kortit (${attached.length}) — vie hiiri päälle vilkaisemaan`}
+          onPointerEnter={() => setPeeking(true)}
+          onMouseEnter={() => setPeeking(true)}
+          onClick={() => setPinned((v) => !v)}
+          onFocus={() => setPeeking(true)}
+          onBlur={() => setPeeking(false)}
+        >
+          {attached.map((item, idx) => (
+            <span
+              key={item.id}
+              className="stack-slice"
+              style={{
+                '--slice-i': idx,
+                '--slice-col': item.color,
+              } as CSSProperties}
+              aria-hidden="true"
+            />
+          ))}
+          <span className="stack-count-badge" title="Vie hiiri pinoon nähdäksesi kiinnitetyt kortit">
+            +{attached.length}
+          </span>
+        </div>
+      )}
+      {attached.length > 0 && showStack && (
+        <div
+          className="card-stack-popover"
+          role="tooltip"
+          onPointerEnter={() => setPeeking(true)}
+          onMouseEnter={() => setPeeking(true)}
+          onPointerLeave={() => setPeeking(false)}
+        >
+          <div className="stack-pop-head">
+            <strong>Kiinnitetty korttipino ({attached.length})</strong>
+          </div>
+          <ul className="stack-pop-list">
+            {attached.map((item) => (
+              <li key={item.id} style={{ '--slice-col': item.color } as CSSProperties}>
+                <img src={`${artPath}/collectibles/${item.image}.png`} alt="" />
+                <div>
+                  <b>{item.label}</b>
+                  <span>
+                    {item.slotLabel} · <em style={{ color: item.color }}>{item.tierLabel}</em>
+                  </span>
+                  <small>{item.summary}</small>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <div className="hero-face-3d">
+        <div className="hero-face" data-grade={card.grade} style={{ '--element': finishes[card.grade].color } as CSSProperties}>
+          <div className="art-aperture" style={placement(imageWindow)}>
+            <img className="printed-background" src={artPath + '/bg-' + card.background + '.png'} alt="" style={placement(landscapeWindow, imageWindow)} />
+            <img className="printed-layer body-layer" alt="" draggable={false}
+              src={card.art.portrait} style={placement(portraitWindow, imageWindow)} />
+          </div>
+          <canvas className="printed-frame" ref={panel} width={faceSize.width} height={faceSize.height} aria-hidden="true" />
+          <div className="readable-card"><h2>{card.name}</h2><p>{finishes[card.grade].label} · {card.stats.role} · {card.element.label}</p>
+            <p>{card.condition.hp}/{card.condition.maximum} HP · {card.condition.uses} käyttöä</p>
+            <p>Hyökkäys {card.stats.attack}, suoja {card.stats.shield}, nopeus {card.stats.speed}, kriittinen {card.stats.critical} %, parannus {card.stats.heal}.</p>
+            <p>{card.lore}</p></div>
+          {fusion > 0 && <span key={fusion} className="fusion-burst" aria-hidden="true" />}
+        </div>
       </div>
-      <canvas className="printed-frame" ref={panel} width={faceSize.width} height={faceSize.height} aria-hidden="true" />
-      <div className="readable-card"><h2>{card.name}</h2><p>{finishes[card.grade].label} · {card.stats.role} · {card.element.label}</p>
-        <p>{card.condition.hp}/{card.condition.maximum} HP · {card.condition.uses} käyttöä</p>
-        <p>Hyökkäys {card.stats.attack}, suoja {card.stats.shield}, nopeus {card.stats.speed}, kriittinen {card.stats.critical} %, parannus {card.stats.heal}.</p>
-        <p>{card.lore}</p></div>
-      {fusion > 0 && <span key={fusion} className="fusion-burst" aria-hidden="true" />}
     </div>
-  </div>
+  )
 }

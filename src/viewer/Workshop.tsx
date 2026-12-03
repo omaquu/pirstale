@@ -2,24 +2,27 @@ import { heroTraits, starterHero, tiers } from '../cards/heroes.mjs'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from 'react'
 import { artPath, assembleCard, elements, type PracticeHit, type PracticeTable, type RaidRound } from '../cards/card'
 import {
+  allConsumables,
   backgrounds,
   cardStats,
   collection,
-  finishes,
   freshCondition,
+  itemTier,
   maxUses,
   practiceMaxHealth,
   rarity,
   readDraft,
+  slots,
   starterCollection,
   starterDraft,
+  starterWeapons,
   weaponCards,
   type Draft,
   type Slot,
 } from '../cards/equipment.mjs'
 import { subscribeTable, tableUrl } from '../cards/practice'
 import type { CardStatDeltas } from '../cards/face'
-import { HeroCard } from './HeroCard'
+import { HeroCard, type AttachedCardItem } from './HeroCard'
 import { stockBackground } from '../cards/stock'
 import { DamageNumber } from '../cards/DamageNumber'
 import { PracticeEffect } from './PracticeEffect'
@@ -65,10 +68,11 @@ function persist(save: Save) {
 }
 
 function loadCollection(): Save {
+  const defaultCopies = Object.fromEntries([...starterCollection, ...starterWeapons].map((id) => [id, 1]))
   const starting: Save = {
     draft: starterDraft,
     profile: crypto.randomUUID(),
-    copies: Object.fromEntries(starterCollection.map((id) => [id, 1])),
+    copies: defaultCopies,
   }
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey) ?? 'null')
@@ -76,12 +80,21 @@ function loadCollection(): Save {
     const draft =
       readDraft(saved?.draft ?? previous?.draft ?? JSON.parse(localStorage.getItem('card-raid.workshop.v1') ?? 'null')) ?? starterDraft
     const equipped = Object.values(draft.parts)
-    if (saved?.copies && typeof saved.profile === 'string') return { ...saved, draft }
+    if (saved?.copies && typeof saved.profile === 'string') {
+      // Seamlessly seed consumable weapon copies for migrated saves that predate consumable weapons
+      const mergedCopies = { ...saved.copies }
+      for (const wid of starterWeapons) {
+        if (mergedCopies[wid] === undefined) mergedCopies[wid] = draft.weapon === wid ? 0 : 1
+      }
+      return { ...saved, draft, copies: mergedCopies }
+    }
     const owned = Array.isArray(previous?.owned) ? previous.owned : starterCollection
+    const gearCopies = Object.fromEntries(collection.filter(({ id }) => owned.includes(id) && !equipped.includes(id)).map(({ id }) => [id, 1]))
+    const weaponCopies = Object.fromEntries(starterWeapons.filter((id) => draft.weapon !== id).map((id) => [id, 1]))
     return {
       ...starting,
       draft: { ...draft, player: draft.player.toLowerCase() === 'yksirotta' ? '' : draft.player },
-      copies: Object.fromEntries(collection.filter(({ id }) => owned.includes(id) && !equipped.includes(id)).map(({ id }) => [id, 1])),
+      copies: { ...gearCopies, ...weaponCopies },
     }
   } catch {
     return starting
@@ -189,13 +202,14 @@ function ItemCard({
     m.frame = requestAnimationFrame(step)
   }
 
+  const tier = itemTier(item.id)
   return (
     <div className="item-card-wrap">
       <button
         ref={btnRef}
         className={`collectible item-card${fresh ? ' fresh-card' : ''}`}
         data-grade={grade}
-        style={{ '--element': finishes[grade].color, '--stock': stockBackground(grade) } as CSSProperties}
+        style={{ '--element': tier.color, '--stock': stockBackground(grade) } as CSSProperties}
         aria-pressed={equipped}
         onPointerEnter={() => {
           setHovered(true)
@@ -208,13 +222,13 @@ function ItemCard({
           onHover(item)
         }}
         onBlur={handleLeave}
-        disabled={busy || equipped}
+        disabled={busy || equipped || count <= 0}
         onClick={(event) => onEquip(event, item)}
       >
         <ItemFace item={item} />
         <span className="item-state">
-          {equipped ? 'Kiinnitetty' : item.slot === 'weapon' ? 'Valitse ase' : 'Kiinnitä'}
-          {item.slot !== 'weapon' && <span>{count} käyttöä</span>}
+          {equipped ? 'Korttipinossa' : item.slot === 'weapon' ? 'Kiinnitä ase' : 'Kiinnitä'}
+          <span>{count} kpl</span>
         </span>
       </button>
       {hovered && (
@@ -286,7 +300,41 @@ export default function Workshop() {
     }
   }, [hoveredItem, statDiff])
   const retired = condition?.fallen || card.condition.uses === 0
-  const available = collection.filter((item) => copies[item.id] > 0 || draft.parts[item.slot] === item.id)
+  const available = collection.filter((item) => (copies[item.id] ?? 0) > 0 || draft.parts[item.slot] === item.id)
+  const availableWeapons = weaponCards.filter((item) => (copies[item.id] ?? 0) > 0 || draft.weapon === item.id)
+  const attachedCards = useMemo<AttachedCardItem[]>(() => {
+    const out: AttachedCardItem[] = []
+    if (draft.weapon) {
+      const w = weaponCards.find((x) => x.id === draft.weapon)
+      if (w) {
+        const t = itemTier(w.id)
+        const extras = [
+          `Hyökk. +${w.attack}`,
+          w.shield ? `Suoja +${w.shield}` : '',
+          w.critical ? `Kritti +${w.critical}%` : '',
+          w.heal ? `Par. +${w.heal}` : '',
+        ].filter(Boolean)
+        out.push({ id: w.id, label: w.label, slotLabel: 'Asekortti', image: w.image, color: t.color, tierLabel: t.label, summary: extras.join(' · ') })
+      }
+    }
+    for (const slot of slots) {
+      const id = draft.parts[slot]
+      if (!id) continue
+      const item = collection.find((x) => x.id === id)
+      if (!item) continue
+      const t = itemTier(item.id)
+      out.push({
+        id: item.id,
+        label: item.label,
+        slotLabel: labels[slot],
+        image: item.image,
+        color: t.color,
+        tierLabel: t.label,
+        summary: `Hyökk. +${item.attack} · Suoja +${item.shield}`,
+      })
+    }
+    return out
+  }, [draft])
   const busy = animating || sending || opening || flight !== null
 
   useEffect(() => persist(save), [save])
@@ -442,7 +490,7 @@ export default function Workshop() {
   }
 
   function equip(event: MouseEvent<HTMLButtonElement>, item: Item) {
-    if (!hero.current || busy || isEquipped(item) || (item.slot !== 'weapon' && !copies[item.id])) return
+    if (!hero.current || busy || isEquipped(item) || !(copies[item.id] > 0)) return
     const start = event.currentTarget.getBoundingClientRect()
     const end = hero.current.getBoundingClientRect()
     setLoot([])
@@ -454,24 +502,25 @@ export default function Workshop() {
         '--y': `${start.top + start.height / 2}px`,
         '--dx': `${end.left + end.width / 2 - start.left - start.width / 2}px`,
         '--dy': `${end.top + end.height / 2 - start.top - start.height / 2}px`,
-        '--element': finishes[rarity(item.id)].color,
+        '--element': itemTier(item.id).color,
         '--stock': stockBackground(rarity(item.id)),
       } as CSSProperties,
     })
     afterAnimation(() => {
       hero.current?.scrollIntoView({ block: 'nearest', behavior: 'instant' })
-      setSave((current) =>
-        item.slot === 'weapon'
-          ? { ...current, draft: { ...current.draft, weapon: item.id } }
+      setSave((current) => {
+        const nextCopies = { ...current.copies, [item.id]: Math.max(0, (current.copies[item.id] ?? 1) - 1) }
+        return item.slot === 'weapon'
+          ? { ...current, copies: nextCopies, draft: { ...current.draft, weapon: item.id } }
           : {
               ...current,
-              copies: { ...current.copies, [item.id]: current.copies[item.id] - 1 },
+              copies: nextCopies,
               draft: { ...current.draft, parts: { ...current.draft.parts, [item.slot]: item.id } },
-            },
-      )
+            }
+      })
       setFlight(null)
       setFusion((value) => value + 1)
-      setStatus(`${item.label} kiinnitetty korttiin ${card.name}.`)
+      setStatus(`${item.label} siirretty korttipinoon kortin ${card.name} taakse.`)
     }, 620)
   }
 
@@ -489,7 +538,7 @@ export default function Workshop() {
     try {
       const state = await send({ ...draft, profile, action }, '?open=1')
       if (!state.loot) throw new Error('Missing loot')
-      const drawn = collection.filter(({ id }) => state.loot?.includes(id))
+      const drawn = allConsumables.filter(({ id }) => state.loot?.includes(id))
       afterAnimation(() => {
         setSave((current) => {
           const nextCopies = { ...current.copies }
@@ -501,7 +550,7 @@ export default function Workshop() {
         setLoot(drawn)
         setPacks(state.packs)
         setOpening(false)
-        setStatus(`Pakasta löytyi ${drawn.length} varustekorttia.`)
+        setStatus(`Pakasta löytyi ${drawn.length} korttia.`)
       }, 500)
     } catch (error) {
       setOpening(false)
@@ -615,7 +664,7 @@ export default function Workshop() {
       <div className="workshop-scroll">
         <section className="hero-column" aria-label="Oma hahmokortti, 3D-esikatselu ja harjoitusvastustaja">
           <div className="hero-showcase">
-            <HeroCard card={card} deltas={cardDeltas} fusion={fusion} target={hero} />
+            <HeroCard card={card} deltas={cardDeltas} attached={attachedCards} fusion={fusion} target={hero} />
             <Suspense fallback={<div className="hero-3d-box loading">3D-hahmoa ladataan…</div>}>
               <HeroPreview3D
                 draft={previewDraft}
@@ -624,6 +673,9 @@ export default function Workshop() {
               />
             </Suspense>
           </div>
+          <p className="ult-summary-line">
+            ⚡ <strong>{card.ultimateName}</strong> · {card.ultimateSummary}
+          </p>
 
           <label className="player-name">
             Kortin tausta
@@ -768,15 +820,17 @@ export default function Workshop() {
           </label>
           {heroTraits(heroInfo).length > 0 && <p className="equip-guide">{heroTraits(heroInfo).join(' · ')}</p>}
           <h2 className="collection-title">Asekortit</h2>
-          <p className="equip-guide">Valitse ase, joka määrää hahmon roolin. Vie hiiri kortin päälle nähdäksesi muutokset.</p>
+          <p className="equip-guide">
+            Kertakäyttöinen asekortti siirtyy pääkortin taakse korttipinoon ja määrää hahmon roolin. Vie hiiri kortin päälle nähdäksesi muutokset.
+          </p>
           <div className="inventory weapon-inventory">
-            {weaponCards.map((item) => (
+            {availableWeapons.map((item) => (
               <ItemCard
                 key={item.id}
                 item={item}
                 draft={draft}
-                count={0}
-                fresh={false}
+                count={copies[item.id] ?? 0}
+                fresh={loot.includes(item)}
                 equipped={isEquipped(item)}
                 busy={busy || !!retired || !condition}
                 onEquip={equip}
@@ -786,7 +840,7 @@ export default function Workshop() {
           </div>
           <h2 className="collection-title">Varustekortit</h2>
           <p className="equip-guide">
-            Yksi kortti kuluu kiinnityksessä. Varuste pysyy tällä hahmokortilla, kunnes korvaat sen. Vie hiiri kortin päälle nähdäksesi bonukset ja 3D-esikatselun.
+            Kertakäyttöinen varustekortti siirtyy pääkortin taakse korttipinoon (vie hiiri vasemman reunan pinoon vilkaisemaan). Yläkulman 5 neliötä näyttävät varustepaikkojen harvinaisuuden.
           </p>
           <div className="inventory">
             {available.map((item) => (

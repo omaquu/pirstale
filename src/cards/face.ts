@@ -92,7 +92,40 @@ export function paintFace(
     else ctx.fillText(value, x, y)
     ctx.restore()
   }
-  text(finish.label.toLocaleUpperCase('fi'), 35, 54, 'bold 19px sans-serif', finish.color)
+  ctx.font = 'bold 19px sans-serif'
+  ctx.textAlign = 'left'
+  ctx.fillStyle = finish.color
+  ctx.fillText(finish.label.toLocaleUpperCase('fi'), 35, 54, 304)
+  // 5 equipment slot rarity indicators in top-right corner (dark recessed square if empty, rarity color if equipped!)
+  const slotColors = card.slotColors ?? [null, null, null, null, null]
+  for (let i = 0; i < 5; i++) {
+    const sx = 348 + i * 26
+    const sy = 34
+    const col = slotColors[i]
+    ctx.save()
+    ctx.beginPath()
+    ctx.roundRect(sx, sy, 20, 20, 4)
+    if (col) {
+      ctx.shadowColor = col
+      ctx.shadowBlur = 9
+      ctx.fillStyle = col
+      ctx.fill()
+      ctx.shadowBlur = 0
+      // Crisp gem-like top highlight sheen
+      ctx.fillStyle = 'rgba(255,255,255,0.42)'
+      ctx.fillRect(sx + 3, sy + 3, 14, 4)
+      ctx.strokeStyle = '#fff5e6'
+      ctx.lineWidth = 1.4
+      ctx.stroke()
+    } else {
+      ctx.fillStyle = '#120c1d'
+      ctx.fill()
+      ctx.strokeStyle = '#625076'
+      ctx.lineWidth = 1.4
+      ctx.stroke()
+    }
+    ctx.restore()
+  }
   ctx.font = 'bold 51px Georgia'
   ctx.textAlign = 'left'
   ctx.fillStyle = '#fff4e5'

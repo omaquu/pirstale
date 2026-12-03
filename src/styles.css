@@ -260,6 +260,13 @@ h1 {
   box-shadow: 0 0 12px #ffcf3399;
 }
 
+.actor-nameplate.webbed {
+  border-color: #c2e3ff;
+  background: #1b2236ee;
+  color: #e2f2ff;
+  box-shadow: 0 0 11px #9fd4ff88;
+}
+
 .frozen-tag {
   display: inline-block;
   padding: 3px 8px;

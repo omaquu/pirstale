@@ -7,10 +7,9 @@ import type { BossKind, Card, Draft, PracticeHit } from '../cards/card'
 import { DamageNumber } from '../cards/DamageNumber'
 import { actorTransform, BOSS_POS, bossTargetPos, CAMERA_POS, CAMERA_TARGET, cardTransform } from './formation'
 import { HologramCard } from './HologramCard'
-import { InkActors } from './InkActors'
+import { InkActors, type ActorSlot } from './InkActors'
 import { OverlayBloom } from './OverlayBloom'
 import { PatchPixelFx } from './PatchPixelFx'
-import { PixelHero } from './PixelHero'
 import { PixelStrike } from './PixelStrike'
 import { RaidPack } from './RaidPack'
 import { RitualTable } from './RitualTable'
@@ -31,6 +30,7 @@ export type TableCardSlot = {
   frozen?: boolean
   stunned?: boolean
   knockedDown?: boolean
+  webbed?: boolean
   activeTurn?: boolean
   fallen?: boolean
   keepVisible?: boolean
@@ -105,8 +105,12 @@ export function RaidScene({
   bossHitAt,
   bossAttackAt,
   bossSlamArm = 'left',
+  bossTargetX = 0,
   bossSweepAt = -Infinity,
   bossBreathAt = -Infinity,
+  bossWebAt = -Infinity,
+  bossBiteAt = -Infinity,
+  bossWebRainAt = -Infinity,
   bossShatterAt,
   cameraShakeAt = -Infinity,
   strike,
@@ -125,8 +129,12 @@ export function RaidScene({
   bossHitAt: number
   bossAttackAt: number
   bossSlamArm?: 'left' | 'right' | 'both'
+  bossTargetX?: number
   bossSweepAt?: number
   bossBreathAt?: number
+  bossWebAt?: number
+  bossBiteAt?: number
+  bossWebRainAt?: number
   bossShatterAt?: number
   cameraShakeAt?: number
   strike?: StrikeSignal
@@ -138,6 +146,26 @@ export function RaidScene({
   reducedMotion: boolean
 }) {
   const count = slots.length
+  const actorSlots: ActorSlot[] = slots.map((slot, index) => {
+    const atf = actorTransform(index, count)
+    return {
+      id: slot.id,
+      draft: slot.draft,
+      position: atf.position,
+      yaw: atf.yaw,
+      scale: atf.scale,
+      fallen: slot.fallen,
+      frozen: slot.frozen,
+      stunned: slot.stunned,
+      knockedDown: slot.knockedDown,
+      webbed: slot.webbed,
+      charging: slot.charging,
+      attackAt: slot.attackAt,
+      hurtAt: slot.hitAt,
+      ultAt: slot.ultAt,
+      cheerAt: slot.cheerAt,
+    }
+  })
 
   return (
     <Canvas
@@ -155,43 +183,23 @@ export function RaidScene({
 
       <Suspense fallback={null}>
         <InkActors
-          actors={[]}
+          actors={actorSlots}
           bossId={bossId}
           bossHealth={bossHp}
           bossHitAt={bossHitAt}
           bossAttackAt={bossAttackAt}
           bossSlamArm={bossSlamArm}
+          bossTargetX={bossTargetX}
           bossSweepAt={bossSweepAt}
           bossBreathAt={bossBreathAt}
+          bossWebAt={bossWebAt}
+          bossBiteAt={bossBiteAt}
+          bossWebRainAt={bossWebRainAt}
           bossShatterAt={bossShatterAt}
           pixelRows={540}
           reducedMotion={reducedMotion}
         />
       </Suspense>
-
-      {/* Handcrafted Mathematical Pixel-Art Player Heroes (NO SDF, crisp outlines, live flapping wings & gear!) */}
-      {slots.map((slot, index) => {
-        const atf = actorTransform(index, count)
-        return (
-          <PixelHero
-            key={`pixel-hero-${slot.id}`}
-            draft={slot.draft}
-            position={atf.position}
-            scale={atf.scale * 1.24}
-            seed={slot.seed}
-            charging={slot.charging}
-            frozen={slot.frozen}
-            stunned={slot.stunned}
-            knockedDown={slot.knockedDown}
-            fallen={slot.fallen}
-            attackAt={slot.attackAt}
-            hurtAt={slot.hitAt}
-            ultAt={slot.ultAt}
-            cheerAt={slot.cheerAt}
-            reducedMotion={reducedMotion}
-          />
-        )
-      })}
 
       <Html center position={[BOSS_POS[0], bossId === 'spider' ? 3.25 : 3.55, BOSS_POS[2]]} style={{ pointerEvents: 'none' }}>
         <div className="boss-hp">
@@ -210,16 +218,16 @@ export function RaidScene({
           <Html
             key={`name-${slot.id}`}
             center
-            position={[atf.position[0], atf.position[1] + 2.15 * atf.scale + 0.16, atf.position[2]]}
+            position={[atf.position[0], atf.position[1] + 1.32, atf.position[2]]}
             zIndexRange={[7, 3]}
             style={{ pointerEvents: 'none' }}
           >
             <div
               className={`actor-nameplate${
-                slot.frozen ? ' frozen' : slot.stunned ? ' stunned' : slot.activeTurn || slot.charging ? ' active' : ''
+                slot.frozen ? ' frozen' : slot.stunned ? ' stunned' : slot.webbed ? ' webbed' : slot.activeTurn || slot.charging ? ' active' : ''
               }`}
             >
-              {slot.frozen ? '❄ ' : slot.stunned ? '★ ' : ''}
+              {slot.frozen ? '❄ ' : slot.stunned ? '★ ' : slot.webbed ? '🕸 ' : ''}
               {slot.card.player || slot.card.name}
             </div>
           </Html>
@@ -266,6 +274,7 @@ export function RaidScene({
             to={fx.to}
             travelDuration={fx.travelDuration}
             beam={fx.beam}
+            groundPlane={fx.groundPlane}
             loop={fx.loop}
             reducedMotion={reducedMotion}
             renderOrder={32 + idx}
@@ -288,6 +297,7 @@ export function RaidScene({
               burning={slot.burning}
               charging={slot.charging}
               frozen={slot.frozen}
+              webbed={slot.webbed}
               activeTurn={slot.activeTurn}
               hitAt={slot.hitAt}
               ultAt={slot.ultAt}

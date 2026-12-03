@@ -102,6 +102,7 @@ export type BattleEvent = {
   poisoned?: boolean
   poisonTurns?: number
   guarded?: boolean
+  dodged?: boolean
   taunted?: boolean
   ticker?: string
   ultimate?: boolean
@@ -136,6 +137,7 @@ export type BattleEvent = {
     burning?: boolean
     poisoned?: boolean
     guarded?: boolean
+    dodged?: boolean
   }[]
 }
 

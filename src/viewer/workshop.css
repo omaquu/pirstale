@@ -11,7 +11,7 @@
 .workshop {
   display: flex;
   flex-direction: column;
-  width: min(1320px, 97vw);
+  width: min(1380px, 98vw);
   max-height: 96dvh;
   box-shadow: 0 15px 44px #100a1bb3;
 }
@@ -38,7 +38,7 @@
 }
 .workshop-scroll {
   display: grid;
-  grid-template-columns: 424px minmax(0, 1fr);
+  grid-template-columns: 486px minmax(0, 1fr);
   gap: 22px;
   padding: 18px 20px;
   overflow: auto;
@@ -231,20 +231,70 @@
   margin-bottom: 12px;
 }
 .hero-showcase .card-stage {
-  width: min(364px, 100%);
+  width: min(414px, 100%);
   margin: 0 auto;
+}
+.raid-send-bar {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px 12px;
+  border-radius: 11px;
+  border: 1px solid #63497a;
+  background: linear-gradient(155deg, #241734, #171024);
+}
+.raid-send-primary {
+  padding: 10px 14px;
+  font-size: 0.92rem;
+  background: linear-gradient(135deg, #f3ccf8, #d8a5f2);
+  color: #200f29;
+  box-shadow: 0 4px 14px rgba(196, 130, 244, 0.28);
+}
+.auto-send-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  background: #1d142b;
+  border: 1px solid #533e69;
+  font-size: 0.75rem;
+  color: #ead7f9;
+  cursor: pointer;
+  user-select: none;
+}
+.auto-send-toggle input {
+  width: 15px;
+  height: 15px;
+  accent-color: #d69bf7;
+  cursor: pointer;
+  flex: 0 0 auto;
 }
 .hero-3d-box {
   position: relative;
   width: 100%;
-  height: 224px;
-  min-height: 224px;
+  height: 236px;
+  min-height: 236px;
   border-radius: 12px;
   border: 1px solid #6b5284;
   background: radial-gradient(ellipse at 50% 56%, #4a316d, #191029 76%);
   overflow: hidden;
   cursor: grab;
   user-select: none;
+}
+.hero-3d-skill-tag {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 4;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid #8a6db0;
+  background: #140c21e0;
+  color: #ffe8a8;
+  font: 700 0.68rem/1.25 system-ui, sans-serif;
+  pointer-events: none;
 }
 .hero-3d-box:active { cursor: grabbing; }
 .hero-3d-box.loading {
@@ -336,9 +386,9 @@
   .flying-item, .fusion-burst, .pack-opening, .fresh-card, .practice-impact { animation-duration: 1ms; }
 }
 
-.card-stage { position: relative; isolation: isolate; z-index: 15; width: min(364px, 100%); align-self: center; }
-.card-stage.has-stack { padding-left: 44px; }
-.hero-showcase .card-stage { width: min(364px, 100%); margin: 0 auto; align-self: center; }
+.card-stage { position: relative; isolation: isolate; z-index: 15; width: min(414px, 100%); align-self: center; }
+.card-stage.has-stack { padding-left: 34px; }
+.hero-showcase .card-stage { width: min(414px, 100%); margin: 0 auto; align-self: center; }
 .hero-face-3d {
   position: relative;
   z-index: 10;
@@ -348,80 +398,62 @@
 .card-stack-behind {
   position: absolute;
   left: 0;
-  top: 14px;
-  bottom: 14px;
-  width: 66px;
+  top: 18px;
+  bottom: 18px;
+  width: 248px;
   z-index: 2;
+  pointer-events: none;
 }
 .stack-slice {
   position: absolute;
-  left: calc(var(--slice-i, 0) * 6px);
-  top: calc(var(--slice-i, 0) * 6px);
-  height: calc(100% - 20px);
-  width: 112px;
-  padding: 5px;
+  pointer-events: auto;
+  left: calc(var(--slice-i, 0) * 7px);
+  top: calc(var(--slice-i, 0) * 14px);
+  width: 242px;
+  aspect-ratio: 5 / 7;
+  padding: 9px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  border-radius: 12px;
-  border: 2px solid transparent;
+  gap: 5px;
   background:
-    linear-gradient(155deg, #2a1d3a, #130c20 62%, #241735) padding-box,
-    var(--stock) 0 0 / 88px 88px padding-box,
-    linear-gradient(148deg, #ecd8aa, var(--slice-col, #c77dff), #46355e, var(--slice-col, #c77dff)) border-box;
-  box-shadow: -5px 6px 14px #04020ad8, inset 1px 1px 0 #ffffff2a;
-  overflow: hidden;
+    linear-gradient(152deg, #24212a62, #14101caa) padding-box,
+    var(--stock) 0 0 / 90px 90px padding-box,
+    linear-gradient(138deg, var(--element), #3b3544, var(--element)) border-box;
+  box-shadow: -6px 8px 16px #04020ad8;
   cursor: pointer;
-  text-align: left;
-  color: #f6eaff;
-  transform: rotate(calc(-7.5deg + var(--slice-i, 0) * 1.9deg));
-  transform-origin: bottom right;
+  transform: rotate(calc(-5.2deg + var(--slice-i, 0) * 1.35deg));
+  transform-origin: center right;
   transition: transform 160ms ease, left 160ms ease, box-shadow 160ms ease;
 }
 .stack-slice:hover,
 .stack-slice.active {
-  left: calc(var(--slice-i, 0) * 5px - 14px);
-  transform: rotate(calc(-10.5deg + var(--slice-i, 0) * 1.9deg)) translateY(-4px);
+  left: calc(var(--slice-i, 0) * 6px - 18px);
+  transform: rotate(calc(-7.5deg + var(--slice-i, 0) * 1.35deg)) translateY(-4px);
   box-shadow: -8px 10px 20px #04020af0, 0 0 14px color-mix(in srgb, var(--slice-col, #c77dff) 58%, transparent);
   z-index: 6;
 }
-.stack-slice-header {
-  font: 700 0.56rem/1 system-ui, sans-serif;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--slice-col, #e4c6ff);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.hero-face.worn-3d-face {
+  overflow: visible;
+  transform: none !important;
+  border-radius: 0;
+  background: transparent;
 }
-.stack-slice-inner {
-  position: relative;
-  flex: 1;
-  border-radius: 6px;
-  border: 1px solid color-mix(in srgb, var(--slice-col, #c77dff) 58%, #1a1026);
-  overflow: hidden;
-  background:
-    repeating-radial-gradient(circle at 38% 48%, #f5d6ff00 0 12px, #eacdf11f 13px, #f5d6ff00 15px 22px),
-    radial-gradient(circle at 34% 44%, color-mix(in srgb, var(--slice-col, #c77dff) 40%, #221334), #110a1c 82%);
-}
-.stack-slice-inner img {
+.curled-3d-wrap {
   position: absolute;
-  left: 4px;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 58px;
-  height: 58px;
-  object-fit: contain;
-  opacity: 0.92;
+  inset: -6%;
+  width: 112%;
+  height: 112%;
   pointer-events: none;
-  filter: drop-shadow(0 3px 4px #080410);
 }
-.stack-slice-footer {
-  font: 700 0.62rem/1.1 Georgia, serif;
-  color: #fff3df;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.curled-3d-wrap canvas {
+  width: 100% !important;
+  height: 100% !important;
+}
+.curled-3d-fallback {
+  position: absolute;
+  inset: 0;
+  border-radius: 12px;
+  background: #1a1126;
 }
 
 /* 6 Interactive hover hitboxes over top-right slot squares */

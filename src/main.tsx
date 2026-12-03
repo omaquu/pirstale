@@ -1174,6 +1174,7 @@ function Overlay() {
             attackAt: -Infinity,
             hitAt: -Infinity,
             guardAt: -Infinity,
+            dodgeAt: -Infinity,
             ultAt: -Infinity,
             fireAt: -Infinity,
             destroyAt: -Infinity,
@@ -1513,13 +1514,17 @@ function Overlay() {
           if (ev.slotHp !== undefined) s.hp = ev.slotHp
           if (ev.shieldAfter !== undefined) s.shieldHp = ev.shieldAfter
           if (ev.ultAfter !== undefined) s.ult = ev.ultAfter
-          if (ev.stunned) s.stunned = true
-          if (ev.knockdown && ageMs >= 520 && ageMs < 1650) s.knockedDown = true
-          if (ev.guarded) {
-            s.guarded = ageMs < 1600
-            s.guardAt = perfAt + 420
+          if (ev.dodged) {
+            s.dodgeAt = perfAt + 420
+          } else {
+            if (ev.stunned) s.stunned = true
+            if (ev.knockdown && ageMs >= 520 && ageMs < 1650) s.knockedDown = true
+            if (ev.guarded || (ev.shieldBlocked ?? 0) > 0) {
+              s.guarded = ageMs < 1600
+              s.guardAt = perfAt + 420
+            }
+            s.hitAt = perfAt + 520
           }
-          s.hitAt = perfAt + 520
         }
         bossAtkAt = perfAt
         bossSlamArm = ev.arm ?? 'left'
@@ -1549,7 +1554,16 @@ function Overlay() {
           if (ev.guarded) {
             liveFx.push({ id: ev.id + '-guard', effect: 'holy/divine-shield', palette: 'gold', size: 'medium', position: [aPos[0], aPos[1] + 0.52, aPos[2]], loop: false })
           }
-          if (ev.damage) {
+          if (ev.dodged) {
+            popups.push({
+              id: ev.id,
+              damage: 0,
+              statusText: '💨 VÄISTI!',
+              delay: 40,
+              target: s?.draft.player || s?.draft.hero?.name || 'Nyx',
+              position: [aPos[0], aPos[1] + 1.54, aPos[2]],
+            })
+          } else if (ev.damage) {
             popups.push({
               id: ev.id,
               damage: ev.damage,
@@ -1576,17 +1590,26 @@ function Overlay() {
             s.hp = h.slotHp
             if (h.shieldAfter !== undefined) s.shieldHp = h.shieldAfter
             s.ult = h.ultAfter
-            s.hitAt = perfAt + 740
+            if (h.dodged) {
+              s.dodgeAt = perfAt + 640
+            } else {
+              if (h.guarded) {
+                s.guarded = ageMs < 1600
+                s.guardAt = perfAt + 640
+              }
+              s.hitAt = perfAt + 740
+            }
           }
           if (idx >= 0 && ageMs >= 740 && ageMs < 2150) {
             const aPos = actorTransform(idx, count).position
             popups.push({
               id: ev.id + '-' + h.targetId,
-              damage: h.damage,
+              damage: h.dodged ? 0 : h.damage,
+              statusText: h.dodged ? '💨 VÄISTI!' : h.guarded ? '🛡 TORJUI!' : undefined,
               delay: idx * 55,
               target: s?.draft.player || s?.draft.hero?.name || 'Nyx',
               position: [aPos[0], aPos[1] + 1.45, aPos[2]],
-              isCounter: true,
+              isCounter: !h.dodged,
             })
           }
         }
@@ -1597,8 +1620,12 @@ function Overlay() {
         if (s) {
           if (ev.slotHp !== undefined) s.hp = ev.slotHp
           if (ev.ultAfter !== undefined) s.ult = ev.ultAfter
-          if (ev.frozen) s.frozen = true
-          s.hitAt = perfAt + 680
+          if (ev.dodged) {
+            s.dodgeAt = perfAt + 560
+          } else {
+            if (ev.frozen) s.frozen = true
+            s.hitAt = perfAt + 680
+          }
         }
         bossBreathAt = perfAt
         bossTargetX = aPos[0]
@@ -1621,11 +1648,11 @@ function Overlay() {
             liveFx.push({ id: ev.id + '-fnova', effect: 'ice/frost-nova', palette: 'ice', size: 'medium', position: [aPos[0], 0.08, aPos[2]], loop: false })
             popups.push({
               id: ev.id,
-              damage: ev.damage ?? 0,
-              statusText: ev.frozen ? '❄ JÄÄTYNYT!' : undefined,
+              damage: ev.dodged ? 0 : (ev.damage ?? 0),
+              statusText: ev.dodged ? '💨 VÄISTI!' : ev.frozen ? '❄ JÄÄTYNYT!' : undefined,
               target: s?.draft.player || s?.draft.hero?.name || 'Nyx',
               position: [aPos[0], aPos[1] + 1.52, aPos[2]],
-              isCounter: true,
+              isCounter: !ev.dodged,
             })
           }
         }
@@ -1740,11 +1767,15 @@ function Overlay() {
         if (s) {
           if (ev.slotHp !== undefined) s.hp = ev.slotHp
           if (ev.ultAfter !== undefined) s.ult = ev.ultAfter
-          if (ev.guarded) {
-            s.guarded = ageMs < 1700
-            s.guardAt = perfAt + 420
+          if (ev.dodged) {
+            s.dodgeAt = perfAt + 420
+          } else {
+            if (ev.guarded) {
+              s.guarded = ageMs < 1700
+              s.guardAt = perfAt + 420
+            }
+            s.hitAt = perfAt + 560
           }
-          s.hitAt = perfAt + 560
         }
         bossEmberCleaveAt = perfAt
         bossTargetX = aPos[0]
@@ -1757,7 +1788,15 @@ function Overlay() {
           if (ev.guarded) {
             liveFx.push({ id: ev.id + '-eguard', effect: 'holy/divine-shield', palette: 'gold', size: 'medium', position: [aPos[0], aPos[1] + 0.52, aPos[2]], loop: false })
           }
-          if (ev.damage) {
+          if (ev.dodged) {
+            popups.push({
+              id: ev.id,
+              damage: 0,
+              statusText: '💨 VÄISTI!',
+              target: s?.draft.player || s?.draft.hero?.name || 'Nyx',
+              position: [aPos[0], aPos[1] + 1.54, aPos[2]],
+            })
+          } else if (ev.damage) {
             popups.push({
               id: ev.id,
               damage: ev.damage,
@@ -1837,14 +1876,18 @@ function Overlay() {
           if (ev.slotHp !== undefined) s.hp = ev.slotHp
           if (ev.shieldAfter !== undefined) s.shieldHp = ev.shieldAfter
           if (ev.ultAfter !== undefined) s.ult = ev.ultAfter
-          if (ev.stunned) s.stunned = true
-          if (ev.webbed) s.webbed = true
-          if (ev.poisoned) s.poisoned = true
-          if (ev.guarded) {
-            s.guarded = ageMs < 1600
-            s.guardAt = perfAt + 420
+          if (ev.dodged) {
+            s.dodgeAt = perfAt + 420
+          } else {
+            if (ev.stunned) s.stunned = true
+            if (ev.webbed) s.webbed = true
+            if (ev.poisoned) s.poisoned = true
+            if (ev.guarded || (ev.shieldBlocked ?? 0) > 0) {
+              s.guarded = ageMs < 1600
+              s.guardAt = perfAt + 420
+            }
+            s.hitAt = perfAt + 480
           }
-          s.hitAt = perfAt + 480
         }
         bossAtkAt = perfAt
         bossTargetX = aPos[0]
@@ -1883,18 +1926,21 @@ function Overlay() {
           })
           popups.push({
             id: ev.id,
-            damage: ev.damage ?? 0,
-            statusText:
-              ev.kind === 'angler_lure'
-                ? '💡 TAINNUTETTU!'
-                : ev.kind === 'angler_jet'
-                  ? '💧 SYVYYSPAINE!'
-                  : ev.kind === 'wasp_honey'
-                    ? '🍯 HUNAJA-ANSA!'
-                    : '☠ MYRKKY!',
+            damage: ev.dodged ? 0 : (ev.damage ?? 0),
+            statusText: ev.dodged
+              ? '💨 VÄISTI!'
+              : ev.guarded
+                ? '🛡 TORJUI!'
+                : ev.kind === 'angler_lure'
+                  ? '💡 TAINNUTETTU!'
+                  : ev.kind === 'angler_jet'
+                    ? '💧 SYVYYSPAINE!'
+                    : ev.kind === 'wasp_honey'
+                      ? '🍯 HUNAJA-ANSA!'
+                      : '☠ MYRKKY!',
             target: s?.draft.player || s?.draft.hero?.name || 'Nyx',
             position: [aPos[0], aPos[1] + 1.52, aPos[2]],
-            isCounter: true,
+            isCounter: !ev.dodged,
           })
         }
       } else if ((ev.kind === 'angler_wave' || ev.kind === 'wasp_swarm') && ev.hits) {
@@ -1921,19 +1967,27 @@ function Overlay() {
             s.hp = h.slotHp
             if (h.shieldAfter !== undefined) s.shieldHp = h.shieldAfter
             s.ult = h.ultAfter
-            if (h.poisoned) s.poisoned = true
-            s.hitAt = perfAt + 520
+            if (h.dodged) {
+              s.dodgeAt = perfAt + 420
+            } else {
+              if (h.poisoned) s.poisoned = true
+              if (h.guarded) {
+                s.guarded = ageMs < 1600
+                s.guardAt = perfAt + 420
+              }
+              s.hitAt = perfAt + 520
+            }
           }
           if (idx >= 0 && ageMs >= 520 && ageMs < 2100) {
             const aPos = actorTransform(idx, count).position
             popups.push({
               id: ev.id + '-' + h.targetId,
-              damage: h.damage,
-              statusText: ev.kind === 'angler_wave' ? '🌊 HYÖKYAALTO' : h.poisoned ? '☠ MYRKKY!' : undefined,
+              damage: h.dodged ? 0 : h.damage,
+              statusText: h.dodged ? '💨 VÄISTI!' : h.guarded ? '🛡 TORJUI!' : ev.kind === 'angler_wave' ? '🌊 HYÖKYAALTO' : h.poisoned ? '☠ MYRKKY!' : undefined,
               delay: idx * 45,
               target: s?.draft.player || s?.draft.hero?.name || 'Nyx',
               position: [aPos[0], aPos[1] + 1.48, aPos[2]],
-              isCounter: true,
+              isCounter: !h.dodged,
             })
           }
         }
@@ -1990,7 +2044,8 @@ function Overlay() {
       const st = slotState.get(slot.id)!
       const cond = { ...slot.condition, wounds: Math.max(0, st.maxHp - st.hp), fallen: st.fallen, ult: st.ult }
       const c = assembleCard(slot.draft, cond)
-      const cardWear = Math.max(1 - st.hp / Math.max(1, st.maxHp), ((maxUses - c.condition.uses) / maxUses) * 0.45)
+      const usedRatio = c.condition.infinite ? 0 : (c.condition.maxUses - c.condition.uses) / Math.max(1, c.condition.maxUses)
+      const cardWear = Math.max(1 - st.hp / Math.max(1, st.maxHp), usedRatio * 0.45)
       const landedCheer = landedCheers[slot.id] ?? -Infinity
       return {
         id: slot.id,
@@ -2018,6 +2073,7 @@ function Overlay() {
         attackAt: st.attackAt,
         hitAt: st.hitAt,
         guardAt: st.guardAt,
+        dodgeAt: st.dodgeAt,
         ultAt: st.ultAt,
         fireAt: st.fireAt,
         destroyAt: st.destroyAt,

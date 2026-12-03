@@ -695,24 +695,7 @@ bakedActors.push(
         },
       })
 
-      // Part 36: Separated arms & hands (visible air gap & composite crease from torso!)
-      addPart({
-        partId: 36,
-        k: 0.005,
-        size: 0.0056,
-        coverage: 4.6,
-        prims: [
-          // Right arm
-          limb([0.100, 0.895, 0.002], [0.122, 0.780, 0.010], 0.0165, 0.0140),
-          limb([0.122, 0.780, 0.010], [0.150, 0.748, 0.100], 0.0140, 0.0115),
-          prim(ellipsoid(0.012, 0.016, 0.010), { pos: [0.155, 0.745, 0.112] }),
-          // Left arm
-          limb([-0.100, 0.895, 0.002], [-0.124, 0.778, 0.006], 0.0165, 0.0140),
-          limb([-0.124, 0.778, 0.006], [-0.112, 0.690, 0.040], 0.0140, 0.0115),
-          prim(ellipsoid(0.011, 0.016, 0.010), { pos: [-0.110, 0.672, 0.046] }),
-        ],
-        colorFn: (_p, n) => skinTone(n),
-      })
+      // Part 36: Articulated arms & hands with fingers are baked as separate shoulder-pivoted actors (hero_arm_r / hero_arm_l)
 
       // Part 32: Delicate slender neck & smooth sculpted oval face narrower than shoulders, matching skinTone
       addPart({
@@ -889,22 +872,7 @@ bakedActors.push(
         },
       })
 
-      // Part 36: Bare slender fair arms & hands (sleeveless!)
-      addPart({
-        partId: 36,
-        k: 0.005,
-        size: 0.0054,
-        coverage: 4.6,
-        prims: [
-          limb([0.092, 0.912, 0.002], [0.120, 0.785, 0.010], 0.0165, 0.0138),
-          limb([0.120, 0.785, 0.010], [0.150, 0.748, 0.100], 0.0138, 0.0114),
-          prim(ellipsoid(0.012, 0.016, 0.010), { pos: [0.155, 0.745, 0.112] }),
-          limb([-0.092, 0.912, 0.002], [-0.122, 0.782, 0.006], 0.0165, 0.0138),
-          limb([-0.122, 0.782, 0.006], [-0.112, 0.690, 0.040], 0.0138, 0.0114),
-          prim(ellipsoid(0.011, 0.016, 0.010), { pos: [-0.110, 0.672, 0.046] }),
-        ],
-        colorFn: (_p, n) => fairSkin(n),
-      })
+      // Part 36: Articulated bare arms & hands with fingers are baked as separate actors (lilith_arm_r / lilith_arm_l)
 
       // Part 32: Fair sculpted face + dark wine-crimson goth lips
       addPart({
@@ -970,6 +938,65 @@ bakedActors.push(
     1099,
   ),
 )
+
+// Articulated shoulder-pivoted hero arms with sculpted palms, thumbs & 4 articulated fingers!
+// Mounted in InkActors at shoulderR = [0.096, 0.902, 0.002] and shoulderL = [-0.096, 0.902, 0.002]
+function buildArticulatedArm(name, side, toneFn, seed) {
+  const s = side === 'r' ? 1 : -1
+  const elbow = side === 'r' ? [0.025, -0.118, 0.010] : [-0.026, -0.118, 0.008]
+  const wrist = side === 'r' ? [0.052, -0.152, 0.096] : [-0.022, -0.194, 0.056]
+  const palm = side === 'r' ? [0.056, -0.154, 0.110] : [-0.021, -0.205, 0.068]
+  const fingers =
+    side === 'r'
+      ? [
+          // Thumb (inward & upward curl for natural grip/open hand)
+          limb([0.048, -0.146, 0.106], [0.040, -0.136, 0.126], 0.0044, 0.0032),
+          // Index, middle, ring, pinky articulated fingers
+          limb([0.052, -0.147, 0.116], [0.048, -0.149, 0.142], 0.0038, 0.0026),
+          limb([0.056, -0.152, 0.118], [0.053, -0.156, 0.146], 0.0039, 0.0026),
+          limb([0.060, -0.158, 0.116], [0.058, -0.163, 0.142], 0.0037, 0.0025),
+          limb([0.063, -0.164, 0.112], [0.062, -0.170, 0.134], 0.0034, 0.0023),
+        ]
+      : [
+          // Thumb (inward & slightly forward)
+          limb([-0.014, -0.199, 0.068], [-0.007, -0.214, 0.084], 0.0044, 0.0032),
+          // Index, middle, ring, pinky fingers reaching downward/forward gracefully
+          limb([-0.017, -0.212, 0.072], [-0.015, -0.236, 0.082], 0.0038, 0.0026),
+          limb([-0.021, -0.214, 0.070], [-0.020, -0.240, 0.079], 0.0039, 0.0026),
+          limb([-0.025, -0.213, 0.066], [-0.025, -0.237, 0.074], 0.0037, 0.0025),
+          limb([-0.028, -0.210, 0.061], [-0.029, -0.230, 0.068], 0.0034, 0.0023),
+        ]
+  return bakeActor(
+    name,
+    (addPart) => {
+      addPart({
+        partId: 36,
+        k: 0.004,
+        size: 0.0045,
+        coverage: 4.8,
+        prims: [
+          // Rounded shoulder deltoid cap
+          prim(sphere(0.0175), { pos: [0, 0, 0] }),
+          // Upper arm & slender forearm
+          limb([0, 0, 0], elbow, 0.0162, 0.0136),
+          limb(elbow, wrist, 0.0136, 0.0106),
+          // Sculpted palm
+          prim(ellipsoid(0.0115, 0.0135, 0.0135), { pos: palm, rot: [0, s * 0.15, 0] }),
+          ...fingers,
+        ],
+        colorFn: (_p, n) => toneFn(n),
+      })
+    },
+    heroLighting,
+    seed,
+  )
+}
+
+const lilithFairSkin = (n) => mix3([0.84, 0.72, 0.73], [0.99, 0.93, 0.92], clamp(0.56 + n[1] * 0.24 + n[2] * 0.14, 0, 1))
+bakedActors.push(buildArticulatedArm('hero_arm_r', 'r', skinTone, 2061))
+bakedActors.push(buildArticulatedArm('hero_arm_l', 'l', skinTone, 2062))
+bakedActors.push(buildArticulatedArm('lilith_arm_r', 'r', lilithFairSkin, 2063))
+bakedActors.push(buildArticulatedArm('lilith_arm_l', 'l', lilithFairSkin, 2064))
 
 // Modular Native-Scale RAZOR-THIN Delicate Ears & Horns (socket: [0, 1.21, -0.005])
 for (const [idx, type] of ['cat', 'fox', 'horns'].entries()) {

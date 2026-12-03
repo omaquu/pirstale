@@ -4,7 +4,6 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefOb
 import { CanvasTexture, Color, Group, MathUtils, ShaderMaterial, SRGBColorSpace, Texture, TextureLoader } from 'three'
 import { artPath } from '../cards/card'
 import { faceSize, imageWindow, landscapeWindow, portraitRectFor, portraitWindow } from '../cards/face'
-import { maxUses } from '../cards/equipment.mjs'
 import type { Card, PracticeHit } from '../cards/card'
 import { CardFlames, type CardAuraMode } from './CardFlames'
 import { CardImpact } from './CardImpact'
@@ -507,10 +506,13 @@ export const HologramCard = memo(function HologramCard({
   const [hovered, setHovered] = useState(false)
   useCursor(hovered, 'pointer', 'auto')
 
+  const usedWear = card.condition.infinite
+    ? 0
+    : (card.condition.maxUses - card.condition.uses) / Math.max(1, card.condition.maxUses)
   const effectiveWear = Math.max(
     wear,
     1 - card.condition.hp / Math.max(1, card.condition.maximum),
-    ((maxUses - card.condition.uses) / maxUses) * 0.5,
+    usedWear * 0.5,
   )
   const wearBucket = Math.round(effectiveWear * 10) / 10
   const foilMode = card.grade === 'unique' ? 3 : card.grade === 'legendary' ? 2 : card.tierId === 'epic' ? 1 : 0

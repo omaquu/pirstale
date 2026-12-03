@@ -1,19 +1,24 @@
-import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type RefObject } from 'react'
+import { lazy, Suspense, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type RefObject } from 'react'
 import { artPath, type Card } from '../cards/card'
 import { faceSize, imageWindow, landscapeWindow, paintFace, portraitRectFor, type CardStatDeltas } from '../cards/face'
 import { stockBackground } from '../cards/stock'
 import { paintWearOverlay, raggedCardClipPath, raggedCardPolygon } from '../cards/wear'
 import { paintCardBack } from '../overlay/textures'
-import { finishes, maxUses } from '../cards/equipment.mjs'
+import { finishes } from '../cards/equipment.mjs'
+
+const CurledCardCanvas = lazy(() => import('./CurledCardCanvas'))
 
 export type AttachedCardItem = {
   id: string
   label: string
   slotLabel: string
+  elementLabel: string
   image: string
   color: string
   grade: 'regular' | 'legendary' | 'unique'
   tierLabel: string
+  attack: number
+  shield: number
   summary: string
   lore?: string
 }
@@ -48,14 +53,17 @@ export function HeroCard({
   const activePreviewItem =
     hoveredStackItem ?? (hoveredSlot !== null ? slotCards[hoveredSlot] ?? null : null)
   const hoveredSlotLocked = hoveredSlot !== null && hoveredSlot > (card.maxGearSlots ?? 5)
-  const usedWear = (maxUses - card.condition.uses) / maxUses
+  const usedWear = card.condition.infinite
+    ? 0
+    : (card.condition.maxUses - card.condition.uses) / Math.max(1, card.condition.maxUses)
   const hpWear = 1 - card.condition.hp / Math.max(1, card.condition.maximum)
   const cardWear =
-    card.condition.uses >= maxUses && card.condition.hp >= card.condition.maximum
+    (card.condition.infinite || card.condition.uses >= card.condition.maxUses) && card.condition.hp >= card.condition.maximum
       ? 0
       : Math.max(0, Math.min(1, Math.max(hpWear, usedWear)))
   const wearSeed = useMemo(() => {
-    let seed = 17 + card.lore.length * 13 + card.condition.uses * 7
+    const u = Number.isFinite(card.condition.uses) ? card.condition.uses : 30
+    let seed = 17 + card.lore.length * 13 + u * 7
     for (let i = 0; i < card.name.length; i++) seed += card.name.charCodeAt(i) * (i + 5)
     return seed
   }, [card.name, card.lore.length, card.condition.uses])
@@ -132,7 +140,7 @@ export function HeroCard({
       }}
       onPointerUp={(e) => { if (e.pointerType === 'touch') rest() }}
     >
-      {/* Attached Equipment & Weapon Cards fanning realistically behind HeroCard */}
+      {/* Attached Equipment & Weapon Cards: normal full-proportion inventory cards tucked behind HeroCard, only a small edge peeks out! */}
       {attached.length > 0 && (
         <div
           className="card-stack-behind"
@@ -142,10 +150,11 @@ export function HeroCard({
             <button
               key={item.id}
               type="button"
-              className={`stack-slice${hoveredStackItem?.id === item.id ? ' active' : ''}`}
+              className={`collectible stack-slice${hoveredStackItem?.id === item.id ? ' active' : ''}`}
               data-grade={item.grade}
               style={{
                 '--slice-i': idx,
+                '--element': item.color,
                 '--slice-col': item.color,
                 '--stock': stockBackground(item.grade, 0, item.tierLabel.toLowerCase()),
               } as CSSProperties}
@@ -158,11 +167,17 @@ export function HeroCard({
               onFocus={() => setHoveredStackItem(item)}
               onBlur={() => setHoveredStackItem((cur) => (cur?.id === item.id ? null : cur))}
             >
-              <span className="stack-slice-header">{item.slotLabel}</span>
-              <span className="stack-slice-inner">
+              <span className="card-type">
+                {item.slotLabel} <span>{item.elementLabel}</span>
+              </span>
+              <strong className="item-name">{item.label}</strong>
+              <span className="item-art">
                 <img src={`${artPath}/collectibles/${item.image}.png`} alt="" draggable={false} />
               </span>
-              <span className="stack-slice-footer">{item.label}</span>
+              <span className="item-stats">
+                <span>Hyökk. +{item.attack}</span>
+                <span>Suoja +{item.shield}</span>
+              </span>
             </button>
           ))}
         </div>
@@ -210,11 +225,63 @@ export function HeroCard({
       )}
 
       <div className="hero-face-3d" data-worn={cardWear > 0.04 ? '1' : undefined} style={{ '--wear': cardWear.toFixed(3) } as CSSProperties}>
-        {cardWear > 0.04 && <span className="hero-curl-shadow" aria-hidden="true" />}
+        {cardWear > 0.04 ? (
+          <div className="hero-face worn-3d-face" data-grade={card.grade} data-worn="1">
+            <Suspense fallback={<div className="curled-3d-fallback" />}>
+              <CurledCardCanvas
+                card={card}
+                deltas={deltas}
+                cardWear={cardWear}
+                wearSeed={wearSeed}
+                showBack={showBack}
+                tiltRef={motion}
+              />
+            </Suspense>
+            {!showBack && (
+              <div className="slot-square-hotspots" aria-label="Kiinnitetyt korttipaikat">
+                {[0, 1, 2, 3, 4, 5].map((idx) => {
+                  const locked = idx > (card.maxGearSlots ?? 5)
+                  const item = slotCards[idx] ?? null
+                  const leftPct = ((328 + idx * 24) / faceSize.width) * 100
+                  const topPct = (33 / faceSize.height) * 100
+                  const wPct = (23 / faceSize.width) * 100
+                  const hPct = (23 / faceSize.height) * 100
+                  return (
+                    <button
+                      key={idx}
+                      type="button"
+                      className={`slot-hotspot${hoveredSlot === idx ? ' active' : ''}${locked ? ' locked' : ''}`}
+                      style={{ left: `${leftPct}%`, top: `${topPct}%`, width: `${wPct}%`, height: `${hPct}%` }}
+                      aria-label={
+                        item
+                          ? `${item.slotLabel}: ${item.label}`
+                          : locked
+                            ? 'Lukittu paikka'
+                            : idx === 0
+                              ? 'Tyhjä asepaikka'
+                              : `Tyhjä varustepaikka ${idx}`
+                      }
+                      onPointerEnter={() => {
+                        setHoveredStackItem(null)
+                        setHoveredSlot(idx)
+                      }}
+                      onPointerLeave={() => setHoveredSlot((cur) => (cur === idx ? null : cur))}
+                      onFocus={() => {
+                        setHoveredStackItem(null)
+                        setHoveredSlot(idx)
+                      }}
+                      onBlur={() => setHoveredSlot((cur) => (cur === idx ? null : cur))}
+                    />
+                  )
+                })}
+              </div>
+            )}
+            {fusion > 0 && <span key={fusion} className="fusion-burst" aria-hidden="true" />}
+          </div>
+        ) : (
         <div
           className={`hero-face${showBack ? ' showing-back' : ''}`}
           data-grade={card.grade}
-          data-worn={cardWear > 0.04 ? '1' : undefined}
           style={
             {
               '--element': finishes[card.grade].color,
@@ -275,15 +342,14 @@ export function HeroCard({
             </>
           )}
           {card.grade === 'legendary' && !showBack && <span className="legendary-gold-sheen" aria-hidden="true" />}
-          {cardWear > 0.04 && <span className="wear-curl-overlay" aria-hidden="true" />}
-          {cardWear > 0.04 && <span className="wear-glint" aria-hidden="true" />}
           <div className="readable-card"><h2>{card.name}</h2><p>{finishes[card.grade].label} · {card.stats.role} · {card.element.label}</p>
-            <p>{card.condition.hp}/{card.condition.maximum} HP · {card.condition.uses} käyttöä</p>
-            <p>Hyökkäys {card.stats.attack}, suoja {card.stats.shield}, nopeus {card.stats.speed}, kriittinen {card.stats.critical} %, parannus {card.stats.heal}.</p>
-            <p>Ultimate: {card.ultimateName} · {card.ultimateSummary}.{card.stats.synergy ? ' ' + card.stats.synergy : ''}</p>
+            <p>{card.condition.hp}/{card.condition.maximum} HP · {card.condition.infinite ? 'Ikuinen' : `${card.condition.uses}/${card.condition.maxUses} käyttöä`}</p>
+            <p>Hyökkäys {card.stats.attack}, suoja {card.stats.shield}, nopeus {card.stats.speed}, kriittinen {card.stats.critical} %, väistö {card.stats.dodge} %, parannus {card.stats.heal}.</p>
+            {card.hasUltimate && <p>Ultimate: {card.ultimateName} · {card.ultimateSummary}.</p>}
             <p>{card.lore}</p></div>
           {fusion > 0 && <span key={fusion} className="fusion-burst" aria-hidden="true" />}
         </div>
+        )}
         <button
           type="button"
           className="card-flip-btn"

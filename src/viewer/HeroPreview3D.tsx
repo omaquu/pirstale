@@ -1,9 +1,12 @@
 import { OrthographicCamera } from '@react-three/drei'
 import { Canvas, useThree } from '@react-three/fiber'
-import { Component, Suspense, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react'
+import { Component, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import type { OrthographicCamera as Camera } from 'three'
 import type { Draft } from '../cards/card'
+import { cardStats } from '../cards/equipment.mjs'
+import { attackEffectFor, skillLabelFor, type PatchFxSpec } from '../cards/skillEffects'
 import { InkActors, type ActorSlot } from '../overlay/InkActors'
+import { SplatFxList } from '../overlay/SplatFx'
 
 class PreviewBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false }
@@ -22,34 +25,37 @@ function PreviewCamera() {
   const camera = useRef<Camera>(null)
   const { width, height } = useThree((state) => state.size)
   useLayoutEffect(() => {
-    camera.current?.lookAt(0, 0.64, 0)
+    camera.current?.lookAt(0.06, 0.58, 0)
   }, [])
   return (
     <OrthographicCamera
       ref={camera}
       makeDefault
-      position={[0, 1.05, 4.6]}
-      zoom={Math.min(width / 1.95, height / 1.62)}
+      position={[0.06, 1.04, 4.9]}
+      zoom={Math.min(width / 2.75, height / 1.72)}
       near={0.1}
       far={25}
     />
   )
 }
 
-function MiniPlinth() {
+function MiniPlinth({ x = 0, color = '#4bf7c8' }: { x?: number; color?: string }) {
   return (
-    <group position={[0, -0.02, 0]}>
+    <group position={[x, -0.02, 0]}>
       <mesh position-y={-0.05}>
-        <cylinderGeometry args={[0.50, 0.58, 0.11, 18]} />
-        <meshStandardMaterial color="#1f2838" metalness={0.45} roughness={0.5} />
+        <cylinderGeometry args={[0.46, 0.54, 0.11, 18]} />
+        <meshStandardMaterial color="#1f2838" metalness={0.35} roughness={0.6} />
       </mesh>
       <mesh position-y={0.012} rotation-x={-Math.PI / 2}>
-        <ringGeometry args={[0.41, 0.46, 18]} />
-        <meshBasicMaterial color="#4bf7c8" toneMapped={false} />
+        <ringGeometry args={[0.37, 0.42, 18]} />
+        <meshBasicMaterial color={color} toneMapped={false} />
       </mesh>
     </group>
   )
 }
+
+const HERO_POS: [number, number, number] = [-0.62, 0.02, 0]
+const DUMMY_POS: [number, number, number] = [0.74, 0.04, 0]
 
 export default function HeroPreview3D({
   draft,
@@ -60,20 +66,78 @@ export default function HeroPreview3D({
   label: string
   previewing?: string
 }) {
-  const [yaw, setYaw] = useState(0.24)
-  const [userTurned, setUserTurned] = useState(false)
+  const [yaw, setYaw] = useState(0.92)
+  const [attackAt, setAttackAt] = useState(-Infinity)
+  const [dummyHitAt, setDummyHitAt] = useState(-Infinity)
+  const [fxList, setFxList] = useState<PatchFxSpec[]>([])
   const drag = useRef<{ active: boolean; id: number; x: number; startYaw: number }>({
     active: false,
     id: -1,
     x: 0,
-    startYaw: 0.24,
+    startYaw: 0.92,
   })
   const reducedMotion = useMemo(() => matchMedia('(prefers-reduced-motion: reduce)').matches, [])
+  const stats = useMemo(() => cardStats(draft), [draft])
+  const skillLabel = useMemo(() => skillLabelFor(draft.weapon, stats.element, false, draft.hero?.name), [draft.weapon, stats.element, draft.hero?.name])
+
+  // Automatically demonstrate the hero's weapon strike against the Harjoitusvartija right next to them!
+  useEffect(() => {
+    if (reducedMotion) return
+    const timers: number[] = []
+    const triggerStrike = () => {
+      const now = performance.now()
+      const atkFx = attackEffectFor(draft.weapon, stats.element)
+      setAttackAt(now)
+      const hitDelay = atkFx.travel ? 760 : 620
+      const fxId = `prev-fx-${now}`
+      timers.push(
+        window.setTimeout(() => {
+          setFxList([
+            atkFx.travel
+              ? {
+                  id: fxId,
+                  effect: atkFx.effect,
+                  palette: atkFx.palette,
+                  size: 'small',
+                  from: [HERO_POS[0] + 0.16, 0.76, 0.08],
+                  to: [DUMMY_POS[0] - 0.12, 0.62, 0.04],
+                  travelDuration: 0.56,
+                  loop: true,
+                }
+              : {
+                  id: fxId,
+                  effect: atkFx.effect,
+                  palette: atkFx.palette,
+                  size: 'small',
+                  position: [DUMMY_POS[0] - 0.14, 0.62, 0.12],
+                  loop: false,
+                },
+          ])
+        }, 420),
+      )
+      timers.push(
+        window.setTimeout(() => {
+          setDummyHitAt(performance.now())
+        }, hitDelay),
+      )
+      timers.push(
+        window.setTimeout(() => {
+          setFxList((cur) => cur.filter((x) => x.id !== fxId))
+        }, hitDelay + 620),
+      )
+    }
+    const first = window.setTimeout(triggerStrike, 550)
+    const loop = window.setInterval(triggerStrike, 2900)
+    return () => {
+      clearTimeout(first)
+      clearInterval(loop)
+      timers.forEach(clearTimeout)
+    }
+  }, [draft.weapon, stats.element, reducedMotion])
 
   function onPointerDown(e: PointerEvent<HTMLDivElement>) {
     drag.current = { active: true, id: e.pointerId, x: e.clientX, startYaw: yaw }
     e.currentTarget.setPointerCapture(e.pointerId)
-    setUserTurned(true)
   }
 
   function onPointerMove(e: PointerEvent<HTMLDivElement>) {
@@ -90,8 +154,7 @@ export default function HeroPreview3D({
   }
 
   function onDoubleClick() {
-    setYaw(0.24)
-    setUserTurned(false)
+    setYaw(0.92)
   }
 
   const actorSlots = useMemo<ActorSlot[]>(
@@ -99,14 +162,25 @@ export default function HeroPreview3D({
       {
         id: 'workshop-preview',
         draft,
-        position: [0, 0.02, 0],
+        position: HERO_POS,
         yaw,
         pitch: 0,
-        scale: 1.0,
-        spin: !userTurned,
+        scale: 0.96,
+        spin: false,
+        attackAt,
       },
     ],
-    [draft, yaw, userTurned],
+    [draft, yaw, attackAt],
+  )
+
+  const dummySpec = useMemo(
+    () => ({
+      position: DUMMY_POS,
+      yaw: -1.12,
+      scale: 0.34,
+      hitAt: dummyHitAt,
+    }),
+    [dummyHitAt],
   )
 
   return (
@@ -120,6 +194,7 @@ export default function HeroPreview3D({
       title="Vedä sivuttain pyörittääksesi hahmoa 360° · tuplaklikkaa palauttaaksesi"
     >
       <div className="hero-3d-name">{label}</div>
+      <div className="hero-3d-skill-tag">{skillLabel}</div>
       <PreviewBoundary>
         <Canvas
           dpr={[1, 1.25]}
@@ -134,19 +209,22 @@ export default function HeroPreview3D({
           <directionalLight position={[2, 4, 5]} intensity={3.2} color="#ffffff" />
           <directionalLight position={[-3, 2, 3]} intensity={1.7} color="#eee4ff" />
           <directionalLight position={[0, 3, -4]} intensity={1.9} color="#cdb8ff" />
-          <MiniPlinth />
+          <MiniPlinth x={HERO_POS[0]} color="#4bf7c8" />
+          <MiniPlinth x={DUMMY_POS[0]} color="#f27b8e" />
           <Suspense fallback={null}>
             <InkActors
               actors={actorSlots}
+              practiceDummy={dummySpec}
               showBoss={false}
               pixelRows={520}
               reducedMotion={reducedMotion}
             />
+            <SplatFxList effects={fxList} reducedMotion={reducedMotion} />
           </Suspense>
         </Canvas>
       </PreviewBoundary>
       <span className="hero-3d-caption">
-        {previewing ? `Esikatselu: ${previewing}` : 'Vedä sivuttain pyörittääksesi 360°'}
+        {previewing ? `Esikatselu: ${previewing}` : 'Harjoitusvartija · Vedä sivuttain pyörittääksesi 360°'}
       </span>
     </div>
   )

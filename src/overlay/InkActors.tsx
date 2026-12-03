@@ -77,9 +77,17 @@ export type ActorSlot = {
   attackAt?: number
   hurtAt?: number
   guardAt?: number
+  dodgeAt?: number
   ultAt?: number
   cheerAt?: number
   lootWon?: 'equipment' | 'hero' | null
+}
+
+export type PracticeDummySpec = {
+  position: [number, number, number]
+  yaw?: number
+  scale?: number
+  hitAt?: number
 }
 
 const HERO_HAIR_COLORS: Record<string, string> = {
@@ -933,8 +941,10 @@ const sockets = {
   wingR: [0.042, 0.86, -0.056],
   body: [0, 0.82, 0],
   tail: [0, 0.62, -0.068],
-  hand: [0.155, 0.745, 0.118],
-  offhand: [-0.145, 0.755, 0.112],
+  shoulderR: [0.096, 0.902, 0.002],
+  shoulderL: [-0.096, 0.902, 0.002],
+  handLocal: [0.056, -0.154, 0.114],
+  offhandLocal: [-0.024, -0.194, 0.072],
   eyes: [0, 1.095, 0.068],
 } as const
 
@@ -957,6 +967,8 @@ function PlayerSplatActor({
   const wingL = useRef<Group>(null)
   const wingR = useRef<Group>(null)
   const tailRef = useRef<Group>(null)
+  const armRRef = useRef<Group>(null)
+  const armLRef = useRef<Group>(null)
   const hand = useRef<Group>(null)
   const hurtRef = useRef(0)
   const deadRef = useRef(0)
@@ -969,43 +981,115 @@ function PlayerSplatActor({
   const hairColor = hairColorFor(slot.draft.hero?.name)
   const wings = slot.draft.parts.wings
   const eyePart = slot.draft.parts.glasses === 'visor' ? 'visor' : slot.draft.parts.glasses ? 'glasses' : null
+  const weapon = slot.draft.weapon
 
   useFrame(({ clock }) => {
-    if (!root.current || !hand.current) return
+    if (!root.current || !hand.current || !armRRef.current || !armLRef.current) return
     const t = clock.elapsedTime + index * 1.17
     const now = performance.now()
     const attackAge = slot.attackAt ? (now - slot.attackAt) / 1000 : 99
     const ultAge = slot.ultAt ? (now - slot.ultAt) / 1000 : 99
     const hurtAge = slot.hurtAt ? (now - slot.hurtAt) / 1000 : 99
     const guardAge = slot.guardAt ? (now - slot.guardAt) / 1000 : 99
+    const dodgeAge = slot.dodgeAt ? (now - slot.dodgeAt) / 1000 : 99
     const cheerAge = slot.cheerAt ? (now - slot.cheerAt) / 1000 : 99
 
-    // Slow dramatic wind-up (0..0.58s) -> fast snappy strike (0.58..0.82s) -> smooth follow-through (0.82..1.55s)!
+    // Weapon-tailored 3D articulated attack choreography (wind-up -> fast strike -> follow-through)
     let heroWindPitch = 0
+    let heroWindYaw = 0
     let heroLungeZ = 0
-    let heroArmSwing = 0
+    let armRPitch = 0
+    let armRYaw = 0
+    let armRRoll = 0
+    let armLPitch = 0
+    let armLYaw = 0
+    let armLRoll = 0
+    let weaponWristPitch = 0
+
     if (attackAge >= 0 && attackAge < 1.55) {
-      if (attackAge < 0.58) {
-        const u = attackAge / 0.58
-        const ease = 1 - (1 - u) ** 2
-        heroWindPitch = -0.14 * ease
-        heroLungeZ = 0.09 * ease
-        heroArmSwing = -1.18 * ease
-      } else if (attackAge < 0.82) {
-        const u = (attackAge - 0.58) / 0.24
+      let wind = 0
+      let strike = 0
+      if (attackAge < 0.56) {
+        const u = attackAge / 0.56
+        wind = 1 - (1 - u) ** 2
+      } else if (attackAge < 0.80) {
+        const u = (attackAge - 0.56) / 0.24
         const snap = u * u
-        heroWindPitch = -0.14 + 0.34 * snap
-        heroLungeZ = 0.09 - 0.26 * snap
-        heroArmSwing = -1.18 + 1.58 * snap
+        wind = 1 - snap
+        strike = snap
       } else {
-        const u = (attackAge - 0.82) / 0.73
+        const u = (attackAge - 0.80) / 0.75
         const ease = 1 - (1 - u) ** 2
-        heroWindPitch = 0.20 * (1 - ease)
-        heroLungeZ = -0.17 * (1 - ease)
-        heroArmSwing = 0.40 * (1 - ease)
+        strike = 1 - ease
+      }
+
+      if (!weapon) {
+        // Unarmed basic melee jab + cross punch!
+        heroWindPitch = -0.10 * wind + 0.24 * strike
+        heroWindYaw = -0.34 * wind + 0.42 * strike
+        heroLungeZ = 0.08 * wind - 0.28 * strike
+        armRPitch = -0.55 * wind - 1.38 * strike
+        armRYaw = -0.25 * wind + 0.28 * strike
+        armLPitch = -0.78 * wind - 0.35 * strike
+        armLYaw = 0.35 * wind - 0.15 * strike
+      } else if (weapon === 'bow') {
+        // Archer: left arm extends bow straight forward, right arm draws string to cheek -> snap release!
+        heroWindYaw = -0.45 * wind - 0.18 * strike
+        heroLungeZ = 0.05 * wind - 0.08 * strike
+        armRPitch = -1.25 * wind - 0.65 * strike
+        armRYaw = -0.42 * wind + 0.22 * strike
+        armLPitch = -1.15 * (wind + strike * 0.65)
+        armLYaw = 0.40 * (wind + strike * 0.5)
+      } else if (weapon === 'wand' || weapon === 'relic') {
+        // Caster / Healer: staff lifted high channeling -> forceful forward spell cast!
+        heroWindPitch = -0.14 * wind + 0.16 * strike
+        heroLungeZ = 0.06 * wind - 0.16 * strike
+        armRPitch = -1.55 * wind - 0.85 * strike
+        armRRoll = 0.22 * wind - 0.15 * strike
+        armLPitch = -0.95 * wind - 0.50 * strike
+        armLRoll = -0.28 * wind
+        weaponWristPitch = -0.35 * wind + 0.45 * strike
+      } else {
+        // Blade / Trident / Tank Sword: dramatic overhead cleave & diagonal slash!
+        heroWindPitch = -0.16 * wind + 0.28 * strike
+        heroWindYaw = -0.30 * wind + 0.45 * strike
+        heroLungeZ = 0.10 * wind - 0.26 * strike
+        armRPitch = -1.72 * wind + 0.65 * strike
+        armRYaw = -0.22 * wind + 0.48 * strike
+        armRRoll = 0.30 * wind - 0.24 * strike
+        armLPitch = weapon === 'shield' ? -0.95 * (wind + strike * 0.7) : -0.42 * wind + 0.25 * strike
+        armLYaw = weapon === 'shield' ? 0.52 * (wind + strike * 0.7) : 0
+        weaponWristPitch = -0.42 * wind + 0.55 * strike
       }
     }
+
+    // Crisp defensive BLOCK stance (left arm/shield raised across torso + slight crouch & lean back)
     const guardBrace = guardAge >= 0 && guardAge < 1.35 ? Math.sin((guardAge / 1.35) * Math.PI) : 0
+    if (guardBrace > 0.01) {
+      armLPitch += -1.22 * guardBrace
+      armLYaw += 0.68 * guardBrace
+      armLRoll += -0.24 * guardBrace
+      armRPitch += -0.62 * guardBrace
+      armRYaw += -0.35 * guardBrace
+    }
+
+    // Lightning-fast agile DODGE / EVADE sidestep + torso twist!
+    let dodgeX = 0
+    let dodgeY = 0
+    let dodgeRoll = 0
+    let dodgeYaw = 0
+    if (dodgeAge >= 0 && dodgeAge < 0.92) {
+      const u = dodgeAge / 0.92
+      const arc = Math.sin(u * Math.PI)
+      const dir = index % 2 === 0 ? 1 : -1
+      dodgeX = dir * 0.36 * arc
+      dodgeY = 0.11 * Math.sin(u * Math.PI)
+      dodgeRoll = -dir * 0.32 * arc
+      dodgeYaw = dir * 0.55 * arc
+      armLPitch -= 0.45 * arc
+      armRPitch -= 0.45 * arc
+    }
+
     const dancing = Boolean(slot.lootWon) && !slot.fallen
     const cheering = dancing || (ultAge >= 0 && ultAge < 2.0) || (cheerAge >= 0 && cheerAge < 2.4)
     const danceStyle = index % 4
@@ -1032,79 +1116,97 @@ function PlayerSplatActor({
     root.current.rotation.order = 'YXZ'
 
     if (slot.fallen) {
-      // Gravity-accelerated ragdoll drop with subtle bounce on hitting the tabletop
       const grav = fp < 0.76 ? (fp / 0.76) ** 2 : 1 - Math.sin(((fp - 0.76) / 0.24) * Math.PI) * 0.08
       root.current.scale.setScalar(s)
       root.current.position.set(bx + 0.04 * grav, by + 0.12 * grav, bz - 0.10 * grav)
       root.current.rotation.set(-1.52 * grav, baseYaw, 0.22 * grav)
-      hand.current.rotation.set(0.42 * grav, 0, 0.68 * grav)
+      armRRef.current.rotation.set(-0.35 * grav, 0, 0.55 * grav)
+      armLRef.current.rotation.set(-0.28 * grav, 0, -0.52 * grav)
+      hand.current.rotation.set(0.35 * grav, 0, 0)
     } else if (slot.knockedDown) {
-      // Knocked flat BACKWARD onto her back on the arena floor by Boss Hand Slam!
       root.current.scale.setScalar(s)
       root.current.position.set(bx, by + 0.11, bz - 0.06)
       root.current.rotation.set(-1.42, baseYaw, 0.18)
-      hand.current.rotation.set(0.28, 0, 0.42)
+      armRRef.current.rotation.set(-0.25, 0, 0.42)
+      armLRef.current.rotation.set(-0.22, 0, -0.38)
+      hand.current.rotation.set(0.24, 0, 0)
     } else if (slot.frozen) {
-      // Frozen solid: rigid pose + icy shader tint
       root.current.scale.setScalar(s)
       root.current.position.set(bx, by, bz)
       root.current.rotation.set(basePitch, baseYaw, 0)
-      hand.current.rotation.set(-0.25, 0, 0)
+      armRRef.current.rotation.set(-0.18, 0, 0)
+      armLRef.current.rotation.set(-0.15, 0, 0)
+      hand.current.rotation.set(0, 0, 0)
     } else if (!reducedMotion) {
       const chargeRaise = slot.charging ? 0.85 + Math.sin(t * 14) * 0.08 : 0
       const stunWobble = slot.stunned ? Math.sin(t * 7.5) * 0.11 : 0
       const webSlow = slot.webbed ? 0.55 : 1.0
+      const idleBreathArm = Math.sin(t * 2.1 * webSlow) * 0.045
       // 4 distinct celebratory victory dance choreographies when a hero wins a loot pack from the Treasure Chest!
       let danceX = 0
       let danceY = 0
       let danceYaw = 0
       let danceRoll = 0
-      let danceArm = 0
+      let danceArmR = 0
+      let danceArmL = 0
       if (dancing) {
         if (danceStyle === 0) {
-          // Style 0: Happy hip-sway + double-bounce + arm wave
           danceX = Math.sin(t * 5.2) * 0.08
           danceY = Math.abs(Math.sin(t * 5.2)) * 0.14
           danceRoll = Math.sin(t * 5.2) * 0.16
-          danceArm = -0.75 + Math.sin(t * 10.4) * 0.45
+          danceArmR = -0.95 + Math.sin(t * 10.4) * 0.55
+          danceArmL = -0.95 - Math.sin(t * 10.4) * 0.55
         } else if (danceStyle === 1) {
-          // Style 1: Joyful spin-twirl + hop!
           danceYaw = t * 3.8
           danceY = Math.abs(Math.sin(t * 6.4)) * 0.19
           danceRoll = Math.sin(t * 3.2) * 0.10
-          danceArm = -0.95 + Math.cos(t * 6.4) * 0.30
+          danceArmR = -1.25 + Math.cos(t * 6.4) * 0.35
+          danceArmL = -1.25 + Math.sin(t * 6.4) * 0.35
         } else if (danceStyle === 2) {
-          // Style 2: Rhythmic side-step groove + shoulder bob!
           danceX = Math.sin(t * 4.4) * 0.14
           danceY = Math.abs(Math.sin(t * 8.8)) * 0.09
           danceYaw = Math.cos(t * 4.4) * 0.36
           danceRoll = Math.sin(t * 4.4) * 0.14
-          danceArm = -0.55 + Math.sin(t * 8.8) * 0.55
+          danceArmR = -0.65 + Math.sin(t * 8.8) * 0.65
+          danceArmL = -0.65 - Math.sin(t * 8.8) * 0.65
         } else {
-          // Style 3: Celebratory fist-pump double-jump!
           const hop = Math.max(0, Math.sin(t * 7.2))
           danceY = hop * hop * 0.24
           danceRoll = Math.sin(t * 3.6) * 0.12
           danceYaw = Math.sin(t * 3.6) * 0.24
-          danceArm = -1.25 * hop - 0.35
+          danceArmR = -1.45 * hop - 0.35
+          danceArmL = -1.35 * hop - 0.30
         }
       }
+      const cheerArm = cheering && !dancing ? -0.78 : 0
       root.current.scale.set(s * keyed.sx, s * keyed.sy, s * keyed.sx)
       root.current.position.set(
-        bx + danceX + (hurtAge < 0.45 ? Math.sin(hurtAge * 42) * 0.05 : 0),
-        by + danceY + 0.012 * Math.sin(t * 2.1 * webSlow) - keyed.y * 0.003 + (slot.charging ? 0.025 : 0),
-        bz - keyed.x * 0.006 + heroLungeZ - guardBrace * 0.18,
+        bx + danceX + dodgeX + (hurtAge < 0.45 ? Math.sin(hurtAge * 42) * 0.05 : 0),
+        by + danceY + dodgeY + 0.012 * Math.sin(t * 2.1 * webSlow) - keyed.y * 0.003 + (slot.charging ? 0.025 : 0) - guardBrace * 0.04,
+        bz - keyed.x * 0.006 + heroLungeZ - guardBrace * 0.14,
       )
       root.current.rotation.set(
-        basePitch + heroWindPitch + guardBrace * 0.14,
-        slot.spin ? baseYaw + Math.sin(t * 0.7) * 0.42 : baseYaw + danceYaw,
-        0.010 * Math.sin(t * 1.6) + (keyed.r * Math.PI) / 180 + stunWobble + danceRoll,
+        basePitch + heroWindPitch + guardBrace * 0.12,
+        (slot.spin ? baseYaw + Math.sin(t * 0.7) * 0.42 : baseYaw) + danceYaw + heroWindYaw + dodgeYaw,
+        0.010 * Math.sin(t * 1.6) + (keyed.r * Math.PI) / 180 + stunWobble + danceRoll + dodgeRoll,
       )
-      hand.current.rotation.set(-0.28 + heroArmSwing + danceArm - (cheering && !dancing ? 0.52 : 0) - chargeRaise - guardBrace * 0.45, 0, 0)
+      armRRef.current.rotation.set(
+        idleBreathArm + armRPitch + danceArmR + cheerArm - chargeRaise,
+        armRYaw,
+        armRRoll + (dancing ? 0.24 : 0),
+      )
+      armLRef.current.rotation.set(
+        -idleBreathArm + armLPitch + danceArmL + cheerArm * 0.85 - chargeRaise * 0.65 - (weapon === 'shield' ? 0.35 : 0),
+        armLYaw + (weapon === 'shield' ? 0.28 : 0),
+        armLRoll - (dancing ? 0.24 : 0),
+      )
+      hand.current.rotation.set(weaponWristPitch, 0, 0)
     } else {
       root.current.scale.setScalar(s)
       root.current.position.set(bx, by, bz)
       root.current.rotation.set(basePitch, baseYaw, 0)
+      armRRef.current.rotation.set(0, 0, 0)
+      armLRef.current.rotation.set(0, 0, 0)
       hand.current.rotation.set(0, 0, 0)
     }
 
@@ -1183,12 +1285,64 @@ function PlayerSplatActor({
       <group position={sockets.body}>{part(slot.draft.parts.clothing)}</group>
       <group ref={tailRef} position={sockets.tail}>{part(slot.draft.parts.tail)}</group>
       <group position={sockets.eyes}>{part(eyePart)}</group>
-      {/* Tankki with Riimukilpi ALWAYS wields a knight arming sword in main hand + Riimukilpi shield on off-hand! */}
-      <group ref={hand} position={sockets.hand}>
-        {part(isTankShield ? 'tank_sword' : slot.draft.weapon)}
+      {/* Articulated Right Arm + Sculpted Hand with Fingers + Main-Hand Weapon */}
+      <group ref={armRRef} position={sockets.shoulderR}>
+        {part(isLilith ? 'lilith_arm_r' : 'hero_arm_r')}
+        <group ref={hand} position={sockets.handLocal}>
+          {part(isTankShield ? 'tank_sword' : slot.draft.weapon)}
+        </group>
       </group>
-      {isTankShield && <group position={sockets.offhand}>{part('shield')}</group>}
+      {/* Articulated Left Arm + Sculpted Hand with Fingers + Off-Hand Riimukilpi Shield */}
+      <group ref={armLRef} position={sockets.shoulderL}>
+        {part(isLilith ? 'lilith_arm_l' : 'hero_arm_l')}
+        {isTankShield && <group position={sockets.offhandLocal}>{part('shield')}</group>}
+      </group>
       {slot.stunned && !slot.fallen && <StunStars idPass={idPass} pixelRows={pixelRows} />}
+    </group>
+  )
+}
+
+function PracticeDummyActor({
+  spec,
+  data,
+  idPass,
+  pixelRows,
+  reducedMotion,
+}: {
+  spec: PracticeDummySpec
+  data: ArrayBuffer
+  idPass: { value: number }
+  pixelRows: { value: number }
+  reducedMotion: boolean
+}) {
+  const grp = useRef<Group>(null)
+  const hitRecoil = useRef(0)
+  const [px, py, pz] = spec.position
+  const yaw = spec.yaw ?? -1.1
+  const sc = spec.scale ?? 0.34
+
+  useFrame(({ clock }) => {
+    if (!grp.current) return
+    const age = spec.hitAt ? (performance.now() - spec.hitAt) / 1000 : 99
+    const hit = age >= 0 && age < 0.55 ? Math.exp(-age * 7.0) : 0
+    hitRecoil.current = hit
+    const idle = reducedMotion ? 0 : Math.sin(clock.elapsedTime * 2.1) * 0.025
+    grp.current.position.set(px + hit * 0.10, py + idle, pz)
+    grp.current.rotation.set(0, yaw, -hit * 0.22)
+  })
+
+  return (
+    <group ref={grp} position={spec.position} rotation-y={yaw} scale={sc}>
+      <Splat part="warden" data={data} idPass={idPass} pixelRows={pixelRows} strike={hitRecoil} liveColor="#4bf7c8" />
+      <group position={[-0.52, 1.58, -0.44]}>
+        <Splat part="warden_arm_l" data={data} idPass={idPass} pixelRows={pixelRows} strike={hitRecoil} liveColor="#4bf7c8" />
+      </group>
+      <group position={[0.52, 1.58, -0.44]}>
+        <Splat part="warden_arm_r" data={data} idPass={idPass} pixelRows={pixelRows} strike={hitRecoil} liveColor="#4bf7c8" />
+      </group>
+      <group position={[0, 1.66, 0.26]}>
+        <Splat part="warden_jaw" data={data} idPass={idPass} pixelRows={pixelRows} strike={hitRecoil} liveColor="#4bf7c8" />
+      </group>
     </group>
   )
 }
@@ -1211,6 +1365,7 @@ function SplatStage({
   bossEmberNovaAt = -Infinity,
   bossShatterAt,
   chestOpenAt = -Infinity,
+  practiceDummy,
   showBoss,
   reducedMotion,
   idPass,
@@ -1233,6 +1388,7 @@ function SplatStage({
   bossEmberNovaAt?: number
   bossShatterAt: number
   chestOpenAt?: number
+  practiceDummy?: PracticeDummySpec
   showBoss: boolean
   reducedMotion: boolean
   idPass: { value: number }
@@ -1725,6 +1881,15 @@ function SplatStage({
           reducedMotion={reducedMotion}
         />
       ))}
+      {practiceDummy && (
+        <PracticeDummyActor
+          spec={practiceDummy}
+          data={data}
+          idPass={idPass}
+          pixelRows={pixelRows}
+          reducedMotion={reducedMotion}
+        />
+      )}
       {showBoss && (
         <>
           <group position={BOSS_POS} rotation-y={BOSS_YAW} scale={bossScale}>
@@ -1897,6 +2062,7 @@ export function InkActors({
   bossEmberNovaAt = -Infinity,
   bossShatterAt = -Infinity,
   chestOpenAt = -Infinity,
+  practiceDummy,
   showBoss = true,
   pixelRows = 540,
   reducedMotion,
@@ -1918,6 +2084,7 @@ export function InkActors({
   bossEmberNovaAt?: number
   bossShatterAt?: number
   chestOpenAt?: number
+  practiceDummy?: PracticeDummySpec
   showBoss?: boolean
   pixelRows?: number
   reducedMotion: boolean
@@ -2079,6 +2246,7 @@ export function InkActors({
           bossEmberNovaAt={bossEmberNovaAt}
           bossShatterAt={bossShatterAt}
           chestOpenAt={chestOpenAt}
+          practiceDummy={practiceDummy}
           showBoss={showBoss}
           reducedMotion={reducedMotion}
           idPass={idPass}

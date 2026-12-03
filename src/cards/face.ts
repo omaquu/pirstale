@@ -234,20 +234,16 @@ export function paintFace(
       ctx.fillStyle = '#dfd0e4'
       ctx.fillText(' · ' + ultDesc, 33 + ultW, 546, Math.max(80, 446 - ultW))
     }
-  } else {
-    ctx.font = 'italic 15px Georgia'
-    ctx.textAlign = 'left'
-    ctx.fillStyle = '#a896bc'
-    ctx.fillText('✦ Ei Ultimatea (vain Epic+ hahmoilla)', 33, 546, 446)
   }
+  const synY = card.hasUltimate && card.ultimateName ? 568 : 552
   if (card.stats.synergy) {
     ctx.font = 'italic bold 14.5px Georgia'
     ctx.fillStyle = '#bde5c2'
-    ctx.fillText('◆ ' + card.stats.synergy, 33, 568, 446)
+    ctx.fillText('◆ ' + card.stats.synergy, 33, synY, 446)
   } else {
     ctx.font = 'italic 13.5px Georgia'
     ctx.fillStyle = '#b9a6c4'
-    ctx.fillText('◆ Tarina vihjaa luontaisen roolin — löydä sopiva ase bonukseen', 33, 568, 446)
+    ctx.fillText('◆ Tarina vihjaa luontaisen roolin — löydä sopiva ase bonukseen', 33, synY, 446)
   }
   ctx.restore()
 
@@ -271,7 +267,14 @@ export function paintFace(
     } else line = candidate
   }
   if (line) text(line, 33, y, loreFont, '#eee2db', 'left')
-  const wear = card.condition.hp === 0 ? 'KAATUNUT' : card.condition.uses === 0 ? 'HAJONNUT' : 'KESTO ' + card.condition.uses + '/' + maxUses
+  const wear =
+    card.condition.hp === 0
+      ? 'KAATUNUT'
+      : card.condition.infinite
+        ? 'KESTO ∞'
+        : card.condition.uses === 0
+          ? 'HAJONNUT'
+          : 'KESTO ' + card.condition.uses + '/' + card.condition.maxUses
   text(wear, 33, 686, 'bold 18px sans-serif', finish.color)
   if (card.player) {
     ctx.textAlign = 'right'

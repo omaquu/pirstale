@@ -1,31 +1,31 @@
 import { starterHero, heroBonuses, roleSynergyBonus } from './heroes.mjs'
 export const equipment = {
   wings: [
-    { id: 'bat', label: 'Lepakonsiivet', image: 'wings', element: 'shadow', attack: 4, shield: 1,
+    { id: 'bat', label: 'Lepakonsiivet', image: 'wings', element: 'shadow', attack: 4, shield: 1, dodge: 4,
       lore: '”Yön kerhon siivet eivät kanna kohti aurinkoa, vaan suoraan varjojen ytimeen.”' },
-    { id: 'angel', label: 'Enkelinsiivet', image: 'angel-wings', element: 'ice', attack: 1, shield: 5, doubleAttack: 14, rarityFind: 14,
+    { id: 'angel', label: 'Enkelinsiivet', image: 'angel-wings', element: 'ice', attack: 1, shield: 5, doubleAttack: 14, rarityFind: 14, dodge: 5,
       lore: '”Jokainen höyhen muistaa lupauksen, joka vannottiin ennen tornien sortumista.”' },
   ],
   clothing: [
-    { id: 'hoodie', label: 'Huppari', image: 'clothing', element: 'shadow', attack: 3, shield: 4, doubleAttack: 8,
+    { id: 'hoodie', label: 'Huppari', image: 'clothing', element: 'shadow', attack: 3, shield: 4, doubleAttack: 8, dodge: 4,
       lore: '”Hopealangoilla ommellut riimut kätkevät kantajansa katseilta — mutta eivät kohtalolta.”' },
     { id: 'armor', label: 'Haarniska', image: 'armor', element: 'gold', attack: 1, shield: 7, shieldGrant: 16,
       lore: '”Valkyyrioiden teräs ei koskaan ruostu; se vain kerää taistelujen arpia kuin mitaleita.”' },
   ],
   ears: [
-    { id: 'cat', label: 'Kissankorvat', image: 'ears', element: 'shadow', attack: 4, shield: 1,
+    { id: 'cat', label: 'Kissankorvat', image: 'ears', element: 'shadow', attack: 4, shield: 1, dodge: 6,
       lore: '”Kuuvalossa niistä kuuluu kuiskaus, joka paljastaa vastustajan seuraavan siirron.”' },
     { id: 'horns', label: 'Sarvet', image: 'horns', element: 'fire', attack: 7, shield: 0, doubleAttack: 12,
       lore: '”Tuhkakruunun sirpaleista taotut sarvet hehkuvat sitä kuumempina, mitä lähempänä peto on.”' },
-    { id: 'fox', label: 'Ketunkorvat', image: 'fox-ears', element: 'fire', attack: 3, shield: 4, lootLuck: 12, rarityFind: 10,
+    { id: 'fox', label: 'Ketunkorvat', image: 'fox-ears', element: 'fire', attack: 3, shield: 4, lootLuck: 12, rarityFind: 10, dodge: 7,
       lore: '”Kitsunen vanha oveluus kuulee askeleet lumenkin alta — ja haistaa kätketyt aarteet.”' },
   ],
-  tail: [{ id: 'tail', label: 'Ketunhäntä', image: 'tail', element: 'fire', attack: 2, shield: 2, lootLuck: 16, rarityFind: 8,
+  tail: [{ id: 'tail', label: 'Ketunhäntä', image: 'tail', element: 'fire', attack: 2, shield: 2, lootLuck: 16, rarityFind: 8, dodge: 6,
     lore: '”Kultasoljella sidottu onnenkipinä, joka houkuttelee harvinaisia korttipakkoja.”' }],
   glasses: [
-    { id: 'glasses', label: 'Sinivalolasit', image: 'glasses', element: 'water', attack: 3, shield: 3, rarityFind: 15,
+    { id: 'glasses', label: 'Sinivalolasit', image: 'glasses', element: 'water', attack: 3, shield: 3, rarityFind: 15, dodge: 3,
       lore: '”Safiirilinssien läpi näkee syvyyden virtaukset ja piilotetut harvinaisuudet.”' },
-    { id: 'visor', label: 'Salamavisiiri', image: 'visor', element: 'lightning', attack: 6, shield: 1, doubleAttack: 24, lootLuck: 16, rarityFind: 22,
+    { id: 'visor', label: 'Salamavisiiri', image: 'visor', element: 'lightning', attack: 6, shield: 1, doubleAttack: 24, lootLuck: 16, rarityFind: 22, dodge: 8,
       lore: '”Yksi salamanisku vangittuna kristalliin — tuplaa iskut ja vetää puoleensa parhaan luutin.”' },
   ],
 }
@@ -51,7 +51,7 @@ export const weapons = [
     attack: 4, shield: 11, vitality: 34, speed: -1, critical: 0, heal: 0, shieldGrant: 14,
     lore: '”Se, joka nostaa tämän kilven ja miekan, vetää petojen vihan puoleensa ja suojaa joukkuetta.”' },
   { id: 'bow', label: 'Ketunjousi', image: 'bow', role: 'Jousiampuja', element: 'lightning',
-    attack: 5, shield: 0, vitality: 0, speed: 5, critical: 20, heal: 0, doubleAttack: 10,
+    attack: 5, shield: 0, vitality: 0, speed: 5, critical: 20, heal: 0, doubleAttack: 10, dodge: 7,
     lore: '”Jänne laulaa vain kerran — se riittää löytämään raon paksummankin haarniskan välistä.”' },
   { id: 'wand', label: 'Varjosauva', image: 'wand', role: 'Taikuri', element: 'shadow',
     attack: 9, shield: 0, vitality: 0, speed: 2, critical: 5, heal: 0, doubleAttack: 12,
@@ -173,6 +173,25 @@ export function cardGrade(draft) {
   return draft.hero?.tier === 5 || grades.includes('unique') ? 'unique' : draft.hero?.tier === 4 || grades.includes('legendary') ? 'legendary' : 'regular'
 }
 
+/** Durability (max raid rounds before card breaks) scales by hero rarity tier:
+ * Common (0): 5 rounds
+ * Uncommon (1): 8 rounds
+ * Rare (2): 12 rounds
+ * Epic (3): 16 rounds
+ * Legendary (4): 22 rounds
+ * Unique (5): Infinity (never breaks! Auto-send caps at 30 rounds)
+ */
+export const AUTO_MAX_ROUNDS = 30
+export function maxUsesForTier(tier = 0) {
+  const t = Number(tier ?? 0)
+  if (t <= 0) return 5
+  if (t === 1) return 8
+  if (t === 2) return 12
+  if (t === 3) return 16
+  if (t === 4) return 22
+  return Infinity
+}
+
 export const maxUses = 8
 export const ultMax = 100
 export const ultGainHit = 25
@@ -182,10 +201,14 @@ export const freshCondition = { generation: 1, wounds: 0, spent: 0, fallen: fals
 export function conditionOf(draft, condition = freshCondition) {
   const maximum = cardStats(draft).vitality
   const hp = condition.fallen ? 0 : Math.max(1, maximum - (condition.wounds ?? 0))
+  const tierMax = maxUsesForTier(draft?.hero?.tier ?? 0)
+  const infinite = !Number.isFinite(tierMax)
   return {
     hp,
     maximum,
-    uses: Math.max(0, maxUses - (condition.spent ?? 0)),
+    maxUses: tierMax,
+    infinite,
+    uses: infinite ? Infinity : Math.max(0, tierMax - (condition.spent ?? 0)),
     ult: Math.min(ultMax, Math.max(0, condition.ult ?? 0)),
   }
 }
@@ -202,6 +225,7 @@ export function cardStats(draft) {
   let lootLuck = (mods.lootLuck ?? 0) + (weapon?.lootLuck ?? 0)
   let rarityFind = (mods.rarityFind ?? 0) + (weapon?.rarityFind ?? 0)
   let startShield = weapon?.shieldGrant ?? 0
+  let dodge = 4 + (weapon?.dodge ?? 0)
   for (const slot of slots) {
     const item = equipment[slot].find((item) => item.id === draft.parts[slot])
     if (!item) continue
@@ -211,9 +235,12 @@ export function cardStats(draft) {
     lootLuck += item.lootLuck ?? 0
     rarityFind += item.rarityFind ?? 0
     startShield += item.shieldGrant ?? 0
+    dodge += item.dodge ?? 0
     const strength = item.element === 'shadow' ? 1 : 4
     affinity.set(item.element, (affinity.get(item.element) ?? 0) + strength)
   }
+  const speed = Math.max(2, 7 + mods.speed + syn.speed + (weapon?.speed ?? 0) - (draft.parts.clothing === 'armor' ? 2 : 0))
+  dodge = Math.min(45, Math.max(0, Math.round(dodge + Math.max(0, speed - 6) * 1.5 - (draft.parts.clothing === 'armor' ? 4 : 0))))
   const [element = 'shadow'] = [...affinity].sort((a, b) => b[1] - a[1])[0] ?? []
   return {
     attack,
@@ -224,9 +251,10 @@ export function cardStats(draft) {
     synergy: syn.active ? syn.label : '',
     affinity: syn.affinity,
     vitality: 40 + mods.vitality + syn.vitality + shield + (weapon?.vitality ?? 0),
-    speed: Math.max(2, 7 + mods.speed + syn.speed + (weapon?.speed ?? 0) - (draft.parts.clothing === 'armor' ? 2 : 0)),
+    speed,
     critical: 5 + mods.critical + syn.critical + (weapon?.critical ?? 0) + (draft.parts.glasses === 'visor' ? 5 : 0),
     heal: mods.heal + syn.heal + (weapon?.heal ?? 0),
+    dodge,
     doubleAttack: Math.min(75, doubleAttack),
     lootLuck,
     rarityFind,

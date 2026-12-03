@@ -1,16 +1,16 @@
 import { heroTraits, starterHero, tiers } from '../cards/heroes.mjs'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from 'react'
-import { artPath, assembleCard, elements, type PracticeHit, type PracticeTable, type RaidRound } from '../cards/card'
+import { artPath, assembleCard, elements, type PracticeTable, type RaidRound } from '../cards/card'
 import {
   allConsumables,
+  AUTO_MAX_ROUNDS,
   backgrounds,
   cardStats,
   collection,
   freshCondition,
   itemTier,
   maxGearSlotsForTier,
-  maxUses,
-  practiceMaxHealth,
+  maxUsesForTier,
   rarity,
   readDraft,
   slots,
@@ -26,8 +26,6 @@ import type { CardStatDeltas } from '../cards/face'
 import { HeroCard, type AttachedCardItem } from './HeroCard'
 import { PackOpeningModal, type PackModalData } from './PackOpeningModal'
 import { stockBackground } from '../cards/stock'
-import { DamageNumber } from '../cards/DamageNumber'
-import { PracticeEffect } from './PracticeEffect'
 import './workshop.css'
 
 const HeroPreview3D = lazy(() => import('./HeroPreview3D'))
@@ -284,7 +282,6 @@ export default function Workshop() {
   const [save, setSave] = useState(loadCollection)
   const { draft, copies, profile, pendingPack } = save
   const [open, setOpen] = useState(true)
-  const [animating, setAnimating] = useState(false)
   const [sending, setSending] = useState(false)
   const [status, setStatus] = useState('')
   const [opening, setOpening] = useState(false)
@@ -293,8 +290,9 @@ export default function Workshop() {
   const [fusion, setFusion] = useState(0)
   const [flight, setFlight] = useState<{ item: Item; style: CSSProperties } | null>(null)
   const [hoveredItem, setHoveredItem] = useState<Item | null>(null)
-  const [health, setHealth] = useState(practiceMaxHealth)
-  const [hit, setHit] = useState<PracticeHit | null>(null)
+  const [autoSend, setAutoSend] = useState(false)
+  const [autoSentCount, setAutoSentCount] = useState(0)
+  const autoLastRoundId = useRef('')
   const [heroes, setHeroes] = useState<NonNullable<PracticeTable['heroes']>>([])
   const [sacrificeId, setSacrificeId] = useState('')
   const [characterPacks, setCharacterPacks] = useState(0)
@@ -322,7 +320,10 @@ export default function Workshop() {
       element: statDiff.elementChange,
     }
   }, [hoveredItem, statDiff])
-  const retired = condition?.fallen || card.condition.uses === 0
+  const tierMaxUses = maxUsesForTier(heroInfo.tier)
+  const retired = Boolean(condition?.fallen || (!card.condition.infinite && card.condition.uses === 0))
+  const autoCap = card.condition.infinite ? AUTO_MAX_ROUNDS : Math.min(AUTO_MAX_ROUNDS, card.condition.uses)
+  const autoRemaining = Math.max(0, autoCap - autoSentCount)
   // True consumable inventory: equipped/used cards disappear completely from inventory until new copies are pulled!
   const available = collection.filter((item) => (copies[item.id] ?? 0) > 0)
   const availableWeapons = weaponCards.filter((item) => (copies[item.id] ?? 0) > 0)
@@ -347,10 +348,13 @@ export default function Workshop() {
           id: w.id,
           label: w.label,
           slotLabel: 'Asekortti',
+          elementLabel: elements[w.element]?.label ?? '',
           image: w.image,
           color: t.color,
           grade: rarity(w.id),
           tierLabel: t.label,
+          attack: w.attack,
+          shield: w.shield,
           summary: extras.join(' · '),
           lore: w.lore,
         }
@@ -367,10 +371,13 @@ export default function Workshop() {
         id: item.id,
         label: item.label,
         slotLabel: labels[slot],
+        elementLabel: elements[item.element]?.label ?? '',
         image: item.image,
         color: t.color,
         grade: rarity(item.id),
         tierLabel: t.label,
+        attack: item.attack,
+        shield: item.shield,
         summary: `Hyökk. +${item.attack} · Suoja +${item.shield}`,
         lore: item.lore,
       }
@@ -389,8 +396,8 @@ export default function Workshop() {
   )
   const selectedSacrifice =
     repairCandidates.find((r) => r.hero.id === sacrificeId)?.hero.id ?? repairCandidates[0]?.hero.id ?? ''
-  const needsRepair = Boolean(condition && ((condition.spent ?? 0) > 0 || (condition.wounds ?? 0) > 0 || condition.fallen))
-  const busy = animating || sending || opening || flight !== null
+  const needsRepair = Boolean(condition && ((!card.condition.infinite && (condition.spent ?? 0) > 0) || (condition.wounds ?? 0) > 0 || condition.fallen))
+  const busy = sending || opening || flight !== null
 
   useEffect(() => persist(save), [save])
 
@@ -398,7 +405,6 @@ export default function Workshop() {
     const pending = timers.current
     let prevPhase = ''
     const unsubscribe = subscribeTable((table) => {
-      setHealth(table.hit?.health ?? practiceMaxHealth)
       setRound(table.round)
       if (table.round?.phase === 'REWARD' && prevPhase !== 'REWARD') {
         void syncProfile().catch(() => {})
@@ -524,7 +530,8 @@ export default function Workshop() {
       setCharacterPacks(state.characterPacks ?? 0)
       if (target) {
         setCondition(state.ownCondition)
-        setHit(null)
+        setAutoSend(false)
+        setAutoSentCount(0)
         setSave((current) => ({ ...current, draft: { ...state.ownDraft!, player: draft.player }, generation: state.ownCondition!.generation }))
         setStatus('Hahmokortti vaihdettu.')
       } else {
@@ -553,7 +560,9 @@ export default function Workshop() {
       setCondition(state.ownCondition)
       setSacrificeId('')
       setFusion((v) => v + 1)
-      setStatus(`${sacrificed?.hero.name ?? 'Kortti'} uhrattu — ${card.name} kesto ja HP palautettu täyteen (${maxUses}/${maxUses})!`)
+      setStatus(
+        `${sacrificed?.hero.name ?? 'Kortti'} uhrattu — ${card.name} kesto ja HP palautettu täyteen (${card.condition.infinite ? '∞' : `${tierMaxUses}/${tierMaxUses}`})!`,
+      )
     } catch {
       await syncProfile().catch(() => {})
       setStatus('Kortin korjaus epäonnistui. Varmista, että uhrattava kortti on samaa harvinaisuustasoa.')
@@ -713,47 +722,49 @@ export default function Workshop() {
     }
   }
 
-  async function play() {
+  async function resetRetiredStarter() {
     const payload = readDraft(draft)
-    if (!payload || busy || !connected || !condition) return
+    if (!payload || busy || !connected || !condition || !retired) return
     setSending(true)
     setStatus('')
     try {
-      if (retired && heroInfo.id !== 'starter') {
+      if (heroInfo.id !== 'starter') {
         await characterAction('starter')
         return
       }
-      if (retired) {
-        const next = await send({ ...payload, profile, generation: condition.generation }, '?new=1')
-        restoreCondition(next.condition)
-        setHit(null)
-        setStatus('Uusi Nyx on valmis varustettavaksi.')
-        return
-      }
-      const { hit: result, packs: nextPacks } = await send({ ...payload, profile, generation: condition.generation, spent: condition.spent })
-      if (!result) throw new Error('Missing result')
-      setCondition(result.condition)
-      setHit(result)
-      setAnimating(true)
-      afterAnimation(() => setAnimating(false), result.critical ? 2160 : 1990)
-      setHealth(result.health)
-      setPacks(nextPacks)
-      const impact = result.critical ? 'Kriittinen osuma' : 'Osuma'
-      const rest =
-        result.health === 0
-          ? ' Vartija kukistui ja ansaitsit varustepakan.'
-          : result.healed > 0
-            ? ` ${card.name} paransi ${result.healed} HP.`
-            : ''
-      const loss = result.condition.fallen ? ' ' + card.name + ' kaatui.' : result.condition.spent >= maxUses ? ' Hahmokortti hajosi.' : ''
-      setStatus(`${impact} -${result.damage} HP.${rest}${loss}`)
+      const next = await send({ ...payload, profile, generation: condition.generation }, '?new=1')
+      restoreCondition(next.condition)
+      setStatus('Uusi Nyx on valmis varustettavaksi.')
     } catch {
       await syncProfile().catch(() => {})
-      setStatus('Pelaaminen epäonnistui. Yritä uudelleen.')
+      setStatus('Uuden peruskortin ottaminen epäonnistui.')
     } finally {
       setSending(false)
     }
   }
+
+  // Auto-send card to every new raid round for the card's remaining durability (max 30 rounds for Unique!)
+  useEffect(() => {
+    if (!autoSend || !connected || !condition || busy) return
+    if (retired) {
+      setAutoSend(false)
+      setStatus(`${card.name} kului loppuun — korjaa kortti lähettääksesi uudelleen!`)
+      return
+    }
+    if (card.condition.infinite && autoSentCount >= AUTO_MAX_ROUNDS) {
+      setAutoSend(false)
+      setStatus(`Automaattilähetys valmis (max ${AUTO_MAX_ROUNDS} kierrosta).`)
+      return
+    }
+    if (!round || (round.phase !== 'IDLE' && round.phase !== 'PLAY_CARD')) return
+    const alreadyIn = round.slots.some((s) => s.profile === profile)
+    if (alreadyIn) return
+    if (round.phase === 'PLAY_CARD' && autoLastRoundId.current === round.id) return
+    autoLastRoundId.current = round.id
+    void joinRound().then(() => {
+      setAutoSentCount((c) => c + 1)
+    })
+  }, [autoSend, connected, condition, busy, retired, round, profile, autoSentCount, card.condition.infinite, card.name])
 
   if (!open) return <button className="open-workshop" onClick={() => setOpen(true)}>Avaa korttipaja</button>
   return (
@@ -768,6 +779,59 @@ export default function Workshop() {
         <section className="hero-column" aria-label="Oma hahmokortti, 3D-esikatselu ja harjoitusvastustaja">
           <div className="hero-showcase">
             <HeroCard card={card} deltas={cardDeltas} attached={attachedCards} slotCards={slotCards} fusion={fusion} target={hero} />
+            <div className="raid-send-bar">
+              <button
+                className="play-card raid-send-primary"
+                disabled={busy || !connected || !condition || retired || round?.phase === 'REVEAL_AND_BATTLE' || round?.phase === 'REWARD'}
+                onClick={joinRound}
+              >
+                {round?.phase === 'REVEAL_AND_BATTLE'
+                  ? 'Taistelu käynnissä…'
+                  : retired
+                    ? 'Kortti hajonnut — korjaa kortti'
+                    : round?.slots.some((s) => s.profile === profile)
+                      ? 'Päivitä kortti kierrokselle'
+                      : 'Lähetä kortti kierrokselle'}
+              </button>
+              <label className="auto-send-toggle">
+                <input
+                  type="checkbox"
+                  checked={autoSend}
+                  disabled={!connected || !condition || retired}
+                  onChange={(e) => {
+                    const next = e.target.checked
+                    setAutoSend(next)
+                    if (next) {
+                      setAutoSentCount(0)
+                      autoLastRoundId.current = ''
+                    }
+                  }}
+                />
+                <span>
+                  {card.condition.infinite
+                    ? `Lähetä automaattisesti (max ${AUTO_MAX_ROUNDS} kierrosta${autoSend ? ` · jäljellä ${autoRemaining}` : ''})`
+                    : `Lähetä automaattisesti kortin kestolle (${card.condition.uses}/${card.condition.maxUses} kierrosta)`}
+                </span>
+              </label>
+              {round?.phase === 'PLAY_CARD' && round.slots.length > 0 && (
+                <button className="play-card secondary-play" disabled={busy || !connected} onClick={startRoundNow}>
+                  Aloita taistelu nyt ({round.slots.length} korttia)
+                </button>
+              )}
+              {retired && (
+                <button className="play-card secondary-play" disabled={busy || !connected} onClick={resetRetiredStarter}>
+                  {heroInfo.id === 'starter' ? 'Ota uusi peruskortti (Nyx)' : 'Vaihda peruskorttiin'}
+                </button>
+              )}
+              <p className="hero-hp">
+                {card.name} {card.condition.hp}/{card.condition.maximum} HP · Kesto{' '}
+                {card.condition.infinite ? '∞' : `${card.condition.uses}/${card.condition.maxUses}`} · Väistö {card.stats.dodge}%
+                {card.hasUltimate ? ` · ⚡ ${card.condition.ult}% Ult` : ''}
+              </p>
+              <a className="stage-link" href={`${import.meta.env.BASE_URL}overlay?preview=1`} target="_blank" rel="noreferrer">
+                Avaa 3D-pöytä ↗
+              </a>
+            </div>
             <Suspense fallback={<div className="hero-3d-box loading">3D-hahmoa ladataan…</div>}>
               <HeroPreview3D
                 draft={previewDraft}
@@ -805,63 +869,6 @@ export default function Workshop() {
               onChange={(event) => setSave((current) => ({ ...current, draft: { ...current.draft, player: event.target.value } }))}
             />
           </label>
-          <div className="practice">
-            <div className="practice-target">
-              <img src={`${artPath}/warden.png`} alt="" />
-              <div>
-                <h2>Harjoitusvartija</h2>
-                <progress value={health} max={practiceMaxHealth} aria-label="Vartijan elämä" />
-                <span>
-                  {health}/{practiceMaxHealth} HP
-                </span>
-              </div>
-              {hit && <PracticeEffect key={hit.id} weapon={hit.draft.weapon} />}
-              {hit && (
-                <div className="target-number" key={hit.id + '-damage'}>
-                  <DamageNumber damage={hit.damage} critical={hit.critical} />
-                </div>
-              )}
-            </div>
-            <div className="hero-vitals">
-              {hit && hit.counter > 0 && (
-                <div className="counter-number" key={hit.id}>
-                  <DamageNumber target={card.name} damage={hit.counter} delay={940} />
-                </div>
-              )}
-              <p className="hero-hp">
-                {card.name} {card.condition.hp}/{card.condition.maximum} HP · {card.condition.uses}/{maxUses} käyttöä ·{' '}
-                {card.hasUltimate ? `⚡ ${card.condition.ult}% Ult` : 'Ei Ultimatea (Epic+)'}
-              </p>
-            </div>
-            {retired && (
-              <p className="equip-guide">
-                {condition?.fallen ? card.name + ' kaatui.' : 'Kortti hajosi.'}{' '}
-                {heroInfo.id === 'starter' ? 'Voit ottaa uuden peruskortin.' : 'Voit valita toisen kortin kokoelmasta.'}
-              </p>
-            )}
-            <button
-              className="play-card"
-              disabled={busy || !connected || !condition || retired || round?.phase === 'REVEAL_AND_BATTLE' || round?.phase === 'REWARD'}
-              onClick={joinRound}
-            >
-              {round?.phase === 'REVEAL_AND_BATTLE'
-                ? 'Taistelu käynnissä…'
-                : round?.slots.some((s) => s.profile === profile)
-                  ? 'Päivitä kortti kierrokselle'
-                  : 'Lähetä kortti kierrokselle'}
-            </button>
-            {round?.phase === 'PLAY_CARD' && round.slots.length > 0 && (
-              <button className="play-card secondary-play" disabled={busy || !connected} onClick={startRoundNow}>
-                Aloita taistelu nyt ({round.slots.length} korttia)
-              </button>
-            )}
-            <button className="play-card secondary-play" disabled={busy || !connected || !condition} onClick={play}>
-              {sending ? 'Hyökkää…' : retired ? (heroInfo.id === 'starter' ? 'Ota uusi hahmokortti' : 'Vaihda peruskorttiin') : 'Harjoitusisku'}
-            </button>
-            <a className="stage-link" href={`${import.meta.env.BASE_URL}overlay?preview=1`} target="_blank" rel="noreferrer">
-              Avaa 3D-pöytä ↗
-            </a>
-          </div>
         </section>
 
         <section className="collection-column" aria-label="Kokoelma">
@@ -911,24 +918,32 @@ export default function Workshop() {
               disabled={busy || !condition || !heroes.length}
               onChange={(e) => characterAction(e.target.value)}
             >
-              {heroes.map((row) => (
-                <option key={row.hero.id} value={row.hero.id}>
-                  {row.hero.name} · {tiers[row.hero.tier].label}
-                  {row.condition.fallen || row.condition.spent >= maxUses ? ' · poissa pelistä' : ''}
-                </option>
-              ))}
+              {heroes.map((row) => {
+                const rowMax = maxUsesForTier(row.hero.tier)
+                const rowBroken = row.condition.fallen || (Number.isFinite(rowMax) && (row.condition.spent ?? 0) >= rowMax)
+                return (
+                  <option key={row.hero.id} value={row.hero.id}>
+                    {row.hero.name} · {tiers[row.hero.tier].label}
+                    {rowBroken ? ' · poissa pelistä' : ''}
+                  </option>
+                )
+              })}
             </select>
           </label>
           {heroTraits(heroInfo).length > 0 && <p className="equip-guide">{heroTraits(heroInfo).join(' · ')}</p>}
           <div className={`repair-panel${needsRepair ? ' needs-repair' : ''}`}>
             <div className="repair-head">
-              <strong>Kortin keston korjaus ({card.condition.uses}/{maxUses})</strong>
+              <strong>
+                Kortin keston korjaus ({card.condition.infinite ? '∞ Ikuinen' : `${card.condition.uses}/${card.condition.maxUses}`})
+              </strong>
               <span className="repair-tier" style={{ color: tiers[heroInfo.tier]?.color }}>
                 Taso: {tiers[heroInfo.tier]?.label}
               </span>
             </div>
             <p className="repair-desc">
-              Uhraa toinen samantasoinen ({tiers[heroInfo.tier]?.label}) hahmokortti palauttaaksesi kortin keston ja elämän täyteen.
+              {card.condition.infinite
+                ? 'Unique-kortti ei koskaan hajoa kulumisesta — voit silti parantaa kaatuneen kortin uhraamalla toisen samantasoisen kortin.'
+                : `Uhraa toinen samantasoinen (${tiers[heroInfo.tier]?.label}) hahmokortti palauttaaksesi kortin keston (${tierMaxUses}/${tierMaxUses}) ja elämän täyteen.`}
             </p>
             {repairCandidates.length > 0 ? (
               <div className="repair-controls">
@@ -938,11 +953,15 @@ export default function Workshop() {
                   disabled={busy || !connected}
                   onChange={(e) => setSacrificeId(e.target.value)}
                 >
-                  {repairCandidates.map((row) => (
-                    <option key={row.hero.id} value={row.hero.id}>
-                      {row.hero.name} · {tiers[row.hero.tier]?.label} ({Math.max(0, maxUses - (row.condition.spent ?? 0))}/{maxUses})
-                    </option>
-                  ))}
+                  {repairCandidates.map((row) => {
+                    const rMax = maxUsesForTier(row.hero.tier)
+                    const rLabel = Number.isFinite(rMax) ? `${Math.max(0, rMax - (row.condition.spent ?? 0))}/${rMax}` : '∞'
+                    return (
+                      <option key={row.hero.id} value={row.hero.id}>
+                        {row.hero.name} · {tiers[row.hero.tier]?.label} ({rLabel})
+                      </option>
+                    )
+                  })}
                 </select>
                 <button
                   type="button"
@@ -950,7 +969,7 @@ export default function Workshop() {
                   disabled={busy || !connected || !needsRepair || !selectedSacrifice}
                   onClick={repairHero}
                 >
-                  {needsRepair ? 'Uhraa & korjaa 8/8' : 'Kesto täynnä'}
+                  {needsRepair ? `Uhraa & korjaa ${card.condition.infinite ? 'HP' : `${tierMaxUses}/${tierMaxUses}`}` : 'Kesto täynnä'}
                 </button>
               </div>
             ) : (

@@ -46,6 +46,7 @@ export type TableCardSlot = {
   attackAt?: number
   hitAt?: number
   guardAt?: number
+  dodgeAt?: number
   ultAt?: number
   fireAt?: number
   destroyAt?: number
@@ -272,6 +273,7 @@ export function RaidScene({
       attackAt: slot.attackAt,
       hurtAt: slot.hitAt,
       guardAt: slot.guardAt,
+      dodgeAt: slot.dodgeAt,
       ultAt: slot.ultAt,
       cheerAt: slot.cheerAt,
       lootWon: slot.lootWon,

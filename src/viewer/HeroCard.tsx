@@ -1,7 +1,8 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type RefObject } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type RefObject } from 'react'
 import { artPath, type Card } from '../cards/card'
 import { faceSize, imageWindow, landscapeWindow, paintFace, portraitWindow, type CardStatDeltas } from '../cards/face'
-import { paintWearOverlay } from '../cards/wear'
+import { stockBackground } from '../cards/stock'
+import { paintWearOverlay, raggedCardClipPath } from '../cards/wear'
 import { finishes, maxUses } from '../cards/equipment.mjs'
 
 export type AttachedCardItem = {
@@ -10,6 +11,7 @@ export type AttachedCardItem = {
   slotLabel: string
   image: string
   color: string
+  grade: 'regular' | 'legendary' | 'unique'
   tierLabel: string
   summary: string
   lore?: string
@@ -42,22 +44,24 @@ export function HeroCard({
   const usedWear = (maxUses - card.condition.uses) / maxUses
   const hpWear = 1 - card.condition.hp / Math.max(1, card.condition.maximum)
   const cardWear = Math.max(0, Math.min(1, Math.max(hpWear, usedWear * 0.92)))
+  const wearSeed = useMemo(() => {
+    let seed = 17
+    for (let i = 0; i < card.name.length; i++) seed += card.name.charCodeAt(i) * (i + 3)
+    return seed
+  }, [card.name])
+  const raggedClip = useMemo(() => raggedCardClipPath(cardWear, wearSeed), [cardWear, wearSeed])
   useLayoutEffect(() => {
     const ctx = panel.current?.getContext('2d')
-    if (ctx) paintFace(ctx, card, lastAngle.current, cardWear, deltas)
+    if (ctx) paintFace(ctx, card, lastAngle.current, cardWear, deltas, wearSeed)
     const wctx = wearPanel.current?.getContext('2d')
-    if (wctx) {
-      let seed = 17
-      for (let i = 0; i < card.name.length; i++) seed += card.name.charCodeAt(i) * (i + 3)
-      paintWearOverlay(wctx, cardWear, seed)
-    }
-  }, [card, cardWear, deltas])
+    if (wctx) paintWearOverlay(wctx, cardWear, wearSeed)
+  }, [card, cardWear, deltas, wearSeed])
   function reflect(angle: number) {
     const next = Math.round(angle * 12) / 12
     if (lastAngle.current === next || card.grade === 'regular') return
     lastAngle.current = next
     const ctx = panel.current?.getContext('2d')
-    if (ctx) paintFace(ctx, card, next, cardWear, deltas)
+    if (ctx) paintFace(ctx, card, next, cardWear, deltas, wearSeed)
   }
   const motion = useRef({ x: 0, y: 0, frame: 0 })
   useLayoutEffect(() => () => cancelAnimationFrame(motion.current.frame), [])
@@ -122,12 +126,18 @@ export function HeroCard({
             <span
               key={item.id}
               className="stack-slice"
+              data-grade={item.grade}
               style={{
                 '--slice-i': idx,
                 '--slice-col': item.color,
+                '--stock': stockBackground(item.grade),
               } as CSSProperties}
               aria-hidden="true"
-            />
+            >
+              <span className="stack-slice-inner">
+                <img src={`${artPath}/collectibles/${item.image}.png`} alt="" draggable={false} />
+              </span>
+            </span>
           ))}
           <span className="stack-count-badge" title="Vie hiiri pinoon nähdäksesi kiinnitetyt kortit">
             +{attached.length}
@@ -163,7 +173,18 @@ export function HeroCard({
         </div>
       )}
       <div className="hero-face-3d">
-        <div className="hero-face" data-grade={card.grade} style={{ '--element': finishes[card.grade].color } as CSSProperties}>
+        <div
+          className="hero-face"
+          data-grade={card.grade}
+          data-worn={cardWear > 0.04 ? '1' : undefined}
+          style={
+            {
+              '--element': finishes[card.grade].color,
+              '--wear': cardWear.toFixed(3),
+              clipPath: raggedClip,
+            } as CSSProperties
+          }
+        >
           <div className="art-aperture" style={placement(imageWindow)}>
             <img className="printed-background" src={artPath + '/bg-' + card.background + '.png'} alt="" style={placement(landscapeWindow, imageWindow)} />
             <img className="printed-layer body-layer" alt="" draggable={false}
@@ -171,9 +192,11 @@ export function HeroCard({
           </div>
           <canvas className="printed-frame" ref={panel} width={faceSize.width} height={faceSize.height} aria-hidden="true" />
           <canvas className="printed-wear" ref={wearPanel} width={faceSize.width} height={faceSize.height} aria-hidden="true" />
+          {cardWear > 0.04 && <span className="wear-glint" aria-hidden="true" />}
           <div className="readable-card"><h2>{card.name}</h2><p>{finishes[card.grade].label} · {card.stats.role} · {card.element.label}</p>
             <p>{card.condition.hp}/{card.condition.maximum} HP · {card.condition.uses} käyttöä</p>
             <p>Hyökkäys {card.stats.attack}, suoja {card.stats.shield}, nopeus {card.stats.speed}, kriittinen {card.stats.critical} %, parannus {card.stats.heal}.</p>
+            <p>Ultimate: {card.ultimateName} · {card.ultimateSummary}.{card.stats.synergy ? ' ' + card.stats.synergy : ''}</p>
             <p>{card.lore}</p></div>
           {fusion > 0 && <span key={fusion} className="fusion-burst" aria-hidden="true" />}
         </div>

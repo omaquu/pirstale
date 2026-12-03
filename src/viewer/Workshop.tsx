@@ -324,7 +324,17 @@ export default function Workshop() {
           w.critical ? `Kritti +${w.critical}%` : '',
           w.heal ? `Par. +${w.heal}` : '',
         ].filter(Boolean)
-        out.push({ id: w.id, label: w.label, slotLabel: 'Asekortti', image: w.image, color: t.color, tierLabel: t.label, summary: extras.join(' · '), lore: w.lore })
+        out.push({
+          id: w.id,
+          label: w.label,
+          slotLabel: 'Asekortti',
+          image: w.image,
+          color: t.color,
+          grade: rarity(w.id),
+          tierLabel: t.label,
+          summary: extras.join(' · '),
+          lore: w.lore,
+        })
       }
     }
     for (const slot of slots) {
@@ -339,6 +349,7 @@ export default function Workshop() {
         slotLabel: labels[slot],
         image: item.image,
         color: t.color,
+        grade: rarity(item.id),
         tierLabel: t.label,
         summary: `Hyökk. +${item.attack} · Suoja +${item.shield}`,
         lore: item.lore,
@@ -712,14 +723,6 @@ export default function Workshop() {
               />
             </Suspense>
           </div>
-          <p className="ult-summary-line">
-            ⚡ <strong>{card.ultimateName}</strong> · {card.ultimateSummary}
-          </p>
-          <p className={`synergy-line${card.stats.synergy ? ' active' : ''}`}>
-            {card.stats.synergy
-              ? `✨ ${card.stats.synergy}`
-              : '📜 Kortin tarina vihjaa hahmon luontaisen roolin — löydä oikea ase roolibonukseen!'}
-          </p>
 
           <label className="player-name">
             Kortin tausta

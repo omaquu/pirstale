@@ -355,7 +355,7 @@ function bakeActor(name, buildFn, lighting, seedBase) {
       }
       const vol = (p.max[0] - p.min[0]) * (p.max[1] - p.min[1]) * (p.max[2] - p.min[2])
       const area = (Math.max(inShell, 1) / probes) * (vol / (2 * p.band)) * p.areaFrac
-      targetCount = Math.max(40, Math.min(18000, Math.round((p.coverage * area) / (3.14 * p.size * p.size))))
+      targetCount = Math.max(40, Math.min(11500, Math.round((p.coverage * area) / (3.14 * p.size * p.size))))
     }
 
     const e = 0.0015
@@ -584,8 +584,8 @@ bakedActors.push(
       addPart({
         partId: 30,
         k: 0.006,
-        size: 0.0056,
-        coverage: 5.2,
+        size: 0.0062,
+        coverage: 4.4,
         prims: [
           // Slim fitted high-waist skirt band
           prim(cylinder(0.056, 0.015), { pos: [0, 0.720, 0], tag: 'waist' }),
@@ -611,8 +611,8 @@ bakedActors.push(
       addPart({
         partId: 35,
         k: 0.007,
-        size: 0.0054,
-        coverage: 5.2,
+        size: 0.0060,
+        coverage: 4.5,
         prims: [
           // Slim tailored blouse torso tucked cleanly into high-waisted skirt
           prim(box(0.055, 0.070, 0.038, 0.014), { pos: [0, 0.785, 0.002], tag: 'blouse' }),
@@ -648,8 +648,8 @@ bakedActors.push(
       addPart({
         partId: 31,
         k: 0.005,
-        size: 0.0054,
-        coverage: 5.2,
+        size: 0.0060,
+        coverage: 4.5,
         prims: [
           // Slender collarbone V-neck skin above blouse bow
           prim(ellipsoid(0.034, 0.026, 0.022), { pos: [0, 0.928, 0.024], tag: 'skin' }),
@@ -696,8 +696,8 @@ bakedActors.push(
       addPart({
         partId: 32,
         k: 0.009,
-        size: 0.0052,
-        coverage: 5.4,
+        size: 0.0056,
+        coverage: 4.8,
         prims: [
           limb([0, 0.942, 0.002], [0, 1.032, 0.005], 0.018, 0.016, { tag: 'neck' }),
           prim(ellipsoid(0.068, 0.078, 0.065), { pos: [0, 1.102, 0.007], tag: 'face' }),
@@ -733,8 +733,8 @@ bakedActors.push(
         partId: 33,
         caster: false,
         k: 0.012,
-        size: 0.0055,
-        coverage: 5.3,
+        size: 0.0062,
+        coverage: 4.5,
         prims: [
           prim(ellipsoid(0.082, 0.080, 0.080), { pos: [0, 1.138, -0.010], tag: 'crown' }),
           // Delicate feathery forehead bangs parted gently above eyes (never blocking face!)
@@ -770,7 +770,7 @@ bakedActors.push(
   ),
 )
 
-// Modular Native-Scale Ears & Horns (socket: [0, 1.21, -0.005])
+// Modular Native-Scale RAZOR-THIN Delicate Ears & Horns (socket: [0, 1.21, -0.005])
 for (const [idx, type] of ['cat', 'fox', 'horns'].entries()) {
   bakedActors.push(
     bakeActor(
@@ -778,21 +778,47 @@ for (const [idx, type] of ['cat', 'fox', 'horns'].entries()) {
       (addPart) => {
         addPart({
           partId: 40,
-          k: 0.010,
-          size: 0.0062,
-          coverage: 5.0,
-          prims: [-1, 1].flatMap((s) =>
-            type === 'horns'
-              ? curve(catmull([[s * 0.055, 0, 0], [s * 0.132, 0.084, -0.012], [s * 0.184, 0.190, -0.044], [s * 0.142, 0.268, -0.060]], 2), 0.032, 0.006, { rib: 0.14, freq: 38, tag: 'horn' })
-              : [
-                  ...curve([[s * 0.056, -0.006, 0], [s * 0.106, 0.084, 0.005], [s * 0.132, type === 'fox' ? 0.195 : 0.145, -0.010]], 0.036, 0.006, { tag: 'outer' }),
-                  ...curve([[s * 0.072, 0.018, 0.018], [s * 0.106, 0.102, 0.014]], 0.016, 0.004, { tag: 'inner' }),
-                ],
-          ),
+          k: 0.007,
+          size: 0.0054,
+          coverage: 4.6,
+          prims: [
+            // Delicate slim metal circlet/headband anchoring ears or horns cleanly
+            prim(torus(0.068, 0.0045), { pos: [0, -0.005, -0.004], rot: [0.18, 0, 0], tag: 'band' }),
+            ...[-1, 1].flatMap((s) =>
+              type === 'horns'
+                ? [
+                    // Slender ribbed curved gothic demon horns (50% thinner, sharp filigree tips!)
+                    ...curve(
+                      catmull([[s * 0.052, 0, 0], [s * 0.118, 0.072, -0.010], [s * 0.162, 0.168, -0.036], [s * 0.122, 0.242, -0.048]], 2),
+                      0.020,
+                      0.0038,
+                      { rib: 0.14, freq: 44, tag: 'horn' },
+                    ),
+                    // Tiny secondary brow tine
+                    limb([s * 0.088, 0.052, -0.004], [s * 0.122, 0.102, 0.014], 0.008, 0.0025, { tag: 'band' }),
+                  ]
+                : [
+                    // Wafer-thin sculpted cat / kitsune fox ears with crisp pointed tips & pink inner ear!
+                    prim(ellipsoid(0.024, type === 'fox' ? 0.084 : 0.062, 0.007), {
+                      pos: [s * 0.074, type === 'fox' ? 0.074 : 0.056, -0.002],
+                      rot: [0.06, s * -0.18, s * -0.34],
+                      tag: 'outer',
+                    }),
+                    prim(ellipsoid(0.013, type === 'fox' ? 0.052 : 0.038, 0.005), {
+                      pos: [s * 0.076, type === 'fox' ? 0.068 : 0.052, 0.006],
+                      rot: [0.06, s * -0.18, s * -0.34],
+                      tag: 'inner',
+                    }),
+                    // Delicate silver ear piercing / bell charm
+                    prim(sphere(0.007), { pos: [s * 0.098, 0.036, 0.008], tag: 'band' }),
+                  ],
+            ),
+          ],
           colorFn: (p, _n, q) => {
-            if (type === 'horns') return mix3(C.crimson, C.goldBright, smooth(0, 0.26, p[1]))
+            if (q.tag === 'band') return C.goldBright
+            if (type === 'horns') return mix3(C.obsidianDark, C.crimson, smooth(0.02, 0.23, p[1]))
             if (q.tag === 'inner') return C.lipPink
-            return type === 'fox' ? mix3(C.foxFur, C.laceWhite, smooth(0.08, 0.19, p[1])) : mix3(C.obsDark, C.hairLight, smooth(0.02, 0.14, p[1]))
+            return type === 'fox' ? mix3(C.foxFur, C.laceWhite, smooth(0.08, 0.15, p[1])) : mix3(C.obsidianDark, C.hairLight, smooth(0.02, 0.11, p[1]))
           },
         })
       },
@@ -816,30 +842,26 @@ for (const [idx, type] of ['bat', 'angel'].entries()) {
           addPart({
             partId: 41,
             k: 0.006,
-            size: 0.0064,
-            coverage: 4.9,
+            size: 0.0074,
+            coverage: 3.9,
             prims: (() => {
-              // Slender leading wing ridge (60% thinner than before!)
               const topRidge = curve(
                 catmull([[0, 0.02, 0], [s * 0.19, 0.16, -0.032], [s * 0.38, 0.29, -0.056], [s * 0.58, 0.24, -0.044]], 2),
-                0.012,
-                0.0045,
+                0.011,
+                0.004,
                 { tag: 'ridge' },
               )
               if (type === 'bat') {
-                // Delicate gothic bat wing: thin finger spars + wafer-thin dark membrane panels!
                 const spars = [
-                  ...curve([[s * 0.18, 0.14, -0.030], [s * 0.22, -0.05, -0.044], [s * 0.24, -0.19, -0.050]], 0.009, 0.0035, { tag: 'ridge' }),
-                  ...curve([[s * 0.34, 0.26, -0.050], [s * 0.39, 0.02, -0.062], [s * 0.42, -0.17, -0.066]], 0.009, 0.0035, { tag: 'ridge' }),
-                  ...curve([[s * 0.48, 0.27, -0.052], [s * 0.56, 0.05, -0.062], [s * 0.62, -0.12, -0.066]], 0.008, 0.003, { tag: 'tip' }),
-                  // Paper-thin sculpted wing membrane panels (0.0045 Z thickness!)
-                  prim(box(0.088, 0.145, 0.0045, 0.002), { pos: [s * 0.12, 0.00, -0.036], rot: [0.06, s * -0.14, s * 0.16], tag: 'blade' }),
-                  prim(box(0.095, 0.185, 0.0045, 0.002), { pos: [s * 0.29, 0.04, -0.050], rot: [0.05, s * -0.14, s * 0.10], tag: 'blade' }),
-                  prim(box(0.095, 0.165, 0.0045, 0.002), { pos: [s * 0.47, 0.08, -0.056], rot: [0.04, s * -0.12, s * -0.08], tag: 'blade' }),
+                  ...curve([[s * 0.18, 0.14, -0.030], [s * 0.22, -0.05, -0.044], [s * 0.24, -0.19, -0.050]], 0.0085, 0.003, { tag: 'ridge' }),
+                  ...curve([[s * 0.34, 0.26, -0.050], [s * 0.39, 0.02, -0.062], [s * 0.42, -0.17, -0.066]], 0.0085, 0.003, { tag: 'ridge' }),
+                  ...curve([[s * 0.48, 0.27, -0.052], [s * 0.56, 0.05, -0.062], [s * 0.62, -0.12, -0.066]], 0.0075, 0.003, { tag: 'tip' }),
+                  prim(box(0.088, 0.145, 0.0042, 0.002), { pos: [s * 0.12, 0.00, -0.036], rot: [0.06, s * -0.14, s * 0.16], tag: 'blade' }),
+                  prim(box(0.095, 0.185, 0.0042, 0.002), { pos: [s * 0.29, 0.04, -0.050], rot: [0.05, s * -0.14, s * 0.10], tag: 'blade' }),
+                  prim(box(0.095, 0.165, 0.0042, 0.002), { pos: [s * 0.47, 0.08, -0.056], rot: [0.04, s * -0.12, s * -0.08], tag: 'blade' }),
                 ]
                 return [...topRidge, ...spars]
               }
-              // Delicate airy angel wing: two overlapping rows of wafer-thin sculpted feather blades!
               const feathers = []
               for (let i = 0; i < 8; i++) {
                 const u = i / 7
@@ -847,7 +869,7 @@ for (const [idx, type] of ['bat', 'angel'].entries()) {
                 const y = 0.10 + 0.17 * Math.sin(u * 1.65)
                 const len = 0.16 + 0.21 * Math.sin(u * 2.25)
                 feathers.push(
-                  prim(ellipsoid(0.017, len * 0.56, 0.0048), {
+                  prim(ellipsoid(0.017, len * 0.56, 0.0045), {
                     pos: [s * (x + 0.025), y - len * 0.48, -0.048 - u * 0.018],
                     rot: [0.05, s * -0.12, s * (-0.18 - u * 0.22)],
                     tag: i >= 6 ? 'tip' : 'blade',
@@ -859,7 +881,7 @@ for (const [idx, type] of ['bat', 'angel'].entries()) {
                 const x = 0.08 + u * 0.30
                 const y = 0.06 + 0.12 * Math.sin(u * 1.5)
                 feathers.push(
-                  prim(ellipsoid(0.015, 0.085, 0.0048), {
+                  prim(ellipsoid(0.015, 0.085, 0.0045), {
                     pos: [s * (x + 0.015), y - 0.05, -0.040 - u * 0.012],
                     rot: [0.05, s * -0.12, s * (-0.14 - u * 0.18)],
                     tag: 'ridge',
@@ -887,7 +909,7 @@ for (const [idx, type] of ['bat', 'angel'].entries()) {
   }
 }
 
-// Modular Native-Scale Weapons (socket: hand [0.188, 0.686, 0.124])
+// Modular Native-Scale RAZOR-THIN DETAILED Weapons (socket: hand [0.155, 0.745, 0.118])
 for (const [idx, type] of ['blade', 'wand', 'bow', 'relic', 'shield'].entries()) {
   bakedActors.push(
     bakeActor(
@@ -895,56 +917,100 @@ for (const [idx, type] of ['blade', 'wand', 'bow', 'relic', 'shield'].entries())
       (addPart) => {
         addPart({
           partId: 42,
-          k: 0.009,
-          size: 0.0070,
-          coverage: 4.8,
+          k: 0.005,
+          size: 0.0054,
+          coverage: 4.5,
           prims:
             type === 'shield'
               ? [
-                  // Gothic Heater/Kite Tower Shield (Riimukilpi)
-                  prim(box(0.145, 0.168, 0.022, 0.012), { pos: [0.02, 0.04, 0.065], tag: 'steel' }),
-                  prim(cone(0.125, 0.012, 0.135), { pos: [0.02, -0.195, 0.065], rot: [Math.PI, 0, 0], tag: 'steel' }),
-                  // Raised gold filigree rim & cross emblem
+                  // Wafer-thin curved gothic kite/heater shield (Riimukilpi) — 70% slimmer, crisp filigree!
+                  prim(box(0.112, 0.132, 0.0065, 0.004), { pos: [0.02, 0.03, 0.052], tag: 'steel' }),
+                  prim(box(0.074, 0.092, 0.0065, 0.004), { pos: [0.02, -0.115, 0.052], rot: [0, 0, Math.PI / 4], tag: 'steel' }),
+                  // Delicate raised gold filigree rim & gothic cross + wing flourishes
                   ...[-1, 1].flatMap((s) => [
-                    limb([0.02 + s * 0.148, 0.20, 0.074], [0.02 + s * 0.140, -0.09, 0.074], 0.016, 0.014, { tag: 'gold' }),
-                    limb([0.02 + s * 0.140, -0.09, 0.074], [0.02, -0.31, 0.074], 0.014, 0.012, { tag: 'gold' }),
+                    limb([0.02 + s * 0.114, 0.162, 0.059], [0.02 + s * 0.108, -0.075, 0.059], 0.0085, 0.0075, { tag: 'gold' }),
+                    limb([0.02 + s * 0.108, -0.075, 0.059], [0.02, -0.228, 0.059], 0.0075, 0.006, { tag: 'gold' }),
+                    // Engraved shield wing relief
+                    ...curve([[0.02 + s * 0.032, 0.048, 0.062], [0.02 + s * 0.078, 0.095, 0.062], [0.02 + s * 0.098, 0.042, 0.062]], 0.007, 0.004, { tag: 'gold' }),
                   ]),
-                  limb([-0.128, 0.205, 0.074], [0.168, 0.205, 0.074], 0.018, 0.018, { tag: 'gold' }),
-                  limb([0.02, 0.17, 0.084], [0.02, -0.24, 0.082], 0.014, 0.010, { tag: 'gold' }),
-                  limb([-0.088, 0.055, 0.084], [0.128, 0.055, 0.084], 0.014, 0.014, { tag: 'gold' }),
+                  limb([-0.094, 0.164, 0.059], [0.134, 0.164, 0.059], 0.009, 0.009, { tag: 'gold' }),
+                  limb([0.02, 0.140, 0.062], [0.02, -0.188, 0.062], 0.0065, 0.005, { tag: 'gold' }),
+                  limb([-0.066, 0.042, 0.062], [0.106, 0.042, 0.062], 0.0065, 0.0065, { tag: 'gold' }),
                 ]
               : type === 'bow'
-              ? [
-                  ...curve(catmull([[0, -0.36, 0], [0.14, -0.18, 0], [0.18, 0.02, 0], [0.14, 0.24, 0], [0, 0.40, 0]], 2), 0.023, 0.015, { tag: 'wood' }),
-                  limb([0, -0.36, 0], [0, 0.40, 0], 0.008, 0.008, { tag: 'string' }),
-                  limb([0, 0.02, -0.02], [0, 0.02, 0.24], 0.009, 0.005, { tag: 'steel' }),
-                ]
-              : type === 'blade'
                 ? [
-                    limb([0, -0.24, 0], [0, 0.42, 0], 0.018, 0.020, { tag: 'shaft' }),
-                    ...curve(catmull([[0, 0.38, 0], [0.19, 0.46, 0], [0.33, 0.33, 0], [0.37, 0.14, 0]], 2), 0.044, 0.007, { tag: 'steel' }),
+                    // Slender recurve lightning bow with thin taut string & feathered arrow
+                    ...curve(
+                      catmull([[0, -0.34, 0], [0.11, -0.17, 0], [0.145, 0.02, 0], [0.11, 0.22, 0], [0, 0.37, 0]], 2),
+                      0.011,
+                      0.006,
+                      { tag: 'gold' },
+                    ),
+                    // Ornate hand grip & recurve tip caps
+                    prim(cylinder(0.013, 0.042), { pos: [0.145, 0.02, 0], tag: 'ruby' }),
+                    limb([0, -0.34, 0], [0, 0.37, 0], 0.0038, 0.0038, { tag: 'string' }),
+                    // Thin nocked arrow with steel broadhead & fletching
+                    limb([0, 0.02, -0.01], [0, 0.02, 0.25], 0.0048, 0.003, { tag: 'steel' }),
+                    prim(box(0.012, 0.004, 0.024, 0.001), { pos: [0, 0.02, 0.26], tag: 'steel' }),
                   ]
-                : [
-                    limb([0, -0.24, 0], [0, 0.40, 0], 0.018, 0.019, { tag: 'shaft' }),
-                    ...[-1, 1].flatMap((s) => curve([[0, 0.32, 0], [s * 0.092, 0.42, 0], [s * 0.082, 0.54, 0]], 0.017, 0.008, { tag: 'prong' })),
-                  ],
+                : type === 'blade'
+                  ? [
+                      // Slender Kuunsirppi ruby crescent blade — thin steel crescent + ornate gold guard & crimson wrap!
+                      limb([0, -0.22, 0], [0, 0.24, 0], 0.0095, 0.010, { tag: 'shaft' }),
+                      prim(torus(0.014, 0.005), { pos: [0, 0.23, 0], tag: 'gold' }),
+                      prim(sphere(0.013), { pos: [0, -0.23, 0], tag: 'gold' }),
+                      // Wafer-thin crescent moon blade (flattened razor profile!)
+                      ...curve(
+                        catmull([[0, 0.24, 0], [0.13, 0.36, 0], [0.27, 0.32, 0], [0.33, 0.16, 0], [0.28, 0.01, 0]], 3),
+                        0.022,
+                        0.0035,
+                        { tag: 'steel' },
+                      ),
+                      // Thin ornate gold inner spine along crescent back
+                      ...curve(catmull([[0, 0.24, 0], [0.11, 0.32, 0], [0.23, 0.29, 0]], 2), 0.009, 0.004, { tag: 'gold' }),
+                      // Crimson hanging tassel ruby
+                      limb([0.02, 0.22, 0], [0.04, 0.12, 0], 0.004, 0.003, { tag: 'ruby' }),
+                    ]
+                  : type === 'relic'
+                    ? [
+                        // Delicate Aamunkajo golden sunburst staff (openwork ring + 8 fine sun rays!)
+                        limb([0, -0.26, 0], [0, 0.36, 0], 0.0085, 0.0075, { tag: 'gold' }),
+                        prim(torus(0.064, 0.0065), { pos: [0, 0.43, 0], rot: [Math.PI / 2, 0, 0], tag: 'gold' }),
+                        ...Array.from({ length: 8 }, (_, r) => {
+                          const a = (r / 8) * Math.PI * 2
+                          const ca = Math.cos(a), sa = Math.sin(a)
+                          return limb([ca * 0.064, 0.43 + sa * 0.064, 0], [ca * 0.118, 0.43 + sa * 0.118, 0], 0.006, 0.0022, { tag: 'gold' })
+                        }),
+                      ]
+                    : [
+                        // Slender Varjosauva arcane wand with delicate twisted filigree crystal cage
+                        limb([0, -0.24, 0], [0, 0.35, 0], 0.0085, 0.0075, { tag: 'shaft' }),
+                        ...[-1, 1].flatMap((s) =>
+                          curve([[0, 0.31, 0], [s * 0.056, 0.39, 0], [s * 0.044, 0.49, 0]], 0.008, 0.0035, { tag: 'gold' }),
+                        ),
+                      ],
           colorFn: (_p, n, q) => {
-            if (type === 'shield') {
-              return q.tag === 'gold' ? C.goldBright : mix3(C.leatherDark, C.bootSteel, clamp(0.25 + n[1] * 0.45 + n[2] * 0.3, 0, 1))
-            }
+            if (q.tag === 'ruby') return C.crimson
+            if (q.tag === 'gold') return C.goldBright
+            if (q.tag === 'shaft') return mix3(C.obsidianDark, C.gold, 0.38)
+            if (type === 'shield') return mix3(C.leatherDark, C.bootSteel, clamp(0.25 + n[1] * 0.45 + n[2] * 0.3, 0, 1))
             return q.tag === 'steel' || q.tag === 'string' ? C.bladeSteel : C.goldBright
           },
         })
-        if (type === 'wand' || type === 'relic' || type === 'shield') {
+        if (type === 'wand' || type === 'relic' || type === 'shield' || type === 'blade') {
           addPart({
             partId: 43,
             emissive: true,
-            size: 0.0068,
-            coverage: 4.8,
+            size: 0.0050,
+            coverage: 4.5,
             prims:
               type === 'shield'
-                ? [prim(ellipsoid(0.042, 0.056, 0.024), { pos: [0.02, 0.055, 0.090], color: C.amberCore, emissive: 1.05 })]
-                : [prim(ellipsoid(0.062, 0.092, 0.062), { pos: [0, 0.46, 0], color: type === 'relic' ? C.amberHot : C.runeCyan, emissive: 1 })],
+                ? [prim(ellipsoid(0.026, 0.036, 0.010), { pos: [0.02, 0.042, 0.066], color: C.amberCore, emissive: 1.05 })]
+                : type === 'blade'
+                  ? [prim(sphere(0.014), { pos: [0.04, 0.25, 0.010], color: C.crimson, emissive: 1.05 })]
+                  : type === 'relic'
+                    ? [prim(ellipsoid(0.030, 0.030, 0.016), { pos: [0, 0.43, 0], color: C.amberCore, emissive: 1.1 })]
+                    : [prim(ellipsoid(0.032, 0.056, 0.032), { pos: [0, 0.43, 0], color: C.runeCyan, emissive: 1.05 })],
           })
         }
       },
@@ -954,7 +1020,7 @@ for (const [idx, type] of ['blade', 'wand', 'bow', 'relic', 'shield'].entries())
   )
 }
 
-// Modular Native-Scale Hoodie & Valkyrie Armor (socket: body [0, 0.82, 0]) — tailored for ultra-slender Image-2 hero!
+// Modular Native-Scale SLEEK THIN Hoodie & Valkyrie Armor (socket: body [0, 0.82, 0])
 for (const [idx, type] of ['hoodie', 'armor'].entries()) {
   bakedActors.push(
     bakeActor(
@@ -962,20 +1028,25 @@ for (const [idx, type] of ['hoodie', 'armor'].entries()) {
       (addPart) => {
         addPart({
           partId: 44,
-          k: 0.009,
-          size: 0.0064,
-          coverage: 4.9,
+          k: 0.006,
+          size: 0.0054,
+          coverage: 4.5,
           prims:
             type === 'armor'
               ? [
-                  prim(box(0.076, 0.094, 0.052, 0.014), { pos: [0, 0.015, 0.005], tag: 'chest' }),
-                  ...[-1, 1].flatMap((s) => curve([[s * 0.058, 0.086, 0], [s * 0.118, 0.106, 0], [s * 0.132, 0.042, 0]], 0.028, 0.012, { tag: 'pauldron' })),
-                  prim(ellipsoid(0.018, 0.024, 0.014), { pos: [0, 0.028, 0.058], color: C.runeCyan, emissive: 1, tag: 'gem' }),
+                  // Slim sculpted Valkyrie filigree cuirass + wafer-thin winged gold pauldrons!
+                  prim(box(0.066, 0.084, 0.044, 0.012), { pos: [0, 0.012, 0.004], tag: 'chest' }),
+                  ...[-1, 1].flatMap((s) => [
+                    prim(ellipsoid(0.042, 0.024, 0.009), { pos: [s * 0.095, 0.086, 0.002], rot: [0.08, s * -0.18, s * -0.32], tag: 'pauldron' }),
+                    limb([s * 0.068, 0.086, 0.012], [s * 0.132, 0.118, -0.010], 0.007, 0.003, { tag: 'pauldron' }),
+                  ]),
+                  prim(ellipsoid(0.013, 0.018, 0.009), { pos: [0, 0.028, 0.050], color: C.runeCyan, emissive: 1, tag: 'gem' }),
                 ]
               : [
-                  prim(box(0.078, 0.100, 0.055, 0.016), { pos: [0, 0.014, 0.004], tag: 'chest' }),
-                  prim(torus(0.062, 0.018), { pos: [0, 0.098, -0.018], rot: [0.35, 0, 0], tag: 'pauldron' }),
-                  ...[-1, 1].map((s) => limb([s * 0.022, 0.080, 0.056], [s * 0.026, -0.020, 0.060], 0.0055, 0.005, { tag: 'string' })),
+                  // Sleek fitted Goth-huppari jacket + thin draped collar & fine rune drawstrings
+                  prim(box(0.068, 0.090, 0.046, 0.014), { pos: [0, 0.010, 0.004], tag: 'chest' }),
+                  prim(torus(0.052, 0.011), { pos: [0, 0.090, -0.014], rot: [0.32, 0, 0], tag: 'pauldron' }),
+                  ...[-1, 1].map((s) => limb([s * 0.018, 0.076, 0.049], [s * 0.020, -0.022, 0.052], 0.0038, 0.0035, { tag: 'string' })),
                 ],
           colorFn: (_p, _n, q) => {
             if (q.tag === 'gem' || q.tag === 'string') return C.runeCyan
@@ -991,23 +1062,26 @@ for (const [idx, type] of ['hoodie', 'armor'].entries()) {
   )
 }
 
-// Modular Native-Scale Plush Fox Tail (socket: tail [0, 0.52, -0.068])
+// Modular Native-Scale Sleek Tapering Kitsune Fox Tail (socket: tail [0, 0.62, -0.068])
 bakedActors.push(
   bakeActor(
     'tail',
     (addPart) => {
       addPart({
         partId: 45,
-        k: 0.016,
-        size: 0.0080,
-        coverage: 4.6,
-        prims: curve(
-          catmull([[0, 0, 0], [0.125, -0.042, -0.155], [0.245, -0.012, -0.245], [0.345, 0.118, -0.232], [0.305, 0.224, -0.222]], 2),
-          0.062,
-          0.016,
-          { tag: 'tail' },
-        ),
-        colorFn: (p) => mix3(C.foxFur, C.laceWhite, smooth(0.05, 0.22, p[1])),
+        k: 0.011,
+        size: 0.0062,
+        coverage: 4.3,
+        prims: [
+          prim(torus(0.024, 0.0055), { pos: [0, 0, -0.008], rot: [Math.PI / 2, 0, 0], tag: 'clasp' }),
+          ...curve(
+            catmull([[0, 0, 0], [0.095, -0.032, -0.125], [0.195, -0.008, -0.205], [0.275, 0.098, -0.195], [0.242, 0.195, -0.185]], 2),
+            0.036,
+            0.008,
+            { tag: 'tail' },
+          ),
+        ],
+        colorFn: (p, _n, q) => (q.tag === 'clasp' ? C.goldBright : mix3(C.foxFur, C.laceWhite, smooth(0.05, 0.19, p[1]))),
       })
     },
     heroLighting,
@@ -1015,7 +1089,7 @@ bakedActors.push(
   ),
 )
 
-// Modular Native-Scale Neon Glasses & Lightning Visor (socket: eyes [0, 1.095, 0.068])
+// Modular Native-Scale Ultra-Slim Filigree Glasses & Winged Lightning Visor (socket: eyes [0, 1.095, 0.068])
 bakedActors.push(
   bakeActor(
     'glasses',
@@ -1023,11 +1097,11 @@ bakedActors.push(
       addPart({
         partId: 46,
         emissive: true,
-        size: 0.0048,
-        coverage: 5.0,
+        size: 0.0042,
+        coverage: 4.8,
         prims: [
-          ...[-1, 1].map((s) => prim(box(0.022, 0.013, 0.007, 0.003), { pos: [s * 0.028, 0, 0.006], color: C.runeCyan, emissive: 1 })),
-          limb([-0.052, 0.005, 0.004], [0.052, 0.005, 0.004], 0.0045, 0.0045, { color: C.laceWhite, emissive: 1 }),
+          ...[-1, 1].map((s) => prim(box(0.018, 0.010, 0.004, 0.002), { pos: [s * 0.025, 0, 0.005], color: C.runeCyan, emissive: 1 })),
+          limb([-0.048, 0.004, 0.004], [0.048, 0.004, 0.004], 0.0032, 0.0032, { color: C.laceWhite, emissive: 1 }),
         ],
       })
     },
@@ -1043,11 +1117,11 @@ bakedActors.push(
       addPart({
         partId: 47,
         emissive: true,
-        size: 0.0048,
-        coverage: 5.0,
+        size: 0.0042,
+        coverage: 4.8,
         prims: [
-          ...curve([[-0.070, 0.010, -0.014], [-0.034, 0.003, 0.015], [0, -0.003, 0.022], [0.034, 0.003, 0.015], [0.070, 0.010, -0.014]], 0.011, 0.011, { color: C.goldBright, emissive: 1.05 }),
-          ...curve([[-0.056, 0.002, 0.007], [0, -0.005, 0.024], [0.056, 0.002, 0.007]], 0.0055, 0.0055, { color: C.runeCyan, emissive: 1.15 }),
+          ...curve([[-0.066, 0.008, -0.012], [-0.032, 0.002, 0.013], [0, -0.002, 0.020], [0.032, 0.002, 0.013], [0.066, 0.008, -0.012]], 0.007, 0.007, { color: C.goldBright, emissive: 1.05 }),
+          ...curve([[-0.052, 0.002, 0.006], [0, -0.004, 0.021], [0.052, 0.002, 0.006]], 0.0038, 0.0038, { color: C.runeCyan, emissive: 1.15 }),
         ],
       })
     },

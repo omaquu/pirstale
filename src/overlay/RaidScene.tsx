@@ -179,9 +179,12 @@ export function RaidScene({
 
   return (
     <Canvas
-      dpr={[1, 1.5]}
-      gl={{ alpha: true, premultipliedAlpha: true, antialias: true, powerPreference: 'high-performance' }}
-      onCreated={({ gl }) => gl.setClearColor(0x000000, 0)}
+      dpr={[1, 1.25]}
+      gl={{ alpha: true, premultipliedAlpha: true, antialias: false, powerPreference: 'high-performance' }}
+      onCreated={({ gl }) => {
+        gl.setClearColor(0x000000, 0)
+        gl.domElement.addEventListener('webglcontextlost', (e) => e.preventDefault(), false)
+      }}
       fallback={<p className="scene-error">3D-näkymä tarvitsee WebGL 2:n.</p>}
     >
       <StageCamera shakeAt={cameraShakeAt} reducedMotion={reducedMotion} />
@@ -209,7 +212,7 @@ export function RaidScene({
           bossEmberBurnAt={bossEmberBurnAt}
           bossEmberNovaAt={bossEmberNovaAt}
           bossShatterAt={bossShatterAt}
-          pixelRows={680}
+          pixelRows={560}
           reducedMotion={reducedMotion}
         />
       </Suspense>
@@ -340,7 +343,7 @@ export function RaidScene({
 
       {opening && <RaidPack key={opening.id} opening={opening} reducedMotion={reducedMotion} />}
 
-      <EffectComposer depthBuffer multisampling={4} frameBufferType={HalfFloatType}>
+      <EffectComposer depthBuffer multisampling={0} frameBufferType={HalfFloatType}>
         <OverlayBloom />
       </EffectComposer>
     </Canvas>

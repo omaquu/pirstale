@@ -1,6 +1,7 @@
-import { createPortal, useFrame, useLoader } from '@react-three/fiber'
+import { createPortal, useFrame, useLoader, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, type RefObject } from 'react'
 import {
+  BufferAttribute,
   BufferGeometry,
   Color,
   FileLoader,
@@ -16,6 +17,7 @@ import {
   Vector2,
   Vector3,
   WebGLRenderTarget,
+  type WebGLRenderer,
 } from 'three'
 import type { BossKind, Draft } from '../cards/card'
 import { BOSS_POS, BOSS_YAW } from './formation'
@@ -293,6 +295,62 @@ void main() {
 
 type Part = keyof typeof manifest
 
+const SRGB_LUT = new Float32Array(256)
+for (let i = 0; i < 256; i++) {
+  const c = i / 255
+  SRGB_LUT[i] = c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)
+}
+
+const rendererGeometryCache = new WeakMap<WebGLRenderer, WeakMap<ArrayBuffer, Map<Part, BufferGeometry>>>()
+
+function getCachedSplatGeometry(gl: WebGLRenderer, data: ArrayBuffer, part: Part): BufferGeometry {
+  let byBuf = rendererGeometryCache.get(gl)
+  if (!byBuf) {
+    byBuf = new WeakMap()
+    rendererGeometryCache.set(gl, byBuf)
+  }
+  let byPart = byBuf.get(data)
+  if (!byPart) {
+    byPart = new Map()
+    byBuf.set(data, byPart)
+  }
+  const hit = byPart.get(part)
+  if (hit) return hit
+
+  const [offset, count] = manifest[part]
+  const view = new DataView(data, offset, count * 16)
+  const points = new Float32Array(count * 3)
+  const colors = new Float32Array(count * 3)
+  const partIds = new Float32Array(count)
+  const radii = new Float32Array(count)
+  const emissives = new Float32Array(count)
+  const invPos = 1 / 4096
+  const invRad = 1 / 16384
+
+  for (let i = 0; i < count; i++) {
+    const n = i * 16
+    const p3 = i * 3
+    points[p3] = view.getInt16(n, true) * invPos
+    points[p3 + 1] = view.getInt16(n + 2, true) * invPos
+    points[p3 + 2] = view.getInt16(n + 4, true) * invPos
+    colors[p3] = SRGB_LUT[view.getUint8(n + 6)]
+    colors[p3 + 1] = SRGB_LUT[view.getUint8(n + 7)]
+    colors[p3 + 2] = SRGB_LUT[view.getUint8(n + 8)]
+    partIds[i] = view.getUint8(n + 9)
+    radii[i] = view.getUint16(n + 10, true) * invRad
+    emissives[i] = view.getUint8(n + 12) > 0 ? 1 : 0
+  }
+
+  const geometry = new BufferGeometry()
+  geometry.setAttribute('position', new BufferAttribute(points, 3))
+  geometry.setAttribute('ink', new BufferAttribute(colors, 3))
+  geometry.setAttribute('partId', new BufferAttribute(partIds, 1))
+  geometry.setAttribute('radius', new BufferAttribute(radii, 1))
+  geometry.setAttribute('emissive', new BufferAttribute(emissives, 1))
+  byPart.set(part, geometry)
+  return geometry
+}
+
 function Splat({
   part,
   data,
@@ -322,32 +380,8 @@ function Splat({
   hairColor?: string
   liveColor?: string
 }) {
-  const mesh = useMemo(() => {
-    const [offset, count] = manifest[part]
-    const view = new DataView(data, offset, count * 16)
-    const points: number[] = []
-    const colors: number[] = []
-    const partIds: number[] = []
-    const radii: number[] = []
-    const emissives: number[] = []
-    const color = new Color()
-    for (let i = 0; i < count; i++) {
-      const n = i * 16
-      points.push(view.getInt16(n, true) / 4096, view.getInt16(n + 2, true) / 4096, view.getInt16(n + 4, true) / 4096)
-      color.setRGB(view.getUint8(n + 6) / 255, view.getUint8(n + 7) / 255, view.getUint8(n + 8) / 255, 'srgb')
-      colors.push(color.r, color.g, color.b)
-      partIds.push(view.getUint8(n + 9))
-      radii.push(view.getUint16(n + 10, true) / 16384)
-      emissives.push(view.getUint8(n + 12) > 0 ? 1 : 0)
-    }
-    const geometry = new BufferGeometry()
-    geometry.setAttribute('position', new Float32BufferAttribute(points, 3))
-    geometry.setAttribute('ink', new Float32BufferAttribute(colors, 3))
-    geometry.setAttribute('partId', new Float32BufferAttribute(partIds, 1))
-    geometry.setAttribute('radius', new Float32BufferAttribute(radii, 1))
-    geometry.setAttribute('emissive', new Float32BufferAttribute(emissives, 1))
-    return geometry
-  }, [part, data])
+  const gl = useThree((state) => state.gl)
+  const mesh = useMemo(() => getCachedSplatGeometry(gl, data, part), [gl, data, part])
 
   const shader = useMemo(
     () =>
@@ -376,7 +410,6 @@ function Splat({
     [idPass, pixelRows, liveColor, hairColor],
   )
 
-  useEffect(() => () => mesh.dispose(), [mesh])
   useEffect(() => () => shader.dispose(), [shader])
 
   useFrame(({ clock }) => {

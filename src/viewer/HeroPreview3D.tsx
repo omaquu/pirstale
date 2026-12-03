@@ -113,9 +113,12 @@ export default function HeroPreview3D({
     >
       <div className="hero-3d-name">{label}</div>
       <Canvas
-        dpr={[1, 1.5]}
+        dpr={[1, 1.25]}
         gl={{ alpha: true, antialias: false, powerPreference: 'high-performance' }}
-        onCreated={({ gl }) => gl.setClearColor(0x000000, 0)}
+        onCreated={({ gl }) => {
+          gl.setClearColor(0x000000, 0)
+          gl.domElement.addEventListener('webglcontextlost', (e) => e.preventDefault(), false)
+        }}
       >
         <PreviewCamera />
         <ambientLight intensity={1.1} color="#d4c4ff" />
@@ -125,7 +128,7 @@ export default function HeroPreview3D({
           <InkActors
             actors={actorSlots}
             showBoss={false}
-            pixelRows={480}
+            pixelRows={440}
             reducedMotion={reducedMotion}
           />
         </Suspense>

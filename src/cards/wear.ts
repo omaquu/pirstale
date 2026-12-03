@@ -9,6 +9,172 @@ function seededRng(seed: number) {
 }
 
 /**
+ * Generates deterministic normalized percentage polygon vertices [x%, y%]
+ * tracing a worn, ragged, unevenly chipped physical trading-card silhouette.
+ * Returns null for mint cards (wear <= 0.04) so intact cards keep crisp smooth corners.
+ */
+export function raggedCardPolygon(wear: number, seed = 1): [number, number][] | null {
+  if (wear <= 0.04) return null
+  const w = Math.max(0, Math.min(1, wear))
+  const rand = seededRng(seed * 29.3 + 7)
+  const pts: [number, number][] = []
+
+  // Rounded corner radii matching 25px on 512x720 card (~4.88% x 3.47%)
+  const rx = 4.6
+  const ry = 3.3
+  const topRipX = 42 + rand() * 14
+  const rightRipY = 50 + rand() * 16
+  const leftRipY = 28 + rand() * 18
+
+  function edgeBite(side: number, u: number): number {
+    // Baseline continuous frayed paper roughness along every edge
+    let bite = (0.18 + rand() * 0.62) * (0.45 + w * 1.15)
+    // Occasional sharper edge chip / notch
+    if (rand() < 0.24 + w * 0.22) {
+      bite += (0.55 + rand() * 1.35) * (0.35 + w * 1.05)
+    }
+    // Authentic top-edge V-tear (visible from moderate wear upwards)
+    if (side === 0 && w >= 0.14) {
+      const xPct = rx + u * (100 - 2 * rx)
+      const dist = Math.abs(xPct - topRipX)
+      if (dist < 6.5) {
+        const vFactor = Math.max(0, 1 - dist / 6.5)
+        bite = Math.max(bite, vFactor * vFactor * (1.2 + w * 3.8))
+      }
+    }
+    // Right-side tear notch
+    if (side === 1 && w >= 0.22) {
+      const yPct = ry + u * (100 - 2 * ry)
+      const dist = Math.abs(yPct - rightRipY)
+      if (dist < 5.5) {
+        const vFactor = Math.max(0, 1 - dist / 5.5)
+        bite = Math.max(bite, vFactor * (0.9 + w * 2.9))
+      }
+    }
+    // Left-side nibble notch
+    if (side === 3 && w >= 0.20) {
+      const yPct = (100 - ry) - u * (100 - 2 * ry)
+      const dist = Math.abs(yPct - leftRipY)
+      if (dist < 5.0) {
+        const vFactor = Math.max(0, 1 - dist / 5.0)
+        bite = Math.max(bite, vFactor * (0.8 + w * 2.5))
+      }
+    }
+    return Math.min(4.8, bite)
+  }
+
+  function addCorner(cx: number, cy: number, a0: number, a1: number, heavyCorner: boolean) {
+    const steps = 4
+    const cornerChew = heavyCorner ? 0.55 + w * 2.9 : 0.25 + w * 1.35
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps
+      const ang = a0 + (a1 - a0) * t
+      const midWeight = Math.sin(t * Math.PI)
+      const nibble = midWeight * cornerChew * (0.55 + rand() * 0.65)
+      const x = cx + Math.cos(ang) * Math.max(0.4, rx - nibble)
+      const y = cy + Math.sin(ang) * Math.max(0.4, ry - nibble * 0.85)
+      pts.push([x, y])
+    }
+  }
+
+  // Top-left corner (PI -> 1.5*PI)
+  addCorner(rx, ry, Math.PI, Math.PI * 1.5, false)
+
+  // Top edge (left -> right)
+  const hSegs = 15
+  for (let i = 1; i < hSegs; i++) {
+    const u = i / hSegs
+    pts.push([rx + u * (100 - 2 * rx), edgeBite(0, u)])
+  }
+
+  // Top-right corner (1.5*PI -> 2*PI)
+  addCorner(100 - rx, ry, Math.PI * 1.5, Math.PI * 2, true)
+
+  // Right edge (top -> bottom)
+  const vSegs = 20
+  for (let i = 1; i < vSegs; i++) {
+    const u = i / vSegs
+    pts.push([100 - edgeBite(1, u), ry + u * (100 - 2 * ry)])
+  }
+
+  // Bottom-right corner (0 -> 0.5*PI)
+  addCorner(100 - rx, 100 - ry, 0, Math.PI * 0.5, false)
+
+  // Bottom edge (right -> left)
+  for (let i = 1; i < hSegs; i++) {
+    const u = i / hSegs
+    pts.push([100 - rx - u * (100 - 2 * rx), 100 - edgeBite(2, u)])
+  }
+
+  // Bottom-left corner (0.5*PI -> PI) — iconic dog-eared / torn collector corner!
+  addCorner(rx, 100 - ry, Math.PI * 0.5, Math.PI, true)
+
+  // Left edge (bottom -> top)
+  for (let i = 1; i < vSegs; i++) {
+    const u = i / vSegs
+    pts.push([edgeBite(3, u), 100 - ry - u * (100 - 2 * ry)])
+  }
+
+  return pts
+}
+
+export function raggedCardClipPath(wear: number, seed = 1): string | undefined {
+  const pts = raggedCardPolygon(wear, seed)
+  if (!pts) return undefined
+  return `polygon(${pts.map(([x, y]) => `${x.toFixed(2)}% ${y.toFixed(2)}%`).join(', ')})`
+}
+
+/**
+ * Paints frayed raw white cardstock fibers right along the ragged polygon silhouette
+ * so chipped edges and tears look like genuine torn multi-layer paperboard.
+ */
+export function paintRaggedEdgeRim(ctx: CanvasRenderingContext2D, wear: number, seed = 1) {
+  const pts = raggedCardPolygon(wear, seed)
+  if (!pts || pts.length < 3) return
+  const w = Math.max(0, Math.min(1, wear))
+  const rand = seededRng(seed * 41.9 + 11)
+
+  ctx.save()
+  ctx.beginPath()
+  ctx.moveTo((pts[0][0] / 100) * 512, (pts[0][1] / 100) * 720)
+  for (let i = 1; i < pts.length; i++) {
+    ctx.lineTo((pts[i][0] / 100) * 512, (pts[i][1] / 100) * 720)
+  }
+  ctx.closePath()
+  ctx.clip()
+
+  // Dark inner delamination shadow just inside the frayed white edge
+  ctx.strokeStyle = `rgba(18, 12, 26, ${(0.34 + w * 0.40).toFixed(3)})`
+  ctx.lineWidth = 5.5 + w * 5.0
+  ctx.lineJoin = 'bevel'
+  ctx.stroke()
+
+  // Exposed raw warm-white paperboard fiber edge hugging the torn silhouette
+  ctx.strokeStyle = `rgba(246, 241, 230, ${(0.52 + w * 0.44).toFixed(3)})`
+  ctx.lineWidth = 3.2 + w * 3.8
+  ctx.lineJoin = 'bevel'
+  ctx.stroke()
+
+  // Tiny frayed paper-fiber tufts & chipped paint flakes tucked inward from jagged vertices
+  for (let i = 0; i < pts.length; i++) {
+    if (rand() > 0.34 + w * 0.32) continue
+    const x = (pts[i][0] / 100) * 512
+    const y = (pts[i][1] / 100) * 720
+    const nx = (256 - x) / 360
+    const ny = (360 - y) / 360
+    const len = 3 + rand() * (6 + w * 11)
+    ctx.strokeStyle = `rgba(248, 244, 234, ${(0.38 + rand() * 0.48 * w).toFixed(3)})`
+    ctx.lineWidth = 1.2 + rand() * 2.2
+    ctx.beginPath()
+    ctx.moveTo(x, y)
+    ctx.lineTo(x + nx * len + (rand() - 0.5) * 5, y + ny * len + (rand() - 0.5) * 5)
+    ctx.stroke()
+  }
+
+  ctx.restore()
+}
+
+/**
  * Authentic damaged trading-card fold creases, spiderweb cracks, surface scratches
  * and frayed white cardstock edges — shared between 3D HologramCard and Korttipaja HeroCard!
  */

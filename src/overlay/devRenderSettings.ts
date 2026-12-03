@@ -36,6 +36,8 @@ export type DevRenderSettings = {
   cameraPitch: number
   cameraZoom: number
   cinematicCamera: boolean
+  tablePixelate: boolean
+  tableDither: boolean
 }
 
 export const DEFAULT_DEV_RENDER_SETTINGS: DevRenderSettings = {
@@ -60,6 +62,8 @@ export const DEFAULT_DEV_RENDER_SETTINGS: DevRenderSettings = {
   cameraPitch: 40,
   cameraZoom: 1.0,
   cinematicCamera: false,
+  tablePixelate: false,
+  tableDither: false,
 }
 
 export const PALETTE_INDEX: Record<PaletteMode, number> = {

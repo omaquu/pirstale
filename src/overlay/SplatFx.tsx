@@ -4,25 +4,29 @@ import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, ShaderMateria
 import type { PatchFxSpec } from '../cards/skillEffects'
 import { getDevRenderSettings, SHAPE_INDEX } from './devRenderSettings'
 
-type SplatFxMode = 'projectile' | 'beam' | 'slash' | 'ring' | 'pillar' | 'rain' | 'shield' | 'burst'
+type SplatFxMode = 'projectile' | 'beam' | 'slash' | 'ring' | 'pillar' | 'rain' | 'shield' | 'burst' | 'arrow'
 
 const PALETTE_COLORS: Record<string, [string, string, string]> = {
   fire: ['#ff4510', '#ff9b26', '#fff2a6'],
   ice: ['#24a8ff', '#7ceeff', '#e6fdff'],
   water: ['#1682e8', '#4ee4ff', '#d4fbff'],
-  lightning: ['#9874ff', '#f5ff52', '#ffffff'],
+  lightning: ['#8c74ff', '#f5ff52', '#ffffff'],
+  electric: ['#8c74ff', '#f5ff52', '#ffffff'],
+  volt: ['#8c74ff', '#f5ff52', '#ffffff'],
   poison: ['#38a818', '#8af53b', '#e2ff9c'],
   shadow: ['#581ca8', '#c05cff', '#f6c8ff'],
   arcane: ['#7038e8', '#df70ff', '#fff0ff'],
   gold: ['#d88c18', '#ffcf48', '#fff7c8'],
+  holy: ['#e0a624', '#ffe272', '#fffbe0'],
   heal: ['#1eb862', '#6ef7a6', '#e6ffef'],
-  own: ['#ff7830', '#ffd068', '#ffffff'],
+  own: ['#52e6ff', '#c8f9ff', '#ffffff'],
 }
 
 function resolvePalette(effect: string, palette?: string): [Color, Color, Color] {
   let key = palette && palette !== 'own' ? palette : 'own'
   if (key === 'own') {
-    if (effect.startsWith('ice/')) key = 'ice'
+    if (effect.includes('arrow')) key = 'ice'
+    else if (effect.startsWith('ice/')) key = 'ice'
     else if (effect.startsWith('water/')) key = 'water'
     else if (effect.startsWith('fire/')) key = 'fire'
     else if (effect.startsWith('lightning/')) key = 'lightning'
@@ -31,12 +35,13 @@ function resolvePalette(effect: string, palette?: string): [Color, Color, Color]
     else if (effect.startsWith('nature/web')) key = 'ice'
     else if (effect.startsWith('nature/')) key = 'poison'
   }
-  const triple = PALETTE_COLORS[key] ?? PALETTE_COLORS.fire
+  const triple = PALETTE_COLORS[key] ?? PALETTE_COLORS.arcane
   return [new Color(triple[0]), new Color(triple[1]), new Color(triple[2])]
 }
 
 function classifyMode(fx: PatchFxSpec): SplatFxMode {
   if (fx.beam && fx.from && fx.to) return 'beam'
+  if (fx.from && fx.to && fx.effect.includes('arrow')) return 'arrow'
   if (fx.from && fx.to) return 'projectile'
   const id = fx.effect
   if (id.includes('cleave') || id.includes('swipe') || id.includes('slash')) return 'slash'
@@ -56,6 +61,7 @@ function modeId(mode: SplatFxMode): number {
     case 'pillar': return 4
     case 'rain': return 5
     case 'shield': return 6
+    case 'arrow': return 8
     default: return 7
   }
 }
@@ -166,6 +172,23 @@ void main() {
     alpha = smoothstep(0.0, 0.15, progress) * (1.0 - smoothstep(0.72, 1.0, progress));
     sizeMul = 0.92 * uScale;
     hot = s2;
+  } else if (uMode > 7.5) {
+    // 8: Crisp 3D Energy Arrow Volley (sleek shaft + glowing arrowhead + twin wind streak, NEVER a fireball!)
+    float arrowIdx = floor(s0 * 3.0) - 1.0;
+    float p = clamp(progress * 1.15 - abs(arrowIdx) * 0.08, 0.0, 1.0);
+    vec3 axis = uTo - uFrom;
+    float len = max(0.1, length(axis));
+    vec3 fwd = axis / len;
+    vec3 right = normalize(cross(fwd, vec3(0.0, 1.0, 0.0)));
+    vec3 up = cross(right, fwd);
+    // Arrow head + long narrow shaft along -fwd
+    float shaftOffset = -s2 * 0.72 * uScale;
+    float radial = (s2 < 0.18 ? (0.18 - s2) * 0.38 : 0.025) * uScale;
+    float fan = arrowIdx * 0.16 * sin(p * 3.14159);
+    pos = mix(uFrom, uTo, p) + fwd * shaftOffset + right * (fan + cos(angle) * radial) + up * (sin(p * 3.14159) * 0.18 + sin(angle) * radial);
+    alpha = smoothstep(0.0, 0.06, p) * (1.0 - smoothstep(0.90, 1.0, p)) * (1.0 - s2 * 0.45);
+    sizeMul = (s2 < 0.18 ? 0.95 : 0.52) * uScale;
+    hot = 1.0 - s2 * 0.85;
   } else {
     // 7: 3D Volumetric Spherical Detonation / Explosion / Acid Splash!
     float expand = pow(progress, 0.55) * (0.45 + s2 * 1.28) * uScale;

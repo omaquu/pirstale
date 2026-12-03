@@ -8,7 +8,7 @@ import { DamageNumber } from '../cards/DamageNumber'
 import { BossFloorGauge } from './BossFloorGauge'
 import { getDevRenderSettings } from './devRenderSettings'
 import { FlyingLootPacks } from './FlyingLootPacks'
-import { actorTransform, bossTargetPos, CAMERA_POS, CAMERA_TARGET, cardTransform } from './formation'
+import { actorTransform, BOSS_POS, bossTargetPos, CAMERA_POS, CAMERA_TARGET, cardTransform } from './formation'
 import { HologramCard } from './HologramCard'
 import { InkActors, type ActorSlot } from './InkActors'
 import { OverlayBloom } from './OverlayBloom'
@@ -31,6 +31,7 @@ export type TableCardSlot = {
   faceDown?: boolean
   burning?: boolean
   charging?: boolean
+  chargingSkillName?: string
   frozen?: boolean
   stunned?: boolean
   knockedDown?: boolean
@@ -70,6 +71,7 @@ export type DamagePopup = {
   statusText?: string
   position: [number, number, number]
   isCounter?: boolean
+  isHeal?: boolean
 }
 
 const CAM_DX = CAMERA_POS[0] - CAMERA_TARGET[0]
@@ -183,6 +185,7 @@ export function RaidScene({
   bossMaxHp,
   bossResistances = [],
   bossWeaknesses = [],
+  bossShout = '',
   bossHitAt,
   bossAttackAt,
   bossSlamArm = 'left',
@@ -215,6 +218,7 @@ export function RaidScene({
   bossMaxHp: number
   bossResistances?: string[]
   bossWeaknesses?: string[]
+  bossShout?: string
   bossHitAt: number
   bossAttackAt: number
   bossSlamArm?: 'left' | 'right' | 'both'
@@ -376,6 +380,12 @@ export function RaidScene({
         chestMode={chestVisible}
       />
 
+      {bossShout && !chestVisible && (
+        <Html center position={[BOSS_POS[0], bossId === 'spider' ? 2.45 : 3.05, BOSS_POS[2] + 0.25]} zIndexRange={[16, 12]} style={{ pointerEvents: 'none' }}>
+          <div className="boss-shout-callout">{bossShout}</div>
+        </Html>
+      )}
+
       <Suspense fallback={null}>
         <InkActors
           actors={actorSlots}
@@ -445,12 +455,20 @@ export function RaidScene({
       })}
 
       {popups.map((popup) => (
-        <Html key={popup.id} center position={popup.position} zIndexRange={[10, 6]} style={{ pointerEvents: 'none' }}>
-          <div className={`table-number${popup.isCounter ? ' counter' : ''}`}>
+        <Html key={popup.id} center position={popup.position} zIndexRange={[12, 8]} style={{ pointerEvents: 'none' }}>
+          <div className={`table-number${popup.isCounter ? ' counter' : ''}${popup.isHeal ? ' heal' : ''}`}>
             {popup.damage > 0 && (
-              <DamageNumber damage={popup.damage} critical={popup.critical} delay={popup.delay ?? 0} target={popup.target} />
+              <DamageNumber
+                damage={popup.damage}
+                critical={popup.critical}
+                delay={popup.delay ?? 0}
+                target={popup.target}
+                isHeal={popup.isHeal}
+              />
             )}
-            {popup.statusText && <span className="frozen-tag">{popup.statusText}</span>}
+            {popup.statusText && (
+              <span className={popup.isHeal ? 'heal-tag' : 'frozen-tag'}>{popup.statusText}</span>
+            )}
             {popup.ultGain && popup.ultGain > 0 && (
               <span className={`ult-gain${popup.critical ? ' crit' : ''}`}>ULT +{popup.ultGain}%</span>
             )}
@@ -489,6 +507,7 @@ export function RaidScene({
               shieldHp={slot.shieldHp}
               burning={slot.burning}
               charging={slot.charging}
+              chargingSkillName={slot.chargingSkillName}
               frozen={slot.frozen}
               stunned={slot.stunned}
               webbed={slot.webbed}

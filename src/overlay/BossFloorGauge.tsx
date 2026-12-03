@@ -194,8 +194,8 @@ export function BossFloorGauge({
   }, [tex, bossId, bossName, bossHp, bossMaxHp, resKey, weakKey, chestMode])
 
   return (
-    <mesh position={[0, 0.036, -0.78]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={11}>
-      <planeGeometry args={[2.75, 0.63]} />
+    <mesh position={[0, 0.036, -0.34]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={11}>
+      <planeGeometry args={[2.55, 0.59]} />
       <meshBasicMaterial map={tex} transparent depthWrite={false} toneMapped={false} />
     </mesh>
   )

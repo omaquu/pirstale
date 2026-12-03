@@ -6,6 +6,9 @@ export const CAMERA_TARGET: [number, number, number] = [-0.15, 0.95, 0.18]
 export const BOSS_POS: [number, number, number] = [0, 0.03, -2.30]
 export const BOSS_YAW = 0.34
 
+export const TABLE_SLOT_COUNT = 12
+export const CARD_SLOT_SCALE = 0.365
+
 export function bossTargetPos(bossId: BossKind): [number, number, number] {
   if (bossId === 'spider') return [0, 1.18, -2.05]
   if (bossId === 'ember') return [0, 1.72, -1.95]
@@ -22,30 +25,59 @@ export function bossMouthPos(bossId: BossKind): [number, number, number] {
   return [0.28, 1.86, -1.48]
 }
 
+export function bossHandPos(bossId: BossKind, arm: 'left' | 'right' | 'both' = 'right'): [number, number, number] {
+  const side = arm === 'left' ? -1 : 1
+  if (bossId === 'ember') return [side * 0.96, 2.25, -1.78]
+  if (bossId === 'warden') return [side * 0.92, 2.18, -1.75]
+  if (bossId === 'angler') return [0.14, 1.82, -1.42]
+  if (bossId === 'wasp') return [side * 0.45, 1.38, -1.55]
+  return [side * 0.65, 1.12, -1.65]
+}
+
 export function spiderSpinneretPos(): [number, number, number] {
   return [0.22, 1.30, -1.58]
 }
 
-export function cardScale(count: number) {
-  if (count <= 1) return 0.56
-  if (count <= 3) return 0.52
-  if (count <= 5) return 0.49
-  if (count <= 7) return 0.43
-  return 0.37
+/**
+ * Exact angle for each of the 12 fixed tabletop slots spanning lamp-to-lamp around the curved oval front rim!
+ * Left lamp sits at ~-104 deg, right lamp sits at ~+104 deg -> 12 slots span cleanly -82 deg .. +82 deg.
+ */
+export function tableSlotAngle(slotIndex: number): number {
+  const clamped = Math.max(0, Math.min(TABLE_SLOT_COUNT - 1, slotIndex))
+  const t = (clamped / (TABLE_SLOT_COUNT - 1)) * 2 - 1 // -1 .. +1
+  return t * 1.43
 }
 
 /**
- * Curved semicircle / horseshoe arc around the circular tabletop rim (supports 1..10 cards cleanly!).
- * Angle 0 = front-center (+Z), negative = left arc, positive = right arc.
+ * Exact 3D position, tabletop rotation & scale for a fixed tabletop card slot pad (0..11).
+ * Both RitualTable pads AND HologramCard cards use this exact transform so every card sits 100% inside its slot!
  */
-function arcAngle(index: number, count: number) {
-  const safeCount = Math.max(1, count)
-  if (safeCount === 1) return 0
-  // Center the curved semicircle slightly toward the isometric camera (+0.26 rad) so all 10 cards spread evenly across the foreground rim!
-  const centerBias = safeCount <= 3 ? 0 : safeCount <= 5 ? 0.14 : 0.28
-  const maxHalfSpan = safeCount <= 5 ? (safeCount - 1) * 0.21 : Math.min(1.28, 0.88 + (safeCount - 5) * 0.08)
-  const t = (index / (safeCount - 1)) * 2 - 1 // -1 .. +1
-  return centerBias + t * maxHalfSpan
+export function tableSlotTransform(slotIndex: number): {
+  position: [number, number, number]
+  rotation: [number, number, number]
+  scale: number
+} {
+  const theta = tableSlotAngle(slotIndex)
+  const rx = 2.94
+  const rz = 3.36
+  const x = Math.sin(theta) * rx
+  const z = 0.04 + Math.cos(theta) * rz
+  const y = 0.036
+  return {
+    position: [x, y, z],
+    rotation: [-Math.PI / 2, 0, theta],
+    scale: CARD_SLOT_SCALE,
+  }
+}
+
+export function slotIndexFor(index: number, count: number): number {
+  const safeCount = Math.max(1, Math.min(TABLE_SLOT_COUNT, count))
+  const start = Math.floor((TABLE_SLOT_COUNT - safeCount) / 2)
+  return Math.max(0, Math.min(TABLE_SLOT_COUNT - 1, start + index))
+}
+
+export function cardScale(_count: number) {
+  return CARD_SLOT_SCALE
 }
 
 export function cardTransform(index: number, count: number): {
@@ -53,19 +85,7 @@ export function cardTransform(index: number, count: number): {
   rotation: [number, number, number]
   scale: number
 } {
-  const theta = arcAngle(index, count)
-  // Oval table outer arc matching tableWidth (0.86) x tableLength (1.08)
-  const rx = 2.95
-  const rz = 3.35
-  const x = Math.sin(theta) * rx
-  const z = 0.05 + Math.cos(theta) * rz
-  const y = 0.036
-  return {
-    position: [x, y, z],
-    // Flat on the tabletop, rotated tangent to the horseshoe rim!
-    rotation: [-Math.PI / 2, 0, theta],
-    scale: cardScale(count),
-  }
+  return tableSlotTransform(slotIndexFor(index, count))
 }
 
 export function actorTransform(index: number, count: number): {
@@ -73,14 +93,13 @@ export function actorTransform(index: number, count: number): {
   yaw: number
   scale: number
 } {
-  const theta = arcAngle(index, count)
-  // Matching inner semicircle arc so all 1..10 heroes face the Boss with clear sightlines!
-  const rx = count <= 5 ? 1.85 : 2.15
-  const rz = count <= 5 ? 1.55 : 1.88
+  const theta = tableSlotAngle(slotIndexFor(index, count))
+  // Matching inner semicircle arc so every hero stands directly behind/in front of their exact card slot facing the Boss!
+  const rx = count <= 5 ? 1.86 : 2.14
+  const rz = count <= 5 ? 1.62 : 1.92
   const x = Math.sin(theta) * rx
-  const z = -0.35 + Math.cos(theta) * rz
+  const z = -0.32 + Math.cos(theta) * rz
   const y = 0.03
-  // Face directly toward BOSS_POS!
   const dx = BOSS_POS[0] - x
   const dz = BOSS_POS[2] - z
   const yaw = Math.atan2(dx, dz)

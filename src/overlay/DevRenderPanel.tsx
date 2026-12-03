@@ -112,6 +112,22 @@ export function DevRenderPanel({ embedded = false }: { embedded?: boolean }) {
               />
               Outline
             </label>
+            <label className="dev-check">
+              <input
+                type="checkbox"
+                checked={s.tablePixelate}
+                onChange={(e) => updateDevRenderSettings({ tablePixelate: e.target.checked })}
+              />
+              Pöydän pikselöinti
+            </label>
+            <label className="dev-check">
+              <input
+                type="checkbox"
+                checked={s.tableDither}
+                onChange={(e) => updateDevRenderSettings({ tableDither: e.target.checked })}
+              />
+              Pöydän dither
+            </label>
           </div>
 
           <label className="dev-select-row">

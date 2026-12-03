@@ -51,11 +51,36 @@ const elementPalette: Record<string, string> = {
   water: 'water',
   gold: 'gold',
   fire: 'fire',
-  lightning: 'electric',
+  lightning: 'lightning',
 }
 
 export function paletteForElement(element?: string): string {
-  return (element && elementPalette[element]) || 'own'
+  return (element && elementPalette[element]) || 'arcane'
+}
+
+export function skillLabelFor(
+  weapon: string | null | undefined,
+  element?: string,
+  ultimate = false,
+  heroName?: string,
+): string {
+  if (ultimate) {
+    const ult = heroUltimateFor(heroName)
+    return `⚡ ${ult.name.toUpperCase()}`
+  }
+  if (weapon === 'bow') return element === 'lightning' ? '🏹 SALAMANUOLI' : '🏹 KAKSOISNUOLI'
+  if (weapon === 'trident') return '💧 AALTOPISTO'
+  if (weapon === 'blade') return element === 'fire' ? '🔥 LIEKKIVIILLO' : '🗡 VARJOVIILLO'
+  if (weapon === 'shield') return '🛡 KILPI-ISKU'
+  if (weapon === 'relic') return '✨ VALONSÄDE'
+  if (weapon === 'wand') {
+    if (element === 'fire') return '🔥 TULIPALLO'
+    if (element === 'ice') return '❄ JÄÄKEIHÄS'
+    if (element === 'water') return '💧 VESIPULSSI'
+    if (element === 'lightning') return '⚡ SALAMAPALLO'
+    return '🔮 VARJOLOITSU'
+  }
+  return '✨ LOITSU-ISKU'
 }
 
 export function attackEffectFor(weapon: string | null | undefined, element?: string): {
@@ -65,16 +90,16 @@ export function attackEffectFor(weapon: string | null | undefined, element?: str
   size: PatchFxSize
 } {
   if (weapon === 'fireball') return { effect: 'fire/fireball', palette: 'fire', travel: true, size: 'large' }
-  if (weapon === 'shield') return { effect: 'holy/smite', palette: 'gold', travel: false, size: 'medium' }
-  if (weapon === 'trident') return { effect: 'water/geyser', palette: 'water', travel: false, size: 'medium' }
-  if (weapon === 'blade') return { effect: 'melee/scythe-reap', palette: element === 'fire' ? 'fire' : paletteForElement(element), travel: false, size: 'medium' }
-  if (weapon === 'bow') return { effect: 'projectiles/arrow', palette: element === 'lightning' ? 'electric' : 'own', travel: true, size: 'medium' }
-  if (weapon === 'relic') return { effect: 'holy/smite', palette: 'holy', travel: false, size: 'medium' }
+  if (weapon === 'bow') return { effect: 'projectiles/arrow', palette: element === 'lightning' ? 'lightning' : 'ice', travel: true, size: 'medium' }
+  if (weapon === 'shield') return { effect: 'holy/smite', palette: 'gold', travel: true, size: 'medium' }
+  if (weapon === 'trident') return { effect: 'water/geyser', palette: 'water', travel: true, size: 'medium' }
+  if (weapon === 'blade') return { effect: 'melee/scythe-reap', palette: element === 'fire' ? 'fire' : paletteForElement(element), travel: true, size: 'medium' }
+  if (weapon === 'relic') return { effect: 'holy/smite', palette: 'gold', travel: true, size: 'medium' }
   if (weapon === 'wand') {
     if (element === 'fire') return { effect: 'fire/fireball', palette: 'fire', travel: true, size: 'medium' }
     if (element === 'ice') return { effect: 'ice/ice-lance', palette: 'ice', travel: true, size: 'medium' }
     if (element === 'water') return { effect: 'water/splash', palette: 'water', travel: true, size: 'medium' }
-    if (element === 'lightning') return { effect: 'lightning/ball-lightning', palette: 'electric', travel: true, size: 'medium' }
+    if (element === 'lightning') return { effect: 'lightning/ball-lightning', palette: 'lightning', travel: true, size: 'medium' }
     return { effect: 'arcane/arcane-orb', palette: paletteForElement(element), travel: true, size: 'medium' }
   }
   return { effect: 'projectiles/magic-missile', palette: paletteForElement(element), travel: true, size: 'medium' }

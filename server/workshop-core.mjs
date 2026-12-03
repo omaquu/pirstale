@@ -20,7 +20,7 @@ import {
 const isKey = (value) => typeof value === 'string' && /^[a-f\d-]{36}$/i.test(value)
 const nextId = () => crypto.randomUUID()
 
-export const MAX_RAID_SLOTS = 10
+export const MAX_RAID_SLOTS = 12
 
 export const bosses = {
   warden: {
@@ -582,7 +582,7 @@ export function resolveBattle(round) {
         shieldAfter: actor.shieldHp,
         bossHp,
       })
-      cursor += sim.length > 6 ? 1120 : 1380
+      cursor += sim.length > 6 ? 1320 : 1620
 
       const elMod = elementMod(actor.stats.element)
 
@@ -786,7 +786,7 @@ export function resolveBattle(round) {
         }
       }
 
-      cursor += sim.length > 6 ? 1580 : 2050
+      cursor += sim.length > 6 ? 1850 : 2400
       if (bossHp <= 0) {
         winner = 'party'
         timeline.push({

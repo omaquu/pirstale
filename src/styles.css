@@ -942,3 +942,153 @@ h1 {
 .report-metrics .m-shield {
   color: #93deff;
 }
+
+/* Bigger, punchier, slower-fading floating Damage & Heal numbers */
+@keyframes damage-pop-float {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.75);
+  }
+  12% {
+    opacity: 1;
+    transform: translateY(-4px) scale(1.24);
+  }
+  24% {
+    opacity: 1;
+    transform: translateY(-10px) scale(1.04);
+  }
+  78% {
+    opacity: 1;
+    transform: translateY(-28px) scale(1.0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-44px) scale(0.92);
+  }
+}
+
+.damage-pop-num {
+  display: inline-block;
+  font: 900 32px/1 'Trebuchet MS', system-ui, sans-serif;
+  letter-spacing: 0.02em;
+  color: #fff2dc;
+  text-shadow:
+    -2px -2px 0 #18091f,
+    2px -2px 0 #18091f,
+    -2px 2px 0 #18091f,
+    2px 2px 0 #18091f,
+    0 4px 12px #000000cc;
+  animation: damage-pop-float 2.45s cubic-bezier(0.18, 0.86, 0.32, 1) forwards;
+  white-space: nowrap;
+}
+
+.damage-pop-num.crit {
+  font-size: 42px;
+  color: #ffe35c;
+  text-shadow:
+    -2.5px -2.5px 0 #3a0c12,
+    2.5px -2.5px 0 #3a0c12,
+    -2.5px 2.5px 0 #3a0c12,
+    2.5px 2.5px 0 #3a0c12,
+    0 0 18px #ff841a;
+}
+
+.table-number.counter .damage-pop-num {
+  color: #ff7a8a;
+}
+
+.damage-pop-num.heal {
+  font-size: 30px;
+  color: #6ef7a2;
+  text-shadow:
+    -2px -2px 0 #082917,
+    2px -2px 0 #082917,
+    -2px 2px 0 #082917,
+    2px 2px 0 #082917,
+    0 0 16px #2de678;
+}
+
+.heal-tag {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1.5px solid #6ef7a2;
+  background: #0d2e1beb;
+  color: #baffd6;
+  font: 800 13px/1.2 system-ui, sans-serif;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  box-shadow: 0 0 14px #2ee07880;
+  animation: damage-pop-float 2.45s ease-out forwards;
+}
+
+/* Floating Hero Skill Name callout while card charges */
+@keyframes skill-callout-rise {
+  0% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.86);
+  }
+  18% {
+    opacity: 1;
+    transform: translateY(-2px) scale(1.06);
+  }
+  85% {
+    opacity: 1;
+    transform: translateY(-8px) scale(1.0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-14px) scale(0.96);
+  }
+}
+
+.card-skill-callout {
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1.5px solid #f4ca6c;
+  background: linear-gradient(180deg, #2b1844f2, #170d26f5);
+  color: #fff2c4;
+  font: 800 13px/1.15 system-ui, sans-serif;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  box-shadow: 0 6px 20px #06020dd9, 0 0 18px #f4ca6c66;
+  animation: skill-callout-rise 1.65s ease-out both;
+}
+
+/* Dramatic Boss Skill Shout Banner above the boss during telegraph wind-up! */
+@keyframes boss-shout-pop {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.76);
+  }
+  16% {
+    opacity: 1;
+    transform: translateY(-2px) scale(1.12);
+  }
+  28% {
+    transform: translateY(-4px) scale(1.0);
+  }
+  88% {
+    opacity: 1;
+    transform: translateY(-6px) scale(1.0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-12px) scale(0.95);
+  }
+}
+
+.boss-shout-callout {
+  padding: 7px 18px;
+  border-radius: 12px;
+  border: 2px solid #ff9c42;
+  background: linear-gradient(180deg, #3b1322f5, #1b0914f7);
+  color: #fff0cc;
+  font: 900 18px/1.15 Georgia, serif;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  box-shadow: 0 10px 28px #05010ae0, 0 0 26px #ff7b2488;
+  animation: boss-shout-pop 1.95s ease-out both;
+}

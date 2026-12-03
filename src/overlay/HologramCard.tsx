@@ -1,7 +1,7 @@
-import { useCursor } from '@react-three/drei'
+import { Html, useCursor } from '@react-three/drei'
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
-import { CanvasTexture, Color, Group, MathUtils, Path, ShaderMaterial, Shape, SRGBColorSpace, Texture, TextureLoader } from 'three'
+import { CanvasTexture, Color, Group, MathUtils, ShaderMaterial, SRGBColorSpace, Texture, TextureLoader } from 'three'
 import { artPath } from '../cards/card'
 import { faceSize, imageWindow, landscapeWindow, portraitRectFor, portraitWindow } from '../cards/face'
 import { maxUses } from '../cards/equipment.mjs'
@@ -262,38 +262,8 @@ function useSafeCardTexture(url: string): Texture | null {
 
 const width = 1.65
 const height = 2.32
-
-function roundedCard(w: number, h: number, radius: number) {
-  const shape = new Shape()
-  const x = w / 2
-  const y = h / 2
-  shape.moveTo(-x + radius, -y)
-  shape.lineTo(x - radius, -y)
-  shape.quadraticCurveTo(x, -y, x, -y + radius)
-  shape.lineTo(x, y - radius)
-  shape.quadraticCurveTo(x, y, x - radius, y)
-  shape.lineTo(-x + radius, y)
-  shape.quadraticCurveTo(-x, y, -x, y - radius)
-  shape.lineTo(-x, -y + radius)
-  shape.quadraticCurveTo(-x, -y, -x + radius, -y)
-  return shape
-}
-
-const cardShape = roundedCard(width - 0.017, height - 0.017, 0.087)
 const sx = (width - 0.034) / faceSize.width
 const sy = (height - 0.034) / faceSize.height
-const left = (imageWindow.x - faceSize.width / 2) * sx
-const top = (faceSize.height / 2 - imageWindow.y) * sy
-const right = left + imageWindow.width * sx
-const bottom = top - imageWindow.height * sy
-const windowHole = new Path()
-windowHole.moveTo(left, top)
-windowHole.lineTo(right, top)
-windowHole.lineTo(right, bottom)
-windowHole.lineTo(left, bottom)
-windowHole.closePath()
-cardShape.holes.push(windowHole)
-const extrusion = { depth: 0.007, bevelEnabled: false, curveSegments: 7 }
 
 const wearFrontVertex = /* glsl */ `
 varying vec2 vUv;
@@ -456,41 +426,6 @@ void main() {
 }
 `
 
-const wearEdgeVertex = /* glsl */ `
-varying vec2 vUv;
-uniform vec2 uSize;
-uniform float uWear;
-uniform float uSeed;
-void main() {
-  vUv = position.xy / uSize + 0.5;
-  vec3 p = position;
-  // Curl the extruded cardstock rim UP together with the front face so flat purple backing NEVER pokes out underneath!
-  float rimX = smoothstep(0.32, 0.50, abs(vUv.x - 0.5));
-  float rimY = smoothstep(0.34, 0.50, abs(vUv.y - 0.5));
-  float cornerLift = rimX * rimY * 0.072;
-  float edgeCurl = max(rimX, rimY) * 0.020 * (0.5 + 0.5 * sin(vUv.y * 19.0 + vUv.x * 13.0 + uSeed));
-  p.z += uWear * (cornerLift + edgeCurl);
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
-}
-`
-
-const wearEdgeFragment = /* glsl */ `
-uniform vec3 uColor;
-uniform float uWear;
-uniform float uSeed;
-varying vec2 vUv;
-
-void main() {
-  float edge = min(min(vUv.x, 1.0 - vUv.x), min(vUv.y, 1.0 - vUv.y));
-  float topDent = max(0.0, 1.0 - abs(vUv.x - 0.36) * 20.0) * smoothstep(0.08, 0.88, uWear) * 0.022 * step(0.91, vUv.y);
-  float rightNick = max(0.0, 1.0 - abs(vUv.y - 0.50) * 28.0) * smoothstep(0.18, 0.92, uWear) * 0.018 * step(0.91, vUv.x);
-  float micro = pow(max(0.0, sin(vUv.y * 41.0 + uSeed) * cos(vUv.x * 37.0 + uSeed * 0.7)), 10.0) * 0.006 * uWear;
-  float notch = max(max(topDent, rightNick), micro);
-  if (edge < notch) discard;
-  gl_FragColor = vec4(uColor, 1.0);
-}
-`
-
 export const HologramCard = memo(function HologramCard({
   card,
   weapon = null,
@@ -511,6 +446,7 @@ export const HologramCard = memo(function HologramCard({
   shieldHp = 0,
   burning = false,
   charging = false,
+  chargingSkillName,
   frozen = false,
   stunned = false,
   webbed = false,
@@ -545,6 +481,7 @@ export const HologramCard = memo(function HologramCard({
   shieldHp?: number
   burning?: boolean
   charging?: boolean
+  chargingSkillName?: string
   frozen?: boolean
   stunned?: boolean
   webbed?: boolean
@@ -587,10 +524,6 @@ export const HologramCard = memo(function HologramCard({
   const wearOverlay = useMemo(() => cardWearOverlay(wearBucket, seed), [wearBucket, seed])
   const frostOverlay = useMemo(() => cardFrostOverlay(seed), [seed])
   const back = useMemo(() => cardBack(cardRef.current, wearBucket, seed), [cardKey, wearBucket, seed])
-  const edge = useMemo(
-    () => new Color(card.tint).multiplyScalar(0.32).lerp(new Color('#1d1728'), 0.48),
-    [card.tint],
-  )
   const shadowMap = useMemo(() => getCardShadowTexture(), [])
 
   // Diegetic flush-on-tabletop debuff & HP/shield/buff socket textures (repainted ONLY when status/HP changes!)
@@ -712,25 +645,9 @@ export const HologramCard = memo(function HologramCard({
     [wearOverlay, seed],
   )
 
-  const edgeMat = useMemo(
-    () =>
-      new ShaderMaterial({
-        vertexShader: wearEdgeVertex,
-        fragmentShader: wearEdgeFragment,
-        uniforms: {
-          uColor: { value: edge },
-          uWear: { value: effectiveWear },
-          uSeed: { value: seed * 17.3 },
-          uSize: { value: [width, height] },
-        },
-      }),
-    [edge, seed],
-  )
-
   useEffect(() => () => frontMat.dispose(), [frontMat])
   useEffect(() => () => backMat.dispose(), [backMat])
   useEffect(() => () => wearMat.dispose(), [wearMat])
-  useEffect(() => () => edgeMat.dispose(), [edgeMat])
   useEffect(() => () => panel.dispose(), [panel])
   useEffect(() => () => back.dispose(), [back])
   useEffect(() => () => wearOverlay.dispose(), [wearOverlay])
@@ -821,7 +738,6 @@ export const HologramCard = memo(function HologramCard({
     frontMat.uniforms.uTime.value = time
     backMat.uniforms.uWear.value = effectiveWear
     wearMat.uniforms.uWear.value = effectiveWear
-    edgeMat.uniforms.uWear.value = effectiveWear
 
     const yaw = float.current.rotation.y + face.current.rotation.y
     const viewX = Math.sin(yaw)
@@ -881,9 +797,6 @@ export const HologramCard = memo(function HologramCard({
       <group ref={float} position={position} rotation={rotation} scale={scale}>
         <group ref={face}>
           <group ref={intact}>
-            <mesh position-z={-0.011} material={edgeMat}>
-              <extrudeGeometry args={[cardShape, extrusion]} />
-            </mesh>
             <mesh position-z={0.008} material={frontMat}>
               <planeGeometry args={[width - 0.034, height - 0.034, 16, 24]} />
             </mesh>
@@ -902,10 +815,16 @@ export const HologramCard = memo(function HologramCard({
                 <meshBasicMaterial map={frostOverlay} transparent depthWrite={false} toneMapped={false} />
               </mesh>
             )}
-            <mesh rotation-y={Math.PI} position-z={-0.017} material={backMat}>
+            <mesh rotation-y={Math.PI} position-z={-0.008} material={backMat}>
               <planeGeometry args={[width - 0.034, height - 0.034, 16, 24]} />
             </mesh>
           </group>
+
+          {charging && chargingSkillName && !tearActive && !faceDown && (
+            <Html center position={[0, height * 0.22, 0.55]} zIndexRange={[14, 10]} style={{ pointerEvents: 'none' }}>
+              <div className="card-skill-callout">{chargingSkillName}</div>
+            </Html>
+          )}
 
           <CardFlames
             active={flameActive}

@@ -9,10 +9,11 @@ import {
   attackEffectFor,
   bossCounterEffectFor,
   heroUltimateFor,
+  skillLabelFor,
   type PatchFxSize,
   type PatchFxSpec,
 } from './cards/skillEffects'
-import { actorTransform, bossMouthPos, bossTargetPos, spiderSpinneretPos } from './overlay/formation'
+import { actorTransform, bossHandPos, bossMouthPos, bossTargetPos, spiderSpinneretPos } from './overlay/formation'
 import { CombatReportModal } from './overlay/CombatReportModal'
 import { DevRenderPanel } from './overlay/DevRenderPanel'
 import type { Trial, TrialKind } from './overlay/InkActors'
@@ -185,12 +186,14 @@ function Overlay() {
   const [localBossShatterAt, setLocalBossShatterAt] = useState(-Infinity)
   const [localCameraShakeAt, setLocalCameraShakeAt] = useState(-Infinity)
   const [localTicker, setLocalTicker] = useState('')
+  const [localBossShout, setLocalBossShout] = useState('')
   const [localGuardAt, setLocalGuardAt] = useState(-Infinity)
   const [localAttackAt, setLocalAttackAt] = useState(-Infinity)
   const [localHitAt, setLocalHitAt] = useState(-Infinity)
   const [localFireAt, setLocalFireAt] = useState(-Infinity)
   const [localBurning, setLocalBurning] = useState(false)
   const [localCharging, setLocalCharging] = useState(false)
+  const [localChargingSkill, setLocalChargingSkill] = useState('')
   const [localFrozen, setLocalFrozen] = useState(false)
   const [localWebbed, setLocalWebbed] = useState(false)
   const [localPoisoned, setLocalPoisoned] = useState(false)
@@ -382,6 +385,11 @@ function Overlay() {
     return () => preference.removeEventListener('change', update)
   }, [])
 
+  function shoutBossLocal(text: string, ms = 2000) {
+    setLocalBossShout(text)
+    timers.current.push(window.setTimeout(() => setLocalBossShout(''), ms))
+  }
+
   function playSelectedPatchFx() {
     const bPos = bossTargetPos(bossId)
     const spec = patchCatalog.effects.find((e) => e.id === fxId)
@@ -466,6 +474,8 @@ function Overlay() {
       setLocalBossTargetX(actorPos[0])
       setLocalBossSlamArm(arm)
       setLocalBossAtkAt(now)
+      shoutBossLocal('💀 "MURSKAISKU!"')
+      spawnLocalFx({ effect: 'impacts/crit-hit', palette: 'ice', size: 'small', position: bossHandPos(bossId, arm), loop: false }, 760)
       timers.current.push(
         window.setTimeout(() => {
           const hitTime = performance.now()
@@ -520,6 +530,8 @@ function Overlay() {
     if (kind === 'boss_sweep') {
       setLocalBossTargetX(0)
       setLocalBossSweepAt(now)
+      shoutBossLocal('🐾 "RAAPAISU!"')
+      spawnLocalFx({ effect: 'impacts/crit-hit', palette: 'ice', size: 'small', position: bossHandPos(bossId, 'right'), loop: false }, 740)
       // Wait for boss slow ominous claw pull-back (720ms) before snapping the 3D claw slash directly across the hero!
       timers.current.push(
         window.setTimeout(() => {
@@ -537,6 +549,7 @@ function Overlay() {
     if (kind === 'frost_breath') {
       setLocalBossTargetX(actorPos[0])
       setLocalBossBreathAt(now)
+      shoutBossLocal('❄ "JÄÄHENKÄYS!"')
       const mouth = bossMouthPos(bossId)
       const heroMid: [number, number, number] = [actorPos[0], actorPos[1] + 0.62, actorPos[2]]
       timers.current.push(
@@ -691,6 +704,8 @@ function Overlay() {
       const isTank = card.stats.role === 'Tankki'
       setLocalBossTargetX(actorPos[0])
       setLocalBossEmberCleaveAt(now)
+      shoutBossLocal('⚔ "LAAVAMURSKA!"')
+      spawnLocalFx({ effect: 'fire/flame-pillar', palette: 'fire', size: 'small', position: bossHandPos(bossId, 'right'), loop: false }, 780)
       setLocalTicker(isTank ? `🛡 ${card.name} torjui Tuhkakuninkaan Laavamurskan!` : `⚔ Tuhkakuningas: Laavamurska!`)
       // Start heavy-cleave windup & giant downward arc right as Tuhkakuningas raises his blade (sweeps boss → hero!)
       timers.current.push(
@@ -736,6 +751,11 @@ function Overlay() {
     if (kind === 'ember_burn') {
       setLocalBossTargetX(actorPos[0])
       setLocalBossEmberBurnAt(now)
+      shoutBossLocal('🔥 "POLTTOMERKKI!"')
+      spawnLocalFx(
+        { effect: 'fire/fireball', palette: 'fire', size: 'medium', from: bossHandPos(bossId, 'left'), to: [actorPos[0], actorPos[1] + 0.58, actorPos[2]], travelDuration: 0.52, loop: false },
+        650,
+      )
       setLocalTicker(`🔥 Tuhkakuningas polttomerkitsi: ${card.name} palaa 2 vuoroa!`)
       timers.current.push(
         window.setTimeout(() => {
@@ -761,6 +781,8 @@ function Overlay() {
     if (kind === 'ember_nova') {
       setLocalBossTargetX(0)
       setLocalBossEmberNovaAt(now)
+      shoutBossLocal('🌋 "FIRESTORM · TULIMYRSKY!"')
+      spawnLocalFx({ effect: 'fire/flame-pillar', palette: 'fire', size: 'medium', position: bossHandPos(bossId, 'both'), loop: false }, 650)
       setLocalTicker('🌋 Tuhkakuningas laukaisi Tulimyrskyn koko areenalle!')
       timers.current.push(
         window.setTimeout(() => {
@@ -791,6 +813,20 @@ function Overlay() {
     if (kind === 'angler_jet' || kind === 'angler_lure' || kind === 'angler_wave') {
       setLocalBossTargetX(kind === 'angler_wave' ? 0 : actorPos[0])
       setLocalBossAtkAt(now)
+      shoutBossLocal(kind === 'angler_jet' ? '💧 "SYVYYSPAINE!"' : kind === 'angler_lure' ? '💡 "LYHTYLOUKKU!"' : '🌊 "HYÖKYAALTO!"')
+      spawnLocalFx(
+        {
+          effect: kind === 'angler_lure' ? 'lightning/chain-lightning' : 'water/splash',
+          palette: kind === 'angler_lure' ? 'lightning' : 'water',
+          size: 'medium',
+          from: bossMouthPos(bossId),
+          to: [actorPos[0], actorPos[1] + 0.58, actorPos[2]],
+          beam: kind === 'angler_jet',
+          travelDuration: 0.56,
+          loop: false,
+        },
+        720,
+      )
       const label =
         kind === 'angler_jet'
           ? '💧 Syvyysahven: Syvyyspaine!'
@@ -835,6 +871,19 @@ function Overlay() {
     if (kind === 'wasp_sting' || kind === 'wasp_honey' || kind === 'wasp_swarm') {
       setLocalBossTargetX(kind === 'wasp_swarm' ? 0 : actorPos[0])
       setLocalBossAtkAt(now)
+      shoutBossLocal(kind === 'wasp_sting' ? '☠ "MYRKKYPISTO!"' : kind === 'wasp_honey' ? '🍯 "HUNAJA-ANSA!"' : '🐝 "PARVI-ISKU!"')
+      spawnLocalFx(
+        {
+          effect: kind === 'wasp_honey' ? 'projectiles/magic-missile' : 'projectiles/arrow',
+          palette: kind === 'wasp_honey' ? 'gold' : 'poison',
+          size: 'medium',
+          from: bossMouthPos(bossId),
+          to: [actorPos[0], actorPos[1] + 0.58, actorPos[2]],
+          travelDuration: 0.52,
+          loop: false,
+        },
+        680,
+      )
       const label =
         kind === 'wasp_sting'
           ? '☠ Ampiaiskuningatar: Myrkkypisto!'
@@ -882,14 +931,16 @@ function Overlay() {
     }
 
     if (kind === 'fireball' || kind === 'burn') {
-      // Phase 1 (0..1150ms): Card catches fire & gently lifts off table while hero charges up!
+      // Phase 1 (0..1350ms): Card catches fire, floats skill callout & gently lifts off table while hero charges up!
       setLocalCharging(true)
+      setLocalChargingSkill('🔥 TULIPALLO')
       setLocalBurning(true)
       setLocalFireAt(now)
-      // Phase 2 (1150ms): Flames extinguish IMMEDIATELY as hero fires the diagonal fireball!
+      // Phase 2 (1350ms): Flames extinguish IMMEDIATELY as hero fires the diagonal fireball!
       timers.current.push(
         window.setTimeout(() => {
           setLocalCharging(false)
+          setLocalChargingSkill('')
           setLocalBurning(false)
           setLocalFireAt(-Infinity)
           setLocalAttackAt(performance.now())
@@ -898,21 +949,21 @@ function Overlay() {
               effect: 'fire/fireball',
               palette: 'fire',
               size: 'large',
-              from: [actorPos[0], actorPos[1] + 0.72, actorPos[2]],
+              from: [actorPos[0], actorPos[1] + 0.76, actorPos[2]],
               to: bPos,
               travelDuration: 0.95,
               loop: true,
             },
             1350,
           )
-        }, 1150),
+        }, 1350),
       )
-      // Phase 3 (2080ms): Fireball impacts boss with explosion & recoil!
+      // Phase 3 (2280ms): Fireball impacts boss with explosion & recoil!
       timers.current.push(
         window.setTimeout(() => {
           setLocalBossHitAt(performance.now())
           spawnLocalFx({ effect: 'explosions/small-explosion', palette: 'fire', size: 'large', position: bPos, loop: false }, 1500)
-        }, 2080),
+        }, 2280),
       )
       return
     }
@@ -1114,6 +1165,7 @@ function Overlay() {
               loot: (st.lootLuck ?? 0) > 0,
             },
             charging: false,
+            chargingSkillName: '',
             burning: false,
             attackAt: -Infinity,
             hitAt: -Infinity,
@@ -1145,8 +1197,27 @@ function Overlay() {
     let bossShatterAt = -Infinity
     let cameraShakeAt = -Infinity
     let combatTicker = ''
+    let bossShout = ''
     const popups: DamagePopup[] = []
     const liveFx: PatchFxSpec[] = []
+
+    const BOSS_SHOUT_BY_KIND: Record<string, string> = {
+      boss_slam: '💀 "MURSKAISKU!"',
+      boss_sweep: '🐾 "RAAPAISU!"',
+      frost_breath: '❄ "JÄÄHENKÄYS!"',
+      spider_web: '🕸 "SEITTILAUKAUS!"',
+      spider_bite: '🕷 "MYRKKYPUREMA!"',
+      web_rain: '🕸 "SEITTISADE!"',
+      ember_cleave: '⚔ "LAAVAMURSKA!"',
+      ember_burn: '🔥 "POLTTOMERKKI!"',
+      ember_nova: '🌋 "FIRESTORM · TULIMYRSKY!"',
+      angler_jet: '💧 "SYVYYSPAINE!"',
+      angler_lure: '💡 "LYHTYLOUKKU!"',
+      angler_wave: '🌊 "HYÖKYAALTO!"',
+      wasp_sting: '☠ "MYRKKYPISTO!"',
+      wasp_honey: '🍯 "HUNAJA-ANSA!"',
+      wasp_swarm: '🐝 "PARVI-ISKU!"',
+    }
 
     for (const ev of round.timeline) {
       if (ev.atMs > elapsed) break
@@ -1154,7 +1225,10 @@ function Overlay() {
       const perfAt = nowPerf - ageMs
 
       if (ev.bossHp !== undefined) bossHp = ev.bossHp
-      if (ev.ticker && ageMs < 3600) combatTicker = ev.ticker
+      if (ev.ticker && ageMs < 4000) combatTicker = ev.ticker
+      if (BOSS_SHOUT_BY_KIND[ev.kind] && ageMs < 1950) {
+        bossShout = BOSS_SHOUT_BY_KIND[ev.kind]
+      }
 
       if (ev.kind === 'reveal' && ev.slotId) {
         const s = slotState.get(ev.slotId)
@@ -1163,11 +1237,12 @@ function Overlay() {
         const s = slotState.get(ev.slotId)
         if (s) {
           s.faceDown = false
-          s.charging = ageMs < 1140
+          s.charging = ageMs < 1580
+          s.chargingSkillName = ageMs < 1580 ? skillLabelFor(ev.weapon, s.element, Boolean(ev.ultimate), s.draft.hero?.name) : ''
           // Only ignite fire flames during charge for fire-element spellcasters (bow/shield/relic/blade keep their own skill aura!)
           const isFireCaster = s.element === 'fire' && (s.draft.weapon === 'wand' || !s.draft.weapon)
-          s.burning = ageMs < 1140 && isFireCaster
-          s.activeTurn = ageMs < 1140
+          s.burning = ageMs < 1580 && isFireCaster
+          s.activeTurn = ageMs < 1580
         }
       } else if (ev.kind === 'poison_tick' && ev.slotId) {
         const s = slotState.get(ev.slotId)
@@ -1259,8 +1334,11 @@ function Overlay() {
         if (ev.hits) {
           for (const h of ev.hits) {
             const ally = slotState.get(h.targetId)
+            const aIdx = round.slots.findIndex((r) => r.id === h.targetId)
             if (ally) {
+              const prevHp = ally.hp
               ally.hp = h.slotHp
+              const healedAmt = Math.max(0, h.slotHp - prevHp)
               if (h.shieldAfter !== undefined) ally.shieldHp = h.shieldAfter
               const ultDef = heroUltimateFor(s?.draft.hero?.name)
               if (ev.buffAtk) ally.buffs.atk = true
@@ -1273,6 +1351,19 @@ function Overlay() {
                 ally.webbed = false
                 ally.burning = false
                 ally.poisoned = false
+              }
+              if (healedAmt > 0 && aIdx >= 0 && ageMs < 2600) {
+                const allyPos = actorTransform(aIdx, count).position
+                const pct = Math.max(1, Math.round((healedAmt / Math.max(1, ally.maxHp)) * 100))
+                liveFx.push({ id: `${ev.id}-aheal-${h.targetId}`, effect: 'holy/heal', palette: 'heal', size: 'medium', position: [allyPos[0], allyPos[1] + 0.55, allyPos[2]], loop: false })
+                popups.push({
+                  id: `${ev.id}-ahpop-${h.targetId}`,
+                  damage: healedAmt,
+                  statusText: `💚 HEALED +${pct}%`,
+                  target: ally.draft.player || ally.draft.hero?.name || 'Nyx',
+                  position: [allyPos[0], allyPos[1] + 1.56, allyPos[2]],
+                  isHeal: true,
+                })
               }
             }
           }
@@ -1393,7 +1484,7 @@ function Overlay() {
           }
         }
         if (ageMs < 1350) bossHitAt = perfAt + (ev.kind === 'ultimate' ? 420 : 780)
-        if (ev.damage && ageMs < 2200) {
+        if (ev.damage && ageMs < 2900) {
           const tagParts: string[] = []
           if (ev.kind === 'ultimate' && ev.ultName) tagParts.push(`⚡ ${ev.ultName.toUpperCase()}!`)
           if (ev.doubleAttack) tagParts.push('⚡ TUPLAISKU!')
@@ -1404,7 +1495,7 @@ function Overlay() {
             damage: ev.damage,
             critical: ev.critical,
             statusText: tagParts.length ? tagParts.join(' · ') : undefined,
-            delay: ev.kind === 'ultimate' ? 280 : 720,
+            delay: ev.kind === 'ultimate' ? 280 : 620,
             target: round.bossName,
             ultGain: ev.ultGain,
             position: [bPos[0] + (idx - (count - 1) / 2) * 0.22, bPos[1] + 0.58, bPos[2] + 0.2],
@@ -1432,7 +1523,18 @@ function Overlay() {
         if (ev.kind === 'boss_slam' && ageMs >= 500 && ageMs < 1150) {
           cameraShakeAt = perfAt + 520
         }
-        if (idx >= 0 && ageMs >= 460 && ageMs < 2200) {
+        if (idx >= 0 && ageMs < 720) {
+          // Hand wind-up telegraph flare right on the boss's raised fist before slamming down!
+          liveFx.push({
+            id: ev.id + '-handcharge',
+            effect: 'impacts/crit-hit',
+            palette: round.bossId === 'ember' ? 'fire' : round.bossId === 'angler' ? 'water' : 'ice',
+            size: 'small',
+            position: bossHandPos(round.bossId, bossSlamArm),
+            loop: false,
+          })
+        }
+        if (idx >= 0 && ageMs >= 720 && ageMs < 2900) {
           if (ev.kind === 'boss_slam') {
             liveFx.push({ id: ev.id + '-slam', effect: 'impacts/ground-slam', palette: 'ice', size: 'large', position: [aPos[0], 0.05, aPos[2]], loop: false })
             liveFx.push({ id: ev.id + '-slamhit', effect: 'impacts/crit-hit', palette: 'ice', size: 'medium', position: [aPos[0], 0.55, aPos[2]], loop: false })
@@ -1743,7 +1845,21 @@ function Overlay() {
         bossAtkAt = perfAt
         bossTargetX = aPos[0]
         if (ageMs >= 460 && ageMs < 1100) cameraShakeAt = perfAt + 480
-        if (idx >= 0 && ageMs >= 460 && ageMs < 2200) {
+        if (idx >= 0 && ageMs < 720) {
+          // Visible mouth/lure projectile streaming from Anglerfish/Wasp straight to the target hero!
+          liveFx.push({
+            id: ev.id + '-mouthtravel',
+            effect: ev.kind === 'angler_jet' ? 'water/splash' : ev.kind === 'wasp_sting' ? 'projectiles/arrow' : 'projectiles/magic-missile',
+            palette: ev.kind.startsWith('angler') ? (ev.kind === 'angler_lure' ? 'lightning' : 'water') : ev.kind === 'wasp_honey' ? 'gold' : 'poison',
+            size: 'medium',
+            from: bossMouthPos(round.bossId),
+            to: [aPos[0], aPos[1] + 0.58, aPos[2]],
+            beam: ev.kind === 'angler_jet',
+            travelDuration: 0.56,
+            loop: false,
+          })
+        }
+        if (idx >= 0 && ageMs >= 520 && ageMs < 2900) {
           const fx =
             ev.kind === 'angler_lure'
               ? { effect: 'lightning/chain-lightning', palette: 'ice', groundPlane: false }
@@ -1820,10 +1936,23 @@ function Overlay() {
       } else if (ev.kind === 'heal' && ev.targetId) {
         const s = slotState.get(ev.targetId)
         const idx = round.slots.findIndex((r) => r.id === ev.targetId)
+        const prevHp = s?.hp ?? 0
         if (s && ev.slotHp !== undefined) s.hp = ev.slotHp
-        if (idx >= 0 && ageMs < 1800) {
+        const healedAmt = ev.healed ?? Math.max(0, (ev.slotHp ?? prevHp) - prevHp)
+        if (idx >= 0 && ageMs < 2600) {
           const aPos = actorTransform(idx, count).position
-          liveFx.push({ id: ev.id + '-heal', effect: 'holy/heal', palette: 'heal', size: 'small', position: [aPos[0], aPos[1] + 0.60, aPos[2]], loop: false })
+          const pct = s ? Math.max(1, Math.round((healedAmt / Math.max(1, s.maxHp)) * 100)) : 15
+          liveFx.push({ id: ev.id + '-heal', effect: 'holy/heal', palette: 'heal', size: 'medium', position: [aPos[0], aPos[1] + 0.55, aPos[2]], loop: false })
+          if (healedAmt > 0) {
+            popups.push({
+              id: ev.id + '-healpop',
+              damage: healedAmt,
+              statusText: `💚 HEALED +${pct}%`,
+              target: s?.draft.player || s?.draft.hero?.name || 'Nyx',
+              position: [aPos[0], aPos[1] + 1.56, aPos[2]],
+              isHeal: true,
+            })
+          }
         }
       } else if (ev.kind === 'card_down' && ev.targetId) {
         const s = slotState.get(ev.targetId)
@@ -1871,6 +2000,7 @@ function Overlay() {
         faceDown: st.faceDown,
         burning: st.burning,
         charging: st.charging,
+        chargingSkillName: st.chargingSkillName,
         frozen: st.frozen,
         stunned: st.stunned,
         knockedDown: st.knockedDown,
@@ -1915,6 +2045,7 @@ function Overlay() {
       bossShatterAt,
       cameraShakeAt,
       combatTicker,
+      bossShout,
       liveFx: liveFx.slice(-10),
       popups: [...popups, ...lootPopups],
     }
@@ -1985,6 +2116,7 @@ function Overlay() {
         wear: effWear,
         burning: localBurning,
         charging: localCharging,
+        chargingSkillName: localChargingSkill,
         frozen: localFrozen,
         webbed: localWebbed,
         poisoned: localPoisoned,
@@ -2013,6 +2145,7 @@ function Overlay() {
     localAttackAt,
     localBurning,
     localCharging,
+    localChargingSkill,
     localDestroyAt,
     localFallen,
     localFireAt,
@@ -2087,6 +2220,7 @@ function Overlay() {
               bossMaxHp={roundView ? roundView.bossMaxHp : practiceMaxHealth}
               bossResistances={roundView ? roundView.bossResistances : BOSS_META[bossId]?.resistances ?? []}
               bossWeaknesses={roundView ? roundView.bossWeaknesses : BOSS_META[bossId]?.weaknesses ?? []}
+              bossShout={roundView ? roundView.bossShout : localBossShout}
               bossHitAt={roundView ? roundView.bossHitAt : localBossHitAt}
               bossAttackAt={roundView ? roundView.bossAttackAt : localBossAtkAt}
               bossSlamArm={roundView ? roundView.bossSlamArm : localBossSlamArm}

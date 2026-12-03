@@ -1,9 +1,69 @@
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
-import { Color, Group, type PointLight } from 'three'
+import { Color, Group, ShaderMaterial, type PointLight } from 'three'
 import type { BossKind } from '../cards/card'
-import { cardTransform } from './formation'
+import { getDevRenderSettings } from './devRenderSettings'
+import { CARD_SLOT_SCALE, TABLE_SLOT_COUNT, tableSlotTransform } from './formation'
 import { drawTexture, tableInlay } from './textures'
+
+const tablePixelVertex = /* glsl */ `
+varying vec2 vUv;
+void main() {
+  vUv = uv;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}
+`
+
+const tablePixelFragment = /* glsl */ `
+uniform sampler2D uMap;
+uniform vec3 uTint;
+uniform float uPixelate;
+uniform float uPixelSteps;
+uniform float uDither;
+uniform float uDitherAmt;
+uniform float uOpacity;
+uniform float uBrightness;
+varying vec2 vUv;
+
+float bayer4(vec2 p) {
+  int x = int(mod(p.x, 4.0));
+  int y = int(mod(p.y, 4.0));
+  int idx = y * 4 + x;
+  if (idx == 0) return 0.0 / 16.0;
+  if (idx == 1) return 8.0 / 16.0;
+  if (idx == 2) return 2.0 / 16.0;
+  if (idx == 3) return 10.0 / 16.0;
+  if (idx == 4) return 12.0 / 16.0;
+  if (idx == 5) return 4.0 / 16.0;
+  if (idx == 6) return 14.0 / 16.0;
+  if (idx == 7) return 6.0 / 16.0;
+  if (idx == 8) return 3.0 / 16.0;
+  if (idx == 9) return 11.0 / 16.0;
+  if (idx == 10) return 1.0 / 16.0;
+  if (idx == 11) return 9.0 / 16.0;
+  if (idx == 12) return 15.0 / 16.0;
+  if (idx == 13) return 7.0 / 16.0;
+  if (idx == 14) return 13.0 / 16.0;
+  return 5.0 / 16.0;
+}
+
+void main() {
+  vec2 uv = uPixelate > 0.5
+    ? (floor(vUv * uPixelSteps) + 0.5) / uPixelSteps
+    : vUv;
+  vec4 tex = texture2D(uMap, uv);
+  if (tex.a < 0.01) discard;
+  vec3 col = tex.rgb * uTint * uBrightness;
+  if (uDither > 0.5) {
+    vec2 cell = uPixelate > 0.5 ? floor(vUv * uPixelSteps) : floor(gl_FragCoord.xy / 2.0);
+    float b = bayer4(cell) - 0.5;
+    float levels = mix(24.0, 10.0, clamp(uDitherAmt, 0.0, 1.0));
+    col = floor(col * levels + b * (0.65 + uDitherAmt * 0.9) + 0.5) / levels;
+  }
+  gl_FragColor = vec4(col, tex.a * uOpacity);
+  #include <colorspace_fragment>
+}
+`
 
 const tableWidth = 0.86
 const tableLength = 1.08
@@ -92,7 +152,7 @@ function CardSlotPad({
   x,
   z,
   rotZ = 0,
-  scale = 1,
+  scale = CARD_SLOT_SCALE,
   fill,
   rim,
 }: {
@@ -103,11 +163,12 @@ function CardSlotPad({
   fill: string
   rim: string
 }) {
-  const w = 0.86 * scale
-  const h = 1.22 * scale
-  const t = 0.024
+  // Exact 1:1 footprint around HologramCard (width=1.65, height=2.32) so every card sits DEAD-CENTER inside its slot!
+  const w = 1.72 * scale
+  const h = 2.38 * scale
+  const t = 0.018
   return (
-    <group position={[x, 0.022, z]} rotation={[-Math.PI / 2, 0, rotZ]}>
+    <group position={[x, 0.024, z]} rotation={[-Math.PI / 2, 0, rotZ]}>
       <mesh>
         <planeGeometry args={[w, h]} />
         <meshBasicMaterial color={fill} transparent opacity={0.56} depthWrite={false} />
@@ -399,7 +460,6 @@ function drawBilliardFeltTexture(bossId: BossKind) {
 
 export function RitualTable({
   bossId = 'warden',
-  slotCount = 5,
   reducedMotion,
 }: {
   bossId?: BossKind
@@ -409,14 +469,68 @@ export function RitualTable({
   const theme = themes[bossId] ?? themes.warden
   const inlay = useMemo(() => tableInlay(bossId), [bossId])
   const top = useMemo(() => drawBilliardFeltTexture(bossId), [bossId])
-  const padCount = Math.max(5, Math.min(10, slotCount))
+  const feltMat = useMemo(
+    () =>
+      new ShaderMaterial({
+        vertexShader: tablePixelVertex,
+        fragmentShader: tablePixelFragment,
+        uniforms: {
+          uMap: { value: top },
+          uTint: { value: new Color(theme.topTint) },
+          uPixelate: { value: 0 },
+          uPixelSteps: { value: 180 },
+          uDither: { value: 0 },
+          uDitherAmt: { value: 0.2 },
+          uOpacity: { value: 1.0 },
+          uBrightness: { value: 1.0 },
+        },
+      }),
+    [top, theme.topTint],
+  )
+  const inlayMat = useMemo(
+    () =>
+      new ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        vertexShader: tablePixelVertex,
+        fragmentShader: tablePixelFragment,
+        uniforms: {
+          uMap: { value: inlay },
+          uTint: { value: new Color('#ffffff') },
+          uPixelate: { value: 0 },
+          uPixelSteps: { value: 160 },
+          uDither: { value: 0 },
+          uDitherAmt: { value: 0.2 },
+          uOpacity: { value: 0.84 },
+          uBrightness: { value: 1.0 },
+        },
+      }),
+    [inlay],
+  )
+
+  useFrame(() => {
+    const cfg = getDevRenderSettings()
+    const steps = Math.max(48, Math.round(320 / Math.max(1, cfg.pixelSize)))
+    feltMat.uniforms.uPixelate.value = cfg.tablePixelate ? 1.0 : 0.0
+    feltMat.uniforms.uPixelSteps.value = steps
+    feltMat.uniforms.uDither.value = cfg.tableDither ? 1.0 : 0.0
+    feltMat.uniforms.uDitherAmt.value = Math.max(0.18, cfg.dither)
+    feltMat.uniforms.uBrightness.value = 0.86 * cfg.brightness
+    inlayMat.uniforms.uPixelate.value = cfg.tablePixelate ? 1.0 : 0.0
+    inlayMat.uniforms.uPixelSteps.value = Math.round(steps * 0.9)
+    inlayMat.uniforms.uDither.value = cfg.tableDither ? 1.0 : 0.0
+    inlayMat.uniforms.uDitherAmt.value = Math.max(0.18, cfg.dither)
+    inlayMat.uniforms.uBrightness.value = cfg.brightness
+  })
 
   useEffect(
     () => () => {
       inlay.dispose()
       top.dispose()
+      feltMat.dispose()
+      inlayMat.dispose()
     },
-    [inlay, top],
+    [inlay, top, feltMat, inlayMat],
   )
 
   return (
@@ -431,48 +545,46 @@ export function RitualTable({
       </mesh>
       {/* Cushioned wooden/dark-metal billiard rail lip */}
       <TableBand y={-0.035} upper={4.33} lower={4.20} thickness={0.095} color={theme.bandMid} />
-      {/* Matte woven billiard felt tabletop surface responding to dynamic lights & catching real proxy shadows! */}
-      <mesh position-y={0.007} rotation={[-Math.PI / 2, 0, 0]} scale={[tableWidth, tableLength, 1]} receiveShadow>
+      {/* Matte woven billiard felt tabletop surface with live Dev pixelation & Bayer dither shader! */}
+      <mesh position-y={0.007} rotation={[-Math.PI / 2, 0, 0]} scale={[tableWidth, tableLength, 1]} receiveShadow material={feltMat}>
         <circleGeometry args={[4.19, tableSegments]} />
-        <meshStandardMaterial color={theme.topTint} map={top} metalness={0.02} roughness={0.96} />
       </mesh>
       <mesh position-y={0.012} rotation={[-Math.PI / 2, 0, 0]} scale={[tableWidth, tableLength, 1]}>
         <ringGeometry args={[4.09, 4.13, tableSegments]} />
         <meshBasicMaterial color={theme.ringLine} />
       </mesh>
-      <mesh position={[0, 0.019, 0.05]} rotation-x={-Math.PI / 2}>
+      <mesh position={[0, 0.019, 0.05]} rotation-x={-Math.PI / 2} material={inlayMat}>
         <planeGeometry args={[4.6, 5.6]} />
-        <meshBasicMaterial map={inlay} transparent depthWrite={false} opacity={0.82} />
       </mesh>
       {/* Dedicated Shadow Catcher disc flush over felt + inlay so heroes & bosses cast crisp directional shadows! */}
       <mesh position-y={0.023} rotation={[-Math.PI / 2, 0, 0]} scale={[tableWidth, tableLength, 1]} receiveShadow renderOrder={6}>
         <circleGeometry args={[4.15, tableSegments]} />
         <shadowMaterial transparent opacity={0.46} depthWrite={false} />
       </mesh>
-      {Array.from({ length: padCount }, (_, idx) => {
-        const tf = cardTransform(idx, padCount)
-        const padScale = padCount > 5 ? 0.78 : 0.96
+      {/* Fixed 12 lamp-to-lamp card slots hugging the curved foreground rim! */}
+      {Array.from({ length: TABLE_SLOT_COUNT }, (_, idx) => {
+        const tf = tableSlotTransform(idx)
         return (
           <CardSlotPad
-            key={`${padCount}-${idx}`}
+            key={`slot-${idx}`}
             x={tf.position[0]}
             z={tf.position[2]}
             rotZ={tf.rotation[2]}
-            scale={padScale}
+            scale={tf.scale}
             fill={theme.slotFill}
             rim={theme.slotRim}
           />
         )
       })}
-      {/* Exactly 2 ornate flanking arena lights (1 left, 1 right) illuminating the felt tabletop! */}
+      {/* Exactly 2 ornate flanking arena lights (1 left, 1 right) framing the 12 card slots! */}
       {[-1, 1].map((side) =>
         bossId === 'warden' || bossId === 'ember' || bossId === 'wasp' ? (
           <group key={side}>
-            <BrazierLamp x={side * 3.02} z={-0.72} reducedMotion={reducedMotion} />
+            <BrazierLamp x={side * 3.12} z={-0.78} reducedMotion={reducedMotion} />
           </group>
         ) : (
           <group key={side}>
-            <CrystalLamp x={side * 3.02} z={-0.72} reducedMotion={reducedMotion} />
+            <CrystalLamp x={side * 3.12} z={-0.78} reducedMotion={reducedMotion} />
           </group>
         ),
       )}

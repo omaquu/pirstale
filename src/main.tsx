@@ -16,6 +16,7 @@ import {
 import { actorTransform, bossHandPos, bossMouthPos, bossTargetPos, spiderSpinneretPos } from './overlay/formation'
 import { CombatReportModal } from './overlay/CombatReportModal'
 import { DevRenderPanel } from './overlay/DevRenderPanel'
+import { getDevRenderSettings } from './overlay/devRenderSettings'
 import type { Trial, TrialKind } from './overlay/InkActors'
 import type { DamagePopup, StrikeSignal, TableCardSlot } from './overlay/RaidScene'
 import './styles.css'
@@ -203,6 +204,7 @@ function Overlay() {
   const [localDestroyAt, setLocalDestroyAt] = useState(-Infinity)
   const [localFallen, setLocalFallen] = useState(false)
   const [localPopup, setLocalPopup] = useState<DamagePopup | null>(null)
+  const popupHoldMs = () => Math.max(2200, Math.round(getDevRenderSettings().popupDuration * 1000) + 550)
   const [landedCheers, setLandedCheers] = useState<Record<string, number>>({})
   const [landedLoot, setLandedLoot] = useState<Record<string, 'equipment' | 'hero'>>({})
   const [lootPopups, setLootPopups] = useState<DamagePopup[]>([])
@@ -497,7 +499,7 @@ function Overlay() {
             })
             timers.current.push(window.setTimeout(() => setLocalKnockedDown(false), 1250))
             timers.current.push(window.setTimeout(() => setLocalStunned(false), 4200))
-            timers.current.push(window.setTimeout(() => setLocalPopup(null), 2000))
+            timers.current.push(window.setTimeout(() => setLocalPopup(null), popupHoldMs()))
           }
           if (bossId === 'warden') {
             // Centered EXACTLY on hero's tile (origin-anchored ground slam shockwave + crater!)
@@ -586,7 +588,7 @@ function Overlay() {
           })
           spawnLocalFx({ effect: 'ice/freeze', palette: 'ice', size: 'medium', position: [actorPos[0], actorPos[1] + 0.08, actorPos[2]], loop: false }, 2200)
           spawnLocalFx({ effect: 'ice/frost-nova', palette: 'ice', size: 'medium', position: [actorPos[0], 0.08, actorPos[2]], loop: false }, 1600)
-          timers.current.push(window.setTimeout(() => setLocalPopup(null), 2200))
+          timers.current.push(window.setTimeout(() => setLocalPopup(null), popupHoldMs()))
         }, 680),
       )
       timers.current.push(
@@ -632,7 +634,7 @@ function Overlay() {
           })
           spawnLocalFx({ effect: 'nature/root-snare', palette: 'ice', size: 'medium', position: [actorPos[0], 0.055, actorPos[2]], groundPlane: true, loop: false }, 2600)
           spawnLocalFx({ effect: 'nature/spore-burst', palette: 'ice', size: 'medium', position: [actorPos[0], actorPos[1] + 0.52, actorPos[2]], loop: false }, 1600)
-          timers.current.push(window.setTimeout(() => setLocalPopup(null), 2400))
+          timers.current.push(window.setTimeout(() => setLocalPopup(null), popupHoldMs()))
         }, 940),
       )
       timers.current.push(window.setTimeout(() => setLocalWebbed(false), 6200))
@@ -657,7 +659,7 @@ function Overlay() {
           })
           spawnLocalFx({ effect: 'nature/acid-splash', palette: 'poison', size: 'large', position: [actorPos[0], actorPos[1] + 0.45, actorPos[2]], loop: false }, 1800)
           spawnLocalFx({ effect: 'nature/poison-cloud', palette: 'poison', size: 'medium', position: [actorPos[0], actorPos[1] + 0.55, actorPos[2]], loop: false }, 2000)
-          timers.current.push(window.setTimeout(() => setLocalPopup(null), 2000))
+          timers.current.push(window.setTimeout(() => setLocalPopup(null), popupHoldMs()))
         }, 480),
       )
       return
@@ -696,7 +698,7 @@ function Overlay() {
             )
           }
           spawnLocalFx({ effect: 'nature/root-snare', palette: 'ice', size: 'large', position: [0, 0.055, 0.72], groundPlane: true, loop: false }, 2000)
-          timers.current.push(window.setTimeout(() => setLocalPopup(null), 2200))
+          timers.current.push(window.setTimeout(() => setLocalPopup(null), popupHoldMs()))
         }, 460),
       )
       timers.current.push(window.setTimeout(() => setLocalWebbed(false), 5800))
@@ -744,7 +746,7 @@ function Overlay() {
           if (isTank) {
             spawnLocalFx({ effect: 'holy/divine-shield', palette: 'gold', size: 'medium', position: [actorPos[0], actorPos[1] + 0.52, actorPos[2]], loop: false }, 1600)
           }
-          timers.current.push(window.setTimeout(() => setLocalPopup(null), 2200))
+          timers.current.push(window.setTimeout(() => setLocalPopup(null), popupHoldMs()))
           timers.current.push(window.setTimeout(() => setLocalTicker(''), 3200))
         }, 800),
       )
@@ -774,7 +776,7 @@ function Overlay() {
           })
           spawnLocalFx({ effect: 'fire/fire-ring', palette: 'fire', size: 'medium', position: [actorPos[0], 0.055, actorPos[2]], groundPlane: true, loop: false }, 2200)
           spawnLocalFx({ effect: 'fire/fire-tornado', palette: 'fire', size: 'medium', position: [actorPos[0], 0.08, actorPos[2]], loop: false }, 1900)
-          timers.current.push(window.setTimeout(() => setLocalPopup(null), 2200))
+          timers.current.push(window.setTimeout(() => setLocalPopup(null), popupHoldMs()))
         }, 460),
       )
       timers.current.push(window.setTimeout(() => { setLocalBurning(false); setLocalTicker('') }, 5600))
@@ -806,7 +808,7 @@ function Overlay() {
             spawnLocalFx({ effect: 'fire/flame-pillar', palette: 'fire', size: 'medium', seed: 31 + ri * 7, position: [rx, 0.06, 0.72], loop: false }, 2000)
           }
           spawnLocalFx({ effect: 'explosions/big-explosion', palette: 'fire', size: 'large', position: [0, 0.72, 0.35], loop: false }, 1800)
-          timers.current.push(window.setTimeout(() => setLocalPopup(null), 2200))
+          timers.current.push(window.setTimeout(() => setLocalPopup(null), popupHoldMs()))
         }, 520),
       )
       timers.current.push(window.setTimeout(() => { setLocalBurning(false); setLocalTicker('') }, 5600))
@@ -864,7 +866,7 @@ function Overlay() {
             },
             2000,
           )
-          timers.current.push(window.setTimeout(() => setLocalPopup(null), 2200))
+          timers.current.push(window.setTimeout(() => setLocalPopup(null), popupHoldMs()))
           timers.current.push(window.setTimeout(() => setLocalTicker(''), 3200))
         }, 480),
       )
@@ -926,7 +928,7 @@ function Overlay() {
             },
             2000,
           )
-          timers.current.push(window.setTimeout(() => setLocalPopup(null), 2200))
+          timers.current.push(window.setTimeout(() => setLocalPopup(null), popupHoldMs()))
           timers.current.push(window.setTimeout(() => setLocalTicker(''), 3200))
         }, 480),
       )
@@ -1061,7 +1063,7 @@ function Overlay() {
         statusText: isBuff ? `⚡ ${ultDef.buffText ?? ultDef.name.toUpperCase()}` : `⚡ ${ultDef.name.toUpperCase()}!`,
         position: isBuff ? [actorPos[0], actorPos[1] + 1.56, actorPos[2]] : [bPos[0], bPos[1] + 0.65, bPos[2] + 0.2],
       })
-      timers.current.push(window.setTimeout(() => setLocalPopup(null), 2600))
+      timers.current.push(window.setTimeout(() => setLocalPopup(null), popupHoldMs()))
       return
     }
 
@@ -1205,6 +1207,7 @@ function Overlay() {
     let bossShout = ''
     const popups: DamagePopup[] = []
     const liveFx: PatchFxSpec[] = []
+    const popupLifeMs = Math.max(2200, Math.round(getDevRenderSettings().popupDuration * 1000) + 550)
 
     const BOSS_SHOUT_BY_KIND: Record<string, string> = {
       boss_slam: '💀 "MURSKAISKU!"',
@@ -1261,16 +1264,20 @@ function Overlay() {
           s.poisoned = Boolean(ev.poisoned)
           s.hitAt = perfAt
         }
-        if (idx >= 0 && ageMs < 1350) {
+        if (idx >= 0) {
           const aPos = actorTransform(idx, count).position
-          liveFx.push({ id: ev.id + '-ptick', effect: 'nature/poison-cloud', palette: 'poison', size: 'small', position: [aPos[0], 0.35, aPos[2]], loop: false })
-          popups.push({
-            id: ev.id + '-ppop',
-            damage: ev.damage ?? 0,
-            statusText: '☠ MYRKKY!',
-            position: [aPos[0], aPos[1] + 1.50, aPos[2]],
-            isCounter: true,
-          })
+          if (ageMs < 1350) {
+            liveFx.push({ id: ev.id + '-ptick', effect: 'nature/poison-cloud', palette: 'poison', size: 'small', position: [aPos[0], 0.35, aPos[2]], loop: false })
+          }
+          if (ageMs < popupLifeMs) {
+            popups.push({
+              id: ev.id + '-ppop',
+              damage: ev.damage ?? 0,
+              statusText: '☠ MYRKKY!',
+              position: [aPos[0], aPos[1] + 1.50, aPos[2]],
+              isCounter: true,
+            })
+          }
         }
       } else if (ev.kind === 'burn_tick' && ev.slotId) {
         const s = slotState.get(ev.slotId)
@@ -1281,16 +1288,20 @@ function Overlay() {
           s.burning = Boolean(ev.burning)
           s.hitAt = perfAt
         }
-        if (idx >= 0 && ageMs < 1350) {
+        if (idx >= 0) {
           const aPos = actorTransform(idx, count).position
-          liveFx.push({ id: ev.id + '-btick', effect: 'fire/flame-pillar', palette: 'fire', size: 'small', position: [aPos[0], 0.06, aPos[2]], loop: false })
-          popups.push({
-            id: ev.id + '-bpop',
-            damage: ev.damage ?? 0,
-            statusText: '🔥 POLTTO!',
-            position: [aPos[0], aPos[1] + 1.50, aPos[2]],
-            isCounter: true,
-          })
+          if (ageMs < 1350) {
+            liveFx.push({ id: ev.id + '-btick', effect: 'fire/flame-pillar', palette: 'fire', size: 'small', position: [aPos[0], 0.06, aPos[2]], loop: false })
+          }
+          if (ageMs < popupLifeMs) {
+            popups.push({
+              id: ev.id + '-bpop',
+              damage: ev.damage ?? 0,
+              statusText: '🔥 POLTTO!',
+              position: [aPos[0], aPos[1] + 1.50, aPos[2]],
+              isCounter: true,
+            })
+          }
         }
       } else if (ev.kind === 'frozen_skip' && ev.slotId) {
         const s = slotState.get(ev.slotId)
@@ -1300,15 +1311,19 @@ function Overlay() {
           s.charging = false
           s.burning = false
         }
-        if (idx >= 0 && ageMs < 1400) {
+        if (idx >= 0) {
           const aPos = actorTransform(idx, count).position
-          liveFx.push({ id: ev.id + '-thaw', effect: 'ice/ice-shatter', palette: 'ice', size: 'medium', position: [aPos[0], aPos[1] + 0.55, aPos[2]], loop: false })
-          popups.push({
-            id: ev.id + '-skip',
-            damage: 0,
-            statusText: '❄ JÄÄTYNYT · VUORO OHITETTU',
-            position: [aPos[0], aPos[1] + 1.48, aPos[2]],
-          })
+          if (ageMs < 1400) {
+            liveFx.push({ id: ev.id + '-thaw', effect: 'ice/ice-shatter', palette: 'ice', size: 'medium', position: [aPos[0], aPos[1] + 0.55, aPos[2]], loop: false })
+          }
+          if (ageMs < popupLifeMs) {
+            popups.push({
+              id: ev.id + '-skip',
+              damage: 0,
+              statusText: '❄ JÄÄTYNYT · VUORO OHITETTU',
+              position: [aPos[0], aPos[1] + 1.48, aPos[2]],
+            })
+          }
         }
       } else if (ev.kind === 'stun_skip' && ev.slotId) {
         const s = slotState.get(ev.slotId)
@@ -1319,7 +1334,7 @@ function Overlay() {
           s.charging = false
           s.burning = false
         }
-        if (idx >= 0 && ageMs < 1300) {
+        if (idx >= 0 && ageMs < popupLifeMs) {
           const aPos = actorTransform(idx, count).position
           popups.push({
             id: ev.id + '-stunskip',
@@ -1360,51 +1375,59 @@ function Overlay() {
                 ally.burning = false
                 ally.poisoned = false
               }
-              if (healedAmt > 0 && aIdx >= 0 && ageMs < 2600) {
+              if (healedAmt > 0 && aIdx >= 0) {
                 const allyPos = actorTransform(aIdx, count).position
                 const pct = Math.max(1, Math.round((healedAmt / Math.max(1, ally.maxHp)) * 100))
-                liveFx.push({ id: `${ev.id}-aheal-${h.targetId}`, effect: 'holy/heal', palette: 'heal', size: 'medium', position: [allyPos[0], allyPos[1] + 0.55, allyPos[2]], loop: false })
-                popups.push({
-                  id: `${ev.id}-ahpop-${h.targetId}`,
-                  damage: healedAmt,
-                  statusText: `💚 HEALED +${pct}%`,
-                  target: ally.draft.player || ally.draft.hero?.name || 'Nyx',
-                  position: [allyPos[0], allyPos[1] + 1.56, allyPos[2]],
-                  isHeal: true,
-                })
+                if (ageMs < 2600) {
+                  liveFx.push({ id: `${ev.id}-aheal-${h.targetId}`, effect: 'holy/heal', palette: 'heal', size: 'medium', position: [allyPos[0], allyPos[1] + 0.55, allyPos[2]], loop: false })
+                }
+                if (ageMs < popupLifeMs) {
+                  popups.push({
+                    id: `${ev.id}-ahpop-${h.targetId}`,
+                    damage: healedAmt,
+                    statusText: `💚 HEALED +${pct}%`,
+                    target: ally.draft.player || ally.draft.hero?.name || 'Nyx',
+                    position: [allyPos[0], allyPos[1] + 1.56, allyPos[2]],
+                    isHeal: true,
+                  })
+                }
               }
             }
           }
         }
-        if (idx >= 0 && s && ageMs < 2500) {
+        if (idx >= 0 && s) {
           const aPos = actorTransform(idx, count).position
-          const ultDef = heroUltimateFor(s.draft.hero?.name)
-          liveFx.push({
-            id: ev.id + '-bult',
-            effect: ultDef.effect,
-            palette: ultDef.palette,
-            size: ultDef.size,
-            position: ultDef.groundPlane ? [0, 0.055, 0.72] : [aPos[0], 0.65, aPos[2]],
-            groundPlane: !!ultDef.groundPlane,
-            loop: false,
-          })
-          if (ultDef.secondaryEffect) {
+          if (ageMs < 2500) {
+            const ultDef = heroUltimateFor(s.draft.hero?.name)
             liveFx.push({
-              id: ev.id + '-bult2',
-              effect: ultDef.secondaryEffect,
-              palette: ultDef.secondaryPalette ?? ultDef.palette,
+              id: ev.id + '-bult',
+              effect: ultDef.effect,
+              palette: ultDef.palette,
               size: ultDef.size,
-              position: ultDef.secondaryGround ? [0, 0.055, 0.72] : [aPos[0], 0.65, aPos[2]],
-              groundPlane: !!ultDef.secondaryGround,
+              position: ultDef.groundPlane ? [0, 0.055, 0.72] : [aPos[0], 0.65, aPos[2]],
+              groundPlane: !!ultDef.groundPlane,
               loop: false,
             })
+            if (ultDef.secondaryEffect) {
+              liveFx.push({
+                id: ev.id + '-bult2',
+                effect: ultDef.secondaryEffect,
+                palette: ultDef.secondaryPalette ?? ultDef.palette,
+                size: ultDef.size,
+                position: ultDef.secondaryGround ? [0, 0.055, 0.72] : [aPos[0], 0.65, aPos[2]],
+                groundPlane: !!ultDef.secondaryGround,
+                loop: false,
+              })
+            }
           }
-          popups.push({
-            id: ev.id + '-buffpop',
-            damage: 0,
-            statusText: `⚡ ${ev.buffText || (ev.ultName ?? 'BUFF').toUpperCase()}`,
-            position: [aPos[0], aPos[1] + 1.56, aPos[2]],
-          })
+          if (ageMs < popupLifeMs) {
+            popups.push({
+              id: ev.id + '-buffpop',
+              damage: 0,
+              statusText: `⚡ ${ev.buffText || (ev.ultName ?? 'BUFF').toUpperCase()}`,
+              position: [aPos[0], aPos[1] + 1.56, aPos[2]],
+            })
+          }
         }
       } else if ((ev.kind === 'attack' || ev.kind === 'ultimate') && ev.slotId) {
         const s = slotState.get(ev.slotId)
@@ -1506,7 +1529,7 @@ function Overlay() {
           }
         }
         if (ageMs >= 580 && ageMs < 1550) bossHitAt = perfAt + (ev.kind === 'ultimate' ? 680 : 960)
-        if (ev.damage && ageMs >= 580 && ageMs < 3600) {
+        if (ev.damage && ageMs >= 580 && ageMs < 580 + popupLifeMs) {
           const tagParts: string[] = []
           if (ev.kind === 'ultimate' && ev.ultName) tagParts.push(`⚡ ${ev.ultName.toUpperCase()}!`)
           if (ev.shieldBash) tagParts.push('🛡 KILPI-ISKU · AGGRO!')
@@ -1572,6 +1595,8 @@ function Overlay() {
           if (ev.guarded) {
             liveFx.push({ id: ev.id + '-guard', effect: 'holy/divine-shield', palette: 'gold', size: 'medium', position: [aPos[0], aPos[1] + 0.52, aPos[2]], loop: false })
           }
+        }
+        if (idx >= 0 && ageMs >= 720 && ageMs < 720 + popupLifeMs) {
           if (ev.dodged) {
             popups.push({
               id: ev.id,
@@ -1618,7 +1643,7 @@ function Overlay() {
               s.hitAt = perfAt + 740
             }
           }
-          if (idx >= 0 && ageMs >= 740 && ageMs < 2150) {
+          if (idx >= 0 && ageMs >= 740 && ageMs < 740 + popupLifeMs) {
             const aPos = actorTransform(idx, count).position
             popups.push({
               id: ev.id + '-' + h.targetId,
@@ -1664,6 +1689,8 @@ function Overlay() {
           if (ageMs >= 680 && ageMs < 2400) {
             liveFx.push({ id: ev.id + '-freeze', effect: 'ice/freeze', palette: 'ice', size: 'medium', position: [aPos[0], aPos[1] + 0.08, aPos[2]], loop: false })
             liveFx.push({ id: ev.id + '-fnova', effect: 'ice/frost-nova', palette: 'ice', size: 'medium', position: [aPos[0], 0.08, aPos[2]], loop: false })
+          }
+          if (ageMs >= 680 && ageMs < 680 + popupLifeMs) {
             popups.push({
               id: ev.id,
               damage: ev.dodged ? 0 : (ev.damage ?? 0),
@@ -1701,6 +1728,8 @@ function Overlay() {
           }
           if (ageMs >= 880 && ageMs < 2450) {
             liveFx.push({ id: ev.id + '-snare', effect: 'nature/root-snare', palette: 'ice', size: 'medium', position: [aPos[0], 0.055, aPos[2]], groundPlane: true, loop: false })
+          }
+          if (ageMs >= 880 && ageMs < 880 + popupLifeMs) {
             popups.push({
               id: ev.id,
               damage: ev.damage ?? 0,
@@ -1737,6 +1766,8 @@ function Overlay() {
             liveFx.push({ id: ev.id + '-bite', effect: 'nature/acid-splash', palette: 'poison', size: 'large', position: [aPos[0], aPos[1] + 0.45, aPos[2]], loop: false })
             liveFx.push({ id: ev.id + '-venom', effect: 'nature/poison-cloud', palette: 'poison', size: 'medium', position: [aPos[0], aPos[1] + 0.55, aPos[2]], loop: false })
           }
+        }
+        if (idx >= 0 && ageMs >= 460 && ageMs < 460 + popupLifeMs) {
           popups.push({
             id: ev.id,
             damage: ev.dodged ? 0 : (ev.damage ?? 0),
@@ -1774,7 +1805,7 @@ function Overlay() {
             if (h.webbed) s.webbed = true
             s.hitAt = perfAt + 520
           }
-          if (idx >= 0 && ageMs >= 520 && ageMs < 2100) {
+          if (idx >= 0 && ageMs >= 520 && ageMs < 520 + popupLifeMs) {
             const aPos = actorTransform(idx, count).position
             popups.push({
               id: ev.id + '-' + h.targetId,
@@ -1815,6 +1846,8 @@ function Overlay() {
           if (ev.guarded) {
             liveFx.push({ id: ev.id + '-eguard', effect: 'holy/divine-shield', palette: 'gold', size: 'medium', position: [aPos[0], aPos[1] + 0.52, aPos[2]], loop: false })
           }
+        }
+        if (idx >= 0 && ageMs >= 520 && ageMs < 520 + popupLifeMs) {
           if (ev.dodged) {
             popups.push({
               id: ev.id,
@@ -1849,6 +1882,8 @@ function Overlay() {
         if (idx >= 0 && ageMs >= 460 && ageMs < 2250) {
           liveFx.push({ id: ev.id + '-ebring', effect: 'fire/fire-ring', palette: 'fire', size: 'medium', position: [aPos[0], 0.055, aPos[2]], groundPlane: true, loop: false })
           liveFx.push({ id: ev.id + '-ebtorn', effect: 'fire/fire-tornado', palette: 'fire', size: 'medium', position: [aPos[0], 0.08, aPos[2]], loop: false })
+        }
+        if (idx >= 0 && ageMs >= 460 && ageMs < 460 + popupLifeMs) {
           popups.push({
             id: ev.id,
             damage: ev.damage ?? 0,
@@ -1882,7 +1917,7 @@ function Overlay() {
             }
             s.hitAt = perfAt + 540
           }
-          if (idx >= 0 && ageMs >= 540 && ageMs < 2150) {
+          if (idx >= 0 && ageMs >= 540 && ageMs < 540 + popupLifeMs) {
             const aPos = actorTransform(idx, count).position
             popups.push({
               id: ev.id + '-' + h.targetId,
@@ -1951,6 +1986,8 @@ function Overlay() {
             groundPlane: fx.groundPlane,
             loop: false,
           })
+        }
+        if (idx >= 0 && ageMs >= 520 && ageMs < 520 + popupLifeMs) {
           popups.push({
             id: ev.id,
             damage: ev.dodged ? 0 : (ev.damage ?? 0),
@@ -2005,7 +2042,7 @@ function Overlay() {
               s.hitAt = perfAt + 520
             }
           }
-          if (idx >= 0 && ageMs >= 520 && ageMs < 2100) {
+          if (idx >= 0 && ageMs >= 520 && ageMs < 520 + popupLifeMs) {
             const aPos = actorTransform(idx, count).position
             popups.push({
               id: ev.id + '-' + h.targetId,
@@ -2024,11 +2061,13 @@ function Overlay() {
         const prevHp = s?.hp ?? 0
         if (s && ev.slotHp !== undefined) s.hp = ev.slotHp
         const healedAmt = ev.healed ?? Math.max(0, (ev.slotHp ?? prevHp) - prevHp)
-        if (idx >= 0 && ageMs < 2600) {
+        if (idx >= 0) {
           const aPos = actorTransform(idx, count).position
           const pct = s ? Math.max(1, Math.round((healedAmt / Math.max(1, s.maxHp)) * 100)) : 15
-          liveFx.push({ id: ev.id + '-heal', effect: 'holy/heal', palette: 'heal', size: 'medium', position: [aPos[0], aPos[1] + 0.55, aPos[2]], loop: false })
-          if (healedAmt > 0) {
+          if (ageMs < 2600) {
+            liveFx.push({ id: ev.id + '-heal', effect: 'holy/heal', palette: 'heal', size: 'medium', position: [aPos[0], aPos[1] + 0.55, aPos[2]], loop: false })
+          }
+          if (healedAmt > 0 && ageMs < popupLifeMs) {
             popups.push({
               id: ev.id + '-healpop',
               damage: healedAmt,
@@ -2182,7 +2221,7 @@ function Overlay() {
       timers.current.push(
         window.setTimeout(() => {
           setLootPopups((cur) => cur.filter((p) => p.id !== popId))
-        }, 2800),
+        }, Math.max(2800, Math.round(getDevRenderSettings().popupDuration * 1000) + 400)),
       )
     },
     [round?.slots],

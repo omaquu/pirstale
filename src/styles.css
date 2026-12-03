@@ -137,32 +137,12 @@ h1 {
   border: 1px solid #9a5d69; font: 600 clamp(10px,1vw,16px) system-ui,sans-serif; }
 .boss-hp progress { grid-column: span 2; width: 100%; height: 7px; accent-color: #ef7888; }
 
-@keyframes float-ghost-fade {
-  0% {
-    opacity: 0;
-    transform: translateY(8px) scale(0.95);
-  }
-  16% {
-    opacity: 0.28;
-    transform: translateY(0px) scale(0.92);
-  }
-  58% {
-    opacity: 0.22;
-    transform: translateY(-22px) scale(0.74);
-  }
-  100% {
-    opacity: 0;
-    transform: translateY(-48px) scale(0.50);
-  }
-}
-
 .damage-number { display: block; width: 100%; height: auto; image-rendering: pixelated; pointer-events: none; }
 .table-number {
   width: clamp(72px, 11vw, 190px);
   display: flex;
   flex-direction: column;
   align-items: center;
-  animation: float-ghost-fade 1.75s ease-out forwards;
   pointer-events: none;
 }
 .table-number:has([data-effect="crit-number"]) { width: clamp(130px, 17vw, 280px); }
@@ -247,6 +227,7 @@ h1 {
   font: 800 12px/1.1 system-ui, sans-serif;
   color: #ffd574;
   text-shadow: 0 1px 4px #000;
+  animation: damage-pop-float var(--popup-dur, 3.4s) ease-out forwards;
 }
 
 .ult-gain.crit {

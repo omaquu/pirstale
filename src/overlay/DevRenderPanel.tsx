@@ -387,8 +387,8 @@ export function DevRenderPanel({ embedded = false }: { embedded?: boolean }) {
             </span>
             <input
               type="range"
-              min={1.4}
-              max={6.0}
+              min={1.0}
+              max={15.0}
               step={0.2}
               value={s.popupDuration}
               onChange={(e) => {
@@ -404,7 +404,7 @@ export function DevRenderPanel({ embedded = false }: { embedded?: boolean }) {
             </span>
             <input
               type="range"
-              min={0.25}
+              min={0.1}
               max={1.0}
               step={0.05}
               value={s.popupOpacity}

@@ -1,3 +1,38 @@
+/**
+ * Realistic TCG wear progression:
+ * - Uses > 8 (e.g. Epic Lilith at 12/16): 0 scratches, 0 curl!
+ * - Uses <= 8: subtle scratches & edge scuffs start appearing (ramping 8 -> 0).
+ * - Uses <= 4: physical corner curling starts (ramping 4 -> 0).
+ * - Unique (infinite): never wears from durability, only light battle HP scuffs.
+ */
+export function cardWearLevels(condition: {
+  hp: number
+  maximum: number
+  uses: number
+  maxUses?: number
+  infinite?: boolean
+}): { scratchWear: number; curlWear: number; isBroken: boolean } {
+  const isBroken = condition.hp === 0 || (!condition.infinite && condition.uses === 0)
+  const hpLoss = 1 - condition.hp / Math.max(1, condition.maximum)
+  if (condition.infinite) {
+    return {
+      scratchWear: Math.max(0, Math.min(1, hpLoss * 0.45)),
+      curlWear: 0,
+      isBroken,
+    }
+  }
+  const uses = Math.max(0, Number.isFinite(condition.uses) ? condition.uses : 0)
+  const durScratch = uses > 8 ? 0 : Math.min(1, (9 - uses) / 9)
+  const durCurl = uses > 4 ? 0 : Math.min(1, (5 - uses) / 5)
+  const scratchWear = Math.max(durScratch, hpLoss * 0.6)
+  const curlWear = Math.max(durCurl, hpLoss > 0.72 ? (hpLoss - 0.72) * 1.4 : 0)
+  return {
+    scratchWear: Math.max(0, Math.min(1, scratchWear)),
+    curlWear: Math.max(0, Math.min(1, curlWear)),
+    isBroken,
+  }
+}
+
 function seededRng(seed: number) {
   let s = Math.floor(Math.abs(seed) * 9973 + 17) >>> 0
   return () => {

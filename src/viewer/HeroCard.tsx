@@ -2,7 +2,7 @@ import { lazy, Suspense, useLayoutEffect, useMemo, useRef, useState, type CSSPro
 import { artPath, type Card } from '../cards/card'
 import { faceSize, imageWindow, landscapeWindow, paintFace, portraitRectFor, type CardStatDeltas } from '../cards/face'
 import { stockBackground } from '../cards/stock'
-import { paintWearOverlay, raggedCardClipPath, raggedCardPolygon } from '../cards/wear'
+import { paintWearOverlay, raggedCardClipPath, raggedCardPolygon, cardWearLevels } from '../cards/wear'
 import { paintCardBack } from '../overlay/textures'
 import { finishes } from '../cards/equipment.mjs'
 
@@ -53,14 +53,8 @@ export function HeroCard({
   const activePreviewItem =
     hoveredStackItem ?? (hoveredSlot !== null ? slotCards[hoveredSlot] ?? null : null)
   const hoveredSlotLocked = hoveredSlot !== null && hoveredSlot > (card.maxGearSlots ?? 5)
-  const usedWear = card.condition.infinite
-    ? 0
-    : (card.condition.maxUses - card.condition.uses) / Math.max(1, card.condition.maxUses)
-  const hpWear = 1 - card.condition.hp / Math.max(1, card.condition.maximum)
-  const cardWear =
-    (card.condition.infinite || card.condition.uses >= card.condition.maxUses) && card.condition.hp >= card.condition.maximum
-      ? 0
-      : Math.max(0, Math.min(1, Math.max(hpWear, usedWear)))
+  const { scratchWear, curlWear, isBroken } = cardWearLevels(card.condition)
+  const cardWear = scratchWear
   const wearSeed = useMemo(() => {
     const u = Number.isFinite(card.condition.uses) ? card.condition.uses : 30
     let seed = 17 + card.lore.length * 13 + u * 7
@@ -224,14 +218,16 @@ export function HeroCard({
         </div>
       )}
 
-      <div className="hero-face-3d" data-worn={cardWear > 0.04 ? '1' : undefined} style={{ '--wear': cardWear.toFixed(3) } as CSSProperties}>
-        {cardWear > 0.04 ? (
-          <div className="hero-face worn-3d-face" data-grade={card.grade} data-worn="1">
+      <div className="hero-face-3d" data-worn={curlWear > 0.04 ? '1' : undefined} style={{ '--wear': curlWear.toFixed(3) } as CSSProperties}>
+        {curlWear > 0.04 ? (
+          <div className={`hero-face worn-3d-face${isBroken ? ' is-broken' : ''}`} data-grade={card.grade} data-worn="1">
             <Suspense fallback={<div className="curled-3d-fallback" />}>
               <CurledCardCanvas
                 card={card}
                 deltas={deltas}
-                cardWear={cardWear}
+                scratchWear={scratchWear}
+                curlWear={curlWear}
+                isBroken={isBroken}
                 wearSeed={wearSeed}
                 showBack={showBack}
                 tiltRef={motion}
@@ -280,7 +276,7 @@ export function HeroCard({
           </div>
         ) : (
         <div
-          className={`hero-face${showBack ? ' showing-back' : ''}`}
+          className={`hero-face${showBack ? ' showing-back' : ''}${isBroken ? ' is-broken' : ''}`}
           data-grade={card.grade}
           style={
             {
@@ -341,7 +337,8 @@ export function HeroCard({
               </div>
             </>
           )}
-          {card.grade === 'legendary' && !showBack && <span className="legendary-gold-sheen" aria-hidden="true" />}
+          {card.grade === 'legendary' && !showBack && !isBroken && <span className="legendary-gold-sheen" aria-hidden="true" />}
+          {scratchWear > 0.04 && !showBack && <span className="wear-glint" aria-hidden="true" />}
           <div className="readable-card"><h2>{card.name}</h2><p>{finishes[card.grade].label} · {card.stats.role} · {card.element.label}</p>
             <p>{card.condition.hp}/{card.condition.maximum} HP · {card.condition.infinite ? 'Ikuinen' : `${card.condition.uses}/${card.condition.maxUses} käyttöä`}</p>
             <p>Hyökkäys {card.stats.attack}, suoja {card.stats.shield}, nopeus {card.stats.speed}, kriittinen {card.stats.critical} %, väistö {card.stats.dodge} %, parannus {card.stats.heal}.</p>

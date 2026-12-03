@@ -38,6 +38,8 @@ export type DevRenderSettings = {
   cinematicCamera: boolean
   tablePixelate: boolean
   tableDither: boolean
+  popupScale: number
+  popupDuration: number
 }
 
 export const DEFAULT_DEV_RENDER_SETTINGS: DevRenderSettings = {
@@ -64,6 +66,8 @@ export const DEFAULT_DEV_RENDER_SETTINGS: DevRenderSettings = {
   cinematicCamera: false,
   tablePixelate: false,
   tableDither: false,
+  popupScale: 1.28,
+  popupDuration: 3.4,
 }
 
 export const PALETTE_INDEX: Record<PaletteMode, number> = {

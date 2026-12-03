@@ -373,6 +373,8 @@ export function resolveBattle(round) {
       webbedTurns: 0,
       burningTurns: 0,
       poisonTurns: 0,
+      tauntActive: false,
+      tauntCd: 0,
       buffAtk: 0,
       buffShield: 0,
       buffCrit: 0,
@@ -413,8 +415,14 @@ export function resolveBattle(round) {
   }
 
   const pickTankOr = (living, fallback) => {
-    const tanks = living.filter((s) => s.stats.role === 'Tankki').sort((a, b) => b.hp + b.shieldHp - (a.hp + a.shieldHp))
-    if (tanks.length) return { target: tanks[0], taunted: true }
+    // Only Tanks with active 1-turn Kilpi-isku aggro pull the boss! (Aggro is consumed after 1 boss turn)
+    const taunting = living
+      .filter((s) => s.stats.role === 'Tankki' && s.tauntActive)
+      .sort((a, b) => b.hp + b.shieldHp - (a.hp + a.shieldHp))
+    if (taunting.length) {
+      taunting[0].tauntActive = false
+      return { target: taunting[0], taunted: true }
+    }
     return { target: fallback, taunted: false }
   }
 
@@ -588,18 +596,30 @@ export function resolveBattle(round) {
       }
 
       const useUlt = actor.canUlt && actor.ult >= ultMax
+      const isTankWeapon = actor.slot.draft.weapon === 'shield'
+      const useShieldBash = !useUlt && isTankWeapon && actor.tauntCd === 0
+      if (isTankWeapon && !useUlt) {
+        if (useShieldBash) {
+          actor.tauntActive = true
+          actor.tauntCd = 2 // 2-turn cooldown before next Kilpi-isku (sword strikes in between!)
+        } else {
+          actor.tauntCd = Math.max(0, actor.tauntCd - 1)
+        }
+      }
       timeline.push({
         id: nextId(),
         atMs: cursor,
         kind: 'charge',
         slotId: actor.slot.id,
         weapon: actor.slot.draft.weapon,
+        shieldBash: useShieldBash,
+        taunted: useShieldBash,
         ultimate: useUlt,
         slotHp: actor.hp,
         shieldAfter: actor.shieldHp,
         bossHp,
       })
-      cursor += sim.length > 6 ? 1320 : 1620
+      cursor += sim.length > 6 ? 1580 : 1920
 
       const elMod = elementMod(actor.stats.element)
 
@@ -746,6 +766,8 @@ export function resolveBattle(round) {
             kind: 'attack',
             slotId: actor.slot.id,
             weapon: actor.slot.draft.weapon,
+            shieldBash: useShieldBash && !isFollowup,
+            taunted: useShieldBash && !isFollowup,
             damage,
             critical,
             doubleAttack: isFollowup,
@@ -760,13 +782,16 @@ export function resolveBattle(round) {
             slotHp: actor.hp,
             shieldAfter: actor.shieldHp,
             bossHp,
-            ticker: isFollowup
-              ? `⚡ ${labelOf(actor)} TUPLAISKU (-${damage} HP)!`
-              : critical
-                ? `💥 ${labelOf(actor)} KRIITTINEN isku (-${damage} HP)!`
-                : elMod.weakHit
-                  ? `✨ ${labelOf(actor)} osui heikkouteen (-${damage} HP)!`
-                  : undefined,
+            ticker:
+              useShieldBash && !isFollowup
+                ? `🛡 ${labelOf(actor)} käytti Kilpi-iskun (-${damage} HP) — AGGRO 1 vuoroksi!`
+                : isFollowup
+                  ? `⚡ ${labelOf(actor)} TUPLAISKU (-${damage} HP)!`
+                  : critical
+                    ? `💥 ${labelOf(actor)} KRIITTINEN isku (-${damage} HP)!`
+                    : elMod.weakHit
+                      ? `✨ ${labelOf(actor)} osui heikkouteen (-${damage} HP)!`
+                      : undefined,
           })
         }
 
@@ -802,7 +827,7 @@ export function resolveBattle(round) {
         }
       }
 
-      cursor += sim.length > 6 ? 1850 : 2400
+      cursor += sim.length > 6 ? 2250 : 2850
       if (bossHp <= 0) {
         winner = 'party'
         timeline.push({
@@ -1096,6 +1121,7 @@ export function resolveBattle(round) {
               const { dmg, blocked, guarded, dodged } = applyDamageToHero(target, 21 * sizeScale)
               const ultBefore = target.ult
               if (!dodged) target.ult = target.canUlt ? Math.min(ultMax, target.ult + ultGainDamaged) : 0
+              if (!dodged && target.hp > 0) target.poisonTurns = Math.max(target.poisonTurns, 2)
               timeline.push({
                 id: nextId(),
                 atMs: cursor,
@@ -1106,6 +1132,8 @@ export function resolveBattle(round) {
                 shieldAfter: target.shieldHp,
                 guarded,
                 dodged,
+                poisoned: !dodged && target.hp > 0,
+                poisonTurns: target.poisonTurns,
                 taunted,
                 ultBefore,
                 ultAfter: target.ult,
@@ -1115,11 +1143,11 @@ export function resolveBattle(round) {
                 ticker: dodged
                   ? `💨 ${labelOf(target)} VÄISTI Myrkkypureman!`
                   : guarded
-                    ? `🛡 ${labelOf(target)} torjui Varjolukin Myrkkypureman (-${dmg} HP)!`
-                    : `🕷 Varjolukki: Myrkkypurema → ${labelOf(target)} (-${dmg} HP)!`,
+                    ? `🛡 ${labelOf(target)} torjui Varjolukin Myrkkypureman (-${dmg} HP, myrkky 2v)!`
+                    : `🕷 Varjolukki: Myrkkypurema → ${labelOf(target)} (-${dmg} HP, myrkky 2v)!`,
               })
               if (target.hp === 0) timeline.push({ id: nextId(), atMs: cursor + 500, kind: 'card_down', targetId: target.slot.id, slotHp: 0, bossHp })
-              cursor += 1850
+              cursor += 2150
             } else {
               const rainHits = []
               for (let rIdx = 0; rIdx < living.length; rIdx++) {

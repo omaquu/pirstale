@@ -11,7 +11,7 @@
 .workshop {
   display: flex;
   flex-direction: column;
-  width: min(1380px, 98vw);
+  width: min(960px, 96vw);
   max-height: 96dvh;
   box-shadow: 0 15px 44px #100a1bb3;
 }
@@ -38,9 +38,9 @@
 }
 .workshop-scroll {
   display: grid;
-  grid-template-columns: 486px minmax(0, 1fr);
-  gap: 22px;
-  padding: 18px 20px;
+  grid-template-columns: 468px minmax(0, 1fr);
+  gap: 18px;
+  padding: 16px 18px;
   overflow: auto;
   scrollbar-color: #796384 #21182a;
 }
@@ -160,7 +160,60 @@
 .collection-title { padding-top: 12px; display: flex; justify-content: space-between; align-items: center; }
 .collection-title span { font: .76rem system-ui, sans-serif; color: #d7c0db; }
 .equip-guide { padding: 5px 0 9px; color: #d8c6df; font-size: .76rem; }
-.inventory { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
+.inventory { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.carousel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 10px;
+}
+.carousel-header .collection-title { padding-top: 0; }
+.carousel-nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.carousel-arrow {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  border: 1px solid #755b8f;
+  background: #241835;
+  color: #f7eaff;
+  font: 800 1rem/1 system-ui, sans-serif;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+.carousel-arrow:hover:enabled {
+  background: #3a2654;
+  border-color: #d6b2ff;
+}
+.carousel-arrow:disabled {
+  opacity: 0.36;
+  cursor: default;
+}
+.carousel-page {
+  font-size: 0.72rem;
+  color: #cfb9e0;
+  min-width: 28px;
+  text-align: center;
+}
+.hero-mini-card.active-hero-mini {
+  box-shadow: 0 0 0 2px #ffe49c, 0 0 16px rgba(255, 224, 130, 0.45);
+}
+.hero-mini-card.is-broken {
+  filter: grayscale(1) contrast(1.06);
+}
+.hero-mini-art img {
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+  object-position: center 15%;
+}
 .item-card-wrap {
   position: relative;
   perspective: 620px;
@@ -397,52 +450,53 @@
 }
 .card-stack-behind {
   position: absolute;
-  left: 0;
-  top: 18px;
-  bottom: 18px;
-  width: 248px;
+  inset: 0;
   z-index: 2;
   pointer-events: none;
 }
 .stack-slice {
   position: absolute;
   pointer-events: auto;
-  left: calc(var(--slice-i, 0) * 7px);
-  top: calc(var(--slice-i, 0) * 14px);
-  width: 242px;
-  aspect-ratio: 5 / 7;
-  padding: 9px;
+  /* Full 1:1 size matching the main HeroCard, tucked subtly behind the left edge so only a sleek strip peeks out! */
+  left: calc(10px + var(--slice-i, 0) * 5px);
+  top: calc(var(--slice-i, 0) * 4px);
+  width: calc(100% - 34px);
+  aspect-ratio: 512 / 720;
+  padding: 12px;
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 6px;
   background:
     linear-gradient(152deg, #24212a62, #14101caa) padding-box,
     var(--stock) 0 0 / 90px 90px padding-box,
     linear-gradient(138deg, var(--element), #3b3544, var(--element)) border-box;
   box-shadow: -6px 8px 16px #04020ad8;
   cursor: pointer;
-  transform: rotate(calc(-5.2deg + var(--slice-i, 0) * 1.35deg));
-  transform-origin: center right;
+  transform: rotate(calc(-3.6deg + var(--slice-i, 0) * 0.9deg));
+  transform-origin: bottom right;
   transition: transform 160ms ease, left 160ms ease, box-shadow 160ms ease;
 }
 .stack-slice:hover,
 .stack-slice.active {
-  left: calc(var(--slice-i, 0) * 6px - 18px);
-  transform: rotate(calc(-7.5deg + var(--slice-i, 0) * 1.35deg)) translateY(-4px);
+  left: calc(var(--slice-i, 0) * 4px - 14px);
+  transform: rotate(calc(-5.6deg + var(--slice-i, 0) * 0.9deg)) translateY(-4px);
   box-shadow: -8px 10px 20px #04020af0, 0 0 14px color-mix(in srgb, var(--slice-col, #c77dff) 58%, transparent);
   z-index: 6;
 }
+.hero-face.is-broken {
+  filter: grayscale(1) contrast(1.08);
+}
 .hero-face.worn-3d-face {
-  overflow: visible;
+  overflow: hidden;
   transform: none !important;
-  border-radius: 0;
+  border-radius: 12px;
   background: transparent;
 }
 .curled-3d-wrap {
   position: absolute;
-  inset: -6%;
-  width: 112%;
-  height: 112%;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   pointer-events: none;
 }
 .curled-3d-wrap canvas {

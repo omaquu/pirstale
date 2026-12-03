@@ -1,7 +1,7 @@
 import type { Card } from './card'
-import { finishes, maxUses } from './equipment.mjs'
+import { finishes } from './equipment.mjs'
 import { stockTile } from './stock'
-import { paintRaggedEdgeRim } from './wear'
+import { cardWearLevels, paintRaggedEdgeRim } from './wear'
 
 export const faceSize = { width: 512, height: 720 }
 export const imageWindow = { x: 23, y: 116, width: 466, height: 304 }
@@ -34,10 +34,7 @@ export function paintFace(
 ) {
   const { width, height } = faceSize
   const finish = { color:card.tint, label:card.tierLabel + (card.grade === 'regular' ? '' : ' · '+finishes[card.grade].label) }
-  const autoWear = Math.max(
-    1 - card.condition.hp / Math.max(1, card.condition.maximum),
-    ((maxUses - card.condition.uses) / maxUses) * 0.55,
-  )
+  const autoWear = cardWearLevels(card.condition).scratchWear
   const damageWear = Math.max(0, Math.min(1, wearOverride ?? autoWear))
   ctx.clearRect(0, 0, width, height)
   ctx.save()

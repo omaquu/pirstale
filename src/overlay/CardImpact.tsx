@@ -38,7 +38,11 @@ void main() {
   float edge = min(min(v.x, 1.0 - v.x), min(v.y, 1.0 - v.y));
   float notch = pow(max(0.0, sin(v.y * 69.0 + seed) * cos(v.y * 23.0)), 8.0) * 0.05 * wear;
   if (min(v.x, 1.0 - v.x) < notch) discard;
-  if (abs(d) < 0.008) c.rgb = vec3(0.92, 0.72, 0.45);
+  if (abs(d) < 0.008) c.rgb = vec3(0.86, 0.84, 0.80);
+  // Broken/torn cards desaturate cleanly into dramatic black & white grayscale (NEVER pitch black!)
+  float luma = dot(c.rgb, vec3(0.299, 0.587, 0.114));
+  vec3 bw = vec3(clamp((luma - 0.5) * 1.16 + 0.52, 0.08, 0.96));
+  c.rgb = mix(c.rgb, bw, 0.92);
   c.rgb += vec3(2.4, 0.52, 0.04) * heat * exp(-edge * (26.0 + 9.0 * sin(v.y * 24.0 + time * 9.0)));
   gl_FragColor = vec4(c.rgb, c.a * fade);
   #include <colorspace_fragment>

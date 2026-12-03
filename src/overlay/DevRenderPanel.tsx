@@ -32,6 +32,7 @@ function formatPx(px: number) {
 
 export function DevRenderPanel({ embedded = false }: { embedded?: boolean }) {
   const [open, setOpen] = useState(embedded)
+  const [previewTick, setPreviewTick] = useState(1)
   const s = useDevRenderSettings()
 
   return (
@@ -360,6 +361,68 @@ export function DevRenderPanel({ embedded = false }: { embedded?: boolean }) {
               onChange={(e) => updateDevRenderSettings({ rimIntensity: Number(e.target.value) })}
             />
           </label>
+
+          <div className="dev-section-label">Taistelutekstit &amp; Esikatselu</div>
+
+          <label className="dev-slider-row">
+            <span>
+              Tekstien koko <b>{Math.round(s.popupScale * 100)}%</b>
+            </span>
+            <input
+              type="range"
+              min={0.75}
+              max={2.1}
+              step={0.05}
+              value={s.popupScale}
+              onChange={(e) => {
+                updateDevRenderSettings({ popupScale: Number(e.target.value) })
+                setPreviewTick((v) => v + 1)
+              }}
+            />
+          </label>
+
+          <label className="dev-slider-row">
+            <span>
+              Fade-out kesto <b>{s.popupDuration.toFixed(1)}s</b>
+            </span>
+            <input
+              type="range"
+              min={1.4}
+              max={6.0}
+              step={0.2}
+              value={s.popupDuration}
+              onChange={(e) => {
+                updateDevRenderSettings({ popupDuration: Number(e.target.value) })
+                setPreviewTick((v) => v + 1)
+              }}
+            />
+          </label>
+
+          <div
+            className={`dev-live-preview${s.tablePixelate ? ' pixelated' : ''}`}
+            style={
+              {
+                '--popup-scale': s.popupScale,
+                '--popup-dur': `${s.popupDuration}s`,
+              } as React.CSSProperties
+            }
+          >
+            <div className="dev-preview-head">
+              <span>Live-esikatselu</span>
+              <button type="button" onClick={() => setPreviewTick((v) => v + 1)}>
+                Toista ↻
+              </button>
+            </div>
+            <div className="dev-preview-stage" key={previewTick}>
+              <div className="table-number counter preview-pop">
+                <span className="damage-pop-num">-24</span>
+                <span className="frozen-tag">☠ MYRKKYPUREMA!</span>
+              </div>
+              <div className="table-number preview-pop">
+                <span className="buff-tag">⚡ BUFF: +HYÖKKÄYS &amp; KILPI!</span>
+              </div>
+            </div>
+          </div>
 
           <button type="button" className="dev-reset-btn" onClick={resetDevRenderSettings}>
             Palauta oletukset

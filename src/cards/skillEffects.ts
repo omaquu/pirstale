@@ -63,6 +63,7 @@ export function skillLabelFor(
   element?: string,
   ultimate = false,
   heroName?: string,
+  shieldBash = true,
 ): string {
   if (ultimate) {
     const ult = heroUltimateFor(heroName)
@@ -71,7 +72,7 @@ export function skillLabelFor(
   if (weapon === 'bow') return element === 'lightning' ? '🏹 SALAMANUOLI' : '🏹 KAKSOISNUOLI'
   if (weapon === 'trident') return '💧 AALTOPISTO'
   if (weapon === 'blade') return element === 'fire' ? '🔥 LIEKKIVIILLO' : '🗡 VARJOVIILLO'
-  if (weapon === 'shield') return '🛡 KILPI-ISKU'
+  if (weapon === 'shield') return shieldBash ? '🛡 KILPI-ISKU (AGGRO)' : '⚔ MIEKKA-ISKU'
   if (weapon === 'relic') return '✨ VALONSÄDE'
   if (weapon === 'wand') {
     if (element === 'fire') return '🔥 TULIPALLO'
@@ -83,18 +84,27 @@ export function skillLabelFor(
   return '👊 PERUSLYÖNTI'
 }
 
-export function attackEffectFor(weapon: string | null | undefined, element?: string): {
+export function attackEffectFor(
+  weapon: string | null | undefined,
+  element?: string,
+  shieldBash = true,
+): {
   effect: string
   palette: string
   travel: boolean
+  beam?: boolean
   size: PatchFxSize
 } {
   if (weapon === 'fireball') return { effect: 'fire/fireball', palette: 'fire', travel: true, size: 'large' }
   if (weapon === 'bow') return { effect: 'projectiles/arrow', palette: element === 'lightning' ? 'lightning' : 'ice', travel: true, size: 'medium' }
-  if (weapon === 'shield') return { effect: 'holy/smite', palette: 'gold', travel: true, size: 'medium' }
-  if (weapon === 'trident') return { effect: 'water/geyser', palette: 'water', travel: true, size: 'medium' }
-  if (weapon === 'blade') return { effect: 'melee/scythe-reap', palette: element === 'fire' ? 'fire' : paletteForElement(element), travel: true, size: 'medium' }
-  if (weapon === 'relic') return { effect: 'holy/smite', palette: 'gold', travel: true, size: 'medium' }
+  if (weapon === 'shield') {
+    return shieldBash
+      ? { effect: 'holy/shield-bash', palette: 'gold', travel: false, size: 'medium' }
+      : { effect: 'melee/sword-slash', palette: 'ice', travel: false, size: 'medium' }
+  }
+  if (weapon === 'trident') return { effect: 'water/geyser', palette: 'water', travel: false, size: 'medium' }
+  if (weapon === 'blade') return { effect: 'melee/scythe-reap', palette: element === 'fire' ? 'fire' : paletteForElement(element), travel: false, size: 'medium' }
+  if (weapon === 'relic') return { effect: 'holy/light-beam', palette: 'holy', travel: true, beam: true, size: 'medium' }
   if (weapon === 'wand') {
     if (element === 'fire') return { effect: 'fire/fireball', palette: 'fire', travel: true, size: 'medium' }
     if (element === 'ice') return { effect: 'ice/ice-lance', palette: 'ice', travel: true, size: 'medium' }
@@ -102,8 +112,8 @@ export function attackEffectFor(weapon: string | null | undefined, element?: str
     if (element === 'lightning') return { effect: 'lightning/ball-lightning', palette: 'lightning', travel: true, size: 'medium' }
     return { effect: 'arcane/arcane-orb', palette: paletteForElement(element), travel: true, size: 'medium' }
   }
-  // Unarmed hero: close-range basic melee strike (no spells!)
-  return { effect: 'melee/slash', palette: 'own', travel: false, size: 'small' }
+  // Unarmed hero: crisp black kinetic strike lines (NOT electric/lightning!)
+  return { effect: 'melee/punch', palette: 'ink', travel: false, size: 'small' }
 }
 
 export function ultimateEffectFor(element?: string, nova?: boolean): {

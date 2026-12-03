@@ -294,6 +294,9 @@ export default function Workshop() {
   const [autoSentCount, setAutoSentCount] = useState(0)
   const autoLastRoundId = useRef('')
   const [heroes, setHeroes] = useState<NonNullable<PracticeTable['heroes']>>([])
+  const [heroPage, setHeroPage] = useState(0)
+  const [weaponPage, setWeaponPage] = useState(0)
+  const [gearPage, setGearPage] = useState(0)
   const [sacrificeId, setSacrificeId] = useState('')
   const [characterPacks, setCharacterPacks] = useState(0)
   const heroInfo = draft.hero ?? starterHero
@@ -766,6 +769,19 @@ export default function Workshop() {
     })
   }, [autoSend, connected, condition, busy, retired, round, profile, autoSentCount, card.condition.infinite, card.name])
 
+  const CARDS_PER_PAGE = 3
+  const heroTotalPages = Math.max(1, Math.ceil(heroes.length / CARDS_PER_PAGE))
+  const safeHeroPage = Math.min(heroPage, heroTotalPages - 1)
+  const visibleHeroes = heroes.slice(safeHeroPage * CARDS_PER_PAGE, (safeHeroPage + 1) * CARDS_PER_PAGE)
+
+  const weaponTotalPages = Math.max(1, Math.ceil(availableWeapons.length / CARDS_PER_PAGE))
+  const safeWeaponPage = Math.min(weaponPage, weaponTotalPages - 1)
+  const visibleWeapons = availableWeapons.slice(safeWeaponPage * CARDS_PER_PAGE, (safeWeaponPage + 1) * CARDS_PER_PAGE)
+
+  const gearTotalPages = Math.max(1, Math.ceil(available.length / CARDS_PER_PAGE))
+  const safeGearPage = Math.min(gearPage, gearTotalPages - 1)
+  const visibleGear = available.slice(safeGearPage * CARDS_PER_PAGE, (safeGearPage + 1) * CARDS_PER_PAGE)
+
   if (!open) return <button className="open-workshop" onClick={() => setOpen(true)}>Avaa korttipaja</button>
   return (
     <main className="workshop">
@@ -910,26 +926,79 @@ export default function Workshop() {
               </button>
             </div>
           </section>
-          <label className="player-name">
-            Hahmokortit
-            <select
-              aria-label="Hahmokortit"
-              value={heroInfo.id}
-              disabled={busy || !condition || !heroes.length}
-              onChange={(e) => characterAction(e.target.value)}
-            >
-              {heroes.map((row) => {
+          <div className="carousel-header">
+            <h2 className="collection-title">
+              Hahmokortit <span>({heroes.length} kpl)</span>
+            </h2>
+            {heroTotalPages > 1 && (
+              <div className="carousel-nav">
+                <button
+                  type="button"
+                  className="carousel-arrow"
+                  aria-label="Edelliset hahmokortit"
+                  disabled={safeHeroPage === 0}
+                  onClick={() => setHeroPage((p) => Math.max(0, p - 1))}
+                >
+                  ‹
+                </button>
+                <span className="carousel-page">
+                  {safeHeroPage + 1}/{heroTotalPages}
+                </span>
+                <button
+                  type="button"
+                  className="carousel-arrow"
+                  aria-label="Seuraavat hahmokortit"
+                  disabled={safeHeroPage >= heroTotalPages - 1}
+                  onClick={() => setHeroPage((p) => Math.min(heroTotalPages - 1, p + 1))}
+                >
+                  ›
+                </button>
+              </div>
+            )}
+          </div>
+          <div className="inventory carousel-row">
+            {visibleHeroes.length > 0 ? (
+              visibleHeroes.map((row) => {
+                const rowCard = assembleCard({ ...row.draft, hero: row.hero }, row.condition)
+                const isActive = row.hero.id === heroInfo.id
                 const rowMax = maxUsesForTier(row.hero.tier)
                 const rowBroken = row.condition.fallen || (Number.isFinite(rowMax) && (row.condition.spent ?? 0) >= rowMax)
+                const tInfo = tiers[row.hero.tier] ?? tiers[0]
                 return (
-                  <option key={row.hero.id} value={row.hero.id}>
-                    {row.hero.name} · {tiers[row.hero.tier].label}
-                    {rowBroken ? ' · poissa pelistä' : ''}
-                  </option>
+                  <button
+                    key={row.hero.id}
+                    type="button"
+                    className={`collectible item-card hero-mini-card${isActive ? ' active-hero-mini' : ''}${rowBroken ? ' is-broken' : ''}`}
+                    style={
+                      {
+                        '--element': tInfo.color,
+                        '--stock': stockBackground(rowCard.grade, 0, tInfo.id),
+                      } as CSSProperties
+                    }
+                    disabled={busy || !condition || isActive}
+                    onClick={() => characterAction(row.hero.id)}
+                  >
+                    <span className="card-type">
+                      {tInfo.label} <span>{rowCard.element.label}</span>
+                    </span>
+                    <strong className="item-name">{row.hero.name}</strong>
+                    <span className="item-art hero-mini-art">
+                      <img src={rowCard.art.portrait} alt="" draggable={false} />
+                    </span>
+                    <span className="item-stats">
+                      <span>HP {rowCard.condition.hp}/{rowCard.condition.maximum}</span>
+                      <span>{rowCard.condition.infinite ? '∞' : `${rowCard.condition.uses}/${rowCard.condition.maxUses}`}</span>
+                    </span>
+                    <span className="item-state">
+                      {isActive ? 'Käytössä' : rowBroken ? 'Hajonnut' : 'Valitse'}
+                    </span>
+                  </button>
                 )
-              })}
-            </select>
-          </label>
+              })
+            ) : (
+              <p className="inventory-empty">Ladataan hahmokortteja…</p>
+            )}
+          </div>
           {heroTraits(heroInfo).length > 0 && <p className="equip-guide">{heroTraits(heroInfo).join(' · ')}</p>}
           <div className={`repair-panel${needsRepair ? ' needs-repair' : ''}`}>
             <div className="repair-head">
@@ -978,13 +1047,42 @@ export default function Workshop() {
               </p>
             )}
           </div>
-          <h2 className="collection-title">Asekortit</h2>
+          <div className="carousel-header">
+            <h2 className="collection-title">
+              Asekortit <span>({availableWeapons.length} kpl)</span>
+            </h2>
+            {weaponTotalPages > 1 && (
+              <div className="carousel-nav">
+                <button
+                  type="button"
+                  className="carousel-arrow"
+                  aria-label="Edelliset asekortit"
+                  disabled={safeWeaponPage === 0}
+                  onClick={() => setWeaponPage((p) => Math.max(0, p - 1))}
+                >
+                  ‹
+                </button>
+                <span className="carousel-page">
+                  {safeWeaponPage + 1}/{weaponTotalPages}
+                </span>
+                <button
+                  type="button"
+                  className="carousel-arrow"
+                  aria-label="Seuraavat asekortit"
+                  disabled={safeWeaponPage >= weaponTotalPages - 1}
+                  onClick={() => setWeaponPage((p) => Math.min(weaponTotalPages - 1, p + 1))}
+                >
+                  ›
+                </button>
+              </div>
+            )}
+          </div>
           <p className="equip-guide">
-            Kertakäyttöinen asekortti siirtyy pääkortin taakse korttipinoon ja määrää hahmon roolin. Vie hiiri kortin päälle nähdäksesi muutokset.
+            Asekortti siirtyy pääkortin taakse korttipinoon ja määrää hahmon roolin.
           </p>
-          <div className="inventory weapon-inventory">
-            {availableWeapons.length > 0 ? (
-              availableWeapons.map((item) => (
+          <div className="inventory weapon-inventory carousel-row">
+            {visibleWeapons.length > 0 ? (
+              visibleWeapons.map((item) => (
                 <ItemCard
                   key={item.id}
                   item={item}
@@ -1001,18 +1099,45 @@ export default function Workshop() {
               <p className="inventory-empty">Ei vapaita asekortteja varastossa — avaa varustepakka saadaksesi lisää.</p>
             )}
           </div>
-          <h2 className="collection-title">
-            Varustekortit{' '}
-            <span>
-              Paikat {equippedGearCount}/{maxGearSlots} ({tiers[heroInfo.tier]?.label}: 1 ase + {maxGearSlots} varuste{maxGearSlots > 1 ? 'tta' : ''})
-            </span>
-          </h2>
+          <div className="carousel-header">
+            <h2 className="collection-title">
+              Varustekortit{' '}
+              <span>
+                {equippedGearCount}/{maxGearSlots} ({tiers[heroInfo.tier]?.label})
+              </span>
+            </h2>
+            {gearTotalPages > 1 && (
+              <div className="carousel-nav">
+                <button
+                  type="button"
+                  className="carousel-arrow"
+                  aria-label="Edelliset varustekortit"
+                  disabled={safeGearPage === 0}
+                  onClick={() => setGearPage((p) => Math.max(0, p - 1))}
+                >
+                  ‹
+                </button>
+                <span className="carousel-page">
+                  {safeGearPage + 1}/{gearTotalPages}
+                </span>
+                <button
+                  type="button"
+                  className="carousel-arrow"
+                  aria-label="Seuraavat varustekortit"
+                  disabled={safeGearPage >= gearTotalPages - 1}
+                  onClick={() => setGearPage((p) => Math.min(gearTotalPages - 1, p + 1))}
+                >
+                  ›
+                </button>
+              </div>
+            )}
+          </div>
           <p className="equip-guide">
-            Vie hiiri pääkortin oikean yläkulman neliöihin nähdäksesi kiinnitetyn yksittäisen kortin. Ilman asekorttia hahmo käyttää peruslyöntiä.
+            Vie hiiri pääkortin oikean yläkulman neliöihin nähdäksesi kiinnitetyn yksittäisen kortin.
           </p>
-          <div className="inventory">
-            {available.length > 0 ? (
-              available.map((item) => (
+          <div className="inventory carousel-row">
+            {visibleGear.length > 0 ? (
+              visibleGear.map((item) => (
                 <ItemCard
                   key={item.id}
                   item={item}

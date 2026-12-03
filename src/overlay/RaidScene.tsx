@@ -6,7 +6,7 @@ import { HalfFloatType, MathUtils, type OrthographicCamera as Camera } from 'thr
 import type { BossKind, Card, ChestDrop, Draft, PackReveal, PracticeHit } from '../cards/card'
 import { DamageNumber } from '../cards/DamageNumber'
 import { BossFloorGauge } from './BossFloorGauge'
-import { getDevRenderSettings } from './devRenderSettings'
+import { getDevRenderSettings, useDevRenderSettings } from './devRenderSettings'
 import { FlyingLootPacks } from './FlyingLootPacks'
 import { actorTransform, BOSS_POS, bossTargetPos, CAMERA_POS, CAMERA_TARGET, cardTransform } from './formation'
 import { HologramCard } from './HologramCard'
@@ -246,6 +246,7 @@ export function RaidScene({
   onFlipSlot: (id: string) => void
   reducedMotion: boolean
 }) {
+  const devCfg = useDevRenderSettings()
   const count = slots.length
   const slotPositions = useMemo(() => {
     const map = new Map<string, [number, number, number]>()
@@ -458,27 +459,41 @@ export function RaidScene({
         )
       })}
 
-      {popups.map((popup) => (
-        <Html key={popup.id} center position={popup.position} zIndexRange={[12, 8]} style={{ pointerEvents: 'none' }}>
-          <div className={`table-number${popup.isCounter ? ' counter' : ''}${popup.isHeal ? ' heal' : ''}`}>
-            {popup.damage > 0 && (
-              <DamageNumber
-                damage={popup.damage}
-                critical={popup.critical}
-                delay={popup.delay ?? 0}
-                target={popup.target}
-                isHeal={popup.isHeal}
-              />
-            )}
-            {popup.statusText && (
-              <span className={popup.isHeal ? 'heal-tag' : 'frozen-tag'}>{popup.statusText}</span>
-            )}
-            {popup.ultGain && popup.ultGain > 0 && (
-              <span className={`ult-gain${popup.critical ? ' crit' : ''}`}>ULT +{popup.ultGain}%</span>
-            )}
-          </div>
-        </Html>
-      ))}
+      {popups.map((popup) => {
+        const isBuffTag =
+          !popup.isHeal &&
+          Boolean(popup.statusText) &&
+          /⚡|🛡|💨|BUFF|AGGRO|KILPI|VÄISTI|\+HYÖKK|\+SUOJA|\+KRIT/i.test(popup.statusText ?? '')
+        return (
+          <Html key={popup.id} center position={popup.position} zIndexRange={[12, 8]} style={{ pointerEvents: 'none' }}>
+            <div
+              className={`table-number${popup.isCounter ? ' counter' : ''}${popup.isHeal ? ' heal' : ''}`}
+              style={
+                {
+                  '--popup-scale': devCfg.popupScale,
+                  '--popup-dur': `${devCfg.popupDuration}s`,
+                } as React.CSSProperties
+              }
+            >
+              {popup.damage > 0 && (
+                <DamageNumber
+                  damage={popup.damage}
+                  critical={popup.critical}
+                  delay={popup.delay ?? 0}
+                  target={popup.target}
+                  isHeal={popup.isHeal}
+                />
+              )}
+              {popup.statusText && (
+                <span className={popup.isHeal ? 'heal-tag' : isBuffTag ? 'buff-tag' : 'frozen-tag'}>{popup.statusText}</span>
+              )}
+              {popup.ultGain && popup.ultGain > 0 && (
+                <span className={`ult-gain${popup.critical ? ' crit' : ''}`}>ULT +{popup.ultGain}%</span>
+              )}
+            </div>
+          </Html>
+        )
+      })}
 
       <Suspense fallback={null}>
         {strike && (

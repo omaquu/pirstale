@@ -1243,7 +1243,10 @@ function Overlay() {
         if (s) {
           s.faceDown = false
           s.charging = ageMs < 1580
-          s.chargingSkillName = ageMs < 1580 ? skillLabelFor(ev.weapon, s.element, Boolean(ev.ultimate), s.draft.hero?.name) : ''
+          s.chargingSkillName =
+            ageMs < 1850
+              ? skillLabelFor(ev.weapon, s.element, Boolean(ev.ultimate), s.draft.hero?.name, ev.shieldBash !== false)
+              : ''
           // Only ignite fire flames during charge for fire-element spellcasters (bow/shield/relic/blade keep their own skill aura!)
           const isFireCaster = s.element === 'fire' && (s.draft.weapon === 'wand' || !s.draft.weapon)
           s.burning = ageMs < 1580 && isFireCaster
@@ -1473,25 +1476,40 @@ function Overlay() {
                 })
               }
             }
-          } else {
-            const atkFx = attackEffectFor(ev.weapon, s.element)
+          } else if (ageMs >= 580) {
+            // Wait until hero's 0..560ms wind-up completes and arm snaps into the strike before spawning the impact/projectile FX!
+            const atkFx = attackEffectFor(ev.weapon, s.element, ev.shieldBash !== false)
             liveFx.push(
               atkFx.travel
-                ? { id: ev.id + '-atk', effect: atkFx.effect, palette: atkFx.palette, size: atkFx.size, from: [aPos[0], aPos[1] + 0.70, aPos[2]], to: bPos, travelDuration: 0.90, loop: true }
+                ? {
+                    id: ev.id + '-atk',
+                    effect: atkFx.effect,
+                    palette: atkFx.palette,
+                    size: atkFx.size,
+                    beam: atkFx.beam,
+                    from: [aPos[0], aPos[1] + 0.72, aPos[2]],
+                    to: bPos,
+                    travelDuration: atkFx.beam ? 0.85 : 0.72,
+                    loop: !atkFx.beam,
+                  }
                 : { id: ev.id + '-atk', effect: atkFx.effect, palette: atkFx.palette, size: atkFx.size, position: bPos, loop: false },
             )
-            if (atkFx.effect === 'fire/fireball' && ageMs >= 840 && ageMs < 2100) {
+            if (atkFx.effect === 'holy/shield-bash') {
+              liveFx.push({ id: ev.id + '-shwave', effect: 'impacts/ground-slam', palette: 'gold', size: 'medium', position: [bPos[0], 0.14, bPos[2]], loop: false })
+            }
+            if (atkFx.effect === 'fire/fireball' && ageMs >= 1220 && ageMs < 2400) {
               liveFx.push({ id: ev.id + '-boom', effect: 'explosions/small-explosion', palette: 'fire', size: 'medium', position: bPos, loop: false })
             }
-            if (ev.critical && ageMs >= 650 && ageMs < 2000) {
+            if (ev.critical && ageMs >= 1050 && ageMs < 2400) {
               liveFx.push({ id: ev.id + '-crit', effect: 'impacts/crit-hit', palette: 'gold', size: 'medium', position: bPos, loop: false })
             }
           }
         }
-        if (ageMs < 1350) bossHitAt = perfAt + (ev.kind === 'ultimate' ? 420 : 780)
-        if (ev.damage && ageMs < 2900) {
+        if (ageMs >= 580 && ageMs < 1550) bossHitAt = perfAt + (ev.kind === 'ultimate' ? 680 : 960)
+        if (ev.damage && ageMs >= 580 && ageMs < 3600) {
           const tagParts: string[] = []
           if (ev.kind === 'ultimate' && ev.ultName) tagParts.push(`⚡ ${ev.ultName.toUpperCase()}!`)
+          if (ev.shieldBash) tagParts.push('🛡 KILPI-ISKU · AGGRO!')
           if (ev.doubleAttack) tagParts.push('⚡ TUPLAISKU!')
           if (ev.resisted) tagParts.push('🛡 KESTÄVYYS -40%')
           else if (ev.weakHit) tagParts.push('💥 HEIKKOUS +30%')
@@ -1500,7 +1518,7 @@ function Overlay() {
             damage: ev.damage,
             critical: ev.critical,
             statusText: tagParts.length ? tagParts.join(' · ') : undefined,
-            delay: ev.kind === 'ultimate' ? 280 : 620,
+            delay: ev.kind === 'ultimate' ? 280 : 380,
             target: round.bossName,
             ultGain: ev.ultGain,
             position: [bPos[0] + (idx - (count - 1) / 2) * 0.22, bPos[1] + 0.58, bPos[2] + 0.2],
@@ -1700,24 +1718,33 @@ function Overlay() {
         if (s) {
           if (ev.slotHp !== undefined) s.hp = ev.slotHp
           if (ev.ultAfter !== undefined) s.ult = ev.ultAfter
-          s.hitAt = perfAt + 480
+          if (ev.dodged) {
+            s.dodgeAt = perfAt + 420
+          } else {
+            if (ev.poisoned) s.poisoned = true
+            if (ev.guarded) {
+              s.guarded = ageMs < 1600
+              s.guardAt = perfAt + 420
+            }
+            s.hitAt = perfAt + 480
+          }
         }
         bossBiteAt = perfAt
         bossTargetX = aPos[0]
         if (ageMs >= 460 && ageMs < 1050) cameraShakeAt = perfAt + 480
-        if (idx >= 0 && ageMs >= 460 && ageMs < 2000) {
-          liveFx.push({ id: ev.id + '-bite', effect: 'nature/acid-splash', palette: 'poison', size: 'large', position: [aPos[0], aPos[1] + 0.45, aPos[2]], loop: false })
-          liveFx.push({ id: ev.id + '-venom', effect: 'nature/poison-cloud', palette: 'poison', size: 'medium', position: [aPos[0], aPos[1] + 0.55, aPos[2]], loop: false })
-          if (ev.damage) {
-            popups.push({
-              id: ev.id,
-              damage: ev.damage,
-              statusText: 'MYRKKYPUREMA!',
-              target: s?.draft.player || s?.draft.hero?.name || 'Nyx',
-              position: [aPos[0], aPos[1] + 1.48, aPos[2]],
-              isCounter: true,
-            })
+        if (idx >= 0 && ageMs >= 460 && ageMs < 2800) {
+          if (!ev.dodged) {
+            liveFx.push({ id: ev.id + '-bite', effect: 'nature/acid-splash', palette: 'poison', size: 'large', position: [aPos[0], aPos[1] + 0.45, aPos[2]], loop: false })
+            liveFx.push({ id: ev.id + '-venom', effect: 'nature/poison-cloud', palette: 'poison', size: 'medium', position: [aPos[0], aPos[1] + 0.55, aPos[2]], loop: false })
           }
+          popups.push({
+            id: ev.id,
+            damage: ev.dodged ? 0 : (ev.damage ?? 0),
+            statusText: ev.dodged ? '💨 VÄISTI!' : '☠ MYRKKYPUREMA · MYRKKY!',
+            target: s?.draft.player || s?.draft.hero?.name || 'Nyx',
+            position: [aPos[0], aPos[1] + 1.48, aPos[2]],
+            isCounter: !ev.dodged,
+          })
         }
       } else if (ev.kind === 'web_rain' && ev.hits) {
         bossWebRainAt = perfAt

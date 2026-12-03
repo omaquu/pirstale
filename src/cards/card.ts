@@ -104,6 +104,7 @@ export type BattleEvent = {
   guarded?: boolean
   dodged?: boolean
   taunted?: boolean
+  shieldBash?: boolean
   ticker?: string
   ultimate?: boolean
   doubleAttack?: boolean

@@ -68,17 +68,18 @@ void main() {
   vec3 col = tex.rgb * uTint;
 
   if (uIsCloth > 0.5) {
-    // Tactile matte woven billiard baize cloth (crisscross diagonal twill + wool felt nap, ZERO specular gloss!)
-    vec2 clothCoord = uPixelate > 0.5 ? floor(vUv * uPixelSteps) : vWorldPos.xz * 26.0;
+    // Tactile matte woven billiard baize cloth (unmistakable diagonal twill + wool felt grain, ZERO specular gloss!)
+    vec2 clothCoord = uPixelate > 0.5 ? floor(vUv * uPixelSteps) * 1.35 : vWorldPos.xz * 22.0;
     float twillA = sin((clothCoord.x + clothCoord.y) * 3.14159);
     float twillB = sin((clothCoord.x - clothCoord.y) * 3.14159);
-    float weave = (twillA * 0.55 + twillB * 0.45) * 0.065;
-    float woolGrain = (hash21(floor(clothCoord * 1.6)) - 0.5) * 0.095;
+    float weave = (twillA * 0.60 + twillB * 0.40) * 0.115;
+    float woolGrain = (hash21(floor(clothCoord * 1.5)) - 0.5) * 0.165;
+    float macroNap = (hash21(floor(clothCoord * 0.32)) - 0.5) * 0.085;
     // Matte felt cushion edge darkening + warm diffuse pools from the 2 flanking lanterns
     float distL = length(vWorldPos.xz - vec2(-3.12, -0.78));
     float distR = length(vWorldPos.xz - vec2(3.12, -0.78));
     float lampPool = (1.0 / (1.0 + distL * distL * 0.34)) + (1.0 / (1.0 + distR * distR * 0.34));
-    col = col * (0.88 + weave + woolGrain) + uLampColor * lampPool * 0.16;
+    col = col * (0.90 + weave + woolGrain + macroNap) + uLampColor * lampPool * 0.15;
   }
 
   col *= uBrightness;
@@ -544,17 +545,17 @@ export function RitualTable({
 
   useFrame(() => {
     const cfg = getDevRenderSettings()
-    // Chunky, clearly visible pixelation across the entire billiard cloth surface + rune inlay!
-    const steps = Math.max(36, Math.round(180 / Math.max(1, cfg.pixelSize)))
+    // Chunky, unmistakably visible pixelation across the entire billiard felt cloth + rune inlay!
+    const steps = Math.max(28, Math.round(132 / Math.max(1, cfg.pixelSize)))
     feltMat.uniforms.uPixelate.value = cfg.tablePixelate ? 1.0 : 0.0
     feltMat.uniforms.uPixelSteps.value = steps
     feltMat.uniforms.uDither.value = cfg.tableDither ? 1.0 : 0.0
-    feltMat.uniforms.uDitherAmt.value = Math.max(0.28, cfg.dither)
-    feltMat.uniforms.uBrightness.value = 0.88 * cfg.brightness
+    feltMat.uniforms.uDitherAmt.value = Math.max(0.35, cfg.dither)
+    feltMat.uniforms.uBrightness.value = 0.94 * cfg.brightness
     inlayMat.uniforms.uPixelate.value = cfg.tablePixelate ? 1.0 : 0.0
-    inlayMat.uniforms.uPixelSteps.value = Math.round(steps * 0.92)
+    inlayMat.uniforms.uPixelSteps.value = Math.round(steps * 0.95)
     inlayMat.uniforms.uDither.value = cfg.tableDither ? 1.0 : 0.0
-    inlayMat.uniforms.uDitherAmt.value = Math.max(0.28, cfg.dither)
+    inlayMat.uniforms.uDitherAmt.value = Math.max(0.35, cfg.dither)
     inlayMat.uniforms.uBrightness.value = cfg.brightness
   })
 
@@ -578,11 +579,11 @@ export function RitualTable({
         <cylinderGeometry args={[4.24, 4.2, 0.025, tableSegments, 1, true]} />
         <meshBasicMaterial color={theme.neon} toneMapped={false} />
       </mesh>
-      {/* Cushioned wooden/dark-metal billiard rail lip */}
-      <TableBand y={-0.035} upper={4.33} lower={4.20} thickness={0.095} color={theme.bandMid} />
+      {/* Cushioned wooden/dark-metal billiard rail lip seated cleanly BELOW the felt top (so felt is 100% visible!) */}
+      <TableBand y={-0.056} upper={4.33} lower={4.20} thickness={0.095} color={theme.bandMid} />
       {/* Matte woven billiard felt tabletop surface with live Dev pixelation & Bayer dither shader! */}
-      <mesh position-y={0.007} rotation={[-Math.PI / 2, 0, 0]} scale={[tableWidth, tableLength, 1]} receiveShadow material={feltMat}>
-        <circleGeometry args={[4.19, tableSegments]} />
+      <mesh position-y={0.008} rotation={[-Math.PI / 2, 0, 0]} scale={[tableWidth, tableLength, 1]} receiveShadow material={feltMat}>
+        <circleGeometry args={[4.22, tableSegments]} />
       </mesh>
       <mesh position-y={0.012} rotation={[-Math.PI / 2, 0, 0]} scale={[tableWidth, tableLength, 1]}>
         <ringGeometry args={[4.09, 4.13, tableSegments]} />

@@ -2009,21 +2009,102 @@ function getShadowTexture(): CanvasTexture {
   return sharedShadowTex
 }
 
+// Animated celebratory light-show beneath a victorious hero who won a loot pack!
+function LootLightShow({
+  position,
+  kind,
+  reducedMotion,
+}: {
+  position: [number, number, number]
+  kind: 'equipment' | 'hero'
+  reducedMotion: boolean
+}) {
+  const outerRing = useRef<Mesh>(null)
+  const innerRing = useRef<Mesh>(null)
+  const pillar = useRef<Mesh>(null)
+  const motesRef = useRef<Group>(null)
+  const mainCol = kind === 'hero' ? '#5ef6ff' : '#ffd85c'
+  const glowCol = kind === 'hero' ? '#3ae8ff' : '#ffaa28'
+
+  useFrame(({ clock }) => {
+    const t = clock.elapsedTime
+    if (reducedMotion) return
+    if (outerRing.current) {
+      const pulse = (t * 0.9) % 1
+      const sc = 0.85 + pulse * 0.68
+      outerRing.current.scale.set(sc, sc, 1)
+      ;(outerRing.current.material as { opacity: number }).opacity = (1 - pulse) * 0.92
+    }
+    if (innerRing.current) {
+      innerRing.current.rotation.z = t * 2.2
+      const breath = 0.95 + Math.sin(t * 5.2) * 0.11
+      innerRing.current.scale.set(breath, breath, 1)
+    }
+    if (pillar.current) {
+      const shimmer = 0.16 + 0.12 * Math.sin(t * 6.4)
+      ;(pillar.current.material as { opacity: number }).opacity = shimmer
+      pillar.current.rotation.y = t * 1.4
+      const sx = 0.92 + Math.sin(t * 4.1) * 0.12
+      pillar.current.scale.set(sx, 0.95 + Math.sin(t * 3.2) * 0.12, sx)
+    }
+    if (motesRef.current) {
+      motesRef.current.children.forEach((child, i) => {
+        const phase = (t * 0.85 + i * 0.145) % 1
+        const ang = t * 2.1 + i * ((Math.PI * 2) / 7)
+        const r = 0.24 + Math.sin(phase * Math.PI) * 0.18
+        child.position.set(Math.cos(ang) * r, 0.08 + phase * 1.38, Math.sin(ang) * r)
+        const sc = Math.sin(phase * Math.PI) * 1.15
+        child.scale.setScalar(Math.max(0.01, sc))
+      })
+    }
+  })
+
+  return (
+    <group position={[position[0], 0.034, position[2]]}>
+      <mesh ref={outerRing} rotation-x={-Math.PI / 2} renderOrder={7}>
+        <ringGeometry args={[0.26, 0.44, 24]} />
+        <meshBasicMaterial color={mainCol} transparent opacity={0.85} toneMapped={false} depthWrite={false} />
+      </mesh>
+      <mesh ref={innerRing} rotation-x={-Math.PI / 2} position-y={0.004} renderOrder={7}>
+        <ringGeometry args={[0.18, 0.34, 8]} />
+        <meshBasicMaterial color={glowCol} transparent opacity={0.62} toneMapped={false} depthWrite={false} />
+      </mesh>
+      <mesh ref={pillar} position-y={0.72} renderOrder={8}>
+        <cylinderGeometry args={[0.20, 0.38, 1.44, 16, 1, true]} />
+        <meshBasicMaterial color={mainCol} transparent opacity={0.22} toneMapped={false} depthWrite={false} />
+      </mesh>
+      <group ref={motesRef}>
+        {Array.from({ length: 7 }, (_, i) => (
+          <mesh key={i} renderOrder={8}>
+            <octahedronGeometry args={[0.042, 0]} />
+            <meshBasicMaterial color={i % 2 === 0 ? '#ffffff' : mainCol} toneMapped={false} />
+          </mesh>
+        ))}
+      </group>
+    </group>
+  )
+}
+
 function CastShadowBlob({
   position,
   radiusX,
   radiusZ,
   heightFactor = 1,
   opacity = 0.72,
+  surfaceY,
+  renderOrder = 2,
 }: {
   position: [number, number, number]
   radiusX: number
   radiusZ: number
   heightFactor?: number
   opacity?: number
+  surfaceY?: number
+  renderOrder?: number
 }) {
   const ref = useRef<Mesh>(null)
   const tex = useMemo(() => getShadowTexture(), [])
+  const yBase = surfaceY ?? Math.max(0.023, position[1] + 0.018)
   useFrame(() => {
     if (!ref.current) return
     const cfg = getDevRenderSettings()
@@ -2032,12 +2113,12 @@ function CastShadowBlob({
     const stretch = Math.min(2.1, 0.42 / Math.tan(el)) * heightFactor
     const ox = -Math.sin(az) * stretch * 0.42
     const oz = -Math.cos(az) * stretch * 0.42
-    ref.current.position.set(position[0] + ox, Math.max(0.023, position[1] + 0.018), position[2] + oz)
+    ref.current.position.set(position[0] + ox, yBase, position[2] + oz)
     ref.current.rotation.set(-Math.PI / 2, 0, -az)
     ref.current.scale.set(radiusX, radiusZ * (1 + stretch * 0.55), 1)
   })
   return (
-    <mesh ref={ref} position={[position[0], Math.max(0.023, position[1] + 0.018), position[2]]} rotation-x={-Math.PI / 2} renderOrder={2}>
+    <mesh ref={ref} position={[position[0], yBase, position[2]]} rotation-x={-Math.PI / 2} renderOrder={renderOrder}>
       <planeGeometry args={[1, 1]} />
       <meshBasicMaterial map={tex} transparent opacity={opacity} depthWrite={false} />
     </mesh>
@@ -2264,49 +2345,19 @@ export function InkActors({
             opacity={slot.fallen ? 0.58 : 0.78}
           />
           {slot.lootWon && !slot.fallen && (
-            <group position={[slot.position[0], 0.032, slot.position[2]]}>
-              {/* Radiant glowing loot-winner halo & rising light pillar beneath the dancing hero's feet! */}
-              <mesh rotation-x={-Math.PI / 2} renderOrder={7}>
-                <ringGeometry args={[0.24, 0.46, 20]} />
-                <meshBasicMaterial
-                  color={slot.lootWon === 'hero' ? '#5ef6ff' : '#ffd85c'}
-                  transparent
-                  opacity={0.85}
-                  toneMapped={false}
-                  depthWrite={false}
-                />
-              </mesh>
-              <mesh rotation-x={-Math.PI / 2} renderOrder={7}>
-                <circleGeometry args={[0.38, 20]} />
-                <meshBasicMaterial
-                  color={slot.lootWon === 'hero' ? '#3ae8ff' : '#ffaa28'}
-                  transparent
-                  opacity={0.34}
-                  toneMapped={false}
-                  depthWrite={false}
-                />
-              </mesh>
-              <mesh position-y={0.68} renderOrder={8}>
-                <cylinderGeometry args={[0.22, 0.36, 1.36, 16, 1, true]} />
-                <meshBasicMaterial
-                  color={slot.lootWon === 'hero' ? '#68f8ff' : '#ffe06e'}
-                  transparent
-                  opacity={0.22}
-                  toneMapped={false}
-                  depthWrite={false}
-                />
-              </mesh>
-            </group>
+            <LootLightShow position={slot.position} kind={slot.lootWon} reducedMotion={reducedMotion} />
           )}
         </group>
       ))}
       {showBoss && (
         <CastShadowBlob
           position={BOSS_POS}
-          radiusX={bossId === 'spider' ? 2.55 : 2.85}
-          radiusZ={bossId === 'spider' ? 2.15 : 2.35}
-          heightFactor={1.45}
-          opacity={0.68}
+          radiusX={bossId === 'spider' ? 2.15 : 2.35}
+          radiusZ={bossId === 'spider' ? 1.85 : 1.95}
+          heightFactor={1.25}
+          opacity={0.76}
+          surfaceY={bossId === 'spider' ? 0.16 : 0.30}
+          renderOrder={6}
         />
       )}
       <mesh geometry={compositeGeo} material={compositeMat} renderOrder={5} frustumCulled={false} />

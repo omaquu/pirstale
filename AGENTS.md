@@ -1,0 +1,114 @@
+# AGENTS.md — Pirstale Card Raid Project Guide
+
+This document provides complete context, architecture, rules, and build/test commands for any AI agent or developer continuing work on **Pirstale Card Raid**.
+
+---
+
+## 1. Project Overview
+- **Repo:** `https://github.com/omaquu/pirstale.git` (branch `main`)
+- **Live GitHub Pages:** `https://omaquu.github.io/pirstale/`
+  - `/` or `/viewer` — **Korttipaja** (card workshop, booster pack opener, 3D hero + practice dummy preview)
+  - `/overlay` — **3D OBS Tabletop Raid Overlay** (transparent WebGL2 scene, add `?preview=1` for test controls & Dev panel)
+  - `/admin` — **Broadcaster Admin Panel** (boss selection, raid triggers, live Dev graphics/text settings)
+  - `/privacy.html` — **Privacy Policy** (for Twitch Extension Console)
+- **Language:** UI copy & user-facing strings are in **Finnish**. Keep code comments/identifiers clean English.
+- **Tech Stack:** React 19 + TypeScript + Vite 7 + Three.js / `@react-three/fiber` + `@react-three/drei` + `@react-three/postprocessing` + custom GLSL splat/card/table shaders + Cloudflare Workers & Durable Objects (`worker/index.ts`) + Node local dev server (`server/workshop.mjs`).
+
+---
+
+## 2. Directory Map
+
+| Path | Purpose |
+|---|---|
+| `src/main.tsx` | Router (`overlay`, `viewer`, `admin`), battle timeline playback, Dev trial panel, local preview state |
+| `src/cards/heroes.mjs` | Hero roster (`Nyx`, `Lilith`, `Kira`, `Lyra`, `Vesper`, `Selene`, `Iris`, `Astra`, `Mira`), rarity tiers (`0..5`), traits, lore, hero Ultimates |
+| `src/cards/equipment.mjs` | Weapons & equipment definitions, `readDraft`, `enforceDraftLimits`, `cardStats` (including `dodge`, `doubleAttack`, `lootLuck`, `rarityFind`), `maxGearSlotsForTier`, `maxUsesForTier`, `hasUltimateForTier` |
+| `src/cards/card.ts` | `assembleCard()`, `Card`, `RaidRound`, `BattleEvent`, `ChestDrop`, `CombatReportEntry` types |
+| `src/cards/face.ts` | 512×720 Canvas 2D card renderer (6 top-right slot squares, stats, Epic+ Ultimate text, durability, lore) |
+| `src/cards/wear.ts` | `cardWearLevels(condition)`, ragged edge clip polygon, micro-scratch/smudge/edge-wear canvas painter (excludes portrait region) |
+| `src/cards/skillEffects.ts` | Maps weapons/elements/ultimates/shield-bash to 3D `SplatFx` specs and Finnish skill callouts |
+| `src/overlay/RaidScene.tsx` | R3F `<Canvas shadows="soft">`, reactive `StageCamera`, boss floor gauge, tabletop cards, popups, loot packs, postprocessing bloom |
+| `src/overlay/InkActors.tsx` | Offscreen FBO pixel-art splat renderer (`raid.splatbin`), articulated 3D heroes (arms with hands & 4 fingers, attack/block/dodge/dance animations), 5 bosses, Treasure Chest, `PracticeDummyActor`, `LootLightShow`, `CastShadowBlob` |
+| `src/overlay/HologramCard.tsx` | 3D tabletop card mesh with vertex corner curl (`wearFrontVertex`), opaque portrait backing, foil shimmer, grayscale broken state, flush tabletop debuff/HP/buff HUD |
+| `src/overlay/RitualTable.tsx` | Round ritual tabletop with matte woven billiard baize cloth shader, pixelation/dither shader, 12 curved card slots, 2 flanking dynamic lamps |
+| `src/overlay/SplatFx.tsx` | 3D volumetric Gaussian/pixel splat combat FX (`projectile`, `beam`, `slash`, `ring`, `pillar`, `rain`, `shield`, `burst`, `arrow`, `punch` black ink lines) |
+| `src/overlay/DevRenderPanel.tsx` & `devRenderSettings.ts` | Persisted graphics, camera, tabletop pixel/dither, popup size/fade sliders & live preview widget |
+| `src/viewer/Workshop.tsx` | Korttipaja UI: big active HeroCard, send-to-round + auto-send checkbox, 3D Hero + Harjoitusvartija preview, paginated `<`/`>` carousels for heroes/weapons/equipment, pack opener, sacrifice repair |
+| `src/viewer/HeroCard.tsx` & `CurledCardCanvas.tsx` | Interactive card stage, 1:1 full-size back-stack cards, 6 top-right individual hover tooltips, exact ortho 3D corner-curl renderer when `uses <= 4` |
+| `src/viewer/HeroPreview3D.tsx` | Horizontal-only 360° hero turntable + live attacking demo against miniature 3D Harjoitusvartija |
+| `server/workshop-core.mjs` | Runtime-agnostic game engine: `resolveBattle`, 5 bosses (`warden`, `spider`, `ember`, `angler`, `wasp`), chest loot drops, combat report, profile & round state machine |
+| `worker/index.ts` | Cloudflare Worker + Durable Object storage + Twitch Extension JWT verification (`TWITCH_EXT_SECRET`) |
+| `scripts/bake-actors.cjs` | Procedural SDF baker producing `public/cards/actors/raid.splatbin`, `parts.json`, and `poses.json` |
+| `scripts/build-twitch.mjs` | Builds CSP-clean Twitch Extension bundle into `dist-twitch/` (`panel.html`, `mobile.html`, `config.html`, `video_overlay.html`) |
+| `scripts/prepare-pages.mjs` | Copies SPA route stubs for GitHub Pages (`404.html`, `viewer/`, `overlay/`, `admin/`, `.nojekyll`) |
+| `public/privacy.html` | Public Privacy Policy page served at `/privacy.html` |
+
+---
+
+## 3. Core Game Rules (Do Not Break!)
+1. **Rarity Equipment Slot Caps (`maxGearSlotsForTier`)**:
+   - Common (`tier 0`): **1 weapon + 1 gear = 2 cards max**
+   - Uncommon (`tier 1`): 1 weapon + 2 gear
+   - Rare (`tier 2`): 1 weapon + 3 gear
+   - Epic (`tier 3`): 1 weapon + 4 gear
+   - Legendary (`tier 4`) & Unique (`tier 5`): 1 weapon + 5 gear
+2. **Rarity Durability Caps (`maxUsesForTier`)**:
+   - Common: `5`, Uncommon: `8`, Rare: `12`, Epic: `16`, Legendary: `22`, Unique: `Infinity` (never breaks; auto-send caps at `30` rounds).
+3. **Card Wear Thresholds (`cardWearLevels`)**:
+   - `uses > 8`: pristine (`0` scratches, `0` curl).
+   - `uses <= 8`: micro-scratches & edge wear appear (strictly outside character portrait box!).
+   - `uses <= 4`: 3D corner curling begins; flipping card over bends back corners in the opposite Z direction.
+   - Broken/fallen card (`hp === 0` or `uses === 0`): crisp **black & white grayscale** (never pitch black!).
+4. **Ultimates (`hasUltimateForTier`)**:
+   - Only **Epic, Legendary, and Unique (`tier >= 3`)** heroes charge & cast Ultimates.
+   - Card face shows the Ultimate line ONLY when `card.hasUltimate` is true (never print "Ei Ultimatea" on the card).
+5. **Weapons & Combat Mechanics**:
+   - **Unarmed (`weapon === null`)**: `Perustaistelija`, basic melee punch (`👊 PERUSLYÖNTI`) with black ink impact lines (not magic/lightning).
+   - **Tankki (`shield` / Riimukilpi)**: holds knight sword in main hand + Riimukilpi in off-hand. Uses **🛡 KILPI-ISKU** (1-turn Aggro/Taunt + golden shield shockwave, **2-turn cooldown**) and **⚔ MIEKKA-ISKU** on cooldown turns.
+   - **Healer (`relic` / Aamunkajo)**: casts **✨ VALONSÄDE** as a golden-white light beam (`beam: true`), never a fireball.
+   - **Archer (`bow`)**: shoots 3D energy arrows (`mode 8`).
+   - **Dodge / Evade**: `cardStats.dodge` % chance to avoid boss damage & debuffs completely (`💨 VÄISTI!` + sidestep animation).
+   - **Bosses & Elements**:
+     - `warden` (Luuvartija): Ice resist, Fire/Gold weak.
+     - `spider` (Varjolukki): Shadow resist, Fire/Gold weak; `spider_bite` applies 2-turn Poison DoT.
+     - `ember` (Tuhkakuningas): Fire resist, Water/Ice weak.
+     - `angler` (Syvyysahven): Water resist, Lightning/Gold weak.
+     - `wasp` (Ampiaiskuningatar): Poison/Lightning resist, Fire/Ice weak.
+   - **Tabletop Nameplates**: Always display player's Twitch/Kick username (`card.player || 'Katsoja'`).
+
+---
+
+## 4. Essential Commands (Windows PowerShell)
+Run in `C:\Users\kuron\Documents\Codex\2026-12-02\new-chat\e-girl-card-raid`:
+
+```powershell
+# Local dev (Vite + Node workshop server)
+npm run dev
+
+# Typecheck + production build
+npm run build
+
+# Worker TypeScript check
+npm run build:worker
+
+# GitHub Pages SPA build
+npm run build:pages
+
+# Twitch Extension CSP-clean bundle (outputs dist-twitch/)
+$env:VITE_API_BASE = "https://pirstale-raid.<account>.workers.dev"
+npm run build:twitch
+
+# Rebuild 3D splat actors after editing scripts/bake-actors.cjs
+node scripts/bake-actors.cjs
+
+# Deploy Cloudflare Worker
+npx wrangler deploy
+```
+
+---
+
+## 5. Technical Pitfalls & Conventions
+- **WebGL ShadowMap + Offscreen FBO**: Keep `<Canvas shadows="soft">` (NEVER `"percentage"` / VSMShadowMap) and always disable/restore `gl.shadowMap.enabled` around `InkActors` offscreen FBO renders, or bosses disappear!
+- **RitualTable Felt Z-Height**: The billiard felt circle (`feltMat`) MUST remain above `TableBand` cylinder top (`TableBand` at `y = -0.056`, felt at `y = 0.008`), otherwise the cylinder hides the cloth texture and pixelation shader.
+- **No Secrets in Git**: Never commit `TWITCH_EXT_SECRET`, API keys, or `.dev.vars`. Always set secrets via `npx wrangler secret put`.
+- **Scope Discipline**: Do not refactor, reformat, or modify unrelated code outside the user's explicit request.

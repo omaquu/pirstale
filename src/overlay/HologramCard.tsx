@@ -4,6 +4,7 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefOb
 import { CanvasTexture, Color, Group, MathUtils, ShaderMaterial, SRGBColorSpace, Texture, TextureLoader } from 'three'
 import { artPath } from '../cards/card'
 import { faceSize, imageWindow, landscapeWindow, portraitRectFor, portraitWindow } from '../cards/face'
+import { cardWearLevels } from '../cards/wear'
 import type { Card, PracticeHit } from '../cards/card'
 import { CardFlames, type CardAuraMode } from './CardFlames'
 import { CardImpact } from './CardImpact'
@@ -268,15 +269,16 @@ const wearFrontVertex = /* glsl */ `
 varying vec2 vUv;
 uniform float uWear;
 uniform float uSeed;
+uniform float uFlipSign;
 void main() {
   vUv = uv;
   vec3 p = position;
   float rimX = smoothstep(0.32, 0.50, abs(vUv.x - 0.5));
   float rimY = smoothstep(0.34, 0.50, abs(vUv.y - 0.5));
-  // Strictly upward corner & rim curl so damaged edges lift gently off the table without ever clipping!
+  // Front curls upward (+Z); back plane (rotated 180 deg) uses uFlipSign = -1 so both sides curl identically in 3D!
   float cornerLift = rimX * rimY * 0.072;
   float edgeCurl = max(rimX, rimY) * 0.020 * (0.5 + 0.5 * sin(vUv.y * 19.0 + vUv.x * 13.0 + uSeed));
-  p.z += uWear * (cornerLift + edgeCurl);
+  p.z += uWear * uFlipSign * (cornerLift + edgeCurl);
   gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
 }
 `
@@ -290,6 +292,7 @@ uniform float uHeat;
 uniform vec3 uAuraColor;
 uniform float uFrozen;
 uniform float uWebbed;
+uniform float uBroken;
 uniform float uFoilMode;
 uniform float uViewAngle;
 uniform float uTime;
@@ -360,6 +363,10 @@ void main() {
     c.rgb = mix(c.rgb, vec3(0.88, 0.95, 1.0), uWebbed * (0.14 + webMask * 0.65));
   }
 
+  if (uBroken > 0.5) {
+    float luma = dot(c.rgb, vec3(0.299, 0.587, 0.114));
+    c.rgb = vec3(clamp((luma - 0.5) * 1.12 + 0.52, 0.08, 0.96));
+  }
   c.rgb = mix(c.rgb, vec3(1.0, 0.08, 0.04), uFlash * 0.68);
   c.rgb += uAuraColor * 1.9 * uHeat * exp(-edge * (26.0 + 8.0 * sin(vUv.y * 24.0 + uTime * 9.0)));
   gl_FragColor = vec4(c.rgb, c.a);
@@ -506,15 +513,11 @@ export const HologramCard = memo(function HologramCard({
   const [hovered, setHovered] = useState(false)
   useCursor(hovered, 'pointer', 'auto')
 
-  const usedWear = card.condition.infinite
-    ? 0
-    : (card.condition.maxUses - card.condition.uses) / Math.max(1, card.condition.maxUses)
-  const effectiveWear = Math.max(
-    wear,
-    1 - card.condition.hp / Math.max(1, card.condition.maximum),
-    usedWear * 0.5,
-  )
-  const wearBucket = Math.round(effectiveWear * 10) / 10
+  const wearInfo = cardWearLevels(card.condition)
+  const scratchWear = Math.max(wear, wearInfo.scratchWear)
+  const curlWear = Math.max(wear > 0.45 ? (wear - 0.45) * 1.6 : 0, wearInfo.curlWear)
+  const effectiveWear = scratchWear
+  const wearBucket = Math.round(scratchWear * 10) / 10
   const foilMode = card.grade === 'unique' ? 3 : card.grade === 'legendary' ? 2 : card.tierId === 'epic' ? 1 : 0
 
   // Stable string fingerprint prevents recreating 512x720 canvases & ShaderMaterials on every roundClock tick!
@@ -600,13 +603,15 @@ export const HologramCard = memo(function HologramCard({
         fragmentShader: wearFrontFragment,
         uniforms: {
           uMap: { value: panel },
-          uWear: { value: effectiveWear },
+          uWear: { value: curlWear },
           uSeed: { value: seed * 17.3 },
+          uFlipSign: { value: 1.0 },
           uFlash: { value: 0 },
           uHeat: { value: 0 },
           uAuraColor: { value: new Color('#b868ff') },
           uFrozen: { value: 0 },
           uWebbed: { value: 0 },
+          uBroken: { value: wearInfo.isBroken ? 1.0 : 0.0 },
           uFoilMode: { value: foilMode },
           uViewAngle: { value: 0 },
           uTime: { value: 0 },
@@ -623,8 +628,9 @@ export const HologramCard = memo(function HologramCard({
         fragmentShader: wearBackFragment,
         uniforms: {
           uMap: { value: back },
-          uWear: { value: effectiveWear },
+          uWear: { value: curlWear },
           uSeed: { value: seed * 17.3 },
+          uFlipSign: { value: -1.0 },
         },
       }),
     [back, seed],
@@ -639,8 +645,9 @@ export const HologramCard = memo(function HologramCard({
         fragmentShader: wearOverlayFragment,
         uniforms: {
           uMap: { value: wearOverlay },
-          uWear: { value: effectiveWear },
+          uWear: { value: curlWear },
           uSeed: { value: seed * 17.3 },
+          uFlipSign: { value: 1.0 },
           uViewAngle: { value: 0 },
         },
       }),
@@ -725,7 +732,8 @@ export const HologramCard = memo(function HologramCard({
                 ? '#f5cb6c'
                 : null
     const hasDebuffGlow = !isTorn && !faceDown && !!debuffGlowColor
-    frontMat.uniforms.uWear.value = effectiveWear
+    frontMat.uniforms.uWear.value = curlWear
+    frontMat.uniforms.uBroken.value = wearInfo.isBroken ? 1.0 : 0.0
     frontMat.uniforms.uFlash.value = shock ? Math.exp(-hurtAge * 5) : 0
     frontMat.uniforms.uHeat.value = hasDebuffGlow
       ? 0.82 + 0.14 * Math.sin(time * 5.2)
@@ -738,8 +746,8 @@ export const HologramCard = memo(function HologramCard({
     frontMat.uniforms.uFrozen.value = frozen ? 1.0 : 0.0
     frontMat.uniforms.uWebbed.value = webbed ? 1.0 : 0.0
     frontMat.uniforms.uTime.value = time
-    backMat.uniforms.uWear.value = effectiveWear
-    wearMat.uniforms.uWear.value = effectiveWear
+    backMat.uniforms.uWear.value = curlWear
+    wearMat.uniforms.uWear.value = curlWear
 
     const yaw = float.current.rotation.y + face.current.rotation.y
     const viewX = Math.sin(yaw)

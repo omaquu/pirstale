@@ -391,15 +391,79 @@ h1 {
 
 .frozen-tag {
   display: inline-block;
+  padding: 4px 11px;
+  border-radius: 999px;
+  border: 1.5px solid #96eeff;
+  background: #0d1f36f0;
+  color: #f0fdff;
+  font: 800 14px/1.2 system-ui, sans-serif;
+  letter-spacing: 0.04em;
+  text-shadow: 0 2px 4px #000000dd;
+  box-shadow: 0 4px 14px #040914cc;
+  white-space: nowrap;
+  animation: damage-pop-float var(--popup-dur, 3.4s) ease-out forwards;
+}
+
+.buff-tag {
+  display: inline-block;
+  padding: 5px 13px;
+  border-radius: 999px;
+  border: 2px solid #ffe066;
+  background: linear-gradient(135deg, #2d1448f5, #182a4ef5);
+  color: #fff6c2;
+  font: 900 15px/1.2 system-ui, sans-serif;
+  letter-spacing: 0.04em;
+  text-shadow: 0 2px 5px #000000ee;
+  box-shadow: 0 0 18px #ffd84daa, 0 4px 14px #06020ecc;
+  white-space: nowrap;
+  animation: damage-pop-float var(--popup-dur, 3.4s) ease-out forwards;
+}
+
+.dev-live-preview {
+  margin-top: 8px;
+  padding: 8px;
+  border-radius: 9px;
+  border: 1px solid #594473;
+  background: radial-gradient(ellipse at 50% 60%, #1d4a40, #0d221f 78%);
+  overflow: hidden;
+}
+.dev-live-preview.pixelated {
+  image-rendering: pixelated;
+  background-image:
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.05) 0 2px, transparent 2px 6px),
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.1) 0 2px, transparent 2px 6px),
+    radial-gradient(ellipse at 50% 60%, #1d4a40, #0d221f 78%);
+}
+.dev-preview-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #dfcdf2;
+}
+.dev-preview-head button {
   padding: 2px 7px;
   border-radius: 6px;
-  border: 1px solid #88ebff66;
-  background: #0b223866;
-  color: #dffbff;
-  font: 700 10.5px/1.2 system-ui, sans-serif;
-  letter-spacing: 0.04em;
-  text-shadow: 0 1px 3px #000000aa;
-  white-space: nowrap;
+  border: 1px solid #7d629c;
+  background: #231635;
+  color: #f5e6ff;
+  font-size: 11px;
+  cursor: pointer;
+}
+.dev-preview-stage {
+  position: relative;
+  min-height: 92px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 4px;
+}
+.preview-pop {
+  position: relative;
 }
 
 .fx-browser {
@@ -943,21 +1007,29 @@ h1 {
   color: #93deff;
 }
 
-/* Bigger, punchier, slower-fading floating Damage & Heal numbers */
+/* Bigger, punchier, configurable-scale & configurable-fade floating Damage, Buff & Heal numbers */
+.table-number {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  transform: scale(var(--popup-scale, 1.25));
+  transform-origin: center bottom;
+}
 @keyframes damage-pop-float {
   0% {
     opacity: 0;
     transform: translateY(10px) scale(0.75);
   }
-  12% {
+  10% {
     opacity: 1;
-    transform: translateY(-4px) scale(1.24);
+    transform: translateY(-4px) scale(1.18);
   }
-  24% {
+  20% {
     opacity: 1;
-    transform: translateY(-10px) scale(1.04);
+    transform: translateY(-10px) scale(1.03);
   }
-  78% {
+  82% {
     opacity: 1;
     transform: translateY(-28px) scale(1.0);
   }
@@ -969,7 +1041,7 @@ h1 {
 
 .damage-pop-num {
   display: inline-block;
-  font: 900 32px/1 'Trebuchet MS', system-ui, sans-serif;
+  font: 900 34px/1 'Trebuchet MS', system-ui, sans-serif;
   letter-spacing: 0.02em;
   color: #fff2dc;
   text-shadow:
@@ -978,12 +1050,12 @@ h1 {
     -2px 2px 0 #18091f,
     2px 2px 0 #18091f,
     0 4px 12px #000000cc;
-  animation: damage-pop-float 2.45s cubic-bezier(0.18, 0.86, 0.32, 1) forwards;
+  animation: damage-pop-float var(--popup-dur, 3.4s) cubic-bezier(0.18, 0.86, 0.32, 1) forwards;
   white-space: nowrap;
 }
 
 .damage-pop-num.crit {
-  font-size: 42px;
+  font-size: 44px;
   color: #ffe35c;
   text-shadow:
     -2.5px -2.5px 0 #3a0c12,
@@ -998,7 +1070,7 @@ h1 {
 }
 
 .damage-pop-num.heal {
-  font-size: 30px;
+  font-size: 32px;
   color: #6ef7a2;
   text-shadow:
     -2px -2px 0 #082917,
@@ -1010,16 +1082,16 @@ h1 {
 
 .heal-tag {
   display: inline-block;
-  padding: 3px 10px;
+  padding: 4px 12px;
   border-radius: 999px;
   border: 1.5px solid #6ef7a2;
-  background: #0d2e1beb;
+  background: #0d2e1bf0;
   color: #baffd6;
-  font: 800 13px/1.2 system-ui, sans-serif;
+  font: 800 14px/1.2 system-ui, sans-serif;
   letter-spacing: 0.03em;
   white-space: nowrap;
   box-shadow: 0 0 14px #2ee07880;
-  animation: damage-pop-float 2.45s ease-out forwards;
+  animation: damage-pop-float var(--popup-dur, 3.4s) ease-out forwards;
 }
 
 /* Floating Hero Skill Name callout while card charges */

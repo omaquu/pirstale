@@ -1,10 +1,10 @@
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
-import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, ShaderMaterial, Vector3 } from 'three'
+import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, NormalBlending, ShaderMaterial, Vector3 } from 'three'
 import type { PatchFxSpec } from '../cards/skillEffects'
 import { getDevRenderSettings, SHAPE_INDEX } from './devRenderSettings'
 
-type SplatFxMode = 'projectile' | 'beam' | 'slash' | 'ring' | 'pillar' | 'rain' | 'shield' | 'burst' | 'arrow'
+type SplatFxMode = 'projectile' | 'beam' | 'slash' | 'ring' | 'pillar' | 'rain' | 'shield' | 'burst' | 'arrow' | 'punch'
 
 const PALETTE_COLORS: Record<string, [string, string, string]> = {
   fire: ['#ff4510', '#ff9b26', '#fff2a6'],
@@ -17,8 +17,9 @@ const PALETTE_COLORS: Record<string, [string, string, string]> = {
   shadow: ['#581ca8', '#c05cff', '#f6c8ff'],
   arcane: ['#7038e8', '#df70ff', '#fff0ff'],
   gold: ['#d88c18', '#ffcf48', '#fff7c8'],
-  holy: ['#e0a624', '#ffe272', '#fffbe0'],
+  holy: ['#f5d268', '#fff4bd', '#ffffff'],
   heal: ['#1eb862', '#6ef7a6', '#e6ffef'],
+  ink: ['#08070e', '#1e1b2a', '#d8d4e6'],
   own: ['#52e6ff', '#c8f9ff', '#ffffff'],
 }
 
@@ -44,7 +45,8 @@ function classifyMode(fx: PatchFxSpec): SplatFxMode {
   if (fx.from && fx.to && fx.effect.includes('arrow')) return 'arrow'
   if (fx.from && fx.to) return 'projectile'
   const id = fx.effect
-  if (id.includes('cleave') || id.includes('swipe') || id.includes('slash')) return 'slash'
+  if (id.includes('punch')) return 'punch'
+  if (id.includes('cleave') || id.includes('swipe') || id.includes('slash') || id.includes('scythe')) return 'slash'
   if (id.includes('web-rain') || id.includes('star-fall') || id.includes('meteor')) return 'rain'
   if (id.includes('shield') || id.includes('heal')) return 'shield'
   if (fx.groundPlane || id.includes('ring') || id.includes('nova') || id.includes('slam') || id.includes('snare')) return 'ring'
@@ -62,6 +64,7 @@ function modeId(mode: SplatFxMode): number {
     case 'rain': return 5
     case 'shield': return 6
     case 'arrow': return 8
+    case 'punch': return 9
     default: return 7
   }
 }
@@ -172,6 +175,16 @@ void main() {
     alpha = smoothstep(0.0, 0.15, progress) * (1.0 - smoothstep(0.72, 1.0, progress));
     sizeMul = 0.92 * uScale;
     hot = s2;
+  } else if (uMode > 8.5) {
+    // 9: Crisp Black Kinetic Impact Lines (Peruslyönti — radiating dark comic/ink impact strokes!)
+    float rayIdx = floor(s0 * 7.0);
+    float rayAng = (rayIdx / 7.0) * 6.283185 + (s1 - 0.5) * 0.20;
+    float rayLen = (0.14 + s2 * 0.88 * smoothstep(0.0, 0.34, progress)) * uScale;
+    float zOff = (s1 - 0.5) * 0.14;
+    pos = vec3(cos(rayAng) * rayLen, sin(rayAng) * rayLen, zOff);
+    alpha = smoothstep(0.0, 0.08, progress) * (1.0 - smoothstep(0.45, 0.96, progress));
+    sizeMul = (0.76 - s2 * 0.34) * uScale;
+    hot = s2 * 0.24;
   } else if (uMode > 7.5) {
     // 8: Crisp 3D Energy Arrow Volley (sleek shaft + glowing arrowhead + twin wind streak, NEVER a fireball!)
     float arrowIdx = floor(s0 * 3.0) - 1.0;
@@ -271,12 +284,13 @@ function SingleSplatFx({
     return g
   }, [count, fx.seed])
 
+  const isDarkInk = mode === 'punch' || fx.palette === 'ink'
   const material = useMemo(
     () =>
       new ShaderMaterial({
         transparent: true,
         depthWrite: false,
-        blending: AdditiveBlending,
+        blending: isDarkInk ? NormalBlending : AdditiveBlending,
         vertexShader: splatFxVertex,
         fragmentShader: splatFxFragment,
         uniforms: {

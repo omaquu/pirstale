@@ -86,9 +86,11 @@ export default function HeroPreview3D({
     const timers: number[] = []
     const triggerStrike = () => {
       const now = performance.now()
-      const atkFx = attackEffectFor(draft.weapon, stats.element)
+      const atkFx = attackEffectFor(draft.weapon, stats.element, true)
       setAttackAt(now)
-      const hitDelay = atkFx.travel ? 760 : 620
+      // Wait for hero's 0..560ms wind-up to reach the actual strike moment before spawning FX!
+      const fxStartDelay = 600
+      const hitDelay = atkFx.travel ? (atkFx.beam ? 780 : 940) : 720
       const fxId = `prev-fx-${now}`
       timers.push(
         window.setTimeout(() => {
@@ -98,11 +100,12 @@ export default function HeroPreview3D({
                   id: fxId,
                   effect: atkFx.effect,
                   palette: atkFx.palette,
+                  beam: atkFx.beam,
                   size: 'small',
                   from: [HERO_POS[0] + 0.16, 0.76, 0.08],
                   to: [DUMMY_POS[0] - 0.12, 0.62, 0.04],
-                  travelDuration: 0.56,
-                  loop: true,
+                  travelDuration: atkFx.beam ? 0.65 : 0.48,
+                  loop: !atkFx.beam,
                 }
               : {
                   id: fxId,
@@ -113,7 +116,7 @@ export default function HeroPreview3D({
                   loop: false,
                 },
           ])
-        }, 420),
+        }, fxStartDelay),
       )
       timers.push(
         window.setTimeout(() => {

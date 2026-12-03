@@ -59,6 +59,7 @@ export type ActorSlot = {
   charging?: boolean
   spin?: boolean
   backView?: boolean
+  pitch?: number
   attackAt?: number
   hurtAt?: number
   guardAt?: number
@@ -88,6 +89,7 @@ attribute float radius;
 attribute float emissive;
 uniform float heightPx;
 uniform float shatter;
+uniform float dead;
 uniform float recoil;
 uniform float frozen;
 uniform float webbed;
@@ -117,8 +119,8 @@ void main() {
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * mv;
   float scale = length(modelMatrix[0].xyz);
-  // Crisp Image-1 pixel splat sizing for heroes (partId >= 30) and dense volumetric sizing for bosses
-  float sizeBoost = partId >= 29.5 ? 1.82 : 2.18;
+  // Crisp Image-2 high-precision pixel splat sizing for heroes (partId >= 30) and solid volumetric sizing for bosses
+  float sizeBoost = partId >= 29.5 ? 1.72 : 2.16;
   gl_PointSize = clamp((radius * heightPx * projectionMatrix[1][1] * scale * sizeBoost) / max(0.5, gl_Position.w), 1.35, 9.5);
   vec3 base = ink;
   // Per-hero hair tinting on partId 33 (baked in high-contrast luminance!)
@@ -128,7 +130,7 @@ void main() {
   if (emissive < 0.5) {
     // Gentle non-flickering arena ambient rim tint
     float rim = smoothstep(0.1, 1.8, p.y);
-    base += liveCol * livePulse * (0.02 + 0.035 * rim);
+    base += liveCol * livePulse * (0.018 + 0.03 * rim);
   }
   base = mix(base, vec3(1.0, 0.55, 0.25), recoil * 0.85);
   base = mix(base, vec3(0.58, 0.90, 1.0), frozen * 0.62);
@@ -143,12 +145,18 @@ void main() {
     float webBand = step(0.45, fract((p.y * 9.0 + p.x * 7.0)));
     base = mix(base, vec3(0.84, 0.92, 0.99), webbed * (0.32 + webBand * 0.34));
   }
+  // Dead / fallen hero collapses onto the tabletop and turns cold lifeless stone-grey!
+  if (dead > 0.01) {
+    float lum = dot(base, vec3(0.299, 0.587, 0.114));
+    vec3 grey = vec3(lum * 0.64, lum * 0.65, lum * 0.70);
+    base = mix(base, grey, dead);
+  }
   vTint = base;
   vOpacity = 1.0 - smoothstep(0.72, 1.55, shatter);
   vPartId = partId / 255.0;
   vNdcDepth = (gl_Position.z / gl_Position.w) * 0.5 + 0.5;
   vViewDepth = -mv.z;
-  vEmissive = max(emissive, max(frozen * 0.35, max(burning * 0.25, guarding * 0.38)));
+  vEmissive = max(emissive, max(frozen * 0.35, max(burning * 0.25, guarding * 0.38))) * (1.0 - dead);
 }
 `
 
@@ -262,16 +270,16 @@ void main() {
   bool isHero = myPart >= (29.5 / 255.0);
   if (myEm < 0.5) {
     if (isHero) {
-      // Image-1 / Image-2 crisp painterly pixel-splat shading: gentle silhouette darkening, zero black mud on face/eyes!
-      c = clamp(c + d * 0.026, 0.0, 1.0);
-      c = floor(c * 26.0 + 0.5) / 26.0;
-      c *= (1.0 - outerEdge * 0.28 - innerCrease * 0.07);
+      // High color-bit (64-level / 6-bit) silky painterly pixel-splat shading + fine camera-locked dither!
+      c = clamp(c + d * 0.011, 0.0, 1.0);
+      c = floor(c * 64.0 + 0.5) / 64.0;
+      c *= (1.0 - outerEdge * 0.22 - innerCrease * 0.05);
     } else {
-      // Dark-fantasy SyntaxSplat boss outline + camera-locked 4x4 Bayer dither
-      c = clamp(c + d * 0.032, 0.0, 1.0);
-      c = floor(c * 22.0 + 0.5) / 22.0;
+      // Richer 48-level dark-fantasy SyntaxSplat boss shading + fine camera-locked dither + crisp ink silhouette
+      c = clamp(c + d * 0.015, 0.0, 1.0);
+      c = floor(c * 48.0 + 0.5) / 48.0;
       vec3 ink = vec3(0.02, 0.02, 0.048);
-      float lineStrength = max(outerEdge * 0.80, innerCrease * 0.24);
+      float lineStrength = max(outerEdge * 0.78, innerCrease * 0.20);
       c = mix(c, ink, lineStrength);
     }
   } else {
@@ -291,6 +299,7 @@ function Splat({
   idPass,
   pixelRows,
   shatter,
+  dead,
   strike,
   frozen,
   webbed,
@@ -304,6 +313,7 @@ function Splat({
   idPass: { value: number }
   pixelRows: number
   shatter?: RefObject<number>
+  dead?: RefObject<number>
   strike?: RefObject<number>
   frozen?: RefObject<number>
   webbed?: RefObject<number>
@@ -351,6 +361,7 @@ function Splat({
         uniforms: {
           heightPx: { value: pixelRows },
           shatter: { value: 0 },
+          dead: { value: 0 },
           recoil: { value: 0 },
           frozen: { value: 0 },
           webbed: { value: 0 },
@@ -371,6 +382,7 @@ function Splat({
   useFrame(({ clock }) => {
     shader.uniforms.heightPx.value = pixelRows
     shader.uniforms.shatter.value = shatter?.current ?? 0
+    shader.uniforms.dead.value = dead?.current ?? 0
     shader.uniforms.recoil.value = strike?.current ?? 0
     shader.uniforms.frozen.value = frozen?.current ?? 0
     shader.uniforms.webbed.value = webbed?.current ?? 0
@@ -424,6 +436,7 @@ function StunStars({ idPass, pixelRows }: { idPass: { value: number }; pixelRows
         uniforms: {
           heightPx: { value: pixelRows },
           shatter: { value: 0 },
+          dead: { value: 0 },
           recoil: { value: 0 },
           frozen: { value: 0 },
           webbed: { value: 0 },
@@ -443,7 +456,7 @@ function StunStars({ idPass, pixelRows }: { idPass: { value: number }; pixelRows
     if (grp.current) grp.current.rotation.y = clock.elapsedTime * 4.4
   })
   return (
-    <group ref={grp} position={[0, 1.24, 0]}>
+    <group ref={grp} position={[0, 1.32, 0]}>
       <points geometry={geo} material={mat} frustumCulled={false} />
     </group>
   )
@@ -557,13 +570,13 @@ function pose(kind: keyof typeof poses, phase: number) {
 }
 
 const sockets = {
-  head: [0, 1.135, -0.006],
-  wingL: [-0.046, 0.79, -0.062],
-  wingR: [0.046, 0.79, -0.062],
-  body: [0, 0.755, 0],
-  tail: [0, 0.56, -0.072],
-  hand: [0.188, 0.686, 0.124],
-  eyes: [0, 1.016, 0.080],
+  head: [0, 1.21, -0.005],
+  wingL: [-0.042, 0.86, -0.056],
+  wingR: [0.042, 0.86, -0.056],
+  body: [0, 0.82, 0],
+  tail: [0, 0.62, -0.068],
+  hand: [0.155, 0.745, 0.118],
+  eyes: [0, 1.095, 0.068],
 } as const
 
 function PlayerSplatActor({
@@ -586,7 +599,8 @@ function PlayerSplatActor({
   const wingR = useRef<Group>(null)
   const hand = useRef<Group>(null)
   const hurtRef = useRef(0)
-  const shatterRef = useRef(0)
+  const deadRef = useRef(0)
+  const fallProgress = useRef(0)
   const frozenRef = useRef(0)
   const webbedRef = useRef(0)
   const burningRef = useRef(0)
@@ -596,8 +610,9 @@ function PlayerSplatActor({
   const wings = slot.draft.parts.wings
   const eyePart = slot.draft.parts.glasses === 'visor' ? 'visor' : slot.draft.parts.glasses ? 'glasses' : null
 
-  useFrame(({ clock }) => {
+  useFrame(({ clock }, rawDt) => {
     if (!root.current || !hand.current) return
+    const dt = Math.min(0.1, rawDt)
     const t = clock.elapsedTime + index * 1.17
     const now = performance.now()
     const attackAge = slot.attackAt ? (now - slot.attackAt) / 1000 : 99
@@ -617,18 +632,32 @@ function PlayerSplatActor({
     const [bx, by, bz] = slot.position
     const s = slot.scale
     const baseYaw = slot.backView ? slot.yaw + Math.PI : slot.yaw
+    const basePitch = slot.pitch ?? 0
 
-    if (slot.knockedDown) {
+    // Smoothly transition into grey collapsed dead pose on the tabletop when fallen (NEVER shatters/disappears!)
+    const targetFall = slot.fallen ? 1 : 0
+    fallProgress.current = reducedMotion
+      ? targetFall
+      : fallProgress.current + (targetFall - fallProgress.current) * Math.min(1, dt * 6.5)
+
+    if (slot.fallen || fallProgress.current > 0.02) {
+      const fp = fallProgress.current
+      const ease = fp * fp * (3 - 2 * fp)
+      root.current.scale.setScalar(s)
+      root.current.position.set(bx, by + 0.08 * ease, bz + 0.22 * ease)
+      root.current.rotation.set(-1.42 * ease, baseYaw, 0.16 * ease)
+      hand.current.rotation.x = -0.15
+    } else if (slot.knockedDown) {
       // Knocked flat onto the arena floor by Boss Hand Slam!
       root.current.scale.setScalar(s)
-      root.current.position.set(bx, by + 0.11, bz + 0.22)
+      root.current.position.set(bx, by + 0.10, bz + 0.22)
       root.current.rotation.set(-1.32, baseYaw, 0.16)
       hand.current.rotation.x = -0.15
     } else if (slot.frozen) {
       // Frozen solid: rigid pose + icy shader tint
       root.current.scale.setScalar(s)
       root.current.position.set(bx, by, bz)
-      root.current.rotation.set(0, baseYaw, 0)
+      root.current.rotation.set(basePitch, baseYaw, 0)
       hand.current.rotation.x = -0.25
     } else if (!reducedMotion) {
       const chargeRaise = slot.charging ? 0.85 + Math.sin(t * 14) * 0.08 : 0
@@ -641,33 +670,33 @@ function PlayerSplatActor({
         bz - keyed.x * 0.006 - guardBrace * 0.18,
       )
       root.current.rotation.set(
-        guardBrace * 0.14,
-        slot.spin ? baseYaw + Math.sin(t * 0.7) * 0.55 : baseYaw,
-        0.012 * Math.sin(t * 1.6) + (keyed.r * Math.PI) / 180 + stunWobble,
+        basePitch + guardBrace * 0.14,
+        slot.spin ? baseYaw + Math.sin(t * 0.7) * 0.42 : baseYaw,
+        0.010 * Math.sin(t * 1.6) + (keyed.r * Math.PI) / 180 + stunWobble,
       )
       hand.current.rotation.x = -0.28 - casting * 0.92 - (cheering ? 0.52 : 0) - chargeRaise - guardBrace * 0.45
     } else {
       root.current.scale.setScalar(s)
       root.current.position.set(bx, by, bz)
-      root.current.rotation.set(0, baseYaw, 0)
+      root.current.rotation.set(basePitch, baseYaw, 0)
     }
 
-    // Active 3D Wing Flapping Animation!
+    // Active 3D Wing Flapping Animation (stops cleanly when dead/frozen/knocked down!)
     if (wingL.current && wingR.current) {
       const still = reducedMotion || slot.frozen || slot.knockedDown || slot.fallen
       const speed = slot.charging || cheering ? 7.8 : slot.webbed ? 2.1 : 4.2
-      const amp = slot.charging || cheering ? 0.52 : 0.34
+      const amp = slot.charging || cheering ? 0.48 : 0.30
       const flap = still ? 0 : Math.sin(t * speed) * amp
-      wingL.current.rotation.set(0, 0.24 + flap, -flap * 0.32)
-      wingR.current.rotation.set(0, -0.24 - flap, flap * 0.32)
+      wingL.current.rotation.set(0, 0.24 + flap, -flap * 0.28)
+      wingR.current.rotation.set(0, -0.24 - flap, flap * 0.28)
     }
 
     hurtRef.current = hurtAge >= 0 && hurtAge < 0.45 ? Math.exp(-hurtAge * 7.5) : 0
-    shatterRef.current = slot.fallen ? 1.0 : 0
-    frozenRef.current = slot.frozen ? 1.0 : 0
-    webbedRef.current = slot.webbed ? 1.0 : 0
-    burningRef.current = slot.burning ? 1.0 : 0
-    guardingRef.current = guardBrace
+    deadRef.current = fallProgress.current
+    frozenRef.current = slot.frozen && !slot.fallen ? 1.0 : 0
+    webbedRef.current = slot.webbed && !slot.fallen ? 1.0 : 0
+    burningRef.current = slot.burning && !slot.fallen ? 1.0 : 0
+    guardingRef.current = slot.fallen ? 0 : guardBrace
   })
 
   function part(id: string | null) {
@@ -677,7 +706,7 @@ function PlayerSplatActor({
         data={data}
         idPass={idPass}
         pixelRows={pixelRows}
-        shatter={shatterRef}
+        dead={deadRef}
         strike={hurtRef}
         frozen={frozenRef}
         webbed={webbedRef}
@@ -694,7 +723,7 @@ function PlayerSplatActor({
         data={data}
         idPass={idPass}
         pixelRows={pixelRows}
-        shatter={shatterRef}
+        dead={deadRef}
         strike={hurtRef}
         frozen={frozenRef}
         webbed={webbedRef}

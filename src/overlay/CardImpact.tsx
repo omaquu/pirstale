@@ -48,6 +48,7 @@ void main() {
 export function CardImpact({
   textures,
   destroyAt = -Infinity,
+  torn = false,
   ultAt = -Infinity,
   fireAt = -Infinity,
   seed = 0.5,
@@ -57,6 +58,7 @@ export function CardImpact({
 }: {
   textures: Texture[]
   destroyAt?: number
+  torn?: boolean
   ultAt?: number
   fireAt?: number
   seed?: number
@@ -138,29 +140,32 @@ export function CardImpact({
   useFrame(({ clock }) => {
     if (!shards.current || !particles.current || !beam.current) return
     const now = performance.now()
-    const tearAge = (now - destroyAt) / 1000
-    const ultAge = (now - ultAt) / 1000
-    const fireAge = (now - fireAt) / 1000
+    const tearAge = Number.isFinite(destroyAt) ? (now - destroyAt) / 1000 : -1
+    const ultAge = Number.isFinite(ultAt) ? (now - ultAt) / 1000 : -1
+    const fireAge = Number.isFinite(fireAt) ? (now - fireAt) / 1000 : -1
 
-    const tearing = tearAge >= 0 && tearAge < 2.6
+    const isTorn = tearAge >= 0 || torn
+    const freshTear = tearAge >= 0 && tearAge < 1.6
     const ult = ultAge >= 0 && ultAge < 2.6
     const firing = fireAge >= 0 && fireAge < 2.2
 
-    shards.current.visible = tearing
-    if (tearing) {
+    // Keep torn card RESTING FLAT IN TWO HALVES right on the tabletop (never vanishing!)
+    shards.current.visible = isTorn
+    if (isTorn) {
+      const progress = tearAge >= 0 ? Math.min(1, Math.max(0, tearAge) / (reducedMotion ? 0.05 : 0.42)) : 1
+      const ease = 1 - (1 - progress) ** 3
+      const coolHeat = tearAge >= 0 ? Math.max(0, 1 - tearAge / 1.15) * 0.65 : 0
       for (let i = 0; i < 2; i++) {
         const obj = shards.current.children[i]
         const m = mats[i].uniforms
         const dir = i * 2 - 1
-        const separation = Math.max(0, tearAge - 0.1)
-        obj.position.set(dir * separation * (reducedMotion ? 0.13 : 0.48), -0.33 * separation ** 2, 0)
-        obj.rotation.z = -dir * separation * 0.44
-        obj.rotation.y = dir * separation * 0.3
-        m.wear.value = Math.max(0.4, wear)
+        obj.position.set(dir * 0.16 * ease, dir * 0.05 * ease, 0.008)
+        obj.rotation.set(0, 0, -dir * 0.10 * ease)
+        m.wear.value = Math.max(0.55, wear)
         m.seed.value = seed * 31
-        m.fade.value = Math.max(0, 1 - separation / 1.65)
-        m.heat.value = 0.85
-        m.time.value = tearAge
+        m.fade.value = 1.0
+        m.heat.value = coolHeat
+        m.time.value = Math.max(0, tearAge)
       }
     }
 
@@ -169,9 +174,9 @@ export function CardImpact({
     shaft.uniforms.strength.value = level
     shaft.uniforms.time.value = clock.elapsedTime
 
-    particles.current.visible = ult || firing || tearing
+    particles.current.visible = ult || firing || freshTear
     if (particles.current.visible) {
-      const t = ult ? ultAge : firing ? fireAge : tearAge
+      const t = ult ? ultAge : firing ? fireAge : Math.max(0, tearAge)
       particles.current.children.forEach((p, i) => {
         const cycle = (Math.max(0, t) * 1.4 + i * 0.618) % 1
         const angle = i * 2.4 + t * 1.5
@@ -183,7 +188,7 @@ export function CardImpact({
 
   return (
     <>
-      <group ref={shards} position-z={0.065} visible={false}>
+      <group ref={shards} position-z={0.012} visible={false}>
         {mats.map((mat, i) => (
           <mesh key={i} material={mat}>
             <planeGeometry args={[1.62, 2.29, 12, 30]} />

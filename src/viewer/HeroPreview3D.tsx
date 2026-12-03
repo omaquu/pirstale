@@ -1,6 +1,6 @@
 import { OrthographicCamera } from '@react-three/drei'
 import { Canvas, useThree } from '@react-three/fiber'
-import { Suspense, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import type { OrthographicCamera as Camera } from 'three'
 import type { Draft } from '../cards/card'
 import { InkActors, type ActorSlot } from '../overlay/InkActors'
@@ -9,14 +9,14 @@ function PreviewCamera() {
   const camera = useRef<Camera>(null)
   const { width, height } = useThree((state) => state.size)
   useLayoutEffect(() => {
-    camera.current?.lookAt(0, 0.59, 0)
+    camera.current?.lookAt(0, 0.63, 0)
   }, [])
   return (
     <OrthographicCamera
       ref={camera}
       makeDefault
-      position={[0, 1.06, 4.6]}
-      zoom={Math.min(width / 1.54, height / 1.76)}
+      position={[0, 1.08, 4.6]}
+      zoom={Math.min(width / 1.56, height / 1.78)}
       near={0.1}
       far={25}
     />
@@ -47,8 +47,44 @@ export default function HeroPreview3D({
   label: string
   previewing?: string
 }) {
-  const [backView, setBackView] = useState(false)
+  const [yaw, setYaw] = useState(0.24)
+  const [pitch, setPitch] = useState(0)
+  const [userTurned, setUserTurned] = useState(false)
+  const drag = useRef<{ active: boolean; id: number; x: number; y: number; startYaw: number; startPitch: number }>({
+    active: false,
+    id: -1,
+    x: 0,
+    y: 0,
+    startYaw: 0.24,
+    startPitch: 0,
+  })
   const reducedMotion = useMemo(() => matchMedia('(prefers-reduced-motion: reduce)').matches, [])
+
+  function onPointerDown(e: PointerEvent<HTMLDivElement>) {
+    drag.current = { active: true, id: e.pointerId, x: e.clientX, y: e.clientY, startYaw: yaw, startPitch: pitch }
+    e.currentTarget.setPointerCapture(e.pointerId)
+    setUserTurned(true)
+  }
+
+  function onPointerMove(e: PointerEvent<HTMLDivElement>) {
+    if (!drag.current.active || drag.current.id !== e.pointerId) return
+    const dx = e.clientX - drag.current.x
+    const dy = e.clientY - drag.current.y
+    setYaw(drag.current.startYaw + dx * 0.016)
+    setPitch(Math.max(-0.28, Math.min(0.28, drag.current.startPitch + dy * 0.006)))
+  }
+
+  function onPointerUp(e: PointerEvent<HTMLDivElement>) {
+    if (!drag.current.active || drag.current.id !== e.pointerId) return
+    drag.current.active = false
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId)
+  }
+
+  function onDoubleClick() {
+    setYaw(0.24)
+    setPitch(0)
+    setUserTurned(false)
+  }
 
   const actorSlots = useMemo<ActorSlot[]>(
     () => [
@@ -56,20 +92,24 @@ export default function HeroPreview3D({
         id: 'workshop-preview',
         draft,
         position: [0, 0.02, 0],
-        yaw: 0.22,
+        yaw,
+        pitch,
         scale: 1.0,
-        spin: !backView,
-        backView,
+        spin: !userTurned,
       },
     ],
-    [draft, backView],
+    [draft, yaw, pitch, userTurned],
   )
 
   return (
     <div
       className="hero-3d-box"
-      onClick={() => setBackView((v) => !v)}
-      title="Klikkaa kääntääksesi hahmoa (etu / taka)"
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={onPointerUp}
+      onDoubleClick={onDoubleClick}
+      title="Vedä pyörittääksesi hahmoa 360° · tuplaklikkaa palauttaaksesi"
     >
       <div className="hero-3d-name">{label}</div>
       <Canvas
@@ -85,13 +125,13 @@ export default function HeroPreview3D({
           <InkActors
             actors={actorSlots}
             showBoss={false}
-            pixelRows={380}
+            pixelRows={480}
             reducedMotion={reducedMotion}
           />
         </Suspense>
       </Canvas>
       <span className="hero-3d-caption">
-        {previewing ? `Esikatselu: ${previewing}` : backView ? 'Takaosa · klikkaa kääntääksesi' : 'Areenahahmo · klikkaa kääntääksesi'}
+        {previewing ? `Esikatselu: ${previewing}` : 'Vedä pyörittääksesi 360°'}
       </span>
     </div>
   )

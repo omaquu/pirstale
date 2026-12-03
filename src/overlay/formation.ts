@@ -67,9 +67,9 @@ export function actorTransform(index: number, count: number): {
   const z = 0.74 - norm * norm * 0.10
   return {
     position: [x, y, z],
-    // Classic 3/4 isometric tactical stance: faces diagonally toward the Boss (top-right) while showing crisp Image-1 face, blouse, skirt & gear!
-    yaw: 1.48 - norm * 0.10,
-    // Authored directly at exact native arena scale (1.16u tall) — zero runtime shrinking or scaling!
+    // Face directly toward the Boss (-Z, top-right on screen) with slight formation convergence!
+    yaw: Math.PI - 0.14 - norm * 0.12,
+    // Authored directly at exact native arena scale (1.24u tall) — zero runtime shrinking or scaling!
     scale: 1.0,
   }
 }

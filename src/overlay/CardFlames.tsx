@@ -73,15 +73,10 @@ export function CardFlames({
   const pxToWorld = 1.65 / 54
   return (
     <group>
-      {/* Perimeter flames hugging the thin flat tabletop card */}
+      {/* Single clean perimeter flame layer hugging the flat tabletop card (no folded duplicate plane!) */}
       <mesh position={[0, (oy - height / 2) * pxToWorld, 0.024]} renderOrder={28}>
         <planeGeometry args={[width * pxToWorld, height * pxToWorld]} />
         <meshBasicMaterial map={runtime.texture} transparent depthWrite={false} toneMapped={false} />
-      </mesh>
-      {/* Rising angled flame crown lifting upward off the flat card */}
-      <mesh position={[0, 0.04, 0.22]} rotation-x={0.62} renderOrder={29}>
-        <planeGeometry args={[width * pxToWorld * 1.02, height * pxToWorld * 0.68]} />
-        <meshBasicMaterial map={runtime.texture} transparent opacity={0.82} depthWrite={false} toneMapped={false} />
       </mesh>
     </group>
   )

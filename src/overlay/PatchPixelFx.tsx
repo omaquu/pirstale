@@ -214,8 +214,14 @@ export function PatchPixelFx({
       origin: [48, 48] as [number, number],
       ...mod.meta,
     }
-    const [w, h] = meta.size
-    const [ox, oy] = meta.origin
+    const [baseW, baseH] = meta.size
+    const [baseOx, baseOy] = meta.origin
+    // Generous transparent padding around the FX canvas so radial fire/magic glow halos NEVER clip into a square box!
+    const pad = Math.round(Math.max(baseW, baseH) * 0.36)
+    const w = baseW + pad * 2
+    const h = baseH + pad * 2
+    const ox = baseOx + pad
+    const oy = baseOy + pad
     const canvas = document.createElement('canvas')
     canvas.width = w
     canvas.height = h
@@ -235,6 +241,8 @@ export function PatchPixelFx({
     if (beam) fx.update(0.18)
     return {
       meta,
+      baseW,
+      baseH,
       w,
       h,
       ox,
@@ -259,11 +267,36 @@ export function PatchPixelFx({
     const obj = groundPlane ? groundRef.current : spriteRef.current
     if (!obj || !runtime || !mod) return
 
-    const { meta, fx, frame, image, ctx, texture, ox, oy, w, h, shouldLoop, directional } = runtime
+    const { meta, fx, frame, image, ctx, texture, ox, oy, w, h, baseW, baseH, shouldLoop, directional } = runtime
     const step = 1 / Math.max(10, meta.fps)
     const clampedSpeed = Math.max(0.1, Math.min(3, speed))
     const isTravelling = !!(from && to)
     const travelDur = travelDuration ?? (beam ? 1.45 : 0.85)
+
+    // Smooth radial edge vignette so soft additive glow halos fade out naturally with ZERO square edge cutoff!
+    const featherEdges = () => {
+      const data = image.data
+      const cx = w * 0.5
+      const cy = h * 0.5
+      const rx = w * 0.48
+      const ry = h * 0.48
+      for (let py = 0; py < h; py++) {
+        const dy = (py - cy) / ry
+        const dy2 = dy * dy
+        for (let px = 0; px < w; px++) {
+          const dx = (px - cx) / rx
+          const r = Math.sqrt(dx * dx + dy2)
+          if (r > 0.74) {
+            const j = (py * w + px) * 4 + 3
+            const a = data[j]
+            if (a > 0) {
+              const t = Math.max(0, Math.min(1, (1.0 - r) / 0.26))
+              data[j] = Math.round(a * t * t * (3 - 2 * t))
+            }
+          }
+        }
+      }
+    }
 
     if (reducedMotion) {
       if (!runtime.drewOnce) {
@@ -274,7 +307,8 @@ export function PatchPixelFx({
           drawActor(painterFor(frame).place(ox, oy, mirror), fx.options.actor ?? stockActor(), actorAlphaOf(mod, fx.t, fx.options))
         }
         fx.draw(frame, 'front')
-        composite(frame, image.data, null, 1.55)
+        composite(frame, image.data, null, 1.38)
+        featherEdges()
         ctx.putImageData(image, 0, 0)
         texture.needsUpdate = true
         runtime.drewOnce = true
@@ -315,7 +349,8 @@ export function PatchPixelFx({
           drawActor(painterFor(frame).place(ox, oy, mirror), fx.options.actor ?? stockActor(), actorAlphaOf(mod, tt, fx.options))
         }
         fx.draw(frame, 'front')
-        composite(frame, image.data, null, 1.55)
+        composite(frame, image.data, null, 1.38)
+        featherEdges()
         ctx.putImageData(image, 0, 0)
         texture.needsUpdate = true
         runtime.drewOnce = true
@@ -325,9 +360,10 @@ export function PatchPixelFx({
 
     const baseScale = SIZE_SCALE[size]
     const aspect = h / Math.max(1, w)
-    const maxDim = Math.max(w, h)
+    const maxDim = Math.max(baseW, baseH)
     const normalized = Math.min(1.4, Math.max(0.78, maxDim / 128))
-    const worldW = baseScale * normalized
+    const padScale = w / Math.max(1, baseW)
+    const worldW = baseScale * normalized * padScale
     const worldH = worldW * aspect
 
     if (groundPlane && groundRef.current) {

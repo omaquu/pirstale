@@ -147,6 +147,7 @@ function Overlay() {
   const [localStunned, setLocalStunned] = useState(false)
   const [localUltAt, setLocalUltAt] = useState(-Infinity)
   const [localDestroyAt, setLocalDestroyAt] = useState(-Infinity)
+  const [localFallen, setLocalFallen] = useState(false)
   const [localPopup, setLocalPopup] = useState<DamagePopup | null>(null)
   const slamIndex = useRef(0)
 
@@ -780,7 +781,11 @@ function Overlay() {
 
     if (kind === 'destroy') {
       setLocalDestroyAt(now)
-      spawnLocalFx({ effect: 'spawn/dissolve-burn', palette: 'fire', size: 'medium', position: [actorPos[0], actorPos[1] + 0.78, actorPos[2]], loop: false }, 2200)
+      setLocalFallen(true)
+      setLocalBurning(false)
+      setLocalCharging(false)
+      setLocalTicker(`💀 ${card.name} kaatui — kortti repeytyi kahtia!`)
+      spawnLocalFx({ effect: 'spawn/dissolve-burn', palette: 'fire', size: 'medium', position: [actorPos[0], actorPos[1] + 0.65, actorPos[2]], loop: false }, 2200)
       return
     }
 
@@ -804,6 +809,7 @@ function Overlay() {
       setLocalWebbed(false)
       setLocalKnockedDown(false)
       setLocalStunned(false)
+      setLocalFallen(false)
       setLocalUltAt(-Infinity)
       setLocalDestroyAt(-Infinity)
       setLocalPopup(null)
@@ -1507,7 +1513,7 @@ function Overlay() {
         webbed: localWebbed,
         stunned: localStunned,
         knockedDown: localKnockedDown,
-        fallen: card.condition.hp === 0,
+        fallen: localFallen || card.condition.hp === 0,
         keepVisible: true,
         attackAt: hit ? strikeClock.current : localAttackAt,
         hitAt: localHitAt,
@@ -1526,6 +1532,7 @@ function Overlay() {
     localBurning,
     localCharging,
     localDestroyAt,
+    localFallen,
     localFireAt,
     localFrozen,
     localGuardAt,

@@ -43,7 +43,7 @@ windowHole.lineTo(right, bottom)
 windowHole.lineTo(left, bottom)
 windowHole.closePath()
 cardShape.holes.push(windowHole)
-const extrusion = { depth: 0.012, bevelEnabled: false, curveSegments: 7 }
+const extrusion = { depth: 0.007, bevelEnabled: false, curveSegments: 7 }
 
 const wearFrontVertex = /* glsl */ `
 varying vec2 vUv;
@@ -74,10 +74,11 @@ uniform float uTime;
 varying vec2 vUv;
 
 float edgeNotch(vec2 uv, float wear, float seed) {
-  float nx = pow(max(0.0, sin(uv.y * 61.0 + seed) * cos(uv.y * 23.0 + seed * 0.5)), 8.0);
-  float ny = pow(max(0.0, sin(uv.x * 53.0 + seed * 1.3) * cos(uv.x * 19.0)), 8.0);
-  float topRip = max(0.0, 1.0 - abs(uv.x - 0.48) * 20.0) * smoothstep(0.45, 0.95, wear) * 0.032 * step(0.88, uv.y);
-  return max(max(nx, ny) * 0.024 * wear, topRip);
+  float nx = pow(max(0.0, sin(uv.y * 57.0 + seed) * cos(uv.y * 23.0 + seed * 0.5)), 5.0);
+  float ny = pow(max(0.0, sin(uv.x * 49.0 + seed * 1.3) * cos(uv.x * 19.0)), 5.0);
+  float cornerChip = smoothstep(0.41, 0.50, abs(uv.x - 0.5)) * smoothstep(0.41, 0.50, abs(uv.y - 0.5)) * 0.026 * smoothstep(0.28, 0.92, wear);
+  float topRip = max(0.0, 1.0 - abs(uv.x - 0.48) * 18.0) * smoothstep(0.40, 0.95, wear) * 0.042 * step(0.86, uv.y);
+  return max(max(max(nx, ny) * 0.030 * wear, topRip), cornerChip);
 }
 
 void main() {
@@ -127,10 +128,11 @@ uniform float uSeed;
 varying vec2 vUv;
 
 float edgeNotch(vec2 uv, float wear, float seed) {
-  float nx = pow(max(0.0, sin(uv.y * 61.0 + seed) * cos(uv.y * 23.0 + seed * 0.5)), 8.0);
-  float ny = pow(max(0.0, sin(uv.x * 53.0 + seed * 1.3) * cos(uv.x * 19.0)), 8.0);
-  float topRip = max(0.0, 1.0 - abs(uv.x - 0.48) * 20.0) * smoothstep(0.45, 0.95, wear) * 0.032 * step(0.88, uv.y);
-  return max(max(nx, ny) * 0.024 * wear, topRip);
+  float nx = pow(max(0.0, sin(uv.y * 57.0 + seed) * cos(uv.y * 23.0 + seed * 0.5)), 5.0);
+  float ny = pow(max(0.0, sin(uv.x * 49.0 + seed * 1.3) * cos(uv.x * 19.0)), 5.0);
+  float cornerChip = smoothstep(0.41, 0.50, abs(uv.x - 0.5)) * smoothstep(0.41, 0.50, abs(uv.y - 0.5)) * 0.026 * smoothstep(0.28, 0.92, wear);
+  float topRip = max(0.0, 1.0 - abs(uv.x - 0.48) * 18.0) * smoothstep(0.40, 0.95, wear) * 0.042 * step(0.86, uv.y);
+  return max(max(max(nx, ny) * 0.030 * wear, topRip), cornerChip);
 }
 
 void main() {
@@ -145,18 +147,11 @@ void main() {
 
 const wearEdgeVertex = /* glsl */ `
 varying vec2 vUv;
-uniform float uWear;
-uniform float uSeed;
 uniform vec2 uSize;
 void main() {
   vUv = position.xy / uSize + 0.5;
-  vec3 p = position;
-  float rimX = smoothstep(0.32, 0.50, abs(vUv.x - 0.5));
-  float rimY = smoothstep(0.34, 0.50, abs(vUv.y - 0.5));
-  float cornerLift = rimX * rimY * 0.072;
-  float edgeCurl = max(rimX, rimY) * 0.020 * (0.5 + 0.5 * sin(vUv.y * 19.0 + vUv.x * 13.0 + uSeed));
-  p.z += uWear * (cornerLift + edgeCurl);
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+  // Keep cardstock backing strictly underneath the curled front face so it NEVER pokes through the borders!
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }
 `
 
@@ -168,10 +163,11 @@ varying vec2 vUv;
 
 void main() {
   float edge = min(min(vUv.x, 1.0 - vUv.x), min(vUv.y, 1.0 - vUv.y));
-  float nx = pow(max(0.0, sin(vUv.y * 61.0 + uSeed) * cos(vUv.y * 23.0 + uSeed * 0.5)), 8.0);
-  float ny = pow(max(0.0, sin(vUv.x * 53.0 + uSeed * 1.3) * cos(vUv.x * 19.0)), 8.0);
-  float topRip = max(0.0, 1.0 - abs(vUv.x - 0.48) * 20.0) * smoothstep(0.45, 0.95, uWear) * 0.032 * step(0.88, vUv.y);
-  float notch = max(max(nx, ny) * 0.024 * uWear, topRip);
+  float nx = pow(max(0.0, sin(vUv.y * 57.0 + uSeed) * cos(vUv.y * 23.0 + uSeed * 0.5)), 5.0);
+  float ny = pow(max(0.0, sin(vUv.x * 49.0 + uSeed * 1.3) * cos(vUv.x * 19.0)), 5.0);
+  float cornerChip = smoothstep(0.41, 0.50, abs(vUv.x - 0.5)) * smoothstep(0.41, 0.50, abs(vUv.y - 0.5)) * 0.026 * smoothstep(0.28, 0.92, uWear);
+  float topRip = max(0.0, 1.0 - abs(vUv.x - 0.48) * 18.0) * smoothstep(0.40, 0.95, uWear) * 0.042 * step(0.86, vUv.y);
+  float notch = max(max(max(nx, ny) * 0.030 * uWear, topRip), cornerChip);
   if (edge < notch) discard;
   gl_FragColor = vec4(uColor, 1.0);
 }
@@ -252,7 +248,10 @@ export function HologramCard({
   const wearOverlay = useMemo(() => cardWearOverlay(wearBucket, seed), [wearBucket, seed])
   const frostOverlay = useMemo(() => cardFrostOverlay(seed), [seed])
   const back = useMemo(() => cardBack(card), [card])
-  const edge = useMemo(() => new Color(card.tint).multiplyScalar(card.grade === 'regular' ? 0.5 : 0.86), [card.grade, card.tint])
+  const edge = useMemo(
+    () => new Color(card.tint).multiplyScalar(0.32).lerp(new Color('#1d1728'), 0.48),
+    [card.tint],
+  )
 
   const [backgroundMap, portraitMap] = useTexture([
     `${artPath}/bg-${card.background}.png`,
@@ -355,15 +354,16 @@ export function HologramCard({
     const hurtAge = (now - hitAt) / 1000
     const ultAge = (now - ultAt) / 1000
     const fireAge = (now - fireAt) / 1000
-    const tearAge = (now - destroyAt) / 1000
+    const tearAge = Number.isFinite(destroyAt) ? (now - destroyAt) / 1000 : -1
 
     const shock = hurtAge >= 0 && hurtAge < 0.75
-    const tearing = tearAge >= 0 && tearAge < 2.6
+    const retired = card.condition.hp === 0 || card.condition.uses === 0
+    const isTorn = tearAge >= 0 || (retired && !keepVisible)
     const firing = fireAge >= 0 && fireAge < 1.15
     const ultActive = ultAge >= 0 && ultAge < 2.3
     const ultLift = ultActive ? Math.sin(Math.min(1, ultAge / 2.3) * Math.PI) * 0.24 : 0
-    // Card stays flush ON the table while idle, and gently lifts up floating slightly ONLY when it is its turn to act!
-    const isActing = charging || activeTurn || firing || ultActive
+    // Card stays flush ON the table while idle or torn in two halves, and lifts gently ONLY when acting!
+    const isActing = !isTorn && (charging || activeTurn || firing || ultActive)
     const targetTurnLift = isActing ? 0.26 + (reducedMotion ? 0 : Math.sin(time * 4.4) * 0.028) : 0
     turnLift.current = reducedMotion ? targetTurnLift : MathUtils.damp(turnLift.current, targetTurnLift, 8, dt)
     const turnTiltX = isActing ? 0.28 : 0
@@ -371,9 +371,9 @@ export function HologramCard({
     const entry = flyIn && !reducedMotion ? Math.min(1, (now - mountAt.current) / 480) : 1
     const entryEase = 1 - (1 - entry) ** 3
 
-    const retired = card.condition.hp === 0 || card.condition.uses === 0
-    float.current.visible = keepVisible || !retired || tearing || shock || (!!hit && strikeClock !== undefined && (now - strikeClock.current) / 1000 < 2.4)
-    if (intact.current) intact.current.visible = !tearing
+    // Keep card visible on tabletop (including when torn into two resting halves!)
+    float.current.visible = true
+    if (intact.current) intact.current.visible = !isTorn
 
     const targetFlip = flipped || faceDown ? Math.PI : 0
     face.current.rotation.y = reducedMotion ? targetFlip : MathUtils.damp(face.current.rotation.y, targetFlip, 7, dt)
@@ -428,7 +428,8 @@ export function HologramCard({
   const ultReady = ultCharge >= 100
   const ultActive = now - ultAt >= 0 && now - ultAt < 2200
   const fireActive = now - fireAt >= 0 && now - fireAt < 1150
-  const tearActive = now - destroyAt >= 0 && now - destroyAt < 2600
+  const retired = card.condition.hp === 0 || card.condition.uses === 0
+  const tearActive = (Number.isFinite(destroyAt) && now - destroyAt >= 0) || (retired && !keepVisible)
   // Flames ignite while charging / burning / ult-ready, and extinguish cleanly once the fireball fires!
   const flameActive = !faceDown && !tearActive && !frozen && (burning || charging || ultReady || ultActive || fireActive)
   const flameIntensity = ultActive ? 1.15 : burning || charging || fireActive ? 1.05 : ultReady ? 0.85 : 0
@@ -437,7 +438,7 @@ export function HologramCard({
     <group ref={float} position={position} rotation={rotation} scale={scale}>
       <group ref={face}>
         <group ref={intact}>
-          <mesh position-z={-0.012} material={edgeMat}>
+          <mesh position-z={-0.015} material={edgeMat}>
             <extrudeGeometry args={[cardShape, extrusion]} />
           </mesh>
           <mesh position-z={0.008} material={frontMat}>
@@ -448,7 +449,7 @@ export function HologramCard({
             <ArtLayer map={portraitMap} depth={0.004} />
           </group>
           {wearBucket > 0.05 && (
-            <mesh position-z={0.011} material={wearMat} renderOrder={18}>
+            <mesh position-z={0.012} material={wearMat} renderOrder={18}>
               <planeGeometry args={[width - 0.034, height - 0.034, 16, 24]} />
             </mesh>
           )}
@@ -458,7 +459,7 @@ export function HologramCard({
               <meshBasicMaterial map={frostOverlay} transparent depthWrite={false} toneMapped={false} />
             </mesh>
           )}
-          <mesh rotation-y={Math.PI} position-z={-0.014}>
+          <mesh rotation-y={Math.PI} position-z={-0.017}>
             <planeGeometry args={[width - 0.034, height - 0.034]} />
             <meshBasicMaterial map={back} alphaTest={0.5} toneMapped={false} />
           </mesh>
@@ -475,6 +476,7 @@ export function HologramCard({
         <CardImpact
           textures={[panel, backgroundMap, portraitMap]}
           destroyAt={destroyAt}
+          torn={tearActive}
           ultAt={ultAt}
           fireAt={fireAt}
           seed={seed}

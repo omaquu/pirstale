@@ -209,7 +209,7 @@ export function RaidScene({
           bossEmberBurnAt={bossEmberBurnAt}
           bossEmberNovaAt={bossEmberNovaAt}
           bossShatterAt={bossShatterAt}
-          pixelRows={540}
+          pixelRows={680}
           reducedMotion={reducedMotion}
         />
       </Suspense>
@@ -232,7 +232,7 @@ export function RaidScene({
           <Html
             key={`name-${slot.id}`}
             center
-            position={[atf.position[0], atf.position[1] + 1.38, atf.position[2]]}
+            position={[atf.position[0], atf.position[1] + 1.44, atf.position[2]]}
             zIndexRange={[7, 3]}
             style={{ pointerEvents: 'none' }}
           >

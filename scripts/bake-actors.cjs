@@ -468,17 +468,19 @@ const C = {
   wingDark: hex(0x251a20),
   amberHot: hex(0xffb84d),
   amberCore: hex(0xffe999),
-  // Hero crisp high-contrast Image-1 / Image-2 palette
-  laceWhite: hex(0xf6f3ee),
-  blouseShadow: hex(0xc7cbe0),
-  leatherDark: hex(0x1b1929),
-  leatherMid: hex(0x2f2d47),
-  leatherSheen: hex(0x55567c),
-  eyeGlow: hex(0x4c2e54),
-  eyeDark: hex(0x18101c),
-  lipPink: hex(0xe88b9b),
-  skinWarm: hex(0xffdfd0),
-  skinShadow: hex(0xeab5a0),
+  // Hero crisp high-contrast Image-2 palette (slender anime silhouette, ivory blouse, deep pleated navy-teal skirt, crisp socks)
+  laceWhite: hex(0xf6f4ee),
+  blouseShadow: hex(0xc6ccd9),
+  leatherDark: hex(0x162538),
+  leatherMid: hex(0x23415c),
+  leatherSheen: hex(0x3a6a8f),
+  sockBlue: hex(0x9fb8d4),
+  sockLight: hex(0xdbe8f5),
+  eyeGlow: hex(0x523028),
+  eyeDark: hex(0x1d1314),
+  lipPink: hex(0xd98a8e),
+  skinWarm: hex(0xf6ccb4),
+  skinShadow: hex(0xd69f86),
   // Ember Boss (Tuhkakuningas Volcanic Citadel: charred obsidian + white-hot magma)
   obsidianDark: hex(0x18131a),
   obsidianMid: hex(0x362a34),
@@ -569,192 +571,197 @@ const heroLighting = {
 const bakedActors = []
 
 // ---------------------------------------------------------------------------
-// 1. IMAGE-1 PRECISION VOLUMETRIC HERO + MODULAR EQUIPMENT (exact height ~1.16u, scale = 1.0!)
-//    Clean anime-human 6.5-head proportions, high-contrast ivory babydoll puff blouse,
-//    smooth continuous pleated glossy leather miniskirt, unobstructed warm peach face & crisp small eyes!
+// 1. IMAGE-2 ULTRA-DETAILED VOLUMETRIC HERO + THIN DELICATE WINGS (exact height ~1.24u, scale = 1.0!)
+//    Slender 7.5-head anime proportions matching Image 2: crisp ivory puff-sleeve blouse + white chest bow,
+//    slender dark pinafore straps, smooth 14-pleat navy-teal A-line skirt, natural contrapposto legs,
+//    ribbed ankle socks, dark boots, delicate warm peach face & subtle brown eyes!
 // ---------------------------------------------------------------------------
 bakedActors.push(
   bakeActor(
     'hero',
     (addPart) => {
-      // Part 30: Smooth continuous glossy dark pleated leather A-line miniskirt + high-waisted belt & chain
+      // Part 30: Smooth continuous 14-pleat deep navy-teal A-line skirt + fitted high waistband
       addPart({
         partId: 30,
-        k: 0.008,
-        size: 0.0068,
-        coverage: 4.9,
+        k: 0.006,
+        size: 0.0056,
+        coverage: 5.2,
         prims: [
-          // High-waisted belt & silver/gold center buckle
-          prim(cylinder(0.068, 0.017), { pos: [0, 0.625, 0], tag: 'belt' }),
-          prim(box(0.020, 0.022, 0.012, 0.003), { pos: [0, 0.625, 0.067], tag: 'buckle' }),
-          // Smooth continuous flared A-line pleated miniskirt cone (zero lumpy separate sausages!)
-          prim(cone(0.105, 0.146, 0.066), { pos: [0, 0.520, 0], tag: 'skirt' }),
-          // Subtle inner hip volume so lower edge never looks hollow from below
-          prim(ellipsoid(0.088, 0.048, 0.072), { pos: [0, 0.535, 0], tag: 'skirt' }),
+          // Slim fitted high-waist skirt band
+          prim(cylinder(0.056, 0.015), { pos: [0, 0.720, 0], tag: 'waist' }),
+          // Smooth flared A-line pleated skirt cone (zero lumpy sausages!)
+          prim(cone(0.125, 0.148, 0.054), { pos: [0, 0.595, 0], tag: 'skirt' }),
+          // Inner underside volume so skirt never looks paper-hollow from low angles
+          prim(ellipsoid(0.084, 0.044, 0.068), { pos: [0, 0.610, 0], tag: 'skirt' }),
         ],
         colorFn: (p, n, q) => {
-          if (q.tag === 'buckle') return C.goldBright
-          if (q.tag === 'belt') return C.obsidianDark
-          // Mathematical crisp accordion pleat folds around skirt circumference!
+          if (q.tag === 'waist') return C.leatherDark
+          // 14 sharp vertical accordion pleats matching Image 2's pleated navy-teal skirt!
           const angle = Math.atan2(p[2], p[0])
           const pleat = Math.sin(angle * 14)
           const fold = 0.5 + 0.5 * pleat
-          const ridge = Math.pow(Math.max(0, pleat), 2.4) * 0.42
-          const hemLift = smooth(0.41, 0.45, p[1]) * 0.14
-          const shade = clamp(0.18 + fold * 0.36 + ridge + n[1] * 0.24 + hemLift, 0, 1)
+          const sharpRidge = Math.pow(Math.max(0, pleat), 2.2) * 0.44
+          const verticalGrad = smooth(0.47, 0.72, p[1]) * 0.16
+          const shade = clamp(0.16 + fold * 0.36 + sharpRidge + n[1] * 0.24 + verticalGrad, 0, 1)
           return mix3(C.leatherDark, C.leatherSheen, shade)
         },
       })
 
-      // Part 35: High-contrast crisp IVORY-WHITE V-neck babydoll puff-sleeve ruffle blouse + black velvet choker & straps!
+      // Part 35: Crisp IVORY-WHITE short puff-sleeve blouse + white chest ribbon bow + slender dark navy pinafore straps
       addPart({
         partId: 35,
-        k: 0.009,
-        size: 0.0064,
-        coverage: 5.0,
+        k: 0.007,
+        size: 0.0054,
+        coverage: 5.2,
         prims: [
-          // Tailored ivory blouse torso (tucked cleanly into high-waisted leather skirt)
-          prim(box(0.066, 0.076, 0.048, 0.016), { pos: [0, 0.695, 0.002], tag: 'blouse' }),
-          prim(box(0.082, 0.072, 0.052, 0.018), { pos: [0, 0.785, 0.006], tag: 'blouse' }),
-          // Subtle contoured babydoll bust silhouette
-          ...[-1, 1].map((s) => prim(ellipsoid(0.036, 0.033, 0.032), { pos: [s * 0.035, 0.772, 0.038], tag: 'blouse' })),
-          // Crisp Image-1 puff short sleeves framing the upper arms
-          ...[-1, 1].map((s) => prim(ellipsoid(0.044, 0.058, 0.042), { pos: [s * 0.106, 0.798, 0.004], rot: [0, 0, s * -0.18], tag: 'sleeve' })),
-          // Dark gothic suspender straps & collar ribbon bow (creates instant crisp visual anchor like Image 1!)
+          // Slim tailored blouse torso tucked cleanly into high-waisted skirt
+          prim(box(0.055, 0.070, 0.038, 0.014), { pos: [0, 0.785, 0.002], tag: 'blouse' }),
+          prim(box(0.068, 0.066, 0.043, 0.016), { pos: [0, 0.870, 0.005], tag: 'blouse' }),
+          // Subtle soft chest contour
+          ...[-1, 1].map((s) => prim(ellipsoid(0.030, 0.028, 0.026), { pos: [s * 0.029, 0.858, 0.032], tag: 'blouse' })),
+          // Crisp short puff sleeves (Image 2 silhouette!)
+          ...[-1, 1].map((s) =>
+            prim(ellipsoid(0.035, 0.048, 0.034), { pos: [s * 0.088, 0.880, 0.003], rot: [0, 0, s * -0.14], tag: 'sleeve' }),
+          ),
+          // Sculpted white blouse collar & front ribbon bow (Image 2 signature!)
           ...[-1, 1].flatMap((s) => [
-            ...curve([[s * 0.054, 0.858, 0.012], [s * 0.058, 0.768, 0.056], [s * 0.046, 0.635, 0.060]], 0.010, 0.009, { tag: 'strap' }),
-            ...curve([[s * 0.054, 0.858, -0.018], [s * 0.052, 0.750, -0.054], [s * 0.042, 0.635, -0.054]], 0.009, 0.009, { tag: 'strap' }),
+            prim(ellipsoid(0.022, 0.014, 0.012), { pos: [s * 0.018, 0.882, 0.050], rot: [0, 0, s * -0.22], tag: 'bow' }),
+            limb([0, 0.880, 0.052], [s * 0.015, 0.822, 0.054], 0.008, 0.005, { tag: 'bow' }),
           ]),
-          // Front V-neck ribbon bow & velvet choker
-          prim(torus(0.034, 0.008), { pos: [0, 0.892, 0.004], tag: 'choker' }),
-          prim(box(0.024, 0.014, 0.010, 0.004), { pos: [0, 0.808, 0.062], tag: 'bow' }),
-          ...[-1, 1].map((s) => limb([0, 0.806, 0.062], [s * 0.018, 0.758, 0.064], 0.007, 0.005, { tag: 'bow' })),
+          prim(sphere(0.011), { pos: [0, 0.882, 0.054], tag: 'bow' }),
+          // Slender dark-navy pinafore shoulder straps curving neatly over shoulders (Image 2!)
+          ...[-1, 1].flatMap((s) => [
+            ...curve([[s * 0.048, 0.942, 0.008], [s * 0.052, 0.860, 0.046], [s * 0.042, 0.728, 0.048]], 0.0075, 0.007, { tag: 'strap' }),
+            ...curve([[s * 0.048, 0.942, -0.014], [s * 0.046, 0.848, -0.044], [s * 0.038, 0.728, -0.044]], 0.0075, 0.007, { tag: 'strap' }),
+          ]),
         ],
         colorFn: (p, n, q) => {
-          if (q.tag === 'strap' || q.tag === 'choker') return C.leatherDark
-          if (q.tag === 'bow') return C.crimson
-          // Soft fabric fold shading across crisp ivory-white babydoll blouse
-          const wrinkle = Math.sin(p[0] * 38 + p[1] * 14) * 0.08
-          const light = clamp(0.45 + n[1] * 0.35 + n[2] * 0.16 + wrinkle, 0, 1)
+          if (q.tag === 'strap') return C.leatherDark
+          const wrinkle = Math.sin(p[0] * 42 + p[1] * 16) * 0.06
+          const baseLight = q.tag === 'bow' ? 0.56 : 0.46
+          const light = clamp(baseLight + n[1] * 0.34 + n[2] * 0.16 + wrinkle, 0, 1)
           return mix3(C.blouseShadow, C.laceWhite, light)
         },
       })
 
-      // Part 31: Slender natural warm-skin legs, dainty socks, dark platform boots & graceful bare forearms/hands
+      // Part 31: Long slender natural legs (subtle contrapposto stance), pale-blue ankle socks, dark shoes & graceful bare forearms
       addPart({
         partId: 31,
-        k: 0.006,
-        size: 0.0065,
-        coverage: 4.9,
+        k: 0.005,
+        size: 0.0054,
+        coverage: 5.2,
         prims: [
-          // Clean V-neck collarbone skin above blouse ribbon
-          prim(ellipsoid(0.042, 0.034, 0.028), { pos: [0, 0.844, 0.032], tag: 'skin' }),
-          ...[-1, 1].flatMap((s) => [
-            // Slender sculpted upper leg & knee (clean warm skin clearly visible below pleated miniskirt!)
-            limb([s * 0.048, 0.455, 0], [s * 0.050, 0.255, 0.006], 0.034, 0.026, { tag: 'skin' }),
-            // Subtle white ankle sock cuff above boots (classic crisp silhouette break!)
-            prim(cylinder(0.026, 0.022), { pos: [s * 0.050, 0.236, 0.006], tag: 'sock' }),
-            // Sleek dark ankle/calf gothic boots
-            limb([s * 0.050, 0.218, 0.006], [s * 0.052, 0.042, 0.008], 0.027, 0.022, { tag: 'boot' }),
-            // Sculpted shoe/boot sole & toe
-            prim(box(0.024, 0.020, 0.056, 0.008), { pos: [s * 0.052, 0.022, 0.032], tag: 'boot' }),
-            // Graceful bare forearms emerging cleanly from the white puff sleeves
-            ...curve(
-              s > 0
-                ? [[0.114, 0.752, 0.010], [0.152, 0.692, 0.056], [0.184, 0.686, 0.116]]
-                : [[-0.114, 0.752, 0.008], [-0.142, 0.674, 0.040], [-0.116, 0.635, 0.088]],
-              0.021,
-              0.015,
-              { tag: 'skin' },
-            ),
-            // Slender sculpted hands
-            prim(ellipsoid(0.017, 0.016, 0.022), {
-              pos: s > 0 ? [0.188, 0.686, 0.124] : [-0.110, 0.632, 0.094],
-              tag: 'skin',
-            }),
-          ]),
+          // Slender collarbone V-neck skin above blouse bow
+          prim(ellipsoid(0.034, 0.026, 0.022), { pos: [0, 0.928, 0.024], tag: 'skin' }),
+          ...[-1, 1].flatMap((s) => {
+            // Subtle lifelike contrapposto stance (left foot slightly forward, right slightly back like Image 2!)
+            const zFoot = s < 0 ? 0.026 : -0.018
+            const xHip = s * 0.040
+            const xFoot = s * 0.044
+            return [
+              // Slender upper leg & knee
+              limb([xHip, 0.525, 0], [xFoot, 0.320, zFoot * 0.55], 0.030, 0.023, { tag: 'skin' }),
+              // Slim lower calf down into sock
+              limb([xFoot, 0.320, zFoot * 0.55], [xFoot, 0.195, zFoot], 0.023, 0.018, { tag: 'skin' }),
+              // Crisp pale-blue ribbed ankle socks (Image 2 signature!)
+              limb([xFoot, 0.200, zFoot], [xFoot, 0.075, zFoot], 0.020, 0.017, { tag: 'sock' }),
+              prim(torus(0.020, 0.005), { pos: [xFoot, 0.200, zFoot], tag: 'sock' }),
+              // Delicate dark Mary-Jane shoes / gothic ankle boots
+              prim(box(0.021, 0.022, 0.052, 0.009), { pos: [xFoot, 0.024, zFoot + 0.020], tag: 'boot' }),
+              prim(cylinder(0.020, 0.026), { pos: [xFoot, 0.056, zFoot], tag: 'boot' }),
+              // Graceful slender bare forearms & delicate hands emerging cleanly from puff sleeves
+              ...curve(
+                s > 0
+                  ? [[0.094, 0.838, 0.008], [0.128, 0.766, 0.052], [0.152, 0.746, 0.112]]
+                  : [[-0.094, 0.838, 0.008], [-0.118, 0.762, 0.038], [-0.090, 0.728, 0.088]],
+                0.017,
+                0.012,
+                { tag: 'skin' },
+              ),
+              prim(ellipsoid(0.014, 0.013, 0.018), {
+                pos: s > 0 ? [0.156, 0.745, 0.120] : [-0.085, 0.726, 0.094],
+                tag: 'skin',
+              }),
+            ]
+          }),
         ],
         colorFn: (_p, n, q) => {
-          if (q.tag === 'skin') return mix3(C.skinShadow, C.skinWarm, clamp(0.42 + n[1] * 0.42 + n[2] * 0.18, 0, 1))
-          if (q.tag === 'sock') return mix3(C.blouseShadow, C.laceWhite, clamp(0.45 + n[1] * 0.5, 0, 1))
-          return mix3(C.leatherDark, C.leatherSheen, clamp(0.25 + n[1] * 0.55, 0, 1))
+          if (q.tag === 'skin') return mix3(C.skinShadow, C.skinWarm, clamp(0.46 + n[1] * 0.36 + n[2] * 0.20, 0, 1))
+          if (q.tag === 'sock') return mix3(C.sockBlue, C.sockLight, clamp(0.42 + n[1] * 0.45 + n[2] * 0.18, 0, 1))
+          return mix3(C.obsidianDark, C.leatherSheen, clamp(0.22 + n[1] * 0.48, 0, 1))
         },
       })
 
-      // Part 32: Clean sculpted anime-human oval face, slender neck, delicate chin, soft rosy cheeks & lips (Image 1!)
+      // Part 32: Delicate slender neck & smooth sculpted Image-2 anime oval face with soft blush & subtle lips
       addPart({
         partId: 32,
-        k: 0.010,
-        size: 0.0062,
-        coverage: 5.2,
+        k: 0.009,
+        size: 0.0052,
+        coverage: 5.4,
         prims: [
-          limb([0, 0.858, 0.002], [0, 0.946, 0.006], 0.024, 0.022, { tag: 'neck' }),
-          prim(ellipsoid(0.078, 0.088, 0.075), { pos: [0, 1.024, 0.008], tag: 'face' }),
-          prim(cone(0.036, 0.056, 0.012), { pos: [0, 0.952, 0.020], rot: [Math.PI, 0, 0], tag: 'face' }),
-          prim(box(0.015, 0.005, 0.007, 0.002), { pos: [0, 0.978, 0.077], tag: 'lips' }),
+          limb([0, 0.942, 0.002], [0, 1.032, 0.005], 0.018, 0.016, { tag: 'neck' }),
+          prim(ellipsoid(0.068, 0.078, 0.065), { pos: [0, 1.102, 0.007], tag: 'face' }),
+          prim(cone(0.032, 0.048, 0.010), { pos: [0, 1.038, 0.016], rot: [Math.PI, 0, 0], tag: 'face' }),
+          // Delicate tiny mouth & subtle nose bridge highlight
+          prim(box(0.012, 0.004, 0.005, 0.002), { pos: [0, 1.060, 0.067], tag: 'lips' }),
+          prim(sphere(0.0045), { pos: [0, 1.080, 0.071], tag: 'face' }),
         ],
         colorFn: (p, n, q) => {
           if (q.tag === 'lips') return C.lipPink
-          const cheek = smooth(0.034, 0.0, Math.hypot(Math.abs(p[0]) - 0.038, p[1] - 0.996))
-          const base = mix3(C.skinShadow, C.skinWarm, clamp(0.48 + n[1] * 0.34 + n[2] * 0.24, 0, 1))
-          return mix3(base, C.lipPink, cheek * 0.20)
+          const cheek = smooth(0.030, 0.0, Math.hypot(Math.abs(p[0]) - 0.033, p[1] - 1.078))
+          const base = mix3(C.skinShadow, C.skinWarm, clamp(0.50 + n[1] * 0.30 + n[2] * 0.24, 0, 1))
+          return mix3(base, C.lipPink, cheek * 0.18)
         },
       })
 
-      // Part 34: Natural small crisp anime eyes (NOT giant neon blobs — shaded dark brown/plum with tiny bright catchlight!)
+      // Part 34: Natural small delicate brown Image-2 anime eyes (zero giant alien blobs!)
       addPart({
         partId: 34,
         emissive: false,
-        size: 0.0046,
-        coverage: 5.4,
+        size: 0.0040,
+        coverage: 5.6,
         prims: [-1, 1].flatMap((s) => [
-          // Subtle upper lash line
-          prim(box(0.017, 0.005, 0.006, 0.002), { pos: [s * 0.028, 1.028, 0.078], tag: 'lash' }),
-          // Crisp dark-plum expressive iris (proportionate & clean like Image 1!)
-          prim(ellipsoid(0.010, 0.012, 0.006), { pos: [s * 0.028, 1.019, 0.080], tag: 'iris' }),
-          // Tiny crisp highlight glint
-          prim(sphere(0.0038), { pos: [s * 0.025, 1.023, 0.085], color: C.laceWhite, emissive: 0.95, tag: 'spark' }),
+          prim(box(0.014, 0.004, 0.005, 0.0015), { pos: [s * 0.025, 1.101, 0.067], tag: 'lash' }),
+          prim(ellipsoid(0.0085, 0.0095, 0.005), { pos: [s * 0.025, 1.093, 0.069], tag: 'iris' }),
+          prim(sphere(0.0028), { pos: [s * 0.0225, 1.0965, 0.073], color: C.laceWhite, emissive: 0.90, tag: 'spark' }),
         ]),
         colorFn: (_p, _n, q) => (q.tag === 'spark' ? C.laceWhite : q.tag === 'lash' ? C.eyeDark : C.eyeGlow),
       })
 
-      // Part 33: Sleek sculpted dark bob & flowing back hair with clean forehead bangs (leaves face 100% unobstructed!)
-      // Baked in clean luminous-to-deep neutral slate-silver so per-hero uHairColor tinting looks silky and realistic!
+      // Part 33: Sleek feathered dark-navy short bob hair (Image 2 silhouette!) — caster: false so face stays 100% bright!
       addPart({
         partId: 33,
         caster: false,
-        k: 0.014,
-        size: 0.0066,
-        coverage: 5.0,
+        k: 0.012,
+        size: 0.0055,
+        coverage: 5.3,
         prims: [
-          // Smooth crown hair dome
-          prim(ellipsoid(0.094, 0.090, 0.092), { pos: [0, 1.064, -0.012], tag: 'crown' }),
-          // Clean forehead bangs parting delicately above the eyes (never blocking eyes!)
-          ...curve([[0, 1.106, 0.048], [-0.008, 1.072, 0.074], [-0.014, 1.044, 0.079]], 0.016, 0.006, { tag: 'bang' }),
+          prim(ellipsoid(0.082, 0.080, 0.080), { pos: [0, 1.138, -0.010], tag: 'crown' }),
+          // Delicate feathery forehead bangs parted gently above eyes (never blocking face!)
+          ...curve([[0, 1.178, 0.042], [-0.006, 1.148, 0.064], [-0.012, 1.120, 0.068]], 0.013, 0.004, { tag: 'bang' }),
           ...[-1, 1].flatMap((s) => [
-            ...curve([[s * 0.042, 1.102, 0.046], [s * 0.048, 1.068, 0.072], [s * 0.042, 1.042, 0.077]], 0.016, 0.006, { tag: 'bang' }),
-            // Soft curved cheek-framing bob side locks (Image 1 silhouette!)
-            ...curve([[s * 0.078, 1.076, 0.016], [s * 0.092, 0.986, 0.024], [s * 0.068, 0.908, 0.020]], 0.024, 0.007, { tag: 'bob' }),
-            // Flowing layered long strands behind shoulders
+            ...curve([[s * 0.036, 1.174, 0.040], [s * 0.042, 1.144, 0.062], [s * 0.038, 1.118, 0.066]], 0.013, 0.004, { tag: 'bang' }),
+            // Soft curved cheek-hugging short bob side locks (Image 2!)
+            ...curve([[s * 0.068, 1.148, 0.014], [s * 0.080, 1.072, 0.018], [s * 0.060, 1.006, 0.014]], 0.020, 0.006, { tag: 'bob' }),
+            // Sleek layered back bob locks curving softly behind shoulders
             ...curve(
               catmull([
-                [s * 0.068, 1.066, -0.040],
-                [s * 0.112, 0.920, -0.088],
-                [s * 0.102, 0.720, -0.106],
-                [s * 0.072, 0.560, -0.094],
+                [s * 0.056, 1.136, -0.036],
+                [s * 0.084, 1.028, -0.072],
+                [s * 0.066, 0.928, -0.074],
               ], 2),
-              0.036,
-              0.008,
+              0.026,
+              0.007,
               { tag: 'back' },
             ),
           ]),
-          // Smooth back hair curtain
-          ...curve(catmull([[0, 1.062, -0.064], [0, 0.870, -0.098], [0, 0.660, -0.102]], 2), 0.056, 0.014, { tag: 'back' }),
+          // Smooth sculpted back hair cap
+          ...curve(catmull([[0, 1.134, -0.054], [0, 1.010, -0.080], [0, 0.896, -0.076]], 2), 0.046, 0.012, { tag: 'back' }),
         ],
         colorFn: (p, n) => {
-          const halo = smooth(0.055, 0.0, Math.abs(p[1] - 1.092)) * 0.28
-          const sheen = clamp(0.24 + n[1] * 0.42 + smooth(0.58, 1.14, p[1]) * 0.30 + halo, 0, 1)
-          return mix3([0.28, 0.27, 0.36], [0.92, 0.92, 0.98], sheen)
+          const halo = smooth(0.048, 0.0, Math.abs(p[1] - 1.164)) * 0.26
+          const sheen = clamp(0.24 + n[1] * 0.42 + smooth(0.90, 1.21, p[1]) * 0.28 + halo, 0, 1)
+          return mix3([0.24, 0.25, 0.34], [0.90, 0.91, 0.98], sheen)
         },
       })
     },
@@ -763,7 +770,7 @@ bakedActors.push(
   ),
 )
 
-// Modular Native-Scale Ears & Horns (socket: [0, 1.06, 0])
+// Modular Native-Scale Ears & Horns (socket: [0, 1.21, -0.005])
 for (const [idx, type] of ['cat', 'fox', 'horns'].entries()) {
   bakedActors.push(
     bakeActor(
@@ -771,21 +778,21 @@ for (const [idx, type] of ['cat', 'fox', 'horns'].entries()) {
       (addPart) => {
         addPart({
           partId: 40,
-          k: 0.012,
-          size: 0.0072,
-          coverage: 4.8,
+          k: 0.010,
+          size: 0.0062,
+          coverage: 5.0,
           prims: [-1, 1].flatMap((s) =>
             type === 'horns'
-              ? curve(catmull([[s * 0.065, 0, 0], [s * 0.155, 0.095, -0.014], [s * 0.215, 0.215, -0.052], [s * 0.165, 0.305, -0.072]], 2), 0.042, 0.008, { rib: 0.14, freq: 38, tag: 'horn' })
+              ? curve(catmull([[s * 0.055, 0, 0], [s * 0.132, 0.084, -0.012], [s * 0.184, 0.190, -0.044], [s * 0.142, 0.268, -0.060]], 2), 0.032, 0.006, { rib: 0.14, freq: 38, tag: 'horn' })
               : [
-                  ...curve([[s * 0.068, -0.006, 0], [s * 0.128, 0.096, 0.006], [s * 0.158, type === 'fox' ? 0.228 : 0.168, -0.012]], 0.048, 0.008, { tag: 'outer' }),
-                  ...curve([[s * 0.088, 0.020, 0.024], [s * 0.128, 0.118, 0.018]], 0.022, 0.006, { tag: 'inner' }),
+                  ...curve([[s * 0.056, -0.006, 0], [s * 0.106, 0.084, 0.005], [s * 0.132, type === 'fox' ? 0.195 : 0.145, -0.010]], 0.036, 0.006, { tag: 'outer' }),
+                  ...curve([[s * 0.072, 0.018, 0.018], [s * 0.106, 0.102, 0.014]], 0.016, 0.004, { tag: 'inner' }),
                 ],
           ),
           colorFn: (p, _n, q) => {
-            if (type === 'horns') return mix3(C.crimson, C.goldBright, smooth(0, 0.29, p[1]))
+            if (type === 'horns') return mix3(C.crimson, C.goldBright, smooth(0, 0.26, p[1]))
             if (q.tag === 'inner') return C.lipPink
-            return type === 'fox' ? mix3(C.foxFur, C.laceWhite, smooth(0.10, 0.23, p[1])) : mix3(C.obsDark, C.hairLight, smooth(0.02, 0.17, p[1]))
+            return type === 'fox' ? mix3(C.foxFur, C.laceWhite, smooth(0.08, 0.19, p[1])) : mix3(C.obsDark, C.hairLight, smooth(0.02, 0.14, p[1]))
           },
         })
       },
@@ -795,8 +802,8 @@ for (const [idx, type] of ['cat', 'fox', 'horns'].entries()) {
   )
 }
 
-// Modular Native-Scale Articulated Left & Right 3D Flapping Wings!
-// Sockets: wingL = [-0.048, 0.725, -0.064], wingR = [0.048, 0.725, -0.064]
+// Modular Native-Scale RAZOR-THIN Delicate Articulated Left & Right 3D Flapping Wings!
+// Sockets: wingL = [-0.042, 0.86, -0.056], wingR = [0.042, 0.86, -0.056]
 for (const [idx, type] of ['bat', 'angel'].entries()) {
   for (const [sideName, s, sideSeed] of [
     [`${type}_l`, -1, 0],
@@ -808,29 +815,55 @@ for (const [idx, type] of ['bat', 'angel'].entries()) {
         (addPart) => {
           addPart({
             partId: 41,
-            k: 0.012,
-            size: 0.0082,
-            coverage: 4.5,
+            k: 0.006,
+            size: 0.0064,
+            coverage: 4.9,
             prims: (() => {
+              // Slender leading wing ridge (60% thinner than before!)
               const topRidge = curve(
-                catmull([[0, 0.02, 0], [s * 0.20, 0.17, -0.045], [s * 0.40, 0.32, -0.088], [s * 0.62, 0.27, -0.064]], 2),
-                0.028,
-                0.009,
+                catmull([[0, 0.02, 0], [s * 0.19, 0.16, -0.032], [s * 0.38, 0.29, -0.056], [s * 0.58, 0.24, -0.044]], 2),
+                0.012,
+                0.0045,
                 { tag: 'ridge' },
               )
+              if (type === 'bat') {
+                // Delicate gothic bat wing: thin finger spars + wafer-thin dark membrane panels!
+                const spars = [
+                  ...curve([[s * 0.18, 0.14, -0.030], [s * 0.22, -0.05, -0.044], [s * 0.24, -0.19, -0.050]], 0.009, 0.0035, { tag: 'ridge' }),
+                  ...curve([[s * 0.34, 0.26, -0.050], [s * 0.39, 0.02, -0.062], [s * 0.42, -0.17, -0.066]], 0.009, 0.0035, { tag: 'ridge' }),
+                  ...curve([[s * 0.48, 0.27, -0.052], [s * 0.56, 0.05, -0.062], [s * 0.62, -0.12, -0.066]], 0.008, 0.003, { tag: 'tip' }),
+                  // Paper-thin sculpted wing membrane panels (0.0045 Z thickness!)
+                  prim(box(0.088, 0.145, 0.0045, 0.002), { pos: [s * 0.12, 0.00, -0.036], rot: [0.06, s * -0.14, s * 0.16], tag: 'blade' }),
+                  prim(box(0.095, 0.185, 0.0045, 0.002), { pos: [s * 0.29, 0.04, -0.050], rot: [0.05, s * -0.14, s * 0.10], tag: 'blade' }),
+                  prim(box(0.095, 0.165, 0.0045, 0.002), { pos: [s * 0.47, 0.08, -0.056], rot: [0.04, s * -0.12, s * -0.08], tag: 'blade' }),
+                ]
+                return [...topRidge, ...spars]
+              }
+              // Delicate airy angel wing: two overlapping rows of wafer-thin sculpted feather blades!
               const feathers = []
-              for (let i = 0; i < 6; i++) {
-                const u = i / 5
-                const x = 0.11 + u * 0.44
-                const y = 0.11 + 0.18 * Math.sin(u * 1.65)
-                const len = (0.18 + 0.22 * Math.sin(u * 2.35)) * (type === 'bat' ? 0.94 : 1.12)
+              for (let i = 0; i < 8; i++) {
+                const u = i / 7
+                const x = 0.09 + u * 0.45
+                const y = 0.10 + 0.17 * Math.sin(u * 1.65)
+                const len = 0.16 + 0.21 * Math.sin(u * 2.25)
                 feathers.push(
-                  ...curve(
-                    [[s * x, y, -0.052], [s * (x + 0.042), y - len * 0.54, -0.084], [s * (x + 0.086), y - len, -0.104]],
-                    0.032,
-                    0.007,
-                    { tag: i === 5 ? 'tip' : 'blade' },
-                  ),
+                  prim(ellipsoid(0.017, len * 0.56, 0.0048), {
+                    pos: [s * (x + 0.025), y - len * 0.48, -0.048 - u * 0.018],
+                    rot: [0.05, s * -0.12, s * (-0.18 - u * 0.22)],
+                    tag: i >= 6 ? 'tip' : 'blade',
+                  }),
+                )
+              }
+              for (let i = 0; i < 5; i++) {
+                const u = i / 4
+                const x = 0.08 + u * 0.30
+                const y = 0.06 + 0.12 * Math.sin(u * 1.5)
+                feathers.push(
+                  prim(ellipsoid(0.015, 0.085, 0.0048), {
+                    pos: [s * (x + 0.015), y - 0.05, -0.040 - u * 0.012],
+                    rot: [0.05, s * -0.12, s * (-0.14 - u * 0.18)],
+                    tag: 'ridge',
+                  }),
                 )
               }
               return [...topRidge, ...feathers]
@@ -839,11 +872,11 @@ for (const [idx, type] of ['bat', 'angel'].entries()) {
               if (type === 'angel') {
                 if (q.tag === 'ridge') return C.goldBright
                 if (q.tag === 'tip') return C.runeCyan
-                return mix3(C.angelFeather, C.runeCyan, smooth(0.22, -0.22, p[1]) * 0.30)
+                return mix3(C.angelFeather, C.runeCyan, smooth(0.22, -0.18, p[1]) * 0.28)
               }
               if (q.tag === 'ridge') return C.batEdge
               if (q.tag === 'tip') return C.crimson
-              return mix3(C.batWing, C.crimson, smooth(-0.14, 0.32, p[1]) * 0.42)
+              return mix3(C.batWing, C.crimson, smooth(-0.14, 0.28, p[1]) * 0.38)
             },
           })
         },
@@ -921,7 +954,7 @@ for (const [idx, type] of ['blade', 'wand', 'bow', 'relic', 'shield'].entries())
   )
 }
 
-// Modular Native-Scale Hoodie & Valkyrie Armor (socket: body [0, 0.695, 0])
+// Modular Native-Scale Hoodie & Valkyrie Armor (socket: body [0, 0.82, 0]) — tailored for ultra-slender Image-2 hero!
 for (const [idx, type] of ['hoodie', 'armor'].entries()) {
   bakedActors.push(
     bakeActor(
@@ -929,20 +962,20 @@ for (const [idx, type] of ['hoodie', 'armor'].entries()) {
       (addPart) => {
         addPart({
           partId: 44,
-          k: 0.010,
-          size: 0.0072,
-          coverage: 4.8,
+          k: 0.009,
+          size: 0.0064,
+          coverage: 4.9,
           prims:
             type === 'armor'
               ? [
-                  prim(box(0.094, 0.104, 0.062, 0.016), { pos: [0, 0.018, 0.006], tag: 'chest' }),
-                  ...[-1, 1].flatMap((s) => curve([[s * 0.072, 0.096, 0], [s * 0.145, 0.118, 0], [s * 0.165, 0.044, 0]], 0.036, 0.016, { tag: 'pauldron' })),
-                  prim(ellipsoid(0.022, 0.028, 0.018), { pos: [0, 0.034, 0.068], color: C.runeCyan, emissive: 1, tag: 'gem' }),
+                  prim(box(0.076, 0.094, 0.052, 0.014), { pos: [0, 0.015, 0.005], tag: 'chest' }),
+                  ...[-1, 1].flatMap((s) => curve([[s * 0.058, 0.086, 0], [s * 0.118, 0.106, 0], [s * 0.132, 0.042, 0]], 0.028, 0.012, { tag: 'pauldron' })),
+                  prim(ellipsoid(0.018, 0.024, 0.014), { pos: [0, 0.028, 0.058], color: C.runeCyan, emissive: 1, tag: 'gem' }),
                 ]
               : [
-                  prim(box(0.098, 0.112, 0.066, 0.020), { pos: [0, 0.018, 0.004], tag: 'chest' }),
-                  prim(torus(0.076, 0.022), { pos: [0, 0.112, -0.022], rot: [0.35, 0, 0], tag: 'pauldron' }),
-                  ...[-1, 1].map((s) => limb([s * 0.026, 0.092, 0.068], [s * 0.032, -0.022, 0.072], 0.007, 0.006, { tag: 'string' })),
+                  prim(box(0.078, 0.100, 0.055, 0.016), { pos: [0, 0.014, 0.004], tag: 'chest' }),
+                  prim(torus(0.062, 0.018), { pos: [0, 0.098, -0.018], rot: [0.35, 0, 0], tag: 'pauldron' }),
+                  ...[-1, 1].map((s) => limb([s * 0.022, 0.080, 0.056], [s * 0.026, -0.020, 0.060], 0.0055, 0.005, { tag: 'string' })),
                 ],
           colorFn: (_p, _n, q) => {
             if (q.tag === 'gem' || q.tag === 'string') return C.runeCyan
@@ -982,7 +1015,7 @@ bakedActors.push(
   ),
 )
 
-// Modular Native-Scale Neon Glasses & Lightning Visor (socket: eyes [0, 0.968, 0.088])
+// Modular Native-Scale Neon Glasses & Lightning Visor (socket: eyes [0, 1.095, 0.068])
 bakedActors.push(
   bakeActor(
     'glasses',
@@ -990,11 +1023,11 @@ bakedActors.push(
       addPart({
         partId: 46,
         emissive: true,
-        size: 0.0058,
+        size: 0.0048,
         coverage: 5.0,
         prims: [
-          ...[-1, 1].map((s) => prim(box(0.028, 0.016, 0.009, 0.003), { pos: [s * 0.036, 0, 0.008], color: C.runeCyan, emissive: 1 })),
-          limb([-0.064, 0.006, 0.004], [0.064, 0.006, 0.004], 0.006, 0.006, { color: C.laceWhite, emissive: 1 }),
+          ...[-1, 1].map((s) => prim(box(0.022, 0.013, 0.007, 0.003), { pos: [s * 0.028, 0, 0.006], color: C.runeCyan, emissive: 1 })),
+          limb([-0.052, 0.005, 0.004], [0.052, 0.005, 0.004], 0.0045, 0.0045, { color: C.laceWhite, emissive: 1 }),
         ],
       })
     },
@@ -1010,11 +1043,11 @@ bakedActors.push(
       addPart({
         partId: 47,
         emissive: true,
-        size: 0.0058,
+        size: 0.0048,
         coverage: 5.0,
         prims: [
-          ...curve([[-0.086, 0.012, -0.016], [-0.042, 0.004, 0.018], [0, -0.004, 0.028], [0.042, 0.004, 0.018], [0.086, 0.012, -0.016]], 0.015, 0.015, { color: C.goldBright, emissive: 1.05 }),
-          ...curve([[-0.068, 0.002, 0.008], [0, -0.006, 0.030], [0.068, 0.002, 0.008]], 0.007, 0.007, { color: C.runeCyan, emissive: 1.15 }),
+          ...curve([[-0.070, 0.010, -0.014], [-0.034, 0.003, 0.015], [0, -0.003, 0.022], [0.034, 0.003, 0.015], [0.070, 0.010, -0.014]], 0.011, 0.011, { color: C.goldBright, emissive: 1.05 }),
+          ...curve([[-0.056, 0.002, 0.007], [0, -0.005, 0.024], [0.056, 0.002, 0.007]], 0.0055, 0.0055, { color: C.runeCyan, emissive: 1.15 }),
         ],
       })
     },

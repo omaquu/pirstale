@@ -1,6 +1,17 @@
 import { useSyncExternalStore } from 'react'
 
-export type PaletteMode = 'rich128' | 'retro32' | 'darkfantasy24' | 'sweetie16' | 'pico8'
+export type PaletteMode =
+  | 'rich128'
+  | 'retro32'
+  | 'darkfantasy24'
+  | 'sweetie16'
+  | 'pico8'
+  | 'endesga32'
+  | 'bloodmoon16'
+  | 'cyberneon16'
+  | 'frostbite16'
+  | 'gameboy4'
+
 export type SplatShapeMode = 'auto' | 'square' | 'round'
 
 export type DevRenderSettings = {
@@ -21,6 +32,10 @@ export type DevRenderSettings = {
   keyIntensity: number
   ambientFill: number
   rimIntensity: number
+  cameraYaw: number
+  cameraPitch: number
+  cameraZoom: number
+  cinematicCamera: boolean
 }
 
 export const DEFAULT_DEV_RENDER_SETTINGS: DevRenderSettings = {
@@ -41,6 +56,10 @@ export const DEFAULT_DEV_RENDER_SETTINGS: DevRenderSettings = {
   keyIntensity: 1.14,
   ambientFill: 0.72,
   rimIntensity: 0.62,
+  cameraYaw: 0,
+  cameraPitch: 40,
+  cameraZoom: 1.0,
+  cinematicCamera: false,
 }
 
 export const PALETTE_INDEX: Record<PaletteMode, number> = {
@@ -49,6 +68,11 @@ export const PALETTE_INDEX: Record<PaletteMode, number> = {
   darkfantasy24: 3,
   sweetie16: 4,
   pico8: 5,
+  endesga32: 6,
+  bloodmoon16: 7,
+  cyberneon16: 8,
+  frostbite16: 9,
+  gameboy4: 10,
 }
 
 export const SHAPE_INDEX: Record<SplatShapeMode, number> = {
@@ -57,7 +81,7 @@ export const SHAPE_INDEX: Record<SplatShapeMode, number> = {
   round: 2,
 }
 
-const STORAGE_KEY = 'pirstale-dev-render-v2'
+const STORAGE_KEY = 'pirstale-dev-render-v3'
 
 function loadSettings(): DevRenderSettings {
   try {

@@ -5,6 +5,7 @@ import { Suspense, useLayoutEffect, useRef, type RefObject } from 'react'
 import { HalfFloatType, type OrthographicCamera as Camera } from 'three'
 import type { BossKind, Card, Draft, PracticeHit } from '../cards/card'
 import { DamageNumber } from '../cards/DamageNumber'
+import { getDevRenderSettings } from './devRenderSettings'
 import { actorTransform, BOSS_POS, bossTargetPos, CAMERA_POS, CAMERA_TARGET, cardTransform } from './formation'
 import { HologramCard } from './HologramCard'
 import { InkActors, type ActorSlot } from './InkActors'
@@ -66,26 +67,64 @@ export type DamagePopup = {
   isCounter?: boolean
 }
 
+const CAM_DX = CAMERA_POS[0] - CAMERA_TARGET[0]
+const CAM_DY = CAMERA_POS[1] - CAMERA_TARGET[1]
+const CAM_DZ = CAMERA_POS[2] - CAMERA_TARGET[2]
+const CAM_RADIUS = Math.hypot(CAM_DX, CAM_DY, CAM_DZ)
+const CAM_BASE_YAW = Math.atan2(CAM_DX, CAM_DZ)
+const CAM_BASE_PITCH = Math.asin(CAM_DY / CAM_RADIUS)
+
 function StageCamera({ shakeAt = -Infinity, reducedMotion }: { shakeAt?: number; reducedMotion: boolean }) {
   const camera = useRef<Camera>(null)
   const { width, height } = useThree((state) => state.size)
+  const cineClock = useRef(0)
+  const lastZoom = useRef(0)
+
   useLayoutEffect(() => {
     camera.current?.lookAt(...CAMERA_TARGET)
   }, [])
-  useFrame(() => {
+
+  useFrame((_, rawDt) => {
     if (!camera.current) return
+    const cfg = getDevRenderSettings()
+    const dt = Math.min(0.1, rawDt)
+    if (cfg.cinematicCamera && !reducedMotion) {
+      cineClock.current += dt
+    }
+
+    const cineYaw = cfg.cinematicCamera && !reducedMotion ? Math.sin(cineClock.current * 0.28) * 0.46 : 0
+    const cinePitch = cfg.cinematicCamera && !reducedMotion ? Math.sin(cineClock.current * 0.21 + 0.7) * 0.085 : 0
+    const cineZoom = cfg.cinematicCamera && !reducedMotion ? 1.04 + Math.sin(cineClock.current * 0.34) * 0.055 : 1.0
+
+    const yaw = CAM_BASE_YAW + (cfg.cameraYaw * Math.PI) / 180 + cineYaw
+    const pitchDeg = Math.max(15, Math.min(72, (CAM_BASE_PITCH * 180) / Math.PI + (cfg.cameraPitch - 40)))
+    const pitch = Math.max(0.24, Math.min(1.26, (pitchDeg * Math.PI) / 180 + cinePitch))
+
+    const horiz = Math.cos(pitch) * CAM_RADIUS
+    const cx = CAMERA_TARGET[0] + Math.sin(yaw) * horiz
+    const cy = CAMERA_TARGET[1] + Math.sin(pitch) * CAM_RADIUS
+    const cz = CAMERA_TARGET[2] + Math.cos(yaw) * horiz
+
+    const baseZoom = Math.min(width / 18.2, height / 11.6) * cfg.cameraZoom * cineZoom
+    if (Math.abs(baseZoom - lastZoom.current) > 0.01) {
+      camera.current.zoom = baseZoom
+      camera.current.updateProjectionMatrix()
+      lastZoom.current = baseZoom
+    }
+
     const age = (performance.now() - shakeAt) / 1000
     if (!reducedMotion && age >= 0 && age < 0.55) {
       const amp = Math.exp(-age * 7.5) * 0.22
       const ox = Math.sin(age * 64) * amp
       const oy = Math.cos(age * 78) * amp * 0.85
-      camera.current.position.set(CAMERA_POS[0] + ox, CAMERA_POS[1] + oy, CAMERA_POS[2])
+      camera.current.position.set(cx + ox, cy + oy, cz)
       camera.current.lookAt(CAMERA_TARGET[0] + ox * 0.3, CAMERA_TARGET[1] + oy * 0.3, CAMERA_TARGET[2])
     } else {
-      camera.current.position.set(...CAMERA_POS)
+      camera.current.position.set(cx, cy, cz)
       camera.current.lookAt(...CAMERA_TARGET)
     }
   })
+
   return (
     <OrthographicCamera
       ref={camera}

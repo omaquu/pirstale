@@ -6,7 +6,12 @@ import { paintRaggedEdgeRim } from './wear'
 export const faceSize = { width: 512, height: 720 }
 export const imageWindow = { x: 23, y: 116, width: 466, height: 304 }
 export const portraitWindow = { x: 71, y: 70, width: 370, height: 358 }
+export const lilithPortraitWindow = { x: 100, y: 120, width: 312, height: 302 }
 export const landscapeWindow = { x: 3, y: 90, width: 506, height: 354 }
+
+export function portraitRectFor(heroName?: string) {
+  return heroName === 'Lilith' ? lilithPortraitWindow : portraitWindow
+}
 
 export type CardStatDeltas = {
   hp?: number
@@ -48,17 +53,26 @@ export function paintFace(
     ctx.fillStyle = color
     ctx.fillText(value, x, y)
   }
+  const tierSurface: Record<string, [string, string, string]> = {
+    common: ['#211e2d', '#34303e', '#211d29'],
+    uncommon: ['#162621', '#213a31', '#15251f'],
+    rare: ['#162234', '#223552', '#141f30'],
+    epic: ['#251836', '#392554', '#221532'],
+    legendary: ['#2d2113', '#46331b', '#281d10'],
+    unique: ['#14282e', '#1f3f48', '#11242a'],
+  }
+  const [outerBg, innerBg, headBg] = tierSurface[card.tierId] ?? tierSurface.common
   panel(2, 2, 508, 716, 25, finish.color)
-  panel(10, 10, 492, 700, 19, '#211e2d')
-  panel(17, 17, 478, 686, 14, '#34303e')
-  panel(22, 21, 468, 402, 10, '#211d29')
+  panel(10, 10, 492, 700, 19, outerBg)
+  panel(17, 17, 478, 686, 14, innerBg)
+  panel(22, 21, 468, 402, 10, headBg)
   ctx.save()
   ctx.beginPath()
   ctx.roundRect(2, 2, 508, 716, 25)
   ctx.clip()
-  const grain = ctx.createPattern(stockTile(card.grade, angle), 'repeat')!
+  const grain = ctx.createPattern(stockTile(card.grade, angle, card.tierId), 'repeat')!
   ctx.fillStyle = grain
-  ctx.globalAlpha = card.grade === 'regular' ? .48 : .76
+  ctx.globalAlpha = card.grade === 'regular' ? (card.tierId === 'common' ? 0.50 : 0.64) : 0.80
   ctx.fillRect(0, 0, width, height)
   ctx.globalAlpha = .21
   ctx.strokeStyle = finish.color
@@ -98,26 +112,27 @@ export function paintFace(
   ctx.textAlign = 'left'
   ctx.fillStyle = finish.color
   ctx.fillText(finish.label.toLocaleUpperCase('fi'), 35, 54, 304)
-  // 5 equipment slot rarity indicators in top-right corner (dark recessed square if empty, rarity color if equipped!)
-  const slotColors = card.slotColors ?? [null, null, null, null, null]
-  for (let i = 0; i < 5; i++) {
-    const sx = 348 + i * 26
-    const sy = 34
+  // 6 attached card rarity indicators in top-right corner (weapon + 5 equipment slots; dark if empty, bright rarity color if equipped!)
+  const slotColors = card.slotColors ?? [null, null, null, null, null, null]
+  const slotCount = Math.max(6, slotColors.length)
+  for (let i = 0; i < slotCount; i++) {
+    const sx = 330 + i * 24
+    const sy = 35
     const col = slotColors[i]
     ctx.save()
     ctx.beginPath()
-    ctx.roundRect(sx, sy, 20, 20, 4)
+    ctx.roundRect(sx, sy, 19, 19, 4)
     if (col) {
       ctx.shadowColor = col
-      ctx.shadowBlur = 9
+      ctx.shadowBlur = 10
       ctx.fillStyle = col
       ctx.fill()
       ctx.shadowBlur = 0
       // Crisp gem-like top highlight sheen
-      ctx.fillStyle = 'rgba(255,255,255,0.42)'
-      ctx.fillRect(sx + 3, sy + 3, 14, 4)
+      ctx.fillStyle = 'rgba(255,255,255,0.48)'
+      ctx.fillRect(sx + 3, sy + 3, 13, 4)
       ctx.strokeStyle = '#fff5e6'
-      ctx.lineWidth = 1.4
+      ctx.lineWidth = 1.5
       ctx.stroke()
     } else {
       ctx.fillStyle = '#120c1d'
@@ -240,7 +255,7 @@ export function paintFace(
     ctx.font = '17px sans-serif'
     ctx.fillText('@' + card.player, 477, 686, 270)
   }
-  if (raggedSeed !== undefined && damageWear > 0.06) {
+  if (raggedSeed !== undefined && damageWear > 0.04) {
     paintRaggedEdgeRim(ctx, damageWear, raggedSeed)
   }
   ctx.restore()

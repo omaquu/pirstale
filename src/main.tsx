@@ -499,26 +499,6 @@ function Overlay() {
             },
             1750,
           )
-          // Streaking ice lances bursting straight out of the dragon's open jaws toward the hero!
-          for (const [idx, delay] of [0, 240, 480].entries()) {
-            timers.current.push(
-              window.setTimeout(() => {
-                spawnLocalFx(
-                  {
-                    effect: 'ice/ice-lance',
-                    palette: 'own',
-                    size: 'medium',
-                    seed: 41 + idx * 13,
-                    from: mouth,
-                    to: [heroMid[0] + (idx - 1) * 0.16, heroMid[1], heroMid[2]],
-                    travelDuration: 0.46,
-                    loop: true,
-                  },
-                  620,
-                )
-              }, delay),
-            )
-          }
         }, 200),
       )
       timers.current.push(
@@ -800,29 +780,77 @@ function Overlay() {
       const fxTarget: [number, number, number] = isBuff
         ? [actorPos[0], ultDef.groundPlane ? 0.055 : 0.72, actorPos[2]]
         : ultImpactPos(ultDef.effect, ultDef.groundPlane, bossId, bPos)
-      spawnLocalFx(
-        {
-          effect: ultDef.effect,
-          palette: ultDef.palette,
-          size: ultDef.size,
-          position: fxTarget,
-          groundPlane: !!ultDef.groundPlane,
-          loop: false,
-        },
-        2700,
-      )
-      if (ultDef.secondaryEffect) {
+      if (ultDef.effect === 'shadow/eclipse') {
+        // Lilith Varjopimennys: dark eclipse orb gathers briefly (860ms) then DETONATES violently with zero lingering orb!
         spawnLocalFx(
           {
-            effect: ultDef.secondaryEffect,
-            palette: ultDef.secondaryPalette ?? ultDef.palette,
+            effect: 'shadow/eclipse',
+            palette: ultDef.palette,
             size: ultDef.size,
-            position: ultDef.secondaryGround ? [fxTarget[0], 0.055, fxTarget[2]] : fxTarget,
-            groundPlane: !!ultDef.secondaryGround,
+            position: fxTarget,
+            loop: true,
+          },
+          860,
+        )
+        timers.current.push(
+          window.setTimeout(() => {
+            setLocalBossHitAt(performance.now())
+            setLocalCameraShakeAt(performance.now())
+            spawnLocalFx(
+              {
+                effect: 'shadow/dark-explosion',
+                palette: 'arcane',
+                size: 'large',
+                position: fxTarget,
+                loop: false,
+              },
+              1650,
+            )
+            spawnLocalFx(
+              {
+                effect: 'explosions/plasma-explosion',
+                palette: ultDef.secondaryPalette ?? 'arcane',
+                size: 'large',
+                position: fxTarget,
+                loop: false,
+              },
+              1650,
+            )
+          }, 760),
+        )
+      } else {
+        spawnLocalFx(
+          {
+            effect: ultDef.effect,
+            palette: ultDef.palette,
+            size: ultDef.size,
+            position: fxTarget,
+            groundPlane: !!ultDef.groundPlane,
             loop: false,
           },
-          2500,
+          2700,
         )
+        if (ultDef.secondaryEffect) {
+          spawnLocalFx(
+            {
+              effect: ultDef.secondaryEffect,
+              palette: ultDef.secondaryPalette ?? ultDef.palette,
+              size: ultDef.size,
+              position: ultDef.secondaryGround ? [fxTarget[0], 0.055, fxTarget[2]] : fxTarget,
+              groundPlane: !!ultDef.secondaryGround,
+              loop: false,
+            },
+            2500,
+          )
+        }
+        if (!isBuff) {
+          timers.current.push(
+            window.setTimeout(() => {
+              setLocalBossHitAt(performance.now())
+              setLocalCameraShakeAt(performance.now())
+            }, 420),
+          )
+        }
       }
       setLocalPopup({
         id: `ult-${now}`,
@@ -831,14 +859,6 @@ function Overlay() {
         statusText: isBuff ? `⚡ ${ultDef.buffText ?? ultDef.name.toUpperCase()}` : `⚡ ${ultDef.name.toUpperCase()}!`,
         position: isBuff ? [actorPos[0], actorPos[1] + 1.56, actorPos[2]] : [bPos[0], bPos[1] + 0.65, bPos[2] + 0.2],
       })
-      if (!isBuff) {
-        timers.current.push(
-          window.setTimeout(() => {
-            setLocalBossHitAt(performance.now())
-            setLocalCameraShakeAt(performance.now())
-          }, 420),
-        )
-      }
       timers.current.push(window.setTimeout(() => setLocalPopup(null), 2600))
       return
     }
@@ -1107,25 +1127,57 @@ function Overlay() {
           if (ev.kind === 'ultimate') {
             const ultDef = heroUltimateFor(s.draft.hero?.name)
             const fxPos = ultImpactPos(ultDef.effect, ultDef.groundPlane, round.bossId, bPos)
-            liveFx.push({
-              id: ev.id + '-ult',
-              effect: ultDef.effect,
-              palette: ultDef.palette,
-              size: ultDef.size,
-              position: fxPos,
-              groundPlane: !!ultDef.groundPlane,
-              loop: false,
-            })
-            if (ultDef.secondaryEffect) {
+            if (ultDef.effect === 'shadow/eclipse') {
+              // Lilith Varjopimennys: dark orb charges 0..860ms then explodes cleanly with zero lingering orb!
+              if (ageMs < 860) {
+                liveFx.push({
+                  id: ev.id + '-ult',
+                  effect: 'shadow/eclipse',
+                  palette: ultDef.palette,
+                  size: ultDef.size,
+                  position: fxPos,
+                  loop: true,
+                })
+              }
+              if (ageMs >= 760 && ageMs < 2400) {
+                liveFx.push({
+                  id: ev.id + '-ult-boom1',
+                  effect: 'shadow/dark-explosion',
+                  palette: 'arcane',
+                  size: 'large',
+                  position: fxPos,
+                  loop: false,
+                })
+                liveFx.push({
+                  id: ev.id + '-ult-boom2',
+                  effect: 'explosions/plasma-explosion',
+                  palette: ultDef.secondaryPalette ?? 'arcane',
+                  size: 'large',
+                  position: fxPos,
+                  loop: false,
+                })
+              }
+            } else {
               liveFx.push({
-                id: ev.id + '-ult2',
-                effect: ultDef.secondaryEffect,
-                palette: ultDef.secondaryPalette ?? ultDef.palette,
+                id: ev.id + '-ult',
+                effect: ultDef.effect,
+                palette: ultDef.palette,
                 size: ultDef.size,
-                position: ultDef.secondaryGround ? [bPos[0], 0.055, bPos[2]] : fxPos,
-                groundPlane: !!ultDef.secondaryGround,
+                position: fxPos,
+                groundPlane: !!ultDef.groundPlane,
                 loop: false,
               })
+              if (ultDef.secondaryEffect) {
+                liveFx.push({
+                  id: ev.id + '-ult2',
+                  effect: ultDef.secondaryEffect,
+                  palette: ultDef.secondaryPalette ?? ultDef.palette,
+                  size: ultDef.size,
+                  position: ultDef.secondaryGround ? [bPos[0], 0.055, bPos[2]] : fxPos,
+                  groundPlane: !!ultDef.secondaryGround,
+                  loop: false,
+                })
+              }
             }
           } else {
             const atkFx = attackEffectFor(ev.weapon, s.element)
@@ -1251,18 +1303,6 @@ function Overlay() {
               travelDuration: 1.50,
               loop: true,
             })
-            if (ageMs < 950) {
-              liveFx.push({
-                id: ev.id + '-lance',
-                effect: 'ice/ice-lance',
-                palette: 'own',
-                size: 'medium',
-                from: bossMouthPos(round.bossId),
-                to: [aPos[0], aPos[1] + 0.62, aPos[2]],
-                travelDuration: 0.52,
-                loop: true,
-              })
-            }
           }
           if (ageMs >= 680 && ageMs < 2400) {
             liveFx.push({ id: ev.id + '-freeze', effect: 'ice/freeze', palette: 'ice', size: 'medium', position: [aPos[0], aPos[1] + 0.08, aPos[2]], loop: false })

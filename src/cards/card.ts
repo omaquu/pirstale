@@ -86,6 +86,7 @@ export type RaidRound = {
 
 export type Card = {
   tint:string
+  tierId:string
   tierLabel:string
   grade: keyof typeof finishes
   background: string
@@ -135,11 +136,16 @@ export function assembleCard(draft: Draft, condition = freshCondition): Card {
   const stats = cardStats(draft)
   const grade = cardGrade(draft)
   const tier = tiers[grade === 'unique' ? 5 : grade === 'legendary' ? 4 : hero.tier] ?? tiers[0]
-  const slotColors = slots.map((slot) => (draft.parts[slot] ? itemTier(draft.parts[slot]).color : null))
+  // 6 attached slot squares: weapon + 5 equipment slots (lights up in each attached card's rarity color!)
+  const slotColors = [
+    draft.weapon ? itemTier(draft.weapon).color : null,
+    ...slots.map((slot) => (draft.parts[slot] ? itemTier(draft.parts[slot]).color : null)),
+  ]
   const ultDef = heroUltimateOf(hero.name)
   return {
     name: hero.name,
     tint: tier.color,
+    tierId: tier.id,
     tierLabel: tier.label,
     player: draft.player,
     grade: cardGrade(draft),

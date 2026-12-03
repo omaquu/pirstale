@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type RefObject } from 'react'
 import { artPath, type Card } from '../cards/card'
-import { faceSize, imageWindow, landscapeWindow, paintFace, portraitWindow, type CardStatDeltas } from '../cards/face'
+import { faceSize, imageWindow, landscapeWindow, paintFace, portraitRectFor, type CardStatDeltas } from '../cards/face'
 import { stockBackground } from '../cards/stock'
 import { paintWearOverlay, raggedCardClipPath, raggedCardPolygon } from '../cards/wear'
 import { paintCardBack } from '../overlay/textures'
@@ -73,7 +73,7 @@ export function HeroCard({
     const next = Math.round(angle * 16) / 16
     if (lastAngle.current === next) return
     lastAngle.current = next
-    if (card.grade !== 'regular') {
+    if (card.grade !== 'regular' || card.tierId === 'epic') {
       const ctx = panel.current?.getContext('2d')
       if (ctx) paintFace(ctx, card, next, cardWear, deltas, wearSeed)
     }
@@ -149,7 +149,7 @@ export function HeroCard({
               style={{
                 '--slice-i': idx,
                 '--slice-col': item.color,
-                '--stock': stockBackground(item.grade),
+                '--stock': stockBackground(item.grade, 0, item.tierLabel.toLowerCase()),
               } as CSSProperties}
               aria-hidden="true"
             >
@@ -211,7 +211,7 @@ export function HeroCard({
               <div className="art-aperture" style={placement(imageWindow)}>
                 <img className="printed-background" src={artPath + '/bg-' + card.background + '.png'} alt="" style={placement(landscapeWindow, imageWindow)} />
                 <img className="printed-layer body-layer" alt="" draggable={false}
-                  src={card.art.portrait} style={placement(portraitWindow, imageWindow)} />
+                  src={card.art.portrait} style={placement(portraitRectFor(card.name), imageWindow)} />
               </div>
               <canvas className="printed-frame" ref={panel} width={faceSize.width} height={faceSize.height} aria-hidden="true" />
               <canvas className="printed-wear" ref={wearPanel} width={faceSize.width} height={faceSize.height} aria-hidden="true" />

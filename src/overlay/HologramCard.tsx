@@ -3,7 +3,7 @@ import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { Color, Group, MathUtils, Path, ShaderMaterial, Shape, SRGBColorSpace, Texture, TextureLoader } from 'three'
 import { artPath } from '../cards/card'
-import { faceSize, imageWindow, landscapeWindow, paintFace, portraitWindow } from '../cards/face'
+import { faceSize, imageWindow, landscapeWindow, paintFace, portraitRectFor, portraitWindow } from '../cards/face'
 import { maxUses } from '../cards/equipment.mjs'
 import type { Card, PracticeHit } from '../cards/card'
 import { CardFlames, type CardAuraMode } from './CardFlames'
@@ -501,10 +501,28 @@ export function HologramCard({
     float.current.rotation.z = rotation[2]
 
     const auraMode = resolveAuraMode(weapon, card.stats.element, burning, charging, firing)
+    const debuffGlowColor = burning
+      ? '#ff5a16'
+      : frozen
+        ? '#6ce8ff'
+        : stunned
+          ? '#ffe058'
+          : webbed
+            ? '#c284ff'
+            : guarded
+              ? '#f5cb6c'
+              : null
+    const hasDebuffGlow = !isTorn && !faceDown && !!debuffGlowColor
     frontMat.uniforms.uWear.value = effectiveWear
     frontMat.uniforms.uFlash.value = shock ? Math.exp(-hurtAge * 5) : 0
-    frontMat.uniforms.uHeat.value = !frozen && (firing || burning || charging || activeTurn) ? 0.92 : ultLift > 0 ? 0.85 : 0
-    frontMat.uniforms.uAuraColor.value.set(AURA_COLORS[auraMode])
+    frontMat.uniforms.uHeat.value = hasDebuffGlow
+      ? 0.82 + 0.14 * Math.sin(time * 5.2)
+      : !frozen && (firing || charging || activeTurn)
+        ? 0.92
+        : ultLift > 0
+          ? 0.85
+          : 0
+    frontMat.uniforms.uAuraColor.value.set(debuffGlowColor ?? AURA_COLORS[auraMode])
     frontMat.uniforms.uFrozen.value = frozen ? 1.0 : 0.0
     frontMat.uniforms.uWebbed.value = webbed ? 1.0 : 0.0
     frontMat.uniforms.uTime.value = time
@@ -547,13 +565,13 @@ export function HologramCard({
   const flameActive = !faceDown && !tearActive && !frozen && (burning || charging || activeTurn || ultReady || ultActive || fireActive)
   const flameIntensity = ultActive ? 1.15 : burning || charging || activeTurn || fireActive ? 1.05 : ultReady ? 0.85 : 0
 
-  const debuffs: { cls: string; text: string }[] = []
+  const debuffs: { cls: string; icon: string; label: string }[] = []
   if (!tearActive && !faceDown) {
-    if (frozen) debuffs.push({ cls: 'frozen', text: '❄ JÄÄTYNYT' })
-    if (stunned) debuffs.push({ cls: 'stunned', text: '★ TAINNUTETTU' })
-    if (webbed) debuffs.push({ cls: 'webbed', text: '🕸 SEITISSÄ -40%' })
-    if (burning && !charging) debuffs.push({ cls: 'burning', text: '🔥 PALAA' })
-    if (guarded) debuffs.push({ cls: 'guarded', text: '🛡 KILPIMUURI' })
+    if (frozen) debuffs.push({ cls: 'frozen', icon: '❄', label: 'Jäätynyt' })
+    if (stunned) debuffs.push({ cls: 'stunned', icon: '★', label: 'Tainnutettu' })
+    if (webbed) debuffs.push({ cls: 'webbed', icon: '🕸', label: 'Seitissä' })
+    if (burning && !charging) debuffs.push({ cls: 'burning', icon: '🔥', label: 'Palaa' })
+    if (guarded) debuffs.push({ cls: 'guarded', icon: '🛡', label: 'Kilpimuuri' })
   }
 
   return (
@@ -568,7 +586,7 @@ export function HologramCard({
           </mesh>
           {scenery && <ArtLayer map={scenery} depth={0.001} rect={imageWindow} />}
           <group ref={character}>
-            {portraitMap && <ArtLayer map={portraitMap} depth={0.004} />}
+            {portraitMap && <ArtLayer map={portraitMap} depth={0.004} rect={portraitRectFor(card.name)} />}
           </group>
           {wearBucket > 0.04 && (
             <mesh position-z={0.012} material={wearMat} renderOrder={18}>
@@ -587,11 +605,11 @@ export function HologramCard({
         </group>
 
         {debuffs.length > 0 && (
-          <Html center position={[0, 0.12, 0.08]} zIndexRange={[8, 4]} style={{ pointerEvents: 'none' }}>
+          <Html center position={[0, height * 0.58, 0.10]} zIndexRange={[8, 4]} style={{ pointerEvents: 'none' }}>
             <div className="card-debuff-stack">
               {debuffs.map((d) => (
-                <span key={d.text} className={`card-debuff-pill ${d.cls}`}>
-                  {d.text}
+                <span key={d.cls} className={`card-debuff-pill ${d.cls}`} title={d.label} aria-label={d.label}>
+                  {d.icon}
                 </span>
               ))}
             </div>

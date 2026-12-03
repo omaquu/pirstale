@@ -3,12 +3,14 @@ import { useEffect, useMemo, useRef, type RefObject } from 'react'
 import {
   BufferAttribute,
   BufferGeometry,
+  CanvasTexture,
   Color,
   FileLoader,
   Float32BufferAttribute,
   GLSL3,
   Group,
   HalfFloatType,
+  Mesh,
   NearestFilter,
   NoBlending,
   PlaneGeometry,
@@ -146,18 +148,22 @@ void main() {
   }
   if (emissive < 0.5) {
     vec3 wn = normalize(mat3(modelMatrix) * splatNormal);
+    vec3 vn = normalize(mat3(modelViewMatrix) * splatNormal);
     float ndl = dot(wn, uKeyDir);
-    float rim = smoothstep(0.32, 0.86, dot(wn, uRimDir));
+    // True camera-facing Fresnel silhouette rim light + directional rim bias so "Reunavalo (Rim)" visibly glows on edges!
+    float fresnel = pow(1.0 - clamp(abs(vn.z), 0.0, 1.0), 1.85);
+    float rimDirMask = 0.42 + 0.58 * smoothstep(-0.35, 0.72, dot(wn, uRimDir));
+    float rim = fresnel * rimDirMask;
     if (partId >= 29.5) {
       // 3-tone crisp cel lighting for heroes & gear driven by live Dev light controls
       float band = smoothstep(-0.18, 0.08, ndl) * 0.58 + smoothstep(0.32, 0.55, ndl) * 0.42;
-      base *= (uAmbCol * uAmbientFill + uKeyCol * (band * uKeyIntensity) + uRimCol * (rim * uRimIntensity)) * uBrightness;
+      base = (base * (uAmbCol * uAmbientFill + uKeyCol * (band * uKeyIntensity)) + uRimCol * (rim * uRimIntensity * 0.68)) * uBrightness;
     } else {
       // Preserve rich baked dark-fantasy boss lighting while responding cleanly to live Dev lighting controls
       float lift = mix(0.76, 1.26, smoothstep(-0.25, 0.72, ndl));
       float keyFactor = mix(1.0, lift, clamp(uKeyIntensity * 0.62, 0.0, 1.0));
       float ambFactor = 0.72 + uAmbientFill * 0.48;
-      base = (base * keyFactor * ambFactor + base * uRimCol * (rim * uRimIntensity * 0.42)) * uBrightness;
+      base = (base * keyFactor * ambFactor + uRimCol * (rim * uRimIntensity * 0.46)) * uBrightness;
     }
     // Gentle non-flickering arena ambient rim tint
     float yRim = smoothstep(0.1, 1.8, p.y);
@@ -322,6 +328,42 @@ const vec3 PAL_PICO8[16] = vec3[16](
   vec3(0.16, 0.68, 1.00), vec3(0.51, 0.46, 0.61), vec3(1.00, 0.47, 0.66), vec3(1.00, 0.80, 0.67)
 );
 
+const vec3 PAL_ENDESGA32[32] = vec3[32](
+  vec3(0.75, 0.29, 0.18), vec3(0.89, 0.46, 0.22), vec3(0.99, 0.67, 0.29), vec3(0.99, 0.90, 0.52),
+  vec3(0.62, 0.85, 0.35), vec3(0.32, 0.69, 0.35), vec3(0.16, 0.47, 0.38), vec3(0.11, 0.28, 0.34),
+  vec3(0.09, 0.13, 0.21), vec3(0.18, 0.27, 0.45), vec3(0.24, 0.48, 0.78), vec3(0.37, 0.74, 0.96),
+  vec3(0.70, 0.92, 0.99), vec3(1.00, 1.00, 1.00), vec3(0.75, 0.80, 0.86), vec3(0.54, 0.60, 0.70),
+  vec3(0.35, 0.41, 0.53), vec3(0.23, 0.27, 0.36), vec3(0.15, 0.16, 0.24), vec3(0.26, 0.16, 0.29),
+  vec3(0.45, 0.21, 0.42), vec3(0.71, 0.26, 0.48), vec3(0.93, 0.42, 0.56), vec3(0.99, 0.68, 0.66),
+  vec3(0.92, 0.78, 0.65), vec3(0.76, 0.55, 0.44), vec3(0.56, 0.35, 0.29), vec3(0.38, 0.22, 0.20),
+  vec3(0.24, 0.15, 0.19), vec3(0.46, 0.14, 0.22), vec3(0.88, 0.21, 0.27), vec3(0.64, 0.46, 0.92)
+);
+
+const vec3 PAL_BLOODMOON16[16] = vec3[16](
+  vec3(0.05, 0.04, 0.08), vec3(0.13, 0.09, 0.16), vec3(0.24, 0.15, 0.25), vec3(0.40, 0.24, 0.36),
+  vec3(0.32, 0.06, 0.12), vec3(0.58, 0.10, 0.18), vec3(0.86, 0.18, 0.28), vec3(0.98, 0.44, 0.42),
+  vec3(0.28, 0.24, 0.30), vec3(0.50, 0.46, 0.52), vec3(0.76, 0.73, 0.74), vec3(0.96, 0.93, 0.88),
+  vec3(0.54, 0.36, 0.22), vec3(0.82, 0.58, 0.34), vec3(0.96, 0.82, 0.56), vec3(0.42, 0.72, 0.86)
+);
+
+const vec3 PAL_CYBERNEON16[16] = vec3[16](
+  vec3(0.05, 0.03, 0.12), vec3(0.13, 0.07, 0.26), vec3(0.24, 0.12, 0.44), vec3(0.46, 0.18, 0.74),
+  vec3(0.80, 0.16, 0.62), vec3(1.00, 0.28, 0.72), vec3(1.00, 0.62, 0.84), vec3(0.98, 0.96, 1.00),
+  vec3(0.08, 0.30, 0.52), vec3(0.10, 0.62, 0.84), vec3(0.24, 0.94, 0.98), vec3(0.66, 1.00, 0.96),
+  vec3(0.98, 0.44, 0.16), vec3(1.00, 0.82, 0.22), vec3(0.36, 0.94, 0.48), vec3(0.36, 0.32, 0.48)
+);
+
+const vec3 PAL_FROSTBITE16[16] = vec3[16](
+  vec3(0.04, 0.06, 0.13), vec3(0.09, 0.14, 0.25), vec3(0.16, 0.26, 0.42), vec3(0.25, 0.42, 0.62),
+  vec3(0.38, 0.62, 0.82), vec3(0.58, 0.82, 0.94), vec3(0.80, 0.94, 1.00), vec3(0.97, 0.99, 1.00),
+  vec3(0.18, 0.16, 0.32), vec3(0.36, 0.28, 0.54), vec3(0.62, 0.50, 0.80), vec3(0.22, 0.64, 0.62),
+  vec3(0.46, 0.92, 0.86), vec3(0.86, 0.66, 0.58), vec3(0.96, 0.82, 0.72), vec3(0.96, 0.74, 0.38)
+);
+
+const vec3 PAL_GAMEBOY4[4] = vec3[4](
+  vec3(0.06, 0.22, 0.06), vec3(0.19, 0.38, 0.19), vec3(0.54, 0.67, 0.06), vec3(0.61, 0.74, 0.06)
+);
+
 vec3 snapDarkFantasy24(vec3 c) {
   vec3 best = PAL_DF24[0];
   float bestD = 1e9;
@@ -353,6 +395,58 @@ vec3 snapPico8(vec3 c) {
     if (d < bestD) { bestD = d; best = PAL_PICO8[i]; }
   }
   return best;
+}
+
+vec3 snapEndesga32(vec3 c) {
+  vec3 best = PAL_ENDESGA32[0];
+  float bestD = 1e9;
+  for (int i = 0; i < 32; i++) {
+    vec3 diff = c - PAL_ENDESGA32[i];
+    float d = dot(diff, diff);
+    if (d < bestD) { bestD = d; best = PAL_ENDESGA32[i]; }
+  }
+  return best;
+}
+
+vec3 snapBloodmoon16(vec3 c) {
+  vec3 best = PAL_BLOODMOON16[0];
+  float bestD = 1e9;
+  for (int i = 0; i < 16; i++) {
+    vec3 diff = c - PAL_BLOODMOON16[i];
+    float d = dot(diff, diff);
+    if (d < bestD) { bestD = d; best = PAL_BLOODMOON16[i]; }
+  }
+  return best;
+}
+
+vec3 snapCyberneon16(vec3 c) {
+  vec3 best = PAL_CYBERNEON16[0];
+  float bestD = 1e9;
+  for (int i = 0; i < 16; i++) {
+    vec3 diff = c - PAL_CYBERNEON16[i];
+    float d = dot(diff, diff);
+    if (d < bestD) { bestD = d; best = PAL_CYBERNEON16[i]; }
+  }
+  return best;
+}
+
+vec3 snapFrostbite16(vec3 c) {
+  vec3 best = PAL_FROSTBITE16[0];
+  float bestD = 1e9;
+  for (int i = 0; i < 16; i++) {
+    vec3 diff = c - PAL_FROSTBITE16[i];
+    float d = dot(diff, diff);
+    if (d < bestD) { bestD = d; best = PAL_FROSTBITE16[i]; }
+  }
+  return best;
+}
+
+vec3 snapGameboy4(vec3 c) {
+  float l = dot(c, vec3(0.299, 0.587, 0.114));
+  if (l < 0.25) return PAL_GAMEBOY4[0];
+  if (l < 0.52) return PAL_GAMEBOY4[1];
+  if (l < 0.78) return PAL_GAMEBOY4[2];
+  return PAL_GAMEBOY4[3];
 }
 
 // Resolve one art-pixel cell (supports crisp 2x2 supersampling with coverage threshold + nearest-depth foreground vote!)
@@ -442,8 +536,18 @@ void main() {
       c = snapDarkFantasy24(c);
     } else if (uPaletteMode >= 3.5 && uPaletteMode < 4.5) {
       c = snapSweetie16(c);
-    } else if (uPaletteMode >= 4.5) {
+    } else if (uPaletteMode >= 4.5 && uPaletteMode < 5.5) {
       c = snapPico8(c);
+    } else if (uPaletteMode >= 5.5 && uPaletteMode < 6.5) {
+      c = snapEndesga32(c);
+    } else if (uPaletteMode >= 6.5 && uPaletteMode < 7.5) {
+      c = snapBloodmoon16(c);
+    } else if (uPaletteMode >= 7.5 && uPaletteMode < 8.5) {
+      c = snapCyberneon16(c);
+    } else if (uPaletteMode >= 8.5 && uPaletteMode < 9.5) {
+      c = snapFrostbite16(c);
+    } else if (uPaletteMode >= 9.5) {
+      c = snapGameboy4(c);
     }
 
     if (uOutlineEnabled > 0.5) {
@@ -818,6 +922,7 @@ const sockets = {
   body: [0, 0.82, 0],
   tail: [0, 0.62, -0.068],
   hand: [0.155, 0.745, 0.118],
+  offhand: [-0.145, 0.755, 0.112],
   eyes: [0, 1.095, 0.068],
 } as const
 
@@ -976,10 +1081,14 @@ function PlayerSplatActor({
     ) : null
   }
 
+  const isLilith = slot.draft.hero?.name === 'Lilith'
+  const baseBodyPart: Part = isLilith && 'hero_lilith' in manifest ? ('hero_lilith' as Part) : 'hero'
+  const isTankShield = slot.draft.weapon === 'shield'
+
   return (
     <group ref={root} position={slot.position} rotation-y={slot.yaw} scale={slot.scale}>
       <Splat
-        part="hero"
+        part={baseBodyPart}
         data={data}
         idPass={idPass}
         pixelRows={pixelRows}
@@ -989,7 +1098,7 @@ function PlayerSplatActor({
         webbed={webbedRef}
         burning={burningRef}
         guarding={guardingRef}
-        hairColor={hairColor}
+        hairColor={isLilith ? '#ffffff' : hairColor}
       />
       <group position={sockets.head}>{part(slot.draft.parts.ears)}</group>
       {wings && (
@@ -1001,7 +1110,11 @@ function PlayerSplatActor({
       <group position={sockets.body}>{part(slot.draft.parts.clothing)}</group>
       <group ref={tailRef} position={sockets.tail}>{part(slot.draft.parts.tail)}</group>
       <group position={sockets.eyes}>{part(eyePart)}</group>
-      <group ref={hand} position={sockets.hand}>{part(slot.draft.weapon)}</group>
+      {/* Tankki with Riimukilpi ALWAYS wields a knight arming sword in main hand + Riimukilpi shield on off-hand! */}
+      <group ref={hand} position={sockets.hand}>
+        {part(isTankShield ? 'tank_sword' : slot.draft.weapon)}
+      </group>
+      {isTankShield && <group position={sockets.offhand}>{part('shield')}</group>}
       {slot.stunned && !slot.fallen && <StunStars idPass={idPass} pixelRows={pixelRows} />}
     </group>
   )
@@ -1543,6 +1656,58 @@ function SplatStage({
   )
 }
 
+let sharedShadowTex: CanvasTexture | null = null
+function getShadowTexture(): CanvasTexture {
+  if (sharedShadowTex) return sharedShadowTex
+  const c = document.createElement('canvas')
+  c.width = c.height = 128
+  const ctx = c.getContext('2d')!
+  const g = ctx.createRadialGradient(64, 64, 8, 64, 64, 60)
+  g.addColorStop(0, 'rgba(3, 5, 10, 0.78)')
+  g.addColorStop(0.45, 'rgba(4, 7, 14, 0.48)')
+  g.addColorStop(0.8, 'rgba(5, 8, 16, 0.14)')
+  g.addColorStop(1, 'rgba(5, 8, 16, 0)')
+  ctx.fillStyle = g
+  ctx.fillRect(0, 0, 128, 128)
+  sharedShadowTex = new CanvasTexture(c)
+  return sharedShadowTex
+}
+
+function CastShadowBlob({
+  position,
+  radiusX,
+  radiusZ,
+  heightFactor = 1,
+  opacity = 0.72,
+}: {
+  position: [number, number, number]
+  radiusX: number
+  radiusZ: number
+  heightFactor?: number
+  opacity?: number
+}) {
+  const ref = useRef<Mesh>(null)
+  const tex = useMemo(() => getShadowTexture(), [])
+  useFrame(() => {
+    if (!ref.current) return
+    const cfg = getDevRenderSettings()
+    const az = (cfg.lightAzimuth * Math.PI) / 180
+    const el = Math.max(0.22, (cfg.lightElevation * Math.PI) / 180)
+    const stretch = Math.min(2.1, 0.42 / Math.tan(el)) * heightFactor
+    const ox = -Math.sin(az) * stretch * 0.42
+    const oz = -Math.cos(az) * stretch * 0.42
+    ref.current.position.set(position[0] + ox, Math.max(0.023, position[1] + 0.018), position[2] + oz)
+    ref.current.rotation.set(-Math.PI / 2, 0, -az)
+    ref.current.scale.set(radiusX, radiusZ * (1 + stretch * 0.55), 1)
+  })
+  return (
+    <mesh ref={ref} position={[position[0], Math.max(0.023, position[1] + 0.018), position[2]]} rotation-x={-Math.PI / 2} renderOrder={2}>
+      <planeGeometry args={[1, 1]} />
+      <meshBasicMaterial map={tex} transparent opacity={opacity} depthWrite={false} />
+    </mesh>
+  )
+}
+
 export function InkActors({
   actors,
   bossId = 'warden',
@@ -1743,6 +1908,25 @@ export function InkActors({
           pixelRows={rtHeightUniform}
         />,
         offscreenScene,
+      )}
+      {actors.map((slot) => (
+        <CastShadowBlob
+          key={`shadow-${slot.id}`}
+          position={slot.position}
+          radiusX={(slot.fallen || slot.knockedDown ? 0.92 : 0.62) * slot.scale}
+          radiusZ={(slot.fallen || slot.knockedDown ? 0.95 : 0.58) * slot.scale}
+          heightFactor={slot.fallen || slot.knockedDown ? 0.25 : 0.95 * slot.scale}
+          opacity={slot.fallen ? 0.58 : 0.78}
+        />
+      ))}
+      {showBoss && (
+        <CastShadowBlob
+          position={BOSS_POS}
+          radiusX={bossId === 'spider' ? 2.55 : 2.85}
+          radiusZ={bossId === 'spider' ? 2.15 : 2.35}
+          heightFactor={1.45}
+          opacity={0.68}
+        />
       )}
       <mesh geometry={compositeGeo} material={compositeMat} renderOrder={5} frustumCulled={false} />
     </>

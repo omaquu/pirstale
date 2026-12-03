@@ -11,6 +11,11 @@ const PALETTE_OPTIONS: { id: PaletteMode; label: string }[] = [
   { id: 'darkfantasy24', label: 'Dark Fantasy 24' },
   { id: 'sweetie16', label: 'Sweetie 16' },
   { id: 'pico8', label: 'PICO-8 (16)' },
+  { id: 'endesga32', label: 'Endesga 32' },
+  { id: 'bloodmoon16', label: 'Gothic Bloodmoon 16' },
+  { id: 'cyberneon16', label: 'Cyber Neon 16' },
+  { id: 'frostbite16', label: 'Frostbite Ice 16' },
+  { id: 'gameboy4', label: 'Game Boy (4)' },
   { id: 'retro32', label: 'Retro 32-lvl' },
   { id: 'rich128', label: 'Rich 128-lvl' },
 ]
@@ -183,6 +188,61 @@ export function DevRenderPanel() {
             </>
           )}
 
+          <div className="dev-section-label">Kamera &amp; Kuvakulma</div>
+
+          <div className="dev-toggles">
+            <label className="dev-check">
+              <input
+                type="checkbox"
+                checked={s.cinematicCamera}
+                onChange={(e) => updateDevRenderSettings({ cinematicCamera: e.target.checked })}
+              />
+              Cinematic Camera
+            </label>
+          </div>
+
+          <label className="dev-slider-row">
+            <span>
+              Kamerakulma (Yaw) <b>{Math.round(s.cameraYaw)}°</b>
+            </span>
+            <input
+              type="range"
+              min={-180}
+              max={180}
+              step={2}
+              value={s.cameraYaw}
+              onChange={(e) => updateDevRenderSettings({ cameraYaw: Number(e.target.value) })}
+            />
+          </label>
+
+          <label className="dev-slider-row">
+            <span>
+              Kamerakorkeus (Pitch) <b>{Math.round(s.cameraPitch)}°</b>
+            </span>
+            <input
+              type="range"
+              min={18}
+              max={68}
+              step={1}
+              value={s.cameraPitch}
+              onChange={(e) => updateDevRenderSettings({ cameraPitch: Number(e.target.value) })}
+            />
+          </label>
+
+          <label className="dev-slider-row">
+            <span>
+              Zoom <b>{s.cameraZoom.toFixed(2)}×</b>
+            </span>
+            <input
+              type="range"
+              min={0.7}
+              max={1.45}
+              step={0.05}
+              value={s.cameraZoom}
+              onChange={(e) => updateDevRenderSettings({ cameraZoom: Number(e.target.value) })}
+            />
+          </label>
+
           <div className="dev-section-label">Valaistus &amp; Värit</div>
 
           <label className="dev-slider-row">
@@ -247,9 +307,9 @@ export function DevRenderPanel() {
             </span>
             <input
               type="range"
-              min={0}
-              max={2}
-              step={0.05}
+              min={0.15}
+              max={1.85}
+              step={0.02}
               value={s.keyIntensity}
               onChange={(e) => updateDevRenderSettings({ keyIntensity: Number(e.target.value) })}
             />
@@ -262,7 +322,7 @@ export function DevRenderPanel() {
             <input
               type="range"
               min={0.15}
-              max={1.3}
+              max={1.15}
               step={0.02}
               value={s.ambientFill}
               onChange={(e) => updateDevRenderSettings({ ambientFill: Number(e.target.value) })}
@@ -276,8 +336,8 @@ export function DevRenderPanel() {
             <input
               type="range"
               min={0}
-              max={1.5}
-              step={0.05}
+              max={1.6}
+              step={0.02}
               value={s.rimIntensity}
               onChange={(e) => updateDevRenderSettings({ rimIntensity: Number(e.target.value) })}
             />

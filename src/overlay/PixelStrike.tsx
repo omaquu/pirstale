@@ -1,8 +1,11 @@
 import { useTexture } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, type RefObject } from 'react'
-import { NearestFilter, Sprite, SRGBColorSpace } from 'three'
+import { NearestFilter, Sprite, SRGBColorSpace, Vector3 } from 'three'
 import { effectIds, effectUrl, strikeFrame } from '../cards/effects'
+
+const tmpStrikeFrom = new Vector3()
+const tmpStrikeTo = new Vector3()
 
 export function PixelStrike({
   clock,
@@ -33,7 +36,7 @@ export function PixelStrike({
   )
   useEffect(() => () => maps.forEach((map) => map.dispose()), [maps])
 
-  useFrame(() => {
+  useFrame(({ camera, size: viewport }) => {
     const obj = sprite.current
     if (!obj) return
     const frame = strikeFrame(weapon, (performance.now() - clock.current) / 1000, reducedMotion)
@@ -53,7 +56,15 @@ export function PixelStrike({
     obj.scale.set(scale, (scale * h) / w, 1)
     const dx = to[0] - from[0]
     const dz = to[2] - from[2]
-    obj.material.rotation = id === 'arrow' && !reducedMotion ? Math.atan2(-dz, dx) * 0.35 + 0.35 : 0
+    if (id === 'arrow' && !reducedMotion) {
+      tmpStrikeFrom.set(from[0], from[1], from[2]).project(camera)
+      tmpStrikeTo.set(to[0], to[1], to[2]).project(camera)
+      const dxPx = (tmpStrikeTo.x - tmpStrikeFrom.x) * viewport.width
+      const dyPx = (tmpStrikeTo.y - tmpStrikeFrom.y) * viewport.height
+      obj.material.rotation = Math.atan2(dyPx, dxPx)
+    } else {
+      obj.material.rotation = 0
+    }
     const arc = Math.sin(Math.PI * travel) * 0.28
     obj.position.set(
       from[0] + dx * travel,

@@ -178,8 +178,9 @@ function ItemCard({
     el.style.setProperty('--tilt-y', `${dx * 20}deg`)
     el.style.setProperty('--pan-x', `${dx * 10}px`)
     el.style.setProperty('--pan-y', `${dy * 8}px`)
-    if (grade !== 'regular') {
-      el.style.setProperty('--stock', stockBackground(grade, dx * 2))
+    const tierId = itemTier(item.id).tier
+    if (grade !== 'regular' || tierId === 'epic') {
+      el.style.setProperty('--stock', stockBackground(grade, dx * 2, tierId))
     }
   }
 
@@ -200,12 +201,13 @@ function ItemCard({
     const { x, y } = m
     const start = performance.now()
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+    const tierId = itemTier(item.id).tier
     function step(now: number) {
       const t = reduced ? 1 : Math.min(1, (now - start) / 480)
       const w = (1 - t) ** 3
       paintTilt(x * w, y * w)
       if (t < 1) m.frame = requestAnimationFrame(step)
-      else if (btnRef.current) btnRef.current.style.setProperty('--stock', stockBackground(grade))
+      else if (btnRef.current) btnRef.current.style.setProperty('--stock', stockBackground(grade, 0, tierId))
     }
     m.frame = requestAnimationFrame(step)
   }
@@ -217,7 +219,8 @@ function ItemCard({
         ref={btnRef}
         className={`collectible item-card${fresh ? ' fresh-card' : ''}`}
         data-grade={grade}
-        style={{ '--element': tier.color, '--stock': stockBackground(grade) } as CSSProperties}
+        data-tier={tier.tier}
+        style={{ '--element': tier.color, '--stock': stockBackground(grade, 0, tier.tier) } as CSSProperties}
         aria-pressed={equipped}
         onPointerEnter={() => {
           setHovered(true)

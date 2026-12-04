@@ -90,10 +90,10 @@ export function MerchantExchange({ mode, cards, heroes, gearStock, active, block
     })}</div></section>
 }
 
-export function AuctionHouse({ listings, heroes, inventory, packs, active, balance, blocked, trade, inShop = false }: {
-  listings: Listing[]; heroes: PracticeTable['heroes']; inventory: Record<string, number>; packs: number; active?: string; balance: number; blocked: boolean; trade: Trade; inShop?: boolean
+export function AuctionHouse({ listings, heroes, inventory, packs, active, balance, blocked, trade, onView }: {
+  listings: Listing[]; heroes: PracticeTable['heroes']; inventory: Record<string, number>; packs: number; active?: string; balance: number; blocked: boolean; trade: Trade; onView: (view: 'browse' | 'sell' | 'own' | 'inspect') => void
 }) {
-  const [view, setView] = useState<'browse' | 'sell' | 'own'>(inShop ? 'sell' : 'browse')
+  const [view, setView] = useState<'browse' | 'sell' | 'own'>('browse')
   const [filter,setFilter] = useState('all')
   const [selection,setSelection] = useState('')
   const [target, setTarget] = useState('')
@@ -107,10 +107,9 @@ export function AuctionHouse({ listings, heroes, inventory, packs, active, balan
   const selected = visible.find(item => item.id === selection) ?? visible[0]
   const sections = [['browse', 'Osta'], ['sell', 'Myy varastosta'], ['own', 'Omat ilmoitukset']] as const
   return <section className="player-panel auction-house">
-    {!inShop && <h2>Huutokauppa</h2>}
     <nav className="auction-nav" aria-label="Huutokaupan osiot">
-      {sections.filter(([id]) => !inShop || id !== 'browse').map(([id, label]) =>
-        <button type="button" key={id} className="player-button" aria-pressed={view === id} onClick={() => setView(id)}>{label}</button>)}
+      {sections.map(([id, label]) =>
+        <button type="button" key={id} className="player-button" aria-pressed={view === id} onClick={() => { setView(id); onView(id) }}>{label}</button>)}
     </nav>
     {view !== 'sell' && <nav className="auction-filters" aria-label="Tuoteryhmä">{[['all','Kaikki'],['card','Hahmokortit'],['pack','Pakat']].map(([id,name]) =>
       <button key={id} aria-pressed={filter === id} onClick={() => setFilter(id)}>{name}</button>)}</nav>}
@@ -129,9 +128,9 @@ export function AuctionHouse({ listings, heroes, inventory, packs, active, balan
         {listingTerms.map((item) => <option value={item.days} key={item.days}>{item.days} päivää · {gold(item.feeCents / 100)}</option>)}
       </select></label>
       <p>Listausmaksu {gold(term.feeCents / 100)}. Myydystä tuotteesta peritään {marketTaxPercent} % vero.</p>
-      <button className="player-button" disabled={blocked || !target || balance * 100 < term.feeCents}>{inShop ? 'Listaa huutokauppaan' : 'Laita myyntiin'}</button>
+      <button className="player-button" disabled={blocked || !target || balance * 100 < term.feeCents}>Laita myyntiin</button>
     </form> : visible.length ? <div className="auction-terminal"><div className="auction-tiles">{visible.map(listing =>
-      <button key={listing.id} aria-pressed={selected.id === listing.id} onClick={() => setSelection(listing.id)}>
+      <button key={listing.id} aria-pressed={selected.id === listing.id} onClick={() => { setSelection(listing.id); onView('inspect') }}>
         {listing.card?.draft ? <img src={assembleCard(listing.card.draft,listing.card.condition).art.portrait} alt="" /> : listing.card ? '✦' : <PackArt id={listing.packId}/>}
         <strong>{listing.card?.name ?? packName(listing.packId)}</strong><small>{gold(listing.currentPriceCents/100)}</small>
       </button>)}</div><ul className="auction-list auction-inspector">

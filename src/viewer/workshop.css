@@ -687,7 +687,7 @@
 .hero-face.worn-3d-face { border-radius: 0; }
 .hero-face.worn-3d-face, .hero-face.torn-hero-face { box-shadow: none; }
 .hero-face.torn-hero-face { border-radius: 0; }
-.mini-hero-full-btn.is-broken:not(.active-hero-mini) { box-shadow: none; }
+.mini-hero-full-btn.is-broken { box-shadow: 0 4px 10px #06030db8; }
 .hero-face[data-grade='legendary'] {
   box-shadow: 0 0 18px rgba(246, 198, 86, 0.42), inset 0 0 12px rgba(255, 224, 130, 0.25);
 }

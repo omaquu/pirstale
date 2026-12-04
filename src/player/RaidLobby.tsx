@@ -53,8 +53,10 @@ export function Arena({ round, nextBoss, connected, extension }: {
   </section>
 }
 
-export function PlayerInventory({ table, save, openWorkshop }: {
-  table?: PracticeTable; save: Save; openWorkshop: () => void
+type VaultSection = 'heroes' | 'gear' | 'packs'
+
+export function PlayerInventory({ table, save, section, onSection, openWorkshop }: {
+  table?: PracticeTable; save: Save; section: VaultSection; onSection: (section: VaultSection) => void; openWorkshop: () => void
 }) {
   const heroes = table?.heroes ?? []
   const countGear = (id: string) => (table?.browserCardsImported ? 0 : save.copies[id] ?? 0) + (table?.gearStock?.[id] ?? 0)
@@ -67,7 +69,12 @@ export function PlayerInventory({ table, save, openWorkshop }: {
 
   return <section className="player-panel inventory-vault" aria-label="Oma varasto">
     <header className="vault-header"><h2>Oma varasto</h2><button type="button" className="player-button" onClick={openWorkshop}>Avaa Korttipaja</button></header>
-    <section aria-label="Hahmokortit">
+    <nav className="game-subnav" aria-label="Varaston osastot">
+      <button type="button" aria-pressed={section === 'heroes'} onClick={() => onSection('heroes')}>Hahmokortit</button>
+      <button type="button" aria-pressed={section === 'gear'} onClick={() => onSection('gear')}>Aseet ja varusteet</button>
+      <button type="button" aria-pressed={section === 'packs'} onClick={() => onSection('packs')}>Pakat</button>
+    </nav>
+    <section hidden={section !== 'heroes'} aria-label="Hahmokortit">
       <h3>Hahmokortit <span>{heroes.length}</span></h3>
       <CardRail className="vault-grid vault-heroes" label="hahmokortit">{heroes.map(({ hero, draft, condition }) => {
         const card = assembleCard(draft, condition)
@@ -77,7 +84,7 @@ export function PlayerInventory({ table, save, openWorkshop }: {
       })}</CardRail>
       {!heroes.length && <p>{table ? 'Varastossa ei ole hahmokortteja.' : 'Hahmokortteja ladataan.'}</p>}
     </section>
-    <section aria-label="Aseet ja varusteet">
+    <section hidden={section !== 'gear'} aria-label="Aseet ja varusteet">
       <h3>Aseet ja varusteet <span>{gear.length}</span></h3>
       <CardRail className="vault-grid" label="varusteet">{gear.map((item) => {
         const tier = itemTier(item.id)
@@ -90,7 +97,7 @@ export function PlayerInventory({ table, save, openWorkshop }: {
       })}</CardRail>
       {!gear.length && <p>Varastossa ei ole vapaita varusteita.</p>}
     </section>
-    <section aria-label="Avaamattomat pakat">
+    <section hidden={section !== 'packs'} aria-label="Avaamattomat pakat">
       <h3>Avaamattomat pakat <span>{sealed.reduce((total, pack) => total + pack.count, genericPacks)}</span></h3>
       <CardRail className="vault-grid" label="pakat">{sealed.map((pack) => <article className="vault-entry" key={pack.id}>
         <img src={`${base}cards/market/${pack.id}.webp`} alt="" loading="lazy" />

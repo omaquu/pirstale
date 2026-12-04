@@ -61,6 +61,8 @@ export default function PlayerHub() {
   const [connected, setConnected] = useState(false)
   const round = table?.round
   const [arenaTab, setArenaTab] = useState<'arena' | 'hero'>('arena')
+  const [auctionShot, setAuctionShot] = useState<'browse' | 'sell' | 'own' | 'inspect'>('browse')
+  const [vaultShot, setVaultShot] = useState<'heroes' | 'gear' | 'packs'>('heroes')
   const [rouletteNumber,setRouletteNumber] = useState<number>()
   const [station, setStation] = useState<'machine' | 'roulette' | null>(null)
   const [tab, setTab] = useState(activeTab)
@@ -74,7 +76,7 @@ export default function PlayerHub() {
   useEffect(() => subscribeTwitchAuth(() => setReady(true)), [])
   useEffect(() => subscribeTable(setTable, setConnected), [])
   useEffect(() => {
-    const changed = () => { setTab(activeTab()); setStation(null); setMessage('') }
+    const changed = () => { setTab(activeTab()); setStation(null); setAuctionShot('browse'); setVaultShot('heroes'); setMessage('') }
     window.addEventListener('hashchange', changed)
     return () => window.removeEventListener('hashchange', changed)
   }, [])
@@ -182,12 +184,12 @@ export default function PlayerHub() {
         </div>
       </div>
       {tab !== 'battle' && <div className="lobby-room" key={tab}>
-        {(tab === 'inventory' || tab === 'market' || tab === 'slots') && <div className="hall-panorama" style={{ backgroundImage: `url('${basePath}cards/market/hall-${tab}.webp')` }}><RoomStage room={tab} select={setStation} number={rouletteNumber}/>
+        {(tab === 'inventory' || tab === 'market' || tab === 'slots') && <div className="hall-panorama" style={{ backgroundImage: `url('${basePath}cards/market/hall-${tab}.webp')` }}><RoomStage room={tab} shot={tab === 'market' ? auctionShot : tab === 'inventory' ? vaultShot : station ?? 'hall'} select={setStation} number={rouletteNumber}/>
           <div className="hall-plaque"><h2>{tabs[tab][0]}</h2></div></div>}
-        {tab === 'inventory' && <PlayerInventory table={state} save={save} openWorkshop={() => goTo('battle')} />}
+        {tab === 'inventory' && <PlayerInventory table={state} save={save} section={vaultShot} onSection={setVaultShot} openWorkshop={() => goTo('battle')} />}
         {tab === 'shop' && <MerchantRoom stock={state?.shopStock} balance={balance} blocked={blocked} trade={trade} inventory={inventory} packs={state?.packs ?? 0}
-          cards={state?.merchantCards ?? []} gearStock={state?.gearStock ?? {}} heroes={state?.heroes} active={state?.ownDraft?.hero?.id} compact={extension} />}
-        {tab === 'market' && <AuctionHouse listings={state?.marketListings ?? []} heroes={state?.heroes} inventory={inventory} packs={state?.packs ?? 0}
+          cards={state?.merchantCards ?? []} gearStock={state?.gearStock ?? {}} heroes={state?.heroes} active={state?.ownDraft?.hero?.id} />}
+        {tab === 'market' && <AuctionHouse onView={setAuctionShot} listings={state?.marketListings ?? []} heroes={state?.heroes} inventory={inventory} packs={state?.packs ?? 0}
           active={state?.ownDraft?.hero?.id} balance={balance} blocked={blocked} trade={trade} />}
         {tab === 'slots' && <nav className="game-subnav casino-select" aria-label="Pelipöydät">
           <button aria-pressed={station === 'machine'} onClick={() => setStation('machine')}>Hedelmäpeli</button>

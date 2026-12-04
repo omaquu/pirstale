@@ -48,17 +48,6 @@
 .account-menu small { width:100%; text-align:center; }
 .arena-sigil:not([hidden]) { display:grid; place-items:center; height:clamp(220px,32vw,460px); font:normal clamp(4rem,8vw,8rem) Georgia; color:#e7cc975c; background:radial-gradient(ellipse at center,#5636594a,#19122099 76%); }
 .battle-column > .hero-3d-box { height:clamp(340px,44vw,620px); width:100%; }
-.card-rail { position:relative; min-width:0; }
-.card-rail .rail-track { display:flex; align-items:flex-start; flex-wrap:nowrap; gap:8px; overflow-x:auto; scroll-snap-type:x mandatory; scrollbar-width:thin; scrollbar-color:#835f68 transparent; overscroll-behavior-x:contain; padding:7px 3px; }
-.card-rail .rail-track > * { scroll-snap-align:start; min-width:0; flex:0 0 clamp(114px,12vw,165px); }
-.workshop .card-rail .rail-track > * { flex-basis:clamp(108px,10vw,148px); }
-.card-rail .rail-edge,.workshop :is(.active-card-carousel,.pack-carousel) .carousel-arrow { min-width:30px; border:0; border-radius:0; box-shadow:none; background:linear-gradient(90deg,#2c1a350b,#38273d65); color:#e4b974; font:normal 2.25rem/1 Georgia; cursor:pointer; padding:4px; transition:color .18s,text-shadow .18s; }
-.rail-edge { position:absolute; z-index:2; height:56%; top:21%; }
-.rail-edge.left { left:0; } .rail-edge.right { right:0; }
-.card-rail .rail-edge:is(:hover,:focus-visible),.workshop .carousel-arrow:is(:hover,:focus-visible) { color:#fff2b7; text-shadow:0 0 6px #ffcb8e,0 0 15px #ff9933; }
-.workshop .active-card-carousel,.workshop .pack-carousel { width:100%; max-width:none; grid-template-columns:32px minmax(0,1fr) 32px; justify-items:center; }
-.workshop :is(.active-card-carousel,.pack-carousel) .carousel-arrow { align-self:stretch; width:100%; }
-.workshop .pack-carousel-cover { max-width:145px; }
 .repair-panel { max-width:100%; min-width:0; box-sizing:border-box; overflow-wrap:anywhere; }
 .repair-panel .repair-gold-actions { grid-template-columns:repeat(auto-fit,minmax(min(135px,100%),1fr)); }
 .repair-panel .repair-controls,.repair-panel .repair-head { flex-wrap:wrap; }
@@ -66,10 +55,6 @@
 .bonus-gear { display:flex; gap:12px; justify-content:center; }
 .bonus-gear figure { margin:5px 0; padding:4px; color:#f6d69d; text-align:center; }
 .bonus-gear img { height:62px; max-width:100%; object-fit:contain; }
-@media (prefers-reduced-motion:no-preference) {
- .active-card-carousel .card-stage,.pack-carousel-cover img { animation:card-arrival .27s ease-out; }
- @keyframes card-arrival { from { opacity:.35; translate:var(--card-entry,18px) 0 } to { opacity:1; translate:0 0 } }
-}
 @media (prefers-reduced-motion:reduce) { .merchant-room .shelf-offer img { transform:none; } }
 @media(max-width:600px) {
  .auction-terminal { grid-template-columns:minmax(0,1fr); }
@@ -77,3 +62,8 @@
  .auction-inspector .auction-actions { grid-column:1 / -1; }
  .merchant-room .merchant-book { max-height:none; }
 }
+
+.merchant-stage[data-room-ready='true'] :is(.merchant-counter, .merchant-actor, .merchant-stage-glow) { display:none; }
+.merchant-stage .room-stage { z-index: 0; }
+.hall-panorama:has(.room-stage-inventory, .room-stage-market, .room-stage-slots) { height:clamp(240px,36vw,470px); }
+.inventory-vault section[hidden] { display:none; }

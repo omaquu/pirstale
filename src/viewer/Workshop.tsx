@@ -809,7 +809,12 @@ export default function Workshop({ embedded = false, onSave }: { embedded?: bool
       <div className="workshop-scroll">
         <section className="hero-column" aria-label="Oma hahmokortti, 3D-esikatselu ja harjoitusvastustaja">
           <div className="hero-showcase">
-            <div className="active-card-carousel">
+            <div className="active-card-carousel" onKeyDown={(event) => {
+              if (canBrowseHero && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+                event.preventDefault()
+                browseHero(event.key === 'ArrowLeft' ? -1 : 1)
+              }
+            }}>
               <button type="button" className="carousel-arrow" aria-label="Edellinen kortti" onClick={() => browseHero(-1)} disabled={!canBrowseHero}>‹</button>
               <HeroCard key={heroInfo.id} card={card} deltas={cardDeltas} attached={attachedCards} slotCards={slotCards} fusion={fusion} target={hero} />
               <button type="button" className="carousel-arrow" aria-label="Seuraava kortti" onClick={() => browseHero(1)} disabled={!canBrowseHero}>›</button>
@@ -897,7 +902,12 @@ export default function Workshop({ embedded = false, onSave }: { embedded?: bool
         <section className="collection-column" aria-label="Kokoelma">
           <section className="workshop-packs" aria-labelledby="workshop-packs-title">
             <h2 id="workshop-packs-title">Korttipakat</h2>
-            <div className="pack-carousel">
+            <div className="pack-carousel" onKeyDown={(event) => {
+              if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+                event.preventDefault()
+                browsePack(event.key === 'ArrowLeft' ? -1 : 1)
+              }
+            }}>
               <button type="button" className="carousel-arrow" aria-label="Edellinen pakka" onClick={() => browsePack(-1)}>‹</button>
               <button type="button" key={selectedPack.id} className="pack-carousel-cover" aria-label={`Avaa ${selectedPack.name}`}
                 disabled={busy || !connected || !selectedPack.canOpen} onClick={() => setPackModal({ id: selectedPack.id, name: selectedPack.name })}>
@@ -923,7 +933,7 @@ export default function Workshop({ embedded = false, onSave }: { embedded?: bool
                 const rowCond = isActive ? (condition ?? row.condition) : row.condition
                 const rowCard = assembleCard(rowDraft, rowCond)
                 const favorite = favoriteHeroes.some((entry) => entry.id === row.hero.id)
-                return <div key={row.hero.id} className="hero-favorite-entry">
+                return <div key={row.hero.id} className="hero-favorite-entry" data-current={isActive || undefined}>
                   <MiniHeroCard
                     card={rowCard}
                     active={isActive}

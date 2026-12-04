@@ -497,7 +497,7 @@ export function MiniHeroCard({
         onClick={onSelect}
       >
         <div className="mini-hero-full-face">
-          {isBroken && card.condition.repairingRounds === 0 ? <TornHeroFace card={card} wear={scratchWear} wearSeed={wearSeed} /> : <>
+          {isBroken && card.condition.repairingRounds === 0 ? <TornHeroFace compact card={card} wear={scratchWear} wearSeed={wearSeed} /> : <>
           <div className="art-aperture" style={placement(imageWindow)}>
             <img className="printed-background" src={`${artPath}/bg-${card.background}.png`} alt="" style={placement(landscapeWindow, imageWindow)} />
             <img className="printed-layer body-layer" alt="" draggable={false} src={card.art.portrait} style={placement(portraitRectFor(card.name), imageWindow)} />

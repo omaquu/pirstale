@@ -876,12 +876,7 @@ export default function Workshop() {
           <div className="pack-section">
             <div className={`pack-stack${opening ? ' pack-opening' : ''}`} aria-hidden="true">
               <div className="foil-pack">
-                <img src={`${artPath}/portrait-photo.webp`} alt="" />
-                <span>
-                  NYX
-                  <br />
-                  RAID
-                </span>
+                <img src={`${import.meta.env.BASE_URL}cards/market/equipment.webp`} alt="" />
               </div>
             </div>
             <div>
@@ -895,8 +890,7 @@ export default function Workshop() {
           {loot.length > 0 && <p className="loot-result">{loot.map(({ label }) => label).join(' · ')}</p>}
           <section className="hero-booster">
             <div className="character-wrapper" aria-hidden="true">
-              <img src={artPath + '/' + selectedPack.portrait} alt="" />
-              <span>{selectedPack.name}</span>
+              <img src={`${import.meta.env.BASE_URL}cards/market/${selectedPack.id}.webp`} alt="" />
             </div>
             <div>
               <h2>Hahmopakka</h2>

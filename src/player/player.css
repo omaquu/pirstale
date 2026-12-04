@@ -71,6 +71,42 @@
 .slot-reels span { display: grid; place-items: center; width: clamp(42px, 16vw, 86px); aspect-ratio: 1; background: #140c1c; border: 1px solid #ac7957; border-radius: 8px; font-size: clamp(1.1rem, 5vw, 2.6rem); }
 .slot-payouts { max-width: 24rem; margin: 14px auto; padding: 0; list-style: none; }
 .slot-payouts li { display: flex; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--border); padding: 5px 8px; }
+
+.merchant-shop, .auction-house, .casino-scene { max-width: 920px; margin-inline: auto; }
+.merchant-scene { min-height: 220px; display: flex; align-items: end; padding: 24px; border: 1px solid #a87c47; border-radius: 12px; background: linear-gradient(90deg, #180e23ef, #180e2340 68%), var(--merchant-art) center 36% / cover, #302038; }
+.merchant-scene h2 { font: 700 clamp(1.35rem, 3vw, 2.45rem) Georgia, serif; color: #ffe2a3; }
+.merchant-scene p { max-width: 29ch; color: #ffe9c9; }
+.merchant-shelf { display: grid; grid-template-columns: repeat(auto-fit, minmax(138px, 1fr)); gap: 12px; margin-top: 16px; }
+.shelf-offer { display: grid; justify-items: center; gap: 6px; padding: 12px 5px; background: linear-gradient(#2c193b, #1a1225 90%, #794f34 90%, #513020); border: 1px solid #654760; border-radius: 9px; text-align: center; }
+.shelf-offer h3 { margin: 0; font-size: 1rem; }
+.shelf-offer > span, .auction-details > span { color: #dac5e5; font-size: .85rem; }
+.market-foil-pack { display: block; width: min(112px, 100%); aspect-ratio: 266/390; object-fit: contain; filter: drop-shadow(0 6px 6px #080410); }
+.auction-nav { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 14px; }
+.auction-nav button[aria-pressed='true'] { background: #714a38; border-color: #dda55e; }
+.auction-form { display: grid; grid-template-columns: repeat(auto-fit,minmax(150px,1fr)); align-items: end; gap: 12px; }
+.auction-form label { display: grid; gap: 4px; }
+.auction-list { padding: 0; list-style: none; }
+.auction-list li { display: grid; grid-template-columns: 58px minmax(0,1fr) auto; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--border); }
+.auction-card-icon { font-size: 1.65rem; text-align: center; }
+.auction-details, .auction-actions { display: grid; gap: 4px; }
+.auction-actions { max-width: 120px; }
+.auction-actions small { color: #d3b798; }
+.casino-scene { display: grid; justify-items: center; gap: 12px; background: radial-gradient(ellipse at 50% 40%, #4b2455, #150d24 72%); }
+.slot-cabinet { position: relative; width: min(81%, 320px); aspect-ratio: 2/3; margin: 10px 24px; background: var(--cabinet-art) center / 100% 100% no-repeat; filter: drop-shadow(0 12px 16px #0e0618); }
+.machine-reels { position: absolute; top: 37%; left: 12%; right: 12%; height: 18%; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 4px; padding: 5px; background: #170d26; }
+.machine-reel { display: grid; place-items: center; position: relative; height: 100%; overflow: hidden; border-radius: 4px; background: linear-gradient(#b79165,#f3d9ad 35%,#f9ddaf 70%,#bc9064); }
+.machine-reel span { display: grid; place-items: center; height: clamp(31px,7vw,72px); font-size: clamp(1.55rem,4vw,2.5rem); }
+.reel-belt { position: absolute; inset: 0 0 auto; animation: reel-travel var(--reel-speed) linear infinite; }
+@keyframes reel-travel { from { transform: translateY(-70%); } to { transform: translateY(0); } }
+.machine-lever { position: absolute; right: -24px; top: 42%; width: 31px; height: 85px; border: 0; background: transparent; cursor: pointer; transform-origin: 50% 90%; }
+.machine-lever span { position: absolute; inset: 12px 11px 6px; border-radius: 7px; background: linear-gradient(90deg,#84582f,#ffd095,#9b652e); }
+.machine-lever span::before { content: ''; position: absolute; width: 24px; height: 24px; top: -12px; left: -8px; border-radius: 50%; background: radial-gradient(circle at 30% 26%,#ffaab4,#d42c59 50%,#701532); box-shadow: 0 2px 5px #160919; }
+.machine-lever:disabled { cursor: default; }
+.slot-cabinet[data-spinning='true'] .machine-lever { animation: lever-pull 490ms ease-out both; }
+@keyframes lever-pull { 0%,100% { transform: rotate(0); } 38% { transform: rotate(35deg) scaleY(.55); } }
+.machine-price { position: absolute; bottom: 11%; left: 50%; width: max-content; max-width: 90%; transform: translateX(-50%); padding: 4px 10px; border-radius: 6px; color: #ffe5ad; background: #1a1025de; text-align: center; }
+.machine-prizes { max-width: 100%; text-align: center; }
+@media (prefers-reduced-motion: reduce) { .reel-belt, .slot-cabinet[data-spinning='true'] .machine-lever { animation: none; } }
 .player-hub[data-extension] { padding: 8px; background: #1b1225; }
 .player-hub[data-extension] .player-battle-layout { display: block; }
 @media (max-width: 740px) {

@@ -3,12 +3,13 @@ const receiptKey = (key, action) => `economy:receipt:${key}:${action}`
 
 export function createEconomyLedger(read, write) {
   return {
-    listPackListings() {
-      return [...read()]
+    listPackListings(owner, now = Date.now()) {
+      const listings = [...read()]
         .filter(([id]) => id.startsWith(listingPrefix))
         .map(([, listing]) => listing)
         .sort((a, b) => b.createdAt - a.createdAt)
-        .slice(0, 100)
+      return [...listings.filter((item) => item.seller === owner),
+        ...listings.filter((item) => item.seller !== owner && (!item.expiresAt || item.expiresAt > now)).slice(0, 100)]
     },
     getPackListing(id) {
       return read().get(listingPrefix + id)

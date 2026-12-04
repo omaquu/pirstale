@@ -73,7 +73,9 @@ async function verifyTwitchJwt(
   }
 }
 
-type PackListing = { id: string; seller: string; packId: string; priceCents: number; createdAt: number }
+type PackListing = { id: string; seller: string; packId: string; priceCents: number; createdAt: number; expiresAt?: number; discount?: number; escrow?: unknown }
+type StoredPackListing = Omit<PackListing, 'expiresAt' | 'discount' | 'escrow'> & { details: string }
+const decodeListing = ({ details, ...listing }: StoredPackListing): PackListing => ({ ...listing, ...JSON.parse(details) })
 type EconomyWrite = {
   profiles: [string, unknown][]
   listingToAdd?: PackListing
@@ -87,14 +89,17 @@ function createD1Storage(db: D1Database) {
       'INSERT INTO profiles (id, data, updated_at) VALUES (?1, ?2, ?3) ON CONFLICT(id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at',
     )
     .bind(key, JSON.stringify(value), Date.now())
-  const listingSelect = 'SELECT id, seller, pack_id AS packId, price_cents AS priceCents, created_at AS createdAt FROM pack_listings'
+  const listingSelect = 'SELECT id, seller, pack_id AS packId, price_cents AS priceCents, created_at AS createdAt, details FROM pack_listings'
   return {
-    async listPackListings() {
-      const rows = await db.prepare(`${listingSelect} ORDER BY created_at DESC LIMIT 100`).all<PackListing>()
-      return rows.results
+    async listPackListings(owner: string | null, now: number) {
+      const live = db.prepare(`${listingSelect} WHERE seller != ?1 AND (json_extract(details, '$.expiresAt') IS NULL OR json_extract(details, '$.expiresAt') > ?2) ORDER BY created_at DESC LIMIT 100`).bind(owner ?? '', now)
+      const results = owner ? await db.batch<StoredPackListing>([db.prepare(`${listingSelect} WHERE seller = ?1 ORDER BY created_at DESC`).bind(owner), live])
+        : [await live.all<StoredPackListing>()]
+      return results.flatMap(({ results: rows }) => rows.map(decodeListing))
     },
-    getPackListing(id: string) {
-      return db.prepare(`${listingSelect} WHERE id = ?1`).bind(id).first<PackListing>()
+    async getPackListing(id: string) {
+      const row = await db.prepare(`${listingSelect} WHERE id = ?1`).bind(id).first<StoredPackListing>()
+      return row ? decodeListing(row) : null
     },
     async getEconomyReceipt(key: string, action: string) {
       const row = await db.prepare('SELECT result FROM economy_receipts WHERE profile_id = ?1 AND action_id = ?2')
@@ -108,9 +113,9 @@ function createD1Storage(db: D1Database) {
         ...profiles.map(([key, value]) => writeProfile(key, value)),
       ]
       if (listingToAdd) {
-        const { id, seller, packId, priceCents, createdAt } = listingToAdd
-        writes.push(db.prepare('INSERT INTO pack_listings (id, seller, pack_id, price_cents, created_at) VALUES (?1, ?2, ?3, ?4, ?5)')
-          .bind(id, seller, packId, priceCents, createdAt))
+        const { id, seller, packId, priceCents, createdAt, expiresAt, discount, escrow } = listingToAdd
+        writes.push(db.prepare('INSERT INTO pack_listings (id, seller, pack_id, price_cents, created_at, details) VALUES (?1, ?2, ?3, ?4, ?5, ?6) ON CONFLICT(id) DO UPDATE SET details = excluded.details')
+          .bind(id, seller, packId, priceCents, createdAt, JSON.stringify({ expiresAt, discount, escrow })))
       }
       if (listingToRemove) writes.push(db.prepare('DELETE FROM pack_listings WHERE id = ?1').bind(listingToRemove))
       await db.batch(writes)

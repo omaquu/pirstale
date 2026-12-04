@@ -6,7 +6,8 @@ import { loadCollection, persist } from '../viewer/playerProfile'
 import { BattleLog } from './BattleLog'
 import { Arena, PlayerInventory } from './RaidLobby'
 import { initialSlotSymbols, type SlotResult, type SlotSymbol } from './slotMachine.mjs'
-import { AuctionHouse, CasinoMachine, MerchantShop, gold, packName, type Listing, type MarketAction as Action, type ShopStock } from './MarketScenes'
+import { AuctionHouse, CasinoMachine, gold, packName, type Listing, type MarketAction as Action, type ShopStock } from './MarketScenes'
+import MerchantRoom from './MerchantRoom'
 import './player.css'
 
 type Tab = 'battle' | 'inventory' | 'market' | 'shop' | 'slots'
@@ -54,6 +55,7 @@ export default function PlayerHub() {
   const [connected, setConnected] = useState(false)
   const round = table?.round
   const [tab, setTab] = useState(activeTab)
+  const trading = tab === 'market' || tab === 'shop'
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   const [retry, setRetry] = useState<(Action & { action: string }) | null>(null)
@@ -70,11 +72,11 @@ export default function PlayerHub() {
 
   const refresh = useCallback(async (signal?: AbortSignal) => {
     if (!ready) return
-    const response = await workshopFetch(`?profile=${save.profile}${tab === 'market' ? '&market=1' : ''}`, { signal })
+    const response = await workshopFetch(`?profile=${save.profile}${trading ? '&market=1' : ''}`, { signal })
     if (!response.ok) throw new Error(String(response.status))
     const data: PlayerState = await response.json()
     if (!signal?.aborted) setState(data)
-  }, [ready, save.profile, tab])
+  }, [ready, save.profile, trading])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -116,13 +118,13 @@ export default function PlayerHub() {
         setMessage(resultText(next.economyResult))
         if (action.kind === 'spin') setSpin(next.economyResult)
       }
-      if (tab === 'market') void refresh().catch(() => {})
+      if (trading) void refresh().catch(() => {})
     } catch (error) {
       const status = Number((error as Error).message)
       if (status >= 400 && status < 500) {
         setRetry(null)
         setMessage(status === 409 ? 'Tarkista saldo, varasto tai ilmoituksen tila.' : 'Toimintoa ei voitu tehdä.')
-        if (tab === 'market') void refresh().catch(() => {})
+        if (trading) void refresh().catch(() => {})
       } else {
         setRetry(request)
         setMessage('Vastaus katkesi. Tarkista saman tapahtuman tulos uudelleen.')
@@ -166,7 +168,8 @@ export default function PlayerHub() {
       </div>
       {tab !== 'battle' && <div className="lobby-room" key={tab}>
         {tab === 'inventory' && <PlayerInventory table={state} save={save} openWorkshop={() => goTo('battle')} />}
-        {tab === 'shop' && <MerchantShop stock={state?.shopStock} balance={balance} blocked={blocked} trade={trade} inventory={inventory} packs={state?.packs ?? 0} />}
+        {tab === 'shop' && <MerchantRoom stock={state?.shopStock} balance={balance} blocked={blocked} trade={trade} inventory={inventory} packs={state?.packs ?? 0}
+          listings={state?.marketListings ?? []} heroes={state?.heroes} active={state?.ownDraft?.hero?.id} compact={extension} />}
         {tab === 'market' && <AuctionHouse listings={state?.marketListings ?? []} heroes={state?.heroes} inventory={inventory} packs={state?.packs ?? 0}
           active={state?.ownDraft?.hero?.id} balance={balance} blocked={blocked} trade={trade} />}
         {tab === 'slots' && <CasinoMachine reels={reels} spinning={spinning} balance={balance} blocked={blocked} trade={trade} />}

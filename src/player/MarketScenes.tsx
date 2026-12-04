@@ -34,9 +34,6 @@ export function MerchantShop({ stock, balance, blocked, trade, inventory, packs 
   stock?: ShopStock; balance: number; blocked: boolean; trade: Trade; inventory: Record<string, number>; packs: number
 }) {
   return <section className="merchant-shop player-panel">
-    <header className="merchant-scene" style={{ '--merchant-art': `url('${art}merchant.webp')` } as CSSProperties}>
-      <div><h2>Sirpaleiden kauppias</h2><p>”Tervetuloa tiskille. Päivän pakat ovat tässä.”</p></div>
-    </header>
     {stock && <p className="shelf-reset">Valikoima vaihtuu {new Date(stock.resetsAt).toLocaleString('fi-FI', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Helsinki' })} Suomen aikaa.</p>}
     <div className="merchant-shelf">
       {stock?.offers.map((offer) => {
@@ -54,10 +51,10 @@ export function MerchantShop({ stock, balance, blocked, trade, inventory, packs 
   </section>
 }
 
-export function AuctionHouse({ listings, heroes, inventory, packs, active, balance, blocked, trade }: {
-  listings: Listing[]; heroes: PracticeTable['heroes']; inventory: Record<string, number>; packs: number; active?: string; balance: number; blocked: boolean; trade: Trade
+export function AuctionHouse({ listings, heroes, inventory, packs, active, balance, blocked, trade, inShop = false }: {
+  listings: Listing[]; heroes: PracticeTable['heroes']; inventory: Record<string, number>; packs: number; active?: string; balance: number; blocked: boolean; trade: Trade; inShop?: boolean
 }) {
-  const [view, setView] = useState<'browse' | 'sell' | 'own'>('browse')
+  const [view, setView] = useState<'browse' | 'sell' | 'own'>(inShop ? 'sell' : 'browse')
   const [target, setTarget] = useState('')
   const [price, setPrice] = useState('2')
   const [durationDays, setDuration] = useState(7)
@@ -66,10 +63,11 @@ export function AuctionHouse({ listings, heroes, inventory, packs, active, balan
   const choices = [equipmentPack, ...heroPacks].filter((pack) => (pack.id === equipmentPack.id ? packs : inventory[pack.id] ?? 0) > 0)
   const cards = (heroes ?? []).filter(({ hero, condition }) => !['starter', 'lilith', active].includes(hero.id) && !condition?.repairingRounds)
   const visible = listings.filter((listing) => view === 'own' ? listing.own : !listing.own)
+  const sections = [['browse', 'Osta'], ['sell', 'Myy varastosta'], ['own', 'Omat ilmoitukset']] as const
   return <section className="player-panel auction-house">
-    <h2>Huutokauppa</h2>
+    {!inShop && <h2>Huutokauppa</h2>}
     <nav className="auction-nav" aria-label="Huutokaupan osiot">
-      {([['browse', 'Osta'], ['sell', 'Myy varastosta'], ['own', 'Omat ilmoitukset']] as const).map(([id, label]) =>
+      {sections.filter(([id]) => !inShop || id !== 'browse').map(([id, label]) =>
         <button type="button" key={id} className="player-button" aria-pressed={view === id} onClick={() => setView(id)}>{label}</button>)}
     </nav>
     {view === 'sell' ? <form className="auction-form" onSubmit={(event) => {
@@ -87,7 +85,7 @@ export function AuctionHouse({ listings, heroes, inventory, packs, active, balan
         {listingTerms.map((item) => <option value={item.days} key={item.days}>{item.days} päivää · {gold(item.feeCents / 100)}</option>)}
       </select></label>
       <p>Listausmaksu {gold(term.feeCents / 100)}. Myydystä tuotteesta peritään {marketTaxPercent} % vero.</p>
-      <button className="player-button" disabled={blocked || !target || balance * 100 < term.feeCents}>Laita myyntiin</button>
+      <button className="player-button" disabled={blocked || !target || balance * 100 < term.feeCents}>{inShop ? 'Listaa huutokauppaan' : 'Laita myyntiin'}</button>
     </form> : visible.length ? <ul className="auction-list">
       {visible.map((listing) => {
         const expiresAt = listing.expiresAt ?? Infinity

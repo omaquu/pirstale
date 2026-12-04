@@ -281,6 +281,7 @@ export function normalizeProfile(saved) {
     active: 'starter',
     ...base,
     gold: roundGold(base.gold ?? 0),
+    unique: Array.isArray(base.unique) ? base.unique : [],
     heroPackInventory: { ...base.heroPackInventory },
     condition: baseCondition,
     heroes: baseHeroes,

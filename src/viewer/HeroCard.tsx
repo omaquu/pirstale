@@ -4,6 +4,7 @@ import { cardSlotRect, faceSize, imageWindow, landscapeWindow, paintFace, portra
 import { stockBackground } from '../cards/stock'
 import { paintWearOverlay, raggedCardClipPath, raggedCardPolygon, cardWearLevels } from '../cards/wear'
 import { paintCardBack } from '../overlay/textures'
+import { TornHeroFace } from './TornHeroFace'
 import { finishes, slotLabels, slotRequirements, slots } from '../cards/equipment.mjs'
 
 import { tiers } from '../cards/heroes.mjs'
@@ -248,16 +249,19 @@ export function HeroCard({
         </div>
       )}
 
-      <div className="hero-face-3d" data-worn={curlWear > 0.04 ? '1' : undefined} style={{ '--wear': curlWear.toFixed(3) } as CSSProperties}>
-        {curlWear > 0.04 ? (
-          <div className={`hero-face worn-3d-face${isBroken ? ' is-broken' : ''}`} data-grade={card.grade} data-worn="1">
+      <div className="hero-face-3d" data-worn={!isBroken && curlWear > 0.04 ? '1' : undefined} style={{ '--wear': curlWear.toFixed(3) } as CSSProperties}>
+        {isBroken && card.condition.repairingRounds === 0 ? (
+          <div className="hero-face torn-hero-face">
+            <TornHeroFace card={card} wear={scratchWear} wearSeed={wearSeed} deltas={deltas} showBack={showBack} />
+          </div>
+        ) : curlWear > 0.04 ? (
+          <div className="hero-face worn-3d-face" data-grade={card.grade} data-worn="1">
             <Suspense fallback={<div className="curled-3d-fallback" />}>
               <CurledCardCanvas
                 card={card}
                 deltas={deltas}
                 scratchWear={scratchWear}
                 curlWear={curlWear}
-                isBroken={isBroken}
                 wearSeed={wearSeed}
                 showBack={showBack}
                 tiltRef={motion}
@@ -308,7 +312,7 @@ export function HeroCard({
           </div>
         ) : (
         <div
-          className={`hero-face${showBack ? ' showing-back' : ''}${isBroken ? ' is-broken' : ''}`}
+          className={`hero-face${showBack ? ' showing-back' : ''}`}
           data-grade={card.grade}
           style={
             {
@@ -359,9 +363,7 @@ export function HeroCard({
               </div>
             </>
           )}
-          {isBroken && <span className="card-center-tear" aria-hidden="true" />}
           {card.grade === 'legendary' && !showBack && !isBroken && <span className="legendary-gold-sheen" aria-hidden="true" />}
-          {scratchWear > 0.04 && !showBack && <span className="wear-glint" aria-hidden="true" />}
           <div className="readable-card"><h2>{card.name}</h2><p>{finishes[card.grade].label} · {card.stats.role} · {card.element.label}</p>
             <p>{card.condition.hp}/{card.condition.maximum} HP · {card.condition.infinite ? 'Ikuinen' : `${card.condition.uses}/${card.condition.maxUses} käyttöä`}</p>
             <p>Hyökkäys {card.stats.attack}, suoja {card.stats.shield}, nopeus {card.stats.speed}, kriittinen {card.stats.critical} %, väistö {card.stats.dodge} %, parannus {card.stats.heal}.</p>
@@ -409,7 +411,7 @@ export function MiniHeroCard({
   card: Card
   active: boolean
   disabled: boolean
-  onSelect: () => void
+  onSelect?: () => void
 }) {
   const panelRef = useRef<HTMLCanvasElement>(null)
   const wearRef = useRef<HTMLCanvasElement>(null)
@@ -487,19 +489,20 @@ export function MiniHeroCard({
         data-grade={card.grade}
         disabled={disabled}
         aria-pressed={active}
-        title={`${card.name} · ${card.tierLabel}${active ? ' (Käytössä)' : ' — klikkaa valitaksesi'}`}
+        title={`${card.name} · ${card.tierLabel}${active ? ' (Käytössä)' : disabled ? '' : ' - klikkaa valitaksesi'}`}
+        aria-label={`${card.name} · ${card.tierLabel}${isBroken ? card.condition.hp === 0 ? ' · Kaatunut' : ' · Hajonnut' : ''}`}
         onPointerMove={handleMove}
         onPointerLeave={handleLeave}
         onBlur={handleLeave}
         onClick={onSelect}
       >
         <div className="mini-hero-full-face">
+          {isBroken && card.condition.repairingRounds === 0 ? <TornHeroFace card={card} wear={scratchWear} wearSeed={wearSeed} /> : <>
           <div className="art-aperture" style={placement(imageWindow)}>
             <img className="printed-background" src={`${artPath}/bg-${card.background}.png`} alt="" style={placement(landscapeWindow, imageWindow)} />
             <img className="printed-layer body-layer" alt="" draggable={false} src={card.art.portrait} style={placement(portraitRectFor(card.name), imageWindow)} />
           </div>
           <canvas className="printed-frame" ref={panelRef} width={faceSize.width} height={faceSize.height} aria-hidden="true" />
-          {isBroken && <span className="card-center-tear" aria-hidden="true" />}
           <canvas className="printed-wear" ref={wearRef} width={faceSize.width} height={faceSize.height} aria-hidden="true" />
           {card.grade === 'legendary' && !isBroken && <span className="legendary-gold-sheen" aria-hidden="true" />}
           {card.condition.repairingRounds > 0 && (
@@ -511,6 +514,7 @@ export function MiniHeroCard({
               </div>
             </div>
           )}
+          </>}
         </div>
         {active && <span className="mini-hero-active-pill">Käytössä</span>}
       </button>

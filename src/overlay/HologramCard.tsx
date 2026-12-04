@@ -5,6 +5,7 @@ import { CanvasTexture, Color, Group, MathUtils, ShaderMaterial, SRGBColorSpace,
 import { artPath } from '../cards/card'
 import { faceSize, imageWindow, landscapeWindow, portraitRectFor, portraitWindow } from '../cards/face'
 import { cardWearLevels } from '../cards/wear'
+import { cardTearSeed } from '../cards/cardTear'
 import type { Card, PracticeHit } from '../cards/card'
 import { CardFlames, type CardAuraMode } from './CardFlames'
 import { CardImpact } from './CardImpact'
@@ -292,7 +293,6 @@ uniform float uHeat;
 uniform vec3 uAuraColor;
 uniform float uFrozen;
 uniform float uWebbed;
-uniform float uBroken;
 uniform float uFoilMode;
 uniform float uViewAngle;
 uniform float uTime;
@@ -363,10 +363,6 @@ void main() {
     c.rgb = mix(c.rgb, vec3(0.88, 0.95, 1.0), uWebbed * (0.14 + webMask * 0.65));
   }
 
-  if (uBroken > 0.5) {
-    float luma = dot(c.rgb, vec3(0.299, 0.587, 0.114));
-    c.rgb = vec3(clamp((luma - 0.5) * 1.12 + 0.52, 0.08, 0.96));
-  }
   c.rgb = mix(c.rgb, vec3(1.0, 0.08, 0.04), uFlash * 0.68);
   c.rgb += uAuraColor * 1.9 * uHeat * exp(-edge * (26.0 + 8.0 * sin(vUv.y * 24.0 + uTime * 9.0)));
   gl_FragColor = vec4(c.rgb, c.a);
@@ -611,7 +607,6 @@ export const HologramCard = memo(function HologramCard({
           uAuraColor: { value: new Color('#b868ff') },
           uFrozen: { value: 0 },
           uWebbed: { value: 0 },
-          uBroken: { value: wearInfo.isBroken ? 1.0 : 0.0 },
           uFoilMode: { value: foilMode },
           uViewAngle: { value: 0 },
           uTime: { value: 0 },
@@ -733,7 +728,6 @@ export const HologramCard = memo(function HologramCard({
                 : null
     const hasDebuffGlow = !isTorn && !faceDown && !!debuffGlowColor
     frontMat.uniforms.uWear.value = curlWear
-    frontMat.uniforms.uBroken.value = wearInfo.isBroken ? 1.0 : 0.0
     frontMat.uniforms.uFlash.value = shock ? Math.exp(-hurtAge * 5) : 0
     frontMat.uniforms.uHeat.value = hasDebuffGlow
       ? 0.82 + 0.14 * Math.sin(time * 5.2)
@@ -862,7 +856,7 @@ export const HologramCard = memo(function HologramCard({
             torn={tearActive}
             ultAt={ultAt}
             fireAt={fireAt}
-            seed={seed}
+            seed={cardTearSeed(card.name)}
             wear={effectiveWear}
             color={card.tint}
             reducedMotion={reducedMotion}

@@ -2,6 +2,7 @@ import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import { AdditiveBlending, CanvasTexture, Color, DoubleSide, Group, Mesh, ShaderMaterial, SRGBColorSpace, type Texture } from 'three'
 import { faceSize, imageWindow, portraitWindow } from '../cards/face'
+import { cardTearShader } from '../cards/cardTear'
 
 const tearVertex = /* glsl */ `
 varying vec2 v;
@@ -26,9 +27,7 @@ uniform float heat;
 uniform float time;
 varying vec2 v;
 
-float seam(float y) {
-  return 0.49 + 0.11 * (y - 0.5) + 0.028 * sin(y * 31.0 + seed) + 0.012 * sin(y * 117.0 + seed) + 0.006 * sin(y * 275.0);
-}
+${cardTearShader}
 
 void main() {
   float d = v.x - seam(v.y);
@@ -39,10 +38,6 @@ void main() {
   float notch = pow(max(0.0, sin(v.y * 69.0 + seed) * cos(v.y * 23.0)), 8.0) * 0.05 * wear;
   if (min(v.x, 1.0 - v.x) < notch) discard;
   if (abs(d) < 0.008) c.rgb = vec3(0.86, 0.84, 0.80);
-  // Broken/torn cards desaturate cleanly into dramatic black & white grayscale (NEVER pitch black!)
-  float luma = dot(c.rgb, vec3(0.299, 0.587, 0.114));
-  vec3 bw = vec3(clamp((luma - 0.5) * 1.16 + 0.52, 0.08, 0.96));
-  c.rgb = mix(c.rgb, bw, 0.92);
   c.rgb += vec3(2.4, 0.52, 0.04) * heat * exp(-edge * (26.0 + 9.0 * sin(v.y * 24.0 + time * 9.0)));
   gl_FragColor = vec4(c.rgb, c.a * fade);
   #include <colorspace_fragment>
@@ -55,7 +50,7 @@ export function CardImpact({
   torn = false,
   ultAt = -Infinity,
   fireAt = -Infinity,
-  seed = 0.5,
+  seed,
   wear,
   color,
   reducedMotion,
@@ -65,7 +60,7 @@ export function CardImpact({
   torn?: boolean
   ultAt?: number
   fireAt?: number
-  seed?: number
+  seed: number
   wear: number
   color: string
   reducedMotion: boolean
@@ -172,7 +167,7 @@ export function CardImpact({
         obj.position.set(dir * 0.16 * ease, dir * 0.05 * ease, 0.008)
         obj.rotation.set(0, 0, -dir * 0.10 * ease)
         m.wear.value = Math.max(0.55, wear)
-        m.seed.value = seed * 31
+        m.seed.value = seed
         m.fade.value = 1.0
         m.heat.value = coolHeat
         m.time.value = Math.max(0, tearAge)

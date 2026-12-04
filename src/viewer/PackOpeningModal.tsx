@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { artPath, elements } from '../cards/card'
 import { cardStats, itemTier, rarity, starterDraft, type collection, type weaponCards } from '../cards/equipment.mjs'
 import { heroAffinityOf, heroLoreOf, heroUltimateOf, tiers } from '../cards/heroes.mjs'
@@ -25,161 +25,91 @@ function portraitForHero(name: string) {
   return `${artPath}/portrait-${key}.webp`
 }
 
-function FoilPackArtwork({ isHeroPack, packId }: { isHeroPack: boolean; packId?: string }) {
-  return (
-    <div className="booster-body">
-      <div className="booster-spine" aria-hidden="true">
-        <span className="booster-vertical-title">{isHeroPack ? 'HAHMOPAKKA' : 'VARUSTEPAKKA'}</span>
-        <span className="booster-crest">☾</span>
-      </div>
-      <div className="booster-art-panel">
-        <img
-          className="booster-cover-art"
-          src={`${import.meta.env.BASE_URL}cards/market/${isHeroPack ? packId ?? 'cyberpunk' : 'equipment'}.webp`}
-          alt=""
-          draggable={false}
-        />
-        <div className="booster-footer-stamp">
-          {isHeroPack ? '1 KERÄILYHAHMOKORTTI' : '3 VARUSTE- / ASEKORTTIA'}
-        </div>
-      </div>
-      <span className="booster-gloss-glare" aria-hidden="true" />
-      <span className="booster-holo-sheen" aria-hidden="true" />
-    </div>
-  )
-}
-
-export function PackOpeningModal({
-  pack,
-  onCollect,
-}: {
-  pack: PackModalData
-  onCollect: () => void
+export function PackOpeningModal({ packId, name, onCut, onClose, onCollect }: {
+  packId: string; name: string; onCut: () => Promise<PackModalData | null>; onClose: () => void;
+  onCollect: (pack: PackModalData) => void
 }) {
-  const [stage, setStage] = useState<'sealed' | 'tearing' | 'revealed' | 'collecting'>('sealed')
-  const packRef = useRef<HTMLDivElement>(null)
-  const dragStart = useRef<{ x: number; y: number } | null>(null)
-  const timers = useRef<number[]>([])
+  const [cutting, setCutting] = useState(false)
+  const [pack, setPack] = useState<PackModalData | null>(null)
+  const [failed, setFailed] = useState(false)
+  const dialog = useRef<HTMLDialogElement>(null)
+  const collect = useRef<HTMLButtonElement>(null)
+  const cut = useRef<HTMLButtonElement>(null)
+  const opening = useRef(false)
+  const cutStart = useRef<number | null>(null)
+  const mounted = useRef(false)
+  const cover = `${import.meta.env.BASE_URL}cards/market/${packId}.webp`
+  const isHeroPack = packId !== 'equipment'
 
   useEffect(() => {
-    const list = timers.current
-    return () => list.forEach(clearTimeout)
+    const node = dialog.current
+    mounted.current = true
+    node?.showModal()
+    return () => {
+      mounted.current = false
+      node?.close()
+    }
   }, [])
 
-  function triggerRip() {
-    if (stage !== 'sealed') return
-    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
-    if (reduced) {
-      setStage('revealed')
-      return
-    }
-    setStage('tearing')
-    timers.current.push(window.setTimeout(() => setStage('revealed'), 760))
-  }
+  useEffect(() => {
+    if (pack) collect.current?.focus()
+    else if (!cutting) cut.current?.focus()
+  }, [pack, cutting])
 
-  function triggerCollect() {
-    if (stage !== 'revealed') return
-    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
-    if (reduced) {
-      onCollect()
-      return
-    }
-    setStage('collecting')
-    timers.current.push(window.setTimeout(() => onCollect(), 420))
+  async function cutPack() {
+    if (opening.current || pack) return
+    opening.current = true
+    setFailed(false)
+    setCutting(true)
+    const delay = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 780
+    const [reward] = await Promise.all([
+      onCut().catch(() => null),
+      new Promise<void>((resolve) => window.setTimeout(resolve, delay)),
+    ])
+    if (!mounted.current) return
+    setPack(reward)
+    setFailed(!reward)
+    setCutting(false)
+    opening.current = false
   }
-
-  function onPackMove(e: PointerEvent<HTMLDivElement>) {
-    if (stage !== 'sealed' || !packRef.current) return
-    const rect = packRef.current.getBoundingClientRect()
-    const dx = (e.clientX - rect.left) / rect.width - 0.5
-    const dy = (e.clientY - rect.top) / rect.height - 0.5
-    packRef.current.style.setProperty('--pk-rx', `${-dy * 24}deg`)
-    packRef.current.style.setProperty('--pk-ry', `${dx * 28}deg`)
-    packRef.current.style.setProperty('--pk-sx', `${(dx + 0.5) * 100}%`)
-    packRef.current.style.setProperty('--pk-sy', `${(dy + 0.5) * 100}%`)
-    packRef.current.style.setProperty('--pk-px', `${dx * 14}px`)
-    packRef.current.style.setProperty('--pk-py', `${dy * 10}px`)
-    if (dragStart.current !== null && Math.hypot(e.clientX - dragStart.current.x, e.clientY - dragStart.current.y) > 46) {
-      dragStart.current = null
-      triggerRip()
-    }
-  }
-
-  function onPackLeave() {
-    dragStart.current = null
-    if (!packRef.current) return
-    packRef.current.style.setProperty('--pk-rx', '0deg')
-    packRef.current.style.setProperty('--pk-ry', '0deg')
-    packRef.current.style.setProperty('--pk-sx', '50%')
-    packRef.current.style.setProperty('--pk-sy', '50%')
-    packRef.current.style.setProperty('--pk-px', '0px')
-    packRef.current.style.setProperty('--pk-py', '0px')
-  }
-
-  const isHeroPack = pack.kind === 'hero'
 
   return (
-    <div
-      className={`pack-modal-backdrop stage-${stage}`}
-      role="dialog"
-      aria-modal="true"
-      aria-label={isHeroPack ? 'Hahmopakan avaus' : 'Varustepakan avaus'}
-    >
+    <dialog ref={dialog} className="pack-modal-backdrop pack-dialog" aria-label={name}
+      onCancel={(event) => {
+        event.preventDefault()
+        if (!opening.current) pack ? onCollect(pack) : onClose()
+      }}>
       <div className="pack-modal-inner">
-        {(stage === 'sealed' || stage === 'tearing') && (
-          <div className="booster-stage">
-            <div
-              ref={packRef}
-              className={`booster-foil-pack${isHeroPack ? ' hero-pack' : ''}${stage === 'tearing' ? ' tearing' : ''}`}
-              role="button"
-              tabIndex={0}
-              aria-label="Revi korttipakka auki keskeltä"
-              onClick={triggerRip}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault()
-                  triggerRip()
-                }
+        {!pack && <div className="booster-stage">
+          <h2>{name}</h2>
+          <div className="pack-cut-wrapper" data-cutting={cutting}>
+            <button type="button" className="pack-cut-cover" ref={cut} onClick={() => void cutPack()} disabled={cutting} aria-label="Leikkaa pakka auki"
+              onPointerDown={(event) => {
+                const bounds = event.currentTarget.getBoundingClientRect()
+                if (event.isPrimary && event.clientY <= bounds.top + bounds.height * .25) cutStart.current = event.clientX
               }}
-              onPointerDown={(e) => {
-                dragStart.current = { x: e.clientX, y: e.clientY }
+              onPointerMove={(event) => {
+                if (cutStart.current === null || Math.abs(event.clientX - cutStart.current) < event.currentTarget.clientWidth * .17) return
+                cutStart.current = null
+                void cutPack()
               }}
-              onPointerMove={onPackMove}
-              onPointerUp={() => {
-                dragStart.current = null
-              }}
-              onPointerLeave={onPackLeave}
-            >
-              {/* Two jaggedly joined foil halves that physically RIP APART FROM THE CENTER! */}
-              <div className="booster-half top">
-                <div className="booster-crimp-top" aria-hidden="true" />
-                <FoilPackArtwork isHeroPack={isHeroPack} packId={pack.kind === 'hero' ? pack.hero.packId : undefined} />
-              </div>
-              <div className="booster-half bottom" aria-hidden="true">
-                <div className="booster-crimp-top" />
-                <FoilPackArtwork isHeroPack={isHeroPack} packId={pack.kind === 'hero' ? pack.hero.packId : undefined} />
-                <div className="booster-crimp-bottom" />
-              </div>
-              {/* Center foil rip seam + side notches */}
-              <div className="booster-center-seam" aria-hidden="true">
-                <span className="tear-notch left" />
-                <span className="center-rip-line" />
-                <span className="tear-notch right" />
-              </div>
-
-              {stage === 'tearing' && <span className="booster-rip-flash" aria-hidden="true" />}
-            </div>
-
-            <p className="booster-prompt">
-              {stage === 'tearing' ? 'Revitään pakkaa keskeltä auki…' : 'Kääntele pakkaa hiirellä ja klikkaa tai pyyhkäise repiäksesi keskeltä auki!'}
-            </p>
+              onPointerUp={() => { cutStart.current = null }}
+              onPointerCancel={() => { cutStart.current = null }}
+              onPointerLeave={() => { cutStart.current = null }}>
+              <img src={cover} className="pack-cut-cap" alt="" draggable={false} />
+              <img src={cover} className="pack-cut-body" alt="" draggable={false} />
+              <span className="pack-cut-guide" aria-hidden="true" />
+              <span className="pack-cut-scissors" aria-hidden="true">✂</span>
+            </button>
           </div>
-        )}
+          <p role="status" className="booster-prompt">{cutting ? 'Leikataan pakkaa…' : failed ? 'Avaus keskeytyi. Yritä uudelleen.' : 'Leikkaa painamalla pakkaa tai pyyhkäisemällä sen yläreunaa.'}</p>
+          <button type="button" className="pack-dialog-close" disabled={cutting} onClick={onClose}>Sulje</button>
+        </div>}
 
-        {(stage === 'revealed' || stage === 'collecting') && (
-          <div className={`pack-reveal-stage${stage === 'collecting' ? ' collecting' : ''}`}>
+        {pack && (
+          <div className="pack-reveal-stage">
             <h2 className="pack-reveal-title">
-              {isHeroPack ? 'Uusi hahmokortti löytyi!' : `Pakasta löytyi ${pack.items.length} korttia!`}
+              {pack.kind === 'hero' ? 'Uusi hahmokortti löytyi!' : `Pakasta löytyi ${pack.items.length} korttia!`}
             </h2>
 
             <div className={`pack-reveal-cards${isHeroPack ? ' single' : ''}`}>
@@ -278,12 +208,12 @@ export function PackOpeningModal({
                   })()}
             </div>
 
-            <button type="button" className="pack-collect-btn" onClick={triggerCollect} disabled={stage === 'collecting'}>
-              {stage === 'collecting' ? 'Siirretään varastoon…' : 'Kerää korttivarastoon'}
+            <button type="button" ref={collect} className="pack-collect-btn" onClick={() => onCollect(pack)}>
+              Kerää korttivarastoon
             </button>
           </div>
         )}
       </div>
-    </div>
+    </dialog>
   )
 }

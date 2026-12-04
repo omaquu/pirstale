@@ -1,7 +1,11 @@
 import { useEffect, useState } from 'react'
-import { artPath, assembleCard, type PracticeTable, type RaidRound } from '../cards/card'
-import { allConsumables, itemTier } from '../cards/equipment.mjs'
+import { assembleCard, type PracticeTable, type RaidRound } from '../cards/card'
+import { allConsumables, itemTier, rarity } from '../cards/equipment.mjs'
 import { heroPacks } from '../cards/heroPacks.mjs'
+import { stockBackground } from '../cards/stock'
+import { MiniHeroCard } from '../viewer/HeroCard'
+import { EquipmentCardFace } from '../viewer/EquipmentCardFace'
+import type { CSSProperties } from 'react'
 import type { Save } from '../viewer/playerProfile'
 
 const base = import.meta.env.BASE_URL
@@ -61,20 +65,23 @@ export function PlayerInventory({ table, save, openWorkshop }: {
       <h3>Hahmokortit <span>{heroes.length}</span></h3>
       <div className="vault-grid vault-heroes">{heroes.map(({ hero, draft, condition }) => {
         const card = assembleCard(draft, condition)
-        return <article className="vault-entry" key={hero.id} data-active={hero.id === (table?.active ?? table?.ownDraft?.hero?.id)}>
-          <div className="vault-hero-art"><img src={card.art.portrait} alt="" loading="lazy" /></div>
-          <strong>{hero.name}</strong><span style={{ color: card.tint }}>{card.tierLabel}</span>
-          {hero.id === (table?.active ?? table?.ownDraft?.hero?.id) && <small>Käytössä</small>}
+        return <article className="vault-card" key={hero.id}>
+          <MiniHeroCard card={card} active={hero.id === (table?.active ?? table?.ownDraft?.hero?.id)} disabled />
         </article>
       })}</div>
       {!heroes.length && <p>{table ? 'Varastossa ei ole hahmokortteja.' : 'Hahmokortteja ladataan.'}</p>}
     </section>
     <section aria-label="Aseet ja varusteet">
       <h3>Aseet ja varusteet <span>{gear.length}</span></h3>
-      <div className="vault-grid">{gear.map((item) => <article className="vault-entry" key={item.id}>
-        <img src={`${artPath}/collectibles/${item.image}.png`} alt="" loading="lazy" />
-        <strong>{item.label}</strong><span style={{ color: itemTier(item.id).color }}>×{save.copies[item.id]}</span>
-      </article>)}</div>
+      <div className="vault-grid">{gear.map((item) => {
+        const tier = itemTier(item.id)
+        const grade = rarity(item.id)
+        return <article className="vault-card collectible item-card" key={item.id} data-grade={grade} data-tier={tier.tier}
+          style={{ '--element': tier.color, '--stock': stockBackground(grade, 0, tier.tier) } as CSSProperties}>
+          <EquipmentCardFace item={item} />
+          <span className="item-state">{save.copies[item.id]} kpl</span>
+        </article>
+      })}</div>
       {!gear.length && <p>Varastossa ei ole vapaita varusteita.</p>}
     </section>
     <section aria-label="Avaamattomat pakat">

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useState } from 'react'
 import { assembleCard, type BattleEvent, type RaidRound, type RoundSlot } from '../cards/card'
 import { cardStats } from '../cards/equipment.mjs'
 import { skillLabelFor } from '../cards/skillEffects'
@@ -12,6 +12,40 @@ const bossAttacks: Partial<Record<BattleEvent['kind'], string>> = {
   ember_cleave: 'Laavamurska', ember_burn: 'Polttomerkki', ember_nova: 'Tulimyrsky',
   angler_jet: 'Syvyyspaine', angler_lure: 'Lyhtyloukku', angler_wave: 'Hyökyaalto',
   wasp_sting: 'Myrkkypisto', wasp_honey: 'Hunaja-ansa', wasp_swarm: 'Parvi-isku',
+}
+
+const effects = {
+  shield: ['🛡', 'Kilpi', 'Suojaa saapuvalta vahingolta.'],
+  attack: ['⚔', 'Hyökkäys', 'Iskut tekevät enemmän vahinkoa.'],
+  critical: ['✦', 'Kriittinen', 'Kriittisen iskun mahdollisuus kasvaa.'],
+  defense: ['⬟', 'Suoja', 'Vähentää osumista saatavaa vahinkoa.'],
+  loot: ['♦', 'Luutionni', 'Parantaa mahdollisuutta saada saalista.'],
+  taunt: ['◎', 'Aggro', 'Pomon huomio on tässä hahmossa.'],
+  freeze: ['❄', 'Jäässä', 'Seuraava vuoro jää väliin.'],
+  stun: ['✷', 'Tainnutettu', 'Seuraava vuoro jää väliin.'],
+  web: ['🕸', 'Seitissä', 'Seitti hidastaa hahmoa.'],
+  burn: ['🔥', 'Palaa', 'Palaminen tekee vahinkoa vuoron alussa.'],
+  poison: ['☠', 'Myrkytetty', 'Myrkky tekee vahinkoa vuoron alussa.'],
+} as const
+
+type Effect = { kind: keyof typeof effects; value?: string }
+
+function EffectRow({ label, statuses, negative = false }: { label: string; statuses: Effect[]; negative?: boolean }) {
+  const id = useId()
+  return <div className="battle-status" data-negative={negative || undefined}>
+    <strong>{label}</strong>
+    {!statuses.length && <span>Ei aktiivisia</span>}
+    {statuses.map(({ kind, value }) => {
+      const [icon, name, description] = effects[kind]
+      const tooltip = `${id}-${kind}`
+      return <span className="battle-effect" key={kind}>
+        <button type="button" className="battle-effect-icon" aria-label={name} aria-describedby={tooltip}>{icon}</button>
+        <span className="battle-effect-tooltip" role="tooltip" id={tooltip}>
+          <strong>{name}{value ? ` · ${value}` : ''}</strong> {description}
+        </span>
+      </span>
+    })}
+  </div>
 }
 
 function replay(slot: RoundSlot, events: BattleEvent[]) {
@@ -66,6 +100,8 @@ function replay(slot: RoundSlot, events: BattleEvent[]) {
     } else if (event.kind === 'card_down') {
       text = 'Hahmosi kaatui'
       hp = 0
+      shield = 0
+      buffs.attack = buffs.crit = buffs.defense = buffs.loot = 0
       web = burn = poison = 0
       freeze = stun = taunt = false
     } else if (event.kind === 'frozen_skip' || event.kind === 'stun_skip') {
@@ -88,13 +124,20 @@ function replay(slot: RoundSlot, events: BattleEvent[]) {
     if (text) log.push({ id: event.id, text, atMs: event.atMs })
   }
 
-  return {
-    hp, shield, ult, log,
-    buffs: [shield > 0 && `Kilpi ${shield}`, buffs.attack > 0 && `Hyökkäys +${buffs.attack}`,
-      buffs.crit > 0 && `Kriittinen +${buffs.crit} %`, buffs.defense > 0 && `Suoja +${buffs.defense}`,
-      buffs.loot > 0 && `Luutionni +${buffs.loot} %`, taunt && 'Aggro'].filter(Boolean),
-    debuffs: [freeze && 'Jäässä', stun && 'Tainnutettu', web > 0 && 'Seitissä', burn > 0 && 'Palaa', poison > 0 && 'Myrkytetty'].filter(Boolean),
-  }
+  const activeBuffs: Effect[] = []
+  if (shield > 0) activeBuffs.push({ kind: 'shield', value: String(shield) })
+  if (buffs.attack > 0) activeBuffs.push({ kind: 'attack', value: `+${buffs.attack}` })
+  if (buffs.crit > 0) activeBuffs.push({ kind: 'critical', value: `+${buffs.crit} %` })
+  if (buffs.defense > 0) activeBuffs.push({ kind: 'defense', value: `+${buffs.defense}` })
+  if (buffs.loot > 0) activeBuffs.push({ kind: 'loot', value: `+${buffs.loot} %` })
+  if (taunt) activeBuffs.push({ kind: 'taunt' })
+  const debuffs: Effect[] = []
+  if (freeze) debuffs.push({ kind: 'freeze' })
+  if (stun) debuffs.push({ kind: 'stun' })
+  if (web > 0) debuffs.push({ kind: 'web' })
+  if (burn > 0) debuffs.push({ kind: 'burn' })
+  if (poison > 0) debuffs.push({ kind: 'poison' })
+  return { hp, ult, log, buffs: activeBuffs, debuffs }
 }
 
 export function BattleLog({ round, ownSlotId }: { round: RaidRound; ownSlotId: string | null | undefined }) {
@@ -109,7 +152,13 @@ export function BattleLog({ round, ownSlotId }: { round: RaidRound; ownSlotId: s
   const events = useMemo(() => round.timeline.filter((event) => event.atMs <= elapsed), [round.timeline, elapsed])
   const slot = round.slots.find((entry) => entry.id === ownSlotId)
   const view = slot ? replay(slot, events) : null
-  const card = useMemo(() => slot ? assembleCard(slot.draft, slot.condition) : null, [slot])
+  const hp = view?.hp
+  const ult = view?.ult
+  const card = useMemo(() => {
+    if (!slot) return null
+    const print = assembleCard(slot.draft, slot.condition)
+    return { ...print, condition: { ...print.condition, hp: hp ?? print.condition.hp, maximum: slot.maxHp, ult: ult ?? print.condition.ult } }
+  }, [slot, hp, ult])
   const opening = events.find((event) => event.kind === 'initiative')
   const bossHp = events.filter((event) => event.bossHp !== undefined).at(-1)?.bossHp ?? round.bossMaxHp
 
@@ -122,7 +171,7 @@ export function BattleLog({ round, ownSlotId }: { round: RaidRound; ownSlotId: s
         <>
           <div className="battle-character">
             <div className="battle-card-preview">
-              <MiniHeroCard card={card} active={false} disabled onSelect={() => {}} />
+              <MiniHeroCard card={card} active={false} disabled />
             </div>
             <div>
               <h3 style={{ color: card.tint }}>{card.name}</h3>
@@ -131,8 +180,8 @@ export function BattleLog({ round, ownSlotId }: { round: RaidRound; ownSlotId: s
               <progress aria-label="Hahmosi elämä" value={view.hp} max={slot.maxHp} />
             </div>
           </div>
-          <div className="battle-status"><strong>Buffit</strong> <span>{view.buffs.join(' · ') || 'Ei aktiivisia'}</span></div>
-          <div className="battle-status" data-negative><strong>Debuffit</strong> <span>{view.debuffs.join(' · ') || 'Ei aktiivisia'}</span></div>
+          <EffectRow label="Buffit" statuses={view.buffs} />
+          <EffectRow label="Debuffit" statuses={view.debuffs} negative />
           <h3>Taisteluloki</h3>
           {view.log.length ? <ol className="battle-events">
             {[...view.log].reverse().map(({ id, text, atMs }) => (

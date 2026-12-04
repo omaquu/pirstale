@@ -7,6 +7,30 @@ import { paintPrintedArtwork } from './printedArtwork'
 
 const { width, height } = faceSize
 
+function curledCorner(horizontal: number, vertical: number) {
+  // Local coordinates point into the card. The crease is shared by the paper
+  // silhouette and the lifted flap, so the two edges meet at every scale.
+  const bite = new Path2D()
+  bite.moveTo(0, vertical)
+  bite.lineTo(0, 0)
+  bite.lineTo(horizontal, 0)
+  bite.quadraticCurveTo(horizontal * .32, vertical * .27, 0, vertical)
+  bite.closePath()
+
+  const flap = new Path2D()
+  flap.moveTo(0, vertical)
+  flap.bezierCurveTo(horizontal * .24, vertical * .61, horizontal * .46, vertical * .46, horizontal * .65, vertical * .52)
+  flap.quadraticCurveTo(horizontal * .74, vertical * .52, horizontal * .77, vertical * .37)
+  flap.quadraticCurveTo(horizontal * .82, vertical * .12, horizontal, 0)
+  flap.quadraticCurveTo(horizontal * .32, vertical * .27, 0, vertical)
+  flap.closePath()
+
+  const crease = new Path2D()
+  crease.moveTo(horizontal, 0)
+  crease.quadraticCurveTo(horizontal * .32, vertical * .27, 0, vertical)
+  return { bite, flap, crease, horizontal, vertical }
+}
+
 export function TornHeroFace({ card, wear, wearSeed, deltas, showBack = false, compact = false }: {
   compact?: boolean; card: Card; wear: number; wearSeed: number; deltas?: CardStatDeltas; showBack?: boolean
 }) {
@@ -44,7 +68,15 @@ export function TornHeroFace({ card, wear, wearSeed, deltas, showBack = false, c
       clip.lineTo(edge, height)
       clip.lineTo(edge, 0)
       clip.closePath()
-      return { direction, cut, clip }
+      const corners = ([0, height] as const).map(y => {
+        const horizontal = y === 0 ? 77 : 91
+        const vertical = direction < 0 ? 82 : 102
+        const corner = curledCorner(horizontal, vertical)
+        const transform = new DOMMatrix([-direction, 0, 0, y === 0 ? 1 : -1, edge, y])
+        clip.addPath(corner.bite, transform)
+        return { ...corner, transform }
+      })
+      return { direction, cut, clip, corners }
     })
 
     let angle = 0
@@ -59,7 +91,7 @@ export function TornHeroFace({ card, wear, wearSeed, deltas, showBack = false, c
       }
       print.drawImage(face, 0, 0)
       output.clearRect(0, 0, width, height)
-      for (const { direction, cut, clip } of halves) {
+      for (const { direction, cut, clip, corners } of halves) {
         output.save()
         if (!compact) {
           output.translate(width / 2 + direction * 34, height / 2 - direction * 10)
@@ -67,11 +99,33 @@ export function TornHeroFace({ card, wear, wearSeed, deltas, showBack = false, c
           output.rotate(direction * .1)
           output.translate(-width / 2, -height / 2)
         }
-        output.clip(clip)
+        output.save()
+        output.clip(clip, 'evenodd')
         output.drawImage(sheet, 0, 0)
         output.strokeStyle = compact ? '#857d89' : '#d9c9ae'
         output.lineWidth = compact ? 3 : 5
         output.stroke(cut)
+        output.restore()
+
+        for (const { flap, crease, horizontal, vertical, transform } of corners) {
+          output.save()
+          output.transform(transform.a, transform.b, transform.c, transform.d, transform.e, transform.f)
+          const light = output.createLinearGradient(0, 0, horizontal * .63, vertical * .65)
+          light.addColorStop(.31, '#262031')
+          light.addColorStop(.60, '#696176')
+          light.addColorStop(.79, '#a095a5')
+          light.addColorStop(1, '#645a73')
+          output.fillStyle = light
+          output.shadowColor = '#0e0913c9'
+          output.shadowBlur = 9
+          output.shadowOffsetY = 3
+          output.fill(flap)
+          output.shadowColor = 'transparent'
+          output.lineWidth = 2
+          output.strokeStyle = '#9b91a1'
+          output.stroke(crease)
+          output.restore()
+        }
         output.restore()
       }
     }

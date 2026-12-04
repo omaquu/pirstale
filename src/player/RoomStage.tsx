@@ -98,7 +98,9 @@ const shots = {
   },
 } satisfies Record<SpatialRoom, Record<string, Tripod>>
 
-function RoomCamera({ destination, onReady }: { destination: Tripod; onReady?: () => void }) {
+function RoomCamera({ destination, onReady, onSettled }: {
+  destination: Tripod; onReady?: () => void; onSettled?: () => void
+}) {
   const { invalidate } = useThree()
   const currentLook = useRef(new Vector3(...entrance.look))
   const track = useRef({
@@ -106,6 +108,7 @@ function RoomCamera({ destination, onReady }: { destination: Tripod; onReady?: (
     fromEye: new Vector3(), fromLook: new Vector3(), toEye: new Vector3(), toLook: new Vector3(),
   })
   const rendered = useRef(false)
+  const settled = useRef<Tripod | undefined>(undefined)
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
   useLayoutEffect(() => { invalidate() }, [destination, invalidate])
 
@@ -131,6 +134,10 @@ function RoomCamera({ destination, onReady }: { destination: Tripod; onReady?: (
       onReady?.()
     }
     if (t < 1) invalidate()
+    else if (settled.current !== destination) {
+      settled.current = destination
+      onSettled?.()
+    }
   })
   return null
 }
@@ -142,13 +149,13 @@ function RoomBackdrop({ name }: { name: string }) {
   const width = Math.max(19, 9.5 * image.width / image.height)
   return <mesh position={[0, 3.3, -6.5]}>
     <planeGeometry args={[width,9.5,72,48]}/>
-    <meshStandardMaterial map={color} displacementMap={depth} displacementScale={.31}
+    <meshStandardMaterial map={color} displacementMap={depth} displacementScale={name === 'merchant-interior' ? .67 : .31}
       emissiveMap={color} emissive="white" emissiveIntensity={.56} roughness={1}/>
   </mesh>
 }
 
-function Interior({ room, destination, select, number, onReady }: {
-  room: SpatialRoom; destination: Tripod; select?: (id: Station) => void; number?: number; onReady?: () => void
+function Interior({ room, destination, select, number, onReady, onSettled }: {
+  room: SpatialRoom; destination: Tripod; select?: (id: Station) => void; number?: number; onReady?: () => void; onSettled?: () => void
 }) {
   return <>
     <color attach="background" args={[palettes[room]]} />
@@ -163,7 +170,7 @@ function Interior({ room, destination, select, number, onReady }: {
         <RouletteTable><RouletteWheel number={number}/></RouletteTable>
       </group>
     </>}
-    <RoomCamera destination={destination} onReady={onReady} />
+    <RoomCamera destination={destination} onReady={onReady} onSettled={onSettled} />
   </>
 }
 
@@ -192,8 +199,8 @@ function CameraMotion() {
   return null
 }
 
-export function RoomStage({ room, shot, select, number, onReady, onFailure }: {
-  room: Room; shot?: string; select?: (id: Station) => void; number?: number; onReady?: () => void; onFailure?: () => void
+export function RoomStage({ room, shot, select, number, onReady, onFailure, onSettled }: {
+  room: Room; shot?: string; select?: (id: Station) => void; number?: number; onReady?: () => void; onFailure?: () => void; onSettled?: () => void
 }) {
   const flat = room === 'battle' || room === 'cabinet'
   const roomShots: Record<string, Tripod> = flat ? {} : shots[room]
@@ -206,7 +213,7 @@ export function RoomStage({ room, shot, select, number, onReady, onFailure }: {
       {!flat && <pointLight position={[-2,2,-1]} color="#f0ae76" intensity={12} distance={6}/>}
       <Suspense fallback={null}>
         {flat ? <Relief name={room === 'battle' ? 'raid-lobby' : 'cabinet'} contain={room === 'cabinet'}/>
-          : <Interior room={room} destination={destination} select={select} number={number} onReady={onReady}/>}
+          : <Interior room={room} destination={destination} select={select} number={number} onReady={onReady} onSettled={onSettled}/>}
       </Suspense>
       {flat && <CameraMotion/>}
     </Canvas></SceneBoundary>

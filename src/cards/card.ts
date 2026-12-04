@@ -150,6 +150,7 @@ export type BattleEvent = {
 }
 
 export type RaidRound = {
+  scheduled?: boolean
   id: string
   phase: RoundPhase
   bossId: BossKind
@@ -277,7 +278,7 @@ export type PracticeTable = {
   run: string
   revision: number
   bossId?: BossKind
-  nextBoss?: { id: BossKind; name: string; arrivesAt: number; pending: boolean }
+  nextBoss?: { arrivesAt: number; pending: boolean }
   round?: RaidRound
   draft: Draft | null
   hit: PracticeHit | null
@@ -288,6 +289,8 @@ export type PracticeTable = {
   heroes?:{hero:typeof starterHero;draft:Draft;condition:typeof freshCondition}[]
   active?:string
   ownDraft?:Draft
+  browserCardsImported?: boolean
+  gearStock?: Record<string, number>
   characterLoot?:typeof starterHero
   packs?: number
   gold?: number

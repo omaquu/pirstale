@@ -6,10 +6,13 @@ export function createEconomyLedger(read, write) {
     listPackListings(owner, now = Date.now()) {
       const listings = [...read()]
         .filter(([id]) => id.startsWith(listingPrefix))
-        .map(([, listing]) => listing)
+        .map(([, listing]) => listing).filter((row) => row.seller !== 'mirella')
         .sort((a, b) => b.createdAt - a.createdAt)
       return [...listings.filter((item) => item.seller === owner),
         ...listings.filter((item) => item.seller !== owner && (!item.expiresAt || item.expiresAt > now)).slice(0, 100)]
+    },
+    listMerchantCards() {
+      return [...read()].filter(([id, row]) => id.startsWith(listingPrefix) && row.seller === 'mirella').map(([, row]) => row)
     },
     getPackListing(id) {
       return read().get(listingPrefix + id)

@@ -106,6 +106,12 @@ npx wrangler deploy
 
 ---
 
+### Standalone player login and shared rooms
+
+The Pages build reads the repository variable `VITE_API_BASE` for the production Worker origin. A shared card market and shared boss clock use the same Worker, Durable Object and migrated D1 database. Set the production D1 binding in Wrangler before deploying. Without a configured backend, Pages uses a separate game in each browser.
+
+Register the standalone player application with Twitch and Kick. Both callbacks default to `https://omaquu.github.io/pirstale/play/`. To use another deployment set `PLAYER_REDIRECT_URI` to the exact registered URL. Configure `TWITCH_CLIENT_ID`, `TWITCH_CLIENT_SECRET`, `KICK_CLIENT_ID`, `KICK_CLIENT_SECRET` and an independent random `PLAYER_SESSION_SECRET` as Worker secrets. Twitch Extension JWTs continue using `TWITCH_EXT_SECRET`. The player client requests only the provider identity and uses a 24-hour game session.
+
 ## 5. Technical Pitfalls & Conventions
 - **WebGL ShadowMap + Offscreen FBO**: Keep `<Canvas shadows="soft">` (NEVER `"percentage"` / VSMShadowMap) and always disable/restore `gl.shadowMap.enabled` around `InkActors` offscreen FBO renders, or bosses disappear!
 - **RitualTable Felt Z-Height**: The billiard felt circle (`feltMat`) MUST remain above `TableBand` cylinder top (`TableBand` at `y = -0.056`, felt at `y = 0.008`), otherwise the cylinder hides the cloth texture and pixelation shader.

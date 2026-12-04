@@ -1,0 +1,52 @@
+import { useEffect, useState } from 'react'
+import { tableUrl } from '../cards/practice'
+import { isTwitchExtension } from '../cards/twitch'
+import { playerSession, storeSession } from './account'
+
+type Provider = 'twitch' | 'kick'
+const pendingKey = 'pirstale.account.pending'
+const endpoint = (provider: Provider) => new URL('/api/auth/player?provider='+provider, new URL(tableUrl, location.href))
+async function begin(provider: Provider) {
+  const response = await fetch(endpoint(provider), { cache:'no-store' })
+  if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) throw Error()
+  const { id, authorize, scope, redirect } = await response.json()
+  if (new URL(redirect).origin !== location.origin) throw Error()
+  const verifier = crypto.randomUUID().replaceAll('-','') + crypto.randomUUID().replaceAll('-','')
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)))
+  const challenge = btoa(String.fromCharCode(...digest)).replaceAll('+','-').replaceAll('/','_').replaceAll('=','')
+  const state = crypto.randomUUID()
+  sessionStorage.setItem(pendingKey, JSON.stringify({state, verifier, provider}))
+  const params = new URLSearchParams({ client_id:id, redirect_uri:redirect, response_type:'code', scope, state, code_challenge_method:'S256', code_challenge:challenge })
+  location.assign(authorize+'?'+params)
+}
+async function finish(params: URLSearchParams) {
+  const pending = JSON.parse(sessionStorage.getItem(pendingKey) ?? 'null')
+  sessionStorage.removeItem(pendingKey)
+  const clean = new URL(location.href)
+  for (const k of ['code','state','scope','error','error_description']) clean.searchParams.delete(k)
+  history.replaceState(null,'',clean)
+  if (!pending || pending.state !== params.get('state') || !params.get('code')) throw Error()
+  const response = await fetch(endpoint(pending.provider), {method:'POST', headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({code:params.get('code'),verifier:pending.verifier})})
+  if (!response.ok) throw Error()
+  storeSession(await response.json())
+  location.reload()
+}
+export function AccountMenu() {
+  const session = playerSession()
+  const [message,setMessage] = useState('')
+  useEffect(() => {
+    const params = new URLSearchParams(location.search)
+    if (params.has('state') && (params.has('code') || params.has('error'))) {
+      void finish(params).catch(() => setMessage('Kirjautuminen keskeytyi. Voit yrittää uudelleen.'))
+    }
+  },[])
+  if (isTwitchExtension()) return <div className="account-menu">Twitch-laajennus</div>
+  return <div className="account-menu">
+    {session ? <><strong>{session.name}</strong><button onClick={() => {storeSession();location.reload()}}>Kirjaudu ulos</button></> :
+    (['twitch','kick'] as const).map(provider => <button key={provider} data-provider={provider} onClick={() => {
+      void begin(provider).catch(() => setMessage('Kirjautumispalvelu ei ole käytettävissä. Voit jatkaa vieraana.'))
+    }}>{provider === 'twitch' ? 'Kirjaudu Twitchillä' : 'Kirjaudu Kickillä'}</button>)}
+    {message && <small role="status">{message}</small>}
+  </div>
+}

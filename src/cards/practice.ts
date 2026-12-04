@@ -1,6 +1,7 @@
+import { playerSession } from '../player/account'
 import type { PracticeTable } from './card'
 import { createEconomyLedger } from '../../server/economy-ledger.mjs'
-import { createWorkshopEngine } from '../../server/workshop-core.mjs'
+import { createWorkshopEngine, normalizeProfile } from '../../server/workshop-core.mjs'
 import { getTwitchAuthToken } from './twitch'
 
 const API_STORAGE_KEY = 'pirstale.api.override'
@@ -57,6 +58,22 @@ function writeJsonStore(key: string, value: unknown) {
   } catch {
     /* Continue in-memory if localStorage is full */
   }
+}
+
+// Old browser saves kept unequipped cards alongside the local draft. Move them into
+// the same ledger as local trades, once, before exposing a local shop balance.
+function migrateBrowserInventory(profileId: string) {
+  const save = readJsonStore<{ profile?: string; copies?: Record<string,number> } | null>('card-raid.workshop.v3', null)
+  if (save?.profile !== profileId || !save.copies) return
+  const profiles = readJsonStore<Record<string, Record<string,unknown>>>(LOCAL_PROFILES_KEY, {})
+  if (profiles[profileId]?.browserCardsImported) return
+  const profile = normalizeProfile(profiles[profileId])
+  const stock: Record<string,number> = { ...profile.gearStock }
+  for (const [id,count] of Object.entries(save.copies)) {
+    if (Number.isSafeInteger(count) && count > 0) stock[id] = (stock[id] ?? 0) + count
+  }
+  profiles[profileId] = { ...profile, gearStock:stock, browserCardsImported:true }
+  localStorage.setItem(LOCAL_PROFILES_KEY, JSON.stringify(profiles))
 }
 
 function getLocalEngine() {
@@ -150,12 +167,15 @@ export async function workshopFetch(query = '', init?: RequestInit): Promise<Res
       const adminToken = sessionStorage.getItem('pirstale.admin.access')
       if (adminToken) headers.set('X-Pirstale-Admin', adminToken)
     }
+    const session = playerSession()
+    if (session && !token) headers.set('Authorization', 'Player '+session.token)
     if (token && !headers.has('Authorization')) {
       headers.set('Authorization', `Bearer ${token}`)
     }
     return fetch(`${tableUrl}${query}`, { ...init, headers })
   }
 
+  if (playerSession()) return new Response(null, {status:503})
   const engine = getLocalEngine()
   const method = (init?.method ?? 'GET').toUpperCase()
   const params = new URLSearchParams(query.startsWith('?') ? query.slice(1) : query)
@@ -167,7 +187,11 @@ export async function workshopFetch(query = '', init?: RequestInit): Promise<Res
       return new Response(null, { status: 400 })
     }
   }
-  const handle = () => engine.handleRequest({ method, query: params, input })
+  const handle = async () => {
+    const profileId = params.get('profile') ?? (input as { profile?: string } | null)?.profile
+    if (profileId && method === 'GET') migrateBrowserInventory(profileId)
+    return engine.handleRequest({ method, query: params, input })
+  }
   const result = await (navigator.locks ? navigator.locks.request(CHANNEL_NAME, handle) : handle())
   if ('body' in result && result.body !== undefined) {
     return new Response(JSON.stringify(result.body), {

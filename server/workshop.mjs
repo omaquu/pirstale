@@ -4,7 +4,7 @@ import { createEconomyLedger } from './economy-ledger.mjs'
 import { bossHourMs, createWorkshopEngine, makeInitialTableState } from './workshop-core.mjs'
 
 const progressPath = process.env.RAID_WORKSHOP_SAVE ?? fileURLToPath(new URL('../workshop-progress.local', import.meta.url))
-const playWindowMs = Math.max(200, Number(process.env.RAID_PLAY_MS ?? 18000))
+const playWindowMs = Math.max(200, Number(process.env.RAID_PLAY_MS ?? 600000))
 const rewardWindowMs = Math.max(200, Number(process.env.RAID_REWARD_MS ?? 18000))
 
 function readProgress() {

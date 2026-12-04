@@ -1,3 +1,4 @@
+import { RoomStage } from './RoomStage'
 import { lazy, Suspense, useCallback, useEffect, useState, type CSSProperties } from 'react'
 import type { PracticeTable } from '../cards/card'
 import { subscribeTable, workshopFetch } from '../cards/practice'
@@ -6,19 +7,21 @@ import { loadCollection, persist } from '../viewer/playerProfile'
 import { BattleLog } from './BattleLog'
 import { Arena, PlayerInventory } from './RaidLobby'
 import { initialSlotSymbols, type SlotResult, type SlotSymbol } from './slotMachine.mjs'
-import { AuctionHouse, CasinoMachine, gold, packName, type Listing, type MarketAction as Action, type ShopStock } from './MarketScenes'
+import { AuctionHouse, CasinoMachine, gold, packName, type Listing, type MarketAction as Action, type ShopStock, type MerchantCard } from './MarketScenes'
 import MerchantRoom from './MerchantRoom'
 import './player.css'
+import './rooms.css'
 
 type Tab = 'battle' | 'inventory' | 'market' | 'shop' | 'slots'
 type EconomyResult = Action & Partial<SlotResult> & { cardName?: string }
-type PlayerState = PracticeTable & { marketListings?: Listing[]; economyResult?: EconomyResult; shopStock?: ShopStock }
+type PlayerState = PracticeTable & { marketListings?: Listing[]; economyResult?: EconomyResult; shopStock?: ShopStock; merchantCards?: MerchantCard[] }
 
 const tabs: Record<Tab, [string, string]> = {
   battle: ['Taistelu', '⚔'], inventory: ['Varasto', '▤'], shop: ['Kauppa', '✦'],
   market: ['Huutokauppa', '⚖'], slots: ['Casino', '❖'],
 }
 const basePath = import.meta.env.BASE_URL
+const HeroPreview = lazy(() => import('../viewer/HeroPreview3D'))
 const Workshop = lazy(() => import('../viewer/Workshop'))
 
 function activeTab(): Tab {
@@ -32,6 +35,9 @@ function goTo(tab: Tab) {
 
 function resultText(result: EconomyResult) {
   const pack = result.cardName ?? packName(result.packId) ?? 'Tuote'
+  if (result.kind === 'roulette') return `Kuula osui numeroon ${result.number}. ${result.goldWon ? 'Sait 2 kultaa.' : 'Panos meni pöydälle.'}`
+  if (result.kind === 'sell') return `Mirella osti kortin ${pack}. Sait ${gold(result.goldWon ?? 0)}.`
+  if (result.kind === 'resale') return `${pack} lisättiin varastoosi.`
   if (result.kind === 'discount') return 'Alennus tallennettiin.'
   if (result.kind === 'shop' || result.kind === 'buy') return `${pack} lisättiin varastoosi.`
   if (result.kind === 'list') return `${pack} listattiin huutokauppaan.`
@@ -54,6 +60,9 @@ export default function PlayerHub() {
   const [table, setTable] = useState<PracticeTable>()
   const [connected, setConnected] = useState(false)
   const round = table?.round
+  const [arenaTab, setArenaTab] = useState<'arena' | 'hero'>('arena')
+  const [rouletteNumber,setRouletteNumber] = useState<number>()
+  const [station, setStation] = useState<'machine' | 'roulette' | null>(null)
   const [tab, setTab] = useState(activeTab)
   const trading = tab === 'market' || tab === 'shop'
   const [message, setMessage] = useState('')
@@ -65,7 +74,7 @@ export default function PlayerHub() {
   useEffect(() => subscribeTwitchAuth(() => setReady(true)), [])
   useEffect(() => subscribeTable(setTable, setConnected), [])
   useEffect(() => {
-    const changed = () => { setTab(activeTab()); setMessage('') }
+    const changed = () => { setTab(activeTab()); setStation(null); setMessage('') }
     window.addEventListener('hashchange', changed)
     return () => window.removeEventListener('hashchange', changed)
   }, [])
@@ -114,9 +123,11 @@ export default function PlayerHub() {
       const [next] = await Promise.all([send('?economy=1', request), pause])
       setState((previous) => ({ ...previous, ...next }))
       setRetry(null)
+      window.dispatchEvent(new Event('pirstale:inventory'))
       if (next.economyResult) {
         setMessage(resultText(next.economyResult))
         if (action.kind === 'spin') setSpin(next.economyResult)
+        if (action.kind === 'roulette') setRouletteNumber(next.economyResult.number)
       }
       if (trading) void refresh().catch(() => {})
     } catch (error) {
@@ -138,7 +149,7 @@ export default function PlayerHub() {
 
   return (
     <main className="player-hub" data-extension={extension || undefined}>
-      <div className="lobby-backdrop" style={{ '--lobby-art': `url('${basePath}cards/market/raid-lobby.webp')` } as CSSProperties} aria-hidden="true" />
+      <div className="lobby-backdrop" style={{ '--lobby-art': `url('${basePath}cards/market/raid-lobby.webp')` } as CSSProperties} aria-hidden="true">{tab === 'battle' && <RoomStage room="battle" />}</div>
       <header className="player-header">
         <div className="lobby-brand"><span className="lobby-emblem" aria-hidden="true">❖</span><h1>PIRSTALE</h1></div>
         <span className="player-gold"><span aria-hidden="true">◈</span> {gold(balance)}</span>
@@ -156,8 +167,12 @@ export default function PlayerHub() {
       <div className="player-battle-layout" hidden={tab !== 'battle'}>
         <div className="battle-column">
           {tab === 'battle' && <>
-            <Arena round={currentRound} nextBoss={table?.nextBoss ?? state?.nextBoss} connected={connected} extension={extension} />
-            {currentRound && <BattleLog round={currentRound} ownSlotId={state?.ownSlotId} />}
+            <nav className="game-subnav" aria-label="Taistelun näkymä">
+              <button aria-pressed={arenaTab === 'arena'} onClick={() => setArenaTab('arena')}>Areena</button>
+              <button aria-pressed={arenaTab === 'hero'} onClick={() => setArenaTab('hero')}>Hahmo 3D</button>
+            </nav>
+            {arenaTab === 'hero' ? <Suspense fallback={<p>Hahmo latautuu…</p>}><HeroPreview draft={save.draft} label={save.draft.hero?.name ?? 'Nyx'} /></Suspense> : <Arena round={currentRound} nextBoss={table?.nextBoss ?? state?.nextBoss} connected={connected} extension={extension} />}
+            {arenaTab === 'arena' && currentRound?.phase !== 'IDLE' && currentRound && <BattleLog round={currentRound} ownSlotId={state?.ownSlotId} />}
           </>}
         </div>
         <div className="player-battle-sidebar">
@@ -167,12 +182,21 @@ export default function PlayerHub() {
         </div>
       </div>
       {tab !== 'battle' && <div className="lobby-room" key={tab}>
+        {(tab === 'inventory' || tab === 'market' || tab === 'slots') && <div className="hall-panorama" style={{ backgroundImage: `url('${basePath}cards/market/hall-${tab}.webp')` }}><RoomStage room={tab} select={setStation} number={rouletteNumber}/>
+          <div className="hall-plaque"><h2>{tabs[tab][0]}</h2></div></div>}
         {tab === 'inventory' && <PlayerInventory table={state} save={save} openWorkshop={() => goTo('battle')} />}
         {tab === 'shop' && <MerchantRoom stock={state?.shopStock} balance={balance} blocked={blocked} trade={trade} inventory={inventory} packs={state?.packs ?? 0}
-          listings={state?.marketListings ?? []} heroes={state?.heroes} active={state?.ownDraft?.hero?.id} compact={extension} />}
+          cards={state?.merchantCards ?? []} gearStock={state?.gearStock ?? {}} heroes={state?.heroes} active={state?.ownDraft?.hero?.id} compact={extension} />}
         {tab === 'market' && <AuctionHouse listings={state?.marketListings ?? []} heroes={state?.heroes} inventory={inventory} packs={state?.packs ?? 0}
           active={state?.ownDraft?.hero?.id} balance={balance} blocked={blocked} trade={trade} />}
-        {tab === 'slots' && <CasinoMachine reels={reels} spinning={spinning} balance={balance} blocked={blocked} trade={trade} />}
+        {tab === 'slots' && <nav className="game-subnav casino-select" aria-label="Pelipöydät">
+          <button aria-pressed={station === 'machine'} onClick={() => setStation('machine')}>Hedelmäpeli</button>
+          <button aria-pressed={station === 'roulette'} onClick={() => setStation('roulette')}>Rulettipöytä</button>
+        </nav>}
+        {tab === 'slots' && station === 'roulette' && <section className="roulette-panel player-panel"><h2>Tuplausruletin pöytä</h2>
+          <p>Valitse väri ja panosta 1 kulta. Osuma palauttaa 2 kultaa. Vihreällä nollalla panos häviää.</p>
+          <div>{(['red','black'] as const).map(color => <button className={'bet-'+color} key={color} disabled={blocked || balance < 1} onClick={() => void trade({kind:'roulette', color})}>{color === 'red' ? 'Punainen' : 'Musta'} · 1 kulta</button>)}</div></section>}
+        {tab === 'slots' && station === 'machine' && <CasinoMachine reels={reels} spinning={spinning} balance={balance} blocked={blocked} trade={trade} />}
       </div>}
     </main>
   )

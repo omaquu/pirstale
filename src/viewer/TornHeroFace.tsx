@@ -34,6 +34,7 @@ export function TornHeroFace({ card, wear, wearSeed, deltas, showBack = false }:
     const rip = new Path2D()
     seam.forEach(([x, y], i) => i ? rip.lineTo(x, y) : rip.moveTo(x, y))
 
+    let angle = 0
     function render() {
       if (!active || !output || !print || !frame) return
       print.clearRect(0, 0, width, height)
@@ -41,7 +42,7 @@ export function TornHeroFace({ card, wear, wearSeed, deltas, showBack = false }:
         paintCardBack(frame, card, wear, wearSeed)
       } else {
         paintPrintedArtwork(print, card, render)
-        paintFace(frame, card, 0, wear, deltas, wearSeed)
+        paintFace(frame, card, angle, wear, deltas, wearSeed)
       }
       print.drawImage(face, 0, 0)
       output.clearRect(0, 0, width, height)
@@ -66,7 +67,18 @@ export function TornHeroFace({ card, wear, wearSeed, deltas, showBack = false }:
     }
 
     render()
-    return () => { active = false }
+    const host = canvas.current?.closest('.card-stage, .item-card-wrap')
+    const tilt = (event: Event) => {
+      const cursor = event as PointerEvent
+      const box = host?.getBoundingClientRect()
+      if (!box || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+      angle = (cursor.clientX - box.left) / box.width * 1.4 - (cursor.clientY - box.top) / box.height * .6 - .4
+      render()
+    }
+    const rest = () => { angle = 0; render() }
+    host?.addEventListener('pointermove', tilt)
+    host?.addEventListener('pointerleave', rest)
+    return () => { active = false; host?.removeEventListener('pointermove', tilt); host?.removeEventListener('pointerleave', rest) }
   }, [card, wear, wearSeed, deltas, showBack])
 
   return <canvas className="torn-hero-print" ref={canvas} width={width} height={height} role="img"

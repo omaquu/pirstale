@@ -12,7 +12,7 @@ const parts = { clothing: 'hoodie', glasses: 'glasses', ears: 'cat', tail: 'tail
 test('hourly boss arrives once, deferring the rotation until an active raid settles', async () => {
   const start = Date.UTC(2026, 11, 4, 12)
   const boundary = start + bossHourMs
-  let state = makeInitialTableState(start)
+  let state = makeInitialTableState(start + 600001)
   const engine = createWorkshopEngine({ storage: {
     getTable: async () => state,
     setTable: async (value) => { state = value },
@@ -20,14 +20,16 @@ test('hourly boss arrives once, deferring the rotation until an active raid sett
   const originalBoss = state.bossId
   const next = publicTableState(state, boundary - 1).nextBoss
   assert.equal(next.arrivesAt, boundary)
-  assert.notEqual(next.id, originalBoss)
+  assert.equal('id' in next || 'name' in next, false)
   assert.equal((await engine.reconcile(boundary - 1)).bossId, originalBoss)
   state = { ...state, round: { ...state.round, phase: 'REWARD', phaseEndsAt: boundary + 500 } }
   const busy = await engine.reconcile(boundary)
   assert.equal(busy.bossId, originalBoss)
   assert.equal(publicTableState(busy, boundary).nextBoss.pending, true)
   const rotated = await engine.reconcile(boundary + 500)
-  assert.equal(rotated.round.bossId, next.id)
+  assert.ok(bosses[rotated.round.bossId])
+  assert.equal(rotated.round.phase, 'PLAY_CARD')
+  assert.equal(rotated.round.phaseEndsAt, boundary + 500 + 600000)
   assert.equal(publicTableState(rotated, boundary + 500).nextBoss.arrivesAt, boundary + bossHourMs)
   assert.equal((await engine.reconcile(boundary + 1000)).round.id, rotated.round.id)
 })
@@ -90,12 +92,17 @@ test('market purchases are exclusive, spin receipts are idempotent and raid IDs 
   assert.equal(ledger.get(buyer).gold, 1.5 + (first.body.economyResult.goldWon ?? 0))
   const open = await req('POST', 'character=1', { profile: buyer, packId: 'cyberpunk', action: crypto.randomUUID() })
   assert.equal(open.body.characterLoot.packId, 'cyberpunk')
+  assert.equal(open.body.loot.length, 2)
+  table.round.phase = 'IDLE'
+  assert.equal((await req('POST','join=1',{...starterDraft, profile:buyer})).status,409)
+  table.round = {...table.round, phase:'PLAY_CARD', scheduled:true, phaseEndsAt:Date.now()+600000}
   const join = await req('POST', 'join=1', { ...starterDraft, parts, profile: buyer, generation: 1, hero: { ...starterHero, tier: 5 } })
   assert.equal(join.body.round.slots[0].draft.parts.wings, null)
   assert.equal(join.body.round.slots[0].draft.parts.clothing, 'hoodie')
   assert.equal(join.body.ownSlotId, join.body.round.slots[0].id)
   assert.equal(JSON.stringify(join.body.round).includes(buyer), false)
 
+  assert.equal((await req('POST','start=1',{profile:buyer})).status,409)
   const heroId = open.body.characterLoot.id
   assert.equal((await act(buyer, { kind: 'list', heroId, durationDays: 30, priceCents: 400 })).status, 200)
   assert.equal(ledger.get(buyer).heroes.some(({ hero }) => hero.id === heroId), false)
@@ -109,6 +116,28 @@ test('market purchases are exclusive, spin receipts are idempotent and raid IDs 
   assert.equal((await act(buyer, { kind: 'discount', listingId: heroListing.id, discount: 50 })).status, 200)
   assert.equal((await act(rival, { kind: 'buy', listingId: heroListing.id, expectedPriceCents: 200 })).status, 200)
   assert.equal(ledger.get(rival).heroes.some(({ hero }) => hero.id === heroId), true)
+  const saleAction = {kind:'sell',heroId,action:crypto.randomUUID()}
+  const sold = await act(rival,saleAction)
+  assert.equal(sold.status,200)
+  assert.deepEqual((await act(rival,saleAction)).body.economyResult,sold.body.economyResult)
+  const catalog = (await req('GET','market=1&profile='+seller)).body
+  assert.equal(catalog.marketListings.length,0)
+  const resale = catalog.merchantCards[0]
+  assert.equal(resale.priceCents,Math.ceil(sold.body.economyResult.goldWon*150))
+  assert.equal((await act(rival,{kind:'buy',listingId:resale.id})).status,409)
+  ledger.set(seller,{...ledger.get(seller),gold:100})
+  const buyBack = {kind:'resale',listingId:resale.id,expectedPriceCents:resale.priceCents}
+  assert.equal((await act(seller,buyBack)).status,200)
+  assert.equal((await act(seller,buyBack)).status,409)
+  const itemId = open.body.loot[0]
+  assert.equal((await act(buyer,{kind:'sell',itemId})).status,200)
+  assert.equal((await act(buyer,{kind:'sell',itemId})).status,409)
+  const roulette = {kind:'roulette', color:'red', action:crypto.randomUUID()}
+  const wager = await act(seller,roulette)
+  assert.ok(wager.body.economyResult.number >= 0 && wager.body.economyResult.number <= 36)
+  assert.deepEqual((await act(seller,roulette)).body.economyResult,wager.body.economyResult)
+  const inventory = (await req('GET','profile='+seller)).body.shopStock
+  assert.ok(inventory.offers.every(offer => offer.priceCents===500))
 })
 
 test('each of the five character packs draws from its own pool', () => {

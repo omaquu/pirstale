@@ -1,3 +1,4 @@
+import { loginRequest, verifySession, type LoginEnv } from './player-auth'
 import { DurableObject } from 'cloudflare:workers'
 import { bossHourMs, createWorkshopEngine, publicTableState } from '../server/workshop-core.mjs'
 
@@ -92,10 +93,14 @@ function createD1Storage(db: D1Database) {
   const listingSelect = 'SELECT id, seller, pack_id AS packId, price_cents AS priceCents, created_at AS createdAt, details FROM pack_listings'
   return {
     async listPackListings(owner: string | null, now: number) {
-      const live = db.prepare(`${listingSelect} WHERE seller != ?1 AND (json_extract(details, '$.expiresAt') IS NULL OR json_extract(details, '$.expiresAt') > ?2) ORDER BY created_at DESC LIMIT 100`).bind(owner ?? '', now)
+      const live = db.prepare(`${listingSelect} WHERE seller != ?1 AND seller != 'mirella' AND (json_extract(details, '$.expiresAt') IS NULL OR json_extract(details, '$.expiresAt') > ?2) ORDER BY created_at DESC LIMIT 100`).bind(owner ?? '', now)
       const results = owner ? await db.batch<StoredPackListing>([db.prepare(`${listingSelect} WHERE seller = ?1 ORDER BY created_at DESC`).bind(owner), live])
         : [await live.all<StoredPackListing>()]
       return results.flatMap(({ results: rows }) => rows.map(decodeListing))
+    },
+    async listMerchantCards() {
+      const rows = await db.prepare(`${listingSelect} WHERE seller = 'mirella'`).all<StoredPackListing>()
+      return rows.results.map(decodeListing)
     },
     async getPackListing(id: string) {
       const row = await db.prepare(`${listingSelect} WHERE id = ?1`).bind(id).first<StoredPackListing>()
@@ -200,10 +205,11 @@ async function readBoundedJson(request: Request): Promise<{ ok: true; value: unk
   }
 }
 
-type WorkerEnv = Env & { RAID_COORDINATOR: DurableObjectNamespace; PIRSTALE_ADMIN_TOKEN?: string }
+type WorkerEnv = Env & LoginEnv & { RAID_COORDINATOR: DurableObjectNamespace; PIRSTALE_ADMIN_TOKEN?: string }
 
 export default {
   async fetch(request: Request, env: WorkerEnv): Promise<Response> {
+    if (new URL(request.url).pathname === '/api/auth/player') return loginRequest(request, env, twitchIdToUuid)
     if (new URL(request.url).pathname !== '/api/workshop/table') return env.ASSETS.fetch(request)
     return env.RAID_COORDINATOR.getByName('pirstale-table').fetch(request)
   },
@@ -226,7 +232,7 @@ export class RaidCoordinator extends DurableObject<WorkerEnv> {
     const now = Date.now()
     const state = publicTableState(await this.engine.reconcile(now), now)
     // Let an active raid settle before applying a boss rotation that is already due.
-    const deadline = state.nextBoss.pending && state.round.phaseEndsAt > now
+    const deadline = state.round.phaseEndsAt > now
       ? state.round.phaseEndsAt : state.nextBoss.arrivesAt
     await this.ctx.storage.setAlarm(Math.max(now + 1000, deadline))
   }
@@ -255,7 +261,8 @@ export class RaidCoordinator extends DurableObject<WorkerEnv> {
 
     try {
       const authHeader = request.headers.get('Authorization')
-      const twitchAuth = await verifyTwitchJwt(authHeader, env.TWITCH_EXT_SECRET)
+      const session = authHeader?.startsWith('Player ') ? await verifySession(authHeader.slice(7), env.PLAYER_SESSION_SECRET) : null
+      const twitchAuth = session ? { profileId: session.profileId, role: 'viewer' } : await verifyTwitchJwt(authHeader, env.TWITCH_EXT_SECRET)
       if (authHeader && !twitchAuth) {
         return new Response(JSON.stringify({ error: 'invalid_twitch_jwt' }), {
           status: 401,
@@ -274,14 +281,14 @@ export class RaidCoordinator extends DurableObject<WorkerEnv> {
       }
 
       const query = new URLSearchParams(url.searchParams)
-      const requestedProfile = query.get('profile') ?? (input as { profile?: string } | null)?.profile
-      if (!twitchAuth && typeof requestedProfile === 'string' && requestedProfile[14] === '5') {
+      const requestedProfiles = [query.get('profile'), (input as { profile?: string } | null)?.profile]
+      if (!twitchAuth && requestedProfiles.some(id => typeof id === 'string' && id[14] === '5')) {
         return new Response(null, { status: 401, headers: cors })
       }
       if (twitchAuth) {
         if (query.has('profile')) query.set('profile', twitchAuth.profileId)
         if (input && typeof input === 'object' && !Array.isArray(input) && 'profile' in (input as Record<string, unknown>)) {
-          input = { ...(input as Record<string, unknown>), profile: twitchAuth.profileId }
+          input = { ...(input as Record<string, unknown>), profile: twitchAuth.profileId, ...(session ? {player: session.name} : {}) }
         }
       }
 

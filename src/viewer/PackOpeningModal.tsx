@@ -8,7 +8,7 @@ type PackItem = (typeof collection)[number] | (typeof weaponCards)[number]
 
 export type PackModalData =
   | { kind: 'equipment'; items: PackItem[] }
-  | { kind: 'hero'; hero: { id: string; name: string; tier: number; prefix?: number; suffix?: number; skill?: string; lore?: string; affinity?: string; packId?: string } }
+  | { kind: 'hero'; items: PackItem[]; hero: { id: string; name: string; tier: number; prefix?: number; suffix?: number; skill?: string; lore?: string; affinity?: string; packId?: string } }
 
 const slotLabels: Record<string, string> = {
   tail: 'Häntä',
@@ -208,6 +208,8 @@ export function PackOpeningModal({ packId, name, onCut, onClose, onCollect }: {
                   })()}
             </div>
 
+             {pack.kind === 'hero' && pack.items.length > 0 && <div className="bonus-gear">{pack.items.map((item) => <figure key={item.id}>
+              <img src={`${artPath}/collectibles/${item.image}.png`} alt="" /><figcaption>{item.label}</figcaption></figure>)}</div>}
             <button type="button" ref={collect} className="pack-collect-btn" onClick={() => onCollect(pack)}>
               Kerää korttivarastoon
             </button>

@@ -18,8 +18,21 @@ export function shopStock(now, purchases) {
     resetsAt: (day + 1) * dayMs,
     offers: [...heroOffers, equipmentPack].map((pack) => {
       const equipment = pack.id === equipmentPack.id
-      return { id: pack.id, priceCents: equipment ? 125 : 200,
+      return { id: pack.id, priceCents: 500,
         left: Math.max(0, (equipment ? 2 : 1) - (purchases?.day === day ? purchases.counts?.[pack.id] ?? 0 : 0)) }
     }),
   }
+}
+
+export const merchantSeller = 'mirella'
+export const merchantValue = (rank) => [50, 100, 200, 400, 800, 1600][typeof rank === 'number' ? rank : ['common','uncommon','rare','epic','legendary','unique'].indexOf(rank)] ?? 50
+
+export function merchantShelf(cards, now) {
+  const day = Math.floor(now / dayMs)
+  const score = (id) => {
+    let hash = 2166136261
+    for (const char of day + id) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619)
+    return hash >>> 0
+  }
+  return [...cards].sort((a, b) => score(a.id) - score(b.id)).slice(0, 6)
 }

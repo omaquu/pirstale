@@ -1,0 +1,79 @@
+.room-stage { position:absolute; inset:0; overflow:hidden; }
+.room-stage canvas { display:block; }
+.lobby-backdrop { height:clamp(500px,78vw,1000px); bottom:auto; mask-image:linear-gradient(#000 0 42%,transparent 100%); }
+.room-stage-battle { opacity:.64; }
+.merchant-room { position:relative; isolation:isolate; }
+.merchant-room .room-stage { z-index:0; pointer-events:none; }
+.merchant-room .merchant-book { max-height:clamp(610px,77vh,860px); overflow:auto; scrollbar-color:#a07064 #201320; }
+.merchant-room .merchant-stage { z-index:1; }
+.merchant-room .merchant-shelf { grid-template-columns:repeat(auto-fit,minmax(min(126px,100%),1fr)); }
+.merchant-room .shelf-offer { perspective:650px; }
+.merchant-room .shelf-offer img { transform:rotateY(var(--tilt,0deg)) rotateX(var(--pitch,0deg)); transition:transform .18s ease-out; }
+.shelf-offer small,.merchant-exchange small { color:#ecd1b5; font-size:.75rem; }
+.merchant-room .shelf-offer .player-button,.coin-action { border:1px solid #ffc071; border-radius:3px; background:linear-gradient(#ffab4a,#da6826); color:#2b130b; font-weight:800; min-height:36px; text-shadow:0 1px #ffc585; cursor:pointer; }
+.merchant-room .shelf-offer .player-button:disabled,.coin-action:disabled { opacity:.65; cursor:default; }
+.shelf-reset strong { font-variant-numeric:tabular-nums; color:#ffe7aa; letter-spacing:.06em; }
+.merchant-exchange { margin-top:1.2rem; border-top:1px solid #966e4e; padding-top:.7rem; }
+.merchant-exchange h3 { font:600 1.3rem Georgia,serif; color:#ffdeaa; margin:.4rem 0; }
+.exchange-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(132px,100%),1fr)); gap:12px; }
+.exchange-grid article { min-width:0; display:grid; align-content:end; gap:5px; }
+.exchange-grid article > .collectible { width:100%; }
+.hall-panorama { height:clamp(200px,28vw,390px); max-width:1190px; margin:auto; position:relative; overflow:hidden; background-position:center; background-size:cover; border:1px solid #876746; border-bottom:0; }
+.hall-panorama:after { content:''; position:absolute; inset:0; pointer-events:none; background:linear-gradient(0deg,#150d1bf0,transparent 30%,transparent 86%,#130c1833); }
+.hall-plaque { position:absolute; bottom:10%; left:4%; z-index:1; pointer-events:none; }
+.hall-plaque h2 { font:500 clamp(1.7rem,4vw,3.8rem)/1 Georgia,serif; color:#ffe2af; text-shadow:0 2px 6px #160918,0 1px 14px #000; margin:0; }
+.room-stage-slots { cursor:pointer; }
+.game-subnav,.auction-filters { display:flex; flex-wrap:wrap; gap:.45rem; margin:.3rem 0 .65rem; }
+.game-subnav button,.auction-filters button,.account-menu button,.roulette-panel button { border:1px solid #896749; border-radius:3px; background:linear-gradient(#392a37,#201622); color:#ead3ab; font:inherit; font-weight:650; padding:.55em 1em; cursor:pointer; }
+.game-subnav [aria-pressed=true],.auction-filters [aria-pressed=true] { border-color:#ffbf78; background:linear-gradient(#82513d,#563041); color:#fff1d2; }
+.casino-select { justify-content:center; padding:10px; background:#221727; margin:0 auto; max-width:1190px; }
+.roulette-panel { text-align:center; }
+.roulette-panel button { margin:.25rem; min-width:8rem; }
+.roulette-panel .bet-red { background:#85364a; }
+.roulette-panel .bet-black { background:#17151e; }
+.roulette-panel button:disabled { opacity:.55; }
+.slot-cabinet .room-stage { pointer-events:none; }
+.machine-reels,.machine-lever,.machine-price { z-index:1; }
+.auction-terminal { display:grid; grid-template-columns:minmax(0,2.4fr) minmax(155px,1fr); gap:1rem; }
+.auction-tiles { align-content:start; display:grid; grid-template-columns:repeat(auto-fill,minmax(min(112px,100%),1fr)); gap:7px; }
+.auction-tiles button { min-width:0; background:radial-gradient(ellipse at 50% 40%,#4c3a49,#211820 70%); border:1px solid #775d52; color:#ffd99b; display:grid; justify-items:center; gap:4px; padding:8px; cursor:pointer; }
+.auction-tiles button[aria-pressed=true] { border-color:#f8bc6d; box-shadow:inset 0 0 15px #ae71383c; }
+.auction-tiles img { width:100%; height:96px; object-fit:contain; }
+.auction-inspector { background:#181522; border-left:1px solid #795d4a; padding:.8rem; margin:0; }
+.auction-list.auction-inspector li { display:grid; grid-template-columns:minmax(0,1fr); border:0; }
+.auction-inspector .market-foil-pack { height:135px; width:100%; object-fit:contain; }
+.account-menu { display:flex; flex-wrap:wrap; gap:6px; justify-content:center; }
+.account-menu [data-provider=twitch] { background:#5a3786; border-color:#a487cb; }
+.account-menu [data-provider=kick] { background:#284b39; border-color:#6b9b74; }
+.account-menu small { width:100%; text-align:center; }
+.arena-sigil:not([hidden]) { display:grid; place-items:center; height:clamp(220px,32vw,460px); font:normal clamp(4rem,8vw,8rem) Georgia; color:#e7cc975c; background:radial-gradient(ellipse at center,#5636594a,#19122099 76%); }
+.battle-column > .hero-3d-box { height:clamp(340px,44vw,620px); width:100%; }
+.card-rail { position:relative; min-width:0; }
+.card-rail .rail-track { display:flex; align-items:flex-start; flex-wrap:nowrap; gap:8px; overflow-x:auto; scroll-snap-type:x mandatory; scrollbar-width:thin; scrollbar-color:#835f68 transparent; overscroll-behavior-x:contain; padding:7px 3px; }
+.card-rail .rail-track > * { scroll-snap-align:start; min-width:0; flex:0 0 clamp(114px,12vw,165px); }
+.workshop .card-rail .rail-track > * { flex-basis:clamp(108px,10vw,148px); }
+.card-rail .rail-edge,.workshop :is(.active-card-carousel,.pack-carousel) .carousel-arrow { min-width:30px; border:0; border-radius:0; box-shadow:none; background:linear-gradient(90deg,#2c1a350b,#38273d65); color:#e4b974; font:normal 2.25rem/1 Georgia; cursor:pointer; padding:4px; transition:color .18s,text-shadow .18s; }
+.rail-edge { position:absolute; z-index:2; height:56%; top:21%; }
+.rail-edge.left { left:0; } .rail-edge.right { right:0; }
+.card-rail .rail-edge:is(:hover,:focus-visible),.workshop .carousel-arrow:is(:hover,:focus-visible) { color:#fff2b7; text-shadow:0 0 6px #ffcb8e,0 0 15px #ff9933; }
+.workshop .active-card-carousel,.workshop .pack-carousel { width:100%; max-width:none; grid-template-columns:32px minmax(0,1fr) 32px; justify-items:center; }
+.workshop :is(.active-card-carousel,.pack-carousel) .carousel-arrow { align-self:stretch; width:100%; }
+.workshop .pack-carousel-cover { max-width:145px; }
+.repair-panel { max-width:100%; min-width:0; box-sizing:border-box; overflow-wrap:anywhere; }
+.repair-panel .repair-gold-actions { grid-template-columns:repeat(auto-fit,minmax(min(135px,100%),1fr)); }
+.repair-panel .repair-controls,.repair-panel .repair-head { flex-wrap:wrap; }
+.repair-panel :is(button,input,select) { max-width:100%; min-width:0; box-sizing:border-box; white-space:normal; }
+.bonus-gear { display:flex; gap:12px; justify-content:center; }
+.bonus-gear figure { margin:5px 0; padding:4px; color:#f6d69d; text-align:center; }
+.bonus-gear img { height:62px; max-width:100%; object-fit:contain; }
+@media (prefers-reduced-motion:no-preference) {
+ .active-card-carousel .card-stage,.pack-carousel-cover img { animation:card-arrival .27s ease-out; }
+ @keyframes card-arrival { from { opacity:.35; translate:var(--card-entry,18px) 0 } to { opacity:1; translate:0 0 } }
+}
+@media (prefers-reduced-motion:reduce) { .merchant-room .shelf-offer img { transform:none; } }
+@media(max-width:600px) {
+ .auction-terminal { grid-template-columns:minmax(0,1fr); }
+ .auction-list.auction-inspector li { grid-template-columns:85px 1fr; }
+ .auction-inspector .auction-actions { grid-column:1 / -1; }
+ .merchant-room .merchant-book { max-height:none; }
+}

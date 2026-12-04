@@ -2,10 +2,14 @@ import { OrthographicCamera } from '@react-three/drei'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import { CanvasTexture, Group, MathUtils, ShaderMaterial, SRGBColorSpace, Vector3 } from 'three'
-import { artPath, type Card } from '../cards/card'
-import { cardSlotRect, faceSize, imageWindow, landscapeWindow, paintFace, portraitRectFor, type CardStatDeltas } from '../cards/face'
+import type { Card } from '../cards/card'
+import { cardSlotRect, faceSize, paintFace, type CardStatDeltas } from '../cards/face'
 import { paintWearOverlay } from '../cards/wear'
 import { paintCardBack } from '../overlay/textures'
+import { paintPrintedArtwork } from './printedArtwork'
+
+const cornerLift = .34
+const edgeLift = .045
 
 const curlVertex = /* glsl */ `
 varying vec2 vUv;
@@ -18,8 +22,8 @@ void main() {
   float rimX = smoothstep(0.30, 0.50, abs(vUv.x - 0.5));
   float rimY = smoothstep(0.32, 0.50, abs(vUv.y - 0.5));
   // Front corners curl toward viewer (+Z); flipping card over (uFlipSign = -1) curls back corners away (-Z) physically accurately!
-  float cornerLift = rimX * rimY * 0.135;
-  float edgeCurl = max(rimX, rimY) * 0.032 * (0.5 + 0.5 * sin(vUv.y * 19.0 + vUv.x * 13.0 + uSeed));
+  float cornerLift = rimX * rimY * ${cornerLift};
+  float edgeCurl = max(rimX, rimY) * ${edgeLift} * (0.5 + 0.5 * sin(vUv.y * 19.0 + vUv.x * 13.0 + uSeed));
   p.z += uCurl * uFlipSign * (cornerLift + edgeCurl);
   gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
 }
@@ -32,7 +36,6 @@ uniform float uScratch;
 uniform float uCurl;
 uniform float uSeed;
 uniform float uFlipSign;
-uniform float uBroken;
 uniform float uFoilMode;
 uniform float uViewAngle;
 uniform float uTime;
@@ -60,9 +63,9 @@ void main() {
   float rimY = smoothstep(0.32, 0.50, abs(vUv.y - 0.5));
   float corner = rimX * rimY;
   if (uFlipSign > 0.0) {
-    float creaseShadow = smoothstep(0.24, 0.38, max(abs(vUv.x - 0.5), abs(vUv.y - 0.5))) * (1.0 - corner) * 0.14 * uCurl;
-    c.rgb *= (1.0 - creaseShadow);
-    c.rgb += vec3(0.26, 0.23, 0.20) * corner * uCurl * 0.72;
+    float creaseShadow = rimX * rimY * (1.0 - smoothstep(0.68, 0.99, corner));
+    c.rgb *= 1.0 - 0.48 * creaseShadow * uCurl;
+    c.rgb += vec3(0.12, 0.08, 0.05) * smoothstep(0.63, 1.0, corner) * uCurl;
   } else {
     // Back face bends away -> corners dip into deeper shadow while center catches light!
     c.rgb *= (1.0 - corner * uCurl * 0.32);
@@ -79,7 +82,7 @@ void main() {
     }
   }
 
-  if (uFoilMode > 0.5 && uBroken < 0.5) {
+  if (uFoilMode > 0.5) {
     float diag = vUv.x * 1.15 + vUv.y * 0.85;
     if (uFoilMode < 1.5) {
       float sweep = pow(max(0.0, cos((diag - uTime * 0.22 - uViewAngle * 0.45) * 6.2831)), 6.0);
@@ -97,38 +100,14 @@ void main() {
   }
 
   if (uScratch > 0.04) {
-    float tearRim = 1.0 - smoothstep(0.0, 0.006, abs(edge - notch - 0.003));
-    float fray = smoothstep(0.08, 0.90, uScratch) * exp(-edge * 84.0) * (0.45 + corner * 1.15);
-    c.rgb = mix(c.rgb, vec3(0.95, 0.93, 0.89), clamp(max(tearRim * 0.68, fray * 0.72) * uScratch, 0.0, 0.86));
-  }
-
-  if (uBroken > 0.5) {
-    float x = uFlipSign > 0.0 ? vUv.x : 1.0 - vUv.x;
-    float tear = 0.49 + 0.042 * (x - 0.5) + 0.018 * sin(x * 29.0) + 0.011 * sin(x * 91.0);
-    float gap = abs(vUv.y - tear);
-    if (gap < 0.008) discard;
-    c.rgb = mix(c.rgb, vec3(0.94, 0.86, 0.72), 1.0 - smoothstep(0.009, 0.014, gap));
+    float edgeRim = 1.0 - smoothstep(0.0, 0.002, abs(edge - notch - 0.002));
+    c.rgb = mix(c.rgb, vec3(0.65, 0.49, 0.34), edgeRim * uScratch * 0.32);
   }
 
   gl_FragColor = vec4(c.rgb, 1.0);
+  #include <colorspace_fragment>
 }
 `
-
-const imgCache = new Map<string, HTMLImageElement>()
-function loadImg(url: string, onLoad: () => void): HTMLImageElement | null {
-  const existing = imgCache.get(url)
-  if (existing) {
-    if (existing.complete && existing.naturalWidth > 0) return existing
-    existing.addEventListener('load', onLoad, { once: true })
-    return null
-  }
-  const img = new Image()
-  img.crossOrigin = 'anonymous'
-  img.src = url
-  imgCache.set(url, img)
-  img.addEventListener('load', onLoad, { once: true })
-  return null
-}
 
 function FittedOrthoCamera({ aspect }: { aspect: number }) {
   const { width, height } = useThree((s) => s.size)
@@ -142,7 +121,6 @@ function CurledMesh({
   deltas,
   scratchWear,
   curlWear,
-  isBroken,
   wearSeed,
   showBack,
   tiltRef,
@@ -152,7 +130,6 @@ function CurledMesh({
   deltas?: CardStatDeltas
   scratchWear: number
   curlWear: number
-  isBroken: boolean
   wearSeed: number
   showBack: boolean
   tiltRef: React.RefObject<{ x: number; y: number }>
@@ -218,20 +195,7 @@ function CurledMesh({
       if (showBack) {
         paintCardBack(ctx, card, scratchWear, wearSeed)
       } else {
-        ctx.save()
-        ctx.beginPath()
-        ctx.rect(imageWindow.x, imageWindow.y, imageWindow.width, imageWindow.height)
-        ctx.clip()
-        ctx.fillStyle = '#120b1f'
-        ctx.fillRect(imageWindow.x, imageWindow.y, imageWindow.width, imageWindow.height)
-        const bgImg = loadImg(`${artPath}/bg-${card.background}.png`, repaint)
-        if (bgImg) ctx.drawImage(bgImg, landscapeWindow.x, landscapeWindow.y, landscapeWindow.width, landscapeWindow.height)
-        const portImg = loadImg(card.art.portrait, repaint)
-        if (portImg) {
-          const pr = portraitRectFor(card.name)
-          ctx.drawImage(portImg, pr.x, pr.y, pr.width, pr.height)
-        }
-        ctx.restore()
+        paintPrintedArtwork(ctx, card, repaint)
         const fctx = faceCanvas.getContext('2d')
         if (fctx) {
           paintFace(fctx, card, 0, scratchWear, deltas, wearSeed)
@@ -265,7 +229,6 @@ function CurledMesh({
           uCurl: { value: curlWear },
           uSeed: { value: wearSeed * 1.17 },
           uFlipSign: { value: showBack ? -1.0 : 1.0 },
-          uBroken: { value: isBroken ? 1.0 : 0.0 },
           uFoilMode: { value: foilMode },
           uViewAngle: { value: 0 },
           uTime: { value: 0 },
@@ -280,15 +243,14 @@ function CurledMesh({
     mat.uniforms.uCurl.value = curlWear
     mat.uniforms.uSeed.value = wearSeed * 1.17
     mat.uniforms.uFlipSign.value = showBack ? -1.0 : 1.0
-    mat.uniforms.uBroken.value = isBroken ? 1.0 : 0.0
     mat.uniforms.uTime.value = clock.elapsedTime
     const tx = tiltRef.current?.x ?? 0
     const ty = tiltRef.current?.y ?? 0
     mat.uniforms.uViewAngle.value = tx * 1.6 - ty * 0.7
     if (grp.current) {
       // Gentle interactive tilt keeping the 6 top-right hover squares tightly aligned!
-      const targetRx = -ty * 0.22 + 0.06 * curlWear
-      const targetRy = tx * 0.26 - 0.04 * curlWear
+      const targetRx = -ty * 0.28 + 0.20 * curlWear
+      const targetRy = tx * 0.32 - 0.13 * curlWear
       grp.current.rotation.x = MathUtils.damp(grp.current.rotation.x, targetRx, 9, dt)
       grp.current.rotation.y = MathUtils.damp(grp.current.rotation.y, targetRy, 9, dt)
       if (!showBack && hotspots.current) {
@@ -298,8 +260,8 @@ function CurledMesh({
           const v = 1 - y / faceSize.height
           const rimX = MathUtils.smoothstep(Math.abs(u - 0.5), 0.30, 0.50)
           const rimY = MathUtils.smoothstep(Math.abs(v - 0.5), 0.32, 0.50)
-          const edge = Math.max(rimX, rimY) * 0.032 * (0.5 + 0.5 * Math.sin(v * 19 + u * 13 + wearSeed * 1.17))
-          point.set(u - 0.5, (v - 0.5) * aspect, curlWear * (rimX * rimY * 0.135 + edge))
+          const edge = Math.max(rimX, rimY) * edgeLift * (0.5 + 0.5 * Math.sin(v * 19 + u * 13 + wearSeed * 1.17))
+          point.set(u - 0.5, (v - 0.5) * aspect, curlWear * (rimX * rimY * cornerLift + edge))
           grp.current!.localToWorld(point).project(camera)
           return [(point.x + 1) * size.width / 2, (1 - point.y) * size.height / 2]
         }
@@ -339,7 +301,6 @@ export default function CurledCardCanvas({
   deltas,
   scratchWear,
   curlWear,
-  isBroken,
   wearSeed,
   showBack,
   tiltRef,
@@ -349,7 +310,6 @@ export default function CurledCardCanvas({
   deltas?: CardStatDeltas
   scratchWear: number
   curlWear: number
-  isBroken: boolean
   wearSeed: number
   showBack: boolean
   tiltRef: React.RefObject<{ x: number; y: number }>
@@ -371,7 +331,6 @@ export default function CurledCardCanvas({
           deltas={deltas}
           scratchWear={scratchWear}
           curlWear={curlWear}
-          isBroken={isBroken}
           wearSeed={wearSeed}
           showBack={showBack}
           tiltRef={tiltRef}

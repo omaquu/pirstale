@@ -1,18 +1,20 @@
-import { Component, Suspense, useEffect, useRef, type ReactNode } from 'react'
+import { Component, Suspense, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useTexture } from '@react-three/drei'
-import { MathUtils, SRGBColorSpace, type Group, type Mesh } from 'three'
+import { MathUtils, SRGBColorSpace, Vector3, type Group, type Mesh } from 'three'
+import { Block, RoomFurniture, RouletteTable } from './RoomFurniture'
 
 const art = `${import.meta.env.BASE_URL}cards/market/`
 type Room = 'battle' | 'shop' | 'inventory' | 'market' | 'slots' | 'cabinet'
 type Station = 'machine' | 'roulette'
 const palettes = {
-  market: ['#30324e', '#e3b476'], inventory: ['#221e38', '#83cccb'], slots: ['#35172a', '#f4ad59'],
+  shop: '#281729', market: '#241e2e', inventory: '#222630', slots: '#35172a',
 } as const
 
-class SceneBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+class SceneBoundary extends Component<{ children: ReactNode; onFailure?: () => void }, { failed: boolean }> {
   state = { failed: false }
   static getDerivedStateFromError() { return { failed: true } }
+  componentDidCatch() { this.props.onFailure?.() }
   render() { return this.state.failed ? null : this.props.children }
 }
 
@@ -29,10 +31,6 @@ function Relief({ name, contain }: { name: string; contain: boolean }) {
     <meshStandardMaterial map={color} displacementMap={depth} displacementScale={contain ? .18 : .5} displacementBias={-.15}
       emissiveMap={color} emissive="white" emissiveIntensity={.76} roughness={1} transparent={contain} />
   </mesh>
-}
-
-function Block({ pos, size, color, metal = false }: { pos: [number, number, number]; size: [number, number, number]; color: string; metal?: boolean }) {
-  return <mesh position={pos}><boxGeometry args={size} /><meshStandardMaterial color={color} roughness={metal ? .4 : .78} metalness={metal ? .38 : .05} /></mesh>
 }
 
 const wheelOrder = [0,32,15,19,4,21,2,25,17,34,6,27,13,36,11,30,8,23,10,5,24,16,33,1,20,14,31,9,22,18,29,7,28,12,35,3,26]
@@ -54,7 +52,7 @@ function RouletteWheel({ number }: { number?: number }) {
     const a = number === undefined ? wheel.current.rotation.y * -2 : Math.PI / 2
     ball.current.position.set(.91*Math.cos(a),.22,.91*Math.sin(a))
   })
-  return <group position={[0,-.12,0]} rotation={[.35,0,0]}>
+  return <group>
     <mesh><cylinderGeometry args={[1.3,1.08,.22,80]}/><meshStandardMaterial color="#6a3129" roughness={.3}/></mesh>
     <group ref={wheel} position={[0,.13,0]}>
       <mesh rotation={[-Math.PI/2,0,0]}><circleGeometry args={[1.22,80]}/><meshStandardMaterial color="#412b30" roughness={.4}/></mesh>
@@ -74,32 +72,98 @@ function RouletteWheel({ number }: { number?: number }) {
   </group>
 }
 
-function Interior({ room, select, number }: { room: keyof typeof palettes; select?: (id: Station) => void; number?: number }) {
-  const width = useThree(state => state.viewport.width)
-  const stationScale = Math.min(1, width / 7.6)
-  const [wall, trim] = palettes[room]
+type SpatialRoom = keyof typeof palettes
+type Tripod = { eye: [number, number, number]; look: [number, number, number] }
+const entrance: Tripod = { eye: [-.85, 1.67, 8.5], look: [0, 1.35, -1.7] }
+const shots = {
+  shop: {
+    buy: { eye: [-.73, 1.85, 4.65], look: [.19, 1.65, -1.25] },
+    sell: { eye: [1.8, 1.7, 3.25], look: [.7, 1.68, -1.23] },
+  },
+  market: {
+    browse: { eye: [-.65, 1.8, 4.8], look: [0, 1.38, -1.3] },
+    sell: { eye: [-2.9, 1.91, 2.8], look: [-2.17, 1.18, -.82] },
+    own: { eye: [3.1, 1.91, 2.7], look: [2.26, 1.18, -.82] },
+    inspect: { eye: [1.25, 2.03, 1.6], look: [0, 1.46, -2.05] },
+  },
+  inventory: {
+    heroes: { eye: [-2.6, 1.88, 3.35], look: [-1.59, 1.36, -1.55] },
+    gear: { eye: [-.16, 2.08, 2.25], look: [.07, 1.3, -1.51] },
+    packs: { eye: [2.95, 1.91, 3.09], look: [1.75, 1.22, -1.54] },
+  },
+  slots: {
+    hall: { eye: [-.3, 2.36, 7.35], look: [.15, .95, -.65] },
+    machine: { eye: [-3.02, 1.87, 3.1], look: [-2.72, 1.32, -.88] },
+    roulette: { eye: [2.14, 3.35, 3.9], look: [1.32, .94, -.28] },
+  },
+} satisfies Record<SpatialRoom, Record<string, Tripod>>
+
+function RoomCamera({ destination, onReady }: { destination: Tripod; onReady?: () => void }) {
+  const { invalidate } = useThree()
+  const currentLook = useRef(new Vector3(...entrance.look))
+  const track = useRef({
+    destination: undefined as Tripod | undefined, elapsed: 0,
+    fromEye: new Vector3(), fromLook: new Vector3(), toEye: new Vector3(), toLook: new Vector3(),
+  })
+  const rendered = useRef(false)
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+  useLayoutEffect(() => { invalidate() }, [destination, invalidate])
+
+  useFrame(({ camera }, dt) => {
+    const move = track.current
+    if (move.destination !== destination) {
+      move.fromEye.copy(camera.position)
+      move.fromLook.copy(currentLook.current)
+      move.toEye.set(...destination.eye)
+      move.toLook.set(...destination.look)
+      move.destination = destination
+      move.elapsed = 0
+    }
+
+    move.elapsed += Math.min(dt, .045)
+    const t = reduced ? 1 : Math.min(1, move.elapsed / 1.35)
+    const ease = t * t * (3 - 2 * t)
+    camera.position.lerpVectors(move.fromEye, move.toEye, ease)
+    currentLook.current.lerpVectors(move.fromLook, move.toLook, ease)
+    camera.lookAt(currentLook.current)
+    if (!rendered.current) {
+      rendered.current = true
+      onReady?.()
+    }
+    if (t < 1) invalidate()
+  })
+  return null
+}
+
+function RoomBackdrop({ name }: { name: string }) {
+  const [color, depth] = useTexture([`${art}${name}.webp`, `${art}${name}-depth.webp`])
+  color.colorSpace = SRGBColorSpace
+  const image = color.image as HTMLImageElement
+  const width = Math.max(19, 9.5 * image.width / image.height)
+  return <mesh position={[0, 3.3, -6.5]}>
+    <planeGeometry args={[width,9.5,72,48]}/>
+    <meshStandardMaterial map={color} displacementMap={depth} displacementScale={.31}
+      emissiveMap={color} emissive="white" emissiveIntensity={.56} roughness={1}/>
+  </mesh>
+}
+
+function Interior({ room, destination, select, number, onReady }: {
+  room: SpatialRoom; destination: Tripod; select?: (id: Station) => void; number?: number; onReady?: () => void
+}) {
   return <>
-    <color attach="background" args={[wall]} />
-    <group position={[0,0,-2.8]} scale={1.5}><Relief name={'hall-'+room} contain={false} /></group>
-    {room === 'market' && <group position={[0,-1.58,-1]} scale={.65}>
-      {[0,1,2].map((n) => <Block key={n} pos={[0,n*.22,-n*.35]} size={[11-n*.65,.22,2.1]} color={n === 2 ? '#966739' : wall} />)}
-      {[-3.4,0,3.4].map((x,i) => <group key={x} position={[x,.78,-.45]}>
-        <Block pos={[0,0,0]} size={[1.4,.95,1]} color="#47394b" /><Block pos={[0,.53,0]} size={[1.52,.13,1.13]} color={trim} metal />
-        <mesh position={[0,1.2,0]} rotation={[0,.36,0]}><octahedronGeometry args={[.48+i*.09]} /><meshStandardMaterial color={['#ba8feb','#e69d64','#75babe'][i]} metalness={.45} roughness={.19}/></mesh>
-      </group>)}
-    </group>}
-    {room === 'inventory' && <group position={[0,-1.8,.15]}><Block pos={[0,0,0]} size={[5.6,.68,1.45]} color="#504156"/><Block pos={[0,.39,0]} size={[5.8,.12,1.6]} color={trim} metal /></group>}
-    {room === 'slots' && <group scale={stationScale}>
-      <group position={[-1.95,-.22,-.25]} onClick={() => select?.('machine')}>
-        <Block pos={[0,-.4,-.23]} size={[1.58,1.75,.69]} color="#9d683d" />
+    <color attach="background" args={[palettes[room]]} />
+    <RoomBackdrop name={room === 'shop' ? 'merchant-interior' : 'hall-'+room} />
+    <RoomFurniture room={room} art={art}/>
+    {room === 'slots' && <>
+      <group position={[-2.81,1.26,-1.05]} rotation={[0,.22,0]} onClick={() => select?.('machine')}>
+        <Block pos={[0,-.19,-.25]} size={[1.57,2.14,.65]} color="#815039" />
         <group scale={[.43,.43,.43]} position={[0,.03,.19]}><CabinetFace /></group>
       </group>
-      <group position={[1.65,-.45,.2]} onClick={() => select?.('roulette')}>
-        <mesh position={[0,-.97,0]}><cylinderGeometry args={[.26,.52,1.23,32]}/><meshStandardMaterial color="#5b3832"/></mesh>
-        <mesh position={[0,-.36,0]}><cylinderGeometry args={[1.4,1.31,.13,64]}/><meshStandardMaterial color="#342d38"/></mesh>
-        <RouletteWheel number={number}/>
+      <group position={[1.19,0,-.36]} rotation={[0,-.21,0]} onClick={() => select?.('roulette')}>
+        <RouletteTable><RouletteWheel number={number}/></RouletteTable>
       </group>
-    </group>}
+    </>}
+    <RoomCamera destination={destination} onReady={onReady} />
   </>
 }
 
@@ -109,7 +173,7 @@ function CabinetFace() {
   return <mesh><planeGeometry args={[3.9,5.3,64,80]}/><meshStandardMaterial transparent map={color} displacementMap={depth} displacementScale={.34} emissive="white" emissiveMap={color} emissiveIntensity={.6}/></mesh>
 }
 
-function CameraMotion({ flat }: { flat: boolean }) {
+function CameraMotion() {
   const aim = useRef({x:0,y:0})
   const { invalidate } = useThree()
   useEffect(() => {
@@ -119,23 +183,32 @@ function CameraMotion({ flat }: { flat: boolean }) {
     return () => window.removeEventListener('pointermove', move)
   }, [invalidate])
   useFrame(({camera},dt) => {
-    const x = aim.current.x * (flat ? .22 : .39), y = aim.current.y * .12
+    const x = aim.current.x * .22, y = aim.current.y * .12
     camera.position.x = MathUtils.damp(camera.position.x,x,5,dt)
-    camera.position.y = MathUtils.damp(camera.position.y,y + (flat ? 0 : .3),5,dt)
-    camera.lookAt(0,0,flat ? 0 : -1.6)
-    if (Math.abs(camera.position.x-x) > .001 || Math.abs(camera.position.y-y-(flat ? 0 : .3)) > .001) invalidate()
+    camera.position.y = MathUtils.damp(camera.position.y,y,5,dt)
+    camera.lookAt(0,0,0)
+    if (Math.abs(camera.position.x-x) > .001 || Math.abs(camera.position.y-y) > .001) invalidate()
   })
   return null
 }
 
-export function RoomStage({ room, select, number }: { room: Room; select?: (id: Station) => void; number?: number }) {
-  const flat = room === 'battle' || room === 'shop' || room === 'cabinet'
+export function RoomStage({ room, shot, select, number, onReady, onFailure }: {
+  room: Room; shot?: string; select?: (id: Station) => void; number?: number; onReady?: () => void; onFailure?: () => void
+}) {
+  const flat = room === 'battle' || room === 'cabinet'
+  const roomShots: Record<string, Tripod> = flat ? {} : shots[room]
+  const destination = (shot && roomShots[shot]) || Object.values(roomShots)[0] || entrance
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
   return <div className={'room-stage room-stage-'+room} aria-hidden="true">
-    <SceneBoundary><Canvas frameloop={room === 'slots' && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'always' : 'demand'}
-      camera={{position:[0,flat ? 0 : .3,6.6],fov:42}} dpr={[1,1.5]} fallback={null}>
-      <ambientLight intensity={flat ? .8 : 1.4}/><directionalLight position={[2,4,5]} intensity={flat ? .48 : 3.2}/>
-      <Suspense fallback={null}>{flat ? <Relief name={room === 'battle' ? 'raid-lobby' : room === 'shop' ? 'merchant-interior' : 'cabinet'} contain={room === 'cabinet'}/> : <Interior room={room} select={select} number={number}/>}</Suspense>
-      <CameraMotion flat={flat}/>
+    <SceneBoundary onFailure={onFailure}><Canvas frameloop={!reduced && (room === 'shop' || room === 'slots') ? 'always' : 'demand'}
+      camera={{position: flat ? [0,0,6.6] : reduced ? destination.eye : entrance.eye, fov:42}} dpr={[1,1.5]} fallback={null}>
+      <ambientLight intensity={flat ? .8 : 1.3}/><directionalLight position={[2,4,5]} intensity={flat ? .48 : 2.4}/>
+      {!flat && <pointLight position={[-2,2,-1]} color="#f0ae76" intensity={12} distance={6}/>}
+      <Suspense fallback={null}>
+        {flat ? <Relief name={room === 'battle' ? 'raid-lobby' : 'cabinet'} contain={room === 'cabinet'}/>
+          : <Interior room={room} destination={destination} select={select} number={number} onReady={onReady}/>}
+      </Suspense>
+      {flat && <CameraMotion/>}
     </Canvas></SceneBoundary>
   </div>
 }

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, type ReactNode } from 'react'
-import { CanvasTexture, ExtrudeGeometry, Shape, SRGBColorSpace } from 'three'
+import { useTexture } from '@react-three/drei'
+import { CanvasTexture, ExtrudeGeometry, Shape, SRGBColorSpace, type Texture } from 'three'
 import MerchantActor from './MerchantActor'
 
 type Point = [number, number, number]
@@ -47,6 +48,28 @@ function Column({ position, color }: { position: Point; color: string }) {
   </group>
 }
 
+function Counter({ art }: { art: string }) {
+  const [surface, relief] = useTexture([art+'merchant-walnut.webp', art+'merchant-walnut-height.webp'])
+  surface.colorSpace = SRGBColorSpace
+  return <group position={[.43, 0, -.48]}>
+    <WoodBlock surface={surface} relief={relief} pos={[0, .57, 0]} size={[3.9, 1.12, .96]} color="#65433d" />
+    <WoodBlock surface={surface} relief={relief} pos={[0, 1.16, 0]} size={[4.06, .14, 1.11]} color="#c6a37b" horizontal />
+    <Block pos={[0, 1.23, .57]} size={[4.03, .026, .037]} color="#ae824b" metal />
+    {[-1.28, 0, 1.28].map(x => <group key={x} position={[x, .61, .479]}>
+      <WoodBlock surface={surface} relief={relief} pos={[0, 0, .025]} size={[1.11, .75, .045]} color="#936e59" />
+      <WoodBlock surface={surface} relief={relief} pos={[0, 0, .052]} size={[.98, .62, .028]} color="#ae826d" />
+    </group>)}
+  </group>
+}
+
+function WoodBlock({ pos, size, surface, relief, color, horizontal = false }: {
+  pos: Point; size: Point; surface: Texture; relief: Texture; color: string; horizontal?: boolean
+}) {
+  return <mesh position={pos}><boxGeometry args={size} />
+    <meshStandardMaterial color={color} map={surface} bumpMap={relief} bumpScale={.035} roughness={horizontal ? .47 : .66} />
+  </mesh>
+}
+
 export function RoomFurniture({ room, art }: { room: 'shop' | 'market' | 'inventory' | 'slots'; art: string }) {
   const stone = room === 'inventory' ? '#3d4948' : '#45323f'
   const floor = room === 'slots' ? '#45202f' : '#25212b'
@@ -60,12 +83,7 @@ export function RoomFurniture({ room, art }: { room: 'shop' | 'market' | 'invent
     </group>)}
     {room === 'shop' && <>
       <MerchantActor source={art+'merchant-actor.webp'} />
-      <group position={[.43,0,-.48]}>
-        <Block pos={[0,.57,0]} size={[3.9,1.12,.96]} color="#482734" />
-        <Block pos={[0,1.16,0]} size={[4.06,.14,1.11]} color="#845436" />
-        <Block pos={[0,1.23,.57]} size={[4.03,.026,.037]} color="#d9a262" metal />
-        {[-1.28, 0, 1.28].map(x => <Block key={x} pos={[x,.61,.485]} size={[1.03,.67,.04]} color="#633a42" />)}
-      </group>
+      <Counter art={art} />
       <group position={[-2.65,.05,-2.62]} scale={.88}><DisplayCase position={[0,0,0]} color="#cf8ad6" /></group>
     </>}
     {room === 'market' && <>

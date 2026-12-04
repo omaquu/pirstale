@@ -925,7 +925,7 @@ export default function Workshop({ embedded = false, onSave }: { embedded?: bool
               Hahmokortit <span>({heroes.length} kpl)</span>
             </h2>
           </div>
-          <CardRail label="hahmokortit" className="inventory carousel-row">
+          <CardRail autoScroll label="hahmokortit" className="inventory carousel-row">
             {heroes.length > 0 ? (
               heroes.map((row) => {
                 const isActive = row.hero.id === heroInfo.id
@@ -1055,7 +1055,7 @@ export default function Workshop({ embedded = false, onSave }: { embedded?: bool
           <p className="equip-guide">
             Asekortti siirtyy pääkortin taakse korttipinoon ja määrää hahmon roolin.
           </p>
-          <CardRail label="asekortit" className="inventory weapon-inventory carousel-row">
+          <CardRail autoScroll label="asekortit" className="inventory weapon-inventory carousel-row">
             {availableWeapons.length > 0 ? (
               availableWeapons.map((item) => (
                 <ItemCard
@@ -1085,7 +1085,7 @@ export default function Workshop({ embedded = false, onSave }: { embedded?: bool
           <p className="equip-guide">
             Vie hiiri pääkortin oikean yläkulman neliöihin nähdäksesi kiinnitetyn yksittäisen kortin.
           </p>
-          <CardRail label="varustekortit" className="inventory carousel-row">
+          <CardRail autoScroll label="varustekortit" className="inventory carousel-row">
             {available.length > 0 ? (
               available.map((item) => (
                 <ItemCard

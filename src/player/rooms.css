@@ -67,3 +67,16 @@
 .merchant-stage .room-stage { z-index: 0; }
 .hall-panorama:has(.room-stage-inventory, .room-stage-market, .room-stage-slots) { height:clamp(240px,36vw,470px); }
 .inventory-vault section[hidden] { display:none; }
+
+.auction-menu-reveal {
+  max-width: 1190px;
+  margin-inline: auto;
+  opacity: 0;
+  transform: translateY(8px);
+  transition: opacity .55s ease, transform .55s ease;
+}
+.auction-menu-reveal[data-open='true'] { opacity: 1; transform: none; }
+.auction-menu-reveal > .auction-house { max-width: none; }
+@media (prefers-reduced-motion: reduce) {
+  .auction-menu-reveal { transform: none; transition: none; }
+}

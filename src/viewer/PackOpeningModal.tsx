@@ -8,7 +8,7 @@ type PackItem = (typeof collection)[number] | (typeof weaponCards)[number]
 
 export type PackModalData =
   | { kind: 'equipment'; items: PackItem[] }
-  | { kind: 'hero'; hero: { id: string; name: string; tier: number; prefix?: number; suffix?: number; skill?: string; lore?: string; affinity?: string } }
+  | { kind: 'hero'; hero: { id: string; name: string; tier: number; prefix?: number; suffix?: number; skill?: string; lore?: string; affinity?: string; packId?: string } }
 
 const slotLabels: Record<string, string> = {
   tail: 'Häntä',
@@ -25,7 +25,7 @@ function portraitForHero(name: string) {
   return `${artPath}/portrait-${key}.webp`
 }
 
-function FoilPackArtwork({ isHeroPack }: { isHeroPack: boolean }) {
+function FoilPackArtwork({ isHeroPack, packId }: { isHeroPack: boolean; packId?: string }) {
   return (
     <div className="booster-body">
       <div className="booster-spine" aria-hidden="true">
@@ -35,14 +35,10 @@ function FoilPackArtwork({ isHeroPack }: { isHeroPack: boolean }) {
       <div className="booster-art-panel">
         <img
           className="booster-cover-art"
-          src={isHeroPack ? `${artPath}/portrait-astra.webp` : `${artPath}/portrait-lilith.png`}
+          src={`${import.meta.env.BASE_URL}cards/market/${isHeroPack ? packId ?? 'cyberpunk' : 'equipment'}.webp`}
           alt=""
           draggable={false}
         />
-        <div className="booster-logo-header">
-          <span className="booster-brand">PIRSTALE</span>
-          <span className="booster-ribbon">TRADING CARD RAID</span>
-        </div>
         <div className="booster-footer-stamp">
           {isHeroPack ? '1 KERÄILYHAHMOKORTTI' : '3 VARUSTE- / ASEKORTTIA'}
         </div>
@@ -157,11 +153,11 @@ export function PackOpeningModal({
               {/* Two jaggedly joined foil halves that physically RIP APART FROM THE CENTER! */}
               <div className="booster-half top">
                 <div className="booster-crimp-top" aria-hidden="true" />
-                <FoilPackArtwork isHeroPack={isHeroPack} />
+                <FoilPackArtwork isHeroPack={isHeroPack} packId={pack.kind === 'hero' ? pack.hero.packId : undefined} />
               </div>
               <div className="booster-half bottom" aria-hidden="true">
                 <div className="booster-crimp-top" />
-                <FoilPackArtwork isHeroPack={isHeroPack} />
+                <FoilPackArtwork isHeroPack={isHeroPack} packId={pack.kind === 'hero' ? pack.hero.packId : undefined} />
                 <div className="booster-crimp-bottom" />
               </div>
               {/* Center foil rip seam + side notches */}

@@ -1,34 +1,23 @@
-import { useCallback, useEffect, useState, type CSSProperties, type FormEvent } from 'react'
-import { artPath, assembleCard, type PracticeTable } from '../cards/card'
-import { activeHeroPacks, findHeroPack, heroPacks } from '../cards/heroPacks.mjs'
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { assembleCard, type PracticeTable } from '../cards/card'
 import { subscribeTable, workshopFetch } from '../cards/practice'
 import { getTwitchAuth, isTwitchExtension, subscribeTwitchAuth } from '../cards/twitch'
 import { loadCollection, persist } from '../viewer/playerProfile'
 import { BattleLog } from './BattleLog'
-import { goldMatches, initialSlotSymbols, slotChances, slotSymbols, spinCostCents, type SlotResult, type SlotSymbol } from './slotMachine.mjs'
+import { initialSlotSymbols, type SlotResult, type SlotSymbol } from './slotMachine.mjs'
+import { AuctionHouse, CasinoMachine, MerchantShop, gold, packName, type Listing, type MarketAction as Action, type ShopStock } from './MarketScenes'
 import './player.css'
 
 type Tab = 'battle' | 'market' | 'shop' | 'slots'
-type Action = {
-  kind: 'shop' | 'spin' | 'list' | 'buy' | 'cancel'
-  listingId?: string
-  packId?: string
-  priceCents?: number
-}
-type Listing = { id: string; packId: string; priceCents: number; own: boolean }
-type EconomyResult = Action & Partial<SlotResult>
-type PlayerState = PracticeTable & { marketListings?: Listing[]; economyResult?: EconomyResult }
+type EconomyResult = Action & Partial<SlotResult> & { cardName?: string }
+type PlayerState = PracticeTable & { marketListings?: Listing[]; economyResult?: EconomyResult; shopStock?: ShopStock }
 
 const tabs: Record<Tab, string> = { battle: 'Taistelu', market: 'Huutokauppa', shop: 'Kauppa', slots: 'Hedelmäpelit' }
-const goldFormat = new Intl.NumberFormat('fi-FI', { maximumFractionDigits: 2 })
 const basePath = import.meta.env.BASE_URL
 
-function gold(value: number) {
-  return `${goldFormat.format(value)} kultaa`
-}
-
 function resultText(result: EconomyResult) {
-  const pack = findHeroPack(result.packId)?.name ?? 'hahmopakka'
+  const pack = result.cardName ?? packName(result.packId) ?? 'Tuote'
+  if (result.kind === 'discount') return 'Alennus tallennettiin.'
   if (result.kind === 'shop' || result.kind === 'buy') return `${pack} lisättiin varastoosi.`
   if (result.kind === 'list') return `${pack} listattiin huutokauppaan.`
   if (result.kind === 'cancel') return `${pack} palautettiin varastoosi.`
@@ -53,8 +42,7 @@ export default function PlayerHub() {
   const [busy, setBusy] = useState(false)
   const [retry, setRetry] = useState<(Action & { action: string }) | null>(null)
   const [spin, setSpin] = useState<EconomyResult>()
-  const [sellerPack, setSellerPack] = useState(heroPacks[0].id)
-  const [price, setPrice] = useState('2')
+  const [spinning, setSpinning] = useState(false)
   const [playerName, setPlayerName] = useState(save.draft.player)
 
   useEffect(() => subscribeTwitchAuth(() => setReady(true)), [])
@@ -117,8 +105,13 @@ export default function PlayerHub() {
     if (busy) return
     const request = { ...action, action: action.action ?? crypto.randomUUID() }
     setBusy(true)
+    const isSpin = action.kind === 'spin'
+    if (isSpin) setSpinning(true)
     try {
-      const next = await send('?economy=1', request)
+      const pause = isSpin && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        ? new Promise<void>((resolve) => window.setTimeout(resolve, 1250))
+        : undefined
+      const [next] = await Promise.all([send('?economy=1', request), pause])
       setState((previous) => ({ ...previous, ...next }))
       setRetry(null)
       if (next.economyResult) {
@@ -136,7 +129,7 @@ export default function PlayerHub() {
         setRetry(request)
         setMessage('Vastaus katkesi. Tarkista saman tapahtuman tulos uudelleen.')
       }
-    } finally { setBusy(false) }
+    } finally { setBusy(false); if (isSpin) setSpinning(false) }
   }
 
   const blocked = busy || !state || !!retry
@@ -174,55 +167,10 @@ export default function PlayerHub() {
         </div>
       </div>}
 
-      {tab === 'shop' && <section className="player-panel">
-        <h2>Hahmopakat</h2>
-        <div className="player-packs">
-          {activeHeroPacks.map((pack) => <article key={pack.id} className="player-pack" style={{ '--pack-color': pack.color } as CSSProperties}>
-            <img src={`${artPath}/${pack.portrait}`} alt="" />
-            <h3>{pack.name}</h3><p>{pack.theme} · Varastossa {inventory[pack.id] ?? 0}</p>
-            <button type="button" className="player-button" disabled={blocked || balance < 2} onClick={() => void trade({ kind: 'shop', packId: pack.id })}>Osta · 2 kultaa</button>
-          </article>)}
-        </div>
-      </section>}
-
-      {tab === 'market' && <section className="player-panel player-market">
-        <h2>Huutokauppa</h2>
-        <form className="market-form" onSubmit={(event) => {
-          event.preventDefault()
-          void trade({ kind: 'list', packId: sellerPack, priceCents: Math.round(Number(price.replace(',', '.')) * 100) })
-        }}>
-          <label>Pakka <select value={sellerPack} onChange={(event) => setSellerPack(event.target.value)}>
-            {heroPacks.map((pack) => <option key={pack.id} value={pack.id}>{pack.name} ({inventory[pack.id] ?? 0})</option>)}
-          </select></label>
-          <label>Hinta kullassa <input type="number" min="0.01" max="1000" step="0.01" required value={price} onChange={(event) => setPrice(event.target.value)} /></label>
-          <button className="player-button" disabled={blocked || !(inventory[sellerPack] > 0)}>Listaa pakka</button>
-        </form>
-        {state?.marketListings?.length ? <ul className="market-list">
-          {state.marketListings.map((item) => <li key={item.id}>
-            <div><strong>{findHeroPack(item.packId)?.name}</strong><span> · {gold(item.priceCents / 100)}</span></div>
-            <button type="button" className="player-button" disabled={blocked || (!item.own && balance < item.priceCents / 100)} onClick={() => void trade({ kind: item.own ? 'cancel' : 'buy', listingId: item.id })}>
-              {item.own ? 'Peru ilmoitus' : 'Osta'}
-            </button>
-          </li>)}
-        </ul> : <p>Myynnissä ei ole pakkoja.</p>}
-      </section>}
-
-      {tab === 'slots' && <section className="player-panel player-slots">
-        <h2>Hedelmäpelit</h2>
-        <div className="slot-reels" role="img" aria-label={reels.map((symbol) => slotSymbols[symbol].name).join(', ')}>
-          {reels.map((symbol, index) => <span key={index} aria-hidden="true">{slotSymbols[symbol].icon}</span>)}
-        </div>
-        <button type="button" className="player-button" disabled={blocked || balance < spinCostCents / 100} onClick={() => void trade({ kind: 'spin' })}>
-          Pyöräytä · {gold(spinCostCents / 100)}
-        </button>
-        <ul className="slot-payouts" aria-label="Kultavoitot kolmella samalla kuvakkeella">
-          {goldMatches.map(({ symbol, cents }) => <li key={symbol}>
-            <span aria-label={`${slotSymbols[symbol].name} × 3`}>{slotSymbols[symbol].icon} × 3</span>
-            <strong>{gold(cents / 100)}</strong>
-          </li>)}
-        </ul>
-        <p>Kolme asetta antaa varustepakan ({slotChances.equipment} %), kolme korttia hahmopakan ({slotChances.hero} %). Kultavoittoja on {slotChances.gold} % ja häviöitä {slotChances.loss} %.</p>
-      </section>}
+      {tab === 'shop' && <MerchantShop stock={state?.shopStock} balance={balance} blocked={blocked} trade={trade} inventory={inventory} packs={state?.packs ?? 0} />}
+      {tab === 'market' && <AuctionHouse listings={state?.marketListings ?? []} heroes={state?.heroes} inventory={inventory} packs={state?.packs ?? 0}
+        active={state?.ownDraft?.hero?.id} balance={balance} blocked={blocked} trade={trade} />}
+      {tab === 'slots' && <CasinoMachine reels={reels} spinning={spinning} balance={balance} blocked={blocked} trade={trade} />}
     </main>
   )
 }

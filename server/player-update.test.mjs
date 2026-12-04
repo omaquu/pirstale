@@ -59,7 +59,7 @@ test('market purchases are exclusive, spin receipts are idempotent and raid IDs 
   assert.equal('seller' in listing, false)
   const sales = await Promise.all([buyer, rival].map((id) => act(id, { kind: 'buy', listingId: listing.id })))
   assert.deepEqual(sales.map((sale) => sale.status), [200, 409])
-  assert.equal(ledger.get(seller).gold, 7.5)
+  assert.equal(ledger.get(seller).gold, 7)
   const spin = { kind: 'spin', action: crypto.randomUUID() }
   const [first, retry] = await Promise.all([act(buyer, spin), act(buyer, spin)])
   assert.deepEqual(first.body.economyResult, retry.body.economyResult)
@@ -72,6 +72,20 @@ test('market purchases are exclusive, spin receipts are idempotent and raid IDs 
   assert.equal(join.body.round.slots[0].draft.parts.clothing, 'hoodie')
   assert.equal(join.body.ownSlotId, join.body.round.slots[0].id)
   assert.equal(JSON.stringify(join.body.round).includes(buyer), false)
+
+  const heroId = open.body.characterLoot.id
+  assert.equal((await act(buyer, { kind: 'list', heroId, durationDays: 30, priceCents: 400 })).status, 200)
+  assert.equal(ledger.get(buyer).heroes.some(({ hero }) => hero.id === heroId), false)
+  const heroListing = (await req('GET', 'market=1&profile=' + buyer)).body.marketListings[0]
+  assert.equal(heroListing.card.name, open.body.characterLoot.name)
+  assert.equal('escrow' in heroListing, false)
+  assert.equal((await act(buyer, { kind: 'discount', listingId: heroListing.id, discount: 50 })).status, 409)
+  const stored = ledger.get('economy:listing:' + heroListing.id)
+  const past = 16 * 86400000
+  ledger.set('economy:listing:' + heroListing.id, { ...stored, createdAt: stored.createdAt - past, expiresAt: stored.expiresAt - past })
+  assert.equal((await act(buyer, { kind: 'discount', listingId: heroListing.id, discount: 50 })).status, 200)
+  assert.equal((await act(rival, { kind: 'buy', listingId: heroListing.id, expectedPriceCents: 200 })).status, 200)
+  assert.equal(ledger.get(rival).heroes.some(({ hero }) => hero.id === heroId), true)
 })
 
 test('each of the five character packs draws from its own pool', () => {

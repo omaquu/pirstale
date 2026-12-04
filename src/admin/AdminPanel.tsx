@@ -59,10 +59,12 @@ export default function AdminPanel() {
   const [data, setData] = useState<AdminPayload | null>(null)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
+  const [needsAccess, setNeedsAccess] = useState(false)
 
   const refresh = useCallback(async () => {
     try {
       const res = await workshopFetch('?admin=1')
+      setNeedsAccess(res.status === 403)
       if (!res.ok) return
       const json = (await res.json()) as AdminPayload
       setData(json)
@@ -124,6 +126,17 @@ export default function AdminPanel() {
         </nav>
       </header>
 
+      {needsAccess && (
+        <form className="admin-topbar" onSubmit={(event) => {
+          event.preventDefault()
+          const token = new FormData(event.currentTarget).get('access')
+          if (typeof token === 'string') sessionStorage.setItem('pirstale.admin.access', token)
+          void refresh()
+        }}>
+          <label>Ylläpitoavain <input type="password" name="access" required /></label>
+          <button type="submit">Avaa ylläpito</button>
+        </form>
+      )}
       <nav className="admin-tabs" aria-label="Admin-osiot">
         <button type="button" className={tab === 'bosses' ? 'active' : ''} onClick={() => setTab('bosses')}>
           Bossit &amp; Raid-ohjaus

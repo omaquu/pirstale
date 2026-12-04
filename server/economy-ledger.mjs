@@ -1,0 +1,28 @@
+const listingPrefix = 'economy:listing:'
+const receiptKey = (key, action) => `economy:receipt:${key}:${action}`
+
+export function createEconomyLedger(read, write) {
+  return {
+    listPackListings() {
+      return [...read()]
+        .filter(([id]) => id.startsWith(listingPrefix))
+        .map(([, listing]) => listing)
+        .sort((a, b) => b.createdAt - a.createdAt)
+        .slice(0, 100)
+    },
+    getPackListing(id) {
+      return read().get(listingPrefix + id)
+    },
+    getEconomyReceipt(key, action) {
+      return read().get(receiptKey(key, action))
+    },
+    commitEconomy({ profiles, listingToAdd, listingToRemove, receipt }) {
+      const next = new Map(read())
+      for (const [key, profile] of profiles) next.set(key, profile)
+      if (listingToAdd) next.set(listingPrefix + listingToAdd.id, listingToAdd)
+      if (listingToRemove) next.delete(listingPrefix + listingToRemove)
+      next.set(receiptKey(receipt.key, receipt.action), receipt.result)
+      write(next)
+    },
+  }
+}

@@ -1,0 +1,79 @@
+.player-hub {
+  --panel: #22162e;
+  --border: #554164;
+  --accent: #e6b867;
+  height: 100%;
+  overflow: auto;
+  padding: clamp(12px, 3vw, 36px);
+  background: radial-gradient(ellipse at 30% 0, #3c2753, #150e1e 58%);
+}
+
+.player-header, .player-tabs, .player-feedback, .player-battle-layout, .player-hub > .player-panel {
+  max-width: 1280px;
+  margin-inline: auto;
+}
+
+.player-header, .player-panel-title, .market-list li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: space-between;
+}
+
+.player-header h1 { font-size: clamp(1.45rem, 3vw, 2.4rem); margin-right: auto; }
+.player-header a { color: #dec6fa; }
+.player-gold { color: var(--accent); font-weight: 700; }
+.player-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-block: 16px 8px; }
+.player-tabs button, .player-button {
+  background: #2e2040;
+  color: #f5eafa;
+  border: 1px solid var(--border);
+  padding: 8px 12px;
+  border-radius: 6px;
+  font: inherit;
+  cursor: pointer;
+}
+.player-tabs button[aria-pressed='true'], .player-button { background: #5a3f2a; border-color: #aa7f4e; }
+.player-button:disabled { opacity: .48; cursor: default; }
+.player-feedback { min-height: 1.6em; color: #f4cb82; margin-bottom: 6px; }
+.player-panel { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px; }
+.player-panel h2 { margin: 0 0 10px; font-size: 1.15rem; }
+.player-panel h3 { margin: 8px 0 4px; font-size: 1rem; }
+.player-panel p { margin: 8px 0; color: #ddcce7; }
+.player-panel progress { width: 100%; accent-color: #ea8f96; }
+.player-battle-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(245px, 345px); gap: 12px; align-items: start; }
+.player-board { width: 100%; height: clamp(320px, 65vh, 840px); border: 1px solid var(--border); border-radius: 12px; background: radial-gradient(ellipse, #382a42, #100c17); }
+.player-battle-sidebar, .join-card { display: grid; gap: 8px; }
+.battle-character { display: flex; align-items: center; gap: 12px; }
+.battle-character > img { width: 58px; aspect-ratio: 3 / 4; object-fit: cover; border: 1px solid #6f577b; border-radius: 5px; background: #332444; }
+.battle-character > div { flex: 1; min-width: 0; }
+.battle-character > .battle-card-preview { flex: 0 0 85px; }
+.battle-status { color: #a9e3be; margin: 6px 0; }
+.battle-status[data-negative] { color: #f0a3ab; }
+.battle-status strong { margin-right: 4px; }
+.battle-events, .market-list { padding: 0; margin: 8px 0 0; list-style: none; }
+.battle-events { max-height: 240px; overflow: auto; }
+.battle-events li { display: grid; grid-template-columns: 2.5rem 1fr; gap: 6px; padding: 6px 3px; border-top: 1px solid var(--border); }
+.battle-events time { color: #c3a9d2; font-variant-numeric: tabular-nums; }
+.player-dice { color: var(--accent) !important; }
+.player-panel label { display: grid; gap: 4px; color: #dfcfea; }
+.player-panel input, .player-panel select { min-width: 0; padding: 7px; color: inherit; background: #170f20; border: 1px solid var(--border); border-radius: 5px; font: inherit; }
+.player-packs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(158px, 100%), 1fr)); gap: 12px; }
+.player-pack { display: flex; flex-direction: column; border: 1px solid var(--pack-color); border-radius: 8px; padding: 8px; background: #291d36; }
+.player-pack > img { width: 100%; aspect-ratio: 4 / 3; object-fit: contain; background: #37254b; border-radius: 5px; }
+.player-pack h3 { color: var(--pack-color); }
+.player-pack .player-button { margin-top: auto; }
+.market-form { display: flex; align-items: end; gap: 8px; flex-wrap: wrap; }
+.market-form input { width: 9rem; }
+.market-list li { border-top: 1px solid var(--border); padding-block: 8px; }
+.player-slots { text-align: center; }
+.slot-reels { display: flex; justify-content: center; gap: 6px; margin-block: 12px; }
+.slot-reels span { display: grid; place-items: center; width: clamp(42px, 16vw, 86px); aspect-ratio: 1; background: #140c1c; border: 1px solid #ac7957; border-radius: 8px; font-size: clamp(1.1rem, 5vw, 2.6rem); }
+.slot-payouts { max-width: 24rem; margin: 14px auto; padding: 0; list-style: none; }
+.slot-payouts li { display: flex; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--border); padding: 5px 8px; }
+.player-hub[data-extension] { padding: 8px; background: #1b1225; }
+.player-hub[data-extension] .player-battle-layout { display: block; }
+@media (max-width: 740px) {
+  .player-battle-layout { grid-template-columns: 1fr; }
+  .player-board { height: min(58vh, 510px); }
+}

@@ -19,10 +19,12 @@ import { DevRenderPanel } from './overlay/DevRenderPanel'
 import { getDevRenderSettings } from './overlay/devRenderSettings'
 import type { Trial, TrialKind } from './overlay/InkActors'
 import type { DamagePopup, StrikeSignal, TableCardSlot } from './overlay/RaidScene'
+import { InitiativeDice } from './player/InitiativeDice'
 import './styles.css'
 
 const RaidScene = lazy(() => import('./overlay/RaidScene').then((module) => ({ default: module.RaidScene })))
 const Workshop = lazy(() => import('./viewer/Workshop'))
+const PlayerHub = lazy(() => import('./player/PlayerHub'))
 const AdminPanel = lazy(() => import('./admin/AdminPanel'))
 const basePath = import.meta.env.BASE_URL
 const relativePath = (() => {
@@ -1510,7 +1512,9 @@ function Overlay() {
                     palette: atkFx.palette,
                     size: atkFx.size,
                     beam: atkFx.beam,
-                    from: [aPos[0], aPos[1] + 0.72, aPos[2]],
+                    from: ev.weapon === 'bow'
+                      ? [aPos[0] + (bPos[0] - aPos[0]) * 0.07, aPos[1] + 0.95, aPos[2] + (bPos[2] - aPos[2]) * 0.07]
+                      : [aPos[0], aPos[1] + 0.72, aPos[2]],
                     to: bPos,
                     travelDuration: atkFx.beam ? 0.85 : 0.72,
                     loop: !atkFx.beam,
@@ -2338,6 +2342,10 @@ function Overlay() {
   const obsIdleFade = !controls && !roundActive && !hit && !opening && localLiveFx.length === 0
   const activeBossName = roundView ? roundView.bossName : bossTitle(bossId)
   const activeTicker = roundView ? roundView.combatTicker : localTicker
+  const diceAge = round ? roundClock - round.startedAt : 0
+  const initiative = round?.phase === 'REVEAL_AND_BATTLE' && diceAge >= 0 && diceAge < 2680
+    ? round.timeline.find((event) => event.kind === 'initiative')
+    : undefined
   const secondsLeft = round && round.phase === 'PLAY_CARD' ? Math.max(0, Math.ceil((round.phaseEndsAt - roundClock) / 1000)) : 0
 
   return (
@@ -2383,9 +2391,9 @@ function Overlay() {
         </ViewErrorBoundary>
       </div>
 
-      {activeTicker && (
+      {(activeTicker || initiative) && (
         <div className="combat-ticker" role="status">
-          {activeTicker}
+          {initiative && round ? <InitiativeDice event={initiative} age={diceAge} boss={round.bossName} /> : activeTicker}
         </div>
       )}
 
@@ -2538,6 +2546,7 @@ function Overlay() {
             <span className="table-status">
               {connected ? `${card.name} · ${card.stats.role} · ${card.stats.attack} hyökkäys` : 'Odotetaan yhteyttä korttipajaan'}
             </span>
+            <a href={`${basePath}play`}>Pelaa</a>
             <a href={`${basePath}viewer`}>Korttipaja</a>
             <a href={`${basePath}admin`}>Admin</a>
             <button type="button" onClick={() => setFlippedIds((c) => ({ ...c, 'local-slot': !c['local-slot'] }))}>
@@ -2557,7 +2566,9 @@ function Overlay() {
 }
 
 const forcedView = document.querySelector<HTMLMetaElement>('meta[name="pirstale-view"]')?.content?.trim()
-const viewer = forcedView ? forcedView === 'viewer' : relativePath === '/viewer'
+const extensionWorkshop = forcedView === 'player' && new URLSearchParams(location.search).has('workshop')
+const viewer = forcedView ? forcedView === 'viewer' || extensionWorkshop : relativePath === '/viewer'
+const player = forcedView ? forcedView === 'player' && !extensionWorkshop : relativePath === '/play'
 const admin = forcedView ? forcedView === 'admin' : relativePath === '/admin'
 createRoot(document.getElementById('root')!).render(
   viewer ? (
@@ -2571,6 +2582,10 @@ createRoot(document.getElementById('root')!).render(
       <Suspense fallback={<p className="workshop-message" role="status">Korttipajaa ladataan…</p>}>
         <Workshop />
       </Suspense>
+    </ViewErrorBoundary>
+  ) : player ? (
+    <ViewErrorBoundary fallback={<p role="alert">Pelaajasivu ei latautunut.</p>}>
+      <Suspense fallback={<p role="status">Ladataan pelaajasivua.</p>}><PlayerHub /></Suspense>
     </ViewErrorBoundary>
   ) : admin ? (
     <ViewErrorBoundary

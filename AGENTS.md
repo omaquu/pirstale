@@ -9,10 +9,11 @@ This document provides complete context, architecture, rules, and build/test com
 - **Live GitHub Pages:** `https://omaquu.github.io/pirstale/`
   - `/` or `/viewer` — **Korttipaja** (card workshop, booster pack opener, 3D hero + practice dummy preview)
   - `/overlay` — **3D OBS Tabletop Raid Overlay** (transparent WebGL2 scene, add `?preview=1` for test controls & Dev panel)
+  - /play — **Player hub** (watch the raid, send your card, see its battle log, shop, trade packs, play slots)
   - `/admin` — **Broadcaster Admin Panel** (boss selection, raid triggers, live Dev graphics/text settings)
   - `/privacy.html` — **Privacy Policy** (for Twitch Extension Console)
 - **Language:** UI copy & user-facing strings are in **Finnish**. Keep code comments/identifiers clean English.
-- **Tech Stack:** React 19 + TypeScript + Vite 7 + Three.js / `@react-three/fiber` + `@react-three/drei` + `@react-three/postprocessing` + custom GLSL splat/card/table shaders + Cloudflare Workers & Durable Objects (`worker/index.ts`) + Node local dev server (`server/workshop.mjs`).
+- **Tech Stack:** React 19 + TypeScript + Vite 7 + Three.js / `@react-three/fiber` + `@react-three/drei` + `@react-three/postprocessing` + custom GLSL splat/card/table shaders + Cloudflare D1 + Workers with a Durable Object coordinator (`worker/index.ts`) + Node local dev server (`server/workshop.mjs`).
 
 ---
 
@@ -37,7 +38,7 @@ This document provides complete context, architecture, rules, and build/test com
 | `src/viewer/HeroCard.tsx` & `CurledCardCanvas.tsx` | Interactive card stage, 1:1 full-size back-stack cards, 6 top-right individual hover tooltips, exact ortho 3D corner-curl renderer when `uses <= 4` |
 | `src/viewer/HeroPreview3D.tsx` | Horizontal-only 360° hero turntable + live attacking demo against miniature 3D Harjoitusvartija |
 | `server/workshop-core.mjs` | Runtime-agnostic game engine: `resolveBattle`, 5 bosses (`warden`, `spider`, `ember`, `angler`, `wasp`), chest loot drops, combat report, profile & round state machine |
-| `worker/index.ts` | Cloudflare Worker + Durable Object storage + Twitch Extension JWT verification (`TWITCH_EXT_SECRET`) |
+| `worker/index.ts` | Cloudflare Worker + D1 storage + Durable Object request coordination + Twitch Extension JWT verification (`TWITCH_EXT_SECRET`) |
 | `scripts/bake-actors.cjs` | Procedural SDF baker producing `public/cards/actors/raid.splatbin`, `parts.json`, and `poses.json` |
 | `scripts/build-twitch.mjs` | Builds CSP-clean Twitch Extension bundle into `dist-twitch/` (`panel.html`, `mobile.html`, `config.html`, `video_overlay.html`) |
 | `scripts/prepare-pages.mjs` | Copies SPA route stubs for GitHub Pages (`404.html`, `viewer/`, `overlay/`, `admin/`, `.nojekyll`) |
@@ -46,19 +47,16 @@ This document provides complete context, architecture, rules, and build/test com
 ---
 
 ## 3. Core Game Rules (Do Not Break!)
-1. **Rarity Equipment Slot Caps (`maxGearSlotsForTier`)**:
-   - Common (`tier 0`): **1 weapon + 1 gear = 2 cards max**
-   - Uncommon (`tier 1`): 1 weapon + 2 gear
-   - Rare (`tier 2`): 1 weapon + 3 gear
-   - Epic (`tier 3`): 1 weapon + 4 gear
-   - Legendary (`tier 4`) & Unique (`tier 5`): 1 weapon + 5 gear
+1. **Fixed equipment slots by hero rarity**:
+   - **Weapon and outfit** unlock at Common, **glasses** at Uncommon, **ears** at Rare, **tail** at Epic, and **wings** at Legendary.
+   - Follow that order on card faces and validate against the saved hero on the server.
 2. **Rarity Durability Caps (`maxUsesForTier`)**:
    - Common: `5`, Uncommon: `8`, Rare: `12`, Epic: `16`, Legendary: `22`, Unique: `Infinity` (never breaks; auto-send caps at `30` rounds).
 3. **Card Wear Thresholds (`cardWearLevels`)**:
    - `uses > 8`: pristine (`0` scratches, `0` curl).
    - `uses <= 8`: micro-scratches & edge wear appear (strictly outside character portrait box!).
    - `uses <= 4`: 3D corner curling begins; flipping card over bends back corners in the opposite Z direction.
-   - Broken/fallen card (`hp === 0` or `uses === 0`): crisp **black & white grayscale** (never pitch black!).
+   - Broken/fallen card (`hp === 0` or `uses === 0`): crisp **center tear in Korttipaja**. The tabletops retain their combat-specific fallen-card treatment.
 4. **Ultimates (`hasUltimateForTier`)**:
    - Only **Epic, Legendary, and Unique (`tier >= 3`)** heroes charge & cast Ultimates.
    - Card face shows the Ultimate line ONLY when `card.hasUltimate` is true (never print "Ei Ultimatea" on the card).
@@ -74,6 +72,7 @@ This document provides complete context, architecture, rules, and build/test com
      - `ember` (Tuhkakuningas): Fire resist, Water/Ice weak.
      - `angler` (Syvyysahven): Water resist, Lightning/Gold weak.
      - `wasp` (Ampiaiskuningatar): Poison/Lightning resist, Fire/Ice weak.
+   - **Initiative**: One d6 roll starts each battle. Rolls 1–3 favor the boss, 4–6 favor the party. Player turns follow the tabletop from left to right.
    - **Tabletop Nameplates**: Always display player's Twitch/Kick username (`card.player || 'Katsoja'`).
 
 ---

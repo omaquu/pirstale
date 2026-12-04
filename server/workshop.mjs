@@ -1,5 +1,6 @@
 import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { createEconomyLedger } from './economy-ledger.mjs'
 import { createWorkshopEngine, makeInitialTableState } from './workshop-core.mjs'
 
 const progressPath = process.env.RAID_WORKSHOP_SAVE ?? fileURLToPath(new URL('../workshop-progress.local', import.meta.url))
@@ -38,6 +39,14 @@ export function createWorkshopHandler() {
     }
   }
 
+  function writeLedger(updated) {
+    const temporary = progressPath + '.tmp.local'
+    writeFileSync(temporary, JSON.stringify([...updated]), 'utf8')
+    renameSync(temporary, progressPath)
+    ledger.clear()
+    for (const [id, value] of updated) ledger.set(id, value)
+  }
+
   const storage = {
     async getTable() {
       return tableState
@@ -52,11 +61,9 @@ export function createWorkshopHandler() {
     async setProfile(key, value) {
       const updated = new Map(ledger)
       updated.set(key, value)
-      const temporary = progressPath + '.tmp.local'
-      writeFileSync(temporary, JSON.stringify([...updated]), 'utf8')
-      renameSync(temporary, progressPath)
-      ledger.set(key, value)
+      writeLedger(updated)
     },
+    ...createEconomyLedger(() => ledger, writeLedger),
     async getAttendance(key) {
       return attendance.get(key) ?? null
     },
@@ -64,7 +71,7 @@ export function createWorkshopHandler() {
       attendance.set(key, ts)
     },
     async listProfiles() {
-      return [...ledger.entries()].map(([id, value]) => ({ id, ...value }))
+      return [...ledger.entries()].filter(([id]) => !id.startsWith('economy:')).map(([id, value]) => ({ id, ...value }))
     },
   }
 
@@ -82,7 +89,7 @@ export function createWorkshopHandler() {
     if (req.url?.split('?')[0] !== '/api/workshop/table') return next()
     const query = new URLSearchParams(req.url.split('?')[1])
 
-    if (req.method === 'GET' && !query.has('profile') && !query.has('snapshot') && !query.has('admin')) {
+    if (req.method === 'GET' && !query.has('profile') && !query.has('snapshot') && !query.has('admin') && !query.has('market')) {
       const pub = await engine.getPublicState()
       res.writeHead(200, {
         'Content-Type': 'text/event-stream',

@@ -1,3 +1,4 @@
+import { heroPacks } from '../cards/heroPacks.mjs'
 import { heroTraits, starterHero, tiers } from '../cards/heroes.mjs'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from 'react'
 import { artPath, assembleCard, elements, type PracticeTable, type RaidRound } from '../cards/card'
@@ -6,6 +7,7 @@ import {
   AUTO_MAX_ROUNDS,
   backgrounds,
   cardStats,
+  canEquipSlot,
   collection,
   freshCondition,
   GOLD_REPAIR_PER_USE,
@@ -16,9 +18,8 @@ import {
   rarity,
   readDraft,
   slots,
-  starterCollection,
+  slotRequirements,
   starterDraft,
-  starterWeapons,
   weaponCards,
   type Draft,
   type Slot,
@@ -28,29 +29,21 @@ import type { CardStatDeltas } from '../cards/face'
 import { HeroCard, MiniHeroCard, type AttachedCardItem } from './HeroCard'
 import { PackOpeningModal, type PackModalData } from './PackOpeningModal'
 import { stockBackground } from '../cards/stock'
+import { loadCollection, persist } from './playerProfile'
+import { isTwitchExtension, subscribeTwitchAuth } from '../cards/twitch'
 import './workshop.css'
 
 const HeroPreview3D = lazy(() => import('./HeroPreview3D'))
 
-const storageKey = 'card-raid.workshop.v3'
 const labels: Record<Slot | 'weapon', string> = { tail: 'Häntä', wings: 'Siivet', clothing: 'Asu', ears: 'Korvat', glasses: 'Lasit', weapon: 'Asekortti' }
 type Item = (typeof collection)[number] | (typeof weaponCards)[number]
-type Save = { draft: Draft; copies: Record<string, number>; profile: string; pendingHero?: string; pendingPack?: string; generation?: number }
 
 type StatDelta = { key: string; label: string; value: number; diff: number; suffix?: string }
 
 function draftWithItem(draft: Draft, item: Item): Draft {
   if (item.slot === 'weapon') return { ...draft, weapon: item.id }
-  const nextParts = { ...draft.parts }
-  const maxGear = maxGearSlotsForTier(draft.hero?.tier ?? 0)
-  if (!nextParts[item.slot]) {
-    const activeSlots = slots.filter((s) => Boolean(nextParts[s]))
-    if (activeSlots.length >= maxGear && activeSlots[0]) {
-      nextParts[activeSlots[0]] = null
-    }
-  }
-  nextParts[item.slot] = item.id
-  return { ...draft, parts: nextParts }
+  if (!canEquipSlot(item.slot, draft.hero?.tier)) return draft
+  return { ...draft, parts: { ...draft.parts, [item.slot]: item.id } }
 }
 
 function statDeltas(currentDraft: Draft, hoveredItem: Item | null): { list: StatDelta[]; roleChange?: string; elementChange?: string } {
@@ -67,48 +60,6 @@ function statDeltas(currentDraft: Draft, hoveredItem: Item | null): { list: Stat
   const roleChange = next.role !== base.role ? next.role : undefined
   const elementChange = next.element !== base.element ? elements[next.element]?.label : undefined
   return { list, roleChange, elementChange }
-}
-
-function persist(save: Save) {
-  try {
-    localStorage.setItem(storageKey, JSON.stringify(save))
-  } catch {
-    /* Continue with the current session. */
-  }
-}
-
-function loadCollection(): Save {
-  const defaultCopies = Object.fromEntries([...starterCollection, ...starterWeapons].map((id) => [id, 1]))
-  const starting: Save = {
-    draft: starterDraft,
-    profile: crypto.randomUUID(),
-    copies: defaultCopies,
-  }
-  try {
-    const saved = JSON.parse(localStorage.getItem(storageKey) ?? 'null')
-    const previous = JSON.parse(localStorage.getItem('card-raid.workshop.v2') ?? 'null')
-    const draft =
-      readDraft(saved?.draft ?? previous?.draft ?? JSON.parse(localStorage.getItem('card-raid.workshop.v1') ?? 'null')) ?? starterDraft
-    const equipped = Object.values(draft.parts)
-    if (saved?.copies && typeof saved.profile === 'string') {
-      // Seamlessly seed consumable weapon copies for migrated saves that predate consumable weapons
-      const mergedCopies = { ...saved.copies }
-      for (const wid of starterWeapons) {
-        if (mergedCopies[wid] === undefined) mergedCopies[wid] = draft.weapon === wid ? 0 : 1
-      }
-      return { ...saved, draft, copies: mergedCopies }
-    }
-    const owned = Array.isArray(previous?.owned) ? previous.owned : starterCollection
-    const gearCopies = Object.fromEntries(collection.filter(({ id }) => owned.includes(id) && !equipped.includes(id)).map(({ id }) => [id, 1]))
-    const weaponCopies = Object.fromEntries(starterWeapons.filter((id) => draft.weapon !== id).map((id) => [id, 1]))
-    return {
-      ...starting,
-      draft: { ...draft, player: draft.player.toLowerCase() === 'yksirotta' ? '' : draft.player },
-      copies: { ...gearCopies, ...weaponCopies },
-    }
-  } catch {
-    return starting
-  }
 }
 
 function ItemArt({ item }: { item: Item }) {
@@ -222,6 +173,7 @@ function ItemCard({
   }
 
   const tier = itemTier(item.id)
+  const locked = !canEquipSlot(item.slot, draft.hero?.tier)
   return (
     <div className="item-card-wrap">
       <button
@@ -242,12 +194,13 @@ function ItemCard({
           onHover(item)
         }}
         onBlur={handleLeave}
-        disabled={busy || equipped || count <= 0}
+        disabled={busy || equipped || count <= 0 || locked}
+        title={locked ? `Vaatii ${tiers[slotRequirements[item.slot]].label}-hahmon.` : undefined}
         onClick={(event) => onEquip(event, item)}
       >
         <ItemFace item={item} />
         <span className="item-state">
-          {equipped ? 'Korttipinossa' : item.slot === 'weapon' ? 'Kiinnitä ase' : 'Kiinnitä'}
+          {equipped ? 'Korttipinossa' : locked ? `Vaatii ${tiers[slotRequirements[item.slot]].label}` : item.slot === 'weapon' ? 'Kiinnitä ase' : 'Kiinnitä'}
           <span>{count} kpl</span>
         </span>
       </button>
@@ -283,6 +236,8 @@ function ItemCard({
 export default function Workshop() {
   const [save, setSave] = useState(loadCollection)
   const { draft, copies, profile, pendingPack } = save
+  const [twitchReady, setTwitchReady] = useState(!isTwitchExtension())
+  useEffect(() => subscribeTwitchAuth(() => setTwitchReady(true)), [])
   const [open, setOpen] = useState(true)
   const [sending, setSending] = useState(false)
   const [status, setStatus] = useState('')
@@ -303,6 +258,16 @@ export default function Workshop() {
   const [repairAmount, setRepairAmount] = useState(1)
   const [gold, setGold] = useState(0)
   const [characterPacks, setCharacterPacks] = useState(0)
+  const [packInventory, setPackInventory] = useState<Record<string, number>>({})
+  const [selectedPackId, setSelectedPackId] = useState(save.pendingHeroPack ?? heroPacks[0].id)
+  const selectedPack = heroPacks.find((pack) => pack.id === selectedPackId) ?? heroPacks[0]
+  const [ownSlotId, setOwnSlotId] = useState<string | null>(null)
+
+  function updatePacks(state: PracticeTable) {
+    if (state.characterPacks !== undefined) setCharacterPacks(state.characterPacks)
+    if (state.heroPackInventory) setPackInventory(state.heroPackInventory)
+    if (state.ownSlotId !== undefined) setOwnSlotId(state.ownSlotId)
+  }
   const heroInfo = draft.hero ?? starterHero
   const [packs, setPacks] = useState<number>()
   const [round, setRound] = useState<RaidRound>()
@@ -341,7 +306,7 @@ export default function Workshop() {
   const { attachedCards, slotCards } = useMemo(() => {
     const out: AttachedCardItem[] = []
     let weaponCard: AttachedCardItem | null = null
-    const gearCards: AttachedCardItem[] = []
+    const gearCards: Partial<Record<Slot, AttachedCardItem>> = {}
     if (draft.weapon) {
       const w = weaponCards.find((x) => x.id === draft.weapon)
       if (w) {
@@ -372,7 +337,7 @@ export default function Workshop() {
     }
     for (const slot of slots) {
       const id = draft.parts[slot]
-      if (!id) continue
+      if (!id || !canEquipSlot(slot, draft.hero?.tier)) continue
       const item = collection.find((x) => x.id === id)
       if (!item) continue
       const t = itemTier(item.id)
@@ -390,15 +355,15 @@ export default function Workshop() {
         summary: `Hyökk. +${item.attack} · Suoja +${item.shield}`,
         lore: item.lore,
       }
-      gearCards.push(entry)
+      gearCards[slot] = entry
       out.push(entry)
     }
     const perSquare: (AttachedCardItem | null)[] = [
       weaponCard,
-      ...Array.from({ length: 5 }, (_, idx) => (idx < maxGearSlots ? gearCards[idx] ?? null : null)),
+      ...slots.map((slot) => gearCards[slot] ?? null),
     ]
     return { attachedCards: out, slotCards: perSquare }
-  }, [draft, maxGearSlots])
+  }, [draft])
   const repairCandidates = useMemo(
     () => heroes.filter((row) => row.hero.id !== heroInfo.id && row.hero.tier === heroInfo.tier),
     [heroes, heroInfo.id, heroInfo.tier],
@@ -435,7 +400,7 @@ export default function Workshop() {
   }, [profile])
 
   useEffect(() => {
-    if (!connected) return
+    if (!connected || !twitchReady) return
     const controller = new AbortController()
     workshopFetch(`?profile=${profile}`, { signal: controller.signal })
       .then((response) => response.json())
@@ -444,7 +409,7 @@ export default function Workshop() {
           setPacks(state.packs)
           if (state.gold !== undefined) setGold(state.gold)
           if (state.heroes) setHeroes(state.heroes)
-          setCharacterPacks(state.characterPacks ?? 0)
+          updatePacks(state)
           if (
             state.active &&
             (state.active !== (draft.hero?.id ?? 'starter') || state.ownCondition.generation !== (save.generation ?? 1)) &&
@@ -457,7 +422,7 @@ export default function Workshop() {
       })
       .catch(() => {})
     return () => controller.abort()
-  }, [connected, profile])
+  }, [connected, profile, twitchReady])
 
   useEffect(() => {
     const payload = readDraft(draft)
@@ -495,13 +460,13 @@ export default function Workshop() {
     const state: PracticeTable = await response.json()
     if (state.ownCondition) restoreCondition(state.ownCondition)
     if (state.heroes) setHeroes(state.heroes)
-    if (state.characterPacks !== undefined) setCharacterPacks(state.characterPacks)
+    updatePacks(state)
     if (state.gold !== undefined) setGold(state.gold)
     setPacks(state.packs)
   }
 
   useEffect(() => {
-    if (!connected || !open) return
+    if (!connected || !open || !twitchReady) return
     let cancelled = false
     async function attend() {
       if (document.visibilityState !== 'visible') return
@@ -513,7 +478,7 @@ export default function Workshop() {
         })
         if (response.ok) {
           const data: PracticeTable = await response.json()
-          if (!cancelled) setCharacterPacks(data.characterPacks ?? 0)
+          if (!cancelled) updatePacks(data)
         }
       } catch {
         /* The next visible heartbeat retries. */
@@ -527,7 +492,7 @@ export default function Workshop() {
       clearInterval(timer)
       document.removeEventListener('visibilitychange', attend)
     }
-  }, [connected, open, profile])
+  }, [connected, open, profile, twitchReady])
 
   async function characterAction(target?: string) {
     if (busy || !condition) return
@@ -535,17 +500,17 @@ export default function Workshop() {
     try {
       const action = save.pendingHero ?? crypto.randomUUID()
       if (!target) {
-        const next = { ...save, pendingHero: action }
+        const next = { ...save, pendingHero: action, pendingHeroPack: selectedPackId }
         persist(next)
         setSave(next)
       }
       const state = await send(
-        { ...draft, profile, action, active: heroInfo.id, select: target, generation: condition.generation },
+        { ...draft, profile, action, active: heroInfo.id, select: target, packId: save.pendingHeroPack ?? selectedPackId, generation: condition.generation },
         target ? '?select=1' : '?character=1',
       )
       if (!state.heroes || !state.ownCondition || !state.ownDraft) throw new Error('Missing character')
       setHeroes(state.heroes)
-      setCharacterPacks(state.characterPacks ?? 0)
+      updatePacks(state)
       if (target) {
         setCondition(state.ownCondition)
         setAutoSend(false)
@@ -553,7 +518,7 @@ export default function Workshop() {
         setSave((current) => ({ ...current, draft: { ...state.ownDraft!, player: draft.player }, generation: state.ownCondition!.generation }))
         setStatus('Hahmokortti vaihdettu.')
       } else {
-        setSave((current) => ({ ...current, pendingHero: undefined }))
+        setSave((current) => ({ ...current, pendingHero: undefined, pendingHeroPack: undefined }))
         if (state.characterLoot) {
           setPackModal({ kind: 'hero', hero: state.characterLoot })
         }
@@ -616,7 +581,7 @@ export default function Workshop() {
   }
 
   function equip(event: MouseEvent<HTMLButtonElement>, item: Item) {
-    if (!hero.current || busy || isEquipped(item) || !(copies[item.id] > 0)) return
+    if (!hero.current || busy || isEquipped(item) || !(copies[item.id] > 0) || !canEquipSlot(item.slot, draft.hero?.tier)) return
     const start = event.currentTarget.getBoundingClientRect()
     const end = hero.current.getBoundingClientRect()
     setLoot([])
@@ -634,39 +599,14 @@ export default function Workshop() {
     })
     afterAnimation(() => {
       hero.current?.scrollIntoView({ block: 'nearest', behavior: 'instant' })
-      let swappedOutLabel = ''
       setSave((current) => {
-        const nextCopies = { ...current.copies, [item.id]: Math.max(0, (current.copies[item.id] ?? 1) - 1) }
-        if (item.slot === 'weapon') {
-          return { ...current, copies: nextCopies, draft: { ...current.draft, weapon: item.id } }
-        }
-        const limit = maxGearSlotsForTier(current.draft.hero?.tier ?? 0)
-        const nextParts = { ...current.draft.parts }
-        if (!nextParts[item.slot]) {
-          const activeSlots = slots.filter((s) => Boolean(nextParts[s]))
-          if (activeSlots.length >= limit && activeSlots[0]) {
-            const evictedId = nextParts[activeSlots[0]]
-            if (evictedId) {
-              nextCopies[evictedId] = (nextCopies[evictedId] ?? 0) + 1
-              swappedOutLabel = collection.find((c) => c.id === evictedId)?.label ?? ''
-            }
-            nextParts[activeSlots[0]] = null
-          }
-        }
-        nextParts[item.slot] = item.id
-        return {
-          ...current,
-          copies: nextCopies,
-          draft: { ...current.draft, parts: nextParts },
-        }
+        if (!canEquipSlot(item.slot, current.draft.hero?.tier)) return current
+        const nextCopies = { ...current.copies, [item.id]: Math.max(0, (current.copies[item.id] ?? 0) - 1) }
+        return { ...current, copies: nextCopies, draft: draftWithItem(current.draft, item) }
       })
       setFlight(null)
       setFusion((value) => value + 1)
-      setStatus(
-        swappedOutLabel
-          ? `${item.label} kiinnitetty (${tiers[heroInfo.tier]?.label}: max 1 ase + ${maxGearSlots} varuste — ${swappedOutLabel} palautettiin varastoon).`
-          : `${item.label} siirretty korttipinoon kortin ${card.name} taakse.`,
-      )
+      setStatus(`${item.label} kiinnitetty korttiin ${card.name}.`)
     }, 620)
   }
 
@@ -734,6 +674,7 @@ export default function Workshop() {
     try {
       const next = await send({ ...payload, profile, generation: condition.generation }, '?join=1')
       if (next.round) setRound(next.round)
+      updatePacks(next)
       setStatus(`Kortti ${card.name} lähetetty yhteiselle kierrokselle (${next.round?.slots.length ?? 1} korttia pöydällä).`)
     } catch {
       await syncProfile().catch(() => {})
@@ -796,14 +737,14 @@ export default function Workshop() {
       return
     }
     if (!round || (round.phase !== 'IDLE' && round.phase !== 'PLAY_CARD')) return
-    const alreadyIn = round.slots.some((s) => s.profile === profile)
+    const alreadyIn = round.slots.some((s) => s.id === ownSlotId)
     if (alreadyIn) return
     if (round.phase === 'PLAY_CARD' && autoLastRoundId.current === round.id) return
     autoLastRoundId.current = round.id
     void joinRound().then(() => {
       setAutoSentCount((c) => c + 1)
     })
-  }, [autoSend, connected, condition, busy, retired, round, profile, autoSentCount, card.condition.infinite, card.name])
+  }, [autoSend, connected, condition, busy, retired, round, ownSlotId, autoSentCount, card.condition.infinite, card.name])
 
   const CARDS_PER_PAGE = 3
   const heroTotalPages = Math.max(1, Math.ceil(heroes.length / CARDS_PER_PAGE))
@@ -824,6 +765,7 @@ export default function Workshop() {
       <header className="workshop-header">
         <h1>Pirstale · Korttipaja</h1>
         <div className="workshop-header-right">
+          <a className="workshop-play-link" href={isTwitchExtension() ? location.pathname : `${import.meta.env.BASE_URL}play`}>Pelaajasivu</a>
           <span className="gold-balance-pill" title="Kultakolikot (1.00 kolikko per voitettu bossi jaettuna pelaajien kesken)">
             🪙 {gold.toFixed(2)} kultaa
           </span>
@@ -848,7 +790,7 @@ export default function Workshop() {
                     ? `🔧 Korjaamolla (${card.condition.repairingRounds} kierrosta)`
                     : retired
                       ? 'Kortti hajonnut — korjaa kortti'
-                      : round?.slots.some((s) => s.profile === profile)
+                      : round?.slots.some((s) => s.id === ownSlotId)
                         ? 'Päivitä kortti kierrokselle'
                         : 'Lähetä kortti kierrokselle'}
               </button>
@@ -953,16 +895,25 @@ export default function Workshop() {
           {loot.length > 0 && <p className="loot-result">{loot.map(({ label }) => label).join(' · ')}</p>}
           <section className="hero-booster">
             <div className="character-wrapper" aria-hidden="true">
-              <img src={artPath + '/portrait-photo.webp'} alt="" />
-              <span>ASTRA</span>
+              <img src={artPath + '/' + selectedPack.portrait} alt="" />
+              <span>{selectedPack.name}</span>
             </div>
             <div>
               <h2>Hahmopakka</h2>
-              <p>{characterPacks} pakkaa · yksi hahmokortti</p>
-              <p>Ensimmäinen pakka on valmis. Saat uuden jokaisesta tunnista aktiivisessa korttipajassa.</p>
+              <label>
+                Pakka
+                <select value={selectedPackId} disabled={!!save.pendingHero} onChange={(event) => setSelectedPackId(event.target.value)}>
+                  {heroPacks.map((pack) => (
+                    <option key={pack.id} value={pack.id}>
+                      {pack.name} ({packInventory[pack.id] ?? 0}{pack.active ? '' : ', poistunut kierrosta'})
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <p>{selectedPack.theme} · {characterPacks} vapaavalintaista pakkaa</p>
               <button
                 className="open-pack"
-                disabled={busy || !connected || !condition || (!characterPacks && !save.pendingHero)}
+                disabled={busy || !connected || !condition || (!(packInventory[selectedPackId] > 0) && (!selectedPack.active || !characterPacks) && !save.pendingHero)}
                 onClick={() => characterAction()}
               >
                 Avaa hahmopakka

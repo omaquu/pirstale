@@ -30,6 +30,7 @@ jobs:
       - name: Build for GitHub Pages
         env:
           VITE_BASE: /pirstale/
+          VITE_API_BASE: ${{ vars.VITE_API_BASE }}
         run: npm run build && node scripts/prepare-pages.mjs
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3

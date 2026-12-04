@@ -1,4 +1,5 @@
 import type { PracticeTable } from './card'
+import { createEconomyLedger } from '../../server/economy-ledger.mjs'
 import { createWorkshopEngine } from '../../server/workshop-core.mjs'
 import { getTwitchAuthToken } from './twitch'
 
@@ -86,6 +87,10 @@ function getLocalEngine() {
       all[key] = value
       writeJsonStore(LOCAL_PROFILES_KEY, all)
     },
+    ...createEconomyLedger(
+      () => new Map(Object.entries(readJsonStore<Record<string, unknown>>(LOCAL_PROFILES_KEY, {}))),
+      (updated: Map<string, unknown>) => localStorage.setItem(LOCAL_PROFILES_KEY, JSON.stringify(Object.fromEntries(updated))),
+    ),
     async getAttendance(key: string) {
       const all = readJsonStore<Record<string, number>>(LOCAL_ATTENDANCE_KEY, {})
       return typeof all[key] === 'number' ? all[key] : null
@@ -97,7 +102,7 @@ function getLocalEngine() {
     },
     async listProfiles() {
       const all = readJsonStore<Record<string, Record<string, unknown>>>(LOCAL_PROFILES_KEY, {})
-      return Object.entries(all).map(([id, value]) => ({ id, ...value }))
+      return Object.entries(all).filter(([id]) => !id.startsWith('economy:')).map(([id, value]) => ({ id, ...value }))
     },
   }
 
@@ -141,6 +146,10 @@ export async function workshopFetch(query = '', init?: RequestInit): Promise<Res
   if (mode === 'remote') {
     const token = getTwitchAuthToken()
     const headers = new Headers(init?.headers)
+    if (['admin', 'boss', 'demoRaid'].some((key) => new URLSearchParams(query).has(key))) {
+      const adminToken = sessionStorage.getItem('pirstale.admin.access')
+      if (adminToken) headers.set('X-Pirstale-Admin', adminToken)
+    }
     if (token && !headers.has('Authorization')) {
       headers.set('Authorization', `Bearer ${token}`)
     }
@@ -158,7 +167,8 @@ export async function workshopFetch(query = '', init?: RequestInit): Promise<Res
       return new Response(null, { status: 400 })
     }
   }
-  const result = await engine.handleRequest({ method, query: params, input })
+  const handle = () => engine.handleRequest({ method, query: params, input })
+  const result = await (navigator.locks ? navigator.locks.request(CHANNEL_NAME, handle) : handle())
   if ('body' in result && result.body !== undefined) {
     return new Response(JSON.stringify(result.body), {
       status: result.status,

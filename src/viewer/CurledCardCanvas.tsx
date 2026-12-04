@@ -1,9 +1,9 @@
 import { OrthographicCamera } from '@react-three/drei'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
-import { CanvasTexture, Group, MathUtils, ShaderMaterial, SRGBColorSpace } from 'three'
+import { CanvasTexture, Group, MathUtils, ShaderMaterial, SRGBColorSpace, Vector3 } from 'three'
 import { artPath, type Card } from '../cards/card'
-import { faceSize, imageWindow, landscapeWindow, paintFace, portraitRectFor, type CardStatDeltas } from '../cards/face'
+import { cardSlotRect, faceSize, imageWindow, landscapeWindow, paintFace, portraitRectFor, type CardStatDeltas } from '../cards/face'
 import { paintWearOverlay } from '../cards/wear'
 import { paintCardBack } from '../overlay/textures'
 
@@ -102,10 +102,12 @@ void main() {
     c.rgb = mix(c.rgb, vec3(0.95, 0.93, 0.89), clamp(max(tearRim * 0.68, fray * 0.72) * uScratch, 0.0, 0.86));
   }
 
-  // Broken card -> crisp monochrome black & white (never pitch black!)
   if (uBroken > 0.5) {
-    float luma = dot(c.rgb, vec3(0.299, 0.587, 0.114));
-    c.rgb = vec3(clamp((luma - 0.5) * 1.14 + 0.52, 0.08, 0.96));
+    float x = uFlipSign > 0.0 ? vUv.x : 1.0 - vUv.x;
+    float tear = 0.49 + 0.042 * (x - 0.5) + 0.018 * sin(x * 29.0) + 0.011 * sin(x * 91.0);
+    float gap = abs(vUv.y - tear);
+    if (gap < 0.008) discard;
+    c.rgb = mix(c.rgb, vec3(0.94, 0.86, 0.72), 1.0 - smoothstep(0.009, 0.014, gap));
   }
 
   gl_FragColor = vec4(c.rgb, 1.0);
@@ -144,6 +146,7 @@ function CurledMesh({
   wearSeed,
   showBack,
   tiltRef,
+  hotspots,
 }: {
   card: Card
   deltas?: CardStatDeltas
@@ -153,8 +156,11 @@ function CurledMesh({
   wearSeed: number
   showBack: boolean
   tiltRef: React.RefObject<{ x: number; y: number }>
+  hotspots: React.RefObject<HTMLDivElement | null>
 }) {
   const grp = useRef<Group>(null)
+  const point = useMemo(() => new Vector3(), [])
+  const aspect = faceSize.height / faceSize.width
   const texCanvas = useMemo(() => {
     const c = document.createElement('canvas')
     c.width = faceSize.width
@@ -269,7 +275,7 @@ function CurledMesh({
   )
   useEffect(() => () => mat.dispose(), [mat])
 
-  useFrame(({ clock }, dt) => {
+  useFrame(({ clock, camera, size }, dt) => {
     mat.uniforms.uScratch.value = scratchWear
     mat.uniforms.uCurl.value = curlWear
     mat.uniforms.uSeed.value = wearSeed * 1.17
@@ -285,10 +291,36 @@ function CurledMesh({
       const targetRy = tx * 0.26 - 0.04 * curlWear
       grp.current.rotation.x = MathUtils.damp(grp.current.rotation.x, targetRx, 9, dt)
       grp.current.rotation.y = MathUtils.damp(grp.current.rotation.y, targetRy, 9, dt)
+      if (!showBack && hotspots.current) {
+        grp.current.updateMatrixWorld()
+        const project = (x: number, y: number) => {
+          const u = x / faceSize.width
+          const v = 1 - y / faceSize.height
+          const rimX = MathUtils.smoothstep(Math.abs(u - 0.5), 0.30, 0.50)
+          const rimY = MathUtils.smoothstep(Math.abs(v - 0.5), 0.32, 0.50)
+          const edge = Math.max(rimX, rimY) * 0.032 * (0.5 + 0.5 * Math.sin(v * 19 + u * 13 + wearSeed * 1.17))
+          point.set(u - 0.5, (v - 0.5) * aspect, curlWear * (rimX * rimY * 0.135 + edge))
+          grp.current!.localToWorld(point).project(camera)
+          return [(point.x + 1) * size.width / 2, (1 - point.y) * size.height / 2]
+        }
+        Array.from(hotspots.current.children).forEach((element, index) => {
+          const { x, y, size: width } = cardSlotRect(index)
+          const corners = [project(x, y), project(x + width, y), project(x + width, y + width), project(x, y + width)]
+          const left = Math.min(...corners.map(([px]) => px))
+          const top = Math.min(...corners.map(([, py]) => py))
+          const right = Math.max(...corners.map(([px]) => px))
+          const bottom = Math.max(...corners.map(([, py]) => py))
+          const button = element as HTMLButtonElement
+          button.style.left = `${left}px`
+          button.style.top = `${top}px`
+          button.style.width = `${right - left}px`
+          button.style.height = `${bottom - top}px`
+          button.style.clipPath = `polygon(${corners.map(([px, py]) => `${px - left}px ${py - top}px`).join(',')})`
+        })
+      }
     }
   })
 
-  const aspect = faceSize.height / faceSize.width
   return (
     <group ref={grp}>
       <mesh position={[0.014, -0.018, -0.18]}>
@@ -311,6 +343,7 @@ export default function CurledCardCanvas({
   wearSeed,
   showBack,
   tiltRef,
+  hotspots,
 }: {
   card: Card
   deltas?: CardStatDeltas
@@ -320,6 +353,7 @@ export default function CurledCardCanvas({
   wearSeed: number
   showBack: boolean
   tiltRef: React.RefObject<{ x: number; y: number }>
+  hotspots: React.RefObject<HTMLDivElement | null>
 }) {
   const aspect = faceSize.height / faceSize.width
   return (
@@ -341,6 +375,7 @@ export default function CurledCardCanvas({
           wearSeed={wearSeed}
           showBack={showBack}
           tiltRef={tiltRef}
+          hotspots={hotspots}
         />
       </Canvas>
     </div>

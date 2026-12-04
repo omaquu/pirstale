@@ -114,13 +114,12 @@ export function paintFace(
   const maxGear = card.maxGearSlots ?? 5
   const slotCount = Math.max(6, slotColors.length)
   for (let i = 0; i < slotCount; i++) {
-    const sx = 330 + i * 24
-    const sy = 35
+    const { x: sx, y: sy, size } = cardSlotRect(i)
     const col = slotColors[i]
     const locked = i > maxGear
     ctx.save()
     ctx.beginPath()
-    ctx.roundRect(sx, sy, 19, 19, 4)
+    ctx.roundRect(sx, sy, size, size, 4)
     if (col && !locked) {
       ctx.shadowColor = col
       ctx.shadowBlur = 10
@@ -282,4 +281,8 @@ export function paintFace(
     paintRaggedEdgeRim(ctx, damageWear, raggedSeed)
   }
   ctx.restore()
+}
+
+export function cardSlotRect(index: number) {
+  return { x: 330 + index * 24, y: 35, size: 19 }
 }

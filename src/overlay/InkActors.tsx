@@ -23,6 +23,7 @@ import {
   type WebGLRenderer,
 } from 'three'
 import type { BossKind, Draft } from '../cards/card'
+import { allConsumables, rarity, weaponStyle } from '../cards/equipment.mjs'
 import { getDevRenderSettings, PALETTE_INDEX, SHAPE_INDEX } from './devRenderSettings'
 import { BOSS_POS, BOSS_YAW } from './formation'
 import poses from '../../public/cards/actors/poses.json'
@@ -124,6 +125,10 @@ uniform float guarding;
 uniform float livePulse;
 uniform vec3 liveCol;
 uniform vec3 hairCol;
+uniform float outfit;
+uniform vec3 gearGlow;
+uniform float gearGlowMode;
+uniform float gearTime;
 uniform vec3 uKeyDir;
 uniform vec3 uKeyCol;
 uniform vec3 uAmbCol;
@@ -160,6 +165,15 @@ void main() {
   float sizeBoost = partId >= 29.5 ? 1.85 : 2.28;
   gl_PointSize = clamp((radius * heightPx * projectionMatrix[1][1] * scale * sizeBoost) / max(0.5, gl_Position.w), 1.25, 22.0);
   vec3 base = ink;
+  bool trousers = outfit > 0.5 && abs(partId - 31.0) < 0.5 && position.y > 0.185 && position.y < 0.558;
+  if (trousers) {
+    float seam = 1.0 - smoothstep(0.004, 0.012, abs(abs(position.x) - 0.061));
+    float cloth = 0.75 + 0.25 * sin(position.y * 102.0 + position.z * 41.0);
+    float plate = smoothstep(0.04, 0.13, abs(position.y - 0.323));
+    base = outfit > 1.5
+      ? mix(vec3(0.45, 0.53, 0.64), vec3(0.17, 0.22, 0.32), plate) + seam * vec3(0.55, 0.36, 0.08)
+      : vec3(0.13, 0.095, 0.22) * cloth + seam * vec3(0.14, 0.08, 0.22);
+  }
   // Per-hero hair tinting on partId 33 (baked in high-contrast luminance!)
   if (abs(partId - 33.0) < 0.5) {
     base *= hairCol;
@@ -209,12 +223,19 @@ void main() {
     vec3 grey = vec3(lum * 0.64, lum * 0.65, lum * 0.70);
     base = mix(base, grey, dead);
   }
+  float gearLight = 0.0;
+  if (gearGlowMode > 0.5 && (outfit < 0.5 || trousers)) {
+    float gearFresnel = pow(1.0 - abs(normalize(mat3(modelViewMatrix) * splatNormal).z), 2.0);
+    float flowing = 0.54 + 0.46 * sin(p.y * 21.0 + p.x * 17.0 - gearTime * 4.0);
+    gearLight = gearFresnel * (gearGlowMode > 1.5 ? 0.34 + 0.58 * flowing : 0.45);
+  }
+  base += gearGlow * gearLight * (1.0 - dead);
   vTint = base;
   vOpacity = 1.0 - smoothstep(0.72, 1.55, shatter);
   vPartId = partId / 255.0;
   vNdcDepth = (gl_Position.z / gl_Position.w) * 0.5 + 0.5;
   vViewDepth = -mv.z;
-  vEmissive = max(emissive, max(frozen * 0.35, max(burning * 0.25, guarding * 0.38))) * (1.0 - dead);
+  vEmissive = max(gearLight * 0.8, max(emissive, max(frozen * 0.35, max(burning * 0.25, guarding * 0.38)))) * (1.0 - dead);
   vShape = splatShape;
 }
 `
@@ -588,6 +609,10 @@ void main() {
 `
 
 const heroLight = {
+  outfit: { value: 0 },
+  gearGlow: { value: new Color('#000000') },
+  gearGlowMode: { value: 0 },
+  gearTime: { value: 0 },
   uKeyDir: { value: new Vector3(-0.35, 0.80, 0.50).normalize() },
   uKeyCol: { value: new Color('#c8c4c0') },
   uAmbCol: { value: new Color('#5a5870') },
@@ -699,6 +724,8 @@ function Splat({
   guarding,
   hairColor = '#ffffff',
   liveColor = '#4bf7c8',
+  itemId,
+  outfitId,
 }: {
   part: Part
   data: ArrayBuffer
@@ -713,10 +740,15 @@ function Splat({
   guarding?: RefObject<number>
   hairColor?: string
   liveColor?: string
+  itemId?: string
+  outfitId?: string | null
 }) {
   const gl = useThree((state) => state.gl)
   const mesh = useMemo(() => getCachedSplatGeometry(gl, data, part), [gl, data, part])
 
+  const grade = itemId ? rarity(itemId) : 'regular'
+  const element = allConsumables.find((item) => item.id === itemId)?.element
+  const color = grade === 'legendary' ? '#ffca64' : element === 'water' ? '#46c9ff' : element === 'lightning' ? '#e947ff' : '#ff4141'
   const shader = useMemo(
     () =>
       new ShaderMaterial({
@@ -740,9 +772,13 @@ function Splat({
           hairCol: { value: new Color(hairColor) },
           uIdPass: idPass,
           ...heroLight,
+          outfit: { value: outfitId === 'armor' ? 2 : outfitId === 'hoodie' ? 1 : 0 },
+          gearGlow: { value: new Color(color) },
+          gearGlowMode: { value: grade === 'unique' ? 2 : grade === 'legendary' ? 1 : 0 },
+          gearTime: { value: 0 },
         },
       }),
-    [idPass, pixelRows, liveColor, hairColor],
+    [idPass, pixelRows, liveColor, hairColor, grade, color, outfitId],
   )
 
   useEffect(() => () => shader.dispose(), [shader])
@@ -755,6 +791,7 @@ function Splat({
     shader.uniforms.webbed.value = webbed?.current ?? 0
     shader.uniforms.burning.value = burning?.current ?? 0
     shader.uniforms.guarding.value = guarding?.current ?? 0
+    shader.uniforms.gearTime.value = clock.elapsedTime
     shader.uniforms.livePulse.value = 0.16 + 0.03 * Math.sin(clock.elapsedTime * 1.5)
   })
 
@@ -967,6 +1004,7 @@ function PlayerSplatActor({
   const wingL = useRef<Group>(null)
   const wingR = useRef<Group>(null)
   const tailRef = useRef<Group>(null)
+  const bowGrip = useRef<Group>(null)
   const armRRef = useRef<Group>(null)
   const armLRef = useRef<Group>(null)
   const hand = useRef<Group>(null)
@@ -981,7 +1019,7 @@ function PlayerSplatActor({
   const hairColor = hairColorFor(slot.draft.hero?.name)
   const wings = slot.draft.parts.wings
   const eyePart = slot.draft.parts.glasses === 'visor' ? 'visor' : slot.draft.parts.glasses ? 'glasses' : null
-  const weapon = slot.draft.weapon
+  const weapon = weaponStyle(slot.draft.weapon)
 
   useFrame(({ clock }) => {
     if (!root.current || !hand.current || !armRRef.current || !armLRef.current) return
@@ -1034,12 +1072,11 @@ function PlayerSplatActor({
         armLYaw = 0.35 * wind - 0.15 * strike
       } else if (weapon === 'bow') {
         // Archer: left arm extends bow straight forward, right arm draws string to cheek -> snap release!
-        heroWindYaw = -0.45 * wind - 0.18 * strike
-        heroLungeZ = 0.05 * wind - 0.08 * strike
-        armRPitch = -1.25 * wind - 0.65 * strike
-        armRYaw = -0.42 * wind + 0.22 * strike
-        armLPitch = -1.15 * (wind + strike * 0.65)
-        armLYaw = 0.40 * (wind + strike * 0.5)
+        heroWindYaw = -0.18 * wind
+        armRPitch = -1.16 * wind - 0.46 * strike
+        armRYaw = -0.36 * (wind + strike)
+        armLPitch = -1.35 * (wind + strike)
+        armLYaw = 0.22 * (wind + strike)
       } else if (weapon === 'wand' || weapon === 'relic') {
         // Caster / Healer: staff lifted high channeling -> forceful forward spell cast!
         heroWindPitch = -0.14 * wind + 0.16 * strike
@@ -1210,6 +1247,8 @@ function PlayerSplatActor({
       hand.current.rotation.set(0, 0, 0)
     }
 
+    if (bowGrip.current) bowGrip.current.quaternion.copy(armLRef.current.quaternion).invert()
+
     // Active 3D Wing Flapping Animation (stops cleanly when dead/frozen/knocked down!)
     if (wingL.current && wingR.current) {
       const still = reducedMotion || slot.frozen || slot.knockedDown || slot.fallen
@@ -1239,10 +1278,11 @@ function PlayerSplatActor({
     guardingRef.current = slot.fallen ? 0 : guardBrace
   })
 
-  function part(id: string | null) {
+  function part(id: string | null, itemId?: string | null) {
     return id && id in manifest ? (
       <Splat
         part={id as Part}
+        itemId={itemId ?? undefined}
         data={data}
         idPass={idPass}
         pixelRows={pixelRows}
@@ -1258,7 +1298,8 @@ function PlayerSplatActor({
 
   const isLilith = slot.draft.hero?.name === 'Lilith'
   const baseBodyPart: Part = isLilith && 'hero_lilith' in manifest ? ('hero_lilith' as Part) : 'hero'
-  const isTankShield = slot.draft.weapon === 'shield'
+  const isTankShield = weapon === 'shield'
+  const isBow = weapon === 'bow'
 
   return (
     <group ref={root} position={slot.position} rotation-y={slot.yaw} scale={slot.scale}>
@@ -1273,29 +1314,32 @@ function PlayerSplatActor({
         webbed={webbedRef}
         burning={burningRef}
         guarding={guardingRef}
+        outfitId={slot.draft.parts.clothing}
+        itemId={slot.draft.parts.clothing ?? undefined}
         hairColor={isLilith ? '#ffffff' : hairColor}
       />
-      <group position={sockets.head}>{part(slot.draft.parts.ears)}</group>
+      <group position={sockets.head}>{part(slot.draft.parts.ears, slot.draft.parts.ears)}</group>
       {wings && (
         <>
-          <group ref={wingL} position={sockets.wingL}>{part(`${wings}_l`)}</group>
-          <group ref={wingR} position={sockets.wingR}>{part(`${wings}_r`)}</group>
+          <group ref={wingL} position={sockets.wingL}>{part(`${wings}_l`, wings)}</group>
+          <group ref={wingR} position={sockets.wingR}>{part(`${wings}_r`, wings)}</group>
         </>
       )}
-      <group position={sockets.body}>{part(slot.draft.parts.clothing)}</group>
-      <group ref={tailRef} position={sockets.tail}>{part(slot.draft.parts.tail)}</group>
-      <group position={sockets.eyes}>{part(eyePart)}</group>
+      <group position={sockets.body}>{part(slot.draft.parts.clothing, slot.draft.parts.clothing)}</group>
+      <group ref={tailRef} position={sockets.tail}>{part(slot.draft.parts.tail, slot.draft.parts.tail)}</group>
+      <group position={sockets.eyes}>{part(eyePart, slot.draft.parts.glasses)}</group>
       {/* Articulated Right Arm + Sculpted Hand with Fingers + Main-Hand Weapon */}
       <group ref={armRRef} position={sockets.shoulderR}>
         {part(isLilith ? 'lilith_arm_r' : 'hero_arm_r')}
         <group ref={hand} position={sockets.handLocal}>
-          {part(isTankShield ? 'tank_sword' : slot.draft.weapon)}
+          {!isBow && part(isTankShield ? 'tank_sword' : weapon, slot.draft.weapon)}
         </group>
       </group>
       {/* Articulated Left Arm + Sculpted Hand with Fingers + Off-Hand Riimukilpi Shield */}
       <group ref={armLRef} position={sockets.shoulderL}>
         {part(isLilith ? 'lilith_arm_l' : 'hero_arm_l')}
-        {isTankShield && <group position={sockets.offhandLocal}>{part('shield')}</group>}
+        {isTankShield && <group position={sockets.offhandLocal}>{part('shield', slot.draft.weapon)}</group>}
+        {isBow && <group ref={bowGrip} position={sockets.offhandLocal}>{part('bow', slot.draft.weapon)}</group>}
       </group>
       {slot.stunned && !slot.fallen && <StunStars idPass={idPass} pixelRows={pixelRows} />}
     </group>

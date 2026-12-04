@@ -1,0 +1,109 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { createEconomyLedger } from './economy-ledger.mjs'
+import { bosses, createWorkshopEngine, makeInitialTableState, normalizeProfile, resolveBattle } from './workshop-core.mjs'
+import { freshCondition, readDraft, starterDraft } from '../src/cards/equipment.mjs'
+import { heroPacks } from '../src/cards/heroPacks.mjs'
+import { drawHero, starterHero } from '../src/cards/heroes.mjs'
+import { resolveSlotSpin, slotChances } from '../src/player/slotMachine.mjs'
+
+const parts = { clothing: 'hoodie', glasses: 'glasses', ears: 'cat', tail: 'tail', wings: 'bat' }
+
+test('equipment slots unlock in printed order with the canonical rarity', () => {
+  for (const tier of [0, 1, 2, 3, 4, 5]) {
+    const draft = readDraft({ ...starterDraft, parts }, { ...starterHero, tier })
+    assert.deepEqual(Object.keys(draft.parts).filter((slot) => draft.parts[slot]).sort(), Object.keys(parts).slice(0, tier + 1).sort())
+  }
+})
+
+test('all bosses can start on either side while the party acts from left to right', () => {
+  const { round } = makeInitialTableState()
+  const slots = ['left', 'center', 'right'].map((id, i) => ({
+    id, profile: crypto.randomUUID(), condition: freshCondition, startHp: 500, maxHp: 500, startUlt: 0,
+    draft: { ...starterDraft, player: id, weapon: ['blade', 'wand', 'bow'][i], hero: starterHero },
+  }))
+  const turnKinds = new Set(['charge', 'stun_skip', 'frozen_skip'])
+  for (const boss of Object.values(bosses)) {
+    for (const [roll, side] of [[2, 'boss'], [5, 'party']]) {
+      const { timeline } = resolveBattle({ ...round, slots, bossId: boss.id, bossMaxHp: 6000 }, () => roll)
+      assert.equal(timeline[0].startingSide, side)
+      assert.equal(timeline[0].roll, roll)
+      assert.ok(timeline.every((event, index) => !index || event.atMs >= timeline[index - 1].atMs))
+      const firstAction = timeline.find((event) => event.kind !== 'initiative' && event.kind !== 'reveal')
+      assert.equal(firstAction.kind === 'charge', side === 'party')
+      assert.deepEqual(timeline.filter((event) => turnKinds.has(event.kind)).slice(0, 3).map((event) => event.slotId), ['left', 'center', 'right'])
+    }
+  }
+})
+
+test('market purchases are exclusive, spin receipts are idempotent and raid IDs stay private', async () => {
+  let table = makeInitialTableState()
+  let ledger = new Map()
+  const [seller, buyer, rival] = Array.from({ length: 3 }, () => crypto.randomUUID())
+  for (const id of [seller, buyer, rival]) {
+    ledger.set(id, normalizeProfile({ packs: 1, characterPacks: 0, unique: [], gold: 5,
+      heroPackInventory: id === seller ? { cyberpunk: 1 } : {} }))
+  }
+  const engine = createWorkshopEngine({ storage: {
+    ...createEconomyLedger(() => ledger, (next) => { ledger = next }),
+    getTable: async () => table,
+    setTable: async (value) => { table = value },
+    getProfile: async (id) => ledger.get(id),
+    setProfile: async (id, value) => ledger.set(id, value),
+  } })
+  const req = (method, query, input) => engine.handleRequest({ method, query: new URLSearchParams(query), input })
+  const act = (profile, payload) => req('POST', 'economy=1', { profile, action: crypto.randomUUID(), ...payload })
+  assert.equal((await act(seller, { kind: 'list', packId: 'cyberpunk', priceCents: 250 })).status, 200)
+  const { marketListings: [listing] } = (await req('GET', 'market=1&profile=' + seller)).body
+  assert.equal(listing.own, true)
+  assert.equal('seller' in listing, false)
+  const sales = await Promise.all([buyer, rival].map((id) => act(id, { kind: 'buy', listingId: listing.id })))
+  assert.deepEqual(sales.map((sale) => sale.status), [200, 409])
+  assert.equal(ledger.get(seller).gold, 7.5)
+  const spin = { kind: 'spin', action: crypto.randomUUID() }
+  const [first, retry] = await Promise.all([act(buyer, spin), act(buyer, spin)])
+  assert.deepEqual(first.body.economyResult, retry.body.economyResult)
+  assert.equal(first.body.economyResult.symbols.length, 3)
+  assert.equal(ledger.get(buyer).gold, 1.5 + (first.body.economyResult.goldWon ?? 0))
+  const open = await req('POST', 'character=1', { profile: buyer, packId: 'cyberpunk', action: crypto.randomUUID() })
+  assert.equal(open.body.characterLoot.packId, 'cyberpunk')
+  const join = await req('POST', 'join=1', { ...starterDraft, parts, profile: buyer, generation: 1, hero: { ...starterHero, tier: 5 } })
+  assert.equal(join.body.round.slots[0].draft.parts.wings, null)
+  assert.equal(join.body.round.slots[0].draft.parts.clothing, 'hoodie')
+  assert.equal(join.body.ownSlotId, join.body.round.slots[0].id)
+  assert.equal(JSON.stringify(join.body.round).includes(buyer), false)
+})
+
+test('each of the five character packs draws from its own pool', () => {
+  assert.equal(heroPacks.length, 5)
+  for (const pack of heroPacks) {
+    const hero = drawHero('test', () => 0.1, 0, pack)
+    assert.ok(pack.heroes.includes(hero.name))
+    assert.equal(hero.packId, pack.id)
+  }
+})
+
+test('slot reels identify the payout and preserve aggregate prize odds', () => {
+  const expectedGold = { cherry: 0.5, lemon: 0.8, bell: 2, gold: 3 }
+  const observedGold = new Set()
+  const observedChances = { gold: 0, equipment: 0, hero: 0, loss: 0 }
+  for (let roll = 0; roll < 100; roll++) {
+    const outcome = resolveSlotSpin(roll)
+    const [symbol] = outcome.symbols
+    observedChances[outcome.prize]++
+    if (outcome.prize === 'loss') {
+      assert.ok(new Set(outcome.symbols).size > 1)
+    } else {
+      assert.deepEqual(outcome.symbols, [symbol, symbol, symbol])
+    }
+    if (outcome.prize === 'gold') {
+      observedGold.add(outcome.goldWon)
+      assert.equal(outcome.goldWon, expectedGold[symbol])
+    } else {
+      assert.equal(outcome.goldWon, 0)
+    }
+  }
+  assert.deepEqual(observedChances, slotChances)
+  assert.deepEqual(observedGold, new Set(Object.values(expectedGold)))
+  assert.equal(resolveSlotSpin(0, false).prize, 'equipment')
+})

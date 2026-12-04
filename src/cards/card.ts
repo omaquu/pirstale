@@ -4,6 +4,7 @@ import {
   cardStats,
   conditionOf,
   equipment,
+  enforceDraftLimits,
   finishes,
   freshCondition,
   hasUltimateForTier,
@@ -23,7 +24,7 @@ export type ChestDrop = {
   id: string
   kind: 'equipment' | 'hero'
   slotId: string
-  profile: string
+  profile?: string
   recipientName: string
   launchAtMs: number
   landAtMs: number
@@ -31,7 +32,7 @@ export type ChestDrop = {
 
 export type CombatReportEntry = {
   slotId: string
-  profile: string
+  profile?: string
   name: string
   heroName: string
   role: string
@@ -49,7 +50,7 @@ export type CombatReportEntry = {
 
 export type RoundSlot = {
   id: string
-  profile: string
+  profile?: string
   bot?: boolean
   draft: Draft
   condition: typeof freshCondition
@@ -63,6 +64,7 @@ export type BattleEvent = {
   atMs: number
   kind:
     | 'reveal'
+    | 'initiative'
     | 'charge'
     | 'attack'
     | 'ultimate'
@@ -90,6 +92,8 @@ export type BattleEvent = {
     | 'stun_skip'
     | 'card_down'
     | 'boss_down'
+  roll?: number
+  startingSide?: 'party' | 'boss'
   slotId?: string
   targetId?: string
   weapon?: string | null
@@ -114,6 +118,7 @@ export type BattleEvent = {
   weakHit?: boolean
   ultName?: string
   buffText?: string
+  cleanse?: boolean
   buffAtk?: number
   buffShield?: number
   buffCrit?: number
@@ -201,6 +206,7 @@ export const elements: Record<string, Card['element']> = {
   lightning: { label: 'Salama', color: '#d9ee77' },
 }
 export function assembleCard(draft: Draft, condition = freshCondition): Card {
+  draft = enforceDraftLimits(draft)
   const hero = draft.hero ?? starterHero
   const portraitFile =
     hero.name === 'Lilith'
@@ -222,15 +228,9 @@ export function assembleCard(draft: Draft, condition = freshCondition): Card {
   const maxGearSlots = maxGearSlotsForTier(heroTier)
   const hasUltimate = hasUltimateForTier(heroTier)
   const tier = tiers[grade === 'unique' ? 5 : grade === 'legendary' ? 4 : heroTier] ?? tiers[0]
-  // 6 attached slot squares: square 0 = weapon, squares 1..maxGearSlots = active gear slots, rest = locked!
-  const equippedGearColors = slots
-    .map((slot) => draft.parts[slot])
-    .filter((id): id is string => Boolean(id))
-    .slice(0, maxGearSlots)
-    .map((id) => itemTier(id).color)
-  const slotColors: (string | null)[] = [
+  const slotColors = [
     draft.weapon ? itemTier(draft.weapon).color : null,
-    ...Array.from({ length: 5 }, (_, idx) => equippedGearColors[idx] ?? null),
+    ...slots.map((slot) => draft.parts[slot] ? itemTier(draft.parts[slot]).color : null),
   ]
   const ultDef = heroUltimateOf(hero.name)
   return {
@@ -282,6 +282,8 @@ export type PracticeTable = {
   hit: PracticeHit | null
   opening: PackReveal | null
   characterPacks?:number
+  heroPackInventory?: Record<string, number>
+  ownSlotId?: string | null
   heroes?:{hero:typeof starterHero;draft:Draft;condition:typeof freshCondition}[]
   active?:string
   ownDraft?:Draft

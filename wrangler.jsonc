@@ -18,6 +18,10 @@
       "migrations_dir": "migrations"
     }
   ],
+  "durable_objects": {
+    "bindings": [{ "name": "RAID_COORDINATOR", "class_name": "RaidCoordinator" }]
+  },
+  "migrations": [{ "tag": "raid-coordinator-v1", "new_sqlite_classes": ["RaidCoordinator"] }],
   "observability": {
     "enabled": true,
     "logs": {

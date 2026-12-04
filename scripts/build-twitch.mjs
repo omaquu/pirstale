@@ -25,8 +25,8 @@ function makeEntryHtml(view, title) {
   return html.replace('</head>', `${metaTag}${helperTag}  </head>`)
 }
 
-writeFileSync(join(outDir, 'panel.html'), makeEntryHtml('viewer', 'Pirstale · Korttipaja'))
-writeFileSync(join(outDir, 'mobile.html'), makeEntryHtml('viewer', 'Pirstale · Korttipaja'))
+writeFileSync(join(outDir, 'panel.html'), makeEntryHtml('player', 'Pirstale · Pelaajasivu'))
+writeFileSync(join(outDir, 'mobile.html'), makeEntryHtml('player', 'Pirstale · Pelaajasivu'))
 writeFileSync(join(outDir, 'config.html'), makeEntryHtml('admin', 'Pirstale · Admin-asetukset'))
 writeFileSync(join(outDir, 'video_overlay.html'), makeEntryHtml('overlay', 'Pirstale · Pelipöytä'))
 

@@ -1,3 +1,4 @@
+import { weaponStyle } from './equipment.mjs'
 import type { BossKind } from './card'
 import { heroUltimateOf } from './heroes.mjs'
 
@@ -69,9 +70,10 @@ export function skillLabelFor(
     const ult = heroUltimateFor(heroName)
     return `⚡ ${ult.name.toUpperCase()}`
   }
+  weapon = weaponStyle(weapon)
   if (weapon === 'bow') return element === 'lightning' ? '🏹 SALAMANUOLI' : '🏹 KAKSOISNUOLI'
   if (weapon === 'trident') return '💧 AALTOPISTO'
-  if (weapon === 'blade') return element === 'fire' ? '🔥 LIEKKIVIILLO' : '🗡 VARJOVIILLO'
+  if (weapon === 'blade') return element === 'fire' ? '🔥 LIEKKIVIILTO' : '🗡 VARJOVIILLO'
   if (weapon === 'shield') return shieldBash ? '🛡 KILPI-ISKU (AGGRO)' : '⚔ MIEKKA-ISKU'
   if (weapon === 'relic') return '✨ VALONSÄDE'
   if (weapon === 'wand') {
@@ -95,6 +97,7 @@ export function attackEffectFor(
   beam?: boolean
   size: PatchFxSize
 } {
+  weapon = weaponStyle(weapon)
   if (weapon === 'fireball') return { effect: 'fire/fireball', palette: 'fire', travel: true, size: 'large' }
   if (weapon === 'bow') return { effect: 'projectiles/arrow', palette: element === 'lightning' ? 'lightning' : 'ice', travel: true, size: 'medium' }
   if (weapon === 'shield') {

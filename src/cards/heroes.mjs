@@ -213,6 +213,7 @@ export const heroUltimates = {
 export function heroUltimateOf(name) {
   return heroUltimates[name] ?? heroUltimates.Nyx
 }
+/** @type {{ id: string, name: string, tier: number, prefix: number, suffix: number, skill: string, affinity: string, lore?: string, packId?: string }} */
 export const starterHero = {
   id: 'starter',
   name: 'Nyx',
@@ -233,7 +234,7 @@ export const lilithHero = {
   affinity: 'Taikuri',
   lore: 'Goth-katedraalin verikuun alla Lilith sitoi riimut mustaan pitsiin. Kun sauva kohoaa hänen kädessään, loitsujen liekit polttavat kirkkaammin kuin tähdet.',
 }
-export function drawHero(id, random = Math.random, rarityFind = 0) {
+export function drawHero(id, random = Math.random, rarityFind = 0, pack) {
   // Rarity Find shifts drop weights toward higher tiers (Uncommon/Rare/Epic/Legendary/Unique)
   const boost = Math.max(0, Math.min(1.5, rarityFind / 100))
   const weights = tiers.map((row, idx) => (idx === 0 ? Math.max(12, row.weight * (1 - boost * 0.45)) : row.weight * (1 + boost * idx * 0.32)))
@@ -241,7 +242,7 @@ export function drawHero(id, random = Math.random, rarityFind = 0) {
   let n = random() * total
   const tier = Math.max(0, weights.findIndex((w) => (n -= w) < 0))
   const pick = (list) => Math.floor(random() * list.length)
-  const names = ['Lilith', 'Vesper', 'Lyra', 'Selene', 'Iris', 'Astra', 'Mira', 'Kira']
+  const names = pack?.heroes ?? ['Lilith', 'Vesper', 'Lyra', 'Selene', 'Iris', 'Astra', 'Mira', 'Kira']
   const name = names[pick(names)]
   const affinity = name === 'Kira' ? 'Jousiampuja' : heroRoles[pick(heroRoles)]
   const lore = makeHeroLore(name, affinity, `${id}:${name}:${Math.floor(random() * 10000)}`)
@@ -251,6 +252,7 @@ export function drawHero(id, random = Math.random, rarityFind = 0) {
     tier,
     affinity,
     lore,
+    ...(pack ? { packId: pack.id } : {}),
     prefix: pick(prefixes),
     suffix: tier > 0 ? pick(suffixes) : -1,
     skill: tier >= 4 ? (random() < 0.5 ? 'nova' : 'aura') : '',

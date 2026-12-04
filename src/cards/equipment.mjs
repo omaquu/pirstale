@@ -33,7 +33,15 @@ export const equipment = {
 /** @typedef {keyof typeof equipment} Slot */
 /** @typedef {{ player: string, parts: Record<Slot, string | null>, weapon: string | null, background: string, hero?:typeof starterHero }} Draft */
 /** @type {Slot[]} */
-export const slots = ['wings', 'clothing', 'ears', 'glasses','tail']
+export const slots = ['clothing', 'glasses', 'ears', 'tail', 'wings']
+
+export const slotLabels = { weapon: 'Ase', clothing: 'Asu', glasses: 'Lasit', ears: 'Korvat', tail: 'Häntä', wings: 'Siivet' }
+export const slotRequirements = { weapon: 0, clothing: 0, glasses: 1, ears: 2, tail: 3, wings: 4 }
+
+/** @param {Slot | 'weapon'} slot */
+export function canEquipSlot(slot, tier = 0) {
+  return Number(tier ?? 0) >= slotRequirements[slot]
+}
 
 /** @type {Draft} */
 export const starterDraft = {
@@ -62,14 +70,24 @@ export const weapons = [
   { id: 'trident', label: 'Aaltokeihäs', image: 'blade', role: 'Lähitaistelija', element: 'water',
     attack: 8, shield: 3, vitality: 12, speed: 2, critical: 6, heal: 0, doubleAttack: 15,
     lore: '”Syvyyden aalloista taottu kolmikärki — sammuttaa liekit ja iskee tuplavoimalla.”' },
+  { id: 'tidecaller', label: 'Merenkutsuja', image: 'blade', role: 'Lähitaistelija', element: 'water',
+    attack: 11, shield: 4, vitality: 14, speed: 2, critical: 8, heal: 0, doubleAttack: 18,
+    lore: '"Kolmikärjen ympärillä kiertää vuorovesi, joka ei koskaan laannu."' },
 ]
 
 export const collection = slots.flatMap((slot) => equipment[slot].map((item) => ({ ...item, slot })))
+/** Variant IDs are kept in the inventory. These base IDs select the model and skill. */
+export function weaponStyle(id) {
+  return id === 'tidecaller' ? 'trident' : id
+}
 export const weaponCards = weapons.map((item) => ({ ...item, slot: /** @type {const} */ ('weapon') }))
 export const allConsumables = [...collection, ...weaponCards]
 export const starterCollection = ['bat', 'hoodie', 'cat', 'glasses']
 export const starterWeapons = ['blade', 'shield', 'bow', 'wand', 'relic', 'trident']
-export const rarity = (id) => id === 'visor' ? 'unique' : ['angel', 'armor', 'relic'].includes(id) ? 'legendary' : 'regular'
+export const rarity = (id) => {
+  const tier = itemTier(id).tier
+  return tier === 'legendary' || tier === 'unique' ? tier : 'regular'
+}
 
 const ITEM_TIER_MAP = {
   bat: { tier: 'uncommon', label: 'Uncommon', color: '#5ce08d' },
@@ -88,6 +106,7 @@ const ITEM_TIER_MAP = {
   armor: { tier: 'legendary', label: 'Legendary', color: '#f2c15a' },
   relic: { tier: 'legendary', label: 'Legendary', color: '#f2c15a' },
   visor: { tier: 'unique', label: 'Unique', color: '#7ef2de' },
+  tidecaller: { tier: 'unique', label: 'Unique', color: '#7ef2de' },
 }
 
 export function itemTier(id) {
@@ -115,38 +134,28 @@ export function hasUltimateForTier(tier = 0) {
   return Number(tier ?? 0) >= 3
 }
 
-/** Trim any equipment cards beyond the hero rarity tier limit. */
+/** @param {Draft} draft */
 export function enforceDraftLimits(draft) {
-  const limit = maxGearSlotsForTier(draft?.hero?.tier ?? 0)
   const parts = { ...starterDraft.parts }
-  let used = 0
   for (const slot of slots) {
-    const id = draft?.parts?.[slot] ?? null
-    if (id && used < limit) {
-      parts[slot] = id
-      used++
-    }
+    if (canEquipSlot(slot, draft.hero?.tier)) parts[slot] = draft.parts?.[slot] ?? null
   }
   return { ...draft, parts }
 }
 
-/** Return a fresh draft containing only the player's name and valid equipment IDs. */
-export function readDraft(value) {
+/** Return a fresh draft containing only the player's name and valid equipment IDs.
+ * With a canonical hero, apply its unlocks instead of trusting the submitted tier.
+ */
+export function readDraft(value, hero = value?.hero ?? starterHero) {
   if (!value || typeof value.player !== 'string' || !value.parts) return null
   const player = value.player.trim()
   if (player.length > 25) return null
-  const hero = value.hero ?? starterHero
-  const gearLimit = maxGearSlotsForTier(hero.tier)
   const parts = { ...starterDraft.parts }
-  let used = 0
   for (const slot of slots) {
     if (value.parts[slot] == null) continue
     const item = equipment[slot].find((item) => item.id === value.parts[slot])
     if (!item) return null
-    if (used < gearLimit) {
-      parts[slot] = item.id
-      used++
-    }
+    if (canEquipSlot(slot, hero.tier)) parts[slot] = item.id
   }
   const weapon = value.weapon ?? null
   if (weapon !== null && !weapons.some((item) => item.id === weapon)) return null
@@ -169,7 +178,7 @@ export const finishes = {
 }
 
 export function cardGrade(draft) {
-  const grades = Object.values(draft.parts).map(rarity)
+  const grades = Object.values(enforceDraftLimits(draft).parts).map(rarity)
   return draft.hero?.tier === 5 || grades.includes('unique') ? 'unique' : draft.hero?.tier === 4 || grades.includes('legendary') ? 'legendary' : 'regular'
 }
 
@@ -221,6 +230,7 @@ export function conditionOf(draft, condition = freshCondition) {
 
 /** @param {Draft} draft */
 export function cardStats(draft) {
+  draft = enforceDraftLimits(draft)
   const weapon = weapons.find((item) => item.id === draft.weapon)
   const affinity = new Map(weapon ? [[weapon.element, 2]] : [])
   const mods = heroBonuses(draft.hero)

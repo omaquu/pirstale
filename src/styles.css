@@ -1153,3 +1153,14 @@ h1 {
   box-shadow: 0 10px 28px #05010ae0, 0 0 26px #ff7b2488;
   animation: boss-shout-pop 1.95s ease-out both;
 }
+
+.initiative-dice {
+  display: inline-flex;
+  align-items: center;
+  gap: .55em;
+}
+.initiative-die {
+  color: #ffce75;
+  font-size: 1.65em;
+  line-height: 1;
+}

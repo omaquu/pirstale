@@ -1,3 +1,4 @@
+import { DurableObject } from 'cloudflare:workers'
 import { createWorkshopEngine } from '../server/workshop-core.mjs'
 
 const TABLE_ROW_ID = 'main'
@@ -8,7 +9,7 @@ function corsHeaders(request: Request): Record<string, string> {
   return {
     'Access-Control-Allow-Origin': origin,
     'Access-Control-Allow-Methods': 'GET, POST, PUT, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Pirstale-Admin',
     Vary: 'Origin',
   }
 }
@@ -72,8 +73,48 @@ async function verifyTwitchJwt(
   }
 }
 
+type PackListing = { id: string; seller: string; packId: string; priceCents: number; createdAt: number }
+type EconomyWrite = {
+  profiles: [string, unknown][]
+  listingToAdd?: PackListing
+  listingToRemove?: string
+  receipt: { key: string; action: string; result: unknown }
+}
+
 function createD1Storage(db: D1Database) {
+  const writeProfile = (key: string, value: unknown) => db
+    .prepare(
+      'INSERT INTO profiles (id, data, updated_at) VALUES (?1, ?2, ?3) ON CONFLICT(id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at',
+    )
+    .bind(key, JSON.stringify(value), Date.now())
+  const listingSelect = 'SELECT id, seller, pack_id AS packId, price_cents AS priceCents, created_at AS createdAt FROM pack_listings'
   return {
+    async listPackListings() {
+      const rows = await db.prepare(`${listingSelect} ORDER BY created_at DESC LIMIT 100`).all<PackListing>()
+      return rows.results
+    },
+    getPackListing(id: string) {
+      return db.prepare(`${listingSelect} WHERE id = ?1`).bind(id).first<PackListing>()
+    },
+    async getEconomyReceipt(key: string, action: string) {
+      const row = await db.prepare('SELECT result FROM economy_receipts WHERE profile_id = ?1 AND action_id = ?2')
+        .bind(key, action).first<{ result: string }>()
+      return row ? JSON.parse(row.result) : null
+    },
+    async commitEconomy({ profiles, listingToAdd, listingToRemove, receipt }: EconomyWrite) {
+      const writes = [
+        db.prepare('INSERT INTO economy_receipts (profile_id, action_id, result) VALUES (?1, ?2, ?3)')
+          .bind(receipt.key, receipt.action, JSON.stringify(receipt.result)),
+        ...profiles.map(([key, value]) => writeProfile(key, value)),
+      ]
+      if (listingToAdd) {
+        const { id, seller, packId, priceCents, createdAt } = listingToAdd
+        writes.push(db.prepare('INSERT INTO pack_listings (id, seller, pack_id, price_cents, created_at) VALUES (?1, ?2, ?3, ?4, ?5)')
+          .bind(id, seller, packId, priceCents, createdAt))
+      }
+      if (listingToRemove) writes.push(db.prepare('DELETE FROM pack_listings WHERE id = ?1').bind(listingToRemove))
+      await db.batch(writes)
+    },
     async getTable() {
       const row = await db
         .prepare('SELECT data FROM table_state WHERE id = ?1')
@@ -94,12 +135,7 @@ function createD1Storage(db: D1Database) {
       return row ? JSON.parse(row.data) : null
     },
     async setProfile(key: string, value: unknown) {
-      await db
-        .prepare(
-          'INSERT INTO profiles (id, data, updated_at) VALUES (?1, ?2, ?3) ON CONFLICT(id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at',
-        )
-        .bind(key, JSON.stringify(value), Date.now())
-        .run()
+      await writeProfile(key, value).run()
     },
     async getAttendance(key: string) {
       const row = await db
@@ -159,13 +195,26 @@ async function readBoundedJson(request: Request): Promise<{ ok: true; value: unk
   }
 }
 
-export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
-    const url = new URL(request.url)
+type WorkerEnv = Env & { RAID_COORDINATOR: DurableObjectNamespace; PIRSTALE_ADMIN_TOKEN?: string }
 
-    if (url.pathname !== '/api/workshop/table') {
-      return env.ASSETS.fetch(request)
-    }
+export default {
+  async fetch(request: Request, env: WorkerEnv): Promise<Response> {
+    if (new URL(request.url).pathname !== '/api/workshop/table') return env.ASSETS.fetch(request)
+    return env.RAID_COORDINATOR.getByName('pirstale-table').fetch(request)
+  },
+} satisfies ExportedHandler<WorkerEnv>
+
+export class RaidCoordinator extends DurableObject<WorkerEnv> {
+  private engine: ReturnType<typeof createWorkshopEngine>
+
+  constructor(ctx: DurableObjectState, env: WorkerEnv) {
+    super(ctx, env)
+    this.engine = createWorkshopEngine({ storage: createD1Storage(env.DB) })
+  }
+
+  async fetch(request: Request): Promise<Response> {
+    const env = this.env
+    const url = new URL(request.url)
 
     const cors = corsHeaders(request)
     if (request.method === 'OPTIONS') {
@@ -188,13 +237,17 @@ export default {
     try {
       const authHeader = request.headers.get('Authorization')
       const twitchAuth = await verifyTwitchJwt(authHeader, env.TWITCH_EXT_SECRET)
-      if (authHeader && env.TWITCH_EXT_SECRET && !twitchAuth) {
+      if (authHeader && !twitchAuth) {
         return new Response(JSON.stringify({ error: 'invalid_twitch_jwt' }), {
           status: 401,
           headers: { ...cors, 'Content-Type': 'application/json; charset=utf-8' },
         })
       }
-      if (twitchAuth && url.searchParams.has('admin') && twitchAuth.role !== 'broadcaster' && twitchAuth.role !== 'moderator') {
+      const isAdminRoute = ['admin', 'boss', 'demoRaid'].some((key) => url.searchParams.has(key))
+      const adminSecret = request.headers.get('X-Pirstale-Admin')
+      const isAdmin = twitchAuth?.role === 'broadcaster' || twitchAuth?.role === 'moderator'
+        || (!!env.PIRSTALE_ADMIN_TOKEN && adminSecret === env.PIRSTALE_ADMIN_TOKEN)
+      if (isAdminRoute && !isAdmin) {
         return new Response(JSON.stringify({ error: 'broadcaster_only' }), {
           status: 403,
           headers: { ...cors, 'Content-Type': 'application/json; charset=utf-8' },
@@ -202,6 +255,10 @@ export default {
       }
 
       const query = new URLSearchParams(url.searchParams)
+      const requestedProfile = query.get('profile') ?? (input as { profile?: string } | null)?.profile
+      if (!twitchAuth && typeof requestedProfile === 'string' && requestedProfile[14] === '5') {
+        return new Response(null, { status: 401, headers: cors })
+      }
       if (twitchAuth) {
         if (query.has('profile')) query.set('profile', twitchAuth.profileId)
         if (input && typeof input === 'object' && !Array.isArray(input) && 'profile' in (input as Record<string, unknown>)) {
@@ -209,13 +266,11 @@ export default {
         }
       }
 
-      const engine = createWorkshopEngine({
-        storage: createD1Storage(env.DB),
-      })
+      const engine = this.engine
 
       // For EventSource requests without ?snapshot=1, ?profile=, or ?admin=1, emit a valid single-event SSE payload
       // with a short retry so browsers cleanly stay in sync without holding open Worker isolates.
-      if (request.method === 'GET' && !query.has('profile') && !query.has('snapshot') && !query.has('admin')) {
+      if (request.method === 'GET' && !query.has('profile') && !query.has('snapshot') && !query.has('admin') && !query.has('market')) {
         const pub = await engine.getPublicState()
         const body = `retry: 1200\ndata: ${JSON.stringify(pub)}\n\n`
         return new Response(body, {
@@ -238,7 +293,7 @@ export default {
         JSON.stringify({
           message: 'workshop_api',
           method: request.method,
-          query: url.search,
+          actions: [...url.searchParams.keys()].filter((key) => key !== 'profile'),
           status: result.status,
         }),
       )
@@ -266,7 +321,7 @@ export default {
         JSON.stringify({
           message: 'workshop_api_error',
           method: request.method,
-          query: url.search,
+          actions: [...url.searchParams.keys()].filter((key) => key !== 'profile'),
           error: error instanceof Error ? error.message : String(error),
         }),
       )
@@ -275,5 +330,5 @@ export default {
         headers: { ...cors, 'Content-Type': 'application/json; charset=utf-8' },
       })
     }
-  },
-} satisfies ExportedHandler<Env>
+  }
+}

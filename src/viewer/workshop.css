@@ -235,9 +235,6 @@
 .mini-hero-full-btn.active-hero-mini {
   box-shadow: 0 0 0 2px #ffe49c, 0 0 16px rgba(255, 224, 130, 0.55);
 }
-.mini-hero-full-btn.is-broken {
-  filter: grayscale(1) contrast(1.08);
-}
 .mini-hero-full-face {
   position: relative;
   width: 100%;
@@ -554,9 +551,6 @@
   font-size: 0.62rem;
   color: #ffe5a3;
   text-align: center;
-}
-.hero-face.is-broken {
-  filter: grayscale(1) contrast(1.08);
 }
 .hero-face.worn-3d-face {
   overflow: hidden;
@@ -1527,4 +1521,14 @@
 .pack-collect-btn:hover:enabled {
   transform: translateY(-2px);
   filter: brightness(1.08);
+}
+
+.card-center-tear {
+  position: absolute;
+  inset: 45% 0 auto;
+  height: 10%;
+  background: linear-gradient(180deg, #f3ddbd 0 42%, #17101e 44% 64%, #beac94 66%);
+  clip-path: polygon(0 46%, 8% 30%, 13% 48%, 20% 20%, 27% 44%, 34% 37%, 41% 65%, 49% 45%, 56% 68%, 64% 34%, 71% 53%, 79% 26%, 87% 45%, 94% 28%, 100% 42%, 100% 65%, 94% 52%, 87% 70%, 79% 49%, 71% 76%, 64% 57%, 56% 88%, 49% 68%, 41% 84%, 34% 60%, 27% 67%, 20% 43%, 13% 69%, 8% 52%, 0 70%);
+  pointer-events: none;
+  z-index: 4;
 }

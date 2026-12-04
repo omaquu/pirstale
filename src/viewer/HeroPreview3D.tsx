@@ -102,7 +102,7 @@ export default function HeroPreview3D({
                   palette: atkFx.palette,
                   beam: atkFx.beam,
                   size: 'small',
-                  from: [HERO_POS[0] + 0.16, 0.76, 0.08],
+                  from: draft.weapon === 'bow' ? [HERO_POS[0] + 0.24, 0.97, 0.01] : [HERO_POS[0] + 0.16, 0.76, 0.08],
                   to: [DUMMY_POS[0] - 0.12, 0.62, 0.04],
                   travelDuration: atkFx.beam ? 0.65 : 0.48,
                   loop: !atkFx.beam,

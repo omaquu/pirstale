@@ -1,11 +1,14 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type RefObject } from 'react'
 import { artPath, type Card } from '../cards/card'
-import { faceSize, imageWindow, landscapeWindow, paintFace, portraitRectFor, type CardStatDeltas } from '../cards/face'
+import { cardSlotRect, faceSize, imageWindow, landscapeWindow, paintFace, portraitRectFor, type CardStatDeltas } from '../cards/face'
 import { stockBackground } from '../cards/stock'
 import { paintWearOverlay, raggedCardClipPath, raggedCardPolygon, cardWearLevels } from '../cards/wear'
 import { paintCardBack } from '../overlay/textures'
-import { finishes } from '../cards/equipment.mjs'
+import { finishes, slotLabels, slotRequirements, slots } from '../cards/equipment.mjs'
 
+import { tiers } from '../cards/heroes.mjs'
+
+const cardSlots = ['weapon', ...slots] as const
 const CurledCardCanvas = lazy(() => import('./CurledCardCanvas'))
 
 // Disabled for now (kept intact so it can be re-enabled later): stacked equipment cards behind HeroCard.
@@ -50,6 +53,7 @@ export function HeroCard({
   const backPanel = useRef<HTMLCanvasElement>(null)
   const wearPanel = useRef<HTMLCanvasElement>(null)
   const lastAngle = useRef(0)
+  const curledHotspots = useRef<HTMLDivElement>(null)
   const [hoveredSlot, setHoveredSlot] = useState<number | null>(null)
   const [activeStackIdx, setActiveStackIdx] = useState<number | null>(null)
   const [showBack, setShowBack] = useState(false)
@@ -59,6 +63,7 @@ export function HeroCard({
   const activeStackItem = SHOW_BACK_EQUIP_STACK && activeStackIdx !== null ? attached[activeStackIdx] ?? null : null
   const activePreviewItem =
     hoveredSlot !== null ? slotCards[hoveredSlot] ?? null : activeStackItem
+  const hoveredSlotType = hoveredSlot === null ? null : cardSlots[hoveredSlot]
   const hoveredSlotLocked = hoveredSlot !== null && hoveredSlot > (card.maxGearSlots ?? 5)
 
   function cycleBackStack(clickedIdx: number) {
@@ -227,12 +232,12 @@ export function HeroCard({
             </div>
           ) : hoveredSlotLocked ? (
             <div className="single-slot-empty locked">
-              <strong>Lukittu korttipaikka</strong>
-              <span>Vaatii harvinaisemman hahmokortin (Common: 1 ase + 1 varuste).</span>
+              <strong>{hoveredSlotType && slotLabels[hoveredSlotType]} · Lukittu</strong>
+              <span>{hoveredSlotType && `Vaatii ${tiers[slotRequirements[hoveredSlotType]].label}-hahmon.`}</span>
             </div>
           ) : (
             <div className="single-slot-empty">
-              <strong>{hoveredSlot === 0 ? 'Asepaikka · Tyhjä' : `Varustepaikka ${hoveredSlot} · Tyhjä`}</strong>
+              <strong>{hoveredSlotType && slotLabels[hoveredSlotType]} · Tyhjä</strong>
               <span>
                 {hoveredSlot === 0
                   ? 'Ei asekorttia — hahmo käyttää peruslyöntiä.'
@@ -256,32 +261,25 @@ export function HeroCard({
                 wearSeed={wearSeed}
                 showBack={showBack}
                 tiltRef={motion}
+                hotspots={curledHotspots}
               />
             </Suspense>
             {!showBack && (
-              <div className="slot-square-hotspots" aria-label="Kiinnitetyt korttipaikat">
+              <div ref={curledHotspots} className="slot-square-hotspots" aria-label="Kiinnitetyt korttipaikat">
                 {[0, 1, 2, 3, 4, 5].map((idx) => {
                   const locked = idx > (card.maxGearSlots ?? 5)
                   const item = slotCards[idx] ?? null
-                  const leftPct = ((328 + idx * 24) / faceSize.width) * 100
-                  const topPct = (33 / faceSize.height) * 100
-                  const wPct = (23 / faceSize.width) * 100
-                  const hPct = (23 / faceSize.height) * 100
+                  const { x, y, size } = cardSlotRect(idx)
+                  const geometry = placement({ x, y, width: size, height: size })
                   return (
                     <button
                       key={idx}
                       type="button"
                       className={`slot-hotspot${hoveredSlot === idx ? ' active' : ''}${locked ? ' locked' : ''}`}
-                      style={{ left: `${leftPct}%`, top: `${topPct}%`, width: `${wPct}%`, height: `${hPct}%` }}
-                      aria-label={
-                        item
-                          ? `${item.slotLabel}: ${item.label}`
-                          : locked
-                            ? 'Lukittu paikka'
-                            : idx === 0
-                              ? 'Tyhjä asepaikka'
-                              : `Tyhjä varustepaikka ${idx}`
-                      }
+                      style={geometry}
+                      aria-label={item
+                        ? `${item.slotLabel}: ${item.label}`
+                        : `${slotLabels[cardSlots[idx]]}: ${locked ? `vaatii ${tiers[slotRequirements[cardSlots[idx]]].label}` : 'tyhjä'}`}
                       onPointerEnter={() => {
                         setHoveredSlot(idx)
                       }}
@@ -336,25 +334,17 @@ export function HeroCard({
                 {[0, 1, 2, 3, 4, 5].map((idx) => {
                   const locked = idx > (card.maxGearSlots ?? 5)
                   const item = slotCards[idx] ?? null
-                  const leftPct = ((328 + idx * 24) / faceSize.width) * 100
-                  const topPct = (33 / faceSize.height) * 100
-                  const wPct = (23 / faceSize.width) * 100
-                  const hPct = (23 / faceSize.height) * 100
+                  const { x, y, size } = cardSlotRect(idx)
+                  const geometry = placement({ x, y, width: size, height: size })
                   return (
                     <button
                       key={idx}
                       type="button"
                       className={`slot-hotspot${hoveredSlot === idx ? ' active' : ''}${locked ? ' locked' : ''}`}
-                      style={{ left: `${leftPct}%`, top: `${topPct}%`, width: `${wPct}%`, height: `${hPct}%` }}
-                      aria-label={
-                        item
-                          ? `${item.slotLabel}: ${item.label}`
-                          : locked
-                            ? 'Lukittu paikka'
-                            : idx === 0
-                              ? 'Tyhjä asepaikka'
-                              : `Tyhjä varustepaikka ${idx}`
-                      }
+                      style={geometry}
+                      aria-label={item
+                        ? `${item.slotLabel}: ${item.label}`
+                        : `${slotLabels[cardSlots[idx]]}: ${locked ? `vaatii ${tiers[slotRequirements[cardSlots[idx]]].label}` : 'tyhjä'}`}
                       onPointerEnter={() => {
                         setHoveredSlot(idx)
                       }}
@@ -369,6 +359,7 @@ export function HeroCard({
               </div>
             </>
           )}
+          {isBroken && <span className="card-center-tear" aria-hidden="true" />}
           {card.grade === 'legendary' && !showBack && !isBroken && <span className="legendary-gold-sheen" aria-hidden="true" />}
           {scratchWear > 0.04 && !showBack && <span className="wear-glint" aria-hidden="true" />}
           <div className="readable-card"><h2>{card.name}</h2><p>{finishes[card.grade].label} · {card.stats.role} · {card.element.label}</p>
@@ -508,6 +499,7 @@ export function MiniHeroCard({
             <img className="printed-layer body-layer" alt="" draggable={false} src={card.art.portrait} style={placement(portraitRectFor(card.name), imageWindow)} />
           </div>
           <canvas className="printed-frame" ref={panelRef} width={faceSize.width} height={faceSize.height} aria-hidden="true" />
+          {isBroken && <span className="card-center-tear" aria-hidden="true" />}
           <canvas className="printed-wear" ref={wearRef} width={faceSize.width} height={faceSize.height} aria-hidden="true" />
           {card.grade === 'legendary' && !isBroken && <span className="legendary-gold-sheen" aria-hidden="true" />}
           {card.condition.repairingRounds > 0 && (

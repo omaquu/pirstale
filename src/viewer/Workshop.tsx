@@ -233,7 +233,7 @@ function ItemCard({
   )
 }
 
-export default function Workshop() {
+export default function Workshop({ embedded = false, onSave }: { embedded?: boolean; onSave?: (save: ReturnType<typeof loadCollection>) => void } = {}) {
   const [save, setSave] = useState(loadCollection)
   const { draft, copies, profile, pendingPack } = save
   const [twitchReady, setTwitchReady] = useState(!isTwitchExtension())
@@ -380,7 +380,7 @@ export default function Workshop() {
     if (spentDurability > 0) setRepairAmount(spentDurability)
   }, [heroInfo.id, spentDurability])
 
-  useEffect(() => persist(save), [save])
+  useEffect(() => { persist(save); onSave?.(save) }, [save, onSave])
 
   useEffect(() => {
     const pending = timers.current
@@ -761,17 +761,17 @@ export default function Workshop() {
 
   if (!open) return <button className="open-workshop" onClick={() => setOpen(true)}>Avaa korttipaja</button>
   return (
-    <main className="workshop">
+    <section className="workshop" data-embedded={embedded || undefined} aria-label="Korttipaja">
       <header className="workshop-header">
-        <h1>Pirstale · Korttipaja</h1>
+        {embedded ? <h2>Korttipaja</h2> : <h1>Pirstale · Korttipaja</h1>}
         <div className="workshop-header-right">
-          <a className="workshop-play-link" href={isTwitchExtension() ? location.pathname : `${import.meta.env.BASE_URL}play`}>Pelaajasivu</a>
+          {!embedded && <a className="workshop-play-link" href={isTwitchExtension() ? location.pathname : `${import.meta.env.BASE_URL}play`}>Pelaajasivu</a>}
           <span className="gold-balance-pill" title="Kultakolikot (1.00 kolikko per voitettu bossi jaettuna pelaajien kesken)">
             🪙 {gold.toFixed(2)} kultaa
           </span>
-          <button className="close-workshop" onClick={() => setOpen(false)} aria-label="Pienennä korttipaja">
+          {!embedded && <button className="close-workshop" onClick={() => setOpen(false)} aria-label="Pienennä korttipaja">
             −
-          </button>
+          </button>}
         </div>
       </header>
       <div className="workshop-scroll">
@@ -833,13 +833,13 @@ export default function Workshop() {
                 Avaa 3D-pöytä ↗
               </a>
             </div>
-            <Suspense fallback={<div className="hero-3d-box loading">3D-hahmoa ladataan…</div>}>
+            {!embedded && <Suspense fallback={<div className="hero-3d-box loading">3D-hahmoa ladataan…</div>}>
               <HeroPreview3D
                 draft={previewDraft}
                 label={draft.player || card.name}
                 previewing={hoveredItem && !isEquipped(hoveredItem) ? hoveredItem.label : undefined}
               />
-            </Suspense>
+            </Suspense>}
           </div>
 
           <label className="player-name">
@@ -1194,6 +1194,6 @@ export default function Workshop() {
           }}
         />
       )}
-    </main>
+    </section>
   )
 }

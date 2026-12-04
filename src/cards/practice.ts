@@ -229,11 +229,15 @@ export function subscribeTable(onState: (table: PracticeTable) => void, onConnec
     if (!active) return
     if (mode === 'local') {
       const engine = getLocalEngine()
+      const readState = () => navigator.locks
+        ? navigator.locks.request(CHANNEL_NAME, () => engine.getPublicState())
+        : engine.getPublicState()
       localSubscribers.add(receive)
       window.addEventListener('storage', onStorage)
-      receive((await engine.getPublicState()) as PracticeTable)
+      receive((await readState()) as PracticeTable)
+      if (!active) return
       poll = window.setInterval(() => {
-        void engine.getPublicState().then((pub) => receive(pub as PracticeTable))
+        void readState().then((pub) => receive(pub as PracticeTable))
       }, 600)
       return
     }

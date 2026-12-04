@@ -35,6 +35,7 @@ const relativePath = (() => {
 })()
 const preview = relativePath === '/' || new URLSearchParams(location.search).get('preview') === '1'
 const controls = new URLSearchParams(location.search).get('obs') !== '1'
+const arenaEmbed = new URLSearchParams(location.search).get('arena') === '1'
 
 const demoGear = {
   ...starterDraft,
@@ -264,7 +265,7 @@ function Overlay() {
     return subscribeTable((next) => {
       if (next.bossId) setLocalBoss(next.bossId)
       if (previous?.run === next.run) {
-        if (next.hit && previous.hit?.id !== next.hit.id) {
+        if (!arenaEmbed && next.hit && previous.hit?.id !== next.hit.id) {
           setHit(next.hit)
           setVisualHit(next.hit)
           setFlippedIds({})
@@ -2339,7 +2340,7 @@ function Overlay() {
       : undefined
 
   const combinedLiveFx = roundView ? [...roundView.liveFx, ...localLiveFx].slice(-8) : localLiveFx
-  const obsIdleFade = !controls && !roundActive && !hit && !opening && localLiveFx.length === 0
+  const obsIdleFade = !arenaEmbed && !controls && !roundActive && !hit && !opening && localLiveFx.length === 0
   const activeBossName = roundView ? roundView.bossName : bossTitle(bossId)
   const activeTicker = roundView ? roundView.combatTicker : localTicker
   const diceAge = round ? roundClock - round.startedAt : 0
@@ -2354,10 +2355,10 @@ function Overlay() {
         <ViewErrorBoundary fallback={<p className="scene-error">3D-näkymä ei käynnistynyt. Tarkista WebGL 2 ja selaimen laitteistokiihdytys.</p>}>
           <Suspense fallback={null}>
             <RaidScene
-              slots={roundView ? roundView.slots : localSlots}
+              slots={roundView ? roundView.slots : arenaEmbed ? [] : localSlots}
               bossId={roundView ? roundView.bossId : bossId}
               bossName={activeBossName}
-              bossHp={roundView ? roundView.bossHp : localBossHp}
+              bossHp={roundView ? roundView.bossHp : arenaEmbed ? practiceMaxHealth : localBossHp}
               bossMaxHp={roundView ? roundView.bossMaxHp : practiceMaxHealth}
               bossResistances={roundView ? roundView.bossResistances : BOSS_META[bossId]?.resistances ?? []}
               bossWeaknesses={roundView ? roundView.bossWeaknesses : BOSS_META[bossId]?.weaknesses ?? []}

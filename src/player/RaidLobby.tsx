@@ -1,0 +1,89 @@
+import { useEffect, useState } from 'react'
+import { artPath, assembleCard, type PracticeTable, type RaidRound } from '../cards/card'
+import { allConsumables, itemTier } from '../cards/equipment.mjs'
+import { heroPacks } from '../cards/heroPacks.mjs'
+import type { Save } from '../viewer/playerProfile'
+
+const base = import.meta.env.BASE_URL
+const phases: Record<RaidRound['phase'], string> = {
+  IDLE: 'Areena avoinna', PLAY_CARD: 'Kortit pöytään', REVEAL_AND_BATTLE: 'Taistelu käynnissä', REWARD: 'Palkintokierros',
+}
+
+export function Arena({ round, nextBoss, connected, extension }: {
+  round?: RaidRound; nextBoss?: PracticeTable['nextBoss']; connected: boolean; extension: boolean
+}) {
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    setNow(Date.now())
+    const timer = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [])
+  const seconds = nextBoss ? Math.max(0, Math.ceil((nextBoss.arrivesAt - now) / 1000)) : 0
+  const remaining = `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`
+  const title = round?.bossName ?? 'Raid-areena'
+
+  return <section className="arena-frame" aria-label="Raid-areena">
+    <div className="arena-head">
+      <div className="arena-title" key={title}>
+        <p data-live={connected}><i />{connected && round ? phases[round.phase] : 'Yhdistetään areenalle'}</p>
+        <h2>{title}</h2>
+      </div>
+      <div className="raid-countdown">
+        <span>Seuraava bossi</span>
+        <strong role="timer" aria-label={`Seuraava bossi ${nextBoss?.name ?? ''}`}>{nextBoss ? remaining : '–:––'}</strong>
+        <small>{nextBoss ? nextBoss.pending && seconds === 0 ? `${nextBoss.name} saapuu kierroksen päätyttyä` : nextBoss.name : 'Odotetaan aikataulua'}</small>
+      </div>
+    </div>
+    {!extension && <div className="arena-viewport">
+      <iframe className="player-board" src={`${base}overlay?obs=1&arena=1`} title="Pirstalen 3D-taisteluareena" />
+    </div>}
+    <div className="arena-footer">
+      <span>{round?.slots.length ?? 0}/12 korttia pöydässä</span>
+      <span>Bossit vaihtuvat tasatunnein</span>
+    </div>
+  </section>
+}
+
+export function PlayerInventory({ table, save, openWorkshop }: {
+  table?: PracticeTable; save: Save; openWorkshop: () => void
+}) {
+  const heroes = table?.heroes ?? []
+  const gear = allConsumables.filter((item) => (save.copies[item.id] ?? 0) > 0)
+  const sealed = [
+    ...heroPacks.map(({ id, name }) => ({ id, name, count: table?.heroPackInventory?.[id] ?? 0 })),
+    { id: 'equipment', name: 'Varustepakka', count: table?.packs ?? 0 },
+  ].filter(({ count }) => count > 0)
+  const genericPacks = table?.characterPacks ?? 0
+
+  return <section className="player-panel inventory-vault" aria-label="Oma varasto">
+    <header className="vault-header"><h2>Oma varasto</h2><button type="button" className="player-button" onClick={openWorkshop}>Avaa Korttipaja</button></header>
+    <section aria-label="Hahmokortit">
+      <h3>Hahmokortit <span>{heroes.length}</span></h3>
+      <div className="vault-grid vault-heroes">{heroes.map(({ hero, draft, condition }) => {
+        const card = assembleCard(draft, condition)
+        return <article className="vault-entry" key={hero.id} data-active={hero.id === (table?.active ?? table?.ownDraft?.hero?.id)}>
+          <div className="vault-hero-art"><img src={card.art.portrait} alt="" loading="lazy" /></div>
+          <strong>{hero.name}</strong><span style={{ color: card.tint }}>{card.tierLabel}</span>
+          {hero.id === (table?.active ?? table?.ownDraft?.hero?.id) && <small>Käytössä</small>}
+        </article>
+      })}</div>
+      {!heroes.length && <p>{table ? 'Varastossa ei ole hahmokortteja.' : 'Hahmokortteja ladataan.'}</p>}
+    </section>
+    <section aria-label="Aseet ja varusteet">
+      <h3>Aseet ja varusteet <span>{gear.length}</span></h3>
+      <div className="vault-grid">{gear.map((item) => <article className="vault-entry" key={item.id}>
+        <img src={`${artPath}/collectibles/${item.image}.png`} alt="" loading="lazy" />
+        <strong>{item.label}</strong><span style={{ color: itemTier(item.id).color }}>×{save.copies[item.id]}</span>
+      </article>)}</div>
+      {!gear.length && <p>Varastossa ei ole vapaita varusteita.</p>}
+    </section>
+    <section aria-label="Avaamattomat pakat">
+      <h3>Avaamattomat pakat <span>{sealed.reduce((total, pack) => total + pack.count, genericPacks)}</span></h3>
+      <div className="vault-grid">{sealed.map((pack) => <article className="vault-entry" key={pack.id}>
+        <img src={`${base}cards/market/${pack.id}.webp`} alt="" loading="lazy" />
+        <strong>{pack.name}</strong><span>×{pack.count}</span>
+      </article>)}{genericPacks > 0 && <article className="vault-entry"><strong>Hahmopakka</strong><span>×{genericPacks}</span><small>Valitse teema Korttipajassa</small></article>}</div>
+      {!sealed.length && !genericPacks && <p>{table ? 'Varastossa ei ole avaamattomia pakkoja.' : 'Pakkoja ladataan.'}</p>}
+    </section>
+  </section>
+}

@@ -218,13 +218,23 @@ export function makeIdleRound(bossId = 'warden') {
   }
 }
 
-export function makeInitialTableState() {
+export const bossHourMs = 60 * 60 * 1000
+const bossRotation = Object.values(bosses)
+
+function scheduledBoss(hour) {
+  return bossRotation[hour % bossRotation.length]
+}
+
+export function makeInitialTableState(now = Date.now()) {
+  const bossHour = Math.floor(now / bossHourMs)
+  const boss = scheduledBoss(bossHour)
   return {
     version: 6,
     run: nextId(),
     revision: 0,
-    bossId: 'warden',
-    round: makeIdleRound('warden'),
+    bossHour,
+    bossId: boss.id,
+    round: makeIdleRound(boss.id),
     draft: null,
     condition: freshCondition,
     hit: null,
@@ -234,11 +244,16 @@ export function makeInitialTableState() {
   }
 }
 
-export function publicTableState(state) {
+export function publicTableState(state, now = Date.now()) {
   const { pendingOutcomes: _pending, repairShopProfiles: _shop, ...pub } = state
   const { round } = pub
+  const hour = Math.floor(now / bossHourMs)
+  const pending = (state.bossHour ?? Math.floor((round.startedAt || now) / bossHourMs)) < hour
+  const nextHour = pending ? hour : hour + 1
+  const next = scheduledBoss(nextHour)
   return {
     ...pub,
+    nextBoss: { id: next.id, name: next.name, arrivesAt: nextHour * bossHourMs, pending },
     round: {
       ...round,
       slots: round.slots.map(({ profile, ...slot }) => slot),
@@ -1336,12 +1351,12 @@ export function createWorkshopEngine({
   rewardWindowMs = 18000,
   onBroadcast = null,
 }) {
-  async function loadTable() {
+  async function loadTable(now) {
     const saved = await storage.getTable()
     if (saved && saved.version === 6 && saved.round) {
       return { pendingOutcomes: {}, repairShopProfiles: [], ...saved }
     }
-    const fresh = makeInitialTableState()
+    const fresh = makeInitialTableState(now)
     await storage.setTable(fresh)
     return fresh
   }
@@ -1473,7 +1488,7 @@ export function createWorkshopEngine({
   }
 
   async function reconcile(now = Date.now()) {
-    let state = await loadTable()
+    let state = await loadTable(now)
     if (state.round.phase === 'PLAY_CARD' && state.round.phaseEndsAt > 0 && now >= state.round.phaseEndsAt) {
       state = await beginBattle(state, now)
     }
@@ -1482,6 +1497,11 @@ export function createWorkshopEngine({
     }
     if (state.round.phase === 'REWARD' && state.round.phaseEndsAt > 0 && now >= state.round.phaseEndsAt) {
       state = await saveTable({ ...state, pendingOutcomes: {}, round: makeIdleRound(state.bossId) }, true)
+    }
+    const hour = Math.floor(now / bossHourMs)
+    if (state.round.phase === 'IDLE' && (state.bossHour === undefined || state.bossHour < hour)) {
+      const boss = scheduledBoss(hour)
+      state = await saveTable({ ...state, bossHour: hour, bossId: boss.id, round: makeIdleRound(boss.id) })
     }
     return state
   }
@@ -1492,7 +1512,7 @@ export function createWorkshopEngine({
     const respond = (privateState = {}) => ({
       status: 200,
       body: {
-        ...publicTableState(state),
+        ...publicTableState(state, now),
         ...privateState,
         ...(Object.hasOwn(privateState, 'ownDraft')
           ? { ownSlotId: state.round.slots.find((s) => s.profile === (input?.profile ?? query.get('profile')))?.id ?? null }

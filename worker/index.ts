@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers'
-import { createWorkshopEngine } from '../server/workshop-core.mjs'
+import { bossHourMs, createWorkshopEngine, publicTableState } from '../server/workshop-core.mjs'
 
 const TABLE_ROW_ID = 'main'
 const MAX_BODY_BYTES = 4096
@@ -215,6 +215,20 @@ export class RaidCoordinator extends DurableObject<WorkerEnv> {
   constructor(ctx: DurableObjectState, env: WorkerEnv) {
     super(ctx, env)
     this.engine = createWorkshopEngine({ storage: createD1Storage(env.DB) })
+    ctx.blockConcurrencyWhile(async () => {
+      if (await ctx.storage.getAlarm() === null) {
+        await ctx.storage.setAlarm((Math.floor(Date.now() / bossHourMs) + 1) * bossHourMs)
+      }
+    })
+  }
+
+  async alarm() {
+    const now = Date.now()
+    const state = publicTableState(await this.engine.reconcile(now), now)
+    // Let an active raid settle before applying a boss rotation that is already due.
+    const deadline = state.nextBoss.pending && state.round.phaseEndsAt > now
+      ? state.round.phaseEndsAt : state.nextBoss.arrivesAt
+    await this.ctx.storage.setAlarm(Math.max(now + 1000, deadline))
   }
 
   async fetch(request: Request): Promise<Response> {

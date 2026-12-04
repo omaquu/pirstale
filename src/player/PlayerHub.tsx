@@ -1,19 +1,33 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { assembleCard, type PracticeTable } from '../cards/card'
+import { lazy, Suspense, useCallback, useEffect, useState, type CSSProperties } from 'react'
+import type { PracticeTable } from '../cards/card'
 import { subscribeTable, workshopFetch } from '../cards/practice'
 import { getTwitchAuth, isTwitchExtension, subscribeTwitchAuth } from '../cards/twitch'
 import { loadCollection, persist } from '../viewer/playerProfile'
 import { BattleLog } from './BattleLog'
+import { Arena, PlayerInventory } from './RaidLobby'
 import { initialSlotSymbols, type SlotResult, type SlotSymbol } from './slotMachine.mjs'
 import { AuctionHouse, CasinoMachine, MerchantShop, gold, packName, type Listing, type MarketAction as Action, type ShopStock } from './MarketScenes'
 import './player.css'
 
-type Tab = 'battle' | 'market' | 'shop' | 'slots'
+type Tab = 'battle' | 'inventory' | 'market' | 'shop' | 'slots'
 type EconomyResult = Action & Partial<SlotResult> & { cardName?: string }
 type PlayerState = PracticeTable & { marketListings?: Listing[]; economyResult?: EconomyResult; shopStock?: ShopStock }
 
-const tabs: Record<Tab, string> = { battle: 'Taistelu', market: 'Huutokauppa', shop: 'Kauppa', slots: 'Hedelmäpelit' }
+const tabs: Record<Tab, [string, string]> = {
+  battle: ['Taistelu', '⚔'], inventory: ['Varasto', '▤'], shop: ['Kauppa', '✦'],
+  market: ['Huutokauppa', '⚖'], slots: ['Casino', '❖'],
+}
 const basePath = import.meta.env.BASE_URL
+const Workshop = lazy(() => import('../viewer/Workshop'))
+
+function activeTab(): Tab {
+  const name = location.hash.slice(1)
+  return Object.hasOwn(tabs, name) ? name as Tab : 'battle'
+}
+
+function goTo(tab: Tab) {
+  location.hash = tab
+}
 
 function resultText(result: EconomyResult) {
   const pack = result.cardName ?? packName(result.packId) ?? 'Tuote'
@@ -28,7 +42,7 @@ function resultText(result: EconomyResult) {
 }
 
 export default function PlayerHub() {
-  const [save] = useState(() => {
+  const [save, setSave] = useState(() => {
     const profile = loadCollection()
     persist(profile)
     return profile
@@ -36,17 +50,23 @@ export default function PlayerHub() {
   const extension = isTwitchExtension()
   const [ready, setReady] = useState(() => !extension || !!getTwitchAuth())
   const [state, setState] = useState<PlayerState>()
-  const [round, setRound] = useState<PracticeTable['round']>()
-  const [tab, setTab] = useState<Tab>('battle')
+  const [table, setTable] = useState<PracticeTable>()
+  const [connected, setConnected] = useState(false)
+  const round = table?.round
+  const [tab, setTab] = useState(activeTab)
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   const [retry, setRetry] = useState<(Action & { action: string }) | null>(null)
   const [spin, setSpin] = useState<EconomyResult>()
   const [spinning, setSpinning] = useState(false)
-  const [playerName, setPlayerName] = useState(save.draft.player)
 
   useEffect(() => subscribeTwitchAuth(() => setReady(true)), [])
-  useEffect(() => subscribeTable((data) => setRound(data.round), () => {}), [])
+  useEffect(() => subscribeTable(setTable, setConnected), [])
+  useEffect(() => {
+    const changed = () => { setTab(activeTab()); setMessage('') }
+    window.addEventListener('hashchange', changed)
+    return () => window.removeEventListener('hashchange', changed)
+  }, [])
 
   const refresh = useCallback(async (signal?: AbortSignal) => {
     if (!ready) return
@@ -68,15 +88,7 @@ export default function PlayerHub() {
 
   const inventory = state?.heroPackInventory ?? {}
   const balance = state?.gold ?? 0
-  const draft = state?.ownDraft
-  const condition = state?.ownCondition
-  const localDraft = !extension && draft && save.draft.hero?.id === draft.hero?.id
-    && (save.generation ?? 1) === condition?.generation ? save.draft : draft
-  const card = localDraft ? assembleCard(localDraft, condition) : null
   const currentRound = round ?? state?.round
-  const onTable = !!currentRound?.slots.some((slot) => slot.id === state?.ownSlotId)
-  const canJoin = !!card && !!condition && (card.condition.infinite || card.condition.uses > 0)
-    && !card.condition.repairingRounds && (!currentRound || currentRound.phase === 'PLAY_CARD' || currentRound.phase === 'IDLE')
 
   async function send(query: string, payload: Record<string, unknown>) {
     const response = await workshopFetch(query, {
@@ -85,20 +97,6 @@ export default function PlayerHub() {
     })
     if (!response.ok) throw new Error(String(response.status))
     return await response.json() as PlayerState
-  }
-
-  async function join(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (!localDraft || !condition || !canJoin || busy) return
-    setBusy(true)
-    try {
-      const next = await send('?join=1', { ...localDraft, player: playerName.trim() || localDraft.player, generation: condition.generation })
-      setState(next)
-      if (next.round) setRound(next.round)
-      setMessage('Korttisi on pöydällä.')
-    } catch {
-      setMessage('Korttia ei voitu lähettää. Tarkista hahmon kunto ja kierroksen tila.')
-    } finally { setBusy(false) }
   }
 
   async function trade(action: Action & { action?: string }) {
@@ -138,39 +136,41 @@ export default function PlayerHub() {
 
   return (
     <main className="player-hub" data-extension={extension || undefined}>
+      <div className="lobby-backdrop" style={{ '--lobby-art': `url('${basePath}cards/market/raid-lobby.webp')` } as CSSProperties} aria-hidden="true" />
       <header className="player-header">
-        <h1>Pirstale</h1>
-        <a href={extension ? '?workshop=1' : `${basePath}viewer`}>Korttipaja</a>
-        <span className="player-gold">{gold(balance)}</span>
+        <div className="lobby-brand"><span className="lobby-emblem" aria-hidden="true">❖</span><h1>PIRSTALE</h1></div>
+        <span className="player-gold"><span aria-hidden="true">◈</span> {gold(balance)}</span>
       </header>
       <nav className="player-tabs" aria-label="Pelaajasivu">
-        {(Object.entries(tabs) as [Tab, string][]).map(([id, label]) => (
-          <button type="button" key={id} aria-pressed={tab === id} onClick={() => { setTab(id); setMessage('') }}>{label}</button>
+        {(Object.entries(tabs) as [Tab, [string, string]][]).map(([id, [label, icon]]) => (
+          <button type="button" key={id} aria-pressed={tab === id} onClick={() => goTo(id)}>
+            <span aria-hidden="true">{icon}</span>{label}
+          </button>
         ))}
       </nav>
-      <div className="player-feedback" role="status">{message || (!state && 'Haetaan pelaajaprofiilia…')}</div>
-      {retry && <button className="player-button" disabled={busy} onClick={() => void trade(retry)}>Tarkista tulos</button>}
+      {(message || !state) && <div className="player-feedback" role="status">{message || 'Haetaan pelaajaprofiilia.'}</div>}
+      {retry && <button className="player-button lobby-retry" disabled={busy} onClick={() => void trade(retry)}>Tarkista tulos</button>}
 
-      {tab === 'battle' && <div className="player-battle-layout">
-        {!extension && <iframe className="player-board" src={`${basePath}overlay?obs=1`} title="Pirstalen live-taistelupöytä" />}
-        <div className="player-battle-sidebar">
-          <form className="player-panel join-card" onSubmit={join}>
-            <h2>Oma kortti</h2>
-            {card && <div className="battle-character">
-              <img src={card.art.portrait} alt="" />
-              <div><h3 style={{ color: card.tint }}>{card.name}</h3><span>{card.tierLabel} · {card.stats.role}</span></div>
-            </div>}
-            <label>Nimimerkki <input maxLength={25} value={playerName} placeholder={localDraft?.player || 'Katsoja'} onChange={(event) => setPlayerName(event.target.value)} /></label>
-            <button type="submit" className="player-button" disabled={busy || !canJoin || onTable}>{onTable ? 'Kortti pöydällä' : 'Lähetä kortti'}</button>
-          </form>
-          {currentRound && <BattleLog round={currentRound} ownSlotId={state?.ownSlotId} />}
+      <div className="player-battle-layout" hidden={tab !== 'battle'}>
+        <div className="battle-column">
+          {tab === 'battle' && <>
+            <Arena round={currentRound} nextBoss={table?.nextBoss ?? state?.nextBoss} connected={connected} extension={extension} />
+            {currentRound && <BattleLog round={currentRound} ownSlotId={state?.ownSlotId} />}
+          </>}
         </div>
+        <div className="player-battle-sidebar">
+          <Suspense fallback={<p className="player-panel" role="status">Korttipaja latautuu.</p>}>
+            <Workshop embedded onSave={setSave} />
+          </Suspense>
+        </div>
+      </div>
+      {tab !== 'battle' && <div className="lobby-room" key={tab}>
+        {tab === 'inventory' && <PlayerInventory table={state} save={save} openWorkshop={() => goTo('battle')} />}
+        {tab === 'shop' && <MerchantShop stock={state?.shopStock} balance={balance} blocked={blocked} trade={trade} inventory={inventory} packs={state?.packs ?? 0} />}
+        {tab === 'market' && <AuctionHouse listings={state?.marketListings ?? []} heroes={state?.heroes} inventory={inventory} packs={state?.packs ?? 0}
+          active={state?.ownDraft?.hero?.id} balance={balance} blocked={blocked} trade={trade} />}
+        {tab === 'slots' && <CasinoMachine reels={reels} spinning={spinning} balance={balance} blocked={blocked} trade={trade} />}
       </div>}
-
-      {tab === 'shop' && <MerchantShop stock={state?.shopStock} balance={balance} blocked={blocked} trade={trade} inventory={inventory} packs={state?.packs ?? 0} />}
-      {tab === 'market' && <AuctionHouse listings={state?.marketListings ?? []} heroes={state?.heroes} inventory={inventory} packs={state?.packs ?? 0}
-        active={state?.ownDraft?.hero?.id} balance={balance} blocked={blocked} trade={trade} />}
-      {tab === 'slots' && <CasinoMachine reels={reels} spinning={spinning} balance={balance} blocked={blocked} trade={trade} />}
     </main>
   )
 }

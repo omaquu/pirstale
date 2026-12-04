@@ -1,13 +1,36 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createEconomyLedger } from './economy-ledger.mjs'
-import { bosses, createWorkshopEngine, makeInitialTableState, normalizeProfile, resolveBattle } from './workshop-core.mjs'
+import { bossHourMs, bosses, createWorkshopEngine, makeInitialTableState, normalizeProfile, publicTableState, resolveBattle } from './workshop-core.mjs'
 import { freshCondition, readDraft, starterDraft } from '../src/cards/equipment.mjs'
 import { heroPacks } from '../src/cards/heroPacks.mjs'
 import { drawHero, starterHero } from '../src/cards/heroes.mjs'
 import { resolveSlotSpin, slotChances } from '../src/player/slotMachine.mjs'
 
 const parts = { clothing: 'hoodie', glasses: 'glasses', ears: 'cat', tail: 'tail', wings: 'bat' }
+
+test('hourly boss arrives once, deferring the rotation until an active raid settles', async () => {
+  const start = Date.UTC(2026, 11, 4, 12)
+  const boundary = start + bossHourMs
+  let state = makeInitialTableState(start)
+  const engine = createWorkshopEngine({ storage: {
+    getTable: async () => state,
+    setTable: async (value) => { state = value },
+  } })
+  const originalBoss = state.bossId
+  const next = publicTableState(state, boundary - 1).nextBoss
+  assert.equal(next.arrivesAt, boundary)
+  assert.notEqual(next.id, originalBoss)
+  assert.equal((await engine.reconcile(boundary - 1)).bossId, originalBoss)
+  state = { ...state, round: { ...state.round, phase: 'REWARD', phaseEndsAt: boundary + 500 } }
+  const busy = await engine.reconcile(boundary)
+  assert.equal(busy.bossId, originalBoss)
+  assert.equal(publicTableState(busy, boundary).nextBoss.pending, true)
+  const rotated = await engine.reconcile(boundary + 500)
+  assert.equal(rotated.round.bossId, next.id)
+  assert.equal(publicTableState(rotated, boundary + 500).nextBoss.arrivesAt, boundary + bossHourMs)
+  assert.equal((await engine.reconcile(boundary + 1000)).round.id, rotated.round.id)
+})
 
 test('equipment slots unlock in printed order with the canonical rarity', () => {
   for (const tier of [0, 1, 2, 3, 4, 5]) {

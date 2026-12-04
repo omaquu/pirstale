@@ -1,7 +1,7 @@
 import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { createEconomyLedger } from './economy-ledger.mjs'
-import { createWorkshopEngine, makeInitialTableState } from './workshop-core.mjs'
+import { bossHourMs, createWorkshopEngine, makeInitialTableState } from './workshop-core.mjs'
 
 const progressPath = process.env.RAID_WORKSHOP_SAVE ?? fileURLToPath(new URL('../workshop-progress.local', import.meta.url))
 const playWindowMs = Math.max(200, Number(process.env.RAID_PLAY_MS ?? 18000))
@@ -29,13 +29,17 @@ export function createWorkshopHandler() {
       clearTimeout(phaseTimer)
       phaseTimer = null
     }
-    const endsAt = state?.round?.phaseEndsAt ?? 0
-    if (state?.round?.phase && state.round.phase !== 'IDLE' && endsAt > 0) {
-      const delay = Math.max(25, endsAt - Date.now() + 20)
+    const now = Date.now()
+    const endsAt = state.round.phase === 'IDLE'
+      ? (Math.floor(now / bossHourMs) + 1) * bossHourMs
+      : state.round.phaseEndsAt
+    if (endsAt > 0) {
+      const delay = Math.max(25, endsAt - now + 20)
       phaseTimer = setTimeout(() => {
         phaseTimer = null
         void engine.reconcile(Date.now())
       }, delay)
+      phaseTimer.unref()
     }
   }
 
@@ -84,6 +88,7 @@ export function createWorkshopHandler() {
       for (const listener of listeners) listener.write(payload)
     },
   })
+  scheduleNextPhase(tableState)
 
   return async function workshop(req, res, next) {
     if (req.url?.split('?')[0] !== '/api/workshop/table') return next()

@@ -277,6 +277,7 @@ export type PracticeTable = {
   run: string
   revision: number
   bossId?: BossKind
+  nextBoss?: { id: BossKind; name: string; arrivesAt: number; pending: boolean }
   round?: RaidRound
   draft: Draft | null
   hit: PracticeHit | null

@@ -222,6 +222,7 @@ export default function PlayerHub() {
             </>}
           </nav>}
           {tab === 'slots' && station && <button type="button" className="player-button casino-return" onClick={() => setStation(null)}>← Pelisaliin</button>}
+          {tab === 'slots' && station === 'machine' && casinoReady && <p className="casino-machine-price">Vedä vivusta · 1 kulta</p>}
         </div>}
         {tab === 'inventory' && <PlayerInventory table={state} save={save} section={vaultShot} onSection={setVaultShot} openWorkshop={() => goTo('battle')} />}
         {tab === 'shop' && <MerchantRoom stock={state?.shopStock} balance={balance} blocked={blocked} trade={trade} inventory={inventory} packs={state?.packs ?? 0}

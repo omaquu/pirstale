@@ -1,26 +1,13 @@
-import { useEffect, useMemo } from 'react'
 import { RoundedBox, useTexture } from '@react-three/drei'
-import { RepeatWrapping, SRGBColorSpace } from 'three'
-import { Block } from './RoomFurniture'
+import { SRGBColorSpace } from 'three'
+import { Block, WalnutFloor } from './RoomFurniture'
 
 export function CasinoShell({ art }: { art: string }) {
-  const [walnut, depth, brass] = useTexture([art + 'merchant-walnut.webp', art + 'merchant-walnut-height.webp', art + 'vault-brass.webp'])
+  const brass = useTexture(art + 'vault-brass.webp')
   brass.colorSpace = SRGBColorSpace
-  const [floor, floorDepth] = useMemo(() => [walnut, depth].map((image, index) => {
-    const texture = image.clone()
-    if (index === 0) texture.colorSpace = SRGBColorSpace
-    texture.wrapS = texture.wrapT = RepeatWrapping
-    texture.repeat.set(5, 6)
-    texture.needsUpdate = true
-    return texture
-  }), [walnut, depth])
-  useEffect(() => () => { floor.dispose(); floorDepth.dispose() }, [floor, floorDepth])
   return <>
     <fog attach="fog" args={['#211622', 12, 24]} />
-    <mesh position={[0, 0, -.75]} rotation={[-Math.PI / 2, 0, 0]}>
-      <planeGeometry args={[19, 13.2]} />
-      <meshStandardMaterial color="#765564" map={floor} bumpMap={floorDepth} bumpScale={.035} roughness={.63} />
-    </mesh>
+    <WalnutFloor art={art} color="#765564" bumpScale={.035} roughness={.63} />
     <Block pos={[0, 2.7, -5.15]} size={[18, 5.4, .32]} color="#342336" />
     <Block pos={[-8.75, 2.7, .2]} size={[.38, 5.4, 11]} color="#291c30" />
     <Block pos={[8.75, 2.7, .2]} size={[.38, 5.4, 11]} color="#291c30" />

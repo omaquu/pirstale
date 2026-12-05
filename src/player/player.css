@@ -135,8 +135,7 @@
   background: #100d18;
 }
 .lobby-backdrop { position: absolute; z-index: -1; inset: 0; pointer-events: none; overflow: hidden; background: linear-gradient(180deg, #130e1a31, #110d19c2 55%, #100d18 93%), var(--lobby-art) center top / max(100%, 1200px) auto no-repeat, radial-gradient(ellipse at 38% 5%, #43234e, #100d1a 72%); }
-.lobby-backdrop::after { content: ''; position: absolute; inset: -18% -5%; opacity: .43; background-image: radial-gradient(circle, #f8b279 0 1px, transparent 2px), radial-gradient(circle, #eac1ff 0 1px, transparent 2px); background-size: 173px 199px, 287px 259px; background-position: 12px 58px, 34px 143px; mask-image: linear-gradient(#000 10%, transparent 76%); animation: lobby-embers 22s linear infinite; }
-@keyframes lobby-embers { from { transform: translateY(3%) } to { transform: translateY(-17%) } }
+.lobby-backdrop::after { content: ''; position: absolute; inset: -18% -5%; opacity: .43; background-image: radial-gradient(circle, #f8b279 0 1px, transparent 2px), radial-gradient(circle, #eac1ff 0 1px, transparent 2px); background-size: 173px 199px, 287px 259px; background-position: 12px 58px, 34px 143px; mask-image: linear-gradient(#000 10%, transparent 76%); }
 .player-header, .player-tabs, .player-battle-layout, .player-feedback, .lobby-room, .lobby-retry { position: relative; max-width: 1500px; margin-inline: auto; }
 .player-header { justify-content: space-between; min-height: 66px; padding: 4px 8px 12px; border-bottom: 1px solid #aa806b60; }
 .lobby-brand { display: flex; gap: clamp(8px, 2vw, 18px); align-items: center; }
@@ -215,6 +214,6 @@
   .workshop[data-embedded] { max-height: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .lobby-backdrop::after, .lobby-room, .arena-frame, .arena-title, .arena-title p i { animation: none; }
+  .lobby-room, .arena-frame, .arena-title, .arena-title p i { animation: none; }
   .player-tabs button, .vault-entry, .lobby-room .shelf-offer { transition: none; }
 }

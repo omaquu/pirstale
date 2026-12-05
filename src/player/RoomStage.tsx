@@ -23,14 +23,14 @@ class SceneBoundary extends Component<{ children: ReactNode; onFailure?: () => v
 function Relief({ name }: { name: string }) {
   const [color, depth] = useTexture([`${art}${name}.webp`, `${art}${name}-depth.webp`])
   color.colorSpace = SRGBColorSpace
-  const mesh = useRef<Mesh>(null)
   const { width, height } = useThree((s) => s.viewport)
   const image = color.image as HTMLImageElement
   const aspect = image.width / image.height
   const h = Math.max(height, width / aspect)
-  return <mesh ref={mesh}>
+  return <mesh>
     <planeGeometry args={[h * aspect * 1.035, h * 1.035, 96, 64]} />
-    <meshStandardMaterial map={color} displacementMap={depth} displacementScale={.5} displacementBias={-.15}
+    <meshStandardMaterial map={color} displacementMap={depth} displacementScale={.18} displacementBias={-.09}
+      bumpMap={depth} bumpScale={.08}
       emissiveMap={color} emissive="white" emissiveIntensity={.76} roughness={1} />
   </mesh>
 }
@@ -211,16 +211,15 @@ function CasinoFloor({ game, number }: { game: CasinoGame; number?: number }) {
   const blackX = compact ? 1.26 : -.02
   const plaqueWidth = compact ? 1.11 : 1.32
   return <>
-    <CasinoStation position={[-2.45,0,-1.07]} rotation={[0,.15,0]} label="Hedelmäpeli"
+    <CasinoStation position={[-2.45,0,-1.07]} rotation={[0,.15,0]}
       active={station === 'machine'} onPick={() => select('machine')}>
       <SlotCabinet />
       <CabinetReels symbols={symbols} spinning={spinning} />
-      {station === 'machine' && <>
-        <group position={[-.1,1.3,0]}><CasinoLever spinning={spinning} disabled={disabled} onPick={spin} /></group>
-        <CasinoPlaque text="Pyöräytä · 1 kulta" position={[0,.49,.59]} width={1.42} disabled={disabled} onPick={spin} />
-      </>}
+      <group position={[-.1,1.3,0]}>
+        <CasinoLever spinning={spinning} disabled={disabled} onPick={station === 'machine' ? spin : undefined} />
+      </group>
     </CasinoStation>
-    <CasinoStation position={[1.3,0,-.36]} rotation={[0,-.17,0]} label="Ruletti"
+    <CasinoStation position={[1.3,0,-.36]} rotation={[0,-.17,0]}
       active={station === 'roulette'} onPick={() => select('roulette')}>
       <RouletteTable><RouletteWheel number={number} rolling={rolling} /></RouletteTable>
       <MerchantActor source={art + 'roulette-dealer.webp'} position={[.3, 1.58, -1.17]} height={2.1} idle={false} />
@@ -246,25 +245,6 @@ function Interior({ room, destination, casino, number, onReady, onSettled }: {
   </>
 }
 
-function CameraMotion() {
-  const aim = useRef({x:0,y:0})
-  const { invalidate } = useThree()
-  useEffect(() => {
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    const move = (e: PointerEvent) => { aim.current = { x: e.clientX / innerWidth * 2 - 1, y: 1 - e.clientY / innerHeight * 2 }; invalidate() }
-    window.addEventListener('pointermove', move, {passive:true})
-    return () => window.removeEventListener('pointermove', move)
-  }, [invalidate])
-  useFrame(({camera},dt) => {
-    const x = aim.current.x * .22, y = aim.current.y * .12
-    camera.position.x = MathUtils.damp(camera.position.x,x,5,dt)
-    camera.position.y = MathUtils.damp(camera.position.y,y,5,dt)
-    camera.lookAt(0,0,0)
-    if (Math.abs(camera.position.x-x) > .001 || Math.abs(camera.position.y-y) > .001) invalidate()
-  })
-  return null
-}
-
 export function RoomStage({ room, shot, casino, number, onReady, onFailure, onSettled }: {
   room: Room; shot?: string; casino?: CasinoGame; number?: number; onReady?: () => void; onFailure?: () => void; onSettled?: () => void
 }) {
@@ -285,7 +265,6 @@ export function RoomStage({ room, shot, casino, number, onReady, onFailure, onSe
         {flat ? <Relief name="raid-lobby" />
           : <Interior room={room} destination={destination} casino={casino} number={number} onReady={onReady} onSettled={onSettled}/>}
       </Suspense>
-      {flat && <CameraMotion/>}
     </Canvas></SceneBoundary>
   </div>
 }

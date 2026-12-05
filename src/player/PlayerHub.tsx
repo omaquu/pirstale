@@ -66,6 +66,7 @@ export default function PlayerHub() {
   const [auctionShot, setAuctionShot] = useState<'browse' | 'sell' | 'own' | 'inspect'>('browse')
   const [vaultShot, setVaultShot] = useState<'heroes' | 'gear' | 'packs'>('heroes')
   const [rouletteNumber,setRouletteNumber] = useState<number>()
+  const [rolling, setRolling] = useState(false)
   const [station, setStation] = useState<Station | null>(null)
   const [casinoReady, setCasinoReady] = useState(false)
   const [tab, setTab] = useState(activeTab)
@@ -126,10 +127,12 @@ export default function PlayerHub() {
     const request = { ...action, action: action.action ?? crypto.randomUUID() }
     setBusy(true)
     const isSpin = action.kind === 'spin'
+    const isRoulette = action.kind === 'roulette'
     if (isSpin) setSpinning(true)
+    if (isRoulette) setRolling(true)
     try {
-      const pause = isSpin && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
-        ? new Promise<void>((resolve) => window.setTimeout(resolve, 1250))
+      const pause = (isSpin || isRoulette) && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        ? new Promise<void>((resolve) => window.setTimeout(resolve, isRoulette ? 950 : 1250))
         : undefined
       const [next] = await Promise.all([send('?economy=1', request), pause])
       setState((previous) => ({ ...previous, ...next }))
@@ -151,7 +154,11 @@ export default function PlayerHub() {
         setRetry(request)
         setMessage('Vastaus katkesi. Tarkista saman tapahtuman tulos uudelleen.')
       }
-    } finally { setBusy(false); if (isSpin) setSpinning(false) }
+    } finally {
+      setBusy(false)
+      if (isSpin) setSpinning(false)
+      if (isRoulette) setRolling(false)
+    }
   }
 
   const blocked = busy || !state || !!retry
@@ -159,7 +166,7 @@ export default function PlayerHub() {
   const reels = spin?.symbols ?? (legacySymbol ? Array<SlotSymbol>(3).fill(legacySymbol) : initialSlotSymbols)
 
   const casino: CasinoGame = {
-    station, select: setStation, symbols: reels, spinning, disabled: blocked || balance < 1,
+    station, select: setStation, symbols: reels, spinning, rolling, disabled: blocked || balance < 1,
     spin: () => { void trade({ kind: 'spin' }) },
     bet: color => { void trade({ kind: 'roulette', color }) },
   }
@@ -199,7 +206,7 @@ export default function PlayerHub() {
         </div>
       </div>
       {tab !== 'battle' && <div className="lobby-room" key={tab}>
-        {(tab === 'inventory' || tab === 'market' || tab === 'slots') && <div className={tab === 'slots' ? 'hall-panorama casino-panorama' : 'hall-panorama'} style={{ backgroundImage: `url('${basePath}cards/market/hall-${tab}.webp')` }}><RoomStage room={tab} shot={tab === 'market' ? auctionShot : tab === 'inventory' ? vaultShot : station ?? 'hall'} number={rouletteNumber} casino={tab === 'slots' ? casino : undefined}
+        {(tab === 'inventory' || tab === 'market' || tab === 'slots') && <div className={tab === 'slots' ? 'hall-panorama casino-panorama' : 'hall-panorama'} style={tab === 'slots' ? undefined : { backgroundImage: `url('${basePath}cards/market/hall-${tab}.webp')` }}><RoomStage room={tab} shot={tab === 'market' ? auctionShot : tab === 'inventory' ? vaultShot : station ?? 'hall'} number={rouletteNumber} casino={tab === 'slots' ? casino : undefined}
           onReady={tab === 'slots' ? () => setCasinoReady(true) : undefined}
           onFailure={tab === 'slots' ? () => setCasinoReady(false) : undefined} onSettled={tab === 'market' ? () => setAuctionVisible(true) : undefined}/>
           <div className="hall-plaque"><h2>{tabs[tab][0]}</h2></div>
@@ -213,8 +220,8 @@ export default function PlayerHub() {
               <button type="button" className="player-button" disabled={casino.disabled} onClick={() => casino.bet('red')}>Punainen · 1 kulta</button>
               <button type="button" className="player-button" disabled={casino.disabled} onClick={() => casino.bet('black')}>Musta · 1 kulta</button>
             </>}
-            {station && <button type="button" className="player-button" onClick={() => setStation(null)}>Takaisin saliin</button>}
           </nav>}
+          {tab === 'slots' && station && <button type="button" className="player-button casino-return" onClick={() => setStation(null)}>← Pelisaliin</button>}
         </div>}
         {tab === 'inventory' && <PlayerInventory table={state} save={save} section={vaultShot} onSection={setVaultShot} openWorkshop={() => goTo('battle')} />}
         {tab === 'shop' && <MerchantRoom stock={state?.shopStock} balance={balance} blocked={blocked} trade={trade} inventory={inventory} packs={state?.packs ?? 0}

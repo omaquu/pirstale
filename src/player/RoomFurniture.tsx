@@ -1,5 +1,5 @@
 import { demoCard } from '../cards/card'
-import { cardBack, drawTexture } from '../overlay/textures'
+import { cardBack } from '../overlay/textures'
 import { useEffect, useMemo, type ReactNode } from 'react'
 import { useTexture } from '@react-three/drei'
 import { CanvasTexture, ExtrudeGeometry, RepeatWrapping, Shape, SRGBColorSpace, type Texture } from 'three'
@@ -96,32 +96,11 @@ function CardPile({ texture, count, color }: { texture: Texture; count: number; 
   </group>
 }
 
-function patinatedBrass() {
-  return drawTexture(768, 768, ctx => {
-    ctx.fillStyle = '#95744c'
-    ctx.fillRect(0, 0, 768, 768)
-    for (let i = 0; i < 1800; i++) {
-      const x = (i * 193) % 769
-      const y = (i * i * 31 + i * 17) % 769
-      const radius = 4 + (i * 13) % 33
-      const stain = ctx.createRadialGradient(x, y, 0, x, y, radius)
-      stain.addColorStop(0, i % 3 ? '#30251c4d' : '#e5c48e59')
-      stain.addColorStop(1, '#5e493300')
-      ctx.fillStyle = stain
-      ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2)
-    }
-    for (let y = 0; y < 768; y++) {
-      ctx.fillStyle = y % 3 ? '#211e1614' : '#fbdfb221'
-      ctx.fillRect(0, y, 768, 1)
-    }
-  })
-}
-
 function VaultFurniture({ art }: { art: string }) {
-  const [wood, relief] = useTexture([art+'merchant-walnut.webp', art+'merchant-walnut-height.webp'])
+  const [wood, relief, brass] = useTexture([art+'merchant-walnut.webp', art+'merchant-walnut-height.webp', art+'vault-brass.webp'])
   wood.colorSpace = SRGBColorSpace
   const printedBack = useMemo(() => cardBack(demoCard), [])
-  const brass = useMemo(patinatedBrass, [])
+  brass.colorSpace = SRGBColorSpace
   const floor = useMemo(() => [wood, relief].map(map => {
     const tiled = map.clone()
     tiled.wrapS = RepeatWrapping
@@ -130,7 +109,7 @@ function VaultFurniture({ art }: { art: string }) {
     tiled.needsUpdate = true
     return tiled
   }), [wood, relief])
-  useEffect(() => () => { printedBack.dispose(); brass.dispose(); floor.forEach(map => map.dispose()) }, [printedBack, brass, floor])
+  useEffect(() => () => { printedBack.dispose(); floor.forEach(map => map.dispose()) }, [printedBack, floor])
 
   return <>
     <mesh position={[0,0,-.75]} rotation={[-Math.PI / 2, 0, 0]}>
@@ -153,9 +132,8 @@ function VaultFurniture({ art }: { art: string }) {
 
 export function RoomFurniture({ room, art }: { room: 'shop' | 'market' | 'inventory' | 'slots'; art: string }) {
   const stone = room === 'inventory' ? '#3d4948' : '#45323f'
-  const floor = room === 'slots' ? '#45202f' : '#25212b'
   return <>
-    {room !== 'inventory' && <Block pos={[0,-.12,-.75]} size={[19,.24,13.2]} color={floor} />}
+    {(room === 'shop' || room === 'market') && <Block pos={[0,-.12,-.75]} size={[19,.24,13.2]} color="#25212b" />}
     {[-3.4, -1.75, 1.75, 3.4].map(x => <Block key={x} pos={[x,.003,-.8]} size={[.035,.006,12.4]} color="#aa784b" metal />)}
     {[-4.7, -2.95, -1.2, .55, 2.3, 4.05].map(z => <Block key={z} pos={[0,.002,z]} size={[6.8,.005,.028]} color="#6e5346" />)}
     {[-1, 1].map(side => <group key={side}>

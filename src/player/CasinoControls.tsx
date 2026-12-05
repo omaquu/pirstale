@@ -12,6 +12,7 @@ export type CasinoGame = {
   select: (station: Station | null) => void
   symbols: SlotSymbol[]
   spinning: boolean
+  rolling: boolean
   disabled: boolean
   spin: () => void
   bet: (color: Bet) => void
@@ -71,7 +72,7 @@ export function CasinoStation({ position, rotation, label, active, onPick, child
     onPointerOut={() => setHovered(false)}
     onClick={event => { event.stopPropagation(); onPick() }}>
     {children}
-    {(hovered || active) && <pointLight color="#ffbd53" intensity={hovered ? 28 : 13} position={[0, 1.65, 1]} distance={3.8}/>}
+    <pointLight color="#ffbd53" intensity={hovered ? 28 : active ? 13 : 0} position={[0, 1.65, 1]} distance={3.8} />
     {!active && <CasinoPlaque text={label} position={[0, .38, 1.01]} width={1.43}
       tint={hovered ? '#9b601f' : '#4d3448'} onPick={onPick} />}
   </group>
@@ -103,7 +104,8 @@ export function CabinetReels({ symbols, spinning }: Pick<CasinoGame, 'symbols' |
   const materials = useRef<(MeshBasicMaterial | null)[]>([])
   const textures = useMemo(() => keys.map(key => reelTexture(slotSymbols[key].icon)), [])
   useEffect(() => () => textures.forEach(texture => texture.dispose()), [textures])
-  useFrame(({ clock }) => {
+  useFrame(({ clock, invalidate }) => {
+    if (spinning && canAnimate) invalidate()
     materials.current.forEach((material, index) => {
       if (!material) return
       const slot = spinning && canAnimate
@@ -112,9 +114,9 @@ export function CabinetReels({ symbols, spinning }: Pick<CasinoGame, 'symbols' |
       material.map = textures[slot] ?? textures[0]
     })
   })
-  return <group position={[0, .15, .55]}>
-    {symbols.map((symbol, index) => <mesh key={index} position={[(index - 1) * .28, 0, 0]}>
-      <planeGeometry args={[.272, .29]} />
+  return <group position={[0, 1.265, .479]}>
+    {symbols.map((symbol, index) => <mesh key={index} position={[(index - 1) * .324, 0, 0]}>
+      <planeGeometry args={[.31, .46]} />
       <meshBasicMaterial ref={material => { materials.current[index] = material }} map={textures[keys.indexOf(symbol)]}
         transparent alphaTest={.06} toneMapped={false} />
     </mesh>)}
@@ -126,7 +128,8 @@ export function CasinoLever({ spinning, disabled, onPick }: { spinning: boolean;
   const [hovered, setHovered] = useState(false)
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
   useCursor(hovered && !disabled)
-  useFrame(({ clock }) => {
+  useFrame(({ clock, invalidate }) => {
+    if (spinning && !reduced) invalidate()
     if (handle.current) handle.current.rotation.x = spinning && !reduced ? .55 + Math.sin(clock.elapsedTime * 10) * .22 : 0
   })
   return <group position={[.83, .05, .13]}

@@ -99,7 +99,7 @@
 .slot-payouts { max-width: 24rem; margin: 14px auto; padding: 0; list-style: none; }
 .slot-payouts li { display: flex; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--border); padding: 5px 8px; }
 
-.merchant-shop, .auction-house, .casino-scene { max-width: 920px; margin-inline: auto; }
+.merchant-shop, .auction-house { max-width: 920px; margin-inline: auto; }
 .merchant-shelf { display: grid; grid-template-columns: repeat(auto-fit, minmax(138px, 1fr)); gap: 12px; margin-top: 16px; }
 .shelf-offer { display: grid; justify-items: center; gap: 6px; padding: 12px 5px; background: linear-gradient(#2c193b, #1a1225 90%, #794f34 90%, #513020); border: 1px solid #654760; border-radius: 9px; text-align: center; }
 .shelf-offer h3 { margin: 0; font-size: 1rem; }
@@ -115,22 +115,7 @@
 .auction-details, .auction-actions { display: grid; gap: 4px; }
 .auction-actions { max-width: 120px; }
 .auction-actions small { color: #d3b798; }
-.casino-scene { display: grid; justify-items: center; gap: 12px; background: radial-gradient(ellipse at 50% 40%, #4b2455, #150d24 72%); }
-.slot-cabinet { position: relative; width: min(81%, 320px); aspect-ratio: 2/3; margin: 10px 24px; background: var(--cabinet-art) center / 100% 100% no-repeat; filter: drop-shadow(0 12px 16px #0e0618); }
-.machine-reels { position: absolute; top: 37%; left: 12%; right: 12%; height: 18%; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 4px; padding: 5px; background: #170d26; }
-.machine-reel { display: grid; place-items: center; position: relative; height: 100%; overflow: hidden; border-radius: 4px; background: linear-gradient(#b79165,#f3d9ad 35%,#f9ddaf 70%,#bc9064); }
-.machine-reel span { display: grid; place-items: center; height: clamp(31px,7vw,72px); font-size: clamp(1.55rem,4vw,2.5rem); }
-.reel-belt { position: absolute; inset: 0 0 auto; animation: reel-travel var(--reel-speed) linear infinite; }
-@keyframes reel-travel { from { transform: translateY(-70%); } to { transform: translateY(0); } }
-.machine-lever { position: absolute; right: -24px; top: 42%; width: 31px; height: 85px; border: 0; background: transparent; cursor: pointer; transform-origin: 50% 90%; }
-.machine-lever span { position: absolute; inset: 12px 11px 6px; border-radius: 7px; background: linear-gradient(90deg,#84582f,#ffd095,#9b652e); }
-.machine-lever span::before { content: ''; position: absolute; width: 24px; height: 24px; top: -12px; left: -8px; border-radius: 50%; background: radial-gradient(circle at 30% 26%,#ffaab4,#d42c59 50%,#701532); box-shadow: 0 2px 5px #160919; }
-.machine-lever:disabled { cursor: default; }
-.slot-cabinet[data-spinning='true'] .machine-lever { animation: lever-pull 490ms ease-out both; }
-@keyframes lever-pull { 0%,100% { transform: rotate(0); } 38% { transform: rotate(35deg) scaleY(.55); } }
-.machine-price { position: absolute; bottom: 11%; left: 50%; width: max-content; max-width: 90%; transform: translateX(-50%); padding: 4px 10px; border-radius: 6px; color: #ffe5ad; background: #1a1025de; text-align: center; }
 .machine-prizes { max-width: 100%; text-align: center; }
-@media (prefers-reduced-motion: reduce) { .reel-belt, .slot-cabinet[data-spinning='true'] .machine-lever { animation: none; } }
 .player-hub[data-extension] { padding: 8px; background: #1b1225; }
 .player-hub[data-extension] .player-battle-layout { display: block; }
 @media (max-width: 740px) {
@@ -203,7 +188,6 @@
 .lobby-room > .player-panel { max-width: 1190px; margin-inline: auto; }
 .lobby-room .shelf-offer { transition: border-color .2s, box-shadow .2s; }
 .lobby-room .shelf-offer:hover { border-color: #ce9c6d; box-shadow: inset 0 0 20px #b077b831; }
-.lobby-room .casino-scene { background: radial-gradient(ellipse at center, #40234c, transparent 70%), linear-gradient(150deg,#24172e,#16101e); }
 .vault-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .inventory-vault section { border-top: 1px solid #674861; margin-top: 14px; padding-top: 6px; }
 .inventory-vault h3 > span { margin-left: .3em; color: #e3b577; }

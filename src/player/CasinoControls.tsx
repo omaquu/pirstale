@@ -12,6 +12,7 @@ export type CasinoGame = {
   select: (station: Station | null) => void
   symbols: SlotSymbol[]
   spinning: boolean
+  rolling: boolean
   disabled: boolean
   spin: () => void
   bet: (color: Bet) => void
@@ -61,19 +62,17 @@ export function CasinoPlaque({ text, position, width, tint = '#573749', disabled
   </mesh>
 }
 
-export function CasinoStation({ position, rotation, label, active, onPick, children }: {
-  position: Point; rotation: Point; label: string; active: boolean; onPick: () => void; children: ReactNode
+export function CasinoStation({ position, rotation, active, onPick, children }: {
+  position: Point; rotation: Point; active: boolean; onPick: () => void; children: ReactNode
 }) {
   const [hovered, setHovered] = useState(false)
   useCursor(hovered && !active)
   return <group position={position} rotation={rotation}
     onPointerOver={event => { if (!active) event.stopPropagation(); setHovered(true) }}
     onPointerOut={() => setHovered(false)}
-    onClick={event => { event.stopPropagation(); onPick() }}>
+    onClick={event => { event.stopPropagation(); if (!active) onPick() }}>
     {children}
-    {(hovered || active) && <pointLight color="#ffbd53" intensity={hovered ? 28 : 13} position={[0, 1.65, 1]} distance={3.8}/>}
-    {!active && <CasinoPlaque text={label} position={[0, .38, 1.01]} width={1.43}
-      tint={hovered ? '#9b601f' : '#4d3448'} onPick={onPick} />}
+    <pointLight color="#ffbd53" intensity={hovered ? 28 : active ? 13 : 0} position={[0, 1.65, 1]} distance={3.8} />
   </group>
 }
 
@@ -103,7 +102,8 @@ export function CabinetReels({ symbols, spinning }: Pick<CasinoGame, 'symbols' |
   const materials = useRef<(MeshBasicMaterial | null)[]>([])
   const textures = useMemo(() => keys.map(key => reelTexture(slotSymbols[key].icon)), [])
   useEffect(() => () => textures.forEach(texture => texture.dispose()), [textures])
-  useFrame(({ clock }) => {
+  useFrame(({ clock, invalidate }) => {
+    if (spinning && canAnimate) invalidate()
     materials.current.forEach((material, index) => {
       if (!material) return
       const slot = spinning && canAnimate
@@ -112,33 +112,34 @@ export function CabinetReels({ symbols, spinning }: Pick<CasinoGame, 'symbols' |
       material.map = textures[slot] ?? textures[0]
     })
   })
-  return <group position={[0, .15, .55]}>
-    {symbols.map((symbol, index) => <mesh key={index} position={[(index - 1) * .28, 0, 0]}>
-      <planeGeometry args={[.272, .29]} />
+  return <group position={[0, 1.265, .479]}>
+    {symbols.map((symbol, index) => <mesh key={index} position={[(index - 1) * .324, 0, 0]}>
+      <planeGeometry args={[.31, .46]} />
       <meshBasicMaterial ref={material => { materials.current[index] = material }} map={textures[keys.indexOf(symbol)]}
         transparent alphaTest={.06} toneMapped={false} />
     </mesh>)}
   </group>
 }
 
-export function CasinoLever({ spinning, disabled, onPick }: { spinning: boolean; disabled: boolean; onPick: () => void }) {
+export function CasinoLever({ spinning, disabled, onPick }: { spinning: boolean; disabled: boolean; onPick?: () => void }) {
   const handle = useRef<Mesh>(null)
   const [hovered, setHovered] = useState(false)
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
-  useCursor(hovered && !disabled)
-  useFrame(({ clock }) => {
+  useCursor(Boolean(onPick) && hovered && !disabled)
+  useFrame(({ clock, invalidate }) => {
+    if (spinning && !reduced) invalidate()
     if (handle.current) handle.current.rotation.x = spinning && !reduced ? .55 + Math.sin(clock.elapsedTime * 10) * .22 : 0
   })
   return <group position={[.83, .05, .13]}
-    onPointerOver={event => { event.stopPropagation(); setHovered(true) }}
-    onPointerOut={() => setHovered(false)}
-    onClick={event => { event.stopPropagation(); if (!disabled) onPick() }}>
+    onPointerOver={onPick && (event => { event.stopPropagation(); setHovered(true) })}
+    onPointerOut={onPick && (() => setHovered(false))}
+    onClick={onPick && (event => { event.stopPropagation(); if (!disabled) onPick() })}>
     <mesh ref={handle}>
       <cylinderGeometry args={[.034,.038,.52,16]}/>
       <meshStandardMaterial color="#c69659" metalness={.5} roughness={.34}/>
       <mesh position={[0,.277,0]}>
         <sphereGeometry args={[.092,20,16]}/>
-        <meshStandardMaterial color="#a7374f" emissive="#a7374f" emissiveIntensity={hovered && !disabled ? .75 : .09}/>
+        <meshStandardMaterial color="#a7374f" emissive="#a7374f" emissiveIntensity={onPick && hovered && !disabled ? .75 : .09}/>
       </mesh>
     </mesh>
     <mesh position={[0,.07,0]}><boxGeometry args={[.24,.70,.25]}/><meshBasicMaterial visible={false}/></mesh>

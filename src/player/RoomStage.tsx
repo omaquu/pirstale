@@ -1,12 +1,14 @@
-import { Component, Suspense, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { Component, Suspense, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useTexture } from '@react-three/drei'
-import { MathUtils, SRGBColorSpace, Vector3, type Group, type Mesh } from 'three'
+import { CanvasTexture, MathUtils, SRGBColorSpace, Vector3, type Group, type Mesh } from 'three'
 import { Block, RoomFurniture, RouletteTable } from './RoomFurniture'
+import { CasinoShell, SlotCabinet } from './CasinoStage'
+import MerchantActor from './MerchantActor'
 import { CabinetReels, CasinoLever, CasinoPlaque, CasinoStation, type CasinoGame } from './CasinoControls'
 
 const art = `${import.meta.env.BASE_URL}cards/market/`
-type Room = 'battle' | 'shop' | 'inventory' | 'market' | 'slots' | 'cabinet'
+type Room = 'battle' | 'shop' | 'inventory' | 'market' | 'slots'
 const palettes = {
   shop: '#281729', market: '#241e2e', inventory: '#222630', slots: '#35172a',
 } as const
@@ -18,39 +20,80 @@ class SceneBoundary extends Component<{ children: ReactNode; onFailure?: () => v
   render() { return this.state.failed ? null : this.props.children }
 }
 
-function Relief({ name, contain }: { name: string; contain: boolean }) {
+function Relief({ name }: { name: string }) {
   const [color, depth] = useTexture([`${art}${name}.webp`, `${art}${name}-depth.webp`])
   color.colorSpace = SRGBColorSpace
-  const mesh = useRef<Mesh>(null)
   const { width, height } = useThree((s) => s.viewport)
   const image = color.image as HTMLImageElement
   const aspect = image.width / image.height
-  const h = (contain ? Math.min : Math.max)(height, width / aspect)
-  return <mesh ref={mesh}>
+  const h = Math.max(height, width / aspect)
+  return <mesh>
     <planeGeometry args={[h * aspect * 1.035, h * 1.035, 96, 64]} />
-    <meshStandardMaterial map={color} displacementMap={depth} displacementScale={contain ? .18 : .5} displacementBias={-.15}
-      emissiveMap={color} emissive="white" emissiveIntensity={.76} roughness={1} transparent={contain} />
+    <meshStandardMaterial map={color} displacementMap={depth} displacementScale={.18} displacementBias={-.09}
+      bumpMap={depth} bumpScale={.08}
+      emissiveMap={color} emissive="white" emissiveIntensity={.76} roughness={1} />
   </mesh>
 }
 
 const wheelOrder = [0,32,15,19,4,21,2,25,17,34,6,27,13,36,11,30,8,23,10,5,24,16,33,1,20,14,31,9,22,18,29,7,28,12,35,3,26]
 const sectorAngle = 2 * Math.PI / wheelOrder.length
 
-function RouletteWheel({ number }: { number?: number }) {
+function createPocketLabels() {
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 512
+  const ctx = canvas.getContext('2d')!
+  ctx.fillStyle = '#fff2d5'
+  ctx.font = 'bold 16px Georgia'
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  wheelOrder.forEach((number, index) => {
+    const angle = (index + .5) * sectorAngle
+    ctx.save()
+    ctx.translate(256 + Math.cos(angle) * 167, 256 + Math.sin(angle) * 167)
+    ctx.rotate(angle + Math.PI / 2)
+    ctx.fillText(String(number), 0, 0)
+    ctx.restore()
+  })
+  const texture = new CanvasTexture(canvas)
+  texture.colorSpace = SRGBColorSpace
+  return texture
+}
+
+function RouletteWheel({ number, rolling }: { number?: number; rolling: boolean }) {
   const wheel = useRef<Group>(null)
   const ball = useRef<Mesh>(null)
+  const flight = useRef({ angle: Math.PI / 2, radius: .91, height: .22 })
+  const labels = useMemo(createPocketLabels, [])
+  useEffect(() => () => labels.dispose(), [labels])
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
-  useFrame((_, dt) => {
+  useFrame(({ invalidate }, elapsed) => {
     if (!wheel.current || !ball.current) return
-    if (number === undefined) {
-      if (!reduced) wheel.current.rotation.y += dt * .16
+    const dt = Math.min(elapsed, .05)
+    const position = flight.current
+    if (rolling && !reduced) {
+      wheel.current.rotation.y += dt * 2.5
+      position.angle -= dt * 6
+      position.radius = MathUtils.damp(position.radius, 1.15, 5, dt)
+      position.height = MathUtils.damp(position.height, .265, 5, dt)
+      invalidate()
+    } else if (number !== undefined) {
+      const pocket = (wheelOrder.indexOf(number) + .5) * sectorAngle
+      const delta = pocket - Math.PI / 2 - wheel.current.rotation.y
+      const wheelTurn = Math.atan2(Math.sin(delta), Math.cos(delta))
+      const follow = reduced ? 1 : 1 - Math.exp(-dt * 5)
+      wheel.current.rotation.y += wheelTurn * follow
+      const difference = pocket - wheel.current.rotation.y - position.angle
+      const ballTurn = Math.atan2(Math.sin(difference), Math.cos(difference))
+      position.angle += ballTurn * follow
+      position.radius = MathUtils.lerp(position.radius, .91, follow)
+      position.height = MathUtils.lerp(position.height, .22, follow)
+      if (!reduced && Math.abs(wheelTurn) + Math.abs(ballTurn) + Math.abs(position.radius - .91) > .003) invalidate()
     } else {
-      const target = (wheelOrder.indexOf(number) + .5) * sectorAngle - Math.PI / 2
-      const delta = Math.atan2(Math.sin(target-wheel.current.rotation.y), Math.cos(target-wheel.current.rotation.y))
-      wheel.current.rotation.y += reduced ? delta : delta * (1 - Math.exp(-dt*3))
+      position.radius = MathUtils.damp(position.radius, .91, 4, dt)
+      position.height = MathUtils.damp(position.height, .22, 4, dt)
+      if (Math.abs(position.radius - .91) > .003) invalidate()
     }
-    const a = number === undefined ? wheel.current.rotation.y * -2 : Math.PI / 2
-    ball.current.position.set(.91*Math.cos(a),.22,.91*Math.sin(a))
+    ball.current.position.set(position.radius * Math.cos(position.angle), position.height, position.radius * Math.sin(position.angle))
   })
   return <group>
     <mesh><cylinderGeometry args={[1.3,1.08,.22,80]}/><meshStandardMaterial color="#6a3129" roughness={.3}/></mesh>
@@ -59,6 +102,10 @@ function RouletteWheel({ number }: { number?: number }) {
       {wheelOrder.map((n,i) => <mesh key={n} rotation={[-Math.PI/2,0,0]} position={[0,.014,0]}>
         <ringGeometry args={[.68,1.11,4,1,-(i+1)*sectorAngle,sectorAngle-.017]}/>
         <meshBasicMaterial color={n === 0 ? '#217253' : i % 2 ? '#902c39' : '#17151d'}/></mesh>)}
+      <mesh position={[0,.017,0]} rotation={[-Math.PI / 2,0,0]}>
+        <planeGeometry args={[2.38,2.38]} />
+        <meshBasicMaterial map={labels} transparent depthWrite={false} />
+      </mesh>
     </group>
     {[.65,1.13,1.24].map(radius => <mesh key={radius} rotation={[Math.PI/2,0,0]} position={[0,.16,0]}>
       <torusGeometry args={[radius,.026,8,80]}/><meshStandardMaterial color="#d8ac68" metalness={.5} roughness={.25}/></mesh>)}
@@ -90,11 +137,16 @@ const shots = {
     packs: { eye: [2.95, 1.91, 3.09], look: [1.75, 1.22, -1.54] },
   },
   slots: {
-    hall: { eye: [-.3, 2.36, 7.35], look: [.15, .95, -.65] },
-    machine: { eye: [-2.96, 1.87, 3.95], look: [-2.77, 1.48, -.51] },
-    roulette: { eye: [1.89, 3.2, 4.8], look: [1.12, 1.60, -.38] },
+    hall: { eye: [.1, 2.65, 8.6], look: [.12, 1.21, -.85] },
+    machine: { eye: [-1.94, 1.72, 2.84], look: [-2.42, 1.25, -.8] },
+    roulette: { eye: [1.81, 3.28, 4.65], look: [1.23, 1.25, -.48] },
   },
 } satisfies Record<SpatialRoom, Record<string, Tripod>>
+const compactCasinoShots = {
+  hall: { eye: [.22, 2.85, 10.1], look: [.18, 1.18, -.82] },
+  machine: shots.slots.machine,
+  roulette: { eye: [2.26, 3.55, 5.2], look: [1.58, 1.28, -.48] },
+} satisfies Record<'hall' | NonNullable<CasinoGame['station']>, Tripod>
 
 function RoomCamera({ entry, destination, onReady, onSettled }: {
   entry: Tripod; destination: Tripod; onReady?: () => void; onSettled?: () => void
@@ -153,85 +205,66 @@ function RoomBackdrop({ name }: { name: string }) {
 }
 
 function CasinoFloor({ game, number }: { game: CasinoGame; number?: number }) {
-  const { station, select, symbols, spinning, disabled, spin, bet } = game
+  const { station, select, symbols, spinning, rolling, disabled, spin, bet } = game
+  const compact = useThree(state => state.size.width < 630)
+  const redX = compact ? .1 : -1.42
+  const blackX = compact ? 1.26 : -.02
+  const plaqueWidth = compact ? 1.11 : 1.32
   return <>
-    <CasinoStation position={[-2.81,1.26,-1.05]} rotation={[0,.22,0]} label="Hedelmäpeli"
+    <CasinoStation position={[-2.45,0,-1.07]} rotation={[0,.15,0]}
       active={station === 'machine'} onPick={() => select('machine')}>
-      <Block pos={[0,-.19,-.25]} size={[1.57,2.14,.65]} color="#815039" />
-      <group scale={.43} position={[0,.03,.19]}><CabinetFace /></group>
+      <SlotCabinet />
       <CabinetReels symbols={symbols} spinning={spinning} />
-      {station === 'machine' && <>
-        <CasinoLever spinning={spinning} disabled={disabled} onPick={spin} />
-        <CasinoPlaque text="Pyöräytä · 1 kulta" position={[0,-.51,.59]} width={1.42} disabled={disabled} onPick={spin} />
-      </>}
+      <group position={[-.1,1.3,0]}>
+        <CasinoLever spinning={spinning} disabled={disabled} onPick={station === 'machine' ? spin : undefined} />
+      </group>
     </CasinoStation>
-    <CasinoStation position={[1.19,0,-.36]} rotation={[0,-.21,0]} label="Ruletti"
+    <CasinoStation position={[1.3,0,-.36]} rotation={[0,-.17,0]}
       active={station === 'roulette'} onPick={() => select('roulette')}>
-      <RouletteTable><RouletteWheel number={number}/></RouletteTable>
+      <RouletteTable><RouletteWheel number={number} rolling={rolling} /></RouletteTable>
+      <MerchantActor source={art + 'roulette-dealer.webp'} position={[.3, 1.58, -1.17]} height={2.1} idle={false} />
       {station === 'roulette' && <>
-        <CasinoPlaque text="◆ Punainen · 1" tint="#893449" position={[-1.42,1.34,.88]} width={1.35} disabled={disabled} onPick={() => bet('red')} />
-        <CasinoPlaque text="◆ Musta · 1" tint="#342c41" position={[-.02,1.34,.88]} width={1.27} disabled={disabled} onPick={() => bet('black')} />
+        <CasinoPlaque text="◆ Punainen · 1" tint="#893449" position={[redX, .99, 1.07]} width={plaqueWidth} disabled={disabled} onPick={() => bet('red')} />
+        <CasinoPlaque text="◆ Musta · 1" tint="#342c41" position={[blackX, .99, 1.07]} width={plaqueWidth} disabled={disabled} onPick={() => bet('black')} />
       </>}
     </CasinoStation>
-    {station && <CasinoPlaque text="‹ Takaisin saliin"
-      position={station === 'roulette' ? [-.94, .63, 1.13] : [-3.37, .42, -.14]} width={1.42} onPick={() => select(null)}/>}
   </>
 }
 
 function Interior({ room, destination, casino, number, onReady, onSettled }: {
   room: SpatialRoom; destination: Tripod; casino?: CasinoGame; number?: number; onReady?: () => void; onSettled?: () => void
 }) {
+  const compact = useThree(state => state.size.width < 630)
+  const cameraShot = compact && casino ? compactCasinoShots[casino.station ?? 'hall'] : destination
   return <>
     <color attach="background" args={[palettes[room]]} />
-    <RoomBackdrop name={room === 'shop' ? 'merchant-interior' : 'hall-'+room} />
+    {room === 'slots' ? <CasinoShell art={art} /> : <RoomBackdrop name={room === 'shop' ? 'merchant-interior' : 'hall-'+room} />}
     <RoomFurniture room={room} art={art}/>
     {room === 'slots' && casino && <CasinoFloor game={casino} number={number} />}
-    <RoomCamera entry={room === 'shop' ? shopEntrance : entrance} destination={destination} onReady={onReady} onSettled={onSettled} />
+    <RoomCamera entry={room === 'shop' ? shopEntrance : entrance} destination={cameraShot} onReady={onReady} onSettled={onSettled} />
   </>
-}
-
-function CabinetFace() {
-  const [color, depth] = useTexture([art+'cabinet.webp', art+'cabinet-depth.webp'])
-  color.colorSpace = SRGBColorSpace
-  return <mesh><planeGeometry args={[3.9,5.3,64,80]}/><meshStandardMaterial transparent map={color} displacementMap={depth} displacementScale={.34} emissive="white" emissiveMap={color} emissiveIntensity={.6}/></mesh>
-}
-
-function CameraMotion() {
-  const aim = useRef({x:0,y:0})
-  const { invalidate } = useThree()
-  useEffect(() => {
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    const move = (e: PointerEvent) => { aim.current = { x: e.clientX / innerWidth * 2 - 1, y: 1 - e.clientY / innerHeight * 2 }; invalidate() }
-    window.addEventListener('pointermove', move, {passive:true})
-    return () => window.removeEventListener('pointermove', move)
-  }, [invalidate])
-  useFrame(({camera},dt) => {
-    const x = aim.current.x * .22, y = aim.current.y * .12
-    camera.position.x = MathUtils.damp(camera.position.x,x,5,dt)
-    camera.position.y = MathUtils.damp(camera.position.y,y,5,dt)
-    camera.lookAt(0,0,0)
-    if (Math.abs(camera.position.x-x) > .001 || Math.abs(camera.position.y-y) > .001) invalidate()
-  })
-  return null
 }
 
 export function RoomStage({ room, shot, casino, number, onReady, onFailure, onSettled }: {
   room: Room; shot?: string; casino?: CasinoGame; number?: number; onReady?: () => void; onFailure?: () => void; onSettled?: () => void
 }) {
-  const flat = room === 'battle' || room === 'cabinet'
+  const flat = room === 'battle'
   const roomShots: Record<string, Tripod> = flat ? {} : shots[room]
   const destination = (shot && roomShots[shot]) || Object.values(roomShots)[0] || entrance
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+  const camera = useMemo(() => ({
+    position: flat ? [0, 0, 6.6] as Tripod['eye'] : room === 'shop' ? shopEntrance.eye : entrance.eye,
+    fov: 42,
+  }), [flat, room])
   return <div className={'room-stage room-stage-'+room} aria-hidden="true">
-    <SceneBoundary onFailure={onFailure}><Canvas frameloop={!reduced && (room === 'shop' || room === 'slots') ? 'always' : 'demand'}
-      camera={{position: flat ? [0,0,6.6] : reduced ? destination.eye : (room === 'shop' ? shopEntrance : entrance).eye, fov:42}} dpr={[1, room === 'shop' ? 2 : 1.5]} fallback={null}>
+    <SceneBoundary onFailure={onFailure}><Canvas frameloop={!reduced && room === 'shop' ? 'always' : 'demand'}
+      camera={camera} dpr={[1, room === 'shop' ? 2 : 1.5]} fallback={null}>
       <ambientLight intensity={flat ? .8 : 1.3}/><directionalLight position={[2,4,5]} intensity={flat ? .48 : 2.4}/>
       {!flat && <pointLight position={[-2,2,-1]} color="#f0ae76" intensity={12} distance={6}/>}
       <Suspense fallback={null}>
-        {flat ? <Relief name={room === 'battle' ? 'raid-lobby' : 'cabinet'} contain={room === 'cabinet'}/>
+        {flat ? <Relief name="raid-lobby" />
           : <Interior room={room} destination={destination} casino={casino} number={number} onReady={onReady} onSettled={onSettled}/>}
       </Suspense>
-      {flat && <CameraMotion/>}
     </Canvas></SceneBoundary>
   </div>
 }

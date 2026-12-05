@@ -3,11 +3,11 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { useTexture } from '@react-three/drei'
 import { PlaneGeometry, SRGBColorSpace, type Mesh } from 'three'
 
-const height = 2.65
+const merchantPosition: [number, number, number] = [.72, 1.79, -1.32]
 const columns = 84
 const rows = 108
 
-function portraitGeometry(image: HTMLImageElement, depth: HTMLImageElement) {
+function portraitGeometry(image: HTMLImageElement, depth: HTMLImageElement, height: number) {
   const mesh = new PlaneGeometry(height * image.width / image.height, height, columns, rows)
   const samples = document.createElement('canvas')
   samples.width = columns + 1
@@ -26,7 +26,9 @@ function portraitGeometry(image: HTMLImageElement, depth: HTMLImageElement) {
   return mesh
 }
 
-export default function MerchantActor({ source }: { source: string }) {
+export default function MerchantActor({ source, position = merchantPosition, height = 2.65, idle = true }: {
+  source: string; position?: [number, number, number]; height?: number; idle?: boolean
+}) {
   const [texture, depth] = useTexture([source, source.replace('.webp', '-depth.webp')])
   const maxAnisotropy = useThree(state => state.gl.capabilities.getMaxAnisotropy())
   useEffect(() => {
@@ -34,13 +36,16 @@ export default function MerchantActor({ source }: { source: string }) {
     texture.anisotropy = Math.min(maxAnisotropy, 8)
     texture.needsUpdate = true
   }, [texture, maxAnisotropy])
-  const geometry = useMemo(() => portraitGeometry(texture.image as HTMLImageElement, depth.image as HTMLImageElement), [texture, depth])
+  const geometry = useMemo(
+    () => portraitGeometry(texture.image as HTMLImageElement, depth.image as HTMLImageElement, height),
+    [texture, depth, height],
+  )
   useEffect(() => () => geometry.dispose(), [geometry])
   const portrait = useRef<Mesh>(null)
   useFrame(({ clock }) => {
-    if (portrait.current) portrait.current.position.y = 1.79 + Math.sin(clock.elapsedTime * 1.4) * .009
+    if (idle && portrait.current) portrait.current.position.y = position[1] + Math.sin(clock.elapsedTime * 1.4) * .009
   })
-  return <mesh ref={portrait} position={[.72, 1.79, -1.32]} geometry={geometry}>
+  return <mesh ref={portrait} position={position} geometry={geometry}>
     <meshBasicMaterial map={texture} transparent alphaTest={.035} toneMapped={false} />
   </mesh>
 }

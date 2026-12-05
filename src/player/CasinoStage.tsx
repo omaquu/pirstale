@@ -1,9 +1,27 @@
 import { RoundedBox, useTexture } from '@react-three/drei'
-import { SRGBColorSpace } from 'three'
+import { SRGBColorSpace, type Texture } from 'three'
 import { Block, WalnutFloor } from './RoomFurniture'
 
+function CasinoColumn({ position, wood, grain, brass }: {
+  position: [number, number, number]; wood: Texture; grain: Texture; brass: Texture
+}) {
+  return <group position={position}>
+    <Block pos={[0, .17, 0]} size={[.76, .34, .76]} color="#947075" surface={wood} relief={grain} />
+    <mesh position={[0, 2.45, 0]}>
+      <cylinderGeometry args={[.265, .31, 4.24, 28]} />
+      <meshStandardMaterial color="#b6928e" map={wood} bumpMap={grain} bumpScale={.055} roughness={.63} />
+    </mesh>
+    {[.43, 4.43].map(y => <mesh key={y} position={[0, y, 0]}>
+      <cylinderGeometry args={[.34, .35, .15, 28]} />
+      <meshStandardMaterial color="#d5aa6b" map={brass} roughness={.36} metalness={.52} />
+    </mesh>)}
+    <Block pos={[0, 4.55, 0]} size={[.78, .24, .78]} color="#c7a375" surface={brass} metal />
+  </group>
+}
+
 export function CasinoShell({ art }: { art: string }) {
-  const brass = useTexture(art + 'vault-brass.webp')
+  const [wood, grain, brass] = useTexture([art + 'merchant-walnut.webp', art + 'merchant-walnut-height.webp', art + 'vault-brass.webp'])
+  wood.colorSpace = SRGBColorSpace
   brass.colorSpace = SRGBColorSpace
   return <>
     <fog attach="fog" args={['#211622', 12, 24]} />
@@ -11,6 +29,11 @@ export function CasinoShell({ art }: { art: string }) {
     <Block pos={[0, 2.7, -5.15]} size={[18, 5.4, .32]} color="#342336" />
     <Block pos={[-8.75, 2.7, .2]} size={[.38, 5.4, 11]} color="#291c30" />
     <Block pos={[8.75, 2.7, .2]} size={[.38, 5.4, 11]} color="#291c30" />
+    <Block pos={[0, 4.78, 0]} size={[18, .2, 12]} color="#655163" surface={wood} />
+    {[-1.7, 1.45].map(z => <Block key={z} pos={[0, 4.57, z]} size={[18, .22, .62]}
+      color="#93747c" surface={wood} relief={grain} />)}
+    {[-4.05, 4.05].map(x => [-1.7, 1.45].map(z =>
+      <CasinoColumn key={x + ':' + z} position={[x, 0, z]} wood={wood} grain={grain} brass={brass} />))}
     <Block pos={[0, 4.7, -4.92]} size={[18, .16, .15]} color="#b38155" surface={brass} metal />
     <Block pos={[0, .21, -4.92]} size={[18, .42, .15]} color="#593543" />
     {[-6, -3, 0, 3, 6].map(x => <group key={x} position={[x, 0, -4.92]}>
@@ -30,26 +53,23 @@ export function CasinoShell({ art }: { art: string }) {
   </>
 }
 
-export function SlotCabinet() {
+export function SlotCabinet({ art }: { art: string }) {
+  const [face, relief, wood, brass] = useTexture([art + 'cabinet.webp', art + 'cabinet-depth.webp',
+    art + 'merchant-walnut.webp', art + 'vault-brass.webp'])
+  face.colorSpace = SRGBColorSpace
+  wood.colorSpace = SRGBColorSpace
+  brass.colorSpace = SRGBColorSpace
   return <>
-    <RoundedBox args={[1.58, .21, 1.08]} radius={.08} position={[0, .13, 0]}>
-      <meshStandardMaterial color="#6e4652" roughness={.5} />
+    <RoundedBox args={[1.49, .19, .98]} radius={.08} position={[0, .13, -.04]}>
+      <meshStandardMaterial color="#9d713e" map={brass} roughness={.44} metalness={.35} />
     </RoundedBox>
-    <RoundedBox args={[1.37, 2.1, .77]} radius={.14} position={[0, 1.23, -.05]}>
-      <meshStandardMaterial color="#432b58" roughness={.47} />
+    <RoundedBox args={[1.34, 1.98, .83]} radius={.14} position={[0, 1.15, -.03]}>
+      <meshStandardMaterial color="#79658d" map={wood} roughness={.57} />
     </RoundedBox>
-    <RoundedBox args={[1.19, 1.92, .16]} radius={.12} position={[0, 1.27, .33]}>
-      <meshStandardMaterial color="#8f603b" roughness={.35} metalness={.66} emissive="#f2a640" emissiveIntensity={.06} />
-    </RoundedBox>
-    <Block pos={[0, 1.26, .426]} size={[1.04, .63, .055]} color="#251b31" />
-    <RoundedBox args={[.96, .24, .12]} radius={.07} position={[0, 1.98, .433]}>
-      <meshStandardMaterial color="#a34e79" emissive="#b42c79" emissiveIntensity={.25} roughness={.58} />
-    </RoundedBox>
-    <Block pos={[0, .79, .485]} size={[1.17, .15, .29]} color="#663b65" />
-    <Block pos={[0, .5, .435]} size={[.49, .105, .078]} color="#2a182f" />
-    {[-.54, .54].map(x => <mesh key={x} position={[x, 1.36, .44]}>
-      <boxGeometry args={[.034, 1.19, .035]} />
-      <meshBasicMaterial color="#a66f43" />
-    </mesh>)}
+    <mesh position={[0, 1.27, .49]}>
+      <planeGeometry args={[1.52, 2.28, 54, 80]} />
+      <meshStandardMaterial map={face} displacementMap={relief} displacementScale={.07} displacementBias={-.028}
+        emissive="white" emissiveMap={face} emissiveIntensity={.4} roughness={.48} transparent alphaTest={.08} />
+    </mesh>
   </>
 }

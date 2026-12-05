@@ -3,9 +3,11 @@ import { useEffect, useState } from 'react'
 import { assembleCard, type PracticeTable, type RaidRound } from '../cards/card'
 import { allConsumables, itemTier, rarity } from '../cards/equipment.mjs'
 import { heroPacks } from '../cards/heroPacks.mjs'
+import { boosterPacks, equipmentPack } from './trading.mjs'
 import { stockBackground } from '../cards/stock'
 import { MiniHeroCard } from '../viewer/HeroCard'
 import { EquipmentCardFace } from '../viewer/EquipmentCardFace'
+import BattleBackdrop from './BattleBackdrop'
 import type { CSSProperties } from 'react'
 import type { Save } from '../viewer/playerProfile'
 
@@ -43,6 +45,7 @@ export function Arena({ round, nextBoss, connected, extension }: {
       </div>
     </div>
     {!extension && <div className="arena-viewport">
+      <BattleBackdrop />
       <span hidden={present} className="arena-sigil" aria-hidden="true">✧</span>
       {present && <iframe className="player-board" src={`${base}overlay?obs=1&arena=1`} title="Pirstalen 3D-taisteluareena" />}
     </div>}
@@ -62,8 +65,9 @@ export function PlayerInventory({ table, save, section, onSection, openWorkshop 
   const countGear = (id: string) => (table?.browserCardsImported ? 0 : save.copies[id] ?? 0) + (table?.gearStock?.[id] ?? 0)
   const gear = allConsumables.filter((item) => countGear(item.id) > 0)
   const sealed = [
-    ...heroPacks.map(({ id, name }) => ({ id, name, count: table?.heroPackInventory?.[id] ?? 0 })),
-    { id: 'equipment', name: 'Varustepakka', count: table?.packs ?? 0 },
+    ...[...heroPacks, ...boosterPacks].map(({ id, name }) => ({
+      id, name, count: (id === equipmentPack.id ? table?.packs : table?.heroPackInventory?.[id]) ?? 0,
+    })),
   ].filter(({ count }) => count > 0)
   const genericPacks = table?.characterPacks ?? 0
 

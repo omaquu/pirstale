@@ -134,7 +134,12 @@
   color: #f3e7df;
   background: #100d18;
 }
-.lobby-backdrop { position: absolute; z-index: -1; inset: 0; pointer-events: none; overflow: hidden; background: linear-gradient(180deg, #130e1a31, #110d19c2 55%, #100d18 93%), var(--lobby-art) center top / max(100%, 1200px) auto no-repeat, radial-gradient(ellipse at 38% 5%, #43234e, #100d1a 72%); }
+.lobby-backdrop { position: absolute; z-index: -1; inset: 0; pointer-events: none; overflow: hidden; background: radial-gradient(ellipse at 38% 5%, #43234e, #100d1a 72%); }
+.battle-backdrop { position: absolute; inset: 0; overflow: hidden; pointer-events: none; background-repeat: no-repeat; }
+.battle-backdrop canvas { display: block; position: absolute; }
+.battle-backdrop::after { content: ''; position: absolute; inset: 0; background: var(--battle-backdrop-tint); }
+.lobby-backdrop .battle-backdrop { --battle-backdrop-tint: linear-gradient(180deg,#130e1a31,#110d19c2 55%,#100d18 93%); background-position: center top; background-size: max(100%, 1200px) auto; }
+.lobby-backdrop .battle-backdrop canvas { top: 0; left: 50%; width: max(100%, 1200px); height: auto; transform: translateX(-50%); }
 .lobby-backdrop::after { content: ''; position: absolute; inset: -18% -5%; opacity: .43; background-image: radial-gradient(circle, #f8b279 0 1px, transparent 2px), radial-gradient(circle, #eac1ff 0 1px, transparent 2px); background-size: 173px 199px, 287px 259px; background-position: 12px 58px, 34px 143px; mask-image: linear-gradient(#000 10%, transparent 76%); }
 .player-header, .player-tabs, .player-battle-layout, .player-feedback, .lobby-room, .lobby-retry { position: relative; max-width: 1500px; margin-inline: auto; }
 .player-header { justify-content: space-between; min-height: 66px; padding: 4px 8px 12px; border-bottom: 1px solid #aa806b60; }
@@ -172,7 +177,10 @@
 .raid-countdown { display: grid; justify-items: end; border-left: 1px solid #685066; padding-left: 16px; text-align: right; }
 .raid-countdown span, .raid-countdown small { color: #e2c3d6; font-size: .76rem; }
 .raid-countdown strong { color: #ffd28e; font: 700 clamp(1.8rem, 3.5vw, 2.8rem)/1.07 ui-monospace, monospace; font-variant-numeric: tabular-nums; letter-spacing: .06em; text-shadow: 0 0 18px #dd7d5477; }
-.arena-viewport { background: linear-gradient(180deg,#21122788,#160d1de0), var(--lobby-art) center 45% / cover, #160e21; position: relative; border-block: 1px solid #6f5167; }
+.arena-viewport { background: #160e21; position: relative; border-block: 1px solid #6f5167; }
+.arena-viewport .battle-backdrop { --battle-backdrop-tint: linear-gradient(180deg,#21122755,#160d1d99); background-position: center 45%; background-size: cover; }
+.arena-viewport .battle-backdrop canvas { inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 45%; }
+.arena-viewport > :is(.player-board,.arena-sigil) { position: relative; }
 .arena-viewport > .player-board { display: block; border: 0; border-radius: 0; height: auto; aspect-ratio: 16/10; min-height: 265px; width: 100%; background: transparent; }
 .arena-footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 5px 12px; padding: 9px 13px; font-size: .8rem; color: #c9aac9; }
 .workshop[data-embedded] { position: static; inset: auto; width: 100%; min-width: 0; max-height: min(1050px, max(640px, 90dvh)); border-color: #95705d; background: linear-gradient(165deg, #2c1e39, #16101f 65%); border-radius: 5px; }
@@ -180,7 +188,9 @@
 .workshop[data-embedded] .workshop-header h2 { font: 700 1.23rem Georgia, serif; color: #ffe0ac; }
 .workshop[data-embedded] .workshop-scroll { display: block; padding: 10px; }
 .workshop[data-embedded] .hero-column { position: static; }
-.workshop[data-embedded] .hero-showcase .card-stage { width: min(100%, 215px); }
+.workshop[data-embedded] .hero-showcase .card-stage { width: min(100%, 241px); }
+.workshop[data-embedded] .active-card-carousel { grid-template-columns:26px minmax(0,1fr) 26px; gap:4px; }
+.workshop[data-embedded] .active-card-carousel .carousel-arrow { min-width:26px; }
 .workshop[data-embedded] .workshop-header-right { display: none; }
 .workshop[data-embedded] .inventory { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .lobby-room { padding-bottom: 22px; }

@@ -1,4 +1,4 @@
-import { activeHeroPacks } from '../cards/heroPacks.mjs'
+import { activeHeroPacks, findHeroPack } from '../cards/heroPacks.mjs'
 
 export const dayMs = 86_400_000
 export const listingTerms = [
@@ -7,20 +7,32 @@ export const listingTerms = [
 export const marketDiscounts = [20, 50]
 export const marketTaxPercent = 10
 export const equipmentPack = { id: 'equipment', name: 'Varustepakka', theme: 'Kolme varustetta', color: '#e8b960' }
+export const weaponPack = { id: 'weapons', name: 'Asekorttipakka', theme: 'Kolme asetta', color: '#ec9d72' }
+export const classicPack = { id: 'classic', name: 'Classic-pakka', theme: 'Neljä satunnaista korttia', color: '#a892ec' }
+export const boosterPacks = [equipmentPack, weaponPack, classicPack]
+export const findShopPack = (id) => boosterPacks.find((pack) => pack.id === id) ?? findHeroPack(id)
+export const packContents = (id) => ({
+  equipment: '3 varustekorttia',
+  weapons: '3 asekorttia',
+  classic: '4 korttia · hahmo, ase tai varuste',
+})[id] ?? '1 hahmo + 2 varustetta'
 export const listingPrice = (listing) => Math.max(1, Math.round(listing.priceCents * (100 - (listing.discount ?? 0)) / 100))
 
 export function shopStock(now, purchases) {
   const day = Math.floor(now / dayMs)
-  const start = day % Math.max(1, activeHeroPacks.length)
-  const heroOffers = [...activeHeroPacks.slice(start), ...activeHeroPacks.slice(0, start)].slice(0, 3)
+  const heroOffer = activeHeroPacks[day % activeHeroPacks.length]
+  const dailyOffers = [
+    { id: equipmentPack.id, priceCents: 200, limit: 2 },
+    { id: weaponPack.id, priceCents: 350, limit: 2 },
+    { id: classicPack.id, priceCents: 400, limit: 2 },
+    ...(heroOffer ? [{ id: heroOffer.id, priceCents: 500, limit: 1 }] : []),
+  ]
   return {
     day,
     resetsAt: (day + 1) * dayMs,
-    offers: [...heroOffers, equipmentPack].map((pack) => {
-      const equipment = pack.id === equipmentPack.id
-      return { id: pack.id, priceCents: 500,
-        left: Math.max(0, (equipment ? 2 : 1) - (purchases?.day === day ? purchases.counts?.[pack.id] ?? 0 : 0)) }
-    }),
+    offers: dailyOffers.map(({ id, priceCents, limit }) => ({
+      id, priceCents, left: Math.max(0, limit - (purchases?.day === day ? purchases.counts?.[id] ?? 0 : 0)),
+    })),
   }
 }
 

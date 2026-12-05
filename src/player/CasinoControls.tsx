@@ -3,10 +3,10 @@ import { useCursor } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import { CanvasTexture, SRGBColorSpace, type Mesh, type MeshBasicMaterial } from 'three'
 import { slotSymbols, type SlotSymbol } from './slotMachine.mjs'
+import type { RouletteWager } from './roulette.mjs'
 
 type Point = [number, number, number]
 export type Station = 'machine' | 'roulette'
-export type Bet = 'red' | 'black'
 export type CasinoGame = {
   station: Station | null
   select: (station: Station | null) => void
@@ -15,51 +15,9 @@ export type CasinoGame = {
   rolling: boolean
   disabled: boolean
   spin: () => void
-  bet: (color: Bet) => void
-}
-
-function plaqueTexture(text: string, tint: string) {
-  const canvas = document.createElement('canvas')
-  canvas.width = 512
-  canvas.height = 144
-  const context = canvas.getContext('2d')!
-  const gradient = context.createLinearGradient(0, 0, 0, 144)
-  gradient.addColorStop(0, tint)
-  gradient.addColorStop(1, '#171120')
-  context.beginPath()
-  context.roundRect(4, 4, 504, 136, 25)
-  context.fillStyle = gradient
-  context.fill()
-  context.strokeStyle = '#d7ad72'
-  context.lineWidth = 6
-  context.stroke()
-  context.textAlign = 'center'
-  context.textBaseline = 'middle'
-  context.fillStyle = '#ffedca'
-  context.font = 'bold 47px Georgia, serif'
-  context.fillText(text, 256, 74, 466)
-  const texture = new CanvasTexture(canvas)
-  texture.colorSpace = SRGBColorSpace
-  texture.anisotropy = 4
-  return texture
-}
-
-export function CasinoPlaque({ text, position, width, tint = '#573749', disabled = false, onPick }: {
-  text: string; position: Point; width: number; tint?: string; disabled?: boolean; onPick: () => void
-}) {
-  const [hovered, setHovered] = useState(false)
-  const texture = useMemo(() => plaqueTexture(text, tint), [text, tint])
-  useCursor(hovered && !disabled)
-  useEffect(() => () => texture.dispose(), [texture])
-
-  return <mesh position={position} scale={hovered && !disabled ? 1.07 : 1}
-    onPointerOver={event => { event.stopPropagation(); setHovered(true) }}
-    onPointerOut={() => setHovered(false)}
-    onClick={event => { event.stopPropagation(); if (!disabled) onPick() }}>
-    <planeGeometry args={[width, width * .28125]} />
-    <meshBasicMaterial map={texture} transparent alphaTest={.06} toneMapped={false}
-      color={disabled ? '#9a939e' : hovered ? '#fff1c0' : '#ffffff'} />
-  </mesh>
+  wagers: RouletteWager[]
+  placeRouletteBet?: (id: string) => void
+  spinRoulette?: () => void
 }
 
 export function CasinoStation({ position, rotation, active, onPick, children }: {
@@ -112,7 +70,7 @@ export function CabinetReels({ symbols, spinning }: Pick<CasinoGame, 'symbols' |
       material.map = textures[slot] ?? textures[0]
     })
   })
-  return <group position={[0, 1.265, .479]}>
+  return <group position={[0, 1.35, .575]}>
     {symbols.map((symbol, index) => <mesh key={index} position={[(index - 1) * .324, 0, 0]}>
       <planeGeometry args={[.31, .46]} />
       <meshBasicMaterial ref={material => { materials.current[index] = material }} map={textures[keys.indexOf(symbol)]}

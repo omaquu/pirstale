@@ -1,17 +1,19 @@
 import { MiniHeroCard } from '../viewer/HeroCard'
 import { EquipmentCardFace } from '../viewer/EquipmentCardFace'
-import { allConsumables, itemTier } from '../cards/equipment.mjs'
-import { merchantValue } from './trading.mjs'
+import { allConsumables, itemTier, rarity } from '../cards/equipment.mjs'
 import { useEffect, useState, type CSSProperties } from 'react'
-import { findHeroPack, heroPacks } from '../cards/heroPacks.mjs'
+import { heroPacks } from '../cards/heroPacks.mjs'
 import { assembleCard, type PracticeTable } from '../cards/card'
-import { equipmentPack, listingTerms, marketDiscounts, marketTaxPercent } from './trading.mjs'
+import { boosterPacks, equipmentPack, findShopPack, listingTerms, marketDiscounts, marketTaxPercent, merchantValue, packContents } from './trading.mjs'
 import { tiers } from '../cards/heroes.mjs'
+import { stockBackground } from '../cards/stock'
+import type { RouletteWager } from './roulette.mjs'
 
 export type MarketAction = {
   kind: 'shop' | 'spin' | 'list' | 'buy' | 'cancel' | 'discount' | 'sell' | 'resale' | 'roulette'
   number?: number
   color?: string
+  wagers?: RouletteWager[]
   itemId?: string
   listingId?: string
   packId?: string
@@ -30,8 +32,7 @@ type Trade = (action: MarketAction) => Promise<void>
 const goldFormat = new Intl.NumberFormat('fi-FI', { maximumFractionDigits: 2 })
 const art = `${import.meta.env.BASE_URL}cards/market/`
 export const gold = (value: number) => `${goldFormat.format(value)} kultaa`
-const getPack = (id: string) => id === equipmentPack.id ? equipmentPack : findHeroPack(id)
-export const packName = (id?: string) => id ? getPack(id)?.name : undefined
+export const packName = (id?: string) => id ? findShopPack(id)?.name : undefined
 
 function PackArt({ id }: { id: string }) {
   return <img className="market-foil-pack" alt="" src={`${art}${id}.webp`} />
@@ -48,7 +49,7 @@ export function MerchantShop({ stock, balance, blocked, trade, inventory, packs 
     {stock && <p className="shelf-reset">Valikoima vaihtuu <strong role="timer">{countdown}</strong></p>}
     <div className="merchant-shelf">
       {stock?.offers.map((offer) => {
-        const pack = getPack(offer.id)
+        const pack = findShopPack(offer.id)
         if (!pack) return null
         return <article key={offer.id} className="shelf-offer" onPointerMove={(e) => {
           const box = e.currentTarget.getBoundingClientRect()
@@ -56,7 +57,7 @@ export function MerchantShop({ stock, balance, blocked, trade, inventory, packs 
           e.currentTarget.style.setProperty('--pitch', (.5-(e.clientY-box.top)/box.height)*12+'deg')
         }} onPointerLeave={e => { e.currentTarget.style.removeProperty('--tilt'); e.currentTarget.style.removeProperty('--pitch') }}>
           <PackArt id={offer.id} />
-          <h3>{pack.name}</h3><small>{offer.id === equipmentPack.id ? '3 varustekorttia' : '1 hahmo + 2 varustetta'}</small><span>{offer.left} jäljellä · Omistat {offer.id === equipmentPack.id ? packs : inventory[offer.id] ?? 0}</span>
+          <h3>{pack.name}</h3><small>{packContents(offer.id)}</small><span>{offer.left} jäljellä · Omistat {offer.id === equipmentPack.id ? packs : inventory[offer.id] ?? 0}</span>
           <button type="button" className="player-button" disabled={blocked || !offer.left || balance * 100 < offer.priceCents} onClick={() => void trade({ kind: 'shop', packId: offer.id })}>
             {offer.left > 0 ? `Osta · ${gold(offer.priceCents / 100)}` : 'Loppuunmyyty'}
           </button>
@@ -66,21 +67,23 @@ export function MerchantShop({ stock, balance, blocked, trade, inventory, packs 
   </section>
 }
 
-export function MerchantExchange({ mode, cards, heroes, gearStock, active, blocked, trade, balance }: {
-  mode: 'buy' | 'sell'; cards: MerchantCard[]; heroes: PracticeTable['heroes']; gearStock: Record<string,number>; active?: string; blocked: boolean; trade: Trade; balance: number
+export function MerchantExchange({ mode, cards, heroes, gearStock, blocked, trade, balance }: {
+  mode: 'buy' | 'sell'; cards: MerchantCard[]; heroes: PracticeTable['heroes']; gearStock: Record<string,number>; blocked: boolean; trade: Trade; balance: number
 }) {
   const offers = mode === 'buy' ? cards.map(card => ({...card, heroId: card.draft?.hero?.id})) : [
-    ...(heroes ?? []).filter(row => !['starter','lilith',active].includes(row.hero.id) && !row.condition.repairingRounds)
+    ...(heroes ?? [])
       .map(row => ({...row, id:row.hero.id, heroId:row.hero.id, packId:'card', priceCents:merchantValue(row.hero.tier)})),
     ...allConsumables.filter(item => gearStock[item.id] > 0).map(item => ({id:item.id, packId:item.id, heroId:undefined,
       draft:undefined, condition:undefined, priceCents:merchantValue(itemTier(item.id).tier)}))]
   return <section className="merchant-exchange"><h3>{mode === 'buy' ? 'Vaihtokortit' : 'Myy Mirellalle'}</h3>
-    {!offers.length && <p>{mode === 'buy' ? 'Kauppiaalle ei ole vielä myyty kortteja.' : 'Ei myytäviä varakortteja.'}</p>}
+    {!offers.length && <p>{mode === 'buy' ? 'Kauppiaalle ei ole vielä myyty kortteja.' : 'Ei myytäviä kortteja.'}</p>}
     <div className="exchange-grid">{offers.map(offer => {
       const item = allConsumables.find(entry => entry.id === offer.packId)
+      const finish = item ? itemTier(item.id) : undefined
+      const grade = item ? rarity(item.id) : 'regular'
       return <article key={offer.id}>{offer.draft ? <MiniHeroCard card={assembleCard(offer.draft,offer.condition)} active={false} disabled/>
-        : item && <div className="collectible item-card" style={{'--element':itemTier(item.id).color} as CSSProperties}><EquipmentCardFace item={item}/></div>}
-        {mode === 'sell' && <small>Jälleenmyynti {gold(Math.ceil(offer.priceCents*1.5)/100)}</small>}
+        : item && finish && <div className="collectible item-card" data-grade={grade} data-tier={finish.tier}
+          style={{'--element':finish.color, '--stock':stockBackground(grade, 0, finish.tier)} as CSSProperties}><EquipmentCardFace item={item}/></div>}
         <button className="coin-action" disabled={blocked || (mode === 'buy' && balance*100 < offer.priceCents)} onClick={() => void trade(mode === 'buy'
           ? {kind:'resale', listingId:offer.id, expectedPriceCents:offer.priceCents}
           : {kind:'sell', heroId:offer.heroId, itemId:item?.id})}>{mode === 'buy' ? 'Osta' : 'Myy'} · {gold(offer.priceCents/100)}</button>
@@ -89,7 +92,7 @@ export function MerchantExchange({ mode, cards, heroes, gearStock, active, block
 }
 
 export function AuctionHouse({ listings, heroes, inventory, packs, active, balance, blocked, trade, onView }: {
-  listings: Listing[]; heroes: PracticeTable['heroes']; inventory: Record<string, number>; packs: number; active?: string; balance: number; blocked: boolean; trade: Trade; onView: (view: 'browse' | 'sell' | 'own' | 'inspect') => void
+  listings: Listing[]; heroes: PracticeTable['heroes']; inventory: Record<string, number>; packs: number; active?: string | null; balance: number; blocked: boolean; trade: Trade; onView: (view: 'browse' | 'sell' | 'own' | 'inspect') => void
 }) {
   const [view, setView] = useState<'browse' | 'sell' | 'own'>('browse')
   const [filter,setFilter] = useState('all')
@@ -99,7 +102,7 @@ export function AuctionHouse({ listings, heroes, inventory, packs, active, balan
   const [durationDays, setDuration] = useState(7)
   const term = listingTerms.find((item) => item.days === durationDays) ?? listingTerms[0]
   const priceCents = Math.round(Number(price.replace(',', '.')) * 100)
-  const choices = [equipmentPack, ...heroPacks].filter((pack) => (pack.id === equipmentPack.id ? packs : inventory[pack.id] ?? 0) > 0)
+  const choices = [...boosterPacks, ...heroPacks].filter((pack) => (pack.id === equipmentPack.id ? packs : inventory[pack.id] ?? 0) > 0)
   const cards = (heroes ?? []).filter(({ hero, condition }) => !['starter', 'lilith', active].includes(hero.id) && !condition?.repairingRounds)
   const visible = listings.filter((listing) => (view === 'own' ? listing.own : !listing.own) && (filter === 'all' || (filter === 'card' ? !!listing.card : !listing.card)))
   const selected = visible.find(item => item.id === selection) ?? visible[0]
@@ -154,4 +157,3 @@ export function AuctionHouse({ listings, heroes, inventory, packs, active, balan
     </ul></div> : <p>{view === 'own' ? 'Sinulla ei ole ilmoituksia.' : 'Myynnissä ei ole tuotteita juuri nyt.'}</p>}
   </section>
 }
-

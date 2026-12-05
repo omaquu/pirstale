@@ -3,7 +3,7 @@ import { collection, readDraft, starterCollection, starterDraft, starterWeapons,
 
 const storageKey = (profile = playerSession()?.profileId) => 'card-raid.workshop.v3' + (profile?.[14] === '5' ? '.' + profile : '')
 export const favoriteLimit = 5
-export type Save = { draft: Draft; copies: Record<string, number>; profile: string; favorites?: string[]; pendingHero?: string; pendingHeroPack?: string; pendingPack?: string; generation?: number }
+export type Save = { draft: Draft; copies: Record<string, number>; profile: string; favorites?: string[]; pendingHero?: string; pendingHeroPack?: string; pendingPack?: string; pendingPackId?: string; generation?: number }
 
 export function persist(save: Save) {
   try {

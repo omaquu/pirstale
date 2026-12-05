@@ -38,7 +38,13 @@ export function cardWearLevels(condition: {
   return { scratchWear, curlWear, isBroken }
 }
 
-function seededRng(seed: number) {
+export function cardWearSeed(id: string) {
+  let hash = 2166136261
+  for (let i = 0; i < id.length; i++) hash = Math.imul(hash ^ id.charCodeAt(i), 16777619)
+  return (hash >>> 0) % 65521
+}
+
+export function seededWearRandom(seed: number) {
   let s = Math.floor(Math.abs(seed) * 9973 + 17) >>> 0
   return () => {
     s = (s + 0x6d2b79f5) >>> 0
@@ -49,7 +55,7 @@ function seededRng(seed: number) {
 }
 
 // Character portrait exclusion box on 512x720 card face (unions imageWindow + portraitWindow)
-const PORTRAIT_EXCLUSION = { x: 20, y: 68, width: 472, height: 356 }
+const PORTRAIT_EXCLUSION = { x: 20, y: 68, width: 472, height: 360 }
 
 /**
  * Generates deterministic normalized percentage polygon vertices [x%, y%]
@@ -59,7 +65,7 @@ const PORTRAIT_EXCLUSION = { x: 20, y: 68, width: 472, height: 356 }
 export function raggedCardPolygon(wear: number, seed = 1): [number, number][] | null {
   if (wear <= 0.04) return null
   const w = Math.max(0, Math.min(1, wear))
-  const rand = seededRng(seed * 29.3 + 7)
+  const rand = seededWearRandom(seed * 29.3 + 7)
   const pts: [number, number][] = []
 
   // Crisp rounded trading-card corners matching 25px on 512x720 (~4.88% x 3.47%)
@@ -172,7 +178,7 @@ export function paintRaggedEdgeRim(ctx: CanvasRenderingContext2D, wear: number, 
   const pts = raggedCardPolygon(wear, seed)
   if (!pts || pts.length < 3) return
   const w = Math.max(0, Math.min(1, wear))
-  const rand = seededRng(seed * 41.9 + 11)
+  const rand = seededWearRandom(seed * 41.9 + 11)
 
   ctx.save()
   ctx.beginPath()
@@ -238,12 +244,13 @@ export function paintWearOverlay(
   clear = true,
   lightAngle = 0.35,
   maskPortrait = true,
+  deep = false,
 ) {
   if (clear) ctx.clearRect(0, 0, 512, 720)
   // Mint / intact cards stay completely spotless — zero scratches!
   if (wear <= 0.04) return
   const w = Math.max(0, Math.min(1, wear))
-  const rand = seededRng(seed * 19.7 + 3)
+  const rand = seededWearRandom(seed * 19.7 + 3)
 
   ctx.save()
   ctx.beginPath()
@@ -287,7 +294,7 @@ export function paintWearOverlay(
     ctx.stroke()
 
     // Specular light-catching micro-glint along the scratch ridge (clearly readable on tabletop & Korttipaja!)
-    const glintAlpha = Math.min(0.95, baseVis * (0.38 + spec * 0.78))
+    const glintAlpha = Math.min(0.95, baseVis * ((deep ? 0.60 : 0.38) + spec * 0.78))
     const grad = ctx.createLinearGradient(x0, y0, x0 + dx, y0 + dy)
     grad.addColorStop(0, `rgba(255, 250, 238, ${(glintAlpha * 0.32).toFixed(3)})`)
     grad.addColorStop(0.5, `rgba(255, 253, 246, ${glintAlpha.toFixed(3)})`)
@@ -325,10 +332,16 @@ export function paintWearOverlay(
   for (let i = 0; i < scratchCount; i++) {
     const [sx, sy] = pickFramePoint()
     const theta = rand() * Math.PI
-    const len = 16 + rand() * (22 + w * 18)
-    const width = 1.15 + rand() * 0.72
+    const len = (deep ? 28 : 16) + rand() * (22 + w * (deep ? 30 : 18))
+    const width = (deep ? 2.25 : 1.15) + rand() * (deep ? 1.3 : 0.72)
     const vis = 0.56 + w * 0.40
     microScratch(sx, sy, theta, len, width, vis)
+  }
+
+  if (deep) {
+    // A longer gouge on each torn half remains readable on inventory-size cards.
+    microScratch(72 + rand() * 55, 489 + rand() * 100, -.55 - rand() * .33, 82 + rand() * 31, 3.2, 1)
+    microScratch(333 + rand() * 80, 591 + rand() * 63, -.82 - rand() * .72, 76 + rand() * 29, 2.9, 1)
   }
 
   // Small corner stress hairlines near worn corners only (never crossing the portrait!)

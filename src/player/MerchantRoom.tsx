@@ -23,9 +23,9 @@ function Shopkeeper({ mode }: { mode: 'buy' | 'sell' }) {
   </aside>
 }
 
-export default function MerchantRoom({ stock, cards, gearStock, balance, blocked, trade, inventory, packs, heroes, active }: {
+export default function MerchantRoom({ stock, cards, gearStock, balance, blocked, trade, inventory, packs, heroes }: {
   stock?: ShopStock; cards: MerchantCard[]; gearStock: Record<string,number>; balance: number; blocked: boolean; trade: (action: MarketAction) => Promise<void>;
-  inventory: Record<string, number>; packs: number; heroes: PracticeTable['heroes']; active?: string;
+  inventory: Record<string, number>; packs: number; heroes: PracticeTable['heroes'];
 }) {
   const [mode, setMode] = useState<'buy' | 'sell'>('buy')
   return <section className="merchant-room" style={{ '--merchant-room-art': `url('${art}merchant-interior.webp')` } as CSSProperties} aria-label="Sirpaleiden puoti">
@@ -37,7 +37,7 @@ export default function MerchantRoom({ stock, cards, gearStock, balance, blocked
       </nav>
       <div className="merchant-book-content" key={mode}>
         {mode === 'buy' && <MerchantShop stock={stock} balance={balance} blocked={blocked} trade={trade} inventory={inventory} packs={packs} />}
-        <MerchantExchange mode={mode} cards={cards} gearStock={gearStock} heroes={heroes} active={active} balance={balance} blocked={blocked} trade={trade} />
+        <MerchantExchange mode={mode} cards={cards} gearStock={gearStock} heroes={heroes} balance={balance} blocked={blocked} trade={trade} />
       </div>
     </div>
     <Shopkeeper mode={mode} />

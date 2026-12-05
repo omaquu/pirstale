@@ -33,7 +33,7 @@ import { PackOpeningModal, type PackModalData } from './PackOpeningModal'
 import { stockBackground } from '../cards/stock'
 import { favoriteLimit, loadCollection, persist } from './playerProfile'
 import { EquipmentCardFace } from './EquipmentCardFace'
-import { equipmentPack } from '../player/trading.mjs'
+import { boosterPacks, classicPack, equipmentPack } from '../player/trading.mjs'
 import { isTwitchExtension, subscribeTwitchAuth } from '../cards/twitch'
 import './workshop.css'
 
@@ -219,6 +219,7 @@ export default function Workshop({ embedded = false, onSave }: { embedded?: bool
   const [fusion, setFusion] = useState(0)
   const [flight, setFlight] = useState<{ item: Item; style: CSSProperties } | null>(null)
   const [hoveredItem, setHoveredItem] = useState<Item | null>(null)
+  const [collectionTab, setCollectionTab] = useState<'heroes' | 'gear' | 'weapons'>('heroes')
   const [autoSend, setAutoSend] = useState(false)
   const [autoSentCount, setAutoSentCount] = useState(0)
   const autoLastRoundId = useRef('')
@@ -229,7 +230,8 @@ export default function Workshop({ embedded = false, onSave }: { embedded?: bool
   const [characterPacks, setCharacterPacks] = useState(0)
   const [packInventory, setPackInventory] = useState<Record<string, number>>({})
   const [slideDirection, setSlideDirection] = useState(1)
-  const [selectedPackId, setSelectedPackId] = useState(save.pendingHeroPack ?? equipmentPack.id)
+  const [selectedPackId, setSelectedPackId] = useState(save.pendingHeroPack ?? save.pendingPackId ?? equipmentPack.id)
+  const [missingHero, setMissingHero] = useState(false)
   const [ownSlotId, setOwnSlotId] = useState<string | null>(null)
 
   function updatePacks(state: PracticeTable) {
@@ -269,7 +271,7 @@ export default function Workshop({ embedded = false, onSave }: { embedded?: bool
   const tierMaxUses = maxUsesForTier(heroInfo.tier)
   const inRepairShop = card.condition.repairingRounds > 0
   const spentDurability = card.condition.infinite ? 0 : card.condition.spent
-  const retired = Boolean(!card.condition.infinite && card.condition.uses === 0)
+  const retired = missingHero || Boolean(!card.condition.infinite && card.condition.uses === 0)
   const fallen = card.condition.hp === 0
   const autoCap = card.condition.infinite ? AUTO_MAX_ROUNDS : Math.min(AUTO_MAX_ROUNDS, card.condition.uses)
   const autoRemaining = Math.max(0, autoCap - autoSentCount)
@@ -380,19 +382,12 @@ export default function Workshop({ embedded = false, onSave }: { embedded?: bool
     workshopFetch(`?profile=${profile}`, { signal: controller.signal })
       .then((response) => response.json())
       .then((state: PracticeTable) => {
-        if (!controller.signal.aborted && state.ownCondition) {
+        if (!controller.signal.aborted) {
           setPacks(state.packs)
           if (state.gold !== undefined) setGold(state.gold)
           if (state.heroes) setHeroes(state.heroes)
           updatePacks(state)
-          if (
-            state.active &&
-            (state.active !== (draft.hero?.id ?? 'starter') || state.ownCondition.generation !== (save.generation ?? 1)) &&
-            state.ownDraft
-          ) {
-            setSave((current) => ({ ...current, draft: state.ownDraft!, generation: state.ownCondition!.generation }))
-            setCondition(state.ownCondition)
-          } else restoreCondition(state.ownCondition)
+          syncOwnedHero(state)
         }
       })
       .catch(() => {})
@@ -433,11 +428,26 @@ export default function Workshop({ embedded = false, onSave }: { embedded?: bool
   async function syncProfile() {
     const response = await workshopFetch('?profile=' + profile, { cache: 'no-store' })
     const state: PracticeTable = await response.json()
-    if (state.ownCondition) restoreCondition(state.ownCondition)
+    syncOwnedHero(state)
     if (state.heroes) setHeroes(state.heroes)
     updatePacks(state)
     if (state.gold !== undefined) setGold(state.gold)
     setPacks(state.packs)
+  }
+
+  function syncOwnedHero(state: PracticeTable) {
+    if (state.active === null) {
+      setMissingHero(true)
+      setCondition(undefined)
+      return
+    }
+    const { ownDraft, ownCondition } = state
+    if (!ownDraft || !ownCondition) return
+    setMissingHero(false)
+    setCondition(ownCondition)
+    setSave((current) => state.active === (current.draft.hero?.id ?? 'starter') && ownCondition.generation === (current.generation ?? 1)
+      ? current
+      : { ...current, draft: ownDraft, generation: ownCondition.generation })
   }
 
   useEffect(() => {
@@ -498,17 +508,18 @@ export default function Workshop({ embedded = false, onSave }: { embedded?: bool
   }
 
   async function openHeroPack(packId: string): Promise<PackModalData | null> {
-    if (busy || !condition || !connected) return null
+    if (busy || !connected) return null
     const action = save.pendingHero ?? crypto.randomUUID()
     const pending = { ...save, pendingHero: action, pendingHeroPack: packId }
     persist(pending)
     setSave(pending)
     setOpening(true)
     try {
-      const state = await send({ ...draft, profile, action, active: heroInfo.id, packId, generation: condition.generation }, '?character=1')
+      const state = await send({ ...draft, profile, action, active: heroInfo.id, packId, generation: condition?.generation }, '?character=1')
       if (!state.characterLoot || !state.heroes) throw new Error('Missing character')
       setHeroes(state.heroes)
       updatePacks(state)
+      syncOwnedHero(state)
       setSave((current) => {
         const next = { ...current, pendingHero: undefined, pendingHeroPack: undefined }
         persist(next)
@@ -620,34 +631,40 @@ export default function Workshop({ embedded = false, onSave }: { embedded?: bool
     return item.slot === 'weapon' ? draft.weapon === item.id : draft.parts[item.slot] === item.id
   }
 
-  async function openPack(): Promise<PackModalData | null> {
-    if (busy || !connected || (!packs && !pendingPack)) return null
+  async function openPack(packId: string): Promise<PackModalData | null> {
+    const count = packId === equipmentPack.id ? packs : packInventory[packId]
+    if (busy || !connected || (!count && !pendingPack)) return null
+    if (pendingPack && packId !== (save.pendingPackId ?? equipmentPack.id)) return null
     setOpening(true)
     const action = pendingPack || crypto.randomUUID()
-    const pending = { ...save, pendingPack: action }
+    const pending = { ...save, pendingPack: action, pendingPackId: packId }
     persist(pending)
     setSave(pending)
     try {
-      const state = await send({ ...draft, profile, action }, '?open=1')
+      const state = await send({ ...draft, profile, action, packId }, '?open=1')
       if (!state.loot) throw new Error('Missing loot')
       updatePacks(state)
+      if (state.heroes) setHeroes(state.heroes)
+      syncOwnedHero(state)
       const drawn = state.loot
         .map((id) => allConsumables.find((c) => c.id === id))
         .filter((x): x is Item => Boolean(x))
       setSave((current) => {
         const nextCopies = { ...current.copies }
         if (!state.gearStock) for (const { id } of drawn) nextCopies[id] = (nextCopies[id] ?? 0) + 1
-        const updated = { ...current, pendingPack: undefined, copies: nextCopies }
+        const updated = { ...current, pendingPack: undefined, pendingPackId: undefined, copies: nextCopies }
         persist(updated)
         return updated
       })
       setPacks(state.packs)
       setLoot(drawn)
-      return { kind: 'equipment', items: drawn }
+      return packId === classicPack.id
+        ? { kind: 'mixed', items: drawn, heroes: state.characterLoots ?? [] }
+        : { kind: 'equipment', items: drawn }
     } catch (error) {
       if (error instanceof Error && error.message === 'No packs') {
-        setSave((current) => ({ ...current, pendingPack: undefined }))
-        setPacks(0)
+        setSave((current) => ({ ...current, pendingPack: undefined, pendingPackId: undefined }))
+        await syncProfile().catch(() => {})
       }
       return null
     } finally {
@@ -776,17 +793,22 @@ export default function Workshop({ embedded = false, onSave }: { embedded?: bool
   }
 
   const packChoices = [
-    { ...equipmentPack, count: packs ?? 0, canOpen: Boolean(packs || pendingPack) },
+    ...boosterPacks.map((pack) => {
+      const count = (pack.id === equipmentPack.id ? packs : packInventory[pack.id]) ?? 0
+      const canOpen = pendingPack ? pack.id === (save.pendingPackId ?? equipmentPack.id) : count > 0
+      return { ...pack, count, canOpen }
+    }),
     ...heroPacks.map((pack) => {
       const count = packInventory[pack.id] ?? 0
-      return { ...pack, count, canOpen: !!condition && (save.pendingHero
+      return { ...pack, count, canOpen: save.pendingHero
         ? pack.id === (save.pendingHeroPack ?? heroPacks[0].id)
-        : count > 0 || (pack.active && characterPacks > 0)) }
+        : count > 0 || (pack.active && characterPacks > 0) }
     }),
-  ]
+  ].filter((pack) => pack.canOpen)
   const packIndex = Math.max(0, packChoices.findIndex((pack) => pack.id === selectedPackId))
   const selectedPack = packChoices[packIndex]
   function browsePack(direction: number) {
+    if (packChoices.length < 2) return
     setSlideDirection(direction)
     setSelectedPackId(packChoices[(packIndex + direction + packChoices.length) % packChoices.length].id)
   }
@@ -808,7 +830,7 @@ export default function Workshop({ embedded = false, onSave }: { embedded?: bool
       </header>
       <div className="workshop-scroll">
         <section className="hero-column" aria-label="Oma hahmokortti, 3D-esikatselu ja harjoitusvastustaja">
-          <div className="hero-showcase">
+          {missingHero ? <p className="inventory-empty">Ei omistettuja hahmokortteja.</p> : <div className="hero-showcase">
             <div className="active-card-carousel" onKeyDown={(event) => {
               if (canBrowseHero && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
                 event.preventDefault()
@@ -877,9 +899,9 @@ export default function Workshop({ embedded = false, onSave }: { embedded?: bool
                 previewing={hoveredItem && !isEquipped(hoveredItem) ? hoveredItem.label : undefined}
               />
             </Suspense>}
-          </div>
+          </div>}
 
-          <label className="player-name">
+          {!missingHero && <label className="player-name">
             Kortin tausta
             <select
               value={draft.background}
@@ -895,31 +917,37 @@ export default function Workshop({ embedded = false, onSave }: { embedded?: bool
                 </option>
               ))}
             </select>
-          </label>
+          </label>}
           <AccountMenu />
         </section>
 
         <section className="collection-column" aria-label="Kokoelma">
           <section className="workshop-packs" aria-labelledby="workshop-packs-title">
             <h2 id="workshop-packs-title">Korttipakat</h2>
-            <div className="pack-carousel" onKeyDown={(event) => {
+            {selectedPack ? <><div className="pack-carousel" onKeyDown={(event) => {
               if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
                 event.preventDefault()
                 browsePack(event.key === 'ArrowLeft' ? -1 : 1)
               }
             }}>
-              <button type="button" className="carousel-arrow" aria-label="Edellinen pakka" onClick={() => browsePack(-1)}>‹</button>
+              <button type="button" className="carousel-arrow" aria-label="Edellinen pakka" disabled={packChoices.length < 2} onClick={() => browsePack(-1)}>‹</button>
               <button type="button" key={selectedPack.id} className="pack-carousel-cover" aria-label={`Avaa ${selectedPack.name}`}
                 disabled={busy || !connected || !selectedPack.canOpen} onClick={() => setPackModal({ id: selectedPack.id, name: selectedPack.name })}>
                 <img src={`${import.meta.env.BASE_URL}cards/market/${selectedPack.id}.webp`} alt="" />
               </button>
-              <button type="button" className="carousel-arrow" aria-label="Seuraava pakka" onClick={() => browsePack(1)}>›</button>
+              <button type="button" className="carousel-arrow" aria-label="Seuraava pakka" disabled={packChoices.length < 2} onClick={() => browsePack(1)}>›</button>
             </div>
             <p aria-live="polite"><strong>{selectedPack.name}</strong> · {selectedPack.count} kpl
-              {selectedPack.id !== equipmentPack.id && characterPacks > 0 && ` · ${characterPacks} vapaavalintaista`}
-            </p>
+              {heroPacks.some(({ id }) => id === selectedPack.id) && characterPacks > 0 && ` · ${characterPacks} vapaavalintaista`}
+            </p></> : <p className="inventory-empty" role="status">{packs === undefined ? 'Pakkoja ladataan.' : 'Ei avattavia paketteja.'}</p>}
           </section>
           {loot.length > 0 && <p className="loot-result">{loot.map(({ label }) => label).join(' · ')}</p>}
+          <nav className="workshop-collection-tabs" aria-label="Korttikokoelman osastot">
+            <button type="button" aria-pressed={collectionTab === 'heroes'} onClick={() => { setCollectionTab('heroes'); setHoveredItem(null) }}>Hahmokortit</button>
+            <button type="button" aria-pressed={collectionTab === 'gear'} onClick={() => { setCollectionTab('gear'); setHoveredItem(null) }}>Varustekortit</button>
+            <button type="button" aria-pressed={collectionTab === 'weapons'} onClick={() => { setCollectionTab('weapons'); setHoveredItem(null) }}>Asekortit</button>
+          </nav>
+          {collectionTab === 'heroes' && <>
           <div className="carousel-header">
             <h2 className="collection-title">
               Hahmokortit <span>({heroes.length} kpl)</span>
@@ -950,8 +978,25 @@ export default function Workshop({ embedded = false, onSave }: { embedded?: bool
               <p className="inventory-empty">Ladataan hahmokortteja…</p>
             )}
           </CardRail>
-          {heroTraits(heroInfo).length > 0 && <p className="equip-guide">{heroTraits(heroInfo).join(' · ')}</p>}
-          <div className={`repair-panel${needsRepair ? ' needs-repair' : ''}${inRepairShop ? ' in-shop' : ''}`}>
+          {!missingHero && heroTraits(heroInfo).length > 0 && <p className="equip-guide">{heroTraits(heroInfo).join(' · ')}</p>}
+          </>}
+          {collectionTab === 'weapons' && <>
+            <h2 className="collection-title">Asekortit <span>({availableWeapons.length} kpl)</span></h2>
+            {availableWeapons.length ? <CardRail autoScroll label="asekortit" className="inventory weapon-inventory carousel-row">
+              {availableWeapons.map((item) => <ItemCard key={item.id} item={item} draft={draft}
+                count={copies[item.id] ?? 0} fresh={loot.includes(item)} equipped={isEquipped(item)}
+                busy={busy || !!retired || !condition} onEquip={equip} onHover={setHoveredItem} />)}
+            </CardRail> : <p className="inventory-empty">Ei vapaita asekortteja.</p>}
+          </>}
+          {collectionTab === 'gear' && <>
+            <h2 className="collection-title">Varustekortit <span>{equippedGearCount}/{maxGearSlots} ({tiers[heroInfo.tier]?.label})</span></h2>
+            {available.length ? <CardRail autoScroll label="varustekortit" className="inventory carousel-row">
+              {available.map((item) => <ItemCard key={item.id} item={item} draft={draft}
+                count={copies[item.id] ?? 0} fresh={loot.includes(item)} equipped={isEquipped(item)}
+                busy={busy || !!retired || !condition} onEquip={equip} onHover={setHoveredItem} />)}
+            </CardRail> : <p className="inventory-empty">Ei vapaita varustekortteja.</p>}
+          </>}
+          {!missingHero && <div className={`repair-panel${needsRepair ? ' needs-repair' : ''}${inRepairShop ? ' in-shop' : ''}`}>
             <div className="repair-head">
               <strong>
                 Kortin korjaus{fallen && !inRepairShop ? ' · Kaatunut' : ''}
@@ -1046,64 +1091,7 @@ export default function Workshop({ embedded = false, onSave }: { embedded?: bool
                 )}
               </div>
             )}
-          </div>
-          <div className="carousel-header">
-            <h2 className="collection-title">
-              Asekortit <span>({availableWeapons.length} kpl)</span>
-            </h2>
-          </div>
-          <p className="equip-guide">
-            Asekortti siirtyy pääkortin taakse korttipinoon ja määrää hahmon roolin.
-          </p>
-          <CardRail autoScroll label="asekortit" className="inventory weapon-inventory carousel-row">
-            {availableWeapons.length > 0 ? (
-              availableWeapons.map((item) => (
-                <ItemCard
-                  key={item.id}
-                  item={item}
-                  draft={draft}
-                  count={copies[item.id] ?? 0}
-                  fresh={loot.includes(item)}
-                  equipped={isEquipped(item)}
-                  busy={busy || !!retired || !condition}
-                  onEquip={equip}
-                  onHover={setHoveredItem}
-                />
-              ))
-            ) : (
-              <p className="inventory-empty">Ei vapaita asekortteja varastossa — avaa varustepakka saadaksesi lisää.</p>
-            )}
-          </CardRail>
-          <div className="carousel-header">
-            <h2 className="collection-title">
-              Varustekortit{' '}
-              <span>
-                {equippedGearCount}/{maxGearSlots} ({tiers[heroInfo.tier]?.label})
-              </span>
-            </h2>
-          </div>
-          <p className="equip-guide">
-            Vie hiiri pääkortin oikean yläkulman neliöihin nähdäksesi kiinnitetyn yksittäisen kortin.
-          </p>
-          <CardRail autoScroll label="varustekortit" className="inventory carousel-row">
-            {available.length > 0 ? (
-              available.map((item) => (
-                <ItemCard
-                  key={item.id}
-                  item={item}
-                  draft={draft}
-                  equipped={isEquipped(item)}
-                  count={copies[item.id] ?? 0}
-                  fresh={loot.includes(item)}
-                  busy={busy || !!retired || !condition}
-                  onEquip={equip}
-                  onHover={setHoveredItem}
-                />
-              ))
-            ) : (
-              <p className="inventory-empty">Ei vapaita varustekortteja varastossa — avaa varustepakka saadaksesi lisää.</p>
-            )}
-          </CardRail>
+          </div>}
         </section>
       </div>
       <p className="play-status" role="status">
@@ -1121,13 +1109,13 @@ export default function Workshop({ embedded = false, onSave }: { embedded?: bool
           packId={packModal.id}
           name={packModal.name}
           onClose={() => setPackModal(null)}
-          onCut={() => packModal.id === equipmentPack.id ? openPack() : openHeroPack(packModal.id)}
+          onCut={() => boosterPacks.some(({ id }) => id === packModal.id) ? openPack(packModal.id) : openHeroPack(packModal.id)}
           onCollect={(reward) => {
             setPackModal(null)
             setStatus(
               reward.kind === 'hero'
                 ? `${reward.hero.name} lisätty hahmokorttivarastoon!`
-                : `${reward.items.length} korttia lisätty korttivarastoon!`,
+                : `${reward.items.length + (reward.kind === 'mixed' ? reward.heroes.length : 0)} korttia lisätty korttivarastoon!`,
             )
           }}
         />

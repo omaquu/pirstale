@@ -176,6 +176,7 @@ export type Card = {
   background: string
   condition: ReturnType<typeof conditionOf>
   name: string
+  wearId: string
   player: string
   element: { label: string; color: string }
   stats: ReturnType<typeof cardStats>
@@ -236,6 +237,7 @@ export function assembleCard(draft: Draft, condition = freshCondition): Card {
   const ultDef = heroUltimateOf(hero.name)
   return {
     name: hero.name,
+    wearId: hero.id || hero.name,
     tint: tier.color,
     tierId: tier.id,
     tierLabel: tier.label,
@@ -287,11 +289,12 @@ export type PracticeTable = {
   heroPackInventory?: Record<string, number>
   ownSlotId?: string | null
   heroes?:{hero:typeof starterHero;draft:Draft;condition:typeof freshCondition}[]
-  active?:string
+  active?:string | null
   ownDraft?:Draft
   browserCardsImported?: boolean
   gearStock?: Record<string, number>
   characterLoot?:typeof starterHero
+  characterLoots?:typeof starterHero[]
   packs?: number
   gold?: number
   loot?: string[]

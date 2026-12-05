@@ -3,29 +3,19 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import { CanvasTexture, Group, MathUtils, ShaderMaterial, SRGBColorSpace, Vector3 } from 'three'
 import type { Card } from '../cards/card'
+import { cardCurlCorners, cardCurlOffset, curlLightShader, curlShapeShader } from '../cards/cardCurl'
 import { cardSlotRect, faceSize, paintFace, type CardStatDeltas } from '../cards/face'
 import { paintWearOverlay } from '../cards/wear'
 import { paintCardBack } from '../overlay/textures'
 import { paintPrintedArtwork } from './printedArtwork'
 
-const cornerLift = .34
-const edgeLift = .045
-
 const curlVertex = /* glsl */ `
 varying vec2 vUv;
 uniform float uCurl;
-uniform float uSeed;
-uniform float uFlipSign;
+${curlShapeShader}
 void main() {
   vUv = uv;
-  vec3 p = position;
-  float rimX = smoothstep(0.30, 0.50, abs(vUv.x - 0.5));
-  float rimY = smoothstep(0.32, 0.50, abs(vUv.y - 0.5));
-  // Front corners curl toward viewer (+Z); flipping card over (uFlipSign = -1) curls back corners away (-Z) physically accurately!
-  float cornerLift = rimX * rimY * ${cornerLift};
-  float edgeCurl = max(rimX, rimY) * ${edgeLift} * (0.5 + 0.5 * sin(vUv.y * 19.0 + vUv.x * 13.0 + uSeed));
-  p.z += uCurl * uFlipSign * (cornerLift + edgeCurl);
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(foldCorner(position, uv, uCurl), 1.0);
 }
 `
 
@@ -33,13 +23,13 @@ const curlFragment = /* glsl */ `
 uniform sampler2D uMap;
 uniform sampler2D uWearMap;
 uniform float uScratch;
-uniform float uCurl;
 uniform float uSeed;
 uniform float uFlipSign;
 uniform float uFoilMode;
 uniform float uViewAngle;
 uniform float uTime;
 varying vec2 vUv;
+${curlLightShader}
 
 float edgeNotch(vec2 uv, float wear, float seed) {
   vec2 muv = uFlipSign < 0.0 ? vec2(1.0 - uv.x, uv.y) : uv;
@@ -57,20 +47,6 @@ void main() {
   float edge = min(edgeX, edgeY);
   float notch = edgeNotch(vUv, uScratch, uSeed);
   if (edge < notch) discard;
-
-  // Curled-corner 3D light shading (flips highlight vs shadow naturally on front vs back!)
-  float rimX = smoothstep(0.30, 0.50, abs(vUv.x - 0.5));
-  float rimY = smoothstep(0.32, 0.50, abs(vUv.y - 0.5));
-  float corner = rimX * rimY;
-  if (uFlipSign > 0.0) {
-    float creaseShadow = rimX * rimY * (1.0 - smoothstep(0.68, 0.99, corner));
-    c.rgb *= 1.0 - 0.48 * creaseShadow * uCurl;
-    c.rgb += vec3(0.12, 0.08, 0.05) * smoothstep(0.63, 1.0, corner) * uCurl;
-  } else {
-    // Back face bends away -> corners dip into deeper shadow while center catches light!
-    c.rgb *= (1.0 - corner * uCurl * 0.32);
-    c.rgb += vec3(0.08, 0.07, 0.09) * (1.0 - max(rimX, rimY)) * uCurl * 0.45;
-  }
 
   // Dynamic light-reactive micro-scratch reflections on the front face!
   if (uFlipSign > 0.0 && uScratch > 0.04) {
@@ -104,7 +80,7 @@ void main() {
     c.rgb = mix(c.rgb, vec3(0.65, 0.49, 0.34), edgeRim * uScratch * 0.32);
   }
 
-  gl_FragColor = vec4(c.rgb, 1.0);
+  gl_FragColor = vec4(lightFold(c.rgb), 1.0);
   #include <colorspace_fragment>
 }
 `
@@ -138,6 +114,7 @@ function CurledMesh({
   const grp = useRef<Group>(null)
   const point = useMemo(() => new Vector3(), [])
   const aspect = faceSize.height / faceSize.width
+  const curlCorners = useMemo(() => cardCurlCorners(wearSeed), [wearSeed])
   const texCanvas = useMemo(() => {
     const c = document.createElement('canvas')
     c.width = faceSize.width
@@ -227,6 +204,9 @@ function CurledMesh({
           uWearMap: { value: wearTexture },
           uScratch: { value: scratchWear },
           uCurl: { value: curlWear },
+          uCurlCorners: { value: curlCorners },
+          uCurlSize: { value: [1, aspect] },
+          uCurlSpanScale: { value: 1 },
           uSeed: { value: wearSeed * 1.17 },
           uFlipSign: { value: showBack ? -1.0 : 1.0 },
           uFoilMode: { value: foilMode },
@@ -234,7 +214,7 @@ function CurledMesh({
           uTime: { value: 0 },
         },
       }),
-    [texture, wearTexture, foilMode],
+    [texture, wearTexture, foilMode, curlCorners, aspect],
   )
   useEffect(() => () => mat.dispose(), [mat])
 
@@ -249,8 +229,9 @@ function CurledMesh({
     mat.uniforms.uViewAngle.value = tx * 1.6 - ty * 0.7
     if (grp.current) {
       // Gentle interactive tilt keeping the 6 top-right hover squares tightly aligned!
-      const targetRx = -ty * 0.28 + 0.20 * curlWear
-      const targetRy = tx * 0.32 - 0.13 * curlWear
+      const [topLeft, topRight, bottomLeft, bottomRight] = curlCorners
+      const targetRx = -ty * 0.28 + (0.13 + (topLeft + topRight - bottomLeft - bottomRight) * .065) * curlWear
+      const targetRy = tx * 0.32 + (topRight + bottomRight - topLeft - bottomLeft) * .12 * curlWear
       grp.current.rotation.x = MathUtils.damp(grp.current.rotation.x, targetRx, 9, dt)
       grp.current.rotation.y = MathUtils.damp(grp.current.rotation.y, targetRy, 9, dt)
       if (!showBack && hotspots.current) {
@@ -258,10 +239,8 @@ function CurledMesh({
         const project = (x: number, y: number) => {
           const u = x / faceSize.width
           const v = 1 - y / faceSize.height
-          const rimX = MathUtils.smoothstep(Math.abs(u - 0.5), 0.30, 0.50)
-          const rimY = MathUtils.smoothstep(Math.abs(v - 0.5), 0.32, 0.50)
-          const edge = Math.max(rimX, rimY) * edgeLift * (0.5 + 0.5 * Math.sin(v * 19 + u * 13 + wearSeed * 1.17))
-          point.set(u - 0.5, (v - 0.5) * aspect, curlWear * (rimX * rimY * cornerLift + edge))
+          const [dx, dy, z] = cardCurlOffset(u, v, aspect, curlWear, curlCorners)
+          point.set(u - 0.5 + dx, (v - 0.5) * aspect + dy, z)
           grp.current!.localToWorld(point).project(camera)
           return [(point.x + 1) * size.width / 2, (1 - point.y) * size.height / 2]
         }
@@ -290,7 +269,7 @@ function CurledMesh({
         <meshBasicMaterial map={shadowTex} transparent opacity={0.72} depthWrite={false} />
       </mesh>
       <mesh material={mat}>
-        <planeGeometry args={[1, aspect, 26, 36]} />
+        <planeGeometry args={[1, aspect, 40, 56]} />
       </mesh>
     </group>
   )

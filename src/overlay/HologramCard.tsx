@@ -4,7 +4,8 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefOb
 import { CanvasTexture, Color, Group, MathUtils, ShaderMaterial, SRGBColorSpace, Texture, TextureLoader } from 'three'
 import { artPath } from '../cards/card'
 import { faceSize, imageWindow, landscapeWindow, portraitRectFor, portraitWindow } from '../cards/face'
-import { cardWearLevels } from '../cards/wear'
+import { cardWearLevels, cardWearSeed } from '../cards/wear'
+import { cardCurlCorners, curlLightShader, curlShapeShader } from '../cards/cardCurl'
 import { cardTearSeed } from '../cards/cardTear'
 import type { Card, PracticeHit } from '../cards/card'
 import { CardFlames, type CardAuraMode } from './CardFlames'
@@ -269,18 +270,10 @@ const sy = (height - 0.034) / faceSize.height
 const wearFrontVertex = /* glsl */ `
 varying vec2 vUv;
 uniform float uWear;
-uniform float uSeed;
-uniform float uFlipSign;
+${curlShapeShader}
 void main() {
   vUv = uv;
-  vec3 p = position;
-  float rimX = smoothstep(0.32, 0.50, abs(vUv.x - 0.5));
-  float rimY = smoothstep(0.34, 0.50, abs(vUv.y - 0.5));
-  // Front curls upward (+Z); back plane (rotated 180 deg) uses uFlipSign = -1 so both sides curl identically in 3D!
-  float cornerLift = rimX * rimY * 0.072;
-  float edgeCurl = max(rimX, rimY) * 0.020 * (0.5 + 0.5 * sin(vUv.y * 19.0 + vUv.x * 13.0 + uSeed));
-  p.z += uWear * uFlipSign * (cornerLift + edgeCurl);
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(foldCorner(position, uv, uWear), 1.0);
 }
 `
 
@@ -297,6 +290,7 @@ uniform float uFoilMode;
 uniform float uViewAngle;
 uniform float uTime;
 varying vec2 vUv;
+${curlLightShader}
 
 float edgeNotch(vec2 uv, float wear, float seed) {
   // Progressive TCG cardboard edge wear matching Korttipaja as durability decreases
@@ -365,7 +359,7 @@ void main() {
 
   c.rgb = mix(c.rgb, vec3(1.0, 0.08, 0.04), uFlash * 0.68);
   c.rgb += uAuraColor * 1.9 * uHeat * exp(-edge * (26.0 + 8.0 * sin(vUv.y * 24.0 + uTime * 9.0)));
-  gl_FragColor = vec4(c.rgb, c.a);
+  gl_FragColor = vec4(lightFold(c.rgb), c.a);
   #include <colorspace_fragment>
 }
 `
@@ -402,6 +396,7 @@ uniform sampler2D uMap;
 uniform float uWear;
 uniform float uSeed;
 varying vec2 vUv;
+${curlLightShader}
 
 float edgeNotchBack(vec2 uv, float wear, float seed) {
   vec2 muv = vec2(1.0 - uv.x, uv.y);
@@ -423,7 +418,7 @@ void main() {
     float fray = smoothstep(0.08, 0.90, uWear) * exp(-edge * 92.0) * (0.45 + corner * 1.15);
     c.rgb = mix(c.rgb, vec3(0.95, 0.93, 0.89), clamp(max(tearRim * 0.65, fray * 0.72) * uWear, 0.0, 0.86));
   }
-  gl_FragColor = vec4(c.rgb, c.a);
+  gl_FragColor = vec4(lightFold(c.rgb), c.a);
   #include <colorspace_fragment>
 }
 `
@@ -512,6 +507,8 @@ export const HologramCard = memo(function HologramCard({
   const wearInfo = cardWearLevels(card.condition)
   const scratchWear = Math.max(wear, wearInfo.scratchWear)
   const curlWear = Math.max(wear > 0.45 ? (wear - 0.45) * 1.6 : 0, wearInfo.curlWear)
+  const wearSeed = cardWearSeed(card.wearId)
+  const curlCorners = useMemo(() => cardCurlCorners(wearSeed), [wearSeed])
   const effectiveWear = scratchWear
   const wearBucket = Math.round(scratchWear * 10) / 10
   const foilMode = card.grade === 'unique' ? 3 : card.grade === 'legendary' ? 2 : card.tierId === 'epic' ? 1 : 0
@@ -522,9 +519,9 @@ export const HologramCard = memo(function HologramCard({
   cardRef.current = card
 
   const panel = useMemo(() => cardFront(cardRef.current, wearBucket), [cardKey, wearBucket])
-  const wearOverlay = useMemo(() => cardWearOverlay(wearBucket, seed), [wearBucket, seed])
+  const wearOverlay = useMemo(() => cardWearOverlay(wearBucket, wearSeed), [wearBucket, wearSeed])
   const frostOverlay = useMemo(() => cardFrostOverlay(seed), [seed])
-  const back = useMemo(() => cardBack(cardRef.current, wearBucket, seed), [cardKey, wearBucket, seed])
+  const back = useMemo(() => cardBack(cardRef.current, wearBucket, wearSeed), [cardKey, wearBucket, wearSeed])
   const shadowMap = useMemo(() => getCardShadowTexture(), [])
 
   // Diegetic flush-on-tabletop debuff & HP/shield/buff socket textures (repainted ONLY when status/HP changes!)
@@ -600,8 +597,11 @@ export const HologramCard = memo(function HologramCard({
         uniforms: {
           uMap: { value: panel },
           uWear: { value: curlWear },
-          uSeed: { value: seed * 17.3 },
+          uSeed: { value: wearSeed * 1.17 },
           uFlipSign: { value: 1.0 },
+          uCurlCorners: { value: curlCorners },
+          uCurlSize: { value: [width - .034, height - .034] },
+          uCurlSpanScale: { value: .65 },
           uFlash: { value: 0 },
           uHeat: { value: 0 },
           uAuraColor: { value: new Color('#b868ff') },
@@ -612,7 +612,7 @@ export const HologramCard = memo(function HologramCard({
           uTime: { value: 0 },
         },
       }),
-    [panel, seed, foilMode],
+    [panel, wearSeed, curlCorners, foilMode],
   )
 
   const backMat = useMemo(
@@ -624,11 +624,14 @@ export const HologramCard = memo(function HologramCard({
         uniforms: {
           uMap: { value: back },
           uWear: { value: curlWear },
-          uSeed: { value: seed * 17.3 },
+          uSeed: { value: wearSeed * 1.17 },
           uFlipSign: { value: -1.0 },
+          uCurlCorners: { value: curlCorners },
+          uCurlSize: { value: [width - .034, height - .034] },
+          uCurlSpanScale: { value: .65 },
         },
       }),
-    [back, seed],
+    [back, wearSeed, curlCorners],
   )
 
   const wearMat = useMemo(
@@ -641,12 +644,15 @@ export const HologramCard = memo(function HologramCard({
         uniforms: {
           uMap: { value: wearOverlay },
           uWear: { value: curlWear },
-          uSeed: { value: seed * 17.3 },
+          uSeed: { value: wearSeed * 1.17 },
           uFlipSign: { value: 1.0 },
+          uCurlCorners: { value: curlCorners },
+          uCurlSize: { value: [width - .034, height - .034] },
+          uCurlSpanScale: { value: .65 },
           uViewAngle: { value: 0 },
         },
       }),
-    [wearOverlay, seed],
+    [wearOverlay, wearSeed, curlCorners],
   )
 
   useEffect(() => () => frontMat.dispose(), [frontMat])

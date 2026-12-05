@@ -1,3 +1,4 @@
+import type { CasinoGame, Station } from './CasinoControls'
 import { RoomStage } from './RoomStage'
 import { lazy, Suspense, useCallback, useEffect, useState, type CSSProperties } from 'react'
 import type { PracticeTable } from '../cards/card'
@@ -7,7 +8,7 @@ import { loadCollection, persist } from '../viewer/playerProfile'
 import { BattleLog } from './BattleLog'
 import { Arena, PlayerInventory } from './RaidLobby'
 import { initialSlotSymbols, type SlotResult, type SlotSymbol } from './slotMachine.mjs'
-import { AuctionHouse, CasinoMachine, gold, packName, type Listing, type MarketAction as Action, type ShopStock, type MerchantCard } from './MarketScenes'
+import { AuctionHouse, gold, packName, type Listing, type MarketAction as Action, type ShopStock, type MerchantCard } from './MarketScenes'
 import MerchantRoom from './MerchantRoom'
 import './player.css'
 import './rooms.css'
@@ -65,7 +66,8 @@ export default function PlayerHub() {
   const [auctionShot, setAuctionShot] = useState<'browse' | 'sell' | 'own' | 'inspect'>('browse')
   const [vaultShot, setVaultShot] = useState<'heroes' | 'gear' | 'packs'>('heroes')
   const [rouletteNumber,setRouletteNumber] = useState<number>()
-  const [station, setStation] = useState<'machine' | 'roulette' | null>(null)
+  const [station, setStation] = useState<Station | null>(null)
+  const [casinoReady, setCasinoReady] = useState(false)
   const [tab, setTab] = useState(activeTab)
   const trading = tab === 'market' || tab === 'shop'
   const [message, setMessage] = useState('')
@@ -77,7 +79,7 @@ export default function PlayerHub() {
   useEffect(() => subscribeTwitchAuth(() => setReady(true)), [])
   useEffect(() => subscribeTable(setTable, setConnected), [])
   useEffect(() => {
-    const changed = () => { setTab(activeTab()); setStation(null); setAuctionShot('browse'); setAuctionVisible(false); setVaultShot('heroes'); setMessage('') }
+    const changed = () => { setTab(activeTab()); setStation(null); setCasinoReady(false); setAuctionShot('browse'); setAuctionVisible(false); setVaultShot('heroes'); setMessage('') }
     window.addEventListener('hashchange', changed)
     return () => window.removeEventListener('hashchange', changed)
   }, [])
@@ -156,6 +158,12 @@ export default function PlayerHub() {
   const legacySymbol = spin?.prize === 'gold' || spin?.prize === 'equipment' || spin?.prize === 'hero' ? spin.prize : undefined
   const reels = spin?.symbols ?? (legacySymbol ? Array<SlotSymbol>(3).fill(legacySymbol) : initialSlotSymbols)
 
+  const casino: CasinoGame = {
+    station, select: setStation, symbols: reels, spinning, disabled: blocked || balance < 1,
+    spin: () => { void trade({ kind: 'spin' }) },
+    bet: color => { void trade({ kind: 'roulette', color }) },
+  }
+
   return (
     <main className="player-hub" data-extension={extension || undefined}>
       <div className="lobby-backdrop" style={{ '--lobby-art': `url('${basePath}cards/market/raid-lobby.webp')` } as CSSProperties} aria-hidden="true">{tab === 'battle' && <RoomStage room="battle" />}</div>
@@ -191,21 +199,29 @@ export default function PlayerHub() {
         </div>
       </div>
       {tab !== 'battle' && <div className="lobby-room" key={tab}>
-        {(tab === 'inventory' || tab === 'market' || tab === 'slots') && <div className="hall-panorama" style={{ backgroundImage: `url('${basePath}cards/market/hall-${tab}.webp')` }}><RoomStage room={tab} shot={tab === 'market' ? auctionShot : tab === 'inventory' ? vaultShot : station ?? 'hall'} select={setStation} number={rouletteNumber} onSettled={tab === 'market' ? () => setAuctionVisible(true) : undefined}/>
-          <div className="hall-plaque"><h2>{tabs[tab][0]}</h2></div></div>}
+        {(tab === 'inventory' || tab === 'market' || tab === 'slots') && <div className={tab === 'slots' ? 'hall-panorama casino-panorama' : 'hall-panorama'} style={{ backgroundImage: `url('${basePath}cards/market/hall-${tab}.webp')` }}><RoomStage room={tab} shot={tab === 'market' ? auctionShot : tab === 'inventory' ? vaultShot : station ?? 'hall'} number={rouletteNumber} casino={tab === 'slots' ? casino : undefined}
+          onReady={tab === 'slots' ? () => setCasinoReady(true) : undefined}
+          onFailure={tab === 'slots' ? () => setCasinoReady(false) : undefined} onSettled={tab === 'market' ? () => setAuctionVisible(true) : undefined}/>
+          <div className="hall-plaque"><h2>{tabs[tab][0]}</h2></div>
+          {tab === 'slots' && <nav className="casino-access" data-scene={casinoReady} aria-label="Casinon pelit">
+            {!station && <>
+              <button type="button" className="player-button" onClick={() => setStation('machine')}>Hedelmäpeli</button>
+              <button type="button" className="player-button" onClick={() => setStation('roulette')}>Ruletti</button>
+            </>}
+            {station === 'machine' && <button type="button" className="player-button" disabled={casino.disabled} onClick={casino.spin}>Pyöräytä · 1 kulta</button>}
+            {station === 'roulette' && <>
+              <button type="button" className="player-button" disabled={casino.disabled} onClick={() => casino.bet('red')}>Punainen · 1 kulta</button>
+              <button type="button" className="player-button" disabled={casino.disabled} onClick={() => casino.bet('black')}>Musta · 1 kulta</button>
+            </>}
+            {station && <button type="button" className="player-button" onClick={() => setStation(null)}>Takaisin saliin</button>}
+          </nav>}
+        </div>}
         {tab === 'inventory' && <PlayerInventory table={state} save={save} section={vaultShot} onSection={setVaultShot} openWorkshop={() => goTo('battle')} />}
         {tab === 'shop' && <MerchantRoom stock={state?.shopStock} balance={balance} blocked={blocked} trade={trade} inventory={inventory} packs={state?.packs ?? 0}
           cards={state?.merchantCards ?? []} gearStock={state?.gearStock ?? {}} heroes={state?.heroes} active={state?.ownDraft?.hero?.id} />}
         {tab === 'market' && <div className="auction-menu-reveal" data-open={auctionVisible} inert={!auctionVisible}><AuctionHouse onView={setAuctionShot} listings={state?.marketListings ?? []} heroes={state?.heroes} inventory={inventory} packs={state?.packs ?? 0}
           active={state?.ownDraft?.hero?.id} balance={balance} blocked={blocked} trade={trade} /></div>}
-        {tab === 'slots' && <nav className="game-subnav casino-select" aria-label="Pelipöydät">
-          <button aria-pressed={station === 'machine'} onClick={() => setStation('machine')}>Hedelmäpeli</button>
-          <button aria-pressed={station === 'roulette'} onClick={() => setStation('roulette')}>Rulettipöytä</button>
-        </nav>}
-        {tab === 'slots' && station === 'roulette' && <section className="roulette-panel player-panel"><h2>Tuplausruletin pöytä</h2>
-          <p>Valitse väri ja panosta 1 kulta. Osuma palauttaa 2 kultaa. Vihreällä nollalla panos häviää.</p>
-          <div>{(['red','black'] as const).map(color => <button className={'bet-'+color} key={color} disabled={blocked || balance < 1} onClick={() => void trade({kind:'roulette', color})}>{color === 'red' ? 'Punainen' : 'Musta'} · 1 kulta</button>)}</div></section>}
-        {tab === 'slots' && station === 'machine' && <CasinoMachine reels={reels} spinning={spinning} balance={balance} blocked={blocked} trade={trade} />}
+
       </div>}
     </main>
   )

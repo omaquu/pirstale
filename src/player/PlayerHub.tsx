@@ -1,15 +1,18 @@
 import type { CasinoGame, Station } from './CasinoControls'
 import { RoomStage } from './RoomStage'
-import { lazy, Suspense, useCallback, useEffect, useState, type CSSProperties } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import type { PracticeTable } from '../cards/card'
 import { subscribeTable, workshopFetch } from '../cards/practice'
 import { getTwitchAuth, isTwitchExtension, subscribeTwitchAuth } from '../cards/twitch'
 import { loadCollection, persist } from '../viewer/playerProfile'
 import { BattleLog } from './BattleLog'
+import BattleBackdrop from './BattleBackdrop'
 import { Arena, PlayerInventory } from './RaidLobby'
 import { initialSlotSymbols, type SlotResult, type SlotSymbol } from './slotMachine.mjs'
 import { AuctionHouse, gold, packName, type Listing, type MarketAction as Action, type ShopStock, type MerchantCard } from './MarketScenes'
 import MerchantRoom from './MerchantRoom'
+import { RouletteControls } from './RouletteControls'
+import { rouletteChipCents, rouletteColor } from './roulette.mjs'
 import './player.css'
 import './rooms.css'
 
@@ -36,7 +39,10 @@ function goTo(tab: Tab) {
 
 function resultText(result: EconomyResult) {
   const pack = result.cardName ?? packName(result.packId) ?? 'Tuote'
-  if (result.kind === 'roulette') return `Kuula osui numeroon ${result.number}. ${result.goldWon ? 'Sait 2 kultaa.' : 'Panos meni pöydälle.'}`
+  if (result.kind === 'roulette') {
+    const color = result.number === undefined ? '' : { red: 'punainen', black: 'musta', green: 'vihreä' }[rouletteColor(result.number)]
+    return `Kuula osui numeroon ${result.number} ${color}. ${result.goldWon ? `Pöytä maksoi ${gold(result.goldWon)}.` : 'Panos meni pöydälle.'}`
+  }
   if (result.kind === 'sell') return `Mirella osti kortin ${pack}. Sait ${gold(result.goldWon ?? 0)}.`
   if (result.kind === 'resale') return `${pack} lisättiin varastoosi.`
   if (result.kind === 'discount') return 'Alennus tallennettiin.'
@@ -66,6 +72,7 @@ export default function PlayerHub() {
   const [auctionShot, setAuctionShot] = useState<'browse' | 'sell' | 'own' | 'inspect'>('browse')
   const [vaultShot, setVaultShot] = useState<'heroes' | 'gear' | 'packs'>('heroes')
   const [rouletteNumber,setRouletteNumber] = useState<number>()
+  const [rouletteChips, setRouletteChips] = useState<string[]>([])
   const [rolling, setRolling] = useState(false)
   const [station, setStation] = useState<Station | null>(null)
   const [casinoReady, setCasinoReady] = useState(false)
@@ -73,6 +80,7 @@ export default function PlayerHub() {
   const trading = tab === 'market' || tab === 'shop'
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
+  const tradingNow = useRef(false)
   const [retry, setRetry] = useState<(Action & { action: string }) | null>(null)
   const [spin, setSpin] = useState<EconomyResult>()
   const [spinning, setSpinning] = useState(false)
@@ -80,7 +88,7 @@ export default function PlayerHub() {
   useEffect(() => subscribeTwitchAuth(() => setReady(true)), [])
   useEffect(() => subscribeTable(setTable, setConnected), [])
   useEffect(() => {
-    const changed = () => { setTab(activeTab()); setStation(null); setCasinoReady(false); setAuctionShot('browse'); setAuctionVisible(false); setVaultShot('heroes'); setMessage('') }
+    const changed = () => { setTab(activeTab()); setStation(null); setCasinoReady(false); setAuctionShot('browse'); setAuctionVisible(false); setVaultShot('heroes'); setMessage(''); setRouletteChips([]) }
     window.addEventListener('hashchange', changed)
     return () => window.removeEventListener('hashchange', changed)
   }, [])
@@ -123,7 +131,8 @@ export default function PlayerHub() {
   }
 
   async function trade(action: Action & { action?: string }) {
-    if (busy) return
+    if (tradingNow.current) return
+    tradingNow.current = true
     const request = { ...action, action: action.action ?? crypto.randomUUID() }
     setBusy(true)
     const isSpin = action.kind === 'spin'
@@ -135,13 +144,16 @@ export default function PlayerHub() {
         ? new Promise<void>((resolve) => window.setTimeout(resolve, isRoulette ? 950 : 1250))
         : undefined
       const [next] = await Promise.all([send('?economy=1', request), pause])
-      setState((previous) => ({ ...previous, ...next }))
+      setState((previous) => ({ ...previous, ...next, ...(next.active === null ? { ownDraft: undefined, ownCondition: undefined } : {}) }))
       setRetry(null)
       window.dispatchEvent(new Event('pirstale:inventory'))
       if (next.economyResult) {
         setMessage(resultText(next.economyResult))
         if (action.kind === 'spin') setSpin(next.economyResult)
-        if (action.kind === 'roulette') setRouletteNumber(next.economyResult.number)
+        if (isRoulette) {
+          setRouletteNumber(next.economyResult.number)
+          setRouletteChips([])
+        }
       }
       if (trading) void refresh().catch(() => {})
     } catch (error) {
@@ -149,12 +161,13 @@ export default function PlayerHub() {
       if (status >= 400 && status < 500) {
         setRetry(null)
         setMessage(status === 409 ? 'Tarkista saldo, varasto tai ilmoituksen tila.' : 'Toimintoa ei voitu tehdä.')
-        if (trading) void refresh().catch(() => {})
+        if (trading || isRoulette) void refresh().catch(() => {})
       } else {
         setRetry(request)
         setMessage('Vastaus katkesi. Tarkista saman tapahtuman tulos uudelleen.')
       }
     } finally {
+      tradingNow.current = false
       setBusy(false)
       if (isSpin) setSpinning(false)
       if (isRoulette) setRolling(false)
@@ -164,16 +177,26 @@ export default function PlayerHub() {
   const blocked = busy || !state || !!retry
   const legacySymbol = spin?.prize === 'gold' || spin?.prize === 'equipment' || spin?.prize === 'hero' ? spin.prize : undefined
   const reels = spin?.symbols ?? (legacySymbol ? Array<SlotSymbol>(3).fill(legacySymbol) : initialSlotSymbols)
+  const chipLimit = Math.floor(Math.round(balance * 100) / rouletteChipCents)
+  const chipStacks = new Map<string, number>()
+  for (const id of rouletteChips) chipStacks.set(id, (chipStacks.get(id) ?? 0) + 1)
+  const wagers = Array.from(chipStacks, ([id, units]) => ({ id, units }))
+  const placeRouletteBet = !blocked && rouletteChips.length < chipLimit
+    ? (id: string) => setRouletteChips(chips => chips.length < chipLimit ? [...chips, id] : chips)
+    : undefined
+  const spinRoulette = !blocked && rouletteChips.length > 0 && rouletteChips.length <= chipLimit
+    ? () => { void trade({ kind: 'roulette', wagers }) }
+    : undefined
 
   const casino: CasinoGame = {
     station, select: setStation, symbols: reels, spinning, rolling, disabled: blocked || balance < 1,
     spin: () => { void trade({ kind: 'spin' }) },
-    bet: color => { void trade({ kind: 'roulette', color }) },
+    wagers, placeRouletteBet, spinRoulette,
   }
 
   return (
     <main className="player-hub" data-extension={extension || undefined}>
-      <div className="lobby-backdrop" style={{ '--lobby-art': `url('${basePath}cards/market/raid-lobby.webp')` } as CSSProperties} aria-hidden="true">{tab === 'battle' && <RoomStage room="battle" />}</div>
+      <div className="lobby-backdrop" aria-hidden="true"><BattleBackdrop /></div>
       <header className="player-header">
         <div className="lobby-brand"><span className="lobby-emblem" aria-hidden="true">❖</span><h1>PIRSTALE</h1></div>
         <span className="player-gold"><span aria-hidden="true">◈</span> {gold(balance)}</span>
@@ -207,26 +230,27 @@ export default function PlayerHub() {
       </div>
       {tab !== 'battle' && <div className="lobby-room" key={tab}>
         {(tab === 'inventory' || tab === 'market' || tab === 'slots') && <div className={tab === 'slots' ? 'hall-panorama casino-panorama' : 'hall-panorama'} style={tab === 'slots' ? undefined : { backgroundImage: `url('${basePath}cards/market/hall-${tab}.webp')` }}><RoomStage room={tab} shot={tab === 'market' ? auctionShot : tab === 'inventory' ? vaultShot : station ?? 'hall'} number={rouletteNumber} casino={tab === 'slots' ? casino : undefined}
+          vault={tab === 'inventory' ? { table: state, copies: save.copies, draft: save.draft } : undefined}
           onReady={tab === 'slots' ? () => setCasinoReady(true) : undefined}
           onFailure={tab === 'slots' ? () => setCasinoReady(false) : undefined} onSettled={tab === 'market' ? () => setAuctionVisible(true) : undefined}/>
           <div className="hall-plaque"><h2>{tabs[tab][0]}</h2></div>
+          {tab === 'slots' && !casinoReady && <img className="casino-dealer-fallback" src={`${basePath}cards/market/roulette-dealer.webp`} alt="Rulettijakaja" />}
           {tab === 'slots' && <nav className="casino-access" data-scene={casinoReady} aria-label="Casinon pelit">
             {!station && <>
               <button type="button" className="player-button" onClick={() => setStation('machine')}>Hedelmäpeli</button>
               <button type="button" className="player-button" onClick={() => setStation('roulette')}>Ruletti</button>
             </>}
             {station === 'machine' && <button type="button" className="player-button" disabled={casino.disabled} onClick={casino.spin}>Pyöräytä · 1 kulta</button>}
-            {station === 'roulette' && <>
-              <button type="button" className="player-button" disabled={casino.disabled} onClick={() => casino.bet('red')}>Punainen · 1 kulta</button>
-              <button type="button" className="player-button" disabled={casino.disabled} onClick={() => casino.bet('black')}>Musta · 1 kulta</button>
-            </>}
           </nav>}
           {tab === 'slots' && station && <button type="button" className="player-button casino-return" onClick={() => setStation(null)}>← Pelisaliin</button>}
           {tab === 'slots' && station === 'machine' && casinoReady && <p className="casino-machine-price">Vedä vivusta · 1 kulta</p>}
         </div>}
+        {tab === 'slots' && station === 'roulette' && <RouletteControls wagers={wagers} ready={casinoReady} rolling={rolling}
+          place={placeRouletteBet} spin={spinRoulette} undo={blocked ? undefined : () => setRouletteChips(chips => chips.slice(0, -1))}
+          clear={blocked ? undefined : () => setRouletteChips([])} />}
         {tab === 'inventory' && <PlayerInventory table={state} save={save} section={vaultShot} onSection={setVaultShot} openWorkshop={() => goTo('battle')} />}
         {tab === 'shop' && <MerchantRoom stock={state?.shopStock} balance={balance} blocked={blocked} trade={trade} inventory={inventory} packs={state?.packs ?? 0}
-          cards={state?.merchantCards ?? []} gearStock={state?.gearStock ?? {}} heroes={state?.heroes} active={state?.ownDraft?.hero?.id} />}
+          cards={state?.merchantCards ?? []} gearStock={state?.gearStock ?? {}} heroes={state?.heroes} />}
         {tab === 'market' && <div className="auction-menu-reveal" data-open={auctionVisible} inert={!auctionVisible}><AuctionHouse onView={setAuctionShot} listings={state?.marketListings ?? []} heroes={state?.heroes} inventory={inventory} packs={state?.packs ?? 0}
           active={state?.ownDraft?.hero?.id} balance={balance} blocked={blocked} trade={trade} /></div>}
 

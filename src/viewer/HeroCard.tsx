@@ -2,9 +2,9 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, 
 import { artPath, type Card } from '../cards/card'
 import { cardSlotRect, faceSize, imageWindow, landscapeWindow, paintFace, portraitRectFor, type CardStatDeltas } from '../cards/face'
 import { stockBackground } from '../cards/stock'
-import { paintWearOverlay, raggedCardClipPath, raggedCardPolygon, cardWearLevels } from '../cards/wear'
+import { paintWearOverlay, raggedCardClipPath, raggedCardPolygon, cardWearLevels, cardWearSeed } from '../cards/wear'
 import { paintCardBack } from '../overlay/textures'
-import { TornHeroFace } from './TornHeroFace'
+import { WornHeroFace } from './TornHeroFace'
 import { finishes, slotLabels, slotRequirements, slots } from '../cards/equipment.mjs'
 
 import { tiers } from '../cards/heroes.mjs'
@@ -81,12 +81,7 @@ export function HeroCard({
   }
   const { scratchWear, curlWear, isBroken } = cardWearLevels(card.condition)
   const cardWear = scratchWear
-  const wearSeed = useMemo(() => {
-    const u = Number.isFinite(card.condition.uses) ? card.condition.uses : 30
-    let seed = 17 + card.lore.length * 13 + u * 7
-    for (let i = 0; i < card.name.length; i++) seed += card.name.charCodeAt(i) * (i + 5)
-    return seed
-  }, [card.name, card.lore.length, card.condition.uses])
+  const wearSeed = cardWearSeed(card.wearId)
   const raggedClip = useMemo(() => {
     if (!showBack) return raggedCardClipPath(cardWear, wearSeed)
     const pts = raggedCardPolygon(cardWear, wearSeed)
@@ -252,7 +247,7 @@ export function HeroCard({
       <div className="hero-face-3d" data-worn={!isBroken && curlWear > 0.04 ? '1' : undefined} style={{ '--wear': curlWear.toFixed(3) } as CSSProperties}>
         {isBroken && card.condition.repairingRounds === 0 ? (
           <div className="hero-face torn-hero-face">
-            <TornHeroFace card={card} wear={scratchWear} wearSeed={wearSeed} deltas={deltas} showBack={showBack} />
+            <WornHeroFace torn card={card} wear={scratchWear} curlWear={curlWear} wearSeed={wearSeed} deltas={deltas} showBack={showBack} />
           </div>
         ) : curlWear > 0.04 ? (
           <div className="hero-face worn-3d-face" data-grade={card.grade} data-worn="1">
@@ -418,13 +413,9 @@ export function MiniHeroCard({
   const btnRef = useRef<HTMLButtonElement>(null)
   const lastAngle = useRef(0)
   const motion = useRef({ x: 0, y: 0, frame: 0 })
-  const { scratchWear, isBroken } = cardWearLevels(card.condition)
-  const wearSeed = useMemo(() => {
-    const u = Number.isFinite(card.condition.uses) ? card.condition.uses : 30
-    let seed = 17 + card.lore.length * 13 + u * 7
-    for (let i = 0; i < card.name.length; i++) seed += card.name.charCodeAt(i) * (i + 5)
-    return seed
-  }, [card.name, card.lore.length, card.condition.uses])
+  const { scratchWear, curlWear, isBroken } = cardWearLevels(card.condition)
+  const wearSeed = cardWearSeed(card.wearId)
+  const wornPrint = card.condition.repairingRounds === 0 && (isBroken || curlWear > .04)
 
   useEffect(() => () => cancelAnimationFrame(motion.current.frame), [])
 
@@ -497,7 +488,7 @@ export function MiniHeroCard({
         onClick={onSelect}
       >
         <div className="mini-hero-full-face">
-          {isBroken && card.condition.repairingRounds === 0 ? <TornHeroFace compact card={card} wear={scratchWear} wearSeed={wearSeed} /> : <>
+          {wornPrint ? <WornHeroFace compact torn={isBroken} card={card} wear={scratchWear} curlWear={curlWear} wearSeed={wearSeed} /> : <>
           <div className="art-aperture" style={placement(imageWindow)}>
             <img className="printed-background" src={`${artPath}/bg-${card.background}.png`} alt="" style={placement(landscapeWindow, imageWindow)} />
             <img className="printed-layer body-layer" alt="" draggable={false} src={card.art.portrait} style={placement(portraitRectFor(card.name), imageWindow)} />

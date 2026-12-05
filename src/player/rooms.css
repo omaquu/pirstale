@@ -1,7 +1,6 @@
 .room-stage { position:absolute; inset:0; overflow:hidden; }
 .room-stage canvas { display:block; }
 .lobby-backdrop { height:clamp(500px,78vw,1000px); bottom:auto; mask-image:linear-gradient(#000 0 42%,transparent 100%); }
-.room-stage-battle { opacity:.64; }
 .merchant-room { position:relative; isolation:isolate; }
 .merchant-room .room-stage { z-index:0; pointer-events:none; }
 .merchant-room .merchant-book { max-height:clamp(610px,77vh,860px); overflow:auto; scrollbar-color:#a07064 #201320; }
@@ -87,7 +86,17 @@
 .casino-access[data-scene="true"]:not(:focus-within) { clip-path: inset(50%); pointer-events: none; }
 
 .casino-panorama { background:#211622; }
+.casino-dealer-fallback { position:absolute; inset:auto 8% 0 auto; width:clamp(115px,32%,380px); max-height:90%; object-fit:contain; object-position:bottom; pointer-events:none; }
 .casino-return { position:absolute; top:.75rem; right:.75rem; z-index:3; }
 .casino-machine-price { position:absolute; bottom:4%; right:4%; z-index:1; margin:0; color:#ffe2af; font-size:.875rem; text-shadow:0 1px 5px #160918,0 1px 9px #000; pointer-events:none; }
 .casino-panorama .casino-access { padding-right:6.5rem; }
 .casino-panorama .casino-access:has(button:nth-child(2)) { justify-content:flex-start; }
+
+.roulette-controls { max-width:1190px; margin:0 auto 1rem; padding:.75rem 1rem 1rem; color:#f8e6cc; background:#211622; }
+.roulette-controls p { margin:0 0 .65rem; }
+.roulette-actions { display:flex; flex-wrap:wrap; align-items:center; gap:.55rem; }
+.roulette-actions label { display:flex; align-items:center; gap:.45rem; }
+.roulette-actions select { max-width:min(100%, 20rem); padding:.3rem; background:#251b2c; color:#f8e6cc; border:1px solid #876746; }
+.roulette-wagers { display:flex; flex-wrap:wrap; gap:.45rem .9rem; padding:0; margin:.6rem 0; list-style:none; color:#d5b68f; }
+.roulette-controls details { margin-top:.65rem; }
+.roulette-controls summary { margin-bottom:.45rem; cursor:pointer; }

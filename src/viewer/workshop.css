@@ -252,7 +252,7 @@
   width: 100%;
   max-width: 146px;
   min-width: 0;
-  aspect-ratio: 5 / 7;
+  aspect-ratio: 512 / 720;
   padding: 6px;
   cursor: pointer;
   font: inherit;
@@ -976,9 +976,9 @@
   filter: grayscale(0.5);
 }
 .repair-empty { font-size: 0.72rem; font-style: italic; color: #b9a4cb; }
-.item-card, .flying-item { background: linear-gradient(152deg,#24212a62,#14101caa) padding-box,
-  var(--stock) 0 0 / 90px 90px padding-box,
-  linear-gradient(138deg,var(--element),#3b3544,var(--element)) border-box; }
+.item-card, .flying-item { background: linear-gradient(153deg,#2c223a1a,#100b164d) padding-box,
+  var(--stock, repeating-linear-gradient(130deg,#45364d 0 2px,#352a3d 3px 5px)) 0 0 / 120px 120px padding-box,
+  linear-gradient(138deg,var(--element,#c799d7),#3b3544,var(--element,#c799d7)) border-box; }
 .item-card[data-grade='regular'] { box-shadow: 0 3px 4px #080810; }
 .readable-card { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
 .player-name select { flex: 1; min-width: 0; padding: 5px; background: #21172b; border: 1px solid #654e71; color: inherit; border-radius: 6px; }
@@ -1062,21 +1062,21 @@
   flex-wrap: wrap;
   justify-content: center;
   gap: 18px;
+  width: 100%;
 }
 .reveal-card-item {
-  width: 184px;
-  aspect-ratio: 5 / 7;
+  width: min(232px, 100%);
+  aspect-ratio: 512 / 720;
   padding: 10px;
   background:
-    linear-gradient(152deg, #24212a58, #14101ca0) padding-box,
-    var(--stock) 0 0 / 90px 90px padding-box,
+    linear-gradient(153deg, #2c223a1a, #100b164d) padding-box,
+    var(--stock) 0 0 / 120px 120px padding-box,
     linear-gradient(138deg, var(--element), #3b3544, var(--element)) border-box;
   box-shadow: 0 14px 32px rgba(0, 0, 0, 0.78), 0 0 24px color-mix(in srgb, var(--element) 46%, transparent);
   animation: card-fan-reveal 520ms cubic-bezier(0.18, 0.9, 0.3, 1.08) both;
   animation-delay: calc(var(--reveal-i, 0) * 110ms);
 }
 .reveal-hero-card {
-  width: 248px;
   aspect-ratio: auto;
   gap: 5px;
 }
@@ -1205,6 +1205,13 @@
 }
 .workshop-packs h2, .booster-stage h2 { margin: 0; font: bold 1.15rem Georgia, serif; color: #ffe4ae; }
 .workshop-packs p { margin: 0; color: #ecdaea; font-size: .79rem; }
+.workshop-packs:has(.inventory-empty) { min-height: 74px; align-content: center; }
+.workshop-collection-tabs { display:flex; flex-wrap:wrap; gap:.3rem; margin:.65rem 0 .45rem; }
+.workshop-collection-tabs button {
+  border:1px solid #73546e; border-radius:5px; background:#271b32; color:#e4d7e7;
+  font-family:inherit; font-size:.77rem; font-weight:700; line-height:1.1; padding:.46rem .58rem; cursor:pointer;
+}
+.workshop-collection-tabs button[aria-pressed='true'] { border-color:#c49b66; background:#4d3043; color:#ffe4ae; }
 .pack-carousel { max-width: 242px; }
 .pack-carousel-cover, .pack-cut-cover { border: 0; padding: 0; background: transparent; cursor: pointer; }
 .pack-carousel-cover img {

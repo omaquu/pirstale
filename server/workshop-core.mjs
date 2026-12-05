@@ -1,6 +1,7 @@
-import { dayMs, equipmentPack, merchantShelf, merchantValue, merchantSeller, listingPrice, listingTerms, marketDiscounts, marketTaxPercent, shopStock } from '../src/player/trading.mjs'
+import { dayMs, equipmentPack, weaponPack, classicPack, findShopPack, merchantShelf, merchantValue, merchantSeller, listingPrice, listingTerms, marketDiscounts, marketTaxPercent, shopStock } from '../src/player/trading.mjs'
 import { activeHeroPacks, findHeroPack, grantHeroPacks } from '../src/cards/heroPacks.mjs'
 import { resolveSlotSpin, spinCostCents } from '../src/player/slotMachine.mjs'
+import { drawRoulettePocket, parseRouletteWagers, rouletteColor, rouletteReturn } from '../src/player/roulette.mjs'
 import { drawHero, heroUltimateOf, lilithHero, starterHero, tiers } from '../src/cards/heroes.mjs'
 import {
   allConsumables,
@@ -23,6 +24,7 @@ import {
   ultGainDamaged,
   ultGainHit,
   ultMax,
+  weaponCards,
   weapons,
 } from '../src/cards/equipment.mjs'
 
@@ -180,8 +182,8 @@ const botTemplates = [
   },
 ]
 
-function drawPack(unique, rarityFind = 0, count = 3) {
-  const pool = allConsumables.filter(({ id }) => !unique.includes(id))
+function drawPack(unique, rarityFind = 0, count = 3, cards = collection) {
+  const pool = cards.filter(({ id }) => !unique.includes(id))
   const boost = Math.max(0, Math.min(1.5, rarityFind / 100))
   const loot = []
   while (loot.length < count && pool.length) {
@@ -196,6 +198,32 @@ function drawPack(unique, rarityFind = 0, count = 3) {
     loot.push(pool.splice(index, 1)[0].id)
   }
   return loot
+}
+
+function heroRow(hero, background) {
+  return { hero, draft: { ...starterDraft, hero, background }, condition: { ...freshCondition } }
+}
+
+function drawBooster(packId, profile, rarityFind) {
+  if (packId !== classicPack.id) {
+    return { loot: drawPack(profile.unique, rarityFind, 3, packId === weaponPack.id ? weaponCards : collection), heroes: [] }
+  }
+  const loot = []
+  const heroes = []
+  const unique = [...profile.unique]
+  for (let index = 0; index < 4; index++) {
+    const roll = Math.random()
+    if (roll < .06) {
+      const pack = activeHeroPacks[Math.floor(Math.random() * activeHeroPacks.length)]
+      const hero = drawHero(nextId(), Math.random, rarityFind, pack)
+      heroes.push(heroRow(hero, pack?.background ?? starterDraft.background))
+    } else {
+      const [id] = drawPack(unique, rarityFind, 1, roll < .24 ? weaponCards : collection)
+      loot.push(id)
+      if (rarity(id) === 'unique') unique.push(id)
+    }
+  }
+  return { loot, heroes }
 }
 
 export function makeIdleRound(bossId = 'warden') {
@@ -276,7 +304,7 @@ export function normalizeProfile(saved) {
   const baseHeroes = Array.isArray(base.heroes)
     ? base.heroes.map((row) => ({ ...row, condition: { ...freshCondition, ...(row.condition ?? {}) } }))
     : [{ hero: starterHero, draft: starterDraft, condition: baseCondition }]
-  if (!baseHeroes.some((row) => row.hero?.id === 'lilith')) {
+  if (!base.starterCollectionInitialized && !baseHeroes.some((row) => row.hero?.id === 'lilith')) {
     baseHeroes.push({
       hero: lilithHero,
       draft: { ...starterDraft, background: 'goth', weapon: 'wand', hero: lilithHero },
@@ -285,13 +313,14 @@ export function normalizeProfile(saved) {
   }
   return {
     characterPacks: 1,
-    active: 'starter',
     ...base,
+    starterCollectionInitialized: true,
     gold: roundGold(base.gold ?? 0),
     unique: Array.isArray(base.unique) ? base.unique : [],
     heroPackInventory: { ...base.heroPackInventory },
     condition: baseCondition,
     heroes: baseHeroes,
+    active: baseHeroes.find((row) => row.hero.id === (base.active ?? 'starter'))?.hero.id ?? baseHeroes[0]?.hero.id ?? null,
   }
 }
 
@@ -303,6 +332,17 @@ function addGear(stock, loot) {
 
 function selected(profile) {
   return profile.heroes.find((row) => row.hero.id === profile.active) ?? profile.heroes[0]
+}
+
+function replaceHeroes(profile, heroes) {
+  const active = heroes.find((row) => row.hero.id === profile.active) ?? heroes[0]
+  return { heroes, active: active?.hero.id ?? null, condition: active?.condition ?? { ...freshCondition } }
+}
+
+function transferableStarter(card) {
+  if (!['starter', 'lilith'].includes(card.hero.id)) return card
+  const hero = { ...card.hero, id: nextId() }
+  return { ...card, hero, draft: { ...card.draft, hero } }
 }
 
 function privateData(profile) {
@@ -317,8 +357,8 @@ function privateData(profile) {
     gold: roundGold(profile.gold ?? 0),
     active: profile.active,
     heroes: profile.heroes,
-    ownDraft: row.draft,
-    ownCondition: row.condition,
+    ownDraft: row?.draft,
+    ownCondition: row?.condition,
   }
 }
 
@@ -1684,14 +1724,14 @@ export function createWorkshopEngine({
       let listingToRemove
 
       if (input.kind === 'roulette') {
-        if (!['red', 'black'].includes(input.color)) return { status: 400 }
-        if (cents < 100) return { status: 409 }
-        const number = Math.floor(37 * crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32)
-        const red = [1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36].includes(number)
-        const color = number === 0 ? 'green' : red ? 'red' : 'black'
-        const won = input.color === color
-        next.gold = (cents - 100 + (won ? 200 : 0)) / 100
-        Object.assign(result, { number, color, goldWon: won ? 2 : 0 })
+        const legacyBet = ['red', 'black'].includes(input.color) ? [{ id: input.color, units: 1 }] : undefined
+        const wager = parseRouletteWagers(input.wagers === undefined ? legacyBet : input.wagers)
+        if (!wager) return { status: 400 }
+        if (cents < wager.wagerCents) return { status: 409 }
+        const number = drawRoulettePocket()
+        const returned = rouletteReturn(wager, number)
+        next.gold = (cents - wager.wagerCents + returned) / 100
+        Object.assign(result, { number, color: rouletteColor(number), goldWon: returned / 100, wager: wager.wagerCents / 100 })
       } else if (input.kind === 'resale') {
         const listing = merchantShelf(await storage.listMerchantCards(), now).find((card) => card.id === input.listingId)
         if (!listing
@@ -1700,7 +1740,7 @@ export function createWorkshopEngine({
         if (listing.escrow) {
           const card = listing.escrow
           if (profile.heroes.some(({ hero }) => hero.id === card.hero.id)) return { status: 409 }
-          next.heroes = [...profile.heroes, { ...card, draft: { ...card.draft, player: '' } }]
+          Object.assign(next, replaceHeroes(profile, [...profile.heroes, { ...card, draft: { ...card.draft, player: '' } }]))
           result.cardName = card.hero.name
         } else {
           next.gearStock = addGear(profile.gearStock, [listing.packId])
@@ -1741,10 +1781,11 @@ export function createWorkshopEngine({
         const base = { id: nextId(), seller: key, priceCents, createdAt: now, expiresAt }
         if (input.heroId) {
           const card = profile.heroes.find(({ hero }) => hero.id === input.heroId)
-          if (!card || ['starter', 'lilith', profile.active].includes(card.hero.id) || card.condition?.repairingRounds > 0) return { status: 409 }
-          if (state.round.slots.some((slot) => slot.profile === key && slot.draft.hero?.id === card.hero.id)) return { status: 409 }
-          next.heroes = profile.heroes.filter(({ hero }) => hero.id !== input.heroId)
-          listingToAdd = { ...base, packId: 'card', escrow: card }
+          if (!card) return { status: 409 }
+          if (!direct && (['starter', 'lilith', profile.active].includes(card.hero.id) || card.condition?.repairingRounds > 0)) return { status: 409 }
+          if (state.round.phase !== 'REWARD' && state.round.slots.some((slot) => slot.profile === key && slot.draft.hero?.id === card.hero.id)) return { status: 409 }
+          Object.assign(next, replaceHeroes(profile, profile.heroes.filter(({ hero }) => hero.id !== input.heroId)))
+          listingToAdd = { ...base, packId: 'card', escrow: transferableStarter(card) }
           result.cardName = card.hero.name
         } else if (direct) {
           const item = allConsumables.find((entry) => entry.id === input.itemId)
@@ -1757,7 +1798,7 @@ export function createWorkshopEngine({
           next.packs -= 1
           listingToAdd = { ...base, packId: equipmentPack.id }
         } else {
-          const pack = findHeroPack(input.packId)
+          const pack = findShopPack(input.packId)
           if (!pack || !(stock[pack.id] > 0)) return { status: 409 }
           stock[pack.id] -= 1
           listingToAdd = { ...base, packId: pack.id }
@@ -1794,7 +1835,7 @@ export function createWorkshopEngine({
           if (listing.escrow) {
             const card = listing.escrow
             if (next.heroes.some(({ hero }) => hero.id === card.hero.id)) return { status: 409 }
-            next.heroes = [...next.heroes, input.kind === 'buy' ? { ...card, draft: { ...card.draft, player: '' } } : card]
+            Object.assign(next, replaceHeroes(profile, [...next.heroes, input.kind === 'buy' ? { ...card, draft: { ...card.draft, player: '' } } : card]))
           } else if (listing.packId === equipmentPack.id) next.packs = (next.packs ?? 0) + 1
           else stock[listing.packId] = (stock[listing.packId] ?? 0) + 1
           listingToRemove = listing.id
@@ -1921,10 +1962,10 @@ export function createWorkshopEngine({
       if (isKey(key)) {
         const profile = await getProfile(key)
         const row = selected(profile)
-        const incoming = readDraft(input) ?? row.draft
-        const cond = row.condition
-        const tierMax = maxUsesForTier(row.hero.tier)
-        if ((cond.repairingRounds ?? 0) === 0 && (!Number.isFinite(tierMax) || (cond.spent ?? 0) < tierMax)) {
+        const tierMax = row ? maxUsesForTier(row.hero.tier) : 0
+        if (row && (row.condition.repairingRounds ?? 0) === 0 && (row.condition.spent ?? 0) < tierMax) {
+          const incoming = readDraft(input) ?? row.draft
+          const cond = row.condition
           const draft = { ...incoming, hero: row.hero }
           const view = conditionOf(draft, cond)
           slots.push({
@@ -1997,7 +2038,7 @@ export function createWorkshopEngine({
       if (state.round.phase !== 'PLAY_CARD') return { status: 409 }
       const profile = await getProfile(key)
       const row = selected(profile)
-      if ((draft.hero?.id ?? 'starter') !== profile.active) return { status: 409 }
+      if (!row || (draft.hero?.id ?? 'starter') !== profile.active) return { status: 409 }
       const condition = row.condition
       const tierMax = maxUsesForTier(row.hero.tier)
       if (
@@ -2073,7 +2114,8 @@ export function createWorkshopEngine({
         if (!requestedPack) return { status: 400 }
         const owned = profile.heroPackInventory[requestedPack.id] ?? 0
         if (owned < 1 && (!requestedPack.active || profile.characterPacks < 1)) return { status: 409 }
-        const activeStats = cardStats(selected(profile).draft)
+        const activeDraft = selected(profile)?.draft ?? starterDraft
+        const activeStats = cardStats(activeDraft)
         const hero = drawHero(nextId(), Math.random, activeStats.rarityFind ?? 0, requestedPack)
         const loot = drawPack(profile.unique, activeStats.rarityFind ?? 0, 2)
         const next = {
@@ -2083,7 +2125,7 @@ export function createWorkshopEngine({
           characterPacks: profile.characterPacks - (owned > 0 ? 0 : 1),
           heroPackInventory: { ...profile.heroPackInventory, [requestedPack.id]: Math.max(0, owned - 1) },
           lastHeroPack: { action: input.action, hero, loot },
-          heroes: [...profile.heroes, { hero, draft: { ...starterDraft, hero, background: requestedPack.background }, condition: { ...freshCondition } }],
+          ...replaceHeroes(profile, [...profile.heroes, heroRow(hero, requestedPack.background)]),
         }
         await storage.setProfile(key, next)
         if (hero.tier >= 4) {
@@ -2092,7 +2134,7 @@ export function createWorkshopEngine({
               ...state,
               opening: {
                 id: input.action,
-                player: selected(profile).draft.player || 'Katsoja',
+                player: activeDraft.player || 'Katsoja',
                 rare: [],
                 kind: 'character',
                 character: hero.name,
@@ -2107,6 +2149,7 @@ export function createWorkshopEngine({
       const target = profile.heroes.find((row) => row.hero.id === input.select)
       if (!target || input.active !== profile.active) return { status: 409 }
       const old = selected(profile)
+      if (!old) return { status: 409 }
       const outgoing = readDraft(input, old.hero)
       if (!outgoing || (input.hero?.id ?? 'starter') !== old.hero.id || input.generation !== old.condition.generation) {
         return { status: 409 }
@@ -2126,7 +2169,7 @@ export function createWorkshopEngine({
       const profile = await getProfile(key)
       const row = selected(profile)
       const item = allConsumables.find((entry) => entry.id === input.itemId)
-      if (!item || row.hero.id !== input.active || row.condition.generation !== input.generation) return { status: 409 }
+      if (!item || !row || row.hero.id !== input.active || row.condition.generation !== input.generation) return { status: 409 }
       const current = item.slot === 'weapon' ? row.draft.weapon : row.draft.parts[item.slot]
       if (current === item.id) return respond(privateData(profile))
       if (!(profile.gearStock?.[item.id] > 0)) return { status: 409 }
@@ -2140,24 +2183,48 @@ export function createWorkshopEngine({
     if (method === 'POST' && query.has('open')) {
       if (!isKey(key) || !isKey(input.action)) return { status: 400 }
       const profile = await getProfile(key)
-      if (profile.lastPack?.id === input.action) return respond({ gearStock: profile.gearStock ?? {}, packs: profile.packs, loot: profile.lastPack.loot })
-      if (!profile.packs) return { status: 409 }
-      const activeStats = cardStats(selected(profile).draft)
-      const loot = drawPack(profile.unique, activeStats.rarityFind ?? 0)
-      const gearStock = addGear(profile.gearStock, loot)
-      const packs = profile.packs - 1
-      await storage.setProfile(key, {
+      const packId = input.packId ?? equipmentPack.id
+      if (![equipmentPack.id, weaponPack.id, classicPack.id].includes(packId)) return { status: 400 }
+      const prior = await storage.getEconomyReceipt?.(key, input.action)
+      if (prior) return prior.kind === 'open-pack' && prior.packId === packId
+        ? respond({ ...privateData(profile), loot: prior.loot, characterLoots: prior.characterLoots })
+        : { status: 409 }
+      if (profile.lastPack?.id === input.action) {
+        return (profile.lastPack.packId ?? equipmentPack.id) === packId
+          ? respond({ ...privateData(profile), loot: profile.lastPack.loot, characterLoots: profile.lastPack.characterLoots })
+          : { status: 409 }
+      }
+      const basePack = packId === equipmentPack.id
+      const count = basePack ? profile.packs : profile.heroPackInventory[packId]
+      if (!(count > 0)) return { status: 409 }
+      const activeStats = cardStats(selected(profile)?.draft ?? starterDraft)
+      const { loot, heroes } = drawBooster(packId, profile, activeStats.rarityFind ?? 0)
+      const characterLoots = heroes.map(({ hero }) => hero)
+      const next = {
         ...profile,
-        packs, gearStock,
+        packs: basePack ? count - 1 : profile.packs,
+        heroPackInventory: basePack ? profile.heroPackInventory : { ...profile.heroPackInventory, [packId]: count - 1 },
+        gearStock: addGear(profile.gearStock, loot),
         unique: [...profile.unique, ...loot.filter((id) => rarity(id) === 'unique')],
-        lastPack: { id: input.action, loot },
-      })
+        lastPack: { id: input.action, packId, loot, characterLoots },
+        ...replaceHeroes(profile, [...profile.heroes, ...heroes]),
+      }
+      if (storage.commitEconomy) {
+        await storage.commitEconomy({
+          profiles: [[key, next]],
+          receipt: { key, action: input.action, result: { kind: 'open-pack', packId, loot, characterLoots } },
+        })
+      } else {
+        await storage.setProfile(key, next)
+      }
       const player = readDraft(input)?.player || 'Katsoja'
       const opening = { id: input.action, player, rare: loot.filter((id) => rarity(id) !== 'regular') }
-      if (opening.rare.length) {
+      const rareHero = characterLoots.filter((hero) => hero.tier >= 4).sort((a, b) => b.tier - a.tier)[0]
+      if (rareHero) Object.assign(opening, { kind: 'character', character: rareHero.name, characterTier: tiers[rareHero.tier].label })
+      if (opening.rare.length || rareHero) {
         state = await saveTable({ ...state, opening }, true)
       }
-      return respond({ packs, loot, gearStock })
+      return respond({ ...privateData(next), loot, characterLoots })
     }
 
     let draft = readDraft(input)
@@ -2166,7 +2233,7 @@ export function createWorkshopEngine({
     if (!isKey(key)) return { status: 400 }
     const profile = await getProfile(key)
     const row = selected(profile)
-    if ((draft.hero?.id ?? 'starter') !== profile.active) return { status: 409 }
+    if (!row || (draft.hero?.id ?? 'starter') !== profile.active) return { status: 409 }
     draft = readDraft(input, row.hero)
     let condition = row.condition
     if ((input.generation ?? 1) !== condition.generation) return { status: 409 }

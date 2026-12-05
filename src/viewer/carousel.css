@@ -25,31 +25,36 @@
   min-width: 0;
   flex: 0 0 clamp(114px, 12vw, 165px);
 }
+.card-rail .rail-track :is(.mini-hero-full-btn, .item-card) { max-width: none; }
 .workshop .card-rail .rail-track > * { flex-basis: clamp(108px, 10vw, 148px); }
-.workshop .card-rail[data-auto-scroll]:has(.rail-track > :nth-child(2):last-child) { max-inline-size: 14rem; }
 .card-rail .rail-edge, .workshop :is(.active-card-carousel, .pack-carousel) .carousel-arrow {
   min-width: 34px;
   border: 0;
   border-radius: 0;
   box-shadow: none;
-  background: linear-gradient(90deg, #281933, #20112635);
+  background: radial-gradient(ellipse 75% 32% at 50% 50%, #49304b80, transparent);
   color: #e4b974;
   font: normal 2.25rem/1 Georgia;
   cursor: pointer;
   padding: 4px;
-  transition: color .18s, text-shadow .18s;
+  opacity: .63;
+  transition: opacity .2s ease, color .2s ease, text-shadow .2s ease;
 }
 .card-rail .rail-edge { grid-row: 1; align-self: stretch; }
-.card-rail .rail-edge:disabled { opacity: .42; cursor: default; }
+.card-rail .rail-edge:disabled, .workshop .carousel-arrow:disabled { opacity: .13; cursor: default; }
 .rail-edge.left { grid-column: 1; }
-.rail-edge.right { grid-column: 3; background: linear-gradient(270deg, #281933, #20112635); }
+.rail-edge.right { grid-column: 3; }
 .card-rail .rail-edge:enabled:is(:hover, :focus-visible), .workshop .carousel-arrow:enabled:is(:hover, :focus-visible) {
   color: #fff2b7;
+  opacity: 1;
   text-shadow: 0 0 6px #ffcb8e, 0 0 15px #ff9933;
 }
 .workshop .active-card-carousel,.workshop .pack-carousel { width:100%; max-width:none; grid-template-columns:32px minmax(0,1fr) 32px; justify-items:center; }
 .workshop :is(.active-card-carousel,.pack-carousel) .carousel-arrow { align-self: stretch; width: 100%; height: auto; }
 .workshop .pack-carousel-cover { max-width:145px; }
+@media (prefers-reduced-motion: reduce) {
+ .card-rail .rail-edge, .workshop .carousel-arrow { transition: none; }
+}
 @media (prefers-reduced-motion:no-preference) {
  .active-card-carousel .card-stage,.pack-carousel-cover img { animation:card-arrival .27s ease-out; }
  @keyframes card-arrival { from { opacity:.35; translate:var(--card-entry,18px) 0 } to { opacity:1; translate:0 0 } }

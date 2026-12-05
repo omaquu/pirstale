@@ -1,9 +1,10 @@
-import { demoCard } from '../cards/card'
-import { cardBack } from '../overlay/textures'
 import { useEffect, useMemo, type ReactNode } from 'react'
 import { useTexture } from '@react-three/drei'
-import { CanvasTexture, ExtrudeGeometry, RepeatWrapping, Shape, SRGBColorSpace, type Texture } from 'three'
+import { ExtrudeGeometry, RepeatWrapping, Shape, SRGBColorSpace, type Texture } from 'three'
 import MerchantActor from './MerchantActor'
+import { heroPacks } from '../cards/heroPacks.mjs'
+import { boosterPacks, equipmentPack } from './trading.mjs'
+import { VaultGearPrints, VaultHeroPrints, type VaultContents } from './VaultPrints'
 
 type Point = [number, number, number]
 export function Block({ pos, size, color, metal = false, surface, relief }: {
@@ -85,22 +86,6 @@ function WoodBlock({ pos, size, surface, relief, color, horizontal = false }: {
   </mesh>
 }
 
-function CardPile({ texture, count, color }: { texture: Texture; count: number; color: string }) {
-  return <group position={[0, 1.17, -.09]} rotation={[-.41, .16, 0]}>
-    {Array.from({ length: count }, (_, index) => <group key={index}
-      position={[(index % 3 - 1) * .013, index * .018, (index % 2 - .5) * .014]} rotation={[0,(index % 2 - .5) * .08,0]}>
-      <mesh position={[0,.009,0]}>
-        <boxGeometry args={[.475, .016, .665]} />
-        <meshStandardMaterial color={index % 2 ? '#c7b9aa' : color} roughness={.88} />
-      </mesh>
-      {index === count - 1 && <mesh position={[0,.018,0]} rotation={[-Math.PI / 2,0,0]}>
-        <planeGeometry args={[.475, .668]} />
-        <meshBasicMaterial map={texture} transparent alphaTest={.1} toneMapped={false} />
-      </mesh>}
-    </group>)}
-  </group>
-}
-
 export function WalnutFloor({ art, color, bumpScale, roughness }: {
   art: string; color: string; bumpScale: number; roughness: number
 }) {
@@ -120,24 +105,24 @@ export function WalnutFloor({ art, color, bumpScale, roughness }: {
   </mesh>
 }
 
-function VaultFurniture({ art }: { art: string }) {
+function VaultFurniture({ art, vault }: { art: string; vault?: VaultContents }) {
   const [wood, brass] = useTexture([art+'merchant-walnut.webp', art+'vault-brass.webp'])
   wood.colorSpace = SRGBColorSpace
   brass.colorSpace = SRGBColorSpace
-  const printedBack = useMemo(() => cardBack(demoCard), [])
-  useEffect(() => () => printedBack.dispose(), [printedBack])
+  const sealed = [...heroPacks, ...boosterPacks].filter(({ id }) => id !== equipmentPack.id && (vault?.table?.heroPackInventory?.[id] ?? 0) > 0).map(({ id }) => id)
+  if ((vault?.table?.packs ?? 0) > 0) sealed.unshift(equipmentPack.id)
   return <>
     <WalnutFloor art={art} color="#635a63" bumpScale={.066} roughness={.84} />
     <DrawerWall x={-2.25} wood={wood} brass={brass} />
     <DrawerWall x={2.25} wood={wood} brass={brass} />
-    <DisplayCase position={[-1.9,0,-.76]} color="#88c6cc" wood={wood} brass={brass}>
-      <CardPile texture={printedBack} count={7} color="#89628f" />
+    <DisplayCase position={[-1.9,0,-.76]} wood={wood} brass={brass}>
+      {vault && <VaultHeroPrints vault={vault} />}
     </DisplayCase>
-    <DisplayCase position={[.03,0,-1.63]} color="#ba7b9f" wood={wood} brass={brass}>
-      <CardPile texture={printedBack} count={10} color="#826495" />
+    <DisplayCase position={[.03,0,-1.63]} wood={wood} brass={brass}>
+      {vault && <VaultGearPrints vault={vault} />}
     </DisplayCase>
-    <DisplayCase position={[2.05,0,-.92]} color="#dbb575" wood={wood} brass={brass}>
-      <CardPile texture={printedBack} count={5} color="#8f704f" />
+    <DisplayCase position={[2.05,0,-.92]} wood={wood} brass={brass}>
+      {sealed.length > 0 && <DisplayPacks art={art} ids={sealed.slice(0, 2)} />}
     </DisplayCase>
   </>
 }
@@ -148,12 +133,12 @@ const auctionCases = [
   { position: [2.35, 0, -.88], packs: ['neko', 'streamer'] },
 ] satisfies { position: Point; packs: [string, string] }[]
 
-function AuctionPacks({ art, ids }: { art: string; ids: [string, string] }) {
+function DisplayPacks({ art, ids }: { art: string; ids: string[] }) {
   const covers = useTexture(ids.map(id => art + id + '.webp'))
   return <>{covers.map((cover, index) => {
     cover.colorSpace = SRGBColorSpace
-    const side = index === 0 ? -1 : 1
-    return <group key={ids[index]} position={[side * .2, 1.3, .075]} rotation={[-.1, side * -.13, side * -.07]}>
+    const side = index - (covers.length - 1) / 2
+    return <group key={ids[index]} position={[side * .4, 1.3, .075]} rotation={[-.1, side * -.26, side * -.14]}>
       <Block pos={[0, 0, 0]} size={[.322, .472, .026]} color="#29202e" metal />
       <mesh position={[0, 0, .014]}>
         <planeGeometry args={[.322, .472]} />
@@ -171,18 +156,20 @@ function AuctionFurniture({ art }: { art: string }) {
     <WalnutFloor art={art} color="#635a63" bumpScale={.066} roughness={.84} />
     <Block pos={[0, .16, -2.12]} size={[3.45, .32, 2.1]} color="#65505b" surface={wood} />
     {auctionCases.map(({ position, packs }) => <DisplayCase key={packs[0]} position={position} wood={wood} brass={brass} dome>
-      <AuctionPacks art={art} ids={packs} />
+      <DisplayPacks art={art} ids={packs} />
     </DisplayCase>)}
   </>
 }
 
-export function RoomFurniture({ room, art }: { room: 'shop' | 'market' | 'inventory' | 'slots'; art: string }) {
+export function RoomFurniture({ room, art, vault }: {
+  room: 'shop' | 'market' | 'inventory' | 'slots'; art: string; vault?: VaultContents
+}) {
   const stone = room === 'inventory' ? '#3d4948' : '#45323f'
   return <>
     {room === 'shop' && <Block pos={[0,-.12,-.75]} size={[19,.24,13.2]} color="#25212b" />}
     {[-3.4, -1.75, 1.75, 3.4].map(x => <Block key={x} pos={[x,.003,-.8]} size={[.035,.006,12.4]} color="#aa784b" metal />)}
     {[-4.7, -2.95, -1.2, .55, 2.3, 4.05].map(z => <Block key={z} pos={[0,.002,z]} size={[6.8,.005,.028]} color="#6e5346" />)}
-    {[-1, 1].map(side => <group key={side}>
+    {room !== 'slots' && [-1, 1].map(side => <group key={side}>
       <Column position={[side*4.05,0,1.45]} color={stone} />
       <Column position={[side*3.86,0,-1.7]} color={stone} />
     </group>)}
@@ -192,51 +179,23 @@ export function RoomFurniture({ room, art }: { room: 'shop' | 'market' | 'invent
       <group position={[-2.65,.05,-2.62]} scale={.88}><DisplayCase position={[0,0,0]} color="#cf8ad6" /></group>
     </>}
     {room === 'market' && <AuctionFurniture art={art} />}
-    {room === 'inventory' && <VaultFurniture art={art} />}
+    {room === 'inventory' && <VaultFurniture art={art} vault={vault} />}
   </>
 }
 
-function createBettingMat() {
-  const mat = document.createElement('canvas')
-  mat.width = 768
-  mat.height = 432
-  const ctx = mat.getContext('2d')!
-  ctx.fillStyle = '#215d49'
-  ctx.fillRect(0, 0, mat.width, mat.height)
-  for (let i = 0; i < 4400; i++) {
-    ctx.fillStyle = i % 2 ? '#0d3a2660' : '#58a07d50'
-    ctx.fillRect((i*7879) % 768, (i*5197) % 431, 2, 1)
-  }
-
-  ctx.font = 'bold 25px Georgia, serif'
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
-  const reds = new Set([1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36])
-  function cell(x: number, y: number, w: number, h: number, shade: string, label: string) {
-    ctx.fillStyle = shade
-    ctx.strokeStyle = '#f2d89d'
-    ctx.lineWidth = 2
-    ctx.fillRect(x, y, w, h)
-    ctx.strokeRect(x, y, w, h)
-    ctx.fillStyle = '#fff0d4'
-    ctx.fillText(label, x + w / 2, y + h / 2)
-  }
-  cell(32, 70, 53, 201, '#276751', '0')
-  for (let number = 1; number <= 36; number++) {
-    const row = 2 - (number - 1) % 3
-    const column = Math.floor((number - 1) / 3)
-    cell(85 + column * 51, 70 + row * 67, 51, 67, reds.has(number) ? '#963a48' : '#21222d', String(number))
-  }
-  for (let i = 0; i < 3; i++) cell(85 + i * 204, 271, 204, 46, '#245e4a', ['1–12','13–24','25–36'][i])
-  cell(85, 317, 306, 49, '#963a48', 'PUNAINEN')
-  cell(391, 317, 306, 49, '#21222d', 'MUSTA')
-  const texture = new CanvasTexture(mat)
-  texture.colorSpace = SRGBColorSpace
-  texture.anisotropy = 4
-  return texture
-}
-
-export function RouletteTable({ children }: { children: ReactNode }) {
+export function RouletteTable({ children, felt }: { children: ReactNode; felt: ReactNode }) {
+  const art = `${import.meta.env.BASE_URL}cards/market/`
+  const [wood, grain, brass] = useTexture([art + 'merchant-walnut.webp', art + 'merchant-walnut-height.webp', art + 'vault-brass.webp'])
+  wood.colorSpace = SRGBColorSpace
+  brass.colorSpace = SRGBColorSpace
+  const [topWood, topGrain] = useMemo(() => [wood, grain].map(source => {
+    const surface = source.clone()
+    surface.wrapS = surface.wrapT = RepeatWrapping
+    surface.repeat.set(.6, .82)
+    surface.needsUpdate = true
+    return surface
+  }), [wood, grain])
+  useEffect(() => () => { topWood.dispose(); topGrain.dispose() }, [topWood, topGrain])
   const top = useMemo(() => {
     const shape = new Shape()
     shape.moveTo(-2, -.82)
@@ -249,21 +208,21 @@ export function RouletteTable({ children }: { children: ReactNode }) {
     shape.quadraticCurveTo(-2.2, -.82, -2, -.82)
     return new ExtrudeGeometry(shape, { depth: .09, bevelEnabled: true, bevelSize: .09, bevelThickness: .06, bevelSegments: 3, steps: 1 })
   }, [])
-  const mat = useMemo(createBettingMat, [])
-  useEffect(() => () => { top.dispose(); mat.dispose() }, [top, mat])
+  useEffect(() => () => top.dispose(), [top])
   return <group>
     {[-1.48, 1.48].map(x => <group key={x} position={[x,0,0]}>
-      <Block pos={[0,.09,0]} size={[.62,.18,1.45]} color="#492b27"/>
-      <Block pos={[0,.56,0]} size={[.37,1.03,.67]} color="#603830"/>
+      <Block pos={[0,.09,0]} size={[.62,.18,1.45]} color="#95726c" surface={wood} relief={grain} />
+      <Block pos={[0,.56,0]} size={[.37,1.03,.67]} color="#b48275" surface={wood} relief={grain} />
+      <Block pos={[0,.62,.345]} size={[.19,.73,.027]} color="#ae8153" surface={brass} metal />
     </group>)}
     <mesh rotation={[-Math.PI / 2,0,0]} position={[0,.983,0]} geometry={top}>
-      <meshStandardMaterial color="#8b5139" roughness={.39}/>
+      <meshStandardMaterial color="#b28c79" map={topWood} bumpMap={topGrain} bumpScale={.042} roughness={.49} />
     </mesh>
-    <mesh rotation={[-Math.PI / 2,0,0]} position={[-.62,1.148,0]}>
-      <planeGeometry args={[2.78,1.54]}/>
-      <meshStandardMaterial map={mat} roughness={.96}/>
+    {felt}
+    <mesh position={[1.36,1.146,0]}>
+      <cylinderGeometry args={[.87,.89,.036,80]} />
+      <meshStandardMaterial color="#b78753" map={brass} bumpMap={brass} bumpScale={.017} roughness={.38} metalness={.58} />
     </mesh>
-    <mesh position={[1.36,1.146,0]}><cylinderGeometry args={[.87,.89,.036,80]}/><meshStandardMaterial color="#39252b" /></mesh>
     <group position={[1.36,1.15,0]} scale={.64}>{children}</group>
   </group>
 }

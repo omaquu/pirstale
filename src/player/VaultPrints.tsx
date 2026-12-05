@@ -1,0 +1,156 @@
+import { useEffect, useMemo } from 'react'
+import { useThree } from '@react-three/fiber'
+import { CanvasTexture, SRGBColorSpace, type Texture } from 'three'
+import { artPath, assembleCard, elements, type PracticeTable } from '../cards/card'
+import { allConsumables, itemTier, rarity, slotLabels, type Draft } from '../cards/equipment.mjs'
+import { faceSize, paintFace } from '../cards/face'
+import { stockTile } from '../cards/stock'
+import { paintPrintedArtwork } from '../viewer/printedArtwork'
+import type { EquipmentItem } from '../viewer/EquipmentCardFace'
+
+export type VaultContents = {
+  table?: PracticeTable
+  draft: Draft
+  copies: Record<string, number>
+}
+
+const cardWidth = .383
+const cardHeight = cardWidth * faceSize.height / faceSize.width
+
+function cardCanvas() {
+  const canvas = document.createElement('canvas')
+  canvas.width = faceSize.width
+  canvas.height = faceSize.height
+  return canvas
+}
+
+function usePrintTexture() {
+  const texture = useMemo(() => {
+    const print = new CanvasTexture(cardCanvas())
+    print.colorSpace = SRGBColorSpace
+    print.anisotropy = 4
+    return print
+  }, [])
+  useEffect(() => () => texture.dispose(), [texture])
+  return texture
+}
+
+function StandingPrint({ index, total, texture }: { index: number; total: number; texture: Texture }) {
+  const side = index - (total - 1) / 2
+  return <group position={[side * .49, 1.06, .13]} rotation={[-.11, side * -.17, 0]}>
+    <mesh position={[0, cardHeight / 2, 0]}>
+      <boxGeometry args={[cardWidth - .01, cardHeight - .01, .014]} />
+      <meshStandardMaterial color="#542e48" roughness={.63} />
+    </mesh>
+    <mesh position={[0, cardHeight / 2, .008]}>
+      <planeGeometry args={[cardWidth, cardHeight]} />
+      <meshBasicMaterial map={texture} transparent alphaTest={.06} toneMapped={false} />
+    </mesh>
+  </group>
+}
+
+function HeroPrint({ draft, condition, index, total }: {
+  draft: Draft; condition?: PracticeTable['condition']; index: number; total: number
+}) {
+  const card = useMemo(() => assembleCard(draft, condition), [draft, condition])
+  const texture = usePrintTexture()
+  const invalidate = useThree(state => state.invalidate)
+  useEffect(() => {
+    const context = (texture.image as HTMLCanvasElement).getContext('2d')
+    const frame = cardCanvas()
+    const face = frame.getContext('2d')
+    if (!context || !face) return
+    paintFace(face, card)
+    let active = true
+    function render() {
+      if (!active || !context) return
+      context.clearRect(0, 0, faceSize.width, faceSize.height)
+      paintPrintedArtwork(context, card, render)
+      context.drawImage(frame, 0, 0)
+      texture.needsUpdate = true
+      invalidate()
+    }
+    render()
+    return () => { active = false }
+  }, [card, invalidate, texture])
+  return <StandingPrint index={index} total={total} texture={texture} />
+}
+
+function paintEquipment(ctx: CanvasRenderingContext2D, item: EquipmentItem, icon?: HTMLImageElement) {
+  const { width, height } = faceSize
+  const { color, tier: tierId } = itemTier(item.id)
+  ctx.clearRect(0, 0, width, height)
+  ctx.save()
+  ctx.beginPath()
+  ctx.roundRect(2, 2, width - 4, height - 4, 25)
+  ctx.clip()
+  ctx.fillStyle = color
+  ctx.fillRect(0, 0, width, height)
+  ctx.fillStyle = ctx.createPattern(stockTile(rarity(item.id), 0, tierId), 'repeat') ?? '#31253f'
+  ctx.fillRect(10, 10, width - 20, height - 20)
+  ctx.fillStyle = '#14101d'
+  ctx.fillRect(28, 149, width - 56, 382)
+  ctx.strokeStyle = color
+  ctx.lineWidth = 3
+  ctx.strokeRect(28, 149, width - 56, 382)
+  if (icon?.naturalWidth) {
+    const scale = Math.min(366 / icon.naturalWidth, 344 / icon.naturalHeight)
+    const w = icon.naturalWidth * scale, h = icon.naturalHeight * scale
+    ctx.drawImage(icon, (width - w) / 2, 340 - h / 2, w, h)
+  }
+  ctx.textAlign = 'center'
+  ctx.fillStyle = color
+  ctx.font = 'bold 25px Georgia'
+  ctx.fillText(`${slotLabels[item.slot]} · ${elements[item.element].label}`, width / 2, 56, 440)
+  ctx.fillStyle = '#fff1e0'
+  ctx.font = 'bold 50px Georgia'
+  ctx.fillText(item.label, width / 2, 114, 450)
+  ctx.font = 'bold 30px Georgia'
+  ctx.fillText(`Hyökk. +${item.attack}    Suoja +${item.shield}`, width / 2, 589, 440)
+  if (item.slot === 'weapon') {
+    ctx.fillStyle = color
+    ctx.fillText(item.role, width / 2, 645, 440)
+  }
+  ctx.restore()
+}
+
+function GearPrint({ item, index, total }: { item: EquipmentItem; index: number; total: number }) {
+  const texture = usePrintTexture()
+  const invalidate = useThree(state => state.invalidate)
+  useEffect(() => {
+    const context = (texture.image as HTMLCanvasElement).getContext('2d')
+    if (!context) return
+    const image = new Image()
+    const render = () => {
+      paintEquipment(context, item, image)
+      texture.needsUpdate = true
+      invalidate()
+    }
+    image.onload = render
+    image.src = `${artPath}/collectibles/${item.image}.png`
+    render()
+    return () => { image.onload = null }
+  }, [invalidate, item, texture])
+  return <StandingPrint index={index} total={total} texture={texture} />
+}
+
+export function VaultHeroPrints({ vault }: { vault: VaultContents }) {
+  const selected = vault.table?.active ?? vault.table?.ownDraft?.hero?.id
+  const heroes = vault.table?.heroes ?? []
+  const active = heroes.find(row => row.hero.id === selected)
+  const displayed = (active ? [active, ...heroes.filter(row => row !== active)] : heroes).slice(0, 2)
+  if (!displayed.length) return vault.table ? null : <HeroPrint draft={vault.draft} index={0} total={1} />
+  return <>{displayed.map((row, index) => <HeroPrint key={row.hero.id} draft={row.draft} condition={row.condition}
+    index={index} total={displayed.length} />)}</>
+}
+
+export function VaultGearPrints({ vault }: { vault: VaultContents }) {
+  const table = vault.table
+  const available = allConsumables.filter(({ id }) =>
+    (table?.browserCardsImported ? 0 : vault.copies[id] ?? 0) + (table?.gearStock?.[id] ?? 0) > 0)
+  const weapon = available.find(item => item.slot === 'weapon')
+  const equipment = available.find(item => item.slot !== 'weapon')
+  const preferred = weapon && equipment ? [weapon, equipment] : available.slice(0, 2)
+  return <>{preferred.map((item, index) => <GearPrint key={item.id} item={item} index={index} total={preferred.length} />)}</>
+}
+

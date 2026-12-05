@@ -6,9 +6,12 @@ import { stockBackground } from '../cards/stock'
 
 type PackItem = (typeof collection)[number] | (typeof weaponCards)[number]
 
+type PackHero = { id: string; name: string; tier: number; prefix?: number; suffix?: number; skill?: string; lore?: string; affinity?: string; packId?: string }
+
 export type PackModalData =
   | { kind: 'equipment'; items: PackItem[] }
-  | { kind: 'hero'; items: PackItem[]; hero: { id: string; name: string; tier: number; prefix?: number; suffix?: number; skill?: string; lore?: string; affinity?: string; packId?: string } }
+  | { kind: 'hero'; items: PackItem[]; hero: PackHero }
+  | { kind: 'mixed'; items: PackItem[]; heroes: PackHero[] }
 
 const slotLabels: Record<string, string> = {
   tail: 'Häntä',
@@ -25,6 +28,100 @@ function portraitForHero(name: string) {
   return `${artPath}/portrait-${key}.webp`
 }
 
+function ItemReveal({ item, idx }: { item: PackItem; idx: number }) {
+  const tier = itemTier(item.id)
+  const grade = rarity(item.id)
+  return (
+    <div
+      className="reveal-card-item collectible"
+      data-grade={grade}
+      data-tier={tier.tier}
+      style={
+        {
+          '--element': tier.color,
+          '--stock': stockBackground(grade, 0, tier.tier),
+          '--reveal-i': idx,
+        } as CSSProperties
+      }
+    >
+      <span className="card-type">
+        {slotLabels[item.slot]} <span>{elements[item.element].label}</span>
+      </span>
+      <strong className="item-name">{item.label}</strong>
+      <span className="item-art">
+        <img src={`${artPath}/collectibles/${item.image}.png`} alt="" draggable={false} />
+      </span>
+      <span className="item-stats">
+        <span>Hyökk. +{item.attack}</span>
+        <span>Suoja +{item.shield}</span>
+      </span>
+      <span className="reveal-tier-tag" style={{ color: tier.color }}>
+        {tier.label}
+        {item.slot === 'weapon' ? ` · ${item.role}` : ''}
+      </span>
+      {'lore' in item && item.lore && <span className="item-lore">{item.lore}</span>}
+    </div>
+  )
+}
+
+function HeroReveal({ hero, idx }: { hero: PackHero; idx: number }) {
+  const tier = tiers[hero.tier] ?? tiers[0]
+  const grade = hero.tier >= 5 ? 'unique' : hero.tier >= 4 ? 'legendary' : 'regular'
+  const fullHero = {
+    id: hero.id,
+    name: hero.name,
+    tier: hero.tier,
+    prefix: hero.prefix ?? 0,
+    suffix: hero.suffix ?? 0,
+    skill: hero.skill ?? '',
+    affinity: hero.affinity ?? heroAffinityOf(hero as never),
+    lore: hero.lore,
+  }
+  const stats = cardStats({ ...starterDraft, hero: fullHero })
+  const ult = heroUltimateOf(hero.name)
+  const lore = hero.lore || heroLoreOf(fullHero)
+  return (
+    <div
+      className="reveal-card-item reveal-hero-card collectible"
+      data-grade={grade}
+      data-tier={tier.id}
+      style={
+        {
+          '--element': tier.color,
+          '--stock': stockBackground(grade, 0, tier.id),
+          '--reveal-i': idx,
+        } as CSSProperties
+      }
+    >
+      <span className="card-type">
+        Hahmokortti <span style={{ color: tier.color }}>{tier.label}</span>
+      </span>
+      <div className="reveal-hero-head">
+        <strong className="item-name">{hero.name}</strong>
+        <span className="reveal-hero-hp">{stats.vitality} HP</span>
+      </div>
+      <span className={`item-art hero-reveal-art${hero.name === 'Lilith' ? ' is-lilith' : ''}`}>
+        <img src={portraitForHero(hero.name)} alt="" draggable={false} />
+      </span>
+      <div className="reveal-hero-role">
+        Luontainen {fullHero.affinity} · {elements[stats.element]?.label ?? 'Varjo'}
+      </div>
+      <div className="reveal-hero-stats">
+        <span><small>HYÖKK.</small><b>{stats.attack}</b></span>
+        <span><small>SUOJA</small><b>{stats.shield}</b></span>
+        <span><small>NOP.</small><b>{stats.speed}</b></span>
+        <span><small>KRIT.</small><b>{stats.critical}%</b></span>
+        <span><small>PAR.</small><b>{stats.heal}</b></span>
+      </div>
+      {hero.tier >= 3 && <div className="reveal-hero-ult">
+        ✦ {ult.name} · {ult.summary.replace(new RegExp('^' + ult.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*[:·-]?\\s*', 'i'), '').replace(/^\((.+)\)$/, '$1')}
+      </div>
+      }
+      <span className="reveal-hero-lore">{lore}</span>
+    </div>
+  )
+}
+
 export function PackOpeningModal({ packId, name, onCut, onClose, onCollect }: {
   packId: string; name: string; onCut: () => Promise<PackModalData | null>; onClose: () => void;
   onCollect: (pack: PackModalData) => void
@@ -39,7 +136,6 @@ export function PackOpeningModal({ packId, name, onCut, onClose, onCollect }: {
   const cutStart = useRef<number | null>(null)
   const mounted = useRef(false)
   const cover = `${import.meta.env.BASE_URL}cards/market/${packId}.webp`
-  const isHeroPack = packId !== 'equipment'
 
   useEffect(() => {
     const node = dialog.current
@@ -109,103 +205,14 @@ export function PackOpeningModal({ packId, name, onCut, onClose, onCollect }: {
         {pack && (
           <div className="pack-reveal-stage">
             <h2 className="pack-reveal-title">
-              {pack.kind === 'hero' ? 'Uusi hahmokortti löytyi!' : `Pakasta löytyi ${pack.items.length} korttia!`}
+              {pack.kind === 'hero' ? 'Uusi hahmokortti löytyi!' : `Pakasta löytyi ${pack.items.length + (pack.kind === 'mixed' ? pack.heroes.length : 0)} korttia!`}
             </h2>
 
-            <div className={`pack-reveal-cards${isHeroPack ? ' single' : ''}`}>
-              {pack.kind === 'equipment'
-                ? pack.items.map((item, idx) => {
-                    const tier = itemTier(item.id)
-                    const grade = rarity(item.id)
-                    return (
-                      <div
-                        key={`${item.id}-${idx}`}
-                        className="reveal-card-item collectible"
-                        data-grade={grade}
-                        data-tier={tier.tier}
-                        style={
-                          {
-                            '--element': tier.color,
-                            '--stock': stockBackground(grade, 0, tier.tier),
-                            '--reveal-i': idx,
-                          } as CSSProperties
-                        }
-                      >
-                        <span className="card-type">
-                          {slotLabels[item.slot]} <span>{elements[item.element].label}</span>
-                        </span>
-                        <strong className="item-name">{item.label}</strong>
-                        <span className="item-art">
-                          <img src={`${artPath}/collectibles/${item.image}.png`} alt="" draggable={false} />
-                        </span>
-                        <span className="item-stats">
-                          <span>Hyökk. +{item.attack}</span>
-                          <span>Suoja +{item.shield}</span>
-                        </span>
-                        <span className="reveal-tier-tag" style={{ color: tier.color }}>
-                          {tier.label}
-                          {item.slot === 'weapon' ? ` · ${item.role}` : ''}
-                        </span>
-                        {'lore' in item && item.lore && <span className="item-lore">{item.lore}</span>}
-                      </div>
-                    )
-                  })
-                : (() => {
-                    const tier = tiers[pack.hero.tier] ?? tiers[0]
-                    const grade = pack.hero.tier >= 5 ? 'unique' : pack.hero.tier >= 4 ? 'legendary' : 'regular'
-                    const fullHero = {
-                      id: pack.hero.id,
-                      name: pack.hero.name,
-                      tier: pack.hero.tier,
-                      prefix: pack.hero.prefix ?? 0,
-                      suffix: pack.hero.suffix ?? 0,
-                      skill: pack.hero.skill ?? '',
-                      affinity: pack.hero.affinity ?? heroAffinityOf(pack.hero as never),
-                      lore: pack.hero.lore,
-                    }
-                    const stats = cardStats({ ...starterDraft, hero: fullHero })
-                    const ult = heroUltimateOf(pack.hero.name)
-                    const lore = pack.hero.lore || heroLoreOf(fullHero)
-                    return (
-                      <div
-                        className="reveal-card-item reveal-hero-card collectible"
-                        data-grade={grade}
-                        data-tier={tier.id}
-                        style={
-                          {
-                            '--element': tier.color,
-                            '--stock': stockBackground(grade, 0, tier.id),
-                            '--reveal-i': 0,
-                          } as CSSProperties
-                        }
-                      >
-                        <span className="card-type">
-                          Hahmokortti <span style={{ color: tier.color }}>{tier.label}</span>
-                        </span>
-                        <div className="reveal-hero-head">
-                          <strong className="item-name">{pack.hero.name}</strong>
-                          <span className="reveal-hero-hp">{stats.vitality} HP</span>
-                        </div>
-                        <span className={`item-art hero-reveal-art${pack.hero.name === 'Lilith' ? ' is-lilith' : ''}`}>
-                          <img src={portraitForHero(pack.hero.name)} alt="" draggable={false} />
-                        </span>
-                        <div className="reveal-hero-role">
-                          Luontainen {fullHero.affinity} · {elements[stats.element]?.label ?? 'Varjo'}
-                        </div>
-                        <div className="reveal-hero-stats">
-                          <span><small>HYÖKK.</small><b>{stats.attack}</b></span>
-                          <span><small>SUOJA</small><b>{stats.shield}</b></span>
-                          <span><small>NOP.</small><b>{stats.speed}</b></span>
-                          <span><small>KRIT.</small><b>{stats.critical}%</b></span>
-                          <span><small>PAR.</small><b>{stats.heal}</b></span>
-                        </div>
-                        <div className="reveal-hero-ult">
-                          ✦ {ult.name} · {ult.summary.replace(new RegExp('^' + ult.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*[:·-]?\\s*', 'i'), '').replace(/^\((.+)\)$/, '$1')}
-                        </div>
-                        <span className="reveal-hero-lore">{lore}</span>
-                      </div>
-                    )
-                  })()}
+            <div className={`pack-reveal-cards${pack.kind === 'hero' ? ' single' : ''}`}>
+              {pack.kind === 'hero' && <HeroReveal hero={pack.hero} idx={0} />}
+              {pack.kind === 'mixed' && pack.heroes.map((hero, index) => <HeroReveal key={hero.id} hero={hero} idx={index} />)}
+              {pack.kind !== 'hero' && pack.items.map((item, index) => <ItemReveal key={`${item.id}-${index}`} item={item}
+                idx={index + (pack.kind === 'mixed' ? pack.heroes.length : 0)} />)}
             </div>
 
              {pack.kind === 'hero' && pack.items.length > 0 && <div className="bonus-gear">{pack.items.map((item) => <figure key={item.id}>

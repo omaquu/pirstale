@@ -1,38 +1,48 @@
+import { demoCard } from '../cards/card'
+import { cardBack, drawTexture } from '../overlay/textures'
 import { useEffect, useMemo, type ReactNode } from 'react'
 import { useTexture } from '@react-three/drei'
-import { CanvasTexture, ExtrudeGeometry, Shape, SRGBColorSpace, type Texture } from 'three'
+import { CanvasTexture, ExtrudeGeometry, RepeatWrapping, Shape, SRGBColorSpace, type Texture } from 'three'
 import MerchantActor from './MerchantActor'
 
 type Point = [number, number, number]
-export function Block({ pos, size, color, metal = false }: { pos: Point; size: Point; color: string; metal?: boolean }) {
-  return <mesh position={pos}><boxGeometry args={size} /><meshStandardMaterial color={color} roughness={metal ? .38 : .74} metalness={metal ? .45 : .04} /></mesh>
+export function Block({ pos, size, color, metal = false, surface, relief }: {
+  pos: Point; size: Point; color: string; metal?: boolean; surface?: Texture; relief?: Texture
+}) {
+  return <mesh position={pos}>
+    <boxGeometry args={size} />
+    <meshStandardMaterial color={color} map={surface} bumpMap={relief} bumpScale={.025}
+      roughness={metal ? .41 : .74} metalness={metal ? .45 : .04} />
+  </mesh>
 }
 
-export function DisplayCase({ position, color, lid = true }: { position: Point; color: string; lid?: boolean }) {
+function DisplayCase({ position, color, wood, brass, children }: {
+  position: Point; color: string; wood?: Texture; brass?: Texture; children?: ReactNode
+}) {
   return <group position={position}>
-    <Block pos={[0, .49, 0]} size={[1.48, .98, 1]} color="#34202b" />
-    <Block pos={[0, .52, .505]} size={[1.23, .62, .05]} color="#694332" />
-    <Block pos={[0, .99, 0]} size={[1.62, .08, 1.12]} color="#aa7742" metal />
+    <Block pos={[0, .49, 0]} size={[1.48, .98, 1]} color={wood ? '#a28469' : '#34202b'} surface={wood} />
+    <Block pos={[0, .52, .505]} size={[1.23, .62, .05]} color={wood ? '#caa88a' : '#694332'} surface={wood} />
+    <Block pos={[0, .99, 0]} size={[1.62, .08, 1.12]} color={brass ? '#ecc686' : '#aa7742'} surface={brass} metal />
     <Block pos={[0, 1.04, 0]} size={[1.38, .025, .9]} color="#251629" />
-    {lid && <mesh position={[0, 1.36, 0]} rotation={[-.2, .14, .05]}>
+    {children ?? <mesh position={[0, 1.36, 0]} rotation={[-.2, .14, .05]}>
       <boxGeometry args={[.45, .64, .04]} />
       <meshStandardMaterial color={color} metalness={.5} roughness={.22} emissive={color} emissiveIntensity={.18} />
     </mesh>}
-    {lid && <mesh position={[0, 1.35, 0]}>
+    <mesh position={[0, 1.35, 0]}>
       <boxGeometry args={[1.4, .58, .92]} />
       <meshPhysicalMaterial color="#b4d6ff" roughness={.17} transparent opacity={.13} depthWrite={false} />
-    </mesh>}
+    </mesh>
   </group>
 }
 
-function DrawerWall({ x }: { x: number }) {
+function DrawerWall({ x, wood, brass }: { x: number; wood: Texture; brass: Texture }) {
   return <group position={[x, 0, -3.1]} rotation={[0, -Math.sign(x) * .17, 0]}>
-    <Block pos={[0, 1.44, 0]} size={[2.75, 2.88, .6]} color="#3e2c32" />
+    <Block pos={[0, 1.44, 0]} size={[2.75, 2.88, .6]} color="#94785f" surface={wood} />
     {Array.from({ length: 16 }, (_, index) => {
       const px = (index % 4 - 1.5) * .65
       const py = Math.floor(index / 4) * .65 + .49
       return <group position={[px, py, .32]} key={index}>
-        <Block pos={[0, 0, 0]} size={[.58, .55, .08]} color={index % 3 === 0 ? '#82624a' : '#654739'} />
+        <Block pos={[0, 0, 0]} size={[.58, .55, .08]} color={index % 3 === 0 ? '#e5c7a2' : '#c4a283'} surface={brass} relief={brass} metal />
         <Block pos={[0, -.03, .061]} size={[.18, .043, .05]} color="#d2a66b" metal />
       </group>
     })}
@@ -70,11 +80,82 @@ function WoodBlock({ pos, size, surface, relief, color, horizontal = false }: {
   </mesh>
 }
 
+function CardPile({ texture, count, color }: { texture: Texture; count: number; color: string }) {
+  return <group position={[0, 1.17, -.09]} rotation={[-.41, .16, 0]}>
+    {Array.from({ length: count }, (_, index) => <group key={index}
+      position={[(index % 3 - 1) * .013, index * .018, (index % 2 - .5) * .014]} rotation={[0,(index % 2 - .5) * .08,0]}>
+      <mesh position={[0,.009,0]}>
+        <boxGeometry args={[.475, .016, .665]} />
+        <meshStandardMaterial color={index % 2 ? '#c7b9aa' : color} roughness={.88} />
+      </mesh>
+      {index === count - 1 && <mesh position={[0,.018,0]} rotation={[-Math.PI / 2,0,0]}>
+        <planeGeometry args={[.475, .668]} />
+        <meshBasicMaterial map={texture} transparent alphaTest={.1} toneMapped={false} />
+      </mesh>}
+    </group>)}
+  </group>
+}
+
+function patinatedBrass() {
+  return drawTexture(768, 768, ctx => {
+    ctx.fillStyle = '#95744c'
+    ctx.fillRect(0, 0, 768, 768)
+    for (let i = 0; i < 1800; i++) {
+      const x = (i * 193) % 769
+      const y = (i * i * 31 + i * 17) % 769
+      const radius = 4 + (i * 13) % 33
+      const stain = ctx.createRadialGradient(x, y, 0, x, y, radius)
+      stain.addColorStop(0, i % 3 ? '#30251c4d' : '#e5c48e59')
+      stain.addColorStop(1, '#5e493300')
+      ctx.fillStyle = stain
+      ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2)
+    }
+    for (let y = 0; y < 768; y++) {
+      ctx.fillStyle = y % 3 ? '#211e1614' : '#fbdfb221'
+      ctx.fillRect(0, y, 768, 1)
+    }
+  })
+}
+
+function VaultFurniture({ art }: { art: string }) {
+  const [wood, relief] = useTexture([art+'merchant-walnut.webp', art+'merchant-walnut-height.webp'])
+  wood.colorSpace = SRGBColorSpace
+  const printedBack = useMemo(() => cardBack(demoCard), [])
+  const brass = useMemo(patinatedBrass, [])
+  const floor = useMemo(() => [wood, relief].map(map => {
+    const tiled = map.clone()
+    tiled.wrapS = RepeatWrapping
+    tiled.wrapT = RepeatWrapping
+    tiled.repeat.set(5, 6)
+    tiled.needsUpdate = true
+    return tiled
+  }), [wood, relief])
+  useEffect(() => () => { printedBack.dispose(); brass.dispose(); floor.forEach(map => map.dispose()) }, [printedBack, brass, floor])
+
+  return <>
+    <mesh position={[0,0,-.75]} rotation={[-Math.PI / 2, 0, 0]}>
+      <planeGeometry args={[19,13.2]} />
+      <meshStandardMaterial color="#635a63" map={floor[0]} bumpMap={floor[1]} bumpScale={.066} roughness={.84} />
+    </mesh>
+    <DrawerWall x={-2.25} wood={wood} brass={brass} />
+    <DrawerWall x={2.25} wood={wood} brass={brass} />
+    <DisplayCase position={[-1.9,0,-.76]} color="#88c6cc" wood={wood} brass={brass}>
+      <CardPile texture={printedBack} count={7} color="#89628f" />
+    </DisplayCase>
+    <DisplayCase position={[.03,0,-1.63]} color="#ba7b9f" wood={wood} brass={brass}>
+      <CardPile texture={printedBack} count={10} color="#826495" />
+    </DisplayCase>
+    <DisplayCase position={[2.05,0,-.92]} color="#dbb575" wood={wood} brass={brass}>
+      <CardPile texture={printedBack} count={5} color="#8f704f" />
+    </DisplayCase>
+  </>
+}
+
 export function RoomFurniture({ room, art }: { room: 'shop' | 'market' | 'inventory' | 'slots'; art: string }) {
   const stone = room === 'inventory' ? '#3d4948' : '#45323f'
   const floor = room === 'slots' ? '#45202f' : '#25212b'
   return <>
-    <Block pos={[0,-.12,-.75]} size={[19,.24,13.2]} color={floor} />
+    {room !== 'inventory' && <Block pos={[0,-.12,-.75]} size={[19,.24,13.2]} color={floor} />}
     {[-3.4, -1.75, 1.75, 3.4].map(x => <Block key={x} pos={[x,.003,-.8]} size={[.035,.006,12.4]} color="#aa784b" metal />)}
     {[-4.7, -2.95, -1.2, .55, 2.3, 4.05].map(z => <Block key={z} pos={[0,.002,z]} size={[6.8,.005,.028]} color="#6e5346" />)}
     {[-1, 1].map(side => <group key={side}>
@@ -90,12 +171,7 @@ export function RoomFurniture({ room, art }: { room: 'shop' | 'market' | 'invent
       <Block pos={[0,.16,-2.12]} size={[3.45,.32,2.1]} color="#453043" />
       {[-2.35, 0, 2.35].map((x, index) => <DisplayCase key={x} position={[x,index === 1 ? .32 : 0,index === 1 ? -2.1 : -.88]} color={['#ae79c4','#d8a85e','#739bc8'][index]} />)}
     </>}
-    {room === 'inventory' && <>
-      <DrawerWall x={-2.25}/><DrawerWall x={2.25}/>
-      <DisplayCase position={[-1.9,0,-.76]} color="#88c6cc"/>
-      <DisplayCase position={[.03,0,-1.63]} color="#ba7b9f"/>
-      <DisplayCase position={[2.05,0,-.92]} color="#dbb575"/>
-    </>}
+    {room === 'inventory' && <VaultFurniture art={art} />}
   </>
 }
 

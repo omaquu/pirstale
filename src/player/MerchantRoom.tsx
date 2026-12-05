@@ -10,7 +10,7 @@ function Shopkeeper({ mode }: { mode: 'buy' | 'sell' }) {
   const [ready, setReady] = useState(false)
   const selling = mode === 'sell'
   return <aside className="merchant-stage" aria-label="Kauppias Mirella" data-room-ready={ready}>
-    <RoomStage room="shop" shot={mode} onReady={() => setReady(true)} onFailure={() => setReady(false)} />
+    <RoomStage room="shop" onReady={() => setReady(true)} onFailure={() => setReady(false)} />
     <div className="merchant-speech" key={String(selling)}>
       <strong>Mirella</strong>
       <p>{selling ? 'Näytä korttisi. Maksan kullassa heti.' : 'Tule lähemmäs. Nämä pakat ovat tämän päivän parhaat.'}</p>

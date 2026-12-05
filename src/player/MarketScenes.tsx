@@ -1,4 +1,3 @@
-import { RoomStage } from './RoomStage'
 import { MiniHeroCard } from '../viewer/HeroCard'
 import { EquipmentCardFace } from '../viewer/EquipmentCardFace'
 import { allConsumables, itemTier } from '../cards/equipment.mjs'
@@ -8,7 +7,6 @@ import { findHeroPack, heroPacks } from '../cards/heroPacks.mjs'
 import { assembleCard, type PracticeTable } from '../cards/card'
 import { equipmentPack, listingTerms, marketDiscounts, marketTaxPercent } from './trading.mjs'
 import { tiers } from '../cards/heroes.mjs'
-import { goldMatches, slotChances, slotSymbols, spinCostCents, type SlotSymbol } from './slotMachine.mjs'
 
 export type MarketAction = {
   kind: 'shop' | 'spin' | 'list' | 'buy' | 'cancel' | 'discount' | 'sell' | 'resale' | 'roulette'
@@ -157,25 +155,3 @@ export function AuctionHouse({ listings, heroes, inventory, packs, active, balan
   </section>
 }
 
-const belt = ['🍋', '🍇', '🍒', '🔔', '🪙', '⚔️', '🃏', '🍋', '🍇', '🍒']
-
-export function CasinoMachine({ reels, spinning, blocked, balance, trade }: {
-  reels: SlotSymbol[]; spinning: boolean; blocked: boolean; balance: number; trade: Trade
-}) {
-  return <section className="player-panel casino-scene">
-    <div className="slot-cabinet" role="group" aria-label="Pirstale-hedelmäpeli" data-spinning={spinning} style={{ '--cabinet-art': `url('${art}cabinet.webp')` } as CSSProperties}>
-      <RoomStage room="cabinet"/>
-      <div className="machine-reels" role="img" aria-label={spinning ? 'Rullat pyörivät' : reels.map((symbol) => slotSymbols[symbol].name).join(', ')}>
-        {reels.map((symbol, index) => <div className="machine-reel" key={index} aria-hidden="true">
-          {spinning ? <div className="reel-belt" style={{ '--reel-speed': `${250 + index * 75}ms` } as CSSProperties}>{belt.map((icon, row) => <span key={row}>{icon}</span>)}</div> : <span>{slotSymbols[symbol].icon}</span>}
-        </div>)}
-      </div>
-      <button type="button" className="machine-lever" aria-label={`Vedä vivusta · ${gold(spinCostCents / 100)}`} disabled={blocked || balance * 100 < spinCostCents} onClick={() => void trade({ kind: 'spin' })}><span /></button>
-      <span className="machine-price">Vedä vivusta · {gold(spinCostCents / 100)}</span>
-    </div>
-    <details className="machine-prizes"><summary>Voittotaulukko</summary>
-      <ul className="slot-payouts">{goldMatches.map(({ symbol, cents }) => <li key={symbol}><span>{slotSymbols[symbol].icon} × 3</span><strong>{gold(cents / 100)}</strong></li>)}</ul>
-      <p>⚔️ × 3 Varustepakka ({slotChances.equipment} %) · 🃏 × 3 Hahmopakka ({slotChances.hero} %)</p>
-    </details>
-  </section>
-}

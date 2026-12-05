@@ -3,10 +3,10 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useTexture } from '@react-three/drei'
 import { MathUtils, SRGBColorSpace, Vector3, type Group, type Mesh } from 'three'
 import { Block, RoomFurniture, RouletteTable } from './RoomFurniture'
+import { CabinetReels, CasinoLever, CasinoPlaque, CasinoStation, type CasinoGame } from './CasinoControls'
 
 const art = `${import.meta.env.BASE_URL}cards/market/`
 type Room = 'battle' | 'shop' | 'inventory' | 'market' | 'slots' | 'cabinet'
-type Station = 'machine' | 'roulette'
 const palettes = {
   shop: '#281729', market: '#241e2e', inventory: '#222630', slots: '#35172a',
 } as const
@@ -75,11 +75,9 @@ function RouletteWheel({ number }: { number?: number }) {
 type SpatialRoom = keyof typeof palettes
 type Tripod = { eye: [number, number, number]; look: [number, number, number] }
 const entrance: Tripod = { eye: [-.85, 1.67, 8.5], look: [0, 1.35, -1.7] }
+const shopEntrance: Tripod = { eye: [.24, 1.8, 4.05], look: [.62, 1.67, -1.25] }
 const shots = {
-  shop: {
-    buy: { eye: [-.73, 1.85, 4.65], look: [.19, 1.65, -1.25] },
-    sell: { eye: [1.8, 1.7, 3.25], look: [.7, 1.68, -1.23] },
-  },
+  shop: { counter: { eye: [.60, 1.8, 4.05], look: shopEntrance.look } },
   market: {
     browse: { eye: [-.65, 1.8, 4.8], look: [0, 1.38, -1.3] },
     sell: { eye: [-2.9, 1.91, 2.8], look: [-2.17, 1.18, -.82] },
@@ -93,16 +91,16 @@ const shots = {
   },
   slots: {
     hall: { eye: [-.3, 2.36, 7.35], look: [.15, .95, -.65] },
-    machine: { eye: [-3.02, 1.87, 3.1], look: [-2.72, 1.32, -.88] },
-    roulette: { eye: [2.14, 3.35, 3.9], look: [1.32, .94, -.28] },
+    machine: { eye: [-2.96, 1.87, 3.95], look: [-2.77, 1.48, -.51] },
+    roulette: { eye: [1.89, 3.2, 4.8], look: [1.12, 1.60, -.38] },
   },
 } satisfies Record<SpatialRoom, Record<string, Tripod>>
 
-function RoomCamera({ destination, onReady, onSettled }: {
-  destination: Tripod; onReady?: () => void; onSettled?: () => void
+function RoomCamera({ entry, destination, onReady, onSettled }: {
+  entry: Tripod; destination: Tripod; onReady?: () => void; onSettled?: () => void
 }) {
   const { invalidate } = useThree()
-  const currentLook = useRef(new Vector3(...entrance.look))
+  const currentLook = useRef(new Vector3(...entry.look))
   const track = useRef({
     destination: undefined as Tripod | undefined, elapsed: 0,
     fromEye: new Vector3(), fromLook: new Vector3(), toEye: new Vector3(), toLook: new Vector3(),
@@ -154,23 +152,41 @@ function RoomBackdrop({ name }: { name: string }) {
   </mesh>
 }
 
-function Interior({ room, destination, select, number, onReady, onSettled }: {
-  room: SpatialRoom; destination: Tripod; select?: (id: Station) => void; number?: number; onReady?: () => void; onSettled?: () => void
+function CasinoFloor({ game, number }: { game: CasinoGame; number?: number }) {
+  const { station, select, symbols, spinning, disabled, spin, bet } = game
+  return <>
+    <CasinoStation position={[-2.81,1.26,-1.05]} rotation={[0,.22,0]} label="Hedelmäpeli"
+      active={station === 'machine'} onPick={() => select('machine')}>
+      <Block pos={[0,-.19,-.25]} size={[1.57,2.14,.65]} color="#815039" />
+      <group scale={.43} position={[0,.03,.19]}><CabinetFace /></group>
+      <CabinetReels symbols={symbols} spinning={spinning} />
+      {station === 'machine' && <>
+        <CasinoLever spinning={spinning} disabled={disabled} onPick={spin} />
+        <CasinoPlaque text="Pyöräytä · 1 kulta" position={[0,-.51,.59]} width={1.42} disabled={disabled} onPick={spin} />
+      </>}
+    </CasinoStation>
+    <CasinoStation position={[1.19,0,-.36]} rotation={[0,-.21,0]} label="Ruletti"
+      active={station === 'roulette'} onPick={() => select('roulette')}>
+      <RouletteTable><RouletteWheel number={number}/></RouletteTable>
+      {station === 'roulette' && <>
+        <CasinoPlaque text="◆ Punainen · 1" tint="#893449" position={[-1.42,1.34,.88]} width={1.35} disabled={disabled} onPick={() => bet('red')} />
+        <CasinoPlaque text="◆ Musta · 1" tint="#342c41" position={[-.02,1.34,.88]} width={1.27} disabled={disabled} onPick={() => bet('black')} />
+      </>}
+    </CasinoStation>
+    {station && <CasinoPlaque text="‹ Takaisin saliin"
+      position={station === 'roulette' ? [-.94, .63, 1.13] : [-3.37, .42, -.14]} width={1.42} onPick={() => select(null)}/>}
+  </>
+}
+
+function Interior({ room, destination, casino, number, onReady, onSettled }: {
+  room: SpatialRoom; destination: Tripod; casino?: CasinoGame; number?: number; onReady?: () => void; onSettled?: () => void
 }) {
   return <>
     <color attach="background" args={[palettes[room]]} />
     <RoomBackdrop name={room === 'shop' ? 'merchant-interior' : 'hall-'+room} />
     <RoomFurniture room={room} art={art}/>
-    {room === 'slots' && <>
-      <group position={[-2.81,1.26,-1.05]} rotation={[0,.22,0]} onClick={() => select?.('machine')}>
-        <Block pos={[0,-.19,-.25]} size={[1.57,2.14,.65]} color="#815039" />
-        <group scale={[.43,.43,.43]} position={[0,.03,.19]}><CabinetFace /></group>
-      </group>
-      <group position={[1.19,0,-.36]} rotation={[0,-.21,0]} onClick={() => select?.('roulette')}>
-        <RouletteTable><RouletteWheel number={number}/></RouletteTable>
-      </group>
-    </>}
-    <RoomCamera destination={destination} onReady={onReady} onSettled={onSettled} />
+    {room === 'slots' && casino && <CasinoFloor game={casino} number={number} />}
+    <RoomCamera entry={room === 'shop' ? shopEntrance : entrance} destination={destination} onReady={onReady} onSettled={onSettled} />
   </>
 }
 
@@ -199,8 +215,8 @@ function CameraMotion() {
   return null
 }
 
-export function RoomStage({ room, shot, select, number, onReady, onFailure, onSettled }: {
-  room: Room; shot?: string; select?: (id: Station) => void; number?: number; onReady?: () => void; onFailure?: () => void; onSettled?: () => void
+export function RoomStage({ room, shot, casino, number, onReady, onFailure, onSettled }: {
+  room: Room; shot?: string; casino?: CasinoGame; number?: number; onReady?: () => void; onFailure?: () => void; onSettled?: () => void
 }) {
   const flat = room === 'battle' || room === 'cabinet'
   const roomShots: Record<string, Tripod> = flat ? {} : shots[room]
@@ -208,12 +224,12 @@ export function RoomStage({ room, shot, select, number, onReady, onFailure, onSe
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
   return <div className={'room-stage room-stage-'+room} aria-hidden="true">
     <SceneBoundary onFailure={onFailure}><Canvas frameloop={!reduced && (room === 'shop' || room === 'slots') ? 'always' : 'demand'}
-      camera={{position: flat ? [0,0,6.6] : reduced ? destination.eye : entrance.eye, fov:42}} dpr={[1,1.5]} fallback={null}>
+      camera={{position: flat ? [0,0,6.6] : reduced ? destination.eye : (room === 'shop' ? shopEntrance : entrance).eye, fov:42}} dpr={[1, room === 'shop' ? 2 : 1.5]} fallback={null}>
       <ambientLight intensity={flat ? .8 : 1.3}/><directionalLight position={[2,4,5]} intensity={flat ? .48 : 2.4}/>
       {!flat && <pointLight position={[-2,2,-1]} color="#f0ae76" intensity={12} distance={6}/>}
       <Suspense fallback={null}>
         {flat ? <Relief name={room === 'battle' ? 'raid-lobby' : 'cabinet'} contain={room === 'cabinet'}/>
-          : <Interior room={room} destination={destination} select={select} number={number} onReady={onReady} onSettled={onSettled}/>}
+          : <Interior room={room} destination={destination} casino={casino} number={number} onReady={onReady} onSettled={onSettled}/>}
       </Suspense>
       {flat && <CameraMotion/>}
     </Canvas></SceneBoundary>

@@ -1941,7 +1941,7 @@ function SplatStage({
           </group>
           {!hideDeadBoss && (
             <group ref={boss} position={[BOSS_POS[0], BOSS_POS[1] + (bossId === 'spider' ? 0.068 : 0.20), BOSS_POS[2]]} rotation-y={BOSS_YAW} scale={bossScale}>
-              <Splat part={bossId} data={data} idPass={idPass} pixelRows={pixelRows} shatter={crumble} strike={recoil} liveColor={bossGlow} />
+              <Splat part={bossId === 'iki-turso' ? 'angler' : bossId} data={data} idPass={idPass} pixelRows={pixelRows} shatter={crumble} strike={recoil} liveColor={bossGlow} />
               {bossId === 'warden' && (
                 <>
                   <group ref={armL} position={[-0.52, 1.58, -0.44]}>

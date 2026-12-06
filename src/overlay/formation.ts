@@ -10,6 +10,7 @@ export const TABLE_SLOT_COUNT = 12
 export const CARD_SLOT_SCALE = 0.365
 
 export function bossTargetPos(bossId: BossKind): [number, number, number] {
+  if (bossId === 'iki-turso') return [0, 1.55, -2.94]
   if (bossId === 'spider') return [0, 1.18, -2.05]
   if (bossId === 'ember') return [0, 1.72, -1.95]
   if (bossId === 'angler') return [0, 1.38, -1.98]

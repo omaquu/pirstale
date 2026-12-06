@@ -6,17 +6,19 @@ import { HalfFloatType, MathUtils, type OrthographicCamera as Camera } from 'thr
 import type { BossKind, Card, ChestDrop, Draft, PackReveal, PracticeHit } from '../cards/card'
 import { DamageNumber } from '../cards/DamageNumber'
 import { BossFloorGauge } from './BossFloorGauge'
-import { getDevRenderSettings, useDevRenderSettings } from './devRenderSettings'
+import { getDevRenderSettings, useRenderSetting } from './devRenderSettings'
 import { FlyingLootPacks } from './FlyingLootPacks'
-import { actorTransform, BOSS_POS, bossTargetPos, CAMERA_POS, CAMERA_TARGET, cardTransform } from './formation'
+import { actorTransform, BOSS_POS, bossTargetPos, CAMERA_POS, CAMERA_TARGET, cardTransform, slotIndexFor } from './formation'
 import { HologramCard } from './HologramCard'
 import { InkActors, type ActorSlot } from './InkActors'
 import { OverlayBloom } from './OverlayBloom'
 import { PixelStrike } from './PixelStrike'
 import { RaidPack } from './RaidPack'
 import { RitualTable } from './RitualTable'
+import { filmCamera, timing } from './ikiTurso/cinematic.js'
+import KalmaArena, { type KalmaTrial } from './kalma/KalmaArena'
 import IkiTursoActor from './ikiTurso/IkiTursoActor'
-import { seaActorTransform, type IkiTrial } from './ikiTurso/rig'
+import { ikiWorld, seaActorTransform, type IkiTrial } from './ikiTurso/rig'
 import { ActorShadowProxies, DynamicShadowLight } from './ShadowProxies'
 import { SplatFxList } from './SplatFx'
 import type { PatchFxSpec } from '../cards/skillEffects'
@@ -92,6 +94,7 @@ function StageCamera({
   focusIntensity = 0,
   reducedMotion,
   sea = false,
+  introAt = -Infinity,
 }: {
   shakeAt?: number
   focusX?: number
@@ -99,11 +102,14 @@ function StageCamera({
   focusIntensity?: number
   reducedMotion: boolean
   sea?: boolean
+  introAt?: number
 }) {
   const camera = useRef<Camera>(null)
   const { width, height } = useThree((state) => state.size)
   const cineClock = useRef(0)
   const lastZoom = useRef(0)
+  const cameraInput = useRef<{ yaw: number; pitch: number; zoom: number } | undefined>(undefined)
+
   const smoothFocusX = useRef(0)
   const smoothFocusZ = useRef(0)
   const smoothFocusInt = useRef(0)
@@ -116,6 +122,10 @@ function StageCamera({
     if (!camera.current) return
     const cfg = getDevRenderSettings()
     const dt = Math.min(0.1, rawDt)
+    const input = cameraInput.current ??= { yaw: cfg.cameraYaw, pitch: cfg.cameraPitch, zoom: cfg.cameraZoom }
+    input.yaw = MathUtils.damp(input.yaw, cfg.cameraYaw, 13, dt)
+    input.pitch = MathUtils.damp(input.pitch, cfg.cameraPitch, 13, dt)
+    input.zoom = MathUtils.damp(input.zoom, cfg.cameraZoom, 13, dt)
     if (cfg.cinematicCamera && !reducedMotion) {
       cineClock.current += dt
     }
@@ -138,21 +148,25 @@ function StageCamera({
         ? 1.02 + Math.sin(cineClock.current * 0.11) * 0.03 + smoothFocusInt.current * 0.09
         : 1.0
 
-    const yaw = (sea ? -.16 : CAM_BASE_YAW) + (cfg.cameraYaw * Math.PI) / 180 + cineYaw
-    const pitchDeg = Math.max(15, Math.min(72, ((sea ? .61 : CAM_BASE_PITCH) * 180) / Math.PI + (cfg.cameraPitch - 40)))
-    const pitch = Math.max(0.24, Math.min(1.26, (pitchDeg * Math.PI) / 180 + cinePitch))
-
-    const targetX = (sea ? 0 : CAMERA_TARGET[0]) + smoothFocusX.current * 0.34
-    const targetY = sea ? .79 : CAMERA_TARGET[1]
-    const targetZ = (sea ? 0 : CAMERA_TARGET[2]) + smoothFocusZ.current * 0.38
+    const filmAge = (performance.now() - introAt) / 1000
+    const film = sea && !reducedMotion && filmAge >= 0 && filmAge < timing.duration ? filmCamera(filmAge) : undefined
+    const filmWeight = film ? 1 - MathUtils.smoothstep(filmAge, 10.1, timing.duration) : 0
+    const filmTarget = film ? ikiWorld(film.focus) : [0, 0, 0]
+    const yaw = MathUtils.lerp(sea ? -.16 : CAM_BASE_YAW, film?.yaw ?? 0, filmWeight)
+      + input.yaw * Math.PI / 180 + cineYaw
+    const basePitch = MathUtils.lerp(sea ? .61 : CAM_BASE_PITCH, film ? film.elevation + .21 : 0, filmWeight)
+    const pitch = MathUtils.clamp(basePitch + (input.pitch - 40) * Math.PI / 180 + cinePitch, .24, 1.26)
+    const targetX = MathUtils.lerp(sea ? 0 : CAMERA_TARGET[0], filmTarget[0], filmWeight) + smoothFocusX.current * .34
+    const targetY = MathUtils.lerp(sea ? .79 : CAMERA_TARGET[1], filmTarget[1], filmWeight)
+    const targetZ = MathUtils.lerp(sea ? 0 : CAMERA_TARGET[2], filmTarget[2], filmWeight) + smoothFocusZ.current * .38
 
     const horiz = Math.cos(pitch) * CAM_RADIUS
     const cx = targetX + Math.sin(yaw) * horiz
     const cy = targetY + Math.sin(pitch) * CAM_RADIUS
     const cz = targetZ + Math.cos(yaw) * horiz
 
-    const baseZoom = Math.min(width / 18.2, height / (sea ? 9.9 : 11.6)) * cfg.cameraZoom * cineZoom
-    if (Math.abs(baseZoom - lastZoom.current) > 0.005) {
+    const baseZoom = Math.min(width / 18.2, height / (sea ? 9.9 : 11.6)) * input.zoom * cineZoom * MathUtils.lerp(1, film ? 19 / film.distance : 1, filmWeight)
+    if (Math.abs(baseZoom - lastZoom.current) > 0.001) {
       camera.current.zoom = baseZoom
       camera.current.updateProjectionMatrix()
       lastZoom.current = baseZoom
@@ -169,7 +183,7 @@ function StageCamera({
       camera.current.position.set(cx, cy, cz)
       camera.current.lookAt(targetX, targetY, targetZ)
     }
-  })
+  }, -3)
 
   return (
     <OrthographicCamera
@@ -217,6 +231,8 @@ export function RaidScene({
   onFlipSlot,
   reducedMotion,
   sea = false,
+  kalma = false,
+  kalmaTrial,
   ikiTrial,
 }: {
   slots: TableCardSlot[]
@@ -252,20 +268,24 @@ export function RaidScene({
   onFlipSlot: (id: string) => void
   reducedMotion: boolean
   sea?: boolean
+  kalma?: boolean
+  kalmaTrial?: KalmaTrial
   ikiTrial?: IkiTrial
 }) {
-  const devCfg = useDevRenderSettings()
+  const popupScale = useRenderSetting('popupScale')
+  const popupDuration = useRenderSetting('popupDuration')
+  const popupOpacity = useRenderSetting('popupOpacity')
   const count = slots.length
   const slotPositions = useMemo(() => {
     const map = new Map<string, [number, number, number]>()
     slots.forEach((slot, index) => {
-      map.set(slot.id, (sea ? seaActorTransform(index) : actorTransform(index, count)).position)
+      map.set(slot.id, (sea ? seaActorTransform(slotIndexFor(index, count)) : actorTransform(index, count)).position)
     })
     return map
   }, [slots, count, sea])
   const chestVisible = Number.isFinite(chestOpenAt) && bossHp <= 0
   const actorSlots: ActorSlot[] = slots.map((slot, index) => {
-    const atf = sea ? seaActorTransform(index) : actorTransform(index, count)
+    const atf = sea ? seaActorTransform(slotIndexFor(index, count)) : actorTransform(index, count)
     return {
       id: slot.id,
       draft: slot.draft,
@@ -335,6 +355,7 @@ export function RaidScene({
         focusIntensity={camFocusInt}
         reducedMotion={reducedMotion}
         sea={sea}
+        introAt={ikiTrial?.move === 'intro' ? ikiTrial.at : undefined}
       />
       <DynamicShadowLight />
       <ambientLight
@@ -382,9 +403,11 @@ export function RaidScene({
         }
       />
       <directionalLight position={[4, 2, 1]} intensity={0.95} color="#ff9d9a" />
-      <RitualTable bossId={bossId} slotCount={count} reducedMotion={reducedMotion} sea={sea} />
-      <ActorShadowProxies actors={actorSlots} bossId={bossId} chestVisible={chestVisible} showBoss={!sea} />
-      {sea && <IkiTursoActor trial={ikiTrial} reducedMotion={reducedMotion} />}
+      {kalma
+        ? <KalmaArena slots={actorSlots} trial={kalmaTrial} defeated={chestVisible} reducedMotion={reducedMotion} />
+        : <RitualTable bossId={bossId} slotCount={count} reducedMotion={reducedMotion} sea={sea} />}
+      <ActorShadowProxies actors={actorSlots} bossId={bossId} chestVisible={chestVisible} showBoss={(!sea && !kalma) || chestVisible} />
+      {sea && !chestVisible && <IkiTursoActor trial={ikiTrial} reducedMotion={reducedMotion} />}
       <BossFloorGauge
         bossId={bossId}
         bossName={bossName}
@@ -404,8 +427,8 @@ export function RaidScene({
       <Suspense fallback={null}>
         <InkActors
           actors={actorSlots}
-          showBoss={!sea}
-          bossId={bossId}
+          showBoss={(!sea && !kalma) || chestVisible}
+          bossId={bossId === 'iki-turso' ? 'angler' : bossId}
           bossHealth={bossHp}
           bossHitAt={bossHitAt}
           bossAttackAt={bossAttackAt}
@@ -436,7 +459,7 @@ export function RaidScene({
 
       {slots.map((slot, index) => {
         if (slot.fallen) return null
-        const atf = sea ? seaActorTransform(index) : actorTransform(index, count)
+        const atf = sea ? seaActorTransform(slotIndexFor(index, count)) : actorTransform(index, count)
         const isTank = slot.card.stats.role === 'Tankki'
         return (
           <Html
@@ -481,9 +504,9 @@ export function RaidScene({
               className={`table-number${popup.isCounter ? ' counter' : ''}${popup.isHeal ? ' heal' : ''}`}
               style={
                 {
-                  '--popup-scale': devCfg.popupScale * (sea ? .68 : 1),
-                  '--popup-dur': `${devCfg.popupDuration}s`,
-                  '--popup-opacity': devCfg.popupOpacity,
+                  '--popup-scale': popupScale * (sea ? .68 : 1),
+                  '--popup-dur': `${popupDuration}s`,
+                  '--popup-opacity': popupOpacity,
                 } as React.CSSProperties
               }
             >

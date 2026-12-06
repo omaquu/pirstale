@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { assembleCard, type BossKind, type ChestDrop, type PackReveal, type PracticeHit, type PracticeTable } from './cards/card'
 import { cardStats, collection, maxUses, practiceMaxHealth, rarity, starterDraft } from './cards/equipment.mjs'
 import { lilithHero } from './cards/heroes.mjs'
-import { subscribeTable, workshopFetch } from './cards/practice'
+import { createPracticeRaid, subscribeTable, workshopFetch } from './cards/practice'
 import patchCatalog from './cards/patch-fx-catalog.json'
 import {
   attackEffectFor,
@@ -14,13 +14,14 @@ import {
   type PatchFxSize,
   type PatchFxSpec,
 } from './cards/skillEffects'
-import { actorTransform, bossHandPos, bossMouthPos, bossTargetPos, spiderSpinneretPos } from './overlay/formation'
+import { actorTransform, bossHandPos, bossMouthPos, bossTargetPos, slotIndexFor, spiderSpinneretPos } from './overlay/formation'
 import { CombatReportModal } from './overlay/CombatReportModal'
 import { DevRenderPanel } from './overlay/DevRenderPanel'
-import { ikiMoves, IKI_TARGET, seaActorTransform } from './overlay/ikiTurso/rig'
+import { kalmaMoves, type KalmaTrial } from './overlay/kalma/kalmaTrial'
+import { ikiMoves, IKI_TARGET, seaActorTransform, type IkiTrial } from './overlay/ikiTurso/rig'
 import { IKI_LOCAL_SLOT, useIkiTrial } from './overlay/ikiTurso/useIkiTrial'
 import { getDevRenderSettings } from './overlay/devRenderSettings'
-import type { Trial, TrialKind } from './overlay/InkActors'
+import type { TrialKind } from './overlay/InkActors'
 import type { DamagePopup, StrikeSignal, TableCardSlot } from './overlay/RaidScene'
 import { InitiativeDice } from './player/InitiativeDice'
 import { equipmentPack } from './player/trading.mjs'
@@ -75,6 +76,7 @@ function ultImpactPos(effect: string, groundPlane: boolean | undefined, bossId: 
 }
 
 const BOSS_META: Record<BossKind, { name: string; resistances: string[]; weaknesses: string[] }> = {
+  'iki-turso': { name: 'Iki-Turso', resistances: ['water', 'ice'], weaknesses: ['lightning'] },
   warden: { name: 'Luuvartija', resistances: ['ice'], weaknesses: ['fire', 'gold'] },
   spider: { name: 'Varjolukki', resistances: ['shadow'], weaknesses: ['fire', 'gold'] },
   ember: { name: 'Tuhkakuningas', resistances: ['fire'], weaknesses: ['water', 'ice'] },
@@ -156,9 +158,13 @@ function Overlay() {
   const [opening, setOpening] = useState<PackReveal>()
   const [connected, setConnected] = useState(false)
   const [visualHit, setVisualHit] = useState<PracticeHit>()
-  const [trial, setTrial] = useState<Trial>()
   const [loadout, setLoadout] = useState<number>()
   const [localBoss, setLocalBoss] = useState<BossKind>('warden')
+  const [kalmaSelected, setKalmaSelected] = useState(() => new URLSearchParams(location.search).get('boss') === 'kalma')
+  const [kalmaTrial, setKalmaTrial] = useState<KalmaTrial>()
+  const [testBoss, setTestBoss] = useState<BossKind>()
+  const [demoTable, setDemoTable] = useState<PracticeTable>()
+  const demoEngine = useRef<ReturnType<typeof createPracticeRaid> | undefined>(undefined)
   const [ikiSelected, setIkiSelected] = useState(() => new URLSearchParams(location.search).get('boss') === 'iki-turso')
   const [wear, setWear] = useState(0)
   const [localUlt, setLocalUlt] = useState(0)
@@ -221,9 +227,11 @@ function Overlay() {
   const slamIndex = useRef(0)
 
   const timers = useRef<number[]>([])
-  const bossId: BossKind = table?.bossId ?? localBoss
-  const ikiActive = preview && controls && !arenaEmbed && ikiSelected
-  const round = ikiActive ? undefined : table?.round
+  const ikiActive = preview && controls && !arenaEmbed && ikiSelected && !demoTable
+  const kalmaActive = preview && controls && !arenaEmbed && kalmaSelected
+  const round = demoTable?.round ?? (ikiActive || kalmaActive || testBoss !== undefined ? undefined : table?.round)
+  const bossId: BossKind = ikiActive ? 'iki-turso' : round?.bossId ?? testBoss ?? table?.bossId ?? localBoss
+  const seaActive = ikiActive || bossId === 'iki-turso'
   const roundActive = !!round && round.phase !== 'IDLE'
 
   const groupEffects = useMemo(() => patchCatalog.effects.filter((e) => e.group === fxGroup), [fxGroup])
@@ -239,9 +247,21 @@ function Overlay() {
 
   useEffect(() => {
     if (!roundActive) return
+    setRoundClock(Date.now())
     const id = window.setInterval(() => setRoundClock(Date.now()), 125)
     return () => clearInterval(id)
-  }, [roundActive])
+  }, [roundActive, round?.id, round?.phase])
+
+  useEffect(() => {
+    const engine = demoEngine.current
+    const end = demoTable?.round?.phaseEndsAt
+    if (!engine || !end) return
+    const timer = window.setTimeout(async () => {
+      const next = await engine.snapshot()
+      if (demoEngine.current === engine) setDemoTable(next)
+    }, Math.max(0, end - Date.now()) + 20)
+    return () => clearTimeout(timer)
+  }, [demoTable])
 
   const published = table?.draft
   const blankDemo =
@@ -426,55 +446,43 @@ function Overlay() {
     const actorPos = ikiActive ? seaActorTransform(IKI_LOCAL_SLOT).position : actorTransform(0, 1).position
     const bPos = ikiActive ? IKI_TARGET : bossTargetPos(bossId)
     setHit(undefined)
-    setTrial({ kind, at: now, seed: Math.random() })
 
     if (kind === 'boss') {
-      const order: BossKind[] = ['warden', 'spider', 'ember', 'angler', 'wasp']
-      const nextBoss: BossKind = order[(order.indexOf(bossId) + 1) % order.length]
-      setLocalBoss(nextBoss)
+      const order: BossKind[] = ['warden', 'spider', 'ember', 'angler', 'wasp', 'iki-turso']
+      const nextBoss = order[(order.indexOf(ikiActive ? 'iki-turso' : bossId) + 1) % order.length]
+      demoEngine.current = undefined
+      setDemoTable(undefined)
+      setTestBoss(nextBoss)
+      setKalmaSelected(false)
+      setKalmaTrial(undefined)
+      setIkiSelected(nextBoss === 'iki-turso')
+      setLocalBossShatterAt(-Infinity)
+      iki.reset()
+      if (nextBoss === 'iki-turso') iki.play('intro')
       setLocalTicker(`Areena vaihdettu: ${bossTitle(nextBoss)}`)
       timers.current.push(window.setTimeout(() => setLocalTicker(''), 2600))
-      workshopFetch('?boss=1', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ bossId: nextBoss }),
-      })
-        .then((r) => (r.ok ? r.json() : null))
-        .then((d) => { if (d?.version === 6) setTable(d) })
-        .catch(() => {})
       return
     }
 
-    if (kind === 'raid5' || kind === 'raid10') {
-      const count = kind === 'raid10' ? 10 : 5
+    if (kind === 'raid5' || kind === 'raid10' || kind === 'chest_demo') {
+      const count = kind === 'chest_demo' ? 5 : seaActive ? 12 : kind === 'raid10' ? 10 : 5
+      const engine = createPracticeRaid()
+      demoEngine.current = engine
+      setLocalBossShatterAt(-Infinity)
+      setLocalTicker('')
       setReportDismissedId(null)
       setLandedCheers({})
       setLandedLoot({})
       setLootPopups([])
-      workshopFetch('?demoRaid=1', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ bossId, count }),
-      })
-        .then((r) => (r.ok ? r.json() : null))
-        .then((d) => { if (d?.version === 6) setTable(d) })
-        .catch(() => {})
-      return
-    }
-
-    if (kind === 'chest_demo') {
-      setReportDismissedId(null)
-      setLandedCheers({})
-      setLandedLoot({})
-      setLootPopups([])
-      workshopFetch('?admin=1', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'trigger_chest', bossId, count: 5 }),
-      })
-        .then((r) => (r.ok ? r.json() : null))
-        .then((d) => { if (d?.version === 6) setTable(d) })
-        .catch(() => {})
+      engine.start(bossId, count, kind === 'chest_demo')
+        .then(next => {
+          if (demoEngine.current !== engine) return
+          if (next?.version !== 6) throw new Error('test raid')
+          setDemoTable(next)
+        })
+        .catch(() => {
+          if (demoEngine.current === engine) setLocalTicker('Testiraidia ei voitu käynnistää.')
+        })
       return
     }
 
@@ -1131,8 +1139,7 @@ function Overlay() {
       setLocalGuardAt(-Infinity)
       setLocalTicker('')
       setFlippedIds({})
-      setTrial(undefined)
-      if (roundActive) {
+      if (roundActive && !demoTable) {
         workshopFetch('?admin=1', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -1147,9 +1154,16 @@ function Overlay() {
     if (!round || round.phase === 'IDLE') return null
     const nowEpoch = roundClock
     const nowPerf = performance.now()
-    const elapsed = round.phase === 'PLAY_CARD' ? -1 : Math.max(0, nowEpoch - round.startedAt)
+    const phaseAge = Math.max(0, nowEpoch - round.startedAt)
+    const elapsed = round.phase === 'PLAY_CARD' ? -1 : round.phase === 'REWARD'
+      ? (round.timeline.at(-1)?.atMs ?? 0) + 2400 + phaseAge : phaseAge
     const count = round.slots.length
     const bPos = bossTargetPos(round.bossId)
+    const seaRound = round.bossId === 'iki-turso'
+    const positionOf = (index: number) => seaRound ? seaActorTransform(slotIndexFor(index, count)).position
+      : actorTransform(index, count).position
+    let seaTrial: IkiTrial | undefined = seaRound && round.phase === 'PLAY_CARD' && round.scheduled
+      ? { move: 'intro', at: round.startedAt - performance.timeOrigin } : undefined
 
     const slotState = new Map(
       round.slots.map((s, idx) => {
@@ -1247,7 +1261,28 @@ function Overlay() {
         bossShout = BOSS_SHOUT_BY_KIND[ev.kind]
       }
 
-      if (ev.kind === 'reveal' && ev.slotId) {
+      if (ev.kind === 'iki_move' && ev.move) {
+        const index = round.slots.findIndex(slot => slot.id === ev.targetId)
+        seaTrial = { move: ev.move, at: round.startedAt + ev.atMs - performance.timeOrigin, targetIndex: index >= 0 ? slotIndexFor(index, count) : undefined }
+      } else if (ev.kind === 'iki_hit' && ev.targetId) {
+        const slot = slotState.get(ev.targetId)
+        if (slot) {
+          if (ev.slotHp !== undefined) slot.hp = ev.slotHp
+          if (ev.ultAfter !== undefined) slot.ult = ev.ultAfter
+          if (ev.shieldAfter !== undefined) slot.shieldHp = ev.shieldAfter
+          if (ev.dodged) slot.dodgeAt = perfAt
+          else {
+            slot.hitAt = perfAt
+            if (ev.guarded) slot.guardAt = perfAt
+          }
+          if (ageMs < popupLifeMs) {
+            const index = round.slots.findIndex(entry => entry.id === ev.targetId)
+            const [x, y, z] = positionOf(index)
+            popups.push({ id: ev.id, position: [x, y + .98, z], damage: ev.damage ?? 0,
+              statusText: ev.dodged ? 'VÄISTI!' : ev.guarded ? 'TORJUI!' : undefined, isCounter: !ev.dodged })
+          }
+        }
+      } else if (ev.kind === 'reveal' && ev.slotId) {
         const s = slotState.get(ev.slotId)
         if (s) s.faceDown = false
       } else if (ev.kind === 'charge' && ev.slotId) {
@@ -1274,7 +1309,7 @@ function Overlay() {
           s.hitAt = perfAt
         }
         if (idx >= 0) {
-          const aPos = actorTransform(idx, count).position
+          const aPos = positionOf(idx)
           if (ageMs < 1350) {
             liveFx.push({ id: ev.id + '-ptick', effect: 'nature/poison-cloud', palette: 'poison', size: 'small', position: [aPos[0], 0.35, aPos[2]], loop: false })
           }
@@ -1298,7 +1333,7 @@ function Overlay() {
           s.hitAt = perfAt
         }
         if (idx >= 0) {
-          const aPos = actorTransform(idx, count).position
+          const aPos = positionOf(idx)
           if (ageMs < 1350) {
             liveFx.push({ id: ev.id + '-btick', effect: 'fire/flame-pillar', palette: 'fire', size: 'small', position: [aPos[0], 0.06, aPos[2]], loop: false })
           }
@@ -1321,7 +1356,7 @@ function Overlay() {
           s.burning = false
         }
         if (idx >= 0) {
-          const aPos = actorTransform(idx, count).position
+          const aPos = positionOf(idx)
           if (ageMs < 1400) {
             liveFx.push({ id: ev.id + '-thaw', effect: 'ice/ice-shatter', palette: 'ice', size: 'medium', position: [aPos[0], aPos[1] + 0.55, aPos[2]], loop: false })
           }
@@ -1344,7 +1379,7 @@ function Overlay() {
           s.burning = false
         }
         if (idx >= 0 && ageMs < popupLifeMs) {
-          const aPos = actorTransform(idx, count).position
+          const aPos = positionOf(idx)
           popups.push({
             id: ev.id + '-stunskip',
             damage: 0,
@@ -1385,7 +1420,7 @@ function Overlay() {
                 ally.poisoned = false
               }
               if (healedAmt > 0 && aIdx >= 0) {
-                const allyPos = actorTransform(aIdx, count).position
+                const allyPos = positionOf(aIdx)
                 const pct = Math.max(1, Math.round((healedAmt / Math.max(1, ally.maxHp)) * 100))
                 if (ageMs < 2600) {
                   liveFx.push({ id: `${ev.id}-aheal-${h.targetId}`, effect: 'holy/heal', palette: 'heal', size: 'medium', position: [allyPos[0], allyPos[1] + 0.55, allyPos[2]], loop: false })
@@ -1405,7 +1440,7 @@ function Overlay() {
           }
         }
         if (idx >= 0 && s) {
-          const aPos = actorTransform(idx, count).position
+          const aPos = positionOf(idx)
           if (ageMs < 2500) {
             const ultDef = heroUltimateFor(s.draft.hero?.name)
             liveFx.push({
@@ -1452,7 +1487,7 @@ function Overlay() {
           s.activeTurn = ageMs < 1050
         }
         if (ageMs < 2500 && idx >= 0 && s) {
-          const aPos = actorTransform(idx, count).position
+          const aPos = positionOf(idx)
           if (ev.kind === 'ultimate') {
             const ultDef = heroUltimateFor(s.draft.hero?.name)
             const fxPos = ultImpactPos(ultDef.effect, ultDef.groundPlane, round.bossId, bPos)
@@ -1561,7 +1596,7 @@ function Overlay() {
       } else if ((ev.kind === 'counter' || ev.kind === 'boss_slam') && ev.targetId) {
         const s = slotState.get(ev.targetId)
         const idx = round.slots.findIndex((r) => r.id === ev.targetId)
-        const aPos = idx >= 0 ? actorTransform(idx, count).position : ([0, 0.03, 0.74] as [number, number, number])
+        const aPos = idx >= 0 ? positionOf(idx) : ([0, 0.03, 0.74] as [number, number, number])
         if (s) {
           if (ev.slotHp !== undefined) s.hp = ev.slotHp
           if (ev.shieldAfter !== undefined) s.shieldHp = ev.shieldAfter
@@ -1655,7 +1690,7 @@ function Overlay() {
             }
           }
           if (idx >= 0 && ageMs >= 740 && ageMs < 740 + popupLifeMs) {
-            const aPos = actorTransform(idx, count).position
+            const aPos = positionOf(idx)
             popups.push({
               id: ev.id + '-' + h.targetId,
               damage: h.dodged ? 0 : h.damage,
@@ -1670,7 +1705,7 @@ function Overlay() {
       } else if (ev.kind === 'frost_breath' && ev.targetId) {
         const s = slotState.get(ev.targetId)
         const idx = round.slots.findIndex((r) => r.id === ev.targetId)
-        const aPos = idx >= 0 ? actorTransform(idx, count).position : ([0, 0.03, 0.74] as [number, number, number])
+        const aPos = idx >= 0 ? positionOf(idx) : ([0, 0.03, 0.74] as [number, number, number])
         if (s) {
           if (ev.slotHp !== undefined) s.hp = ev.slotHp
           if (ev.ultAfter !== undefined) s.ult = ev.ultAfter
@@ -1715,7 +1750,7 @@ function Overlay() {
       } else if (ev.kind === 'spider_web' && ev.targetId) {
         const s = slotState.get(ev.targetId)
         const idx = round.slots.findIndex((r) => r.id === ev.targetId)
-        const aPos = idx >= 0 ? actorTransform(idx, count).position : ([0, 0.03, 0.74] as [number, number, number])
+        const aPos = idx >= 0 ? positionOf(idx) : ([0, 0.03, 0.74] as [number, number, number])
         if (s) {
           if (ev.slotHp !== undefined) s.hp = ev.slotHp
           if (ev.ultAfter !== undefined) s.ult = ev.ultAfter
@@ -1754,7 +1789,7 @@ function Overlay() {
       } else if (ev.kind === 'spider_bite' && ev.targetId) {
         const s = slotState.get(ev.targetId)
         const idx = round.slots.findIndex((r) => r.id === ev.targetId)
-        const aPos = idx >= 0 ? actorTransform(idx, count).position : ([0, 0.03, 0.74] as [number, number, number])
+        const aPos = idx >= 0 ? positionOf(idx) : ([0, 0.03, 0.74] as [number, number, number])
         if (s) {
           if (ev.slotHp !== undefined) s.hp = ev.slotHp
           if (ev.ultAfter !== undefined) s.ult = ev.ultAfter
@@ -1817,7 +1852,7 @@ function Overlay() {
             s.hitAt = perfAt + 520
           }
           if (idx >= 0 && ageMs >= 520 && ageMs < 520 + popupLifeMs) {
-            const aPos = actorTransform(idx, count).position
+            const aPos = positionOf(idx)
             popups.push({
               id: ev.id + '-' + h.targetId,
               damage: h.damage,
@@ -1832,7 +1867,7 @@ function Overlay() {
       } else if (ev.kind === 'ember_cleave' && ev.targetId) {
         const s = slotState.get(ev.targetId)
         const idx = round.slots.findIndex((r) => r.id === ev.targetId)
-        const aPos = idx >= 0 ? actorTransform(idx, count).position : ([0, 0.03, 0.74] as [number, number, number])
+        const aPos = idx >= 0 ? positionOf(idx) : ([0, 0.03, 0.74] as [number, number, number])
         if (s) {
           if (ev.slotHp !== undefined) s.hp = ev.slotHp
           if (ev.ultAfter !== undefined) s.ult = ev.ultAfter
@@ -1881,7 +1916,7 @@ function Overlay() {
       } else if (ev.kind === 'ember_burn' && ev.targetId) {
         const s = slotState.get(ev.targetId)
         const idx = round.slots.findIndex((r) => r.id === ev.targetId)
-        const aPos = idx >= 0 ? actorTransform(idx, count).position : ([0, 0.03, 0.74] as [number, number, number])
+        const aPos = idx >= 0 ? positionOf(idx) : ([0, 0.03, 0.74] as [number, number, number])
         if (s) {
           if (ev.slotHp !== undefined) s.hp = ev.slotHp
           if (ev.ultAfter !== undefined) s.ult = ev.ultAfter
@@ -1929,7 +1964,7 @@ function Overlay() {
             s.hitAt = perfAt + 540
           }
           if (idx >= 0 && ageMs >= 540 && ageMs < 540 + popupLifeMs) {
-            const aPos = actorTransform(idx, count).position
+            const aPos = positionOf(idx)
             popups.push({
               id: ev.id + '-' + h.targetId,
               damage: h.damage,
@@ -1944,7 +1979,7 @@ function Overlay() {
       } else if ((ev.kind === 'angler_jet' || ev.kind === 'angler_lure' || ev.kind === 'wasp_sting' || ev.kind === 'wasp_honey') && ev.targetId) {
         const s = slotState.get(ev.targetId)
         const idx = round.slots.findIndex((r) => r.id === ev.targetId)
-        const aPos = idx >= 0 ? actorTransform(idx, count).position : ([0, 0.03, 0.74] as [number, number, number])
+        const aPos = idx >= 0 ? positionOf(idx) : ([0, 0.03, 0.74] as [number, number, number])
         if (s) {
           if (ev.slotHp !== undefined) s.hp = ev.slotHp
           if (ev.shieldAfter !== undefined) s.shieldHp = ev.shieldAfter
@@ -2054,7 +2089,7 @@ function Overlay() {
             }
           }
           if (idx >= 0 && ageMs >= 520 && ageMs < 520 + popupLifeMs) {
-            const aPos = actorTransform(idx, count).position
+            const aPos = positionOf(idx)
             popups.push({
               id: ev.id + '-' + h.targetId,
               damage: h.dodged ? 0 : h.damage,
@@ -2073,7 +2108,7 @@ function Overlay() {
         if (s && ev.slotHp !== undefined) s.hp = ev.slotHp
         const healedAmt = ev.healed ?? Math.max(0, (ev.slotHp ?? prevHp) - prevHp)
         if (idx >= 0) {
-          const aPos = actorTransform(idx, count).position
+          const aPos = positionOf(idx)
           const pct = s ? Math.max(1, Math.round((healedAmt / Math.max(1, s.maxHp)) * 100)) : 15
           if (ageMs < 2600) {
             liveFx.push({ id: ev.id + '-heal', effect: 'holy/heal', palette: 'heal', size: 'medium', position: [aPos[0], aPos[1] + 0.55, aPos[2]], loop: false })
@@ -2102,7 +2137,7 @@ function Overlay() {
           s.destroyAt = perfAt
         }
         if (idx >= 0 && ageMs < 950) {
-          const aPos = actorTransform(idx, count).position
+          const aPos = positionOf(idx)
           liveFx.push({ id: ev.id + '-down', effect: 'shadow/dark-explosion', palette: 'shadow', size: 'small', position: [aPos[0], aPos[1] + 0.45, aPos[2]], loop: false })
         }
       } else if (ev.kind === 'boss_down') {
@@ -2162,6 +2197,7 @@ function Overlay() {
 
     return {
       slots: cards,
+      seaTrial: round.phase === 'REWARD' ? undefined : seaTrial,
       bossId: round.bossId,
       bossName: round.bossName,
       bossResistances: round.bossResistances ?? BOSS_META[round.bossId]?.resistances ?? [],
@@ -2189,17 +2225,21 @@ function Overlay() {
     }
   }, [round, roundClock, landedCheers, landedLoot, lootPopups])
 
-  const chestOpenAt = useMemo(() => {
-    if (!round || round.phase !== 'REWARD' || round.winner !== 'party') return -Infinity
-    const key = `${round.id}:REWARD`
+  const currentSeaTrial = roundView?.seaTrial
+  const liveSeaTrial = useMemo(() => currentSeaTrial,
+    [currentSeaTrial?.move, currentSeaTrial?.at, currentSeaTrial?.targetIndex])
+
+  const liveChestAt = useMemo(() => {
+    const defeatedAt = round?.phase === 'IDLE' ? round.defeatedAt
+      : round?.phase === 'REWARD' && round.winner === 'party' ? round.startedAt : undefined
+    if (defeatedAt === undefined) return -Infinity
+    const key = String(defeatedAt)
     if (chestOpenRef.current.key !== key) {
-      chestOpenRef.current = {
-        key,
-        perfAt: performance.now() - Math.max(0, Date.now() - round.startedAt),
-      }
+      chestOpenRef.current = { key, perfAt: performance.now() - Math.max(0, Date.now() - defeatedAt) }
     }
     return chestOpenRef.current.perfAt
-  }, [round?.id, round?.phase, round?.winner, round?.startedAt])
+  }, [round?.phase, round?.winner, round?.startedAt, round?.defeatedAt])
+  const chestOpenAt = Number.isFinite(localBossShatterAt) ? localBossShatterAt : liveChestAt
 
   const handleDropLand = useCallback(
     (drop: ChestDrop) => {
@@ -2239,7 +2279,7 @@ function Overlay() {
   )
 
   const localBossHp =
-    trial?.kind === 'shatter' && performance.now() - localBossShatterAt < 3000
+    Number.isFinite(chestOpenAt)
       ? 0
       : (table?.hit?.health ?? 0) > 0
         ? table!.hit!.health
@@ -2348,7 +2388,7 @@ function Overlay() {
 
   const combinedLiveFx = roundView ? [...roundView.liveFx, ...localLiveFx].slice(-8) : localLiveFx
   const obsIdleFade = !arenaEmbed && !controls && !roundActive && !hit && !opening && localLiveFx.length === 0
-  const activeBossName = ikiActive ? 'Iki-Turso' : roundView ? roundView.bossName : bossTitle(bossId)
+  const activeBossName = kalmaActive ? 'Kalma' : ikiActive ? 'Iki-Turso' : roundView ? roundView.bossName : bossTitle(bossId)
   const activeTicker = roundView ? roundView.combatTicker : localTicker
   const diceAge = round ? roundClock - round.startedAt : 0
   const initiative = round?.phase === 'REVEAL_AND_BATTLE' && diceAge >= 0 && diceAge < 2680
@@ -2358,17 +2398,19 @@ function Overlay() {
 
   return (
     <main className={`${preview && backdrop ? 'overlay checkerboard' : 'overlay'}${obsIdleFade ? ' obs-hidden' : ''}`}
-      style={ikiActive && backdrop ? { background: 'radial-gradient(ellipse at 50% 42%, #172837, #0d1626 68%, #090f1d)' } : undefined}>
+      style={seaActive && backdrop ? { background: 'radial-gradient(ellipse at 50% 42%, #172837, #0d1626 68%, #090f1d)' } : undefined}>
       <div className="scene">
         <ViewErrorBoundary fallback={<p className="scene-error">3D-näkymä ei käynnistynyt. Tarkista WebGL 2 ja selaimen laitteistokiihdytys.</p>}>
           <Suspense fallback={null}>
             <RaidScene
-              slots={ikiActive ? iki.slots : roundView ? roundView.slots : arenaEmbed ? [] : localSlots}
-              sea={ikiActive}
-              ikiTrial={iki.trial}
+              slots={ikiActive || kalmaActive ? iki.slots : roundView ? roundView.slots : arenaEmbed ? [] : localSlots}
+              sea={seaActive}
+              kalma={kalmaActive}
+              kalmaTrial={kalmaTrial}
+              ikiTrial={ikiActive ? iki.trial : liveSeaTrial}
               bossId={roundView ? roundView.bossId : bossId}
               bossName={activeBossName}
-              bossHp={roundView ? roundView.bossHp : arenaEmbed ? practiceMaxHealth : localBossHp}
+              bossHp={Number.isFinite(chestOpenAt) ? 0 : roundView ? roundView.bossHp : arenaEmbed ? practiceMaxHealth : localBossHp}
               bossMaxHp={roundView ? roundView.bossMaxHp : practiceMaxHealth}
               bossResistances={roundView ? roundView.bossResistances : BOSS_META[bossId]?.resistances ?? []}
               bossWeaknesses={roundView ? roundView.bossWeaknesses : BOSS_META[bossId]?.weaknesses ?? []}
@@ -2433,7 +2475,7 @@ function Overlay() {
         />
       )}
 
-      {controls && <DevRenderPanel />}
+      {controls && <DevRenderPanel storm={seaActive} />}
 
       {controls && (
         <aside className="trial-panel">
@@ -2445,24 +2487,59 @@ function Overlay() {
               <div className="trial-actions">
                 {preview && !roundActive && (
                   <button type="button" aria-pressed={ikiActive}
-                    onClick={() => { iki.reset(); setIkiSelected(active => !active) }}>
+                    onClick={() => {
+                      iki.reset()
+                      setKalmaSelected(false)
+                      setKalmaTrial(undefined)
+                      demoEngine.current = undefined
+                      setDemoTable(undefined)
+                      setLocalBossShatterAt(-Infinity)
+                      setTestBoss(ikiActive ? 'warden' : 'iki-turso')
+                      setIkiSelected(!ikiActive)
+                    }}>
                     {ikiActive ? 'Takaisin alkuperäiseen pöytään' : 'Iki-Turso · Meripöytä'}
                   </button>
                 )}
+                {preview && !roundActive && (
+                  <button type="button" aria-pressed={kalmaActive} onClick={() => {
+                    iki.reset()
+                    setIkiSelected(false)
+                    setTestBoss('warden')
+                    setLocalBossShatterAt(-Infinity)
+                    setKalmaSelected(!kalmaActive)
+                    setKalmaTrial(kalmaActive ? undefined : { move: 'intro', at: performance.now() })
+                  }}>{kalmaActive ? 'Takaisin alkuperäiseen pöytään' : 'Kalma · Hautausmaa'}</button>
+                )}
+                {kalmaActive && kalmaMoves.map(([move, label]) => (
+                  <button key={move} type="button" onClick={() => setKalmaTrial({ move, at: performance.now() })}>
+                    {label}
+                  </button>
+                ))}
+                {seaActive && !roundActive && <button type="button" onClick={() => triggerTest('raid10')}>Testiraidi (12 pelaajaa)</button>}
                 {ikiActive && ikiMoves.map(([move, label]) => (
                   <button type="button" key={move} onClick={() => iki.play(move)}>{label}</button>
                 ))}
                 {actionsForBoss(roundView ? roundView.bossId : bossId)
-                  .filter(([kind]) => !ikiActive || ['damage', 'fireball', 'ultimate', 'gear', 'destroy'].includes(kind))
+                  .filter(([kind]) => !seaActive && !kalmaActive || ['boss', 'shatter', 'damage', 'fireball', 'ultimate', 'gear', 'destroy'].includes(kind))
                   .map(([key, label]) => (
                   <button type="button" key={key} onClick={() => triggerTest(key)}>
                     {label}
                   </button>
                 ))}
-                <button type="button" className="trial-reset" onClick={() => { iki.reset(); triggerTest('reset') }}>
+                <button type="button" className="trial-reset" onClick={() => {
+                  iki.reset()
+                  setKalmaTrial(undefined)
+                  triggerTest('reset')
+                  demoEngine.current = undefined
+                  setDemoTable(undefined)
+                }}>
                   Palauta pöytä
                 </button>
-                {ikiActive && iki.trial?.move === 'dive' && <p role="status">Paluuisku osui {iki.hitCount} / 12 pelaajaan</p>}
+                {ikiActive && iki.trial && iki.trial.move !== 'intro' && (
+                  <p role="status">{iki.trial.move === 'dive' ? 'Paluuisku' : ikiMoves.find(([move]) => move === iki.trial?.move)?.[1]}
+                    {' '}osui {iki.hitCount} / {iki.trial.targetIndex === undefined ? 12 : 1} pelaajaan
+                  </p>
+                )}
               </div>
               <div className="fx-browser">
                 <button

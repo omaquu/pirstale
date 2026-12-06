@@ -46,6 +46,8 @@ const ELEMENT_LABELS: Record<string, string> = {
 }
 
 const FALLBACK_BOSSES: BossSummary[] = [
+  { id: 'iki-turso', name: 'Iki-Turso', element: 'water', baseline5Hp: 700, resistances: ['water', 'ice'],
+    weaknesses: ['lightning'], equipDropMult: 1.45, heroDropMult: 1.43, rarityBonus: 24, difficulty: 1.26 },
   { id: 'warden', name: 'Luuvartija', element: 'ice', baseline5Hp: 520, resistances: ['ice'], weaknesses: ['fire', 'gold'], equipDropMult: 1.0, heroDropMult: 1.0, rarityBonus: 0, difficulty: 1.0 },
   { id: 'spider', name: 'Varjolukki', element: 'shadow', baseline5Hp: 560, resistances: ['shadow'], weaknesses: ['fire', 'gold'], equipDropMult: 1.15, heroDropMult: 1.12, rarityBonus: 8, difficulty: 1.08 },
   { id: 'ember', name: 'Tuhkakuningas', element: 'fire', baseline5Hp: 620, resistances: ['fire'], weaknesses: ['water', 'ice'], equipDropMult: 1.28, heroDropMult: 1.25, rarityBonus: 14, difficulty: 1.16 },

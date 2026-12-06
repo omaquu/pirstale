@@ -1,14 +1,14 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { assembleCard } from '../../cards/card'
 import { starterDraft } from '../../cards/equipment.mjs'
 import { lilithHero, starterHero } from '../../cards/heroes.mjs'
 import { TABLE_SLOT_COUNT } from '../formation'
 import type { DamagePopup, TableCardSlot } from '../RaidScene'
-import { ikiDiveHits, type IkiMove, type IkiTrial } from './rig'
+import { ikiHits, type IkiMove, type IkiTrial } from './rig'
 
 const middle = Math.floor((TABLE_SLOT_COUNT - 1) / 2)
 export const IKI_LOCAL_SLOT = middle
-const damage = 18
+const damageByMove = { dive: 18, sweep: 15, attack: 23, bite: 28, intro: 0 }
 const sampleCrew = Array.from({ length: TABLE_SLOT_COUNT }, (_, index) => {
   const draft = {
     ...starterDraft,
@@ -28,10 +28,12 @@ export function useIkiTrial(enabled: boolean, localSlot: TableCardSlot) {
   const [hits, setHits] = useState<Record<number, { total: number; at: number }>>({})
   const [popups, setPopups] = useState<DamagePopup[]>([])
   const [hitCount, setHitCount] = useState(0)
+  const nextTarget = useRef(middle)
   useEffect(() => {
-    if (!enabled || trial?.move !== 'dive') return
+    if (!enabled || !trial) return
+    const damage = damageByMove[trial.move]
     const timeouts: number[] = []
-    for (const { index, ms, position } of ikiDiveHits()) {
+    for (const { index, ms, position } of ikiHits(trial.move, trial.targetIndex)) {
       timeouts.push(window.setTimeout(() => {
         const now = performance.now()
         const id = `iki-hit-${trial.at}-${index}`
@@ -56,9 +58,14 @@ export function useIkiTrial(enabled: boolean, localSlot: TableCardSlot) {
     play(move: IkiMove) {
       setPopups([])
       setHitCount(0)
-      setTrial({ move, at: performance.now() })
+      const targetIndex = move === 'attack' || move === 'bite'
+        ? Array.from({ length: slots.length }, (_, offset) => (nextTarget.current + offset) % slots.length)
+          .find(index => slots[index].hp > 0) : undefined
+      if (targetIndex !== undefined) nextTarget.current = (targetIndex + 3) % slots.length
+      setTrial({ move, at: performance.now(), targetIndex })
     },
     reset() {
+      nextTarget.current = middle
       setTrial(undefined)
       setHits({})
       setPopups([])

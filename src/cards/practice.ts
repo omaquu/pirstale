@@ -1,5 +1,5 @@
 import { playerSession } from '../player/account'
-import type { PracticeTable } from './card'
+import type { BossKind, PracticeTable } from './card'
 import { createEconomyLedger } from '../../server/economy-ledger.mjs'
 import { createWorkshopEngine, normalizeProfile } from '../../server/workshop-core.mjs'
 import { getTwitchAuthToken } from './twitch'
@@ -291,5 +291,33 @@ export function subscribeTable(onState: (table: PracticeTable) => void, onConnec
     window.removeEventListener('storage', onStorage)
     stream?.close()
     if (poll !== undefined) clearInterval(poll)
+  }
+}
+
+// Test controls use the real combat engine with a disposable, browser-only table.
+export function createPracticeRaid() {
+  let table: unknown
+  const profiles = new Map<string, unknown>()
+  const engine = createWorkshopEngine({
+    storage: {
+      getTable: async () => table,
+      setTable: async (value: unknown) => { table = value },
+      getProfile: async (key: string) => profiles.get(key),
+      setProfile: async (key: string, value: unknown) => { profiles.set(key, value) },
+    },
+  })
+  return {
+    async start(bossId: BossKind, count: number, chest = false) {
+      const result = await engine.handleRequest({
+        method: 'POST',
+        query: new URLSearchParams(chest ? 'admin=1' : 'demoRaid=1'),
+        input: { bossId, count, action: chest ? 'trigger_chest' : undefined },
+      })
+      return 'body' in result ? result.body as PracticeTable : undefined
+    },
+    async snapshot() {
+      const result = await engine.handleRequest({ method: 'GET', query: new URLSearchParams(), input: undefined })
+      return 'body' in result ? result.body as PracticeTable : undefined
+    },
   }
 }

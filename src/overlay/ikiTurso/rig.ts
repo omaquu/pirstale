@@ -1,5 +1,5 @@
 import { actorTransform, TABLE_SLOT_COUNT } from '../formation'
-import { clips, timing } from './cinematic.js'
+import { biteTiming, clips, sweepTiming, timing } from './cinematic.js'
 import { buildScene } from './model.js'
 
 export const IKI_ORIGIN = [0, 0.045, -3.2] as const
@@ -15,7 +15,19 @@ export const ikiMoves = [
   ['intro', 'Nousu vedestä'],
 ] as const
 export type IkiMove = typeof ikiMoves[number][0]
-export type IkiTrial = { move: IkiMove; at: number }
+export type IkiTrial = { move: IkiMove; at: number; targetIndex?: number }
+export type IkiPoseEffects = { head?: number[]; mouth?: number[]; jet?: number[]; sweepTip?: number[] }
+export const IKI_JET_TRAVEL = .40
+
+export function ikiTarget(index: number, move: IkiMove): [number, number, number] {
+  const [x, y, z] = seaActorTransform(index).position
+  return [x, y + (move === 'bite' ? .56 : .62), z]
+}
+
+export function ikiWorld(point: number[]): [number, number, number] {
+  return [IKI_ORIGIN[0] + point[0] * IKI_SCALE, IKI_ORIGIN[1] + point[1] * IKI_SCALE,
+    IKI_ORIGIN[2] + point[2] * IKI_SCALE]
+}
 export type IkiHit = { index: number; ms: number; position: [number, number, number] }
 
 export function seaActorTransform(index: number) {
@@ -40,32 +52,47 @@ export function getIkiRig() {
   ]))
 }
 
-export function sampleIkiPose(model: ReturnType<typeof buildScene>, pose: Float32Array, move: IkiMove | undefined, age: number) {
+export function sampleIkiPose(model: ReturnType<typeof buildScene>, pose: Float32Array, move: IkiMove | undefined,
+  age: number, targetIndex?: number, effects?: IkiPoseEffects) {
   if (!move || age >= clips[move].duration) {
-    model.animate(timing.duration + Math.max(0, age - (move ? clips[move].duration : 0)), pose, 0, undefined, 'intro')
+    model.animate(timing.duration + Math.max(0, age - (move ? clips[move].duration : 0)), pose, 0, effects, 'intro')
   } else {
-    model.animate(Math.max(0, age), pose, 0, undefined, move)
+    const target = targetIndex === undefined ? undefined
+      : ikiTarget(targetIndex, move).map((value, i) => (value - IKI_ORIGIN[i]) / IKI_SCALE)
+    model.animate(Math.max(0, age), pose, 0, effects, move, target)
   }
 }
 
-let diveHits: IkiHit[] | undefined
+const areaHits: Partial<Record<IkiMove, IkiHit[]>> = {}
 export function ikiDiveHits() {
-  if (diveHits) return diveHits
+  return ikiHits('dive')
+}
+
+export function ikiHits(move: IkiMove, targetIndex?: number): IkiHit[] {
+  if (move === 'bite' || move === 'attack') {
+    if (targetIndex === undefined) return []
+    const time = move === 'bite' ? biteTiming.contact : clips.attack.jet.start + IKI_JET_TRAVEL
+    return [{ index: targetIndex, ms: Math.round(time * 1000), position: crew[targetIndex] }]
+  }
+  if (move === 'intro') return []
+  if (areaHits[move]) return areaHits[move]!
   const rig = getIkiRig()
   const pose = new Float32Array(rig.jointCount * 16)
   const pending = new Set(crew.keys())
   const hits: IkiHit[] = []
-  for (let ms = 2600; ms <= 4300; ms += 8) {
-    const effects = {} as { head: number[] }
-    rig.animate(ms / 1000, pose, 0, effects, 'dive')
-    const [x, y, z] = effects.head.map((p, i) => IKI_ORIGIN[i] + p * IKI_SCALE)
+  const start = move === 'dive' ? 2600 : sweepTiming.start * 1000
+  const stop = move === 'dive' ? 4300 : sweepTiming.end * 1000 + 80
+  for (let ms = start; ms <= stop; ms += 8) {
+    const effects: IkiPoseEffects = {}
+    sampleIkiPose(rig, pose, move, ms / 1000, undefined, effects)
+    const [x, y, z] = ikiWorld(effects.head!)
     if (y < .27 || y > 1.05) continue
     for (const index of pending) {
       const position = crew[index]
-      if (Math.hypot(x - position[0], z - position[2]) > .26) continue
+      if (Math.hypot(x - position[0], z - position[2]) > (move === 'dive' ? .26 : .41)) continue
       hits.push({ index, ms, position })
       pending.delete(index)
     }
   }
-  return diveHits = hits
+  return areaHits[move] = hits
 }

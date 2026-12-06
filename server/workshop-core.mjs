@@ -1,3 +1,4 @@
+import { ikiTursoCombat } from '../src/cards/ikiTursoCombat.mjs'
 import { dayMs, equipmentPack, weaponPack, classicPack, betaPack, boosterPacks, findShopPack, merchantShelf, merchantValue, merchantSeller, listingPrice, listingTerms, marketDiscounts, marketTaxPercent, shopStock } from '../src/player/trading.mjs'
 import { activeHeroPacks, findHeroPack, grantHeroPacks } from '../src/cards/heroPacks.mjs'
 import { resolveSlotSpin, spinCostCents } from '../src/player/slotMachine.mjs'
@@ -95,6 +96,18 @@ export const bosses = {
     rarityBonus: 28,
     difficulty: 1.30,
   },
+  'iki-turso': {
+    id: 'iki-turso',
+    name: 'Iki-Turso',
+    element: 'water',
+    baseline5Hp: 700,
+    resistances: ['water', 'ice'],
+    weaknesses: ['lightning'],
+    equipDropMult: 1.45,
+    heroDropMult: 1.43,
+    rarityBonus: 24,
+    difficulty: 1.26,
+  },
 }
 
 /**
@@ -179,6 +192,20 @@ const botTemplates = [
     background: 'sun',
     parts: { wings: null, clothing: 'armor', ears: 'fox', glasses: null, tail: 'tail' },
     hero: { id: 'bot-10', name: 'Mira', tier: 3, prefix: 2, suffix: 1, skill: '', affinity: 'Lähitaistelija' },
+  },
+  {
+    player: 'Merituuli',
+    weapon: 'relic',
+    background: 'sun',
+    parts: { wings: 'angel', clothing: 'armor', ears: null, glasses: null, tail: null },
+    hero: { id: 'bot-11', name: 'Astra', tier: 4, prefix: 1, suffix: 0, skill: 'aura', affinity: 'Parantaja' },
+  },
+  {
+    player: 'Sumuvahti',
+    weapon: 'blade',
+    background: 'moon',
+    parts: { wings: null, clothing: 'armor', ears: 'horns', glasses: 'visor', tail: null },
+    hero: { id: 'bot-12', name: 'Vesper', tier: 3, prefix: 1, suffix: 2, skill: 'nova', affinity: 'Lähitaistelija' },
   },
 ]
 
@@ -693,6 +720,28 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
           }
           cursor += 2050
         }
+      } else if (round.bossId === 'iki-turso') {
+        const move = ['attack', 'bite', 'dive', 'sweep'][(bossTurnCount - 1) % 4]
+        const skill = ikiTursoCombat[move]
+        const area = skill.impact.length > 1
+        const target = area ? null : pickTankOr(living, living[bossTurnCount % living.length]).target
+        timeline.push({
+          id: nextId(), atMs: cursor, kind: 'iki_move', move, targetId: target?.slot.id,
+          bossHp, ticker: `Iki-Turso: ${skill.label}`,
+        })
+        const offset = Math.floor((MAX_RAID_SLOTS - sim.length) / 2)
+        for (const hero of target ? [target] : living) {
+          const slotIndex = offset + sim.indexOf(hero)
+          const atMs = cursor + skill.impact[area ? slotIndex : 0]
+          const { dmg, blocked, guarded, dodged } = applyDamageToHero(hero, skill.damage * sizeScale)
+          if (!dodged) hero.ult = hero.canUlt ? Math.min(ultMax, hero.ult + ultGainDamaged) : 0
+          timeline.push({
+            id: nextId(), atMs, kind: 'iki_hit', targetId: hero.slot.id, damage: dmg, shieldBlocked: blocked,
+            shieldAfter: hero.shieldHp, guarded, dodged, slotHp: hero.hp, ultAfter: hero.ult, bossHp,
+          })
+          if (hero.hp === 0) timeline.push({ id: nextId(), atMs: atMs + 480, kind: 'card_down', targetId: hero.slot.id, slotHp: 0, bossHp })
+        }
+        cursor += skill.duration
       } else if (round.bossId === 'wasp') {
         if (pattern === 1) {
           const fallback = living[bossTurnCount % living.length]
@@ -1413,6 +1462,7 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
       },
     ]),
   )
+  if (round.bossId === 'iki-turso') timeline.sort((a, b) => a.atMs - b.atMs)
   return { timeline, durationMs, winner, bossHp, outcomes, chestDrops, combatReport }
 }
 
@@ -1573,7 +1623,12 @@ export function createWorkshopEngine({
       state = await settleBattle(state, now)
     }
     if (state.round.phase === 'REWARD' && state.round.phaseEndsAt > 0 && now >= state.round.phaseEndsAt) {
-      state = await saveTable({ ...state, pendingOutcomes: {}, round: makeIdleRound(state.bossId) }, true)
+      const won = state.round.winner === 'party'
+      const idle = makeIdleRound(state.bossId)
+      state = await saveTable({
+        ...state, pendingOutcomes: {},
+        round: won ? { ...idle, winner: 'party', bossHp: 0, defeatedAt: state.round.startedAt } : idle,
+      }, true)
     }
     const hour = Math.floor(now / bossHourMs)
     if (state.round.phase === 'IDLE' && (state.bossHour === undefined || state.bossHour < hour)) {

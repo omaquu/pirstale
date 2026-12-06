@@ -17,7 +17,7 @@ import {
 } from './equipment.mjs'
 
 export type { Draft }
-export type BossKind = 'warden' | 'spider' | 'ember' | 'angler' | 'wasp'
+export type BossKind = 'warden' | 'spider' | 'ember' | 'angler' | 'wasp' | 'iki-turso'
 export type RoundPhase = 'IDLE' | 'PLAY_CARD' | 'REVEAL_AND_BATTLE' | 'REWARD'
 
 export type ChestDrop = {
@@ -87,11 +87,14 @@ export type BattleEvent = {
     | 'wasp_sting'
     | 'wasp_honey'
     | 'wasp_swarm'
+    | 'iki_move'
+    | 'iki_hit'
     | 'poison_tick'
     | 'frozen_skip'
     | 'stun_skip'
     | 'card_down'
     | 'boss_down'
+  move?: 'attack' | 'bite' | 'dive' | 'sweep'
   roll?: number
   startingSide?: 'party' | 'boss'
   slotId?: string
@@ -151,6 +154,7 @@ export type BattleEvent = {
 
 export type RaidRound = {
   scheduled?: boolean
+  defeatedAt?: number
   id: string
   phase: RoundPhase
   bossId: BossKind

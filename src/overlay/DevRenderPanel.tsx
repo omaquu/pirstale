@@ -30,7 +30,7 @@ function formatPx(px: number) {
   return Number.isInteger(px) ? `${px}px` : `${px.toFixed(2).replace(/0$/, '')}px`
 }
 
-export function DevRenderPanel({ embedded = false }: { embedded?: boolean }) {
+export function DevRenderPanel({ embedded = false, storm = false }: { embedded?: boolean; storm?: boolean }) {
   const [open, setOpen] = useState(embedded)
   const [previewTick, setPreviewTick] = useState(1)
   const s = useDevRenderSettings()
@@ -51,6 +51,11 @@ export function DevRenderPanel({ embedded = false }: { embedded?: boolean }) {
 
       {(open || embedded) && (
         <div className="dev-render-body">
+          {storm && <label className="dev-slider-row">
+            <span>Iki-Turson meripöydän dither <b>{Math.round(s.stormDither * 100)}%</b></span>
+            <input type="range" min={0} max={1} step={.02} value={s.stormDither}
+              onChange={(e) => updateDevRenderSettings({ stormDither: Number(e.target.value) })} />
+          </label>}
           <div className="dev-section-label">Pikselirasteri &amp; Splatit</div>
 
           <label className="dev-slider-row">

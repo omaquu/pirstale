@@ -6,6 +6,7 @@ import {
   RawShaderMaterial, RGBAFormat, Vector2, Vector3, Vector4, type Camera,
 } from 'three'
 import { TABLE_SLOT_COUNT, tableSlotTransform } from '../formation'
+import { getDevRenderSettings } from '../devRenderSettings'
 import { IKI_ORIGIN, seaActorTransform } from './rig'
 import { buildSeaBoard } from './seaBoard.js'
 
@@ -101,13 +102,19 @@ const fragmentShader = /* glsl */ `
 precision highp float;
 in vec2 vOffset;
 in vec4 vPigment;
+uniform float uDither;
+uniform vec2 uBuffer;
 out vec4 outColor;
+const int bayer[16]=int[16](0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5);
 void main() {
   float r2=dot(vOffset,vOffset);
   if (r2>7.56) discard;
   float alpha=min(.985,vPigment.a*exp(-.51*pow(r2,1.09)));
   if (alpha<.014) discard;
-  outColor=vec4(pow(clamp(vPigment.rgb,0.,1.),vec3(2.2))*alpha,alpha);
+  ivec2 px=ivec2(gl_FragCoord.xy*min(.67,520./uBuffer.y));
+  float ordered=(float(bayer[(px.y&3)*4+(px.x&3)])+.5)/16.-.5;
+  vec3 color=clamp(vPigment.rgb+ordered*pow(uDither,.68)*.188,0.,1.);
+  outColor=vec4(pow(color,vec3(2.2))*alpha,alpha);
 }
 `
 
@@ -146,7 +153,7 @@ function makeSurface(width: number, length: number) {
     blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor,
     uniforms: {
       uData: { value: texture }, uBuffer: { value: new Vector2(640, 480) }, uTime: { value: 0 },
-      uRadii: { value: new Vector2(width, length) },
+      uRadii: { value: new Vector2(width, length) }, uDither: { value: .34 },
       uBuoys: { value: seaBuoyPositions.map(([x, z]) => new Vector2(x, z)) },
     },
   })
@@ -182,6 +189,7 @@ export function SeaSplatSurface({ radii, reducedMotion }: { radii: [number, numb
   const viewport = useMemo(() => new Vector4(), [])
   useFrame(({ clock, camera }) => {
     surface.material.uniforms.uTime.value = reducedMotion ? 0 : clock.elapsedTime
+    surface.material.uniforms.uDither.value = Math.max(0, Math.min(1, getDevRenderSettings().stormDither))
     surface.sort(camera)
   }, -2)
   useEffect(() => () => {

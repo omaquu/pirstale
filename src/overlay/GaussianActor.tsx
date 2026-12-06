@@ -1,0 +1,250 @@
+import { useFrame } from '@react-three/fiber'
+import { useEffect, useMemo, useRef } from 'react'
+import { getDevRenderSettings } from './devRenderSettings'
+import {
+  CustomBlending, DataTexture, DynamicDrawUsage, Float32BufferAttribute, FloatType, GLSL3,
+  InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, NearestFilter, OneFactor,
+  OneMinusSrcAlphaFactor, RawShaderMaterial, RGBAFormat, Vector2, Vector3, Vector4,
+  type Group,
+} from 'three'
+
+export type GaussianModel = {
+  points: Float32Array
+  skin: Float32Array
+  jointCount: number
+  rotations?: Float32Array
+  normals?: Float32Array
+}
+type PoseSampler = (pose: Float32Array, time: number) => void
+const dataWidth = 1024
+const vertexShader = /* glsl */ `
+precision highp float;
+precision highp sampler2D;
+in vec2 corner;
+in float order;
+uniform sampler2D uData;
+uniform sampler2D uPose;
+uniform mat4 modelViewMatrix;
+uniform mat4 modelMatrix;
+uniform vec3 uLightDirection;
+uniform vec3 uLightLevels;
+uniform mat4 projectionMatrix;
+uniform vec2 uBuffer;
+uniform bool uSea;
+out vec2 vOffset;
+out vec4 vPigment;
+out float vLight;
+vec4 loadData(int i) {
+  return texelFetch(uData,ivec2(i%1024,i/1024),0);
+}
+vec3 bone(int column,int j,float w) {
+  vec3 first=texelFetch(uPose,ivec2(column,j),0).xyz;
+  if (w<.00001) return first;
+  return mix(first,texelFetch(uPose,ivec2(column,j+1),0).xyz,w);
+}
+mat3 rotation(vec4 q) {
+  vec3 x=vec3(1.,0.,0.),y=vec3(0.,1.,0.),z=vec3(0.,0.,1.);
+  return mat3(x+2.*cross(q.xyz,cross(q.xyz,x)+q.w*x),
+              y+2.*cross(q.xyz,cross(q.xyz,y)+q.w*y),
+              z+2.*cross(q.xyz,cross(q.xyz,z)+q.w*z));
+}
+vec2 projectAxis(vec4 clip,vec3 axis) {
+  vec4 delta=projectionMatrix*modelViewMatrix*vec4(axis,0.);
+  return (delta.xy-clip.xy/clip.w*delta.w)/clip.w*uBuffer*.5;
+}
+void main() {
+  int idx=int(order+.5)*4;
+  vec4 a=loadData(idx),shape=loadData(idx+1);
+  vec3 p=a.xyz;
+  mat3 basis=mat3(1.);
+  int j=int(shape.w);
+  if (j>0) {
+    float w=fract(shape.w);
+    basis=mat3(bone(0,j,w),bone(1,j,w),bone(2,j,w));
+    p=basis*p+bone(3,j,w);
+  }
+  basis*=rotation(loadData(idx+3));
+  vPigment=loadData(idx+2);
+  vLight=1.;
+  if (a.w>0.) {
+    float packed=a.w-1.;
+    vec2 f=vec2(mod(packed,256.),floor(packed/256.))/255.*2.-1.;
+    vec3 n=vec3(f,1.-abs(f.x)-abs(f.y));
+    n.xy+=mix(vec2(max(-n.z,0.)),vec2(-max(-n.z,0.)),step(vec2(0.),n.xy));
+    vec3 normal=normalize(mat3(modelMatrix)*basis*n);
+    vec3 toView=normalize(transpose(mat3(modelViewMatrix))*vec3(0.,0.,1.));
+    float diffuse=max(0.,dot(normal,uLightDirection));
+    float rim=pow(1.-abs(dot(normal,normalize(mat3(modelMatrix)*toView))),2.)*
+      max(0.,dot(normal,vec3(.52,.38,-.76)));
+    vLight=.37+.46*uLightLevels.y+(.19+.58*diffuse)*uLightLevels.x+.82*rim*uLightLevels.z;
+  }
+  if (uSea && j>0) vPigment.a*=smoothstep(-.30,-.025,p.y);
+  vec4 clip=projectionMatrix*modelViewMatrix*vec4(p,1.);
+  vOffset=corner*2.75;
+  if (clip.w<=0. || vPigment.a<.012) { gl_Position=vec4(2.,2.,2.,1.); return; }
+  vec2 x=projectAxis(clip,basis[0]*shape.x);
+  vec2 y=projectAxis(clip,basis[1]*shape.y);
+  vec2 z=projectAxis(clip,basis[2]*shape.z);
+  vec3 dx=vec3(x.x,y.x,z.x),dy=vec3(x.y,y.y,z.y);
+  float xx=dot(dx,dx),yy=dot(dy,dy),xy=dot(dx,dy),mean=(xx+yy)*.5;
+  vec2 delta=vec2((xx-yy)*.5,xy);
+  float span=length(delta),angle=.5*atan(delta.y,delta.x+1e-8);
+  vec2 major=vec2(cos(angle),sin(angle)),minor=vec2(-major.y,major.x);
+  vec2 variance=sqrt(max(vec2(mean+span,mean-span),vec2(0.))+.16);
+  vec2 screen=major*variance.x*vOffset.x+minor*variance.y*vOffset.y;
+  gl_Position=clip+vec4(screen*2./uBuffer*clip.w,0.,0.);
+}
+`
+const fragmentShader = /* glsl */ `
+precision highp float;
+in vec2 vOffset;
+in vec4 vPigment;
+in float vLight;
+uniform float uDither;
+uniform vec2 uBuffer;
+uniform bool uSea;
+out vec4 outColor;
+const int bayer[16]=int[16](0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5);
+void main() {
+  float r2=dot(vOffset,vOffset);
+  if (r2>7.56) discard;
+  float alpha=min(.985,vPigment.a*exp(-.49*pow(r2,1.13)));
+  if (alpha<.014) discard;
+  float raster=uSea?min(.67,520./uBuffer.y):.66;
+  ivec2 px=ivec2(gl_FragCoord.xy*raster);
+  float ordered=(float(bayer[(px.y&3)*4+(px.x&3)])+.5)/16.-.5;
+  vec3 color=clamp(vPigment.rgb+ordered*pow(uDither,.68)*(uSea?.188:.085),0.,1.);
+  outColor=vec4(pow(color,vec3(2.2))*alpha*vLight,alpha);
+}
+`
+
+function makeCloud(data: GaussianModel, sea: boolean) {
+  const { points, skin, rotations, normals, jointCount } = data
+  const count = skin.length
+  const height = Math.ceil(count * 4 / dataWidth)
+  const texels = new Float32Array(dataWidth * height * 4)
+  for (let i = 0; i < count; i++) {
+    const p = i * 10, t = i * 16
+    texels.set(points.subarray(p, p + 3), t)
+    if (normals) {
+      const [x, y, z] = normals.subarray(i * 3, i * 3 + 3)
+      const sum = Math.abs(x) + Math.abs(y) + Math.abs(z)
+      if (sum) {
+        const octX = z >= 0 ? x / sum : (1 - Math.abs(y / sum)) * (x < 0 ? -1 : 1)
+        const octY = z >= 0 ? y / sum : (1 - Math.abs(x / sum)) * (y < 0 ? -1 : 1)
+        texels[t + 3] = 1 + Math.round((octX + 1) * 127.5) + 256 * Math.round((octY + 1) * 127.5)
+      }
+    }
+    texels.set(points.subarray(p + 3, p + 6), t + 4)
+    texels[t + 7] = skin[i]
+    texels.set(points.subarray(p + 6, p + 10), t + 8)
+    if (rotations) texels.set(rotations.subarray(i * 4, i * 4 + 4), t + 12)
+    else texels[t + 15] = 1
+  }
+  const pose = new Float32Array(jointCount * 16)
+  for (let i = 0; i < jointCount; i++) for (let k = 0; k < 4; k++) pose[i * 16 + k * 5] = 1
+  const texture = new DataTexture(texels, dataWidth, height, RGBAFormat, FloatType)
+  const bones = new DataTexture(pose, 4, jointCount, RGBAFormat, FloatType)
+  for (const tex of [texture, bones]) {
+    tex.minFilter = tex.magFilter = NearestFilter
+    tex.needsUpdate = true
+  }
+  const geometry = new InstancedBufferGeometry()
+  geometry.setAttribute('corner', new Float32BufferAttribute([-1, -1, 1, -1, 1, 1, -1, 1], 2))
+  geometry.setIndex([0, 1, 2, 0, 2, 3])
+  const order = new InstancedBufferAttribute(new Float32Array(count), 1)
+  order.setUsage(DynamicDrawUsage)
+  geometry.setAttribute('order', order)
+  geometry.instanceCount = count
+  const material = new RawShaderMaterial({
+    glslVersion: GLSL3, vertexShader, fragmentShader, transparent: true, depthWrite: false,
+    blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor,
+    uniforms: {
+      uData: { value: texture }, uPose: { value: bones },
+      uLightDirection: { value: new Vector3() }, uLightLevels: { value: new Vector3() },
+      uBuffer: { value: new Vector2(640, 480) }, uSea: { value: sea }, uDither: { value: 0 },
+    },
+  })
+  const counts = new Uint32Array(4096), keys = new Uint16Array(count), projected = new Float32Array(jointCount * 4)
+  function sort(view: Matrix4) {
+    const m = view.elements, x = -m[2], y = -m[6], z = -m[10]
+    for (let i = 0; i < projected.length; i++) {
+      const j = i * 4
+      projected[i] = x * pose[j] + y * pose[j + 1] + z * pose[j + 2]
+    }
+    counts.fill(0)
+    for (let i = 0; i < count; i++) {
+      const p = i * 10, joint = Math.floor(skin[i]), j = joint * 4, w = skin[i] - joint
+      const px = points[p], py = points[p + 1], pz = points[p + 2]
+      let depth = projected[j] * px + projected[j + 1] * py + projected[j + 2] * pz + projected[j + 3]
+      if (w > .00001) depth += w * (projected[j + 4] * px + projected[j + 5] * py + projected[j + 6] * pz + projected[j + 7] - depth)
+      const key = Math.min(4095, Math.max(0, 2048 + Math.floor(depth * (sea ? 144 : 410))))
+      keys[i] = key
+      counts[key]++
+    }
+    let at = 0
+    for (let i = counts.length - 1; i >= 0; i--) {
+      const size = counts[i]
+      counts[i] = at
+      at += size
+    }
+    for (let i = 0; i < count; i++) order.array[counts[keys[i]]++] = i
+    order.needsUpdate = true
+  }
+  return { geometry, material, texture, pose, bones, sort }
+}
+
+export function GaussianActor({ data, position, yaw = 0, scale, sample, sea = false, dither = .06, name }: {
+  data: GaussianModel
+  position: readonly [number, number, number]
+  yaw?: number
+  scale: number
+  sample: PoseSampler
+  sea?: boolean
+  dither?: number | (() => number)
+  name: string
+}) {
+  const root = useRef<Group>(null)
+  const cloud = useMemo(() => makeCloud(data, sea), [data, sea])
+  const view = useMemo(() => new Matrix4(), [])
+  const viewport = useMemo(() => new Vector4(), [])
+  const lastSort = useRef(-Infinity)
+  useFrame(({ camera, clock }) => {
+    if (!root.current) return
+    root.current.updateWorldMatrix(true, false)
+    camera.updateWorldMatrix(true, false)
+    sample(cloud.pose, clock.elapsedTime)
+    cloud.material.uniforms.uDither.value = Math.max(0, Math.min(1, typeof dither === 'function' ? dither() : dither))
+    cloud.bones.needsUpdate = true
+    if (data.normals) {
+      const settings = getDevRenderSettings()
+      const azimuth = settings.lightAzimuth * Math.PI / 180
+      const elevation = settings.lightElevation * Math.PI / 180
+      const spread = Math.cos(elevation)
+      cloud.material.uniforms.uLightDirection.value.set(
+        spread * Math.sin(azimuth), Math.max(2.4 / 9.5, Math.sin(elevation)), spread * Math.cos(azimuth),
+      ).normalize()
+      cloud.material.uniforms.uLightLevels.value.set(settings.keyIntensity, settings.ambientFill, settings.rimIntensity)
+    }
+    if (clock.elapsedTime - lastSort.current >= 1 / 28) {
+      cloud.sort(view.multiplyMatrices(camera.matrixWorldInverse, root.current.matrixWorld))
+      lastSort.current = clock.elapsedTime
+    }
+  })
+  useEffect(() => () => {
+    lastSort.current = -Infinity
+    cloud.geometry.dispose()
+    cloud.material.dispose()
+    cloud.texture.dispose()
+    cloud.bones.dispose()
+  }, [cloud])
+  return (
+    <group ref={root} name={name} position={position} rotation-y={yaw} scale={scale}>
+      <mesh geometry={cloud.geometry} material={cloud.material} frustumCulled={false} renderOrder={4}
+        onBeforeRender={(gl) => {
+          gl.getCurrentViewport(viewport)
+          cloud.material.uniforms.uBuffer.value.set(viewport.z, viewport.w)
+        }} />
+    </group>
+  )
+}

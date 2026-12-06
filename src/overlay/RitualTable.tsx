@@ -17,7 +17,7 @@ import {
 } from 'three'
 import type { BossKind } from '../cards/card'
 import { SeaSplatSurface } from './ikiTurso/SeaSplatSurface'
-import { getDevRenderSettings, useDevRenderSettings } from './devRenderSettings'
+import { getDevRenderSettings, useRenderSetting } from './devRenderSettings'
 import { CARD_SLOT_SCALE, TABLE_SLOT_COUNT, tableSlotTransform } from './formation'
 import { drawTexture, tableInlay } from './textures'
 
@@ -563,9 +563,10 @@ export function RitualTable({
   reducedMotion: boolean
   sea?: boolean
 }) {
-  const devCfg = useDevRenderSettings()
-  const usePixelPass = devCfg.tablePixelate || devCfg.tableDither
-  const theme = themes[bossId] ?? themes.warden
+  const tablePixelate = useRenderSetting('tablePixelate')
+  const tableDither = useRenderSetting('tableDither')
+  const usePixelPass = tablePixelate || tableDither
+  const theme = themes[bossId === 'iki-turso' ? 'angler' : bossId] ?? themes.warden
   const inlay = useMemo(() => tableInlay(bossId), [bossId])
   const top = useMemo(() => drawBilliardFeltTexture(bossId), [bossId])
   const lampColor = bossId === 'spider' || bossId === 'angler' ? '#9e72ff' : '#ff9c3e'
@@ -788,8 +789,8 @@ export function RitualTable({
         tableMeshes
       )}
       {/* Dedicated Shadow Catcher disc flush over felt + inlay so heroes & bosses cast crisp directional shadows! */}
-      <mesh position-y={0.023} rotation={[-Math.PI / 2, 0, 0]} scale={[tableWidth, tableLength, 1]} receiveShadow renderOrder={6}>
-        <circleGeometry args={[4.15, tableSegments]} />
+      <mesh position-y={0.023} rotation={[-Math.PI / 2, 0, 0]} scale={[tableWidth, tableLength, 1]} receiveShadow renderOrder={sea ? 2 : 6}>
+        <circleGeometry args={[sea ? 4.3 : 4.15, tableSegments]} />
         <shadowMaterial transparent opacity={0.46} depthWrite={false} />
       </mesh>
     </group>

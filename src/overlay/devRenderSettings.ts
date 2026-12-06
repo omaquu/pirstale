@@ -40,6 +40,7 @@ export type DevRenderSettings = {
   tableDither: boolean
   tablePixelSize: number
   tableDitherStrength: number
+  stormDither: number
   popupScale: number
   popupDuration: number
   popupOpacity: number
@@ -71,6 +72,7 @@ export const DEFAULT_DEV_RENDER_SETTINGS: DevRenderSettings = {
   tableDither: false,
   tablePixelSize: 3.0,
   tableDitherStrength: 0.4,
+  stormDither: .34,
   popupScale: 1.28,
   popupDuration: 3.4,
   popupOpacity: 1.0,
@@ -121,18 +123,27 @@ export function getDevRenderSettings(): DevRenderSettings {
   return current
 }
 
-export function updateDevRenderSettings(patch: Partial<DevRenderSettings>) {
-  current = { ...current, ...patch }
+let pendingSave: number | undefined
+function saveSettings() {
+  pendingSave = undefined
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(current))
   } catch {
     // ignore storage errors
   }
+}
+
+export function updateDevRenderSettings(patch: Partial<DevRenderSettings>) {
+  current = { ...current, ...patch }
+  window.clearTimeout(pendingSave)
+  pendingSave = window.setTimeout(saveSettings, 150)
   emit()
 }
 
 export function resetDevRenderSettings() {
   current = { ...DEFAULT_DEV_RENDER_SETTINGS }
+  window.clearTimeout(pendingSave)
+  pendingSave = undefined
   try {
     localStorage.removeItem(STORAGE_KEY)
   } catch {
@@ -149,6 +160,7 @@ export function subscribeDevRenderSettings(listener: () => void) {
 }
 
 if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', () => { if (pendingSave !== undefined) saveSettings() })
   window.addEventListener('storage', (event) => {
     if (event.key === STORAGE_KEY) {
       current = loadSettings()
@@ -159,4 +171,9 @@ if (typeof window !== 'undefined') {
 
 export function useDevRenderSettings(): DevRenderSettings {
   return useSyncExternalStore(subscribeDevRenderSettings, getDevRenderSettings, getDevRenderSettings)
+}
+
+export function useRenderSetting<K extends keyof DevRenderSettings>(key: K) {
+  const snapshot = () => current[key]
+  return useSyncExternalStore(subscribeDevRenderSettings, snapshot, snapshot)
 }

@@ -189,10 +189,10 @@ function RoomBackdrop({ name }: { name: string }) {
   color.colorSpace = SRGBColorSpace
   const image = color.image as HTMLImageElement
   const width = Math.max(19, 9.5 * image.width / image.height)
-  return <mesh position={[0, 3.3, -6.5]}>
+  return <mesh position={[0, 3.3, -6.5]} receiveShadow>
     <planeGeometry args={[width,9.5,72,48]}/>
     <meshStandardMaterial map={color} displacementMap={depth} displacementScale={name === 'merchant-interior' ? .67 : .31}
-      emissiveMap={color} emissive="white" emissiveIntensity={.56} roughness={1}/>
+      emissiveMap={color} emissive="white" emissiveIntensity={.4} roughness={1}/>
   </mesh>
 }
 
@@ -237,6 +237,7 @@ export function RoomStage({ room, shot, casino, number, vault, onReady, onFailur
   room: Room; shot?: string; casino?: CasinoGame; number?: number; vault?: VaultContents;
   onReady?: () => void; onFailure?: () => void; onSettled?: () => void
 }) {
+  const [rendered, setRendered] = useState(false)
   const roomShots: Record<string, Tripod> = shots[room]
   const destination = (shot && roomShots[shot]) || Object.values(roomShots)[0] || entrance
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -244,13 +245,21 @@ export function RoomStage({ room, shot, casino, number, vault, onReady, onFailur
     position: room === 'shop' ? shopEntrance.eye : entrance.eye,
     fov: 42,
   }), [room])
-  return <div className={'room-stage room-stage-'+room} aria-hidden="true">
+  const hasRoomShadows = room !== 'slots'
+  return <div className={'room-stage room-stage-'+room} data-rendered={rendered} aria-hidden="true">
     <SceneBoundary onFailure={onFailure}><Canvas frameloop={!reduced && room === 'shop' ? 'always' : 'demand'}
-      camera={camera} dpr={[1, room === 'shop' ? 2 : 1.5]} fallback={null}>
-      <ambientLight intensity={1.3}/><directionalLight position={[2,4,5]} intensity={2.4}/>
+      camera={camera} shadows={hasRoomShadows ? 'soft' : false} dpr={[1, room === 'shop' ? 2 : 1.5]} fallback={null}>
+      <ambientLight intensity={hasRoomShadows ? .81 : 1.3} />
+      <directionalLight color={hasRoomShadows ? '#ffe4c1' : '#ffffff'} position={hasRoomShadows ? [-3.6, 6, 3] : [2, 4, 5]}
+        intensity={hasRoomShadows ? 2.05 : 2.4} castShadow={hasRoomShadows}
+        shadow-mapSize={[1024, 1024]} shadow-camera-left={-6} shadow-camera-right={6}
+        shadow-camera-top={5} shadow-camera-bottom={-5} shadow-camera-far={20}
+        shadow-bias={-.00045} shadow-normalBias={.025} />
       <pointLight position={[-2,2,-1]} color="#f0ae76" intensity={12} distance={6}/>
+      {hasRoomShadows && <pointLight position={[3.3, 2.7, -2]} color="#c999ef" intensity={8} distance={8} />}
       <Suspense fallback={null}>
-        <Interior room={room} destination={destination} casino={casino} number={number} vault={vault} onReady={onReady} onSettled={onSettled}/>
+        <Interior room={room} destination={destination} casino={casino} number={number} vault={vault}
+          onReady={() => { setRendered(true); onReady?.() }} onSettled={onSettled} />
       </Suspense>
     </Canvas></SceneBoundary>
   </div>

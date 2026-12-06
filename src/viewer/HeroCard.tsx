@@ -4,7 +4,7 @@ import { cardSlotRect, faceSize, imageWindow, landscapeWindow, paintFace, portra
 import { stockBackground } from '../cards/stock'
 import { paintWearOverlay, raggedCardClipPath, raggedCardPolygon, cardWearLevels, cardWearSeed } from '../cards/wear'
 import { paintCardBack } from '../overlay/textures'
-import { WornHeroFace } from './TornHeroFace'
+import { WornHeroFace, tornSlotPlacement } from './TornHeroFace'
 import { finishes, slotLabels, slotRequirements, slots } from '../cards/equipment.mjs'
 
 import { tiers } from '../cards/heroes.mjs'
@@ -142,6 +142,36 @@ export function HeroCard({
     style.setProperty('--pan-y', dy * 8 + 'px')
     reflect(dx * 1.4 - dy * .6)
   }
+  function slotHotspots(shape: 'flat' | 'torn' | 'curled') {
+    if (showBack) return null
+    return <div ref={shape === 'curled' ? curledHotspots : undefined} className={`slot-square-hotspots ${shape}-slot-hotspots`} aria-label="Kiinnitetyt korttipaikat">
+      {[0, 1, 2, 3, 4, 5].map((idx) => {
+        const locked = idx > (card.maxGearSlots ?? 5)
+        const item = slotCards[idx] ?? null
+        const { x, y, size } = cardSlotRect(idx)
+        const geometry = shape === 'torn' ? tornSlotPlacement(card, x, y, size) : placement({ x, y, width: size, height: size })
+        return (
+          <button
+            key={idx}
+            type="button"
+            className={`slot-hotspot${hoveredSlot === idx ? ' active' : ''}${locked ? ' locked' : ''}`}
+            style={geometry}
+            aria-label={item
+              ? `${item.slotLabel}: ${item.label}`
+              : `${slotLabels[cardSlots[idx]]}: ${locked ? `vaatii ${tiers[slotRequirements[cardSlots[idx]]].label}` : 'tyhjä'}`}
+            onPointerEnter={() => {
+              setHoveredSlot(idx)
+            }}
+            onPointerLeave={() => setHoveredSlot((cur) => (cur === idx ? null : cur))}
+            onFocus={() => {
+              setHoveredSlot(idx)
+            }}
+            onBlur={() => setHoveredSlot((cur) => (cur === idx ? null : cur))}
+          />
+        )
+      })}
+    </div>
+  }
   return (
     <div
       className={`card-stage${SHOW_BACK_EQUIP_STACK && attached.length > 0 ? ' has-stack' : ''}${activeStackItem ? ' stack-peeking' : ''}`}
@@ -247,7 +277,8 @@ export function HeroCard({
       <div className="hero-face-3d" data-worn={!isBroken && curlWear > 0.04 ? '1' : undefined} style={{ '--wear': curlWear.toFixed(3) } as CSSProperties}>
         {isBroken && card.condition.repairingRounds === 0 ? (
           <div className="hero-face torn-hero-face">
-            <WornHeroFace torn card={card} wear={scratchWear} curlWear={curlWear} wearSeed={wearSeed} deltas={deltas} showBack={showBack} />
+            <WornHeroFace torn card={card} wear={scratchWear} curlWear={curlWear} wearSeed={wearSeed} deltas={deltas} showBack={showBack} tiltRef={motion} />
+            {slotHotspots('torn')}
           </div>
         ) : curlWear > 0.04 ? (
           <div className="hero-face worn-3d-face" data-grade={card.grade} data-worn="1">
@@ -263,35 +294,7 @@ export function HeroCard({
                 hotspots={curledHotspots}
               />
             </Suspense>
-            {!showBack && (
-              <div ref={curledHotspots} className="slot-square-hotspots" aria-label="Kiinnitetyt korttipaikat">
-                {[0, 1, 2, 3, 4, 5].map((idx) => {
-                  const locked = idx > (card.maxGearSlots ?? 5)
-                  const item = slotCards[idx] ?? null
-                  const { x, y, size } = cardSlotRect(idx)
-                  const geometry = placement({ x, y, width: size, height: size })
-                  return (
-                    <button
-                      key={idx}
-                      type="button"
-                      className={`slot-hotspot${hoveredSlot === idx ? ' active' : ''}${locked ? ' locked' : ''}`}
-                      style={geometry}
-                      aria-label={item
-                        ? `${item.slotLabel}: ${item.label}`
-                        : `${slotLabels[cardSlots[idx]]}: ${locked ? `vaatii ${tiers[slotRequirements[cardSlots[idx]]].label}` : 'tyhjä'}`}
-                      onPointerEnter={() => {
-                        setHoveredSlot(idx)
-                      }}
-                      onPointerLeave={() => setHoveredSlot((cur) => (cur === idx ? null : cur))}
-                      onFocus={() => {
-                        setHoveredSlot(idx)
-                      }}
-                      onBlur={() => setHoveredSlot((cur) => (cur === idx ? null : cur))}
-                    />
-                  )
-                })}
-              </div>
-            )}
+            {slotHotspots('curled')}
             {fusion > 0 && <span key={fusion} className="fusion-burst" aria-hidden="true" />}
             {card.condition.repairingRounds > 0 && (
               <div className="card-repair-overlay" aria-label={`Kortti korjaamolla, ${card.condition.repairingRounds} kierrosta jäljellä`}>
@@ -328,34 +331,7 @@ export function HeroCard({
               </div>
               <canvas className="printed-frame" ref={panel} width={faceSize.width} height={faceSize.height} aria-hidden="true" />
               <canvas className="printed-wear" ref={wearPanel} width={faceSize.width} height={faceSize.height} aria-hidden="true" />
-              {/* 6 Interactive hover hitboxes aligned directly over the 6 top-right slot squares */}
-              <div className="slot-square-hotspots" aria-label="Kiinnitetyt korttipaikat">
-                {[0, 1, 2, 3, 4, 5].map((idx) => {
-                  const locked = idx > (card.maxGearSlots ?? 5)
-                  const item = slotCards[idx] ?? null
-                  const { x, y, size } = cardSlotRect(idx)
-                  const geometry = placement({ x, y, width: size, height: size })
-                  return (
-                    <button
-                      key={idx}
-                      type="button"
-                      className={`slot-hotspot${hoveredSlot === idx ? ' active' : ''}${locked ? ' locked' : ''}`}
-                      style={geometry}
-                      aria-label={item
-                        ? `${item.slotLabel}: ${item.label}`
-                        : `${slotLabels[cardSlots[idx]]}: ${locked ? `vaatii ${tiers[slotRequirements[cardSlots[idx]]].label}` : 'tyhjä'}`}
-                      onPointerEnter={() => {
-                        setHoveredSlot(idx)
-                      }}
-                      onPointerLeave={() => setHoveredSlot((cur) => (cur === idx ? null : cur))}
-                      onFocus={() => {
-                        setHoveredSlot(idx)
-                      }}
-                      onBlur={() => setHoveredSlot((cur) => (cur === idx ? null : cur))}
-                    />
-                  )
-                })}
-              </div>
+              {slotHotspots('flat')}
             </>
           )}
           {card.grade === 'legendary' && !showBack && !isBroken && <span className="legendary-gold-sheen" aria-hidden="true" />}

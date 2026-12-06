@@ -1,3 +1,4 @@
+import { pirstaleLogo } from '../cards/artUrls'
 import type { CasinoGame, Station } from './CasinoControls'
 import { RoomStage } from './RoomStage'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
@@ -7,6 +8,8 @@ import { getTwitchAuth, isTwitchExtension, subscribeTwitchAuth } from '../cards/
 import { loadCollection, persist } from '../viewer/playerProfile'
 import { BattleLog } from './BattleLog'
 import BattleBackdrop from './BattleBackdrop'
+import { AccountMenu } from './AccountMenu'
+import { useVaultNotice, type VaultSection } from './vaultNotice'
 import { Arena, PlayerInventory } from './RaidLobby'
 import { initialSlotSymbols, type SlotResult, type SlotSymbol } from './slotMachine.mjs'
 import { AuctionHouse, gold, packName, type Listing, type MarketAction as Action, type ShopStock, type MerchantCard } from './MarketScenes'
@@ -70,13 +73,16 @@ export default function PlayerHub() {
   const [arenaTab, setArenaTab] = useState<'arena' | 'hero'>('arena')
   const [auctionVisible, setAuctionVisible] = useState(false)
   const [auctionShot, setAuctionShot] = useState<'browse' | 'sell' | 'own' | 'inspect'>('browse')
-  const [vaultShot, setVaultShot] = useState<'heroes' | 'gear' | 'packs'>('heroes')
+  const [vaultShot, setVaultShot] = useState<VaultSection>('heroes')
+  const [vaultPacksTarget, setVaultPacksTarget] = useState<HTMLDivElement | null>(null)
+  const [stageFailed, setStageFailed] = useState(false)
   const [rouletteNumber,setRouletteNumber] = useState<number>()
   const [rouletteChips, setRouletteChips] = useState<string[]>([])
   const [rolling, setRolling] = useState(false)
   const [station, setStation] = useState<Station | null>(null)
   const [casinoReady, setCasinoReady] = useState(false)
   const [tab, setTab] = useState(activeTab)
+  const unreadLoot = useVaultNotice(state, save, tab === 'inventory' ? vaultShot : undefined)
   const trading = tab === 'market' || tab === 'shop'
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
@@ -88,7 +94,7 @@ export default function PlayerHub() {
   useEffect(() => subscribeTwitchAuth(() => setReady(true)), [])
   useEffect(() => subscribeTable(setTable, setConnected), [])
   useEffect(() => {
-    const changed = () => { setTab(activeTab()); setStation(null); setCasinoReady(false); setAuctionShot('browse'); setAuctionVisible(false); setVaultShot('heroes'); setMessage(''); setRouletteChips([]) }
+    const changed = () => { setTab(activeTab()); setStation(null); setCasinoReady(false); setStageFailed(false); setAuctionShot('browse'); setAuctionVisible(false); setVaultShot('heroes'); setMessage(''); setRouletteChips([]) }
     window.addEventListener('hashchange', changed)
     return () => window.removeEventListener('hashchange', changed)
   }, [])
@@ -108,7 +114,8 @@ export default function PlayerHub() {
     })
     update()
     const timer = window.setInterval(update, tab === 'market' ? 3500 : 5000)
-    return () => { controller.abort(); clearInterval(timer) }
+    window.addEventListener('pirstale:inventory', update)
+    return () => { controller.abort(); clearInterval(timer); window.removeEventListener('pirstale:inventory', update) }
   }, [refresh, round?.id, round?.phase, round?.slots.length, tab])
 
   const inventory = state?.heroPackInventory ?? {}
@@ -198,13 +205,17 @@ export default function PlayerHub() {
     <main className="player-hub" data-extension={extension || undefined}>
       <div className="lobby-backdrop" aria-hidden="true"><BattleBackdrop /></div>
       <header className="player-header">
-        <div className="lobby-brand"><span className="lobby-emblem" aria-hidden="true">❖</span><h1>PIRSTALE</h1></div>
-        <span className="player-gold"><span aria-hidden="true">◈</span> {gold(balance)}</span>
+        <div className="lobby-brand"><h1><img className="pirstale-logo" src={pirstaleLogo} alt="Pirstale" /></h1></div>
+        <div className="player-header-actions">
+          <span className="player-gold"><span aria-hidden="true">◈</span> {gold(balance)}</span>
+          <AccountMenu />
+        </div>
       </header>
       <nav className="player-tabs" aria-label="Pelaajasivu">
         {(Object.entries(tabs) as [Tab, [string, string]][]).map(([id, [label, icon]]) => (
           <button type="button" key={id} aria-pressed={tab === id} onClick={() => goTo(id)}>
             <span aria-hidden="true">{icon}</span>{label}
+            {id === 'inventory' && unreadLoot.length > 0 && <span className="vault-notice" aria-label="Uutta saalista">!</span>}
           </button>
         ))}
       </nav>
@@ -224,15 +235,18 @@ export default function PlayerHub() {
         </div>
         <div className="player-battle-sidebar">
           <Suspense fallback={<p className="player-panel" role="status">Korttipaja latautuu.</p>}>
-            <Workshop embedded onSave={setSave} />
+            <Workshop embedded onSave={setSave} vaultPacksTarget={vaultPacksTarget} />
           </Suspense>
         </div>
       </div>
       {tab !== 'battle' && <div className="lobby-room" key={tab}>
-        {(tab === 'inventory' || tab === 'market' || tab === 'slots') && <div className={tab === 'slots' ? 'hall-panorama casino-panorama' : 'hall-panorama'} style={tab === 'slots' ? undefined : { backgroundImage: `url('${basePath}cards/market/hall-${tab}.webp')` }}><RoomStage room={tab} shot={tab === 'market' ? auctionShot : tab === 'inventory' ? vaultShot : station ?? 'hall'} number={rouletteNumber} casino={tab === 'slots' ? casino : undefined}
+        {(tab === 'inventory' || tab === 'market' || tab === 'slots') && <div className={tab === 'slots' ? 'hall-panorama casino-panorama' : 'hall-panorama'}
+          style={stageFailed && tab !== 'slots' ? { backgroundImage: `url('${basePath}cards/market/hall-${tab}.webp')` } : undefined}>
+          <RoomStage room={tab} shot={tab === 'market' ? auctionShot : tab === 'inventory' ? vaultShot : station ?? 'hall'} number={rouletteNumber} casino={tab === 'slots' ? casino : undefined}
           vault={tab === 'inventory' ? { table: state, copies: save.copies, draft: save.draft } : undefined}
           onReady={tab === 'slots' ? () => setCasinoReady(true) : undefined}
-          onFailure={tab === 'slots' ? () => setCasinoReady(false) : undefined} onSettled={tab === 'market' ? () => setAuctionVisible(true) : undefined}/>
+          onFailure={() => { setStageFailed(true); if (tab === 'market') setAuctionVisible(true); if (tab === 'slots') setCasinoReady(false) }}
+          onSettled={tab === 'market' ? () => setAuctionVisible(true) : undefined}/>
           <div className="hall-plaque"><h2>{tabs[tab][0]}</h2></div>
           {tab === 'slots' && !casinoReady && <img className="casino-dealer-fallback" src={`${basePath}cards/market/roulette-dealer.webp`} alt="Rulettijakaja" />}
           {tab === 'slots' && <nav className="casino-access" data-scene={casinoReady} aria-label="Casinon pelit">
@@ -248,7 +262,8 @@ export default function PlayerHub() {
         {tab === 'slots' && station === 'roulette' && <RouletteControls wagers={wagers} ready={casinoReady} rolling={rolling}
           place={placeRouletteBet} spin={spinRoulette} undo={blocked ? undefined : () => setRouletteChips(chips => chips.slice(0, -1))}
           clear={blocked ? undefined : () => setRouletteChips([])} />}
-        {tab === 'inventory' && <PlayerInventory table={state} save={save} section={vaultShot} onSection={setVaultShot} openWorkshop={() => goTo('battle')} />}
+        {tab === 'inventory' && <PlayerInventory table={state} save={save} section={vaultShot} onSection={setVaultShot}
+          packsTarget={setVaultPacksTarget} unread={unreadLoot} openWorkshop={() => goTo('battle')} />}
         {tab === 'shop' && <MerchantRoom stock={state?.shopStock} balance={balance} blocked={blocked} trade={trade} inventory={inventory} packs={state?.packs ?? 0}
           cards={state?.merchantCards ?? []} gearStock={state?.gearStock ?? {}} heroes={state?.heroes} />}
         {tab === 'market' && <div className="auction-menu-reveal" data-open={auctionVisible} inert={!auctionVisible}><AuctionHouse onView={setAuctionShot} listings={state?.marketListings ?? []} heroes={state?.heroes} inventory={inventory} packs={state?.packs ?? 0}

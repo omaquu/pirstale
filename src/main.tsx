@@ -1,3 +1,4 @@
+import { pirstaleLogo } from './cards/artUrls'
 import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { assembleCard, type BossKind, type ChestDrop, type PackReveal, type PracticeHit, type PracticeTable } from './cards/card'
@@ -2542,7 +2543,7 @@ function Overlay() {
 
       {preview && (
         <header className="preview-toolbar">
-          <h1>Pirstale</h1>
+          <h1><img className="pirstale-logo" src={pirstaleLogo} alt="Pirstale" /></h1>
           <div className="preview-actions">
             <span className="table-status">
               {connected ? `${card.name} · ${card.stats.role} · ${card.stats.attack} hyökkäys` : 'Odotetaan yhteyttä korttipajaan'}

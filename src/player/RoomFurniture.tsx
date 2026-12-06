@@ -1,3 +1,4 @@
+import { packArt } from '../cards/artUrls'
 import { useEffect, useMemo, type ReactNode } from 'react'
 import { useTexture } from '@react-three/drei'
 import { ExtrudeGeometry, RepeatWrapping, Shape, SRGBColorSpace, type Texture } from 'three'
@@ -10,7 +11,7 @@ type Point = [number, number, number]
 export function Block({ pos, size, color, metal = false, surface, relief }: {
   pos: Point; size: Point; color: string; metal?: boolean; surface?: Texture; relief?: Texture
 }) {
-  return <mesh position={pos}>
+  return <mesh position={pos} castShadow receiveShadow>
     <boxGeometry args={size} />
     <meshStandardMaterial color={color} map={surface} bumpMap={relief} bumpScale={.025}
       roughness={metal ? .41 : .74} metalness={metal ? .45 : .04} />
@@ -58,7 +59,7 @@ function DrawerWall({ x, wood, brass }: { x: number; wood: Texture; brass: Textu
 function Column({ position, color }: { position: Point; color: string }) {
   return <group position={position}>
     <Block pos={[0,.18,0]} size={[.65,.36,.65]} color={color}/>
-    <mesh position={[0,1.98,0]}><cylinderGeometry args={[.24,.28,3.55,12]}/><meshStandardMaterial color={color} roughness={.7}/></mesh>
+    <mesh position={[0,1.98,0]} castShadow receiveShadow><cylinderGeometry args={[.24,.28,3.55,12]}/><meshStandardMaterial color={color} roughness={.7}/></mesh>
     <Block pos={[0,3.73,0]} size={[.67,.22,.67]} color="#8f6c55" />
     <mesh position={[0,2.77,.27]}><sphereGeometry args={[.085,12,8]}/><meshStandardMaterial color="#ffcc8d" emissive="#ffc36d" emissiveIntensity={2}/></mesh>
   </group>
@@ -81,7 +82,7 @@ function Counter({ art }: { art: string }) {
 function WoodBlock({ pos, size, surface, relief, color, horizontal = false }: {
   pos: Point; size: Point; surface: Texture; relief: Texture; color: string; horizontal?: boolean
 }) {
-  return <mesh position={pos}><boxGeometry args={size} />
+  return <mesh position={pos} castShadow receiveShadow><boxGeometry args={size} />
     <meshStandardMaterial color={color} map={surface} bumpMap={relief} bumpScale={.035} roughness={horizontal ? .47 : .66} />
   </mesh>
 }
@@ -99,7 +100,7 @@ export function WalnutFloor({ art, color, bumpScale, roughness }: {
     return tiled
   }), [wood, relief])
   useEffect(() => () => { floor.dispose(); floorDepth.dispose() }, [floor, floorDepth])
-  return <mesh position={[0, 0, -.75]} rotation={[-Math.PI / 2, 0, 0]}>
+  return <mesh position={[0, 0, -.75]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
     <planeGeometry args={[19, 13.2]} />
     <meshStandardMaterial color={color} map={floor} bumpMap={floorDepth} bumpScale={bumpScale} roughness={roughness} />
   </mesh>
@@ -122,7 +123,7 @@ function VaultFurniture({ art, vault }: { art: string; vault?: VaultContents }) 
       {vault && <VaultGearPrints vault={vault} />}
     </DisplayCase>
     <DisplayCase position={[2.05,0,-.92]} wood={wood} brass={brass}>
-      {sealed.length > 0 && <DisplayPacks art={art} ids={sealed.slice(0, 2)} />}
+      {sealed.length > 0 && <DisplayPacks ids={sealed.slice(0, 2)} />}
     </DisplayCase>
   </>
 }
@@ -133,8 +134,8 @@ const auctionCases = [
   { position: [2.35, 0, -.88], packs: ['neko', 'streamer'] },
 ] satisfies { position: Point; packs: [string, string] }[]
 
-function DisplayPacks({ art, ids }: { art: string; ids: string[] }) {
-  const covers = useTexture(ids.map(id => art + id + '.webp'))
+function DisplayPacks({ ids }: { ids: string[] }) {
+  const covers = useTexture(ids.map(packArt))
   return <>{covers.map((cover, index) => {
     cover.colorSpace = SRGBColorSpace
     const side = index - (covers.length - 1) / 2
@@ -156,7 +157,7 @@ function AuctionFurniture({ art }: { art: string }) {
     <WalnutFloor art={art} color="#635a63" bumpScale={.066} roughness={.84} />
     <Block pos={[0, .16, -2.12]} size={[3.45, .32, 2.1]} color="#65505b" surface={wood} />
     {auctionCases.map(({ position, packs }) => <DisplayCase key={packs[0]} position={position} wood={wood} brass={brass} dome>
-      <DisplayPacks art={art} ids={packs} />
+      <DisplayPacks ids={packs} />
     </DisplayCase>)}
   </>
 }

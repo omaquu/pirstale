@@ -45,7 +45,7 @@ export default function MerchantActor({ source, position = merchantPosition, hei
   useFrame(({ clock }) => {
     if (idle && portrait.current) portrait.current.position.y = position[1] + Math.sin(clock.elapsedTime * 1.4) * .009
   })
-  return <mesh ref={portrait} position={position} geometry={geometry}>
+  return <mesh ref={portrait} position={position} geometry={geometry} castShadow>
     <meshBasicMaterial map={texture} transparent alphaTest={.035} toneMapped={false} />
   </mesh>
 }

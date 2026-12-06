@@ -55,10 +55,12 @@ export function ActorShadowProxies({
   actors,
   bossId,
   chestVisible,
+  showBoss = true,
 }: {
   actors: ActorSlot[]
   bossId: BossKind
   chestVisible: boolean
+  showBoss?: boolean
 }) {
   const shadowMat = useShadowOnlyMaterial()
 
@@ -91,7 +93,7 @@ export function ActorShadowProxies({
       })}
 
       {/* Boss / Treasure Chest silhouette proxy mesh at BOSS_POS */}
-      <group position={BOSS_POS} rotation-y={BOSS_YAW}>
+      {showBoss && <group position={BOSS_POS} rotation-y={BOSS_YAW}>
         {chestVisible ? (
           <mesh position={[0, 0.52, 0.12]} castShadow material={shadowMat}>
             <boxGeometry args={[1.18, 0.84, 0.82]} />
@@ -148,7 +150,7 @@ export function ActorShadowProxies({
             </mesh>
           </group>
         )}
-      </group>
+      </group>}
     </group>
   )
 }

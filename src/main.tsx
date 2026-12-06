@@ -17,6 +17,8 @@ import {
 import { actorTransform, bossHandPos, bossMouthPos, bossTargetPos, spiderSpinneretPos } from './overlay/formation'
 import { CombatReportModal } from './overlay/CombatReportModal'
 import { DevRenderPanel } from './overlay/DevRenderPanel'
+import { ikiMoves, IKI_TARGET, seaActorTransform } from './overlay/ikiTurso/rig'
+import { IKI_LOCAL_SLOT, useIkiTrial } from './overlay/ikiTurso/useIkiTrial'
 import { getDevRenderSettings } from './overlay/devRenderSettings'
 import type { Trial, TrialKind } from './overlay/InkActors'
 import type { DamagePopup, StrikeSignal, TableCardSlot } from './overlay/RaidScene'
@@ -157,6 +159,7 @@ function Overlay() {
   const [trial, setTrial] = useState<Trial>()
   const [loadout, setLoadout] = useState<number>()
   const [localBoss, setLocalBoss] = useState<BossKind>('warden')
+  const [ikiSelected, setIkiSelected] = useState(() => new URLSearchParams(location.search).get('boss') === 'iki-turso')
   const [wear, setWear] = useState(0)
   const [localUlt, setLocalUlt] = useState(0)
   const [panel, setPanel] = useState(true)
@@ -219,7 +222,8 @@ function Overlay() {
 
   const timers = useRef<number[]>([])
   const bossId: BossKind = table?.bossId ?? localBoss
-  const round = table?.round
+  const ikiActive = preview && controls && !arenaEmbed && ikiSelected
+  const round = ikiActive ? undefined : table?.round
   const roundActive = !!round && round.phase !== 'IDLE'
 
   const groupEffects = useMemo(() => patchCatalog.effects.filter((e) => e.group === fxGroup), [fxGroup])
@@ -419,8 +423,8 @@ function Overlay() {
   function triggerTest(kind: TrialKind) {
     timers.current.forEach(clearTimeout)
     const now = performance.now()
-    const actorPos = actorTransform(0, 1).position
-    const bPos = bossTargetPos(bossId)
+    const actorPos = ikiActive ? seaActorTransform(IKI_LOCAL_SLOT).position : actorTransform(0, 1).position
+    const bPos = ikiActive ? IKI_TARGET : bossTargetPos(bossId)
     setHit(undefined)
     setTrial({ kind, at: now, seed: Math.random() })
 
@@ -2301,22 +2305,23 @@ function Overlay() {
     table?.condition?.ult,
     wear,
   ])
+  const iki = useIkiTrial(ikiActive, localSlots[0])
 
   const localPopups: DamagePopup[] = useMemo(() => {
     const list: DamagePopup[] = []
     if (localPopup) list.push(localPopup)
     if (visualHit) {
-      const bPos = bossTargetPos(bossId)
+      const bPos = ikiActive ? IKI_TARGET : bossTargetPos(bossId)
       list.push({
         id: visualHit.id + '-dmg',
         damage: visualHit.damage,
         critical: visualHit.critical,
         delay: 480,
-        target: bossTitle(bossId),
+        target: ikiActive ? 'Iki-Turso' : bossTitle(bossId),
         position: [bPos[0], bPos[1] + 0.5, bPos[2] + 0.2],
       })
       if (visualHit.counter > 0) {
-        const aPos = actorTransform(0, 1).position
+        const aPos = ikiActive ? seaActorTransform(IKI_LOCAL_SLOT).position : actorTransform(0, 1).position
         list.push({
           id: visualHit.id + '-cnt',
           damage: visualHit.counter,
@@ -2328,7 +2333,7 @@ function Overlay() {
       }
     }
     return list
-  }, [visualHit, bossId, card.name, localPopup])
+  }, [visualHit, bossId, card.name, localPopup, ikiActive])
 
   const localStrike: StrikeSignal | undefined =
     strikeWeapon !== null
@@ -2336,14 +2341,14 @@ function Overlay() {
           id: strikeId,
           clock: strikeClock,
           weapon: strikeWeapon,
-          from: actorTransform(0, 1).position,
-          to: bossTargetPos(bossId),
+          from: ikiActive ? seaActorTransform(IKI_LOCAL_SLOT).position : actorTransform(0, 1).position,
+          to: ikiActive ? IKI_TARGET : bossTargetPos(bossId),
         }
       : undefined
 
   const combinedLiveFx = roundView ? [...roundView.liveFx, ...localLiveFx].slice(-8) : localLiveFx
   const obsIdleFade = !arenaEmbed && !controls && !roundActive && !hit && !opening && localLiveFx.length === 0
-  const activeBossName = roundView ? roundView.bossName : bossTitle(bossId)
+  const activeBossName = ikiActive ? 'Iki-Turso' : roundView ? roundView.bossName : bossTitle(bossId)
   const activeTicker = roundView ? roundView.combatTicker : localTicker
   const diceAge = round ? roundClock - round.startedAt : 0
   const initiative = round?.phase === 'REVEAL_AND_BATTLE' && diceAge >= 0 && diceAge < 2680
@@ -2357,7 +2362,9 @@ function Overlay() {
         <ViewErrorBoundary fallback={<p className="scene-error">3D-näkymä ei käynnistynyt. Tarkista WebGL 2 ja selaimen laitteistokiihdytys.</p>}>
           <Suspense fallback={null}>
             <RaidScene
-              slots={roundView ? roundView.slots : arenaEmbed ? [] : localSlots}
+              slots={ikiActive ? iki.slots : roundView ? roundView.slots : arenaEmbed ? [] : localSlots}
+              sea={ikiActive}
+              ikiTrial={iki.trial}
               bossId={roundView ? roundView.bossId : bossId}
               bossName={activeBossName}
               bossHp={roundView ? roundView.bossHp : arenaEmbed ? practiceMaxHealth : localBossHp}
@@ -2384,7 +2391,7 @@ function Overlay() {
               cameraShakeAt={roundView ? roundView.cameraShakeAt : localCameraShakeAt}
               strike={roundView ? undefined : localStrike}
               liveFx={combinedLiveFx}
-              popups={roundView ? roundView.popups : localPopups}
+              popups={ikiActive ? [...localPopups, ...iki.popups] : roundView ? roundView.popups : localPopups}
               opening={opening}
               flippedIds={flippedIds}
               onFlipSlot={(id) => setFlippedIds((cur) => ({ ...cur, [id]: !cur[id] }))}
@@ -2435,14 +2442,26 @@ function Overlay() {
           {panel && (
             <div className="trial-body">
               <div className="trial-actions">
-                {actionsForBoss(roundView ? roundView.bossId : bossId).map(([key, label]) => (
+                {preview && !roundActive && (
+                  <button type="button" aria-pressed={ikiActive}
+                    onClick={() => { iki.reset(); setIkiSelected(active => !active) }}>
+                    {ikiActive ? 'Takaisin alkuperäiseen pöytään' : 'Iki-Turso · Meripöytä'}
+                  </button>
+                )}
+                {ikiActive && ikiMoves.map(([move, label]) => (
+                  <button type="button" key={move} onClick={() => iki.play(move)}>{label}</button>
+                ))}
+                {actionsForBoss(roundView ? roundView.bossId : bossId)
+                  .filter(([kind]) => !ikiActive || ['damage', 'fireball', 'ultimate', 'gear', 'destroy'].includes(kind))
+                  .map(([key, label]) => (
                   <button type="button" key={key} onClick={() => triggerTest(key)}>
                     {label}
                   </button>
                 ))}
-                <button type="button" className="trial-reset" onClick={() => triggerTest('reset')}>
+                <button type="button" className="trial-reset" onClick={() => { iki.reset(); triggerTest('reset') }}>
                   Palauta pöytä
                 </button>
+                {ikiActive && iki.trial?.move === 'dive' && <p role="status">Paluuisku osui {iki.hitCount} / 12 pelaajaan</p>}
               </div>
               <div className="fx-browser">
                 <button

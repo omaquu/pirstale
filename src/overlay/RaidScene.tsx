@@ -15,6 +15,8 @@ import { OverlayBloom } from './OverlayBloom'
 import { PixelStrike } from './PixelStrike'
 import { RaidPack } from './RaidPack'
 import { RitualTable } from './RitualTable'
+import IkiTursoActor from './ikiTurso/IkiTursoActor'
+import { seaActorTransform, type IkiTrial } from './ikiTurso/rig'
 import { ActorShadowProxies, DynamicShadowLight } from './ShadowProxies'
 import { SplatFxList } from './SplatFx'
 import type { PatchFxSpec } from '../cards/skillEffects'
@@ -212,6 +214,8 @@ export function RaidScene({
   flippedIds,
   onFlipSlot,
   reducedMotion,
+  sea = false,
+  ikiTrial,
 }: {
   slots: TableCardSlot[]
   bossId: BossKind
@@ -245,19 +249,21 @@ export function RaidScene({
   flippedIds: Record<string, boolean>
   onFlipSlot: (id: string) => void
   reducedMotion: boolean
+  sea?: boolean
+  ikiTrial?: IkiTrial
 }) {
   const devCfg = useDevRenderSettings()
   const count = slots.length
   const slotPositions = useMemo(() => {
     const map = new Map<string, [number, number, number]>()
     slots.forEach((slot, index) => {
-      map.set(slot.id, actorTransform(index, count).position)
+      map.set(slot.id, (sea ? seaActorTransform(index) : actorTransform(index, count)).position)
     })
     return map
-  }, [slots, count])
+  }, [slots, count, sea])
   const chestVisible = Number.isFinite(chestOpenAt) && bossHp <= 0
   const actorSlots: ActorSlot[] = slots.map((slot, index) => {
-    const atf = actorTransform(index, count)
+    const atf = sea ? seaActorTransform(index) : actorTransform(index, count)
     return {
       id: slot.id,
       draft: slot.draft,
@@ -373,8 +379,9 @@ export function RaidScene({
         }
       />
       <directionalLight position={[4, 2, 1]} intensity={0.95} color="#ff9d9a" />
-      <RitualTable bossId={bossId} slotCount={count} reducedMotion={reducedMotion} />
-      <ActorShadowProxies actors={actorSlots} bossId={bossId} chestVisible={chestVisible} />
+      <RitualTable bossId={bossId} slotCount={count} reducedMotion={reducedMotion} sea={sea} />
+      <ActorShadowProxies actors={actorSlots} bossId={bossId} chestVisible={chestVisible} showBoss={!sea} />
+      {sea && <IkiTursoActor trial={ikiTrial} reducedMotion={reducedMotion} />}
       <BossFloorGauge
         bossId={bossId}
         bossName={bossName}
@@ -394,6 +401,7 @@ export function RaidScene({
       <Suspense fallback={null}>
         <InkActors
           actors={actorSlots}
+          showBoss={!sea}
           bossId={bossId}
           bossHealth={bossHp}
           bossHitAt={bossHitAt}
@@ -425,7 +433,7 @@ export function RaidScene({
 
       {slots.map((slot, index) => {
         if (slot.fallen) return null
-        const atf = actorTransform(index, count)
+        const atf = sea ? seaActorTransform(index) : actorTransform(index, count)
         const isTank = slot.card.stats.role === 'Tankki'
         return (
           <Html
@@ -470,7 +478,7 @@ export function RaidScene({
               className={`table-number${popup.isCounter ? ' counter' : ''}${popup.isHeal ? ' heal' : ''}`}
               style={
                 {
-                  '--popup-scale': devCfg.popupScale,
+                  '--popup-scale': devCfg.popupScale * (sea ? .68 : 1),
                   '--popup-dur': `${devCfg.popupDuration}s`,
                   '--popup-opacity': devCfg.popupOpacity,
                 } as React.CSSProperties

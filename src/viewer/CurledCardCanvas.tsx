@@ -1,7 +1,7 @@
 import { OrthographicCamera } from '@react-three/drei'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
-import { CanvasTexture, Group, MathUtils, ShaderMaterial, SRGBColorSpace, Vector3 } from 'three'
+import { CanvasTexture, DoubleSide, Group, MathUtils, ShaderMaterial, SRGBColorSpace, Vector3 } from 'three'
 import type { Card } from '../cards/card'
 import { cardCurlCorners, cardCurlOffset, curlLightShader, curlShapeShader } from '../cards/cardCurl'
 import { cardSlotRect, faceSize, paintFace, type CardStatDeltas } from '../cards/face'
@@ -21,6 +21,7 @@ void main() {
 
 const curlFragment = /* glsl */ `
 uniform sampler2D uMap;
+uniform sampler2D uOppositeMap;
 uniform sampler2D uWearMap;
 uniform float uScratch;
 uniform float uSeed;
@@ -40,7 +41,7 @@ float edgeNotch(vec2 uv, float wear, float seed) {
 }
 
 void main() {
-  vec4 c = texture2D(uMap, vUv);
+  vec4 c = gl_FrontFacing ? texture2D(uMap, vUv) : texture2D(uOppositeMap, vec2(1.0 - vUv.x, vUv.y));
   if (c.a < 0.15) discard;
   float edgeX = min(vUv.x, 1.0 - vUv.x);
   float edgeY = min(vUv.y, 1.0 - vUv.y);
@@ -49,7 +50,7 @@ void main() {
   if (edge < notch) discard;
 
   // Dynamic light-reactive micro-scratch reflections on the front face!
-  if (uFlipSign > 0.0 && uScratch > 0.04) {
+  if (gl_FrontFacing && uFlipSign > 0.0 && uScratch > 0.04) {
     vec4 w = texture2D(uWearMap, vUv);
     if (w.a > 0.01) {
       float glint = 0.72 + 0.68 * pow(abs(sin(vUv.x * 11.0 + vUv.y * 7.5 + uViewAngle * 3.4)), 3.0);
@@ -58,7 +59,7 @@ void main() {
     }
   }
 
-  if (uFoilMode > 0.5) {
+  if (gl_FrontFacing && uFoilMode > 0.5) {
     float diag = vUv.x * 1.15 + vUv.y * 0.85;
     if (uFoilMode < 1.5) {
       float sweep = pow(max(0.0, cos((diag - uTime * 0.22 - uViewAngle * 0.45) * 6.2831)), 6.0);
@@ -144,7 +145,15 @@ function CurledMesh({
     t.colorSpace = SRGBColorSpace
     return t
   }, [wearCanvas])
-  useEffect(() => () => { texture.dispose(); wearTexture.dispose() }, [texture, wearTexture])
+  const oppositeTexture = useMemo(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = faceSize.width
+    canvas.height = faceSize.height
+    const t = new CanvasTexture(canvas)
+    t.colorSpace = SRGBColorSpace
+    return t
+  }, [])
+  useEffect(() => () => { texture.dispose(); wearTexture.dispose(); oppositeTexture.dispose() }, [texture, wearTexture, oppositeTexture])
 
   const shadowTex = useMemo(() => {
     const c = document.createElement('canvas')
@@ -167,17 +176,18 @@ function CurledMesh({
     const repaint = () => {
       if (!alive) return
       const ctx = texCanvas.getContext('2d')
-      if (!ctx) return
-      ctx.clearRect(0, 0, faceSize.width, faceSize.height)
-      if (showBack) {
-        paintCardBack(ctx, card, scratchWear, wearSeed)
-      } else {
-        paintPrintedArtwork(ctx, card, repaint)
-        const fctx = faceCanvas.getContext('2d')
-        if (fctx) {
-          paintFace(fctx, card, 0, scratchWear, deltas, wearSeed)
-          ctx.drawImage(faceCanvas, 0, 0)
-        }
+      const reverse = (oppositeTexture.image as HTMLCanvasElement).getContext('2d')
+      if (!ctx || !reverse) return
+      const front = showBack ? reverse : ctx
+      paintCardBack(showBack ? ctx : reverse, card, scratchWear, wearSeed)
+      front.clearRect(0, 0, faceSize.width, faceSize.height)
+      paintPrintedArtwork(front, card, repaint)
+      const fctx = faceCanvas.getContext('2d')
+      if (fctx) {
+        paintFace(fctx, card, 0, scratchWear, deltas, wearSeed)
+        front.drawImage(faceCanvas, 0, 0)
+      }
+      if (!showBack) {
         const wctx = wearCanvas.getContext('2d')
         if (wctx) {
           paintWearOverlay(wctx, scratchWear, wearSeed, true, 0, true)
@@ -185,22 +195,26 @@ function CurledMesh({
         }
       }
       texture.needsUpdate = true
+      oppositeTexture.needsUpdate = true
     }
     repaint()
     return () => {
       alive = false
     }
-  }, [card, deltas, scratchWear, wearSeed, showBack, texCanvas, faceCanvas, wearCanvas, texture, wearTexture])
+  }, [card, deltas, scratchWear, wearSeed, showBack, texCanvas, faceCanvas, wearCanvas, texture, wearTexture, oppositeTexture])
 
   const foilMode = showBack ? 0 : card.grade === 'unique' ? 3 : card.grade === 'legendary' ? 2 : card.tierId === 'epic' ? 1 : 0
   const mat = useMemo(
     () =>
       new ShaderMaterial({
         transparent: true,
+        side: DoubleSide,
+        forceSinglePass: true,
         vertexShader: curlVertex,
         fragmentShader: curlFragment,
         uniforms: {
           uMap: { value: texture },
+          uOppositeMap: { value: oppositeTexture },
           uWearMap: { value: wearTexture },
           uScratch: { value: scratchWear },
           uCurl: { value: curlWear },
@@ -214,7 +228,7 @@ function CurledMesh({
           uTime: { value: 0 },
         },
       }),
-    [texture, wearTexture, foilMode, curlCorners, aspect],
+    [texture, oppositeTexture, wearTexture, foilMode, curlCorners, aspect],
   )
   useEffect(() => () => mat.dispose(), [mat])
 

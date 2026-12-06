@@ -15,7 +15,7 @@ function loadImage(url: string, onLoad: () => void) {
   return null
 }
 
-export function paintPrintedArtwork(ctx: CanvasRenderingContext2D, card: Card, onLoad: () => void) {
+export function paintPrintedArtwork(ctx: CanvasRenderingContext2D, card: Card, onLoad: () => void, pan = { x: 0, y: 0 }) {
   const { x, y, width, height } = imageWindow
   ctx.save()
   ctx.beginPath()
@@ -27,11 +27,11 @@ export function paintPrintedArtwork(ctx: CanvasRenderingContext2D, card: Card, o
   const portrait = loadImage(card.art.portrait, onLoad)
   if (background) {
     const box = landscapeWindow
-    ctx.drawImage(background, box.x, box.y, box.width, box.height)
+    ctx.drawImage(background, box.x - pan.x * .27, box.y - pan.y * .24, box.width, box.height)
   }
   if (portrait) {
     const box = portraitRectFor(card.name)
-    ctx.drawImage(portrait, box.x, box.y, box.width, box.height)
+    ctx.drawImage(portrait, box.x + pan.x, box.y + pan.y, box.width, box.height)
   }
   ctx.restore()
 }

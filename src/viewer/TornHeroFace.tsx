@@ -8,6 +8,22 @@ import { paintCardBack } from '../overlay/textures'
 import { paintPrintedArtwork } from './printedArtwork'
 
 const { width, height } = faceSize
+const tornScale = .79
+
+function tornHalf(direction: number) {
+  return new DOMMatrix().translate(width / 2 + direction * 34, height / 2 - direction * 10)
+    .scale(tornScale).rotate(direction * .1 * 180 / Math.PI).translate(-width / 2, -height / 2)
+}
+
+export function tornSlotPlacement(card: Card, x: number, y: number, size: number) {
+  const cx = x + size / 2
+  const cy = y + size / 2
+  const side = cx / width < cardTearX(1 - cy / height, cardTearSeed(card.name)) ? -1 : 1
+  const center = tornHalf(side).transformPoint({ x: cx, y: cy })
+  const extent = size * tornScale
+  return { left: `${(center.x - extent / 2) / width * 100}%`, top: `${(center.y - extent / 2) / height * 100}%`,
+    width: `${extent / width * 100}%`, height: `${extent / height * 100}%`, rotate: `${side * .1}rad` }
+}
 
 function curledCorner(horizontal: number, vertical: number) {
   // Local coordinates point into the card. The crease is shared by the paper
@@ -21,9 +37,7 @@ function curledCorner(horizontal: number, vertical: number) {
 
   const flap = new Path2D()
   flap.moveTo(0, vertical)
-  flap.bezierCurveTo(horizontal * .24, vertical * .61, horizontal * .46, vertical * .46, horizontal * .65, vertical * .52)
-  flap.quadraticCurveTo(horizontal * .74, vertical * .52, horizontal * .77, vertical * .37)
-  flap.quadraticCurveTo(horizontal * .82, vertical * .12, horizontal, 0)
+  flap.quadraticCurveTo(horizontal * .42, vertical * .42, horizontal, 0)
   flap.quadraticCurveTo(horizontal * .32, vertical * .27, 0, vertical)
   flap.closePath()
 
@@ -33,9 +47,9 @@ function curledCorner(horizontal: number, vertical: number) {
   return { bite, flap, crease, horizontal, vertical }
 }
 
-export function WornHeroFace({ card, wear, curlWear, wearSeed, deltas, showBack = false, compact = false, torn = false }: {
+export function WornHeroFace({ card, wear, curlWear, wearSeed, deltas, showBack = false, compact = false, torn = false, tiltRef }: {
   compact?: boolean; torn?: boolean; card: Card; wear: number; curlWear: number; wearSeed: number
-  deltas?: CardStatDeltas; showBack?: boolean
+  deltas?: CardStatDeltas; showBack?: boolean; tiltRef?: { current: { x: number; y: number } }
 }) {
   const canvas = useRef<HTMLCanvasElement>(null)
 
@@ -84,7 +98,7 @@ export function WornHeroFace({ card, wear, curlWear, wearSeed, deltas, showBack 
         const side = ((i % 2 === 0) !== showBack) ? -1 : 1
         if (strength === 0 || curlWear <= .04 || (torn && side !== direction)) return []
         const top = i < 2
-        const fold = (.14 + strength * .11) * Math.sqrt(curlWear)
+        const fold = (.043 + strength * .047) * Math.sqrt(curlWear)
         const corner = curledCorner(width * fold, height * fold * (.68 + strength * .22))
         const transform = new DOMMatrix([-side, 0, 0, top ? 1 : -1, side < 0 ? 0 : width, top ? 0 : height])
         clip.addPath(corner.bite, transform)
@@ -94,13 +108,14 @@ export function WornHeroFace({ card, wear, curlWear, wearSeed, deltas, showBack 
     })
 
     let angle = 0
+    let pan = { x: 0, y: 0 }
     function render() {
       if (!active || !output || !print || !frame) return
       print.clearRect(0, 0, width, height)
       if (showBack) {
         paintCardBack(frame, card, wear, wearSeed)
       } else {
-        paintPrintedArtwork(print, card, render)
+        paintPrintedArtwork(print, card, render, pan)
         paintFace(frame, card, angle, wear, deltas, wearSeed)
       }
       print.drawImage(face, 0, 0)
@@ -109,10 +124,8 @@ export function WornHeroFace({ card, wear, curlWear, wearSeed, deltas, showBack 
       for (const { direction, cut, clip, corners } of halves) {
         output.save()
         if (torn && !compact) {
-          output.translate(width / 2 + direction * 34, height / 2 - direction * 10)
-          output.scale(.79, .79)
-          output.rotate(direction * .1)
-          output.translate(-width / 2, -height / 2)
+          const matrix = tornHalf(direction)
+          output.transform(matrix.a, matrix.b, matrix.c, matrix.d, matrix.e, matrix.f)
         }
         output.save()
         output.clip(clip, 'evenodd')
@@ -129,18 +142,18 @@ export function WornHeroFace({ card, wear, curlWear, wearSeed, deltas, showBack 
           output.transform(transform.a, transform.b, transform.c, transform.d, transform.e, transform.f)
           const light = output.createLinearGradient(0, 0, horizontal * .63, vertical * .65)
           const shine = .69 + Math.max(-.12, Math.min(.13, angle * transform.a * .14))
-          light.addColorStop(.27, '#261d30')
-          light.addColorStop(shine - .17, '#6d6077')
-          light.addColorStop(shine, '#c6b7b2')
-          light.addColorStop(1, '#574b60')
+          light.addColorStop(.24, '#291b3690')
+          light.addColorStop(shine - .17, '#65536b5e')
+          light.addColorStop(shine, '#c9b9ba92')
+          light.addColorStop(1, '#574b6073')
           output.fillStyle = light
           output.shadowColor = '#0e0913c9'
-          output.shadowBlur = 6 + curlWear * 6
-          output.shadowOffsetY = transform.d * (2 + curlWear * 3)
+          output.shadowBlur = 3 + curlWear * 3
+          output.shadowOffsetY = transform.d * (1 + curlWear)
           output.fill(flap)
           output.shadowColor = 'transparent'
-          output.lineWidth = 2
-          output.strokeStyle = '#9b91a1'
+          output.lineWidth = 1.25
+          output.strokeStyle = '#a394a57a'
           output.stroke(crease)
           output.restore()
         }
@@ -150,20 +163,36 @@ export function WornHeroFace({ card, wear, curlWear, wearSeed, deltas, showBack 
 
     render()
     const host = canvas.current?.closest('.card-stage, .item-card-wrap')
+    let frameId = 0
+    const updatePan = (x: number, y: number) => {
+      const next = Math.round((x * 1.4 - y * .6) * 32) / 32
+      const px = Math.round(x * 29), py = Math.round(y * 19)
+      if (next === angle && px === pan.x && py === pan.y) return
+      angle = next
+      pan = { x: px, y: py }
+      render()
+    }
     const tilt = (event: Event) => {
       const cursor = event as PointerEvent
       const box = host?.getBoundingClientRect()
       if (!box || matchMedia('(prefers-reduced-motion: reduce)').matches) return
-      const next = Math.round(((cursor.clientX - box.left) / box.width * 1.4 - (cursor.clientY - box.top) / box.height * .6 - .4) * 16) / 16
-      if (next === angle) return
-      angle = next
-      render()
+      updatePan((cursor.clientX - box.left) / box.width - .5, (cursor.clientY - box.top) / box.height - .5)
     }
-    const rest = () => { angle = 0; render() }
-    host?.addEventListener('pointermove', tilt)
-    host?.addEventListener('pointerleave', rest)
-    return () => { active = false; host?.removeEventListener('pointermove', tilt); host?.removeEventListener('pointerleave', rest) }
-  }, [card, wear, curlWear, wearSeed, deltas, showBack, compact, torn])
+    const rest = () => updatePan(0, 0)
+    if (tiltRef && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const frame = () => { updatePan(tiltRef.current.x, tiltRef.current.y); frameId = requestAnimationFrame(frame) }
+      frameId = requestAnimationFrame(frame)
+    } else {
+      host?.addEventListener('pointermove', tilt)
+      host?.addEventListener('pointerleave', rest)
+    }
+    return () => {
+      active = false
+      cancelAnimationFrame(frameId)
+      host?.removeEventListener('pointermove', tilt)
+      host?.removeEventListener('pointerleave', rest)
+    }
+  }, [card, wear, curlWear, wearSeed, deltas, showBack, compact, torn, tiltRef])
 
   const conditionLabel = torn ? (card.condition.hp === 0 ? 'Kaatunut' : 'Hajonnut') : 'Kulunut'
   return <canvas className={torn ? 'torn-hero-print' : 'curled-hero-print'} ref={canvas} width={width} height={height} role="img"

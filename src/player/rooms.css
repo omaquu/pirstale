@@ -1,4 +1,5 @@
-.room-stage { position:absolute; inset:0; overflow:hidden; }
+.room-stage { position:absolute; inset:0; overflow:hidden; opacity:0; transition:opacity .22s ease-out; }
+.room-stage[data-rendered='true'] { opacity:1; }
 .room-stage canvas { display:block; }
 .lobby-backdrop { height:clamp(500px,78vw,1000px); bottom:auto; mask-image:linear-gradient(#000 0 42%,transparent 100%); }
 .merchant-room { position:relative; isolation:isolate; }
@@ -17,7 +18,7 @@
 .exchange-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(132px,100%),1fr)); gap:12px; }
 .exchange-grid article { min-width:0; display:grid; align-content:end; gap:5px; }
 .exchange-grid article > .collectible { width:100%; }
-.hall-panorama { height:clamp(200px,28vw,390px); max-width:1190px; margin:auto; position:relative; overflow:hidden; background-position:center; background-size:cover; border:1px solid #876746; border-bottom:0; }
+.hall-panorama { height:clamp(200px,28vw,390px); max-width:1190px; margin:auto; position:relative; overflow:hidden; background-color:#211522; background-position:center; background-size:cover; border:1px solid #876746; border-bottom:0; }
 .hall-panorama:after { content:''; position:absolute; inset:0; pointer-events:none; background:linear-gradient(0deg,#150d1bf0,transparent 30%,transparent 86%,#130c1833); }
 .hall-plaque { position:absolute; bottom:10%; left:4%; z-index:1; pointer-events:none; }
 .hall-plaque h2 { font:500 clamp(1.7rem,4vw,3.8rem)/1 Georgia,serif; color:#ffe2af; text-shadow:0 2px 6px #160918,0 1px 14px #000; margin:0; }
@@ -53,7 +54,6 @@
  .merchant-room .merchant-book { max-height:none; }
 }
 
-.merchant-stage[data-room-ready='true'] :is(.merchant-counter, .merchant-actor, .merchant-stage-glow) { display:none; }
 .merchant-stage .room-stage { z-index: 0; }
 .hall-panorama:has(.room-stage-inventory, .room-stage-market, .room-stage-slots) { height:clamp(240px,36vw,470px); }
 .inventory-vault section[hidden] { display:none; }
@@ -91,6 +91,20 @@
 .casino-machine-price { position:absolute; bottom:4%; right:4%; z-index:1; margin:0; color:#ffe2af; font-size:.875rem; text-shadow:0 1px 5px #160918,0 1px 9px #000; pointer-events:none; }
 .casino-panorama .casino-access { padding-right:6.5rem; }
 .casino-panorama .casino-access:has(button:nth-child(2)) { justify-content:flex-start; }
+
+.player-header-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:.55rem; }
+.player-header-actions .account-menu { justify-content:flex-end; font-size:.8rem; }
+.player-header-actions .account-menu small { text-align:right; }
+.vault-notice { display:inline-grid; place-items:center; min-width:1.15rem; min-height:1.15rem; border-radius:50%;
+  margin-left:.3rem; padding:0 .13rem; background:#eebd60; color:#2b1526!important; font-size:.78rem; font-weight:800; }
+.inventory-vault .workshop-packs { margin:0; }
+.inventory-vault .pack-carousel { width:min(340px,100%); }
+@media (max-width:560px) {
+  .player-header { align-items:flex-start; }
+  .player-header-actions { gap:.3rem; }
+  .player-header-actions .account-menu button { padding:.35em .5em; }
+}
+@media (prefers-reduced-motion:reduce) { .room-stage { transition:none; } }
 
 .roulette-controls { max-width:1190px; margin:0 auto 1rem; padding:.75rem 1rem 1rem; color:#f8e6cc; background:#211622; }
 .roulette-controls p { margin:0 0 .65rem; }

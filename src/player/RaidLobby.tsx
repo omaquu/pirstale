@@ -2,8 +2,7 @@ import { CardRail } from '../viewer/CardRail'
 import { useEffect, useState } from 'react'
 import { assembleCard, type PracticeTable, type RaidRound } from '../cards/card'
 import { allConsumables, itemTier, rarity } from '../cards/equipment.mjs'
-import { heroPacks } from '../cards/heroPacks.mjs'
-import { boosterPacks, equipmentPack } from './trading.mjs'
+import type { VaultSection } from './vaultNotice'
 import { stockBackground } from '../cards/stock'
 import { MiniHeroCard } from '../viewer/HeroCard'
 import { EquipmentCardFace } from '../viewer/EquipmentCardFace'
@@ -56,27 +55,21 @@ export function Arena({ round, nextBoss, connected, extension }: {
   </section>
 }
 
-type VaultSection = 'heroes' | 'gear' | 'packs'
-
-export function PlayerInventory({ table, save, section, onSection, openWorkshop }: {
+export function PlayerInventory({ table, save, section, onSection, openWorkshop, packsTarget, unread }: {
   table?: PracticeTable; save: Save; section: VaultSection; onSection: (section: VaultSection) => void; openWorkshop: () => void
+  packsTarget: (target: HTMLDivElement | null) => void; unread: VaultSection[]
 }) {
   const heroes = table?.heroes ?? []
   const countGear = (id: string) => (table?.browserCardsImported ? 0 : save.copies[id] ?? 0) + (table?.gearStock?.[id] ?? 0)
   const gear = allConsumables.filter((item) => countGear(item.id) > 0)
-  const sealed = [
-    ...[...heroPacks, ...boosterPacks].map(({ id, name }) => ({
-      id, name, count: (id === equipmentPack.id ? table?.packs : table?.heroPackInventory?.[id]) ?? 0,
-    })),
-  ].filter(({ count }) => count > 0)
-  const genericPacks = table?.characterPacks ?? 0
+  const tabs: [VaultSection, string][] = [['heroes', 'Hahmokortit'], ['gear', 'Aseet ja varusteet'], ['packs', 'Pakat']]
 
   return <section className="player-panel inventory-vault" aria-label="Oma varasto">
     <header className="vault-header"><h2>Oma varasto</h2><button type="button" className="player-button" onClick={openWorkshop}>Avaa Korttipaja</button></header>
     <nav className="game-subnav" aria-label="Varaston osastot">
-      <button type="button" aria-pressed={section === 'heroes'} onClick={() => onSection('heroes')}>Hahmokortit</button>
-      <button type="button" aria-pressed={section === 'gear'} onClick={() => onSection('gear')}>Aseet ja varusteet</button>
-      <button type="button" aria-pressed={section === 'packs'} onClick={() => onSection('packs')}>Pakat</button>
+      {tabs.map(([id, title]) => <button key={id} type="button" aria-pressed={section === id} onClick={() => onSection(id)}>
+        {title}{unread.includes(id) && <span className="vault-notice" aria-label="Uutta saalista">!</span>}
+      </button>)}
     </nav>
     <section hidden={section !== 'heroes'} aria-label="Hahmokortit">
       <h3>Hahmokortit <span>{heroes.length}</span></h3>
@@ -102,12 +95,7 @@ export function PlayerInventory({ table, save, section, onSection, openWorkshop 
       {!gear.length && <p>Varastossa ei ole vapaita varusteita.</p>}
     </section>
     <section hidden={section !== 'packs'} aria-label="Avaamattomat pakat">
-      <h3>Avaamattomat pakat <span>{sealed.reduce((total, pack) => total + pack.count, genericPacks)}</span></h3>
-      <CardRail className="vault-grid" label="pakat">{sealed.map((pack) => <article className="vault-entry" key={pack.id}>
-        <img src={`${base}cards/market/${pack.id}.webp`} alt="" loading="lazy" />
-        <strong>{pack.name}</strong><span>×{pack.count}</span>
-      </article>)}{genericPacks > 0 && <article className="vault-entry"><strong>Hahmopakka</strong><span>×{genericPacks}</span><small>Valitse teema Korttipajassa</small></article>}</CardRail>
-      {!sealed.length && !genericPacks && <p>{table ? 'Varastossa ei ole avaamattomia pakkoja.' : 'Pakkoja ladataan.'}</p>}
+      {section === 'packs' && <div ref={packsTarget} />}
     </section>
   </section>
 }

@@ -17,10 +17,10 @@ export function cardCurlCorners(seed: number): CurlCorners {
 }
 
 const diagonal = Math.SQRT1_2
-const minSpan = .135
-const spanGain = .145
-const minBend = .90
-const bendGain = .68
+const minSpan = .082
+const spanGain = .073
+const minBend = .36
+const bendGain = .49
 
 // The same cylindrical fold as the shader, in card-width units, for slot hot spots.
 export function cardCurlOffset(u: number, v: number, aspect: number, wear: number, corners: CurlCorners) {

@@ -9,7 +9,7 @@
   overflow: hidden;
   border: 1px solid #825d49;
   border-radius: 12px;
-  background: #160e1b var(--merchant-room-art) center / cover no-repeat;
+  background: #160e1b;
   box-shadow: 0 28px 80px #080409c7, inset 0 0 0 4px #160e1b;
 }
 
@@ -113,7 +113,7 @@
 .merchant-room .auction-form p { margin: 4px 0; color: #ebcdb9; font-size: .9rem; }
 .merchant-room .auction-list li { grid-template-columns: 44px minmax(0, 1fr) minmax(82px, auto); }
 
-.merchant-stage { position: relative; isolation: isolate; min-height: 600px; overflow: hidden; }
+.merchant-stage { position: relative; isolation: isolate; min-height: 600px; overflow: hidden; background-size: cover; background-position: center; }
 .merchant-stage-glow { position: absolute; inset: 14% 6% 10%; background: radial-gradient(ellipse, #c05ca12d, transparent 66%); pointer-events: none; }
 .merchant-speech {
   position: absolute;

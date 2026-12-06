@@ -1164,3 +1164,7 @@ h1 {
   font-size: 1.65em;
   line-height: 1;
 }
+
+.pirstale-logo { display:block; width:clamp(135px,24vw,296px); height:auto; }
+.workshop-header h1:has(.pirstale-logo) { display:flex; flex-wrap:wrap; align-items:center; gap:.55rem; }
+.workshop-header h1 .pirstale-logo { width:clamp(120px,13vw,164px); }

@@ -1,3 +1,4 @@
+import { packArt } from '../cards/artUrls'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { artPath, elements } from '../cards/card'
 import { cardStats, itemTier, rarity, starterDraft, type collection, type weaponCards } from '../cards/equipment.mjs'
@@ -135,7 +136,7 @@ export function PackOpeningModal({ packId, name, onCut, onClose, onCollect }: {
   const opening = useRef(false)
   const cutStart = useRef<number | null>(null)
   const mounted = useRef(false)
-  const cover = `${import.meta.env.BASE_URL}cards/market/${packId}.webp`
+  const cover = packArt(packId)
 
   useEffect(() => {
     const node = dialog.current

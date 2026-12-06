@@ -1,3 +1,5 @@
+import { packArt, pirstaleLogo } from '../cards/artUrls'
+import { createPortal } from 'react-dom'
 import { CardRail } from './CardRail'
 import { AccountMenu } from '../player/AccountMenu'
 import { heroPacks } from '../cards/heroPacks.mjs'
@@ -199,7 +201,9 @@ function ItemCard({
   )
 }
 
-export default function Workshop({ embedded = false, onSave }: { embedded?: boolean; onSave?: (save: ReturnType<typeof loadCollection>) => void } = {}) {
+export default function Workshop({ embedded = false, onSave, vaultPacksTarget }: {
+  embedded?: boolean; onSave?: (save: ReturnType<typeof loadCollection>) => void; vaultPacksTarget?: HTMLElement | null
+} = {}) {
   const [save, setSave] = useState(loadCollection)
   const { draft, profile, pendingPack } = save
   const [gearStock, setGearStock] = useState<Record<string, number>>({})
@@ -219,7 +223,7 @@ export default function Workshop({ embedded = false, onSave }: { embedded?: bool
   const [fusion, setFusion] = useState(0)
   const [flight, setFlight] = useState<{ item: Item; style: CSSProperties } | null>(null)
   const [hoveredItem, setHoveredItem] = useState<Item | null>(null)
-  const [collectionTab, setCollectionTab] = useState<'heroes' | 'gear' | 'weapons'>('heroes')
+  const [collectionTab, setCollectionTab] = useState<'heroes' | 'gear' | 'weapons'>(embedded ? 'gear' : 'heroes')
   const [autoSend, setAutoSend] = useState(false)
   const [autoSentCount, setAutoSentCount] = useState(0)
   const autoLastRoundId = useRef('')
@@ -658,6 +662,7 @@ export default function Workshop({ embedded = false, onSave }: { embedded?: bool
       })
       setPacks(state.packs)
       setLoot(drawn)
+      window.dispatchEvent(new Event('pirstale:inventory'))
       return packId === classicPack.id
         ? { kind: 'mixed', items: drawn, heroes: state.characterLoots ?? [] }
         : { kind: 'equipment', items: drawn }
@@ -813,12 +818,35 @@ export default function Workshop({ embedded = false, onSave }: { embedded?: bool
     setSelectedPackId(packChoices[(packIndex + direction + packChoices.length) % packChoices.length].id)
   }
 
+  const packControls = (
+    <section className="workshop-packs" aria-labelledby="workshop-packs-title">
+      <h2 id="workshop-packs-title">Korttipakat</h2>
+      {selectedPack ? <><div className="pack-carousel" onKeyDown={(event) => {
+        if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+          event.preventDefault()
+          browsePack(event.key === 'ArrowLeft' ? -1 : 1)
+        }
+      }}>
+        <button type="button" className="carousel-arrow" aria-label="Edellinen pakka" disabled={packChoices.length < 2} onClick={() => browsePack(-1)}>‹</button>
+        <button type="button" key={selectedPack.id} className="pack-carousel-cover" aria-label={`Avaa ${selectedPack.name}`}
+          disabled={busy || !connected || !selectedPack.canOpen} onClick={() => setPackModal({ id: selectedPack.id, name: selectedPack.name })}>
+          <img src={packArt(selectedPack.id)} alt="" />
+        </button>
+        <button type="button" className="carousel-arrow" aria-label="Seuraava pakka" disabled={packChoices.length < 2} onClick={() => browsePack(1)}>›</button>
+      </div>
+      <p aria-live="polite"><strong>{selectedPack.name}</strong> · {selectedPack.count} kpl
+        {heroPacks.some(({ id }) => id === selectedPack.id) && characterPacks > 0 && ` · ${characterPacks} vapaavalintaista`}
+      </p></> : <p className="inventory-empty" role="status">{packs === undefined ? 'Pakkoja ladataan.' : 'Ei avattavia paketteja.'}</p>}
+    </section>
+  )
+
   if (!open) return <button className="open-workshop" onClick={() => setOpen(true)}>Avaa korttipaja</button>
   return (
     <section className="workshop" style={{'--card-entry': (slideDirection * 30)+'px'} as CSSProperties} data-embedded={embedded || undefined} aria-label="Korttipaja">
       <header className="workshop-header">
-        {embedded ? <h2>Korttipaja</h2> : <h1>Pirstale · Korttipaja</h1>}
+        {embedded ? <h2>Korttipaja</h2> : <h1><img className="pirstale-logo" src={pirstaleLogo} alt="Pirstale" /><span>Korttipaja</span></h1>}
         <div className="workshop-header-right">
+          {!embedded && <AccountMenu />}
           {!embedded && <a className="workshop-play-link" href={isTwitchExtension() ? location.pathname : `${import.meta.env.BASE_URL}play`}>Pelaajasivu</a>}
           <span className="gold-balance-pill" title="Kultakolikot (1.00 kolikko per voitettu bossi jaettuna pelaajien kesken)">
             🪙 {gold.toFixed(2)} kultaa
@@ -901,102 +929,11 @@ export default function Workshop({ embedded = false, onSave }: { embedded?: bool
             </Suspense>}
           </div>}
 
-          {!missingHero && <label className="player-name">
-            Kortin tausta
-            <select
-              value={draft.background}
-              disabled={busy}
-              onChange={(event) => {
-                const background = event.target.value
-                setSave((current) => ({ ...current, draft: { ...current.draft, background } }))
-              }}
-            >
-              {backgrounds.map((bg) => (
-                <option key={bg.id} value={bg.id}>
-                  {bg.label}
-                </option>
-              ))}
-            </select>
-          </label>}
-          <AccountMenu />
-        </section>
-
-        <section className="collection-column" aria-label="Kokoelma">
-          <section className="workshop-packs" aria-labelledby="workshop-packs-title">
-            <h2 id="workshop-packs-title">Korttipakat</h2>
-            {selectedPack ? <><div className="pack-carousel" onKeyDown={(event) => {
-              if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
-                event.preventDefault()
-                browsePack(event.key === 'ArrowLeft' ? -1 : 1)
-              }
-            }}>
-              <button type="button" className="carousel-arrow" aria-label="Edellinen pakka" disabled={packChoices.length < 2} onClick={() => browsePack(-1)}>‹</button>
-              <button type="button" key={selectedPack.id} className="pack-carousel-cover" aria-label={`Avaa ${selectedPack.name}`}
-                disabled={busy || !connected || !selectedPack.canOpen} onClick={() => setPackModal({ id: selectedPack.id, name: selectedPack.name })}>
-                <img src={`${import.meta.env.BASE_URL}cards/market/${selectedPack.id}.webp`} alt="" />
-              </button>
-              <button type="button" className="carousel-arrow" aria-label="Seuraava pakka" disabled={packChoices.length < 2} onClick={() => browsePack(1)}>›</button>
-            </div>
-            <p aria-live="polite"><strong>{selectedPack.name}</strong> · {selectedPack.count} kpl
-              {heroPacks.some(({ id }) => id === selectedPack.id) && characterPacks > 0 && ` · ${characterPacks} vapaavalintaista`}
-            </p></> : <p className="inventory-empty" role="status">{packs === undefined ? 'Pakkoja ladataan.' : 'Ei avattavia paketteja.'}</p>}
-          </section>
-          {loot.length > 0 && <p className="loot-result">{loot.map(({ label }) => label).join(' · ')}</p>}
-          <nav className="workshop-collection-tabs" aria-label="Korttikokoelman osastot">
-            <button type="button" aria-pressed={collectionTab === 'heroes'} onClick={() => { setCollectionTab('heroes'); setHoveredItem(null) }}>Hahmokortit</button>
-            <button type="button" aria-pressed={collectionTab === 'gear'} onClick={() => { setCollectionTab('gear'); setHoveredItem(null) }}>Varustekortit</button>
-            <button type="button" aria-pressed={collectionTab === 'weapons'} onClick={() => { setCollectionTab('weapons'); setHoveredItem(null) }}>Asekortit</button>
-          </nav>
-          {collectionTab === 'heroes' && <>
-          <div className="carousel-header">
-            <h2 className="collection-title">
-              Hahmokortit <span>({heroes.length} kpl)</span>
-            </h2>
-          </div>
-          <CardRail autoScroll label="hahmokortit" className="inventory carousel-row">
-            {heroes.length > 0 ? (
-              heroes.map((row) => {
-                const isActive = row.hero.id === heroInfo.id
-                const rowDraft = isActive ? draft : { ...row.draft, hero: row.hero }
-                const rowCond = isActive ? (condition ?? row.condition) : row.condition
-                const rowCard = assembleCard(rowDraft, rowCond)
-                const favorite = favoriteHeroes.some((entry) => entry.id === row.hero.id)
-                return <div key={row.hero.id} className="hero-favorite-entry" data-current={isActive || undefined}>
-                  <MiniHeroCard
-                    card={rowCard}
-                    active={isActive}
-                    disabled={busy || !condition || isActive}
-                    onSelect={() => characterAction(row.hero.id)}
-                  />
-                  <button type="button" className="favorite-toggle" aria-pressed={favorite} disabled={!favorite && favoriteHeroes.length >= favoriteLimit}
-                    aria-label={`${favorite ? 'Poista suosikeista' : 'Lisää suosikkeihin'} · ${row.hero.name}`}
-                    title={favorite ? 'Poista suosikeista' : favoriteHeroes.length >= favoriteLimit ? 'Suosikkeja voi olla enintään viisi' : 'Lisää suosikkeihin'}
-                    onClick={() => toggleFavorite(row.hero.id)}>{favorite ? '★' : '☆'}</button>
-                </div>
-              })
-            ) : (
-              <p className="inventory-empty">Ladataan hahmokortteja…</p>
-            )}
-          </CardRail>
-          {!missingHero && heroTraits(heroInfo).length > 0 && <p className="equip-guide">{heroTraits(heroInfo).join(' · ')}</p>}
-          </>}
-          {collectionTab === 'weapons' && <>
-            <h2 className="collection-title">Asekortit <span>({availableWeapons.length} kpl)</span></h2>
-            {availableWeapons.length ? <CardRail autoScroll label="asekortit" className="inventory weapon-inventory carousel-row">
-              {availableWeapons.map((item) => <ItemCard key={item.id} item={item} draft={draft}
-                count={copies[item.id] ?? 0} fresh={loot.includes(item)} equipped={isEquipped(item)}
-                busy={busy || !!retired || !condition} onEquip={equip} onHover={setHoveredItem} />)}
-            </CardRail> : <p className="inventory-empty">Ei vapaita asekortteja.</p>}
-          </>}
-          {collectionTab === 'gear' && <>
-            <h2 className="collection-title">Varustekortit <span>{equippedGearCount}/{maxGearSlots} ({tiers[heroInfo.tier]?.label})</span></h2>
-            {available.length ? <CardRail autoScroll label="varustekortit" className="inventory carousel-row">
-              {available.map((item) => <ItemCard key={item.id} item={item} draft={draft}
-                count={copies[item.id] ?? 0} fresh={loot.includes(item)} equipped={isEquipped(item)}
-                busy={busy || !!retired || !condition} onEquip={equip} onHover={setHoveredItem} />)}
-            </CardRail> : <p className="inventory-empty">Ei vapaita varustekortteja.</p>}
-          </>}
-          {!missingHero && <div className={`repair-panel${needsRepair ? ' needs-repair' : ''}${inRepairShop ? ' in-shop' : ''}`}>
+          {!missingHero && <details className="repair-disclosure">
+            <summary aria-label="Kortin korjaus" title="Kortin korjaus">
+              <span aria-hidden="true">⚒</span><span>{inRepairShop ? 'Korjaamolla' : 'Korjaa kortti'}</span>
+            </summary>
+            <div className={`repair-panel${needsRepair ? ' needs-repair' : ''}${inRepairShop ? ' in-shop' : ''}`}>
             <div className="repair-head">
               <strong>
                 Kortin korjaus{fallen && !inRepairShop ? ' · Kaatunut' : ''}
@@ -1091,7 +1028,87 @@ export default function Workshop({ embedded = false, onSave }: { embedded?: bool
                 )}
               </div>
             )}
-          </div>}
+            </div>
+          </details>}
+
+          {!missingHero && <label className="player-name">
+            Kortin tausta
+            <select
+              value={draft.background}
+              disabled={busy}
+              onChange={(event) => {
+                const background = event.target.value
+                setSave((current) => ({ ...current, draft: { ...current.draft, background } }))
+              }}
+            >
+              {backgrounds.map((bg) => (
+                <option key={bg.id} value={bg.id}>
+                  {bg.label}
+                </option>
+              ))}
+            </select>
+          </label>}
+
+        </section>
+
+        <section className="collection-column" aria-label="Kokoelma">
+          {!embedded && packControls}
+          {vaultPacksTarget && createPortal(packControls, vaultPacksTarget)}
+          {loot.length > 0 && <p className="loot-result">{loot.map(({ label }) => label).join(' · ')}</p>}
+          <nav className="workshop-collection-tabs" aria-label="Korttikokoelman osastot">
+            <button type="button" aria-pressed={collectionTab === 'heroes'} onClick={() => { setCollectionTab('heroes'); setHoveredItem(null) }}>Hahmokortit</button>
+            <button type="button" aria-pressed={collectionTab === 'gear'} onClick={() => { setCollectionTab('gear'); setHoveredItem(null) }}>Varustekortit</button>
+            <button type="button" aria-pressed={collectionTab === 'weapons'} onClick={() => { setCollectionTab('weapons'); setHoveredItem(null) }}>Asekortit</button>
+          </nav>
+          {collectionTab === 'heroes' && <>
+          <div className="carousel-header">
+            <h2 className="collection-title">
+              Hahmokortit <span>({heroes.length} kpl)</span>
+            </h2>
+          </div>
+          <CardRail autoScroll label="hahmokortit" className="inventory carousel-row">
+            {heroes.length > 0 ? (
+              heroes.map((row) => {
+                const isActive = row.hero.id === heroInfo.id
+                const rowDraft = isActive ? draft : { ...row.draft, hero: row.hero }
+                const rowCond = isActive ? (condition ?? row.condition) : row.condition
+                const rowCard = assembleCard(rowDraft, rowCond)
+                const favorite = favoriteHeroes.some((entry) => entry.id === row.hero.id)
+                return <div key={row.hero.id} className="hero-favorite-entry" data-current={isActive || undefined}>
+                  <MiniHeroCard
+                    card={rowCard}
+                    active={isActive}
+                    disabled={busy || !condition || isActive}
+                    onSelect={() => characterAction(row.hero.id)}
+                  />
+                  <button type="button" className="favorite-toggle" aria-pressed={favorite} disabled={!favorite && favoriteHeroes.length >= favoriteLimit}
+                    aria-label={`${favorite ? 'Poista suosikeista' : 'Lisää suosikkeihin'} · ${row.hero.name}`}
+                    title={favorite ? 'Poista suosikeista' : favoriteHeroes.length >= favoriteLimit ? 'Suosikkeja voi olla enintään viisi' : 'Lisää suosikkeihin'}
+                    onClick={() => toggleFavorite(row.hero.id)}>{favorite ? '★' : '☆'}</button>
+                </div>
+              })
+            ) : (
+              <p className="inventory-empty">Ladataan hahmokortteja…</p>
+            )}
+          </CardRail>
+          {!missingHero && heroTraits(heroInfo).length > 0 && <p className="equip-guide">{heroTraits(heroInfo).join(' · ')}</p>}
+          </>}
+          {collectionTab === 'weapons' && <>
+            <h2 className="collection-title">Asekortit <span>({availableWeapons.length} kpl)</span></h2>
+            {availableWeapons.length ? <CardRail autoScroll label="asekortit" className="inventory weapon-inventory carousel-row">
+              {availableWeapons.map((item) => <ItemCard key={item.id} item={item} draft={draft}
+                count={copies[item.id] ?? 0} fresh={loot.includes(item)} equipped={isEquipped(item)}
+                busy={busy || !!retired || !condition} onEquip={equip} onHover={setHoveredItem} />)}
+            </CardRail> : <p className="inventory-empty">Ei vapaita asekortteja.</p>}
+          </>}
+          {collectionTab === 'gear' && <>
+            <h2 className="collection-title">Varustekortit <span>{equippedGearCount}/{maxGearSlots} ({tiers[heroInfo.tier]?.label})</span></h2>
+            {available.length ? <CardRail autoScroll label="varustekortit" className="inventory carousel-row">
+              {available.map((item) => <ItemCard key={item.id} item={item} draft={draft}
+                count={copies[item.id] ?? 0} fresh={loot.includes(item)} equipped={isEquipped(item)}
+                busy={busy || !!retired || !condition} onEquip={equip} onHover={setHoveredItem} />)}
+            </CardRail> : <p className="inventory-empty">Ei vapaita varustekortteja.</p>}
+          </>}
         </section>
       </div>
       <p className="play-status" role="status">
@@ -1104,7 +1121,7 @@ export default function Workshop({ embedded = false, onSave }: { embedded?: bool
           <EquipmentCardFace item={flight.item} />
         </div>
       )}
-      {packModal && (
+      {packModal && createPortal(
         <PackOpeningModal
           packId={packModal.id}
           name={packModal.name}
@@ -1112,13 +1129,14 @@ export default function Workshop({ embedded = false, onSave }: { embedded?: bool
           onCut={() => boosterPacks.some(({ id }) => id === packModal.id) ? openPack(packModal.id) : openHeroPack(packModal.id)}
           onCollect={(reward) => {
             setPackModal(null)
+            window.dispatchEvent(new Event('pirstale:inventory'))
             setStatus(
               reward.kind === 'hero'
                 ? `${reward.hero.name} lisätty hahmokorttivarastoon!`
                 : `${reward.items.length + (reward.kind === 'mixed' ? reward.heroes.length : 0)} korttia lisätty korttivarastoon!`,
             )
           }}
-        />
+        />, document.body
       )}
     </section>
   )

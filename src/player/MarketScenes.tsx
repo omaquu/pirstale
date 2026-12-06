@@ -1,3 +1,4 @@
+import { packArt } from '../cards/artUrls'
 import { MiniHeroCard } from '../viewer/HeroCard'
 import { EquipmentCardFace } from '../viewer/EquipmentCardFace'
 import { allConsumables, itemTier, rarity } from '../cards/equipment.mjs'
@@ -30,12 +31,11 @@ export type MerchantCard = { id: string; packId: string; priceCents: number; dra
 type Trade = (action: MarketAction) => Promise<void>
 
 const goldFormat = new Intl.NumberFormat('fi-FI', { maximumFractionDigits: 2 })
-const art = `${import.meta.env.BASE_URL}cards/market/`
 export const gold = (value: number) => `${goldFormat.format(value)} kultaa`
 export const packName = (id?: string) => id ? findShopPack(id)?.name : undefined
 
 function PackArt({ id }: { id: string }) {
-  return <img className="market-foil-pack" alt="" src={`${art}${id}.webp`} />
+  return <img className="market-foil-pack" alt="" src={packArt(id)} />
 }
 
 export function MerchantShop({ stock, balance, blocked, trade, inventory, packs }: {

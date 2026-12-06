@@ -1,76 +1,102 @@
 import { useFrame } from '@react-three/fiber'
-import { useMemo } from 'react'
-import { DoubleSide } from 'three'
-import type { KalmaTrial } from './kalmaTrial'
+import { useEffect, useMemo } from 'react'
+import { BufferAttribute, InstancedBufferAttribute, InstancedBufferGeometry, Vector2 } from 'three'
+import { buildScene, mistOrigins } from './kalma.js'
+import { cemeteryOrigin, cemeteryScale } from './GraveyardTerrain'
 
 const vertex = /* glsl */ `
-varying vec2 worldXZ;
+attribute vec3 center;
+attribute vec3 radii;
+attribute vec4 pigment;
+attribute float bank;
+uniform vec2 origins[12];
+uniform vec2 bufferSize;
+uniform float time;
+varying vec2 offset;
+varying vec4 tint;
+
+vec2 projected(vec3 axis) {
+  return (projectionMatrix * modelViewMatrix * vec4(axis,0.)).xy * bufferSize * .5;
+}
 void main() {
-  vec4 world = modelMatrix * vec4(position, 1.);
-  worldXZ = world.xz;
-  gl_Position = projectionMatrix * viewMatrix * world;
+  vec3 p=center;
+  float spread=1., turn=0.;
+  tint=pigment;
+  if(bank<11.5) {
+    vec2 origin=origins[int(bank+.5)];
+    float age=fract(time/(12.+1.55*mod(bank,4.))+bank*.61803399);
+    float curl=sin(age*3.1+bank*1.86);
+    turn=.13*curl;
+    spread=.78+age*.82;
+    vec2 local=(p.xz-origin)*spread;
+    p.xz=origin+mat2(cos(turn),-sin(turn),sin(turn),cos(turn))*local;
+    p.x+=age*(2.35+mod(bank,3.)*.65);
+    p.y=.05+(p.y-.05)*spread+.027+pow(age,1.25)*(.84+mod(bank,3.)*.27);
+    p.z+=.35*age*curl;
+    tint.a*=smoothstep(0.,.18,age)*(1.-smoothstep(.38,1.,age));
+  } else {
+    float index=bank-12.;
+    turn=time*.045+index;
+    p.xz=mat2(cos(turn),-sin(turn),sin(turn),cos(turn))*p.xz;
+    p+=vec3(.18*sin(time*.75+index),.12*cos(time*.62+index),.15*sin(time*.68+index*2.));
+  }
+  vec2 x=projected(vec3(cos(turn),0.,-sin(turn))*radii.x*spread);
+  vec2 y=projected(vec3(0.,radii.y*spread,0.));
+  vec2 z=projected(vec3(sin(turn),0.,cos(turn))*radii.z*spread);
+  vec3 dx=vec3(x.x,y.x,z.x), dy=vec3(x.y,y.y,z.y);
+  float aa=dot(dx,dx)+.16, bb=dot(dy,dy)+.16, ab=dot(dx,dy);
+  float theta=.5*atan(2.*ab,aa-bb+1.e-7);
+  float mid=.5*(aa+bb), diff=length(vec2(.5*(aa-bb),ab));
+  vec2 major=vec2(cos(theta),sin(theta));
+  offset=position.xy*2.75;
+  vec2 screen=major*sqrt(mid+diff)*offset.x+vec2(-major.y,major.x)*sqrt(max(.16,mid-diff))*offset.y;
+  vec4 clip=projectionMatrix*modelViewMatrix*vec4(p,1.);
+  gl_Position=clip+vec4(screen*2./bufferSize,0.,0.);
+}
+`
+const fragment=/* glsl */ `
+varying vec2 offset;
+varying vec4 tint;
+void main(){
+  float r=dot(offset,offset);
+  float a=tint.a*exp(-.49*pow(r,1.13));
+  if(a<.009 || r>7.56) discard;
+  gl_FragColor=vec4(pow(tint.rgb,vec3(2.2)),a);
+  #include <colorspace_fragment>
 }
 `
 
-const fragment = /* glsl */ `
-uniform float uTime;
-uniform float uBand;
-uniform float uRise;
-varying vec2 worldXZ;
-
-float hash(vec2 p) {
-  vec3 v = fract(vec3(p.xyx) * .1031);
-  v += dot(v, v.yzx + 33.33);
-  return fract((v.x + v.y) * v.z);
-}
-float noise(vec2 p) {
-  vec2 i = floor(p);
-  vec2 u = fract(p);
-  u = u * u * (3. - 2. * u);
-  return mix(mix(hash(i), hash(i + vec2(1., 0.)), u.x),
-    mix(hash(i + vec2(0., 1.)), hash(i + vec2(1.)), u.x), u.y);
-}
-float bank(vec2 p, vec2 center, vec2 size) {
-  vec2 q = (p - center) / size;
-  return 1. - smoothstep(.16, 1., dot(q, q));
-}
-void main() {
-  vec2 p = worldXZ;
-  float drift = uTime * .13;
-  float field = noise(vec2(p.x * 2.7 + drift, p.y * 3.2 - drift * .55) + uBand * .42);
-  float filaments = noise(vec2(p.x * 5.7 + drift * 1.5, p.y * 10.1 + field * .65));
-  float banks = max(bank(p, vec2(-1.78 + sin(drift * .53) * .45, -.74 - uBand * .08), vec2(1.42, .55)),
-    bank(p, vec2(1.82 - sin(drift * .61) * .36, -1.32 + .09 * uBand), vec2(1.56, .62)));
-  banks = max(banks, bank(p, vec2(.15, -3.32), vec2(2.42, .63)) * .74);
-  float awakening = bank(p, vec2(0., -2.29), vec2(1.17, .72)) * uRise;
-  float edge = 1. - smoothstep(.84, .99, length(p / vec2(3.69, 4.65)));
-  float alpha = edge * (banks + awakening) * pow(field * .73 + filaments * .27, 1.3);
-  alpha *= .23 - .032 * uBand;
-  if (alpha < .008) discard;
-  gl_FragColor = vec4(mix(vec3(.24, .38, .37), vec3(.51, .60, .57), field), alpha);
-}
-`
-
-const heights = [.060, .13, .235, .345]
-
-export function GraveyardMist({ trial, reducedMotion }: { trial?: KalmaTrial; reducedMotion: boolean }) {
-  const uniforms = useMemo(() => heights.map((_, band) => ({
-    uTime: { value: 0 }, uBand: { value: band }, uRise: { value: 0 },
-  })), [])
-  useFrame(({ clock }) => {
-    const age = trial?.move === 'intro' ? (performance.now() - trial.at) / 1000 : Infinity
-    const rise = age >= 0 && age < 4.2 ? Math.sin(Math.PI * age / 4.2) : 0
-    for (const layer of uniforms) {
-      layer.uTime.value = reducedMotion ? 0 : clock.elapsedTime
-      layer.uRise.value = rise
+export function GraveyardMist({ reducedMotion }: { reducedMotion: boolean }) {
+  const effects = useMemo(() => {
+    const data=buildScene('mist')
+    const geometry=new InstancedBufferGeometry()
+    geometry.setAttribute('position',new BufferAttribute(new Float32Array([-1,-1,0,1,-1,0,1,1,0,-1,1,0]),3))
+    geometry.setIndex([0,1,2,0,2,3])
+    const centers=new Float32Array(data.skin.length*3)
+    const radii=new Float32Array(centers.length)
+    const pigment=new Float32Array(data.skin.length*4)
+    for(let i=0;i<data.skin.length;i++){
+      const p=i*10
+      centers.set(data.points.subarray(p,p+3),i*3)
+      radii.set(data.points.subarray(p+3,p+6),i*3)
+      pigment.set(data.points.subarray(p+6,p+10),i*4)
     }
+    geometry.setAttribute('center',new InstancedBufferAttribute(centers,3))
+    geometry.setAttribute('radii',new InstancedBufferAttribute(radii,3))
+    geometry.setAttribute('pigment',new InstancedBufferAttribute(pigment,4))
+    geometry.setAttribute('bank',new InstancedBufferAttribute(data.skin,1))
+    geometry.instanceCount=data.skin.length
+    const uniforms={time:{value:0},bufferSize:{value:new Vector2(640,480)},
+      origins:{value:mistOrigins.map(([x,z])=>new Vector2(x,z))}}
+    return {geometry,uniforms}
+  },[])
+  useEffect(()=>()=>effects.geometry.dispose(),[effects])
+  useFrame(({clock,gl})=>{
+    effects.uniforms.time.value=reducedMotion?0:clock.elapsedTime
+    gl.getDrawingBufferSize(effects.uniforms.bufferSize.value)
   })
-  return <group name="Kalman hautausmaan usva">
-    {heights.map((height, band) =>
-      <mesh key={band} position-y={height} rotation-x={-Math.PI / 2} renderOrder={3}>
-        <planeGeometry args={[7.45, 9.24]} />
-        <shaderMaterial vertexShader={vertex} fragmentShader={fragment} uniforms={uniforms[band]}
-          side={DoubleSide} depthWrite={false} transparent toneMapped={false} />
-      </mesh>)}
-  </group>
+  return <mesh name="Kalma.html · usva ja tuhka" position={cemeteryOrigin} scale={cemeteryScale}
+    frustumCulled={false} renderOrder={3} geometry={effects.geometry}>
+    <shaderMaterial vertexShader={vertex} fragmentShader={fragment} uniforms={effects.uniforms} transparent depthWrite={false}/>
+  </mesh>
 }

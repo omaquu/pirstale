@@ -40,7 +40,6 @@ export type DevRenderSettings = {
   tableDither: boolean
   tablePixelSize: number
   tableDitherStrength: number
-  stormDither: number
   popupScale: number
   popupDuration: number
   popupOpacity: number
@@ -69,10 +68,10 @@ export const DEFAULT_DEV_RENDER_SETTINGS: DevRenderSettings = {
   cameraZoom: 1.0,
   cinematicCamera: false,
   tablePixelate: false,
-  tableDither: false,
+  tableDither: true,
   tablePixelSize: 3.0,
-  tableDitherStrength: 0.4,
-  stormDither: .34,
+  tableDitherStrength: .34,
+
   popupScale: 1.28,
   popupDuration: 3.4,
   popupOpacity: 1.0,
@@ -103,8 +102,12 @@ function loadSettings(): DevRenderSettings {
   try {
     const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(STORAGE_KEY) : null
     if (!raw) return { ...DEFAULT_DEV_RENDER_SETTINGS }
-    const parsed = JSON.parse(raw) as Partial<DevRenderSettings>
+    const { stormDither, ...parsed } = JSON.parse(raw) as Partial<DevRenderSettings> & { stormDither?: number }
     const merged = { ...DEFAULT_DEV_RENDER_SETTINGS, ...parsed }
+    if (Number.isFinite(stormDither) && stormDither !== undefined && (parsed.tableDitherStrength === undefined || parsed.tableDitherStrength === .4)) {
+      merged.tableDitherStrength = Math.max(0, Math.min(1, stormDither))
+      if (stormDither !== .34) merged.tableDither = stormDither > 0
+    }
     if (!(merged.palette in PALETTE_INDEX)) merged.palette = 'darkfantasy24'
     return merged
   } catch {

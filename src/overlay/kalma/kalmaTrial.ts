@@ -14,6 +14,14 @@ export const kalmaMoves = [
 
 export type KalmaMove = typeof kalmaMoves[number][0]
 export type KalmaTrial = { move: KalmaMove; at: number; targetIndex?: number }
+export type KalmaCombat = {
+  shieldHp: number
+  shieldMaxHp: number
+  shieldAt: number
+  skullsAt: number
+  skullTargetIndex: number
+  skullHitAt: number
+}
 export type KalmaSlot = { position: readonly [number, number, number] }
 export const KALMA_ORIGIN = [0, .03, -2.30] as const
 export const KALMA_SCALE = .62

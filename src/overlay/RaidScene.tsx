@@ -11,13 +11,15 @@ import { FlyingLootPacks } from './FlyingLootPacks'
 import { actorTransform, BOSS_POS, bossTargetPos, CAMERA_POS, CAMERA_TARGET, cardTransform, slotIndexFor } from './formation'
 import { HologramCard } from './HologramCard'
 import { InkActors, type ActorSlot } from './InkActors'
+import { PlayerGaussian, usesPlayerGaussian } from './PlayerGaussian'
 import { OverlayBloom } from './OverlayBloom'
 import { PixelStrike } from './PixelStrike'
 import { RaidPack } from './RaidPack'
 import { RitualTable } from './RitualTable'
-import { filmCamera, timing } from './ikiTurso/cinematic.js'
+import { fallTiming, filmCamera, timing } from './ikiTurso/cinematic.js'
+import type { KalmaCombat } from './kalma/kalmaTrial'
 import KalmaArena, { type KalmaTrial } from './kalma/KalmaArena'
-import IkiTursoActor from './ikiTurso/IkiTursoActor'
+import IkiTursoActor, { IkiTreasure } from './ikiTurso/IkiTursoActor'
 import { ikiWorld, seaActorTransform, type IkiTrial } from './ikiTurso/rig'
 import { ActorShadowProxies, DynamicShadowLight } from './ShadowProxies'
 import { SplatFxList } from './SplatFx'
@@ -165,7 +167,19 @@ function StageCamera({
     const cy = targetY + Math.sin(pitch) * CAM_RADIUS
     const cz = targetZ + Math.cos(yaw) * horiz
 
-    const baseZoom = Math.min(width / 18.2, height / (sea ? 9.9 : 11.6)) * input.zoom * cineZoom * MathUtils.lerp(1, film ? 19 / film.distance : 1, filmWeight)
+    let baseZoom = Math.min(width / 18.2, height / (sea ? 9.9 : 11.6)) * input.zoom * cineZoom * MathUtils.lerp(1, film ? 19 / film.distance : 1, filmWeight)
+    if (film) {
+      // Fit the elliptical table, the rim below it and the lighthouse above it in the ortho viewport.
+      const boundsX = 3.75, boundsZ = 4.70
+      const side = Math.hypot(boundsX * Math.cos(yaw), boundsZ * Math.sin(yaw))
+      const depth = Math.hypot(boundsX * Math.sin(yaw), boundsZ * Math.cos(yaw))
+      const centerSide = targetX * Math.cos(yaw) - targetZ * Math.sin(yaw)
+      const centerUp = targetY * Math.cos(pitch) - (targetX * Math.sin(yaw) + targetZ * Math.cos(yaw)) * Math.sin(pitch)
+      const bottom = -.76 * Math.cos(pitch) - depth * Math.sin(pitch)
+      const top = 3.2 * Math.cos(pitch) + depth * Math.sin(pitch)
+      baseZoom = Math.min(baseZoom, width * .46 / (side + Math.abs(centerSide)),
+        height * .46 / Math.max(top - centerUp, centerUp - bottom))
+    }
     if (Math.abs(baseZoom - lastZoom.current) > 0.001) {
       camera.current.zoom = baseZoom
       camera.current.updateProjectionMatrix()
@@ -233,6 +247,7 @@ export function RaidScene({
   sea = false,
   kalma = false,
   kalmaTrial,
+  kalmaCombat,
   ikiTrial,
 }: {
   slots: TableCardSlot[]
@@ -269,6 +284,7 @@ export function RaidScene({
   reducedMotion: boolean
   sea?: boolean
   kalma?: boolean
+  kalmaCombat?: KalmaCombat
   kalmaTrial?: KalmaTrial
   ikiTrial?: IkiTrial
 }) {
@@ -284,6 +300,10 @@ export function RaidScene({
     return map
   }, [slots, count, sea])
   const chestVisible = Number.isFinite(chestOpenAt) && bossHp <= 0
+  const authoredArena = sea || kalma
+  const deathAt = bossHp <= 0
+    ? Number.isFinite(bossShatterAt) ? bossShatterAt : Number.isFinite(chestOpenAt) ? chestOpenAt : undefined
+    : undefined
   const actorSlots: ActorSlot[] = slots.map((slot, index) => {
     const atf = sea ? seaActorTransform(slotIndexFor(index, count)) : actorTransform(index, count)
     return {
@@ -404,10 +424,11 @@ export function RaidScene({
       />
       <directionalLight position={[4, 2, 1]} intensity={0.95} color="#ff9d9a" />
       {kalma
-        ? <KalmaArena slots={actorSlots} trial={kalmaTrial} defeated={chestVisible} reducedMotion={reducedMotion} />
+        ? <KalmaArena slots={actorSlots} trial={kalmaTrial} kalmaCombat={kalmaCombat} defeated={deathAt !== undefined} reducedMotion={reducedMotion} />
         : <RitualTable bossId={bossId} slotCount={count} reducedMotion={reducedMotion} sea={sea} />}
-      <ActorShadowProxies actors={actorSlots} bossId={bossId} chestVisible={chestVisible} showBoss={(!sea && !kalma) || chestVisible} />
-      {sea && !chestVisible && <IkiTursoActor trial={ikiTrial} reducedMotion={reducedMotion} />}
+      <ActorShadowProxies actors={actorSlots} bossId={bossId} chestVisible={chestVisible} showBoss={!authoredArena} />
+      {kalma && deathAt !== undefined && <IkiTreasure startedAt={deathAt} position={[0, -.37, -2.30]} />}
+      {sea && <IkiTursoActor defeatedAt={deathAt} trial={ikiTrial} reducedMotion={reducedMotion} />}
       <BossFloorGauge
         bossId={bossId}
         bossName={bossName}
@@ -427,8 +448,8 @@ export function RaidScene({
       <Suspense fallback={null}>
         <InkActors
           actors={actorSlots}
-          showBoss={(!sea && !kalma) || chestVisible}
-          bossId={bossId === 'iki-turso' ? 'angler' : bossId}
+          showBoss={!authoredArena}
+          bossId={bossId === 'iki-turso' ? 'angler' : bossId === 'kalma' ? 'warden' : bossId}
           bossHealth={bossHp}
           bossHitAt={bossHitAt}
           bossAttackAt={bossAttackAt}
@@ -450,11 +471,15 @@ export function RaidScene({
         {chestVisible && chestDrops.length > 0 && (
           <FlyingLootPacks
             drops={chestDrops}
-            startedAt={chestOpenAt}
+            startedAt={authoredArena && deathAt !== undefined ? Math.max(chestOpenAt, deathAt + fallTiming.treasure * 1000) : chestOpenAt}
             slotPositions={slotPositions}
             onDropLand={onDropLand ?? (() => {})}
           />
         )}
+      </Suspense>
+      <Suspense fallback={null}>
+        {actorSlots.filter(slot => usesPlayerGaussian(slot) && !slot.fallen).map(slot =>
+          <PlayerGaussian key={slot.id} slot={slot} reducedMotion={reducedMotion} />)}
       </Suspense>
 
       {slots.map((slot, index) => {

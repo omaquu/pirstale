@@ -18,11 +18,16 @@ const shade=(color,value)=>[
 ];
 const moon=unit([-.58,.81,-.43]), fill=unit([-.27,.47,.86]), teal=unit([.80,.36,-.18]);
 const boneTint=[0xc9c1a8,0xbfb597,0xa79d86,0xd4cbb2,0xa79e8a];
+const groundTint=[0x333b37,0x373d36,0x303736,0x3c4038,0x343936];
 const shroudTint=[0x535d62,0x5e686b,0x485355,0x676e70,0x505c5b];
 const root=[0,1.18,.04], skullPivot=[-.03,3.97,.23];
 const headScale=.86, headAnchor=[-.03,3.60,.11];
 const handJoints=[[LEFT,LEFT_HAND],[RIGHT,RIGHT_HAND]];
 const ghostPlaces=skullOffsets.map(offset=>add(castingPalm,offset));
+export const mistOrigins=[
+  [-5.8,-4.1],[-2.8,-3.6],[.4,-5.7],[3.3,-4.9],[5.3,-2.8],[-4.5,-1.7],
+  [-1.4,-1.8],[1.7,-2.0],[-5.0,1.7],[-2.2,2.5],[1.1,1.8],[3.9,3.0]
+];
 const radial=(a)=>[Math.cos(a),0,Math.sin(a)];
 const rotX=(p,a)=>[p[0],Math.cos(a)*p[1]-Math.sin(a)*p[2],Math.sin(a)*p[1]+Math.cos(a)*p[2]];
 const rotY=(p,a)=>[Math.cos(a)*p[0]+Math.sin(a)*p[2],p[1],-Math.sin(a)*p[0]+Math.cos(a)*p[2]];
@@ -93,8 +98,9 @@ function pose(time,out,fold,fx,clip='intro') {
 
 }
 
-export function buildScene() {
-  let seed=294132;
+export function buildScene(part='boss') {
+  // The standalone generator emits 128465 cemetery splats before starting the boss.
+  let seed=part==='terrain' ? 294132 : part==='mist' ? 2794553519 : 77097386;
   const rng=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
   const jitter=()=>rng()-.5;
   const pick=a=>a[Math.floor(rng()*a.length)];
@@ -104,7 +110,9 @@ export function buildScene() {
   const iceField=p=>.50*Math.sin(p[0]*26+p[1]*16)*Math.cos(p[2]*18-p[1]*20)+
     .29*Math.sin(p[0]*64-p[1]*59+p[2]*45)+.21*Math.sin(p[2]*112+p[1]*85);
   function splat(p,sig,tint,alpha=.96,n=null,t=null,variation=.14) {
-    const k=n?.length ? .72+.18*Math.max(0,dot(n,moon))+.14*Math.max(0,dot(n,fill)) : 1;
+    const k=!n?.length ? 1 : part==='terrain'
+      ? .47+.38*Math.max(0,dot(n,moon))+.25*Math.max(0,dot(n,fill))
+      : .72+.18*Math.max(0,dot(n,moon))+.14*Math.max(0,dot(n,fill));
     let rgb=shade(tint,k*(1+jitter()*variation));
     if (n) {
       const rim=.064*Math.max(0,dot(n,teal))**2;
@@ -119,7 +127,7 @@ export function buildScene() {
         [value*.89+.08,value*.91+.18,value*.96+.27],freeze).map(value=>clamp(value));
     }
     let s=typeof sig==='number'?[sig,sig,sig]:sig;
-    if (joint===SKULL || joint===VEIL) {
+    if (part==='boss' && (joint===SKULL || joint===VEIL)) {
       p=mix(headAnchor,p,headScale);
       s=times(s,headScale);
     }
@@ -207,6 +215,34 @@ export function buildScene() {
         local[v]=extent[v]*(2*(j+.5+jitter()*.44)/cols-1);
         splat(transformPoint(center,basis,local),[detail*.63,detail*.63,detail*.22],pick(tints),.96,times(basis[axis],sign),basis[u]);
       }
+    }
+  }
+  function ground(x,z) {
+    const d=Math.hypot(x,z*.90);
+    return -.025+.061*Math.sin(x*1.06+z*.70)*Math.sin(z*1.28-x*.35)+.10*Math.sin(d*1.9)*Math.max(0,Math.min(1,(d-2.8)/2.04));
+  }
+  function grave(x,z,h,yaw,slant,type) {
+    const base=ground(x,z),orientation=axes(slant*.30,yaw,slant);
+    const center=[x,base+.075,z];
+    const stone=[0x4f5654,0x575e59,0x65706b,0x48524f,0x64645b];
+    cuboid(center,[.54,.12,.43],orientation,stone,.085);
+    const p=(u,v,w)=>transformPoint(center,orientation,[u,v,w]);
+    const block=type===1?.41:.47;
+    cuboid(p(0,h*.36,0),[block,h*.40,.12],orientation,stone,.057);
+    if (type===1) {
+      cuboid(p(0,h*.75,0),[.14,h*.36,.11],orientation,stone,.051);
+      cuboid(p(0,h*.81,0),[.46,.096,.11],orientation,stone,.051);
+    } else {
+      ellipsoid(p(0,h*.75,0),[block,h*.25,.117],orientation,()=>pick(stone),.052,(u)=>u[1]<0);
+      for (let i=0;i<4;i++) {
+        const y=h*(.34+i*.074), w=.24-.024*i;
+        tube(t=>p((2*t-1)*w,y+.006*Math.sin(t*11+i),.124),.012,.025,0x323d38);
+      }
+      tube(t=>p(.21*t-.12,h*(.45+.50*t),.124),.009,.017,0x2d3732);
+    }
+    for (let i=0;i<24;i++) {
+      const y=ground(x+jitter()*.55,z+.28)+.12+rng()*.07;
+      splat([x+jitter()*.69,y,z+.25+jitter()*.16],[.09,.029,.08],pick([0x4a5340,0x444638,0x555d46]),.67);
     }
   }
   function skull(p,s,basis,ghost=false,broken=false) {
@@ -353,6 +389,173 @@ export function buildScene() {
       tube(t=>P(side*(.023+.14*t),-.366+.047*t**2,.262-.054*t*t),.013,.014,()=>pick(ridge),.76);
     }
   }
+  function ribcage(anchor,s,basis,pale=boneTint) {
+    const P=(x,y,z)=>transformPoint(anchor,basis,[x*s,y*s,z*s]);
+    tube(t=>P(.035*Math.sin(t*4.4),.15-.91*t,-.177),s*.067,s*.036,pick(pale));
+    for (let i=0;i<10;i++) ellipsoid(P(.022*Math.sin(i),.18-.092*i,-.202),[s*.090,s*.048,s*.070],basis,pick(pale),s*.047);
+    for (let i=0;i<7;i++) {
+      const f=i/6,r=.30+.23*Math.sin((.10+.76*f)*Math.PI);
+      const y=.035-.117*i;
+      for (const sign of [-1,1]) tube(t=>P(sign*(.065+r*Math.sin(t*2.93)),y-.13*Math.sin(t*1.55),-.17+.46*(1-Math.cos(t*Math.PI))*.50),
+        u=>s*(.035-.016*u), s*.031,()=>pick(pale),.76);
+    }
+    tube(t=>P(0,-.12-.62*t,.281-.026*t),s*.048,s*.028,pick(pale));
+  }
+  function torsoSkeleton(p,s,yaw,emerging=false) {
+    const basis=axes(.08,yaw,emerging?.16:-.048),P=(x,y,z)=>transformPoint(p,basis,[x*s,y*s,z*s]);
+    ribcage(P(0,.66,0),.74*s,basis);
+    skull(P(-.065,1.08,-.035),.33*s,basis);
+    for (const sign of [-1,1]) {
+      const a=P(.38*sign,.68,.01),b=P(.65*sign,.43,.21),c=P(.87*sign,.23,.49);
+      bones(a,b,s*.048,s*.026);
+      bones(b,c,s*.037,s*.024);
+      for (let i=0;i<4;i++) bones(c,P((.98+i*.033)*sign,.20-i*.022,.54+i*.022),s*.012,s*.019);
+      bones(P(.06*sign,.61,-.09),a,s*.037,s*.023);
+    }
+  }
+
+  if (part==='mist') {
+    // Low coherent banks curl and expand as their independent lifetimes carry them upward.
+  
+    for(let i=0;i<mistOrigins.length;i++){
+      joint=i;
+      const [x0,z0]=mistOrigins[i];
+      for(let k=0;k<146;k++){
+        const strand=k%5, along=jitter()*2, cloud=Math.sqrt(Math.max(0,1-along*along));
+        const x=x0+along*(1.12+i%4*.125),zz=z0+jitter()*.57*cloud+.22*Math.sin(along*4.4+strand*1.5);
+        const y=ground(x,zz)+.046+(rng()**2*.16+.028*strand)*cloud;
+        const s=(.21+rng()*.29)*(.64+.36*cloud);
+        splat([x,y,zz],[s*1.7,s*(.36+.08*strand),s*.77],pick([0x929e9f,0x849798,0x819093,0x9ea9ac,0x95a3a6]),
+          (.026+rng()*.036)*(.54+.46*cloud));
+      }
+    }
+  
+    for(let i=0;i<4;i++){
+      joint=mistOrigins.length+i;
+      for(let k=0;k<112;k++){
+        const a=TAU*rng(),r=.59+rng()*5.28,x=r*Math.cos(a),z=r*Math.sin(a);
+        const y=.039+rng()**2*(1.23+i*.27);
+        const s=.015+rng()*.033;
+        splat([x,y,z],[s,s*1.65,s],pick([0x879385,0x8d9982,0xb0a38b]),.20+rng()*.38);
+      }
+    }
+    return {points:new Float32Array(points),skin:new Float32Array(skin),rotations:new Float32Array(rotations),
+      normals:new Float32Array(normals),jointCount:16,animate:pose};
+  }
+  if (part==='terrain') {
+    // Distinct soft-edged ground plane and two decayed paths, with sparse silhouettes behind it.
+    for (let i=0;i<22000;i++) {
+      const x=jitter()*28,z=jitter()*26;
+      const d=Math.hypot(x,z*.82);
+      const path=Math.min(Math.abs(x-.42*Math.sin(z*.7)),Math.abs(z-2.66+.28*Math.sin(x*.76)));
+      const tint=d>8?pick([0x252f30,0x293534,0x2f3937]):path<.83?pick([0x53534c,0x494e47,0x52534e,0x434942]):pick(groundTint);
+      splat([x,ground(x,z),z],[d>7?.22:.141,.037,d>7?.22:.141],tint,.94,Y,X,.28);
+    }
+    for(let i=0;i<850;i++) {
+      const x=jitter()*15,z=jitter()*14;
+      const p=[x,ground(x,z)+.022,z];
+      const s=.05+rng()*.12;
+      if (Math.abs(x)<.79&&z>-.8&&z<5.34) {
+        const xTile=Math.round((x+.05)*3.7)/3.7;
+        const zTile=Math.round(z*3.1)/3.1;
+        const bump=.031*Math.sin(xTile*55+zTile*39);
+        splat([x,ground(x,z)+.047+bump,z],[.092,.027,.073],pick([0x5c5b50,0x5b625b,0x484d47]),.88,Y,X);
+      } else splat(p,[s,s*.32,s*.82],pick([0x4d5246,0x545848,0x53594e]),.86,Y,X);
+    }
+    for(const [x,z,h,y,s,t] of [
+      [-3.35,.20,1.40,.19,-.12,0],[3.81,.20,1.23,-.33,.18,0],[-4.83,1.8,1.01,.53,.06,1],[4.75,2.51,.99,.14,-.25,1],
+      [-2.4,-1.83,1.4,-.15,-.13,1],[3.16,-2.62,1.37,.19,.14,1],[-3.61,-2.24,1.36,-.13,.14,0],[4.37,-2.01,1.09,-.34,.12,0],
+      [-1.47,-3.39,1.09,.10,.10,0],[1.34,-3.25,.84,-.23,-.14,0],[-4.77,-4.26,1.54,.16,-.10,1],[4.82,-4.79,1.29,.34,.09,0],
+      [-5.98,-1.04,1.53,.39,-.06,0],[6.1,-.82,1.47,-.68,.22,1],[1.31,4.67,.67,.10,.52,0],[-2.57,4.47,.56,.58,-.52,0]
+    ])grave(x,z,h,y,s,t);
+    // Iron fence and a broken arched gate behind the raised center.
+    for(let i=0;i<3;i++)for(let j=0;j<2;j++) {
+      const sign=j===0?-1:1, x=sign*(2.14+i*1.68),z=-4.92+i*.047,y=ground(x,z)+.68;
+      cuboid([x,y,z],[.21,.68,.19],[X,Y,Z],[0x434b47,0x505750,0x5d6359],.082);
+      cuboid([x,y+.68,z],[.27,.065,.25],[X,Y,Z],[0x58635a,0x5f655d],.069);
+      if(i===2)continue;
+      for(let k=1;k<=8;k++) {
+        const XX=x+sign*k*.181;
+        tube(t=>[XX+(.028*Math.sin(k*7))*t,ground(XX,z)+.109+t*(.96+.16*Math.sin(k*.7)),z],.025,.072,pick([0x2c3638,0x3d4746,0x525b50]));
+      }
+      for(const level of [.38,.82])tube(t=>[x+sign*t*1.68,ground(x,z)+level,z+.048*t],.026,.061,0x394342);
+    }
+    for(const side of [-1,1]){
+      const p=[side*1.14,.03,-5.06];
+      cuboid(add(p,[0,.90,0]),[.18,.9,.20],[X,Y,Z],[0x46504b,0x59645b,0x64675a],.082);
+      for(let i=0;i<5;i++) {
+        const a=.1+i*.12;
+        tube(t=>[side*(1.13-1.13*Math.sin(t*a*3.15)),1.78+.98*Math.sin(t*a*2.02),-5.06],.049,.055,0x505952);
+      }
+    }
+    // Bare elder branches frame the silhouette without obscuring the playable strip.
+    for (const [x,z,h] of [[-5.43,-3.73,3.28],[5.49,-4.76,3.79],[-7.40,-1.70,4.74],[7.54,-2.9,4.23],[-3.78,-7.22,3.91],[4.55,-8.33,4.63]]) {
+      const y=ground(x,z), bend=jitter()*.38;
+      const trunk=t=>[x+bend*t+Math.sin(t*4.3)*.10,y+h*t,z+.29*t*t];
+      tube(trunk,u=>.20*(1-u)**1.35+.027,.073,()=>pick([0x343834,0x3e4037,0x464941,0x343f3b]));
+      for(let i=0;i<8;i++){
+        const branch=trunk(.39+i*.071);
+        const ang=i*2.31, reach=.42+rng()*.74;
+        const crown=add(branch,[Math.cos(ang)*reach,.36+rng()*.45,Math.sin(ang)*reach]);
+        tube(t=>add(mix(branch,crown,t),[.08*Math.sin(t*3),-.14*Math.sin(t*3),0]),v=>.069*(1-v)+.014,.064,0x424a40);
+        for(let k=0;k<2;k++){
+          const p=mix(branch,crown,.41+.30*k), twig=add(crown,[jitter()*.41,.18+rng()*.39,jitter()*.57]);
+          tube(t=>mix(p,twig,t),v=>.027*(1-v)+.012,.075,0x3d4742);
+        }
+      }
+    }
+    for(let i=0;i<320;i++) {
+      const x=jitter()*14,z=jitter()*12;
+      if(Math.abs(x)<1.17&&z>-.8&&z<5.35)continue;
+      const y=ground(x,z)+.023;
+      for(let k=0;k<6;k++){
+        const ang=rng()*TAU,len=.03+rng()*.17;
+        for(let j=1;j<=4;j++){
+          const t=j/4;
+          splat([x+Math.cos(ang)*len*t*t,y+len*t,z+Math.sin(ang)*len*t*t],[.016,.031,.015],pick([0x535a47,0x405246,0x454738,0x626046]),.67);
+        }
+      }
+    }
+
+    // Fallen bones and markers on the graveyard floor. Separate actors below are raised by an attack.
+    torsoSkeleton([-3.73,ground(-3.73,2.17)-.18,2.17],.89,.72,true);
+    torsoSkeleton([3.68,ground(3.68,2.58)-.23,2.58],.94,-.66,true);
+    for (const [x,z,s,a] of [[-1.54,2.20,.20,1.07],[1.76,3.61,.20,-.61],[-3.10,3.97,.23,.13],[2.11,-.72,.19,-1.17],[-2.21,-.85,.19,1.44],[-4.83,-.06,.22,-.34]]) {
+      const p=[x,ground(x,z)+.14,z];
+      skull(p,s,axes(.35,a,.22));
+      const q=add(p,[.31,.014,.20]);
+      bones(q,add(q,[.29,-.036,-.32]),.029,.034);
+    }
+    for(const x of [-2.70,2.66]){
+      const z=3.12,y=ground(x,z);
+      cuboid([x,y+.19,z],[.14,.18,.14],[X,Y,Z],[0x454a42,0x53574c],.052);
+      for(let k=0;k<4;k++){
+        const p=[x+jitter()*.24,y+.28,z+jitter()*.24];
+        tube(t=>add(p,[.019*Math.sin(t*3),.17*t,0]),.039,.044,0x776a51);
+        for(let i=0;i<7;i++)splat(add(p,[jitter()*.035,.16+i*.011,jitter()*.035]),[.026,.042,.026],i<4?0xf9bd72:0xea8754,.66);
+        splat(add(p,[0,.21,0]),[.14,.12,.14],0xe9a560,.060);
+      }
+    }
+      for(let i=0;i<1180;i++){
+      const x=jitter()*28,z=-10.3-rng()*4.1,y=.32+rng()**1.65*5.25;
+      const wave=Math.sin(x*.45+y*.87)+.3*Math.sin(x*1.03-y*2.7);
+      if(wave>.49&&rng()<.76)continue;
+      const s=.24+rng()*.86;
+      splat([x,y,z],[s*1.50,s*.44,s*.70],pick([0x4c6066,0x596c73,0x3e555a,0x5c6e71]),.033+rng()*.055);
+    }
+    for(const [x,z,height,s] of [[-8.3,-7.10,5.75,-1],[-5.7,-8.2,5.02,1],[6.79,-7.22,5.63,1],[7.95,-9.13,5.38,-1]]){
+      const from=[x,ground(x,z),z];
+      tube(t=>add(from,[s*.25*t+.15*Math.sin(t*7),height*t,.3*t*t]),q=>.19*(1-q)+.012,.12,0x253234);
+      for(let i=0;i<7;i++){
+        const a=add(from,[s*.25*(.29+i*.09),height*(.35+i*.078),.05]);
+        const d=(i%2===0?-1:1)*(.58+rng()*.76),climb=.48+rng()*.02;
+        tube(t=>add(a,[d*t,climb*t+.83*t*t,.07*t]),q=>.049*(1-q)+.01,.12,0x243134);
+      }
+    }
+    return {points:new Float32Array(points),skin:new Float32Array(skin),rotations:new Float32Array(rotations),
+      normals:new Float32Array(normals),jointCount:1,animate:pose};
+  }
+
   // Pass 1: the spiraling ash column and its loose, layered funeral cloth.
   joint=EYE;
   for(let i=0;i<1900;i++){

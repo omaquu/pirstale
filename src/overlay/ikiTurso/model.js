@@ -837,6 +837,31 @@ export function buildScene(raidLane) {
   joint=0;
   wingSkin=null;
 
+  const foam=[0x537987,0x6b95a1,0x84aeb6,0xa9cbd0,0xd1e4dc];
+  for (let i=0;i<1760;i++) {
+    const a=[.12,1.52,2.38,4.27][i%4]+jitter()*.78;
+    const r=2.20+rng()*.62;
+    const p=[Math.cos(a)*r,-.12+rng()**3*.76,Math.sin(a)*r];
+    const s=.012+rng()**2*.029;
+    splat(p,[s,s*1.17,s],foam[Math.floor(rng()*5)],.51+rng()*.36,null,2);
+  }
+  for (let i=0;i<180;i++) {
+    const r=.72+i*.081;
+    const radius=r*.054;
+    for (let j=0;j<5;j++) {
+      const p=[r,5.67+r*.032+jitter()*radius*1.4,jitter()*radius*1.9];
+      splat(p,[.16+radius*.29,.10+radius*.38,.10+radius*.50],0xe8c78b,
+        Math.max(.008,.025-r*.0010),null,3,.28);
+    }
+  }
+
+  for (let i=0;i<2500;i++) {
+    const a=TAU*rng(),r=.14+.9*rng();
+    const size=.023+rng()**2*.069;
+    splat([Math.cos(a)*r,rng()*.42,Math.sin(a)*r],[size,size*1.35,size],
+      foam[i%foam.length],.62+rng()*.29,null,8);
+  }
+
   return {
     points:new Float32Array(points),modes:new Uint8Array(modes),skin:new Float32Array(skin),
     normals:new Float32Array(normals),

@@ -7,7 +7,6 @@ import { heroTraits, starterHero, tiers } from '../cards/heroes.mjs'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from 'react'
 import { assembleCard, elements, type PracticeTable, type RaidRound } from '../cards/card'
 import {
-  allConsumables,
   AUTO_MAX_ROUNDS,
   backgrounds,
   cardStats,
@@ -30,11 +29,13 @@ import {
 } from '../cards/equipment.mjs'
 import { subscribeTable, workshopFetch } from '../cards/practice'
 import type { CardStatDeltas } from '../cards/face'
+import { AppearanceControls } from './AppearanceControls'
 import { HeroCard, MiniHeroCard, type AttachedCardItem } from './HeroCard'
 import { PackOpeningModal, type PackModalData } from './PackOpeningModal'
 import { stockBackground } from '../cards/stock'
 import { favoriteLimit, loadCollection, persist } from './playerProfile'
-import { EquipmentCardFace } from './EquipmentCardFace'
+import { awardedHeroCards, awardedItems } from './PackRewardCards'
+import { equipmentCardPrint, EquipmentCardFace } from './EquipmentCardFace'
 import { boosterPacks, equipmentPack } from '../player/trading.mjs'
 import { isTwitchExtension, subscribeTwitchAuth } from '../cards/twitch'
 import './workshop.css'
@@ -140,16 +141,13 @@ function ItemCard({
     m.frame = requestAnimationFrame(step)
   }
 
-  const tier = itemTier(item.id)
   const locked = !canEquipSlot(item.slot, draft.hero?.tier)
   return (
     <div className="item-card-wrap">
       <button
         ref={btnRef}
         className={`collectible item-card${fresh ? ' fresh-card' : ''}`}
-        data-grade={grade}
-        data-tier={tier.tier}
-        style={{ '--element': tier.color, '--stock': stockBackground(grade, 0, tier.tier) } as CSSProperties}
+        {...equipmentCardPrint(item)}
         aria-pressed={equipped}
         onPointerEnter={() => {
           setHovered(true)
@@ -205,6 +203,7 @@ export default function Workshop({ embedded = false, onSave, vaultPacksTarget }:
   embedded?: boolean; onSave?: (save: ReturnType<typeof loadCollection>) => void; vaultPacksTarget?: HTMLElement | null
 } = {}) {
   const [save, setSave] = useState(loadCollection)
+  const [loadedProfile, setLoadedProfile] = useState<string>()
   const { draft, profile, pendingPack } = save
   const [gearStock, setGearStock] = useState<Record<string, number>>({})
   const copies = useMemo(() => {
@@ -391,7 +390,8 @@ export default function Workshop({ embedded = false, onSave, vaultPacksTarget }:
           if (state.gold !== undefined) setGold(state.gold)
           if (state.heroes) setHeroes(state.heroes)
           updatePacks(state)
-          syncOwnedHero(state)
+          syncOwnedHero(state, true)
+          setLoadedProfile(profile)
         }
       })
       .catch(() => {})
@@ -400,7 +400,7 @@ export default function Workshop({ embedded = false, onSave, vaultPacksTarget }:
 
   useEffect(() => {
     const payload = readDraft(draft)
-    if (!connected || !payload || !condition) return
+    if (!connected || loadedProfile !== profile || !payload || !condition) return
     const controller = new AbortController()
     const delay = window.setTimeout(() => {
       workshopFetch('', {
@@ -414,7 +414,7 @@ export default function Workshop({ embedded = false, onSave, vaultPacksTarget }:
       clearTimeout(delay)
       controller.abort()
     }
-  }, [connected, draft, profile, condition])
+  }, [connected, draft, profile, condition, loadedProfile])
 
   function restoreCondition(next: typeof freshCondition) {
     setCondition(next)
@@ -424,7 +424,7 @@ export default function Workshop({ embedded = false, onSave, vaultPacksTarget }:
         : {
             ...current,
             generation: next.generation,
-            draft: { ...starterDraft, player: current.draft.player, background: current.draft.background },
+            draft: { ...starterDraft, player: current.draft.player, background: current.draft.background, appearance: current.draft.appearance },
           },
     )
   }
@@ -439,7 +439,7 @@ export default function Workshop({ embedded = false, onSave, vaultPacksTarget }:
     setPacks(state.packs)
   }
 
-  function syncOwnedHero(state: PracticeTable) {
+  function syncOwnedHero(state: PracticeTable, initial = false) {
     if (state.active === null) {
       setMissingHero(true)
       setCondition(undefined)
@@ -449,9 +449,13 @@ export default function Workshop({ embedded = false, onSave, vaultPacksTarget }:
     if (!ownDraft || !ownCondition) return
     setMissingHero(false)
     setCondition(ownCondition)
-    setSave((current) => state.active === (current.draft.hero?.id ?? 'starter') && ownCondition.generation === (current.generation ?? 1)
-      ? current
-      : { ...current, draft: ownDraft, generation: ownCondition.generation })
+    setSave(current => {
+      if (state.active !== (current.draft.hero?.id ?? 'starter') || ownCondition.generation !== (current.generation ?? 1)) {
+        return { ...current, draft: ownDraft, generation: ownCondition.generation }
+      }
+      if (initial && ownDraft.appearance) return { ...current, draft: { ...current.draft, appearance: ownDraft.appearance } }
+      return current
+    })
   }
 
   useEffect(() => {
@@ -529,7 +533,7 @@ export default function Workshop({ embedded = false, onSave, vaultPacksTarget }:
         persist(next)
         return next
       })
-      return { kind: 'hero', hero: state.characterLoot, items: (state.loot ?? []).flatMap((id) => allConsumables.filter((item) => item.id === id)) }
+      return { heroes: awardedHeroCards([state.characterLoot], state.heroes), items: awardedItems(state.loot ?? []) }
     } catch (error) {
       if (error instanceof Error && error.message === 'No packs') {
         setSave((current) => ({ ...current, pendingHero: undefined, pendingHeroPack: undefined }))
@@ -650,9 +654,7 @@ export default function Workshop({ embedded = false, onSave, vaultPacksTarget }:
       updatePacks(state)
       if (state.heroes) setHeroes(state.heroes)
       syncOwnedHero(state)
-      const drawn = state.loot
-        .map((id) => allConsumables.find((c) => c.id === id))
-        .filter((x): x is Item => Boolean(x))
+      const drawn = awardedItems(state.loot)
       setSave((current) => {
         const nextCopies = { ...current.copies }
         if (!state.gearStock) for (const { id } of drawn) nextCopies[id] = (nextCopies[id] ?? 0) + 1
@@ -664,9 +666,7 @@ export default function Workshop({ embedded = false, onSave, vaultPacksTarget }:
       setLoot(drawn)
       window.dispatchEvent(new Event('pirstale:inventory'))
       const heroes = state.characterLoots ?? []
-      return heroes.length
-        ? { kind: 'mixed', items: drawn, heroes }
-        : { kind: 'equipment', items: drawn }
+      return { items: drawn, heroes: awardedHeroCards(heroes, state.heroes) }
     } catch (error) {
       if (error instanceof Error && error.message === 'No packs') {
         setSave((current) => ({ ...current, pendingPack: undefined, pendingPackId: undefined }))
@@ -921,7 +921,10 @@ export default function Workshop({ embedded = false, onSave, vaultPacksTarget }:
                 </button>
               )}
             </div>
-            {!embedded && <Suspense fallback={<div className="hero-3d-box loading">3D-hahmoa ladataan…</div>}>
+            <AppearanceControls draft={draft} disabled={busy} onChange={(changes) => setSave(current => ({
+              ...current, draft: { ...current.draft, appearance: { ...current.draft.appearance, ...changes } },
+            }))} />
+            {(!embedded || draft.appearance) && <Suspense fallback={<div className="hero-3d-box loading">3D-hahmoa ladataan…</div>}>
               <HeroPreview3D
                 draft={previewDraft}
                 label={draft.player || card.name}
@@ -1131,11 +1134,7 @@ export default function Workshop({ embedded = false, onSave, vaultPacksTarget }:
           onCollect={(reward) => {
             setPackModal(null)
             window.dispatchEvent(new Event('pirstale:inventory'))
-            setStatus(
-              reward.kind === 'hero'
-                ? `${reward.hero.name} lisätty hahmokorttivarastoon!`
-                : `${reward.items.length + (reward.kind === 'mixed' ? reward.heroes.length : 0)} korttia lisätty korttivarastoon!`,
-            )
+            setStatus(`${reward.items.length + reward.heroes.length} korttia lisätty korttivarastoon!`)
           }}
         />, document.body
       )}

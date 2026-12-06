@@ -1,74 +1,16 @@
-import { createPortal, useFrame } from '@react-three/fiber'
+import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import {
   Color,
-  DepthTexture,
-  GLSL3,
   Group,
-  NearestFilter,
-  PlaneGeometry,
-  Scene,
   ShaderMaterial,
-  UnsignedByteType,
-  UnsignedIntType,
-  Vector2,
-  WebGLRenderTarget,
   type PointLight,
 } from 'three'
 import type { BossKind } from '../cards/card'
 import { SeaSplatSurface } from './ikiTurso/SeaSplatSurface'
-import { getDevRenderSettings, useRenderSetting } from './devRenderSettings'
+import { ArenaArtLayer } from './ArenaArtLayer'
 import { CARD_SLOT_SCALE, TABLE_SLOT_COUNT, tableSlotTransform } from './formation'
 import { drawTexture, tableInlay } from './textures'
-
-const tableBlitVertex = /* glsl */ `
-out vec2 vUv;
-void main() {
-  vUv = uv;
-  gl_Position = vec4(position.xy, 0.0, 1.0);
-}
-`
-
-const tableBlitFragment = /* glsl */ `
-precision highp float;
-uniform sampler2D tColor;
-uniform sampler2D tDepth;
-uniform vec2 uArtRes;
-uniform float uDither;
-uniform float uDitherAmt;
-in vec2 vUv;
-out vec4 fragColor;
-
-float bayer4(vec2 p) {
-  int x = int(mod(p.x, 4.0));
-  int y = int(mod(p.y, 4.0));
-  int idx = y * 4 + x;
-  float m[16] = float[16](
-    0.0, 8.0, 2.0, 10.0,
-    12.0, 4.0, 14.0, 6.0,
-    3.0, 11.0, 1.0, 9.0,
-    15.0, 7.0, 13.0, 5.0
-  );
-  return m[idx] / 16.0;
-}
-
-void main() {
-  vec2 px = floor(vUv * uArtRes);
-  vec2 snappedUv = (px + 0.5) / uArtRes;
-  vec4 c = texture(tColor, snappedUv);
-  if (c.a < 0.05) discard;
-  float depth = texture(tDepth, snappedUv).r;
-  vec3 col = c.rgb;
-  if (uDither > 0.5 && uDitherAmt > 0.005) {
-    float b = bayer4(px) - 0.5;
-    float amt = clamp(uDitherAmt, 0.0, 1.0);
-    float levels = mix(28.0, 5.0, amt);
-    col = floor(col * levels + b * mix(0.25, 1.35, amt) + 0.5) / levels;
-  }
-  fragColor = vec4(col, c.a);
-  gl_FragDepth = clamp(depth, 0.001, 0.999);
-}
-`
 
 const tablePixelVertex = /* glsl */ `
 varying vec2 vUv;
@@ -86,12 +28,7 @@ uniform sampler2D uMap;
 uniform vec3 uTint;
 uniform vec3 uLampColor;
 uniform float uIsCloth;
-uniform float uPixelate;
-uniform float uPixelSteps;
-uniform float uDither;
-uniform float uDitherAmt;
 uniform float uOpacity;
-uniform float uBrightness;
 varying vec2 vUv;
 varying vec3 vWorldPos;
 
@@ -101,39 +38,15 @@ float hash21(vec2 p) {
   return fract(p.x * p.y);
 }
 
-float bayer4(vec2 p) {
-  int x = int(mod(p.x, 4.0));
-  int y = int(mod(p.y, 4.0));
-  int idx = y * 4 + x;
-  if (idx == 0) return 0.0 / 16.0;
-  if (idx == 1) return 8.0 / 16.0;
-  if (idx == 2) return 2.0 / 16.0;
-  if (idx == 3) return 10.0 / 16.0;
-  if (idx == 4) return 12.0 / 16.0;
-  if (idx == 5) return 4.0 / 16.0;
-  if (idx == 6) return 14.0 / 16.0;
-  if (idx == 7) return 6.0 / 16.0;
-  if (idx == 8) return 3.0 / 16.0;
-  if (idx == 9) return 11.0 / 16.0;
-  if (idx == 10) return 1.0 / 16.0;
-  if (idx == 11) return 9.0 / 16.0;
-  if (idx == 12) return 15.0 / 16.0;
-  if (idx == 13) return 7.0 / 16.0;
-  if (idx == 14) return 13.0 / 16.0;
-  return 5.0 / 16.0;
-}
-
 void main() {
-  vec2 uv = uPixelate > 0.5
-    ? (floor(vUv * uPixelSteps) + 0.5) / uPixelSteps
-    : vUv;
+  vec2 uv = vUv;
   vec4 tex = texture2D(uMap, uv);
   if (tex.a < 0.01) discard;
   vec3 col = tex.rgb * uTint;
 
   if (uIsCloth > 0.5) {
     // Tactile matte woven billiard baize cloth (unmistakable diagonal twill + wool felt grain, ZERO specular gloss!)
-    vec2 clothCoord = uPixelate > 0.5 ? floor(vUv * uPixelSteps) * 1.35 : vWorldPos.xz * 22.0;
+    vec2 clothCoord = vWorldPos.xz * 22.0;
     float twillA = sin((clothCoord.x + clothCoord.y) * 3.14159);
     float twillB = sin((clothCoord.x - clothCoord.y) * 3.14159);
     float weave = (twillA * 0.60 + twillB * 0.40) * 0.115;
@@ -146,15 +59,6 @@ void main() {
     col = col * (0.90 + weave + woolGrain + macroNap) + uLampColor * lampPool * 0.15;
   }
 
-  col *= uBrightness;
-
-  if (uDither > 0.5 && uDitherAmt > 0.005) {
-    vec2 cell = uPixelate > 0.5 ? floor(vUv * uPixelSteps) : floor(gl_FragCoord.xy / 2.0);
-    float b = bayer4(cell) - 0.5;
-    float amt = clamp(uDitherAmt, 0.0, 1.0);
-    float levels = mix(28.0, 5.0, amt);
-    col = floor(col * levels + b * mix(0.25, 1.35, amt) + 0.5) / levels;
-  }
   gl_FragColor = vec4(col, tex.a * uOpacity);
   #include <colorspace_fragment>
 }
@@ -563,10 +467,7 @@ export function RitualTable({
   reducedMotion: boolean
   sea?: boolean
 }) {
-  const tablePixelate = useRenderSetting('tablePixelate')
-  const tableDither = useRenderSetting('tableDither')
-  const usePixelPass = tablePixelate || tableDither
-  const theme = themes[bossId === 'iki-turso' ? 'angler' : bossId] ?? themes.warden
+  const theme = themes[bossId === 'iki-turso' ? 'angler' : bossId === 'kalma' ? 'warden' : bossId]
   const inlay = useMemo(() => tableInlay(bossId), [bossId])
   const top = useMemo(() => drawBilliardFeltTexture(bossId), [bossId])
   const lampColor = bossId === 'spider' || bossId === 'angler' ? '#9e72ff' : '#ff9c3e'
@@ -580,12 +481,7 @@ export function RitualTable({
           uTint: { value: new Color(theme.topTint) },
           uLampColor: { value: new Color(lampColor) },
           uIsCloth: { value: 1.0 },
-          uPixelate: { value: 0 },
-          uPixelSteps: { value: 110 },
-          uDither: { value: 0 },
-          uDitherAmt: { value: 0.25 },
           uOpacity: { value: 1.0 },
-          uBrightness: { value: 1.0 },
         },
       }),
     [top, theme.topTint, lampColor],
@@ -602,113 +498,18 @@ export function RitualTable({
           uTint: { value: new Color('#ffffff') },
           uLampColor: { value: new Color('#000000') },
           uIsCloth: { value: 0.0 },
-          uPixelate: { value: 0 },
-          uPixelSteps: { value: 110 },
-          uDither: { value: 0 },
-          uDitherAmt: { value: 0.25 },
           uOpacity: { value: 0.84 },
-          uBrightness: { value: 1.0 },
         },
       }),
     [inlay],
   )
 
-  // Dedicated low-res offscreen FBO + DepthTexture so the ENTIRE table (felt, outer rims, neon ring, card pads AND both lamps!) pixelates & dithers cleanly!
-  const offscreenScene = useMemo(() => new Scene(), [])
-  const prevClear = useMemo(() => new Color(), [])
-  const tableRt = useMemo(() => {
-    const dt = new DepthTexture(320, 180)
-    dt.type = UnsignedIntType
-    dt.minFilter = NearestFilter
-    dt.magFilter = NearestFilter
-    return new WebGLRenderTarget(320, 180, {
-      type: UnsignedByteType,
-      minFilter: NearestFilter,
-      magFilter: NearestFilter,
-      depthBuffer: true,
-      depthTexture: dt,
-    })
-  }, [])
-  const blitGeo = useMemo(() => new PlaneGeometry(2, 2), [])
-  const blitMat = useMemo(
-    () =>
-      new ShaderMaterial({
-        glslVersion: GLSL3,
-        vertexShader: tableBlitVertex,
-        fragmentShader: tableBlitFragment,
-        transparent: true,
-        depthTest: true,
-        depthWrite: true,
-        uniforms: {
-          tColor: { value: tableRt.texture },
-          tDepth: { value: tableRt.depthTexture },
-          uArtRes: { value: new Vector2(320, 180) },
-          uDither: { value: 0 },
-          uDitherAmt: { value: 0.35 },
-        },
-      }),
-    [tableRt],
-  )
-
-  useFrame(({ gl, camera, size }) => {
-    const cfg = getDevRenderSettings()
-    const tablePx = Math.max(1, cfg.tablePixelSize ?? cfg.pixelSize ?? 3)
-    const tableDith = Math.max(0, Math.min(1, cfg.tableDitherStrength ?? cfg.dither ?? 0.4))
-    const steps = Math.max(18, Math.round(160 / tablePx))
-    feltMat.uniforms.uPixelate.value = cfg.tablePixelate ? 1.0 : 0.0
-    feltMat.uniforms.uPixelSteps.value = steps
-    feltMat.uniforms.uDither.value = cfg.tableDither && !usePixelPass ? 1.0 : 0.0
-    feltMat.uniforms.uDitherAmt.value = tableDith
-    feltMat.uniforms.uBrightness.value = 0.94 * cfg.brightness
-    inlayMat.uniforms.uPixelate.value = cfg.tablePixelate ? 1.0 : 0.0
-    inlayMat.uniforms.uPixelSteps.value = Math.round(steps * 0.95)
-    inlayMat.uniforms.uDither.value = cfg.tableDither && !usePixelPass ? 1.0 : 0.0
-    inlayMat.uniforms.uDitherAmt.value = tableDith
-    inlayMat.uniforms.uBrightness.value = cfg.brightness
-
-    if (!usePixelPass) return
-    const pxDiv = cfg.tablePixelate ? Math.max(1.25, tablePx * 1.35) : 1.0
-    const targetW = Math.max(80, Math.round(Math.max(size.width, 320) / pxDiv))
-    const targetH = Math.max(54, Math.round(Math.max(size.height, 200) / pxDiv))
-    if (tableRt.width !== targetW || tableRt.height !== targetH) {
-      tableRt.setSize(targetW, targetH)
-    }
-    blitMat.uniforms.uArtRes.value.set(targetW, targetH)
-    blitMat.uniforms.uDither.value = cfg.tableDither ? 1.0 : 0.0
-    blitMat.uniforms.uDitherAmt.value = tableDith
-
-    const prevTarget = gl.getRenderTarget()
-    const prevShadow = gl.shadowMap.enabled
-    gl.getClearColor(prevClear)
-    const prevAlpha = gl.getClearAlpha()
-    const prevAutoClear = gl.autoClear
-
-    gl.shadowMap.enabled = false
-    gl.autoClear = true
-    gl.setClearColor(0x000000, 0)
-    gl.setRenderTarget(tableRt)
-    gl.clear(true, true, false)
-    gl.render(offscreenScene, camera)
-
-    gl.setRenderTarget(prevTarget)
-    gl.setClearColor(prevClear, prevAlpha)
-    gl.autoClear = prevAutoClear
-    gl.shadowMap.enabled = prevShadow
-  }, 0)
-
-  useEffect(
-    () => () => {
-      inlay.dispose()
-      top.dispose()
-      feltMat.dispose()
-      inlayMat.dispose()
-      tableRt.depthTexture?.dispose()
-      tableRt.dispose()
-      blitGeo.dispose()
-      blitMat.dispose()
-    },
-    [inlay, top, feltMat, inlayMat, tableRt, blitGeo, blitMat],
-  )
+  useEffect(() => () => {
+    inlay.dispose()
+    top.dispose()
+    feltMat.dispose()
+    inlayMat.dispose()
+  }, [inlay, top, feltMat, inlayMat])
 
   const tableMeshes = sea ? (
     <group>
@@ -773,21 +574,11 @@ export function RitualTable({
 
   return (
     <group>
-      {usePixelPass ? (
-        <>
-          {createPortal(
-            <>
-              <ambientLight intensity={1.1} color="#d6d0e8" />
-              <directionalLight position={[-4, 10, 6]} intensity={1.85} color="#fff6eb" />
-              {tableMeshes}
-            </>,
-            offscreenScene,
-          )}
-          <mesh geometry={blitGeo} material={blitMat} renderOrder={1} frustumCulled={false} />
-        </>
-      ) : (
-        tableMeshes
-      )}
+      <ArenaArtLayer kind="table" renderOrder={1}>
+        <ambientLight intensity={1.1} color="#d6d0e8" />
+        <directionalLight position={[-4, 10, 6]} intensity={1.85} color="#fff6eb" />
+        {tableMeshes}
+      </ArenaArtLayer>
       {/* Dedicated Shadow Catcher disc flush over felt + inlay so heroes & bosses cast crisp directional shadows! */}
       <mesh position-y={0.023} rotation={[-Math.PI / 2, 0, 0]} scale={[tableWidth, tableLength, 1]} receiveShadow renderOrder={sea ? 2 : 6}>
         <circleGeometry args={[sea ? 4.3 : 4.15, tableSegments]} />

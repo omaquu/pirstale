@@ -2,7 +2,7 @@ import { pirstaleLogo } from './cards/artUrls'
 import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { assembleCard, type BossKind, type ChestDrop, type PackReveal, type PracticeHit, type PracticeTable } from './cards/card'
-import { cardStats, collection, maxUses, practiceMaxHealth, rarity, starterDraft } from './cards/equipment.mjs'
+import { cardStats, allConsumables, maxUses, practiceMaxHealth, rarity, starterDraft } from './cards/equipment.mjs'
 import { lilithHero } from './cards/heroes.mjs'
 import { createPracticeRaid, subscribeTable, workshopFetch } from './cards/practice'
 import patchCatalog from './cards/patch-fx-catalog.json'
@@ -17,6 +17,7 @@ import {
 import { actorTransform, bossHandPos, bossMouthPos, bossTargetPos, slotIndexFor, spiderSpinneretPos } from './overlay/formation'
 import { CombatReportModal } from './overlay/CombatReportModal'
 import { DevRenderPanel } from './overlay/DevRenderPanel'
+import { useKalmaPreview } from './overlay/kalma/useKalmaPreview'
 import { kalmaMoves, type KalmaTrial } from './overlay/kalma/kalmaTrial'
 import { ikiMoves, IKI_TARGET, seaActorTransform, type IkiTrial } from './overlay/ikiTurso/rig'
 import { IKI_LOCAL_SLOT, useIkiTrial } from './overlay/ikiTurso/useIkiTrial'
@@ -76,6 +77,7 @@ function ultImpactPos(effect: string, groundPlane: boolean | undefined, bossId: 
 }
 
 const BOSS_META: Record<BossKind, { name: string; resistances: string[]; weaknesses: string[] }> = {
+  kalma: { name: 'Kalma', resistances: ['shadow'], weaknesses: ['gold', 'fire'] },
   'iki-turso': { name: 'Iki-Turso', resistances: ['water', 'ice'], weaknesses: ['lightning'] },
   warden: { name: 'Luuvartija', resistances: ['ice'], weaknesses: ['fire', 'gold'] },
   spider: { name: 'Varjolukki', resistances: ['shadow'], weaknesses: ['fire', 'gold'] },
@@ -161,7 +163,8 @@ function Overlay() {
   const [loadout, setLoadout] = useState<number>()
   const [localBoss, setLocalBoss] = useState<BossKind>('warden')
   const [kalmaSelected, setKalmaSelected] = useState(() => new URLSearchParams(location.search).get('boss') === 'kalma')
-  const [kalmaTrial, setKalmaTrial] = useState<KalmaTrial>()
+  const kalmaPreview = useKalmaPreview()
+  const { trial: kalmaTrial, play: setKalmaTrial } = kalmaPreview
   const [testBoss, setTestBoss] = useState<BossKind>()
   const [demoTable, setDemoTable] = useState<PracticeTable>()
   const demoEngine = useRef<ReturnType<typeof createPracticeRaid> | undefined>(undefined)
@@ -228,9 +231,13 @@ function Overlay() {
 
   const timers = useRef<number[]>([])
   const ikiActive = preview && controls && !arenaEmbed && ikiSelected && !demoTable
-  const kalmaActive = preview && controls && !arenaEmbed && kalmaSelected
+  const kalmaActive = preview && controls && !arenaEmbed && kalmaSelected && !demoTable
   const round = demoTable?.round ?? (ikiActive || kalmaActive || testBoss !== undefined ? undefined : table?.round)
-  const bossId: BossKind = ikiActive ? 'iki-turso' : round?.bossId ?? testBoss ?? table?.bossId ?? localBoss
+  const bossId: BossKind = ikiActive ? 'iki-turso' : kalmaActive ? 'kalma' : round?.bossId ?? testBoss ?? table?.bossId ?? localBoss
+  useEffect(() => {
+    if (kalmaActive && kalmaPreview.hp === 0) setLocalBossShatterAt(at => Number.isFinite(at) ? at : performance.now())
+  }, [kalmaActive, kalmaPreview.hp])
+  const graveyardActive = bossId === 'kalma'
   const seaActive = ikiActive || bossId === 'iki-turso'
   const roundActive = !!round && round.phase !== 'IDLE'
 
@@ -267,6 +274,7 @@ function Overlay() {
   const blankDemo =
     controls &&
     published &&
+    !published.appearance &&
     !published.weapon &&
     !Object.values(published.parts).some(Boolean) &&
     !table?.hit &&
@@ -446,15 +454,18 @@ function Overlay() {
     const actorPos = ikiActive ? seaActorTransform(IKI_LOCAL_SLOT).position : actorTransform(0, 1).position
     const bPos = ikiActive ? IKI_TARGET : bossTargetPos(bossId)
     setHit(undefined)
+    if (kalmaActive && !Number.isFinite(localBossShatterAt) && (kind === 'fireball' || kind === 'ultimate')) {
+      kalmaPreview.strike(kind === 'ultimate' ? 30 : 14, now)
+    }
 
     if (kind === 'boss') {
-      const order: BossKind[] = ['warden', 'spider', 'ember', 'angler', 'wasp', 'iki-turso']
+      const order: BossKind[] = ['warden', 'spider', 'ember', 'angler', 'wasp', 'iki-turso', 'kalma']
       const nextBoss = order[(order.indexOf(ikiActive ? 'iki-turso' : bossId) + 1) % order.length]
       demoEngine.current = undefined
       setDemoTable(undefined)
       setTestBoss(nextBoss)
-      setKalmaSelected(false)
-      setKalmaTrial(undefined)
+      setKalmaSelected(nextBoss === 'kalma')
+      setKalmaTrial(nextBoss === 'kalma' ? { move: 'intro', at: now } : undefined)
       setIkiSelected(nextBoss === 'iki-turso')
       setLocalBossShatterAt(-Infinity)
       iki.reset()
@@ -465,7 +476,7 @@ function Overlay() {
     }
 
     if (kind === 'raid5' || kind === 'raid10' || kind === 'chest_demo') {
-      const count = kind === 'chest_demo' ? 5 : seaActive ? 12 : kind === 'raid10' ? 10 : 5
+      const count = kind === 'chest_demo' ? 5 : seaActive || graveyardActive ? 12 : kind === 'raid10' ? 10 : 5
       const engine = createPracticeRaid()
       demoEngine.current = engine
       setLocalBossShatterAt(-Infinity)
@@ -1162,6 +1173,12 @@ function Overlay() {
     const seaRound = round.bossId === 'iki-turso'
     const positionOf = (index: number) => seaRound ? seaActorTransform(slotIndexFor(index, count)).position
       : actorTransform(index, count).position
+    let encounterKalmaTrial: KalmaTrial | undefined = round.bossId === 'kalma' && round.phase === 'PLAY_CARD' && round.scheduled
+      ? { move: 'intro', at: round.startedAt - performance.timeOrigin } : undefined
+    const kalmaCombat = {
+      shieldHp: 0, shieldMaxHp: Math.ceil(round.bossMaxHp / 3), shieldAt: -Infinity,
+      skullsAt: -Infinity, skullTargetIndex: -1, skullHitAt: -Infinity,
+    }
     let seaTrial: IkiTrial | undefined = seaRound && round.phase === 'PLAY_CARD' && round.scheduled
       ? { move: 'intro', at: round.startedAt - performance.timeOrigin } : undefined
 
@@ -1261,10 +1278,29 @@ function Overlay() {
         bossShout = BOSS_SHOUT_BY_KIND[ev.kind]
       }
 
-      if (ev.kind === 'iki_move' && ev.move) {
+      if (ev.kind === 'kalma_move' && ev.kalmaMove) {
+        const at = round.startedAt + ev.atMs - performance.timeOrigin
+        const index = round.slots.findIndex(slot => slot.id === ev.targetId)
+        encounterKalmaTrial = { move: ev.kalmaMove, at, targetIndex: index >= 0 ? index : undefined }
+        if (ev.kalmaMove === 'skulls') {
+          kalmaCombat.skullsAt = at
+          kalmaCombat.skullTargetIndex = index
+        } else if (ev.kalmaMove === 'shield') {
+          kalmaCombat.shieldAt = at
+          kalmaCombat.shieldHp = ev.kalmaShieldHp ?? 0
+        }
+      } else if (ev.kind === 'kalma_block') {
+        kalmaCombat.shieldHp = ev.kalmaShieldHp ?? 0
+        if (ageMs < popupLifeMs) popups.push({ id: ev.id, damage: ev.damage ?? 0, statusText: 'KILPILUUSTO',
+          position: [bPos[0] + .55, bPos[1], bPos[2] + .35] })
+      } else if (ev.kind === 'iki_move' && ev.move) {
         const index = round.slots.findIndex(slot => slot.id === ev.targetId)
         seaTrial = { move: ev.move, at: round.startedAt + ev.atMs - performance.timeOrigin, targetIndex: index >= 0 ? slotIndexFor(index, count) : undefined }
-      } else if (ev.kind === 'iki_hit' && ev.targetId) {
+      } else if ((ev.kind === 'iki_hit' || ev.kind === 'kalma_hit' || ev.kind === 'kalma_skull_hit') && ev.targetId) {
+        if (ev.kind === 'kalma_skull_hit') {
+          kalmaCombat.skullHitAt = round.startedAt + ev.atMs - performance.timeOrigin
+          kalmaCombat.skullTargetIndex = round.slots.findIndex(entry => entry.id === ev.targetId)
+        }
         const slot = slotState.get(ev.targetId)
         if (slot) {
           if (ev.slotHp !== undefined) slot.hp = ev.slotHp
@@ -2197,6 +2233,8 @@ function Overlay() {
 
     return {
       slots: cards,
+      kalmaTrial: round.phase === 'REWARD' ? undefined : encounterKalmaTrial,
+      kalmaCombat: round.bossId === 'kalma' && round.phase === 'REVEAL_AND_BATTLE' && bossHp > 0 ? kalmaCombat : undefined,
       seaTrial: round.phase === 'REWARD' ? undefined : seaTrial,
       bossId: round.bossId,
       bossName: round.bossName,
@@ -2231,7 +2269,7 @@ function Overlay() {
 
   const liveChestAt = useMemo(() => {
     const defeatedAt = round?.phase === 'IDLE' ? round.defeatedAt
-      : round?.phase === 'REWARD' && round.winner === 'party' ? round.startedAt : undefined
+      : round?.phase === 'REWARD' && round.winner === 'party' ? (round.defeatedAt ?? round.startedAt) : undefined
     if (defeatedAt === undefined) return -Infinity
     const key = String(defeatedAt)
     if (chestOpenRef.current.key !== key) {
@@ -2387,7 +2425,7 @@ function Overlay() {
       : undefined
 
   const combinedLiveFx = roundView ? [...roundView.liveFx, ...localLiveFx].slice(-8) : localLiveFx
-  const obsIdleFade = !arenaEmbed && !controls && !roundActive && !hit && !opening && localLiveFx.length === 0
+  const obsIdleFade = !arenaEmbed && !controls && !roundActive && !Number.isFinite(chestOpenAt) && !hit && !opening && localLiveFx.length === 0
   const activeBossName = kalmaActive ? 'Kalma' : ikiActive ? 'Iki-Turso' : roundView ? roundView.bossName : bossTitle(bossId)
   const activeTicker = roundView ? roundView.combatTicker : localTicker
   const diceAge = round ? roundClock - round.startedAt : 0
@@ -2403,14 +2441,15 @@ function Overlay() {
         <ViewErrorBoundary fallback={<p className="scene-error">3D-näkymä ei käynnistynyt. Tarkista WebGL 2 ja selaimen laitteistokiihdytys.</p>}>
           <Suspense fallback={null}>
             <RaidScene
-              slots={ikiActive || kalmaActive ? iki.slots : roundView ? roundView.slots : arenaEmbed ? [] : localSlots}
+              slots={kalmaActive ? kalmaPreview.crew(iki.slots) : ikiActive ? iki.slots : roundView ? roundView.slots : arenaEmbed ? [] : localSlots}
               sea={seaActive}
-              kalma={kalmaActive}
-              kalmaTrial={kalmaTrial}
+              kalma={graveyardActive}
+              kalmaTrial={kalmaActive ? kalmaTrial : roundView?.kalmaTrial}
+              kalmaCombat={kalmaActive ? kalmaPreview.combat : roundView?.kalmaCombat}
               ikiTrial={ikiActive ? iki.trial : liveSeaTrial}
               bossId={roundView ? roundView.bossId : bossId}
               bossName={activeBossName}
-              bossHp={Number.isFinite(chestOpenAt) ? 0 : roundView ? roundView.bossHp : arenaEmbed ? practiceMaxHealth : localBossHp}
+              bossHp={Number.isFinite(chestOpenAt) ? 0 : kalmaActive ? kalmaPreview.hp : roundView ? roundView.bossHp : arenaEmbed ? practiceMaxHealth : localBossHp}
               bossMaxHp={roundView ? roundView.bossMaxHp : practiceMaxHealth}
               bossResistances={roundView ? roundView.bossResistances : BOSS_META[bossId]?.resistances ?? []}
               bossWeaknesses={roundView ? roundView.bossWeaknesses : BOSS_META[bossId]?.weaknesses ?? []}
@@ -2427,7 +2466,8 @@ function Overlay() {
               bossEmberCleaveAt={roundView ? roundView.bossEmberCleaveAt : localBossEmberCleaveAt}
               bossEmberBurnAt={roundView ? roundView.bossEmberBurnAt : localBossEmberBurnAt}
               bossEmberNovaAt={roundView ? roundView.bossEmberNovaAt : localBossEmberNovaAt}
-              bossShatterAt={roundView ? roundView.bossShatterAt : localBossShatterAt}
+              bossShatterAt={round?.defeatedAt !== undefined && roundView?.bossHp === 0
+                ? round.defeatedAt - performance.timeOrigin : roundView ? roundView.bossShatterAt : localBossShatterAt}
               chestOpenAt={chestOpenAt}
               chestDrops={round?.phase === 'REWARD' && round.winner === 'party' ? (round.chestDrops ?? []) : []}
               onDropLand={handleDropLand}
@@ -2475,7 +2515,7 @@ function Overlay() {
         />
       )}
 
-      {controls && <DevRenderPanel storm={seaActive} />}
+      {controls && <DevRenderPanel />}
 
       {controls && (
         <aside className="trial-panel">
@@ -2511,16 +2551,16 @@ function Overlay() {
                   }}>{kalmaActive ? 'Takaisin alkuperäiseen pöytään' : 'Kalma · Hautausmaa'}</button>
                 )}
                 {kalmaActive && kalmaMoves.map(([move, label]) => (
-                  <button key={move} type="button" onClick={() => setKalmaTrial({ move, at: performance.now() })}>
+                  <button key={move} type="button" disabled={Number.isFinite(chestOpenAt)} onClick={() => setKalmaTrial({ move, at: performance.now() })}>
                     {label}
                   </button>
                 ))}
-                {seaActive && !roundActive && <button type="button" onClick={() => triggerTest('raid10')}>Testiraidi (12 pelaajaa)</button>}
+                {(seaActive || graveyardActive) && !roundActive && <button type="button" onClick={() => triggerTest('raid10')}>Testiraidi (12 pelaajaa)</button>}
                 {ikiActive && ikiMoves.map(([move, label]) => (
                   <button type="button" key={move} onClick={() => iki.play(move)}>{label}</button>
                 ))}
                 {actionsForBoss(roundView ? roundView.bossId : bossId)
-                  .filter(([kind]) => !seaActive && !kalmaActive || ['boss', 'shatter', 'damage', 'fireball', 'ultimate', 'gear', 'destroy'].includes(kind))
+                  .filter(([kind]) => !seaActive && !graveyardActive || ['boss', 'shatter', 'damage', 'fireball', 'ultimate', 'gear', 'destroy'].includes(kind))
                   .map(([key, label]) => (
                   <button type="button" key={key} onClick={() => triggerTest(key)}>
                     {label}
@@ -2633,7 +2673,7 @@ function Overlay() {
           )}
           {opening.rare.map((id) => (
             <span key={id}>
-              {rarity(id) === 'unique' ? 'Uniikki' : 'Legendaarinen'} · {collection.find((item) => item.id === id)?.label}
+              {rarity(id) === 'unique' ? 'Uniikki' : 'Legendaarinen'} · {allConsumables.find((item) => item.id === id)?.label}
             </span>
           ))}
         </aside>

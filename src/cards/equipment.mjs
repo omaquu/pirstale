@@ -1,3 +1,4 @@
+import { readAppearance } from './appearance.mjs'
 import { starterHero, heroBonuses, roleSynergyBonus } from './heroes.mjs'
 export const equipment = {
   wings: [
@@ -31,7 +32,7 @@ export const equipment = {
 }
 
 /** @typedef {keyof typeof equipment} Slot */
-/** @typedef {{ player: string, parts: Record<Slot, string | null>, weapon: string | null, background: string, hero?:typeof starterHero }} Draft */
+/** @typedef {{ player: string, parts: Record<Slot, string | null>, weapon: string | null, background: string, hero?:typeof starterHero, appearance?:import('./appearance.mjs').Appearance }} Draft */
 /** @type {Slot[]} */
 export const slots = ['clothing', 'glasses', 'ears', 'tail', 'wings']
 
@@ -161,7 +162,8 @@ export function readDraft(value, hero = value?.hero ?? starterHero) {
   if (weapon !== null && !weapons.some((item) => item.id === weapon)) return null
   const background = value.background ?? starterDraft.background
   if (!backgrounds.some((entry) => entry.id === background)) return null
-  return { player, parts, weapon, background, hero }
+  const appearance = readAppearance(value.appearance)
+  return { player, parts, weapon, background, hero, ...(appearance ? { appearance } : {}) }
 }
 
 export const backgrounds = [

@@ -1,69 +1,21 @@
-import { useTexture } from '@react-three/drei'
+import { Html } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
-import { Suspense, useEffect, useMemo, useRef } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Color, Group } from 'three'
-import { artPath, elements, type PackReveal } from '../cards/card'
-import { collection, rarity } from '../cards/equipment.mjs'
-import { drawTexture } from './textures'
-
-function RareCard({ id, index, count }: { id: string; index: number; count: number }) {
-  const item = collection.find((entry) => entry.id === id)!
-  const art = useTexture(`${artPath}/collectibles/${item.image}.png`)
-  const face = useMemo(() => drawTexture(300, 420, (ctx) => {
-    const grade = rarity(id)
-    const accent = grade === 'unique' ? '#9aebff' : '#f9d991'
-    ctx.fillStyle = '#281733'
-    ctx.fillRect(0, 0, 300, 420)
-    ctx.strokeStyle = accent
-    ctx.lineWidth = 9
-    ctx.strokeRect(8, 8, 284, 404)
-    ctx.fillStyle = elements[item.element].color
-    ctx.globalAlpha = 0.23
-    ctx.fillRect(25, 82, 250, 234)
-    ctx.globalAlpha = 1
-    ctx.textAlign = 'center'
-    ctx.fillStyle = accent
-    ctx.font = 'bold 25px Georgia, serif'
-    ctx.fillText(item.label, 150, 57, 245)
-    ctx.font = 'bold 19px sans-serif'
-    ctx.fillText(grade === 'unique' ? 'UNIIKKI' : 'LEGENDAARINEN', 150, 366)
-  }), [id, item])
-  useEffect(() => () => face.dispose(), [face])
-  const image = art.image as HTMLImageElement
-  const ratio = image.width / image.height
-  return <group position={[(index - (count - 1) / 2) * 1.24, 0.16, 0.03]} rotation-x={-0.18}>
-    <mesh><boxGeometry args={[1.1, 1.54, 0.045]} /><meshStandardMaterial color="#dcae62" metalness={0.65} /></mesh>
-    <mesh position-z={0.025}><planeGeometry args={[1.1, 1.54]} /><meshBasicMaterial map={face} toneMapped={false} /></mesh>
-    <mesh position={[0, 0.035, 0.03]}><planeGeometry args={[Math.min(0.82, ratio * 0.78), Math.min(0.78, 0.82 / ratio)]} />
-      <meshBasicMaterial map={art} transparent depthWrite={false} toneMapped={false} /></mesh>
-  </group>
-}
-
-function CharacterPrize({opening}:{opening:PackReveal}){
-  const ext = opening.character === 'Lilith' ? '.png' : '.webp'
-  const portrait=useTexture(artPath+'/portrait-'+opening.character!.toLowerCase()+ext)
-  const face=useMemo(()=>drawTexture(300,420,ctx=>{
-    const tint=opening.characterTier==='Unique'?'#9aeadd':'#eec37a'
-    ctx.fillStyle='#231c31';ctx.fillRect(0,0,300,420)
-    ctx.strokeStyle=tint;ctx.lineWidth=7;ctx.strokeRect(7,7,286,406)
-    ctx.drawImage(portrait.image as CanvasImageSource,-35,-42,370,415)
-    ctx.fillStyle='#211c28';ctx.fillRect(14,329,272,73)
-    ctx.textAlign='center';ctx.fillStyle=tint;ctx.font='bold 30px Georgia';ctx.fillText(opening.character!,150,360)
-    ctx.font='18px sans-serif';ctx.fillText(opening.characterTier!,150,390)
-  }),[opening,portrait])
-  useEffect(()=>()=>face.dispose(),[face])
-  return <mesh position-z={.07}><planeGeometry args={[1.18,1.66]}/><meshBasicMaterial map={face} toneMapped={false}/></mesh>
-}
+import type { PackReveal } from '../cards/card'
+import { awardedItems, broadcastHeroCards, PackRewardCards } from '../viewer/PackRewardCards'
 
 export function RaidPack({ opening, reducedMotion }: { opening: PackReveal; reducedMotion: boolean }) {
   const start = useRef(performance.now())
   const wrap = useRef<Group>(null)
   const burst = useRef<Group>(null)
-  const prizes = useRef<Group>(null)
+  const [revealed, setRevealed] = useState(false)
+  const heroes = useMemo(() => broadcastHeroCards(opening.heroDrafts, opening.character, opening.characterTier), [opening])
+  const items = useMemo(() => awardedItems(opening.items ?? opening.rare), [opening])
   const glow = useMemo(() => new Color(opening.rare.length ? '#ffc155' : '#bc83ff').multiplyScalar(3), [opening])
 
   useFrame(() => {
-    if (!wrap.current || !burst.current || !prizes.current) return
+    if (!wrap.current || !burst.current) return
     const elapsed = (performance.now() - start.current) / 1000
     const crack = reducedMotion ? 0.3 : 0.85
     wrap.current.visible = elapsed < crack
@@ -73,7 +25,7 @@ export function RaidPack({ opening, reducedMotion }: { opening: PackReveal; redu
     wrap.current.position.y = -0.55 + rise * 0.65
     burst.current.visible = elapsed >= crack && elapsed < crack + 0.78
     burst.current.scale.setScalar(reducedMotion ? 1 : Math.max(0.1, (elapsed - crack) * 2.4))
-    prizes.current.visible = elapsed >= crack
+    if (!revealed && elapsed >= crack) setRevealed(true)
   })
 
   return <group position={[0.07, 2.47, 2]}>
@@ -96,11 +48,8 @@ export function RaidPack({ opening, reducedMotion }: { opening: PackReveal; redu
         </mesh>
       })}
     </group>
-    <group ref={prizes} visible={false}>
-      <Suspense fallback={null}>
-        {opening.character && <CharacterPrize opening={opening}/>}
-        {opening.rare.map((id, index) => <RareCard key={id} id={id} index={index} count={opening.rare.length} />)}
-      </Suspense>
-    </group>
+    {revealed && <Html center zIndexRange={[32, 30]} style={{ pointerEvents: 'none' }}>
+      <div className="pack-broadcast-rewards"><PackRewardCards heroes={heroes} items={items} /></div>
+    </Html>}
   </group>
 }

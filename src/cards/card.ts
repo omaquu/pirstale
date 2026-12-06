@@ -17,7 +17,7 @@ import {
 } from './equipment.mjs'
 
 export type { Draft }
-export type BossKind = 'warden' | 'spider' | 'ember' | 'angler' | 'wasp' | 'iki-turso'
+export type BossKind = 'warden' | 'spider' | 'ember' | 'angler' | 'wasp' | 'iki-turso' | 'kalma'
 export type RoundPhase = 'IDLE' | 'PLAY_CARD' | 'REVEAL_AND_BATTLE' | 'REWARD'
 
 export type ChestDrop = {
@@ -89,11 +89,17 @@ export type BattleEvent = {
     | 'wasp_swarm'
     | 'iki_move'
     | 'iki_hit'
+    | 'kalma_move'
+    | 'kalma_hit'
+    | 'kalma_block'
+    | 'kalma_skull_hit'
     | 'poison_tick'
     | 'frozen_skip'
     | 'stun_skip'
     | 'card_down'
     | 'boss_down'
+  kalmaShieldHp?: number
+  kalmaMove?: 'skulls' | 'shield' | 'scratch' | 'vortex'
   move?: 'attack' | 'bite' | 'dive' | 'sweep'
   roll?: number
   startingSide?: 'party' | 'boss'
@@ -276,7 +282,7 @@ export type PracticeHit = {
   critical: boolean
 }
 
-export type PackReveal = { id: string; player: string; rare: string[]; character?:string; characterTier?:string; kind?:string }
+export type PackReveal = { id: string; player: string; rare: string[]; items?: string[]; heroDrafts?: Draft[]; character?:string; characterTier?:string; kind?:string }
 export type PracticeTable = {
   condition: typeof freshCondition
   ownCondition?: typeof freshCondition

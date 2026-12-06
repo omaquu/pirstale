@@ -1,3 +1,4 @@
+import { ArenaArtLayer, isVisibleInScene, type ArenaLayer } from './ArenaArtLayer'
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import { getDevRenderSettings } from './devRenderSettings'
@@ -194,7 +195,7 @@ function makeCloud(data: GaussianModel, sea: boolean) {
   return { geometry, material, texture, pose, bones, sort }
 }
 
-export function GaussianActor({ data, position, yaw = 0, scale, sample, sea = false, dither = .06, name }: {
+export function GaussianActor({ data, position, yaw = 0, scale, sample, sea = false, dither = .06, name, artLayer = sea || data.normals ? 'boss' : false, renderOrder = artLayer === 'table' ? 1 : 4 }: {
   data: GaussianModel
   position: readonly [number, number, number]
   yaw?: number
@@ -203,18 +204,21 @@ export function GaussianActor({ data, position, yaw = 0, scale, sample, sea = fa
   sea?: boolean
   dither?: number | (() => number)
   name: string
+  artLayer?: ArenaLayer | false
+  renderOrder?: number
 }) {
   const root = useRef<Group>(null)
   const cloud = useMemo(() => makeCloud(data, sea), [data, sea])
   const view = useMemo(() => new Matrix4(), [])
   const viewport = useMemo(() => new Vector4(), [])
   const lastSort = useRef(-Infinity)
+  const sortedView = useMemo(() => new Matrix4(), [])
   useFrame(({ camera, clock }) => {
-    if (!root.current) return
+    if (!root.current || !isVisibleInScene(root.current)) return
     root.current.updateWorldMatrix(true, false)
     camera.updateWorldMatrix(true, false)
     sample(cloud.pose, clock.elapsedTime)
-    cloud.material.uniforms.uDither.value = Math.max(0, Math.min(1, typeof dither === 'function' ? dither() : dither))
+    cloud.material.uniforms.uDither.value = artLayer ? 0 : Math.max(0, Math.min(1, typeof dither === 'function' ? dither() : dither))
     cloud.bones.needsUpdate = true
     if (data.normals) {
       const settings = getDevRenderSettings()
@@ -227,10 +231,14 @@ export function GaussianActor({ data, position, yaw = 0, scale, sample, sea = fa
       cloud.material.uniforms.uLightLevels.value.set(settings.keyIntensity, settings.ambientFill, settings.rimIntensity)
     }
     if (clock.elapsedTime - lastSort.current >= 1 / 28) {
-      cloud.sort(view.multiplyMatrices(camera.matrixWorldInverse, root.current.matrixWorld))
+      view.multiplyMatrices(camera.matrixWorldInverse, root.current.matrixWorld)
+      if (data.jointCount > 1 || !sortedView.equals(view) || !Number.isFinite(lastSort.current)) {
+        cloud.sort(view)
+        sortedView.copy(view)
+      }
       lastSort.current = clock.elapsedTime
     }
-  })
+  }, -1)
   useEffect(() => () => {
     lastSort.current = -Infinity
     cloud.geometry.dispose()
@@ -238,13 +246,13 @@ export function GaussianActor({ data, position, yaw = 0, scale, sample, sea = fa
     cloud.texture.dispose()
     cloud.bones.dispose()
   }, [cloud])
-  return (
-    <group ref={root} name={name} position={position} rotation-y={yaw} scale={scale}>
-      <mesh geometry={cloud.geometry} material={cloud.material} frustumCulled={false} renderOrder={4}
-        onBeforeRender={(gl) => {
-          gl.getCurrentViewport(viewport)
-          cloud.material.uniforms.uBuffer.value.set(viewport.z, viewport.w)
-        }} />
-    </group>
-  )
+  const surface = <mesh geometry={cloud.geometry} material={cloud.material} frustumCulled={false} renderOrder={renderOrder}
+    material-depthWrite={Boolean(artLayer)}
+    onBeforeRender={(gl) => {
+      gl.getCurrentViewport(viewport)
+      cloud.material.uniforms.uBuffer.value.set(viewport.z, viewport.w)
+    }} />
+  return <group ref={root} name={name} position={position} rotation-y={yaw} scale={scale}>
+    {artLayer ? <ArenaArtLayer kind={artLayer} renderOrder={renderOrder}>{surface}</ArenaArtLayer> : surface}
+  </group>
 }

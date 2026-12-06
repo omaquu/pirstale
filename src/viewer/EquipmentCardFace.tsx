@@ -1,7 +1,19 @@
+import type { CSSProperties } from 'react'
+import { stockBackground } from '../cards/stock'
 import { artPath, elements } from '../cards/card'
-import { rarity, slotLabels, type collection, type weaponCards } from '../cards/equipment.mjs'
+import { itemTier, rarity, slotLabels, type collection, type weaponCards } from '../cards/equipment.mjs'
 
 export type EquipmentItem = (typeof collection)[number] | (typeof weaponCards)[number]
+
+export function equipmentCardPrint(item: EquipmentItem) {
+  const grade = rarity(item.id)
+  const tier = itemTier(item.id)
+  return {
+    'data-grade': grade,
+    'data-tier': tier.tier,
+    style: { '--element': tier.color, '--stock': stockBackground(grade, 0, tier.tier) } as CSSProperties,
+  }
+}
 
 export function EquipmentCardFace({ item }: { item: EquipmentItem }) {
   const grade = rarity(item.id)

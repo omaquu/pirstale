@@ -95,7 +95,7 @@ export function buildSeaBoard([rx,rz],cards,rafts,buoys,boss) {
       splat([px,-.087,pz],[s*1.15,.010,s*.52],[0x527888,0x729ba2,0x9abdc5][i%3],.50+rng()*.32,undefined,4);
     }
   }
-  for (let band=0;band<3;band++) for (let i=0;i<920;i++) {
+  for (let band=0;band<3;band++) for (let i=0;i<1560;i++) {
     const a=TAU*rng(),breakup=Math.sin(a*8+band*2.8)+.68*Math.cos(a*17-1.6*band);
     if (breakup<-.35+band*.32 && rng()<.91) continue;
     const r=(2.22+.46*band+breakup*.15+.12*Math.sin(a*3)+rng()**2*.23)*.38;

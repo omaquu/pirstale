@@ -1,0 +1,4 @@
+.avatar-editor { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: .55rem; margin: .7rem 0; padding: .65rem .8rem .85rem; border: 1px solid #64546d; border-radius: .55rem; }
+.avatar-editor legend { padding: 0 .35rem; font-weight: 650; }
+.avatar-editor label { display: grid; gap: .25rem; min-width: 0; }
+.avatar-editor select { width: 100%; color: #f4eafc; background: #211b2c; border: 1px solid #766781; border-radius: .35rem; padding: .4rem; }

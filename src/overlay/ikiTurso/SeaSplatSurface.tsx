@@ -6,7 +6,6 @@ import {
   RawShaderMaterial, RGBAFormat, Vector2, Vector3, Vector4, type Camera,
 } from 'three'
 import { TABLE_SLOT_COUNT, tableSlotTransform } from '../formation'
-import { getDevRenderSettings } from '../devRenderSettings'
 import { IKI_ORIGIN, seaActorTransform } from './rig'
 import { buildSeaBoard } from './seaBoard.js'
 
@@ -37,7 +36,8 @@ vec3 seaSurface(vec2 position) {
   float crest=sin(a);
   float height=.235*crest+.092*crest*crest-.046+.100*sin(b)+.031*sin(c);
   vec2 slope=(.235+.184*crest)*cos(a)*swell+.100*cos(b)*chop+.031*cos(c)*ripple;
-  return vec3(height,slope)*vec3(.29,.50,.50);
+  // Preserve the reference wave profile over the entire curved tabletop.
+  return vec3(height*.62,slope*.62);
 }
 vec3 reflectedLamp(vec2 p,vec2 lamp,vec2 slope,float shine) {
   vec2 delta=p-lamp,reflect=(delta-vec2(slope.x*.22,.08+slope.y*.27))*vec2(1.43,.63);
@@ -52,8 +52,15 @@ void main() {
   float mode=a.w;
   mat3 basis=mat3(1.);
   if (mode==1. || mode==4. || mode==5.) {
+    const vec2 rockCentre=vec2(0.,-3.20);
+    vec2 local=(p.xz-rockCentre)/.37;
+    if (mode==5.) {
+      float surge=uTime*1.8-dot(local,vec2(1.3,.76));
+      p.xz=rockCentre+(p.xz-rockCentre)*(1.+.062*sin(surge));
+      tint.a*=.68+.25*sin(surge+.75);
+    }
     vec3 surface=seaSurface(p.xz);
-    p.y+=surface.x;
+    p.y+=surface.x*mix(.63,1.,smoothstep(1.9,3.9,length(local)));
     basis[0].y=surface.y;
     basis[2].y=surface.z;
     if (mode==1.) {
@@ -63,9 +70,13 @@ void main() {
       float fresnel=pow(1.-clamp(dot(normal,eye),0.,1.),3.);
       tint.rgb*=.79+.41*smoothstep(-.105,.13,surface.x);
       tint.rgb+=vec3(.044,.095,.122)*(glint*.93+fresnel*.39);
+      vec3 lantern=vec3(0.,.045+5.62*.37,-3.20)-p;
+      float warm=pow(max(0.,dot(normal,normalize(normalize(lantern)+eye))),72.);
+      tint.rgb+=vec3(.26,.14,.049)*warm*smoothstep(1.9,3.9,length(local))*
+        (1.-smoothstep(28.,178.,dot(lantern,lantern)/(.37*.37)));
       tint.rgb+=reflectedLamp(p.xz,uBuoys[0],surface.yz,glint)+reflectedLamp(p.xz,uBuoys[1],surface.yz,glint);
     } else if (mode==4.) tint.a*=smoothstep(.030,.096,surface.x+.030*surface.y);
-    else tint.a*=.69+.27*sin(uTime*1.8-dot(p.xz,vec2(2.,1.4)));
+
   }
   if (mode==7. || mode==8.) {
     p.y+=.014*sin(anchor.x*1.5+anchor.y*1.1-uTime*1.7)*(mode==8.?1.8:1.);
@@ -102,19 +113,16 @@ const fragmentShader = /* glsl */ `
 precision highp float;
 in vec2 vOffset;
 in vec4 vPigment;
-uniform float uDither;
+
 uniform vec2 uBuffer;
 out vec4 outColor;
-const int bayer[16]=int[16](0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5);
+
 void main() {
   float r2=dot(vOffset,vOffset);
   if (r2>7.56) discard;
   float alpha=min(.985,vPigment.a*exp(-.51*pow(r2,1.09)));
   if (alpha<.014) discard;
-  ivec2 px=ivec2(gl_FragCoord.xy*min(.67,520./uBuffer.y));
-  float ordered=(float(bayer[(px.y&3)*4+(px.x&3)])+.5)/16.-.5;
-  vec3 color=clamp(vPigment.rgb+ordered*pow(uDither,.68)*.188,0.,1.);
-  outColor=vec4(pow(color,vec3(2.2))*alpha,alpha);
+  outColor=vec4(pow(clamp(vPigment.rgb,0.,1.),vec3(2.2))*alpha,alpha);
 }
 `
 
@@ -153,7 +161,7 @@ function makeSurface(width: number, length: number) {
     blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor,
     uniforms: {
       uData: { value: texture }, uBuffer: { value: new Vector2(640, 480) }, uTime: { value: 0 },
-      uRadii: { value: new Vector2(width, length) }, uDither: { value: .34 },
+      uRadii: { value: new Vector2(width, length) },
       uBuoys: { value: seaBuoyPositions.map(([x, z]) => new Vector2(x, z)) },
     },
   })
@@ -189,7 +197,6 @@ export function SeaSplatSurface({ radii, reducedMotion }: { radii: [number, numb
   const viewport = useMemo(() => new Vector4(), [])
   useFrame(({ clock, camera }) => {
     surface.material.uniforms.uTime.value = reducedMotion ? 0 : clock.elapsedTime
-    surface.material.uniforms.uDither.value = Math.max(0, Math.min(1, getDevRenderSettings().stormDither))
     surface.sort(camera)
   }, -2)
   useEffect(() => () => {

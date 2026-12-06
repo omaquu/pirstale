@@ -1,28 +1,20 @@
 # Pirstaleen bossit ja korttiareenat
 
-## Rakenna areena pelipöydän koordinaatteihin
+## Tuo alkuperäinen Gaussian-splat-areena
 
-1. Tee ympäristö hakemistoon `src/overlay/<bossi>/`. Liitä se `RaidScene`-komponenttiin. Pöydän yhteinen koko on noin 7,45 × 9,35 peliyksikköä. Säilytä kaikki 12 korttipaikkaa ja niiden kaari.
-2. Ota korttien ja hahmojen paikat `formation.ts`-tiedostosta. Jos areenan alusta muuttaa hahmojen korkeutta, käytä samaa areenakohtaista muunnosta hahmoille, kohdistukselle, osumille ja vahinkoteksteille. Vajaat raidit keskitetään `slotIndexFor`-funktiolla.
-3. Lisää varjoja vastaanottava mesh ympäristön pinnan yläpuolelle. Valitse pohjan, lautojen, tukien ja muiden kiinteiden kappaleiden toteutus niin, että ne kestävät katselun myös sivuilta.
-
-## Yhdistä Gaussiset splatit, mesh ja shaderit
-
-| Osa | Toteutus |
-| --- | --- |
-| Bossin pinta | Vie splattien sijainti, skaala, väri, peittävyys, normaali ja luupaino. Käytä `GaussianActor`-renderöintiä, joka projisoi jokaisen splatin kameran mukaan. |
-| Varjot | Tee matalapolygoninen varjoverkko. Käytä samoja nivelmuunnoksia kuin näkyvässä bossissa. Aseta verkolle `castShadow` ja vastaanottajalle `receiveShadow`. |
-| Valaistus | Anna splattien shaderille päävalon suunta ja korkeus sekä pää-, ympäristö- ja reunavalon voimakkuus. Tarkista jokainen säädin ääripäissä. |
-| Efektit | Tee suihkut, pöly, usva ja vaahto kolmiulotteisilla shader-partikkeleilla. Käytä Gaussisia splatteja, kun haluat yksityiskohtaisen, eri kuvakulmissa toimivan tilavuuden. |
-
-Iki-Turson esimerkki on hakemistossa `src/overlay/ikiTurso/`. Sen 34 % dither on oma näkymänsä asetus. Kalman esimerkki on hakemistossa `src/overlay/kalma/`, jossa hautausmaa, bossi ja kokeiltavat efektit ovat omissa komponenteissaan.
+1. Avaa bossin hyväksytty HTML-esikatselu ja etsi sen käyttämä mallidata tai proseduraalinen generaattori. Tuo koko näkymä peliin. Kalman maasto, hautakivet ja kasvillisuus kuuluvat samaan kokonaisuuteen kuin Kalma. Iki-Turson kokonaisuuteen kuuluvat meri, kivet, roiskeet, majakka, valokeila sekä kuolema- ja aarrekohdat.
+2. Säilytä splattien sijainnit, kolmen akselin mittakaavat, rotaatiot, värit, peittävyydet, normaalit ja luupainot. Säilytä efektiryhmien tunnisteet ja alkuperäisten animaatioiden ajoitus. Vertaa tulosta lähteeseen edestä, sivulta sekä kuoleman ja arkun ilmestymisen hetkellä.
+3. Sovita lähde pelipöydän noin 7,45 × 9,35 yksikön alueelle. Käytä samaa muunnosta maastolle ja siihen sidotuille yksityiskohdille. Aseta 12 korttipaikkaa ja hahmot areenan pinnalle. Hae niiden järjestys ja keskitys tiedostosta `formation.ts`. Kohdista iskut hahmojen todellisiin pelikoordinaatteihin.
+4. Tee animoitu, matalapolygoninen mesh varjoja varten. Mesh käyttää näkyvän Gaussian-bossin luumuunnoksia. Aseta verkolle `castShadow` ja ympäristön vastaanottajalle `receiveShadow`. Säilytä näkyvän pinnan alkuperäiset splatit.
+5. Tarkista kehittäjäpaneelista kirkkaus, paletti, pikselikoko, dither, ulkoreunat ja sisäviivat. Testaa pöytä ja bossi myös pienellä dither-arvolla. Testaa päävaloa kahdesta suunnasta ja reunavaloa sivulta.
+6. Rajaa OBS-kamera koko pöydän ja bossin ympärille myös saapumisen ja kuoleman aikana. Tarkista vaakakuva ja kapea selainikkuna. Tallenna kuoleman aikaleima taistelun tilaan, jotta saman arkun animaatio jatkuu oikein palkintovaiheessa ja uudelleen avatussa overlayssa.
 
 ## Ajoita hyökkäys, osuma ja bossin saapuminen
 
 1. Valitse kohde hyökkäyksen alussa ja tallenna tunniste tapahtumaan. Suuntaa bossi kohteeseen ennakoinnin aikana. Sido lähde animoituun niveleen, kuten suuhun, ja laske loppupiste kohteen todellisesta paikasta.
 2. Kirjaa hyökkäyksen käynnistys ja osuma pelin aikajanalle eri tapahtumina. Tarkista aluehyökkäyksen osumahetket kaikille 12 paikalle animaation kulkemalta reitiltä. Iki-Turson mitatut ajat ovat tiedostossa `src/cards/ikiTursoCombat.mjs`.
 3. Kytke saapuminen tunnin kierroksen `PLAY_CARD`-vaiheen aloitusaikaan. Kameran ja efektien pitää siirtyä raidin kuvakulmaan itsestään. Uudelleen avattu overlay jatkaa oikeasta kohdasta.
-4. Näytä arkku puolueen voiton jälkeen. Säilytä voiton tila ja arkku levossa seuraavaan bossin saapumiseen tai pöydän nollaukseen asti.
+4. Näytä arkku pelaajien voiton jälkeen. Säilytä voiton tila ja arkku levossa seuraavaan bossin saapumiseen tai pöydän nollaukseen asti.
 
 ## Tarkista ennen yhdistämistä
 

@@ -6,6 +6,7 @@ import type { Draft } from '../cards/card'
 import { cardStats } from '../cards/equipment.mjs'
 import { attackEffectFor, skillLabelFor, type PatchFxSpec } from '../cards/skillEffects'
 import { InkActors, type ActorSlot } from '../overlay/InkActors'
+import { PlayerGaussian, usesPlayerGaussian } from '../overlay/PlayerGaussian'
 import { SplatFxList } from '../overlay/SplatFx'
 
 class PreviewBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
@@ -223,6 +224,10 @@ export default function HeroPreview3D({
               reducedMotion={reducedMotion}
             />
             <SplatFxList effects={fxList} reducedMotion={reducedMotion} />
+          </Suspense>
+          <Suspense fallback={null}>
+            {actorSlots.filter(usesPlayerGaussian).map(slot =>
+              <PlayerGaussian key={slot.id} slot={slot} reducedMotion={reducedMotion} />)}
           </Suspense>
         </Canvas>
       </PreviewBoundary>

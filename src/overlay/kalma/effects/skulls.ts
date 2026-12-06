@@ -30,7 +30,7 @@ export class KalmaSkulls extends Group {
     this.add(...this.actors, ...this.trails.flat())
   }
 
-  private sample(out: Vector3, target: SkullTarget, i: number, time: number, reduced: boolean) {
+  private sample(out: Vector3, target: SkullTarget, i: number, time: number, reduced: boolean, hitAge: number) {
     const launch = 0.18 + i * 0.137
     const flight = 0.66 + 0.065 * (i % 3)
     const age = time - launch
@@ -43,6 +43,13 @@ export class KalmaSkulls extends Group {
       target[1] + 0.30 + Math.sin(turn * 2 + i * 0.8) * 0.15,
       target[2] + Math.sin(turn) * radius,
     )
+    if (hitAge >= 0 && hitAge < .62) {
+      // The impact event is authoritative. Bring the skulls to contact, then arc back into orbit.
+      const distance = 1 - ease(0, .62, hitAge)
+      out.x += (target[0] - out.x) * distance * .97
+      out.y += (target[1] - out.y) * distance * .91 + .12 * Math.sin(hitAge / .62 * Math.PI)
+      out.z += (target[2] - out.z) * distance * .97
+    }
     if (age < flight) {
       const progress = ease(0, flight, age)
       out.lerpVectors(this.source, out, progress)
@@ -51,21 +58,21 @@ export class KalmaSkulls extends Group {
     return out
   }
 
-  seek(time: number, _brightness = 1, reducedMotion = false) {
-    this.visible = time >= 0 && time < KALMA_SKULLS_MS / 1000
-    const fade = 1 - ease(4.62, 5.26, time)
+  seek(time: number, _brightness = 1, reducedMotion = false, persistent = false, hitAge = Infinity) {
+    this.visible = time >= 0 && (persistent || time < KALMA_SKULLS_MS / 1000)
+    const fade = persistent ? 1 : 1 - ease(4.62, 5.26, time)
     for (const [i, actor] of this.actors.entries()) {
       const target = this.targets[i % this.targets.length]
       const age = time - 0.18 - i * 0.137
       actor.visible = age >= 0 && fade > 0.005
-      this.sample(actor.position, target, i, time, reducedMotion)
+      this.sample(actor.position, target, i, time, reducedMotion, hitAge)
       const turn = Math.atan2(target[0] - actor.position.x, target[2] - actor.position.z)
       actor.rotation.set(0.23 * Math.sin(age * 5 + i), turn + 0.35 * Math.sin(age * 4.1 + i), -0.17 * Math.cos(age * 4 + i))
       actor.scale.setScalar((0.79 + 0.10 * (i % 3)) * ease(0, 0.16, age) * fade)
       for (const [j, dot] of this.trails[i].entries()) {
         const delay = (j + 1) * (reducedMotion ? 0.026 : 0.039)
         dot.visible = age > delay && fade > 0.005
-        this.sample(this.p, target, i, time - delay, reducedMotion)
+        this.sample(this.p, target, i, time - delay, reducedMotion, hitAge - delay)
         dot.position.copy(this.p)
         dot.scale.setScalar((0.075 - j * 0.009) * fade * saturate((age - delay) * 15))
       }

@@ -96,6 +96,11 @@ export const bosses = {
     rarityBonus: 28,
     difficulty: 1.30,
   },
+  kalma: {
+    id: 'kalma', name: 'Kalma', element: 'shadow', baseline5Hp: 660,
+    resistances: ['shadow'], weaknesses: ['gold', 'fire'],
+    equipDropMult: 1.40, heroDropMult: 1.40, rarityBonus: 22, difficulty: 1.18,
+  },
   'iki-turso': {
     id: 'iki-turso',
     name: 'Iki-Turso',
@@ -612,6 +617,33 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
   }
 
   let bossHp = round.bossMaxHp
+  let kalmaShieldHp = 0
+  let skullTarget = null
+
+  function damageBoss(raw, atMs) {
+    const blocked = Math.min(kalmaShieldHp, raw)
+    if (blocked > 0) {
+      kalmaShieldHp -= blocked
+      timeline.push({id: nextId(), atMs, kind: 'kalma_block', damage: blocked, kalmaShieldHp, bossHp})
+    }
+    const hpLost = Math.min(bossHp, raw - blocked)
+    bossHp -= hpLost
+    return hpLost
+  }
+
+  function orbitStrike(atMs) {
+    if (!skullTarget || bossHp <= 0) return
+    if (skullTarget.hp <= 0) skullTarget = sim.find(hero => hero.hp > 0)
+    if (!skullTarget) return
+    const damage = Math.min(skullTarget.hp, 5)
+    skullTarget.hp -= damage
+    addUlt(skullTarget, ultGainDamaged)
+    timeline.push({id: nextId(), atMs, kind: 'kalma_skull_hit', targetId: skullTarget.slot.id,
+      damage, slotHp: skullTarget.hp, ultAfter: skullTarget.ult, bossHp})
+    if (skullTarget.hp === 0) timeline.push({id: nextId(), atMs: atMs + 160,
+      kind: 'card_down', targetId: skullTarget.slot.id, slotHp: 0, bossHp})
+  }
+
   const roll = rollD6()
   const startingSide = roll <= 3 ? 'boss' : 'party'
   timeline.push({
@@ -645,7 +677,30 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
       const pattern = bossTurnCount % 3
       const sizeScale = Math.min(1.35, 0.85 + sim.length * 0.06)
 
-      if (round.bossId === 'angler') {
+      if (round.bossId === 'kalma') {
+        // Summon once per encounter. A surviving guard keeps its remaining HP across every turn.
+        const move = bossTurnCount === 1 ? 'skulls' : bossTurnCount === 2 ? 'shield'
+          : bossTurnCount % 2 === 0 ? 'vortex' : 'scratch'
+        const target = move === 'skulls' || move === 'scratch' ? pickTankOr(living, fallbackTarget).target : null
+        if (move === 'shield') kalmaShieldHp = Math.ceil(round.bossMaxHp / 3)
+        const labels = { skulls: 'Kiertävät pääkallot', shield: 'Kilpiluusto', vortex: 'Luupyörremyrsky', scratch: 'Luurangon raapaisu' }
+        timeline.push({id: nextId(), atMs: cursor, kind: 'kalma_move', kalmaMove: move, targetId: target?.slot.id,
+          kalmaShieldHp, bossHp, ticker: `Kalma: ${labels[move]}`})
+        if (move === 'skulls') skullTarget = target
+        if (move === 'vortex' || move === 'scratch') {
+          const impact = cursor + (move === 'scratch' ? 1290 : 1600)
+          for (const hero of target ? [target] : living) {
+            const { dmg, guarded, dodged } = applyDamageToHero(hero, (move === 'scratch' ? 19 : 13) * sizeScale)
+            if (!dodged) addUlt(hero, ultGainDamaged)
+            timeline.push({id: nextId(), atMs: impact, kind: 'kalma_hit', targetId: hero.slot.id,
+              damage: dmg, slotHp: hero.hp, shieldAfter: hero.shieldHp, ultAfter: hero.ult, guarded, dodged, bossHp})
+            if (hero.hp === 0) timeline.push({id: nextId(), atMs: impact + 160, kind: 'card_down',
+              targetId: hero.slot.id, slotHp: 0, bossHp})
+          }
+        }
+        if (move !== 'skulls') orbitStrike(cursor + 1870)
+        cursor += { skulls: 2250, shield: 2600, scratch: 2930, vortex: 4100 }[move]
+      } else if (round.bossId === 'angler') {
         if (pattern === 1) {
           const fallback = [...living].sort((a, b) => b.hp - a.hp)[0]
           const { target, taunted } = pickTankOr(living, fallback)
@@ -1262,8 +1317,7 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
           const mult = ultDef.damageMult ?? 2.25
           const unbuffedRaw = Math.round((actor.stats.attack * mult + actor.hero.tier * 4 + (actor.hero.skill === 'nova' ? 14 : 0)) * elMod.mult)
           const raw = Math.round((effAtk * mult + actor.hero.tier * 4 + (actor.hero.skill === 'nova' ? 14 : 0)) * elMod.mult)
-          const damage = Math.min(bossHp, Math.max(2, raw))
-          bossHp -= damage
+          const damage = damageBoss(Math.max(2, raw), cursor)
           attributeBuffDamage(actor, Math.min(damage, unbuffedRaw), damage)
           timeline.push({
             id: nextId(),
@@ -1322,8 +1376,7 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
           const base = Math.max(2, Math.round((actor.stats.attack + actor.buffAtk + (nova ? 12 + actor.hero.tier * 2 : 0)) * webMult * elMod.mult))
           const unbuffedDmg = critOnlyFromBuff ? unbuffedBase : critical ? Math.round(unbuffedBase * 1.5) : unbuffedBase
           const rawDmg = critical ? Math.round(base * 1.5) : base
-          const damage = Math.min(bossHp, Math.max(2, isFollowup ? Math.round(rawDmg * 0.8) : rawDmg))
-          bossHp -= damage
+          const damage = damageBoss(Math.max(2, isFollowup ? Math.round(rawDmg * 0.8) : rawDmg), cursor)
           attributeBuffDamage(actor, Math.min(damage, isFollowup ? Math.round(unbuffedDmg * 0.8) : unbuffedDmg), damage)
           const ultBefore = actor.ult
           const ultGain = addUlt(actor, isFollowup ? 15 : critical ? ultGainCrit : ultGainHit)
@@ -1395,6 +1448,7 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
         }
       }
 
+      orbitStrike(cursor + 660)
       cursor += sim.length > 6 ? 2250 : 2850
       if (bossHp <= 0) {
         winner = 'party'
@@ -1462,7 +1516,7 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
       },
     ]),
   )
-  if (round.bossId === 'iki-turso') timeline.sort((a, b) => a.atMs - b.atMs)
+  if (round.bossId === 'iki-turso' || round.bossId === 'kalma') timeline.sort((a, b) => a.atMs - b.atMs)
   return { timeline, durationMs, winner, bossHp, outcomes, chestDrops, combatReport }
 }
 
@@ -1509,6 +1563,7 @@ export function createWorkshopEngine({
         ...state.round,
         phase: 'REVEAL_AND_BATTLE',
         startedAt: now,
+        defeatedAt: winner === 'party' ? now + (timeline.find(event => event.kind === 'boss_down')?.atMs ?? durationMs) : undefined,
         phaseEndsAt: now + durationMs,
         winner,
         bossHp,
@@ -1627,7 +1682,7 @@ export function createWorkshopEngine({
       const idle = makeIdleRound(state.bossId)
       state = await saveTable({
         ...state, pendingOutcomes: {},
-        round: won ? { ...idle, winner: 'party', bossHp: 0, defeatedAt: state.round.startedAt } : idle,
+        round: won ? { ...idle, winner: 'party', bossHp: 0, defeatedAt: state.round.defeatedAt ?? state.round.startedAt } : idle,
       }, true)
     }
     const hour = Math.floor(now / bossHourMs)
@@ -2192,6 +2247,7 @@ export function createWorkshopEngine({
         const activeStats = cardStats(activeDraft)
         const hero = drawHero(nextId(), Math.random, activeStats.rarityFind ?? 0, requestedPack)
         const loot = drawPack(profile.unique, activeStats.rarityFind ?? 0, 2)
+        const row = heroRow(hero, requestedPack.background)
         const next = {
           ...profile,
           unique: [...profile.unique, ...loot.filter((id) => rarity(id) === 'unique')],
@@ -2199,7 +2255,7 @@ export function createWorkshopEngine({
           characterPacks: profile.characterPacks - (owned > 0 ? 0 : 1),
           heroPackInventory: { ...profile.heroPackInventory, [requestedPack.id]: Math.max(0, owned - 1) },
           lastHeroPack: { action: input.action, hero, loot },
-          ...replaceHeroes(profile, [...profile.heroes, heroRow(hero, requestedPack.background)]),
+          ...replaceHeroes(profile, [...profile.heroes, row]),
         }
         await storage.setProfile(key, next)
         if (hero.tier >= 4) {
@@ -2209,7 +2265,9 @@ export function createWorkshopEngine({
               opening: {
                 id: input.action,
                 player: activeDraft.player || 'Katsoja',
-                rare: [],
+                rare: loot.filter(id => rarity(id) !== 'regular'),
+                items: loot,
+                heroDrafts: [row.draft],
                 kind: 'character',
                 character: hero.name,
                 characterTier: tiers[hero.tier].label,
@@ -2292,7 +2350,7 @@ export function createWorkshopEngine({
         await storage.setProfile(key, next)
       }
       const player = readDraft(input)?.player || 'Katsoja'
-      const opening = { id: input.action, player, rare: loot.filter((id) => rarity(id) !== 'regular') }
+      const opening = { id: input.action, player, items: loot, heroDrafts: heroes.map(row => row.draft), rare: loot.filter((id) => rarity(id) !== 'regular') }
       const rareHero = characterLoots.filter((hero) => hero.tier >= 4).sort((a, b) => b.tier - a.tier)[0]
       if (rareHero) Object.assign(opening, { kind: 'character', character: rareHero.name, characterTier: tiers[rareHero.tier].label })
       if (opening.rare.length || rareHero) {

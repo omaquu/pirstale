@@ -16,6 +16,7 @@ const BOSS_BAR_COLORS: Record<BossKind, [string, string, string]> = {
   spider: ['#c92c7a', '#ff6eb8', '#ff5ea6'],
   ember: ['#d93c14', '#ff9d3b', '#ff8228'],
   angler: ['#1098cc', '#5cf2ff', '#3aeaff'],
+  kalma: ['#45584c', '#d2ded0', '#9dc99e'],
   'iki-turso': ['#177084', '#a2f5fc', '#4adbe8'],
   wasp: ['#d4a010', '#ffe45c', '#ffd438'],
 }

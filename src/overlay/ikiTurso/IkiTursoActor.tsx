@@ -40,6 +40,41 @@ void main() {
   #include <colorspace_fragment>
 }
 `
+const beamVertex = /* glsl */ `
+attribute vec2 glow;
+uniform float uViewport;
+varying float vGlow;
+void main() {
+  vGlow=glow.y;
+  gl_PointSize=clamp(glow.x*uViewport*abs(projectionMatrix[1][1])*.37,2.,130.);
+  gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+}
+`
+const beamFragment = /* glsl */ `
+varying float vGlow;
+void main() {
+  vec2 p=gl_PointCoord*2.-1.;
+  float density=vGlow*exp(-4.4*dot(p,p));
+  if (density<.001) discard;
+  gl_FragColor=vec4(.71,.42,.13,density);
+}
+`
+
+function makeBeam() {
+  const positions: number[] = [], glows: number[] = []
+  for (let i = 0; i < 128; i++) {
+    const r = .72 + i * .058
+    for (let j = 0; j < 5; j++) {
+      positions.push(r, r * .032 + Math.sin(i * 7.1 + j * 2.43) * r * .042,
+        Math.sin(i * 3.93 + j * 2.97) * r * .053)
+      glows.push(.27 + r * .104, Math.max(.004, .017 - r * .0016))
+    }
+  }
+  const geometry = new BufferGeometry()
+  geometry.setAttribute('position', new Float32BufferAttribute(positions, 3))
+  geometry.setAttribute('glow', new Float32BufferAttribute(glows, 2))
+  return geometry
+}
 
 export default function IkiTursoActor({ trial, reducedMotion }: { trial?: IkiTrial; reducedMotion: boolean }) {
   const rig = useMemo(getIkiRig, [])
@@ -64,6 +99,7 @@ export default function IkiTursoActor({ trial, reducedMotion }: { trial?: IkiTri
     return { geometry, pose, texture, uniforms: { uPose: { value: texture }, uViewport: { value: 720 } } }
   }, [rig])
   const beam = useRef<Group>(null)
+  const beamGeometry = useMemo(makeBeam, [])
   const viewport = useMemo(() => new Vector2(), [])
   useFrame(({ gl, clock }) => {
     gl.getDrawingBufferSize(viewport)
@@ -76,17 +112,18 @@ export default function IkiTursoActor({ trial, reducedMotion }: { trial?: IkiTri
   useEffect(() => () => {
     buffers.geometry.dispose()
     buffers.texture.dispose()
-  }, [buffers])
+    beamGeometry.dispose()
+  }, [buffers, beamGeometry])
   return <>
     <group name="Iki-Turso ja majakka" position={IKI_ORIGIN} scale={IKI_SCALE}>
       <points geometry={buffers.geometry} frustumCulled={false}>
         <shaderMaterial vertexShader={vertexShader} fragmentShader={fragmentShader} uniforms={buffers.uniforms} />
       </points>
       <group ref={beam} position={[0, 5.65, 0]}>
-        <mesh position-x={2.25} rotation-z={Math.PI / 2}>
-          <coneGeometry args={[.45, 4.5, 12, 1, true]} />
-          <meshBasicMaterial color="#ffdc8a" transparent opacity={.095} depthWrite={false} blending={AdditiveBlending} />
-        </mesh>
+        <points geometry={beamGeometry}>
+          <shaderMaterial vertexShader={beamVertex} fragmentShader={beamFragment}
+            uniforms={{ uViewport: buffers.uniforms.uViewport }} transparent depthWrite={false} blending={AdditiveBlending} />
+        </points>
       </group>
     </group>
     {trial?.move === 'dive' && <ReturnSplashes started={trial.at} />}

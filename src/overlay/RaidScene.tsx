@@ -91,12 +91,14 @@ function StageCamera({
   focusZ = 0,
   focusIntensity = 0,
   reducedMotion,
+  sea = false,
 }: {
   shakeAt?: number
   focusX?: number
   focusZ?: number
   focusIntensity?: number
   reducedMotion: boolean
+  sea?: boolean
 }) {
   const camera = useRef<Camera>(null)
   const { width, height } = useThree((state) => state.size)
@@ -136,20 +138,20 @@ function StageCamera({
         ? 1.02 + Math.sin(cineClock.current * 0.11) * 0.03 + smoothFocusInt.current * 0.09
         : 1.0
 
-    const yaw = CAM_BASE_YAW + (cfg.cameraYaw * Math.PI) / 180 + cineYaw
-    const pitchDeg = Math.max(15, Math.min(72, (CAM_BASE_PITCH * 180) / Math.PI + (cfg.cameraPitch - 40)))
+    const yaw = (sea ? -.16 : CAM_BASE_YAW) + (cfg.cameraYaw * Math.PI) / 180 + cineYaw
+    const pitchDeg = Math.max(15, Math.min(72, ((sea ? .61 : CAM_BASE_PITCH) * 180) / Math.PI + (cfg.cameraPitch - 40)))
     const pitch = Math.max(0.24, Math.min(1.26, (pitchDeg * Math.PI) / 180 + cinePitch))
 
-    const targetX = CAMERA_TARGET[0] + smoothFocusX.current * 0.34
-    const targetY = CAMERA_TARGET[1]
-    const targetZ = CAMERA_TARGET[2] + smoothFocusZ.current * 0.38
+    const targetX = (sea ? 0 : CAMERA_TARGET[0]) + smoothFocusX.current * 0.34
+    const targetY = sea ? .79 : CAMERA_TARGET[1]
+    const targetZ = (sea ? 0 : CAMERA_TARGET[2]) + smoothFocusZ.current * 0.38
 
     const horiz = Math.cos(pitch) * CAM_RADIUS
     const cx = targetX + Math.sin(yaw) * horiz
     const cy = targetY + Math.sin(pitch) * CAM_RADIUS
     const cz = targetZ + Math.cos(yaw) * horiz
 
-    const baseZoom = Math.min(width / 18.2, height / 11.6) * cfg.cameraZoom * cineZoom
+    const baseZoom = Math.min(width / 18.2, height / (sea ? 9.9 : 11.6)) * cfg.cameraZoom * cineZoom
     if (Math.abs(baseZoom - lastZoom.current) > 0.005) {
       camera.current.zoom = baseZoom
       camera.current.updateProjectionMatrix()
@@ -332,6 +334,7 @@ export function RaidScene({
         focusZ={camFocusZ}
         focusIntensity={camFocusInt}
         reducedMotion={reducedMotion}
+        sea={sea}
       />
       <DynamicShadowLight />
       <ambientLight

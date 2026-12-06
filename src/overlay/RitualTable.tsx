@@ -16,7 +16,7 @@ import {
   type PointLight,
 } from 'three'
 import type { BossKind } from '../cards/card'
-import { SeaBuoys, SeaRafts, SeaSurface } from './ikiTurso/SeaArena'
+import { SeaSplatSurface } from './ikiTurso/SeaSplatSurface'
 import { getDevRenderSettings, useDevRenderSettings } from './devRenderSettings'
 import { CARD_SLOT_SCALE, TABLE_SLOT_COUNT, tableSlotTransform } from './formation'
 import { drawTexture, tableInlay } from './textures'
@@ -709,7 +709,15 @@ export function RitualTable({
     [inlay, top, feltMat, inlayMat, tableRt, blitGeo, blitMat],
   )
 
-  const tableMeshes = (
+  const tableMeshes = sea ? (
+    <group>
+      <mesh position-y={-.443} scale={[tableWidth, 1, tableLength]}>
+        <cylinderGeometry args={[4.30, 4.19, .628, 96]} />
+        <meshBasicMaterial color="#162435" />
+      </mesh>
+      <SeaSplatSurface radii={[4.33 * tableWidth, 4.33 * tableLength]} reducedMotion={reducedMotion} />
+    </group>
+  ) : (
     <group>
       <TableBand y={-0.64} upper={3.3} lower={3.16} thickness={0.28} color={theme.bandDark} />
       <TableBand y={-0.46} upper={3.77} lower={3.38} thickness={0.22} color={theme.bandMid} />
@@ -722,7 +730,6 @@ export function RitualTable({
       {/* Cushioned wooden/dark-metal billiard rail lip seated cleanly BELOW the felt top (so felt is 100% visible!) */}
       <TableBand y={-0.056} upper={4.33} lower={4.20} thickness={0.095} color={theme.bandMid} />
       {/* Matte woven billiard felt tabletop surface */}
-      {sea ? <SeaSurface dimensions={[tableWidth, tableLength]} reducedMotion={reducedMotion} /> : <>
       <mesh position-y={0.008} rotation={[-Math.PI / 2, 0, 0]} scale={[tableWidth, tableLength, 1]} receiveShadow material={feltMat}>
         <circleGeometry args={[4.22, tableSegments]} />
       </mesh>
@@ -733,7 +740,6 @@ export function RitualTable({
       <mesh position={[0, 0.019, 0.05]} rotation-x={-Math.PI / 2} material={inlayMat}>
         <planeGeometry args={[4.6, 5.6]} />
       </mesh>
-      </>}
       {/* Fixed 12 lamp-to-lamp card slots hugging the curved foreground rim! */}
       {Array.from({ length: TABLE_SLOT_COUNT }, (_, idx) => {
         const tf = tableSlotTransform(idx)
@@ -750,7 +756,7 @@ export function RitualTable({
         )
       })}
       {/* Exactly 2 ornate flanking arena lights (1 left, 1 right) framing the 12 card slots! */}
-      {sea ? <><SeaRafts reducedMotion={reducedMotion} /><SeaBuoys reducedMotion={reducedMotion} /></> : [-1, 1].map((side) =>
+      {[-1, 1].map((side) =>
         bossId === 'warden' || bossId === 'ember' || bossId === 'wasp' ? (
           <group key={side}>
             <BrazierLamp x={side * 3.12} z={-0.78} reducedMotion={reducedMotion} />

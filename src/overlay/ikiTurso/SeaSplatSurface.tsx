@@ -1,0 +1,200 @@
+import { useFrame } from '@react-three/fiber'
+import { useEffect, useMemo } from 'react'
+import {
+  CustomBlending, DataTexture, DynamicDrawUsage, Float32BufferAttribute, FloatType, GLSL3,
+  InstancedBufferAttribute, InstancedBufferGeometry, NearestFilter, OneFactor, OneMinusSrcAlphaFactor,
+  RawShaderMaterial, RGBAFormat, Vector2, Vector3, Vector4, type Camera,
+} from 'three'
+import { TABLE_SLOT_COUNT, tableSlotTransform } from '../formation'
+import { IKI_ORIGIN, seaActorTransform } from './rig'
+import { buildSeaBoard } from './seaBoard.js'
+
+export const seaBuoyPositions = [[-3.18, -.56], [3.18, -.56]] as const
+const dataWidth = 1024
+const vertexShader = /* glsl */ `
+precision highp float;
+precision highp sampler2D;
+in vec2 corner;
+in float order;
+uniform sampler2D uData;
+uniform mat4 viewMatrix;
+uniform mat4 projectionMatrix;
+uniform vec2 uBuffer;
+uniform vec2 uRadii;
+uniform vec2 uBuoys[2];
+uniform vec3 cameraPosition;
+uniform float uTime;
+out vec2 vOffset;
+out vec4 vPigment;
+vec4 loadData(int i) {
+  return texelFetch(uData,ivec2(i%1024,i/1024),0);
+}
+vec3 seaSurface(vec2 position) {
+  const vec2 swell=vec2(.52,.83), chop=vec2(-1.69,1.24), ripple=vec2(2.84,1.59);
+  vec2 p=position*vec2(6.9,8.6)/uRadii+vec2(0.,2.1);
+  float a=dot(swell,p)-uTime*1.44,b=dot(chop,p)-uTime*2.01,c=dot(ripple,p)+uTime*2.57;
+  float crest=sin(a);
+  float height=.235*crest+.092*crest*crest-.046+.100*sin(b)+.031*sin(c);
+  vec2 slope=(.235+.184*crest)*cos(a)*swell+.100*cos(b)*chop+.031*cos(c)*ripple;
+  return vec3(height,slope)*vec3(.29,.50,.50);
+}
+vec3 reflectedLamp(vec2 p,vec2 lamp,vec2 slope,float shine) {
+  vec2 delta=p-lamp,reflect=(delta-vec2(slope.x*.22,.08+slope.y*.27))*vec2(1.43,.63);
+  return vec3(1.,.61,.27)*(.19*exp(-dot(delta,delta)*2.8)+(.35+.39*shine)*exp(-dot(reflect,reflect)*16.));
+}
+void main() {
+  int idx=int(order+.5)*4;
+  vec4 a=loadData(idx),shape=loadData(idx+1);
+  vec3 p=a.xyz,sigma=shape.xyz;
+  vec4 tint=loadData(idx+2);
+  vec2 anchor=loadData(idx+3).xy;
+  float mode=a.w;
+  mat3 basis=mat3(1.);
+  if (mode==1. || mode==4. || mode==5.) {
+    vec3 surface=seaSurface(p.xz);
+    p.y+=surface.x;
+    basis[0].y=surface.y;
+    basis[2].y=surface.z;
+    if (mode==1.) {
+      vec3 normal=normalize(vec3(-surface.y,1.,-surface.z));
+      vec3 eye=normalize(cameraPosition-p);
+      float glint=pow(max(0.,dot(normal,normalize(normalize(vec3(-.49,.32,.81))+eye))),14.);
+      float fresnel=pow(1.-clamp(dot(normal,eye),0.,1.),3.);
+      tint.rgb*=.79+.41*smoothstep(-.105,.13,surface.x);
+      tint.rgb+=vec3(.044,.095,.122)*(glint*.93+fresnel*.39);
+      tint.rgb+=reflectedLamp(p.xz,uBuoys[0],surface.yz,glint)+reflectedLamp(p.xz,uBuoys[1],surface.yz,glint);
+    } else if (mode==4.) tint.a*=smoothstep(.030,.096,surface.x+.030*surface.y);
+    else tint.a*=.69+.27*sin(uTime*1.8-dot(p.xz,vec2(2.,1.4)));
+  }
+  if (mode==7. || mode==8.) {
+    p.y+=.014*sin(anchor.x*1.5+anchor.y*1.1-uTime*1.7)*(mode==8.?1.8:1.);
+  }
+  if (mode>=10.) {
+    float phase=fract(uTime*(.93+.37*fract(a.x*17.83))+fract(sin(dot(a.xz,vec2(32.27,86.93)))*17241.17));
+    float angle=(mode-10.)*.5235988;
+    float radius=.018+phase*(.096+.064*fract(a.z*13.63));
+    p.xz+=radius*vec2(cos(angle),sin(angle));
+    p.y=-.088+seaSurface(p.xz).x;
+    tint.a*=smoothstep(0.,.11,phase)*(1.-smoothstep(.22,.91,phase));
+  } else if (mode==9.) {
+    p.y=mod(p.y-uTime*(2.9+fract(a.x*9.16)*1.6),5.);
+    p.x+=(p.y-2.5)*.043;
+  }
+  vec4 view=viewMatrix*vec4(p,1.);
+  vec4 clip=projectionMatrix*view;
+  vOffset=corner*2.75;
+  vPigment=tint;
+  vec2 axes=vec2(abs(projectionMatrix[0][0]),abs(projectionMatrix[1][1]))*uBuffer*.5;
+  vec3 right=vec3(viewMatrix[0].x,viewMatrix[1].x,viewMatrix[2].x);
+  vec3 up=vec3(viewMatrix[0].y,viewMatrix[1].y,viewMatrix[2].y);
+  vec3 dx=(right*basis)*sigma*axes.x,dy=(up*basis)*sigma*axes.y;
+  float xx=dot(dx,dx),yy=dot(dy,dy),xy=dot(dx,dy),mean=(xx+yy)*.5;
+  vec2 delta=vec2((xx-yy)*.5,xy);
+  float span=length(delta),angle=.5*atan(delta.y,delta.x+1e-8);
+  vec2 major=vec2(cos(angle),sin(angle)),minor=vec2(-major.y,major.x);
+  vec2 variance=sqrt(max(vec2(mean+span,mean-span),vec2(0.))+.11);
+  vec2 screen=major*variance.x*vOffset.x+minor*variance.y*vOffset.y;
+  gl_Position=clip+vec4(screen*2./uBuffer*clip.w,0.,0.);
+}
+`
+const fragmentShader = /* glsl */ `
+precision highp float;
+in vec2 vOffset;
+in vec4 vPigment;
+out vec4 outColor;
+void main() {
+  float r2=dot(vOffset,vOffset);
+  if (r2>7.56) discard;
+  float alpha=min(.985,vPigment.a*exp(-.51*pow(r2,1.09)));
+  if (alpha<.014) discard;
+  outColor=vec4(pow(clamp(vPigment.rgb,0.,1.),vec3(2.2))*alpha,alpha);
+}
+`
+
+function makeSurface(width: number, length: number) {
+  const cards = Array.from({ length: TABLE_SLOT_COUNT }, (_, index) => {
+    const { position: [x, , z], rotation } = tableSlotTransform(index)
+    return [x, z, rotation[2]]
+  })
+  const rafts = Array.from({ length: TABLE_SLOT_COUNT }, (_, index) => {
+    const { position: [x, , z], yaw } = seaActorTransform(index)
+    return [x, z, yaw]
+  })
+  const data = buildSeaBoard([width, length], cards, rafts, seaBuoyPositions, IKI_ORIGIN)
+  const count = data.centers.length / 3
+  const height = Math.ceil(count * 4 / dataWidth)
+  const texels = new Float32Array(dataWidth * height * 4)
+  for (let i = 0; i < count; i++) {
+    texels.set(data.centers.subarray(i * 3, i * 3 + 3), i * 16)
+    texels[i * 16 + 3] = data.modes[i]
+    texels.set(data.radii.subarray(i * 3, i * 3 + 3), i * 16 + 4)
+    texels.set(data.pigments.subarray(i * 4, i * 4 + 4), i * 16 + 8)
+    texels.set(data.anchors.subarray(i * 2, i * 2 + 2), i * 16 + 12)
+  }
+  const texture = new DataTexture(texels, dataWidth, height, RGBAFormat, FloatType)
+  texture.minFilter = texture.magFilter = NearestFilter
+  texture.needsUpdate = true
+  const geometry = new InstancedBufferGeometry()
+  geometry.setAttribute('corner', new Float32BufferAttribute([-1, -1, 1, -1, 1, 1, -1, 1], 2))
+  geometry.setIndex([0, 1, 2, 0, 2, 3])
+  const order = new InstancedBufferAttribute(Float32Array.from({ length: count }, (_, i) => i), 1)
+  order.setUsage(DynamicDrawUsage)
+  geometry.setAttribute('order', order)
+  geometry.instanceCount = count
+  const material = new RawShaderMaterial({
+    glslVersion: GLSL3, vertexShader, fragmentShader, transparent: true, depthWrite: false,
+    blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor,
+    uniforms: {
+      uData: { value: texture }, uBuffer: { value: new Vector2(640, 480) }, uTime: { value: 0 },
+      uRadii: { value: new Vector2(width, length) },
+      uBuoys: { value: seaBuoyPositions.map(([x, z]) => new Vector2(x, z)) },
+    },
+  })
+  const sizes = new Uint32Array(4096), keys = new Uint16Array(count)
+  const direction = new Vector3(), last = new Vector3(2, 2, 2)
+  function sort(camera: Camera) {
+    camera.getWorldDirection(direction)
+    if (last.distanceToSquared(direction) < .00004) return
+    last.copy(direction)
+    sizes.fill(0)
+    for (let i = 0; i < count; i++) {
+      const at = i * 3
+      const depth = direction.x * data.centers[at] + direction.y * data.centers[at + 1] + direction.z * data.centers[at + 2]
+      const key = Math.min(4095, Math.max(0, 2048 + Math.floor(depth * 240)))
+      keys[i] = key
+      sizes[key]++
+    }
+    let start = 0
+    for (let i = sizes.length - 1; i >= 0; i--) {
+      const size = sizes[i]
+      sizes[i] = start
+      start += size
+    }
+    for (let i = 0; i < count; i++) order.array[sizes[keys[i]]++] = i
+    order.needsUpdate = true
+  }
+  return { geometry, material, texture, sort }
+}
+
+export function SeaSplatSurface({ radii, reducedMotion }: { radii: [number, number]; reducedMotion: boolean }) {
+  const [width, length] = radii
+  const surface = useMemo(() => makeSurface(width, length), [width, length])
+  const viewport = useMemo(() => new Vector4(), [])
+  useFrame(({ clock, camera }) => {
+    surface.material.uniforms.uTime.value = reducedMotion ? 0 : clock.elapsedTime
+    surface.sort(camera)
+  }, -2)
+  useEffect(() => () => {
+    surface.geometry.dispose()
+    surface.material.dispose()
+    surface.texture.dispose()
+  }, [surface])
+  return (
+    <mesh name="Myrskymeren gaussiset aallot ja poijut" frustumCulled={false}
+      geometry={surface.geometry} material={surface.material}
+      onBeforeRender={(gl) => {
+        gl.getCurrentViewport(viewport)
+        surface.material.uniforms.uBuffer.value.set(viewport.z, viewport.w)
+      }} />
+  )
+}

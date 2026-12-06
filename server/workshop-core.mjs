@@ -1,4 +1,4 @@
-import { dayMs, equipmentPack, weaponPack, classicPack, findShopPack, merchantShelf, merchantValue, merchantSeller, listingPrice, listingTerms, marketDiscounts, marketTaxPercent, shopStock } from '../src/player/trading.mjs'
+import { dayMs, equipmentPack, weaponPack, classicPack, betaPack, boosterPacks, findShopPack, merchantShelf, merchantValue, merchantSeller, listingPrice, listingTerms, marketDiscounts, marketTaxPercent, shopStock } from '../src/player/trading.mjs'
 import { activeHeroPacks, findHeroPack, grantHeroPacks } from '../src/cards/heroPacks.mjs'
 import { resolveSlotSpin, spinCostCents } from '../src/player/slotMachine.mjs'
 import { drawRoulettePocket, parseRouletteWagers, rouletteColor, rouletteReturn } from '../src/player/roulette.mjs'
@@ -204,7 +204,26 @@ function heroRow(hero, background) {
   return { hero, draft: { ...starterDraft, hero, background }, condition: { ...freshCondition } }
 }
 
+const betaCardSet = {
+  heroes: ['Nyx', 'Kira', 'Lilith', 'Vesper', 'Lyra', 'Selene', 'Iris', 'Astra', 'Mira'],
+  equipment: collection.filter(({ id }) =>
+    ['hoodie', 'armor', 'glasses', 'visor', 'cat', 'horns', 'fox', 'tail', 'bat', 'angel'].includes(id)),
+  weapons: weaponCards.filter(({ id }) =>
+    ['blade', 'shield', 'bow', 'wand', 'relic', 'trident', 'tidecaller'].includes(id)),
+}
+
 function drawBooster(packId, profile, rarityFind) {
+  if (packId === betaPack.id) {
+    const hero = drawHero(nextId(), Math.random, rarityFind, { id: betaPack.id, heroes: betaCardSet.heroes })
+    const themedPack = activeHeroPacks.find(({ heroes }) => heroes.includes(hero.name))
+    return {
+      loot: [
+        ...drawPack(profile.unique, rarityFind, 1, betaCardSet.weapons),
+        ...drawPack(profile.unique, rarityFind, 1, betaCardSet.equipment),
+      ],
+      heroes: [heroRow(hero, themedPack?.background ?? starterDraft.background)],
+    }
+  }
   if (packId !== classicPack.id) {
     return { loot: drawPack(profile.unique, rarityFind, 3, packId === weaponPack.id ? weaponCards : collection), heroes: [] }
   }
@@ -2184,7 +2203,7 @@ export function createWorkshopEngine({
       if (!isKey(key) || !isKey(input.action)) return { status: 400 }
       const profile = await getProfile(key)
       const packId = input.packId ?? equipmentPack.id
-      if (![equipmentPack.id, weaponPack.id, classicPack.id].includes(packId)) return { status: 400 }
+      if (!boosterPacks.some(({ id }) => id === packId)) return { status: 400 }
       const prior = await storage.getEconomyReceipt?.(key, input.action)
       if (prior) return prior.kind === 'open-pack' && prior.packId === packId
         ? respond({ ...privateData(profile), loot: prior.loot, characterLoots: prior.characterLoots })

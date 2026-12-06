@@ -35,7 +35,7 @@ import { PackOpeningModal, type PackModalData } from './PackOpeningModal'
 import { stockBackground } from '../cards/stock'
 import { favoriteLimit, loadCollection, persist } from './playerProfile'
 import { EquipmentCardFace } from './EquipmentCardFace'
-import { boosterPacks, classicPack, equipmentPack } from '../player/trading.mjs'
+import { boosterPacks, equipmentPack } from '../player/trading.mjs'
 import { isTwitchExtension, subscribeTwitchAuth } from '../cards/twitch'
 import './workshop.css'
 
@@ -663,8 +663,9 @@ export default function Workshop({ embedded = false, onSave, vaultPacksTarget }:
       setPacks(state.packs)
       setLoot(drawn)
       window.dispatchEvent(new Event('pirstale:inventory'))
-      return packId === classicPack.id
-        ? { kind: 'mixed', items: drawn, heroes: state.characterLoots ?? [] }
+      const heroes = state.characterLoots ?? []
+      return heroes.length
+        ? { kind: 'mixed', items: drawn, heroes }
         : { kind: 'equipment', items: drawn }
     } catch (error) {
       if (error instanceof Error && error.message === 'No packs') {

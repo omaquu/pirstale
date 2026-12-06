@@ -6,8 +6,8 @@ export const listingTerms = [
 ]
 export const marketDiscounts = [20, 50]
 export const marketTaxPercent = 10
-export const equipmentPack = { id: 'equipment', name: 'Varustepakka', theme: 'Kolme varustetta', color: '#e8b960' }
-export const weaponPack = { id: 'weapons', name: 'Asekorttipakka', theme: 'Kolme asetta', color: '#ec9d72' }
+export const equipmentPack = { id: 'equipment', name: 'Equipment', theme: 'Kolme varustetta', color: '#e8b960' }
+export const weaponPack = { id: 'weapons', name: 'Arsenal', theme: 'Kolme asetta', color: '#ec9d72' }
 export const classicPack = { id: 'classic', name: 'Classic-pakka', theme: 'Neljä satunnaista korttia', color: '#a892ec' }
 export const boosterPacks = [equipmentPack, weaponPack, classicPack]
 export const findShopPack = (id) => boosterPacks.find((pack) => pack.id === id) ?? findHeroPack(id)

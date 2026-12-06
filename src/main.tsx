@@ -21,6 +21,7 @@ import { getDevRenderSettings } from './overlay/devRenderSettings'
 import type { Trial, TrialKind } from './overlay/InkActors'
 import type { DamagePopup, StrikeSignal, TableCardSlot } from './overlay/RaidScene'
 import { InitiativeDice } from './player/InitiativeDice'
+import { equipmentPack } from './player/trading.mjs'
 import './styles.css'
 
 const RaidScene = lazy(() => import('./overlay/RaidScene').then((module) => ({ default: module.RaidScene })))
@@ -2220,7 +2221,7 @@ function Overlay() {
         {
           id: popId,
           damage: 0,
-          statusText: drop.kind === 'hero' ? '🌟 +1 HAHMOPAKKA!' : '🎁 +1 VARUSTEPAKKA!',
+          statusText: drop.kind === 'hero' ? '🌟 +1 HAHMOPAKKA!' : `🎁 +1 ${equipmentPack.name.toUpperCase()}!`,
           position: [aPos[0], aPos[1] + 1.56, aPos[2]],
         },
       ])

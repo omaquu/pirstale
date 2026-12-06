@@ -4,6 +4,7 @@ import { collection, weapons } from '../cards/equipment.mjs'
 import { heroAffinityOf, heroBonuses, heroUltimateOf, tiers } from '../cards/heroes.mjs'
 import { workshopFetch } from '../cards/practice'
 import { DevRenderPanel } from '../overlay/DevRenderPanel'
+import { equipmentPack } from '../player/trading.mjs'
 import './admin.css'
 
 type BossSummary = {
@@ -402,14 +403,14 @@ export default function AdminPanel() {
                       type="button"
                       disabled={busy}
                       onClick={() =>
-                        runAction(`+1 Varustepakka annettu (${p.player || p.id.slice(0, 8)})`, '?admin=1', {
+                        runAction(`+1 ${equipmentPack.name} annettu (${p.player || p.id.slice(0, 8)})`, '?admin=1', {
                           action: 'grant_pack',
                           targetProfile: p.id,
                           equipPacks: 1,
                         })
                       }
                     >
-                      +1 Varustepakka
+                      +1 {equipmentPack.name}
                     </button>
                     <button
                       type="button"

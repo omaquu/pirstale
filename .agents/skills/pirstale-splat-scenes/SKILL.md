@@ -5,6 +5,8 @@ description: Build, revise and test Gaussian-splat pixel-art dioramas, Three.js 
 
 # Pirstale Gaussian -kohtaukset
 
+Ennen jokaista uutta kohtausta, areenaa tai bossimallia lue ja ymmärrä [terävän Gaussian-pikselikohtauksen resepti](../../../docs/splat-kohtauksen-resepti.md). Tunnista vertailukuva, valitse kullekin pinnalle splatin muoto, suunnittele peitto ja sovi itsesi kanssa kameran testikulmat ennen toteutusta. Kirjaa omistajan jälkikäteen hyväksymä ratkaisu reseptiin ja liitä mukaan käytetty esikatselu.
+
 ## Valitse käyttökohde
 
 - Aloita dioraama tiedostosta `src/overlay/scenes/scenes.ts`. Rekisteröi tunnus, nimi ja oma rakennusfunktio. Tarkista tulos osoitteessa `/overlay/?preview=1&scene=tunnus`.

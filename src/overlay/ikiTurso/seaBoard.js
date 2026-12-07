@@ -7,9 +7,10 @@ const ocean=[0x142035,0x192a3e,0x1c3147,0x20384f,0x244258,0x284a5e];
 const foam=[0x537987,0x6b95a1,0x84aeb6,0xa9cbd0,0xd1e4dc];
 const stone=[0x243849,0x354b5a,0x455b67,0x213346,0x2a4354];
 
-export function buildSeaBoard([rx,rz],cards,rafts,buoys,boss) {
+export function buildSeaBoard([rx,rz],rafts,buoys,boss) {
   const centers=[],radii=[],pigments=[],modes=[],anchors=[];
-  let seed=8263491,floating,floatIndex=-1;
+  // The float transform array starts with 12 card transforms, then the rafts and buoys.
+  let seed=8263491,floating,floatIndex=11;
   const rng=()=>{
     seed=(Math.imul(seed,1664525)+1013904223)>>>0;
     return seed/4294967296;
@@ -27,7 +28,7 @@ export function buildSeaBoard([rx,rz],cards,rafts,buoys,boss) {
       sx*=fx;
       sy*=fy;
       sz*=fz;
-      mode=kind==='card'?6:kind==='raft'?7:8;
+      mode=kind==='raft'?7:8;
       ax=ox;
       az=oz;
     }
@@ -116,7 +117,7 @@ export function buildSeaBoard([rx,rz],cards,rafts,buoys,boss) {
     floatIndex++;
     floating={x,z,c:Math.cos(yaw),s:Math.sin(yaw),scale,y,kind};
   };
-  buildSeaFurniture({splat,line,ellipsoid,jitter,float},cards,rafts,buoys);
+  buildSeaFurniture({splat,line,ellipsoid,jitter,float},rafts,buoys);
   floating=undefined;
   for (let i=0;i<680;i++) {
     const x=jitter()*rx*2,z=jitter()*rz*2;

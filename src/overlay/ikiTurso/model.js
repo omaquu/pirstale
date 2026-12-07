@@ -458,13 +458,23 @@ export function buildScene(raidLane) {
   }
   for (let row=0;row<24;row++) {
     const t=row/23,r=mix(.75,.032,t**.76);
-    const n=Math.max(8,Math.ceil(TAU*r/.038));
+    const n=Math.max(8,Math.ceil(TAU*r/.033));
     for (let i=0;i<n;i++) {
       const angle=TAU*i/n;
       const rib=Math.abs(Math.sin(angle*4))<.13;
       const face=Math.floor((angle+.01)*8/TAU)%4;
-      splat([Math.cos(angle)*r,6.06+t*.64,Math.sin(angle)*r],[.028,.026,.028],
-        rib?0x628688:[0x3a6a72,0x315a68,0x2d5365,0x426876][face],.98,[Math.cos(angle)*.7,.58,Math.sin(angle)*.7]);
+      splat([Math.cos(angle)*r,6.06+t*.64,Math.sin(angle)*r],[.029,.026,.029],
+        rib?0x628688:[0x3a6a72,0x315a68,0x2d5365,0x426876][face],.98,[Math.cos(angle)*.7,.58,Math.sin(angle)*.7],14,.065,true);
+    }
+  }
+  // The copper soffit closes the cap behind the windows. The roof and soffit use opaque splat cores.
+  for (let row=0;row<=21;row++) {
+    const r=row*.035;
+    const steps=Math.max(1,Math.ceil(TAU*r/.033));
+    for (let i=0;i<steps;i++) {
+      const angle=TAU*(i+.5*(row%2))/steps;
+      splat([r*Math.cos(angle),6.046,r*Math.sin(angle)],[.028,.013,.028],
+        row%4===0 ? 0x3f5159 : 0x344951,1,[0,-1,0],14,.055,true);
     }
   }
   band(6.063,.755,0x566a70,.039);

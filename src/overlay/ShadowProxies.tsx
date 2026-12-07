@@ -1,6 +1,8 @@
-import { useFrame } from '@react-three/fiber'
-import { useMemo, useRef } from 'react'
-import { DirectionalLight, MeshBasicMaterial } from 'three'
+import { createPortal, useFrame } from '@react-three/fiber'
+import { useCallback, useEffect, useMemo, useRef, type RefObject } from 'react'
+import { DirectionalLight, Group, InstancedMesh, Matrix4, MeshBasicMaterial, Object3D, Vector3 } from 'three'
+import { useArtHostScene } from './ArenaArtLayer'
+import { playerModelScale } from './playerBattlePose.js'
 import type { BossKind } from '../cards/card'
 import { getDevRenderSettings } from './devRenderSettings'
 import { BOSS_POS, BOSS_YAW, slotIndexFor } from './formation'
@@ -9,10 +11,108 @@ import type { ActorSlot } from './InkActors'
 
 // Invisible shadow-only material: casts crisp directional shadows onto the tabletop shadow-catcher without drawing proxy geometry!
 function useShadowOnlyMaterial() {
-  return useMemo(() => {
-    const mat = new MeshBasicMaterial({ colorWrite: false, depthWrite: false })
-    return mat
-  }, [])
+  const material = useMemo(() => new MeshBasicMaterial({ colorWrite: false, depthWrite: false }), [])
+  useEffect(() => () => material.dispose(), [material])
+  return material
+}
+
+type JointPoint = readonly [x: number, y: number, z: number, joint: number]
+type ShadowSegment = readonly [from: JointPoint, to: JointPoint, radius: number, depth?: number]
+const playerSegments: readonly ShadowSegment[] = [
+  [[0,.94,-.02,1],[0,1.36,-.03,2],.155,.10],
+  [[0,1.42,-.037,2],[0,1.68,-.032,2],.108,.102],
+  [[.16,1.357,-.057,5],[.232,1.151,-.025,6],.062],
+  [[.232,1.151,-.025,6],[.332,.884,.058,7],.047],
+  [[-.16,1.357,-.060,9],[-.222,1.148,-.026,10],.062],
+  [[-.222,1.148,-.026,10],[-.332,.884,.044,11],.047],
+  [[.085,.942,-.031,13],[.098,.507,-.020,14],.081],
+  [[.098,.507,-.020,14],[.116,.065,-.021,15],.055],
+  [[-.085,.942,-.031,17],[-.098,.507,-.020,18],.081],
+  [[-.098,.507,-.020,18],[-.116,.065,-.021,19],.055],
+]
+const up = new Vector3(0, 1, 0)
+
+export function usePlayerShadowProxy(slot: ActorSlot, enabled: boolean) {
+  const mesh = useRef<InstancedMesh>(null)
+  const host = useArtHostScene()
+  const material = useShadowOnlyMaterial()
+  const scratch = useMemo(() => ({
+    joint: new Matrix4(), a: new Vector3(), b: new Vector3(), delta: new Vector3(),
+    shape: new Object3D(), scale: new Vector3(),
+  }), [])
+  const [x,y,z] = slot.position
+  const { scale, yaw } = slot
+  const update = useCallback((pose: Float32Array, mount: Group | null) => {
+    const caster = mesh.current
+    if (!caster || !mount) return
+    const { joint, a, b, delta, shape, scale: worldScale } = scratch
+    for (const [i,[start,end,radius,depth]] of playerSegments.entries()) {
+      a.set(start[0],start[1],start[2]).applyMatrix4(joint.fromArray(pose,start[3]*16))
+      b.set(end[0],end[1],end[2]).applyMatrix4(joint.fromArray(pose,end[3]*16))
+      const length = delta.subVectors(b,a).length()
+      shape.position.copy(a).lerp(b,.5)
+      shape.quaternion.setFromUnitVectors(up,delta.normalize())
+      shape.scale.set(radius,length*.57,depth ?? radius)
+      shape.updateMatrix()
+      caster.setMatrixAt(i,shape.matrix)
+    }
+    caster.instanceMatrix.needsUpdate = true
+    caster.matrix.makeRotationY(yaw).setPosition(x,y,z).scale(worldScale.setScalar(scale*playerModelScale))
+    caster.matrix.premultiply(mount.matrixWorld)
+    caster.matrixWorldNeedsUpdate = true
+    caster.visible = true
+  }, [scratch,x,y,z,yaw,scale])
+  const element = enabled && createPortal(
+    <instancedMesh ref={mesh} name="Perusasun animoitu varjoverkko" args={[undefined,material,playerSegments.length]}
+      matrixAutoUpdate={false} frustumCulled={false} castShadow visible={false}>
+      <sphereGeometry args={[1,8,6]} />
+    </instancedMesh>, host)
+  return { element, update }
+}
+
+// Same rest joints as the alternating four-leg groups in the actor bake.
+const spiderLegs = [
+  [-1,.30,-.96,2.08,.94],[1,.30,.96,2.08,.94],
+  [-1,.14,-1.32,2.22,.42],[1,.14,1.32,2.22,.42],
+  [-1,-.04,-1.38,2.02,-.24],[1,-.04,1.38,2.02,-.24],
+  [-1,-.22,-1.10,1.76,-.82],[1,-.22,1.10,1.76,-.82],
+]
+function SpiderProxy({ target, material }: { target?: RefObject<Group | null>; material: MeshBasicMaterial }) {
+  const dummy = useMemo(() => new Object3D(), [])
+  const batches = useMemo(() => [[0,3,4,7],[1,2,5,6]].map(indices => indices.flatMap(i => {
+    const [sign,rootZ,kneeX,kneeY,footZ] = spiderLegs[i]
+    const path = [[sign*.26,0,rootZ-.04],[kneeX*.78,kneeY-.96,rootZ+(footZ-rootZ)*.35-.04],
+      [kneeX*1.08,kneeY*.56-.96,footZ*.88-.04],[kneeX*.94,.025-.96,footZ-.04]]
+    return path.slice(1).map((end,j) => {
+      const a = new Vector3().fromArray(path[j]), b = new Vector3().fromArray(end)
+      const delta = b.clone().sub(a)
+      dummy.position.copy(a).lerp(b,.5)
+      dummy.quaternion.setFromUnitVectors(up,delta.clone().normalize())
+      dummy.scale.set(.075-j*.014,delta.length()*.58,.075-j*.014)
+      dummy.updateMatrix()
+      return dummy.matrix.clone()
+    })
+  })), [dummy])
+  return <group ref={target} name="Varjolukin animoitu varjoverkko"
+    position={[BOSS_POS[0], BOSS_POS[1] + .068, BOSS_POS[2]]} rotation-y={BOSS_YAW} scale={.96}>
+    {batches.map((matrices,i) => <group key={i} position={[0,.96,.04]}>
+      <instancedMesh args={[undefined,material,matrices.length]} castShadow
+        ref={mesh => {
+          if (!mesh) return
+          matrices.forEach((matrix,index) => mesh.setMatrixAt(index,matrix))
+          mesh.instanceMatrix.needsUpdate = true
+          mesh.computeBoundingSphere()
+        }}>
+        <sphereGeometry args={[1,7,5]} />
+      </instancedMesh>
+    </group>)}
+    <mesh position={[0,1.36,-.58]} scale={[.56,.48,.72]} castShadow material={material}>
+      <sphereGeometry args={[1,9,7]} />
+    </mesh>
+    <mesh position={[0,.96,.18]} scale={[.35,.28,.38]} castShadow material={material}>
+      <sphereGeometry args={[1,8,6]} />
+    </mesh>
+  </group>
 }
 
 export function DynamicShadowLight() {
@@ -58,19 +158,23 @@ export function ActorShadowProxies({
   chestVisible,
   showBoss = true,
   sea = false,
+  gaussianPlayers = false,
+  spiderProxy,
 }: {
   actors: ActorSlot[]
   bossId: BossKind
   chestVisible: boolean
   showBoss?: boolean
   sea?: boolean
+  gaussianPlayers?: boolean
+  spiderProxy?: RefObject<Group | null>
 }) {
   const shadowMat = useShadowOnlyMaterial()
 
   return (
     <group>
       {/* Low-poly humanoid silhouette proxy meshes for every standing hero */}
-      {actors.map((slot, index) => {
+      {!gaussianPlayers && actors.map((slot, index) => {
         if (slot.fallen) return null
         const s = slot.scale
         return (
@@ -98,24 +202,12 @@ export function ActorShadowProxies({
       })}
 
       {/* Boss / Treasure Chest silhouette proxy mesh at BOSS_POS */}
-      {showBoss && <group position={BOSS_POS} rotation-y={BOSS_YAW}>
+      {showBoss && bossId === 'spider' && !chestVisible && <SpiderProxy target={spiderProxy} material={shadowMat} />}
+      {showBoss && (bossId !== 'spider' || chestVisible) && <group position={BOSS_POS} rotation-y={BOSS_YAW}>
         {chestVisible ? (
           <mesh position={[0, 0.52, 0.12]} castShadow material={shadowMat}>
             <boxGeometry args={[1.18, 0.84, 0.82]} />
           </mesh>
-        ) : bossId === 'spider' ? (
-          <group>
-            <mesh position={[0, 0.72, -0.15]} scale={[1.35, 0.72, 1.45]} castShadow material={shadowMat}>
-              <sphereGeometry args={[0.78, 8, 6]} />
-            </mesh>
-            {[-1, 1].map((side) =>
-              [-0.45, 0, 0.45].map((lz, i) => (
-                <mesh key={`${side}-${i}`} position={[side * 1.05, 0.45, lz]} rotation-z={side * 0.55} castShadow material={shadowMat}>
-                  <cylinderGeometry args={[0.08, 0.06, 1.05, 5]} />
-                </mesh>
-              )),
-            )}
-          </group>
         ) : bossId === 'angler' ? (
           <group>
             <mesh position={[0, 1.08, 0]} scale={[1.25, 0.98, 1.48]} castShadow material={shadowMat}>

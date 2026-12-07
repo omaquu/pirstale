@@ -6,7 +6,7 @@ import { Html, OrthographicCamera } from '@react-three/drei'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { EffectComposer } from '@react-three/postprocessing'
 import { Suspense, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react'
-import { HalfFloatType, MathUtils, type OrthographicCamera as Camera } from 'three'
+import { HalfFloatType, MathUtils, type Group, type OrthographicCamera as Camera } from 'three'
 import type { BossKind, Card, ChestDrop, Draft, PackReveal, PracticeHit } from '../cards/card'
 import { DamageNumber } from '../cards/DamageNumber'
 import { BossFloorGauge } from './BossFloorGauge'
@@ -302,6 +302,7 @@ export function RaidScene({
   kalmaTrial?: KalmaTrial
   ikiTrial?: IkiTrial
 }) {
+  const spiderShadow = useRef<Group>(null)
   const popupScale = useRenderSetting('popupScale')
   const popupDuration = useRenderSetting('popupDuration')
   const popupOpacity = useRenderSetting('popupOpacity')
@@ -449,10 +450,13 @@ export function RaidScene({
         ? <KalmaArena slots={actorSlots} trial={kalmaTrial} kalmaCombat={kalmaCombat} defeatedAt={deathAt} hitAt={bossHitAt} reducedMotion={reducedMotion} />
         : <RitualTable bossId={bossId} slotCount={count} reducedMotion={reducedMotion} sea={sea} rain={rain} ikiTrial={deathAt === undefined ? ikiTrial : undefined} defeatedAt={deathAt} />)}
       {rain && !sea && !reducedMotion && <RainField />}
-      <ActorShadowProxies actors={actorSlots} sea={sea} bossId={bossId} chestVisible={chestVisible} showBoss={!authoredArena} />
+      <ActorShadowProxies actors={actorSlots} sea={sea} bossId={bossId} chestVisible={chestVisible}
+        showBoss={!authoredArena} gaussianPlayers={actorSlots.some(usesPlayerGaussian)} spiderProxy={spiderShadow} />
       {(kalma || arenaPreview) && deathAt !== undefined && <IkiTreasure startedAt={deathAt} position={[0, -.37, -2.30]} />}
       {sea && <IkiTursoActor defeatedAt={deathAt} trial={ikiTrial} reducedMotion={reducedMotion} />}
       <BossFloorGauge
+        seaTrial={deathAt === undefined ? ikiTrial : undefined}
+        reducedMotion={reducedMotion}
         bossId={bossId}
         bossName={bossName}
         bossHp={bossHp}
@@ -472,6 +476,7 @@ export function RaidScene({
         <InkActors
           actors={actorSlots}
           showBoss={!authoredArena}
+          spiderShadow={bossId === 'spider' ? spiderShadow : undefined}
           bossId={bossId === 'iki-turso' ? 'angler' : bossId === 'kalma' ? 'warden' : bossId}
           bossHealth={bossHp}
           bossHitAt={bossHitAt}
@@ -504,7 +509,7 @@ export function RaidScene({
         <ArenaArtLayer kind="actors" renderOrder={4}>
           {actorSlots.map((slot, index) => usesPlayerGaussian(slot) && !slot.fallen && (
             <SeaFloatGroup key={slot.id} active={sea} index={12 + slotIndexFor(index, count)}>
-              <PlayerGaussian slot={slot} reducedMotion={reducedMotion} />
+              <PlayerGaussian slot={slot} reducedMotion={reducedMotion} castShadow />
             </SeaFloatGroup>
           ))}
         </ArenaArtLayer>
@@ -599,8 +604,8 @@ export function RaidScene({
           const tf = cardTransform(index, count)
           return (
             <SeaFloatGroup key={slot.id} active={sea} index={slotIndexFor(index,count)}>
-              <group position-y={sea ? .072 : 0}>
-                <HologramCard
+              <HologramCard
+                  bareFloat={sea}
                   card={slot.card}
                   weapon={slot.draft.weapon}
                   wear={slot.wear}
@@ -632,8 +637,7 @@ export function RaidScene({
                   flyIn={slot.flyIn}
                   keepVisible={slot.keepVisible}
                   reducedMotion={reducedMotion}
-                />
-              </group>
+              />
             </SeaFloatGroup>
           )
         })}

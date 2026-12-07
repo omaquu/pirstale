@@ -2,7 +2,9 @@ import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import { CanvasTexture, Mesh, SRGBColorSpace } from 'three'
 import type { BossKind } from '../cards/card'
-import { IKI_ORIGIN } from './ikiTurso/rig'
+import { cardWaterHeight } from './ikiTurso/SeaFloatMotion'
+import { ikiDiveWaterContacts, introWaterContact, type IkiTrial } from './ikiTurso/rig'
+import { caveFloorHeight } from './scenes/SpiderCavern'
 import { KALMA_ORIGIN } from './kalma/kalmaTrial'
 
 const ELEMENT_META: Record<string, { icon: string; label: string }> = {
@@ -161,6 +163,8 @@ export function BossFloorGauge({
   resistances,
   weaknesses,
   chestMode,
+  seaTrial,
+  reducedMotion,
 }: {
   bossId: BossKind
   bossName: string
@@ -169,19 +173,34 @@ export function BossFloorGauge({
   resistances: string[]
   weaknesses: string[]
   chestMode: boolean
+  seaTrial?: IkiTrial
+  reducedMotion: boolean
 }) {
   const plaque = useRef<Mesh>(null)
-  const origin = bossId === 'kalma' ? KALMA_ORIGIN : bossId === 'iki-turso' ? IKI_ORIGIN : undefined
-  useFrame(({ camera }) => {
-    if (!origin || !plaque.current) return
-    // Keep the plaque on the near lip of this boss's footprint as the raid camera orbits.
-    const view = camera.matrixWorld.elements
-    const yaw = Math.atan2(view[8], view[10])
-    const sea = bossId === 'iki-turso'
-    const radius = sea ? 1.48 : .88
-    plaque.current.position.set(origin[0] + Math.sin(yaw) * radius,
-      origin[1] + (sea ? .74 : .72), origin[2] + Math.cos(yaw) * radius)
-    plaque.current.quaternion.copy(camera.quaternion)
+  const sea = bossId === 'iki-turso'
+  const spider = bossId === 'spider'
+  const shallow = sea || spider
+  const origin = bossId === 'kalma' ? KALMA_ORIGIN : undefined
+  const z = sea ? -.67 : spider ? -.52 : -.34
+  const contacts = useMemo(() => seaTrial?.move === 'dive' ? ikiDiveWaterContacts()
+    : seaTrial?.move === 'intro' ? [introWaterContact] : [], [seaTrial?.move])
+  useFrame(({ camera, clock }) => {
+    const mesh = plaque.current
+    if (!mesh) return
+    if (sea) {
+      const t = reducedMotion ? 0 : clock.elapsedTime
+      const age = seaTrial && !reducedMotion ? (performance.now() - seaTrial.at) / 1000 : -1
+      let crest = -Infinity
+      for (let col = -4; col <= 4; col++) for (let row = -1; row <= 1; row++) {
+        crest = Math.max(crest, cardWaterHeight(col * .285, z + row * .2615, t, age, contacts))
+      }
+      mesh.position.y = crest + .035
+    } else if (origin) {
+      const view = camera.matrixWorld.elements
+      const yaw = Math.atan2(view[8], view[10])
+      mesh.position.set(origin[0] + Math.sin(yaw) * .88, origin[1] + .72, origin[2] + Math.cos(yaw) * .88)
+      mesh.quaternion.copy(camera.quaternion)
+    }
   })
   const tex = useMemo(() => {
     const c = document.createElement('canvas')
@@ -211,8 +230,8 @@ export function BossFloorGauge({
   }, [tex, bossId, bossName, bossHp, bossMaxHp, resKey, weakKey, chestMode])
 
   return (
-    <mesh ref={plaque} name="Raid boss health plaque" position={[0, .036, -.34]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={11}>
-      <planeGeometry args={origin ? [2.28, .523] : [2.55, .59]} />
+    <mesh ref={plaque} name="Raid boss health plaque" position={[0, spider ? caveFloorHeight(0, z) + .035 : shallow ? -.065 : .036, z]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={11}>
+      <planeGeometry args={origin || shallow ? [2.28, .523] : [2.55, .59]} />
       <meshBasicMaterial map={tex} transparent alphaTest={.05} depthWrite toneMapped={false} />
     </mesh>
   )

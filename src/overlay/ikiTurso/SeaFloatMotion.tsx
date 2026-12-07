@@ -50,7 +50,7 @@ export function cardWaterHeight(x: number, z: number, t: number, age: number, co
 const cardSupports = berths.slice(0,12).map(f => {
   const c=Math.cos(f.yaw), s=Math.sin(f.yaw)
   return Array.from({length:35}, (_,k) => {
-    const u=((k%5)/4-.5)*.81, v=(Math.floor(k/5)/6-.5)*1.09
+    const u=((k%5)/4-.5)*.64, v=(Math.floor(k/5)/6-.5)*.88
     return { dx:c*u+s*v, dz:-s*u+c*v }
   })
 })
@@ -90,14 +90,14 @@ export function SeaFloatMotion({ active, reducedMotion, trial, children }: {
       m.makeRotationY(f.yaw).multiply(tilt.makeRotationFromEuler(angles.set(pitch,0,roll,'XYZ'))).multiply(yaw.makeRotationY(-f.yaw))
       if (i < 12) {
         const e = m.elements
-        // h is the water-supported base of the recess, before its raised trim.
+        // h is the water-supported height of the card itself.
         h = -Infinity
         for (const { dx, dz } of cardSupports[i]) {
           const wx=f.x+e[0]*dx+e[8]*dz, wz=f.z+e[2]*dx+e[10]*dz
           const plane = e[1]*dx + e[9]*dz
           h = Math.max(h, cardWaterHeight(wx,wz,t,age,contacts) - plane)
         }
-        h += .045
+        h += .022
       }
       pivot.set(f.x,0,f.z).applyMatrix4(m)
       m.setPosition(f.x-pivot.x,h-pivot.y,f.z-pivot.z)

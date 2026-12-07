@@ -5,7 +5,7 @@ import {
   InstancedBufferAttribute, InstancedBufferGeometry, NearestFilter, OneFactor, OneMinusSrcAlphaFactor,
   RawShaderMaterial, RGBAFormat, Vector2, Vector3, Vector4, type Camera,
 } from 'three'
-import { TABLE_SLOT_COUNT, tableSlotTransform } from '../formation'
+import { TABLE_SLOT_COUNT } from '../formation'
 import { IKI_ORIGIN, introWaterContact, ikiDiveWaterContacts, seaActorTransform, type IkiTrial } from './rig'
 import { beaconBearing } from './cinematic.js'
 import { buildSeaBoard } from './seaBoard.js'
@@ -72,7 +72,7 @@ void main() {
   vec4 tint=loadData(idx+2);
   int floatIndex=int(loadData(idx+3).z+.5);
   float mode=a.w;
-  vSquare=uShape<.5 ? float(mode==0. || mode==6. || mode==7.) : float(uShape<1.5);
+  vSquare=uShape<.5 ? float(mode==0. || mode==7.) : float(uShape<1.5);
   if (mode>=9. && !uRain) {
     gl_Position=vec4(2.,2.,2.,1.);
     return;
@@ -113,7 +113,7 @@ void main() {
     } else if (mode==4.) tint.a*=smoothstep(.14,.36,surface.x+.09*surface.y);
 
   }
-  if (mode==6. || mode==7. || mode==8.) {
+  if (mode==7. || mode==8.) {
     mat4 motion=uFloat[floatIndex];
     p=(motion*vec4(p,1.)).xyz;
     basis=mat3(motion);
@@ -167,15 +167,11 @@ void main() {
 `
 
 function makeSurface(width: number, length: number) {
-  const cards = Array.from({ length: TABLE_SLOT_COUNT }, (_, index) => {
-    const { position: [x, , z], rotation } = tableSlotTransform(index)
-    return [x, z, rotation[2]]
-  })
   const rafts = Array.from({ length: TABLE_SLOT_COUNT }, (_, index) => {
     const { position: [x, , z], yaw } = seaActorTransform(index)
     return [x, z, yaw]
   })
-  const data = buildSeaBoard([width, length], cards, rafts, seaBuoyPositions, IKI_ORIGIN)
+  const data = buildSeaBoard([width, length], rafts, seaBuoyPositions, IKI_ORIGIN)
   const count = data.centers.length / 3
   const height = Math.ceil(count * 4 / dataWidth)
   const texels = new Float32Array(dataWidth * height * 4)

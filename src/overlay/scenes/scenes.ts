@@ -61,11 +61,11 @@ export function stonePainter(seed: number, spacing = .065) {
       }
     }
   }
-  function floor(rx: number, rz: number, height: (x: number, z: number) => number, paint: (x: number, z: number) => Paint, rim: Paint = rock) {
+  function floor(rx: number, rz: number, height: (x: number, z: number) => number, paint: (x: number, z: number) => Paint, rim: Paint = rock, exponent = 6) {
     for (let row = -Math.ceil(rz / spacing); row <= Math.ceil(rz / spacing); row++) {
       for (let col = -Math.ceil(rx / spacing); col <= Math.ceil(rx / spacing); col++) {
         const x = (col + (row & 1) * .5) * spacing, z = row * spacing
-        if (Math.abs(x / rx) ** 6 + Math.abs(z / rz) ** 6 > 1) continue
+        if (Math.abs(x / rx) ** exponent + Math.abs(z / rz) ** exponent > 1) continue
         const y = height(x, z)
         s.dot([x, y, z], [y - height(x + .05, z), .05, y - height(x, z + .05)],
           spacing * .79, pigment(paint(x, z), .44 + .16 * random() + .13 * Math.sin(x * 2 - z)+.083*Math.sin(x*9.7+z*13.4)), 1, .10, 1)
@@ -73,7 +73,7 @@ export function stonePainter(seed: number, spacing = .065) {
     }
     function perimeter(angle:number) {
       const c=Math.cos(angle),sn=Math.sin(angle)
-      return [Math.sign(c)*Math.abs(c)**(1/3)*rx,Math.sign(sn)*Math.abs(sn)**(1/3)*rz]
+      return [Math.sign(c)*Math.abs(c)**(2/exponent)*rx,Math.sign(sn)*Math.abs(sn)**(2/exponent)*rz]
     }
     const edgeSpacing = spacing * .70
     const beds = Math.ceil(.33 / edgeSpacing)

@@ -39,6 +39,7 @@ export default function IkiTursoActor({ trial, reducedMotion, defeatedAt }: {
 }) {
   const rig = useMemo(getIkiRig, [])
   const data = useMemo(() => selectCloud(0), [])
+  const roof = useMemo(() => selectCloud(14), [])
   const shadow = useIkiShadowMesh()
   const dead = defeatedAt !== undefined && Number.isFinite(defeatedAt)
   const sample = useCallback((pose: Float32Array, time: number) => {
@@ -49,13 +50,18 @@ export default function IkiTursoActor({ trial, reducedMotion, defeatedAt }: {
       const age = trial ? (performance.now() - trial.at) / 1000 : reducedMotion ? 0 : time
       sampleIkiPose(rig, pose, trial?.move, age, trial?.targetIndex)
     }
+  }, [rig, trial, reducedMotion, dead, defeatedAt])
+  const sampleBody = (pose: Float32Array, time: number) => {
+    sample(pose,time)
     shadow.update(pose)
-  }, [rig, trial, reducedMotion, shadow, dead, defeatedAt])
+  }
   return <>
     <ArenaArtLayer kind="boss" renderOrder={4} solidSurface>
       {shadow.skin}
+      <GaussianActor name="Majakan umpinainen kuparikatto" data={roof} position={IKI_ORIGIN}
+        scale={IKI_SCALE} sample={sample} sea solidSurface />
       <GaussianActor name="Iki-Turso ja majakka" data={data} position={IKI_ORIGIN}
-        scale={IKI_SCALE} sample={sample} sea />
+        scale={IKI_SCALE} sample={sampleBody} sea />
     </ArenaArtLayer>
     {shadow.element}
     <group position={IKI_ORIGIN} scale={IKI_SCALE}>

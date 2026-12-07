@@ -11,12 +11,13 @@ import { playerModelScale } from './playerBattlePose.js'
 import { raidSplatUrl } from './playerWeaponParts'
 import { requestGarment } from './fittedWardrobe'
 import { collectionBuffer } from './collectionBuffer'
+import { usePlayerShadowProxy } from './ShadowProxies'
 
 export function usesPlayerGaussian(_slot: ActorSlot) {
   return hasPlayerBase
 }
 
-export function PlayerGaussian({ slot, reducedMotion }: { slot: ActorSlot; reducedMotion: boolean }) {
+export function PlayerGaussian({ slot, reducedMotion, castShadow = false }: { slot: ActorSlot; reducedMotion: boolean; castShadow?: boolean }) {
   const appearance = slot.draft.appearance
   const male = bodyFor(slot.draft) === 'm'
   const face = visiblePlayerFace(appearance, male)
@@ -36,6 +37,13 @@ export function PlayerGaussian({ slot, reducedMotion }: { slot: ActorSlot; reduc
   const data = usePlayerWeaponModel(body,slot.draft.weapon)
   const mount = useRef<Group>(null)
   const sample = usePlayerBattleSampler(slot,reducedMotion,mount)
-  return <group ref={mount}><GaussianActor name="Perusasu" data={data} position={slot.position} yaw={slot.yaw}
-    scale={slot.scale * playerModelScale} sample={sample} /></group>
+  const shadow = usePlayerShadowProxy(slot,castShadow)
+  return <group ref={mount}>
+    <GaussianActor name="Perusasu" data={data} position={slot.position} yaw={slot.yaw}
+      scale={slot.scale * playerModelScale} sample={castShadow ? (pose,time) => {
+        sample(pose,time)
+        shadow.update(pose,mount.current)
+      } : sample} />
+    {shadow.element}
+  </group>
 }

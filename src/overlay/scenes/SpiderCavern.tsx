@@ -1,4 +1,7 @@
-import { GaussianActor } from '../GaussianActor'
+import { useEffect, useMemo } from 'react'
+import { CircleGeometry } from 'three'
+import { GaussianActor, type SplatLight } from '../GaussianActor'
+import { seaBuoyPositions, seaRadii } from '../ikiTurso/SeaFloatMotion'
 import { tau, type Vec } from '../minotaur/geometry'
 import { pigment, stonePainter } from './scenes'
 
@@ -8,13 +11,18 @@ const slate: [number,number] = [0x232138,0x655a7d]
 const basalt: [number,number] = [0x181725,0x524663]
 const quartz: [number,number] = [0x322940,0x74648f]
 const webTint = 0xb9c7d7
+export const caveFloorHeight = (x: number, z: number) => -.115 + .017*Math.sin(x*5+z*2.7)*Math.sin(z*3.1)
+const caveLights: readonly [SplatLight,SplatLight] = [
+  { position: [seaBuoyPositions[0][0],.67,seaBuoyPositions[0][1]], color: '#ffc683', power: 1.14, radius: 2.18 },
+  { position: [seaBuoyPositions[1][0],.67,seaBuoyPositions[1][1]], color: '#9ddedf', power: 1.03, radius: 2.18 },
+]
 
 function buildCavern() {
   const {s, floor, block, panel, random} = stonePainter(76201,.050)
-  floor(3.57,3.98,(x,z) => -.115 + .017*Math.sin(x*5+z*2.7)*Math.sin(z*3.1), (x,z) => {
+  floor(...seaRadii,caveFloorHeight, (x,z) => {
     const falloff = Math.max(0,1-Math.hypot((x+.4)*.26,(z+1.6)*.47))
     return [pigment(basalt,.22+falloff*.33),pigment(slate,.52+falloff*.31)]
-  }, basalt)
+  }, basalt, 2)
 
   function pillar(x:number, z:number, height:number, radius:number, phase:number) {
     const layers = 7, faces = 9
@@ -94,11 +102,38 @@ function buildCavern() {
         pigment([0x595775,0xba9cae],.45+random()*.43),.030)
     }
   }
+
+  for (const [i,[x,z]] of seaBuoyPositions.entries()) {
+    block([x,-.043,z],[.52,.16,.50],basalt,0,.041)
+    block([x,.171,z],[.30,.29,.29],slate,0,.039)
+    block([x,.34,z],[.40,.07,.39],quartz,0,.035)
+    s.shape=0
+    s.oval([x,.54,z],[.115,.155,.115],i === 0 ? 0xffc683 : 0x9ddedf,.023)
+    s.shape=1
+    for (const dx of [-.123,.123]) for (const dz of [-.123,.123])
+      s.rod([x+dx,.37,z+dz],[x+dx,.69,z+dz],.023,0x776b77,.025)
+    block([x,.69,z],[.34,.075,.34],quartz,0,.029)
+    block([x,.754,z],[.213,.065,.21],slate,0,.027)
+  }
   return s.finish(1)
 }
 
 let cavern: ReturnType<typeof buildCavern> | undefined
 export function SpiderCavern() {
-  return <GaussianActor name="Varjolukin seittiluola" data={cavern ??= buildCavern()} position={origin}
-    scale={1} sample={still} sea solidSurface artLayer="table" />
+  const receiver = useMemo(() => {
+    const geometry = new CircleGeometry(1, 96)
+    geometry.scale(seaRadii[0] - .035, seaRadii[1] - .035, 1)
+    geometry.rotateX(-Math.PI / 2)
+    // The thin receiving plane is above the shallow stone surface and below the stone props.
+    return geometry
+  }, [])
+  useEffect(() => () => receiver.dispose(), [receiver])
+  return <>
+    <GaussianActor name="Varjolukin seittiluola" data={cavern ??= buildCavern()} position={origin}
+      scale={1} sample={still} sea solidSurface artLayer="table" lights={caveLights} />
+    <mesh name="Seittiluolan varjoja vastaanottava taso" geometry={receiver} position-y={-.079}
+      receiveShadow renderOrder={3}>
+      <shadowMaterial transparent opacity={.49} depthWrite={false} />
+    </mesh>
+  </>
 }

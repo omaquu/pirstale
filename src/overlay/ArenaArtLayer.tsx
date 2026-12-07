@@ -2,7 +2,7 @@ import { createPortal, useFrame, useThree } from '@react-three/fiber'
 import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode } from 'react'
 import {
   Color, DepthTexture, GLSL3, Group, HalfFloatType, LinearFilter, NearestFilter, Scene,
-  ShaderMaterial, UnsignedIntType, Vector2, Vector3, WebGLRenderTarget, type Object3D,
+  ShaderMaterial, UnsignedIntType, Vector2, WebGLRenderTarget, type Object3D,
 } from 'three'
 import { artPaletteGLSL } from './artPalette'
 import { getDevRenderSettings, PALETTE_INDEX } from './devRenderSettings'
@@ -18,7 +18,7 @@ const fragmentShader = /* glsl */ `
 precision highp float;
 uniform sampler2D tColor, tDepth;
 uniform bool uSolidSurface;
-uniform vec2 uArtRes, uRenderRes, uAnchor;
+uniform vec2 uArtRes, uRenderRes;
 uniform float uDepthRange, uPixel, uDither, uPalette, uBrightness, uSaturation, uOutline, uCrease, uSupersample;
 in vec2 vUv;
 out vec4 fragColor;
@@ -57,7 +57,7 @@ void main(){
   vec3 linearColor=pigment.rgb/max(pigment.a,.001);
   vec3 c=pow(max(linearColor*uBrightness,vec3(0.)),vec3(1./2.2));
   c=mix(vec3(dot(c,vec3(.2126,.7152,.0722))),c,uSaturation);
-  c=stylePigment(c,cell-uAnchor,uDither,uPalette);
+  c=stylePigment(c,cell,uDither,uPalette);
   if(uOutline>0. || uCrease>0.) {
     vec2 dx=vec2(1./uArtRes.x,0.),dy=vec2(0.,1./uArtRes.y);
     float cover=min(min(texture(tColor,uv+dx).a,texture(tColor,uv-dx).a),
@@ -100,7 +100,6 @@ export function ArenaArtLayer({ children, kind, renderOrder, solidSurface = kind
   const anchor = useRef<Group>(null)
   const contents = useRef<Group>(null)
   const scene = useMemo(() => new Scene(), [])
-  const projected = useMemo(() => new Vector3(), [])
   const previousClear = useMemo(() => new Color(), [])
   const buffer = useMemo(() => {
     const target = new WebGLRenderTarget(1, 1, {
@@ -112,7 +111,7 @@ export function ArenaArtLayer({ children, kind, renderOrder, solidSurface = kind
       vertexShader, fragmentShader, glslVersion: GLSL3, transparent: true, depthTest: true, depthWrite: true,
       uniforms: {
         tColor: { value: target.texture }, tDepth: { value: target.depthTexture },
-        uSolidSurface: { value: false }, uDepthRange: { value: 1 }, uArtRes: { value: new Vector2() }, uRenderRes: { value: new Vector2() }, uAnchor: { value: new Vector2() },
+        uSolidSurface: { value: false }, uDepthRange: { value: 1 }, uArtRes: { value: new Vector2() }, uRenderRes: { value: new Vector2() },
         uPixel: { value: 1 }, uSupersample: { value: 1 }, uPalette: { value: 0 }, uDither: { value: 0 },
         uBrightness: { value: 1 }, uSaturation: { value: 1 }, uOutline: { value: 0 }, uCrease: { value: 0 },
       },
@@ -149,8 +148,6 @@ export function ArenaArtLayer({ children, kind, renderOrder, solidSurface = kind
     uniforms.uDepthRange.value = camera.far - camera.near
     uniforms.uArtRes.value.set(cols, rows)
     uniforms.uRenderRes.value.set(w, h)
-    projected.setFromMatrixPosition(anchor.current.matrixWorld).project(camera)
-    uniforms.uAnchor.value.set(Math.floor((projected.x * .5 + .5) * cols), Math.floor((projected.y * .5 + .5) * rows))
     uniforms.uPixel.value = Number(cfg.hardPixel && (!table || cfg.tablePixelate))
     uniforms.uSupersample.value = supersample
     uniforms.uPalette.value = cfg.paletteEnabled ? PALETTE_INDEX[cfg.palette] : 0

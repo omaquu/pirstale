@@ -6,7 +6,7 @@ This document provides complete context, architecture, rules, and build/test com
 
 ## Feature ownership and verification
 
-For Gaussian splat dioramas, boss volume and raid preview work, use the [Pirstale scene-building skill](.agents/skills/pirstale-splat-scenes/SKILL.md).
+Before building or revising any Gaussian scene, arena or boss, read the [sharp Gaussian scene recipe](docs/splat-kohtauksen-resepti.md) and the [scene-building workflow](.agents/skills/pirstale-splat-scenes/SKILL.md). Establish the approved visual reference, floor footprint, camera scale and the expected surface coverage in the recipe before drawing. Add user-approved techniques and the preview used for approval to the recipe after the work.
 
 Start with the [game and design wiki](docs/game-wiki/README.md). Check the relevant source and the actual scene before changing a shared file.
 

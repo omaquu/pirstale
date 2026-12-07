@@ -432,6 +432,7 @@ export const HologramCard = memo(function HologramCard({
   flipped,
   onFlip,
   reducedMotion,
+  bareFloat = false,
   wear = 0,
   position = [0, 0.52, 2.68],
   rotation = [-0.48, 0, 0],
@@ -467,6 +468,7 @@ export const HologramCard = memo(function HologramCard({
   flipped: boolean
   onFlip: () => void
   reducedMotion: boolean
+  bareFloat?: boolean
   wear?: number
   position?: [number, number, number]
   rotation?: [number, number, number]
@@ -781,7 +783,7 @@ export const HologramCard = memo(function HologramCard({
     <group>
       {/* Diegetic tabletop drop-shadow & embedded status/HP/buff sockets mounted FLUSH on the tabletop surface! */}
       <group position={[position[0], 0.025, position[2]]} rotation={rotation} scale={scale}>
-        <mesh position-z={-0.002} renderOrder={4}>
+        {!bareFloat && <mesh position-z={-0.002} renderOrder={4}>
           <planeGeometry args={[width * 1.07, height * 1.05]} />
           <meshBasicMaterial
             map={shadowMap}
@@ -789,8 +791,8 @@ export const HologramCard = memo(function HologramCard({
             opacity={0.45 + effectiveWear * 0.34}
             depthWrite={false}
           />
-        </mesh>
-        {!tearActive && !faceDown && (
+        </mesh>}
+        {!bareFloat && !tearActive && !faceDown && (
           <>
             <mesh position={[0, height * 0.62, 0.003]} renderOrder={9}>
               <planeGeometry args={[width * 1.08, 0.36]} />
@@ -807,6 +809,18 @@ export const HologramCard = memo(function HologramCard({
       <group ref={float} position={position} rotation={rotation} scale={scale}>
         <group ref={face}>
           <group ref={intact}>
+            {bareFloat && !tearActive && !faceDown && (
+              <>
+                <mesh position={[0, height * .38, .025]} renderOrder={9}>
+                  <planeGeometry args={[width * .80, .20]} />
+                  <meshBasicMaterial map={topPlateTex} transparent depthWrite={false} toneMapped={false} />
+                </mesh>
+                <mesh position={[0, -height * .40, .025]} renderOrder={9}>
+                  <planeGeometry args={[width * .80, .30]} />
+                  <meshBasicMaterial map={bottomPlateTex} transparent depthWrite={false} toneMapped={false} />
+                </mesh>
+              </>
+            )}
             <mesh position-z={0.008} material={frontMat}>
               <planeGeometry args={[width - 0.034, height - 0.034, 16, 24]} />
             </mesh>

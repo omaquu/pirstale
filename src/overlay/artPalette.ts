@@ -197,6 +197,8 @@ vec3 applyArtPalette(vec3 c, float uPaletteMode) {
 
 // Keep indexed palettes exact: displace the input, then choose the nearest swatch.
 vec3 stylePigment(vec3 c, vec2 cell, float strength, float palette) {
-  return applyArtPalette(orderedPigment(c, cell, strength, palette < 2.5 ? 0.46 : 0.68), palette);
+  // Pelaajahahmo.html uses the linear, low-contrast Bayer variant on the hero.
+  float amount = clamp(strength, 0.0, 1.0) * 0.037;
+  return applyArtPalette(clamp(c + (bayer(cell) - 0.5) * amount, 0.0, 1.0), palette);
 }
 `

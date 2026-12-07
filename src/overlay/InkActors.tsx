@@ -332,7 +332,6 @@ uniform vec2 uArtRes;
 uniform vec2 uRtRes;
 uniform float uSupersample;
 uniform float uHardPixel;
-uniform vec2 uCamDitherOffset;
 uniform float uDither;
 uniform float uPaletteMode;
 uniform float uOutlineEnabled;
@@ -415,7 +414,7 @@ void main() {
   bool isHero = myPart >= (29.5 / 255.0);
 
   if (myEm < 0.5) {
-    c = stylePigment(c, px - uCamDitherOffset, uDither, uPaletteMode);
+    c = stylePigment(c, px, uDither, uPaletteMode);
 
     if (uOutlineEnabled > 0.5) {
       if (isHero) {
@@ -1255,6 +1254,7 @@ function SplatStage({
   chestOpenAt = -Infinity,
   practiceDummy,
   showBoss,
+  spiderShadow,
   reducedMotion,
   idPass,
   pixelRows,
@@ -1278,6 +1278,7 @@ function SplatStage({
   chestOpenAt?: number
   practiceDummy?: PracticeDummySpec
   showBoss: boolean
+  spiderShadow?: RefObject<Group | null>
   reducedMotion: boolean
   idPass: { value: number }
   pixelRows: { value: number }
@@ -1654,6 +1655,16 @@ function SplatStage({
       spiderLegsA.current.position.set(0, 0.96 + Math.max(0, stride) * 0.12, 0.04)
       spiderLegsB.current.position.set(0, 0.96 + Math.max(0, -stride) * 0.12, 0.04)
     }
+    if (spiderShadow?.current && spiderLegsA.current && spiderLegsB.current) {
+      const proxy = spiderShadow.current
+      proxy.position.copy(boss.current.position)
+      proxy.quaternion.copy(boss.current.quaternion)
+      proxy.children[0].position.copy(spiderLegsA.current.position)
+      proxy.children[0].quaternion.copy(spiderLegsA.current.quaternion)
+      proxy.children[1].position.copy(spiderLegsB.current.position)
+      proxy.children[1].quaternion.copy(spiderLegsB.current.quaternion)
+    }
+
     if (spiderFangL.current && spiderFangR.current) {
       let fangSpread = reducedMotion ? 0 : Math.sin(t * 3.1) * 0.06
       let fangPitch = reducedMotion ? 0 : Math.cos(t * 3.1) * 0.04
@@ -2033,6 +2044,7 @@ export function InkActors({
   chestOpenAt = -Infinity,
   practiceDummy,
   showBoss = true,
+  spiderShadow,
   pixelRows = 540,
   reducedMotion,
 }: {
@@ -2055,6 +2067,7 @@ export function InkActors({
   chestOpenAt?: number
   practiceDummy?: PracticeDummySpec
   showBoss?: boolean
+  spiderShadow?: RefObject<Group | null>
   pixelRows?: number
   reducedMotion: boolean
 }) {
@@ -2062,7 +2075,6 @@ export function InkActors({
   const offscreenScene = useMemo(() => new Scene(), [])
   const idPass = useMemo(() => ({ value: 0 }), [])
   const rtHeightUniform = useMemo(() => ({ value: Math.max(240, pixelRows) }), [])
-  const ditherAnchor = useMemo(() => new Vector3(), [])
   const colorTarget = useMemo(
     () =>
       new WebGLRenderTarget(320, 320, {
@@ -2101,7 +2113,6 @@ export function InkActors({
           uRtRes: { value: new Vector2(320, 320) },
           uSupersample: { value: 2 },
           uHardPixel: { value: 1 },
-          uCamDitherOffset: { value: new Vector2(0, 0) },
           uDither: { value: 0.06 },
           uPaletteMode: { value: 0 },
           uOutlineEnabled: { value: 1 },
@@ -2163,13 +2174,6 @@ export function InkActors({
     compositeMat.uniforms.uOutlineStrength.value = cfg.outlineStrength
     compositeMat.uniforms.uCreaseStrength.value = cfg.creaseStrength
 
-    // Move the Bayer dither pattern rigidly with camera projection (world-space locked dither!)
-    ditherAnchor.set(0, 0, 0).project(camera)
-    compositeMat.uniforms.uCamDitherOffset.value.set(
-      Math.floor((ditherAnchor.x * 0.5 + 0.5) * aCols),
-      Math.floor((ditherAnchor.y * 0.5 + 0.5) * aRows),
-    )
-
     const prevTarget = gl.getRenderTarget()
     const prevShadow = gl.shadowMap.enabled
     gl.getClearColor(prevClear)
@@ -2219,6 +2223,7 @@ export function InkActors({
           chestOpenAt={chestOpenAt}
           practiceDummy={practiceDummy}
           showBoss={showBoss}
+          spiderShadow={spiderShadow}
           reducedMotion={reducedMotion}
           idPass={idPass}
           pixelRows={rtHeightUniform}
@@ -2239,7 +2244,7 @@ export function InkActors({
           )}
         </group>
       ))}
-      {showBoss && (
+      {showBoss && !spiderShadow && (
         <CastShadowBlob
           position={BOSS_POS}
           radiusX={bossId === 'spider' ? 2.15 : 2.35}

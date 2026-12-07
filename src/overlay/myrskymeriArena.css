@@ -1,0 +1,113 @@
+.myrskymeri-arena, .myrskymeri-arena iframe, .myrskymeri-damage {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.myrskymeri-arena iframe {
+  border: 0;
+}
+
+.myrskymeri-look {
+  position: absolute;
+  left: 20px;
+  bottom: 20px;
+  z-index: 3;
+}
+
+.myrskymeri-card {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 128px;
+  height: 180px;
+  visibility: hidden;
+  padding: 0;
+  border: 0;
+  background: none;
+  transform-origin: 0 0;
+}
+
+.myrskymeri-card canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.myrskymeri-card.active { filter: drop-shadow(0 0 8px #f7d27b); }
+.myrskymeri-card.fallen { opacity: .48; }
+
+.myrskymeri-hud, .myrskymeri-damage > div {
+  position: absolute;
+  top: 0;
+  left: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.myrskymeri-hud {
+  display: grid;
+  justify-items: center;
+  gap: 1px;
+  translate: -50% -102%;
+  min-width: 40px;
+  padding: 2px 4px;
+  border-radius: 4px;
+  color: #fff8df;
+  background: #141622d9;
+  font: 650 11px/1.1 system-ui, sans-serif;
+  white-space: nowrap;
+}
+
+.myrskymeri-hud meter { width: 100%; height: 5px; }
+.myrskymeri-hud.boss { min-width: 100px; }
+.myrskymeri-damage { pointer-events: none; }
+.myrskymeri-damage span {
+  display: grid;
+  justify-items: center;
+  color: #ffd8a1;
+  font: 850 21px/1 system-ui, sans-serif;
+  text-shadow: 0 2px 4px #000;
+  animation: myrskymeri-number 1.65s var(--myrskymeri-popup-delay, 0ms) both;
+}
+
+.myrskymeri-damage .is-heal { color: #98f3ad; }
+.myrskymeri-damage .is-critical { color: #ffde72; font-size: 25px; }
+.myrskymeri-damage small { font-size: 12px; white-space: nowrap; }
+
+.myrskymeri-loot {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.myrskymeri-loot span {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  visibility: hidden;
+  translate: -50% -50%;
+  rotate: 45deg;
+  background: #ffe4a1;
+  box-shadow: 0 0 9px 3px #ffd65ca8;
+}
+
+.myrskymeri-loot span.hero {
+  background: #f2dcff;
+  box-shadow: 0 0 12px 4px #c38dffaa;
+}
+
+@keyframes myrskymeri-number {
+  from { opacity: 0; transform: translate(-50%, -40%); }
+  12%, 73% { opacity: 1; }
+  to { opacity: 0; transform: translate(-50%, calc(-100% - 44px)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .myrskymeri-damage span { animation-name: none; transform: translate(-50%, -100%); }
+}
+.dev-render-panel.cards-only .dev-render-body > :not(.dev-card-controls):not(.dev-reset-btn) {
+  display: none;
+}
+

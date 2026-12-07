@@ -1,0 +1,38 @@
+html:has(body.raid-scene), body.raid-scene {
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+body.raid-scene {
+  display: block;
+}
+
+.raid-scene main {
+  width: 100%;
+  height: 100%;
+}
+
+.raid-scene header, .raid-scene footer {
+  display: none;
+}
+
+.raid-scene main:has(#render-panel:not([hidden])) {
+  padding: 0;
+}
+
+.raid-scene main:has(#render-panel:not([hidden])) canvas {
+  height: 100%;
+}
+
+.raid-scene #render-panel {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  margin: 0;
+  max-height: calc(100% - 24px);
+}
+
+html.raid-transparent, .raid-transparent body.raid-scene, .raid-transparent .raid-scene main {
+  background: transparent;
+}

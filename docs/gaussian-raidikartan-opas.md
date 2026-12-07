@@ -4,8 +4,8 @@ Pelin virallinen raidikartta on [Iki-Turson live-meripöytä](https://omaquu.git
 
 ## 1. Lukitse pelitaso ja sommittelu
 
-1. Piirrä ylhäältä areenan pohja, 12 korttipaikkaa ja niitä vastaavat pelaajan paikat. Käytä pelissä `formation.ts`-tiedoston ankkureita. Sovita rekvisiitta niiden ympärille.
-2. Sijoita bossin ankkuri, sen rakennus ja osumakohteet samaan koordinaatistoon. Meripöydän lähdeovaalin säteet ovat 6,9 ja 8,6 ja keskipiste on Z-akselilla 2,1. Pelissä käytetään noin 7,45 × 9,35 yksikön pohjaa. Muunna ympäristön pisteet tähän ovaaliin ja bossin luut yhtenäisellä mittakaavalla.
+1. Piirrä ylhäältä areenan pohja, 12 korttipaikkaa ja niitä vastaavat pelaajan paikat. Sovita rekvisiitta niiden ympärille. Peli jakaa osallistujat paikoille `formation.ts`-tiedoston säännöillä.
+2. Sijoita bossin ankkuri, sen rakennus ja osumakohteet samaan koordinaatistoon. Myrskymeren ovaalin säteet ovat 6,9 ja 8,6 ja keskipiste on Z-akselilla 2,1. Pelin kortit seuraavat HTML-viennin animoituja korttipaikkoja.
 3. Tarkista etuviisto, sivu ja takaviisto ennen yksityiskohtia. Pidä kortit, nimet ja HP-palkit näkyvissä myös ääriasentojen aikana. Kuvaa lepoasento, kokonainen hyökkäys ja lootin ilmestyminen.
 
 ## 2. Rakenna pinnat ja materiaalit
@@ -25,15 +25,15 @@ Pelin virallinen raidikartta on [Iki-Turson live-meripöytä](https://omaquu.git
 
 ## 4. Lisää cinematic-kamera
 
-1. Määritä ensin tavallinen pelikamera. Meripöytä käyttää alkuperäisen HTML:n 38 asteen perspektiiviä ja vastaavaa etäisyyttä pelikoordinaateissa. Aseta elokuvalliselle liikkeelle avainkuvat ennen iskun ennakointia, kontaktissa ja palautuessa. Kirjaa jokaiselle kuvalle kulma, etäisyys ja kohdepiste.
+1. Määritä ensin tavallinen pelikamera. Meripöytä käyttää alkuperäisen HTML:n kameraa ja sen liikerataa. Aseta elokuvalliselle liikkeelle avainkuvat ennen iskun ennakointia, kontaktissa ja palautuessa. Kirjaa jokaiselle kuvalle kulma, etäisyys ja kohdepiste.
 2. Pehmennä liikkeen alku ja loppu. Rajoita zoomausta koko pöydän, bossin ja rakennusten rajauksella. Pidä vesisuihkun lähtö ja kohde samassa kuvassa.
 3. Tee liikkeestä valinnainen Dev-säädöissä. Pienennä tai jätä pois elokuvallinen kameraliike vähennetyn liikkeen tilassa. Testaa myös leveä OBS-kuva ja kapea selainikkuna.
 4. Aloita Iki-Turson kaatumiskuva nykyisestä kamerapositiosta. Siirrä kohdistus majakasta arkkuun samalla taistelukellolla, jolla arkku nousee. Palauta kamera rauhallisesti ennen palkintojen jakoa.
 
 ## 5. Tarkista peliin siirto
 
-- Kopioi hyväksytty HTML sellaisenaan tiedostoon `public/overlay/references/Iki-Turso-Meripoyta.html`. GitHub Pagesin varsinainen meripöytäreitti avaa pelin yhteisen raidin.
-- Piirrä pelikortit areenan värikäsittelyn jälkeen areenan syvyyspuskuria vasten. Korttien pikselikoko ja dither säädetään erikseen.
+- Kopioi hyväksytty HTML sellaisenaan tiedostoon `public/overlay/references/Iki-Turso-Meripoyta.html`. `scripts/myrskymeri-html.mjs` tarkistaa viennin SHA-256-tiivisteen ja lisää tuotannossa kytkennät taistelukelloon, animaatioihin ja pelaajalauttoihin. Meripöytäreitti lataa yhteisen raidin, joka upottaa tämän version alkuperäisestä renderöijästä.
+- Piirrä pelikortit areenan värikäsittelyn jälkeen. Heijasta lauttojen alkuperäiset korttipaikat pelikameran läpi ja säädä korttien pikselikoko ja dither omilla liukusäätimillään.
 - Avaa ensin itsenäinen vertailu ja pelin Iki-Turso-esikatselu samalla kuvakulmalla. Vertaa veden pintaa, basaltin reunan muotoa, majakan valoa ja hahmojen siluetteja.
 - Pelin Testipöydässä voi vaihtaa Iki-Turson meripöydän ja Varjolukin seittiluolan välillä. Viralliset raidit käynnistyvät Iki-Turson meripöydällä.
 - Aja koko 12 pelaajan testiraidi. Tarkista molemmat reunapaikat, majakan kuolemaan liittyvä hajoaminen ja arkun ilmestyminen.

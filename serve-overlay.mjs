@@ -40,8 +40,11 @@ async function servePage(req, res) {
   const page = ['/', '/overlay', '/overlay/', '/overlay/Iki-Turso-Meripoyta.html', '/viewer', '/viewer/', '/play', '/play/', '/admin', '/admin/'].includes(path)
   const relativePath = page ? 'index.html' : path.slice(1)
   const assets = /^(assets|cards)(\/[a-z\d_-]+)+\.(js|css|png|webp|webm|splatbin|splat\.gz)$/i
-  const reference = relativePath === 'overlay/references/Iki-Turso-Meripoyta.html'
-  if (!page && !reference && !assets.test(relativePath)) {
+  const myrskymeri = [
+    'overlay/references/Iki-Turso-Meripoyta.html', 'overlay/Myrskymeri-raid.html',
+    'overlay/myrskymeri-raid.js', 'overlay/myrskymeri-raid.css',
+  ].includes(relativePath)
+  if (!page && !myrskymeri && !assets.test(relativePath)) {
     res.writeHead(404).end()
     return
   }

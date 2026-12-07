@@ -32,6 +32,7 @@ import { equipmentPack } from './player/trading.mjs'
 import './styles.css'
 
 const RaidScene = lazy(() => import('./overlay/RaidScene').then((module) => ({ default: module.RaidScene })))
+const MyrskymeriArena = lazy(() => import('./overlay/MyrskymeriArena').then((module) => ({ default: module.MyrskymeriArena })))
 const CombatReportModal = lazy(() => import('./overlay/CombatReportModal').then((module) => ({ default: module.CombatReportModal })))
 const MinotaurTrial = lazy(() => import('./overlay/minotaur/MinotaurTrial'))
 const MinotaurRaidPreview = lazy(() => import('./overlay/minotaur/MinotaurRaidPreview'))
@@ -2480,6 +2481,18 @@ function Overlay() {
   const combinedLiveFx = roundView ? [...roundView.liveFx, ...localLiveFx].slice(-8) : localLiveFx
   const obsIdleFade = !arenaEmbed && !controls && !roundActive && !Number.isFinite(chestOpenAt) && !hit && !opening && localLiveFx.length === 0
   const activeBossName = kalmaActive ? 'Kalma' : ikiActive ? 'Iki-Turso' : roundView ? roundView.bossName : bossTitle(bossId)
+  const myrskymeriActive = seaActive && !referenceWater
+  const sceneSlots = kalmaActive ? kalmaPreview.crew(iki.slots) : ikiActive ? iki.slots : roundView ? roundView.slots : localPreview ? localSlots : []
+  const sceneRain = (preview && controls && !arenaEmbed && seaActive && !roundActive) || (roundActive && round.weather === 'rain')
+  const sceneHp = Number.isFinite(chestOpenAt) ? 0 : kalmaActive ? kalmaPreview.hp : roundView ? roundView.bossHp : arenaEmbed ? practiceMaxHealth : localBossHp
+  const sceneMaxHp = roundView ? roundView.bossMaxHp : practiceMaxHealth
+  const sceneDefeatAt = round?.defeatedAt !== undefined && roundView?.bossHp === 0
+    ? round.defeatedAt - performance.timeOrigin : roundView ? roundView.bossShatterAt : localBossShatterAt
+  const sceneRewardAt = round?.phase === 'REWARD' ? round.startedAt - performance.timeOrigin : undefined
+  const sceneDrops = round?.phase === 'REWARD' && round.winner === 'party' ? (round.chestDrops ?? []) : []
+  const sceneTrial = ikiActive ? iki.trial : liveSeaTrial
+  const scenePopups = ikiActive ? [...localPopups, ...iki.popups] : roundView ? roundView.popups : localPopups
+  const flipSlot = (id: string) => setFlippedIds((current) => ({ ...current, [id]: !current[id] }))
   const activeTicker = roundView ? roundView.combatTicker : localTicker
   const diceAge = round ? roundClock - round.startedAt : 0
   const initiative = round?.phase === 'REVEAL_AND_BATTLE' && diceAge >= 0 && diceAge < 2680
@@ -2493,21 +2506,40 @@ function Overlay() {
       <div className="scene">
         <ViewErrorBoundary fallback={<p className="scene-error">3D-näkymä ei käynnistynyt. Tarkista WebGL 2 ja selaimen laitteistokiihdytys.</p>}>
           <Suspense fallback={null}>
-            <RaidScene
-              slots={kalmaActive ? kalmaPreview.crew(iki.slots) : ikiActive ? iki.slots : roundView ? roundView.slots : localPreview ? localSlots : []}
+            {myrskymeriActive ? (
+              <MyrskymeriArena
+                slots={sceneSlots}
+                trial={sceneTrial}
+                deathAt={sceneHp <= 0 ? (Number.isFinite(sceneDefeatAt) ? sceneDefeatAt : chestOpenAt) : undefined}
+                rain={sceneRain}
+                reducedMotion={reducedMotion}
+                obs={!controls}
+                preview={localPreview}
+                bossName={activeBossName}
+                bossHp={sceneHp}
+                bossMaxHp={sceneMaxHp}
+                popups={scenePopups}
+                chestDrops={sceneDrops}
+                rewardStartAt={sceneRewardAt}
+                onDropLand={handleDropLand}
+                flippedIds={flippedIds}
+                onFlipSlot={flipSlot}
+              />
+            ) : <RaidScene
+              slots={sceneSlots}
               sea={seaActive}
               referenceWater={referenceWater}
               previewFrame={preview && controls && !arenaEmbed}
-              rain={(preview && controls && !arenaEmbed && seaActive && !roundActive) || (roundActive && round.weather === 'rain')}
+              rain={sceneRain}
               kalma={graveyardActive}
               kalmaTrial={kalmaActive ? kalmaTrial : roundView?.kalmaTrial}
               kalmaCombat={kalmaActive ? kalmaPreview.combat : roundView?.kalmaCombat}
-              ikiTrial={ikiActive ? iki.trial : liveSeaTrial}
+              ikiTrial={sceneTrial}
               spiderArrivalAt={spiderArrivalAt}
               bossId={roundView ? roundView.bossId : bossId}
               bossName={activeBossName}
-              bossHp={Number.isFinite(chestOpenAt) ? 0 : kalmaActive ? kalmaPreview.hp : roundView ? roundView.bossHp : arenaEmbed ? practiceMaxHealth : localBossHp}
-              bossMaxHp={roundView ? roundView.bossMaxHp : practiceMaxHealth}
+              bossHp={sceneHp}
+              bossMaxHp={sceneMaxHp}
               bossResistances={roundView ? roundView.bossResistances : BOSS_META[bossId]?.resistances ?? []}
               bossWeaknesses={roundView ? roundView.bossWeaknesses : BOSS_META[bossId]?.weaknesses ?? []}
               bossShout={roundView ? roundView.bossShout : localBossShout}
@@ -2523,21 +2555,20 @@ function Overlay() {
               bossEmberCleaveAt={roundView ? roundView.bossEmberCleaveAt : localBossEmberCleaveAt}
               bossEmberBurnAt={roundView ? roundView.bossEmberBurnAt : localBossEmberBurnAt}
               bossEmberNovaAt={roundView ? roundView.bossEmberNovaAt : localBossEmberNovaAt}
-              bossShatterAt={round?.defeatedAt !== undefined && roundView?.bossHp === 0
-                ? round.defeatedAt - performance.timeOrigin : roundView ? roundView.bossShatterAt : localBossShatterAt}
+              bossShatterAt={sceneDefeatAt}
               chestOpenAt={chestOpenAt}
-              rewardStartAt={round?.phase === 'REWARD' ? round.startedAt - performance.timeOrigin : undefined}
-              chestDrops={round?.phase === 'REWARD' && round.winner === 'party' ? (round.chestDrops ?? []) : []}
+              rewardStartAt={sceneRewardAt}
+              chestDrops={sceneDrops}
               onDropLand={handleDropLand}
               cameraShakeAt={roundView ? roundView.cameraShakeAt : localCameraShakeAt}
               strike={roundView ? undefined : localStrike}
               liveFx={combinedLiveFx}
-              popups={ikiActive ? [...localPopups, ...iki.popups] : roundView ? roundView.popups : localPopups}
+              popups={scenePopups}
               opening={opening}
               flippedIds={flippedIds}
-              onFlipSlot={(id) => setFlippedIds((cur) => ({ ...cur, [id]: !cur[id] }))}
+              onFlipSlot={flipSlot}
               reducedMotion={reducedMotion}
-            />
+            />}
           </Suspense>
         </ViewErrorBoundary>
       </div>
@@ -2571,7 +2602,7 @@ function Overlay() {
         </Suspense>
       )}
 
-      {localPreview && <DevRenderPanel referenceWater={seaActive} sea={seaActive} />}
+      {localPreview && <DevRenderPanel referenceWater={seaActive} sea={seaActive} cardsOnly={myrskymeriActive} />}
 
       {localPreview && (
         <aside className="trial-panel">

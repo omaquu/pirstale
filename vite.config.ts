@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { createWorkshopHandler } from './server/workshop.mjs'
+import { myrskymeriRaidPlugin } from './scripts/myrskymeri-html.mjs'
 
 export default defineConfig({
   define: {
@@ -12,7 +13,7 @@ export default defineConfig({
     __PIRSTALE_PLAYER_BASE__: existsSync(new URL('./public/cards/actors/player-base.splat.gz', import.meta.url)),
   },
   base: process.env.VITE_BASE || '/',
-  plugins: [react(), {
+  plugins: [react(), myrskymeriRaidPlugin(), {
     name: 'bake-customizable-avatar',
     buildStart() {
       execFileSync(process.execPath, ['scripts/ensure-avatar.mjs'], { stdio: 'inherit' })

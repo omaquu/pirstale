@@ -30,15 +30,15 @@ function formatPx(px: number) {
   return Number.isInteger(px) ? `${px}px` : `${px.toFixed(2).replace(/0$/, '')}px`
 }
 
-export function DevRenderPanel({ embedded = false, referenceWater = false, sea = false }: {
-  embedded?: boolean; storm?: boolean; referenceWater?: boolean; sea?: boolean
+export function DevRenderPanel({ embedded = false, referenceWater = false, sea = false, cardsOnly = false }: {
+  embedded?: boolean; storm?: boolean; referenceWater?: boolean; sea?: boolean; cardsOnly?: boolean
 }) {
   const [open, setOpen] = useState(embedded)
   const [previewTick, setPreviewTick] = useState(1)
   const s = useDevRenderSettings()
 
   return (
-    <aside className={`dev-render-panel${embedded ? ' embedded' : ''}`} aria-label="Dev-grafiikkasäädöt">
+    <aside className={`dev-render-panel${embedded ? ' embedded' : ''}${cardsOnly ? ' cards-only' : ''}`} aria-label={cardsOnly ? 'Pelikorttien säädöt' : 'Dev-grafiikkasäädöt'}>
       {!embedded && (
         <button
           type="button"
@@ -46,7 +46,7 @@ export function DevRenderPanel({ embedded = false, referenceWater = false, sea =
           onClick={() => setOpen((v) => !v)}
           aria-expanded={open}
         >
-          <span>Dev-säädöt · {s.adaptivePixels ? 'Auto' : formatPx(s.pixelSize)}</span>
+          <span>{cardsOnly ? 'Pelikorttien säädöt' : `Dev-säädöt · ${s.adaptivePixels ? 'Auto' : formatPx(s.pixelSize)}`}</span>
           <span>{open ? '−' : '+'}</span>
         </button>
       )}
@@ -256,19 +256,19 @@ export function DevRenderPanel({ embedded = false, referenceWater = false, sea =
             </>
           )}
 
-          <div className="dev-section-label">Pelikortit</div>
-
-          <label className="dev-slider-row">
-            <span>Korttien pikselikoko <b>{formatPx(s.cardPixelSize)}</b></span>
-            <input type="range" min={1} max={8} step={.25} value={s.cardPixelSize}
-              onChange={(e) => updateDevRenderSettings({ cardPixelSize: Number(e.target.value) })} />
-          </label>
-
-          <label className="dev-slider-row">
-            <span>Korttien dither <b>{Math.round(s.cardDither * 100)}%</b></span>
-            <input type="range" min={0} max={1} step={.01} value={s.cardDither}
-              onChange={(e) => updateDevRenderSettings({ cardDither: Number(e.target.value) })} />
-          </label>
+          <section className="dev-card-controls">
+            {!cardsOnly && <div className="dev-section-label">Pelikortit</div>}
+            <label className="dev-slider-row">
+              <span>Korttien pikselikoko <b>{formatPx(s.cardPixelSize)}</b></span>
+              <input type="range" min={1} max={8} step={.25} value={s.cardPixelSize}
+                onChange={(e) => updateDevRenderSettings({ cardPixelSize: Number(e.target.value) })} />
+            </label>
+            <label className="dev-slider-row">
+              <span>Korttien dither <b>{Math.round(s.cardDither * 100)}%</b></span>
+              <input type="range" min={0} max={1} step={.01} value={s.cardDither}
+                onChange={(e) => updateDevRenderSettings({ cardDither: Number(e.target.value) })} />
+            </label>
+          </section>
 
           <div className="dev-section-label">Kamera &amp; Kuvakulma</div>
 
@@ -513,7 +513,9 @@ export function DevRenderPanel({ embedded = false, referenceWater = false, sea =
             </div>
           </div>
 
-          <button type="button" className="dev-reset-btn" onClick={resetDevRenderSettings}>
+          <button type="button" className="dev-reset-btn" onClick={cardsOnly
+            ? () => updateDevRenderSettings({ cardPixelSize: 1, cardDither: 0 })
+            : resetDevRenderSettings}>
             Palauta oletukset
           </button>
         </div>

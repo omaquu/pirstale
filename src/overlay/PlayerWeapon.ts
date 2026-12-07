@@ -20,10 +20,15 @@ export function usePlayerBattleSampler(slot: ActorSlot, reducedMotion: boolean, 
   const rig = useMemo(() => ({
     sample: createPlayerBattlePose(), shot: new Float32Array(battleJointCount*16), aim: new Vector3(),
     transform: new Matrix4(), inverse: new Matrix4(), joint: new Matrix4(), origin: new Vector3(),
-    socket: {muzzle:new Vector3(),release:new Vector3()}, lastShot: -Infinity,
+    socket: {muzzle:new Vector3(),release:new Vector3(),releaseReady:false}, lastShot: -Infinity,
   }),[])
-  useLayoutEffect(() => registerPlayerSocket(scene,slot.id,rig.socket),[scene,slot.id,rig])
   const style = weaponStyle(slot.draft.weapon)
+  useLayoutEffect(() => {
+    if (style !== 'bow' && style !== 'relic' && style !== 'wand') return
+    rig.lastShot = -Infinity
+    rig.socket.releaseReady = false
+    return registerPlayerSocket(scene,slot.id,rig.socket)
+  },[scene,slot.id,style,rig])
   const phase = useMemo(() => Array.from(slot.id).reduce((value,c) => (value*31+c.charCodeAt(0))>>>0,0)%997/97,[slot.id])
   const [x,y,z] = slot.position
   const [aimX,aimY,aimZ] = slot.aimAt ?? [x,y+.8,z+2]
@@ -47,10 +52,15 @@ export function usePlayerBattleSampler(slot: ActorSlot, reducedMotion: boolean, 
     else rig.origin.set(0,.43,0)
     rig.origin.multiplyScalar(weaponScale)
     rig.socket.muzzle.copy(rig.origin).applyMatrix4(rig.joint.fromArray(pose,bone*16)).applyMatrix4(rig.transform)
-    if (attackAt!==undefined && attackAt!==rig.lastShot) {
-      rig.lastShot=attackAt
-      rig.sample(rig.shot,style,Boolean(followup),Boolean(shieldBash),reducedMotion ? Infinity : releaseMs/1000,0,rig.aim,clock,hurt,cheer)
+    if (attackAt !== rig.lastShot) rig.socket.releaseReady = false
+    // Sample at release so a turn of the model or a rocking raft during wind-up
+    // is included in the world-space launch point. The beam follows the live tip.
+    if (attackAt !== undefined && Number.isFinite(attackAt) && !rig.socket.releaseReady && age >= releaseMs/1000) {
+      rig.lastShot = attackAt
+      const late = reducedMotion ? 0 : age - releaseMs/1000
+      rig.sample(rig.shot,style,Boolean(followup),Boolean(shieldBash),reducedMotion ? Infinity : releaseMs/1000,0,rig.aim,clock-late,hurt-late,cheer-late)
       rig.socket.release.copy(rig.origin).applyMatrix4(rig.joint.fromArray(rig.shot,bone*16)).applyMatrix4(rig.transform)
+      rig.socket.releaseReady = true
     }
   },[rig,mount,style,x,y,z,yaw,scale,aimX,aimY,aimZ,attackAt,followup,shieldBash,hurtAt,cheerAt,lootWon,phase,reducedMotion])
 }

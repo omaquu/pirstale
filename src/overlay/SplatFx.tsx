@@ -327,10 +327,12 @@ function SingleSplatFx({
     if (fx.from) {
       const socket = fx.sourceSlot && playerSocket(scene,fx.sourceSlot)
       if (socket && mode === 'beam') material.uniforms.uFrom.value.copy(socket.muzzle)
-      else if (socket) {
-        launch.current ??= socket.release.clone()
-        material.uniforms.uFrom.value.copy(launch.current)
-      } else material.uniforms.uFrom.value.set(...fx.from)
+      else {
+        if (socket && socket.releaseReady) launch.current ??= socket.release.clone()
+        const origin = launch.current || (socket && socket.muzzle)
+        if (origin) material.uniforms.uFrom.value.copy(origin)
+        else material.uniforms.uFrom.value.set(...fx.from)
+      }
     }
     if (fx.to) material.uniforms.uTo.value.set(...fx.to)
   })

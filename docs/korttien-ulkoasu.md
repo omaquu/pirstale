@@ -11,3 +11,9 @@ Korttipajan korttivarasto määrittää avauksessa näytettävän kortin ulkoasu
 Pakka palauttaa listan myönnetyistä korteista. Näytä jokainen listan esiintymä omana korttinaan, myös kaksi samaa esinettä ja hahmopakan bonusvarusteet. Korttipajan avaus ja OBS:n harvinaisen noston esittely käyttävät yhteistä `PackRewardCards`-komponenttia. Avausanimaatio ympäröi kortteja, joten korttipinta pysyy varastossa käytetyn näköisenä.
 
 Tarkista hahmopakan hahmo ja molemmat bonusvarusteet, betapakan hahmo, ase ja varuste sekä tavallinen varustepakka. Vertaa avauksen ja varaston hahmon taustaa, harvinaisuusväriä, kuvitusta ja ominaisuuksia. Tarkista kapealla näytöllä, että korttirivit mahtuvat vieritettävään avausikkunaan.
+
+## Korttipajan karuselli
+
+Kortin kehyksen leveys ja korkeus ovat suhteessa 512:720 hahmoille, aseille ja varusteille. Korttipaikan koko määrää kehyksen mitat. Pitkän nimen tai usean ominaisuusrivin vaatima tila otetaan kuvitusalueen korkeudesta. Sovita koko kuva kuvitusalueeseen ja anna seuraavan kortin tulla näkyviin vaakavierityksellä. Varustamisen lentokortti aloittaa painetun kortin leveydellä ja pienenee tasaisesti molempiin suuntiin.
+
+Tarkista ase- ja varustevälilehdet täydellä kokoelmalla sekä työpöydällä että 360 pikselin levyisessä ikkunassa. Mittaa kortin kehys paikallaan ja nuolipainikkeella selattaessa. Tarkista myös pisin nimi, kuvituksen reunat ja varustamisen lähtöruutu.

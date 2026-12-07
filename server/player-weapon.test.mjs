@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
+import { fitWeaponFingers } from '../src/overlay/playerGrip.js'
 import { bodyJoint } from '../src/overlay/playerMotion.js'
 import { Matrix4, Quaternion, Vector3 } from 'three'
 import {
@@ -122,7 +123,10 @@ test('passive hand stays down and idle, hit and dance animate the body and feet'
       feet:[0,1].map(s=>position(pose,15+s*4,[s?-.116:.116,.085,-.021]))}
   }
   const rest=read()
-  assert.ok(rest.hand.distanceTo(read(.83).hand)>.008)
+  const inhale=read(.95)
+  assert.ok(rest.head.distanceTo(inhale.head)>.001 && rest.head.distanceTo(inhale.head)<.007)
+  assert.ok(rest.hand.distanceTo(inhale.hand)<.006)
+  assert.ok(rest.feet[0].distanceTo(inhale.feet[0])<1e-6)
   assert.ok(rest.head.distanceTo(read(0,.1).head)>.075)
   assert.ok(read(0,1).head.distanceTo(rest.head)<1e-5)
   const beat=read(0,Infinity,.21),opposite=read(0,Infinity,.63)
@@ -131,5 +135,52 @@ test('passive hand stays down and idle, hit and dance animate the body and feet'
   for(const style of [null,'blade','wand','relic','trident']) {
     sample(pose,style,false,false,.58,0,aim)
     assert.ok(position(pose,11,palms[1]).distanceTo(rest.hand)<.035)
+  }
+})
+
+test('weapon hold curls the fingers on the scan and leaves the free hand and wrist intact', () => {
+  const packed=gunzipSync(readFileSync(new URL('../public/cards/actors/player-base.splat.gz',import.meta.url)))
+  const count=packed.readUInt32LE(0)
+  const points=new Float32Array(count*10), rotations=new Float32Array(count*4), skin=new Float32Array(count)
+  const tips=[]
+  for(let i=0;i<count;i++) {
+    for(let k=0;k<3;k++) points[10*i+k]=packed.readInt16LE(4+(k*count+i)*2)/8192
+    const x=points[10*i], y=points[10*i+1]
+    skin[i]=bodyJoint(x,y,false)
+    rotations[4*i+3]=1
+    if(skin[i]===7 && y<.823) tips.push(i)
+  }
+  const original=points.slice()
+  fitWeaponFingers(points,rotations,undefined,skin,false)
+  assert.ok(tips.length>30)
+  const grip=new Vector3(...palms[0]), finger=new Vector3()
+  for(const i of tips) {
+    const before=finger.fromArray(original,i*10).distanceTo(grip)
+    const after=finger.fromArray(points,i*10).distanceTo(grip)
+    assert.ok(after<before*.77,'finger remains extended below the handle')
+  }
+  for(let i=0;i<count;i++) {
+    if(skin[i]!==7 || original[10*i+1]>1.0) {
+      for(let k=0;k<3;k++) assert.equal(points[10*i+k],original[10*i+k])
+    }
+  }
+})
+
+test('wand and sword wind-up stays below the face with a straight wrist and relaxed free hand', () => {
+  const sample=createPlayerBattlePose(),pose=new Float32Array(16*battleJointCount)
+  for(const style of ['wand','relic','blade','trident']) {
+    sample(pose,style,false,false,Infinity)
+    const free=position(pose,11,palms[1])
+    for(let i=0;i<100;i++) {
+      sample(pose,style,false,false,i/60,0,aim)
+      const shoulder=position(pose,5,[.161,1.357,-.057]), elbow=position(pose,6,[.232,1.151,-.025])
+      const grip=position(pose,weaponJoint)
+      assert.ok(grip.y<1.46,style+' overshot its wind-up')
+      assert.ok(elbow.clone().sub(shoulder).angleTo(grip.clone().sub(elbow))<114*Math.PI/180)
+      assert.ok(position(pose,11,palms[1]).distanceTo(free)<1e-5)
+      const fore=new Quaternion().setFromRotationMatrix(new Matrix4().fromArray(pose,6*16))
+      const palm=new Quaternion().setFromRotationMatrix(new Matrix4().fromArray(pose,7*16))
+      assert.ok(fore.angleTo(palm)<.002)
+    }
   }
 })

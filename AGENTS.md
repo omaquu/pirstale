@@ -8,6 +8,8 @@ This document provides complete context, architecture, rules, and build/test com
 
 Start with the [game and design wiki](docs/game-wiki/README.md). Check the relevant source and the actual scene before changing a shared file.
 
+The in-game **Peliwiki** is written for players. Derive pack contents, odds and card sources from the same released catalog used by the game. Keep developer notes in the repository. When changing a pack, verify that a player can search for one of its cards, find the pack and follow the link back to its contents.
+
 - **New arena or boss.** Use the approved scene or generated multi-view reference to build Gaussian geometry in world space. Keep the 12 seat anchors, card rendering, shadows and OBS framing. Put unapproved bosses in a separate preview. Read the released list from `src/cards/raidBosses.mjs` in the server and selectors.
 - **Gaussian shape.** Assign the material-aware round or angular footprint while generating each surface, preserve its tag through decimation and sorting, and check Auto, Round and Square on a real raid camera. See [the arena guide](docs/areenat-ja-bossit.md).
 - **Movement and weapons.** Tie contact, projectiles, water deformation and damage to the same event time. Validate front and side poses, clipped hands, weapon grip and double hits. Check every weapon category on the actual Gaussian player.

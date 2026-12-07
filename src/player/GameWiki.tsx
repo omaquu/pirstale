@@ -1,95 +1,185 @@
-import { useEffect, useState, type ReactNode } from 'react'
-import index from '../../docs/game-wiki/README.md?raw'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { wikiItems, wikiPacks } from '../cards/playerWikiCatalog.mjs'
+import { WikiGuide, guideTitles, type GuideId } from './WikiGuide'
+import { wikiOwnedCards } from './wikiOwnership.mjs'
+import type { PracticeTable } from '../cards/card'
+import type { Save } from '../viewer/playerProfile'
 import './game-wiki.css'
 
-const root = '../../docs/'
-const home = 'game-wiki/README'
-const documents = import.meta.glob<string>(['../../docs/**/*.md', '!../../docs/game-wiki/README.md'], { query: '?raw', import: 'default' })
-const pageHash = (page: string) => page === home ? '#wiki' : '#wiki/' + page
-const selectedPage = () => location.hash.slice('#wiki/'.length) || home
-
-function documentId(page: string, target: string) {
-  const resolved = new URL(target, 'https://wiki.local/docs/' + page + '.md')
-  if (resolved.origin !== 'https://wiki.local' || !resolved.pathname.startsWith('/docs/')) return
-  const name = resolved.pathname.slice('/docs/'.length)
-  if (documents[root + name]) return name.slice(0, -3)
+type Item = {
+  id: string; label: string; kind: 'weapon' | 'equipment' | 'hero'; slotLabel: string; rarityLabel: string
+  image: string | null; description: string; prerequisite: string; acquisition: string[]; packIds: string[]
+  packChances?: Record<string, number>; stats?: string[]
 }
-
-const chapters = [{ title: 'Sisällys', id: home }]
-for (const match of index.matchAll(/\[([^\]]+)\]\(([^)]+)\)/g)) {
-  const id = documentId(home, match[2])
-  if (id && !chapters.some(chapter => chapter.id === id)) chapters.push({ title: match[1], id })
+type Pack = {
+  id: string; label: string; description: string; acquisition: string[]; rules: string[]
+  groups: { label: string; itemIds: string[] }[]; image?: string | null
 }
+const items: Item[] = wikiItems
+const packs: Pack[] = wikiPacks
+const byName = (a: { label: string }, b: { label: string }) => a.label.localeCompare(b.label, 'fi')
+const sortedItems = [...items].sort(byName)
+const itemById = new Map(items.map(item => [item.id, item]))
+const packById = new Map(packs.map(pack => [pack.id, pack]))
+const cardUrl = (id: string) => '#wiki/kortti/' + encodeURIComponent(id)
+const packUrl = (id: string) => '#wiki/pakka/' + encodeURIComponent(id)
+const pct = new Intl.NumberFormat('fi-FI', { style: 'percent', maximumSignificantDigits: 3 })
+const oddsExplanation = 'Lähtötodennäköisyys kertoo mahdollisuuden saada kortti vähintään kerran yhdestä pakasta ilman harvinaisuuslöytöbonusta. Oma bonuksesi ja aiemmin saamasi Unique-kortit voivat muuttaa prosenttia.'
+const collection = [
+  { id: 'aseet', title: 'Aseet', kind: 'weapon' },
+  { id: 'varusteet', title: 'Varusteet', kind: 'equipment' },
+  { id: 'hahmot', title: 'Hahmot', kind: 'hero' },
+] as const
+const guideIds = Object.keys(guideTitles) as GuideId[]
+const aliases: Record<string, string> = {
+  'game-wiki/README': '', 'game-wiki/kaksintaistelu': 'kaksintaistelut',
+  'game-wiki/varustekortit': 'varusteet', 'areenat-ja-bossit': 'raid-saannot', 'iki-turso-motion': 'raid-saannot',
+  minotaurus: 'raid-saannot', 'aseanimaatiot': 'aseet', 'pelaajapaivitys': 'peliohje',
+  perusasu: 'peliohje', 'korttien-ulkoasu': 'peliohje', 'combat-effects': 'raid-saannot', 'pixel-effects-catalog': 'raid-saannot',
+}
+const norm = (value: string) => value.toLocaleLowerCase('fi').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+const itemSearch = new Map(items.map(item => [item.id, norm([item.label, item.slotLabel, item.rarityLabel, item.description, ...(item.stats ?? []),
+  ...item.packIds.map(id => packById.get(id)?.label)].join(' '))]))
+const packSearch = new Map(packs.map(pack => [pack.id, norm([pack.label, pack.description, ...pack.acquisition].join(' '))]))
+function readRoute() {
+  const [path = '', search = ''] = location.hash.replace(/^#wiki\/?/, '').split('?')
+  const params = new URLSearchParams(search)
+  return { path: Object.hasOwn(aliases, path) ? aliases[path] : path, term: params.get('q') ?? '', missing: params.get('puuttuvat') === '1' }
+}
+function findId(path: string) {
+  try { return decodeURIComponent(path.slice(path.indexOf('/') + 1)) } catch { return '' }
+}
+function TextList({ lines }: { lines: string[] }) {
+  return lines.length === 0 ? null : <ul>{lines.map(line => <li key={line}>{line}</li>)}</ul>
+}
+function ItemThumb({ item }: { item: Item }) {
+  return item.image ? <img className="wiki-thumb" src={import.meta.env.BASE_URL + 'cards/nyx/' + item.image} alt="" loading="lazy"
+    onError={e => { e.currentTarget.hidden = true }} /> : null
+}
+type Ownership = Map<string, number> | null
+function OwnedLabel({ id, owned }: { id: string; owned: Ownership }) {
+  if (!owned) return null
+  const count = owned.get(id) ?? 0
+  return <small className="wiki-owned" data-owned={count > 0}>{count ? 'Omistat · ' + count + ' kpl' : 'Puuttuu kokoelmastasi'}</small>
+}
+function ItemList({ list, owned }: { list: Item[]; owned: Ownership }) {
+  const [limit, setLimit] = useState(30)
+  return <>
+    <ul className="wiki-item-list">{list.slice(0, limit).map(item =>
+      <li key={item.id}><a href={cardUrl(item.id)}><ItemThumb item={item}/><span><strong>{item.label}</strong><small>{[item.slotLabel, item.rarityLabel].filter(Boolean).join(' · ')}</small><OwnedLabel id={item.id} owned={owned}/></span></a></li>)}</ul>
+    {limit < list.length && <button className="wiki-more" onClick={() => setLimit(n => n + 30)}>Näytä lisää ({list.length - limit})</button>}
+  </>
+}
+function PackLinks({ list }: { list: Pack[] }) {
+  return <ul className="wiki-pack-list">{list.map(pack => <li key={pack.id}><a href={packUrl(pack.id)}>
+    <strong>{pack.label}</strong><span>{pack.description}</span></a></li>)}</ul>
+}
+function ItemPage({ item, owned }: { item: Item; owned: Ownership }) {
+  const category = collection.find(c => c.kind === item.kind)!
+  return <>
+    <a className="wiki-back" href={'#wiki/' + category.id}>‹ {category.title}</a>
+    <div className="wiki-item-heading"><ItemThumb item={item}/><div><h2>{item.label}</h2><p>{[item.slotLabel, item.rarityLabel].filter(Boolean).join(' · ')}</p><OwnedLabel id={item.id} owned={owned}/></div></div>
+    {item.description && <p>{item.description}</p>}
+    {!!item.stats?.length && <><h3>Ominaisuudet</h3><TextList lines={item.stats}/></>}
+    {item.prerequisite && <p>{item.prerequisite}</p>}
+    <h3>Mistä saan tämän?</h3>
+    <TextList lines={item.acquisition}/>
+    {item.packIds.some(id => item.packChances?.[id] !== undefined) && <p className="wiki-note">{oddsExplanation}</p>}
+    <ul className="wiki-source-list">{item.packIds.map(id => {
+      const pack = packById.get(id)
+      if (!pack) return null
+      const chance = item.packChances?.[id]
+      return <li key={id}><a href={packUrl(id)}>{pack.label}</a>{chance !== undefined && <span>{pct.format(chance)}</span>}</li>
+    })}</ul>
 
-function inline(line: string, page: string): ReactNode[] {
-  const tokens = /\[([^\]]+)\]\(([^)]+)\)|`([^`]+)`|\*\*([^*]+)\*\*/g
-  const nodes: ReactNode[] = []
-  let end = 0
-  for (const match of line.matchAll(tokens)) {
-    const at = match.index
-    nodes.push(line.slice(end, at))
-    if (match[1]) {
-      const id = documentId(page, match[2])
-      const url = id ? pageHash(id) : /^https?:\/\//i.test(match[2]) ? match[2] : undefined
-      nodes.push(url ? <a key={at} href={url}>{match[1]}</a> : match[1])
-    } else if (match[3]) nodes.push(<code key={at}>{match[3]}</code>)
-    else nodes.push(<strong key={at}>{match[4]}</strong>)
-    end = at + match[0].length
+  </>
+}
+function PackPage({ pack }: { pack: Pack }) {
+  return <>
+    <a className="wiki-back" href="#wiki/pakat">‹ Korttipakat</a>
+    <h2>{pack.label}</h2><p>{pack.description}</p>
+    <h3>Mistä saan pakan?</h3><TextList lines={pack.acquisition}/>
+    <p><a href="#shop">Kauppaan</a> · <a href="#market">Huutokauppaan</a> · <a href="#inventory">Omat pakat</a></p>
+    <h3>Mitä pakasta tulee?</h3><TextList lines={pack.rules}/>
+    {pack.groups.some(g => g.itemIds.some(id => itemById.get(id)?.packChances?.[pack.id] !== undefined)) && <p className="wiki-note">{oddsExplanation} Yhdessä pakassa voi olla useita kortteja.</p>}
+    {pack.groups.map(group => <section key={group.label}><h4>{group.label}</h4>
+      <ul className="wiki-contents">{group.itemIds.map(id => {
+        const item = itemById.get(id)
+        if (!item) return null
+        const chance = item.packChances?.[pack.id]
+        return <li key={id}><a href={cardUrl(id)}>{item.label}</a>{chance !== undefined && <small>{pct.format(chance)}</small>}</li>
+      })}</ul></section>)}
+
+  </>
+}
+export default function GameWiki({ table, save }: { table?: PracticeTable; save: Save }) {
+  const owned = useMemo(() => wikiOwnedCards(table, save), [table, save])
+  const [route, setRoute] = useState(readRoute)
+  const { path, term } = route
+  const article = useRef<HTMLElement>(null)
+  useEffect(() => {
+    // Following an item deep inside a long pack list should reveal the new heading.
+    if (path !== 'haku' && article.current && article.current.getBoundingClientRect().top < 0) article.current.scrollIntoView({ block: 'start' })
+  }, [path])
+  useEffect(() => {
+    const changed = () => setRoute(readRoute())
+    window.addEventListener('hashchange', changed)
+    return () => window.removeEventListener('hashchange', changed)
+  }, [])
+  function changeList(nextPath: string, value: string, missing: boolean, replace = false) {
+    const params = new URLSearchParams()
+    if (value) params.set('q', value)
+    if (missing) params.set('puuttuvat', '1')
+    const url = '#wiki/' + nextPath + (params.size ? '?' + params : '')
+    if (replace) history.replaceState(history.state, '', url)
+    else history.pushState(history.state, '', url)
+    setRoute({ path: nextPath, term: value, missing })
   }
-  nodes.push(line.slice(end))
-  return nodes
-}
-
-function article(markdown: string, page: string) {
-  const blocks = markdown.trim().split(/\r?\n\s*\r?\n/)
-  return blocks.map((block, i) => {
-    const lines = block.split(/\r?\n/)
-    if (block.startsWith('# ')) return <h2 key={i}>{inline(block.slice(2),page)}</h2>
-    if (block.startsWith('## ')) return <h3 key={i}>{inline(block.slice(3),page)}</h3>
-    if (block.startsWith('### ')) return <h4 key={i}>{inline(block.slice(4),page)}</h4>
-    if (block.startsWith('|') && /^\|[\s\-:|]+$/.test(lines[1] ?? '')) {
-      const cells = (line: string) => line.replace(/^\||\|$/g,'').split('|').map(cell => cell.trim())
-      return <div key={i} className="wiki-table-scroll"><table>
-        <thead><tr>{cells(lines[0]).map((cell,j) => <th key={j} scope="col">{inline(cell,page)}</th>)}</tr></thead>
-        <tbody>{lines.slice(2).map((line,j) => <tr key={j}>{cells(line).map((cell,k) =>
-          <td key={k}>{inline(cell,page)}</td>)}</tr>)}</tbody>
-      </table></div>
-    }
-    if (/^(?:\d+\. |[-*] )/.test(block)) {
-      const List = /^\d/.test(block) ? 'ol' : 'ul'
-      return <List key={i}>{lines.map((line,j) => <li key={j}>{inline(line.replace(/^(?:\d+\. |[-*] )/,''),page)}</li>)}</List>
-    }
-    return <p key={i}>{inline(block,page)}</p>
-  })
-}
-
-export default function GameWiki() {
-  const [page,setPage] = useState(selectedPage)
-  const [chapter,setChapter] = useState({ id: home, markdown: index })
-  const [failed,setFailed] = useState(false)
-  useEffect(() => {
-    const update = () => setPage(selectedPage())
-    window.addEventListener('hashchange',update)
-    return () => window.removeEventListener('hashchange',update)
-  },[])
-  useEffect(() => {
-    let active = true
-    setFailed(false)
-    if (page === home) setChapter({ id: page, markdown: index })
-    else {
-      const load = documents[root + page + '.md']
-      if (!load) setFailed(true)
-      else load().then(markdown => { if (active) setChapter({ id: page, markdown }) })
-        .catch(() => { if (active) setFailed(true) })
-    }
-    return () => { active = false }
-  },[page])
+  function search(value: string) { changeList('haku', value, route.missing, path === 'haku') }
+  const missingFilter = <label className="wiki-filter"><input type="checkbox" checked={route.missing}
+    onChange={event => changeList(path, term, event.target.checked)}/> Näytä puuttuvat</label>
+  const waiting = route.missing && !owned
+  const pending = <p role="status">Odotetaan oman kokoelman tietoja. Voit selata kaikkia kortteja poistamalla rajauksen.</p>
+  const matchesOwnership = (item: Item) => !route.missing || !!owned && !owned.has(item.id)
+  const category = collection.find(c => c.id === path)
+  const terms = norm(term.trim()).split(/\s+/).filter(Boolean)
+  const hasTerms = (text: string) => terms.every(t => text.includes(t))
+  const item = path.startsWith('kortti/') ? itemById.get(findId(path)) : undefined
+  const pack = path.startsWith('pakka/') ? packById.get(findId(path)) : undefined
+  const activeSection = category?.id ?? (item && collection.find(c => c.kind === item.kind)?.id) ?? (pack ? 'pakat' : path)
+  const nav = [{id:'',title:'Peliwikin etusivu'}, {id:'pakat',title:'Korttipakat'}, ...collection,
+    ...guideIds.map(id => ({id, title:guideTitles[id]}))]
+  let body
+  if (item) body = <ItemPage item={item} owned={owned}/>
+  else if (pack) body = <PackPage pack={pack}/>
+  else if (path === 'haku') {
+    const foundItems = sortedItems.filter(i => matchesOwnership(i) && hasTerms(itemSearch.get(i.id)!))
+    const foundPacks = !route.missing && terms.length ? packs.filter(p => hasTerms(packSearch.get(p.id)!)) : []
+    const foundGuides = !route.missing && terms.length ? guideIds.filter(id => hasTerms(norm(guideTitles[id]))) : []
+    body = <><h2>{route.missing ? 'Kokoelmastasi puuttuvat kortit' : terms.length ? 'Hakutulokset' : 'Kaikki kortit'}</h2>
+      {missingFilter}{waiting ? pending : <p role="status">{terms.length && !route.missing ? [foundItems.length + ' korttia', foundPacks.length + ' pakkaa', foundGuides.length + ' ohjetta'].join(' · ') : foundItems.length + ' korttia'}</p>}
+      {!!foundGuides.length && <ul>{foundGuides.map(id => <li key={id}><a href={'#wiki/' + id}>{guideTitles[id]}</a></li>)}</ul>}
+      {!!foundPacks.length && <PackLinks list={foundPacks}/>}
+      {!!foundItems.length && <ItemList key={term + route.missing} list={foundItems} owned={owned}/>}
+      {!waiting && !foundItems.length && !foundPacks.length && !foundGuides.length && <p>{route.missing && !terms.length ? 'Omistat kaikki luettelon kortit.' : 'Yhtään osumaa ei löytynyt.'} Kokeile toista hakua tai <a href="#wiki/haku">selaa kaikkia kortteja</a>.</p>}</>
+  } else if (category) {
+    const list = sortedItems.filter(i => i.kind === category.kind && matchesOwnership(i))
+    body = <><h2>{category.title}</h2>{missingFilter}{waiting ? pending : <><p role="status">{list.length} korttia{route.missing && !list.length ? ' · Omistat kaikki tämän ryhmän kortit.' : ''}</p><ItemList key={path + route.missing} list={list} owned={owned}/></>}</>
+  } else if (path === 'pakat') body = <><h2>Korttipakat</h2><p>Valitse pakka nähdäksesi sen nostosäännöt ja kaikki mahdolliset kortit.</p><PackLinks list={packs}/></>
+  else if (guideIds.includes(path as GuideId)) body = <WikiGuide page={path as GuideId}/>
+  else if (!path) body = <><h2>Etsi kokoelmastasi puuttuva kortti</h2>
+    <p>Hae korttia nimellä tai selaa korttiluetteloa. Kortin sivulta näet sen ominaisuudet ja mistä pakoista se voi löytyä.</p>
+    <p><a href="#wiki/haku?puuttuvat=1">Näytä kokoelmastani puuttuvat kortit</a></p>
+    <div className="wiki-collections">{collection.map(c => <a key={c.id} href={'#wiki/' + c.id}><strong>{c.title}</strong><span>{items.filter(i => i.kind === c.kind).length} korttia</span></a>)}</div>
+    <h3>Korttipakat</h3><PackLinks list={packs}/>
+    <h3>Ensimmäinen raidi?</h3><p><a href="#wiki/peliohje">Näin valitset hahmon, varustat kortin ja liityt taisteluun</a></p></>
+  else body = <><h2>Sivua ei löytynyt</h2><p><a href="#wiki">Palaa peliwikiin</a> tai hae korttia nimellä.</p></>
   return <section className="game-wiki" aria-label="Peliwiki">
-    <nav aria-label="Peliwikin luvut">{chapters.map(({title,id}) =>
-      <a key={id} href={pageHash(id)} aria-current={page === id ? 'page' : undefined}>{title}</a>)}</nav>
-    <article aria-live="polite">
-      {failed ? <p>Lukua ei voitu avata. <a href="#wiki">Palaa sisällykseen</a></p> :
-        chapter.id === page ? article(chapter.markdown,page) : <p>Ladataan lukua.</p>}
-    </article>
+    <header className="wiki-head"><a href="#wiki">Peliwiki</a>
+      <form role="search" aria-label="Hae peliwikistä" onSubmit={e => {e.preventDefault(); search(term)}}>
+        <input type="search" aria-label="Kortin, pakan tai peliohjeen haku" placeholder="Hae korttia, pakkaa tai ohjetta" value={path === 'haku' ? term : ''} onChange={e => search(e.target.value)}/>
+        <button type="submit">Hae</button></form></header>
+    <nav aria-label="Peliwikin osiot">{nav.map(({title,id}) => <a key={id} href={id ? '#wiki/' + id : '#wiki'} aria-current={activeSection === id ? 'page' : undefined}>{title}</a>)}</nav>
+    <article key={path} ref={article}>{body}</article>
   </section>
 }

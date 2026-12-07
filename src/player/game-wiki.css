@@ -1,21 +1,57 @@
-.game-wiki { display: grid; grid-template-columns: minmax(12rem, 17rem) minmax(0, 1fr); align-items: start; max-width: 1180px; margin: auto; gap: clamp(.8rem, 3vw, 3rem); color: #ece5dc; }
-.game-wiki nav, .game-wiki article { border: 1px solid #6b5266; background: #19141ff2; border-radius: 6px; }
-.game-wiki nav { display: grid; padding: .5rem; gap: .15rem; }
-.game-wiki nav a { display: block; padding: .55rem .8rem; color: #dbcdd9; text-decoration: none; border-left: 2px solid transparent; }
-.game-wiki nav a:hover, .game-wiki nav a[aria-current] { color: #ffe4ab; border-color: #e7bb72; background: #322433; }
-.game-wiki article { padding: clamp(1rem, 3vw, 2.4rem); line-height: 1.65; overflow-wrap: anywhere; min-width: 0; }
-.game-wiki h2, .game-wiki h3, .game-wiki h4 { font-family: Georgia, serif; color: #f3d9b2; line-height: 1.2; }
-.game-wiki h2 { font-size: clamp(1.7rem, 4vw, 2.55rem); margin: 0 0 1.1rem; }
-.game-wiki h3 { margin: 1.6rem 0 .4rem; }
-.game-wiki article a { color: #f1ce95; text-underline-offset: .15em; }
-.game-wiki li + li { margin-top: .5em; }
-.game-wiki code { color: #e6c1ed; }
-.wiki-table-scroll { overflow-x: auto; }
-.game-wiki table { border-collapse: collapse; width: 100%; }
-.game-wiki td, .game-wiki th { text-align: left; vertical-align: top; border-bottom: 1px solid #4f4052; padding: .55em .7em; }
-.game-wiki th { color: #ecd6b6; background: #302532; }
-@media (max-width: 720px) {
-  .game-wiki { grid-template-columns: minmax(0, 1fr); }
-  .game-wiki nav { display: flex; overflow-x: auto; }
-  .game-wiki nav a { white-space: nowrap; padding: .45rem .7rem; }
+.game-wiki { display:grid; grid-template-columns:minmax(11rem,15.5rem) minmax(0,1fr); gap:1rem clamp(.8rem,2.4vw,2rem); align-items:start; width:min(100%,1120px); margin:0 auto; color:#f1ece4; }
+.game-wiki * { box-sizing:border-box; }
+.wiki-head { grid-column:1/-1; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.7rem 2rem; border-bottom:1px solid #6c5642; padding:.25rem 0 1rem; }
+.wiki-head>a { font:600 clamp(2rem,4vw,3.3rem)/1.1 Georgia,serif; color:#f5dcad; text-decoration:none; }
+.wiki-head form { display:flex; flex:1 1 17rem; max-width:32rem; }
+.wiki-head input { min-width:0; flex:1; padding:.68rem .85rem; border:1px solid #776356; border-radius:4px 0 0 4px; background:#14141b; color:#fff6e8; font:inherit; }
+.wiki-head input::placeholder { color:#bfb4ab; }
+.wiki-head button,.wiki-more { border:1px solid #b79968; background:#e3c18d; color:#261b17; font-family:inherit; font-size:.94rem; font-weight:600; line-height:1.2; padding:.6rem 1rem; cursor:pointer; }
+.wiki-head button { border-radius:0 4px 4px 0; }
+.game-wiki nav,.game-wiki article { border:1px solid #5d4d47; background:#1b1920f5; border-radius:5px; }
+.game-wiki nav { display:grid; padding:.45rem; gap:.12rem; }
+.game-wiki nav a { display:block; padding:.55rem .65rem; color:#ded4cb; text-decoration:none; border-left:2px solid transparent; }
+.game-wiki nav a:hover,.game-wiki nav a[aria-current] { color:#ffe5a9; border-color:#d3ad73; background:#382d32; }
+.game-wiki article { padding:clamp(.95rem,2.6vw,2rem); line-height:1.55; min-width:0; overflow-wrap:anywhere; }
+.game-wiki h2,.game-wiki h3,.game-wiki h4 { font-family:Georgia,serif; color:#f5dfb9; line-height:1.18; }
+.game-wiki h2 { font-size:clamp(1.6rem,3vw,2.3rem); margin:0 0 .65rem; }
+.game-wiki h3 { font-size:1.34rem; margin:1.6rem 0 .5rem; }
+.game-wiki h4 { font-size:1.13rem; margin:1.1rem 0 .45rem; }
+.game-wiki article a { color:#efd199; text-underline-offset:.18em; }
+.game-wiki p { margin:.4rem 0 .9rem; }
+.game-wiki article>ol,.game-wiki article>ul:not([class]) { padding-inline-start:1.4rem; }
+.game-wiki article>ol li+li,.game-wiki article>ul:not([class]) li+li { margin-top:.5rem; }
+.game-wiki a:focus-visible,.game-wiki input:focus-visible,.game-wiki button:focus-visible { outline:2px solid #ffe4a8; outline-offset:2px; }
+.wiki-back { display:inline-block; margin-bottom:1rem; font-size:.9rem; }
+.wiki-item-list,.wiki-pack-list,.wiki-contents,.wiki-source-list { list-style:none; margin:.6rem 0 1rem; padding:0; }
+.wiki-item-list,.wiki-pack-list,.wiki-contents,.wiki-collections { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr)); gap:.45rem .8rem; }
+.wiki-collections { margin:1rem 0; grid-template-columns:repeat(auto-fit,minmax(min(100%,8rem),1fr)); }
+.wiki-item-list a,.wiki-pack-list a,.wiki-collections a { display:flex; gap:.65rem; height:100%; align-items:center; padding:.55rem .65rem; border:1px solid #504449; border-radius:4px; text-decoration:none; background:#272329; }
+.wiki-item-list a:hover,.wiki-pack-list a:hover,.wiki-collections a:hover { background:#342d32; border-color:#a88860; }
+.wiki-item-list strong,.wiki-pack-list strong,.wiki-collections strong { display:block; line-height:1.26; }
+.wiki-item-list small,.wiki-pack-list span,.wiki-collections span,.wiki-item-heading p,.wiki-note { color:#c8bcb2; font-size:.87rem; }
+.wiki-pack-list a,.wiki-collections a { align-items:flex-start; flex-direction:column; gap:.2rem; }
+.wiki-thumb { object-fit:contain; height:3rem; width:3rem; flex-shrink:0; }
+.wiki-thumb[hidden] { display:none; }
+.wiki-item-heading { display:flex; align-items:center; gap:1rem; }
+.wiki-item-heading .wiki-thumb { height:6rem; width:6rem; background:#261f27; border-radius:3px; }
+.wiki-item-heading h2,.wiki-item-heading p { margin:0; }
+.wiki-item-heading+p { margin-top:1rem; }
+.wiki-source-list li,.wiki-contents li { display:flex; align-items:baseline; justify-content:space-between; border-bottom:1px solid #463c40; padding:.36rem .08rem; gap:.45rem; }
+.wiki-source-list span,.wiki-contents small { font-size:.87rem; color:#ddd1c0; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.wiki-more { border-radius:4px; margin:.25rem 0; }
+.wiki-table-scroll { overflow-x:auto; }
+.game-wiki table { border-collapse:collapse; width:100%; }
+.game-wiki td,.game-wiki th { text-align:left; vertical-align:top; border-bottom:1px solid #514149; padding:.45em .55em; }
+.game-wiki th { color:#ecd6b6; }
+.game-wiki thead { background:#30272d; }
+@media(max-width:720px) {
+  .game-wiki { grid-template-columns:minmax(0,1fr); gap:.65rem; }
+  .game-wiki nav { display:flex; overflow-x:auto; }
+  .game-wiki nav a { white-space:nowrap; padding:.4rem .6rem; }
+  .wiki-head { padding-bottom:.7rem; }
 }
+@media(max-width:420px) { .wiki-head form { flex-basis:100%; } .wiki-collections { grid-template-columns:1fr; } }
+.wiki-filter { display:inline-flex; align-items:center; gap:.45rem; color:#f1ddba; padding:.45rem 0; cursor:pointer; }
+.wiki-filter input { width:1.04rem; height:1.04rem; accent-color:#e1ba7f; }
+.wiki-owned { display:block; font-size:.8rem; color:#bdb2ab; }
+.game-wiki .wiki-owned[data-owned="true"] { color:#b4d7ae; }

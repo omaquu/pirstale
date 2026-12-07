@@ -1,3 +1,4 @@
+import { fitWeaponFingers } from './playerGrip.js'
 import raidParts from '../../public/cards/actors/parts.json'
 import type { GaussianModel } from './GaussianActor'
 import { arrowJoint, battleJointCount, offhandJoint, stringJoint, weaponJoint, weaponScale } from './playerBattlePose.js'
@@ -21,6 +22,7 @@ export function attachPlayerWeapon(body: GaussianModel, style: string | null, da
   else for (let i=0;i<body.skin.length;i++) rotations[i*4+3]=1
   const normals = body.normals ? new Float32Array(total * 3) : undefined
   if (body.normals) normals!.set(body.normals)
+  fitWeaponFingers(points,rotations,normals,body.skin,style==='bow' || style==='shield')
   const shapes = new Uint8Array(total)
   if (body.shapes) shapes.set(body.shapes)
   let index = body.skin.length

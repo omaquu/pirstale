@@ -9,6 +9,7 @@ import { attackEffectFor, skillLabelFor, type PatchFxSpec } from '../cards/skill
 import { InkActors, type ActorSlot } from '../overlay/InkActors'
 import { PlayerGaussian, usesPlayerGaussian } from '../overlay/PlayerGaussian'
 import { SplatFxList } from '../overlay/SplatFx'
+import { releaseMs } from '../overlay/playerBattlePose.js'
 
 class PreviewBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false }
@@ -58,6 +59,7 @@ function MiniPlinth({ x = 0, color = '#4bf7c8' }: { x?: number; color?: string }
 
 const HERO_POS: [number, number, number] = [-0.62, 0.02, 0]
 const DUMMY_POS: [number, number, number] = [0.74, 0.04, 0]
+const DUMMY_TARGET: [number, number, number] = [DUMMY_POS[0] - .12, .62, .04]
 
 export default function HeroPreview3D({
   draft,
@@ -70,7 +72,7 @@ export default function HeroPreview3D({
 }) {
   const [yaw, setYaw] = useState(0.92)
   const [attackAt, setAttackAt] = useState(-Infinity)
-  const [motion,setMotion] = useState<'attack'|'idle'|'hit'|'dance'>('attack')
+  const [motion,setMotion] = useState<'attack'|'idle'|'hit'|'dance'>('idle')
   const [motionAt,setMotionAt] = useState(-Infinity)
   const [dummyHitAt, setDummyHitAt] = useState(-Infinity)
   const [fxList, setFxList] = useState<PatchFxSpec[]>([])
@@ -82,19 +84,24 @@ export default function HeroPreview3D({
   })
   const reducedMotion = useMemo(() => matchMedia('(prefers-reduced-motion: reduce)').matches, [])
   const stats = useMemo(() => cardStats(draft), [draft])
-  const skillLabel = useMemo(() => skillLabelFor(draft.weapon, stats.element, false, draft.hero?.name), [draft.weapon, stats.element, draft.hero?.name])
+  const skillLabel = useMemo(() => skillLabelFor(draft.weapon, stats.element, false, draft.hero?.name, false), [draft.weapon, stats.element, draft.hero?.name])
+  const attackLoadout = useRef({ weapon: draft.weapon, element: stats.element })
 
-  // Automatically demonstrate the hero's weapon strike against the Harjoitusvartija right next to them!
+  // One strike per explicit press, with the same timing origin as its visual effects.
   useEffect(() => {
     if (reducedMotion || motion !== 'attack') return
+    if (attackLoadout.current.weapon !== draft.weapon || attackLoadout.current.element !== stats.element) {
+      setFxList([])
+      setMotion('idle')
+      return
+    }
     const timers: number[] = []
     const triggerStrike = () => {
-      const now = performance.now()
-      const atkFx = attackEffectFor(draft.weapon, stats.element, true)
+      const now = motionAt
+      const atkFx = attackEffectFor(draft.weapon, stats.element, false)
       setAttackAt(now)
-      // Wait for hero's 0..560ms wind-up to reach the actual strike moment before spawning FX!
-      const fxStartDelay = 580
-      const hitDelay = atkFx.travel ? (atkFx.beam ? 780 : 940) : 720
+      const travelDuration = atkFx.beam ? .65 : .48
+      const hitDelay = releaseMs + (atkFx.travel && !atkFx.beam ? 1000 * travelDuration : 0)
       const fxId = `prev-fx-${now}`
       timers.push(
         window.setTimeout(() => {
@@ -107,9 +114,9 @@ export default function HeroPreview3D({
                   beam: atkFx.beam,
                   sourceSlot: 'workshop-preview',
                   size: 'small',
-                  from: draft.weapon === 'bow' ? [HERO_POS[0] + 0.24, 0.97, 0.01] : [HERO_POS[0] + 0.16, 0.76, 0.08],
-                  to: [DUMMY_POS[0] - 0.12, 0.62, 0.04],
-                  travelDuration: atkFx.beam ? 0.65 : 0.48,
+                  from: [HERO_POS[0], HERO_POS[1] + .76, HERO_POS[2]],
+                  to: DUMMY_TARGET,
+                  travelDuration,
                   loop: !atkFx.beam,
                 }
               : {
@@ -121,7 +128,7 @@ export default function HeroPreview3D({
                   loop: false,
                 },
           ])
-        }, fxStartDelay),
+        }, releaseMs),
       )
       timers.push(
         window.setTimeout(() => {
@@ -134,14 +141,12 @@ export default function HeroPreview3D({
         }, hitDelay + 620),
       )
     }
-    const first = window.setTimeout(triggerStrike, 550)
-    const loop = window.setInterval(triggerStrike, 2900)
+    triggerStrike()
+    timers.push(window.setTimeout(() => setMotion('idle'), 1800))
     return () => {
-      clearTimeout(first)
-      clearInterval(loop)
       timers.forEach(clearTimeout)
     }
-  }, [draft.weapon, stats.element, reducedMotion,motion])
+  }, [draft.weapon, stats.element, reducedMotion,motion,motionAt])
 
   function onPointerDown(e: PointerEvent<HTMLDivElement>) {
     drag.current = { active: true, id: e.pointerId, x: e.clientX, startYaw: yaw }
@@ -169,8 +174,8 @@ export default function HeroPreview3D({
     () => [
       {
         id: 'workshop-preview',
-        aimAt: [DUMMY_POS[0] - .12,.62,.04],
-        shieldBash: true,
+        aimAt: DUMMY_TARGET,
+        shieldBash: false,
         draft,
         position: HERO_POS,
         yaw,
@@ -245,6 +250,7 @@ export default function HeroPreview3D({
         onPointerDown={event=>event.stopPropagation()} onDoubleClick={event=>event.stopPropagation()}>
         {([['idle','Lepo'],['attack','Isku'],['hit','Osuma'],['dance','Tanssi']] as const).map(([id,name])=>
           <button type="button" key={id} aria-pressed={motion===id} onClick={()=>{
+            if (id === 'attack') attackLoadout.current = { weapon: draft.weapon, element: stats.element }
             setMotion(id); setMotionAt(performance.now()); setFxList([])
           }}>{name}</button>)}
       </div>

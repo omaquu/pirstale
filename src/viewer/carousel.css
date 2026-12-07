@@ -26,7 +26,27 @@
   flex: 0 0 clamp(114px, 12vw, 165px);
 }
 .card-rail .rail-track :is(.mini-hero-full-btn, .item-card) { max-width: none; }
-.workshop .card-rail .rail-track > * { flex-basis: clamp(108px, 10vw, 148px); }
+/* Let the rail scroll additional prints instead of squeezing their face or artwork. */
+.workshop .card-rail .rail-track > * { flex-basis: min(100%, clamp(156px, 12vw, 180px)); }
+.workshop .rail-track > .item-card-wrap {
+  aspect-ratio: 512 / 720;
+}
+.workshop .rail-track > .item-card-wrap > .item-card {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+}
+.workshop :is(.rail-track .item-card, .flying-item) > .item-art {
+  flex: 1 1 0;
+  min-height: 0;
+  aspect-ratio: auto;
+}
+.workshop :is(.rail-track .item-card, .flying-item) > .item-art img {
+  transform: translate(calc(var(--pan-x, 0px) * -.5), calc(var(--pan-y, 0px) * -.5));
+}
+
 .card-rail .rail-edge, :is(.active-card-carousel, .pack-carousel) .carousel-arrow {
   min-width: 34px;
   border: 0;

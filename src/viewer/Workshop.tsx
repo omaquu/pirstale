@@ -602,6 +602,7 @@ export default function Workshop({ embedded = false, onSave, vaultPacksTarget }:
   async function equip(event: MouseEvent<HTMLButtonElement>, item: Item) {
     if (!hero.current || busy || isEquipped(item) || !(copies[item.id] > 0) || !canEquipSlot(item.slot, draft.hero?.tier)) return
     const start = event.currentTarget.getBoundingClientRect()
+    const printWidth = event.currentTarget.offsetWidth
     const end = hero.current.getBoundingClientRect()
     const fromStock = !(save.copies[item.id] > 0) && gearStock[item.id] > 0
     if (fromStock) {
@@ -619,6 +620,7 @@ export default function Workshop({ embedded = false, onSave, vaultPacksTarget }:
     setFlight({
       item,
       style: {
+        '--flight-width': String(printWidth) + 'px',
         '--x': `${start.left + start.width / 2}px`,
         '--y': `${start.top + start.height / 2}px`,
         '--dx': `${end.left + end.width / 2 - start.left - start.width / 2}px`,

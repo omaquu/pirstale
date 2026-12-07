@@ -432,8 +432,9 @@
   z-index: 10;
   left: var(--x);
   top: var(--y);
-  width: min(176px, 44vw);
-  aspect-ratio: 5 / 7;
+  box-sizing: border-box;
+  width: var(--flight-width);
+  aspect-ratio: 512 / 720;
   padding: 8px;
   border: 2px solid #f2caff;
   border-radius: 10px;

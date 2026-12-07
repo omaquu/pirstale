@@ -61,20 +61,21 @@ export function makePlayerPose({Euler,Matrix4,Vector3}) {
   }
   return (clip,time,fit,target)=>{
     if (clip==='idle' || clip==='dance' || clip==='hit') {
-      const breathing=Math.sin(time*1.9), weight=Math.sin(time*1.13)
+      const breathing=Math.sin(time*2*Math.PI/3.8)
       const beat=time*2*Math.PI/.84, step=Math.sin(beat)
       const dance=clip==='dance' ? smooth(0,.15,time)*(1-smooth(2.12,2.4,time)) : 0
       const recoil=clip==='hit' ? smooth(0,.085,time)*(1-smooth(.11,.54,time)) : 0
-      rotate(1,0,pelvis,0,1.3*weight+7*dance*step,1.1*weight+3*dance*step)
-      bones[1].premultiply(translate.makeTranslation(.005*weight+.038*dance*step,-.025*recoil-.016*dance*Math.abs(step),-.040*recoil))
-      rotate(2,1,waist,1.7*breathing-17*recoil,-2*weight-19*dance*step+11*recoil,1.4*breathing+4*dance*step)
+      rotate(1,0,pelvis,0,7*dance*step,3*dance*step)
+      bones[1].premultiply(translate.makeTranslation(.038*dance*step,-.025*recoil-.016*dance*Math.abs(step),-.040*recoil))
+      rotate(2,1,waist,.36*breathing-17*recoil,-19*dance*step+11*recoil,4*dance*step)
+      bones[2].elements[13]+=.0022*breathing
       bones[playerHeadJoint].multiplyMatrices(bones[2],fit)
       for (let side=0;side<2;side++) {
         const arm=4+4*side,leg=12+4*side,sign=side ? -1 : 1
         const lift=dance*Math.max(0,sign*step)
         bones[arm].copy(bones[2])
-        rotate(arm+1,arm,shoulders[side],-8+2.5*sign*breathing-22*dance*(1+sign*step)-11*recoil,0,sign*(-10+9*dance))
-        rotate(arm+2,arm+1,elbows[side],-13-2*sign*weight-23*dance-15*recoil)
+        rotate(arm+1,arm,shoulders[side],-2-22*dance*(1+sign*step)-11*recoil,0,sign*(-14+9*dance))
+        rotate(arm+2,arm+1,elbows[side],-5-23*dance-15*recoil)
         bones[arm+3].copy(bones[arm+2])
         bones[leg].copy(bones[1])
         rotate(leg+1,leg,hips[side],-25*lift-8*recoil,3*sign*lift,-sign*7*lift)

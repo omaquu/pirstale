@@ -1,6 +1,6 @@
 import type { Scene, Vector3 } from 'three'
 
-type Socket = { muzzle: Vector3; release: Vector3 }
+type Socket = { muzzle: Vector3; release: Vector3; releaseReady: boolean }
 const socketsByScene = new WeakMap<Scene, Map<string, Socket>>()
 
 export function registerPlayerSocket(scene: Scene, id: string, socket: Socket) {

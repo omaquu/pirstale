@@ -1,3 +1,5 @@
+import { betaCardSet, packCounts } from '../src/cards/packPools.mjs'
+import { cardDrawWeight, classicHeroChance, classicWeaponChance } from '../src/cards/cardDropOdds.mjs'
 import { KALMA_CLAW_CONTACT_MS } from '../src/cards/kalmaTiming.mjs'
 import { castSkulls, remainingSkulls } from '../src/cards/kalmaOrbits.mjs'
 import { podiumStartsAt } from '../src/cards/raidResults.mjs'
@@ -143,16 +145,10 @@ const botTemplates = [
 ]
 
 function drawPack(unique, rarityFind = 0, count = 3, cards = collection) {
-  const pool = cards.filter(({ id }) => !unique.includes(id))
-  const boost = Math.max(0, Math.min(1.5, rarityFind / 100))
+  const pool = cards.filter(({ id }) => rarity(id) !== 'unique' || !unique.includes(id))
   const loot = []
   while (loot.length < count && pool.length) {
-    const weights = pool.map(({ id }) => {
-      const r = rarity(id)
-      if (r === 'unique') return 1 * (1 + boost * 1.4)
-      if (r === 'legendary') return 2 * (1 + boost * 1.1)
-      return Math.max(6, 16 * (1 - boost * 0.25))
-    })
+    const weights = pool.map(({ id }) => cardDrawWeight(id, rarityFind))
     let roll = Math.random() * weights.reduce((sum, weight) => sum + weight, 0)
     const index = weights.findIndex((weight) => (roll -= weight) < 0)
     loot.push(pool.splice(index, 1)[0].id)
@@ -164,13 +160,6 @@ function heroRow(hero, background) {
   return { hero, draft: { ...starterDraft, hero, background }, condition: { ...freshCondition } }
 }
 
-const betaCardSet = {
-  heroes: ['Nyx', 'Kira', 'Lilith', 'Vesper', 'Lyra', 'Selene', 'Iris', 'Astra', 'Mira'],
-  equipment: collection.filter(({ id }) =>
-    ['hoodie', 'armor', 'glasses', 'visor', 'cat', 'horns', 'fox', 'tail', 'bat', 'angel'].includes(id)),
-  weapons: weaponCards.filter(({ id }) =>
-    ['blade', 'shield', 'bow', 'wand', 'relic', 'trident', 'tidecaller'].includes(id)),
-}
 
 function drawBooster(packId, profile, rarityFind) {
   if (packId === betaPack.id) {
@@ -185,19 +174,20 @@ function drawBooster(packId, profile, rarityFind) {
     }
   }
   if (packId !== classicPack.id) {
-    return { loot: drawPack(profile.unique, rarityFind, 3, packId === weaponPack.id ? weaponCards : collection), heroes: [] }
+    const arsenal = packId === weaponPack.id
+    return { loot: drawPack(profile.unique, rarityFind, arsenal ? packCounts.weapons : packCounts.equipment, arsenal ? weaponCards : collection), heroes: [] }
   }
   const loot = []
   const heroes = []
   const unique = [...profile.unique]
-  for (let index = 0; index < 4; index++) {
+  for (let index = 0; index < packCounts.classic; index++) {
     const roll = Math.random()
-    if (roll < .06) {
+    if (roll < classicHeroChance) {
       const pack = activeHeroPacks[Math.floor(Math.random() * activeHeroPacks.length)]
       const hero = drawHero(nextId(), Math.random, rarityFind, pack)
       heroes.push(heroRow(hero, pack?.background ?? starterDraft.background))
     } else {
-      const [id] = drawPack(unique, rarityFind, 1, roll < .24 ? weaponCards : collection)
+      const [id] = drawPack(unique, rarityFind, 1, roll < classicHeroChance + classicWeaponChance ? weaponCards : collection)
       loot.push(id)
       if (rarity(id) === 'unique') unique.push(id)
     }
@@ -2234,7 +2224,7 @@ export function createWorkshopEngine({
         const activeDraft = selected(profile)?.draft ?? starterDraft
         const activeStats = cardStats(activeDraft)
         const hero = drawHero(nextId(), Math.random, activeStats.rarityFind ?? 0, requestedPack)
-        const loot = drawPack(profile.unique, activeStats.rarityFind ?? 0, 2)
+        const loot = drawPack(profile.unique, activeStats.rarityFind ?? 0, packCounts.themedGear)
         const row = heroRow(hero, requestedPack.background)
         const next = {
           ...profile,

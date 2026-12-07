@@ -1,0 +1,61 @@
+import { raidBosses } from '../cards/raidBosses.mjs'
+import { rainChance, rainBonus } from '../cards/raidWeather.mjs'
+import { slots, slotLabels, slotRequirements, maxUsesForTier } from '../cards/equipment.mjs'
+import { tiers } from '../cards/heroes.mjs'
+
+const elements: Record<string, string> = {
+  shadow: 'varjo', ice: 'jää', gold: 'kulta', fire: 'tuli', water: 'vesi', lightning: 'salama', poison: 'myrkky',
+}
+const percent = (chance: number) => Math.round(chance * 100) + ' %'
+
+export const guideTitles = {
+  peliohje: 'Näin pelaat',
+  'raid-saannot': 'Raidit ja bossit',
+  'raid-tulokset': 'Palkinnot ja tulostaulu',
+  kaksintaistelut: 'Kaksintaistelut',
+}
+
+export type GuideId = keyof typeof guideTitles
+export function WikiGuide({ page }: { page: GuideId }) {
+  if (page === 'raid-tulokset') return <>
+    <h2>{guideTitles[page]}</h2>
+    <p>Kun ryhmä kaataa bossin, areenalle ilmestyy arkku. Näet palkintopakkojen lentävän ne voittaneille pelaajille. Omat pakkasi voit avata <a href="#inventory">varastossa</a>.</p>
+    <h3>Kuka pääsee palkintopallille?</h3>
+    <p>Kolme eniten vahinkoa tehnyttä korttia nousee palkintopallille. Mukaan lasketaan omat osumat ja muille annettujen vahinkobonusten osuus. Paina korttia, jos haluat nähdä sen suurempana.</p>
+    <h3>Mistä osallistumispanos tulee?</h3>
+    <p>Kaikki osallistujat näkyvät palkintopallin alla, myös taistelussa kaatuneet. Panoksessa huomioidaan sinulle hyvitetty vahinko, parantamasi elämä sekä kilvellä torjumasi vahinko. Parantaja voi siis auttaa ryhmää voittoon pienelläkin vahinkoluvulla.</p>
+    <p><a href="#wiki/pakat">Katso, mitä voitetuista pakoista voi löytyä</a></p>
+  </>
+  if (page === 'kaksintaistelut') return <>
+    <h2>{guideTitles[page]}</h2>
+    <ol><li>Avaa <a href="#duels">Kaksintaistelut</a> ja valitse 1–3 omaa hahmokorttia. Niiden aseet ja varusteet tulevat mukaan.</li>
+    <li>Valitse vastustaja ja lähetä haaste. Voit poistua pelistä sen jälkeen.</li>
+    <li>Vastustaja hyväksyy haasteen valitsemalla saman määrän kortteja. Voit seurata matsia paikan päällä tai avata sen myöhemmin otteluhistoriasta.</li></ol>
+    <p>Kaksintaistelujen tulostaulusta näet pelaajien voitot sekä kokoelmien koon ja voiman.</p>
+  </>
+  if (page === 'raid-saannot') return <>
+    <h2>{guideTitles[page]}</h2>
+    <p>Raidissa pelaajat kohtaavat saman bossin yhdessä. Pöytään mahtuu 12 korttia. Jos kaikki paikat ovat varattuja, saat jonosijan seuraavalle bossille. Voit päivittää jonossa olevaa korttiasi ja säilyttää paikkasi.</p>
+    <h3>Valitse ase bossin mukaan</h3>
+    <div className="wiki-table-scroll"><table><thead><tr><th>Bossi</th><th>Heikkous</th><th>Vastustus</th></tr></thead><tbody>
+      {Object.values(raidBosses).map(boss => <tr key={boss.id}><th scope="row">{boss.name}</th><td>{boss.weaknesses.map(k => elements[k]).join(', ')}</td><td>{boss.resistances.map(k => elements[k]).join(', ')}</td></tr>)}
+    </tbody></table></div>
+    <p><a href="#wiki/aseet">Selaa aseita ja niiden ominaisuuksia</a></p>
+    <h3>Mitä sade muuttaa?</h3>
+    <p>Kierroksella on {percent(rainChance)} mahdollisuus sateeseen. Silloin bossin osumat tekevät {percent(rainBonus)} enemmän vahinkoa. Voitosta jaettava kultapotti kasvaa {percent(rainBonus)}, ja jokaisella palkintopakalla on {percent(rainBonus)} mahdollisuus tuoda toinen samanlainen pakka.</p>
+    <p><a href="#wiki/raid-tulokset">Lue arkun palkinnoista ja tulostaulusta</a></p>
+  </>
+  return <>
+    <h2>{guideTitles.peliohje}</h2>
+    <ol><li><strong>Valitse hahmo.</strong> Avaa <a href="#battle">Taistelu</a> ja valitse korttipajassa hahmokortti kokoelmastasi.</li>
+    <li><strong>Varusta kortti.</strong> Ase määrää taisteluroolin. <a href="#wiki/aseet">Aseen korttisivulta</a> näet sen roolin ja ominaisuudet. Lisää varastostasi varusteet vapaisiin paikkoihin.</li>
+    <li><strong>Lähetä kortti kierrokselle.</strong> Liity ilmoittautumisen aikana. Taistelu etenee automaattisesti ja kierroksen tapahtumat näkyvät taistelulokissa.</li>
+    <li><strong>Avaa saalis.</strong> Voitetut pakat löytyvät <a href="#inventory">varastosta</a>. Avaa pakka ja kokeile saamiasi kortteja seuraavalla kierroksella.</li></ol>
+    <h3>Mitkä varusteet hahmolle sopivat?</h3>
+    <p>Hahmokortin harvinaisuus ratkaisee varustepaikat ja käyttöiän. Jokainen rivi avaa uuden paikan aiempien lisäksi. Jos kortin kesto loppuu, voit korjata sen korttipajassa.</p>
+    <div className="wiki-table-scroll"><table><thead><tr><th>Harvinaisuus</th><th>Avautuva paikka</th><th>Käyttöikä</th></tr></thead><tbody>
+      {tiers.map((tier, i) => <tr key={tier.id}><th scope="row">{tier.label}</th><td>{[...(i === 0 ? ['Ase'] : []), ...slots.filter(slot => slotRequirements[slot] === i).map(slot => slotLabels[slot])].join(', ') || 'Kaikki paikat avoinna'}</td><td>{Number.isFinite(maxUsesForTier(i)) ? maxUsesForTier(i) + ' taistelua' : 'Rajaton'}</td></tr>)}
+    </tbody></table></div>
+    <p><a href="#wiki/raid-saannot">Tutustu bosseihin</a> · <a href="#wiki/kaksintaistelut">Haasta toinen pelaaja</a></p>
+  </>
+}

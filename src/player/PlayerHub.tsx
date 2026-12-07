@@ -21,7 +21,7 @@ import './rooms.css'
 
 type Tab = 'battle' | 'duels' | 'inventory' | 'market' | 'shop' | 'slots' | 'wiki'
 type EconomyResult = Action & Partial<SlotResult> & { cardName?: string }
-type PlayerState = PracticeTable & { marketListings?: Listing[]; economyResult?: EconomyResult; shopStock?: ShopStock; merchantCards?: MerchantCard[] }
+type PlayerState = PracticeTable & { requestedProfile?: string; marketListings?: Listing[]; economyResult?: EconomyResult; shopStock?: ShopStock; merchantCards?: MerchantCard[] }
 
 const tabs: Record<Tab, [string, string]> = {
   duels: ['Kaksintaistelut', '⚔'],
@@ -107,7 +107,7 @@ export default function PlayerHub() {
     const response = await workshopFetch(`?profile=${save.profile}${trading ? '&market=1' : ''}`, { signal })
     if (!response.ok) throw new Error(String(response.status))
     const data: PlayerState = await response.json()
-    if (!signal?.aborted) setState(data)
+    if (!signal?.aborted) setState({ ...data, requestedProfile: save.profile })
   }, [ready, save.profile, trading])
 
   useEffect(() => {
@@ -245,7 +245,7 @@ export default function PlayerHub() {
         </div>
       </div>
       {tab !== 'battle' && <div className="lobby-room" key={tab}>
-        {tab === 'wiki' && <Suspense fallback={<p role="status">Avataan peliwikiä.</p>}><GameWiki /></Suspense>}
+        {tab === 'wiki' && <Suspense fallback={<p role="status">Avataan peliwikiä.</p>}><GameWiki table={state?.requestedProfile === save.profile ? state : undefined} save={save} /></Suspense>}
         {tab === 'duels' && <Suspense fallback={<p role="status">Avataan kaksintaistelupöytää.</p>}>
           <DuelRoom profile={save.profile} name={save.draft.player} heroes={state?.heroes} />
         </Suspense>}

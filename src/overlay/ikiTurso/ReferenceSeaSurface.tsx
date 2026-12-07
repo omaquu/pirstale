@@ -7,12 +7,12 @@ const crestColors = [0x527888,0x729ba2,0x9abdc5]
 const turn = Math.PI * 2
 
 // Source: Space / Pirstale / Bossit / Iki-Turso / Iki-Turso.html, revision 12.
-// Map its inner storm-sea ring and spray onto the existing oval play surface.
+// Map the near sea and spray onto the play surface and extend the swell beyond it.
 function buildReferenceWater(board: SeaBoardData, width: number, length: number): SeaBoardData {
   const centers: number[] = [], radii: number[] = [], pigments: number[] = [], modes: number[] = [], anchors: number[] = []
   for (let i = 0; i < board.modes.length; i++) {
     const mode = board.modes[i]
-    if (mode === 1 || mode === 4 || mode === 5 || mode >= 9) continue
+    if (mode === 0 || mode === 1 || mode === 4 || mode === 5 || mode >= 9) continue
     centers.push(...board.centers.subarray(i*3,i*3+3))
     radii.push(...board.radii.subarray(i*3,i*3+3))
     pigments.push(...board.pigments.subarray(i*4,i*4+4))
@@ -49,14 +49,30 @@ function buildReferenceWater(board: SeaBoardData, width: number, length: number)
     splat(px,-.10+jitter()*.013*IKI_SCALE,pz,size*sx,.022*IKI_SCALE,size*.86*sz,color,.975,1)
   }
 
-  for (let streak = 0; streak < 95; streak++) {
-    const angle = turn*random(), distance = 3+7.3*random()**1.5
+  // The source uses progressively larger cells beyond the near sea.
+  for (const [inner,outer,spacing] of [[0,16.3,.32],[16,33,.52],[32.5,62,1.02]]) {
+    const cells = Math.ceil(outer / spacing)
+    for (let iz = -cells; iz <= cells; iz++) for (let ix = -cells; ix <= cells; ix++) {
+      const x = (ix+jitter()*.81)*spacing, z = (iz+jitter()*.81)*spacing
+      const range = Math.hypot(x,z)
+      if (range < inner || range > outer) continue
+      const px = x*sx, pz = (z-2.1)*sz
+      if (fits(px,pz,.982)) continue
+      const current = Math.sin(x*.53+z*.70+.82*Math.sin(z*.39))*.66 + Math.sin(-x*1.82+z*1.29)*.38
+      const rough = Math.sin(x*5.2+z*2.9+jitter()*1.7)
+      const color = shade(seaColors,2.32+current*1.52+rough*.52+jitter()*1.2)
+      const size = spacing*(.62+random()*.18)
+      splat(px,-.104+jitter()*.013*IKI_SCALE,pz,size*sx,.022*IKI_SCALE,size*.86*sz,color,.975,3)
+    }
+  }
+
+  for (let streak = 0; streak < 180; streak++) {
+    const angle = turn*random(), distance = 3+17*random()
     const x = Math.cos(angle)*distance, z = Math.sin(angle)*distance
     const span = .32+random()*1.5, width = .06+random()*.16
     for (let i = 0; i < Math.ceil(span*34); i++) {
       const along = jitter()*span, across = jitter()*width
       const px = (x+along)*sx, pz = (z-along*.62+across+Math.sin(along*3)*.10-2.1)*sz
-      if (!fits(px,pz,.965)) continue
       const size = .012+random()*.036
       splat(px,-.10+.02*IKI_SCALE,pz,size*2.2*sx,.014*IKI_SCALE,size*sz,crestColors[i%3],.50+random()*.32,4)
     }
@@ -84,18 +100,17 @@ function buildReferenceWater(board: SeaBoardData, width: number, length: number)
     splat(Math.cos(angle)*radius,y,IKI_ORIGIN[2]+Math.sin(angle)*radius,size,size*1.17,size,color,.51+random()*.36,2)
   }
 
-  for (let i = 0; i < 630; i++) {
-    const x = jitter()*width*2, z = jitter()*length*2
-    if (!fits(x,z,.94) || Math.hypot(x,z-IKI_ORIGIN[2]) < 2.65*IKI_SCALE) continue
-    const size = (.018+random()*.024)*IKI_SCALE
+  for (let i = 0; i < 1100; i++) {
+    const x = jitter()*width*3.5, z = jitter()*length*3.5
+    if (Math.hypot(x,z-IKI_ORIGIN[2]) < 2.65*IKI_SCALE) continue
+    const size = (.024+random()*.029)*IKI_SCALE*1.6
     for (let k = 0; k < 13; k++) {
       splat(x,-.10,z,size,.011*IKI_SCALE,size,i%4===0 ? 0xb7d4da : 0x7dabbc,.54,10+k)
     }
     if (i%2===0) splat(x,-.10,z,.019*IKI_SCALE,.053*IKI_SCALE,.019*IKI_SCALE,0xb0d1d9,.74,23)
   }
-  for (let i = 0; i < 800; i++) {
-    const x = jitter()*width*2, z = jitter()*length*2
-    if (!fits(x,z,.98)) continue
+  for (let i = 0; i < 1300; i++) {
+    const x = jitter()*width*3.5, z = jitter()*length*3.5
     splat(x,random()*8*IKI_SCALE,z,.010*IKI_SCALE,(.061+random()*.064)*IKI_SCALE,.010*IKI_SCALE,
       0x6085a4,.16+random()*.26,9)
   }

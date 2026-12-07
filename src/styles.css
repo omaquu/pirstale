@@ -95,6 +95,9 @@ h1 {
 @media (max-width: 630px) {
   .preview-toolbar { top: 10px; left: 10px; right: 10px; padding: 10px; }
 }
+.water-trial-toolbar { right: auto; max-width: calc(100% - 32px); }
+.overlay:has(.water-trial-toolbar) .trial-panel { width: min(230px, calc(100vw - 24px)); }
+
 .raid-hit {
   position: absolute;
   left: 58%;

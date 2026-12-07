@@ -47,8 +47,13 @@ vec3 seaSurface(vec2 position) {
   float crest=sin(a);
   float height=.235*crest+.092*crest*crest-.046+.100*sin(b)+.031*sin(c);
   vec2 slope=(.235+.184*crest)*cos(a)*swell+.100*cos(b)*chop+.031*cos(c)*ripple;
-  // Preserve the reference wave profile over the entire curved tabletop.
+#ifdef IKI_REFERENCE_WATER
+  // Keep the playable swell in sync with the floats and restore the HTML wave height beyond them.
+  float scale=mix(.62,1.,smoothstep(.97,1.46,length(position/uRadii)));
+  return vec3(height,slope)*scale;
+#else
   return vec3(height*.62,slope*.62);
+#endif
 }
 // Gaussian ring crests and a smaller trailing crest displace the same surface as the ambient swell.
 vec4 impactWave(vec2 position, vec4 event) {
@@ -81,7 +86,12 @@ void main() {
     return;
   }
   mat3 basis=mat3(1.);
-  if (mode==1. || mode==4. || mode==5.) {
+#ifdef IKI_REFERENCE_WATER
+  bool openWater = mode == 3.;
+#else
+  bool openWater = false;
+#endif
+  if (mode==1. || mode==4. || mode==5. || openWater) {
     const vec2 rockCentre=vec2(0.,-3.20);
     vec2 local=(p.xz-rockCentre)/.37;
     if (mode==5.) {
@@ -95,7 +105,7 @@ void main() {
     p.y+=surface.x*mix(.63,1.,smoothstep(1.9,3.9,length(local)));
     basis[0].y=surface.y;
     basis[2].y=surface.z;
-    if (mode==1.) {
+    if (mode==1. || openWater) {
       vec3 normal=normalize(vec3(-surface.y,1.,-surface.z));
       vec3 eye=normalize(cameraPosition-p);
       float glint=pow(max(0.,dot(normal,normalize(normalize(vec3(-.49,.32,.81))+eye))),14.);
@@ -117,6 +127,12 @@ void main() {
       tint.rgb+=vec3(.26,.14,.049)*warm*smoothstep(1.9,3.9,length(local))*
         (1.-smoothstep(28.,178.,dot(lantern,lantern)/(.37*.37)));
       tint.rgb+=reflectedLamp(p.xz,uBuoys[0],surface.yz,glint)+reflectedLamp(p.xz,uBuoys[1],surface.yz,glint);
+#ifdef IKI_REFERENCE_WATER
+      if (openWater) {
+        float fog = .68*smoothstep(5.8,23.,length(p.xz));
+        tint.rgb=mix(tint.rgb,vec3(.062,.099,.156),fog);
+      }
+#endif
     } else if (mode==4.) tint.a*=smoothstep(.14,.36,surface.x+.09*surface.y);
 
   }
@@ -151,7 +167,8 @@ void main() {
       float angle=(mode-10.)*.48332195;
       float radius=(.035+phase*(.17+.16*fract(samplePosition.y*13.63)))*sceneScale;
       p.xz+=radius*vec2(cos(angle),sin(angle));
-      p.y=-.088+seaSurface(p.xz).x;
+      float surfaceHeight=seaSurface(p.xz).x+impactWave(p.xz,uWave[0]).x+impactWave(p.xz,uWave[1]).x;
+      p.y=-.063+surfaceHeight;
       tint.a*=smoothstep(0.,.12,phase)*(1.-smoothstep(.26,.98,phase));
     }
   } else if (mode==9.) {

@@ -16,6 +16,7 @@ export type SplatShapeMode = 'auto' | 'square' | 'round'
 
 export type DevRenderSettings = {
   pixelSize: number
+  adaptivePixels: boolean
   supersample2x: boolean
   hardPixel: boolean
   splatShape: SplatShapeMode
@@ -48,6 +49,7 @@ export type DevRenderSettings = {
 
 export const DEFAULT_DEV_RENDER_SETTINGS: DevRenderSettings = {
   pixelSize: 2,
+  adaptivePixels: false,
   supersample2x: true,
   hardPixel: true,
   splatShape: 'auto',
@@ -98,6 +100,16 @@ export const SHAPE_INDEX: Record<SplatShapeMode, number> = {
   round: 2,
 }
 
+/** Match the local player model's full-body raster in CSS pixels. */
+export function adaptivePixelDimensions(width: number, height: number, maxTextureSize: number, supersample: number) {
+  const viewHeight = Math.max(1, height)
+  const rows = Math.max(1, Math.min(328, Math.round(viewHeight * .62)))
+  const cols = Math.max(1, Math.min(1920, Math.round(rows * Math.max(1, width) / viewHeight)))
+  const limit = Math.max(1, Math.floor(maxTextureSize / supersample))
+  const scale = Math.min(1, limit / Math.max(cols, rows))
+  return { cols: Math.max(1, Math.round(cols * scale)), rows: Math.max(1, Math.round(rows * scale)) }
+}
+
 const STORAGE_KEY = 'pirstale-dev-render-v3'
 
 function loadSettings(): DevRenderSettings {
@@ -105,7 +117,7 @@ function loadSettings(): DevRenderSettings {
     const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(STORAGE_KEY) : null
     if (!raw) return { ...DEFAULT_DEV_RENDER_SETTINGS }
     const { stormDither, ...parsed } = JSON.parse(raw) as Partial<DevRenderSettings> & { stormDither?: number }
-    const merged = { ...DEFAULT_DEV_RENDER_SETTINGS, ...parsed }
+    const merged = { ...DEFAULT_DEV_RENDER_SETTINGS, ...parsed, adaptivePixels: parsed.adaptivePixels === true }
     if (Number.isFinite(stormDither) && stormDither !== undefined && (parsed.tableDitherStrength === undefined || parsed.tableDitherStrength === .4)) {
       merged.tableDitherStrength = Math.max(0, Math.min(1, stormDither))
       if (stormDither !== .34) merged.tableDither = stormDither > 0

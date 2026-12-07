@@ -29,6 +29,7 @@ import type { TrialKind } from './overlay/InkActors'
 import type { DamagePopup, StrikeSignal, TableCardSlot } from './overlay/RaidScene'
 import { InitiativeDice } from './player/InitiativeDice'
 import { equipmentPack } from './player/trading.mjs'
+import { SeliaCardVideo } from './viewer/SeliaCardVideo'
 import './styles.css'
 
 const RaidScene = lazy(() => import('./overlay/RaidScene').then((module) => ({ default: module.RaidScene })))
@@ -248,8 +249,8 @@ function Overlay() {
   const graveyardActive = bossId === 'kalma'
   const cavernActive = bossId === 'spider'
   const seaActive = ikiActive || bossId === 'iki-turso'
-  const referenceWaterTrial = preview && controls && !arenaEmbed && relativePath === '/overlay' &&
-    requestedBoss === 'iki-turso' && new URLSearchParams(location.search).get('water') === 'iki-html'
+  const referenceWater = preview && controls && !arenaEmbed && relativePath === '/overlay' &&
+    requestedBoss === 'iki-turso' && seaActive && new URLSearchParams(location.search).get('water') === 'iki-html'
   const roundActive = !!round && round.phase !== 'IDLE'
 
   const groupEffects = useMemo(() => patchCatalog.effects.filter((e) => e.group === fxGroup), [fxGroup])
@@ -2473,8 +2474,8 @@ function Overlay() {
             <RaidScene
               slots={kalmaActive ? kalmaPreview.crew(iki.slots) : ikiActive ? iki.slots : roundView ? roundView.slots : arenaEmbed ? [] : localSlots}
               sea={seaActive}
-              referenceWater={referenceWaterTrial && seaActive}
-              rain={(referenceWaterTrial && seaActive) || (roundActive && round.weather === 'rain')}
+              referenceWater={referenceWater}
+              rain={(referenceWater && !roundActive) || (roundActive && round.weather === 'rain')}
               kalma={graveyardActive}
               kalmaTrial={kalmaActive ? kalmaTrial : roundView?.kalmaTrial}
               kalmaCombat={kalmaActive ? kalmaPreview.combat : roundView?.kalmaCombat}
@@ -2546,7 +2547,7 @@ function Overlay() {
         </Suspense>
       )}
 
-      {controls && <DevRenderPanel />}
+      {controls && <DevRenderPanel referenceWater={referenceWater} />}
 
       {controls && (
         <aside className="trial-panel">
@@ -2615,6 +2616,7 @@ function Overlay() {
                   </p>
                 )}
               </div>
+              {ikiActive && <SeliaCardVideo />}
               <div className="fx-browser">
                 <button
                   type="button"
@@ -2713,11 +2715,20 @@ function Overlay() {
         </aside>
       )}
 
-      {preview && (
+      {preview && (referenceWater ? (
+        <header className="preview-toolbar water-trial-toolbar">
+          <h1>Iki-Turso · Vesikoe</h1>
+          <div className="preview-actions">
+            <a href={`${basePath}overlay/?preview=1&boss=iki-turso`}>Vertaa nykyiseen meripöytään</a>
+          </div>
+        </header>
+      ) : (
         <header className="preview-toolbar">
           <h1><img className="pirstale-logo" src={pirstaleLogo} alt="Pirstale" /></h1>
           <div className="preview-actions">
-            {referenceWaterTrial && <a href={`${basePath}overlay/?preview=1&boss=iki-turso`}>Iki-Turso.html-vesikoe · vertaa nykyiseen</a>}
+            {controls && !arenaEmbed && seaActive && (
+              <a href={`${basePath}overlay/?preview=1&boss=iki-turso&water=iki-html`}>Iki-Turso.html-vesikoe</a>
+            )}
             <span className="table-status">
               {connected ? `${card.name} · ${card.stats.role} · ${card.stats.attack} hyökkäys` : 'Odotetaan yhteyttä korttipajaan'}
             </span>
@@ -2735,7 +2746,7 @@ function Overlay() {
             </a>
           </div>
         </header>
-      )}
+      ))}
     </main>
   )
 }

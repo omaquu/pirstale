@@ -18,9 +18,11 @@ Sukellus, pyyhkäisy ja vesikontaktit käyttävät samaa käärmerigiä esikatse
 
 Meripöydän omat sadepisarat ja niiden pienet renkaat näkyvät sateisen kierroksen aikana. Kuivalla pöydällä kivikon tyrskyt ja hyökkäysten synnyttämät aallot näkyvät edelleen. Vähennetyn liikkeen tilassa sade välittyy kierroksen säämerkinnästä.
 
-## Vesiefektin koeversio
+## Iki-Turso.html-näkymän väri ja meri
 
-`/overlay/?preview=1&boss=iki-turso&water=iki-html` käyttää Iki-Turso.html-näkymän tapaan pidempiä vaahtoviiruja, majakan kivikon roiskeita, heijastuksia ja sadepisaroiden renkaita. Reitti käyttää pelipöydän aaltojen ajoitusta ja kelluntaa, jotta saman sukelluksen voi toistaa vertailussa. Testisade on visuaalinen. Vertailuversio on `/overlay/?preview=1&boss=iki-turso`.
+Osoite `/overlay/?preview=1&boss=iki-turso&water=iki-html` avaa vesiefektin kokeen. Avomeri, majakan kivien roiskeet, vaahtoviirut ja sade näkyvät matalammasta kuvakulmasta. Kamera rajaa mukaan kaikki 12 korttipaikkaa. Iki-Turso.html:n 32³-palettitekstuuri, Bayer-dither ja hohde käsittelevät yhdistetyn pelikuvan. Vertailu avautuu osoitteessa `/overlay/?preview=1&boss=iki-turso`.
+
+Dev-säätöjen **Mukautuva pikselikoko** laskee rasterin näkymän koon mukaan samalla tavalla kuin paikallinen Pelaajahahmo.html. Käsin valittu pikselikoko palauttaa käsisäädön. Kokeen **Koko näkymän dither** säätää yhdistetyn pelikuvan ditheriä.
 
 ## Lauttojen ja korttien kellunta
 

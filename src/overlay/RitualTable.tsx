@@ -520,10 +520,10 @@ export function RitualTable({
 
   const tableMeshes = sea ? (
     <group>
-      <mesh position-y={-.443} scale={[tableWidth, 1, tableLength]}>
+      {!referenceWater && <mesh position-y={-.443} scale={[tableWidth, 1, tableLength]}>
         <cylinderGeometry args={[4.30, 4.19, .628, 96]} />
         <meshBasicMaterial color="#162435" />
-      </mesh>
+      </mesh>}
       {referenceWater ? (
         <Suspense fallback={null}>
           <ReferenceSeaSurface radii={[4.33 * tableWidth, 4.33 * tableLength]} reducedMotion={reducedMotion}

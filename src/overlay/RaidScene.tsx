@@ -17,6 +17,7 @@ import { HologramCard } from './HologramCard'
 import { InkActors, type ActorSlot } from './InkActors'
 import { PlayerGaussian, usesPlayerGaussian } from './PlayerGaussian'
 import { OverlayBloom } from './OverlayBloom'
+import { IkiHtmlArtContext, IkiHtmlLook } from './ikiTurso/IkiHtmlLook'
 import { PixelStrike } from './PixelStrike'
 import { RaidPack } from './RaidPack'
 import { RainField } from './RainField'
@@ -104,6 +105,7 @@ function StageCamera({
   focusIntensity = 0,
   reducedMotion,
   sea = false,
+  openSea = false,
   introAt = -Infinity,
 }: {
   shakeAt?: number
@@ -112,6 +114,7 @@ function StageCamera({
   focusIntensity?: number
   reducedMotion: boolean
   sea?: boolean
+  openSea?: boolean
   introAt?: number
 }) {
   const camera = useRef<Camera>(null)
@@ -164,7 +167,7 @@ function StageCamera({
     const filmTarget = film ? ikiWorld(film.focus) : [0, 0, 0]
     const yaw = MathUtils.lerp(sea ? -.16 : CAM_BASE_YAW, film?.yaw ?? 0, filmWeight)
       + input.yaw * Math.PI / 180 + cineYaw
-    const basePitch = MathUtils.lerp(sea ? .61 : CAM_BASE_PITCH, film ? film.elevation + .21 : 0, filmWeight)
+    const basePitch = MathUtils.lerp(openSea ? .48 : sea ? .61 : CAM_BASE_PITCH, film ? film.elevation + .21 : 0, filmWeight)
     const pitch = MathUtils.clamp(basePitch + (input.pitch - 40) * Math.PI / 180 + cinePitch, .24, 1.26)
     const targetX = MathUtils.lerp(sea ? 0 : CAMERA_TARGET[0], filmTarget[0], filmWeight) + smoothFocusX.current * .34
     const targetY = MathUtils.lerp(sea ? .79 : CAMERA_TARGET[1], filmTarget[1], filmWeight)
@@ -175,7 +178,7 @@ function StageCamera({
     const cy = targetY + Math.sin(pitch) * CAM_RADIUS
     const cz = targetZ + Math.cos(yaw) * horiz
 
-    let baseZoom = Math.min(width / 18.2, height / (sea ? 9.9 : 11.6)) * input.zoom * cineZoom * MathUtils.lerp(1, film ? 19 / film.distance : 1, filmWeight)
+    let baseZoom = Math.min(width / (openSea ? 15.5 : 18.2), height / (openSea ? 8.7 : sea ? 9.9 : 11.6)) * input.zoom * cineZoom * MathUtils.lerp(1, film ? 19 / film.distance : 1, filmWeight)
     if (film) {
       // Fit the elliptical table, the rim below it and the lighthouse above it in the ortho viewport.
       const boundsX = 3.75, boundsZ = 4.70
@@ -391,6 +394,7 @@ export function RaidScene({
       }}
       fallback={<p className="scene-error">3D-näkymä tarvitsee WebGL 2:n.</p>}
     >
+      <IkiHtmlArtContext.Provider value={referenceWater}>
       <SeaFloatMotion active={sea} reducedMotion={reducedMotion} trial={deathAt === undefined ? ikiTrial : undefined}>
       <AdaptiveRaidResolution />
       <StageCamera
@@ -400,6 +404,7 @@ export function RaidScene({
         focusIntensity={camFocusInt}
         reducedMotion={reducedMotion}
         sea={sea}
+        openSea={referenceWater}
         introAt={ikiTrial?.move === 'intro' ? ikiTrial.at : undefined}
       />
       <DynamicShadowLight />
@@ -648,9 +653,10 @@ export function RaidScene({
       {opening && <RaidPack key={opening.id} opening={opening} reducedMotion={reducedMotion} />}
 
       <EffectComposer depthBuffer multisampling={0} frameBufferType={HalfFloatType}>
-        <OverlayBloom />
+        {referenceWater ? <IkiHtmlLook /> : <OverlayBloom />}
       </EffectComposer>
       </SeaFloatMotion>
+      </IkiHtmlArtContext.Provider>
     </Canvas>
   )
 }

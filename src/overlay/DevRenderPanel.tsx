@@ -30,7 +30,7 @@ function formatPx(px: number) {
   return Number.isInteger(px) ? `${px}px` : `${px.toFixed(2).replace(/0$/, '')}px`
 }
 
-export function DevRenderPanel({ embedded = false }: { embedded?: boolean; storm?: boolean }) {
+export function DevRenderPanel({ embedded = false, referenceWater = false }: { embedded?: boolean; storm?: boolean; referenceWater?: boolean }) {
   const [open, setOpen] = useState(embedded)
   const [previewTick, setPreviewTick] = useState(1)
   const s = useDevRenderSettings()
@@ -44,7 +44,7 @@ export function DevRenderPanel({ embedded = false }: { embedded?: boolean; storm
           onClick={() => setOpen((v) => !v)}
           aria-expanded={open}
         >
-          <span>Dev-säädöt · {formatPx(s.pixelSize)}</span>
+          <span>Dev-säädöt · {s.adaptivePixels ? 'Auto' : formatPx(s.pixelSize)}</span>
           <span>{open ? '−' : '+'}</span>
         </button>
       )}
@@ -53,9 +53,18 @@ export function DevRenderPanel({ embedded = false }: { embedded?: boolean; storm
         <div className="dev-render-body">
           <div className="dev-section-label">Pikselirasteri &amp; Splatit</div>
 
+          <label className="dev-check">
+            <input
+              type="checkbox"
+              checked={s.adaptivePixels}
+              onChange={(e) => updateDevRenderSettings({ adaptivePixels: e.target.checked })}
+            />
+            Mukautuva pikselikoko
+          </label>
+
           <label className="dev-slider-row">
             <span>
-              Pixel Size <b>{formatPx(s.pixelSize)}</b>
+              Pixel Size <b>{s.adaptivePixels ? 'Auto' : formatPx(s.pixelSize)}</b>
             </span>
             <input
               type="range"
@@ -63,7 +72,7 @@ export function DevRenderPanel({ embedded = false }: { embedded?: boolean; storm
               max={6}
               step={0.25}
               value={s.pixelSize}
-              onChange={(e) => updateDevRenderSettings({ pixelSize: Number(e.target.value) })}
+              onChange={(e) => updateDevRenderSettings({ pixelSize: Number(e.target.value), adaptivePixels: false })}
             />
           </label>
 
@@ -72,8 +81,8 @@ export function DevRenderPanel({ embedded = false }: { embedded?: boolean; storm
               <button
                 key={px}
                 type="button"
-                className={Math.abs(s.pixelSize - px) < 0.01 ? 'active' : ''}
-                onClick={() => updateDevRenderSettings({ pixelSize: px })}
+                className={!s.adaptivePixels && Math.abs(s.pixelSize - px) < 0.01 ? 'active' : ''}
+                onClick={() => updateDevRenderSettings({ pixelSize: px, adaptivePixels: false })}
               >
                 {px}px
               </button>
@@ -103,7 +112,7 @@ export function DevRenderPanel({ embedded = false }: { embedded?: boolean; storm
                 checked={s.paletteEnabled}
                 onChange={(e) => updateDevRenderSettings({ paletteEnabled: e.target.checked })}
               />
-              Palette
+              {referenceWater ? 'Vaihda Iki-Turson paletti' : 'Palette'}
             </label>
             <label className="dev-check">
               <input
@@ -118,27 +127,27 @@ export function DevRenderPanel({ embedded = false }: { embedded?: boolean; storm
           <div className="dev-section-label">Pelipöytä (Pikselöinti &amp; Dither)</div>
 
           <div className="dev-toggles">
-            <label className="dev-check">
+            {!referenceWater && <label className="dev-check">
               <input
                 type="checkbox"
                 checked={s.tablePixelate}
                 onChange={(e) => updateDevRenderSettings({ tablePixelate: e.target.checked })}
               />
               Pöydän pikselöinti
-            </label>
+            </label>}
             <label className="dev-check">
               <input
                 type="checkbox"
                 checked={s.tableDither}
                 onChange={(e) => updateDevRenderSettings({ tableDither: e.target.checked })}
               />
-              Pöydän dither
+              {referenceWater ? 'Koko näkymän dither' : 'Pöydän dither'}
             </label>
           </div>
 
-          <label className="dev-slider-row">
+          {!referenceWater && <label className="dev-slider-row">
             <span>
-              Pöydän pikselikoko <b>{s.tablePixelSize.toFixed(2)}px</b>
+              Pöydän pikselikoko <b>{s.adaptivePixels && s.tablePixelate ? 'Auto' : formatPx(s.tablePixelSize)}</b>
             </span>
             <input
               type="range"
@@ -146,13 +155,13 @@ export function DevRenderPanel({ embedded = false }: { embedded?: boolean; storm
               max={10}
               step={0.25}
               value={s.tablePixelSize}
-              onChange={(e) => updateDevRenderSettings({ tablePixelSize: Number(e.target.value) })}
+              onChange={(e) => updateDevRenderSettings({ tablePixelSize: Number(e.target.value), adaptivePixels: s.tablePixelate ? false : s.adaptivePixels })}
             />
-          </label>
+          </label>}
 
           <label className="dev-slider-row">
             <span>
-              Pöydän dither <b>{Math.round(s.tableDitherStrength * 100)}%</b>
+              {referenceWater ? 'Koko näkymän dither' : 'Pöydän dither'} <b>{Math.round(s.tableDitherStrength * 100)}%</b>
             </span>
             <input
               type="range"
@@ -199,7 +208,7 @@ export function DevRenderPanel({ embedded = false }: { embedded?: boolean; storm
             </label>
           )}
 
-          <label className="dev-slider-row">
+          {!referenceWater && <label className="dev-slider-row">
             <span>
               Dither <b>{Math.round(s.dither * 100)}%</b>
             </span>
@@ -211,7 +220,7 @@ export function DevRenderPanel({ embedded = false }: { embedded?: boolean; storm
               value={s.dither}
               onChange={(e) => updateDevRenderSettings({ dither: Number(e.target.value) })}
             />
-          </label>
+          </label>}
 
           {s.outline && (
             <>

@@ -1,6 +1,6 @@
 import { artPaletteGLSL } from './artPalette'
 import { createPortal, useFrame, useLoader, useThree } from '@react-three/fiber'
-import { useEffect, useMemo, useRef, type RefObject } from 'react'
+import { useContext, useEffect, useMemo, useRef, type RefObject } from 'react'
 import {
   BufferAttribute,
   BufferGeometry,
@@ -25,7 +25,8 @@ import {
 } from 'three'
 import type { BossKind, Draft } from '../cards/card'
 import { allConsumables, rarity, weaponStyle } from '../cards/equipment.mjs'
-import { getDevRenderSettings, PALETTE_INDEX, SHAPE_INDEX } from './devRenderSettings'
+import { adaptivePixelDimensions, getDevRenderSettings, PALETTE_INDEX, SHAPE_INDEX } from './devRenderSettings'
+import { IkiHtmlArtContext, ikiHtmlRaster } from './ikiTurso/IkiHtmlLook'
 import { BOSS_POS, BOSS_YAW } from './formation'
 import poses from '../../public/cards/actors/poses.json'
 import raidManifest from '../../public/cards/actors/parts.json'
@@ -2072,6 +2073,7 @@ export function InkActors({
   reducedMotion: boolean
 }) {
   const hasInkActors = Boolean(showBoss || practiceDummy || actors.some(slot => !usesPlayerGaussian(slot)))
+  const htmlLook = useContext(IkiHtmlArtContext)
   const offscreenScene = useMemo(() => new Scene(), [])
   const idPass = useMemo(() => ({ value: 0 }), [])
   const rtHeightUniform = useMemo(() => ({ value: Math.max(240, pixelRows) }), [])
@@ -2137,10 +2139,14 @@ export function InkActors({
   useFrame(({ gl, camera, size }) => {
     if (!hasInkActors) return
     const cfg = getDevRenderSettings()
-    const aspect = Math.max(0.25, size.width / Math.max(1, size.height))
-    const aRows = Math.max(100, Math.round(Math.max(size.height || pixelRows, 240) / Math.max(1, cfg.pixelSize)))
-    const aCols = Math.max(64, Math.round(aRows * aspect))
     const sup = cfg.supersample2x ? 2 : 1
+    const aspect = Math.max(0.25, size.width / Math.max(1, size.height))
+    const manualRows = Math.max(100, Math.round(Math.max(size.height || pixelRows, 240) / Math.max(1, cfg.pixelSize)))
+    const { rows: aRows, cols: aCols } = htmlLook
+      ? ikiHtmlRaster(size.width, size.height, gl.capabilities.maxTextureSize)
+      : cfg.adaptivePixels
+        ? adaptivePixelDimensions(size.width, size.height || pixelRows, gl.capabilities.maxTextureSize, sup)
+        : { rows: manualRows, cols: Math.max(64, Math.round(manualRows * aspect)) }
     const targetW = aCols * sup
     const targetH = aRows * sup
     rtHeightUniform.value = targetH
@@ -2168,8 +2174,8 @@ export function InkActors({
     compositeMat.uniforms.uRtRes.value.set(targetW, targetH)
     compositeMat.uniforms.uSupersample.value = sup
     compositeMat.uniforms.uHardPixel.value = cfg.hardPixel ? 1 : 0
-    compositeMat.uniforms.uDither.value = cfg.dither
-    compositeMat.uniforms.uPaletteMode.value = cfg.paletteEnabled ? (PALETTE_INDEX[cfg.palette] ?? 3) : 0
+    compositeMat.uniforms.uDither.value = htmlLook ? 0 : cfg.dither
+    compositeMat.uniforms.uPaletteMode.value = !htmlLook && cfg.paletteEnabled ? PALETTE_INDEX[cfg.palette] : 0
     compositeMat.uniforms.uOutlineEnabled.value = cfg.outline ? 1 : 0
     compositeMat.uniforms.uOutlineStrength.value = cfg.outlineStrength
     compositeMat.uniforms.uCreaseStrength.value = cfg.creaseStrength

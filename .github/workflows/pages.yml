@@ -15,7 +15,48 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  cloudflare:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      api_base: ${{ steps.publish.outputs.api_base }}
+    steps:
+      - name: Check Cloudflare deployment credentials
+        id: credentials
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [[ -n "$CF_TOKEN" && -n "$CF_ACCOUNT" ]]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Worker and remote D1 migration skipped. Set CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID to enable."
+          fi
+      - uses: actions/checkout@v4
+        if: steps.credentials.outputs.ready == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.credentials.outputs.ready == 'true'
+        with:
+          node-version: "22"
+          cache: "npm"
+      - name: Build Worker assets and check server
+        if: steps.credentials.outputs.ready == 'true'
+        run: npm ci && npm run build:worker && node --test server/*.test.mjs && npm run build
+      - name: Migrate existing D1 and deploy Worker
+        id: publish
+        if: steps.credentials.outputs.ready == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
+          VITE_API_BASE: ${{ vars.VITE_API_BASE }}
+          WRANGLER_SEND_METRICS: "false"
+        run: node scripts/deploy-cloudflare.mjs
+
   build:
+    needs: cloudflare
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -30,7 +71,7 @@ jobs:
       - name: Build for GitHub Pages
         env:
           VITE_BASE: /pirstale/
-          VITE_API_BASE: ${{ vars.VITE_API_BASE }}
+          VITE_API_BASE: ${{ needs.cloudflare.outputs.api_base || vars.VITE_API_BASE }}
         run: npm run build && node scripts/prepare-pages.mjs
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3

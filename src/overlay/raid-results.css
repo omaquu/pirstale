@@ -4,7 +4,7 @@
   z-index: 36;
   inset: 50% auto auto 50%;
   transform: translate(-50%, -50%);
-  width: min(940px, 94vw);
+  width: min(1160px, 94vw);
   max-height: 94dvh;
   overflow: auto;
   overscroll-behavior: contain;
@@ -28,7 +28,7 @@
 }
 .raid-podium {
   margin: 0 auto; padding: 0; display: flex; align-items: flex-end; justify-content: center;
-  list-style: none; width: min(620px, 94%); gap: 5px;
+  list-style: none; width: min(940px, 95%); gap: clamp(5px, 1.4vw, 22px);
 }
 .raid-podium li {
   --medal: #e8c577; --step-height: 62px;
@@ -36,8 +36,12 @@
 }
 .raid-podium li[data-place="2"] { --medal: #c1cbd2; --step-height: 45px; order: -1; }
 .raid-podium li[data-place="3"] { --medal: #ca977a; --step-height: 36px; order: 1; }
-.raid-podium .item-card-wrap { width: min(100%, clamp(65px, 12vh, 135px)); pointer-events: none; margin-bottom: 4px; }
+.raid-podium .item-card-wrap { width: min(100%, clamp(125px, 27vh, 286px)); margin-bottom: 4px; }
 .raid-podium .mini-hero-full-btn { max-width: none; }
+.raid-card-detail { padding: .65rem; width: min(92vw, 56vh, 520px); margin: auto; border: 1px solid #8e754f; border-radius: 9px; color: #f0dfc7; background: #211b26; text-align: center; }
+.raid-card-detail::backdrop { background: #0e0b13be; }
+.raid-card-detail .item-card-wrap, .raid-card-detail .mini-hero-full-btn { width: 100%; max-width: none; }
+.raid-card-detail > button { border: 1px solid #907a64; border-radius: 3px; margin-top: .5rem; padding: .45em 1em; background: #322936; color: inherit; cursor: pointer; }
 .raid-podium-step {
   width: 100%; min-height: var(--step-height); padding: 4px clamp(4px, 1vw, 14px);
   display: flex; align-items: center; justify-content: center; gap: 9px;
@@ -65,7 +69,7 @@
   .raid-results th, .raid-results td { padding-left: 4px; padding-right: 4px; }
 }
 @media (max-width: 480px) {
-  .raid-podium { gap: 3px; }
+  .raid-podium { width: 98%; gap: 3px; }
   .raid-podium-step { gap: 3px; }
   .raid-results { width: 98vw; }
 }

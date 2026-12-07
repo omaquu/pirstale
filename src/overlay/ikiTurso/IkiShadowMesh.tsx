@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react'
-import { MeshBasicMaterial, Vector3, type Mesh } from 'three'
+import { MeshBasicMaterial, Vector3, Vector4, type Mesh } from 'three'
 import { IKI_ORIGIN, IKI_SCALE, getIkiRig } from './rig'
 
 type RestPoint = { p: number[]; joint: number; radius: number }
@@ -16,6 +16,7 @@ function applyPose(point: RestPoint, pose: Float32Array, out: Vector3) {
 
 export function useIkiShadowMesh() {
   const rig = useMemo(getIkiRig, [])
+  const beamBlockers=useMemo(() => [...rig.shadowBody,...rig.shadowHead].map(point=>new Vector4(0,-100,0,point.radius)), [rig])
   const bodyMeshes = useRef<(Mesh | null)[]>([])
   const headMeshes = useRef<(Mesh | null)[]>([])
   const shadowOnly = useMemo(() => new MeshBasicMaterial({ colorWrite: false, depthWrite: false }), [])
@@ -29,7 +30,8 @@ export function useIkiShadowMesh() {
       applyPose(rig.shadowBody[i], pose, a)
       applyPose(rig.shadowBody[i + 1], pose, b)
       mesh.visible = Math.max(a.y, b.y) > -.09
-      if (!mesh.visible) continue
+      beamBlockers[i].set(a.x,a.y,a.z,rig.shadowBody[i].radius*.92)
+      beamBlockers[i+1].set(b.x,b.y,b.z,rig.shadowBody[i+1].radius*.92)
       const length = delta.subVectors(b, a).length()
       if (length < .0001) continue
       mesh.position.copy(a).lerp(b, .5)
@@ -40,6 +42,7 @@ export function useIkiShadowMesh() {
       const mesh = headMeshes.current[i]
       if (!mesh) continue
       applyPose(rig.shadowHead[i], pose, mesh.position)
+      beamBlockers[rig.shadowBody.length+i].set(mesh.position.x,mesh.position.y,mesh.position.z,rig.shadowHead[i].radius)
       mesh.visible = mesh.position.y > -.14
     }
   }
@@ -53,5 +56,5 @@ export function useIkiShadowMesh() {
       <sphereGeometry args={[radius, 8, 6]} />
     </mesh>)}
   </group>
-  return { element, update }
+  return { element, update, beamBlockers }
 }

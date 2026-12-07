@@ -39,6 +39,7 @@ export type DevRenderSettings = {
   tablePixelate: boolean
   tableDither: boolean
   tablePixelSize: number
+  tableCreaseStrength: number
   tableDitherStrength: number
   popupScale: number
   popupDuration: number
@@ -71,6 +72,7 @@ export const DEFAULT_DEV_RENDER_SETTINGS: DevRenderSettings = {
   tableDither: true,
   tablePixelSize: 3.0,
   tableDitherStrength: .34,
+  tableCreaseStrength: .16,
 
   popupScale: 1.28,
   popupDuration: 3.4,

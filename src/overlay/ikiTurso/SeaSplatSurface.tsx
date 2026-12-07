@@ -10,7 +10,8 @@ import { IKI_ORIGIN, introWaterContact, ikiDiveWaterContacts, seaActorTransform,
 import { beaconBearing } from './cinematic.js'
 import { buildSeaBoard } from './seaBoard.js'
 
-export const seaBuoyPositions = [[-3.18, -.56], [3.18, -.56]] as const
+import { seaBuoyPositions, useSeaFloats } from './SeaFloatMotion'
+import { getDevRenderSettings, SHAPE_INDEX } from '../devRenderSettings'
 const dataWidth = 1024
 const vertexShader = /* glsl */ `
 precision highp float;
@@ -26,6 +27,9 @@ uniform vec2 uBuoys[2];
 uniform vec3 cameraPosition;
 uniform float uTime;
 uniform bool uRain;
+uniform mat4 uFloat[26];
+uniform float uShape;
+out float vSquare;
 uniform vec3 uBeacon;
 uniform vec4 uWave[2];
 out vec2 vOffset;
@@ -66,8 +70,9 @@ void main() {
   vec4 a=loadData(idx),shape=loadData(idx+1);
   vec3 p=a.xyz,sigma=shape.xyz;
   vec4 tint=loadData(idx+2);
-  vec2 anchor=loadData(idx+3).xy;
+  int floatIndex=int(loadData(idx+3).z+.5);
   float mode=a.w;
+  vSquare=uShape<.5 ? float(mode==0. || mode==6. || mode==7.) : float(uShape<1.5);
   if (mode>=9. && !uRain) {
     gl_Position=vec4(2.,2.,2.,1.);
     return;
@@ -92,7 +97,7 @@ void main() {
       vec3 eye=normalize(cameraPosition-p);
       float glint=pow(max(0.,dot(normal,normalize(normalize(vec3(-.49,.32,.81))+eye))),14.);
       float fresnel=pow(1.-clamp(dot(normal,eye),0.,1.),3.);
-      tint.rgb*=.79+.41*smoothstep(-.105,.13,surface.x);
+      tint.rgb*=.81+.35*smoothstep(-.23,.38,surface.x);
       tint.rgb+=vec3(.044,.095,.122)*(glint*.93+fresnel*.39);
       vec3 lantern=vec3(0.,.045+5.62*.37,-3.20)-p;
       vec2 fromLamp=p.xz-rockCentre;
@@ -105,11 +110,13 @@ void main() {
       tint.rgb+=vec3(.26,.14,.049)*warm*smoothstep(1.9,3.9,length(local))*
         (1.-smoothstep(28.,178.,dot(lantern,lantern)/(.37*.37)));
       tint.rgb+=reflectedLamp(p.xz,uBuoys[0],surface.yz,glint)+reflectedLamp(p.xz,uBuoys[1],surface.yz,glint);
-    } else if (mode==4.) tint.a*=smoothstep(.030,.096,surface.x+.030*surface.y);
+    } else if (mode==4.) tint.a*=smoothstep(.14,.36,surface.x+.09*surface.y);
 
   }
-  if (mode==7. || mode==8.) {
-    p.y+=.014*sin(anchor.x*1.5+anchor.y*1.1-uTime*1.7)*(mode==8.?1.8:1.);
+  if (mode==6. || mode==7. || mode==8.) {
+    mat4 motion=uFloat[floatIndex];
+    p=(motion*vec4(p,1.)).xyz;
+    basis=mat3(motion);
   }
   if (mode>=10.) {
     float phase=fract(uTime*(.93+.37*fract(a.x*17.83))+fract(sin(dot(a.xz,vec2(32.27,86.93)))*17241.17));
@@ -143,12 +150,15 @@ const fragmentShader = /* glsl */ `
 precision highp float;
 in vec2 vOffset;
 in vec4 vPigment;
+in float vSquare;
 
 uniform vec2 uBuffer;
 out vec4 outColor;
 
 void main() {
   float r2=dot(vOffset,vOffset);
+  float edge=max(abs(vOffset.x),abs(vOffset.y));
+  r2=mix(r2,edge*edge,vSquare*.80);
   if (r2>7.56) discard;
   float alpha=min(.985,vPigment.a*exp(-.51*pow(r2,1.09)));
   if (alpha<.014) discard;
@@ -174,7 +184,7 @@ function makeSurface(width: number, length: number) {
     texels[i * 16 + 3] = data.modes[i]
     texels.set(data.radii.subarray(i * 3, i * 3 + 3), i * 16 + 4)
     texels.set(data.pigments.subarray(i * 4, i * 4 + 4), i * 16 + 8)
-    texels.set(data.anchors.subarray(i * 2, i * 2 + 2), i * 16 + 12)
+    texels.set(data.anchors.subarray(i * 3, i * 3 + 3), i * 16 + 12)
   }
   const texture = new DataTexture(texels, dataWidth, height, RGBAFormat, FloatType)
   texture.minFilter = texture.magFilter = NearestFilter
@@ -182,20 +192,30 @@ function makeSurface(width: number, length: number) {
   const geometry = new InstancedBufferGeometry()
   geometry.setAttribute('corner', new Float32BufferAttribute([-1, -1, 1, -1, 1, 1, -1, 1], 2))
   geometry.setIndex([0, 1, 2, 0, 2, 3])
-  const order = new InstancedBufferAttribute(Float32Array.from({ length: count }, (_, i) => i), 1)
+  const solidIndices: number[] = [], rainIndices: number[] = []
+  for (let i=0;i<count;i++) (data.modes[i] < 9 ? solidIndices : rainIndices).push(i)
+  const order = new InstancedBufferAttribute(Float32Array.from(solidIndices), 1)
   order.setUsage(DynamicDrawUsage)
   geometry.setAttribute('order', order)
-  geometry.instanceCount = count
+  geometry.instanceCount = solidIndices.length
+  const rainGeometry = new InstancedBufferGeometry()
+  rainGeometry.index = geometry.index
+  rainGeometry.setAttribute('corner',geometry.getAttribute('corner'))
+  rainGeometry.setAttribute('order',new InstancedBufferAttribute(Float32Array.from(rainIndices),1))
+  rainGeometry.instanceCount = rainIndices.length
   const material = new RawShaderMaterial({
-    glslVersion: GLSL3, vertexShader, fragmentShader, transparent: true, depthWrite: false,
+    glslVersion: GLSL3, vertexShader, fragmentShader, transparent: true, depthWrite: true,
     blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor,
     uniforms: {
       uData: { value: texture }, uBuffer: { value: new Vector2(640, 480) }, uTime: { value: 0 },
       uRadii: { value: new Vector2(width, length) },
-      uRain: { value: false }, uWave: { value: [new Vector4(), new Vector4()] }, uBeacon: { value: new Vector3(1, 0, 1) },
+      uFloat: { value: [] }, uShape: { value: 0 }, uRain: { value: false }, uWave: { value: [new Vector4(), new Vector4()] }, uBeacon: { value: new Vector3(1, 0, 1) },
       uBuoys: { value: seaBuoyPositions.map(([x, z]) => new Vector2(x, z)) },
     },
   })
+  const rainMaterial=material.clone()
+  rainMaterial.depthWrite=false
+  rainMaterial.uniforms=material.uniforms
   const sizes = new Uint32Array(4096), keys = new Uint16Array(count)
   const direction = new Vector3(), last = new Vector3(2, 2, 2)
   function sort(camera: Camera) {
@@ -203,7 +223,7 @@ function makeSurface(width: number, length: number) {
     if (last.distanceToSquared(direction) < .00004) return
     last.copy(direction)
     sizes.fill(0)
-    for (let i = 0; i < count; i++) {
+    for (const i of solidIndices) {
       const at = i * 3
       const depth = direction.x * data.centers[at] + direction.y * data.centers[at + 1] + direction.z * data.centers[at + 2]
       const key = Math.min(4095, Math.max(0, 2048 + Math.floor(depth * 240)))
@@ -216,10 +236,10 @@ function makeSurface(width: number, length: number) {
       sizes[i] = start
       start += size
     }
-    for (let i = 0; i < count; i++) order.array[sizes[keys[i]]++] = i
+    for (const i of solidIndices) order.array[sizes[keys[i]]++] = i
     order.needsUpdate = true
   }
-  return { geometry, material, texture, sort }
+  return { geometry, material, texture, sort, rainMaterial, rainGeometry }
 }
 
 export function SeaSplatSurface({ radii, reducedMotion, trial, defeatedAt, rain = false }: {
@@ -227,10 +247,13 @@ export function SeaSplatSurface({ radii, reducedMotion, trial, defeatedAt, rain 
 }) {
   const [width, length] = radii
   const surface = useMemo(() => makeSurface(width, length), [width, length])
+  const floats = useSeaFloats()
   const viewport = useMemo(() => new Vector4(), [])
   const contacts = useMemo(() => trial?.move === 'dive' ? ikiDiveWaterContacts() : trial?.move === 'intro' ? [introWaterContact] : [], [trial?.move])
   useFrame(({ clock, camera }) => {
     const uniforms = surface.material.uniforms
+    uniforms.uFloat.value = floats
+    uniforms.uShape.value = SHAPE_INDEX[getDevRenderSettings().splatShape]
     uniforms.uRain.value = rain && !reducedMotion
     uniforms.uTime.value = reducedMotion ? 0 : clock.elapsedTime
     const bearing = beaconBearing(uniforms.uTime.value)
@@ -254,13 +277,16 @@ export function SeaSplatSurface({ radii, reducedMotion, trial, defeatedAt, rain 
     surface.geometry.dispose()
     surface.material.dispose()
     surface.texture.dispose()
+    surface.rainGeometry.dispose()
+    surface.rainMaterial.dispose()
   }, [surface])
-  return (
+  return (<>
     <mesh name="Myrskymeren gaussiset aallot ja poijut" frustumCulled={false}
       geometry={surface.geometry} material={surface.material}
       onBeforeRender={(gl) => {
         gl.getCurrentViewport(viewport)
         surface.material.uniforms.uBuffer.value.set(viewport.z, viewport.w)
       }} />
-  )
+    {rain && !reducedMotion && <mesh name="Sade ja pisararenkaat" geometry={surface.rainGeometry} material={surface.rainMaterial} renderOrder={2} frustumCulled={false} />}
+  </>)
 }

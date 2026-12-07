@@ -1,10 +1,10 @@
 # Raidin tulostaulu
 
-Raidi näyttää ensin bossin kuoleman, arkun ja jokaisen palkintopakan lennon sen saaneelle hahmolle. Viimeisen pakan laskeutumisesta ja arkun animaation päättymisestä odotetaan vähintään 2,2 sekuntia ennen tulostaulua. Tappiossa tulos näkyy 2,2 sekuntia lopputuloksen jälkeen. Palkintovaihe kestää oletuksena 34 sekuntia. Sekä pelipöytä että jälkikäteen avattu OBS-overlay lukevat saman palvelimen kellon.
+Raidi näyttää ensin bossin kuoleman, arkun ja jokaisen palkintopakan lennon sen saaneelle hahmolle. Viimeisen pakan laskeutumisesta ja arkun animaation päättymisestä odotetaan vähintään 2,2 sekuntia ennen tulostaulua. Tappiossa tulos näkyy 2,2 sekuntia lopputuloksen jälkeen. Tulostaulu pysyy näkyvissä oletuksena kaksi minuuttia arkun ja palkintopakkojen jälkeen. Testipöydällä tulostaulun voi sulkea aiemmin. Sekä pelipöytä että jälkikäteen avattu OBS-overlay lukevat saman palvelimen kellon.
 
 ## Palkintopalli ja pelaajien panos
 
-Kolme eniten vahinkoa tehnyttä korttia asetetaan palkintopallille. Voittaja seisoo keskellä, toinen vasemmalla ja kolmas oikealla. Kun osallistujia on yksi tai kaksi, näytetään heidän korttinsa. Käytä osallistumishetken tallennettua asua, harvinaisuutta ja kuntoa. Yhdistä raportti korttiin paikan tunnisteella `slotId`, sillä eri pelaajilla voi olla samanniminen hahmo.
+Kolme eniten vahinkoa tehnyttä korttia asetetaan palkintopallille. Kortti käyttää 1080p-näkymässä enintään 286 pikseliä leveyttä. Paina korttia avataksesi sen suureksi myös puhelimella. Voittaja seisoo keskellä, toinen vasemmalla ja kolmas oikealla. Kun osallistujia on yksi tai kaksi, näytetään heidän korttinsa. Käytä osallistumishetken tallennettua asua, harvinaisuutta ja kuntoa. Yhdistä raportti korttiin paikan tunnisteella `slotId`, sillä eri pelaajilla voi olla samanniminen hahmo.
 
 Vahinkosarake sisältää omat osumat ja muille annetuista vahinkobuffeista ansaitun osuuden. Taistelumoottori jakaa buffin osuuden lyöjän ja antajan välillä. Taulukon buffiosuus kuuluu jo näytettyyn vahinkoon. Tasavahingolla aikaisempi pöytäpaikka ratkaisee järjestyksen.
 

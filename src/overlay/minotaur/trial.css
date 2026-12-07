@@ -2,7 +2,7 @@
   position: fixed;
   inset: 0;
   color: #eee5d9;
-  background: radial-gradient(ellipse at 56% 55%, #222426, #141519 62%, #0c0d10);
+  background: radial-gradient(ellipse at 56% 55%, #403c33, #272622 62%, #191918);
   font-family: inherit;
 }
 .labyrinth-canvas { position: absolute; inset: 0; }

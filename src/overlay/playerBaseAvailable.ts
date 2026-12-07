@@ -9,7 +9,7 @@ export const faceNames: Record<Face, string> = {
   original: 'Alkuperäinen', 'face-2': 'Naama 2 · Kupari', 'face-3': 'Naama 3', 'face-male': 'Miehen kasvot',
 }
 
-export function visiblePlayerFace(appearance?: Appearance): Face {
+export function visiblePlayerFace(appearance?: Appearance, male = appearance?.body === 'perusasu-m' || appearance?.body === 'm'): Face {
   if (appearance?.face && playerFaces.includes(appearance.face)) return appearance.face
-  return appearance?.body === 'perusasu-m' && playerFaces.includes('face-male') ? 'face-male' : 'original'
+  return male && playerFaces.includes('face-male') ? 'face-male' : 'original'
 }

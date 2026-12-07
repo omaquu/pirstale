@@ -2,14 +2,14 @@ import { useCallback, useMemo, useRef } from 'react'
 import { Group, Matrix4 } from 'three'
 import { GaussianActor } from '../GaussianActor'
 import { TABLE_SLOT_COUNT, tableSlotTransform } from '../formation'
-import { buildLabyrinth, floorX, floorZ } from './arena'
+import { buildDesert, floorX, floorZ } from './arena'
 import { buildMinotaur } from './model'
 import { minotaurHome, minotaurScale, samplePose, type Trial } from './motion'
 
 const pads=Array.from({length:TABLE_SLOT_COUNT},(_,i)=>tableSlotTransform(i))
 const zero=[0,0,0] as const
 const still=()=>{}
-let floor:ReturnType<typeof buildLabyrinth>|undefined
+let floor:ReturnType<typeof buildDesert>|undefined
 let actor:ReturnType<typeof buildMinotaur>|undefined
 const shadows=[
   {joint:0,p:[-.38,.58,.02],s:[.21,.56,.17]},
@@ -21,7 +21,7 @@ const shadows=[
 ] as const
 
 export function MinotaurArena({trial,defeated,reducedMotion}:{trial?:Trial;defeated:boolean;reducedMotion:boolean}){
-  const models=useMemo(()=>({floor:floor??=buildLabyrinth(pads),actor:actor??=buildMinotaur()}),[])
+  const models=useMemo(()=>({floor:floor??=buildDesert(pads),actor:actor??=buildMinotaur()}),[])
   const root=useRef<Group>(null),shadow=useRef<Group>(null)
   const matrix=useMemo(()=>new Matrix4(),[])
   const sample=useCallback((pose:Float32Array,time:number)=>{
@@ -38,7 +38,7 @@ export function MinotaurArena({trial,defeated,reducedMotion}:{trial?:Trial;defea
     })
   },[matrix,reducedMotion,trial])
   return <>
-    <GaussianActor data={models.floor} name="Minotauruksen basalttilabyrintti" scale={1} position={zero} sample={still} artLayer="table"/>
+    <GaussianActor data={models.floor} name="Minotauruksen hiekkakivikanjoni" scale={1} position={zero} sample={still} artLayer="table"/>
     <mesh rotation-x={-Math.PI/2} position-y={-.032} scale={[floorX,floorZ,1]} receiveShadow renderOrder={2}>
       <circleGeometry args={[1,64]}/><shadowMaterial transparent opacity={.46} depthWrite={false}/>
     </mesh>

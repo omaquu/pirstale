@@ -1,31 +1,35 @@
-import { use, useMemo } from 'react'
+import { use, useMemo, useRef } from 'react'
 import { useLoader } from '@react-three/fiber'
-import { FileLoader } from 'three'
+import { FileLoader, type Group } from 'three'
 import { GaussianActor } from './GaussianActor'
 import type { ActorSlot } from './InkActors'
 import { hasPlayerBase, visiblePlayerFace } from './playerBaseAvailable'
-import { fitPerusasu, readPlayerScan } from './perusasuFit'
+import { fitPerusasu, readHairBuffer, readPlayerScan } from './perusasuFit'
 import { usePlayerBattleSampler, usePlayerWeaponModel } from './PlayerWeapon'
+import { bodyFor } from '../cards/appearance.mjs'
 import { playerModelScale } from './playerBattlePose.js'
 import { raidSplatUrl } from './playerWeaponParts'
 
-export function usesPlayerGaussian(slot: ActorSlot) {
-  return hasPlayerBase && (slot.draft.appearance?.body?.startsWith('perusasu') || (!slot.draft.appearance && slot.draft.hero?.name === 'Selia'))
+export function usesPlayerGaussian(_slot: ActorSlot) {
+  return hasPlayerBase
 }
 
 export function PlayerGaussian({ slot, reducedMotion }: { slot: ActorSlot; reducedMotion: boolean }) {
   const appearance = slot.draft.appearance
-  const male = appearance?.body === 'perusasu-m'
-  const face = visiblePlayerFace(appearance)
+  const male = bodyFor(slot.draft) === 'm'
+  const face = visiblePlayerFace(appearance, male)
   const baseRequest = readPlayerScan('original'), headRequest = readPlayerScan(face)
   const base = use(baseRequest), head = use(headRequest)
   const packed = useLoader(FileLoader, raidSplatUrl, loader => loader.setResponseType('arraybuffer')) as ArrayBuffer
+  const style = appearance?.hair
+  const hair = style ? use(readHairBuffer()) : undefined
   const { clothing, wings, glasses, ears, tail } = slot.draft.parts
   const body = useMemo(() => fitPerusasu(base,head,face,male,appearance?.color,
-    {clothing,wings,glasses,ears,tail},packed),
-    [base,head,face,male,appearance?.color,clothing,wings,glasses,ears,tail,packed])
+    {clothing,wings,glasses,ears,tail},packed,style,hair),
+    [base,head,face,male,appearance?.color,clothing,wings,glasses,ears,tail,packed,style,hair])
   const data = usePlayerWeaponModel(body,slot.draft.weapon)
-  const sample = usePlayerBattleSampler(slot,reducedMotion)
-  return <GaussianActor name="Perusasu" data={data} position={slot.position} yaw={slot.yaw}
-    scale={slot.scale * playerModelScale} sample={sample} />
+  const mount = useRef<Group>(null)
+  const sample = usePlayerBattleSampler(slot,reducedMotion,mount)
+  return <group ref={mount}><GaussianActor name="Perusasu" data={data} position={slot.position} yaw={slot.yaw}
+    scale={slot.scale * playerModelScale} sample={sample} /></group>
 }

@@ -18,17 +18,11 @@ function cemeteryModel(): GaussianModel {
   if (cemetery) return cemetery
   // Use Kalma.html's exact arena pass. Crop only at the common raid tabletop boundary.
   const source = buildScene('terrain')
-  const points: number[] = [], normals: number[] = [], rotations: number[] = []
+  const shapes: number[] = [], points: number[] = [], normals: number[] = [], rotations: number[] = []
   for (let i = 0; i < source.skin.length; i++) {
     const p = i * 10
     const x = source.points[p] * cemeteryScale
     const z = source.points[p + 2] * cemeteryScale + cemeteryOrigin[2]
-    // Clear the twelve card recesses, including grazing-angle splat footprints.
-    if (footprints.some(pad => {
-      const dx = x - pad.x, dz = z - pad.z
-      return Math.abs(dx * pad.cosine - dz * pad.sine) < pad.halfWidth + .048 &&
-        Math.abs(dx * pad.sine + dz * pad.cosine) < pad.halfLength + .048
-    })) continue
     const radial = Math.hypot(x / radii[0], z / radii[1])
     // First two source passes lay down broad ground and gravel. The rest are authored
     // figures and props: fit their outer branches inside the lip without cutting them apart.
@@ -36,12 +30,19 @@ function cemeteryModel(): GaussianModel {
     const crop = i < 22850 || backdrop
     if (crop && radial > .995) continue
     const fit = !crop && radial > .90 ? (.90 + .095 * (1 - Math.exp(-10 * (radial - .90)))) / radial : 1
+    const extent = 2.75 * cemeteryScale * Math.max(...source.points.subarray(p+3,p+6))
+    if (footprints.some(pad => {
+      const dx=x*fit-pad.x, dz=z*fit-pad.z
+      return Math.abs(dx*pad.cosine-dz*pad.sine) < pad.halfWidth+.075+extent &&
+        Math.abs(dx*pad.sine+dz*pad.cosine) < pad.halfLength+.075+extent
+    })) continue
+    shapes.push(source.shapes[i])
     points.push(x * fit / cemeteryScale, source.points[p + 1], (z * fit - cemeteryOrigin[2]) / cemeteryScale,
       ...source.points.subarray(p + 3, p + 10))
     normals.push(...source.normals.subarray(i * 3, i * 3 + 3))
     rotations.push(...source.rotations.subarray(i * 4, i * 4 + 4))
   }
-  cemetery = { points: Float32Array.from(points), normals: Float32Array.from(normals),
+  cemetery = { shapes: Uint8Array.from(shapes), points: Float32Array.from(points), normals: Float32Array.from(normals),
     rotations: Float32Array.from(rotations), skin: new Float32Array(points.length / 10), jointCount: 1 }
   return cemetery
 }
@@ -63,15 +64,15 @@ export function GraveyardTerrain() {
       <group key={index} name={`Kalman korttipaikka ${index + 1}`} position={[x, .011, z]} rotation={rotation}>
         <mesh position-z={-.015} renderOrder={2} receiveShadow>
           <boxGeometry args={[1.75 * scale, 2.43 * scale, .028]} />
-          <meshStandardMaterial color="#303830" transparent roughness={.78} />
+          <meshStandardMaterial color="#303830" roughness={.78} />
         </mesh>
         <mesh position-z={.002} renderOrder={2}>
           <planeGeometry args={[1.72 * scale, 2.39 * scale]} />
-          <meshStandardMaterial color="#566d5e" transparent emissive="#2e523d" emissiveIntensity={.40} roughness={.82} />
+          <meshStandardMaterial color="#566d5e" emissive="#2e523d" emissiveIntensity={.40} roughness={.82} />
         </mesh>
         <mesh position-z={.004} renderOrder={2}>
           <planeGeometry args={[1.65 * scale, 2.32 * scale]} />
-          <meshStandardMaterial color="#26362f" transparent roughness={.86} />
+          <meshStandardMaterial color="#26362f" roughness={.86} />
         </mesh>
       </group>
     ))}

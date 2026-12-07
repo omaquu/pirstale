@@ -55,11 +55,16 @@ function put(out,joint,basis,from,to,scale=1) {
   const delta=sub(to,add(times(a,from[0]),add(times(b,from[1]),times(c,from[2]))));
   out.set([...a,0,...b,0,...c,0,...delta,1],joint*16);
 }
-function pose(time,out,fold,fx,clip='intro') {
+function pose(time,out,fold,fx,clip='intro',impact=0,motion=1) {
   const {wake,strike,lift,death}=actionState(time,clip);
   const t=time, breathe=.042*Math.sin(t*1.63), sway=.09*Math.sin(t*.73);
+  const pulse=(a,b,c,d)=>{const sm=(a,b)=>{const v=clamp((t-a)/(b-a));return v*v*(3-2*v);};return sm(a,b)*(1-sm(c,d));};
+  const winding=clip==='attack'?clamp((t-.18)/3.48):0;
+  const spin=TAU*2*(winding*winding*(3-2*winding))*motion;
+  const cast=clip==='bite'?pulse(.07,.38,.42,1.52):0;
+  const fling=clip==='bite'?pulse(.37,.75,.89,1.91):0;
   const bodyDrop=-(1-wake)*4.00-death*2.83;
-  const drift=[sway+death*.18,bodyDrop+breathe,death*.30+strike*.23];
+  const drift=[sway+death*.18+impact*.10,bodyDrop+breathe+Math.sin(winding*Math.PI)*.14,death*.30+strike*.23-impact*.21];
   const rootPose=(p)=>add(p,drift);
   const dissolve=Math.max(.08,1-death*.86);
   put(out,0,[X,Y,Z],[0,0,0],[0,0,0]);
@@ -70,9 +75,9 @@ function pose(time,out,fold,fx,clip='intro') {
   let palmPosition;
   for (const [i,{shoulder:s,wrist:w}] of arms.entries()) {
     const [j,h]=handJoints[i], sign=i===0?-1:1;
-    const z=sign*(sway*.36 + lift*(sign<0?.43:.34)-strike*(sign<0?.17:.30));
+    const z=sign*(.09*Math.sin(t*1.1+i)+lift*.68+cast*(i===0?-.63:-.20)+fling*(i===0?.85:.34)+impact*.21);
     const armAxes=axes(-.04+Math.sin(t*1.12+j)*.035-strike*(sign<0?.44:.37)-lift*.14,
-      sway*.29+strike*(sign<0?-.22:.08),z);
+      sway*.29+cast*(i===0?.76:-.31)+fling*(i===0?-.98:.52),z);
     put(out,j,armAxes,s,rootPose(s),dissolve);
     const armOffset=sub(w,s);
     const p=add(rootPose(s),times(add(times(armAxes[0],armOffset[0]),add(times(armAxes[1],armOffset[1]),times(armAxes[2],armOffset[2]))),dissolve));
@@ -86,16 +91,38 @@ function pose(time,out,fold,fx,clip='intro') {
   const apparition=Math.max(.002,wake*(1-death)**2);
   for (let i=0;i<3;i++) {
     const hover=add(palmPosition,times(floatingSkullOffset(i,t),dissolve));
-    const cast=add(hover,[strike*(1.25+i*.26),strike*.14,strike*(1.67-i*.17)]);
+    const cast=hover;
     put(out,GHOST+i,axes(.05*Math.cos(t+i),Math.sin(t*.92+i*2)*.30-.12,.13*Math.sin(t*1.1+i)),
-      ghostPlaces[i],cast,apparition);
+      ghostPlaces[i],cast,apparition*(clip==='bite'?Math.max(.002,1-pulse(.41,.70,2.50,3.8)):1));
   }
   for (let i=0;i<8;i++) {
     const p=[0,1.38+i*.12,.07], v=t*.91+i*1.09;
     const dest=add(rootPose(p),[.10*Math.sin(v), .032*Math.cos(v*1.5),.05*Math.cos(v)]);
     put(out,TENDRIL+i,axes(.09*Math.sin(v),.13*Math.cos(v),.054*Math.sin(v*.73)),p,dest,dissolve);
   }
+  // Apply a shared world-space gesture after individual joints so the hands remain attached.
+  // Fully reduced motion uses a short shoulder rotation instead of two complete revolutions.
+  const roll=impact*.14;
+  const rootYaw=spin+(motion<1?lift*.25:0)+cast*.22-fling*.42;
+  if (rootYaw || roll || impact) {
+    for(let j=1;j<JOINTS;j++){
+      const offset=j*16;
+      for(let k=0;k<4;k++){
+        const c=offset+4*k, point=[out[c],out[c+1],out[c+2]];
+        const v=rotY(rotX(rotZ(point,roll),impact*.09),rootYaw);
+        out[c]=v[0];out[c+1]=v[1];out[c+2]=v[2];
+      }
+    }
+  }
+}
 
+// The projectile starts at the same skinned palm that is rendered at its release frame.
+export function castingPalmAt(time) {
+  const transforms = new Float32Array(JOINTS * 16);
+  pose(time, transforms, 0, undefined, 'bite');
+  const joint = LEFT_HAND * 16;
+  return castingPalm.map((_, axis) => transforms[joint + 12 + axis] +
+    castingPalm.reduce((value, coordinate, column) => value + coordinate * transforms[joint + column * 4 + axis], 0));
 }
 
 export function buildScene(part='boss') {
@@ -104,12 +131,12 @@ export function buildScene(part='boss') {
   const rng=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
   const jitter=()=>rng()-.5;
   const pick=a=>a[Math.floor(rng()*a.length)];
-  const points=[],skin=[],rotations=[],normals=[];
+  const points=[],skin=[],rotations=[],normals=[],shapes=[],fragments=[];
   let joint=0;
   let frostedBone=false;
   const iceField=p=>.50*Math.sin(p[0]*26+p[1]*16)*Math.cos(p[2]*18-p[1]*20)+
     .29*Math.sin(p[0]*64-p[1]*59+p[2]*45)+.21*Math.sin(p[2]*112+p[1]*85);
-  function splat(p,sig,tint,alpha=.96,n=null,t=null,variation=.14) {
+  function splat(p,sig,tint,alpha=.96,n=null,t=null,variation=.14,shape=0) {
     const k=!n?.length ? 1 : part==='terrain'
       ? .47+.38*Math.max(0,dot(n,moon))+.25*Math.max(0,dot(n,fill))
       : .72+.18*Math.max(0,dot(n,moon))+.14*Math.max(0,dot(n,fill));
@@ -132,7 +159,7 @@ export function buildScene(part='boss') {
       s=times(s,headScale);
     }
     points.push(...p,...s,...rgb,alpha);
-    skin.push(joint);
+    skin.push(joint); shapes.push(shape);
     if (n&&t) {
       const x=unit(t),y=unit(cross(n,x)),z=unit(cross(x,y));
       rotations.push(...frameQuaternion(x,y,z));
@@ -199,7 +226,7 @@ export function buildScene(part='boss') {
         const rise=(.26*Math.cos(u*2.7)+.09*Math.sin(13*t+u*5))*r;
         const edge=Math.abs(u),a=edge>.91?.58:.93;
         const p=add(m,add(times(side,r*u),times(n,rise)));
-        splat(p,[detail*(.70+.14*(1-edge)),Math.max(.009,1.05*r/rows),detail*.32],color(t,u),a,n,tangent,.19);
+        splat(p,[detail*(.70+.14*(1-edge)),Math.max(.009,1.05*r/rows),detail*.32],color(t,u),a,n,tangent,.19,edge>.76?1:0);
         if (edge>.85) splat(add(p,times(n,.007)),detail*.39,0x859091,.73,null,null,.28);
       }
     }
@@ -213,7 +240,7 @@ export function buildScene(part='boss') {
         local[axis]=sign*extent[axis];
         local[u]=extent[u]*(2*(i+.5+jitter()*.44)/rows-1);
         local[v]=extent[v]*(2*(j+.5+jitter()*.44)/cols-1);
-        splat(transformPoint(center,basis,local),[detail*.63,detail*.63,detail*.22],pick(tints),.96,times(basis[axis],sign),basis[u]);
+        splat(transformPoint(center,basis,local),[detail*.63,detail*.63,detail*.22],pick(tints),.96,times(basis[axis],sign),basis[u],.14,1);
       }
     }
   }
@@ -439,7 +466,7 @@ export function buildScene(part='boss') {
         splat([x,y,z],[s,s*1.65,s],pick([0x879385,0x8d9982,0xb0a38b]),.20+rng()*.38);
       }
     }
-    return {points:new Float32Array(points),skin:new Float32Array(skin),rotations:new Float32Array(rotations),
+    return {shapes:Uint8Array.from(shapes),fragments,points:new Float32Array(points),skin:new Float32Array(skin),rotations:new Float32Array(rotations),
       normals:new Float32Array(normals),jointCount:16,animate:pose};
   }
   if (part==='terrain') {
@@ -449,7 +476,7 @@ export function buildScene(part='boss') {
       const d=Math.hypot(x,z*.82);
       const path=Math.min(Math.abs(x-.42*Math.sin(z*.7)),Math.abs(z-2.66+.28*Math.sin(x*.76)));
       const tint=d>8?pick([0x252f30,0x293534,0x2f3937]):path<.83?pick([0x53534c,0x494e47,0x52534e,0x434942]):pick(groundTint);
-      splat([x,ground(x,z),z],[d>7?.22:.141,.037,d>7?.22:.141],tint,.94,Y,X,.28);
+      splat([x,ground(x,z),z],[d>7?.18:.105,d>7?.18:.105,.016],tint,.94,Y,X,.28);
     }
     for(let i=0;i<850;i++) {
       const x=jitter()*15,z=jitter()*14;
@@ -459,8 +486,8 @@ export function buildScene(part='boss') {
         const xTile=Math.round((x+.05)*3.7)/3.7;
         const zTile=Math.round(z*3.1)/3.1;
         const bump=.031*Math.sin(xTile*55+zTile*39);
-        splat([x,ground(x,z)+.047+bump,z],[.092,.027,.073],pick([0x5c5b50,0x5b625b,0x484d47]),.88,Y,X);
-      } else splat(p,[s,s*.32,s*.82],pick([0x4d5246,0x545848,0x53594e]),.86,Y,X);
+        splat([x,ground(x,z)+.047+bump,z],[.092,.073,.016],pick([0x5c5b50,0x5b625b,0x484d47]),.93,Y,X,.14,1);
+      } else splat(p,[s*.82,s*.68,s*.19],pick([0x4d5246,0x545848,0x53594e]),.91,Y,X);
     }
     for(const [x,z,h,y,s,t] of [
       [-3.35,.20,1.40,.19,-.12,0],[3.81,.20,1.23,-.33,.18,0],[-4.83,1.8,1.01,.53,.06,1],[4.75,2.51,.99,.14,-.25,1],
@@ -552,7 +579,7 @@ export function buildScene(part='boss') {
         tube(t=>add(a,[d*t,climb*t+.83*t*t,.07*t]),q=>.049*(1-q)+.01,.12,0x243134);
       }
     }
-    return {points:new Float32Array(points),skin:new Float32Array(skin),rotations:new Float32Array(rotations),
+    return {shapes:Uint8Array.from(shapes),fragments,points:new Float32Array(points),skin:new Float32Array(skin),rotations:new Float32Array(rotations),
       normals:new Float32Array(normals),jointCount:1,animate:pose};
   }
 
@@ -588,10 +615,19 @@ export function buildScene(part='boss') {
   }
   const anatomyParts={trunk:RIBS,left:LEFT,right:RIGHT,leftHand:LEFT_HAND,rightHand:RIGHT_HAND};
   frostedBone=true;
-  buildAnatomy({bone:bones,tube,ellipsoid,axes,setPart:part=>{joint=anatomyParts[part];}});
+  // Each emitted rib, vertebra, phalanx and long bone is one fracture island.
+  function fragment(emit) {
+    return (...args)=>{
+      const start=skin.length;
+      emit(...args);
+      if(skin.length>start) fragments.push({start,end:skin.length,joint});
+    };
+  }
+  buildAnatomy({bone:fragment(bones),tube:fragment(tube),ellipsoid:fragment(ellipsoid),axes,setPart:part=>{joint=anatomyParts[part];}});
   // The head is a carved cavity mesh sampled into oriented Gaussians.
   joint=SKULL;
   const skullAxes=axes(-.075,.035,.026);
+  const craniumStart=skin.length;
   deathFace(skullAxes);
   frostedBone=false;
   const K=(x,y,z)=>transformPoint(skullPivot,skullAxes,[x,y,z]);
@@ -612,7 +648,7 @@ export function buildScene(part='boss') {
     for (let y=base+.016;y<base+h;y+=.016) {
       const v=(y-base)/h, curved=(.029+.035*Math.max(0,Math.sin(a)))*v*v;
       const p=add(crownPoint(a,y),times(n,curved)),edge=y-base>h-.024;
-      splat(p,[.0135,.015,.0065],edge?0xa4a8a8:pick(iron),.98,n,[-Math.sin(a),0,Math.cos(a)],.38);
+      splat(p,[.0135,.015,.0065],edge?0xa4a8a8:pick(iron),.98,n,[-Math.sin(a),0,Math.cos(a)],.38,1);
       splat(sub(p,times(n,.018)),.013,0x4a4b4d,.95,n);
     }
   }
@@ -630,6 +666,7 @@ export function buildScene(part='boss') {
     const p=add(crownPoint(a,belt(a)+.028),times(radial(a),.016));
     ellipsoid(p,[.014,.015,.013],skullAxes,i%3===0?0xa2a39b:0x616664,.016);
   }
+  fragments.push({start:craniumStart,end:skin.length,joint:SKULL});
   joint=VEIL;
   const hairTints=[0xbabebd,0xcbd0cc,0xa9b1b2,0xd4dad8,0xa2a8a7,0xa0a5a6,0xc2cacc,0x858e91];
   ellipsoid(K(0,.177,-.081),[.367,.365,.303],skullAxes,
@@ -692,6 +729,6 @@ export function buildScene(part='boss') {
       splat(add(p,[r*Math.cos(a)+.26*t*t,.10+t*.61,r*Math.sin(a)-.16*t]),[.032,.073,.031],pick([0x557670,0x87a9a0,0x6c9c8c]),.07+rng()*.10);
     }
   }
-  return {points:new Float32Array(points),skin:new Float32Array(skin),rotations:new Float32Array(rotations),
+  return {shapes:Uint8Array.from(shapes),fragments,points:new Float32Array(points),skin:new Float32Array(skin),rotations:new Float32Array(rotations),
     normals:new Float32Array(normals),jointCount:JOINTS,animate:pose};
 }

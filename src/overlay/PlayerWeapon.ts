@@ -1,6 +1,7 @@
-import { useCallback, useLayoutEffect, useMemo } from 'react'
-import { useLoader, useThree } from '@react-three/fiber'
-import { FileLoader, Matrix4, Vector3 } from 'three'
+import { useArtHostScene } from './ArenaArtLayer'
+import { useCallback, useLayoutEffect, useMemo, type RefObject } from 'react'
+import { useLoader } from '@react-three/fiber'
+import { FileLoader, Matrix4, Vector3, type Group } from 'three'
 import { weaponStyle } from '../cards/equipment.mjs'
 import type { GaussianModel } from './GaussianActor'
 import type { ActorSlot } from './InkActors'
@@ -14,8 +15,8 @@ export function usePlayerWeaponModel(model: GaussianModel, weapon: string | null
   return useMemo(() => attachPlayerWeapon(model,style,data),[data,model,style])
 }
 
-export function usePlayerBattleSampler(slot: ActorSlot, reducedMotion: boolean) {
-  const scene = useThree(state => state.scene)
+export function usePlayerBattleSampler(slot: ActorSlot, reducedMotion: boolean, mount: RefObject<Group | null>) {
+  const scene = useArtHostScene()
   const rig = useMemo(() => ({
     sample: createPlayerBattlePose(), shot: new Float32Array(battleJointCount*16), aim: new Vector3(),
     transform: new Matrix4(), inverse: new Matrix4(), joint: new Matrix4(), origin: new Vector3(),
@@ -31,6 +32,10 @@ export function usePlayerBattleSampler(slot: ActorSlot, reducedMotion: boolean) 
     const sway = reducedMotion ? 0 : .004*Math.sin(time*2.4) + .15*Math.max(0,.28-(now-(hurtAt ?? -Infinity))/1000)
     rig.transform.makeRotationY(yaw).setPosition(x,y,z)
     rig.transform.scale(rig.origin.setScalar(scale*playerModelScale))
+    if (mount.current) {
+      mount.current.updateWorldMatrix(true,false)
+      rig.transform.premultiply(mount.current.matrixWorld)
+    }
     rig.aim.set(aimX,aimY,aimZ).applyMatrix4(rig.inverse.copy(rig.transform).invert())
     rig.sample(pose,style,Boolean(followup),Boolean(shieldBash),age,sway,rig.aim)
     if (style!=='bow' && style!=='relic' && style!=='wand') return
@@ -44,5 +49,5 @@ export function usePlayerBattleSampler(slot: ActorSlot, reducedMotion: boolean) 
       rig.sample(rig.shot,style,Boolean(followup),Boolean(shieldBash),reducedMotion ? Infinity : releaseMs/1000,sway,rig.aim)
       rig.socket.release.copy(rig.origin).applyMatrix4(rig.joint.fromArray(rig.shot,bone*16)).applyMatrix4(rig.transform)
     }
-  },[rig,style,x,y,z,yaw,scale,aimX,aimY,aimZ,attackAt,followup,shieldBash,hurtAt,reducedMotion])
+  },[rig,mount,style,x,y,z,yaw,scale,aimX,aimY,aimZ,attackAt,followup,shieldBash,hurtAt,reducedMotion])
 }

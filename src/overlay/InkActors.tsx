@@ -2065,6 +2065,7 @@ export function InkActors({
   pixelRows?: number
   reducedMotion: boolean
 }) {
+  const hasInkActors = Boolean(showBoss || practiceDummy || actors.some(slot => !usesPlayerGaussian(slot)))
   const offscreenScene = useMemo(() => new Scene(), [])
   const idPass = useMemo(() => ({ value: 0 }), [])
   const rtHeightUniform = useMemo(() => ({ value: Math.max(240, pixelRows) }), [])
@@ -2130,6 +2131,7 @@ export function InkActors({
   const prevClear = useMemo(() => new Color(), [])
 
   useFrame(({ gl, camera, size }) => {
+    if (!hasInkActors) return
     const cfg = getDevRenderSettings()
     const aspect = Math.max(0.25, size.width / Math.max(1, size.height))
     const aRows = Math.max(100, Math.round(Math.max(size.height || pixelRows, 240) / Math.max(1, cfg.pixelSize)))
@@ -2203,7 +2205,7 @@ export function InkActors({
 
   return (
     <>
-      {createPortal(
+      {hasInkActors && createPortal(
         <SplatStage
           actors={actors}
           bossId={bossId}
@@ -2255,7 +2257,7 @@ export function InkActors({
           renderOrder={6}
         />
       )}
-      <mesh geometry={compositeGeo} material={compositeMat} renderOrder={5} frustumCulled={false} />
+      {hasInkActors && <mesh geometry={compositeGeo} material={compositeMat} renderOrder={5} frustumCulled={false} />}
     </>
   )
 }

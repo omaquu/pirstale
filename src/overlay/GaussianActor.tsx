@@ -1,7 +1,7 @@
-import { ArenaArtLayer, isVisibleInScene, type ArenaLayer } from './ArenaArtLayer'
+import { ArenaArtLayer, isVisibleInScene, useArtContents, type ArenaLayer } from './ArenaArtLayer'
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
-import { getDevRenderSettings } from './devRenderSettings'
+import { getDevRenderSettings, SHAPE_INDEX } from './devRenderSettings'
 import {
   CustomBlending, DataTexture, DynamicDrawUsage, Float32BufferAttribute, FloatType, GLSL3,
   InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, NearestFilter, OneFactor,
@@ -15,6 +15,7 @@ export type GaussianModel = {
   jointCount: number
   rotations?: Float32Array
   normals?: Float32Array
+  shapes?: Uint8Array
 }
 type PoseSampler = (pose: Float32Array, time: number) => void
 const dataWidth = 1024
@@ -35,6 +36,8 @@ uniform bool uSea;
 out vec2 vOffset;
 out vec4 vPigment;
 out float vLight;
+flat out float vSquare;
+uniform int uShapeMode;
 vec4 loadData(int i) {
   return texelFetch(uData,ivec2(i%1024,i/1024),0);
 }
@@ -56,6 +59,9 @@ vec2 projectAxis(vec4 clip,vec3 axis) {
 void main() {
   int idx=int(order+.5)*4;
   vec4 a=loadData(idx),shape=loadData(idx+1);
+  bool authoredSquare=a.w<0.;
+  vSquare=(uShapeMode==1 || (uShapeMode==0 && authoredSquare)) ? 1. : 0.;
+  if (authoredSquare) a.w=-a.w-1.;
   vec3 p=a.xyz;
   mat3 basis=mat3(1.);
   int j=int(shape.w);
@@ -64,15 +70,23 @@ void main() {
     basis=mat3(bone(0,j,w),bone(1,j,w),bone(2,j,w));
     p=basis*p+bone(3,j,w);
   }
+  mat3 jointBasis=basis;
   basis*=rotation(loadData(idx+3));
   vPigment=loadData(idx+2);
   vLight=1.;
-  if (a.w>0.) {
+  {
     float packed=a.w-1.;
     vec2 f=vec2(mod(packed,256.),floor(packed/256.))/255.*2.-1.;
     vec3 n=vec3(f,1.-abs(f.x)-abs(f.y));
     n.xy+=mix(vec2(max(-n.z,0.)),vec2(-max(-n.z,0.)),step(vec2(0.),n.xy));
-    vec3 normal=normalize(mat3(modelMatrix)*basis*n);
+    vec3 surfaceNormal;
+    if (a.w>0.) {
+      surfaceNormal=jointBasis*n;
+    } else {
+      vec3 axis=shape.x<=min(shape.y,shape.z) ? basis[0] : shape.y<=shape.z ? basis[1] : basis[2];
+      surfaceNormal=dot(mat3(modelViewMatrix)*axis,vec3(0.,0.,1.))<0. ? -axis : axis;
+    }
+    vec3 normal=normalize(mat3(modelMatrix)*surfaceNormal);
     vec3 toView=normalize(transpose(mat3(modelViewMatrix))*vec3(0.,0.,1.));
     float diffuse=max(0.,dot(normal,uLightDirection));
     float rim=pow(1.-abs(dot(normal,normalize(mat3(modelMatrix)*toView))),2.)*
@@ -101,13 +115,15 @@ precision highp float;
 in vec2 vOffset;
 in vec4 vPigment;
 in float vLight;
+flat in float vSquare;
 uniform float uDither;
 uniform vec2 uBuffer;
 uniform bool uSea;
 out vec4 outColor;
 const int bayer[16]=int[16](0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5);
 void main() {
-  float r2=dot(vOffset,vOffset);
+  vec2 q=abs(vOffset);
+  float r2=mix(dot(q,q),pow(pow(q.x,6.)+pow(q.y,6.),1./3.),vSquare);
   if (r2>7.56) discard;
   float alpha=min(.985,vPigment.a*exp(-.49*pow(r2,1.13)));
   if (alpha<.014) discard;
@@ -120,7 +136,7 @@ void main() {
 `
 
 function makeCloud(data: GaussianModel, sea: boolean) {
-  const { points, skin, rotations, normals, jointCount } = data
+  const { points, skin, rotations, normals, shapes, jointCount } = data
   const count = skin.length
   const height = Math.ceil(count * 4 / dataWidth)
   const texels = new Float32Array(dataWidth * height * 4)
@@ -136,6 +152,7 @@ function makeCloud(data: GaussianModel, sea: boolean) {
         texels[t + 3] = 1 + Math.round((octX + 1) * 127.5) + 256 * Math.round((octY + 1) * 127.5)
       }
     }
+    if (shapes?.[i]) texels[t + 3] = -1 - texels[t + 3]
     texels.set(points.subarray(p + 3, p + 6), t + 4)
     texels[t + 7] = skin[i]
     texels.set(points.subarray(p + 6, p + 10), t + 8)
@@ -161,7 +178,7 @@ function makeCloud(data: GaussianModel, sea: boolean) {
     glslVersion: GLSL3, vertexShader, fragmentShader, transparent: true, depthWrite: false,
     blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor,
     uniforms: {
-      uData: { value: texture }, uPose: { value: bones },
+      uData: { value: texture }, uShapeMode: { value: 0 }, uPose: { value: bones },
       uLightDirection: { value: new Vector3() }, uLightLevels: { value: new Vector3() },
       uBuffer: { value: new Vector2(640, 480) }, uSea: { value: sea }, uDither: { value: 0 },
     },
@@ -206,7 +223,7 @@ function makeCloud(data: GaussianModel, sea: boolean) {
   return { geometry, material, texture, pose, bones, sort }
 }
 
-export function GaussianActor({ data, position, yaw = 0, scale, sample, sea = false, dither = .06, name, artLayer = sea || data.normals ? 'boss' : false, renderOrder = artLayer === 'table' ? 1 : 4 }: {
+export function GaussianActor({ data, position, yaw = 0, scale, sample, sea = false, dither = .06, name, artLayer = 'boss', renderOrder = artLayer === 'table' ? 1 : 4 }: {
   data: GaussianModel
   position: readonly [number, number, number]
   yaw?: number
@@ -218,6 +235,7 @@ export function GaussianActor({ data, position, yaw = 0, scale, sample, sea = fa
   artLayer?: ArenaLayer | false
   renderOrder?: number
 }) {
+  const batched = useArtContents()
   const root = useRef<Group>(null)
   const cloud = useMemo(() => makeCloud(data, sea), [data, sea])
   const view = useMemo(() => new Matrix4(), [])
@@ -229,10 +247,11 @@ export function GaussianActor({ data, position, yaw = 0, scale, sample, sea = fa
     root.current.updateWorldMatrix(true, false)
     camera.updateWorldMatrix(true, false)
     sample(cloud.pose, clock.elapsedTime)
-    cloud.material.uniforms.uDither.value = artLayer ? 0 : Math.max(0, Math.min(1, typeof dither === 'function' ? dither() : dither))
+    cloud.material.uniforms.uDither.value = artLayer || batched ? 0 : Math.max(0, Math.min(1, typeof dither === 'function' ? dither() : dither))
     cloud.bones.needsUpdate = true
-    if (data.normals) {
+    {
       const settings = getDevRenderSettings()
+      cloud.material.uniforms.uShapeMode.value = SHAPE_INDEX[settings.splatShape] ?? 0
       const azimuth = settings.lightAzimuth * Math.PI / 180
       const elevation = settings.lightElevation * Math.PI / 180
       const spread = Math.cos(elevation)
@@ -258,12 +277,12 @@ export function GaussianActor({ data, position, yaw = 0, scale, sample, sea = fa
     cloud.bones.dispose()
   }, [cloud])
   const surface = <mesh geometry={cloud.geometry} material={cloud.material} frustumCulled={false} renderOrder={renderOrder}
-    material-depthWrite={Boolean(artLayer)}
+    material-depthWrite={Boolean(artLayer || batched)}
     onBeforeRender={(gl) => {
       gl.getCurrentViewport(viewport)
       cloud.material.uniforms.uBuffer.value.set(viewport.z, viewport.w)
     }} />
   return <group ref={root} name={name} position={position} rotation-y={yaw} scale={scale}>
-    {artLayer ? <ArenaArtLayer kind={artLayer} renderOrder={renderOrder}>{surface}</ArenaArtLayer> : surface}
+    {artLayer && !batched ? <ArenaArtLayer kind={artLayer} renderOrder={renderOrder} solidSurface={artLayer !== 'table'}>{surface}</ArenaArtLayer> : surface}
   </group>
 }

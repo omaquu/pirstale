@@ -1,0 +1,21 @@
+.game-wiki { display: grid; grid-template-columns: minmax(12rem, 17rem) minmax(0, 1fr); align-items: start; max-width: 1180px; margin: auto; gap: clamp(.8rem, 3vw, 3rem); color: #ece5dc; }
+.game-wiki nav, .game-wiki article { border: 1px solid #6b5266; background: #19141ff2; border-radius: 6px; }
+.game-wiki nav { display: grid; padding: .5rem; gap: .15rem; }
+.game-wiki nav a { display: block; padding: .55rem .8rem; color: #dbcdd9; text-decoration: none; border-left: 2px solid transparent; }
+.game-wiki nav a:hover, .game-wiki nav a[aria-current] { color: #ffe4ab; border-color: #e7bb72; background: #322433; }
+.game-wiki article { padding: clamp(1rem, 3vw, 2.4rem); line-height: 1.65; overflow-wrap: anywhere; min-width: 0; }
+.game-wiki h2, .game-wiki h3, .game-wiki h4 { font-family: Georgia, serif; color: #f3d9b2; line-height: 1.2; }
+.game-wiki h2 { font-size: clamp(1.7rem, 4vw, 2.55rem); margin: 0 0 1.1rem; }
+.game-wiki h3 { margin: 1.6rem 0 .4rem; }
+.game-wiki article a { color: #f1ce95; text-underline-offset: .15em; }
+.game-wiki li + li { margin-top: .5em; }
+.game-wiki code { color: #e6c1ed; }
+.wiki-table-scroll { overflow-x: auto; }
+.game-wiki table { border-collapse: collapse; width: 100%; }
+.game-wiki td, .game-wiki th { text-align: left; vertical-align: top; border-bottom: 1px solid #4f4052; padding: .55em .7em; }
+.game-wiki th { color: #ecd6b6; background: #302532; }
+@media (max-width: 720px) {
+  .game-wiki { grid-template-columns: minmax(0, 1fr); }
+  .game-wiki nav { display: flex; overflow-x: auto; }
+  .game-wiki nav a { white-space: nowrap; padding: .45rem .7rem; }
+}

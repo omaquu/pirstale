@@ -55,7 +55,7 @@ export default function IkiTursoActor({ trial, reducedMotion, defeatedAt }: {
       scale={IKI_SCALE} sample={sample} sea />
     {shadow.element}
     <group position={IKI_ORIGIN} scale={IKI_SCALE}>
-      <IkiReferenceEffects layer="weather" startedAt={defeatedAt} reducedMotion={reducedMotion} />
+      <IkiReferenceEffects layer="weather" blockers={shadow.beamBlockers} startedAt={defeatedAt} reducedMotion={reducedMotion} />
     </group>
     {dead && <MasonryFracture startedAt={defeatedAt} />}
     {!dead && trial && <IkiWaterEffects trial={trial} />}

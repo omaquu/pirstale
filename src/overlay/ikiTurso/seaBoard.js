@@ -9,7 +9,7 @@ const stone=[0x243849,0x354b5a,0x455b67,0x213346,0x2a4354];
 
 export function buildSeaBoard([rx,rz],cards,rafts,buoys,boss) {
   const centers=[],radii=[],pigments=[],modes=[],anchors=[];
-  let seed=8263491,floating;
+  let seed=8263491,floating,floatIndex=-1;
   const rng=()=>{
     seed=(Math.imul(seed,1664525)+1013904223)>>>0;
     return seed/4294967296;
@@ -27,7 +27,7 @@ export function buildSeaBoard([rx,rz],cards,rafts,buoys,boss) {
       sx*=fx;
       sy*=fy;
       sz*=fz;
-      mode=kind==='card'?0:kind==='raft'?7:8;
+      mode=kind==='card'?6:kind==='raft'?7:8;
       ax=ox;
       az=oz;
     }
@@ -37,7 +37,7 @@ export function buildSeaBoard([rx,rz],cards,rafts,buoys,boss) {
     radii.push(sx,sy,sz);
     pigments.push(((color>>16)&255)*gain/255,((color>>8)&255)*gain/255,(color&255)*gain/255,alpha);
     modes.push(mode);
-    anchors.push(ax,az);
+    anchors.push(ax,az,floating ? floatIndex : 0);
   }
   function line(a,b,r,color,alpha=.96) {
     const delta=b.map((value,i)=>value-a[i]);
@@ -113,6 +113,7 @@ export function buildSeaBoard([rx,rz],cards,rafts,buoys,boss) {
   }
 
   const float=(x,z,yaw,scale,y,kind)=>{
+    floatIndex++;
     floating={x,z,c:Math.cos(yaw),s:Math.sin(yaw),scale,y,kind};
   };
   buildSeaFurniture({splat,line,ellipsoid,jitter,float},cards,rafts,buoys);

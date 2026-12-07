@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { creditedDamage, contribution, lootFlightStart, podiumStartsAt, rankRaidCards } from '../src/cards/raidResults.mjs'
 import { fallTiming } from '../src/overlay/ikiTurso/cinematic.js'
+import { createWorkshopEngine, makeInitialTableState } from './workshop-core.mjs'
 
 const row = { slotId: 's1', directDamage: 40, buffDamageGiven: 5, healingDone: 10, shieldBlocked: 2 }
 
@@ -33,4 +34,23 @@ test('defeat has no chest dependency and cycling to a fresh round immediately hi
   assert.equal(podiumStartsAt({ ...round, phase: 'REVEAL_AND_BATTLE' }), Infinity)
   assert.equal(podiumStartsAt({ ...round, phase: 'IDLE' }), Infinity)
   assert.equal(podiumStartsAt({ ...round, combatReport: [] }), Infinity)
+})
+
+test('a live settlement and the admin chest preview each keep their standings for two full minutes', async t => {
+  const start = Date.UTC(2026, 11, 7, 17, 15)
+  t.mock.method(Date, 'now', () => start)
+  for (const query of ['admin=1', 'demoRaid=1']) {
+    let state = makeInitialTableState(start)
+    const engine = createWorkshopEngine({ storage: {
+      getTable: async () => state,
+      setTable: async next => { state = next },
+    } })
+    await engine.handleRequest({ method: 'POST', query: new URLSearchParams(query),
+      input: { action: 'trigger_chest', bossId: 'iki-turso', count: 12 } })
+    if (state.round.phase === 'REVEAL_AND_BATTLE') await engine.reconcile(state.round.phaseEndsAt)
+    const round = state.round
+    assert.equal(round.phaseEndsAt - podiumStartsAt(round), 120000)
+    assert.equal((await engine.reconcile(round.phaseEndsAt - 1)).round.phase, 'REWARD')
+    assert.equal((await engine.reconcile(round.phaseEndsAt)).round.phase, 'IDLE')
+  }
 })

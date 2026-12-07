@@ -227,3 +227,14 @@
   .lobby-room, .arena-frame, .arena-title, .arena-title p i { animation: none; }
   .player-tabs button, .vault-entry, .lobby-room .shelf-offer { transition: none; }
 }
+
+.player-menubar { position: relative; max-width: 1500px; margin: 0 auto 20px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem 1rem; padding: 5px 6px; border-bottom: 1px solid #76566d; background: linear-gradient(#17101cc4, #170f2080); }
+.player-menubar .player-tabs { align-items: center; margin: 0; padding: 0; border: 0; background: transparent; gap: 2px; }
+.player-menubar .player-tabs button { padding: .65em clamp(.45em, 1vw, 1.15em); }
+.player-menu-account { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem .8rem; }
+.player-menu-account .account-menu { align-items: center; font-size: .86rem; justify-content: flex-start; }
+.player-menu-account .player-gold { font-size: .88rem; }
+@media (max-width: 650px) {
+  .player-menubar { gap: .55rem; }
+  .player-menu-account .account-menu button { padding: .46em .58em; }
+}

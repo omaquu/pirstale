@@ -3,7 +3,8 @@ import { useMemo, useRef } from 'react'
 import { DirectionalLight, MeshBasicMaterial } from 'three'
 import type { BossKind } from '../cards/card'
 import { getDevRenderSettings } from './devRenderSettings'
-import { BOSS_POS, BOSS_YAW } from './formation'
+import { BOSS_POS, BOSS_YAW, slotIndexFor } from './formation'
+import { SeaFloatGroup } from './ikiTurso/SeaFloatMotion'
 import type { ActorSlot } from './InkActors'
 
 // Invisible shadow-only material: casts crisp directional shadows onto the tabletop shadow-catcher without drawing proxy geometry!
@@ -56,22 +57,25 @@ export function ActorShadowProxies({
   bossId,
   chestVisible,
   showBoss = true,
+  sea = false,
 }: {
   actors: ActorSlot[]
   bossId: BossKind
   chestVisible: boolean
   showBoss?: boolean
+  sea?: boolean
 }) {
   const shadowMat = useShadowOnlyMaterial()
 
   return (
     <group>
       {/* Low-poly humanoid silhouette proxy meshes for every standing hero */}
-      {actors.map((slot) => {
+      {actors.map((slot, index) => {
         if (slot.fallen) return null
         const s = slot.scale
         return (
-          <group key={`sp-${slot.id}`} position={slot.position} rotation-y={slot.yaw} scale={s}>
+          <SeaFloatGroup key={`sp-${slot.id}`} active={sea} index={12 + slotIndexFor(index,actors.length)}>
+          <group position={slot.position} rotation-y={slot.yaw} scale={s}>
             {/* Legs & skirt silhouette */}
             <mesh position={[0, 0.28, 0]} castShadow material={shadowMat}>
               <cylinderGeometry args={[0.13, 0.22, 0.56, 7]} />
@@ -89,6 +93,7 @@ export function ActorShadowProxies({
               <boxGeometry args={[0.07, 0.68, 0.07]} />
             </mesh>
           </group>
+          </SeaFloatGroup>
         )
       })}
 

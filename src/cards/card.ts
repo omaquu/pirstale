@@ -98,6 +98,7 @@ export type BattleEvent = {
     | 'stun_skip'
     | 'card_down'
     | 'boss_down'
+  kalmaSkullTargets?: string[]
   kalmaShieldHp?: number
   kalmaMove?: 'skulls' | 'shield' | 'scratch' | 'vortex'
   move?: 'attack' | 'bite' | 'dive' | 'sweep'

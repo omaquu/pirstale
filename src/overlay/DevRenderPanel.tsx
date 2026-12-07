@@ -163,6 +163,11 @@ export function DevRenderPanel({ embedded = false }: { embedded?: boolean; storm
               onChange={(e) => updateDevRenderSettings({ tableDitherStrength: Number(e.target.value) })}
             />
           </label>
+          <label className="dev-slider-row">
+            <span>Pöydän sisäviivat <b>{Math.round(s.tableCreaseStrength * 100)}%</b></span>
+            <input type="range" min={0} max={1} step={.02} value={s.tableCreaseStrength}
+              onChange={e => updateDevRenderSettings({ tableCreaseStrength: Number(e.target.value) })} />
+          </label>
 
           <label className="dev-select-row">
             <span>Splat-muoto</span>

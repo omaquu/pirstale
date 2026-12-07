@@ -39,19 +39,41 @@ test('guard absorbs damage across turns until depleted, with overflow reaching K
   assert.equal(guard, 0)
 })
 
-test('orbit survives intervening boss skills and attacks once per cast for the rest of the encounter', () => {
+test('each surviving marked player takes one skull hit per later cast', () => {
   const events = encounter(12000, 3, 5)
   const summon = events.findIndex(ev => ev.kalmaMove === 'skulls')
   assert.ok(summon >= 0)
   const later = events.slice(summon + 1)
   const casts = later.filter(ev => ev.kind === 'charge' || ev.kind === 'kalma_move')
   const strikes = later.filter(ev => ev.kind === 'kalma_skull_hit')
-  assert.equal(strikes.length, casts.length)
+  const byTime = new Map()
+  for (const hit of strikes) {
+    const group = byTime.get(hit.atMs) ?? []
+    group.push(hit)
+    byTime.set(hit.atMs, group)
+  }
+  assert.equal(byTime.size, casts.length)
+  for(const hits of byTime.values()) {
+    assert.equal(new Set(hits.map(hit=>hit.targetId)).size, hits.length)
+    assert.deepEqual(hits.map(hit=>hit.targetId),hits[0].kalmaSkullTargets)
+  }
+  assert.equal(byTime.values().next().value.length,3)
   assert.equal(strikes[0].targetId, 'hero-0')
   assert.equal(strikes[0].slotHp, 0)
   assert.ok(strikes.slice(1).every(ev => ev.targetId !== 'hero-0'))
   assert.ok(strikes.every(ev => ev.damage === 5))
   assert.ok(strikes.at(-1).atMs > later.findLast(ev => ev.kind === 'kalma_move').atMs)
+})
+
+test('four orbiting skulls spread over a full formation and one over a solo player', () => {
+  for (const [players,expected] of [[12,4],[1,1]]) {
+    const events = encounter(12000, players)
+    const cast = events.find(ev=>ev.kalmaMove==='skulls')
+    assert.equal(cast.kalmaSkullTargets.length,expected)
+    assert.equal(new Set(cast.kalmaSkullTargets).size,expected)
+    if(players===12) assert.deepEqual(cast.kalmaSkullTargets,['hero-0','hero-3','hero-6','hero-9'])
+    for(const ev of events.filter(ev=>ev.kind==='kalma_skull_hit')) assert.ok(ev.kalmaSkullTargets.length<=expected)
+  }
 })
 
 test('a twelve-player practice raid can select Kalma through the normal raid endpoint', async () => {

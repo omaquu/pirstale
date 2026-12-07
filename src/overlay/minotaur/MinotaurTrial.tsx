@@ -62,7 +62,7 @@ export default function MinotaurTrial(){
         {slots.map((slot,i)=><option value={i} key={slot.id}>{slot.card.player} · {slot.hp} HP</option>)}
       </select></label>
       <div className="labyrinth-actions">
-        {(['charge','axe'] as const).map(move=><button type="button" key={move} disabled={busy||!bossHp||!slots[target].hp} onClick={()=>cast(move)}>{moves[move].name}</button>)}
+        {(['charge','slam'] as const).map(move=><button type="button" key={move} disabled={busy||!bossHp||!slots[target].hp} onClick={()=>cast(move)}>{moves[move].name}</button>)}
         <button type="button" disabled={busy||!bossHp} onClick={strikeBoss}>Iske bossia</button>
         <button type="button" onClick={reset}>Aloita alusta</button>
       </div>

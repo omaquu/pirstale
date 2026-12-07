@@ -14,15 +14,17 @@ export function lerp(a: Vec, b: Vec, t: number): Vec {
   return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
 }
 
-/** Build oriented surface Gaussians. The shared shader transforms the local +Y normal with the same quaternion. */
+/** Store the geometric normal in model space and orient the thin Gaussian axis along it. */
 export class Surface {
   private points: number[] = []
   private skin: number[] = []
   private normals: number[] = []
   private rotations: number[] = []
+  private shapes: number[] = []
+  shape: 0|1 = 0
   joint = 0
 
-  dot(p: Vec, normal: Vec, radius: number, colour: number, light = 1, thickness = .48) {
+  dot(p: Vec, normal: Vec, radius: number, colour: number, light = 1, thickness = .48, shape = this.shape) {
     const n = normalize(normal)
     const w = Math.sqrt((1 + n[1]) * .5)
     this.rotations.push(...(w > .00001 ? [n[2] / (2 * w), 0, -n[0] / (2 * w), w] : [1, 0, 0, 0]))
@@ -30,7 +32,8 @@ export class Surface {
     this.points.push(...p, radius, radius * thickness, radius,
       (colour >> 16) / 255 * variation, ((colour >> 8) & 255) / 255 * variation, (colour & 255) / 255 * variation, .96)
     this.skin.push(this.joint)
-    this.normals.push(0, 1, 0)
+    this.shapes.push(shape)
+    this.normals.push(...n)
   }
 
   oval(center: Vec, axes: Vec, colour: number, spacing = .037) {
@@ -44,7 +47,7 @@ export class Surface {
     }
   }
 
-  tube(path: (t: number) => Vec, radius: (t: number) => number, colour: number | ((t: number, a: number) => number), spacing = .035) {
+  tube(path: (t: number) => Vec, radius: (t: number) => number, colour: number | ((t: number, a: number) => number), spacing = .035, shapeAt?: (t:number,angle:number)=>0|1) {
     let length = 0, prev = path(0)
     for (let i=1; i<=12; i++) {
       const p=path(i/12)
@@ -60,7 +63,7 @@ export class Surface {
       for(let j=0;j<count;j++){
         const a=tau*(j+.5*(i%2))/count, c=Math.cos(a), s=Math.sin(a)
         const n:Vec=[u[0]*c+v[0]*s,u[1]*c+v[1]*s,u[2]*c+v[2]*s]
-        this.dot([p[0]+n[0]*r,p[1]+n[1]*r,p[2]+n[2]*r],n,spacing*.85,typeof colour==='number'?colour:colour(t,a))
+        this.dot([p[0]+n[0]*r,p[1]+n[1]*r,p[2]+n[2]*r],n,spacing*.85,typeof colour==='number'?colour:colour(t,a),1,.48,shapeAt?.(t,a) ?? this.shape)
       }
     }
   }
@@ -71,6 +74,6 @@ export class Surface {
 
   finish(jointCount:number):GaussianModel {
     return {points:Float32Array.from(this.points),skin:Float32Array.from(this.skin),normals:Float32Array.from(this.normals),
-      rotations:Float32Array.from(this.rotations),jointCount}
+      rotations:Float32Array.from(this.rotations),shapes:Uint8Array.from(this.shapes),jointCount}
   }
 }

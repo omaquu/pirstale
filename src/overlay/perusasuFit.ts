@@ -1,5 +1,6 @@
 import { bodyJoint, playerHeadJoint, playerJointCount } from './playerMotion.js'
 import { hairColors, type Appearance } from '../cards/appearance.mjs'
+import hairParts from './avatarParts.json'
 import raidParts from '../../public/cards/actors/parts.json'
 import type { GaussianModel } from './GaussianActor'
 import type { Draft } from '../cards/card'
@@ -37,6 +38,15 @@ export function readPlayerScan(id: Face): Promise<Scan> {
   }).catch(error => {scans.delete(id); throw error})
   scans.set(id, pending)
   return pending
+}
+
+let hairstyleData: Promise<ArrayBuffer> | undefined
+export function readHairBuffer() {
+  return hairstyleData ??= fetch(import.meta.env.BASE_URL+'cards/actors/gear-avatar.splatbin')
+    .then(response => {
+      if (!response.ok) throw new Error('Kampauksen Gaussian-malli puuttuu.')
+      return response.arrayBuffer()
+    }).catch(error => { hairstyleData=undefined; throw error })
 }
 
 function isOriginalHair(points: Float32Array, p: number) {
@@ -97,22 +107,24 @@ function dressSurface(points: Float32Array, p: number, joint: number, gear: stri
   }
 }
 
-export function fitPerusasu(base: Scan, head: Scan, face: Face, male: boolean, color: string | undefined, parts: Draft['parts'], packed: ArrayBuffer): GaussianModel {
+export function fitPerusasu(base: Scan, head: Scan, face: Face, male: boolean, color: string | undefined, parts: Draft['parts'], packed: ArrayBuffer, style?: Appearance['hair'], hairBuffer?: ArrayBuffer): GaussianModel {
   const extras=accessoryParts(parts,face)
   const garment=parts.clothing==='hoodie'||parts.clothing==='armor' ? parts.clothing : null
+  const hair = style && hairBuffer ? hairParts[`hair_${male?'m':'f'}_${style}`] : undefined
   const diff=head!==base
-  if (!diff && !male && (!color || color === 'natural') && !garment && !extras.length) return base
+  if (!diff && !male && (!color || color === 'natural') && !garment && !extras.length && !hair) return base
   let bodyCount=base.skin.length
   if(diff) {bodyCount=head.skin.length; for(const tag of base.tags) if(!tag) bodyCount++}
-  const capacity=bodyCount + extras.reduce((n,a)=>n+raidParts[a.id][1],0) + (garment?raidParts[garment][1]:0)
+  const capacity=bodyCount + (hair?.[1] ?? 0) + extras.reduce((n,a)=>n+raidParts[a.id][1],0) + (garment?raidParts[garment][1]:0)
   const points=new Float32Array(capacity*10), rotations=new Float32Array(capacity*4), skin=new Float32Array(capacity)
   const tint=hairColors.find(item=>item.id===color)?.tint
   const rgb=tint?[1,3,5].map(i=>parseInt(tint.slice(i,i+2),16)/255):null
+  const shapes = new Uint8Array(capacity)
   let used=0
   function scan(source: Scan, filterHead: boolean) {
     for(let i=0;i<source.skin.length;i++){
       const tag=source.tags[i]
-      if(filterHead && tag)continue
+      if((filterHead && tag) || (hair && tag===3))continue
       const j=used++, p=j*10
       points.set(source.points.subarray(i*10,i*10+10),p)
       rotations.set(source.rotations.subarray(i*4,i*4+4),j*4)
@@ -136,6 +148,29 @@ export function fitPerusasu(base: Scan, head: Scan, face: Face, male: boolean, c
   }
   scan(base,diff)
   if(diff)scan(head,false)
+  if (hair && hairBuffer) {
+    // All eight styles share the 1.100 m legacy scalp origin. Fit the cap to the
+    // selected scan in its neck frame, then let its head joint animate the entire hairstyle.
+    const [offset,length] = hair
+    const view=new DataView(hairBuffer,offset,length*16)
+    const centerY = face==='face-3' ? 1.593 : face==='face-2' ? 1.618 : 1.639
+    const centerZ = face==='face-3' ? -.074 : -.062
+    const scaleX = face==='face-2' || face==='face-3' ? 1.46 : 1.35
+    const natural=male?[.37,.24,.17]:[.30,.22,.28]
+    for(let i=0;i<length;i++){
+      const row=i*16, p=used*10
+      points[p]=.003+view.getInt16(row,true)/4096*scaleX
+      points[p+1]=centerY+(view.getInt16(row+2,true)/4096-1.10)*1.25
+      points[p+2]=centerZ+view.getInt16(row+4,true)/4096*1.41
+      const radius=view.getUint16(row+10,true)/16384*1.13
+      const shade=.27+view.getUint8(row+6)/255*.91
+      for(let k=0;k<3;k++){
+        points[p+3+k]=radius
+        points[p+6+k]=(rgb??natural)[k]*shade
+      }
+      points[p+9]=.97; skin[used]=playerHeadJoint; rotations[used*4+3]=1; used++
+    }
+  }
   const decode=(id:Part,anchor?:Anchor)=>{
     const [offset,length]=raidParts[id], d=new DataView(packed,offset,length*16)
     for(let i=0;i<length;i++){
@@ -159,11 +194,12 @@ export function fitPerusasu(base: Scan, head: Scan, face: Face, male: boolean, c
         points[p+3+k]=radius*(anchor?anchor.scale[k]:1.23)
         points[p+6+k]=d.getUint8(r+6+k)/255
       }
+      shapes[used]=(d.getUint8(r+12) & 2) ? 1 : 0
       points[p+9]=.97;rotations[q+3]=1;used++
     }
   }
   extras.forEach(a=>decode(a.id,a))
   if(garment)decode(garment)
-  return {points:points.subarray(0,used*10),rotations:rotations.subarray(0,used*4),skin:skin.subarray(0,used),jointCount:playerJointCount}
+  return {shapes:shapes.subarray(0,used),points:points.subarray(0,used*10),rotations:rotations.subarray(0,used*4),skin:skin.subarray(0,used),jointCount:playerJointCount}
 }
 

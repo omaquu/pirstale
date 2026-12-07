@@ -1181,7 +1181,7 @@ function Overlay() {
       ? { move: 'intro', at: round.startedAt - performance.timeOrigin } : undefined
     const kalmaCombat = {
       shieldHp: 0, shieldMaxHp: Math.ceil(round.bossMaxHp / 3), shieldAt: -Infinity,
-      skullsAt: -Infinity, skullTargetIndex: -1, skullHitAt: -Infinity,
+      skullsAt: -Infinity, skullTargetIndices: [] as number[], skullHitAt: -Infinity,
     }
     let seaTrial: IkiTrial | undefined = seaRound && round.phase === 'PLAY_CARD' && round.scheduled
       ? { move: 'intro', at: round.startedAt - performance.timeOrigin } : undefined
@@ -1290,7 +1290,8 @@ function Overlay() {
         encounterKalmaTrial = { move: ev.kalmaMove, at, targetIndex: index >= 0 ? index : undefined }
         if (ev.kalmaMove === 'skulls') {
           kalmaCombat.skullsAt = at
-          kalmaCombat.skullTargetIndex = index
+          kalmaCombat.skullTargetIndices = (ev.kalmaSkullTargets ?? (ev.targetId ? [ev.targetId] : []))
+            .map(id => round.slots.findIndex(slot => slot.id === id)).filter(i => i >= 0)
         } else if (ev.kalmaMove === 'shield') {
           kalmaCombat.shieldAt = at
           kalmaCombat.shieldHp = ev.kalmaShieldHp ?? 0
@@ -1305,7 +1306,8 @@ function Overlay() {
       } else if ((ev.kind === 'iki_hit' || ev.kind === 'kalma_hit' || ev.kind === 'kalma_skull_hit') && ev.targetId) {
         if (ev.kind === 'kalma_skull_hit') {
           kalmaCombat.skullHitAt = round.startedAt + ev.atMs - performance.timeOrigin
-          kalmaCombat.skullTargetIndex = round.slots.findIndex(entry => entry.id === ev.targetId)
+          kalmaCombat.skullTargetIndices = (ev.kalmaSkullTargets ?? [ev.targetId])
+            .map(id => round.slots.findIndex(slot => slot.id === id)).filter(i => i >= 0)
         }
         const slot = slotState.get(ev.targetId)
         if (slot) {

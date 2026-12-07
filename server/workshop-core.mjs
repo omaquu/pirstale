@@ -1,3 +1,5 @@
+import { castSkulls, remainingSkulls } from '../src/cards/kalmaOrbits.mjs'
+import { podiumStartsAt } from '../src/cards/raidResults.mjs'
 import { handleDuels } from './duels.mjs'
 import { addRainLoot, bossDamage, rainBonus, rollRaidWeather } from '../src/cards/raidWeather.mjs'
 import { raidBosses as bosses, defaultRaidBoss, raidBossId, isRaidBoss } from '../src/cards/raidBosses.mjs'
@@ -546,7 +548,7 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
 
   let bossHp = round.bossMaxHp
   let kalmaShieldHp = 0
-  let skullTarget = null
+  let skullTargets = []
 
   function damageBoss(raw, atMs) {
     const blocked = Math.min(kalmaShieldHp, raw)
@@ -560,16 +562,19 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
   }
 
   function orbitStrike(atMs) {
-    if (!skullTarget || bossHp <= 0) return
-    if (skullTarget.hp <= 0) skullTarget = sim.find(hero => hero.hp > 0)
-    if (!skullTarget) return
-    const damage = Math.min(skullTarget.hp, bossDamage(5, round.weather))
-    skullTarget.hp -= damage
-    addUlt(skullTarget, ultGainDamaged)
-    timeline.push({id: nextId(), atMs, kind: 'kalma_skull_hit', targetId: skullTarget.slot.id,
-      damage, slotHp: skullTarget.hp, ultAfter: skullTarget.ult, bossHp})
-    if (skullTarget.hp === 0) timeline.push({id: nextId(), atMs: atMs + 160,
-      kind: 'card_down', targetId: skullTarget.slot.id, slotHp: 0, bossHp})
+    if (!skullTargets.length || bossHp <= 0) return
+    const living = sim.filter(hero => hero.hp > 0)
+    skullTargets = remainingSkulls(skullTargets, living)
+    const targetIds = skullTargets.map(hero => hero.slot.id)
+    for (const target of skullTargets) {
+      const damage = Math.min(target.hp, bossDamage(5, round.weather))
+      target.hp -= damage
+      addUlt(target, ultGainDamaged)
+      timeline.push({id: nextId(), atMs, kind: 'kalma_skull_hit', targetId: target.slot.id,
+        kalmaSkullTargets: targetIds, damage, slotHp: target.hp, ultAfter: target.ult, bossHp})
+      if (target.hp === 0) timeline.push({id: nextId(), atMs: atMs + 160,
+        kind: 'card_down', targetId: target.slot.id, slotHp: 0, bossHp})
+    }
   }
 
   const roll = rollD6()
@@ -611,10 +616,11 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
           : bossTurnCount % 2 === 0 ? 'vortex' : 'scratch'
         const target = move === 'skulls' || move === 'scratch' ? pickTankOr(living, fallbackTarget).target : null
         if (move === 'shield') kalmaShieldHp = Math.ceil(round.bossMaxHp / 3)
+        if (move === 'skulls') skullTargets = castSkulls(living, target)
         const labels = { skulls: 'Kiertävät pääkallot', shield: 'Kilpiluusto', vortex: 'Luupyörremyrsky', scratch: 'Luurangon raapaisu' }
         timeline.push({id: nextId(), atMs: cursor, kind: 'kalma_move', kalmaMove: move, targetId: target?.slot.id,
+          ...(move === 'skulls' ? { kalmaSkullTargets: skullTargets.map(hero => hero.slot.id) } : {}),
           kalmaShieldHp, bossHp, ticker: `Kalma: ${labels[move]}`})
-        if (move === 'skulls') skullTarget = target
         if (move === 'vortex' || move === 'scratch') {
           const impact = cursor + (move === 'scratch' ? 1290 : 1600)
           for (const hero of target ? [target] : living) {
@@ -1461,9 +1467,15 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
 export function createWorkshopEngine({
   storage,
   playWindowMs = 600000,
-  rewardWindowMs = 34000,
+  rewardWindowMs = 120000,
   onBroadcast = null,
 }) {
+  function rewardPhase(previous, now) {
+    const round = { ...previous, phase: 'REWARD', startedAt: now }
+    const reportAt = podiumStartsAt(round)
+    return { ...round, phaseEndsAt: (Number.isFinite(reportAt) ? reportAt : now) + rewardWindowMs }
+  }
+
   async function loadTable(now) {
     const saved = await storage.getTable()
     if (saved && saved.version === 6 && saved.round) {
@@ -1618,12 +1630,7 @@ export function createWorkshopEngine({
         ...nextState,
         pendingOutcomes: {},
         repairShopProfiles: stillRepairing,
-        round: {
-          ...round,
-          phase: 'REWARD',
-          startedAt: now,
-          phaseEndsAt: now + rewardWindowMs,
-        },
+        round: rewardPhase(round, now),
       },
       true,
     )
@@ -1756,23 +1763,20 @@ export function createWorkshopEngine({
               ...state,
               bossId: boss.id,
               pendingOutcomes: {},
-              round: {
+              round: rewardPhase({
                 id: nextId(),
-                phase: 'REWARD',
                 bossId: boss.id,
                 bossName: boss.name,
                 bossResistances: boss.resistances,
                 bossWeaknesses: boss.weaknesses,
                 bossMaxHp: bossHpFor(boss.id, slots.length),
                 bossHp: 0,
-                startedAt: now,
-                phaseEndsAt: now + Math.max(12000, rewardWindowMs),
                 winner: 'party',
                 slots,
                 timeline: [],
                 chestDrops,
                 combatReport,
-              },
+              }, now),
             },
             true,
           )

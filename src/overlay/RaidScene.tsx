@@ -1,3 +1,5 @@
+import { ArenaArtLayer } from './ArenaArtLayer'
+import { SeaFloatGroup, SeaFloatMotion } from './ikiTurso/SeaFloatMotion'
 import { AdaptiveRaidResolution } from './AdaptiveRaidResolution'
 import { Html, OrthographicCamera } from '@react-three/drei'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
@@ -382,6 +384,7 @@ export function RaidScene({
       }}
       fallback={<p className="scene-error">3D-näkymä tarvitsee WebGL 2:n.</p>}
     >
+      <SeaFloatMotion active={sea} reducedMotion={reducedMotion} trial={deathAt === undefined ? ikiTrial : undefined}>
       <AdaptiveRaidResolution />
       <StageCamera
         shakeAt={cameraShakeAt}
@@ -439,10 +442,10 @@ export function RaidScene({
       />
       <directionalLight position={[4, 2, 1]} intensity={0.95} color="#ff9d9a" />
       {arenaPreview ?? (kalma
-        ? <KalmaArena slots={actorSlots} trial={kalmaTrial} kalmaCombat={kalmaCombat} defeated={deathAt !== undefined} reducedMotion={reducedMotion} />
+        ? <KalmaArena slots={actorSlots} trial={kalmaTrial} kalmaCombat={kalmaCombat} defeatedAt={deathAt} hitAt={bossHitAt} reducedMotion={reducedMotion} />
         : <RitualTable bossId={bossId} slotCount={count} reducedMotion={reducedMotion} sea={sea} rain={rain} ikiTrial={deathAt === undefined ? ikiTrial : undefined} defeatedAt={deathAt} />)}
       {rain && !sea && !reducedMotion && <RainField />}
-      <ActorShadowProxies actors={actorSlots} bossId={bossId} chestVisible={chestVisible} showBoss={!authoredArena} />
+      <ActorShadowProxies actors={actorSlots} sea={sea} bossId={bossId} chestVisible={chestVisible} showBoss={!authoredArena} />
       {(kalma || arenaPreview) && deathAt !== undefined && <IkiTreasure startedAt={deathAt} position={[0, -.37, -2.30]} />}
       {sea && <IkiTursoActor defeatedAt={deathAt} trial={ikiTrial} reducedMotion={reducedMotion} />}
       <BossFloorGauge
@@ -494,8 +497,13 @@ export function RaidScene({
         )}
       </Suspense>
       <Suspense fallback={null}>
-        {actorSlots.filter(slot => usesPlayerGaussian(slot) && !slot.fallen).map(slot =>
-          <PlayerGaussian key={slot.id} slot={slot} reducedMotion={reducedMotion} />)}
+        <ArenaArtLayer kind="actors" renderOrder={4}>
+          {actorSlots.map((slot, index) => usesPlayerGaussian(slot) && !slot.fallen && (
+            <SeaFloatGroup key={slot.id} active={sea} index={12 + slotIndexFor(index, count)}>
+              <PlayerGaussian slot={slot} reducedMotion={reducedMotion} />
+            </SeaFloatGroup>
+          ))}
+        </ArenaArtLayer>
       </Suspense>
 
       {slots.map((slot, index) => {
@@ -503,8 +511,8 @@ export function RaidScene({
         const atf = sea ? seaActorTransform(slotIndexFor(index, count)) : actorTransform(index, count)
         const isTank = slot.card.stats.role === 'Tankki'
         return (
+          <SeaFloatGroup key={`name-${slot.id}`} active={sea} index={12 + slotIndexFor(index,count)}>
           <Html
-            key={`name-${slot.id}`}
             center
             position={[atf.position[0], atf.position[1] + 0.015, atf.position[2] + 0.34]}
             zIndexRange={[7, 3]}
@@ -531,6 +539,7 @@ export function RaidScene({
               {slot.card.player || 'Katsoja'}
             </div>
           </Html>
+          </SeaFloatGroup>
         )
       })}
 
@@ -585,8 +594,8 @@ export function RaidScene({
         {slots.map((slot, index) => {
           const tf = cardTransform(index, count)
           return (
+            <SeaFloatGroup key={slot.id} active={sea} index={slotIndexFor(index,count)}>
             <HologramCard
-              key={slot.id}
               card={slot.card}
               weapon={slot.draft.weapon}
               wear={slot.wear}
@@ -619,6 +628,7 @@ export function RaidScene({
               keepVisible={slot.keepVisible}
               reducedMotion={reducedMotion}
             />
+            </SeaFloatGroup>
           )
         })}
       </Suspense>
@@ -628,6 +638,7 @@ export function RaidScene({
       <EffectComposer depthBuffer multisampling={0} frameBufferType={HalfFloatType}>
         <OverlayBloom />
       </EffectComposer>
+      </SeaFloatMotion>
     </Canvas>
   )
 }

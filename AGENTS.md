@@ -9,6 +9,7 @@ This document provides complete context, architecture, rules, and build/test com
 Start with the [game and design wiki](docs/game-wiki/README.md). Check the relevant source and the actual scene before changing a shared file.
 
 - **New arena or boss.** Use the approved scene or generated multi-view reference to build Gaussian geometry in world space. Keep the 12 seat anchors, card rendering, shadows and OBS framing. Put unapproved bosses in a separate preview. Read the released list from `src/cards/raidBosses.mjs` in the server and selectors.
+- **Gaussian shape.** Assign the material-aware round or angular footprint while generating each surface, preserve its tag through decimation and sorting, and check Auto, Round and Square on a real raid camera. See [the arena guide](docs/areenat-ja-bossit.md).
 - **Movement and weapons.** Tie contact, projectiles, water deformation and damage to the same event time. Validate front and side poses, clipped hands, weapon grip and double hits. Check every weapon category on the actual Gaussian player.
 - **Faces and equipment.** Fit to the selected base in its local rest coordinates. Check forehead hair and skin separately. Rotate the model while attacking in both the workshop and the raid.
 - **Raid rules.** Resolve randomness and rewards on the server. Persist weather, queue order and outcomes. Exercise reconnection, old saves, simultaneous joins and retries with the same profile.

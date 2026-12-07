@@ -1,5 +1,5 @@
-import { createPortal, useFrame } from '@react-three/fiber'
-import { useEffect, useMemo, useRef, type ReactNode } from 'react'
+import { createPortal, useFrame, useThree } from '@react-three/fiber'
+import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode } from 'react'
 import {
   Color, DepthTexture, GLSL3, Group, HalfFloatType, LinearFilter, NearestFilter, Scene,
   ShaderMaterial, UnsignedIntType, Vector2, Vector3, WebGLRenderTarget, type Object3D,
@@ -17,47 +17,71 @@ void main(){
 const fragmentShader = /* glsl */ `
 precision highp float;
 uniform sampler2D tColor, tDepth;
+uniform bool uSolidSurface;
 uniform vec2 uArtRes, uRenderRes, uAnchor;
-uniform float uPixel, uDither, uPalette, uBrightness, uSaturation, uOutline, uCrease, uSupersample;
+uniform float uDepthRange, uPixel, uDither, uPalette, uBrightness, uSaturation, uOutline, uCrease, uSupersample;
 in vec2 vUv;
 out vec4 fragColor;
 ${artPaletteGLSL}
 
-vec4 sampleColor(vec2 uv) {
-  if (uSupersample < 1.5) return texture(tColor, uv);
-  vec2 h = .5 / uRenderRes;
-  return .25 * (texture(tColor, uv+h) + texture(tColor, uv-h)
-    + texture(tColor, uv+vec2(h.x,-h.y)) + texture(tColor, uv+vec2(-h.x,h.y)));
+// The colour sample at the cell centre is the exact box average of its 2x2 subpixels.
+float surfaceDepth(vec2 uv) {
+  if (uSupersample < 1.5) return texture(tDepth,uv).r;
+  vec2 h = .5/uRenderRes;
+  return min(min(texture(tDepth,uv-h).r,texture(tDepth,uv+h).r),
+             min(texture(tDepth,uv+vec2(h.x,-h.y)).r,texture(tDepth,uv+vec2(-h.x,h.y)).r));
 }
-
+vec4 sampleColor(vec2 uv) {
+  if (uPixel > .5 || uSupersample < 1.5) return texture(tColor,uv);
+  vec2 h = .5/uRenderRes;
+  return .25*(texture(tColor,uv-h)+texture(tColor,uv+h)
+    +texture(tColor,uv+vec2(h.x,-h.y))+texture(tColor,uv+vec2(-h.x,h.y)));
+}
+float crease(vec2 uv,vec2 stepUV,float centerDepth,vec3 centerColor) {
+  vec4 a=texture(tColor,uv+stepUV),b=texture(tColor,uv-stepUV);
+  if(min(a.a,b.a)<.5) return 0.;
+  float za=surfaceDepth(uv+stepUV),zb=surfaceDepth(uv-stepUV);
+  // A planar slope cancels. Curved folds, overlapping ribs and raised masonry stay visible.
+  float ridge=max(0.,za+zb-2.*centerDepth)*uDepthRange;
+  float mid=dot(centerColor,vec3(.2126,.7152,.0722));
+  float neighbors=dot(.5*(a.rgb/a.a+b.rgb/b.a),vec3(.2126,.7152,.0722));
+  float seam=smoothstep(.018,.10,neighbors-mid);
+  return max(smoothstep(.016,.095,ridge),.64*seam);
+}
 void main(){
   vec2 cell=floor(vUv*uArtRes);
   vec2 uv=uPixel>.5 ? (cell+.5)/uArtRes : vUv;
   vec4 pigment=sampleColor(uv);
   if(pigment.a<.025) discard;
-  float depth=texture(tDepth,uv).r;
+  float depth=surfaceDepth(uv);
   vec3 linearColor=pigment.rgb/max(pigment.a,.001);
   vec3 c=pow(max(linearColor*uBrightness,vec3(0.)),vec3(1./2.2));
   c=mix(vec3(dot(c,vec3(.2126,.7152,.0722))),c,uSaturation);
   float dAmp=uPalette<.5 ? .045 : uPalette<1.5 ? .04 : .14;
   c=applyArtPalette(clamp(c+(bayer(cell-uAnchor)-.5)*dAmp*uDither,0.,1.),uPalette);
   if(uOutline>0. || uCrease>0.) {
-    vec2 dirs[4]=vec2[4](vec2(1.,0.),vec2(-1.,0.),vec2(0.,1.),vec2(0.,-1.));
-    float edge=0.,fold=0.;
-    for(int k=0;k<4;k++){
-      vec2 n=uv+dirs[k]/uArtRes;
-      float coverage=texture(tColor,n).a;
-      edge=max(edge,pigment.a*smoothstep(.15,.80,pigment.a-coverage));
-      if(coverage>.42) fold=max(fold,smoothstep(.0018,.005,texture(tDepth,n).r-depth));
-    }
+    vec2 dx=vec2(1./uArtRes.x,0.),dy=vec2(0.,1./uArtRes.y);
+    float cover=min(min(texture(tColor,uv+dx).a,texture(tColor,uv-dx).a),
+                    min(texture(tColor,uv+dy).a,texture(tColor,uv-dy).a));
+    float edge=pigment.a*smoothstep(.15,.80,pigment.a-cover);
+    float fold=0.;
+    if (uCrease>0.) fold=max(crease(uv,dx,depth,linearColor),crease(uv,dy,depth,linearColor));
     c*=1.-.94*max(edge*uOutline,fold*uCrease);
   }
-  fragColor=vec4(pow(max(c,vec3(0.)),vec3(2.2)),pigment.a);
+  float coverage=uSolidSurface ? mix(pigment.a,1.,smoothstep(.48,.82,pigment.a)) : pigment.a;
+  fragColor=vec4(pow(max(c,vec3(0.)),vec3(2.2)),coverage);
   gl_FragDepth=depth;
 }
 `
 
-export type ArenaLayer = 'boss' | 'table'
+export type ArenaLayer = 'boss' | 'table' | 'actors'
+const ArtContents = createContext<Scene | null>(null)
+export const useArtContents = () => useContext(ArtContents) !== null
+export function useArtHostScene() {
+  const parent = useContext(ArtContents)
+  const scene = useThree(state => state.scene)
+  return parent ?? scene
+}
 
 export function isVisibleInScene(object: Object3D | null) {
   for (let node = object; node; node = node.parent) {
@@ -67,11 +91,13 @@ export function isVisibleInScene(object: Object3D | null) {
 }
 
 /** Resolve colors after Gaussian blending so palette colors and ink lines belong to the visible surface. */
-export function ArenaArtLayer({ children, kind, renderOrder }: {
+export function ArenaArtLayer({ children, kind, renderOrder, solidSurface = kind === 'actors' }: {
   children: ReactNode
   kind: ArenaLayer
   renderOrder: number
+  solidSurface?: boolean
 }) {
+  const hostScene = useArtHostScene()
   const anchor = useRef<Group>(null)
   const contents = useRef<Group>(null)
   const scene = useMemo(() => new Scene(), [])
@@ -87,7 +113,7 @@ export function ArenaArtLayer({ children, kind, renderOrder }: {
       vertexShader, fragmentShader, glslVersion: GLSL3, transparent: true, depthTest: true, depthWrite: true,
       uniforms: {
         tColor: { value: target.texture }, tDepth: { value: target.depthTexture },
-        uArtRes: { value: new Vector2() }, uRenderRes: { value: new Vector2() }, uAnchor: { value: new Vector2() },
+        uSolidSurface: { value: false }, uDepthRange: { value: 1 }, uArtRes: { value: new Vector2() }, uRenderRes: { value: new Vector2() }, uAnchor: { value: new Vector2() },
         uPixel: { value: 1 }, uSupersample: { value: 1 }, uPalette: { value: 0 }, uDither: { value: 0 },
         uBrightness: { value: 1 }, uSaturation: { value: 1 }, uOutline: { value: 0 }, uCrease: { value: 0 },
       },
@@ -108,25 +134,32 @@ export function ArenaArtLayer({ children, kind, renderOrder }: {
     const cfg = getDevRenderSettings()
     const table = kind === 'table'
     const pixelSize = table ? cfg.tablePixelate ? cfg.tablePixelSize : 1 : cfg.pixelSize
-    const cols = Math.max(1, Math.round(size.width / pixelSize))
-    const rows = Math.max(1, Math.round(size.height / pixelSize))
-    const supersample = cfg.supersample2x && pixelSize >= 2 ? 2 : 1
+    const supersample = cfg.supersample2x ? 2 : 1
+    const ratio = gl.getPixelRatio()
+    // Native table detail follows the actual drawing buffer, including adaptive resolution.
+    const native = table && !cfg.tablePixelate ? ratio : Math.min(1,ratio)
+    const limit = gl.capabilities.maxTextureSize / supersample
+    const scale = Math.min(native / pixelSize,limit/Math.max(1,size.width,size.height))
+    const cols = Math.max(1,Math.round(size.width*scale))
+    const rows = Math.max(1,Math.round(size.height*scale))
     const w = cols * supersample, h = rows * supersample
     const { target, material } = buffer
     if (target.width !== w || target.height !== h) target.setSize(w, h)
     const uniforms = material.uniforms
+    uniforms.uSolidSurface.value = solidSurface
+    uniforms.uDepthRange.value = camera.far - camera.near
     uniforms.uArtRes.value.set(cols, rows)
     uniforms.uRenderRes.value.set(w, h)
     projected.setFromMatrixPosition(anchor.current.matrixWorld).project(camera)
     uniforms.uAnchor.value.set(Math.floor((projected.x * .5 + .5) * cols), Math.floor((projected.y * .5 + .5) * rows))
-    uniforms.uPixel.value = table ? Number(cfg.tablePixelate) : Number(cfg.hardPixel)
+    uniforms.uPixel.value = Number(cfg.hardPixel && (!table || cfg.tablePixelate))
     uniforms.uSupersample.value = supersample
     uniforms.uPalette.value = cfg.paletteEnabled ? PALETTE_INDEX[cfg.palette] : 0
     uniforms.uDither.value = table ? cfg.tableDither ? cfg.tableDitherStrength : 0 : cfg.dither
     uniforms.uBrightness.value = cfg.brightness
     uniforms.uSaturation.value = cfg.saturation
     uniforms.uOutline.value = cfg.outline ? cfg.outlineStrength : 0
-    uniforms.uCrease.value = cfg.outline ? cfg.creaseStrength : 0
+    uniforms.uCrease.value = table ? cfg.tableCreaseStrength : cfg.outline ? cfg.creaseStrength : 0
 
     const previousTarget = gl.getRenderTarget()
     const previousShadow = gl.shadowMap.enabled
@@ -148,7 +181,7 @@ export function ArenaArtLayer({ children, kind, renderOrder }: {
   })
 
   return <group ref={anchor}>
-    {createPortal(<group ref={contents} matrixAutoUpdate={false}>{children}</group>, scene)}
+    {createPortal(<ArtContents.Provider value={hostScene}><group ref={contents} matrixAutoUpdate={false}>{children}</group></ArtContents.Provider>, scene)}
     <mesh material={buffer.material} renderOrder={renderOrder} frustumCulled={false}>
       <planeGeometry args={[2, 2]} />
     </mesh>

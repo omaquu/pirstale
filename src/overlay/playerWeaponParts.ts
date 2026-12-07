@@ -21,6 +21,8 @@ export function attachPlayerWeapon(body: GaussianModel, style: string | null, da
   else for (let i=0;i<body.skin.length;i++) rotations[i*4+3]=1
   const normals = body.normals ? new Float32Array(total * 3) : undefined
   if (body.normals) normals!.set(body.normals)
+  const shapes = new Uint8Array(total)
+  if (body.shapes) shapes.set(body.shapes)
   let index = body.skin.length
   for (const id of parts) {
     const [offset,count] = raidParts[id]
@@ -35,6 +37,7 @@ export function attachPlayerWeapon(body: GaussianModel, style: string | null, da
         points[p+6+axis]=view.getUint8(row+6+axis)/255
         if(normals) normals[index*3+axis]=view.getUint8(row+13+axis)/127.5-1
       }
+      shapes[index] = (view.getUint8(row+12) & 2) ? 1 : 0
       points[p+9]=.97
       rotations[index*4+3]=1
       let joint = id==='shield' || id==='bow' ? offhandJoint : weaponJoint
@@ -48,5 +51,5 @@ export function attachPlayerWeapon(body: GaussianModel, style: string | null, da
       skin[index]=joint
     }
   }
-  return {points,skin,rotations,normals,jointCount:battleJointCount}
+  return {points,skin,rotations,normals,shapes,jointCount:battleJointCount}
 }

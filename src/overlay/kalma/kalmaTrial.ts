@@ -1,3 +1,5 @@
+import { castSkulls } from '../../cards/kalmaOrbits.mjs'
+import { castingPalmAt } from './kalma.js'
 import { actorTransform } from '../formation'
 import { KALMA_SHIELD_MS, KalmaShield } from './effects/shield'
 import { KALMA_SKULLS_MS, KalmaSkulls } from './effects/skulls'
@@ -19,12 +21,17 @@ export type KalmaCombat = {
   shieldMaxHp: number
   shieldAt: number
   skullsAt: number
-  skullTargetIndex: number
+  skullTargetIndices: number[]
   skullHitAt: number
 }
-export type KalmaSlot = { position: readonly [number, number, number] }
+export type KalmaSlot = { fallen?: boolean; position: readonly [number, number, number] }
 export const KALMA_ORIGIN = [0, .03, -2.30] as const
 export const KALMA_SCALE = .62
+
+export function skullCastOrigin(time: number): [number, number, number] {
+  const [x,y,z] = castingPalmAt(time)
+  return [x*KALMA_SCALE+KALMA_ORIGIN[0], y*KALMA_SCALE+KALMA_ORIGIN[1], z*KALMA_SCALE+KALMA_ORIGIN[2]]
+}
 
 export const moveDuration: Record<KalmaMove, number> = {
   intro: 4200,
@@ -36,13 +43,12 @@ export const moveDuration: Record<KalmaMove, number> = {
 
 export function makeKalmaEffect(move: KalmaMove, slots: readonly KalmaSlot[], targetIndex?: number) {
   const centerIndex = targetIndex ?? Math.floor(slots.length / 2)
-  const [x, y, z] = slots[centerIndex]?.position ?? actorTransform(0, 1).position
+  const [x, , z] = slots[centerIndex]?.position ?? actorTransform(0, 1).position
   if (move === 'intro') return undefined
   if (move === 'skulls') {
     const livePositions = slots.map(({ position: [px, py, pz] }) => [px, py + .60, pz] as const)
-    const nearby = livePositions.filter((_, index) => index !== centerIndex)
-      .sort((a, b) => Math.hypot(a[0] - x, a[2] - z) - Math.hypot(b[0] - x, b[2] - z))
-    return new KalmaSkulls([[x, y + .60, z], ...nearby.slice(0, 2)], [-.88, 2.45, -1.90])
+    const indices = slots.flatMap((slot, index) => slot.fallen ? [] : [index])
+    return new KalmaSkulls(castSkulls(indices, centerIndex).map(i => livePositions[i]), skullCastOrigin)
   }
   if (move === 'vortex') {
     const effect = new KalmaVortex()

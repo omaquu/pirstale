@@ -15,14 +15,16 @@ const ageOf = (start?: number) => start !== undefined && Number.isFinite(start)
 export function selectCloud(mode: number): GaussianModel {
   const rig = getIkiRig()
   const points: number[] = [], bones: number[] = [], normals: number[] = []
+  const shapes: number[]=[]
   for (let i = 0; i < rig.skin.length; i++) {
     if (rig.modes[i] !== mode) continue
     points.push(...rig.points.subarray(i * 10, i * 10 + 10))
     bones.push(rig.skin[i])
+    shapes.push(rig.shapes[i])
     normals.push(...rig.normals.subarray(i * 3, i * 3 + 3))
   }
   return { points: Float32Array.from(points), skin: Float32Array.from(bones),
-    normals: Float32Array.from(normals), jointCount: mode === 10 ? 1 : rig.jointCount }
+    shapes: Uint8Array.from(shapes), normals: Float32Array.from(normals), jointCount: mode === 10 ? 1 : rig.jointCount }
 }
 
 function makeLayer(layer: ModeLayer) {
@@ -55,6 +57,9 @@ attribute vec4 pigment;
 uniform vec4 viewport;
 uniform float time;
 uniform vec2 beacon;
+#ifdef LANTERN
+uniform vec4 blockers[36];
+#endif
 uniform float film;
 uniform vec4 impact;
 varying vec2 offset;
@@ -79,7 +84,20 @@ void main() {
   } else if(mode==3.) {
     // Rotate only about world up, at the lantern. Keep both sides of the beam airborne.
     p.xz=mat2(beacon.x,beacon.y,-beacon.y,beacon.x)*p.xz;
-    tint.a*=2.9*(1.-smoothstep(1.87,2.08,film));
+    tint.a*=1.-smoothstep(1.87,2.08,film);
+#ifdef LANTERN
+    // Stop rays that pass through the serpent on their way out of the lantern.
+    vec3 lamp=vec3(0.,5.63,0.),ray=p-lamp;
+    float dist=length(ray), transmission=1.;
+    ray/=max(.001,dist);
+    for(int i=0;i<36;i++) {
+      vec3 oc=blockers[i].xyz-lamp;
+      float along=clamp(dot(oc,ray),0.,dist);
+      float radius=blockers[i].w;
+      transmission=min(transmission,smoothstep(radius*.77,radius*1.14,length(oc-along*ray)));
+    }
+    tint.a*=transmission;
+#endif
   } else if(mode==8.) {
     float age=film-impact.z-p.y;
     if(age<0. || age>1.23) return;
@@ -108,6 +126,13 @@ void main() {
     projectionMatrix[0][0]*viewport.z*.5;
   vec3 dy=vec3(modelViewMatrix[0].y,modelViewMatrix[1].y,modelViewMatrix[2].y)*sigma*
     projectionMatrix[1][1]*viewport.w*.5;
+  if(mode==3.) {
+    vec2 factors=vec2(projectionMatrix[0][0]*viewport.z,projectionMatrix[1][1]*viewport.w)*.5;
+    vec3 radial=modelViewMatrix[0].xyz*beacon.x+modelViewMatrix[2].xyz*beacon.y;
+    vec3 lateral=-modelViewMatrix[0].xyz*beacon.y+modelViewMatrix[2].xyz*beacon.x;
+    dx=vec3(radial.x,modelViewMatrix[1].x,lateral.x)*sigma*factors.x;
+    dy=vec3(radial.y,modelViewMatrix[1].y,lateral.y)*sigma*factors.y;
+  }
   float xx=dot(dx,dx), yy=dot(dy,dy), xy=dot(dx,dy);
   float mean=.5*(xx+yy), diff=.5*(xx-yy), span=length(vec2(diff,xy));
   float angle=.5*atan(xy,diff+1e-8);
@@ -128,13 +153,14 @@ void main() {
 }
 `
 
-export function IkiReferenceEffects({ layer, startedAt, reducedMotion = false }: {
-  layer: ModeLayer; startedAt?: number; reducedMotion?: boolean
+export function IkiReferenceEffects({ layer, startedAt, reducedMotion = false, blockers }: {
+  layer: ModeLayer; startedAt?: number; reducedMotion?: boolean; blockers?: Vector4[]
 }) {
   const geometry = useMemo(() => makeLayer(layer), [layer])
+  const defines=useMemo(() => blockers ? { LANTERN: 1 } : {}, [blockers])
   const uniforms = useMemo(() => ({
-    viewport: { value: new Vector4() }, beacon: { value: new Vector2(1, 0) }, time: { value: 0 }, film: { value: -1 }, impact: { value: new Vector4() },
-  }), [])
+    blockers: { value: blockers }, viewport: { value: new Vector4() }, beacon: { value: new Vector2(1, 0) }, time: { value: 0 }, film: { value: -1 }, impact: { value: new Vector4() },
+  }), [blockers])
   useEffect(() => () => geometry.dispose(), [geometry])
   useFrame(({ clock }) => {
     uniforms.time.value = reducedMotion ? 0 : clock.elapsedTime
@@ -147,9 +173,9 @@ export function IkiReferenceEffects({ layer, startedAt, reducedMotion = false }:
     uniforms.impact.value.set(impact.x, impact.z, impact.time, impact.strength)
   })
   return <mesh geometry={geometry} name={`Iki-Turso ${layer}`} frustumCulled={false}
-    renderOrder={layer === 'weather' ? 3 : 5}
+    renderOrder={layer === 'weather' ? 6 : 5}
     onBeforeRender={gl => gl.getCurrentViewport(uniforms.viewport.value)}>
-    <shaderMaterial vertexShader={vertex} fragmentShader={fragment} uniforms={uniforms}
+    <shaderMaterial defines={defines} vertexShader={vertex} fragmentShader={fragment} uniforms={uniforms}
       transparent depthWrite={false} />
   </mesh>
 }

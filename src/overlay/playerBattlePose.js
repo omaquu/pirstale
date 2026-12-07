@@ -17,11 +17,17 @@ const up = new Vector3(0,1,0), front = new Vector3(0,0,1)
 
 // Time, palm position (right side convention), and hand pitch/yaw/roll in degrees.
 // The final pose is interpolated back to the scan's bind pose.
-const claw = [
-  [.27,.38,1.34,.12,-34,18,18], [.40,.40,1.38,.13,-44,23,23],
-  [.58,.07,1.28,.37,-73,-12,-12], [.67,.015,1.24,.34,-60,-20,-24],
-  [.78,.24,1.10,.20,-25,0,-10],
+// Seconds, upper-arm forward swing, shoulder abduction, shoulder yaw, elbow flexion, palm roll.
+// Rotations are relative to the parent segment in the scan's bind pose.
+const clawAngles = [
+  [0,0,0,0,0,0],
+  [.24,15,23,12,43,9],
+  [.38,21,29,17,50,12],
+  [.58,57,10,-17,18,-6],
+  [.69,49,6,-23,14,-9],
+  [.88,0,0,0,0,0],
 ]
+
 const blade = [
   [.31,.34,1.49,.045,-35,27,-25], [.43,.33,1.52,.08,-46,24,-33],
   [.58,.10,1.29,.34,66,-10,28], [.73,.02,1.18,.32,84,-20,32],
@@ -92,6 +98,33 @@ export function createPlayerBattlePose() {
     matrix.makeRotationFromQuaternion(rotation)
     matrix.setPosition(start.copy(rest).applyQuaternion(rotation).multiplyScalar(-1).add(posed))
   }
+  function poseClaw(side, lead, time, turnAmount) {
+    const sign = side ? -1 : 1, arm = 4+4*side
+    let i = 1
+    while (i<clawAngles.length-1 && time>clawAngles[i][0]) i++
+    const a=clawAngles[i-1], b=clawAngles[i]
+    const fraction = ramp(time,a[0],b[0])
+    const channel = index => a[index]+(b[index]-a[index])*fraction
+    const shoulderX = lead ? channel(1) : 14*turnAmount
+    const shoulderZ = lead ? channel(2) : 5*turnAmount
+    const shoulderY = lead ? channel(3) : 3*turnAmount
+    const elbowX = lead ? channel(4) : 27*turnAmount
+    const roll = lead ? channel(5) : 2*turnAmount
+    // Each child inherits the parent's rotation. Keep the elbow a single flexion
+    // hinge; rotating the palm in world space previously folded the wrist backwards.
+    function rotateChild(joint, parent, pivot, x, y, z) {
+      q.setFromEuler(e.set(x*rad,y*rad,z*rad,'YXZ'))
+      transformAt(joints[joint],q,pivot,pivot)
+      joints[joint].premultiply(parent)
+    }
+    joints[arm].copy(shoulderRoll)
+    rotateChild(arm+1,joints[arm],jointsPos[0][side],-shoulderX,sign*shoulderY,sign*shoulderZ)
+    rotateChild(arm+2,joints[arm+1],jointsPos[1][side],-elbowX,0,0)
+    rotateChild(arm+3,joints[arm+2],jointsPos[2][side],-4*turnAmount,0,sign*roll)
+    const grip = (side ? leftPalm : rightPalm).copy(jointsPos[3][side]).applyMatrix4(joints[arm+3])
+    q.setFromRotationMatrix(joints[arm+3]).multiply(gripRotation)
+    joints[side ? offhandJoint : weaponJoint].compose(grip,q,one)
+  }
   /** @param {Vector3 | null} aim Target in the player's local coordinates. */
   return (pose,weapon,followup,bash,age,sway=0,aim=null) => {
     const style = weapon || 'claw'
@@ -115,10 +148,14 @@ export function createPlayerBattlePose() {
     joints[playerHeadJoint].premultiply(shoulderRoll)
     for (let side=0;side<2;side++) {
       const isLead = style==='claw' ? side===Number(followup) : side===0
+      if (style==='claw') {
+        poseClaw(side,isLead,t,amount)
+        continue
+      }
       const isBow = style==='bow'
       const track = isBow ? (side ? bowHand : drawHand)
         : style==='shield' && bash ? (side ? shield : ready)
-        : !isLead ? ready : caster ? staff : style==='trident' ? thrust : style==='claw' ? claw : blade
+        : !isLead ? ready : caster ? staff : style==='trident' ? thrust : blade
       sampleHand(track,t,end,side,hand,e)
       handQ.setFromEuler(e)
       const weaponBind = isBow && side ? bowRest : gripRotation

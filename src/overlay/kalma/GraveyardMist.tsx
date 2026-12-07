@@ -33,7 +33,7 @@ void main() {
     p.x+=age*(2.35+mod(bank,3.)*.65);
     p.y=.05+(p.y-.05)*spread+.027+pow(age,1.25)*(.84+mod(bank,3.)*.27);
     p.z+=.35*age*curl;
-    tint.a*=smoothstep(0.,.18,age)*(1.-smoothstep(.38,1.,age));
+    tint.a*=.56*smoothstep(0.,.18,age)*(1.-smoothstep(.38,1.,age));
   } else {
     float index=bank-12.;
     turn=time*.045+index;

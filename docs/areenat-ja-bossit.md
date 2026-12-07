@@ -9,6 +9,20 @@
 5. Tarkista kehittäjäpaneelista kirkkaus, paletti, pikselikoko, dither, ulkoreunat ja sisäviivat. Testaa pöytä ja bossi myös pienellä dither-arvolla. Testaa päävaloa kahdesta suunnasta ja reunavaloa sivulta.
 6. Rajaa OBS-kamera koko pöydän ja bossin ympärille myös saapumisen ja kuoleman aikana. Tarkista vaakakuva ja kapea selainikkuna. Tallenna kuoleman aikaleima taistelun tilaan, jotta saman arkun animaatio jatkuu oikein palkintovaiheessa ja uudelleen avatussa overlayssa.
 
+## Valitse splatin muoto pinnan mukaan
+
+Tee muotovalinta malligeneraattorissa siinä vaiheessa, kun pinnan materiaali ja rakenne ovat tiedossa. `GaussianModel.shapes` sisältää yhden tavun kutakin splattia kohti samassa järjestyksessä kuin `skin`. Arvo 0 tarkoittaa pyöreää jalanjälkeä ja 1 kulmikasta. Vanha mallidata ilman muototaulukkoa piirtyy oletuksena pyöreänä. Kohdista pitkän splatin pääakseli pintaa tai karvan kasvusuuntaa pitkin.
+
+| Yksityiskohta | Millä muodolla se pysyy luettavana |
+| --- | --- |
+| Iho, turkki, sileä luu ja liikkuvan veden pehmeä harja | Pyöreä tai suuntansa mukaan venytetty splatti säilyttää kaarevan siluetin. |
+| Laudan katkaistu pää, hautakiven kaiverrus, sorkan lohkeama ja särmikäs kivipinta | Kulmikas splatti pitää katkon tai tasopinnan näkyvissä sivukulmasta. |
+| Hiekka, pöly, usva ja vesipisarat | Pehmeä splatti sulautuu naapureihinsa. Sijoita sora ja lohkareet erillisiksi kulmikkaiksi yksityiskohdiksi. |
+
+Yhdessä sarvessa voi käyttää pyöreää muotoa kaarevaan runkoon ja kulmikasta muotoa kuluneeseen kärkeen. Varmista, että mahdollinen harvennus, rajaus ja lajittelu säilyttävät muototiedon yhteyden oikeaan splattiin. Anna saman piirtoerän käsitellä kumpikin muoto.
+
+Testaa dev-paneelin automaattinen, pyöreäksi pakotettu ja neliöksi pakotettu tila pysäytetyllä kameralla. Automaattitilassa valitun puupinnan ja pehmeän pinnan tulee erottua samassa kuvassa. Vertaa myös hahmon sivusiluettia sekä 12 kortin luettavuutta raidin tavallisessa kuvakulmassa.
+
 ## Ajoita hyökkäys, osuma ja bossin saapuminen
 
 1. Valitse kohde hyökkäyksen alussa ja tallenna tunniste tapahtumaan. Suuntaa bossi kohteeseen ennakoinnin aikana. Sido lähde animoituun niveleen, kuten suuhun, ja laske loppupiste kohteen todellisesta paikasta.
@@ -21,3 +35,20 @@
 Avaa `/overlay/?preview=1` ja vaihda areenaa **Testipöydässä**. Iki-Turson suora osoite on `/overlay/?preview=1&boss=iki-turso` ja Kalman `/overlay/?preview=1&boss=kalma`. Testaa edestä ja molemmilta sivuilta. Iki-Tursolla aja myös 12 pelaajan testiraidi. Testiraidi käyttää samaa taistelumoottoria selaimen muistissa.
 
 Katso, että efektin lähtökohta pysyy animoidussa nivelessä, osumateksti syntyy vasta kontaktissa, varjoverkko seuraa liikettä ja arkku pysyy bossin poissa ollessa. Esittele jokainen uusi efekti omalla painikkeellaan tekijän tarkastettavaksi. Kytke hyväksytty efekti livehyökkäykseen vasta, kun myös kohdistus ja ajoitus on tarkistettu.
+
+## Kalman korttipöytä
+
+Kalman maasto käyttää alkuperäistä hautausmaageneraattoria. Kivitasot, hautakivien suorakaiteet ja kruunun metallireuna käyttävät nelikulmaisia splatteja. Kallo, luut, usva ja pyöreät kaaret käyttävät pyöreitä splatteja. Tarkista jokainen korttisyvennys lopullisen areenasovituksen jälkeen myös splatin 2,75 sigman säteellä. Maan ja kiveyksen paksuus kuuluu pinnan normaalin suuntaiselle paikalliselle akselille.
+
+Pääkalloloitsu lähettää yhden vihreän kallon enintään neljälle eri elossa olevalle pelaajalle. Kalma jakaa ne pöydän kaarelle. Seuraava taito aiheuttaa yhden osuman kullekin merkitylle pelaajalle. Kuolleen kohteen tilalle valitaan seuraava vielä merkitsemätön elossa oleva pelaaja. Tapahtumaloki sisältää kaikki aktiiviset kohdetunnukset, joten toisto ja uudelleenliittyminen käyttävät samoja kohteita. Kalman kilpi pysyy, kunnes sen HP on kulunut loppuun.
+
+Tarkista myös käsien huitaisu kallojen lähdössä, vartalon kaksinkertainen kierros luupyörremyrskyssä ja osumareaktio. Kuoleman hetkellä mallin omat kylkiluut, nikamat, raajaluut ja kruunattu kallo irtoavat: 222 kappaletta lentää kaarilla, kimpoaa kerran ja häviää ennen arkun ilmestymistä. Avaamalla saman voiton myöhemmin näkee kierroksen alkuperäisen arkun.
+
+
+## Gaussian-pinnan ja efektien piirto
+
+Kuvaa splatin keskipiste, kolme akselimittaa ja suunta mallin paikallisissa koordinaateissa. Valinnainen `GaussianModel.shapes` sisältää yhden tavun splattia kohti. Arvo 0 antaa pyöristetyn Gaussian-jalanjäljen ja 1 kulmikkaan, pehmeäreunaisen jalanjäljen. Käytä kulmikasta esimerkiksi hakatun kiven, puun ja metallin rakenteisiin. Säilytä muototieto materiaalin rajauksessa ja mallin osien yhdistämisessä. Dev-paneelin Auto käyttää mallin tietoa. Pakotettu pyöreä tai neliö toimii vertailuna.
+
+Piirrä Gaussian-pelaajat yhteen `ArenaArtLayer`-ryhmään (`kind="actors"`). Sama polku palvelee yhden hahmon korttipajaa ja kahtatoista raidihahmoa. Bossi saa oman värin ja syvyyden. Kokoa samanaikaiset kutsutut luurangot ja pääkallot samaan efektiryhmään. Sijoita DOM-tekstit ryhmän ulkopuolelle. Kun ase rekisteröi suukappaleen tai käden sijainnin, `useArtHostScene()` palauttaa alkuperäisen pelinäkymän myös sisäisestä piirrosta.
+
+2×2 Supersample ottaa neljä peittonäytettä taidepikseliä kohti. Hard Pixel lukitsee värin pikseliruudukkoon. Reunoilla käytetään lähintä peitettyä syvyyttä, jotta taustalla liikkuva valo ei vuoda hahmon läpi. Sisäviivat käyttävät pinnan taitosta ja paikallista värirajaa. Pöydän oma sisäviivasäädin vaikuttaa areenaan. Hahmojen säädin ohjaa pelaajia, bossia ja kutsuttuja olentoja. Testaa kummatkin kuvasta, jossa kamera, animaatio ja sade on pysäytetty. Vertaa samalla taidepikselikoolla supersamplausta sekä pehmeillä että kovilla pikseleillä.

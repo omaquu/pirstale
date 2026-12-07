@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { assembleCard, type CombatReportEntry, type RaidRound } from '../cards/card'
 import { contribution, creditedDamage, rankRaidCards } from '../cards/raidResults.mjs'
 import { MiniHeroCard } from '../viewer/HeroCard'
@@ -16,6 +16,8 @@ function lootSummary(entry: CombatReportEntry) {
 }
 
 export function CombatReportModal({ round, onClose }: { round: RaidRound; onClose?: () => void }) {
+  const [detailSlot, setDetailSlot] = useState<string>()
+  const dialog = useRef<HTMLDialogElement>(null)
   const entries = round.combatReport
   const report = useMemo(() => {
     const ranked: CombatReportEntry[] = rankRaidCards(entries ?? [], round.slots)
@@ -30,6 +32,8 @@ export function CombatReportModal({ round, onClose }: { round: RaidRound; onClos
     }
   }, [entries, round.slots])
 
+  const selected = report.podium.find(({ entry }) => entry.slotId === detailSlot)
+  useEffect(() => { if (selected && !dialog.current?.open) dialog.current?.showModal() }, [selected])
   if (!report.ranked.length) return null
   return (
     <section className="raid-results" aria-labelledby="raid-result-title">
@@ -40,7 +44,7 @@ export function CombatReportModal({ round, onClose }: { round: RaidRound; onClos
       <ol className="raid-podium" aria-label="Eniten vahinkoa tehneet kortit">
         {report.podium.map(({ entry, place, card }) => (
           <li key={entry.slotId} data-place={place}>
-            {card && <MiniHeroCard card={card} active={false} disabled />}
+            {card && <MiniHeroCard card={card} active={false} disabled={false} onSelect={() => setDetailSlot(entry.slotId)} />}
             <div className="raid-podium-step">
               <strong className="raid-place" aria-label={`Sija ${place}`}>{place}</strong>
               <div><b>{entry.name}</b><span>{format.format(creditedDamage(entry))} vahinkoa</span></div>
@@ -48,6 +52,11 @@ export function CombatReportModal({ round, onClose }: { round: RaidRound; onClos
           </li>
         ))}
       </ol>
+      {selected?.card && <dialog ref={dialog} className="raid-card-detail" aria-label={selected.card.name}
+        onClose={() => setDetailSlot(undefined)}>
+        <MiniHeroCard card={selected.card} active={false} disabled />
+        <button type="button" autoFocus onClick={() => dialog.current?.close()}>Sulje kortti</button>
+      </dialog>}
       <div className="raid-results-table">
         <table>
           <caption>Kaikkien osallistujien panos</caption>

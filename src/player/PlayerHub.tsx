@@ -19,22 +19,23 @@ import { rouletteChipCents, rouletteColor } from './roulette.mjs'
 import './player.css'
 import './rooms.css'
 
-type Tab = 'battle' | 'duels' | 'inventory' | 'market' | 'shop' | 'slots'
+type Tab = 'battle' | 'duels' | 'inventory' | 'market' | 'shop' | 'slots' | 'wiki'
 type EconomyResult = Action & Partial<SlotResult> & { cardName?: string }
 type PlayerState = PracticeTable & { marketListings?: Listing[]; economyResult?: EconomyResult; shopStock?: ShopStock; merchantCards?: MerchantCard[] }
 
 const tabs: Record<Tab, [string, string]> = {
   duels: ['Kaksintaistelut', '⚔'],
   battle: ['Taistelu', '⚔'], inventory: ['Varasto', '▤'], shop: ['Kauppa', '✦'],
-  market: ['Huutokauppa', '⚖'], slots: ['Casino', '❖'],
+  market: ['Huutokauppa', '⚖'], slots: ['Casino', '❖'], wiki: ['Peliwiki', '▤'],
 }
 const basePath = import.meta.env.BASE_URL
+const GameWiki = lazy(() => import('./GameWiki'))
 const HeroPreview = lazy(() => import('../viewer/HeroPreview3D'))
 const DuelRoom = lazy(() => import('./DuelRoom'))
 const Workshop = lazy(() => import('../viewer/Workshop'))
 
 function activeTab(): Tab {
-  const name = location.hash.slice(1)
+  const name = location.hash.slice(1).split('/')[0]
   return Object.hasOwn(tabs, name) ? name as Tab : 'battle'
 }
 
@@ -208,19 +209,21 @@ export default function PlayerHub() {
       <div className="lobby-backdrop" aria-hidden="true"><BattleBackdrop /></div>
       <header className="player-header">
         <div className="lobby-brand"><h1><img className="pirstale-logo" src={pirstaleLogo} alt="Pirstale" /></h1></div>
-        <div className="player-header-actions">
-          <span className="player-gold"><span aria-hidden="true">◈</span> {gold(balance)}</span>
-          <AccountMenu />
-        </div>
       </header>
-      <nav className="player-tabs" aria-label="Pelaajasivu">
+      <div className="player-menubar">
+        <nav className="player-tabs" aria-label="Pelaajasivu">
         {(Object.entries(tabs) as [Tab, [string, string]][]).map(([id, [label, icon]]) => (
           <button type="button" key={id} aria-pressed={tab === id} onClick={() => goTo(id)}>
             <span aria-hidden="true">{icon}</span>{label}
             {id === 'inventory' && unreadLoot.length > 0 && <span className="vault-notice" aria-label="Uutta saalista">!</span>}
           </button>
         ))}
-      </nav>
+        </nav>
+        <div className="player-menu-account">
+          <span className="player-gold"><span aria-hidden="true">◈</span> {state ? gold(balance) : '– kultaa'}</span>
+          <AccountMenu />
+        </div>
+      </div>
       {(message || !state) && <div className="player-feedback" role="status">{message || 'Haetaan pelaajaprofiilia.'}</div>}
       {retry && <button className="player-button lobby-retry" disabled={busy} onClick={() => void trade(retry)}>Tarkista tulos</button>}
 
@@ -242,6 +245,7 @@ export default function PlayerHub() {
         </div>
       </div>
       {tab !== 'battle' && <div className="lobby-room" key={tab}>
+        {tab === 'wiki' && <Suspense fallback={<p role="status">Avataan peliwikiä.</p>}><GameWiki /></Suspense>}
         {tab === 'duels' && <Suspense fallback={<p role="status">Avataan kaksintaistelupöytää.</p>}>
           <DuelRoom profile={save.profile} name={save.draft.player} heroes={state?.heroes} />
         </Suspense>}

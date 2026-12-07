@@ -240,7 +240,13 @@ function dragonPose(spine,bodyRadius,head,wings,jawHinge,jawAxis,lips,aim,raidLa
     let skull=looseSkull;
     if (lock) {
       // Orthonormalise the transitional bases so the skull cannot shrink during the blend.
-      const rigid=v=>align(v,rest.at(-1),routeHead);
+      // Attach the snout to the last full neck segment, using the authored muzzle axis.
+      // An infinitesimal tangent at the end of the eased arc whips around while the neck is turning.
+      const lastNeck=normalize(sub(routeHead.p,activePath(lead-1/32)));
+      const sourceSide=normalize(cross(aim,UP)), distalSide=normalize(cross(lastNeck,UP));
+      const sourceFrame={tangent:aim,across:sourceSide,up:cross(sourceSide,aim)};
+      const distalFrame={tangent:lastNeck,across:distalSide,up:cross(distalSide,lastNeck)};
+      const rigid=v=>align(v,sourceFrame,distalFrame);
       const x=normalize(lerp(looseSkull([1,0,0]),rigid([1,0,0]),lock));
       const z=normalize(cross(x,lerp(looseSkull(UP),rigid(UP),lock)));
       const y=cross(z,x);
@@ -310,9 +316,9 @@ export function buildScene(raidLane) {
     return seed/4294967296;
   };
   const jitter=()=>rng()-.5;
-  const points=[],modes=[],skin=[],normals=[];
+  const points=[],modes=[],skin=[],normals=[],shapes=[];
   let joint=0,wingSkin=null,towerSkin=false;
-  function splat(p,s,color,a=.96,normal=null,mode=0,variance=.095) {
+  function splat(p,s,color,a=.96,normal=null,mode=0,variance=.095,faceted=false) {
     const moonlight=normal ? .60+.40*Math.max(0,dot(normal,moon))+.10*Math.max(0,normal[1]) : 1;
     const light=normal ? sub(lantern,p) : UP;
     const gold=normal ? .23*Math.max(0,dot(normal,normalize(light)))*Math.exp(-dot(light,light)/3.2) : 0;
@@ -322,6 +328,7 @@ export function buildScene(raidLane) {
       clamp(((color>>8)&255)/255*gain+gold*.70,0,1),
       clamp((color&255)/255*gain+gold*.24,0,1),a);
     modes.push(mode);
+    shapes.push(faceted || towerSkin || (mode===0 && joint===0 && a>.7) || mode===10 ? 1 : 0);
     normals.push(...(normal??[0,0,0]));
     skin.push(towerSkin ? masonryIndex(p) : wingSkin ? wingSkin(p) : joint);
   }
@@ -596,7 +603,7 @@ export function buildScene(raidLane) {
       const tint=plate ? belly[clamp(Math.floor(1.7+2.55*Math.sin(along*Math.PI)+w*.75+jitter()),0,4)] :
         scales[clamp(Math.floor((seam?1.05:2.08+ridge*2.7)+mottle+jitter()*1.23),0,6)];
       const d=Math.min(.019,Math.max(.011,r*.097));
-      splat(add(p,offset),[d,d,d],tint,.979,normal);
+      splat(add(p,offset),[d,d,d],tint,.979,normal,0,.095,!seam && ridge>.44);
       if (ridge>.68 && !seam && w>-.28 && rng()>.70) {
         splat(add(p,mul(offset,1.027)),[d*.61,d*.53,d*.76],0x8bc4ce,.84,normal);
       }
@@ -864,7 +871,7 @@ export function buildScene(raidLane) {
     const r=.72+i*.081;
     const radius=r*.054;
     for (let j=0;j<5;j++) {
-      const p=[r,5.67+jitter()*radius*.92,jitter()*radius*1.9];
+      const p=[r,5.67+r*.032+jitter()*radius*1.4,jitter()*radius*1.9];
       splat(p,[.16+radius*.29,.10+radius*.38,.10+radius*.50],0xe8c78b,
         Math.max(.008,.025-r*.0010),null,3,.28);
     }
@@ -879,7 +886,7 @@ export function buildScene(raidLane) {
 
   return {
     points:new Float32Array(points),modes:new Uint8Array(modes),skin:new Float32Array(skin),
-    normals:new Float32Array(normals),
+    normals:new Float32Array(normals),shapes:new Uint8Array(shapes),
     shadowBody:Array.from({length:33},(_,i)=>{
       const t=i/32;
       return {p:spine(t),joint:bodyJoint(t),radius:bodyRadius(t)};

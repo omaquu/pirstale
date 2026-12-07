@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { Matrix4, Vector3 } from 'three'
+import { Matrix4, Quaternion, Vector3 } from 'three'
 import {
   battleJointCount, createPlayerBattlePose, offhandJoint, palms, releaseMs, weaponJoint,
 } from '../src/overlay/playerBattlePose.js'
@@ -49,5 +49,28 @@ test('an unarmed follow-up drives the other hand and ranged weapons face the tar
     const matrix = new Matrix4().fromArray(pose, bone * 16)
     const axis = (style === 'bow' ? new Vector3(0, 0, 1) : new Vector3(0, 1, 0)).transformDirection(matrix)
     assert.ok(axis.angleTo(aim.clone().sub(position(pose, bone))) < Math.PI / 180)
+  }
+})
+
+
+test('both claws inherit a hinged elbow and nearly neutral wrist through the entire swipe', () => {
+  const sample = createPlayerBattlePose()
+  const pose = new Float32Array(battleJointCount * 16)
+  const matrix = new Matrix4()
+  const axes = [new Quaternion(), new Quaternion(), new Quaternion()]
+  for (const followup of [false, true]) {
+    const arm = followup ? 8 : 4
+    let largestFlexion = 0
+    for (let frame=0; frame<=106; frame++) {
+      sample(pose, null, followup, false, frame/120)
+      for (let i=0; i<3; i++) axes[i].setFromRotationMatrix(matrix.fromArray(pose, (arm+1+i)*16))
+      const hinge=axes[0].clone().invert().multiply(axes[1])
+      assert.ok(Math.hypot(hinge.y,hinge.z)<1e-5, 'elbow swung out of its hinge plane')
+      const flexion=-2*Math.atan2(hinge.x,hinge.w)*180/Math.PI
+      largestFlexion=Math.max(largestFlexion,flexion)
+      assert.ok(flexion >= -.001 && flexion <= 51, 'elbow hyperextended')
+      assert.ok(axes[1].angleTo(axes[2]) < 14*Math.PI/180, 'wrist folded relative to forearm')
+    }
+    assert.ok(largestFlexion>48, 'claw windup missing')
   }
 })

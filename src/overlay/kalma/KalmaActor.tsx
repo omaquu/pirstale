@@ -8,6 +8,8 @@ import { KALMA_ORIGIN, KALMA_SCALE, moveDuration, type KalmaTrial } from './kalm
 
 let model: ReturnType<typeof buildScene> | undefined
 
+export const getKalmaRig = () => model ??= buildScene()
+
 const shadows = [
   { joint: 1, position: [0, 1.57, .07], size: [.49, 1.41, .32] },
   { joint: 5, position: [0, 2.92, .08], size: [.50, .58, .25] },
@@ -26,8 +28,8 @@ const armSegments = arms.flatMap(({ shoulder, elbow, wrist }, index) =>
 const proxyJoints = [...shadows.map(shape => shape.joint), ...armSegments.map(segment => segment.joint)]
 const dither = () => getDevRenderSettings().dither
 
-export function KalmaActor({ trial, reducedMotion }: { trial?: KalmaTrial; reducedMotion: boolean }) {
-  const rig = useMemo(() => model ??= buildScene(), [])
+export function KalmaActor({ trial, hitAt, reducedMotion }: { trial?: KalmaTrial; hitAt: number; reducedMotion: boolean }) {
+  const rig = useMemo(getKalmaRig, [])
   const proxy = useRef<Group>(null)
   const matrix = useMemo(() => new Matrix4(), [])
   const sample = useCallback((pose: Float32Array, clock: number) => {
@@ -36,13 +38,17 @@ export function KalmaActor({ trial, reducedMotion }: { trial?: KalmaTrial; reduc
     const clip = !active ? 'intro' : ({
       intro: 'intro', skulls: 'bite', vortex: 'attack', shield: 'sweep', scratch: 'sweep',
     } as const)[trial.move]
-    rig.animate(active ? age : 4.2 + (reducedMotion ? 0 : clock), pose, 0, undefined, clip)
+    const hitAge = (performance.now() - hitAt) / 1000
+    const impact = hitAge >= 0 && hitAge < .72
+      ? Math.sin(Math.min(1, hitAge / .11) * Math.PI / 2) * Math.exp(-5.4*hitAge) * Math.cos(9*hitAge) : 0
+    rig.animate(active ? age : 4.2 + (reducedMotion ? 0 : clock), pose, 0, undefined, clip,
+      impact*(reducedMotion ? .38 : 1), reducedMotion ? 0 : 1)
     proxy.current?.children.forEach((shape, index) => {
       matrix.fromArray(pose, proxyJoints[index] * 16)
       shape.matrix.copy(matrix)
       shape.matrixWorldNeedsUpdate = true
     })
-  }, [matrix, reducedMotion, rig, trial])
+  }, [hitAt, matrix, reducedMotion, rig, trial])
 
   return <>
     <GaussianActor data={rig} position={KALMA_ORIGIN} scale={KALMA_SCALE} sample={sample}

@@ -1,3 +1,4 @@
+import { ArenaArtLayer } from '../overlay/ArenaArtLayer'
 import { OrthographicCamera } from '@react-three/drei'
 import { Canvas, useThree } from '@react-three/fiber'
 import { Component, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react'
@@ -229,8 +230,10 @@ export default function HeroPreview3D({
             <SplatFxList effects={fxList} reducedMotion={reducedMotion} />
           </Suspense>
           <Suspense fallback={null}>
-            {actorSlots.filter(usesPlayerGaussian).map(slot =>
-              <PlayerGaussian key={slot.id} slot={slot} reducedMotion={reducedMotion} />)}
+            <ArenaArtLayer kind="actors" renderOrder={4}>
+              {actorSlots.filter(usesPlayerGaussian).map(slot =>
+                <PlayerGaussian key={slot.id} slot={slot} reducedMotion={reducedMotion} />)}
+            </ArenaArtLayer>
           </Suspense>
         </Canvas>
       </PreviewBoundary>

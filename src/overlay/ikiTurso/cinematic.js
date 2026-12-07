@@ -22,7 +22,7 @@ export const seaFormation=Array.from({length:5},(_,i)=>{
 });
 
 // Shared by the airborne lantern beam and its reflection on the Gaussian sea.
-export const beaconBearing=time=>.7+time*Math.PI*2/12;
+export const beaconBearing=time=>.7+time*.39;
 const mix=(a,b,t)=>a+(b-a)*t;
 export function ease(value) {
   const t=Math.max(0,Math.min(1,value));

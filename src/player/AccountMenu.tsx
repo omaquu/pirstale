@@ -15,7 +15,7 @@ async function begin(provider: Provider) {
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)))
   const challenge = btoa(String.fromCharCode(...digest)).replaceAll('+','-').replaceAll('/','_').replaceAll('=','')
   const state = crypto.randomUUID()
-  sessionStorage.setItem(pendingKey, JSON.stringify({state, verifier, provider}))
+  sessionStorage.setItem(pendingKey, JSON.stringify({state, verifier, provider, tab: location.hash}))
   const params = new URLSearchParams({ client_id:id, redirect_uri:redirect, response_type:'code', scope, state, code_challenge_method:'S256', code_challenge:challenge })
   location.assign(authorize+'?'+params)
 }
@@ -24,6 +24,7 @@ async function finish(params: URLSearchParams) {
   sessionStorage.removeItem(pendingKey)
   const clean = new URL(location.href)
   for (const k of ['code','state','scope','error','error_description']) clean.searchParams.delete(k)
+  if (pending?.state === params.get('state') && typeof pending.tab === 'string') clean.hash = pending.tab
   history.replaceState(null,'',clean)
   if (!pending || pending.state !== params.get('state') || !params.get('code')) throw Error()
   const response = await fetch(endpoint(pending.provider), {method:'POST', headers:{'Content-Type':'application/json'},

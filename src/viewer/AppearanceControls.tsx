@@ -11,33 +11,36 @@ export function AppearanceControls({
   disabled?: boolean
 }) {
   const body = bodyFor(draft)
-  const perusasu = hasPlayerBase && (draft.appearance?.body?.startsWith('perusasu') || (!draft.appearance && draft.hero?.name === 'Selia'))
-  const model = perusasu ? (draft.appearance?.body ?? 'perusasu') : body
+  const perusasu = hasPlayerBase
+  const model = perusasu ? (body === 'm' ? 'perusasu-m' : 'perusasu') : body
   return (
     <fieldset className="avatar-editor" disabled={disabled}>
       <legend>Oma raidihahmo</legend>
       <label className="player-name">
         Hahmomalli
         <select value={model} onChange={(event) => onChange({ body: event.target.value as Appearance['body'], face: undefined })}>
-          {hasPlayerBase && <option value="perusasu-m">Perusasu – Gaussian (mies)</option>}
-          {hasPlayerBase && <option value="perusasu">Perusasu · Gaussian</option>}
-          <option value="f">Nainen</option>
-          <option value="m">Mies</option>
+          {perusasu ? <>
+            <option value="perusasu">Perusasu – nainen</option>
+            <option value="perusasu-m">Perusasu – mies</option>
+          </> : <>
+            <option value="f">Nainen</option>
+            <option value="m">Mies</option>
+          </>}
         </select>
       </label>
       {perusasu && <label className="player-name">Kasvot
-        <select value={visiblePlayerFace(draft.appearance)}
+        <select value={visiblePlayerFace(draft.appearance, body === 'm')}
           onChange={event => onChange({ body: model as Appearance['body'], face: event.target.value as Appearance['face'] })}>
           {playerFaces.map(face => <option value={face} key={face}>{faceNames[face]}</option>)}
         </select>
       </label>}
       <label className="player-name">
         Kampaus
-        {perusasu ? <select disabled value="native"><option value="native">Alkuperäinen</option></select> : <select value={draft.appearance?.hair ?? (body === 'm' || draft.hero?.name === 'Kaarna' ? 1 : 0)}
-          onChange={(event) => onChange({ hair: (Number(event.target.value) || undefined) as Appearance['hair'] })}>
-          {body === 'f' && draft.hero?.name !== 'Kaarna' && <option value={0}>Hahmon alkuperäinen</option>}
+        <select value={draft.appearance?.hair ?? (perusasu ? 0 : body === 'm' ? 1 : 0)}
+          onChange={event => onChange({ hair: (Number(event.target.value) || undefined) as Appearance['hair'] })}>
+          <option value={0}>Hahmon alkuperäinen</option>
           {hairStyles[body].map((style, index) => <option value={index + 1} key={style}>{style}</option>)}
-        </select>}
+        </select>
       </label>
       <label className="player-name">
         Hiusten väri

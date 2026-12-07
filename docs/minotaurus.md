@@ -1,22 +1,29 @@
 # Minotauruksen koepöytä
 
-Avaa [Minotauruksen basalttilabyrintti](https://omaquu.github.io/pirstale/overlay/?preview=1&arena=minotaurus). Valitse pelaaja **Kohde**-valikosta. Testaa kummatkin iskut keskipaikalle ja reunapaikoille 1 sekä 12. **Iske bossia** tekee 30 vahinkoa. Kuudes isku kaataa 180 HP:n testibossin ja käynnistää arkun. **Aloita alusta** palauttaa koko koepöydän. Varsinaisen tuntiraidin valikkoon Minotaurus voidaan ottaa visuaalisen hyväksynnän jälkeen.
+Avaa [Minotauruksen hiekkakivikanjoni](https://omaquu.github.io/pirstale/overlay/?preview=1&arena=minotaurus). Kohdevalikossa on 12 pelaajaa. **Sarvirynnäkkö** tekee 16 vahinkoa ja **Nyrkinisku** 22. **Iske bossia** vähentää bossin HP:tä 30 pisteellä. Kuudennesta osumasta ilmestyy arkku. **Aloita alusta** palauttaa pöydän.
 
-## Geometria ja kuormitus
+## Hahmon muoto
 
-Koepöydän teemana on basalttilabyrintti. Alustan urat, messinkiset kehät, takaportti, pylväät, tulet ja korttien upotukset muodostetaan yhteensä 27 939 suunnatusta pintasplatista. Minotauruksessa on 28 617 splattia. Sarvet kaartuvat eteenpäin, renkaan ja silmien splatit seuraavat päätä. Pronssinen kaksiteräinen labrys seuraa oikeaa kättä. Ellipsoidien, kapenevien putkien, pintanormaalien ja terälevyjen rakennus on tiedostoissa `geometry.ts`, `model.ts` ja `arena.ts` hakemistossa `src/overlay/minotaur/`.
+Viitekuvan tunnuspiirteet ovat leveä tumma naudan otsa, pitkä kuono, ylös kapenevat sarvet, paljas lihaksikas vartalo, nahkaiset käsivarsikääreet, edestä laskeutuva vaalenruskea talja sekä halkinaiset sorkat. `model.ts` kuvaa vartalon, raajojen ja pään poikkileikkaukset eri korkeuksilla. Muodosta niiden väliin jatkuva pinta ja muotoile rintalihakset, vatsalihakset, reidet ja nivelet pinnan siirroilla. Laske normaalit muotoillusta pinnasta. Otsan villa, poskiparta, sormet, kaksi sierainta ja taljan epätasainen helma saavat kukin oman geometriansa. Sarvet kasvavat leveästä tummasta tyvestä vaaleaan kärkeen.
 
-Areena luodaan vain koereitin ensimmäisellä avauksella ja uudelleenkäytetään saman sivun aikana. Renderöinti käyttää pöydälle ja bossille omia Gaussian-piirtoeriä, yhteistä paletti- ja dither-käsittelyä sekä kuusiosaista animoitua varjoverkkoa. Erillinen Minotauruksen JavaScript-paketti on tämän version tuotantokäännöksessä noin 6,2 kB gzip-pakattuna. Yhteiset raidikomponentit latautuvat erikseen.
+Bossilla on käsissä vapaat sormet. Liike alkaa paino toisella jalalla, toinen olkapää edessä. `motion.ts` kääntää rintakehää, päätä ja käsiä erillisten nivelten ympäri. Iskun kohdalla animoidun sarven tai nyrkin pelikoordinaatti määrää tarvittavan etenemismatkan, myös pöydän laidoilla.
 
-## Liikkeet
+| Isku | Kosketus | Palautuminen | Osumakorkeus |
+| --- | ---: | ---: | ---: |
+| Sarvirynnäkkö | 1,04 s | 2,25 s | 1,27 peliyksikköä |
+| Nyrkinisku | 1,24 s | 2,62 s | 1,20 peliyksikköä |
 
-| Isku | Ensimmäinen osuma | Toipuminen valmis | Vahinko |
-| --- | --- | --- | --- |
-| Sarvirynnäkkö | 1,04 s | 2,25 s | 16 |
-| Labryksen isku | 1,24 s | 2,62 s | 22 |
+## Hiekka ja kivi
 
-Laske kohde `actorTransform`-funktion antamasta paikasta. Valitse se iskun alussa. `motion.ts` vie oikean sarven kärjen tai kirveen leikkaavan reunan kohteen x/z-koordinaatteihin animoidun nivelen kautta. Osumahetken korkeudet ovat noin 1,01 ja 1,34 peliyksikköä. Lukitse uuden hyökkäyksen aloitus toipumisen loppuun asti. Varmista sovitus uudelleen, jos muutat bossin kokoa, terää, sarvia tai luuston kiertokeskuksia.
+`arena.ts` rakentaa tuulen aaltoilevan hiekan kolmiohilalle, kivikerrokset pöydän reunoille sekä rapautuneet kiviryhmät bossin molemmille puolille. Käytä korttien omia koordinaatteja ja kiertokulmia laskemaan etäisyys lähimpään korttiin. Hiekan korkeus jää korttien alapuolelle. Kiveä ja kuivia heinätuppaita jätetään näkyviin muodostelman ulkopuolelle. Korkeat kalliot rajautuvat takareunaan, jotta 12 pelipaikkaa ja niiden kortit erottuvat.
 
-## Hyväksyntä
+| Pinta | Automaattinen splattimuoto |
+| --- | --- |
+| Hiekka, heinät, iho, villa, kangas ja sarven sileä osa | Pyöreä |
+| Kallion lohkot ja kerrokset, irtokivet, sorkkaseinämät ja sarven tyven kovat harjanteet | Kulmikas |
 
-Tarkista selaimessa taustan ja siluetin erottuvuus, 12 kortin luettavuus, osuman sijainti sekä HP-muutos. Testaa myös bossin kaato, arkun ilmestyminen ja koepöydän nollaus. Alueesta ja iskusta voi antaa erillisen hyväksynnän. Visuaalisen hyväksynnän jälkeen tuntiraidille tarvitaan vielä palvelimen taistelutapahtumat, vaikeustaso, saalis ja rekisteröinti julkaistujen bossien luetteloon.
+Areenassa on 23 232 pyöreää ja 13 653 kulmikasta splattia. Merkitse muoto `Surface.dot`-kutsussa tai useamman pinnan ajaksi `Surface.shape`-kenttään. Käytä mallikoordinaattien normaalia valaistukseen ja splatin kvaterniota ellipsoidin asentoon. Pöytä ja hahmo ovat omia piirtokokonaisuuksiaan ja käyttävät yhteisiä dev-säätimiä. Alue syntyy deterministisesti testireitillä, ja samoja pisteitä käytetään uudelleen pöytää nollattaessa.
+
+## Hyväksy uusi versio
+
+Katso ensin koko pöytä, sitten bossin kasvot läheltä ja sivulta. Tarkista automaattinen splattimuoto, kosketus pelaajiin 1 ja 12, vahingot, pöydän nollaus ja arkku. Merkitse hyväksyntä bossin ulkoasulle ja areenalle erikseen. Tavalliseen tuntikiertoon lisääminen vaatii hyväksynnän jälkeen palvelimen bossirekisterin, saalissäännöt ja taistelutapahtumat.

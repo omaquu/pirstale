@@ -31,6 +31,7 @@ Pelin virallinen raidikartta on Iki-Turson meripöytä. [Alkuperäinen Iki-Turso
 
 ## 5. Tarkista peliin siirto
 
+- Kopioi hyväksytty HTML sellaisenaan tiedostoon `public/overlay/Iki-Turso-Meripoyta.html`. Tarkista, että julkaistun tiedoston sisältö vastaa paikallista kopiota.
 - Avaa ensin itsenäinen vertailu ja pelin Iki-Turso-esikatselu samalla kuvakulmalla. Vertaa veden pintaa, basaltin reunan muotoa, majakan valoa ja hahmojen siluetteja.
 - Pelin Testipöydässä voi vaihtaa Iki-Turson meripöydän ja Varjolukin seittiluolan välillä. Viralliset raidit käynnistyvät Iki-Turson meripöydällä.
 - Aja koko 12 pelaajan testiraidi. Tarkista molemmat reunapaikat, majakan kuolemaan liittyvä hajoaminen ja arkun ilmestyminen.

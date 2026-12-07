@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import { assembleCard } from '../cards/card'
 import { allConsumables, starterDraft } from '../cards/equipment.mjs'
-import { heroAffinityOf, lilithHero, seliaHero, starterHero, tiers } from '../cards/heroes.mjs'
+import { heroAffinityOf, lilithHero, starterHero, tiers } from '../cards/heroes.mjs'
 import { packArt, wikiHeroArt } from '../cards/artUrls'
 import { EquipmentCardFace, equipmentCardPrint } from '../viewer/EquipmentCardFace'
 import { MiniHeroCard } from '../viewer/HeroCard'
@@ -64,7 +64,7 @@ function WikiCard({ item, linked = false, heroTier = 0 }: { item: Item; linked?:
   const equipment = equipmentById.get(item.id)
   const hero = useMemo(() => {
     if (item.kind !== 'hero') return null
-    const preset = [starterHero, lilithHero, seliaHero].find(hero => hero.name === item.label)
+    const preset = [starterHero, lilithHero].find(hero => hero.name === item.label)
     const preview = { ...starterHero, id: item.id, name: item.label, tier: heroTier,
       affinity: preset?.affinity ?? '', lore: preset?.lore }
     return assembleCard({ ...starterDraft, hero: { ...preview, affinity: heroAffinityOf(preview) } })

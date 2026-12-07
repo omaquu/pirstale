@@ -20,6 +20,7 @@ jobs:
         run: |
           node --input-type=module <<'JS'
           import { randomUUID } from 'node:crypto'
+          import { setTimeout as delay } from 'node:timers/promises'
           
           const origin = new URL(process.env.VITE_API_BASE || 'https://pirstale.kuronen-jukka.workers.dev').origin
           const account = process.env.CLOUDFLARE_ACCOUNT_ID
@@ -66,6 +67,40 @@ jobs:
             })) })
           }
           
+          let tail
+          let socket
+          try {
+            tail = await cloudflare(script + '/tails', 'POST', { filters: [] })
+            if (tail?.url) {
+              socket = new WebSocket(tail.url, 'trace-v1')
+              socket.binaryType = 'arraybuffer'
+              socket.addEventListener('message', async event => {
+                try {
+                  const data = JSON.parse(typeof event.data === 'string' ? event.data : new TextDecoder().decode(event.data))
+                  const logged = data.logs?.filter(log => log.level === 'error' &&
+                    (log.message?.[0] === 'raid_coordinator_unavailable' || log.message?.[0] === 'raid_alarm_initialization_failed'))
+                  if (logged?.length) report('raid-specific-error', {
+                    error: logged.flatMap(log => log.message?.slice(1).map(item =>
+                      safeMessage(typeof item === 'object' && item !== null ? item.message ?? item.name ?? JSON.stringify(item).slice(0, 360) : item)))
+                  })
+                  if (!data.event?.request?.url?.includes(probe)) return
+                  report('worker-event', {
+                    outcome: data.outcome,
+                    exceptions: data.exceptions?.map(exception => ({ name: exception.name, message: safeMessage(exception.message) })),
+                    errors: data.logs?.filter(log => log.level === 'error').map(log =>
+                      log.message?.filter(message => typeof message === 'string').map(safeMessage)),
+                  })
+                } catch {}
+              })
+              await Promise.race([
+                new Promise(resolve => {
+                  socket.addEventListener('open', resolve, { once: true })
+                  socket.addEventListener('error', resolve, { once: true })
+                }),
+                delay(7000),
+              ])
+              report('tail-open', { open: socket.readyState === WebSocket.OPEN })
+            }
             await Promise.all([
               ['assets', 'GET', '/'],
               ['auth', 'GET', '/api/auth/player'],
@@ -84,6 +119,11 @@ jobs:
                   apiError: typeof payload?.error === 'string' && /^[a-z_]{1,60}$/.test(payload.error) ? payload.error : undefined })
               } catch (error) { report(name, { failure: error.name }) }
             }))
+            await delay(4500)
+          } finally {
+            if (socket?.readyState === WebSocket.OPEN) socket.close()
+            if (tail?.id) await cloudflare(script + '/tails/' + encodeURIComponent(tail.id), 'DELETE')
+          }
           const to = Date.now()
           const telemetry = await cloudflare('/workers/observability/telemetry/query', 'POST', {
             queryId: 'pirstale-raid-diagnostic',
@@ -91,7 +131,7 @@ jobs:
             dry: true,
             limit: 25,
             view: 'events',
-            parameters: { filters: [{ key: '$metadata.service', operation: 'eq', type: 'string', value: 'pirstale' }] },
+            parameters: { datasets: ['cloudflare-workers'], filters: [{ key: '$metadata.service', operation: 'eq', type: 'string', value: 'pirstale' }] },
           })
           const logEvents = telemetry?.events?.events ?? []
           report('stored-events', {
@@ -103,4 +143,6 @@ jobs:
               return message ? [safeMessage(message)] : []
             }).slice(0, 8),
           })
+          await new Promise(resolve => process.stdout.write('', resolve))
+          process.exit(0)
           JS

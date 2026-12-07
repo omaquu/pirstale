@@ -104,19 +104,3 @@ jobs:
             }).slice(0, 8),
           })
           JS
-
-  stop-stalled-probe:
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
-    permissions:
-      actions: write
-    steps:
-      - name: Stop the unfinished diagnostic run
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          read -r head status <<< "$(gh run view 47854738361 --repo omaquu/pirstale --json headSha,status --jq '[.headSha, .status] | @tsv')"
-          test "$head" = "7250a31abde84195d75a947a4674cd7785b429b5"
-          if [[ "$status" != "completed" ]]; then
-            gh run cancel 47854738361 --repo omaquu/pirstale
-          fi

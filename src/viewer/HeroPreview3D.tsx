@@ -70,6 +70,8 @@ export default function HeroPreview3D({
 }) {
   const [yaw, setYaw] = useState(0.92)
   const [attackAt, setAttackAt] = useState(-Infinity)
+  const [motion,setMotion] = useState<'attack'|'idle'|'hit'|'dance'>('attack')
+  const [motionAt,setMotionAt] = useState(-Infinity)
   const [dummyHitAt, setDummyHitAt] = useState(-Infinity)
   const [fxList, setFxList] = useState<PatchFxSpec[]>([])
   const drag = useRef<{ active: boolean; id: number; x: number; startYaw: number }>({
@@ -84,7 +86,7 @@ export default function HeroPreview3D({
 
   // Automatically demonstrate the hero's weapon strike against the Harjoitusvartija right next to them!
   useEffect(() => {
-    if (reducedMotion) return
+    if (reducedMotion || motion !== 'attack') return
     const timers: number[] = []
     const triggerStrike = () => {
       const now = performance.now()
@@ -139,7 +141,7 @@ export default function HeroPreview3D({
       clearInterval(loop)
       timers.forEach(clearTimeout)
     }
-  }, [draft.weapon, stats.element, reducedMotion])
+  }, [draft.weapon, stats.element, reducedMotion,motion])
 
   function onPointerDown(e: PointerEvent<HTMLDivElement>) {
     drag.current = { active: true, id: e.pointerId, x: e.clientX, startYaw: yaw }
@@ -175,10 +177,12 @@ export default function HeroPreview3D({
         pitch: 0,
         scale: 0.96,
         spin: false,
-        attackAt,
+        attackAt: motion==='attack' ? attackAt : undefined,
+        hurtAt: motion==='hit' ? motionAt : undefined,
+        cheerAt: motion==='dance' ? motionAt : undefined,
       },
     ],
-    [draft, yaw, attackAt],
+    [draft, yaw, attackAt,motion,motionAt],
   )
 
   const dummySpec = useMemo(
@@ -237,6 +241,13 @@ export default function HeroPreview3D({
           </Suspense>
         </Canvas>
       </PreviewBoundary>
+      <div role="group" aria-label="Hahmon liike" style={{position:'absolute',bottom:24,left:6,display:'flex',gap:4,zIndex:2}}
+        onPointerDown={event=>event.stopPropagation()} onDoubleClick={event=>event.stopPropagation()}>
+        {([['idle','Lepo'],['attack','Isku'],['hit','Osuma'],['dance','Tanssi']] as const).map(([id,name])=>
+          <button type="button" key={id} aria-pressed={motion===id} onClick={()=>{
+            setMotion(id); setMotionAt(performance.now()); setFxList([])
+          }}>{name}</button>)}
+      </div>
       <span className="hero-3d-caption">
         {previewing ? `Esikatselu: ${previewing}` : 'Harjoitusvartija · Vedä sivuttain pyörittääksesi 360°'}
       </span>

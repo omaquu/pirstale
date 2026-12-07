@@ -1,6 +1,7 @@
 import { useFrame } from '@react-three/fiber'
 import { useCallback, useMemo, useRef } from 'react'
 import type { Group } from 'three'
+import { ArenaArtLayer } from '../ArenaArtLayer'
 import { GaussianActor } from '../GaussianActor'
 import { fallTiming } from './cinematic.js'
 import { IkiReferenceEffects, IkiTreasure, selectCloud } from './IkiReferenceEffects'
@@ -51,11 +52,14 @@ export default function IkiTursoActor({ trial, reducedMotion, defeatedAt }: {
     shadow.update(pose)
   }, [rig, trial, reducedMotion, shadow, dead, defeatedAt])
   return <>
-    <GaussianActor name="Iki-Turso ja majakka" data={data} position={IKI_ORIGIN}
-      scale={IKI_SCALE} sample={sample} sea />
+    <ArenaArtLayer kind="boss" renderOrder={4} solidSurface>
+      {shadow.skin}
+      <GaussianActor name="Iki-Turso ja majakka" data={data} position={IKI_ORIGIN}
+        scale={IKI_SCALE} sample={sample} sea />
+    </ArenaArtLayer>
     {shadow.element}
     <group position={IKI_ORIGIN} scale={IKI_SCALE}>
-      <IkiReferenceEffects layer="weather" blockers={shadow.beamBlockers} startedAt={defeatedAt} reducedMotion={reducedMotion} />
+      <IkiReferenceEffects layer="weather" startedAt={defeatedAt} reducedMotion={reducedMotion} />
     </group>
     {dead && <MasonryFracture startedAt={defeatedAt} />}
     {!dead && trial && <IkiWaterEffects trial={trial} />}

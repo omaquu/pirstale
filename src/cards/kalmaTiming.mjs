@@ -1,0 +1,1 @@
+export const KALMA_CLAW_CONTACT_MS = 1290

@@ -1,8 +1,8 @@
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
-import { Float32BufferAttribute, InstancedBufferAttribute, InstancedBufferGeometry, Vector2, Vector4, type Group } from 'three'
+import { Float32BufferAttribute, InstancedBufferAttribute, InstancedBufferGeometry, Vector4, type Group } from 'three'
 import { GaussianActor, type GaussianModel } from '../GaussianActor'
-import { beaconBearing, clips, fallTiming } from './cinematic.js'
+import { clips, fallTiming } from './cinematic.js'
 import { getIkiRig, IKI_ORIGIN, IKI_SCALE } from './rig'
 
 type ModeLayer = 'weather' | 'fracture' | 'treasure'
@@ -30,7 +30,7 @@ export function selectCloud(mode: number): GaussianModel {
 function makeLayer(layer: ModeLayer) {
   const rig = getIkiRig()
   const seed: number[] = [], shape: number[] = [], tint: number[] = []
-  const modes = layer === 'weather' ? [2, 3] : layer === 'treasure' ? [12] : [8, 11, 13]
+  const modes = layer === 'weather' ? [2] : layer === 'treasure' ? [12] : [8, 11, 13]
   for (let i = 0; i < rig.modes.length; i++) {
     const mode = rig.modes[i]
     if (!modes.includes(mode)) continue
@@ -56,10 +56,6 @@ attribute vec3 sigma;
 attribute vec4 pigment;
 uniform vec4 viewport;
 uniform float time;
-uniform vec2 beacon;
-#ifdef LANTERN
-uniform vec4 blockers[36];
-#endif
 uniform float film;
 uniform vec4 impact;
 varying vec2 offset;
@@ -81,23 +77,6 @@ void main() {
     p.y+=.63*sin(phase*3.14159);
     p.xz*=.95+phase*.16;
     tint.a*=sin(phase*3.14159);
-  } else if(mode==3.) {
-    // Rotate only about world up, at the lantern. Keep both sides of the beam airborne.
-    p.xz=mat2(beacon.x,beacon.y,-beacon.y,beacon.x)*p.xz;
-    tint.a*=1.-smoothstep(1.87,2.08,film);
-#ifdef LANTERN
-    // Stop rays that pass through the serpent on their way out of the lantern.
-    vec3 lamp=vec3(0.,5.63,0.),ray=p-lamp;
-    float dist=length(ray), transmission=1.;
-    ray/=max(.001,dist);
-    for(int i=0;i<36;i++) {
-      vec3 oc=blockers[i].xyz-lamp;
-      float along=clamp(dot(oc,ray),0.,dist);
-      float radius=blockers[i].w;
-      transmission=min(transmission,smoothstep(radius*.77,radius*1.14,length(oc-along*ray)));
-    }
-    tint.a*=transmission;
-#endif
   } else if(mode==8.) {
     float age=film-impact.z-p.y;
     if(age<0. || age>1.23) return;
@@ -126,13 +105,6 @@ void main() {
     projectionMatrix[0][0]*viewport.z*.5;
   vec3 dy=vec3(modelViewMatrix[0].y,modelViewMatrix[1].y,modelViewMatrix[2].y)*sigma*
     projectionMatrix[1][1]*viewport.w*.5;
-  if(mode==3.) {
-    vec2 factors=vec2(projectionMatrix[0][0]*viewport.z,projectionMatrix[1][1]*viewport.w)*.5;
-    vec3 radial=modelViewMatrix[0].xyz*beacon.x+modelViewMatrix[2].xyz*beacon.y;
-    vec3 lateral=-modelViewMatrix[0].xyz*beacon.y+modelViewMatrix[2].xyz*beacon.x;
-    dx=vec3(radial.x,modelViewMatrix[1].x,lateral.x)*sigma*factors.x;
-    dy=vec3(radial.y,modelViewMatrix[1].y,lateral.y)*sigma*factors.y;
-  }
   float xx=dot(dx,dx), yy=dot(dy,dy), xy=dot(dx,dy);
   float mean=.5*(xx+yy), diff=.5*(xx-yy), span=length(vec2(diff,xy));
   float angle=.5*atan(xy,diff+1e-8);
@@ -153,19 +125,16 @@ void main() {
 }
 `
 
-export function IkiReferenceEffects({ layer, startedAt, reducedMotion = false, blockers }: {
-  layer: ModeLayer; startedAt?: number; reducedMotion?: boolean; blockers?: Vector4[]
+export function IkiReferenceEffects({ layer, startedAt, reducedMotion = false }: {
+  layer: ModeLayer; startedAt?: number; reducedMotion?: boolean
 }) {
   const geometry = useMemo(() => makeLayer(layer), [layer])
-  const defines=useMemo(() => blockers ? { LANTERN: 1 } : {}, [blockers])
   const uniforms = useMemo(() => ({
-    blockers: { value: blockers }, viewport: { value: new Vector4() }, beacon: { value: new Vector2(1, 0) }, time: { value: 0 }, film: { value: -1 }, impact: { value: new Vector4() },
-  }), [blockers])
+    viewport: { value: new Vector4() }, time: { value: 0 }, film: { value: -1 }, impact: { value: new Vector4() },
+  }), [])
   useEffect(() => () => geometry.dispose(), [geometry])
   useFrame(({ clock }) => {
     uniforms.time.value = reducedMotion ? 0 : clock.elapsedTime
-    const angle = beaconBearing(uniforms.time.value)
-    uniforms.beacon.value.set(Math.cos(angle), Math.sin(angle))
     const age = ageOf(startedAt)
     uniforms.film.value = age
     const hits = clips.death.impacts
@@ -175,7 +144,7 @@ export function IkiReferenceEffects({ layer, startedAt, reducedMotion = false, b
   return <mesh geometry={geometry} name={`Iki-Turso ${layer}`} frustumCulled={false}
     renderOrder={layer === 'weather' ? 6 : 5}
     onBeforeRender={gl => gl.getCurrentViewport(uniforms.viewport.value)}>
-    <shaderMaterial defines={defines} vertexShader={vertex} fragmentShader={fragment} uniforms={uniforms}
+    <shaderMaterial vertexShader={vertex} fragmentShader={fragment} uniforms={uniforms}
       transparent depthWrite={false} />
   </mesh>
 }

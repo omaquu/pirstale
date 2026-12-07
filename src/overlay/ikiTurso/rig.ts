@@ -77,7 +77,7 @@ export function ikiDiveWaterContacts() {
     rig.animate(at, undefined, 0, sample, 'dive')
     return ikiWorld(sample.head!)
   }
-  diveWaterContacts = [[2.3, 3.9, 1.4], [4.9, 6.4, 1.65], [8, 8.8, 1.32], [10.1, 11, 1.10]]
+  diveWaterContacts = [[2.3, 3.9, 1.4], [4.9, 6.4, 1.65], [8.45, 9.2, 1.32], [10.1, 11, 1.10]]
     .map(([start, end, strength]) => {
       const wasAbove = headAt(start)[1] > -.10
       for (let i = 0; i < 10; i++) {

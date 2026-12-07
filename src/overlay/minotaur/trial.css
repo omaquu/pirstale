@@ -1,38 +1,15 @@
-.labyrinth-trial {
-  position: fixed;
-  inset: 0;
-  color: #eee5d9;
-  background: radial-gradient(ellipse at 56% 55%, #403c33, #272622 62%, #191918);
-  font-family: inherit;
-}
-.labyrinth-canvas { position: absolute; inset: 0; }
-.labyrinth-controls {
-  position: absolute;
-  top: 1rem;
-  left: 1rem;
-  max-width: min(18rem, 92vw);
-  padding: .8rem 1rem;
-  border: 1px solid #70553f;
-  border-radius: .5rem;
-  background: #222124ed;
-}
-.labyrinth-controls h1 { margin: 0 0 .6rem; font-size: 1.12rem; }
-.labyrinth-controls small { margin-left: .35rem; color: #d3b398; font-size: .73rem; font-weight: normal; }
-.labyrinth-controls label { display: flex; align-items: center; gap: .55rem; font-size: .82rem; }
-.labyrinth-controls select,.labyrinth-actions button {
-  color: #f0dfc8;
-  border: 1px solid #806145;
-  border-radius: .25rem;
-  padding: .33rem .5rem;
-  background: #353233;
-  font: inherit;
-}
-.labyrinth-actions { margin-top: .55rem; display: flex; flex-wrap: wrap; gap: .35rem; font-size: .8rem; }
-.labyrinth-actions button:not(:disabled) { cursor: pointer; }
-.labyrinth-actions button:disabled { opacity: .53; }
-@media (max-width: 720px) {
-  .labyrinth-canvas { bottom: 8rem; }
-  .labyrinth-controls { top: auto; bottom: .55rem; left: .55rem; right: .55rem; max-width: 100%; }
-}
 
-.labyrinth-trial > .dev-render-panel { top: 1rem; right: 1rem; left: auto; max-width: calc(100vw - 2rem); }
+.minotaur-study{position:fixed;inset:0;display:grid;grid-template-rows:1fr auto;isolation:isolate;color:#e6ded2;background:radial-gradient(ellipse at 50% 45%,#66615b 0%,#464340 39%,#272629 77%,#1c1c1e 100%);font-family:system-ui,sans-serif}
+.minotaur-study header{position:absolute;z-index:1;top:clamp(16px,4vw,48px);left:clamp(18px,4vw,54px);pointer-events:none}
+.minotaur-study header span{font-size:.71rem;text-transform:uppercase;letter-spacing:.14em;color:#cbc0ae}
+.minotaur-study h1{font:500 clamp(1.7rem,4vw,3.8rem)/1 Georgia,serif;letter-spacing:-.04em;margin:.32em 0}
+.minotaur-stage{min-height:0;position:relative}
+.minotaur-stage canvas{touch-action:none}
+.minotaur-stage [role=status]{position:absolute;top:47%;width:100%;text-align:center}
+.minotaur-study footer{padding:10px 12px max(16px,env(safe-area-inset-bottom));display:flex;justify-content:center;flex-wrap:wrap;gap:8px 18px}
+.minotaur-study footer>div{display:flex;flex-wrap:wrap;justify-content:center;gap:3px;padding:4px;border:1px solid #ffffff27;border-radius:10px;background:#141416c7}
+.minotaur-study button{font:500 .82rem/1.2 system-ui,sans-serif;color:#d4cec5;background:transparent;border:0;border-radius:6px;padding:.65rem .82rem;cursor:pointer}
+.minotaur-study button[aria-pressed=true]{color:#1b1814;background:#ddc8aa}
+.minotaur-study button:focus-visible{outline:2px solid white;outline-offset:1px}
+@media(max-width:550px){.minotaur-study h1{font-size:1.9rem}.minotaur-study header{left:16px;top:13px}.minotaur-study footer{gap:4px;padding-top:0}.minotaur-study button{padding:.52rem .6rem}}
+

@@ -59,12 +59,11 @@ function pose(time,out,fold,fx,clip='intro',impact=0,motion=1) {
   const {wake,strike,lift,death}=actionState(time,clip);
   const t=time, breathe=.042*Math.sin(t*1.63), sway=.09*Math.sin(t*.73);
   const pulse=(a,b,c,d)=>{const sm=(a,b)=>{const v=clamp((t-a)/(b-a));return v*v*(3-2*v);};return sm(a,b)*(1-sm(c,d));};
-  const winding=clip==='attack'?clamp((t-.18)/3.48):0;
-  const spin=TAU*2*(winding*winding*(3-2*winding))*motion;
+  const storm=clip==='attack'?pulse(.08,.75,2.95,4.0):0;
   const cast=clip==='bite'?pulse(.07,.38,.42,1.52):0;
   const fling=clip==='bite'?pulse(.37,.75,.89,1.91):0;
   const bodyDrop=-(1-wake)*4.00-death*2.83;
-  const drift=[sway+death*.18+impact*.10,bodyDrop+breathe+Math.sin(winding*Math.PI)*.14,death*.30+strike*.23-impact*.21];
+  const drift=[sway+death*.18+impact*.10,bodyDrop+breathe,death*.30+strike*.23-impact*.21];
   const rootPose=(p)=>add(p,drift);
   const dissolve=Math.max(.08,1-death*.86);
   put(out,0,[X,Y,Z],[0,0,0],[0,0,0]);
@@ -75,9 +74,11 @@ function pose(time,out,fold,fx,clip='intro',impact=0,motion=1) {
   let palmPosition;
   for (const [i,{shoulder:s,wrist:w}] of arms.entries()) {
     const [j,h]=handJoints[i], sign=i===0?-1:1;
-    const z=sign*(.09*Math.sin(t*1.1+i)+lift*.68+cast*(i===0?-.63:-.20)+fling*(i===0?.85:.34)+impact*.21);
-    const armAxes=axes(-.04+Math.sin(t*1.12+j)*.035-strike*(sign<0?.44:.37)-lift*.14,
-      sway*.29+cast*(i===0?.76:-.31)+fling*(i===0?-.98:.52),z);
+    const idle=motion*Math.sin(t*1.16+i*1.35);
+    const stir=storm*Math.sin(t*3.2+i*.9)*motion;
+    const z=sign*(.16*idle+stir*.23+lift*.68+cast*(i===0?-.63:-.20)+fling*(i===0?.85:.34)+impact*.21);
+    const armAxes=axes(-.04+.095*idle-stir*.28-strike*(sign<0?.44:.37)-lift*.14,
+      sway*.29+.08*idle+stir*.35+cast*(i===0?.76:-.31)+fling*(i===0?-.98:.52),z);
     put(out,j,armAxes,s,rootPose(s),dissolve);
     const armOffset=sub(w,s);
     const p=add(rootPose(s),times(add(times(armAxes[0],armOffset[0]),add(times(armAxes[1],armOffset[1]),times(armAxes[2],armOffset[2]))),dissolve));
@@ -101,9 +102,8 @@ function pose(time,out,fold,fx,clip='intro',impact=0,motion=1) {
     put(out,TENDRIL+i,axes(.09*Math.sin(v),.13*Math.cos(v),.054*Math.sin(v*.73)),p,dest,dissolve);
   }
   // Apply a shared world-space gesture after individual joints so the hands remain attached.
-  // Fully reduced motion uses a short shoulder rotation instead of two complete revolutions.
   const roll=impact*.14;
-  const rootYaw=spin+(motion<1?lift*.25:0)+cast*.22-fling*.42;
+  const rootYaw=cast*.22-fling*.42;
   if (rootYaw || roll || impact) {
     for(let j=1;j<JOINTS;j++){
       const offset=j*16;

@@ -65,12 +65,15 @@ function dragonPose(spine,bodyRadius,head,wings,jawHinge,jawAxis,lips,aim,raidLa
   const sweepHinge=.54;
   const sweepRestHead=route(1);
   const sweepRestAngle=Math.atan2(sweepRestHead[2],sweepRestHead[0])+2*TAU;
+  const lastPlayer=raidLane.at(-1), previousPlayer=raidLane.at(-2);
+  const exitDirection=normalize([lastPlayer[0]-previousPlayer[0],0,lastPlayer[2]-previousPlayer[2]]);
+  const runout=(distance,drop)=>add(lastPlayer,add(mul(exitDirection,distance),[0,-drop,0]));
   const outbound=[
     [1,route(1)],[1.13,[-3.40,6.45,3.22]],[1.29,[-4.85,3.43,4.25]],
     [1.50,[-6.65,-1.40,5.55]],[1.75,[-7.65,-2.30,6.10]],
     [1.98,[-7.20,-1.60,raidLane[0][2]-.98]],[2.055,[-6.56,-.30,raidLane[0][2]-.48]],
     ...raidLane.map((point,index)=>[2.12+.60*index/(raidLane.length-1),point]),
-    [2.83,[7.35,-1.75,raidLane.at(-1)[2]+.35]],
+    [2.79,runout(1.38,0)], [2.85,runout(2.42,.19)], [2.93,runout(3.12,3.55)],
     [3.04,[6.7,-2.6,4.2]],[3.29,[1.15,-1.81,3.15]],[3.38,route(0)]
   ];
   const slopes=outbound.map(([t],i)=>{
@@ -467,10 +470,6 @@ export function buildScene(raidLane) {
   band(6.063,.755,0x566a70,.039);
   line([0,6.63,0],[0,6.91,0],.024,0x74928b);
   splat([0,6.79,0],[.052,.06,.053],0x8fa39a);
-  for (let i=0;i<54;i++) {
-    const a=rng()*TAU,r=.48+rng()*.40;
-    splat([Math.cos(a)*r,5.63+jitter()*.51,Math.sin(a)*r],[.095,.108,.095],0xffce7d,.037);
-  }
   towerSkin=false;
 
   // Broken stone faces, revealed when the masonry separates.
@@ -602,7 +601,7 @@ export function buildScene(raidLane) {
       const mottle=.67*Math.sin(band*1.94+Math.floor(stripe)*2.12)+.42*Math.sin(a*7-t*18);
       const tint=plate ? belly[clamp(Math.floor(1.7+2.55*Math.sin(along*Math.PI)+w*.75+jitter()),0,4)] :
         scales[clamp(Math.floor((seam?1.05:2.08+ridge*2.7)+mottle+jitter()*1.23),0,6)];
-      const d=Math.min(.019,Math.max(.011,r*.097));
+      const d=Math.min(.024,Math.max(.013,r*.12));
       splat(add(p,offset),[d,d,d],tint,.979,normal,0,.095,!seam && ridge>.44);
       if (ridge>.68 && !seam && w>-.28 && rng()>.70) {
         splat(add(p,mul(offset,1.027)),[d*.61,d*.53,d*.76],0x8bc4ce,.84,normal);
@@ -867,16 +866,6 @@ export function buildScene(raidLane) {
     const s=.012+rng()**2*.029;
     splat(p,[s,s*1.17,s],foam[Math.floor(rng()*5)],.51+rng()*.36,null,2);
   }
-  for (let i=0;i<180;i++) {
-    const r=.72+i*.081;
-    const radius=r*.054;
-    for (let j=0;j<5;j++) {
-      const p=[r,5.67+r*.032+jitter()*radius*1.4,jitter()*radius*1.9];
-      splat(p,[.16+radius*.29,.10+radius*.38,.10+radius*.50],0xe8c78b,
-        Math.max(.008,.025-r*.0010),null,3,.28);
-    }
-  }
-
   for (let i=0;i<2500;i++) {
     const a=TAU*rng(),r=.14+.9*rng();
     const size=.023+rng()**2*.069;
@@ -887,6 +876,10 @@ export function buildScene(raidLane) {
   return {
     points:new Float32Array(points),modes:new Uint8Array(modes),skin:new Float32Array(skin),
     normals:new Float32Array(normals),shapes:new Uint8Array(shapes),
+    hullRings:Array.from({length:BODY_JOINTS+1},(_,i)=>{
+      const t=i/BODY_JOINTS, {p,side,up}=frame(t),radius=bodyRadius(t)*.83;
+      return {p,side:mul(side,radius),up:mul(up,radius*.90),joint:bodyJoint(t)};
+    }),
     shadowBody:Array.from({length:33},(_,i)=>{
       const t=i/32;
       return {p:spine(t),joint:bodyJoint(t),radius:bodyRadius(t)};

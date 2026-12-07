@@ -73,8 +73,5 @@ export function buildSeaFurniture({splat,line,ellipsoid,jitter,float},cards,raft
     ellipsoid([0,.465,0],[.110,.132,.110],identity,lamp,.028);
     ellipsoid([0,.613,0],[.158,.048,.158],identity,0x77755d,.031);
     ellipsoid([0,.638,0],[.103,.054,.103],identity,0x455356,.030);
-    splat([0,.463,0],[.20,.24,.20],lamp,.27);
-    splat([0,.46,0],[.39,.33,.39],lamp,.085);
   }
 }
-

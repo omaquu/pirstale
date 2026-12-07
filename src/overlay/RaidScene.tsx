@@ -407,7 +407,7 @@ export function RaidScene({
                 ? '#78c8e8'
                 : bossId === 'wasp'
                   ? '#f5dc9a'
-                  : '#c4b8ff'
+                  : kalma ? '#b8c2b9' : '#c4b8ff'
         }
       />
       <directionalLight
@@ -422,7 +422,7 @@ export function RaidScene({
                 ? '#9ce8ff'
                 : bossId === 'wasp'
                   ? '#ffebb0'
-                  : '#e5c4ff'
+                  : kalma ? '#e1dfce' : '#e5c4ff'
         }
       />
       <directionalLight
@@ -437,10 +437,10 @@ export function RaidScene({
                 ? '#26d8ff'
                 : bossId === 'wasp'
                   ? '#b8f046'
-                  : '#a94bf8'
+                  : kalma ? '#93aa9e' : '#a94bf8'
         }
       />
-      <directionalLight position={[4, 2, 1]} intensity={0.95} color="#ff9d9a" />
+      <directionalLight position={[4, 2, 1]} intensity={0.95} color={kalma ? '#cbbda9' : '#ff9d9a'} />
       {arenaPreview ?? (kalma
         ? <KalmaArena slots={actorSlots} trial={kalmaTrial} kalmaCombat={kalmaCombat} defeatedAt={deathAt} hitAt={bossHitAt} reducedMotion={reducedMotion} />
         : <RitualTable bossId={bossId} slotCount={count} reducedMotion={reducedMotion} sea={sea} rain={rain} ikiTrial={deathAt === undefined ? ikiTrial : undefined} defeatedAt={deathAt} />)}
@@ -595,39 +595,41 @@ export function RaidScene({
           const tf = cardTransform(index, count)
           return (
             <SeaFloatGroup key={slot.id} active={sea} index={slotIndexFor(index,count)}>
-            <HologramCard
-              card={slot.card}
-              weapon={slot.draft.weapon}
-              wear={slot.wear}
-              position={tf.position}
-              rotation={tf.rotation}
-              scale={tf.scale}
-              faceDown={slot.faceDown}
-              flipped={!!flippedIds[slot.id]}
-              onFlip={() => onFlipSlot(slot.id)}
-              ultCharge={slot.ult}
-              hp={slot.hp}
-              maxHp={slot.maxHp}
-              shieldHp={slot.shieldHp}
-              burning={slot.burning}
-              charging={slot.charging}
-              chargingSkillName={slot.chargingSkillName}
-              frozen={slot.frozen}
-              stunned={slot.stunned}
-              webbed={slot.webbed}
-              poisoned={slot.poisoned}
-              guarded={slot.guarded}
-              buffs={slot.buffs}
-              activeTurn={slot.activeTurn}
-              hitAt={slot.hitAt}
-              ultAt={slot.ultAt}
-              fireAt={slot.fireAt}
-              destroyAt={slot.destroyAt}
-              seed={slot.seed}
-              flyIn={slot.flyIn}
-              keepVisible={slot.keepVisible}
-              reducedMotion={reducedMotion}
-            />
+              <group position-y={sea ? .072 : 0}>
+                <HologramCard
+                  card={slot.card}
+                  weapon={slot.draft.weapon}
+                  wear={slot.wear}
+                  position={tf.position}
+                  rotation={tf.rotation}
+                  scale={tf.scale}
+                  faceDown={slot.faceDown}
+                  flipped={!!flippedIds[slot.id]}
+                  onFlip={() => onFlipSlot(slot.id)}
+                  ultCharge={slot.ult}
+                  hp={slot.hp}
+                  maxHp={slot.maxHp}
+                  shieldHp={slot.shieldHp}
+                  burning={slot.burning}
+                  charging={slot.charging}
+                  chargingSkillName={slot.chargingSkillName}
+                  frozen={slot.frozen}
+                  stunned={slot.stunned}
+                  webbed={slot.webbed}
+                  poisoned={slot.poisoned}
+                  guarded={slot.guarded}
+                  buffs={slot.buffs}
+                  activeTurn={slot.activeTurn}
+                  hitAt={slot.hitAt}
+                  ultAt={slot.ultAt}
+                  fireAt={slot.fireAt}
+                  destroyAt={slot.destroyAt}
+                  seed={slot.seed}
+                  flyIn={slot.flyIn}
+                  keepVisible={slot.keepVisible}
+                  reducedMotion={reducedMotion}
+                />
+              </group>
             </SeaFloatGroup>
           )
         })}

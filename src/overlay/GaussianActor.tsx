@@ -1,3 +1,4 @@
+import { orderedDitherGLSL } from './artPalette'
 import { ArenaArtLayer, isVisibleInScene, useArtContents, type ArenaLayer } from './ArenaArtLayer'
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
@@ -120,7 +121,7 @@ uniform float uDither;
 uniform vec2 uBuffer;
 uniform bool uSea;
 out vec4 outColor;
-const int bayer[16]=int[16](0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5);
+${orderedDitherGLSL}
 void main() {
   vec2 q=abs(vOffset);
   float r2=mix(dot(q,q),pow(pow(q.x,6.)+pow(q.y,6.),1./3.),vSquare);
@@ -128,9 +129,8 @@ void main() {
   float alpha=min(.985,vPigment.a*exp(-.49*pow(r2,1.13)));
   if (alpha<.014) discard;
   float raster=uSea?min(.67,520./uBuffer.y):.66;
-  ivec2 px=ivec2(gl_FragCoord.xy*raster);
-  float ordered=(float(bayer[(px.y&3)*4+(px.x&3)])+.5)/16.-.5;
-  vec3 color=clamp(vPigment.rgb+ordered*pow(uDither,.68)*(uSea?.188:.085),0.,1.);
+  vec3 color=vPigment.rgb;
+  if (uDither>0.) color=orderedPigment(color,floor(gl_FragCoord.xy*raster),uDither,.46);
   outColor=vec4(pow(color,vec3(2.2))*alpha*vLight,alpha);
 }
 `

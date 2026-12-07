@@ -704,7 +704,7 @@ export const HologramCard = memo(function HologramCard({
     const targetFlip = flipped || faceDown ? Math.PI : 0
     face.current.rotation.y = reducedMotion ? targetFlip : MathUtils.damp(face.current.rotation.y, targetFlip, 7, dt)
     // Lift gently ONLY while flipping so the flat card never clips into the tabletop!
-    const flipArc = Math.sin(face.current.rotation.y) * 0.44 * scale
+    const flipArc = Math.abs(Math.sin(face.current.rotation.y)) * (width / 2) * scale
 
     const shakeX = shock && !reducedMotion ? 0.09 * Math.sin(hurtAge * 78) * Math.exp(-hurtAge * 5) : 0
     float.current.position.set(

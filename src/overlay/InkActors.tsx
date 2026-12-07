@@ -412,17 +412,10 @@ void main() {
   }
 
   vec3 c = col.rgb;
-  // Move Bayer dither pattern rigidly with camera (world-anchored dither prevents shimmering!)
-  float d = bayer(px - uCamDitherOffset) - 0.5;
   bool isHero = myPart >= (29.5 / 255.0);
 
   if (myEm < 0.5) {
-    if (uDither > 0.001) {
-      float dAmp = uPaletteMode < 0.5 ? 0.045 : uPaletteMode < 1.5 ? 0.04 : 0.14;
-      c = clamp(c + d * dAmp * uDither, 0.0, 1.0);
-    }
-
-    c = applyArtPalette(c, uPaletteMode);
+    c = stylePigment(c, px - uCamDitherOffset, uDither, uPaletteMode);
 
     if (uOutlineEnabled > 0.5) {
       if (isHero) {

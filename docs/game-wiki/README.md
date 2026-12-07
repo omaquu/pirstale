@@ -6,7 +6,7 @@
 | --- | --- |
 | [Bossit ja areenat](../areenat-ja-bossit.md) | Alkuperäinen Gaussian-näkymä, pelikoordinaatit, varjoverkko, 12 korttipaikkaa ja OBS-rajaus. |
 | [Iki-Turson liike ja meri](../iki-turso-motion.md) | Sukelluskulma, vedenpinnan kontakti, leviävä aalto, jäykkä pääpyyhkäisy ja majakan kierto. |
-| [Minotauruksen koepöytä](../minotaurus.md) | Konseptista luotu Gaussian-areena ja animoitu bossi. Erillinen esikatselu visuaalista hyväksyntää varten. |
+| [Minotauruksen hahmokatselmus](../minotaurus.md) | Tarkista sarvet, kuono, sorkat ja iskujen liikeradat erillisessä 3D-näkymässä ennen areenan suunnittelua. |
 | [Jono ja sade](../raid-saannot.md) | Osallistujien järjestys, liittymisen kuittaus, sateen vaikutus vahinkoon ja voittosaaliiseen. |
 | [Saaliinjako ja palkintopalli](../raid-tulokset.md) | Arkun, voittajien ja kaikkien osallistujien tulosten esitysjärjestys. |
 | [Perusasu](../perusasu.md) ja [aseanimaatiot](../aseanimaatiot.md) | Kasvojen valinta, hiusväri, vaatteen istuvuus, luusto ja aseen kiinnitys. |

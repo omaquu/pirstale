@@ -1,6 +1,9 @@
-import { useEffect, useMemo } from 'react'
-import { CanvasTexture, SRGBColorSpace } from 'three'
+import { useFrame } from '@react-three/fiber'
+import { useEffect, useMemo, useRef } from 'react'
+import { CanvasTexture, Mesh, SRGBColorSpace } from 'three'
 import type { BossKind } from '../cards/card'
+import { IKI_ORIGIN } from './ikiTurso/rig'
+import { KALMA_ORIGIN } from './kalma/kalmaTrial'
 
 const ELEMENT_META: Record<string, { icon: string; label: string }> = {
   fire: { icon: '🔥', label: 'Tuli' },
@@ -39,7 +42,6 @@ function paintBossFloorGauge(
 
   const [barA, barB, borderCol] = BOSS_BAR_COLORS[bossId] ?? BOSS_BAR_COLORS.warden
 
-  // Engraved metallic/stone tabletop floor plaque flush with the arena floor in front of the boss!
   ctx.save()
   ctx.beginPath()
   ctx.roundRect(14, 12, W - 28, H - 24, 24)
@@ -168,6 +170,19 @@ export function BossFloorGauge({
   weaknesses: string[]
   chestMode: boolean
 }) {
+  const plaque = useRef<Mesh>(null)
+  const origin = bossId === 'kalma' ? KALMA_ORIGIN : bossId === 'iki-turso' ? IKI_ORIGIN : undefined
+  useFrame(({ camera }) => {
+    if (!origin || !plaque.current) return
+    // Keep the plaque on the near lip of this boss's footprint as the raid camera orbits.
+    const view = camera.matrixWorld.elements
+    const yaw = Math.atan2(view[8], view[10])
+    const sea = bossId === 'iki-turso'
+    const radius = sea ? 1.48 : .88
+    plaque.current.position.set(origin[0] + Math.sin(yaw) * radius,
+      origin[1] + (sea ? .74 : .72), origin[2] + Math.cos(yaw) * radius)
+    plaque.current.quaternion.copy(camera.quaternion)
+  })
   const tex = useMemo(() => {
     const c = document.createElement('canvas')
     c.width = 768
@@ -196,9 +211,9 @@ export function BossFloorGauge({
   }, [tex, bossId, bossName, bossHp, bossMaxHp, resKey, weakKey, chestMode])
 
   return (
-    <mesh position={[0, 0.036, bossId === 'kalma' ? -1.50 : -0.34]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={bossId === 'kalma' ? 2.5 : 11}>
-      <planeGeometry args={[2.55, 0.59]} />
-      <meshBasicMaterial map={tex} transparent depthWrite={false} toneMapped={false} />
+    <mesh ref={plaque} name="Raid boss health plaque" position={[0, .036, -.34]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={11}>
+      <planeGeometry args={origin ? [2.28, .523] : [2.55, .59]} />
+      <meshBasicMaterial map={tex} transparent alphaTest={.05} depthWrite toneMapped={false} />
     </mesh>
   )
 }

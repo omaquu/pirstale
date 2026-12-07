@@ -1,4 +1,4 @@
-export const artPaletteGLSL = /* glsl */ `
+export const orderedDitherGLSL = /* glsl */ `
 float bayer(vec2 p) {
   int x = int(mod(p.x, 4.0));
   int y = int(mod(p.y, 4.0));
@@ -11,8 +11,19 @@ float bayer(vec2 p) {
     3.0, 11.0, 1.0, 9.0,
     15.0, 7.0, 13.0, 5.0
   );
-  return m[idx] / 16.0;
+  return (m[idx] + 0.5) / 16.0;
 }
+
+// All values are display-space pigment. The centred matrix changes colour only.
+vec3 orderedPigment(vec3 c, vec2 cell, float strength, float peakSpan) {
+  float t = clamp(strength, 0.0, 1.0);
+  float span = peakSpan * t * mix(0.64, 1.0, smoothstep(0.02, 0.38, t));
+  return clamp(c + (bayer(cell) - 0.5) * span, 0.0, 1.0);
+}
+`
+
+export const artPaletteGLSL = /* glsl */ `
+${orderedDitherGLSL}
 
 const vec3 PAL_DF24[24] = vec3[24](
   vec3(0.06, 0.05, 0.10), vec3(0.12, 0.14, 0.24), vec3(0.20, 0.25, 0.40), vec3(0.36, 0.47, 0.68),
@@ -182,5 +193,10 @@ vec3 applyArtPalette(vec3 c, float uPaletteMode) {
     }
 
   return c;
+}
+
+// Keep indexed palettes exact: displace the input, then choose the nearest swatch.
+vec3 stylePigment(vec3 c, vec2 cell, float strength, float palette) {
+  return applyArtPalette(orderedPigment(c, cell, strength, palette < 2.5 ? 0.46 : 0.68), palette);
 }
 `

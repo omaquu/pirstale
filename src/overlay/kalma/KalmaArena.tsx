@@ -8,6 +8,7 @@ import { KALMA_ORIGIN, skullCastOrigin } from './kalmaTrial'
 import { GraveyardMist } from './GraveyardMist'
 import { GraveyardTerrain } from './GraveyardTerrain'
 import { KalmaActor } from './KalmaActor'
+import { KalmaScratch } from './effects/scratch'
 import { KalmaSkulls } from './effects/skulls'
 import { makeKalmaEffect, moveDuration, type KalmaCombat, type KalmaSlot, type KalmaTrial } from './kalmaTrial'
 
@@ -22,11 +23,14 @@ function KalmaAttack({ trial, slots, reducedMotion }: {
   const targets = useRef(slots).current
   const effect = useMemo(() => makeKalmaEffect(trial.move, targets, trial.targetIndex), [targets, trial.move, trial.targetIndex])
   useEffect(() => () => effect?.dispose(), [effect])
-  useFrame(() => {
+  useFrame(({camera}) => {
     if (!effect) return
     const age = performance.now() - trial.at
     effect.visible = age >= 0 && age < moveDuration[trial.move]
-    if (effect.visible) effect.seek(age / 1000, 1, reducedMotion)
+    if (effect.visible) {
+      if (effect instanceof KalmaScratch) effect.faceCamera(camera.quaternion)
+      effect.seek(age / 1000, 1, reducedMotion)
+    }
   })
   return effect ? <primitive object={effect} /> : null
 }

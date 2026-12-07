@@ -2,7 +2,7 @@
 
 ## Tuo alkuperäinen Gaussian-splat-areena
 
-1. Avaa bossin hyväksytty HTML-esikatselu ja etsi sen käyttämä mallidata tai proseduraalinen generaattori. Tuo koko näkymä peliin. Kalman maasto, hautakivet ja kasvillisuus kuuluvat samaan kokonaisuuteen kuin Kalma. Iki-Turson kokonaisuuteen kuuluvat meri, kivet, roiskeet, majakka, valokeila sekä kuolema- ja aarrekohdat.
+1. Avaa bossin hyväksytty HTML-esikatselu ja etsi sen käyttämä mallidata tai proseduraalinen generaattori. Tuo koko näkymä peliin. Kalman maasto, hautakivet ja kasvillisuus kuuluvat samaan kokonaisuuteen kuin Kalma. Iki-Turson kokonaisuuteen kuuluvat meri, kivet, roiskeet, majakka, veden heijastukset sekä kuolema- ja aarrekohdat.
 2. Säilytä splattien sijainnit, kolmen akselin mittakaavat, rotaatiot, värit, peittävyydet, normaalit ja luupainot. Säilytä efektiryhmien tunnisteet ja alkuperäisten animaatioiden ajoitus. Vertaa tulosta lähteeseen edestä, sivulta sekä kuoleman ja arkun ilmestymisen hetkellä.
 3. Sovita lähde pelipöydän noin 7,45 × 9,35 yksikön alueelle. Käytä samaa muunnosta maastolle ja siihen sidotuille yksityiskohdille. Aseta 12 korttipaikkaa ja hahmot areenan pinnalle. Hae niiden järjestys ja keskitys tiedostosta `formation.ts`. Kohdista iskut hahmojen todellisiin pelikoordinaatteihin.
 4. Tee animoitu, matalapolygoninen mesh varjoja varten. Mesh käyttää näkyvän Gaussian-bossin luumuunnoksia. Aseta verkolle `castShadow` ja ympäristön vastaanottajalle `receiveShadow`. Säilytä näkyvän pinnan alkuperäiset splatit.
@@ -42,7 +42,13 @@ Kalman maasto käyttää alkuperäistä hautausmaageneraattoria. Kivitasot, haut
 
 Pääkalloloitsu lähettää yhden vihreän kallon enintään neljälle eri elossa olevalle pelaajalle. Kalma jakaa ne pöydän kaarelle. Seuraava taito aiheuttaa yhden osuman kullekin merkitylle pelaajalle. Kuolleen kohteen tilalle valitaan seuraava vielä merkitsemätön elossa oleva pelaaja. Tapahtumaloki sisältää kaikki aktiiviset kohdetunnukset, joten toisto ja uudelleenliittyminen käyttävät samoja kohteita. Kalman kilpi pysyy, kunnes sen HP on kulunut loppuun.
 
-Tarkista myös käsien huitaisu kallojen lähdössä, vartalon kaksinkertainen kierros luupyörremyrskyssä ja osumareaktio. Kuoleman hetkellä mallin omat kylkiluut, nikamat, raajaluut ja kruunattu kallo irtoavat: 222 kappaletta lentää kaarilla, kimpoaa kerran ja häviää ennen arkun ilmestymistä. Avaamalla saman voiton myöhemmin näkee kierroksen alkuperäisen arkun.
+Kalman alla ja kaikissa kahdessatoista korttipaikassa näkyy sama hautausmaan maa. Säilytä alkuperäiset maa- ja sorasplatit. Madalla mahdolliset kohoumat korttipinnan alle ja poista ainoastaan pelikortin tilaan ulottuvat rekvisiitat. Käytä hautausmaan harmaanvihreää täytevaloa.
+
+Luupyörremyrskyssä pyörivät luut ja pöly. Kalma pysyy paikallaan ja ohjaa myrskyä käsillään. Tarkista vuorotteleva olkavarsien liike myös odotuksessa. Kalloheiton lähtöpiste seuraa saman animaation vasenta kämmentä.
+
+Luurangon raapaisu osuu 1 290 ms kutsun alusta. Raidin vahinko ja kolme viiltoa käyttävät samaa `KALMA_CLAW_CONTACT_MS`-arvoa. Piirrä viillot kohteen kameranpuoleiselle pinnalle syvyyspuskurin kanssa, jotta ne näkyvät pelaajan ja maaston edessä. Testaa kokonaisella pöydällä sekä raapaisun osumakuva että luiden hajoaminen.
+
+Kuoleman hetkellä mallin omat kylkiluut, nikamat, raajaluut ja kruunattu kallo irtoavat: 222 kappaletta lentää kaarilla, kimpoaa kerran ja häviää ennen arkun ilmestymistä. Avaamalla saman voiton myöhemmin näkee kierroksen alkuperäisen arkun.
 
 
 ## Gaussian-pinnan ja efektien piirto
@@ -52,3 +58,9 @@ Kuvaa splatin keskipiste, kolme akselimittaa ja suunta mallin paikallisissa koor
 Piirrä Gaussian-pelaajat yhteen `ArenaArtLayer`-ryhmään (`kind="actors"`). Sama polku palvelee yhden hahmon korttipajaa ja kahtatoista raidihahmoa. Bossi saa oman värin ja syvyyden. Kokoa samanaikaiset kutsutut luurangot ja pääkallot samaan efektiryhmään. Sijoita DOM-tekstit ryhmän ulkopuolelle. Kun ase rekisteröi suukappaleen tai käden sijainnin, `useArtHostScene()` palauttaa alkuperäisen pelinäkymän myös sisäisestä piirrosta.
 
 2×2 Supersample ottaa neljä peittonäytettä taidepikseliä kohti. Hard Pixel lukitsee värin pikseliruudukkoon. Reunoilla käytetään lähintä peitettyä syvyyttä, jotta taustalla liikkuva valo ei vuoda hahmon läpi. Sisäviivat käyttävät pinnan taitosta ja paikallista värirajaa. Pöydän oma sisäviivasäädin vaikuttaa areenaan. Hahmojen säädin ohjaa pelaajia, bossia ja kutsuttuja olentoja. Testaa kummatkin kuvasta, jossa kamera, animaatio ja sade on pysäytetty. Vertaa samalla taidepikselikoolla supersamplausta sekä pehmeillä että kovilla pikseleillä.
+
+### Ditherin säätö ja tarkistus
+
+Pöydän dither säätää merta tai hautausmaan maastoa. Hahmojen dither säätää bossia, pelaajia ja Kalman kutsuja. Kumpikin liukusäädin etenee prosenttiyksiköittäin. Nolla näyttää alkuperäisen pigmentin valitulla paletilla. 2 % on hienovarainen, 34 % erottuu tekstuurissa ja 100 % tuo 4 × 4 -Bayer-kuvion selvästi esiin. Hahmojen lähtöarvo on 6 % ja pöydän 34 %.
+
+Tee vertailu samalla kameralla ja pysäytetyllä animaatiolla. Ota ensin kuva nollassa ja nosta vain testattavan kerroksen arvoa. Kokeile ilman palettia ja uudelleen Dark Fantasy 24 -paletilla. Ilman palettia kuvio muuttaa pikselin kirkkautta. Kiinteällä paletilla se vaihtaa osan pikseleistä paletin viereiseen sävyyn. Vertaa myös peittokanavaa. Sen pitää olla sama kaikilla voimakkuuksilla, jotta valot eivät pääse näkyviin hahmon läpi ditheriä nostettaessa.

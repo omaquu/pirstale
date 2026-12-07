@@ -24,12 +24,15 @@ export function usePlayerBattleSampler(slot: ActorSlot, reducedMotion: boolean, 
   }),[])
   useLayoutEffect(() => registerPlayerSocket(scene,slot.id,rig.socket),[scene,slot.id,rig])
   const style = weaponStyle(slot.draft.weapon)
+  const phase = useMemo(() => Array.from(slot.id).reduce((value,c) => (value*31+c.charCodeAt(0))>>>0,0)%997/97,[slot.id])
   const [x,y,z] = slot.position
   const [aimX,aimY,aimZ] = slot.aimAt ?? [x,y+.8,z+2]
-  const { yaw,scale,attackAt,followup,shieldBash,hurtAt } = slot
+  const { yaw,scale,attackAt,followup,shieldBash,hurtAt,cheerAt,lootWon } = slot
   return useCallback((pose: Float32Array,time: number) => {
     const now = performance.now(), age = reducedMotion ? Infinity : (now-(attackAt ?? -Infinity))/1000
-    const sway = reducedMotion ? 0 : .004*Math.sin(time*2.4) + .15*Math.max(0,.28-(now-(hurtAt ?? -Infinity))/1000)
+    const clock = reducedMotion ? 0 : time+phase
+    const hurt = reducedMotion ? Infinity : (now-(hurtAt ?? -Infinity))/1000
+    const cheer = reducedMotion ? Infinity : lootWon ? clock%2.4 : (now-(cheerAt ?? -Infinity))/1000
     rig.transform.makeRotationY(yaw).setPosition(x,y,z)
     rig.transform.scale(rig.origin.setScalar(scale*playerModelScale))
     if (mount.current) {
@@ -37,7 +40,7 @@ export function usePlayerBattleSampler(slot: ActorSlot, reducedMotion: boolean, 
       rig.transform.premultiply(mount.current.matrixWorld)
     }
     rig.aim.set(aimX,aimY,aimZ).applyMatrix4(rig.inverse.copy(rig.transform).invert())
-    rig.sample(pose,style,Boolean(followup),Boolean(shieldBash),age,sway,rig.aim)
+    rig.sample(pose,style,Boolean(followup),Boolean(shieldBash),age,0,rig.aim,clock,hurt,cheer)
     if (style!=='bow' && style!=='relic' && style!=='wand') return
     const bone = style==='bow' ? arrowJoint : weaponJoint
     if (style==='bow') rig.origin.set(.014,.012,.245)
@@ -46,8 +49,8 @@ export function usePlayerBattleSampler(slot: ActorSlot, reducedMotion: boolean, 
     rig.socket.muzzle.copy(rig.origin).applyMatrix4(rig.joint.fromArray(pose,bone*16)).applyMatrix4(rig.transform)
     if (attackAt!==undefined && attackAt!==rig.lastShot) {
       rig.lastShot=attackAt
-      rig.sample(rig.shot,style,Boolean(followup),Boolean(shieldBash),reducedMotion ? Infinity : releaseMs/1000,sway,rig.aim)
+      rig.sample(rig.shot,style,Boolean(followup),Boolean(shieldBash),reducedMotion ? Infinity : releaseMs/1000,0,rig.aim,clock,hurt,cheer)
       rig.socket.release.copy(rig.origin).applyMatrix4(rig.joint.fromArray(rig.shot,bone*16)).applyMatrix4(rig.transform)
     }
-  },[rig,mount,style,x,y,z,yaw,scale,aimX,aimY,aimZ,attackAt,followup,shieldBash,hurtAt,reducedMotion])
+  },[rig,mount,style,x,y,z,yaw,scale,aimX,aimY,aimZ,attackAt,followup,shieldBash,hurtAt,cheerAt,lootWon,phase,reducedMotion])
 }

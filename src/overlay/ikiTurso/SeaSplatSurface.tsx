@@ -262,7 +262,7 @@ export function SeaSplatSurface({ radii, reducedMotion, trial, defeatedAt, rain 
     uniforms.uBeacon.value.set(Math.cos(bearing), Math.sin(bearing), light)
     const waves: Vector4[] = uniforms.uWave.value
     let used = 0
-    if (trial) {
+    if (trial && !reducedMotion) {
       const elapsed = (now - trial.at) / 1000
       for (const contact of contacts) {
         const age = elapsed - contact.at

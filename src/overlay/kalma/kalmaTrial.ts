@@ -43,7 +43,7 @@ export const moveDuration: Record<KalmaMove, number> = {
 
 export function makeKalmaEffect(move: KalmaMove, slots: readonly KalmaSlot[], targetIndex?: number) {
   const centerIndex = targetIndex ?? Math.floor(slots.length / 2)
-  const [x, , z] = slots[centerIndex]?.position ?? actorTransform(0, 1).position
+  const [x, y, z] = slots[centerIndex]?.position ?? actorTransform(0, 1).position
   if (move === 'intro') return undefined
   if (move === 'skulls') {
     const livePositions = slots.map(({ position: [px, py, pz] }) => [px, py + .60, pz] as const)
@@ -64,7 +64,7 @@ export function makeKalmaEffect(move: KalmaMove, slots: readonly KalmaSlot[], ta
   }
   const effect = new KalmaScratch()
   const size = .64
-  effect.position.set(x, .015, z - size)
+  effect.position.set(x, y, z - size)
   effect.scale.setScalar(size)
   return effect
 }

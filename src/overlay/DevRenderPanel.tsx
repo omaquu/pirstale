@@ -158,7 +158,7 @@ export function DevRenderPanel({ embedded = false }: { embedded?: boolean; storm
               type="range"
               min={0}
               max={1}
-              step={0.02}
+              step={0.01}
               value={s.tableDitherStrength}
               onChange={(e) => updateDevRenderSettings({ tableDitherStrength: Number(e.target.value) })}
             />
@@ -207,7 +207,7 @@ export function DevRenderPanel({ embedded = false }: { embedded?: boolean; storm
               type="range"
               min={0}
               max={1}
-              step={0.02}
+              step={0.01}
               value={s.dither}
               onChange={(e) => updateDevRenderSettings({ dither: Number(e.target.value) })}
             />

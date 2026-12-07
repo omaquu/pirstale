@@ -1,6 +1,7 @@
 import {
-  CatmullRomCurve3, Group, InstancedMesh, Mesh, MeshBasicMaterial, Object3D, Vector3, TubeGeometry,
+  BufferGeometry, DoubleSide, Float32BufferAttribute, Group, InstancedMesh, Mesh, MeshBasicMaterial, Object3D, type Quaternion,
 } from 'three'
+import { KALMA_CLAW_CONTACT_MS } from '../../../cards/kalmaTiming.mjs'
 import { ease, saturate } from './spray'
 import { MeleeImpact } from './melee-impact'
 import { createBoneKit, flyingBoneGeometry } from './skeleton'
@@ -8,26 +9,41 @@ import { Emergence } from './summon'
 
 export const KALMA_SCRATCH_ID = 'pirstale/kalma-skeleton-scratch'
 export const KALMA_SCRATCH_MS = 2930
-const contact = 1.29
+const contact = KALMA_CLAW_CONTACT_MS / 1000
 const breakAt = 1.56
 const pieces = 22
 
+const segments = 16
 function clawMark(index: number) {
-  const y = index * 0.076
-  const points = [
-    new Vector3(0.69, 1.49 + y, 0.58), new Vector3(0.46, 1.29 + y, 0.86),
-    new Vector3(-0.02, 1.12 + y, 1.06), new Vector3(-0.53, 0.99 + y, 0.94),
-  ]
-  return new Mesh(new TubeGeometry(new CatmullRomCurve3(points), 20, 0.017 - index * 0.003, 5), new MeshBasicMaterial({
-    color: index === 0 ? '#e5f4c8' : '#8ed6ad', transparent: true, depthWrite: false, toneMapped: false,
+  const vertices: number[] = [], indices: number[] = []
+  const separation = (index - 1) * .265
+  for (let step = 0; step <= segments; step++) {
+    const t = step / segments
+    const x = .53 - 1.13 * t - separation * .67
+    const y = .43 - .95 * t - .13 * Math.sin(Math.PI * t) + separation * .75
+    const width = (.054 - .004 * index) * Math.sin(Math.PI * t) ** .68
+    vertices.push(x - width, y + width, 0, x + width, y - width, 0)
+    if (step < segments) {
+      const n = step * 2
+      indices.push(n, n + 1, n + 2, n + 1, n + 3, n + 2)
+    }
+  }
+  const geometry = new BufferGeometry()
+  geometry.setAttribute('position', new Float32BufferAttribute(vertices, 3))
+  geometry.setIndex(indices)
+  // The boss art pass composites by depth. A purely transparent slash with no
+  // written depth appears behind the hero or even behind the opaque table.
+  return new Mesh(geometry, new MeshBasicMaterial({
+    color: ['#e5ffbd','#f2ffe0','#a4ebb0'][index], side: DoubleSide,
+    transparent: true, depthWrite: true, toneMapped: false,
   }))
 }
-
 export class KalmaScratch extends Group {
   private readonly kit = createBoneKit(true)
   private readonly skeleton = this.kit.skeleton(false)
   private readonly emergence: Emergence
   private readonly hit: MeleeImpact
+  private readonly contactPlane = new Group()
   private readonly streaks = [0, 1, 2].map(clawMark)
   private readonly fragments = new InstancedMesh(flyingBoneGeometry(), new MeshBasicMaterial({
     vertexColors: true, color: '#dbcba7', toneMapped: false,
@@ -38,10 +54,20 @@ export class KalmaScratch extends Group {
     super()
     this.emergence = new Emergence(seed)
     this.hit = new MeleeImpact(seed + 31)
-    this.hit.position.set(0, 0.99, 1.03)
+    this.contactPlane.add(...this.streaks)
+    this.faceCamera(this.contactPlane.quaternion)
+    this.hit.position.set(0, 1.03, 1.04)
     this.hit.scale.setScalar(0.82)
     this.fragments.frustumCulled = false
-    this.add(this.skeleton.root, this.emergence, this.fragments, ...this.streaks, this.hit)
+    this.add(this.skeleton.root, this.emergence, this.fragments, this.contactPlane, this.hit)
+  }
+
+  faceCamera(cameraRotation: Quaternion) {
+    this.contactPlane.quaternion.copy(cameraRotation)
+    // Project the gouges on the visible surface of the target instead of its spine.
+    this.contactPlane.position.set(0, 0, .49).applyQuaternion(cameraRotation)
+    this.contactPlane.position.y += 1.12
+    this.contactPlane.position.z += 1
   }
 
   seek(time: number, _brightness = 1, reducedMotion = false) {
@@ -64,8 +90,9 @@ export class KalmaScratch extends Group {
     this.hit.seek(time - contact, 1, reducedMotion)
     for (const [i, streak] of this.streaks.entries()) {
       const age = time - contact - i * 0.016
-      streak.material.opacity = 0.92 * ease(-0.042, 0.035, age) * (1 - ease(0.062, 0.24, age))
-      streak.visible = streak.material.opacity > 0.012
+      streak.geometry.setDrawRange(0, 6 * Math.ceil(segments * ease(-.055, .09, age)))
+      streak.material.opacity = 1 - ease(.18, .49, age)
+      streak.visible = age >= -.055 && streak.material.opacity > .025
     }
     const age = Math.max(0, time - breakAt)
     this.fragments.visible = time >= breakAt

@@ -31,13 +31,17 @@ function cemeteryModel(): GaussianModel {
     if (crop && radial > .995) continue
     const fit = !crop && radial > .90 ? (.90 + .095 * (1 - Math.exp(-10 * (radial - .90)))) / radial : 1
     const extent = 2.75 * cemeteryScale * Math.max(...source.points.subarray(p+3,p+6))
-    if (footprints.some(pad => {
+    const underCard = footprints.some(pad => {
       const dx=x*fit-pad.x, dz=z*fit-pad.z
       return Math.abs(dx*pad.cosine-dz*pad.sine) < pad.halfWidth+.075+extent &&
         Math.abs(dx*pad.sine+dz*pad.cosine) < pad.halfLength+.075+extent
-    })) continue
+    })
+    // Keep Kalma.html's soil and gravel beneath the card. Only flatten raised earth and
+    // remove authored props whose footprint could interrupt the card face.
+    if (underCard && i >= 22850) continue
+    const height = underCard ? Math.min(source.points[p + 1], .045) : source.points[p + 1]
     shapes.push(source.shapes[i])
-    points.push(x * fit / cemeteryScale, source.points[p + 1], (z * fit - cemeteryOrigin[2]) / cemeteryScale,
+    points.push(x * fit / cemeteryScale, height, (z * fit - cemeteryOrigin[2]) / cemeteryScale,
       ...source.points.subarray(p + 3, p + 10))
     normals.push(...source.normals.subarray(i * 3, i * 3 + 3))
     rotations.push(...source.rotations.subarray(i * 4, i * 4 + 4))
@@ -60,21 +64,5 @@ export function GraveyardTerrain() {
       <circleGeometry args={[1, 96]} />
       <shadowMaterial transparent opacity={.45} depthWrite={false} />
     </mesh>
-    {slotPads.map(({ position: [x, , z], rotation, scale }, index) => (
-      <group key={index} name={`Kalman korttipaikka ${index + 1}`} position={[x, .011, z]} rotation={rotation}>
-        <mesh position-z={-.015} renderOrder={2} receiveShadow>
-          <boxGeometry args={[1.75 * scale, 2.43 * scale, .028]} />
-          <meshStandardMaterial color="#303830" roughness={.78} />
-        </mesh>
-        <mesh position-z={.002} renderOrder={2}>
-          <planeGeometry args={[1.72 * scale, 2.39 * scale]} />
-          <meshStandardMaterial color="#566d5e" emissive="#2e523d" emissiveIntensity={.40} roughness={.82} />
-        </mesh>
-        <mesh position-z={.004} renderOrder={2}>
-          <planeGeometry args={[1.65 * scale, 2.32 * scale]} />
-          <meshStandardMaterial color="#26362f" roughness={.86} />
-        </mesh>
-      </group>
-    ))}
   </group>
 }

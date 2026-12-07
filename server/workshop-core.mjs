@@ -1,3 +1,4 @@
+import { KALMA_CLAW_CONTACT_MS } from '../src/cards/kalmaTiming.mjs'
 import { castSkulls, remainingSkulls } from '../src/cards/kalmaOrbits.mjs'
 import { podiumStartsAt } from '../src/cards/raidResults.mjs'
 import { handleDuels } from './duels.mjs'
@@ -622,7 +623,7 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
           ...(move === 'skulls' ? { kalmaSkullTargets: skullTargets.map(hero => hero.slot.id) } : {}),
           kalmaShieldHp, bossHp, ticker: `Kalma: ${labels[move]}`})
         if (move === 'vortex' || move === 'scratch') {
-          const impact = cursor + (move === 'scratch' ? 1290 : 1600)
+          const impact = cursor + (move === 'scratch' ? KALMA_CLAW_CONTACT_MS : 1600)
           for (const hero of target ? [target] : living) {
             const { dmg, guarded, dodged } = applyDamageToHero(hero, (move === 'scratch' ? 19 : 13) * sizeScale)
             if (!dodged) addUlt(hero, ultGainDamaged)

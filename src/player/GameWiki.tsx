@@ -1,4 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { assembleCard } from '../cards/card'
+import { allConsumables, starterDraft } from '../cards/equipment.mjs'
+import { starterHero } from '../cards/heroes.mjs'
+import { packArt } from '../cards/artUrls'
+import { EquipmentCardFace, equipmentCardPrint } from '../viewer/EquipmentCardFace'
+import { MiniHeroCard } from '../viewer/HeroCard'
+import './game-wiki-cards.css'
 import { wikiItems, wikiPacks } from '../cards/playerWikiCatalog.mjs'
 import { WikiGuide, guideTitles, type GuideId } from './WikiGuide'
 import { wikiOwnedCards } from './wikiOwnership.mjs'
@@ -52,9 +59,27 @@ function findId(path: string) {
 function TextList({ lines }: { lines: string[] }) {
   return lines.length === 0 ? null : <ul>{lines.map(line => <li key={line}>{line}</li>)}</ul>
 }
-function ItemThumb({ item }: { item: Item }) {
-  return item.image ? <img className="wiki-thumb" src={import.meta.env.BASE_URL + 'cards/nyx/' + item.image} alt="" loading="lazy"
-    onError={e => { e.currentTarget.hidden = true }} /> : null
+const equipmentById = new Map(allConsumables.map(item => [item.id, item]))
+const heroPreviews = new Map(items.filter(item => item.kind === 'hero').map(item =>
+  [item.id, assembleCard({ ...starterDraft, hero: { ...starterHero, id: item.id, name: item.label } })]))
+
+function WikiCard({ item, linked = false }: { item: Item; linked?: boolean }) {
+  const equipment = equipmentById.get(item.id)
+  const hero = heroPreviews.get(item.id)
+  const open = linked ? () => { location.hash = cardUrl(item.id) } : undefined
+  return <div className="wiki-card-stage" onPointerMove={event => {
+    const bounds = event.currentTarget.getBoundingClientRect()
+    event.currentTarget.style.setProperty('--tilt-x', ((.5 - (event.clientY - bounds.top) / bounds.height) * 22) + 'deg')
+    event.currentTarget.style.setProperty('--tilt-y', (((event.clientX - bounds.left) / bounds.width - .5) * 24) + 'deg')
+  }} onPointerLeave={event => {
+    event.currentTarget.style.removeProperty('--tilt-x')
+    event.currentTarget.style.removeProperty('--tilt-y')
+  }}>
+    {equipment && (linked
+      ? <button type="button" className="collectible item-card" {...equipmentCardPrint(equipment)} onClick={open}><EquipmentCardFace item={equipment}/></button>
+      : <div className="collectible item-card" {...equipmentCardPrint(equipment)}><EquipmentCardFace item={equipment}/></div>)}
+    {hero && <MiniHeroCard card={hero} active={false} disabled={false} onSelect={open}/>}
+  </div>
 }
 type Ownership = Map<string, number> | null
 function OwnedLabel({ id, owned }: { id: string; owned: Ownership }) {
@@ -66,19 +91,19 @@ function ItemList({ list, owned }: { list: Item[]; owned: Ownership }) {
   const [limit, setLimit] = useState(30)
   return <>
     <ul className="wiki-item-list">{list.slice(0, limit).map(item =>
-      <li key={item.id}><a href={cardUrl(item.id)}><ItemThumb item={item}/><span><strong>{item.label}</strong><small>{[item.slotLabel, item.rarityLabel].filter(Boolean).join(' · ')}</small><OwnedLabel id={item.id} owned={owned}/></span></a></li>)}</ul>
+      <li key={item.id}><WikiCard item={item} linked/><OwnedLabel id={item.id} owned={owned}/></li>)}</ul>
     {limit < list.length && <button className="wiki-more" onClick={() => setLimit(n => n + 30)}>Näytä lisää ({list.length - limit})</button>}
   </>
 }
 function PackLinks({ list }: { list: Pack[] }) {
   return <ul className="wiki-pack-list">{list.map(pack => <li key={pack.id}><a href={packUrl(pack.id)}>
-    <strong>{pack.label}</strong><span>{pack.description}</span></a></li>)}</ul>
+    <img src={packArt(pack.id)} alt="" loading="lazy"/><strong>{pack.label}</strong></a></li>)}</ul>
 }
 function ItemPage({ item, owned }: { item: Item; owned: Ownership }) {
   const category = collection.find(c => c.kind === item.kind)!
   return <>
     <a className="wiki-back" href={'#wiki/' + category.id}>‹ {category.title}</a>
-    <div className="wiki-item-heading"><ItemThumb item={item}/><div><h2>{item.label}</h2><p>{[item.slotLabel, item.rarityLabel].filter(Boolean).join(' · ')}</p><OwnedLabel id={item.id} owned={owned}/></div></div>
+    <div className="wiki-item-heading"><WikiCard item={item}/><div><h2>{item.label}</h2><p>{[item.slotLabel, item.rarityLabel].filter(Boolean).join(' · ')}</p><OwnedLabel id={item.id} owned={owned}/></div></div>
     {item.description && <p>{item.description}</p>}
     {!!item.stats?.length && <><h3>Ominaisuudet</h3><TextList lines={item.stats}/></>}
     {item.prerequisite && <p>{item.prerequisite}</p>}
@@ -97,17 +122,17 @@ function ItemPage({ item, owned }: { item: Item; owned: Ownership }) {
 function PackPage({ pack }: { pack: Pack }) {
   return <>
     <a className="wiki-back" href="#wiki/pakat">‹ Korttipakat</a>
-    <h2>{pack.label}</h2><p>{pack.description}</p>
+    <div className="wiki-pack-heading"><img src={packArt(pack.id)} alt=""/><div><h2>{pack.label}</h2><p>{pack.description}</p></div></div>
     <h3>Mistä saan pakan?</h3><TextList lines={pack.acquisition}/>
     <p><a href="#shop">Kauppaan</a> · <a href="#market">Huutokauppaan</a> · <a href="#inventory">Omat pakat</a></p>
     <h3>Mitä pakasta tulee?</h3><TextList lines={pack.rules}/>
     {pack.groups.some(g => g.itemIds.some(id => itemById.get(id)?.packChances?.[pack.id] !== undefined)) && <p className="wiki-note">{oddsExplanation} Yhdessä pakassa voi olla useita kortteja.</p>}
     {pack.groups.map(group => <section key={group.label}><h4>{group.label}</h4>
-      <ul className="wiki-contents">{group.itemIds.map(id => {
+      <ul className="wiki-item-list wiki-contents">{group.itemIds.map(id => {
         const item = itemById.get(id)
         if (!item) return null
         const chance = item.packChances?.[pack.id]
-        return <li key={id}><a href={cardUrl(id)}>{item.label}</a>{chance !== undefined && <small>{pct.format(chance)}</small>}</li>
+        return <li key={id}><WikiCard item={item} linked/>{chance !== undefined && <small>{pct.format(chance)}</small>}</li>
       })}</ul></section>)}
 
   </>

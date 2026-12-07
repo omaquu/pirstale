@@ -1,3 +1,4 @@
+import { ikiTursoCombat } from '../cards/ikiTursoCombat.mjs'
 import { raidBosses } from '../cards/raidBosses.mjs'
 import { rainChance, rainBonus } from '../cards/raidWeather.mjs'
 import { slots, slotLabels, slotRequirements, maxUsesForTier } from '../cards/equipment.mjs'
@@ -7,6 +8,21 @@ const elements: Record<string, string> = {
   shadow: 'varjo', ice: 'jää', gold: 'kulta', fire: 'tuli', water: 'vesi', lightning: 'salama', poison: 'myrkky',
 }
 const percent = (chance: number) => Math.round(chance * 100) + ' %'
+
+const bossAttacks: Record<keyof typeof raidBosses, [string, string][]> = {
+  kalma: [
+    ['Kiertävät pääkallot', 'Kallot kiertävät valittuja pelaajia ja voivat osua seuraavien kykyjen yhteydessä.'],
+    ['Kilpiluusto', 'Kalma saa kilven, joka imee vahinkoa. Kilven vahvuus on kolmannes Kalman maksimielämästä ylöspäin pyöristettynä.'],
+    ['Luupyörremyrsky', 'Luupyörre tekee vahinkoa kohteelle.'],
+    ['Luurangon raapaisu', 'Luuranko syöksyy kohti pelaajaa ja raapaisee.'],
+  ],
+  'iki-turso': [
+    [ikiTursoCombat.attack.label, 'Suuntautunut vesisuihku.'],
+    [ikiTursoCombat.bite.label, 'Puree edessään olevaa kohdetta.'],
+    [ikiTursoCombat.dive.label, 'Sukeltaa ja osuu palatessaan veden pinnalle.'],
+    [ikiTursoCombat.sweep.label, 'Pään laaja pyyhkäisy kulkee pelaajapaikkojen yli.'],
+  ],
+}
 
 export const guideTitles = {
   peliohje: 'Näin pelaat',
@@ -36,10 +52,16 @@ export function WikiGuide({ page }: { page: GuideId }) {
   if (page === 'raid-saannot') return <>
     <h2>{guideTitles[page]}</h2>
     <p>Raidissa pelaajat kohtaavat saman bossin yhdessä. Pöytään mahtuu 12 korttia. Jos kaikki paikat ovat varattuja, saat jonosijan seuraavalle bossille. Voit päivittää jonossa olevaa korttiasi ja säilyttää paikkasi.</p>
-    <h3>Valitse ase bossin mukaan</h3>
-    <div className="wiki-table-scroll"><table><thead><tr><th>Bossi</th><th>Heikkous</th><th>Vastustus</th></tr></thead><tbody>
-      {Object.values(raidBosses).map(boss => <tr key={boss.id}><th scope="row">{boss.name}</th><td>{boss.weaknesses.map(k => elements[k]).join(', ')}</td><td>{boss.resistances.map(k => elements[k]).join(', ')}</td></tr>)}
-    </tbody></table></div>
+    <div className="wiki-bosses">{Object.values(raidBosses).map(boss => <section key={boss.id} className="wiki-boss">
+      <img src={import.meta.env.BASE_URL + 'cards/wiki/' + boss.id + '.webp'} alt={boss.name + ' raidiareenalla'}/>
+      <h3>{boss.name}</h3>
+      <dl>
+        <div><dt>Heikkoudet</dt><dd>{boss.weaknesses.map(k => elements[k]).join(', ')}</dd></div>
+        <div><dt>Vastustukset</dt><dd>{boss.resistances.map(k => elements[k]).join(', ')}</dd></div>
+      </dl>
+      <h4>Iskut ja kyvyt</h4>
+      <ul>{bossAttacks[boss.id as keyof typeof raidBosses].map(([name, description]) => <li key={name}><strong>{name}</strong> · {description}</li>)}</ul>
+    </section>)}</div>
     <p><a href="#wiki/aseet">Selaa aseita ja niiden ominaisuuksia</a></p>
     <h3>Mitä sade muuttaa?</h3>
     <p>Kierroksella on {percent(rainChance)} mahdollisuus sateeseen. Silloin bossin osumat tekevät {percent(rainBonus)} enemmän vahinkoa. Voitosta jaettava kultapotti kasvaa {percent(rainBonus)}, ja jokaisella palkintopakalla on {percent(rainBonus)} mahdollisuus tuoda toinen samanlainen pakka.</p>

@@ -1,0 +1,23 @@
+.game-wiki .wiki-item-list, .game-wiki .wiki-pack-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: 1.5rem 1rem;
+  padding: 0;
+  list-style: none;
+  align-items: start;
+}
+.game-wiki .wiki-item-list > li { display: grid; justify-items: center; gap: .45rem; }
+.wiki-card-stage { perspective: 700px; width: min(100%, 12rem); }
+.wiki-card-stage .item-card, .wiki-card-stage .mini-hero-full-btn { max-width: none; }
+.wiki-card-stage .item-card { color: #fff3e5; text-align: left; }
+.wiki-item-heading, .wiki-pack-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 1.25rem; margin-block: 1rem; }
+.wiki-item-heading > .wiki-card-stage { width: min(100%, 14rem); }
+.game-wiki .wiki-pack-list > li > a { display: grid; justify-items: center; text-align: center; gap: .55rem; }
+.wiki-pack-list img, .wiki-pack-heading img { width: min(100%, 12rem); aspect-ratio: 3 / 4; object-fit: contain; }
+.wiki-pack-list a:hover img { filter: brightness(1.13); }
+.wiki-bosses { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: 1rem; }
+.wiki-boss { padding: .8rem; border: 1px solid #625048; background: #16151b; border-radius: .5rem; }
+.wiki-boss > img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: .3rem; }
+.wiki-boss dl { display: flex; flex-wrap: wrap; gap: .6rem 1.2rem; }
+.wiki-boss dt { color: #d3b88f; font-weight: 600; }
+.wiki-boss dd { margin: 0; }

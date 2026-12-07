@@ -1,12 +1,16 @@
 import { useEffect, useRef, type CSSProperties } from 'react'
-import type { Card, ChestDrop } from '../cards/card'
+import { artPath, type Card, type ChestDrop } from '../cards/card'
 import { faceSize, imageWindow, paintFace, portraitRectFor } from '../cards/face'
 import { lootFlightStart } from '../cards/raidResults.mjs'
 import { cardWearSeed } from '../cards/wear'
-import { useRenderSetting } from './devRenderSettings'
+import { useDevRenderSettings, type DevRenderSettings } from './devRenderSettings'
 import { TABLE_SLOT_COUNT, slotIndexFor } from './formation'
 import { IKI_TARGET, seaActorTransform, type IkiTrial } from './ikiTurso/rig'
 import type { DamagePopup, TableCardSlot } from './RaidScene'
+import {
+  paintBossFloorGauge, paintBottomHudPlate, paintTopDebuffPlate,
+  raidBossPlateSize, raidDebuffPlateSize, raidHealthPlateSize,
+} from './raidGaugePaint'
 import { paintCardBack } from './textures'
 import './myrskymeriArena.css'
 
@@ -19,11 +23,12 @@ type Frame = {
   slots: ({ id: string; fallen?: boolean; attackAt: number } | null)[]
 }
 type Point = { x: number; y: number; visible: boolean }
-type Berth = Point & { card: string; cardVisible: boolean }
+type Berth = Point & { card: string; cardVisible: boolean; nameplate: Point }
+type BossPoint = Point & { plaque: string; plaqueVisible: boolean }
 type Bridge = {
   setState: (frame: Frame) => void
-  setProjectionListener: (listener?: (berths: Berth[], boss: Point, chest: Point) => void) => void
-  openSettings: () => void
+  setRenderSettings: (settings: DevRenderSettings) => void
+  setProjectionListener: (listener?: (berths: Berth[], boss: BossPoint, chest: Point) => void) => void
 }
 type ArenaProps = {
   slots: TableCardSlot[]
@@ -32,10 +37,11 @@ type ArenaProps = {
   rain: boolean
   reducedMotion: boolean
   obs: boolean
-  preview: boolean
   bossName: string
   bossHp: number
   bossMaxHp: number
+  bossResistances?: string[]
+  bossWeaknesses?: string[]
   popups: DamagePopup[]
   chestDrops: ChestDrop[]
   rewardStartAt?: number
@@ -46,7 +52,7 @@ type ArenaProps = {
 
 const noTime = Number.NEGATIVE_INFINITY
 const bayer = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
-const artBase = import.meta.env.BASE_URL + 'cards'
+const noElements: string[] = []
 
 function fetchImage(src: string) {
   return new Promise<HTMLImageElement | undefined>((resolve) => {
@@ -101,7 +107,7 @@ function RaidCardPrint({ card, back, wear, pixelSize, dither }: {
     }
     copy()
     if (!back) void Promise.all([
-      fetchImage(`${artBase}/bg-${face.background}.png`),
+      fetchImage(`${artPath}/bg-${face.background}.png`),
       fetchImage(face.art.portrait),
     ]).then(([background, portrait]) => {
       if (!active) return
@@ -123,6 +129,49 @@ function RaidCardPrint({ card, back, wear, pixelSize, dither }: {
   }, [key, back, wear, pixelSize, dither])
 
   return <canvas ref={canvas} style={{ imageRendering: pixelSize > 1 ? 'pixelated' : 'auto' }} />
+}
+
+function RaidCardGauges({ slot }: { slot: TableCardSlot }) {
+  const top = useRef<HTMLCanvasElement>(null)
+  const bottom = useRef<HTMLCanvasElement>(null)
+  const { hp, maxHp, shieldHp = 0, buffs, guarded, frozen, stunned, webbed, poisoned } = slot
+  const burning = Boolean(slot.burning && !slot.charging)
+  const shield = shieldHp > 0 || Boolean(buffs?.shield || guarded)
+  const atk = Boolean(buffs?.atk)
+  const crit = Boolean(buffs?.crit)
+  const doubleAtk = Boolean(buffs?.doubleAtk)
+  const loot = Boolean(buffs?.loot)
+
+  useEffect(() => {
+    if (top.current) paintTopDebuffPlate(top.current, {
+      burning, frozen: Boolean(frozen), stunned: Boolean(stunned), webbed: Boolean(webbed), poisoned: Boolean(poisoned),
+    })
+  }, [burning, frozen, stunned, webbed, poisoned])
+  useEffect(() => {
+    if (bottom.current) paintBottomHudPlate(bottom.current, hp, maxHp, shieldHp, { shield, atk, crit, doubleAtk, loot })
+  }, [hp, maxHp, shieldHp, shield, atk, crit, doubleAtk, loot])
+
+  return <>
+    <canvas ref={top} className="myrskymeri-debuffs" {...raidDebuffPlateSize} aria-hidden="true" />
+    <canvas ref={bottom} className="myrskymeri-card-health" {...raidHealthPlateSize} role="img"
+      aria-label={`Elämä ${hp} / ${maxHp}${shieldHp > 0 ? `, suojaa ${shieldHp}` : ''}`} />
+  </>
+}
+
+function ActorName({ slot }: { slot: TableCardSlot }) {
+  const tank = slot.card.stats.role === 'Tankki'
+  const status = slot.frozen ? 'frozen'
+    : slot.stunned ? 'stunned'
+      : slot.burning ? 'burning'
+        : slot.webbed ? 'webbed'
+          : slot.guarded || tank ? 'tank'
+            : slot.activeTurn || slot.charging ? 'active' : ''
+  const icon = slot.frozen ? '❄' : slot.stunned ? '⚡' : slot.poisoned ? '☠' : slot.burning ? '🔥'
+    : slot.webbed ? '🕸' : slot.lootWon ? '🎁' : tank ? '🛡' : ''
+  return <div className={`actor-nameplate ${status}`}>
+    {icon && <span aria-hidden="true">{icon} </span>}
+    {slot.card.player || 'Katsoja'}
+  </div>
 }
 
 function place(element: HTMLElement | null, point: Point | undefined) {
@@ -148,22 +197,23 @@ function popupAnchor(popup: DamagePopup) {
 }
 
 export function MyrskymeriArena({
-  slots, trial, deathAt, rain, reducedMotion, obs, preview, bossName, bossHp, bossMaxHp,
+  slots, trial, deathAt, rain, reducedMotion, obs, bossName, bossHp, bossMaxHp,
+  bossResistances = noElements, bossWeaknesses = noElements,
   popups, chestDrops, rewardStartAt, onDropLand, flippedIds, onFlipSlot,
 }: ArenaProps) {
   const frame = useRef<HTMLIFrameElement>(null)
   const bridge = useRef<Bridge>(null)
-  const cards = useRef<(HTMLButtonElement | null)[]>([])
+  const cards = useRef<(HTMLDivElement | null)[]>([])
   const portraits = useRef<(HTMLDivElement | null)[]>([])
-  const bossHud = useRef<HTMLDivElement>(null)
+  const bossHud = useRef<HTMLCanvasElement>(null)
   const damage = useRef<HTMLDivElement>(null)
   const loot = useRef<HTMLDivElement>(null)
   const lastLand = useRef(new Set<string>())
   const landing = useRef(onDropLand)
   landing.current = onDropLand
 
-  const pixelSize = useRenderSetting('cardPixelSize')
-  const dither = useRenderSetting('cardDither')
+  const settings = useDevRenderSettings()
+  const { cardPixelSize, cardDither, actorNameScale, popupScale, popupDuration, popupOpacity } = settings
   const frameSlots = Array<Frame['slots'][number]>(TABLE_SLOT_COUNT).fill(null)
   for (const [index, slot] of slots.entries()) {
     frameSlots[slotIndexFor(index, slots.length)] = {
@@ -172,7 +222,7 @@ export function MyrskymeriArena({
     }
   }
   const state = useRef<Frame>({ rain, reducedMotion, slots: frameSlots })
-  const flightStart = rewardStartAt === undefined ? noTime : lootFlightStart(rewardStartAt, deathAt, true)
+  const flightStart = rewardStartAt === undefined ? noTime : lootFlightStart(rewardStartAt, deathAt, true, 'iki-turso')
   state.current = {
     move: deathAt !== undefined ? 'death' : trial?.move,
     at: deathAt !== undefined ? performance.timeOrigin + deathAt : trial ? performance.timeOrigin + trial.at : undefined,
@@ -180,7 +230,16 @@ export function MyrskymeriArena({
     rain, reducedMotion, slots: frameSlots,
   }
   useEffect(() => { bridge.current?.setState(state.current) })
+  useEffect(() => { bridge.current?.setRenderSettings?.(settings) }, [settings])
   useEffect(() => () => bridge.current?.setProjectionListener(), [])
+
+  const resistanceKey = bossResistances.join(',')
+  const weaknessKey = bossWeaknesses.join(',')
+  useEffect(() => {
+    if (bossHud.current) paintBossFloorGauge(
+      bossHud.current, 'iki-turso', bossName, bossHp, bossMaxHp, bossResistances, bossWeaknesses, false,
+    )
+  }, [bossName, bossHp, bossMaxHp, resistanceKey, weaknessKey])
 
   useEffect(() => {
     if (rewardStartAt === undefined || !chestDrops.length) return
@@ -195,6 +254,7 @@ export function MyrskymeriArena({
     const doc = frame.current?.contentWindow as (Window & { myrskymeriRaid?: Bridge }) | null
     bridge.current?.setProjectionListener()
     bridge.current = doc?.myrskymeriRaid ?? null
+    bridge.current?.setRenderSettings?.(settings)
     bridge.current?.setState(state.current)
     bridge.current?.setProjectionListener((points, boss, chest) => {
       for (const [index, point] of points.entries()) {
@@ -203,9 +263,12 @@ export function MyrskymeriArena({
           card.style.visibility = 'visible'
           card.style.transform = point.card
         } else if (card) card.style.visibility = 'hidden'
-        place(portraits.current[index], point)
+        place(portraits.current[index], point.nameplate)
       }
-      place(bossHud.current, boss)
+      if (bossHud.current) {
+        bossHud.current.style.visibility = boss.plaqueVisible ? 'visible' : 'hidden'
+        if (boss.plaqueVisible) bossHud.current.style.transform = boss.plaque
+      }
       for (const node of damage.current?.children ?? []) {
         const popup = node as HTMLDivElement
         const seat = Number(popup.dataset.seat)
@@ -228,28 +291,29 @@ export function MyrskymeriArena({
   }
 
   return (
-    <div className="myrskymeri-arena">
+    <div className="myrskymeri-arena" style={{
+      '--myrskymeri-name-scale': actorNameScale,
+      '--myrskymeri-popup-scale': popupScale,
+      '--myrskymeri-popup-duration': `${popupDuration}s`,
+      '--myrskymeri-popup-opacity': popupOpacity,
+    } as CSSProperties}>
       <iframe ref={frame} onLoad={connect} title="Iki-Turso · Myrskymeri"
         src={`${import.meta.env.BASE_URL}overlay/Myrskymeri-raid.html${obs ? '?obs=1' : ''}`} />
-      {preview && <button className="myrskymeri-look" type="button" onClick={() => bridge.current?.openSettings()}>Myrskymeren ulkoasu</button>}
-      {bossHp > 0 && <div ref={bossHud} className="myrskymeri-hud boss">
-        <span>{bossName}</span>
-        <meter min={0} max={Math.max(1, bossMaxHp)} value={bossHp} aria-label="Bossin elämä" />
-      </div>}
+      {bossHp > 0 && <canvas ref={bossHud} className="myrskymeri-boss-health" {...raidBossPlateSize} role="img"
+        aria-label={`${bossName}: ${bossHp} / ${bossMaxHp} HP`} />}
       {slots.map((slot, index) => {
         const seat = slotIndexFor(index, slots.length)
         const back = Boolean(slot.faceDown || flippedIds[slot.id])
         return <div key={slot.id}>
-          <button ref={element => { cards.current[seat] = element }}
-            className={`myrskymeri-card${slot.activeTurn ? ' active' : ''}${slot.fallen ? ' fallen' : ''}`}
-            type="button" aria-label={`Käännä kortti ${slot.card.name}`}
-            onClick={() => onFlipSlot(slot.id)}>
-            <RaidCardPrint card={slot.card} wear={slot.wear} back={back} pixelSize={pixelSize} dither={dither} />
-          </button>
-          {!slot.fallen && <div ref={element => { portraits.current[seat] = element }} className="myrskymeri-hud">
-            <span>{slot.card.player || 'Katsoja'}{slot.frozen ? ' ❄' : slot.burning ? ' 🔥' : ''}</span>
-            <meter min={0} max={Math.max(1, slot.maxHp)} value={slot.hp} aria-label="Elämä" />
-            {Boolean(slot.shieldHp) && <small>{slot.shieldHp} suojaa</small>}
+          <div ref={element => { cards.current[seat] = element }}
+            className={`myrskymeri-card${slot.activeTurn ? ' active' : ''}${slot.fallen ? ' fallen' : ''}`}>
+            <button type="button" aria-label={`Käännä kortti ${slot.card.name}`} onClick={() => onFlipSlot(slot.id)}>
+              <RaidCardPrint card={slot.card} wear={slot.wear} back={back} pixelSize={cardPixelSize} dither={cardDither} />
+            </button>
+            {!slot.faceDown && !slot.fallen && <RaidCardGauges slot={slot} />}
+          </div>
+          {!slot.fallen && <div ref={element => { portraits.current[seat] = element }} className="myrskymeri-name">
+            <ActorName slot={slot} />
           </div>}
         </div>
       })}

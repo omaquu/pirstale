@@ -11,6 +11,7 @@ import type { Card, PracticeHit } from '../cards/card'
 import { CardFlames, type CardAuraMode } from './CardFlames'
 import { CardImpact } from './CardImpact'
 import { raidCardDebuffs, raidCardHealth, raidCardHeight as height, raidCardWidth as width } from './raidCardLayout'
+import { paintBottomHudPlate, paintTopDebuffPlate, raidDebuffPlateSize, raidHealthPlateSize } from './raidGaugePaint'
 import { cardBack, cardFront, cardFrostOverlay, cardWearOverlay } from './textures'
 
 // Shared soft dark tabletop drop-shadow underneath curled / worn cards (so lifted corners cast shadow, never flat purple backing!)
@@ -33,174 +34,6 @@ function getCardShadowTexture(): CanvasTexture {
   tex.colorSpace = SRGBColorSpace
   cachedCardShadow = tex
   return tex
-}
-
-const DEBUFF_SOCKETS = [
-  { key: 'burning', icon: '🔥', glow: '#ff6a22', bg: '#3b1508' },
-  { key: 'frozen', icon: '❄', glow: '#66e6ff', bg: '#0c2a3a' },
-  { key: 'stunned', icon: '★', glow: '#ffe158', bg: '#382d08' },
-  { key: 'webbed', icon: '🕸', glow: '#c88cff', bg: '#26143d' },
-  { key: 'poisoned', icon: '☠', glow: '#72f042', bg: '#15300c' },
-] as const
-
-const BUFF_SOCKETS = [
-  { key: 'shield', icon: '🛡', glow: '#54ccff', bg: '#0d2a42' },
-  { key: 'atk', icon: '⚔', glow: '#ff9d42', bg: '#3b1f0b' },
-  { key: 'crit', icon: '🎯', glow: '#ffd95e', bg: '#3a2d0a' },
-  { key: 'doubleAtk', icon: '⚡', glow: '#d482ff', bg: '#2c1444' },
-  { key: 'loot', icon: '🍀', glow: '#5ee88d', bg: '#0f321c' },
-] as const
-
-function paintTopDebuffPlate(canvas: HTMLCanvasElement, active: Record<string, boolean>) {
-  const ctx = canvas.getContext('2d')
-  if (!ctx) return
-  ctx.clearRect(0, 0, canvas.width, canvas.height)
-  const slotW = 46
-  const gap = 4
-  const totalW = DEBUFF_SOCKETS.length * slotW + (DEBUFF_SOCKETS.length - 1) * gap
-  const startX = (canvas.width - totalW) / 2
-  const cy = canvas.height / 2
-
-  DEBUFF_SOCKETS.forEach((sock, i) => {
-    const on = Boolean(active[sock.key])
-    const cx = startX + i * (slotW + gap) + slotW / 2
-    ctx.save()
-    ctx.beginPath()
-    ctx.arc(cx, cy, 19, 0, Math.PI * 2)
-    if (on) {
-      ctx.shadowColor = sock.glow
-      ctx.shadowBlur = 14
-      ctx.fillStyle = sock.bg
-      ctx.fill()
-      ctx.lineWidth = 2.6
-      ctx.strokeStyle = sock.glow
-      ctx.stroke()
-      ctx.shadowBlur = 0
-      ctx.globalAlpha = 1
-    } else {
-      ctx.fillStyle = 'rgba(10, 8, 18, 0.52)'
-      ctx.fill()
-      ctx.lineWidth = 1.4
-      ctx.strokeStyle = 'rgba(130, 118, 158, 0.28)'
-      ctx.stroke()
-      ctx.globalAlpha = 0.24
-    }
-    ctx.font = 'bold 21px "Segoe UI Emoji", "Apple Color Emoji", sans-serif'
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    ctx.fillStyle = on ? '#ffffff' : '#9688b4'
-    ctx.fillText(sock.icon, cx, cy + 1)
-    ctx.restore()
-  })
-}
-
-function paintBottomHudPlate(
-  canvas: HTMLCanvasElement,
-  hp: number,
-  maxHp: number,
-  shieldHp: number,
-  activeBuffs: Record<string, boolean>,
-) {
-  const ctx = canvas.getContext('2d')
-  if (!ctx) return
-  ctx.clearRect(0, 0, canvas.width, canvas.height)
-
-  // Flush tabletop HP bar + blue absorb shield segment
-  const barX = 12
-  const barY = 8
-  const barW = canvas.width - 24
-  const barH = 30
-  ctx.save()
-  ctx.beginPath()
-  ctx.roundRect(barX, barY, barW, barH, 15)
-  ctx.fillStyle = 'rgba(12, 8, 22, 0.88)'
-  ctx.fill()
-  ctx.lineWidth = 2
-  ctx.strokeStyle = shieldHp > 0 ? '#5cd4ff' : 'rgba(155, 130, 194, 0.72)'
-  ctx.stroke()
-
-  ctx.save()
-  ctx.beginPath()
-  ctx.roundRect(barX + 2, barY + 2, barW - 4, barH - 4, 13)
-  ctx.clip()
-
-  const denom = Math.max(1, maxHp, hp + shieldHp)
-  const hpW = Math.max(0, Math.min(barW - 4, ((barW - 4) * hp) / denom))
-  const shW = Math.max(0, Math.min(barW - 4 - hpW, ((barW - 4) * shieldHp) / denom))
-  const ratio = hp / Math.max(1, maxHp)
-  const hpGrad = ctx.createLinearGradient(barX, 0, barX + barW, 0)
-  if (ratio <= 0.3) {
-    hpGrad.addColorStop(0, '#c7263b')
-    hpGrad.addColorStop(1, '#ff6464')
-  } else if (ratio <= 0.6) {
-    hpGrad.addColorStop(0, '#d89a24')
-    hpGrad.addColorStop(1, '#ffd45e')
-  } else {
-    hpGrad.addColorStop(0, '#2bb86d')
-    hpGrad.addColorStop(1, '#6ef0a4')
-  }
-  if (hpW > 0) {
-    ctx.fillStyle = hpGrad
-    ctx.fillRect(barX + 2, barY + 2, hpW, barH - 4)
-  }
-  if (shW > 0) {
-    const shGrad = ctx.createLinearGradient(barX + hpW, 0, barX + hpW + shW, 0)
-    shGrad.addColorStop(0, '#26b0ff')
-    shGrad.addColorStop(1, '#8cf0ff')
-    ctx.fillStyle = shGrad
-    ctx.fillRect(barX + 2 + hpW, barY + 2, shW, barH - 4)
-  }
-  ctx.restore()
-
-  const label = `${hp}${shieldHp > 0 ? `+${shieldHp}` : ''}/${maxHp}`
-  ctx.font = '800 18px system-ui, sans-serif'
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
-  ctx.lineWidth = 4
-  ctx.strokeStyle = 'rgba(6, 3, 12, 0.92)'
-  ctx.strokeText(label, canvas.width / 2, barY + barH / 2 + 1)
-  ctx.fillStyle = '#ffffff'
-  ctx.fillText(label, canvas.width / 2, barY + barH / 2 + 1)
-  ctx.restore()
-
-  // Engraved tabletop Buff sockets directly under the HP bar (dim when inactive, lit up when active!)
-  const slotW = 44
-  const gap = 5
-  const totalW = BUFF_SOCKETS.length * slotW + (BUFF_SOCKETS.length - 1) * gap
-  const startX = (canvas.width - totalW) / 2
-  const cy = 67
-
-  BUFF_SOCKETS.forEach((sock, i) => {
-    const on = Boolean(activeBuffs[sock.key])
-    const cx = startX + i * (slotW + gap) + slotW / 2
-    ctx.save()
-    ctx.beginPath()
-    ctx.arc(cx, cy, 18, 0, Math.PI * 2)
-    if (on) {
-      ctx.shadowColor = sock.glow
-      ctx.shadowBlur = 13
-      ctx.fillStyle = sock.bg
-      ctx.fill()
-      ctx.lineWidth = 2.5
-      ctx.strokeStyle = sock.glow
-      ctx.stroke()
-      ctx.shadowBlur = 0
-      ctx.globalAlpha = 1
-    } else {
-      ctx.fillStyle = 'rgba(10, 8, 18, 0.52)'
-      ctx.fill()
-      ctx.lineWidth = 1.4
-      ctx.strokeStyle = 'rgba(130, 118, 158, 0.28)'
-      ctx.stroke()
-      ctx.globalAlpha = 0.24
-    }
-    ctx.font = 'bold 19px "Segoe UI Emoji", "Apple Color Emoji", sans-serif'
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    ctx.fillStyle = on ? '#ffffff' : '#9688b4'
-    ctx.fillText(sock.icon, cx, cy + 1)
-    ctx.restore()
-  })
 }
 
 const AURA_COLORS: Record<CardAuraMode, string> = {
@@ -528,16 +361,16 @@ export const HologramCard = memo(function HologramCard({
   // Diegetic flush-on-tabletop debuff & HP/shield/buff socket textures (repainted ONLY when status/HP changes!)
   const topPlateTex = useMemo(() => {
     const c = document.createElement('canvas')
-    c.width = 256
-    c.height = 56
+    c.width = raidDebuffPlateSize.width
+    c.height = raidDebuffPlateSize.height
     const tex = new CanvasTexture(c)
     tex.colorSpace = SRGBColorSpace
     return tex
   }, [])
   const bottomPlateTex = useMemo(() => {
     const c = document.createElement('canvas')
-    c.width = 256
-    c.height = 96
+    c.width = raidHealthPlateSize.width
+    c.height = raidHealthPlateSize.height
     const tex = new CanvasTexture(c)
     tex.colorSpace = SRGBColorSpace
     return tex

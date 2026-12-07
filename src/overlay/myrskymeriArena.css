@@ -9,36 +9,60 @@
   border: 0;
 }
 
-.myrskymeri-look {
-  position: absolute;
-  left: 20px;
-  bottom: 20px;
-  z-index: 3;
-}
-
-.myrskymeri-card {
+.myrskymeri-card, .myrskymeri-boss-health {
   position: absolute;
   top: 0;
   left: 0;
-  width: 128px;
-  height: 180px;
   visibility: hidden;
-  padding: 0;
-  border: 0;
-  background: none;
   transform-origin: 0 0;
 }
 
-.myrskymeri-card canvas {
+.myrskymeri-card {
+  width: 128px;
+  height: 180px;
+}
+
+.myrskymeri-card button, .myrskymeri-card button canvas {
   display: block;
   width: 100%;
   height: 100%;
 }
 
-.myrskymeri-card.active { filter: drop-shadow(0 0 8px #f7d27b); }
-.myrskymeri-card.fallen { opacity: .48; }
+.myrskymeri-card button {
+  padding: 0;
+  border: 0;
+  background: none;
+}
 
-.myrskymeri-hud, .myrskymeri-damage > div {
+.myrskymeri-card.active button { filter: drop-shadow(0 0 8px #f7d27b); }
+.myrskymeri-card.fallen button { opacity: .48; }
+
+.myrskymeri-debuffs, .myrskymeri-card-health {
+  position: absolute;
+  left: 50%;
+  translate: -50% 0;
+  pointer-events: none;
+}
+
+.myrskymeri-debuffs {
+  bottom: calc(100% + 8px);
+  width: 108%;
+  height: 28px;
+}
+
+.myrskymeri-card-health {
+  top: calc(100% + 5px);
+  width: 112%;
+  height: 48px;
+}
+
+.myrskymeri-boss-health {
+  width: 384px;
+  height: 88px;
+  pointer-events: none;
+}
+
+.myrskymeri-name, .myrskymeri-damage > div {
   position: absolute;
   top: 0;
   left: 0;
@@ -46,35 +70,29 @@
   pointer-events: none;
 }
 
-.myrskymeri-hud {
-  display: grid;
-  justify-items: center;
-  gap: 1px;
-  translate: -50% -102%;
-  min-width: 40px;
-  padding: 2px 4px;
-  border-radius: 4px;
-  color: #fff8df;
-  background: #141622d9;
-  font: 650 11px/1.1 system-ui, sans-serif;
-  white-space: nowrap;
+.myrskymeri-name {
+  translate: -50% -50%;
+  z-index: 1;
 }
 
-.myrskymeri-hud meter { width: 100%; height: 5px; }
-.myrskymeri-hud.boss { min-width: 100px; }
+.myrskymeri-name .actor-nameplate {
+  font-size: calc(9.5px * var(--myrskymeri-name-scale, 1));
+}
+
 .myrskymeri-damage { pointer-events: none; }
 .myrskymeri-damage span {
   display: grid;
   justify-items: center;
   color: #ffd8a1;
-  font: 850 21px/1 system-ui, sans-serif;
+  font: 850 calc(21px * var(--myrskymeri-popup-scale, 1))/1 system-ui, sans-serif;
   text-shadow: 0 2px 4px #000;
-  animation: myrskymeri-number 1.65s var(--myrskymeri-popup-delay, 0ms) both;
+  opacity: var(--myrskymeri-popup-opacity, 1);
+  animation: myrskymeri-number var(--myrskymeri-popup-duration, 1.65s) var(--myrskymeri-popup-delay, 0ms) both;
 }
 
 .myrskymeri-damage .is-heal { color: #98f3ad; }
-.myrskymeri-damage .is-critical { color: #ffde72; font-size: 25px; }
-.myrskymeri-damage small { font-size: 12px; white-space: nowrap; }
+.myrskymeri-damage .is-critical { color: #ffde72; font-size: calc(25px * var(--myrskymeri-popup-scale, 1)); }
+.myrskymeri-damage small { font-size: .57em; white-space: nowrap; }
 
 .myrskymeri-loot {
   position: absolute;
@@ -100,14 +118,11 @@
 
 @keyframes myrskymeri-number {
   from { opacity: 0; transform: translate(-50%, -40%); }
-  12%, 73% { opacity: 1; }
+  12%, 73% { opacity: var(--myrskymeri-popup-opacity, 1); }
   to { opacity: 0; transform: translate(-50%, calc(-100% - 44px)); }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .myrskymeri-damage span { animation-name: none; transform: translate(-50%, -100%); }
-}
-.dev-render-panel.cards-only .dev-render-body > :not(.dev-card-controls):not(.dev-reset-btn) {
-  display: none;
 }
 

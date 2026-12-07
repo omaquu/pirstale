@@ -142,8 +142,8 @@ export function ArenaArtLayer({ children, kind, renderOrder, solidSurface = kind
     const scale = Math.min(native / pixelSize,limit/Math.max(1,size.width,size.height))
     const {cols,rows} = htmlLook
       ? ikiHtmlRaster(size.width,size.height,gl.capabilities.maxTextureSize)
-      : cfg.adaptivePixels && (!table || cfg.tablePixelate)
-        ? adaptivePixelDimensions(size.width,size.height,gl.capabilities.maxTextureSize,supersample)
+      : (table ? cfg.tablePixelate && cfg.tableAdaptivePixels : cfg.adaptivePixels)
+        ? adaptivePixelDimensions(size.width,size.height,gl.capabilities.maxTextureSize,supersample,pixelSize)
         : {cols:Math.max(1,Math.round(size.width*scale)),rows:Math.max(1,Math.round(size.height*scale))}
     const w = cols * supersample, h = rows * supersample
     const { target, material } = buffer

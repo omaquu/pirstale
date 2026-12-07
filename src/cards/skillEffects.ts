@@ -7,6 +7,7 @@ export type PatchFxSize = 'small' | 'medium' | 'large'
 export type PatchFxSpec = {
   id: string
   effect: string
+  startedAt?: number
   palette?: string
   speed?: number
   size?: PatchFxSize

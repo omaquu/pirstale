@@ -2190,7 +2190,7 @@ export function InkActors({
     const { rows: aRows, cols: aCols } = htmlLook
       ? ikiHtmlRaster(size.width, size.height, gl.capabilities.maxTextureSize)
       : cfg.adaptivePixels
-        ? adaptivePixelDimensions(size.width, size.height || pixelRows, gl.capabilities.maxTextureSize, sup)
+        ? adaptivePixelDimensions(size.width, size.height || pixelRows, gl.capabilities.maxTextureSize, sup, cfg.pixelSize)
         : { rows: manualRows, cols: Math.max(64, Math.round(manualRows * aspect)) }
     const targetW = aCols * sup
     const targetH = aRows * sup

@@ -1,0 +1,10 @@
+{
+  "id": "pirstale/lukki-bite",
+  "title": "Varjolukin myrkkypurema",
+  "category": "Varjolukki",
+  "status": "pending_review",
+  "durationMs": 1380,
+  "impactMs": 480,
+  "layers": ["3D-geometria", "Shader", "Gaussiset pisteet"],
+  "description": "Myrkkyhampaat napsahtavat yhteen ja osumasta purkautuu vihreitä myrkkypisaroita ja usvaa."
+}

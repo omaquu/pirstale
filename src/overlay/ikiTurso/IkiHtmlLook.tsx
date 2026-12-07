@@ -11,10 +11,10 @@ export function ikiHtmlRaster(width: number, height: number, maxTextureSize: num
   const cfg = getDevRenderSettings()
   const supersample = cfg.supersample2x ? 2 : 1
   const table = isMeripoytaRenderProfile()
-  if (cfg.adaptivePixels && !table) return adaptivePixelDimensions(width,height,maxTextureSize,supersample)
+  if (cfg.adaptivePixels && !table) return adaptivePixelDimensions(width,height,maxTextureSize,supersample,cfg.pixelSize)
   const limit = Math.floor(maxTextureSize / supersample)
   const referenceRows = Math.min(table ? 520 : 448,Math.round(height*.67))
-  const targetRows=table ? (cfg.adaptivePixels ? referenceRows : height/Math.max(1,cfg.pixelSize)) : referenceRows*2/Math.max(1,cfg.pixelSize)
+  const targetRows=table && !cfg.adaptivePixels ? height/Math.max(1,cfg.pixelSize) : referenceRows*2/Math.max(1,cfg.pixelSize)
   const rows = Math.max(1,Math.min(limit,Math.round(targetRows)))
   const cols = Math.max(1,Math.min(1920,Math.round(rows*width/Math.max(1,height)),limit))
   return { cols, rows }

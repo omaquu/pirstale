@@ -420,6 +420,7 @@ export function RaidScene({
   const popupScale = useRenderSetting('popupScale')
   const popupDuration = useRenderSetting('popupDuration')
   const popupOpacity = useRenderSetting('popupOpacity')
+  const actorNameScale = useRenderSetting('actorNameScale')
   const count = slots.length
   const cards = useMemo(() => new Scene(), [])
   const occupiedBerths = slots.reduce((mask, _, index) => mask | (1 << slotIndexFor(index, count)), 0)
@@ -668,6 +669,7 @@ export function RaidScene({
             style={{ pointerEvents: 'none' }}
           >
             <div
+              style={{ fontSize: 9.5 * actorNameScale }}
               className={`actor-nameplate${
                 slot.frozen
                   ? ' frozen'
@@ -739,7 +741,7 @@ export function RaidScene({
             reducedMotion={reducedMotion}
           />
         )}
-        <SplatFxList effects={liveFx} reducedMotion={reducedMotion} />
+        <SplatFxList effects={liveFx} reducedMotion={reducedMotion} spiderPose={spider ? spiderShadow : undefined} />
       </Suspense>
       <RaidCardLayer scene={cards}>
         <Suspense fallback={null}>

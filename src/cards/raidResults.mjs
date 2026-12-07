@@ -7,6 +7,9 @@ export function lootFlightStart(rewardStart, deathAt, authoredArena, bossId) {
   if (bossId === 'spider' && Number.isFinite(deathAt)) {
     return Math.max(rewardStart, deathAt + spiderDefeat.chestOpen * 1000)
   }
+  if (bossId === 'iki-turso' && Number.isFinite(deathAt)) {
+    return Math.max(rewardStart, deathAt + fallTiming.chestOpen * 1000)
+  }
   return authoredArena && Number.isFinite(deathAt)
     ? Math.max(rewardStart, deathAt + fallTiming.treasure * 1000)
     : rewardStart

@@ -16,7 +16,8 @@ import {
   type PatchFxSize,
   type PatchFxSpec,
 } from './cards/skillEffects'
-import { actorTransform, bossHandPos, bossMouthPos, bossTargetPos, slotIndexFor, spiderSpinneretPos } from './overlay/formation'
+import { actorTransform, bossHandPos, bossMouthPos, bossTargetPos, slotIndexFor } from './overlay/formation'
+import { spiderAttackFx, spiderAttacks } from './cards/varjolukkiAttacks'
 import { podiumStartsAt, spiderGoldFlights } from './cards/raidResults.mjs'
 import { DevRenderPanel } from './overlay/DevRenderPanel'
 import { useKalmaPreview } from './overlay/kalma/useKalmaPreview'
@@ -24,7 +25,7 @@ import { kalmaMoves, type KalmaTrial } from './overlay/kalma/kalmaTrial'
 import { ikiMoves, IKI_TARGET, seaActorTransform, type IkiTrial } from './overlay/ikiTurso/rig'
 import { rainDescription } from './cards/raidWeather.mjs'
 import { IKI_LOCAL_SLOT, useIkiTrial } from './overlay/ikiTurso/useIkiTrial'
-import { getDevRenderSettings, setMeripoytaRenderProfile } from './overlay/devRenderSettings'
+import { getDevRenderSettings, setArenaRenderProfile } from './overlay/devRenderSettings'
 import type { TrialKind } from './overlay/InkActors'
 import type { DamagePopup, StrikeSignal, TableCardSlot } from './overlay/RaidScene'
 import { InitiativeDice } from './player/InitiativeDice'
@@ -243,6 +244,18 @@ function Overlay() {
   const slamIndex = useRef(0)
 
   const timers = useRef<number[]>([])
+  const previewToolbar = useRef<HTMLElement>(null)
+  const lastSeaRain = useRef(true)
+  useEffect(() => {
+    const toolbar = previewToolbar.current
+    const overlay = toolbar?.parentElement
+    if (!toolbar || !overlay) return
+    const positionMenus = () => overlay.style.setProperty('--preview-menu-top', `${toolbar.offsetTop + toolbar.offsetHeight + 12}px`)
+    positionMenus()
+    const observer = new ResizeObserver(positionMenus)
+    observer.observe(toolbar)
+    return () => observer.disconnect()
+  }, [])
   const ikiActive = preview && controls && !arenaEmbed && ikiSelected && !demoTable
   const kalmaActive = preview && controls && !arenaEmbed && kalmaSelected && !demoTable
   const round = demoTable?.round ?? (ikiActive || kalmaActive || testBoss !== undefined ? undefined : table?.round)
@@ -258,10 +271,14 @@ function Overlay() {
   const referenceWater = preview && controls && !arenaEmbed && relativePath === '/overlay' &&
     requestedBoss === 'iki-turso' && seaActive && new URLSearchParams(location.search).get('water') === 'iki-html'
   useEffect(() => {
-    setMeripoytaRenderProfile(seaActive && !referenceWater)
-    return () => setMeripoytaRenderProfile(false)
-  }, [seaActive, referenceWater])
+    setArenaRenderProfile(seaActive && !referenceWater ? 'myrskymeri' : cavernActive ? 'varjolukki' : undefined)
+    return () => setArenaRenderProfile()
+  }, [seaActive, referenceWater, cavernActive])
   const roundActive = !!round && round.phase !== 'IDLE'
+  const seaRain = roundActive ? (round.weather ? round.weather === 'rain' : lastSeaRain.current) : true
+  useEffect(() => {
+    lastSeaRain.current = seaActive ? seaRain : true
+  }, [seaActive, seaRain])
 
   const groupEffects = useMemo(() => patchCatalog.effects.filter((e) => e.group === fxGroup), [fxGroup])
 
@@ -667,23 +684,7 @@ function Overlay() {
     if (kind === 'spider_web') {
       setLocalBossTargetX(actorPos[0])
       setLocalBossWebAt(now)
-      // Varjolukki spins 180° around and fires silk web shot weakening hero attacks (-40% for 2 turns!)
-      timers.current.push(
-        window.setTimeout(() => {
-          spawnLocalFx(
-            {
-              effect: 'projectiles/magic-missile',
-              palette: 'ice',
-              size: 'large',
-              from: spiderSpinneretPos(),
-              to: [actorPos[0], actorPos[1] + 0.58, actorPos[2]],
-              travelDuration: 0.55,
-              loop: true,
-            },
-            720,
-          )
-        }, 420),
-      )
+      spawnLocalFx(spiderAttackFx('shot', now, actorPos), spiderAttacks.shot.durationMs)
       timers.current.push(
         window.setTimeout(() => {
           const hitTime = performance.now()
@@ -696,10 +697,8 @@ function Overlay() {
             position: [actorPos[0], actorPos[1] + 1.48, actorPos[2]],
             isCounter: true,
           })
-          spawnLocalFx({ effect: 'nature/root-snare', palette: 'ice', size: 'medium', position: [actorPos[0], 0.055, actorPos[2]], groundPlane: true, loop: false }, 2600)
-          spawnLocalFx({ effect: 'nature/spore-burst', palette: 'ice', size: 'medium', position: [actorPos[0], actorPos[1] + 0.52, actorPos[2]], loop: false }, 1600)
           timers.current.push(window.setTimeout(() => setLocalPopup(null), popupHoldMs()))
-        }, 940),
+        }, spiderAttacks.shot.impactMs),
       )
       timers.current.push(window.setTimeout(() => setLocalWebbed(false), 6200))
       return
@@ -708,6 +707,7 @@ function Overlay() {
     if (kind === 'spider_bite') {
       setLocalBossTargetX(actorPos[0])
       setLocalBossBiteAt(now)
+      spawnLocalFx(spiderAttackFx('bite', now, actorPos), spiderAttacks.bite.durationMs)
       timers.current.push(
         window.setTimeout(() => {
           const hitTime = performance.now()
@@ -721,10 +721,8 @@ function Overlay() {
             position: [actorPos[0], actorPos[1] + 1.48, actorPos[2]],
             isCounter: true,
           })
-          spawnLocalFx({ effect: 'nature/acid-splash', palette: 'poison', size: 'large', position: [actorPos[0], actorPos[1] + 0.45, actorPos[2]], loop: false }, 1800)
-          spawnLocalFx({ effect: 'nature/poison-cloud', palette: 'poison', size: 'medium', position: [actorPos[0], actorPos[1] + 0.55, actorPos[2]], loop: false }, 2000)
           timers.current.push(window.setTimeout(() => setLocalPopup(null), popupHoldMs()))
-        }, 480),
+        }, spiderAttacks.bite.impactMs),
       )
       return
     }
@@ -732,6 +730,7 @@ function Overlay() {
     if (kind === 'web_rain') {
       setLocalBossTargetX(0)
       setLocalBossWebRainAt(now)
+      spawnLocalFx(spiderAttackFx('rain', now), spiderAttacks.rain.durationMs)
       timers.current.push(
         window.setTimeout(() => {
           const hitTime = performance.now()
@@ -746,24 +745,8 @@ function Overlay() {
             position: [actorPos[0], actorPos[1] + 1.52, actorPos[2]],
             isCounter: true,
           })
-          // Sticky silver-white spiderwebs & silk strands raining down from the sky across the hero line!
-          for (const [ri, rx] of [-1.28, 0, 1.28].entries()) {
-            spawnLocalFx(
-              {
-                effect: 'nature/web-rain',
-                palette: 'own',
-                size: 'large',
-                speed: 1.0,
-                seed: 10 + ri * 17,
-                position: [rx, 0.08, 0.72],
-                loop: false,
-              },
-              2200,
-            )
-          }
-          spawnLocalFx({ effect: 'nature/root-snare', palette: 'ice', size: 'large', position: [0, 0.055, 0.72], groundPlane: true, loop: false }, 2000)
           timers.current.push(window.setTimeout(() => setLocalPopup(null), popupHoldMs()))
-        }, 460),
+        }, spiderAttacks.rain.impactMs),
       )
       timers.current.push(window.setTimeout(() => setLocalWebbed(false), 5800))
       return
@@ -1313,6 +1296,7 @@ function Overlay() {
       if (ev.atMs > elapsed) break
       const ageMs = elapsed - ev.atMs
       const perfAt = nowPerf - ageMs
+      const authoredAt = round.startedAt + ev.atMs - performance.timeOrigin
 
       if (ev.bossHp !== undefined) bossHp = ev.bossHp
       if (ev.ticker && ageMs < 4000) combatTicker = ev.ticker
@@ -1840,34 +1824,25 @@ function Overlay() {
           if (ev.slotHp !== undefined) s.hp = ev.slotHp
           if (ev.ultAfter !== undefined) s.ult = ev.ultAfter
           if (ev.webbed) s.webbed = true
-          s.hitAt = perfAt + 900
+          if (ev.dodged) s.dodgeAt = authoredAt + spiderAttacks.shot.impactMs
+          else s.hitAt = authoredAt + spiderAttacks.shot.impactMs
         }
-        bossWebAt = perfAt
+        bossWebAt = authoredAt
         bossTargetX = aPos[0]
         if (idx >= 0) {
-          if (ageMs >= 400 && ageMs < 1050) {
-            liveFx.push({
-              id: ev.id + '-webshot',
-              effect: 'projectiles/magic-missile',
-              palette: 'ice',
-              size: 'large',
-              from: spiderSpinneretPos(),
-              to: [aPos[0], aPos[1] + 0.58, aPos[2]],
-              travelDuration: 0.55,
-              loop: true,
-            })
+          if (ageMs < spiderAttacks.shot.durationMs) {
+            const impact: [number, number, number] = ev.dodged
+              ? [aPos[0] + (aPos[0] <= 0 ? -.66 : .66), aPos[1] - .36, aPos[2]] : aPos
+            liveFx.push({ ...spiderAttackFx('shot', authoredAt, impact), id: ev.id })
           }
-          if (ageMs >= 880 && ageMs < 2450) {
-            liveFx.push({ id: ev.id + '-snare', effect: 'nature/root-snare', palette: 'ice', size: 'medium', position: [aPos[0], 0.055, aPos[2]], groundPlane: true, loop: false })
-          }
-          if (ageMs >= 880 && ageMs < 880 + popupLifeMs) {
+          if (ageMs >= spiderAttacks.shot.impactMs && ageMs < spiderAttacks.shot.impactMs + popupLifeMs) {
             popups.push({
               id: ev.id,
-              damage: ev.damage ?? 0,
-              statusText: '🕸 SEITISSÄ · -40% ISKU',
+              damage: ev.dodged ? 0 : (ev.damage ?? 0),
+              statusText: ev.dodged ? '💨 VÄISTI!' : ev.webbed ? '🕸 SEITISSÄ · -40% ISKU' : undefined,
               target: s?.draft.player || s?.draft.hero?.name || 'Nyx',
               position: [aPos[0], aPos[1] + 1.50, aPos[2]],
-              isCounter: true,
+              isCounter: !ev.dodged,
             })
           }
         }
@@ -1879,26 +1854,23 @@ function Overlay() {
           if (ev.slotHp !== undefined) s.hp = ev.slotHp
           if (ev.ultAfter !== undefined) s.ult = ev.ultAfter
           if (ev.dodged) {
-            s.dodgeAt = perfAt + 420
+            s.dodgeAt = authoredAt + 420
           } else {
             if (ev.poisoned) s.poisoned = true
             if (ev.guarded) {
               s.guarded = ageMs < 1600
-              s.guardAt = perfAt + 420
+              s.guardAt = authoredAt + 420
             }
-            s.hitAt = perfAt + 480
+            s.hitAt = authoredAt + spiderAttacks.bite.impactMs
           }
         }
-        bossBiteAt = perfAt
+        bossBiteAt = authoredAt
         bossTargetX = aPos[0]
-        if (ageMs >= 460 && ageMs < 1050) cameraShakeAt = perfAt + 480
-        if (idx >= 0 && ageMs >= 460 && ageMs < 2800) {
-          if (!ev.dodged) {
-            liveFx.push({ id: ev.id + '-bite', effect: 'nature/acid-splash', palette: 'poison', size: 'large', position: [aPos[0], aPos[1] + 0.45, aPos[2]], loop: false })
-            liveFx.push({ id: ev.id + '-venom', effect: 'nature/poison-cloud', palette: 'poison', size: 'medium', position: [aPos[0], aPos[1] + 0.55, aPos[2]], loop: false })
-          }
+        if (ageMs >= spiderAttacks.bite.impactMs && ageMs < 1050) cameraShakeAt = authoredAt + spiderAttacks.bite.impactMs
+        if (idx >= 0 && !ev.dodged && ageMs < spiderAttacks.bite.durationMs) {
+          liveFx.push({ ...spiderAttackFx('bite', authoredAt, aPos), id: ev.id })
         }
-        if (idx >= 0 && ageMs >= 460 && ageMs < 460 + popupLifeMs) {
+        if (idx >= 0 && ageMs >= spiderAttacks.bite.impactMs && ageMs < spiderAttacks.bite.impactMs + popupLifeMs) {
           popups.push({
             id: ev.id,
             damage: ev.dodged ? 0 : (ev.damage ?? 0),
@@ -1909,23 +1881,11 @@ function Overlay() {
           })
         }
       } else if (ev.kind === 'web_rain' && ev.hits) {
-        bossWebRainAt = perfAt
+        bossWebRainAt = authoredAt
         bossTargetX = 0
-        if (ageMs >= 460 && ageMs < 1150) cameraShakeAt = perfAt + 480
-        if (ageMs >= 380 && ageMs < 2250) {
-          for (const [ri, rx] of [-1.28, 0, 1.28].entries()) {
-            liveFx.push({
-              id: ev.id + '-rain-' + ri,
-              effect: 'nature/web-rain',
-              palette: 'own',
-              size: 'large',
-              speed: 1.0,
-              seed: 12 + ri * 19,
-              position: [rx, 0.08, 0.72],
-              loop: false,
-            })
-          }
-          liveFx.push({ id: ev.id + '-rain-floor', effect: 'nature/root-snare', palette: 'ice', size: 'large', position: [0, 0.055, 0.72], groundPlane: true, loop: false })
+        if (ageMs >= spiderAttacks.rain.impactMs && ageMs < 1150) cameraShakeAt = authoredAt + spiderAttacks.rain.impactMs
+        if (ageMs < spiderAttacks.rain.durationMs) {
+          liveFx.push({ ...spiderAttackFx('rain', authoredAt), id: ev.id })
         }
         for (const h of ev.hits) {
           const s = slotState.get(h.targetId)
@@ -1934,9 +1894,9 @@ function Overlay() {
             s.hp = h.slotHp
             s.ult = h.ultAfter
             if (h.webbed) s.webbed = true
-            s.hitAt = perfAt + 520
+            s.hitAt = authoredAt + spiderAttacks.rain.impactMs
           }
-          if (idx >= 0 && ageMs >= 520 && ageMs < 520 + popupLifeMs) {
+          if (idx >= 0 && ageMs >= spiderAttacks.rain.impactMs && ageMs < spiderAttacks.rain.impactMs + popupLifeMs) {
             const aPos = positionOf(idx)
             popups.push({
               id: ev.id + '-' + h.targetId,
@@ -2514,13 +2474,14 @@ function Overlay() {
                 slots={sceneSlots}
                 trial={sceneTrial}
                 deathAt={sceneHp <= 0 ? (Number.isFinite(sceneDefeatAt) ? sceneDefeatAt : chestOpenAt) : undefined}
-                rain={roundActive ? sceneRain : true}
+                rain={seaRain}
                 reducedMotion={reducedMotion}
                 obs={!controls}
-                preview={localPreview}
                 bossName={activeBossName}
                 bossHp={sceneHp}
                 bossMaxHp={sceneMaxHp}
+                bossResistances={roundView ? roundView.bossResistances : BOSS_META[bossId]?.resistances ?? []}
+                bossWeaknesses={roundView ? roundView.bossWeaknesses : BOSS_META[bossId]?.weaknesses ?? []}
                 popups={scenePopups}
                 chestDrops={sceneDrops}
                 rewardStartAt={sceneRewardAt}
@@ -2606,7 +2567,7 @@ function Overlay() {
         </Suspense>
       )}
 
-      {localPreview && <DevRenderPanel referenceWater={seaActive} sea={seaActive} cardsOnly={myrskymeriActive} />}
+      {localPreview && <DevRenderPanel referenceWater={referenceWater} sea={seaActive} arena={myrskymeriActive || cavernActive} />}
 
       {localPreview && (
         <aside className="trial-panel">
@@ -2779,14 +2740,14 @@ function Overlay() {
       )}
 
       {preview && (referenceWater ? (
-        <header className="preview-toolbar water-trial-toolbar">
+        <header ref={previewToolbar} className="preview-toolbar water-trial-toolbar">
           <h1>Iki-Turso · Vesikoe</h1>
           <div className="preview-actions">
             <a href={`${basePath}overlay/?preview=1&boss=iki-turso`}>Vertaa nykyiseen meripöytään</a>
           </div>
         </header>
       ) : (
-        <header className="preview-toolbar">
+        <header ref={previewToolbar} className="preview-toolbar">
           <h1><img className="pirstale-logo" src={pirstaleLogo} alt="Pirstale" /></h1>
           <div className="preview-actions">
             {controls && !arenaEmbed && seaActive && (

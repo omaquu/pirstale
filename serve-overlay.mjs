@@ -42,7 +42,7 @@ async function servePage(req, res) {
   const assets = /^(assets|cards)(\/[a-z\d_-]+)+\.(js|css|png|webp|webm|splatbin|splat\.gz)$/i
   const myrskymeri = [
     'overlay/references/Iki-Turso-Meripoyta.html', 'overlay/Myrskymeri-raid.html',
-    'overlay/myrskymeri-raid.js', 'overlay/myrskymeri-raid.css',
+    'overlay/myrskymeri-raid.js', 'overlay/myrskymeri-raid.css', 'overlay/myrskymeri-render-settings.js',
   ].includes(relativePath)
   if (!page && !myrskymeri && !assets.test(relativePath)) {
     res.writeHead(404).end()

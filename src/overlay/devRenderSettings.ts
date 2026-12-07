@@ -41,12 +41,14 @@ export type DevRenderSettings = {
   cameraZoom: number
   cinematicCamera: boolean
   tablePixelate: boolean
+  tableAdaptivePixels: boolean
   tableDither: boolean
   tablePixelSize: number
   tableCreaseStrength: number
   tableDitherStrength: number
   cardPixelSize: number
   cardDither: number
+  actorNameScale: number
   popupScale: number
   popupDuration: number
   popupOpacity: number
@@ -78,12 +80,14 @@ export const DEFAULT_DEV_RENDER_SETTINGS: DevRenderSettings = {
   cameraZoom: 1.0,
   cinematicCamera: false,
   tablePixelate: false,
+  tableAdaptivePixels: false,
   tableDither: true,
   tablePixelSize: 3.0,
   tableDitherStrength: .34,
   tableCreaseStrength: .16,
   cardPixelSize: 1,
   cardDither: 0,
+  actorNameScale: 1,
 
   popupScale: 1.28,
   popupDuration: 3.4,
@@ -110,30 +114,60 @@ export const SHAPE_INDEX: Record<SplatShapeMode, number> = {
 }
 
 /** Match the local player model's full-body raster in CSS pixels. */
-export function adaptivePixelDimensions(width: number, height: number, maxTextureSize: number, supersample: number) {
+export function adaptivePixelDimensions(width: number, height: number, maxTextureSize: number, supersample: number, pixelSize: number) {
   const viewHeight = Math.max(1, height)
-  const rows = Math.max(1, Math.min(328, Math.round(viewHeight * .62)))
-  const cols = Math.max(1, Math.min(1920, Math.round(rows * Math.max(1, width) / viewHeight)))
+  const rows = Math.max(1, Math.min(328, viewHeight * .62) * 2 / pixelSize)
+  const cols = Math.max(1, rows * Math.max(1, width) / viewHeight)
   const limit = Math.max(1, Math.floor(maxTextureSize / supersample))
   const scale = Math.min(1, limit / Math.max(cols, rows))
   return { cols: Math.max(1, Math.round(cols * scale)), rows: Math.max(1, Math.round(rows * scale)) }
 }
 
 const STORAGE_KEY = 'pirstale-dev-render-v3'
-const MERIPOYTA_KEY = 'pirstale-dev-render-meripoyta-v1'
+const LEGACY_MERIPOYTA_KEY = 'pirstale-dev-render-meripoyta-v1'
+const MERIPOYTA_KEY = 'pirstale-dev-render-meripoyta-v2'
+const VARJOLUKKI_KEY = 'pirstale-dev-render-varjolukki-v1'
 const MERIPOYTA_DEFAULTS: DevRenderSettings = {
   ...DEFAULT_DEV_RENDER_SETTINGS, ...meripoytaProfile,
-  palette: 'rich128', splatShape: 'auto', tablePixelate: true,
+  palette: 'rich128', splatShape: 'auto', tablePixelate: true, tableAdaptivePixels: true, tablePixelSize: 2,
+  cameraPitch: 35, cinematicCamera: true,
   tableDitherStrength: meripoytaProfile.dither, tableCreaseStrength: meripoytaProfile.creaseStrength,
+}
+const VARJOLUKKI_DEFAULTS: DevRenderSettings = {
+  ...DEFAULT_DEV_RENDER_SETTINGS,
+  pixelSize: 2.5, adaptivePixels: false, supersample2x: true, hardPixel: true,
+  splatShape: 'auto', paletteEnabled: true, palette: 'retro32', dither: .37,
+  outline: true, outlineStrength: .34, creaseStrength: .28,
+  tablePixelate: true, tableDither: true, tablePixelSize: 4.75,
+  tableDitherStrength: .33, tableCreaseStrength: .16,
+  cameraYaw: -4, cameraPitch: 43, cameraZoom: 1.45, cinematicCamera: true,
+  brightness: 1.01, saturation: 1.21, lightAzimuth: 12, lightElevation: 62,
+  keyIntensity: .15, ambientFill: .15, rimIntensity: .44,
 }
 let activeKey = STORAGE_KEY
 let activeDefaults = DEFAULT_DEV_RENDER_SETTINGS
 
+function previousMeripoytaSettings(): Partial<DevRenderSettings> {
+  const cards = JSON.parse(localStorage.getItem(LEGACY_MERIPOYTA_KEY) ?? '{}')
+  const profile = JSON.parse(localStorage.getItem('pirstale-actor-render-v1') ?? '{}').profiles?.['table:iki-turso']
+  const source = profile?.mode === 'custom' ? profile.settings : null
+  return {
+    ...source,
+    tablePixelSize: source?.pixelSize ?? MERIPOYTA_DEFAULTS.tablePixelSize,
+    tableAdaptivePixels: source?.adaptivePixels ?? MERIPOYTA_DEFAULTS.tableAdaptivePixels,
+    tableDitherStrength: source?.dither ?? MERIPOYTA_DEFAULTS.tableDitherStrength,
+    tableCreaseStrength: source?.creaseStrength ?? MERIPOYTA_DEFAULTS.tableCreaseStrength,
+    cardPixelSize: cards?.cardPixelSize,
+    cardDither: cards?.cardDither,
+  }
+}
+
 function loadSettings(): DevRenderSettings {
   try {
     const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(activeKey) : null
-    if (!raw) return { ...activeDefaults }
-    const { stormDither, ...parsed } = JSON.parse(raw) as Partial<DevRenderSettings> & { stormDither?: number }
+    if (!raw && (activeKey !== MERIPOYTA_KEY || typeof localStorage === 'undefined')) return { ...activeDefaults }
+    const data = raw ? JSON.parse(raw) : previousMeripoytaSettings()
+    const { stormDither, ...parsed } = data as Partial<DevRenderSettings> & { stormDither?: number }
     const merged = { ...activeDefaults, ...parsed, adaptivePixels: parsed.adaptivePixels ?? activeDefaults.adaptivePixels }
     if (Number.isFinite(stormDither) && stormDither !== undefined && (parsed.tableDitherStrength === undefined || parsed.tableDitherStrength === .4)) {
       merged.tableDitherStrength = Math.max(0, Math.min(1, stormDither))
@@ -163,33 +197,34 @@ export function isMeripoytaRenderProfile() {
   return activeKey === MERIPOYTA_KEY
 }
 
-export function setMeripoytaRenderProfile(active: boolean) {
-  const key = active ? MERIPOYTA_KEY : STORAGE_KEY
+export function setArenaRenderProfile(arena?: 'myrskymeri' | 'varjolukki') {
+  const key = arena === 'myrskymeri' ? MERIPOYTA_KEY : arena === 'varjolukki' ? VARJOLUKKI_KEY : STORAGE_KEY
   if (key === activeKey) return
   if (pendingSave !== undefined) {
-    window.clearTimeout(pendingSave)
-    saveSettings()
+    saveDevRenderSettings()
   }
   activeKey = key
-  activeDefaults = active ? MERIPOYTA_DEFAULTS : DEFAULT_DEV_RENDER_SETTINGS
+  activeDefaults = arena === 'myrskymeri' ? MERIPOYTA_DEFAULTS : arena === 'varjolukki' ? VARJOLUKKI_DEFAULTS : DEFAULT_DEV_RENDER_SETTINGS
   current = loadSettings()
   emit()
 }
 
 let pendingSave: number | undefined
-function saveSettings() {
+export function saveDevRenderSettings() {
+  window.clearTimeout(pendingSave)
   pendingSave = undefined
   try {
     localStorage.setItem(activeKey, JSON.stringify(current))
+    return true
   } catch {
-    // ignore storage errors
+    return false
   }
 }
 
 export function updateDevRenderSettings(patch: Partial<DevRenderSettings>) {
   current = { ...current, ...patch }
   window.clearTimeout(pendingSave)
-  pendingSave = window.setTimeout(saveSettings, 150)
+  pendingSave = window.setTimeout(saveDevRenderSettings, 150)
   emit()
 }
 
@@ -197,11 +232,8 @@ export function resetDevRenderSettings() {
   current = { ...activeDefaults }
   window.clearTimeout(pendingSave)
   pendingSave = undefined
-  try {
-    localStorage.removeItem(activeKey)
-  } catch {
-    // ignore storage errors
-  }
+  // Persist the reset so it also takes precedence over migrated versions.
+  saveDevRenderSettings()
   emit()
 }
 
@@ -213,7 +245,7 @@ export function subscribeDevRenderSettings(listener: () => void) {
 }
 
 if (typeof window !== 'undefined') {
-  window.addEventListener('pagehide', () => { if (pendingSave !== undefined) saveSettings() })
+  window.addEventListener('pagehide', () => { if (pendingSave !== undefined) saveDevRenderSettings() })
   window.addEventListener('storage', (event) => {
     if (event.key === activeKey || event.key === null) {
       current = loadSettings()

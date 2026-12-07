@@ -1,0 +1,10 @@
+{
+  "id": "pirstale/lukki-web-rain",
+  "title": "Varjolukin seittisade",
+  "category": "Varjolukki",
+  "status": "approved",
+  "durationMs": 1680,
+  "impactMs": 520,
+  "layers": ["Instansoitu 3D-geometria", "Shader"],
+  "description": "Taivaalta putoaa 24 pientä verkkoa kolmessa ryhmässä. Verkot jäävät hetkeksi pöydän pintaan."
+}

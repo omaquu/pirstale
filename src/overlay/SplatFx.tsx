@@ -1,9 +1,11 @@
 import { useFrame, useThree } from '@react-three/fiber'
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, type RefObject } from 'react'
+import type { Group } from 'three'
 import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, NormalBlending, ShaderMaterial, Vector3 } from 'three'
 import type { PatchFxSpec } from '../cards/skillEffects'
 import { playerSocket } from './playerSockets'
 import { getDevRenderSettings, SHAPE_INDEX } from './devRenderSettings'
+import { SpiderAttackEffect, usesSpiderAttackEffect } from './scenes/SpiderAttackEffects'
 
 type SplatFxMode = 'projectile' | 'beam' | 'slash' | 'ring' | 'pillar' | 'rain' | 'shield' | 'burst' | 'arrow' | 'punch'
 
@@ -345,15 +347,17 @@ function SingleSplatFx({
 export function SplatFxList({
   effects,
   reducedMotion,
+  spiderPose,
 }: {
   effects: PatchFxSpec[]
   reducedMotion: boolean
+  spiderPose?: RefObject<Group | null>
 }) {
   return (
     <group>
-      {effects.map((fx, idx) => (
-        <SingleSplatFx key={fx.id} fx={fx} reducedMotion={reducedMotion} renderOrder={40 + idx} />
-      ))}
+      {effects.map((fx, idx) => usesSpiderAttackEffect(fx.effect)
+        ? <SpiderAttackEffect key={fx.id} fx={fx} reducedMotion={reducedMotion} bossPose={spiderPose} />
+        : <SingleSplatFx key={fx.id} fx={fx} reducedMotion={reducedMotion} renderOrder={40 + idx} />)}
     </group>
   )
 }

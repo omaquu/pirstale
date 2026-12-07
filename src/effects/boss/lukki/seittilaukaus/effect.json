@@ -1,0 +1,10 @@
+{
+  "id": "pirstale/lukki-web-shot",
+  "title": "Varjolukin seittilaukaus",
+  "category": "Varjolukki",
+  "status": "pending_review",
+  "durationMs": 2250,
+  "impactMs": 900,
+  "layers": ["3D-geometria", "Shader", "Gaussiset pisteet"],
+  "description": "Pyörivä seittimykerö viistää kohteeseen ohuet silkkisäikeet perässään. Osumassa mykerö leviää verkoksi."
+}

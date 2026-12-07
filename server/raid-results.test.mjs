@@ -26,6 +26,9 @@ test('win waits for the authored chest and every pack recipient, including a lat
   assert.equal(lootFlightStart(5000, 1000, true), chest)
   assert.equal(podiumStartsAt(round), chest + 5300 + 2200)
   assert.equal(podiumStartsAt({ ...round, startedAt: 14000 }), 14000 + 5300 + 2200)
+  const myrskymeriOpen = 1000 + fallTiming.chestOpen * 1000
+  assert.equal(lootFlightStart(5000, 1000, true, 'iki-turso'), myrskymeriOpen)
+  assert.equal(podiumStartsAt({ ...round, bossId: 'iki-turso' }), myrskymeriOpen + 5300 + 2200)
   assert.equal(podiumStartsAt({ ...round, bossId: 'iki-turso', chestDrops: [] }), 1000 + fallTiming.duration * 1000 + 2200)
   assert.equal(podiumStartsAt({ ...round, defeatedAt: undefined }), 5000 + fallTiming.treasure * 1000 + 5300 + 2200)
 })

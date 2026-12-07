@@ -155,6 +155,10 @@ h1 {
 
 .trial-panel { position:absolute; right:clamp(12px,2vw,30px); bottom:clamp(12px,2vw,26px); z-index:12; width:min(255px,calc(100vw - 24px)); border:1px solid #8e739259; border-radius:12px; background:#171321ef; box-shadow:0 6px 24px #06040b44; color:#f6eadb; overflow:hidden; font:14px system-ui,sans-serif; }
 .trial-panel button {cursor:pointer;color:inherit;font:inherit;}
+.overlay:has(.preview-toolbar) .trial-panel {
+  max-height: max(44px, calc(100dvh - var(--preview-menu-top, 148px) - 16px));
+  overflow: auto;
+}
 .trial-toggle {width:100%;display:flex;justify-content:space-between;padding:11px 15px;align-items:center;font-weight:650!important;background:#282135;border:0;}
 .trial-toggle span {color:#dfb977;}
 .trial-actions {padding:8px;display:grid;grid-template-columns:repeat(2,1fr);gap:5px;}
@@ -539,6 +543,14 @@ h1 {
   overflow: hidden;
 }
 
+.overlay:has(.preview-toolbar) > .dev-render-panel {
+  top: var(--preview-menu-top, 148px);
+}
+
+.overlay:has(.preview-toolbar) > .dev-render-panel .dev-render-body {
+  max-height: max(32px, calc(100dvh - var(--preview-menu-top, 148px) - 52px));
+}
+
 .dev-render-toggle {
   width: 100%;
   display: flex;
@@ -662,6 +674,7 @@ h1 {
   margin: 0;
 }
 
+.dev-save-btn,
 .dev-reset-btn {
   margin-top: 4px;
   padding: 6px 10px;
@@ -673,6 +686,8 @@ h1 {
   cursor: pointer;
 }
 
+.dev-save-btn { background: #624729; color: #fff0cf; }
+.dev-save-btn:hover,
 .dev-reset-btn:hover {
   background: #3a2954;
   border-color: #d8b272;

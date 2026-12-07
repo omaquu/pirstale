@@ -5,6 +5,7 @@ globalThis.myrskymeriRaid = (() => {
   if (transparent) document.documentElement.classList.add('raid-transparent')
   let controls
   let state
+  let rain = true
   let listener
   let currentClip
   let idleSince = Date.now()
@@ -13,7 +14,8 @@ globalThis.myrskymeriRaid = (() => {
   const view = []
   const clip = []
   const cardMatrix = []
-  const seats = Array.from({ length: 12 }, () => ({ card: '', x: 0, y: 0, visible: false }))
+  const plaqueMatrix = []
+  const seats = Array.from({ length: 12 }, () => ({ card: '', x: 0, y: 0, visible: false, nameplate: {} }))
   const boss = {}
   const chest = {}
 
@@ -38,7 +40,7 @@ globalThis.myrskymeriRaid = (() => {
   }
 
   function camera(camera, focus) {
-    if (state?.move !== 'death' || state.reducedMotion) {
+    if (state?.move !== 'death' || state.reducedMotion || globalThis.myrskymeriRenderSettings?.cinematic() === false) {
       deathPose = undefined
       if (camera.zoom !== 1) {
         camera.zoom = 1
@@ -106,6 +108,18 @@ globalThis.myrskymeriRaid = (() => {
       out.x = (clip[0] / clip[3] + 1) * width / 2
       out.y = (1 - clip[1] / clip[3]) * height / 2
     }
+    const projectColumn = (matrix, column, x, y, z) => {
+      const offset = column * 4
+      const w = column === 3 ? 1 : 0
+      for (let row = 0; row < 4; row++) {
+        clip[row] = view[row] * x + view[row+4] * y + view[row+8] * z + w * view[row+12]
+      }
+      matrix[offset] = (clip[0] + clip[3]) * width / 2
+      matrix[offset + 1] = (clip[3] - clip[1]) * height / 2
+      matrix[offset + 2] = column === 2 ? 1 : 0
+      matrix[offset + 3] = clip[3]
+    }
+    const cssMatrix = matrix => 'matrix3d(' + matrix.map(n => n.toFixed(7)).join(',') + ')'
     // The original furniture builder allocates 12 consecutive card joints immediately
     // before each raft's paired hull and actor joints. Reuse these exact animated pads.
     const firstPad = data.tableActors[0] - 13
@@ -113,6 +127,8 @@ globalThis.myrskymeriRaid = (() => {
       const actor = data.tableActors[index] * 16
       const hull = actor - 16
       point(seat, buffer[actor+12], Math.max(buffer[actor+13], buffer[hull+13]) + 1.53, buffer[actor+14])
+      point(seat.nameplate, buffer[hull+12] - .55 * buffer[actor+8], buffer[hull+13] + .28,
+        buffer[hull+14] - .55 * buffer[actor+10])
       const pad = (firstPad + index) * 16
       if (!state?.slots[index]) continue
       // Map a 128 × 180 card plane into its authored berth. CSS divides by clip W
@@ -125,34 +141,38 @@ globalThis.myrskymeriRaid = (() => {
         const wx = buffer[pad] * x + buffer[pad+4] * y + buffer[pad+8] * z + (origin ? buffer[pad+12] : 0)
         const wy = buffer[pad+1] * x + buffer[pad+5] * y + buffer[pad+9] * z + (origin ? buffer[pad+13] : 0)
         const wz = buffer[pad+2] * x + buffer[pad+6] * y + buffer[pad+10] * z + (origin ? buffer[pad+14] : 0)
-        for (let row = 0; row < 4; row++) {
-          clip[row] = view[row] * wx + view[row+4] * wy + view[row+8] * wz + (origin ? view[row+12] : 0)
-        }
-        cardMatrix[column * 4] = (clip[0] + clip[3]) * width / 2
-        cardMatrix[column * 4 + 1] = (clip[3] - clip[1]) * height / 2
-        cardMatrix[column * 4 + 2] = 0
-        cardMatrix[column * 4 + 3] = clip[3]
+        projectColumn(cardMatrix, column, wx, wy, wz)
       }
-      cardMatrix[10] = 1
-      seat.card = 'matrix3d(' + cardMatrix.map(n => n.toFixed(7)).join(',') + ')'
+      seat.card = cssMatrix(cardMatrix)
       seat.cardVisible = cardMatrix[15] > 0
     }
     point(boss, 0, 3.56, -.70)
-    point(chest, 0, 1.49, -.67)
+    // Keep the health plaque flat between the lighthouse and the players' rafts.
+    projectColumn(plaqueMatrix, 0, 4.04 / 384, 0, 0)
+    projectColumn(plaqueMatrix, 1, 0, 0, .926 / 88)
+    projectColumn(plaqueMatrix, 2, 0, 0, 0)
+    projectColumn(plaqueMatrix, 3, -2.02, .37, 1.94)
+    boss.plaque = cssMatrix(plaqueMatrix)
+    boss.plaqueVisible = plaqueMatrix[15] > 0
+    point(chest, 0, 1.58, -.52)
+    chest.visible &&= state?.move === 'death' && (Date.now() - state.at) / 1000 >= controls.chestOpenAge
     listener(seats, boss, chest)
   }
 
   return {
     transparent, camera, clipAge, pose, project,
-    connect: value => { controls = value; controls.setRain(state?.rain ?? true) },
+    connect: value => { controls = value; controls.setRain(rain) },
     isReady: () => Boolean(controls),
     setState: (frame) => {
-      const changed = !state || frame.move !== state.move || frame.at !== state.at || frame.rain !== state.rain ||
+      const nextRain = frame.rain ?? rain
+      const changed = !state || frame.move !== state.move || frame.at !== state.at || nextRain !== rain ||
         frame.slots.some((slot, index) => slot?.id !== state.slots[index]?.id || slot?.fallen !== state.slots[index]?.fallen)
       state = frame
-      controls?.setRain(frame.rain)
+      rain = nextRain
+      controls?.setRain(rain)
       if (changed) controls?.wake()
     },
+    setRenderSettings: value => globalThis.myrskymeriRenderSettings?.set(value),
     setProjectionListener: (fn) => { listener = fn },
     openSettings: () => controls?.openSettings(),
   }

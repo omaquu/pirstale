@@ -1,4 +1,5 @@
 import { starterHero, heroBonuses, roleSynergyBonus, tiers } from './heroes.mjs'
+import { catalogCardFields, catalogCardRule, getCatalogRules, heroCatalogId } from './catalogRules.mjs'
 import { readAppearance } from './appearance.mjs'
 import { accessories } from './collection-accessories.mjs'
 import { clothing } from './collection-clothing.mjs'
@@ -243,8 +244,8 @@ export const ultGainHit = 25
 export const ultGainCrit = 55
 export const ultGainDamaged = 10
 export const freshCondition = { generation: 1, wounds: 0, spent: 0, fallen: false, ult: 0, repairingRounds: 0, repairingTotal: 0 }
-export function conditionOf(draft, condition = freshCondition) {
-  const maximum = cardStats(draft).vitality
+export function conditionOf(draft, condition = freshCondition, rules = getCatalogRules()) {
+  const maximum = cardStats(draft, rules).vitality
   const hp = condition.fallen ? 0 : Math.max(1, maximum - (condition.wounds ?? 0))
   const tierMax = maxUsesForTier(draft?.hero?.tier ?? 0)
   const infinite = !Number.isFinite(tierMax)
@@ -263,7 +264,7 @@ export function conditionOf(draft, condition = freshCondition) {
 }
 
 /** @param {Draft} draft */
-export function cardStats(draft) {
+export function cardStats(draft, rules = getCatalogRules()) {
   draft = enforceDraftLimits(draft)
   const weapon = weapons.find((item) => item.id === draft.weapon)
   const affinity = new Map(weapon ? [[weapon.element, 2]] : [])
@@ -292,7 +293,7 @@ export function cardStats(draft) {
   const speed = Math.max(2, 7 + mods.speed + syn.speed + (weapon?.speed ?? 0) - (draft.parts.clothing === 'armor' ? 2 : 0))
   dodge = Math.min(45, Math.max(0, Math.round(dodge + Math.max(0, speed - 6) * 1.5 - (draft.parts.clothing === 'armor' ? 4 : 0))))
   const [element = 'shadow'] = [...affinity].sort((a, b) => b[1] - a[1])[0] ?? []
-  return {
+  const stats = {
     attack,
     shield,
     element,
@@ -310,6 +311,26 @@ export function cardStats(draft) {
     rarityFind,
     startShield,
   }
+  const hero = draft.hero ?? starterHero
+  const sources = [heroCatalogId(hero.name, hero.tier), draft.weapon, ...Object.values(draft.parts)]
+  const edited = new Set()
+  for (const id of sources) {
+    if (!id) continue
+    const rule = catalogCardRule(id, rules)
+    if (!rule.stats) continue
+    for (const field of catalogCardFields) {
+      if (rule.stats[field] === undefined) continue
+      stats[field] += rule.stats[field]
+      edited.add(field)
+    }
+  }
+  for (const field of edited) stats[field] = Math.max(0, stats[field])
+  if (edited.has('vitality')) stats.vitality = Math.max(1, stats.vitality)
+  if (edited.has('speed')) stats.speed = Math.max(2, stats.speed)
+  if (edited.has('dodge')) stats.dodge = Math.min(45, stats.dodge)
+  if (edited.has('critical')) stats.critical = Math.min(95, stats.critical)
+  if (edited.has('doubleAttack')) stats.doubleAttack = Math.min(75, stats.doubleAttack)
+  return stats
 }
 
 export const practiceMaxHealth = 100

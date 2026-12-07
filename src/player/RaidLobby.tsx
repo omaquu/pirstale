@@ -57,17 +57,17 @@ export function Arena({ round, nextBoss, connected, extension }: {
   </section>
 }
 
-export function PlayerInventory({ table, save, section, onSection, openWorkshop, packsTarget, unread }: {
-  table?: PracticeTable; save: Save; section: VaultSection; onSection: (section: VaultSection) => void; openWorkshop: () => void
-  packsTarget: (target: HTMLDivElement | null) => void; unread: VaultSection[]
+export function PlayerInventory({ table, save, section, onSection, unread }: {
+  table?: PracticeTable; save: Save; section: VaultSection; onSection: (section: VaultSection) => void; unread: VaultSection[]
 }) {
   const heroes = table?.heroes ?? []
   const countGear = (id: string) => (table?.browserCardsImported ? 0 : save.copies[id] ?? 0) + (table?.gearStock?.[id] ?? 0)
   const gear = allConsumables.filter((item) => countGear(item.id) > 0)
+  const otherPacks = (table?.characterPacks ?? 0) + Object.values(table?.heroPackInventory ?? {}).reduce((sum, count) => sum + count, 0)
   const tabs: [VaultSection, string][] = [['heroes', 'Hahmokortit'], ['gear', 'Aseet ja varusteet'], ['packs', 'Pakat']]
 
   return <section className="player-panel inventory-vault" aria-label="Oma varasto">
-    <header className="vault-header"><h2>Oma varasto</h2><button type="button" className="player-button" onClick={openWorkshop}>Avaa Korttipaja</button></header>
+    <header className="vault-header"><h2>Oma varasto</h2><a className="player-button" href={`${base}korttipaja/`}>Avaa Korttipaja</a></header>
     <nav className="game-subnav" aria-label="Varaston osastot">
       {tabs.map(([id, title]) => <button key={id} type="button" aria-pressed={section === id} onClick={() => onSection(id)}>
         {title}{unread.includes(id) && <span className="vault-notice" aria-label="Uutta saalista">!</span>}
@@ -97,7 +97,8 @@ export function PlayerInventory({ table, save, section, onSection, openWorkshop,
       {!gear.length && <p>Varastossa ei ole vapaita varusteita.</p>}
     </section>
     <section hidden={section !== 'packs'} aria-label="Avaamattomat pakat">
-      {section === 'packs' && <div ref={packsTarget} />}
+      <p>{table?.packs ?? 0} varustepakkaa · {otherPacks} muuta pakkaa</p>
+      <a className="player-button" href={`${base}korttipaja/#pakat`}>Avaa pakat Korttipajassa</a>
     </section>
   </section>
 }

@@ -1,0 +1,121 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { cardStats, collection, starterDraft } from '../src/cards/equipment.mjs'
+import { normalizeCatalogRules } from '../src/cards/catalogRules.mjs'
+import { starterHero } from '../src/cards/heroes.mjs'
+import { heroPackChance, makePlayerWikiCatalog } from '../src/cards/playerWikiCatalog.mjs'
+import { createWorkshopEngine, makeInitialTableState, normalizeProfile, rollChestDrops } from './workshop-core.mjs'
+
+test('vaulted cards stay owned but leave the real draw and pack odds', async () => {
+  const key = crypto.randomUUID()
+  const armed = { ...starterDraft, parts: { ...starterDraft.parts, clothing: 'hoodie' }, player: 'Korttikoe' }
+  const profile = { ...normalizeProfile(), gearStock: { hoodie: 4 } }
+  const rules = normalizeCatalogRules({
+    cards: {
+      hoodie: { status: 'vaulted', stats: { attack: 23 } },
+      'hero:Nyx:common': { stats: { attack: 31, vitality: 19 } },
+    },
+  })
+  const legacy = cardStats(armed, normalizeCatalogRules({}))
+  const updated = cardStats(armed, rules)
+  assert.equal(updated.attack, legacy.attack + 54)
+  assert.equal(updated.vitality, legacy.vitality + 19)
+  assert.equal(makePlayerWikiCatalog({ rules }).items.find(card => card.id === 'hoodie').packChances.equipment, undefined)
+  for (const card of collection) if (card.id !== 'hoodie' && card.id !== 'armor') {
+    rules.cards[card.id] = { status: 'pending' }
+  }
+  let state = { ...makeInitialTableState(), rules: { catalog: rules }, bossHour: Math.floor(Date.now() / 3600000) }
+  let owned = profile
+  const engine = createWorkshopEngine({ storage: {
+    getTable: async () => state,
+    setTable: async value => { state = value },
+    getProfile: async () => owned,
+    setProfile: async (_, value) => { owned = value },
+  } })
+  const opened = await engine.handleRequest({ method: 'POST', query: new URLSearchParams({ open: '1' }),
+    input: { ...armed, profile: key, action: crypto.randomUUID() } })
+  assert.equal(opened.status, 200)
+  assert.deepEqual(opened.body.loot, ['armor'])
+  assert.equal(owned.gearStock.hoodie, 4)
+})
+
+test('per-rarity hero weights reach pack draws and vaulted packs leave raid rewards', async t => {
+  t.mock.method(Math, 'random', () => 0)
+  const rules = normalizeCatalogRules({
+    cards: {
+      'hero:Nyx': { weight: 0 },
+      'hero:Nyx:legendary': { weight: 1 },
+      'hero:Kira': { status: 'pending' },
+      'hero:Kira:legendary': { status: 'approved', weight: 100 },
+    },
+    packs: {
+      equipment: { status: 'vaulted' },
+      cyberpunk: { status: 'vaulted' },
+      streamer: { weight: 0 },
+      vaporwave: { weight: 0 },
+      dark: { weight: 0 },
+    },
+  })
+  assert.equal(heroPackChance('Nyx', 4, 'neko', rules), 1)
+  assert.equal(heroPackChance('Nyx', 0, 'neko', rules), 0)
+  assert.equal(heroPackChance('Kira', 4, 'neko', rules), 0)
+  assert.equal(heroPackChance('Astra', 0, 'cyberpunk', rules), 0)
+  const slot = { id: 'hero', draft: starterDraft }
+  const dropped = rollChestDrops({ bossId: 'iki-turso', slots: [slot], catalogRules: rules },
+    [{ slot, stats: cardStats(starterDraft, rules), hero: starterHero }])
+  assert.ok(dropped.length > 0)
+  assert.ok(dropped.every(drop => drop.kind === 'hero' && drop.packId === 'neko'))
+
+  const key = crypto.randomUUID()
+  let state = { ...makeInitialTableState(), rules: { catalog: rules }, bossHour: Math.floor(Date.now() / 3600000) }
+  let profile = normalizeProfile()
+  const engine = createWorkshopEngine({ storage: {
+    getTable: async () => state,
+    setTable: async value => { state = value },
+    getProfile: async () => profile,
+    setProfile: async (_, value) => { profile = value },
+  } })
+  const request = (action, packId) => engine.handleRequest({
+    method: 'POST', query: new URLSearchParams({ [action]: '1' }),
+    input: { ...starterDraft, profile: key, action: crypto.randomUUID(), packId },
+  })
+  const previousPacks = profile.packs
+  assert.equal((await request('open', 'equipment')).status, 409)
+  assert.equal(profile.packs, previousPacks)
+  assert.equal((await request('character', 'cyberpunk')).status, 409)
+  const opened = await request('character', 'neko')
+  assert.equal(opened.status, 200)
+  assert.equal(opened.body.characterLoot.name, 'Nyx')
+  assert.equal(opened.body.characterLoot.tier, 4)
+})
+
+test('a saved stat change reaches new raids while old recruitment snapshots keep their HP', async t => {
+  const now = Math.floor(Date.now() / 3600000) * 3600000 + 1
+  t.mock.method(Date, 'now', () => now)
+  let state = makeInitialTableState(now)
+  // Model a recruitment persisted before catalog rules were introduced.
+  delete state.round.catalogRules
+  let profile = normalizeProfile()
+  const key = crypto.randomUUID()
+  const engine = createWorkshopEngine({ allowPreviewBosses: true, storage: {
+    getTable: async () => state,
+    setTable: async value => { state = value },
+    getProfile: async () => profile,
+    setProfile: async (_, value) => { profile = value },
+  } })
+  const request = (action, input) => engine.handleRequest({
+    method: 'POST', query: new URLSearchParams({ [action]: '1' }),
+    input,
+  })
+  const baseHp = cardStats(starterDraft).vitality
+  const admin = await request('admin_rules', { catalog: { cards: { 'hero:Nyx:common': { stats: { vitality: 55 } } } } })
+  assert.equal(admin.status, 200)
+  const draft = { ...starterDraft, player: 'Korttikoe', profile: key, generation: 1 }
+  const joined = await request('join', draft)
+  assert.equal(joined.status, 200)
+  assert.equal(joined.body.round.slots[0].maxHp, baseHp)
+  assert.deepEqual(joined.body.round.catalogRules.cards, {})
+  const demo = await request('demoRaid', { ...draft, count: 1, bossId: 'iki-turso' })
+  assert.equal(demo.status, 200)
+  assert.equal(demo.body.round.slots[0].maxHp, baseHp + 55)
+})

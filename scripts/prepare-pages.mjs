@@ -6,11 +6,11 @@ const indexHtml = join(distDir, 'index.html')
 
 // Serve direct SPA entrypoints on GitHub Pages.
 copyFileSync(indexHtml, join(distDir, '404.html'))
-for (const route of ['viewer', 'play', 'overlay', 'admin']) {
+for (const route of ['viewer', 'korttipaja', 'play', 'overlay', 'admin']) {
   const dir = join(distDir, route)
   mkdirSync(dir, { recursive: true })
   copyFileSync(indexHtml, join(dir, 'index.html'))
 }
 writeFileSync(join(distDir, '.nojekyll'), '')
 copyFileSync(indexHtml, join(distDir, 'overlay', 'Iki-Turso-Meripoyta.html'))
-console.log('Prepared GitHub Pages SPA routes in dist/ (404.html, viewer/, play/, overlay/, admin/, .nojekyll)')
+console.log('Prepared GitHub Pages SPA routes in dist/ (404.html, viewer/, korttipaja/, play/, overlay/, admin/, .nojekyll)')

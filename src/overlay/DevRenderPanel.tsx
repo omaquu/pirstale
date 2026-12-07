@@ -450,6 +450,12 @@ export function DevRenderPanel({ embedded = false, referenceWater = false, sea =
           </label>
 
           <label className="dev-slider-row">
+            <span>Nimilapun taustan tummuus <b>{Math.round(s.actorNameBackdrop * 100)}%</b></span>
+            <input type="range" min={0} max={1} step={.01} value={s.actorNameBackdrop}
+              onChange={event => updateDevRenderSettings({ actorNameBackdrop: Number(event.target.value) })} />
+          </label>
+
+          <label className="dev-slider-row">
             <span>
               Tekstien koko <b>{Math.round(s.popupScale * 100)}%</b>
             </span>

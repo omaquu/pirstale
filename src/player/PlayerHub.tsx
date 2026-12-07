@@ -32,7 +32,6 @@ const basePath = import.meta.env.BASE_URL
 const GameWiki = lazy(() => import('./GameWiki'))
 const HeroPreview = lazy(() => import('../viewer/HeroPreview3D'))
 const DuelRoom = lazy(() => import('./DuelRoom'))
-const Workshop = lazy(() => import('../viewer/Workshop'))
 
 function activeTab(): Tab {
   const name = location.hash.slice(1).split('/')[0]
@@ -62,7 +61,7 @@ function resultText(result: EconomyResult) {
 }
 
 export default function PlayerHub() {
-  const [save, setSave] = useState(() => {
+  const [save] = useState(() => {
     const profile = loadCollection()
     persist(profile)
     return profile
@@ -77,7 +76,7 @@ export default function PlayerHub() {
   const [auctionVisible, setAuctionVisible] = useState(false)
   const [auctionShot, setAuctionShot] = useState<'browse' | 'sell' | 'own' | 'inspect'>('browse')
   const [vaultShot, setVaultShot] = useState<VaultSection>('heroes')
-  const [vaultPacksTarget, setVaultPacksTarget] = useState<HTMLDivElement | null>(null)
+  const [sendingCard, setSendingCard] = useState(false)
   const [stageFailed, setStageFailed] = useState(false)
   const [rouletteNumber,setRouletteNumber] = useState<number>()
   const [rouletteChips, setRouletteChips] = useState<string[]>([])
@@ -120,7 +119,7 @@ export default function PlayerHub() {
     const timer = window.setInterval(update, tab === 'market' ? 3500 : 5000)
     window.addEventListener('pirstale:inventory', update)
     return () => { controller.abort(); clearInterval(timer); window.removeEventListener('pirstale:inventory', update) }
-  }, [connected, refresh, round?.id, round?.phase, round?.slots.length, tab])
+  }, [connected, refresh, round?.id, round?.phase, round?.slots.length, table?.rules?.revision, tab])
 
   const inventory = state?.heroPackInventory ?? {}
   const balance = state?.gold ?? 0
@@ -139,6 +138,23 @@ export default function PlayerHub() {
     })
     if (!response.ok) throw new Error(String(response.status))
     return await response.json() as PlayerState
+  }
+
+  async function sendRaidCard(cancelQueue = false) {
+    if (sendingCard || !state?.ownDraft || !state.ownCondition) return
+    setSendingCard(true)
+    try {
+      const next = await send('?join=1', cancelQueue ? { cancelQueue: true } : {
+        ...state.ownDraft, generation: state.ownCondition.generation, nextBoss: currentRound?.phase !== 'PLAY_CARD',
+      })
+      setState({ ...next, requestedProfile: save.profile })
+      setMessage(cancelQueue ? 'Jonopaikka peruttu.' : next.ownQueuePosition
+        ? `Kortti on jonossa. Sija ${next.ownQueuePosition}.` : 'Kortti lähetettiin raidiin.')
+    } catch {
+      setMessage('Kortin lähetys ei onnistunut. Tarkista aktiivinen kortti Korttipajassa.')
+    } finally {
+      setSendingCard(false)
+    }
   }
 
   async function trade(action: Action & { action?: string }) {
@@ -240,9 +256,17 @@ export default function PlayerHub() {
           </>}
         </div>
         <div className="player-battle-sidebar">
-          <Suspense fallback={<p className="player-panel" role="status">Korttipaja latautuu.</p>}>
-            <Workshop embedded onSave={setSave} vaultPacksTarget={vaultPacksTarget} />
-          </Suspense>
+          <section className="player-panel" aria-label="Raidiin osallistuminen">
+            <h2>{state?.ownDraft?.hero?.name ?? 'Pelikortti'}</h2>
+            <div className="game-subnav">
+              <button type="button" className="player-button"
+                disabled={sendingCard || !state?.ownDraft || !state.ownCondition || !!state.ownSlotId}
+                onClick={() => void sendRaidCard(Boolean(state?.ownQueuePosition))}>
+                {state?.ownSlotId ? 'Kortti pöydässä' : state?.ownQueuePosition ? 'Peru jonopaikka' : currentRound?.phase === 'PLAY_CARD' ? 'Lähetä kortti raidiin' : 'Liity seuraavaan raidiin'}
+              </button>
+              <a className="player-button" href={`${basePath}korttipaja/`}>Avaa Korttipaja</a>
+            </div>
+          </section>
         </div>
       </div>
       {tab !== 'battle' && <div className="lobby-room" key={tab}>
@@ -273,7 +297,7 @@ export default function PlayerHub() {
           place={placeRouletteBet} spin={spinRoulette} undo={blocked ? undefined : () => setRouletteChips(chips => chips.slice(0, -1))}
           clear={blocked ? undefined : () => setRouletteChips([])} />}
         {tab === 'inventory' && <PlayerInventory table={state} save={save} section={vaultShot} onSection={setVaultShot}
-          packsTarget={setVaultPacksTarget} unread={unreadLoot} openWorkshop={() => goTo('battle')} />}
+          unread={unreadLoot} />}
         {tab === 'shop' && <MerchantRoom stock={state?.shopStock} balance={balance} blocked={blocked} trade={trade} inventory={inventory} packs={state?.packs ?? 0}
           cards={state?.merchantCards ?? []} gearStock={state?.gearStock ?? {}} heroes={state?.heroes} />}
         {tab === 'market' && <div className="auction-menu-reveal" data-open={auctionVisible} inert={!auctionVisible}><AuctionHouse onView={setAuctionShot} listings={state?.marketListings ?? []} heroes={state?.heroes} inventory={inventory} packs={state?.packs ?? 0}

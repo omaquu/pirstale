@@ -36,7 +36,7 @@ Pelin virallinen raidikartta on [Iki-Turson live-meripöytä](https://omaquu.git
 - Piirrä pelikortit areenan värikäsittelyn jälkeen. Heijasta lauttojen alkuperäiset korttipaikat pelikameran läpi ja säädä korttien pikselikoko ja dither omilla liukusäätimillään.
 - Aseta pöydän ja hahmojen mukautuvien ruudukkojen peruskoot erikseen Dev-säädöissä. Myrskymeren arkku kuuluu ympäristön ruudukkoon. Tallenna profiili areenalle ja tarkista se selaimen uudelleenlatauksella.
 - Avaa ensin itsenäinen vertailu ja pelin Iki-Turso-esikatselu samalla kuvakulmalla. Vertaa veden pintaa, basaltin reunan muotoa, majakan valoa ja hahmojen siluetteja.
-- Pelin Testipöydässä voi vaihtaa Iki-Turson meripöydän ja Varjolukin seittiluolan välillä. Viralliset raidit käynnistyvät Iki-Turson meripöydällä.
+- Dev-demopöydässä voi vaihtaa Iki-Turson meripöydän ja Varjolukin seittiluolan välillä. Viralliset raidit vuorottelevat adminissa tallennetun bossikierron mukaan.
 - Aja koko 12 pelaajan testiraidi. Tarkista molemmat reunapaikat, majakan kuolemaan liittyvä hajoaminen ja arkun ilmestyminen.
 - Säilytä kierroksen sää kuolemassa ja palkintovaiheessa. Tarkista testipöydässä, että Myrskymeren kannen sarana avaa arkun ennen ensimmäistä luuttia.
 - Testaa säätimet pysäytetyllä kuvalla ja cinematic-kamera liikkeessä. Tarkista OBS-taustan läpinäkyvyys. Mittaa ruutuaika samalla laitteella ja samalla resoluutiolla.

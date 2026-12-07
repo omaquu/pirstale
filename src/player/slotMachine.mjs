@@ -40,13 +40,13 @@ function matched(symbol, prize, cents = 0) {
 }
 
 /** A server-generated integer roll from 0 to 99 selects both the payout and the displayed symbols. */
-export function resolveSlotSpin(roll, hasHeroPacks = true) {
-  if (roll < slotChances.hero) return hasHeroPacks ? matched('hero', 'hero') : matched('equipment', 'equipment')
+export function resolveSlotSpin(roll, hasHeroPacks = true, hasEquipmentPacks = true) {
+  if (roll < slotChances.hero && hasHeroPacks) return matched('hero', 'hero')
   let threshold = slotChances.hero + slotChances.equipment
-  if (roll < threshold) return matched('equipment', 'equipment')
+  if (roll < threshold && hasEquipmentPacks) return matched('equipment', 'equipment')
   for (const match of goldMatches) {
     threshold += match.chance
-    if (roll < threshold) return matched(match.symbol, 'gold', match.cents)
+    if (roll >= threshold - match.chance && roll < threshold) return matched(match.symbol, 'gold', match.cents)
   }
   return { prize: /** @type {const} */ ('loss'), goldWon: 0, symbols: losingSequences[roll % losingSequences.length] }
 }

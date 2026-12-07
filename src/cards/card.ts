@@ -1,4 +1,6 @@
 import { heroLoreOf, heroUltimateOf, tiers, starterHero } from './heroes.mjs'
+import type { normalizeCatalogRules } from './catalogRules.mjs'
+import type { readGameRules } from './gameRules.mjs'
 import {
   cardGrade,
   cardStats,
@@ -160,6 +162,8 @@ export type BattleEvent = {
 }
 
 export type RaidRound = {
+  catalogRules?: ReturnType<typeof normalizeCatalogRules>
+  bossBalance?: { damageMultiplier: number; durabilityMultiplier: number; hpMultiplier: number }
   weather?: 'clear' | 'rain'
   scheduled?: boolean
   defeatedAt?: number
@@ -219,7 +223,7 @@ export const elements: Record<string, Card['element']> = {
   fire: { label: 'Tuli', color: '#ff986c' },
   lightning: { label: 'Salama', color: '#d9ee77' },
 }
-export function assembleCard(draft: Draft, condition = freshCondition): Card {
+export function assembleCard(draft: Draft, condition = freshCondition, rules?: ReturnType<typeof normalizeCatalogRules>): Card {
   draft = enforceDraftLimits(draft)
   const hero = draft.hero ?? starterHero
   const portraitFile =
@@ -236,7 +240,7 @@ export function assembleCard(draft: Draft, condition = freshCondition): Card {
     const image = item?.image ?? 'empty'
     art[slot] = `${artPath}/${image}.png`
   }
-  const stats = cardStats(draft)
+  const stats = cardStats(draft, rules)
   const grade = cardGrade(draft)
   const heroTier = hero.tier ?? 0
   const maxGearSlots = maxGearSlotsForTier(heroTier)
@@ -256,7 +260,7 @@ export function assembleCard(draft: Draft, condition = freshCondition): Card {
     player: draft.player,
     grade: cardGrade(draft),
     background: draft.background,
-    condition: conditionOf(draft, condition),
+    condition: conditionOf(draft, condition, rules),
     stats,
     slotColors,
     maxGearSlots,
@@ -286,6 +290,7 @@ export type PracticeHit = {
 
 export type PackReveal = { id: string; player: string; rare: string[]; items?: string[]; heroDrafts?: Draft[]; character?:string; characterTier?:string; kind?:string }
 export type PracticeTable = {
+  rules?: ReturnType<typeof readGameRules>
   condition: typeof freshCondition
   ownCondition?: typeof freshCondition
   version: 6

@@ -20,6 +20,7 @@ type Frame = {
   target?: number
   rain: boolean
   reducedMotion: boolean
+  demo: boolean
   slots: ({ id: string; fallen?: boolean; attackAt: number } | null)[]
 }
 type Point = { x: number; y: number; visible: boolean }
@@ -33,6 +34,7 @@ type Bridge = {
 type ArenaProps = {
   slots: TableCardSlot[]
   trial?: IkiTrial
+  demo: boolean
   deathAt?: number
   rain: boolean
   reducedMotion: boolean
@@ -197,7 +199,7 @@ function popupAnchor(popup: DamagePopup) {
 }
 
 export function MyrskymeriArena({
-  slots, trial, deathAt, rain, reducedMotion, obs, bossName, bossHp, bossMaxHp,
+  slots, trial, demo, deathAt, rain, reducedMotion, obs, bossName, bossHp, bossMaxHp,
   bossResistances = noElements, bossWeaknesses = noElements,
   popups, chestDrops, rewardStartAt, onDropLand, flippedIds, onFlipSlot,
 }: ArenaProps) {
@@ -213,7 +215,7 @@ export function MyrskymeriArena({
   landing.current = onDropLand
 
   const settings = useDevRenderSettings()
-  const { cardPixelSize, cardDither, actorNameScale, popupScale, popupDuration, popupOpacity } = settings
+  const { cardPixelSize, cardDither, actorNameScale, actorNameBackdrop, popupScale, popupDuration, popupOpacity } = settings
   const frameSlots = Array<Frame['slots'][number]>(TABLE_SLOT_COUNT).fill(null)
   for (const [index, slot] of slots.entries()) {
     frameSlots[slotIndexFor(index, slots.length)] = {
@@ -221,13 +223,13 @@ export function MyrskymeriArena({
       attackAt: slot.attackAt === undefined ? noTime : performance.timeOrigin + slot.attackAt,
     }
   }
-  const state = useRef<Frame>({ rain, reducedMotion, slots: frameSlots })
+  const state = useRef<Frame>({ rain, reducedMotion, demo, slots: frameSlots })
   const flightStart = rewardStartAt === undefined ? noTime : lootFlightStart(rewardStartAt, deathAt, true, 'iki-turso')
   state.current = {
     move: deathAt !== undefined ? 'death' : trial?.move,
     at: deathAt !== undefined ? performance.timeOrigin + deathAt : trial ? performance.timeOrigin + trial.at : undefined,
     target: trial?.targetIndex,
-    rain, reducedMotion, slots: frameSlots,
+    rain, reducedMotion, demo, slots: frameSlots,
   }
   useEffect(() => { bridge.current?.setState(state.current) })
   useEffect(() => { bridge.current?.setRenderSettings?.(settings) }, [settings])
@@ -293,6 +295,7 @@ export function MyrskymeriArena({
   return (
     <div className="myrskymeri-arena" style={{
       '--myrskymeri-name-scale': actorNameScale,
+      '--actor-name-backdrop': actorNameBackdrop,
       '--myrskymeri-popup-scale': popupScale,
       '--myrskymeri-popup-duration': `${popupDuration}s`,
       '--myrskymeri-popup-opacity': popupOpacity,

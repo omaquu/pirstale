@@ -1,3 +1,6 @@
+import { catalogPackWeight, cardAllowed, heroCatalogId, packAllowed, weightedIndex } from './catalogRules.mjs'
+import { tiers } from './heroes.mjs'
+
 export const heroPacks = [
   { id: 'cyberpunk', name: 'Cyber', theme: 'Neon ja scifi', color: '#53d8f6', background: 'moon', portrait: 'portrait-astra.webp', heroes: ['Astra', 'Iris'], active: true },
   { id: 'streamer', name: 'On Air', theme: 'Moderni pelaaja ja some', color: '#ee8bcc', background: 'sun', portrait: 'portrait-selene.webp', heroes: ['Selene', 'Mira'], active: true },
@@ -9,10 +12,27 @@ export const heroPacks = [
 export const activeHeroPacks = heroPacks.filter((pack) => pack.active)
 export const findHeroPack = (id) => heroPacks.find((pack) => pack.id === id)
 
-export function grantHeroPacks(inventory, count, random = Math.random) {
+export function heroPackHasCards(pack, rules) {
+  return pack.heroes.some(name => tiers.some(tier => cardAllowed(heroCatalogId(name, tier.id), rules)))
+}
+
+export function availableHeroPacks(rules) {
+  return activeHeroPacks.filter(pack => packAllowed(pack.id, rules) && heroPackHasCards(pack, rules))
+}
+
+export function rewardHeroPacks(rules) {
+  return availableHeroPacks(rules).filter(pack => catalogPackWeight(pack.id, rules) > 0)
+}
+
+export function pickRewardHeroPack(packs, rules, random = Math.random) {
+  return packs[weightedIndex(packs.map(pack => catalogPackWeight(pack.id, rules)), random)]
+}
+
+export function grantHeroPacks(inventory, count, random = Math.random, rules) {
   const next = { ...inventory }
-  for (let i = 0; i < count && activeHeroPacks.length; i++) {
-    const pack = activeHeroPacks[Math.floor(random() * activeHeroPacks.length)]
+  const packs = rewardHeroPacks(rules)
+  for (let i = 0; i < count && packs.length; i++) {
+    const pack = pickRewardHeroPack(packs, rules, random)
     next[pack.id] = (next[pack.id] ?? 0) + 1
   }
   return next

@@ -35,6 +35,7 @@ import avatarManifest from './avatarParts.json'
 import { bodyFor, hairColors, hairPartFor } from '../cards/appearance.mjs'
 import { usesPlayerGaussian } from './PlayerGaussian'
 import { raidSplatUrl } from './playerWeaponParts'
+import { spiderVenomStrength } from './scenes/SpiderPlayerEffects'
 
 const manifest = { ...raidManifest, ...avatarManifest }
 
@@ -79,6 +80,9 @@ export type ActorSlot = {
   stunned?: boolean
   knockedDown?: boolean
   webbed?: boolean
+  spiderStatus?: boolean
+  poisoned?: boolean
+  poisonTickAt?: number
   burning?: boolean
   charging?: boolean
   spin?: boolean
@@ -134,6 +138,7 @@ uniform float dead;
 uniform float recoil;
 uniform float frozen;
 uniform float webbed;
+uniform float venom;
 uniform float burning;
 uniform float guarding;
 uniform float livePulse;
@@ -240,6 +245,10 @@ void main() {
   if (webbed > 0.01) {
     float webBand = step(0.45, fract((p.y * 9.0 + p.x * 7.0)));
     base = mix(base, vec3(0.84, 0.92, 0.99), webbed * (0.32 + webBand * 0.34));
+  }
+  if (venom > 0.) {
+    float luminance = dot(base, vec3(.2126, .7152, .0722));
+    base = mix(base, vec3(.19, .91, .29) * (.62 + .38 * luminance), venom);
   }
   // Dead / fallen hero collapses onto the tabletop and turns cold lifeless stone-grey!
   if (dead > 0.01) {
@@ -567,6 +576,7 @@ function Splat({
   strike,
   frozen,
   webbed,
+  venom,
   burning,
   guarding,
   hairColor = '#ffffff',
@@ -585,6 +595,7 @@ function Splat({
   strike?: RefObject<number>
   frozen?: RefObject<number>
   webbed?: RefObject<number>
+  venom?: RefObject<number>
   burning?: RefObject<number>
   guarding?: RefObject<number>
   hairColor?: string
@@ -616,6 +627,7 @@ function Splat({
           recoil: { value: 0 },
           frozen: { value: 0 },
           webbed: { value: 0 },
+          venom: { value: 0 },
           burning: { value: 0 },
           guarding: { value: 0 },
           livePulse: { value: 0.2 },
@@ -642,6 +654,7 @@ function Splat({
     shader.uniforms.recoil.value = strike?.current ?? 0
     shader.uniforms.frozen.value = frozen?.current ?? 0
     shader.uniforms.webbed.value = webbed?.current ?? 0
+    shader.uniforms.venom.value = venom?.current ?? 0
     shader.uniforms.burning.value = burning?.current ?? 0
     shader.uniforms.guarding.value = guarding?.current ?? 0
     shader.uniforms.gearTime.value = clock.elapsedTime
@@ -698,6 +711,7 @@ function StunStars({ idPass, pixelRows }: { idPass: { value: number }; pixelRows
           recoil: { value: 0 },
           frozen: { value: 0 },
           webbed: { value: 0 },
+          venom: { value: 0 },
           burning: { value: 0 },
           guarding: { value: 0 },
           livePulse: { value: 0 },
@@ -867,6 +881,7 @@ function PlayerSplatActor({
   const fallenAtRef = useRef(-Infinity)
   const frozenRef = useRef(0)
   const webbedRef = useRef(0)
+  const venomRef = useRef(0)
   const burningRef = useRef(0)
   const guardingRef = useRef(0)
 
@@ -1133,6 +1148,8 @@ function PlayerSplatActor({
     deadRef.current = slot.fallen ? Math.min(1, fp * 1.25) : 0
     frozenRef.current = slot.frozen && !slot.fallen ? 1.0 : 0
     webbedRef.current = slot.webbed && !slot.fallen ? 1.0 : 0
+    venomRef.current = slot.spiderStatus && !slot.fallen
+      ? spiderVenomStrength(slot.poisoned, slot.poisonTickAt, reducedMotion) : 0
     burningRef.current = slot.burning && !slot.fallen ? 1.0 : 0
     guardingRef.current = slot.fallen ? 0 : guardBrace
   })
@@ -1151,6 +1168,7 @@ function PlayerSplatActor({
         strike={hurtRef}
         frozen={frozenRef}
         webbed={webbedRef}
+        venom={venomRef}
         burning={burningRef}
         guarding={guardingRef}
       />
@@ -1173,6 +1191,7 @@ function PlayerSplatActor({
         strike={hurtRef}
         frozen={frozenRef}
         webbed={webbedRef}
+        venom={venomRef}
         burning={burningRef}
         guarding={guardingRef}
         outfitId={slot.draft.parts.clothing}

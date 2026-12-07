@@ -6,7 +6,7 @@ import { createRoot } from 'react-dom/client'
 import { assembleCard, type BossKind, type ChestDrop, type PackReveal, type PracticeHit, type PracticeTable } from './cards/card'
 import { cardStats, allConsumables, maxUses, practiceMaxHealth, rarity, starterDraft } from './cards/equipment.mjs'
 import { lilithHero } from './cards/heroes.mjs'
-import { createPracticeRaid, subscribeTable, workshopFetch } from './cards/practice'
+import { createPracticeRaid, subscribeTable, useCatalogRevision, workshopFetch } from './cards/practice'
 import patchCatalog from './cards/patch-fx-catalog.json'
 import {
   attackEffectFor,
@@ -53,6 +53,7 @@ const controls = new URLSearchParams(location.search).get('obs') !== '1'
 const arenaEmbed = new URLSearchParams(location.search).get('arena') === '1'
 const meripoytaPage = relativePath === '/overlay/Iki-Turso-Meripoyta.html'
 const localPreview = preview && controls && !arenaEmbed
+const devEmbedded = localPreview && new URLSearchParams(location.search).get('dev') === '1'
 
 const demoGear = {
   ...starterDraft,
@@ -166,6 +167,7 @@ class ViewErrorBoundary extends Component<{ children: ReactNode; fallback: React
 }
 
 function Overlay() {
+  const catalogRevision = useCatalogRevision()
   const requestedBoss = new URLSearchParams(location.search).get('boss')
   const [table, setTable] = useState<PracticeTable>()
   const [hit, setHit] = useState<PracticeHit>()
@@ -229,6 +231,9 @@ function Overlay() {
   const [localFrozen, setLocalFrozen] = useState(false)
   const [localWebbed, setLocalWebbed] = useState(false)
   const [localPoisoned, setLocalPoisoned] = useState(false)
+  const [localPoisonTickAt, setLocalPoisonTickAt] = useState(-Infinity)
+  const lastSpiderStatus = useRef({ web: 0, poison: 0 })
+  const spiderStatusTimers = useRef<number[]>([])
   const [localKnockedDown, setLocalKnockedDown] = useState(false)
   const [localStunned, setLocalStunned] = useState(false)
   const [localUltAt, setLocalUltAt] = useState(-Infinity)
@@ -337,7 +342,7 @@ function Overlay() {
     const face = assembleCard(draft, table?.condition)
     if (wear > 0) face.condition.hp = Math.max(1, Math.round(face.condition.hp * (1 - wear)))
     return face
-  }, [draft, table?.condition, wear])
+  }, [draft, table?.condition, wear, catalogRevision])
 
   useEffect(() => {
     let previous: PracticeTable | undefined
@@ -462,7 +467,10 @@ function Overlay() {
     return () => clearTimeout(timer)
   }, [visualHit])
 
-  useEffect(() => () => timers.current.forEach(clearTimeout), [])
+  useEffect(() => () => {
+    timers.current.forEach(clearTimeout)
+    spiderStatusTimers.current.forEach(clearTimeout)
+  }, [])
 
   useEffect(() => {
     const preference = matchMedia('(prefers-reduced-motion: reduce)')
@@ -494,9 +502,18 @@ function Overlay() {
     )
   }
 
+  function clearLocalSpiderStatus() {
+    spiderStatusTimers.current.forEach(clearTimeout)
+    spiderStatusTimers.current = []
+    setLocalWebbed(false)
+    setLocalPoisoned(false)
+    setLocalPoisonTickAt(-Infinity)
+  }
+
   const previewBosses = ['iki-turso','spider'] as const
   function chooseBoss(nextBoss: typeof previewBosses[number]) {
     timers.current.forEach(clearTimeout)
+    clearLocalSpiderStatus()
     demoEngine.current = undefined
     setDemoTable(undefined)
     setTestBoss(nextBoss)
@@ -529,7 +546,8 @@ function Overlay() {
     }
 
     if (kind === 'raid5' || kind === 'raid10' || kind === 'chest_demo') {
-      const count = seaActive || graveyardActive || cavernActive ? 12 : kind === 'raid10' ? 10 : 5
+      const count = seaActive && kind === 'chest_demo' ? 1
+        : seaActive || graveyardActive || cavernActive ? 12 : kind === 'raid10' ? 10 : 5
       const engine = createPracticeRaid()
       demoEngine.current = engine
       setLocalBossShatterAt(-Infinity)
@@ -681,6 +699,14 @@ function Overlay() {
       return
     }
 
+    function bindLocalSpiderWeb() {
+      const applied = ++lastSpiderStatus.current.web
+      setLocalWebbed(true)
+      spiderStatusTimers.current.push(window.setTimeout(() => {
+        if (lastSpiderStatus.current.web === applied) setLocalWebbed(false)
+      }, 5300))
+    }
+
     if (kind === 'spider_web') {
       setLocalBossTargetX(actorPos[0])
       setLocalBossWebAt(now)
@@ -688,7 +714,7 @@ function Overlay() {
       timers.current.push(
         window.setTimeout(() => {
           const hitTime = performance.now()
-          setLocalWebbed(true)
+          bindLocalSpiderWeb()
           setLocalHitAt(hitTime)
           setLocalPopup({
             id: `web-${hitTime}`,
@@ -700,7 +726,6 @@ function Overlay() {
           timers.current.push(window.setTimeout(() => setLocalPopup(null), popupHoldMs()))
         }, spiderAttacks.shot.impactMs),
       )
-      timers.current.push(window.setTimeout(() => setLocalWebbed(false), 6200))
       return
     }
 
@@ -711,6 +736,8 @@ function Overlay() {
       timers.current.push(
         window.setTimeout(() => {
           const hitTime = performance.now()
+          const applied = ++lastSpiderStatus.current.poison
+          setLocalPoisoned(true)
           setWear((c) => Math.min(0.95, c + 0.25))
           setLocalHitAt(hitTime)
           setLocalCameraShakeAt(hitTime)
@@ -722,6 +749,13 @@ function Overlay() {
             isCounter: true,
           })
           timers.current.push(window.setTimeout(() => setLocalPopup(null), popupHoldMs()))
+          for (const delay of [2200, 4400]) {
+            spiderStatusTimers.current.push(window.setTimeout(() => {
+              if (lastSpiderStatus.current.poison !== applied) return
+              setLocalPoisonTickAt(performance.now())
+              if (delay === 4400) setLocalPoisoned(false)
+            }, delay))
+          }
         }, spiderAttacks.bite.impactMs),
       )
       return
@@ -737,7 +771,7 @@ function Overlay() {
           setWear((c) => Math.min(0.95, c + 0.20))
           setLocalHitAt(hitTime)
           setLocalCameraShakeAt(hitTime)
-          setLocalWebbed(true)
+          bindLocalSpiderWeb()
           setLocalPopup({
             id: `rain-${hitTime}`,
             damage: 11,
@@ -748,7 +782,6 @@ function Overlay() {
           timers.current.push(window.setTimeout(() => setLocalPopup(null), popupHoldMs()))
         }, spiderAttacks.rain.impactMs),
       )
-      timers.current.push(window.setTimeout(() => setLocalWebbed(false), 5800))
       return
     }
 
@@ -1143,8 +1176,7 @@ function Overlay() {
       setLocalBurning(false)
       setLocalCharging(false)
       setLocalFrozen(false)
-      setLocalWebbed(false)
-      setLocalPoisoned(false)
+      clearLocalSpiderStatus()
       setLocalKnockedDown(false)
       setLocalStunned(false)
       setLocalFallen(false)
@@ -1207,7 +1239,7 @@ function Overlay() {
     const auras = partyAuras(round.slots)
     const slotState = new Map(
       round.slots.map((s, idx) => {
-        const st = cardStats(s.draft)
+        const st = cardStats(s.draft, round.catalogRules)
         return [
           s.id,
           {
@@ -1225,6 +1257,7 @@ function Overlay() {
             knockedDown: false,
             webbed: false,
             poisoned: false,
+            poisonTickAt: -Infinity,
             guarded: false,
             buffs: {
               atk: false,
@@ -1370,6 +1403,7 @@ function Overlay() {
           if (ev.slotHp !== undefined) s.hp = ev.slotHp
           if (ev.shieldAfter !== undefined) s.shieldHp = ev.shieldAfter
           s.poisoned = Boolean(ev.poisoned)
+          s.poisonTickAt = perfAt
           s.hitAt = perfAt
         }
         if (idx >= 0) {
@@ -1821,9 +1855,12 @@ function Overlay() {
         const idx = round.slots.findIndex((r) => r.id === ev.targetId)
         const aPos = idx >= 0 ? positionOf(idx) : ([0, 0.03, 0.74] as [number, number, number])
         if (s) {
-          if (ev.slotHp !== undefined) s.hp = ev.slotHp
-          if (ev.ultAfter !== undefined) s.ult = ev.ultAfter
-          if (ev.webbed) s.webbed = true
+          if (ageMs >= spiderAttacks.shot.impactMs) {
+            if (ev.slotHp !== undefined) s.hp = ev.slotHp
+            if (ev.shieldAfter !== undefined) s.shieldHp = ev.shieldAfter
+            if (ev.ultAfter !== undefined) s.ult = ev.ultAfter
+            if (ev.webbed) s.webbed = true
+          }
           if (ev.dodged) s.dodgeAt = authoredAt + spiderAttacks.shot.impactMs
           else s.hitAt = authoredAt + spiderAttacks.shot.impactMs
         }
@@ -1851,12 +1888,15 @@ function Overlay() {
         const idx = round.slots.findIndex((r) => r.id === ev.targetId)
         const aPos = idx >= 0 ? positionOf(idx) : ([0, 0.03, 0.74] as [number, number, number])
         if (s) {
-          if (ev.slotHp !== undefined) s.hp = ev.slotHp
-          if (ev.ultAfter !== undefined) s.ult = ev.ultAfter
+          if (ageMs >= spiderAttacks.bite.impactMs) {
+            if (ev.slotHp !== undefined) s.hp = ev.slotHp
+            if (ev.shieldAfter !== undefined) s.shieldHp = ev.shieldAfter
+            if (ev.ultAfter !== undefined) s.ult = ev.ultAfter
+            if (ev.poisoned && !ev.dodged) s.poisoned = true
+          }
           if (ev.dodged) {
             s.dodgeAt = authoredAt + 420
           } else {
-            if (ev.poisoned) s.poisoned = true
             if (ev.guarded) {
               s.guarded = ageMs < 1600
               s.guardAt = authoredAt + 420
@@ -1891,10 +1931,14 @@ function Overlay() {
           const s = slotState.get(h.targetId)
           const idx = round.slots.findIndex((r) => r.id === h.targetId)
           if (s) {
-            s.hp = h.slotHp
-            s.ult = h.ultAfter
-            if (h.webbed) s.webbed = true
-            s.hitAt = authoredAt + spiderAttacks.rain.impactMs
+            if (ageMs >= spiderAttacks.rain.impactMs) {
+              s.hp = h.slotHp
+              if (h.shieldAfter !== undefined) s.shieldHp = h.shieldAfter
+              s.ult = h.ultAfter
+              if (h.webbed) s.webbed = true
+            }
+            if (h.dodged) s.dodgeAt = authoredAt + spiderAttacks.rain.impactMs
+            else s.hitAt = authoredAt + spiderAttacks.rain.impactMs
           }
           if (idx >= 0 && ageMs >= spiderAttacks.rain.impactMs && ageMs < spiderAttacks.rain.impactMs + popupLifeMs) {
             const aPos = positionOf(idx)
@@ -2202,7 +2246,7 @@ function Overlay() {
     const cards: TableCardSlot[] = round.slots.map((slot, idx) => {
       const st = slotState.get(slot.id)!
       const cond = { ...slot.condition, wounds: Math.max(0, st.maxHp - st.hp), fallen: st.fallen, ult: st.ult }
-      const c = assembleCard(slot.draft, cond)
+      const c = assembleCard(slot.draft, cond, round.catalogRules)
       const usedRatio = c.condition.infinite ? 0 : (c.condition.maxUses - c.condition.uses) / Math.max(1, c.condition.maxUses)
       const cardWear = Math.max(1 - st.hp / Math.max(1, st.maxHp), usedRatio * 0.45)
       const landedCheer = landedCheers[slot.id] ?? -Infinity
@@ -2274,7 +2318,7 @@ function Overlay() {
       liveFx: liveFx.slice(-10),
       popups: [...popups, ...lootPopups],
     }
-  }, [round, roundClock, landedCheers, landedLoot, lootPopups])
+  }, [round, roundClock, landedCheers, landedLoot, lootPopups, catalogRevision])
 
   const currentSeaTrial = roundView?.seaTrial
   const liveSeaTrial = useMemo(() => currentSeaTrial,
@@ -2358,6 +2402,7 @@ function Overlay() {
         frozen: localFrozen,
         webbed: localWebbed,
         poisoned: localPoisoned,
+        poisonTickAt: localPoisonTickAt,
         stunned: localStunned,
         knockedDown: localKnockedDown,
         buffs: {
@@ -2392,6 +2437,7 @@ function Overlay() {
     localHitAt,
     localKnockedDown,
     localPoisoned,
+    localPoisonTickAt,
     localStunned,
     localUlt,
     localUltAt,
@@ -2444,7 +2490,7 @@ function Overlay() {
   const obsIdleFade = !arenaEmbed && !controls && !roundActive && !Number.isFinite(chestOpenAt) && !hit && !opening && localLiveFx.length === 0
   const activeBossName = kalmaActive ? 'Kalma' : ikiActive ? 'Iki-Turso' : roundView ? roundView.bossName : bossTitle(bossId)
   const myrskymeriActive = seaActive && !referenceWater
-  const sceneSlots = kalmaActive ? kalmaPreview.crew(iki.slots) : ikiActive ? iki.slots : roundView ? roundView.slots : localPreview ? localSlots : []
+  const sceneSlots = kalmaActive ? kalmaPreview.crew(iki.crew) : ikiActive ? iki.slots : roundView ? roundView.slots : localPreview ? localSlots : []
   const sceneRain = (preview && controls && !arenaEmbed && seaActive && !roundActive) || (roundActive && round.weather === 'rain')
   const sceneHp = Number.isFinite(chestOpenAt) ? 0 : kalmaActive ? kalmaPreview.hp : roundView ? roundView.bossHp : arenaEmbed ? practiceMaxHealth : localBossHp
   const sceneMaxHp = roundView ? roundView.bossMaxHp : practiceMaxHealth
@@ -2464,7 +2510,7 @@ function Overlay() {
   const secondsLeft = round && round.phase === 'PLAY_CARD' ? Math.max(0, Math.ceil((round.phaseEndsAt - roundClock) / 1000)) : 0
 
   return (
-    <main className={`${preview && backdrop ? 'overlay checkerboard' : 'overlay'}${obsIdleFade ? ' obs-hidden' : ''}`}
+    <main className={`${preview && backdrop ? 'overlay checkerboard' : 'overlay'}${obsIdleFade ? ' obs-hidden' : ''}${devEmbedded ? ' dev-embedded' : ''}`}
       style={preview && seaActive && backdrop ? { background: 'radial-gradient(ellipse at center, #101827, #090e17 75%)' } : undefined}>
       <div className="scene">
         <ViewErrorBoundary fallback={<p className="scene-error">3D-näkymä ei käynnistynyt. Tarkista WebGL 2 ja selaimen laitteistokiihdytys.</p>}>
@@ -2473,6 +2519,7 @@ function Overlay() {
               <MyrskymeriArena
                 slots={sceneSlots}
                 trial={sceneTrial}
+                demo={ikiActive}
                 deathAt={sceneHp <= 0 ? (Number.isFinite(sceneDefeatAt) ? sceneDefeatAt : chestOpenAt) : undefined}
                 rain={seaRain}
                 reducedMotion={reducedMotion}
@@ -2572,23 +2619,14 @@ function Overlay() {
       {localPreview && (
         <aside className="trial-panel">
           <button className="trial-toggle" type="button" onClick={() => setPanel(!panel)} aria-expanded={panel}>
-            Testipöytä <span>{panel ? '−' : '+'}</span>
+            {devEmbedded ? 'Dev-demopöytä' : 'Testipöytä'} <span>{panel ? '−' : '+'}</span>
           </button>
           {panel && (
             <div className="trial-body">
               <div className="trial-actions">
                 {preview && !roundActive && (
                   <button type="button" aria-pressed={ikiActive}
-                    onClick={() => {
-                      iki.reset()
-                      setKalmaSelected(false)
-                      setKalmaTrial(undefined)
-                      demoEngine.current = undefined
-                      setDemoTable(undefined)
-                      setLocalBossShatterAt(-Infinity)
-                      setTestBoss('iki-turso')
-                      setIkiSelected(true)
-                    }}>
+                    onClick={() => chooseBoss('iki-turso')}>
                     Iki-Turso · Meripöytä
                   </button>
                 )}
@@ -2626,7 +2664,7 @@ function Overlay() {
                 </button>
                 {ikiActive && iki.trial && iki.trial.move !== 'intro' && (
                   <p role="status">{iki.trial.move === 'dive' ? 'Paluuisku' : ikiMoves.find(([move]) => move === iki.trial?.move)?.[1]}
-                    {' '}osui {iki.hitCount} / {iki.trial.targetIndex === undefined ? 12 : 1} pelaajaan
+                    {' '}osui {iki.hitCount} / {iki.slots.length} pelaajaan
                   </p>
                 )}
               </div>
@@ -2739,7 +2777,7 @@ function Overlay() {
         </header>
       )}
 
-      {preview && (referenceWater ? (
+      {preview && !devEmbedded && (referenceWater ? (
         <header ref={previewToolbar} className="preview-toolbar water-trial-toolbar">
           <h1>Iki-Turso · Vesikoe</h1>
           <div className="preview-actions">
@@ -2757,7 +2795,7 @@ function Overlay() {
               {connected ? `${card.name} · ${card.stats.role} · ${card.stats.attack} hyökkäys` : 'Odotetaan yhteyttä korttipajaan'}
             </span>
             <a href={`${basePath}play`}>Pelaa</a>
-            <a href={`${basePath}viewer`}>Korttipaja</a>
+            <a href={`${basePath}korttipaja/`}>Korttipaja</a>
             <a href={`${basePath}admin`}>Admin</a>
             <button type="button" onClick={() => setFlippedIds((c) => ({ ...c, 'local-slot': !c['local-slot'] }))}>
               {flippedIds['local-slot'] ? 'Näytä etupuoli' : 'Näytä kääntöpuoli'}
@@ -2777,7 +2815,7 @@ function Overlay() {
 
 const forcedView = document.querySelector<HTMLMetaElement>('meta[name="pirstale-view"]')?.content?.trim()
 const extensionWorkshop = forcedView === 'player' && new URLSearchParams(location.search).has('workshop')
-const viewer = forcedView ? forcedView === 'viewer' || extensionWorkshop : relativePath === '/viewer'
+const viewer = forcedView ? forcedView === 'viewer' || extensionWorkshop : relativePath === '/viewer' || relativePath === '/korttipaja'
 const player = forcedView ? forcedView === 'player' && !extensionWorkshop : relativePath === '/play'
 const admin = forcedView ? forcedView === 'admin' : relativePath === '/admin'
 const previewQuery = new URLSearchParams(location.search)

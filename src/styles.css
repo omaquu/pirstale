@@ -253,9 +253,8 @@ h1 {
   padding: 1px 6px;
   border-radius: 999px;
   border: 1px solid #b493d640;
-  background: #140d205c;
+  background-color: rgb(var(--actor-name-bg, 20 13 32) / var(--actor-name-backdrop, .36));
   color: #f8ebff;
-  opacity: 0.42;
   font: 600 9.5px/1.15 system-ui, sans-serif;
   letter-spacing: 0.03em;
   text-shadow: 0 1px 2px #00000099;
@@ -265,42 +264,36 @@ h1 {
 .actor-nameplate.active {
   border-color: #ffbe5c66;
   color: #fff3c4;
-  opacity: 0.56;
 }
 
 .actor-nameplate.frozen {
   border-color: #7ee8ff66;
-  background: #0d223870;
+  --actor-name-bg: 13 34 56;
   color: #d6f7ff;
-  opacity: 0.54;
 }
 
 .actor-nameplate.stunned {
   border-color: #ffe26a66;
-  background: #2e240d70;
+  --actor-name-bg: 46 36 13;
   color: #fff6bf;
-  opacity: 0.54;
 }
 
 .actor-nameplate.webbed {
   border-color: #c2e3ff66;
-  background: #1b223670;
+  --actor-name-bg: 27 34 54;
   color: #e2f2ff;
-  opacity: 0.54;
 }
 
 .actor-nameplate.burning {
   border-color: #ff803066;
-  background: #33130a70;
+  --actor-name-bg: 51 19 10;
   color: #ffe2b8;
-  opacity: 0.54;
 }
 
 .actor-nameplate.tank {
   border-color: #f3c86b66;
-  background: #221c1070;
+  --actor-name-bg: 34 28 16;
   color: #fff2c4;
-  opacity: 0.52;
 }
 
 .card-debuff-stack {
@@ -546,6 +539,9 @@ h1 {
 .overlay:has(.preview-toolbar) > .dev-render-panel {
   top: var(--preview-menu-top, 148px);
 }
+
+.overlay.dev-embedded > .dev-render-panel { top: 12px; }
+.overlay.dev-embedded > .dev-render-panel .dev-render-body { max-height: calc(100dvh - 60px); }
 
 .overlay:has(.preview-toolbar) > .dev-render-panel .dev-render-body {
   max-height: max(32px, calc(100dvh - var(--preview-menu-top, 148px) - 52px));

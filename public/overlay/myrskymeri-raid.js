@@ -8,6 +8,8 @@ globalThis.myrskymeriRaid = (() => {
   let rain = true
   let listener
   let currentClip
+  let introPending = false
+  let demoIntroAt
   let idleSince = Date.now()
   let previousPose
   let deathPose
@@ -26,17 +28,41 @@ globalThis.myrskymeriRaid = (() => {
 
   function clipAge(nativeAge) {
     if (!controls || !state) return nativeAge
-    const age = Math.max(0, (Date.now() - state.at) / 1000)
-    const duration = controls.durations[state.move]?.duration
-    const move = duration && (age < duration || state.move === 'death') ? state.move : 'idle'
-    const seat = state.target ?? 5
-    const key = move === 'idle' ? 'idle' : move + ':' + state.at + ':' + seat
-    if (key !== currentClip) {
-      controls.play(move === 'idle' ? 'intro' : move, seat)
-      currentClip = key
-      if (move === 'idle') idleSince = Date.now()
+    const now = Date.now()
+    if (introPending) {
+      demoIntroAt = now
+      introPending = false
     }
-    return move === 'idle' ? controls.openingAge + (Date.now() - idleSince) / 1000 : age
+    const name = state.move ?? (demoIntroAt === undefined ? undefined : 'intro')
+    const at = state.demo && name === 'intro' ? demoIntroAt ?? state.at : state.at
+    const age = Math.max(0, (now - at) / 1000)
+    const duration = controls.durations[name]?.duration
+    const move = duration && (age < duration || name === 'death') ? name : 'idle'
+    const seat = state.target ?? 5
+    const key = move === 'idle' ? 'idle' : move + ':' + at + ':' + seat
+    if (key !== currentClip) {
+      controls.play(move === 'idle' ? 'intro' : move, seat, move === 'idle' && state.demo)
+      currentClip = key
+      if (move === 'idle') idleSince = now
+    }
+    return move === 'idle' ? controls.openingAge + (now - idleSince) / 1000 : age
+  }
+
+  function film(age, move, stillFilm, cinematicFilm, cinematic) {
+    if (!cinematic || state?.reducedMotion || !cinematicFilm) return stillFilm(age, move)
+    const shot = cinematicFilm(age, move)
+    if (state?.demo && currentClip === 'idle') {
+      const dt = age - controls.openingAge
+      const blend = ease(dt / 1.5)
+      shot.yaw += .082 * Math.sin(dt * .45) * blend
+      shot.elevation += .013 * Math.sin(dt * .57) * blend
+    }
+    return shot
+  }
+
+  function cameraSway(sway, followFilm) {
+    if (state?.demo && (!followFilm || state.reducedMotion || globalThis.myrskymeriRenderSettings?.cinematic() === false)) return 0
+    return sway
   }
 
   function camera(camera, focus) {
@@ -72,6 +98,7 @@ globalThis.myrskymeriRaid = (() => {
 
   function pose(data, buffer) {
     if (!state) return
+    const now = Date.now()
     for (const [index, actor] of data.tableActors.entries()) {
       const slot = state.slots[index]
       if (!slot || slot.fallen) {
@@ -79,13 +106,23 @@ globalThis.myrskymeriRaid = (() => {
         continue
       }
       if (state.reducedMotion) continue
-      const from = (Date.now() - slot.attackAt) / 1000
+      const i = actor * 16
+      const from = (now - slot.attackAt) / 1000
       if (from >= 0 && from < .65) {
         const lunge = Math.sin(Math.PI * from / .65)
-        const i = actor * 16
         buffer[i + 12] += buffer[i + 8] * lunge * .34
         buffer[i + 13] += lunge * .18
         buffer[i + 14] += buffer[i + 10] * lunge * .34
+      } else {
+        const { lift, expansion } = controls.breathe(now / 1000 + index * .57)
+        const height = lift * 1.8
+        // The authored player starts .254 m above its local raft origin.
+        for (let axis = 0; axis < 3; axis++) {
+          buffer[i + 12 + axis] -= buffer[i + 4 + axis] * .254 * height
+          buffer[i + 4 + axis] *= 1 + height
+          buffer[i + axis] *= 1 + expansion * .24
+          buffer[i + 8 + axis] *= 1 + expansion * .35
+        }
       }
     }
   }
@@ -160,12 +197,18 @@ globalThis.myrskymeriRaid = (() => {
   }
 
   return {
-    transparent, camera, clipAge, pose, project,
+    transparent, camera, cameraSway, clipAge, film, pose, project,
     connect: value => { controls = value; controls.setRain(rain) },
     isReady: () => Boolean(controls),
     setState: (frame) => {
       const nextRain = frame.rain ?? rain
-      const changed = !state || frame.move !== state.move || frame.at !== state.at || nextRain !== rain ||
+      if (frame.demo && (!frame.move || frame.move === 'intro')) {
+        if (!state?.demo || (frame.move === 'intro' && (frame.move !== state.move || frame.at !== state.at))) introPending = true
+      } else {
+        introPending = false
+        demoIntroAt = undefined
+      }
+      const changed = !state || frame.demo !== state.demo || frame.move !== state.move || frame.at !== state.at || nextRain !== rain ||
         frame.slots.some((slot, index) => slot?.id !== state.slots[index]?.id || slot?.fallen !== state.slots[index]?.fallen)
       state = frame
       rain = nextRain

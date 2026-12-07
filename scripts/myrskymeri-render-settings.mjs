@@ -26,28 +26,71 @@ layout(location = 1) out vec4 raidMask;`)
   patch('uImage:{value:y.texture}', `uImage:{value:y.texture},
     uRaidMask:{value:y.textures[1]},uRaidActorRes:{value:new ke(640,360)},
     uRaidTableRes:{value:new ke(640,360)},uRaidTableDither:{value:.34},uRaidTableCrease:{value:.38}`)
-  patch('vec4 readCell(ivec2 p, ivec2 n) {\n  ivec2 cell = clamp(p, ivec2(0), n - 1) * uSupersample;', `uniform sampler2D uRaidMask;
+  patch(`vec4 readCell(ivec2 p, ivec2 n) {
+  ivec2 cell = clamp(p, ivec2(0), n - 1) * uSupersample;
+  vec4 result = texelFetch(uImage, cell, 0);
+  if (uSupersample == 2) {
+    result += texelFetch(uImage, cell + ivec2(1, 0), 0);
+    result += texelFetch(uImage, cell + ivec2(0, 1), 0);
+    result += texelFetch(uImage, cell + ivec2(1, 1), 0);
+    result *= 0.25;
+  }
+  return result;
+}`, `uniform sampler2D uRaidMask;
 uniform vec2 uRaidActorRes, uRaidTableRes;
 uniform float uRaidTableDither, uRaidTableCrease;
 ivec2 raidRaster;
 ivec2 raidCenterCell;
+bool raidCenterIsActor;
 bool raidActor(ivec2 cell) {
-  vec4 mask = texelFetch(uRaidMask, cell * uSupersample, 0);
+  ivec2 texel = cell * uSupersample;
+  vec4 mask = texelFetch(uRaidMask, texel, 0);
+  if (uSupersample == 2) {
+    mask += texelFetch(uRaidMask, texel + ivec2(1, 0), 0);
+    mask += texelFetch(uRaidMask, texel + ivec2(0, 1), 0);
+    mask += texelFetch(uRaidMask, texel + ivec2(1, 1), 0);
+    mask *= 0.25;
+  }
   return mask.r > max(.015, mask.a * .5);
 }
 vec4 readCell(ivec2 p, ivec2 n) {
   ivec2 wanted = clamp(p, ivec2(0), n - 1);
-  ivec2 source = ivec2((vec2(wanted) + .5) * vec2(raidRaster) / vec2(n));
-  if (all(equal(wanted, ivec2(uv * vec2(n)))) && raidActor(source) != raidActor(raidCenterCell)) {
-    source = raidCenterCell;
+  vec2 stepSize = vec2(raidRaster * uSupersample) / vec2(n);
+  vec2 center = (vec2(wanted) + .5) * stepSize;
+  ivec2 source = ivec2(center) / uSupersample;
+  if (all(equal(wanted, ivec2(uv * vec2(n)))) && any(notEqual(source, raidCenterCell)) && raidActor(source) != raidCenterIsActor) {
+    stepSize = vec2(uSupersample);
+    center = (vec2(raidCenterCell) + .5) * stepSize;
   }
-  ivec2 cell = source * uSupersample;`)
+  if (uSupersample == 1) return texelFetch(uImage, ivec2(center), 0);
+  vec2 offset = stepSize * .25;
+  return .25 * (
+    texelFetch(uImage, ivec2(center - offset), 0) +
+    texelFetch(uImage, ivec2(center + vec2(offset.x, -offset.y)), 0) +
+    texelFetch(uImage, ivec2(center + vec2(-offset.x, offset.y)), 0) +
+    texelFetch(uImage, ivec2(center + offset), 0));
+}`)
   patch('ivec2 size = textureSize(uImage, 0) / uSupersample;', `raidRaster = textureSize(uImage, 0) / uSupersample;
   raidCenterCell = clamp(ivec2(uv * vec2(raidRaster)), ivec2(0), raidRaster - 1);
-  bool actor = raidActor(raidCenterCell);
-  ivec2 size = ivec2(actor ? uRaidActorRes : uRaidTableRes);
-  float creaseStrength = actor ? uCreaseStrength : uRaidTableCrease;
-  float dither = actor ? uDither : uRaidTableDither;`)
+  raidCenterIsActor = raidActor(raidCenterCell);
+  ivec2 size = ivec2(raidCenterIsActor ? uRaidActorRes : uRaidTableRes);
+  float creaseStrength = raidCenterIsActor ? uCreaseStrength : uRaidTableCrease;
+  float dither = raidCenterIsActor ? uDither : uRaidTableDither;`)
+  patch(`  vec3 c = unpackColor(center);
+  if (uHardPixel < 0.5) {
+    vec2 sampleAt = raster - 0.5;
+    ivec2 base = ivec2(floor(sampleAt));
+    vec2 blend = fract(sampleAt);
+    c = mix(mix(fetch(base, size), fetch(base + ivec2(1,0), size), blend.x),
+      mix(fetch(base + ivec2(0,1), size), fetch(base + ivec2(1,1), size), blend.x), blend.y);
+  }`, `  if (uHardPixel < 0.5) {
+    vec2 sampleAt = raster - 0.5;
+    ivec2 base = ivec2(floor(sampleAt));
+    vec2 blend = fract(sampleAt);
+    center = mix(mix(readCell(base, size), readCell(base + ivec2(1,0), size), blend.x),
+      mix(readCell(base + ivec2(0,1), size), readCell(base + ivec2(1,1), size), blend.x), blend.y);
+  }
+  vec3 c = unpackColor(center);`)
   patch('max(uOutlineStrength, uCreaseStrength) > 0.0', 'max(uOutlineStrength, creaseStrength) > 0.0')
   patch('crease * uCreaseStrength', 'crease * creaseStrength')
   patch('pow(clamp(uDither, 0.0, 1.0), mix(1.0, 0.68, uDitherContrast))',

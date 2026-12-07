@@ -35,6 +35,30 @@ function joinThreads(threads: TubeGeometry[]) {
   return result
 }
 
+// Reuse the shot's silk and strand shape for the net that stays on the victim.
+export function makeSilkBinding() {
+  const rows = [.91, 1.07, 1.23, 1.37]
+  const fit = [.89, .93, 1.06, 1.15]
+  const node = (angle: number, row: number) => new Vector3(
+    Math.cos(angle) * .32 * fit[row],
+    rows[row] + .026 * Math.sin(2 * angle + row * .72),
+    -.018 + Math.sin(angle) * .216 * fit[row],
+  )
+  const threads = rows.map((_, row) =>
+    tube(Array.from({ length: 18 }, (_, i) => node(i * TAU / 18, row)), THREAD_RADIUS * 1.75, 38, true))
+  for (let i = 0; i < SPOKES; i++) {
+    const angle = i * TAU / SPOKES
+    const points = rows.map((_, row) => node(angle + (i % 2 ? .11 : -.11) * row, row))
+    threads.push(tube(points, THREAD_RADIUS * 1.55, 10))
+  }
+  const net = new Mesh(joinThreads(threads), new MeshBasicMaterial({
+    color: PALE_SILK, depthWrite: false, transparent: true, toneMapped: false,
+  }))
+  // The actor composite writes depth first, so only the front strands cover skin.
+  net.renderOrder = 46
+  return net
+}
+
 function bundleGeometry() {
   const braid = []
   for (let i = 0; i < 7; i++) {

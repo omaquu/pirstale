@@ -1,9 +1,11 @@
+import { useSyncExternalStore } from 'react'
 import { createDuelLedger } from '../../server/duel-ledger.mjs'
 import { playerSession } from '../player/account'
 import type { BossKind, PracticeTable } from './card'
 import { createEconomyLedger } from '../../server/economy-ledger.mjs'
 import { createWorkshopEngine, normalizeProfile } from '../../server/workshop-core.mjs'
 import { getTwitchAuthToken } from './twitch'
+import { setCatalogRules } from './catalogRules.mjs'
 
 const API_STORAGE_KEY = 'pirstale.api.override'
 const LOCAL_TABLE_KEY = 'pirstale.local.table.v6'
@@ -52,6 +54,25 @@ let detectPromise: Promise<'remote' | 'local'> | null = null
 let localEngine: ReturnType<typeof createWorkshopEngine> | null = null
 let broadcastChannel: BroadcastChannel | null = null
 const localSubscribers = new Set<(table: PracticeTable) => void>()
+const catalogSubscribers = new Set<() => void>()
+let catalogRevision = -1
+
+function receiveRules(value: { rules?: PracticeTable['rules'] } | null) {
+  const rules = value?.rules
+  if (!rules || rules.revision <= catalogRevision) return
+  catalogRevision = rules.revision
+  setCatalogRules(rules.catalog)
+  for (const listener of catalogSubscribers) listener()
+}
+
+function subscribeCatalog(listener: () => void) {
+  catalogSubscribers.add(listener)
+  return () => { catalogSubscribers.delete(listener) }
+}
+
+export function useCatalogRevision() {
+  return useSyncExternalStore(subscribeCatalog, () => catalogRevision)
+}
 
 function readJsonStore<T>(key: string, fallback: T): T {
   try {
@@ -183,7 +204,7 @@ export async function workshopFetch(query = '', init?: RequestInit): Promise<Res
   if (mode === 'remote') {
     const token = getTwitchAuthToken()
     const headers = new Headers(init?.headers)
-    if (['admin', 'boss', 'demoRaid'].some((key) => new URLSearchParams(query).has(key))) {
+    if (['admin', 'admin_rules', 'boss', 'demoRaid'].some((key) => new URLSearchParams(query).has(key))) {
       const adminToken = sessionStorage.getItem('pirstale.admin.access')
       if (adminToken) headers.set('X-Pirstale-Admin', adminToken)
     }
@@ -192,7 +213,11 @@ export async function workshopFetch(query = '', init?: RequestInit): Promise<Res
     if (token && !headers.has('Authorization')) {
       headers.set('Authorization', `Bearer ${token}`)
     }
-    return fetch(`${tableUrl}${query}`, { ...init, headers })
+    const response = await fetch(`${tableUrl}${query}`, { ...init, headers })
+    if (response.ok && response.headers.get('content-type')?.includes('application/json')) {
+      try { receiveRules(await response.clone().json()) } catch { /* Leave response handling to the caller. */ }
+    }
+    return response
   }
 
   if (playerSession()) return new Response(null, {status:503})
@@ -214,6 +239,7 @@ export async function workshopFetch(query = '', init?: RequestInit): Promise<Res
   }
   const result = await (navigator.locks ? navigator.locks.request(CHANNEL_NAME, handle) : handle())
   if ('body' in result && result.body !== undefined) {
+    if (result.status === 200) receiveRules(result.body as { rules?: PracticeTable['rules'] })
     return new Response(JSON.stringify(result.body), {
       status: result.status,
       headers: { 'Content-Type': 'application/json' },
@@ -245,6 +271,7 @@ export function subscribeTable(onState: (table: PracticeTable) => void, onConnec
     }
     if (value.revision <= revision) return
     revision = value.revision
+    receiveRules(value)
     onState(value)
   }
 

@@ -1,0 +1,53 @@
+import { normalizeCatalogRules, validateCatalogRules } from './catalogRules.mjs'
+import { normalizeBossRules, validateBossRules } from './raidBosses.mjs'
+import { isKnownCatalogCard } from './packPools.mjs'
+
+function isRecord(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+export function readGameRules(raw) {
+  return {
+    revision: Number.isSafeInteger(raw?.revision) && raw.revision >= 0 ? raw.revision : 0,
+    bosses: normalizeBossRules(raw?.bosses),
+    catalog: normalizeCatalogRules(raw?.catalog),
+  }
+}
+
+function mergeDefinitions(current, patch) {
+  if (!isRecord(patch)) throw new Error('Kortti- tai pakkamuutoksen muoto on virheellinen.')
+  const entries = new Map(Object.entries(current))
+  for (const [id, value] of Object.entries(patch)) {
+    if (value === null) entries.delete(id)
+    else entries.set(id, value)
+  }
+  return Object.fromEntries(entries)
+}
+
+export function updateGameRules(current, input) {
+  if (!isRecord(input) || Object.keys(input).some(key => !['bosses', 'catalog', 'expectedRevision'].includes(key))
+    || (!Object.hasOwn(input, 'bosses') && !Object.hasOwn(input, 'catalog'))) {
+    throw new Error('Valitse tallennettavat pelisäännöt.')
+  }
+  const next = { ...current, revision: current.revision + 1 }
+  if (Object.hasOwn(input, 'bosses')) {
+    const bosses = validateBossRules(input.bosses)
+    if (!bosses) throw new Error('Bossikierron asetukset ovat virheelliset.')
+    next.bosses = bosses
+  }
+  if (Object.hasOwn(input, 'catalog')) {
+    const patch = input.catalog
+    if (!isRecord(patch) || Object.keys(patch).some(key => key !== 'cards' && key !== 'packs') || !Object.keys(patch).length) {
+      throw new Error('Valitse tallennettavat kortit tai pakat.')
+    }
+    const catalog = validateCatalogRules({
+      cards: Object.hasOwn(patch, 'cards') ? mergeDefinitions(current.catalog.cards, patch.cards) : current.catalog.cards,
+      packs: Object.hasOwn(patch, 'packs') ? mergeDefinitions(current.catalog.packs, patch.packs) : current.catalog.packs,
+    })
+    if (!catalog || !Object.keys(catalog.cards).every(isKnownCatalogCard)) {
+      throw new Error('Korttien tai pakkojen asetuksissa on tuntematon tunnus tai virheellinen arvo.')
+    }
+    next.catalog = catalog
+  }
+  return next
+}

@@ -1,4 +1,7 @@
-import { collection, weaponCards } from './equipment.mjs'
+import { allConsumables, collection, weaponCards } from './equipment.mjs'
+import { activeHeroPacks, availableHeroPacks, heroPackHasCards } from './heroPacks.mjs'
+import { cardAllowed, packAllowed } from './catalogRules.mjs'
+import { classicHeroChance, classicWeaponChance } from './cardDropOdds.mjs'
 
 export const packCounts = { equipment: 3, weapons: 3, classic: 4, themedGear: 2 }
 
@@ -8,4 +11,33 @@ export const betaCardSet = {
     ['hoodie', 'armor', 'glasses', 'visor', 'cat', 'horns', 'fox', 'tail', 'bat', 'angel'].includes(id)),
   weapons: weaponCards.filter(({ id }) =>
     ['blade', 'shield', 'bow', 'wand', 'relic', 'trident', 'tidecaller'].includes(id)),
+}
+
+export function isKnownCatalogCard(id) {
+  const [kind, name] = id.split(':')
+  return kind === 'hero'
+    ? betaCardSet.heroes.includes(name) || activeHeroPacks.some(pack => pack.heroes.includes(name))
+    : allConsumables.some(item => item.id === id)
+}
+
+export function eligibleGear(cards, rules, unique = []) {
+  return cards.filter(({ id }) => !unique.includes(id) && cardAllowed(id, rules))
+}
+
+export function classicDrawPools(rules, unique = []) {
+  return [
+    { key: 'hero', weight: classicHeroChance, pool: availableHeroPacks(rules) },
+    { key: 'weapon', weight: classicWeaponChance, pool: eligibleGear(weaponCards, rules, unique) },
+    { key: 'equipment', weight: 1 - classicHeroChance - classicWeaponChance, pool: eligibleGear(collection, rules, unique) },
+  ]
+}
+
+export function packHasCards(id, rules) {
+  if (!packAllowed(id, rules)) return false
+  if (id === 'equipment') return eligibleGear(collection, rules).length > 0
+  if (id === 'weapons') return eligibleGear(weaponCards, rules).length > 0
+  if (id === 'classic') return classicDrawPools(rules).some(({ pool }) => pool.length)
+  if (id === 'beta') return heroPackHasCards(betaCardSet, rules) &&
+    eligibleGear(betaCardSet.weapons, rules).length > 0 && eligibleGear(betaCardSet.equipment, rules).length > 0
+  return availableHeroPacks(rules).some(pack => pack.id === id)
 }

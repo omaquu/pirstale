@@ -7,7 +7,7 @@ const effectiveStatus = (duel, now) => duel.status === 'pending' && duel.expires
 const publicPlayer = player => ({ handle: player.handle, name: player.name })
 const failure = (status, error) => ({ status, body: { error } })
 
-export function collectionMetrics(profile, fallbackName) {
+export function collectionMetrics(profile, fallbackName, rules) {
   const rows = profile.heroes ?? []
   const name = rows.find(row => row.hero?.id === profile.active)?.draft?.player || rows.find(row => row.draft?.player)?.draft.player || fallbackName
   let count = rows.length
@@ -19,13 +19,13 @@ export function collectionMetrics(profile, fallbackName) {
     if (!row.draft) continue
     const draft = enforceDraftLimits({ ...row.draft, hero: row.hero })
     count += Object.values(draft.parts).filter(Boolean).length + Number(Boolean(draft.weapon))
-    const s = cardStats(draft)
+    const s = cardStats(draft, rules)
     ratings.push(s.attack + s.shield + s.heal + s.vitality / 5 + s.speed)
   }
   return { name: String(name || '').trim().slice(0, 40), collection: count, power: Math.round(ratings.sort((a,b) => b-a).slice(0,3).reduce((a,b) => a+b, 0) * 10) / 10 }
 }
 
-function snapshot(profile, ids) {
+function snapshot(profile, ids, rules) {
   if (!Array.isArray(ids) || ids.length < 1 || ids.length > 3 || new Set(ids).size !== ids.length) return null
   const cards = []
   for (const id of ids) {
@@ -33,19 +33,20 @@ function snapshot(profile, ids) {
     if (!row || !row.draft || row.condition?.repairingRounds > 0) return null
     const draft = enforceDraftLimits({ ...row.draft, hero: row.hero })
     const condition = { ...row.condition }
-    if (conditionOf(draft, condition).uses <= 0 || condition.fallen) return null
-    cards.push({ draft: structuredClone(draft), condition, hp: cardStats(draft).vitality })
+    if (conditionOf(draft, condition, rules).uses <= 0 || condition.fallen) return null
+    const stats = cardStats(draft, rules)
+    cards.push({ draft: structuredClone(draft), condition, hp: stats.vitality, stats })
   }
   return cards
 }
 
-export function resolveDuel(sides, seed) {
+export function resolveDuel(sides, seed, rules) {
   let bits = seed >>> 0
   function random() {
     bits = (Math.imul(bits, 1664525) + 1013904223) >>> 0
     return bits / 4294967296
   }
-  const teams = sides.map(side => side.cards.map(card => ({ hp: card.hp, max: card.hp, stats: cardStats(card.draft) })))
+  const teams = sides.map(side => side.cards.map(card => ({ hp: card.hp, max: card.hp, stats: card.stats ?? cardStats(card.draft, rules) })))
   const events = []
   function emit(actorSide, actorIndex, targetIndex, kind, amount, hp, critical = false) {
     events.push({ atMs: 1100 + events.length * 620, actorSide, actorIndex, targetIndex, kind, amount, hp, critical })
@@ -83,13 +84,13 @@ export function resolveDuel(sides, seed) {
   return { ruleVersion: 1, seed, events, durationMs: (events.at(-1)?.atMs ?? 0)+650, winner }
 }
 
-export async function handleDuels({ method, query, input }, storage, getProfile, now) {
+export async function handleDuels({ method, query, input }, storage, getProfile, now, rules) {
   const key = method === 'GET' ? query.get('profile') : input?.profile
   if (!isUuid(key)) return failure(401, 'Kirjaudu kaksintaistelua varten.')
   const db = storage.duels
   if (!db) return failure(503, 'Kaksintaistelupalvelu ei ole käytössä.')
   const profile = await getProfile(key)
-  const self = await db.join(key, collectionMetrics(profile, query.get('name') || input?.player))
+  const self = await db.join(key, collectionMetrics(profile, query.get('name') || input?.player, rules))
   const ok = body => ({ status: 200, body })
   const id = method === 'GET' ? query.get('match') : input?.id
   if (id && !isUuid(id)) return failure(400, 'Virheellinen ottelutunnus.')
@@ -129,7 +130,7 @@ export async function handleDuels({ method, query, input }, storage, getProfile,
     if (before) return before.from === key ? ok({id:before.id}) : failure(409,'Tunnus on jo käytössä.')
     const opponent = await db.byHandle(input.opponent)
     if (!opponent || opponent.profile === key) return failure(400, 'Valitse toinen pelaaja.')
-    const cards = snapshot(profile, input.heroes)
+    const cards = snapshot(profile, input.heroes, rules)
     if (!cards) return failure(400, 'Valitse 1–3 omistamaasi käyttökelpoista korttia.')
     const pending = await db.pending(key,opponent.profile,now)
     if (pending) return failure(409,'Tälle pelaajalle on jo avoin haaste.')
@@ -148,11 +149,11 @@ export async function handleDuels({ method, query, input }, storage, getProfile,
   if (status === next) return ok({id})
   if (status !== 'pending') return failure(409,'Haaste ei ole enää avoin.')
   if (accept) {
-    const cards = snapshot(profile,input.heroes)
+    const cards = snapshot(profile,input.heroes,rules)
     if (!cards || cards.length !== duel.count) return failure(400,'Valitse yhtä monta käyttökelpoista korttia kuin haastaja.')
     duel.sides.push({name:self.name,cards})
     duel.startedAt = now
-    duel.replay = resolveDuel(duel.sides, crypto.getRandomValues(new Uint32Array(1))[0])
+    duel.replay = resolveDuel(duel.sides, crypto.getRandomValues(new Uint32Array(1))[0], rules)
     duel.winner = duel.replay.winner
   }
   const changed = await db.store({...duel,status:next},'pending')

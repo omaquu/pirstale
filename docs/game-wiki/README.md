@@ -20,7 +20,7 @@
 1. Lukitse areenan lähde ja hahmon mittasuhteet. Tallenna liikeradan avainasennot peliyksiköissä. Sovita osuma, vedenpinta, kädet ja aseet ensin yhdelle hahmolle.
 2. Anna palvelimen päättää kierroksen osallistujat, sää, osumat ja saalis. Käytä samoja tapahtumia testiraidissa, OBS:ssa ja tulosruudussa.
 3. Tarkista jokainen areena täydellä 12 pelaajan pöydällä ja sivukulmasta. Testaa pienenkin liukusäädinarvon vaikutus. Pelaajan, aseen ja efektin lähtöpisteiden pitää pysyä yhdessä.
-4. Näytä uusi bossi ensin omalla koereitillään. Julkaise hyväksytty bossi lisäämällä se `officialRaidBosses`-luetteloon tiedostossa `src/cards/raidBosses.mjs`. Iki-Turso on pelin ainoa virallinen bossi.
+4. Näytä uusi bossi ensin omalla koereitillään. Julkaise hyväksytty bossi lisäämällä se `officialRaidBosses`-luetteloon tiedostossa `src/cards/raidBosses.mjs`. Iki-Turso ja Varjolukki ovat viralliset bossit. Adminissa voi vaihtaa automaattisen kierroksen järjestystä sekä seuraavien raidien vahinko-, kestävyys- ja HP-kertoimia.
 5. Aja palvelintestit, Worker-tyyppitarkistus ja tuotantokäännös. Tarkista erikseen Pages-julkaisu ja mahdollinen Worker-käyttöönotto.
 
 ## WebGL-tarkistus

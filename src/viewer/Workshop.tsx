@@ -27,7 +27,7 @@ import {
   type Draft,
   type Slot,
 } from '../cards/equipment.mjs'
-import { subscribeTable, workshopFetch } from '../cards/practice'
+import { subscribeTable, useCatalogRevision, workshopFetch } from '../cards/practice'
 import type { CardStatDeltas } from '../cards/face'
 import { AppearanceControls } from './AppearanceControls'
 import { HeroCard, MiniHeroCard, type AttachedCardItem } from './HeroCard'
@@ -202,6 +202,7 @@ function ItemCard({
 export default function Workshop({ embedded = false, onSave, vaultPacksTarget }: {
   embedded?: boolean; onSave?: (save: ReturnType<typeof loadCollection>) => void; vaultPacksTarget?: HTMLElement | null
 } = {}) {
+  const catalogRevision = useCatalogRevision()
   const [save, setSave] = useState(loadCollection)
   const [loadedProfile, setLoadedProfile] = useState<string>()
   const { draft, profile, pendingPack } = save
@@ -214,6 +215,9 @@ export default function Workshop({ embedded = false, onSave, vaultPacksTarget }:
   const [twitchReady, setTwitchReady] = useState(!isTwitchExtension())
   useEffect(() => subscribeTwitchAuth(() => setTwitchReady(true)), [])
   const [open, setOpen] = useState(true)
+  useEffect(() => {
+    if (!embedded && location.hash === '#pakat') document.getElementById('pakat')?.scrollIntoView()
+  }, [embedded, open])
   const [sending, setSending] = useState(false)
   const [status, setStatus] = useState('')
   const [opening, setOpening] = useState(false)
@@ -259,9 +263,9 @@ export default function Workshop({ embedded = false, onSave, vaultPacksTarget }:
   const hero = useRef<HTMLDivElement>(null)
   const timers = useRef(new Set<number>())
   const [condition, setCondition] = useState<typeof freshCondition>()
-  const card = useMemo(() => assembleCard(draft, condition), [draft, condition])
+  const card = useMemo(() => assembleCard(draft, condition), [draft, condition, catalogRevision])
   const previewDraft = useMemo(() => (hoveredItem ? draftWithItem(draft, hoveredItem) : draft), [draft, hoveredItem])
-  const statDiff = useMemo(() => statDeltas(draft, hoveredItem), [draft, hoveredItem])
+  const statDiff = useMemo(() => statDeltas(draft, hoveredItem), [draft, hoveredItem, catalogRevision])
   const cardDeltas = useMemo<CardStatDeltas | undefined>(() => {
     if (!hoveredItem) return undefined
     const byKey = Object.fromEntries(statDiff.list.map((s) => [s.key, s.diff]))
@@ -847,7 +851,7 @@ export default function Workshop({ embedded = false, onSave, vaultPacksTarget }:
   }
 
   const packControls = (
-    <section className="workshop-packs" aria-labelledby="workshop-packs-title">
+    <section id="pakat" className="workshop-packs" aria-labelledby="workshop-packs-title">
       <h2 id="workshop-packs-title">Korttipakat</h2>
       {selectedPack ? <><div className="pack-carousel" onKeyDown={(event) => {
         if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {

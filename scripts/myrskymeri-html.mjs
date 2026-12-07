@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { fallTiming } from '../src/overlay/ikiTurso/cinematic.js'
+import { playerBreathing } from '../src/overlay/playerBreathing.js'
 import { applyMyrskymeriRenderSettings } from './myrskymeri-render-settings.mjs'
 
 const sourceFile = new URL('../public/overlay/references/Iki-Turso-Meripoyta.html', import.meta.url)
@@ -65,15 +66,20 @@ export function makeMyrskymeriRaidHtml() {
   html = hook(html, 'document.documentElement.dataset.clip=ue}function _e(){',
     `document.documentElement.dataset.clip=ue;
 myrskymeriRaid.connect({
-  play:(name,seat)=>{k=seat;Ee(name)},
+  play:(name,seat,preserveOrbit)=>{let follow=J;k=seat;Ee(name);if(preserveOrbit)J=follow},
   durations:a,
   openingAge:Le.filmStart,
+  breathe:${playerBreathing.toString()},
   chestOpenAge:${fallTiming.chestOpen},
   setRain:rain=>{r.uniforms.uRain.value=Number(rain)},
   wake:()=>{Q=-1;fe=!0},
   openSettings:()=>document.querySelector("#render-toggle").click()
 })}function _e(){`)
   html = hook(html, 'let ot=I-Z;ce();', 'let ot=myrskymeriRaid.clipAge(I-Z);ce();')
+  html = hook(html, 'Le.cinematicFilm&&C.checked?Le.cinematicFilm(ot,ue):Le.film(ot,ue)',
+    'myrskymeriRaid.film(ot,ue,Le.film,Le.cinematicFilm,C.checked)')
+  html = hook(html, '(Le.cameraSway??.019)*Math.sin(I*.49)',
+    'myrskymeriRaid.cameraSway((Le.cameraSway??.019)*Math.sin(I*.49),J)')
   html = hook(html, 'f.lookAt(_),f.updateMatrixWorld();let cn=',
     'f.lookAt(_),myrskymeriRaid.camera(f,_),f.updateMatrixWorld();let cn=')
   html = hook(html, 's.animateTable?.(I,r.pose,ot,X,H),r.poseTexture.needsUpdate=!0',

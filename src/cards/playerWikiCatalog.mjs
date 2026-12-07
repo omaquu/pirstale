@@ -1,9 +1,10 @@
-import { classicChance, classicHeroChance, classicWeaponChance, packChance } from './cardDropOdds.mjs'
+import { classicPackProbability, classicHeroChance, classicWeaponChance, packChance } from './cardDropOdds.mjs'
+import { catalogCardRule, getCatalogRules, heroCatalogId } from './catalogRules.mjs'
 import { allConsumables, collection, itemTier, slotLabels, slotRequirements,
   starterCollection, starterWeapons, weaponCards } from './equipment.mjs'
-import { activeHeroPacks } from './heroPacks.mjs'
-import { heroBonuses, heroUltimateOf, lilithHero, starterHero, tiers } from './heroes.mjs'
-import { betaCardSet, packCounts } from './packPools.mjs'
+import { activeHeroPacks, availableHeroPacks } from './heroPacks.mjs'
+import { heroBonuses, heroDrawRows, heroUltimateOf, lilithHero, starterHero, tiers } from './heroes.mjs'
+import { betaCardSet, classicDrawPools, eligibleGear, packCounts, packHasCards } from './packPools.mjs'
 import { slotChances } from '../player/slotMachine.mjs'
 import { betaPack, boosterPacks, classicPack, dayMs, equipmentPack, shopStock, weaponPack } from '../player/trading.mjs'
 
@@ -30,21 +31,22 @@ const fields = [
   ['dodge','Väistö',' %'], ['lootLuck','Saalisonni',' %'], ['rarityFind','Harvinaisuuslöytö',' %'], ['shieldGrant','Aloituskilpi'],
 ]
 
-function shopSource(id) {
+function shopSource(id, rules) {
   // Read the shop's quota and price for an untouched account, including rotated themes.
   for (let day = 0; day < Math.max(1, activeHeroPacks.length); day++) {
-    const offer = shopStock(day*dayMs, undefined).offers.find(pack => pack.id === id)
+    const offer = shopStock(day*dayMs, undefined, rules).offers.find(pack => pack.id === id)
     if (offer) return 'Kaupassa ' + fmt.format(offer.priceCents / 100) + ' kultaa. Päiväkiintiö ' + offer.left + ' kpl.'
   }
   return ''
 }
 
-function packInfo(pack, equip, arms) {
+function packInfo(pack, equip, arms, rules, heroThemes) {
   const gearGroup = (label, items) => ({ label, itemIds: items.map(item => item.id) })
   const heroGroup = (label, names) => ({ label, itemIds: names.map(heroId) })
   /** @type {WikiPack} */
   const info = { id: pack.id, label: pack.name, image: pack.portrait ?? null,
-    description: '', acquisition: [shopSource(pack.id),packMarket].filter(Boolean), rules: [], groups: [] }
+    description: '', acquisition: [shopSource(pack.id, rules),packMarket].filter(Boolean), rules: [], groups: [] }
+  if (!packHasCards(pack.id, rules)) return { ...info, description: 'Pakka on poissa kierrosta.', acquisition: [] }
   if (pack.id === equipmentPack.id || pack.id === weaponPack.id) {
     const isWeapon = pack.id === weaponPack.id
     const n = isWeapon ? packCounts.weapons : packCounts.equipment
@@ -56,7 +58,7 @@ function packInfo(pack, equip, arms) {
   } else if (pack.id === classicPack.id) {
     info.description = packCounts.classic + ' satunnaista korttia. Jokaisella nostolla arvotaan kortin tyyppi.'
     info.rules = ['Tavallinen kortti voi toistua. Hahmon nostossa arvotaan ensin yksi aktiivinen teema tasaväkisesti ja sitten yksi sen hahmoista.', weighted, heroTiers]
-    info.groups = [heroGroup('Hahmot · ' + fmt.format(100*classicHeroChance) + ' % nostosta', [...new Set(activeHeroPacks.flatMap(p=>p.heroes))]),
+    info.groups = [heroGroup('Hahmot · ' + fmt.format(100*classicHeroChance) + ' % nostosta', [...new Set(heroThemes.flatMap(p=>p.heroes))]),
       gearGroup('Aseet · ' + fmt.format(100*classicWeaponChance) + ' % nostosta', arms),
       gearGroup('Varusteet · ' + fmt.format(100*(1-classicHeroChance-classicWeaponChance)) + ' % nostosta', equip)]
   } else if (pack.id === betaPack.id) {
@@ -76,10 +78,11 @@ function packInfo(pack, equip, arms) {
 }
 
 /** @returns {WikiItem} */
-function gearInfo(item) {
+function gearInfo(item, rules) {
   const tier = itemTier(item.id), role = item.role
-  const stats = fields.filter(([key]) => item[key]).map(([key,label,unit='']) =>
-    label + ' ' + (item[key] > 0 ? '+' : '') + item[key] + unit)
+  const extra = catalogCardRule(item.id, rules).stats
+  const stats = fields.map(([key,label,unit='']) => [label, unit, (item[key] ?? 0) + (extra?.[key === 'shieldGrant' ? 'startShield' : key] ?? 0)])
+    .filter(([, , amount]) => amount).map(([label,unit,amount]) => label + ' ' + (amount > 0 ? '+' : '') + amount + unit)
   if (item.partyShield) stats.push('Koko ryhmälle +'+item.partyShield+' suojaa')
   if (item.partyLootQuantity) stats.push('Koko ryhmälle +'+item.partyLootQuantity+' % saalista')
   if (role) stats.unshift('Rooli · '+role)
@@ -112,37 +115,60 @@ function heroInfo(name) {
     acquisition,packIds:[],packChances:{} }
 }
 
+function heroPerDraw(names, name, tier, rarityFind, rules) {
+  const rows = heroDrawRows(names, rarityFind, rules)
+  const total = rows.reduce((sum, row) => sum + row.weight, 0)
+  if (!total) return 0
+  return rows.reduce((sum, row, index) => sum + ((tier === undefined || index === tier)
+    ? row.alternatives.find(option => option.name === name)?.weight ?? 0 : 0), 0) / total
+}
+
+/** Probability of a named hero (or exact rarity) appearing at least once in a complete pack. */
+export function heroPackChance(name, tier, packId, rules = getCatalogRules(), rarityFind = 0, unique = []) {
+  if (!packHasCards(packId, rules)) return 0
+  if (packId === betaPack.id) return heroPerDraw(betaCardSet.heroes, name, tier, rarityFind, rules)
+  if (packId === classicPack.id) {
+    const themes = availableHeroPacks(rules)
+    const hit = themes.reduce((sum, pack) => sum + heroPerDraw(pack.heroes, name, tier, rarityFind, rules), 0) / Math.max(1, themes.length)
+    return classicPackProbability(heroCatalogId(name, tier), classicDrawPools(rules, unique), packCounts.classic, rarityFind, rules, hit)
+  }
+  const pack = activeHeroPacks.find(row => row.id === packId)
+  return pack ? heroPerDraw(pack.heroes, name, tier, rarityFind, rules) : 0
+}
+
 /** Probabilities are per complete pack, for at least one copy of this exact item or named hero.
- * @param {{unique?: string[], rarityFind?:number}} options
+ * @param {{unique?: string[], rarityFind?:number, rules?:ReturnType<typeof getCatalogRules>}} options
  */
-export function makePlayerWikiCatalog({unique=[],rarityFind=0}={}) {
-  const eligible = card => !unique.includes(card.id)
-  const equip = collection.filter(eligible), arms = weaponCards.filter(eligible)
-  const items = [...allConsumables.map(gearInfo), ...heroNames.map(heroInfo)]
-  const packs = allPacks.map(pack => packInfo(pack,equip,arms))
+export function makePlayerWikiCatalog({unique=[],rarityFind=0,rules=getCatalogRules()}={}) {
+  const equip = eligibleGear(collection, rules, unique), arms = eligibleGear(weaponCards, rules, unique)
+  const items = [...allConsumables.map(item => gearInfo(item, rules)), ...heroNames.map(heroInfo)]
+  const themes = availableHeroPacks(rules)
+  const classic = classicDrawPools(rules, unique)
+  const packs = allPacks.map(pack => packInfo(pack,equip,arms,rules,themes))
   const byId = new Map(items.map(item=>[item.id,item]))
   for (const pack of packs) {
     for (const group of pack.groups) {
       const pool = group.itemIds.map(id=>({id}))
-      for (const id of group.itemIds) {
+      for (const id of [...group.itemIds]) {
         const item = byId.get(id)
         const isClassic = pack.id === classicPack.id
         const category = item.kind
         let chance
-        if (category==='hero') {
-          const perDraw = activeHeroPacks.reduce((sum,p)=>sum+(p.heroes.includes(item.label)?1/p.heroes.length:0),0)/activeHeroPacks.length
-          chance = isClassic ? 1-(1-classicHeroChance*perDraw)**packCounts.classic : 1/group.itemIds.length
+        if (!packHasCards(pack.id, rules)) chance = 0
+        else if (category==='hero') {
+          chance = heroPackChance(item.label, undefined, pack.id, rules, rarityFind, unique)
         } else if (isClassic) {
-          const typeOdds = category==='weapon' ? classicWeaponChance : 1-classicWeaponChance-classicHeroChance
-          chance = classicChance(id,pool,packCounts.classic,rarityFind,typeOdds)
+          chance = classicPackProbability(id,classic,packCounts.classic,rarityFind,rules)
         } else {
           const count = pack.id===betaPack.id ? 1 : pack.id===weaponPack.id ? packCounts.weapons
             : pack.id===equipmentPack.id ? packCounts.equipment : packCounts.themedGear
-          chance = packChance(id,pool,count,rarityFind)
+          chance = packChance(id,pool,count,rarityFind,rules)
         }
+        if (chance <= 0) continue
         item.packIds.push(pack.id)
         item.packChances[pack.id] = chance
       }
+      group.itemIds = group.itemIds.filter(id => byId.get(id).packChances[pack.id] > 0)
     }
   }
   return { items,packs }

@@ -1,11 +1,11 @@
 import { isOfficialRaidBoss, officialRaidBosses, officialRaidBossId } from '../cards/raidBosses.mjs'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { BossKind, PracticeTable } from '../cards/card'
-import { collection, weapons } from '../cards/equipment.mjs'
-import { heroAffinityOf, heroBonuses, heroUltimateOf, tiers } from '../cards/heroes.mjs'
 import { workshopFetch } from '../cards/practice'
-import { DevRenderPanel } from '../overlay/DevRenderPanel'
 import { equipmentPack } from '../player/trading.mjs'
+import { AdminCatalog } from './AdminCatalog'
+import { BossRotation } from './BossRotation'
+import type { GameRules, SaveRules } from './rules'
 import './admin.css'
 
 type BossSummary = {
@@ -33,9 +33,8 @@ type AdminPayload = {
   table: PracticeTable
   bosses: BossSummary[]
   profiles: StoredProfile[]
+  rules?: GameRules
 }
-
-const HERO_NAMES = ['Nyx', 'Lilith', 'Vesper', 'Lyra', 'Selene', 'Iris', 'Astra', 'Mira', 'Kira']
 
 const ELEMENT_LABELS: Record<string, string> = {
   fire: '🔥 Tuli',
@@ -44,29 +43,50 @@ const ELEMENT_LABELS: Record<string, string> = {
   lightning: '⚡ Salama',
   shadow: '🌑 Varjo',
   gold: '✨ Pyhä',
+  poison: 'Myrkky',
 }
 
 const FALLBACK_BOSSES = Object.values(officialRaidBosses) as BossSummary[]
 
 const basePath = import.meta.env.BASE_URL
+const devDemoUrl = `${basePath}overlay/?preview=1&boss=iki-turso&dev=1`
+const tabs = [
+  ['bosses', 'Bossit ja raidit'],
+  ['catalog', 'Kortit ja korttipakat'],
+  ['players', 'Pelaajat'],
+  ['dev', 'Dev-demopöytä'],
+] as const
+type Tab = typeof tabs[number][0]
+const getTab = (): Tab => tabs.find(([key]) => location.hash === '#' + key)?.[0] ?? 'bosses'
 
 export default function AdminPanel() {
-  const [tab, setTab] = useState<'bosses' | 'catalog' | 'players' | 'dev'>('bosses')
+  const [tab, setTab] = useState(getTab)
   const [data, setData] = useState<AdminPayload | null>(null)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
   const [needsAccess, setNeedsAccess] = useState(false)
+  const version = useRef(0)
+  const saving = useRef(false)
 
   const refresh = useCallback(async () => {
+    if (saving.current) return
+    const request = ++version.current
     try {
       const res = await workshopFetch('?admin=1')
+      if (request !== version.current) return
       setNeedsAccess(res.status === 403)
       if (!res.ok) return
       const json = (await res.json()) as AdminPayload
-      setData(json)
+      if (request === version.current) setData(json)
     } catch {
       // keep previous snapshot
     }
+  }, [])
+
+  useEffect(() => {
+    const selectTab = () => setTab(getTab())
+    window.addEventListener('hashchange', selectTab)
+    return () => window.removeEventListener('hashchange', selectTab)
   }, [])
 
   useEffect(() => {
@@ -97,6 +117,41 @@ export default function AdminPanel() {
     }
   }
 
+  const saveRules: SaveRules = async (patch, expectedRevision) => {
+    if (saving.current) return false
+    saving.current = true
+    version.current++
+    setBusy(true)
+    setNotice('')
+    try {
+      const res = await workshopFetch('?admin_rules=1', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...patch, expectedRevision }),
+      })
+      if (!res.ok) {
+        if (res.status === 403) setNeedsAccess(true)
+        const message = res.status === 409
+          ? 'Asetuksia muutettiin toisessa ikkunassa. Tarkista uusimmat arvot ennen tallennusta.'
+          : `Tallennus epäonnistui (${res.status}).`
+        setNotice(message)
+        return false
+      }
+      const json = await res.json() as { rules: GameRules }
+      if (!json.rules) throw new Error('Missing rules')
+      setData(value => value && { ...value, rules: json.rules })
+      setNotice('Asetukset tallennettu.')
+      return true
+    } catch {
+      setNotice('Tallennus ei onnistunut. Tarkista yhteys ja yritä uudelleen.')
+      return false
+    } finally {
+      saving.current = false
+      setBusy(false)
+      void refresh()
+    }
+  }
+
   const available = data?.bosses?.filter(boss => isOfficialRaidBoss(boss.id))
   const bosses = available?.length ? available : FALLBACK_BOSSES
   const activeBossId = officialRaidBossId(data?.table?.bossId)
@@ -110,12 +165,12 @@ export default function AdminPanel() {
           <h1>Pirstale · Admin-paneeli</h1>
           <span>
             Aktiivinen bossi: <b>{bosses.find((b) => b.id === activeBossId)?.name ?? activeBossId}</b> · Tila:{' '}
-            <b>{round?.phase ?? 'IDLE'}</b> ({round?.slots?.length ?? 0}/10 korttia)
+            <b>{round?.phase ?? 'IDLE'}</b> ({round?.slots?.length ?? 0}/12 korttia)
           </span>
         </div>
         <nav className="admin-links">
-          <a href={`${basePath}?preview=1`}>Pelipöytä</a>
-          <a href={`${basePath}viewer`}>Korttipaja</a>
+          <a href="#dev">Dev-demopöytä</a>
+          <a href={`${basePath}korttipaja/`}>Korttipaja</a>
           <a href={`${basePath}overlay?obs=1`}>OBS-näkymä ↗</a>
           <button type="button" onClick={refresh} disabled={busy}>
             Päivitä
@@ -135,18 +190,11 @@ export default function AdminPanel() {
         </form>
       )}
       <nav className="admin-tabs" aria-label="Admin-osiot">
-        <button type="button" className={tab === 'bosses' ? 'active' : ''} onClick={() => setTab('bosses')}>
-          Bossit &amp; Raid-ohjaus
-        </button>
-        <button type="button" className={tab === 'catalog' ? 'active' : ''} onClick={() => setTab('catalog')}>
-          Hahmot &amp; Kortit ({HERO_NAMES.length} + {weapons.length + collection.length})
-        </button>
-        <button type="button" className={tab === 'players' ? 'active' : ''} onClick={() => setTab('players')}>
-          Pelaajat ({profiles.length})
-        </button>
-        <button type="button" className={tab === 'dev' ? 'active' : ''} onClick={() => setTab('dev')}>
-          Dev-grafiikkasäädöt
-        </button>
+        {tabs.map(([key, label]) => (
+          <a key={key} href={`#${key}`} aria-current={tab === key ? 'page' : undefined}>
+            {label}{key === 'players' ? ` (${profiles.length})` : ''}
+          </a>
+        ))}
       </nav>
 
       {notice && (
@@ -154,9 +202,13 @@ export default function AdminPanel() {
           {notice}
         </div>
       )}
+      {data && !data.rules && (tab === 'bosses' || tab === 'catalog') && (
+        <p className="admin-notice" role="status">Bossikierron ja korttien asetusten tallennus edellyttää pelipalvelimen API-päivitystä.</p>
+      )}
 
       {tab === 'bosses' && (
         <section className="admin-section">
+          <BossRotation bosses={bosses} saved={data?.rules?.bosses} revision={data?.rules?.revision} busy={busy} onSave={saveRules} />
           <div className="admin-quick-bar">
             <button
               type="button"
@@ -285,96 +337,7 @@ export default function AdminPanel() {
         </section>
       )}
 
-      {tab === 'catalog' && (
-        <section className="admin-section">
-          <h2>Hahmot ({HERO_NAMES.length})</h2>
-          <div className="catalog-grid">
-            {HERO_NAMES.map((name) => {
-              const sampleHero = { id: name.toLowerCase(), name, tier: 4, prefix: 0, suffix: 0, skill: 'nova', affinity: '', lore: '' }
-              const affinity = heroAffinityOf(sampleHero)
-              const ult = heroUltimateOf(name)
-              const legBonus = heroBonuses(sampleHero)
-              return (
-                <article key={name} className="catalog-card">
-                  <div className="catalog-card-head">
-                    <strong>{name}</strong>
-                    <span className="role-pill">{affinity}</span>
-                  </div>
-                  <p className="catalog-sub">
-                    Ultimate: <b>{ult.name}</b> ({ult.kind})
-                  </p>
-                  <div className="stat-chips">
-                    <span>⚔ +{legBonus.attack}</span>
-                    <span>❤ +{legBonus.vitality}</span>
-                    <span>🛡 +{legBonus.shield}</span>
-                    {(legBonus.doubleAttack ?? 0) > 0 && <span className="hi">⚡ Tuplaisku +{legBonus.doubleAttack}%</span>}
-                    {(legBonus.lootLuck ?? 0) > 0 && <span className="luck">🍀 Luutti +{legBonus.lootLuck}%</span>}
-                    {(legBonus.rarityFind ?? 0) > 0 && <span className="luck">✨ Rarity +{legBonus.rarityFind}%</span>}
-                    {(ult.shieldGrant ?? 0) > 0 && <span className="shield">🛡 Kilpi +{ult.shieldGrant}</span>}
-                  </div>
-                </article>
-              )
-            })}
-          </div>
-
-          <h2>Aseet ({weapons.length})</h2>
-          <div className="catalog-grid">
-            {weapons.map((w: any) => (
-              <article key={w.id} className={`catalog-card tier-${w.rarity}`}>
-                <div className="catalog-card-head">
-                  <strong>{w.label}</strong>
-                  <span className="role-pill">
-                    {w.role} · {ELEMENT_LABELS[w.element] ?? w.element}
-                  </span>
-                </div>
-                <div className="stat-chips">
-                  <span>⚔ +{w.attack}</span>
-                  <span>❤ +{w.vitality}</span>
-                  <span>🛡 +{w.shield}</span>
-                  <span>🎯 +{w.critical}%</span>
-                  {w.heal > 0 && <span>💚 +{w.heal}</span>}
-                  {(w.doubleAttack ?? 0) > 0 && <span className="hi">⚡ Tuplaisku +{w.doubleAttack}%</span>}
-                  {(w.lootLuck ?? 0) > 0 && <span className="luck">🍀 Luutti +{w.lootLuck}%</span>}
-                  {(w.rarityFind ?? 0) > 0 && <span className="luck">✨ Rarity +{w.rarityFind}%</span>}
-                  {(w.shieldGrant ?? 0) > 0 && <span className="shield">🛡 Alkukilpi +{w.shieldGrant}</span>}
-                </div>
-              </article>
-            ))}
-          </div>
-
-          <h2>Varustekortit ({collection.length})</h2>
-          <div className="catalog-grid">
-            {collection.map((item: any) => (
-              <article key={item.id} className={`catalog-card tier-${item.rarity}`}>
-                <div className="catalog-card-head">
-                  <strong>{item.label}</strong>
-                  <span className="role-pill">{item.rarity}</span>
-                </div>
-                <div className="stat-chips">
-                  {item.attack > 0 && <span>⚔ +{item.attack}</span>}
-                  {item.vitality > 0 && <span>❤ +{item.vitality}</span>}
-                  {item.shield > 0 && <span>🛡 +{item.shield}</span>}
-                  {item.critical > 0 && <span>🎯 +{item.critical}%</span>}
-                  {item.heal > 0 && <span>💚 +{item.heal}</span>}
-                  {(item.doubleAttack ?? 0) > 0 && <span className="hi">⚡ Tuplaisku +{item.doubleAttack}%</span>}
-                  {(item.lootLuck ?? 0) > 0 && <span className="luck">🍀 Luutti +{item.lootLuck}%</span>}
-                  {(item.rarityFind ?? 0) > 0 && <span className="luck">✨ Rarity +{item.rarityFind}%</span>}
-                  {(item.shieldGrant ?? 0) > 0 && <span className="shield">🛡 Alkukilpi +{item.shieldGrant}</span>}
-                </div>
-              </article>
-            ))}
-          </div>
-
-          <h2>Harvinaisuustasot</h2>
-          <div className="tier-legend">
-            {tiers.map((t) => (
-              <span key={t.id} style={{ borderColor: t.color, color: t.color }}>
-                {t.label} ({t.weight}%)
-              </span>
-            ))}
-          </div>
-        </section>
-      )}
+      {tab === 'catalog' && <AdminCatalog saved={data?.rules?.catalog} revision={data?.rules?.revision} busy={busy} onSave={saveRules} />}
 
       {tab === 'players' && (
         <section className="admin-section">
@@ -431,10 +394,11 @@ export default function AdminPanel() {
 
       {tab === 'dev' && (
         <section className="admin-section admin-dev-wrap">
-          <p className="admin-dev-hint">
-            Kaikki säädöt tallentuvat selaimeen ja päivittyvät reaaliajassa avoinna olevalle pelipöydälle.
-          </p>
-          <DevRenderPanel embedded />
+          <div className="admin-dev-head">
+            <h2>Dev-demopöytä</h2>
+            <a href={devDemoUrl} target="_blank" rel="noopener noreferrer">Avaa omassa välilehdessä ↗</a>
+          </div>
+          <iframe title="Dev-demopöytä" className="admin-demo-frame" src={devDemoUrl} allow="autoplay; fullscreen" />
         </section>
       )}
     </main>

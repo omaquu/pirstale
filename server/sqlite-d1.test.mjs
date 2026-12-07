@@ -50,3 +50,28 @@ test('SQLite batches roll back all writes when a statement fails', () => {
     database.close()
   }
 })
+
+test('hosted admin rule writes require authorization and survive an engine restart', async t => {
+  const database = new DatabaseSync(':memory:')
+  t.after(() => database.close())
+  const migrations = new URL('../migrations/', import.meta.url)
+  for (const migration of readdirSync(migrations).sort()) database.exec(readFileSync(new URL(migration, migrations), 'utf8'))
+  const env = { DB: createSqliteD1(database), PIRSTALE_ADMIN_TOKEN: 'test-admin' }
+  const url = 'http://127.0.0.1/api/workshop/table'
+  const engine = createRaidEngine(env)
+  const body = JSON.stringify({ catalog: { cards: { wand: { status: 'vaulted' } } }, expectedRevision: 0 })
+  const save = token => workshopRequest(new Request(url + '?admin_rules=1', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Pirstale-Admin': token }, body,
+  }), env, engine)
+
+  assert.equal((await save('viewer')).status, 403)
+  const accepted = await save(env.PIRSTALE_ADMIN_TOKEN)
+  assert.equal(accepted.status, 200)
+  assert.equal((await accepted.json()).rules.revision, 1)
+  assert.equal((await save(env.PIRSTALE_ADMIN_TOKEN)).status, 409)
+
+  const restarted = createRaidEngine(env)
+  const snapshot = await workshopRequest(new Request(url + '?snapshot=1'), env, restarted)
+  assert.equal(snapshot.status, 200)
+  assert.equal((await snapshot.json()).rules.catalog.cards.wand.status, 'vaulted')
+})

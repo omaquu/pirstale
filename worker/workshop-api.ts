@@ -261,7 +261,7 @@ export async function workshopRequest(
     if (url.searchParams.has('duels') && !twitchAuth) return new Response(JSON.stringify({error:'Kirjaudu kaksintaistelua varten.'}), {
       status:401,headers:{...cors,'Content-Type':'application/json; charset=utf-8'},
     })
-    const isAdminRoute = ['admin', 'boss', 'demoRaid'].some((key) => url.searchParams.has(key))
+    const isAdminRoute = ['admin', 'admin_rules', 'boss', 'demoRaid'].some((key) => url.searchParams.has(key))
     const adminSecret = request.headers.get('X-Pirstale-Admin')
     const isAdmin = twitchAuth?.role === 'broadcaster' || twitchAuth?.role === 'moderator'
       || (!!env.PIRSTALE_ADMIN_TOKEN && adminSecret === env.PIRSTALE_ADMIN_TOKEN)
@@ -293,7 +293,7 @@ export async function workshopRequest(
 
     // For EventSource requests without ?snapshot=1, ?profile=, or ?admin=1, emit a valid single-event SSE payload
     // with a short retry so browsers cleanly stay in sync without holding open Worker isolates.
-    if (request.method === 'GET' && !query.has('profile') && !query.has('snapshot') && !query.has('admin') && !query.has('market') && !query.has('duels')) {
+    if (request.method === 'GET' && !isAdminRoute && !query.has('profile') && !query.has('snapshot') && !query.has('market') && !query.has('duels')) {
       const pub = await engine.getPublicState()
       const body = `retry: 1200\ndata: ${JSON.stringify(pub)}\n\n`
       return new Response(body, {

@@ -7,7 +7,7 @@ import { AdaptiveRaidResolution } from './AdaptiveRaidResolution'
 import { Html, OrthographicCamera, PerspectiveCamera } from '@react-three/drei'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { EffectComposer } from '@react-three/postprocessing'
-import { Suspense, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react'
+import { Suspense, useLayoutEffect, useMemo, useRef, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import { HalfFloatType, MathUtils, Scene, Vector3, type Group, type OrthographicCamera as OrthoCamera, type PerspectiveCamera as SeaCamera } from 'three'
 import type { BossKind, Card, ChestDrop, Draft, PackReveal, PracticeHit } from '../cards/card'
 import { DamageNumber } from '../cards/DamageNumber'
@@ -34,6 +34,8 @@ import IkiTursoActor, { IkiTreasure } from './ikiTurso/IkiTursoActor'
 import { ikiWorld, seaActorTransform, type IkiTrial } from './ikiTurso/rig'
 import { ActorShadowProxies, DynamicShadowLight } from './ShadowProxies'
 import { SplatFxList } from './SplatFx'
+import { SpiderSilkBinding } from './scenes/SpiderPlayerEffects'
+import { useSpiderOrbit } from './scenes/useSpiderOrbit'
 import type { PatchFxSpec } from '../cards/skillEffects'
 
 export type TableCardSlot = {
@@ -54,6 +56,7 @@ export type TableCardSlot = {
   knockedDown?: boolean
   webbed?: boolean
   poisoned?: boolean
+  poisonTickAt?: number
   guarded?: boolean
   buffs?: { atk?: boolean; shield?: boolean; crit?: boolean; doubleAtk?: boolean; loot?: boolean }
   activeTurn?: boolean
@@ -140,6 +143,7 @@ function StageCamera({
   const orthoCamera = useRef<OrthoCamera>(null)
   const seaCamera = useRef<SeaCamera>(null)
   const perspective = sea && !openSea
+  const orbit = useSpiderOrbit(spider && previewFrame)
   const { width, height } = useThree((state) => state.size)
   const cineClock = useRef(0)
   const lastZoom = useRef(0)
@@ -203,9 +207,9 @@ function StageCamera({
     const filmWeight = film && clip ? MathUtils.smoothstep(filmAge,0,.65)*(1-MathUtils.smoothstep(filmAge,clip.duration*.77,clip.duration)) : 0
     const filmTarget = film ? ikiWorld(film.focus) : [0, 0, 0]
     const yaw = MathUtils.lerp(sea ? -.16 : CAM_BASE_YAW, film?.yaw ?? 0, filmWeight)
-      + input.yaw * Math.PI / 180 + cineYaw
+      + input.yaw * Math.PI / 180 + cineYaw + orbit.current.yaw
     const basePitch = MathUtils.lerp(openSea ? .48 : sea ? .61 : CAM_BASE_PITCH, film ? film.elevation + .21 : 0, filmWeight)
-    const pitch = MathUtils.clamp(basePitch + (input.pitch - 40) * Math.PI / 180 + cinePitch, .24, 1.26)
+    const pitch = MathUtils.clamp(basePitch + (input.pitch - 40) * Math.PI / 180 + cinePitch + orbit.current.pitch, .24, 1.26)
     const targetX = MathUtils.lerp(sea ? 0 : CAMERA_TARGET[0], filmTarget[0], filmWeight) + smoothFocusX.current * .34
     const targetY = MathUtils.lerp(perspective ? MERIPOYTA_FOCUS_Y : sea ? .79 : CAMERA_TARGET[1], filmTarget[1], filmWeight)
     const targetZ = MathUtils.lerp(sea ? 0 : CAMERA_TARGET[2], filmTarget[2], filmWeight) + smoothFocusZ.current * .38
@@ -421,6 +425,7 @@ export function RaidScene({
   const popupDuration = useRenderSetting('popupDuration')
   const popupOpacity = useRenderSetting('popupOpacity')
   const actorNameScale = useRenderSetting('actorNameScale')
+  const actorNameBackdrop = useRenderSetting('actorNameBackdrop')
   const count = slots.length
   const cards = useMemo(() => new Scene(), [])
   const occupiedBerths = slots.reduce((mask, _, index) => mask | (1 << slotIndexFor(index, count)), 0)
@@ -454,6 +459,9 @@ export function RaidScene({
       stunned: slot.stunned,
       knockedDown: slot.knockedDown,
       webbed: slot.webbed,
+      spiderStatus: spider,
+      poisoned: slot.poisoned,
+      poisonTickAt: slot.poisonTickAt,
       burning: slot.burning,
       charging: slot.charging,
       attackAt: slot.attackAt,
@@ -655,6 +663,11 @@ export function RaidScene({
           ))}
         </ArenaArtLayer>
       </Suspense>
+      {spider && actorSlots.map((slot) => slot.webbed && !slot.fallen && !usesPlayerGaussian(slot) && (
+        <group key={slot.id} position={slot.position} rotation-y={slot.yaw} scale={slot.scale * .67}>
+          <SpiderSilkBinding reducedMotion={reducedMotion} />
+        </group>
+      ))}
 
       {slots.map((slot, index) => {
         if (slot.fallen) return null
@@ -669,7 +682,7 @@ export function RaidScene({
             style={{ pointerEvents: 'none' }}
           >
             <div
-              style={{ fontSize: 9.5 * actorNameScale }}
+              style={{ fontSize: 9.5 * actorNameScale, '--actor-name-backdrop': actorNameBackdrop } as CSSProperties}
               className={`actor-nameplate${
                 slot.frozen
                   ? ' frozen'

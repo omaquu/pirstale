@@ -49,6 +49,7 @@ export type DevRenderSettings = {
   cardPixelSize: number
   cardDither: number
   actorNameScale: number
+  actorNameBackdrop: number
   popupScale: number
   popupDuration: number
   popupOpacity: number
@@ -88,6 +89,7 @@ export const DEFAULT_DEV_RENDER_SETTINGS: DevRenderSettings = {
   cardPixelSize: 1,
   cardDither: 0,
   actorNameScale: 1,
+  actorNameBackdrop: .36,
 
   popupScale: 1.28,
   popupDuration: 3.4,

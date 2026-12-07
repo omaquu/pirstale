@@ -6,7 +6,8 @@ import { packArt, wikiHeroArt } from '../cards/artUrls'
 import { EquipmentCardFace, equipmentCardPrint } from '../viewer/EquipmentCardFace'
 import { MiniHeroCard } from '../viewer/HeroCard'
 import './game-wiki-cards.css'
-import { wikiItems, wikiPacks } from '../cards/playerWikiCatalog.mjs'
+import { makePlayerWikiCatalog } from '../cards/playerWikiCatalog.mjs'
+import { useCatalogRevision } from '../cards/practice'
 import { WikiGuide, guideTitles, type GuideId } from './WikiGuide'
 import { wikiOwnedCards } from './wikiOwnership.mjs'
 import type { PracticeTable } from '../cards/card'
@@ -22,12 +23,7 @@ type Pack = {
   id: string; label: string; description: string; acquisition: string[]; rules: string[]
   groups: { label: string; itemIds: string[] }[]; image?: string | null
 }
-const items: Item[] = wikiItems
-const packs: Pack[] = wikiPacks
 const byName = (a: { label: string }, b: { label: string }) => a.label.localeCompare(b.label, 'fi')
-const sortedItems = [...items].sort(byName)
-const itemById = new Map(items.map(item => [item.id, item]))
-const packById = new Map(packs.map(pack => [pack.id, pack]))
 const cardUrl = (id: string) => '#wiki/kortti/' + encodeURIComponent(id)
 const packUrl = (id: string) => '#wiki/pakka/' + encodeURIComponent(id)
 const pct = new Intl.NumberFormat('fi-FI', { style: 'percent', maximumSignificantDigits: 3 })
@@ -45,9 +41,6 @@ const aliases: Record<string, string> = {
   perusasu: 'peliohje', 'korttien-ulkoasu': 'peliohje', 'combat-effects': 'raid-saannot', 'pixel-effects-catalog': 'raid-saannot',
 }
 const norm = (value: string) => value.toLocaleLowerCase('fi').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-const itemSearch = new Map(items.map(item => [item.id, norm([item.label, item.slotLabel, item.rarityLabel, item.description, ...(item.stats ?? []),
-  ...item.packIds.map(id => packById.get(id)?.label)].join(' '))]))
-const packSearch = new Map(packs.map(pack => [pack.id, norm([pack.label, pack.description, ...pack.acquisition].join(' '))]))
 function readRoute() {
   const [path = '', search = ''] = location.hash.replace(/^#wiki\/?/, '').split('?')
   const params = new URLSearchParams(search)
@@ -119,8 +112,8 @@ function PackLinks({ list }: { list: Pack[] }) {
   return <ul className="wiki-pack-list">{list.map(pack => <li key={pack.id}><a href={packUrl(pack.id)}>
     <img src={packArt(pack.id)} alt="" loading="lazy"/><strong>{pack.label}</strong></a></li>)}</ul>
 }
-function ItemPage({ item, owned, heroTier, setHeroTier }: {
-  item: Item; owned: Ownership; heroTier: number; setHeroTier: (tier: number) => void
+function ItemPage({ item, owned, heroTier, setHeroTier, packById }: {
+  item: Item; owned: Ownership; heroTier: number; setHeroTier: (tier: number) => void; packById: Map<string, Pack>
 }) {
   const category = collection.find(c => c.kind === item.kind)!
   return <>
@@ -142,7 +135,7 @@ function ItemPage({ item, owned, heroTier, setHeroTier }: {
 
   </>
 }
-function PackPage({ pack }: { pack: Pack }) {
+function PackPage({ pack, itemById }: { pack: Pack; itemById: Map<string, Item> }) {
   return <>
     <a className="wiki-back" href="#wiki/pakat">‹ Korttipakat</a>
     <div className="wiki-pack-heading"><img src={packArt(pack.id)} alt=""/><div><h2>{pack.label}</h2><p>{pack.description}</p></div></div>
@@ -166,6 +159,17 @@ function HeroRarity({ value, onChange }: { value: number; onChange: (value: numb
   </select></label>
 }
 export default function GameWiki({ table, save }: { table?: PracticeTable; save: Save }) {
+  const catalogRevision = useCatalogRevision()
+  const { items, packs, sortedItems, itemById, packById, itemSearch, packSearch } = useMemo(() => {
+    const catalog: { items: Item[]; packs: Pack[] } = makePlayerWikiCatalog()
+    const { items, packs } = catalog
+    const itemById = new Map(items.map(item => [item.id, item]))
+    const packById = new Map(packs.map(pack => [pack.id, pack]))
+    const itemSearch = new Map(items.map(item => [item.id, norm([item.label, item.slotLabel, item.rarityLabel, item.description, ...(item.stats ?? []),
+      ...item.packIds.map(id => packById.get(id)?.label)].join(' '))]))
+    const packSearch = new Map(packs.map(pack => [pack.id, norm([pack.label, pack.description, ...pack.acquisition].join(' '))]))
+    return { items, packs, sortedItems: [...items].sort(byName), itemById, packById, itemSearch, packSearch }
+  }, [catalogRevision])
   const [heroTier, setHeroTier] = useState(0)
   const owned = useMemo(() => wikiOwnedCards(table, save), [table, save])
   const [route, setRoute] = useState(readRoute)
@@ -204,8 +208,8 @@ export default function GameWiki({ table, save }: { table?: PracticeTable; save:
   const nav = [{id:'',title:'Peliwikin etusivu'}, {id:'pakat',title:'Korttipakat'}, ...collection,
     ...guideIds.map(id => ({id, title:guideTitles[id]}))]
   let body
-  if (item) body = <ItemPage item={item} owned={owned} heroTier={heroTier} setHeroTier={setHeroTier}/>
-  else if (pack) body = <PackPage pack={pack}/>
+  if (item) body = <ItemPage item={item} owned={owned} heroTier={heroTier} setHeroTier={setHeroTier} packById={packById}/>
+  else if (pack) body = <PackPage pack={pack} itemById={itemById}/>
   else if (path === 'haku') {
     const foundItems = sortedItems.filter(i => matchesOwnership(i) && hasTerms(itemSearch.get(i.id)!))
     const foundPacks = !route.missing && terms.length ? packs.filter(p => hasTerms(packSearch.get(p.id)!)) : []

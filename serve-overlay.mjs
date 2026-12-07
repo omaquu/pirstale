@@ -9,7 +9,7 @@ import { createWorkshopHandler } from './server/workshop.mjs'
 const dist = fileURLToPath(new URL('./dist/', import.meta.url))
 const host = '127.0.0.1'
 const port = Number(process.env.PORT) || 4173
-const viewerUrl = `http://${host}:${port}/viewer`
+const viewerUrl = `http://${host}:${port}/korttipaja/`
 const contentTypes = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -37,7 +37,7 @@ async function servePage(req, res) {
     return
   }
   const path = req.url?.split('?')[0] ?? ''
-  const page = ['/', '/overlay', '/overlay/', '/overlay/Iki-Turso-Meripoyta.html', '/viewer', '/viewer/', '/play', '/play/', '/admin', '/admin/'].includes(path)
+  const page = ['/', '/overlay', '/overlay/', '/overlay/Iki-Turso-Meripoyta.html', '/viewer', '/viewer/', '/korttipaja', '/korttipaja/', '/play', '/play/', '/admin', '/admin/'].includes(path)
   const relativePath = page ? 'index.html' : path.slice(1)
   const assets = /^(assets|cards)(\/[a-z\d_-]+)+\.(js|css|png|webp|webm|splatbin|splat\.gz)$/i
   const myrskymeri = [

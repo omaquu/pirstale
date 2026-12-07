@@ -1,6 +1,6 @@
 import { use, useMemo, useRef } from 'react'
-import { useLoader } from '@react-three/fiber'
-import { FileLoader, type Group } from 'three'
+import { createPortal, useLoader } from '@react-three/fiber'
+import { FileLoader, Matrix4, Vector3, type Group } from 'three'
 import { GaussianActor } from './GaussianActor'
 import type { ActorSlot } from './InkActors'
 import { hasPlayerBase, visiblePlayerFace } from './playerBaseAvailable'
@@ -12,6 +12,8 @@ import { raidSplatUrl } from './playerWeaponParts'
 import { requestGarment } from './fittedWardrobe'
 import { collectionBuffer } from './collectionBuffer'
 import { usePlayerShadowProxy } from './ShadowProxies'
+import { useArtHostScene } from './ArenaArtLayer'
+import { SpiderSilkBinding, spiderVenomStrength } from './scenes/SpiderPlayerEffects'
 
 export function usesPlayerGaussian(_slot: ActorSlot) {
   return hasPlayerBase
@@ -36,14 +38,32 @@ export function PlayerGaussian({ slot, reducedMotion, castShadow = false }: { sl
     [base,head,face,male,appearance?.color,clothing,wings,glasses,ears,tail,packed,style,hair,fitted,accessories])
   const data = usePlayerWeaponModel(body,slot.draft.weapon)
   const mount = useRef<Group>(null)
+  const silk = useRef<Group>(null)
   const sample = usePlayerBattleSampler(slot,reducedMotion,mount)
   const shadow = usePlayerShadowProxy(slot,castShadow)
+  const scene = useArtHostScene()
+  const torso = useMemo(() => new Matrix4(), [])
+  const scaleVector = useMemo(() => new Vector3(), [])
+  const scale = slot.scale * playerModelScale
+  const bound = slot.spiderStatus && slot.webbed
   return <group ref={mount}>
     <GaussianActor name="Perusasu" data={data} position={slot.position} yaw={slot.yaw}
-      scale={slot.scale * playerModelScale} sample={castShadow ? (pose,time) => {
+      scale={scale} venom={slot.spiderStatus
+        ? () => spiderVenomStrength(slot.poisoned, slot.poisonTickAt, reducedMotion) : undefined}
+      sample={(pose,time) => {
         sample(pose,time)
-        shadow.update(pose,mount.current)
-      } : sample} />
+        if (castShadow) shadow.update(pose,mount.current)
+        if (silk.current && mount.current) {
+          // Use the same animated torso matrix and world transform as the splats.
+          silk.current.matrix.makeRotationY(slot.yaw).setPosition(...slot.position)
+            .scale(scaleVector.setScalar(scale)).multiply(torso.fromArray(pose, 2 * 16))
+            .premultiply(mount.current.matrixWorld)
+          silk.current.matrixWorldNeedsUpdate = true
+        }
+      }} />
     {shadow.element}
+    {bound && createPortal(<group ref={silk} matrixAutoUpdate={false}>
+      <SpiderSilkBinding reducedMotion={reducedMotion} />
+    </group>, scene)}
   </group>
 }

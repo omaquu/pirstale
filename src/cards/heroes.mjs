@@ -1,3 +1,5 @@
+import { catalogCardWeight, heroCatalogId, weightedIndex } from './catalogRules.mjs'
+
 export const tiers = [
   { id:'common', label:'Common', color:'#b2bdc7', weight:48 },
   { id:'uncommon', label:'Uncommon', color:'#8bc595', weight:28 },
@@ -234,16 +236,26 @@ export const lilithHero = {
   affinity: 'Taikuri',
   lore: 'Goth-katedraalin verikuun alla Lilith sitoi riimut mustaan pitsiin. Kun sauva kohoaa hänen kädessään, loitsujen liekit polttavat kirkkaammin kuin tähdet.',
 }
-export function drawHero(id, random = Math.random, rarityFind = 0, pack) {
+const defaultDrawNames = ['Lilith', 'Vesper', 'Lyra', 'Selene', 'Iris', 'Astra', 'Mira', 'Kira']
+
+/** Expected weights of the joint (name, rarity) draw. A per-rarity card can be tuned independently. */
+export function heroDrawRows(names, rarityFind = 0, rules) {
   // Rarity Find shifts drop weights toward higher tiers (Uncommon/Rare/Epic/Legendary/Unique)
   const boost = Math.max(0, Math.min(1.5, rarityFind / 100))
-  const weights = tiers.map((row, idx) => (idx === 0 ? Math.max(12, row.weight * (1 - boost * 0.45)) : row.weight * (1 + boost * idx * 0.32)))
-  const total = weights.reduce((s, w) => s + w, 0)
-  let n = random() * total
-  const tier = Math.max(0, weights.findIndex((w) => (n -= w) < 0))
+  return tiers.map((row, index) => {
+    const base = index === 0 ? Math.max(12, row.weight * (1 - boost * .45)) : row.weight * (1 + boost * index * .32)
+    const alternatives = names.map(name => ({ name, weight: base * catalogCardWeight(heroCatalogId(name, row.id), rules) }))
+    return { weight: alternatives.reduce((sum, option) => sum + option.weight, 0), alternatives }
+  })
+}
+
+export function drawHero(id, random = Math.random, rarityFind = 0, pack, rules) {
+  const rows = heroDrawRows(pack?.heroes ?? defaultDrawNames, rarityFind, rules)
+  const tier = weightedIndex(rows.map(row => row.weight), random)
+  if (tier < 0) return null
+  const candidates = rows[tier].alternatives
+  const name = candidates[weightedIndex(candidates.map(option => option.weight), random)].name
   const pick = (list) => Math.floor(random() * list.length)
-  const names = pack?.heroes ?? ['Lilith', 'Vesper', 'Lyra', 'Selene', 'Iris', 'Astra', 'Mira', 'Kira']
-  const name = names[pick(names)]
   const affinity = name === 'Kira' ? 'Jousiampuja' : heroRoles[pick(heroRoles)]
   const lore = makeHeroLore(name, affinity, `${id}:${name}:${Math.floor(random() * 10000)}`)
   return {

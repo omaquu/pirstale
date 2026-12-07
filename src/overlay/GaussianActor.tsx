@@ -145,6 +145,7 @@ in vec4 vPigment;
 in float vLight;
 flat in float vSquare;
 uniform float uDither;
+uniform float uVenom;
 uniform vec2 uBuffer;
 uniform bool uSea;
 #ifdef SCENE_LIGHTS
@@ -165,6 +166,10 @@ void main() {
 #endif
   float raster=uSea?min(.67,520./uBuffer.y):.66;
   vec3 color=vPigment.rgb;
+  if (uVenom>0.) {
+    float luminance=dot(color,vec3(.2126,.7152,.0722));
+    color=mix(color,vec3(.19,.91,.29)*(.62+.38*luminance),uVenom);
+  }
   if (uDither>0.) color=orderedPigment(color,floor(gl_FragCoord.xy*raster),uDither,.46);
   vec3 light=vec3(vLight);
 #ifdef SCENE_LIGHTS
@@ -220,7 +225,7 @@ function makeCloud(data: GaussianModel, sea: boolean, solidSurface: boolean, lig
     uniforms: {
       uData: { value: texture }, uShapeMode: { value: 0 }, uPose: { value: bones },
       uLightDirection: { value: new Vector3() }, uLightLevels: { value: new Vector3() },
-      uBuffer: { value: new Vector2(640, 480) }, uSea: { value: sea }, uDither: { value: 0 },
+      uBuffer: { value: new Vector2(640, 480) }, uSea: { value: sea }, uDither: { value: 0 }, uVenom: { value: 0 },
       ...(lights && {
         uLocalPosition: { value: lights.map(light=>new Vector3(...light.position)) },
         uLocalColor: { value: lights.map(light=>new Color(light.color).multiplyScalar(light.power)) },
@@ -268,7 +273,7 @@ function makeCloud(data: GaussianModel, sea: boolean, solidSurface: boolean, lig
   return { geometry, material, texture, pose, bones, sort }
 }
 
-export function GaussianActor({ data, position, yaw = 0, scale, sample, sea = false, dither = .06, name, solidSurface = false, lights, artLayer = 'boss', renderOrder = artLayer === 'table' ? 1 : 4 }: {
+export function GaussianActor({ data, position, yaw = 0, scale, sample, sea = false, dither = .06, name, solidSurface = false, lights, artLayer = 'boss', renderOrder = artLayer === 'table' ? 1 : 4, venom }: {
   data: GaussianModel
   position: readonly [number, number, number]
   yaw?: number
@@ -281,6 +286,7 @@ export function GaussianActor({ data, position, yaw = 0, scale, sample, sea = fa
   lights?: LightPair
   artLayer?: ArenaLayer | false
   renderOrder?: number
+  venom?: () => number
 }) {
   const batched = useArtContents()
   const root = useRef<Group>(null)
@@ -294,6 +300,7 @@ export function GaussianActor({ data, position, yaw = 0, scale, sample, sea = fa
     root.current.updateWorldMatrix(true, false)
     camera.updateWorldMatrix(true, false)
     sample(cloud.pose, clock.elapsedTime)
+    cloud.material.uniforms.uVenom.value = venom?.() ?? 0
     cloud.material.uniforms.uDither.value = artLayer || batched ? 0 : Math.max(0, Math.min(1, typeof dither === 'function' ? dither() : dither))
     cloud.bones.needsUpdate = true
     {

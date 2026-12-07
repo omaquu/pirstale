@@ -248,6 +248,8 @@ function Overlay() {
   const graveyardActive = bossId === 'kalma'
   const cavernActive = bossId === 'spider'
   const seaActive = ikiActive || bossId === 'iki-turso'
+  const referenceWaterTrial = preview && controls && !arenaEmbed && relativePath === '/overlay' &&
+    requestedBoss === 'iki-turso' && new URLSearchParams(location.search).get('water') === 'iki-html'
   const roundActive = !!round && round.phase !== 'IDLE'
 
   const groupEffects = useMemo(() => patchCatalog.effects.filter((e) => e.group === fxGroup), [fxGroup])
@@ -2471,7 +2473,8 @@ function Overlay() {
             <RaidScene
               slots={kalmaActive ? kalmaPreview.crew(iki.slots) : ikiActive ? iki.slots : roundView ? roundView.slots : arenaEmbed ? [] : localSlots}
               sea={seaActive}
-              rain={roundActive && round.weather === 'rain'}
+              referenceWater={referenceWaterTrial && seaActive}
+              rain={(referenceWaterTrial && seaActive) || (roundActive && round.weather === 'rain')}
               kalma={graveyardActive}
               kalmaTrial={kalmaActive ? kalmaTrial : roundView?.kalmaTrial}
               kalmaCombat={kalmaActive ? kalmaPreview.combat : roundView?.kalmaCombat}
@@ -2714,6 +2717,7 @@ function Overlay() {
         <header className="preview-toolbar">
           <h1><img className="pirstale-logo" src={pirstaleLogo} alt="Pirstale" /></h1>
           <div className="preview-actions">
+            {referenceWaterTrial && <a href={`${basePath}overlay/?preview=1&boss=iki-turso`}>Iki-Turso.html-vesikoe · vertaa nykyiseen</a>}
             <span className="table-status">
               {connected ? `${card.name} · ${card.stats.role} · ${card.stats.attack} hyökkäys` : 'Odotetaan yhteyttä korttipajaan'}
             </span>

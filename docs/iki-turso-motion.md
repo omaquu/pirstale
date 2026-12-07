@@ -18,6 +18,10 @@ Sukellus, pyyhkäisy ja vesikontaktit käyttävät samaa käärmerigiä esikatse
 
 Meripöydän omat sadepisarat ja niiden pienet renkaat näkyvät sateisen kierroksen aikana. Kuivalla pöydällä kivikon tyrskyt ja hyökkäysten synnyttämät aallot näkyvät edelleen. Vähennetyn liikkeen tilassa sade välittyy kierroksen säämerkinnästä.
 
+## Vesiefektin koeversio
+
+`/overlay/?preview=1&boss=iki-turso&water=iki-html` käyttää Iki-Turso.html-näkymän tapaan pidempiä vaahtoviiruja, majakan kivikon roiskeita, heijastuksia ja sadepisaroiden renkaita. Reitti käyttää pelipöydän aaltojen ajoitusta ja kelluntaa, jotta saman sukelluksen voi toistaa vertailussa. Testisade on visuaalinen. Vertailuversio on `/overlay/?preview=1&boss=iki-turso`.
+
 ## Lauttojen ja korttien kellunta
 
 Vertailutiedosto on `Iki-Turso-Meripoyta.html`. Sen kaksi pääaaltoa tuottavat korkeuden, pitkittäisen kallistuksen ja sivukallistuksen erikseen kullekin kelluvalle kohteelle. Pelipöydän koon muuttuessa muunna ensin sijainti vertailupöydän koordinaatteihin. Korttipaikan kallistuskerroin on 0,64, pelaajalautan 1 ja poijun 1,22. Sukelluksen paineaalto nostaa kantta ja kallistaa sitä harjan kaltevuuden mukaan.

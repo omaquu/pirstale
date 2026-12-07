@@ -6,7 +6,7 @@ import {
   RawShaderMaterial, RGBAFormat, Vector2, Vector3, Vector4, type Camera,
 } from 'three'
 import { TABLE_SLOT_COUNT } from '../formation'
-import { IKI_ORIGIN, introWaterContact, ikiDiveWaterContacts, seaActorTransform, type IkiTrial } from './rig'
+import { IKI_ORIGIN, IKI_SCALE, introWaterContact, ikiDiveWaterContacts, seaActorTransform, type IkiTrial } from './rig'
 import { beaconBearing } from './cinematic.js'
 import { buildSeaBoard } from './seaBoard.js'
 
@@ -27,6 +27,9 @@ uniform vec2 uBuoys[2];
 uniform vec3 cameraPosition;
 uniform float uTime;
 uniform bool uRain;
+#ifdef IKI_REFERENCE_WATER
+uniform bool uStillWater;
+#endif
 uniform mat4 uFloat[26];
 uniform float uShape;
 out float vSquare;
@@ -98,7 +101,11 @@ void main() {
       float glint=pow(max(0.,dot(normal,normalize(normalize(vec3(-.49,.32,.81))+eye))),14.);
       float fresnel=pow(1.-clamp(dot(normal,eye),0.,1.),3.);
       tint.rgb*=.81+.35*smoothstep(-.23,.38,surface.x);
+#ifdef IKI_REFERENCE_WATER
+      tint.rgb+=vec3(.044,.095,.122)*(glint*.9+fresnel*.36);
+#else
       tint.rgb+=vec3(.044,.095,.122)*(glint*.93+fresnel*.39);
+#endif
       vec3 lantern=vec3(0.,.045+5.62*.37,-3.20)-p;
       vec2 fromLamp=p.xz-rockCentre;
       float range=length(fromLamp);
@@ -113,11 +120,46 @@ void main() {
     } else if (mode==4.) tint.a*=smoothstep(.14,.36,surface.x+.09*surface.y);
 
   }
+#ifdef IKI_REFERENCE_WATER
+  if (mode==2.) {
+    const vec2 rockCentre=vec2(0.,-3.20);
+    const float sceneScale=${IKI_SCALE.toFixed(2)};
+    vec2 local=(p.xz-rockCentre)/sceneScale;
+    float phase=fract(fract(local.x*53.1+local.y*37.3)+uTime*.78);
+    float crest=sin(phase*3.14159265);
+    p.xz=rockCentre+(p.xz-rockCentre)*(.95+phase*.16);
+    p.y+=seaSurface(p.xz).x+.63*sceneScale*crest;
+    tint.a*=uStillWater ? 0. : crest;
+  }
+#endif
   if (mode==7. || mode==8.) {
     mat4 motion=uFloat[floatIndex];
     p=(motion*vec4(p,1.)).xyz;
     basis=mat3(motion);
   }
+#ifdef IKI_REFERENCE_WATER
+  if (mode>=10.) {
+    const float sceneScale=${IKI_SCALE.toFixed(2)};
+    vec2 samplePosition=p.xz*vec2(6.9,8.6)/uRadii+vec2(0.,2.1);
+    float phase=fract(uTime*(.95+.48*fract(samplePosition.x*17.83))+
+      fract(sin(dot(samplePosition,vec2(32.27,86.93)))*17241.17));
+    if (mode==23.) {
+      if (phase>.24) { gl_Position=vec4(2.,2.,2.,1.); return; }
+      p.y=-.088+seaSurface(p.xz).x+sin(phase*13.09)*.12*sceneScale;
+      tint.a*=1.-phase*3.8;
+    } else {
+      float angle=(mode-10.)*.48332195;
+      float radius=(.035+phase*(.17+.16*fract(samplePosition.y*13.63)))*sceneScale;
+      p.xz+=radius*vec2(cos(angle),sin(angle));
+      p.y=-.088+seaSurface(p.xz).x;
+      tint.a*=smoothstep(0.,.12,phase)*(1.-smoothstep(.26,.98,phase));
+    }
+  } else if (mode==9.) {
+    const float sceneScale=${IKI_SCALE.toFixed(2)};
+    p.y=mod(a.y-uTime*(5.+2.*fract(a.x*9.16))*sceneScale,8.*sceneScale);
+    p.x+=(p.y-4.*sceneScale)*.07;
+  }
+#else
   if (mode>=10.) {
     float phase=fract(uTime*(.93+.37*fract(a.x*17.83))+fract(sin(dot(a.xz,vec2(32.27,86.93)))*17241.17));
     float angle=(mode-10.)*.5235988;
@@ -129,6 +171,7 @@ void main() {
     p.y=mod(p.y-uTime*(2.9+fract(a.x*9.16)*1.6),5.);
     p.x+=(p.y-2.5)*.043;
   }
+#endif
   vec4 view=viewMatrix*vec4(p,1.);
   vec4 clip=projectionMatrix*view;
   vOffset=corner*2.75;
@@ -166,12 +209,19 @@ void main() {
 }
 `
 
-function makeSurface(width: number, length: number) {
+export type SeaBoardData = ReturnType<typeof buildSeaBoard>
+type ReferenceWater = (board: SeaBoardData, width: number, length: number) => SeaBoardData
+export type SeaSurfaceProps = {
+  radii: [number, number]; reducedMotion: boolean; trial?: IkiTrial; defeatedAt?: number; rain?: boolean
+}
+
+function makeSurface(width: number, length: number, referenceWater?: ReferenceWater) {
   const rafts = Array.from({ length: TABLE_SLOT_COUNT }, (_, index) => {
     const { position: [x, , z], yaw } = seaActorTransform(index)
     return [x, z, yaw]
   })
-  const data = buildSeaBoard([width, length], rafts, seaBuoyPositions, IKI_ORIGIN)
+  const board = buildSeaBoard([width, length], rafts, seaBuoyPositions, IKI_ORIGIN)
+  const data = referenceWater ? referenceWater(board,width,length) : board
   const count = data.centers.length / 3
   const height = Math.ceil(count * 4 / dataWidth)
   const texels = new Float32Array(dataWidth * height * 4)
@@ -201,11 +251,12 @@ function makeSurface(width: number, length: number) {
   rainGeometry.instanceCount = rainIndices.length
   const material = new RawShaderMaterial({
     glslVersion: GLSL3, vertexShader, fragmentShader, transparent: true, depthWrite: true,
+    ...(referenceWater && { defines: { IKI_REFERENCE_WATER: 1 } }),
     blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor,
     uniforms: {
       uData: { value: texture }, uBuffer: { value: new Vector2(640, 480) }, uTime: { value: 0 },
       uRadii: { value: new Vector2(width, length) },
-      uFloat: { value: [] }, uShape: { value: 0 }, uRain: { value: false }, uWave: { value: [new Vector4(), new Vector4()] }, uBeacon: { value: new Vector3(1, 0, 1) },
+      uFloat: { value: [] }, uShape: { value: 0 }, uRain: { value: false }, ...(referenceWater && { uStillWater: { value: false } }), uWave: { value: [new Vector4(), new Vector4()] }, uBeacon: { value: new Vector3(1, 0, 1) },
       uBuoys: { value: seaBuoyPositions.map(([x, z]) => new Vector2(x, z)) },
     },
   })
@@ -238,11 +289,11 @@ function makeSurface(width: number, length: number) {
   return { geometry, material, texture, sort, rainMaterial, rainGeometry }
 }
 
-export function SeaSplatSurface({ radii, reducedMotion, trial, defeatedAt, rain = false }: {
-  radii: [number, number]; reducedMotion: boolean; trial?: IkiTrial; defeatedAt?: number; rain?: boolean
+export function SeaSplatSurface({ radii, reducedMotion, trial, defeatedAt, rain = false, referenceWater }: SeaSurfaceProps & {
+  referenceWater?: ReferenceWater
 }) {
   const [width, length] = radii
-  const surface = useMemo(() => makeSurface(width, length), [width, length])
+  const surface = useMemo(() => makeSurface(width, length, referenceWater), [width, length, referenceWater])
   const floats = useSeaFloats()
   const viewport = useMemo(() => new Vector4(), [])
   const contacts = useMemo(() => trial?.move === 'dive' ? ikiDiveWaterContacts() : trial?.move === 'intro' ? [introWaterContact] : [], [trial?.move])
@@ -251,6 +302,7 @@ export function SeaSplatSurface({ radii, reducedMotion, trial, defeatedAt, rain 
     uniforms.uFloat.value = floats
     uniforms.uShape.value = SHAPE_INDEX[getDevRenderSettings().splatShape]
     uniforms.uRain.value = rain && !reducedMotion
+    if (referenceWater) uniforms.uStillWater.value = reducedMotion
     uniforms.uTime.value = reducedMotion ? 0 : clock.elapsedTime
     const bearing = beaconBearing(uniforms.uTime.value)
     const now = performance.now()
@@ -277,7 +329,7 @@ export function SeaSplatSurface({ radii, reducedMotion, trial, defeatedAt, rain 
     surface.rainMaterial.dispose()
   }, [surface])
   return (<>
-    <mesh name="Myrskymeren gaussiset aallot ja poijut" frustumCulled={false}
+    <mesh name={referenceWater ? "Iki-Turso.html – vesiefektin koeversio" : "Myrskymeren gaussiset aallot ja poijut"} frustumCulled={false}
       geometry={surface.geometry} material={surface.material}
       onBeforeRender={(gl) => {
         gl.getCurrentViewport(viewport)

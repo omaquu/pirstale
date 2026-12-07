@@ -1,5 +1,5 @@
 import { useFrame } from '@react-three/fiber'
-import { useEffect, useMemo, useRef } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef } from 'react'
 import {
   Color,
   Group,
@@ -12,6 +12,8 @@ import { SeaSplatSurface } from './ikiTurso/SeaSplatSurface'
 import { ArenaArtLayer } from './ArenaArtLayer'
 import { CARD_SLOT_SCALE, TABLE_SLOT_COUNT, tableSlotTransform } from './formation'
 import { drawTexture, tableInlay } from './textures'
+
+const ReferenceSeaSurface = lazy(() => import('./ikiTurso/ReferenceSeaSurface'))
 
 const tablePixelVertex = /* glsl */ `
 varying vec2 vUv;
@@ -461,7 +463,7 @@ function drawBilliardFeltTexture(bossId: BossKind) {
 export function RitualTable({
   bossId = 'warden',
   reducedMotion,
-  sea = false, rain = false, ikiTrial, defeatedAt,
+  sea = false, rain = false, ikiTrial, defeatedAt, referenceWater = false,
 }: {
   bossId?: BossKind
   slotCount?: number
@@ -470,6 +472,7 @@ export function RitualTable({
   rain?: boolean
   ikiTrial?: IkiTrial
   defeatedAt?: number
+  referenceWater?: boolean
 }) {
   const theme = themes[bossId === 'iki-turso' ? 'angler' : bossId === 'kalma' ? 'warden' : bossId]
   const inlay = useMemo(() => tableInlay(bossId), [bossId])
@@ -521,7 +524,12 @@ export function RitualTable({
         <cylinderGeometry args={[4.30, 4.19, .628, 96]} />
         <meshBasicMaterial color="#162435" />
       </mesh>
-      <SeaSplatSurface radii={[4.33 * tableWidth, 4.33 * tableLength]} reducedMotion={reducedMotion} trial={ikiTrial} defeatedAt={defeatedAt} rain={rain} />
+      {referenceWater ? (
+        <Suspense fallback={null}>
+          <ReferenceSeaSurface radii={[4.33 * tableWidth, 4.33 * tableLength]} reducedMotion={reducedMotion}
+            trial={ikiTrial} defeatedAt={defeatedAt} rain={rain} />
+        </Suspense>
+      ) : <SeaSplatSurface radii={[4.33 * tableWidth, 4.33 * tableLength]} reducedMotion={reducedMotion} trial={ikiTrial} defeatedAt={defeatedAt} rain={rain} />}
     </group>
   ) : (
     <group>

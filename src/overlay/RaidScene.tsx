@@ -254,6 +254,7 @@ export function RaidScene({
   onFlipSlot,
   reducedMotion,
   sea = false,
+  referenceWater = false,
   rain = false,
   kalma = false,
   arenaPreview,
@@ -295,6 +296,7 @@ export function RaidScene({
   onFlipSlot: (id: string) => void
   reducedMotion: boolean
   sea?: boolean
+  referenceWater?: boolean
   rain?: boolean
   kalma?: boolean
   arenaPreview?: ReactNode
@@ -448,7 +450,7 @@ export function RaidScene({
       <directionalLight position={[4, 2, 1]} intensity={0.95} color={kalma ? '#cbbda9' : '#ff9d9a'} />
       {arenaPreview ?? (bossId === 'spider' ? <SpiderCavern /> : kalma
         ? <KalmaArena slots={actorSlots} trial={kalmaTrial} kalmaCombat={kalmaCombat} defeatedAt={deathAt} hitAt={bossHitAt} reducedMotion={reducedMotion} />
-        : <RitualTable bossId={bossId} slotCount={count} reducedMotion={reducedMotion} sea={sea} rain={rain} ikiTrial={deathAt === undefined ? ikiTrial : undefined} defeatedAt={deathAt} />)}
+        : <RitualTable bossId={bossId} slotCount={count} reducedMotion={reducedMotion} sea={sea} rain={rain} referenceWater={referenceWater} ikiTrial={deathAt === undefined ? ikiTrial : undefined} defeatedAt={deathAt} />)}
       {rain && !sea && !reducedMotion && <RainField />}
       <ActorShadowProxies actors={actorSlots} sea={sea} bossId={bossId} chestVisible={chestVisible}
         showBoss={!authoredArena} gaussianPlayers={actorSlots.some(usesPlayerGaussian)} spiderProxy={spiderShadow} />

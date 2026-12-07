@@ -29,7 +29,6 @@ import type { TrialKind } from './overlay/InkActors'
 import type { DamagePopup, StrikeSignal, TableCardSlot } from './overlay/RaidScene'
 import { InitiativeDice } from './player/InitiativeDice'
 import { equipmentPack } from './player/trading.mjs'
-import { SeliaCardVideo } from './viewer/SeliaCardVideo'
 import './styles.css'
 
 const RaidScene = lazy(() => import('./overlay/RaidScene').then((module) => ({ default: module.RaidScene })))
@@ -2622,7 +2621,6 @@ function Overlay() {
                   </p>
                 )}
               </div>
-              {ikiActive && <SeliaCardVideo />}
               <div className="fx-browser">
                 <button
                   type="button"

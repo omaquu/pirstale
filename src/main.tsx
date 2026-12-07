@@ -17,7 +17,7 @@ import {
   type PatchFxSpec,
 } from './cards/skillEffects'
 import { actorTransform, bossHandPos, bossMouthPos, bossTargetPos, slotIndexFor, spiderSpinneretPos } from './overlay/formation'
-import { podiumStartsAt } from './cards/raidResults.mjs'
+import { podiumStartsAt, spiderGoldFlights } from './cards/raidResults.mjs'
 import { DevRenderPanel } from './overlay/DevRenderPanel'
 import { useKalmaPreview } from './overlay/kalma/useKalmaPreview'
 import { kalmaMoves, type KalmaTrial } from './overlay/kalma/kalmaTrial'
@@ -2228,11 +2228,13 @@ function Overlay() {
       } else if (ev.kind === 'boss_down') {
         bossHp = 0
         bossShatterAt = perfAt
-        if (round.bossId !== 'spider' && ageMs < 2400) {
-          liveFx.push({ id: ev.id + '-boom', effect: 'explosions/plasma-explosion', palette: 'arcane', size: 'large', position: bPos, loop: false })
-        }
-        for (const s of slotState.values()) {
-          if (!s.fallen) s.cheerAt = perfAt
+        if (round.bossId !== 'spider') {
+          if (ageMs < 2400) {
+            liveFx.push({ id: ev.id + '-boom', effect: 'explosions/plasma-explosion', palette: 'arcane', size: 'large', position: bPos, loop: false })
+          }
+          for (const s of slotState.values()) {
+            if (!s.fallen) s.cheerAt = perfAt
+          }
         }
       }
     }
@@ -2490,6 +2492,7 @@ function Overlay() {
     ? round.defeatedAt - performance.timeOrigin : roundView ? roundView.bossShatterAt : localBossShatterAt
   const sceneRewardAt = round?.phase === 'REWARD' ? round.startedAt - performance.timeOrigin : undefined
   const sceneDrops = round?.phase === 'REWARD' && round.winner === 'party' ? (round.chestDrops ?? []) : []
+  const sceneGoldFlights = useMemo(() => spiderGoldFlights(round), [round])
   const sceneTrial = ikiActive ? iki.trial : liveSeaTrial
   const scenePopups = ikiActive ? [...localPopups, ...iki.popups] : roundView ? roundView.popups : localPopups
   const flipSlot = (id: string) => setFlippedIds((current) => ({ ...current, [id]: !current[id] }))
@@ -2559,6 +2562,7 @@ function Overlay() {
               chestOpenAt={chestOpenAt}
               rewardStartAt={sceneRewardAt}
               chestDrops={sceneDrops}
+              goldFlights={sceneGoldFlights}
               onDropLand={handleDropLand}
               cameraShakeAt={roundView ? roundView.cameraShakeAt : localCameraShakeAt}
               strike={roundView ? undefined : localStrike}

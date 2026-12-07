@@ -1,6 +1,6 @@
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, type RefObject } from 'react'
-import { Float32BufferAttribute, InstancedBufferAttribute, InstancedBufferGeometry, Vector4, type Group } from 'three'
+import { Float32BufferAttribute, InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, Vector4, type Group } from 'three'
 import { GaussianActor, type GaussianModel } from '../GaussianActor'
 import { beaconBearing, clips, fallTiming } from './cinematic.js'
 import { BEACON_REACH } from './beaconOcclusion.js'
@@ -166,11 +166,37 @@ export function IkiReferenceEffects({ layer, startedAt, reducedMotion = false, b
   </mesh>
 }
 
-export function IkiTreasureChest({ position = [0, 0, 0], scale = 1 }: {
-  position?: readonly [number, number, number]; scale?: number
+const chestHingeY = 1.506
+const chestHingeZ = -.198
+let articulatedChest: GaussianModel | undefined
+
+function getArticulatedChest() {
+  if (articulatedChest) return articulatedChest
+  const data = selectCloud(10)
+  for (let i = 0; i < data.skin.length; i++) {
+    const y = data.points[i * 10 + 1]
+    const z = data.points[i * 10 + 2]
+    const archedRoof = (data.normals?.[i * 3 + 1] ?? 0) > .01
+    if (z < .564 && (archedRoof || y > 1.511)) data.skin[i] = 1
+  }
+  return articulatedChest = { ...data, jointCount: 2 }
+}
+
+export function IkiTreasureChest({ position = [0, 0, 0], scale = 1, lidAngle }: {
+  position?: readonly [number, number, number]; scale?: number; lidAngle?: () => number
 }) {
-  const data = useMemo(() => selectCloud(10), [])
-  return <GaussianActor name="Kullattu meripöydän arkku" data={data} position={position} scale={scale} sample={identity} />
+  const articulated = Boolean(lidAngle)
+  const data = useMemo(() => articulated ? getArticulatedChest() : selectCloud(10), [articulated])
+  const hinge = useMemo(() => new Matrix4(), [])
+  const sample = (pose: Float32Array) => {
+    identity(pose)
+    if (!lidAngle) return
+    const angle = -lidAngle()
+    const s = Math.sin(angle), c = Math.cos(angle)
+    hinge.makeRotationX(angle).setPosition(0, chestHingeY * (1 - c) + chestHingeZ * s,
+      chestHingeZ * (1 - c) - chestHingeY * s).toArray(pose, 16)
+  }
+  return <GaussianActor name="Kullattu meripöydän arkku" data={data} position={position} scale={scale} sample={sample} />
 }
 
 export function IkiTreasure({ startedAt, position = IKI_ORIGIN, scale = IKI_SCALE }: {

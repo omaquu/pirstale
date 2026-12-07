@@ -16,7 +16,7 @@ const yAxis = new Vector3(0, 1, 0)
 const chestScale = .87
 export const spiderChestPosition: [number, number, number] = [0, caveFloorHeight(0, -2.02), -2.02]
 export const spiderLootOrigin: [number, number, number] = [
-  spiderChestPosition[0], spiderChestPosition[1] + .63, spiderChestPosition[2],
+  spiderChestPosition[0], spiderChestPosition[1] + .23, spiderChestPosition[2],
 ]
 
 const pseudoRandom = (seed: number) => {
@@ -165,6 +165,7 @@ export function SpiderArrivalEffects({ startedAt, reducedMotion, bossPose }: {
 export function SpiderTreasureDrop({ startedAt, reducedMotion }: { startedAt: number; reducedMotion: boolean }) {
   const chest = useRef<Group>(null)
   const shine = useRef<MeshBasicMaterial>(null)
+  const lidAngle = useRef(0)
   useFrame(() => {
     if (!chest.current) return
     const age = (performance.now() - startedAt) / 1000
@@ -175,11 +176,17 @@ export function SpiderTreasureDrop({ startedAt, reducedMotion }: { startedAt: nu
     chest.current.position.y = spiderChestPosition[1] + (reducedMotion ? 0 : 4.18 * (1 - fall * fall) + rebound)
     chest.current.rotation.set(reducedMotion ? 0 : -.12 * Math.sin(Math.PI * fall) + rebound * 1.3,
       .27 - (reducedMotion ? 0 : (1 - fall) * .65), reducedMotion ? 0 : -.22 * Math.sin(Math.PI * fall))
+    lidAngle.current = 1.78 * (reducedMotion ? Number(age >= spiderDefeat.chestOpen)
+      : spiderCue(age, spiderDefeat.chestSettled, spiderDefeat.chestOpen))
     if (shine.current) shine.current.opacity = .55 * spiderCue(landingAge, 0, .27)
-  })
+  }, -2)
   return <>
     <group ref={chest} name="Katosta putoava aarrearkku" position={spiderChestPosition} visible={false}>
-      <IkiTreasureChest position={[0, -1.132 * chestScale, -.18 * chestScale]} scale={chestScale} />
+      <IkiTreasureChest position={[0, -1.132 * chestScale, -.18 * chestScale]} scale={chestScale} lidAngle={() => lidAngle.current} />
+      <mesh position-y={.076}>
+        <boxGeometry args={[1.10, .032, .62]} />
+        <meshStandardMaterial color="#39241a" roughness={.94} />
+      </mesh>
       <mesh position-y={.29} castShadow>
         <boxGeometry args={[1.1, .53, .59]} />
         <meshBasicMaterial colorWrite={false} depthWrite={false} />

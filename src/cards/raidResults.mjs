@@ -5,11 +5,19 @@ import { spiderDefeat } from './varjolukkiCinematic.mjs'
 // work here as long as all arguments use the same clock.
 export function lootFlightStart(rewardStart, deathAt, authoredArena, bossId) {
   if (bossId === 'spider' && Number.isFinite(deathAt)) {
-    return Math.max(rewardStart, deathAt + spiderDefeat.chestSettled * 1000)
+    return Math.max(rewardStart, deathAt + spiderDefeat.chestOpen * 1000)
   }
   return authoredArena && Number.isFinite(deathAt)
     ? Math.max(rewardStart, deathAt + fallTiming.treasure * 1000)
     : rewardStart
+}
+
+export function spiderGoldFlights(round) {
+  if (round?.bossId !== 'spider' || round.phase !== 'REWARD' || round.winner !== 'party') return []
+  return (round.combatReport ?? []).filter(entry => entry.goldWon > 0).map((entry, index) => {
+    const launchAtMs = 120 + index * 115
+    return { slotId: entry.slotId, launchAtMs, landAtMs: launchAtMs + 740 }
+  })
 }
 
 export function podiumStartsAt(round) {
@@ -19,7 +27,8 @@ export function podiumStartsAt(round) {
   const deathAt = round.defeatedAt ?? round.startedAt
   const authoredArena = round.bossId === 'kalma' || round.bossId === 'iki-turso'
   const start = lootFlightStart(round.startedAt, deathAt, authoredArena, round.bossId)
-  const lastLanding = Math.max(0, ...(round.chestDrops ?? []).map(drop => drop.landAtMs))
+  const lastLanding = Math.max(0, ...(round.chestDrops ?? []).map(drop => drop.landAtMs),
+    ...spiderGoldFlights(round).map(coin => coin.landAtMs))
   const chestSettled = authoredArena ? deathAt + fallTiming.duration * 1000 : start
   return Math.max(start + lastLanding, chestSettled) + revealHold
 }

@@ -13,7 +13,7 @@ import type { BossKind, Card, ChestDrop, Draft, PackReveal, PracticeHit } from '
 import { DamageNumber } from '../cards/DamageNumber'
 import { BossFloorGauge } from './BossFloorGauge'
 import { getDevRenderSettings, useRenderSetting } from './devRenderSettings'
-import { FlyingLootPacks } from './FlyingLootPacks'
+import { FlyingGoldCoins, FlyingLootPacks, type GoldFlight } from './FlyingLootPacks'
 import { actorTransform, BOSS_POS, bossTargetPos, CAMERA_POS, CAMERA_TARGET, cardTransform, slotIndexFor } from './formation'
 import { HologramCard } from './HologramCard'
 import { RaidCardComposite, RaidCardLayer } from './RaidCardLayer'
@@ -265,7 +265,7 @@ function StageCamera({
     }
 
     const deathAge = deathAt === undefined ? -1 : (now - deathAt) / 1000
-    const deathCameraEnd = spider ? spiderDefeat.chestSettled + 1.35 : DEATH_CAMERA_END
+    const deathCameraEnd = spider ? spiderDefeat.chestOpen + 1.35 : DEATH_CAMERA_END
     if ((sea || spider) && !reducedMotion && deathAt !== undefined && deathAge >= 0 && deathAge < deathCameraEnd) {
       if (deathShot.current?.at !== deathAt || previousCamera.current !== camera) {
         const hasPose = previousCamera.current === camera
@@ -277,7 +277,7 @@ function StageCamera({
       const approach = cue(deathAge - firstAge, .05, spider ? 1.55 : 2.1)
       const reveal = spider ? cue(deathAge, spiderDefeat.chestFall - .30, spiderDefeat.chestLand)
         : cue(deathAge, fallTiming.fall + .55, fallTiming.treasure + .75)
-      const resume = cue(deathAge, spider ? spiderDefeat.chestSettled : fallTiming.duration + .65, deathCameraEnd)
+      const resume = cue(deathAge, spider ? spiderDefeat.chestOpen : fallTiming.duration + .65, deathCameraEnd)
       if (spider) {
         const fall = cue(deathAge, spiderDefeat.chestFall, spiderDefeat.chestLand)
         const trackY = MathUtils.lerp(1.16, .43, reveal) + 1.15 * reveal * (1 - fall)
@@ -349,6 +349,7 @@ export function RaidScene({
   chestOpenAt = -Infinity,
     rewardStartAt,
   chestDrops = [],
+  goldFlights = [],
   onDropLand,
   cameraShakeAt = -Infinity,
   strike,
@@ -393,6 +394,7 @@ export function RaidScene({
   chestOpenAt?: number
   rewardStartAt?: number
   chestDrops?: ChestDrop[]
+  goldFlights?: GoldFlight[]
   onDropLand?: (drop: ChestDrop) => void
   cameraShakeAt?: number
   strike?: StrikeSignal
@@ -436,6 +438,8 @@ export function RaidScene({
     : undefined
   const spiderChestAt = spider ? deathAt : undefined
   const livingSpiderArrivalAt = spider && deathAt === undefined ? spiderArrivalAt : undefined
+  const lootAt = lootFlightStart(rewardStartAt ?? chestOpenAt, deathAt, authoredArena, bossId)
+  const goldPickups = useMemo(() => new Map(goldFlights.map(flight => [flight.slotId, lootAt + flight.landAtMs])), [goldFlights, lootAt])
   const actorSlots: ActorSlot[] = slots.map((slot, index) => {
     const atf = sea ? seaActorTransform(slotIndexFor(index, count)) : actorTransform(index, count)
     return {
@@ -461,6 +465,7 @@ export function RaidScene({
       ultAt: slot.ultAt,
       cheerAt: slot.cheerAt,
       lootWon: slot.lootWon,
+      goldAt: goldPickups.get(slot.id),
     }
   })
 
@@ -628,11 +633,16 @@ export function RaidScene({
         {chestVisible && chestDrops.length > 0 && (
           <FlyingLootPacks
             drops={chestDrops}
-            startedAt={lootFlightStart(rewardStartAt ?? chestOpenAt, deathAt, authoredArena, bossId)}
+            startedAt={lootAt}
             origin={spider ? spiderLootOrigin : undefined}
+            riseFromChest={spider}
             slotPositions={slotPositions}
             onDropLand={onDropLand ?? (() => {})}
           />
+        )}
+        {spider && chestVisible && goldFlights.length > 0 && (
+          <FlyingGoldCoins flights={goldFlights} startedAt={lootAt} slotPositions={slotPositions}
+            origin={spiderLootOrigin} reducedMotion={reducedMotion} />
         )}
       </Suspense>
       <Suspense fallback={null}>

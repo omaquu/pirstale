@@ -1,8 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { creditedDamage, contribution, lootFlightStart, podiumStartsAt, rankRaidCards } from '../src/cards/raidResults.mjs'
+import { creditedDamage, contribution, lootFlightStart, podiumStartsAt, rankRaidCards, spiderGoldFlights } from '../src/cards/raidResults.mjs'
 import { fallTiming } from '../src/overlay/ikiTurso/cinematic.js'
 import { spiderArrival, spiderDefeat } from '../src/cards/varjolukkiCinematic.mjs'
+import { partyAuras } from '../src/cards/partyAuras.mjs'
 import { createWorkshopEngine, makeInitialTableState } from './workshop-core.mjs'
 
 const row = { slotId: 's1', directDamage: 40, buffDamageGiven: 5, healingDone: 10, shieldBlocked: 2 }
@@ -58,15 +59,23 @@ test('Varjolukki practice arrival runs before combat and loot waits for the fall
 
   const reward = { phase: 'REWARD', winner: 'party', bossId: 'spider', startedAt: 2400,
     defeatedAt: 1000, chestDrops: [{ landAtMs: 5300 }], combatReport: [row] }
-  const settled = reward.defeatedAt + spiderDefeat.chestSettled * 1000
-  assert.equal(lootFlightStart(reward.startedAt, reward.defeatedAt, false, 'spider'), settled)
-  assert.equal(podiumStartsAt(reward), settled + 5300 + 2200)
+  const opened = reward.defeatedAt + spiderDefeat.chestOpen * 1000
+  assert.equal(lootFlightStart(reward.startedAt, reward.defeatedAt, false, 'spider'), opened)
+  assert.equal(podiumStartsAt(reward), opened + 5300 + 2200)
+  const coinsOnly = { ...reward, chestDrops: [], combatReport: [{ ...row, goldWon: .15 }, { ...row, slotId: 's2', goldWon: 0 }] }
+  const [coin] = spiderGoldFlights(coinsOnly)
+  assert.deepEqual(spiderGoldFlights(coinsOnly).map(coin => coin.slotId), [row.slotId])
+  assert.equal(podiumStartsAt(coinsOnly), opened + coin.landAtMs + 2200)
+  assert.deepEqual(spiderGoldFlights({ ...coinsOnly, winner: 'boss' }), [])
 
   const demoReward = await engine.handleRequest({
     method: 'POST', query: new URLSearchParams('admin=1'),
     input: { action: 'trigger_chest', count: 12, bossId: 'spider' },
   })
   const wonRound = demoReward.body.round
+  assert.equal(spiderGoldFlights(wonRound).length, 12)
+  assert.equal(wonRound.combatReport.reduce((total, entry) => total + Math.round(entry.goldWon * 100), 0),
+    100 + partyAuras(wonRound.slots).lootQuantity)
   const idle = (await engine.reconcile(wonRound.phaseEndsAt)).round
   assert.equal(idle.phase, 'IDLE')
   assert.equal(idle.bossId, 'spider')

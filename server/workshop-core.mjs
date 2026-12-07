@@ -3,7 +3,7 @@ import { cardDrawWeight, classicHeroChance, classicWeaponChance } from '../src/c
 import { partyAuras, addPartyLoot } from '../src/cards/partyAuras.mjs'
 import { KALMA_CLAW_CONTACT_MS } from '../src/cards/kalmaTiming.mjs'
 import { castSkulls, remainingSkulls } from '../src/cards/kalmaOrbits.mjs'
-import { podiumStartsAt } from '../src/cards/raidResults.mjs'
+import { contribution, podiumStartsAt } from '../src/cards/raidResults.mjs'
 import { handleDuels } from './duels.mjs'
 import { addRainLoot, bossDamage, rainBonus, rollRaidWeather } from '../src/cards/raidWeather.mjs'
 import { raidBosses as bosses, officialRaidBosses, defaultRaidBoss, raidBossId, officialRaidBossId, isOfficialRaidBoss } from '../src/cards/raidBosses.mjs'
@@ -424,6 +424,23 @@ export function rollChestDrops(round, simEntries) {
 
   const weatherDrops = round.weather === 'rain' ? addRainLoot(drops) : drops
   return addPartyLoot(weatherDrops, partyAuras(round.slots).lootQuantity)
+}
+
+function distributeRaidGold(report, goldPotCents, won) {
+  const topBonuses = [.07, .05, .03]
+  const bonuses = report.map((_, index) => won ? topBonuses[index] ?? 0 : 0)
+  const totalBonus = bonuses.reduce((sum, bonus) => sum + bonus, 0)
+  const equalShare = won ? Math.max(0, 1 - totalBonus) / Math.max(1, report.length) : 0
+  let cumulativeShare = 0
+  let awardedCents = 0
+  report.forEach((entry, index) => {
+    const bonus = bonuses[index]
+    cumulativeShare += equalShare + bonus
+    const throughThisPlayer = Math.round(goldPotCents * cumulativeShare)
+    entry.goldWon = (throughThisPlayer - awardedCents) / 100
+    entry.goldBonusPct = Math.round(bonus * 100)
+    awardedCents = throughThisPlayer
+  })
 }
 
 export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6) + 1) {
@@ -1421,33 +1438,15 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
   }
 
   // Rank participants by total battle contribution (damage + support buff damage + healing + shielding)
-  const contributionScore = (r) =>
-    (r.directDamage ?? 0) + (r.buffDamageGiven ?? 0) + (r.healingDone ?? 0) + (r.shieldBlocked ?? 0)
-  const rankedSim = [...sim].sort((a, b) => contributionScore(b.report) - contributionScore(a.report))
-
-  // Boss drops 1.00 gold pot: Top 3 contributors claim +7% / +5% / +3% bonus (= 15% pool),
-  // and the remaining pot (85% when 3+ players) is divided equally among all participants!
-  const top3Bonuses = [0.07, 0.05, 0.03]
-  const appliedBonuses = rankedSim.map((_, i) => (winner === 'party' && i < top3Bonuses.length ? top3Bonuses[i] : 0))
-  const totalBonusPool = appliedBonuses.reduce((sum, v) => sum + v, 0)
-  const baseShare = winner === 'party' ? Math.max(0, 1 - totalBonusPool) / Math.max(1, rankedSim.length) : 0
+  const rankedSim = [...sim].sort((a, b) => contribution(b.report) - contribution(a.report))
 
   const weatherMultiplier = round.weather === 'rain' ? 1 + rainBonus : 1
   const goldPotCents = Math.round((100 + auras.lootQuantity) * weatherMultiplier)
-  let cumulativeShare = 0
-  let awardedCents = 0
-  for (let i = 0; i < rankedSim.length; i++) {
-    const s = rankedSim[i]
-    const bonus = appliedBonuses[i]
+  const combatReport = rankedSim.map(s => {
     s.report.survived = s.hp > 0
-    cumulativeShare += baseShare + bonus
-    const throughThisPlayer = Math.round(goldPotCents * cumulativeShare)
-    s.report.goldWon = (throughThisPlayer - awardedCents) / 100
-    awardedCents = throughThisPlayer
-    s.report.goldBonusPct = winner === 'party' && bonus > 0 ? Math.round(bonus * 100) : 0
-  }
-
-  const combatReport = rankedSim.map((s) => s.report)
+    return s.report
+  })
+  distributeRaidGold(combatReport, goldPotCents, winner === 'party')
 
   const durationMs = cursor + 1400
   const outcomes = Object.fromEntries(
@@ -1767,6 +1766,10 @@ export function createWorkshopEngine({
             heroPacksWon: chestDrops.filter((d) => d.slotId === s.slot.id && d.kind === 'hero').length,
             survived: true,
           }))
+          if (boss.id === 'spider') {
+            const ranked = [...combatReport].sort((a, b) => contribution(b) - contribution(a))
+            distributeRaidGold(ranked, 100 + partyAuras(slots).lootQuantity, true)
+          }
           state = await saveTable(
             {
               ...state,

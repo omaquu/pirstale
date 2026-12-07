@@ -25,7 +25,7 @@ import {
 } from 'three'
 import type { BossKind, Draft } from '../cards/card'
 import { allConsumables, rarity, weaponStyle } from '../cards/equipment.mjs'
-import { spiderArrival, spiderCue, spiderDefeat, spiderDescent } from '../cards/varjolukkiCinematic.mjs'
+import { goldPickupSway, spiderArrival, spiderCue, spiderDefeat, spiderDescent } from '../cards/varjolukkiCinematic.mjs'
 import { adaptivePixelDimensions, getDevRenderSettings, isMeripoytaRenderProfile, PALETTE_INDEX, SHAPE_INDEX } from './devRenderSettings'
 import { IkiHtmlArtContext, ikiHtmlRaster } from './ikiTurso/IkiHtmlLook'
 import { BOSS_POS, BOSS_YAW } from './formation'
@@ -94,6 +94,7 @@ export type ActorSlot = {
   ultAt?: number
   cheerAt?: number
   lootWon?: 'equipment' | 'hero' | null
+  goldAt?: number
 }
 
 export type PracticeDummySpec = {
@@ -1073,6 +1074,7 @@ function PlayerSplatActor({
         }
       }
       const cheerArm = cheering && !dancing ? -0.78 : 0
+      const goldRock = goldPickupSway((now - (slot.goldAt ?? -Infinity)) / 1000)
       root.current.scale.set(s * keyed.sx, s * keyed.sy, s * keyed.sx)
       root.current.position.set(
         bx + danceX + dodgeX + (hurtAge < 0.45 ? Math.sin(hurtAge * 42) * 0.05 : 0),
@@ -1082,7 +1084,7 @@ function PlayerSplatActor({
       root.current.rotation.set(
         basePitch + heroWindPitch + guardBrace * 0.12,
         (slot.spin ? baseYaw + Math.sin(t * 0.7) * 0.42 : baseYaw) + danceYaw + heroWindYaw + dodgeYaw,
-        0.010 * Math.sin(t * 1.6) + (keyed.r * Math.PI) / 180 + stunWobble + danceRoll + dodgeRoll,
+        0.010 * Math.sin(t * 1.6) + (keyed.r * Math.PI) / 180 + stunWobble + danceRoll + dodgeRoll + goldRock,
       )
       armRRef.current.rotation.set(
         idleBreathArm + armRPitch + danceArmR + cheerArm - chargeRaise,

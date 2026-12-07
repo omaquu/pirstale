@@ -1,86 +1,74 @@
-import type { CombatReportEntry } from '../cards/card'
+import { useMemo } from 'react'
+import { assembleCard, type CombatReportEntry, type RaidRound } from '../cards/card'
+import { contribution, creditedDamage, rankRaidCards } from '../cards/raidResults.mjs'
+import { MiniHeroCard } from '../viewer/HeroCard'
+import '../viewer/workshop.css'
+import './raid-results.css'
 
-export function CombatReportModal({
-  bossName,
-  winner,
-  entries,
-  onClose,
-}: {
-  bossName: string
-  winner: 'party' | 'boss' | null
-  entries: CombatReportEntry[]
-  onClose?: () => void
-}) {
-  if (!entries.length) return null
-  const maxScore = Math.max(
-    1,
-    ...entries.map((e) => e.directDamage + e.buffDamageGiven + e.healingDone + e.shieldBlocked),
-  )
+const format = new Intl.NumberFormat('fi-FI', { maximumFractionDigits: 2 })
 
+function lootSummary(entry: CombatReportEntry) {
+  const rewards = []
+  if (entry.goldWon) rewards.push(`${format.format(entry.goldWon)} kultaa`)
+  if (entry.equipPacksWon) rewards.push(`${entry.equipPacksWon} varustepakka${entry.equipPacksWon > 1 ? 'a' : ''}`)
+  if (entry.heroPacksWon) rewards.push(`${entry.heroPacksWon} hahmopakka${entry.heroPacksWon > 1 ? 'a' : ''}`)
+  return rewards.join(' · ')
+}
+
+export function CombatReportModal({ round, onClose }: { round: RaidRound; onClose?: () => void }) {
+  const entries = round.combatReport
+  const report = useMemo(() => {
+    const ranked: CombatReportEntry[] = rankRaidCards(entries ?? [], round.slots)
+    const slots = new Map(round.slots.map(slot => [slot.id, slot]))
+    return {
+      ranked,
+      podium: ranked.slice(0, 3).map((entry, index) => {
+        const slot = slots.get(entry.slotId)
+        return { entry, place: index + 1, card: slot ? assembleCard(slot.draft, slot.condition) : null }
+      }),
+      totalContribution: ranked.reduce((total, entry) => total + contribution(entry), 0),
+    }
+  }, [entries, round.slots])
+
+  if (!report.ranked.length) return null
   return (
-    <aside className="combat-report-panel" role="region" aria-label="Taistelun loppuraportti">
-      <div className="combat-report-head">
-        <div>
-          <strong>{winner === 'party' ? `🏆 ${bossName} kukistettu!` : `💀 ${bossName} voitti!`}</strong>
-          <span>Loppuraportti · Vahinko, Support-buffit, Parannus &amp; Luutti</span>
-        </div>
-        {onClose && (
-          <button type="button" className="combat-report-close" onClick={onClose} aria-label="Sulje raportti">
-            ×
-          </button>
-        )}
-      </div>
-
-      <div className="combat-report-list">
-        {entries.map((e, idx) => {
-          const total = e.directDamage + e.buffDamageGiven
-          const directPct = Math.round((e.directDamage / maxScore) * 100)
-          const buffPct = Math.round((e.buffDamageGiven / maxScore) * 100)
-          const healPct = Math.round((e.healingDone / maxScore) * 100)
-          const shieldPct = Math.round((e.shieldBlocked / maxScore) * 100)
-          return (
-            <div key={e.slotId} className={`report-row${idx === 0 ? ' mvp' : ''}`}>
-              <div className="report-row-top">
-                <span className="report-name">
-                  {idx === 0 && <em className="mvp-crown" title="MVP (#1 · +7% kultabonus)">👑 </em>}
-                  {idx === 1 && <em className="mvp-crown" title="#2 · +5% kultabonus">🥈 </em>}
-                  {idx === 2 && <em className="mvp-crown" title="#3 · +3% kultabonus">🥉 </em>}
-                  <b>{e.name}</b> <small>{e.heroName} · {e.role}</small>
-                </span>
-                <span className="report-loot-tags">
-                  {(e.goldWon ?? 0) > 0 && (
-                    <span
-                      className="loot-badge gold"
-                      title={e.goldBonusPct ? `Sisältää Top-${idx + 1} bonuksen (+${e.goldBonusPct}%)` : 'Tasajako-osuus potista'}
-                    >
-                      🪙 +{e.goldWon!.toFixed(2).replace(/\.?0+$/, '')}
-                      {e.goldBonusPct ? ` (+${e.goldBonusPct}%)` : ''}
-                    </span>
-                  )}
-                  {e.equipPacksWon > 0 && <span className="loot-badge equip">🎁 ×{e.equipPacksWon}</span>}
-                  {e.heroPacksWon > 0 && <span className="loot-badge hero">🌟 ×{e.heroPacksWon}</span>}
-                  {e.doubleAttacks > 0 && <span className="loot-badge dbl">⚡ ×{e.doubleAttacks}</span>}
-                </span>
-              </div>
-
-              <div className="report-bars">
-                <div className="report-bar-track">
-                  {directPct > 0 && <span className="bar-seg direct" style={{ width: `${directPct}%` }} title={`Suora vahinko: ${e.directDamage}`} />}
-                  {buffPct > 0 && <span className="bar-seg support" style={{ width: `${buffPct}%` }} title={`Buff-vahinko (Support): +${e.buffDamageGiven}`} />}
-                  {healPct > 0 && <span className="bar-seg heal" style={{ width: `${healPct}%` }} title={`Parannus: ${e.healingDone}`} />}
-                  {shieldPct > 0 && <span className="bar-seg shield" style={{ width: `${shieldPct}%` }} title={`Kilpi torjui: ${e.shieldBlocked}`} />}
-                </div>
-              </div>
-
-              <div className="report-metrics">
-                <span className="m-dmg">⚔ {total}{e.buffDamageGiven > 0 ? ` (${e.directDamage} + ${e.buffDamageGiven} buff)` : ''}</span>
-                {e.healingDone > 0 && <span className="m-heal">💚 +{e.healingDone}</span>}
-                {e.shieldBlocked > 0 && <span className="m-shield">🛡 {e.shieldBlocked}</span>}
-              </div>
+    <section className="raid-results" aria-labelledby="raid-result-title">
+      <header className="raid-results-head">
+        <h2 id="raid-result-title">{round.bossName} <span>·</span> {round.winner === 'party' ? 'Voitto' : 'Tappio'}</h2>
+        {onClose && <button type="button" className="raid-results-close" aria-label="Sulje raidin tulokset" onClick={onClose}>×</button>}
+      </header>
+      <ol className="raid-podium" aria-label="Eniten vahinkoa tehneet kortit">
+        {report.podium.map(({ entry, place, card }) => (
+          <li key={entry.slotId} data-place={place}>
+            {card && <MiniHeroCard card={card} active={false} disabled />}
+            <div className="raid-podium-step">
+              <strong className="raid-place" aria-label={`Sija ${place}`}>{place}</strong>
+              <div><b>{entry.name}</b><span>{format.format(creditedDamage(entry))} vahinkoa</span></div>
             </div>
-          )
-        })}
+          </li>
+        ))}
+      </ol>
+      <div className="raid-results-table">
+        <table>
+          <caption>Kaikkien osallistujien panos</caption>
+          <thead><tr>
+            <th scope="col">Pelaaja</th><th scope="col">Vahinko</th><th scope="col">Buffiosuus</th>
+            <th scope="col">Parannus</th><th scope="col">Torjuttu</th><th scope="col">Panos</th><th scope="col">Saalis</th>
+          </tr></thead>
+          <tbody>{report.ranked.map(entry => {
+            const percent = report.totalContribution > 0 ? 100 * contribution(entry) / report.totalContribution : 0
+            return <tr key={entry.slotId}>
+              <th scope="row"><b>{entry.name}</b><small>{entry.heroName} · {entry.role}</small></th>
+              <td className="raid-damage">{format.format(creditedDamage(entry))}</td>
+              <td>{format.format(entry.buffDamageGiven)}</td>
+              <td>{format.format(entry.healingDone)}</td>
+              <td>{format.format(entry.shieldBlocked)}</td>
+              <td title={`${format.format(contribution(entry))} pistettä`}>{format.format(Math.round(percent))} %</td>
+              <td>{lootSummary(entry) || '–'}</td>
+            </tr>
+          })}</tbody>
+        </table>
       </div>
-    </aside>
+    </section>
   )
 }

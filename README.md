@@ -1,6 +1,8 @@
 # Pirstale (E-Girl Card Raid)
 
-Paikallinen harjoituspöytä Twitch-korttipelille. Kerroksittaisen valokuvakortin vierellä seisoo pelaajan varusteisiin puettu Ink Studio -avatar. Sarvipäinen vartija odottaa pöydän vastapuolella.
+Pirstale on Three.js-korttipeli ja OBS-raidipöytä enintään 12 pelaajalle. Julkaistussa bossikierrossa ovat Iki-Turso ja Kalma. Minotauruksella on oma koepöytä.
+
+[Peli- ja designwiki](docs/game-wiki/README.md) · [Kaksintaistelut ja tuloslistat](docs/game-wiki/kaksintaistelu.md) · [Kehittäjän ohjeet](AGENTS.md)
 
 ## Käynnistä ja yhdistä OBS:ään
 

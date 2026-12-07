@@ -1,3 +1,4 @@
+import { createDuelLedger } from '../../server/duel-ledger.mjs'
 import { playerSession } from '../player/account'
 import type { BossKind, PracticeTable } from './card'
 import { createEconomyLedger } from '../../server/economy-ledger.mjs'
@@ -38,6 +39,7 @@ export const tableUrl = resolveTableUrl()
 
 type BackendMode = 'unknown' | 'remote' | 'local'
 let backendMode: BackendMode = 'unknown'
+export function isBrowserLocalTable() { return backendMode === 'local' }
 let detectPromise: Promise<'remote' | 'local'> | null = null
 let localEngine: ReturnType<typeof createWorkshopEngine> | null = null
 let broadcastChannel: BroadcastChannel | null = null
@@ -89,6 +91,12 @@ function getLocalEngine() {
   }
 
   const storage = {
+    duels: createDuelLedger(
+      () => new Map(Object.entries(readJsonStore<Record<string, unknown>>('pirstale.local.duels.v1', {}))),
+      (updated: Map<string, unknown>) => localStorage.setItem('pirstale.local.duels.v1', JSON.stringify(Object.fromEntries(updated))),
+      normalizeProfile,
+      () => new Map(Object.entries(readJsonStore<Record<string, unknown>>(LOCAL_PROFILES_KEY, {}))),
+    ),
     async getTable() {
       return readJsonStore<Record<string, unknown> | null>(LOCAL_TABLE_KEY, null)
     },

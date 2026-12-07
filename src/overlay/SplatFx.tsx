@@ -2,6 +2,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, NormalBlending, ShaderMaterial, Vector3 } from 'three'
 import type { PatchFxSpec } from '../cards/skillEffects'
+import { playerSocket } from './playerSockets'
 import { getDevRenderSettings, SHAPE_INDEX } from './devRenderSettings'
 
 type SplatFxMode = 'projectile' | 'beam' | 'slash' | 'ring' | 'pillar' | 'rain' | 'shield' | 'burst' | 'arrow' | 'punch'
@@ -253,7 +254,8 @@ function SingleSplatFx({
   reducedMotion: boolean
   renderOrder: number
 }) {
-  const { size } = useThree()
+  const { size, scene } = useThree()
+  const launch = useRef<Vector3 | null>(null)
   const mountedAt = useRef(performance.now())
   const mode = useMemo(() => classifyMode(fx), [fx.effect, fx.beam, fx.groundPlane, Boolean(fx.from && fx.to)])
   const [colA, colB, colC] = useMemo(() => resolvePalette(fx.effect, fx.palette), [fx.effect, fx.palette])
@@ -322,7 +324,14 @@ function SingleSplatFx({
     material.uniforms.uHardPixel.value = cfg.hardPixel ? 1.0 : 0.0
     material.uniforms.uShapeMode.value = SHAPE_INDEX[cfg.splatShape] ?? 0
     material.uniforms.uBrightness.value = cfg.brightness
-    if (fx.from) material.uniforms.uFrom.value.set(...fx.from)
+    if (fx.from) {
+      const socket = fx.sourceSlot && playerSocket(scene,fx.sourceSlot)
+      if (socket && mode === 'beam') material.uniforms.uFrom.value.copy(socket.muzzle)
+      else if (socket) {
+        launch.current ??= socket.release.clone()
+        material.uniforms.uFrom.value.copy(launch.current)
+      } else material.uniforms.uFrom.value.set(...fx.from)
+    }
     if (fx.to) material.uniforms.uTo.value.set(...fx.to)
   })
 

@@ -1,0 +1,48 @@
+import { useCallback, useLayoutEffect, useMemo } from 'react'
+import { useLoader, useThree } from '@react-three/fiber'
+import { FileLoader, Matrix4, Vector3 } from 'three'
+import { weaponStyle } from '../cards/equipment.mjs'
+import type { GaussianModel } from './GaussianActor'
+import type { ActorSlot } from './InkActors'
+import { battleJointCount, createPlayerBattlePose, arrowJoint, playerModelScale, releaseMs, weaponJoint, weaponScale } from './playerBattlePose.js'
+import { attachPlayerWeapon, raidSplatUrl } from './playerWeaponParts'
+import { registerPlayerSocket } from './playerSockets'
+
+export function usePlayerWeaponModel(model: GaussianModel, weapon: string | null) {
+  const data = useLoader(FileLoader, raidSplatUrl, loader => loader.setResponseType('arraybuffer')) as ArrayBuffer
+  const style = weaponStyle(weapon)
+  return useMemo(() => attachPlayerWeapon(model,style,data),[data,model,style])
+}
+
+export function usePlayerBattleSampler(slot: ActorSlot, reducedMotion: boolean) {
+  const scene = useThree(state => state.scene)
+  const rig = useMemo(() => ({
+    sample: createPlayerBattlePose(), shot: new Float32Array(battleJointCount*16), aim: new Vector3(),
+    transform: new Matrix4(), inverse: new Matrix4(), joint: new Matrix4(), origin: new Vector3(),
+    socket: {muzzle:new Vector3(),release:new Vector3()}, lastShot: -Infinity,
+  }),[])
+  useLayoutEffect(() => registerPlayerSocket(scene,slot.id,rig.socket),[scene,slot.id,rig])
+  const style = weaponStyle(slot.draft.weapon)
+  const [x,y,z] = slot.position
+  const [aimX,aimY,aimZ] = slot.aimAt ?? [x,y+.8,z+2]
+  const { yaw,scale,attackAt,followup,shieldBash,hurtAt } = slot
+  return useCallback((pose: Float32Array,time: number) => {
+    const now = performance.now(), age = reducedMotion ? Infinity : (now-(attackAt ?? -Infinity))/1000
+    const sway = reducedMotion ? 0 : .004*Math.sin(time*2.4) + .15*Math.max(0,.28-(now-(hurtAt ?? -Infinity))/1000)
+    rig.transform.makeRotationY(yaw).setPosition(x,y,z)
+    rig.transform.scale(rig.origin.setScalar(scale*playerModelScale))
+    rig.aim.set(aimX,aimY,aimZ).applyMatrix4(rig.inverse.copy(rig.transform).invert())
+    rig.sample(pose,style,Boolean(followup),Boolean(shieldBash),age,sway,rig.aim)
+    if (style!=='bow' && style!=='relic' && style!=='wand') return
+    const bone = style==='bow' ? arrowJoint : weaponJoint
+    if (style==='bow') rig.origin.set(.014,.012,.245)
+    else rig.origin.set(0,.43,0)
+    rig.origin.multiplyScalar(weaponScale)
+    rig.socket.muzzle.copy(rig.origin).applyMatrix4(rig.joint.fromArray(pose,bone*16)).applyMatrix4(rig.transform)
+    if (attackAt!==undefined && attackAt!==rig.lastShot) {
+      rig.lastShot=attackAt
+      rig.sample(rig.shot,style,Boolean(followup),Boolean(shieldBash),reducedMotion ? Infinity : releaseMs/1000,sway,rig.aim)
+      rig.socket.release.copy(rig.origin).applyMatrix4(rig.joint.fromArray(rig.shot,bone*16)).applyMatrix4(rig.transform)
+    }
+  },[rig,style,x,y,z,yaw,scale,aimX,aimY,aimZ,attackAt,followup,shieldBash,hurtAt,reducedMotion])
+}

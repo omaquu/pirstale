@@ -1,3 +1,4 @@
+import { defaultRaidBoss, isRaidBoss, raidBosses, raidBossId } from '../cards/raidBosses.mjs'
 import { useCallback, useEffect, useState } from 'react'
 import type { BossKind, PracticeTable } from '../cards/card'
 import { collection, weapons } from '../cards/equipment.mjs'
@@ -45,17 +46,7 @@ const ELEMENT_LABELS: Record<string, string> = {
   gold: '✨ Pyhä',
 }
 
-const FALLBACK_BOSSES: BossSummary[] = [
-  { id: 'kalma', name: 'Kalma', element: 'shadow', baseline5Hp: 660, resistances: ['shadow'],
-    weaknesses: ['gold', 'fire'], equipDropMult: 1.40, heroDropMult: 1.40, rarityBonus: 22, difficulty: 1.18 },
-  { id: 'iki-turso', name: 'Iki-Turso', element: 'water', baseline5Hp: 700, resistances: ['water', 'ice'],
-    weaknesses: ['lightning'], equipDropMult: 1.45, heroDropMult: 1.43, rarityBonus: 24, difficulty: 1.26 },
-  { id: 'warden', name: 'Luuvartija', element: 'ice', baseline5Hp: 520, resistances: ['ice'], weaknesses: ['fire', 'gold'], equipDropMult: 1.0, heroDropMult: 1.0, rarityBonus: 0, difficulty: 1.0 },
-  { id: 'spider', name: 'Varjolukki', element: 'shadow', baseline5Hp: 560, resistances: ['shadow'], weaknesses: ['fire', 'gold'], equipDropMult: 1.15, heroDropMult: 1.12, rarityBonus: 8, difficulty: 1.08 },
-  { id: 'ember', name: 'Tuhkakuningas', element: 'fire', baseline5Hp: 620, resistances: ['fire'], weaknesses: ['water', 'ice'], equipDropMult: 1.28, heroDropMult: 1.25, rarityBonus: 14, difficulty: 1.16 },
-  { id: 'angler', name: 'Syvyysahven', element: 'water', baseline5Hp: 660, resistances: ['water'], weaknesses: ['lightning'], equipDropMult: 1.38, heroDropMult: 1.35, rarityBonus: 20, difficulty: 1.22 },
-  { id: 'wasp', name: 'Ampiaiskuningatar', element: 'lightning', baseline5Hp: 710, resistances: ['lightning', 'shadow'], weaknesses: ['fire', 'ice'], equipDropMult: 1.52, heroDropMult: 1.48, rarityBonus: 28, difficulty: 1.3 },
-]
+const FALLBACK_BOSSES = Object.values(raidBosses) as BossSummary[]
 
 const basePath = import.meta.env.BASE_URL
 
@@ -106,8 +97,9 @@ export default function AdminPanel() {
     }
   }
 
-  const bosses = data?.bosses?.length ? data.bosses : FALLBACK_BOSSES
-  const activeBossId = data?.table?.bossId ?? 'warden'
+  const available = data?.bosses?.filter(boss => isRaidBoss(boss.id))
+  const bosses = available?.length ? available : FALLBACK_BOSSES
+  const activeBossId = raidBossId(data?.table?.bossId ?? defaultRaidBoss)
   const round = data?.table?.round
   const profiles = data?.profiles ?? []
 

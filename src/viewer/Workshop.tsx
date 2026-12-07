@@ -226,6 +226,7 @@ export default function Workshop({ embedded = false, onSave, vaultPacksTarget }:
   const [autoSend, setAutoSend] = useState(false)
   const [autoSentCount, setAutoSentCount] = useState(0)
   const autoLastRoundId = useRef('')
+  const autoCountedRoundId = useRef('')
   const [heroes, setHeroes] = useState<NonNullable<PracticeTable['heroes']>>([])
   const [sacrificeId, setSacrificeId] = useState('')
   const [repairAmount, setRepairAmount] = useState(1)
@@ -237,6 +238,9 @@ export default function Workshop({ embedded = false, onSave, vaultPacksTarget }:
   const [missingHero, setMissingHero] = useState(false)
   const [ownSlotId, setOwnSlotId] = useState<string | null>(null)
 
+  const [queuePosition, setQueuePosition] = useState<number | null>(null)
+  const [queueLength, setQueueLength] = useState(0)
+
   function updatePacks(state: PracticeTable) {
     if (state.gearStock) setGearStock(state.gearStock)
     if (state.browserCardsImported) setSave(current => {
@@ -245,6 +249,7 @@ export default function Workshop({ embedded = false, onSave, vaultPacksTarget }:
     })
     if (state.characterPacks !== undefined) setCharacterPacks(state.characterPacks)
     if (state.heroPackInventory) setPackInventory(state.heroPackInventory)
+    if (state.ownQueuePosition !== undefined) setQueuePosition(state.ownQueuePosition)
     if (state.ownSlotId !== undefined) setOwnSlotId(state.ownSlotId)
   }
   const heroInfo = draft.hero ?? starterHero
@@ -364,13 +369,13 @@ export default function Workshop({ embedded = false, onSave, vaultPacksTarget }:
 
   useEffect(() => {
     const pending = timers.current
-    let prevPhase = ''
+    let previousRoster = ''
     const unsubscribe = subscribeTable((table) => {
       setRound(table.round)
-      if (table.round?.phase === 'REWARD' && prevPhase !== 'REWARD') {
-        void syncProfile().catch(() => {})
-      }
-      prevPhase = table.round?.phase ?? ''
+      setQueueLength(table.queueLength ?? 0)
+      const roster = [table.round?.id, table.round?.phase, table.queueLength].join('/')
+      if (roster !== previousRoster) void syncProfile().catch(() => {})
+      previousRoster = roster
     }, setConnected)
     return () => {
       unsubscribe()
@@ -699,13 +704,29 @@ export default function Workshop({ embedded = false, onSave, vaultPacksTarget }:
     setSending(true)
     setStatus('')
     try {
-      const next = await send({ ...payload, profile, generation: condition.generation }, '?join=1')
+      const next = await send({ ...payload, profile, generation: condition.generation, nextBoss: round?.phase !== 'PLAY_CARD' }, '?join=1')
       if (next.round) setRound(next.round)
       updatePacks(next)
-      setStatus(`Kortti ${card.name} lähetetty yhteiselle kierrokselle (${next.round?.slots.length ?? 1} korttia pöydällä).`)
+      setStatus(next.ownQueuePosition
+        ? `Kortti ${card.name} odottaa seuraavaa bossia. Jonosija ${next.ownQueuePosition}.`
+        : `Kortti ${card.name} on kierroksella (${next.round?.slots.length ?? 1}/12).`)
     } catch {
       await syncProfile().catch(() => {})
       setStatus('Kierrokselle liittyminen ei onnistunut juuri nyt.')
+    } finally {
+      setSending(false)
+    }
+  }
+
+  async function leaveQueue() {
+    setSending(true)
+    try {
+      const next = await send({ profile, cancelQueue: true }, '?join=1')
+      updatePacks(next)
+      setAutoSend(false)
+      setStatus('Jonopaikka peruttu.')
+    } catch {
+      setStatus('Jonosta poistuminen epäonnistui.')
     } finally {
       setSending(false)
     }
@@ -765,13 +786,17 @@ export default function Workshop({ embedded = false, onSave, vaultPacksTarget }:
     }
     if (!round || (round.phase !== 'PLAY_CARD')) return
     const alreadyIn = round.slots.some((s) => s.id === ownSlotId)
-    if (alreadyIn) return
-    if (round.phase === 'PLAY_CARD' && autoLastRoundId.current === round.id) return
+    if (alreadyIn) {
+      if (autoCountedRoundId.current !== round.id) {
+        autoCountedRoundId.current = round.id
+        setAutoSentCount(c => c + 1)
+      }
+      return
+    }
+    if (queuePosition || autoLastRoundId.current === round.id) return
     autoLastRoundId.current = round.id
-    void joinRound().then(() => {
-      setAutoSentCount((c) => c + 1)
-    })
-  }, [autoSend, connected, condition, busy, retired, round, ownSlotId, autoSentCount, card.condition.infinite, card.name])
+    void joinRound()
+  }, [autoSend, connected, condition, busy, retired, round, ownSlotId, queuePosition, autoSentCount, card.condition.infinite, card.name])
 
   const favoriteHeroes = (save.favorites ?? []).flatMap((id) => {
     const hero = heroes.find((row) => row.hero.id === id)?.hero
@@ -877,19 +902,20 @@ export default function Workshop({ embedded = false, onSave, vaultPacksTarget }:
             <div className="raid-send-bar">
               <button
                 className="play-card raid-send-primary"
-                disabled={busy || !connected || !condition || retired || inRepairShop || round?.phase !== 'PLAY_CARD'}
+                disabled={busy || !connected || !condition || retired || inRepairShop || !round}
                 onClick={joinRound}
               >
-                {round?.phase === 'REVEAL_AND_BATTLE'
-                  ? 'Taistelu käynnissä…'
-                  : inRepairShop
-                    ? `🔧 Korjaamolla (${card.condition.repairingRounds} kierrosta)`
-                    : retired
-                      ? 'Kortti hajonnut — korjaa kortti'
-                      : round?.slots.some((s) => s.id === ownSlotId)
-                        ? 'Päivitä kortti kierrokselle'
-                        : round?.phase === 'IDLE' ? 'Odotetaan bossin saapumista' : 'Lähetä kortti kierrokselle'}
+                {inRepairShop ? `Korjaamolla (${card.condition.repairingRounds} kierrosta)`
+                  : retired ? 'Kortti hajonnut – korjaa kortti'
+                  : queuePosition ? 'Päivitä jonossa oleva kortti'
+                  : round?.phase === 'PLAY_CARD' && round.slots.some(s => s.id === ownSlotId) ? 'Päivitä kortti kierrokselle'
+                  : round?.phase === 'PLAY_CARD' && round.slots.length < 12 ? 'Lähetä kortti kierrokselle'
+                  : 'Liity seuraavan bossin jonoon'}
               </button>
+              {queuePosition ? <div className="raid-queue-status" role="status">
+                <span>Jonosijasi seuraavalle bossille: {queuePosition}/{queueLength || queuePosition}</span>
+                <button type="button" className="play-card secondary-play" disabled={busy} onClick={leaveQueue}>Poistu jonosta</button>
+              </div> : queueLength > 0 && <span>Seuraavan bossin jonossa {queueLength}</span>}
               <label className="auto-send-toggle">
                 <input
                   type="checkbox"

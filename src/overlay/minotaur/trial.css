@@ -1,0 +1,38 @@
+.labyrinth-trial {
+  position: fixed;
+  inset: 0;
+  color: #eee5d9;
+  background: radial-gradient(ellipse at 56% 55%, #222426, #141519 62%, #0c0d10);
+  font-family: inherit;
+}
+.labyrinth-canvas { position: absolute; inset: 0; }
+.labyrinth-controls {
+  position: absolute;
+  top: 1rem;
+  left: 1rem;
+  max-width: min(18rem, 92vw);
+  padding: .8rem 1rem;
+  border: 1px solid #70553f;
+  border-radius: .5rem;
+  background: #222124ed;
+}
+.labyrinth-controls h1 { margin: 0 0 .6rem; font-size: 1.12rem; }
+.labyrinth-controls small { margin-left: .35rem; color: #d3b398; font-size: .73rem; font-weight: normal; }
+.labyrinth-controls label { display: flex; align-items: center; gap: .55rem; font-size: .82rem; }
+.labyrinth-controls select,.labyrinth-actions button {
+  color: #f0dfc8;
+  border: 1px solid #806145;
+  border-radius: .25rem;
+  padding: .33rem .5rem;
+  background: #353233;
+  font: inherit;
+}
+.labyrinth-actions { margin-top: .55rem; display: flex; flex-wrap: wrap; gap: .35rem; font-size: .8rem; }
+.labyrinth-actions button:not(:disabled) { cursor: pointer; }
+.labyrinth-actions button:disabled { opacity: .53; }
+@media (max-width: 720px) {
+  .labyrinth-canvas { bottom: 8rem; }
+  .labyrinth-controls { top: auto; bottom: .55rem; left: .55rem; right: .55rem; max-width: 100%; }
+}
+
+.labyrinth-trial > .dev-render-panel { top: 1rem; right: 1rem; left: auto; max-width: calc(100vw - 2rem); }

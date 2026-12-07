@@ -6,6 +6,9 @@ import { createWorkshopHandler } from './server/workshop.mjs'
 
 export default defineConfig({
   define: {
+    __PIRSTALE_PLAYER_FACES__: JSON.stringify(['face-2', 'face-3', 'face-male'].filter(
+      id => existsSync(new URL('./public/cards/actors/perusasu/' + id + '.splat.gz', import.meta.url)),
+    )),
     __PIRSTALE_PLAYER_BASE__: existsSync(new URL('./public/cards/actors/player-base.splat.gz', import.meta.url)),
   },
   base: process.env.VITE_BASE || '/',

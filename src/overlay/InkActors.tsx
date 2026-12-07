@@ -32,6 +32,7 @@ import raidManifest from '../../public/cards/actors/parts.json'
 import avatarManifest from './avatarParts.json'
 import { bodyFor, hairColors, hairPartFor } from '../cards/appearance.mjs'
 import { usesPlayerGaussian } from './PlayerGaussian'
+import { raidSplatUrl } from './playerWeaponParts'
 
 const manifest = { ...raidManifest, ...avatarManifest }
 
@@ -82,6 +83,9 @@ export type ActorSlot = {
   backView?: boolean
   pitch?: number
   attackAt?: number
+  followup?: boolean
+  shieldBash?: boolean
+  aimAt?: [number, number, number]
   hurtAt?: number
   guardAt?: number
   dodgeAt?: number
@@ -469,8 +473,6 @@ const HERO_LIGHT_PRESETS: Record<string, { key: string; amb: string; rim: string
 
 type Part = keyof typeof manifest
 
-const SPLAT_VER = Object.values(raidManifest).reduce((max, [o, c]) => Math.max(max, o + c * 16), 0)
-const SPLAT_URL = `${import.meta.env.BASE_URL}cards/actors/raid.splatbin?v=${SPLAT_VER}`
 
 const SRGB_LUT = new Float32Array(256)
 for (let i = 0; i < 256; i++) {
@@ -859,7 +861,6 @@ function PlayerSplatActor({
 
   const isMale = bodyFor(slot.draft) === 'm'
   const isLilith = !isMale && slot.draft.hero?.name === 'Lilith'
-  const gaussianBody = usesPlayerGaussian(slot)
   const hair = hairPartFor(slot.draft)
   const tint = hairColors.find(entry => entry.id === slot.draft.appearance?.color)?.tint
   const hairColor = tint ?? (hair ? (isMale ? '#9a603d' : '#806078') : isLilith ? '#ffffff' : hairColorFor(slot.draft.hero?.name))
@@ -1151,7 +1152,7 @@ function PlayerSplatActor({
 
   return (
     <group ref={root} position={slot.position} rotation-y={slot.yaw} scale={slot.scale}>
-      {!gaussianBody && <Body
+      <Body
         part={baseBodyPart}
         data={data}
         idPass={idPass}
@@ -1166,7 +1167,7 @@ function PlayerSplatActor({
         itemId={slot.draft.parts.clothing ?? undefined}
         hairColor={hairColor}
         hideHair={Boolean(hair)}
-      />}
+      />
       {part(hair)}
       <group position={sockets.head}>{part(slot.draft.parts.ears, slot.draft.parts.ears)}</group>
       {wings && (
@@ -1180,14 +1181,14 @@ function PlayerSplatActor({
       <group position={sockets.eyes}>{part(eyePart, slot.draft.parts.glasses)}</group>
       {/* Articulated Right Arm + Sculpted Hand with Fingers + Main-Hand Weapon */}
       <group ref={armRRef} position={isMale ? [.117, .902, .002] : sockets.shoulderR}>
-        {!gaussianBody && part(isMale ? 'avatar_m_arm_r' : isLilith ? 'lilith_arm_r' : 'hero_arm_r')}
+        {part(isMale ? 'avatar_m_arm_r' : isLilith ? 'lilith_arm_r' : 'hero_arm_r')}
         <group ref={hand} position={sockets.handLocal}>
           {!isBow && part(isTankShield ? 'tank_sword' : weapon, slot.draft.weapon)}
         </group>
       </group>
       {/* Articulated Left Arm + Sculpted Hand with Fingers + Off-Hand Riimukilpi Shield */}
       <group ref={armLRef} position={isMale ? [-.117, .902, .002] : sockets.shoulderL}>
-        {!gaussianBody && part(isMale ? 'avatar_m_arm_l' : isLilith ? 'lilith_arm_l' : 'hero_arm_l')}
+        {part(isMale ? 'avatar_m_arm_l' : isLilith ? 'lilith_arm_l' : 'hero_arm_l')}
         {isTankShield && <group position={sockets.offhandLocal}>{part('shield', slot.draft.weapon)}</group>}
         {isBow && <group ref={bowGrip} position={sockets.offhandLocal}>{part('bow', slot.draft.weapon)}</group>}
       </group>
@@ -1296,7 +1297,7 @@ function SplatStage({
   const waspStingRef = useRef<Group>(null)
   const chestGroupRef = useRef<Group>(null)
   const chestLidRef = useRef<Group>(null)
-  const data = useLoader(FileLoader, SPLAT_URL, (l) => l.setResponseType('arraybuffer')) as ArrayBuffer
+  const data = useLoader(FileLoader, raidSplatUrl, (l) => l.setResponseType('arraybuffer')) as ArrayBuffer
   useEffect(() => {
     const preset = HERO_LIGHT_PRESETS[showBoss ? bossId : 'studio'] ?? HERO_LIGHT_PRESETS.studio
     heroLight.uKeyCol.value.set(preset.key)
@@ -1764,7 +1765,7 @@ function SplatStage({
 
   return (
     <>
-      {actors.map((slot, index) => (
+      {actors.map((slot, index) => usesPlayerGaussian(slot) ? null : (
         <PlayerSplatActor
           key={slot.id}
           slot={slot}

@@ -1,0 +1,72 @@
+.raid-results {
+  --gold: #f3d7a3;
+  position: absolute;
+  z-index: 36;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  width: min(940px, 94vw);
+  max-height: 94dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: #ece9e6;
+  background: linear-gradient(150deg, #24202cfa, #15141dfc 58%, #1b1922fc);
+  border: 1px solid #776549;
+  border-radius: 12px;
+  box-shadow: 0 16px 70px #08080ca8;
+  font-family: system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  scrollbar-color: #6d6275 #1b1922;
+  animation: raid-score-in .3s ease-out both;
+}
+@keyframes raid-score-in { from { opacity: 0; } to { opacity: 1; } }
+.raid-results-head { position: relative; text-align: center; padding: 14px 46px 8px; }
+.raid-results-head h2 { font: 600 clamp(21px, 3.2vh, 38px)/1.15 Georgia, serif; color: var(--gold); margin: 0; }
+.raid-results-head h2 span { color: #8c7654; }
+.raid-results-close {
+  position: absolute; top: 10px; right: 12px; color: #e5dfd4; background: transparent;
+  border: 1px solid #756b68; border-radius: 50%; width: 30px; height: 30px; font-size: 20px; line-height: 1; cursor: pointer;
+}
+.raid-podium {
+  margin: 0 auto; padding: 0; display: flex; align-items: flex-end; justify-content: center;
+  list-style: none; width: min(620px, 94%); gap: 5px;
+}
+.raid-podium li {
+  --medal: #e8c577; --step-height: 62px;
+  flex: 1 1 0; min-width: 0; display: grid; justify-items: center; align-content: end;
+}
+.raid-podium li[data-place="2"] { --medal: #c1cbd2; --step-height: 45px; order: -1; }
+.raid-podium li[data-place="3"] { --medal: #ca977a; --step-height: 36px; order: 1; }
+.raid-podium .item-card-wrap { width: min(100%, clamp(65px, 12vh, 135px)); pointer-events: none; margin-bottom: 4px; }
+.raid-podium .mini-hero-full-btn { max-width: none; }
+.raid-podium-step {
+  width: 100%; min-height: var(--step-height); padding: 4px clamp(4px, 1vw, 14px);
+  display: flex; align-items: center; justify-content: center; gap: 9px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--medal) 18%, #1c1920), #1b1922);
+  border-top: 2px solid var(--medal); border-radius: 3px 3px 0 0;
+}
+.raid-place { color: var(--medal); font: 600 clamp(17px, 3.5vh, 32px)/1 Georgia, serif; }
+.raid-podium-step div { min-width: 0; }
+.raid-podium-step div > * { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.raid-podium-step b { font-size: clamp(11px, 1.8vh, 17px); }
+.raid-podium-step span { color: var(--medal); font-size: clamp(10px, 1.55vh, 14px); }
+.raid-results-table { margin: 10px clamp(8px,2vw,28px) 15px; overflow-x: auto; }
+.raid-results table { width: 100%; border-collapse: collapse; font-size: clamp(11px,1.6vh,16px); line-height: 1.2; }
+.raid-results caption { padding: 5px 0 8px; text-align: left; color: var(--gold); font-weight: 650; font-size: 1.07em; }
+.raid-results th, .raid-results td { padding: clamp(2px,.55vh,6px) 6px; text-align: right; white-space: nowrap; }
+.raid-results thead { color: #c1b6c8; background: #29252f; }
+.raid-results thead th { font-weight: 500; }
+.raid-results tbody tr + tr { border-top: 1px solid #393540; }
+.raid-results th:first-child, .raid-results tr > :last-child { text-align: left; }
+.raid-results tbody th { font-weight: 500; }
+.raid-results tbody th small { color: #bdb1c4; font-weight: 400; margin-left: .5em; }
+.raid-results .raid-damage { color: #f5ce92; font-weight: 700; }
+@media (max-width: 720px) {
+  .raid-results tbody th small { display: none; }
+  .raid-results th, .raid-results td { padding-left: 4px; padding-right: 4px; }
+}
+@media (max-width: 480px) {
+  .raid-podium { gap: 3px; }
+  .raid-podium-step { gap: 3px; }
+  .raid-results { width: 98vw; }
+}
+@media (prefers-reduced-motion: reduce) { .raid-results { animation: none; } }

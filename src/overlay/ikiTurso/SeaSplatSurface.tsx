@@ -6,7 +6,8 @@ import {
   RawShaderMaterial, RGBAFormat, Vector2, Vector3, Vector4, type Camera,
 } from 'three'
 import { TABLE_SLOT_COUNT, tableSlotTransform } from '../formation'
-import { IKI_ORIGIN, seaActorTransform } from './rig'
+import { IKI_ORIGIN, introWaterContact, ikiDiveWaterContacts, seaActorTransform, type IkiTrial } from './rig'
+import { beaconBearing } from './cinematic.js'
 import { buildSeaBoard } from './seaBoard.js'
 
 export const seaBuoyPositions = [[-3.18, -.56], [3.18, -.56]] as const
@@ -24,6 +25,9 @@ uniform vec2 uRadii;
 uniform vec2 uBuoys[2];
 uniform vec3 cameraPosition;
 uniform float uTime;
+uniform bool uRain;
+uniform vec3 uBeacon;
+uniform vec4 uWave[2];
 out vec2 vOffset;
 out vec4 vPigment;
 vec4 loadData(int i) {
@@ -39,6 +43,20 @@ vec3 seaSurface(vec2 position) {
   // Preserve the reference wave profile over the entire curved tabletop.
   return vec3(height*.62,slope*.62);
 }
+// Gaussian ring crests and a smaller trailing crest displace the same surface as the ambient swell.
+vec4 impactWave(vec2 position, vec4 event) {
+  if (event.w<=0.) return vec4(0.);
+  vec2 offset=position-event.xy;
+  float dist=length(offset), age=event.z;
+  float front=.08+1.23*age, width=.14+.075*age;
+  float d=(dist-front)/width;
+  if (d>3. || d< -5.0) return vec4(0.);
+  float crest=exp(-d*d), back=d+2.3, trailing=.39*exp(-back*back);
+  float power=event.w*smoothstep(0.,.11,age)*(1.-smoothstep(.75,2.50,age))/(1.+.38*front);
+  float height=.255*power*(crest+trailing);
+  float derivative=-.51*power*(d*crest+back*trailing)/width;
+  return vec4(height,derivative*offset/max(dist,.001),power*(crest+.48*trailing));
+}
 vec3 reflectedLamp(vec2 p,vec2 lamp,vec2 slope,float shine) {
   vec2 delta=p-lamp,reflect=(delta-vec2(slope.x*.22,.08+slope.y*.27))*vec2(1.43,.63);
   return vec3(1.,.61,.27)*(.19*exp(-dot(delta,delta)*2.8)+(.35+.39*shine)*exp(-dot(reflect,reflect)*16.));
@@ -50,6 +68,10 @@ void main() {
   vec4 tint=loadData(idx+2);
   vec2 anchor=loadData(idx+3).xy;
   float mode=a.w;
+  if (mode>=9. && !uRain) {
+    gl_Position=vec4(2.,2.,2.,1.);
+    return;
+  }
   mat3 basis=mat3(1.);
   if (mode==1. || mode==4. || mode==5.) {
     const vec2 rockCentre=vec2(0.,-3.20);
@@ -60,6 +82,8 @@ void main() {
       tint.a*=.68+.25*sin(surge+.75);
     }
     vec3 surface=seaSurface(p.xz);
+    vec4 wave=impactWave(p.xz,uWave[0])+impactWave(p.xz,uWave[1]);
+    surface+=wave.xyz;
     p.y+=surface.x*mix(.63,1.,smoothstep(1.9,3.9,length(local)));
     basis[0].y=surface.y;
     basis[2].y=surface.z;
@@ -71,7 +95,13 @@ void main() {
       tint.rgb*=.79+.41*smoothstep(-.105,.13,surface.x);
       tint.rgb+=vec3(.044,.095,.122)*(glint*.93+fresnel*.39);
       vec3 lantern=vec3(0.,.045+5.62*.37,-3.20)-p;
-      float warm=pow(max(0.,dot(normal,normalize(normalize(lantern)+eye))),72.);
+      vec2 fromLamp=p.xz-rockCentre;
+      float range=length(fromLamp);
+      float beam=max(0.,dot(fromLamp/max(range,.001),uBeacon.xy));
+      float sheen=pow(beam,31.)*smoothstep(.41,1.30,range)*(1.-smoothstep(3.2,5.3,range));
+      tint.rgb+=vec3(.39,.24,.086)*sheen*(.40+.60*glint)*uBeacon.z;
+      tint.rgb=mix(tint.rgb,vec3(.71,.91,.94),min(.88,wave.w*.88));
+      float warm=uBeacon.z*pow(max(0.,dot(normal,normalize(normalize(lantern)+eye))),72.);
       tint.rgb+=vec3(.26,.14,.049)*warm*smoothstep(1.9,3.9,length(local))*
         (1.-smoothstep(28.,178.,dot(lantern,lantern)/(.37*.37)));
       tint.rgb+=reflectedLamp(p.xz,uBuoys[0],surface.yz,glint)+reflectedLamp(p.xz,uBuoys[1],surface.yz,glint);
@@ -162,6 +192,7 @@ function makeSurface(width: number, length: number) {
     uniforms: {
       uData: { value: texture }, uBuffer: { value: new Vector2(640, 480) }, uTime: { value: 0 },
       uRadii: { value: new Vector2(width, length) },
+      uRain: { value: false }, uWave: { value: [new Vector4(), new Vector4()] }, uBeacon: { value: new Vector3(1, 0, 1) },
       uBuoys: { value: seaBuoyPositions.map(([x, z]) => new Vector2(x, z)) },
     },
   })
@@ -191,12 +222,32 @@ function makeSurface(width: number, length: number) {
   return { geometry, material, texture, sort }
 }
 
-export function SeaSplatSurface({ radii, reducedMotion }: { radii: [number, number]; reducedMotion: boolean }) {
+export function SeaSplatSurface({ radii, reducedMotion, trial, defeatedAt, rain = false }: {
+  radii: [number, number]; reducedMotion: boolean; trial?: IkiTrial; defeatedAt?: number; rain?: boolean
+}) {
   const [width, length] = radii
   const surface = useMemo(() => makeSurface(width, length), [width, length])
   const viewport = useMemo(() => new Vector4(), [])
+  const contacts = useMemo(() => trial?.move === 'dive' ? ikiDiveWaterContacts() : trial?.move === 'intro' ? [introWaterContact] : [], [trial?.move])
   useFrame(({ clock, camera }) => {
-    surface.material.uniforms.uTime.value = reducedMotion ? 0 : clock.elapsedTime
+    const uniforms = surface.material.uniforms
+    uniforms.uRain.value = rain && !reducedMotion
+    uniforms.uTime.value = reducedMotion ? 0 : clock.elapsedTime
+    const bearing = beaconBearing(uniforms.uTime.value)
+    const now = performance.now()
+    const light = defeatedAt === undefined ? 1 : Math.max(0, Math.min(1, (2.08 - (now - defeatedAt) / 1000) / .21))
+    uniforms.uBeacon.value.set(Math.cos(bearing), Math.sin(bearing), light)
+    const waves: Vector4[] = uniforms.uWave.value
+    let used = 0
+    if (trial) {
+      const elapsed = (now - trial.at) / 1000
+      for (const contact of contacts) {
+        const age = elapsed - contact.at
+        if (age >= 0 && age < 2.5 && used < waves.length)
+          waves[used++].set(contact.x, contact.z, age, contact.strength)
+      }
+    }
+    while (used < waves.length) waves[used++].w = 0
     surface.sort(camera)
   }, -2)
   useEffect(() => () => {

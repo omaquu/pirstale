@@ -167,12 +167,23 @@ function makeCloud(data: GaussianModel, sea: boolean) {
     },
   })
   const counts = new Uint32Array(4096), keys = new Uint16Array(count), projected = new Float32Array(jointCount * 4)
+  const lastProjection = new Float32Array(jointCount * 4).fill(Infinity)
   function sort(view: Matrix4) {
     const m = view.elements, x = -m[2], y = -m[6], z = -m[10]
     for (let i = 0; i < projected.length; i++) {
       const j = i * 4
       projected[i] = x * pose[j] + y * pose[j + 1] + z * pose[j + 2]
     }
+    // A common translation along the view axis cannot change the drawing order.
+    // Quantize only the decision to sort; the splats themselves retain their full precision.
+    const translation = projected[3]
+    let changed = false
+    for (let i = 0; i < projected.length; i++) {
+      if (i % 4 === 3) projected[i] -= translation
+      if (Math.abs(projected[i] - lastProjection[i]) > .00045) changed = true
+    }
+    if (!changed) return
+    lastProjection.set(projected)
     counts.fill(0)
     for (let i = 0; i < count; i++) {
       const p = i * 10, joint = Math.floor(skin[i]), j = joint * 4, w = skin[i] - joint

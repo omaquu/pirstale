@@ -19,16 +19,18 @@ import { rouletteChipCents, rouletteColor } from './roulette.mjs'
 import './player.css'
 import './rooms.css'
 
-type Tab = 'battle' | 'inventory' | 'market' | 'shop' | 'slots'
+type Tab = 'battle' | 'duels' | 'inventory' | 'market' | 'shop' | 'slots'
 type EconomyResult = Action & Partial<SlotResult> & { cardName?: string }
 type PlayerState = PracticeTable & { marketListings?: Listing[]; economyResult?: EconomyResult; shopStock?: ShopStock; merchantCards?: MerchantCard[] }
 
 const tabs: Record<Tab, [string, string]> = {
+  duels: ['Kaksintaistelut', '⚔'],
   battle: ['Taistelu', '⚔'], inventory: ['Varasto', '▤'], shop: ['Kauppa', '✦'],
   market: ['Huutokauppa', '⚖'], slots: ['Casino', '❖'],
 }
 const basePath = import.meta.env.BASE_URL
 const HeroPreview = lazy(() => import('../viewer/HeroPreview3D'))
+const DuelRoom = lazy(() => import('./DuelRoom'))
 const Workshop = lazy(() => import('../viewer/Workshop'))
 
 function activeTab(): Tab {
@@ -240,6 +242,9 @@ export default function PlayerHub() {
         </div>
       </div>
       {tab !== 'battle' && <div className="lobby-room" key={tab}>
+        {tab === 'duels' && <Suspense fallback={<p role="status">Avataan kaksintaistelupöytää.</p>}>
+          <DuelRoom profile={save.profile} name={save.draft.player} heroes={state?.heroes} />
+        </Suspense>}
         {(tab === 'inventory' || tab === 'market' || tab === 'slots') && <div className={tab === 'slots' ? 'hall-panorama casino-panorama' : 'hall-panorama'}
           style={stageFailed && tab !== 'slots' ? { backgroundImage: `url('${basePath}cards/market/hall-${tab}.webp')` } : undefined}>
           <RoomStage room={tab} shot={tab === 'market' ? auctionShot : tab === 'inventory' ? vaultShot : station ?? 'hall'} number={rouletteNumber} casino={tab === 'slots' ? casino : undefined}

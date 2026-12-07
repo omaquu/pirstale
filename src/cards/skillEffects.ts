@@ -18,6 +18,7 @@ export type PatchFxSpec = {
   to?: [number, number, number]
   travelDuration?: number
   beam?: boolean
+  sourceSlot?: string
   groundPlane?: boolean
   loop?: boolean
 }

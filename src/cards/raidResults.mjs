@@ -1,0 +1,37 @@
+import { fallTiming } from '../overlay/ikiTurso/cinematic.js'
+
+// Both epoch timestamps (raid state) and performance timestamps (scene playback)
+// work here as long as all arguments use the same clock.
+export function lootFlightStart(rewardStart, deathAt, authoredArena) {
+  return authoredArena && Number.isFinite(deathAt)
+    ? Math.max(rewardStart, deathAt + fallTiming.treasure * 1000)
+    : rewardStart
+}
+
+export function podiumStartsAt(round) {
+  if (!round || round.phase !== 'REWARD' || !round.combatReport?.length) return Infinity
+  const revealHold = 2200
+  if (round.winner !== 'party') return round.startedAt + revealHold
+  const deathAt = round.defeatedAt ?? round.startedAt
+  const authoredArena = round.bossId === 'kalma' || round.bossId === 'iki-turso'
+  const start = lootFlightStart(round.startedAt, deathAt, authoredArena)
+  const lastLanding = Math.max(0, ...(round.chestDrops ?? []).map(drop => drop.landAtMs))
+  const chestSettled = authoredArena ? deathAt + fallTiming.duration * 1000 : start
+  return Math.max(start + lastLanding, chestSettled) + revealHold
+}
+
+export function creditedDamage(entry) {
+  return entry.directDamage + entry.buffDamageGiven
+}
+
+export function contribution(entry) {
+  return creditedDamage(entry) + entry.healingDone + entry.shieldBlocked
+}
+
+/** Damage is already apportioned between the striker and their buff providers. */
+export function rankRaidCards(entries, slots) {
+  const seats = new Map(slots.map((slot, index) => [slot.id, index]))
+  return [...entries].sort((a, b) => creditedDamage(b) - creditedDamage(a)
+    || (seats.get(a.slotId) ?? Infinity) - (seats.get(b.slotId) ?? Infinity)
+    || a.slotId.localeCompare(b.slotId))
+}

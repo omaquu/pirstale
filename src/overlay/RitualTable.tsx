@@ -7,6 +7,7 @@ import {
   type PointLight,
 } from 'three'
 import type { BossKind } from '../cards/card'
+import type { IkiTrial } from './ikiTurso/rig'
 import { SeaSplatSurface } from './ikiTurso/SeaSplatSurface'
 import { ArenaArtLayer } from './ArenaArtLayer'
 import { CARD_SLOT_SCALE, TABLE_SLOT_COUNT, tableSlotTransform } from './formation'
@@ -460,12 +461,15 @@ function drawBilliardFeltTexture(bossId: BossKind) {
 export function RitualTable({
   bossId = 'warden',
   reducedMotion,
-  sea = false,
+  sea = false, rain = false, ikiTrial, defeatedAt,
 }: {
   bossId?: BossKind
   slotCount?: number
   reducedMotion: boolean
   sea?: boolean
+  rain?: boolean
+  ikiTrial?: IkiTrial
+  defeatedAt?: number
 }) {
   const theme = themes[bossId === 'iki-turso' ? 'angler' : bossId === 'kalma' ? 'warden' : bossId]
   const inlay = useMemo(() => tableInlay(bossId), [bossId])
@@ -517,7 +521,7 @@ export function RitualTable({
         <cylinderGeometry args={[4.30, 4.19, .628, 96]} />
         <meshBasicMaterial color="#162435" />
       </mesh>
-      <SeaSplatSurface radii={[4.33 * tableWidth, 4.33 * tableLength]} reducedMotion={reducedMotion} />
+      <SeaSplatSurface radii={[4.33 * tableWidth, 4.33 * tableLength]} reducedMotion={reducedMotion} trial={ikiTrial} defeatedAt={defeatedAt} rain={rain} />
     </group>
   ) : (
     <group>

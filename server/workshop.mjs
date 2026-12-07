@@ -1,11 +1,12 @@
+import { createDuelLedger } from './duel-ledger.mjs'
 import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { createEconomyLedger } from './economy-ledger.mjs'
-import { bossHourMs, createWorkshopEngine, makeInitialTableState } from './workshop-core.mjs'
+import { bossHourMs, createWorkshopEngine, makeInitialTableState, normalizeProfile } from './workshop-core.mjs'
 
 const progressPath = process.env.RAID_WORKSHOP_SAVE ?? fileURLToPath(new URL('../workshop-progress.local', import.meta.url))
 const playWindowMs = Math.max(200, Number(process.env.RAID_PLAY_MS ?? 600000))
-const rewardWindowMs = Math.max(200, Number(process.env.RAID_REWARD_MS ?? 18000))
+const rewardWindowMs = process.env.RAID_REWARD_MS ? Math.max(200, Number(process.env.RAID_REWARD_MS)) : undefined
 
 function readProgress() {
   try {
@@ -21,7 +22,8 @@ export function createWorkshopHandler() {
   const ledger = readProgress()
   const attendance = new Map()
   const listeners = new Set()
-  let tableState = makeInitialTableState()
+  const savedTable = ledger.get('raid:table')
+  let tableState = savedTable?.version === 6 && savedTable.round ? savedTable : makeInitialTableState()
   let phaseTimer = null
 
   function scheduleNextPhase(state) {
@@ -52,10 +54,12 @@ export function createWorkshopHandler() {
   }
 
   const storage = {
+    duels: createDuelLedger(() => ledger,writeLedger,normalizeProfile),
     async getTable() {
       return tableState
     },
     async setTable(next) {
+      writeLedger(new Map(ledger).set('raid:table', next))
       tableState = next
       scheduleNextPhase(next)
     },
@@ -75,7 +79,7 @@ export function createWorkshopHandler() {
       attendance.set(key, ts)
     },
     async listProfiles() {
-      return [...ledger.entries()].filter(([id]) => !id.startsWith('economy:')).map(([id, value]) => ({ id, ...value }))
+      return [...ledger.entries()].filter(([id]) => id !== 'raid:table' && !id.startsWith('economy:') && !id.startsWith('duel:')).map(([id, value]) => ({ id, ...value }))
     },
   }
 
@@ -94,7 +98,7 @@ export function createWorkshopHandler() {
     if (req.url?.split('?')[0] !== '/api/workshop/table') return next()
     const query = new URLSearchParams(req.url.split('?')[1])
 
-    if (req.method === 'GET' && !query.has('profile') && !query.has('snapshot') && !query.has('admin') && !query.has('market')) {
+    if (req.method === 'GET' && !query.has('profile') && !query.has('snapshot') && !query.has('admin') && !query.has('market') && !query.has('duels')) {
       const pub = await engine.getPublicState()
       res.writeHead(200, {
         'Content-Type': 'text/event-stream',

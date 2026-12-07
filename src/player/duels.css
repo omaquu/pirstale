@@ -1,0 +1,66 @@
+.duel-room {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: clamp(14px, 2.8vw, 32px);
+  color: #eee3ed;
+  background: linear-gradient(125deg,#2c202c,#191622 70%);
+  font-variant-numeric: tabular-nums;
+}
+.duel-heading,.duel-controls,.duel-compose-actions,.duel-playback {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.duel-heading { justify-content: space-between; padding-bottom: 12px; }
+.duel-heading h2 { margin: 0; font: 600 clamp(23px,3vw,34px)/1.15 Georgia,serif; color: #f3d9ac; }
+.duel-heading > span,.duel-heading h2 span,.duel-inbox small,.duel-playback output { color: #cbb9c6; }
+.duel-lobby { display: grid; grid-template-columns: minmax(0,1.35fr) minmax(0,1fr); gap: 18px; }
+.duel-lobby > section,.duel-replay { min-width: 0; border-top: 1px solid #6b515d; padding: 14px 0; }
+.duel-lobby h3 { margin: 0 0 8px; color: #f4d8ac; font-size: 1.15rem; }
+.duel-room p { line-height: 1.4; }
+.duel-room [role='alert'] { color: #ffd3b3; }
+.duel-compose-actions { align-items: end; margin-top: 12px; }
+.duel-compose-actions label { display: grid; gap: 4px; }
+.duel-compose-actions select,.duel-compose-actions input { max-width: 100%; padding: 8px; background: #231b28; color: #fff1e0; border: 1px solid #82634f; border-radius: 4px; }
+.duel-roster { display: flex; flex-wrap: wrap; gap: 8px; max-height: 350px; overflow-y: auto; padding: 4px; }
+.duel-roster > div { width: clamp(85px,8.5vw,117px); position: relative; }
+.duel-roster .item-card-wrap,.duel-fighters .item-card-wrap { width: 100%; }
+.duel-roster .mini-hero-full-btn,.duel-fighters .mini-hero-full-btn { max-width: none; }
+.duel-seat { position: absolute; bottom: 1px; left: 50%; transform: translateX(-50%); pointer-events: none; color: #261b14; background: #f5d399; font-size: .75rem; font-weight: 700; padding: 2px 6px; white-space: nowrap; border-radius: 3px; }
+.duel-inbox,.duel-events { margin: 0; padding: 0; list-style: none; }
+.duel-inbox li { margin: 0; padding: 9px 0; border-bottom: 1px solid #473544; }
+.duel-inbox small { display: block; margin: 4px 0; }
+.duel-leaders { width: 100%; border-collapse: collapse; }
+.duel-leaders td,.duel-leaders th { padding: 6px; border-bottom: 1px solid #483947; text-align: left; }
+.duel-leaders tr > :last-child { text-align: right; }
+.duel-leaders [data-own='true'] { color: #f3d39b; }
+.duel-replay { margin: 5px 0 18px; }
+.duel-table { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; padding: 16px; border-radius: 9px; border: 1px solid #78604e; background: radial-gradient(ellipse at 30% 65%,#253c3c,#192628 47%,#201d29); }
+.duel-team { min-width: 0; }
+.duel-team + .duel-team { border-left: 1px solid #77644d; padding-left: 14px; }
+.duel-team h3 { margin-top: 0; color: #e8c99c; }
+.duel-fighters { display: flex; justify-content: center; gap: 7px; }
+.duel-fighters > div { min-width: 0; width: min(30%,132px); text-align: center; transition: transform .18s ease,filter .18s ease; }
+.duel-fighters [data-active='true'] { transform: translateY(-4px); filter: brightness(1.13); }
+.duel-fighters [data-hit='hit'] { filter: sepia(.45) saturate(1.5); }
+.duel-fighters [data-fallen='true'] { filter: grayscale(1); opacity: .58; }
+.duel-fighters progress { display: block; width: 100%; height: 7px; margin: 4px 0 2px; accent-color: #9dc090; }
+.duel-fighters small { color: #dce5d2; }
+.duel-playback { margin: 12px 0; }
+.duel-playback input { flex: 1; min-width: 100px; accent-color: #dabc86; }
+.duel-room .duel-verdict { min-height: 1.5em; color: #f8d59a; font-weight: 650; }
+.duel-events { max-height: 16em; overflow-y: auto; font-size: .92em; }
+.duel-events li { margin: 5px 0; }
+.duel-events time { color: #cfb88f; }
+@media (max-width: 680px) {
+  .duel-lobby { grid-template-columns: minmax(0,1fr); gap: 2px; }
+  .duel-table { padding: 8px; grid-template-columns: 1fr; }
+  .duel-team + .duel-team { border: 0; border-top: 1px solid #77644d; padding: 8px 0 0; }
+  .duel-team h3 { margin: 0 0 6px; }
+  .duel-fighters > div { width: min(30%,78px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .duel-fighters > div { transition: none; }
+  .duel-fighters [data-active='true'] { transform: none; }
+}

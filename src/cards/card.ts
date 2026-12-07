@@ -159,6 +159,7 @@ export type BattleEvent = {
 }
 
 export type RaidRound = {
+  weather?: 'clear' | 'rain'
   scheduled?: boolean
   defeatedAt?: number
   id: string
@@ -298,6 +299,8 @@ export type PracticeTable = {
   characterPacks?:number
   heroPackInventory?: Record<string, number>
   ownSlotId?: string | null
+  ownQueuePosition?: number | null
+  queueLength?: number
   heroes?:{hero:typeof starterHero;draft:Draft;condition:typeof freshCondition}[]
   active?:string | null
   ownDraft?:Draft

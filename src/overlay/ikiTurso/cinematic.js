@@ -1,3 +1,5 @@
+import { ikiTursoCombat } from '../../cards/ikiTursoCombat.mjs';
+
 export const timing = {
   emergence:1.55,
   climbStart:1.72,
@@ -12,13 +14,15 @@ export const fallTiming={crack:1.03,fracture:1.87,fall:2.12,lost:5.18,treasure:5
 export const biteTiming={coil:.66,contact:1.22,release:1.46,duration:3.3};
 export const biteTarget={x:-.78,height:-.14,z:3.26};
 export const sweepTiming={
-  lean:.14,windup:2.10,start:2.62,end:3.54,return:3.76,settle:5.85,duration:6.15
+  lean:0,start:2.95,end:4.65,return:4.30,settle:7.45,duration:ikiTursoCombat.sweep.duration/1000
 };
 export const seaFormation=Array.from({length:5},(_,i)=>{
   const angle=(i-2)*.34;
   return {angle,x:4.75*Math.sin(angle),z:1.48+4.05*Math.cos(angle)};
 });
 
+// Shared by the airborne lantern beam and its reflection on the Gaussian sea.
+export const beaconBearing=time=>.7+time*Math.PI*2/12;
 const mix=(a,b,t)=>a+(b-a)*t;
 export function ease(value) {
   const t=Math.max(0,Math.min(1,value));
@@ -29,7 +33,8 @@ export function cue(time,start,end) {
 }
 export function sweepAngle(time) {
   const {start,end}=sweepTiming;
-  return Math.PI*(cue(time,start,end)-.5);
+  const t=Math.max(0,Math.min(1,(time-start)/(end-start)));
+  return Math.PI*(t*t*t*(10+t*(-15+6*t))-.5);
 }
 
 const introShots=[
@@ -95,14 +100,7 @@ export const clips={
     impacts:[{time:1.31,x:-2.02,z:1.59,strength:1}]},
   attack:{label:'Vesihyökkäys',duration:3.85,shots:attackShots,
     jet:{start:1.08,duration:.64,speed:11.4,gravity:3.32,life:1.03},impacts:[]},
-  dive:{label:'Sukellus ja paluu',duration:7.8,shots:diveShots,jet:null,
-    impacts:[
-      {time:3.03,x:-5.86,z:1.82,strength:1.2},
-      {time:4.77,x:-10.99,z:-3.43,strength:.47},
-      {time:6.02,x:-8.93,z:-1.90,strength:1.18},
-      {time:7.31,x:-8.04,z:2.27,strength:1.35},
-      {time:8.99,x:-1.89,z:1.62,strength:.90}
-    ]},
+  dive:{label:'Sukellus ja paluu',duration:ikiTursoCombat.dive.duration/1000,shots:diveShots,jet:null,impacts:[]},
   death:{label:'Kuolema ja aarre',duration:fallTiming.duration,shots:deathShots,jet:null,
     impacts:[{time:3.02,x:.39,z:.64,strength:1.28},
       {time:4.05,x:-3.24,z:5.44,strength:1.58}]},
@@ -113,8 +111,9 @@ export const clips={
       {time:sweepTiming.end-.30,x:1.32,z:5.42,strength:.43}]}
 };
 
-const diveKeys=[[0,1],[.22,1.035],[1.22,1.45],[2.28,1.83],[2.66,2.03],[2.92,2.12],
-  [4.06,2.72],[4.56,2.98],[5.28,3.38],[7.8,4.38]];
+const diveKeys=[[0,1],[.50,1.035],[1.60,1.16],[2.65,1.34],[3.55,1.53],
+  [4.67,1.89],[5.55,2.025],[6.58,2.12],[8.02,2.72],[8.77,2.87],
+  [9.78,3.18],[10.78,3.38],[12.15,3.90],[13.85,4.38]];
 const rates=diveKeys.slice(1).map(([time,p],i)=>(p-diveKeys[i][1])/(time-diveKeys[i][0]));
 const speeds=diveKeys.map((_,i)=>i===0||i===diveKeys.length-1 ? 0 : 2/(1/rates[i-1]+1/rates[i]));
 

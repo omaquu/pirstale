@@ -1,3 +1,6 @@
+import { handleDuels } from './duels.mjs'
+import { addRainLoot, bossDamage, rainBonus, rollRaidWeather } from '../src/cards/raidWeather.mjs'
+import { raidBosses as bosses, defaultRaidBoss, raidBossId, isRaidBoss } from '../src/cards/raidBosses.mjs'
 import { ikiTursoCombat } from '../src/cards/ikiTursoCombat.mjs'
 import { dayMs, equipmentPack, weaponPack, classicPack, betaPack, boosterPacks, findShopPack, merchantShelf, merchantValue, merchantSeller, listingPrice, listingTerms, marketDiscounts, marketTaxPercent, shopStock } from '../src/player/trading.mjs'
 import { activeHeroPacks, findHeroPack, grantHeroPacks } from '../src/cards/heroPacks.mjs'
@@ -35,85 +38,7 @@ const roundGold = (v) => Math.round(Number(v || 0) * 100) / 100
 
 export const MAX_RAID_SLOTS = 12
 
-export const bosses = {
-  warden: {
-    id: 'warden',
-    name: 'Luuvartija',
-    element: 'ice',
-    baseline5Hp: 520,
-    resistances: ['ice'],
-    weaknesses: ['fire', 'gold'],
-    equipDropMult: 1.0,
-    heroDropMult: 1.0,
-    rarityBonus: 0,
-    difficulty: 1.0,
-  },
-  spider: {
-    id: 'spider',
-    name: 'Varjolukki',
-    element: 'shadow',
-    baseline5Hp: 560,
-    resistances: ['shadow'],
-    weaknesses: ['fire', 'gold'],
-    equipDropMult: 1.15,
-    heroDropMult: 1.12,
-    rarityBonus: 8,
-    difficulty: 1.08,
-  },
-  ember: {
-    id: 'ember',
-    name: 'Tuhkakuningas',
-    element: 'fire',
-    baseline5Hp: 620,
-    resistances: ['fire'],
-    weaknesses: ['water', 'ice'],
-    equipDropMult: 1.28,
-    heroDropMult: 1.25,
-    rarityBonus: 14,
-    difficulty: 1.16,
-  },
-  angler: {
-    id: 'angler',
-    name: 'Syvyysahven',
-    element: 'water',
-    baseline5Hp: 660,
-    resistances: ['water'],
-    weaknesses: ['lightning'],
-    equipDropMult: 1.38,
-    heroDropMult: 1.35,
-    rarityBonus: 20,
-    difficulty: 1.22,
-  },
-  wasp: {
-    id: 'wasp',
-    name: 'Ampiaiskuningatar',
-    element: 'lightning',
-    baseline5Hp: 710,
-    resistances: ['lightning', 'shadow'],
-    weaknesses: ['fire', 'ice'],
-    equipDropMult: 1.52,
-    heroDropMult: 1.48,
-    rarityBonus: 28,
-    difficulty: 1.30,
-  },
-  kalma: {
-    id: 'kalma', name: 'Kalma', element: 'shadow', baseline5Hp: 660,
-    resistances: ['shadow'], weaknesses: ['gold', 'fire'],
-    equipDropMult: 1.40, heroDropMult: 1.40, rarityBonus: 22, difficulty: 1.18,
-  },
-  'iki-turso': {
-    id: 'iki-turso',
-    name: 'Iki-Turso',
-    element: 'water',
-    baseline5Hp: 700,
-    resistances: ['water', 'ice'],
-    weaknesses: ['lightning'],
-    equipDropMult: 1.45,
-    heroDropMult: 1.43,
-    rarityBonus: 24,
-    difficulty: 1.26,
-  },
-}
+export { raidBosses as bosses } from '../src/cards/raidBosses.mjs'
 
 /**
  * Dynamic boss HP scaling calibrated on a 5-player baseline:
@@ -122,7 +47,7 @@ export const bosses = {
  * - At 1..4 players: scales down proportionally with a sensible solo floor.
  */
 export function bossHpFor(bossId, slotCount) {
-  const boss = bosses[bossId] ?? bosses.warden
+  const boss = bosses[bossId] ?? bosses[defaultRaidBoss]
   const count = Math.max(1, Math.min(MAX_RAID_SLOTS, slotCount))
   return Math.max(115, Math.round(boss.baseline5Hp * (count / 5)))
 }
@@ -277,8 +202,8 @@ function drawBooster(packId, profile, rarityFind) {
   return { loot, heroes }
 }
 
-export function makeIdleRound(bossId = 'warden') {
-  const boss = bosses[bossId] ?? bosses.warden
+export function makeIdleRound(bossId = defaultRaidBoss) {
+  const boss = bosses[bossId] ?? bosses[defaultRaidBoss]
   return {
     id: nextId(),
     phase: 'IDLE',
@@ -307,14 +232,14 @@ function randomBoss() {
 
 const recruitmentMs = 10 * 60 * 1000
 function recruitmentRound(boss, starts, duration) {
-  return { ...makeIdleRound(boss.id), phase: 'PLAY_CARD', scheduled: true, startedAt: starts, phaseEndsAt: starts + duration }
+  return { ...makeIdleRound(boss.id), phase: 'PLAY_CARD', weather: rollRaidWeather(), scheduled: true, startedAt: starts, phaseEndsAt: starts + duration }
 }
 
 export function makeInitialTableState(now = Date.now()) {
   const bossHour = Math.floor(now / bossHourMs)
   const boundary = bossHour * bossHourMs
   const recruiting = now < boundary + recruitmentMs
-  const boss = recruiting ? randomBoss() : bosses.warden
+  const boss = recruiting ? randomBoss() : bosses[defaultRaidBoss]
   return {
     version: 6,
     run: nextId(),
@@ -328,17 +253,19 @@ export function makeInitialTableState(now = Date.now()) {
     opening: null,
     pendingOutcomes: {},
     repairShopProfiles: [],
+    waitlist: [],
   }
 }
 
 export function publicTableState(state, now = Date.now()) {
-  const { pendingOutcomes: _pending, repairShopProfiles: _shop, ...pub } = state
+  const { pendingOutcomes: _pending, repairShopProfiles: _shop, waitlist = [], ...pub } = state
   const { round } = pub
   const hour = Math.floor(now / bossHourMs)
   const pending = (state.bossHour ?? Math.floor((round.startedAt || now) / bossHourMs)) < hour
   const nextHour = pending ? hour : hour + 1
   return {
     ...pub,
+    queueLength: waitlist.length,
     nextBoss: { arrivesAt: nextHour * bossHourMs, pending },
     round: {
       ...round,
@@ -428,7 +355,7 @@ function withCard(profile, draft, condition) {
  * Each dropped pack is assigned randomly among participating players (weighted by 1 + lootLuck/100).
  */
 export function rollChestDrops(round, simEntries) {
-  const boss = bosses[round.bossId] ?? bosses.warden
+  const boss = bosses[round.bossId] ?? bosses[defaultRaidBoss]
   if (!round.slots.length) return []
 
   const avgLootLuck =
@@ -490,11 +417,11 @@ export function rollChestDrops(round, simEntries) {
     }
   }
 
-  return drops
+  return round.weather === 'rain' ? addRainLoot(drops) : drops
 }
 
 export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6) + 1) {
-  const boss = bosses[round.bossId] ?? bosses.warden
+  const boss = bosses[round.bossId] ?? bosses[defaultRaidBoss]
   const timeline = []
   const sim = round.slots.map((slot) => {
     const stats = cardStats(slot.draft)
@@ -579,6 +506,7 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
     let dmg = Math.max(2, Math.round(rawDmg * boss.difficulty - effShield * 0.72))
     const guarded = target.stats.role === 'Tankki'
     if (guarded) dmg = Math.max(2, Math.round(dmg * 0.55))
+    dmg = bossDamage(dmg, round.weather)
     // Blue Absorb Shield blocks damage BEFORE HP is lost!
     let blocked = 0
     if (target.shieldHp > 0) {
@@ -635,7 +563,7 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
     if (!skullTarget || bossHp <= 0) return
     if (skullTarget.hp <= 0) skullTarget = sim.find(hero => hero.hp > 0)
     if (!skullTarget) return
-    const damage = Math.min(skullTarget.hp, 5)
+    const damage = Math.min(skullTarget.hp, bossDamage(5, round.weather))
     skullTarget.hp -= damage
     addUlt(skullTarget, ultGainDamaged)
     timeline.push({id: nextId(), atMs, kind: 'kalma_skull_hit', targetId: skullTarget.slot.id,
@@ -1128,7 +1056,7 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
       // Burn DoT tick
       if (actor.burningTurns > 0) {
         actor.burningTurns = Math.max(0, actor.burningTurns - 1)
-        const burnDmg = actor.stats.role === 'Tankki' ? 5 : 7
+        const burnDmg = bossDamage(actor.stats.role === 'Tankki' ? 5 : 7, round.weather)
         const blocked = Math.min(actor.shieldHp, burnDmg)
         actor.shieldHp -= blocked
         const hpLoss = burnDmg - blocked
@@ -1158,7 +1086,7 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
       // Poison DoT tick (from Ampiaiskuningatar!)
       if (actor.poisonTurns > 0) {
         actor.poisonTurns = Math.max(0, actor.poisonTurns - 1)
-        const poisonDmg = actor.stats.role === 'Tankki' ? 4 : 6
+        const poisonDmg = bossDamage(actor.stats.role === 'Tankki' ? 4 : 6, round.weather)
         const blocked = Math.min(actor.shieldHp, poisonDmg)
         actor.shieldHp -= blocked
         const hpLoss = poisonDmg - blocked
@@ -1493,11 +1421,17 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
   const totalBonusPool = appliedBonuses.reduce((sum, v) => sum + v, 0)
   const baseShare = winner === 'party' ? Math.max(0, 1 - totalBonusPool) / Math.max(1, rankedSim.length) : 0
 
+  const goldPotCents = round.weather === 'rain' ? Math.round(100 * (1 + rainBonus)) : 100
+  let cumulativeShare = 0
+  let awardedCents = 0
   for (let i = 0; i < rankedSim.length; i++) {
     const s = rankedSim[i]
     const bonus = appliedBonuses[i]
     s.report.survived = s.hp > 0
-    s.report.goldWon = winner === 'party' ? roundGold(baseShare + bonus) : 0
+    cumulativeShare += baseShare + bonus
+    const throughThisPlayer = Math.round(goldPotCents * cumulativeShare)
+    s.report.goldWon = (throughThisPlayer - awardedCents) / 100
+    awardedCents = throughThisPlayer
     s.report.goldBonusPct = winner === 'party' && bonus > 0 ? Math.round(bonus * 100) : 0
   }
 
@@ -1527,13 +1461,22 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
 export function createWorkshopEngine({
   storage,
   playWindowMs = 600000,
-  rewardWindowMs = 18000,
+  rewardWindowMs = 34000,
   onBroadcast = null,
 }) {
   async function loadTable(now) {
     const saved = await storage.getTable()
     if (saved && saved.version === 6 && saved.round) {
-      return { pendingOutcomes: {}, repairShopProfiles: [], ...saved }
+      // Preserve recruited cards. Already-resolved legacy battles must settle their recorded payouts.
+      if ((saved.round.phase === 'IDLE' || saved.round.phase === 'PLAY_CARD') && !isRaidBoss(saved.round.bossId)) {
+        const previous = saved.round
+        const base = makeIdleRound(defaultRaidBoss)
+        const hp = previous.phase === 'PLAY_CARD' ? bossHpFor(base.bossId, previous.slots.length) : base.bossHp
+        const round = { ...previous, bossId: base.bossId, bossName: base.bossName, bossResistances: base.bossResistances,
+          bossWeaknesses: base.bossWeaknesses, bossMaxHp: hp, bossHp: previous.winner === 'party' ? 0 : hp }
+        return saveTable({ pendingOutcomes: {}, repairShopProfiles: [], waitlist: [], ...saved, bossId: base.bossId, round })
+      }
+      return { pendingOutcomes: {}, repairShopProfiles: [], waitlist: [], ...saved }
     }
     const fresh = makeInitialTableState(now)
     await storage.setTable(fresh)
@@ -1549,6 +1492,25 @@ export function createWorkshopEngine({
 
   async function getProfile(key) {
     return normalizeProfile(await storage.getProfile(key))
+  }
+
+  // A queued card is reserved by hero ID and generation. An offline player can
+  // be seated; ownership, repairs and durability are checked when the boss arrives.
+  async function seatWaitingPlayers(round, waitlist) {
+    const slots = []
+    let index = 0
+    while (index < waitlist.length && slots.length < MAX_RAID_SLOTS) {
+      const queued = waitlist[index++]
+      const profile = await getProfile(queued.profile)
+      const row = profile.heroes.find(r => r.hero.id === queued.draft.hero.id)
+      if (!row || row.condition.generation !== queued.condition.generation ||
+          (row.condition.repairingRounds ?? 0) > 0 ||
+          (row.condition.spent ?? 0) >= maxUsesForTier(row.hero.tier)) continue
+      const view = conditionOf(queued.draft, row.condition)
+      slots.push({ ...queued, condition: row.condition, maxHp: view.maximum, startHp: view.hp, startUlt: view.ult })
+    }
+    const hp = slots.length ? bossHpFor(round.bossId, slots.length) : round.bossMaxHp
+    return { round: { ...round, slots, bossMaxHp: hp, bossHp: hp }, waitlist: waitlist.slice(index) }
   }
 
   async function beginBattle(state, now) {
@@ -1681,7 +1643,7 @@ export function createWorkshopEngine({
       const won = state.round.winner === 'party'
       const idle = makeIdleRound(state.bossId)
       state = await saveTable({
-        ...state, pendingOutcomes: {},
+        ...state, bossId: idle.bossId, pendingOutcomes: {},
         round: won ? { ...idle, winner: 'party', bossHp: 0, defeatedAt: state.round.defeatedAt ?? state.round.startedAt } : idle,
       }, true)
     }
@@ -1690,23 +1652,30 @@ export function createWorkshopEngine({
       const boss = randomBoss()
       const boundary = hour * bossHourMs
       const deferred = state.round.id !== previousId && previousPhase === 'REWARD' && now - boundary < playWindowMs
-      const starts = deferred ? now : boundary
+      const starts = deferred || (state.waitlist.length && now >= boundary + playWindowMs) ? now : boundary
       const round = now < starts + playWindowMs ? recruitmentRound(boss, starts, playWindowMs) : makeIdleRound(boss.id)
-      state = await saveTable({ ...state, bossHour: hour, bossId: boss.id, round })
+      const placed = round.phase === 'PLAY_CARD' && state.waitlist.length
+        ? await seatWaitingPlayers(round, state.waitlist) : { round, waitlist: state.waitlist }
+      state = await saveTable({ ...state, bossHour: hour, bossId: boss.id, ...placed })
     }
     return state
   }
 
   async function handleRequest({ method, query, input }) {
     const now = Date.now()
+    if (query.has('duels')) return handleDuels({method,query,input}, storage, getProfile, now)
     let state = await reconcile(now)
+    const requestingProfile = input?.profile ?? query.get('profile')
     const respond = (privateState = {}) => ({
       status: 200,
       body: {
         ...publicTableState(state, now),
         ...privateState,
         ...(Object.hasOwn(privateState, 'ownDraft')
-          ? { ownSlotId: state.round.slots.find((s) => s.profile === (input?.profile ?? query.get('profile')))?.id ?? null }
+          ? {
+              ownSlotId: state.round.slots.find(s => s.profile === requestingProfile)?.id ?? null,
+              ownQueuePosition: state.waitlist.findIndex(s => s.profile === requestingProfile) + 1 || null,
+            }
           : {}),
       },
     })
@@ -1729,7 +1698,8 @@ export function createWorkshopEngine({
       if (method === 'POST') {
         const action = input?.action
         if (action === 'reset_round') {
-          state = await saveTable({ ...state, pendingOutcomes: {}, round: makeIdleRound(input?.bossId && bosses[input.bossId] ? input.bossId : state.bossId) }, true)
+          const round = makeIdleRound(raidBossId(input?.bossId ?? state.bossId))
+          state = await saveTable({ ...state, bossId: round.bossId, pendingOutcomes: {}, round }, true)
           return respond()
         }
         if (action === 'grant_pack' && isKey(input?.targetProfile)) {
@@ -1743,7 +1713,7 @@ export function createWorkshopEngine({
           return { status: 200, body: { ok: true, profile: next } }
         }
         if (action === 'trigger_chest') {
-          const boss = bosses[input?.bossId && bosses[input.bossId] ? input.bossId : state.bossId] ?? bosses.warden
+          const boss = bosses[raidBossId(input?.bossId ?? state.bossId)] ?? bosses[defaultRaidBoss]
           const count = Math.max(1, Math.min(MAX_RAID_SLOTS, Number(input?.count ?? 5)))
           const slots = botTemplates.slice(0, count).map((bot, i) => {
             const cond = { ...freshCondition, ult: 40 }
@@ -1984,10 +1954,10 @@ export function createWorkshopEngine({
       return respond({ ...privateData(next), economyResult: result })
     }
 
-    // Switch boss (warden | spider | ember | angler | wasp)
+    // Only the released raid bosses can be selected.
     if (method === 'POST' && query.has('boss')) {
-      const nextBoss = bosses[input?.bossId] ? input.bossId : 'warden'
-      const boss = bosses[nextBoss]
+      if (!isRaidBoss(input?.bossId)) return { status: 400, body: { error: 'Tuntematon raidibossi.' } }
+      const boss = bosses[input.bossId]
       const nextMaxHp = bossHpFor(boss.id, Math.max(1, state.round.slots.length))
       state = await saveTable(
         {
@@ -2084,8 +2054,8 @@ export function createWorkshopEngine({
 
     // Trigger 5-card or 10-card automated demo raid
     if (method === 'POST' && query.has('demoRaid')) {
-      const nextBossId = input?.bossId && bosses[input.bossId] ? input.bossId : state.bossId
-      const boss = bosses[nextBossId] ?? bosses.warden
+      const nextBossId = raidBossId(input?.bossId ?? state.bossId)
+      const boss = bosses[nextBossId] ?? bosses[defaultRaidBoss]
       const desiredCount = Math.max(1, Math.min(MAX_RAID_SLOTS, Number(input?.count ?? 5)))
       const slots = []
       if (isKey(key)) {
@@ -2131,6 +2101,7 @@ export function createWorkshopEngine({
         round: {
           id: nextId(),
           phase: 'PLAY_CARD',
+          weather: rollRaidWeather(),
           bossId: boss.id,
           bossName: boss.name,
           bossResistances: boss.resistances,
@@ -2159,12 +2130,17 @@ export function createWorkshopEngine({
       return respond(isKey(key) ? privateData(await getProfile(key)) : {})
     }
 
-    // Join shared PLAY_CARD round (up to 10 cards!)
+    // Seat up to twelve players; overflow reservations keep their FIFO position.
     if (method === 'POST' && query.has('join')) {
       if (!isKey(key)) return { status: 400 }
+      if (input.cancelQueue === true) {
+        const waitlist = state.waitlist.filter(s => s.profile !== key)
+        if (waitlist.length !== state.waitlist.length) state = await saveTable({ ...state, waitlist })
+        return respond(privateData(await getProfile(key)))
+      }
+      if (state.round.phase !== 'PLAY_CARD' && !input.nextBoss) return { status: 409 }
       let draft = readDraft(input)
       if (!draft) return { status: 400 }
-      if (state.round.phase !== 'PLAY_CARD') return { status: 409 }
       const profile = await getProfile(key)
       const row = selected(profile)
       if (!row || (draft.hero?.id ?? 'starter') !== profile.active) return { status: 409 }
@@ -2200,7 +2176,14 @@ export function createWorkshopEngine({
           : round.slots.length < MAX_RAID_SLOTS
             ? [...round.slots, entry]
             : null
-      if (!nextSlots) return { status: 409 }
+      if (!nextSlots || round.phase !== 'PLAY_CARD') {
+        const waitingIndex = state.waitlist.findIndex(s => s.profile === key)
+        const waitlist = waitingIndex >= 0
+          ? state.waitlist.map((s, i) => i === waitingIndex ? { ...entry, id: s.id } : s)
+          : [...state.waitlist, entry]
+        state = await saveTable({ ...state, waitlist })
+        return respond(privateData(savedProfile))
+      }
 
       const bossMaxHp = bossHpFor(round.bossId, nextSlots.length)
       state = await saveTable(

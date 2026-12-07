@@ -2,7 +2,7 @@ import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo } from 'react'
 import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Vector2 } from 'three'
 import { clips, sweepTiming } from './cinematic.js'
-import { getIkiRig, ikiDiveHits, ikiTarget, ikiWorld, IKI_JET_TRAVEL, sampleIkiPose, type IkiPoseEffects, type IkiTrial } from './rig'
+import { getIkiRig, introWaterContact, ikiDiveHits, ikiDiveWaterContacts, ikiTarget, ikiWorld, IKI_JET_TRAVEL, sampleIkiPose, type IkiPoseEffects, type IkiTrial } from './rig'
 
 const vertex = /* glsl */ `
 attribute vec3 appearance;
@@ -53,16 +53,13 @@ export function IkiWaterEffects({ trial }: { trial: IkiTrial }) {
     const { move, targetIndex } = trial
     const sample: IkiPoseEffects = {}
     const fromHead = (at: number, strength: number) => {
-      sampleIkiPose(effects.rig, effects.pose, move, at, targetIndex, sample)
+      sampleIkiPose(effects.rig, effects.pose, move, at, targetIndex, sample, true)
       const [x, , z] = ikiWorld(sample.head!)
       items.push({ at, x, z, strength })
     }
-    if (move === 'intro') items.push({ at: 1.31, x: -.75, z: -2.61, strength: 1.55 })
+    if (move === 'intro') items.push(introWaterContact)
     if (move === 'dive') {
-      fromHead(1.05, 1.35)
-      fromHead(2.64, 1.7)
-      fromHead(4.46, 1.36)
-      fromHead(5.43, 1.13)
+      items.push(...ikiDiveWaterContacts())
       ikiDiveHits().forEach(({ ms, position: [x, , z] }) => items.push({ at: ms / 1000, x, z, strength: .32 }))
     }
     if (move === 'sweep') {
@@ -84,7 +81,7 @@ export function IkiWaterEffects({ trial }: { trial: IkiTrial }) {
     const rows = Math.ceil(jet.duration * 85)
     return Array.from({ length: rows + 1 }, (_, row) => {
       const emission = jet.start + row / rows * jet.duration
-      sampleIkiPose(rig, pose, trial.move, emission, trial.targetIndex, sample)
+      sampleIkiPose(rig, pose, trial.move, emission, trial.targetIndex, sample, true)
       const [x, y, z] = ikiWorld(sample.mouth!)
       const direction = sample.jet!
       const end = goal ?? [x + direction[0] * 2.6, y + direction[1] * 2.6 - .4, z + direction[2] * 2.6]
@@ -121,8 +118,8 @@ export function IkiWaterEffects({ trial }: { trial: IkiTrial }) {
         const r = .05 + t * speed
         const fade = Math.max(0, 1 - t / (foam ? 1.36 : .96))
         point(x + Math.cos(angle) * r, h + .038, z + Math.sin(angle) * r,
-          foam ? .14 + pick(4) * .17 + t * .1 : .025 + pick(4) ** 2 * .11,
-          fade * (foam ? .54 : .97), .68 + pick(5) * .32)
+          foam ? .060 + pick(4) * .080 + t * .046 : .019 + pick(4) ** 2 * .065,
+          fade * (foam ? .50 : .93), .68 + pick(5) * .32)
       }
     }
     for (let row = 0; row < stream.length; row++) {

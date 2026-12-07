@@ -14,6 +14,8 @@ const contentTypes = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
+  '.gz': 'application/octet-stream',
+  '.webm': 'video/webm',
   '.webp': 'image/webp',
   '.splatbin': 'application/octet-stream',
   '.png': 'image/png',
@@ -35,9 +37,9 @@ async function servePage(req, res) {
     return
   }
   const path = req.url?.split('?')[0] ?? ''
-  const page = ['/', '/overlay', '/overlay/', '/viewer', '/viewer/', '/admin', '/admin/'].includes(path)
+  const page = ['/', '/overlay', '/overlay/', '/viewer', '/viewer/', '/play', '/play/', '/admin', '/admin/'].includes(path)
   const relativePath = page ? 'index.html' : path.slice(1)
-  const assets = /^(assets|cards)(\/[a-z\d_-]+)+\.(js|css|png|webp|splatbin)$/i
+  const assets = /^(assets|cards)(\/[a-z\d_-]+)+\.(js|css|png|webp|webm|splatbin|splat\.gz)$/i
   if (!page && !assets.test(relativePath)) {
     res.writeHead(404).end()
     return
@@ -70,6 +72,7 @@ server.listen(port, host, () => {
   console.log('Pirstale 0.4.0')
   console.log(`OBS          http://${host}:${port}/overlay?obs=1`)
   console.log(`Korttipaja   ${viewerUrl}`)
+  console.log(`Pelaajasivu  http://${host}:${port}/play/`)
   console.log(`Esikatselu   http://${host}:${port}/overlay?preview=1`)
   if (process.platform === 'win32' && process.argv.includes('--open-viewer')) {
     execFile('cmd.exe', ['/d', '/c', 'start', '""', viewerUrl], {

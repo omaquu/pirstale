@@ -4,6 +4,19 @@ This document provides complete context, architecture, rules, and build/test com
 
 ---
 
+## Feature ownership and verification
+
+Start with the [game and design wiki](docs/game-wiki/README.md). Check the relevant source and the actual scene before changing a shared file.
+
+- **New arena or boss.** Use the approved scene or generated multi-view reference to build Gaussian geometry in world space. Keep the 12 seat anchors, card rendering, shadows and OBS framing. Put unapproved bosses in a separate preview. Read the released list from `src/cards/raidBosses.mjs` in the server and selectors.
+- **Movement and weapons.** Tie contact, projectiles, water deformation and damage to the same event time. Validate front and side poses, clipped hands, weapon grip and double hits. Check every weapon category on the actual Gaussian player.
+- **Faces and equipment.** Fit to the selected base in its local rest coordinates. Check forehead hair and skin separately. Rotate the model while attacking in both the workshop and the raid.
+- **Raid rules.** Resolve randomness and rewards on the server. Persist weather, queue order and outcomes. Exercise reconnection, old saves, simultaneous joins and retries with the same profile.
+- **Cards and results.** Use the existing inventory card renderer and the settled combat report. Check zero damage, ties, fewer than three participants and a full 12-player table.
+- **Duels.** Snapshot the server-owned legal lineup and persist the resolved timeline once. Test a retry, an absent challenger, rank ties and both viewers using the same immutable match. Document the required D1 migration alongside the Worker release.
+- **Performance and release.** Lazy-load test arenas. Measure frame times and keep the OBS board visible. Ask a second reviewer to test the integrated path. Build for Pages, run Worker typechecking, run the engine tests and confirm the deployment result. A Pages push and a live Worker rollout are separate operations.
+- **Design changes.** Mark proposals clearly in the wiki. Store balance choices alongside their formula and acceptance test. Ask the owner to approve new visual effects after showing the preview.
+
 ## 1. Project Overview
 - **Repo:** `https://github.com/omaquu/pirstale.git` (branch `main`)
 - **Live GitHub Pages:** `https://omaquu.github.io/pirstale/`
@@ -37,7 +50,7 @@ This document provides complete context, architecture, rules, and build/test com
 | `src/viewer/Workshop.tsx` | Korttipaja UI: big active HeroCard, send-to-round + auto-send checkbox, 3D Hero + Harjoitusvartija preview, paginated `<`/`>` carousels for heroes/weapons/equipment, pack opener, sacrifice repair |
 | `src/viewer/HeroCard.tsx` & `CurledCardCanvas.tsx` | Interactive card stage, 1:1 full-size back-stack cards, 6 top-right individual hover tooltips, exact ortho 3D corner-curl renderer when `uses <= 4` |
 | `src/viewer/HeroPreview3D.tsx` | Horizontal-only 360° hero turntable + live attacking demo against miniature 3D Harjoitusvartija |
-| `server/workshop-core.mjs` | Runtime-agnostic game engine: `resolveBattle`, 5 bosses (`warden`, `spider`, `ember`, `angler`, `wasp`), chest loot drops, combat report, profile & round state machine |
+| `server/workshop-core.mjs` | Runtime-agnostic game engine: `resolveBattle`, released boss roster from `src/cards/raidBosses.mjs`, chest loot drops, combat report, profile & round state machine |
 | `worker/index.ts` | Cloudflare Worker + D1 storage + Durable Object request coordination + Twitch Extension JWT verification (`TWITCH_EXT_SECRET`) |
 | `scripts/bake-actors.cjs` | Procedural SDF baker producing `public/cards/actors/raid.splatbin`, `parts.json`, and `poses.json` |
 | `scripts/build-twitch.mjs` | Builds CSP-clean Twitch Extension bundle into `dist-twitch/` (`panel.html`, `mobile.html`, `config.html`, `video_overlay.html`) |
@@ -66,19 +79,14 @@ This document provides complete context, architecture, rules, and build/test com
    - **Healer (`relic` / Aamunkajo)**: casts **✨ VALONSÄDE** as a golden-white light beam (`beam: true`), never a fireball.
    - **Archer (`bow`)**: shoots 3D energy arrows (`mode 8`).
    - **Dodge / Evade**: `cardStats.dodge` % chance to avoid boss damage & debuffs completely (`💨 VÄISTI!` + sidestep animation).
-   - **Bosses & Elements**:
-     - `warden` (Luuvartija): Ice resist, Fire/Gold weak.
-     - `spider` (Varjolukki): Shadow resist, Fire/Gold weak; `spider_bite` applies 2-turn Poison DoT.
-     - `ember` (Tuhkakuningas): Fire resist, Water/Ice weak.
-     - `angler` (Syvyysahven): Water resist, Lightning/Gold weak.
-     - `wasp` (Ampiaiskuningatar): Poison/Lightning resist, Fire/Ice weak.
+   - **Released bosses**: Iki-Turso (water/ice resistance, lightning weakness) and Kalma (shadow resistance, gold/fire weakness). Keep the Minotaur in its review scene until approved.
    - **Initiative**: One d6 roll starts each battle. Rolls 1–3 favor the boss, 4–6 favor the party. Player turns follow the tabletop from left to right.
    - **Tabletop Nameplates**: Always display player's Twitch/Kick username (`card.player || 'Katsoja'`).
 
 ---
 
 ## 4. Essential Commands (Windows PowerShell)
-Run in `C:\Users\kuron\Documents\Codex\2026-12-02\new-chat\e-girl-card-raid`:
+Run from the Pirstale repository root.
 
 ```powershell
 # Local dev (Vite + Node workshop server)

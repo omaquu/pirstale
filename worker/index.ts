@@ -1,3 +1,4 @@
+import { createDuelStorage } from './duel-storage'
 import { loginRequest, verifySession, type LoginEnv } from './player-auth'
 import { DurableObject } from 'cloudflare:workers'
 import { bossHourMs, createWorkshopEngine, publicTableState } from '../server/workshop-core.mjs'
@@ -85,6 +86,7 @@ type EconomyWrite = {
 }
 
 function createD1Storage(db: D1Database) {
+  const duels = createDuelStorage(db)
   const writeProfile = (key: string, value: unknown) => db
     .prepare(
       'INSERT INTO profiles (id, data, updated_at) VALUES (?1, ?2, ?3) ON CONFLICT(id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at',
@@ -92,6 +94,7 @@ function createD1Storage(db: D1Database) {
     .bind(key, JSON.stringify(value), Date.now())
   const listingSelect = 'SELECT id, seller, pack_id AS packId, price_cents AS priceCents, created_at AS createdAt, details FROM pack_listings'
   return {
+    duels,
     async listPackListings(owner: string | null, now: number) {
       const live = db.prepare(`${listingSelect} WHERE seller != ?1 AND seller != 'mirella' AND (json_extract(details, '$.expiresAt') IS NULL OR json_extract(details, '$.expiresAt') > ?2) ORDER BY created_at DESC LIMIT 100`).bind(owner ?? '', now)
       const results = owner ? await db.batch<StoredPackListing>([db.prepare(`${listingSelect} WHERE seller = ?1 ORDER BY created_at DESC`).bind(owner), live])
@@ -115,7 +118,7 @@ function createD1Storage(db: D1Database) {
       const writes = [
         db.prepare('INSERT INTO economy_receipts (profile_id, action_id, result) VALUES (?1, ?2, ?3)')
           .bind(receipt.key, receipt.action, JSON.stringify(receipt.result)),
-        ...profiles.map(([key, value]) => writeProfile(key, value)),
+        ...profiles.flatMap(([key, value]) => [writeProfile(key,value), ...duels.profileWrite(key,value)]),
       ]
       if (listingToAdd) {
         const { id, seller, packId, priceCents, createdAt, expiresAt, discount, escrow } = listingToAdd
@@ -145,7 +148,7 @@ function createD1Storage(db: D1Database) {
       return row ? JSON.parse(row.data) : null
     },
     async setProfile(key: string, value: unknown) {
-      await writeProfile(key, value).run()
+      await db.batch([writeProfile(key,value), ...duels.profileWrite(key,value)])
     },
     async getAttendance(key: string) {
       const row = await db
@@ -269,6 +272,9 @@ export class RaidCoordinator extends DurableObject<WorkerEnv> {
           headers: { ...cors, 'Content-Type': 'application/json; charset=utf-8' },
         })
       }
+      if (url.searchParams.has('duels') && !twitchAuth) return new Response(JSON.stringify({error:'Kirjaudu kaksintaistelua varten.'}), {
+        status:401,headers:{...cors,'Content-Type':'application/json; charset=utf-8'},
+      })
       const isAdminRoute = ['admin', 'boss', 'demoRaid'].some((key) => url.searchParams.has(key))
       const adminSecret = request.headers.get('X-Pirstale-Admin')
       const isAdmin = twitchAuth?.role === 'broadcaster' || twitchAuth?.role === 'moderator'
@@ -281,6 +287,11 @@ export class RaidCoordinator extends DurableObject<WorkerEnv> {
       }
 
       const query = new URLSearchParams(url.searchParams)
+      if (query.has('duels') && twitchAuth) {
+        query.set('profile',twitchAuth.profileId)
+        if (session?.name) query.set('name',session.name)
+        if (input && typeof input === 'object' && !Array.isArray(input)) input={...input,profile:twitchAuth.profileId}
+      }
       const requestedProfiles = [query.get('profile'), (input as { profile?: string } | null)?.profile]
       if (!twitchAuth && requestedProfiles.some(id => typeof id === 'string' && id[14] === '5')) {
         return new Response(null, { status: 401, headers: cors })
@@ -296,7 +307,7 @@ export class RaidCoordinator extends DurableObject<WorkerEnv> {
 
       // For EventSource requests without ?snapshot=1, ?profile=, or ?admin=1, emit a valid single-event SSE payload
       // with a short retry so browsers cleanly stay in sync without holding open Worker isolates.
-      if (request.method === 'GET' && !query.has('profile') && !query.has('snapshot') && !query.has('admin') && !query.has('market')) {
+      if (request.method === 'GET' && !query.has('profile') && !query.has('snapshot') && !query.has('admin') && !query.has('market') && !query.has('duels')) {
         const pub = await engine.getPublicState()
         const body = `retry: 1200\ndata: ${JSON.stringify(pub)}\n\n`
         return new Response(body, {

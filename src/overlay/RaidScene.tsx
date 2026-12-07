@@ -1,7 +1,8 @@
+import { AdaptiveRaidResolution } from './AdaptiveRaidResolution'
 import { Html, OrthographicCamera } from '@react-three/drei'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { EffectComposer } from '@react-three/postprocessing'
-import { Suspense, useLayoutEffect, useMemo, useRef, type RefObject } from 'react'
+import { Suspense, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react'
 import { HalfFloatType, MathUtils, type OrthographicCamera as Camera } from 'three'
 import type { BossKind, Card, ChestDrop, Draft, PackReveal, PracticeHit } from '../cards/card'
 import { DamageNumber } from '../cards/DamageNumber'
@@ -15,8 +16,10 @@ import { PlayerGaussian, usesPlayerGaussian } from './PlayerGaussian'
 import { OverlayBloom } from './OverlayBloom'
 import { PixelStrike } from './PixelStrike'
 import { RaidPack } from './RaidPack'
+import { RainField } from './RainField'
 import { RitualTable } from './RitualTable'
-import { fallTiming, filmCamera, timing } from './ikiTurso/cinematic.js'
+import { filmCamera, timing } from './ikiTurso/cinematic.js'
+import { lootFlightStart } from '../cards/raidResults.mjs'
 import type { KalmaCombat } from './kalma/kalmaTrial'
 import KalmaArena, { type KalmaTrial } from './kalma/KalmaArena'
 import IkiTursoActor, { IkiTreasure } from './ikiTurso/IkiTursoActor'
@@ -50,6 +53,8 @@ export type TableCardSlot = {
   keepVisible?: boolean
   flyIn?: boolean
   attackAt?: number
+  followup?: boolean
+  shieldBash?: boolean
   hitAt?: number
   guardAt?: number
   dodgeAt?: number
@@ -234,6 +239,7 @@ export function RaidScene({
   bossEmberNovaAt = -Infinity,
   bossShatterAt,
   chestOpenAt = -Infinity,
+    rewardStartAt,
   chestDrops = [],
   onDropLand,
   cameraShakeAt = -Infinity,
@@ -245,7 +251,9 @@ export function RaidScene({
   onFlipSlot,
   reducedMotion,
   sea = false,
+  rain = false,
   kalma = false,
+  arenaPreview,
   kalmaTrial,
   kalmaCombat,
   ikiTrial,
@@ -272,6 +280,7 @@ export function RaidScene({
   bossEmberNovaAt?: number
   bossShatterAt?: number
   chestOpenAt?: number
+  rewardStartAt?: number
   chestDrops?: ChestDrop[]
   onDropLand?: (drop: ChestDrop) => void
   cameraShakeAt?: number
@@ -283,7 +292,9 @@ export function RaidScene({
   onFlipSlot: (id: string) => void
   reducedMotion: boolean
   sea?: boolean
+  rain?: boolean
   kalma?: boolean
+  arenaPreview?: ReactNode
   kalmaCombat?: KalmaCombat
   kalmaTrial?: KalmaTrial
   ikiTrial?: IkiTrial
@@ -300,7 +311,7 @@ export function RaidScene({
     return map
   }, [slots, count, sea])
   const chestVisible = Number.isFinite(chestOpenAt) && bossHp <= 0
-  const authoredArena = sea || kalma
+  const authoredArena = sea || kalma || Boolean(arenaPreview)
   const deathAt = bossHp <= 0
     ? Number.isFinite(bossShatterAt) ? bossShatterAt : Number.isFinite(chestOpenAt) ? chestOpenAt : undefined
     : undefined
@@ -320,6 +331,9 @@ export function RaidScene({
       burning: slot.burning,
       charging: slot.charging,
       attackAt: slot.attackAt,
+      followup: slot.followup,
+      shieldBash: slot.shieldBash,
+      aimAt: bossTargetPos(bossId),
       hurtAt: slot.hitAt,
       guardAt: slot.guardAt,
       dodgeAt: slot.dodgeAt,
@@ -368,6 +382,7 @@ export function RaidScene({
       }}
       fallback={<p className="scene-error">3D-näkymä tarvitsee WebGL 2:n.</p>}
     >
+      <AdaptiveRaidResolution />
       <StageCamera
         shakeAt={cameraShakeAt}
         focusX={camFocusX}
@@ -423,11 +438,12 @@ export function RaidScene({
         }
       />
       <directionalLight position={[4, 2, 1]} intensity={0.95} color="#ff9d9a" />
-      {kalma
+      {arenaPreview ?? (kalma
         ? <KalmaArena slots={actorSlots} trial={kalmaTrial} kalmaCombat={kalmaCombat} defeated={deathAt !== undefined} reducedMotion={reducedMotion} />
-        : <RitualTable bossId={bossId} slotCount={count} reducedMotion={reducedMotion} sea={sea} />}
+        : <RitualTable bossId={bossId} slotCount={count} reducedMotion={reducedMotion} sea={sea} rain={rain} ikiTrial={deathAt === undefined ? ikiTrial : undefined} defeatedAt={deathAt} />)}
+      {rain && !sea && !reducedMotion && <RainField />}
       <ActorShadowProxies actors={actorSlots} bossId={bossId} chestVisible={chestVisible} showBoss={!authoredArena} />
-      {kalma && deathAt !== undefined && <IkiTreasure startedAt={deathAt} position={[0, -.37, -2.30]} />}
+      {(kalma || arenaPreview) && deathAt !== undefined && <IkiTreasure startedAt={deathAt} position={[0, -.37, -2.30]} />}
       {sea && <IkiTursoActor defeatedAt={deathAt} trial={ikiTrial} reducedMotion={reducedMotion} />}
       <BossFloorGauge
         bossId={bossId}
@@ -471,7 +487,7 @@ export function RaidScene({
         {chestVisible && chestDrops.length > 0 && (
           <FlyingLootPacks
             drops={chestDrops}
-            startedAt={authoredArena && deathAt !== undefined ? Math.max(chestOpenAt, deathAt + fallTiming.treasure * 1000) : chestOpenAt}
+            startedAt={lootFlightStart(rewardStartAt ?? chestOpenAt, deathAt, authoredArena)}
             slotPositions={slotPositions}
             onDropLand={onDropLand ?? (() => {})}
           />

@@ -1,8 +1,8 @@
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
-import { Float32BufferAttribute, InstancedBufferAttribute, InstancedBufferGeometry, Vector4, type Group } from 'three'
+import { Float32BufferAttribute, InstancedBufferAttribute, InstancedBufferGeometry, Vector2, Vector4, type Group } from 'three'
 import { GaussianActor, type GaussianModel } from '../GaussianActor'
-import { clips, fallTiming } from './cinematic.js'
+import { beaconBearing, clips, fallTiming } from './cinematic.js'
 import { getIkiRig, IKI_ORIGIN, IKI_SCALE } from './rig'
 
 type ModeLayer = 'weather' | 'fracture' | 'treasure'
@@ -54,6 +54,7 @@ attribute vec3 sigma;
 attribute vec4 pigment;
 uniform vec4 viewport;
 uniform float time;
+uniform vec2 beacon;
 uniform float film;
 uniform vec4 impact;
 varying vec2 offset;
@@ -76,9 +77,9 @@ void main() {
     p.xz*=.95+phase*.16;
     tint.a*=sin(phase*3.14159);
   } else if(mode==3.) {
-    float angle=.7+time*.39;
-    p.xz=mat2(cos(angle),sin(angle),-sin(angle),cos(angle))*p.xz;
-    tint.a*=1.-smoothstep(1.87,2.08,film);
+    // Rotate only about world up, at the lantern. Keep both sides of the beam airborne.
+    p.xz=mat2(beacon.x,beacon.y,-beacon.y,beacon.x)*p.xz;
+    tint.a*=2.9*(1.-smoothstep(1.87,2.08,film));
   } else if(mode==8.) {
     float age=film-impact.z-p.y;
     if(age<0. || age>1.23) return;
@@ -132,11 +133,13 @@ export function IkiReferenceEffects({ layer, startedAt, reducedMotion = false }:
 }) {
   const geometry = useMemo(() => makeLayer(layer), [layer])
   const uniforms = useMemo(() => ({
-    viewport: { value: new Vector4() }, time: { value: 0 }, film: { value: -1 }, impact: { value: new Vector4() },
+    viewport: { value: new Vector4() }, beacon: { value: new Vector2(1, 0) }, time: { value: 0 }, film: { value: -1 }, impact: { value: new Vector4() },
   }), [])
   useEffect(() => () => geometry.dispose(), [geometry])
   useFrame(({ clock }) => {
     uniforms.time.value = reducedMotion ? 0 : clock.elapsedTime
+    const angle = beaconBearing(uniforms.time.value)
+    uniforms.beacon.value.set(Math.cos(angle), Math.sin(angle))
     const age = ageOf(startedAt)
     uniforms.film.value = age
     const hits = clips.death.impacts

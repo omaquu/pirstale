@@ -1,5 +1,6 @@
+import { ikiTursoCombat } from '../../cards/ikiTursoCombat.mjs'
 import { actorTransform, TABLE_SLOT_COUNT } from '../formation'
-import { biteTiming, clips, sweepTiming, timing } from './cinematic.js'
+import { biteTiming, clips, timing } from './cinematic.js'
 import { buildScene } from './model.js'
 
 export const IKI_ORIGIN = [0, 0.045, -3.2] as const
@@ -53,17 +54,44 @@ export function getIkiRig() {
 }
 
 export function sampleIkiPose(model: ReturnType<typeof buildScene>, pose: Float32Array, move: IkiMove | undefined,
-  age: number, targetIndex?: number, effects?: IkiPoseEffects) {
+  age: number, targetIndex?: number, effects?: IkiPoseEffects, effectsOnly = false) {
   if (!move || age >= clips[move].duration) {
-    model.animate(timing.duration + Math.max(0, age - (move ? clips[move].duration : 0)), pose, 0, effects, 'intro')
+    model.animate(timing.duration + Math.max(0, age - (move ? clips[move].duration : 0)), pose, 0, effects, 'intro', undefined, effectsOnly)
   } else {
     const target = targetIndex === undefined ? undefined
       : ikiTarget(targetIndex, move).map((value, i) => (value - IKI_ORIGIN[i]) / IKI_SCALE)
-    model.animate(Math.max(0, age), pose, 0, effects, move, target)
+    model.animate(Math.max(0, age), pose, 0, effects, move, target, effectsOnly)
   }
 }
 
-const areaHits: Partial<Record<IkiMove, IkiHit[]>> = {}
+export type WaterContact = { at: number; x: number; z: number; strength: number }
+export const introWaterContact: WaterContact = { at: 1.31, x: -.75, z: -2.61, strength: 1.55 }
+let diveWaterContacts: WaterContact[] | undefined
+
+/** Find the four mean-waterline crossings on the same spline used to draw the head. */
+export function ikiDiveWaterContacts() {
+  if (diveWaterContacts) return diveWaterContacts
+  const rig = getIkiRig()
+  const sample: IkiPoseEffects = {}
+  const headAt = (at: number) => {
+    rig.animate(at, undefined, 0, sample, 'dive')
+    return ikiWorld(sample.head!)
+  }
+  diveWaterContacts = [[2.3, 3.9, 1.4], [4.9, 6.4, 1.65], [8, 8.8, 1.32], [10.1, 11, 1.10]]
+    .map(([start, end, strength]) => {
+      const wasAbove = headAt(start)[1] > -.10
+      for (let i = 0; i < 10; i++) {
+        const mid = (start + end) / 2
+        if ((headAt(mid)[1] > -.10) === wasAbove) start = mid
+        else end = mid
+      }
+      const at = (start + end) / 2
+      const [x, , z] = headAt(at)
+      return { at, x, z, strength }
+    })
+  return diveWaterContacts
+}
+
 export function ikiDiveHits() {
   return ikiHits('dive')
 }
@@ -75,24 +103,5 @@ export function ikiHits(move: IkiMove, targetIndex?: number): IkiHit[] {
     return [{ index: targetIndex, ms: Math.round(time * 1000), position: crew[targetIndex] }]
   }
   if (move === 'intro') return []
-  if (areaHits[move]) return areaHits[move]!
-  const rig = getIkiRig()
-  const pose = new Float32Array(rig.jointCount * 16)
-  const pending = new Set(crew.keys())
-  const hits: IkiHit[] = []
-  const start = move === 'dive' ? 2600 : sweepTiming.start * 1000
-  const stop = move === 'dive' ? 4300 : sweepTiming.end * 1000 + 80
-  for (let ms = start; ms <= stop; ms += 8) {
-    const effects: IkiPoseEffects = {}
-    sampleIkiPose(rig, pose, move, ms / 1000, undefined, effects)
-    const [x, y, z] = ikiWorld(effects.head!)
-    if (y < .27 || y > 1.05) continue
-    for (const index of pending) {
-      const position = crew[index]
-      if (Math.hypot(x - position[0], z - position[2]) > (move === 'dive' ? .26 : .41)) continue
-      hits.push({ index, ms, position })
-      pending.delete(index)
-    }
-  }
-  return areaHits[move] = hits
+  return ikiTursoCombat[move].impact.map((ms, index) => ({ index, ms, position: crew[index] }))
 }

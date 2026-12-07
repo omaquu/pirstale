@@ -214,30 +214,58 @@ export default {
   async fetch(request: Request, env: WorkerEnv): Promise<Response> {
     if (new URL(request.url).pathname === '/api/auth/player') return loginRequest(request, env, twitchIdToUuid)
     if (new URL(request.url).pathname !== '/api/workshop/table') return env.ASSETS.fetch(request)
-    return env.RAID_COORDINATOR.getByName('pirstale-table').fetch(request)
+    try {
+      return await env.RAID_COORDINATOR.getByName('pirstale-table').fetch(request)
+    } catch (error) {
+      console.error('raid_coordinator_unavailable', error)
+      return Response.json({ error: 'raid_unavailable' }, {
+        status: 503,
+        headers: { ...corsHeaders(request), 'Cache-Control': 'no-store', 'Retry-After': '2' },
+      })
+    }
   },
 } satisfies ExportedHandler<WorkerEnv>
 
 export class RaidCoordinator extends DurableObject<WorkerEnv> {
   private engine: ReturnType<typeof createWorkshopEngine>
+  private alarmInitialized = false
+  private alarmInitialization?: Promise<void>
 
   constructor(ctx: DurableObjectState, env: WorkerEnv) {
     super(ctx, env)
     this.engine = createWorkshopEngine({ storage: createD1Storage(env.DB) })
-    ctx.blockConcurrencyWhile(async () => {
-      if (await ctx.storage.getAlarm() === null) {
-        await ctx.storage.setAlarm((Math.floor(Date.now() / bossHourMs) + 1) * bossHourMs)
-      }
-    })
+  }
+
+  private ensureAlarm() {
+    if (this.alarmInitialized || this.alarmInitialization) return
+    // Keep requests serving the persisted raid while alarm storage recovers.
+    this.alarmInitialization = this.initializeAlarm()
+      .catch(error => console.error('raid_alarm_initialization_failed', error))
+      .finally(() => { this.alarmInitialization = undefined })
+    this.ctx.waitUntil(this.alarmInitialization)
+  }
+
+  private async initializeAlarm() {
+    if (await this.ctx.storage.getAlarm() === null) {
+      await this.ctx.storage.setAlarm((Math.floor(Date.now() / bossHourMs) + 1) * bossHourMs)
+    }
+    this.alarmInitialized = true
   }
 
   async alarm() {
-    const now = Date.now()
-    const state = publicTableState(await this.engine.reconcile(now), now)
-    // Let an active raid settle before applying a boss rotation that is already due.
-    const deadline = state.round.phaseEndsAt > now
-      ? state.round.phaseEndsAt : state.nextBoss.arrivesAt
-    await this.ctx.storage.setAlarm(Math.max(now + 1000, deadline))
+    this.alarmInitialized = true
+    await this.alarmInitialization
+    try {
+      const now = Date.now()
+      const state = publicTableState(await this.engine.reconcile(now), now)
+      // Let an active raid settle before applying a boss rotation that is already due.
+      const deadline = state.round.phaseEndsAt > now
+        ? state.round.phaseEndsAt : state.nextBoss.arrivesAt
+      await this.ctx.storage.setAlarm(Math.max(now + 1000, deadline))
+    } catch (error) {
+      this.alarmInitialized = false
+      throw error
+    }
   }
 
   async fetch(request: Request): Promise<Response> {
@@ -303,6 +331,7 @@ export class RaidCoordinator extends DurableObject<WorkerEnv> {
         }
       }
 
+      this.ensureAlarm()
       const engine = this.engine
 
       // For EventSource requests without ?snapshot=1, ?profile=, or ?admin=1, emit a valid single-event SSE payload

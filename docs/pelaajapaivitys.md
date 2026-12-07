@@ -38,7 +38,7 @@
 
 - Pelaajasivu on `/play`. Twitchin paneeli ja mobiiliversio avautuvat samaan pelaajanäkymään.
 - GitHub Actions käyttää tunnuksia `CLOUDFLARE_API_TOKEN` ja `CLOUDFLARE_ACCOUNT_ID`. Julkaisu päivittää D1:n, julkaisee Workerin ja tarkistaa raidin tilan ennen kuin Pages saa API-osoitteen. Oman verkkotunnuksen voi asettaa muuttujaan `VITE_API_BASE`. Käytä samaa osoitetta Twitch-koonnissa.
-- Julkaisu säilyttää toimivan Workerin `DB`-sidoksen. Ensiasennuksessa se etsii `pirstale-db`-tietokannan tai tunnistaa yksiselitteisen raidikannan sen tauluista. Tyhjään ympäristöön se luo `pirstale-db`-kannan. Jos tilillä on useita mahdollisia pelikantoja, valitse oikea repositoriomuuttujalla `CLOUDFLARE_D1_DATABASE_ID`.
+- Julkaisu säilyttää toimivan Workerin `DB`-sidoksen. Ensiasennuksessa se etsii `pirstale`-tietokannan tai tunnistaa yksiselitteisen raidikannan sen tauluista. Tyhjään ympäristöön se luo `pirstale`-kannan. Jos tilillä on useita mahdollisia pelikantoja, valitse oikea repositoriomuuttujalla `CLOUDFLARE_D1_DATABASE_ID`.
 - Twitch-ylläpito käyttää Twitchin extension-tunnistetta. Tavallisen selaimen Admin-paneelin avain on Worker-salaisuus `PIRSTALE_ADMIN_TOKEN`.
 - Käsittele vanhojen selainprofiilien tunnisteet käyttöönottotestissä. Aiempi julkinen taisteluvastaus sisälsi ne. Uudessa vastauksessa näkyy vain pöytäpaikan tunniste, ja omalle pelaajalle palautetaan oma paikka erillisessä profiilivastauksessa.
 - Kaupassa uusi hahmopakka maksaa 2 pelikolikkoa ja huutokaupassa myyjä asettaa kiinteän hinnan. Hedelmäpelin voittojakauma on 35 % kultaa, 8 % varustepakka, 2 % hahmopakka ja 55 % häviö.

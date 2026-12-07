@@ -15,8 +15,8 @@
     "build:pages": "vite build && node scripts/prepare-pages.mjs",
     "build:twitch": "node -e \"import('node:child_process').then(m => { m.execSync('npx vite build', { stdio: 'inherit', env: { ...process.env, VITE_BASE: './' } }); m.execSync('node scripts/build-twitch.mjs', { stdio: 'inherit' }); })\"",
     "cf:types": "wrangler types",
-    "cf:migrate:local": "wrangler d1 migrations apply pirstale-db --local",
-    "cf:migrate:remote": "wrangler d1 migrations apply pirstale-db --remote",
+    "cf:migrate:local": "wrangler d1 migrations apply DB --local",
+    "cf:migrate:remote": "wrangler d1 migrations apply DB --remote",
     "cf:dev": "npm run build && npm run cf:migrate:local && wrangler dev --port 8787",
     "cf:deploy": "npm run build && wrangler deploy",
     "preview": "vite preview --host 127.0.0.1 --port 4173 --strictPort"

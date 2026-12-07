@@ -107,6 +107,17 @@ export function SeaFloatMotion({ active, reducedMotion, trial, children }: {
       pivot.set(f.x,0,f.z).applyMatrix4(m)
       m.setPosition(f.x-pivot.x,h-pivot.y,f.z-pivot.z)
     })
+    // Lift cards in troughs just enough to keep adjacent status strips readable
+    // in the raid camera. Each card still clears its own crest and keeps its tilt.
+    const maxHeightStep = .045
+    for (let i = 1; i < TABLE_SLOT_COUNT; i++) {
+      const current = transforms[i].elements
+      current[13] = Math.max(current[13], transforms[i - 1].elements[13] - maxHeightStep)
+    }
+    for (let i = TABLE_SLOT_COUNT - 2; i >= 0; i--) {
+      const current = transforms[i].elements
+      current[13] = Math.max(current[13], transforms[i + 1].elements[13] - maxHeightStep)
+    }
   }, -5)
   return <FloatContext.Provider value={active ? transforms : still}>{children}</FloatContext.Provider>
 }

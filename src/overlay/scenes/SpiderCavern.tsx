@@ -1,5 +1,7 @@
-import { useEffect, useMemo } from 'react'
-import { CircleGeometry } from 'three'
+import { useFrame } from '@react-three/fiber'
+import { useEffect, useMemo, useRef } from 'react'
+import { CircleGeometry, Group } from 'three'
+import { spiderArrival, spiderDefeat, spiderTremor } from '../../cards/varjolukkiCinematic.mjs'
 import { GaussianActor, type SplatLight } from '../GaussianActor'
 import { seaBuoyPositions, seaRadii } from '../ikiTurso/SeaFloatMotion'
 import { tau, type Vec } from '../minotaur/geometry'
@@ -119,7 +121,19 @@ function buildCavern() {
 }
 
 let cavern: ReturnType<typeof buildCavern> | undefined
-export function SpiderCavern() {
+export function SpiderCavern({ arrivalAt, chestAt, reducedMotion }: {
+  arrivalAt?: number; chestAt?: number; reducedMotion: boolean
+}) {
+  const ground = useRef<Group>(null)
+  useFrame(() => {
+    if (!ground.current) return
+    const now = performance.now()
+    const landing = spiderTremor((now - (arrivalAt ?? -Infinity)) / 1000 - spiderArrival.land)
+    const chest = spiderTremor((now - (chestAt ?? -Infinity)) / 1000 - spiderDefeat.chestLand) * .55
+    const shake = reducedMotion ? 0 : landing + chest
+    ground.current.position.set(shake * .032, -Math.abs(shake) * .05, 0)
+    ground.current.rotation.z = shake * .009
+  })
   const receiver = useMemo(() => {
     const geometry = new CircleGeometry(1, 96)
     geometry.scale(seaRadii[0] - .035, seaRadii[1] - .035, 1)
@@ -128,12 +142,12 @@ export function SpiderCavern() {
     return geometry
   }, [])
   useEffect(() => () => receiver.dispose(), [receiver])
-  return <>
+  return <group ref={ground}>
     <GaussianActor name="Varjolukin seittiluola" data={cavern ??= buildCavern()} position={origin}
       scale={1} sample={still} sea solidSurface artLayer="table" lights={caveLights} />
     <mesh name="Seittiluolan varjoja vastaanottava taso" geometry={receiver} position-y={-.079}
       receiveShadow renderOrder={3}>
       <shadowMaterial transparent opacity={.49} depthWrite={false} />
     </mesh>
-  </>
+  </group>
 }

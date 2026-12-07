@@ -166,12 +166,18 @@ export function IkiReferenceEffects({ layer, startedAt, reducedMotion = false, b
   </mesh>
 }
 
+export function IkiTreasureChest({ position = [0, 0, 0], scale = 1 }: {
+  position?: readonly [number, number, number]; scale?: number
+}) {
+  const data = useMemo(() => selectCloud(10), [])
+  return <GaussianActor name="Kullattu meripöydän arkku" data={data} position={position} scale={scale} sample={identity} />
+}
+
 export function IkiTreasure({ startedAt, position = IKI_ORIGIN, scale = IKI_SCALE }: {
   startedAt: number; position?: readonly [number, number, number]; scale?: number
 }) {
   const group = useRef<Group>(null)
   const chest = useRef<Group>(null)
-  const data = useMemo(() => selectCloud(10), [])
   useFrame(() => {
     if (!group.current || !chest.current) return
     const age = ageOf(startedAt)
@@ -182,7 +188,7 @@ export function IkiTreasure({ startedAt, position = IKI_ORIGIN, scale = IKI_SCAL
   })
   return <group ref={group} visible={false} position={position} scale={scale} name="Myrskymeren aarrearkku">
     <group ref={chest}>
-      <GaussianActor name="Kullattu meripöydän arkku" data={data} position={[0, 0, 0]} scale={1} sample={identity} />
+      <IkiTreasureChest />
     </group>
     <IkiReferenceEffects layer="treasure" startedAt={startedAt} />
   </group>

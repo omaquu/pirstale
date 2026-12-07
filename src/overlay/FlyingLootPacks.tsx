@@ -4,15 +4,19 @@ import { Group } from 'three'
 import type { ChestDrop } from '../cards/card'
 import { BOSS_POS } from './formation'
 
+const defaultOrigin: [number, number, number] = [BOSS_POS[0], BOSS_POS[1] + .92, BOSS_POS[2] + .15]
+
 function FlyingPackItem({
   drop,
   startedAt,
   targetPos,
+  origin,
   onLand,
 }: {
   drop: ChestDrop
   startedAt: number
   targetPos: [number, number, number]
+  origin: [number, number, number]
   onLand: (drop: ChestDrop) => void
 }) {
   const grp = useRef<Group>(null)
@@ -38,9 +42,7 @@ function FlyingPackItem({
     }
     grp.current.visible = true
     const ease = 1 - (1 - u) ** 2
-    const sx = BOSS_POS[0]
-    const sy = BOSS_POS[1] + 0.92
-    const sz = BOSS_POS[2] + 0.15
+    const [sx, sy, sz] = origin
     const arc = Math.sin(u * Math.PI) * 2.15
     grp.current.position.set(
       sx + (targetPos[0] - sx) * ease,
@@ -82,11 +84,13 @@ export function FlyingLootPacks({
   drops,
   startedAt,
   slotPositions,
+  origin = defaultOrigin,
   onDropLand,
 }: {
   drops: ChestDrop[]
   startedAt: number
   slotPositions: Map<string, [number, number, number]>
+  origin?: [number, number, number]
   onDropLand: (drop: ChestDrop) => void
 }) {
   if (!drops.length || !Number.isFinite(startedAt)) return null
@@ -100,6 +104,7 @@ export function FlyingLootPacks({
             drop={drop}
             startedAt={startedAt}
             targetPos={target}
+            origin={origin}
             onLand={onDropLand}
           />
         )

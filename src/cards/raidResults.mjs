@@ -1,8 +1,12 @@
 import { fallTiming } from '../overlay/ikiTurso/cinematic.js'
+import { spiderDefeat } from './varjolukkiCinematic.mjs'
 
 // Both epoch timestamps (raid state) and performance timestamps (scene playback)
 // work here as long as all arguments use the same clock.
-export function lootFlightStart(rewardStart, deathAt, authoredArena) {
+export function lootFlightStart(rewardStart, deathAt, authoredArena, bossId) {
+  if (bossId === 'spider' && Number.isFinite(deathAt)) {
+    return Math.max(rewardStart, deathAt + spiderDefeat.chestSettled * 1000)
+  }
   return authoredArena && Number.isFinite(deathAt)
     ? Math.max(rewardStart, deathAt + fallTiming.treasure * 1000)
     : rewardStart
@@ -14,7 +18,7 @@ export function podiumStartsAt(round) {
   if (round.winner !== 'party') return round.startedAt + revealHold
   const deathAt = round.defeatedAt ?? round.startedAt
   const authoredArena = round.bossId === 'kalma' || round.bossId === 'iki-turso'
-  const start = lootFlightStart(round.startedAt, deathAt, authoredArena)
+  const start = lootFlightStart(round.startedAt, deathAt, authoredArena, round.bossId)
   const lastLanding = Math.max(0, ...(round.chestDrops ?? []).map(drop => drop.landAtMs))
   const chestSettled = authoredArena ? deathAt + fallTiming.duration * 1000 : start
   return Math.max(start + lastLanding, chestSettled) + revealHold

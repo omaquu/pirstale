@@ -141,7 +141,7 @@ function actionsForBoss(boss: BossKind): [TrialKind, string][] {
     ['chest_demo', 'Aarrearkku (Luutti)'],
     ['boss', 'Vaihda bossi'],
     ['gear', 'Vaihda varusteet'],
-    ['shatter', 'Hajota bossi'],
+    ['shatter', boss === 'spider' ? 'Varjolukin kuolema ja arkku' : 'Hajota bossi'],
   ]
 }
 
@@ -212,6 +212,8 @@ function Overlay() {
   const [localBossEmberBurnAt, setLocalBossEmberBurnAt] = useState(-Infinity)
   const [localBossEmberNovaAt, setLocalBossEmberNovaAt] = useState(-Infinity)
   const [localBossShatterAt, setLocalBossShatterAt] = useState(-Infinity)
+  const [localSpiderArrivalAt, setLocalSpiderArrivalAt] = useState(() =>
+    preview && controls && !arenaEmbed && requestedBoss === 'spider' ? performance.now() : undefined)
   const [localCameraShakeAt, setLocalCameraShakeAt] = useState(-Infinity)
   const [localTicker, setLocalTicker] = useState('')
   const [localBossShout, setLocalBossShout] = useState('')
@@ -484,6 +486,7 @@ function Overlay() {
     setKalmaTrial(undefined)
     setIkiSelected(nextBoss === 'iki-turso')
     setLocalBossShatterAt(-Infinity)
+    setLocalSpiderArrivalAt(nextBoss === 'spider' ? performance.now() : undefined)
     iki.reset()
     if (nextBoss === 'iki-turso') iki.play('intro')
   }
@@ -1139,7 +1142,9 @@ function Overlay() {
 
     if (kind === 'shatter') {
       setLocalBossShatterAt(now)
-      spawnLocalFx({ effect: 'explosions/plasma-explosion', palette: 'arcane', size: 'large', position: bPos, loop: false }, 2400)
+      if (!cavernActive) {
+        spawnLocalFx({ effect: 'explosions/plasma-explosion', palette: 'arcane', size: 'large', position: bPos, loop: false }, 2400)
+      }
       return
     }
 
@@ -1178,6 +1183,7 @@ function Overlay() {
       setLocalBossEmberBurnAt(-Infinity)
       setLocalBossEmberNovaAt(-Infinity)
       setLocalBossShatterAt(-Infinity)
+      setLocalSpiderArrivalAt(undefined)
       setLocalCameraShakeAt(-Infinity)
       setLocalGuardAt(-Infinity)
       setLocalTicker('')
@@ -2221,7 +2227,7 @@ function Overlay() {
       } else if (ev.kind === 'boss_down') {
         bossHp = 0
         bossShatterAt = perfAt
-        if (ageMs < 2400) {
+        if (round.bossId !== 'spider' && ageMs < 2400) {
           liveFx.push({ id: ev.id + '-boom', effect: 'explosions/plasma-explosion', palette: 'arcane', size: 'large', position: bPos, loop: false })
         }
         for (const s of slotState.values()) {
@@ -2322,6 +2328,9 @@ function Overlay() {
     return chestOpenRef.current.perfAt
   }, [round?.phase, round?.winner, round?.startedAt, round?.defeatedAt])
   const chestOpenAt = Number.isFinite(localBossShatterAt) ? localBossShatterAt : liveChestAt
+  const spiderArrivalAt = cavernActive
+    ? round?.phase === 'PLAY_CARD' ? round.startedAt - performance.timeOrigin : roundActive ? undefined : localSpiderArrivalAt
+    : undefined
 
   const handleDropLand = useCallback(
     (drop: ChestDrop) => {
@@ -2494,6 +2503,7 @@ function Overlay() {
               kalmaTrial={kalmaActive ? kalmaTrial : roundView?.kalmaTrial}
               kalmaCombat={kalmaActive ? kalmaPreview.combat : roundView?.kalmaCombat}
               ikiTrial={ikiActive ? iki.trial : liveSeaTrial}
+              spiderArrivalAt={spiderArrivalAt}
               bossId={roundView ? roundView.bossId : bossId}
               bossName={activeBossName}
               bossHp={Number.isFinite(chestOpenAt) ? 0 : kalmaActive ? kalmaPreview.hp : roundView ? roundView.bossHp : arenaEmbed ? practiceMaxHealth : localBossHp}
@@ -2593,6 +2603,10 @@ function Overlay() {
                 ))}
                 {preview && !roundActive && <button type="button" aria-pressed={cavernActive}
                   onClick={() => chooseBoss('spider')}>Varjolukki · Seittiluola</button>}
+                {cavernActive && !roundActive && <button type="button" onClick={() => {
+                  triggerTest('reset')
+                  setLocalSpiderArrivalAt(performance.now())
+                }}>Varjolukin laskeutuminen</button>}
                 {(seaActive || graveyardActive || cavernActive) && !roundActive && <button type="button" onClick={() => triggerTest('raid10')}>Testiraidi (12 pelaajaa)</button>}
                 {ikiActive && ikiMoves.map(([move, label]) => (
                   <button type="button" key={move} onClick={() => iki.play(move)}>{label}</button>

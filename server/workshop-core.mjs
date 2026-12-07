@@ -8,6 +8,7 @@ import { handleDuels } from './duels.mjs'
 import { addRainLoot, bossDamage, rainBonus, rollRaidWeather } from '../src/cards/raidWeather.mjs'
 import { raidBosses as bosses, officialRaidBosses, defaultRaidBoss, raidBossId, officialRaidBossId, isOfficialRaidBoss } from '../src/cards/raidBosses.mjs'
 import { ikiTursoCombat } from '../src/cards/ikiTursoCombat.mjs'
+import { spiderArrival } from '../src/cards/varjolukkiCinematic.mjs'
 import { dayMs, equipmentPack, weaponPack, classicPack, betaPack, boosterPacks, findShopPack, merchantShelf, merchantValue, merchantSeller, listingPrice, listingTerms, marketDiscounts, marketTaxPercent, shopStock } from '../src/player/trading.mjs'
 import { activeHeroPacks, findHeroPack, grantHeroPacks } from '../src/cards/heroPacks.mjs'
 import { resolveSlotSpin, spinCostCents } from '../src/player/slotMachine.mjs'
@@ -1487,7 +1488,7 @@ export function createWorkshopEngine({
     const saved = await storage.getTable()
     if (saved && saved.version === 6 && saved.round) {
       // Preserve recruited cards. Already-resolved legacy battles must settle their recorded payouts.
-      if ((saved.round.phase === 'IDLE' || saved.round.phase === 'PLAY_CARD') && !isOfficialRaidBoss(saved.round.bossId)) {
+      if ((saved.round.phase === 'IDLE' || saved.round.phase === 'PLAY_CARD') && selectableBossId(saved.round.bossId) !== saved.round.bossId) {
         const previous = saved.round
         const base = makeIdleRound(defaultRaidBoss)
         const hp = previous.phase === 'PLAY_CARD' ? bossHpFor(base.bossId, previous.slots.length) : base.bossHp
@@ -1655,7 +1656,7 @@ export function createWorkshopEngine({
       state = await settleBattle(state, now)
     }
     if (state.round.phase === 'REWARD' && state.round.phaseEndsAt > 0 && now >= state.round.phaseEndsAt) {
-      const idle = makeIdleRound(officialRaidBossId(state.bossId))
+      const idle = makeIdleRound(selectableBossId(state.bossId))
       const won = state.round.winner === 'party' && state.round.bossId === idle.bossId
       state = await saveTable({
         ...state, bossId: idle.bossId, pendingOutcomes: {},
@@ -2128,7 +2129,9 @@ export function createWorkshopEngine({
           combatReport: [],
         },
       }
-      state = await beginBattle(prepared, now)
+      state = boss.id === 'spider'
+        ? await saveTable({ ...prepared, round: { ...prepared.round, phaseEndsAt: now + spiderArrival.end * 1000 } })
+        : await beginBattle(prepared, now)
       return respond(isKey(key) ? privateData(await getProfile(key)) : {})
     }
 

@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { creditedDamage, contribution, lootFlightStart, podiumStartsAt, rankRaidCards } from '../src/cards/raidResults.mjs'
 import { fallTiming } from '../src/overlay/ikiTurso/cinematic.js'
+import { spiderArrival, spiderDefeat } from '../src/cards/varjolukkiCinematic.mjs'
 import { createWorkshopEngine, makeInitialTableState } from './workshop-core.mjs'
 
 const row = { slotId: 's1', directDamage: 40, buffDamageGiven: 5, healingDone: 10, shieldBlocked: 2 }
@@ -34,6 +35,42 @@ test('defeat has no chest dependency and cycling to a fresh round immediately hi
   assert.equal(podiumStartsAt({ ...round, phase: 'REVEAL_AND_BATTLE' }), Infinity)
   assert.equal(podiumStartsAt({ ...round, phase: 'IDLE' }), Infinity)
   assert.equal(podiumStartsAt({ ...round, combatReport: [] }), Infinity)
+})
+
+test('Varjolukki practice arrival runs before combat and loot waits for the falling chest', async t => {
+  const start = Date.UTC(2026, 11, 7, 17, 15)
+  t.mock.method(Date, 'now', () => start)
+  let state = makeInitialTableState(start)
+  const engine = createWorkshopEngine({ allowPreviewBosses: true, storage: {
+    getTable: async () => state,
+    setTable: async next => { state = next },
+  } })
+  const demo = await engine.handleRequest({
+    method: 'POST', query: new URLSearchParams('demoRaid=1'), input: { count: 12, bossId: 'spider' },
+  })
+  const battleStart = start + spiderArrival.end * 1000
+  assert.equal(demo.body.round.slots.length, 12)
+  assert.equal(demo.body.round.phaseEndsAt, battleStart)
+  assert.equal((await engine.reconcile(battleStart - 1)).round.phase, 'PLAY_CARD')
+  const battle = (await engine.reconcile(battleStart)).round
+  assert.equal(battle.phase, 'REVEAL_AND_BATTLE')
+  assert.equal(battle.bossId, 'spider')
+
+  const reward = { phase: 'REWARD', winner: 'party', bossId: 'spider', startedAt: 2400,
+    defeatedAt: 1000, chestDrops: [{ landAtMs: 5300 }], combatReport: [row] }
+  const settled = reward.defeatedAt + spiderDefeat.chestSettled * 1000
+  assert.equal(lootFlightStart(reward.startedAt, reward.defeatedAt, false, 'spider'), settled)
+  assert.equal(podiumStartsAt(reward), settled + 5300 + 2200)
+
+  const demoReward = await engine.handleRequest({
+    method: 'POST', query: new URLSearchParams('admin=1'),
+    input: { action: 'trigger_chest', count: 12, bossId: 'spider' },
+  })
+  const wonRound = demoReward.body.round
+  const idle = (await engine.reconcile(wonRound.phaseEndsAt)).round
+  assert.equal(idle.phase, 'IDLE')
+  assert.equal(idle.bossId, 'spider')
+  assert.equal(idle.defeatedAt, wonRound.defeatedAt ?? wonRound.startedAt)
 })
 
 test('a live settlement and the admin chest preview each keep their standings for two full minutes', async t => {

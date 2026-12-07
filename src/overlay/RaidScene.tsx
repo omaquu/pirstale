@@ -1,5 +1,7 @@
 import { ArenaArtLayer } from './ArenaArtLayer'
 import { SpiderCavern } from './scenes/SpiderCavern'
+import { SpiderArrivalEffects, SpiderTreasureDrop, spiderChestPosition, spiderLootOrigin } from './scenes/SpiderCinematic'
+import { spiderArrival, spiderCue, spiderDefeat, spiderDescent, spiderTremor } from '../cards/varjolukkiCinematic.mjs'
 import { SeaFloatGroup, SeaFloatMotion } from './ikiTurso/SeaFloatMotion'
 import { AdaptiveRaidResolution } from './AdaptiveRaidResolution'
 import { Html, OrthographicCamera, PerspectiveCamera } from '@react-three/drei'
@@ -117,6 +119,9 @@ function StageCamera({
   previewFrame = false,
   ikiTrial,
   deathAt,
+  spider = false,
+  spiderArrivalAt = -Infinity,
+  spiderChestAt = -Infinity,
 }: {
   shakeAt?: number
   focusX?: number
@@ -128,6 +133,9 @@ function StageCamera({
   previewFrame?: boolean
   ikiTrial?: IkiTrial
   deathAt?: number
+  spider?: boolean
+  spiderArrivalAt?: number
+  spiderChestAt?: number
 }) {
   const orthoCamera = useRef<OrthoCamera>(null)
   const seaCamera = useRef<SeaCamera>(null)
@@ -231,6 +239,20 @@ function StageCamera({
 
     pose.position.set(cx, cy, cz)
     pose.focus.set(targetX, targetY, targetZ)
+    if (spider && !reducedMotion) {
+      const age = (now - spiderArrivalAt) / 1000
+      if (age >= 0 && age < spiderArrival.end && deathAt === undefined) {
+        const weight = spiderCue(age, 0, .35) * (1 - spiderCue(age, 3.02, spiderArrival.end))
+        const follow = Math.max(spiderDescent(age) * .68,
+          spiderCue(age, spiderArrival.cast, spiderArrival.cast + .68) * 1.26)
+        pose.focus.lerp(pose.goal.set(0, .96 + follow, -1.60), weight * .58)
+        baseZoom *= 1 + .10 * weight
+      }
+      const groundShake = spiderTremor(age - spiderArrival.land)
+        + spiderTremor((now - spiderChestAt) / 1000 - spiderDefeat.chestLand) * .64
+      pose.position.x += groundShake * .13
+      pose.focus.y += groundShake * .06
+    }
     const age = (now - shakeAt) / 1000
     if (!reducedMotion && age >= 0 && age < 0.55) {
       const amp = Math.exp(-age * 7.5) * 0.22
@@ -243,7 +265,8 @@ function StageCamera({
     }
 
     const deathAge = deathAt === undefined ? -1 : (now - deathAt) / 1000
-    if (sea && !reducedMotion && deathAt !== undefined && deathAge >= 0 && deathAge < DEATH_CAMERA_END) {
+    const deathCameraEnd = spider ? spiderDefeat.chestSettled + 1.35 : DEATH_CAMERA_END
+    if ((sea || spider) && !reducedMotion && deathAt !== undefined && deathAge >= 0 && deathAge < deathCameraEnd) {
       if (deathShot.current?.at !== deathAt || previousCamera.current !== camera) {
         const hasPose = previousCamera.current === camera
         pose.openingFocus.copy(hasPose ? pose.lastFocus : pose.focus)
@@ -251,14 +274,22 @@ function StageCamera({
         deathShot.current = { at: deathAt, firstAge: deathAge, zoom: hasPose ? camera.zoom : baseZoom }
       }
       const { firstAge, zoom } = deathShot.current
-      const approach = cue(deathAge - firstAge, .05, 2.1)
-      const reveal = cue(deathAge, fallTiming.fall + .55, fallTiming.treasure + .75)
-      const resume = cue(deathAge, fallTiming.duration + .65, DEATH_CAMERA_END)
-      pose.goal.set(
-        MathUtils.lerp(FALL_FOCUS[0], CHEST_FOCUS[0], reveal),
-        MathUtils.lerp(FALL_FOCUS[1], CHEST_FOCUS[1], reveal),
-        MathUtils.lerp(FALL_FOCUS[2], CHEST_FOCUS[2], reveal),
-      )
+      const approach = cue(deathAge - firstAge, .05, spider ? 1.55 : 2.1)
+      const reveal = spider ? cue(deathAge, spiderDefeat.chestFall - .30, spiderDefeat.chestLand)
+        : cue(deathAge, fallTiming.fall + .55, fallTiming.treasure + .75)
+      const resume = cue(deathAge, spider ? spiderDefeat.chestSettled : fallTiming.duration + .65, deathCameraEnd)
+      if (spider) {
+        const fall = cue(deathAge, spiderDefeat.chestFall, spiderDefeat.chestLand)
+        const trackY = MathUtils.lerp(1.16, .43, reveal) + 1.15 * reveal * (1 - fall)
+        pose.goal.set(spiderChestPosition[0], trackY, MathUtils.lerp(-2.20, spiderChestPosition[2], reveal))
+        pose.goal.y += spiderTremor(deathAge - spiderDefeat.chestLand) * .07
+      } else {
+        pose.goal.set(
+          MathUtils.lerp(FALL_FOCUS[0], CHEST_FOCUS[0], reveal),
+          MathUtils.lerp(FALL_FOCUS[1], CHEST_FOCUS[1], reveal),
+          MathUtils.lerp(FALL_FOCUS[2], CHEST_FOCUS[2], reveal),
+        )
+      }
       pose.goal.lerp(pose.openingFocus, 1 - approach)
       pose.focus.lerp(pose.goal, 1 - resume)
       pose.dollyPosition.lerpVectors(pose.openingPosition, pose.goal, approach * (.13 + .15 * reveal))
@@ -336,6 +367,7 @@ export function RaidScene({
   kalmaTrial,
   kalmaCombat,
   ikiTrial,
+  spiderArrivalAt,
 }: {
   slots: TableCardSlot[]
   bossId: BossKind
@@ -379,6 +411,7 @@ export function RaidScene({
   kalmaCombat?: KalmaCombat
   kalmaTrial?: KalmaTrial
   ikiTrial?: IkiTrial
+  spiderArrivalAt?: number
 }) {
   const spiderShadow = useRef<Group>(null)
   const beaconDistance = useRef(BEACON_REACH)
@@ -396,10 +429,13 @@ export function RaidScene({
     return map
   }, [slots, count, sea])
   const chestVisible = Number.isFinite(chestOpenAt) && bossHp <= 0
+  const spider = bossId === 'spider'
   const authoredArena = sea || kalma || Boolean(arenaPreview)
   const deathAt = bossHp <= 0
     ? Number.isFinite(bossShatterAt) ? bossShatterAt : Number.isFinite(chestOpenAt) ? chestOpenAt : undefined
     : undefined
+  const spiderChestAt = spider ? deathAt : undefined
+  const livingSpiderArrivalAt = spider && deathAt === undefined ? spiderArrivalAt : undefined
   const actorSlots: ActorSlot[] = slots.map((slot, index) => {
     const atf = sea ? seaActorTransform(slotIndexFor(index, count)) : actorTransform(index, count)
     return {
@@ -484,6 +520,9 @@ export function RaidScene({
         previewFrame={previewFrame}
         ikiTrial={ikiTrial}
         deathAt={deathAt}
+        spider={spider}
+        spiderArrivalAt={livingSpiderArrivalAt}
+        spiderChestAt={spiderChestAt}
       />
       <DynamicShadowLight />
       <ambientLight
@@ -531,12 +570,16 @@ export function RaidScene({
         }
       />
       <directionalLight position={[4, 2, 1]} intensity={0.95} color={kalma ? '#cbbda9' : '#ff9d9a'} />
-      {arenaPreview ?? (bossId === 'spider' ? <SpiderCavern /> : kalma
+      {arenaPreview ?? (spider ? <SpiderCavern arrivalAt={livingSpiderArrivalAt} chestAt={spiderChestAt} reducedMotion={reducedMotion} /> : kalma
         ? <KalmaArena slots={actorSlots} trial={kalmaTrial} kalmaCombat={kalmaCombat} defeatedAt={deathAt} hitAt={bossHitAt} reducedMotion={reducedMotion} />
             : <RitualTable bossId={bossId} slotCount={count} reducedMotion={reducedMotion} sea={sea} rain={rain} referenceWater={referenceWater} ikiTrial={deathAt === undefined ? ikiTrial : undefined} defeatedAt={deathAt} beamReach={beaconDistance} occupiedBerths={occupiedBerths} />)}
       {rain && !sea && !reducedMotion && <RainField />}
-      <ActorShadowProxies actors={actorSlots} sea={sea} bossId={bossId} chestVisible={chestVisible}
+      <ActorShadowProxies actors={actorSlots} sea={sea} bossId={bossId} chestVisible={chestVisible && !spider}
         showBoss={!authoredArena} gaussianPlayers={actorSlots.some(usesPlayerGaussian)} spiderProxy={spiderShadow} />
+      {livingSpiderArrivalAt !== undefined && nowPerf < livingSpiderArrivalAt + 5000 && (
+        <SpiderArrivalEffects startedAt={livingSpiderArrivalAt} reducedMotion={reducedMotion} bossPose={spiderShadow} />
+      )}
+      {spiderChestAt !== undefined && <SpiderTreasureDrop startedAt={spiderChestAt} reducedMotion={reducedMotion} />}
       {(kalma || arenaPreview) && deathAt !== undefined && <IkiTreasure startedAt={deathAt} position={[0, -.37, -2.30]} />}
       {sea && <IkiTursoActor defeatedAt={deathAt} trial={ikiTrial} reducedMotion={reducedMotion} beam={beaconDistance} />}
       <BossFloorGauge
@@ -576,15 +619,17 @@ export function RaidScene({
           bossEmberCleaveAt={bossEmberCleaveAt}
           bossEmberBurnAt={bossEmberBurnAt}
           bossEmberNovaAt={bossEmberNovaAt}
-          bossShatterAt={bossShatterAt}
-          chestOpenAt={chestOpenAt}
+          bossShatterAt={spider ? deathAt : bossShatterAt}
+          chestOpenAt={spider ? -Infinity : chestOpenAt}
+          spiderArrivalAt={livingSpiderArrivalAt}
           pixelRows={620}
           reducedMotion={reducedMotion}
         />
         {chestVisible && chestDrops.length > 0 && (
           <FlyingLootPacks
             drops={chestDrops}
-            startedAt={lootFlightStart(rewardStartAt ?? chestOpenAt, deathAt, authoredArena)}
+            startedAt={lootFlightStart(rewardStartAt ?? chestOpenAt, deathAt, authoredArena, bossId)}
+            origin={spider ? spiderLootOrigin : undefined}
             slotPositions={slotPositions}
             onDropLand={onDropLand ?? (() => {})}
           />

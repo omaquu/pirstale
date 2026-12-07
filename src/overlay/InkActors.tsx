@@ -25,6 +25,7 @@ import {
 } from 'three'
 import type { BossKind, Draft } from '../cards/card'
 import { allConsumables, rarity, weaponStyle } from '../cards/equipment.mjs'
+import { spiderArrival, spiderCue, spiderDefeat, spiderDescent } from '../cards/varjolukkiCinematic.mjs'
 import { adaptivePixelDimensions, getDevRenderSettings, isMeripoytaRenderProfile, PALETTE_INDEX, SHAPE_INDEX } from './devRenderSettings'
 import { IkiHtmlArtContext, ikiHtmlRaster } from './ikiTurso/IkiHtmlLook'
 import { BOSS_POS, BOSS_YAW } from './formation'
@@ -127,6 +128,7 @@ attribute float radius;
 attribute float emissive;
 uniform float heightPx;
 uniform float shatter;
+uniform float rotAway;
 uniform float dead;
 uniform float recoil;
 uniform float frozen;
@@ -169,6 +171,14 @@ void main() {
   vec3 direction = vec3(hash(chunk) - 0.5, 0.45 + hash(chunk + 2.0), hash(chunk + 8.0) - 0.5);
   p += direction * shatter * 2.8;
   p.y -= shatter * shatter * 2.4;
+  float decaySeed = 0.0;
+  float erosion = 0.0;
+  if (rotAway > 0.0) {
+    decaySeed = hash(floor(position * 11.0) + vec3(partId, 0.0, 0.0));
+    erosion = smoothstep(decaySeed * .74, decaySeed * .74 + .26, rotAway);
+    p.y -= erosion * erosion * (.20 + decaySeed * .42);
+    p.xz += direction.xz * erosion * .15;
+  }
   p.z -= recoil * 0.14;
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * mv;
@@ -243,12 +253,14 @@ void main() {
     gearLight = gearFresnel * (gearGlowMode > 1.5 ? 0.34 + 0.58 * flowing : 0.45);
   }
   base += gearGlow * gearLight * (1.0 - dead);
+  float decay = clamp(rotAway * .42 + erosion * .84, 0.0, 1.0);
+  base = mix(base, vec3(.12, .17, .086) * (.44 + decaySeed), decay);
   vTint = base;
-  vOpacity = 1.0 - smoothstep(0.72, 1.55, shatter);
+  vOpacity = (1.0 - smoothstep(0.72, 1.55, shatter)) * (1.0 - erosion);
   vPartId = partId / 255.0;
   vNdcDepth = (gl_Position.z / gl_Position.w) * 0.5 + 0.5;
   vViewDepth = -mv.z;
-  vEmissive = max(gearLight * 0.8, max(emissive, max(frozen * 0.35, max(burning * 0.25, guarding * 0.38)))) * (1.0 - dead);
+  vEmissive = max(gearLight * 0.8, max(emissive, max(frozen * 0.35, max(burning * 0.25, guarding * 0.38)))) * (1.0 - dead) * (1.0 - decay);
   vShape = splatShape;
 }
 `
@@ -549,6 +561,7 @@ function Splat({
   idPass,
   pixelRows,
   shatter,
+  rotAway,
   dead,
   strike,
   frozen,
@@ -566,6 +579,7 @@ function Splat({
   idPass: { value: number }
   pixelRows: { value: number }
   shatter?: RefObject<number>
+  rotAway?: RefObject<number>
   dead?: RefObject<number>
   strike?: RefObject<number>
   frozen?: RefObject<number>
@@ -596,6 +610,7 @@ function Splat({
         uniforms: {
           heightPx: pixelRows,
           shatter: { value: 0 },
+          rotAway: { value: 0 },
           dead: { value: 0 },
           recoil: { value: 0 },
           frozen: { value: 0 },
@@ -621,6 +636,7 @@ function Splat({
 
   useFrame(({ clock }) => {
     shader.uniforms.shatter.value = shatter?.current ?? 0
+    shader.uniforms.rotAway.value = rotAway?.current ?? 0
     shader.uniforms.dead.value = dead?.current ?? 0
     shader.uniforms.recoil.value = strike?.current ?? 0
     shader.uniforms.frozen.value = frozen?.current ?? 0
@@ -676,6 +692,7 @@ function StunStars({ idPass, pixelRows }: { idPass: { value: number }; pixelRows
         uniforms: {
           heightPx: pixelRows,
           shatter: { value: 0 },
+          rotAway: { value: 0 },
           dead: { value: 0 },
           recoil: { value: 0 },
           frozen: { value: 0 },
@@ -1253,6 +1270,7 @@ function SplatStage({
   bossEmberNovaAt = -Infinity,
   bossShatterAt,
   chestOpenAt = -Infinity,
+  spiderArrivalAt = -Infinity,
   practiceDummy,
   showBoss,
   spiderShadow,
@@ -1277,6 +1295,7 @@ function SplatStage({
   bossEmberNovaAt?: number
   bossShatterAt: number
   chestOpenAt?: number
+  spiderArrivalAt?: number
   practiceDummy?: PracticeDummySpec
   showBoss: boolean
   spiderShadow?: RefObject<Group | null>
@@ -1316,6 +1335,7 @@ function SplatStage({
   const walkPhase = useRef(0)
   const prevMove = useRef({ x: 0, z: 0, yaw: 0 })
   const crumble = useRef(0)
+  const rotAway = useRef(0)
   const recoil = useRef(0)
 
   useFrame(({ clock }, rawDt) => {
@@ -1334,9 +1354,21 @@ function SplatStage({
     const emberBurnAge = (now - bossEmberBurnAt) / 1000
     const emberNovaAge = (now - bossEmberNovaAt) / 1000
     const shatterAge = (now - bossShatterAt) / 1000
+    const spider = bossId === 'spider'
+    const arrivalAge = spider ? (now - spiderArrivalAt) / 1000 : Infinity
+    const decayAge = spider && bossHealth <= 0 ? shatterAge : -Infinity
+    const collapse = spiderCue(decayAge, .08, .95)
+    const dangling = arrivalAge >= 0 && arrivalAge < spiderArrival.land
+    const brace = reducedMotion ? 0
+      : spiderCue(arrivalAge, spiderArrival.land - .1, spiderArrival.land + .12)
+        * (1 - spiderCue(arrivalAge, spiderArrival.land + .17, spiderArrival.land + .51))
+    const skyCast = reducedMotion ? 0 : spiderCue(arrivalAge, spiderArrival.cast, spiderArrival.cast + .40)
+      * (1 - spiderCue(arrivalAge, spiderArrival.cast + .73, spiderArrival.cast + 1.28))
+    rotAway.current = spiderCue(decayAge, .38, spiderDefeat.decayEnd)
+    boss.current.visible = !spider || rotAway.current < 1
 
     const testShatter = shatterAge >= 0 && shatterAge < 3.0
-    crumble.current = testShatter ? Math.min(1.6, shatterAge) : bossHealth <= 0 ? Math.min(1.6, Math.max(0, hitAge - 0.15)) : 0
+    crumble.current = spider ? 0 : testShatter ? Math.min(1.6, shatterAge) : bossHealth <= 0 ? Math.min(1.6, Math.max(0, hitAge - 0.15)) : 0
     recoil.current = hitAge >= 0 && hitAge < 0.48 ? Math.exp(-hitAge * 7.2) : 0
 
     // Aim delta toward target hero (clamped cleanly so boss stays grounded on plinth)
@@ -1602,16 +1634,18 @@ function SplatStage({
     const stepBob = Math.abs(Math.sin(walkPhase.current)) * (bossId === 'spider' ? 0.045 : 0.068) * walkActive
     const walkRoll = Math.sin(walkPhase.current) * (bossId === 'spider' ? 0.032 : 0.052) * walkActive
 
-    // ONLY the living boss body moves — the graveyard/cavern/volcanic arena stays 100% anchored and still!
+    const descent = dangling && !reducedMotion ? spiderDescent(arrivalAge) : 0
+    const sway = dangling && !reducedMotion ? Math.sin(arrivalAge * 5) * .067 * (1 - spiderCue(arrivalAge, 1.2, spiderArrival.land)) : 0
+    const idleLift = reducedMotion ? 0 : Math.sin(t * 1.35) * .010 * (1 - walkActive)
     boss.current.position.set(
-      BOSS_POS[0] + lungeX,
-      BOSS_POS[1] + groundY + liftY + stepBob + (reducedMotion ? 0 : Math.sin(t * 1.35) * 0.010 * (1 - walkActive)),
+      BOSS_POS[0] + lungeX + sway,
+      BOSS_POS[1] + groundY + liftY + stepBob + idleLift + descent - brace * .18 - collapse * .37,
       BOSS_POS[2] + lungeZ,
     )
     boss.current.rotation.set(
-      reducedMotion ? 0 : -recoil.current * 0.11 + bodyPitch + breathTilt,
+      reducedMotion ? 0 : -recoil.current * 0.11 + bodyPitch + breathTilt + skyCast * .29 + collapse * .15,
       BOSS_YAW + bodyYawTwist,
-      reducedMotion ? 0 : Math.sin(t * 1.0) * 0.008 * (1 - walkActive) + walkRoll,
+      reducedMotion ? 0 : Math.sin(t * 1.0) * 0.008 * (1 - walkActive) + walkRoll + sway * .75 - collapse * .19,
     )
 
     if (armL.current && armR.current) {
@@ -1651,19 +1685,26 @@ function SplatStage({
     }
     if (spiderLegsA.current && spiderLegsB.current) {
       const rearLift = !reducedMotion && bossId === 'spider' && rainAge >= 0 && rainAge < 1.95 ? Math.sin(Math.min(1, rainAge / 1.95) * Math.PI) * 0.16 : 0
-      spiderLegsA.current.rotation.set(stride * 0.24 - rearLift, stride * 0.16, Math.cos(walkPhase.current) * 0.06 * walkActive)
-      spiderLegsB.current.rotation.set(-stride * 0.24 - rearLift, -stride * 0.16, -Math.cos(walkPhase.current) * 0.06 * walkActive)
+      const fold = reducedMotion ? 0 : (dangling ? .33 * (1 - spiderCue(arrivalAge, .92, spiderArrival.land)) : 0) + collapse * .43
+      const legRoll = Math.cos(walkPhase.current) * .06 * walkActive
+      spiderLegsA.current.rotation.set(stride * .24 - rearLift - skyCast * .22 + fold, stride * .16, legRoll)
+      spiderLegsB.current.rotation.set(-stride * .24 - rearLift - skyCast * .22 - fold, -stride * .16, -legRoll)
+      spiderLegsA.current.scale.set(1 - fold * .64, 1 - fold * .28, 1)
+      spiderLegsB.current.scale.copy(spiderLegsA.current.scale)
       spiderLegsA.current.position.set(0, 0.96 + Math.max(0, stride) * 0.12, 0.04)
       spiderLegsB.current.position.set(0, 0.96 + Math.max(0, -stride) * 0.12, 0.04)
     }
     if (spiderShadow?.current && spiderLegsA.current && spiderLegsB.current) {
       const proxy = spiderShadow.current
+      proxy.visible = boss.current.visible && rotAway.current < .73
       proxy.position.copy(boss.current.position)
       proxy.quaternion.copy(boss.current.quaternion)
       proxy.children[0].position.copy(spiderLegsA.current.position)
       proxy.children[0].quaternion.copy(spiderLegsA.current.quaternion)
+      proxy.children[0].scale.copy(spiderLegsA.current.scale)
       proxy.children[1].position.copy(spiderLegsB.current.position)
       proxy.children[1].quaternion.copy(spiderLegsB.current.quaternion)
+      proxy.children[1].scale.copy(spiderLegsB.current.scale)
     }
 
     if (spiderFangL.current && spiderFangR.current) {
@@ -1797,7 +1838,7 @@ function SplatStage({
           </group>}
           {!hideDeadBoss && (
             <group ref={boss} position={[BOSS_POS[0], BOSS_POS[1] + (bossId === 'spider' ? 0.068 : 0.20), BOSS_POS[2]]} rotation-y={BOSS_YAW} scale={bossScale}>
-              <Splat part={bossId === 'iki-turso' ? 'angler' : bossId === 'kalma' ? 'warden' : bossId} data={data} idPass={idPass} pixelRows={pixelRows} shatter={crumble} strike={recoil} liveColor={bossGlow} />
+              <Splat part={bossId === 'iki-turso' ? 'angler' : bossId === 'kalma' ? 'warden' : bossId} data={data} idPass={idPass} pixelRows={pixelRows} shatter={crumble} rotAway={bossId === 'spider' ? rotAway : undefined} strike={recoil} liveColor={bossGlow} />
               {bossId === 'warden' && (
                 <>
                   <group ref={armL} position={[-0.52, 1.58, -0.44]}>
@@ -1820,16 +1861,16 @@ function SplatStage({
               {bossId === 'spider' && (
                 <>
                   <group ref={spiderLegsA} position={[0, 0.96, 0.04]}>
-                    <Splat part="spider_legs_a" data={data} idPass={idPass} pixelRows={pixelRows} shatter={crumble} strike={recoil} liveColor={bossGlow} />
+                    <Splat part="spider_legs_a" data={data} idPass={idPass} pixelRows={pixelRows} rotAway={rotAway} strike={recoil} liveColor={bossGlow} />
                   </group>
                   <group ref={spiderLegsB} position={[0, 0.96, 0.04]}>
-                    <Splat part="spider_legs_b" data={data} idPass={idPass} pixelRows={pixelRows} shatter={crumble} strike={recoil} liveColor={bossGlow} />
+                    <Splat part="spider_legs_b" data={data} idPass={idPass} pixelRows={pixelRows} rotAway={rotAway} strike={recoil} liveColor={bossGlow} />
                   </group>
                   <group ref={spiderFangL} position={[-0.14, 0.88, 0.44]}>
-                    <Splat part="spider_fang_l" data={data} idPass={idPass} pixelRows={pixelRows} shatter={crumble} strike={recoil} liveColor={bossGlow} />
+                    <Splat part="spider_fang_l" data={data} idPass={idPass} pixelRows={pixelRows} rotAway={rotAway} strike={recoil} liveColor={bossGlow} />
                   </group>
                   <group ref={spiderFangR} position={[0.14, 0.88, 0.44]}>
-                    <Splat part="spider_fang_r" data={data} idPass={idPass} pixelRows={pixelRows} shatter={crumble} strike={recoil} liveColor={bossGlow} />
+                    <Splat part="spider_fang_r" data={data} idPass={idPass} pixelRows={pixelRows} rotAway={rotAway} strike={recoil} liveColor={bossGlow} />
                   </group>
                 </>
               )}
@@ -2043,6 +2084,7 @@ export function InkActors({
   bossEmberNovaAt = -Infinity,
   bossShatterAt = -Infinity,
   chestOpenAt = -Infinity,
+  spiderArrivalAt = -Infinity,
   practiceDummy,
   showBoss = true,
   spiderShadow,
@@ -2066,6 +2108,7 @@ export function InkActors({
   bossEmberNovaAt?: number
   bossShatterAt?: number
   chestOpenAt?: number
+  spiderArrivalAt?: number
   practiceDummy?: PracticeDummySpec
   showBoss?: boolean
   spiderShadow?: RefObject<Group | null>
@@ -2228,6 +2271,7 @@ export function InkActors({
           bossEmberNovaAt={bossEmberNovaAt}
           bossShatterAt={bossShatterAt}
           chestOpenAt={chestOpenAt}
+          spiderArrivalAt={spiderArrivalAt}
           practiceDummy={practiceDummy}
           showBoss={showBoss}
           spiderShadow={spiderShadow}

@@ -111,6 +111,7 @@ export default function PlayerHub() {
   }, [ready, save.profile, trading])
 
   useEffect(() => {
+    if (!connected) return
     const controller = new AbortController()
     const update = () => void refresh(controller.signal).catch(() => {
       if (!controller.signal.aborted) setMessage('Yhteys pelaajaprofiiliin katkesi. Yritetään uudelleen.')
@@ -119,7 +120,7 @@ export default function PlayerHub() {
     const timer = window.setInterval(update, tab === 'market' ? 3500 : 5000)
     window.addEventListener('pirstale:inventory', update)
     return () => { controller.abort(); clearInterval(timer); window.removeEventListener('pirstale:inventory', update) }
-  }, [refresh, round?.id, round?.phase, round?.slots.length, tab])
+  }, [connected, refresh, round?.id, round?.phase, round?.slots.length, tab])
 
   const inventory = state?.heroPackInventory ?? {}
   const balance = state?.gold ?? 0

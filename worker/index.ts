@@ -214,7 +214,8 @@ type WorkerEnv = Env & LoginEnv & { RAID_COORDINATOR: DurableObjectNamespace; PI
 function raidFailureReason(error: unknown) {
   const message = error instanceof Error ? error.message : ''
   if (/spending (cap|limit)/i.test(message)) return 'spending_limit'
-  if (/daily|free tier|free plan|quota|limit exceeded|exceeded.*limit/i.test(message)) return 'usage_limit'
+  if (/daily|per day/i.test(message)) return 'daily_limit'
+  if (/free tier|free plan|quota|limit exceeded|exceeded.*limit/i.test(message)) return 'usage_limit'
   if (/not a function|undefined.*(binding|namespace)|class.*(not found|not exported|does not exist)/i.test(message)) return 'binding_error'
   if (/overload/i.test(message)) return 'overloaded'
   if (/internal error/i.test(message)) return 'runtime_error'
@@ -222,18 +223,45 @@ function raidFailureReason(error: unknown) {
 }
 
 export default {
-  async fetch(request: Request, env: WorkerEnv): Promise<Response> {
-    if (new URL(request.url).pathname === '/api/auth/player') return loginRequest(request, env, twitchIdToUuid)
-    if (new URL(request.url).pathname !== '/api/workshop/table') return env.ASSETS.fetch(request)
+  async fetch(request: Request, env: WorkerEnv, ctx: ExecutionContext): Promise<Response> {
+    const url = new URL(request.url)
+    if (url.pathname === '/api/auth/player') return loginRequest(request, env, twitchIdToUuid)
+    if (url.pathname !== '/api/workshop/table') return env.ASSETS.fetch(request)
+    if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: corsHeaders(request) })
+    const cacheKey = request.method === 'GET' && url.search === '?snapshot=1' && !request.headers.has('Authorization')
+      ? new Request(url) : null
+    if (cacheKey) {
+      const cached = await caches.default.match(cacheKey).catch(() => undefined)
+      if (cached) {
+        const headers = new Headers(cached.headers)
+        for (const [name, value] of Object.entries(corsHeaders(request))) headers.set(name, value)
+        headers.set('Cache-Control', 'no-store')
+        return new Response(cached.body, { status: cached.status, headers })
+      }
+    }
     try {
       const coordinator = env.RAID_COORDINATOR
-      return await coordinator.get(coordinator.idFromName(RAID_COORDINATOR_NAME)).fetch(request)
+      const response = await coordinator.get(coordinator.idFromName(RAID_COORDINATOR_NAME)).fetch(request)
+      if (cacheKey && response.ok) {
+        const headers = new Headers(response.headers)
+        headers.delete('Access-Control-Allow-Origin')
+        headers.delete('Vary')
+        headers.set('Cache-Control', 'public, max-age=4')
+        const cached = new Response(response.clone().body, { status: response.status, headers })
+        ctx.waitUntil(caches.default.put(cacheKey, cached).catch(() => {}))
+      }
+      return response
     } catch (error) {
       const reason = raidFailureReason(error)
       console.error('raid_coordinator_unavailable', reason, error)
       return Response.json({ error: 'raid_unavailable', reason }, {
         status: 503,
-        headers: { ...corsHeaders(request), 'Cache-Control': 'no-store', 'Retry-After': '2' },
+        headers: {
+          ...corsHeaders(request),
+          'Access-Control-Expose-Headers': 'Retry-After',
+          'Cache-Control': 'no-store',
+          'Retry-After': ['usage_limit', 'daily_limit', 'spending_limit'].includes(reason) ? '60' : '2',
+        },
       })
     }
   },

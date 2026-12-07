@@ -10,6 +10,7 @@ const LOCAL_TABLE_KEY = 'pirstale.local.table.v6'
 const LOCAL_PROFILES_KEY = 'pirstale.local.profiles.v6'
 const LOCAL_ATTENDANCE_KEY = 'pirstale.local.attendance.v6'
 const CHANNEL_NAME = 'pirstale-workshop-v6'
+const DEFAULT_TABLE_URL = '/api/workshop/table'
 
 function resolveTableUrl(): string {
   try {
@@ -32,10 +33,14 @@ function resolveTableUrl(): string {
   }
   const envBase = (import.meta.env.VITE_API_BASE as string | undefined)?.trim().replace(/\/+$/, '')
   if (envBase) return envBase.endsWith('/api/workshop/table') ? envBase : `${envBase}/api/workshop/table`
-  return '/api/workshop/table'
+  return DEFAULT_TABLE_URL
 }
 
 export const tableUrl = resolveTableUrl()
+const cloudflareTable = (() => {
+  try { return new URL(tableUrl, window.location.href).hostname.endsWith('.workers.dev') }
+  catch { return false }
+})()
 
 type BackendMode = 'unknown' | 'remote' | 'local'
 let backendMode: BackendMode = 'unknown'
@@ -143,6 +148,10 @@ function getLocalEngine() {
 
 async function detectBackend(): Promise<'remote' | 'local'> {
   if (backendMode !== 'unknown') return backendMode
+  if (cloudflareTable || tableUrl !== DEFAULT_TABLE_URL) {
+    backendMode = 'remote'
+    return backendMode
+  }
   if (detectPromise) return detectPromise
   detectPromise = (async () => {
     try {
@@ -150,9 +159,9 @@ async function detectBackend(): Promise<'remote' | 'local'> {
         cache: 'no-store',
         signal: AbortSignal.timeout(1800),
       })
-      if (response.ok && response.headers.get('content-type')?.includes('application/json')) {
-        const data = (await response.json()) as Partial<PracticeTable>
-        if (data?.version === 6) {
+      if ((response.ok || response.status === 503) && response.headers.get('content-type')?.includes('application/json')) {
+        const data = (await response.json()) as Partial<PracticeTable> & { error?: string }
+        if (data?.version === 6 || data?.error === 'raid_unavailable') {
           backendMode = 'remote'
           return 'remote'
         }
@@ -217,6 +226,8 @@ export function subscribeTable(onState: (table: PracticeTable) => void, onConnec
   let streaming = false
   let stream: EventSource | null = null
   let poll: number | undefined
+  let cloudflarePoll: number | undefined
+  const abort = new AbortController()
 
   function receive(value: PracticeTable) {
     if (!active) return
@@ -235,16 +246,25 @@ export function subscribeTable(onState: (table: PracticeTable) => void, onConnec
   }
 
   async function snapshot() {
+    let retryAfterMs = 0
     try {
-      const response = await fetch(`${tableUrl}?snapshot=1`, { cache: 'no-store', signal: AbortSignal.timeout(2000) })
+      const response = await fetch(`${tableUrl}?snapshot=1`, {
+        cache: 'no-store',
+        signal: AbortSignal.any([abort.signal, AbortSignal.timeout(2000)]),
+      })
+      const retryAfter = Number(response.headers.get('Retry-After'))
+      if (Number.isFinite(retryAfter) && retryAfter > 0) retryAfterMs = retryAfter * 1000
       if (response.ok && response.headers.get('content-type')?.includes('application/json')) {
-        if (!streaming) receive((await response.json()) as PracticeTable)
+        const value = (await response.json()) as PracticeTable
+        if (!streaming) receive(value)
+        return { value, retryAfterMs }
       } else if (active && !streaming) {
         onConnection(false)
       }
     } catch {
       if (active && !streaming) onConnection(false)
     }
+    return { value: null, retryAfterMs }
   }
 
   const onStorage = (event: StorageEvent) => {
@@ -274,6 +294,21 @@ export function subscribeTable(onState: (table: PracticeTable) => void, onConnec
       return
     }
 
+    if (cloudflareTable) {
+      // The Worker closes each SSE response, so polling alongside it doubles traffic.
+      let backoff = 2500
+      async function pollSnapshot() {
+        const { value, retryAfterMs } = await snapshot()
+        if (!active) return
+        const healthy = value?.version === 6
+        backoff = healthy ? 2500 : Math.min(backoff * 2, 60000)
+        const interval = healthy ? (value.round?.phase === 'IDLE' ? 10000 : 2500) : Math.max(backoff, retryAfterMs)
+        cloudflarePoll = window.setTimeout(() => { void pollSnapshot() }, interval)
+      }
+      void pollSnapshot()
+      return
+    }
+
     stream = new EventSource(tableUrl)
     stream.onmessage = ({ data }) => {
       try {
@@ -295,10 +330,12 @@ export function subscribeTable(onState: (table: PracticeTable) => void, onConnec
 
   return () => {
     active = false
+    abort.abort()
     localSubscribers.delete(receive)
     window.removeEventListener('storage', onStorage)
     stream?.close()
     if (poll !== undefined) clearInterval(poll)
+    if (cloudflarePoll !== undefined) clearTimeout(cloudflarePoll)
   }
 }
 

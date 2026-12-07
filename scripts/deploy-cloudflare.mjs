@@ -55,14 +55,18 @@ try {
   if (!origin || new URL(origin).protocol !== 'https:') throw new Error('Worker deployed. Configure VITE_API_BASE with its HTTPS origin.')
   const api = new URL('/api/workshop/table?snapshot=1', origin)
   let verified = false
+  let failure
   for (let attempt = 0; attempt < 8; attempt++) {
     try {
       const response = await fetch(api, { signal: AbortSignal.timeout(8000) })
-      if (response.ok && (await response.json()).round?.id) { verified = true; break }
-    } catch { /* Routing may take a few seconds after deployment. */ }
+      const snapshot = await response.json().catch(() => null)
+      if (response.ok && snapshot?.round?.id) { verified = true; break }
+      failure = { status: response.status, reason: snapshot?.error === 'raid_unavailable' &&
+        typeof snapshot.reason === 'string' && /^[a-z_]{1,40}$/.test(snapshot.reason) ? snapshot.reason : undefined }
+    } catch { failure = { reason: 'connection_failed' } }
     await new Promise(resolve => setTimeout(resolve, 3000))
   }
-  if (!verified) throw new Error('Published Worker did not return a raid snapshot at ' + api.origin)
+  if (!verified) throw new Error('Published Worker did not return a raid snapshot at ' + api.origin + ': ' + JSON.stringify(failure))
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, 'api_base=' + api.origin + '\n')
 } finally {
   rmSync(filename, { force: true })

@@ -4,7 +4,7 @@ import { DurableObject } from 'cloudflare:workers'
 import { bossHourMs, createWorkshopEngine, publicTableState } from '../server/workshop-core.mjs'
 
 const TABLE_ROW_ID = 'main'
-const RAID_COORDINATOR_NAME = 'pirstale-table-v2'
+const RAID_COORDINATOR_NAME = 'pirstale-table'
 const MAX_BODY_BYTES = 4096
 
 function corsHeaders(request: Request): Record<string, string> {
@@ -211,6 +211,16 @@ async function readBoundedJson(request: Request): Promise<{ ok: true; value: unk
 
 type WorkerEnv = Env & LoginEnv & { RAID_COORDINATOR: DurableObjectNamespace; PIRSTALE_ADMIN_TOKEN?: string }
 
+function raidFailureReason(error: unknown) {
+  const message = error instanceof Error ? error.message : ''
+  if (/spending (cap|limit)/i.test(message)) return 'spending_limit'
+  if (/daily|free tier|free plan|quota|limit exceeded|exceeded.*limit/i.test(message)) return 'usage_limit'
+  if (/not a function|undefined.*(binding|namespace)|class.*(not found|not exported|does not exist)/i.test(message)) return 'binding_error'
+  if (/overload/i.test(message)) return 'overloaded'
+  if (/internal error/i.test(message)) return 'runtime_error'
+  return 'coordinator_error'
+}
+
 export default {
   async fetch(request: Request, env: WorkerEnv): Promise<Response> {
     if (new URL(request.url).pathname === '/api/auth/player') return loginRequest(request, env, twitchIdToUuid)
@@ -219,8 +229,9 @@ export default {
       const coordinator = env.RAID_COORDINATOR
       return await coordinator.get(coordinator.idFromName(RAID_COORDINATOR_NAME)).fetch(request)
     } catch (error) {
-      console.error('raid_coordinator_unavailable', error)
-      return Response.json({ error: 'raid_unavailable' }, {
+      const reason = raidFailureReason(error)
+      console.error('raid_coordinator_unavailable', reason, error)
+      return Response.json({ error: 'raid_unavailable', reason }, {
         status: 503,
         headers: { ...corsHeaders(request), 'Cache-Control': 'no-store', 'Retry-After': '2' },
       })

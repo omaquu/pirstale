@@ -1,6 +1,6 @@
 # Gaussian-raidikartan rakentaminen
 
-Pelin virallinen raidikartta on Iki-Turson meripöytä. Vertailunäkymä on `Iki-Turso-Meripoyta.html`. Sen lähtökohta on leikattu soikea basaltinreuna, aaltoileva meri, kaksi valopoijua ja 12 pelaajalauttaa korttipaikkoineen. Majakka ja bossi muodostavat yhdessä areenan takaosan siluetin.
+Pelin virallinen raidikartta on Iki-Turson meripöytä. [Alkuperäinen Iki-Turso-Meripoyta.html](https://omaquu.github.io/pirstale/overlay/Iki-Turso-Meripoyta.html) avautuu myös pelin esikatselusta. Sen lähtökohta on leikattu soikea basaltinreuna, aaltoileva meri, kaksi valopoijua ja 12 pelaajalauttaa korttipaikkoineen. Majakka ja bossi muodostavat yhdessä areenan takaosan siluetin.
 
 ## 1. Lukitse pelitaso ja sommittelu
 
@@ -25,13 +25,14 @@ Pelin virallinen raidikartta on Iki-Turson meripöytä. Vertailunäkymä on `Iki
 
 ## 4. Lisää cinematic-kamera
 
-1. Määritä ensin tavallinen pelikamera. Aseta elokuvalliselle liikkeelle avainkuvat ennen iskun ennakointia, kontaktissa ja palautuessa. Kirjaa jokaiselle kuvalle kulma, etäisyys ja kohdepiste.
+1. Määritä ensin tavallinen pelikamera. Meripöytä käyttää alkuperäisen HTML:n 38 asteen perspektiiviä ja vastaavaa etäisyyttä pelikoordinaateissa. Aseta elokuvalliselle liikkeelle avainkuvat ennen iskun ennakointia, kontaktissa ja palautuessa. Kirjaa jokaiselle kuvalle kulma, etäisyys ja kohdepiste.
 2. Pehmennä liikkeen alku ja loppu. Rajoita zoomausta koko pöydän, bossin ja rakennusten rajauksella. Pidä vesisuihkun lähtö ja kohde samassa kuvassa.
 3. Tee liikkeestä valinnainen Dev-säädöissä. Pienennä tai jätä pois elokuvallinen kameraliike vähennetyn liikkeen tilassa. Testaa myös leveä OBS-kuva ja kapea selainikkuna.
 
 ## 5. Tarkista peliin siirto
 
 - Avaa ensin itsenäinen vertailu ja pelin Iki-Turso-esikatselu samalla kuvakulmalla. Vertaa veden pintaa, basaltin reunan muotoa, majakan valoa ja hahmojen siluetteja.
+- Pelin Testipöydässä voi vaihtaa Iki-Turson meripöydän ja Varjolukin seittiluolan välillä. Viralliset raidit käynnistyvät Iki-Turson meripöydällä.
 - Aja koko 12 pelaajan testiraidi. Tarkista molemmat reunapaikat, majakan kuolemaan liittyvä hajoaminen ja arkun ilmestyminen.
 - Testaa säätimet pysäytetyllä kuvalla ja cinematic-kamera liikkeessä. Tarkista OBS-taustan läpinäkyvyys. Mittaa ruutuaika samalla laitteella ja samalla resoluutiolla.
 

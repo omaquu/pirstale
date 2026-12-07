@@ -1,7 +1,7 @@
 const TAU=Math.PI*2;
 const UP=[0,1,0];
 const identity=[[1,0,0],UP,[0,0,1]];
-export function buildSeaFurniture({splat,line,ellipsoid,jitter,float},rafts,buoys) {
+export function buildSeaFurniture({splat,line,ellipsoid,jitter,float},rafts,buoys,berths) {
   function surface(origin,width,length,tint) {
     const [x,y,z]=origin;
     const nx=Math.ceil(width/.041),nz=Math.ceil(length/.041);
@@ -16,6 +16,20 @@ export function buildSeaFurniture({splat,line,ellipsoid,jitter,float},rafts,buoy
       line([x-w/2,y-depth*.55,z+sign*d/2],[x+w/2,y-depth*.55,z+sign*d/2],depth*.63,trim);
       line([x+sign*w/2,y-depth*.55,z-d/2],[x+sign*w/2,y-depth*.55,z+d/2],depth*.63,trim);
     }
+  }
+  for (const [x,z,yaw] of berths) {
+    float(x,z,yaw,[.54,.54,.54],-.088,'berth');
+    box(0,0,.88,1.26,.178,.105,(u,v)=>[0x1e363b,0x263e43,0x2d4648][(u+v)%3],0x293939);
+    const trim=0x9ba47e,y=.193;
+    for (const sign of [-1,1]) {
+      line([-.415,y,sign*.61],[.415,y,sign*.61],.024,trim);
+      line([sign*.415,y,-.61],[sign*.415,y,.61],.024,trim);
+      for (const end of [-1,1]) {
+        ellipsoid([sign*.399,y+.012,end*.588],[.042,.022,.042],identity,0x9acfc5,.022);
+      }
+    }
+    const corners=[[0,y,.10],[.07,y,0],[0,y,-.10],[-.07,y,0]];
+    for (let i=0;i<4;i++) line(corners[i],corners[(i+1)%4],.014,0x648888);
   }
   const woods=[0x866344,0x624933,0x765741,0x69513a,0x98744e];
   for (const [x,z,yaw] of rafts) {

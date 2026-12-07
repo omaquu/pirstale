@@ -173,7 +173,7 @@ function Overlay() {
   const [kalmaSelected, setKalmaSelected] = useState(() => new URLSearchParams(location.search).get('boss') === 'kalma')
   const kalmaPreview = useKalmaPreview()
   const { trial: kalmaTrial, play: setKalmaTrial } = kalmaPreview
-  const [testBoss, setTestBoss] = useState<BossKind | undefined>(() => preview && controls && requestedBoss === 'spider' ? 'spider' : undefined)
+  const [testBoss, setTestBoss] = useState<BossKind | undefined>(() => preview && controls && !arenaEmbed && requestedBoss === 'spider' ? 'spider' : undefined)
   const [demoTable, setDemoTable] = useState<PracticeTable>()
   const demoEngine = useRef<ReturnType<typeof createPracticeRaid> | undefined>(undefined)
   const [ikiSelected, setIkiSelected] = useState(() => requestedBoss !== 'kalma' && requestedBoss !== 'spider')
@@ -282,7 +282,13 @@ function Overlay() {
     if (!engine || !end) return
     const timer = window.setTimeout(async () => {
       const next = await engine.snapshot()
-      if (demoEngine.current === engine) setDemoTable(next)
+      if (demoEngine.current !== engine) return
+      if (next?.round?.bossId !== demoTable?.round?.bossId) {
+        demoEngine.current = undefined
+        setDemoTable(undefined)
+        return
+      }
+      setDemoTable(next)
     }, Math.max(0, end - Date.now()) + 20)
     return () => clearTimeout(timer)
   }, [demoTable])
@@ -466,14 +472,14 @@ function Overlay() {
     )
   }
 
-  const previewBosses = ['iki-turso','kalma','spider'] as const
+  const previewBosses = ['iki-turso','spider'] as const
   function chooseBoss(nextBoss: typeof previewBosses[number]) {
     timers.current.forEach(clearTimeout)
     demoEngine.current = undefined
     setDemoTable(undefined)
     setTestBoss(nextBoss)
-    setKalmaSelected(nextBoss === 'kalma')
-    setKalmaTrial(nextBoss === 'kalma' ? { move: 'intro', at: performance.now() } : undefined)
+    setKalmaSelected(false)
+    setKalmaTrial(undefined)
     setIkiSelected(nextBoss === 'iki-turso')
     setLocalBossShatterAt(-Infinity)
     iki.reset()
@@ -2472,7 +2478,7 @@ function Overlay() {
 
   return (
     <main className={`${preview && backdrop ? 'overlay checkerboard' : 'overlay'}${obsIdleFade ? ' obs-hidden' : ''}`}
-      style={seaActive && backdrop ? { background: 'radial-gradient(ellipse at 50% 42%, #172837, #0d1626 68%, #090f1d)' } : undefined}>
+      style={preview && seaActive && backdrop ? { background: 'radial-gradient(ellipse at center, #101827, #090e17 75%)' } : undefined}>
       <div className="scene">
         <ViewErrorBoundary fallback={<p className="scene-error">3D-näkymä ei käynnistynyt. Tarkista WebGL 2 ja selaimen laitteistokiihdytys.</p>}>
           <Suspense fallback={null}>
@@ -2480,6 +2486,7 @@ function Overlay() {
               slots={kalmaActive ? kalmaPreview.crew(iki.slots) : ikiActive ? iki.slots : roundView ? roundView.slots : arenaEmbed ? [] : localSlots}
               sea={seaActive}
               referenceWater={referenceWater}
+              previewFrame={preview && controls && !arenaEmbed}
               rain={(preview && controls && !arenaEmbed && seaActive && !roundActive) || (roundActive && round.weather === 'rain')}
               kalma={graveyardActive}
               kalmaTrial={kalmaActive ? kalmaTrial : roundView?.kalmaTrial}
@@ -2576,16 +2583,6 @@ function Overlay() {
                     }}>
                     Iki-Turso · Meripöytä
                   </button>
-                )}
-                {preview && !roundActive && (
-                  <button type="button" aria-pressed={kalmaActive} onClick={() => {
-                    iki.reset()
-                    setIkiSelected(false)
-                    setTestBoss('kalma')
-                    setLocalBossShatterAt(-Infinity)
-                    setKalmaSelected(true)
-                    setKalmaTrial({ move: 'intro', at: performance.now() })
-                  }}>Kalma · Hautausmaa</button>
                 )}
                 {kalmaActive && kalmaMoves.map(([move, label]) => (
                   <button key={move} type="button" disabled={Number.isFinite(chestOpenAt)} onClick={() => setKalmaTrial({ move, at: performance.now() })}>
@@ -2731,7 +2728,7 @@ function Overlay() {
           <h1><img className="pirstale-logo" src={pirstaleLogo} alt="Pirstale" /></h1>
           <div className="preview-actions">
             {controls && !arenaEmbed && seaActive && (
-              <a href={`${basePath}overlay/?preview=1&boss=iki-turso&water=iki-html`}>Iki-Turso.html-vesikoe</a>
+              <a href={`${basePath}overlay/Iki-Turso-Meripoyta.html`}>Alkuperäinen meripöytä</a>
             )}
             <span className="table-status">
               {connected ? `${card.name} · ${card.stats.role} · ${card.stats.attack} hyökkäys` : 'Odotetaan yhteyttä korttipajaan'}

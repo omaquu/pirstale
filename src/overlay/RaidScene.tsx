@@ -2,11 +2,11 @@ import { ArenaArtLayer } from './ArenaArtLayer'
 import { SpiderCavern } from './scenes/SpiderCavern'
 import { SeaFloatGroup, SeaFloatMotion } from './ikiTurso/SeaFloatMotion'
 import { AdaptiveRaidResolution } from './AdaptiveRaidResolution'
-import { Html, OrthographicCamera } from '@react-three/drei'
+import { Html, OrthographicCamera, PerspectiveCamera } from '@react-three/drei'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { EffectComposer } from '@react-three/postprocessing'
 import { Suspense, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react'
-import { HalfFloatType, MathUtils, type Group, type OrthographicCamera as Camera } from 'three'
+import { HalfFloatType, MathUtils, type Group, type OrthographicCamera as OrthoCamera, type PerspectiveCamera as SeaCamera } from 'three'
 import type { BossKind, Card, ChestDrop, Draft, PackReveal, PracticeHit } from '../cards/card'
 import { DamageNumber } from '../cards/DamageNumber'
 import { BossFloorGauge } from './BossFloorGauge'
@@ -98,6 +98,9 @@ const CAM_DZ = CAMERA_POS[2] - CAMERA_TARGET[2]
 const CAM_RADIUS = Math.hypot(CAM_DX, CAM_DY, CAM_DZ)
 const CAM_BASE_YAW = Math.atan2(CAM_DX, CAM_DZ)
 const CAM_BASE_PITCH = Math.asin(CAM_DY / CAM_RADIUS)
+const MERIPOYTA_FOV = 38
+const MERIPOYTA_RADIUS = 25.2 * .54
+const MERIPOYTA_FOCUS_Y = -.10 + (1.12 + .18) * .54
 
 function StageCamera({
   shakeAt = -Infinity,
@@ -107,6 +110,7 @@ function StageCamera({
   reducedMotion,
   sea = false,
   openSea = false,
+  previewFrame = false,
   ikiTrial,
 }: {
   shakeAt?: number
@@ -116,9 +120,12 @@ function StageCamera({
   reducedMotion: boolean
   sea?: boolean
   openSea?: boolean
+  previewFrame?: boolean
   ikiTrial?: IkiTrial
 }) {
-  const camera = useRef<Camera>(null)
+  const orthoCamera = useRef<OrthoCamera>(null)
+  const seaCamera = useRef<SeaCamera>(null)
+  const perspective = sea && !openSea
   const { width, height } = useThree((state) => state.size)
   const cineClock = useRef(0)
   const lastZoom = useRef(0)
@@ -129,11 +136,17 @@ function StageCamera({
   const smoothFocusInt = useRef(0)
 
   useLayoutEffect(() => {
-    camera.current?.lookAt(...CAMERA_TARGET)
-  }, [])
+    const camera = perspective ? seaCamera.current : orthoCamera.current
+    camera?.lookAt(...CAMERA_TARGET)
+    if (perspective && width > 0 && height > 0) {
+      if (previewFrame) seaCamera.current?.setViewOffset(width, height, width * .035, -height * .047, width, height)
+      else seaCamera.current?.clearViewOffset()
+    }
+  }, [perspective, previewFrame, width, height])
 
   useFrame((_, rawDt) => {
-    if (!camera.current) return
+    const camera = perspective ? seaCamera.current : orthoCamera.current
+    if (!camera) return
     const cfg = getDevRenderSettings()
     const dt = Math.min(0.1, rawDt)
     const input = cameraInput.current ??= { yaw: cfg.cameraYaw, pitch: cfg.cameraPitch, zoom: cfg.cameraZoom }
@@ -173,15 +186,22 @@ function StageCamera({
     const basePitch = MathUtils.lerp(openSea ? .48 : sea ? .61 : CAM_BASE_PITCH, film ? film.elevation + .21 : 0, filmWeight)
     const pitch = MathUtils.clamp(basePitch + (input.pitch - 40) * Math.PI / 180 + cinePitch, .24, 1.26)
     const targetX = MathUtils.lerp(sea ? 0 : CAMERA_TARGET[0], filmTarget[0], filmWeight) + smoothFocusX.current * .34
-    const targetY = MathUtils.lerp(sea ? .79 : CAMERA_TARGET[1], filmTarget[1], filmWeight)
+    const targetY = MathUtils.lerp(perspective ? MERIPOYTA_FOCUS_Y : sea ? .79 : CAMERA_TARGET[1], filmTarget[1], filmWeight)
     const targetZ = MathUtils.lerp(sea ? 0 : CAMERA_TARGET[2], filmTarget[2], filmWeight) + smoothFocusZ.current * .38
 
-    const horiz = Math.cos(pitch) * CAM_RADIUS
+    const radius = perspective ? MERIPOYTA_RADIUS : CAM_RADIUS
+    const horiz = Math.cos(pitch) * radius
     const cx = targetX + Math.sin(yaw) * horiz
-    const cy = targetY + Math.sin(pitch) * CAM_RADIUS
+    const cy = targetY + Math.sin(pitch) * radius
     const cz = targetZ + Math.cos(yaw) * horiz
 
-    let baseZoom = Math.min(width / (openSea ? 15.5 : 18.2), height / (openSea ? 8.7 : sea ? 9.9 : 11.6)) * input.zoom * cineZoom * MathUtils.lerp(1, film ? 19 / film.distance : 1, filmWeight)
+    const filmZoom = MathUtils.lerp(1, film ? 19 / film.distance : 1, filmWeight)
+    const perspectiveDensity = height / (2 * radius * Math.tan(MathUtils.degToRad(MERIPOYTA_FOV / 2)))
+    let baseZoom = perspective
+      ? Math.min(perspectiveDensity, width / 9.2)
+      : Math.min(width / (openSea ? 15.5 : 18.2), height / (openSea ? 8.7 : sea ? 9.9 : 11.6))
+    if (perspective && previewFrame) baseZoom *= .81
+    baseZoom *= input.zoom * cineZoom * filmZoom
     if (film) {
       // Fit the elliptical table, the rim below it and the lighthouse above it in the ortho viewport.
       const boundsX = 3.75, boundsZ = 4.70
@@ -194,9 +214,10 @@ function StageCamera({
       baseZoom = Math.min(baseZoom, width * .46 / (side + Math.abs(centerSide)),
         height * .46 / Math.max(top - centerUp, centerUp - bottom))
     }
-    if (Math.abs(baseZoom - lastZoom.current) > 0.001) {
-      camera.current.zoom = baseZoom
-      camera.current.updateProjectionMatrix()
+    if (perspective) baseZoom /= perspectiveDensity
+    if (Math.abs(baseZoom - lastZoom.current) > 0.001 || camera.zoom !== lastZoom.current) {
+      camera.zoom = baseZoom
+      camera.updateProjectionMatrix()
       lastZoom.current = baseZoom
     }
 
@@ -205,17 +226,19 @@ function StageCamera({
       const amp = Math.exp(-age * 7.5) * 0.22
       const ox = Math.sin(age * 64) * amp
       const oy = Math.cos(age * 78) * amp * 0.85
-      camera.current.position.set(cx + ox, cy + oy, cz)
-      camera.current.lookAt(targetX + ox * 0.3, targetY + oy * 0.3, targetZ)
+      camera.position.set(cx + ox, cy + oy, cz)
+      camera.lookAt(targetX + ox * 0.3, targetY + oy * 0.3, targetZ)
     } else {
-      camera.current.position.set(cx, cy, cz)
-      camera.current.lookAt(targetX, targetY, targetZ)
+      camera.position.set(cx, cy, cz)
+      camera.lookAt(targetX, targetY, targetZ)
     }
   }, -3)
 
-  return (
+  return perspective ? (
+    <PerspectiveCamera ref={seaCamera} makeDefault position={CAMERA_POS} fov={MERIPOYTA_FOV} near={0.1} far={60} />
+  ) : (
     <OrthographicCamera
-      ref={camera}
+      ref={orthoCamera}
       makeDefault
       position={CAMERA_POS}
       zoom={Math.min(width / 18.2, height / 11.6)}
@@ -261,6 +284,7 @@ export function RaidScene({
   reducedMotion,
   sea = false,
   referenceWater = false,
+  previewFrame = false,
   rain = false,
   kalma = false,
   arenaPreview,
@@ -303,6 +327,7 @@ export function RaidScene({
   reducedMotion: boolean
   sea?: boolean
   referenceWater?: boolean
+  previewFrame?: boolean
   rain?: boolean
   kalma?: boolean
   arenaPreview?: ReactNode
@@ -316,6 +341,7 @@ export function RaidScene({
   const popupDuration = useRenderSetting('popupDuration')
   const popupOpacity = useRenderSetting('popupOpacity')
   const count = slots.length
+  const occupiedBerths = slots.reduce((mask, _, index) => mask | (1 << slotIndexFor(index, count)), 0)
   const slotPositions = useMemo(() => {
     const map = new Map<string, [number, number, number]>()
     slots.forEach((slot, index) => {
@@ -409,6 +435,7 @@ export function RaidScene({
         reducedMotion={reducedMotion}
         sea={sea}
         openSea={referenceWater}
+        previewFrame={previewFrame}
         ikiTrial={ikiTrial}
       />
       <DynamicShadowLight />
@@ -459,7 +486,7 @@ export function RaidScene({
       <directionalLight position={[4, 2, 1]} intensity={0.95} color={kalma ? '#cbbda9' : '#ff9d9a'} />
       {arenaPreview ?? (bossId === 'spider' ? <SpiderCavern /> : kalma
         ? <KalmaArena slots={actorSlots} trial={kalmaTrial} kalmaCombat={kalmaCombat} defeatedAt={deathAt} hitAt={bossHitAt} reducedMotion={reducedMotion} />
-        : <RitualTable bossId={bossId} slotCount={count} reducedMotion={reducedMotion} sea={sea} rain={rain} referenceWater={referenceWater} ikiTrial={deathAt === undefined ? ikiTrial : undefined} defeatedAt={deathAt} beamReach={beaconDistance} />)}
+            : <RitualTable bossId={bossId} slotCount={count} reducedMotion={reducedMotion} sea={sea} rain={rain} referenceWater={referenceWater} ikiTrial={deathAt === undefined ? ikiTrial : undefined} defeatedAt={deathAt} beamReach={beaconDistance} occupiedBerths={occupiedBerths} />)}
       {rain && !sea && !reducedMotion && <RainField />}
       <ActorShadowProxies actors={actorSlots} sea={sea} bossId={bossId} chestVisible={chestVisible}
         showBoss={!authoredArena} gaussianPlayers={actorSlots.some(usesPlayerGaussian)} spiderProxy={spiderShadow} />

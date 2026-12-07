@@ -7,11 +7,11 @@ const ocean=[0x142035,0x192a3e,0x1c3147,0x20384f,0x244258,0x284a5e];
 const foam=[0x537987,0x6b95a1,0x84aeb6,0xa9cbd0,0xd1e4dc];
 const stone=[0x243849,0x354b5a,0x455b67,0x213346,0x2a4354];
 
-export function buildSeaBoard([rx,rz],rafts,buoys,boss) {
+export function buildSeaBoard([rx,rz],rafts,buoys,boss,berths=[]) {
   const centers=[],radii=[],pigments=[],modes=[],anchors=[];
   // The float transform array starts with 12 card transforms, then the rafts and buoys.
   // RNG checkpoints of Iki-Turso-Meripoyta's rim, sea, impact droplets and rain.
-  let seed=1209872059,floating,floatIndex=11;
+  let seed=1209872059,floating,floatIndex=11-berths.length;
   const rng=()=>{
     seed=(Math.imul(seed,1664525)+1013904223)>>>0;
     return seed/4294967296;
@@ -32,7 +32,7 @@ export function buildSeaBoard([rx,rz],rafts,buoys,boss) {
       sx*=fx;
       sy*=fy;
       sz*=fz;
-      mode=kind==='raft'?7:8;
+      mode=kind==='berth'?6:kind==='raft'?7:8;
       ax=emitter;
       az=oz;
     }
@@ -125,7 +125,7 @@ export function buildSeaBoard([rx,rz],rafts,buoys,boss) {
     floatIndex++;
     floating={x,z,c:Math.cos(yaw),s:Math.sin(yaw),scale,y,kind};
   };
-  buildSeaFurniture({splat,line,ellipsoid,jitter,float},rafts,buoys);
+  buildSeaFurniture({splat,line,ellipsoid,jitter,float},rafts,buoys,berths);
   floating=undefined;
   seed=4102725507;
   for (let i=0;i<800;i++) {

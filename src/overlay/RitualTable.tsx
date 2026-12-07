@@ -463,7 +463,7 @@ function drawBilliardFeltTexture(bossId: BossKind) {
 export function RitualTable({
   bossId = 'warden',
   reducedMotion,
-  sea = false, rain = false, ikiTrial, defeatedAt, referenceWater = false, beamReach,
+  sea = false, rain = false, ikiTrial, defeatedAt, referenceWater = false, beamReach, occupiedBerths,
 }: {
   bossId?: BossKind
   slotCount?: number
@@ -474,6 +474,7 @@ export function RitualTable({
   defeatedAt?: number
   referenceWater?: boolean
   beamReach?: RefObject<number>
+  occupiedBerths?: number
 }) {
   const theme = themes[bossId === 'iki-turso' ? 'angler' : bossId === 'kalma' ? 'warden' : bossId]
   const inlay = useMemo(() => tableInlay(bossId), [bossId])
@@ -528,9 +529,9 @@ export function RitualTable({
       {referenceWater ? (
         <Suspense fallback={null}>
           <ReferenceSeaSurface radii={[4.33 * tableWidth, 4.33 * tableLength]} reducedMotion={reducedMotion}
-            trial={ikiTrial} defeatedAt={defeatedAt} rain={rain} beamReach={beamReach} />
+            trial={ikiTrial} defeatedAt={defeatedAt} rain={rain} beamReach={beamReach} occupiedBerths={occupiedBerths} />
         </Suspense>
-      ) : <SeaSplatSurface radii={[4.33 * tableWidth, 4.33 * tableLength]} reducedMotion={reducedMotion} trial={ikiTrial} defeatedAt={defeatedAt} rain={rain} beamReach={beamReach} />}
+      ) : <SeaSplatSurface radii={[4.33 * tableWidth, 4.33 * tableLength]} reducedMotion={reducedMotion} trial={ikiTrial} defeatedAt={defeatedAt} rain={rain} beamReach={beamReach} occupiedBerths={occupiedBerths} />}
     </group>
   ) : (
     <group>

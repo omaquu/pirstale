@@ -5,7 +5,7 @@ import {
   InstancedBufferAttribute, InstancedBufferGeometry, NearestFilter, OneFactor, OneMinusSrcAlphaFactor,
   RawShaderMaterial, RGBAFormat, Vector2, Vector3, Vector4, type Camera,
 } from 'three'
-import { TABLE_SLOT_COUNT } from '../formation'
+import { TABLE_SLOT_COUNT, tableSlotTransform } from '../formation'
 import { IKI_ORIGIN, IKI_SCALE, introWaterContact, ikiDiveWaterContacts, seaActorTransform, type IkiTrial } from './rig'
 import { beaconBearing } from './cinematic.js'
 import { buildSeaBoard } from './seaBoard.js'
@@ -33,6 +33,7 @@ uniform bool uRain;
 uniform bool uStillWater;
 #endif
 uniform mat4 uFloat[26];
+uniform int uOccupiedBerths;
 uniform float uShape;
 out float vSquare;
 uniform vec3 uBeacon;
@@ -86,8 +87,8 @@ void main() {
   int floatIndex=int(loadData(idx+3).z+.5);
   float mode=a.w;
   const vec2 rockCentre=vec2(0.,${IKI_ORIGIN[2].toFixed(5)});
-  vSquare=uShape<.5 ? float(mode==0. || mode==7.) : float(uShape<1.5);
-  if (mode>=9. && !uRain) {
+  vSquare=uShape<.5 ? float(mode==0. || mode==6. || mode==7.) : float(uShape<1.5);
+  if ((mode>=9. && !uRain) || (mode==6. && (uOccupiedBerths & (1 << floatIndex))!=0)) {
     gl_Position=vec4(2.,2.,2.,1.);
     return;
   }
@@ -154,7 +155,7 @@ void main() {
     tint.a*=uStillWater ? 0. : crest;
   }
 #endif
-  if (mode==7. || mode==8.) {
+  if (mode>=6. && mode<=8.) {
     mat4 motion=uFloat[floatIndex];
     p=(motion*vec4(p,1.)).xyz;
     basis=mat3(motion);
@@ -162,7 +163,7 @@ void main() {
     if (emitter==1.) tint.rgb=mix(vec3(.12,.15,.15),tint.rgb,uBuoyGain);
     else if (emitter==2.) tint.a*=uBuoyGain;
   }
-  if (mode==0. || mode==7.) {
+  if (mode==0. || mode==6. || mode==7.) {
     tint.rgb+=beaconAmbient((p.xz-rockCentre)/${IKI_SCALE.toFixed(2)},uBeacon.z)*.65;
   }
   if (mode>=10.) {
@@ -189,11 +190,16 @@ void main() {
   }
   vec4 view=viewMatrix*vec4(p,1.);
   vec4 clip=projectionMatrix*view;
+  if (clip.w<=0.) { gl_Position=vec4(2.,2.,2.,1.); return; }
   vOffset=corner*2.75;
   vPigment=tint;
-  vec2 axes=vec2(abs(projectionMatrix[0][0]),abs(projectionMatrix[1][1]))*uBuffer*.5;
+  vec2 axes=vec2(abs(projectionMatrix[0][0]),abs(projectionMatrix[1][1]))*uBuffer*.5/clip.w;
   vec3 right=vec3(viewMatrix[0].x,viewMatrix[1].x,viewMatrix[2].x);
   vec3 up=vec3(viewMatrix[0].y,viewMatrix[1].y,viewMatrix[2].y);
+  vec3 back=vec3(viewMatrix[0].z,viewMatrix[1].z,viewMatrix[2].z);
+  vec2 perspective=-projectionMatrix[2][3]*view.xy/clip.w;
+  right+=perspective.x*back;
+  up+=perspective.y*back;
   vec3 dx=(right*basis)*sigma*axes.x,dy=(up*basis)*sigma*axes.y;
   float xx=dot(dx,dx),yy=dot(dy,dy),xy=dot(dx,dy),mean=(xx+yy)*.5;
   vec2 delta=vec2((xx-yy)*.5,xy);
@@ -229,6 +235,7 @@ type ReferenceWater = (board: SeaBoardData, width: number, length: number) => Se
 export type SeaSurfaceProps = {
   radii: [number, number]; reducedMotion: boolean; trial?: IkiTrial; defeatedAt?: number; rain?: boolean
   beamReach?: RefObject<number>
+  occupiedBerths?: number
 }
 
 function makeSurface(width: number, length: number, referenceWater?: ReferenceWater) {
@@ -236,7 +243,11 @@ function makeSurface(width: number, length: number, referenceWater?: ReferenceWa
     const { position: [x, , z], yaw } = seaActorTransform(index)
     return [x, z, yaw]
   })
-  const board = buildSeaBoard([width, length], rafts, seaBuoyPositions, IKI_ORIGIN)
+  const berths = Array.from({ length: TABLE_SLOT_COUNT }, (_, index) => {
+    const { position: [x, , z], rotation } = tableSlotTransform(index)
+    return [x, z, rotation[2]]
+  })
+  const board = buildSeaBoard([width, length], rafts, seaBuoyPositions, IKI_ORIGIN, berths)
   const data = referenceWater ? referenceWater(board,width,length) : board
   const count = data.centers.length / 3
   const height = Math.ceil(count * 4 / dataWidth)
@@ -274,7 +285,7 @@ function makeSurface(width: number, length: number, referenceWater?: ReferenceWa
       uRadii: { value: new Vector2(width, length) },
       uFloat: { value: [] }, uShape: { value: 0 }, uRain: { value: false }, ...(referenceWater && { uStillWater: { value: false } }), uWave: { value: [new Vector4(), new Vector4()] }, uBeacon: { value: new Vector3(1, 0, 1) },
       uBuoys: { value: seaBuoyPositions.map(([x, z]) => new Vector2(x, z)) },
-      uBuoyGain: { value: 1 }, uBeamDistance: { value: BEACON_REACH * IKI_SCALE },
+      uBuoyGain: { value: 1 }, uBeamDistance: { value: BEACON_REACH * IKI_SCALE }, uOccupiedBerths: { value: 0 },
       uMoon: { value: new Vector4(-.49,.32,.81,1) },
     },
   })
@@ -307,7 +318,7 @@ function makeSurface(width: number, length: number, referenceWater?: ReferenceWa
   return { geometry, material, texture, sort, rainMaterial, rainGeometry }
 }
 
-export function SeaSplatSurface({ radii, reducedMotion, trial, defeatedAt, rain = false, referenceWater, beamReach }: SeaSurfaceProps & {
+export function SeaSplatSurface({ radii, reducedMotion, trial, defeatedAt, rain = false, referenceWater, beamReach, occupiedBerths = 0 }: SeaSurfaceProps & {
   referenceWater?: ReferenceWater
 }) {
   const [width, length] = radii
@@ -320,6 +331,7 @@ export function SeaSplatSurface({ radii, reducedMotion, trial, defeatedAt, rain 
     uniforms.uFloat.value = floats
     const cfg=getDevRenderSettings()
     uniforms.uShape.value = SHAPE_INDEX[cfg.splatShape]
+    uniforms.uOccupiedBerths.value = occupiedBerths
     uniforms.uRain.value = rain && !reducedMotion
     if (referenceWater) uniforms.uStillWater.value = reducedMotion
     uniforms.uTime.value = reducedMotion ? 0 : clock.elapsedTime

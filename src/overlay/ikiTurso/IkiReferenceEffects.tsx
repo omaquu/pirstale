@@ -109,11 +109,15 @@ void main() {
     tint.a*=smoothstep(1.03,1.73,film)*(1.-smoothstep(1.87,2.04,film));
   }
   if(tint.a<.014) return;
-  vec4 clip=projectionMatrix*modelViewMatrix*vec4(p,1.);
-  vec3 dx=vec3(modelViewMatrix[0].x,modelViewMatrix[1].x,modelViewMatrix[2].x)*sigma*
-    projectionMatrix[0][0]*viewport.z*.5;
-  vec3 dy=vec3(modelViewMatrix[0].y,modelViewMatrix[1].y,modelViewMatrix[2].y)*sigma*
-    projectionMatrix[1][1]*viewport.w*.5;
+  vec4 view=modelViewMatrix*vec4(p,1.);
+  vec4 clip=projectionMatrix*view;
+  if(clip.w<=0.) return;
+  vec3 right=vec3(modelViewMatrix[0].x,modelViewMatrix[1].x,modelViewMatrix[2].x);
+  vec3 up=vec3(modelViewMatrix[0].y,modelViewMatrix[1].y,modelViewMatrix[2].y);
+  vec3 back=vec3(modelViewMatrix[0].z,modelViewMatrix[1].z,modelViewMatrix[2].z);
+  vec2 perspective=-projectionMatrix[2][3]*view.xy/clip.w;
+  vec3 dx=(right+perspective.x*back)*sigma*projectionMatrix[0][0]*viewport.z*.5/clip.w;
+  vec3 dy=(up+perspective.y*back)*sigma*projectionMatrix[1][1]*viewport.w*.5/clip.w;
   float xx=dot(dx,dx), yy=dot(dy,dy), xy=dot(dx,dy);
   float mean=.5*(xx+yy), diff=.5*(xx-yy), span=length(vec2(diff,xy));
   float angle=.5*atan(xy,diff+1e-8);

@@ -12,4 +12,5 @@ for (const route of ['viewer', 'play', 'overlay', 'admin']) {
   copyFileSync(indexHtml, join(dir, 'index.html'))
 }
 writeFileSync(join(distDir, '.nojekyll'), '')
+copyFileSync(indexHtml, join(distDir, 'overlay', 'Iki-Turso-Meripoyta.html'))
 console.log('Prepared GitHub Pages SPA routes in dist/ (404.html, viewer/, play/, overlay/, admin/, .nojekyll)')

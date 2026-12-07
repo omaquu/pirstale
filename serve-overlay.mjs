@@ -37,10 +37,11 @@ async function servePage(req, res) {
     return
   }
   const path = req.url?.split('?')[0] ?? ''
-  const page = ['/', '/overlay', '/overlay/', '/viewer', '/viewer/', '/play', '/play/', '/admin', '/admin/'].includes(path)
+  const page = ['/', '/overlay', '/overlay/', '/overlay/Iki-Turso-Meripoyta.html', '/viewer', '/viewer/', '/play', '/play/', '/admin', '/admin/'].includes(path)
   const relativePath = page ? 'index.html' : path.slice(1)
   const assets = /^(assets|cards)(\/[a-z\d_-]+)+\.(js|css|png|webp|webm|splatbin|splat\.gz)$/i
-  if (!page && !assets.test(relativePath)) {
+  const reference = relativePath === 'overlay/references/Iki-Turso-Meripoyta.html'
+  if (!page && !reference && !assets.test(relativePath)) {
     res.writeHead(404).end()
     return
   }

@@ -6,7 +6,7 @@ import { Html, OrthographicCamera, PerspectiveCamera } from '@react-three/drei'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { EffectComposer } from '@react-three/postprocessing'
 import { Suspense, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react'
-import { HalfFloatType, MathUtils, type Group, type OrthographicCamera as OrthoCamera, type PerspectiveCamera as SeaCamera } from 'three'
+import { HalfFloatType, MathUtils, Scene, Vector3, type Group, type OrthographicCamera as OrthoCamera, type PerspectiveCamera as SeaCamera } from 'three'
 import type { BossKind, Card, ChestDrop, Draft, PackReveal, PracticeHit } from '../cards/card'
 import { DamageNumber } from '../cards/DamageNumber'
 import { BossFloorGauge } from './BossFloorGauge'
@@ -14,6 +14,7 @@ import { getDevRenderSettings, useRenderSetting } from './devRenderSettings'
 import { FlyingLootPacks } from './FlyingLootPacks'
 import { actorTransform, BOSS_POS, bossTargetPos, CAMERA_POS, CAMERA_TARGET, cardTransform, slotIndexFor } from './formation'
 import { HologramCard } from './HologramCard'
+import { RaidCardComposite, RaidCardLayer } from './RaidCardLayer'
 import { InkActors, type ActorSlot } from './InkActors'
 import { PlayerGaussian, usesPlayerGaussian } from './PlayerGaussian'
 import { OverlayBloom } from './OverlayBloom'
@@ -22,7 +23,7 @@ import { PixelStrike } from './PixelStrike'
 import { RaidPack } from './RaidPack'
 import { RainField } from './RainField'
 import { RitualTable } from './RitualTable'
-import { clips, filmCamera } from './ikiTurso/cinematic.js'
+import { clips, cue, fallTiming, filmCamera } from './ikiTurso/cinematic.js'
 import { BEACON_REACH } from './ikiTurso/beaconOcclusion.js'
 import { lootFlightStart } from '../cards/raidResults.mjs'
 import type { KalmaCombat } from './kalma/kalmaTrial'
@@ -101,6 +102,9 @@ const CAM_BASE_PITCH = Math.asin(CAM_DY / CAM_RADIUS)
 const MERIPOYTA_FOV = 38
 const MERIPOYTA_RADIUS = 25.2 * .54
 const MERIPOYTA_FOCUS_Y = -.10 + (1.12 + .18) * .54
+const FALL_FOCUS = ikiWorld([-.25, 3.64, .48])
+const CHEST_FOCUS = ikiWorld([0, 1.49, .18])
+const DEATH_CAMERA_END = fallTiming.duration + 2.8
 
 function StageCamera({
   shakeAt = -Infinity,
@@ -112,6 +116,7 @@ function StageCamera({
   openSea = false,
   previewFrame = false,
   ikiTrial,
+  deathAt,
 }: {
   shakeAt?: number
   focusX?: number
@@ -122,6 +127,7 @@ function StageCamera({
   openSea?: boolean
   previewFrame?: boolean
   ikiTrial?: IkiTrial
+  deathAt?: number
 }) {
   const orthoCamera = useRef<OrthoCamera>(null)
   const seaCamera = useRef<SeaCamera>(null)
@@ -134,6 +140,12 @@ function StageCamera({
   const smoothFocusX = useRef(0)
   const smoothFocusZ = useRef(0)
   const smoothFocusInt = useRef(0)
+  const pose = useMemo(() => ({
+    focus: new Vector3(), position: new Vector3(), lastFocus: new Vector3(), goal: new Vector3(),
+    openingFocus: new Vector3(), openingPosition: new Vector3(), dollyPosition: new Vector3(),
+  }), [])
+  const deathShot = useRef<{ at: number; firstAge: number; zoom: number } | undefined>(undefined)
+  const previousCamera = useRef<OrthoCamera | SeaCamera | null>(null)
 
   useLayoutEffect(() => {
     const camera = perspective ? seaCamera.current : orthoCamera.current
@@ -175,7 +187,8 @@ function StageCamera({
         ? 1.02 + Math.sin(cineClock.current * 0.11) * 0.03 + smoothFocusInt.current * 0.09
         : 1.0
 
-    const filmAge = ikiTrial ? (performance.now() - ikiTrial.at) / 1000 : -1
+    const now = performance.now()
+    const filmAge = ikiTrial ? (now - ikiTrial.at) / 1000 : -1
     const clip = ikiTrial && clips[ikiTrial.move]
     const film = clip && sea && !reducedMotion && (cfg.cinematicCamera || ikiTrial.move==='intro') &&
       filmAge >= 0 && filmAge < clip.duration ? filmCamera(filmAge * clip.shots.at(-1)!.time / clip.duration, ikiTrial.move) : undefined
@@ -215,23 +228,55 @@ function StageCamera({
         height * .46 / Math.max(top - centerUp, centerUp - bottom))
     }
     if (perspective) baseZoom /= perspectiveDensity
+
+    pose.position.set(cx, cy, cz)
+    pose.focus.set(targetX, targetY, targetZ)
+    const age = (now - shakeAt) / 1000
+    if (!reducedMotion && age >= 0 && age < 0.55) {
+      const amp = Math.exp(-age * 7.5) * 0.22
+      const ox = Math.sin(age * 64) * amp
+      const oy = Math.cos(age * 78) * amp * 0.85
+      pose.position.x += ox
+      pose.position.y += oy
+      pose.focus.x += ox * .3
+      pose.focus.y += oy * .3
+    }
+
+    const deathAge = deathAt === undefined ? -1 : (now - deathAt) / 1000
+    if (sea && !reducedMotion && deathAt !== undefined && deathAge >= 0 && deathAge < DEATH_CAMERA_END) {
+      if (deathShot.current?.at !== deathAt || previousCamera.current !== camera) {
+        const hasPose = previousCamera.current === camera
+        pose.openingFocus.copy(hasPose ? pose.lastFocus : pose.focus)
+        pose.openingPosition.copy(hasPose ? camera.position : pose.position)
+        deathShot.current = { at: deathAt, firstAge: deathAge, zoom: hasPose ? camera.zoom : baseZoom }
+      }
+      const { firstAge, zoom } = deathShot.current
+      const approach = cue(deathAge - firstAge, .05, 2.1)
+      const reveal = cue(deathAge, fallTiming.fall + .55, fallTiming.treasure + .75)
+      const resume = cue(deathAge, fallTiming.duration + .65, DEATH_CAMERA_END)
+      pose.goal.set(
+        MathUtils.lerp(FALL_FOCUS[0], CHEST_FOCUS[0], reveal),
+        MathUtils.lerp(FALL_FOCUS[1], CHEST_FOCUS[1], reveal),
+        MathUtils.lerp(FALL_FOCUS[2], CHEST_FOCUS[2], reveal),
+      )
+      pose.goal.lerp(pose.openingFocus, 1 - approach)
+      pose.focus.lerp(pose.goal, 1 - resume)
+      pose.dollyPosition.lerpVectors(pose.openingPosition, pose.goal, approach * (.13 + .15 * reveal))
+      pose.position.lerp(pose.dollyPosition, 1 - resume)
+      baseZoom = MathUtils.lerp(zoom * (1 + approach * (.18 + .16 * reveal)), baseZoom, resume)
+    } else {
+      deathShot.current = undefined
+    }
+
     if (Math.abs(baseZoom - lastZoom.current) > 0.001 || camera.zoom !== lastZoom.current) {
       camera.zoom = baseZoom
       camera.updateProjectionMatrix()
       lastZoom.current = baseZoom
     }
-
-    const age = (performance.now() - shakeAt) / 1000
-    if (!reducedMotion && age >= 0 && age < 0.55) {
-      const amp = Math.exp(-age * 7.5) * 0.22
-      const ox = Math.sin(age * 64) * amp
-      const oy = Math.cos(age * 78) * amp * 0.85
-      camera.position.set(cx + ox, cy + oy, cz)
-      camera.lookAt(targetX + ox * 0.3, targetY + oy * 0.3, targetZ)
-    } else {
-      camera.position.set(cx, cy, cz)
-      camera.lookAt(targetX, targetY, targetZ)
-    }
+    camera.position.copy(pose.position)
+    camera.lookAt(pose.focus)
+    pose.lastFocus.copy(pose.focus)
+    previousCamera.current = camera
   }, -3)
 
   return perspective ? (
@@ -341,6 +386,7 @@ export function RaidScene({
   const popupDuration = useRenderSetting('popupDuration')
   const popupOpacity = useRenderSetting('popupOpacity')
   const count = slots.length
+  const cards = useMemo(() => new Scene(), [])
   const occupiedBerths = slots.reduce((mask, _, index) => mask | (1 << slotIndexFor(index, count)), 0)
   const slotPositions = useMemo(() => {
     const map = new Map<string, [number, number, number]>()
@@ -437,6 +483,7 @@ export function RaidScene({
         openSea={referenceWater}
         previewFrame={previewFrame}
         ikiTrial={ikiTrial}
+        deathAt={deathAt}
       />
       <DynamicShadowLight />
       <ambientLight
@@ -638,7 +685,10 @@ export function RaidScene({
           />
         )}
         <SplatFxList effects={liveFx} reducedMotion={reducedMotion} />
-        {slots.map((slot, index) => {
+      </Suspense>
+      <RaidCardLayer scene={cards}>
+        <Suspense fallback={null}>
+          {slots.map((slot, index) => {
           const tf = cardTransform(index, count)
           return (
             <SeaFloatGroup key={slot.id} active={sea} index={slotIndexFor(index,count)}>
@@ -678,13 +728,15 @@ export function RaidScene({
               />
             </SeaFloatGroup>
           )
-        })}
-      </Suspense>
+          })}
+        </Suspense>
+      </RaidCardLayer>
 
       {opening && <RaidPack key={opening.id} opening={opening} reducedMotion={reducedMotion} />}
 
       <EffectComposer depthBuffer multisampling={0} frameBufferType={HalfFloatType}>
         {sea ? <IkiHtmlLook opaqueBackground={referenceWater} /> : <OverlayBloom />}
+        <RaidCardComposite scene={cards} />
       </EffectComposer>
       </SeaFloatMotion>
       </IkiHtmlArtContext.Provider>

@@ -49,6 +49,8 @@ const relativePath = (() => {
 const preview = relativePath === '/' || new URLSearchParams(location.search).get('preview') === '1'
 const controls = new URLSearchParams(location.search).get('obs') !== '1'
 const arenaEmbed = new URLSearchParams(location.search).get('arena') === '1'
+const meripoytaPage = relativePath === '/overlay/Iki-Turso-Meripoyta.html'
+const localPreview = preview && controls && !arenaEmbed
 
 const demoGear = {
   ...starterDraft,
@@ -2483,7 +2485,7 @@ function Overlay() {
         <ViewErrorBoundary fallback={<p className="scene-error">3D-näkymä ei käynnistynyt. Tarkista WebGL 2 ja selaimen laitteistokiihdytys.</p>}>
           <Suspense fallback={null}>
             <RaidScene
-              slots={kalmaActive ? kalmaPreview.crew(iki.slots) : ikiActive ? iki.slots : roundView ? roundView.slots : arenaEmbed ? [] : localSlots}
+              slots={kalmaActive ? kalmaPreview.crew(iki.slots) : ikiActive ? iki.slots : roundView ? roundView.slots : localPreview ? localSlots : []}
               sea={seaActive}
               referenceWater={referenceWater}
               previewFrame={preview && controls && !arenaEmbed}
@@ -2559,9 +2561,9 @@ function Overlay() {
         </Suspense>
       )}
 
-      {controls && <DevRenderPanel referenceWater={seaActive} sea={seaActive} />}
+      {localPreview && <DevRenderPanel referenceWater={seaActive} sea={seaActive} />}
 
-      {controls && (
+      {localPreview && (
         <aside className="trial-panel">
           <button className="trial-toggle" type="button" onClick={() => setPanel(!panel)} aria-expanded={panel}>
             Testipöytä <span>{panel ? '−' : '+'}</span>
@@ -2716,6 +2718,17 @@ function Overlay() {
         </aside>
       )}
 
+      {meripoytaPage && !preview && controls && !arenaEmbed && (
+        <header className="preview-toolbar">
+          <h1>Iki-Turson meripöytä</h1>
+          <div className="preview-actions">
+            <span className="table-status" role="status">{connected ? 'Live-raidi' : 'Yhdistetään raidipalvelimeen'}</span>
+            <a href={`${basePath}play/#battle`}>Liity raidiin</a>
+            <a href={`${basePath}overlay/?preview=1&boss=iki-turso`}>Testipöytä</a>
+          </div>
+        </header>
+      )}
+
       {preview && (referenceWater ? (
         <header className="preview-toolbar water-trial-toolbar">
           <h1>Iki-Turso · Vesikoe</h1>
@@ -2728,7 +2741,7 @@ function Overlay() {
           <h1><img className="pirstale-logo" src={pirstaleLogo} alt="Pirstale" /></h1>
           <div className="preview-actions">
             {controls && !arenaEmbed && seaActive && (
-              <a href={`${basePath}overlay/Iki-Turso-Meripoyta.html`}>Alkuperäinen meripöytä</a>
+              <a href={`${basePath}overlay/Iki-Turso-Meripoyta.html`}>Live-meripöytä</a>
             )}
             <span className="table-status">
               {connected ? `${card.name} · ${card.stats.role} · ${card.stats.attack} hyökkäys` : 'Odotetaan yhteyttä korttipajaan'}

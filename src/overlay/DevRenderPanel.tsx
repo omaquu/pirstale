@@ -256,6 +256,20 @@ export function DevRenderPanel({ embedded = false, referenceWater = false, sea =
             </>
           )}
 
+          <div className="dev-section-label">Pelikortit</div>
+
+          <label className="dev-slider-row">
+            <span>Korttien pikselikoko <b>{formatPx(s.cardPixelSize)}</b></span>
+            <input type="range" min={1} max={8} step={.25} value={s.cardPixelSize}
+              onChange={(e) => updateDevRenderSettings({ cardPixelSize: Number(e.target.value) })} />
+          </label>
+
+          <label className="dev-slider-row">
+            <span>Korttien dither <b>{Math.round(s.cardDither * 100)}%</b></span>
+            <input type="range" min={0} max={1} step={.01} value={s.cardDither}
+              onChange={(e) => updateDevRenderSettings({ cardDither: Number(e.target.value) })} />
+          </label>
+
           <div className="dev-section-label">Kamera &amp; Kuvakulma</div>
 
           <div className="dev-toggles">

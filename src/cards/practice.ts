@@ -37,8 +37,11 @@ function resolveTableUrl(): string {
 }
 
 export const tableUrl = resolveTableUrl()
-const cloudflareTable = (() => {
-  try { return new URL(tableUrl, window.location.href).hostname.endsWith('.workers.dev') }
+const usesSnapshotPolling = (() => {
+  try {
+    const host = new URL(tableUrl, window.location.href).hostname
+    return host === 'pirstale-api.omaquu.com' || host.endsWith('.workers.dev')
+  }
   catch { return false }
 })()
 
@@ -148,7 +151,7 @@ function getLocalEngine() {
 
 async function detectBackend(): Promise<'remote' | 'local'> {
   if (backendMode !== 'unknown') return backendMode
-  if (cloudflareTable || tableUrl !== DEFAULT_TABLE_URL) {
+  if (tableUrl !== DEFAULT_TABLE_URL) {
     backendMode = 'remote'
     return backendMode
   }
@@ -226,7 +229,7 @@ export function subscribeTable(onState: (table: PracticeTable) => void, onConnec
   let streaming = false
   let stream: EventSource | null = null
   let poll: number | undefined
-  let cloudflarePoll: number | undefined
+  let snapshotPoll: number | undefined
   const abort = new AbortController()
 
   function receive(value: PracticeTable) {
@@ -294,8 +297,8 @@ export function subscribeTable(onState: (table: PracticeTable) => void, onConnec
       return
     }
 
-    if (cloudflareTable) {
-      // The Worker closes each SSE response, so polling alongside it doubles traffic.
+    if (usesSnapshotPolling) {
+      // These hosts return a single SSE event per response. Use one snapshot request at a time.
       let backoff = 2500
       async function pollSnapshot() {
         const { value, retryAfterMs } = await snapshot()
@@ -303,7 +306,7 @@ export function subscribeTable(onState: (table: PracticeTable) => void, onConnec
         const healthy = value?.version === 6
         backoff = healthy ? 2500 : Math.min(backoff * 2, 60000)
         const interval = healthy ? (value.round?.phase === 'IDLE' ? 10000 : 2500) : Math.max(backoff, retryAfterMs)
-        cloudflarePoll = window.setTimeout(() => { void pollSnapshot() }, interval)
+        snapshotPoll = window.setTimeout(() => { void pollSnapshot() }, interval)
       }
       void pollSnapshot()
       return
@@ -335,7 +338,7 @@ export function subscribeTable(onState: (table: PracticeTable) => void, onConnec
     window.removeEventListener('storage', onStorage)
     stream?.close()
     if (poll !== undefined) clearInterval(poll)
-    if (cloudflarePoll !== undefined) clearTimeout(cloudflarePoll)
+    if (snapshotPoll !== undefined) clearTimeout(snapshotPoll)
   }
 }
 

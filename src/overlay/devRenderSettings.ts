@@ -45,6 +45,8 @@ export type DevRenderSettings = {
   tablePixelSize: number
   tableCreaseStrength: number
   tableDitherStrength: number
+  cardPixelSize: number
+  cardDither: number
   popupScale: number
   popupDuration: number
   popupOpacity: number
@@ -80,6 +82,8 @@ export const DEFAULT_DEV_RENDER_SETTINGS: DevRenderSettings = {
   tablePixelSize: 3.0,
   tableDitherStrength: .34,
   tableCreaseStrength: .16,
+  cardPixelSize: 1,
+  cardDither: 0,
 
   popupScale: 1.28,
   popupDuration: 3.4,
@@ -136,6 +140,8 @@ function loadSettings(): DevRenderSettings {
       if (stormDither !== .34) merged.tableDither = stormDither > 0
     }
     if (!(merged.palette in PALETTE_INDEX)) merged.palette = 'darkfantasy24'
+    merged.cardPixelSize = Number.isFinite(parsed.cardPixelSize) ? Math.min(8, Math.max(1, merged.cardPixelSize)) : 1
+    merged.cardDither = Number.isFinite(parsed.cardDither) ? Math.min(1, Math.max(0, merged.cardDither)) : 0
     return merged
   } catch {
     return { ...activeDefaults }

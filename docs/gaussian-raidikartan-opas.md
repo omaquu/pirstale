@@ -1,6 +1,6 @@
 # Gaussian-raidikartan rakentaminen
 
-Pelin virallinen raidikartta on Iki-Turson meripöytä. [Alkuperäinen Iki-Turso-Meripoyta.html](https://omaquu.github.io/pirstale/overlay/Iki-Turso-Meripoyta.html) avautuu myös pelin esikatselusta. Sen lähtökohta on leikattu soikea basaltinreuna, aaltoileva meri, kaksi valopoijua ja 12 pelaajalauttaa korttipaikkoineen. Majakka ja bossi muodostavat yhdessä areenan takaosan siluetin.
+Pelin virallinen raidikartta on [Iki-Turson live-meripöytä](https://omaquu.github.io/pirstale/overlay/Iki-Turso-Meripoyta.html). [Alkuperäinen HTML-vertailu](https://omaquu.github.io/pirstale/overlay/references/Iki-Turso-Meripoyta.html) sisältää leikatun soikean basaltinreunan, aaltoilevan meren, kaksi valopoijua ja 12 pelaajalauttaa korttipaikkoineen. Majakka ja bossi muodostavat yhdessä areenan takaosan siluetin.
 
 ## 1. Lukitse pelitaso ja sommittelu
 
@@ -28,10 +28,12 @@ Pelin virallinen raidikartta on Iki-Turson meripöytä. [Alkuperäinen Iki-Turso
 1. Määritä ensin tavallinen pelikamera. Meripöytä käyttää alkuperäisen HTML:n 38 asteen perspektiiviä ja vastaavaa etäisyyttä pelikoordinaateissa. Aseta elokuvalliselle liikkeelle avainkuvat ennen iskun ennakointia, kontaktissa ja palautuessa. Kirjaa jokaiselle kuvalle kulma, etäisyys ja kohdepiste.
 2. Pehmennä liikkeen alku ja loppu. Rajoita zoomausta koko pöydän, bossin ja rakennusten rajauksella. Pidä vesisuihkun lähtö ja kohde samassa kuvassa.
 3. Tee liikkeestä valinnainen Dev-säädöissä. Pienennä tai jätä pois elokuvallinen kameraliike vähennetyn liikkeen tilassa. Testaa myös leveä OBS-kuva ja kapea selainikkuna.
+4. Aloita Iki-Turson kaatumiskuva nykyisestä kamerapositiosta. Siirrä kohdistus majakasta arkkuun samalla taistelukellolla, jolla arkku nousee. Palauta kamera rauhallisesti ennen palkintojen jakoa.
 
 ## 5. Tarkista peliin siirto
 
-- Kopioi hyväksytty HTML sellaisenaan tiedostoon `public/overlay/Iki-Turso-Meripoyta.html`. Tarkista, että julkaistun tiedoston sisältö vastaa paikallista kopiota.
+- Kopioi hyväksytty HTML sellaisenaan tiedostoon `public/overlay/references/Iki-Turso-Meripoyta.html`. GitHub Pagesin varsinainen meripöytäreitti avaa pelin yhteisen raidin.
+- Piirrä pelikortit areenan värikäsittelyn jälkeen areenan syvyyspuskuria vasten. Korttien pikselikoko ja dither säädetään erikseen.
 - Avaa ensin itsenäinen vertailu ja pelin Iki-Turso-esikatselu samalla kuvakulmalla. Vertaa veden pintaa, basaltin reunan muotoa, majakan valoa ja hahmojen siluetteja.
 - Pelin Testipöydässä voi vaihtaa Iki-Turson meripöydän ja Varjolukin seittiluolan välillä. Viralliset raidit käynnistyvät Iki-Turson meripöydällä.
 - Aja koko 12 pelaajan testiraidi. Tarkista molemmat reunapaikat, majakan kuolemaan liittyvä hajoaminen ja arkun ilmestyminen.

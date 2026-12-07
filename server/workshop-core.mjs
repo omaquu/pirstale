@@ -1,5 +1,6 @@
 import { betaCardSet, packCounts } from '../src/cards/packPools.mjs'
 import { cardDrawWeight, classicHeroChance, classicWeaponChance } from '../src/cards/cardDropOdds.mjs'
+import { partyAuras, addPartyLoot } from '../src/cards/partyAuras.mjs'
 import { KALMA_CLAW_CONTACT_MS } from '../src/cards/kalmaTiming.mjs'
 import { castSkulls, remainingSkulls } from '../src/cards/kalmaOrbits.mjs'
 import { podiumStartsAt } from '../src/cards/raidResults.mjs'
@@ -269,6 +270,16 @@ export function publicTableState(state, now = Date.now()) {
   }
 }
 
+// A former Unique is eligible again at Epic. Preserve historical copies of the promoted outfit.
+function migratedOutfitUniques(profile, heroes) {
+  const unique = new Set((Array.isArray(profile.unique) ? profile.unique : []).filter(id => id !== 'eclipse-regalia'))
+  if (profile.gearStock?.yobrokadi > 0 || heroes.some(row => row.draft?.parts?.clothing === 'yobrokadi')
+    || profile.lastPack?.loot?.includes('yobrokadi') || profile.lastHeroPack?.loot?.includes('yobrokadi')) {
+    unique.add('yobrokadi')
+  }
+  return [...unique]
+}
+
 export function normalizeProfile(saved) {
   const base = saved ?? { packs: 1, gold: 0, unique: [], lastPack: null }
   const baseCondition = { ...freshCondition, ...(base.condition ?? {}) }
@@ -287,7 +298,7 @@ export function normalizeProfile(saved) {
     ...base,
     starterCollectionInitialized: true,
     gold: roundGold(base.gold ?? 0),
-    unique: Array.isArray(base.unique) ? base.unique : [],
+    unique: migratedOutfitUniques(base, baseHeroes),
     heroPackInventory: { ...base.heroPackInventory },
     condition: baseCondition,
     heroes: baseHeroes,
@@ -410,12 +421,14 @@ export function rollChestDrops(round, simEntries) {
     }
   }
 
-  return round.weather === 'rain' ? addRainLoot(drops) : drops
+  const weatherDrops = round.weather === 'rain' ? addRainLoot(drops) : drops
+  return addPartyLoot(weatherDrops, partyAuras(round.slots).lootQuantity)
 }
 
 export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6) + 1) {
   const boss = bosses[round.bossId] ?? bosses[defaultRaidBoss]
   const timeline = []
+  const auras = partyAuras(round.slots)
   const sim = round.slots.map((slot) => {
     const stats = cardStats(slot.draft)
     const hero = slot.draft.hero ?? starterHero
@@ -439,7 +452,7 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
       tauntActive: false,
       tauntCd: 0,
       buffAtk: 0,
-      buffShield: 0,
+      buffShield: auras.shield,
       buffCrit: 0,
       buffLoot: 0,
       /** @type {{ providerId: string, atk: number, crit: number }[]} */
@@ -1418,7 +1431,8 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
   const totalBonusPool = appliedBonuses.reduce((sum, v) => sum + v, 0)
   const baseShare = winner === 'party' ? Math.max(0, 1 - totalBonusPool) / Math.max(1, rankedSim.length) : 0
 
-  const goldPotCents = round.weather === 'rain' ? Math.round(100 * (1 + rainBonus)) : 100
+  const weatherMultiplier = round.weather === 'rain' ? 1 + rainBonus : 1
+  const goldPotCents = Math.round((100 + auras.lootQuantity) * weatherMultiplier)
   let cumulativeShare = 0
   let awardedCents = 0
   for (let i = 0; i < rankedSim.length; i++) {

@@ -4,6 +4,7 @@
 
 | Osa | Toteutus ja tarkistus |
 | --- | --- |
+| [Varustekortit ja pudotusmahdollisuudet](varustekortit.md) | Koko kokoelman vaikutukset, ryhmäaurat ja eri pakkojen pudotustodennäköisyydet. |
 | [Bossit ja areenat](../areenat-ja-bossit.md) | Alkuperäinen Gaussian-näkymä, pelikoordinaatit, varjoverkko, 12 korttipaikkaa ja OBS-rajaus. |
 | [Iki-Turson liike ja meri](../iki-turso-motion.md) | Sukelluskulma, vedenpinnan kontakti, leviävä aalto, jäykkä pääpyyhkäisy ja majakan kierto. |
 | [Minotauruksen hahmokatselmus](../minotaurus.md) | Tarkista sarvet, kuono, sorkat ja iskujen liikeradat erillisessä 3D-näkymässä ennen areenan suunnittelua. |

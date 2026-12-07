@@ -1,9 +1,15 @@
+import { earAdjustment } from '../cards/earFit.mjs'
 import { bodyJoint, playerHeadJoint, playerJointCount } from './playerMotion.js'
 import { hairColors, type Appearance } from '../cards/appearance.mjs'
 import hairParts from './avatarParts.json'
 import raidParts from '../../public/cards/actors/parts.json'
 import type { GaussianModel } from './GaussianActor'
 import type { Draft } from '../cards/card'
+
+import collectionParts from '../../public/cards/actors/gear-accessories.json'
+import type { Garment } from './fittedWardrobe'
+
+const fittedParts = { ...raidParts, ...collectionParts }
 
 type Scan = GaussianModel & { rotations: Float32Array; tags: Uint8Array }
 type Face = NonNullable<Appearance['face']>
@@ -63,15 +69,16 @@ function bell(value: number, center: number, width: number) {
   return Math.exp(-Math.pow((value-center)/width,2))
 }
 
-type Part = keyof typeof raidParts
+type Part = keyof typeof fittedParts
 type Anchor = { id: Part; joint: number; offset: [number, number, number]; scale: [number, number, number] }
 function accessoryParts(parts: Draft['parts'], face: Face) {
   const list: Anchor[] = []
   const add = (id: string | null, joint: number, offset: Anchor['offset'], scale: Anchor['scale']) => {
-    if (id && Object.hasOwn(raidParts,id)) list.push({ id: id as Part, joint, offset, scale })
+    if (id && Object.hasOwn(fittedParts,id)) list.push({ id: id as Part, joint, offset, scale })
   }
   const face3 = face === 'face-3'
-  add(parts.ears,playerHeadJoint,[.003,face3?1.665:1.715,-.066],[1.04,.99,1.08])
+  const earFit = earAdjustment(face, parts.ears)
+  add(parts.ears,playerHeadJoint,[.003,(face3?1.665:1.715)+earFit.y,-.066+earFit.z],[1.04,.99,1.08])
   add(parts.glasses,playerHeadJoint,[.003,face3?1.578:1.616,face3?.021:.048],[1.36,1.38,1.48])
   if (parts.wings) for (const [direction,side] of [['l',-1],['r',1]] as const) {
     add(parts.wings+'_'+direction,2,[side*.062,1.307,-.106],[1.51,1.51,1.51])
@@ -107,15 +114,16 @@ function dressSurface(points: Float32Array, p: number, joint: number, gear: stri
   }
 }
 
-export function fitPerusasu(base: Scan, head: Scan, face: Face, male: boolean, color: string | undefined, parts: Draft['parts'], packed: ArrayBuffer, style?: Appearance['hair'], hairBuffer?: ArrayBuffer): GaussianModel {
+export function fitPerusasu(base: Scan, head: Scan, face: Face, male: boolean, color: string | undefined, parts: Draft['parts'], packed: ArrayBuffer, style?: Appearance['hair'], hairBuffer?: ArrayBuffer, fitted?: Garment, accessoryBuffer?: ArrayBuffer): GaussianModel {
   const extras=accessoryParts(parts,face)
   const garment=parts.clothing==='hoodie'||parts.clothing==='armor' ? parts.clothing : null
   const hair = style && hairBuffer ? hairParts[`hair_${male?'m':'f'}_${style}`] : undefined
   const diff=head!==base
-  if (!diff && !male && (!color || color === 'natural') && !garment && !extras.length && !hair) return base
+  if (fitted && fitted.baseSamples!==base.skin.length) throw new Error('Asu on sovitettu eri pelaajamalliin.')
+  if (!diff && !male && (!color || color === 'natural') && !garment && !fitted && !extras.length && !hair) return base
   let bodyCount=base.skin.length
   if(diff) {bodyCount=head.skin.length; for(const tag of base.tags) if(!tag) bodyCount++}
-  const capacity=bodyCount + (hair?.[1] ?? 0) + extras.reduce((n,a)=>n+raidParts[a.id][1],0) + (garment?raidParts[garment][1]:0)
+  const capacity=bodyCount + (hair?.[1] ?? 0) + extras.reduce((n,a)=>n+fittedParts[a.id][1],0) + (fitted?.skin.length ?? 0) + (garment?raidParts[garment][1]:0)
   const points=new Float32Array(capacity*10), rotations=new Float32Array(capacity*4), skin=new Float32Array(capacity)
   const tint=hairColors.find(item=>item.id===color)?.tint
   const rgb=tint?[1,3,5].map(i=>parseInt(tint.slice(i,i+2),16)/255):null
@@ -125,6 +133,7 @@ export function fitPerusasu(base: Scan, head: Scan, face: Face, male: boolean, c
     for(let i=0;i<source.skin.length;i++){
       const tag=source.tags[i]
       if((filterHead && tag) || (hair && tag===3))continue
+      if(!tag && fitted && source===base && !(fitted.visible[i>>3] & (1<<(i&7)))) continue
       const j=used++, p=j*10
       points.set(source.points.subarray(i*10,i*10+10),p)
       rotations.set(source.rotations.subarray(i*4,i*4+4),j*4)
@@ -172,7 +181,10 @@ export function fitPerusasu(base: Scan, head: Scan, face: Face, male: boolean, c
     }
   }
   const decode=(id:Part,anchor?:Anchor)=>{
-    const [offset,length]=raidParts[id], d=new DataView(packed,offset,length*16)
+    const [offset,length]=fittedParts[id]
+    const source=Object.hasOwn(collectionParts,id) ? accessoryBuffer : packed
+    if (!source) throw new Error('Varusteen Gaussian-geometria puuttuu.')
+    const d=new DataView(source,offset,length*16)
     for(let i=0;i<length;i++){
       const r=i*16,x=d.getInt16(r,true)/4096,y=d.getInt16(r+2,true)/4096,z=d.getInt16(r+4,true)/4096
       const p=used*10, q=used*4
@@ -197,6 +209,12 @@ export function fitPerusasu(base: Scan, head: Scan, face: Face, male: boolean, c
       shapes[used]=(d.getUint8(r+12) & 2) ? 1 : 0
       points[p+9]=.97;rotations[q+3]=1;used++
     }
+  }
+  if (fitted) {
+    points.set(fitted.points,used*10)
+    skin.set(fitted.skin,used)
+    if(fitted.rotations) rotations.set(fitted.rotations,used*4)
+    used+=fitted.skin.length
   }
   extras.forEach(a=>decode(a.id,a))
   if(garment)decode(garment)

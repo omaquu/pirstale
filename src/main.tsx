@@ -1,3 +1,4 @@
+import { partyAuras } from './cards/partyAuras.mjs'
 import { raidBossId } from './cards/raidBosses.mjs'
 import { pirstaleLogo } from './cards/artUrls'
 import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -1186,6 +1187,7 @@ function Overlay() {
     let seaTrial: IkiTrial | undefined = seaRound && round.phase === 'PLAY_CARD' && round.scheduled
       ? { move: 'intro', at: round.startedAt - performance.timeOrigin } : undefined
 
+    const auras = partyAuras(round.slots)
     const slotState = new Map(
       round.slots.map((s, idx) => {
         const st = cardStats(s.draft)
@@ -1209,10 +1211,10 @@ function Overlay() {
             guarded: false,
             buffs: {
               atk: false,
-              shield: (st.startShield ?? 0) > 0,
+              shield: auras.shield > 0 || (st.startShield ?? 0) > 0,
               crit: false,
               doubleAtk: (st.doubleAttack ?? 0) > 0,
-              loot: (st.lootLuck ?? 0) > 0,
+              loot: auras.lootQuantity > 0 || (st.lootLuck ?? 0) > 0,
             },
             charging: false,
             chargingSkillName: '',

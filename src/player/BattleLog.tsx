@@ -1,3 +1,4 @@
+import { partyAuras } from '../cards/partyAuras.mjs'
 import { useEffect, useId, useMemo, useState } from 'react'
 import { assembleCard, type BattleEvent, type RaidRound, type RoundSlot } from '../cards/card'
 import { cardStats } from '../cards/equipment.mjs'
@@ -15,6 +16,8 @@ const bossAttacks: Partial<Record<BattleEvent['kind'], string>> = {
 }
 
 const effects = {
+  partyShield: ['🛡', 'Aamunkudoksen suoja-aura', 'Lisää kaikkien osallistujien suojaa koko raidin ajaksi.'],
+  partyLoot: ['✦', 'Yöbrokadin saalisaura', 'Kasvattaa koko ryhmän voittokultaa ja jokaisen saaman pakan mahdollisuutta antaa toinen samanlainen pakka.'],
   shield: ['🛡', 'Kilpi', 'Suojaa saapuvalta vahingolta.'],
   attack: ['⚔', 'Hyökkäys', 'Iskut tekevät enemmän vahinkoa.'],
   critical: ['✦', 'Kriittinen', 'Kriittisen iskun mahdollisuus kasvaa.'],
@@ -39,7 +42,7 @@ function EffectRow({ label, statuses, negative = false }: { label: string; statu
       const [icon, name, description] = effects[kind]
       const tooltip = `${id}-${kind}`
       return <span className="battle-effect" key={kind}>
-        <button type="button" className="battle-effect-icon" aria-label={name} aria-describedby={tooltip}>{icon}</button>
+        <button type="button" className="battle-effect-icon" aria-label={value ? name + ' ' + value : name} aria-describedby={tooltip}>{icon}</button>
         <span className="battle-effect-tooltip" role="tooltip" id={tooltip}>
           <strong>{name}{value ? ` · ${value}` : ''}</strong> {description}
         </span>
@@ -48,7 +51,7 @@ function EffectRow({ label, statuses, negative = false }: { label: string; statu
   </div>
 }
 
-function replay(slot: RoundSlot, events: BattleEvent[]) {
+function replay(slot: RoundSlot, events: BattleEvent[], auras: ReturnType<typeof partyAuras>) {
   const stats = cardStats(slot.draft)
   const log: { id: string; text: string; atMs: number }[] = []
   let hp = slot.startHp
@@ -125,6 +128,8 @@ function replay(slot: RoundSlot, events: BattleEvent[]) {
   }
 
   const activeBuffs: Effect[] = []
+  if (auras.shield > 0) activeBuffs.push({ kind: 'partyShield', value: `+${auras.shield}` })
+  if (auras.lootQuantity > 0) activeBuffs.push({ kind: 'partyLoot', value: `+${auras.lootQuantity} %` })
   if (shield > 0) activeBuffs.push({ kind: 'shield', value: String(shield) })
   if (buffs.attack > 0) activeBuffs.push({ kind: 'attack', value: `+${buffs.attack}` })
   if (buffs.crit > 0) activeBuffs.push({ kind: 'critical', value: `+${buffs.crit} %` })
@@ -151,7 +156,8 @@ export function BattleLog({ round, ownSlotId }: { round: RaidRound; ownSlotId: s
   const elapsed = round.phase === 'REWARD' ? Infinity : now - round.startedAt
   const events = useMemo(() => round.timeline.filter((event) => event.atMs <= elapsed), [round.timeline, elapsed])
   const slot = round.slots.find((entry) => entry.id === ownSlotId)
-  const view = slot ? replay(slot, events) : null
+  const auras = useMemo(() => partyAuras(round.slots), [round.slots])
+  const view = slot ? replay(slot, events, auras) : null
   const hp = view?.hp
   const ult = view?.ult
   const card = useMemo(() => {

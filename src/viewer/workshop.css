@@ -1226,3 +1226,5 @@
   .pack-cut-cover, .pack-cut-wrapper[data-cutting='true'] :is(.pack-cut-scissors, .pack-cut-cap, .pack-cut-guide) { animation: none; }
   .pack-carousel-cover img { transition: none; }
 }
+
+.item-card .party-aura { display: block; color: #fff1bf; font: 600 .68rem/1.12 system-ui, sans-serif; text-wrap: balance; }

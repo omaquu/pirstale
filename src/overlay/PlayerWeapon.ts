@@ -1,5 +1,5 @@
 import { useArtHostScene } from './ArenaArtLayer'
-import { useCallback, useLayoutEffect, useMemo, type RefObject } from 'react'
+import { use, useCallback, useLayoutEffect, useMemo, type RefObject } from 'react'
 import { useLoader } from '@react-three/fiber'
 import { FileLoader, Matrix4, Vector3, type Group } from 'three'
 import { weaponStyle } from '../cards/equipment.mjs'
@@ -7,12 +7,15 @@ import type { GaussianModel } from './GaussianActor'
 import type { ActorSlot } from './InkActors'
 import { battleJointCount, createPlayerBattlePose, arrowJoint, playerModelScale, releaseMs, weaponJoint, weaponScale } from './playerBattlePose.js'
 import { attachPlayerWeapon, raidSplatUrl } from './playerWeaponParts'
+import { collectionBuffer } from './collectionBuffer'
 import { registerPlayerSocket } from './playerSockets'
 
 export function usePlayerWeaponModel(model: GaussianModel, weapon: string | null) {
   const data = useLoader(FileLoader, raidSplatUrl, loader => loader.setResponseType('arraybuffer')) as ArrayBuffer
   const style = weaponStyle(weapon)
-  return useMemo(() => attachPlayerWeapon(model,style,data),[data,model,style])
+  const request = collectionBuffer('gear-weapons',[weapon])
+  const extra = request ? use(request) : undefined
+  return useMemo(() => attachPlayerWeapon(model,style,data,weapon,extra),[data,model,style,weapon,extra])
 }
 
 export function usePlayerBattleSampler(slot: ActorSlot, reducedMotion: boolean, mount: RefObject<Group | null>) {

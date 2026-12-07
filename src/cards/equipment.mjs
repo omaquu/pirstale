@@ -1,17 +1,29 @@
+import { starterHero, heroBonuses, roleSynergyBonus, tiers } from './heroes.mjs'
 import { readAppearance } from './appearance.mjs'
-import { starterHero, heroBonuses, roleSynergyBonus } from './heroes.mjs'
+import { accessories } from './collection-accessories.mjs'
+import { clothing } from './collection-clothing.mjs'
+import { collectionWeapons } from './collection-weapons.mjs'
+/** @typedef {'wings' | 'clothing' | 'ears' | 'glasses' | 'tail'} Slot */
+/** @typedef {{id:string,label:string,image:string,element:'shadow'|'ice'|'gold'|'fire'|'water'|'lightning'|'poison',attack:number,shield:number,lore:string,doubleAttack?:number,rarityFind?:number,dodge?:number,shieldGrant?:number,lootLuck?:number,partyShield?:number,partyLootQuantity?:number,tier?:string}} Gear */
+/** @type {Record<Slot,Gear[]>} */
 export const equipment = {
   wings: [
     { id: 'bat', label: 'Lepakonsiivet', image: 'wings', element: 'shadow', attack: 4, shield: 1, dodge: 4,
       lore: '”Yön kerhon siivet eivät kanna kohti aurinkoa, vaan suoraan varjojen ytimeen.”' },
     { id: 'angel', label: 'Enkelinsiivet', image: 'angel-wings', element: 'ice', attack: 1, shield: 5, doubleAttack: 14, rarityFind: 14, dodge: 5,
       lore: '”Jokainen höyhen muistaa lupauksen, joka vannottiin ennen tornien sortumista.”' },
+    ...accessories.wings,
   ],
   clothing: [
     { id: 'hoodie', label: 'Huppari', image: 'clothing', element: 'shadow', attack: 3, shield: 4, doubleAttack: 8, dodge: 4,
       lore: '”Hopealangoilla ommellut riimut kätkevät kantajansa katseilta — mutta eivät kohtalolta.”' },
+    { id: 'college', label: 'Collegehupparimekko', image: 'college', element: 'shadow', attack: 2, shield: 3, dodge: 6,
+      lore: 'Pehmeän collegen helmassa pääsee väistämään äänettömästi.' },
+    { id: 'goth', label: 'Goottiasu', image: 'goth', element: 'shadow', attack: 4, shield: 5, dodge: 5,
+      lore: '"Luumunvärinen brokadi peittää hopeasoljet. Helmassa häilyvät puolenyön varjot."' },
     { id: 'armor', label: 'Haarniska', image: 'armor', element: 'gold', attack: 1, shield: 7, shieldGrant: 16,
       lore: '”Valkyyrioiden teräs ei koskaan ruostu; se vain kerää taistelujen arpia kuin mitaleita.”' },
+    ...clothing,
   ],
   ears: [
     { id: 'cat', label: 'Kissankorvat', image: 'ears', element: 'shadow', attack: 4, shield: 1, dodge: 6,
@@ -20,18 +32,19 @@ export const equipment = {
       lore: '”Tuhkakruunun sirpaleista taotut sarvet hehkuvat sitä kuumempina, mitä lähempänä peto on.”' },
     { id: 'fox', label: 'Ketunkorvat', image: 'fox-ears', element: 'fire', attack: 3, shield: 4, lootLuck: 12, rarityFind: 10, dodge: 7,
       lore: '”Kitsunen vanha oveluus kuulee askeleet lumenkin alta — ja haistaa kätketyt aarteet.”' },
+    ...accessories.ears,
   ],
   tail: [{ id: 'tail', label: 'Ketunhäntä', image: 'tail', element: 'fire', attack: 2, shield: 2, lootLuck: 16, rarityFind: 8, dodge: 6,
-    lore: '”Kultasoljella sidottu onnenkipinä, joka houkuttelee harvinaisia korttipakkoja.”' }],
+    lore: '"Kultasoljella sidottu onnenkipinä, joka houkuttelee harvinaisia korttipakkoja."' }, ...accessories.tail],
   glasses: [
     { id: 'glasses', label: 'Sinivalolasit', image: 'glasses', element: 'water', attack: 3, shield: 3, rarityFind: 15, dodge: 3,
       lore: '”Safiirilinssien läpi näkee syvyyden virtaukset ja piilotetut harvinaisuudet.”' },
     { id: 'visor', label: 'Salamavisiiri', image: 'visor', element: 'lightning', attack: 6, shield: 1, doubleAttack: 24, lootLuck: 16, rarityFind: 22, dodge: 8,
       lore: '”Yksi salamanisku vangittuna kristalliin — tuplaa iskut ja vetää puoleensa parhaan luutin.”' },
+    ...accessories.glasses,
   ],
 }
 
-/** @typedef {keyof typeof equipment} Slot */
 /** @typedef {{ player: string, parts: Record<Slot, string | null>, weapon: string | null, background: string, hero?:typeof starterHero, appearance?:import('./appearance.mjs').Appearance }} Draft */
 /** @type {Slot[]} */
 export const slots = ['clothing', 'glasses', 'ears', 'tail', 'wings']
@@ -74,17 +87,30 @@ export const weapons = [
   { id: 'tidecaller', label: 'Merenkutsuja', image: 'blade', role: 'Lähitaistelija', element: 'water',
     attack: 11, shield: 4, vitality: 14, speed: 2, critical: 8, heal: 0, doubleAttack: 18,
     lore: '"Kolmikärjen ympärillä kiertää vuorovesi, joka ei koskaan laannu."' },
+  ...collectionWeapons,
 ]
 
 export const collection = slots.flatMap((slot) => equipment[slot].map((item) => ({ ...item, slot })))
 /** Variant IDs are kept in the inventory. These base IDs select the model and skill. */
 export function weaponStyle(id) {
-  return id === 'tidecaller' ? 'trident' : id
+  return id === 'tidecaller' ? 'trident' : weaponStyles.get(id) ?? id
 }
 export const weaponCards = weapons.map((item) => ({ ...item, slot: /** @type {const} */ ('weapon') }))
 export const allConsumables = [...collection, ...weaponCards]
 export const starterCollection = ['bat', 'hoodie', 'cat', 'glasses']
 export const starterWeapons = ['blade', 'shield', 'bow', 'wand', 'relic', 'trident']
+export const expeditionCollection = allConsumables.filter((item) => 'tier' in item && item.tier)
+const expeditionById = new Map(expeditionCollection.map(item => [item.id, item]))
+/** Card-face text generated from the same fields used when resolving a raid. */
+export function partyAuraLabel(id) {
+  const outfit = equipment.clothing.find(item => item.id === id)
+  if (outfit?.partyShield) return `Koko ryhmälle +${outfit.partyShield} suojaa`
+  if (outfit?.partyLootQuantity) return `Koko ryhmälle +${outfit.partyLootQuantity} % saalista`
+  return ''
+}
+
+const weaponStyles = new Map(collectionWeapons.map(({ id, style }) => [id, style]))
+
 export const rarity = (id) => {
   const tier = itemTier(id).tier
   return tier === 'legendary' || tier === 'unique' ? tier : 'regular'
@@ -96,6 +122,8 @@ const ITEM_TIER_MAP = {
   tail: { tier: 'uncommon', label: 'Uncommon', color: '#5ce08d' },
   fox: { tier: 'rare', label: 'Rare', color: '#66b2ff' },
   glasses: { tier: 'rare', label: 'Rare', color: '#66b2ff' },
+  college: { tier: 'rare', label: 'Rare', color: '#66b2ff' },
+  goth: { tier: 'epic', label: 'Epic', color: '#c77dff' },
   blade: { tier: 'rare', label: 'Rare', color: '#66b2ff' },
   bow: { tier: 'rare', label: 'Rare', color: '#66b2ff' },
   shield: { tier: 'epic', label: 'Epic', color: '#c77dff' },
@@ -111,6 +139,10 @@ const ITEM_TIER_MAP = {
 }
 
 export function itemTier(id) {
+  const newTier = expeditionById.get(id)?.tier
+  const row = newTier && tiers.find(({ id }) => id === newTier)
+  if (row) return { tier: row.id, color: row.color, label: row.label }
+
   return (id && ITEM_TIER_MAP[id]) || { tier: 'common', label: 'Common', color: '#b2bdc7' }
 }
 

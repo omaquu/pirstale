@@ -1,3 +1,4 @@
+import { partyAuraLabel } from '../cards/equipment.mjs'
 import type { CSSProperties } from 'react'
 import { stockBackground } from '../cards/stock'
 import { artPath, elements } from '../cards/card'
@@ -28,6 +29,6 @@ export function EquipmentCardFace({ item }: { item: EquipmentItem }) {
         {item.heal > 0 ? ` · Par. +${item.heal}` : item.vitality > 0 ? ` · HP +${item.vitality}` : item.critical > 0 ? ` · Kritti +${item.critical}%` : ''}
       </span>
     ) : grade !== 'regular' && <span className="item-role">{grade === 'unique' ? 'Uniikki' : 'Legendaarinen'}</span>}
-    {'lore' in item && item.lore && <span className="item-lore">{item.lore}</span>}
+    {partyAuraLabel(item.id) ? <span className="party-aura">{partyAuraLabel(item.id)}</span> : 'lore' in item && item.lore && <span className="item-lore">{item.lore}</span>}
   </>
 }

@@ -16,6 +16,7 @@ concurrency:
 
 jobs:
   cloudflare:
+    if: ${{ vars.PIRSTALE_HOSTED_API_BASE == '' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -79,7 +80,7 @@ jobs:
       - name: Build for GitHub Pages
         env:
           VITE_BASE: /pirstale/
-          VITE_API_BASE: ${{ needs.cloudflare.outputs.api_base || vars.VITE_API_BASE }}
+          VITE_API_BASE: ${{ vars.PIRSTALE_HOSTED_API_BASE || needs.cloudflare.outputs.api_base || vars.VITE_API_BASE }}
         run: npm run build && node scripts/prepare-pages.mjs
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3

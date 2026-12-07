@@ -6,7 +6,7 @@ type Person = {profile:string;handle:string;name:string}
 type Stored = { id:string;from:string;to:string;status:string;createdAt:number;expiresAt:number;
   sides:unknown[]; replay?:{durationMs:number}; [key:string]:unknown }
 
-export function createDuelStorage(db:D1Database) {
+export function createDuelStorage(db: Pick<D1Database, 'prepare' | 'batch'>) {
   const upsert = (profile:string, metrics:Metrics) => {
     const handle=crypto.randomUUID()
     return db.prepare(`INSERT INTO duel_players(profile,handle,name,collection,power)

@@ -1,0 +1,106 @@
+name: Pirstale raid API diagnostics
+
+on:
+  push:
+    branches: [pirstale-raid-probe]
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check raid responses and exception logs
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
+          VITE_API_BASE: ${{ vars.VITE_API_BASE }}
+        run: |
+          node --input-type=module <<'JS'
+          import { randomUUID } from 'node:crypto'
+          
+          const origin = new URL(process.env.VITE_API_BASE || 'https://pirstale.kuronen-jukka.workers.dev').origin
+          const account = process.env.CLOUDFLARE_ACCOUNT_ID
+          const root = 'https://api.cloudflare.com/client/v4/accounts/' + encodeURIComponent(account)
+          const script = '/workers/scripts/pirstale'
+          const probe = randomUUID()
+          const safeMessage = value => String(value ?? '')
+            .replaceAll(process.env.CLOUDFLARE_API_TOKEN || '\0', '[redacted]')
+            .replaceAll(account || '\0', '[account]')
+            .replace(/https?:\/\/\S+/g, '[url]')
+            .slice(0, 360)
+          const report = (stage, detail) => console.log(JSON.stringify({ stage, ...detail }))
+          
+          async function cloudflare(path, method = 'GET', body) {
+            const response = await fetch(root + path, {
+              method,
+              headers: {
+                Authorization: 'Bearer ' + process.env.CLOUDFLARE_API_TOKEN,
+                'Content-Type': 'application/json',
+              },
+              body: body === undefined ? undefined : JSON.stringify(body),
+              signal: AbortSignal.timeout(12000),
+            })
+            const data = await response.json()
+            if (!response.ok || !data.success) {
+              report(path.includes('/tails') ? 'tail-api' : path.includes('telemetry') ? 'logs-api' : 'storage-api',
+                { status: response.status, codes: data.errors?.map(error => error.code) })
+              return null
+            }
+            return data.result
+          }
+          const settings = await cloudflare(script + '/settings')
+          const binding = settings?.bindings?.find(candidate => candidate.name === 'DB')
+          report('production-bindings', {
+            database: binding?.type === 'd1',
+            coordinator: settings?.bindings?.some(candidate => candidate.name === 'RAID_COORDINATOR' && candidate.type === 'durable_object_namespace'),
+          })
+          if (binding?.id) {
+            const query = await cloudflare('/d1/database/' + encodeURIComponent(binding.id) + '/query', 'POST', {
+              sql: "SELECT json_valid(data) AS valid, CASE WHEN json_valid(data) THEN json_type(data,'$.round') END AS round_type, CASE WHEN json_valid(data) THEN json_extract(data,'$.round.phase') END AS phase FROM table_state WHERE id='main'",
+            })
+            report('raid-state', { rows: query?.[0]?.results?.map(({ valid, round_type, phase }) => ({
+              valid, round_type, phase: typeof phase === 'string' && /^[A-Z_]{1,24}$/.test(phase) ? phase : null,
+            })) })
+          }
+          
+            await Promise.all([
+              ['assets', 'GET', '/'],
+              ['auth', 'GET', '/api/auth/player'],
+              ['raid-preflight', 'OPTIONS', '/api/workshop/table'],
+              ['raid-snapshot', 'GET', '/api/workshop/table?snapshot=1'],
+            ].map(async ([name, method, path]) => {
+              try {
+                const url = new URL(path, origin)
+                url.searchParams.set('diagnostic', probe)
+                const response = await fetch(url, { method, signal: AbortSignal.timeout(10000) })
+                const body = await response.text()
+                let payload = null
+                try { payload = JSON.parse(body) } catch {}
+                const cfError = body.match(/error(?:\s|&nbsp;|<[^>]*>)+([1-9]\d{3})\b/i)?.[1]
+                report(name, { status: response.status, round: Boolean(payload?.round?.id), code: cfError,
+                  apiError: typeof payload?.error === 'string' && /^[a-z_]{1,60}$/.test(payload.error) ? payload.error : undefined })
+              } catch (error) { report(name, { failure: error.name }) }
+            }))
+          const to = Date.now()
+          const telemetry = await cloudflare('/workers/observability/telemetry/query', 'POST', {
+            queryId: 'pirstale-raid-diagnostic',
+            timeframe: { from: to - 15 * 60 * 1000, to },
+            dry: true,
+            limit: 25,
+            view: 'events',
+            parameters: { filters: [{ key: '$metadata.service', operation: 'eq', type: 'string', value: 'pirstale' }] },
+          })
+          const logEvents = telemetry?.events?.events ?? []
+          report('stored-events', {
+            count: logEvents.length,
+            errors: logEvents.flatMap(event => {
+              const source = event.source ?? {}
+              const metadata = event.$metadata ?? {}
+              const message = metadata.error ?? (metadata.level === 'error' ? metadata.message : undefined) ?? source.exception?.message
+              return message ? [safeMessage(message)] : []
+            }).slice(0, 8),
+          })
+          JS

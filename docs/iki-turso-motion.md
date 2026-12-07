@@ -26,6 +26,6 @@ Vertailutiedosto on `Iki-Turso-Meripoyta.html`. Sen kaksi pääaaltoa tuottavat 
 
 Vesi ja kiinteät splatit kirjoittavat syvyyden. Sateen ja renkaiden läpikuultava kerros käyttää syvyystestiä. Automaattimuodossa veistetty kivi, lauta ja suomuharjanne käyttävät kulmikasta splattia, pehmeä kudos, vesi ja vaahto pyöreää. Tarkista dev-valikon pakotettu pyöreä ja kulmikas muoto myös pelipöydän omalla shaderilla.
 
-Korttialustan noste määräytyy 35 tukipisteen korkeimmasta aallonharjasta kallistetun kannen alla. Kortti ja käyttöliittymä kelluvat alustan mukana. Testaa kaikki 12 paikkaa, korkeat sukellusaallot ja kortin kääntö.
+Kortti ja tilarivit kelluvat yhtenä ryhmänä. Korkeus lasketaan kortin ja tilarivien alta 55 tukipisteestä. Liike pyöristyy, kun korkein tukipiste vaihtuu tai viereisen kortin noustessa sen tilarivin luettavuus vaatii lisää tilaa. Lautan ja kortin vaste alkaa loivasti aallon lähestyessä ja jatkuu harjan mentyä ohi. Testaa kaikki 12 paikkaa, korkeat sukellusaallot ja kortin kääntö.
 
 Paluusukelluksessa pidä pelaajalinjan kosketuspisteet ja yhteiset osuma-ajat ennallaan. Jatka viimeisestä pelaajasta kahden viimeisen paikan suuntaista tangenttia ennen pinnan alitusta. Serpentiinin umpinainen sisäpinta ja suomut käyttävät samoja 97 selkärangan niveltä ja samaa bossin värisyvyyskerrosta.

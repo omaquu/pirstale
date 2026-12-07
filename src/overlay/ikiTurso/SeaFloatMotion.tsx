@@ -27,21 +27,32 @@ function smoothUnit(value: number) {
   return t * t * (3 - 2 * t)
 }
 
+const floatWaveSpread = 1.65
+
+// A rounded upper bound removes the kink when another sample becomes the highest.
+function smoothSupport(a: number, b: number, blend: number) {
+  const overlap = Math.max(0, blend - Math.abs(a - b))
+  return Math.max(a, b) + overlap * overlap / (4 * blend)
+}
+
 // Water displacement at a card berth. Keep these components and impact rings in
 // step with seaSurface and impactWave in SeaSplatSurface. All distances are world units.
-export function cardWaterHeight(x: number, z: number, t: number, age: number, contacts: WaterContact[]) {
+export function cardWaterHeight(x: number, z: number, t: number, age: number, contacts: WaterContact[], waveSpread = 1) {
   const px = x * 6.9 / seaRadii[0], pz = z * 8.6 / seaRadii[1] + 2.1
   const crest = Math.sin(.52*px + .83*pz - 1.44*t)
   let height = .62 * (.235*crest + .092*crest*crest - .046
     + .10*Math.sin(-1.69*px + 1.24*pz - 2.01*t) + .031*Math.sin(2.84*px + 1.59*pz + 2.57*t))
+  // Give the floating card support a gentle lead-in to keep it clear of the steep first crest.
+  const leadIn = waveSpread === 1 ? 0 : .10
   for (const hit of contacts) {
     const s = age-hit.at
-    if (s <= 0 || s >= 2.50) continue
+    if (s <= -leadIn || s >= 2.50) continue
     const front = .08 + 1.23*s, width = .14 + .075*s
     const d = (Math.hypot(x-hit.x,z-hit.z)-front)/width
-    if (d > 3 || d < -5) continue
-    const gain = .255 * hit.strength * smoothUnit(s/.11) * (1-smoothUnit((s-.75)/1.75)) / (1+.38*front)
-    height += gain * (Math.exp(-d*d) + .39*Math.exp(-((d+2.3)**2)))
+    const lead = d / waveSpread, trailing = (d + 2.3) / waveSpread
+    if (waveSpread === 1 && (lead > 3 || trailing < -2.7)) continue
+    const gain = .255 * hit.strength * smoothUnit((s+leadIn)/(.11+leadIn)) * (1-smoothUnit((s-.75)/1.75)) / (1+.38*front)
+    height += gain * (Math.exp(-lead*lead) + .39*Math.exp(-trailing*trailing))
   }
   return -.10 + height
 }
@@ -83,11 +94,14 @@ export function SeaFloatMotion({ active, reducedMotion, trial, children }: {
         const dx = f.x - hit.x, dz = f.z - hit.z, distance = Math.hypot(dx, dz)
         const front = .08 + 1.23 * s, width = .14 + .075 * s
         const d = (distance - front) / width
-        if (d > 3 || d < -5) continue
-        const trailing = d + 2.3, lead = Math.exp(-d*d), back = .39 * Math.exp(-trailing*trailing)
-        const gain = .255 * hit.strength * smoothUnit(s/.11) * (1-smoothUnit((s-.75)/1.75)) / (1+.38*front)
+        // The hull responds over a wider span than the visible crest.
+        const leadDistance = d / floatWaveSpread
+        const trailingDistance = (d + 2.3) / floatWaveSpread
+        const lead = Math.exp(-leadDistance*leadDistance), back = .39 * Math.exp(-trailingDistance*trailingDistance)
+        const gain = .255 * hit.strength * smoothUnit(s/.30) * (1-smoothUnit((s-.75)/1.75)) / (1+.38*front)
         h += gain * (lead+back) * .78
-        const slope = Math.max(-.18,Math.min(.18,-2*gain*(d*lead+trailing*back)/width)) / Math.max(distance,.001)
+        const gradient = -2 * gain * (leadDistance*lead + trailingDistance*back) / (width * floatWaveSpread)
+        const slope = .13 * f.rock * Math.tanh(gradient / .30) / Math.max(distance,.001)
         pitch -= slope * (Math.sin(f.yaw)*dx+Math.cos(f.yaw)*dz)
         roll += slope * (Math.cos(f.yaw)*dx-Math.sin(f.yaw)*dz)
       }
@@ -100,7 +114,8 @@ export function SeaFloatMotion({ active, reducedMotion, trial, children }: {
         for (const { dx, dz } of cardSupports[i]) {
           const wx=f.x+e[0]*dx+e[8]*dz, wz=f.z+e[2]*dx+e[10]*dz
           const plane = e[1]*dx + e[9]*dz
-          h = Math.max(h, cardWaterHeight(wx,wz,t,age,contacts) - plane)
+          const support = cardWaterHeight(wx,wz,t,age,contacts,floatWaveSpread) - plane
+          h = smoothSupport(h,support,.040)
         }
         h += .022
       }
@@ -112,11 +127,11 @@ export function SeaFloatMotion({ active, reducedMotion, trial, children }: {
     const maxHeightStep = .045
     for (let i = 1; i < TABLE_SLOT_COUNT; i++) {
       const current = transforms[i].elements
-      current[13] = Math.max(current[13], transforms[i - 1].elements[13] - maxHeightStep)
+      current[13] = smoothSupport(current[13], transforms[i - 1].elements[13] - maxHeightStep, .026)
     }
     for (let i = TABLE_SLOT_COUNT - 2; i >= 0; i--) {
       const current = transforms[i].elements
-      current[13] = Math.max(current[13], transforms[i + 1].elements[13] - maxHeightStep)
+      current[13] = smoothSupport(current[13], transforms[i + 1].elements[13] - maxHeightStep, .026)
     }
   }, -5)
   return <FloatContext.Provider value={active ? transforms : still}>{children}</FloatContext.Provider>

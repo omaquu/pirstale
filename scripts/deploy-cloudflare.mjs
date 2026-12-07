@@ -48,10 +48,9 @@ console.log('Applying migrations to ' + binding.database_name)
 const filename = resolve('wrangler.production.' + randomUUID() + '.local.json')
 try {
   writeFileSync(filename, JSON.stringify(config))
-  run(['d1', 'migrations', 'apply', 'DB', '--remote', '--config', filename])
-  const log = run(['deploy', '--config', filename], ['ignore', 'pipe', 'inherit'])
-  process.stdout.write(log)
-  const origin = process.env.VITE_API_BASE?.trim() || log.match(/https:\/\/[a-z\d.-]+\.workers\.dev\b/i)?.[0]
+  // One-off recovery of the verified version. Pages still publishes the web preview.
+  run(['rollback', '4a377bb2-ec34-4460-9f44-0d1aad6b7979', '--yes', '--message', 'Restore the last verified raid API for the water preview', '--config', filename])
+  const origin = process.env.VITE_API_BASE?.trim() || 'https://pirstale.kuronen-jukka.workers.dev'
   if (!origin || new URL(origin).protocol !== 'https:') throw new Error('Worker deployed. Configure VITE_API_BASE with its HTTPS origin.')
   const api = new URL('/api/workshop/table?snapshot=1', origin)
   let verified = false

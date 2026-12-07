@@ -278,6 +278,13 @@
   transition: transform 95ms ease-out;
   filter: drop-shadow(0 3px 3px #140b20);
 }
+.item-art[data-illustrated] img {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: none;
+}
 .item-hover-tip {
   position: absolute;
   left: 50%;
@@ -716,6 +723,14 @@
 .art-aperture::after { content: ''; position: absolute; inset: 0; pointer-events: none;
   box-shadow: inset 2px 3px 5px #0f091aaf, inset -1px -1px 3px #100a2055; }
 .printed-background { transform: translate(calc(var(--pan-x, 0px) * -1.6),calc(var(--pan-y, 0px) * -1.6)); }
+.printed-illustration {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 32%;
+  transform: translate(calc(var(--pan-x, 0px) * -.5), calc(var(--pan-y, 0px) * -.5)) scale(1.08);
+}
 .wing-layer { transform: translate(calc(var(--pan-x, 0px) * -.84),calc(var(--pan-y, 0px) * -.84)); }
 .body-layer { transform: translate(calc(var(--pan-x, 0px) * -.22),calc(var(--pan-y, 0px) * -.22)); filter: drop-shadow(1px 3px 2px #0d0b1b8c); }
 .hero-face .printed-frame, .hero-face .printed-back { position: absolute; inset: 0; pointer-events: none; z-index: 2; }

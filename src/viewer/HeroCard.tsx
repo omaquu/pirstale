@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type RefObject } from 'react'
 import { artPath, type Card } from '../cards/card'
+import { equipmentArt } from '../cards/artUrls'
 import { cardSlotRect, faceSize, imageWindow, landscapeWindow, paintFace, portraitRectFor, type CardStatDeltas } from '../cards/face'
 import { stockBackground } from '../cards/stock'
 import { paintWearOverlay, raggedCardClipPath, raggedCardPolygon, cardWearLevels, cardWearSeed } from '../cards/wear'
@@ -216,7 +217,7 @@ export function HeroCard({
                 </span>
                 <strong className="item-name">{item.label}</strong>
                 <span className="item-art">
-                  <img src={`${artPath}/collectibles/${item.image}.png`} alt="" draggable={false} />
+                  <img src={equipmentArt(item.image)} alt="" draggable={false} />
                 </span>
                 <span className="item-stats">
                   <span>Hyökk. +{item.attack}</span>
@@ -246,7 +247,7 @@ export function HeroCard({
               </div>
               <strong className="scp-name">{activePreviewItem.label}</strong>
               <div className="scp-art">
-                <img src={`${artPath}/collectibles/${activePreviewItem.image}.png`} alt="" />
+                <img src={equipmentArt(activePreviewItem.image)} alt="" />
               </div>
               <div className="scp-stats">{activePreviewItem.summary}</div>
               {activePreviewItem.lore && <p className="scp-lore">{activePreviewItem.lore}</p>}
@@ -378,11 +379,13 @@ export function MiniHeroCard({
   active,
   disabled,
   onSelect,
+  illustration,
 }: {
   card: Card
   active: boolean
   disabled: boolean
   onSelect?: () => void
+  illustration?: string
 }) {
   const panelRef = useRef<HTMLCanvasElement>(null)
   const wearRef = useRef<HTMLCanvasElement>(null)
@@ -466,8 +469,12 @@ export function MiniHeroCard({
         <div className="mini-hero-full-face">
           {wornPrint ? <WornHeroFace compact torn={isBroken} card={card} wear={scratchWear} curlWear={curlWear} wearSeed={wearSeed} /> : <>
           <div className="art-aperture" style={placement(imageWindow)}>
-            <img className="printed-background" src={`${artPath}/bg-${card.background}.png`} alt="" style={placement(landscapeWindow, imageWindow)} />
-            <img className="printed-layer body-layer" alt="" draggable={false} src={card.art.portrait} style={placement(portraitRectFor(card.name), imageWindow)} />
+            {illustration
+              ? <img className="printed-illustration" src={illustration} alt="" draggable={false} loading="lazy" />
+              : <>
+                <img className="printed-background" src={`${artPath}/bg-${card.background}.png`} alt="" style={placement(landscapeWindow, imageWindow)} />
+                <img className="printed-layer body-layer" alt="" draggable={false} src={card.art.portrait} style={placement(portraitRectFor(card.name), imageWindow)} />
+              </>}
           </div>
           <canvas className="printed-frame" ref={panelRef} width={faceSize.width} height={faceSize.height} aria-hidden="true" />
           <canvas className="printed-wear" ref={wearRef} width={faceSize.width} height={faceSize.height} aria-hidden="true" />

@@ -1,7 +1,8 @@
 import { partyAuraLabel } from '../cards/equipment.mjs'
 import type { CSSProperties } from 'react'
 import { stockBackground } from '../cards/stock'
-import { artPath, elements } from '../cards/card'
+import { elements } from '../cards/card'
+import { equipmentArt, hasGeneratedEquipmentArt } from '../cards/artUrls'
 import { itemTier, rarity, slotLabels, type collection, type weaponCards } from '../cards/equipment.mjs'
 
 export type EquipmentItem = (typeof collection)[number] | (typeof weaponCards)[number]
@@ -21,7 +22,9 @@ export function EquipmentCardFace({ item }: { item: EquipmentItem }) {
   return <>
     <span className="card-type">{slotLabels[item.slot]} <span>{elements[item.element].label}</span></span>
     <strong className="item-name">{item.label}</strong>
-    <span className="item-art"><img src={`${artPath}/collectibles/${item.image}.png`} alt="" draggable={false} /></span>
+    <span className="item-art" data-illustrated={hasGeneratedEquipmentArt(item.image) || undefined}>
+      <img src={equipmentArt(item.image)} alt="" draggable={false} loading="lazy" />
+    </span>
     <span className="item-stats"><span>Hyökk. +{item.attack}</span><span>Suoja +{item.shield}</span></span>
     {item.slot === 'weapon' ? (
       <span className="item-role">

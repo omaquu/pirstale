@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import { assembleCard } from '../cards/card'
 import { allConsumables, starterDraft } from '../cards/equipment.mjs'
-import { starterHero } from '../cards/heroes.mjs'
-import { packArt } from '../cards/artUrls'
+import { heroAffinityOf, lilithHero, seliaHero, starterHero, tiers } from '../cards/heroes.mjs'
+import { packArt, wikiHeroArt } from '../cards/artUrls'
 import { EquipmentCardFace, equipmentCardPrint } from '../viewer/EquipmentCardFace'
 import { MiniHeroCard } from '../viewer/HeroCard'
 import './game-wiki-cards.css'
@@ -60,25 +60,45 @@ function TextList({ lines }: { lines: string[] }) {
   return lines.length === 0 ? null : <ul>{lines.map(line => <li key={line}>{line}</li>)}</ul>
 }
 const equipmentById = new Map(allConsumables.map(item => [item.id, item]))
-const heroPreviews = new Map(items.filter(item => item.kind === 'hero').map(item =>
-  [item.id, assembleCard({ ...starterDraft, hero: { ...starterHero, id: item.id, name: item.label } })]))
-
-function WikiCard({ item, linked = false }: { item: Item; linked?: boolean }) {
+function WikiCard({ item, linked = false, heroTier = 0 }: { item: Item; linked?: boolean; heroTier?: number }) {
   const equipment = equipmentById.get(item.id)
-  const hero = heroPreviews.get(item.id)
+  const hero = useMemo(() => {
+    if (item.kind !== 'hero') return null
+    const preset = [starterHero, lilithHero, seliaHero].find(hero => hero.name === item.label)
+    const preview = { ...starterHero, id: item.id, name: item.label, tier: heroTier,
+      affinity: preset?.affinity ?? '', lore: preset?.lore }
+    return assembleCard({ ...starterDraft, hero: { ...preview, affinity: heroAffinityOf(preview) } })
+  }, [item, heroTier])
   const open = linked ? () => { location.hash = cardUrl(item.id) } : undefined
-  return <div className="wiki-card-stage" onPointerMove={event => {
-    const bounds = event.currentTarget.getBoundingClientRect()
-    event.currentTarget.style.setProperty('--tilt-x', ((.5 - (event.clientY - bounds.top) / bounds.height) * 22) + 'deg')
-    event.currentTarget.style.setProperty('--tilt-y', (((event.clientX - bounds.left) / bounds.width - .5) * 24) + 'deg')
-  }} onPointerLeave={event => {
-    event.currentTarget.style.removeProperty('--tilt-x')
-    event.currentTarget.style.removeProperty('--tilt-y')
-  }}>
-    {equipment && (linked
-      ? <button type="button" className="collectible item-card" {...equipmentCardPrint(equipment)} onClick={open}><EquipmentCardFace item={equipment}/></button>
-      : <div className="collectible item-card" {...equipmentCardPrint(equipment)}><EquipmentCardFace item={equipment}/></div>)}
-    {hero && <MiniHeroCard card={hero} active={false} disabled={false} onSelect={open}/>}
+  const print = equipment && equipmentCardPrint(equipment)
+
+  function tilt(event: PointerEvent<HTMLDivElement>) {
+    if (event.pointerType === 'touch' || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const stage = event.currentTarget
+    const box = stage.getBoundingClientRect()
+    const x = Math.max(-.5, Math.min(.5, (event.clientX - box.left) / box.width - .5))
+    const y = Math.max(-.5, Math.min(.5, (event.clientY - box.top) / box.height - .5))
+    stage.dataset.tilting = ''
+    stage.style.setProperty('--tilt-x', (-y * 15) + 'deg')
+    stage.style.setProperty('--tilt-y', (x * 20) + 'deg')
+    stage.style.setProperty('--art-x', (-x * 5) + '%')
+    stage.style.setProperty('--art-y', (-y * 5) + '%')
+    stage.style.setProperty('--foil-pan', (50 - x * 90) + '%')
+  }
+  function rest({ currentTarget }: PointerEvent<HTMLDivElement>) {
+    delete currentTarget.dataset.tilting
+    for (const property of ['--tilt-x', '--tilt-y', '--art-x', '--art-y', '--foil-pan']) {
+      currentTarget.style.removeProperty(property)
+    }
+  }
+
+  if (equipment && print) return <div className="wiki-card-stage" onPointerMove={tilt} onPointerLeave={rest} onPointerCancel={rest}>
+    {linked
+      ? <button type="button" className="collectible item-card" {...print} onClick={open} aria-label={item.label}><EquipmentCardFace item={equipment}/></button>
+      : <div className="collectible item-card" {...print}><EquipmentCardFace item={equipment}/></div>}
+  </div>
+  return hero && <div className="wiki-card-stage">
+    <MiniHeroCard card={hero} active={false} disabled={false} onSelect={open} illustration={wikiHeroArt(hero.name)}/>
   </div>
 }
 type Ownership = Map<string, number> | null
@@ -87,11 +107,11 @@ function OwnedLabel({ id, owned }: { id: string; owned: Ownership }) {
   const count = owned.get(id) ?? 0
   return <small className="wiki-owned" data-owned={count > 0}>{count ? 'Omistat · ' + count + ' kpl' : 'Puuttuu kokoelmastasi'}</small>
 }
-function ItemList({ list, owned }: { list: Item[]; owned: Ownership }) {
+function ItemList({ list, owned, heroTier = 0 }: { list: Item[]; owned: Ownership; heroTier?: number }) {
   const [limit, setLimit] = useState(30)
   return <>
     <ul className="wiki-item-list">{list.slice(0, limit).map(item =>
-      <li key={item.id}><WikiCard item={item} linked/><OwnedLabel id={item.id} owned={owned}/></li>)}</ul>
+      <li key={item.id}><WikiCard item={item} linked heroTier={heroTier}/><OwnedLabel id={item.id} owned={owned}/></li>)}</ul>
     {limit < list.length && <button className="wiki-more" onClick={() => setLimit(n => n + 30)}>Näytä lisää ({list.length - limit})</button>}
   </>
 }
@@ -99,11 +119,14 @@ function PackLinks({ list }: { list: Pack[] }) {
   return <ul className="wiki-pack-list">{list.map(pack => <li key={pack.id}><a href={packUrl(pack.id)}>
     <img src={packArt(pack.id)} alt="" loading="lazy"/><strong>{pack.label}</strong></a></li>)}</ul>
 }
-function ItemPage({ item, owned }: { item: Item; owned: Ownership }) {
+function ItemPage({ item, owned, heroTier, setHeroTier }: {
+  item: Item; owned: Ownership; heroTier: number; setHeroTier: (tier: number) => void
+}) {
   const category = collection.find(c => c.kind === item.kind)!
   return <>
     <a className="wiki-back" href={'#wiki/' + category.id}>‹ {category.title}</a>
-    <div className="wiki-item-heading"><WikiCard item={item}/><div><h2>{item.label}</h2><p>{[item.slotLabel, item.rarityLabel].filter(Boolean).join(' · ')}</p><OwnedLabel id={item.id} owned={owned}/></div></div>
+    <div className="wiki-item-heading"><WikiCard item={item} heroTier={heroTier}/><div><h2>{item.label}</h2><p>{[item.slotLabel, item.rarityLabel].filter(Boolean).join(' · ')}</p><OwnedLabel id={item.id} owned={owned}/></div></div>
+    {item.kind === 'hero' && <HeroRarity value={heroTier} onChange={setHeroTier}/>}
     {item.description && <p>{item.description}</p>}
     {!!item.stats?.length && <><h3>Ominaisuudet</h3><TextList lines={item.stats}/></>}
     {item.prerequisite && <p>{item.prerequisite}</p>}
@@ -137,7 +160,13 @@ function PackPage({ pack }: { pack: Pack }) {
 
   </>
 }
+function HeroRarity({ value, onChange }: { value: number; onChange: (value: number) => void }) {
+  return <label className="wiki-filter">Harvinaisuus <select value={value} onChange={event => onChange(Number(event.target.value))}>
+    {tiers.map((tier, index) => <option key={tier.id} value={index}>{tier.label}</option>)}
+  </select></label>
+}
 export default function GameWiki({ table, save }: { table?: PracticeTable; save: Save }) {
+  const [heroTier, setHeroTier] = useState(0)
   const owned = useMemo(() => wikiOwnedCards(table, save), [table, save])
   const [route, setRoute] = useState(readRoute)
   const { path, term } = route
@@ -175,7 +204,7 @@ export default function GameWiki({ table, save }: { table?: PracticeTable; save:
   const nav = [{id:'',title:'Peliwikin etusivu'}, {id:'pakat',title:'Korttipakat'}, ...collection,
     ...guideIds.map(id => ({id, title:guideTitles[id]}))]
   let body
-  if (item) body = <ItemPage item={item} owned={owned}/>
+  if (item) body = <ItemPage item={item} owned={owned} heroTier={heroTier} setHeroTier={setHeroTier}/>
   else if (pack) body = <PackPage pack={pack}/>
   else if (path === 'haku') {
     const foundItems = sortedItems.filter(i => matchesOwnership(i) && hasTerms(itemSearch.get(i.id)!))
@@ -189,7 +218,7 @@ export default function GameWiki({ table, save }: { table?: PracticeTable; save:
       {!waiting && !foundItems.length && !foundPacks.length && !foundGuides.length && <p>{route.missing && !terms.length ? 'Omistat kaikki luettelon kortit.' : 'Yhtään osumaa ei löytynyt.'} Kokeile toista hakua tai <a href="#wiki/haku">selaa kaikkia kortteja</a>.</p>}</>
   } else if (category) {
     const list = sortedItems.filter(i => i.kind === category.kind && matchesOwnership(i))
-    body = <><h2>{category.title}</h2>{missingFilter}{waiting ? pending : <><p role="status">{list.length} korttia{route.missing && !list.length ? ' · Omistat kaikki tämän ryhmän kortit.' : ''}</p><ItemList key={path + route.missing} list={list} owned={owned}/></>}</>
+    body = <><h2>{category.title}</h2>{category.kind === 'hero' && <HeroRarity value={heroTier} onChange={setHeroTier}/>} {missingFilter}{waiting ? pending : <><p role="status">{list.length} korttia{route.missing && !list.length ? ' · Omistat kaikki tämän ryhmän kortit.' : ''}</p><ItemList key={path + route.missing} list={list} owned={owned} heroTier={heroTier}/></>}</>
   } else if (path === 'pakat') body = <><h2>Korttipakat</h2><p>Valitse pakka nähdäksesi sen nostosäännöt ja kaikki mahdolliset kortit.</p><PackLinks list={packs}/></>
   else if (guideIds.includes(path as GuideId)) body = <WikiGuide page={path as GuideId}/>
   else if (!path) body = <><h2>Etsi kokoelmastasi puuttuva kortti</h2>

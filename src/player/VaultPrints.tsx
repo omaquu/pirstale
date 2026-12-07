@@ -1,7 +1,8 @@
 import { useEffect, useMemo } from 'react'
 import { useThree } from '@react-three/fiber'
 import { CanvasTexture, SRGBColorSpace, type Texture } from 'three'
-import { artPath, assembleCard, elements, type PracticeTable } from '../cards/card'
+import { assembleCard, elements, type PracticeTable } from '../cards/card'
+import { equipmentArt, hasGeneratedEquipmentArt } from '../cards/artUrls'
 import { allConsumables, itemTier, rarity, slotLabels, type Draft } from '../cards/equipment.mjs'
 import { faceSize, paintFace } from '../cards/face'
 import { stockTile } from '../cards/stock'
@@ -94,9 +95,19 @@ function paintEquipment(ctx: CanvasRenderingContext2D, item: EquipmentItem, icon
   ctx.lineWidth = 3
   ctx.strokeRect(28, 149, width - 56, 382)
   if (icon?.naturalWidth) {
-    const scale = Math.min(366 / icon.naturalWidth, 344 / icon.naturalHeight)
-    const w = icon.naturalWidth * scale, h = icon.naturalHeight * scale
-    ctx.drawImage(icon, (width - w) / 2, 340 - h / 2, w, h)
+    if (hasGeneratedEquipmentArt(item.image)) {
+      const artWidth = width - 58
+      const artHeight = 380
+      const scale = Math.max(artWidth / icon.naturalWidth, artHeight / icon.naturalHeight)
+      const sourceWidth = artWidth / scale
+      const sourceHeight = artHeight / scale
+      ctx.drawImage(icon, (icon.naturalWidth - sourceWidth) / 2, (icon.naturalHeight - sourceHeight) / 2,
+        sourceWidth, sourceHeight, 29, 150, artWidth, artHeight)
+    } else {
+      const scale = Math.min(366 / icon.naturalWidth, 344 / icon.naturalHeight)
+      const w = icon.naturalWidth * scale, h = icon.naturalHeight * scale
+      ctx.drawImage(icon, (width - w) / 2, 340 - h / 2, w, h)
+    }
   }
   ctx.textAlign = 'center'
   ctx.fillStyle = color
@@ -127,7 +138,7 @@ function GearPrint({ item, index, total }: { item: EquipmentItem; index: number;
       invalidate()
     }
     image.onload = render
-    image.src = `${artPath}/collectibles/${item.image}.png`
+    image.src = equipmentArt(item.image)
     render()
     return () => { image.onload = null }
   }, [invalidate, item, texture])

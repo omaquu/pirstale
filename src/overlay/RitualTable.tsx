@@ -1,5 +1,5 @@
 import { useFrame } from '@react-three/fiber'
-import { lazy, Suspense, useEffect, useMemo, useRef } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, type RefObject } from 'react'
 import {
   Color,
   Group,
@@ -463,7 +463,7 @@ function drawBilliardFeltTexture(bossId: BossKind) {
 export function RitualTable({
   bossId = 'warden',
   reducedMotion,
-  sea = false, rain = false, ikiTrial, defeatedAt, referenceWater = false,
+  sea = false, rain = false, ikiTrial, defeatedAt, referenceWater = false, beamReach,
 }: {
   bossId?: BossKind
   slotCount?: number
@@ -473,6 +473,7 @@ export function RitualTable({
   ikiTrial?: IkiTrial
   defeatedAt?: number
   referenceWater?: boolean
+  beamReach?: RefObject<number>
 }) {
   const theme = themes[bossId === 'iki-turso' ? 'angler' : bossId === 'kalma' ? 'warden' : bossId]
   const inlay = useMemo(() => tableInlay(bossId), [bossId])
@@ -520,16 +521,16 @@ export function RitualTable({
 
   const tableMeshes = sea ? (
     <group>
-      <mesh position-y={-.443} scale={[tableWidth, 1, tableLength]}>
+      {!referenceWater && <mesh position-y={-.443} scale={[tableWidth, 1, tableLength]}>
         <cylinderGeometry args={[4.30, 4.19, .628, 96]} />
         <meshBasicMaterial color="#162435" />
-      </mesh>
+      </mesh>}
       {referenceWater ? (
         <Suspense fallback={null}>
           <ReferenceSeaSurface radii={[4.33 * tableWidth, 4.33 * tableLength]} reducedMotion={reducedMotion}
-            trial={ikiTrial} defeatedAt={defeatedAt} rain={rain} />
+            trial={ikiTrial} defeatedAt={defeatedAt} rain={rain} beamReach={beamReach} />
         </Suspense>
-      ) : <SeaSplatSurface radii={[4.33 * tableWidth, 4.33 * tableLength]} reducedMotion={reducedMotion} trial={ikiTrial} defeatedAt={defeatedAt} rain={rain} />}
+      ) : <SeaSplatSurface radii={[4.33 * tableWidth, 4.33 * tableLength]} reducedMotion={reducedMotion} trial={ikiTrial} defeatedAt={defeatedAt} rain={rain} beamReach={beamReach} />}
     </group>
   ) : (
     <group>

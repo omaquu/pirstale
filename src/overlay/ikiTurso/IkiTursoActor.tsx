@@ -1,9 +1,10 @@
 import { useFrame } from '@react-three/fiber'
-import { useCallback, useMemo, useRef } from 'react'
+import { useCallback, useMemo, useRef, type RefObject } from 'react'
 import type { Group } from 'three'
 import { ArenaArtLayer } from '../ArenaArtLayer'
 import { GaussianActor } from '../GaussianActor'
-import { fallTiming } from './cinematic.js'
+import { beaconBearing, fallTiming } from './cinematic.js'
+import { beaconReach } from './beaconOcclusion.js'
 import { IkiReferenceEffects, IkiTreasure, selectCloud } from './IkiReferenceEffects'
 import { useIkiShadowMesh } from './IkiShadowMesh'
 import { IkiWaterEffects } from './IkiWaterEffects'
@@ -34,8 +35,8 @@ function MasonryFracture({ startedAt }: { startedAt: number }) {
   </>
 }
 
-export default function IkiTursoActor({ trial, reducedMotion, defeatedAt }: {
-  trial?: IkiTrial; reducedMotion: boolean; defeatedAt?: number
+export default function IkiTursoActor({ trial, reducedMotion, defeatedAt, beam }: {
+  trial?: IkiTrial; reducedMotion: boolean; defeatedAt?: number; beam: RefObject<number>
 }) {
   const rig = useMemo(getIkiRig, [])
   const data = useMemo(() => selectCloud(0), [])
@@ -54,6 +55,7 @@ export default function IkiTursoActor({ trial, reducedMotion, defeatedAt }: {
   const sampleBody = (pose: Float32Array, time: number) => {
     sample(pose,time)
     shadow.update(pose)
+    beam.current=beaconReach(pose,rig.shadowBody,rig.shadowHead,beaconBearing(reducedMotion?0:time))
   }
   return <>
     <ArenaArtLayer kind="boss" renderOrder={4} solidSurface>
@@ -65,7 +67,7 @@ export default function IkiTursoActor({ trial, reducedMotion, defeatedAt }: {
     </ArenaArtLayer>
     {shadow.element}
     <group position={IKI_ORIGIN} scale={IKI_SCALE}>
-      <IkiReferenceEffects layer="weather" startedAt={defeatedAt} reducedMotion={reducedMotion} />
+      <IkiReferenceEffects layer="weather" startedAt={defeatedAt} reducedMotion={reducedMotion} beam={beam} />
     </group>
     {dead && <MasonryFracture startedAt={defeatedAt} />}
     {!dead && trial && <IkiWaterEffects trial={trial} />}

@@ -1,5 +1,7 @@
 # Terävän Gaussian-pikselikohtauksen resepti
 
+[Gaussian-raidikartan rakentaminen](gaussian-raidikartan-opas.md) kokoaa meripöydän sommittelun, materiaalit, taistelukellon ja cinematic-kameran yhdeksi työjärjestykseksi.
+
 Lue ja ymmärrä tämä resepti ennen kuin aloitat uuden dioraaman, raidiareenaehdotuksen tai bossin mallin. Käy läpi lopun lähteet ja käyttäjän hyväksymät ratkaisut. Kirjaa lähtökuvat, pelitaso, tärkeimmät kuvakulmat ja käytettävä pikselikoko ennen mallintamista. Tarkkuuden vertailukohta on Iki-Turson meripöytä pelin kamerassa.
 
 ## 1. Mallinna luettava pienoismaailma
@@ -42,7 +44,7 @@ Näytteistä myös leikatun pohjan syvyys 0,33 yksikön matkalta. Tiivistä reun
 
 | Hyväksytty ratkaisu | Sovella jatkossa | Vertailu |
 | --- | --- | --- |
-| Iki-Turson meren ilme, 7.12.2026 | Käytä hyväksyttyä veden väriä, aallokkoa ja vaahtoa merikohtausten vertailukuvana. | `/overlay/?preview=1&boss=iki-turso` |
+| Iki-Turso-Meripoyta, 7.12.2026 | Käytä soikean meripöydän leikattua basaltinreunaa, valopoijuja ja 12 kelluvaa pelaajapaikkaa merikohtausten vertailukohtana. | `Iki-Turso-Meripoyta.html` ja `/overlay/?preview=1&boss=iki-turso` |
 | Varjolukin seittiluolan rakentamistapa, 7.12.2026 | Kokoa luola terävistä, epäsäännöllisistä kivipinnoista. Tee seiteistä ohuet, kaarevat 3D-pinnat. Pidä korkeat kivipilarit ja seitit bossin takana ja pelikorttien alue avoimena. | `/overlay/?preview=1&boss=spider` |
 
 Lisää rivi, kun käyttäjä nimeää toimivan ratkaisun tai hyväksyy esikatselun. Kirjaa, mikä rakenne, pintatapa tai asetus hyväksyttiin ja millä näkymällä sen voi varmistaa.

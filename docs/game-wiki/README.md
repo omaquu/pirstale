@@ -6,6 +6,7 @@
 | --- | --- |
 | [Varustekortit ja pudotusmahdollisuudet](varustekortit.md) | Koko kokoelman vaikutukset, ryhmäaurat ja eri pakkojen pudotustodennäköisyydet. |
 | [Bossit ja areenat](../areenat-ja-bossit.md) | Alkuperäinen Gaussian-näkymä, pelikoordinaatit, varjoverkko, 12 korttipaikkaa ja OBS-rajaus. |
+| [Gaussian-raidikartan rakentaminen](../gaussian-raidikartan-opas.md) | Meripöydän pohja, pinnat, 12 ankkuria, valot ja cinematic-kamera. |
 | [Iki-Turson liike ja meri](../iki-turso-motion.md) | Sukelluskulma, vedenpinnan kontakti, leviävä aalto, jäykkä pääpyyhkäisy ja majakan kierto. |
 | [Minotauruksen hahmokatselmus](../minotaurus.md) | Tarkista sarvet, kuono, sorkat ja iskujen liikeradat erillisessä 3D-näkymässä ennen areenan suunnittelua. |
 | [Jono ja sade](../raid-saannot.md) | Osallistujien järjestys, liittymisen kuittaus, sateen vaikutus vahinkoon ja voittosaaliiseen. |
@@ -19,7 +20,7 @@
 1. Lukitse areenan lähde ja hahmon mittasuhteet. Tallenna liikeradan avainasennot peliyksiköissä. Sovita osuma, vedenpinta, kädet ja aseet ensin yhdelle hahmolle.
 2. Anna palvelimen päättää kierroksen osallistujat, sää, osumat ja saalis. Käytä samoja tapahtumia testiraidissa, OBS:ssa ja tulosruudussa.
 3. Tarkista jokainen areena täydellä 12 pelaajan pöydällä ja sivukulmasta. Testaa pienenkin liukusäädinarvon vaikutus. Pelaajan, aseen ja efektin lähtöpisteiden pitää pysyä yhdessä.
-4. Näytä uusi bossi ensin omalla koereitillään. Ota se kiertoon vasta visuaalisen hyväksynnän jälkeen päivittämällä `src/cards/raidBosses.mjs`. Julkaistut bossit ovat Iki-Turso ja Kalma.
+4. Näytä uusi bossi ensin omalla koereitillään. Julkaise hyväksytty bossi lisäämällä se `officialRaidBosses`-luetteloon tiedostossa `src/cards/raidBosses.mjs`. Iki-Turso on pelin ainoa virallinen bossi.
 5. Aja palvelintestit, Worker-tyyppitarkistus ja tuotantokäännös. Tarkista erikseen Pages-julkaisu ja mahdollinen Worker-käyttöönotto.
 
 ## WebGL-tarkistus

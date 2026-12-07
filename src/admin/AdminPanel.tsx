@@ -1,4 +1,4 @@
-import { defaultRaidBoss, isRaidBoss, raidBosses, raidBossId } from '../cards/raidBosses.mjs'
+import { isOfficialRaidBoss, officialRaidBosses, officialRaidBossId } from '../cards/raidBosses.mjs'
 import { useCallback, useEffect, useState } from 'react'
 import type { BossKind, PracticeTable } from '../cards/card'
 import { collection, weapons } from '../cards/equipment.mjs'
@@ -46,7 +46,7 @@ const ELEMENT_LABELS: Record<string, string> = {
   gold: '✨ Pyhä',
 }
 
-const FALLBACK_BOSSES = Object.values(raidBosses) as BossSummary[]
+const FALLBACK_BOSSES = Object.values(officialRaidBosses) as BossSummary[]
 
 const basePath = import.meta.env.BASE_URL
 
@@ -97,9 +97,9 @@ export default function AdminPanel() {
     }
   }
 
-  const available = data?.bosses?.filter(boss => isRaidBoss(boss.id))
+  const available = data?.bosses?.filter(boss => isOfficialRaidBoss(boss.id))
   const bosses = available?.length ? available : FALLBACK_BOSSES
-  const activeBossId = raidBossId(data?.table?.bossId ?? defaultRaidBoss)
+  const activeBossId = officialRaidBossId(data?.table?.bossId)
   const round = data?.table?.round
   const profiles = data?.profiles ?? []
 
@@ -262,13 +262,13 @@ export default function AdminPanel() {
                     </div>
                   </div>
                   <div className="boss-card-actions">
-                    <button
+                    {bosses.length > 1 && <button
                       type="button"
                       disabled={busy}
                       onClick={() => runAction(`Bossi vaihdettu: ${boss.name}`, '?boss=1', { bossId: boss.id })}
                     >
                       Valitse bossi
-                    </button>
+                    </button>}
                     <button
                       type="button"
                       className="primary"

@@ -1,5 +1,5 @@
 import { useFrame } from '@react-three/fiber'
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, type RefObject } from 'react'
 import {
   CustomBlending, DataTexture, DynamicDrawUsage, Float32BufferAttribute, FloatType, GLSL3,
   InstancedBufferAttribute, InstancedBufferGeometry, NearestFilter, OneFactor, OneMinusSrcAlphaFactor,
@@ -12,6 +12,8 @@ import { buildSeaBoard } from './seaBoard.js'
 
 import { seaBuoyPositions, useSeaFloats } from './SeaFloatMotion'
 import { getDevRenderSettings, SHAPE_INDEX } from '../devRenderSettings'
+import { BEACON_REACH } from './beaconOcclusion.js'
+import { beaconAmbientGLSL } from './beaconAmbient.js'
 const dataWidth = 1024
 const vertexShader = /* glsl */ `
 precision highp float;
@@ -34,9 +36,12 @@ uniform mat4 uFloat[26];
 uniform float uShape;
 out float vSquare;
 uniform vec3 uBeacon;
+uniform vec4 uMoon;
+uniform float uBuoyGain, uBeamDistance;
 uniform vec4 uWave[2];
 out vec2 vOffset;
 out vec4 vPigment;
+${beaconAmbientGLSL}
 vec4 loadData(int i) {
   return texelFetch(uData,ivec2(i%1024,i/1024),0);
 }
@@ -47,8 +52,13 @@ vec3 seaSurface(vec2 position) {
   float crest=sin(a);
   float height=.235*crest+.092*crest*crest-.046+.100*sin(b)+.031*sin(c);
   vec2 slope=(.235+.184*crest)*cos(a)*swell+.100*cos(b)*chop+.031*cos(c)*ripple;
-  // Preserve the reference wave profile over the entire curved tabletop.
+#ifdef IKI_REFERENCE_WATER
+  // Keep the playable swell in sync with the floats and restore the HTML wave height beyond them.
+  float scale=mix(.62,1.,smoothstep(.97,1.46,length(position/uRadii)));
+  return vec3(height,slope)*scale;
+#else
   return vec3(height*.62,slope*.62);
+#endif
 }
 // Gaussian ring crests and a smaller trailing crest displace the same surface as the ambient swell.
 vec4 impactWave(vec2 position, vec4 event) {
@@ -75,14 +85,19 @@ void main() {
   vec4 tint=loadData(idx+2);
   int floatIndex=int(loadData(idx+3).z+.5);
   float mode=a.w;
+  const vec2 rockCentre=vec2(0.,${IKI_ORIGIN[2].toFixed(5)});
   vSquare=uShape<.5 ? float(mode==0. || mode==7.) : float(uShape<1.5);
   if (mode>=9. && !uRain) {
     gl_Position=vec4(2.,2.,2.,1.);
     return;
   }
   mat3 basis=mat3(1.);
-  if (mode==1. || mode==4. || mode==5.) {
-    const vec2 rockCentre=vec2(0.,-3.20);
+#ifdef IKI_REFERENCE_WATER
+  bool openWater = mode == 3.;
+#else
+  bool openWater = false;
+#endif
+  if (mode==1. || mode==4. || mode==5. || openWater) {
     vec2 local=(p.xz-rockCentre)/.37;
     if (mode==5.) {
       float surge=uTime*1.8-dot(local,vec2(1.3,.76));
@@ -95,34 +110,41 @@ void main() {
     p.y+=surface.x*mix(.63,1.,smoothstep(1.9,3.9,length(local)));
     basis[0].y=surface.y;
     basis[2].y=surface.z;
-    if (mode==1.) {
+    if (mode==1. || openWater) {
       vec3 normal=normalize(vec3(-surface.y,1.,-surface.z));
       vec3 eye=normalize(cameraPosition-p);
-      float glint=pow(max(0.,dot(normal,normalize(normalize(vec3(-.49,.32,.81))+eye))),14.);
+      float glint=pow(max(0.,dot(normal,normalize(normalize(uMoon.xyz)+eye))),14.);
       float fresnel=pow(1.-clamp(dot(normal,eye),0.,1.),3.);
       tint.rgb*=.81+.35*smoothstep(-.23,.38,surface.x);
 #ifdef IKI_REFERENCE_WATER
-      tint.rgb+=vec3(.044,.095,.122)*(glint*.9+fresnel*.36);
+      tint.rgb+=vec3(.044,.095,.122)*(glint*.9*uMoon.w+fresnel*.36);
 #else
-      tint.rgb+=vec3(.044,.095,.122)*(glint*.93+fresnel*.39);
+      tint.rgb+=vec3(.044,.095,.122)*(glint*.9*uMoon.w+fresnel*.36);
 #endif
-      vec3 lantern=vec3(0.,.045+5.62*.37,-3.20)-p;
+      vec3 lantern=vec3(rockCentre.x,.045+5.62*.37,rockCentre.y)-p;
       vec2 fromLamp=p.xz-rockCentre;
       float range=length(fromLamp);
       float beam=max(0.,dot(fromLamp/max(range,.001),uBeacon.xy));
       float sheen=pow(beam,31.)*smoothstep(.41,1.30,range)*(1.-smoothstep(3.2,5.3,range));
-      tint.rgb+=vec3(.39,.24,.086)*sheen*(.40+.60*glint)*uBeacon.z;
+      float visibleBeam=1.-smoothstep(uBeamDistance-.08,uBeamDistance+.08,range);
+      tint.rgb+=vec3(.39,.24,.086)*sheen*(.40+.60*glint)*uBeacon.z*visibleBeam;
+      tint.rgb+=beaconAmbient(local,uBeacon.z);
       tint.rgb=mix(tint.rgb,vec3(.71,.91,.94),min(.88,wave.w*.88));
       float warm=uBeacon.z*pow(max(0.,dot(normal,normalize(normalize(lantern)+eye))),72.);
       tint.rgb+=vec3(.26,.14,.049)*warm*smoothstep(1.9,3.9,length(local))*
         (1.-smoothstep(28.,178.,dot(lantern,lantern)/(.37*.37)));
-      tint.rgb+=reflectedLamp(p.xz,uBuoys[0],surface.yz,glint)+reflectedLamp(p.xz,uBuoys[1],surface.yz,glint);
+      tint.rgb+=(reflectedLamp(p.xz,uBuoys[0],surface.yz,glint)+reflectedLamp(p.xz,uBuoys[1],surface.yz,glint))*uBuoyGain;
+#ifdef IKI_REFERENCE_WATER
+      if (openWater) {
+        float fog = .68*smoothstep(5.8,23.,length(p.xz));
+        tint.rgb=mix(tint.rgb,vec3(.062,.099,.156),fog);
+      }
+#endif
     } else if (mode==4.) tint.a*=smoothstep(.14,.36,surface.x+.09*surface.y);
 
   }
 #ifdef IKI_REFERENCE_WATER
   if (mode==2.) {
-    const vec2 rockCentre=vec2(0.,-3.20);
     const float sceneScale=${IKI_SCALE.toFixed(2)};
     vec2 local=(p.xz-rockCentre)/sceneScale;
     float phase=fract(fract(local.x*53.1+local.y*37.3)+uTime*.78);
@@ -136,8 +158,13 @@ void main() {
     mat4 motion=uFloat[floatIndex];
     p=(motion*vec4(p,1.)).xyz;
     basis=mat3(motion);
+    float emitter=loadData(idx+3).x;
+    if (emitter==1.) tint.rgb=mix(vec3(.12,.15,.15),tint.rgb,uBuoyGain);
+    else if (emitter==2.) tint.a*=uBuoyGain;
   }
-#ifdef IKI_REFERENCE_WATER
+  if (mode==0. || mode==7.) {
+    tint.rgb+=beaconAmbient((p.xz-rockCentre)/${IKI_SCALE.toFixed(2)},uBeacon.z)*.65;
+  }
   if (mode>=10.) {
     const float sceneScale=${IKI_SCALE.toFixed(2)};
     vec2 samplePosition=p.xz*vec2(6.9,8.6)/uRadii+vec2(0.,2.1);
@@ -151,7 +178,8 @@ void main() {
       float angle=(mode-10.)*.48332195;
       float radius=(.035+phase*(.17+.16*fract(samplePosition.y*13.63)))*sceneScale;
       p.xz+=radius*vec2(cos(angle),sin(angle));
-      p.y=-.088+seaSurface(p.xz).x;
+      float surfaceHeight=seaSurface(p.xz).x+impactWave(p.xz,uWave[0]).x+impactWave(p.xz,uWave[1]).x;
+      p.y=-.063+surfaceHeight;
       tint.a*=smoothstep(0.,.12,phase)*(1.-smoothstep(.26,.98,phase));
     }
   } else if (mode==9.) {
@@ -159,19 +187,6 @@ void main() {
     p.y=mod(a.y-uTime*(5.+2.*fract(a.x*9.16))*sceneScale,8.*sceneScale);
     p.x+=(p.y-4.*sceneScale)*.07;
   }
-#else
-  if (mode>=10.) {
-    float phase=fract(uTime*(.93+.37*fract(a.x*17.83))+fract(sin(dot(a.xz,vec2(32.27,86.93)))*17241.17));
-    float angle=(mode-10.)*.5235988;
-    float radius=.018+phase*(.096+.064*fract(a.z*13.63));
-    p.xz+=radius*vec2(cos(angle),sin(angle));
-    p.y=-.088+seaSurface(p.xz).x;
-    tint.a*=smoothstep(0.,.11,phase)*(1.-smoothstep(.22,.91,phase));
-  } else if (mode==9.) {
-    p.y=mod(p.y-uTime*(2.9+fract(a.x*9.16)*1.6),5.);
-    p.x+=(p.y-2.5)*.043;
-  }
-#endif
   vec4 view=viewMatrix*vec4(p,1.);
   vec4 clip=projectionMatrix*view;
   vOffset=corner*2.75;
@@ -213,6 +228,7 @@ export type SeaBoardData = ReturnType<typeof buildSeaBoard>
 type ReferenceWater = (board: SeaBoardData, width: number, length: number) => SeaBoardData
 export type SeaSurfaceProps = {
   radii: [number, number]; reducedMotion: boolean; trial?: IkiTrial; defeatedAt?: number; rain?: boolean
+  beamReach?: RefObject<number>
 }
 
 function makeSurface(width: number, length: number, referenceWater?: ReferenceWater) {
@@ -258,6 +274,8 @@ function makeSurface(width: number, length: number, referenceWater?: ReferenceWa
       uRadii: { value: new Vector2(width, length) },
       uFloat: { value: [] }, uShape: { value: 0 }, uRain: { value: false }, ...(referenceWater && { uStillWater: { value: false } }), uWave: { value: [new Vector4(), new Vector4()] }, uBeacon: { value: new Vector3(1, 0, 1) },
       uBuoys: { value: seaBuoyPositions.map(([x, z]) => new Vector2(x, z)) },
+      uBuoyGain: { value: 1 }, uBeamDistance: { value: BEACON_REACH * IKI_SCALE },
+      uMoon: { value: new Vector4(-.49,.32,.81,1) },
     },
   })
   const rainMaterial=material.clone()
@@ -289,7 +307,7 @@ function makeSurface(width: number, length: number, referenceWater?: ReferenceWa
   return { geometry, material, texture, sort, rainMaterial, rainGeometry }
 }
 
-export function SeaSplatSurface({ radii, reducedMotion, trial, defeatedAt, rain = false, referenceWater }: SeaSurfaceProps & {
+export function SeaSplatSurface({ radii, reducedMotion, trial, defeatedAt, rain = false, referenceWater, beamReach }: SeaSurfaceProps & {
   referenceWater?: ReferenceWater
 }) {
   const [width, length] = radii
@@ -300,14 +318,21 @@ export function SeaSplatSurface({ radii, reducedMotion, trial, defeatedAt, rain 
   useFrame(({ clock, camera }) => {
     const uniforms = surface.material.uniforms
     uniforms.uFloat.value = floats
-    uniforms.uShape.value = SHAPE_INDEX[getDevRenderSettings().splatShape]
+    const cfg=getDevRenderSettings()
+    uniforms.uShape.value = SHAPE_INDEX[cfg.splatShape]
     uniforms.uRain.value = rain && !reducedMotion
     if (referenceWater) uniforms.uStillWater.value = reducedMotion
     uniforms.uTime.value = reducedMotion ? 0 : clock.elapsedTime
     const bearing = beaconBearing(uniforms.uTime.value)
     const now = performance.now()
     const light = defeatedAt === undefined ? 1 : Math.max(0, Math.min(1, (2.08 - (now - defeatedAt) / 1000) / .21))
-    uniforms.uBeacon.value.set(Math.cos(bearing), Math.sin(bearing), light)
+    uniforms.uBeacon.value.set(Math.cos(bearing), Math.sin(bearing), light*cfg.beacon)
+    uniforms.uBuoyGain.value = cfg.buoyLights
+    const azimuth=cfg.lightAzimuth*Math.PI/180,elevation=cfg.lightElevation*Math.PI/180
+    const spread=Math.cos(elevation),neutralSpread=Math.cos(44*Math.PI/180),neutralAzimuth=-28*Math.PI/180
+    uniforms.uMoon.value.set(-.49+spread*Math.sin(azimuth)-neutralSpread*Math.sin(neutralAzimuth),
+      .32+Math.sin(elevation)-Math.sin(44*Math.PI/180),.81+spread*Math.cos(azimuth)-neutralSpread*Math.cos(neutralAzimuth),
+      cfg.keyIntensity/1.14)
     const waves: Vector4[] = uniforms.uWave.value
     let used = 0
     if (trial && !reducedMotion) {
@@ -321,6 +346,7 @@ export function SeaSplatSurface({ radii, reducedMotion, trial, defeatedAt, rain 
     while (used < waves.length) waves[used++].w = 0
     surface.sort(camera)
   }, -2)
+  useFrame(() => { surface.material.uniforms.uBeamDistance.value=(beamReach?.current ?? BEACON_REACH)*IKI_SCALE })
   useEffect(() => () => {
     surface.geometry.dispose()
     surface.material.dispose()

@@ -1,4 +1,5 @@
 import {biteTarget,biteTiming,clips,cue,diveProgress,fallTiming,sweepAngle,sweepTiming,timing} from './cinematic.js';
+import {aimWaterSkull} from './waterAim.js';
 
 const WING_YAW=.33-70*Math.PI/180;
 const TAU=Math.PI*2;
@@ -143,8 +144,11 @@ function dragonPose(spine,bodyRadius,head,wings,jawHinge,jawAxis,lips,aim,raidLa
     const biteAngle=Math.atan2(biteHead[2],biteHead[0]);
     const biteDrop=route(1)[1]+.49-biteHead[1];
     const swing=sweeping ? sweepAngle(time) : 0;
-    const lean=sweeping ? cue(time,sweepTiming.lean,sweepTiming.start+.07)*(1-cue(time,sweepTiming.return,sweepTiming.settle)) : 0;
-    const sweepHead=[5.62*Math.sin(swing),1.11,7.79+5.00*Math.cos(swing)];
+    const lean=sweeping ? cue(time,sweepTiming.lean,sweepTiming.start)*(1-cue(time,sweepTiming.return,sweepTiming.settle)) : 0;
+    const lanePoint=(swing/Math.PI+.5)*(raidLane.length-1);
+    const laneIndex=Math.min(raidLane.length-2,Math.floor(lanePoint));
+    const lane=lerp(raidLane[laneIndex],raidLane[laneIndex+1],lanePoint-laneIndex);
+    const sweepHead=[lane[0],1.11,lane[2]];
     // Unwind one turn in cylindrical coordinates. Interpolating world positions would cut through the tower.
     const strikeAngle=Math.atan2(sweepHead[2],sweepHead[0])+TAU;
     const unwind=(strikeAngle-sweepRestAngle)*lean;
@@ -155,6 +159,8 @@ function dragonPose(spine,bodyRadius,head,wings,jawHinge,jawAxis,lips,aim,raidLa
       cue(time,timing.climbStart,timing.climbEnd) : dive ? diveProgress(time) : 1;
     const lunge=attack ? -.33*cue(time,.13,.69)*(1-cue(time,.71,1.06))+
       1.24*cue(time,.73,1.22)*(1-cue(time,1.75,2.48)) : 0;
+    const aimWeight=attack&&target ? cue(time,.20,.94)*(1-cue(time,1.77,2.65)) : 0;
+    const neckTurn=aimWeight ? clamp(shortTurn(bearing(target)-bearing(sweepRestHead)),-.8,.8)*aimWeight : 0;
     const strike=normalize([aim[0],0,aim[2]]);
     const squeeze=death ? cue(time,.28,1.73)*(1-cue(time,2.00,2.94)) : 0;
     const falling=death ? cue(time,fallTiming.fall,fallTiming.lost) : 0;
@@ -200,6 +206,7 @@ function dragonPose(spine,bodyRadius,head,wings,jawHinge,jawAxis,lips,aim,raidLa
         p[2]=radius*Math.sin(turn);
         p[1]+=.49*gather*neck-biteDrop*snap*q**1.63;
       }
+      if (neckTurn && t>.66) p=rotate(p,UP,neckTurn*cue(t,.66,.98));
       const above=cue(p[1],-.45,.85)*(1-snap*neck),phase=t*12-time*2.18;
       p=add(add(p,[.050*above*Math.sin(phase),.054*above*Math.sin(phase+.73),.051*above*Math.cos(phase)]),
         mul(strike,lunge*cue(t,.67,1)));
@@ -226,21 +233,17 @@ function dragonPose(spine,bodyRadius,head,wings,jawHinge,jawAxis,lips,aim,raidLa
     }
     const routeHead=frame(activePath,lead);
     const restYaw=bearing(routeHead.tangent)-bearing(rest.at(-1).tangent)+.096*Math.sin(time*1.51);
-    const aimWeight=attack&&target ? cue(time,.20,.94)*(1-cue(time,1.77,2.65)) : 0;
-    const toward=target ? sub(target,routeHead.p) : aim;
-    const attackYaw=bearing(toward)-bearing(aim);
-    const attackPitch=Math.atan2(toward[1],Math.hypot(toward[0],toward[2]))-Math.asin(aim[1]);
-    const yaw=restYaw+(gather*.78+snap*.22)*shortTurn(biteYaw-restYaw)+aimWeight*shortTurn(attackYaw-restYaw);
+    const yaw=restYaw+(gather*.78+snap*.22)*shortTurn(biteYaw-restYaw);
     const raised=intro ? cue(time,8.05,9.17)*(1-cue(time,9.87,10.66)) : 0;
     const swimPitch=dive ? clamp(Math.asin(routeHead.tangent[1])*.81,-.83,.80)*
       cue(time,.17,1.05)*(1-cue(time,12.15,13.85)) : 0;
     const restPitch=.09+(intro?.13*(1-cue(time,1.3,3.1))+1.01*raised:swimPitch)-lunge*.018-
       (death?.61*cue(time,1.85,3.5):0)+
       .037*Math.sin(time*2.1);
-    const pitch=mix(mix(restPitch+.33*gather,bitePitch,snap),attackPitch,aimWeight);
+    const pitch=mix(restPitch+.33*gather,bitePitch,snap);
     const looseSkull=v=>rotate(rotate(v,jawAxis,-pitch),UP,yaw);
     const lock=sweeping ? cue(time,0,.92)*(1-cue(time,6.42,sweepTiming.settle)) : 0;
-    let skull=looseSkull;
+    let skull=aimWaterSkull(looseSkull,aim,routeHead.p,closedLip,target,aimWeight);
     if (lock) {
       // Orthonormalise the transitional bases so the skull cannot shrink during the blend.
       // Attach the snout to the last full neck segment, using the authored muzzle axis.
@@ -275,7 +278,7 @@ function dragonPose(spine,bodyRadius,head,wings,jawHinge,jawAxis,lips,aim,raidLa
         out[JAW_JOINT*16+2]*aim[0]+out[JAW_JOINT*16+6]*aim[1]+out[JAW_JOINT*16+10]*aim[2]];
       effects.mouth=lerp(sample(HEAD_JOINT,lips[0]),sample(JAW_JOINT,lips[1]),.53);
       if (sweeping) effects.sweepTip=lerp(routeHead.p,effects.mouth,.68);
-      effects.jet=normalize(lerp(skull(aim),lowerAim,.51));
+      effects.jet=attack&&target ? normalize(sub(target,effects.mouth)) : normalize(lerp(skull(aim),lowerAim,.51));
     }
     if (effectsOnly) return;
     const shoulder=frame(activePath,SHOULDER+lead-1);
@@ -453,7 +456,8 @@ export function buildScene(raidLane) {
       const p=add(lerp(left,right,fx),[0,fy*.724,0]);
       const brightness=Math.sin(fx*Math.PI)*Math.sin(fy*Math.PI);
       const color=panePalette[clamp(Math.floor(brightness*4.4+face%3-1),0,4)];
-      splat(p,[.027,.023,.027],color,.94,null,0,.065);
+      splat(p,[.027,.023,.027],0x293a3e,.94,null,0,.065);
+      splat([p[0]*1.035,p[1],p[2]*1.035],[.027,.023,.027],color,.78,null,15,.065);
     }
   }
   for (let row=0;row<24;row++) {
@@ -869,6 +873,14 @@ export function buildScene(raidLane) {
   wingSkin=null;
 
   const foam=[0x537987,0x6b95a1,0x84aeb6,0xa9cbd0,0xd1e4dc];
+  for (let i=0;i<180;i++) {
+    const r=.72+i*.081,radius=r*.054;
+    for (let j=0;j<5;j++) {
+      const p=[r,5.67+r*.032+jitter()*radius*1.4,jitter()*radius*1.9];
+      splat(p,[.16+radius*.29,.10+radius*.38,.10+radius*.50],0xe8c78b,
+        Math.max(.008,.025-r*.001),null,3,.28);
+    }
+  }
   for (let i=0;i<1760;i++) {
     const a=[.12,1.52,2.38,4.27][i%4]+jitter()*.78;
     const r=2.20+rng()*.62;

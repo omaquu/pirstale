@@ -82,7 +82,7 @@ test('weather is drawn once per recruitment and stays fixed on reconnect and dur
   f.restart()
   const joined = await f.req('join=1', { ...starterDraft, profile: crypto.randomUUID() })
   assert.equal(joined.body.round.weather, 'rain')
-  const demo = await f.req('demoRaid=1', { bossId: 'kalma', count: 12 })
+  const demo = await f.req('demoRaid=1', { bossId: 'iki-turso', count: 12 })
   assert.equal(demo.body.round.weather, 'clear')
   rng.mock.mockImplementation(() => .29)
   assert.equal((await f.req('demoRaid=1', { bossId: 'iki-turso', count: 12 })).body.round.weather, 'rain')

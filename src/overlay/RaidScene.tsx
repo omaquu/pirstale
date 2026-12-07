@@ -17,11 +17,13 @@ import { HologramCard } from './HologramCard'
 import { InkActors, type ActorSlot } from './InkActors'
 import { PlayerGaussian, usesPlayerGaussian } from './PlayerGaussian'
 import { OverlayBloom } from './OverlayBloom'
+import { IkiHtmlArtContext, IkiHtmlLook } from './ikiTurso/IkiHtmlLook'
 import { PixelStrike } from './PixelStrike'
 import { RaidPack } from './RaidPack'
 import { RainField } from './RainField'
 import { RitualTable } from './RitualTable'
-import { filmCamera, timing } from './ikiTurso/cinematic.js'
+import { clips, filmCamera } from './ikiTurso/cinematic.js'
+import { BEACON_REACH } from './ikiTurso/beaconOcclusion.js'
 import { lootFlightStart } from '../cards/raidResults.mjs'
 import type { KalmaCombat } from './kalma/kalmaTrial'
 import KalmaArena, { type KalmaTrial } from './kalma/KalmaArena'
@@ -104,7 +106,8 @@ function StageCamera({
   focusIntensity = 0,
   reducedMotion,
   sea = false,
-  introAt = -Infinity,
+  openSea = false,
+  ikiTrial,
 }: {
   shakeAt?: number
   focusX?: number
@@ -112,7 +115,8 @@ function StageCamera({
   focusIntensity?: number
   reducedMotion: boolean
   sea?: boolean
-  introAt?: number
+  openSea?: boolean
+  ikiTrial?: IkiTrial
 }) {
   const camera = useRef<Camera>(null)
   const { width, height } = useThree((state) => state.size)
@@ -158,13 +162,15 @@ function StageCamera({
         ? 1.02 + Math.sin(cineClock.current * 0.11) * 0.03 + smoothFocusInt.current * 0.09
         : 1.0
 
-    const filmAge = (performance.now() - introAt) / 1000
-    const film = sea && !reducedMotion && filmAge >= 0 && filmAge < timing.duration ? filmCamera(filmAge) : undefined
-    const filmWeight = film ? 1 - MathUtils.smoothstep(filmAge, 10.1, timing.duration) : 0
+    const filmAge = ikiTrial ? (performance.now() - ikiTrial.at) / 1000 : -1
+    const clip = ikiTrial && clips[ikiTrial.move]
+    const film = clip && sea && !reducedMotion && (cfg.cinematicCamera || ikiTrial.move==='intro') &&
+      filmAge >= 0 && filmAge < clip.duration ? filmCamera(filmAge * clip.shots.at(-1)!.time / clip.duration, ikiTrial.move) : undefined
+    const filmWeight = film && clip ? MathUtils.smoothstep(filmAge,0,.65)*(1-MathUtils.smoothstep(filmAge,clip.duration*.77,clip.duration)) : 0
     const filmTarget = film ? ikiWorld(film.focus) : [0, 0, 0]
     const yaw = MathUtils.lerp(sea ? -.16 : CAM_BASE_YAW, film?.yaw ?? 0, filmWeight)
       + input.yaw * Math.PI / 180 + cineYaw
-    const basePitch = MathUtils.lerp(sea ? .61 : CAM_BASE_PITCH, film ? film.elevation + .21 : 0, filmWeight)
+    const basePitch = MathUtils.lerp(openSea ? .48 : sea ? .61 : CAM_BASE_PITCH, film ? film.elevation + .21 : 0, filmWeight)
     const pitch = MathUtils.clamp(basePitch + (input.pitch - 40) * Math.PI / 180 + cinePitch, .24, 1.26)
     const targetX = MathUtils.lerp(sea ? 0 : CAMERA_TARGET[0], filmTarget[0], filmWeight) + smoothFocusX.current * .34
     const targetY = MathUtils.lerp(sea ? .79 : CAMERA_TARGET[1], filmTarget[1], filmWeight)
@@ -175,7 +181,7 @@ function StageCamera({
     const cy = targetY + Math.sin(pitch) * CAM_RADIUS
     const cz = targetZ + Math.cos(yaw) * horiz
 
-    let baseZoom = Math.min(width / 18.2, height / (sea ? 9.9 : 11.6)) * input.zoom * cineZoom * MathUtils.lerp(1, film ? 19 / film.distance : 1, filmWeight)
+    let baseZoom = Math.min(width / (openSea ? 15.5 : 18.2), height / (openSea ? 8.7 : sea ? 9.9 : 11.6)) * input.zoom * cineZoom * MathUtils.lerp(1, film ? 19 / film.distance : 1, filmWeight)
     if (film) {
       // Fit the elliptical table, the rim below it and the lighthouse above it in the ortho viewport.
       const boundsX = 3.75, boundsZ = 4.70
@@ -305,6 +311,7 @@ export function RaidScene({
   ikiTrial?: IkiTrial
 }) {
   const spiderShadow = useRef<Group>(null)
+  const beaconDistance = useRef(BEACON_REACH)
   const popupScale = useRenderSetting('popupScale')
   const popupDuration = useRenderSetting('popupDuration')
   const popupOpacity = useRenderSetting('popupOpacity')
@@ -391,6 +398,7 @@ export function RaidScene({
       }}
       fallback={<p className="scene-error">3D-näkymä tarvitsee WebGL 2:n.</p>}
     >
+      <IkiHtmlArtContext.Provider value={sea}>
       <SeaFloatMotion active={sea} reducedMotion={reducedMotion} trial={deathAt === undefined ? ikiTrial : undefined}>
       <AdaptiveRaidResolution />
       <StageCamera
@@ -400,7 +408,8 @@ export function RaidScene({
         focusIntensity={camFocusInt}
         reducedMotion={reducedMotion}
         sea={sea}
-        introAt={ikiTrial?.move === 'intro' ? ikiTrial.at : undefined}
+        openSea={referenceWater}
+        ikiTrial={ikiTrial}
       />
       <DynamicShadowLight />
       <ambientLight
@@ -450,12 +459,12 @@ export function RaidScene({
       <directionalLight position={[4, 2, 1]} intensity={0.95} color={kalma ? '#cbbda9' : '#ff9d9a'} />
       {arenaPreview ?? (bossId === 'spider' ? <SpiderCavern /> : kalma
         ? <KalmaArena slots={actorSlots} trial={kalmaTrial} kalmaCombat={kalmaCombat} defeatedAt={deathAt} hitAt={bossHitAt} reducedMotion={reducedMotion} />
-        : <RitualTable bossId={bossId} slotCount={count} reducedMotion={reducedMotion} sea={sea} rain={rain} referenceWater={referenceWater} ikiTrial={deathAt === undefined ? ikiTrial : undefined} defeatedAt={deathAt} />)}
+        : <RitualTable bossId={bossId} slotCount={count} reducedMotion={reducedMotion} sea={sea} rain={rain} referenceWater={referenceWater} ikiTrial={deathAt === undefined ? ikiTrial : undefined} defeatedAt={deathAt} beamReach={beaconDistance} />)}
       {rain && !sea && !reducedMotion && <RainField />}
       <ActorShadowProxies actors={actorSlots} sea={sea} bossId={bossId} chestVisible={chestVisible}
         showBoss={!authoredArena} gaussianPlayers={actorSlots.some(usesPlayerGaussian)} spiderProxy={spiderShadow} />
       {(kalma || arenaPreview) && deathAt !== undefined && <IkiTreasure startedAt={deathAt} position={[0, -.37, -2.30]} />}
-      {sea && <IkiTursoActor defeatedAt={deathAt} trial={ikiTrial} reducedMotion={reducedMotion} />}
+      {sea && <IkiTursoActor defeatedAt={deathAt} trial={ikiTrial} reducedMotion={reducedMotion} beam={beaconDistance} />}
       <BossFloorGauge
         seaTrial={deathAt === undefined ? ikiTrial : undefined}
         reducedMotion={reducedMotion}
@@ -648,9 +657,10 @@ export function RaidScene({
       {opening && <RaidPack key={opening.id} opening={opening} reducedMotion={reducedMotion} />}
 
       <EffectComposer depthBuffer multisampling={0} frameBufferType={HalfFloatType}>
-        <OverlayBloom />
+        {sea ? <IkiHtmlLook opaqueBackground={referenceWater} /> : <OverlayBloom />}
       </EffectComposer>
       </SeaFloatMotion>
+      </IkiHtmlArtContext.Provider>
     </Canvas>
   )
 }

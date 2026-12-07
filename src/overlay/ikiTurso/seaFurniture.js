@@ -19,7 +19,7 @@ export function buildSeaFurniture({splat,line,ellipsoid,jitter,float},rafts,buoy
   }
   const woods=[0x866344,0x624933,0x765741,0x69513a,0x98744e];
   for (const [x,z,yaw] of rafts) {
-    float(x,z,yaw,[.367,.22,.355],.033,'raft');
+    float(x,z,yaw,[.289,.22,.30],.033,'raft');
     // Five longitudinal timbers, cross planks and two rope lashings.
     for (let u=-2;u<=2;u++) {
       const x=u*.237;
@@ -55,7 +55,9 @@ export function buildSeaFurniture({splat,line,ellipsoid,jitter,float},rafts,buoy
       line([px,.24,pz],[px,.61,pz],.025,0x5c5644);
     }
     const lamp=i?0xffe6a5:0xffd68c;
-    ellipsoid([0,.465,0],[.110,.132,.110],identity,lamp,.028);
+    ellipsoid([0,.465,0],[.110,.132,.110],identity,lamp,.028,.98,1);
+    splat([0,.463,0],[.20,.24,.20],lamp,.27,undefined,0,.095,2);
+    splat([0,.46,0],[.39,.33,.39],lamp,.085,undefined,0,.095,2);
     ellipsoid([0,.613,0],[.158,.048,.158],identity,0x77755d,.031);
     ellipsoid([0,.638,0],[.103,.054,.103],identity,0x455356,.030);
   }

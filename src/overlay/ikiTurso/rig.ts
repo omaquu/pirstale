@@ -2,10 +2,11 @@ import { ikiTursoCombat } from '../../cards/ikiTursoCombat.mjs'
 import { actorTransform, TABLE_SLOT_COUNT } from '../formation'
 import { biteTiming, clips, timing } from './cinematic.js'
 import { buildScene } from './model.js'
+import { IKI_SCALE, IKI_TOWER_Z } from './placement.js'
 
-export const IKI_ORIGIN = [0, 0.045, -3.2] as const
-export const IKI_SCALE = 0.37
-export const IKI_TARGET: [number, number, number] = [0, 1.55, -2.94]
+export const IKI_ORIGIN = [0, 0.045, IKI_TOWER_Z] as const
+export { IKI_SCALE }
+export const IKI_TARGET: [number, number, number] = [0, 1.55, IKI_TOWER_Z + .26]
 export const SEA_DECK = 0.087
 
 export const ikiMoves = [
@@ -65,7 +66,8 @@ export function sampleIkiPose(model: ReturnType<typeof buildScene>, pose: Float3
 }
 
 export type WaterContact = { at: number; x: number; z: number; strength: number }
-export const introWaterContact: WaterContact = { at: 1.31, x: -.75, z: -2.61, strength: 1.55 }
+const introBreach = ikiWorld([-2.02,-.18,1.59])
+export const introWaterContact: WaterContact = { at: 1.31, x: introBreach[0], z: introBreach[2], strength: 1.55 }
 let diveWaterContacts: WaterContact[] | undefined
 
 /** Find the four mean-waterline crossings on the same spline used to draw the head. */

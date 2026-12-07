@@ -344,6 +344,7 @@ export function createPracticeRaid() {
   let table: unknown
   const profiles = new Map<string, unknown>()
   const engine = createWorkshopEngine({
+    allowPreviewBosses: true,
     storage: {
       getTable: async () => table,
       setTable: async (value: unknown) => { table = value },

@@ -1,4 +1,5 @@
 import type { BossKind } from '../cards/card'
+import { IKI_TOWER_Z } from './ikiTurso/placement.js'
 
 export const CAMERA_POS: [number, number, number] = [7.2, 7.6, 8.8]
 export const CAMERA_TARGET: [number, number, number] = [-0.15, 0.95, 0.18]
@@ -10,7 +11,7 @@ export const TABLE_SLOT_COUNT = 12
 export const CARD_SLOT_SCALE = 0.365
 
 export function bossTargetPos(bossId: BossKind): [number, number, number] {
-  if (bossId === 'iki-turso') return [0, 1.55, -2.94]
+  if (bossId === 'iki-turso') return [0, 1.55, IKI_TOWER_Z + .26]
   if (bossId === 'spider') return [0, 1.18, -2.05]
   if (bossId === 'ember') return [0, 1.72, -1.95]
   if (bossId === 'angler') return [0, 1.38, -1.98]

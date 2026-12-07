@@ -1,5 +1,5 @@
 import { ikiTursoCombat } from '../cards/ikiTursoCombat.mjs'
-import { raidBosses } from '../cards/raidBosses.mjs'
+import { officialRaidBosses, raidBosses } from '../cards/raidBosses.mjs'
 import { rainChance, rainBonus } from '../cards/raidWeather.mjs'
 import { slots, slotLabels, slotRequirements, maxUsesForTier } from '../cards/equipment.mjs'
 import { tiers } from '../cards/heroes.mjs'
@@ -57,7 +57,7 @@ export function WikiGuide({ page }: { page: GuideId }) {
   if (page === 'raid-saannot') return <>
     <h2>{guideTitles[page]}</h2>
     <p>Raidissa pelaajat kohtaavat saman bossin yhdessä. Pöytään mahtuu 12 korttia. Jos kaikki paikat ovat varattuja, saat jonosijan seuraavalle bossille. Voit päivittää jonossa olevaa korttiasi ja säilyttää paikkasi.</p>
-    <div className="wiki-bosses">{Object.values(raidBosses).map(boss => <section key={boss.id} className="wiki-boss">
+    <div className="wiki-bosses">{Object.values(officialRaidBosses).map(boss => <section key={boss.id} className="wiki-boss">
       <img src={import.meta.env.BASE_URL + 'cards/wiki/' + boss.id + '.webp'} alt={boss.name + ' raidiareenalla'}/>
       <h3>{boss.name}</h3>
       <dl>

@@ -5,7 +5,8 @@ import {
   ShaderMaterial, UnsignedIntType, Vector2, WebGLRenderTarget, type Object3D,
 } from 'three'
 import { artPaletteGLSL } from './artPalette'
-import { getDevRenderSettings, PALETTE_INDEX } from './devRenderSettings'
+import { adaptivePixelDimensions, getDevRenderSettings, isMeripoytaRenderProfile, PALETTE_INDEX } from './devRenderSettings'
+import { IkiHtmlArtContext, ikiHtmlRaster } from './ikiTurso/IkiHtmlLook'
 
 const vertexShader = /* glsl */ `
 out vec2 vUv;
@@ -97,6 +98,7 @@ export function ArenaArtLayer({ children, kind, renderOrder, solidSurface = kind
   solidSurface?: boolean
 }) {
   const hostScene = useArtHostScene()
+  const htmlLook = useContext(IkiHtmlArtContext)
   const anchor = useRef<Group>(null)
   const contents = useRef<Group>(null)
   const scene = useMemo(() => new Scene(), [])
@@ -138,8 +140,11 @@ export function ArenaArtLayer({ children, kind, renderOrder, solidSurface = kind
     const native = table && !cfg.tablePixelate ? ratio : Math.min(1,ratio)
     const limit = gl.capabilities.maxTextureSize / supersample
     const scale = Math.min(native / pixelSize,limit/Math.max(1,size.width,size.height))
-    const cols = Math.max(1,Math.round(size.width*scale))
-    const rows = Math.max(1,Math.round(size.height*scale))
+    const {cols,rows} = htmlLook
+      ? ikiHtmlRaster(size.width,size.height,gl.capabilities.maxTextureSize)
+      : cfg.adaptivePixels && (!table || cfg.tablePixelate)
+        ? adaptivePixelDimensions(size.width,size.height,gl.capabilities.maxTextureSize,supersample)
+        : {cols:Math.max(1,Math.round(size.width*scale)),rows:Math.max(1,Math.round(size.height*scale))}
     const w = cols * supersample, h = rows * supersample
     const { target, material } = buffer
     if (target.width !== w || target.height !== h) target.setSize(w, h)
@@ -148,12 +153,13 @@ export function ArenaArtLayer({ children, kind, renderOrder, solidSurface = kind
     uniforms.uDepthRange.value = camera.far - camera.near
     uniforms.uArtRes.value.set(cols, rows)
     uniforms.uRenderRes.value.set(w, h)
-    uniforms.uPixel.value = Number(cfg.hardPixel && (!table || cfg.tablePixelate))
+    uniforms.uPixel.value = Number(cfg.hardPixel && (htmlLook || !table || cfg.tablePixelate))
     uniforms.uSupersample.value = supersample
-    uniforms.uPalette.value = cfg.paletteEnabled ? PALETTE_INDEX[cfg.palette] : 0
-    uniforms.uDither.value = table ? cfg.tableDither ? cfg.tableDitherStrength : 0 : cfg.dither
-    uniforms.uBrightness.value = cfg.brightness
-    uniforms.uSaturation.value = cfg.saturation
+    uniforms.uPalette.value = !htmlLook && cfg.paletteEnabled ? PALETTE_INDEX[cfg.palette] : 0
+    uniforms.uDither.value = htmlLook ? 0 : table ? cfg.tableDither ? cfg.tableDitherStrength : 0 : cfg.dither
+    const tableLook=htmlLook && isMeripoytaRenderProfile()
+    uniforms.uBrightness.value = tableLook ? 1 : htmlLook ? cfg.brightness / 1.16 : cfg.brightness
+    uniforms.uSaturation.value = tableLook ? 1 : htmlLook ? cfg.saturation / 1.16 : cfg.saturation
     uniforms.uOutline.value = cfg.outline ? cfg.outlineStrength : 0
     uniforms.uCrease.value = table ? cfg.tableCreaseStrength : cfg.outline ? cfg.creaseStrength : 0
 

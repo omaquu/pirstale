@@ -14,7 +14,8 @@ export const fallTiming={crack:1.03,fracture:1.87,fall:2.12,lost:5.18,treasure:5
 export const biteTiming={coil:.66,contact:1.22,release:1.46,duration:3.3};
 export const biteTarget={x:-.78,height:-.14,z:3.26};
 export const sweepTiming={
-  lean:0,start:2.95,end:4.65,return:4.30,settle:7.45,duration:ikiTursoCombat.sweep.duration/1000
+  lean:0,start:ikiTursoCombat.sweep.impact[0]/1000,end:ikiTursoCombat.sweep.impact.at(-1)/1000,
+  return:4.30,settle:7.45,duration:ikiTursoCombat.sweep.duration/1000
 };
 export const seaFormation=Array.from({length:5},(_,i)=>{
   const angle=(i-2)*.34;
@@ -32,9 +33,7 @@ export function cue(time,start,end) {
   return ease((time-start)/(end-start));
 }
 export function sweepAngle(time) {
-  const {start,end}=sweepTiming;
-  const t=Math.max(0,Math.min(1,(time-start)/(end-start)));
-  return Math.PI*(t*t*t*(10+t*(-15+6*t))-.5);
+  return sweepTrack(time);
 }
 
 const introShots=[
@@ -111,22 +110,24 @@ export const clips={
       {time:sweepTiming.end-.30,x:1.32,z:5.42,strength:.43}]}
 };
 
-const diveKeys=[[0,1],[.50,1.035],[1.60,1.16],[2.65,1.34],[3.55,1.53],
-  [4.67,1.89],[5.55,2.025],[6.58,2.12],[8.02,2.72],[8.77,2.87],
-  [9.78,3.18],[10.78,3.38],[12.15,3.90],[13.85,4.38]];
-const rates=diveKeys.slice(1).map(([time,p],i)=>(p-diveKeys[i][1])/(time-diveKeys[i][0]));
-const speeds=diveKeys.map((_,i)=>i===0||i===diveKeys.length-1 ? 0 : 2/(1/rates[i-1]+1/rates[i]));
-
-export function diveProgress(time) {
-  for (let i=1;i<diveKeys.length;i++) {
-    const [b,q]=diveKeys[i];
-    if (time>b) continue;
-    const [a,p]=diveKeys[i-1], length=b-a, u=Math.max(0,(time-a)/length);
-    const u2=u*u,u3=u2*u;
-    return mix(p,q,3*u2-2*u3)+length*(speeds[i-1]*(u3-2*u2+u)+speeds[i]*(u3-u2));
-  }
-  return diveKeys.at(-1)[1];
+function timeline(keys) {
+  const rates=keys.slice(1).map(([time,value],i)=>(value-keys[i][1])/(time-keys[i][0]));
+  const slopes=keys.map((_,i)=>i===0||i===keys.length-1 ? 0 : 2/(1/rates[i-1]+1/rates[i]));
+  return time=>{
+    const index=keys.findIndex(([at])=>time<at);
+    if (index<=0) return keys[index===0?0:keys.length-1][1];
+    const [start,a]=keys[index-1], [end,b]=keys[index], length=end-start;
+    const t=(time-start)/length, squared=t*t, cubed=squared*t;
+    return mix(a,b,3*squared-2*cubed)+length*(slopes[index-1]*(cubed-2*squared+t)+slopes[index]*(cubed-squared));
+  };
 }
+
+const sweepTrack=timeline(ikiTursoCombat.sweep.impact.map((ms,i,times)=>[ms/1000,Math.PI*(i/(times.length-1)-.5)]));
+export const diveProgress=timeline([
+  [0,1],[.50,1.035],[1.60,1.16],[2.65,1.34],[3.55,1.53],[4.67,1.89],[5.55,2.025],
+  ...ikiTursoCombat.dive.impact.map((ms,i,times)=>[ms/1000,2.12+.60*i/(times.length-1)]),
+  [8.77,2.87],[9.78,3.18],[10.78,3.38],[12.15,3.90],[clips.dive.duration,4.38],
+]);
 
 export function filmCamera(time,clip='intro') {
   const {shots}=clips[clip];

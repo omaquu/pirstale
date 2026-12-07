@@ -76,9 +76,9 @@ test('four orbiting skulls spread over a full formation and one over a solo play
   }
 })
 
-test('a twelve-player practice raid can select Kalma through the normal raid endpoint', async () => {
+test('a disposable practice raid can still preview Kalma with twelve players', async () => {
   let state
-  const engine = createWorkshopEngine({ storage: {
+  const engine = createWorkshopEngine({ allowPreviewBosses: true, storage: {
     getTable: async () => state,
     setTable: async next => { state = next },
   } })

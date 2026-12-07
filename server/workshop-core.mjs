@@ -6,7 +6,7 @@ import { castSkulls, remainingSkulls } from '../src/cards/kalmaOrbits.mjs'
 import { podiumStartsAt } from '../src/cards/raidResults.mjs'
 import { handleDuels } from './duels.mjs'
 import { addRainLoot, bossDamage, rainBonus, rollRaidWeather } from '../src/cards/raidWeather.mjs'
-import { raidBosses as bosses, defaultRaidBoss, raidBossId, isRaidBoss } from '../src/cards/raidBosses.mjs'
+import { raidBosses as bosses, officialRaidBosses, defaultRaidBoss, raidBossId, officialRaidBossId, isOfficialRaidBoss } from '../src/cards/raidBosses.mjs'
 import { ikiTursoCombat } from '../src/cards/ikiTursoCombat.mjs'
 import { dayMs, equipmentPack, weaponPack, classicPack, betaPack, boosterPacks, findShopPack, merchantShelf, merchantValue, merchantSeller, listingPrice, listingTerms, marketDiscounts, marketTaxPercent, shopStock } from '../src/player/trading.mjs'
 import { activeHeroPacks, findHeroPack, grantHeroPacks } from '../src/cards/heroPacks.mjs'
@@ -44,7 +44,7 @@ const roundGold = (v) => Math.round(Number(v || 0) * 100) / 100
 
 export const MAX_RAID_SLOTS = 12
 
-export { raidBosses as bosses } from '../src/cards/raidBosses.mjs'
+export { officialRaidBosses as bosses } from '../src/cards/raidBosses.mjs'
 
 /**
  * Dynamic boss HP scaling calibrated on a 5-player baseline:
@@ -218,7 +218,7 @@ export function makeIdleRound(bossId = defaultRaidBoss) {
 }
 
 export const bossHourMs = 60 * 60 * 1000
-const bossRotation = Object.values(bosses)
+const bossRotation = Object.values(officialRaidBosses)
 
 function randomBoss() {
   return bossRotation[Math.floor(Math.random() * bossRotation.length)]
@@ -1467,14 +1467,16 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
 
 /**
  * Runtime-agnostic workshop engine backed by an async storage adapter.
- * @param {{ storage: any, playWindowMs?: number, rewardWindowMs?: number, onBroadcast?: ((pub: any) => void) | null }} options
+ * @param {{ storage: any, playWindowMs?: number, rewardWindowMs?: number, onBroadcast?: ((pub: any) => void) | null, allowPreviewBosses?: boolean }} options
  */
 export function createWorkshopEngine({
   storage,
   playWindowMs = 600000,
   rewardWindowMs = 120000,
   onBroadcast = null,
+  allowPreviewBosses = false,
 }) {
+  const selectableBossId = allowPreviewBosses ? raidBossId : officialRaidBossId
   function rewardPhase(previous, now) {
     const round = { ...previous, phase: 'REWARD', startedAt: now }
     const reportAt = podiumStartsAt(round)
@@ -1485,12 +1487,12 @@ export function createWorkshopEngine({
     const saved = await storage.getTable()
     if (saved && saved.version === 6 && saved.round) {
       // Preserve recruited cards. Already-resolved legacy battles must settle their recorded payouts.
-      if ((saved.round.phase === 'IDLE' || saved.round.phase === 'PLAY_CARD') && !isRaidBoss(saved.round.bossId)) {
+      if ((saved.round.phase === 'IDLE' || saved.round.phase === 'PLAY_CARD') && !isOfficialRaidBoss(saved.round.bossId)) {
         const previous = saved.round
         const base = makeIdleRound(defaultRaidBoss)
         const hp = previous.phase === 'PLAY_CARD' ? bossHpFor(base.bossId, previous.slots.length) : base.bossHp
         const round = { ...previous, bossId: base.bossId, bossName: base.bossName, bossResistances: base.bossResistances,
-          bossWeaknesses: base.bossWeaknesses, bossMaxHp: hp, bossHp: previous.winner === 'party' ? 0 : hp }
+          bossWeaknesses: base.bossWeaknesses, bossMaxHp: hp, bossHp: hp, winner: base.winner, defeatedAt: undefined }
         return saveTable({ pendingOutcomes: {}, repairShopProfiles: [], waitlist: [], ...saved, bossId: base.bossId, round })
       }
       return { pendingOutcomes: {}, repairShopProfiles: [], waitlist: [], ...saved }
@@ -1532,7 +1534,8 @@ export function createWorkshopEngine({
 
   async function beginBattle(state, now) {
     if (!state.round.slots.length) {
-      return saveTable({ ...state, round: makeIdleRound(state.bossId), pendingOutcomes: {} }, true)
+      const round = makeIdleRound(officialRaidBossId(state.bossId))
+      return saveTable({ ...state, bossId: round.bossId, round, pendingOutcomes: {} }, true)
     }
     const { timeline, durationMs, winner, bossHp, outcomes, chestDrops, combatReport } = resolveBattle(state.round)
     const next = {
@@ -1652,8 +1655,8 @@ export function createWorkshopEngine({
       state = await settleBattle(state, now)
     }
     if (state.round.phase === 'REWARD' && state.round.phaseEndsAt > 0 && now >= state.round.phaseEndsAt) {
-      const won = state.round.winner === 'party'
-      const idle = makeIdleRound(state.bossId)
+      const idle = makeIdleRound(officialRaidBossId(state.bossId))
+      const won = state.round.winner === 'party' && state.round.bossId === idle.bossId
       state = await saveTable({
         ...state, bossId: idle.bossId, pendingOutcomes: {},
         round: won ? { ...idle, winner: 'party', bossHp: 0, defeatedAt: state.round.defeatedAt ?? state.round.startedAt } : idle,
@@ -1700,7 +1703,7 @@ export function createWorkshopEngine({
           status: 200,
           body: {
             table: publicTableState(state),
-            bosses: Object.values(bosses),
+            bosses: Object.values(officialRaidBosses),
             weapons,
             equipment: collection,
             profiles,
@@ -1710,7 +1713,7 @@ export function createWorkshopEngine({
       if (method === 'POST') {
         const action = input?.action
         if (action === 'reset_round') {
-          const round = makeIdleRound(raidBossId(input?.bossId ?? state.bossId))
+          const round = makeIdleRound(officialRaidBossId(input?.bossId ?? state.bossId))
           state = await saveTable({ ...state, bossId: round.bossId, pendingOutcomes: {}, round }, true)
           return respond()
         }
@@ -1725,7 +1728,7 @@ export function createWorkshopEngine({
           return { status: 200, body: { ok: true, profile: next } }
         }
         if (action === 'trigger_chest') {
-          const boss = bosses[raidBossId(input?.bossId ?? state.bossId)] ?? bosses[defaultRaidBoss]
+          const boss = bosses[selectableBossId(input?.bossId ?? state.bossId)]
           const count = Math.max(1, Math.min(MAX_RAID_SLOTS, Number(input?.count ?? 5)))
           const slots = botTemplates.slice(0, count).map((bot, i) => {
             const cond = { ...freshCondition, ult: 40 }
@@ -1965,7 +1968,7 @@ export function createWorkshopEngine({
 
     // Only the released raid bosses can be selected.
     if (method === 'POST' && query.has('boss')) {
-      if (!isRaidBoss(input?.bossId)) return { status: 400, body: { error: 'Tuntematon raidibossi.' } }
+      if (!isOfficialRaidBoss(input?.bossId)) return { status: 400, body: { error: 'Tuntematon raidibossi.' } }
       const boss = bosses[input.bossId]
       const nextMaxHp = bossHpFor(boss.id, Math.max(1, state.round.slots.length))
       state = await saveTable(
@@ -2063,8 +2066,7 @@ export function createWorkshopEngine({
 
     // Trigger 5-card or 10-card automated demo raid
     if (method === 'POST' && query.has('demoRaid')) {
-      const nextBossId = raidBossId(input?.bossId ?? state.bossId)
-      const boss = bosses[nextBossId] ?? bosses[defaultRaidBoss]
+      const boss = bosses[selectableBossId(input?.bossId ?? state.bossId)]
       const desiredCount = Math.max(1, Math.min(MAX_RAID_SLOTS, Number(input?.count ?? 5)))
       const slots = []
       if (isKey(key)) {

@@ -24,6 +24,16 @@ export const raidBosses = {
 }
 
 export const defaultRaidBoss = 'iki-turso'
+export const officialRaidBosses = { 'iki-turso': raidBosses['iki-turso'] }
+
+export function isOfficialRaidBoss(id) {
+  return typeof id === 'string' && Object.hasOwn(officialRaidBosses, id)
+}
+
+export function officialRaidBossId(id) {
+  return isOfficialRaidBoss(id) ? id : defaultRaidBoss
+}
+
 export function isRaidBoss(id) {
   return typeof id === 'string' && Object.hasOwn(raidBosses, id)
 }

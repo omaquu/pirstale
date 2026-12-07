@@ -1,8 +1,10 @@
 import { useFrame } from '@react-three/fiber'
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, type RefObject } from 'react'
 import { Float32BufferAttribute, InstancedBufferAttribute, InstancedBufferGeometry, Vector4, type Group } from 'three'
 import { GaussianActor, type GaussianModel } from '../GaussianActor'
-import { clips, fallTiming } from './cinematic.js'
+import { beaconBearing, clips, fallTiming } from './cinematic.js'
+import { BEACON_REACH } from './beaconOcclusion.js'
+import { getDevRenderSettings } from '../devRenderSettings'
 import { getIkiRig, IKI_ORIGIN, IKI_SCALE } from './rig'
 
 type ModeLayer = 'weather' | 'fracture' | 'treasure'
@@ -30,7 +32,7 @@ export function selectCloud(mode: number): GaussianModel {
 function makeLayer(layer: ModeLayer) {
   const rig = getIkiRig()
   const seed: number[] = [], shape: number[] = [], tint: number[] = []
-  const modes = layer === 'weather' ? [2] : layer === 'treasure' ? [12] : [8, 11, 13]
+  const modes = layer === 'weather' ? [2,3,15] : layer === 'treasure' ? [12] : [8, 11, 13]
   for (let i = 0; i < rig.modes.length; i++) {
     const mode = rig.modes[i]
     if (!modes.includes(mode)) continue
@@ -58,6 +60,7 @@ uniform vec4 viewport;
 uniform float time;
 uniform float film;
 uniform vec4 impact;
+uniform float beamReach, beamAngle, lampGain;
 varying vec2 offset;
 varying vec4 tint;
 
@@ -77,6 +80,12 @@ void main() {
     p.y+=.63*sin(phase*3.14159);
     p.xz*=.95+phase*.16;
     tint.a*=sin(phase*3.14159);
+  } else if (mode==3.) {
+    tint.a*=lampGain*(1.-smoothstep(beamReach-.23,beamReach+.06,p.x));
+    float c=cos(beamAngle),s=sin(beamAngle);
+    p.xz=mat2(c,s,-s,c)*p.xz;
+  } else if (mode==15.) {
+    tint.a*=lampGain;
   } else if(mode==8.) {
     float age=film-impact.z-p.y;
     if(age<0. || age>1.23) return;
@@ -125,18 +134,22 @@ void main() {
 }
 `
 
-export function IkiReferenceEffects({ layer, startedAt, reducedMotion = false }: {
-  layer: ModeLayer; startedAt?: number; reducedMotion?: boolean
+export function IkiReferenceEffects({ layer, startedAt, reducedMotion = false, beam }: {
+  layer: ModeLayer; startedAt?: number; reducedMotion?: boolean; beam?: RefObject<number>
 }) {
   const geometry = useMemo(() => makeLayer(layer), [layer])
   const uniforms = useMemo(() => ({
     viewport: { value: new Vector4() }, time: { value: 0 }, film: { value: -1 }, impact: { value: new Vector4() },
+    beamReach: { value: BEACON_REACH }, beamAngle: { value: .7 }, lampGain: { value: 1 },
   }), [])
   useEffect(() => () => geometry.dispose(), [geometry])
   useFrame(({ clock }) => {
     uniforms.time.value = reducedMotion ? 0 : clock.elapsedTime
     const age = ageOf(startedAt)
     uniforms.film.value = age
+    uniforms.beamReach.value=beam?.current ?? BEACON_REACH
+    uniforms.beamAngle.value=beaconBearing(uniforms.time.value)
+    uniforms.lampGain.value=getDevRenderSettings().beacon*(age<0?1:Math.max(0,Math.min(1,(2.08-age)/.21)))
     const hits = clips.death.impacts
     const impact = age >= hits[1].time ? hits[1] : hits[0]
     uniforms.impact.value.set(impact.x, impact.z, impact.time, impact.strength)

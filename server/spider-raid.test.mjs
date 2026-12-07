@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { raidBosses } from '../src/cards/raidBosses.mjs'
 import { freshCondition, starterDraft } from '../src/cards/equipment.mjs'
 import { starterHero } from '../src/cards/heroes.mjs'
-import { bossHourMs, createWorkshopEngine, makeInitialTableState, resolveBattle } from './workshop-core.mjs'
+import { bossHourMs, createWorkshopEngine, makeIdleRound, makeInitialTableState, resolveBattle } from './workshop-core.mjs'
 
 const opening = Date.UTC(2026, 11, 7, 17)
 const group = Array.from({length: 12}, (_,index) => ({
@@ -13,26 +12,49 @@ const group = Array.from({length: 12}, (_,index) => ({
   draft: {...starterDraft, hero: starterHero, player: 'Pelaaja ' + (index + 1), weapon: 'blade'},
 }))
 
-test('real rotation and practice endpoint include Varjolukki', async (t) => {
-  const keys = Object.keys(raidBosses)
-  const index = keys.indexOf('spider')
-  assert.notEqual(index,-1)
-  t.mock.method(Math,'random',() => (index + 0.5) / keys.length)
+test('Iki-Turso is the only official boss in scheduled and admin raids', async (t) => {
+  t.mock.method(Math,'random',() => .93)
   t.mock.method(Date,'now',() => opening)
   let state = makeInitialTableState(opening - bossHourMs)
-  state.round = {...state.round,phase:'IDLE',phaseEndsAt:0,bossId:'iki-turso'}
+  state.round = makeIdleRound('spider')
+  state.bossId = 'spider'
   const engine = createWorkshopEngine({storage:{
     getTable: async () => state,
     setTable: async next => { state = next },
   }})
   const next = await engine.reconcile(opening)
-  assert.equal(next.round.bossId,'spider')
+  assert.equal(next.round.bossId,'iki-turso')
+  const admin = await engine.handleRequest({method:'GET',query:new URLSearchParams('admin=1')})
+  assert.deepEqual(admin.body.bosses.map(boss => boss.id), ['iki-turso'])
+  const retired = await engine.handleRequest({
+    method:'POST',query:new URLSearchParams('boss=1'),input:{bossId:'spider'},
+  })
+  assert.equal(retired.status,400)
   const {status,body} = await engine.handleRequest({
     method:'POST',query:new URLSearchParams('demoRaid=1'),input:{count:12,bossId:'spider'},
   })
   assert.equal(status,200)
-  assert.equal(body.round.bossId,'spider')
+  assert.equal(body.round.bossId,'iki-turso')
   assert.equal(body.round.slots.length,12)
+})
+
+test('a retired boss migrates to Iki-Turso with recruited cards and an active health bar', async () => {
+  let state = makeInitialTableState(opening)
+  const previous = {...makeIdleRound('spider'), phase:'PLAY_CARD', scheduled:true,
+    startedAt:opening, phaseEndsAt:opening+600000, slots:group, winner:'party', defeatedAt:opening-1000}
+  state = {...state,bossId:'spider',round:previous}
+  const engine = createWorkshopEngine({storage:{
+    getTable: async () => state,
+    setTable: async next => { state = next },
+  }})
+  const next = await engine.reconcile(opening)
+  assert.equal(next.round.bossId,'iki-turso')
+  assert.equal(next.round.phaseEndsAt,previous.phaseEndsAt)
+  assert.deepEqual(next.round.slots,group)
+  assert.equal(next.round.bossHp,next.round.bossMaxHp)
+  assert.ok(next.round.bossHp > 0)
+  assert.notEqual(next.round.winner,'party')
+  assert.equal(next.round.defeatedAt,undefined)
 })
 
 test('Varjolukki fight inflicts actual webs, poison, and multi-target rain', (t) => {

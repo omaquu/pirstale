@@ -10,6 +10,8 @@ Before building or revising any Gaussian scene, arena or boss, read the [sharp G
 
 Start with the [game and design wiki](docs/game-wiki/README.md). Check the relevant source and the actual scene before changing a shared file.
 
+For deployment, server access, SQLite and player login, use the [Pirstale server guide](docs/pirstale-palvelin.md). The live API runs on the HP705 in the `pirstale` container. GitHub Pages builds the public frontend using the original repository's `PIRSTALE_HOSTED_API_BASE` variable.
+
 The in-game **Peliwiki** is written for players. Derive pack contents, odds and card sources from the same released catalog used by the game. Keep developer notes in the repository. When changing a pack, verify that a player can search for one of its cards, find the pack and follow the link back to its contents.
 
 - **New arena or boss.** Use the approved scene or generated multi-view reference to build Gaussian geometry in world space. Keep the 12 seat anchors, card rendering, shadows and OBS framing. Put unapproved bosses in a separate preview. Read the released list from `src/cards/raidBosses.mjs` in the server and selectors.
@@ -18,8 +20,8 @@ The in-game **Peliwiki** is written for players. Derive pack contents, odds and 
 - **Faces and equipment.** Fit to the selected base in its local rest coordinates. Check forehead hair and skin separately. Rotate the model while attacking in both the workshop and the raid.
 - **Raid rules.** Resolve randomness and rewards on the server. Persist weather, queue order and outcomes. Exercise reconnection, old saves, simultaneous joins and retries with the same profile.
 - **Cards and results.** Use the existing inventory card renderer and the settled combat report. Check zero damage, ties, fewer than three participants and a full 12-player table.
-- **Duels.** Snapshot the server-owned legal lineup and persist the resolved timeline once. Test a retry, an absent challenger, rank ties and both viewers using the same immutable match. Document the required D1 migration alongside the Worker release.
-- **Performance and release.** Lazy-load test arenas. Measure frame times and keep the OBS board visible. Ask a second reviewer to test the integrated path. Build for Pages, run Worker typechecking, run the engine tests and confirm the deployment result. A Pages push and a live Worker rollout are separate operations.
+- **Duels.** Snapshot the server-owned legal lineup and persist the resolved timeline once. Test a retry, an absent challenger, rank ties and both viewers using the same immutable match. Document schema migrations for the hosted SQLite API and preserve the legacy Worker adapter's compatibility.
+- **Performance and release.** Lazy-load test arenas. Measure frame times and keep the OBS board visible. Ask a second reviewer to test the integrated path. Build for Pages, run Worker typechecking, run the engine tests and confirm the deployment result. Deploy frontend changes through Pages and live API changes through the HP705 service.
 - **Design changes.** Mark proposals clearly in the wiki. Store balance choices alongside their formula and acceptance test. Ask the owner to approve new visual effects after showing the preview.
 
 ## 1. Project Overview
@@ -31,7 +33,7 @@ The in-game **Peliwiki** is written for players. Derive pack contents, odds and 
   - `/admin` — **Broadcaster Admin Panel** (boss selection, raid triggers, live Dev graphics/text settings)
   - `/privacy.html` — **Privacy Policy** (for Twitch Extension Console)
 - **Language:** UI copy & user-facing strings are in **Finnish**. Keep code comments/identifiers clean English.
-- **Tech Stack:** React 19 + TypeScript + Vite 7 + Three.js / `@react-three/fiber` + `@react-three/drei` + `@react-three/postprocessing` + custom GLSL splat/card/table shaders + Cloudflare D1 + Workers with a Durable Object coordinator (`worker/index.ts`) + Node local dev server (`server/workshop.mjs`).
+- **Tech Stack:** React 19 + TypeScript + Vite 7 + Three.js / `@react-three/fiber` + `@react-three/drei` + `@react-three/postprocessing` + custom GLSL splat/card/table shaders + hosted Node 24 API and SQLite (`server/hosted-api.mjs`) + Node local dev server (`server/workshop.mjs`). The Cloudflare Worker and D1 remain available as legacy code.
 
 ---
 
@@ -56,7 +58,9 @@ The in-game **Peliwiki** is written for players. Derive pack contents, odds and 
 | `src/viewer/HeroCard.tsx` & `CurledCardCanvas.tsx` | Interactive card stage, 1:1 full-size back-stack cards, 6 top-right individual hover tooltips, exact ortho 3D corner-curl renderer when `uses <= 4` |
 | `src/viewer/HeroPreview3D.tsx` | Horizontal-only 360° hero turntable + live attacking demo against miniature 3D Harjoitusvartija |
 | `server/workshop-core.mjs` | Runtime-agnostic game engine: `resolveBattle`, released boss roster from `src/cards/raidBosses.mjs`, chest loot drops, combat report, profile & round state machine |
-| `worker/index.ts` | Cloudflare Worker + D1 storage + Durable Object request coordination + Twitch Extension JWT verification (`TWITCH_EXT_SECRET`) |
+| `server/hosted-api.mjs` and `server/sqlite-d1.mjs` | Live HTTP API, raid scheduling and transactional SQLite storage on the HP705 |
+| `worker/workshop-api.ts` and `worker/player-auth.ts` | Shared API, player OAuth, session signing and Twitch Extension JWT verification |
+| `worker/index.ts` | Legacy Cloudflare Worker adapter, D1 and Durable Object coordination |
 | `scripts/bake-actors.cjs` | Procedural SDF baker producing `public/cards/actors/raid.splatbin`, `parts.json`, and `poses.json` |
 | `scripts/build-twitch.mjs` | Builds CSP-clean Twitch Extension bundle into `dist-twitch/` (`panel.html`, `mobile.html`, `config.html`, `video_overlay.html`) |
 | `scripts/prepare-pages.mjs` | Copies SPA route stubs for GitHub Pages (`404.html`, `viewer/`, `overlay/`, `admin/`, `.nojekyll`) |
@@ -107,26 +111,26 @@ npm run build:worker
 npm run build:pages
 
 # Twitch Extension CSP-clean bundle (outputs dist-twitch/)
-$env:VITE_API_BASE = "https://pirstale-raid.<account>.workers.dev"
+$env:VITE_API_BASE = "https://pirstale-api.omaquu.com"
 npm run build:twitch
 
 # Rebuild 3D splat actors after editing scripts/bake-actors.cjs
 node scripts/bake-actors.cjs
 
-# Deploy Cloudflare Worker
-npx wrangler deploy
+# Server tests
+node --test server/*.test.mjs
 ```
 
 ---
 
 ### Standalone player login and shared rooms
 
-The Pages build reads the repository variable `VITE_API_BASE` for the production Worker origin. A shared card market and shared boss clock use the same Worker, Durable Object and migrated D1 database. Set the production D1 binding in Wrangler before deploying. Without a configured backend, Pages uses a separate game in each browser.
+The live Pages deployment uses `PIRSTALE_HOSTED_API_BASE` for the HP705 API and its shared SQLite database. Without a configured backend, Pages can use a separate game in each browser.
 
-Register the standalone player application with Twitch and Kick. Both callbacks default to `https://omaquu.github.io/pirstale/play/`. To use another deployment set `PLAYER_REDIRECT_URI` to the exact registered URL. Configure `TWITCH_CLIENT_ID`, `TWITCH_CLIENT_SECRET`, `KICK_CLIENT_ID`, `KICK_CLIENT_SECRET` and an independent random `PLAYER_SESSION_SECRET` as Worker secrets. Twitch Extension JWTs continue using `TWITCH_EXT_SECRET`. The player client requests only the provider identity and uses a 24-hour game session.
+The Twitch and Kick OAuth callbacks use `https://omaquu.github.io/pirstale/play/`. Follow the [player login setup](docs/pirstale-palvelin.md#twitch--ja-kick-kirjautuminen) to register the applications and set the service's environment file.
 
 ## 5. Technical Pitfalls & Conventions
 - **WebGL ShadowMap + Offscreen FBO**: Keep `<Canvas shadows="soft">` (NEVER `"percentage"` / VSMShadowMap) and always disable/restore `gl.shadowMap.enabled` around `InkActors` offscreen FBO renders, or bosses disappear!
 - **RitualTable Felt Z-Height**: The billiard felt circle (`feltMat`) MUST remain above `TableBand` cylinder top (`TableBand` at `y = -0.056`, felt at `y = 0.008`), otherwise the cylinder hides the cloth texture and pixelation shader.
-- **No Secrets in Git**: Never commit `TWITCH_EXT_SECRET`, API keys, or `.dev.vars`. Always set secrets via `npx wrangler secret put`.
+- **Service credentials**: Keep production credentials and private database copies on the server. Use the root-owned `/etc/pirstale/hosted-api.env` for the HP705 API.
 - **Scope Discipline**: Do not refactor, reformat, or modify unrelated code outside the user's explicit request.

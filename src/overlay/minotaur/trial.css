@@ -11,5 +11,6 @@
 .minotaur-study button{font:500 .82rem/1.2 system-ui,sans-serif;color:#d4cec5;background:transparent;border:0;border-radius:6px;padding:.65rem .82rem;cursor:pointer}
 .minotaur-study button[aria-pressed=true]{color:#1b1814;background:#ddc8aa}
 .minotaur-study button:focus-visible{outline:2px solid white;outline-offset:1px}
+.minotaur-arena-link{display:inline-block;pointer-events:auto;color:#eedbc1;font-size:.85rem}
 @media(max-width:550px){.minotaur-study h1{font-size:1.9rem}.minotaur-study header{left:16px;top:13px}.minotaur-study footer{gap:4px;padding-top:0}.minotaur-study button{padding:.52rem .6rem}}
 

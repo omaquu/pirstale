@@ -68,26 +68,29 @@ function build(pixels:ImageData):GaussianModel {
    const [,left,right,offset,front,back]=section(rows,row)
    const sn=Math.sin(angle),cs=Math.cos(angle), rad=(right-left)/2
    const x=(left+right)/2+rad*sn
-   let z=offset+cs*(cs>=0?front:back)
+   const depth = kind === 'body' ? 1.48 : kind === 'head' ? (cs >= 0 ? 1.25 : 1.47) :
+    kind === 'arm' || kind === 'leg' ? 1.24 : kind === 'mane' ? 1.39 : 1.12
+   let z=offset+cs*(cs>=0?front:back)*depth
    if(kind==='body'){
     z+=Math.max(0,cs)*(6*gauss(Math.abs(x-220)-24,row-112,16,12)+3*gauss(Math.abs(x-220)-12,row-152,8,25))
-    z-=Math.max(0,-cs)*(5*gauss(Math.abs(x-220)-19,row-106,16,27)+4*gauss(Math.abs(x-220)-16,row-214,15,20))
+    z-=Math.max(0,-cs)*(10*gauss(Math.abs(x-220)-22,row-104,17,28)+7*gauss(Math.abs(x-220)-18,row-213,17,20))
    }
    if(kind==='head'&&cs>0){
     // A broad nasal pad has a blunt face, two recessed nostrils and a break above the lip.
     z+=(Math.sqrt(cs)-cs)*front*gauss(0,row-68,1,7)
+    z+=cs*8*gauss(x-220,row-63,20,17)
     z+=cs*(4*gauss(Math.abs(x-220)-13,row-40,5,4)-2*gauss(Math.abs(x-220)-15,row-46,3,2)
      -2.7*gauss(Math.abs(x-220)-6.2,row-69.7,2.4,1.8)-1.4*gauss(x-220,row-77.7,9,1.1))
    }
    if(kind==='leg'||kind==='hoof')z+=side*11*clamp((row-204)/155,0,1)
    if(kind==='arm')z-=side*9*clamp((row-88)/130,0,1)
    if(kind==='hoof')z-=Math.max(0,cs)*6*gauss(x-284,row-427,1.9,11)
-   if(kind==='cloth')z+=Math.sin(x*.76+row*.085)*Math.max(0,cs)*1.8
+   if(kind==='cloth')z+=Math.sin(x*.76+row*.085)*Math.max(0,cs)*1.8+9*Math.max(0,1-(row-196)/50)
    return [side<0?440-x:x,row,z]
   }
   for(let row=rows[0][0]+step*.35;row<rows[rows.length-1][0];row+=step){
    const [,l,r,,front,back]=section(rows,row)
-   const a=(r-l)/2,b=(front+back)/2
+   const a=(r-l)/2,b=(front+back)*.67
    const count=Math.max(7,Math.ceil(Math.PI*(3*(a+b)-Math.sqrt((3*a+b)*(a+3*b)))/step))
    const shift=rand()
    for(let j=0;j<count;j++){
@@ -151,7 +154,7 @@ function build(pixels:ImageData):GaussianModel {
   const a=rand()*tau,c=Math.cos(a),nape=i%3===0,y=nape?26+rand()*66:7+rand()*65
   if(c>.45&&y>25&&!nape)continue
   const [,l,r,off,fd,bd]=section(nape?mane:head,y),half=(r-l)/2
-  const x=220+Math.sin(a)*half,z=off+c*(c>0?fd:bd)
+  const x=220+Math.sin(a)*half,z=off+c*(c>0?fd*1.25:bd*1.42)
   const length=2+rand()*6+Math.max(0,y-26)*.20
   const spread=Math.sin(a)*length*(.20+rand()*.52),shade=.82+rand()*.5
   const color=ink(210+rand()*18,10+rand()*11,shade),curl=(rand()-.5)*2.5

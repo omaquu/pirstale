@@ -6,6 +6,8 @@ This document provides complete context, architecture, rules, and build/test com
 
 ## Feature ownership and verification
 
+For Gaussian splat dioramas, boss volume and raid preview work, use the [Pirstale scene-building skill](.agents/skills/pirstale-splat-scenes/SKILL.md).
+
 Start with the [game and design wiki](docs/game-wiki/README.md). Check the relevant source and the actual scene before changing a shared file.
 
 The in-game **Peliwiki** is written for players. Derive pack contents, odds and card sources from the same released catalog used by the game. Keep developer notes in the repository. When changing a pack, verify that a player can search for one of its cards, find the pack and follow the link back to its contents.

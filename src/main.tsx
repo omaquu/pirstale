@@ -34,6 +34,8 @@ import './styles.css'
 const RaidScene = lazy(() => import('./overlay/RaidScene').then((module) => ({ default: module.RaidScene })))
 const CombatReportModal = lazy(() => import('./overlay/CombatReportModal').then((module) => ({ default: module.CombatReportModal })))
 const MinotaurTrial = lazy(() => import('./overlay/minotaur/MinotaurTrial'))
+const MinotaurRaidPreview = lazy(() => import('./overlay/minotaur/MinotaurRaidPreview'))
+const DioramaGallery = lazy(() => import('./overlay/scenes/DioramaGallery'))
 const Workshop = lazy(() => import('./viewer/Workshop'))
 const PlayerHub = lazy(() => import('./player/PlayerHub'))
 const AdminPanel = lazy(() => import('./admin/AdminPanel'))
@@ -2727,6 +2729,9 @@ const extensionWorkshop = forcedView === 'player' && new URLSearchParams(locatio
 const viewer = forcedView ? forcedView === 'viewer' || extensionWorkshop : relativePath === '/viewer'
 const player = forcedView ? forcedView === 'player' && !extensionWorkshop : relativePath === '/play'
 const admin = forcedView ? forcedView === 'admin' : relativePath === '/admin'
+const previewQuery = new URLSearchParams(location.search)
+const scenePreview = preview && relativePath === '/overlay' ? previewQuery.get('scene') : null
+const minotaurPreview = preview && relativePath === '/overlay' && previewQuery.get('arena') === 'minotaurus'
 createRoot(document.getElementById('root')!).render(
   viewer ? (
     <ViewErrorBoundary
@@ -2756,8 +2761,12 @@ createRoot(document.getElementById('root')!).render(
         <AdminPanel />
       </Suspense>
     </ViewErrorBoundary>
-  ) : preview && relativePath === '/overlay' && new URLSearchParams(location.search).get('arena') === 'minotaurus' ? (
-    <Suspense fallback={<p role="status">Ladataan Minotauruksen areenaa.</p>}><MinotaurTrial /></Suspense>
+  ) : scenePreview ? (
+    <Suspense fallback={<p role="status">Ladataan kohtausta.</p>}><DioramaGallery selected={scenePreview} /></Suspense>
+  ) : minotaurPreview ? (
+    <Suspense fallback={<p role="status">Ladataan Minotaurusta.</p>}>
+      {previewQuery.get('view') === 'raid' ? <MinotaurRaidPreview /> : <MinotaurTrial />}
+    </Suspense>
   ) : (
     <Overlay />
   ),

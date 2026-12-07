@@ -82,7 +82,9 @@ export default function MinotaurTrial(){
   return ()=>window.clearTimeout(timer)
  },[move])
  return <main className="minotaur-study">
-  <header><span>Pirstale / Bossit</span><h1>Minotaurus</h1></header>
+  <header><span>Pirstale / Bossit</span><h1>Minotaurus</h1>
+   <a className="minotaur-arena-link" href="?preview=1&arena=minotaurus&view=raid">Avaa testiareena</a>
+  </header>
   <div className="minotaur-stage">
    {model?<Canvas dpr={[1,1.5]} camera={{position:[1.19,2.27,5.83],fov:42,near:.04,far:35}} gl={{alpha:true,antialias:false,powerPreference:'high-performance'}}>
     <Studio model={model} framing={framing} orbit={orbit} performance={move} reduced={reduced}/>

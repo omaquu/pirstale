@@ -1,0 +1,4 @@
+interface:
+  display_name: "Pirstalen Gaussian-kohtaukset"
+  short_description: "Rakenna ja testaa splat-kohtauksia ja raidiareenoita"
+  default_prompt: "Käytä $pirstale-splat-scenes-skilliä Gaussian-kohtauksen tai Pirstalen raidiareenaehdotuksen rakentamiseen ja testaamiseen."

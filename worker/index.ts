@@ -4,6 +4,7 @@ import { DurableObject } from 'cloudflare:workers'
 import { bossHourMs, createWorkshopEngine, publicTableState } from '../server/workshop-core.mjs'
 
 const TABLE_ROW_ID = 'main'
+const RAID_COORDINATOR_NAME = 'pirstale-table-v2'
 const MAX_BODY_BYTES = 4096
 
 function corsHeaders(request: Request): Record<string, string> {
@@ -215,7 +216,8 @@ export default {
     if (new URL(request.url).pathname === '/api/auth/player') return loginRequest(request, env, twitchIdToUuid)
     if (new URL(request.url).pathname !== '/api/workshop/table') return env.ASSETS.fetch(request)
     try {
-      return await env.RAID_COORDINATOR.getByName('pirstale-table').fetch(request)
+      const coordinator = env.RAID_COORDINATOR
+      return await coordinator.get(coordinator.idFromName(RAID_COORDINATOR_NAME)).fetch(request)
     } catch (error) {
       console.error('raid_coordinator_unavailable', error)
       return Response.json({ error: 'raid_unavailable' }, {
@@ -253,6 +255,8 @@ export class RaidCoordinator extends DurableObject<WorkerEnv> {
   }
 
   async alarm() {
+    // The D1 table is shared. A retired coordinator must never advance it.
+    if (!this.ctx.id.equals(this.env.RAID_COORDINATOR.idFromName(RAID_COORDINATOR_NAME))) return
     this.alarmInitialized = true
     await this.alarmInitialization
     try {

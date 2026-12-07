@@ -2511,7 +2511,7 @@ function Overlay() {
                 slots={sceneSlots}
                 trial={sceneTrial}
                 deathAt={sceneHp <= 0 ? (Number.isFinite(sceneDefeatAt) ? sceneDefeatAt : chestOpenAt) : undefined}
-                rain={sceneRain}
+                rain={roundActive ? sceneRain : true}
                 reducedMotion={reducedMotion}
                 obs={!controls}
                 preview={localPreview}

@@ -113,16 +113,6 @@ globalThis.myrskymeriRaid = (() => {
         buffer[i + 12] += buffer[i + 8] * lunge * .34
         buffer[i + 13] += lunge * .18
         buffer[i + 14] += buffer[i + 10] * lunge * .34
-      } else {
-        const { lift, expansion } = controls.breathe(now / 1000 + index * .57)
-        const height = lift * 1.8
-        // The authored player starts .254 m above its local raft origin.
-        for (let axis = 0; axis < 3; axis++) {
-          buffer[i + 12 + axis] -= buffer[i + 4 + axis] * .254 * height
-          buffer[i + 4 + axis] *= 1 + height
-          buffer[i + axis] *= 1 + expansion * .24
-          buffer[i + 8 + axis] *= 1 + expansion * .35
-        }
       }
     }
   }

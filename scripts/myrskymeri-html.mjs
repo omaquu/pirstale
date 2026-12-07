@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { fallTiming } from '../src/overlay/ikiTurso/cinematic.js'
-import { playerBreathing } from '../src/overlay/playerBreathing.js'
 import { applyMyrskymeriRenderSettings } from './myrskymeri-render-settings.mjs'
 
 const sourceFile = new URL('../public/overlay/references/Iki-Turso-Meripoyta.html', import.meta.url)
@@ -69,7 +68,6 @@ myrskymeriRaid.connect({
   play:(name,seat,preserveOrbit)=>{let follow=J;k=seat;Ee(name);if(preserveOrbit)J=follow},
   durations:a,
   openingAge:Le.filmStart,
-  breathe:${playerBreathing.toString()},
   chestOpenAge:${fallTiming.chestOpen},
   setRain:rain=>{r.uniforms.uRain.value=Number(rain)},
   wake:()=>{Q=-1;fe=!0},

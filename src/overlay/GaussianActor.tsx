@@ -4,7 +4,7 @@ import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import { getDevRenderSettings, SHAPE_INDEX } from './devRenderSettings'
 import {
-  CustomBlending, DataTexture, DynamicDrawUsage, Float32BufferAttribute, FloatType, GLSL3,
+  Color, CustomBlending, DataTexture, DynamicDrawUsage, Float32BufferAttribute, FloatType, GLSL3,
   InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, NearestFilter, OneFactor,
   OneMinusSrcAlphaFactor, RawShaderMaterial, RGBAFormat, Vector2, Vector3, Vector4,
   type Group,
@@ -19,6 +19,8 @@ export type GaussianModel = {
   shapes?: Uint8Array
 }
 type PoseSampler = (pose: Float32Array, time: number) => void
+export type SplatLight = { position: readonly [number,number,number]; color: string; power: number; radius: number }
+type LightPair = readonly [SplatLight,SplatLight]
 const dataWidth = 1024
 const vertexShader = /* glsl */ `
 precision highp float;
@@ -39,6 +41,12 @@ out vec4 vPigment;
 out float vLight;
 flat out float vSquare;
 uniform int uShapeMode;
+#ifdef SCENE_LIGHTS
+uniform vec3 uLocalPosition[2];
+uniform vec3 uLocalColor[2];
+uniform vec2 uLocalRange;
+out vec3 vLocalLight;
+#endif
 vec4 loadData(int i) {
   return texelFetch(uData,ivec2(i%1024,i/1024),0);
 }
@@ -93,10 +101,25 @@ void main() {
     float rim=pow(1.-abs(dot(normal,normalize(mat3(modelMatrix)*toView))),2.)*
       max(0.,dot(normal,vec3(.52,.38,-.76)));
     vLight=.37+.46*uLightLevels.y+(.19+.58*diffuse)*uLightLevels.x+.82*rim*uLightLevels.z;
+#ifdef SCENE_LIGHTS
+    vec3 worldPos=(modelMatrix*vec4(p,1.)).xyz;
+    vLocalLight=vec3(0.);
+    for (int i=0;i<2;++i) {
+      vec3 ray=uLocalPosition[i]-worldPos;
+      float distanceToLight=length(ray);
+      float falloff=1.-smoothstep(.06,uLocalRange[i],distanceToLight);
+      float facing=max(0.,dot(normal,ray/max(.04,distanceToLight)));
+      vLocalLight += uLocalColor[i]*falloff*(.19+.81*facing);
+    }
+#endif
   }
   if (uSea && j>0) vPigment.a*=smoothstep(-.30,-.025,p.y);
   vec4 clip=projectionMatrix*modelViewMatrix*vec4(p,1.);
+#ifdef SOLID_SURFACE
+  vOffset=corner*1.25;
+#else
   vOffset=corner*2.75;
+#endif
   if (clip.w<=0. || vPigment.a<.012) { gl_Position=vec4(2.,2.,2.,1.); return; }
   vec2 x=projectAxis(clip,basis[0]*shape.x);
   vec2 y=projectAxis(clip,basis[1]*shape.y);
@@ -106,7 +129,11 @@ void main() {
   vec2 delta=vec2((xx-yy)*.5,xy);
   float span=length(delta),angle=.5*atan(delta.y,delta.x+1e-8);
   vec2 major=vec2(cos(angle),sin(angle)),minor=vec2(-major.y,major.x);
+#ifdef SOLID_SURFACE
+  vec2 variance=sqrt(max(vec2(mean+span,mean-span),vec2(0.))+.045);
+#else
   vec2 variance=sqrt(max(vec2(mean+span,mean-span),vec2(0.))+.16);
+#endif
   vec2 screen=major*variance.x*vOffset.x+minor*variance.y*vOffset.y;
   gl_Position=clip+vec4(screen*2./uBuffer*clip.w,0.,0.);
 }
@@ -120,22 +147,34 @@ flat in float vSquare;
 uniform float uDither;
 uniform vec2 uBuffer;
 uniform bool uSea;
+#ifdef SCENE_LIGHTS
+in vec3 vLocalLight;
+#endif
 out vec4 outColor;
 ${orderedDitherGLSL}
 void main() {
   vec2 q=abs(vOffset);
   float r2=mix(dot(q,q),pow(pow(q.x,6.)+pow(q.y,6.),1./3.),vSquare);
+#ifdef SOLID_SURFACE
+  if (r2>1.46) discard;
+  float alpha=1.;
+#else
   if (r2>7.56) discard;
   float alpha=min(.985,vPigment.a*exp(-.49*pow(r2,1.13)));
   if (alpha<.014) discard;
+#endif
   float raster=uSea?min(.67,520./uBuffer.y):.66;
   vec3 color=vPigment.rgb;
   if (uDither>0.) color=orderedPigment(color,floor(gl_FragCoord.xy*raster),uDither,.46);
-  outColor=vec4(pow(color,vec3(2.2))*alpha*vLight,alpha);
+  vec3 light=vec3(vLight);
+#ifdef SCENE_LIGHTS
+  light=light*.70+vLocalLight;
+#endif
+  outColor=vec4(pow(color,vec3(2.2))*alpha*light,alpha);
 }
 `
 
-function makeCloud(data: GaussianModel, sea: boolean) {
+function makeCloud(data: GaussianModel, sea: boolean, solidSurface: boolean, lights?: LightPair) {
   const { points, skin, rotations, normals, shapes, jointCount } = data
   const count = skin.length
   const height = Math.ceil(count * 4 / dataWidth)
@@ -170,17 +209,23 @@ function makeCloud(data: GaussianModel, sea: boolean) {
   const geometry = new InstancedBufferGeometry()
   geometry.setAttribute('corner', new Float32BufferAttribute([-1, -1, 1, -1, 1, 1, -1, 1], 2))
   geometry.setIndex([0, 1, 2, 0, 2, 3])
-  const order = new InstancedBufferAttribute(new Float32Array(count), 1)
+  const order = new InstancedBufferAttribute(solidSurface ? Float32Array.from({ length: count }, (_,i) => i) : new Float32Array(count), 1)
   order.setUsage(DynamicDrawUsage)
   geometry.setAttribute('order', order)
   geometry.instanceCount = count
   const material = new RawShaderMaterial({
-    glslVersion: GLSL3, vertexShader, fragmentShader, transparent: true, depthWrite: false,
+    glslVersion: GLSL3, vertexShader, fragmentShader, transparent: !solidSurface, depthWrite: solidSurface,
+    defines: { ...(solidSurface && { SOLID_SURFACE: 1 }), ...(lights && { SCENE_LIGHTS: 1 }) },
     blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor,
     uniforms: {
       uData: { value: texture }, uShapeMode: { value: 0 }, uPose: { value: bones },
       uLightDirection: { value: new Vector3() }, uLightLevels: { value: new Vector3() },
       uBuffer: { value: new Vector2(640, 480) }, uSea: { value: sea }, uDither: { value: 0 },
+      ...(lights && {
+        uLocalPosition: { value: lights.map(light=>new Vector3(...light.position)) },
+        uLocalColor: { value: lights.map(light=>new Color(light.color).multiplyScalar(light.power)) },
+        uLocalRange: { value: new Vector2(lights[0].radius,lights[1].radius) },
+      }),
     },
   })
   const counts = new Uint32Array(4096), keys = new Uint16Array(count), projected = new Float32Array(jointCount * 4)
@@ -223,7 +268,7 @@ function makeCloud(data: GaussianModel, sea: boolean) {
   return { geometry, material, texture, pose, bones, sort }
 }
 
-export function GaussianActor({ data, position, yaw = 0, scale, sample, sea = false, dither = .06, name, artLayer = 'boss', renderOrder = artLayer === 'table' ? 1 : 4 }: {
+export function GaussianActor({ data, position, yaw = 0, scale, sample, sea = false, dither = .06, name, solidSurface = false, lights, artLayer = 'boss', renderOrder = artLayer === 'table' ? 1 : 4 }: {
   data: GaussianModel
   position: readonly [number, number, number]
   yaw?: number
@@ -232,12 +277,14 @@ export function GaussianActor({ data, position, yaw = 0, scale, sample, sea = fa
   sea?: boolean
   dither?: number | (() => number)
   name: string
+  solidSurface?: boolean
+  lights?: LightPair
   artLayer?: ArenaLayer | false
   renderOrder?: number
 }) {
   const batched = useArtContents()
   const root = useRef<Group>(null)
-  const cloud = useMemo(() => makeCloud(data, sea), [data, sea])
+  const cloud = useMemo(() => makeCloud(data, sea, solidSurface, lights), [data, sea, solidSurface, lights])
   const view = useMemo(() => new Matrix4(), [])
   const viewport = useMemo(() => new Vector4(), [])
   const lastSort = useRef(-Infinity)
@@ -260,7 +307,7 @@ export function GaussianActor({ data, position, yaw = 0, scale, sample, sea = fa
       ).normalize()
       cloud.material.uniforms.uLightLevels.value.set(settings.keyIntensity, settings.ambientFill, settings.rimIntensity)
     }
-    if (clock.elapsedTime - lastSort.current >= 1 / 28) {
+    if (!solidSurface && clock.elapsedTime - lastSort.current >= 1 / 28) {
       view.multiplyMatrices(camera.matrixWorldInverse, root.current.matrixWorld)
       if (data.jointCount > 1 || !sortedView.equals(view) || !Number.isFinite(lastSort.current)) {
         cloud.sort(view)
@@ -277,7 +324,7 @@ export function GaussianActor({ data, position, yaw = 0, scale, sample, sea = fa
     cloud.bones.dispose()
   }, [cloud])
   const surface = <mesh geometry={cloud.geometry} material={cloud.material} frustumCulled={false} renderOrder={renderOrder}
-    material-depthWrite={Boolean(artLayer || batched)}
+    material-depthWrite={solidSurface || Boolean(artLayer || batched)}
     onBeforeRender={(gl) => {
       gl.getCurrentViewport(viewport)
       cloud.material.uniforms.uBuffer.value.set(viewport.z, viewport.w)

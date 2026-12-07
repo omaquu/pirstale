@@ -10,6 +10,11 @@ const elements: Record<string, string> = {
 const percent = (chance: number) => Math.round(chance * 100) + ' %'
 
 const bossAttacks: Record<keyof typeof raidBosses, [string, string][]> = {
+  spider: [
+    ['Seittilaukaus', 'Sitoo kohteen seittiin. Kohteen iskuvahinko pienenee 40 % kahden vuoron ajaksi.'],
+    ['Myrkkypurema', 'Puree lähikohdetta ja myrkyttää tämän kahdeksi vuoroksi. Tankki voi ohjata pureman itseensä.'],
+    ['Seittisade', 'Sataa koko ryhmän päälle. Ensimmäinen osuman saanut kohde voi myös jäädä seittiin.'],
+  ],
   kalma: [
     ['Kiertävät pääkallot', 'Kallot kiertävät valittuja pelaajia ja voivat osua seuraavien kykyjen yhteydessä.'],
     ['Kilpiluusto', 'Kalma saa kilven, joka imee vahinkoa. Kilven vahvuus on kolmannes Kalman maksimielämästä ylöspäin pyöristettynä.'],

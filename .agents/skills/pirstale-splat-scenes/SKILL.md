@@ -13,6 +13,8 @@ description: Build, revise and test Gaussian-splat pixel-art dioramas, Three.js 
 
 ## Rakenna pinnat
 
+Lue ensin [terävän Gaussian-pikselikohtauksen resepti](../../../docs/splat-kohtauksen-resepti.md). Käytä sen mittoja lähtökohtina ja vertaa samaa kamerakuvaa Iki-Turson meripöytään. Hyväksy vasta, kun ohuet listat erottuvat pelikoossa ja pohjan reunat kestävät sivukatselun.
+
 1. Aseta maailmakoordinaatit, pelitaso ja kameran rajaus. Tee paksu leikattu pohja ja ryhmitä korkea arkkitehtuuri kuvan taakse tai sivuille. Käytä siemenellistä satunnaisuutta.
 2. Mallinna jokaiselle näkyvälle aiheelle todellinen kolmiulotteinen massa. Kokeile kuonoa, hartioita, holveja ja siltoja sivulta työn aikana. Näytteistä näkyvät reunat, katot ja selkäpuoli.
 3. Käytä `Surface.dot`-näytteellä pinnan normaalia ja ohutta akselia normaalin suuntaan. Merkitse hakattu kivi, laatoitus, levypinnat ja sorkat kulmikkaiksi. Käytä pyöreää jalanjälkeä iholla, karvassa, lehdissä ja pienissä heijastuksissa. Säilytä muototieto mallin `shapes`-taulukossa. Näytteiden väli ja jalanjälki määrittävät, näkyykö reunoilta reikiä.

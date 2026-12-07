@@ -1780,9 +1780,9 @@ function SplatStage({
       )}
       {showBoss && (
         <>
-          <group position={BOSS_POS} rotation-y={BOSS_YAW} scale={bossScale}>
+          {bossId !== 'spider' && <group position={BOSS_POS} rotation-y={BOSS_YAW} scale={bossScale}>
             <Splat part={arenaPart} data={data} idPass={idPass} pixelRows={pixelRows} liveColor={bossGlow} />
-          </group>
+          </group>}
           {!hideDeadBoss && (
             <group ref={boss} position={[BOSS_POS[0], BOSS_POS[1] + (bossId === 'spider' ? 0.068 : 0.20), BOSS_POS[2]]} rotation-y={BOSS_YAW} scale={bossScale}>
               <Splat part={bossId === 'iki-turso' ? 'angler' : bossId === 'kalma' ? 'warden' : bossId} data={data} idPass={idPass} pixelRows={pixelRows} shatter={crumble} strike={recoil} liveColor={bossGlow} />

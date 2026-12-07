@@ -1,4 +1,5 @@
 import { ArenaArtLayer } from './ArenaArtLayer'
+import { SpiderCavern } from './scenes/SpiderCavern'
 import { SeaFloatGroup, SeaFloatMotion } from './ikiTurso/SeaFloatMotion'
 import { AdaptiveRaidResolution } from './AdaptiveRaidResolution'
 import { Html, OrthographicCamera } from '@react-three/drei'
@@ -352,6 +353,9 @@ export function RaidScene({
     nowPerf - bossAttackAt < 1400 ||
     nowPerf - bossSweepAt < 1400 ||
     nowPerf - bossBreathAt < 1600 ||
+    nowPerf - bossWebAt < 1400 ||
+    nowPerf - bossBiteAt < 1250 ||
+    nowPerf - bossWebRainAt < 1750 ||
     nowPerf - bossEmberCleaveAt < 1500 ||
     nowPerf - bossEmberNovaAt < 1500
   let camFocusX = 0
@@ -441,7 +445,7 @@ export function RaidScene({
         }
       />
       <directionalLight position={[4, 2, 1]} intensity={0.95} color={kalma ? '#cbbda9' : '#ff9d9a'} />
-      {arenaPreview ?? (kalma
+      {arenaPreview ?? (bossId === 'spider' ? <SpiderCavern /> : kalma
         ? <KalmaArena slots={actorSlots} trial={kalmaTrial} kalmaCombat={kalmaCombat} defeatedAt={deathAt} hitAt={bossHitAt} reducedMotion={reducedMotion} />
         : <RitualTable bossId={bossId} slotCount={count} reducedMotion={reducedMotion} sea={sea} rain={rain} ikiTrial={deathAt === undefined ? ikiTrial : undefined} defeatedAt={deathAt} />)}
       {rain && !sea && !reducedMotion && <RainField />}

@@ -16,6 +16,11 @@ export const raidBosses = {
     rarityBonus: 24,
     difficulty: 1.26,
   },
+  spider: {
+    id: 'spider', name: 'Varjolukki', element: 'poison', baseline5Hp: 630,
+    resistances: ['shadow'], weaknesses: ['fire', 'gold'],
+    equipDropMult: 1.35, heroDropMult: 1.35, rarityBonus: 20, difficulty: 1.14,
+  },
 }
 
 export const defaultRaidBoss = 'iki-turso'

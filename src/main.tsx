@@ -162,6 +162,7 @@ class ViewErrorBoundary extends Component<{ children: ReactNode; fallback: React
 }
 
 function Overlay() {
+  const requestedBoss = new URLSearchParams(location.search).get('boss')
   const [table, setTable] = useState<PracticeTable>()
   const [hit, setHit] = useState<PracticeHit>()
   const [opening, setOpening] = useState<PackReveal>()
@@ -172,10 +173,10 @@ function Overlay() {
   const [kalmaSelected, setKalmaSelected] = useState(() => new URLSearchParams(location.search).get('boss') === 'kalma')
   const kalmaPreview = useKalmaPreview()
   const { trial: kalmaTrial, play: setKalmaTrial } = kalmaPreview
-  const [testBoss, setTestBoss] = useState<BossKind>()
+  const [testBoss, setTestBoss] = useState<BossKind | undefined>(() => preview && controls && requestedBoss === 'spider' ? 'spider' : undefined)
   const [demoTable, setDemoTable] = useState<PracticeTable>()
   const demoEngine = useRef<ReturnType<typeof createPracticeRaid> | undefined>(undefined)
-  const [ikiSelected, setIkiSelected] = useState(() => new URLSearchParams(location.search).get('boss') !== 'kalma')
+  const [ikiSelected, setIkiSelected] = useState(() => requestedBoss !== 'kalma' && requestedBoss !== 'spider')
   const [wear, setWear] = useState(0)
   const [localUlt, setLocalUlt] = useState(0)
   const [panel, setPanel] = useState(true)
@@ -245,6 +246,7 @@ function Overlay() {
     if (kalmaActive && kalmaPreview.hp === 0) setLocalBossShatterAt(at => Number.isFinite(at) ? at : performance.now())
   }, [kalmaActive, kalmaPreview.hp])
   const graveyardActive = bossId === 'kalma'
+  const cavernActive = bossId === 'spider'
   const seaActive = ikiActive || bossId === 'iki-turso'
   const roundActive = !!round && round.phase !== 'IDLE'
 
@@ -456,6 +458,20 @@ function Overlay() {
     )
   }
 
+  const previewBosses = ['iki-turso','kalma','spider'] as const
+  function chooseBoss(nextBoss: typeof previewBosses[number]) {
+    timers.current.forEach(clearTimeout)
+    demoEngine.current = undefined
+    setDemoTable(undefined)
+    setTestBoss(nextBoss)
+    setKalmaSelected(nextBoss === 'kalma')
+    setKalmaTrial(nextBoss === 'kalma' ? { move: 'intro', at: performance.now() } : undefined)
+    setIkiSelected(nextBoss === 'iki-turso')
+    setLocalBossShatterAt(-Infinity)
+    iki.reset()
+    if (nextBoss === 'iki-turso') iki.play('intro')
+  }
+
   function triggerTest(kind: TrialKind) {
     timers.current.forEach(clearTimeout)
     const now = performance.now()
@@ -467,23 +483,16 @@ function Overlay() {
     }
 
     if (kind === 'boss') {
-      const nextBoss = bossId === 'kalma' ? 'iki-turso' : 'kalma'
-      demoEngine.current = undefined
-      setDemoTable(undefined)
-      setTestBoss(nextBoss)
-      setKalmaSelected(nextBoss === 'kalma')
-      setKalmaTrial(nextBoss === 'kalma' ? { move: 'intro', at: now } : undefined)
-      setIkiSelected(nextBoss === 'iki-turso')
-      setLocalBossShatterAt(-Infinity)
-      iki.reset()
-      if (nextBoss === 'iki-turso') iki.play('intro')
+      const current = previewBosses.findIndex(id => id === bossId)
+      const nextBoss = previewBosses[(current + 1) % previewBosses.length]
+      chooseBoss(nextBoss)
       setLocalTicker(`Areena vaihdettu: ${bossTitle(nextBoss)}`)
       timers.current.push(window.setTimeout(() => setLocalTicker(''), 2600))
       return
     }
 
     if (kind === 'raid5' || kind === 'raid10' || kind === 'chest_demo') {
-      const count = seaActive || graveyardActive ? 12 : kind === 'raid10' ? 10 : 5
+      const count = seaActive || graveyardActive || cavernActive ? 12 : kind === 'raid10' ? 10 : 5
       const engine = createPracticeRaid()
       demoEngine.current = engine
       setLocalBossShatterAt(-Infinity)
@@ -2574,12 +2583,15 @@ function Overlay() {
                     {label}
                   </button>
                 ))}
-                {(seaActive || graveyardActive) && !roundActive && <button type="button" onClick={() => triggerTest('raid10')}>Testiraidi (12 pelaajaa)</button>}
+                {preview && !roundActive && <button type="button" aria-pressed={cavernActive}
+                  onClick={() => chooseBoss('spider')}>Varjolukki · Seittiluola</button>}
+                {(seaActive || graveyardActive || cavernActive) && !roundActive && <button type="button" onClick={() => triggerTest('raid10')}>Testiraidi (12 pelaajaa)</button>}
                 {ikiActive && ikiMoves.map(([move, label]) => (
                   <button type="button" key={move} onClick={() => iki.play(move)}>{label}</button>
                 ))}
                 {actionsForBoss(roundView ? roundView.bossId : bossId)
                   .filter(([kind]) => !seaActive && !graveyardActive || ['boss', 'shatter', 'damage', 'fireball', 'ultimate', 'gear', 'destroy', 'chest_demo'].includes(kind))
+                  .filter(([kind]) => !cavernActive || (kind !== 'raid5' && kind !== 'raid10'))
                   .map(([key, label]) => (
                   <button type="button" key={key} onClick={() => triggerTest(key)}>
                     {label}

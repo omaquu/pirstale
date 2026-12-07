@@ -6,7 +6,7 @@ export function DioramaFraming() {
   const {camera,size} = useThree()
   useLayoutEffect(() => {
     if (!(camera instanceof PerspectiveCamera)) return
-    camera.zoom = Math.min(1,size.width / Math.max(1,size.height*1.09))
+    camera.zoom = Math.min(1,size.width / Math.max(1,size.height*1.14))
     camera.updateProjectionMatrix()
   },[camera,size.width,size.height])
   return null

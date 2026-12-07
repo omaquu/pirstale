@@ -8,9 +8,9 @@ export const scenes = [
 export type SceneId = typeof scenes[number]['id']
 
 type Paint = [shadow: number, light: number]
-const rock: Paint = [0x303a39, 0x9ca49a]
-const chapelStone: Paint = [0x263344, 0x748fa5]
-const moss: Paint = [0x253d22, 0x8cad4c]
+const rock: Paint = [0x3e4a43, 0xb9bdb0]
+const chapelStone: Paint = [0x203142, 0x899ca8]
+const moss: Paint = [0x233d24, 0xb5c56b]
 const wood: Paint = [0x28241b, 0x755838]
 
 export function seeded(seed: number) {
@@ -32,11 +32,13 @@ export function stonePainter(seed: number, spacing = .065) {
     for (let j=0;j<h;j++) for(let i=0;i<w;i++) {
       const u=(i+.5)/w, v=(j+.5)/h
       const p=a.map((val,k)=>(1-v)*(val*(1-u)+b[k]*u)+v*(d[k]*(1-u)+c[k]*u)) as Vec
-      s.dot(p,normal,step*.82,pigment(paint,.37+.40*random()),1,.43,1)
+      const shade = .36+.29*random()+.10*Math.sin(i*.47+j*.33)
+      s.dot(p,normal,step*.74,pigment(paint,shade),1,.10,1)
     }
   }
   function block(at: Vec, dimensions: Vec, paint: Paint, yaw = 0, step = spacing) {
     const c = Math.cos(yaw), sn = Math.sin(yaw)
+    const stoneTint = (random()-.5)*.24
     for (let axis = 0; axis < 3; axis++) {
       const u = (axis + 1) % 3, v = (axis + 2) % 3
       const nu = Math.max(1, Math.ceil(dimensions[u] / step)), nv = Math.max(1, Math.ceil(dimensions[v] / step))
@@ -47,33 +49,46 @@ export function stonePainter(seed: number, spacing = .065) {
         const normal: Vec = [c * n[0] + sn * n[2], n[1], c * n[2] - sn * n[0]]
         for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) {
           const p: Vec = [0, 0, 0]
-          p[axis] = sign * dimensions[axis] / 2 + (random() - .5) * step * .14
+          const grain = .47*Math.sin(i*.22+j*.48) + .27*Math.sin(i*.90-j*.51)
+          p[axis] = sign * dimensions[axis] / 2 + grain * step * .16
           p[u] = ((i + .5) / nu - .5) * dimensions[u]
           p[v] = ((j + .5) / nv - .5) * dimensions[v]
-          const shade = .33 + .33 * random() + .20 * normal[1] + .10 * normal[2] - .15 * normal[0]
+          const weathering = Math.sin(p[1]*68 + at[1]*31 + p[0]*9)*.053
+          const shade = .45 + stoneTint + .16*(random()-.5) + .16*grain + weathering + .14*normal[1]+.09*normal[2]-.13*normal[0]
           s.dot([at[0] + p[0] * c + p[2] * sn, at[1] + p[1], at[2] - p[0] * sn + p[2] * c],
-            normal, step * .82, pigment(paint, shade), 1, .49, 1)
+            normal, step * .72, pigment(paint, shade), 1, .12, 1)
         }
       }
     }
   }
-  function floor(rx: number, rz: number, height: (x: number, z: number) => number, paint: (x: number, z: number) => Paint) {
+  function floor(rx: number, rz: number, height: (x: number, z: number) => number, paint: (x: number, z: number) => Paint, rim: Paint = rock) {
     for (let row = -Math.ceil(rz / spacing); row <= Math.ceil(rz / spacing); row++) {
       for (let col = -Math.ceil(rx / spacing); col <= Math.ceil(rx / spacing); col++) {
         const x = (col + (row & 1) * .5) * spacing, z = row * spacing
         if (Math.abs(x / rx) ** 6 + Math.abs(z / rz) ** 6 > 1) continue
         const y = height(x, z)
         s.dot([x, y, z], [y - height(x + .05, z), .05, y - height(x, z + .05)],
-          spacing * .86, pigment(paint(x, z), .37 + .31 * random() + .17 * Math.sin(x * 2 - z)), 1, .36, 1)
+          spacing * .79, pigment(paint(x, z), .44 + .16 * random() + .13 * Math.sin(x * 2 - z)+.083*Math.sin(x*9.7+z*13.4)), 1, .10, 1)
       }
     }
-    for (let i = 0; i < 250; i++) {
-      const a = i / 250 * tau, c = Math.cos(a), sn = Math.sin(a)
-      const x = Math.sign(c) * Math.abs(c) ** (1 / 3) * rx
-      const z = Math.sign(sn) * Math.abs(sn) ** (1 / 3) * rz
-      for (let j = 0; j < 5; j++) {
-        s.dot([x, height(x, z) - spacing * j, z], [c, .1, sn], spacing * .92,
-          pigment(rock, .19 + .38 * random()), 1, .6, 1)
+    function perimeter(angle:number) {
+      const c=Math.cos(angle),sn=Math.sin(angle)
+      return [Math.sign(c)*Math.abs(c)**(1/3)*rx,Math.sign(sn)*Math.abs(sn)**(1/3)*rz]
+    }
+    const edgeSpacing = spacing * .70
+    const beds = Math.ceil(.33 / edgeSpacing)
+    for (let i=0;i<512;i++) {
+      const [x0,z0]=perimeter(tau*i/512),[x1,z1]=perimeter(tau*(i+1)/512)
+      const stations=Math.max(1,Math.ceil(Math.hypot(x1-x0,z1-z0)/edgeSpacing))
+      for(let k=0;k<stations;k++){
+        const u=(k+.5)/stations,x=x0+(x1-x0)*u,z=z0+(z1-z0)*u
+        const normal:Vec=[(x/rx)**5/rx,.04,(z/rz)**5/rz]
+        for(let j=0;j<=beds;j++){
+          const tuck=1-.017*j/beds+.004*Math.sin(x*11+z*13+j*.81)
+          const y=height(x,z)-.33*j/beds
+          s.dot([x*tuck,y,z*tuck],normal,edgeSpacing*.89,
+            pigment(rim,.20+.25*random()+.10*Math.sin(x*8+z*9+j*1.1)),1,.15,1)
+        }
       }
     }
   }
@@ -90,13 +105,20 @@ export function stonePainter(seed: number, spacing = .065) {
       }
       for (let i = 0; i < 9; i++) {
         const p = path((i+.07) / 9), next = path((i+.88) / 9)
-        const color = pigment(paint, .38 + random() * .43)
-        for (const dz of [-.135, 0, .135]) {
-          s.rod([p[0], p[1], z + dz], [next[0], next[1], z + dz], .094, color, .046)
+        const color = pigment(paint, .31 + random() * .51)
+        const facePaint:Paint=[pigment(paint,.29+random()*.2),color]
+        const theta=Math.atan2(next[1]-p[1],next[0]-p[0]), nx=Math.sin(theta)*.12,ny=-Math.cos(theta)*.12
+        for(const depth of [-1,1]) {
+          panel([p[0]-nx,p[1]-ny,z+depth*.197],[next[0]-nx,next[1]-ny,z+depth*.197],
+            [next[0]+nx,next[1]+ny,z+depth*.197],[p[0]+nx,p[1]+ny,z+depth*.197],[0,0,depth],facePaint,.030)
+        }
+        for(const edge of [-1,1]) {
+          panel([p[0]+nx*edge,p[1]+ny*edge,z-.197],[next[0]+nx*edge,next[1]+ny*edge,z-.197],
+            [next[0]+nx*edge,next[1]+ny*edge,z+.197],[p[0]+nx*edge,p[1]+ny*edge,z+.197],[Math.sin(theta)*edge,-Math.cos(theta)*edge,0],facePaint,.032)
         }
         for (const edge of [-1,1]) {
           const x1=p[0] + side*.081*edge, x2=next[0] + side*.081*edge
-          s.rod([x1,p[1],z+.207],[x2,next[1],z+.207],.026,pigment(paint,.65+.12*edge),.032)
+          s.rod([x1,p[1],z+.205],[x2,next[1],z+.205],.013,pigment(paint,.59+.10*edge),.017)
         }
       }
     }
@@ -104,15 +126,25 @@ export function stonePainter(seed: number, spacing = .065) {
   function tree(x: number, z: number, base: number, h: number, bend: number) {
     s.shape = 0
     const point = (t: number): Vec => [x + Math.sin(t * 3) * bend, base + h * t, z + .19 * t]
-    s.tube(point, t => .15 * (1 - t) + .043, (t, a) => pigment(wood, .30 + .35 * Math.sin(a * 6 + t * 9) ** 2), .053)
+    s.tube(point, t => .13 * (1 - t) + .031, (t, a) => pigment(wood, .30 + .35 * Math.sin(a * 6 + t * 9) ** 2), .027)
     for (let i = 0; i < 8; i++) {
       const root = point(.51 + i * .06), a = i * 2.4
       const end: Vec = [root[0] + .63 * Math.sin(a), root[1] + .31, root[2] + .55 * Math.cos(a)]
-      s.rod(root, end, .042, 0x64492f, .046)
-      for (let leaf = 0; leaf < 95; leaf++) {
-        const ang = random() * tau, spread = random() ** .65
-        s.dot([end[0] + Math.cos(ang) * .5 * spread, end[1] + .28 * (random() - .45), end[2] + Math.sin(ang) * .35 * spread],
-          [0, 1, .2], .036 + random() * .029, pigment(moss, random()), 1, .64, 0)
+      s.rod(root, end, .024, 0x6c523b, .025)
+      for(let spray=0;spray<9;spray++) {
+        const a=random()*tau, length=.20+random()*.39, high=end[1]+(random()-.55)*.32
+        const tip:Vec=[end[0]+Math.cos(a)*length,high,end[2]+Math.sin(a)*length]
+        s.rod(end,tip,.0085,0x806344,.024)
+        for(let leaf=1;leaf<19;leaf++){
+          const u=leaf/19, side=leaf%2===0?1:-1
+          const x=end[0]+(tip[0]-end[0])*u,z=end[2]+(tip[2]-end[2])*u,y=end[1]+(tip[1]-end[1])*u
+          const tone=.25+.60*random()
+          for(let petal=0;petal<4;petal++) {
+            const v=petal*.013*side
+            s.dot([x+Math.sin(a)*v,y+.022*Math.sin(petal),z-Math.cos(a)*v],[.24,1,.32],
+              .013+Math.sin((petal+1)*.68)*.009,pigment(moss,tone+petal*.04),1,.14,0)
+          }
+        }
       }
     }
   }
@@ -120,25 +152,31 @@ export function stonePainter(seed: number, spacing = .065) {
     for (let i = 0; i < count; i++) {
       const a = random() * tau, r = Math.sqrt(random()) * radius
       s.dot([x + Math.sin(a) * r, y + random() ** 2 * .18, z + Math.cos(a) * r],
-        [Math.sin(a), .7, Math.cos(a)], .025 + random() * .028, pigment(moss, random()), 1, .60, 0)
+        [Math.sin(a), .7, Math.cos(a)], .014 + random() * .017, pigment(moss, random()), 1, .15, 0)
     }
   }
   return { s, random, block, floor, arch, tree, foliage, panel }
 }
 
 function ruins() {
-  const { s, random, block, floor, arch, tree, foliage } = stonePainter(218)
-  const water: Paint = [0x11383f, 0x32766f]
-  const bank = (x: number, z: number) => Math.abs(x) > 2.25 + .16 * Math.sin(z * 2) || z < -1.05
-  floor(2.85, 2.12, (x, z) => bank(x, z) ? .02 + .055 * Math.sin(x * 5 + z * 3) : -.12 + .009 * Math.sin(x * 11 + z * 15),
-    (x, z) => bank(x, z) ? moss : water)
+  const { s, random, block, floor, arch, tree, foliage } = stonePainter(218,.043)
+  const water: Paint = [0x12383a, 0x32796c]
+  const shore = (x:number,z:number) => Math.max(Math.abs(x)-2.25-.16*Math.sin(z*2),-1.05-z)
+  const bank = (x: number, z: number) => shore(x,z) > 0
+  floor(2.85, 2.12, (x,z) => {
+    const t=Math.max(0,Math.min(1,(shore(x,z)+.08)*5))
+    return -.12 + .009 * Math.sin(x * 11 + z * 15) + t*(.14+.055*Math.sin(x*5+z*3))
+  }, (x,z) => bank(x,z) ? moss : water)
   s.shape = 1
   for (const [x, z, width, height] of [[-1.6,-1.34,.5,1.08],[-.44,-1.51,.64,1.36],[.92,-1.52,.62,1.19],[2,-1.38,.46,.91]]) {
     block([x, .10, z], [width * 2 + .26, .30, .67], rock)
     arch(x, z, .24, width, height, rock)
     for (let i = 0; i < 8; i++) foliage(x + (random() - .5) * width * 2, .28 + i * .26, z + .18, 19, .21)
   }
-  for (let i = 0; i < 5; i++) block([-.51, -.06 + (4 - i) * .064, -.89 + i * .16], [1.32 - i * .07, .19, .27], rock)
+  for (let i = 0; i < 5; i++) for(let tile=0;tile<4;tile++){
+    const span=1.42-i*.065, w=span/4
+    block([-.51+(tile-1.5)*w, -.06 + (4 - i) * .068, -.89 + i * .16], [w-.014, .19, .257], rock)
+  }
   for (let i = 0; i < 20; i++) {
     const t = i / 19, x = .8 + 1.74 * t, y = -.07 + .45 * Math.sin(t * Math.PI)
     block([x, y, .12], [.095, .15, .66], rock)
@@ -151,7 +189,7 @@ function ruins() {
     const x = (random() - .5) * 5.3, z = (random() - .5) * 4
     if (bank(x,z)) foliage(x,.07,z,32,.21)
     else for (let j = 0; j < 9; j++)
-      s.dot([x + j * .037, -.103 + .006 * Math.sin(x * 11 + z * 15), z + .009 * Math.sin(j * .66)], [0,1,0], .024, pigment([0x417c70,0xb7cc9d],random()*.72), 1, .19, 0)
+      s.dot([x + j * .037, -.103 + .006 * Math.sin(x * 11 + z * 15), z + .009 * Math.sin(j * .66)], [0,1,0], .017, pigment([0x3c7b6e,0x93aa81],random()*.62), 1, .14, 0)
   }
   for (let i=0;i<34;i++) {
     const z=(random()-.5)*3.95, x=(i%2===0 ? -1 : 1)*(2.18+random()*.54)
@@ -161,7 +199,7 @@ function ruins() {
 }
 
 function chapel() {
-  const { s, random, block, floor, arch, foliage } = stonePainter(1551)
+  const { s, random, block, floor, arch, foliage } = stonePainter(1551,.041)
   floor(2.7, 2.22, (x,z) => .016 * Math.sin(x * 13 + z * 9), (x,z) => {
     const seam = Math.abs(Math.sin(x*7.3)) < .16 || Math.abs(Math.sin(z*7.3)) < .16
     return seam ? [0x172936,0x365162] : [0x293d50,0x647d8b]
@@ -179,8 +217,11 @@ function chapel() {
       s.dot([x + dx, y, -1.406], [0,0,1], .05,
         pigment([0x397e9a,0xc0ebe4],.34 + random() * .63), 1, .37, 1)
     }
-    for (const dx of [-.205,0,.205]) s.rod([x+dx,.39,-1.34],[x+dx,1.81-Math.abs(dx),-1.34],.020,0x385d67,.029)
-    for (const y of [.66,1.04,1.43]) s.rod([x-.34,y,-1.339],[x+.34,y,-1.339],.022,0x375661,.032)
+    for (const dx of [-.205,0,.205]) s.rod([x+dx,.39,-1.34],[x+dx,1.81-Math.abs(dx),-1.34],.012,0x385d67,.014)
+    for(let i=0;i<7;i++){
+      const y=.53+i*.17
+      for(const sign of [-1,1])s.rod([x-.325,y,-1.338],[x+.325,y+sign*.16,-1.338],.009,0x456877,.013)
+    }
   }
   for (const side of [-1,1]) for (let i = 0; i < 9; i++) {
     const z = -1.71 + i * .43
@@ -197,6 +238,13 @@ function chapel() {
     block([x,.32,z-.102],[.77,.19,.075],wood)
     for (const dx of [-.27,.27]) block([x+dx,.093,z],[.08,.18,.23],wood)
   }
+  for (const [cx,cz] of [[-.31,.26],[.08,.82],[.36,1.32]]) {
+    for(let i=0;i<340;i++){
+      const z=cz+(random()-.5)*.61
+      const x=cx+(z-cz)*.48+(random()-.5)*.15
+      s.dot([x,.020+.016*Math.sin(x*13+z*9),z],[0,1,0],.0145,pigment([0x477b91,0x8ea9ba],random()*.65),1,.10,1)
+    }
+  }
   for (const x of [-1.62,-.52,0,.52,1.62]) {
     const y = Math.abs(x) > 1 ? .51 : .80, z = Math.abs(x) > 1 ? -.34 : -.93
     block([x,y-.23,z],[.15,.27,.15],rock)
@@ -209,7 +257,7 @@ function chapel() {
 }
 
 function neonAlley() {
-  const { s, random, block, floor, panel } = stonePainter(8051,.055)
+  const { s, random, block, floor, panel } = stonePainter(8051,.044)
   const concrete: Paint = [0x332b42,0x655b73]
   const asphalt: Paint = [0x181b27,0x33394c]
   floor(2.76,1.91,(_x,z) => z < -.58 ? .05 : -.071,(_x,z) => z < -.58 ? concrete : asphalt)
@@ -228,6 +276,16 @@ function neonAlley() {
     const z=-1.52+j*.049
     block([-.81,1.42-j*.023,z],[1.49,.045,.053],[0x152431,0x435268],0,.042)
   }
+  const tin:Paint=[0x202c3e,0x515c6b]
+  for (const z of [-1.44,-1.248,-1.056]) block([-.81,1.425-(z+1.52)*.47,z],[1.50,.027,.039],tin,0,.031)
+  for (const [x,y] of [[-1.96,2.52],[1.60,2.50],[.76,2.48]]) {
+    block([x,y,-1.476],[.53,.39,.11],[0x252731,0x526074],0,.027)
+    for(let row=0;row<8;row++)block([x,y-.128+row*.037,-1.395],[.46,.014,.025],tin,0,.025)
+  }
+  for (const x of [-2.49,2.45]) s.rod([x,.06,-1.458],[x,2.52,-1.458],.026,0x505664,.025)
+  block([-1.9,.13,-.97],[.48,.10,.26],[0x513651,0x795458],0,.028)
+  block([-2.03,.22,-.95],[.061,.17,.22],tin,0,.026)
+  block([-1.77,.22,-.95],[.061,.17,.22],tin,0,.026)
   const pink: Paint = [0xab265e,0xff7cba]
   block([.03,1.84,-1.35],[.37,.59,.19],[0x492845,0x792753])
   for (const [a,b] of [
@@ -255,12 +313,12 @@ function neonAlley() {
   face([-1.09,.308,-.376],[-.59,.307,-.375],[-.59,.307,.375],[-1.09,.308,.376],[0,1,0],steel)
   face([1.11,.132,-.344],[1.11,.132,.344],[1.08,.292,.375],[1.08,.292,-.375],[1,0,0],steel)
   face([-1.11,.132,.344],[-1.11,.132,-.344],[-1.09,.308,-.376],[-1.09,.308,.376],[-1,0,0],steel)
-  for (const side of [-1,1]) for (const x of [-.06,1.44]) {
-    const z = .15 + side * .388, rr = .192
-    for(let i=0;i<80;i++) {
-      const angle = i * 2.399963, r = Math.sqrt(i/80) * rr
-      s.dot([x + r * Math.cos(angle),.139 + r * Math.sin(angle),z],
-        [0,0,side],.047,pigment(r > .14 ? [0x131824,0x2a303b] : [0x4d6370,0x80939a],random()),1,.43,1)
+  for (const side of [-1,1]) for (const x of [-.71,.69]) {
+    const rr = .170
+    for(let i=0;i<222;i++) {
+      const angle = i * 2.399963, r = Math.sqrt(i/222)*rr
+      s.dot(world([x+r*Math.cos(angle),.112+r*Math.sin(angle),side*.384]),
+        [-.10*side,0,side],.014,pigment(r > .109 ? [0x1b1d24,0x3c4651] : [0x3b4e56,0x80939a],.48+.38*random()),1,.14,0)
     }
   }
   for (const z of [-.245,.245]) {

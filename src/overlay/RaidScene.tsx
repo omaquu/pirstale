@@ -605,7 +605,7 @@ export function RaidScene({
           return (
             <SeaFloatGroup key={slot.id} active={sea} index={slotIndexFor(index,count)}>
               <HologramCard
-                  bareFloat={sea}
+                  showTableShadow={!sea}
                   card={slot.card}
                   weapon={slot.draft.weapon}
                   wear={slot.wear}

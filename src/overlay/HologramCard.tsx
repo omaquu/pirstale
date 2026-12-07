@@ -10,6 +10,7 @@ import { cardTearSeed } from '../cards/cardTear'
 import type { Card, PracticeHit } from '../cards/card'
 import { CardFlames, type CardAuraMode } from './CardFlames'
 import { CardImpact } from './CardImpact'
+import { raidCardDebuffs, raidCardHealth, raidCardHeight as height, raidCardWidth as width } from './raidCardLayout'
 import { cardBack, cardFront, cardFrostOverlay, cardWearOverlay } from './textures'
 
 // Shared soft dark tabletop drop-shadow underneath curled / worn cards (so lifted corners cast shadow, never flat purple backing!)
@@ -262,8 +263,6 @@ function useSafeCardTexture(url: string): Texture | null {
   return tex
 }
 
-const width = 1.65
-const height = 2.32
 const sx = (width - 0.034) / faceSize.width
 const sy = (height - 0.034) / faceSize.height
 
@@ -432,7 +431,7 @@ export const HologramCard = memo(function HologramCard({
   flipped,
   onFlip,
   reducedMotion,
-  bareFloat = false,
+  showTableShadow = true,
   wear = 0,
   position = [0, 0.52, 2.68],
   rotation = [-0.48, 0, 0],
@@ -468,7 +467,7 @@ export const HologramCard = memo(function HologramCard({
   flipped: boolean
   onFlip: () => void
   reducedMotion: boolean
-  bareFloat?: boolean
+  showTableShadow?: boolean
   wear?: number
   position?: [number, number, number]
   rotation?: [number, number, number]
@@ -783,7 +782,7 @@ export const HologramCard = memo(function HologramCard({
     <group>
       {/* Diegetic tabletop drop-shadow & embedded status/HP/buff sockets mounted FLUSH on the tabletop surface! */}
       <group position={[position[0], 0.025, position[2]]} rotation={rotation} scale={scale}>
-        {!bareFloat && <mesh position-z={-0.002} renderOrder={4}>
+        {showTableShadow && <mesh position-z={-0.002} renderOrder={4}>
           <planeGeometry args={[width * 1.07, height * 1.05]} />
           <meshBasicMaterial
             map={shadowMap}
@@ -792,14 +791,14 @@ export const HologramCard = memo(function HologramCard({
             depthWrite={false}
           />
         </mesh>}
-        {!bareFloat && !tearActive && !faceDown && (
+        {!tearActive && !faceDown && (
           <>
-            <mesh position={[0, height * 0.62, 0.003]} renderOrder={9}>
-              <planeGeometry args={[width * 1.08, 0.36]} />
+            <mesh name="Raid card debuffs" position={[0, raidCardDebuffs.y, .003]} renderOrder={9}>
+              <planeGeometry args={[raidCardDebuffs.width, raidCardDebuffs.height]} />
               <meshBasicMaterial map={topPlateTex} transparent depthWrite={false} toneMapped={false} />
             </mesh>
-            <mesh position={[0, -height * 0.66, 0.003]} renderOrder={9}>
-              <planeGeometry args={[width * 1.12, 0.62]} />
+            <mesh name="Raid card health and buffs" position={[0, raidCardHealth.y, .003]} renderOrder={9}>
+              <planeGeometry args={[raidCardHealth.width, raidCardHealth.height]} />
               <meshBasicMaterial map={bottomPlateTex} transparent depthWrite={false} toneMapped={false} />
             </mesh>
           </>
@@ -809,18 +808,6 @@ export const HologramCard = memo(function HologramCard({
       <group ref={float} position={position} rotation={rotation} scale={scale}>
         <group ref={face}>
           <group ref={intact}>
-            {bareFloat && !tearActive && !faceDown && (
-              <>
-                <mesh position={[0, height * .38, .025]} renderOrder={9}>
-                  <planeGeometry args={[width * .80, .20]} />
-                  <meshBasicMaterial map={topPlateTex} transparent depthWrite={false} toneMapped={false} />
-                </mesh>
-                <mesh position={[0, -height * .40, .025]} renderOrder={9}>
-                  <planeGeometry args={[width * .80, .30]} />
-                  <meshBasicMaterial map={bottomPlateTex} transparent depthWrite={false} toneMapped={false} />
-                </mesh>
-              </>
-            )}
             <mesh position-z={0.008} material={frontMat}>
               <planeGeometry args={[width - 0.034, height - 0.034, 16, 24]} />
             </mesh>

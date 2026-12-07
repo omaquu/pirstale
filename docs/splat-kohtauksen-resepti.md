@@ -29,7 +29,7 @@ Näytteistä myös leikatun pohjan syvyys 0,33 yksikön matkalta. Tiivistä reun
 
 - Rakenna kattoon ja muihin umpinaisiin kohteisiin oikea peittävä pinta. Tarkista lähikuvassa, pääseekö kirkas ikkuna tai valo vuotamaan sen läpi sivulta, ylhäältä tai risteävällä animaatiolla. Majakan kuparikaton peittävä ydin, tiivis kulmikas näytteistys ja räystään alapinta ovat esimerkit tiedostossa `src/overlay/ikiTurso/model.js`.
 - Lisää hahmolle ja bossille kevyet varjoverkot. Anna niiden seurata samojen nivelten liikkeitä kuin näkyvä malli ja lisää areenaan varjon vastaanottava pintaverkko. Testaa, että päävalon suunnan vaihto siirtää varjoa maan päällä ja että piilotettu bossi lakkaa varjostamasta.
-- Sijoita maassa oleva HP-taulu lähelle pintakerrosta ja pidä se maan suuntaisena. Nosta vedessä olevaa taulua aallonharjan verran, myös sukelluksen roiskeaallon osuessa. Kelluta korttia sen oman koon mukaan. Tarkista 12 kortin reunat sekä pelaajalautat erikseen.
+- Sijoita maassa oleva HP-taulu lähelle pintakerrosta ja pidä se maan suuntaisena. Nosta vedessä olevaa taulua aallonharjan verran, myös sukelluksen roiskeaallon osuessa. Kelluta korttia ja sen tilarivejä yhtenä kokonaisuutena. Käytä yhteistä korttiasettelua, jossa debuffit ovat kortin yläpuolella ja HP ja buffit alapuolella. Tarkista 12 kortin tilarivien näkyvyys, korttien reunat ja pelaajalautat.
 - Kun tavoitteena on `Pelaajahahmo.html`-mallin dither, käytä yhtä keskitettyä 4 × 4 Bayer-matriisia valmiissa pikseliruudukossa. Pelaajamallin versio käyttää lineaarista liukusäädintä ja amplitudia 0,037 näyttöväriavaruudessa. Aja palettimuunnos ditherin jälkeen. Vertaa asetusta 0–100 % samalla pysäytetyllä kuvalla sekä 2×-ylinäytteistyksellä.
 
 ## 5. Toistettava tarkistus
@@ -42,6 +42,7 @@ Näytteistä myös leikatun pohjan syvyys 0,33 yksikön matkalta. Tiivistä reun
 
 | Hyväksytty ratkaisu | Sovella jatkossa | Vertailu |
 | --- | --- | --- |
+| Iki-Turson meren ilme, 7.12.2026 | Käytä hyväksyttyä veden väriä, aallokkoa ja vaahtoa merikohtausten vertailukuvana. | `/overlay/?preview=1&boss=iki-turso` |
 | Varjolukin seittiluolan rakentamistapa, 7.12.2026 | Kokoa luola terävistä, epäsäännöllisistä kivipinnoista. Tee seiteistä ohuet, kaarevat 3D-pinnat. Pidä korkeat kivipilarit ja seitit bossin takana ja pelikorttien alue avoimena. | `/overlay/?preview=1&boss=spider` |
 
 Lisää rivi, kun käyttäjä nimeää toimivan ratkaisun tai hyväksyy esikatselun. Kirjaa, mikä rakenne, pintatapa tai asetus hyväksyttiin ja millä näkymällä sen voi varmistaa.

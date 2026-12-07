@@ -1,7 +1,8 @@
 import { useFrame } from '@react-three/fiber'
 import { createContext, useContext, useMemo, useRef, type ReactNode } from 'react'
 import { Euler, Group, Matrix4, Vector3 } from 'three'
-import { tableSlotTransform } from '../formation'
+import { CARD_SLOT_SCALE, TABLE_SLOT_COUNT, tableSlotTransform } from '../formation'
+import { raidCardDebuffs, raidCardHealth } from '../raidCardLayout'
 import { ikiDiveWaterContacts, introWaterContact, seaActorTransform, type IkiTrial, type WaterContact } from './rig'
 
 export const seaRadii: [number, number] = [4.33 * .86, 4.33 * 1.08]
@@ -45,13 +46,17 @@ export function cardWaterHeight(x: number, z: number, t: number, age: number, co
   return -.10 + height
 }
 
-// Sample the whole rectangle. A narrow pressure crest can pass under a corner
-// while the centre of the card is still in the trough.
-const cardSupports = berths.slice(0,12).map(f => {
-  const c=Math.cos(f.yaw), s=Math.sin(f.yaw)
-  return Array.from({length:35}, (_,k) => {
-    const u=((k%5)/4-.5)*.64, v=(Math.floor(k/5)/6-.5)*.88
-    return { dx:c*u+s*v, dz:-s*u+c*v }
+// Cover the front and both status strips so swell between seats cannot hide the HUD.
+const cardSupports = berths.slice(0, TABLE_SLOT_COUNT).map(f => {
+  const c = Math.cos(f.yaw), s = Math.sin(f.yaw)
+  const halfWidth = Math.max(raidCardHealth.width, raidCardDebuffs.width) * CARD_SLOT_SCALE / 2
+  // The card's top end points toward negative berth-local Z.
+  const near = (-raidCardHealth.y + raidCardHealth.height / 2) * CARD_SLOT_SCALE
+  const far = (-raidCardDebuffs.y - raidCardDebuffs.height / 2) * CARD_SLOT_SCALE
+  return Array.from({ length: 55 }, (_, k) => {
+    const u = ((k % 5) / 4 * 2 - 1) * halfWidth
+    const v = far + (near - far) * Math.floor(k / 5) / 10
+    return { dx: c*u+s*v, dz: -s*u+c*v }
   })
 })
 
@@ -88,9 +93,9 @@ export function SeaFloatMotion({ active, reducedMotion, trial, children }: {
       }
       const m = transforms[i]
       m.makeRotationY(f.yaw).multiply(tilt.makeRotationFromEuler(angles.set(pitch,0,roll,'XYZ'))).multiply(yaw.makeRotationY(-f.yaw))
-      if (i < 12) {
+      if (i < TABLE_SLOT_COUNT) {
         const e = m.elements
-        // h is the water-supported height of the card itself.
+        // h keeps the card and the status strips above the same wave crest.
         h = -Infinity
         for (const { dx, dz } of cardSupports[i]) {
           const wx=f.x+e[0]*dx+e[8]*dz, wz=f.z+e[2]*dx+e[10]*dz

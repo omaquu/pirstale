@@ -76,11 +76,10 @@ function WikiCard({ item, linked = false, heroTier = 0 }: { item: Item; linked?:
     stage.style.setProperty('--tilt-y', (x * 20) + 'deg')
     stage.style.setProperty('--art-x', (-x * 5) + '%')
     stage.style.setProperty('--art-y', (-y * 5) + '%')
-    stage.style.setProperty('--foil-pan', (50 - x * 90) + '%')
   }
   function rest({ currentTarget }: PointerEvent<HTMLDivElement>) {
     delete currentTarget.dataset.tilting
-    for (const property of ['--tilt-x', '--tilt-y', '--art-x', '--art-y', '--foil-pan']) {
+    for (const property of ['--tilt-x', '--tilt-y', '--art-x', '--art-y']) {
       currentTarget.style.removeProperty(property)
     }
   }

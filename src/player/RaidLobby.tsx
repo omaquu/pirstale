@@ -2,13 +2,11 @@ import { rainDescription } from '../cards/raidWeather.mjs'
 import { CardRail } from '../viewer/CardRail'
 import { useEffect, useState } from 'react'
 import { assembleCard, type PracticeTable, type RaidRound } from '../cards/card'
-import { allConsumables, itemTier, rarity } from '../cards/equipment.mjs'
+import { allConsumables } from '../cards/equipment.mjs'
 import type { VaultSection } from './vaultNotice'
-import { stockBackground } from '../cards/stock'
 import { MiniHeroCard } from '../viewer/HeroCard'
-import { EquipmentCardFace } from '../viewer/EquipmentCardFace'
+import { EquipmentCardFace, equipmentCardPrint } from '../viewer/EquipmentCardFace'
 import BattleBackdrop from './BattleBackdrop'
-import type { CSSProperties } from 'react'
 import type { Save } from '../viewer/playerProfile'
 
 const base = import.meta.env.BASE_URL
@@ -85,14 +83,11 @@ export function PlayerInventory({ table, save, section, onSection, unread }: {
     </section>
     <section hidden={section !== 'gear'} aria-label="Aseet ja varusteet">
       <h3>Aseet ja varusteet <span>{gear.length}</span></h3>
-      <CardRail className="vault-grid" label="varusteet">{gear.map((item) => {
-        const tier = itemTier(item.id)
-        const grade = rarity(item.id)
-        return <article className="vault-card collectible item-card" key={item.id} data-grade={grade} data-tier={tier.tier}
-          style={{ '--element': tier.color, '--stock': stockBackground(grade, 0, tier.tier) } as CSSProperties}>
+      <CardRail className="vault-grid" label="varusteet">{gear.map((item) => (
+        <article className="vault-card collectible item-card" key={item.id} {...equipmentCardPrint(item)}>
           <EquipmentCardFace item={item} state={`${countGear(item.id)} kpl`} />
         </article>
-      })}</CardRail>
+      ))}</CardRail>
       {!gear.length && <p>Varastossa ei ole vapaita varusteita.</p>}
     </section>
     <section hidden={section !== 'packs'} aria-label="Avaamattomat pakat">

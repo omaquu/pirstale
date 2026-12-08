@@ -1,10 +1,9 @@
 import { partyAuraLabel } from '../cards/equipment.mjs'
-import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react'
 import { moveCardParallax, resetCardParallax } from './cardMotion'
 import { LegendaryFoil } from './LegendaryFoil'
-import { stockBackground } from '../cards/stock'
 import { elements } from '../cards/card'
-import { faceSize, imageWindow } from '../cards/face'
+import { faceSize, imageWindow, paintCardSurface } from '../cards/face'
 import { equipmentArt, hasGeneratedEquipmentArt } from '../cards/artUrls'
 import { itemTier, rarity, slotLabels, type collection, type weaponCards } from '../cards/equipment.mjs'
 
@@ -21,18 +20,37 @@ export function equipmentCardPrint(item: EquipmentItem) {
   return {
     'data-grade': grade,
     'data-tier': tier.tier,
-    style: { '--element': tier.color, '--stock': stockBackground(grade, 0, tier.tier) } as CSSProperties,
+    style: { '--element': tier.color } as CSSProperties,
   }
 }
 
 export function EquipmentCardFace({ item, state }: { item: EquipmentItem; state?: ReactNode }) {
   const grade = rarity(item.id)
-  const art = useRef<HTMLSpanElement>(null)
-  useEffect(() => {
-    const card = art.current?.closest<HTMLElement>('.item-card')
+  const tierId = itemTier(item.id).tier
+  const stock = useRef<HTMLCanvasElement>(null)
+  useLayoutEffect(() => {
+    const ctx = stock.current?.getContext('2d')
+    if (!ctx) return
+    ctx.setTransform(.5, 0, 0, .5, 0, 0)
+    paintCardSurface(ctx, { grade, tierId })
+    const card = stock.current?.closest<HTMLElement>('.item-card')
     if (!card) return
-    const move = (event: PointerEvent) => moveCardParallax(card, event)
-    const reset = () => resetCardParallax(card)
+    const angleCoating = grade === 'unique' || tierId === 'epic'
+    let lastStep = 0
+    const repaint = (angle: number) => {
+      const step = Math.round(angle * 12)
+      if (!angleCoating || step === lastStep) return
+      lastStep = step
+      paintCardSurface(ctx, { grade, tierId }, step / 12)
+    }
+    const move = (event: PointerEvent) => {
+      const angle = moveCardParallax(card, event)
+      if (angle !== undefined) repaint(angle)
+    }
+    const reset = () => {
+      resetCardParallax(card)
+      repaint(0)
+    }
     card.addEventListener('pointermove', move)
     card.addEventListener('pointerleave', reset)
     card.addEventListener('pointercancel', reset)
@@ -40,17 +58,18 @@ export function EquipmentCardFace({ item, state }: { item: EquipmentItem; state?
       card.removeEventListener('pointermove', move)
       card.removeEventListener('pointerleave', reset)
       card.removeEventListener('pointercancel', reset)
-      reset()
+      resetCardParallax(card)
     }
-  }, [])
+  }, [grade, tierId])
   return <>
     {grade === 'legendary' && <LegendaryFoil />}
     <span className="item-print" style={printLayout}>
+      <canvas ref={stock} className="item-stock" width={faceSize.width / 2} height={faceSize.height / 2} aria-hidden="true" />
       <span className="item-print-heading">
         <span className="card-type">{slotLabels[item.slot]} <span>{elements[item.element].label}</span></span>
         <strong className="item-name">{item.label}</strong>
       </span>
-      <span ref={art} className="item-art" data-illustrated={hasGeneratedEquipmentArt(item.image) || undefined}>
+      <span className="item-art" data-illustrated={hasGeneratedEquipmentArt(item.image) || undefined}>
         <img src={equipmentArt(item.image)} alt="" draggable={false} loading="lazy" />
       </span>
       <span className="item-print-details">

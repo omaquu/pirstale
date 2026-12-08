@@ -34,7 +34,6 @@ import { sameAppearance } from '../cards/appearance.mjs'
 import { playerSession } from '../player/account'
 import { HeroCard, MiniHeroCard, type AttachedCardItem } from './HeroCard'
 import { PackOpeningModal, type PackModalData } from './PackOpeningModal'
-import { stockBackground } from '../cards/stock'
 import { favoriteLimit, loadCollection, persist } from './playerProfile'
 import { awardedHeroCards, awardedItems } from './PackRewardCards'
 import { equipmentCardPrint, EquipmentCardFace } from './EquipmentCardFace'
@@ -90,7 +89,6 @@ function ItemCard({
   onEquip: (event: MouseEvent<HTMLButtonElement>, item: Item) => void
   onHover: (item: Item | null) => void
 }) {
-  const grade = rarity(item.id)
   const [hovered, setHovered] = useState(false)
   const motion = useRef({ x: 0, y: 0, frame: 0 })
   const btnRef = useRef<HTMLButtonElement>(null)
@@ -109,10 +107,6 @@ function ItemCard({
     el.style.setProperty('--tilt-y', `${dx * 20}deg`)
     el.style.setProperty('--pan-x', `${dx * 10}px`)
     el.style.setProperty('--pan-y', `${dy * 8}px`)
-    const tierId = itemTier(item.id).tier
-    if (grade !== 'regular' || tierId === 'epic') {
-      el.style.setProperty('--stock', stockBackground(grade, dx * 2, tierId))
-    }
   }
 
   function handleMove(event: PointerEvent<HTMLButtonElement>) {
@@ -132,13 +126,11 @@ function ItemCard({
     const { x, y } = m
     const start = performance.now()
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
-    const tierId = itemTier(item.id).tier
     function step(now: number) {
       const t = reduced ? 1 : Math.min(1, (now - start) / 480)
       const w = (1 - t) ** 3
       paintTilt(x * w, y * w)
       if (t < 1) m.frame = requestAnimationFrame(step)
-      else if (btnRef.current) btnRef.current.style.setProperty('--stock', stockBackground(grade, 0, tierId))
     }
     m.frame = requestAnimationFrame(step)
   }
@@ -643,7 +635,6 @@ export default function Workshop({ embedded = false, onSave, vaultPacksTarget }:
         '--dx': `${end.left + end.width / 2 - start.left - start.width / 2}px`,
         '--dy': `${end.top + end.height / 2 - start.top - start.height / 2}px`,
         '--element': itemTier(item.id).color,
-        '--stock': stockBackground(rarity(item.id)),
       } as CSSProperties,
     })
     afterAnimation(() => {

@@ -1,13 +1,12 @@
 import { packArt } from '../cards/artUrls'
 import { MiniHeroCard } from '../viewer/HeroCard'
-import { EquipmentCardFace } from '../viewer/EquipmentCardFace'
-import { allConsumables, itemTier, rarity } from '../cards/equipment.mjs'
-import { useEffect, useState, type CSSProperties } from 'react'
+import { EquipmentCardFace, equipmentCardPrint } from '../viewer/EquipmentCardFace'
+import { allConsumables, itemTier } from '../cards/equipment.mjs'
+import { useEffect, useState } from 'react'
 import { heroPacks } from '../cards/heroPacks.mjs'
 import { assembleCard, type PracticeTable } from '../cards/card'
 import { boosterPacks, equipmentPack, findShopPack, listingTerms, marketDiscounts, marketTaxPercent, merchantValue, packContents } from './trading.mjs'
 import { tiers } from '../cards/heroes.mjs'
-import { stockBackground } from '../cards/stock'
 import type { RouletteWager } from './roulette.mjs'
 
 export type MarketAction = {
@@ -79,11 +78,8 @@ export function MerchantExchange({ mode, cards, heroes, gearStock, blocked, trad
     {!offers.length && <p>{mode === 'buy' ? 'Kauppiaalle ei ole vielä myyty kortteja.' : 'Ei myytäviä kortteja.'}</p>}
     <div className="exchange-grid">{offers.map(offer => {
       const item = allConsumables.find(entry => entry.id === offer.packId)
-      const finish = item ? itemTier(item.id) : undefined
-      const grade = item ? rarity(item.id) : 'regular'
       return <article key={offer.id}>{offer.draft ? <MiniHeroCard card={assembleCard(offer.draft,offer.condition)} active={false} disabled/>
-        : item && finish && <div className="collectible item-card" data-grade={grade} data-tier={finish.tier}
-          style={{'--element':finish.color, '--stock':stockBackground(grade, 0, finish.tier)} as CSSProperties}><EquipmentCardFace item={item}/></div>}
+        : item && <div className="collectible item-card" {...equipmentCardPrint(item)}><EquipmentCardFace item={item}/></div>}
         <button className="coin-action" disabled={blocked || (mode === 'buy' && balance*100 < offer.priceCents)} onClick={() => void trade(mode === 'buy'
           ? {kind:'resale', listingId:offer.id, expectedPriceCents:offer.priceCents}
           : {kind:'sell', heroId:offer.heroId, itemId:item?.id})}>{mode === 'buy' ? 'Osta' : 'Myy'} · {gold(offer.priceCents/100)}</button>

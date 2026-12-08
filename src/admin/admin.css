@@ -508,7 +508,6 @@
   aspect-ratio: 512 / 720;
   color: #fff3e5;
   text-align: left;
-  overflow: hidden;
 }
 .admin-printed-card .mini-hero-active-pill { display: none; }
 .admin-printed-card .item-card[aria-pressed="true"],

@@ -1,5 +1,6 @@
 import type { Card } from './card'
 import { finishes } from './equipment.mjs'
+import { tiers } from './heroes.mjs'
 import { paintLegendaryRim, stockTile } from './stock'
 import { cardWearLevels, paintRaggedEdgeRim } from './wear'
 
@@ -24,55 +25,47 @@ export type CardStatDeltas = {
   element?: string
 }
 
-export function paintFace(
+function panel(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number, color: string) {
+  ctx.beginPath()
+  ctx.roundRect(x, y, w, h, r)
+  ctx.fillStyle = color
+  ctx.fill()
+}
+
+const tierSurface: Record<string, [string, string, string]> = {
+  common: ['#211e2d', '#34303e', '#211d29'],
+  uncommon: ['#162621', '#213a31', '#15251f'],
+  rare: ['#162234', '#223552', '#141f30'],
+  epic: ['#251836', '#392554', '#221532'],
+  legendary: ['#2d2113', '#46331b', '#281d10'],
+  unique: ['#14282e', '#1f3f48', '#11242a'],
+}
+
+export function paintCardSurface(
   ctx: CanvasRenderingContext2D,
-  card: Card,
+  { grade, tierId, tint = tiers.find(tier => tier.id === tierId)?.color ?? tiers[0].color }:
+    Pick<Card, 'grade' | 'tierId'> & { tint?: string },
   angle = 0,
-  wearOverride?: number,
-  deltas?: CardStatDeltas,
-  raggedSeed?: number,
+  gilded = true,
 ) {
   const { width, height } = faceSize
-  const finish = { color:card.tint, label:card.tierLabel + (card.grade === 'regular' ? '' : ' · '+finishes[card.grade].label) }
-  const autoWear = cardWearLevels(card.condition).scratchWear
-  const damageWear = Math.max(0, Math.min(1, wearOverride ?? autoWear))
   ctx.clearRect(0, 0, width, height)
   ctx.save()
-  function panel(x: number, y: number, w: number, h: number, r: number, color: string) {
-    ctx.beginPath()
-    ctx.roundRect(x, y, w, h, r)
-    ctx.fillStyle = color
-    ctx.fill()
-  }
-  function text(value: string, x: number, y: number, font: string, color: string, align: CanvasTextAlign = 'left') {
-    ctx.font = font
-    ctx.textAlign = align
-    ctx.fillStyle = color
-    ctx.fillText(value, x, y)
-  }
-  const tierSurface: Record<string, [string, string, string]> = {
-    common: ['#211e2d', '#34303e', '#211d29'],
-    uncommon: ['#162621', '#213a31', '#15251f'],
-    rare: ['#162234', '#223552', '#141f30'],
-    epic: ['#251836', '#392554', '#221532'],
-    legendary: ['#2d2113', '#46331b', '#281d10'],
-    unique: ['#14282e', '#1f3f48', '#11242a'],
-  }
-  const [outerBg, innerBg, headBg] = tierSurface[card.tierId] ?? tierSurface.common
-  panel(2, 2, 508, 716, 25, finish.color)
-  panel(10, 10, 492, 700, 19, outerBg)
-  panel(17, 17, 478, 686, 14, innerBg)
-  panel(22, 21, 468, 402, 10, headBg)
+  const [outerBg, innerBg, headBg] = tierSurface[tierId] ?? tierSurface.common
+  panel(ctx, 2, 2, 508, 716, 25, tint)
+  panel(ctx, 10, 10, 492, 700, 19, outerBg)
+  panel(ctx, 17, 17, 478, 686, 14, innerBg)
+  panel(ctx, 22, 21, 468, 402, 10, headBg)
   ctx.save()
   ctx.beginPath()
   ctx.roundRect(2, 2, 508, 716, 25)
   ctx.clip()
-  const grain = ctx.createPattern(stockTile(card.grade, angle, card.tierId), 'repeat')!
+  const grain = ctx.createPattern(stockTile(grade, angle, tierId), 'repeat')!
   ctx.fillStyle = grain
-  ctx.globalAlpha = card.grade === 'regular' ? (card.tierId === 'common' ? 0.50 : 0.64) : 0.80
+  ctx.globalAlpha = grade === 'regular' ? (tierId === 'common' ? 0.50 : 0.64) : 0.80
   ctx.fillRect(0, 0, width, height)
   ctx.globalAlpha = .21
-  ctx.strokeStyle = finish.color
+  ctx.strokeStyle = tint
   ctx.lineWidth = .9
   for (let line = 0; line < 16; line++) {
     ctx.beginPath()
@@ -84,16 +77,36 @@ export function paintFace(
     ctx.stroke()
   }
   ctx.restore()
-  if (card.grade === 'legendary' && card.condition.hp > 0 && card.condition.uses > 0) {
+  if (grade === 'legendary' && gilded) {
     paintLegendaryRim(ctx, width, height, angle)
   }
   const { x, y: top, width: w, height: h } = imageWindow
-  panel(x-5, top-5, w+10, h+10, 8, finish.color)
-  panel(x-3, top-3, w+6, h+6, 6, '#17121c')
-  ctx.save()
+  panel(ctx, x-5, top-5, w+10, h+10, 8, tint)
+  panel(ctx, x-3, top-3, w+6, h+6, 6, '#17121c')
   ctx.globalCompositeOperation = 'destination-out'
-  panel(x, top, w, h, 5, '#000')
+  panel(ctx, x, top, w, h, 5, '#000')
   ctx.restore()
+}
+
+export function paintFace(
+  ctx: CanvasRenderingContext2D,
+  card: Card,
+  angle = 0,
+  wearOverride?: number,
+  deltas?: CardStatDeltas,
+  raggedSeed?: number,
+) {
+  const finish = { color:card.tint, label:card.tierLabel + (card.grade === 'regular' ? '' : ' · '+finishes[card.grade].label) }
+  const autoWear = cardWearLevels(card.condition).scratchWear
+  const damageWear = Math.max(0, Math.min(1, wearOverride ?? autoWear))
+  paintCardSurface(ctx, card, angle, card.condition.hp > 0 && card.condition.uses > 0)
+  ctx.save()
+  function text(value: string, x: number, y: number, font: string, color: string, align: CanvasTextAlign = 'left') {
+    ctx.font = font
+    ctx.textAlign = align
+    ctx.fillStyle = color
+    ctx.fillText(value, x, y)
+  }
   function drawDelta(value: string, x: number, y: number, positive: boolean, font: string, align: CanvasTextAlign = 'left', maxWidth?: number) {
     ctx.save()
     ctx.font = font

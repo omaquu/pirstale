@@ -313,7 +313,7 @@ export function MyrskymeriArena({
             className={`myrskymeri-card${slot.activeTurn ? ' active' : ''}${slot.fallen ? ' fallen' : ''}`}>
             <button type="button" aria-label={`Käännä kortti ${slot.card.name}`} onClick={() => onFlipSlot(slot.id)}>
               <RaidCardPrint card={slot.card} wear={slot.wear} back={back} pixelSize={cardPixelSize} dither={cardDither} />
-              {slot.card.grade === 'legendary' && !slot.fallen && !back && <LegendaryFoil hero />}
+              {slot.card.grade === 'legendary' && !slot.fallen && !back && <LegendaryFoil />}
             </button>
             {!slot.faceDown && !slot.fallen && <RaidCardGauges slot={slot} />}
           </div>

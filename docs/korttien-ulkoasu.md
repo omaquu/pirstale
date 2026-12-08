@@ -16,4 +16,6 @@ Tarkista hahmopakan hahmo ja molemmat bonusvarusteet, betapakan hahmo, ase ja va
 
 Kortin kehyksen leveys ja korkeus ovat suhteessa 512:720 hahmoille, aseille ja varusteille. Korttipaikan koko määrää kehyksen mitat. Kaikkien korttien kuva-aukko käyttää hahmokortin `imageWindow`-mittaa ja sijaintia. Nimi sijoittuu kuvan yläpuolelle ja ominaisuusrivit sen alle. Vaakavieritys tuo seuraavat kortit näkyviin, ja varustamisen lentokortti aloittaa painetun kortin leveydellä ja pienenee tasaisesti molempiin suuntiin.
 
+Korttipohja, harvinaisuuskehys ja kuva-aukon reunat piirretään kaikille korttityypeille yhteisellä `paintCardSurface`-funktiolla. Common-, Uncommon- ja Rare-pinnat ovat mattapintaisia. Legendary-kortin kultarakeet kimaltelevat kortin ulkoreunassa.
+
 Tarkista ase- ja varustevälilehdet täydellä kokoelmalla sekä työpöydällä että 360 pikselin levyisessä ikkunassa. Mittaa kortin kehys paikallaan ja nuolipainikkeella selattaessa. Tarkista myös pisin nimi, kuvituksen reunat ja varustamisen lähtöruutu.

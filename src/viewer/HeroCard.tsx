@@ -340,7 +340,7 @@ export function HeroCard({
               {slotHotspots('flat')}
             </>
           )}
-          {card.grade === 'legendary' && !showBack && !isBroken && <LegendaryFoil hero />}
+          {card.grade === 'legendary' && !showBack && !isBroken && <LegendaryFoil />}
           <div className="readable-card"><h2>{card.name}</h2><p>{finishes[card.grade].label} · {card.stats.role} · {card.element.label}</p>
             <p>{card.condition.hp}/{card.condition.maximum} HP · {card.condition.infinite ? 'Ikuinen' : `${card.condition.uses}/${card.condition.maxUses} käyttöä`}</p>
             <p>Hyökkäys {card.stats.attack}, suoja {card.stats.shield}, nopeus {card.stats.speed}, kriittinen {card.stats.critical} %, väistö {card.stats.dodge} %, parannus {card.stats.heal}.</p>
@@ -487,7 +487,7 @@ export function MiniHeroCard({
           </div>
           <canvas className="printed-frame" ref={panelRef} width={faceSize.width} height={faceSize.height} aria-hidden="true" />
           <canvas className="printed-wear" ref={wearRef} width={faceSize.width} height={faceSize.height} aria-hidden="true" />
-          {card.grade === 'legendary' && !isBroken && <LegendaryFoil hero />}
+          {card.grade === 'legendary' && !isBroken && <LegendaryFoil />}
           {card.condition.repairingRounds > 0 && (
             <div className="card-repair-overlay mini" aria-hidden="true">
               <span className="repair-scan-beam" />

@@ -9,8 +9,9 @@ export function moveCardParallax(card: HTMLElement, event: Pointer) {
   card.style.setProperty('--card-tilt-y', `${x * 13}deg`)
   card.style.setProperty('--card-pan-x', `${-x * 9}px`)
   card.style.setProperty('--card-pan-y', `${-y * 8}px`)
-  card.style.setProperty('--card-light-x', `${50 + x * 44}%`)
-  card.style.setProperty('--card-light-y', `${50 + y * 44}%`)
+  card.style.setProperty('--card-light-x', `${43 + x * 42}%`)
+  card.style.setProperty('--card-light-y', `${36 + y * 31}%`)
+  return x * .7 - y * .3
 }
 
 export function resetCardParallax(card: HTMLElement) {

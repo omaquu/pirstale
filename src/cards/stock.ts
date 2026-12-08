@@ -64,12 +64,12 @@ function goldGrain(coating: boolean) {
   for (let y = 0; y < tileSize; y++) {
     for (let x = 0; x < tileSize; x++) {
       const grain = noise(x, y)
-      const fleck = noise(y, x + 317) ** 9
+      const fleck = noise(y, x + 317) ** 7
       const i = (y * tileSize + x) * 4
       pixels[i] = coating ? 221 + 32 * fleck : 57 + 20 * grain + 10 * fleck
       pixels[i + 1] = coating ? 185 + 55 * fleck : 40 + 17 * grain + 9 * fleck
       pixels[i + 2] = coating ? 124 + 85 * fleck : 23 + 15 * grain + 7 * fleck
-      pixels[i + 3] = coating ? 4 + 39 * grain + 64 * fleck : 255
+      pixels[i + 3] = coating ? 5 + 43 * grain + 150 * fleck : 255
     }
   }
   ctx.putImageData(image, 0, 0)
@@ -91,7 +91,7 @@ export function paintLegendaryRim(ctx: CanvasRenderingContext2D, width: number, 
   ctx.roundRect(12, 12, width - 24, height - 24, 17)
   ctx.clip('evenodd')
   ctx.globalCompositeOperation = 'screen'
-  ctx.globalAlpha = .45 + angle * .12
+  ctx.globalAlpha = .65 + angle * .12
   ctx.drawImage(legendaryCoating ??= goldGrain(true), 0, 0, width, height)
   ctx.restore()
 }

@@ -17,7 +17,6 @@
 .game-wiki .wiki-card-stage .item-card {
   color: #fff3e5;
   text-align: left;
-  overflow: hidden;
   transition: transform 480ms cubic-bezier(.2,.7,.25,1), box-shadow 140ms ease;
 }
 .wiki-card-stage .item-card:not(button) { cursor: default; }
@@ -26,22 +25,6 @@
   transition: transform 480ms cubic-bezier(.2,.7,.25,1);
 }
 .game-wiki .wiki-card-stage[data-tilting] :is(.item-card, .item-art img) { transition-duration: 95ms; }
-.wiki-card-stage .item-card:not([data-grade="legendary"])::before {
-  content: '';
-  pointer-events: none;
-  position: absolute;
-  z-index: 3;
-  inset: 0;
-  border-radius: inherit;
-  opacity: 0;
-  background: linear-gradient(115deg, transparent 30%, #c592ed55 44%, #fbffed65 49%, #6addf344 55%, transparent 68%);
-  background-size: 220% 100%;
-  background-position: var(--foil-pan, 50%) 0;
-  mix-blend-mode: screen;
-  transition: background-position 180ms ease-out, opacity 240ms ease-out;
-}
-.wiki-card-stage[data-tilting] .item-card::before { opacity: .48; }
-.wiki-card-stage[data-tilting] .item-card:is([data-tier="epic"],[data-tier="unique"])::before { opacity: .8; }
 .wiki-item-heading, .wiki-pack-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 1.25rem; margin-block: 1rem; }
 .wiki-item-heading > .wiki-card-stage { width: min(100%, 14rem); }
 .game-wiki .wiki-pack-list > li > a { display: grid; justify-items: center; text-align: center; gap: .55rem; }

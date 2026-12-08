@@ -4,8 +4,7 @@ import { CanvasTexture, SRGBColorSpace, type Texture } from 'three'
 import { assembleCard, elements, type PracticeTable } from '../cards/card'
 import { equipmentArt, hasGeneratedEquipmentArt } from '../cards/artUrls'
 import { allConsumables, itemTier, rarity, slotLabels, type Draft } from '../cards/equipment.mjs'
-import { faceSize, imageWindow, paintFace } from '../cards/face'
-import { paintLegendaryRim, stockTile } from '../cards/stock'
+import { faceSize, imageWindow, paintCardSurface, paintFace } from '../cards/face'
 import { paintPrintedArtwork } from '../viewer/printedArtwork'
 import type { EquipmentItem } from '../viewer/EquipmentCardFace'
 
@@ -78,19 +77,11 @@ function HeroPrint({ draft, condition, index, total }: {
 }
 
 function paintEquipment(ctx: CanvasRenderingContext2D, item: EquipmentItem, icon?: HTMLImageElement) {
-  const { width, height } = faceSize
+  const { width } = faceSize
   const { color, tier: tierId } = itemTier(item.id)
   const grade = rarity(item.id)
-  ctx.clearRect(0, 0, width, height)
+  paintCardSurface(ctx, { grade, tierId })
   ctx.save()
-  ctx.beginPath()
-  ctx.roundRect(2, 2, width - 4, height - 4, 25)
-  ctx.clip()
-  ctx.fillStyle = color
-  ctx.fillRect(0, 0, width, height)
-  ctx.fillStyle = ctx.createPattern(stockTile(grade, 0, tierId), 'repeat') ?? '#31253f'
-  ctx.fillRect(10, 10, width - 20, height - 20)
-  if (grade === 'legendary') paintLegendaryRim(ctx, width, height)
   const { x, y, width: artWidth, height: artHeight } = imageWindow
   ctx.save()
   ctx.beginPath()
@@ -112,9 +103,6 @@ function paintEquipment(ctx: CanvasRenderingContext2D, item: EquipmentItem, icon
     }
   }
   ctx.restore()
-  ctx.strokeStyle = color
-  ctx.lineWidth = 3
-  ctx.stroke()
   ctx.textAlign = 'center'
   ctx.fillStyle = color
   ctx.font = 'bold 25px Georgia'

@@ -4,7 +4,7 @@ import { moveCardParallax, resetCardParallax } from './cardMotion'
 import { LegendaryFoil } from './LegendaryFoil'
 import { elements } from '../cards/card'
 import { faceSize, imageWindow, paintCardSurface } from '../cards/face'
-import { equipmentArt, hasGeneratedEquipmentArt, usesWideEquipmentArt } from '../cards/artUrls'
+import { equipmentArt, equipmentBackdrop, hasGeneratedEquipmentArt, usesWideEquipmentArt } from '../cards/artUrls'
 import { itemTier, rarity, slotLabels, type collection, type weaponCards } from '../cards/equipment.mjs'
 
 export type EquipmentItem = (typeof collection)[number] | (typeof weaponCards)[number]
@@ -27,6 +27,9 @@ export function equipmentCardPrint(item: EquipmentItem) {
 export function EquipmentCardFace({ item, state }: { item: EquipmentItem; state?: ReactNode }) {
   const grade = rarity(item.id)
   const tierId = itemTier(item.id).tier
+  const illustrated = hasGeneratedEquipmentArt(item.image, item.id)
+  const scenicBackground = illustrated ? undefined
+    : `linear-gradient(#100e191f, #100e1959), url("${equipmentBackdrop(item.element)}")`
   const stock = useRef<HTMLCanvasElement>(null)
   useLayoutEffect(() => {
     const ctx = stock.current?.getContext('2d')
@@ -69,9 +72,9 @@ export function EquipmentCardFace({ item, state }: { item: EquipmentItem; state?
         <span className="card-type">{slotLabels[item.slot]} <span>{elements[item.element].label}</span></span>
         <strong className="item-name">{item.label}</strong>
       </span>
-      <span className="item-art" data-illustrated={hasGeneratedEquipmentArt(item.image) || undefined}
-        data-wide={usesWideEquipmentArt(item.image) || undefined}>
-        <img src={equipmentArt(item.image)} alt="" draggable={false} loading="lazy" />
+      <span className="item-art" data-illustrated={illustrated || undefined}
+        data-wide={usesWideEquipmentArt(item.image, item.id) || undefined} style={{ backgroundImage: scenicBackground }}>
+        <img src={equipmentArt(item.image, item.id)} alt="" draggable={false} loading="lazy" />
       </span>
       <span className="item-print-details">
         <span className="item-stats"><span>Hyökk. +{item.attack}</span><span>Suoja +{item.shield}</span></span>

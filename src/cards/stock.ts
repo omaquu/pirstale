@@ -69,7 +69,7 @@ function goldGrain(coating: boolean) {
       pixels[i] = coating ? 221 + 32 * fleck : 57 + 20 * grain + 10 * fleck
       pixels[i + 1] = coating ? 185 + 55 * fleck : 40 + 17 * grain + 9 * fleck
       pixels[i + 2] = coating ? 124 + 85 * fleck : 23 + 15 * grain + 7 * fleck
-      pixels[i + 3] = coating ? 5 + 43 * grain + 150 * fleck : 255
+      pixels[i + 3] = coating ? 5 + 47 * grain + 188 * fleck : 255
     }
   }
   ctx.putImageData(image, 0, 0)

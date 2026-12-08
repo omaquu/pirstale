@@ -222,7 +222,7 @@ export function HeroCard({
                 </span>
                 <strong className="item-name">{item.label}</strong>
                 <span className="item-art">
-                  <img src={equipmentArt(item.image)} alt="" draggable={false} />
+                  <img src={equipmentArt(item.image, item.id)} alt="" draggable={false} />
                 </span>
                 <span className="item-stats">
                   <span>Hyökk. +{item.attack}</span>
@@ -252,7 +252,7 @@ export function HeroCard({
               </div>
               <strong className="scp-name">{activePreviewItem.label}</strong>
               <div className="scp-art">
-                <img src={equipmentArt(activePreviewItem.image)} alt="" />
+                <img src={equipmentArt(activePreviewItem.image, activePreviewItem.id)} alt="" />
               </div>
               <div className="scp-stats">{activePreviewItem.summary}</div>
               {activePreviewItem.lore && <p className="scp-lore">{activePreviewItem.lore}</p>}

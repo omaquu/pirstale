@@ -8,18 +8,31 @@ const wideEquipmentArt = new Set([
   'ax_frost_tail', 'ax_frost_wings', 'ax_frost_head',
   'ax_dusk_tail', 'ax_dusk_wings', 'ax_dusk_head',
   'angel-wings', 'dawnweave', 'college', 'goth',
+  'embercloth', 'mourning-velvet', 'fieldwork', 'ax_fox_tailor',
+  'ax_grove_wings', 'ax_grove_head', 'ax_grove_glasses', 'ax_grove_tail',
+  'suokaarijousi', 'laihon-lyhty', 'havurauta', 'ajanhaaroittaja',
+  'tidewatch', 'eclipse-regalia', 'yobrokadi', 'ax_velvet_cat',
+  'ax_soot_wings', 'ax_soot_head', 'ax_soot_glasses', 'ax_soot_tail',
+  'ax_eclipse_wings', 'ax_eclipse_head', 'ax_eclipse_glasses', 'ax_eclipse_tail',
+  'aurinkovalli', 'trident', 'tidecaller',
 ])
 
 const generatedEquipmentArt = new Set([
   ...wideEquipmentArt,
   'ax_dawn_glasses', 'ax_dusk_glasses', 'ax_frost_glasses',
-  'ajanhaaroittaja', 'havurauta', 'jaaruusu', 'suokaarijousi', 'laihon-lyhty',
+  'jaaruusu',
 ])
 
-export const hasGeneratedEquipmentArt = (image: string) => generatedEquipmentArt.has(image)
-export const usesWideEquipmentArt = (image: string) => wideEquipmentArt.has(image)
-export const equipmentArt = (image: string) =>
-  `${cardsRoot}nyx/collectibles/${image}${usesWideEquipmentArt(image) ? '-wide' : ''}.${hasGeneratedEquipmentArt(image) ? 'webp' : 'png'}`
+const artKey = (image: string, id?: string) => id === 'trident' || id === 'tidecaller' ? id : image
+export const hasGeneratedEquipmentArt = (image: string, id?: string) => generatedEquipmentArt.has(artKey(image, id))
+export const usesWideEquipmentArt = (image: string, id?: string) => wideEquipmentArt.has(artKey(image, id))
+export const equipmentArt = (image: string, id?: string) =>
+  `${cardsRoot}nyx/collectibles/${artKey(image, id)}${usesWideEquipmentArt(image, id) ? '-wide' : ''}.${hasGeneratedEquipmentArt(image, id) ? 'webp' : 'png'}`
+
+const equipmentLandscapes: Record<string, string> = {
+  shadow: 'goth', fire: 'sun', gold: 'sun', ice: 'moon', water: 'moon', lightning: 'moon', poison: 'forest',
+}
+export const equipmentBackdrop = (element: string) => `${cardsRoot}nyx/bg-${equipmentLandscapes[element] ?? 'forest'}.png`
 
 const wikiHeroPortraits = new Set(['Astra', 'Iris', 'Kira', 'Lilith', 'Lyra', 'Mira', 'Nyx', 'Selene', 'Vesper'])
 export const wikiHeroArt = (name: string) => wikiHeroPortraits.has(name)

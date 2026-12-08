@@ -2,7 +2,7 @@ import { useEffect, useMemo } from 'react'
 import { useThree } from '@react-three/fiber'
 import { CanvasTexture, SRGBColorSpace, type Texture } from 'three'
 import { assembleCard, elements, type PracticeTable } from '../cards/card'
-import { equipmentArt, hasGeneratedEquipmentArt } from '../cards/artUrls'
+import { equipmentArt, equipmentBackdrop, hasGeneratedEquipmentArt } from '../cards/artUrls'
 import { allConsumables, itemTier, rarity, slotLabels, type Draft } from '../cards/equipment.mjs'
 import { faceSize, imageWindow, paintCardSurface, paintFace } from '../cards/face'
 import { paintPrintedArtwork } from '../viewer/printedArtwork'
@@ -76,7 +76,7 @@ function HeroPrint({ draft, condition, index, total }: {
   return <StandingPrint index={index} total={total} texture={texture} />
 }
 
-function paintEquipment(ctx: CanvasRenderingContext2D, item: EquipmentItem, icon?: HTMLImageElement) {
+function paintEquipment(ctx: CanvasRenderingContext2D, item: EquipmentItem, icon: HTMLImageElement, background?: HTMLImageElement) {
   const { width } = faceSize
   const { color, tier: tierId } = itemTier(item.id)
   const grade = rarity(item.id)
@@ -89,13 +89,21 @@ function paintEquipment(ctx: CanvasRenderingContext2D, item: EquipmentItem, icon
   ctx.clip()
   ctx.fillStyle = '#14101d'
   ctx.fillRect(x, y, artWidth, artHeight)
-  if (icon?.naturalWidth) {
-    if (hasGeneratedEquipmentArt(item.image)) {
-      const scale = Math.max(artWidth / icon.naturalWidth, artHeight / icon.naturalHeight)
-      const sourceWidth = artWidth / scale
-      const sourceHeight = artHeight / scale
-      ctx.drawImage(icon, (icon.naturalWidth - sourceWidth) / 2, (icon.naturalHeight - sourceHeight) / 2,
-        sourceWidth, sourceHeight, x, y, artWidth, artHeight)
+  function cover(image: HTMLImageElement) {
+    const scale = Math.max(artWidth / image.naturalWidth, artHeight / image.naturalHeight)
+    const sourceWidth = artWidth / scale
+    const sourceHeight = artHeight / scale
+    ctx.drawImage(image, (image.naturalWidth - sourceWidth) / 2, (image.naturalHeight - sourceHeight) / 2,
+      sourceWidth, sourceHeight, x, y, artWidth, artHeight)
+  }
+  if (background?.naturalWidth) {
+    cover(background)
+    ctx.fillStyle = '#100e1944'
+    ctx.fillRect(x, y, artWidth, artHeight)
+  }
+  if (icon.naturalWidth) {
+    if (!background) {
+      cover(icon)
     } else {
       const scale = Math.min((artWidth - 24) / icon.naturalWidth, (artHeight - 24) / icon.naturalHeight)
       const w = icon.naturalWidth * scale, h = icon.naturalHeight * scale
@@ -126,15 +134,23 @@ function GearPrint({ item, index, total }: { item: EquipmentItem; index: number;
     const context = (texture.image as HTMLCanvasElement).getContext('2d')
     if (!context) return
     const image = new Image()
+    const background = hasGeneratedEquipmentArt(item.image, item.id) ? undefined : new Image()
     const render = () => {
-      paintEquipment(context, item, image)
+      paintEquipment(context, item, image, background)
       texture.needsUpdate = true
       invalidate()
     }
     image.onload = render
-    image.src = equipmentArt(item.image)
+    image.src = equipmentArt(item.image, item.id)
+    if (background) {
+      background.onload = render
+      background.src = equipmentBackdrop(item.element)
+    }
     render()
-    return () => { image.onload = null }
+    return () => {
+      image.onload = null
+      if (background) background.onload = null
+    }
   }, [invalidate, item, texture])
   return <StandingPrint index={index} total={total} texture={texture} />
 }

@@ -19,10 +19,11 @@
   z-index: 4;
   mix-blend-mode: screen;
   background: var(--legendary-grain) center / 100% 100% no-repeat;
-  /* The rim fades before the artwork starts at x = 23/512. */
+  /* The side bands and faint paper highlights stop before the artwork. */
   mask-image:
-    linear-gradient(90deg, #000 1.4%, transparent 4% 96%, #000 98.6%),
-    linear-gradient(180deg, #000 1.4%, transparent 3.5% 97%, #000 99%);
+    linear-gradient(90deg, #000 2%, transparent 4% 96%, #000 98%),
+    linear-gradient(180deg, #000 0%, #0006 5%, #0003 11%, transparent 15% 60%,
+      #0003 65% 91%, #0006 96%, #000 100%);
 }
 
 .legendary-gold-sheen::before,
@@ -46,6 +47,10 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  .wiki-card-stage .legendary-gold-sheen::after,
+  .card-stage .legendary-gold-sheen::after {
+    animation: legendary-fleck-light 4.8s ease-in-out infinite;
+  }
   :is(.item-card:hover, .item-card:focus-visible, .mini-hero-full-btn:hover, .card-stage:hover, .myrskymeri-card:hover)
     .legendary-gold-sheen::after {
     animation: legendary-fleck-light 1.9s ease-in-out infinite;

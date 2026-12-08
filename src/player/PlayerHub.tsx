@@ -3,6 +3,7 @@ import type { CasinoGame, Station } from './CasinoControls'
 import { RoomStage } from './RoomStage'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import type { PracticeTable } from '../cards/card'
+import { sameAppearance, type Appearance } from '../cards/appearance.mjs'
 import { subscribeTable, workshopFetch } from '../cards/practice'
 import { getTwitchAuth, isTwitchExtension, subscribeTwitchAuth } from '../cards/twitch'
 import { loadCollection, persist } from '../viewer/playerProfile'
@@ -30,7 +31,7 @@ const tabs: Record<Tab, [string, string]> = {
 }
 const basePath = import.meta.env.BASE_URL
 const GameWiki = lazy(() => import('./GameWiki'))
-const HeroPreview = lazy(() => import('../viewer/HeroPreview3D'))
+const PlayerAvatarEditor = lazy(() => import('./PlayerAvatarEditor'))
 const DuelRoom = lazy(() => import('./DuelRoom'))
 
 function activeTab(): Tab {
@@ -72,11 +73,13 @@ export default function PlayerHub() {
   const [table, setTable] = useState<PracticeTable>()
   const [connected, setConnected] = useState(false)
   const round = table?.round
-  const [arenaTab, setArenaTab] = useState<'arena' | 'hero'>('arena')
+  const [showAvatar, setShowAvatar] = useState(() => location.hash === '#battle/hahmo')
   const [auctionVisible, setAuctionVisible] = useState(false)
   const [auctionShot, setAuctionShot] = useState<'browse' | 'sell' | 'own' | 'inspect'>('browse')
   const [vaultShot, setVaultShot] = useState<VaultSection>('heroes')
   const [sendingCard, setSendingCard] = useState(false)
+  const [savingAppearance, setSavingAppearance] = useState(false)
+  const appearanceWrite = useRef({ pending: false, version: 0 })
   const [stageFailed, setStageFailed] = useState(false)
   const [rouletteNumber,setRouletteNumber] = useState<number>()
   const [rouletteChips, setRouletteChips] = useState<string[]>([])
@@ -96,18 +99,35 @@ export default function PlayerHub() {
   useEffect(() => subscribeTwitchAuth(() => setReady(true)), [])
   useEffect(() => subscribeTable(setTable, setConnected), [])
   useEffect(() => {
-    const changed = () => { setTab(activeTab()); setStation(null); setCasinoReady(false); setStageFailed(false); setAuctionShot('browse'); setAuctionVisible(false); setVaultShot('heroes'); setMessage(''); setRouletteChips([]) }
+    const changed = () => {
+      setTab(activeTab())
+      setShowAvatar(location.hash === '#battle/hahmo')
+      setStation(null)
+      setCasinoReady(false)
+      setStageFailed(false)
+      setAuctionShot('browse')
+      setAuctionVisible(false)
+      setVaultShot('heroes')
+      setMessage('')
+      setRouletteChips([])
+    }
     window.addEventListener('hashchange', changed)
     return () => window.removeEventListener('hashchange', changed)
   }, [])
 
-  const refresh = useCallback(async (signal?: AbortSignal) => {
-    if (!ready) return
+  const readPlayerState = useCallback(async (signal?: AbortSignal) => {
     const response = await workshopFetch(`?profile=${save.profile}${trading ? '&market=1' : ''}`, { signal })
     if (!response.ok) throw new Error(String(response.status))
     const data: PlayerState = await response.json()
-    if (!signal?.aborted) setState({ ...data, requestedProfile: save.profile })
-  }, [ready, save.profile, trading])
+    return { ...data, requestedProfile: save.profile }
+  }, [save.profile, trading])
+
+  const refresh = useCallback(async (signal?: AbortSignal) => {
+    if (!ready || appearanceWrite.current.pending) return
+    const version = appearanceWrite.current.version
+    const data = await readPlayerState(signal)
+    if (!signal?.aborted && appearanceWrite.current.version === version) setState(data)
+  }, [ready, readPlayerState])
 
   useEffect(() => {
     if (!connected) return
@@ -141,7 +161,7 @@ export default function PlayerHub() {
   }
 
   async function sendRaidCard(cancelQueue = false) {
-    if (sendingCard || !state?.ownDraft || !state.ownCondition) return
+    if (sendingCard || appearanceWrite.current.pending || !state?.ownDraft || !state.ownCondition) return
     setSendingCard(true)
     try {
       const next = await send('?join=1', cancelQueue ? { cancelQueue: true } : {
@@ -154,6 +174,46 @@ export default function PlayerHub() {
       setMessage('Kortin lähetys ei onnistunut. Tarkista aktiivinen kortti Korttipajassa.')
     } finally {
       setSendingCard(false)
+    }
+  }
+
+  async function saveAppearance(appearance: Appearance | undefined, expected: Appearance | undefined) {
+    if (appearanceWrite.current.pending || sendingCard || !state?.ownDraft || !state.ownCondition) throw new Error('409')
+    const generation = state.ownCondition.generation
+    const active = state.active
+    appearanceWrite.current.pending = true
+    appearanceWrite.current.version++
+    setSavingAppearance(true)
+    try {
+      // Older API builds use the full current draft through the regular PUT path.
+      const current = await readPlayerState()
+      if (current.active !== active || !current.ownDraft || current.ownCondition?.generation !== generation ||
+        (!sameAppearance(current.ownDraft.appearance, expected) && !sameAppearance(current.ownDraft.appearance, appearance))) {
+        setState(current)
+        throw new Error('409')
+      }
+      const response = await workshopFetch('?appearance=1', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...current.ownDraft, profile: save.profile, generation, appearance: appearance ?? null, expectedAppearance: expected }),
+      })
+      if (!response.ok) {
+        if (response.status === 409) await readPlayerState().then(setState).catch(() => {})
+        throw new Error(String(response.status))
+      }
+      const result: PlayerState = await response.json()
+      const updated = result.ownDraft ? { ...result, requestedProfile: save.profile } : await readPlayerState()
+      setState(updated)
+      if (!updated.ownDraft || updated.active !== active || updated.ownCondition?.generation !== generation ||
+        !sameAppearance(updated.ownDraft.appearance, appearance)) throw new Error('409')
+
+      const local = loadCollection()
+      if (local.profile === save.profile && (local.draft.hero?.id ?? 'starter') === active && (local.generation ?? 1) === generation) {
+        persist({ ...local, draft: { ...local.draft, appearance: updated.ownDraft.appearance } })
+      }
+    } finally {
+      appearanceWrite.current.pending = false
+      setSavingAppearance(false)
     }
   }
 
@@ -248,11 +308,16 @@ export default function PlayerHub() {
         <div className="battle-column">
           {tab === 'battle' && <>
             <nav className="game-subnav" aria-label="Taistelun näkymä">
-              <button aria-pressed={arenaTab === 'arena'} onClick={() => setArenaTab('arena')}>Areena</button>
-              <button aria-pressed={arenaTab === 'hero'} onClick={() => setArenaTab('hero')}>Hahmo 3D</button>
+              <button type="button" aria-pressed={!showAvatar} onClick={() => goTo('battle')}>Areena</button>
+              <button type="button" aria-pressed={showAvatar} onClick={() => { location.hash = 'battle/hahmo' }}>Hahmo 3D</button>
             </nav>
-            {arenaTab === 'hero' ? <Suspense fallback={<p>Hahmo latautuu…</p>}><HeroPreview draft={save.draft} label={save.draft.hero?.name ?? 'Nyx'} /></Suspense> : <Arena round={currentRound} nextBoss={table?.nextBoss ?? state?.nextBoss} connected={connected} extension={extension} />}
-            {arenaTab === 'arena' && currentRound?.phase !== 'IDLE' && currentRound && <BattleLog round={currentRound} ownSlotId={state?.ownSlotId} />}
+            {showAvatar ? (
+              state?.ownDraft && state.ownCondition ? <Suspense fallback={<p role="status">Hahmo latautuu.</p>}>
+                <PlayerAvatarEditor key={`${state.active}:${state.ownCondition.generation}`} draft={state.ownDraft}
+                  saving={savingAppearance} disabled={sendingCard || !connected} onSave={saveAppearance} />
+              </Suspense> : <p>{state ? 'Valitse hahmokortti Korttipajassa.' : 'Hahmo latautuu.'}</p>
+            ) : <Arena round={currentRound} nextBoss={table?.nextBoss ?? state?.nextBoss} connected={connected} extension={extension} />}
+            {!showAvatar && currentRound?.phase !== 'IDLE' && currentRound && <BattleLog round={currentRound} ownSlotId={state?.ownSlotId} />}
           </>}
         </div>
         <div className="player-battle-sidebar">
@@ -260,7 +325,7 @@ export default function PlayerHub() {
             <h2>{state?.ownDraft?.hero?.name ?? 'Pelikortti'}</h2>
             <div className="game-subnav">
               <button type="button" className="player-button"
-                disabled={sendingCard || !state?.ownDraft || !state.ownCondition || !!state.ownSlotId}
+                disabled={sendingCard || savingAppearance || !state?.ownDraft || !state.ownCondition || !!state.ownSlotId}
                 onClick={() => void sendRaidCard(Boolean(state?.ownQueuePosition))}>
                 {state?.ownSlotId ? 'Kortti pöydässä' : state?.ownQueuePosition ? 'Peru jonopaikka' : currentRound?.phase === 'PLAY_CARD' ? 'Lähetä kortti raidiin' : 'Liity seuraavaan raidiin'}
               </button>

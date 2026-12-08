@@ -44,6 +44,8 @@
 .player-battle-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(245px, 345px); gap: 12px; align-items: start; }
 .player-board { width: 100%; height: clamp(320px, 65vh, 840px); border: 1px solid var(--border); border-radius: 12px; background: radial-gradient(ellipse, #382a42, #100c17); }
 .player-battle-sidebar, .join-card { display: grid; gap: 8px; }
+.player-avatar-editor .player-avatar-actions { align-items: center; border-top: 1px solid var(--border); border-bottom: 0; }
+.player-avatar-actions [role="status"] { color: #f4cb82; }
 .battle-character { display: flex; align-items: center; gap: 12px; }
 .battle-character > img { width: 58px; aspect-ratio: 3 / 4; object-fit: cover; border: 1px solid #6f577b; border-radius: 5px; background: #332444; }
 .battle-character > div { flex: 1; min-width: 0; }

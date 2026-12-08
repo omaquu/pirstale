@@ -3,7 +3,7 @@ import { createPortal, useLoader } from '@react-three/fiber'
 import { FileLoader, Matrix4, Vector3, type Group } from 'three'
 import { GaussianActor } from './GaussianActor'
 import type { ActorSlot } from './InkActors'
-import { hasPlayerBase, visiblePlayerFace } from './playerBaseAvailable'
+import { hasMalePlayerBase, hasPlayerBase, visiblePlayerFace } from './playerBaseAvailable'
 import { fitPerusasu, readHairBuffer, readPlayerScan } from './perusasuFit'
 import { usePlayerBattleSampler, usePlayerWeaponModel } from './PlayerWeapon'
 import { bodyFor } from '../cards/appearance.mjs'
@@ -23,7 +23,7 @@ export function PlayerGaussian({ slot, reducedMotion, castShadow = false }: { sl
   const appearance = slot.draft.appearance
   const male = bodyFor(slot.draft) === 'm'
   const face = visiblePlayerFace(appearance, male)
-  const baseRequest = readPlayerScan('original'), headRequest = readPlayerScan(face)
+  const baseRequest = readPlayerScan(male && hasMalePlayerBase ? 'player-male' : 'original'), headRequest = readPlayerScan(face)
   const base = use(baseRequest), head = use(headRequest)
   const packed = useLoader(FileLoader, raidSplatUrl, loader => loader.setResponseType('arraybuffer')) as ArrayBuffer
   const style = appearance?.hair
@@ -34,8 +34,8 @@ export function PlayerGaussian({ slot, reducedMotion, castShadow = false }: { sl
   const accessoryRequest = collectionBuffer('gear-accessories',[ears,glasses,tail,wings && wings+'_l'])
   const accessories = accessoryRequest ? use(accessoryRequest) : undefined
   const body = useMemo(() => fitPerusasu(base,head,face,male,appearance?.color,
-    {clothing,wings,glasses,ears,tail},packed,style,hair,fitted,accessories),
-    [base,head,face,male,appearance?.color,clothing,wings,glasses,ears,tail,packed,style,hair,fitted,accessories])
+    {clothing,wings,glasses,ears,tail},packed,style,hair,fitted,accessories,appearance?.shape,appearance?.tone),
+    [base,head,face,male,appearance?.color,clothing,wings,glasses,ears,tail,packed,style,hair,fitted,accessories,appearance?.shape,appearance?.tone])
   const data = usePlayerWeaponModel(body,slot.draft.weapon)
   const mount = useRef<Group>(null)
   const silk = useRef<Group>(null)

@@ -11,6 +11,7 @@ export default defineConfig({
       id => existsSync(new URL('./public/cards/actors/perusasu/' + id + '.splat.gz', import.meta.url)),
     )),
     __PIRSTALE_PLAYER_BASE__: existsSync(new URL('./public/cards/actors/player-base.splat.gz', import.meta.url)),
+    __PIRSTALE_PLAYER_MALE__: existsSync(new URL('./public/cards/actors/perusasu/player-male.splat.gz', import.meta.url)),
   },
   base: process.env.VITE_BASE || '/',
   plugins: [react(), myrskymeriRaidPlugin(), {

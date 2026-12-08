@@ -1,8 +1,7 @@
 import { ArenaArtLayer } from '../overlay/ArenaArtLayer'
 import { OrthographicCamera } from '@react-three/drei'
 import { Canvas, useThree } from '@react-three/fiber'
-import { Component, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react'
-import type { OrthographicCamera as Camera } from 'three'
+import { Component, Suspense, useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import type { Draft } from '../cards/card'
 import { cardStats } from '../cards/equipment.mjs'
 import { attackEffectFor, skillLabelFor, type PatchFxSpec } from '../cards/skillEffects'
@@ -24,18 +23,14 @@ class PreviewBoundary extends Component<{ children: ReactNode }, { failed: boole
   }
 }
 
-function PreviewCamera() {
-  const camera = useRef<Camera>(null)
+function PreviewCamera({ creator, zoom }: { creator: boolean; zoom: number }) {
   const { width, height } = useThree((state) => state.size)
-  useLayoutEffect(() => {
-    camera.current?.lookAt(0.06, 0.58, 0)
-  }, [])
   return (
     <OrthographicCamera
-      ref={camera}
       makeDefault
-      position={[0.06, 1.04, 4.9]}
-      zoom={Math.min(width / 2.75, height / 1.72)}
+      position={[creator ? 0 : .06, creator ? 1.04 + (zoom-1)*.43 : 1.04, 4.9]}
+      rotation-x={-Math.atan2(.46, 4.9)}
+      zoom={creator ? Math.min(width / 1.02, height / 1.36) * zoom : Math.min(width / 2.75, height / 1.72)}
       near={0.1}
       far={25}
     />
@@ -65,12 +60,15 @@ export default function HeroPreview3D({
   draft,
   label,
   previewing,
+  creator = false,
 }: {
   draft: Draft
   label: string
   previewing?: string
+  creator?: boolean
 }) {
-  const [yaw, setYaw] = useState(0.92)
+  const [yaw, setYaw] = useState(creator ? .25 : .92)
+  const [zoom, setZoom] = useState(1)
   const [attackAt, setAttackAt] = useState(-Infinity)
   const [motion,setMotion] = useState<'attack'|'idle'|'hit'|'dance'>('idle')
   const [motionAt,setMotionAt] = useState(-Infinity)
@@ -167,7 +165,8 @@ export default function HeroPreview3D({
   }
 
   function onDoubleClick() {
-    setYaw(0.92)
+    setYaw(creator ? .25 : .92)
+    setZoom(1)
   }
 
   const actorSlots = useMemo<ActorSlot[]>(
@@ -177,7 +176,7 @@ export default function HeroPreview3D({
         aimAt: DUMMY_TARGET,
         shieldBash: false,
         draft,
-        position: HERO_POS,
+        position: creator ? [0, .02, 0] : HERO_POS,
         yaw,
         pitch: 0,
         scale: 0.96,
@@ -187,7 +186,7 @@ export default function HeroPreview3D({
         cheerAt: motion==='dance' ? motionAt : undefined,
       },
     ],
-    [draft, yaw, attackAt,motion,motionAt],
+    [draft, yaw, attackAt,motion,motionAt,creator],
   )
 
   const dummySpec = useMemo(
@@ -200,9 +199,16 @@ export default function HeroPreview3D({
     [dummyHitAt],
   )
 
-  return (
+  return <div className={creator ? 'avatar-preview' : undefined}>
+    {creator && <div className="avatar-camera">
+      <div role="group" aria-label="Kuvakulma">
+        {([['Etu', 0], ['Sivu', Math.PI/2], ['Taka', Math.PI]] as const).map(([name, angle]) =>
+          <button className="avatar-creator-button" type="button" key={name} onClick={() => setYaw(angle)}>{name}</button>)}
+      </div>
+      <label>Zoom <input type="range" min={1} max={2.25} step={.05} value={zoom} onChange={event => setZoom(event.target.valueAsNumber)} /></label>
+    </div>}
     <div
-      className="hero-3d-box"
+      className={`hero-3d-box${creator ? ' avatar-turntable' : ''}`}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
@@ -211,7 +217,7 @@ export default function HeroPreview3D({
       title="Vedä sivuttain pyörittääksesi hahmoa 360° · tuplaklikkaa palauttaaksesi"
     >
       <div className="hero-3d-name">{label}</div>
-      <div className="hero-3d-skill-tag">{skillLabel}</div>
+      {!creator && <div className="hero-3d-skill-tag">{skillLabel}</div>}
       <PreviewBoundary>
         <Canvas
           dpr={[1, 1.25]}
@@ -221,23 +227,23 @@ export default function HeroPreview3D({
             gl.domElement.addEventListener('webglcontextlost', (e) => e.preventDefault(), false)
           }}
         >
-          <PreviewCamera />
+          <PreviewCamera creator={creator} zoom={zoom} />
           <ambientLight intensity={1.9} color="#faf4ff" />
           <directionalLight position={[2, 4, 5]} intensity={3.2} color="#ffffff" />
           <directionalLight position={[-3, 2, 3]} intensity={1.7} color="#eee4ff" />
           <directionalLight position={[0, 3, -4]} intensity={1.9} color="#cdb8ff" />
-          <MiniPlinth x={HERO_POS[0]} color="#4bf7c8" />
-          <MiniPlinth x={DUMMY_POS[0]} color="#f27b8e" />
-          <Suspense fallback={null}>
+          <MiniPlinth x={creator ? 0 : HERO_POS[0]} color="#4bf7c8" />
+          {!creator && <MiniPlinth x={DUMMY_POS[0]} color="#f27b8e" />}
+          {(!creator || actorSlots.some(slot => !usesPlayerGaussian(slot))) && <Suspense fallback={null}>
             <InkActors
               actors={actorSlots}
-              practiceDummy={dummySpec}
+              practiceDummy={creator ? undefined : dummySpec}
               showBoss={false}
               pixelRows={520}
               reducedMotion={reducedMotion}
             />
             <SplatFxList effects={fxList} reducedMotion={reducedMotion} />
-          </Suspense>
+          </Suspense>}
           <Suspense fallback={null}>
             <ArenaArtLayer kind="actors" renderOrder={4}>
               {actorSlots.filter(usesPlayerGaussian).map(slot =>
@@ -246,17 +252,17 @@ export default function HeroPreview3D({
           </Suspense>
         </Canvas>
       </PreviewBoundary>
-      <div role="group" aria-label="Hahmon liike" style={{position:'absolute',bottom:24,left:6,display:'flex',gap:4,zIndex:2}}
+      {!creator && <div role="group" aria-label="Hahmon liike" style={{position:'absolute',bottom:24,left:6,display:'flex',gap:4,zIndex:2}}
         onPointerDown={event=>event.stopPropagation()} onDoubleClick={event=>event.stopPropagation()}>
         {([['idle','Lepo'],['attack','Isku'],['hit','Osuma'],['dance','Tanssi']] as const).map(([id,name])=>
           <button type="button" key={id} aria-pressed={motion===id} onClick={()=>{
             if (id === 'attack') attackLoadout.current = { weapon: draft.weapon, element: stats.element }
             setMotion(id); setMotionAt(performance.now()); setFxList([])
           }}>{name}</button>)}
-      </div>
+      </div>}
       <span className="hero-3d-caption">
-        {previewing ? `Esikatselu: ${previewing}` : 'Harjoitusvartija · Vedä sivuttain pyörittääksesi 360°'}
+        {creator ? 'Pyöritä hahmoa vetämällä' : previewing ? `Esikatselu: ${previewing}` : 'Harjoitusvartija · Vedä sivuttain pyörittääksesi 360°'}
       </span>
     </div>
-  )
+  </div>
 }

@@ -31,6 +31,47 @@ function fixture(t) {
   }
 }
 
+test('the player avatar is saved on its active card and follows the card to the raid', async t => {
+  const f = fixture(t)
+  const profile = crypto.randomUUID()
+  const initial = (await f.req('profile=' + profile, null, 'GET')).body
+  const generation = initial.ownCondition.generation
+  const otherCard = initial.heroes.find(({ hero }) => hero.id !== initial.active)
+  const request = { ...initial.ownDraft, profile, generation, weapon: 'blade' }
+  const appearance = { body: 'perusasu-m', face: 'face-3', hair: 2, color: 'purple', tone: 'olive', shape: { chest: 24, waist: 53 } }
+  const update = (appearance, expectedAppearance, changes) => f.req('appearance=1',
+    { ...request, appearance, expectedAppearance, ...changes }, 'PUT')
+  assert.equal((await update(appearance, null, { generation: generation + 1 })).status, 409)
+  assert.equal((await update(appearance, null, { hero: otherCard.hero })).status, 409)
+  const [written, conflict] = await Promise.all([
+    update(appearance, initial.ownDraft.appearance),
+    update({ color: 'silver' }, initial.ownDraft.appearance),
+  ])
+  assert.equal(written.status, 200)
+  assert.equal(conflict.status, 409)
+  assert.deepEqual(written.body.ownDraft, { ...initial.ownDraft, appearance })
+  assert.deepEqual(written.body.ownCondition, initial.ownCondition)
+  assert.deepEqual(written.body.gearStock, initial.gearStock)
+  assert.deepEqual(written.body.heroes.find(({ hero }) => hero.id === otherCard.hero.id), otherCard)
+  assert.equal((await update(appearance)).status, 200)
+  assert.equal((await f.req('', { ...initial.ownDraft, profile, generation, preserveAppearance: true }, 'PUT')).status, 200)
+  f.restart()
+  const saved = (await f.req('profile=' + profile, null, 'GET')).body
+  assert.deepEqual(saved.ownDraft.appearance, appearance)
+  const joined = await f.req('join=1', { ...saved.ownDraft, profile, generation })
+  assert.deepEqual(joined.body.round.slots[0].draft.appearance, appearance)
+  assert.equal((await update(null, appearance)).body.ownDraft.appearance, undefined)
+  assert.deepEqual((await f.req('snapshot=1', null, 'GET')).body.round.slots[0].draft.appearance, appearance)
+
+  const nextProfile = crypto.randomUUID()
+  for (let i = 0; i < 11; i++) await f.req('join=1', { ...starterDraft, profile: crypto.randomUUID(), generation })
+  const queued = await f.req('join=1', { ...starterDraft, profile: nextProfile, generation })
+  assert.equal(queued.body.ownQueuePosition, 1)
+  assert.equal((await update(appearance, null, { profile: nextProfile })).status, 200)
+  const nextRound = await f.rotate()
+  assert.deepEqual(nextRound.round.slots[0].draft.appearance, appearance)
+})
+
 test('simultaneous arrivals, retries, restarts and subsequent bosses retain FIFO order', async t => {
   const f = fixture(t)
   const keys = Array.from({ length: 27 }, () => crypto.randomUUID())

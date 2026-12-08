@@ -2,13 +2,21 @@
 
 Perusasun lähtökohta on `public/cards/actors/player-base.splat.gz`. Jokainen splatti sisältää keskipisteen, kolme sädettä, kierron, värin ja peittävyyden. Pelaajan paikallinen +Y osoittaa ylös ja +Z eteen. Käytä samoja metrejä korttipajassa ja raidissa.
 
+## Hahmon luonti pelaajasivulla
+
+Avaa **Taistelu → Hahmo 3D**. Muokkaa aktiivisen hahmokortin mallia, kasvoja, hiuksia, ihonsävyä ja mittasuhteita. Pyöritä esikatselua tai valitse etu-, sivu- ja takakulma. Harjoittelussa voit testata hahmon liikkeitä ja varustettua asetta. **Tallenna hahmo kortille** tallentaa ulkonäön samaan profiiliin kuin kortin varusteet ja kunnon.
+
+Kortin lähetys käyttää tallennettua ulkonäköä. Jonossa olevan kortin ulkonäkö luetaan, kun pelaaja saa paikan pöydästä. Pöydässä jo näkyvä hahmo säilyttää ulkonäön, joka sillä oli pöytään tullessaan.
+
 ## Kasvojen vaihto
 
 Korttipajan **Oma raidihahmo → Hahmomalli** sisältää Perusasun ja sen miesversion. **Kasvot** vaihtaa koko päähän kuuluvan splattijoukon. Alkuperäinen pää, naama 2 (Kupari), naama 3 ja miehen kasvot voi valita kummallekin vartalolle. Tallennettavat avaimet ovat `appearance.body`, `appearance.face`, `appearance.hair` ja `appearance.color`. Vanha Perusasu-valinta käyttää alkuperäistä päätä. Sekä paikallinen peli että julkinen julkaisu sisältävät kaikki neljä kasvoa. Vite tarkistaa jokaisen kasvon tiedoston käännösvaiheessa. Jos tallennettu kasvovalinta puuttuu julkaisusta, näkymä käyttää valitun vartalon oletuspäätä.
 
 Kupari ja Naama 3 perustuvat projektin samannimisiin lähde-PLY-tiedostoihin. `scripts/bake-perusasu.py --player <Pelaajahahmo-kansio>` poimii kustakin 4,1 mm:n solusta peittävimmän splatin ja tallentaa sen suunnan ja värin. Miehen pään muoto lasketaan generoidun kuvan ääriviivasta ja sivuprofiilista. Etukuvan väri, poskipäiden ja nenän syvyys sekä erilliset korvat säilyttävät muodon myös sivulta. Referenssi on `scripts/perusasu-male-reference.webp`. Pelkkä `python scripts/bake-perusasu.py` rakentaa miehen pään. Molemmat ajot käyttävät NumPytä ja Pillow’ta.
 
-Miesvartalo käyttää saman Perusasun jalkoja, hartia-, kyynär- ja rannemerkkejä sekä korkeutta. Muotoilu vähentää rinnan etuosan ja lantion takaosan syvyyttä paikallisesti. Se säilyttää nivelpainot, kädensijan ja pelimaailmassa käytettävän mittakaavan.
+Miesvartalo käyttää omaa Gaussian splat -mallia, kun `public/cards/actors/perusasu/player-male.splat.gz` sisältyy käännökseen. Muussa tapauksessa peli sovittaa yhteisen Perusasun vartalon mieshahmolle. Molemmat käyttävät samoja hartia-, kyynär- ja rannemerkkejä, kädensijaa ja pelimittakaavaa. Oletuspää tulee mieskasvomallista.
+
+Hahmocreator tallentaa ihonsävyn ja mittasuhteet korttiluonnoksen `appearance.tone`- ja `appearance.shape`-kenttiin. Vartalosäätö vaikuttaa myös sovitettuun asuun. Lepoliike laajentaa rintakehää ja liikuttaa hartioita samassa rytmissä. Jalkojen nivelketju säilyttää tukiasennon.
 
 ## Värjäys
 

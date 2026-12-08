@@ -1,6 +1,6 @@
 import { earAdjustment } from '../cards/earFit.mjs'
 import { bodyJoint, playerHeadJoint, playerJointCount } from './playerMotion.js'
-import { hairColors, type Appearance } from '../cards/appearance.mjs'
+import { hairColors, skinTones, type Appearance, type BodyShape } from '../cards/appearance.mjs'
 import hairParts from './avatarParts.json'
 import raidParts from '../../public/cards/actors/parts.json'
 import type { GaussianModel } from './GaussianActor'
@@ -11,11 +11,11 @@ import type { Garment } from './fittedWardrobe'
 
 const fittedParts = { ...raidParts, ...collectionParts }
 
-type Scan = GaussianModel & { rotations: Float32Array; tags: Uint8Array }
+type Scan = GaussianModel & { rotations: Float32Array; tags: Uint8Array; proceduralBody?: boolean }
 type Face = NonNullable<Appearance['face']>
 const scans = new Map<string, Promise<Scan>>()
 
-export function readPlayerScan(id: Face): Promise<Scan> {
+export function readPlayerScan(id: Face | 'player-male'): Promise<Scan> {
   const cached = scans.get(id)
   if (cached) return cached
   const path = id === 'original' ? 'player-base' : 'perusasu/' + id
@@ -37,10 +37,10 @@ export function readPlayerScan(id: Face): Promise<Scan> {
       points[p + 9] = binary.getUint8(4 + i + 12 * count) / 255
       rotations[q + 3] = Math.sqrt(Math.max(0, 1 - rotations[q] ** 2 - rotations[q+1] ** 2 - rotations[q+2] ** 2))
       tags[i] = binary.getUint8(4 + i + 16 * count)
-      skin[i] = tags[i] ? playerHeadJoint : bodyJoint(points[p], points[p+1], false)
+      skin[i] = tags[i] & 1 ? playerHeadJoint : bodyJoint(points[p], points[p+1], false)
       if (id === 'original' && tags[i] && isOriginalHair(points, p)) tags[i] = 3
     }
-    return { points, rotations, tags, skin, jointCount: playerJointCount }
+    return { points, rotations, tags, skin, jointCount: playerJointCount, proceduralBody: id === 'player-male' }
   }).catch(error => {scans.delete(id); throw error})
   scans.set(id, pending)
   return pending
@@ -67,6 +67,34 @@ function isOriginalHair(points: Float32Array, p: number) {
 
 function bell(value: number, center: number, width: number) {
   return Math.exp(-Math.pow((value-center)/width,2))
+}
+
+function smooth(lo: number, hi: number, value: number) {
+  const t = Math.max(0, Math.min(1, (value-lo)/(hi-lo)))
+  return t*t*(3-2*t)
+}
+
+function shapeTorso(points: Float32Array, p: number, shape: BodyShape, male: boolean) {
+  const [x,y,z] = points.subarray(p,p+3)
+  const width = Math.abs(x)
+  if (y<.784 || y>1.397 || width>.223) return
+  const band = (low: number, start: number, end: number, high: number) => smooth(low,start,y)*(1-smooth(end,high,y))
+  const trunk = 1-smooth(.119,.169,width)
+  const chest = (shape.chest ?? 0)*.01*band(1.068,1.161,1.292,1.397)*smooth(-.043,.069,z)*(1-smooth(.124,.178,width))
+  const waist = (shape.waist ?? 0)*.01*band(.961,1.049,1.158,1.246)*smooth(-.032,.053,z)*trunk
+  const hips = (shape.hips ?? 0)*.01*band(.784,.884,.990,1.117)*(1-smooth(-.087,-.012,z))*(1-smooth(.159,.222,width))
+  points[p]=x*(1+.163*chest+.14*waist+.16*hips)
+  points[p+2]=z+(male?.030:.021)*chest+.045*waist-.047*hips
+}
+
+function isScanSkin(points: Float32Array, p: number) {
+  const r=points[p+6], g=points[p+7], b=points[p+8]
+  return r>.27 && r>g*1.10+.012 && r>b+.034
+}
+
+function visibleInMaleGarment(x: number, y: number) {
+  const arm = Math.abs(x) > .146+Math.max(0,1.29-y)*.34
+  return y>1.409 || (arm && y<1.005 && y>.73)
 }
 
 type Part = keyof typeof fittedParts
@@ -114,33 +142,41 @@ function dressSurface(points: Float32Array, p: number, joint: number, gear: stri
   }
 }
 
-export function fitPerusasu(base: Scan, head: Scan, face: Face, male: boolean, color: string | undefined, parts: Draft['parts'], packed: ArrayBuffer, style?: Appearance['hair'], hairBuffer?: ArrayBuffer, fitted?: Garment, accessoryBuffer?: ArrayBuffer): GaussianModel {
+export function fitPerusasu(base: Scan, head: Scan, face: Face, male: boolean, color: string | undefined, parts: Draft['parts'], packed: ArrayBuffer, style?: Appearance['hair'], hairBuffer?: ArrayBuffer, fitted?: Garment, accessoryBuffer?: ArrayBuffer, shape?: BodyShape, tone?: Appearance['tone']): GaussianModel {
   const extras=accessoryParts(parts,face)
   const garment=parts.clothing==='hoodie'||parts.clothing==='armor' ? parts.clothing : null
   const hair = style && hairBuffer ? hairParts[`hair_${male?'m':'f'}_${style}`] : undefined
   const diff=head!==base
-  if (fitted && fitted.baseSamples!==base.skin.length) throw new Error('Asu on sovitettu eri pelaajamalliin.')
-  if (!diff && !male && (!color || color === 'natural') && !garment && !fitted && !extras.length && !hair) return base
+  const gain=tone && tone!=='original' ? skinTones[tone].gain : undefined
+  if (fitted && !base.proceduralBody && fitted.baseSamples!==base.skin.length) throw new Error('Asu on sovitettu eri pelaajamalliin.')
+  if (!diff && !male && (!color || color === 'natural') && !garment && !fitted && !extras.length && !hair && !shape && !gain) return base
   let bodyCount=base.skin.length
-  if(diff) {bodyCount=head.skin.length; for(const tag of base.tags) if(!tag) bodyCount++}
+  if(diff) {bodyCount=head.skin.length; for(const tag of base.tags) if(!(tag&1)) bodyCount++}
   const capacity=bodyCount + (hair?.[1] ?? 0) + extras.reduce((n,a)=>n+fittedParts[a.id][1],0) + (fitted?.skin.length ?? 0) + (garment?raidParts[garment][1]:0)
   const points=new Float32Array(capacity*10), rotations=new Float32Array(capacity*4), skin=new Float32Array(capacity)
   const tint=hairColors.find(item=>item.id===color)?.tint
   const rgb=tint?[1,3,5].map(i=>parseInt(tint.slice(i,i+2),16)/255):null
   const shapes = new Uint8Array(capacity)
   let used=0
-  function scan(source: Scan, filterHead: boolean) {
+  function scan(source: Scan, onlyHead: boolean) {
     for(let i=0;i<source.skin.length;i++){
       const tag=source.tags[i]
-      if((filterHead && tag) || (hair && tag===3))continue
-      if(!tag && fitted && source===base && !(fitted.visible[i>>3] & (1<<(i&7)))) continue
+      const isHead=Boolean(tag&1)
+      if((onlyHead && !isHead) || (diff && !onlyHead && isHead) || (hair && tag===3))continue
+      if(!isHead && fitted) {
+        const keep=base.proceduralBody ? visibleInMaleGarment(source.points[i*10],source.points[i*10+1]) : fitted.visible[i>>3] & (1<<(i&7))
+        if(!keep) continue
+      }
       const j=used++, p=j*10
       points.set(source.points.subarray(i*10,i*10+10),p)
       rotations.set(source.rotations.subarray(i*4,i*4+4),j*4)
       skin[j]=source.skin[i]
-      if(!tag){
+      if (gain && (source.proceduralBody ? Boolean(tag&4) : tag!==3 && isScanSkin(points,p))) {
+        for(let k=0;k<3;k++)points[p+6+k]=Math.min(1,points[p+6+k]*gain[k])
+      }
+      if(!isHead){
         const x=points[p],y=points[p+1],z=points[p+2]
-        if(male && skin[j]<4 && y>.80 && y<1.46) {
+        if(male && !base.proceduralBody && skin[j]<4 && y>.80 && y<1.46) {
           const chest=bell(y,1.271,.080)*bell(Math.abs(x),.070,.083)
           const seat=bell(y,.914,.094)*bell(x,0,.15)
           points[p+2]-=.041*chest*Math.min(1,Math.max(0,(z+.01)/.066))
@@ -148,6 +184,7 @@ export function fitPerusasu(base: Scan, head: Scan, face: Face, male: boolean, c
           points[p]*=1+.09*bell(y,1.205,.12)-.035*seat
         }
         if(garment)dressSurface(points,p,skin[j],garment)
+        if(shape && skin[j]<4)shapeTorso(points,p,shape,male)
       } else if(tag===3 && rgb){
         const light=.30*points[p+6]+.59*points[p+7]+.11*points[p+8]
         const shade=.23+Math.sqrt(light)*1.13
@@ -155,8 +192,8 @@ export function fitPerusasu(base: Scan, head: Scan, face: Face, male: boolean, c
       }
     }
   }
-  scan(base,diff)
-  if(diff)scan(head,false)
+  scan(base,false)
+  if(diff)scan(head,true)
   if (hair && hairBuffer) {
     // All eight styles share the 1.100 m legacy scalp origin. Fit the cap to the
     // selected scan in its neck frame, then let its head joint animate the entire hairstyle.
@@ -200,6 +237,7 @@ export function fitPerusasu(base: Scan, head: Scan, face: Face, male: boolean, c
         points[p]=x*(panel?1.45:1.17); points[p+1]=1.246+y*1.28
         points[p+2]=-.061+z*1.2
         skin[used]=bodyJoint(points[p],points[p+1],true)
+        if(shape && skin[used]<4)shapeTorso(points,p,shape,male)
       }
       const radius=Math.max(.0014,d.getUint16(r+10,true)/16384*.72)
       for(let k=0;k<3;k++){
@@ -214,6 +252,9 @@ export function fitPerusasu(base: Scan, head: Scan, face: Face, male: boolean, c
     points.set(fitted.points,used*10)
     skin.set(fitted.skin,used)
     if(fitted.rotations) rotations.set(fitted.rotations,used*4)
+    if(shape) for(let i=0;i<fitted.skin.length;i++) {
+      if(fitted.skin[i]<4)shapeTorso(points,(used+i)*10,shape,male)
+    }
     used+=fitted.skin.length
   }
   extras.forEach(a=>decode(a.id,a))

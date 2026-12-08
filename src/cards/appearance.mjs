@@ -13,21 +13,40 @@ export const hairColors = [
   { id: 'purple', label: 'Violetti', tint: '#af78e3' },
 ]
 
-/** @typedef {{ body?: 'f' | 'm' | 'perusasu' | 'perusasu-m', face?: 'original' | 'face-2' | 'face-3' | 'face-male', hair?: 1 | 2 | 3 | 4, color?: string }} Appearance */
+export const skinTones = {
+  original: { label: 'Luonnollinen', gain: [1, 1, 1] },
+  porcelain: { label: 'Posliini', gain: [1.08, 1.10, 1.12] },
+  olive: { label: 'Oliivi', gain: [.88, .84, .71] },
+  bronze: { label: 'Pronssi', gain: [.77, .65, .53] },
+  deep: { label: 'Syvä', gain: [.54, .41, .35] },
+}
+
+/** @typedef {{ chest?: number, waist?: number, hips?: number }} BodyShape */
+/** @typedef {{ body?: 'f' | 'm' | 'perusasu' | 'perusasu-m', face?: 'original' | 'face-2' | 'face-3' | 'face-male', hair?: 1 | 2 | 3 | 4, color?: string, tone?: keyof typeof skinTones, shape?: BodyShape }} Appearance */
 
 /** @returns {Appearance | undefined} */
 export function readAppearance(value) {
   if (!value || typeof value !== 'object') return undefined
-  const { body, hair, color, face } = value
+  const { body, hair, color, face, tone, shape } = value
   const validBody = ['f', 'm', 'perusasu', 'perusasu-m'].includes(body)
   const validFace = ['original', 'face-2', 'face-3', 'face-male'].includes(face)
-  if (!validBody && !validFace && ![1, 2, 3, 4].includes(hair) && !hairColors.some(entry => entry.id === color)) return undefined
-  return {
+  const validShape = Object.fromEntries(['chest', 'waist', 'hips'].flatMap(key => {
+    const number = shape?.[key]
+    return Number.isFinite(number) && number > 0 ? [[key, Math.min(100, Math.round(number))]] : []
+  }))
+  const appearance = {
     ...(validBody ? { body } : {}),
     ...(validFace ? { face } : {}),
     ...([1, 2, 3, 4].includes(hair) ? { hair } : {}),
     ...(hairColors.some(entry => entry.id === color) ? { color } : {}),
+    ...(typeof tone === 'string' && Object.hasOwn(skinTones, tone) ? { tone } : {}),
+    ...(Object.keys(validShape).length ? { shape: validShape } : {}),
   }
+  return Object.keys(appearance).length ? appearance : undefined
+}
+
+export function sameAppearance(left, right) {
+  return JSON.stringify(readAppearance(left)) === JSON.stringify(readAppearance(right))
 }
 
 /** @param {import('./equipment.mjs').Draft} draft @returns {'f' | 'm'} */

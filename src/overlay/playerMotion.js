@@ -1,3 +1,5 @@
+import { expandPlayerChest, playerBreathing } from './playerBreathing.js';
+
 export const playerClips={walk:1.04,scratch:.92};
 export const playerJointCount=20;
 export const playerHeadJoint=3;
@@ -61,20 +63,20 @@ export function makePlayerPose({Euler,Matrix4,Vector3}) {
   }
   return (clip,time,fit,target)=>{
     if (clip==='idle' || clip==='dance' || clip==='hit') {
-      const breathing=Math.sin(time*2*Math.PI/3.8)
+      const breathing=playerBreathing(time)
       const beat=time*2*Math.PI/.84, step=Math.sin(beat)
       const dance=clip==='dance' ? smooth(0,.15,time)*(1-smooth(2.12,2.4,time)) : 0
       const recoil=clip==='hit' ? smooth(0,.085,time)*(1-smooth(.11,.54,time)) : 0
       rotate(1,0,pelvis,0,7*dance*step,3*dance*step)
       bones[1].premultiply(translate.makeTranslation(.038*dance*step,-.025*recoil-.016*dance*Math.abs(step),-.040*recoil))
-      rotate(2,1,waist,.36*breathing-17*recoil,-19*dance*step+11*recoil,4*dance*step)
-      bones[2].elements[13]+=.0022*breathing
+      rotate(2,1,waist,breathing.pitch-17*recoil,-19*dance*step+11*recoil,breathing.sway+4*dance*step)
+      bones[2].elements[13]+=breathing.lift
       bones[playerHeadJoint].multiplyMatrices(bones[2],fit)
       for (let side=0;side<2;side++) {
         const arm=4+4*side,leg=12+4*side,sign=side ? -1 : 1
         const lift=dance*Math.max(0,sign*step)
         bones[arm].copy(bones[2])
-        rotate(arm+1,arm,shoulders[side],-2-22*dance*(1+sign*step)-11*recoil,0,sign*(-14+9*dance))
+        rotate(arm+1,arm,shoulders[side],-2-22*dance*(1+sign*step)-11*recoil,0,sign*(-14+breathing.shoulder+9*dance))
         rotate(arm+2,arm+1,elbows[side],-5-23*dance-15*recoil)
         bones[arm+3].copy(bones[arm+2])
         bones[leg].copy(bones[1])
@@ -82,6 +84,7 @@ export function makePlayerPose({Euler,Matrix4,Vector3}) {
         rotate(leg+2,leg+1,knees[side],50*lift+16*recoil)
         rotate(leg+3,leg+2,ankles[side],-18*lift-8*recoil)
       }
+      expandPlayerChest(bones[2],breathing)
       for (let i=0;i<bones.length;i++) target.set(bones[i].elements,16*i)
       return
     }

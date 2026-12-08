@@ -16,6 +16,7 @@ import { activeHeroPacks, availableHeroPacks, findHeroPack, grantHeroPacks, hero
 import { resolveSlotSpin, spinCostCents } from '../src/player/slotMachine.mjs'
 import { drawRoulettePocket, parseRouletteWagers, rouletteColor, rouletteReturn } from '../src/player/roulette.mjs'
 import { drawHero, heroUltimateOf, lilithHero, starterHero, tiers } from '../src/cards/heroes.mjs'
+import { readAppearance, sameAppearance } from '../src/cards/appearance.mjs'
 import {
   allConsumables,
   cardStats,
@@ -1566,7 +1567,8 @@ export function createWorkshopEngine({
           (row.condition.repairingRounds ?? 0) > 0 ||
           (row.condition.spent ?? 0) >= maxUsesForTier(row.hero.tier)) continue
       const view = conditionOf(queued.draft, row.condition, round.catalogRules ?? defaultCatalogRules)
-      slots.push({ ...queued, condition: row.condition, maxHp: view.maximum, startHp: view.hp, startUlt: view.ult })
+      slots.push({ ...queued, draft: { ...queued.draft, appearance: row.draft.appearance }, condition: row.condition,
+        maxHp: view.maximum, startHp: view.hp, startUlt: view.ult })
     }
     const hp = slots.length ? bossHpFor(round.bossId, slots.length, round.bossBalance) : round.bossMaxHp
     return { round: { ...round, slots, bossMaxHp: hp, bossHp: hp }, waitlist: waitlist.slice(index) }
@@ -1899,6 +1901,21 @@ export function createWorkshopEngine({
     }
 
     const key = input?.profile
+
+    if (method === 'PUT' && query.has('appearance')) {
+      if (!isKey(key) || !Object.hasOwn(input, 'appearance') ||
+        (input.appearance !== null && (typeof input.appearance !== 'object' || Array.isArray(input.appearance)))) return { status: 400 }
+      const profile = await getProfile(key)
+      const row = selected(profile)
+      if (!row || (input.hero?.id ?? 'starter') !== row.hero.id || input.generation !== row.condition.generation) return { status: 409 }
+      const appearance = readAppearance(input.appearance)
+      if (sameAppearance(row.draft.appearance, appearance)) return respond(privateData(profile))
+      if (!sameAppearance(row.draft.appearance, input.expectedAppearance)) return { status: 409 }
+
+      const updated = withCard(profile, { ...row.draft, appearance }, row.condition)
+      await storage.setProfile(key, updated)
+      return respond(privateData(updated))
+    }
 
     if (method === 'POST' && query.has('economy')) {
       if (!storage.commitEconomy) return { status: 501 }
@@ -2459,6 +2476,9 @@ export function createWorkshopEngine({
     const row = selected(profile)
     if (!row || (draft.hero?.id ?? 'starter') !== profile.active) return { status: 409 }
     draft = readDraft(input, row.hero)
+    if (method === 'PUT' && input.preserveAppearance === true) {
+      draft = readDraft({ ...draft, appearance: row.draft.appearance }, row.hero)
+    }
     let condition = row.condition
     if ((input.generation ?? 1) !== condition.generation) return { status: 409 }
 

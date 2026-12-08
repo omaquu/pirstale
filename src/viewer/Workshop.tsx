@@ -4,7 +4,7 @@ import { CardRail } from './CardRail'
 import { AccountMenu } from '../player/AccountMenu'
 import { heroPacks } from '../cards/heroPacks.mjs'
 import { heroTraits, starterHero, tiers } from '../cards/heroes.mjs'
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from 'react'
+import { lazy, Suspense, useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from 'react'
 import { assembleCard, elements, type PracticeTable, type RaidRound } from '../cards/card'
 import {
   AUTO_MAX_ROUNDS,
@@ -30,6 +30,8 @@ import {
 import { subscribeTable, useCatalogRevision, workshopFetch } from '../cards/practice'
 import type { CardStatDeltas } from '../cards/face'
 import { AppearanceControls } from './AppearanceControls'
+import { sameAppearance } from '../cards/appearance.mjs'
+import { playerSession } from '../player/account'
 import { HeroCard, MiniHeroCard, type AttachedCardItem } from './HeroCard'
 import { PackOpeningModal, type PackModalData } from './PackOpeningModal'
 import { stockBackground } from '../cards/stock'
@@ -204,6 +206,7 @@ export default function Workshop({ embedded = false, onSave, vaultPacksTarget }:
 } = {}) {
   const catalogRevision = useCatalogRevision()
   const [save, setSave] = useState(loadCollection)
+  const [creator, setCreator] = useState(true)
   const [loadedProfile, setLoadedProfile] = useState<string>()
   const { draft, profile, pendingPack } = save
   const [gearStock, setGearStock] = useState<Record<string, number>>({})
@@ -263,8 +266,11 @@ export default function Workshop({ embedded = false, onSave, vaultPacksTarget }:
   const hero = useRef<HTMLDivElement>(null)
   const timers = useRef(new Set<number>())
   const [condition, setCondition] = useState<typeof freshCondition>()
+  const generation = condition?.generation
+  const appearanceEdit = useRef<{ heroId: string; generation: number } | undefined>(undefined)
   const card = useMemo(() => assembleCard(draft, condition), [draft, condition, catalogRevision])
   const previewDraft = useMemo(() => (hoveredItem ? draftWithItem(draft, hoveredItem) : draft), [draft, hoveredItem])
+  const creatorDraft = useDeferredValue(previewDraft)
   const statDiff = useMemo(() => statDeltas(draft, hoveredItem), [draft, hoveredItem, catalogRevision])
   const cardDeltas = useMemo<CardStatDeltas | undefined>(() => {
     if (!hoveredItem) return undefined
@@ -409,21 +415,25 @@ export default function Workshop({ embedded = false, onSave, vaultPacksTarget }:
 
   useEffect(() => {
     const payload = readDraft(draft)
-    if (!connected || loadedProfile !== profile || !payload || !condition) return
+    if (!connected || loadedProfile !== profile || !payload || generation === undefined) return
     const controller = new AbortController()
     const delay = window.setTimeout(() => {
+      const edit = appearanceEdit.current
+      const saveAppearance = edit?.heroId === (payload.hero?.id ?? 'starter') && edit?.generation === generation
       workshopFetch('', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...payload, profile, generation: condition.generation }),
+        body: JSON.stringify({ ...payload, profile, generation, preserveAppearance: !saveAppearance }),
         signal: controller.signal,
+      }).then(response => {
+        if (response.ok && saveAppearance && appearanceEdit.current === edit) appearanceEdit.current = undefined
       }).catch(() => {})
     }, 140)
     return () => {
       clearTimeout(delay)
       controller.abort()
     }
-  }, [connected, draft, profile, condition, loadedProfile])
+  }, [connected, draft, profile, generation, loadedProfile])
 
   function restoreCondition(next: typeof freshCondition) {
     setCondition(next)
@@ -462,7 +472,11 @@ export default function Workshop({ embedded = false, onSave, vaultPacksTarget }:
       if (state.active !== (current.draft.hero?.id ?? 'starter') || ownCondition.generation !== (current.generation ?? 1)) {
         return { ...current, draft: ownDraft, generation: ownCondition.generation }
       }
-      if (initial && ownDraft.appearance) return { ...current, draft: { ...current.draft, appearance: ownDraft.appearance } }
+      const edit = appearanceEdit.current
+      const pending = edit?.heroId === state.active && edit?.generation === ownCondition.generation
+      if (!pending && (!initial || ownDraft.appearance || playerSession()) && !sameAppearance(ownDraft.appearance, current.draft.appearance)) {
+        return { ...current, draft: { ...current.draft, appearance: ownDraft.appearance } }
+      }
       return current
     })
   }
@@ -953,16 +967,27 @@ export default function Workshop({ embedded = false, onSave, vaultPacksTarget }:
                 </button>
               )}
             </div>
-            <AppearanceControls draft={draft} disabled={busy} onChange={(changes) => setSave(current => ({
-              ...current, draft: { ...current.draft, appearance: { ...current.draft.appearance, ...changes } },
-            }))} />
-            {(!embedded || draft.appearance) && <Suspense fallback={<div className="hero-3d-box loading">3D-hahmoa ladataan…</div>}>
-              <HeroPreview3D
-                draft={previewDraft}
-                label={draft.player || card.name}
-                previewing={hoveredItem && !isEquipped(hoveredItem) ? hoveredItem.label : undefined}
-              />
-            </Suspense>}
+            <section className="avatar-creator" aria-label="Pelaajahahmo">
+              <div role="group" aria-label="Hahmon näkymä" className="avatar-modes">
+                <button className="avatar-creator-button" type="button" aria-pressed={creator} onClick={() => setCreator(true)}>Hahmocreator</button>
+                <button className="avatar-creator-button" type="button" aria-pressed={!creator} onClick={() => setCreator(false)}>Harjoittele</button>
+              </div>
+              <div className={creator ? 'avatar-creator-layout' : undefined}>
+                <Suspense fallback={<div className="hero-3d-box loading" role="status">3D-hahmoa ladataan.</div>}>
+                  <HeroPreview3D key={creator ? 'creator' : 'practice'}
+                    draft={creator ? creatorDraft : previewDraft}
+                    label={draft.player || card.name} creator={creator}
+                    previewing={hoveredItem && !isEquipped(hoveredItem) ? hoveredItem.label : undefined}
+                  />
+                </Suspense>
+                {creator && <AppearanceControls draft={draft} disabled={busy} onChange={(changes) => {
+                  appearanceEdit.current = { heroId: heroInfo.id, generation: generation ?? save.generation ?? 1 }
+                  setSave(current => ({
+                    ...current, draft: { ...current.draft, appearance: { ...current.draft.appearance, ...changes } },
+                  }))
+                }} />}
+              </div>
+            </section>
           </div>}
 
           {!missingHero && <details className="repair-disclosure">

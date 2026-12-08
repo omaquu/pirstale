@@ -2,3 +2,25 @@
 .avatar-editor legend { padding: 0 .35rem; font-weight: 650; }
 .avatar-editor label { display: grid; gap: .25rem; min-width: 0; }
 .avatar-editor select { width: 100%; color: #f4eafc; background: #211b2c; border: 1px solid #766781; border-radius: .35rem; padding: .4rem; }
+.avatar-creator { width: 100%; margin-block: .85rem; border: 1px solid #4d4360; border-radius: .75rem; background: #161220; overflow: hidden; container-type: inline-size; }
+.avatar-modes { display: flex; flex-wrap: wrap; gap: .45rem; padding: .6rem; border-bottom: 1px solid #4d4360; }
+.avatar-creator-button { font: inherit; color: #eae2f5; background: #282133; border: 1px solid #63546f; border-radius: .35rem; padding: .34rem .55rem; cursor: pointer; }
+.avatar-creator-button:hover:not(:disabled), .avatar-creator-button[aria-pressed=true] { border-color: #9eac9d; background: #323c3d; color: #e1fbde; }
+.avatar-creator-button:disabled { opacity: .48; cursor: default; }
+.avatar-creator-layout { display: flex; flex-wrap: wrap; align-items: flex-start; gap: .6rem; padding: .6rem; }
+.avatar-preview { flex: 2 1 16rem; min-width: 0; }
+.avatar-creator-layout .avatar-editor { flex: 1 1 12rem; margin: 0; min-width: 0; }
+.avatar-camera, .avatar-camera > div { display: flex; align-items: center; flex-wrap: wrap; gap: .35rem; }
+.avatar-camera { justify-content: space-between; padding-bottom: .45rem; font-size: .82rem; }
+.avatar-camera label { display: flex; align-items: center; gap: .3rem; }
+.avatar-camera input { width: 5.2rem; }
+.avatar-preview .avatar-turntable { height: clamp(18rem, 53vh, 30rem); margin: 0; touch-action: pan-y; background: radial-gradient(ellipse at 50% 62%, #3b394e, #1a1826 64%); }
+.avatar-shape { grid-column: 1 / -1; display: grid; gap: .55rem; padding-top: .55rem; border-top: 1px solid #4d4360; }
+.avatar-shape .avatar-shape-slider { grid-template-columns: 1fr auto; align-items: center; font-size: .85rem; }
+.avatar-shape-slider output { font-variant-numeric: tabular-nums; color: #d3bfdc; }
+.avatar-shape-slider input { grid-column: 1 / -1; width: 100%; margin: 0; }
+.avatar-camera input, .avatar-shape-slider input { accent-color: #a3d8b8; }
+@container (min-width: 425px) {
+  .avatar-creator-layout { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); }
+  .avatar-creator-layout .avatar-editor { grid-template-columns: minmax(0, 1fr); }
+}

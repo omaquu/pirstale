@@ -1,5 +1,7 @@
 # Pirstaleen bossit ja korttiareenat
 
+Jos sinulla on jo bossimalli ja hyökkäysdemo, aloita [raidibossin toteutusohjeesta](raidbossin-integrointi.md). Se näyttää, miten nykyiset kortit, pelaajahahmot ja taistelun aikajana kytketään malliin.
+
 Katso [Gaussian-raidikartan ohjeesta](gaussian-raidikartan-opas.md), miten rakennat uuden pöytäpohjan, valot, kameran ja 12 pelaajapaikkaa. [Gaussian-kohtauksen resepti](splat-kohtauksen-resepti.md) auttaa mallintamaan pinnat ja pitämään splatit terävinä pelikoossa.
 
 ## Tuo alkuperäinen Gaussian-splat-areena

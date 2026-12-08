@@ -49,6 +49,7 @@ Lataa ZIP laajennuksen versiolle [Twitch Developer Consolessa](https://dev.twitc
 
 | Työ | Mistä aloitat |
 | --- | --- |
+| Valmiin bossin ja hyökkäysten liittäminen peliin | [Raidibossin toteutusohje](docs/raidbossin-integrointi.md) |
 | Bossin malli, liikkeet, hyökkäykset ja osumat | [Bossit ja korttiareenat](docs/areenat-ja-bossit.md) |
 | Uusi raidiareena, 12 korttipaikkaa, valot ja kamera | [Gaussian-raidikartan rakentaminen](docs/gaussian-raidikartan-opas.md) |
 | Gaussian-splat-pinnat, geometria ja pikselöinti | [Gaussian-kohtauksen resepti](docs/splat-kohtauksen-resepti.md) |

@@ -10,6 +10,7 @@ This document provides complete context, architecture, rules, and build/test com
 |---|---|
 | Local setup, production publishing and OBS | [OHJE.md](OHJE.md) |
 | HP705 deployment, SQLite, service credentials and Twitch/Kick login | [Server guide](docs/pirstale-palvelin.md) |
+| Bring an existing boss into the game, connect its attacks and place player cards and characters | [Raid boss integration guide](docs/raidbossin-integrointi.md) |
 | Boss model, attacks, hit timing, shadows and chest | [Boss and arena guide](docs/areenat-ja-bossit.md) |
 | Raid arena, floor and props, 12 seat anchors, lights and camera | [Gaussian raid map guide](docs/gaussian-raidikartan-opas.md) |
 | Gaussian modelling and scene review | [Scene recipe](docs/splat-kohtauksen-resepti.md) and [agent workflow](.agents/skills/pirstale-splat-scenes/SKILL.md) |

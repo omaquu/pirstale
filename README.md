@@ -1,8 +1,8 @@
 # Pirstale (E-Girl Card Raid)
 
-Pirstale on Three.js-korttipeli ja OBS-raidipöytä enintään 12 pelaajalle. Julkaistussa bossikierrossa ovat Iki-Turso ja Kalma. Minotauruksella on oma koepöytä.
+Pirstale on Three.js-korttipeli ja OBS-raidipöytä enintään 12 pelaajalle. Julkaistussa bossikierrossa ovat Iki-Turso ja Varjolukki. Kalma ja Minotaurus ovat kokeiltavissa esikatseluissaan.
 
-[Peli- ja designwiki](docs/game-wiki/README.md) · [Kaksintaistelut ja tuloslistat](docs/game-wiki/kaksintaistelu.md) · [Kehittäjän ohjeet](AGENTS.md)
+[Käyttö- ja julkaisuohje](OHJE.md) · [Bossit ja areenat](docs/areenat-ja-bossit.md) · [Peli- ja designwiki](docs/game-wiki/README.md) · [Kaksintaistelut ja tuloslistat](docs/game-wiki/kaksintaistelu.md) · [Kehittäjän ohjeet](AGENTS.md)
 
 ## Käynnistä ja yhdistä OBS:ään
 
@@ -53,4 +53,4 @@ Kehitysesikatselu aukeaa osoitteessa [127.0.0.1:5173](http://127.0.0.1:5173). `n
 | `public/cards/nyx/` | Varusteiden ja hahmon kuvakerrokset sekä keräilykorttien kuvat |
 | `docs/combat-effects.md` | Patchin pikseliefektit ja käyttökohteet |
 
-Harjoituspöytä näyttää yhden kortin kerrallaan. Autonomiset kierrokset, monen katsojan korttiviuhka ja Twitch-tunnistus kuuluvat seuraaviin vaiheisiin.
+Julkaistu peli käyttää HP705:n Node-API:a ja SQLite-tietokantaa. Katso julkaisu, OBS ja Twitch/Kick-kirjautuminen [käyttöohjeesta](OHJE.md).

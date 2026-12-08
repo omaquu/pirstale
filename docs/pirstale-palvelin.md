@@ -1,12 +1,12 @@
 # Pirstalen palvelin ja kirjautuminen
 
-GitHub Pages julkaisee [pelaajasivun](https://omaquu.github.io/pirstale/play/) ja [OBS-overlayn](https://omaquu.github.io/pirstale/overlay/). Pelin selainliikenne kulkee [Pirstalen API-osoitteeseen](https://pirstale-api.omaquu.com/api/workshop/table?snapshot=1). Cloudflare Tunnel välittää pelin kaksi API-reittiä HP705:n konttiin. SQLite ja hallintayhteydet ovat kontin sisällä.
+GitHub Pages julkaisee [pelaajasivun](https://omaquu.github.io/pirstale/play/) ja [OBS-overlayn](https://omaquu.github.io/pirstale/overlay/). Pelin selainliikenne kulkee [Pirstalen API-osoitteeseen](https://pirstale-api.omaquu.com/api/workshop/table?snapshot=1). HP705:n kontti ajaa peli-API:a ja yhteistä SQLite-tietokantaa. Cloudflare Worker ja D1 kuuluivat aiempaan taustatoteutukseen. Alla kuvatussa HTTPS-kokoonpanossa Cloudflare Tunnel välittää API-pyynnöt konttiin. SQLite ja hallintayhteydet ovat kontin sisällä.
 
 | Kohde | Nykyinen asetus |
 | --- | --- |
 | Palvelin | HP705, Proxmox-kontti `pirstale` |
 | Pelipalvelu | `pirstale-hosted.service`, käyttäjä `pirstale-api`, Node 24 |
-| Tunnelipalvelu | `pirstale-tunnel.service`, tunnelin nimi `pirstale-hp705` |
+| HTTPS-välitys | `pirstale-tunnel.service`, tunnelin nimi `pirstale-hp705` |
 | API kontin sisällä | `http://127.0.0.1:8788` |
 | Käynnistystiedosto | `/opt/pirstale-hosted/server/hosted-api.mjs` |
 | Käytössä oleva SQLite | `/var/lib/pirstale-hosted/preview.sqlite` |
@@ -31,7 +31,7 @@ curl -fsS -o /dev/null -w 'HTTPS API HTTP %{http_code}\n' \
 journalctl -u pirstale-hosted -u pirstale-tunnel -n 40 --no-pager
 ```
 
-GitHubin Pages-julkaisu rakentaa selaimen tiedostot. Taustakoodin päivityksessä vie testatun commitin `server`, `worker`, `src` ja muut sen tarvitsemat runtime-tiedostot yhtenä versiona kontin `/opt/pirstale-hosted`-hakemistoon. Säilytä sovellustiedostot `root`-omistuksessa ja anna palvelutunnukselle lukuoikeus. Pidä `/var/lib/pirstale-hosted` ja `/etc/pirstale` erillään koodipaketista. Käynnistä `pirstale-hosted` uudelleen ja aja yllä olevat tarkistukset. Aja ennen julkaisua `npm run build:worker` ja `node --test server/*.test.mjs`.
+GitHubin Pages-julkaisu rakentaa selaimen tiedostot. Taustakoodin päivityksessä vie testatun commitin `server`, `worker`, `src` ja muut sen tarvitsemat runtime-tiedostot yhtenä versiona kontin `/opt/pirstale-hosted`-hakemistoon. Säilytä sovellustiedostot `root`-omistuksessa ja anna palvelutunnukselle lukuoikeus. Pidä `/var/lib/pirstale-hosted` ja `/etc/pirstale` erillään koodipaketista. Käynnistä `pirstale-hosted` uudelleen ja aja yllä olevat tarkistukset. Aja ennen julkaisua yhteisen API-koodin tyyppitarkistus `npm run build:worker` ja palvelintestit `node --test server/*.test.mjs`.
 
 SQLite-skeemaa muutettaessa testaa migraatio erillisellä kopiolla ja ota SQLite-varmuuskopio. `scripts/create-hosted-database.mjs` luo uuden tiedoston ja tarkistaa tuonnin eheyden. Käytä sitä uuteen tietokantaan tai testituontiin. Säilytä tuotantotallennukset ja tunnisteet palvelimella.
 

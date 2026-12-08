@@ -1,5 +1,7 @@
 # Pirstaleen bossit ja korttiareenat
 
+Katso [Gaussian-raidikartan ohjeesta](gaussian-raidikartan-opas.md), miten rakennat uuden pöytäpohjan, valot, kameran ja 12 pelaajapaikkaa. [Gaussian-kohtauksen resepti](splat-kohtauksen-resepti.md) auttaa mallintamaan pinnat ja pitämään splatit terävinä pelikoossa.
+
 ## Tuo alkuperäinen Gaussian-splat-areena
 
 1. Avaa bossin hyväksytty HTML-esikatselu ja etsi sen käyttämä mallidata tai proseduraalinen generaattori. Tuo koko näkymä peliin. Kalman maasto, hautakivet ja kasvillisuus kuuluvat samaan kokonaisuuteen kuin Kalma. Iki-Turson kokonaisuuteen kuuluvat meri, kivet, roiskeet, majakka, veden heijastukset sekä kuolema- ja aarrekohdat.
@@ -32,7 +34,7 @@ Testaa dev-paneelin automaattinen, pyöreäksi pakotettu ja neliöksi pakotettu 
 
 ## Tarkista ennen yhdistämistä
 
-Avaa `/overlay/?preview=1` ja vaihda areenaa **Testipöydässä**. Iki-Turson suora osoite on `/overlay/?preview=1&boss=iki-turso` ja Kalman `/overlay/?preview=1&boss=kalma`. Testaa edestä ja molemmilta sivuilta. Iki-Tursolla aja myös 12 pelaajan testiraidi. Testiraidi käyttää samaa taistelumoottoria selaimen muistissa.
+Avaa `/overlay/?preview=1` ja vaihda areenaa **Testipöydässä**. Avaa suoraan [Iki-Turso](https://omaquu.github.io/pirstale/overlay/?preview=1&boss=iki-turso), [Varjolukki](https://omaquu.github.io/pirstale/overlay/?preview=1&boss=spider) tai [Kalman testipöytä](https://omaquu.github.io/pirstale/overlay/?preview=1&boss=kalma). Uuden bossin julkaistua kiertoa ohjaa [`officialRaidBosses`](../src/cards/raidBosses.mjs). Lisää bossi kiertoon vasta hyväksytyn esikatselun jälkeen. Testaa edestä ja molemmilta sivuilta. Iki-Tursolla aja myös 12 pelaajan testiraidi. Testiraidi käyttää samaa taistelumoottoria selaimen muistissa.
 
 Katso, että efektin lähtökohta pysyy animoidussa nivelessä, osumateksti syntyy vasta kontaktissa, varjoverkko seuraa liikettä ja arkku pysyy bossin poissa ollessa. Esittele jokainen uusi efekti omalla painikkeellaan tekijän tarkastettavaksi. Kytke hyväksytty efekti livehyökkäykseen vasta, kun myös kohdistus ja ajoitus on tarkistettu.
 

@@ -1,103 +1,57 @@
-# Pirstale Card Raid — Julkaisu- ja Twitch Extension -ohje
+# Pirstalen käyttö- ja julkaisuohje
 
-Tämä ohje kertoo vaihe vaiheelta, miten julkaiset **Cloudflare Worker** -taustapalvelimen (tietokanta + taistelumoottori), **Twitch Extension** -laajennuksen sekä **OBS 3D-overlayn**.
+Pelaajasivu, korttipaja ja OBS-overlay julkaistaan GitHub Pagesissa. Peli-API ja yhteinen SQLite-tietokanta toimivat HP705:n Proxmox-kontissa `pirstale`. GitHubin `PIRSTALE_HOSTED_API_BASE` osoittaa osoitteeseen `https://pirstale-api.omaquu.com`.
 
----
+## Pelaa ja testaa
 
-## 1. Projektikansio
+| Näkymä | Osoite |
+| --- | --- |
+| Pelaajasivu | [Pirstale](https://omaquu.github.io/pirstale/play/) |
+| Pelin wiki | [Peliwiki](https://omaquu.github.io/pirstale/play/#wiki) |
+| Korttipaja | [Korttipaja](https://omaquu.github.io/pirstale/korttipaja/) |
+| OBS | [Läpinäkyvä raidipöytä](https://omaquu.github.io/pirstale/overlay/?obs=1) |
+| Raidipöydän testit | [Testipöytä ja Dev-paneeli](https://omaquu.github.io/pirstale/overlay/?preview=1) |
+| Raidien ylläpito | [Admin](https://omaquu.github.io/pirstale/admin/) |
 
-Aja kaikki PowerShell-komennot tässä kansiossa:
+Lisää OBS:ään selainlähde, käytä taulukon OBS-osoitetta ja aseta poiminta-alueeksi 1920 × 1080 tai oman lähetyksesi koko. Testipöydässä voit tarkistaa areenat, kameran ja efektit ennen julkaisua.
+
+## Paikallinen kehitys
+
+Aja komennot repon juuressa. HP705 käyttää Node 24:ää, joten käytä samaa versiota palvelinmuutosten testaamiseen.
 
 ```powershell
-cd "C:\Users\kuron\Documents\Codex\2026-12-02\new-chat\e-girl-card-raid"
+npm ci
+npm run dev
 ```
 
----
+Avaa [paikallinen testipöytä](http://127.0.0.1:5173/overlay/?preview=1). Vite käynnistää paikallisen työpajapalvelimen. Paikallinen testaus käyttää omaa pelitilaansa.
 
-## 2. Julkaise Cloudflare Worker (tietokanta + API)
+## Julkaisu ja kirjautuminen
 
-Tietokanta toimii Cloudflaren **Durable Object** -tallennuksena — **pelaajien tiedot tai salaisuudet eivät tallennu koskaan GitHubiin**.
+1. **Selain.** `main`-haaran muutokset käynnistävät [Pages-julkaisun](.github/workflows/pages.yml). Tarkista Actionsin tulos. Selain tarvitsee julkaisussa `PIRSTALE_HOSTED_API_BASE`-asetuksen, jotta pelaajat käyttävät yhteistä peliä.
+2. **Peli-API ja pelisäännöt.** Aja `npm run build:worker` ja `node --test server/*.test.mjs`, vie testattu versio HP705:n konttiin ja tarkista palvelu sekä SQLite [palvelinohjeen](docs/pirstale-palvelin.md#tarkistus-ja-p%C3%A4ivitys) mukaan. `build:worker` tarkistaa yhteisen TypeScript-API:n. Cloudflare Worker ja D1 kuuluvat aiempaan taustatoteutukseen.
+3. **Twitch ja Kick.** Määritä OAuth-tunnukset kontin `/etc/pirstale/hosted-api.env`-tiedostossa. Rekisteröity paluuosoite on `https://omaquu.github.io/pirstale/play/`. Tarkista asetukset ja kirjautuminen [palvelinohjeesta](docs/pirstale-palvelin.md#twitch--ja-kick-kirjautuminen).
 
-1. Kirjaudu Cloudflare-tilillesi (kerran):
-   ```powershell
-   npx wrangler login
-   ```
-2. Julkaise Worker:
-   ```powershell
-   npx wrangler deploy
-   ```
-3. Ota talteen tulostunut Worker-osoite, esim.:
-   `https://pirstale-raid.<oma-tunnus>.workers.dev`
+### Twitch Extension
 
----
-
-## 3. Luo Twitch Extension Twitch Developer Consolessa
-
-1. Mene osoitteeseen [https://dev.twitch.tv/console/extensions](https://dev.twitch.tv/console/extensions) ja kirjaudu sisään.
-2. Klikkaa **Create Extension**:
-   - **Name:** `Pirstale Card Raid`
-   - **Extension Types:** valitse **Panel** (halutessasi myös **Mobile** ja **Video - Fullscreen Overlay**).
-3. **Privacy Policy URL** (pakollinen julkaisuun):
-   ```
-   https://omaquu.github.io/pirstale/privacy.html
-   ```
-4. **Asset Hosting → Extension Files:**
-   - **Panel Viewer Path:** `panel.html`
-   - **Mobile Viewer Path:** `mobile.html`
-   - **Config Path:** `config.html`
-   - *(Jos video overlay päällä)* **Video Overlay Path:** `video_overlay.html`
-5. **Extension Capabilities → Allowlist for URL Fetching Domains:**
-   - Lisää oma Cloudflare Worker -osoitteesi (ilman polkua), esim.:
-     - `https://pirstale-raid.<oma-tunnus>.workers.dev`
-     - `wss://pirstale-raid.<oma-tunnus>.workers.dev`
-
----
-
-## 4. Aseta Twitch Extension Secret Cloudflareen (älä laita GitHubiin!)
-
-1. Kopioi Twitch Developer Consolesta:
-   **Settings → Extension Client Configuration → Shared Secret** (Base64-avain).
-2. Aja projektikansiossa:
-   ```powershell
-   npx wrangler secret put TWITCH_EXT_SECRET
-   ```
-3. Liitä avain pyydettäessä ja paina Enter.
-   - Tämän jälkeen Cloudflare Worker varmistaa automaattisesti jokaisen katsojan Twitch JWT -tokenin.
-
----
-
-## 5. Rakenna ja pakkaa Twitch Extension -zip
-
-Aja projektikansiossa (korvaa oma Worker-URL):
+Twitchin upotetussa paneelissa on oma `TWITCH_EXT_SECRET`-asetus HP705:n ympäristötiedostossa. Rakenna paneeli silloin, kun haluat julkaista uuden laajennusversion.
 
 ```powershell
-$env:VITE_API_BASE = "https://pirstale-raid.<oma-tunnus>.workers.dev"
+$env:VITE_API_BASE = "https://pirstale-api.omaquu.com"
 npm run build:twitch
-Compress-Archive -Path "dist-twitch\*" -DestinationPath "pirstale-twitch-ext.zip" -Force
+Compress-Archive -Path 'dist-twitch/*' -DestinationPath 'pirstale-twitch-ext.zip' -Force
+Remove-Item Env:VITE_API_BASE
 ```
 
-1. Mene Twitch Developer Consolessa **Files** → **Upload** → lataa `pirstale-twitch-ext.zip`.
-2. Klikkaa **Status → Move to Hosted Test**.
-3. Klikkaa **View on Twitch and Install** → aktivoi omalle kanavallesi **Panel**-paikkaan ja testaa kanavallasi!
-4. Kun kaikki toimii, klikkaa **Submit for Review** virallista julkaisua varten.
+Lataa ZIP laajennuksen versiolle [Twitch Developer Consolessa](https://dev.twitch.tv/console/extensions). Koonti sisältää `panel.html`, `mobile.html`, `config.html` ja `video_overlay.html`. Tarkista esikatselussa, että laajennus lataa pelitiedot HP705:n API:sta.
 
----
+## Bossit ja peliareenat
 
-## 6. OBS Studio — 3D-Pelipöytä (Browser Source)
+| Työ | Mistä aloitat |
+| --- | --- |
+| Bossin malli, liikkeet, hyökkäykset ja osumat | [Bossit ja korttiareenat](docs/areenat-ja-bossit.md) |
+| Uusi raidiareena, 12 korttipaikkaa, valot ja kamera | [Gaussian-raidikartan rakentaminen](docs/gaussian-raidikartan-opas.md) |
+| Gaussian-splat-pinnat, geometria ja pikselöinti | [Gaussian-kohtauksen resepti](docs/splat-kohtauksen-resepti.md) |
+| Agentin työjärjestys, lähdekoodin polut ja julkaisutarkistukset | [AGENTS.md](AGENTS.md) |
 
-Lisää OBS:ään **Browser Source**:
-- **URL:**
-  `https://omaquu.github.io/pirstale/overlay?api=https://pirstale-raid.<oma-tunnus>.workers.dev`
-- **Width / Height:** `1920 × 1080`
-- **Custom CSS:** jätä tyhjäksi (tausta on valmiiksi läpinäkyvä).
-- **Admin- ja asetuspaneeli:** `https://omaquu.github.io/pirstale/admin?api=https://pirstale-raid.<oma-tunnus>.workers.dev`
-
----
-
-## 7. Miten päivitykset päivittyvät GitHub-pushin jälkeen?
-
-| Kohde | Päivittyykö automaattisesti? | Mitä tehdään? |
-|---|---|---|
-| **GitHub Pages** (OBS-overlay, web-korttipaja, `privacy.html`) | **Kyllä (automaattisesti ~1 min)** | Ei vaadi toimenpiteitä `git push`:n jälkeen. |
-| **Cloudflare Worker** (bossit, dropit, kestävyys, taistelulogiikka) | Manuaalisesti (`npx wrangler deploy`) tai Cloudflare Git-integraatiolla | Aja `npx wrangler deploy` projektikansiossa. |
-| **Twitch Extension -paneeli** (`panel.html`) | Manuaalisesti (Twitchin sääntö: koodi hostataan Twitchin CDN:ssä) | Aja vaiheen 5 `npm run build:twitch` + zip ja lataa uutena versiona Twitch Consoleen vain silloin, kun **paneelin käyttöliittymä** muuttuu. Pelkät taustapalvelimen muutokset toimivat heti ilman Twitch-päivitystä. |
+Suorat esikatselut löytyvät [Iki-Turson meripöydälle](https://omaquu.github.io/pirstale/overlay/?preview=1&boss=iki-turso), [Varjolukin luolaan](https://omaquu.github.io/pirstale/overlay/?preview=1&boss=spider) ja [Kalman testipöydälle](https://omaquu.github.io/pirstale/overlay/?preview=1&boss=kalma). Uusi bossi tarkistetaan esikatselussa ennen kuin se lisätään viralliseen kiertoon.

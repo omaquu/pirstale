@@ -4,13 +4,26 @@ This document provides complete context, architecture, rules, and build/test com
 
 ---
 
+## Start here
+
+| Task | Instructions |
+|---|---|
+| Local setup, production publishing and OBS | [OHJE.md](OHJE.md) |
+| HP705 deployment, SQLite, service credentials and Twitch/Kick login | [Server guide](docs/pirstale-palvelin.md) |
+| Boss model, attacks, hit timing, shadows and chest | [Boss and arena guide](docs/areenat-ja-bossit.md) |
+| Raid arena, floor and props, 12 seat anchors, lights and camera | [Gaussian raid map guide](docs/gaussian-raidikartan-opas.md) |
+| Gaussian modelling and scene review | [Scene recipe](docs/splat-kohtauksen-resepti.md) and [agent workflow](.agents/skills/pirstale-splat-scenes/SKILL.md) |
+| Raid rules, cards and loot | [Game and design wiki](docs/game-wiki/README.md) |
+
+Use [the seat formation](src/overlay/formation.ts) for gameplay positions. Use the [Iki-Turso sea arena](src/overlay/MyrskymeriArena.tsx) or [Varjolukki cavern](src/overlay/scenes/SpiderCavern.tsx) for implementation references. Review changes in the [test overlay](https://omaquu.github.io/pirstale/overlay/?preview=1) or its local equivalent.
+
 ## Feature ownership and verification
 
 Before building or revising any Gaussian scene, arena or boss, read the [sharp Gaussian scene recipe](docs/splat-kohtauksen-resepti.md) and the [scene-building workflow](.agents/skills/pirstale-splat-scenes/SKILL.md). Establish the approved visual reference, floor footprint, camera scale and the expected surface coverage in the recipe before drawing. Add user-approved techniques and the preview used for approval to the recipe after the work.
 
 Start with the [game and design wiki](docs/game-wiki/README.md). Check the relevant source and the actual scene before changing a shared file.
 
-For deployment, server access, SQLite and player login, use the [Pirstale server guide](docs/pirstale-palvelin.md). The live API runs on the HP705 in the `pirstale` container. GitHub Pages builds the public frontend using the original repository's `PIRSTALE_HOSTED_API_BASE` variable.
+The live API and SQLite database run on the HP705 in the `pirstale` container. GitHub Pages builds the public frontend and reads the API URL from `PIRSTALE_HOSTED_API_BASE` in `omaquu/pirstale`. Publish API and database changes through the HP705 service documented in the server guide. Cloudflare Worker and D1 are legacy deployment paths. The server guide records the HTTPS ingress separately.
 
 The in-game **Peliwiki** is written for players. Derive pack contents, odds and card sources from the same released catalog used by the game. Keep developer notes in the repository. When changing a pack, verify that a player can search for one of its cards, find the pack and follow the link back to its contents.
 
@@ -20,20 +33,20 @@ The in-game **Peliwiki** is written for players. Derive pack contents, odds and 
 - **Faces and equipment.** Fit to the selected base in its local rest coordinates. Check forehead hair and skin separately. Rotate the model while attacking in both the workshop and the raid.
 - **Raid rules.** Resolve randomness and rewards on the server. Persist weather, queue order and outcomes. Exercise reconnection, old saves, simultaneous joins and retries with the same profile.
 - **Cards and results.** Use the existing inventory card renderer and the settled combat report. Check zero damage, ties, fewer than three participants and a full 12-player table.
-- **Duels.** Snapshot the server-owned legal lineup and persist the resolved timeline once. Test a retry, an absent challenger, rank ties and both viewers using the same immutable match. Document schema migrations for the hosted SQLite API and preserve the legacy Worker adapter's compatibility.
-- **Performance and release.** Lazy-load test arenas. Measure frame times and keep the OBS board visible. Ask a second reviewer to test the integrated path. Build for Pages, run Worker typechecking, run the engine tests and confirm the deployment result. Deploy frontend changes through Pages and live API changes through the HP705 service.
+- **Duels.** Snapshot the server-owned legal lineup and persist the resolved timeline once. Test a retry, an absent challenger, rank ties and both viewers using the same immutable match. Document schema migrations and test them on a copy of the hosted SQLite database.
+- **Performance and release.** Lazy-load test arenas. Measure frame times and keep the OBS board visible. Ask a second reviewer to test the integrated path. Build for Pages, type-check the shared API, run the engine tests and confirm the deployment result. Deploy frontend changes through Pages and live API changes through the HP705 service.
 - **Design changes.** Mark proposals clearly in the wiki. Store balance choices alongside their formula and acceptance test. Ask the owner to approve new visual effects after showing the preview.
 
 ## 1. Project Overview
 - **Repo:** `https://github.com/omaquu/pirstale.git` (branch `main`)
 - **Live GitHub Pages:** `https://omaquu.github.io/pirstale/`
-  - `/` or `/viewer` — **Korttipaja** (card workshop, booster pack opener, 3D hero + practice dummy preview)
-  - `/overlay` — **3D OBS Tabletop Raid Overlay** (transparent WebGL2 scene, add `?preview=1` for test controls & Dev panel)
-  - /play — **Player hub** (watch the raid, send your card, see its battle log, shop, trade packs, play slots)
-  - `/admin` — **Broadcaster Admin Panel** (boss selection, raid triggers, live Dev graphics/text settings)
+  - `/play/` — **Player hub** (raid, inventory, shop, trading and casino). `/play/#wiki` opens the player-facing Peliwiki.
+  - `/korttipaja/` or `/viewer/` — **Korttipaja** (card workshop, pack opener and 3D hero preview)
+  - `/overlay/` — **3D OBS Raid Overlay** (use `?obs=1` in OBS and `?preview=1` for the test controls and Dev panel)
+  - `/admin/` — **Broadcaster Admin Panel** (boss rotation, raid controls and Dev graphics settings)
   - `/privacy.html` — **Privacy Policy** (for Twitch Extension Console)
 - **Language:** UI copy & user-facing strings are in **Finnish**. Keep code comments/identifiers clean English.
-- **Tech Stack:** React 19 + TypeScript + Vite 7 + Three.js / `@react-three/fiber` + `@react-three/drei` + `@react-three/postprocessing` + custom GLSL splat/card/table shaders + hosted Node 24 API and SQLite (`server/hosted-api.mjs`) + Node local dev server (`server/workshop.mjs`). The Cloudflare Worker and D1 remain available as legacy code.
+- **Tech Stack:** React 19 + TypeScript + Vite 7 + Three.js / `@react-three/fiber` + `@react-three/drei` + `@react-three/postprocessing` + custom GLSL splat/card/table shaders + hosted Node 24 API and SQLite (`server/hosted-api.mjs`) + Node local dev server (`server/workshop.mjs`).
 
 ---
 
@@ -41,7 +54,7 @@ The in-game **Peliwiki** is written for players. Derive pack contents, odds and 
 
 | Path | Purpose |
 |---|---|
-| `src/main.tsx` | Router (`overlay`, `viewer`, `admin`), battle timeline playback, Dev trial panel, local preview state |
+| `src/main.tsx` | App routing (`play`, `korttipaja`, `viewer`, `overlay`, `admin`), battle timeline playback, Dev trial panel, local preview state |
 | `src/cards/heroes.mjs` | Hero roster (`Nyx`, `Lilith`, `Kira`, `Lyra`, `Vesper`, `Selene`, `Iris`, `Astra`, `Mira`), rarity tiers (`0..5`), traits, lore, hero Ultimates |
 | `src/cards/equipment.mjs` | Weapons & equipment definitions, `readDraft`, `enforceDraftLimits`, `cardStats` (including `dodge`, `doubleAttack`, `lootLuck`, `rarityFind`), `maxGearSlotsForTier`, `maxUsesForTier`, `hasUltimateForTier` |
 | `src/cards/card.ts` | `assembleCard()`, `Card`, `RaidRound`, `BattleEvent`, `ChestDrop`, `CombatReportEntry` types |
@@ -51,6 +64,7 @@ The in-game **Peliwiki** is written for players. Derive pack contents, odds and 
 | `src/overlay/RaidScene.tsx` | R3F `<Canvas shadows="soft">`, reactive `StageCamera`, boss floor gauge, tabletop cards, popups, loot packs, postprocessing bloom |
 | `src/overlay/InkActors.tsx` | Offscreen FBO pixel-art splat renderer (`raid.splatbin`), articulated 3D heroes (arms with hands & 4 fingers, attack/block/dodge/dance animations), 5 bosses, Treasure Chest, `PracticeDummyActor`, `LootLightShow`, `CastShadowBlob` |
 | `src/overlay/HologramCard.tsx` | 3D tabletop card mesh with vertex corner curl (`wearFrontVertex`), opaque portrait backing, foil shimmer, grayscale broken state, flush tabletop debuff/HP/buff HUD |
+| `src/overlay/formation.ts` | Shared positions for the 12 raid seats and related actor and effect anchors |
 | `src/overlay/RitualTable.tsx` | Round ritual tabletop with matte woven billiard baize cloth shader, pixelation/dither shader, 12 curved card slots, 2 flanking dynamic lamps |
 | `src/overlay/SplatFx.tsx` | 3D volumetric Gaussian/pixel splat combat FX (`projectile`, `beam`, `slash`, `ring`, `pillar`, `rain`, `shield`, `burst`, `arrow`, `punch` black ink lines) |
 | `src/overlay/DevRenderPanel.tsx` & `devRenderSettings.ts` | Persisted graphics, camera, tabletop pixel/dither, popup size/fade sliders & live preview widget |
@@ -60,10 +74,10 @@ The in-game **Peliwiki** is written for players. Derive pack contents, odds and 
 | `server/workshop-core.mjs` | Runtime-agnostic game engine: `resolveBattle`, released boss roster from `src/cards/raidBosses.mjs`, chest loot drops, combat report, profile & round state machine |
 | `server/hosted-api.mjs` and `server/sqlite-d1.mjs` | Live HTTP API, raid scheduling and transactional SQLite storage on the HP705 |
 | `worker/workshop-api.ts` and `worker/player-auth.ts` | Shared API, player OAuth, session signing and Twitch Extension JWT verification |
-| `worker/index.ts` | Legacy Cloudflare Worker adapter, D1 and Durable Object coordination |
+| `worker/index.ts` | Legacy Cloudflare adapter kept in source. The live HP705 entry point is `server/hosted-api.mjs`. |
 | `scripts/bake-actors.cjs` | Procedural SDF baker producing `public/cards/actors/raid.splatbin`, `parts.json`, and `poses.json` |
 | `scripts/build-twitch.mjs` | Builds CSP-clean Twitch Extension bundle into `dist-twitch/` (`panel.html`, `mobile.html`, `config.html`, `video_overlay.html`) |
-| `scripts/prepare-pages.mjs` | Copies SPA route stubs for GitHub Pages (`404.html`, `viewer/`, `overlay/`, `admin/`, `.nojekyll`) |
+| `scripts/prepare-pages.mjs` | Copies SPA route stubs for GitHub Pages (`404.html`, `play/`, `korttipaja/`, `viewer/`, `overlay/`, `admin/`, `.nojekyll`) |
 | `public/privacy.html` | Public Privacy Policy page served at `/privacy.html` |
 
 ---
@@ -88,7 +102,7 @@ The in-game **Peliwiki** is written for players. Derive pack contents, odds and 
    - **Healer (`relic` / Aamunkajo)**: casts **✨ VALONSÄDE** as a golden-white light beam (`beam: true`), never a fireball.
    - **Archer (`bow`)**: shoots 3D energy arrows (`mode 8`).
    - **Dodge / Evade**: `cardStats.dodge` % chance to avoid boss damage & debuffs completely (`💨 VÄISTI!` + sidestep animation).
-   - **Released bosses**: Iki-Turso (water/ice resistance, lightning weakness) and Kalma (shadow resistance, gold/fire weakness). Keep the Minotaur in its review scene until approved.
+   - **Released bosses**: Iki-Turso and Varjolukki are in `officialRaidBosses`. Kalma and the Minotaur are available for preview. Keep additions in preview until the owner approves them.
    - **Initiative**: One d6 roll starts each battle. Rolls 1–3 favor the boss, 4–6 favor the party. Player turns follow the tabletop from left to right.
    - **Tabletop Nameplates**: Always display player's Twitch/Kick username (`card.player || 'Katsoja'`).
 
@@ -99,16 +113,19 @@ Run from the Pirstale repository root.
 
 ```powershell
 # Local dev (Vite + Node workshop server)
+npm ci
 npm run dev
 
 # Typecheck + production build
 npm run build
 
-# Worker TypeScript check
+# Shared TypeScript API check (no deployment)
 npm run build:worker
 
 # GitHub Pages SPA build
+$env:VITE_BASE = "/pirstale/"
 npm run build:pages
+Remove-Item Env:VITE_BASE
 
 # Twitch Extension CSP-clean bundle (outputs dist-twitch/)
 $env:VITE_API_BASE = "https://pirstale-api.omaquu.com"

@@ -1,4 +1,4 @@
-import { catalogPackWeight, cardAllowed, heroCatalogId, packAllowed, weightedIndex } from './catalogRules.mjs'
+import { catalogPackWeight, cardAllowed, forPack, heroCatalogId, packAllowed, weightedIndex } from './catalogRules.mjs'
 import { tiers } from './heroes.mjs'
 
 export const heroPacks = [
@@ -13,7 +13,8 @@ export const activeHeroPacks = heroPacks.filter((pack) => pack.active)
 export const findHeroPack = (id) => heroPacks.find((pack) => pack.id === id)
 
 export function heroPackHasCards(pack, rules) {
-  return pack.heroes.some(name => tiers.some(tier => cardAllowed(heroCatalogId(name, tier.id), rules)))
+  const drawRules = forPack(rules, rules?.drawPackId ?? pack.id)
+  return pack.heroes.some(name => tiers.some(tier => cardAllowed(heroCatalogId(name, tier.id), drawRules)))
 }
 
 export function availableHeroPacks(rules) {

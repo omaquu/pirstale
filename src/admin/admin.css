@@ -513,7 +513,7 @@
 .admin-printed-card .item-art { flex: 1 1 0; min-height: 0; }
 .admin-printed-card .mini-hero-active-pill { display: none; }
 .admin-printed-card .item-card[aria-pressed="true"],
-.admin-pack-card[aria-pressed="true"] { outline: 2px solid #e8be6c; }
+.admin-pack-card[aria-expanded="true"] { outline: 2px solid #e8be6c; }
 
 .admin-pack-card {
   width: min(100%, 10rem);
@@ -522,8 +522,23 @@
   border-radius: 10px;
   background: #160f1f;
   cursor: pointer;
+  overflow: hidden;
+  transform: perspective(580px) rotateX(var(--card-tilt-x, 0deg)) rotateY(var(--card-tilt-y, 0deg));
+  transition: transform 240ms ease-out;
 }
-.admin-pack-card img { display: block; width: 100%; aspect-ratio: 3 / 4; object-fit: contain; }
+.admin-pack-card img { display: block; width: 100%; aspect-ratio: 3 / 4; object-fit: contain;
+  transform: translate(var(--card-pan-x, 0px), var(--card-pan-y, 0px)) scale(1.06); transition: transform 240ms ease-out; }
+.admin-inline-pack { grid-column: 1 / -1; min-width: 0; padding: 14px; border: 1px solid #604576; border-radius: 12px; }
+.admin-pack-card-list { padding: 0; margin: 10px 0 0; list-style: none; max-height: 32rem; overflow: auto; }
+.admin-pack-card-row { display: grid; grid-template-columns: minmax(7rem, 1fr) minmax(4rem, auto) minmax(0, 2fr);
+  align-items: center; gap: 8px; border-top: 1px solid #533f64; padding: 8px 2px; }
+.admin-pack-card-row small { display: block; }
+.admin-pack-card-row form { display: flex; flex-wrap: wrap; align-items: end; gap: 6px; }
+.admin-pack-card-row input { width: 5.5rem; }
+@media (max-width: 660px) {
+  .admin-pack-card-row { grid-template-columns: 1fr auto; }
+  .admin-pack-card-row form { grid-column: 1 / -1; }
+}
 
 .admin-catalog-details {
   position: sticky;

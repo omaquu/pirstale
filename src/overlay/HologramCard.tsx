@@ -143,19 +143,21 @@ void main() {
   if (edge < notch) discard;
 
   // Real-time GPU foil shimmer (0 CPU cost -> eliminates 5-card/10-card raid lag!):
-  // uFoilMode: 1 = Epic amethyst lustre, 2 = Legendary 24k golden sheen ("kultainen kiilto"), 3 = Unique prismatic rainbow holo
+  // uFoilMode: 1 = Epic amethyst, 2 = Legendary diamond facets, 3 = Unique prismatic holo.
   if (uFoilMode > 0.5) {
     float diag = vUv.x * 1.15 + vUv.y * 0.85;
     if (uFoilMode < 1.5) {
       float sweep = pow(max(0.0, cos((diag - uTime * 0.22 - uViewAngle * 0.45) * 6.2831)), 6.0);
       c.rgb += vec3(0.55, 0.32, 0.85) * sweep * 0.16;
     } else if (uFoilMode < 2.5) {
-      // Legendary: rich sweeping metallic 24k gold sheen + warm gold rim specular!
-      float waveA = pow(max(0.0, cos((diag * 1.4 - uTime * 0.32 - uViewAngle * 0.65) * 6.2831)), 5.0);
-      float waveB = pow(max(0.0, sin((vUv.x * 3.2 - vUv.y * 2.1 + uTime * 0.45) * 3.14159)), 8.0);
-      float goldRim = exp(-edge * 18.0);
-      c.rgb += vec3(1.0, 0.82, 0.34) * (waveA * 0.38 + waveB * 0.14 + goldRim * 0.28);
-      c.rgb += vec3(1.0, 0.96, 0.78) * pow(waveA, 2.5) * 0.34;
+      vec2 grid = vec2(vUv.x * 12.0, vUv.y * 16.0);
+      vec2 facet = fract(grid) - 0.5;
+      float seed = fract(sin(dot(floor(grid), vec2(27.1, 21.3))) * 43758.5);
+      float light = pow(max(0.0, cos(diag * 6.0 - uTime * 0.8 - uViewAngle * 2.8 + seed * 4.0)), 6.0);
+      float diamond = (1.0 - smoothstep(0.34, 0.48, abs(facet.x) + abs(facet.y)));
+      float ray = exp(-28.0 * min(abs(facet.x), abs(facet.y))) * exp(-8.0 * length(facet));
+      c.rgb += mix(vec3(0.59, 0.87, 1.0), vec3(1.0, 0.92, 0.68), seed) * (diamond * light * 0.28 + ray * light * 0.65);
+      c.rgb += vec3(1.0, 0.84, 0.46) * exp(-edge * 24.0) * 0.17;
     } else {
       // Unique: full-spectrum prismatic aurora holo!
       float phase = diag * 5.2 + uTime * 0.55 + uViewAngle * 1.4;

@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { cardStats, collection, starterDraft } from '../src/cards/equipment.mjs'
 import { normalizeCatalogRules } from '../src/cards/catalogRules.mjs'
+import { readGameRules, updateGameRules } from '../src/cards/gameRules.mjs'
 import { starterHero } from '../src/cards/heroes.mjs'
 import { heroPackChance, makePlayerWikiCatalog } from '../src/cards/playerWikiCatalog.mjs'
 import { createWorkshopEngine, makeInitialTableState, normalizeProfile, rollChestDrops } from './workshop-core.mjs'
@@ -37,6 +38,48 @@ test('vaulted cards stay owned but leave the real draw and pack odds', async () 
   assert.equal(opened.status, 200)
   assert.deepEqual(opened.body.loot, ['armor'])
   assert.equal(owned.gearStock.hoodie, 4)
+})
+
+test('a card removed from one pack stays in other packs and never appears when opening that pack', async () => {
+  const key = crypto.randomUUID()
+  let rules = updateGameRules(readGameRules(), { catalog: { packCards: { weapons: { wand: 0 } } } })
+  assert.throws(() => updateGameRules(rules, { catalog: { packCards: { equipment: { wand: 2 } } } }), /tuntematon/)
+  rules = updateGameRules(rules, { catalog: { packs: { weapons: { raidChance: 1 } } } })
+  assert.equal(rules.catalog.packs.weapons.cardWeights.wand, 0)
+  let wand = makePlayerWikiCatalog({ rules: rules.catalog }).items.find(card => card.id === 'wand')
+  assert.equal(wand.packChances.weapons, undefined)
+  assert.ok(wand.packChances.classic > 0)
+  let table = { ...makeInitialTableState(), rules }
+  let profile = { ...normalizeProfile(), heroPackInventory: { weapons: 1 } }
+  const engine = createWorkshopEngine({ storage: {
+    getTable: async () => table, setTable: async next => { table = next },
+    getProfile: async () => profile, setProfile: async (_, next) => { profile = next },
+  } })
+  const opened = await engine.handleRequest({
+    method: 'POST', query: new URLSearchParams('open=1'),
+    input: { profile: key, action: crypto.randomUUID(), packId: 'weapons' },
+  })
+  assert.equal(opened.status, 200)
+  assert.ok(opened.body.loot.length > 0)
+  assert.ok(!opened.body.loot.includes('wand'))
+  rules = updateGameRules(rules, { catalog: { packCards: { weapons: { wand: null } } } })
+  wand = makePlayerWikiCatalog({ rules: rules.catalog }).items.find(card => card.id === 'wand')
+  assert.ok(wand.packChances.weapons > 0)
+})
+
+test('a pack can have an independent victory chance and exact hero tiers can be excluded from a single theme', t => {
+  t.mock.method(Math, 'random', () => .5)
+  const { catalog } = updateGameRules(readGameRules(), { catalog: {
+    packs: { equipment: { raidChance: 0 }, weapons: { raidChance: 1 }, beta: { raidChance: 0 } },
+    packCards: { neko: { 'hero:Kira:legendary': 0 } },
+  } })
+  assert.equal(heroPackChance('Kira', 4, 'neko', catalog), 0)
+  assert.ok(heroPackChance('Kira', 0, 'neko', catalog) > 0)
+  assert.ok(heroPackChance('Kira', 4, 'beta', catalog) > 0)
+  const slot = { id: 'hero', draft: starterDraft }
+  const drops = rollChestDrops({ bossId: 'iki-turso', slots: [slot], catalogRules: catalog },
+    [{ slot, stats: cardStats(starterDraft, catalog), hero: starterHero }])
+  assert.deepEqual(drops.map(drop => drop.packId), ['weapons'])
 })
 
 test('per-rarity hero weights reach pack draws and vaulted packs leave raid rewards', async t => {

@@ -1,6 +1,6 @@
 import { normalizeCatalogRules, validateCatalogRules } from './catalogRules.mjs'
 import { normalizeBossRules, validateBossRules } from './raidBosses.mjs'
-import { isKnownCatalogCard } from './packPools.mjs'
+import { isKnownCatalogCard, packContainsCard } from './packPools.mjs'
 
 function isRecord(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -37,14 +37,29 @@ export function updateGameRules(current, input) {
   }
   if (Object.hasOwn(input, 'catalog')) {
     const patch = input.catalog
-    if (!isRecord(patch) || Object.keys(patch).some(key => key !== 'cards' && key !== 'packs') || !Object.keys(patch).length) {
+    if (!isRecord(patch) || Object.keys(patch).some(key => !['cards', 'packs', 'packCards'].includes(key)) || !Object.keys(patch).length) {
       throw new Error('Valitse tallennettavat kortit tai pakat.')
+    }
+    const packs = Object.hasOwn(patch, 'packs') ? mergeDefinitions(current.catalog.packs, patch.packs) : { ...current.catalog.packs }
+    for (const [id, currentPack] of Object.entries(current.catalog.packs)) {
+      if (currentPack.cardWeights && Object.hasOwn(packs, id) && isRecord(packs[id]) && !Object.hasOwn(packs[id], 'cardWeights')) {
+        packs[id] = { ...packs[id], cardWeights: currentPack.cardWeights }
+      }
+    }
+    if (Object.hasOwn(patch, 'packCards')) {
+      if (!isRecord(patch.packCards)) throw new Error('Pakan korttimuutos on virheellinen.')
+      for (const [id, weights] of Object.entries(patch.packCards)) {
+        Object.defineProperty(packs, id, { enumerable: true, configurable: true, writable: true, value: {
+          ...packs[id], cardWeights: mergeDefinitions(packs[id]?.cardWeights ?? {}, weights),
+        } })
+      }
     }
     const catalog = validateCatalogRules({
       cards: Object.hasOwn(patch, 'cards') ? mergeDefinitions(current.catalog.cards, patch.cards) : current.catalog.cards,
-      packs: Object.hasOwn(patch, 'packs') ? mergeDefinitions(current.catalog.packs, patch.packs) : current.catalog.packs,
+      packs,
     })
-    if (!catalog || !Object.keys(catalog.cards).every(isKnownCatalogCard)) {
+    if (!catalog || !Object.keys(catalog.cards).every(isKnownCatalogCard) ||
+      Object.entries(catalog.packs).some(([id, pack]) => !Object.keys(pack.cardWeights ?? {}).every(card => packContainsCard(id, card)))) {
       throw new Error('Korttien tai pakkojen asetuksissa on tuntematon tunnus tai virheellinen arvo.')
     }
     next.catalog = catalog

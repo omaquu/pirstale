@@ -257,7 +257,7 @@
   cursor: pointer;
   font: inherit;
   transform-style: preserve-3d;
-  transform: rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg));
+  transform: perspective(620px) rotateX(var(--card-tilt-x, var(--tilt-x, 0deg))) rotateY(var(--card-tilt-y, var(--tilt-y, 0deg)));
   transition: transform 95ms ease-out, box-shadow 130ms ease;
 }
 .item-card:hover:enabled {
@@ -267,15 +267,15 @@
 .item-card:disabled { cursor: default; }
 .item-card[aria-pressed='true'] .item-state { color: #daefc3; }
 .item-name { font: bold 0.84rem Georgia, serif; overflow-wrap: anywhere; line-height: 1.12; }
-.item-art { aspect-ratio: 1.15; overflow: hidden; }
+.item-art { position: relative; aspect-ratio: 1.15; overflow: hidden; isolation: isolate; }
 .item-art img {
   position: absolute;
   inset: 4px;
   width: calc(100% - 8px);
   height: calc(100% - 8px);
   object-fit: contain;
-  transform: translate(calc(var(--pan-x, 0px) * -1.1), calc(var(--pan-y, 0px) * -1.1)) scale(1.06);
-  transition: transform 95ms ease-out;
+  transform: translate(var(--card-pan-x, 0px), var(--card-pan-y, 0px)) scale(1.16);
+  transition: transform 290ms ease-out;
   filter: drop-shadow(0 3px 3px #140b20);
 }
 .item-art[data-illustrated] img {
@@ -698,24 +698,6 @@
 .mini-hero-full-btn.is-broken { box-shadow: 0 4px 10px #06030db8; }
 .hero-face[data-grade='legendary'] {
   box-shadow: 0 0 18px rgba(246, 198, 86, 0.42), inset 0 0 12px rgba(255, 224, 130, 0.25);
-}
-.legendary-gold-sheen {
-  position: absolute;
-  inset: -18%;
-  pointer-events: none;
-  z-index: 4;
-  mix-blend-mode: screen;
-  opacity: 0.56;
-  background: linear-gradient(
-    124deg,
-    transparent 24%,
-    rgba(255, 210, 84, 0.26) 40%,
-    rgba(255, 250, 214, 0.58) 50%,
-    rgba(244, 174, 48, 0.28) 60%,
-    transparent 76%
-  );
-  transform: translate(calc(var(--pan-x, 0px) * 2.4), calc(var(--pan-y, 0px) * 1.6));
-  transition: transform 95ms ease-out;
 }
 .hero-face canvas { display: block; width: 100%; height: 100%; }
 .hero-face img { position: absolute; pointer-events: none; user-select: none; }

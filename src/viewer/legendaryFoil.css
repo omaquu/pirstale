@@ -1,0 +1,20 @@
+.legendary-gold-sheen {
+  position: absolute;
+  inset: -18%;
+  pointer-events: none;
+  z-index: 4;
+  mix-blend-mode: screen;
+  opacity: .68;
+  background:
+    radial-gradient(ellipse at var(--card-light-x, 43%) var(--card-light-y, 36%), #fff6d083 0%, #bce7ff26 28%, transparent 58%),
+    radial-gradient(ellipse 4px 1px at center, #fff 20%, transparent 100%) 2px 3px / 41px 53px,
+    radial-gradient(ellipse 1px 5px at center, #fff 20%, transparent 100%) 2px 3px / 41px 53px,
+    conic-gradient(from 45deg, #ddf7ff35, transparent 20%, #fafbff4a 25%, #f8db9120 35%, transparent 51%, #bae9fc33 74%, transparent 86%) 0 0 / 22px 22px;
+  mask-image: repeating-linear-gradient(45deg, transparent 0 8px, #000 8px 18px, transparent 18px 24px);
+  transform: translate(var(--card-pan-x, calc(var(--pan-x, 0px) * 2.4)), var(--card-pan-y, calc(var(--pan-y, 0px) * 1.6)));
+  transition: transform 220ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .legendary-gold-sheen { transform: none; transition: none; }
+}

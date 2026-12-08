@@ -1,5 +1,5 @@
 import { classicPackProbability, classicHeroChance, classicWeaponChance, packChance } from './cardDropOdds.mjs'
-import { catalogCardRule, getCatalogRules, heroCatalogId } from './catalogRules.mjs'
+import { catalogCardRule, forPack, getCatalogRules, heroCatalogId } from './catalogRules.mjs'
 import { allConsumables, collection, itemTier, slotLabels, slotRequirements,
   starterCollection, starterWeapons, weaponCards } from './equipment.mjs'
 import { activeHeroPacks, availableHeroPacks } from './heroPacks.mjs'
@@ -126,6 +126,7 @@ function heroPerDraw(names, name, tier, rarityFind, rules) {
 /** Probability of a named hero (or exact rarity) appearing at least once in a complete pack. */
 export function heroPackChance(name, tier, packId, rules = getCatalogRules(), rarityFind = 0, unique = []) {
   if (!packHasCards(packId, rules)) return 0
+  rules = forPack(rules, packId)
   if (packId === betaPack.id) return heroPerDraw(betaCardSet.heroes, name, tier, rarityFind, rules)
   if (packId === classicPack.id) {
     const themes = availableHeroPacks(rules)
@@ -142,11 +143,12 @@ export function heroPackChance(name, tier, packId, rules = getCatalogRules(), ra
 export function makePlayerWikiCatalog({unique=[],rarityFind=0,rules=getCatalogRules()}={}) {
   const equip = eligibleGear(collection, rules, unique), arms = eligibleGear(weaponCards, rules, unique)
   const items = [...allConsumables.map(item => gearInfo(item, rules)), ...heroNames.map(heroInfo)]
-  const themes = availableHeroPacks(rules)
+  const themes = availableHeroPacks(forPack(rules, classicPack.id))
   const classic = classicDrawPools(rules, unique)
   const packs = allPacks.map(pack => packInfo(pack,equip,arms,rules,themes))
   const byId = new Map(items.map(item=>[item.id,item]))
   for (const pack of packs) {
+    const drawRules = forPack(rules, pack.id)
     for (const group of pack.groups) {
       const pool = group.itemIds.map(id=>({id}))
       for (const id of [...group.itemIds]) {
@@ -158,11 +160,11 @@ export function makePlayerWikiCatalog({unique=[],rarityFind=0,rules=getCatalogRu
         else if (category==='hero') {
           chance = heroPackChance(item.label, undefined, pack.id, rules, rarityFind, unique)
         } else if (isClassic) {
-          chance = classicPackProbability(id,classic,packCounts.classic,rarityFind,rules)
+          chance = classicPackProbability(id,classic,packCounts.classic,rarityFind,drawRules)
         } else {
           const count = pack.id===betaPack.id ? 1 : pack.id===weaponPack.id ? packCounts.weapons
             : pack.id===equipmentPack.id ? packCounts.equipment : packCounts.themedGear
-          chance = packChance(id,pool,count,rarityFind,rules)
+          chance = packChance(id,pool,count,rarityFind,drawRules)
         }
         if (chance <= 0) continue
         item.packIds.push(pack.id)

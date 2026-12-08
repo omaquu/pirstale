@@ -1,6 +1,6 @@
 import { allConsumables, collection, weaponCards } from './equipment.mjs'
-import { activeHeroPacks, availableHeroPacks, heroPackHasCards } from './heroPacks.mjs'
-import { cardAllowed, packAllowed } from './catalogRules.mjs'
+import { activeHeroPacks, availableHeroPacks, findHeroPack, heroPackHasCards } from './heroPacks.mjs'
+import { cardAllowed, forPack, packAllowed } from './catalogRules.mjs'
 import { classicHeroChance, classicWeaponChance } from './cardDropOdds.mjs'
 
 export const packCounts = { equipment: 3, weapons: 3, classic: 4, themedGear: 2 }
@@ -20,11 +20,27 @@ export function isKnownCatalogCard(id) {
     : allConsumables.some(item => item.id === id)
 }
 
+export function packContainsCard(packId, cardId) {
+  const [kind, name] = cardId.split(':')
+  const theme = findHeroPack(packId)
+  if (kind === 'hero') {
+    if (packId === 'beta') return betaCardSet.heroes.includes(name)
+    if (packId === 'classic') return activeHeroPacks.some(pack => pack.heroes.includes(name))
+    return Boolean(theme?.heroes.includes(name))
+  }
+  const pool = packId === 'weapons' ? weaponCards
+    : packId === 'classic' ? allConsumables
+    : packId === 'beta' ? [...betaCardSet.weapons, ...betaCardSet.equipment]
+    : packId === 'equipment' || theme ? collection : []
+  return pool.some(item => item.id === cardId)
+}
+
 export function eligibleGear(cards, rules, unique = []) {
   return cards.filter(({ id }) => !unique.includes(id) && cardAllowed(id, rules))
 }
 
 export function classicDrawPools(rules, unique = []) {
+  rules = forPack(rules, 'classic')
   return [
     { key: 'hero', weight: classicHeroChance, pool: availableHeroPacks(rules) },
     { key: 'weapon', weight: classicWeaponChance, pool: eligibleGear(weaponCards, rules, unique) },
@@ -34,6 +50,7 @@ export function classicDrawPools(rules, unique = []) {
 
 export function packHasCards(id, rules) {
   if (!packAllowed(id, rules)) return false
+  rules = forPack(rules, id)
   if (id === 'equipment') return eligibleGear(collection, rules).length > 0
   if (id === 'weapons') return eligibleGear(weaponCards, rules).length > 0
   if (id === 'classic') return classicDrawPools(rules).some(({ pool }) => pool.length)

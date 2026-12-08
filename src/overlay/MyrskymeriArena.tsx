@@ -13,6 +13,7 @@ import {
 } from './raidGaugePaint'
 import { paintCardBack } from './textures'
 import './myrskymeriArena.css'
+import '../viewer/legendaryFoil.css'
 
 type Frame = {
   move?: string
@@ -312,6 +313,7 @@ export function MyrskymeriArena({
             className={`myrskymeri-card${slot.activeTurn ? ' active' : ''}${slot.fallen ? ' fallen' : ''}`}>
             <button type="button" aria-label={`Käännä kortti ${slot.card.name}`} onClick={() => onFlipSlot(slot.id)}>
               <RaidCardPrint card={slot.card} wear={slot.wear} back={back} pixelSize={cardPixelSize} dither={cardDither} />
+              {slot.card.grade === 'legendary' && !slot.fallen && !back && <span className="legendary-gold-sheen" aria-hidden="true" />}
             </button>
             {!slot.faceDown && !slot.fallen && <RaidCardGauges slot={slot} />}
           </div>

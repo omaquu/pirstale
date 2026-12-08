@@ -35,6 +35,14 @@ GitHubin Pages-julkaisu rakentaa selaimen tiedostot. Taustakoodin päivityksess�
 
 SQLite-skeemaa muutettaessa testaa migraatio erillisellä kopiolla ja ota SQLite-varmuuskopio. `scripts/create-hosted-database.mjs` luo uuden tiedoston ja tarkistaa tuonnin eheyden. Käytä sitä uuteen tietokantaan tai testituontiin. Säilytä tuotantotallennukset ja tunnisteet palvelimella.
 
+## Adminin ylläpitoavain
+
+Luo pitkä satunnainen avain valtuutetussa `pirstale`-kontin konsolissa komennolla `openssl rand -hex 32`. Jos avain on jo asetettu, käytä omassa salasanahallinnassa olevaa avainta.
+
+Avaa `/etc/pirstale/hosted-api.env` editorilla ja aseta `PIRSTALE_ADMIN_TOKEN=` samalle riville luomasi avaimen kanssa. Tallenna avain salasanahallintaan. Käynnistä peli-API uudelleen komennolla `systemctl restart pirstale-hosted` ja syötä avain [Adminin](https://omaquu.github.io/pirstale/admin/) **Ylläpitoavain**-kenttään. Selaimen käyttö säilyttää avaimen istunnon ajan.
+
+Korttipakat-välilehdellä pakan jäsenyyttä ja nostopainoja voi muuttaa pakka kerrallaan. Jäsenen poistaminen vastaa painoa 0. Pakan oma voittoarkun prosentti ohjaa erillistä arvontaa. Varustepakan kenttä säätää ensimmäistä varustepakkaa, jonka jälkeen tavallinen pienenevä lisäpakkasarja jatkuu. Sade ja ryhmän saalisbonukset voivat kasvattaa myönnettyä määrää.
+
 ## Twitch- ja Kick-kirjautuminen
 
 Rekisteröi Pirstalelle yksi OAuth-sovellus kummassakin palvelussa. Aseta molempiin täsmälleen `https://omaquu.github.io/pirstale/play/`, loppuviiva mukaan lukien. Selain palaa tähän osoitteeseen tunnistautumisen jälkeen. HP705 vaihtaa valtuutuskoodin tokeniksi ja luo Pirstalen 24 tunnin istunnon.

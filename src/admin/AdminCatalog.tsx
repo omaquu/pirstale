@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { packArt, wikiHeroArt } from '../cards/artUrls'
 import { assembleCard } from '../cards/card'
 import { catalogCardFields, catalogCardRule, catalogPackWeight, heroCatalogId } from '../cards/catalogRules.mjs'
@@ -9,6 +9,7 @@ import { heroPackChance, makePlayerWikiCatalog, wikiItems, wikiPacks } from '../
 import { equipmentPack } from '../player/trading.mjs'
 import { EquipmentCardFace, equipmentCardPrint } from '../viewer/EquipmentCardFace'
 import { MiniHeroCard } from '../viewer/HeroCard'
+import { moveCardParallax, resetCardParallax } from '../viewer/cardMotion'
 import '../viewer/workshop.css'
 import type { CardRule, CatalogRules, CatalogStatus, PackRule, SaveRules } from './rules'
 import { useRuleDraft } from './useRuleDraft'
@@ -188,13 +189,13 @@ function CardEditor({ entry, rules, revision, canEdit, busy, onSave }: {
 
 const themedPackIds = new Set(activeHeroPacks.map(pack => pack.id))
 function themeShare(id: string, rules: CatalogRules) {
-  const rewards = rewardHeroPacks(rules)
+  const rewards = rewardHeroPacks(rules).filter(pack => rules.packs[pack.id]?.raidChance === undefined)
   const total = rewards.reduce((sum, pack) => sum + catalogPackWeight(pack.id, rules), 0)
   return total && rewards.some(pack => pack.id === id) ? catalogPackWeight(id, rules) / total : 0
 }
 
-function PackEditor({ pack, rules, revision, canEdit, busy, onSave, onShowCards }: {
-  pack: WikiPack; rules: CatalogRules; revision?: number; canEdit: boolean; busy: boolean; onSave: SaveRules; onShowCards: () => void
+function PackEditor({ pack, rules, revision, canEdit, busy, onSave }: {
+  pack: WikiPack; rules: CatalogRules; revision?: number; canEdit: boolean; busy: boolean; onSave: SaveRules
 }) {
   const edit = useRuleDraft<PackRule>(revision)
   const { draft } = edit
@@ -204,8 +205,9 @@ function PackEditor({ pack, rules, revision, canEdit, busy, onSave, onShowCards 
   const themed = themedPackIds.has(pack.id)
   const rewardPack = pack.id === equipmentPack.id
 
-  async function save(rule: PackRule | null) {
-    if (!disabled && await onSave({ catalog: { packs: { [pack.id]: rule } } }, edit.expectedRevision)) edit.discard()
+  async function save(rule: PackRule) {
+    const settings = { status: rule.status, raidChance: rule.raidChance, weight: rule.weight }
+    if (!disabled && await onSave({ catalog: { packs: { [pack.id]: settings } } }, edit.expectedRevision)) edit.discard()
   }
 
   return (
@@ -218,23 +220,78 @@ function PackEditor({ pack, rules, revision, canEdit, busy, onSave, onShowCards 
           <div className="admin-rule-fields">
             <StatusField status={value.status} onChange={status => edit.change({ ...value, status })} />
             {themed && <WeightField label="Paino teemaluutissa" weight={value.weight} onChange={weight => edit.change({ ...value, weight })} />}
-            {rewardPack && <label className="admin-field">
-              <span>Raidipalkinnon perusmahdollisuus (%)</span>
-              <input type="number" min={0} max={100} step="any" placeholder="100"
+            <label className="admin-field">
+              <span>{rewardPack ? 'Ensimmäisen varustepakan mahdollisuus (%)' : 'Pakan oma mahdollisuus voittoarkusta (%)'}</span>
+              <input type="number" min={0} max={100} step="any" placeholder={rewardPack ? '100' : themed ? 'Teemaluutin oletus' : '0'}
                 value={value.raidChance === undefined ? '' : formatNumber.format(value.raidChance * 100).replace(',', '.')}
                 onChange={event => edit.change({ ...value, raidChance: event.currentTarget.value ? event.currentTarget.valueAsNumber / 100 : undefined })} />
-            </label>}
+            </label>
           </div>
-          {themed && <p>Osuus teemaluutista {formatOdds.format(themeShare(pack.id, { ...rules, packs: { ...rules.packs, [pack.id]: value } }))}.</p>}
+          {themed && value.raidChance === undefined && <p>Osuus teemaluutista {formatOdds.format(themeShare(pack.id, { ...rules, packs: { ...rules.packs, [pack.id]: value } }))}.</p>}
         </fieldset>
         <div className="admin-editor-actions">
           <button type="submit" className="primary" disabled={disabled || !draft}>Tallenna pakka</button>
-          <button type="button" disabled={disabled || !stored} onClick={() => void save(null)}>Palauta oletukset</button>
+          <button type="button" disabled={disabled || !stored || ![stored.status, stored.weight, stored.raidChance].some(value => value !== undefined)}
+            onClick={() => void save({})}>Palauta pakan oletussäädöt</button>
         </div>
       </form>
-      <button type="button" onClick={onShowCards}>Näytä pakan kortit</button>
     </section>
   )
+}
+
+function PackCardRow({ entry, packId, chance, rules, revision, canEdit, busy, onSave }: {
+  entry: Entry; packId: string; chance: number; rules: CatalogRules; revision?: number
+  canEdit: boolean; busy: boolean; onSave: SaveRules
+}) {
+  const edit = useRuleDraft<string>(revision)
+  const weight = rules.packs[packId]?.cardWeights?.[entry.id]
+  const input = edit.draft ?? String(weight ?? 1)
+  const disabled = !canEdit || busy || edit.stale
+  const next = Number(input)
+  async function save(value: number | null) {
+    if (!disabled && await onSave({ catalog: { packCards: { [packId]: { [entry.id]: value } } } }, edit.expectedRevision)) edit.discard()
+  }
+  return <li className="admin-pack-card-row">
+    <span><strong>{entry.item.label}</strong><small>{tiers[entry.tier]?.label}{weight === 0 ? ' · Poistettu tästä pakasta' : ''}</small></span>
+    <b>{formatOdds.format(chance)}</b>
+    <form onSubmit={event => { event.preventDefault(); if (input.trim() && (next === 0 || next >= .0001 && next <= 100)) void save(next) }}>
+      <label className="admin-field"><span>Painokerroin</span>
+        <input aria-label={`${entry.item.label} ${tiers[entry.tier]?.label} nostopaino`} type="number" min={0} max={100} step="any"
+          value={input} disabled={disabled} onChange={event => edit.change(event.currentTarget.value)} />
+      </label>
+      <button type="submit" disabled={disabled || edit.draft === undefined}>Tallenna</button>
+      {weight === 0
+        ? <button type="button" disabled={disabled} onClick={() => void save(null)}>Palauta pakkaan</button>
+        : <button type="button" disabled={disabled} onClick={() => void save(0)}>Poista pakasta</button>}
+      {edit.stale && <RuleConflict onDiscard={edit.discard} />}
+    </form>
+  </li>
+}
+
+function PackContents(props: Parameters<typeof PackEditor>[0]) {
+  const { pack, rules } = props
+  const [filter, setFilter] = useState('')
+  const contents = useMemo(() => {
+    const active = new Map(makePlayerWikiCatalog({ rules }).items.map(item => [item.id, item]))
+    const ids = new Set(pack.groups.flatMap(group => group.itemIds))
+    return entries.filter(entry => ids.has(entry.item.id)).map(entry => ({
+      entry,
+      chance: entry.item.kind === 'hero'
+        ? heroPackChance(entry.item.label, entry.tier, pack.id, rules)
+        : active.get(entry.id)?.packChances[pack.id] ?? 0,
+    }))
+  }, [pack, rules])
+  const query = filter.trim().toLocaleLowerCase('fi')
+  const visible = contents.filter(({ entry }) => (entry.item.label + ' ' + tiers[entry.tier]?.label).toLocaleLowerCase('fi').includes(query))
+  return <div className="admin-inline-pack">
+    <PackEditor {...props} />
+    <h3>Pakan kortit</h3>
+    <p>Prosentti kertoo, kuinka usein kortti löytyy vähintään kerran yhdestä avatusta pakasta. Paino tai poisto koskee vain tätä pakkaa.</p>
+    <label className="admin-field"><span>Hae pakan korteista</span><input type="search" value={filter} onChange={event => setFilter(event.target.value)} /></label>
+    <ul className="admin-pack-card-list">
+      {visible.map(({ entry, chance }) => <PackCardRow key={entry.id} {...props} entry={entry} chance={chance} packId={pack.id} />)}
+    </ul>
+  </div>
 }
 
 export function AdminCatalog({ saved, revision, busy, onSave }: {
@@ -323,19 +380,22 @@ export function AdminCatalog({ saved, revision, busy, onSave }: {
         </div>}
       </div>
       {!saved && <p className="admin-empty">Asetusten tallennus avautuu ylläpitoyhteyden mukana.</p>}
-      <div className={`admin-catalog-body${selectedCard || selectedPack ? ' has-editor' : ''}`}>
+      <div className={`admin-catalog-body${selectedCard ? ' has-editor' : ''}`}>
         <div className="admin-catalog-results">
           <span className="admin-results-count" aria-live="polite">{count} {showsPacks ? 'pakkaa' : 'korttia'}</span>
           <div className="admin-card-gallery">
             {showsPacks ? filteredPacks.slice(activePage * pageSize, (activePage + 1) * pageSize).map(pack =>
-              <article key={pack.id} className="admin-printed-card">
-                <button type="button" className="admin-pack-card" aria-label={pack.label} aria-pressed={selected === pack.id}
-                  onClick={() => setSelected(pack.id)}>
+              <Fragment key={pack.id}><article className="admin-printed-card">
+                <button type="button" className="admin-pack-card" aria-label={pack.label} aria-expanded={selected === pack.id}
+                  onClick={() => setSelected(selected === pack.id ? undefined : pack.id)}
+                  onPointerMove={event => moveCardParallax(event.currentTarget, event)}
+                  onPointerLeave={event => resetCardParallax(event.currentTarget)} onPointerCancel={event => resetCardParallax(event.currentTarget)}>
                   <img src={packArt(pack.id)} alt="" loading="lazy" />
                 </button>
                 <span>{pack.label}</span>
                 <small>{statusNames[rules.packs[pack.id]?.status ?? 'approved']}</small>
-              </article>)
+              </article>{selectedPack?.id === pack.id && <PackContents pack={pack} rules={rules} revision={revision}
+                busy={busy} canEdit={!!saved} onSave={onSave} />}</Fragment>)
               : filteredCards.slice(activePage * pageSize, (activePage + 1) * pageSize).map(entry =>
                 <article key={entry.id} className="admin-printed-card">
                   <CardPreview entry={entry} rules={rules} active={selected === entry.id} onSelect={() => setSelected(entry.id)} />
@@ -349,11 +409,9 @@ export function AdminCatalog({ saved, revision, busy, onSave }: {
             <button type="button" disabled={activePage + 1 >= totalPages} onClick={() => setPage(activePage + 1)}>Seuraava</button>
           </nav>}
         </div>
-        {(selectedCard || selectedPack) && <div className="admin-catalog-details" ref={details}>
+        {selectedCard && <div className="admin-catalog-details" ref={details}>
           {selectedCard && <CardEditor key={selectedCard.id} entry={selectedCard} rules={rules} revision={revision}
             busy={busy} canEdit={!!saved} onSave={onSave} />}
-          {selectedPack && <PackEditor key={selectedPack.id} pack={selectedPack} rules={rules} revision={revision} busy={busy} canEdit={!!saved}
-            onSave={onSave} onShowCards={() => { changeView('all'); setTier(-1); setQuery(''); setStatusFilter(''); setPackFilter(selectedPack.id) }} />}
         </div>}
       </div>
     </section>

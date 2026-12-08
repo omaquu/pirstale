@@ -6,7 +6,7 @@ export const catalogStatuses = /** @type {const} */ (['approved', 'pending', 'va
 /** @typedef {typeof catalogStatuses[number]} CatalogStatus */
 /** @typedef {Partial<Record<typeof catalogCardFields[number], number>>} CatalogStats */
 /** @typedef {{status?:CatalogStatus, weight?:number, stats?:CatalogStats}} CatalogCardRule */
-/** @typedef {{status?:CatalogStatus, weight?:number, raidChance?:number}} CatalogPackRule */
+/** @typedef {{status?:CatalogStatus, weight?:number, raidChance?:number, cardWeights?:Record<string,number>}} CatalogPackRule */
 /** @typedef {{cards:Record<string,CatalogCardRule>, packs:Record<string,CatalogPackRule>}} CatalogRules */
 const rarityIds = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'unique']
 const cardIdPattern = /^(?:[a-z][a-z\d_-]{0,80}|hero:[a-z][a-z\d_-]{0,40}(?::(?:common|uncommon|rare|epic|legendary|unique))?)$/i
@@ -19,9 +19,9 @@ let currentCatalog = emptyCatalog
 const isRecord = value => Boolean(value && typeof value === 'object' && !Array.isArray(value))
 const inRange = (value, min, max) => Number.isFinite(value) && value >= min && value <= max
 
-function readRule(raw, kind, id) {
+function readRule(raw, kind) {
   if (!isRecord(raw)) return null
-  const keys = kind === 'cards' ? ['status', 'weight', 'stats'] : ['status', 'weight', 'raidChance']
+  const keys = kind === 'cards' ? ['status', 'weight', 'stats'] : ['status', 'weight', 'raidChance', 'cardWeights']
   if (Object.keys(raw).some(key => !keys.includes(key))) return null
   const rule = {}
   if (Object.hasOwn(raw, 'status')) {
@@ -33,8 +33,14 @@ function readRule(raw, kind, id) {
     rule.weight = raw.weight
   }
   if (Object.hasOwn(raw, 'raidChance')) {
-    if (id !== 'equipment' || !inRange(raw.raidChance, 0, 1)) return null
+    if (!inRange(raw.raidChance, 0, 1)) return null
     rule.raidChance = raw.raidChance
+  }
+  if (Object.hasOwn(raw, 'cardWeights')) {
+    if (!isRecord(raw.cardWeights) || Object.entries(raw.cardWeights).length > 1000 ||
+      Object.entries(raw.cardWeights).some(([key, weight]) => !cardIdPattern.test(key) ||
+        key === 'constructor' || (weight !== 0 && !inRange(weight, .0001, 100)))) return null
+    rule.cardWeights = { ...raw.cardWeights }
   }
   if (Object.hasOwn(raw, 'stats')) {
     if (!isRecord(raw.stats) || Object.entries(raw.stats).some(([field, value]) =>
@@ -57,7 +63,7 @@ export function validateCatalogRules(input) {
     if (entries.length > (kind === 'cards' ? 1000 : packIds.length)) return null
     for (const [id, raw] of entries) {
       if (kind === 'cards' ? !cardIdPattern.test(id) || id === 'constructor' : !packIds.includes(id)) return null
-      const rule = readRule(raw, kind, id)
+      const rule = readRule(raw, kind)
       if (!rule) return null
       parsed[kind][id] = rule
     }
@@ -104,9 +110,20 @@ export function catalogPackRule(id, rules = currentCatalog) {
   return rules?.packs?.[id] ?? {}
 }
 
+export function forPack(rules = currentCatalog, id) {
+  return { ...rules, drawPackId: id }
+}
+
+export function packCardWeight(id, packId, rules = currentCatalog) {
+  const weights = catalogPackRule(packId, rules).cardWeights
+  const [kind, name, rarity] = id.split(':')
+  const family = kind === 'hero' && rarity ? weights?.[heroCatalogId(name)] : undefined
+  return family === 0 ? 0 : weights?.[id] ?? family ?? 1
+}
+
 export function cardAllowed(id, rules = currentCatalog) {
   const rule = catalogCardRule(id, rules)
-  return (!rule.status || rule.status === 'approved') && rule.weight !== 0
+  return (!rule.status || rule.status === 'approved') && rule.weight !== 0 && packCardWeight(id, rules.drawPackId, rules) !== 0
 }
 
 export function packAllowed(id, rules = currentCatalog) {
@@ -115,7 +132,7 @@ export function packAllowed(id, rules = currentCatalog) {
 }
 
 export function catalogCardWeight(id, rules = currentCatalog) {
-  return cardAllowed(id, rules) ? catalogCardRule(id, rules).weight ?? 1 : 0
+  return cardAllowed(id, rules) ? (catalogCardRule(id, rules).weight ?? 1) * packCardWeight(id, rules.drawPackId, rules) : 0
 }
 
 export function catalogPackWeight(id, rules = currentCatalog) {

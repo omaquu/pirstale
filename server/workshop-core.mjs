@@ -1,7 +1,7 @@
 import { betaCardSet, classicDrawPools, eligibleGear, packCounts, packHasCards } from '../src/cards/packPools.mjs'
 import { readGameRules, updateGameRules } from '../src/cards/gameRules.mjs'
 import { cardDrawWeight } from '../src/cards/cardDropOdds.mjs'
-import { catalogPackRule, normalizeCatalogRules, packAllowed, weightedIndex } from '../src/cards/catalogRules.mjs'
+import { catalogPackRule, forPack, normalizeCatalogRules, packAllowed, weightedIndex } from '../src/cards/catalogRules.mjs'
 import { partyAuras, addPartyLoot } from '../src/cards/partyAuras.mjs'
 import { KALMA_CLAW_CONTACT_MS } from '../src/cards/kalmaTiming.mjs'
 import { castSkulls, remainingSkulls } from '../src/cards/kalmaOrbits.mjs'
@@ -168,6 +168,7 @@ function heroRow(hero, background) {
 
 
 function drawBooster(packId, profile, rarityFind, rules) {
+  rules = forPack(rules, packId)
   if (packId === betaPack.id) {
     const hero = drawHero(nextId(), Math.random, rarityFind, { id: betaPack.id, heroes: betaCardSet.heroes }, rules)
     if (!hero) return { loot: [], heroes: [] }
@@ -389,7 +390,7 @@ export function rollChestDrops(round, simEntries) {
   let launchOffset = 750
   const rules = round.catalogRules ?? defaultCatalogRules
   const equipmentAvailable = packHasCards(equipmentPack.id, rules)
-  const heroPacks = rewardHeroPacks(rules)
+  const heroPacks = rewardHeroPacks(rules).filter(pack => catalogPackRule(pack.id, rules).raidChance === undefined)
 
   // 1. Equipment packs: guaranteed 1st (100%), then halving (50%, 25%, 12.5%, 6.25%...)
   let equipChance = catalogPackRule(equipmentPack.id, rules).raidChance ?? 1
@@ -437,6 +438,19 @@ export function rollChestDrops(round, simEntries) {
     } else {
       break
     }
+  }
+
+  for (const pack of [...boosterPacks, ...activeHeroPacks]) {
+    if (pack.id === equipmentPack.id) continue
+    const chance = catalogPackRule(pack.id, rules).raidChance
+    if (!chance || !packHasCards(pack.id, rules) || Math.random() >= chance) continue
+    const winner = pickRecipient()
+    drops.push({
+      id: nextId(), kind: 'hero', packId: pack.id, slotId: winner.slot.id, profile: winner.slot.profile,
+      recipientName: winner.slot.draft.player || winner.hero.name || 'Sankari',
+      launchAtMs: launchOffset, landAtMs: launchOffset + 900,
+    })
+    launchOffset += 520
   }
 
   const weatherDrops = round.weather === 'rain' ? addRainLoot(drops) : drops
@@ -2319,9 +2333,10 @@ export function createWorkshopEngine({
         if (owned < 1 && (!requestedPack.active || profile.characterPacks < 1)) return { status: 409 }
         const activeDraft = selected(profile)?.draft ?? starterDraft
         const activeStats = cardStats(activeDraft, catalogRules)
-        const hero = drawHero(nextId(), Math.random, activeStats.rarityFind ?? 0, requestedPack, catalogRules)
+        const drawRules = forPack(catalogRules, requestedPack.id)
+        const hero = drawHero(nextId(), Math.random, activeStats.rarityFind ?? 0, requestedPack, drawRules)
         if (!hero) return { status: 409 }
-        const loot = drawPack(profile.unique, activeStats.rarityFind ?? 0, packCounts.themedGear, collection, catalogRules)
+        const loot = drawPack(profile.unique, activeStats.rarityFind ?? 0, packCounts.themedGear, collection, drawRules)
         const row = heroRow(hero, requestedPack.background)
         const next = {
           ...profile,

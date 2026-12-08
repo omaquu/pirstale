@@ -58,7 +58,7 @@ void main(){
   vec3 linearColor=pigment.rgb/max(pigment.a,.001);
   vec3 c=pow(max(linearColor*uBrightness,vec3(0.)),vec3(1./2.2));
   c=mix(vec3(dot(c,vec3(.2126,.7152,.0722))),c,uSaturation);
-  c=stylePigment(c,cell,uDither,uPalette);
+  c=stylePigment(c,cell,uDither*pigment.a,uPalette);
   if(uOutline>0. || uCrease>0.) {
     vec2 dx=vec2(1./uArtRes.x,0.),dy=vec2(0.,1./uArtRes.y);
     float cover=min(min(texture(tColor,uv+dx).a,texture(tColor,uv-dx).a),

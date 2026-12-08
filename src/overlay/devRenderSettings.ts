@@ -15,7 +15,21 @@ export type PaletteMode =
 
 export type SplatShapeMode = 'auto' | 'square' | 'round'
 
-export type DevRenderSettings = {
+export const CRT_TUNING = {
+  crtMaskWidth: { label: 'Fosforitriadin leveys', min: 3, max: 12, step: 3, initial: 3, unit: 'px' },
+  crtMaskStrength: { label: 'Fosforimaskin voimakkuus', min: 0, max: 1, step: .01, initial: .04, unit: '%' },
+  crtScanlineThickness: { label: 'Juovan paksuus', min: .02, max: .9, step: .01, initial: .16, unit: '%' },
+  crtBeamSoftness: { label: 'Säteen pehmeys', min: .02, max: .85, step: .01, initial: .66, unit: '%' },
+  crtBeamIntensity: { label: 'Juovien tummuus', min: 0, max: 1, step: .01, initial: .28, unit: '%' },
+  crtBeamTangent: { label: 'Säteen kallistus (minor tangent)', min: -2, max: 2, step: .1, initial: 0, unit: '°' },
+  crtGamma: { label: 'CRT-gamma', min: .5, max: 2.5, step: .05, initial: 1, unit: '' },
+} as const
+
+type CrtTuningKey = keyof typeof CRT_TUNING
+export const CRT_TUNING_KEYS = Object.keys(CRT_TUNING) as CrtTuningKey[]
+const crtDefaults = Object.fromEntries(CRT_TUNING_KEYS.map((key) => [key, CRT_TUNING[key].initial])) as Record<CrtTuningKey, number>
+
+export type DevRenderSettings = Record<CrtTuningKey, number> & {
   pixelSize: number
   adaptivePixels: boolean
   supersample2x: boolean
@@ -73,6 +87,7 @@ export const DEFAULT_DEV_RENDER_SETTINGS: DevRenderSettings = {
   saturation: 1.16,
   crtEnabled: false,
   crtStrength: 0.5,
+  ...crtDefaults,
   lightAzimuth: -28,
   lightElevation: 44,
   keyIntensity: 1.14,
@@ -179,6 +194,7 @@ function loadSavedSettings(): DevRenderSettings {
     merged.crtStrength = Number.isFinite(parsed.crtStrength)
       ? Math.min(1, Math.max(0, merged.crtStrength))
       : activeDefaults.crtStrength
+    for (const key of CRT_TUNING_KEYS) merged[key] = normalizeCrtTuning(key, parsed[key])
     if (Number.isFinite(stormDither) && stormDither !== undefined && (parsed.tableDitherStrength === undefined || parsed.tableDitherStrength === .4)) {
       merged.tableDitherStrength = Math.max(0, Math.min(1, stormDither))
       if (stormDither !== .34) merged.tableDither = stormDither > 0
@@ -192,6 +208,21 @@ function loadSavedSettings(): DevRenderSettings {
   }
 }
 
+function normalizeCrtTuning(key: CrtTuningKey, value: unknown) {
+  const { min, max, initial } = CRT_TUNING[key]
+  if (typeof value !== 'number' || !Number.isFinite(value)) return initial
+  const clamped = Math.min(max, Math.max(min, value))
+  return key === 'crtMaskWidth' ? Math.round(clamped / 3) * 3 : clamped
+}
+
+export function crtObsQuery(settings: DevRenderSettings) {
+  const query = new URLSearchParams({ obs: '1', crt: String(Math.round(settings.crtStrength * 100)) })
+  for (const key of CRT_TUNING_KEYS) {
+    if (settings[key] !== CRT_TUNING[key].initial) query.set(key, String(settings[key]))
+  }
+  return query.toString()
+}
+
 function loadSettings(): DevRenderSettings {
   const settings = loadSavedSettings()
   if (typeof window === 'undefined') return settings
@@ -201,7 +232,13 @@ function loadSettings(): DevRenderSettings {
   if (query.get('obs') !== '1' || crt === null || !/^\d{1,3}$/.test(crt)) return settings
   const percent = Number(crt)
   if (percent > 100) return settings
-  return { ...settings, crtEnabled: percent > 0, crtStrength: percent / 100 }
+  settings.crtEnabled = percent > 0
+  settings.crtStrength = percent / 100
+  for (const key of CRT_TUNING_KEYS) {
+    const value = query.get(key)
+    settings[key] = normalizeCrtTuning(key, value?.trim() ? Number(value) : undefined)
+  }
+  return settings
 }
 
 let current: DevRenderSettings = loadSettings()

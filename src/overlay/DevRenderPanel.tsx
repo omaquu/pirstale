@@ -1,5 +1,8 @@
 import { useState } from 'react'
 import {
+  CRT_TUNING,
+  CRT_TUNING_KEYS,
+  crtObsQuery,
   resetDevRenderSettings,
   saveDevRenderSettings,
   updateDevRenderSettings,
@@ -292,10 +295,21 @@ export function DevRenderPanel({ embedded = false, referenceWater = false, sea =
               <input type="range" min={0} max={1} step={.01} value={s.crtStrength}
                 onChange={(e) => updateDevRenderSettings({ crtStrength: Number(e.target.value) })} />
             </label>
-            {s.crtEnabled && (
-              <a href={`${import.meta.env.BASE_URL}overlay/?obs=1&crt=${Math.round(s.crtStrength * 100)}`}
+            {s.crtEnabled && <>
+              {CRT_TUNING_KEYS.map((key) => {
+                const { label, min, max, step, unit } = CRT_TUNING[key]
+                const value = unit === '%' ? Math.round(s[key] * 100) : s[key]
+                return (
+                  <label key={key} className="dev-slider-row">
+                    <span>{label} <b>{value}{unit}</b></span>
+                    <input type="range" min={min} max={max} step={step} value={s[key]}
+                      onChange={(e) => updateDevRenderSettings({ [key]: Number(e.target.value) })} />
+                  </label>
+                )
+              })}
+              <a href={`${import.meta.env.BASE_URL}overlay/?${crtObsQuery(s)}`}
                 target="_blank" rel="noopener">OBS-linkki CRT-asetuksella</a>
-            )}
+            </>}
           </>}
 
           <div className="dev-section-label">Kamera &amp; Kuvakulma</div>

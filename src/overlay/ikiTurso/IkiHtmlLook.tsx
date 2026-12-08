@@ -35,21 +35,21 @@ vec4 readSourceCell(vec2 cell) {
   vec4 raw = texture2D(inputBuffer,sampleUv);
   vec3 c = sRGBTransferOETF(vec4(max(raw.rgb / max(raw.a,.0001),vec3(0.)),1.)).rgb;
   const vec3 background = vec3(.055,.084,.144);
-  return opaqueBackground ? vec4(mix(background,c,raw.a),1.) : vec4(c,raw.a);
+  return vec4(opaqueBackground ? mix(background,c,raw.a) : c, raw.a);
 }
 
 void mainImage(const in vec4 src, const in vec2 uv, out vec4 dst) {
   vec2 raster = uv*sourceGrid;
   vec2 cell = floor(raster);
   vec4 source = readSourceCell(cell);
-  vec3 c = source.rgb;
   if (hardPixel < .5) {
     vec2 sampleAt = raster-.5;
     vec2 base = floor(sampleAt), weight = fract(sampleAt);
-    c = mix(
-      mix(readSourceCell(base).rgb,readSourceCell(base+vec2(1.,0.)).rgb,weight.x),
-      mix(readSourceCell(base+vec2(0.,1.)).rgb,readSourceCell(base+vec2(1.)).rgb,weight.x),weight.y);
+    source = mix(
+      mix(readSourceCell(base),readSourceCell(base+vec2(1.,0.)),weight.x),
+      mix(readSourceCell(base+vec2(0.,1.)),readSourceCell(base+vec2(1.)),weight.x),weight.y);
   }
+  vec3 c = source.rgb;
   float jump = max(1.,floor(sourceGrid.y/250.));
   vec3 glow = (readSourceCell(cell+vec2(-jump,-jump)).rgb+readSourceCell(cell+vec2(jump,-jump)).rgb+
     readSourceCell(cell+vec2(-jump,jump)).rgb+readSourceCell(cell+vec2(jump,jump)).rgb)*.25;
@@ -58,12 +58,13 @@ void mainImage(const in vec4 src, const in vec2 uv, out vec4 dst) {
   c *= 1.-.19*smoothstep(.34,1.52,dot(radial,radial));
   c = max(c-.021,0.)*vec3(1.03,1.01,1.05)*1.07;
   c=mix(vec3(dot(c,vec3(.2126,.7152,.0722))),c,sourceColorGrade.y)*sourceColorGrade.x;
-  float noise = (bayer(cell)-.5)*pow(clamp(sourceDither,0.,1.),.68);
+  float noise = (bayer(cell)-.5)*pow(clamp(sourceDither,0.,1.),.68)*source.a;
   c = clamp(c+noise*.17,0.,1.);
   if (paletteMode < 0.) c = texture(sourcePalette,c*(31./32.)+(.5/32.)).rgb;
   else c = applyArtPalette(c,paletteMode);
   c = clamp(c+noise*.018,0.,1.);
-  dst = sRGBTransferEOTF(vec4(c*source.a,source.a));
+  float coverage = opaqueBackground ? 1.0 : source.a;
+  dst = sRGBTransferEOTF(vec4(c*coverage,coverage));
 }
 `
 

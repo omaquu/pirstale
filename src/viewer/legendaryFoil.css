@@ -1,20 +1,71 @@
+@property --card-light-x {
+  syntax: '<percentage>';
+  inherits: true;
+  initial-value: 43%;
+}
+
+@property --card-light-y {
+  syntax: '<percentage>';
+  inherits: true;
+  initial-value: 36%;
+}
+
 .legendary-gold-sheen {
   position: absolute;
-  inset: -18%;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
   pointer-events: none;
   z-index: 4;
   mix-blend-mode: screen;
-  opacity: .68;
-  background:
-    radial-gradient(ellipse at var(--card-light-x, 43%) var(--card-light-y, 36%), #fff6d083 0%, #bce7ff26 28%, transparent 58%),
-    radial-gradient(ellipse 4px 1px at center, #fff 20%, transparent 100%) 2px 3px / 41px 53px,
-    radial-gradient(ellipse 1px 5px at center, #fff 20%, transparent 100%) 2px 3px / 41px 53px,
-    conic-gradient(from 45deg, #ddf7ff35, transparent 20%, #fafbff4a 25%, #f8db9120 35%, transparent 51%, #bae9fc33 74%, transparent 86%) 0 0 / 22px 22px;
-  mask-image: repeating-linear-gradient(45deg, transparent 0 8px, #000 8px 18px, transparent 18px 24px);
-  transform: translate(var(--card-pan-x, calc(var(--pan-x, 0px) * 2.4)), var(--card-pan-y, calc(var(--pan-y, 0px) * 1.6)));
-  transition: transform 220ms ease-out;
+  background: var(--legendary-grain) center / 100% 100% no-repeat;
+}
+
+.legendary-gold-sheen:not([data-hero]) {
+  z-index: -1;
+}
+
+.legendary-gold-sheen::before,
+.legendary-gold-sheen::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  mask: var(--legendary-grain) center / 100% 100% no-repeat;
+}
+
+.legendary-gold-sheen::before {
+  background: radial-gradient(ellipse 55% 48% at var(--card-light-x, 43%) var(--card-light-y, 36%),
+    #fff1c8, #eac280bc 34%, transparent 92%);
+  transition: --card-light-x 160ms ease-out, --card-light-y 160ms ease-out;
+}
+
+.legendary-gold-sheen::after {
+  background: radial-gradient(ellipse 24% 38% at var(--card-light-x, 43%) var(--card-light-y, 36%),
+    #fff7db, #f8d99a90 29%, transparent 85%);
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :is(.item-card:hover, .item-card:focus-visible, .mini-hero-full-btn:hover, .card-stage:hover, .myrskymeri-card:hover)
+    .legendary-gold-sheen::after {
+    animation: legendary-fleck-light 1.6s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes legendary-fleck-light {
+  from { opacity: .10; }
+  to { opacity: .80; }
+}
+
+/* The narrow rim ends before the printed artwork and the text. */
+.legendary-gold-sheen[data-hero] {
+  inset: .4%;
+  border-radius: 5% / 3.5%;
+  mask-image:
+    linear-gradient(90deg, #000 1%, transparent 3.5% 96.5%, #000 99%),
+    linear-gradient(180deg, #000 1%, transparent 3.5% 97%, #000 99%);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .legendary-gold-sheen { transform: none; transition: none; }
+  .legendary-gold-sheen::before { --card-light-x: 43%; --card-light-y: 36%; transition: none; }
 }

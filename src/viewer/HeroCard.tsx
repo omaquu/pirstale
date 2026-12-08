@@ -3,7 +3,7 @@ import { artPath, type Card } from '../cards/card'
 import { equipmentArt } from '../cards/artUrls'
 import { cardSlotRect, faceSize, imageWindow, landscapeWindow, paintFace, portraitRectFor, type CardStatDeltas } from '../cards/face'
 import { stockBackground } from '../cards/stock'
-import './legendaryFoil.css'
+import { LegendaryFoil } from './LegendaryFoil'
 import { paintWearOverlay, raggedCardClipPath, raggedCardPolygon, cardWearLevels, cardWearSeed } from '../cards/wear'
 import { paintCardBack } from '../overlay/textures'
 import { WornHeroFace, tornSlotPlacement } from './TornHeroFace'
@@ -102,7 +102,7 @@ export function HeroCard({
     const next = Math.round(angle * 16) / 16
     if (lastAngle.current === next) return
     lastAngle.current = next
-    if (card.grade !== 'regular' || card.tierId === 'epic') {
+    if (card.grade === 'unique' || card.tierId === 'epic') {
       const ctx = panel.current?.getContext('2d')
       if (ctx) paintFace(ctx, card, next, cardWear, deltas, wearSeed)
     }
@@ -142,6 +142,10 @@ export function HeroCard({
     style.setProperty('--tilt-y', dx * 22 + 'deg')
     style.setProperty('--pan-x', dx * 12 + 'px')
     style.setProperty('--pan-y', dy * 8 + 'px')
+    if (card.grade === 'legendary') {
+      style.setProperty('--card-light-x', `${43 + dx * 84}%`)
+      style.setProperty('--card-light-y', `${36 + dy * 62}%`)
+    }
     reflect(dx * 1.4 - dy * .6)
   }
   function slotHotspots(shape: 'flat' | 'torn' | 'curled') {
@@ -336,7 +340,7 @@ export function HeroCard({
               {slotHotspots('flat')}
             </>
           )}
-          {card.grade === 'legendary' && !showBack && !isBroken && <span className="legendary-gold-sheen" aria-hidden="true" />}
+          {card.grade === 'legendary' && !showBack && !isBroken && <LegendaryFoil hero />}
           <div className="readable-card"><h2>{card.name}</h2><p>{finishes[card.grade].label} · {card.stats.role} · {card.element.label}</p>
             <p>{card.condition.hp}/{card.condition.maximum} HP · {card.condition.infinite ? 'Ikuinen' : `${card.condition.uses}/${card.condition.maxUses} käyttöä`}</p>
             <p>Hyökkäys {card.stats.attack}, suoja {card.stats.shield}, nopeus {card.stats.speed}, kriittinen {card.stats.critical} %, väistö {card.stats.dodge} %, parannus {card.stats.heal}.</p>
@@ -415,10 +419,14 @@ export function MiniHeroCard({
     el.style.setProperty('--tilt-y', `${dx * 20}deg`)
     el.style.setProperty('--pan-x', `${dx * 10}px`)
     el.style.setProperty('--pan-y', `${dy * 8}px`)
+    if (card.grade === 'legendary') {
+      el.style.setProperty('--card-light-x', `${43 + dx * 84}%`)
+      el.style.setProperty('--card-light-y', `${36 + dy * 62}%`)
+    }
     const nextAngle = Math.round((dx * 1.4 - dy * 0.6) * 12) / 12
     if (lastAngle.current !== nextAngle) {
       lastAngle.current = nextAngle
-      if (card.grade !== 'regular' || card.tierId === 'epic') {
+      if (card.grade === 'unique' || card.tierId === 'epic') {
         const ctx = panelRef.current?.getContext('2d')
         if (ctx) paintFace(ctx, card, nextAngle, scratchWear, undefined, wearSeed)
       }
@@ -479,7 +487,7 @@ export function MiniHeroCard({
           </div>
           <canvas className="printed-frame" ref={panelRef} width={faceSize.width} height={faceSize.height} aria-hidden="true" />
           <canvas className="printed-wear" ref={wearRef} width={faceSize.width} height={faceSize.height} aria-hidden="true" />
-          {card.grade === 'legendary' && !isBroken && <span className="legendary-gold-sheen" aria-hidden="true" />}
+          {card.grade === 'legendary' && !isBroken && <LegendaryFoil hero />}
           {card.condition.repairingRounds > 0 && (
             <div className="card-repair-overlay mini" aria-hidden="true">
               <span className="repair-scan-beam" />

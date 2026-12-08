@@ -55,8 +55,50 @@ function paperTile(tierId = 'common') {
   return tile
 }
 
+function goldGrain(coating: boolean) {
+  const tile = document.createElement('canvas')
+  tile.width = tile.height = tileSize
+  const ctx = tile.getContext('2d')!
+  const image = ctx.createImageData(tileSize, tileSize)
+  const pixels = image.data
+  for (let y = 0; y < tileSize; y++) {
+    for (let x = 0; x < tileSize; x++) {
+      const grain = noise(x, y)
+      const fleck = noise(y, x + 317) ** 9
+      const i = (y * tileSize + x) * 4
+      pixels[i] = coating ? 221 + 32 * fleck : 57 + 20 * grain + 10 * fleck
+      pixels[i + 1] = coating ? 185 + 55 * fleck : 40 + 17 * grain + 9 * fleck
+      pixels[i + 2] = coating ? 124 + 85 * fleck : 23 + 15 * grain + 7 * fleck
+      pixels[i + 3] = coating ? 4 + 39 * grain + 64 * fleck : 255
+    }
+  }
+  ctx.putImageData(image, 0, 0)
+  return tile
+}
+
+let legendaryPaper: HTMLCanvasElement | undefined
+let legendaryCoating: HTMLCanvasElement | undefined
+let legendaryFoilUrl: string | undefined
+
+export function legendaryFoilBackground() {
+  return legendaryFoilUrl ??= 'url(' + (legendaryCoating ??= goldGrain(true)).toDataURL() + ')'
+}
+
+export function paintLegendaryRim(ctx: CanvasRenderingContext2D, width: number, height: number, angle = 0) {
+  ctx.save()
+  ctx.beginPath()
+  ctx.roundRect(2, 2, width - 4, height - 4, 25)
+  ctx.roundRect(12, 12, width - 24, height - 24, 17)
+  ctx.clip('evenodd')
+  ctx.globalCompositeOperation = 'screen'
+  ctx.globalAlpha = .45 + angle * .12
+  ctx.drawImage(legendaryCoating ??= goldGrain(true), 0, 0, width, height)
+  ctx.restore()
+}
+
 export function stockTile(grade: Card['grade'], angle = 0, tierId?: string) {
-  const resolvedTier = tierId ?? (grade === 'unique' ? 'unique' : grade === 'legendary' ? 'legendary' : 'common')
+  if (grade === 'legendary') return legendaryPaper ??= goldGrain(false)
+  const resolvedTier = tierId ?? (grade === 'unique' ? 'unique' : 'common')
   const basePaper = paperTile(resolvedTier)
   const step = Math.round(Math.max(-1, Math.min(1, angle)) * 12)
 
@@ -82,51 +124,6 @@ export function stockTile(grade: Card['grade'], angle = 0, tierId?: string) {
     grad.addColorStop(1, 'rgba(148, 86, 230, 0.04)')
     ctx.fillStyle = grad
     ctx.fillRect(0, 0, tileSize, tileSize)
-    coatings.set(key, tile)
-    return tile
-  }
-
-  if (grade === 'legendary') {
-    // Rich 24k LEGENDARY golden metallic sheen ("kultainen kiilto") with warm specular foil sweep + gold star glints!
-    ctx.save()
-    const shift = step * 10
-    const baseGold = ctx.createLinearGradient(0, 0, tileSize, tileSize)
-    baseGold.addColorStop(0, 'rgba(255, 205, 72, 0.28)')
-    baseGold.addColorStop(0.5, 'rgba(255, 232, 134, 0.36)')
-    baseGold.addColorStop(1, 'rgba(218, 138, 28, 0.26)')
-    ctx.fillStyle = baseGold
-    ctx.fillRect(0, 0, tileSize, tileSize)
-    for (let band = -2; band <= 4; band++) {
-      const bx = band * 48 + shift
-      const g = ctx.createLinearGradient(bx, 0, bx + 46, tileSize)
-      g.addColorStop(0, 'rgba(255, 210, 82, 0)')
-      g.addColorStop(0.32, 'rgba(255, 224, 118, 0.36)')
-      g.addColorStop(0.5, 'rgba(255, 252, 218, 0.68)')
-      g.addColorStop(0.68, 'rgba(246, 172, 48, 0.34)')
-      g.addColorStop(1, 'rgba(255, 196, 66, 0)')
-      ctx.fillStyle = g
-      ctx.fillRect(0, 0, tileSize, tileSize)
-    }
-    // Fine brushed metallic gold crosshatch + golden star glints
-    ctx.strokeStyle = 'rgba(255, 238, 170, 0.24)'
-    ctx.lineWidth = 0.85
-    for (let i = -tileSize; i < tileSize * 2; i += 7) {
-      ctx.beginPath()
-      ctx.moveTo(i, 0)
-      ctx.lineTo(i - tileSize * 0.5, tileSize)
-      ctx.stroke()
-    }
-    for (let i = 0; i < 48; i++) {
-      const px = noise(i, 11) * tileSize
-      const py = noise(i, 19) * tileSize
-      const phase = Math.max(0, Math.cos(noise(i, 23) * Math.PI * 2 - step * 0.24)) ** 5
-      if (phase > 0.1) {
-        ctx.fillStyle = `rgba(255, 248, 206, ${(phase * 0.95).toFixed(2)})`
-        ctx.fillRect(px - 3, py - 0.6, 6, 1.2)
-        ctx.fillRect(px - 0.6, py - 3, 1.2, 6)
-      }
-    }
-    ctx.restore()
     coatings.set(key, tile)
     return tile
   }

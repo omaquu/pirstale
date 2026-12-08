@@ -5,6 +5,7 @@ import { CanvasTexture, DoubleSide, Group, MathUtils, ShaderMaterial, SRGBColorS
 import type { Card } from '../cards/card'
 import { cardCurlCorners, cardCurlOffset, curlLightShader, curlShapeShader } from '../cards/cardCurl'
 import { cardSlotRect, faceSize, paintFace, type CardStatDeltas } from '../cards/face'
+import { legendaryFoilShader } from '../cards/legendaryFoilShader'
 import { paintWearOverlay } from '../cards/wear'
 import { paintCardBack } from '../overlay/textures'
 import { paintPrintedArtwork } from './printedArtwork'
@@ -31,6 +32,7 @@ uniform float uViewAngle;
 uniform float uTime;
 varying vec2 vUv;
 ${curlLightShader}
+${legendaryFoilShader}
 
 float edgeNotch(vec2 uv, float wear, float seed) {
   vec2 muv = uFlipSign < 0.0 ? vec2(1.0 - uv.x, uv.y) : uv;
@@ -65,9 +67,7 @@ void main() {
       float sweep = pow(max(0.0, cos((diag - uTime * 0.22 - uViewAngle * 0.45) * 6.2831)), 6.0);
       c.rgb += vec3(0.55, 0.32, 0.85) * sweep * 0.16;
     } else if (uFoilMode < 2.5) {
-      float waveA = pow(max(0.0, cos((diag * 1.4 - uTime * 0.32 - uViewAngle * 0.65) * 6.2831)), 5.0);
-      float goldRim = exp(-edge * 18.0);
-      c.rgb += vec3(1.0, 0.82, 0.34) * (waveA * 0.36 + goldRim * 0.24);
+      c.rgb = lightLegendaryFoil(c.rgb, vUv, edge, uViewAngle);
     } else {
       float phase = diag * 5.2 + uTime * 0.55 + uViewAngle * 1.4;
       vec3 rainbow = 0.5 + 0.5 * cos(phase + vec3(0.0, 2.094, 4.188));

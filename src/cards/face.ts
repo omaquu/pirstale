@@ -1,6 +1,6 @@
 import type { Card } from './card'
 import { finishes } from './equipment.mjs'
-import { stockTile } from './stock'
+import { paintLegendaryRim, stockTile } from './stock'
 import { cardWearLevels, paintRaggedEdgeRim } from './wear'
 
 export const faceSize = { width: 512, height: 720 }
@@ -84,6 +84,9 @@ export function paintFace(
     ctx.stroke()
   }
   ctx.restore()
+  if (card.grade === 'legendary' && card.condition.hp > 0 && card.condition.uses > 0) {
+    paintLegendaryRim(ctx, width, height, angle)
+  }
   const { x, y: top, width: w, height: h } = imageWindow
   panel(x-5, top-5, w+10, h+10, 8, finish.color)
   panel(x-3, top-3, w+6, h+6, 6, '#17121c')
@@ -108,7 +111,8 @@ export function paintFace(
   ctx.font = 'bold 19px sans-serif'
   ctx.textAlign = 'left'
   ctx.fillStyle = finish.color
-  ctx.fillText(finish.label.toLocaleUpperCase('fi'), 35, 54, 304)
+  const finishLabel = card.grade === 'legendary' ? card.tierLabel : finish.label
+  ctx.fillText(finishLabel.toLocaleUpperCase('fi'), 35, 54, 304)
   // 6 attached card rarity indicators in top-right corner (square 0 = weapon, 1..maxGearSlots = gear, >maxGearSlots = locked!)
   const slotColors = card.slotColors ?? [null, null, null, null, null, null]
   const maxGear = card.maxGearSlots ?? 5

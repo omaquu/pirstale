@@ -205,7 +205,7 @@ export function paintFace(
     ['HYÖKK.', String(card.stats.attack), deltas?.attack ?? 0, ''],
     ['SUOJA', String(card.stats.shield), deltas?.shield ?? 0, ''],
     ['NOP.', String(card.stats.speed), deltas?.speed ?? 0, ''],
-    ['KRIT.', card.stats.critical + '%', deltas?.critical ?? 0, '%'],
+    ['KRIT.', (card.stats.guaranteedCritical ? 100 : card.stats.critical) + '%', card.stats.guaranteedCritical ? 0 : deltas?.critical ?? 0, '%'],
     ['PAR.', String(card.stats.heal), deltas?.heal ?? 0, ''],
   ]
   stats.forEach(([label, value, diff, suffix], i) => {
@@ -262,13 +262,20 @@ export function paintFace(
 
   ctx.fillStyle = finish.color
   ctx.fillRect(33, 581, 446, 1.5)
+  const heroPerkLine = card.heroPerks?.join('  ·  ')
+  if (heroPerkLine) {
+    ctx.font = 'bold 16px Georgia'
+    ctx.textAlign = 'left'
+    ctx.fillStyle = finish.color
+    ctx.fillText(heroPerkLine, 33, 602, 446)
+  }
   const loreFont = 'italic 15.5px Georgia'
   ctx.font = loreFont
-  let line = '', y = 603, lineCount = 0
+  let line = '', y = heroPerkLine ? 622 : 603, lineCount = 0
   for (const word of card.lore.split(' ')) {
     const candidate = line ? line + ' ' + word : word
     if (line && ctx.measureText(candidate).width > 444) {
-      if (lineCount < 2) {
+      if (lineCount < (heroPerkLine ? 1 : 2)) {
         text(line, 33, y, loreFont, '#eee2db')
         y += 19
         lineCount++

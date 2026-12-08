@@ -21,7 +21,11 @@ export function readPlayerScan(id: Face | 'player-male'): Promise<Scan> {
   const path = id === 'original' ? 'player-base' : 'perusasu/' + id
   const pending = fetch(import.meta.env.BASE_URL + 'cards/actors/' + path + '.splat.gz').then(async response => {
     if (!response.ok || !response.body) throw new Error('Kasvojen tai pelaajamallin lataus epäonnistui.')
-    const binary = new DataView(await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
+    const raw = new Uint8Array(await response.arrayBuffer())
+    const decoded = raw.length >= 2 && raw[0] === 0x1f && raw[1] === 0x8b
+      ? await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+      : raw.buffer
+    const binary = new DataView(decoded)
     const count = binary.getUint32(0, true)
     if (!count || binary.byteLength !== count * 17 + 4) throw new Error('Virheellinen Gaussian-pelaajamalli.')
     const points = new Float32Array(count * 10), rotations = new Float32Array(count * 4)

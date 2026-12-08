@@ -4,7 +4,15 @@ import { MathUtils } from 'three'
 
 export function useSpiderOrbit(enabled: boolean) {
   const canvas = useThree((state) => state.gl.domElement)
-  const orbit = useRef({ yaw: 0, pitch: 0 })
+  const orbit = useRef({
+    yaw: 0,
+    pitch: 0,
+    zoom: 1,
+    targetYaw: 0,
+    targetPitch: 0,
+    targetZoom: 1,
+    dragging: false,
+  })
 
   useEffect(() => {
     if (!enabled) return
@@ -28,15 +36,16 @@ export function useSpiderOrbit(enabled: boolean) {
       const x = event.clientX - press.x
       const y = event.clientY - press.y
       if (!press.dragged) {
-        if (x * x + y * y < 25) return
+        if (x * x + y * y < 16) return
         press.dragged = true
         suppressClick = true
+        orbit.current.dragging = true
         canvas.setPointerCapture(event.pointerId)
         canvas.style.cursor = 'grabbing'
       }
       event.preventDefault()
-      orbit.current.yaw -= x * .006
-      orbit.current.pitch = MathUtils.clamp(orbit.current.pitch + y * .005, -.62, .82)
+      orbit.current.targetYaw -= x * 0.0062
+      orbit.current.targetPitch = MathUtils.clamp(orbit.current.targetPitch + y * 0.0052, -0.62, 0.82)
       press.x = event.clientX
       press.y = event.clientY
     }
@@ -44,7 +53,14 @@ export function useSpiderOrbit(enabled: boolean) {
     function up(event: PointerEvent) {
       if (press?.pointer !== event.pointerId) return
       press = undefined
+      orbit.current.dragging = false
       canvas.style.cursor = 'grab'
+    }
+
+    function wheel(event: WheelEvent) {
+      event.preventDefault()
+      const factor = Math.exp(-event.deltaY * 0.00125)
+      orbit.current.targetZoom = MathUtils.clamp(orbit.current.targetZoom * factor, 0.55, 2.25)
     }
 
     function click(event: MouseEvent) {
@@ -55,6 +71,7 @@ export function useSpiderOrbit(enabled: boolean) {
     }
 
     canvas.addEventListener('pointerdown', down)
+    canvas.addEventListener('wheel', wheel, { passive: false })
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
     window.addEventListener('pointercancel', up)
@@ -64,12 +81,13 @@ export function useSpiderOrbit(enabled: boolean) {
       if (press && canvas.hasPointerCapture(press.pointer)) canvas.releasePointerCapture(press.pointer)
       canvas.style.cursor = previousCursor
       canvas.removeEventListener('pointerdown', down)
+      canvas.removeEventListener('wheel', wheel)
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', up)
       window.removeEventListener('pointercancel', up)
       canvas.removeEventListener('lostpointercapture', up)
       canvas.removeEventListener('click', click, true)
-      orbit.current = { yaw: 0, pitch: 0 }
+      orbit.current = { yaw: 0, pitch: 0, zoom: 1, targetYaw: 0, targetPitch: 0, targetZoom: 1, dragging: false }
     }
   }, [canvas, enabled])
 

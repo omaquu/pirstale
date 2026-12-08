@@ -51,6 +51,7 @@ const DEFAULT_AFFINITY_BY_NAME = {
   Vesper: 'Tankki',
   Lyra: 'Jousiampuja',
   Selene: 'Tankki',
+  Selia: 'Taikuri',
   Iris: 'Lähitaistelija',
   Astra: 'Parantaja',
   Mira: 'Taikuri',
@@ -96,6 +97,17 @@ export function roleSynergyBonus(hero = starterHero, activeRole = '') {
 }
 
 export const heroUltimates = {
+  Selia: {
+    name: 'Varjoliekki',
+    kind: 'attack',
+    effect: 'shadow/eclipse',
+    palette: 'arcane',
+    secondaryEffect: 'explosions/plasma-explosion',
+    secondaryPalette: 'arcane',
+    size: 'large',
+    damageMult: 2.25,
+    summary: 'Varjoliekki (2.25× hyökkäys)',
+  },
   Lilith: {
     name: 'Varjopimennys',
     kind: 'attack',
@@ -236,7 +248,25 @@ export const lilithHero = {
   affinity: 'Taikuri',
   lore: 'Goth-katedraalin verikuun alla Lilith sitoi riimut mustaan pitsiin. Kun sauva kohoaa hänen kädessään, loitsujen liekit polttavat kirkkaammin kuin tähdet.',
 }
-const defaultDrawNames = ['Lilith', 'Vesper', 'Lyra', 'Selene', 'Iris', 'Astra', 'Mira', 'Kira']
+export const seliaHero = {
+  id: 'selia',
+  name: 'Selia',
+  tier: 3,
+  prefix: -1,
+  suffix: -1,
+  skill: '',
+  affinity: 'Taikuri',
+  lore: 'Selia pitää varjoliekkiä kämmenellään, kunnes se löytää kohteensa.',
+}
+
+export function heroPortraitFile(name) {
+  if (name === 'Lilith') return 'portrait-lilith.png'
+  if (name === 'Kira') return 'portrait-lyra.webp'
+  const key = ['Vesper', 'Lyra', 'Selene', 'Selia', 'Iris', 'Astra', 'Mira'].includes(name) ? name.toLowerCase() : 'photo'
+  return `portrait-${key}.webp`
+}
+
+const defaultDrawNames = ['Lilith', 'Vesper', 'Lyra', 'Selene', 'Iris', 'Astra', 'Mira', 'Kira', 'Selia']
 
 /** Expected weights of the joint (name, rarity) draw. A per-rarity card can be tuned independently. */
 export function heroDrawRows(names, rarityFind = 0, rules) {
@@ -256,7 +286,7 @@ export function drawHero(id, random = Math.random, rarityFind = 0, pack, rules) 
   const candidates = rows[tier].alternatives
   const name = candidates[weightedIndex(candidates.map(option => option.weight), random)].name
   const pick = (list) => Math.floor(random() * list.length)
-  const affinity = name === 'Kira' ? 'Jousiampuja' : heroRoles[pick(heroRoles)]
+  const affinity = name === 'Kira' ? 'Jousiampuja' : name === 'Selia' ? seliaHero.affinity : heroRoles[pick(heroRoles)]
   const lore = makeHeroLore(name, affinity, `${id}:${name}:${Math.floor(random() * 10000)}`)
   return {
     id,

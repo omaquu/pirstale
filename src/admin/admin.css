@@ -586,3 +586,188 @@
   .admin-card-gallery { grid-template-columns: repeat(auto-fill, minmax(min(100%, 8rem), 1fr)); }
 }
 
+
+.admin-season-packs {
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid #4e3b68;
+  background: #140e22;
+  margin-bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.admin-season-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.admin-season-head strong {
+  color: #ffe3a3;
+  font-size: 13.5px;
+}
+
+.admin-season-head span {
+  color: #b7a3d1;
+  font-size: 12px;
+}
+
+.admin-season-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.admin-pack-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid #4c3b66;
+  background: #1d1430;
+  color: #d6c5eb;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.admin-pack-pill.active {
+  border-color: #ecc16b;
+  background: #362250;
+  color: #fff4d6;
+}
+
+.admin-pack-pill small {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #2b1d42;
+  color: #bfa8de;
+  font-size: 10.5px;
+}
+
+.admin-boss-timer {
+  display: inline-block;
+  margin-top: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid #ecc16b;
+  background: #2f2042;
+  color: #ffe9ad;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.admin-season-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.admin-season-tab,
+.admin-season-add,
+.admin-edit-btn {
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid #594476;
+  background: #221636;
+  color: #e4d4f8;
+  font: 600 12.5px/1.2 system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.admin-season-tab.active,
+.admin-edit-btn.active {
+  border-color: #ecc16b;
+  background: #462b69;
+  color: #fff3d1;
+}
+
+.admin-season-add {
+  border-style: dashed;
+  color: #ffe3a3;
+}
+
+.admin-season-name {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: #bca8d8;
+}
+
+.admin-season-name input {
+  width: 150px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  border: 1px solid #574375;
+  background: #130d20;
+  color: #f8efff;
+  font-size: 12.5px;
+}
+
+.admin-rotation-compact {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  width: 100%;
+}
+
+.admin-boss-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  font-size: 12px;
+  color: #bba6d6;
+}
+
+.admin-boss-summary b {
+  color: #fff0cf;
+}
+
+.admin-rotation-row.editing {
+  border-color: #ecc16b;
+  background: #201433;
+}
+
+.admin-boss-editor {
+  width: 100%;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid #44325e;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.admin-boss-calc {
+  font-size: 12px;
+  color: #c5b3de;
+}
+
+.admin-boss-calc b {
+  color: #ffe7ac;
+}
+
+.boss-card-pills {
+  display: flex;
+  gap: 6px;
+}
+
+.pill-subtle {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #231838;
+  border: 1px solid #594476;
+  color: #ccb9e6;
+  font-size: 11px;
+  font-weight: 600;
+}

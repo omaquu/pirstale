@@ -88,8 +88,9 @@ test('per-rarity hero weights reach pack draws and vaulted packs leave raid rewa
     cards: {
       'hero:Nyx': { weight: 0 },
       'hero:Nyx:legendary': { weight: 1 },
-      'hero:Kira': { status: 'pending' },
-      'hero:Kira:legendary': { status: 'approved', weight: 100 },
+      'hero:Kira': { status: 'vaulted' },
+      'hero:Selia': { status: 'pending' },
+      'hero:Selia:legendary': { status: 'approved', weight: 100 },
     },
     packs: {
       equipment: { status: 'vaulted' },
@@ -101,7 +102,7 @@ test('per-rarity hero weights reach pack draws and vaulted packs leave raid rewa
   })
   assert.equal(heroPackChance('Nyx', 4, 'neko', rules), 1)
   assert.equal(heroPackChance('Nyx', 0, 'neko', rules), 0)
-  assert.equal(heroPackChance('Kira', 4, 'neko', rules), 0)
+  assert.equal(heroPackChance('Selia', 4, 'neko', rules), 0)
   assert.equal(heroPackChance('Astra', 0, 'cyberpunk', rules), 0)
   const slot = { id: 'hero', draft: starterDraft }
   const dropped = rollChestDrops({ bossId: 'iki-turso', slots: [slot], catalogRules: rules },

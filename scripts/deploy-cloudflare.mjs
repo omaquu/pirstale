@@ -7,6 +7,16 @@ import { randomUUID } from 'node:crypto'
 const cli = resolve('node_modules/wrangler/bin/wrangler.js')
 const run = (args, stdio = 'inherit') => execFileSync(process.execPath, [cli, ...args], { stdio, encoding: 'utf8' })
 const config = JSON.parse(readFileSync('wrangler.jsonc', 'utf8'))
+const pagesOnly = process.env.GITHUB_ACTIONS === 'true'
+  && /^\[pages only\]$/im.test(execFileSync('git', ['log', '-1', '--format=%B'], { encoding: 'utf8' }))
+if (pagesOnly) {
+  const origin = process.env.VITE_API_BASE?.trim() ||
+    (process.env.GITHUB_REPOSITORY === 'omaquu/pirstale' ? 'https://pirstale.kuronen-jukka.workers.dev' : '')
+  if (!origin || new URL(origin).protocol !== 'https:') throw new Error('Configure VITE_API_BASE for this Pages-only build.')
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, 'api_base=' + new URL(origin).origin + '\n')
+  console.log('Pages-only release. Reusing the existing raid API origin.')
+  process.exit(0)
+}
 const binding = config.d1_databases.find(database => database.binding === 'DB')
 const databases = JSON.parse(run(['d1', 'list', '--json'], ['ignore', 'pipe', 'inherit']))
 const accountUrl = 'https://api.cloudflare.com/client/v4/accounts/' + encodeURIComponent(process.env.CLOUDFLARE_ACCOUNT_ID)

@@ -6,7 +6,7 @@ export const heroPacks = [
   { id: 'streamer', name: 'On Air', theme: 'Moderni pelaaja ja some', color: '#ee8bcc', background: 'sun', portrait: 'portrait-selene.webp', heroes: ['Selene', 'Mira'], active: true },
   { id: 'vaporwave', name: 'Vapor', theme: 'Värikäs 90-luvun retro', color: '#c89aef', background: 'sun', portrait: 'portrait-lyra.webp', heroes: ['Lyra', 'Iris'], active: true },
   { id: 'dark', name: 'Dark-eGirl', theme: 'Gootti', color: '#ec8098', background: 'goth', portrait: 'portrait-lilith.png', heroes: ['Lilith', 'Vesper'], active: true },
-  { id: 'neko', name: 'Neko-eGirl', theme: 'Kissahahmot', color: '#f4bd80', background: 'forest', portrait: 'portrait-photo.webp', heroes: ['Nyx', 'Kira'], active: true },
+  { id: 'neko', name: 'Neko-eGirl', theme: 'Kissahahmot', color: '#f4bd80', background: 'forest', portrait: 'portrait-photo.webp', heroes: ['Nyx', 'Kira', 'Selia'], active: true },
 ]
 
 export const activeHeroPacks = heroPacks.filter((pack) => pack.active)

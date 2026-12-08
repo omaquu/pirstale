@@ -1,4 +1,4 @@
-import { isOfficialRaidBoss, officialRaidBosses, officialRaidBossId } from '../cards/raidBosses.mjs'
+import { bossBalanceFor, bossRewardsFor, isOfficialRaidBoss, officialRaidBosses, officialRaidBossId } from '../cards/raidBosses.mjs'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { BossKind, PracticeTable } from '../cards/card'
 import { workshopFetch } from '../cards/practice'
@@ -18,6 +18,7 @@ type BossSummary = {
   equipDropMult: number
   heroDropMult: number
   rarityBonus: number
+  goldReward?: number
   difficulty: number
 }
 
@@ -59,9 +60,17 @@ const tabs = [
 type Tab = typeof tabs[number][0]
 const getTab = (): Tab => tabs.find(([key]) => location.hash === '#' + key)?.[0] ?? 'bosses'
 
+function formatCountdown(ms: number) {
+  const totalSec = Math.max(0, Math.ceil(ms / 1000))
+  const min = Math.floor(totalSec / 60)
+  const sec = totalSec % 60
+  return `${String(min).padStart(2, '0')}:${String(sec).padStart(2, '0')}`
+}
+
 export default function AdminPanel() {
   const [tab, setTab] = useState(getTab)
   const [data, setData] = useState<AdminPayload | null>(null)
+  const [nowMs, setNowMs] = useState(() => Date.now())
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
   const [needsAccess, setNeedsAccess] = useState(false)
@@ -92,7 +101,11 @@ export default function AdminPanel() {
   useEffect(() => {
     refresh()
     const id = window.setInterval(refresh, 4000)
-    return () => clearInterval(id)
+    const tick = window.setInterval(() => setNowMs(Date.now()), 1000)
+    return () => {
+      window.clearInterval(id)
+      window.clearInterval(tick)
+    }
   }, [refresh])
 
   async function runAction(label: string, query: string, payload: Record<string, unknown>) {
@@ -157,6 +170,17 @@ export default function AdminPanel() {
   const activeBossId = officialRaidBossId(data?.table?.bossId)
   const round = data?.table?.round
   const profiles = data?.profiles ?? []
+  const bossNameOf = (id?: BossKind) => bosses.find((b) => b.id === id)?.name ?? id ?? '—'
+  const nextBossInfo = data?.table?.nextBoss
+  const upcomingBossId = nextBossInfo?.bossId && isOfficialRaidBoss(nextBossInfo.bossId) ? nextBossInfo.bossId : activeBossId
+  const activeSeasonName =
+    data?.rules?.bosses?.seasons?.find(s => s.id === data.rules?.bosses?.activeSeason)?.name ?? 'Season 1'
+
+  const timerLabel = round?.phase === 'PLAY_CARD' && round.phaseEndsAt > 0
+    ? `Liittyminen auki · Taistelu alkaa ${formatCountdown(round.phaseEndsAt - nowMs)}`
+    : nextBossInfo
+      ? `Seuraava bossi: ${bossNameOf(upcomingBossId)} · Ilmestyy ${formatCountdown(nextBossInfo.arrivesAt - nowMs)}`
+      : null
 
   return (
     <main className="admin-shell">
@@ -164,9 +188,14 @@ export default function AdminPanel() {
         <div className="admin-brand">
           <h1>Pirstale · Admin-paneeli</h1>
           <span>
-            Aktiivinen bossi: <b>{bosses.find((b) => b.id === activeBossId)?.name ?? activeBossId}</b> · Tila:{' '}
-            <b>{round?.phase ?? 'IDLE'}</b> ({round?.slots?.length ?? 0}/12 korttia)
+            Aktiivinen: <b>{bossNameOf(activeBossId)}</b> · Tila: <b>{round?.phase ?? 'IDLE'}</b> ({round?.slots?.length ?? 0}/12 korttia) ·{' '}
+            <b>{activeSeasonName}</b>
           </span>
+          {timerLabel && (
+            <span className="admin-boss-timer" role="timer">
+              ⏱ {timerLabel}
+            </span>
+          )}
         </div>
         <nav className="admin-links">
           <a href="#dev">Dev-demopöytä</a>
@@ -214,42 +243,17 @@ export default function AdminPanel() {
               type="button"
               className="primary"
               disabled={busy}
-              onClick={() => runAction('5 kortin raid käynnistetty!', '?demoRaid=1', { bossId: activeBossId, count: 5 })}
+              onClick={() => runAction(`${bossNameOf(upcomingBossId)} — raidi avattu, odotetaan pelaajia (1–12 pel.)!`, '?admin=1', { action: 'open_raid', bossId: upcomingBossId })}
             >
-              ⚔ Käynnistä 5 kortin raid
+              ⚔ Käynnistä raidi (avaa liittyminen · {bossNameOf(upcomingBossId)})
             </button>
             <button
               type="button"
               className="primary"
-              disabled={busy}
-              onClick={() => runAction('10 kortin raid käynnistetty!', '?demoRaid=1', { bossId: activeBossId, count: 10 })}
+              disabled={busy || round?.phase !== 'PLAY_CARD' || !(round?.slots?.length > 0)}
+              onClick={() => runAction('Taistelu aloitettu!', '?admin=1', { action: 'start_battle' })}
             >
-              ⚔ Käynnistä 10 kortin raid
-            </button>
-            <button
-              type="button"
-              disabled={busy || round?.phase !== 'PLAY_CARD'}
-              onClick={() => runAction('PLAY_CARD-kierros aloitettu!', '?start=1', {})}
-            >
-              ▶ Aloita odottava kierros ({round?.slots?.length ?? 0})
-            </button>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() =>
-                runAction('Aarrearkku-luutti testattu!', '?admin=1', { action: 'trigger_chest', bossId: activeBossId, count: 5 })
-              }
-            >
-              🎁 Testaa Aarrearkku (5)
-            </button>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() =>
-                runAction('10 pelaajan Aarrearkku testattu!', '?admin=1', { action: 'trigger_chest', bossId: activeBossId, count: 10 })
-              }
-            >
-              🎁 Testaa Aarrearkku (10)
+              ▶ Aloita taistelu nyt ({round?.slots?.length ?? 0}/12)
             </button>
             <button
               type="button"
@@ -263,36 +267,43 @@ export default function AdminPanel() {
 
           <div className="boss-grid">
             {bosses.map((boss) => {
+              const isNext = boss.id === upcomingBossId
               const isSelected = boss.id === activeBossId
+              const bal = bossBalanceFor(data?.rules?.bosses, boss.id)
+              const rew = bossRewardsFor(data?.rules?.bosses, boss.id)
+              const hp5 = Math.round(rew.baseHp * bal.hpMultiplier)
+              const hp12 = Math.round(rew.baseHp * (12 / 5) * 1.35 * bal.hpMultiplier)
+              const extra12Pct = Math.round(rew.extraAttackMax * 100)
               return (
-                <article key={boss.id} className={`boss-card${isSelected ? ' active' : ''}`}>
+                <article key={boss.id} className={`boss-card${isNext ? ' active' : ''}`}>
                   <div className="boss-card-head">
                     <div>
                       <h2>{boss.name}</h2>
                       <small>
-                        Elementti: {ELEMENT_LABELS[boss.element] ?? boss.element} · Vaikeus ×{boss.difficulty.toFixed(2)}
+                        Elementti: {ELEMENT_LABELS[boss.element] ?? boss.element} · DMG ×{bal.damageMultiplier}
                       </small>
                     </div>
-                    {isSelected && <span className="pill-active">Aktiivinen</span>}
+                    <div className="boss-card-pills">
+                      {isNext && <span className="pill-active">Seuraava bossi</span>}
+                      {isSelected && !isNext && <span className="pill-subtle">Pöydällä</span>}
+                    </div>
                   </div>
                   <div className="boss-stats-grid">
                     <div>
-                      <span>5 pelaajan HP</span>
-                      <b>{boss.baseline5Hp} HP</b>
+                      <span>5 pel. / 12 pel. HP</span>
+                      <b>{hp5} / {hp12} HP</b>
                     </div>
                     <div>
-                      <span>10 pelaajan HP (2×)</span>
-                      <b>{boss.baseline5Hp * 2} HP</b>
+                      <span>Lisähyökkäys (1→12p)</span>
+                      <b>0% → {extra12Pct}%</b>
                     </div>
                     <div>
-                      <span>Varuste-drop ×</span>
-                      <b>{boss.equipDropMult.toFixed(2)}×</b>
+                      <span>Varuste / Hahmo-drop</span>
+                      <b>{rew.equipDropMult.toFixed(2)}× / {rew.heroDropMult.toFixed(2)}×</b>
                     </div>
                     <div>
-                      <span>Hahmo-drop × / Rarity</span>
-                      <b>
-                        {boss.heroDropMult.toFixed(2)}× · +{boss.rarityBonus}%
-                      </b>
+                      <span>Kolikot / Rarity</span>
+                      <b>{rew.goldReward} 🪙 · +{rew.rarityBonus}%</b>
                     </div>
                   </div>
                   <div className="boss-el-row">
@@ -314,20 +325,20 @@ export default function AdminPanel() {
                     </div>
                   </div>
                   <div className="boss-card-actions">
-                    {bosses.length > 1 && <button
+                    <button
                       type="button"
                       disabled={busy}
-                      onClick={() => runAction(`Bossi vaihdettu: ${boss.name}`, '?boss=1', { bossId: boss.id })}
+                      onClick={() => runAction(`Seuraavaksi bossiksi valittu: ${boss.name}`, '?boss=1', { bossId: boss.id, queueNext: true })}
                     >
-                      Valitse bossi
-                    </button>}
+                      Valitse seuraavaksi
+                    </button>
                     <button
                       type="button"
                       className="primary"
                       disabled={busy}
-                      onClick={() => runAction(`${boss.name} (10 kortin raid) käynnistetty!`, '?demoRaid=1', { bossId: boss.id, count: 10 })}
+                      onClick={() => runAction(`${boss.name} — raidi avattu, odotetaan pelaajia (1–12 pel.)!`, '?admin=1', { action: 'open_raid', bossId: boss.id })}
                     >
-                      10p Raid
+                      ⚔ Käynnistä raidi
                     </button>
                   </div>
                 </article>

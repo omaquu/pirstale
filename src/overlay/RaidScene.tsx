@@ -32,6 +32,12 @@ import { BEACON_REACH } from './ikiTurso/beaconOcclusion.js'
 import { lootFlightStart } from '../cards/raidResults.mjs'
 import type { KalmaCombat } from './kalma/kalmaTrial'
 import KalmaArena, { type KalmaTrial } from './kalma/KalmaArena'
+import type { KittTrial } from './kitt/KittArena'
+import { KittTreasureDrop, kittChestTiming, kittHoodChestPos, kittLootOrigin } from './kitt/KittTreasureDrop'
+import { KITT_BASE_Z, kittCombat } from '../cards/kittCombat.mjs'
+import { lazy } from 'react'
+
+const KittArena = lazy(() => import('./kitt/KittArena'))
 import IkiTursoActor, { IkiTreasure } from './ikiTurso/IkiTursoActor'
 import { ikiWorld, seaActorTransform, type IkiTrial } from './ikiTurso/rig'
 import { ActorShadowProxies, DynamicShadowLight } from './ShadowProxies'
@@ -125,6 +131,8 @@ function StageCamera({
   ikiTrial,
   deathAt,
   spider = false,
+  kitt = false,
+  kittTrial,
   spiderArrivalAt = -Infinity,
   spiderChestAt = -Infinity,
 }: {
@@ -139,13 +147,15 @@ function StageCamera({
   ikiTrial?: IkiTrial
   deathAt?: number
   spider?: boolean
+  kitt?: boolean
+  kittTrial?: KittTrial
   spiderArrivalAt?: number
   spiderChestAt?: number
 }) {
   const orthoCamera = useRef<OrthoCamera>(null)
   const seaCamera = useRef<SeaCamera>(null)
   const perspective = sea && !openSea
-  const orbit = useSpiderOrbit(spider && previewFrame)
+  const orbit = useSpiderOrbit((spider || kitt) && previewFrame)
   const { width, height } = useThree((state) => state.size)
   const cineClock = useRef(0)
   const lastZoom = useRef(0)
@@ -179,7 +189,10 @@ function StageCamera({
     input.yaw = MathUtils.damp(input.yaw, cfg.cameraYaw, 13, dt)
     input.pitch = MathUtils.damp(input.pitch, cfg.cameraPitch, 13, dt)
     input.zoom = MathUtils.damp(input.zoom, cfg.cameraZoom, 13, dt)
-    if (cfg.cinematicCamera && !reducedMotion) {
+    orbit.current.yaw = MathUtils.damp(orbit.current.yaw, orbit.current.targetYaw, 18, dt)
+    orbit.current.pitch = MathUtils.damp(orbit.current.pitch, orbit.current.targetPitch, 18, dt)
+    orbit.current.zoom = MathUtils.damp(orbit.current.zoom, orbit.current.targetZoom, 16, dt)
+    if (cfg.cinematicCamera && !reducedMotion && !orbit.current.dragging) {
       cineClock.current += dt
     }
 
@@ -228,7 +241,7 @@ function StageCamera({
       ? Math.min(perspectiveDensity, width / 9.2)
       : Math.min(width / (openSea ? 15.5 : 18.2), height / (openSea ? 8.7 : sea ? 9.9 : 11.6))
     if (perspective && previewFrame) baseZoom *= .81
-    baseZoom *= input.zoom * cineZoom * filmZoom
+    baseZoom *= input.zoom * cineZoom * filmZoom * orbit.current.zoom
     if (film) {
       // Fit the elliptical table, the rim below it and the lighthouse above it in the ortho viewport.
       const boundsX = 3.75, boundsZ = 4.70
@@ -259,6 +272,43 @@ function StageCamera({
       pose.position.x += groundShake * .13
       pose.focus.y += groundShake * .06
     }
+    if (kitt && !reducedMotion) {
+      if (kittTrial && deathAt === undefined && (cfg.cinematicCamera || kittTrial.move === 'intro')) {
+        const kAge = (now - kittTrial.at) / 1000
+        const dur = (kittCombat[kittTrial.move]?.durationMs ?? 4000) / 1000
+        if (kAge >= 0 && kAge < dur) {
+          const env = cue(kAge, 0, 0.45) * (1 - cue(kAge, dur - 0.85, dur))
+          if (kittTrial.move === 'intro') {
+            const emerge = cue(kAge, 0.2, 2.75)
+            const boost = cue(kAge, 3.15, 3.85) * (1 - cue(kAge, 5.2, dur))
+            pose.focus.lerp(pose.goal.set(0, 0.58 + 0.16 * boost, MathUtils.lerp(-3.1, KITT_BASE_Z + 0.35, emerge)), env * 0.62)
+            baseZoom *= 1 + (0.09 + 0.1 * boost) * env
+          } else if (kittTrial.move === 'ram_charge') {
+            const charge = cue(kAge, 0.7, 2.0) * (1 - cue(kAge, 2.9, dur))
+            pose.focus.lerp(pose.goal.set(focusX * 0.55, 0.55, MathUtils.lerp(KITT_BASE_Z + 0.2, 0.55, charge)), env * 0.64)
+            baseZoom *= 1 + (0.08 + 0.12 * charge) * env
+          } else if (kittTrial.move === 'drone_smoke') {
+            const drop = cue(kAge, 1.0, 2.1)
+            pose.focus.lerp(pose.goal.set(0, MathUtils.lerp(1.55, 0.72, drop), MathUtils.lerp(-1.5, 0.45, drop)), env * 0.55)
+            baseZoom *= 1 + 0.09 * env
+          } else if (kittTrial.move === 'donut_sweep') {
+            const spin = cue(kAge, 0.6, 1.9) * (1 - cue(kAge, 3.1, dur))
+            pose.focus.lerp(pose.goal.set(Math.sin(kAge * 4.5) * 0.35 * spin, 0.52, MathUtils.lerp(KITT_BASE_Z, 0.18, spin)), env * 0.62)
+            baseZoom *= 1 + (0.08 + 0.1 * spin) * env
+          } else {
+            pose.focus.lerp(pose.goal.set(0, 0.58, KITT_BASE_Z + 0.25), env * 0.54)
+            baseZoom *= 1 + 0.1 * env
+          }
+        }
+      }
+      if (deathAt !== undefined) {
+        const kAge = (now - deathAt) / 1000
+        const kShake = spiderTremor(kAge - kittChestTiming.launch) * 1.15
+          + spiderTremor(kAge - kittChestTiming.land) * .68
+        pose.position.x += kShake * .14
+        pose.focus.y += kShake * .07
+      }
+    }
     const age = (now - shakeAt) / 1000
     if (!reducedMotion && age >= 0 && age < 0.55) {
       const amp = Math.exp(-age * 7.5) * 0.22
@@ -271,8 +321,8 @@ function StageCamera({
     }
 
     const deathAge = deathAt === undefined ? -1 : (now - deathAt) / 1000
-    const deathCameraEnd = spider ? spiderDefeat.chestOpen + 1.35 : DEATH_CAMERA_END
-    if ((sea || spider) && !reducedMotion && deathAt !== undefined && deathAge >= 0 && deathAge < deathCameraEnd) {
+    const deathCameraEnd = spider ? spiderDefeat.chestOpen + 1.35 : kitt ? kittChestTiming.openEnd + 2.6 : DEATH_CAMERA_END
+    if ((sea || spider || kitt) && !reducedMotion && deathAt !== undefined && deathAge >= 0 && deathAge < deathCameraEnd) {
       if (deathShot.current?.at !== deathAt || previousCamera.current !== camera) {
         const hasPose = previousCamera.current === camera
         pose.openingFocus.copy(hasPose ? pose.lastFocus : pose.focus)
@@ -280,15 +330,28 @@ function StageCamera({
         deathShot.current = { at: deathAt, firstAge: deathAge, zoom: hasPose ? camera.zoom : baseZoom }
       }
       const { firstAge, zoom } = deathShot.current
-      const approach = cue(deathAge - firstAge, .05, spider ? 1.55 : 2.1)
-      const reveal = spider ? cue(deathAge, spiderDefeat.chestFall - .30, spiderDefeat.chestLand)
-        : cue(deathAge, fallTiming.fall + .55, fallTiming.treasure + .75)
-      const resume = cue(deathAge, spider ? spiderDefeat.chestOpen : fallTiming.duration + .65, deathCameraEnd)
+      const approach = cue(deathAge - firstAge, .05, spider ? 1.55 : kitt ? 1.05 : 2.1)
+      const reveal = spider
+        ? cue(deathAge, spiderDefeat.chestFall - .30, spiderDefeat.chestLand)
+        : kitt
+          ? cue(deathAge, kittChestTiming.launch, kittChestTiming.land)
+          : cue(deathAge, fallTiming.fall + .55, fallTiming.treasure + .75)
+      const resume = cue(
+        deathAge,
+        spider ? spiderDefeat.chestOpen : kitt ? kittChestTiming.openEnd + 1.25 : fallTiming.duration + .65,
+        deathCameraEnd,
+      )
       if (spider) {
         const fall = cue(deathAge, spiderDefeat.chestFall, spiderDefeat.chestLand)
         const trackY = MathUtils.lerp(1.16, .43, reveal) + 1.15 * reveal * (1 - fall)
         pose.goal.set(spiderChestPosition[0], trackY, MathUtils.lerp(-2.20, spiderChestPosition[2], reveal))
         pose.goal.y += spiderTremor(deathAge - spiderDefeat.chestLand) * .07
+      } else if (kitt) {
+        const flightArc = 4 * reveal * (1 - reveal)
+        const trackY = MathUtils.lerp(0.55, kittHoodChestPos[1] + 0.34, reveal) + 1.45 * flightArc
+        const trackZ = MathUtils.lerp(KITT_BASE_Z + 0.18, kittHoodChestPos[2], reveal)
+        pose.goal.set(kittHoodChestPos[0], trackY, trackZ)
+        pose.goal.y += spiderTremor(deathAge - kittChestTiming.land) * .08
       } else {
         pose.goal.set(
           MathUtils.lerp(FALL_FOCUS[0], CHEST_FOCUS[0], reveal),
@@ -373,6 +436,7 @@ export function RaidScene({
   arenaPreview,
   kalmaTrial,
   kalmaCombat,
+  kittTrial,
   ikiTrial,
   spiderArrivalAt,
 }: {
@@ -418,6 +482,7 @@ export function RaidScene({
   arenaPreview?: ReactNode
   kalmaCombat?: KalmaCombat
   kalmaTrial?: KalmaTrial
+  kittTrial?: KittTrial
   ikiTrial?: IkiTrial
   spiderArrivalAt?: number
 }) {
@@ -442,11 +507,14 @@ export function RaidScene({
   }, [slots, count, sea])
   const chestVisible = Number.isFinite(chestOpenAt) && bossHp <= 0
   const spider = bossId === 'spider'
-  const authoredArena = sea || kalma || Boolean(arenaPreview)
+  const kitt = bossId === 'kitt'
+  const spiderLootStyle = spider || kitt
+  const authoredArena = sea || kalma || kitt || Boolean(arenaPreview)
   const deathAt = bossHp <= 0
     ? Number.isFinite(bossShatterAt) ? bossShatterAt : Number.isFinite(chestOpenAt) ? chestOpenAt : undefined
     : undefined
   const spiderChestAt = spider ? deathAt : undefined
+  const kittChestAt = kitt ? deathAt : undefined
   const livingSpiderArrivalAt = spider && deathAt === undefined ? spiderArrivalAt : undefined
   const lootAt = lootFlightStart(rewardStartAt ?? chestOpenAt, deathAt, authoredArena, bossId)
   const goldPickups = useMemo(() => new Map(goldFlights.map(flight => [flight.slotId, lootAt + flight.landAtMs])), [goldFlights, lootAt])
@@ -485,7 +553,9 @@ export function RaidScene({
   // Compute reactive cinematic camera focus from current combat action (active hero, boss wind-up, ultimate, or treasure chest)
   const nowPerf = performance.now()
   const activeHeroIdx = slots.findIndex((s) => s.activeTurn || s.charging || (nowPerf - (s.ultAt ?? -Infinity) < 1800))
+  const kittActing = Boolean(kittTrial && nowPerf - kittTrial.at < (kittCombat[kittTrial.move]?.durationMs ?? 4000))
   const bossActing =
+    kittActing ||
     nowPerf - bossAttackAt < 1400 ||
     nowPerf - bossSweepAt < 1400 ||
     nowPerf - bossBreathAt < 1600 ||
@@ -539,6 +609,8 @@ export function RaidScene({
         ikiTrial={ikiTrial}
         deathAt={deathAt}
         spider={spider}
+        kitt={kitt}
+        kittTrial={kittTrial}
         spiderArrivalAt={livingSpiderArrivalAt}
         spiderChestAt={spiderChestAt}
       />
@@ -590,14 +662,17 @@ export function RaidScene({
       <directionalLight position={[4, 2, 1]} intensity={0.95} color={kalma ? '#cbbda9' : '#ff9d9a'} />
       {arenaPreview ?? (spider ? <SpiderCavern arrivalAt={livingSpiderArrivalAt} chestAt={spiderChestAt} reducedMotion={reducedMotion} /> : kalma
         ? <KalmaArena slots={actorSlots} trial={kalmaTrial} kalmaCombat={kalmaCombat} defeatedAt={deathAt} hitAt={bossHitAt} reducedMotion={reducedMotion} />
-            : <RitualTable bossId={bossId} slotCount={count} reducedMotion={reducedMotion} sea={sea} rain={rain} referenceWater={referenceWater} ikiTrial={deathAt === undefined ? ikiTrial : undefined} defeatedAt={deathAt} beamReach={beaconDistance} occupiedBerths={occupiedBerths} />)}
+        : kitt
+          ? <Suspense fallback={null}><KittArena slots={actorSlots} trial={kittTrial} hitAt={bossHitAt} defeatedAt={deathAt} rain={rain} reducedMotion={reducedMotion} /></Suspense>
+          : <RitualTable bossId={bossId} slotCount={count} reducedMotion={reducedMotion} sea={sea} rain={rain} referenceWater={referenceWater} ikiTrial={deathAt === undefined ? ikiTrial : undefined} defeatedAt={deathAt} beamReach={beaconDistance} occupiedBerths={occupiedBerths} />)}
       {rain && !sea && !reducedMotion && <RainField />}
-      <ActorShadowProxies actors={actorSlots} sea={sea} bossId={bossId} chestVisible={chestVisible && !spider}
+      <ActorShadowProxies actors={actorSlots} sea={sea} bossId={bossId} chestVisible={chestVisible && !spiderLootStyle}
         showBoss={!authoredArena} gaussianPlayers={actorSlots.some(usesPlayerGaussian)} spiderProxy={spiderShadow} />
       {livingSpiderArrivalAt !== undefined && nowPerf < livingSpiderArrivalAt + 5000 && (
         <SpiderArrivalEffects startedAt={livingSpiderArrivalAt} reducedMotion={reducedMotion} bossPose={spiderShadow} />
       )}
       {spiderChestAt !== undefined && <SpiderTreasureDrop startedAt={spiderChestAt} reducedMotion={reducedMotion} />}
+      {kittChestAt !== undefined && <KittTreasureDrop startedAt={kittChestAt} reducedMotion={reducedMotion} />}
       {(kalma || arenaPreview) && deathAt !== undefined && <IkiTreasure startedAt={deathAt} position={[0, -.37, -2.30]} />}
       {sea && <IkiTursoActor defeatedAt={deathAt} trial={ikiTrial} reducedMotion={reducedMotion} beam={beaconDistance} />}
       <BossFloorGauge
@@ -623,7 +698,7 @@ export function RaidScene({
           actors={actorSlots}
           showBoss={!authoredArena}
           spiderShadow={bossId === 'spider' ? spiderShadow : undefined}
-          bossId={bossId === 'iki-turso' ? 'angler' : bossId === 'kalma' ? 'warden' : bossId}
+          bossId={bossId === 'iki-turso' ? 'angler' : bossId === 'kalma' || bossId === 'kitt' ? 'warden' : bossId}
           bossHealth={bossHp}
           bossHitAt={bossHitAt}
           bossAttackAt={bossAttackAt}
@@ -638,7 +713,7 @@ export function RaidScene({
           bossEmberBurnAt={bossEmberBurnAt}
           bossEmberNovaAt={bossEmberNovaAt}
           bossShatterAt={spider ? deathAt : bossShatterAt}
-          chestOpenAt={spider ? -Infinity : chestOpenAt}
+          chestOpenAt={spiderLootStyle ? -Infinity : chestOpenAt}
           spiderArrivalAt={livingSpiderArrivalAt}
           pixelRows={620}
           reducedMotion={reducedMotion}
@@ -647,15 +722,15 @@ export function RaidScene({
           <FlyingLootPacks
             drops={chestDrops}
             startedAt={lootAt}
-            origin={spider ? spiderLootOrigin : undefined}
-            riseFromChest={spider}
+            origin={kitt ? kittLootOrigin : spider ? spiderLootOrigin : undefined}
+            riseFromChest={spiderLootStyle}
             slotPositions={slotPositions}
             onDropLand={onDropLand ?? (() => {})}
           />
         )}
-        {spider && chestVisible && goldFlights.length > 0 && (
+        {spiderLootStyle && chestVisible && goldFlights.length > 0 && (
           <FlyingGoldCoins flights={goldFlights} startedAt={lootAt} slotPositions={slotPositions}
-            origin={spiderLootOrigin} reducedMotion={reducedMotion} />
+            origin={kitt ? kittLootOrigin : spiderLootOrigin} reducedMotion={reducedMotion} />
         )}
       </Suspense>
       <Suspense fallback={null}>

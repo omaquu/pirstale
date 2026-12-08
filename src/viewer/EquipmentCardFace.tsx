@@ -1,4 +1,4 @@
-import { partyAuraLabel } from '../cards/equipment.mjs'
+import { itemPerkText } from '../cards/equipment.mjs'
 import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react'
 import { moveCardParallax, resetCardParallax } from './cardMotion'
 import { LegendaryFoil } from './LegendaryFoil'
@@ -27,6 +27,7 @@ export function equipmentCardPrint(item: EquipmentItem) {
 export function EquipmentCardFace({ item, state }: { item: EquipmentItem; state?: ReactNode }) {
   const grade = rarity(item.id)
   const tierId = itemTier(item.id).tier
+  const { bonuses, drawbacks } = itemPerkText(item.id)
   const illustrated = hasGeneratedEquipmentArt(item.image, item.id)
   const scenicBackground = illustrated ? undefined
     : `linear-gradient(#100e191f, #100e1959), url("${equipmentBackdrop(item.element)}")`
@@ -84,7 +85,12 @@ export function EquipmentCardFace({ item, state }: { item: EquipmentItem; state?
             {item.heal > 0 ? ` · Par. +${item.heal}` : item.vitality > 0 ? ` · HP +${item.vitality}` : item.critical > 0 ? ` · Kritti +${item.critical}%` : ''}
           </span>
         ) : grade !== 'regular' && <span className="item-role">{grade === 'unique' ? 'Uniikki' : 'Legendaarinen'}</span>}
-        {partyAuraLabel(item.id) ? <span className="party-aura">{partyAuraLabel(item.id)}</span> : 'lore' in item && item.lore && <span className="item-lore">{item.lore}</span>}
+        {bonuses.length > 0
+          ? <span className="item-perks">
+            {bonuses.map(text => <span className="party-aura" key={text}>{text}</span>)}
+            {drawbacks.map(text => <span className="item-drawback" key={text}>{text}</span>)}
+          </span>
+          : 'lore' in item && item.lore && <span className="item-lore">{item.lore}</span>}
         {state && <span className="item-state">{state}</span>}
       </span>
     </span>

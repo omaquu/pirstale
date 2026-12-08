@@ -7,6 +7,9 @@ export function lootFlightStart(rewardStart, deathAt, authoredArena, bossId) {
   if (bossId === 'spider' && Number.isFinite(deathAt)) {
     return Math.max(rewardStart, deathAt + spiderDefeat.chestOpen * 1000)
   }
+  if (bossId === 'kitt' && Number.isFinite(deathAt)) {
+    return Math.max(rewardStart, deathAt + 3220)
+  }
   if (bossId === 'iki-turso' && Number.isFinite(deathAt)) {
     return Math.max(rewardStart, deathAt + fallTiming.chestOpen * 1000)
   }
@@ -16,7 +19,7 @@ export function lootFlightStart(rewardStart, deathAt, authoredArena, bossId) {
 }
 
 export function spiderGoldFlights(round) {
-  if (round?.bossId !== 'spider' || round.phase !== 'REWARD' || round.winner !== 'party') return []
+  if ((round?.bossId !== 'spider' && round?.bossId !== 'kitt') || round.phase !== 'REWARD' || round.winner !== 'party') return []
   return (round.combatReport ?? []).filter(entry => entry.goldWon > 0).map((entry, index) => {
     const launchAtMs = 120 + index * 115
     return { slotId: entry.slotId, launchAtMs, landAtMs: launchAtMs + 740 }

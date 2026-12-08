@@ -343,8 +343,9 @@ export function HeroCard({
           {card.grade === 'legendary' && !showBack && !isBroken && <LegendaryFoil />}
           <div className="readable-card"><h2>{card.name}</h2><p>{finishes[card.grade].label} · {card.stats.role} · {card.element.label}</p>
             <p>{card.condition.hp}/{card.condition.maximum} HP · {card.condition.infinite ? 'Ikuinen' : `${card.condition.uses}/${card.condition.maxUses} käyttöä`}</p>
-            <p>Hyökkäys {card.stats.attack}, suoja {card.stats.shield}, nopeus {card.stats.speed}, kriittinen {card.stats.critical} %, väistö {card.stats.dodge} %, parannus {card.stats.heal}.</p>
+            <p>Hyökkäys {card.stats.attack}, suoja {card.stats.shield}, nopeus {card.stats.speed}, kriittinen {card.stats.guaranteedCritical ? 100 : card.stats.critical} %, väistö {card.stats.dodge} %, parannus {card.stats.heal}.</p>
             {card.hasUltimate && <p>Ultimate: {card.ultimateName} · {card.ultimateSummary}.</p>}
+            {card.heroPerks?.length ? <p>{card.heroPerks.join(' · ')}</p> : null}
             <p>{card.lore}</p></div>
           {fusion > 0 && <span key={fusion} className="fusion-burst" aria-hidden="true" />}
           {card.condition.repairingRounds > 0 && (

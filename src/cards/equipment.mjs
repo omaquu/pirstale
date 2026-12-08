@@ -4,6 +4,7 @@ import { readAppearance } from './appearance.mjs'
 import { accessories } from './collection-accessories.mjs'
 import { clothing } from './collection-clothing.mjs'
 import { collectionWeapons } from './collection-weapons.mjs'
+import { heroRarityPerk, itemRarityPerk, rarityPerkText } from './rarityPerks.mjs'
 /** @typedef {'wings' | 'clothing' | 'ears' | 'glasses' | 'tail'} Slot */
 /** @typedef {{id:string,label:string,image:string,element:'shadow'|'ice'|'gold'|'fire'|'water'|'lightning'|'poison',attack:number,shield:number,lore:string,doubleAttack?:number,rarityFind?:number,dodge?:number,shieldGrant?:number,lootLuck?:number,partyShield?:number,partyLootQuantity?:number,tier?:string}} Gear */
 /** @type {Record<Slot,Gear[]>} */
@@ -108,6 +109,13 @@ export function partyAuraLabel(id) {
   if (outfit?.partyShield) return `Koko ryhmälle +${outfit.partyShield} suojaa`
   if (outfit?.partyLootQuantity) return `Koko ryhmälle +${outfit.partyLootQuantity} % saalista`
   return ''
+}
+
+export function itemPerkText(id) {
+  const text = rarityPerkText(itemRarityPerk(id))
+  const aura = partyAuraLabel(id)
+  if (aura) text.bonuses.unshift(aura)
+  return text
 }
 
 const weaponStyles = new Map(collectionWeapons.map(({ id, style }) => [id, style]))
@@ -310,6 +318,8 @@ export function cardStats(draft, rules = getCatalogRules()) {
     lootLuck,
     rarityFind,
     startShield,
+    guaranteedCritical: false,
+    missChance: 0,
   }
   const hero = draft.hero ?? starterHero
   const sources = [heroCatalogId(hero.name, hero.tier), draft.weapon, ...Object.values(draft.parts)]
@@ -323,6 +333,22 @@ export function cardStats(draft, rules = getCatalogRules()) {
       stats[field] += rule.stats[field]
       edited.add(field)
     }
+  }
+  const perks = [heroRarityPerk(hero.tier), itemRarityPerk(draft.weapon), ...slots.map(slot => itemRarityPerk(draft.parts[slot]))]
+  let healthMultiplier = 1
+  for (const perk of perks) {
+    if (!perk) continue
+    for (const [field, amount] of Object.entries(perk.stats ?? {})) {
+      stats[field] += amount
+      edited.add(field)
+    }
+    healthMultiplier *= 1 + (perk.healthPercent ?? 0) / 100
+    stats.guaranteedCritical ||= Boolean(perk.guaranteedCritical)
+    stats.missChance = Math.max(stats.missChance, perk.missChance ?? 0)
+  }
+  if (healthMultiplier !== 1) {
+    stats.vitality = Math.round(stats.vitality * healthMultiplier)
+    edited.add('vitality')
   }
   for (const field of edited) stats[field] = Math.max(0, stats[field])
   if (edited.has('vitality')) stats.vitality = Math.max(1, stats.vitality)

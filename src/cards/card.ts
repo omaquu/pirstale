@@ -1,4 +1,5 @@
-import { heroLoreOf, heroUltimateOf, tiers, starterHero } from './heroes.mjs'
+import { heroLoreOf, heroPortraitFile, heroUltimateOf, tiers, starterHero } from './heroes.mjs'
+import { heroRarityPerk, rarityPerkText } from './rarityPerks.mjs'
 import type { normalizeCatalogRules } from './catalogRules.mjs'
 import type { readGameRules } from './gameRules.mjs'
 import {
@@ -19,7 +20,7 @@ import {
 } from './equipment.mjs'
 
 export type { Draft }
-export type BossKind = 'warden' | 'spider' | 'ember' | 'angler' | 'wasp' | 'iki-turso' | 'kalma'
+export type BossKind = 'warden' | 'spider' | 'ember' | 'angler' | 'wasp' | 'iki-turso' | 'kalma' | 'kitt'
 export type RoundPhase = 'IDLE' | 'PLAY_CARD' | 'REVEAL_AND_BATTLE' | 'REWARD'
 
 export type ChestDrop = {
@@ -95,6 +96,8 @@ export type BattleEvent = {
     | 'kalma_hit'
     | 'kalma_block'
     | 'kalma_skull_hit'
+    | 'kitt_move'
+    | 'kitt_hit'
     | 'poison_tick'
     | 'frozen_skip'
     | 'stun_skip'
@@ -103,6 +106,8 @@ export type BattleEvent = {
   kalmaSkullTargets?: string[]
   kalmaShieldHp?: number
   kalmaMove?: 'skulls' | 'shield' | 'scratch' | 'vortex'
+  kittMove?: 'intro' | 'ram_charge' | 'drone_smoke' | 'turbo_boost' | 'emp_pulse' | 'donut_sweep'
+  kittTargets?: string[]
   move?: 'attack' | 'bite' | 'dive' | 'sweep'
   roll?: number
   startingSide?: 'party' | 'boss'
@@ -119,8 +124,12 @@ export type BattleEvent = {
   burningTurns?: number
   poisoned?: boolean
   poisonTurns?: number
+  blinded?: boolean
+  blindMiss?: boolean
+  empWeakened?: boolean
   guarded?: boolean
   dodged?: boolean
+  missed?: boolean
   taunted?: boolean
   shieldBash?: boolean
   ticker?: string
@@ -201,6 +210,7 @@ export type Card = {
   hasUltimate: boolean
   ultimateName: string
   ultimateSummary: string
+  heroPerks?: string[]
   lore: string
   art: {
     tail:string
@@ -226,12 +236,7 @@ export const elements: Record<string, Card['element']> = {
 export function assembleCard(draft: Draft, condition = freshCondition, rules?: ReturnType<typeof normalizeCatalogRules>): Card {
   draft = enforceDraftLimits(draft)
   const hero = draft.hero ?? starterHero
-  const portraitFile =
-    hero.name === 'Lilith'
-      ? 'portrait-lilith.png'
-      : hero.name === 'Kira'
-        ? 'portrait-lyra.webp'
-        : `portrait-${['Vesper', 'Lyra', 'Selene', 'Iris', 'Astra', 'Mira'].includes(hero.name) ? hero.name.toLowerCase() : 'photo'}.webp`
+  const portraitFile = heroPortraitFile(hero.name)
   const weapon = weapons.find((item) => item.id === draft.weapon)
   const art = { tail:'', wings: '', clothing: '', ears: '', glasses: '', portrait: `${artPath}/${portraitFile}`,
     weapon: `${artPath}/${weapon?.image ?? 'empty'}.png` }
@@ -251,6 +256,7 @@ export function assembleCard(draft: Draft, condition = freshCondition, rules?: R
     ...slots.map((slot) => draft.parts[slot] ? itemTier(draft.parts[slot]).color : null),
   ]
   const ultDef = heroUltimateOf(hero.name)
+  const rankPerks = rarityPerkText(heroRarityPerk(heroTier))
   return {
     name: hero.name,
     wearId: hero.id || hero.name,
@@ -267,6 +273,7 @@ export function assembleCard(draft: Draft, condition = freshCondition, rules?: R
     hasUltimate,
     ultimateName: hasUltimate ? ultDef.name : '',
     ultimateSummary: hasUltimate ? ultDef.summary : 'Ei Ultimatea (vaatii Epic+)',
+    heroPerks: [...rankPerks.bonuses, ...rankPerks.drawbacks],
     lore: heroLoreOf(hero),
     element: elements[stats.element],
     art,
@@ -285,6 +292,7 @@ export type PracticeHit = {
   heroHealth: number
   healed: number
   ultimate?:boolean
+  missed?: boolean
   critical: boolean
 }
 
@@ -297,7 +305,7 @@ export type PracticeTable = {
   run: string
   revision: number
   bossId?: BossKind
-  nextBoss?: { arrivesAt: number; pending: boolean }
+  nextBoss?: { bossId?: BossKind; arrivesAt: number; pending: boolean }
   round?: RaidRound
   draft: Draft | null
   hit: PracticeHit | null

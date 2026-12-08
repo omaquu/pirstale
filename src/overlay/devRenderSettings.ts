@@ -54,6 +54,7 @@ export type DevRenderSettings = Record<CrtTuningKey, number> & {
   rimIntensity: number
   beacon: number
   buoyLights: number
+  streetLights: number
   cameraYaw: number
   cameraPitch: number
   cameraZoom: number
@@ -99,6 +100,7 @@ export const DEFAULT_DEV_RENDER_SETTINGS: DevRenderSettings = {
   rimIntensity: 0.62,
   beacon: 1,
   buoyLights: 1,
+  streetLights: 1,
   cameraYaw: 0,
   cameraPitch: 40,
   cameraZoom: 1.0,

@@ -27,6 +27,12 @@ const bossAttacks: Record<keyof typeof raidBosses, [string, string][]> = {
     [ikiTursoCombat.dive.label, 'Sukeltaa ja osuu palatessaan veden pinnalle.'],
     [ikiTursoCombat.sweep.label, 'Pään laaja pyyhkäisy kulkee pelaajapaikkojen yli.'],
   ],
+  kitt: [
+    ['Kaksoisrynnäkkö', 'K.I.T.T. kiihdyttää sivuluisussa kahta vierekkäistä pelaajaa päin, tekee vahinkoa molempiin ja voi tainnuttaa.'],
+    ['Droonin savupommi', 'Drooni pudottaa savupommin, joka sokeuttaa enintään 3 hahmoa (30 % mahdollisuus lyödä ohi seuraavalla vuorolla).'],
+    ['EMP Neon Pulse', 'Laajeneva EMP-pulssi osuu koko areenaan ja heikentää kaikkien pelaajien vahinkoa 15 % koko seuraavan kierroksen ajaksi.'],
+    ['Suditus-pyörähdys', 'K.I.T.T. sudittaa savuavan neon-pyörähdyksen areenan keskellä tehden aluevahinkoa ja polttoa kaikille pelaajille.'],
+  ],
 }
 
 export const guideTitles = {

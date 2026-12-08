@@ -14,7 +14,11 @@ export function requestGarment(clothing: string | null, male: boolean) {
   const pending = fetch(import.meta.env.BASE_URL+'cards/actors/perusasu/wardrobe/'+name+'.gz')
     .then(async response => {
       if (!response.ok || !response.body) throw new Error('Varusteen Gaussian-mallia ei voitu ladata.')
-      const binary = new DataView(await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
+      const raw = new Uint8Array(await response.arrayBuffer())
+      const decoded = raw.length >= 2 && raw[0] === 0x1f && raw[1] === 0x8b
+        ? await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+        : raw.buffer
+      const binary = new DataView(decoded)
       const count = binary.getUint32(0,true), baseSamples = binary.getUint32(4,true)
       const end = 8+18*count
       if (!count || binary.byteLength!==end+Math.ceil(baseSamples/8)) throw new Error('Virheellinen asun geometria.')

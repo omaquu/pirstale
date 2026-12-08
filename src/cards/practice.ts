@@ -383,11 +383,11 @@ export function createPracticeRaid() {
     },
   })
   return {
-    async start(bossId: BossKind, count: number, chest = false) {
+    async start(bossId: BossKind, count: number, chest = false, outcome?: 'victory' | 'defeat') {
       const result = await engine.handleRequest({
         method: 'POST',
         query: new URLSearchParams(chest ? 'admin=1' : 'demoRaid=1'),
-        input: { bossId, count, action: chest ? 'trigger_chest' : undefined },
+        input: { bossId, count, outcome, action: chest ? 'trigger_chest' : undefined },
       })
       return 'body' in result ? result.body as PracticeTable : undefined
     },

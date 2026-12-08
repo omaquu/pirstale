@@ -1,4 +1,4 @@
-import type { PracticeTable } from '../cards/card'
+import type { Card, PracticeTable } from '../cards/card'
 import { workshopFetch } from '../cards/practice'
 
 export type OwnedHero = NonNullable<PracticeTable['heroes']>[number]
@@ -13,10 +13,10 @@ export type DuelLobby = {
   self: DuelPlayer; opponents: DuelPlayer[]; challenges: Challenge[]; serverNow: number; indexing?: boolean; nextCursor?: string | null
   leaderboards: Record<Ranking, (DuelPlayer & { rank: number; score: number })[]>
 }
-export type DuelEvent = { atMs: number; actorSide: 0 | 1; actorIndex: number; targetIndex: number; kind: 'hit' | 'heal' | 'dodge'; amount: number; hp: number; critical?: boolean }
+export type DuelEvent = { atMs: number; actorSide: 0 | 1; actorIndex: number; targetIndex: number; kind: 'hit' | 'heal' | 'dodge' | 'miss'; amount: number; hp: number; critical?: boolean }
 export type DuelMatch = {
   id: string; startedAt: number; serverNow: number; ruleVersion: number; durationMs: number; winner: 0 | 1 | 'draw'
-  sides: { name: string; cards: (Pick<OwnedHero, 'draft' | 'condition'> & { hp: number })[] }[]
+  sides: { name: string; cards: (Pick<OwnedHero, 'draft' | 'condition'> & { hp: number; stats?: Partial<Card['stats']> })[] }[]
   events: DuelEvent[]
 }
 

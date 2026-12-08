@@ -22,6 +22,8 @@ import { podiumStartsAt, spiderGoldFlights } from './cards/raidResults.mjs'
 import { DevRenderPanel } from './overlay/DevRenderPanel'
 import { useKalmaPreview } from './overlay/kalma/useKalmaPreview'
 import { kalmaMoves, type KalmaTrial } from './overlay/kalma/kalmaTrial'
+import { kittCombat, kittMoves } from './cards/kittCombat.mjs'
+import type { KittMove, KittTrial } from './overlay/kitt/KittArena'
 import { ikiMoves, IKI_TARGET, seaActorTransform, type IkiTrial } from './overlay/ikiTurso/rig'
 import { rainDescription } from './cards/raidWeather.mjs'
 import { IKI_LOCAL_SLOT, useIkiTrial } from './overlay/ikiTurso/useIkiTrial'
@@ -30,6 +32,7 @@ import type { TrialKind } from './overlay/InkActors'
 import type { DamagePopup, StrikeSignal, TableCardSlot } from './overlay/RaidScene'
 import { InitiativeDice } from './player/InitiativeDice'
 import { equipmentPack } from './player/trading.mjs'
+import { SeliaCardVideo } from './viewer/SeliaCardVideo'
 import './styles.css'
 
 const RaidScene = lazy(() => import('./overlay/RaidScene').then((module) => ({ default: module.RaidScene })))
@@ -90,6 +93,7 @@ function ultImpactPos(effect: string, groundPlane: boolean | undefined, bossId: 
 
 const BOSS_META: Record<BossKind, { name: string; resistances: string[]; weaknesses: string[] }> = {
   kalma: { name: 'Kalma', resistances: ['shadow'], weaknesses: ['gold', 'fire'] },
+  kitt: { name: 'K.I.T.T.', resistances: ['fire'], weaknesses: ['lightning', 'water'] },
   'iki-turso': { name: 'Iki-Turso', resistances: ['water', 'ice'], weaknesses: ['lightning'] },
   warden: { name: 'Luuvartija', resistances: ['ice'], weaknesses: ['fire', 'gold'] },
   spider: { name: 'Varjolukki', resistances: ['shadow'], weaknesses: ['fire', 'gold'] },
@@ -177,12 +181,16 @@ function Overlay() {
   const [loadout, setLoadout] = useState<number>()
   const [localBoss, setLocalBoss] = useState<BossKind>('iki-turso')
   const [kalmaSelected, setKalmaSelected] = useState(() => new URLSearchParams(location.search).get('boss') === 'kalma')
+  const [kittSelected, setKittSelected] = useState(() => new URLSearchParams(location.search).get('boss') === 'kitt')
+  const [kittTrial, setKittTrial] = useState<KittTrial | undefined>(() =>
+    new URLSearchParams(location.search).get('boss') === 'kitt' ? { move: 'intro', at: performance.now() } : undefined)
+  const [kittPartySize, setKittPartySize] = useState<1 | 5 | 12>(5)
   const kalmaPreview = useKalmaPreview()
   const { trial: kalmaTrial, play: setKalmaTrial } = kalmaPreview
   const [testBoss, setTestBoss] = useState<BossKind | undefined>(() => preview && controls && !arenaEmbed && requestedBoss === 'spider' ? 'spider' : undefined)
   const [demoTable, setDemoTable] = useState<PracticeTable>()
   const demoEngine = useRef<ReturnType<typeof createPracticeRaid> | undefined>(undefined)
-  const [ikiSelected, setIkiSelected] = useState(() => requestedBoss !== 'kalma' && requestedBoss !== 'spider')
+  const [ikiSelected, setIkiSelected] = useState(() => requestedBoss !== 'kalma' && requestedBoss !== 'spider' && requestedBoss !== 'kitt')
   const [wear, setWear] = useState(0)
   const [localUlt, setLocalUlt] = useState(0)
   const [panel, setPanel] = useState(true)
@@ -240,6 +248,8 @@ function Overlay() {
   const [localDestroyAt, setLocalDestroyAt] = useState(-Infinity)
   const [localFallen, setLocalFallen] = useState(false)
   const [localPopup, setLocalPopup] = useState<DamagePopup | null>(null)
+  const [kittLocalPopups, setKittLocalPopups] = useState<DamagePopup[]>([])
+  const [kittLocalHits, setKittLocalHits] = useState<Record<number, { hitAt: number; dmg: number; stunned?: boolean; burning?: boolean }>>({})
   const popupHoldMs = () => Math.max(2200, Math.round(getDevRenderSettings().popupDuration * 1000) + 550)
   const [landedCheers, setLandedCheers] = useState<Record<string, number>>({})
   const [landedLoot, setLandedLoot] = useState<Record<string, 'equipment' | 'hero'>>({})
@@ -263,14 +273,16 @@ function Overlay() {
   }, [])
   const ikiActive = preview && controls && !arenaEmbed && ikiSelected && !demoTable
   const kalmaActive = preview && controls && !arenaEmbed && kalmaSelected && !demoTable
-  const round = demoTable?.round ?? (ikiActive || kalmaActive || testBoss !== undefined ? undefined : table?.round)
+  const kittActive = preview && controls && !arenaEmbed && kittSelected && !demoTable
+  const round = demoTable?.round ?? (ikiActive || kalmaActive || kittActive || testBoss !== undefined ? undefined : table?.round)
   const selectedBoss = round?.bossId ?? testBoss ?? (preview ? localBoss : undefined)
-  const bossId: BossKind = ikiActive ? 'iki-turso' : kalmaActive ? 'kalma'
+  const bossId: BossKind = ikiActive ? 'iki-turso' : kalmaActive ? 'kalma' : kittActive ? 'kitt'
     : (selectedBoss ? raidBossId(selectedBoss) : officialRaidBossId(table?.bossId)) as BossKind
   useEffect(() => {
     if (kalmaActive && kalmaPreview.hp === 0) setLocalBossShatterAt(at => Number.isFinite(at) ? at : performance.now())
   }, [kalmaActive, kalmaPreview.hp])
   const graveyardActive = bossId === 'kalma'
+  const kittArenaActive = bossId === 'kitt'
   const cavernActive = bossId === 'spider'
   const seaActive = ikiActive || bossId === 'iki-turso'
   const referenceWater = preview && controls && !arenaEmbed && relativePath === '/overlay' &&
@@ -381,7 +393,7 @@ function Overlay() {
     strikeClock.current = performance.now()
     setStrikeId(hit.id)
     setStrikeWeapon(null)
-    setLocalBossHitAt(performance.now() + 560)
+    if (!hit.missed) setLocalBossHitAt(performance.now() + 560)
 
     if (hit.ultimate) {
       setLocalUltAt(performance.now())
@@ -414,7 +426,7 @@ function Overlay() {
           2600,
         )
       }
-    } else {
+    } else if (!hit.missed) {
       if (hit.draft.weapon === 'wand') setLocalFireAt(performance.now())
       const atkFx = attackEffectFor(hit.draft.weapon, stats.element)
       timers.current.push(window.setTimeout(() => spawnLocalFx(
@@ -510,7 +522,7 @@ function Overlay() {
     setLocalPoisonTickAt(-Infinity)
   }
 
-  const previewBosses = ['iki-turso','spider'] as const
+  const previewBosses = ['iki-turso', 'spider', 'kitt'] as const
   function chooseBoss(nextBoss: typeof previewBosses[number]) {
     timers.current.forEach(clearTimeout)
     clearLocalSpiderStatus()
@@ -519,11 +531,93 @@ function Overlay() {
     setTestBoss(nextBoss)
     setKalmaSelected(false)
     setKalmaTrial(undefined)
+    setKittSelected(nextBoss === 'kitt')
+    setKittTrial(nextBoss === 'kitt' ? { move: 'intro', at: performance.now() } : undefined)
     setIkiSelected(nextBoss === 'iki-turso')
     setLocalBossShatterAt(-Infinity)
     setLocalSpiderArrivalAt(nextBoss === 'spider' ? performance.now() : undefined)
     iki.reset()
     if (nextBoss === 'iki-turso') iki.play('intro')
+  }
+
+  function startKittPracticeRaid(count: 1 | 5 | 12, opts?: { chest?: boolean; outcome?: 'victory' | 'defeat' }) {
+    timers.current.forEach(clearTimeout)
+    const engine = createPracticeRaid()
+    demoEngine.current = engine
+    setLocalBossShatterAt(-Infinity)
+    setLocalTicker('')
+    setReportDismissedId(null)
+    setLandedCheers({})
+    setLandedLoot({})
+    setLootPopups([])
+    engine.start('kitt', count, Boolean(opts?.chest), opts?.outcome)
+      .then(next => {
+        if (demoEngine.current !== engine) return
+        if (next?.version !== 6) throw new Error('test raid')
+        setDemoTable(next)
+      })
+      .catch(() => {
+        if (demoEngine.current === engine) setLocalTicker('K.I.T.T.-testiraidia ei voitu käynnistää.')
+      })
+  }
+
+  function triggerKittLocalMove(move: KittMove) {
+    timers.current.forEach(clearTimeout)
+    const now = performance.now()
+    setLocalBossShatterAt(-Infinity)
+    setKittLocalPopups([])
+    const count = kittPartySize
+    const mid = Math.floor(count / 2)
+    const targets = move === 'ram_charge'
+      ? (count >= 2 ? [Math.max(0, mid - 1), mid] : [0])
+      : move === 'drone_smoke'
+        ? Array.from(new Set(Array.from({ length: Math.min(3, count) }, (_, i) => Math.max(0, Math.min(count - 1, mid - 1 + i)))))
+        : move === 'emp_pulse' || move === 'donut_sweep'
+          ? Array.from({ length: count }, (_, i) => i)
+          : [mid]
+    setKittTrial({ move, at: now, targetIndices: targets })
+    const spec = kittCombat[move]
+    if (spec?.shout) shoutBossLocal(spec.shout)
+    if (move !== 'intro' && spec) {
+      timers.current.push(window.setTimeout(() => {
+        const hitTime = performance.now()
+        setLocalCameraShakeAt(hitTime)
+        const dmg = 'baseDamage' in spec ? spec.baseDamage : 16
+        const statusText = move === 'ram_charge'
+          ? '★ TAINNUTETTU!'
+          : move === 'drone_smoke'
+            ? '💨 SOKEUTETTU (-30%)'
+            : move === 'emp_pulse'
+              ? '⚡ EMP (-15% DMG)'
+              : move === 'donut_sweep'
+                ? '🔥 SUDITUS!'
+                : '🔥 POLTTO!'
+        const nextPopups: DamagePopup[] = targets.map((tIdx) => {
+          const pos = actorTransform(tIdx, count).position
+          return {
+            id: `kitt-local-${hitTime}-${tIdx}`,
+            damage: dmg,
+            statusText,
+            position: [pos[0], pos[1] + 1.35, pos[2]],
+            isCounter: true,
+          }
+        })
+        setKittLocalPopups(nextPopups)
+        setKittLocalHits((prev) => {
+          const next = { ...prev }
+          for (const tIdx of targets) {
+            next[tIdx] = {
+              hitAt: hitTime,
+              dmg: (prev[tIdx]?.dmg ?? 0) + dmg,
+              stunned: move === 'ram_charge',
+              burning: move === 'donut_sweep' || move === 'turbo_boost',
+            }
+          }
+          return next
+        })
+        timers.current.push(window.setTimeout(() => setKittLocalPopups([]), popupHoldMs()))
+      }, spec.impactMs))
+    }
   }
 
   function triggerTest(kind: TrialKind) {
@@ -1229,6 +1323,8 @@ function Overlay() {
       : actorTransform(index, count).position
     let encounterKalmaTrial: KalmaTrial | undefined = round.bossId === 'kalma' && round.phase === 'PLAY_CARD' && round.scheduled
       ? { move: 'intro', at: round.startedAt - performance.timeOrigin } : undefined
+    let encounterKittTrial: KittTrial | undefined = round.bossId === 'kitt' && round.phase === 'PLAY_CARD'
+      ? { move: 'intro', at: round.startedAt - performance.timeOrigin } : undefined
     const kalmaCombat = {
       shieldHp: 0, shieldMaxHp: Math.ceil(round.bossMaxHp / 3), shieldAt: -Infinity,
       skullsAt: -Infinity, skullTargetIndices: [] as number[], skullHitAt: -Infinity,
@@ -1337,7 +1433,62 @@ function Overlay() {
         bossShout = BOSS_SHOUT_BY_KIND[ev.kind]
       }
 
-      if (ev.kind === 'kalma_move' && ev.kalmaMove) {
+      if (ev.kind === 'kitt_move' && ev.kittMove) {
+        const at = round.startedAt + ev.atMs - performance.timeOrigin
+        const ids = ev.kittTargets?.length ? ev.kittTargets : (ev.targetId ? [ev.targetId] : [])
+        const targetIndices = ids.map(id => round.slots.findIndex(slot => slot.id === id)).filter(i => i >= 0)
+        encounterKittTrial = { move: ev.kittMove, at, targetIndices }
+        if (ageMs < 1950) bossShout = kittCombat[ev.kittMove]?.shout ?? ''
+      } else if (ev.kind === 'kitt_hit' && ev.targetId) {
+        const slot = slotState.get(ev.targetId)
+        if (slot) {
+          if (ev.slotHp !== undefined) slot.hp = ev.slotHp
+          if (ev.ultAfter !== undefined) slot.ult = ev.ultAfter
+          if (ev.shieldAfter !== undefined) slot.shieldHp = ev.shieldAfter
+          if (ev.dodged) slot.dodgeAt = perfAt
+          else {
+            slot.hitAt = perfAt
+            if (ev.guarded) slot.guardAt = perfAt
+            if (ev.stunned) slot.stunned = true
+            if (ev.knockdown) slot.knockedDown = ageMs < 1350
+            if (ev.poisoned) {
+              slot.poisoned = true
+              slot.poisonTickAt = perfAt
+            }
+            if (ev.burning) {
+              slot.burning = true
+              slot.fireAt = perfAt
+            }
+          }
+          if (ageMs < 520) cameraShakeAt = perfAt
+          if (ageMs < popupLifeMs) {
+            const index = round.slots.findIndex(entry => entry.id === ev.targetId)
+            const [x, y, z] = positionOf(index)
+            const statusText = ev.dodged
+              ? '💨 VÄISTI!'
+              : ev.guarded
+                ? '🛡 TORJUI!'
+                : ev.stunned
+                  ? '★ TAINNUTETTU!'
+                  : ev.blinded
+                    ? '💨 SOKEUTETTU (-30%)'
+                    : ev.empWeakened
+                      ? '⚡ EMP (-15% DMG)'
+                      : ev.poisoned
+                        ? '☠ SAVUPOMMI!'
+                        : ev.burning
+                          ? '🔥 POLTTO!'
+                          : undefined
+            popups.push({
+              id: ev.id,
+              position: [x, y + 1.12, z],
+              damage: ev.dodged ? 0 : (ev.damage ?? 0),
+              statusText,
+              isCounter: !ev.dodged,
+            })
+          }
+        }
+      } else if (ev.kind === 'kalma_move' && ev.kalmaMove) {
         const at = round.startedAt + ev.atMs - performance.timeOrigin
         const index = round.slots.findIndex(slot => slot.id === ev.targetId)
         encounterKalmaTrial = { move: ev.kalmaMove, at, targetIndex: index >= 0 ? index : undefined }
@@ -1588,7 +1739,7 @@ function Overlay() {
           }
           s.activeTurn = ageMs < 1050
         }
-        if (ageMs < 2500 && idx >= 0 && s) {
+        if (!ev.missed && ageMs < 2500 && idx >= 0 && s) {
           const aPos = positionOf(idx)
           if (ev.kind === 'ultimate') {
             const ultDef = heroUltimateFor(s.draft.hero?.name)
@@ -1677,9 +1828,11 @@ function Overlay() {
             }
           }
         }
-        if (ageMs >= 580 && ageMs < 1550) bossHitAt = perfAt + (ev.kind === 'ultimate' ? 680 : 960)
-        if (ev.damage && ageMs >= 580 && ageMs < 580 + popupLifeMs) {
+        if (!ev.missed && ageMs >= 580 && ageMs < 1550) bossHitAt = perfAt + (ev.kind === 'ultimate' ? 680 : 960)
+        if ((ev.damage || ev.missed) && ageMs >= 580 && ageMs < 580 + popupLifeMs) {
           const tagParts: string[] = []
+          if (ev.missed) tagParts.push(ev.blindMiss ? '💨 SOKEUTETTU · HUTI!' : 'HUTI')
+          if (ev.empWeakened && !ev.missed) tagParts.push('⚡ EMP -15%')
           if (ev.kind === 'ultimate' && ev.ultName) tagParts.push(`⚡ ${ev.ultName.toUpperCase()}!`)
           if (ev.shieldBash) tagParts.push('🛡 KILPI-ISKU · AGGRO!')
           if (ev.doubleAttack) tagParts.push('⚡ TUPLAISKU!')
@@ -1687,7 +1840,7 @@ function Overlay() {
           else if (ev.weakHit) tagParts.push('💥 HEIKKOUS +30%')
           popups.push({
             id: ev.id,
-            damage: ev.damage,
+            damage: ev.damage ?? 0,
             critical: ev.critical,
             statusText: tagParts.length ? tagParts.join(' · ') : undefined,
             delay: ev.kind === 'ultimate' ? 280 : 380,
@@ -2292,6 +2445,7 @@ function Overlay() {
       slots: cards,
       kalmaTrial: round.phase === 'REWARD' ? undefined : encounterKalmaTrial,
       kalmaCombat: round.bossId === 'kalma' && round.phase === 'REVEAL_AND_BATTLE' && bossHp > 0 ? kalmaCombat : undefined,
+      kittTrial: round.phase === 'REWARD' ? undefined : encounterKittTrial,
       seaTrial: round.phase === 'REWARD' ? undefined : seaTrial,
       bossId: round.bossId,
       bossName: round.bossName,
@@ -2450,12 +2604,14 @@ function Overlay() {
   const localPopups: DamagePopup[] = useMemo(() => {
     const list: DamagePopup[] = []
     if (localPopup) list.push(localPopup)
+    if (kittLocalPopups.length) list.push(...kittLocalPopups)
     if (visualHit) {
       const bPos = ikiActive ? IKI_TARGET : bossTargetPos(bossId)
       list.push({
         id: visualHit.id + '-dmg',
         damage: visualHit.damage,
         critical: visualHit.critical,
+        statusText: visualHit.missed ? 'HUTI' : undefined,
         delay: 480,
         target: ikiActive ? 'Iki-Turso' : bossTitle(bossId),
         position: [bPos[0], bPos[1] + 0.5, bPos[2] + 0.2],
@@ -2473,7 +2629,7 @@ function Overlay() {
       }
     }
     return list
-  }, [visualHit, bossId, card.name, localPopup, ikiActive])
+  }, [visualHit, bossId, card.name, localPopup, kittLocalPopups, ikiActive])
 
   const localStrike: StrikeSignal | undefined =
     strikeWeapon !== null
@@ -2488,10 +2644,26 @@ function Overlay() {
 
   const combinedLiveFx = roundView ? [...roundView.liveFx, ...localLiveFx].slice(-8) : localLiveFx
   const obsIdleFade = !arenaEmbed && !controls && !roundActive && !Number.isFinite(chestOpenAt) && !hit && !opening && localLiveFx.length === 0
-  const activeBossName = kalmaActive ? 'Kalma' : ikiActive ? 'Iki-Turso' : roundView ? roundView.bossName : bossTitle(bossId)
+  const activeBossName = kalmaActive ? 'Kalma' : kittActive ? 'K.I.T.T.' : ikiActive ? 'Iki-Turso' : roundView ? roundView.bossName : bossTitle(bossId)
   const myrskymeriActive = seaActive && !referenceWater
-  const sceneSlots = kalmaActive ? kalmaPreview.crew(iki.crew) : ikiActive ? iki.slots : roundView ? roundView.slots : localPreview ? localSlots : []
-  const sceneRain = (preview && controls && !arenaEmbed && seaActive && !roundActive) || (roundActive && round.weather === 'rain')
+  const kittPreviewSlots = useMemo(
+    () =>
+      iki.crew.slice(0, kittPartySize).map((slot, idx) => {
+        const hitInfo = kittLocalHits[idx]
+        if (!hitInfo) return slot
+        const hp = Math.max(1, slot.maxHp - (hitInfo.dmg % Math.max(1, slot.maxHp - 1)))
+        return {
+          ...slot,
+          hp,
+          hitAt: hitInfo.hitAt,
+          stunned: hitInfo.stunned && performance.now() - hitInfo.hitAt < 3500,
+          burning: hitInfo.burning && performance.now() - hitInfo.hitAt < 3500,
+        }
+      }),
+    [iki.crew, kittPartySize, kittLocalHits],
+  )
+  const sceneSlots = kalmaActive ? kalmaPreview.crew(iki.crew) : kittActive ? kittPreviewSlots : ikiActive ? iki.slots : roundView ? roundView.slots : localPreview ? localSlots : []
+  const sceneRain = (preview && controls && !arenaEmbed && (seaActive || kittArenaActive) && !roundActive) || (roundActive && round.weather === 'rain')
   const sceneHp = Number.isFinite(chestOpenAt) ? 0 : kalmaActive ? kalmaPreview.hp : roundView ? roundView.bossHp : arenaEmbed ? practiceMaxHealth : localBossHp
   const sceneMaxHp = roundView ? roundView.bossMaxHp : practiceMaxHealth
   const sceneDefeatAt = round?.defeatedAt !== undefined && roundView?.bossHp === 0
@@ -2545,6 +2717,7 @@ function Overlay() {
               kalma={graveyardActive}
               kalmaTrial={kalmaActive ? kalmaTrial : roundView?.kalmaTrial}
               kalmaCombat={kalmaActive ? kalmaPreview.combat : roundView?.kalmaCombat}
+              kittTrial={kittActive ? kittTrial : roundView?.kittTrial}
               ikiTrial={sceneTrial}
               spiderArrivalAt={spiderArrivalAt}
               bossId={roundView ? roundView.bossId : bossId}
@@ -2614,7 +2787,7 @@ function Overlay() {
         </Suspense>
       )}
 
-      {localPreview && <DevRenderPanel referenceWater={referenceWater} sea={seaActive} arena={myrskymeriActive || cavernActive} />}
+      {localPreview && <DevRenderPanel referenceWater={referenceWater} sea={seaActive} kitt={kittArenaActive} arena={myrskymeriActive || cavernActive || kittArenaActive} />}
 
       {localPreview && (
         <aside className="trial-panel">
@@ -2637,6 +2810,30 @@ function Overlay() {
                 ))}
                 {preview && !roundActive && <button type="button" aria-pressed={cavernActive}
                   onClick={() => chooseBoss('spider')}>Varjolukki · Seittiluola</button>}
+                {preview && !roundActive && <button type="button" aria-pressed={kittArenaActive}
+                  onClick={() => chooseBoss('kitt')}>K.I.T.T. · Miami Neon</button>}
+                {kittActive && (
+                  <>
+                    <div style={{ display: 'flex', gap: 4, width: '100%' }}>
+                      {([1, 5, 12] as const).map(n => (
+                        <button key={n} type="button" aria-pressed={kittPartySize === n} style={{ flex: 1 }}
+                          onClick={() => setKittPartySize(n)}>
+                          {n} pel.
+                        </button>
+                      ))}
+                    </div>
+                    {kittMoves.map(([move, label]) => (
+                      <button key={move} type="button" onClick={() => triggerKittLocalMove(move as KittMove)}>
+                        {label}
+                      </button>
+                    ))}
+                    <button type="button" onClick={() => startKittPracticeRaid(1)}>Testiraidi (1 pel.)</button>
+                    <button type="button" onClick={() => startKittPracticeRaid(5)}>Testiraidi (5 pel.)</button>
+                    <button type="button" onClick={() => startKittPracticeRaid(12)}>Testiraidi (12 pel.)</button>
+                    <button type="button" onClick={() => startKittPracticeRaid(kittPartySize, { outcome: 'victory' })}>Voitto + Arkku</button>
+                    <button type="button" onClick={() => startKittPracticeRaid(kittPartySize, { outcome: 'defeat' })}>Tappio-testi</button>
+                  </>
+                )}
                 {cavernActive && !roundActive && <button type="button" onClick={() => {
                   triggerTest('reset')
                   setLocalSpiderArrivalAt(performance.now())
@@ -2646,16 +2843,19 @@ function Overlay() {
                   <button type="button" key={move} onClick={() => iki.play(move)}>{label}</button>
                 ))}
                 {actionsForBoss(roundView ? roundView.bossId : bossId)
-                  .filter(([kind]) => !seaActive && !graveyardActive || ['boss', 'shatter', 'damage', 'fireball', 'ultimate', 'gear', 'destroy', 'chest_demo'].includes(kind))
+                  .filter(([kind]) => (!seaActive && !graveyardActive && !kittArenaActive) || ['boss', 'shatter', 'damage', 'fireball', 'ultimate', 'gear', 'destroy', 'chest_demo'].includes(kind))
                   .filter(([kind]) => !cavernActive || (kind !== 'raid5' && kind !== 'raid10'))
                   .map(([key, label]) => (
                   <button type="button" key={key} onClick={() => triggerTest(key)}>
-                    {label}
+                    {key === 'shatter' && kittArenaActive ? 'K.I.T.T. räjähdys & arkku' : label}
                   </button>
                 ))}
                 <button type="button" className="trial-reset" onClick={() => {
                   iki.reset()
                   setKalmaTrial(undefined)
+                  setKittTrial(kittArenaActive ? { move: 'intro', at: performance.now() } : undefined)
+                  setKittLocalPopups([])
+                  setKittLocalHits({})
                   triggerTest('reset')
                   demoEngine.current = undefined
                   setDemoTable(undefined)
@@ -2668,6 +2868,7 @@ function Overlay() {
                   </p>
                 )}
               </div>
+              {ikiActive && <SeliaCardVideo />}
               <div className="fx-browser">
                 <button
                   type="button"
@@ -2741,7 +2942,7 @@ function Overlay() {
       {visualHit && (
         <div className="raid-hit" key={visualHit.id} role="status">
           <span className="spoken-hit">
-            {visualHit.critical ? 'Kriittinen osuma' : card.name} -{visualHit.damage} HP
+            {visualHit.missed ? 'Huti' : `${visualHit.critical ? 'Kriittinen osuma' : card.name} −${visualHit.damage} HP`}
           </span>
           {visualHit.health === 0 && ' · Vartija kukistui'}
           {visualHit.condition.fallen ? ` · ${card.name} kaatui` : visualHit.condition.spent >= maxUses ? ' · Kortti hajosi' : ''}

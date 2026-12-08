@@ -3,13 +3,29 @@ import { readGameRules, updateGameRules } from '../src/cards/gameRules.mjs'
 import { cardDrawWeight } from '../src/cards/cardDropOdds.mjs'
 import { catalogPackRule, forPack, normalizeCatalogRules, packAllowed, weightedIndex } from '../src/cards/catalogRules.mjs'
 import { partyAuras, addPartyLoot } from '../src/cards/partyAuras.mjs'
+import { missesStrike } from '../src/cards/rarityPerks.mjs'
 import { KALMA_CLAW_CONTACT_MS } from '../src/cards/kalmaTiming.mjs'
 import { castSkulls, remainingSkulls } from '../src/cards/kalmaOrbits.mjs'
 import { contribution, podiumStartsAt } from '../src/cards/raidResults.mjs'
 import { handleDuels } from './duels.mjs'
 import { addRainLoot, bossDamage, rainBonus, rollRaidWeather } from '../src/cards/raidWeather.mjs'
-import { raidBosses as bosses, officialRaidBosses, defaultRaidBoss, raidBossId, officialRaidBossId, isOfficialRaidBoss, bossBalanceFor, nextScheduledBoss, normalizeBossBalance } from '../src/cards/raidBosses.mjs'
+import {
+  raidBosses as bosses,
+  officialRaidBosses,
+  defaultRaidBoss,
+  raidBossId,
+  officialRaidBossId,
+  isOfficialRaidBoss,
+  bossBalanceFor,
+  bossRewardsFor,
+  seasonPacksFor,
+  bossExtraAttackChance,
+  nextScheduledBoss,
+  normalizeBossBalance,
+  normalizeBossRewards,
+} from '../src/cards/raidBosses.mjs'
 import { ikiTursoCombat } from '../src/cards/ikiTursoCombat.mjs'
+import { kittCombat, pickAdjacentLivingPair, pickSmokeTargets } from '../src/cards/kittCombat.mjs'
 import { spiderArrival } from '../src/cards/varjolukkiCinematic.mjs'
 import { dayMs, equipmentPack, weaponPack, classicPack, betaPack, boosterPacks, findShopPack, merchantShelf, merchantValue, merchantSeller, listingPrice, listingTerms, marketDiscounts, marketTaxPercent, shopStock } from '../src/player/trading.mjs'
 import { activeHeroPacks, availableHeroPacks, findHeroPack, grantHeroPacks, heroPackHasCards, pickRewardHeroPack, rewardHeroPacks } from '../src/cards/heroPacks.mjs'
@@ -52,16 +68,18 @@ export const MAX_RAID_SLOTS = 12
 export { officialRaidBosses as bosses } from '../src/cards/raidBosses.mjs'
 
 /**
- * Dynamic boss HP scaling calibrated on a 5-player baseline:
- * - At 5 players: boss.baseline5Hp
- * - At 10 players: 2.0x boss.baseline5Hp
+ * Dynamic boss HP scaling calibrated on a 5-player baseline and progressively harder toward 12 players:
  * - At 1..4 players: scales down proportionally with a sensible solo floor.
+ * - At 5 players: exact boss.baseline5Hp.
+ * - At 6..12 players: progressive raid challenge ramp (up to ~3.24x baseline5Hp at 12 players).
  * The encounter's HP multiplier scales the resulting health.
  */
-export function bossHpFor(bossId, slotCount, balance) {
+export function bossHpFor(bossId, slotCount, balance, rewards) {
   const boss = bosses[bossId] ?? bosses[defaultRaidBoss]
   const count = Math.max(1, Math.min(MAX_RAID_SLOTS, slotCount))
-  const baseHp = Math.max(115, boss.baseline5Hp * (count / 5))
+  const baseline5 = rewards ? normalizeBossRewards(bossId, rewards).baseHp : boss.baseline5Hp
+  const raidRamp = count > 5 ? 1 + ((count - 5) / 7) * 0.35 : 1
+  const baseHp = Math.max(115, baseline5 * (count / 5) * raidRamp)
   return Math.round(baseHp * normalizeBossBalance(balance).hpMultiplier)
 }
 
@@ -234,9 +252,18 @@ export function makeIdleRound(bossId = defaultRaidBoss, balance) {
 export const bossHourMs = 60 * 60 * 1000
 
 const recruitmentMs = 10 * 60 * 1000
-function recruitmentRound(bossId, starts, duration, balance, catalogRules = defaultCatalogRules) {
-  return { ...makeIdleRound(bossId, balance), phase: 'PLAY_CARD', weather: rollRaidWeather(), catalogRules,
-    scheduled: true, startedAt: starts, phaseEndsAt: starts + duration }
+function recruitmentRound(bossId, starts, duration, balance, catalogRules = defaultCatalogRules, bossRewards, seasonPacks, scheduled = true) {
+  return {
+    ...makeIdleRound(bossId, balance),
+    phase: 'PLAY_CARD',
+    weather: rollRaidWeather(),
+    catalogRules,
+    bossRewards: normalizeBossRewards(bossId, bossRewards),
+    ...(Array.isArray(seasonPacks) ? { seasonPacks } : {}),
+    scheduled,
+    startedAt: starts,
+    phaseEndsAt: starts + duration,
+  }
 }
 
 export function makeInitialTableState(now = Date.now()) {
@@ -268,11 +295,14 @@ export function publicTableState(state, now = Date.now()) {
   const hour = Math.floor(now / bossHourMs)
   const pending = (state.bossHour ?? Math.floor((round.startedAt || now) / bossHourMs)) < hour
   const nextHour = pending ? hour : hour + 1
+  const upcomingBossId = isOfficialRaidBoss(state.nextBossId)
+    ? state.nextBossId
+    : nextScheduledBoss(state.rules?.bosses, state.scheduledBossId ?? state.bossId)
   return {
     ...pub,
     rules: readGameRules(state.rules),
     queueLength: waitlist.length,
-    nextBoss: { arrivesAt: nextHour * bossHourMs, pending },
+    nextBoss: { bossId: upcomingBossId, arrivesAt: nextHour * bossHourMs, pending },
     round: {
       ...round,
       catalogRules: round.catalogRules ?? defaultCatalogRules,
@@ -390,13 +420,18 @@ export function rollChestDrops(round, simEntries) {
   const drops = []
   let launchOffset = 750
   const rules = round.catalogRules ?? defaultCatalogRules
-  const equipmentAvailable = packHasCards(equipmentPack.id, rules)
-  const heroPacks = rewardHeroPacks(rules).filter(pack => catalogPackRule(pack.id, rules).raidChance === undefined)
+  const rewards = normalizeBossRewards(round.bossId, round.bossRewards)
+  const seasonSet = Array.isArray(round.seasonPacks) ? new Set(round.seasonPacks) : null
+  const packAllowedInSeason = (packId) => !seasonSet || seasonSet.has(packId)
+  const equipmentAvailable = packAllowedInSeason(equipmentPack.id) && packHasCards(equipmentPack.id, rules)
+  const heroPacks = rewardHeroPacks(rules).filter(
+    pack => packAllowedInSeason(pack.id) && catalogPackRule(pack.id, rules).raidChance === undefined,
+  )
 
-  // 1. Equipment packs: guaranteed 1st (100%), then halving (50%, 25%, 12.5%, 6.25%...)
-  let equipChance = catalogPackRule(equipmentPack.id, rules).raidChance ?? 1
+  // 1. Equipment packs: guaranteed 1st (100% when equipDropMult > 0), then halving (50%, 25%, 12.5%...)
+  let equipChance = rewards.equipDropMult > 0 ? (catalogPackRule(equipmentPack.id, rules).raidChance ?? 1) : 0
   for (let i = 0; equipmentAvailable && equipChance > 0 && i < 6; i++) {
-    const effective = i === 0 ? equipChance : Math.min(0.95, equipChance * boss.equipDropMult * luckMult)
+    const effective = i === 0 ? Math.min(1, equipChance) : Math.min(0.95, equipChance * rewards.equipDropMult * luckMult)
     if (Math.random() <= effective) {
       const winner = pickRecipient()
       drops.push({
@@ -417,9 +452,9 @@ export function rollChestDrops(round, simEntries) {
   }
 
   // 2. Hero packs: starts at 25%, then halving (12.5%, 6.25%...)
-  let heroChance = 0.25
-  for (let i = 0; heroPacks.length && i < 3; i++) {
-    const effective = Math.min(0.85, heroChance * boss.heroDropMult * luckMult)
+  let heroChance = rewards.heroDropMult > 0 ? 0.25 : 0
+  for (let i = 0; heroPacks.length && heroChance > 0 && i < 3; i++) {
+    const effective = Math.min(0.85, heroChance * rewards.heroDropMult * luckMult)
     if (Math.random() <= effective) {
       const winner = pickRecipient()
       // Theme selection is finalized with the raid outcome, before its reveal.
@@ -443,7 +478,10 @@ export function rollChestDrops(round, simEntries) {
 
   for (const pack of [...boosterPacks, ...activeHeroPacks]) {
     if (pack.id === equipmentPack.id) continue
-    const chance = catalogPackRule(pack.id, rules).raidChance
+    if (!packAllowedInSeason(pack.id)) continue
+    const explicitChance = catalogPackRule(pack.id, rules).raidChance
+    const isSeasonShopBooster = seasonSet && boosterPacks.some(b => b.id === pack.id) && seasonSet.has(pack.id)
+    const chance = explicitChance ?? (isSeasonShopBooster && rewards.equipDropMult > 0 ? Math.min(0.6, 0.22 * rewards.equipDropMult * luckMult) : 0)
     if (!chance || !packHasCards(pack.id, rules) || Math.random() >= chance) continue
     const winner = pickRecipient()
     drops.push({
@@ -502,6 +540,7 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
       webbedTurns: 0,
       burningTurns: 0,
       poisonTurns: 0,
+      blindTurns: 0,
       tauntActive: false,
       tauntCd: 0,
       buffAtk: 0,
@@ -606,6 +645,8 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
   let bossHp = round.bossMaxHp
   let kalmaShieldHp = 0
   let skullTargets = []
+  let partyEmpWeakenedNext = false
+  let partyEmpWeakenedNow = false
 
   function damageBoss(raw, atMs) {
     const damage = damageAgainstBoss(raw)
@@ -660,15 +701,98 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
   let bossTurnCount = 0
   let winner = null
 
-  function takeBossTurn() {
+  function takeBossTurn(isExtraTurn = false) {
     const living = sim.filter((s) => s.hp > 0)
     if (living.length) {
       bossTurnCount += 1
       const fallbackTarget = living[(bossTurnCount - 1) % living.length]
       const pattern = bossTurnCount % 3
-      const sizeScale = Math.min(1.35, 0.85 + sim.length * 0.06)
+      // Gentle damage bump across 1..12 players (0.88x -> 1.12x) so 12p is tougher without one-shotting!
+      const sizeScale = 0.88 + ((Math.min(MAX_RAID_SLOTS, Math.max(1, sim.length)) - 1) / (MAX_RAID_SLOTS - 1)) * 0.24
 
-      if (round.bossId === 'kalma') {
+      if (round.bossId === 'kitt') {
+        const move = ['ram_charge', 'drone_smoke', 'emp_pulse', 'donut_sweep'][(bossTurnCount - 1) % 4]
+        const skill = kittCombat[move]
+        const anchor = pickTankOr(living, living[bossTurnCount % living.length]).target
+        const targets =
+          move === 'ram_charge'
+            ? pickAdjacentLivingPair(living, anchor)
+            : move === 'drone_smoke'
+              ? pickSmokeTargets(living, anchor, skill.targets)
+              : move === 'emp_pulse' || move === 'donut_sweep'
+                ? [...living]
+                : anchor
+                  ? [anchor]
+                  : []
+        if (move === 'emp_pulse') partyEmpWeakenedNext = true
+        const targetIds = targets.map(hero => hero.slot.id)
+        const targetNames = targets.map(labelOf).join(' & ')
+        timeline.push({
+          id: nextId(),
+          atMs: cursor,
+          kind: 'kitt_move',
+          kittMove: move,
+          targetId: targetIds[0],
+          kittTargets: targetIds,
+          bossHp,
+          ticker: move === 'emp_pulse'
+            ? `⚡ K.I.T.T.: ${skill.label} — -15% vahinko seuraavalla kierroksella!`
+            : move === 'donut_sweep'
+              ? `🔥 K.I.T.T.: ${skill.label} — aluevahinko kaikille!`
+              : move === 'drone_smoke'
+                ? `💨 K.I.T.T.: ${skill.label} sokeutti: ${targetNames} (-30% osumat)!`
+                : `🚗 K.I.T.T.: ${skill.label} → ${targetNames}`,
+        })
+        const impactAt = cursor + skill.impactMs
+        for (const hero of targets) {
+          const { dmg, blocked, guarded, dodged } = applyDamageToHero(hero, skill.baseDamage * sizeScale)
+          if (!dodged) addUlt(hero, ultGainDamaged + (guarded ? 6 : 0))
+          let stunned = false
+          let knockdown = false
+          let blinded = false
+          let empWeakened = false
+          let burning = false
+          if (!dodged && hero.hp > 0) {
+            if (move === 'ram_charge' && !guarded) {
+              hero.stunned = true
+              stunned = true
+              knockdown = true
+            } else if (move === 'drone_smoke') {
+              hero.blindTurns = Math.max(hero.blindTurns, 1)
+              blinded = true
+            } else if (move === 'emp_pulse') {
+              empWeakened = true
+            } else if (move === 'donut_sweep' || move === 'turbo_boost') {
+              hero.burningTurns = Math.max(hero.burningTurns, 2)
+              burning = true
+            }
+          }
+          timeline.push({
+            id: nextId(),
+            atMs: impactAt,
+            kind: 'kitt_hit',
+            kittMove: move,
+            targetId: hero.slot.id,
+            damage: dmg,
+            shieldBlocked: blocked,
+            shieldAfter: hero.shieldHp,
+            slotHp: hero.hp,
+            ultAfter: hero.ult,
+            guarded,
+            dodged,
+            stunned,
+            knockdown,
+            blinded,
+            empWeakened,
+            burning,
+            bossHp,
+          })
+          if (hero.hp === 0) {
+            timeline.push({ id: nextId(), atMs: impactAt + 180, kind: 'card_down', targetId: hero.slot.id, slotHp: 0, bossHp })
+          }
+        }
+        cursor += skill.durationMs
+      } else if (round.bossId === 'kalma') {
         // Summon once per encounter. A surviving guard keeps its remaining HP across every turn.
         const move = bossTurnCount === 1 ? 'skulls' : bossTurnCount === 2 ? 'shield'
           : bossTurnCount % 2 === 0 ? 'vortex' : 'scratch'
@@ -1103,6 +1227,13 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
         if (target.hp === 0) timeline.push({ id: nextId(), atMs: cursor + 500, kind: 'card_down', targetId: target.slot.id, slotHp: 0, bossHp })
         cursor += useFrostBreath ? 2050 : 1850
       }
+      if (!isExtraTurn && bossHp > 0 && sim.some((s) => s.hp > 0)) {
+        const extraMax = normalizeBossRewards(round.bossId, round.bossRewards).extraAttackMax
+        const extraChance = bossExtraAttackChance(sim.length, extraMax)
+        if (extraChance > 0 && Math.random() < extraChance) {
+          takeBossTurn(true)
+        }
+      }
     }
   }
 
@@ -1114,6 +1245,8 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
     }
 
     if (startingSide === 'boss') takeBossTurn()
+    partyEmpWeakenedNow = partyEmpWeakenedNext
+    partyEmpWeakenedNext = false
     for (const actor of order) {
       if (actor.hp <= 0 || bossHp <= 0) continue
 
@@ -1266,6 +1399,7 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
               ally.webbedTurns = 0
               ally.burningTurns = 0
               ally.poisonTurns = 0
+              ally.blindTurns = 0
             }
             let healedAmt = 0
             if (ultDef.healAll) {
@@ -1307,8 +1441,9 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
         } else {
           const effAtk = actor.stats.attack + actor.buffAtk
           const mult = ultDef.damageMult ?? 2.25
-          const unbuffedRaw = Math.round((actor.stats.attack * mult + actor.hero.tier * 4 + (actor.hero.skill === 'nova' ? 14 : 0)) * elMod.mult)
-          const raw = Math.round((effAtk * mult + actor.hero.tier * 4 + (actor.hero.skill === 'nova' ? 14 : 0)) * elMod.mult)
+          const empMult = partyEmpWeakenedNow ? kittCombat.emp_pulse.weakenFactor : 1
+          const unbuffedRaw = Math.round((actor.stats.attack * mult + actor.hero.tier * 4 + (actor.hero.skill === 'nova' ? 14 : 0)) * elMod.mult * empMult)
+          const raw = Math.round((effAtk * mult + actor.hero.tier * 4 + (actor.hero.skill === 'nova' ? 14 : 0)) * elMod.mult * empMult)
           const damage = damageBoss(Math.max(2, raw), cursor)
           attributeBuffDamage(actor, unbuffedRaw, damage)
           timeline.push({
@@ -1322,6 +1457,7 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
             critical: true,
             resisted: elMod.resisted,
             weakHit: elMod.weakHit,
+            empWeakened: partyEmpWeakenedNow || undefined,
             ultBefore,
             ultAfter: 0,
             ultGain: 0,
@@ -1354,18 +1490,31 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
         }
       } else {
         const executeStrike = (isFollowup) => {
-          const baseCrit = Math.min(95, actor.stats.critical)
-          const effCrit = Math.min(95, actor.stats.critical + actor.buffCrit)
+          const webbedNow = actor.webbedTurns > 0
+          if (webbedNow && !isFollowup) actor.webbedTurns = Math.max(0, actor.webbedTurns - 1)
+          const blindedNow = actor.blindTurns > 0
+          if (blindedNow && !isFollowup) actor.blindTurns = Math.max(0, actor.blindTurns - 1)
+          const blindMiss = blindedNow && Math.random() < kittCombat.drone_smoke.blindMissChance
+          if (blindMiss || missesStrike(actor.stats)) {
+            timeline.push({
+              id: nextId(), atMs: cursor, kind: 'attack', slotId: actor.slot.id, weapon: actor.slot.draft.weapon,
+              missed: true, blindMiss: blindMiss || undefined, doubleAttack: isFollowup, damage: 0, ultGain: 0, ultAfter: actor.ult,
+              webbedTurns: actor.webbedTurns, slotHp: actor.hp, shieldAfter: actor.shieldHp, bossHp,
+              ticker: blindMiss ? `💨 ${labelOf(actor)} oli sokeutettu (savupommi) ja löi ohi!` : `${labelOf(actor)} löi ohi.`,
+            })
+            return
+          }
+          const baseCrit = actor.stats.guaranteedCritical ? 100 : Math.min(95, actor.stats.critical)
+          const effCrit = actor.stats.guaranteedCritical ? 100 : Math.min(95, actor.stats.critical + actor.buffCrit)
           const critRoll = Math.random() * 100
           const critical = critRoll < effCrit
           const critOnlyFromBuff = critical && critRoll >= baseCrit
           const nova = !isFollowup && actor.hero.skill === 'nova' && (actor.hits + 1) % 3 === 0
           actor.hits += 1
-          const webbedNow = actor.webbedTurns > 0
           const webMult = webbedNow ? 0.6 : 1
-          if (webbedNow && !isFollowup) actor.webbedTurns = Math.max(0, actor.webbedTurns - 1)
-          const unbuffedBase = Math.max(2, Math.round((actor.stats.attack + (nova ? 12 + actor.hero.tier * 2 : 0)) * webMult * elMod.mult))
-          const base = Math.max(2, Math.round((actor.stats.attack + actor.buffAtk + (nova ? 12 + actor.hero.tier * 2 : 0)) * webMult * elMod.mult))
+          const empMult = partyEmpWeakenedNow ? kittCombat.emp_pulse.weakenFactor : 1
+          const unbuffedBase = Math.max(2, Math.round((actor.stats.attack + (nova ? 12 + actor.hero.tier * 2 : 0)) * webMult * empMult * elMod.mult))
+          const base = Math.max(2, Math.round((actor.stats.attack + actor.buffAtk + (nova ? 12 + actor.hero.tier * 2 : 0)) * webMult * empMult * elMod.mult))
           const unbuffedDmg = critOnlyFromBuff ? unbuffedBase : critical ? Math.round(unbuffedBase * 1.5) : unbuffedBase
           const rawDmg = critical ? Math.round(base * 1.5) : base
           const damage = damageBoss(Math.max(2, isFollowup ? Math.round(rawDmg * 0.8) : rawDmg), cursor)
@@ -1386,6 +1535,7 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
             doubleAttack: isFollowup,
             resisted: elMod.resisted,
             weakHit: elMod.weakHit,
+            empWeakened: partyEmpWeakenedNow || undefined,
             nova,
             webbed: webbedNow,
             webbedTurns: actor.webbedTurns,
@@ -1477,7 +1627,9 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
   const rankedSim = [...sim].sort((a, b) => contribution(b.report) - contribution(a.report))
 
   const weatherMultiplier = round.weather === 'rain' ? 1 + rainBonus : 1
-  const goldPotCents = Math.round((100 + auras.lootQuantity) * weatherMultiplier)
+  const rewards = normalizeBossRewards(round.bossId, round.bossRewards)
+  const baseGoldCents = Math.round(rewards.goldReward * 100)
+  const goldPotCents = Math.round((baseGoldCents + auras.lootQuantity) * weatherMultiplier)
   const combatReport = rankedSim.map(s => {
     s.report.survived = s.hp > 0
     return s.report
@@ -1498,7 +1650,7 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
       },
     ]),
   )
-  if (round.bossId === 'iki-turso' || round.bossId === 'kalma') timeline.sort((a, b) => a.atMs - b.atMs)
+  if (round.bossId === 'iki-turso' || round.bossId === 'kalma' || round.bossId === 'kitt') timeline.sort((a, b) => a.atMs - b.atMs)
   return { timeline, durationMs, winner, bossHp, outcomes, chestDrops, combatReport }
 }
 
@@ -1570,7 +1722,7 @@ export function createWorkshopEngine({
       slots.push({ ...queued, draft: { ...queued.draft, appearance: row.draft.appearance }, condition: row.condition,
         maxHp: view.maximum, startHp: view.hp, startUlt: view.ult })
     }
-    const hp = slots.length ? bossHpFor(round.bossId, slots.length, round.bossBalance) : round.bossMaxHp
+    const hp = slots.length ? bossHpFor(round.bossId, slots.length, round.bossBalance, round.bossRewards) : round.bossMaxHp
     return { round: { ...round, slots, bossMaxHp: hp, bossHp: hp }, waitlist: waitlist.slice(index) }
   }
 
@@ -1711,17 +1863,20 @@ export function createWorkshopEngine({
     }
     const hour = Math.floor(now / bossHourMs)
     if (state.round.phase === 'IDLE' && (state.bossHour === undefined || state.bossHour < hour)) {
-      const bossId = nextScheduledBoss(state.rules?.bosses, state.scheduledBossId ?? state.bossId)
+      const queuedBoss = isOfficialRaidBoss(state.nextBossId) ? state.nextBossId : null
+      const bossId = queuedBoss ?? nextScheduledBoss(state.rules?.bosses, state.scheduledBossId ?? state.bossId)
       const balance = bossBalanceFor(state.rules?.bosses, bossId)
+      const rewards = bossRewardsFor(state.rules?.bosses, bossId)
+      const seasonPacks = seasonPacksFor(state.rules?.bosses)
       const boundary = hour * bossHourMs
       const deferred = state.round.id !== previousId && previousPhase === 'REWARD' && now - boundary < playWindowMs
       const starts = deferred || (state.waitlist.length && now >= boundary + playWindowMs) ? now : boundary
       const round = now < starts + playWindowMs
-        ? recruitmentRound(bossId, starts, playWindowMs, balance, state.rules?.catalog)
+        ? recruitmentRound(bossId, starts, playWindowMs, balance, state.rules?.catalog, rewards, seasonPacks, true)
         : makeIdleRound(bossId, balance)
       const placed = round.phase === 'PLAY_CARD' && state.waitlist.length
         ? await seatWaitingPlayers(round, state.waitlist) : { round, waitlist: state.waitlist }
-      state = await saveTable({ ...state, bossHour: hour, bossId, scheduledBossId: bossId, ...placed })
+      state = await saveTable({ ...state, bossHour: hour, bossId, scheduledBossId: bossId, nextBossId: undefined, ...placed })
     }
     return state
   }
@@ -1787,6 +1942,21 @@ export function createWorkshopEngine({
       }
       if (method === 'POST') {
         const action = input?.action
+        if (action === 'open_raid') {
+          const bossId = selectableBossId(input?.bossId ?? state.bossId)
+          const balance = bossBalanceFor(state.rules?.bosses, bossId)
+          const rewards = bossRewardsFor(state.rules?.bosses, bossId)
+          const seasonPacks = seasonPacksFor(state.rules?.bosses)
+          const round = recruitmentRound(bossId, now, playWindowMs, balance, catalogRules, rewards, seasonPacks, false)
+          const placed = state.waitlist.length ? await seatWaitingPlayers(round, state.waitlist) : { round, waitlist: state.waitlist }
+          state = await saveTable({ ...state, bossId, nextBossId: undefined, pendingOutcomes: {}, ...placed }, true)
+          return respond()
+        }
+        if (action === 'start_battle') {
+          if (state.round.phase !== 'PLAY_CARD' || !state.round.slots.length) return { status: 409 }
+          state = await beginBattle(state, now)
+          return respond()
+        }
         if (action === 'reset_round') {
           const bossId = selectableBossId(input?.bossId ?? state.bossId)
           const round = makeIdleRound(bossId, bossBalanceFor(state.rules?.bosses, bossId))
@@ -1806,6 +1976,8 @@ export function createWorkshopEngine({
         if (action === 'trigger_chest') {
           const boss = bosses[selectableBossId(input?.bossId ?? state.bossId)]
           const bossBalance = bossBalanceFor(state.rules?.bosses, boss.id)
+          const bossRewards = bossRewardsFor(state.rules?.bosses, boss.id)
+          const seasonPacks = seasonPacksFor(state.rules?.bosses)
           const count = Math.max(1, Math.min(MAX_RAID_SLOTS, Number(input?.count ?? 5)))
           const slots = botTemplates.slice(0, count).map((bot, i) => {
             const cond = { ...freshCondition, ult: 40 }
@@ -1827,7 +1999,7 @@ export function createWorkshopEngine({
             hero: slot.draft.hero ?? starterHero,
             buffLoot: 0,
           }))
-          const chestDrops = rollChestDrops({ bossId: boss.id, slots, catalogRules }, simMock)
+          const chestDrops = rollChestDrops({ bossId: boss.id, slots, catalogRules, bossRewards, seasonPacks }, simMock)
           const combatReport = simMock.map((s) => ({
             slotId: s.slot.id,
             profile: s.slot.profile,
@@ -1843,9 +2015,9 @@ export function createWorkshopEngine({
             heroPacksWon: chestDrops.filter((d) => d.slotId === s.slot.id && d.kind === 'hero').length,
             survived: true,
           }))
-          if (boss.id === 'spider') {
+          if (boss.id === 'spider' || boss.id === 'kitt') {
             const ranked = [...combatReport].sort((a, b) => contribution(b) - contribution(a))
-            distributeRaidGold(ranked, 100 + partyAuras(slots).lootQuantity, true)
+            distributeRaidGold(ranked, Math.round(bossRewards.goldReward * 100) + partyAuras(slots).lootQuantity, true)
           }
           state = await saveTable(
             {
@@ -2071,11 +2243,13 @@ export function createWorkshopEngine({
       const boss = bosses[input.bossId]
       const sameRecruitment = state.round.phase === 'PLAY_CARD' && state.round.bossId === boss.id
       const bossBalance = sameRecruitment ? normalizeBossBalance(state.round.bossBalance) : bossBalanceFor(state.rules?.bosses, boss.id)
-      const nextMaxHp = bossHpFor(boss.id, state.round.slots.length, bossBalance)
+      const bossRewards = sameRecruitment ? normalizeBossRewards(boss.id, state.round.bossRewards) : bossRewardsFor(state.rules?.bosses, boss.id)
+      const nextMaxHp = bossHpFor(boss.id, state.round.slots.length, bossBalance, bossRewards)
       state = await saveTable(
         {
           ...state,
           bossId: boss.id,
+          ...(input?.queueNext ? { nextBossId: boss.id } : {}),
           round:
             state.round.phase === 'IDLE' || state.round.phase === 'PLAY_CARD'
               ? {
@@ -2085,6 +2259,7 @@ export function createWorkshopEngine({
                   bossResistances: boss.resistances,
                   bossWeaknesses: boss.weaknesses,
                   bossBalance,
+                  bossRewards,
                   bossMaxHp: nextMaxHp,
                   bossHp: nextMaxHp,
                 }
@@ -2169,7 +2344,16 @@ export function createWorkshopEngine({
     // Trigger 5-card or 10-card automated demo raid
     if (method === 'POST' && query.has('demoRaid')) {
       const boss = bosses[selectableBossId(input?.bossId ?? state.bossId)]
-      const bossBalance = bossBalanceFor(state.rules?.bosses, boss.id)
+      const baseBalance = bossBalanceFor(state.rules?.bosses, boss.id)
+      const bossRewards = bossRewardsFor(state.rules?.bosses, boss.id)
+      const seasonPacks = seasonPacksFor(state.rules?.bosses)
+      const outcomeOverride = allowPreviewBosses ? input?.outcome : undefined
+      const bossBalance =
+        outcomeOverride === 'defeat'
+          ? { ...baseBalance, damageMultiplier: 8, hpMultiplier: 6 }
+          : outcomeOverride === 'victory'
+            ? { ...baseBalance, damageMultiplier: 0.5, hpMultiplier: 0.4 }
+            : baseBalance
       const desiredCount = Math.max(1, Math.min(MAX_RAID_SLOTS, Number(input?.count ?? 5)))
       const slots = []
       if (isKey(key)) {
@@ -2208,7 +2392,7 @@ export function createWorkshopEngine({
           startUlt: view.ult,
         })
       }
-      const bossMaxHp = bossHpFor(boss.id, slots.length, bossBalance)
+      const bossMaxHp = bossHpFor(boss.id, slots.length, bossBalance, bossRewards)
       const prepared = {
         ...state,
         bossId: boss.id,
@@ -2221,6 +2405,8 @@ export function createWorkshopEngine({
           bossResistances: boss.resistances,
           bossWeaknesses: boss.weaknesses,
           bossBalance,
+          bossRewards,
+          seasonPacks,
           catalogRules,
           bossMaxHp,
           bossHp: bossMaxHp,
@@ -2304,7 +2490,7 @@ export function createWorkshopEngine({
         return respond(privateData(savedProfile))
       }
 
-      const bossMaxHp = bossHpFor(round.bossId, nextSlots.length, round.bossBalance)
+      const bossMaxHp = bossHpFor(round.bossId, nextSlots.length, round.bossBalance, round.bossRewards)
       state = await saveTable(
         {
           ...state,
@@ -2494,26 +2680,27 @@ export function createWorkshopEngine({
     } else if (method === 'POST') {
       if (condition.fallen || isBroken || input.spent !== condition.spent) return { status: 409 }
       const stats = cardStats(draft, catalogRules)
-      const critical = Math.random() * 100 < stats.critical
       const bossBefore = hit?.health || practiceMaxHealth
       const canUlt = hasUltimateForTier(row.hero.tier)
       const currentUlt = canUlt ? (condition.ult ?? 0) : 0
       const ultFired = canUlt && currentUlt >= ultMax
-      const ultimate = ultFired || (canUlt && row.hero.skill === 'nova' && (condition.spent + 1) % 3 === 0)
+      const missed = !ultFired && missesStrike(stats)
+      const critical = !missed && ((!ultFired && stats.guaranteedCritical) || Math.random() * 100 < stats.critical)
+      const ultimate = ultFired || (!missed && canUlt && row.hero.skill === 'nova' && (condition.spent + 1) % 3 === 0)
       const base = ultFired ? Math.round(stats.attack * 2.1 + row.hero.tier * 4) : stats.attack + (ultimate ? 12 + row.hero.tier * 2 : 0)
-      const damage = Math.min(bossBefore, critical ? Math.round(base * 1.5) : base)
+      const damage = missed ? 0 : Math.min(bossBefore, critical ? Math.round(base * 1.5) : base)
       const health = bossBefore - damage
       const previousHero = conditionOf(draft, condition, catalogRules).hp
       const afterCounter = Math.max(0, previousHero - (health > 0 ? Math.max(1, 13 - stats.shield) : 0))
       const healed = afterCounter > 0 ? Math.min(stats.heal, stats.vitality - afterCounter) : 0
       const id = nextId()
       const heroHealth = afterCounter + healed
-      const ultGain = !canUlt || ultFired ? 0 : (critical ? ultGainCrit : ultGainHit) + (previousHero - afterCounter > 0 ? ultGainDamaged : 0)
+      const ultGain = !canUlt || ultFired ? 0 : (missed ? 0 : critical ? ultGainCrit : ultGainHit) + (previousHero - afterCounter > 0 ? ultGainDamaged : 0)
       const nextUlt = !canUlt || ultFired ? 0 : Math.min(ultMax, currentUlt + ultGain)
       condition = { ...condition, wounds: stats.vitality - heroHealth, spent: condition.spent + 1, fallen: heroHealth === 0, ult: nextUlt }
       nextPacks = profile.packs + Number(health === 0 && packHasCards(equipmentPack.id, catalogRules))
       await storage.setProfile(key, { ...withCard(profile, draft, condition), packs: nextPacks })
-      hit = { id, draft, condition, damage, counter: previousHero - afterCounter, health, heroHealth, healed, critical, ultimate }
+      hit = { id, draft, condition, damage, counter: previousHero - afterCounter, health, heroHealth, healed, critical, ultimate, ...(missed ? { missed } : {}) }
     } else if (JSON.stringify(row.draft) !== JSON.stringify(draft)) {
       await storage.setProfile(key, withCard(profile, draft, condition))
     }

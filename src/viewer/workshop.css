@@ -1277,3 +1277,6 @@
 }
 
 .item-card .party-aura { display: block; color: #fff1bf; font: 600 .68rem/1.12 system-ui, sans-serif; text-wrap: balance; }
+.item-perks { display: grid; gap: .8cqw; font-size: clamp(.49rem, 5.2cqw, .7rem); line-height: 1.16; }
+.item-perks .party-aura { font: inherit; font-weight: 650; }
+.item-drawback { color: #ffadaa; }

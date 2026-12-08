@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { assembleCard } from '../../cards/card'
 import { starterDraft } from '../../cards/equipment.mjs'
-import { lilithHero, starterHero } from '../../cards/heroes.mjs'
+import { lilithHero, seliaHero, starterHero } from '../../cards/heroes.mjs'
 import { TABLE_SLOT_COUNT } from '../formation'
 import type { DamagePopup, TableCardSlot } from '../RaidScene'
 import { ikiHits, type IkiMove, type IkiTrial } from './rig'
@@ -13,7 +13,7 @@ const sampleCrew = Array.from({ length: TABLE_SLOT_COUNT }, (_, index) => {
   const draft = {
     ...starterDraft,
     player: `Pelaaja ${index + 1}`,
-    hero: index % 2 ? lilithHero : starterHero,
+    hero: index === middle + 1 ? seliaHero : index % 2 ? lilithHero : starterHero,
     weapon: ['blade', 'bow', 'shield', 'wand', 'relic'][index % 5],
   }
   const card = assembleCard(draft)

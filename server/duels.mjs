@@ -1,4 +1,5 @@
 import { allConsumables, cardStats, conditionOf, enforceDraftLimits } from '../src/cards/equipment.mjs'
+import { missesStrike } from '../src/cards/rarityPerks.mjs'
 
 const itemIds = new Set(allConsumables.map(item => item.id))
 const isUuid = value => typeof value === 'string' && /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(value)
@@ -62,8 +63,9 @@ export function resolveDuel(sides, seed, rules) {
         const living = enemies.map((c,i) => c.hp > 0 ? i : -1).filter(i => i >= 0)
         if (!living.length) break
         const target = living[Math.floor(random()*living.length)], enemy = enemies[target]
+        if (missesStrike(source.stats, random)) { emit(side,index,target,'miss',0,enemy.hp); continue }
         if (random()*100 < enemy.stats.dodge) { emit(side,index,target,'dodge',0,enemy.hp); continue }
-        const crit = random()*100 < source.stats.critical
+        const crit = source.stats.guaranteedCritical || random()*100 < source.stats.critical
         const raw = source.stats.attack * (.9 + random()*.2) * (crit ? 1.5 : 1)
         const amount = Math.min(enemy.hp, Math.max(1, Math.round(raw - enemy.stats.shield*.5)))
         enemy.hp -= amount
@@ -81,7 +83,7 @@ export function resolveDuel(sides, seed, rules) {
   }
   const fraction = teams.map(team => team.reduce((n,c)=>n+c.hp,0) / team.reduce((n,c)=>n+c.max,0))
   const winner = fraction[0] === fraction[1] ? 'draw' : fraction[0] > fraction[1] ? 0 : 1
-  return { ruleVersion: 1, seed, events, durationMs: (events.at(-1)?.atMs ?? 0)+650, winner }
+  return { ruleVersion: 2, seed, events, durationMs: (events.at(-1)?.atMs ?? 0)+650, winner }
 }
 
 export async function handleDuels({ method, query, input }, storage, getProfile, now, rules) {

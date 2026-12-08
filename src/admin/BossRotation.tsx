@@ -1,41 +1,170 @@
+import { useState } from 'react'
 import type { BossKind } from '../cards/card'
-import type { BossRules, BossTuning, SaveRules } from './rules'
+import { activeHeroPacks } from '../cards/heroPacks.mjs'
+import {
+  bossRewardBounds,
+  createDefaultSeasons,
+  defaultBossRewards,
+  defaultSeasonPacks,
+} from '../cards/raidBosses.mjs'
+import { boosterPacks, equipmentPack } from '../player/trading.mjs'
+import type { BossRewards, BossRules, BossTuning, SaveRules, SeasonConfig } from './rules'
 import { useRuleDraft } from './useRuleDraft'
 
 const tuningDefaults: BossTuning = { damageMultiplier: 1, durabilityMultiplier: 1, hpMultiplier: 1 }
-const tuningFields = [
-  ['damageMultiplier', 'Iskuvahinko'],
-  ['durabilityMultiplier', 'Kestävyys'],
-  ['hpMultiplier', 'HP'],
-] as const
+const seasonPackOptions = [
+  { id: equipmentPack.id, label: equipmentPack.name, group: 'Varuste' },
+  ...boosterPacks.filter(p => p.id !== equipmentPack.id).map(p => ({ id: p.id, label: p.name, group: 'Booster' })),
+  ...activeHeroPacks.map(p => ({ id: p.id, label: `${p.name} (${p.theme})`, group: 'Hahmo' })),
+]
 const format = new Intl.NumberFormat('fi-FI')
 
-type BossOption = { id: BossKind; name: string; baseline5Hp: number }
+function scaledHp(base5Hp: number, count: number, hpMult: number) {
+  const ramp = count > 5 ? 1 + ((count - 5) / 7) * 0.35 : 1
+  return Math.round(Math.max(115, base5Hp * (count / 5) * ramp) * hpMult)
+}
+
+type BossOption = {
+  id: BossKind
+  name: string
+  baseline5Hp: number
+  equipDropMult?: number
+  heroDropMult?: number
+  rarityBonus?: number
+  goldReward?: number
+}
+
+function hydrateRules(saved: BossRules | undefined, bosses: BossOption[]): BossRules {
+  const defaults = createDefaultSeasons() as SeasonConfig[]
+  const seasons = saved?.seasons?.length ? saved.seasons : defaults
+  const activeSeason = saved?.activeSeason && seasons.some(s => s.id === saved.activeSeason)
+    ? saved.activeSeason
+    : seasons[0].id
+  const active = seasons.find(s => s.id === activeSeason) ?? seasons[0]
+  return {
+    activeSeason: active.id,
+    rotation: active.rotation.length ? active.rotation : bosses.map(b => b.id),
+    balance: active.balance ?? {},
+    rewards: active.rewards ?? {},
+    seasonPacks: active.seasonPacks ?? [...defaultSeasonPacks],
+    seasons,
+  }
+}
 
 export function BossRotation({ bosses, saved, revision, busy, onSave }: {
   bosses: BossOption[]; saved?: BossRules; revision?: number; busy: boolean; onSave: SaveRules
 }) {
   const edit = useRuleDraft<BossRules>(revision)
+  const [editingBoss, setEditingBoss] = useState<BossKind | null>(null)
   const { draft } = edit
-  const config = draft ?? saved ?? { rotation: bosses.map(boss => boss.id), balance: {} }
+  const config = hydrateRules(draft ?? saved, bosses)
+  const seasons = config.seasons ?? (createDefaultSeasons() as SeasonConfig[])
+  const activeSeason = seasons.find(s => s.id === config.activeSeason) ?? seasons[0]
+
   const ordered = [
-    ...config.rotation.map(id => bosses.find(boss => boss.id === id)).filter((boss): boss is BossOption => Boolean(boss)),
-    ...bosses.filter(boss => !config.rotation.includes(boss.id)),
+    ...activeSeason.rotation.map(id => bosses.find(boss => boss.id === id)).filter((boss): boss is BossOption => Boolean(boss)),
+    ...bosses.filter(boss => !activeSeason.rotation.includes(boss.id)),
   ]
-  const valid = config.rotation.length > 0 && Object.values(config.balance).every(tuning =>
-    tuningFields.every(([key]) => Number.isFinite(tuning[key]) && tuning[key] >= .1 && tuning[key] <= 10))
 
-  function toggle(id: BossKind) {
-    const rotation = config.rotation.includes(id) ? config.rotation.filter(value => value !== id) : [...config.rotation, id]
-    if (rotation.length) edit.change({ ...config, rotation })
+  const tuningFor = (season: SeasonConfig, id: BossKind): BossTuning => ({
+    ...tuningDefaults,
+    ...(season.balance?.[id] ?? {}),
+  })
+  const rewardsFor = (season: SeasonConfig, id: BossKind): BossRewards => ({
+    ...defaultBossRewards(id),
+    ...(season.rewards?.[id] ?? {}),
+  })
+
+  function updateSeasons(nextSeasons: SeasonConfig[], nextActiveId = activeSeason.id) {
+    const active = nextSeasons.find(s => s.id === nextActiveId) ?? nextSeasons[0]
+    edit.change({
+      activeSeason: active.id,
+      rotation: [...active.rotation],
+      balance: { ...active.balance },
+      rewards: { ...active.rewards },
+      seasonPacks: [...active.seasonPacks],
+      seasons: nextSeasons,
+    })
   }
 
-  function move(index: number, step: number) {
-    const rotation = [...config.rotation]
-    const [boss] = rotation.splice(index, 1)
-    rotation.splice(index + step, 0, boss)
-    edit.change({ ...config, rotation })
+  function updateActiveSeason(updater: (current: SeasonConfig) => SeasonConfig) {
+    const nextSeasons = seasons.map(s => (s.id === activeSeason.id ? updater(s) : s))
+    updateSeasons(nextSeasons, activeSeason.id)
   }
+
+  function selectSeason(seasonId: string) {
+    setEditingBoss(null)
+    updateSeasons(seasons, seasonId)
+  }
+
+  function addSeason() {
+    const nextNum = seasons.length + 1
+    const id = `season-${nextNum}-${Date.now().toString(36).slice(-3)}`
+    const created: SeasonConfig = {
+      id,
+      name: `Season ${nextNum}`,
+      rotation: [...activeSeason.rotation],
+      balance: Object.fromEntries(bosses.map(b => [b.id, { ...tuningFor(activeSeason, b.id) }])),
+      rewards: Object.fromEntries(bosses.map(b => [b.id, { ...rewardsFor(activeSeason, b.id) }])),
+      seasonPacks: [...activeSeason.seasonPacks],
+    }
+    setEditingBoss(null)
+    updateSeasons([...seasons, created], id)
+  }
+
+  function toggleBoss(id: BossKind) {
+    updateActiveSeason(s => {
+      const rotation = s.rotation.includes(id) ? s.rotation.filter(value => value !== id) : [...s.rotation, id]
+      return rotation.length ? { ...s, rotation } : s
+    })
+  }
+
+  function moveBoss(index: number, step: number) {
+    updateActiveSeason(s => {
+      const rotation = [...s.rotation]
+      const [boss] = rotation.splice(index, 1)
+      rotation.splice(index + step, 0, boss)
+      return { ...s, rotation }
+    })
+  }
+
+  function toggleSeasonPack(packId: string) {
+    updateActiveSeason(s => {
+      const next = s.seasonPacks.includes(packId)
+        ? s.seasonPacks.filter(id => id !== packId)
+        : [...s.seasonPacks, packId]
+      return { ...s, seasonPacks: next }
+    })
+  }
+
+  function patchBalance(bossId: BossKind, key: keyof BossTuning, value: number) {
+    updateActiveSeason(s => ({
+      ...s,
+      balance: { ...s.balance, [bossId]: { ...tuningFor(s, bossId), [key]: value } },
+    }))
+  }
+
+  function patchReward(bossId: BossKind, key: keyof BossRewards, value: number) {
+    updateActiveSeason(s => ({
+      ...s,
+      rewards: { ...s.rewards, [bossId]: { ...rewardsFor(s, bossId), [key]: value } },
+    }))
+  }
+
+  const valid = seasons.every(s =>
+    s.name.trim().length > 0 &&
+    s.rotation.length > 0 &&
+    bosses.every(boss => {
+      const t = tuningFor(s, boss.id)
+      const r = rewardsFor(s, boss.id)
+      const tOk = [t.damageMultiplier, t.durabilityMultiplier, t.hpMultiplier].every(v => Number.isFinite(v) && v >= 0.1 && v <= 10)
+      const rOk = (Object.keys(bossRewardBounds) as (keyof BossRewards)[]).every(k => {
+        const b = bossRewardBounds[k]
+        return Number.isFinite(r[k]) && r[k] >= b.min && r[k] <= b.max
+      })
+      return tOk && rOk
+    }),
+  )
 
   return (
     <form className="admin-rotation" onSubmit={async event => {
@@ -44,50 +173,247 @@ export function BossRotation({ bosses, saved, revision, busy, onSave }: {
     }}>
       <header className="admin-rule-heading">
         <div>
-          <h2>Bossikierto ja vaikeus</h2>
-          <p>Valitse kierrossa mukana olevat bossit ja niiden järjestys. Kertoimet otetaan käyttöön seuraavassa raidissa.</p>
+          <h2>Seasonit, bossikierto &amp; asetukset</h2>
+          <p>
+            Vaihda aktiivista seasonia tai muokkaa yksittäistä bossia <b>Muokkaa</b>-napista. Jokaisella seasonilla on oma bossikierto, bossien arvot ja korttipaketit.
+          </p>
         </div>
-        <button type="submit" className="primary" disabled={!saved || busy || !draft || !valid || edit.stale}>Tallenna bossit</button>
+        <button type="submit" className="primary" disabled={!saved || busy || !draft || !valid || edit.stale}>
+          Tallenna season &amp; bossit
+        </button>
       </header>
+
       {edit.stale && <div className="admin-rule-conflict" role="status">
         <span>Asetuksia päivitettiin muualla muokkauksen aikana.</span>
         <button type="button" onClick={edit.discard}>Lataa tallennetut arvot</button>
       </div>}
+
       <fieldset disabled={!saved || busy || edit.stale}>
-        <legend className="admin-sr-only">Bossikierron asetukset</legend>
-        {ordered.map(boss => {
-          const index = config.rotation.indexOf(boss.id)
-          const tuning = config.balance[boss.id] ?? tuningDefaults
-          return (
-            <section key={boss.id} className="admin-rotation-row" aria-label={boss.name}>
-              <div className="admin-rotation-name">
-                <label>
-                  <input type="checkbox" checked={index >= 0} disabled={index >= 0 && config.rotation.length === 1}
-                    onChange={() => toggle(boss.id)} />
-                  <strong>{boss.name}</strong>
+        <legend className="admin-sr-only">Seasonin ja bossien asetukset</legend>
+
+        <div className="admin-season-bar" role="tablist" aria-label="Seasonin valinta">
+          {seasons.map(season => (
+            <button
+              key={season.id}
+              type="button"
+              role="tab"
+              aria-selected={season.id === activeSeason.id}
+              className={`admin-season-tab${season.id === activeSeason.id ? ' active' : ''}`}
+              onClick={() => selectSeason(season.id)}
+            >
+              {season.name}
+            </button>
+          ))}
+          {seasons.length < 12 && (
+            <button type="button" className="admin-season-add" onClick={addSeason}>
+              + Uusi season
+            </button>
+          )}
+          <label className="admin-season-name">
+            <span>Seasonin nimi</span>
+            <input
+              type="text"
+              maxLength={40}
+              value={activeSeason.name}
+              onChange={event => updateActiveSeason(s => ({ ...s, name: event.currentTarget.value }))}
+            />
+          </label>
+        </div>
+
+        <section className="admin-season-packs" aria-label="Seasonin korttipaketit">
+          <div className="admin-season-head">
+            <strong>{activeSeason.name} · Raid-korttipaketit ({activeSeason.seasonPacks.length}/{seasonPackOptions.length})</strong>
+            <span>Valitse, mitkä korttipaketit voivat pudota raideista tässä seasonissa.</span>
+          </div>
+          <div className="admin-season-grid">
+            {seasonPackOptions.map(pack => {
+              const checked = activeSeason.seasonPacks.includes(pack.id)
+              return (
+                <label key={pack.id} className={`admin-pack-pill${checked ? ' active' : ''}`}>
+                  <input type="checkbox" checked={checked} onChange={() => toggleSeasonPack(pack.id)} />
+                  <span>{pack.label}</span>
+                  <small>{pack.group}</small>
                 </label>
-                <span>{index >= 0 ? `Sija ${index + 1} kierrossa` : 'Pois kierrosta'}</span>
-                {index >= 0 && <div className="admin-rotation-order">
-                  <button type="button" aria-label={`Siirrä ${boss.name} ylemmäs`} disabled={index === 0} onClick={() => move(index, -1)}>↑</button>
-                  <button type="button" aria-label={`Siirrä ${boss.name} alemmas`} disabled={index === config.rotation.length - 1} onClick={() => move(index, 1)}>↓</button>
-                </div>}
-              </div>
-              <div className="admin-rule-fields">
-                {tuningFields.map(([key, label]) => (
-                  <label key={key} className="admin-field">
-                    <span>{label} (×)</span>
-                    <input type="number" step="any" min={.1} max={10} required aria-label={`${boss.name} ${label}`}
-                      value={Number.isFinite(tuning[key]) ? tuning[key] : ''}
-                      onChange={event => edit.change({
-                        ...config,
-                        balance: { ...config.balance, [boss.id]: { ...tuning, [key]: event.currentTarget.valueAsNumber } },
-                      })} />
+              )
+            })}
+          </div>
+        </section>
+
+        {ordered.map(boss => {
+          const index = activeSeason.rotation.indexOf(boss.id)
+          const tuning = tuningFor(activeSeason, boss.id)
+          const reward = rewardsFor(activeSeason, boss.id)
+          const isEditing = editingBoss === boss.id
+          const hp1 = scaledHp(reward.baseHp, 1, tuning.hpMultiplier)
+          const hp5 = scaledHp(reward.baseHp, 5, tuning.hpMultiplier)
+          const hp12 = scaledHp(reward.baseHp, 12, tuning.hpMultiplier)
+          const extra12Pct = Math.round(reward.extraAttackMax * 100)
+          return (
+            <section key={boss.id} className={`admin-rotation-row${isEditing ? ' editing' : ''}`} aria-label={boss.name}>
+              <div className="admin-rotation-compact">
+                <div className="admin-rotation-name">
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={index >= 0}
+                      disabled={index >= 0 && activeSeason.rotation.length === 1}
+                      onChange={() => toggleBoss(boss.id)}
+                    />
+                    <strong>{boss.name}</strong>
                   </label>
-                ))}
-                <span className="admin-rotation-hp">
-                  5 pelaajan HP <b>{Number.isFinite(tuning.hpMultiplier) ? format.format(Math.round(boss.baseline5Hp * tuning.hpMultiplier)) : '—'}</b>
-                </span>
+                  <span>{index >= 0 ? `Sija ${index + 1}` : 'Pois kierrosta'}</span>
+                  {index >= 0 && (
+                    <div className="admin-rotation-order">
+                      <button type="button" aria-label={`Siirrä ${boss.name} ylemmäs`} disabled={index === 0} onClick={() => moveBoss(index, -1)}>↑</button>
+                      <button type="button" aria-label={`Siirrä ${boss.name} alemmas`} disabled={index === activeSeason.rotation.length - 1} onClick={() => moveBoss(index, 1)}>↓</button>
+                    </div>
+                  )}
+                </div>
+
+                <div className="admin-boss-summary">
+                  <span>HP 5p/12p: <b>{format.format(hp5)} / {format.format(hp12)}</b></span>
+                  <span>DMG: <b>×{tuning.damageMultiplier}</b></span>
+                  <span>Lisähyökkäys 12p: <b>{extra12Pct}%</b></span>
+                  <span>Drop: <b>{reward.equipDropMult}× / {reward.heroDropMult}×</b></span>
+                  <span><b>{reward.goldReward} 🪙</b></span>
+                </div>
+
+                <button
+                  type="button"
+                  className={`admin-edit-btn${isEditing ? ' active' : ''}`}
+                  aria-expanded={isEditing}
+                  onClick={() => setEditingBoss(isEditing ? null : boss.id)}
+                >
+                  {isEditing ? 'Valmis' : 'Muokkaa'}
+                </button>
               </div>
+
+              {isEditing && (
+                <div className="admin-boss-editor">
+                  <div className="admin-rule-fields">
+                    <label className="admin-field">
+                      <span>Perus-HP (5p)</span>
+                      <input
+                        type="number"
+                        step="10"
+                        min={bossRewardBounds.baseHp.min}
+                        max={bossRewardBounds.baseHp.max}
+                        required
+                        aria-label={`${boss.name} Perus-HP (5p)`}
+                        value={Number.isFinite(reward.baseHp) ? reward.baseHp : ''}
+                        onChange={e => patchReward(boss.id, 'baseHp', e.currentTarget.valueAsNumber)}
+                      />
+                    </label>
+                    <label className="admin-field">
+                      <span>HP-kerroin (×)</span>
+                      <input
+                        type="number"
+                        step="any"
+                        min={0.1}
+                        max={10}
+                        required
+                        aria-label={`${boss.name} HP`}
+                        value={Number.isFinite(tuning.hpMultiplier) ? tuning.hpMultiplier : ''}
+                        onChange={e => patchBalance(boss.id, 'hpMultiplier', e.currentTarget.valueAsNumber)}
+                      />
+                    </label>
+                    <label className="admin-field">
+                      <span>Iskuvahinko (×)</span>
+                      <input
+                        type="number"
+                        step="any"
+                        min={0.1}
+                        max={10}
+                        required
+                        aria-label={`${boss.name} Iskuvahinko`}
+                        value={Number.isFinite(tuning.damageMultiplier) ? tuning.damageMultiplier : ''}
+                        onChange={e => patchBalance(boss.id, 'damageMultiplier', e.currentTarget.valueAsNumber)}
+                      />
+                    </label>
+                    <label className="admin-field">
+                      <span>Kestävyys (×)</span>
+                      <input
+                        type="number"
+                        step="any"
+                        min={0.1}
+                        max={10}
+                        required
+                        aria-label={`${boss.name} Kestävyys`}
+                        value={Number.isFinite(tuning.durabilityMultiplier) ? tuning.durabilityMultiplier : ''}
+                        onChange={e => patchBalance(boss.id, 'durabilityMultiplier', e.currentTarget.valueAsNumber)}
+                      />
+                    </label>
+                    <label className="admin-field">
+                      <span>Lisähyökkäys 12p (%)</span>
+                      <input
+                        type="number"
+                        step="1"
+                        min={0}
+                        max={100}
+                        required
+                        aria-label={`${boss.name} Lisähyökkäys 12p (%)`}
+                        value={Number.isFinite(reward.extraAttackMax) ? Math.round(reward.extraAttackMax * 100) : ''}
+                        onChange={e => patchReward(boss.id, 'extraAttackMax', e.currentTarget.valueAsNumber / 100)}
+                      />
+                    </label>
+                    <label className="admin-field">
+                      <span>Varuste-drop (×)</span>
+                      <input
+                        type="number"
+                        step="any"
+                        min={bossRewardBounds.equipDropMult.min}
+                        max={bossRewardBounds.equipDropMult.max}
+                        required
+                        aria-label={`${boss.name} Varuste-drop (×)`}
+                        value={Number.isFinite(reward.equipDropMult) ? reward.equipDropMult : ''}
+                        onChange={e => patchReward(boss.id, 'equipDropMult', e.currentTarget.valueAsNumber)}
+                      />
+                    </label>
+                    <label className="admin-field">
+                      <span>Hahmo-drop (×)</span>
+                      <input
+                        type="number"
+                        step="any"
+                        min={bossRewardBounds.heroDropMult.min}
+                        max={bossRewardBounds.heroDropMult.max}
+                        required
+                        aria-label={`${boss.name} Hahmo-drop (×)`}
+                        value={Number.isFinite(reward.heroDropMult) ? reward.heroDropMult : ''}
+                        onChange={e => patchReward(boss.id, 'heroDropMult', e.currentTarget.valueAsNumber)}
+                      />
+                    </label>
+                    <label className="admin-field">
+                      <span>Rarity (+%)</span>
+                      <input
+                        type="number"
+                        step="any"
+                        min={bossRewardBounds.rarityBonus.min}
+                        max={bossRewardBounds.rarityBonus.max}
+                        required
+                        aria-label={`${boss.name} Rarity (+%)`}
+                        value={Number.isFinite(reward.rarityBonus) ? reward.rarityBonus : ''}
+                        onChange={e => patchReward(boss.id, 'rarityBonus', e.currentTarget.valueAsNumber)}
+                      />
+                    </label>
+                    <label className="admin-field">
+                      <span>Kolikot</span>
+                      <input
+                        type="number"
+                        step="any"
+                        min={bossRewardBounds.goldReward.min}
+                        max={bossRewardBounds.goldReward.max}
+                        required
+                        aria-label={`${boss.name} Kolikot`}
+                        value={Number.isFinite(reward.goldReward) ? reward.goldReward : ''}
+                        onChange={e => patchReward(boss.id, 'goldReward', e.currentTarget.valueAsNumber)}
+                      />
+                    </label>
+                  </div>
+                  <div className="admin-boss-calc">
+                    Skaalattu HP: <b>1p {format.format(hp1)}</b> · <b>5p {format.format(hp5)}</b> · <b>12p {format.format(hp12)}</b> · Lisähyökkäys: <b>1p 0% → 5p {Math.round(extra12Pct * (4 / 11))}% → 12p {extra12Pct}%</b>
+                  </div>
+                </div>
+              )}
             </section>
           )
         })}

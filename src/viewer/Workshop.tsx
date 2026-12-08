@@ -33,6 +33,7 @@ import { AppearanceControls } from './AppearanceControls'
 import { sameAppearance } from '../cards/appearance.mjs'
 import { playerSession } from '../player/account'
 import { HeroCard, MiniHeroCard, type AttachedCardItem } from './HeroCard'
+import { SeliaCardVideo } from './SeliaCardVideo'
 import { PackOpeningModal, type PackModalData } from './PackOpeningModal'
 import { favoriteLimit, loadCollection, persist } from './playerProfile'
 import { awardedHeroCards, awardedItems } from './PackRewardCards'
@@ -905,6 +906,7 @@ export default function Workshop({ embedded = false, onSave, vaultPacksTarget }:
               <HeroCard key={heroInfo.id} card={card} deltas={cardDeltas} attached={attachedCards} slotCards={slotCards} fusion={fusion} target={hero} />
               <button type="button" className="carousel-arrow" aria-label="Seuraava kortti" onClick={() => browseHero(1)} disabled={!canBrowseHero}>›</button>
             </div>
+            {card.name === 'Selia' && <SeliaCardVideo />}
             {favoriteHeroes.length > 0 && <div className="favorite-cards" role="group" aria-label="Suosikkikortit">
               {favoriteHeroes.map((entry) => <button type="button" key={entry.id} aria-pressed={entry.id === heroInfo.id}
                 disabled={busy || !condition || entry.id === heroInfo.id} onClick={() => void characterAction(entry.id)}>{entry.name}</button>)}

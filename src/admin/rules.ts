@@ -6,9 +6,31 @@ export type BossTuning = {
   hpMultiplier: number
 }
 
-export type BossRules = {
+export type BossRewards = {
+  baseHp: number
+  extraAttackMax: number
+  equipDropMult: number
+  heroDropMult: number
+  rarityBonus: number
+  goldReward: number
+}
+
+export type SeasonConfig = {
+  id: string
+  name: string
   rotation: BossKind[]
   balance: Partial<Record<BossKind, BossTuning>>
+  rewards: Partial<Record<BossKind, BossRewards>>
+  seasonPacks: string[]
+}
+
+export type BossRules = {
+  activeSeason?: string
+  rotation: BossKind[]
+  balance: Partial<Record<BossKind, BossTuning>>
+  rewards?: Partial<Record<BossKind, BossRewards>>
+  seasonPacks?: string[]
+  seasons?: SeasonConfig[]
 }
 
 export type CatalogStatus = 'approved' | 'pending' | 'vaulted'

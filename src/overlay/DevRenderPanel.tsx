@@ -278,6 +278,26 @@ export function DevRenderPanel({ embedded = false, referenceWater = false, sea =
             </label>
           </section>
 
+          {!referenceWater && <>
+            <div className="dev-section-label">CRT</div>
+            <div className="dev-toggles">
+              <label className="dev-check">
+                <input type="checkbox" checked={s.crtEnabled}
+                  onChange={(e) => updateDevRenderSettings({ crtEnabled: e.target.checked })} />
+                CRT-efekti
+              </label>
+            </div>
+            <label className="dev-slider-row">
+              <span>CRT-voimakkuus <b>{Math.round(s.crtStrength * 100)}%</b></span>
+              <input type="range" min={0} max={1} step={.01} value={s.crtStrength}
+                onChange={(e) => updateDevRenderSettings({ crtStrength: Number(e.target.value) })} />
+            </label>
+            {s.crtEnabled && (
+              <a href={`${import.meta.env.BASE_URL}overlay/?obs=1&crt=${Math.round(s.crtStrength * 100)}`}
+                target="_blank" rel="noopener">OBS-linkki CRT-asetuksella</a>
+            )}
+          </>}
+
           <div className="dev-section-label">Kamera &amp; Kuvakulma</div>
 
           <div className="dev-toggles">

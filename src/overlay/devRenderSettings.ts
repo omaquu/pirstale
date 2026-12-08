@@ -29,6 +29,8 @@ export type DevRenderSettings = {
   creaseStrength: number
   brightness: number
   saturation: number
+  crtEnabled: boolean
+  crtStrength: number
   lightAzimuth: number
   lightElevation: number
   keyIntensity: number
@@ -69,6 +71,8 @@ export const DEFAULT_DEV_RENDER_SETTINGS: DevRenderSettings = {
   creaseStrength: 0.24,
   brightness: 1.16,
   saturation: 1.16,
+  crtEnabled: false,
+  crtStrength: 0.5,
   lightAzimuth: -28,
   lightElevation: 44,
   keyIntensity: 1.14,
@@ -164,13 +168,17 @@ function previousMeripoytaSettings(): Partial<DevRenderSettings> {
   }
 }
 
-function loadSettings(): DevRenderSettings {
+function loadSavedSettings(): DevRenderSettings {
   try {
     const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(activeKey) : null
     if (!raw && (activeKey !== MERIPOYTA_KEY || typeof localStorage === 'undefined')) return { ...activeDefaults }
     const data = raw ? JSON.parse(raw) : previousMeripoytaSettings()
     const { stormDither, ...parsed } = data as Partial<DevRenderSettings> & { stormDither?: number }
     const merged = { ...activeDefaults, ...parsed, adaptivePixels: parsed.adaptivePixels ?? activeDefaults.adaptivePixels }
+    merged.crtEnabled = parsed.crtEnabled === true
+    merged.crtStrength = Number.isFinite(parsed.crtStrength)
+      ? Math.min(1, Math.max(0, merged.crtStrength))
+      : activeDefaults.crtStrength
     if (Number.isFinite(stormDither) && stormDither !== undefined && (parsed.tableDitherStrength === undefined || parsed.tableDitherStrength === .4)) {
       merged.tableDitherStrength = Math.max(0, Math.min(1, stormDither))
       if (stormDither !== .34) merged.tableDither = stormDither > 0
@@ -182,6 +190,18 @@ function loadSettings(): DevRenderSettings {
   } catch {
     return { ...activeDefaults }
   }
+}
+
+function loadSettings(): DevRenderSettings {
+  const settings = loadSavedSettings()
+  if (typeof window === 'undefined') return settings
+  // An OBS browser source uses separate storage. Let its URL carry the CRT setting.
+  const query = new URLSearchParams(window.location.search)
+  const crt = query.get('crt')
+  if (query.get('obs') !== '1' || crt === null || !/^\d{1,3}$/.test(crt)) return settings
+  const percent = Number(crt)
+  if (percent > 100) return settings
+  return { ...settings, crtEnabled: percent > 0, crtStrength: percent / 100 }
 }
 
 let current: DevRenderSettings = loadSettings()

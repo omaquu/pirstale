@@ -20,6 +20,7 @@ import { RaidCardComposite, RaidCardLayer } from './RaidCardLayer'
 import { InkActors, type ActorSlot } from './InkActors'
 import { PlayerGaussian, usesPlayerGaussian } from './PlayerGaussian'
 import { OverlayBloom } from './OverlayBloom'
+import { ForegroundCrt } from './ForegroundCrt'
 import { IkiHtmlArtContext, IkiHtmlLook } from './ikiTurso/IkiHtmlLook'
 import { PixelStrike } from './PixelStrike'
 import { RaidPack } from './RaidPack'
@@ -426,6 +427,7 @@ export function RaidScene({
   const popupOpacity = useRenderSetting('popupOpacity')
   const actorNameScale = useRenderSetting('actorNameScale')
   const actorNameBackdrop = useRenderSetting('actorNameBackdrop')
+  const crtEnabled = useRenderSetting('crtEnabled')
   const count = slots.length
   const cards = useMemo(() => new Scene(), [])
   const occupiedBerths = slots.reduce((mask, _, index) => mask | (1 << slotIndexFor(index, count)), 0)
@@ -806,6 +808,7 @@ export function RaidScene({
 
       <EffectComposer depthBuffer multisampling={0} frameBufferType={HalfFloatType}>
         {sea ? <IkiHtmlLook opaqueBackground={referenceWater} /> : <OverlayBloom />}
+        {crtEnabled && !referenceWater ? <ForegroundCrt /> : <></>}
         <RaidCardComposite scene={cards} />
       </EffectComposer>
       </SeaFloatMotion>

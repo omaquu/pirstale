@@ -1,3 +1,5 @@
+import { foregroundCrtShader } from '../src/overlay/foregroundCrtShader.mjs'
+
 export function applyMyrskymeriRenderSettings(html, hook) {
   const patch = (anchor, replacement) => { html = hook(html, anchor, replacement) }
   patch('<script src="./myrskymeri-raid.js"></script>',
@@ -25,7 +27,7 @@ layout(location = 1) out vec4 raidMask;`)
     'outColor = vec4(vColor.rgb * alpha, alpha);\n  raidMask = vec4(vRaidActor * alpha, 0., 0., alpha);')
   patch('uImage:{value:y.texture}', `uImage:{value:y.texture},
     uRaidMask:{value:y.textures[1]},uRaidActorRes:{value:new ke(640,360)},
-    uRaidTableRes:{value:new ke(640,360)},uRaidTableDither:{value:.34},uRaidTableCrease:{value:.38}`)
+    uRaidTableRes:{value:new ke(640,360)},uRaidTableDither:{value:.34},uRaidTableCrease:{value:.38},uRaidCrt:{value:0}`)
   patch(`vec4 readCell(ivec2 p, ivec2 n) {
   ivec2 cell = clamp(p, ivec2(0), n - 1) * uSupersample;
   vec4 result = texelFetch(uImage, cell, 0);
@@ -39,6 +41,8 @@ layout(location = 1) out vec4 raidMask;`)
 }`, `uniform sampler2D uRaidMask;
 uniform vec2 uRaidActorRes, uRaidTableRes;
 uniform float uRaidTableDither, uRaidTableCrease;
+uniform float uRaidCrt;
+${foregroundCrtShader}
 ivec2 raidRaster;
 ivec2 raidCenterCell;
 bool raidCenterIsActor;
@@ -95,6 +99,9 @@ vec4 readCell(ivec2 p, ivec2 n) {
   patch('crease * uCreaseStrength', 'crease * creaseStrength')
   patch('pow(clamp(uDither, 0.0, 1.0), mix(1.0, 0.68, uDitherContrast))',
     'pow(clamp(dither, 0.0, 1.0), mix(1.0, 0.68, uDitherContrast))')
+  patch('c += ordered * ditherAmount * 0.018;\n  }', `c += ordered * ditherAmount * 0.018;
+  }
+  c = pirstaleCrt(clamp(c, 0.0, 1.0), gl_FragCoord.xy, uRaidCrt * center.a);`)
   // The archived rig allocates the dragon joints first. Ur starts the tower's
   // collapse joints, and the card pads, raft hulls and player rigs follow.
   patch('function ce(){let N=i.clientWidth', `r.uniforms.uRaidFirstPad={value:s.tableActors[0]-13};
@@ -113,6 +120,7 @@ myrskymeriRenderSettings.attach(settings=>{
   r.uniforms.uLightLevels.value.set(settings.keyIntensity,settings.ambientFill,settings.rimIntensity);
   r.uniforms.uLampGain.value.set(settings.beacon,settings.buoyLights);
   v.uColorGrade.value.set(settings.brightness,settings.saturation);
+  v.uRaidCrt.value=settings.crtEnabled?settings.crtStrength:0;
   C.checked=settings.cinematicCamera;
   ye=fe=!0;
 });

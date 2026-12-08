@@ -331,7 +331,10 @@
   filter: none;
 }
 .item-art[data-wide] img {
-  transform: translate(calc(var(--card-pan-x, 0px) * .18), calc(var(--card-pan-y, 0px) * .16)) scale(1.04);
+  transform: translate(
+    clamp(-.75%, calc(var(--card-pan-x, 0px) * .18), .75%),
+    clamp(-.75%, calc(var(--card-pan-y, 0px) * .16), .75%)
+  ) scale(1.02);
 }
 .item-hover-tip {
   position: absolute;

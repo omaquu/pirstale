@@ -330,6 +330,9 @@
   object-fit: cover;
   filter: none;
 }
+.item-art[data-wide] img {
+  transform: translate(calc(var(--card-pan-x, 0px) * .18), calc(var(--card-pan-y, 0px) * .16)) scale(1.04);
+}
 .item-hover-tip {
   position: absolute;
   left: 50%;

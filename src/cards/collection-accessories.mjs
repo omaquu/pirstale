@@ -19,7 +19,7 @@ const sets = [
   },
   {
     id: 'frost', tier: 'rare', element: 'ice',
-    wings: ['Huurteen jääsirvet', 'Jääsuomujen pinnoilla valo taittuu safiirinsiniseksi.'],
+    wings: ['Huurteen jääsiivet', 'Jääsuomujen pinnoilla valo taittuu safiirinsiniseksi.'],
     ears: ['Huurteen tupsupipo', 'Hopealangasta neulottu resori pitää viiman loitolla.'],
     glasses: ['Huurteen prismalasit', 'Kuusikulmaiset linssit on hiottu jäätikön uumenissa.'],
     tail: ['Huurteen kristallihäntä', 'Jääkasvaimet kilahtavat osuessaan toisiinsa.'],

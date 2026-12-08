@@ -38,12 +38,7 @@
   width: 100%;
   height: 100%;
 }
-.workshop :is(.rail-track .item-card, .flying-item) > .item-art {
-  flex: 1 1 0;
-  min-height: 0;
-  aspect-ratio: auto;
-}
-.workshop :is(.rail-track .item-card, .flying-item) > .item-art img {
+.workshop :is(.rail-track .item-card, .flying-item) .item-art img {
   transform: translate(calc(var(--pan-x, 0px) * -.5), calc(var(--pan-y, 0px) * -.5));
 }
 

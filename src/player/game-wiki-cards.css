@@ -21,7 +21,6 @@
   transition: transform 480ms cubic-bezier(.2,.7,.25,1), box-shadow 140ms ease;
 }
 .wiki-card-stage .item-card:not(button) { cursor: default; }
-.wiki-card-stage .item-art { flex: 1 1 0; min-height: 0; }
 .game-wiki .wiki-card-stage .item-art img {
   transform: translate(var(--art-x, 0%), var(--art-y, 0%)) scale(1.06);
   transition: transform 480ms cubic-bezier(.2,.7,.25,1);

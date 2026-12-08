@@ -166,11 +166,10 @@ function ItemCard({
         title={locked ? `Vaatii ${tiers[slotRequirements[item.slot]].label}-hahmon.` : undefined}
         onClick={(event) => onEquip(event, item)}
       >
-        <EquipmentCardFace item={item} />
-        <span className="item-state">
+        <EquipmentCardFace item={item} state={<>
           {equipped ? 'Korttipinossa' : locked ? `Vaatii ${tiers[slotRequirements[item.slot]].label}` : item.slot === 'weapon' ? 'Kiinnitä ase' : 'Kiinnitä'}
           <span>{count} kpl</span>
-        </span>
+        </>} />
       </button>
       {hovered && (
         <div className="item-hover-tip" role="tooltip">

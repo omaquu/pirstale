@@ -90,8 +90,7 @@ export function PlayerInventory({ table, save, section, onSection, unread }: {
         const grade = rarity(item.id)
         return <article className="vault-card collectible item-card" key={item.id} data-grade={grade} data-tier={tier.tier}
           style={{ '--element': tier.color, '--stock': stockBackground(grade, 0, tier.tier) } as CSSProperties}>
-          <EquipmentCardFace item={item} />
-          <span className="item-state">{countGear(item.id)} kpl</span>
+          <EquipmentCardFace item={item} state={`${countGear(item.id)} kpl`} />
         </article>
       })}</CardRail>
       {!gear.length && <p>Varastossa ei ole vapaita varusteita.</p>}

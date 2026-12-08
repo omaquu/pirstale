@@ -58,12 +58,13 @@
 .hero-column { position: sticky; top: 0; align-self: start; z-index: 12; }
 .card-stage { perspective: 700px; width: min(195px, 100%); margin: 4px auto 14px; }
 .collectible {
+  --card-face-border: 2px;
   position: relative;
   isolation: isolate;
   display: flex;
   flex-direction: column;
   gap: 4px;
-  border: 2px solid transparent;
+  border: var(--card-face-border) solid transparent;
   border-radius: 11px;
   background:
     linear-gradient(155deg, #302038, #140e21 52%, #2d2035) padding-box,
@@ -93,7 +94,6 @@
   position: relative;
   display: block;
   width: 100%;
-  aspect-ratio: 1.05;
   border: 1px solid color-mix(in srgb, var(--element) 54%, #100815);
   border-radius: 5px;
   background:
@@ -101,7 +101,7 @@
     conic-gradient(from 25deg, #ce88fd32, #57e9e231, #be93eb00, #fbd25237, #ce88fd32),
     radial-gradient(circle, color-mix(in srgb, var(--element) 48%, #22102f), #1f152a 76%);
 }
-.hero-art { transform-style: preserve-3d; }
+.hero-art { aspect-ratio: 1.05; transform-style: preserve-3d; }
 .hero-art img {
   position: absolute;
   top: -12%;
@@ -266,8 +266,38 @@
 .item-card:hover:enabled::after { opacity: .75; background-position: center, 92% center; }
 .item-card:disabled { cursor: default; }
 .item-card[aria-pressed='true'] .item-state { color: #daefc3; }
-.item-name { font: bold 0.84rem Georgia, serif; overflow-wrap: anywhere; line-height: 1.12; }
-.item-art { position: relative; aspect-ratio: 1.15; overflow: hidden; isolation: isolate; }
+.item-print {
+  position: absolute;
+  inset: calc(-1 * var(--card-face-border));
+  display: grid;
+  container-type: inline-size;
+  border-radius: inherit;
+  overflow: hidden;
+}
+.item-print > * { grid-column: 2; min-width: 0; min-height: 0; }
+.item-print-heading, .item-print-details {
+  display: flex;
+  flex-direction: column;
+  padding-inline: 2cqw;
+}
+.item-print-heading {
+  justify-content: center;
+  grid-row: 1;
+  padding-top: 1.5cqw;
+  gap: .55cqw;
+}
+.item-print-heading .card-type {
+  flex-wrap: nowrap;
+  font-size: clamp(6.5px, 4.5cqw, .72rem);
+  line-height: 1.12;
+}
+.item-name { font: bold clamp(7.5px, 6.7cqw, 1rem)/1.08 Georgia, serif; overflow-wrap: anywhere; }
+.item-art { grid-row: 2; overflow: hidden; isolation: isolate; }
+.item-print-details {
+  grid-row: 3;
+  gap: clamp(1px, 2cqw, 4px);
+  padding-block: 2cqw 2.5cqw;
+}
 .item-art img {
   position: absolute;
   inset: 4px;
@@ -443,7 +473,7 @@
   width: var(--flight-width);
   aspect-ratio: 512 / 720;
   padding: 8px;
-  border: 2px solid #f2caff;
+  border: var(--card-face-border) solid #f2caff;
   border-radius: 10px;
   box-shadow: 0 0 28px #d793ff;
   animation: equip-flight 620ms cubic-bezier(.27,.04,.48,1) both;

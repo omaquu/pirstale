@@ -4,7 +4,7 @@ import { CanvasTexture, SRGBColorSpace, type Texture } from 'three'
 import { assembleCard, elements, type PracticeTable } from '../cards/card'
 import { equipmentArt, hasGeneratedEquipmentArt } from '../cards/artUrls'
 import { allConsumables, itemTier, rarity, slotLabels, type Draft } from '../cards/equipment.mjs'
-import { faceSize, paintFace } from '../cards/face'
+import { faceSize, imageWindow, paintFace } from '../cards/face'
 import { paintLegendaryRim, stockTile } from '../cards/stock'
 import { paintPrintedArtwork } from '../viewer/printedArtwork'
 import type { EquipmentItem } from '../viewer/EquipmentCardFace'
@@ -91,38 +91,42 @@ function paintEquipment(ctx: CanvasRenderingContext2D, item: EquipmentItem, icon
   ctx.fillStyle = ctx.createPattern(stockTile(grade, 0, tierId), 'repeat') ?? '#31253f'
   ctx.fillRect(10, 10, width - 20, height - 20)
   if (grade === 'legendary') paintLegendaryRim(ctx, width, height)
+  const { x, y, width: artWidth, height: artHeight } = imageWindow
+  ctx.save()
+  ctx.beginPath()
+  ctx.roundRect(x, y, artWidth, artHeight, 5)
+  ctx.clip()
   ctx.fillStyle = '#14101d'
-  ctx.fillRect(28, 149, width - 56, 382)
-  ctx.strokeStyle = color
-  ctx.lineWidth = 3
-  ctx.strokeRect(28, 149, width - 56, 382)
+  ctx.fillRect(x, y, artWidth, artHeight)
   if (icon?.naturalWidth) {
     if (hasGeneratedEquipmentArt(item.image)) {
-      const artWidth = width - 58
-      const artHeight = 380
       const scale = Math.max(artWidth / icon.naturalWidth, artHeight / icon.naturalHeight)
       const sourceWidth = artWidth / scale
       const sourceHeight = artHeight / scale
       ctx.drawImage(icon, (icon.naturalWidth - sourceWidth) / 2, (icon.naturalHeight - sourceHeight) / 2,
-        sourceWidth, sourceHeight, 29, 150, artWidth, artHeight)
+        sourceWidth, sourceHeight, x, y, artWidth, artHeight)
     } else {
-      const scale = Math.min(366 / icon.naturalWidth, 344 / icon.naturalHeight)
+      const scale = Math.min((artWidth - 24) / icon.naturalWidth, (artHeight - 24) / icon.naturalHeight)
       const w = icon.naturalWidth * scale, h = icon.naturalHeight * scale
-      ctx.drawImage(icon, (width - w) / 2, 340 - h / 2, w, h)
+      ctx.drawImage(icon, x + (artWidth - w) / 2, y + (artHeight - h) / 2, w, h)
     }
   }
+  ctx.restore()
+  ctx.strokeStyle = color
+  ctx.lineWidth = 3
+  ctx.stroke()
   ctx.textAlign = 'center'
   ctx.fillStyle = color
   ctx.font = 'bold 25px Georgia'
   ctx.fillText(`${slotLabels[item.slot]} · ${elements[item.element].label}`, width / 2, 56, 440)
   ctx.fillStyle = '#fff1e0'
   ctx.font = 'bold 50px Georgia'
-  ctx.fillText(item.label, width / 2, 114, 450)
+  ctx.fillText(item.label, width / 2, 102, 450)
   ctx.font = 'bold 30px Georgia'
-  ctx.fillText(`Hyökk. +${item.attack}    Suoja +${item.shield}`, width / 2, 589, 440)
+  ctx.fillText(`Hyökk. +${item.attack}    Suoja +${item.shield}`, width / 2, 483, 440)
   if (item.slot === 'weapon') {
     ctx.fillStyle = color
-    ctx.fillText(item.role, width / 2, 645, 440)
+    ctx.fillText(item.role, width / 2, 531, 440)
   }
   ctx.restore()
 }

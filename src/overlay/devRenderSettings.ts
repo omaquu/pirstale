@@ -45,6 +45,8 @@ export type DevRenderSettings = Record<CrtTuningKey, number> & {
   saturation: number
   crtEnabled: boolean
   crtStrength: number
+  vhsEnabled: boolean
+  vhsStrength: number
   lightAzimuth: number
   lightElevation: number
   keyIntensity: number
@@ -87,6 +89,8 @@ export const DEFAULT_DEV_RENDER_SETTINGS: DevRenderSettings = {
   saturation: 1.16,
   crtEnabled: false,
   crtStrength: 0.5,
+  vhsEnabled: false,
+  vhsStrength: 0.45,
   ...crtDefaults,
   lightAzimuth: -28,
   lightElevation: 44,
@@ -195,6 +199,10 @@ function loadSavedSettings(): DevRenderSettings {
       ? Math.min(1, Math.max(0, merged.crtStrength))
       : activeDefaults.crtStrength
     for (const key of CRT_TUNING_KEYS) merged[key] = normalizeCrtTuning(key, parsed[key])
+    merged.vhsEnabled = parsed.vhsEnabled === true
+    merged.vhsStrength = Number.isFinite(parsed.vhsStrength)
+      ? Math.min(1, Math.max(0, merged.vhsStrength))
+      : activeDefaults.vhsStrength
     if (Number.isFinite(stormDither) && stormDither !== undefined && (parsed.tableDitherStrength === undefined || parsed.tableDitherStrength === .4)) {
       merged.tableDitherStrength = Math.max(0, Math.min(1, stormDither))
       if (stormDither !== .34) merged.tableDither = stormDither > 0
@@ -215,28 +223,44 @@ function normalizeCrtTuning(key: CrtTuningKey, value: unknown) {
   return key === 'crtMaskWidth' ? Math.round(clamped / 3) * 3 : clamped
 }
 
-export function crtObsQuery(settings: DevRenderSettings) {
-  const query = new URLSearchParams({ obs: '1', crt: String(Math.round(settings.crtStrength * 100)) })
+export function graphicsObsQuery(settings: DevRenderSettings) {
+  const query = new URLSearchParams({
+    obs: '1',
+    crt: String(settings.crtEnabled ? Math.round(settings.crtStrength * 100) : 0),
+    vhs: String(settings.vhsEnabled ? Math.round(settings.vhsStrength * 100) : 0),
+  })
   for (const key of CRT_TUNING_KEYS) {
     if (settings[key] !== CRT_TUNING[key].initial) query.set(key, String(settings[key]))
   }
   return query.toString()
 }
 
+function obsEffectStrength(query: URLSearchParams, name: string) {
+  const value = query.get(name)
+  if (value === null || !/^\d{1,3}$/.test(value)) return
+  const percent = Number(value)
+  if (percent <= 100) return percent / 100
+}
+
 function loadSettings(): DevRenderSettings {
   const settings = loadSavedSettings()
   if (typeof window === 'undefined') return settings
-  // An OBS browser source uses separate storage. Let its URL carry the CRT setting.
+  // An OBS browser source uses separate storage. Let its URL carry the video effects.
   const query = new URLSearchParams(window.location.search)
-  const crt = query.get('crt')
-  if (query.get('obs') !== '1' || crt === null || !/^\d{1,3}$/.test(crt)) return settings
-  const percent = Number(crt)
-  if (percent > 100) return settings
-  settings.crtEnabled = percent > 0
-  settings.crtStrength = percent / 100
-  for (const key of CRT_TUNING_KEYS) {
-    const value = query.get(key)
-    settings[key] = normalizeCrtTuning(key, value?.trim() ? Number(value) : undefined)
+  if (query.get('obs') !== '1') return settings
+  const crt = obsEffectStrength(query, 'crt')
+  if (crt !== undefined) {
+    settings.crtEnabled = crt > 0
+    settings.crtStrength = crt
+    for (const key of CRT_TUNING_KEYS) {
+      const value = query.get(key)
+      settings[key] = normalizeCrtTuning(key, value?.trim() ? Number(value) : undefined)
+    }
+  }
+  const vhs = obsEffectStrength(query, 'vhs')
+  if (vhs !== undefined) {
+    settings.vhsEnabled = vhs > 0
+    settings.vhsStrength = vhs
   }
   return settings
 }

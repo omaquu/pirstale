@@ -1,4 +1,5 @@
 import { foregroundCrtShader } from '../src/overlay/foregroundCrtShader.mjs'
+import { foregroundVhsShader } from '../src/overlay/foregroundVhsShader.mjs'
 
 export function applyMyrskymeriRenderSettings(html, hook) {
   const patch = (anchor, replacement) => { html = hook(html, anchor, replacement) }
@@ -29,7 +30,8 @@ layout(location = 1) out vec4 raidMask;`)
   patch('uImage:{value:y.texture}', `uImage:{value:y.texture},
     uRaidMask:{value:y.textures[1]},uRaidActorRes:{value:new ke(640,360)},
     uRaidTableRes:{value:new ke(640,360)},uRaidTableDither:{value:.34},uRaidTableCrease:{value:.38},
-    uRaidCrt:{value:0},uRaidCrtBeam:{value:[0,0,0,0]},uRaidCrtMask:{value:[0,0,0]}`)
+    uRaidCrt:{value:0},uRaidCrtBeam:{value:[0,0,0,0]},uRaidCrtMask:{value:[0,0,0]},
+    uRaidVhs:{value:0},uRaidVhsTime:{value:0},uRaidVhsTexelWidth:{value:0}`)
   patch(`vec4 readCell(ivec2 p, ivec2 n) {
   ivec2 cell = clamp(p, ivec2(0), n - 1) * uSupersample;
   vec4 result = texelFetch(uImage, cell, 0);
@@ -46,7 +48,13 @@ uniform float uRaidTableDither, uRaidTableCrease;
 uniform float uRaidCrt;
 uniform vec4 uRaidCrtBeam;
 uniform vec3 uRaidCrtMask;
+uniform float uRaidVhs, uRaidVhsTime, uRaidVhsTexelWidth;
 ${foregroundCrtShader}
+vec4 sampleVhsSource(vec2 uv) {
+  vec4 raw = texture(uImage, uv);
+  return vec4(clamp(raw.rgb / max(raw.a, .0001), 0.0, 1.0), raw.a);
+}
+${foregroundVhsShader}
 ivec2 raidRaster;
 ivec2 raidCenterCell;
 bool raidCenterIsActor;
@@ -109,11 +117,16 @@ vec4 readCell(ivec2 p, ivec2 n) {
     'pow(clamp(dither, 0.0, 1.0), mix(1.0, 0.68, uDitherContrast)) * min(center.a, raidCenterMask.g)')
   patch('c += ordered * ditherAmount * 0.018;\n  }', `c += ordered * ditherAmount * 0.018;
   }
+  float vhsAmount = uRaidVhs * center.a;
+  if (vhsAmount > 0.0) {
+    c = pirstaleVhs(clamp(c, 0.0, 1.0), uv, gl_FragCoord.xy, uRaidVhsTexelWidth, uRaidVhsTime, vhsAmount);
+  }
   c = pirstaleCrt(clamp(c, 0.0, 1.0), gl_FragCoord.xy, uRaidCrt * center.a, uRaidCrtBeam, uRaidCrtMask);`)
   // The archived rig allocates the dragon joints first. Ur starts the tower's
   // collapse joints, and the card pads, raft hulls and player rigs follow.
   patch('function ce(){let N=i.clientWidth', `r.uniforms.uRaidFirstPad={value:s.tableActors[0]-13};
 r.uniforms.uRaidTowerBase={value:Ur};
+const raidVhsMotion=matchMedia('(prefers-reduced-motion: reduce)');
 myrskymeriRenderSettings.attach(settings=>{
   v.uPaletteMode.value=settings.paletteEnabled?(Hl[settings.palette]??0):0;
   v.uDither.value=settings.dither;
@@ -136,10 +149,13 @@ myrskymeriRenderSettings.attach(settings=>{
   v.uRaidCrtMask.value[0]=settings.crtMaskWidth;
   v.uRaidCrtMask.value[1]=settings.crtMaskStrength;
   v.uRaidCrtMask.value[2]=settings.crtGamma;
+  v.uRaidVhs.value=settings.vhsEnabled?settings.vhsStrength:0;
   C.checked=settings.cinematicCamera;
   ye=fe=!0;
 });
 function ce(){let N=i.clientWidth`)
+  patch('n.setRenderTarget(y),n.render(h,f),n.setRenderTarget(null),n.render(g,f)',
+    'v.uRaidVhsTime.value=raidVhsMotion.matches?0:I,v.uRaidVhsTexelWidth.value=1/Math.max(i.width,1),n.setRenderTarget(y),n.render(h,f),n.setRenderTarget(null),n.render(g,f)')
   patch('let Be=v.uSupersample.value,ut=Math.min(b?448:Le.pixelHeight||360,Math.round(ge*(b?.81:Le.sea?.67:.62))),ot=pe?pe.adaptivePixels&&(Le.bodyEditor||Le.tabletop)?ut:Math.min(1080,ge/pe.pixelSize):Ae?ut:Math.min(ge*Ee,1080),yt=Math.min(1920,Math.round(ot*Me));y.setSize(Math.max(1,yt)*Be,Math.max(1,Math.round(ot))*Be),r.uniforms.uBuffer.value.set(y.width,y.height)',
     `const grids=myrskymeriRenderSettings.raster(N,ge,v.uSupersample.value,n.capabilities.maxTextureSize,Ee);
 v.uRaidActorRes.value.set(...grids.actor);

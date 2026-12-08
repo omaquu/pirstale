@@ -2,7 +2,7 @@ import { useState } from 'react'
 import {
   CRT_TUNING,
   CRT_TUNING_KEYS,
-  crtObsQuery,
+  graphicsObsQuery,
   resetDevRenderSettings,
   saveDevRenderSettings,
   updateDevRenderSettings,
@@ -307,9 +307,25 @@ export function DevRenderPanel({ embedded = false, referenceWater = false, sea =
                   </label>
                 )
               })}
-              <a href={`${import.meta.env.BASE_URL}overlay/?${crtObsQuery(s)}`}
-                target="_blank" rel="noopener">OBS-linkki CRT-asetuksella</a>
             </>}
+
+            <div className="dev-section-label">VHS</div>
+            <div className="dev-toggles">
+              <label className="dev-check">
+                <input type="checkbox" checked={s.vhsEnabled}
+                  onChange={(e) => updateDevRenderSettings({ vhsEnabled: e.target.checked })} />
+                VHS-efekti
+              </label>
+            </div>
+            <label className="dev-slider-row">
+              <span>VHS-voimakkuus <b>{Math.round(s.vhsStrength * 100)}%</b></span>
+              <input type="range" min={0} max={1} step={.01} value={s.vhsStrength}
+                onChange={(e) => updateDevRenderSettings({ vhsStrength: Number(e.target.value) })} />
+            </label>
+            {(s.crtEnabled || s.vhsEnabled) && (
+              <a href={`${import.meta.env.BASE_URL}overlay/?${graphicsObsQuery(s)}`}
+                target="_blank" rel="noopener">OBS-linkki grafiikka-asetuksilla</a>
+            )}
           </>}
 
           <div className="dev-section-label">Kamera &amp; Kuvakulma</div>

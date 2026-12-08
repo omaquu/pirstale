@@ -96,7 +96,8 @@ function replay(slot: RoundSlot, events: BattleEvent[], auras: ReturnType<typeof
       text = `${event.ultName ?? 'Ultimate'} · Buffi${hit.damage < 0 ? ` · +${-hit.damage} HP` : ''}`
     } else if (ownAction && (event.kind === 'attack' || event.kind === 'ultimate')) {
       const skill = event.ultName ?? skillLabelFor(event.weapon, stats.element, false, slot.draft.hero?.name, event.shieldBash !== false)
-      text = `${skill} · ${event.damage ?? 0} vahinkoa${event.critical ? ' · Kriittinen' : ''}${event.doubleAttack ? ' · Tuplaisku' : ''}`
+      text = event.missed ? `${skill} · Huti`
+        : `${skill} · ${event.damage ?? 0} vahinkoa${event.critical ? ' · Kriittinen' : ''}${event.doubleAttack ? ' · Tuplaisku' : ''}`
       web = event.webbedTurns ?? web
     } else if (event.kind === 'heal') {
       text = `${target ? 'Sait parannusta' : 'Paransit liittolaista'} · +${event.healed ?? 0} HP`

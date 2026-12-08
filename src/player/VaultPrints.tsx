@@ -3,7 +3,7 @@ import { useThree } from '@react-three/fiber'
 import { CanvasTexture, SRGBColorSpace, type Texture } from 'three'
 import { assembleCard, elements, type PracticeTable } from '../cards/card'
 import { equipmentArt, equipmentBackdrop, hasGeneratedEquipmentArt } from '../cards/artUrls'
-import { allConsumables, itemTier, rarity, slotLabels, type Draft } from '../cards/equipment.mjs'
+import { allConsumables, itemPerkText, itemTier, rarity, slotLabels, type Draft } from '../cards/equipment.mjs'
 import { faceSize, imageWindow, paintCardSurface, paintFace } from '../cards/face'
 import { paintPrintedArtwork } from '../viewer/printedArtwork'
 import type { EquipmentItem } from '../viewer/EquipmentCardFace'
@@ -124,6 +124,12 @@ function paintEquipment(ctx: CanvasRenderingContext2D, item: EquipmentItem, icon
     ctx.fillStyle = color
     ctx.fillText(item.role, width / 2, 531, 440)
   }
+  const { bonuses, drawbacks } = itemPerkText(item.id)
+  ctx.font = 'bold 23px Georgia'
+  ctx.fillStyle = '#fff1bf'
+  if (bonuses.length) ctx.fillText(bonuses.join(' · '), width / 2, 578, 440)
+  ctx.fillStyle = '#ffadaa'
+  if (drawbacks.length) ctx.fillText(drawbacks.join(' · '), width / 2, 612, 440)
   ctx.restore()
 }
 

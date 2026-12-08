@@ -1,8 +1,9 @@
 import { classicPackProbability, classicHeroChance, classicWeaponChance, packChance } from './cardDropOdds.mjs'
 import { catalogCardRule, forPack, getCatalogRules, heroCatalogId } from './catalogRules.mjs'
-import { allConsumables, collection, itemTier, slotLabels, slotRequirements,
+import { allConsumables, collection, itemPerkText, itemTier, slotLabels, slotRequirements,
   starterCollection, starterWeapons, weaponCards } from './equipment.mjs'
 import { activeHeroPacks, availableHeroPacks } from './heroPacks.mjs'
+import { heroRarityPerk, rarityPerkText } from './rarityPerks.mjs'
 import { heroBonuses, heroDrawRows, heroUltimateOf, lilithHero, starterHero, tiers } from './heroes.mjs'
 import { betaCardSet, classicDrawPools, eligibleGear, packCounts, packHasCards } from './packPools.mjs'
 import { slotChances } from '../player/slotMachine.mjs'
@@ -83,8 +84,8 @@ function gearInfo(item, rules) {
   const extra = catalogCardRule(item.id, rules).stats
   const stats = fields.map(([key,label,unit='']) => [label, unit, (item[key] ?? 0) + (extra?.[key === 'shieldGrant' ? 'startShield' : key] ?? 0)])
     .filter(([, , amount]) => amount).map(([label,unit,amount]) => label + ' ' + (amount > 0 ? '+' : '') + amount + unit)
-  if (item.partyShield) stats.push('Koko ryhmälle +'+item.partyShield+' suojaa')
-  if (item.partyLootQuantity) stats.push('Koko ryhmälle +'+item.partyLootQuantity+' % saalista')
+  const perk = itemPerkText(item.id)
+  stats.push(...perk.bonuses.map(text => 'Erikoisuus · '+text), ...perk.drawbacks.map(text => 'Käyttäjän haitta · '+text))
   if (role) stats.unshift('Rooli · '+role)
   const required = slotRequirements[item.slot]
   const starter = starterCollection.includes(item.id) || starterWeapons.includes(item.id)
@@ -105,6 +106,10 @@ function heroInfo(name) {
   const acquisition = starter ? ['Aloituskokoelmassa on '+tiers[starter.tier].label+'-'+name+'.'] : []
   acquisition.push('Tarkista myös pelaajamarkkinoiden hahmokortit ja Mirellan jälleenmyynti.')
   const stats = [heroUltimateOf(name).summary]
+  for (const tier of [4, 5]) {
+    const perk = rarityPerkText(heroRarityPerk(tier))
+    stats.push(tiers[tier].label + ' · ' + [...perk.bonuses, ...perk.drawbacks].join(' · '))
+  }
   if (name==='Kira') {
     const low=heroBonuses({...starterHero,name,tier:0}), high=heroBonuses({...starterHero,name,tier:tiers.length-1})
     stats.push('Saalisonni +'+low.lootLuck+'–'+high.lootLuck+' %', 'Harvinaisuuslöytö +'+low.rarityFind+'–'+high.rarityFind+' %')

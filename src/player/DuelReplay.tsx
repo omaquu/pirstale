@@ -10,6 +10,7 @@ function describe(match: DuelMatch, event: DuelEvent) {
   const target = match.sides[targetSide(event)].cards[event.targetIndex].draft.hero?.name ?? 'Sankari'
   if (event.kind === 'heal') return `${actor} paransi kohdetta ${target} (+${event.amount} HP).`
   if (event.kind === 'dodge') return `${target} väisti hahmon ${actor} iskun.`
+  if (event.kind === 'miss') return `${actor} löi ohi.`
   return `${actor} → ${target} · ${event.critical ? 'kriittinen osuma · ' : ''}${event.amount} vahinkoa`
 }
 
@@ -19,7 +20,15 @@ export default function DuelReplay({ match, live, onClose }: { match: DuelMatch;
   const [position, setPosition] = useState(() => live ? livePosition() : 0)
   const [playing, setPlaying] = useState(true)
   const anchor = useRef({ at: performance.now(), position })
-  const cards = useMemo(() => match.sides.map(side => side.cards.map(row => assembleCard(row.draft, row.condition))), [match])
+  const cards = useMemo(() => match.sides.map(side => side.cards.map(row => {
+    const card = assembleCard(row.draft, row.condition)
+    return {
+      ...card,
+      condition: { ...card.condition, hp: row.hp, maximum: row.hp },
+      stats: row.stats ? { ...card.stats, guaranteedCritical: false, missChance: 0, ...row.stats } : card.stats,
+      heroPerks: match.ruleVersion >= 2 && row.stats?.guaranteedCritical !== undefined ? card.heroPerks : undefined,
+    }
+  })), [match])
 
   function seek(value: number, play: boolean) {
     const next = Math.max(0, Math.min(match.durationMs, value))

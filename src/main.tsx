@@ -381,7 +381,7 @@ function Overlay() {
     strikeClock.current = performance.now()
     setStrikeId(hit.id)
     setStrikeWeapon(null)
-    setLocalBossHitAt(performance.now() + 560)
+    if (!hit.missed) setLocalBossHitAt(performance.now() + 560)
 
     if (hit.ultimate) {
       setLocalUltAt(performance.now())
@@ -414,7 +414,7 @@ function Overlay() {
           2600,
         )
       }
-    } else {
+    } else if (!hit.missed) {
       if (hit.draft.weapon === 'wand') setLocalFireAt(performance.now())
       const atkFx = attackEffectFor(hit.draft.weapon, stats.element)
       timers.current.push(window.setTimeout(() => spawnLocalFx(
@@ -1588,7 +1588,7 @@ function Overlay() {
           }
           s.activeTurn = ageMs < 1050
         }
-        if (ageMs < 2500 && idx >= 0 && s) {
+        if (!ev.missed && ageMs < 2500 && idx >= 0 && s) {
           const aPos = positionOf(idx)
           if (ev.kind === 'ultimate') {
             const ultDef = heroUltimateFor(s.draft.hero?.name)
@@ -1677,9 +1677,10 @@ function Overlay() {
             }
           }
         }
-        if (ageMs >= 580 && ageMs < 1550) bossHitAt = perfAt + (ev.kind === 'ultimate' ? 680 : 960)
-        if (ev.damage && ageMs >= 580 && ageMs < 580 + popupLifeMs) {
+        if (!ev.missed && ageMs >= 580 && ageMs < 1550) bossHitAt = perfAt + (ev.kind === 'ultimate' ? 680 : 960)
+        if ((ev.damage || ev.missed) && ageMs >= 580 && ageMs < 580 + popupLifeMs) {
           const tagParts: string[] = []
+          if (ev.missed) tagParts.push('HUTI')
           if (ev.kind === 'ultimate' && ev.ultName) tagParts.push(`⚡ ${ev.ultName.toUpperCase()}!`)
           if (ev.shieldBash) tagParts.push('🛡 KILPI-ISKU · AGGRO!')
           if (ev.doubleAttack) tagParts.push('⚡ TUPLAISKU!')
@@ -1687,7 +1688,7 @@ function Overlay() {
           else if (ev.weakHit) tagParts.push('💥 HEIKKOUS +30%')
           popups.push({
             id: ev.id,
-            damage: ev.damage,
+            damage: ev.damage ?? 0,
             critical: ev.critical,
             statusText: tagParts.length ? tagParts.join(' · ') : undefined,
             delay: ev.kind === 'ultimate' ? 280 : 380,
@@ -2456,6 +2457,7 @@ function Overlay() {
         id: visualHit.id + '-dmg',
         damage: visualHit.damage,
         critical: visualHit.critical,
+        statusText: visualHit.missed ? 'HUTI' : undefined,
         delay: 480,
         target: ikiActive ? 'Iki-Turso' : bossTitle(bossId),
         position: [bPos[0], bPos[1] + 0.5, bPos[2] + 0.2],
@@ -2741,7 +2743,7 @@ function Overlay() {
       {visualHit && (
         <div className="raid-hit" key={visualHit.id} role="status">
           <span className="spoken-hit">
-            {visualHit.critical ? 'Kriittinen osuma' : card.name} -{visualHit.damage} HP
+            {visualHit.missed ? 'Huti' : `${visualHit.critical ? 'Kriittinen osuma' : card.name} −${visualHit.damage} HP`}
           </span>
           {visualHit.health === 0 && ' · Vartija kukistui'}
           {visualHit.condition.fallen ? ` · ${card.name} kaatui` : visualHit.condition.spent >= maxUses ? ' · Kortti hajosi' : ''}

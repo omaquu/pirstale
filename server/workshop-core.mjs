@@ -3,6 +3,7 @@ import { readGameRules, updateGameRules } from '../src/cards/gameRules.mjs'
 import { cardDrawWeight } from '../src/cards/cardDropOdds.mjs'
 import { catalogPackRule, forPack, normalizeCatalogRules, packAllowed, weightedIndex } from '../src/cards/catalogRules.mjs'
 import { partyAuras, addPartyLoot } from '../src/cards/partyAuras.mjs'
+import { missesStrike } from '../src/cards/rarityPerks.mjs'
 import { KALMA_CLAW_CONTACT_MS } from '../src/cards/kalmaTiming.mjs'
 import { castSkulls, remainingSkulls } from '../src/cards/kalmaOrbits.mjs'
 import { contribution, podiumStartsAt } from '../src/cards/raidResults.mjs'
@@ -1354,16 +1355,25 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
         }
       } else {
         const executeStrike = (isFollowup) => {
-          const baseCrit = Math.min(95, actor.stats.critical)
-          const effCrit = Math.min(95, actor.stats.critical + actor.buffCrit)
+          const webbedNow = actor.webbedTurns > 0
+          if (webbedNow && !isFollowup) actor.webbedTurns = Math.max(0, actor.webbedTurns - 1)
+          if (missesStrike(actor.stats)) {
+            timeline.push({
+              id: nextId(), atMs: cursor, kind: 'attack', slotId: actor.slot.id, weapon: actor.slot.draft.weapon,
+              missed: true, doubleAttack: isFollowup, damage: 0, ultGain: 0, ultAfter: actor.ult,
+              webbedTurns: actor.webbedTurns, slotHp: actor.hp, shieldAfter: actor.shieldHp, bossHp,
+              ticker: `${labelOf(actor)} löi ohi.`,
+            })
+            return
+          }
+          const baseCrit = actor.stats.guaranteedCritical ? 100 : Math.min(95, actor.stats.critical)
+          const effCrit = actor.stats.guaranteedCritical ? 100 : Math.min(95, actor.stats.critical + actor.buffCrit)
           const critRoll = Math.random() * 100
           const critical = critRoll < effCrit
           const critOnlyFromBuff = critical && critRoll >= baseCrit
           const nova = !isFollowup && actor.hero.skill === 'nova' && (actor.hits + 1) % 3 === 0
           actor.hits += 1
-          const webbedNow = actor.webbedTurns > 0
           const webMult = webbedNow ? 0.6 : 1
-          if (webbedNow && !isFollowup) actor.webbedTurns = Math.max(0, actor.webbedTurns - 1)
           const unbuffedBase = Math.max(2, Math.round((actor.stats.attack + (nova ? 12 + actor.hero.tier * 2 : 0)) * webMult * elMod.mult))
           const base = Math.max(2, Math.round((actor.stats.attack + actor.buffAtk + (nova ? 12 + actor.hero.tier * 2 : 0)) * webMult * elMod.mult))
           const unbuffedDmg = critOnlyFromBuff ? unbuffedBase : critical ? Math.round(unbuffedBase * 1.5) : unbuffedBase
@@ -2494,26 +2504,27 @@ export function createWorkshopEngine({
     } else if (method === 'POST') {
       if (condition.fallen || isBroken || input.spent !== condition.spent) return { status: 409 }
       const stats = cardStats(draft, catalogRules)
-      const critical = Math.random() * 100 < stats.critical
       const bossBefore = hit?.health || practiceMaxHealth
       const canUlt = hasUltimateForTier(row.hero.tier)
       const currentUlt = canUlt ? (condition.ult ?? 0) : 0
       const ultFired = canUlt && currentUlt >= ultMax
-      const ultimate = ultFired || (canUlt && row.hero.skill === 'nova' && (condition.spent + 1) % 3 === 0)
+      const missed = !ultFired && missesStrike(stats)
+      const critical = !missed && ((!ultFired && stats.guaranteedCritical) || Math.random() * 100 < stats.critical)
+      const ultimate = ultFired || (!missed && canUlt && row.hero.skill === 'nova' && (condition.spent + 1) % 3 === 0)
       const base = ultFired ? Math.round(stats.attack * 2.1 + row.hero.tier * 4) : stats.attack + (ultimate ? 12 + row.hero.tier * 2 : 0)
-      const damage = Math.min(bossBefore, critical ? Math.round(base * 1.5) : base)
+      const damage = missed ? 0 : Math.min(bossBefore, critical ? Math.round(base * 1.5) : base)
       const health = bossBefore - damage
       const previousHero = conditionOf(draft, condition, catalogRules).hp
       const afterCounter = Math.max(0, previousHero - (health > 0 ? Math.max(1, 13 - stats.shield) : 0))
       const healed = afterCounter > 0 ? Math.min(stats.heal, stats.vitality - afterCounter) : 0
       const id = nextId()
       const heroHealth = afterCounter + healed
-      const ultGain = !canUlt || ultFired ? 0 : (critical ? ultGainCrit : ultGainHit) + (previousHero - afterCounter > 0 ? ultGainDamaged : 0)
+      const ultGain = !canUlt || ultFired ? 0 : (missed ? 0 : critical ? ultGainCrit : ultGainHit) + (previousHero - afterCounter > 0 ? ultGainDamaged : 0)
       const nextUlt = !canUlt || ultFired ? 0 : Math.min(ultMax, currentUlt + ultGain)
       condition = { ...condition, wounds: stats.vitality - heroHealth, spent: condition.spent + 1, fallen: heroHealth === 0, ult: nextUlt }
       nextPacks = profile.packs + Number(health === 0 && packHasCards(equipmentPack.id, catalogRules))
       await storage.setProfile(key, { ...withCard(profile, draft, condition), packs: nextPacks })
-      hit = { id, draft, condition, damage, counter: previousHero - afterCounter, health, heroHealth, healed, critical, ultimate }
+      hit = { id, draft, condition, damage, counter: previousHero - afterCounter, health, heroHealth, healed, critical, ultimate, ...(missed ? { missed } : {}) }
     } else if (JSON.stringify(row.draft) !== JSON.stringify(draft)) {
       await storage.setProfile(key, withCard(profile, draft, condition))
     }

@@ -1,4 +1,5 @@
 import { heroLoreOf, heroUltimateOf, tiers, starterHero } from './heroes.mjs'
+import { heroRarityPerk, rarityPerkText } from './rarityPerks.mjs'
 import type { normalizeCatalogRules } from './catalogRules.mjs'
 import type { readGameRules } from './gameRules.mjs'
 import {
@@ -121,6 +122,7 @@ export type BattleEvent = {
   poisonTurns?: number
   guarded?: boolean
   dodged?: boolean
+  missed?: boolean
   taunted?: boolean
   shieldBash?: boolean
   ticker?: string
@@ -201,6 +203,7 @@ export type Card = {
   hasUltimate: boolean
   ultimateName: string
   ultimateSummary: string
+  heroPerks?: string[]
   lore: string
   art: {
     tail:string
@@ -251,6 +254,7 @@ export function assembleCard(draft: Draft, condition = freshCondition, rules?: R
     ...slots.map((slot) => draft.parts[slot] ? itemTier(draft.parts[slot]).color : null),
   ]
   const ultDef = heroUltimateOf(hero.name)
+  const rankPerks = rarityPerkText(heroRarityPerk(heroTier))
   return {
     name: hero.name,
     wearId: hero.id || hero.name,
@@ -267,6 +271,7 @@ export function assembleCard(draft: Draft, condition = freshCondition, rules?: R
     hasUltimate,
     ultimateName: hasUltimate ? ultDef.name : '',
     ultimateSummary: hasUltimate ? ultDef.summary : 'Ei Ultimatea (vaatii Epic+)',
+    heroPerks: [...rankPerks.bonuses, ...rankPerks.drawbacks],
     lore: heroLoreOf(hero),
     element: elements[stats.element],
     art,
@@ -285,6 +290,7 @@ export type PracticeHit = {
   heroHealth: number
   healed: number
   ultimate?:boolean
+  missed?: boolean
   critical: boolean
 }
 

@@ -1,10 +1,11 @@
 import { itemPerkText } from '../cards/equipment.mjs'
 import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react'
 import { moveCardParallax, resetCardParallax } from './cardMotion'
+import { attachEquipmentDepth } from './equipmentDepth'
 import { LegendaryFoil } from './LegendaryFoil'
 import { elements } from '../cards/card'
 import { faceSize, imageWindow, paintCardSurface } from '../cards/face'
-import { equipmentArt, equipmentBackdrop, hasGeneratedEquipmentArt, usesWideEquipmentArt } from '../cards/artUrls'
+import { equipmentArt, equipmentBackdrop, equipmentDepthArt, hasGeneratedEquipmentArt, usesWideEquipmentArt } from '../cards/artUrls'
 import { itemTier, rarity, slotLabels, type collection, type weaponCards } from '../cards/equipment.mjs'
 
 export type EquipmentItem = (typeof collection)[number] | (typeof weaponCards)[number]
@@ -27,11 +28,15 @@ export function equipmentCardPrint(item: EquipmentItem) {
 export function EquipmentCardFace({ item, state }: { item: EquipmentItem; state?: ReactNode }) {
   const grade = rarity(item.id)
   const tierId = itemTier(item.id).tier
+  const artUrl = equipmentArt(item.image, item.id)
+  const depthUrl = tierId === 'common' || tierId === 'uncommon' ? undefined : equipmentDepthArt(artUrl)
   const { bonuses, drawbacks } = itemPerkText(item.id)
   const illustrated = hasGeneratedEquipmentArt(item.image, item.id)
   const scenicBackground = illustrated ? undefined
     : `linear-gradient(#100e191f, #100e1959), url("${equipmentBackdrop(item.element)}")`
   const stock = useRef<HTMLCanvasElement>(null)
+  const art = useRef<HTMLImageElement>(null)
+  const depthArt = useRef<HTMLCanvasElement>(null)
   useLayoutEffect(() => {
     const ctx = stock.current?.getContext('2d')
     if (!ctx) return
@@ -39,6 +44,9 @@ export function EquipmentCardFace({ item, state }: { item: EquipmentItem; state?
     paintCardSurface(ctx, { grade, tierId })
     const card = stock.current?.closest<HTMLElement>('.item-card')
     if (!card) return
+    const depth = depthUrl && art.current && depthArt.current
+      ? attachEquipmentDepth(art.current, depthArt.current, depthUrl)
+      : undefined
     const angleCoating = grade === 'unique' || tierId === 'epic'
     let lastStep = 0
     const repaint = (angle: number) => {
@@ -48,12 +56,18 @@ export function EquipmentCardFace({ item, state }: { item: EquipmentItem; state?
       paintCardSurface(ctx, { grade, tierId }, step / 12)
     }
     const move = (event: PointerEvent) => {
-      const angle = moveCardParallax(card, event)
-      if (angle !== undefined) repaint(angle)
+      const position = moveCardParallax(card, event)
+      if (!position) {
+        reset()
+        return
+      }
+      repaint(position.x * .7 - position.y * .3)
+      depth?.move(position.x, position.y)
     }
     const reset = () => {
       resetCardParallax(card)
       repaint(0)
+      depth?.reset()
     }
     card.addEventListener('pointermove', move)
     card.addEventListener('pointerleave', reset)
@@ -63,8 +77,9 @@ export function EquipmentCardFace({ item, state }: { item: EquipmentItem; state?
       card.removeEventListener('pointerleave', reset)
       card.removeEventListener('pointercancel', reset)
       resetCardParallax(card)
+      depth?.dispose()
     }
-  }, [grade, tierId])
+  }, [artUrl, depthUrl, grade, tierId])
   return <>
     {grade === 'legendary' && <LegendaryFoil />}
     <span className="item-print" style={printLayout}>
@@ -75,7 +90,8 @@ export function EquipmentCardFace({ item, state }: { item: EquipmentItem; state?
       </span>
       <span className="item-art" data-illustrated={illustrated || undefined}
         data-wide={usesWideEquipmentArt(item.image, item.id) || undefined} style={{ backgroundImage: scenicBackground }}>
-        <img src={equipmentArt(item.image, item.id)} alt="" draggable={false} loading="lazy" />
+        <img ref={art} src={artUrl} alt="" draggable={false} loading="lazy" />
+        {depthUrl && <canvas ref={depthArt} className="item-art-depth" aria-hidden="true" hidden />}
       </span>
       <span className="item-print-details">
         <span className="item-stats"><span>Hyökk. +{item.attack}</span><span>Suoja +{item.shield}</span></span>

@@ -38,8 +38,8 @@
   width: 100%;
   height: 100%;
 }
-.workshop :is(.rail-track .item-card, .flying-item) .item-art:not([data-wide]) img {
-  transform: translate(calc(var(--pan-x, 0px) * -.5), calc(var(--pan-y, 0px) * -.5));
+.workshop :is(.rail-track .item-card, .flying-item) .item-art:not([data-wide]) :is(img, .item-art-depth) {
+  transform: none;
 }
 
 .card-rail .rail-edge, :is(.active-card-carousel, .pack-carousel) .carousel-arrow {

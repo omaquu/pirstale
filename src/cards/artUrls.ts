@@ -29,6 +29,8 @@ export const usesWideEquipmentArt = (image: string, id?: string) => wideEquipmen
 export const equipmentArt = (image: string, id?: string) =>
   `${cardsRoot}nyx/collectibles/${artKey(image, id)}${usesWideEquipmentArt(image, id) ? '-wide' : ''}.${hasGeneratedEquipmentArt(image, id) ? 'webp' : 'png'}`
 
+export const equipmentDepthArt = (art: string) => art.replace(/\/([^/]+)\.(?:png|webp)$/, '/depth/$1.webp')
+
 const equipmentLandscapes: Record<string, string> = {
   shadow: 'goth', fire: 'sun', gold: 'sun', ice: 'moon', water: 'moon', lightning: 'moon', poison: 'forest',
 }

@@ -258,8 +258,9 @@
   font: inherit;
   transform-style: preserve-3d;
   transform: perspective(620px) rotateX(var(--card-tilt-x, var(--tilt-x, 0deg))) rotateY(var(--card-tilt-y, var(--tilt-y, 0deg)));
-  transition: transform 95ms ease-out, box-shadow 130ms ease;
+  transition: transform 360ms cubic-bezier(.2,.7,.25,1), box-shadow 130ms ease;
 }
+.item-card:hover { transition-duration: 95ms, 130ms; }
 .item-card:is([data-tier='epic'], [data-grade='legendary'], [data-grade='unique']):hover:enabled {
   box-shadow: 0 8px 18px #07050db0, 0 0 16px color-mix(in srgb, var(--element) 42%, transparent);
 }
@@ -315,30 +316,26 @@
   gap: clamp(1px, 2cqw, 4px);
   padding-block: 2cqw 2.5cqw;
 }
-.item-art img {
+.item-art :is(img, .item-art-depth) {
   position: absolute;
   inset: 4px;
   width: calc(100% - 8px);
   height: calc(100% - 8px);
   object-fit: contain;
-  transform: translate(calc(var(--card-pan-x, 0px) * .3), calc(var(--card-pan-y, 0px) * .3)) scale(1.03);
-  transition: transform 290ms ease-out;
+  transform: scale(1.03);
   filter: drop-shadow(0 3px 3px #140b20);
+  pointer-events: none;
 }
-.item-art[data-illustrated] img {
+.item-art img[data-depth-hidden] { visibility: hidden; }
+.item-art[data-illustrated] :is(img, .item-art-depth) {
   inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transform: translate(var(--card-pan-x, 0px), var(--card-pan-y, 0px)) scale(1.16);
+  transform: scale(1.16);
   filter: none;
 }
-.item-art[data-wide] img {
-  transform: translate(
-    clamp(-.75%, calc(var(--card-pan-x, 0px) * .18), .75%),
-    clamp(-.75%, calc(var(--card-pan-y, 0px) * .16), .75%)
-  ) scale(1.02);
-}
+.item-art[data-wide] :is(img, .item-art-depth) { transform: scale(1.02); }
 .item-hover-tip {
   position: absolute;
   left: 50%;

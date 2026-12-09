@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { assembleCard } from '../cards/card'
 import { allConsumables, starterDraft } from '../cards/equipment.mjs'
 import { heroAffinityOf, lilithHero, starterHero, tiers } from '../cards/heroes.mjs'
@@ -65,26 +65,7 @@ function WikiCard({ item, linked = false, heroTier = 0 }: { item: Item; linked?:
   const open = linked ? () => { location.hash = cardUrl(item.id) } : undefined
   const print = equipment && equipmentCardPrint(equipment)
 
-  function tilt(event: PointerEvent<HTMLDivElement>) {
-    if (event.pointerType === 'touch' || matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    const stage = event.currentTarget
-    const box = stage.getBoundingClientRect()
-    const x = Math.max(-.5, Math.min(.5, (event.clientX - box.left) / box.width - .5))
-    const y = Math.max(-.5, Math.min(.5, (event.clientY - box.top) / box.height - .5))
-    stage.dataset.tilting = ''
-    stage.style.setProperty('--tilt-x', (-y * 15) + 'deg')
-    stage.style.setProperty('--tilt-y', (x * 20) + 'deg')
-    stage.style.setProperty('--art-x', (-x * 5) + '%')
-    stage.style.setProperty('--art-y', (-y * 5) + '%')
-  }
-  function rest({ currentTarget }: PointerEvent<HTMLDivElement>) {
-    delete currentTarget.dataset.tilting
-    for (const property of ['--tilt-x', '--tilt-y', '--art-x', '--art-y']) {
-      currentTarget.style.removeProperty(property)
-    }
-  }
-
-  if (equipment && print) return <div className="wiki-card-stage" onPointerMove={tilt} onPointerLeave={rest} onPointerCancel={rest}>
+  if (equipment && print) return <div className="wiki-card-stage">
     {linked
       ? <button type="button" className="collectible item-card" {...print} onClick={open} aria-label={item.label}><EquipmentCardFace item={equipment}/></button>
       : <div className="collectible item-card" {...print}><EquipmentCardFace item={equipment}/></div>}

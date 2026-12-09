@@ -4,7 +4,7 @@ import { CardRail } from './CardRail'
 import { AccountMenu } from '../player/AccountMenu'
 import { heroPacks } from '../cards/heroPacks.mjs'
 import { heroTraits, starterHero, tiers } from '../cards/heroes.mjs'
-import { lazy, Suspense, useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from 'react'
+import { lazy, Suspense, useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
 import { assembleCard, elements, type PracticeTable, type RaidRound } from '../cards/card'
 import {
   AUTO_MAX_ROUNDS,
@@ -91,56 +91,18 @@ function ItemCard({
   onHover: (item: Item | null) => void
 }) {
   const [hovered, setHovered] = useState(false)
-  const motion = useRef({ x: 0, y: 0, frame: 0 })
-  const btnRef = useRef<HTMLButtonElement>(null)
-
-  useEffect(() => () => cancelAnimationFrame(motion.current.frame), [])
-
   const delta = useMemo(() => (hovered ? statDeltas(draft, item) : null), [hovered, draft, item])
   const changed = delta?.list.filter((d) => d.diff !== 0) ?? []
-
-  function paintTilt(dx: number, dy: number) {
-    motion.current.x = dx
-    motion.current.y = dy
-    const el = btnRef.current
-    if (!el) return
-    el.style.setProperty('--tilt-x', `${-dy * 15}deg`)
-    el.style.setProperty('--tilt-y', `${dx * 20}deg`)
-    el.style.setProperty('--pan-x', `${dx * 10}px`)
-    el.style.setProperty('--pan-y', `${dy * 8}px`)
-  }
-
-  function handleMove(event: PointerEvent<HTMLButtonElement>) {
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    cancelAnimationFrame(motion.current.frame)
-    const rect = event.currentTarget.getBoundingClientRect()
-    const dx = (event.clientX - rect.left) / rect.width - 0.5
-    const dy = (event.clientY - rect.top) / rect.height - 0.5
-    paintTilt(dx, dy)
-  }
 
   function handleLeave() {
     setHovered(false)
     onHover(null)
-    const m = motion.current
-    cancelAnimationFrame(m.frame)
-    const { x, y } = m
-    const start = performance.now()
-    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
-    function step(now: number) {
-      const t = reduced ? 1 : Math.min(1, (now - start) / 480)
-      const w = (1 - t) ** 3
-      paintTilt(x * w, y * w)
-      if (t < 1) m.frame = requestAnimationFrame(step)
-    }
-    m.frame = requestAnimationFrame(step)
   }
 
   const locked = !canEquipSlot(item.slot, draft.hero?.tier)
   return (
     <div className="item-card-wrap">
       <button
-        ref={btnRef}
         className={`collectible item-card${fresh ? ' fresh-card' : ''}`}
         {...equipmentCardPrint(item)}
         aria-pressed={equipped}
@@ -148,7 +110,6 @@ function ItemCard({
           setHovered(true)
           onHover(item)
         }}
-        onPointerMove={handleMove}
         onPointerLeave={handleLeave}
         onFocus={() => {
           setHovered(true)

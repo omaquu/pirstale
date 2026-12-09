@@ -62,7 +62,7 @@ function resultText(result: EconomyResult) {
 }
 
 export default function PlayerHub() {
-  const [save] = useState(() => {
+  const [save, setSave] = useState(() => {
     const profile = loadCollection()
     persist(profile)
     return profile
@@ -362,7 +362,7 @@ export default function PlayerHub() {
           place={placeRouletteBet} spin={spinRoulette} undo={blocked ? undefined : () => setRouletteChips(chips => chips.slice(0, -1))}
           clear={blocked ? undefined : () => setRouletteChips([])} />}
         {tab === 'inventory' && <PlayerInventory table={state} save={save} section={vaultShot} onSection={setVaultShot}
-          unread={unreadLoot} />}
+          unread={unreadLoot} connected={connected} onTableChange={(next) => setState((prev) => ({ ...(prev ?? {}), ...next, requestedProfile: save.profile }))} onSaveChange={setSave} />}
         {tab === 'shop' && <MerchantRoom stock={state?.shopStock} balance={balance} blocked={blocked} trade={trade} inventory={inventory} packs={state?.packs ?? 0}
           cards={state?.merchantCards ?? []} gearStock={state?.gearStock ?? {}} heroes={state?.heroes} />}
         {tab === 'market' && <div className="auction-menu-reveal" data-open={auctionVisible} inert={!auctionVisible}><AuctionHouse onView={setAuctionShot} listings={state?.marketListings ?? []} heroes={state?.heroes} inventory={inventory} packs={state?.packs ?? 0}

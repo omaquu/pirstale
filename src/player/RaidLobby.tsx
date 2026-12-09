@@ -1,13 +1,19 @@
+import { packArt } from '../cards/artUrls'
+import { availableHeroPacks, findHeroPack, heroPacks } from '../cards/heroPacks.mjs'
+import { workshopFetch } from '../cards/practice'
 import { weatherDescription } from '../cards/raidWeather.mjs'
 import { CardRail } from '../viewer/CardRail'
-import { useEffect, useState } from 'react'
+import { type CSSProperties, useEffect, useState } from 'react'
 import { assembleCard, type PracticeTable, type RaidRound } from '../cards/card'
-import { allConsumables } from '../cards/equipment.mjs'
+import { allConsumables, starterDraft } from '../cards/equipment.mjs'
 import type { VaultSection } from './vaultNotice'
 import { MiniHeroCard } from '../viewer/HeroCard'
 import { EquipmentCardFace, equipmentCardPrint } from '../viewer/EquipmentCardFace'
+import { PackOpeningModal, type PackModalData } from '../viewer/PackOpeningModal'
+import { awardedHeroCards, awardedItems } from '../viewer/PackRewardCards'
 import BattleBackdrop from './BattleBackdrop'
-import type { Save } from '../viewer/playerProfile'
+import { persist, type Save } from '../viewer/playerProfile'
+import { boosterPacks, equipmentPack, findShopPack, packContents } from './trading.mjs'
 
 const base = import.meta.env.BASE_URL
 const phases: Record<RaidRound['phase'], string> = {
@@ -55,14 +61,261 @@ export function Arena({ round, nextBoss, connected, extension }: {
   </section>
 }
 
-export function PlayerInventory({ table, save, section, onSection, unread }: {
-  table?: PracticeTable; save: Save; section: VaultSection; onSection: (section: VaultSection) => void; unread: VaultSection[]
+type OwnedPackEntry = {
+  key: string
+  packId: string
+  artId: string
+  name: string
+  subtitle: string
+  kind: 'booster' | 'hero'
+  count: number
+  color?: string
+}
+
+type HeroRow = NonNullable<PracticeTable['heroes']>[number]
+type BaseHeroStack = {
+  key: string
+  representative: HeroRow
+  count: number
+  hasActive: boolean
+}
+
+function heroEquippedCount(draft: HeroRow['draft']) {
+  return (draft.weapon ? 1 : 0) + Object.values(draft.parts ?? {}).filter(Boolean).length
+}
+
+function stackDepth(count: number): '2' | '3' | undefined {
+  return count >= 3 ? '3' : count === 2 ? '2' : undefined
+}
+
+export function PlayerInventory({
+  table,
+  save,
+  section,
+  onSection,
+  unread,
+  connected = true,
+  onTableChange,
+  onSaveChange,
+}: {
+  table?: PracticeTable
+  save: Save
+  section: VaultSection
+  onSection: (section: VaultSection) => void
+  unread: VaultSection[]
+  connected?: boolean
+  onTableChange?: (next: PracticeTable) => void
+  onSaveChange?: (updater: Save | ((current: Save) => Save)) => void
 }) {
+  const [heroFilter, setHeroFilter] = useState<'all' | 'upgraded' | 'base'>('all')
+  const [openTarget, setOpenTarget] = useState<OwnedPackEntry | null>(null)
+  const [opening, setOpening] = useState(false)
+  const [packError, setPackError] = useState('')
+
   const heroes = table?.heroes ?? []
+  const activeHeroId = table?.active ?? table?.ownDraft?.hero?.id
+  const upgradedHeroes: { row: HeroRow; equipped: number; active: boolean }[] = []
+  const baseStackMap = new Map<string, BaseHeroStack>()
+
+  for (const row of heroes) {
+    const equipped = heroEquippedCount(row.draft)
+    const active = row.hero.id === activeHeroId
+    if (equipped > 0) {
+      upgradedHeroes.push({ row, equipped, active })
+    } else {
+      const stackKey = `${row.hero.name}|${row.hero.tier}|${row.hero.affinity}|${row.hero.skill}|${row.hero.packId ?? ''}`
+      const existing = baseStackMap.get(stackKey)
+      if (existing) {
+        existing.count += 1
+        if (active) {
+          existing.hasActive = true
+          existing.representative = row
+        }
+      } else {
+        baseStackMap.set(stackKey, { key: stackKey, representative: row, count: 1, hasActive: active })
+      }
+    }
+  }
+  const baseHeroStacks = Array.from(baseStackMap.values())
+  const unupgradedTotal = baseHeroStacks.reduce((sum, stack) => sum + stack.count, 0)
+
   const countGear = (id: string) => (table?.browserCardsImported ? 0 : save.copies[id] ?? 0) + (table?.gearStock?.[id] ?? 0)
   const gear = allConsumables.filter((item) => countGear(item.id) > 0)
-  const otherPacks = (table?.characterPacks ?? 0) + Object.values(table?.heroPackInventory ?? {}).reduce((sum, count) => sum + count, 0)
-  const tabs: [VaultSection, string][] = [['heroes', 'Hahmokortit'], ['gear', 'Aseet ja varusteet'], ['packs', 'Pakat']]
+  const totalGearCopies = gear.reduce((sum, item) => sum + countGear(item.id), 0)
+
+  // Build full list of owned unopened packs (equipment + booster packs + theme hero packs + universal hero vouchers)
+  const packInv = table?.heroPackInventory ?? {}
+  const boosterIds = new Set(boosterPacks.map((p) => p.id))
+  const seenPackIds = new Set<string>()
+  const ownedPacks: OwnedPackEntry[] = []
+
+  for (const pack of boosterPacks) {
+    seenPackIds.add(pack.id)
+    const count = pack.id === equipmentPack.id ? (table?.packs ?? 0) : (packInv[pack.id] ?? 0)
+    if (count > 0) {
+      ownedPacks.push({
+        key: `booster:${pack.id}`,
+        packId: pack.id,
+        artId: pack.id,
+        name: pack.name,
+        subtitle: packContents(pack.id),
+        kind: 'booster',
+        count,
+        color: pack.color,
+      })
+    }
+  }
+
+  for (const pack of heroPacks) {
+    seenPackIds.add(pack.id)
+    const count = packInv[pack.id] ?? 0
+    if (count > 0) {
+      ownedPacks.push({
+        key: `hero:${pack.id}`,
+        packId: pack.id,
+        artId: pack.id,
+        name: pack.name,
+        subtitle: pack.theme,
+        kind: 'hero',
+        count,
+        color: pack.color,
+      })
+    }
+  }
+
+  for (const [id, rawCount] of Object.entries(packInv)) {
+    const count = Number(rawCount ?? 0)
+    if (count <= 0 || seenPackIds.has(id)) continue
+    seenPackIds.add(id)
+    const meta = findShopPack(id) ?? findHeroPack(id)
+    const isBooster = boosterIds.has(id)
+    ownedPacks.push({
+      key: `extra:${id}`,
+      packId: id,
+      artId: id,
+      name: meta?.name ?? id,
+      subtitle: meta?.theme ?? packContents(id),
+      kind: isBooster ? 'booster' : 'hero',
+      count,
+      color: meta?.color,
+    })
+  }
+
+  if ((table?.characterPacks ?? 0) > 0) {
+    const activePool = availableHeroPacks(table?.rules)
+    const fallbackPool = activePool.length ? activePool : heroPacks
+    const freeTheme = fallbackPool.find((p) => !(packInv[p.id] ?? 0)) ?? fallbackPool[0]
+    if (freeTheme) {
+      ownedPacks.push({
+        key: 'char-voucher',
+        packId: freeTheme.id,
+        artId: freeTheme.id,
+        name: 'Hahmopaketti',
+        subtitle: `Avaa ${freeTheme.name}-teemapakka`,
+        kind: 'hero',
+        count: table!.characterPacks!,
+        color: freeTheme.color,
+      })
+    }
+  }
+
+  const totalPacks = ownedPacks.reduce((sum, entry) => sum + entry.count, 0)
+  const tabs: [VaultSection, string][] = [
+    ['heroes', 'Hahmokortit'],
+    ['gear', 'Aseet ja varusteet'],
+    ['packs', totalPacks > 0 ? `Pakat (${totalPacks})` : 'Pakat'],
+  ]
+
+  function updateSaveState(updater: (current: Save) => Save) {
+    if (onSaveChange) {
+      onSaveChange((current) => {
+        const next = updater(current)
+        persist(next)
+        return next
+      })
+    } else {
+      persist(updater(save))
+    }
+  }
+
+  async function postPack(query: string, payload: object): Promise<PracticeTable> {
+    const response = await workshopFetch(query, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(8000),
+    })
+    if (response.status === 409) throw new Error('No packs')
+    if (!response.ok || response.status === 204) throw new Error('Pack rejected')
+    const next: PracticeTable = await response.json()
+    if (next.version !== 6) throw new Error('Unexpected game version')
+    return next
+  }
+
+  async function cutVaultPack(entry: OwnedPackEntry): Promise<PackModalData | null> {
+    if (opening || !connected) return null
+    setOpening(true)
+    setPackError('')
+    const draft = table?.ownDraft ?? save.draft ?? starterDraft
+    try {
+      if (entry.kind === 'booster') {
+        const action = (save.pendingPack && (save.pendingPackId ?? equipmentPack.id) === entry.packId)
+          ? save.pendingPack
+          : crypto.randomUUID()
+        updateSaveState((cur) => ({ ...cur, pendingPack: action, pendingPackId: entry.packId }))
+        const next = await postPack('?open=1', { ...draft, profile: save.profile, action, packId: entry.packId })
+        if (!next.loot) throw new Error('Missing loot')
+        const drawn = awardedItems(next.loot)
+        updateSaveState((cur) => {
+          const nextCopies = { ...cur.copies }
+          if (!next.gearStock) for (const { id } of drawn) nextCopies[id] = (nextCopies[id] ?? 0) + 1
+          return { ...cur, pendingPack: undefined, pendingPackId: undefined, copies: nextCopies }
+        })
+        onTableChange?.(next)
+        window.dispatchEvent(new Event('pirstale:inventory'))
+        return { items: drawn, heroes: awardedHeroCards(next.characterLoots ?? [], next.heroes) }
+      } else {
+        const action = (save.pendingHero && save.pendingHeroPack === entry.packId)
+          ? save.pendingHero
+          : crypto.randomUUID()
+        updateSaveState((cur) => ({ ...cur, pendingHero: action, pendingHeroPack: entry.packId }))
+        const next = await postPack('?character=1', {
+          ...draft,
+          profile: save.profile,
+          action,
+          active: activeHeroId ?? heroes[0]?.hero.id,
+          packId: entry.packId,
+          generation: table?.ownCondition?.generation,
+        })
+        if (!next.characterLoot || !next.heroes) throw new Error('Missing character')
+        updateSaveState((cur) => ({ ...cur, pendingHero: undefined, pendingHeroPack: undefined }))
+        onTableChange?.(next)
+        window.dispatchEvent(new Event('pirstale:inventory'))
+        return { heroes: awardedHeroCards([next.characterLoot], next.heroes), items: awardedItems(next.loot ?? []) }
+      }
+    } catch (error) {
+      if (error instanceof Error && error.message === 'No packs') {
+        updateSaveState((cur) => ({
+          ...cur,
+          pendingPack: undefined,
+          pendingPackId: undefined,
+          pendingHero: undefined,
+          pendingHeroPack: undefined,
+        }))
+        setPackError('Pakka oli jo avattu tai saldo päivittyi. Päivitetään varasto.')
+        window.dispatchEvent(new Event('pirstale:inventory'))
+      } else {
+        setPackError('Pakan avaus epäonnistui. Yritä hetken kuluttua uudelleen.')
+      }
+      return null
+    } finally {
+      setOpening(false)
+    }
+  }
+
+  const showUpgraded = heroFilter === 'all' || heroFilter === 'upgraded'
+  const showBase = heroFilter === 'all' || heroFilter === 'base'
+  const splitHeroSubsections = heroFilter === 'all' && upgradedHeroes.length > 0 && baseHeroStacks.length > 0
 
   return <section className="player-panel inventory-vault" aria-label="Oma varasto">
     <header className="vault-header"><h2>Oma varasto</h2><a className="player-button" href={`${base}korttipaja/`}>Avaa Korttipaja</a></header>
@@ -71,28 +324,132 @@ export function PlayerInventory({ table, save, section, onSection, unread }: {
         {title}{unread.includes(id) && <span className="vault-notice" aria-label="Uutta saalista">!</span>}
       </button>)}
     </nav>
+
     <section hidden={section !== 'heroes'} aria-label="Hahmokortit">
-      <h3>Hahmokortit <span>{heroes.length}</span></h3>
-      <CardRail className="vault-grid vault-heroes" label="hahmokortit">{heroes.map(({ hero, draft, condition }) => {
-        const card = assembleCard(draft, condition)
-        return <article className="vault-card" key={hero.id}>
-          <MiniHeroCard card={card} active={hero.id === (table?.active ?? table?.ownDraft?.hero?.id)} disabled />
+      <div className="vault-section-bar">
+        <h3>Hahmokortit <span>{heroes.length}</span></h3>
+        {heroes.length > 0 && (
+          <div className="vault-filter-bar" role="group" aria-label="Suodata hahmokortit">
+            <button type="button" aria-pressed={heroFilter === 'all'} onClick={() => setHeroFilter('all')}>
+              Kaikki <span>{heroes.length}</span>
+            </button>
+            <button type="button" aria-pressed={heroFilter === 'upgraded'} onClick={() => setHeroFilter('upgraded')}>
+              ✦ Varustetut <span>{upgradedHeroes.length}</span>
+            </button>
+            <button type="button" aria-pressed={heroFilter === 'base'} onClick={() => setHeroFilter('base')}>
+              Peruskortit <span>{unupgradedTotal}</span>
+            </button>
+          </div>
+        )}
+      </div>
+
+      {showUpgraded && upgradedHeroes.length > 0 && (
+        <div className="vault-subgroup">
+          {splitHeroSubsections && <h4 className="vault-subtitle vault-subtitle-upgraded">✦ Varustetut hahmokortit <span>{upgradedHeroes.length}</span></h4>}
+          <CardRail className="vault-grid vault-heroes" label="varustetut hahmokortit">{upgradedHeroes.map(({ row: { hero, draft, condition }, equipped, active }) => {
+            const card = assembleCard(draft, condition)
+            return <article className="vault-card vault-hero-item" data-upgraded="true" key={hero.id}>
+              <MiniHeroCard card={card} active={active} disabled />
+              <span className="vault-status-badge vault-status-upgraded" title={`Varustettu: ${equipped} korttia`}>
+                {active ? `★ Aktiivinen · +${equipped}` : `✦ Varustettu · +${equipped}`}
+              </span>
+            </article>
+          })}</CardRail>
+        </div>
+      )}
+
+      {showBase && baseHeroStacks.length > 0 && (
+        <div className="vault-subgroup">
+          {splitHeroSubsections && <h4 className="vault-subtitle">Peruskortit (päivittämättömät) <span>{unupgradedTotal}</span></h4>}
+          <CardRail className="vault-grid vault-heroes" label="perushahmokortit">{baseHeroStacks.map(({ key, representative: { draft, condition }, count, hasActive }) => {
+            const card = assembleCard(draft, condition)
+            const depth = stackDepth(count)
+            return <article className="vault-card vault-hero-item vault-stack-wrap" data-stack={depth} data-base="true" key={key}>
+              <div className="vault-stack-card">
+                <MiniHeroCard card={card} active={hasActive} disabled />
+              </div>
+              <span className={`vault-status-badge ${hasActive ? 'vault-status-active' : 'vault-status-base'}`}>
+                {hasActive ? '★ Aktiivinen · Perus' : 'Peruskortti'}
+              </span>
+              {count > 1 && <span className="vault-count-badge" aria-label={`${count} kappaletta`}>×{count}</span>}
+            </article>
+          })}</CardRail>
+        </div>
+      )}
+
+      {!heroes.length && <p>{table ? 'Varastossa ei ole hahmokortteja.' : 'Hahmokortteja ladataan.'}</p>}
+      {heroes.length > 0 && heroFilter === 'upgraded' && upgradedHeroes.length === 0 && (
+        <p className="vault-empty-hint">Ei vielä varustettuja hahmokortteja. Voit varustaa kortteja Korttipajassa.</p>
+      )}
+      {heroes.length > 0 && heroFilter === 'base' && baseHeroStacks.length === 0 && (
+        <p className="vault-empty-hint">Kaikki hahmokorttisi on jo varustettu!</p>
+      )}
+    </section>
+
+    <section hidden={section !== 'gear'} aria-label="Aseet ja varusteet">
+      <h3>Aseet ja varusteet <span>{totalGearCopies}</span></h3>
+      <CardRail className="vault-grid" label="varusteet">{gear.map((item) => {
+        const count = countGear(item.id)
+        const depth = stackDepth(count)
+        return <article className="vault-card vault-stack-wrap vault-gear-item" data-stack={depth} key={item.id}>
+          <div className="vault-stack-card collectible item-card" {...equipmentCardPrint(item)}>
+            <EquipmentCardFace item={item} state={count > 1 ? `${count} kpl` : '1 kpl'} />
+          </div>
+          {count > 1 && <span className="vault-count-badge" aria-label={`${count} kappaletta`}>×{count}</span>}
         </article>
       })}</CardRail>
-      {!heroes.length && <p>{table ? 'Varastossa ei ole hahmokortteja.' : 'Hahmokortteja ladataan.'}</p>}
-    </section>
-    <section hidden={section !== 'gear'} aria-label="Aseet ja varusteet">
-      <h3>Aseet ja varusteet <span>{gear.length}</span></h3>
-      <CardRail className="vault-grid" label="varusteet">{gear.map((item) => (
-        <article className="vault-card collectible item-card" key={item.id} {...equipmentCardPrint(item)}>
-          <EquipmentCardFace item={item} state={`${countGear(item.id)} kpl`} />
-        </article>
-      ))}</CardRail>
       {!gear.length && <p>Varastossa ei ole vapaita varusteita.</p>}
     </section>
+
     <section hidden={section !== 'packs'} aria-label="Avaamattomat pakat">
-      <p>{table?.packs ?? 0} varustepakkaa · {otherPacks} muuta pakkaa</p>
-      <a className="player-button" href={`${base}korttipaja/#pakat`}>Avaa pakat Korttipajassa</a>
+      <div className="vault-section-bar">
+        <h3>Avaamattomat pakat <span>{totalPacks}</span></h3>
+        {totalPacks > 0 && <small className="vault-pack-hint">Valitse pakka avataksesi sen suoraan varastossa</small>}
+      </div>
+      {packError && <p className="vault-pack-error" role="status">{packError}</p>}
+      {ownedPacks.length > 0 ? (
+        <div className="vault-packs-grid">
+          {ownedPacks.map((entry) => {
+            const depth = stackDepth(entry.count)
+            return (
+              <button
+                key={entry.key}
+                type="button"
+                className="vault-pack-tile vault-stack-wrap"
+                data-stack={depth}
+                style={entry.color ? ({ '--pack-accent': entry.color } as CSSProperties) : undefined}
+                disabled={opening || !connected}
+                onClick={() => {
+                  setPackError('')
+                  setOpenTarget(entry)
+                }}
+              >
+                <span className="vault-pack-surface vault-stack-card">
+                  <span className="vault-pack-art-wrap">
+                    <img src={packArt(entry.artId)} alt="" draggable={false} />
+                  </span>
+                  <strong className="vault-pack-name">{entry.name}</strong>
+                  <small className="vault-pack-sub">{entry.subtitle}</small>
+                  <span className="vault-pack-cta">Avaa pakka</span>
+                </span>
+                {entry.count > 1 && <span className="vault-count-badge" aria-label={`${entry.count} pakkaa`}>×{entry.count}</span>}
+              </button>
+            )
+          })}
+        </div>
+      ) : (
+        <p className="vault-empty-hint">{table ? 'Varastossa ei ole avaamattomia pakkoja. Saat pakkoja raideista ja Kaupasta.' : 'Ladataan pakkoja...'}</p>
+      )}
     </section>
+
+    {openTarget && (
+      <PackOpeningModal
+        packId={openTarget.artId}
+        name={openTarget.name}
+        onCut={() => cutVaultPack(openTarget)}
+        onClose={() => { if (!opening) setOpenTarget(null) }}
+        onCollect={() => setOpenTarget(null)}
+      />
+    )}
   </section>
 }

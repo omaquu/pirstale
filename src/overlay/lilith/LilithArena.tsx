@@ -218,14 +218,14 @@ function buildContouredCathedralShadowGeo() {
   const segs = 56
   const positions: number[] = []
   const indices: number[] = []
-  positions.push(0, cathedralFloorHeight(0, 0) + 0.03, 0)
+  positions.push(0, cathedralFloorHeight(0, 0) + 0.082, 0)
   for (let r = 1; r <= rings; r++) {
     const frac = (r / rings) * 0.985
     for (let s = 0; s < segs; s++) {
       const a = (s / segs) * Math.PI * 2
       const x = Math.cos(a) * TABLE_RX * frac
       const z = Math.sin(a) * TABLE_RZ * frac
-      positions.push(x, cathedralFloorHeight(x, z) + 0.03, z)
+      positions.push(x, cathedralFloorHeight(x, z) + 0.082, z)
     }
   }
   for (let s = 0; s < segs; s++) indices.push(0, 1 + ((s + 1) % segs), 1 + s)
@@ -417,6 +417,10 @@ export default function LilithArena({
   const cloud = useMemo(() => getLilithDioramaCloud(), [])
   const objs = useMemo(() => createLilithCloudObjects(cloud), [cloud])
   const bossProxyRef = useRef<Group>(null)
+  const headProxyRef = useRef<Group>(null)
+  const wingRProxyRef = useRef<Group>(null)
+  const wingLProxyRef = useRef<Group>(null)
+  const shadowOnlyMat = useMemo(() => new MeshBasicMaterial({ colorWrite: false, depthWrite: false }), [])
   const heroGroupRef = useRef<Group>(null)
   const heroAnimRef = useRef<LilithHeroAnimState>({ armL: 0, armR: 0, castLift: 0, headPitch: 0, headYaw: 0 })
 
@@ -694,12 +698,13 @@ export default function LilithArena({
       slashRMat.dispose()
       for (const m of rainRingMats) m.dispose()
       for (const m of rainDropMats) m.dispose()
+      shadowOnlyMat.dispose()
     }
   }, [
     objs, bloodTex, godrayTex, petalLeafTex, tornadoTex, clawSlashTex, shadowGeo, godrayGeo, chainLinkGeo,
     chainLinkMat, godrayMats, tornadoGeo, bloodPoolGeo, ringGeo, bloodDropGeo, splashRingGeo, splashDropGeo,
     tornadoMats, bossPoolMat, blightPoolMat, sigilRingMat, dripMat, petalMats, petalBurstMats, slashLMat, slashRMat,
-    rainRingMats, rainDropMats,
+    rainRingMats, rainDropMats, shadowOnlyMat,
   ])
 
   const mBody = useMemo(() => new Matrix4(), [])
@@ -1152,10 +1157,20 @@ export default function LilithArena({
     heroAnimRef.current.headYaw = headYaw
 
     if (bossProxyRef.current) {
+      const meltScaleY = Math.max(0.05, 1 - dissolve * 0.95)
       bossProxyRef.current.visible = bodyScale > 0.05 && dissolve < 0.85
       bossProxyRef.current.position.set(bossX, bossY, bossZ)
       bossProxyRef.current.rotation.set(bodyPitch, bodyYaw, 0, 'YXZ')
-      bossProxyRef.current.scale.setScalar(bodyScale)
+      bossProxyRef.current.scale.set(bodyScale, bodyScale * meltScaleY, bodyScale)
+    }
+    if (headProxyRef.current) {
+      headProxyRef.current.rotation.set(headPitch, headYaw, 0, 'YXZ')
+    }
+    if (wingRProxyRef.current) {
+      wingRProxyRef.current.rotation.set(0, wingRYaw, wingRZ, 'YXZ')
+    }
+    if (wingLProxyRef.current) {
+      wingLProxyRef.current.rotation.set(0, wingLYaw, wingLZ, 'YXZ')
     }
 
     if (bossPoolRef.current) {
@@ -1314,57 +1329,81 @@ export default function LilithArena({
       )}
       <primitive object={objs.soft.mesh} />
 
-      <mesh geometry={shadowGeo} receiveShadow renderOrder={2}>
-        <shadowMaterial transparent opacity={0.42} depthWrite={false} />
+      <mesh geometry={shadowGeo} receiveShadow renderOrder={3}>
+        <shadowMaterial transparent opacity={0.68} depthWrite={false} polygonOffset polygonOffsetFactor={-4} polygonOffsetUnits={-4} />
       </mesh>
 
-      {/* Complete castShadow Proxy Meshes: 2 pillars, 4 church pews, 2 center torches & rear stained-glass arch */}
+      {/* Complete castShadow Proxy Meshes: 4 pillars, 6 church pews, 2 outer torches & half-height nave side walls */}
       {CATHEDRAL_PILLARS.map((p, idx) => (
-        <mesh key={`pil-${idx}`} position={[p.pos[0], p.height * 0.5, p.pos[2]]} castShadow>
+        <mesh key={`pil-${idx}`} position={[p.pos[0], p.height * 0.5, p.pos[2]]} castShadow material={shadowOnlyMat}>
           <cylinderGeometry args={[p.radius, p.radius * 1.15, p.height, 10]} />
-          <meshBasicMaterial colorWrite={false} depthWrite={false} />
         </mesh>
       ))}
       {CATHEDRAL_PEWS.map((pew, idx) => (
-        <mesh key={`pew-${idx}`} position={pew.pos} castShadow>
+        <mesh key={`pew-${idx}`} position={pew.pos} castShadow material={shadowOnlyMat}>
           <boxGeometry args={pew.size} />
-          <meshBasicMaterial colorWrite={false} depthWrite={false} />
         </mesh>
       ))}
       {CANDELABRA_POSITIONS.map((pos, idx) => (
-        <mesh key={`torch-${idx}`} position={[pos[0], pos[1] * 0.5, pos[2]]} castShadow>
+        <mesh key={`torch-${idx}`} position={[pos[0], pos[1] * 0.5, pos[2]]} castShadow material={shadowOnlyMat}>
           <boxGeometry args={[0.20, pos[1], 0.20]} />
-          <meshBasicMaterial colorWrite={false} depthWrite={false} />
         </mesh>
       ))}
-      <mesh position={[0, 1.85, -3.45]} castShadow>
-        <boxGeometry args={[3.8, 3.6, 0.24]} />
-        <meshBasicMaterial colorWrite={false} depthWrite={false} />
-      </mesh>
       {/* Half-height gothic cathedral side wall shadow proxies */}
-      <mesh position={[-3.32, 0.78, -1.65]} rotation={[0, 0.22, 0]} castShadow>
+      <mesh position={[-3.32, 0.78, -1.65]} rotation={[0, 0.22, 0]} castShadow material={shadowOnlyMat}>
         <boxGeometry args={[0.26, 1.56, 3.35]} />
-        <meshBasicMaterial colorWrite={false} depthWrite={false} />
       </mesh>
-      <mesh position={[3.32, 0.78, -1.65]} rotation={[0, -0.22, 0]} castShadow>
+      <mesh position={[3.32, 0.78, -1.65]} rotation={[0, -0.22, 0]} castShadow material={shadowOnlyMat}>
         <boxGeometry args={[0.26, 1.56, 3.35]} />
-        <meshBasicMaterial colorWrite={false} depthWrite={false} />
       </mesh>
 
-      {/* Lilith + Demon Wings + Head shadow proxy */}
+      {/* Articulated Lilith Humanoid + Sweeping Horns + Folding Demon Wings castShadow proxy */}
       <group ref={bossProxyRef} position={[0, cathedralFloorHeight(0, LILITH_BASE_Z) + 0.14, LILITH_BASE_Z]}>
-        <mesh position={[0, 0.95, 0]} castShadow>
-          <boxGeometry args={[0.56, 1.85, 0.48]} />
-          <meshBasicMaterial colorWrite={false} depthWrite={false} />
+        {/* Gothic gown & legs silhouette */}
+        <mesh position={[0, 0.56, 0]} castShadow material={shadowOnlyMat}>
+          <cylinderGeometry args={[0.22, 0.42, 1.12, 8]} />
         </mesh>
-        <mesh position={[0, 1.98, 0.04]} castShadow>
-          <boxGeometry args={[0.42, 0.36, 0.32]} />
-          <meshBasicMaterial colorWrite={false} depthWrite={false} />
+        {/* Waist & torso */}
+        <mesh position={[0, 1.38, 0]} castShadow material={shadowOnlyMat}>
+          <cylinderGeometry args={[0.24, 0.17, 0.58, 8]} />
         </mesh>
-        <mesh position={[0, 1.65, -0.18]} castShadow>
-          <boxGeometry args={[3.4, 1.25, 0.18]} />
-          <meshBasicMaterial colorWrite={false} depthWrite={false} />
+        {/* Shoulders & arms */}
+        <mesh position={[-0.31, 1.30, 0.02]} rotation={[0, 0, 0.18]} castShadow material={shadowOnlyMat}>
+          <cylinderGeometry args={[0.075, 0.06, 0.72, 6]} />
         </mesh>
+        <mesh position={[0.31, 1.30, 0.02]} rotation={[0, 0, -0.18]} castShadow material={shadowOnlyMat}>
+          <cylinderGeometry args={[0.075, 0.06, 0.72, 6]} />
+        </mesh>
+        {/* Head + sweeping Diablo 4 horns */}
+        <group ref={headProxyRef} position={LILITH_PIVOTS.HEAD}>
+          <mesh position={[0, 0.06, 0]} castShadow material={shadowOnlyMat}>
+            <sphereGeometry args={[0.17, 8, 6]} />
+          </mesh>
+          <mesh position={[-0.30, 0.28, -0.06]} rotation={[0.12, 0.22, 0.52]} castShadow material={shadowOnlyMat}>
+            <cylinderGeometry args={[0.03, 0.08, 0.62, 6]} />
+          </mesh>
+          <mesh position={[0.30, 0.28, -0.06]} rotation={[0.12, -0.22, -0.52]} castShadow material={shadowOnlyMat}>
+            <cylinderGeometry args={[0.03, 0.08, 0.62, 6]} />
+          </mesh>
+        </group>
+        {/* Articulated Right Demon Bat Wing */}
+        <group ref={wingRProxyRef} position={LILITH_PIVOTS.WING_R}>
+          <mesh position={[-0.58, 0.28, -0.12]} rotation={[0.08, 0.12, 0.24]} castShadow material={shadowOnlyMat}>
+            <boxGeometry args={[1.25, 0.92, 0.10]} />
+          </mesh>
+          <mesh position={[-1.42, 0.42, -0.24]} rotation={[0.10, 0.22, -0.18]} castShadow material={shadowOnlyMat}>
+            <boxGeometry args={[0.92, 1.18, 0.09]} />
+          </mesh>
+        </group>
+        {/* Articulated Left Demon Bat Wing */}
+        <group ref={wingLProxyRef} position={LILITH_PIVOTS.WING_L}>
+          <mesh position={[0.58, 0.28, -0.12]} rotation={[0.08, -0.12, -0.24]} castShadow material={shadowOnlyMat}>
+            <boxGeometry args={[1.25, 0.92, 0.10]} />
+          </mesh>
+          <mesh position={[1.42, 0.42, -0.24]} rotation={[0.10, -0.22, 0.18]} castShadow material={shadowOnlyMat}>
+            <boxGeometry args={[0.92, 1.18, 0.09]} />
+          </mesh>
+        </group>
       </group>
 
       {/* Volumetric Gothic Stained-Glass GODRAYS streaming forward & down from the cathedral rose window! */}

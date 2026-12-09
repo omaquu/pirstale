@@ -193,6 +193,8 @@ const BOSS_BAR_COLORS: Record<BossKind, [string, string, string]> = {
   kitt: ['#d91c3e', '#ff64b8', '#42f5ff'],
   sandworm: ['#c96d24', '#f2b858', '#e88b3a'],
   gunslinger: ['#b8521c', '#f2b84b', '#e68c32'],
+  lilith: ['#8f0c18', '#ff4c2e', '#d9281e'],
+  godzilla: ['#0e5c8c', '#54f0ff', '#38d8ff'],
 }
 
 export function paintBossFloorGauge(

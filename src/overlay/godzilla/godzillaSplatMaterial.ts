@@ -55,7 +55,7 @@ uniform float uTime;
 uniform float uSideLight;
 uniform float uAtomicCharge;
 uniform float uHitFlash;
-uniform float uShatter;
+uniform float uSubmergeY;
 
 out vec2 vOffset;
 out vec3 vColor;
@@ -100,22 +100,10 @@ void main() {
   mat3 gRot = mat3(gMat);
 
   vec3 p = (gMat * vec4(pLocal, 1.0)).xyz;
-  float shatterScale = 1.0;
-  if (isBoss && uShatter > 0.005) {
-    // Fracture Godzilla into flying spatial chunks as he retreats off the arena edge!
-    vec3 chunkId = floor(pLocal * 3.4);
-    float h1 = fract(sin(dot(chunkId, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
-    float h2 = fract(sin(dot(chunkId, vec3(39.346, 11.135, 83.155))) * 24634.6345);
-    float h3 = fract(sin(dot(chunkId, vec3(73.156, 52.235, 9.151))) * 19541.9123);
-    float burst = clamp((uShatter - h1 * 0.28) / 0.72, 0.0, 1.0);
-    vec3 scatterDir = normalize(vec3(h1 - 0.5, 0.25 + h2 * 0.85, h3 - 0.65));
-    p += scatterDir * (burst * burst * 2.45);
-    p.y -= burst * burst * 0.95;
-    shatterScale = max(0.0, 1.0 - smoothstep(0.55, 1.0, burst));
-    if (shatterScale < 0.01) {
-      gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-      return;
-    }
+  if (isBoss && p.y < uSubmergeY) {
+    // Cleanly clip Godzilla beneath the harbor water surface as he dives in!
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    return;
   }
 
   float pVal = packedN - 1.0;
@@ -191,9 +179,9 @@ void main() {
   }
 
   mat3 basis = gRot * quatToMat3(quat);
-  vec2 ax = projectAxis(clip, basis[0] * shape.x * shatterScale);
-  vec2 ay = projectAxis(clip, basis[1] * shape.y * shatterScale);
-  vec2 az = projectAxis(clip, basis[2] * shape.z * shatterScale);
+  vec2 ax = projectAxis(clip, basis[0] * shape.x);
+  vec2 ay = projectAxis(clip, basis[1] * shape.y);
+  vec2 az = projectAxis(clip, basis[2] * shape.z);
 
   float cxx = dot(vec3(ax.x, ay.x, az.x), vec3(ax.x, ay.x, az.x)) + 0.35;
   float cxy = dot(vec3(ax.x, ay.x, az.x), vec3(ax.y, ay.y, az.y));
@@ -409,7 +397,7 @@ function buildSolidLayer(bucket: SolidBucket, groupMats: Matrix4[]) {
       uSideLight: { value: 1.0 },
       uAtomicCharge: { value: 0.0 },
       uHitFlash: { value: 0.0 },
-      uShatter: { value: 0.0 },
+      uSubmergeY: { value: -10.0 },
     },
   })
 

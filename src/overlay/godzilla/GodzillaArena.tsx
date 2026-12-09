@@ -408,9 +408,10 @@ export default function GodzillaArena({
     let collapseRShake = 0
 
     let atomicCharge = 0.12 + 0.05 * Math.sin(t * 2.2)
-    let shatter = 0
+    let submergeY = -10.0
     let pulsePower = 0
     let pulseRadius = 0
+    let pulseCenterZ = GODZILLA_BASE_Z
     let pulseColorHex = '#4ef2ff'
 
     let laserOpacity = 0
@@ -428,6 +429,7 @@ export default function GodzillaArena({
     for (let i = 0; i < burstRefs.current.length; i++) {
       if (burstRefs.current[i]) burstRefs.current[i]!.visible = false
       burstMats[i].opacity = 0
+      burstMats[i].color.set('#b8c0ca')
     }
     if (chunkRef.current) chunkRef.current.visible = false
 
@@ -439,30 +441,75 @@ export default function GodzillaArena({
 
     const deathAge = defeatedAt != null ? (now - defeatedAt) / 1000 : -1
     if (deathAge >= 0) {
-      // Defeat: Godzilla TURNS AROUND 180° and RUNS AWAY back into the misty harbor while the treasure chest drops from the sky!
+      // Defeat: Godzilla turns 180°, runs to the rear harbor water, DIVES/PLUNGES into the water with a foamy water splash & wave, and vanishes beneath!
       if (reducedMotion) {
         bodyScale = 0.0001
         atomicCharge = 0
       } else {
-        const turnU = SMOOTH(0.0, 1.05, deathAge)
-        const runU = SMOOTH(0.92, 4.35, deathAge)
-        const runStride = Math.sin(deathAge * 8.6)
-        const runAmp = SMOOTH(0.85, 1.35, deathAge) * (1 - SMOOTH(3.9, 4.45, deathAge))
+        const turnU = SMOOTH(0.0, 0.85, deathAge)
+        const runU = SMOOTH(0.75, 2.15, deathAge)
+        const diveU = SMOOTH(1.92, 3.45, deathAge)
+        const runStride = Math.sin(deathAge * 9.2)
+        const runAmp = SMOOTH(0.70, 1.15, deathAge) * (1 - SMOOTH(2.05, 2.55, deathAge))
         bodyYaw = turnU * Math.PI
-        bossZ = GODZILLA_BASE_Z - runU * 5.95
-        bossX = Math.sin(deathAge * 3.8) * 0.14 * runAmp
-        bossY = cityFloorHeight(0, Math.max(-4.5, bossZ)) + Math.abs(runStride) * 0.14 * runAmp
-        bodyPitch = 0.18 * runAmp
-        bodyRoll = runStride * 0.09 * runAmp
-        legRPitch = runStride * 0.68 * runAmp
-        legLPitch = -runStride * 0.68 * runAmp
-        armRPitch = -runStride * 0.45 * runAmp
-        armLPitch = runStride * 0.45 * runAmp
-        tailYaw = Math.sin(deathAge * 7.8) * 0.45 * runAmp
+        bossZ = GODZILLA_BASE_Z - runU * 1.78 - diveU * 0.42
+        bossX = Math.sin(deathAge * 4.2) * 0.10 * runAmp
+        const waterY = cityFloorHeight(0, Math.max(-4.3, bossZ))
+        // Arc slightly forward into the water, then plunge cleanly underneath the harbor surface!
+        const plungeHop = Math.sin(SMOOTH(1.80, 2.45, deathAge) * Math.PI) * 0.22
+        bossY = waterY + Math.abs(runStride) * 0.12 * runAmp + plungeHop - diveU * diveU * 3.15
+        bodyPitch = 0.18 * runAmp + diveU * 0.88
+        bodyRoll = runStride * 0.08 * runAmp
+        legRPitch = runStride * 0.68 * runAmp - diveU * 0.35
+        legLPitch = -runStride * 0.68 * runAmp - diveU * 0.35
+        armRPitch = -runStride * 0.45 * runAmp - diveU * 0.65
+        armLPitch = runStride * 0.45 * runAmp - diveU * 0.65
+        tailYaw = Math.sin(deathAge * 8.2) * 0.44 * (1 - diveU * 0.5)
         atomicCharge = Math.max(0, 0.45 * (1 - turnU) * (0.5 + 0.5 * Math.sin(deathAge * 26)))
-        // Shatter into flying tumbling pieces as Godzilla crosses & exits the rear arena edge!
-        shatter = SMOOTH(2.05, 3.85, deathAge)
-        bodyScale = shatter >= 0.99 ? 0.0001 : 0.94
+        // Clip Godzilla cleanly at the harbor water line as he plunges underneath!
+        if (deathAge > 1.85) submergeY = -0.10
+        if (deathAge > 3.50) bodyScale = 0.0001
+
+        // Water plunge splash crown & expanding concentric water wave (`vesiaalto`) at the harbor water!
+        const splashAge = deathAge - 1.98
+        if (splashAge >= 0 && splashAge < 1.95) {
+          const u = clamp(splashAge / 1.95, 0, 1)
+          pulseCenterZ = -3.72
+          pulsePower = Math.sin(u * Math.PI) * 1.35
+          pulseRadius = 0.28 + u * 2.45
+          pulseColorHex = '#7cf4ff'
+          // 2 concentric foamy water ripple waves (`vesiaalto`) spreading across the harbor
+          for (let w = 0; w < 2; w++) {
+            const wU = clamp((splashAge - w * 0.28) / 1.55, 0, 1)
+            const rMesh = ringRefs.current[w]
+            if (rMesh && wU > 0.01 && wU < 0.99) {
+              rMesh.visible = true
+              rMesh.position.set(0, -0.075 + w * 0.006, -3.72)
+              const rad = 0.38 + wU * (1.85 + w * 0.55)
+              rMesh.scale.set(rad, rad * 0.72, 1)
+              ringMats[w].color.set(w === 0 ? '#d8faff' : '#5ae6ff')
+              ringMats[w].opacity = Math.sin(wU * Math.PI) * 0.88
+            }
+          }
+          // 16 foamy cyan-white water splash plumes bursting upward where Godzilla plunges in!
+          for (let i = 0; i < 16; i++) {
+            const sp = burstRefs.current[i]
+            if (!sp) continue
+            const s = burstSeeds[i]
+            const pU = clamp(u * 1.25 - (i % 4) * 0.06, 0, 1)
+            sp.visible = pU > 0.01 && pU < 0.99
+            const r = 0.22 + pU * (0.65 + s.radius * 0.52)
+            sp.position.set(
+              Math.cos(s.angle) * r,
+              -0.06 + Math.sin(pU * Math.PI) * (0.95 + (i % 3) * 0.32),
+              -3.72 + Math.sin(s.angle) * r * 0.58,
+            )
+            const sc = (0.38 + pU * 0.78) * s.scale
+            sp.scale.set(sc, sc * 0.95, 1)
+            burstMats[i].color.set(i % 2 === 0 ? '#daf8ff' : '#7ae8ff')
+            burstMats[i].opacity = Math.sin(pU * Math.PI) * 0.84
+          }
+        }
       }
     } else if (trial && !reducedMotion) {
       const age = (now - trial.at) / 1000
@@ -786,7 +833,7 @@ export default function GodzillaArena({
     objs.groupMats[GODZILLA_GROUPS.COLLAPSE_R].copy(mCollapseR)
 
     if (bossProxyRef.current) {
-      bossProxyRef.current.visible = bodyScale > 0.05
+      bossProxyRef.current.visible = bodyScale > 0.05 && (deathAge < 0 || deathAge < 2.55)
       bossProxyRef.current.position.set(bossX, bossY, bossZ)
       bossProxyRef.current.rotation.set(bodyPitch, bodyYaw, bodyRoll, 'YXZ')
       bossProxyRef.current.scale.setScalar(bodyScale)
@@ -871,8 +918,8 @@ export default function GodzillaArena({
 
     for (const part of [objs.table, objs.boss]) {
       part.mat.uniforms.uAtomicCharge.value = atomicCharge
-      part.mat.uniforms.uShatter.value = shatter
-      part.mat.uniforms.uPulseCenter.value.set(bossX, 0.1, bossZ)
+      part.mat.uniforms.uSubmergeY.value = submergeY
+      part.mat.uniforms.uPulseCenter.value.set(bossX, 0.1, deathAge >= 0 ? pulseCenterZ : bossZ)
       part.mat.uniforms.uPulseRadius.value = pulseRadius
       part.mat.uniforms.uPulsePower.value = pulsePower
       part.mat.uniforms.uPulseColor.value.set(pulseColorHex)

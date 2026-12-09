@@ -28,7 +28,8 @@ export const godzillaChestTiming = {
 } as const
 
 const chestScale = 0.87
-const chestZ = GODZILLA_BASE_Z + 0.96
+// Positioned squarely in Godzilla's battle spot well behind the AARREARKKU floor plaque!
+const chestZ = GODZILLA_BASE_Z + 0.14
 export const godzillaChestPos: [number, number, number] = [0, cityFloorHeight(0, chestZ) + 0.02, chestZ]
 export const godzillaLootOrigin: [number, number, number] = [0, godzillaChestPos[1] + 0.28, chestZ]
 

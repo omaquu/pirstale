@@ -33,9 +33,10 @@ export function BossFloorGauge({
   const sea = bossId === 'iki-turso'
   const spider = bossId === 'spider'
   const kitt = bossId === 'kitt'
-  const shallow = sea || spider || kitt
+  const sandworm = bossId === 'sandworm'
+  const shallow = sea || spider || kitt || sandworm
   const origin = bossId === 'kalma' ? KALMA_ORIGIN : undefined
-  const z = sea ? -.67 : spider ? -.52 : kitt ? .06 : -.34
+  const z = sea ? -.67 : spider ? -.52 : kitt ? .06 : sandworm ? .12 : -.34
   const contacts = useMemo(() => seaTrial?.move === 'dive' ? ikiDiveWaterContacts()
     : seaTrial?.move === 'intro' ? [introWaterContact] : [], [seaTrial?.move])
   useFrame(({ camera, clock }) => {
@@ -84,7 +85,7 @@ export function BossFloorGauge({
   }, [tex, bossId, bossName, bossHp, bossMaxHp, resKey, weakKey, chestMode])
 
   return (
-    <mesh ref={plaque} name="Raid boss health plaque" position={[0, spider ? caveFloorHeight(0, z) + .035 : kitt ? .012 : shallow ? -.065 : .036, z]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={11}>
+    <mesh ref={plaque} name="Raid boss health plaque" position={[0, spider ? caveFloorHeight(0, z) + .035 : kitt ? .012 : sandworm ? .085 : shallow ? -.065 : .036, z]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={11}>
       <planeGeometry args={origin || shallow ? [2.28, .523] : [2.55, .59]} />
       <meshBasicMaterial map={tex} transparent alphaTest={.05} depthWrite toneMapped={false} />
     </mesh>

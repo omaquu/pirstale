@@ -15,6 +15,18 @@ export type BossRewards = {
   goldReward: number
 }
 
+export type WeatherEffectRule = {
+  chance: number
+  bossDamageBonus: number
+  missChance: number
+  dropBonus: number
+}
+
+export type WeatherRules = {
+  rain: WeatherEffectRule
+  sandstorm: WeatherEffectRule
+}
+
 export type SeasonConfig = {
   id: string
   name: string
@@ -22,6 +34,7 @@ export type SeasonConfig = {
   balance: Partial<Record<BossKind, BossTuning>>
   rewards: Partial<Record<BossKind, BossRewards>>
   seasonPacks: string[]
+  weather?: WeatherRules
 }
 
 export type BossRules = {
@@ -30,6 +43,7 @@ export type BossRules = {
   balance: Partial<Record<BossKind, BossTuning>>
   rewards?: Partial<Record<BossKind, BossRewards>>
   seasonPacks?: string[]
+  weather?: WeatherRules
   seasons?: SeasonConfig[]
 }
 

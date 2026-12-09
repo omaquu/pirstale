@@ -20,7 +20,7 @@ import {
 } from './equipment.mjs'
 
 export type { Draft }
-export type BossKind = 'warden' | 'spider' | 'ember' | 'angler' | 'wasp' | 'iki-turso' | 'kalma' | 'kitt'
+export type BossKind = 'warden' | 'spider' | 'ember' | 'angler' | 'wasp' | 'iki-turso' | 'kalma' | 'kitt' | 'sandworm'
 export type RoundPhase = 'IDLE' | 'PLAY_CARD' | 'REVEAL_AND_BATTLE' | 'REWARD'
 
 export type ChestDrop = {
@@ -98,6 +98,8 @@ export type BattleEvent = {
     | 'kalma_skull_hit'
     | 'kitt_move'
     | 'kitt_hit'
+    | 'sandworm_move'
+    | 'sandworm_hit'
     | 'poison_tick'
     | 'frozen_skip'
     | 'stun_skip'
@@ -108,6 +110,8 @@ export type BattleEvent = {
   kalmaMove?: 'skulls' | 'shield' | 'scratch' | 'vortex'
   kittMove?: 'intro' | 'ram_charge' | 'drone_smoke' | 'turbo_boost' | 'emp_pulse' | 'donut_sweep'
   kittTargets?: string[]
+  sandwormMove?: 'intro' | 'burrow_quake' | 'sky_dive' | 'rock_spit'
+  sandwormTargets?: string[]
   move?: 'attack' | 'bite' | 'dive' | 'sweep'
   roll?: number
   startingSide?: 'party' | 'boss'
@@ -126,6 +130,7 @@ export type BattleEvent = {
   poisonTurns?: number
   blinded?: boolean
   blindMiss?: boolean
+  weatherMiss?: boolean
   empWeakened?: boolean
   guarded?: boolean
   dodged?: boolean
@@ -173,7 +178,11 @@ export type BattleEvent = {
 export type RaidRound = {
   catalogRules?: ReturnType<typeof normalizeCatalogRules>
   bossBalance?: { damageMultiplier: number; durabilityMultiplier: number; hpMultiplier: number }
-  weather?: 'clear' | 'rain'
+  weather?: 'clear' | 'rain' | 'sandstorm'
+  weatherRules?: {
+    rain: { chance: number; bossDamageBonus: number; missChance: number; dropBonus: number }
+    sandstorm: { chance: number; bossDamageBonus: number; missChance: number; dropBonus: number }
+  }
   scheduled?: boolean
   defeatedAt?: number
   id: string

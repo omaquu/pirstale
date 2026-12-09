@@ -604,9 +604,9 @@ export function DevRenderPanel({ embedded = false, referenceWater = false, sea =
               </label>
             ))}
 
-            {kitt && (
+            {(kitt || (arena && !sea)) && (
               <label className="dev-slider-row">
-                <span>Katuvalot <b>{Math.round(s.streetLights * 100)}%</b></span>
+                <span>{kitt ? 'Katuvalot' : 'Sivuvalot'} <b>{Math.round(s.streetLights * 100)}%</b></span>
                 <input
                   type="range"
                   min={0}

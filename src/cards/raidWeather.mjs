@@ -2,21 +2,123 @@ export const rainChance = 0.30
 export const rainBonus = 0.30
 export const rainDescription = 'Vesisade · Bossin vahinko +30 % · Voitosta saalista +30 %'
 
-export function rollRaidWeather(random = Math.random) {
-  return random() < rainChance ? 'rain' : 'clear'
+export const sandstormChance = 0.30
+export const sandstormMissChance = 0.20
+export const sandstormBonus = 0.30
+export const sandstormDescription = 'Hiekkamyrsky · Pelaajien huti +20 % · Voitosta saalista +30 %'
+
+export const weatherEffectIds = Object.freeze(['rain', 'sandstorm'])
+
+export const weatherEffectBounds = Object.freeze({
+  chance: { min: 0, max: 1 },
+  bossDamageBonus: { min: 0, max: 2 },
+  missChance: { min: 0, max: 0.8 },
+  dropBonus: { min: 0, max: 2 },
+})
+
+export const defaultWeatherRules = Object.freeze({
+  rain: Object.freeze({
+    chance: rainChance,
+    bossDamageBonus: rainBonus,
+    missChance: 0,
+    dropBonus: rainBonus,
+  }),
+  sandstorm: Object.freeze({
+    chance: sandstormChance,
+    bossDamageBonus: 0,
+    missChance: sandstormMissChance,
+    dropBonus: sandstormBonus,
+  }),
+})
+
+const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value)
+const inRange = (value, bounds) => Number.isFinite(value) && value >= bounds.min && value <= bounds.max
+const effectKeys = Object.keys(weatherEffectBounds)
+
+export function normalizeWeatherEffect(kind, raw) {
+  const base = defaultWeatherRules[kind] ?? defaultWeatherRules.rain
+  return {
+    chance: inRange(raw?.chance, weatherEffectBounds.chance) ? raw.chance : base.chance,
+    bossDamageBonus: inRange(raw?.bossDamageBonus, weatherEffectBounds.bossDamageBonus) ? raw.bossDamageBonus : base.bossDamageBonus,
+    missChance: inRange(raw?.missChance, weatherEffectBounds.missChance) ? raw.missChance : base.missChance,
+    dropBonus: inRange(raw?.dropBonus, weatherEffectBounds.dropBonus) ? raw.dropBonus : base.dropBonus,
+  }
 }
 
-export function bossDamage(amount, weather) {
-  return weather === 'rain' ? Math.round(amount * (1 + rainBonus)) : amount
+export function normalizeWeatherRules(raw) {
+  return {
+    rain: normalizeWeatherEffect('rain', raw?.rain),
+    sandstorm: normalizeWeatherEffect('sandstorm', raw?.sandstorm),
+  }
+}
+
+export function validateWeatherRules(raw) {
+  if (!isRecord(raw)) throw new Error('Sääilmiöiden asetukset ovat virheelliset.')
+  for (const [kind, values] of Object.entries(raw)) {
+    if (!weatherEffectIds.includes(kind) || !isRecord(values) ||
+        Object.entries(values).some(([key, value]) => !effectKeys.includes(key) || !inRange(value, weatherEffectBounds[key]))) {
+      throw new Error('Sääilmiön todennäköisyys-, vahinko-, huti- tai drop-arvo on sallitun rajan ulkopuolella.')
+    }
+  }
+  return normalizeWeatherRules(raw)
+}
+
+export function weatherKindForBoss(bossId) {
+  return bossId === 'sandworm' ? 'sandstorm' : 'rain'
+}
+
+export function weatherEffectConfig(weather, weatherRules) {
+  if (weather !== 'rain' && weather !== 'sandstorm') {
+    return { chance: 0, bossDamageBonus: 0, missChance: 0, dropBonus: 0 }
+  }
+  const rules = normalizeWeatherRules(weatherRules)
+  return rules[weather]
+}
+
+/** @param {string | undefined} bossId @param {any} [weatherRules] */
+export function rollRaidWeather(random = Math.random, bossId = undefined, weatherRules = undefined) {
+  const kind = weatherKindForBoss(bossId)
+  const cfg = weatherEffectConfig(kind, weatherRules)
+  return random() < cfg.chance ? kind : 'clear'
+}
+
+/** @param {number} amount @param {string | undefined} weather @param {any} [weatherRules] */
+export function bossDamage(amount, weather, weatherRules = undefined) {
+  const bonus = weatherEffectConfig(weather, weatherRules).bossDamageBonus
+  return bonus > 0 ? Math.round(amount * (1 + bonus)) : amount
+}
+
+/** @param {string | undefined} weather @param {any} [weatherRules] */
+export function weatherMissChance(weather, weatherRules = undefined) {
+  return weatherEffectConfig(weather, weatherRules).missChance
+}
+
+/** @param {string | undefined} weather @param {any} [weatherRules] */
+export function weatherDropBonus(weather, weatherRules = undefined) {
+  return weatherEffectConfig(weather, weatherRules).dropBonus
+}
+
+/** @param {string | undefined} weather @param {any} [weatherRules] */
+export function weatherDescription(weather, weatherRules = undefined) {
+  if (weather !== 'rain' && weather !== 'sandstorm') return ''
+  const cfg = weatherEffectConfig(weather, weatherRules)
+  const title = weather === 'sandstorm' ? 'Hiekkamyrsky' : 'Vesisade'
+  const parts = [title]
+  if (cfg.bossDamageBonus > 0) parts.push(`Bossin vahinko +${Math.round(cfg.bossDamageBonus * 100)} %`)
+  if (cfg.missChance > 0) parts.push(`Pelaajien huti +${Math.round(cfg.missChance * 100)} %`)
+  if (cfg.dropBonus > 0) parts.push(`Voitosta saalista +${Math.round(cfg.dropBonus * 100)} %`)
+  return parts.join(' · ')
 }
 
 // A pack is indivisible. Each normal drop has its own roll to award a second
 // copy to its original recipient, so every pack type receives the same uplift.
-export function addRainLoot(drops, random = Math.random) {
+/** @param {any[]} drops @param {() => number} [random] @param {string} [weather] @param {any} [weatherRules] */
+export function addRainLoot(drops, random = Math.random, weather = 'rain', weatherRules = undefined) {
+  const bonus = weatherDropBonus(weather, weatherRules)
   const result = []
   for (const drop of drops) {
     result.push(drop)
-    if (random() < rainBonus) {
+    if (bonus > 0 && random() < bonus) {
       result.push({ ...drop, id: crypto.randomUUID(), weatherBonus: true })
     }
   }

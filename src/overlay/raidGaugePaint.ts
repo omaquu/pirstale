@@ -190,6 +190,7 @@ const BOSS_BAR_COLORS: Record<BossKind, [string, string, string]> = {
   'iki-turso': ['#177084', '#a2f5fc', '#4adbe8'],
   wasp: ['#d4a010', '#ffe45c', '#ffd438'],
   kitt: ['#d91c3e', '#ff64b8', '#42f5ff'],
+  sandworm: ['#c96d24', '#f2b858', '#e88b3a'],
 }
 
 export function paintBossFloorGauge(

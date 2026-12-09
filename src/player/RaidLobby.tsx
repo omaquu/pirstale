@@ -1,4 +1,4 @@
-import { rainDescription } from '../cards/raidWeather.mjs'
+import { weatherDescription } from '../cards/raidWeather.mjs'
 import { CardRail } from '../viewer/CardRail'
 import { useEffect, useState } from 'react'
 import { assembleCard, type PracticeTable, type RaidRound } from '../cards/card'
@@ -49,7 +49,7 @@ export function Arena({ round, nextBoss, connected, extension }: {
     </div>}
     <div className="arena-footer">
       <span>{round?.slots.length ?? 0}/12 korttia pöydässä</span>
-      {round?.weather === 'rain' && <span>{rainDescription}</span>}
+      {round?.weather && round.weather !== 'clear' && <span>{weatherDescription(round.weather, round.weatherRules)}</span>}
       <span>Bossit vaihtuvat tasatunnein</span>
     </div>
   </section>

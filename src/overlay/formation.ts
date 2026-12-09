@@ -14,6 +14,7 @@ export function bossTargetPos(bossId: BossKind): [number, number, number] {
   if (bossId === 'iki-turso') return [0, 1.55, IKI_TOWER_Z + .26]
   if (bossId === 'spider') return [0, 1.18, -2.05]
   if (bossId === 'kitt') return [0, 0.52, -1.58]
+  if (bossId === 'sandworm') return [0, 1.35, -1.72]
   if (bossId === 'ember') return [0, 1.72, -1.95]
   if (bossId === 'angler') return [0, 1.38, -1.98]
   if (bossId === 'wasp') return [0, 1.68, -1.92]

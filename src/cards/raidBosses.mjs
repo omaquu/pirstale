@@ -1,3 +1,5 @@
+import { defaultWeatherRules, normalizeWeatherRules, validateWeatherRules } from './raidWeather.mjs'
+
 export const raidBosses = {
   kalma: {
     id: 'kalma', name: 'Kalma', element: 'shadow', baseline5Hp: 660,
@@ -27,10 +29,20 @@ export const raidBosses = {
     resistances: ['fire'], weaknesses: ['lightning', 'water'],
     equipDropMult: 1.42, heroDropMult: 1.40, rarityBonus: 22, goldReward: 1, difficulty: 1.20,
   },
+  sandworm: {
+    id: 'sandworm', name: 'Hiekkamato', element: 'fire', baseline5Hp: 710,
+    resistances: ['fire', 'poison'], weaknesses: ['water', 'ice'],
+    equipDropMult: 1.44, heroDropMult: 1.42, rarityBonus: 23, goldReward: 1, difficulty: 1.22,
+  },
 }
 
 export const defaultRaidBoss = 'iki-turso'
-export const officialRaidBosses = { 'iki-turso': raidBosses['iki-turso'], spider: raidBosses.spider, kitt: raidBosses.kitt }
+export const officialRaidBosses = {
+  'iki-turso': raidBosses['iki-turso'],
+  spider: raidBosses.spider,
+  kitt: raidBosses.kitt,
+  sandworm: raidBosses.sandworm,
+}
 export const bossMultiplierBounds = Object.freeze({ min: 0.1, max: 10 })
 export const bossRewardBounds = Object.freeze({
   baseHp: { min: 100, max: 50000 },
@@ -91,13 +103,14 @@ function makeDefaultSeason(id, name, rotation, seasonPacks) {
     balance: Object.fromEntries(officialIds.map(bossId => [bossId, { ...defaultBossBalance }])),
     rewards: Object.fromEntries(officialIds.map(bossId => [bossId, defaultBossRewards(bossId)])),
     seasonPacks: [...seasonPacks],
+    weather: normalizeWeatherRules(defaultWeatherRules),
   }
 }
 
 export function createDefaultSeasons() {
   return [
     makeDefaultSeason('season-1', 'Season 1', Object.keys(officialRaidBosses), defaultSeasonPacks),
-    makeDefaultSeason('season-2', 'Season 2', ['kitt', 'iki-turso'], season2DefaultPacks),
+    makeDefaultSeason('season-2', 'Season 2', ['kitt', 'sandworm', 'iki-turso'], season2DefaultPacks),
   ]
 }
 
@@ -107,6 +120,7 @@ export const defaultBossRules = Object.freeze({
   balance: Object.freeze(Object.fromEntries(Object.keys(officialRaidBosses).map(id => [id, defaultBossBalance]))),
   rewards: Object.freeze(Object.fromEntries(Object.keys(officialRaidBosses).map(id => [id, Object.freeze(defaultBossRewards(id))]))),
   seasonPacks: defaultSeasonPacks,
+  weather: defaultWeatherRules,
   seasons: Object.freeze(createDefaultSeasons()),
 })
 
@@ -180,6 +194,10 @@ export function seasonPacksFor(rules) {
   return normalizeSeasonPacks(rules?.seasonPacks)
 }
 
+export function weatherRulesFor(rules) {
+  return normalizeWeatherRules(rules?.weather)
+}
+
 function normalizeSeasonEntry(raw, fallback) {
   const officialIds = Object.keys(officialRaidBosses)
   const rotation = Array.isArray(raw?.rotation) ? [...new Set(raw.rotation.filter(isOfficialRaidBoss))] : []
@@ -192,6 +210,7 @@ function normalizeSeasonEntry(raw, fallback) {
     balance: Object.fromEntries(officialIds.map(bossId => [bossId, bossBalanceFor(raw, bossId)])),
     rewards: Object.fromEntries(officialIds.map(bossId => [bossId, normalizeBossRewards(bossId, raw?.rewards?.[bossId])])),
     seasonPacks: Array.isArray(raw?.seasonPacks) ? normalizeSeasonPacks(raw.seasonPacks) : [...fallback.seasonPacks],
+    weather: raw?.weather ? normalizeWeatherRules(raw.weather) : normalizeWeatherRules(fallback.weather),
   }
 }
 
@@ -224,6 +243,7 @@ export function normalizeBossRules(raw) {
         balance: raw?.balance,
         rewards: raw?.rewards,
         seasonPacks: raw?.seasonPacks,
+        weather: raw?.weather,
       },
       defaults[0],
     )
@@ -241,6 +261,7 @@ export function normalizeBossRules(raw) {
     balance: Object.fromEntries(officialIds.map(id => [id, { ...active.balance[id] }])),
     rewards: Object.fromEntries(officialIds.map(id => [id, { ...active.rewards[id] }])),
     seasonPacks: [...active.seasonPacks],
+    weather: normalizeWeatherRules(active.weather),
     seasons,
   }
 }
@@ -274,6 +295,9 @@ function validateSeasonConfig(raw) {
         raw.seasonPacks.some(id => typeof id !== 'string' || !allSeasonPackIds.includes(id))) {
       throw new Error('Seasonin korttipakkojen valinta on virheellinen.')
     }
+  }
+  if (raw.weather !== undefined) {
+    validateWeatherRules(raw.weather)
   }
 }
 

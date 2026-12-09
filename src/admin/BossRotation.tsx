@@ -8,7 +8,13 @@ import {
   defaultSeasonPacks,
 } from '../cards/raidBosses.mjs'
 import { boosterPacks, equipmentPack } from '../player/trading.mjs'
-import type { BossRewards, BossRules, BossTuning, SaveRules, SeasonConfig } from './rules'
+import {
+  defaultWeatherRules,
+  normalizeWeatherRules,
+  weatherDescription,
+  weatherEffectBounds,
+} from '../cards/raidWeather.mjs'
+import type { BossRewards, BossRules, BossTuning, SaveRules, SeasonConfig, WeatherEffectRule, WeatherRules } from './rules'
 import { useRuleDraft } from './useRuleDraft'
 
 const tuningDefaults: BossTuning = { damageMultiplier: 1, durabilityMultiplier: 1, hpMultiplier: 1 }
@@ -47,6 +53,7 @@ function hydrateRules(saved: BossRules | undefined, bosses: BossOption[]): BossR
     balance: active.balance ?? {},
     rewards: active.rewards ?? {},
     seasonPacks: active.seasonPacks ?? [...defaultSeasonPacks],
+    weather: normalizeWeatherRules(active.weather ?? saved?.weather ?? defaultWeatherRules) as WeatherRules,
     seasons,
   }
 }
@@ -75,6 +82,9 @@ export function BossRotation({ bosses, saved, revision, busy, onSave }: {
     ...(season.rewards?.[id] ?? {}),
   })
 
+  const weatherFor = (season: SeasonConfig): WeatherRules =>
+    normalizeWeatherRules(season.weather ?? config.weather ?? defaultWeatherRules) as WeatherRules
+
   function updateSeasons(nextSeasons: SeasonConfig[], nextActiveId = activeSeason.id) {
     const active = nextSeasons.find(s => s.id === nextActiveId) ?? nextSeasons[0]
     edit.change({
@@ -83,6 +93,7 @@ export function BossRotation({ bosses, saved, revision, busy, onSave }: {
       balance: { ...active.balance },
       rewards: { ...active.rewards },
       seasonPacks: [...active.seasonPacks],
+      weather: weatherFor(active),
       seasons: nextSeasons,
     })
   }
@@ -107,6 +118,7 @@ export function BossRotation({ bosses, saved, revision, busy, onSave }: {
       balance: Object.fromEntries(bosses.map(b => [b.id, { ...tuningFor(activeSeason, b.id) }])),
       rewards: Object.fromEntries(bosses.map(b => [b.id, { ...rewardsFor(activeSeason, b.id) }])),
       seasonPacks: [...activeSeason.seasonPacks],
+      weather: weatherFor(activeSeason),
     }
     setEditingBoss(null)
     updateSeasons([...seasons, created], id)
@@ -151,20 +163,43 @@ export function BossRotation({ bosses, saved, revision, busy, onSave }: {
     }))
   }
 
-  const valid = seasons.every(s =>
-    s.name.trim().length > 0 &&
-    s.rotation.length > 0 &&
-    bosses.every(boss => {
-      const t = tuningFor(s, boss.id)
-      const r = rewardsFor(s, boss.id)
-      const tOk = [t.damageMultiplier, t.durabilityMultiplier, t.hpMultiplier].every(v => Number.isFinite(v) && v >= 0.1 && v <= 10)
-      const rOk = (Object.keys(bossRewardBounds) as (keyof BossRewards)[]).every(k => {
-        const b = bossRewardBounds[k]
-        return Number.isFinite(r[k]) && r[k] >= b.min && r[k] <= b.max
+  function patchWeather(kind: keyof WeatherRules, key: keyof WeatherEffectRule, value: number) {
+    updateActiveSeason(s => {
+      const current = weatherFor(s)
+      return {
+        ...s,
+        weather: {
+          ...current,
+          [kind]: { ...current[kind], [key]: value },
+        },
+      }
+    })
+  }
+
+  const valid = seasons.every(s => {
+    const w = weatherFor(s)
+    const wOk = (['rain', 'sandstorm'] as const).every(kind =>
+      (Object.keys(weatherEffectBounds) as (keyof WeatherEffectRule)[]).every(key => {
+        const b = weatherEffectBounds[key]
+        const v = w[kind][key]
+        return Number.isFinite(v) && v >= b.min && v <= b.max
+      }),
+    )
+    return wOk &&
+      s.name.trim().length > 0 &&
+      s.rotation.length > 0 &&
+      bosses.every(boss => {
+        const t = tuningFor(s, boss.id)
+        const r = rewardsFor(s, boss.id)
+        const tOk = [t.damageMultiplier, t.durabilityMultiplier, t.hpMultiplier].every(v => Number.isFinite(v) && v >= 0.1 && v <= 10)
+        const rOk = (Object.keys(bossRewardBounds) as (keyof BossRewards)[]).every(k => {
+          const b = bossRewardBounds[k]
+          return Number.isFinite(r[k]) && r[k] >= b.min && r[k] <= b.max
+        })
+        return tOk && rOk
       })
-      return tOk && rOk
-    }),
-  )
+  })
+  const activeWeather = weatherFor(activeSeason)
 
   return (
     <form className="admin-rotation" onSubmit={async event => {
@@ -234,6 +269,86 @@ export function BossRotation({ bosses, saved, revision, busy, onSave }: {
                   <span>{pack.label}</span>
                   <small>{pack.group}</small>
                 </label>
+              )
+            })}
+          </div>
+        </section>
+
+        <section className="admin-season-packs admin-weather-panel" aria-label="Sääilmiöt ja ympäristöefektit">
+          <div className="admin-season-head">
+            <strong>Sääilmiöt (Ympäristöefektit)</strong>
+            <span>Säädä erikseen kuinka usein sade ja hiekkamyrsky esiintyvät sekä niiden buffit ja debuffit.</span>
+          </div>
+          <div className="admin-weather-grid">
+            {([
+              { id: 'rain', icon: '🌧', title: 'Vesisade', scope: 'Meripöytä · Seittiluola · Neon' },
+              { id: 'sandstorm', icon: '🌪', title: 'Hiekkamyrsky', scope: 'Aavikkodyynit · Hiekkamato' },
+            ] as const).map(env => {
+              const eff = activeWeather[env.id]
+              return (
+                <div key={env.id} className="admin-weather-card">
+                  <div className="admin-weather-card-head">
+                    <strong>{env.icon} {env.title}</strong>
+                    <span className="pill-subtle">{env.scope}</span>
+                  </div>
+                  <div className="admin-weather-fields">
+                    <label className="admin-field">
+                      <span>Todennäköisyys (%)</span>
+                      <input
+                        type="number"
+                        step="1"
+                        min={0}
+                        max={100}
+                        required
+                        aria-label={`${env.title} Todennäköisyys (%)`}
+                        value={Number.isFinite(eff.chance) ? Math.round(eff.chance * 100) : ''}
+                        onChange={e => patchWeather(env.id, 'chance', e.currentTarget.valueAsNumber / 100)}
+                      />
+                    </label>
+                    <label className="admin-field">
+                      <span>Debuff: Huti-%</span>
+                      <input
+                        type="number"
+                        step="1"
+                        min={0}
+                        max={80}
+                        required
+                        aria-label={`${env.title} Pelaajien huti (%)`}
+                        value={Number.isFinite(eff.missChance) ? Math.round(eff.missChance * 100) : ''}
+                        onChange={e => patchWeather(env.id, 'missChance', e.currentTarget.valueAsNumber / 100)}
+                      />
+                    </label>
+                    <label className="admin-field">
+                      <span>Debuff: Bossi DMG +%</span>
+                      <input
+                        type="number"
+                        step="5"
+                        min={0}
+                        max={200}
+                        required
+                        aria-label={`${env.title} Bossin lisävahinko (%)`}
+                        value={Number.isFinite(eff.bossDamageBonus) ? Math.round(eff.bossDamageBonus * 100) : ''}
+                        onChange={e => patchWeather(env.id, 'bossDamageBonus', e.currentTarget.valueAsNumber / 100)}
+                      />
+                    </label>
+                    <label className="admin-field">
+                      <span>Buff: Drop &amp; Kulta +%</span>
+                      <input
+                        type="number"
+                        step="5"
+                        min={0}
+                        max={200}
+                        required
+                        aria-label={`${env.title} Drop-bonus (%)`}
+                        value={Number.isFinite(eff.dropBonus) ? Math.round(eff.dropBonus * 100) : ''}
+                        onChange={e => patchWeather(env.id, 'dropBonus', e.currentTarget.valueAsNumber / 100)}
+                      />
+                    </label>
+                  </div>
+                  <div className="admin-boss-calc">
+                    <b>{Math.round(eff.chance * 100)} %</b> kierroksista · {weatherDescription(env.id, activeWeather)}
+                  </div>
+                </div>
               )
             })}
           </div>

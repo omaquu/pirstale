@@ -27,7 +27,7 @@ test('Iki-Turso and Varjolukki rotate as official bosses, independently of manua
   const next = await engine.reconcile(opening)
   assert.equal(next.round.bossId,'spider')
   const admin = await engine.handleRequest({method:'GET',query:new URLSearchParams('admin=1')})
-  assert.deepEqual(admin.body.bosses.map(boss => boss.id), ['iki-turso','spider','kitt'])
+  assert.deepEqual(admin.body.bosses.map(boss => boss.id), ['iki-turso','spider','kitt','sandworm'])
   const retired = await engine.handleRequest({
     method:'POST',query:new URLSearchParams('boss=1'),input:{bossId:'kalma'},
   })

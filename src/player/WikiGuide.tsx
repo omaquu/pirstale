@@ -33,6 +33,11 @@ const bossAttacks: Record<keyof typeof raidBosses, [string, string][]> = {
     ['EMP Neon Pulse', 'Laajeneva EMP-pulssi osuu koko areenaan ja heikentää kaikkien pelaajien vahinkoa 15 % koko seuraavan kierroksen ajaksi.'],
     ['Suditus-pyörähdys', 'K.I.T.T. sudittaa savuavan neon-pyörähdyksen areenan keskellä tehden aluevahinkoa ja polttoa kaikille pelaajille.'],
   ],
+  sandworm: [
+    ['Maanjäristys (3× AoE)', 'Hiekkamato sukeltaa maan alle ja tärisyttää aavikkoa kolme kertaa peräkkäin tehden aluevahinkoa koko ryhmälle.'],
+    ['Ilmasyöksy (4 kohdetta)', 'Mato hyppää korkealle ilmaan ja syöksyy enintään 4 vierekkäisen pelaajan päälle lyöden kohteet maihin.'],
+    ['Kivisylky (3 kiveä)', 'Hiekkamato sylkee pyöreästä suustaan kolme terävää kivenpalaa yhteen kohteeseen peräkkäisillä osumilla.'],
+  ],
 }
 
 export const guideTitles = {

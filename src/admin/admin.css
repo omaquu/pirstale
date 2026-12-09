@@ -771,3 +771,40 @@
   font-size: 11px;
   font-weight: 600;
 }
+
+.admin-weather-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 10px;
+}
+
+.admin-weather-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid #4d3969;
+  background: #170f26;
+}
+
+.admin-weather-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: #fff0d8;
+  font-size: 13px;
+}
+
+.admin-weather-fields {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (max-width: 680px) {
+  .admin-weather-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

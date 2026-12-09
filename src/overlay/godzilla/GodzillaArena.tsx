@@ -189,6 +189,7 @@ export default function GodzillaArena({
   const cloud = useMemo(() => getGodzillaDioramaCloud(), [])
   const objs = useMemo(() => createGodzillaCloudObjects(cloud), [cloud])
   const bossProxyRef = useRef<Group>(null)
+  const towersCollapsedRef = useRef(false)
 
   const cyanTex = useMemo(
     () => makeSoftCircleTexture('rgba(235, 252, 255, 1.0)', 'rgba(62, 224, 255, 0.85)', 'rgba(18, 92, 220, 0.0)'),
@@ -399,12 +400,14 @@ export default function GodzillaArena({
     let armLZ = 0
     let tailYaw = Math.sin(t * 1.35) * 0.26
 
-    // Collapsible skyscraper transforms (identity unless intro earthquake collapses them!)
-    let collapseLDrop = 0
-    let collapseLTilt = 0
+    // Keep inner flanking skyscrapers collapsed permanently once Godzilla's intro crumbles them (reset only on fresh table reset or new intro start!)
+    if (!trial && defeatedAt == null) towersCollapsedRef.current = false
+    const stayedCollapsed = towersCollapsedRef.current
+    let collapseLDrop = stayedCollapsed ? 0.66 : 0
+    let collapseLTilt = stayedCollapsed ? 0.24 : 0
     let collapseLShake = 0
-    let collapseRDrop = 0
-    let collapseRTilt = 0
+    let collapseRDrop = stayedCollapsed ? 0.68 : 0
+    let collapseRTilt = stayedCollapsed ? -0.26 : 0
     let collapseRShake = 0
 
     let atomicCharge = 0.12 + 0.05 * Math.sin(t * 2.2)
@@ -527,15 +530,14 @@ export default function GodzillaArena({
         armLPitch = stride * 0.25 * walkAmp
         tailYaw = Math.sin(age * 4.5) * 0.38
 
-        // Left & right inner skyscrapers visibly shake, crack, tilt & COLLAPSE downward!
-        const colLU = SMOOTH(0.55, 2.35, age)
-        const colRU = SMOOTH(0.95, 2.75, age)
-        const recoverU = SMOOTH(4.95, 5.85, age)
-        const actL = colLU * (1 - recoverU)
-        const actR = colRU * (1 - recoverU)
+        // Left & right inner skyscrapers visibly shake, crack, tilt & STAY COLLAPSED permanently after the intro!
+        if (age < 0.35) towersCollapsedRef.current = false
+        if (age >= 2.75) towersCollapsedRef.current = true
+        const actL = SMOOTH(0.55, 2.35, age)
+        const actR = SMOOTH(0.95, 2.75, age)
         collapseLShake = (age > 0.35 && age < 2.55 ? Math.sin(age * 44) * 0.07 : 0)
         collapseRShake = (age > 0.70 && age < 2.95 ? Math.cos(age * 42) * 0.07 : 0)
-        // Crumple/pancake skyscrapers downward on top of the street (NEVER poking underneath the oval table!)
+        // Crumple/pancake skyscrapers downward on top of the street (NEVER poking underneath the oval table, NEVER rising back up!)
         collapseLDrop = actL * 0.66
         collapseLTilt = actL * 0.24
         collapseRDrop = actR * 0.68

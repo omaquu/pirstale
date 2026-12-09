@@ -20,7 +20,7 @@ import {
 } from './equipment.mjs'
 
 export type { Draft }
-export type BossKind = 'warden' | 'spider' | 'ember' | 'angler' | 'wasp' | 'iki-turso' | 'kalma' | 'kitt' | 'sandworm' | 'gunslinger'
+export type BossKind = 'warden' | 'spider' | 'ember' | 'angler' | 'wasp' | 'iki-turso' | 'kalma' | 'kitt' | 'sandworm' | 'gunslinger' | 'lilith' | 'godzilla'
 export type RoundPhase = 'IDLE' | 'PLAY_CARD' | 'REVEAL_AND_BATTLE' | 'REWARD'
 
 export type ChestDrop = {
@@ -102,6 +102,10 @@ export type BattleEvent = {
     | 'sandworm_hit'
     | 'gunslinger_move'
     | 'gunslinger_hit'
+    | 'lilith_move'
+    | 'lilith_hit'
+    | 'godzilla_move'
+    | 'godzilla_hit'
     | 'poison_tick'
     | 'frozen_skip'
     | 'stun_skip'
@@ -116,6 +120,10 @@ export type BattleEvent = {
   sandwormTargets?: string[]
   gunslingerMove?: 'intro' | 'quick_draw' | 'twin_stun' | 'stare_down' | 'dual_barrage'
   gunslingerTargets?: string[]
+  lilithMove?: 'intro' | 'blood_petals' | 'crimson_chains' | 'blood_tornado' | 'blood_blight' | 'claw_slash'
+  lilithTargets?: string[]
+  godzillaMove?: 'intro' | 'atomic_breath' | 'kaiju_stomp' | 'building_throw' | 'titan_roar'
+  godzillaTargets?: string[]
   move?: 'attack' | 'bite' | 'dive' | 'sweep'
   roll?: number
   startingSide?: 'party' | 'boss'
@@ -140,6 +148,9 @@ export type BattleEvent = {
   empWeakened?: boolean
   feared?: boolean
   fearWeakened?: boolean
+  linked?: boolean
+  linkShared?: boolean
+  critReduced?: boolean
   guarded?: boolean
   dodged?: boolean
   missed?: boolean

@@ -39,6 +39,16 @@ export const raidBosses = {
     resistances: ['fire'], weaknesses: ['water', 'shadow'],
     equipDropMult: 1.44, heroDropMult: 1.42, rarityBonus: 23, goldReward: 1, difficulty: 1.22,
   },
+  lilith: {
+    id: 'lilith', name: 'Lilith', element: 'shadow', baseline5Hp: 720,
+    resistances: ['shadow', 'fire'], weaknesses: ['gold', 'ice'],
+    equipDropMult: 1.48, heroDropMult: 1.45, rarityBonus: 25, goldReward: 1, difficulty: 1.26,
+  },
+  godzilla: {
+    id: 'godzilla', name: 'Godzilla', element: 'lightning', baseline5Hp: 760,
+    resistances: ['water', 'lightning'], weaknesses: ['ice', 'shadow'],
+    equipDropMult: 1.50, heroDropMult: 1.46, rarityBonus: 26, goldReward: 1, difficulty: 1.28,
+  },
 }
 
 export const defaultRaidBoss = 'iki-turso'
@@ -48,6 +58,8 @@ export const officialRaidBosses = {
   kitt: raidBosses.kitt,
   sandworm: raidBosses.sandworm,
   gunslinger: raidBosses.gunslinger,
+  lilith: raidBosses.lilith,
+  godzilla: raidBosses.godzilla,
 }
 export const bossMultiplierBounds = Object.freeze({ min: 0.1, max: 10 })
 export const bossRewardBounds = Object.freeze({
@@ -116,7 +128,7 @@ function makeDefaultSeason(id, name, rotation, seasonPacks) {
 export function createDefaultSeasons() {
   return [
     makeDefaultSeason('season-1', 'Season 1', Object.keys(officialRaidBosses), defaultSeasonPacks),
-    makeDefaultSeason('season-2', 'Season 2', ['kitt', 'sandworm', 'gunslinger', 'iki-turso'], season2DefaultPacks),
+    makeDefaultSeason('season-2', 'Season 2', ['lilith', 'godzilla', 'gunslinger', 'kitt', 'sandworm'], season2DefaultPacks),
   ]
 }
 

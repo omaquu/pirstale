@@ -50,29 +50,31 @@ export function usePlayerBattleSampler(slot: ActorSlot, reducedMotion: boolean, 
     }
     rig.aim.set(aimX,aimY,aimZ).applyMatrix4(rig.inverse.copy(rig.transform).invert())
     rig.sample(pose,style,Boolean(followup),Boolean(shieldBash),age,0,rig.aim,clock,hurt,cheer)
-    // Visible whole-body hit flinch, dizzy stun sway, and knockdown reaction on Gaussian heroes!
+    // Crisp gentle hit flinch (slight jolt, never flopping flat on back!), dizzy stun sway/spin, and staggered knockdown crouch!
     if (!reducedMotion) {
-      const flinch = hurt >= 0 && hurt < 0.62
-        ? Math.sin((hurt / 0.62) * Math.PI) * Math.exp(-hurt * 2.2)
+      const flinch = hurt >= 0 && hurt < 0.42
+        ? Math.sin((hurt / 0.42) * Math.PI) * Math.exp(-hurt * 3.0)
         : 0
       if (knockedDown) {
-        rig.rock.makeRotationX(-1.26)
-        rig.rock.elements[13] = 0.14
-        rig.rock.elements[14] = -0.18
+        // Brief heavy stagger crouch (never flopping flat backward on normal hits!)
+        const stag = 0.24 + 0.06 * Math.sin(clock * 8.0)
+        rig.rock.makeRotationX(-stag)
+        rig.rock.elements[13] = -0.05
+        rig.rock.elements[14] = -0.10
         for (let i = 0; i < battleJointCount; i++) {
           rig.joint.fromArray(pose, i * 16).premultiply(rig.rock).toArray(pose, i * 16)
         }
       } else if (flinch > 0.005 || stunned) {
-        const swayZ = stunned ? Math.sin(clock * 5.8) * 0.15 : 0
-        const swayX = (stunned ? Math.cos(clock * 5.8) * 0.08 : 0) - 0.36 * flinch
-        const twistY = flinch * 0.24 * (phase > 5 ? 1 : -1)
+        const swayZ = stunned ? Math.sin(clock * 4.8) * 0.13 : 0
+        const swayX = (stunned ? Math.cos(clock * 4.8) * 0.07 : 0) - 0.17 * flinch
+        const twistY = (stunned ? Math.sin(clock * 2.9) * 0.38 : 0) + flinch * 0.16 * (phase > 5 ? 1 : -1)
         const cX = Math.cos(swayX), sX = Math.sin(swayX)
         const cY = Math.cos(twistY), sY = Math.sin(twistY)
         const cZ = Math.cos(swayZ), sZ = Math.sin(swayZ)
         rig.rock.set(
           cY * cZ + sY * sX * sZ, -cY * sZ + sY * sX * cZ, sY * cX, 0,
-          cX * sZ, cX * cZ, -sX, 0.05 * flinch,
-          -sY * cZ + cY * sX * sZ, sY * sZ + cY * sX * cZ, cY * cX, -0.24 * flinch,
+          cX * sZ, cX * cZ, -sX, 0.02 * flinch,
+          -sY * cZ + cY * sX * sZ, sY * sZ + cY * sX * cZ, cY * cX, -0.09 * flinch,
           0, 0, 0, 1,
         )
         for (let i = 0; i < battleJointCount; i++) {

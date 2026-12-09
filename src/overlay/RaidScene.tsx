@@ -41,11 +41,19 @@ import { SANDWORM_BASE_Z, sandwormCombat } from '../cards/sandwormCombat.mjs'
 import type { GunslingerTrial } from './gunslinger/GunslingerArena'
 import { GunslingerTreasureDrop, gunslingerChestTiming, gunslingerChestPos, gunslingerLootOrigin } from './gunslinger/GunslingerTreasureDrop'
 import { GUNSLINGER_BASE_Z, gunslingerCombat } from '../cards/gunslingerCombat.mjs'
+import type { LilithTrial } from './lilith/LilithArena'
+import { LilithTreasureDrop, lilithChestTiming, lilithChestPos, lilithLootOrigin } from './lilith/LilithTreasureDrop'
+import { LILITH_BASE_Z, lilithCombat } from '../cards/lilithCombat.mjs'
+import type { GodzillaTrial } from './godzilla/GodzillaArena'
+import { GodzillaTreasureDrop, godzillaChestTiming, godzillaChestPos, godzillaLootOrigin } from './godzilla/GodzillaTreasureDrop'
+import { GODZILLA_BASE_Z, godzillaCombat } from '../cards/godzillaCombat.mjs'
 import { lazy } from 'react'
 
 const KittArena = lazy(() => import('./kitt/KittArena'))
 const SandwormArena = lazy(() => import('./sandworm/SandwormArena'))
 const GunslingerArena = lazy(() => import('./gunslinger/GunslingerArena'))
+const LilithArena = lazy(() => import('./lilith/LilithArena'))
+const GodzillaArena = lazy(() => import('./godzilla/GodzillaArena'))
 import IkiTursoActor, { IkiTreasure } from './ikiTurso/IkiTursoActor'
 import { ikiWorld, seaActorTransform, type IkiTrial } from './ikiTurso/rig'
 import { ActorShadowProxies, DynamicShadowLight } from './ShadowProxies'
@@ -146,6 +154,10 @@ function StageCamera({
   sandwormTrial,
   gunslinger = false,
   gunslingerTrial,
+  lilith = false,
+  lilithTrial,
+  godzilla = false,
+  godzillaTrial,
   spiderArrivalAt = -Infinity,
   spiderChestAt = -Infinity,
 }: {
@@ -166,13 +178,17 @@ function StageCamera({
   sandwormTrial?: SandwormTrial
   gunslinger?: boolean
   gunslingerTrial?: GunslingerTrial
+  lilith?: boolean
+  lilithTrial?: LilithTrial
+  godzilla?: boolean
+  godzillaTrial?: GodzillaTrial
   spiderArrivalAt?: number
   spiderChestAt?: number
 }) {
   const orthoCamera = useRef<OrthoCamera>(null)
   const seaCamera = useRef<SeaCamera>(null)
   const perspective = sea && !openSea
-  const orbit = useSpiderOrbit((spider || kitt || sandworm || gunslinger) && previewFrame)
+  const orbit = useSpiderOrbit((spider || kitt || sandworm || gunslinger || lilith || godzilla) && previewFrame)
   const { width, height } = useThree((state) => state.size)
   const cineClock = useRef(0)
   const lastZoom = useRef(0)
@@ -310,6 +326,73 @@ function StageCamera({
             const swing = Math.sin(cue(gAge, 0.1, dur - 0.25) * Math.PI)
             wormOrbitYaw = 0.28 * swing * env
             wormOrbitPitch = -0.10 * swing * env
+          }
+        }
+      }
+    }
+    if (lilith && !reducedMotion) {
+      if (deathAt !== undefined) {
+        const lDeathAge = (now - deathAt) / 1000
+        const lDeathEnd = lilithChestTiming.openEnd + 2.4
+        if (lDeathAge >= 0 && lDeathAge < lDeathEnd) {
+          const env = cue(lDeathAge, 0, 0.4) * (1 - cue(lDeathAge, lilithChestTiming.openEnd + 0.85, lDeathEnd))
+          const dissArc = cue(lDeathAge, 0.15, 2.2)
+          const chestCenter = cue(lDeathAge, lilithChestTiming.launch, lilithChestTiming.land + 0.5)
+          wormOrbitYaw = (0.36 - 0.64 * dissArc + 0.28 * chestCenter) * env
+          wormOrbitPitch = (-0.15 * (1 - chestCenter) + 0.05 * chestCenter) * env
+        }
+      } else if (lilithTrial && (cfg.cinematicCamera || lilithTrial.move === 'intro')) {
+        const lAge = (now - lilithTrial.at) / 1000
+        const dur = (lilithCombat[lilithTrial.move]?.durationMs ?? 3600) / 1000
+        if (lAge >= 0 && lAge < dur) {
+          const env = cue(lAge, 0, 0.4) * (1 - cue(lAge, dur - 0.9, dur))
+          if (lilithTrial.move === 'intro') {
+            const sweep = cue(lAge, 0.9, 3.4)
+            const home = cue(lAge, 3.9, 5.3)
+            wormOrbitYaw = (-0.36 + 0.64 * sweep - 0.28 * home) * env
+            wormOrbitPitch = -0.16 * (1 - 0.45 * home) * env
+          } else if (lilithTrial.move === 'blood_tornado') {
+            const lift = Math.sin(cue(lAge, 0.1, dur - 0.2) * Math.PI)
+            wormOrbitYaw = 0.22 * lift * env
+            wormOrbitPitch = -0.18 * lift * env
+          } else if (lilithTrial.move === 'claw_slash') {
+            const rush = Math.sin(cue(lAge, 0.08, dur - 0.2) * Math.PI)
+            wormOrbitPitch = -0.14 * rush * env
+          }
+        }
+      }
+    }
+    if (godzilla && !reducedMotion) {
+      if (deathAt !== undefined) {
+        const zDeathAge = (now - deathAt) / 1000
+        const zDeathEnd = godzillaChestTiming.openEnd + 2.4
+        if (zDeathAge >= 0 && zDeathAge < zDeathEnd) {
+          const env = cue(zDeathAge, 0, 0.4) * (1 - cue(zDeathAge, godzillaChestTiming.openEnd + 0.85, zDeathEnd))
+          const fallArc = cue(zDeathAge, 0.15, 2.1)
+          const chestCenter = cue(zDeathAge, godzillaChestTiming.launch, godzillaChestTiming.land + 0.5)
+          wormOrbitYaw = (-0.42 + 0.72 * fallArc - 0.30 * chestCenter) * env
+          wormOrbitPitch = (-0.16 * (1 - chestCenter) + 0.05 * chestCenter) * env
+        }
+      } else if (godzillaTrial && (cfg.cinematicCamera || godzillaTrial.move === 'intro')) {
+        const zAge = (now - godzillaTrial.at) / 1000
+        const dur = (godzillaCombat[godzillaTrial.move]?.durationMs ?? 3800) / 1000
+        if (zAge >= 0 && zAge < dur) {
+          const env = cue(zAge, 0, 0.4) * (1 - cue(zAge, dur - 0.9, dur))
+          if (godzillaTrial.move === 'intro') {
+            const sweep = cue(zAge, 1.0, 3.6)
+            const home = cue(zAge, 4.2, 5.5)
+            // Dramatic earth-shaking camera rumble as skyscrapers collapse during Godzilla's intro walk!
+            const quake = zAge > 0.4 && zAge < 2.9 ? Math.sin(zAge * 38) * 0.012 : 0
+            wormOrbitYaw = (0.40 - 0.72 * sweep + 0.32 * home) * env + quake
+            wormOrbitPitch = -0.18 * (1 - 0.45 * home) * env + quake * 0.7
+          } else if (godzillaTrial.move === 'atomic_breath') {
+            const beam = Math.sin(cue(zAge, 0.1, dur - 0.2) * Math.PI)
+            wormOrbitYaw = -0.26 * beam * env
+            wormOrbitPitch = -0.12 * beam * env
+          } else if (godzillaTrial.move === 'building_throw') {
+            const swing = Math.sin(cue(zAge, 0.12, dur - 0.25) * Math.PI)
+            wormOrbitYaw = 0.30 * swing * env
+            wormOrbitPitch = -0.12 * swing * env
           }
         }
       }
@@ -522,6 +605,87 @@ function StageCamera({
         pose.focus.y += gShake * 0.05
       }
     }
+    if (lilith && !reducedMotion) {
+      if (lilithTrial && deathAt === undefined && (cfg.cinematicCamera || lilithTrial.move === 'intro')) {
+        const lAge = (now - lilithTrial.at) / 1000
+        const dur = (lilithCombat[lilithTrial.move]?.durationMs ?? 3600) / 1000
+        if (lAge >= 0 && lAge < dur) {
+          const env = cue(lAge, 0, 0.42) * (1 - cue(lAge, dur - 0.85, dur))
+          if (lilithTrial.move === 'intro') {
+            const rise = cue(lAge, 0.3, 2.7)
+            pose.focus.lerp(pose.goal.set(0, MathUtils.lerp(0.65, 1.48, rise), LILITH_BASE_Z + 0.25), env * 0.62)
+            baseZoom *= 1 + (0.08 + 0.08 * rise) * env
+          } else if (lilithTrial.move === 'blood_tornado') {
+            const lift = cue(lAge, 0.2, 1.3) * (1 - cue(lAge, 2.9, dur))
+            pose.focus.lerp(pose.goal.set(0, 1.72 * lift + 0.85, LILITH_BASE_Z + 0.45), env * 0.58)
+            baseZoom *= 1 + 0.10 * lift * env
+            const shake = spiderTremor(lAge - 1.52) * 1.15
+            pose.position.x += shake * 0.14
+            pose.focus.y += shake * 0.06
+          } else {
+            pose.focus.lerp(pose.goal.set(focusX * 0.3, 1.22, LILITH_BASE_Z + 0.45), env * 0.54)
+            baseZoom *= 1 + 0.09 * env
+            const shake = spiderTremor(lAge - (lilithCombat[lilithTrial.move]?.impactMs ?? 1200) / 1000) * 0.82
+            pose.position.x += shake * 0.11
+            pose.focus.y += shake * 0.05
+          }
+        }
+      }
+      if (deathAt !== undefined) {
+        const lAge = (now - deathAt) / 1000
+        const lShake = spiderTremor(lAge - lilithChestTiming.land) * 0.82
+        pose.position.x += lShake * 0.12
+        pose.focus.y += lShake * 0.05
+      }
+    }
+    if (godzilla && !reducedMotion) {
+      if (godzillaTrial && deathAt === undefined && (cfg.cinematicCamera || godzillaTrial.move === 'intro')) {
+        const zAge = (now - godzillaTrial.at) / 1000
+        const dur = (godzillaCombat[godzillaTrial.move]?.durationMs ?? 3800) / 1000
+        if (zAge >= 0 && zAge < dur) {
+          const env = cue(zAge, 0, 0.42) * (1 - cue(zAge, dur - 0.85, dur))
+          if (godzillaTrial.move === 'intro') {
+            const walk = cue(zAge, 0.2, 2.5)
+            pose.focus.lerp(pose.goal.set(0, 1.48, MathUtils.lerp(GODZILLA_BASE_Z - 1.1, GODZILLA_BASE_Z + 0.3, walk)), env * 0.62)
+            baseZoom *= 1 + (0.07 + 0.08 * walk) * env
+            const walkQuake = zAge > 0.35 && zAge < 2.85 ? Math.sin(zAge * 40) * 0.10 : 0
+            const roarShake = zAge > 2.65 && zAge < 4.55 ? Math.sin(zAge * 44) * 0.09 : 0
+            pose.position.x += walkQuake + roarShake
+            pose.focus.y += walkQuake * 0.45
+          } else if (godzillaTrial.move === 'kaiju_stomp') {
+            const slamShake = spiderTremor(zAge - godzillaCombat.kaiju_stomp.impactMs / 1000) * 1.45
+            pose.focus.lerp(pose.goal.set(focusX * 0.35, 1.05, GODZILLA_BASE_Z + 0.65), env * 0.58)
+            baseZoom *= 1 + 0.11 * env
+            pose.position.x += slamShake * 0.16
+            pose.focus.y += slamShake * 0.08
+          } else if (godzillaTrial.move === 'building_throw') {
+            const throwShake = spiderTremor(zAge - godzillaCombat.building_throw.impactMs / 1000) * 1.45
+            pose.focus.lerp(pose.goal.set(focusX * 0.40 + 0.35, 1.32, 0.15), env * 0.58)
+            baseZoom *= 1 + 0.10 * env
+            pose.position.x += throwShake * 0.16
+            pose.focus.y += throwShake * 0.08
+          } else if (godzillaTrial.move === 'titan_roar') {
+            const roarShake = zAge > 0.95 && zAge < 2.85 ? Math.sin(zAge * 48) * 0.13 * env : 0
+            pose.focus.lerp(pose.goal.set(0, 1.55, GODZILLA_BASE_Z + 0.25), env * 0.62)
+            baseZoom *= 1 + 0.14 * env
+            pose.position.x += roarShake
+            pose.focus.y += Math.cos(zAge * 42) * 0.06 * (zAge > 0.95 && zAge < 2.85 ? env : 0)
+          } else {
+            // atomic_breath
+            const fireShake = zAge > 1.38 && zAge < 3.15 ? Math.sin(zAge * 52) * 0.08 * env : 0
+            pose.focus.lerp(pose.goal.set(focusX * 0.35, 1.25, 0.05), env * 0.58)
+            baseZoom *= 1 + 0.09 * env
+            pose.position.x += fireShake
+          }
+        }
+      }
+      if (deathAt !== undefined) {
+        const zAge = (now - deathAt) / 1000
+        const zShake = spiderTremor(zAge - 1.75) * 1.25 + spiderTremor(zAge - godzillaChestTiming.land) * 0.85
+        pose.position.x += zShake * 0.14
+        pose.focus.y += zShake * 0.07
+      }
+    }
     const age = (now - shakeAt) / 1000
     if (!reducedMotion && age >= 0 && age < 0.55) {
       const amp = Math.exp(-age * 7.5) * 0.22
@@ -542,8 +706,12 @@ function StageCamera({
           ? sandwormChestTiming.openEnd + 2.6
           : gunslinger
             ? gunslingerChestTiming.openEnd + 2.5
-            : DEATH_CAMERA_END
-    if ((sea || spider || kitt || sandworm || gunslinger) && !reducedMotion && deathAt !== undefined && deathAge >= 0 && deathAge < deathCameraEnd) {
+            : lilith
+              ? lilithChestTiming.openEnd + 2.5
+              : godzilla
+                ? godzillaChestTiming.openEnd + 2.5
+                : DEATH_CAMERA_END
+    if ((sea || spider || kitt || sandworm || gunslinger || lilith || godzilla) && !reducedMotion && deathAt !== undefined && deathAge >= 0 && deathAge < deathCameraEnd) {
       if (deathShot.current?.at !== deathAt || previousCamera.current !== camera) {
         const hasPose = previousCamera.current === camera
         pose.openingFocus.copy(hasPose ? pose.lastFocus : pose.focus)
@@ -551,7 +719,7 @@ function StageCamera({
         deathShot.current = { at: deathAt, firstAge: deathAge, zoom: hasPose ? camera.zoom : baseZoom }
       }
       const { firstAge, zoom } = deathShot.current
-      const approach = cue(deathAge - firstAge, .05, spider ? 1.55 : (kitt || sandworm || gunslinger) ? 1.05 : 2.1)
+      const approach = cue(deathAge - firstAge, .05, spider ? 1.55 : (kitt || sandworm || gunslinger || lilith || godzilla) ? 1.05 : 2.1)
       const reveal = spider
         ? cue(deathAge, spiderDefeat.chestFall - .30, spiderDefeat.chestLand)
         : kitt
@@ -560,7 +728,11 @@ function StageCamera({
             ? cue(deathAge, sandwormChestTiming.launch, sandwormChestTiming.land)
             : gunslinger
               ? cue(deathAge, gunslingerChestTiming.launch, gunslingerChestTiming.land)
-              : cue(deathAge, fallTiming.fall + .55, fallTiming.treasure + .75)
+              : lilith
+                ? cue(deathAge, lilithChestTiming.launch, lilithChestTiming.land)
+                : godzilla
+                  ? cue(deathAge, godzillaChestTiming.launch, godzillaChestTiming.land)
+                  : cue(deathAge, fallTiming.fall + .55, fallTiming.treasure + .75)
       const resume = cue(
         deathAge,
         spider
@@ -571,7 +743,11 @@ function StageCamera({
               ? sandwormChestTiming.openEnd + 1.25
               : gunslinger
                 ? gunslingerChestTiming.openEnd + 1.2
-                : fallTiming.duration + .65,
+                : lilith
+                  ? lilithChestTiming.openEnd + 1.2
+                  : godzilla
+                    ? godzillaChestTiming.openEnd + 1.2
+                    : fallTiming.duration + .65,
         deathCameraEnd,
       )
       if (spider) {
@@ -599,6 +775,18 @@ function StageCamera({
         const trackZ = MathUtils.lerp(GUNSLINGER_BASE_Z - 0.2, gunslingerChestPos[2], reveal)
         pose.goal.set(gunslingerChestPos[0], trackY, trackZ)
         pose.goal.y += spiderTremor(deathAge - gunslingerChestTiming.land) * 0.06
+      } else if (lilith) {
+        const fallTrack = cue(deathAge, 0.15, lilithChestTiming.launch)
+        const trackY = MathUtils.lerp(1.52, 0.38, fallTrack)
+        const trackZ = MathUtils.lerp(LILITH_BASE_Z - 0.15, lilithChestPos[2], reveal)
+        pose.goal.set(lilithChestPos[0], trackY, trackZ)
+        pose.goal.y += spiderTremor(deathAge - lilithChestTiming.land) * 0.06
+      } else if (godzilla) {
+        const fallTrack = cue(deathAge, 0.15, godzillaChestTiming.launch)
+        const trackY = MathUtils.lerp(1.65, 0.38, fallTrack)
+        const trackZ = MathUtils.lerp(GODZILLA_BASE_Z - 0.2, godzillaChestPos[2], reveal)
+        pose.goal.set(godzillaChestPos[0], trackY, trackZ)
+        pose.goal.y += spiderTremor(deathAge - godzillaChestTiming.land) * 0.06
       } else {
         pose.goal.set(
           MathUtils.lerp(FALL_FOCUS[0], CHEST_FOCUS[0], reveal),
@@ -687,6 +875,10 @@ export function RaidScene({
   kittTrial,
   sandwormTrial,
   gunslingerTrial,
+  lilithTrial,
+  lilithLinkedIndices,
+  lilithBloodPuddle = false,
+  godzillaTrial,
   ikiTrial,
   spiderArrivalAt,
 }: {
@@ -736,6 +928,10 @@ export function RaidScene({
   kittTrial?: KittTrial
   sandwormTrial?: SandwormTrial
   gunslingerTrial?: GunslingerTrial
+  lilithTrial?: LilithTrial
+  lilithLinkedIndices?: number[]
+  lilithBloodPuddle?: boolean
+  godzillaTrial?: GodzillaTrial
   ikiTrial?: IkiTrial
   spiderArrivalAt?: number
 }) {
@@ -763,8 +959,10 @@ export function RaidScene({
   const kitt = bossId === 'kitt'
   const sandworm = bossId === 'sandworm'
   const gunslinger = bossId === 'gunslinger'
-  const spiderLootStyle = spider || kitt || sandworm || gunslinger
-  const authoredArena = sea || kalma || kitt || sandworm || gunslinger || Boolean(arenaPreview)
+  const lilith = bossId === 'lilith'
+  const godzilla = bossId === 'godzilla'
+  const spiderLootStyle = spider || kitt || sandworm || gunslinger || lilith || godzilla
+  const authoredArena = sea || kalma || kitt || sandworm || gunslinger || lilith || godzilla || Boolean(arenaPreview)
   const deathAt = bossHp <= 0
     ? Number.isFinite(bossShatterAt) ? bossShatterAt : Number.isFinite(chestOpenAt) ? chestOpenAt : undefined
     : undefined
@@ -772,6 +970,8 @@ export function RaidScene({
   const kittChestAt = kitt ? deathAt : undefined
   const sandwormChestAt = sandworm ? deathAt : undefined
   const gunslingerChestAt = gunslinger ? deathAt : undefined
+  const lilithChestAt = lilith ? deathAt : undefined
+  const godzillaChestAt = godzilla ? deathAt : undefined
   const livingSpiderArrivalAt = spider && deathAt === undefined ? spiderArrivalAt : undefined
   const lootAt = lootFlightStart(rewardStartAt ?? chestOpenAt, deathAt, authoredArena, bossId)
   const goldPickups = useMemo(() => new Map(goldFlights.map(flight => [flight.slotId, lootAt + flight.landAtMs])), [goldFlights, lootAt])
@@ -813,10 +1013,14 @@ export function RaidScene({
   const kittActing = Boolean(kittTrial && nowPerf - kittTrial.at < (kittCombat[kittTrial.move]?.durationMs ?? 4000))
   const sandwormActing = Boolean(sandwormTrial && nowPerf - sandwormTrial.at < (sandwormCombat[sandwormTrial.move]?.durationMs ?? 4200))
   const gunslingerActing = Boolean(gunslingerTrial && nowPerf - gunslingerTrial.at < (gunslingerCombat[gunslingerTrial.move]?.durationMs ?? 3600))
+  const lilithActing = Boolean(lilithTrial && nowPerf - lilithTrial.at < (lilithCombat[lilithTrial.move]?.durationMs ?? 3600))
+  const godzillaActing = Boolean(godzillaTrial && nowPerf - godzillaTrial.at < (godzillaCombat[godzillaTrial.move]?.durationMs ?? 3800))
   const bossActing =
     kittActing ||
     sandwormActing ||
     gunslingerActing ||
+    lilithActing ||
+    godzillaActing ||
     nowPerf - bossAttackAt < 1400 ||
     nowPerf - bossSweepAt < 1400 ||
     nowPerf - bossBreathAt < 1600 ||
@@ -876,6 +1080,10 @@ export function RaidScene({
         sandwormTrial={sandwormTrial}
         gunslinger={gunslinger}
         gunslingerTrial={gunslingerTrial}
+        lilith={lilith}
+        lilithTrial={lilithTrial}
+        godzilla={godzilla}
+        godzillaTrial={godzillaTrial}
         spiderArrivalAt={livingSpiderArrivalAt}
         spiderChestAt={spiderChestAt}
       />
@@ -939,8 +1147,12 @@ export function RaidScene({
             ? <Suspense fallback={null}><SandwormArena slots={actorSlots} trial={sandwormTrial} hitAt={bossHitAt} defeatedAt={deathAt} sandstorm={sandstorm} reducedMotion={reducedMotion} /></Suspense>
             : gunslinger
               ? <Suspense fallback={null}><GunslingerArena slots={actorSlots} trial={gunslingerTrial} hitAt={bossHitAt} defeatedAt={deathAt} sandstorm={sandstorm} rain={rain} reducedMotion={reducedMotion} /></Suspense>
-              : <RitualTable bossId={bossId} slotCount={count} reducedMotion={reducedMotion} sea={sea} rain={rain} referenceWater={referenceWater} ikiTrial={deathAt === undefined ? ikiTrial : undefined} defeatedAt={deathAt} beamReach={beaconDistance} occupiedBerths={occupiedBerths} />)}
-      {rain && !sea && !reducedMotion && <RainField />}
+              : lilith
+                ? <Suspense fallback={null}><LilithArena slots={actorSlots} trial={lilithTrial} linkedIndices={lilithLinkedIndices} bloodPuddleActive={lilithBloodPuddle} hitAt={bossHitAt} defeatedAt={deathAt} rain={rain} reducedMotion={reducedMotion} /></Suspense>
+                : godzilla
+                  ? <Suspense fallback={null}><GodzillaArena slots={actorSlots} trial={godzillaTrial} hitAt={bossHitAt} defeatedAt={deathAt} rain={rain} reducedMotion={reducedMotion} /></Suspense>
+                  : <RitualTable bossId={bossId} slotCount={count} reducedMotion={reducedMotion} sea={sea} rain={rain} referenceWater={referenceWater} ikiTrial={deathAt === undefined ? ikiTrial : undefined} defeatedAt={deathAt} beamReach={beaconDistance} occupiedBerths={occupiedBerths} />)}
+      {rain && !sea && !reducedMotion && <RainField bloodRain={lilith} />}
       <ActorShadowProxies actors={actorSlots} sea={sea} bossId={bossId} chestVisible={chestVisible && !spiderLootStyle}
         showBoss={!authoredArena} gaussianPlayers={actorSlots.some(usesPlayerGaussian)} spiderProxy={spiderShadow} />
       {livingSpiderArrivalAt !== undefined && nowPerf < livingSpiderArrivalAt + 5000 && (
@@ -950,6 +1162,8 @@ export function RaidScene({
       {kittChestAt !== undefined && <KittTreasureDrop startedAt={kittChestAt} reducedMotion={reducedMotion} />}
       {sandwormChestAt !== undefined && <SandwormTreasureDrop startedAt={sandwormChestAt} reducedMotion={reducedMotion} />}
       {gunslingerChestAt !== undefined && <GunslingerTreasureDrop startedAt={gunslingerChestAt} reducedMotion={reducedMotion} />}
+      {lilithChestAt !== undefined && <LilithTreasureDrop startedAt={lilithChestAt} reducedMotion={reducedMotion} />}
+      {godzillaChestAt !== undefined && <GodzillaTreasureDrop startedAt={godzillaChestAt} reducedMotion={reducedMotion} />}
       {(kalma || arenaPreview) && deathAt !== undefined && <IkiTreasure startedAt={deathAt} position={[0, -.37, -2.30]} />}
       {sea && <IkiTursoActor defeatedAt={deathAt} trial={ikiTrial} reducedMotion={reducedMotion} beam={beaconDistance} />}
       <BossFloorGauge
@@ -975,7 +1189,7 @@ export function RaidScene({
           actors={actorSlots}
           showBoss={!authoredArena}
           spiderShadow={bossId === 'spider' ? spiderShadow : undefined}
-          bossId={bossId === 'iki-turso' ? 'angler' : bossId === 'kalma' || bossId === 'kitt' || bossId === 'sandworm' || bossId === 'gunslinger' ? 'warden' : bossId}
+          bossId={bossId === 'iki-turso' ? 'angler' : bossId === 'kalma' || bossId === 'kitt' || bossId === 'sandworm' || bossId === 'gunslinger' || bossId === 'lilith' || bossId === 'godzilla' ? 'warden' : bossId}
           bossHealth={bossHp}
           bossHitAt={bossHitAt}
           bossAttackAt={bossAttackAt}
@@ -999,7 +1213,7 @@ export function RaidScene({
           <FlyingLootPacks
             drops={chestDrops}
             startedAt={lootAt}
-            origin={kitt ? kittLootOrigin : sandworm ? sandwormLootOrigin : gunslinger ? gunslingerLootOrigin : spider ? spiderLootOrigin : undefined}
+            origin={kitt ? kittLootOrigin : sandworm ? sandwormLootOrigin : gunslinger ? gunslingerLootOrigin : lilith ? lilithLootOrigin : godzilla ? godzillaLootOrigin : spider ? spiderLootOrigin : undefined}
             riseFromChest={spiderLootStyle}
             slotPositions={slotPositions}
             onDropLand={onDropLand ?? (() => {})}
@@ -1007,7 +1221,7 @@ export function RaidScene({
         )}
         {spiderLootStyle && chestVisible && goldFlights.length > 0 && (
           <FlyingGoldCoins flights={goldFlights} startedAt={lootAt} slotPositions={slotPositions}
-            origin={kitt ? kittLootOrigin : sandworm ? sandwormLootOrigin : gunslinger ? gunslingerLootOrigin : spiderLootOrigin} reducedMotion={reducedMotion} />
+            origin={kitt ? kittLootOrigin : sandworm ? sandwormLootOrigin : gunslinger ? gunslingerLootOrigin : lilith ? lilithLootOrigin : godzilla ? godzillaLootOrigin : spiderLootOrigin} reducedMotion={reducedMotion} />
         )}
       </Suspense>
       <Suspense fallback={null}>

@@ -604,7 +604,7 @@ export default function GunslingerArena({
     } else if (trial && !reducedMotion) {
       const age = (now - trial.at) / 1000
       if (trial.move === 'intro' && age >= 0 && age < gunslingerCombat.intro.durationMs / 1000) {
-        // Standoff Intro: walks forward with animated striding legs out of the sunlit rear desert haze!
+        // Standoff Intro: walks forward with animated striding legs while firing alternating warning shots into the sky!
         const walkU = SMOOTH(0.12, 2.38, age)
         const walkAmp = SMOOTH(0.08, 0.35, age) * (1 - SMOOTH(2.05, 2.48, age))
         const stride = Math.sin(age * 7.2)
@@ -615,12 +615,66 @@ export default function GunslingerArena({
         // Opposite leg swings around hip pivots!
         legRPitch = stride * 0.44 * walkAmp
         legLPitch = -stride * 0.44 * walkAmp
-        // Natural opposite arm counter-swing while walking, then hover over holsters
-        armRPitch = 1.32 - stride * 0.22 * walkAmp
-        armLPitch = 1.34 + stride * 0.22 * walkAmp
+
+        // Raise BOTH revolvers high skyward (-1.32 rad pitch = straight UP!) during walk (0.35..2.35s) and fire alternating air shots!
+        const airRaise = SMOOTH(0.30, 0.58, age) * (1 - SMOOTH(2.12, 2.52, age))
+        const airShots: [number, boolean][] = [
+          [0.68, true],
+          [1.08, false],
+          [1.48, true],
+          [1.88, false],
+        ]
+        let airRecoilR = 0
+        let airRecoilL = 0
+        for (let sIdx = 0; sIdx < airShots.length; sIdx++) {
+          const [shotT, isRight] = airShots[sIdx]
+          const dt = age - shotT
+          if (dt >= 0 && dt < 0.22) {
+            const kick = Math.sin((dt / 0.22) * Math.PI)
+            if (isRight) airRecoilR = Math.max(airRecoilR, kick)
+            else airRecoilL = Math.max(airRecoilL, kick)
+            if (dt < 0.095) {
+              if (isRight) muzzleROpacity = Math.max(muzzleROpacity, 1 - dt / 0.095)
+              else muzzleLOpacity = Math.max(muzzleLOpacity, 1 - dt / 0.095)
+            }
+          }
+          // Upward glowing bullet tracer streaking into the desert sky!
+          if (dt >= 0 && dt < 0.24) {
+            const trMesh = tracerRefs.current[sIdx]
+            if (trMesh) {
+              const frac = clamp(dt / 0.14, 0, 1)
+              const startX = bossX + (isRight ? -0.34 : 0.34)
+              const startY = bossY + 2.05
+              const startZ = bossZ + 0.10
+              TMP_ORIGIN.set(startX, startY, startZ)
+              TMP_TARGET.set(startX + (isRight ? -0.22 : 0.22), startY + 3.4, startZ + 0.15)
+              TMP_DIR.subVectors(TMP_TARGET, TMP_ORIGIN)
+              const dist = TMP_DIR.length()
+              const headF = Math.min(1, frac * 1.2)
+              const tailF = Math.max(0, headF - 0.38)
+              const segLen = Math.max(0.15, (headF - tailF) * dist)
+              trMesh.position.lerpVectors(TMP_ORIGIN, TMP_TARGET, (headF + tailF) * 0.5)
+              TMP_DIR.normalize()
+              trMesh.quaternion.setFromUnitVectors(UP_VEC, TMP_DIR)
+              trMesh.scale.set(1.15, segLen, 1.15)
+              trMesh.visible = true
+              tracerMats[sIdx].opacity = (1 - dt / 0.24) * 0.92
+            }
+          }
+        }
+        // Curling barrel gunsmoke rises from both revolvers right after the air shots!
+        if (age >= 1.95 && age <= 3.75) {
+          smokeRightAge = age - 1.95
+          smokeLeftAge = age - 1.95
+        }
+        armRPitch = 1.32 * (1 - airRaise) + (-1.34 - airRecoilR * 0.18) * airRaise
+        armRYaw = -0.16 * airRaise
+        armLPitch = 1.34 * (1 - airRaise) + (-1.34 - airRecoilL * 0.18) * airRaise
+        armLYaw = 0.16 * airRaise
+
         // Tips cowboy hat brim down once planted in standoff position
-        const tipU = SMOOTH(2.45, 3.35, age) * (1 - SMOOTH(4.35, 5.1, age) * 0.55)
-        headPitch = 0.05 + tipU * 0.19
+        const tipU = SMOOTH(2.55, 3.45, age) * (1 - SMOOTH(4.45, 5.2, age) * 0.55)
+        headPitch = 0.05 - 0.18 * airRaise + tipU * 0.20
         capeSwayX = 0.16 * walkAmp + 0.08 + Math.sin(age * 3.0) * 0.08
         eyeGlow = 0.15 + tipU * 0.65
       } else if (trial.move === 'quick_draw' && age >= 0 && age < gunslingerCombat.quick_draw.durationMs / 1000) {

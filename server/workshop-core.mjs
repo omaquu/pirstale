@@ -29,6 +29,8 @@ import { ikiTursoCombat } from '../src/cards/ikiTursoCombat.mjs'
 import { kittCombat, pickAdjacentLivingPair, pickSmokeTargets } from '../src/cards/kittCombat.mjs'
 import { sandwormCombat, pickSandwormCluster } from '../src/cards/sandwormCombat.mjs'
 import { gunslingerCombat, pickQuickDrawTargets } from '../src/cards/gunslingerCombat.mjs'
+import { lilithCombat, pickLilithTargets } from '../src/cards/lilithCombat.mjs'
+import { godzillaCombat, pickGodzillaCluster } from '../src/cards/godzillaCombat.mjs'
 import { spiderArrival } from '../src/cards/varjolukkiCinematic.mjs'
 import { dayMs, equipmentPack, weaponPack, classicPack, betaPack, boosterPacks, findShopPack, merchantShelf, merchantValue, merchantSeller, listingPrice, listingTerms, marketDiscounts, marketTaxPercent, shopStock } from '../src/player/trading.mjs'
 import { activeHeroPacks, availableHeroPacks, findHeroPack, grantHeroPacks, heroPackHasCards, pickRewardHeroPack, rewardHeroPacks } from '../src/cards/heroPacks.mjs'
@@ -661,6 +663,9 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
   let partyEmpWeakenedNow = false
   let partyFearRoundsLeft = 0
   let partyFearWeakenedNow = false
+  let partyCritReducedRoundsLeft = 0
+  let partyCritReducedNow = false
+  let bloodLinkPair = null // { ids: [string, string], roundsLeft: number }
 
   function damageBoss(raw, atMs) {
     const damage = damageAgainstBoss(raw)
@@ -964,6 +969,227 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
             if (hero.hp === 0) {
               timeline.push({ id: nextId(), atMs: impactAt + 180, kind: 'card_down', targetId: hero.slot.id, slotHp: 0, bossHp })
             }
+          }
+        }
+        cursor += skill.durationMs
+      } else if (round.bossId === 'lilith') {
+        // Rotate Lilith (Diablo 4 Crimson Cathedral) 5 signature skills:
+        // 1) blood_petals   (raining crimson petals from above -> 3 targets + burn)
+        // 2) crimson_chains (links 2 players together: damage + shared damage link for 2 rounds!)
+        // 3) blood_tornado  (flaps wings high -> blood tornadoes from ground: AoE DMG + Fear + Blind/Miss, NO stun!)
+        // 4) blood_blight   (leaves blood puddle on floor -> Crit chance -50% debuff for 2 rounds!)
+        // 5) claw_slash     (2-hit melee slash: Left hand -> Right hand on 1 target!)
+        const move = ['blood_petals', 'crimson_chains', 'blood_tornado', 'blood_blight', 'claw_slash'][(bossTurnCount - 1) % 5]
+        const skill = lilithCombat[move]
+        const anchor = pickTankOr(living, living[bossTurnCount % living.length]).target
+        const targets = move === 'crimson_chains' || move === 'claw_slash'
+          ? pickLilithTargets(living, round.slots, skill.maxTargets ?? 2, anchor)
+          : [...living]
+        const targetIds = targets.map(hero => hero.slot.id)
+        const targetNames = targets.map(labelOf).join(', ')
+        if (move === 'blood_tornado') {
+          partyFearRoundsLeft = Math.max(partyFearRoundsLeft, skill.fearRounds ?? 2)
+        }
+        if (move === 'blood_blight') {
+          partyCritReducedRoundsLeft = Math.max(partyCritReducedRoundsLeft, skill.critPenaltyRounds ?? 2)
+        }
+        if (move === 'crimson_chains' && targets.length >= 2) {
+          bloodLinkPair = { ids: [targets[0].slot.id, targets[1].slot.id], roundsLeft: skill.linkRounds ?? 2 }
+        }
+        timeline.push({
+          id: nextId(),
+          atMs: cursor,
+          kind: 'lilith_move',
+          lilithMove: move,
+          targetId: targetIds[0],
+          lilithTargets: targetIds,
+          bossHp,
+          ticker: move === 'blood_petals'
+            ? `🥀 Lilith: ${skill.label} → ${targetNames}!`
+            : move === 'crimson_chains'
+              ? `⛓ Lilith: ${skill.label} → ${targetNames} (Sielulinkki 2k)!`
+              : move === 'blood_tornado'
+                ? `🌪 Lilith: ${skill.label} — Kauhu & Huti!`
+                : move === 'blood_blight'
+                  ? `🩸 Lilith: ${skill.label} — Kriittisyys -50% (2k)!`
+                  : `🩸 Lilith: ${skill.label} → ${targetNames}!`,
+        })
+
+        // Helper: if a hit target is soul-linked via Verikahleet, mirror 50% damage to the linked partner!
+        const pushLinkShare = (victim, dealtDmg, impactAt, excludeIds) => {
+          if (!bloodLinkPair || bloodLinkPair.roundsLeft <= 0 || dealtDmg <= 0) return
+          const [aId, bId] = bloodLinkPair.ids
+          const partnerId = victim.slot.id === aId ? bId : victim.slot.id === bId ? aId : null
+          if (!partnerId || excludeIds.has(partnerId)) return
+          const partner = byId.get(partnerId)
+          if (!partner || partner.hp <= 0) return
+          const sharedRaw = Math.max(2, Math.round(dealtDmg * (lilithCombat.crimson_chains.shareFactor ?? 0.5)))
+          const res = applyDamageToHero(partner, sharedRaw)
+          if (!res.dodged) addUlt(partner, 6)
+          timeline.push({
+            id: nextId(),
+            atMs: impactAt + 110,
+            kind: 'lilith_hit',
+            lilithMove: 'crimson_chains',
+            targetId: partner.slot.id,
+            damage: res.dmg,
+            shieldBlocked: res.blocked,
+            shieldAfter: partner.shieldHp,
+            slotHp: partner.hp,
+            ultAfter: partner.ult,
+            guarded: res.guarded,
+            dodged: res.dodged,
+            linked: true,
+            linkShared: true,
+            bossHp,
+          })
+          if (partner.hp === 0) {
+            timeline.push({ id: nextId(), atMs: impactAt + 260, kind: 'card_down', targetId: partner.slot.id, slotHp: 0, bossHp })
+          }
+        }
+
+        if (move === 'claw_slash') {
+          const offsets = skill.impactTimesMs
+          for (let i = 0; i < offsets.length; i++) {
+            const hero = targets[i % targets.length]
+            if (!hero || hero.hp <= 0) continue
+            const impactAt = cursor + offsets[i]
+            const { dmg, blocked, guarded, dodged, critical } = applyDamageToHero(hero, skill.baseDamage * sizeScale)
+            if (!dodged) addUlt(hero, ultGainDamaged + (guarded ? 6 : 0))
+            const burning = move === 'blood_petals' && !dodged && hero.hp > 0
+            if (burning) hero.burningTurns = Math.max(hero.burningTurns, 2)
+            timeline.push({
+              id: nextId(),
+              atMs: impactAt,
+              kind: 'lilith_hit',
+              lilithMove: move,
+              targetId: hero.slot.id,
+              damage: dmg,
+              critical: critical || undefined,
+              shieldBlocked: blocked,
+              shieldAfter: hero.shieldHp,
+              slotHp: hero.hp,
+              ultAfter: hero.ult,
+              guarded,
+              dodged,
+              burning: burning || undefined,
+              bossHp,
+            })
+            if (!dodged && dmg > 0) pushLinkShare(hero, dmg, impactAt, new Set([hero.slot.id]))
+            if (hero.hp === 0) {
+              timeline.push({ id: nextId(), atMs: impactAt + 180, kind: 'card_down', targetId: hero.slot.id, slotHp: 0, bossHp })
+            }
+          }
+        } else {
+          const impactAt = cursor + skill.impactMs
+          const hitSet = new Set(targetIds)
+          for (const hero of targets) {
+            if (hero.hp <= 0) continue
+            const { dmg, blocked, guarded, dodged, critical } = applyDamageToHero(hero, skill.baseDamage * sizeScale)
+            if (!dodged) addUlt(hero, ultGainDamaged + (guarded ? 6 : 0))
+            const burning = move === 'blood_petals' && !dodged && hero.hp > 0
+            if (burning) hero.burningTurns = Math.max(hero.burningTurns, 2)
+            const linked = move === 'crimson_chains' && targets.length >= 2
+            const feared = move === 'blood_tornado'
+            const blinded = move === 'blood_tornado' && hero.hp > 0
+            if (blinded) hero.blindTurns = Math.max(hero.blindTurns, skill.missRounds ?? 2)
+            const critReduced = move === 'blood_blight'
+            timeline.push({
+              id: nextId(),
+              atMs: impactAt,
+              kind: 'lilith_hit',
+              lilithMove: move,
+              targetId: hero.slot.id,
+              damage: dmg,
+              critical: critical || undefined,
+              shieldBlocked: blocked,
+              shieldAfter: hero.shieldHp,
+              slotHp: hero.hp,
+              ultAfter: hero.ult,
+              guarded,
+              dodged,
+              burning: burning || undefined,
+              linked: linked || undefined,
+              feared: feared || undefined,
+              blinded: blinded || undefined,
+              critReduced: critReduced || undefined,
+              bossHp,
+            })
+            if (!dodged && dmg > 0 && move !== 'crimson_chains') pushLinkShare(hero, dmg, impactAt, new Set([hero.slot.id]))
+            if (hero.hp === 0) {
+              timeline.push({ id: nextId(), atMs: impactAt + 180, kind: 'card_down', targetId: hero.slot.id, slotHp: 0, bossHp })
+            }
+          }
+        }
+        cursor += skill.durationMs
+      } else if (round.bossId === 'godzilla') {
+        // Rotate Godzilla (Kaiju-Kuningas) 4 signature skills:
+        // 1) atomic_breath  (blazing cyan Atomic Breath mouth laser sweeping up to 4 players!)
+        // 2) kaiju_stomp    (colossal foot slam onto 3 adjacent players -> heavy DMG + Stun!)
+        // 3) building_throw (rips a chunk off a skyscraper & hurls it at 2 players -> massive DMG!)
+        // 4) titan_roar     (earth-shaking kaiju roar -> AoE DMG + Less Damage -30% for 3 rounds!)
+        const move = ['atomic_breath', 'kaiju_stomp', 'building_throw', 'titan_roar'][(bossTurnCount - 1) % 4]
+        const skill = godzillaCombat[move]
+        const anchor = pickTankOr(living, living[bossTurnCount % living.length]).target
+        const targets = move === 'atomic_breath' || move === 'kaiju_stomp' || move === 'building_throw'
+          ? pickGodzillaCluster(living, round.slots, skill.maxTargets ?? 2, anchor)
+          : [...living]
+        const targetIds = targets.map(hero => hero.slot.id)
+        const targetNames = targets.map(labelOf).join(', ')
+        if (move === 'titan_roar') {
+          partyFearRoundsLeft = Math.max(partyFearRoundsLeft, skill.fearRounds ?? 3)
+        }
+        timeline.push({
+          id: nextId(),
+          atMs: cursor,
+          kind: 'godzilla_move',
+          godzillaMove: move,
+          targetId: targetIds[0],
+          godzillaTargets: targetIds,
+          bossHp,
+          ticker: move === 'atomic_breath'
+            ? `⚡ Godzilla: ${skill.label} → ${targetNames}!`
+            : move === 'kaiju_stomp'
+              ? `💥 Godzilla: ${skill.label} → ${targetNames} (Stun)!`
+              : move === 'building_throw'
+                ? `🏢 Godzilla: ${skill.label} → ${targetNames}!`
+                : `🌊 Godzilla: ${skill.label} — Vahinko -30% (3 kierrosta)!`,
+        })
+        const impactAt = cursor + skill.impactMs
+        for (const hero of targets) {
+          if (hero.hp <= 0) continue
+          const { dmg, blocked, guarded, dodged, critical } = applyDamageToHero(hero, skill.baseDamage * sizeScale)
+          if (!dodged) addUlt(hero, ultGainDamaged + (guarded ? 6 : 0))
+          const stunned = move === 'kaiju_stomp' && !dodged && hero.hp > 0
+          if (stunned) {
+            hero.stunTurns = Math.max(hero.stunTurns, skill.stunRounds ?? 1)
+            hero.stunned = true
+          }
+          const feared = move === 'titan_roar'
+          const burning = move === 'atomic_breath' && !dodged && hero.hp > 0
+          if (burning) hero.burningTurns = Math.max(hero.burningTurns, 2)
+          timeline.push({
+            id: nextId(),
+            atMs: impactAt,
+            kind: 'godzilla_hit',
+            godzillaMove: move,
+            targetId: hero.slot.id,
+            damage: dmg,
+            critical: critical || undefined,
+            shieldBlocked: blocked,
+            shieldAfter: hero.shieldHp,
+            slotHp: hero.hp,
+            ultAfter: hero.ult,
+            guarded,
+            dodged,
+            stunned: stunned || undefined,
+            stunTurns: stunned ? (skill.stunRounds ?? 1) : undefined,
+            feared: feared || undefined,
+            burning: burning || undefined,
+            bossHp,
+          })
+          if (hero.hp === 0) {
+            timeline.push({ id: nextId(), atMs: impactAt + 180, kind: 'card_down', targetId: hero.slot.id, slotHp: 0, bossHp })
           }
         }
         cursor += skill.durationMs
@@ -1424,6 +1650,12 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
     partyEmpWeakenedNext = false
     partyFearWeakenedNow = partyFearRoundsLeft > 0
     if (partyFearRoundsLeft > 0) partyFearRoundsLeft -= 1
+    partyCritReducedNow = partyCritReducedRoundsLeft > 0
+    if (partyCritReducedRoundsLeft > 0) partyCritReducedRoundsLeft -= 1
+    if (bloodLinkPair) {
+      bloodLinkPair.roundsLeft -= 1
+      if (bloodLinkPair.roundsLeft < 0) bloodLinkPair = null
+    }
     for (const actor of order) {
       if (actor.hp <= 0 || bossHp <= 0) continue
 
@@ -1693,8 +1925,9 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
             })
             return
           }
-          const baseCrit = actor.stats.guaranteedCritical ? 100 : Math.min(95, actor.stats.critical)
-          const effCrit = actor.stats.guaranteedCritical ? 100 : Math.min(95, actor.stats.critical + actor.buffCrit)
+          const critPenalty = partyCritReducedNow ? (lilithCombat.blood_blight.critPenaltyMult ?? 0.5) : 1
+          const baseCrit = actor.stats.guaranteedCritical ? 100 : Math.min(95, actor.stats.critical * critPenalty)
+          const effCrit = actor.stats.guaranteedCritical ? 100 : Math.min(95, (actor.stats.critical + actor.buffCrit) * critPenalty)
           const critRoll = Math.random() * 100
           const critical = critRoll < effCrit
           const critOnlyFromBuff = critical && critRoll >= baseCrit
@@ -1842,7 +2075,7 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
       },
     ]),
   )
-  if (round.bossId === 'iki-turso' || round.bossId === 'kalma' || round.bossId === 'kitt' || round.bossId === 'sandworm' || round.bossId === 'gunslinger') timeline.sort((a, b) => a.atMs - b.atMs)
+  if (round.bossId === 'iki-turso' || round.bossId === 'kalma' || round.bossId === 'kitt' || round.bossId === 'sandworm' || round.bossId === 'gunslinger' || round.bossId === 'lilith' || round.bossId === 'godzilla') timeline.sort((a, b) => a.atMs - b.atMs)
   return { timeline, durationMs, winner, bossHp, outcomes, chestDrops, combatReport }
 }
 

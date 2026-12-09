@@ -28,6 +28,10 @@ import { sandwormCombat, sandwormMoves } from './cards/sandwormCombat.mjs'
 import type { SandwormMove, SandwormTrial } from './overlay/sandworm/SandwormArena'
 import { gunslingerCombat, gunslingerMoves } from './cards/gunslingerCombat.mjs'
 import type { GunslingerMove, GunslingerTrial } from './overlay/gunslinger/GunslingerArena'
+import { lilithCombat, lilithMoves } from './cards/lilithCombat.mjs'
+import type { LilithMove, LilithTrial } from './overlay/lilith/LilithArena'
+import { godzillaCombat, godzillaMoves } from './cards/godzillaCombat.mjs'
+import type { GodzillaMove, GodzillaTrial } from './overlay/godzilla/GodzillaArena'
 import { ikiMoves, IKI_TARGET, seaActorTransform, type IkiTrial } from './overlay/ikiTurso/rig'
 import { weatherDescription } from './cards/raidWeather.mjs'
 import { IKI_LOCAL_SLOT, useIkiTrial } from './overlay/ikiTurso/useIkiTrial'
@@ -100,6 +104,8 @@ const BOSS_META: Record<BossKind, { name: string; resistances: string[]; weaknes
   kitt: { name: 'K.I.T.T.', resistances: ['fire'], weaknesses: ['lightning', 'water'] },
   sandworm: { name: 'Hiekkamato', resistances: ['fire', 'poison'], weaknesses: ['water', 'ice'] },
   gunslinger: { name: 'Billy the Kid', resistances: ['fire'], weaknesses: ['water', 'shadow'] },
+  lilith: { name: 'Lilith', resistances: ['shadow', 'fire'], weaknesses: ['gold', 'ice'] },
+  godzilla: { name: 'Godzilla', resistances: ['water', 'lightning'], weaknesses: ['ice', 'shadow'] },
   'iki-turso': { name: 'Iki-Turso', resistances: ['water', 'ice'], weaknesses: ['lightning'] },
   warden: { name: 'Luuvartija', resistances: ['ice'], weaknesses: ['fire', 'gold'] },
   spider: { name: 'Varjolukki', resistances: ['shadow'], weaknesses: ['fire', 'gold'] },
@@ -201,12 +207,22 @@ function Overlay() {
     new URLSearchParams(location.search).get('boss') === 'gunslinger' ? { move: 'intro', at: performance.now() } : undefined)
   const [gunslingerPartySize, setGunslingerPartySize] = useState<1 | 5 | 12>(5)
   const [gunslingerWeatherPreview, setGunslingerWeatherPreview] = useState<'clear' | 'sandstorm' | 'rain'>('clear')
+  const [lilithSelected, setLilithSelected] = useState(() => new URLSearchParams(location.search).get('boss') === 'lilith')
+  const [lilithTrial, setLilithTrial] = useState<LilithTrial | undefined>(() =>
+    new URLSearchParams(location.search).get('boss') === 'lilith' ? { move: 'intro', at: performance.now() } : undefined)
+  const [lilithPartySize, setLilithPartySize] = useState<1 | 5 | 12>(5)
+  const [lilithRainPreview, setLilithRainPreview] = useState(false)
+  const [godzillaSelected, setGodzillaSelected] = useState(() => new URLSearchParams(location.search).get('boss') === 'godzilla')
+  const [godzillaTrial, setGodzillaTrial] = useState<GodzillaTrial | undefined>(() =>
+    new URLSearchParams(location.search).get('boss') === 'godzilla' ? { move: 'intro', at: performance.now() } : undefined)
+  const [godzillaPartySize, setGodzillaPartySize] = useState<1 | 5 | 12>(5)
+  const [godzillaRainPreview, setGodzillaRainPreview] = useState(false)
   const kalmaPreview = useKalmaPreview()
   const { trial: kalmaTrial, play: setKalmaTrial } = kalmaPreview
   const [testBoss, setTestBoss] = useState<BossKind | undefined>(() => preview && controls && !arenaEmbed && requestedBoss === 'spider' ? 'spider' : undefined)
   const [demoTable, setDemoTable] = useState<PracticeTable>()
   const demoEngine = useRef<ReturnType<typeof createPracticeRaid> | undefined>(undefined)
-  const [ikiSelected, setIkiSelected] = useState(() => requestedBoss !== 'kalma' && requestedBoss !== 'spider' && requestedBoss !== 'kitt' && requestedBoss !== 'sandworm' && requestedBoss !== 'gunslinger')
+  const [ikiSelected, setIkiSelected] = useState(() => requestedBoss !== 'kalma' && requestedBoss !== 'spider' && requestedBoss !== 'kitt' && requestedBoss !== 'sandworm' && requestedBoss !== 'gunslinger' && requestedBoss !== 'lilith' && requestedBoss !== 'godzilla')
   const [wear, setWear] = useState(0)
   const [localUlt, setLocalUlt] = useState(0)
   const [panel, setPanel] = useState(true)
@@ -270,6 +286,12 @@ function Overlay() {
   const [sandwormLocalHits, setSandwormLocalHits] = useState<Record<number, { hitAt: number; dmg: number; stunned?: boolean; knockedDown?: boolean; burning?: boolean }>>({})
   const [gunslingerLocalPopups, setGunslingerLocalPopups] = useState<DamagePopup[]>([])
   const [gunslingerLocalHits, setGunslingerLocalHits] = useState<Record<number, { hitAt: number; dmg: number; stunned?: boolean; knockedDown?: boolean; feared?: boolean }>>({})
+  const [lilithLocalPopups, setLilithLocalPopups] = useState<DamagePopup[]>([])
+  const [lilithLocalHits, setLilithLocalHits] = useState<Record<number, { hitAt: number; dmg: number; stunned?: boolean; feared?: boolean; burning?: boolean }>>({})
+  const [lilithLocalLinked, setLilithLocalLinked] = useState<number[]>([])
+  const [lilithLocalPuddle, setLilithLocalPuddle] = useState(false)
+  const [godzillaLocalPopups, setGodzillaLocalPopups] = useState<DamagePopup[]>([])
+  const [godzillaLocalHits, setGodzillaLocalHits] = useState<Record<number, { hitAt: number; dmg: number; stunned?: boolean; feared?: boolean; burning?: boolean }>>({})
   const popupHoldMs = () => Math.max(2200, Math.round(getDevRenderSettings().popupDuration * 1000) + 550)
   const [landedCheers, setLandedCheers] = useState<Record<string, number>>({})
   const [landedLoot, setLandedLoot] = useState<Record<string, 'equipment' | 'hero'>>({})
@@ -296,9 +318,11 @@ function Overlay() {
   const kittActive = preview && controls && !arenaEmbed && kittSelected && !demoTable
   const sandwormActive = preview && controls && !arenaEmbed && sandwormSelected && !demoTable
   const gunslingerActive = preview && controls && !arenaEmbed && gunslingerSelected && !demoTable
-  const round = demoTable?.round ?? (ikiActive || kalmaActive || kittActive || sandwormActive || gunslingerActive || testBoss !== undefined ? undefined : table?.round)
+  const lilithActive = preview && controls && !arenaEmbed && lilithSelected && !demoTable
+  const godzillaActive = preview && controls && !arenaEmbed && godzillaSelected && !demoTable
+  const round = demoTable?.round ?? (ikiActive || kalmaActive || kittActive || sandwormActive || gunslingerActive || lilithActive || godzillaActive || testBoss !== undefined ? undefined : table?.round)
   const selectedBoss = round?.bossId ?? testBoss ?? (preview ? localBoss : undefined)
-  const bossId: BossKind = ikiActive ? 'iki-turso' : kalmaActive ? 'kalma' : kittActive ? 'kitt' : sandwormActive ? 'sandworm' : gunslingerActive ? 'gunslinger'
+  const bossId: BossKind = ikiActive ? 'iki-turso' : kalmaActive ? 'kalma' : kittActive ? 'kitt' : sandwormActive ? 'sandworm' : gunslingerActive ? 'gunslinger' : lilithActive ? 'lilith' : godzillaActive ? 'godzilla'
     : (selectedBoss ? raidBossId(selectedBoss) : officialRaidBossId(table?.bossId)) as BossKind
   useEffect(() => {
     if (kalmaActive && kalmaPreview.hp === 0) setLocalBossShatterAt(at => Number.isFinite(at) ? at : performance.now())
@@ -307,6 +331,8 @@ function Overlay() {
   const kittArenaActive = bossId === 'kitt'
   const sandwormArenaActive = bossId === 'sandworm'
   const gunslingerArenaActive = bossId === 'gunslinger'
+  const lilithArenaActive = bossId === 'lilith'
+  const godzillaArenaActive = bossId === 'godzilla'
   const cavernActive = bossId === 'spider'
   const seaActive = ikiActive || bossId === 'iki-turso'
   const referenceWater = preview && controls && !arenaEmbed && relativePath === '/overlay' &&
@@ -546,7 +572,7 @@ function Overlay() {
     setLocalPoisonTickAt(-Infinity)
   }
 
-  const previewBosses = ['iki-turso', 'spider', 'kitt', 'sandworm', 'gunslinger'] as const
+  const previewBosses = ['iki-turso', 'spider', 'kitt', 'sandworm', 'gunslinger', 'lilith', 'godzilla'] as const
   function chooseBoss(nextBoss: typeof previewBosses[number]) {
     timers.current.forEach(clearTimeout)
     clearLocalSpiderStatus()
@@ -565,11 +591,238 @@ function Overlay() {
     setGunslingerTrial(nextBoss === 'gunslinger' ? { move: 'intro', at: performance.now() } : undefined)
     setGunslingerLocalPopups([])
     setGunslingerLocalHits({})
+    if (nextBoss === 'gunslinger') {
+      timers.current.push(window.setTimeout(() => shoutBossLocal(gunslingerCombat.intro.shout), 2450))
+    }
+    setLilithSelected(nextBoss === 'lilith')
+    setLilithTrial(nextBoss === 'lilith' ? { move: 'intro', at: performance.now() } : undefined)
+    setLilithLocalPopups([])
+    setLilithLocalHits({})
+    setLilithLocalLinked([])
+    setLilithLocalPuddle(false)
+    if (nextBoss === 'lilith') {
+      timers.current.push(window.setTimeout(() => shoutBossLocal(lilithCombat.intro.shout), 2200))
+    }
+    setGodzillaSelected(nextBoss === 'godzilla')
+    setGodzillaTrial(nextBoss === 'godzilla' ? { move: 'intro', at: performance.now() } : undefined)
+    setGodzillaLocalPopups([])
+    setGodzillaLocalHits({})
+    if (nextBoss === 'godzilla') {
+      timers.current.push(window.setTimeout(() => shoutBossLocal(godzillaCombat.intro.shout), 2650))
+    }
     setIkiSelected(nextBoss === 'iki-turso')
     setLocalBossShatterAt(-Infinity)
     setLocalSpiderArrivalAt(nextBoss === 'spider' ? performance.now() : undefined)
     iki.reset()
     if (nextBoss === 'iki-turso') iki.play('intro')
+  }
+
+  function startLilithPracticeRaid(count: 1 | 5 | 12, opts?: { chest?: boolean; outcome?: 'victory' | 'defeat' }) {
+    timers.current.forEach(clearTimeout)
+    const engine = createPracticeRaid()
+    demoEngine.current = engine
+    setLocalBossShatterAt(-Infinity)
+    setLocalTicker('')
+    setReportDismissedId(null)
+    setLandedCheers({})
+    setLandedLoot({})
+    setLootPopups([])
+    engine.start('lilith', count, Boolean(opts?.chest), opts?.outcome, lilithRainPreview ? 'rain' : undefined)
+      .then(next => {
+        if (demoEngine.current !== engine) return
+        if (next?.version !== 6) throw new Error('test raid')
+        setDemoTable(next)
+      })
+      .catch(() => {
+        if (demoEngine.current === engine) setLocalTicker('Lilith-testiraidia ei voitu käynnistää.')
+      })
+  }
+
+  function triggerLilithLocalMove(move: LilithMove) {
+    timers.current.forEach(clearTimeout)
+    const now = performance.now()
+    setLocalBossShatterAt(-Infinity)
+    setLilithLocalPopups([])
+    const count = lilithPartySize
+    const mid = Math.floor(count / 2)
+    const targets = move === 'crimson_chains'
+      ? (count <= 2 ? Array.from({ length: count }, (_, i) => i) : [0, count - 1])
+      : move === 'claw_slash'
+        ? [mid]
+        : Array.from({ length: count }, (_, i) => i)
+    setLilithTrial({ move, at: now, targetIndices: targets })
+    const spec = lilithCombat[move]
+    if (spec?.shout) {
+      if (move === 'intro') timers.current.push(window.setTimeout(() => shoutBossLocal(spec.shout), 2450))
+      else shoutBossLocal(spec.shout)
+    }
+    if (move !== 'intro' && spec) {
+      if (move === 'blood_petals') {
+        timers.current.push(window.setTimeout(() => {
+          const hitTime = performance.now()
+          setLocalCameraShakeAt(hitTime)
+          const dmg = lilithCombat.blood_petals.baseDamage
+          setLilithLocalPopups(targets.map((tIdx) => {
+            const pos = actorTransform(tIdx, count).position
+            return { id: `lilith-local-${hitTime}-${tIdx}`, damage: dmg, statusText: '🥀 VERITERÄLEHDET (AoE)!', position: [pos[0], pos[1] + 1.35, pos[2]], isCounter: true }
+          }))
+          setLilithLocalHits(prev => {
+            const next = { ...prev }
+            for (const tIdx of targets) {
+              next[tIdx] = { hitAt: hitTime, dmg: (prev[tIdx]?.dmg ?? 0) + dmg, burning: true, stunned: prev[tIdx]?.stunned, feared: prev[tIdx]?.feared }
+            }
+            return next
+          })
+          timers.current.push(window.setTimeout(() => setLilithLocalPopups([]), popupHoldMs()))
+        }, lilithCombat.blood_petals.impactMs))
+      } else if (move === 'claw_slash') {
+        const tIdx = targets[0] ?? 0
+        lilithCombat.claw_slash.impactTimesMs.forEach((delayMs, i) => {
+          timers.current.push(window.setTimeout(() => {
+            const hitTime = performance.now()
+            setLocalCameraShakeAt(hitTime)
+            const dmg = lilithCombat.claw_slash.baseDamage
+            const pos = actorTransform(tIdx, count).position
+            setLilithLocalPopups(prev => [
+              ...prev,
+              { id: `lilith-local-${hitTime}-claw-${i}`, damage: dmg, statusText: i === 0 ? '🩸 VASEN RAAPAISU!' : '🩸 OIKEA RAAPAISU!', position: [pos[0], pos[1] + 1.35, pos[2]], isCounter: true },
+            ])
+            setLilithLocalHits(prev => ({ ...prev, [tIdx]: { hitAt: hitTime, dmg: (prev[tIdx]?.dmg ?? 0) + dmg, burning: prev[tIdx]?.burning, stunned: prev[tIdx]?.stunned, feared: prev[tIdx]?.feared } }))
+            if (i === lilithCombat.claw_slash.impactTimesMs.length - 1) {
+              timers.current.push(window.setTimeout(() => setLilithLocalPopups([]), popupHoldMs()))
+            }
+          }, delayMs))
+        })
+      } else {
+        timers.current.push(window.setTimeout(() => {
+          const hitTime = performance.now()
+          setLocalCameraShakeAt(hitTime)
+          const dmg = 'baseDamage' in spec ? spec.baseDamage : 14
+          const statusText = move === 'crimson_chains'
+            ? '⛓ SIELULINKKI (2k · 50% VAHINKO)!'
+            : move === 'blood_tornado'
+              ? '🌪 KAUHU & SOKEUS (30% OHI)!'
+              : '🩸 VERILÄTÄKKÖ · KRIT -50% (2k)'
+          setLilithLocalPopups(targets.map(tIdx => {
+            const pos = actorTransform(tIdx, count).position
+            return { id: `lilith-local-${hitTime}-${tIdx}`, damage: dmg, statusText, position: [pos[0], pos[1] + 1.35, pos[2]], isCounter: true }
+          }))
+          setLilithLocalHits(prev => {
+            const next = { ...prev }
+            for (const tIdx of targets) {
+              next[tIdx] = {
+                hitAt: hitTime,
+                dmg: (prev[tIdx]?.dmg ?? 0) + dmg,
+                stunned: prev[tIdx]?.stunned,
+                feared: (move === 'blood_tornado' || move === 'crimson_chains' || move === 'blood_blight') ? true : prev[tIdx]?.feared,
+                burning: prev[tIdx]?.burning,
+              }
+            }
+            return next
+          })
+          if (move === 'crimson_chains') setLilithLocalLinked(targets)
+          if (move === 'blood_blight') setLilithLocalPuddle(true)
+          if (move === 'blood_tornado') {
+            timers.current.push(window.setTimeout(() => {
+              setLilithLocalHits(prev => {
+                const next = { ...prev }
+                for (const tIdx of targets) {
+                  if (next[tIdx]) next[tIdx] = { ...next[tIdx], feared: false }
+                }
+                return next
+              })
+            }, 5600))
+          }
+          timers.current.push(window.setTimeout(() => setLilithLocalPopups([]), popupHoldMs()))
+        }, spec.impactMs))
+      }
+    }
+  }
+
+  function startGodzillaPracticeRaid(count: 1 | 5 | 12, opts?: { chest?: boolean; outcome?: 'victory' | 'defeat' }) {
+    timers.current.forEach(clearTimeout)
+    const engine = createPracticeRaid()
+    demoEngine.current = engine
+    setLocalBossShatterAt(-Infinity)
+    setLocalTicker('')
+    setReportDismissedId(null)
+    setLandedCheers({})
+    setLandedLoot({})
+    setLootPopups([])
+    engine.start('godzilla', count, Boolean(opts?.chest), opts?.outcome, godzillaRainPreview ? 'rain' : undefined)
+      .then(next => {
+        if (demoEngine.current !== engine) return
+        if (next?.version !== 6) throw new Error('test raid')
+        setDemoTable(next)
+      })
+      .catch(() => {
+        if (demoEngine.current === engine) setLocalTicker('Godzilla-testiraidia ei voitu käynnistää.')
+      })
+  }
+
+  function triggerGodzillaLocalMove(move: GodzillaMove) {
+    timers.current.forEach(clearTimeout)
+    const now = performance.now()
+    setLocalBossShatterAt(-Infinity)
+    setGodzillaLocalPopups([])
+    const count = godzillaPartySize
+    const mid = Math.floor(count / 2)
+    const targets = move === 'atomic_breath'
+      ? Array.from({ length: Math.min(4, count) }, (_, i) => Math.max(0, Math.min(count - 1, mid - 1 + i)))
+      : move === 'kaiju_stomp'
+        ? Array.from({ length: Math.min(3, count) }, (_, i) => Math.max(0, Math.min(count - 1, mid - 1 + i)))
+        : move === 'building_throw'
+          ? Array.from({ length: Math.min(2, count) }, (_, i) => Math.max(0, Math.min(count - 1, mid - (count > 1 ? 1 : 0) + i)))
+          : Array.from({ length: count }, (_, i) => i)
+    setGodzillaTrial({ move, at: now, targetIndices: targets })
+    const spec = godzillaCombat[move]
+    if (spec?.shout) {
+      if (move === 'intro') timers.current.push(window.setTimeout(() => shoutBossLocal(spec.shout), 2650))
+      else shoutBossLocal(spec.shout)
+    }
+    if (move !== 'intro' && spec) {
+      timers.current.push(window.setTimeout(() => {
+        const hitTime = performance.now()
+        setLocalCameraShakeAt(hitTime)
+        const dmg = 'baseDamage' in spec ? spec.baseDamage : 16
+        const statusText = move === 'atomic_breath'
+          ? '⚡ ATOMISÄDE · 🔥 POLTTO!'
+          : move === 'kaiju_stomp'
+            ? '💥 JÄTTITALLAUS · STUN!'
+            : move === 'building_throw'
+              ? '🏢 KERROSTALON HEITTO!'
+              : '🌊 TITAANIKARJAISU · 👁 VAHINKO -30% (3k)'
+        setGodzillaLocalPopups(targets.map(tIdx => {
+          const pos = actorTransform(tIdx, count).position
+          return { id: `godzilla-local-${hitTime}-${tIdx}`, damage: dmg, statusText, position: [pos[0], pos[1] + 1.35, pos[2]], isCounter: true }
+        }))
+        setGodzillaLocalHits(prev => {
+          const next = { ...prev }
+          for (const tIdx of targets) {
+            next[tIdx] = {
+              hitAt: hitTime,
+              dmg: (prev[tIdx]?.dmg ?? 0) + dmg,
+              stunned: move === 'kaiju_stomp' ? true : prev[tIdx]?.stunned,
+              feared: move === 'titan_roar' ? true : prev[tIdx]?.feared,
+              burning: move === 'atomic_breath' ? true : prev[tIdx]?.burning,
+            }
+          }
+          return next
+        })
+        if (move === 'kaiju_stomp' || move === 'titan_roar') {
+          timers.current.push(window.setTimeout(() => {
+            setGodzillaLocalHits(prev => {
+              const next = { ...prev }
+              for (const tIdx of targets) {
+                if (next[tIdx]) next[tIdx] = { ...next[tIdx], stunned: move === 'kaiju_stomp' ? false : next[tIdx].stunned, feared: move === 'titan_roar' ? false : next[tIdx].feared }
+              }
+              return next
+            })
+          }, 5800))
+        }
+        timers.current.push(window.setTimeout(() => setGodzillaLocalPopups([]), popupHoldMs()))
+      }, spec.impactMs))
+    }
   }
 
   function startGunslingerPracticeRaid(count: 1 | 5 | 12, opts?: { chest?: boolean; outcome?: 'victory' | 'defeat' }) {
@@ -611,7 +864,14 @@ function Overlay() {
         : Array.from({ length: count }, (_, i) => i)
     setGunslingerTrial({ move, at: now, targetIndices: targets })
     const spec = gunslingerCombat[move]
-    if (spec?.shout) shoutBossLocal(spec.shout)
+    if (spec?.shout) {
+      if (move === 'intro') {
+        // Speak line right AFTER finishing his walking air-shots & settling into standoff stance!
+        timers.current.push(window.setTimeout(() => shoutBossLocal(spec.shout), 2450))
+      } else {
+        shoutBossLocal(spec.shout)
+      }
+    }
     if (move !== 'intro' && spec) {
       if (move === 'quick_draw') {
         const shotTimes = gunslingerCombat.quick_draw.impactTimesMs
@@ -1515,7 +1775,7 @@ function Overlay() {
 
     if (kind === 'shatter') {
       setLocalBossShatterAt(now)
-      if (!cavernActive && !sandwormArenaActive && !gunslingerArenaActive) {
+      if (!cavernActive && !sandwormArenaActive && !gunslingerArenaActive && !lilithArenaActive && !godzillaArenaActive) {
         spawnLocalFx({ effect: 'explosions/plasma-explosion', palette: 'arcane', size: 'large', position: bPos, loop: false }, 2400)
       }
       return
@@ -1590,6 +1850,13 @@ function Overlay() {
     let encounterSandwormTrial: SandwormTrial | undefined = round.bossId === 'sandworm' && round.phase === 'PLAY_CARD'
       ? { move: 'intro', at: round.startedAt - performance.timeOrigin } : undefined
     let encounterGunslingerTrial: GunslingerTrial | undefined = round.bossId === 'gunslinger' && round.phase === 'PLAY_CARD'
+      ? { move: 'intro', at: round.startedAt - performance.timeOrigin } : undefined
+    let encounterLilithTrial: LilithTrial | undefined = round.bossId === 'lilith' && round.phase === 'PLAY_CARD'
+      ? { move: 'intro', at: round.startedAt - performance.timeOrigin } : undefined
+    let encounterLilithLinked: number[] = []
+    let encounterLilithLinkedTurns = 0
+    let encounterLilithPuddleTurns = 0
+    let encounterGodzillaTrial: GodzillaTrial | undefined = round.bossId === 'godzilla' && round.phase === 'PLAY_CARD'
       ? { move: 'intro', at: round.startedAt - performance.timeOrigin } : undefined
     const kalmaCombat = {
       shieldHp: 0, shieldMaxHp: Math.ceil(round.bossMaxHp / 3), shieldAt: -Infinity,
@@ -1717,7 +1984,7 @@ function Overlay() {
             slot.hitAt = perfAt
             if (ev.guarded) slot.guardAt = perfAt
             if (ev.stunned) slot.stunned = true
-            if (ev.feared) slot.feared = true
+            if (ev.feared || ev.linked || ev.critReduced) slot.feared = true
             if (ev.knockdown) slot.knockedDown = ageMs < 1350
             if (ev.poisoned) {
               slot.poisoned = true
@@ -1757,6 +2024,88 @@ function Overlay() {
             })
           }
         }
+      } else if (ev.kind === 'lilith_move' && ev.lilithMove) {
+        const at = round.startedAt + ev.atMs - performance.timeOrigin
+        const ids = ev.lilithTargets?.length ? ev.lilithTargets : (ev.targetId ? [ev.targetId] : [])
+        const targetIndices = ids.map(id => round.slots.findIndex(slot => slot.id === id)).filter(i => i >= 0)
+        encounterLilithTrial = { move: ev.lilithMove, at, targetIndices }
+        if (ev.lilithMove === 'crimson_chains' && targetIndices.length >= 2) {
+          encounterLilithLinked = targetIndices.slice(0, 2)
+          encounterLilithLinkedTurns = lilithCombat.crimson_chains.linkRounds ?? 2
+        } else if (encounterLilithLinkedTurns > 0) {
+          encounterLilithLinkedTurns -= 1
+          if (encounterLilithLinkedTurns <= 0) encounterLilithLinked = []
+        }
+        if (ev.lilithMove === 'blood_blight') {
+          encounterLilithPuddleTurns = lilithCombat.blood_blight.critPenaltyRounds ?? 2
+        } else if (encounterLilithPuddleTurns > 0) {
+          encounterLilithPuddleTurns -= 1
+        }
+        if (ageMs < 1950) bossShout = lilithCombat[ev.lilithMove]?.shout ?? ''
+      } else if (ev.kind === 'lilith_hit' && ev.targetId) {
+        const slot = slotState.get(ev.targetId)
+        if (slot) {
+          if (ev.slotHp !== undefined) slot.hp = ev.slotHp
+          if (ev.ultAfter !== undefined) slot.ult = ev.ultAfter
+          if (ev.shieldAfter !== undefined) slot.shieldHp = ev.shieldAfter
+          if (ev.feared || ev.linked || ev.critReduced) slot.feared = true
+          if (ev.dodged) slot.dodgeAt = perfAt
+          else {
+            slot.hitAt = perfAt
+            if (ev.guarded) slot.guardAt = perfAt
+            if (ev.stunned) slot.stunned = true
+            if (ev.burning) { slot.burning = true; slot.fireAt = perfAt }
+          }
+          if (ageMs < 520) cameraShakeAt = perfAt
+          if (ageMs < popupLifeMs) {
+            const index = round.slots.findIndex(entry => entry.id === ev.targetId)
+            const [x, y, z] = positionOf(index)
+            const statusText = ev.dodged ? '💨 VÄISTI!' : ev.guarded ? '🛡 TORJUI!' : ev.linkShared ? '⛓ JAETTU LINKKIVAHINKO!' : ev.linked ? '⛓ SIELULINKKI (2k)!' : ev.critReduced ? '🩸 VERILÄTÄKKÖ (KRIT -50%)' : ev.blinded && ev.feared ? '🌪 KAUHU & SOKEUS (30% OHI)' : ev.stunned ? '⛓ TAINNUTETTU!' : ev.feared ? '👁 PELKO (-25% DMG · 2k)' : ev.burning ? '🔥 VERITULI!' : undefined
+            popups.push({
+              id: ev.id,
+              position: [x, y + 1.12, z],
+              damage: ev.dodged ? 0 : (ev.damage ?? 0),
+              critical: ev.critical,
+              statusText: ev.critical && !ev.dodged ? (statusText ? `💥 KRIT · ${statusText}` : '💥 KRIITTINEN!') : statusText,
+              isCounter: !ev.dodged,
+            })
+          }
+        }
+      } else if (ev.kind === 'godzilla_move' && ev.godzillaMove) {
+        const at = round.startedAt + ev.atMs - performance.timeOrigin
+        const ids = ev.godzillaTargets?.length ? ev.godzillaTargets : (ev.targetId ? [ev.targetId] : [])
+        const targetIndices = ids.map(id => round.slots.findIndex(slot => slot.id === id)).filter(i => i >= 0)
+        encounterGodzillaTrial = { move: ev.godzillaMove, at, targetIndices }
+        if (ageMs < 1950) bossShout = godzillaCombat[ev.godzillaMove]?.shout ?? ''
+      } else if (ev.kind === 'godzilla_hit' && ev.targetId) {
+        const slot = slotState.get(ev.targetId)
+        if (slot) {
+          if (ev.slotHp !== undefined) slot.hp = ev.slotHp
+          if (ev.ultAfter !== undefined) slot.ult = ev.ultAfter
+          if (ev.shieldAfter !== undefined) slot.shieldHp = ev.shieldAfter
+          if (ev.feared || ev.linked || ev.critReduced) slot.feared = true
+          if (ev.dodged) slot.dodgeAt = perfAt
+          else {
+            slot.hitAt = perfAt
+            if (ev.guarded) slot.guardAt = perfAt
+            if (ev.stunned) slot.stunned = true
+            if (ev.burning) { slot.burning = true; slot.fireAt = perfAt }
+          }
+          if (ageMs < 520) cameraShakeAt = perfAt
+          if (ageMs < popupLifeMs) {
+            const index = round.slots.findIndex(entry => entry.id === ev.targetId)
+            const [x, y, z] = positionOf(index)
+            const statusText = ev.dodged ? '💨 VÄISTI!' : ev.guarded ? '🛡 TORJUI!' : ev.stunned ? '💥 TAINNUTETTU!' : ev.feared ? '👁 PELKO (-30% DMG · 3k)' : ev.burning ? '⚡ ATOMIPOLTTO!' : undefined
+            popups.push({
+              id: ev.id,
+              position: [x, y + 1.12, z],
+              damage: ev.dodged ? 0 : (ev.damage ?? 0),
+              critical: ev.critical,
+              statusText: ev.critical && !ev.dodged ? (statusText ? `💥 KRIT · ${statusText}` : '💥 KRIITTINEN!') : statusText,
+              isCounter: !ev.dodged,
+            })
+          }
+        }
       } else if (ev.kind === 'gunslinger_move' && ev.gunslingerMove) {
         const at = round.startedAt + ev.atMs - performance.timeOrigin
         const ids = ev.gunslingerTargets?.length ? ev.gunslingerTargets : (ev.targetId ? [ev.targetId] : [])
@@ -1769,7 +2118,7 @@ function Overlay() {
           if (ev.slotHp !== undefined) slot.hp = ev.slotHp
           if (ev.ultAfter !== undefined) slot.ult = ev.ultAfter
           if (ev.shieldAfter !== undefined) slot.shieldHp = ev.shieldAfter
-          if (ev.feared) slot.feared = true
+          if (ev.feared || ev.linked || ev.critReduced) slot.feared = true
           if (ev.dodged) slot.dodgeAt = perfAt
           else {
             slot.hitAt = perfAt
@@ -1804,6 +2153,88 @@ function Overlay() {
             })
           }
         }
+      } else if (ev.kind === 'lilith_move' && ev.lilithMove) {
+        const at = round.startedAt + ev.atMs - performance.timeOrigin
+        const ids = ev.lilithTargets?.length ? ev.lilithTargets : (ev.targetId ? [ev.targetId] : [])
+        const targetIndices = ids.map(id => round.slots.findIndex(slot => slot.id === id)).filter(i => i >= 0)
+        encounterLilithTrial = { move: ev.lilithMove, at, targetIndices }
+        if (ev.lilithMove === 'crimson_chains' && targetIndices.length >= 2) {
+          encounterLilithLinked = targetIndices.slice(0, 2)
+          encounterLilithLinkedTurns = lilithCombat.crimson_chains.linkRounds ?? 2
+        } else if (encounterLilithLinkedTurns > 0) {
+          encounterLilithLinkedTurns -= 1
+          if (encounterLilithLinkedTurns <= 0) encounterLilithLinked = []
+        }
+        if (ev.lilithMove === 'blood_blight') {
+          encounterLilithPuddleTurns = lilithCombat.blood_blight.critPenaltyRounds ?? 2
+        } else if (encounterLilithPuddleTurns > 0) {
+          encounterLilithPuddleTurns -= 1
+        }
+        if (ageMs < 1950) bossShout = lilithCombat[ev.lilithMove]?.shout ?? ''
+      } else if (ev.kind === 'lilith_hit' && ev.targetId) {
+        const slot = slotState.get(ev.targetId)
+        if (slot) {
+          if (ev.slotHp !== undefined) slot.hp = ev.slotHp
+          if (ev.ultAfter !== undefined) slot.ult = ev.ultAfter
+          if (ev.shieldAfter !== undefined) slot.shieldHp = ev.shieldAfter
+          if (ev.feared || ev.linked || ev.critReduced) slot.feared = true
+          if (ev.dodged) slot.dodgeAt = perfAt
+          else {
+            slot.hitAt = perfAt
+            if (ev.guarded) slot.guardAt = perfAt
+            if (ev.stunned) slot.stunned = true
+            if (ev.burning) { slot.burning = true; slot.fireAt = perfAt }
+          }
+          if (ageMs < 520) cameraShakeAt = perfAt
+          if (ageMs < popupLifeMs) {
+            const index = round.slots.findIndex(entry => entry.id === ev.targetId)
+            const [x, y, z] = positionOf(index)
+            const statusText = ev.dodged ? '💨 VÄISTI!' : ev.guarded ? '🛡 TORJUI!' : ev.linkShared ? '⛓ JAETTU LINKKIVAHINKO!' : ev.linked ? '⛓ SIELULINKKI (2k)!' : ev.critReduced ? '🩸 VERILÄTÄKKÖ (KRIT -50%)' : ev.blinded && ev.feared ? '🌪 KAUHU & SOKEUS (30% OHI)' : ev.stunned ? '⛓ TAINNUTETTU!' : ev.feared ? '👁 PELKO (-25% DMG · 2k)' : ev.burning ? '🔥 VERITULI!' : undefined
+            popups.push({
+              id: ev.id,
+              position: [x, y + 1.12, z],
+              damage: ev.dodged ? 0 : (ev.damage ?? 0),
+              critical: ev.critical,
+              statusText: ev.critical && !ev.dodged ? (statusText ? `💥 KRIT · ${statusText}` : '💥 KRIITTINEN!') : statusText,
+              isCounter: !ev.dodged,
+            })
+          }
+        }
+      } else if (ev.kind === 'godzilla_move' && ev.godzillaMove) {
+        const at = round.startedAt + ev.atMs - performance.timeOrigin
+        const ids = ev.godzillaTargets?.length ? ev.godzillaTargets : (ev.targetId ? [ev.targetId] : [])
+        const targetIndices = ids.map(id => round.slots.findIndex(slot => slot.id === id)).filter(i => i >= 0)
+        encounterGodzillaTrial = { move: ev.godzillaMove, at, targetIndices }
+        if (ageMs < 1950) bossShout = godzillaCombat[ev.godzillaMove]?.shout ?? ''
+      } else if (ev.kind === 'godzilla_hit' && ev.targetId) {
+        const slot = slotState.get(ev.targetId)
+        if (slot) {
+          if (ev.slotHp !== undefined) slot.hp = ev.slotHp
+          if (ev.ultAfter !== undefined) slot.ult = ev.ultAfter
+          if (ev.shieldAfter !== undefined) slot.shieldHp = ev.shieldAfter
+          if (ev.feared || ev.linked || ev.critReduced) slot.feared = true
+          if (ev.dodged) slot.dodgeAt = perfAt
+          else {
+            slot.hitAt = perfAt
+            if (ev.guarded) slot.guardAt = perfAt
+            if (ev.stunned) slot.stunned = true
+            if (ev.burning) { slot.burning = true; slot.fireAt = perfAt }
+          }
+          if (ageMs < 520) cameraShakeAt = perfAt
+          if (ageMs < popupLifeMs) {
+            const index = round.slots.findIndex(entry => entry.id === ev.targetId)
+            const [x, y, z] = positionOf(index)
+            const statusText = ev.dodged ? '💨 VÄISTI!' : ev.guarded ? '🛡 TORJUI!' : ev.stunned ? '💥 TAINNUTETTU!' : ev.feared ? '👁 PELKO (-30% DMG · 3k)' : ev.burning ? '⚡ ATOMIPOLTTO!' : undefined
+            popups.push({
+              id: ev.id,
+              position: [x, y + 1.12, z],
+              damage: ev.dodged ? 0 : (ev.damage ?? 0),
+              critical: ev.critical,
+              statusText: ev.critical && !ev.dodged ? (statusText ? `💥 KRIT · ${statusText}` : '💥 KRIITTINEN!') : statusText,
+              isCounter: !ev.dodged,
+            })
+          }
+        }
       } else if (ev.kind === 'sandworm_move' && ev.sandwormMove) {
         const at = round.startedAt + ev.atMs - performance.timeOrigin
         const ids = ev.sandwormTargets?.length ? ev.sandwormTargets : (ev.targetId ? [ev.targetId] : [])
@@ -1821,7 +2252,7 @@ function Overlay() {
             slot.hitAt = perfAt
             if (ev.guarded) slot.guardAt = perfAt
             if (ev.stunned) slot.stunned = true
-            if (ev.feared) slot.feared = true
+            if (ev.feared || ev.linked || ev.critReduced) slot.feared = true
             if (ev.knockdown) slot.knockedDown = ageMs < 1350
             if (ev.burning) {
               slot.burning = true
@@ -1855,6 +2286,88 @@ function Overlay() {
             })
           }
         }
+      } else if (ev.kind === 'lilith_move' && ev.lilithMove) {
+        const at = round.startedAt + ev.atMs - performance.timeOrigin
+        const ids = ev.lilithTargets?.length ? ev.lilithTargets : (ev.targetId ? [ev.targetId] : [])
+        const targetIndices = ids.map(id => round.slots.findIndex(slot => slot.id === id)).filter(i => i >= 0)
+        encounterLilithTrial = { move: ev.lilithMove, at, targetIndices }
+        if (ev.lilithMove === 'crimson_chains' && targetIndices.length >= 2) {
+          encounterLilithLinked = targetIndices.slice(0, 2)
+          encounterLilithLinkedTurns = lilithCombat.crimson_chains.linkRounds ?? 2
+        } else if (encounterLilithLinkedTurns > 0) {
+          encounterLilithLinkedTurns -= 1
+          if (encounterLilithLinkedTurns <= 0) encounterLilithLinked = []
+        }
+        if (ev.lilithMove === 'blood_blight') {
+          encounterLilithPuddleTurns = lilithCombat.blood_blight.critPenaltyRounds ?? 2
+        } else if (encounterLilithPuddleTurns > 0) {
+          encounterLilithPuddleTurns -= 1
+        }
+        if (ageMs < 1950) bossShout = lilithCombat[ev.lilithMove]?.shout ?? ''
+      } else if (ev.kind === 'lilith_hit' && ev.targetId) {
+        const slot = slotState.get(ev.targetId)
+        if (slot) {
+          if (ev.slotHp !== undefined) slot.hp = ev.slotHp
+          if (ev.ultAfter !== undefined) slot.ult = ev.ultAfter
+          if (ev.shieldAfter !== undefined) slot.shieldHp = ev.shieldAfter
+          if (ev.feared || ev.linked || ev.critReduced) slot.feared = true
+          if (ev.dodged) slot.dodgeAt = perfAt
+          else {
+            slot.hitAt = perfAt
+            if (ev.guarded) slot.guardAt = perfAt
+            if (ev.stunned) slot.stunned = true
+            if (ev.burning) { slot.burning = true; slot.fireAt = perfAt }
+          }
+          if (ageMs < 520) cameraShakeAt = perfAt
+          if (ageMs < popupLifeMs) {
+            const index = round.slots.findIndex(entry => entry.id === ev.targetId)
+            const [x, y, z] = positionOf(index)
+            const statusText = ev.dodged ? '💨 VÄISTI!' : ev.guarded ? '🛡 TORJUI!' : ev.linkShared ? '⛓ JAETTU LINKKIVAHINKO!' : ev.linked ? '⛓ SIELULINKKI (2k)!' : ev.critReduced ? '🩸 VERILÄTÄKKÖ (KRIT -50%)' : ev.blinded && ev.feared ? '🌪 KAUHU & SOKEUS (30% OHI)' : ev.stunned ? '⛓ TAINNUTETTU!' : ev.feared ? '👁 PELKO (-25% DMG · 2k)' : ev.burning ? '🔥 VERITULI!' : undefined
+            popups.push({
+              id: ev.id,
+              position: [x, y + 1.12, z],
+              damage: ev.dodged ? 0 : (ev.damage ?? 0),
+              critical: ev.critical,
+              statusText: ev.critical && !ev.dodged ? (statusText ? `💥 KRIT · ${statusText}` : '💥 KRIITTINEN!') : statusText,
+              isCounter: !ev.dodged,
+            })
+          }
+        }
+      } else if (ev.kind === 'godzilla_move' && ev.godzillaMove) {
+        const at = round.startedAt + ev.atMs - performance.timeOrigin
+        const ids = ev.godzillaTargets?.length ? ev.godzillaTargets : (ev.targetId ? [ev.targetId] : [])
+        const targetIndices = ids.map(id => round.slots.findIndex(slot => slot.id === id)).filter(i => i >= 0)
+        encounterGodzillaTrial = { move: ev.godzillaMove, at, targetIndices }
+        if (ageMs < 1950) bossShout = godzillaCombat[ev.godzillaMove]?.shout ?? ''
+      } else if (ev.kind === 'godzilla_hit' && ev.targetId) {
+        const slot = slotState.get(ev.targetId)
+        if (slot) {
+          if (ev.slotHp !== undefined) slot.hp = ev.slotHp
+          if (ev.ultAfter !== undefined) slot.ult = ev.ultAfter
+          if (ev.shieldAfter !== undefined) slot.shieldHp = ev.shieldAfter
+          if (ev.feared || ev.linked || ev.critReduced) slot.feared = true
+          if (ev.dodged) slot.dodgeAt = perfAt
+          else {
+            slot.hitAt = perfAt
+            if (ev.guarded) slot.guardAt = perfAt
+            if (ev.stunned) slot.stunned = true
+            if (ev.burning) { slot.burning = true; slot.fireAt = perfAt }
+          }
+          if (ageMs < 520) cameraShakeAt = perfAt
+          if (ageMs < popupLifeMs) {
+            const index = round.slots.findIndex(entry => entry.id === ev.targetId)
+            const [x, y, z] = positionOf(index)
+            const statusText = ev.dodged ? '💨 VÄISTI!' : ev.guarded ? '🛡 TORJUI!' : ev.stunned ? '💥 TAINNUTETTU!' : ev.feared ? '👁 PELKO (-30% DMG · 3k)' : ev.burning ? '⚡ ATOMIPOLTTO!' : undefined
+            popups.push({
+              id: ev.id,
+              position: [x, y + 1.12, z],
+              damage: ev.dodged ? 0 : (ev.damage ?? 0),
+              critical: ev.critical,
+              statusText: ev.critical && !ev.dodged ? (statusText ? `💥 KRIT · ${statusText}` : '💥 KRIITTINEN!') : statusText,
+              isCounter: !ev.dodged,
+            })
+          }
+        }
       } else if (ev.kind === 'gunslinger_move' && ev.gunslingerMove) {
         const at = round.startedAt + ev.atMs - performance.timeOrigin
         const ids = ev.gunslingerTargets?.length ? ev.gunslingerTargets : (ev.targetId ? [ev.targetId] : [])
@@ -1867,7 +2380,7 @@ function Overlay() {
           if (ev.slotHp !== undefined) slot.hp = ev.slotHp
           if (ev.ultAfter !== undefined) slot.ult = ev.ultAfter
           if (ev.shieldAfter !== undefined) slot.shieldHp = ev.shieldAfter
-          if (ev.feared) slot.feared = true
+          if (ev.feared || ev.linked || ev.critReduced) slot.feared = true
           if (ev.dodged) slot.dodgeAt = perfAt
           else {
             slot.hitAt = perfAt
@@ -1892,6 +2405,88 @@ function Overlay() {
                       : ev.gunslingerMove === 'quick_draw'
                         ? '🔫 PIKAVETO!'
                         : undefined
+            popups.push({
+              id: ev.id,
+              position: [x, y + 1.12, z],
+              damage: ev.dodged ? 0 : (ev.damage ?? 0),
+              critical: ev.critical,
+              statusText: ev.critical && !ev.dodged ? (statusText ? `💥 KRIT · ${statusText}` : '💥 KRIITTINEN!') : statusText,
+              isCounter: !ev.dodged,
+            })
+          }
+        }
+      } else if (ev.kind === 'lilith_move' && ev.lilithMove) {
+        const at = round.startedAt + ev.atMs - performance.timeOrigin
+        const ids = ev.lilithTargets?.length ? ev.lilithTargets : (ev.targetId ? [ev.targetId] : [])
+        const targetIndices = ids.map(id => round.slots.findIndex(slot => slot.id === id)).filter(i => i >= 0)
+        encounterLilithTrial = { move: ev.lilithMove, at, targetIndices }
+        if (ev.lilithMove === 'crimson_chains' && targetIndices.length >= 2) {
+          encounterLilithLinked = targetIndices.slice(0, 2)
+          encounterLilithLinkedTurns = lilithCombat.crimson_chains.linkRounds ?? 2
+        } else if (encounterLilithLinkedTurns > 0) {
+          encounterLilithLinkedTurns -= 1
+          if (encounterLilithLinkedTurns <= 0) encounterLilithLinked = []
+        }
+        if (ev.lilithMove === 'blood_blight') {
+          encounterLilithPuddleTurns = lilithCombat.blood_blight.critPenaltyRounds ?? 2
+        } else if (encounterLilithPuddleTurns > 0) {
+          encounterLilithPuddleTurns -= 1
+        }
+        if (ageMs < 1950) bossShout = lilithCombat[ev.lilithMove]?.shout ?? ''
+      } else if (ev.kind === 'lilith_hit' && ev.targetId) {
+        const slot = slotState.get(ev.targetId)
+        if (slot) {
+          if (ev.slotHp !== undefined) slot.hp = ev.slotHp
+          if (ev.ultAfter !== undefined) slot.ult = ev.ultAfter
+          if (ev.shieldAfter !== undefined) slot.shieldHp = ev.shieldAfter
+          if (ev.feared || ev.linked || ev.critReduced) slot.feared = true
+          if (ev.dodged) slot.dodgeAt = perfAt
+          else {
+            slot.hitAt = perfAt
+            if (ev.guarded) slot.guardAt = perfAt
+            if (ev.stunned) slot.stunned = true
+            if (ev.burning) { slot.burning = true; slot.fireAt = perfAt }
+          }
+          if (ageMs < 520) cameraShakeAt = perfAt
+          if (ageMs < popupLifeMs) {
+            const index = round.slots.findIndex(entry => entry.id === ev.targetId)
+            const [x, y, z] = positionOf(index)
+            const statusText = ev.dodged ? '💨 VÄISTI!' : ev.guarded ? '🛡 TORJUI!' : ev.linkShared ? '⛓ JAETTU LINKKIVAHINKO!' : ev.linked ? '⛓ SIELULINKKI (2k)!' : ev.critReduced ? '🩸 VERILÄTÄKKÖ (KRIT -50%)' : ev.blinded && ev.feared ? '🌪 KAUHU & SOKEUS (30% OHI)' : ev.stunned ? '⛓ TAINNUTETTU!' : ev.feared ? '👁 PELKO (-25% DMG · 2k)' : ev.burning ? '🔥 VERITULI!' : undefined
+            popups.push({
+              id: ev.id,
+              position: [x, y + 1.12, z],
+              damage: ev.dodged ? 0 : (ev.damage ?? 0),
+              critical: ev.critical,
+              statusText: ev.critical && !ev.dodged ? (statusText ? `💥 KRIT · ${statusText}` : '💥 KRIITTINEN!') : statusText,
+              isCounter: !ev.dodged,
+            })
+          }
+        }
+      } else if (ev.kind === 'godzilla_move' && ev.godzillaMove) {
+        const at = round.startedAt + ev.atMs - performance.timeOrigin
+        const ids = ev.godzillaTargets?.length ? ev.godzillaTargets : (ev.targetId ? [ev.targetId] : [])
+        const targetIndices = ids.map(id => round.slots.findIndex(slot => slot.id === id)).filter(i => i >= 0)
+        encounterGodzillaTrial = { move: ev.godzillaMove, at, targetIndices }
+        if (ageMs < 1950) bossShout = godzillaCombat[ev.godzillaMove]?.shout ?? ''
+      } else if (ev.kind === 'godzilla_hit' && ev.targetId) {
+        const slot = slotState.get(ev.targetId)
+        if (slot) {
+          if (ev.slotHp !== undefined) slot.hp = ev.slotHp
+          if (ev.ultAfter !== undefined) slot.ult = ev.ultAfter
+          if (ev.shieldAfter !== undefined) slot.shieldHp = ev.shieldAfter
+          if (ev.feared || ev.linked || ev.critReduced) slot.feared = true
+          if (ev.dodged) slot.dodgeAt = perfAt
+          else {
+            slot.hitAt = perfAt
+            if (ev.guarded) slot.guardAt = perfAt
+            if (ev.stunned) slot.stunned = true
+            if (ev.burning) { slot.burning = true; slot.fireAt = perfAt }
+          }
+          if (ageMs < 520) cameraShakeAt = perfAt
+          if (ageMs < popupLifeMs) {
+            const index = round.slots.findIndex(entry => entry.id === ev.targetId)
+            const [x, y, z] = positionOf(index)
+            const statusText = ev.dodged ? '💨 VÄISTI!' : ev.guarded ? '🛡 TORJUI!' : ev.stunned ? '💥 TAINNUTETTU!' : ev.feared ? '👁 PELKO (-30% DMG · 3k)' : ev.burning ? '⚡ ATOMIPOLTTO!' : undefined
             popups.push({
               id: ev.id,
               position: [x, y + 1.12, z],
@@ -2809,7 +3404,7 @@ function Overlay() {
         bossHp = 0
         bossShatterAt = perfAt
         if (round.bossId !== 'spider') {
-          if (round.bossId !== 'sandworm' && round.bossId !== 'gunslinger' && ageMs < 2400) {
+          if (round.bossId !== 'sandworm' && round.bossId !== 'gunslinger' && round.bossId !== 'lilith' && round.bossId !== 'godzilla' && ageMs < 2400) {
             liveFx.push({ id: ev.id + '-boom', effect: 'explosions/plasma-explosion', palette: 'arcane', size: 'large', position: bPos, loop: false })
           }
           for (const s of slotState.values()) {
@@ -2872,6 +3467,10 @@ function Overlay() {
       kittTrial: round.phase === 'REWARD' ? undefined : encounterKittTrial,
       sandwormTrial: round.phase === 'REWARD' ? undefined : encounterSandwormTrial,
       gunslingerTrial: round.phase === 'REWARD' ? undefined : encounterGunslingerTrial,
+      lilithTrial: round.phase === 'REWARD' ? undefined : encounterLilithTrial,
+      lilithLinkedIndices: round.phase === 'REWARD' || bossHp <= 0 ? [] : encounterLilithLinked,
+      lilithBloodPuddle: round.phase !== 'REWARD' && bossHp > 0 && encounterLilithPuddleTurns > 0,
+      godzillaTrial: round.phase === 'REWARD' ? undefined : encounterGodzillaTrial,
       seaTrial: round.phase === 'REWARD' ? undefined : seaTrial,
       bossId: round.bossId,
       bossName: round.bossName,
@@ -3033,6 +3632,8 @@ function Overlay() {
     if (kittLocalPopups.length) list.push(...kittLocalPopups)
     if (sandwormLocalPopups.length) list.push(...sandwormLocalPopups)
     if (gunslingerLocalPopups.length) list.push(...gunslingerLocalPopups)
+    if (lilithLocalPopups.length) list.push(...lilithLocalPopups)
+    if (godzillaLocalPopups.length) list.push(...godzillaLocalPopups)
     if (visualHit) {
       const bPos = ikiActive ? IKI_TARGET : bossTargetPos(bossId)
       list.push({
@@ -3057,7 +3658,7 @@ function Overlay() {
       }
     }
     return list
-  }, [visualHit, bossId, card.name, localPopup, kittLocalPopups, sandwormLocalPopups, gunslingerLocalPopups, ikiActive])
+  }, [visualHit, bossId, card.name, localPopup, kittLocalPopups, sandwormLocalPopups, gunslingerLocalPopups, lilithLocalPopups, godzillaLocalPopups, ikiActive])
 
   const localStrike: StrikeSignal | undefined =
     strikeWeapon !== null
@@ -3072,7 +3673,7 @@ function Overlay() {
 
   const combinedLiveFx = roundView ? [...roundView.liveFx, ...localLiveFx].slice(-8) : localLiveFx
   const obsIdleFade = !arenaEmbed && !controls && !roundActive && !Number.isFinite(chestOpenAt) && !hit && !opening && localLiveFx.length === 0
-  const activeBossName = kalmaActive ? 'Kalma' : kittActive ? 'K.I.T.T.' : sandwormActive ? 'Hiekkamato' : gunslingerActive ? 'Billy the Kid' : ikiActive ? 'Iki-Turso' : roundView ? roundView.bossName : bossTitle(bossId)
+  const activeBossName = kalmaActive ? 'Kalma' : kittActive ? 'K.I.T.T.' : sandwormActive ? 'Hiekkamato' : gunslingerActive ? 'Billy the Kid' : lilithActive ? 'Lilith' : godzillaActive ? 'Godzilla' : ikiActive ? 'Iki-Turso' : roundView ? roundView.bossName : bossTitle(bossId)
   const myrskymeriActive = seaActive && !referenceWater
   const kittPreviewSlots = useMemo(
     () =>
@@ -3124,9 +3725,31 @@ function Overlay() {
       }),
     [iki.crew, gunslingerPartySize, gunslingerLocalHits],
   )
-  const sceneSlots = kalmaActive ? kalmaPreview.crew(iki.crew) : kittActive ? kittPreviewSlots : sandwormActive ? sandwormPreviewSlots : gunslingerActive ? gunslingerPreviewSlots : ikiActive ? iki.slots : roundView ? roundView.slots : localPreview ? localSlots : []
+  const lilithPreviewSlots = useMemo(
+    () =>
+      iki.crew.slice(0, lilithPartySize).map((slot, idx) => {
+        const hitInfo = lilithLocalHits[idx]
+        if (!hitInfo) return slot
+        const hp = Math.max(1, slot.maxHp - (hitInfo.dmg % Math.max(1, slot.maxHp - 1)))
+        return { ...slot, hp, hitAt: hitInfo.hitAt, stunned: Boolean(hitInfo.stunned), feared: Boolean(hitInfo.feared), burning: Boolean(hitInfo.burning) }
+      }),
+    [iki.crew, lilithPartySize, lilithLocalHits],
+  )
+  const godzillaPreviewSlots = useMemo(
+    () =>
+      iki.crew.slice(0, godzillaPartySize).map((slot, idx) => {
+        const hitInfo = godzillaLocalHits[idx]
+        if (!hitInfo) return slot
+        const hp = Math.max(1, slot.maxHp - (hitInfo.dmg % Math.max(1, slot.maxHp - 1)))
+        return { ...slot, hp, hitAt: hitInfo.hitAt, stunned: Boolean(hitInfo.stunned), feared: Boolean(hitInfo.feared), burning: Boolean(hitInfo.burning) }
+      }),
+    [iki.crew, godzillaPartySize, godzillaLocalHits],
+  )
+  const sceneSlots = kalmaActive ? kalmaPreview.crew(iki.crew) : kittActive ? kittPreviewSlots : sandwormActive ? sandwormPreviewSlots : gunslingerActive ? gunslingerPreviewSlots : lilithActive ? lilithPreviewSlots : godzillaActive ? godzillaPreviewSlots : ikiActive ? iki.slots : roundView ? roundView.slots : localPreview ? localSlots : []
   const sceneRain = (preview && controls && !arenaEmbed && (seaActive || kittArenaActive) && !roundActive)
     || (gunslingerActive && gunslingerWeatherPreview === 'rain')
+    || (lilithActive && lilithRainPreview)
+    || (godzillaActive && godzillaRainPreview)
     || (roundActive && round.weather === 'rain')
   const sceneHp = Number.isFinite(chestOpenAt) ? 0 : kalmaActive ? kalmaPreview.hp : roundView ? roundView.bossHp : arenaEmbed ? practiceMaxHealth : localBossHp
   const sceneMaxHp = roundView ? roundView.bossMaxHp : practiceMaxHealth
@@ -3185,6 +3808,10 @@ function Overlay() {
               kittTrial={kittActive ? kittTrial : roundView?.kittTrial}
               sandwormTrial={sandwormActive ? sandwormTrial : roundView?.sandwormTrial}
               gunslingerTrial={gunslingerActive ? gunslingerTrial : roundView?.gunslingerTrial}
+              lilithTrial={lilithActive ? lilithTrial : roundView?.lilithTrial}
+              lilithLinkedIndices={lilithActive ? lilithLocalLinked : roundView?.lilithLinkedIndices}
+              lilithBloodPuddle={lilithActive ? lilithLocalPuddle : roundView?.lilithBloodPuddle}
+              godzillaTrial={godzillaActive ? godzillaTrial : roundView?.godzillaTrial}
               ikiTrial={sceneTrial}
               spiderArrivalAt={spiderArrivalAt}
               bossId={roundView ? roundView.bossId : bossId}
@@ -3254,7 +3881,7 @@ function Overlay() {
         </Suspense>
       )}
 
-      {localPreview && <DevRenderPanel referenceWater={referenceWater} sea={seaActive} kitt={kittArenaActive} arena={myrskymeriActive || cavernActive || kittArenaActive || sandwormArenaActive || gunslingerArenaActive} />}
+      {localPreview && <DevRenderPanel referenceWater={referenceWater} sea={seaActive} kitt={kittArenaActive} arena={myrskymeriActive || cavernActive || kittArenaActive || sandwormArenaActive || gunslingerArenaActive || lilithArenaActive || godzillaArenaActive} />}
 
       {localPreview && (
         <aside className="trial-panel">
@@ -3283,6 +3910,54 @@ function Overlay() {
                   onClick={() => chooseBoss('sandworm')}>Hiekkamato · Dyynit</button>}
                 {preview && !roundActive && <button type="button" aria-pressed={gunslingerArenaActive}
                   onClick={() => chooseBoss('gunslinger')}>Billy the Kid · Villi Länsi</button>}
+                {preview && !roundActive && <button type="button" aria-pressed={lilithArenaActive}
+                  onClick={() => chooseBoss('lilith')}>Lilith · Veritemppeli</button>}
+                {preview && !roundActive && <button type="button" aria-pressed={godzillaArenaActive}
+                  onClick={() => chooseBoss('godzilla')}>Godzilla · Kaiju</button>}
+                {lilithActive && (
+                  <>
+                    <div style={{ display: 'flex', gap: 4, width: '100%' }}>
+                      {([1, 5, 12] as const).map(n => (
+                        <button key={n} type="button" aria-pressed={lilithPartySize === n} style={{ flex: 1 }} onClick={() => setLilithPartySize(n)}>
+                          {n} pel.
+                        </button>
+                      ))}
+                    </div>
+                    {lilithMoves.map(([move, label]) => (
+                      <button key={move} type="button" onClick={() => triggerLilithLocalMove(move as LilithMove)}>{label}</button>
+                    ))}
+                    <button type="button" aria-pressed={lilithRainPreview} onClick={() => setLilithRainPreview(r => !r)}>
+                      {lilithRainPreview ? '🩸 Sää: Verisade PÄÄLLÄ' : '🩸 Sää: Selkeä'}
+                    </button>
+                    <button type="button" onClick={() => startLilithPracticeRaid(1)}>Testiraidi (1 pel.)</button>
+                    <button type="button" onClick={() => startLilithPracticeRaid(5)}>Testiraidi (5 pel.)</button>
+                    <button type="button" onClick={() => startLilithPracticeRaid(12)}>Testiraidi (12 pel.)</button>
+                    <button type="button" onClick={() => startLilithPracticeRaid(lilithPartySize, { outcome: 'victory' })}>Voitto + Arkku</button>
+                    <button type="button" onClick={() => startLilithPracticeRaid(lilithPartySize, { outcome: 'defeat' })}>Tappio-testi</button>
+                  </>
+                )}
+                {godzillaActive && (
+                  <>
+                    <div style={{ display: 'flex', gap: 4, width: '100%' }}>
+                      {([1, 5, 12] as const).map(n => (
+                        <button key={n} type="button" aria-pressed={godzillaPartySize === n} style={{ flex: 1 }} onClick={() => setGodzillaPartySize(n)}>
+                          {n} pel.
+                        </button>
+                      ))}
+                    </div>
+                    {godzillaMoves.map(([move, label]) => (
+                      <button key={move} type="button" onClick={() => triggerGodzillaLocalMove(move as GodzillaMove)}>{label}</button>
+                    ))}
+                    <button type="button" aria-pressed={godzillaRainPreview} onClick={() => setGodzillaRainPreview(r => !r)}>
+                      {godzillaRainPreview ? '🌧 Sää: Myrskysade PÄÄLLÄ' : '🌧 Sää: Selkeä'}
+                    </button>
+                    <button type="button" onClick={() => startGodzillaPracticeRaid(1)}>Testiraidi (1 pel.)</button>
+                    <button type="button" onClick={() => startGodzillaPracticeRaid(5)}>Testiraidi (5 pel.)</button>
+                    <button type="button" onClick={() => startGodzillaPracticeRaid(12)}>Testiraidi (12 pel.)</button>
+                    <button type="button" onClick={() => startGodzillaPracticeRaid(godzillaPartySize, { outcome: 'victory' })}>Voitto + Arkku</button>
+                    <button type="button" onClick={() => startGodzillaPracticeRaid(godzillaPartySize, { outcome: 'defeat' })}>Tappio-testi</button>
+                  </>
+                )}
                 {gunslingerActive && (
                   <>
                     <div style={{ display: 'flex', gap: 4, width: '100%' }}>
@@ -3376,11 +4051,11 @@ function Overlay() {
                   <button type="button" key={move} onClick={() => iki.play(move)}>{label}</button>
                 ))}
                 {actionsForBoss(roundView ? roundView.bossId : bossId)
-                  .filter(([kind]) => (!seaActive && !graveyardActive && !kittArenaActive && !sandwormArenaActive && !gunslingerArenaActive) || ['boss', 'shatter', 'damage', 'fireball', 'ultimate', 'gear', 'destroy', 'chest_demo'].includes(kind))
+                  .filter(([kind]) => (!seaActive && !graveyardActive && !kittArenaActive && !sandwormArenaActive && !gunslingerArenaActive && !lilithArenaActive && !godzillaArenaActive) || ['boss', 'shatter', 'damage', 'fireball', 'ultimate', 'gear', 'destroy', 'chest_demo'].includes(kind))
                   .filter(([kind]) => !cavernActive || (kind !== 'raid5' && kind !== 'raid10'))
                   .map(([key, label]) => (
                   <button type="button" key={key} onClick={() => triggerTest(key)}>
-                    {key === 'shatter' && kittArenaActive ? 'K.I.T.T. räjähdys & arkku' : key === 'shatter' && sandwormArenaActive ? 'Hiekkamato kuolema & arkku' : key === 'shatter' && gunslingerArenaActive ? 'Billy the Kid kuolema & arkku' : label}
+                    {key === 'shatter' && kittArenaActive ? 'K.I.T.T. räjähdys & arkku' : key === 'shatter' && sandwormArenaActive ? 'Hiekkamato kuolema & arkku' : key === 'shatter' && gunslingerArenaActive ? 'Billy the Kid kuolema & arkku' : key === 'shatter' && lilithArenaActive ? 'Lilith kuolema & arkku' : key === 'shatter' && godzillaArenaActive ? 'Godzilla kuolema & arkku' : label}
                   </button>
                 ))}
                 <button type="button" className="trial-reset" onClick={() => {
@@ -3395,6 +4070,14 @@ function Overlay() {
                   setGunslingerTrial(gunslingerArenaActive ? { move: 'intro', at: performance.now() } : undefined)
                   setGunslingerLocalPopups([])
                   setGunslingerLocalHits({})
+                  setLilithTrial(lilithArenaActive ? { move: 'intro', at: performance.now() } : undefined)
+                  setLilithLocalPopups([])
+                  setLilithLocalHits({})
+    setLilithLocalLinked([])
+    setLilithLocalPuddle(false)
+                  setGodzillaTrial(godzillaArenaActive ? { move: 'intro', at: performance.now() } : undefined)
+                  setGodzillaLocalPopups([])
+                  setGodzillaLocalHits({})
                   triggerTest('reset')
                   demoEngine.current = undefined
                   setDemoTable(undefined)

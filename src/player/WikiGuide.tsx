@@ -44,6 +44,19 @@ const bossAttacks: Record<keyof typeof raidBosses, [string, string][]> = {
     ['Tuijotus (Pelko -30% · 5k)', 'Kylmä kaksintaistelutuijotus herättää pelkoa: pelaajat tekevät 30 % vähemmän vahinkoa seuraavien 5 kierroksen ajan.'],
     ['Tuplarevolverit (Ultimate AoE)', 'Billy the Kid vetää molemmat revolverit esiin ja tulittaa kaikkia elossa olevia pelaajia.'],
   ],
+  lilith: [
+    ['Veriterälehdet (Sade · AoE)', 'Veriset terälehdet satavat ylhäältä alas kaikkien pelaajien päälle tehden aluevahinkoa.'],
+    ['Verikahleet (Sielulinkki · 2 kohd.)', 'Kaksi pelaajaa sidotaan yhteen 2 kierrokseksi — vahinko jaetaan molemmille (50 % jaettu vahinko)!'],
+    ['Veripyörremyrsky (Kauhu & Huti)', 'Lilith leijuu korkeammalle ja maasta nousee verisiä pyörremyrskyjä: Kauhu (-25 % vahinko) ja heikennetty osumatarkkuus (30 % ohi).'],
+    ['Verilätäkkö (Krit -50% · 2k)', 'Maahan jää verinen lätäkkö, joka puolittaa pelaajien kriittisten osumien mahdollisuuden 2 kierrokseksi.'],
+    ['Tuplaraapaisu (Vasen → Oikea)', 'Lilith syöksyy kohteeseen ja raapaisee ensin vasemmalla ja heti perään oikealla kädellään.'],
+  ],
+  godzilla: [
+    ['Atomisäde (Laser · 4 kohd.)', 'Selkäevät latautuvat sinisiksi ja suusta syöksee atomilaser enintään 4 pelaajan yli.'],
+    ['Jättitallaus (3 kohd. · Stun)', 'Godzilla nostaa jalkansa ja tallaa murskaavasti 3 vierekkäisen pelaajan päälle tainnuttaen kohteet.'],
+    ['Kerrostalon Heitto (2 kohd.)', 'Godzilla tarttuu kerrostaloon, repii siitä betonikappaleen ja heittää sen päin kahta pelaajaa.'],
+    ['Titaanikarjaisu (Vahinko -30% · 3k)', 'Maata tärisyttävä karjaisu osuu kaikkiin ja heikentää pelaajien vahinkoa 30 % 3 kierrokseksi.'],
+  ],
 }
 
 export const guideTitles = {

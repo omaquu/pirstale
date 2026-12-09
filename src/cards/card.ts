@@ -20,7 +20,7 @@ import {
 } from './equipment.mjs'
 
 export type { Draft }
-export type BossKind = 'warden' | 'spider' | 'ember' | 'angler' | 'wasp' | 'iki-turso' | 'kalma' | 'kitt' | 'sandworm'
+export type BossKind = 'warden' | 'spider' | 'ember' | 'angler' | 'wasp' | 'iki-turso' | 'kalma' | 'kitt' | 'sandworm' | 'gunslinger'
 export type RoundPhase = 'IDLE' | 'PLAY_CARD' | 'REVEAL_AND_BATTLE' | 'REWARD'
 
 export type ChestDrop = {
@@ -100,6 +100,8 @@ export type BattleEvent = {
     | 'kitt_hit'
     | 'sandworm_move'
     | 'sandworm_hit'
+    | 'gunslinger_move'
+    | 'gunslinger_hit'
     | 'poison_tick'
     | 'frozen_skip'
     | 'stun_skip'
@@ -112,6 +114,8 @@ export type BattleEvent = {
   kittTargets?: string[]
   sandwormMove?: 'intro' | 'burrow_quake' | 'sky_dive' | 'rock_spit'
   sandwormTargets?: string[]
+  gunslingerMove?: 'intro' | 'quick_draw' | 'twin_stun' | 'stare_down' | 'dual_barrage'
+  gunslingerTargets?: string[]
   move?: 'attack' | 'bite' | 'dive' | 'sweep'
   roll?: number
   startingSide?: 'party' | 'boss'
@@ -121,6 +125,8 @@ export type BattleEvent = {
   arm?: 'left' | 'right' | 'both'
   frozen?: boolean
   stunned?: boolean
+  stunTurns?: number
+  stunTurnsLeft?: number
   knockdown?: boolean
   webbed?: boolean
   webbedTurns?: number
@@ -132,6 +138,8 @@ export type BattleEvent = {
   blindMiss?: boolean
   weatherMiss?: boolean
   empWeakened?: boolean
+  feared?: boolean
+  fearWeakened?: boolean
   guarded?: boolean
   dodged?: boolean
   missed?: boolean

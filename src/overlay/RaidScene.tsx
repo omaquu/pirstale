@@ -38,10 +38,14 @@ import { KITT_BASE_Z, kittCombat } from '../cards/kittCombat.mjs'
 import type { SandwormTrial } from './sandworm/SandwormArena'
 import { SandwormTreasureDrop, sandwormChestTiming, sandwormCraterChestPos, sandwormLootOrigin } from './sandworm/SandwormTreasureDrop'
 import { SANDWORM_BASE_Z, sandwormCombat } from '../cards/sandwormCombat.mjs'
+import type { GunslingerTrial } from './gunslinger/GunslingerArena'
+import { GunslingerTreasureDrop, gunslingerChestTiming, gunslingerChestPos, gunslingerLootOrigin } from './gunslinger/GunslingerTreasureDrop'
+import { GUNSLINGER_BASE_Z, gunslingerCombat } from '../cards/gunslingerCombat.mjs'
 import { lazy } from 'react'
 
 const KittArena = lazy(() => import('./kitt/KittArena'))
 const SandwormArena = lazy(() => import('./sandworm/SandwormArena'))
+const GunslingerArena = lazy(() => import('./gunslinger/GunslingerArena'))
 import IkiTursoActor, { IkiTreasure } from './ikiTurso/IkiTursoActor'
 import { ikiWorld, seaActorTransform, type IkiTrial } from './ikiTurso/rig'
 import { ActorShadowProxies, DynamicShadowLight } from './ShadowProxies'
@@ -68,6 +72,7 @@ export type TableCardSlot = {
   knockedDown?: boolean
   webbed?: boolean
   poisoned?: boolean
+  feared?: boolean
   poisonTickAt?: number
   guarded?: boolean
   buffs?: { atk?: boolean; shield?: boolean; crit?: boolean; doubleAtk?: boolean; loot?: boolean }
@@ -139,6 +144,8 @@ function StageCamera({
   kittTrial,
   sandworm = false,
   sandwormTrial,
+  gunslinger = false,
+  gunslingerTrial,
   spiderArrivalAt = -Infinity,
   spiderChestAt = -Infinity,
 }: {
@@ -157,13 +164,15 @@ function StageCamera({
   kittTrial?: KittTrial
   sandworm?: boolean
   sandwormTrial?: SandwormTrial
+  gunslinger?: boolean
+  gunslingerTrial?: GunslingerTrial
   spiderArrivalAt?: number
   spiderChestAt?: number
 }) {
   const orthoCamera = useRef<OrthoCamera>(null)
   const seaCamera = useRef<SeaCamera>(null)
   const perspective = sea && !openSea
-  const orbit = useSpiderOrbit((spider || kitt || sandworm) && previewFrame)
+  const orbit = useSpiderOrbit((spider || kitt || sandworm || gunslinger) && previewFrame)
   const { width, height } = useThree((state) => state.size)
   const cineClock = useRef(0)
   const lastZoom = useRef(0)
@@ -267,6 +276,40 @@ function StageCamera({
           } else if (sandwormTrial.move === 'burrow_quake') {
             const dip = Math.sin(cue(wAge, 0.1, dur - 0.3) * Math.PI)
             wormOrbitYaw = 0.22 * dip * env
+          }
+        }
+      }
+    }
+    if (gunslinger && !reducedMotion) {
+      if (deathAt !== undefined) {
+        const gDeathAge = (now - deathAt) / 1000
+        const gDeathEnd = gunslingerChestTiming.openEnd + 2.4
+        if (gDeathAge >= 0 && gDeathAge < gDeathEnd) {
+          const env = cue(gDeathAge, 0, 0.4) * (1 - cue(gDeathAge, gunslingerChestTiming.openEnd + 0.85, gDeathEnd))
+          const collapseArc = cue(gDeathAge, 0.15, 2.05)
+          const chestCenter = cue(gDeathAge, gunslingerChestTiming.launch, gunslingerChestTiming.land + 0.5)
+          wormOrbitYaw = (-0.42 + 0.68 * collapseArc - 0.26 * chestCenter) * env
+          wormOrbitPitch = (-0.14 * (1 - chestCenter) + 0.05 * chestCenter) * env
+        }
+      } else if (gunslingerTrial && (cfg.cinematicCamera || gunslingerTrial.move === 'intro')) {
+        const gAge = (now - gunslingerTrial.at) / 1000
+        const dur = (gunslingerCombat[gunslingerTrial.move]?.durationMs ?? 3600) / 1000
+        if (gAge >= 0 && gAge < dur) {
+          const env = cue(gAge, 0, 0.4) * (1 - cue(gAge, dur - 0.9, dur))
+          if (gunslingerTrial.move === 'intro') {
+            // Spaghetti-western standoff sweep from right porch flank across dusty street!
+            const sweepAcross = cue(gAge, 0.9, 3.2)
+            const returnHome = cue(gAge, 3.8, 5.2)
+            wormOrbitYaw = (0.42 - 0.72 * sweepAcross + 0.30 * returnHome) * env
+            wormOrbitPitch = -0.15 * (1 - 0.5 * returnHome) * env
+          } else if (gunslingerTrial.move === 'stare_down') {
+            const lock = Math.sin(cue(gAge, 0.08, dur - 0.2) * Math.PI)
+            wormOrbitYaw = -0.22 * lock * env
+            wormOrbitPitch = -0.16 * lock * env
+          } else if (gunslingerTrial.move === 'dual_barrage') {
+            const swing = Math.sin(cue(gAge, 0.1, dur - 0.25) * Math.PI)
+            wormOrbitYaw = 0.28 * swing * env
+            wormOrbitPitch = -0.10 * swing * env
           }
         }
       }
@@ -426,6 +469,59 @@ function StageCamera({
         pose.focus.y += wShake * 0.06
       }
     }
+    if (gunslinger && !reducedMotion) {
+      if (gunslingerTrial && deathAt === undefined && (cfg.cinematicCamera || gunslingerTrial.move === 'intro')) {
+        const gAge = (now - gunslingerTrial.at) / 1000
+        const dur = (gunslingerCombat[gunslingerTrial.move]?.durationMs ?? 3600) / 1000
+        if (gAge >= 0 && gAge < dur) {
+          const env = cue(gAge, 0, 0.42) * (1 - cue(gAge, dur - 0.85, dur))
+          if (gunslingerTrial.move === 'intro') {
+            const walk = cue(gAge, 0.2, 2.4)
+            pose.focus.lerp(pose.goal.set(0, 1.18, MathUtils.lerp(GUNSLINGER_BASE_Z - 1.1, GUNSLINGER_BASE_Z + 0.35, walk)), env * 0.62)
+            baseZoom *= 1 + (0.09 + 0.08 * walk) * env
+          } else if (gunslingerTrial.move === 'quick_draw') {
+            const draw = cue(gAge, 0.45, 1.55) * (1 - cue(gAge, 2.25, dur))
+            pose.focus.lerp(pose.goal.set(focusX * 0.35 * draw, 1.12, MathUtils.lerp(GUNSLINGER_BASE_Z, 0.35, draw)), env * 0.56)
+            baseZoom *= 1 + (0.08 + 0.09 * draw) * env
+            const shotShake = gunslingerCombat.quick_draw.impactTimesMs.reduce(
+              (acc: number, ms: number) => acc + spiderTremor(gAge - ms / 1000) * 0.58,
+              0,
+            )
+            pose.position.x += shotShake * 0.11
+            pose.focus.y += shotShake * 0.05
+          } else if (gunslingerTrial.move === 'twin_stun') {
+            const draw = cue(gAge, 0.28, 1.25) * (1 - cue(gAge, 2.35, dur))
+            pose.focus.lerp(pose.goal.set(focusX * 0.30 * draw, 1.12, MathUtils.lerp(GUNSLINGER_BASE_Z, 0.25, draw)), env * 0.58)
+            baseZoom *= 1 + (0.09 + 0.11 * draw) * env
+            const twinShake = spiderTremor(gAge - gunslingerCombat.twin_stun.impactMs / 1000) * 0.92
+            pose.position.x += twinShake * 0.12
+            pose.focus.y += twinShake * 0.06
+          } else if (gunslingerTrial.move === 'stare_down') {
+            // Intense Leone western zoom-in on the gunslinger's eyes under the hat brim!
+            const lock = cue(gAge, 0.15, 1.25) * (1 - cue(gAge, 2.25, dur))
+            pose.focus.lerp(pose.goal.set(0, 1.62, GUNSLINGER_BASE_Z + 0.15), env * 0.68 * lock)
+            baseZoom *= 1 + 0.22 * lock * env
+            const dreadShake = spiderTremor(gAge - 1.42) * 0.85
+            pose.position.x += dreadShake * 0.12
+            pose.focus.y += dreadShake * 0.05
+          } else {
+            // dual_barrage — wide sweeping gunfight framing!
+            const fire = cue(gAge, 0.5, 2.2) * (1 - cue(gAge, 2.8, dur))
+            pose.focus.lerp(pose.goal.set(Math.sin(gAge * 5.2) * 0.32 * fire, 1.10, MathUtils.lerp(GUNSLINGER_BASE_Z + 0.15, 0.25, fire)), env * 0.60)
+            baseZoom *= 1 + (0.07 + 0.09 * fire) * env
+            const ultShake = spiderTremor(gAge - 1.35) * 0.95 + spiderTremor(gAge - 1.95) * 0.75
+            pose.position.x += ultShake * 0.13
+            pose.focus.y += ultShake * 0.06
+          }
+        }
+      }
+      if (deathAt !== undefined) {
+        const gAge = (now - deathAt) / 1000
+        const gShake = spiderTremor(gAge - 1.65) * 0.82 + spiderTremor(gAge - gunslingerChestTiming.land) * 0.78
+        pose.position.x += gShake * 0.12
+        pose.focus.y += gShake * 0.05
+      }
+    }
     const age = (now - shakeAt) / 1000
     if (!reducedMotion && age >= 0 && age < 0.55) {
       const amp = Math.exp(-age * 7.5) * 0.22
@@ -438,8 +534,16 @@ function StageCamera({
     }
 
     const deathAge = deathAt === undefined ? -1 : (now - deathAt) / 1000
-    const deathCameraEnd = spider ? spiderDefeat.chestOpen + 1.35 : kitt ? kittChestTiming.openEnd + 2.6 : sandworm ? sandwormChestTiming.openEnd + 2.6 : DEATH_CAMERA_END
-    if ((sea || spider || kitt || sandworm) && !reducedMotion && deathAt !== undefined && deathAge >= 0 && deathAge < deathCameraEnd) {
+    const deathCameraEnd = spider
+      ? spiderDefeat.chestOpen + 1.35
+      : kitt
+        ? kittChestTiming.openEnd + 2.6
+        : sandworm
+          ? sandwormChestTiming.openEnd + 2.6
+          : gunslinger
+            ? gunslingerChestTiming.openEnd + 2.5
+            : DEATH_CAMERA_END
+    if ((sea || spider || kitt || sandworm || gunslinger) && !reducedMotion && deathAt !== undefined && deathAge >= 0 && deathAge < deathCameraEnd) {
       if (deathShot.current?.at !== deathAt || previousCamera.current !== camera) {
         const hasPose = previousCamera.current === camera
         pose.openingFocus.copy(hasPose ? pose.lastFocus : pose.focus)
@@ -447,17 +551,27 @@ function StageCamera({
         deathShot.current = { at: deathAt, firstAge: deathAge, zoom: hasPose ? camera.zoom : baseZoom }
       }
       const { firstAge, zoom } = deathShot.current
-      const approach = cue(deathAge - firstAge, .05, spider ? 1.55 : (kitt || sandworm) ? 1.05 : 2.1)
+      const approach = cue(deathAge - firstAge, .05, spider ? 1.55 : (kitt || sandworm || gunslinger) ? 1.05 : 2.1)
       const reveal = spider
         ? cue(deathAge, spiderDefeat.chestFall - .30, spiderDefeat.chestLand)
         : kitt
           ? cue(deathAge, kittChestTiming.launch, kittChestTiming.land)
           : sandworm
             ? cue(deathAge, sandwormChestTiming.launch, sandwormChestTiming.land)
-            : cue(deathAge, fallTiming.fall + .55, fallTiming.treasure + .75)
+            : gunslinger
+              ? cue(deathAge, gunslingerChestTiming.launch, gunslingerChestTiming.land)
+              : cue(deathAge, fallTiming.fall + .55, fallTiming.treasure + .75)
       const resume = cue(
         deathAge,
-        spider ? spiderDefeat.chestOpen : kitt ? kittChestTiming.openEnd + 1.25 : sandworm ? sandwormChestTiming.openEnd + 1.25 : fallTiming.duration + .65,
+        spider
+          ? spiderDefeat.chestOpen
+          : kitt
+            ? kittChestTiming.openEnd + 1.25
+            : sandworm
+              ? sandwormChestTiming.openEnd + 1.25
+              : gunslinger
+                ? gunslingerChestTiming.openEnd + 1.2
+                : fallTiming.duration + .65,
         deathCameraEnd,
       )
       if (spider) {
@@ -479,6 +593,12 @@ function StageCamera({
         const trackZ = MathUtils.lerp(SANDWORM_BASE_Z - 0.35, sandwormCraterChestPos[2], reveal)
         pose.goal.set(sandwormCraterChestPos[0], trackY, trackZ)
         pose.goal.y += spiderTremor(deathAge - sandwormChestTiming.riseEnd) * 0.05
+      } else if (gunslinger) {
+        const fallTrack = cue(deathAge, 0.15, gunslingerChestTiming.launch)
+        const trackY = MathUtils.lerp(1.42, 0.36, fallTrack) + (1 - reveal) * 0.35 * cue(deathAge, gunslingerChestTiming.launch, gunslingerChestTiming.launch + 0.2)
+        const trackZ = MathUtils.lerp(GUNSLINGER_BASE_Z - 0.2, gunslingerChestPos[2], reveal)
+        pose.goal.set(gunslingerChestPos[0], trackY, trackZ)
+        pose.goal.y += spiderTremor(deathAge - gunslingerChestTiming.land) * 0.06
       } else {
         pose.goal.set(
           MathUtils.lerp(FALL_FOCUS[0], CHEST_FOCUS[0], reveal),
@@ -566,6 +686,7 @@ export function RaidScene({
   kalmaCombat,
   kittTrial,
   sandwormTrial,
+  gunslingerTrial,
   ikiTrial,
   spiderArrivalAt,
 }: {
@@ -614,6 +735,7 @@ export function RaidScene({
   kalmaTrial?: KalmaTrial
   kittTrial?: KittTrial
   sandwormTrial?: SandwormTrial
+  gunslingerTrial?: GunslingerTrial
   ikiTrial?: IkiTrial
   spiderArrivalAt?: number
 }) {
@@ -640,14 +762,16 @@ export function RaidScene({
   const spider = bossId === 'spider'
   const kitt = bossId === 'kitt'
   const sandworm = bossId === 'sandworm'
-  const spiderLootStyle = spider || kitt || sandworm
-  const authoredArena = sea || kalma || kitt || sandworm || Boolean(arenaPreview)
+  const gunslinger = bossId === 'gunslinger'
+  const spiderLootStyle = spider || kitt || sandworm || gunslinger
+  const authoredArena = sea || kalma || kitt || sandworm || gunslinger || Boolean(arenaPreview)
   const deathAt = bossHp <= 0
     ? Number.isFinite(bossShatterAt) ? bossShatterAt : Number.isFinite(chestOpenAt) ? chestOpenAt : undefined
     : undefined
   const spiderChestAt = spider ? deathAt : undefined
   const kittChestAt = kitt ? deathAt : undefined
   const sandwormChestAt = sandworm ? deathAt : undefined
+  const gunslingerChestAt = gunslinger ? deathAt : undefined
   const livingSpiderArrivalAt = spider && deathAt === undefined ? spiderArrivalAt : undefined
   const lootAt = lootFlightStart(rewardStartAt ?? chestOpenAt, deathAt, authoredArena, bossId)
   const goldPickups = useMemo(() => new Map(goldFlights.map(flight => [flight.slotId, lootAt + flight.landAtMs])), [goldFlights, lootAt])
@@ -688,9 +812,11 @@ export function RaidScene({
   const activeHeroIdx = slots.findIndex((s) => s.activeTurn || s.charging || (nowPerf - (s.ultAt ?? -Infinity) < 1800))
   const kittActing = Boolean(kittTrial && nowPerf - kittTrial.at < (kittCombat[kittTrial.move]?.durationMs ?? 4000))
   const sandwormActing = Boolean(sandwormTrial && nowPerf - sandwormTrial.at < (sandwormCombat[sandwormTrial.move]?.durationMs ?? 4200))
+  const gunslingerActing = Boolean(gunslingerTrial && nowPerf - gunslingerTrial.at < (gunslingerCombat[gunslingerTrial.move]?.durationMs ?? 3600))
   const bossActing =
     kittActing ||
     sandwormActing ||
+    gunslingerActing ||
     nowPerf - bossAttackAt < 1400 ||
     nowPerf - bossSweepAt < 1400 ||
     nowPerf - bossBreathAt < 1600 ||
@@ -748,6 +874,8 @@ export function RaidScene({
         kittTrial={kittTrial}
         sandworm={sandworm}
         sandwormTrial={sandwormTrial}
+        gunslinger={gunslinger}
+        gunslingerTrial={gunslingerTrial}
         spiderArrivalAt={livingSpiderArrivalAt}
         spiderChestAt={spiderChestAt}
       />
@@ -759,7 +887,7 @@ export function RaidScene({
             ? '#a8d6e8'
             : bossId === 'ember'
               ? '#ffd0b8'
-              : bossId === 'sandworm'
+              : bossId === 'sandworm' || bossId === 'gunslinger'
                 ? '#ffe4c2'
                 : bossId === 'angler'
                   ? '#78c8e8'
@@ -776,7 +904,7 @@ export function RaidScene({
             ? '#c8ecff'
             : bossId === 'ember'
               ? '#ffe0c4'
-              : bossId === 'sandworm'
+              : bossId === 'sandworm' || bossId === 'gunslinger'
                 ? '#ffdba8'
                 : bossId === 'angler'
                   ? '#9ce8ff'
@@ -793,7 +921,7 @@ export function RaidScene({
             ? '#46e2b8'
             : bossId === 'ember'
               ? '#ff7c2c'
-              : bossId === 'sandworm'
+              : bossId === 'sandworm' || bossId === 'gunslinger'
                 ? '#ff9b42'
                 : bossId === 'angler'
                   ? '#26d8ff'
@@ -802,14 +930,16 @@ export function RaidScene({
                     : kalma ? '#93aa9e' : '#a94bf8'
         }
       />
-      <directionalLight position={[4, 2, 1]} intensity={0.95} color={kalma ? '#cbbda9' : bossId === 'sandworm' ? '#ffcc88' : '#ff9d9a'} />
+      <directionalLight position={[4, 2, 1]} intensity={0.95} color={kalma ? '#cbbda9' : bossId === 'sandworm' || bossId === 'gunslinger' ? '#ffcc88' : '#ff9d9a'} />
       {arenaPreview ?? (spider ? <SpiderCavern arrivalAt={livingSpiderArrivalAt} chestAt={spiderChestAt} reducedMotion={reducedMotion} /> : kalma
         ? <KalmaArena slots={actorSlots} trial={kalmaTrial} kalmaCombat={kalmaCombat} defeatedAt={deathAt} hitAt={bossHitAt} reducedMotion={reducedMotion} />
         : kitt
           ? <Suspense fallback={null}><KittArena slots={actorSlots} trial={kittTrial} hitAt={bossHitAt} defeatedAt={deathAt} rain={rain} reducedMotion={reducedMotion} /></Suspense>
           : sandworm
             ? <Suspense fallback={null}><SandwormArena slots={actorSlots} trial={sandwormTrial} hitAt={bossHitAt} defeatedAt={deathAt} sandstorm={sandstorm} reducedMotion={reducedMotion} /></Suspense>
-            : <RitualTable bossId={bossId} slotCount={count} reducedMotion={reducedMotion} sea={sea} rain={rain} referenceWater={referenceWater} ikiTrial={deathAt === undefined ? ikiTrial : undefined} defeatedAt={deathAt} beamReach={beaconDistance} occupiedBerths={occupiedBerths} />)}
+            : gunslinger
+              ? <Suspense fallback={null}><GunslingerArena slots={actorSlots} trial={gunslingerTrial} hitAt={bossHitAt} defeatedAt={deathAt} sandstorm={sandstorm} rain={rain} reducedMotion={reducedMotion} /></Suspense>
+              : <RitualTable bossId={bossId} slotCount={count} reducedMotion={reducedMotion} sea={sea} rain={rain} referenceWater={referenceWater} ikiTrial={deathAt === undefined ? ikiTrial : undefined} defeatedAt={deathAt} beamReach={beaconDistance} occupiedBerths={occupiedBerths} />)}
       {rain && !sea && !reducedMotion && <RainField />}
       <ActorShadowProxies actors={actorSlots} sea={sea} bossId={bossId} chestVisible={chestVisible && !spiderLootStyle}
         showBoss={!authoredArena} gaussianPlayers={actorSlots.some(usesPlayerGaussian)} spiderProxy={spiderShadow} />
@@ -819,6 +949,7 @@ export function RaidScene({
       {spiderChestAt !== undefined && <SpiderTreasureDrop startedAt={spiderChestAt} reducedMotion={reducedMotion} />}
       {kittChestAt !== undefined && <KittTreasureDrop startedAt={kittChestAt} reducedMotion={reducedMotion} />}
       {sandwormChestAt !== undefined && <SandwormTreasureDrop startedAt={sandwormChestAt} reducedMotion={reducedMotion} />}
+      {gunslingerChestAt !== undefined && <GunslingerTreasureDrop startedAt={gunslingerChestAt} reducedMotion={reducedMotion} />}
       {(kalma || arenaPreview) && deathAt !== undefined && <IkiTreasure startedAt={deathAt} position={[0, -.37, -2.30]} />}
       {sea && <IkiTursoActor defeatedAt={deathAt} trial={ikiTrial} reducedMotion={reducedMotion} beam={beaconDistance} />}
       <BossFloorGauge
@@ -844,7 +975,7 @@ export function RaidScene({
           actors={actorSlots}
           showBoss={!authoredArena}
           spiderShadow={bossId === 'spider' ? spiderShadow : undefined}
-          bossId={bossId === 'iki-turso' ? 'angler' : bossId === 'kalma' || bossId === 'kitt' || bossId === 'sandworm' ? 'warden' : bossId}
+          bossId={bossId === 'iki-turso' ? 'angler' : bossId === 'kalma' || bossId === 'kitt' || bossId === 'sandworm' || bossId === 'gunslinger' ? 'warden' : bossId}
           bossHealth={bossHp}
           bossHitAt={bossHitAt}
           bossAttackAt={bossAttackAt}
@@ -868,7 +999,7 @@ export function RaidScene({
           <FlyingLootPacks
             drops={chestDrops}
             startedAt={lootAt}
-            origin={kitt ? kittLootOrigin : sandworm ? sandwormLootOrigin : spider ? spiderLootOrigin : undefined}
+            origin={kitt ? kittLootOrigin : sandworm ? sandwormLootOrigin : gunslinger ? gunslingerLootOrigin : spider ? spiderLootOrigin : undefined}
             riseFromChest={spiderLootStyle}
             slotPositions={slotPositions}
             onDropLand={onDropLand ?? (() => {})}
@@ -876,7 +1007,7 @@ export function RaidScene({
         )}
         {spiderLootStyle && chestVisible && goldFlights.length > 0 && (
           <FlyingGoldCoins flights={goldFlights} startedAt={lootAt} slotPositions={slotPositions}
-            origin={kitt ? kittLootOrigin : sandworm ? sandwormLootOrigin : spiderLootOrigin} reducedMotion={reducedMotion} />
+            origin={kitt ? kittLootOrigin : sandworm ? sandwormLootOrigin : gunslinger ? gunslingerLootOrigin : spiderLootOrigin} reducedMotion={reducedMotion} />
         )}
       </Suspense>
       <Suspense fallback={null}>
@@ -924,7 +1055,7 @@ export function RaidScene({
                             : ''
               }`}
             >
-              {slot.frozen ? '❄ ' : slot.stunned ? '★ ' : slot.poisoned ? '☠ ' : slot.burning ? '🔥 ' : slot.webbed ? '🕸 ' : slot.lootWon ? '🎁 ' : isTank ? '🛡 ' : ''}
+              {slot.frozen ? '❄ ' : slot.stunned ? '★ ' : slot.feared ? '👁 ' : slot.poisoned ? '☠ ' : slot.burning ? '🔥 ' : slot.webbed ? '🕸 ' : slot.lootWon ? '🎁 ' : isTank ? '🛡 ' : ''}
               {slot.card.player || 'Katsoja'}
             </div>
           </Html>
@@ -1009,6 +1140,7 @@ export function RaidScene({
                   stunned={slot.stunned}
                   webbed={slot.webbed}
                   poisoned={slot.poisoned}
+                  feared={slot.feared}
                   guarded={slot.guarded}
                   buffs={slot.buffs}
                   activeTurn={slot.activeTurn}

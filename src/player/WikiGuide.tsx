@@ -38,6 +38,12 @@ const bossAttacks: Record<keyof typeof raidBosses, [string, string][]> = {
     ['Ilmasyöksy (4 kohdetta)', 'Mato hyppää korkealle ilmaan ja syöksyy enintään 4 vierekkäisen pelaajan päälle lyöden kohteet maihin.'],
     ['Kivisylky (3 kiveä)', 'Hiekkamato sylkee pyöreästä suustaan kolme terävää kivenpalaa yhteen kohteeseen peräkkäisillä osumilla.'],
   ],
+  gunslinger: [
+    ['Pikaveto (3 laukausta)', 'Billy the Kid vetää revolverin kotelosta ja ampuu nopeasti enintään 3 pelaajaa peräkkäin.'],
+    ['Tuplalaukaus (2 kohd. · Stun 2k)', 'Ampuu molemmilla revolvereilla yhtä aikaa kahteen pelaajaan tehden vahinkoa ja tainnuttaen kohteet 2 kierrokseksi.'],
+    ['Tuijotus (Pelko -30% · 5k)', 'Kylmä kaksintaistelutuijotus herättää pelkoa: pelaajat tekevät 30 % vähemmän vahinkoa seuraavien 5 kierroksen ajan.'],
+    ['Tuplarevolverit (Ultimate AoE)', 'Billy the Kid vetää molemmat revolverit esiin ja tulittaa kaikkia elossa olevia pelaajia.'],
+  ],
 }
 
 export const guideTitles = {

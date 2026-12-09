@@ -63,6 +63,12 @@ export function validateWeatherRules(raw) {
   return normalizeWeatherRules(raw)
 }
 
+export function weatherPoolForBoss(bossId) {
+  if (bossId === 'sandworm') return ['sandstorm']
+  if (bossId === 'gunslinger') return ['sandstorm', 'rain']
+  return ['rain']
+}
+
 export function weatherKindForBoss(bossId) {
   return bossId === 'sandworm' ? 'sandstorm' : 'rain'
 }
@@ -77,9 +83,26 @@ export function weatherEffectConfig(weather, weatherRules) {
 
 /** @param {string | undefined} bossId @param {any} [weatherRules] */
 export function rollRaidWeather(random = Math.random, bossId = undefined, weatherRules = undefined) {
-  const kind = weatherKindForBoss(bossId)
-  const cfg = weatherEffectConfig(kind, weatherRules)
-  return random() < cfg.chance ? kind : 'clear'
+  const pool = weatherPoolForBoss(bossId)
+  if (pool.length === 1) {
+    const kind = pool[0]
+    const cfg = weatherEffectConfig(kind, weatherRules)
+    return random() < cfg.chance ? kind : 'clear'
+  }
+  // Dual-weather arena (e.g. Wild West Gunslinger supports sandstorm OR rain, NEVER both at once!)
+  const weights = pool.map(kind => ({ kind, chance: weatherEffectConfig(kind, weatherRules).chance }))
+  const sum = weights.reduce((acc, w) => acc + w.chance, 0)
+  if (sum <= 0) return 'clear'
+  const combinedChance = Math.min(1, Math.max(...weights.map(w => w.chance)) + Math.min(...weights.map(w => w.chance)) * 0.5)
+  const r = random()
+  if (r >= combinedChance) return 'clear'
+  const pick = (r / combinedChance) * sum
+  let cursor = 0
+  for (const w of weights) {
+    cursor += w.chance
+    if (pick < cursor) return w.kind
+  }
+  return weights[weights.length - 1].kind
 }
 
 /** @param {number} amount @param {string | undefined} weather @param {any} [weatherRules] */

@@ -10,6 +10,7 @@ const DEBUFF_SOCKETS = [
   { key: 'stunned', icon: '★', glow: '#ffe158', bg: '#382d08' },
   { key: 'webbed', icon: '🕸', glow: '#c88cff', bg: '#26143d' },
   { key: 'poisoned', icon: '☠', glow: '#72f042', bg: '#15300c' },
+  { key: 'feared', icon: '👁', glow: '#ff5228', bg: '#3d100a' },
 ] as const
 
 const BUFF_SOCKETS = [
@@ -24,8 +25,8 @@ export function paintTopDebuffPlate(canvas: HTMLCanvasElement, active: Record<st
   const ctx = canvas.getContext('2d')
   if (!ctx) return
   ctx.clearRect(0, 0, canvas.width, canvas.height)
-  const slotW = 46
-  const gap = 4
+  const slotW = 38
+  const gap = 3
   const totalW = DEBUFF_SOCKETS.length * slotW + (DEBUFF_SOCKETS.length - 1) * gap
   const startX = (canvas.width - totalW) / 2
   const cy = canvas.height / 2
@@ -35,7 +36,7 @@ export function paintTopDebuffPlate(canvas: HTMLCanvasElement, active: Record<st
     const cx = startX + i * (slotW + gap) + slotW / 2
     ctx.save()
     ctx.beginPath()
-    ctx.arc(cx, cy, 19, 0, Math.PI * 2)
+    ctx.arc(cx, cy, 16.5, 0, Math.PI * 2)
     if (on) {
       ctx.shadowColor = sock.glow
       ctx.shadowBlur = 14
@@ -54,7 +55,7 @@ export function paintTopDebuffPlate(canvas: HTMLCanvasElement, active: Record<st
       ctx.stroke()
       ctx.globalAlpha = 0.24
     }
-    ctx.font = 'bold 21px "Segoe UI Emoji", "Apple Color Emoji", sans-serif'
+    ctx.font = 'bold 19px "Segoe UI Emoji", "Apple Color Emoji", sans-serif'
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     ctx.fillStyle = on ? '#ffffff' : '#9688b4'
@@ -191,6 +192,7 @@ const BOSS_BAR_COLORS: Record<BossKind, [string, string, string]> = {
   wasp: ['#d4a010', '#ffe45c', '#ffd438'],
   kitt: ['#d91c3e', '#ff64b8', '#42f5ff'],
   sandworm: ['#c96d24', '#f2b858', '#e88b3a'],
+  gunslinger: ['#b8521c', '#f2b84b', '#e68c32'],
 }
 
 export function paintBossFloorGauge(

@@ -26,6 +26,8 @@ import { kittCombat, kittMoves } from './cards/kittCombat.mjs'
 import type { KittMove, KittTrial } from './overlay/kitt/KittArena'
 import { sandwormCombat, sandwormMoves } from './cards/sandwormCombat.mjs'
 import type { SandwormMove, SandwormTrial } from './overlay/sandworm/SandwormArena'
+import { gunslingerCombat, gunslingerMoves } from './cards/gunslingerCombat.mjs'
+import type { GunslingerMove, GunslingerTrial } from './overlay/gunslinger/GunslingerArena'
 import { ikiMoves, IKI_TARGET, seaActorTransform, type IkiTrial } from './overlay/ikiTurso/rig'
 import { weatherDescription } from './cards/raidWeather.mjs'
 import { IKI_LOCAL_SLOT, useIkiTrial } from './overlay/ikiTurso/useIkiTrial'
@@ -97,6 +99,7 @@ const BOSS_META: Record<BossKind, { name: string; resistances: string[]; weaknes
   kalma: { name: 'Kalma', resistances: ['shadow'], weaknesses: ['gold', 'fire'] },
   kitt: { name: 'K.I.T.T.', resistances: ['fire'], weaknesses: ['lightning', 'water'] },
   sandworm: { name: 'Hiekkamato', resistances: ['fire', 'poison'], weaknesses: ['water', 'ice'] },
+  gunslinger: { name: 'Billy the Kid', resistances: ['fire'], weaknesses: ['water', 'shadow'] },
   'iki-turso': { name: 'Iki-Turso', resistances: ['water', 'ice'], weaknesses: ['lightning'] },
   warden: { name: 'Luuvartija', resistances: ['ice'], weaknesses: ['fire', 'gold'] },
   spider: { name: 'Varjolukki', resistances: ['shadow'], weaknesses: ['fire', 'gold'] },
@@ -193,12 +196,17 @@ function Overlay() {
     new URLSearchParams(location.search).get('boss') === 'sandworm' ? { move: 'intro', at: performance.now() } : undefined)
   const [sandwormPartySize, setSandwormPartySize] = useState<1 | 5 | 12>(5)
   const [sandwormStormPreview, setSandwormStormPreview] = useState(false)
+  const [gunslingerSelected, setGunslingerSelected] = useState(() => new URLSearchParams(location.search).get('boss') === 'gunslinger')
+  const [gunslingerTrial, setGunslingerTrial] = useState<GunslingerTrial | undefined>(() =>
+    new URLSearchParams(location.search).get('boss') === 'gunslinger' ? { move: 'intro', at: performance.now() } : undefined)
+  const [gunslingerPartySize, setGunslingerPartySize] = useState<1 | 5 | 12>(5)
+  const [gunslingerWeatherPreview, setGunslingerWeatherPreview] = useState<'clear' | 'sandstorm' | 'rain'>('clear')
   const kalmaPreview = useKalmaPreview()
   const { trial: kalmaTrial, play: setKalmaTrial } = kalmaPreview
   const [testBoss, setTestBoss] = useState<BossKind | undefined>(() => preview && controls && !arenaEmbed && requestedBoss === 'spider' ? 'spider' : undefined)
   const [demoTable, setDemoTable] = useState<PracticeTable>()
   const demoEngine = useRef<ReturnType<typeof createPracticeRaid> | undefined>(undefined)
-  const [ikiSelected, setIkiSelected] = useState(() => requestedBoss !== 'kalma' && requestedBoss !== 'spider' && requestedBoss !== 'kitt' && requestedBoss !== 'sandworm')
+  const [ikiSelected, setIkiSelected] = useState(() => requestedBoss !== 'kalma' && requestedBoss !== 'spider' && requestedBoss !== 'kitt' && requestedBoss !== 'sandworm' && requestedBoss !== 'gunslinger')
   const [wear, setWear] = useState(0)
   const [localUlt, setLocalUlt] = useState(0)
   const [panel, setPanel] = useState(true)
@@ -260,6 +268,8 @@ function Overlay() {
   const [kittLocalHits, setKittLocalHits] = useState<Record<number, { hitAt: number; dmg: number; stunned?: boolean; burning?: boolean }>>({})
   const [sandwormLocalPopups, setSandwormLocalPopups] = useState<DamagePopup[]>([])
   const [sandwormLocalHits, setSandwormLocalHits] = useState<Record<number, { hitAt: number; dmg: number; stunned?: boolean; knockedDown?: boolean; burning?: boolean }>>({})
+  const [gunslingerLocalPopups, setGunslingerLocalPopups] = useState<DamagePopup[]>([])
+  const [gunslingerLocalHits, setGunslingerLocalHits] = useState<Record<number, { hitAt: number; dmg: number; stunned?: boolean; knockedDown?: boolean; feared?: boolean }>>({})
   const popupHoldMs = () => Math.max(2200, Math.round(getDevRenderSettings().popupDuration * 1000) + 550)
   const [landedCheers, setLandedCheers] = useState<Record<string, number>>({})
   const [landedLoot, setLandedLoot] = useState<Record<string, 'equipment' | 'hero'>>({})
@@ -285,9 +295,10 @@ function Overlay() {
   const kalmaActive = preview && controls && !arenaEmbed && kalmaSelected && !demoTable
   const kittActive = preview && controls && !arenaEmbed && kittSelected && !demoTable
   const sandwormActive = preview && controls && !arenaEmbed && sandwormSelected && !demoTable
-  const round = demoTable?.round ?? (ikiActive || kalmaActive || kittActive || sandwormActive || testBoss !== undefined ? undefined : table?.round)
+  const gunslingerActive = preview && controls && !arenaEmbed && gunslingerSelected && !demoTable
+  const round = demoTable?.round ?? (ikiActive || kalmaActive || kittActive || sandwormActive || gunslingerActive || testBoss !== undefined ? undefined : table?.round)
   const selectedBoss = round?.bossId ?? testBoss ?? (preview ? localBoss : undefined)
-  const bossId: BossKind = ikiActive ? 'iki-turso' : kalmaActive ? 'kalma' : kittActive ? 'kitt' : sandwormActive ? 'sandworm'
+  const bossId: BossKind = ikiActive ? 'iki-turso' : kalmaActive ? 'kalma' : kittActive ? 'kitt' : sandwormActive ? 'sandworm' : gunslingerActive ? 'gunslinger'
     : (selectedBoss ? raidBossId(selectedBoss) : officialRaidBossId(table?.bossId)) as BossKind
   useEffect(() => {
     if (kalmaActive && kalmaPreview.hp === 0) setLocalBossShatterAt(at => Number.isFinite(at) ? at : performance.now())
@@ -295,6 +306,7 @@ function Overlay() {
   const graveyardActive = bossId === 'kalma'
   const kittArenaActive = bossId === 'kitt'
   const sandwormArenaActive = bossId === 'sandworm'
+  const gunslingerArenaActive = bossId === 'gunslinger'
   const cavernActive = bossId === 'spider'
   const seaActive = ikiActive || bossId === 'iki-turso'
   const referenceWater = preview && controls && !arenaEmbed && relativePath === '/overlay' &&
@@ -534,7 +546,7 @@ function Overlay() {
     setLocalPoisonTickAt(-Infinity)
   }
 
-  const previewBosses = ['iki-turso', 'spider', 'kitt', 'sandworm'] as const
+  const previewBosses = ['iki-turso', 'spider', 'kitt', 'sandworm', 'gunslinger'] as const
   function chooseBoss(nextBoss: typeof previewBosses[number]) {
     timers.current.forEach(clearTimeout)
     clearLocalSpiderStatus()
@@ -549,11 +561,158 @@ function Overlay() {
     setSandwormTrial(nextBoss === 'sandworm' ? { move: 'intro', at: performance.now() } : undefined)
     setSandwormLocalPopups([])
     setSandwormLocalHits({})
+    setGunslingerSelected(nextBoss === 'gunslinger')
+    setGunslingerTrial(nextBoss === 'gunslinger' ? { move: 'intro', at: performance.now() } : undefined)
+    setGunslingerLocalPopups([])
+    setGunslingerLocalHits({})
     setIkiSelected(nextBoss === 'iki-turso')
     setLocalBossShatterAt(-Infinity)
     setLocalSpiderArrivalAt(nextBoss === 'spider' ? performance.now() : undefined)
     iki.reset()
     if (nextBoss === 'iki-turso') iki.play('intro')
+  }
+
+  function startGunslingerPracticeRaid(count: 1 | 5 | 12, opts?: { chest?: boolean; outcome?: 'victory' | 'defeat' }) {
+    timers.current.forEach(clearTimeout)
+    const engine = createPracticeRaid()
+    demoEngine.current = engine
+    setLocalBossShatterAt(-Infinity)
+    setLocalTicker('')
+    setReportDismissedId(null)
+    setLandedCheers({})
+    setLandedLoot({})
+    setLootPopups([])
+    const weatherOverride = gunslingerWeatherPreview === 'clear' ? undefined : gunslingerWeatherPreview
+    engine.start('gunslinger', count, Boolean(opts?.chest), opts?.outcome, weatherOverride)
+      .then(next => {
+        if (demoEngine.current !== engine) return
+        if (next?.version !== 6) throw new Error('test raid')
+        setDemoTable(next)
+      })
+      .catch(() => {
+        if (demoEngine.current === engine) setLocalTicker('Billy the Kid -testiraidia ei voitu käynnistää.')
+      })
+  }
+
+  function triggerGunslingerLocalMove(move: GunslingerMove) {
+    timers.current.forEach(clearTimeout)
+    const now = performance.now()
+    setLocalBossShatterAt(-Infinity)
+    setGunslingerLocalPopups([])
+    const count = gunslingerPartySize
+    const targets = move === 'quick_draw'
+      ? (() => {
+          if (count <= 3) return Array.from({ length: count }, (_, i) => i)
+          const step = Math.max(1, Math.floor(count / 3))
+          return [0, step, Math.min(count - 1, step * 2)]
+        })()
+      : move === 'twin_stun'
+        ? (count <= 2 ? Array.from({ length: count }, (_, i) => i) : [0, count - 1])
+        : Array.from({ length: count }, (_, i) => i)
+    setGunslingerTrial({ move, at: now, targetIndices: targets })
+    const spec = gunslingerCombat[move]
+    if (spec?.shout) shoutBossLocal(spec.shout)
+    if (move !== 'intro' && spec) {
+      if (move === 'quick_draw') {
+        const shotTimes = gunslingerCombat.quick_draw.impactTimesMs
+        targets.forEach((tIdx, shotIdx) => {
+          const delayMs = shotTimes[shotIdx] ?? (880 + shotIdx * 260)
+          timers.current.push(window.setTimeout(() => {
+            const hitTime = performance.now()
+            setLocalCameraShakeAt(hitTime)
+            const isCrit = Math.random() < 0.14
+            const dmg = isCrit ? Math.round(gunslingerCombat.quick_draw.baseDamage * 1.45) : gunslingerCombat.quick_draw.baseDamage
+            const pos = actorTransform(tIdx, count).position
+            setGunslingerLocalPopups(prev => [
+              ...prev,
+              {
+                id: `gunslinger-local-${hitTime}-${shotIdx}-${tIdx}`,
+                damage: dmg,
+                critical: isCrit,
+                statusText: `${isCrit ? '💥 KRIT · ' : ''}🔫 PIKAVETO (${shotIdx + 1}/${targets.length})`,
+                position: [pos[0], pos[1] + 1.35, pos[2]],
+                isCounter: true,
+              },
+            ])
+            setGunslingerLocalHits(prev => ({
+              ...prev,
+              [tIdx]: { hitAt: hitTime, dmg: (prev[tIdx]?.dmg ?? 0) + dmg },
+            }))
+            if (shotIdx === targets.length - 1) {
+              timers.current.push(window.setTimeout(() => setGunslingerLocalPopups([]), popupHoldMs()))
+            }
+          }, delayMs))
+        })
+      } else {
+        timers.current.push(window.setTimeout(() => {
+          const hitTime = performance.now()
+          setLocalCameraShakeAt(hitTime)
+          const isCrit = Math.random() < 0.14
+          const baseDmg = 'baseDamage' in spec ? spec.baseDamage : 14
+          const dmg = isCrit ? Math.round(baseDmg * 1.45) : baseDmg
+          const statusText = move === 'stare_down'
+            ? '👁 PELKO (-30% DMG · 5k)'
+            : move === 'twin_stun'
+              ? `${isCrit ? '💥 KRIT · ' : ''}⚡ TUPLALAUKAUS · STUN 2k!`
+              : `${isCrit ? '💥 KRIT · ' : ''}🔥 TUPLAREVOLVERIT!`
+          const nextPopups: DamagePopup[] = targets.map(tIdx => {
+            const pos = actorTransform(tIdx, count).position
+            return {
+              id: `gunslinger-local-${hitTime}-${tIdx}`,
+              damage: dmg,
+              critical: (move === 'dual_barrage' || move === 'twin_stun') && isCrit,
+              statusText,
+              position: [pos[0], pos[1] + 1.35, pos[2]],
+              isCounter: true,
+            }
+          })
+          setGunslingerLocalPopups(nextPopups)
+          setGunslingerLocalHits(prev => {
+            const next = { ...prev }
+            for (const tIdx of targets) {
+              next[tIdx] = {
+                hitAt: hitTime,
+                dmg: (prev[tIdx]?.dmg ?? 0) + dmg,
+                stunned: move === 'twin_stun' ? true : prev[tIdx]?.stunned,
+                knockedDown: move === 'dual_barrage',
+                feared: move === 'stare_down' ? true : prev[tIdx]?.feared,
+              }
+            }
+            return next
+          })
+          if (move === 'dual_barrage') {
+            timers.current.push(window.setTimeout(() => {
+              setGunslingerLocalHits(prev => {
+                const next = { ...prev }
+                for (const tIdx of targets) {
+                  if (next[tIdx]) next[tIdx] = { ...next[tIdx], knockedDown: false }
+                }
+                return next
+              })
+            }, 1450))
+          }
+          if (move === 'twin_stun' || move === 'stare_down') {
+            const clearMs = move === 'stare_down' ? 6800 : 5200
+            timers.current.push(window.setTimeout(() => {
+              setGunslingerLocalHits(prev => {
+                const next = { ...prev }
+                for (const tIdx of targets) {
+                  if (next[tIdx]) {
+                    next[tIdx] = {
+                      ...next[tIdx],
+                      stunned: move === 'twin_stun' ? false : next[tIdx].stunned,
+                      feared: move === 'stare_down' ? false : next[tIdx].feared,
+                    }
+                  }
+                }
+                return next
+              })
+            }, clearMs))
+          }
+          timers.current.push(window.setTimeout(() => setGunslingerLocalPopups([]), popupHoldMs()))
+        }, spec.impactMs))
+      }
+    }
   }
 
   function startSandwormPracticeRaid(count: 1 | 5 | 12, opts?: { chest?: boolean; outcome?: 'victory' | 'defeat' }) {
@@ -1356,7 +1515,7 @@ function Overlay() {
 
     if (kind === 'shatter') {
       setLocalBossShatterAt(now)
-      if (!cavernActive && !sandwormArenaActive) {
+      if (!cavernActive && !sandwormArenaActive && !gunslingerArenaActive) {
         spawnLocalFx({ effect: 'explosions/plasma-explosion', palette: 'arcane', size: 'large', position: bPos, loop: false }, 2400)
       }
       return
@@ -1430,6 +1589,8 @@ function Overlay() {
       ? { move: 'intro', at: round.startedAt - performance.timeOrigin } : undefined
     let encounterSandwormTrial: SandwormTrial | undefined = round.bossId === 'sandworm' && round.phase === 'PLAY_CARD'
       ? { move: 'intro', at: round.startedAt - performance.timeOrigin } : undefined
+    let encounterGunslingerTrial: GunslingerTrial | undefined = round.bossId === 'gunslinger' && round.phase === 'PLAY_CARD'
+      ? { move: 'intro', at: round.startedAt - performance.timeOrigin } : undefined
     const kalmaCombat = {
       shieldHp: 0, shieldMaxHp: Math.ceil(round.bossMaxHp / 3), shieldAt: -Infinity,
       skullsAt: -Infinity, skullTargetIndices: [] as number[], skullHitAt: -Infinity,
@@ -1458,6 +1619,7 @@ function Overlay() {
             knockedDown: false,
             webbed: false,
             poisoned: false,
+            feared: false,
             poisonTickAt: -Infinity,
             guarded: false,
             buffs: {
@@ -1555,6 +1717,7 @@ function Overlay() {
             slot.hitAt = perfAt
             if (ev.guarded) slot.guardAt = perfAt
             if (ev.stunned) slot.stunned = true
+            if (ev.feared) slot.feared = true
             if (ev.knockdown) slot.knockedDown = ageMs < 1350
             if (ev.poisoned) {
               slot.poisoned = true
@@ -1594,6 +1757,53 @@ function Overlay() {
             })
           }
         }
+      } else if (ev.kind === 'gunslinger_move' && ev.gunslingerMove) {
+        const at = round.startedAt + ev.atMs - performance.timeOrigin
+        const ids = ev.gunslingerTargets?.length ? ev.gunslingerTargets : (ev.targetId ? [ev.targetId] : [])
+        const targetIndices = ids.map(id => round.slots.findIndex(slot => slot.id === id)).filter(i => i >= 0)
+        encounterGunslingerTrial = { move: ev.gunslingerMove, at, targetIndices }
+        if (ageMs < 1950) bossShout = gunslingerCombat[ev.gunslingerMove]?.shout ?? ''
+      } else if (ev.kind === 'gunslinger_hit' && ev.targetId) {
+        const slot = slotState.get(ev.targetId)
+        if (slot) {
+          if (ev.slotHp !== undefined) slot.hp = ev.slotHp
+          if (ev.ultAfter !== undefined) slot.ult = ev.ultAfter
+          if (ev.shieldAfter !== undefined) slot.shieldHp = ev.shieldAfter
+          if (ev.feared) slot.feared = true
+          if (ev.dodged) slot.dodgeAt = perfAt
+          else {
+            slot.hitAt = perfAt
+            if (ev.guarded) slot.guardAt = perfAt
+            if (ev.stunned) slot.stunned = true
+            if (ev.knockdown) slot.knockedDown = ageMs < 1350
+          }
+          if (ageMs < 520) cameraShakeAt = perfAt
+          if (ageMs < popupLifeMs) {
+            const index = round.slots.findIndex(entry => entry.id === ev.targetId)
+            const [x, y, z] = positionOf(index)
+            const statusText = ev.dodged
+              ? '💨 VÄISTI!'
+              : ev.guarded
+                ? '🛡 TORJUI!'
+                : ev.stunned
+                  ? `⚡ TAINNUTETTU (${ev.stunTurns ?? 2}k)!`
+                  : ev.feared
+                    ? '👁 PELKO (-30% DMG · 5k)'
+                    : ev.knockdown
+                      ? '🔥 KAATUI!'
+                      : ev.gunslingerMove === 'quick_draw'
+                        ? '🔫 PIKAVETO!'
+                        : undefined
+            popups.push({
+              id: ev.id,
+              position: [x, y + 1.12, z],
+              damage: ev.dodged ? 0 : (ev.damage ?? 0),
+              critical: ev.critical,
+              statusText: ev.critical && !ev.dodged ? (statusText ? `💥 KRIT · ${statusText}` : '💥 KRIITTINEN!') : statusText,
+              isCounter: !ev.dodged,
+            })
+          }
+        }
       } else if (ev.kind === 'sandworm_move' && ev.sandwormMove) {
         const at = round.startedAt + ev.atMs - performance.timeOrigin
         const ids = ev.sandwormTargets?.length ? ev.sandwormTargets : (ev.targetId ? [ev.targetId] : [])
@@ -1611,6 +1821,7 @@ function Overlay() {
             slot.hitAt = perfAt
             if (ev.guarded) slot.guardAt = perfAt
             if (ev.stunned) slot.stunned = true
+            if (ev.feared) slot.feared = true
             if (ev.knockdown) slot.knockedDown = ageMs < 1350
             if (ev.burning) {
               slot.burning = true
@@ -1633,6 +1844,53 @@ function Overlay() {
                       ? '🌪 SOKEUTETTU (-30%)'
                       : ev.burning
                         ? '🔥 POLTTO!'
+                        : undefined
+            popups.push({
+              id: ev.id,
+              position: [x, y + 1.12, z],
+              damage: ev.dodged ? 0 : (ev.damage ?? 0),
+              critical: ev.critical,
+              statusText: ev.critical && !ev.dodged ? (statusText ? `💥 KRIT · ${statusText}` : '💥 KRIITTINEN!') : statusText,
+              isCounter: !ev.dodged,
+            })
+          }
+        }
+      } else if (ev.kind === 'gunslinger_move' && ev.gunslingerMove) {
+        const at = round.startedAt + ev.atMs - performance.timeOrigin
+        const ids = ev.gunslingerTargets?.length ? ev.gunslingerTargets : (ev.targetId ? [ev.targetId] : [])
+        const targetIndices = ids.map(id => round.slots.findIndex(slot => slot.id === id)).filter(i => i >= 0)
+        encounterGunslingerTrial = { move: ev.gunslingerMove, at, targetIndices }
+        if (ageMs < 1950) bossShout = gunslingerCombat[ev.gunslingerMove]?.shout ?? ''
+      } else if (ev.kind === 'gunslinger_hit' && ev.targetId) {
+        const slot = slotState.get(ev.targetId)
+        if (slot) {
+          if (ev.slotHp !== undefined) slot.hp = ev.slotHp
+          if (ev.ultAfter !== undefined) slot.ult = ev.ultAfter
+          if (ev.shieldAfter !== undefined) slot.shieldHp = ev.shieldAfter
+          if (ev.feared) slot.feared = true
+          if (ev.dodged) slot.dodgeAt = perfAt
+          else {
+            slot.hitAt = perfAt
+            if (ev.guarded) slot.guardAt = perfAt
+            if (ev.stunned) slot.stunned = true
+            if (ev.knockdown) slot.knockedDown = ageMs < 1350
+          }
+          if (ageMs < 520) cameraShakeAt = perfAt
+          if (ageMs < popupLifeMs) {
+            const index = round.slots.findIndex(entry => entry.id === ev.targetId)
+            const [x, y, z] = positionOf(index)
+            const statusText = ev.dodged
+              ? '💨 VÄISTI!'
+              : ev.guarded
+                ? '🛡 TORJUI!'
+                : ev.stunned
+                  ? `⚡ TAINNUTETTU (${ev.stunTurns ?? 2}k)!`
+                  : ev.feared
+                    ? '👁 PELKO (-30% DMG · 5k)'
+                    : ev.knockdown
+                      ? '🔥 KAATUI!'
+                      : ev.gunslingerMove === 'quick_draw'
+                        ? '🔫 PIKAVETO!'
                         : undefined
             popups.push({
               id: ev.id,
@@ -1784,7 +2042,7 @@ function Overlay() {
         const s = slotState.get(ev.slotId)
         const idx = round.slots.findIndex((r) => r.id === ev.slotId)
         if (s) {
-          s.stunned = false
+          s.stunned = Boolean(ev.stunTurnsLeft && ev.stunTurnsLeft > 0)
           s.knockedDown = false
           s.charging = false
           s.burning = false
@@ -1893,6 +2151,7 @@ function Overlay() {
           s.burning = false
           if (ev.ultAfter !== undefined) s.ult = ev.ultAfter
           if (ev.webbedTurns !== undefined) s.webbed = ev.webbedTurns > 0
+          if (!ev.fearWeakened) s.feared = false
           if (ev.kind === 'ultimate') s.ultAt = perfAt
           else {
             s.attackAt = perfAt
@@ -1995,6 +2254,7 @@ function Overlay() {
           const tagParts: string[] = []
           if (ev.missed) tagParts.push(ev.blindMiss ? '💨 SOKEUTETTU · HUTI!' : ev.weatherMiss ? '🌪 HIEKKAMYRSKY · HUTI!' : 'HUTI')
           if (ev.empWeakened && !ev.missed) tagParts.push('⚡ EMP -15%')
+          if (ev.fearWeakened && !ev.missed) tagParts.push('👁 PELKO -30%')
           if (ev.kind === 'ultimate' && ev.ultName) tagParts.push(`⚡ ${ev.ultName.toUpperCase()}!`)
           if (ev.shieldBash) tagParts.push('🛡 KILPI-ISKU · AGGRO!')
           if (ev.doubleAttack) tagParts.push('⚡ TUPLAISKU!')
@@ -2538,6 +2798,7 @@ function Overlay() {
           s.stunned = false
           s.knockedDown = false
           s.webbed = false
+          s.feared = false
           s.destroyAt = perfAt
         }
         if (idx >= 0 && ageMs < 950) {
@@ -2548,7 +2809,7 @@ function Overlay() {
         bossHp = 0
         bossShatterAt = perfAt
         if (round.bossId !== 'spider') {
-          if (round.bossId !== 'sandworm' && ageMs < 2400) {
+          if (round.bossId !== 'sandworm' && round.bossId !== 'gunslinger' && ageMs < 2400) {
             liveFx.push({ id: ev.id + '-boom', effect: 'explosions/plasma-explosion', palette: 'arcane', size: 'large', position: bPos, loop: false })
           }
           for (const s of slotState.values()) {
@@ -2583,6 +2844,7 @@ function Overlay() {
         knockedDown: st.knockedDown,
         webbed: st.webbed,
         poisoned: st.poisoned,
+        feared: st.feared,
         guarded: st.guarded,
         buffs: st.buffs,
         activeTurn: st.activeTurn,
@@ -2609,6 +2871,7 @@ function Overlay() {
       kalmaCombat: round.bossId === 'kalma' && round.phase === 'REVEAL_AND_BATTLE' && bossHp > 0 ? kalmaCombat : undefined,
       kittTrial: round.phase === 'REWARD' ? undefined : encounterKittTrial,
       sandwormTrial: round.phase === 'REWARD' ? undefined : encounterSandwormTrial,
+      gunslingerTrial: round.phase === 'REWARD' ? undefined : encounterGunslingerTrial,
       seaTrial: round.phase === 'REWARD' ? undefined : seaTrial,
       bossId: round.bossId,
       bossName: round.bossName,
@@ -2769,6 +3032,7 @@ function Overlay() {
     if (localPopup) list.push(localPopup)
     if (kittLocalPopups.length) list.push(...kittLocalPopups)
     if (sandwormLocalPopups.length) list.push(...sandwormLocalPopups)
+    if (gunslingerLocalPopups.length) list.push(...gunslingerLocalPopups)
     if (visualHit) {
       const bPos = ikiActive ? IKI_TARGET : bossTargetPos(bossId)
       list.push({
@@ -2793,7 +3057,7 @@ function Overlay() {
       }
     }
     return list
-  }, [visualHit, bossId, card.name, localPopup, kittLocalPopups, sandwormLocalPopups, ikiActive])
+  }, [visualHit, bossId, card.name, localPopup, kittLocalPopups, sandwormLocalPopups, gunslingerLocalPopups, ikiActive])
 
   const localStrike: StrikeSignal | undefined =
     strikeWeapon !== null
@@ -2808,7 +3072,7 @@ function Overlay() {
 
   const combinedLiveFx = roundView ? [...roundView.liveFx, ...localLiveFx].slice(-8) : localLiveFx
   const obsIdleFade = !arenaEmbed && !controls && !roundActive && !Number.isFinite(chestOpenAt) && !hit && !opening && localLiveFx.length === 0
-  const activeBossName = kalmaActive ? 'Kalma' : kittActive ? 'K.I.T.T.' : sandwormActive ? 'Hiekkamato' : ikiActive ? 'Iki-Turso' : roundView ? roundView.bossName : bossTitle(bossId)
+  const activeBossName = kalmaActive ? 'Kalma' : kittActive ? 'K.I.T.T.' : sandwormActive ? 'Hiekkamato' : gunslingerActive ? 'Billy the Kid' : ikiActive ? 'Iki-Turso' : roundView ? roundView.bossName : bossTitle(bossId)
   const myrskymeriActive = seaActive && !referenceWater
   const kittPreviewSlots = useMemo(
     () =>
@@ -2843,8 +3107,27 @@ function Overlay() {
       }),
     [iki.crew, sandwormPartySize, sandwormLocalHits],
   )
-  const sceneSlots = kalmaActive ? kalmaPreview.crew(iki.crew) : kittActive ? kittPreviewSlots : sandwormActive ? sandwormPreviewSlots : ikiActive ? iki.slots : roundView ? roundView.slots : localPreview ? localSlots : []
-  const sceneRain = (preview && controls && !arenaEmbed && (seaActive || kittArenaActive) && !roundActive) || (roundActive && round.weather === 'rain')
+  const gunslingerPreviewSlots = useMemo(
+    () =>
+      iki.crew.slice(0, gunslingerPartySize).map((slot, idx) => {
+        const hitInfo = gunslingerLocalHits[idx]
+        if (!hitInfo) return slot
+        const hp = Math.max(1, slot.maxHp - (hitInfo.dmg % Math.max(1, slot.maxHp - 1)))
+        return {
+          ...slot,
+          hp,
+          hitAt: hitInfo.hitAt,
+          stunned: Boolean(hitInfo.stunned),
+          knockedDown: Boolean(hitInfo.knockedDown),
+          feared: Boolean(hitInfo.feared),
+        }
+      }),
+    [iki.crew, gunslingerPartySize, gunslingerLocalHits],
+  )
+  const sceneSlots = kalmaActive ? kalmaPreview.crew(iki.crew) : kittActive ? kittPreviewSlots : sandwormActive ? sandwormPreviewSlots : gunslingerActive ? gunslingerPreviewSlots : ikiActive ? iki.slots : roundView ? roundView.slots : localPreview ? localSlots : []
+  const sceneRain = (preview && controls && !arenaEmbed && (seaActive || kittArenaActive) && !roundActive)
+    || (gunslingerActive && gunslingerWeatherPreview === 'rain')
+    || (roundActive && round.weather === 'rain')
   const sceneHp = Number.isFinite(chestOpenAt) ? 0 : kalmaActive ? kalmaPreview.hp : roundView ? roundView.bossHp : arenaEmbed ? practiceMaxHealth : localBossHp
   const sceneMaxHp = roundView ? roundView.bossMaxHp : practiceMaxHealth
   const sceneDefeatAt = round?.defeatedAt !== undefined && roundView?.bossHp === 0
@@ -2895,12 +3178,13 @@ function Overlay() {
               referenceWater={referenceWater}
               previewFrame={preview && controls && !arenaEmbed}
               rain={sceneRain}
-              sandstorm={sandwormActive ? sandwormStormPreview : round?.weather === 'sandstorm'}
+              sandstorm={sandwormActive ? sandwormStormPreview : gunslingerActive ? gunslingerWeatherPreview === 'sandstorm' : round?.weather === 'sandstorm'}
               kalma={graveyardActive}
               kalmaTrial={kalmaActive ? kalmaTrial : roundView?.kalmaTrial}
               kalmaCombat={kalmaActive ? kalmaPreview.combat : roundView?.kalmaCombat}
               kittTrial={kittActive ? kittTrial : roundView?.kittTrial}
               sandwormTrial={sandwormActive ? sandwormTrial : roundView?.sandwormTrial}
+              gunslingerTrial={gunslingerActive ? gunslingerTrial : roundView?.gunslingerTrial}
               ikiTrial={sceneTrial}
               spiderArrivalAt={spiderArrivalAt}
               bossId={roundView ? roundView.bossId : bossId}
@@ -2970,7 +3254,7 @@ function Overlay() {
         </Suspense>
       )}
 
-      {localPreview && <DevRenderPanel referenceWater={referenceWater} sea={seaActive} kitt={kittArenaActive} arena={myrskymeriActive || cavernActive || kittArenaActive || sandwormArenaActive} />}
+      {localPreview && <DevRenderPanel referenceWater={referenceWater} sea={seaActive} kitt={kittArenaActive} arena={myrskymeriActive || cavernActive || kittArenaActive || sandwormArenaActive || gunslingerArenaActive} />}
 
       {localPreview && (
         <aside className="trial-panel">
@@ -2997,6 +3281,41 @@ function Overlay() {
                   onClick={() => chooseBoss('kitt')}>K.I.T.T. · Miami Neon</button>}
                 {preview && !roundActive && <button type="button" aria-pressed={sandwormArenaActive}
                   onClick={() => chooseBoss('sandworm')}>Hiekkamato · Dyynit</button>}
+                {preview && !roundActive && <button type="button" aria-pressed={gunslingerArenaActive}
+                  onClick={() => chooseBoss('gunslinger')}>Billy the Kid · Villi Länsi</button>}
+                {gunslingerActive && (
+                  <>
+                    <div style={{ display: 'flex', gap: 4, width: '100%' }}>
+                      {([1, 5, 12] as const).map(n => (
+                        <button key={n} type="button" aria-pressed={gunslingerPartySize === n} style={{ flex: 1 }}
+                          onClick={() => setGunslingerPartySize(n)}>
+                          {n} pel.
+                        </button>
+                      ))}
+                    </div>
+                    {gunslingerMoves.map(([move, label]) => (
+                      <button key={move} type="button" onClick={() => triggerGunslingerLocalMove(move as GunslingerMove)}>
+                        {label}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      aria-pressed={gunslingerWeatherPreview !== 'clear'}
+                      onClick={() => setGunslingerWeatherPreview(w => w === 'clear' ? 'sandstorm' : w === 'sandstorm' ? 'rain' : 'clear')}
+                    >
+                      {gunslingerWeatherPreview === 'clear'
+                        ? '☀️ Sää: Selkeä'
+                        : gunslingerWeatherPreview === 'sandstorm'
+                          ? '🌪 Sää: Hiekkamyrsky'
+                          : '🌧 Sää: Vesisade'}
+                    </button>
+                    <button type="button" onClick={() => startGunslingerPracticeRaid(1)}>Testiraidi (1 pel.)</button>
+                    <button type="button" onClick={() => startGunslingerPracticeRaid(5)}>Testiraidi (5 pel.)</button>
+                    <button type="button" onClick={() => startGunslingerPracticeRaid(12)}>Testiraidi (12 pel.)</button>
+                    <button type="button" onClick={() => startGunslingerPracticeRaid(gunslingerPartySize, { outcome: 'victory' })}>Voitto + Arkku</button>
+                    <button type="button" onClick={() => startGunslingerPracticeRaid(gunslingerPartySize, { outcome: 'defeat' })}>Tappio-testi</button>
+                  </>
+                )}
                 {sandwormActive && (
                   <>
                     <div style={{ display: 'flex', gap: 4, width: '100%' }}>
@@ -3057,11 +3376,11 @@ function Overlay() {
                   <button type="button" key={move} onClick={() => iki.play(move)}>{label}</button>
                 ))}
                 {actionsForBoss(roundView ? roundView.bossId : bossId)
-                  .filter(([kind]) => (!seaActive && !graveyardActive && !kittArenaActive && !sandwormArenaActive) || ['boss', 'shatter', 'damage', 'fireball', 'ultimate', 'gear', 'destroy', 'chest_demo'].includes(kind))
+                  .filter(([kind]) => (!seaActive && !graveyardActive && !kittArenaActive && !sandwormArenaActive && !gunslingerArenaActive) || ['boss', 'shatter', 'damage', 'fireball', 'ultimate', 'gear', 'destroy', 'chest_demo'].includes(kind))
                   .filter(([kind]) => !cavernActive || (kind !== 'raid5' && kind !== 'raid10'))
                   .map(([key, label]) => (
                   <button type="button" key={key} onClick={() => triggerTest(key)}>
-                    {key === 'shatter' && kittArenaActive ? 'K.I.T.T. räjähdys & arkku' : key === 'shatter' && sandwormArenaActive ? 'Hiekkamato kuolema & arkku' : label}
+                    {key === 'shatter' && kittArenaActive ? 'K.I.T.T. räjähdys & arkku' : key === 'shatter' && sandwormArenaActive ? 'Hiekkamato kuolema & arkku' : key === 'shatter' && gunslingerArenaActive ? 'Billy the Kid kuolema & arkku' : label}
                   </button>
                 ))}
                 <button type="button" className="trial-reset" onClick={() => {
@@ -3073,6 +3392,9 @@ function Overlay() {
                   setSandwormTrial(sandwormArenaActive ? { move: 'intro', at: performance.now() } : undefined)
                   setSandwormLocalPopups([])
                   setSandwormLocalHits({})
+                  setGunslingerTrial(gunslingerArenaActive ? { move: 'intro', at: performance.now() } : undefined)
+                  setGunslingerLocalPopups([])
+                  setGunslingerLocalHits({})
                   triggerTest('reset')
                   demoEngine.current = undefined
                   setDemoTable(undefined)

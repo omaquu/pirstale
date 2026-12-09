@@ -28,6 +28,7 @@ import {
 import { ikiTursoCombat } from '../src/cards/ikiTursoCombat.mjs'
 import { kittCombat, pickAdjacentLivingPair, pickSmokeTargets } from '../src/cards/kittCombat.mjs'
 import { sandwormCombat, pickSandwormCluster } from '../src/cards/sandwormCombat.mjs'
+import { gunslingerCombat, pickQuickDrawTargets } from '../src/cards/gunslingerCombat.mjs'
 import { spiderArrival } from '../src/cards/varjolukkiCinematic.mjs'
 import { dayMs, equipmentPack, weaponPack, classicPack, betaPack, boosterPacks, findShopPack, merchantShelf, merchantValue, merchantSeller, listingPrice, listingTerms, marketDiscounts, marketTaxPercent, shopStock } from '../src/player/trading.mjs'
 import { activeHeroPacks, availableHeroPacks, findHeroPack, grantHeroPacks, heroPackHasCards, pickRewardHeroPack, rewardHeroPacks } from '../src/cards/heroPacks.mjs'
@@ -542,6 +543,7 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
       hits: slot.condition.spent ?? 0,
       frozen: false,
       stunned: false,
+      stunTurns: 0,
       webbedTurns: 0,
       burningTurns: 0,
       poisonTurns: 0,
@@ -657,6 +659,8 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
   let skullTargets = []
   let partyEmpWeakenedNext = false
   let partyEmpWeakenedNow = false
+  let partyFearRoundsLeft = 0
+  let partyFearWeakenedNow = false
 
   function damageBoss(raw, atMs) {
     const damage = damageAgainstBoss(raw)
@@ -855,6 +859,106 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
               guarded,
               dodged,
               knockdown,
+              bossHp,
+            })
+            if (hero.hp === 0) {
+              timeline.push({ id: nextId(), atMs: impactAt + 180, kind: 'card_down', targetId: hero.slot.id, slotHp: 0, bossHp })
+            }
+          }
+        }
+        cursor += skill.durationMs
+      } else if (round.bossId === 'gunslinger') {
+        // Rotate Billy the Kid signature skills:
+        // 1) quick_draw   (whips revolver from hip holster & rapidly shoots up to 3 players)
+        // 2) twin_stun    (fires BOTH revolvers simultaneously at 2 players -> DMG + 2-round STUN!)
+        // 3) stare_down   (high-noon dread stare -> Fear debuff: players deal -30% DMG for next 5 rounds!)
+        // 4) dual_barrage (Ultimate: draws BOTH revolvers & shoots ALL living players!)
+        const move = ['quick_draw', 'twin_stun', 'stare_down', 'dual_barrage'][(bossTurnCount - 1) % 4]
+        const skill = gunslingerCombat[move]
+        const anchor = pickTankOr(living, living[bossTurnCount % living.length]).target
+        const targets = move === 'quick_draw' || move === 'twin_stun'
+          ? pickQuickDrawTargets(living, round.slots, skill.maxTargets ?? 2, anchor)
+          : [...living]
+        const targetIds = targets.map(hero => hero.slot.id)
+        const targetNames = targets.map(labelOf).join(', ')
+        if (move === 'stare_down') {
+          partyFearRoundsLeft = Math.max(partyFearRoundsLeft, skill.fearRounds ?? 5)
+        }
+        timeline.push({
+          id: nextId(),
+          atMs: cursor,
+          kind: 'gunslinger_move',
+          gunslingerMove: move,
+          targetId: targetIds[0],
+          gunslingerTargets: targetIds,
+          bossHp,
+          ticker: move === 'quick_draw'
+            ? `🔫 Billy the Kid: ${skill.label} → ${targetNames}!`
+            : move === 'twin_stun'
+              ? `⚡ Billy the Kid: ${skill.label} → ${targetNames} (Stun 2 kierrosta)!`
+              : move === 'stare_down'
+                ? `👁 Billy the Kid: ${skill.label} — Pelko (-30% DMG · 5 kierrosta)!`
+                : `🔥 Billy the Kid: ${skill.label} — ampuu KAIKKIA pelaajia!`,
+        })
+        if (move === 'quick_draw') {
+          const offsets = skill.impactTimesMs
+          for (let shotIdx = 0; shotIdx < offsets.length; shotIdx++) {
+            const hero = targets[shotIdx % targets.length]
+            if (!hero || hero.hp <= 0) continue
+            const impactAt = cursor + offsets[shotIdx]
+            const { dmg, blocked, guarded, dodged, critical } = applyDamageToHero(hero, skill.baseDamage * sizeScale)
+            if (!dodged) addUlt(hero, ultGainDamaged + (guarded ? 6 : 0))
+            timeline.push({
+              id: nextId(),
+              atMs: impactAt,
+              kind: 'gunslinger_hit',
+              gunslingerMove: move,
+              targetId: hero.slot.id,
+              damage: dmg,
+              critical: critical || undefined,
+              shieldBlocked: blocked,
+              shieldAfter: hero.shieldHp,
+              slotHp: hero.hp,
+              ultAfter: hero.ult,
+              guarded,
+              dodged,
+              bossHp,
+            })
+            if (hero.hp === 0) {
+              timeline.push({ id: nextId(), atMs: impactAt + 180, kind: 'card_down', targetId: hero.slot.id, slotHp: 0, bossHp })
+            }
+          }
+        } else {
+          const impactAt = cursor + skill.impactMs
+          for (const hero of targets) {
+            if (hero.hp <= 0) continue
+            const { dmg, blocked, guarded, dodged, critical } = applyDamageToHero(hero, skill.baseDamage * sizeScale)
+            if (!dodged) addUlt(hero, ultGainDamaged + (guarded ? 6 : 0))
+            const feared = move === 'stare_down'
+            const stunned = move === 'twin_stun' && !dodged && hero.hp > 0
+            if (stunned) {
+              hero.stunTurns = Math.max(hero.stunTurns, skill.stunRounds ?? 2)
+              hero.stunned = true
+            }
+            const knockdown = move === 'dual_barrage' && !dodged && !guarded && hero.hp > 0
+            timeline.push({
+              id: nextId(),
+              atMs: impactAt,
+              kind: 'gunslinger_hit',
+              gunslingerMove: move,
+              targetId: hero.slot.id,
+              damage: dmg,
+              critical: critical || undefined,
+              shieldBlocked: blocked,
+              shieldAfter: hero.shieldHp,
+              slotHp: hero.hp,
+              ultAfter: hero.ult,
+              guarded,
+              dodged,
+              stunned: stunned || undefined,
+              stunTurns: stunned ? (skill.stunRounds ?? 2) : undefined,
+              feared: feared || undefined,
+              knockdown: knockdown || undefined,
               bossHp,
             })
             if (hero.hp === 0) {
@@ -1318,6 +1422,8 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
     if (startingSide === 'boss') takeBossTurn()
     partyEmpWeakenedNow = partyEmpWeakenedNext
     partyEmpWeakenedNext = false
+    partyFearWeakenedNow = partyFearRoundsLeft > 0
+    if (partyFearRoundsLeft > 0) partyFearRoundsLeft -= 1
     for (const actor of order) {
       if (actor.hp <= 0 || bossHp <= 0) continue
 
@@ -1397,8 +1503,9 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
         continue
       }
 
-      if (actor.stunned) {
-        actor.stunned = false
+      if (actor.stunned || actor.stunTurns > 0) {
+        actor.stunTurns = Math.max(0, actor.stunTurns - 1)
+        actor.stunned = actor.stunTurns > 0
         timeline.push({
           id: nextId(),
           atMs: cursor,
@@ -1406,6 +1513,7 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
           slotId: actor.slot.id,
           slotHp: actor.hp,
           shieldAfter: actor.shieldHp,
+          stunTurnsLeft: actor.stunTurns,
           bossHp,
           ticker: `★ ${labelOf(actor)} on tainnutettu — vuoro ohitettu`,
         })
@@ -1467,6 +1575,7 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
             if (ultDef.cleanse) {
               ally.frozen = false
               ally.stunned = false
+              ally.stunTurns = 0
               ally.webbedTurns = 0
               ally.burningTurns = 0
               ally.poisonTurns = 0
@@ -1513,8 +1622,10 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
           const effAtk = actor.stats.attack + actor.buffAtk
           const mult = ultDef.damageMult ?? 2.25
           const empMult = partyEmpWeakenedNow ? kittCombat.emp_pulse.weakenFactor : 1
-          const unbuffedRaw = Math.round((actor.stats.attack * mult + actor.hero.tier * 4 + (actor.hero.skill === 'nova' ? 14 : 0)) * elMod.mult * empMult)
-          const raw = Math.round((effAtk * mult + actor.hero.tier * 4 + (actor.hero.skill === 'nova' ? 14 : 0)) * elMod.mult * empMult)
+          const fearMult = partyFearWeakenedNow ? gunslingerCombat.stare_down.fearFactor : 1
+          const debuffMult = empMult * fearMult
+          const unbuffedRaw = Math.round((actor.stats.attack * mult + actor.hero.tier * 4 + (actor.hero.skill === 'nova' ? 14 : 0)) * elMod.mult * debuffMult)
+          const raw = Math.round((effAtk * mult + actor.hero.tier * 4 + (actor.hero.skill === 'nova' ? 14 : 0)) * elMod.mult * debuffMult)
           const damage = damageBoss(Math.max(2, raw), cursor)
           attributeBuffDamage(actor, unbuffedRaw, damage)
           timeline.push({
@@ -1529,6 +1640,7 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
             resisted: elMod.resisted,
             weakHit: elMod.weakHit,
             empWeakened: partyEmpWeakenedNow || undefined,
+            fearWeakened: partyFearWeakenedNow || undefined,
             ultBefore,
             ultAfter: 0,
             ultGain: 0,
@@ -1590,8 +1702,10 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
           actor.hits += 1
           const webMult = webbedNow ? 0.6 : 1
           const empMult = partyEmpWeakenedNow ? kittCombat.emp_pulse.weakenFactor : 1
-          const unbuffedBase = Math.max(2, Math.round((actor.stats.attack + (nova ? 12 + actor.hero.tier * 2 : 0)) * webMult * empMult * elMod.mult))
-          const base = Math.max(2, Math.round((actor.stats.attack + actor.buffAtk + (nova ? 12 + actor.hero.tier * 2 : 0)) * webMult * empMult * elMod.mult))
+          const fearMult = partyFearWeakenedNow ? gunslingerCombat.stare_down.fearFactor : 1
+          const debuffMult = webMult * empMult * fearMult * elMod.mult
+          const unbuffedBase = Math.max(2, Math.round((actor.stats.attack + (nova ? 12 + actor.hero.tier * 2 : 0)) * debuffMult))
+          const base = Math.max(2, Math.round((actor.stats.attack + actor.buffAtk + (nova ? 12 + actor.hero.tier * 2 : 0)) * debuffMult))
           const unbuffedDmg = critOnlyFromBuff ? unbuffedBase : critical ? Math.round(unbuffedBase * 1.5) : unbuffedBase
           const rawDmg = critical ? Math.round(base * 1.5) : base
           const damage = damageBoss(Math.max(2, isFollowup ? Math.round(rawDmg * 0.8) : rawDmg), cursor)
@@ -1613,6 +1727,7 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
             resisted: elMod.resisted,
             weakHit: elMod.weakHit,
             empWeakened: partyEmpWeakenedNow || undefined,
+            fearWeakened: partyFearWeakenedNow || undefined,
             nova,
             webbed: webbedNow,
             webbedTurns: actor.webbedTurns,
@@ -1727,7 +1842,7 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
       },
     ]),
   )
-  if (round.bossId === 'iki-turso' || round.bossId === 'kalma' || round.bossId === 'kitt' || round.bossId === 'sandworm') timeline.sort((a, b) => a.atMs - b.atMs)
+  if (round.bossId === 'iki-turso' || round.bossId === 'kalma' || round.bossId === 'kitt' || round.bossId === 'sandworm' || round.bossId === 'gunslinger') timeline.sort((a, b) => a.atMs - b.atMs)
   return { timeline, durationMs, winner, bossHp, outcomes, chestDrops, combatReport }
 }
 

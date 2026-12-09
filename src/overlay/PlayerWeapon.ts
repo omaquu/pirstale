@@ -36,7 +36,7 @@ export function usePlayerBattleSampler(slot: ActorSlot, reducedMotion: boolean, 
   const phase = useMemo(() => Array.from(slot.id).reduce((value,c) => (value*31+c.charCodeAt(0))>>>0,0)%997/97,[slot.id])
   const [x,y,z] = slot.position
   const [aimX,aimY,aimZ] = slot.aimAt ?? [x,y+.8,z+2]
-  const { yaw,scale,attackAt,followup,shieldBash,hurtAt,cheerAt,lootWon,goldAt } = slot
+  const { yaw,scale,attackAt,followup,shieldBash,hurtAt,cheerAt,lootWon,goldAt,stunned,knockedDown } = slot
   return useCallback((pose: Float32Array,time: number) => {
     const now = performance.now(), age = reducedMotion ? Infinity : (now-(attackAt ?? -Infinity))/1000
     const clock = reducedMotion ? 0 : time+phase
@@ -50,6 +50,36 @@ export function usePlayerBattleSampler(slot: ActorSlot, reducedMotion: boolean, 
     }
     rig.aim.set(aimX,aimY,aimZ).applyMatrix4(rig.inverse.copy(rig.transform).invert())
     rig.sample(pose,style,Boolean(followup),Boolean(shieldBash),age,0,rig.aim,clock,hurt,cheer)
+    // Visible whole-body hit flinch, dizzy stun sway, and knockdown reaction on Gaussian heroes!
+    if (!reducedMotion) {
+      const flinch = hurt >= 0 && hurt < 0.62
+        ? Math.sin((hurt / 0.62) * Math.PI) * Math.exp(-hurt * 2.2)
+        : 0
+      if (knockedDown) {
+        rig.rock.makeRotationX(-1.26)
+        rig.rock.elements[13] = 0.14
+        rig.rock.elements[14] = -0.18
+        for (let i = 0; i < battleJointCount; i++) {
+          rig.joint.fromArray(pose, i * 16).premultiply(rig.rock).toArray(pose, i * 16)
+        }
+      } else if (flinch > 0.005 || stunned) {
+        const swayZ = stunned ? Math.sin(clock * 5.8) * 0.15 : 0
+        const swayX = (stunned ? Math.cos(clock * 5.8) * 0.08 : 0) - 0.36 * flinch
+        const twistY = flinch * 0.24 * (phase > 5 ? 1 : -1)
+        const cX = Math.cos(swayX), sX = Math.sin(swayX)
+        const cY = Math.cos(twistY), sY = Math.sin(twistY)
+        const cZ = Math.cos(swayZ), sZ = Math.sin(swayZ)
+        rig.rock.set(
+          cY * cZ + sY * sX * sZ, -cY * sZ + sY * sX * cZ, sY * cX, 0,
+          cX * sZ, cX * cZ, -sX, 0.05 * flinch,
+          -sY * cZ + cY * sX * sZ, sY * sZ + cY * sX * cZ, cY * cX, -0.24 * flinch,
+          0, 0, 0, 1,
+        )
+        for (let i = 0; i < battleJointCount; i++) {
+          rig.joint.fromArray(pose, i * 16).premultiply(rig.rock).toArray(pose, i * 16)
+        }
+      }
+    }
     const goldRock = reducedMotion ? 0 : goldPickupSway((now - (goldAt ?? -Infinity)) / 1000)
     if (goldRock !== 0) {
       rig.rock.makeRotationZ(goldRock)
@@ -73,5 +103,5 @@ export function usePlayerBattleSampler(slot: ActorSlot, reducedMotion: boolean, 
       rig.socket.release.copy(rig.origin).applyMatrix4(rig.joint.fromArray(rig.shot,bone*16)).applyMatrix4(rig.transform)
       rig.socket.releaseReady = true
     }
-  },[rig,mount,style,x,y,z,yaw,scale,aimX,aimY,aimZ,attackAt,followup,shieldBash,hurtAt,cheerAt,lootWon,goldAt,phase,reducedMotion])
+  },[rig,mount,style,x,y,z,yaw,scale,aimX,aimY,aimZ,attackAt,followup,shieldBash,hurtAt,cheerAt,lootWon,goldAt,stunned,knockedDown,phase,reducedMotion])
 }

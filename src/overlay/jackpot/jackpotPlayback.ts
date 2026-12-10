@@ -24,8 +24,8 @@ export type JackpotShow = {
 }
 
 export const idleReelSymbols: JackpotSymbol[] = ['lemon', 'grape', 'cherry']
-/** Reel order on every drum; index k sits at drum angle k * TAU / 7. */
-export const reelOrder: readonly JackpotSymbol[] = ['cherry', 'lemon', 'bell', 'gold', 'equipment', 'hero', 'grape']
+/** Reel order on every drum; index k sits at drum angle k * TAU / 8. */
+export const reelOrder: readonly JackpotSymbol[] = ['cherry', 'lemon', 'bell', 'gold', 'equipment', 'hero', 'grape', 'weapons']
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v))
 export const cue = (t: number, a: number, b: number) => MathUtils.smoothstep(t, a, b)

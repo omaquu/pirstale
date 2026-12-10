@@ -60,6 +60,7 @@ uniform float uBulbRainbow;
 uniform float uSignLevel;
 uniform float uSad;
 uniform float uWin;
+uniform float uReelGlow;
 
 out vec2 vOffset;
 out vec3 vColor;
@@ -98,7 +99,8 @@ void main() {
   float packedN = authoredSquare ? (-a.w - 1.0) : a.w;
   vec3 pLocal = a.xyz;
   int grp = clamp(int(shape.w + 0.5), 0, ${MAX_JACKPOT_GROUPS - 1});
-  bool isBoss = grp >= 1 && grp <= 7;
+  bool isBoss = (grp >= 1 && grp <= 7) || grp == 9;
+  bool isReel = (grp >= 2 && grp <= 4) || grp == 9;
   mat4 gMat = uGroupMat[grp];
   mat3 gRot = mat3(gMat);
 
@@ -182,6 +184,11 @@ void main() {
       finalCol = mix(finalCol, vec3(grey * 0.72, grey * 0.8, grey * 1.05), uSad * 0.75);
     }
     if (uHitFlash > 0.005) finalCol = mix(finalCol, vec3(1.0, 0.97, 0.88), uHitFlash * 0.6);
+    if (isReel && uReelGlow > 0.005) {
+      // The reel window lights up on a win: a warm backlight that pulses.
+      float pulse = 0.75 + 0.25 * sin(uTime * 14.0);
+      finalCol = mix(finalCol, finalCol * 1.8 + vec3(0.34, 0.26, 0.1), uReelGlow * pulse);
+    }
   }
 
   vec4 clip = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
@@ -309,7 +316,7 @@ void main() {
   float flicker = grp == 8 ? (0.86 + 0.16 * sin(uTime * 3.1 + p.x)) * uSideLight
     : grp == 6 ? uBulbOn * (1.0 - 0.6 * uSad)
     : grp == 7 ? uSignLevel
-    : grp >= 1 && grp <= 5 ? 1.0 - 0.6 * uSad : 1.0;
+    : (grp >= 1 && grp <= 5) || grp == 9 ? 1.0 - 0.6 * uSad : 1.0;
   gl_Position = clip + vec4((pxOffset / (uBuffer * 0.5)) * clip.w, 0.0, 0.0);
   vOffset = corner * 2.6;
   vColor = vec4(col.rgb, col.a * flicker);
@@ -420,6 +427,7 @@ function buildSolidLayer(bucket: SolidBucket, groupMats: Matrix4[]) {
       uSignLevel: { value: 0.0 },
       uSad: { value: 0.0 },
       uWin: { value: 0.0 },
+      uReelGlow: { value: 0.0 },
     },
   })
 

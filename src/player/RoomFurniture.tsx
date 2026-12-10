@@ -130,7 +130,8 @@ function VaultFurniture({ art, vault }: { art: string; vault?: VaultContents }) 
 
 const auctionCases = [
   { position: [-2.35, 0, -.88], packs: ['equipment', 'dark'] },
-  { position: [0, .32, -2.1], packs: ['cyberpunk', 'vaporwave'] },
+  // On the stage beside the podium: the auction emperor stands behind the podium in the middle.
+  { position: [1.5, .32, -2.3], packs: ['cyberpunk', 'vaporwave'] },
   { position: [2.35, 0, -.88], packs: ['neko', 'streamer'] },
 ] satisfies { position: Point; packs: [string, string] }[]
 
@@ -154,8 +155,6 @@ function AuctionFurniture({ art }: { art: string }) {
   wood.colorSpace = SRGBColorSpace
   brass.colorSpace = SRGBColorSpace
   return <>
-    <WalnutFloor art={art} color="#635a63" bumpScale={.066} roughness={.84} />
-    <Block pos={[0, .16, -2.12]} size={[3.45, .32, 2.1]} color="#65505b" surface={wood} />
     {auctionCases.map(({ position, packs }) => <DisplayCase key={packs[0]} position={position} wood={wood} brass={brass} dome>
       <DisplayPacks ids={packs} />
     </DisplayCase>)}
@@ -168,9 +167,9 @@ export function RoomFurniture({ room, art, vault }: {
   const stone = room === 'inventory' ? '#3d4948' : '#45323f'
   return <>
     {room === 'shop' && <Block pos={[0,-.12,-.75]} size={[19,.24,13.2]} color="#25212b" />}
-    {[-3.4, -1.75, 1.75, 3.4].map(x => <Block key={x} pos={[x,.003,-.8]} size={[.035,.006,12.4]} color="#aa784b" metal />)}
-    {[-4.7, -2.95, -1.2, .55, 2.3, 4.05].map(z => <Block key={z} pos={[0,.002,z]} size={[6.8,.005,.028]} color="#6e5346" />)}
-    {room !== 'slots' && [-1, 1].map(side => <group key={side}>
+    {room !== 'market' && [-3.4, -1.75, 1.75, 3.4].map(x => <Block key={x} pos={[x,.003,-.8]} size={[.035,.006,12.4]} color="#aa784b" metal />)}
+    {room !== 'market' && [-4.7, -2.95, -1.2, .55, 2.3, 4.05].map(z => <Block key={z} pos={[0,.002,z]} size={[6.8,.005,.028]} color="#6e5346" />)}
+    {room !== 'slots' && room !== 'market' && [-1, 1].map(side => <group key={side}>
       <Column position={[side*4.05,0,1.45]} color={stone} />
       <Column position={[side*3.86,0,-1.7]} color={stone} />
     </group>)}

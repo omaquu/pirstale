@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { useCursor } from '@react-three/drei'
 import type { ThreeEvent } from '@react-three/fiber'
 import { CanvasTexture, SRGBColorSpace } from 'three'
+import { sharpTexture } from './casino/sharpTexture'
+import { useRenderSetting } from '../overlay/devRenderSettings'
 import { rouletteFeltCells, rouletteFeltSize, rouletteSpot, rouletteSpotAt, type RouletteSpot, type RouletteWager } from './roulette.mjs'
 
 const feltWidth = 2.64
@@ -10,7 +12,8 @@ const { width, height } = rouletteFeltSize
 const swatches: Record<string, string> = { red: '#913848', black: '#21222d', green: '#245e4a' }
 const passThrough = () => {}
 
-function createBettingMat() {
+/** The felt's colours and gold lines, drawn in the games' pixel layer. */
+function createFeltBase() {
   const mat = document.createElement('canvas')
   mat.width = width
   mat.height = height
@@ -20,8 +23,6 @@ function createBettingMat() {
   ground.addColorStop(1, '#285940')
   ctx.fillStyle = ground
   ctx.fillRect(0, 0, width, height)
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
   for (const cell of rouletteFeltCells) {
     ctx.fillStyle = swatches[cell.color]
     ctx.fillRect(cell.x, cell.y, cell.width, cell.height)
@@ -29,23 +30,45 @@ function createBettingMat() {
     ctx.lineWidth = 2
     ctx.strokeRect(cell.x, cell.y, cell.width, cell.height)
   }
-  for (let i = 0; i < 9200; i++) {
-    ctx.fillStyle = i % 2 ? '#0d3a2640' : '#82a98742'
-    ctx.fillRect((i * 7879) % width, (i * 5197) % height, 2, 1)
-  }
+  ctx.strokeStyle = '#d4ae62'
+  ctx.strokeRect(12, 12, width - 24, height - 24)
+  const texture = new CanvasTexture(mat)
+  texture.colorSpace = SRGBColorSpace
+  texture.anisotropy = 8
+  return texture
+}
+
+/**
+ * The numbers and words, drawn sharp in the main scene. A pixel size above 1 renders them at a
+ * lower resolution with hard pixels, so their pixelation can be set apart from the felt's.
+ */
+function createFeltLabels(pixelSize: number) {
+  const scale = 2
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.round(width * scale)
+  canvas.height = Math.round(height * scale)
+  const ctx = canvas.getContext('2d')!
+  ctx.scale(scale, scale)
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
   ctx.fillStyle = '#fff0d4'
   for (const cell of rouletteFeltCells) {
     ctx.font = cell.height >= 65 && cell.width <= 75 ? 'bold 25px Georgia, serif' : 'bold 15px Georgia, serif'
     ctx.fillText(cell.short, cell.x + cell.width / 2, cell.y + cell.height / 2)
   }
-  ctx.strokeStyle = '#d4ae62'
-  ctx.strokeRect(12, 12, width - 24, height - 24)
   ctx.font = 'bold 16px Georgia, serif'
   ctx.fillText('PIRSTALE', width / 2, 395)
-  const texture = new CanvasTexture(mat)
-  texture.colorSpace = SRGBColorSpace
-  texture.anisotropy = 8
-  return texture
+  return sharpTexture(canvas, pixelSize)
+}
+
+/** The felt's base, for the games' pixel layer; RouletteFelt adds the sharp labels and the bets. */
+export function RouletteFeltBase() {
+  const base = useMemo(createFeltBase, [])
+  useEffect(() => () => base.dispose(), [base])
+  return <mesh position={[-.72, 1.148, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+    <planeGeometry args={[feltWidth, feltDepth]} />
+    <meshBasicMaterial map={base} color={[1.9, 1.9, 1.9]} toneMapped={false} />
+  </mesh>
 }
 
 function positionOf(area: RouletteSpot): [number, number] {
@@ -72,10 +95,11 @@ function Chips({ wagers }: { wagers: RouletteWager[] }) {
 }
 
 export function RouletteFelt({ wagers, onPlace }: { wagers: RouletteWager[]; onPlace?: (id: string) => void }) {
-  const mat = useMemo(createBettingMat, [])
+  const pixelSize = useRenderSetting('feltLabelPixelSize')
+  const labels = useMemo(() => createFeltLabels(pixelSize), [pixelSize])
   const [hover, setHover] = useState<RouletteSpot>()
   useCursor(Boolean(onPlace && hover))
-  useEffect(() => () => mat.dispose(), [mat])
+  useEffect(() => () => labels.dispose(), [labels])
 
   function picked(event: ThreeEvent<MouseEvent>) {
     if (!event.uv) return undefined
@@ -85,7 +109,7 @@ export function RouletteFelt({ wagers, onPlace }: { wagers: RouletteWager[]; onP
   const activeHover = onPlace ? hover : undefined
   const hoveredPosition = activeHover ? positionOf(activeHover) : undefined
   return <group position={[-.72, 1.148, 0]}>
-    <mesh rotation={[-Math.PI / 2, 0, 0]}
+    <mesh position={[0, .002, 0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={10}
       onPointerMove={onPlace ? event => { event.stopPropagation(); setHover(picked(event)) } : undefined}
       onPointerOut={onPlace ? () => setHover(undefined) : undefined}
       onClick={onPlace ? event => {
@@ -94,9 +118,10 @@ export function RouletteFelt({ wagers, onPlace }: { wagers: RouletteWager[]; onP
         if (area) onPlace(area.id)
       } : undefined}>
       <planeGeometry args={[feltWidth, feltDepth]} />
-      <meshStandardMaterial map={mat} roughness={.96} />
+      <meshBasicMaterial map={labels} transparent depthWrite={false} toneMapped={false}
+        polygonOffset polygonOffsetFactor={-2} polygonOffsetUnits={-2} />
     </mesh>
-    {activeHover && hoveredPosition && <mesh position={[hoveredPosition[0], .002, hoveredPosition[1]]}
+    {activeHover && hoveredPosition && <mesh position={[hoveredPosition[0], .003, hoveredPosition[1]]} renderOrder={11}
       rotation={[-Math.PI / 2, 0, 0]} raycast={passThrough}>
       <planeGeometry args={[activeHover.width / width * feltWidth, activeHover.height / height * feltDepth]} />
       <meshBasicMaterial color="#ffdb7b" transparent opacity={.38} depthWrite={false} />

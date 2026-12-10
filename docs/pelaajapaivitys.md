@@ -41,6 +41,6 @@
 - Julkaisu säilyttää toimivan Workerin `DB`-sidoksen. Ensiasennuksessa se etsii `pirstale`-tietokannan tai tunnistaa yksiselitteisen raidikannan sen tauluista. Tyhjään ympäristöön se luo `pirstale`-kannan. Jos tilillä on useita mahdollisia pelikantoja, valitse oikea repositoriomuuttujalla `CLOUDFLARE_D1_DATABASE_ID`.
 - Twitch-ylläpito käyttää Twitchin extension-tunnistetta. Tavallisen selaimen Admin-paneelin avain on Worker-salaisuus `PIRSTALE_ADMIN_TOKEN`.
 - Käsittele vanhojen selainprofiilien tunnisteet käyttöönottotestissä. Aiempi julkinen taisteluvastaus sisälsi ne. Uudessa vastauksessa näkyy vain pöytäpaikan tunniste, ja omalle pelaajalle palautetaan oma paikka erillisessä profiilivastauksessa.
-- Kaupassa uusi hahmopakka maksaa 2 pelikolikkoa ja huutokaupassa myyjä asettaa kiinteän hinnan. Hedelmäpelin voittojakauma on 35 % kultaa, 8 % varustepakka, 2 % hahmopakka ja 55 % häviö.
+- Kaupassa uusi hahmopakka maksaa 2 pelikolikkoa ja huutokaupassa myyjä asettaa kiinteän hinnan. Hedelmäpelin voittojakauma harvinaisimmasta alkaen: hahmopakka 1 %, asepakka 2 %, varustepakka 3 %, 3 kultaa 4 %, 2 kultaa 6 %, 0,8 kultaa 10 %, 0,4 kultaa 14 %, 0,2 kultaa 20 % ja häviö 40 %.
 - Kolme kirsikkaa maksaa 0,50 kultaa, kolme sitruunaa 0,80, kolme kelloa 2 ja kolme kolikkoa 3. Palvelin palauttaa voittosumman ja rullien kuvakkeet samassa kuitissa.
 - Poista pakka uudesta kierrosta asettamalla katalogissa `active: false`. Jo jaetut pakat säilyvät avattavina ja vaihdettavina.

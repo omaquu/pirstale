@@ -78,7 +78,7 @@ function smooth(lo: number, hi: number, value: number) {
   return t*t*(3-2*t)
 }
 
-function shapeTorso(points: Float32Array, p: number, shape: BodyShape, male: boolean) {
+export function shapeTorso(points: Float32Array, p: number, shape: BodyShape, male: boolean) {
   const [x,y,z] = points.subarray(p,p+3)
   const width = Math.abs(x)
   if (y<.784 || y>1.397 || width>.223) return

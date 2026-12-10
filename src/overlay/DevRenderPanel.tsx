@@ -34,7 +34,7 @@ function formatPx(px: number) {
   return Number.isInteger(px) ? `${px}px` : `${px.toFixed(2).replace(/0$/, '')}px`
 }
 
-function DevSection({
+export function DevSection({
   title,
   open,
   onToggle,
@@ -56,10 +56,13 @@ function DevSection({
   )
 }
 
-export function DevRenderPanel({ embedded = false, referenceWater = false, sea = false, kitt = false, arena = false }: {
+export function DevRenderPanel({ embedded = false, referenceWater = false, sea = false, kitt = false, arena = false, casino, initialOpen = false }: {
+  initialOpen?: boolean
   embedded?: boolean; storm?: boolean; referenceWater?: boolean; sea?: boolean; kitt?: boolean; arena?: boolean
+  /** Casino hall preview: hall choice and dealer, with the table settings driving the hall. */
+  casino?: ReactNode
 }) {
-  const [open, setOpen] = useState(embedded)
+  const [open, setOpen] = useState(embedded || initialOpen)
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({})
   const [previewTick, setPreviewTick] = useState(1)
   const s = useDevRenderSettings()
@@ -83,8 +86,9 @@ export function DevRenderPanel({ embedded = false, referenceWater = false, sea =
 
       {(open || embedded) && (
         <div className="dev-render-body">
+          {casino}
           <DevSection
-            title="Pikselirasteri & Splatit"
+            title={casino ? 'Pelikoneet (Pikselirasteri & Splatit)' : 'Pikselirasteri & Splatit'}
             open={Boolean(openSections.raster)}
             onToggle={() => toggleSection('raster')}
           >
@@ -238,8 +242,104 @@ export function DevRenderPanel({ embedded = false, referenceWater = false, sea =
             )}
           </DevSection>
 
+          {casino && (
+            <DevSection title="Diileri (Pikselöinti, syvyys & valo)" open={Boolean(openSections.dealer)} onToggle={() => toggleSection('dealer')}>
+              <label className="dev-check">
+                <input
+                  type="checkbox"
+                  checked={s.dealerPixelate}
+                  onChange={(e) => updateDevRenderSettings({ dealerPixelate: e.target.checked })}
+                />
+                Diilerin pikselöinti
+              </label>
+              <label className="dev-slider-row">
+                <span>Diilerin pikselikoko <b>{formatPx(s.dealerPixelSize)}</b></span>
+                <input
+                  type="range"
+                  min={1}
+                  max={10}
+                  step={0.25}
+                  value={s.dealerPixelSize}
+                  disabled={!s.dealerPixelate}
+                  onChange={(e) => updateDevRenderSettings({ dealerPixelSize: Number(e.target.value) })}
+                />
+              </label>
+              <label className="dev-slider-row">
+                <span>Diilerin dither <b>{Math.round(s.dealerDither * 100)}%</b></span>
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.01}
+                  value={s.dealerDither}
+                  onChange={(e) => updateDevRenderSettings({ dealerDither: Number(e.target.value) })}
+                />
+              </label>
+              <label className="dev-slider-row">
+                <span>Diilerin syvyys <b>{Math.round(s.dealerDepth * 100)}%</b></span>
+                <input type="range" min={0} max={0.6} step={0.01} value={s.dealerDepth}
+                  onChange={(e) => updateDevRenderSettings({ dealerDepth: Number(e.target.value) })} />
+              </label>
+              <label className="dev-slider-row">
+                <span>Diilerin reunojen pehmennys <b>{Math.round(s.dealerSoftening * 100)}%</b></span>
+                <input type="range" min={0} max={1} step={0.05} value={s.dealerSoftening}
+                  onChange={(e) => updateDevRenderSettings({ dealerSoftening: Number(e.target.value) })} />
+              </label>
+              <label className="dev-slider-row">
+                <span>Diilerin valon suunta <b>{Math.round(s.dealerLightAzimuth)}°</b></span>
+                <input type="range" min={-180} max={180} step={1} value={s.dealerLightAzimuth}
+                  onChange={(e) => updateDevRenderSettings({ dealerLightAzimuth: Number(e.target.value) })} />
+              </label>
+              <label className="dev-slider-row">
+                <span>Diilerin valon korkeus <b>{Math.round(s.dealerLightElevation)}°</b></span>
+                <input type="range" min={0} max={90} step={1} value={s.dealerLightElevation}
+                  onChange={(e) => updateDevRenderSettings({ dealerLightElevation: Number(e.target.value) })} />
+              </label>
+              <label className="dev-slider-row">
+                <span>Diilerin valon voimakkuus <b>{Math.round(s.dealerLightIntensity * 100)}%</b></span>
+                <input type="range" min={0} max={2} step={0.05} value={s.dealerLightIntensity}
+                  onChange={(e) => updateDevRenderSettings({ dealerLightIntensity: Number(e.target.value) })} />
+              </label>
+              <label className="dev-slider-row">
+                <span>Diilerin täyttövalo <b>{Math.round(s.dealerAmbient * 100)}%</b></span>
+                <input type="range" min={0} max={1.5} step={0.05} value={s.dealerAmbient}
+                  onChange={(e) => updateDevRenderSettings({ dealerAmbient: Number(e.target.value) })} />
+              </label>
+              <label className="dev-slider-row">
+                <span>Diilerin hengitys <b>{Math.round(s.dealerBreathing * 100)}%</b></span>
+                <input type="range" min={0} max={2} step={0.05} value={s.dealerBreathing}
+                  onChange={(e) => updateDevRenderSettings({ dealerBreathing: Number(e.target.value) })} />
+              </label>
+            </DevSection>
+          )}
+
+          {casino && (
+            <DevSection title="Ruletin numerot, Onnenpotti ja voittotaulu" open={Boolean(openSections.feltLabels)} onToggle={() => toggleSection('feltLabels')}>
+              <label className="dev-slider-row">
+                <span>Tekstien ja rullien pikselikoko <b>{s.feltLabelPixelSize <= 1 ? 'terävä' : formatPx(s.feltLabelPixelSize)}</b></span>
+                <input type="range" min={1} max={8} step={0.5} value={s.feltLabelPixelSize}
+                  onChange={(e) => updateDevRenderSettings({ feltLabelPixelSize: Number(e.target.value) })} />
+              </label>
+            </DevSection>
+          )}
+
+          {casino && (
+            <DevSection title="Kasinon äänet & musiikki" open={Boolean(openSections.casinoAudio)} onToggle={() => toggleSection('casinoAudio')}>
+              <label className="dev-slider-row">
+                <span>Taustamusiikki <b>{Math.round(s.casinoMusicVolume * 100)}%</b></span>
+                <input type="range" min={0} max={1} step={0.05} value={s.casinoMusicVolume}
+                  onChange={(e) => updateDevRenderSettings({ casinoMusicVolume: Number(e.target.value) })} />
+              </label>
+              <label className="dev-slider-row">
+                <span>Ääniefektit <b>{Math.round(s.casinoSfxVolume * 100)}%</b></span>
+                <input type="range" min={0} max={1} step={0.05} value={s.casinoSfxVolume}
+                  onChange={(e) => updateDevRenderSettings({ casinoSfxVolume: Number(e.target.value) })} />
+              </label>
+            </DevSection>
+          )}
+
           <DevSection
-            title="Pelipöytä (Pikselöinti & Dither)"
+            title={casino ? 'Pelisali (Pikselöinti & Dither)' : 'Pelipöytä (Pikselöinti & Dither)'}
             open={Boolean(openSections.table)}
             onToggle={() => toggleSection('table')}
           >
@@ -485,6 +585,11 @@ export function DevRenderPanel({ embedded = false, referenceWater = false, sea =
                 onChange={(e) => updateDevRenderSettings({ cameraZoom: Number(e.target.value) })}
               />
             </label>
+            {casino && <label className="dev-slider-row">
+              <span>Hiiriseuranta <b>{s.cameraMouseFollow <= 0 ? 'pois' : Math.round(s.cameraMouseFollow * 100) + '%'}</b></span>
+              <input type="range" min={0} max={1} step={0.05} value={s.cameraMouseFollow}
+                onChange={(e) => updateDevRenderSettings({ cameraMouseFollow: Number(e.target.value) })} />
+            </label>}
           </DevSection>
 
           <DevSection
@@ -727,7 +832,7 @@ export function DevRenderPanel({ embedded = false, referenceWater = false, sea =
             </div>
           </DevSection>
 
-          {arena && (
+          {(arena || casino) && (
             <>
               <button
                 type="button"

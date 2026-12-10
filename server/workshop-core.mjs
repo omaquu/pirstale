@@ -38,7 +38,7 @@ import { spiderArrival } from '../src/cards/varjolukkiCinematic.mjs'
 import { jackpotFinaleText, jackpotForcedRolls, jackpotMixedPreview, jackpotResultText, jackpotTiming, resolveJackpotSpin } from '../src/cards/jackpotRaid.mjs'
 import { dayMs, equipmentPack, weaponPack, classicPack, betaPack, boosterPacks, findShopPack, merchantShelf, merchantValue, merchantSeller, listingPrice, listingTerms, marketDiscounts, marketTaxPercent, shopStock } from '../src/player/trading.mjs'
 import { activeHeroPacks, availableHeroPacks, findHeroPack, grantHeroPacks, heroPackHasCards, pickRewardHeroPack, rewardHeroPacks } from '../src/cards/heroPacks.mjs'
-import { resolveSlotSpin, spinCostCents } from '../src/player/slotMachine.mjs'
+import { randomLosingSymbols, readHold, resolveHeldSpin, readDouble, doubleOfferAfter, resolveDouble, resolveSlotSpin, spinCostCents } from '../src/player/slotMachine.mjs'
 import { drawRoulettePocket, parseRouletteWagers, rouletteColor, rouletteReturn } from '../src/player/roulette.mjs'
 import { drawHero, heroUltimateOf, lilithHero, starterHero, tiers } from '../src/cards/heroes.mjs'
 import { readAppearance, sameAppearance } from '../src/cards/appearance.mjs'
@@ -394,6 +394,8 @@ function profileData(profile, rules) {
     heroes: profile.heroes,
     ownDraft: row?.draft,
     ownCondition: row?.condition,
+    slotHold: profile.slotHold ?? null,
+    slotDouble: readDouble(profile.slotDouble),
   }
 }
 
@@ -2656,6 +2658,8 @@ export function createWorkshopEngine({
       const next = { ...profile, heroPackInventory: stock }
       const otherProfiles = []
       const result = { kind: input.kind }
+      // A gamble offer lasts only until the next economy action.
+      if (input.kind !== 'double') next.slotDouble = null
       let listingToAdd
       let listingToRemove
 
@@ -2687,16 +2691,48 @@ export function createWorkshopEngine({
         if (cents < spinCostCents) return { status: 409 }
         const roll = Math.floor(100 * crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32)
         const packs = rewardHeroPacks(catalogRules)
-        const spin = resolveSlotSpin(roll, packs.length > 0, packHasCards(equipmentPack.id, catalogRules))
+        const hasEquipment = packHasCards(equipmentPack.id, catalogRules)
+        const hasWeapons = packHasCards(weaponPack.id, catalogRules)
+        const pick = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32
+        let spin
+        if (input.hold !== undefined) {
+          // Reel hold: only straight after a losing normal spin, from the reels the server showed.
+          const hold = readHold(input.hold)
+          const previous = profile.slotHold?.symbols
+          if (!hold || !Array.isArray(previous) || previous.length !== 3) return { status: 409 }
+          spin = resolveHeldSpin(roll, previous, hold, pick, packs.length > 0, hasEquipment, hasWeapons)
+          next.slotHold = null
+        } else {
+          spin = resolveSlotSpin(roll, packs.length > 0, hasEquipment, hasWeapons)
+          if (spin.prize === 'loss') spin = { ...spin, symbols: randomLosingSymbols(pick) }
+          next.slotHold = spin.prize === 'loss' ? { symbols: spin.symbols } : null
+        }
         if (spin.prize === 'hero') {
           const pack = pickRewardHeroPack(packs, catalogRules)
           stock[pack.id] = (stock[pack.id] ?? 0) + 1
           result.packId = pack.id
         } else if (spin.prize === 'equipment') {
           next.packs = (next.packs ?? 0) + 1
+        } else if (spin.prize === 'weapons') {
+          stock[weaponPack.id] = (stock[weaponPack.id] ?? 0) + 1
+          result.packId = weaponPack.id
         }
         next.gold = roundGold((cents - spinCostCents) / 100 + spin.goldWon)
-        Object.assign(result, spin)
+        next.slotDouble = input.casino === true ? doubleOfferAfter(spin) : null
+        Object.assign(result, spin, { holdable: Boolean(next.slotHold), doubleCents: next.slotDouble?.cents ?? 0 })
+      } else if (input.kind === 'double') {
+        // Tuplaus: stake the last gold win on the fourth reel, even odds.
+        const offer = readDouble(profile.slotDouble)
+        if (!offer || cents < offer.cents) return { status: 409 }
+        const pick = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32
+        const gamble = resolveDouble(offer, pick)
+        next.gold = roundGold((cents + gamble.deltaCents) / 100)
+        next.slotDouble = gamble.next
+        next.slotHold = null
+        Object.assign(result, {
+          won: gamble.won, reel: gamble.reel, stake: offer.cents / 100,
+          goldWon: gamble.won ? offer.cents / 100 : 0, doubleCents: gamble.next?.cents ?? 0,
+        })
       } else if (input.kind === 'shop') {
         const rotation = shopStock(now, profile.shopPurchases, catalogRules)
         const offer = rotation.offers.find((item) => item.id === input.packId)

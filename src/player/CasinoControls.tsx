@@ -18,6 +18,12 @@ export type CasinoGame = {
   wagers: RouletteWager[]
   placeRouletteBet?: (id: string) => void
   spinRoulette?: () => void
+  /** Reels locked for the next spin; only offered right after a losing spin. */
+  holds?: boolean[]
+  canHold?: boolean
+  toggleHold?: (reel: number) => void
+  /** Latest slot result and when it arrived (performance.now()). */
+  result?: { prize: string; at: number }
 }
 
 export function CasinoStation({ position, rotation, active, onPick, children }: {

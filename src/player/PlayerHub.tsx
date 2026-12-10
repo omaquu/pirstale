@@ -12,7 +12,7 @@ import BattleBackdrop from './BattleBackdrop'
 import { AccountMenu } from './AccountMenu'
 import { useVaultNotice, type VaultSection } from './vaultNotice'
 import { Arena, PlayerInventory } from './RaidLobby'
-import { initialSlotSymbols, type SlotResult, type SlotSymbol } from './slotMachine.mjs'
+import { holdChance, initialSlotSymbols, type SlotResult, type SlotSymbol } from './slotMachine.mjs'
 import { AuctionHouse, gold, packName, type Listing, type MarketAction as Action, type ShopStock, type MerchantCard } from './MarketScenes'
 import MerchantRoom from './MerchantRoom'
 import { RouletteControls } from './RouletteControls'
@@ -21,8 +21,8 @@ import './player.css'
 import './rooms.css'
 
 type Tab = 'battle' | 'duels' | 'inventory' | 'market' | 'shop' | 'slots' | 'wiki'
-type EconomyResult = Action & Partial<SlotResult> & { cardName?: string }
-type PlayerState = PracticeTable & { requestedProfile?: string; marketListings?: Listing[]; economyResult?: EconomyResult; shopStock?: ShopStock; merchantCards?: MerchantCard[] }
+type EconomyResult = Action & Partial<SlotResult> & { cardName?: string; holdable?: boolean; held?: boolean[] }
+type PlayerState = PracticeTable & { requestedProfile?: string; marketListings?: Listing[]; economyResult?: EconomyResult; shopStock?: ShopStock; merchantCards?: MerchantCard[]; slotHold?: { symbols: SlotSymbol[] } | null }
 
 const tabs: Record<Tab, [string, string]> = {
   duels: ['Kaksintaistelut', '⚔'],
@@ -95,6 +95,8 @@ export default function PlayerHub() {
   const [retry, setRetry] = useState<(Action & { action: string }) | null>(null)
   const [spin, setSpin] = useState<EconomyResult>()
   const [spinning, setSpinning] = useState(false)
+  const [holds, setHolds] = useState([false, false, false])
+  const [spinResult, setSpinResult] = useState<{ prize: string; at: number }>()
 
   useEffect(() => subscribeTwitchAuth(() => setReady(true)), [])
   useEffect(() => subscribeTable(setTable, setConnected), [])
@@ -236,7 +238,11 @@ export default function PlayerHub() {
       window.dispatchEvent(new Event('pirstale:inventory'))
       if (next.economyResult) {
         setMessage(resultText(next.economyResult))
-        if (action.kind === 'spin') setSpin(next.economyResult)
+        if (action.kind === 'spin') {
+          setSpin(next.economyResult)
+          setHolds([false, false, false])
+          setSpinResult({ prize: next.economyResult.prize ?? 'loss', at: performance.now() })
+        }
         if (isRoulette) {
           setRouletteNumber(next.economyResult.number)
           setRouletteChips([])
@@ -263,7 +269,16 @@ export default function PlayerHub() {
 
   const blocked = busy || !state || !!retry
   const legacySymbol = spin?.prize === 'gold' || spin?.prize === 'equipment' || spin?.prize === 'hero' ? spin.prize : undefined
-  const reels = spin?.symbols ?? (legacySymbol ? Array<SlotSymbol>(3).fill(legacySymbol) : initialSlotSymbols)
+  const reels = spin?.symbols ?? state?.slotHold?.symbols ?? (legacySymbol ? Array<SlotSymbol>(3).fill(legacySymbol) : initialSlotSymbols)
+  // A real-machine hold: after a losing spin, lock one or two reels for the next pull.
+  const canHold = !spinning && (spin ? spin.holdable === true : Boolean(state?.slotHold?.symbols))
+  const heldReels = canHold ? holds : [false, false, false]
+  const holding = heldReels.some(Boolean)
+  const holdOdds = holding ? holdChance(reels, heldReels) : undefined
+  const toggleHold = (reel: number) => setHolds(current => {
+    const next = current.map((held, index) => index === reel ? !held : held)
+    return next.filter(Boolean).length > 2 ? current : next
+  })
   const chipLimit = Math.floor(Math.round(balance * 100) / rouletteChipCents)
   const chipStacks = new Map<string, number>()
   for (const id of rouletteChips) chipStacks.set(id, (chipStacks.get(id) ?? 0) + 1)
@@ -277,8 +292,9 @@ export default function PlayerHub() {
 
   const casino: CasinoGame = {
     station, select: setStation, symbols: reels, spinning, rolling, disabled: blocked || balance < 1,
-    spin: () => { void trade({ kind: 'spin' }) },
+    spin: () => { void trade(holding ? { kind: 'spin', hold: heldReels } : { kind: 'spin' }) },
     wagers, placeRouletteBet, spinRoulette,
+    holds: heldReels, canHold: canHold && !blocked, toggleHold, result: spinResult,
   }
 
   return (
@@ -347,14 +363,24 @@ export default function PlayerHub() {
           onFailure={() => { setStageFailed(true); if (tab === 'market') setAuctionVisible(true); if (tab === 'slots') setCasinoReady(false) }}
           onSettled={tab === 'market' ? () => setAuctionVisible(true) : undefined}/>
           <div className="hall-plaque"><h2>{tabs[tab][0]}</h2></div>
-          {tab === 'slots' && !casinoReady && <img className="casino-dealer-fallback" src={`${basePath}cards/market/roulette-dealer.webp`} alt="Rulettijakaja" />}
+          {tab === 'slots' && !casinoReady && <img className="casino-dealer-fallback" src={`${basePath}cards/market/casino-dealer.webp`} alt="Rulettijakaja" />}
           {tab === 'slots' && <nav className="casino-access" data-scene={casinoReady} aria-label="Casinon pelit">
             {!station && <>
               <button type="button" className="player-button" onClick={() => setStation('machine')}>Hedelmäpeli</button>
               <button type="button" className="player-button" onClick={() => setStation('roulette')}>Ruletti</button>
             </>}
-            {station === 'machine' && <button type="button" className="player-button" disabled={casino.disabled} onClick={casino.spin}>Pyöräytä · 1 kulta</button>}
+            {station === 'machine' && <button type="button" className="player-button" disabled={casino.disabled} onClick={casino.spin}>{holding ? 'Pyöräytä lukituin keloin · 1 kulta' : 'Pyöräytä · 1 kulta'}</button>}
           </nav>}
+          {tab === 'slots' && station === 'machine' && casinoReady && <div className="casino-holds" role="group" aria-label="Kelojen lukitus">
+            {heldReels.map((held, reel) => <button key={reel} type="button" className="player-button" aria-pressed={held}
+              disabled={!casino.canHold || (!held && heldReels.filter(Boolean).length >= 2)} onClick={() => toggleHold(reel)}>
+              {held ? 'Lukittu' : 'Lukitse'} {reel + 1}
+            </button>)}
+            <p>{!canHold ? 'Lukitus aukeaa hävityn pyöräytyksen jälkeen.'
+              : holdOdds === undefined ? 'Lukitse 1–2 kelaa seuraavaan pyöräytykseen.'
+              : holdOdds > 0 ? `Lukituilla keloilla voittomahdollisuus ${holdOdds} %. Voitto vain lukitulla symbolilla.`
+              : 'Lukitut kelat eivät voi voittaa: valitse samat symbolit.'}</p>
+          </div>}
           {tab === 'slots' && station && <button type="button" className="player-button casino-return" onClick={() => setStation(null)}>← Pelisaliin</button>}
           {tab === 'slots' && station === 'machine' && casinoReady && <p className="casino-machine-price">Vedä vivusta · 1 kulta</p>}
         </div>}

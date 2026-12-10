@@ -401,3 +401,20 @@ function buildMarquee(s: KittSurface) {
     charW: 0.096, charH: 0.2, gap: 0.03, tubeRadius: 0.013, step: 0.014, color: 0xffe9a8, glowColor: 0xffb03a, emissive: 1.3, group: JACKPOT_GROUPS.SIGN,
   })
 }
+
+let cachedMachine: KittDioramaCloud | undefined
+
+/** The Onnenpotti slot machine alone (cabinet, reels, lever and marquee), for the player Casino. */
+export function getJackpotMachineCloud(): KittDioramaCloud {
+  if (cachedMachine) return cachedMachine
+  const s = new KittSurface(778)
+  buildSlotCabinet(s)
+  buildReels(s)
+  buildLever(s)
+  buildMarquee(s)
+  cachedMachine = s.finish(new Set([
+    JACKPOT_GROUPS.CABINET, JACKPOT_GROUPS.REEL_0, JACKPOT_GROUPS.REEL_1, JACKPOT_GROUPS.REEL_2,
+    JACKPOT_GROUPS.LEVER, JACKPOT_GROUPS.BULBS, JACKPOT_GROUPS.SIGN,
+  ]))
+  return cachedMachine
+}

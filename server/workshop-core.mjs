@@ -38,7 +38,7 @@ import { spiderArrival } from '../src/cards/varjolukkiCinematic.mjs'
 import { jackpotFinaleText, jackpotForcedRolls, jackpotMixedPreview, jackpotResultText, jackpotTiming, resolveJackpotSpin } from '../src/cards/jackpotRaid.mjs'
 import { dayMs, equipmentPack, weaponPack, classicPack, betaPack, boosterPacks, findShopPack, merchantShelf, merchantValue, merchantSeller, listingPrice, listingTerms, marketDiscounts, marketTaxPercent, shopStock } from '../src/player/trading.mjs'
 import { activeHeroPacks, availableHeroPacks, findHeroPack, grantHeroPacks, heroPackHasCards, pickRewardHeroPack, rewardHeroPacks } from '../src/cards/heroPacks.mjs'
-import { resolveSlotSpin, spinCostCents } from '../src/player/slotMachine.mjs'
+import { randomLosingSymbols, readHold, resolveHeldSpin, resolveSlotSpin, spinCostCents } from '../src/player/slotMachine.mjs'
 import { drawRoulettePocket, parseRouletteWagers, rouletteColor, rouletteReturn } from '../src/player/roulette.mjs'
 import { drawHero, heroUltimateOf, lilithHero, starterHero, tiers } from '../src/cards/heroes.mjs'
 import { readAppearance, sameAppearance } from '../src/cards/appearance.mjs'
@@ -394,6 +394,7 @@ function profileData(profile, rules) {
     heroes: profile.heroes,
     ownDraft: row?.draft,
     ownCondition: row?.condition,
+    slotHold: profile.slotHold ?? null,
   }
 }
 
@@ -2687,7 +2688,21 @@ export function createWorkshopEngine({
         if (cents < spinCostCents) return { status: 409 }
         const roll = Math.floor(100 * crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32)
         const packs = rewardHeroPacks(catalogRules)
-        const spin = resolveSlotSpin(roll, packs.length > 0, packHasCards(equipmentPack.id, catalogRules))
+        const hasEquipment = packHasCards(equipmentPack.id, catalogRules)
+        const pick = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32
+        let spin
+        if (input.hold !== undefined) {
+          // Reel hold: only straight after a losing normal spin, from the reels the server showed.
+          const hold = readHold(input.hold)
+          const previous = profile.slotHold?.symbols
+          if (!hold || !Array.isArray(previous) || previous.length !== 3) return { status: 409 }
+          spin = resolveHeldSpin(roll, previous, hold, pick, packs.length > 0, hasEquipment)
+          next.slotHold = null
+        } else {
+          spin = resolveSlotSpin(roll, packs.length > 0, hasEquipment)
+          if (spin.prize === 'loss') spin = { ...spin, symbols: randomLosingSymbols(pick) }
+          next.slotHold = spin.prize === 'loss' ? { symbols: spin.symbols } : null
+        }
         if (spin.prize === 'hero') {
           const pack = pickRewardHeroPack(packs, catalogRules)
           stock[pack.id] = (stock[pack.id] ?? 0) + 1
@@ -2696,7 +2711,7 @@ export function createWorkshopEngine({
           next.packs = (next.packs ?? 0) + 1
         }
         next.gold = roundGold((cents - spinCostCents) / 100 + spin.goldWon)
-        Object.assign(result, spin)
+        Object.assign(result, spin, { holdable: Boolean(next.slotHold) })
       } else if (input.kind === 'shop') {
         const rotation = shopStock(now, profile.shopPurchases, catalogRules)
         const offer = rotation.offers.find((item) => item.id === input.packId)

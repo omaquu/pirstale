@@ -46,6 +46,7 @@ import { SeliaCardVideo } from './viewer/SeliaCardVideo'
 import './styles.css'
 
 const JackpotHud = lazy(() => import('./overlay/jackpot/JackpotHud').then((mod) => ({ default: mod.JackpotHud })))
+const CasinoHallPreview = lazy(() => import('./player/casino/CasinoHallPreview'))
 const RaidScene = lazy(() => import('./overlay/RaidScene').then((module) => ({ default: module.RaidScene })))
 const MyrskymeriArena = lazy(() => import('./overlay/MyrskymeriArena').then((module) => ({ default: module.MyrskymeriArena })))
 const CombatReportModal = lazy(() => import('./overlay/CombatReportModal').then((module) => ({ default: module.CombatReportModal })))
@@ -226,6 +227,7 @@ function Overlay() {
   const [testBoss, setTestBoss] = useState<BossKind | undefined>(() => preview && controls && !arenaEmbed && (requestedBoss === 'spider' || requestedBoss === 'jackpot') ? requestedBoss : undefined)
   const [jackpotIntroAt, setJackpotIntroAt] = useState<number | undefined>(() => requestedBoss === 'jackpot' ? performance.now() : undefined)
   const [jackpotPartySize, setJackpotPartySize] = useState<1 | 5 | 12>(5)
+  const [casinoHallPreview, setCasinoHallPreview] = useState(false)
   const [demoTable, setDemoTable] = useState<PracticeTable>()
   const demoEngine = useRef<ReturnType<typeof createPracticeRaid> | undefined>(undefined)
   const [ikiSelected, setIkiSelected] = useState(() => requestedBoss !== 'kalma' && requestedBoss !== 'spider' && requestedBoss !== 'kitt' && requestedBoss !== 'sandworm' && requestedBoss !== 'gunslinger' && requestedBoss !== 'lilith' && requestedBoss !== 'godzilla' && requestedBoss !== 'jackpot')
@@ -3941,6 +3943,7 @@ function Overlay() {
         </Suspense>
       )}
 
+      {localPreview && casinoHallPreview && <Suspense fallback={null}><CasinoHallPreview onClose={() => setCasinoHallPreview(false)} /></Suspense>}
       {localPreview && <DevRenderPanel referenceWater={referenceWater} sea={seaActive} kitt={kittArenaActive} arena={myrskymeriActive || cavernActive || kittArenaActive || sandwormArenaActive || gunslingerArenaActive || lilithArenaActive || godzillaArenaActive || bossId === 'jackpot'} />}
 
       {localPreview && (
@@ -3951,6 +3954,7 @@ function Overlay() {
           {panel && (
             <div className="trial-body">
               <div className="trial-actions">
+                <button type="button" aria-pressed={casinoHallPreview} onClick={() => setCasinoHallPreview(true)}>🎰 Casino · Pelisali</button>
                 {preview && !roundActive && (
                   <button type="button" aria-pressed={ikiActive}
                     onClick={() => chooseBoss('iki-turso')}>

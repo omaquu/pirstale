@@ -14,6 +14,8 @@ export type MarketAction = {
   number?: number
   color?: string
   wagers?: RouletteWager[]
+  /** Slot reels locked for this spin (reel hold). */
+  hold?: boolean[]
   itemId?: string
   listingId?: string
   packId?: string

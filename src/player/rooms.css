@@ -90,6 +90,10 @@
 .casino-return { position:absolute; top:.75rem; right:.75rem; z-index:3; }
 .casino-machine-price { position:absolute; bottom:4%; right:4%; z-index:1; margin:0; color:#ffe2af; font-size:.875rem; text-shadow:0 1px 5px #160918,0 1px 9px #000; pointer-events:none; }
 .casino-panorama .casino-access { padding-right:6.5rem; }
+.casino-holds { position:absolute; left:.75rem; top:.75rem; z-index:3; display:flex; flex-wrap:wrap; align-items:center; gap:6px; max-width:min(31rem,70%); }
+.casino-holds .player-button { min-width:6.2rem; }
+.casino-holds .player-button[aria-pressed="true"] { background:#a3173d; border-color:#ffd98a; color:#fff6dc; }
+.casino-holds p { flex-basis:100%; margin:0; color:#ffe2af; font-size:.85rem; text-shadow:0 1px 5px #160918,0 1px 9px #000; }
 .casino-panorama .casino-access:has(button:nth-child(2)) { justify-content:flex-start; }
 
 .player-header-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:.55rem; }

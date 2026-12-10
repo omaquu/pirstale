@@ -5,7 +5,7 @@ import { bossHourMs, bosses, createWorkshopEngine, makeInitialTableState, normal
 import { collection, freshCondition, readDraft, starterDraft, weaponCards } from '../src/cards/equipment.mjs'
 import { heroPacks } from '../src/cards/heroPacks.mjs'
 import { drawHero, starterHero } from '../src/cards/heroes.mjs'
-import { resolveSlotSpin, slotChances } from '../src/player/slotMachine.mjs'
+import { canHoldAfter, holdChance, holdWinChances, randomLosingSymbols, readHold, resolveHeldSpin, resolveSlotSpin, slotChances } from '../src/player/slotMachine.mjs'
 
 const parts = { clothing: 'hoodie', glasses: 'glasses', ears: 'cat', tail: 'tail', wings: 'bat' }
 
@@ -264,4 +264,70 @@ test('slot reels identify the payout and preserve aggregate prize odds', () => {
   assert.deepEqual(observedChances, slotChances)
   assert.deepEqual(observedGold, new Set(Object.values(expectedGold)))
   assert.equal(resolveSlotSpin(0, false).prize, 'equipment')
+})
+
+test('reel hold keeps locked symbols and never beats a normal spin on average', () => {
+  const packValue = { equipment: 2, hero: 5 }
+  const goldValue = { cherry: 0.5, lemon: 0.8, bell: 2, gold: 3 }
+  const value = (symbol) => goldValue[symbol] ?? packValue[symbol] ?? 0
+  let normalReturn = 0
+  for (let roll = 0; roll < 100; roll++) {
+    const spin = resolveSlotSpin(roll)
+    normalReturn += spin.prize === 'loss' ? 0 : value(spin.symbols[0]) / 100
+  }
+  for (const [symbol, chances] of Object.entries(holdWinChances)) {
+    for (const chance of chances) assert.ok(chance / 100 * value(symbol) < normalReturn, symbol)
+  }
+  assert.equal(readHold([true, true, true]), undefined)
+  assert.equal(readHold([false, false, false]), undefined)
+  assert.deepEqual(readHold([true, false, true]), [true, false, true])
+  assert.equal(holdChance(['cherry', 'lemon', 'cherry'], [true, false, true]), holdWinChances.cherry[1])
+  assert.equal(holdChance(['cherry', 'lemon', 'bell'], [true, true, false]), 0)
+  let n = 0
+  const pick = () => (n++ * 0.37) % 1
+  for (let roll = 0; roll < 100; roll++) {
+    const spin = resolveHeldSpin(roll, ['bell', 'grape', 'bell'], [true, false, true], pick)
+    assert.equal(spin.symbols[0], 'bell')
+    assert.equal(spin.symbols[2], 'bell')
+    if (roll < holdWinChances.bell[1]) assert.deepEqual([spin.prize, spin.goldWon], ['gold', 2])
+    else assert.ok(spin.prize === 'loss' && spin.symbols[1] !== 'bell')
+    assert.equal(canHoldAfter(spin), false)
+  }
+  assert.equal(resolveHeldSpin(0, ['hero', 'hero', 'lemon'], [true, true, false], pick, false).prize, 'loss')
+  for (let i = 0; i < 50; i++) assert.ok(new Set(randomLosingSymbols(pick)).size > 1)
+  assert.equal(canHoldAfter(resolveSlotSpin(99)), true)
+})
+
+test('the server only accepts a reel hold straight after a losing spin', async () => {
+  const player = crypto.randomUUID()
+  let ledger = new Map([[player, normalizeProfile({ packs: 1, characterPacks: 0, unique: [], gold: 60 })]])
+  let table = makeInitialTableState()
+  const engine = createWorkshopEngine({ storage: {
+    ...createEconomyLedger(() => ledger, (next) => { ledger = next }),
+    getTable: async () => table,
+    setTable: async (value) => { table = value },
+    getProfile: async (id) => ledger.get(id),
+    setProfile: async (id, value) => ledger.set(id, value),
+  } })
+  const spin = (hold) => engine.handleRequest({ method: 'POST', query: new URLSearchParams('economy=1'),
+    input: { profile: player, action: crypto.randomUUID(), kind: 'spin', ...(hold ? { hold } : {}) } })
+  assert.equal((await spin([true, false, false])).status, 409)
+  let loss
+  for (let i = 0; i < 40 && !loss; i++) {
+    const result = (await spin()).body.economyResult
+    assert.equal(result.holdable, result.prize === 'loss')
+    if (result.prize === 'loss') loss = result
+  }
+  assert.ok(loss)
+  assert.deepEqual(ledger.get(player).slotHold.symbols, loss.symbols)
+  assert.equal((await spin([true, true, true])).status, 409)
+  const before = ledger.get(player).gold
+  const held = await spin([true, false, true])
+  assert.equal(held.status, 200)
+  assert.equal(held.body.economyResult.symbols[0], loss.symbols[0])
+  assert.equal(held.body.economyResult.symbols[2], loss.symbols[2])
+  assert.equal(held.body.economyResult.holdable, false)
+  assert.equal(held.body.slotHold, null)
+  assert.equal(ledger.get(player).gold, Math.round((before - 1 + held.body.economyResult.goldWon) * 100) / 100)
+  assert.equal((await spin([true, false, false])).status, 409)
 })

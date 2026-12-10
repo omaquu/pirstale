@@ -16,7 +16,9 @@ import './casino-preview.css'
 
 const styles: [CasinoHallStyle, string][] = [['splat', 'Uusi Gaussian-splattisali'], ['classic', 'Vanha pelisali (backup)']]
 const dealers: [CasinoDealerStyle, string][] = [
-  ['goth', 'Goth-diileri, riggattu 3D'], ['cat', 'Kissanainen, riggattu 3D'], ['vampire', 'Vampire-diileri'], ['goth-flat', 'Goth-diileri, kuvasplatti'],
+  ['goth', 'Goth-diileri, 3D-syvyyssplatti'], ['goth-chip', 'Goth-diileri pelimerkillä, 3D-syvyyssplatti'],
+  ['cat', 'Kissanainen, 3D-syvyyssplatti'], ['vampire', 'Vampire-diileri, 2.5D'], ['goth-flat', 'Goth-diileri, 2.5D'],
+  ['goth-rig', 'Goth-diileri, riggattu (kokeilu)'], ['cat-rig', 'Kissanainen, riggattu (kokeilu)'],
 ]
 
 /** Save the hall, the dealer and both halls' Dev settings for every player. Needs admin access. */

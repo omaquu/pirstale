@@ -1,4 +1,4 @@
-import { Component, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Component, Suspense, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useTexture } from '@react-three/drei'
 import { EffectComposer } from '@react-three/postprocessing'
@@ -148,17 +148,7 @@ function Interior({ room, destination, casino, number, vault, onReady, onSettled
   onReady?: () => void; onSettled?: () => void
 }) {
   const compact = useThree(state => state.size.width < 630)
-  // Intro: stepping up to the roulette table first frames the dealer while she waves, then the table.
-  const [intro, setIntro] = useState(false)
-  const station = casino?.station
-  useEffect(() => {
-    if (station !== 'roulette' || matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    setIntro(true)
-    const timer = window.setTimeout(() => setIntro(false), 2700)
-    return () => { window.clearTimeout(timer); setIntro(false) }
-  }, [station])
-  const cameraShot = intro && room === 'slots' ? shots.slots.dealer
-    : compact && casino ? compactCasinoShots[casino.station ?? 'hall'] : destination
+  const cameraShot = compact && casino ? compactCasinoShots[casino.station ?? 'hall'] : destination
   return <>
     <color attach="background" args={[palettes[room]]} />
     {room === 'slots' ? casino && <CasinoRoom game={casino} number={number} />

@@ -29,7 +29,7 @@ export const CAT_RIG: DealerRigSpec = {
   waist: 530, hips: [[580, 640], [455, 640]], knees: [[585, 1030], [430, 1030]], ankles: [[615, 1420], [405, 1420]], sole: 1510,
   hair: { box: [290, 20, 740, 650], long: true, isHair: isRedHair },
   ears: [[415, 10, 480, 100], [545, 10, 605, 100]],
-  skirt: [566, 800], chest: 20,
+  chest: 20,
   tail: [140, 430, 250, 520],
 }
 

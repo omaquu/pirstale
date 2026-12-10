@@ -9,7 +9,7 @@ import { CasinoShell } from '../CasinoStage'
 import { CasinoStation, type CasinoGame } from '../CasinoControls'
 import { RouletteFelt } from '../RouletteFelt'
 import { initialSlotSymbols } from '../slotMachine.mjs'
-import { CasinoDealerSplat, GOTH_DEALER, VAMPIRE_DEALER } from './CasinoDealerSplat'
+import { CasinoDealerSplat, DEALER_PORTRAITS } from './CasinoDealerSplat'
 import { CAT_RIG, CasinoRigDealer, GOTH_RIG } from './CasinoRigDealer'
 import { CasinoMachineControls } from './CasinoMachineControls'
 import { CasinoCoins } from './CasinoCoins'
@@ -69,11 +69,11 @@ function CasinoDealer({ game, settings, onDealerPose }: {
   const shape = useRenderSetting('splatShape')
   const { position, rotation } = CASINO_STATIONS.roulette
   return <group position={position} rotation={rotation}>
-    <Suspense fallback={null}>{settings.dealer === 'goth' || settings.dealer === 'cat'
-      ? <CasinoRigDealer spec={settings.dealer === 'cat' ? CAT_RIG : GOTH_RIG} position={RIG_DEALER_POSITION} scale={RIG_DEALER_SCALE}
+    <Suspense fallback={null}>{settings.dealer === 'goth-rig' || settings.dealer === 'cat-rig'
+      ? <CasinoRigDealer spec={settings.dealer === 'cat-rig' ? CAT_RIG : GOTH_RIG} position={RIG_DEALER_POSITION} scale={RIG_DEALER_SCALE}
         greet={game.station === 'roulette'} spinning={game.rolling} onPose={onDealerPose} />
-      : <CasinoDealerSplat position={DEALER_POSITION} height={2.45} square={shape === 'square'}
-        portrait={settings.dealer === 'vampire' ? VAMPIRE_DEALER : GOTH_DEALER} spinning={game.rolling} />}</Suspense>
+      : <CasinoDealerSplat position={DEALER_POSITION} height={2.45} square={shape === 'square'} spinning={game.rolling}
+        portrait={DEALER_PORTRAITS[settings.dealer]} volume={settings.dealer !== 'vampire' && settings.dealer !== 'goth-flat'} />}</Suspense>
   </group>
 }
 
@@ -115,7 +115,7 @@ export function CasinoRoom({ game, number, settings: override }: { game: CasinoG
   const shape = useRenderSetting('splatShape')
   const art = `${import.meta.env.BASE_URL}cards/market/`
   const dealerPose = useRef<Float32Array>(undefined)
-  const rigged = settings.dealer === 'goth' || settings.dealer === 'cat'
+  const rigged = settings.dealer === 'goth-rig' || settings.dealer === 'cat-rig'
   return <>
     <color attach="background" args={[CASINO_BACKGROUND[settings.style]]} />
     <CasinoShadows dealerPose={dealerPose} dealer={rigged ? { position: RIG_DEALER_POSITION, scale: RIG_DEALER_SCALE } : undefined} />

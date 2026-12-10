@@ -192,6 +192,25 @@ export function buildDealerModel(base: Scan, image: ImageData, spec: DealerRigSp
     skin.push(joint)
   }
 
+  // The front of the body as seen in the photo: for each photo pixel, the rest-pose point on the
+  // body's front surface under it and its bone. Step 7 lays the photo itself over this surface.
+  const W = photo.W, H = photo.H
+  const front = { x: new Float32Array(W * H), y: new Float32Array(W * H), z: new Float32Array(W * H).fill(-9), skin: new Float32Array(W * H) }
+  const record = (px: number, py: number, kx: number, ky: number, x: number, y: number, z: number, joint: number, radius: number) => {
+    const r = Math.max(1.5, Math.min(7, radius * Math.max(kx, ky) * 2.4))
+    for (let dy = -Math.ceil(r); dy <= Math.ceil(r); dy++) for (let dx = -Math.ceil(r); dx <= Math.ceil(r); dx++) {
+      if (dx * dx + dy * dy > r * r) continue
+      const qx = Math.round(px + dx), qy = Math.round(py + dy)
+      if (qx < 0 || qy < 0 || qx >= W || qy >= H) continue
+      const i = qy * W + qx
+      if (z <= front.z[i]) continue
+      front.z[i] = z
+      front.x[i] = x + (qx - px) / kx
+      front.y[i] = y - (qy - py) / ky
+      front.skin[i] = joint
+    }
+  }
+
   // 1. The body and face, recoloured from the photo. The scan's own hair is left out.
   const work = new Float32Array(10)
   for (let i = 0; i < count; i++) {
@@ -203,29 +222,36 @@ export function buildDealerModel(base: Scan, image: ImageData, spec: DealerRigSp
     if (!head && j < 4 && spec.chest) shapeTorso(work, 0, { chest: spec.chest, waist: 0, hips: 0 }, false)
     const [x, y, z] = work
     let color: [number, number, number]
+    const radius = work[3]
     if (head) {
       const [px, py] = headToPhoto(x, y)
-      const front = z > -0.045 && Math.abs(x - RIG.faceX) < 0.09
-      color = front && photo.alpha(px, py) > 0.5 ? photo.color(px, py) : hairColor
-      if (front && y > RIG.chin + 0.01) color = photo.solid(px, py, spec.eyes[0], spec.eyes[1])
+      const facing = z > -0.045 && Math.abs(x - RIG.faceX) < 0.09
+      color = facing && photo.alpha(px, py) > 0.5 ? photo.color(px, py) : hairColor
+      if (facing && y > RIG.chin + 0.01) color = photo.solid(px, py, spec.eyes[0], spec.eyes[1])
+      if (facing && z > -0.02) record(px, py, headScaleX, headScaleY, x, y, z, base.skin[i], radius)
     } else if (j >= 4 && j < 12) {
       const side = j < 8 ? 0 : 1
       const at = onChain(armChains[side], x, y)
       const m = chainToPhoto(armChains[side], armPhoto[side], at)
       color = photo.solid(m.x, m.y, m.ax, m.ay)
+      const chain = armChains[side]
+      if (z > lerp(chain[at.seg][2], chain[at.seg + 1][2], at.t)) record(m.x, m.y, m.k, m.k, x, y, z, base.skin[i], radius)
     } else if (j >= 12) {
       const side = j < 16 ? 0 : 1
       const at = onChain(legChains[side], x, y)
       const m = chainToPhoto(legChains[side], legPhoto[side], at)
       color = photo.solid(m.x, m.y, m.ax, m.ay)
+      const chain = legChains[side]
+      if (z > lerp(chain[at.seg][2], chain[at.seg + 1][2], at.t)) record(m.x, m.y, m.k, m.k, x, y, z, base.skin[i], radius)
     } else {
       const py = torsoRow(y)
       const half = photoHalf(py, y)
       const scale = half / Math.max(0.02, rigHalf[bin(y)])
-      const front = z > torsoZ(y)
       // The back of the torso takes the colour from the sides of the photo, not the cleavage.
-      const px = front ? cx + x * scale : cx + Math.sign(x || 1) * Math.max(Math.abs(x) * scale, half * 0.82)
+      const facing = z > torsoZ(y)
+      const px = facing ? cx + x * scale : cx + Math.sign(x || 1) * Math.max(Math.abs(x) * scale, half * 0.82)
       color = photo.solid(px, py, cx, py)
+      if (facing) record(px, py, scale, localScale(y), x, y, z, base.skin[i], radius)
     }
     work[6] = color[0]; work[7] = color[1]; work[8] = color[2]
     points.push(...work)
@@ -383,6 +409,44 @@ export function buildDealerModel(base: Scan, image: ImageData, spec: DealerRigSp
       }
     }
   }
+
+  // 7. The photo itself as a dense skin over the body's front: one small, flat splat per photo pixel
+  //    (every pixel on the face, every 1.5 pixels elsewhere), just in front of the coloured body, so
+  //    from the front she looks like the photo and the scan splats only show from the sides and back.
+  //    Holes in the front map (between body splats) are filled from their neighbours first.
+  for (let pass = 0; pass < 4; pass++) {
+    const fill: number[] = []
+    for (let py = 1; py < H - 1; py++) for (let px = 1; px < W - 1; px++) {
+      const i = py * W + px
+      if (front.z[i] > -9 || photo.alpha(px, py) < 0.5) continue
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const n = i + dy * W + dx
+        if (front.z[n] > -9) { fill.push(i, n, dx, dy); break }
+      }
+    }
+    for (let f = 0; f < fill.length; f += 4) {
+      const [i, n, dx, dy] = [fill[f], fill[f + 1], fill[f + 2], fill[f + 3]]
+      front.z[i] = front.z[n]; front.skin[i] = front.skin[n]
+      front.x[i] = front.x[n] - dx * 0.0016; front.y[i] = front.y[n] + dy * 0.0016
+    }
+  }
+  const [fx0, fy0] = [spec.eyes[0] - spec.faceHalf * 1.3, spec.eyes[1] - spec.faceHalf * 1.1]
+  const [fx1, fy1] = [spec.eyes[0] + spec.faceHalf * 1.3, spec.chin + spec.faceHalf * 0.3]
+  const skinSplat = (px: number, py: number, step: number) => {
+    const i = Math.round(py) * W + Math.round(px)
+    if (front.z[i] <= -9 || photo.alpha(px, py) < 0.5) return
+    // Neighbouring map pixels give the local metres per pixel, so the splat just covers its cell.
+    const nx = Math.min(W - 1, Math.round(px) + 1), ny = Math.min(H - 1, Math.round(py) + 1)
+    const sx = front.z[i + (nx - Math.round(px))] > -9 ? Math.abs(front.x[i + (nx - Math.round(px))] - front.x[i]) : 0.0016
+    const sy = front.z[i + (ny - Math.round(py)) * W] > -9 ? Math.abs(front.y[i + (ny - Math.round(py)) * W] - front.y[i]) : 0.0016
+    const cell = Math.max(0.0008, Math.min(0.004, Math.max(sx, sy))) * step
+    push(front.x[i], front.y[i], front.z[i] + 0.004, [cell * 0.62, cell * 0.62, cell * 0.2], photo.color(px, py), front.skin[i])
+  }
+  for (let py = 0; py < H; py += 1.5) for (let px = 0; px < W; px += 1.5) {
+    if (px >= fx0 && px <= fx1 && py >= fy0 && py <= fy1) continue
+    skinSplat(px, py, 1.5)
+  }
+  for (let py = Math.max(0, fy0); py < Math.min(H, fy1); py++) for (let px = Math.max(0, fx0); px < Math.min(W, fx1); px++) skinSplat(px, py, 1)
 
   return {
     points: Float32Array.from(points), rotations: Float32Array.from(rotations), skin: Float32Array.from(skin),

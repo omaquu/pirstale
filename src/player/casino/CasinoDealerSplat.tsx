@@ -32,6 +32,30 @@ function pixels(image: HTMLImageElement) {
   return ctx.getImageData(0, 0, image.width, image.height).data
 }
 
+/** Separable box blur of a W x H field. */
+function boxBlur(field: Float32Array, W: number, H: number, r: number) {
+  if (r < 1) return field.slice()
+  const tmp = new Float32Array(W * H)
+  const out = new Float32Array(W * H)
+  for (let y = 0; y < H; y++) {
+    let sum = 0
+    for (let x = -r; x <= r; x++) sum += field[y * W + Math.min(W - 1, Math.max(0, x))]
+    for (let x = 0; x < W; x++) {
+      tmp[y * W + x] = sum / (2 * r + 1)
+      sum += field[y * W + Math.min(W - 1, x + r + 1)] - field[y * W + Math.max(0, x - r)]
+    }
+  }
+  for (let x = 0; x < W; x++) {
+    let sum = 0
+    for (let y = -r; y <= r; y++) sum += tmp[Math.min(H - 1, Math.max(0, y)) * W + x]
+    for (let y = 0; y < H; y++) {
+      out[y * W + x] = sum / (2 * r + 1)
+      sum += tmp[Math.min(H - 1, y + r + 1) * W + x] - tmp[Math.max(0, y - r) * W + x]
+    }
+  }
+  return out
+}
+
 const srgbToLinear = (c: number) => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
 
 export function buildPortraitCloud(image: HTMLImageElement, depthImage: HTMLImageElement, portrait: DealerPortrait, height: number, intensity: number): Cloud {
@@ -46,10 +70,29 @@ export function buildPortraitCloud(image: HTMLImageElement, depthImage: HTMLImag
   const depthData = dctx.getImageData(0, 0, W, H).data
   const unit = height / H
   const width = W * unit
+  // Edge softening, as in Depth Studio: near the silhouette the depth blends into a blurred copy,
+  // so the outline stays smooth instead of growing spikes toward the viewer.
+  const raw = new Float32Array(W * H)
+  const alpha = new Float32Array(W * H)
+  for (let i = 0; i < W * H; i++) {
+    const d = depthData[i * 4] / 255
+    raw[i] = DEALER_VIEW.invertDepth ? 1 - d : d
+    alpha[i] = rgba[i * 4 + 3] / 255
+  }
+  const radius = Math.round(10 * DEALER_VIEW.edgeSoftening)
+  // Alpha-weighted, so the background never pulls the outline back or forward.
+  const blurredDepth = boxBlur(raw.map((d, i) => d * alpha[i]), W, H, radius)
+  const blurredAlpha = boxBlur(alpha, W, H, radius)
+  const soft = new Float32Array(W * H)
+  const edge = new Float32Array(W * H)
+  for (let i = 0; i < W * H; i++) {
+    const t = DEALER_VIEW.edgeSoftening > 0 ? MathUtils.smoothstep(blurredAlpha[i], 0.55, 0.97) : 1
+    edge[i] = t
+    soft[i] = blurredDepth[i] / Math.max(0.05, blurredAlpha[i]) * (1 - t) + raw[i] * t
+  }
   const depthAt = (x: number, y: number) => {
-    const i = (Math.min(H - 1, Math.max(0, y)) * W + Math.min(W - 1, Math.max(0, x))) * 4
-    const d = depthData[i] / 255
-    return ((DEALER_VIEW.invertDepth ? 1 - d : d) - 0.5) * intensity * width
+    const i = Math.min(H - 1, Math.max(0, y)) * W + Math.min(W - 1, Math.max(0, x))
+    return (soft[i] - 0.5) * intensity * width
   }
   const [fx0, fy0, fx1, fy1] = portrait.face
   const face = (x: number, y: number) => x >= fx0 * W && x <= fx1 * W && y >= fy0 * H && y <= fy1 * H
@@ -80,7 +123,7 @@ export function buildPortraitCloud(image: HTMLImageElement, depthImage: HTMLImag
     // Curtain: close the gap down to a deeper neighbour so turning never shows holes.
     const neighbours = [depthAt(px + step, py), depthAt(px - step, py), depthAt(px, py + step), depthAt(px, py - step)]
     const drop = z - Math.min(...neighbours)
-    if (drop > step * unit * 1.2) {
+    if (edge[py * W + px] > 0.9 && drop > step * unit * 1.2) {
       const layers = Math.min(10, Math.ceil(drop / (step * unit)))
       for (let k = 1; k <= layers; k++) push(x, y, z - (drop * k) / (layers + 1), r * 0.7, g * 0.7, b * 0.7, step * unit * 0.72, [n.x, n.y, n.z])
     }

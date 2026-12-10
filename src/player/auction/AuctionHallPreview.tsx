@@ -9,7 +9,13 @@ import { useCasinoHallSettings } from '../casino/casinoHallSettings'
 import '../rooms.css'
 import '../casino/casino-preview.css'
 
-const views: [string, string][] = [['browse', 'Sali'], ['inspect', 'Vitriini'], ['sell', 'Myynti'], ['own', 'Omat']]
+type HallRoom = 'market' | 'inventory' | 'shop'
+const rooms: [HallRoom, string][] = [['market', 'Huutokauppa'], ['inventory', 'Varasto'], ['shop', 'Kauppa']]
+const views: Record<HallRoom, [string, string][]> = {
+  market: [['browse', 'Sali'], ['inspect', 'Vitriini'], ['sell', 'Myynti'], ['own', 'Omat']],
+  inventory: [['heroes', 'Hahmot'], ['gear', 'Varusteet'], ['packs', 'Pakat']],
+  shop: [['counter', 'Tiski']],
+}
 
 function AuctionDevSection() {
   const casino = useCasinoHallSettings()
@@ -22,30 +28,34 @@ function AuctionDevSection() {
     setNotice(await saveCasinoForPlayers(casino.style, casino.dealer))
     setBusy(false)
   }
-  return <DevSection title="Huutokauppa" open={open} onToggle={() => setOpen(value => !value)}>
-    <p className="casino-dev-note">Huutokaupalla on omat säätönsä. Sali käyttää Pöytä-säätöjä, huutokauppakeisari Diileri-säätöjä.</p>
+  return <DevSection title="Huutokauppa, varasto & kauppa" open={open} onToggle={() => setOpen(value => !value)}>
+    <p className="casino-dev-note">Jokaisella salilla on omat säätönsä. Sali käyttää Pöytä-säätöjä, huutokauppakeisari Diileri-säätöjä.</p>
     <button type="button" className="dev-save-btn" disabled={busy} onClick={() => void save()}>
-      {busy ? 'Tallennetaan…' : 'Tallenna huutokauppa ja kasino kaikille pelaajille'}
+      {busy ? 'Tallennetaan…' : 'Tallenna salit ja kasino kaikille pelaajille'}
     </button>
     {notice && <p className="casino-dev-note" role="status">{notice}</p>}
   </DevSection>
 }
 
 export default function AuctionHallPreview({ onClose }: { onClose: () => void }) {
+  const [room, setRoom] = useState<HallRoom>('market')
   const [shot, setShot] = useState('browse')
   return <div className="casino-preview">
     <div className="casino-preview-stage">
-      <RoomStage room="market" shot={shot} />
+      <RoomStage key={room} room={room} shot={shot} />
     </div>
     <DevRenderPanel arena initialOpen casino={<AuctionDevSection />} />
     <aside className="casino-preview-panel">
       <header>
-        <span>Huutokauppa · esikatselu</span>
+        <span>Salit · esikatselu</span>
         <button type="button" onClick={onClose}>Sulje</button>
       </header>
       <div className="casino-preview-body">
         <div className="casino-preview-row">
-          {views.map(([id, label]) => <button key={id} type="button" aria-pressed={shot === id} onClick={() => setShot(id)}>{label}</button>)}
+          {rooms.map(([id, label]) => <button key={id} type="button" aria-pressed={room === id} onClick={() => { setRoom(id); setShot(views[id][0][0]) }}>{label}</button>)}
+        </div>
+        <div className="casino-preview-row">
+          {views[room].map(([id, label]) => <button key={id} type="button" aria-pressed={shot === id} onClick={() => setShot(id)}>{label}</button>)}
         </div>
       </div>
     </aside>

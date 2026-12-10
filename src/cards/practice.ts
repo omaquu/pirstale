@@ -384,7 +384,7 @@ export function createPracticeRaid() {
   })
   return {
     async start(bossId: BossKind, count: number, chest = false, outcome?: 'victory' | 'defeat', weather?: 'clear' | 'rain' | 'sandstorm',
-      jackpotPrize?: 'hero' | 'gear' | 'gold' | 'loss') {
+      jackpotPrize?: 'hero' | 'gear' | 'gold' | 'coinRain' | 'loss' | 'mixed') {
       const result = await engine.handleRequest({
         method: 'POST',
         query: new URLSearchParams(chest ? 'admin=1' : 'demoRaid=1'),

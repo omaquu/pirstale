@@ -1,5 +1,5 @@
 import { ikiTursoCombat } from '../cards/ikiTursoCombat.mjs'
-import { jackpotChances, jackpotGoldMatches } from '../cards/jackpotRaid.mjs'
+import { jackpotChances, jackpotCoinRainGold, jackpotGoldMatches } from '../cards/jackpotRaid.mjs'
 import { officialRaidBosses, raidBosses } from '../cards/raidBosses.mjs'
 import { rainChance, rainBonus } from '../cards/raidWeather.mjs'
 import { slots, slotLabels, slotRequirements, maxUsesForTier } from '../cards/equipment.mjs'
@@ -59,12 +59,13 @@ const bossAttacks: Record<keyof typeof raidBosses, [string, string][]> = {
     ['Titaanikarjaisu (Vahinko -30% · 3k)', 'Maata tärisyttävä karjaisu osuu kaikkiin ja heikentää pelaajien vahinkoa 30 % 3 kierrokseksi.'],
   ],
   jackpot: [
-    ['Yksi lyönti', 'Onnenpotti ei taistele. Jokainen sankari lyö konetta kerran, eikä kortti kulu eikä ota vahinkoa.'],
-    ['Yksi pyöräytys', 'Kone pyörähtää kerran ja sama tulos koskee kaikkia osallistujia. Voittoa ei ole taattu.'],
-    [`🃏🃏🃏 Jackpot (${jackpotChances.hero} %)`, 'Jokainen osallistuja saa hahmokorttipaketin.'],
-    [`⚔️⚔️⚔️ Toinen palkinto (${jackpotChances.gear} %)`, 'Jokainen osallistuja saa yhden asekortin ja yhden varustekortin.'],
-    [`🍒🍋🔔🪙 Kolikot (${jackpotChances.gold} %)`, `Jokainen osallistuja saa kultaa symbolin mukaan: ${jackpotGoldMatches.map(m => `${m.goldEach.toLocaleString('fi-FI')}`).join(' / ')} kultaa.`],
-    [`Ei voittoa (${jackpotChances.loss} %)`, 'Kone jää tyhjäksi, eikä kukaan menetä mitään.'],
+    ['Oma vuoro', 'Onnenpotti ei taistele. Sankarit lyövät konetta vuorotellen ja jokainen vetää vivusta oman pyöräytyksensä. Kortti ei kulu eikä ota vahinkoa.'],
+    ['Omat voitot', 'Jokainen voittaa tai häviää omalla pyöräytyksellään. Voittoa ei ole taattu.'],
+    [`🃏🃏🃏 Jackpot (${jackpotChances.hero} %)`, 'Pyöräyttäjä saa hahmokorttipaketin.'],
+    [`⚔️⚔️⚔️ Toinen palkinto (${jackpotChances.gear} %)`, 'Pyöräyttäjä saa yhden asekortin ja yhden varustekortin.'],
+    [`🍒🍋🔔 Kolikot (${jackpotChances.gold} %)`, `Pyöräyttäjä saa kultaa symbolin mukaan: ${jackpotGoldMatches.map(m => `${m.goldEach.toLocaleString('fi-FI')}`).join(' / ')} kultaa.`],
+    [`🪙🪙🪙 Kolikkosade (${jackpotChances.coinRain} %)`, `Yhteiskombo: jokainen osallistuja saa ${jackpotCoinRainGold.toLocaleString('fi-FI')} kultaa.`],
+    [`Ei voittoa (${jackpotChances.loss} %)`, 'Kelat jäävät sekaisin, eikä pyöräyttäjä menetä mitään.'],
   ],
 }
 

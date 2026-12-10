@@ -19,25 +19,31 @@ export const jackpotSymbols = {
 }
 
 /** @typedef {keyof typeof jackpotSymbols} JackpotSymbol */
-/** @typedef {'hero' | 'gear' | 'gold' | 'loss'} JackpotPrize */
+/** @typedef {'hero' | 'gear' | 'gold' | 'coinRain' | 'loss'} JackpotPrize */
 /** @typedef {{ prize: JackpotPrize, symbols: JackpotSymbol[], goldEach: number }} JackpotSpin */
 
-/** Coin prizes are paid to every participant. Chances are out of 100. */
+/** Personal coin prizes, paid only to the hero who spun them. Chances are out of 100. */
 export const jackpotGoldMatches = [
   { symbol: 'cherry', goldEach: 0.25, chance: 17 },
   { symbol: 'lemon', goldEach: 0.4, chance: 11 },
   { symbol: 'bell', goldEach: 0.75, chance: 7 },
-  { symbol: 'gold', goldEach: 1.25, chance: 4 },
 ]
 
-/** Chances out of 100. Nothing is guaranteed: a spin can lose. */
+/** Three gold coins is the shared combo: every participant gets this much gold. */
+export const jackpotCoinRainGold = 0.5
+
+/**
+ * Chances out of 100 for one hero's own spin. Every hero spins once; nothing is
+ * guaranteed. Only the coin rain combo pays the whole party.
+ */
 export const jackpotChances = {
   hero: 5,
   gear: 12,
   gold: jackpotGoldMatches.reduce((total, match) => total + match.chance, 0),
+  coinRain: 4,
   loss: 0,
 }
-jackpotChances.loss = 100 - jackpotChances.hero - jackpotChances.gear - jackpotChances.gold
+jackpotChances.loss = 100 - jackpotChances.hero - jackpotChances.gear - jackpotChances.gold - jackpotChances.coinRain
 
 /** @type {JackpotSymbol[][]} */
 const nearMisses = [
@@ -47,6 +53,7 @@ const nearMisses = [
   ['gold', 'gold', 'cherry'],
   ['grape', 'lemon', 'bell'],
   ['bell', 'hero', 'equipment'],
+  ['grape', 'grape', 'gold'],
 ]
 
 /**
@@ -66,25 +73,51 @@ export function resolveJackpotSpin(roll, hasHeroPacks = true, hasGear = true) {
       return { prize: 'gold', symbols: [match.symbol, match.symbol, match.symbol], goldEach: match.goldEach }
     }
   }
+  if (value >= threshold && value < threshold + jackpotChances.coinRain) {
+    return { prize: 'coinRain', symbols: ['gold', 'gold', 'gold'], goldEach: jackpotCoinRainGold }
+  }
   return { prize: 'loss', symbols: nearMisses[value % nearMisses.length], goldEach: 0 }
 }
 
-/** Playback timings shared by the server timeline and the 3D arena (ms). */
+/** First roll of each prize tier, for forced preview spins. */
+export const jackpotForcedRolls = {
+  hero: 0,
+  gear: jackpotChances.hero,
+  gold: jackpotChances.hero + jackpotChances.gear,
+  coinRain: jackpotChances.hero + jackpotChances.gear + jackpotChances.gold,
+  loss: 99,
+}
+/** Preview sequence that shows every outcome in turn. */
+export const jackpotMixedPreview = ['hero', 'loss', 'gear', 'gold', 'loss', 'coinRain']
+
+/**
+ * Playback timings shared by the server timeline and the 3D arena (ms).
+ * Each hero takes a turn: hit the machine, pull the lever, watch the reels, see the result.
+ */
 export const jackpotTiming = {
   introMs: 6200,
-  firstHitMs: 900,
-  hitSpacingMs: 820,
-  leverAfterLastHitMs: 1250,
-  reelStopsMs: [2100, 3000, 4300],
-  resultAfterSpinMs: 4700,
+  firstTurnMs: 900,
+  turnMs: 4300,
+  leverAfterHitMs: 600,
+  reelStopsMs: [1100, 1650, 2300],
+  resultAfterSpinMs: 2650,
+  finaleAfterLastResultMs: 1200,
   winHoldMs: 2400,
   lossHoldMs: 2400,
   lootOpenMs: 1350,
 }
 
-export const jackpotPrizeText = {
-  hero: '🃏 JACKPOT! Jokainen sankari saa hahmokorttipaketin!',
-  gear: '⚔️ Kolme miekkaa! Jokainen sankari saa ase- ja varustekortin!',
-  gold: '🪙 Kolikkosade! Jokainen sankari saa kultaa!',
-  loss: '💔 Ei voittoa tällä kertaa… Onnenpotti jäi tyhjäksi.',
+/** Short per-hero result line. */
+export function jackpotResultText(prize, goldEach = 0) {
+  const gold = Number(goldEach).toLocaleString('fi-FI')
+  if (prize === 'hero') return '🃏 JACKPOT! Hahmokorttipaketti!'
+  if (prize === 'gear') return '⚔️ Ase- ja varustekortti!'
+  if (prize === 'gold') return `🪙 +${gold} kultaa`
+  if (prize === 'coinRain') return `🪙 KOLIKKOSADE! Kaikille +${gold} kultaa!`
+  return '💔 Ei voittoa'
+}
+
+export const jackpotFinaleText = {
+  win: '🎰 Onnenpotti maksoi! Voitot lentävät voittajille.',
+  loss: '💔 Kukaan ei voittanut tällä kertaa… Onnenpotti jäi tyhjäksi.',
 }

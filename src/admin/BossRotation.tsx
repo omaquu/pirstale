@@ -391,7 +391,7 @@ export function BossRotation({ bosses, saved, revision, busy, onSave }: {
                 {surpriseFor(activeSeason) > 0
                   ? <>Noin <b>{Math.round(surpriseFor(activeSeason) * 24 * 10) / 10}</b> yllätysraidia vuorokaudessa ({Math.round(surpriseFor(activeSeason) * 100)} % tunneista).</>
                   : <>Pois päältä: Onnenpotti ei tule kiertoon.</>}
-                {' '}Koneen palkinnot: hahmopaketti {jackpotChances.hero} %, ase + varuste {jackpotChances.gear} %, kolikot {jackpotChances.gold} %, ei voittoa {jackpotChances.loss} %.
+                {' '}Jokainen pelaaja pyöräyttää itse: hahmopaketti {jackpotChances.hero} %, ase + varuste {jackpotChances.gear} %, omat kolikot {jackpotChances.gold} %, kolikkosade kaikille {jackpotChances.coinRain} %, ei voittoa {jackpotChances.loss} %.
               </div>
             </div>
           </div>

@@ -49,7 +49,8 @@ import { GodzillaTreasureDrop, godzillaChestTiming, godzillaChestPos, godzillaLo
 import { GODZILLA_BASE_Z, godzillaCombat } from '../cards/godzillaCombat.mjs'
 import { lazy } from 'react'
 import type { JackpotShow } from './jackpot/JackpotArena'
-import { jackpotLootOrigin, jackpotTiming } from '../cards/jackpotRaid.mjs'
+import { jackpotLootOrigin } from '../cards/jackpotRaid.mjs'
+import { playbackAges as jackpotPlaybackAges } from './jackpot/jackpotPlayback'
 
 const KittArena = lazy(() => import('./kitt/KittArena'))
 const SandwormArena = lazy(() => import('./sandworm/SandwormArena'))
@@ -455,21 +456,20 @@ function StageCamera({
       pose.focus.y += groundShake * .06
     }
     if (jackpotShow && !reducedMotion) {
-      // Onnenpotti: push in on the reveal, hold on the reels while they stop, punch in on a win.
-      const introAge = jackpotShow.introAt === undefined ? Infinity : (now - jackpotShow.introAt) / 1000
-      const spinAge = jackpotShow.spinAt === undefined ? -Infinity : (now - jackpotShow.spinAt) / 1000
-      const resultAge = spinAge - jackpotTiming.resultAfterSpinMs / 1000
+      // Onnenpotti: push in on the reveal, lean towards the reels while they spin, punch in on a win.
+      const { introAge, spinAge, resultAge, turn, finaleAge } = jackpotPlaybackAges(jackpotShow, now)
       const reveal = cue(introAge, .3, 1.4) * (1 - cue(introAge, 4.6, 6.2))
-      const reels = cue(spinAge, .2, 1.2) * (1 - cue(resultAge, 2.2, 3.4))
-      const won = jackpotShow.prize !== undefined && jackpotShow.prize !== 'loss'
-      const punch = won ? cue(resultAge, 0, .35) * (1 - cue(resultAge, 2.4, 3.4)) : 0
-      const weight = Math.max(reveal, reels)
+      const reels = turn ? cue(spinAge, 0, .6) * (1 - cue(resultAge, .6, 1.6)) * .55 : 0
+      const won = turn !== undefined && turn.prize !== 'loss'
+      const punch = won ? cue(resultAge, 0, .3) * (1 - cue(resultAge, 1.2, 2)) : 0
+      const finale = jackpotShow.finaleWon ? cue(finaleAge, 0, .4) * (1 - cue(finaleAge, 2.4, 3.4)) : 0
+      const weight = Math.max(reveal, reels, finale * .6)
       if (weight > 0) {
         pose.focus.lerp(pose.goal.set(0, 1.45 + .55 * reveal, -1.55), weight * .6)
-        baseZoom *= 1 + .16 * weight + .14 * punch
+        baseZoom *= 1 + .16 * weight + .1 * punch + .08 * finale
       }
       if (won && resultAge > 0 && resultAge < .6) {
-        const kick = Math.sin(resultAge * 50) * (1 - resultAge / .6) * .05
+        const kick = Math.sin(resultAge * 50) * (1 - resultAge / .6) * .04
         pose.position.x += kick
         pose.focus.y += kick * .5
       }
@@ -1181,7 +1181,7 @@ export function RaidScene({
                 : godzilla
                   ? <Suspense fallback={null}><GodzillaArena slots={actorSlots} trial={godzillaTrial} hitAt={bossHitAt} defeatedAt={deathAt} rain={rain} reducedMotion={reducedMotion} /></Suspense>
                   : jackpot
-                    ? <Suspense fallback={null}><JackpotArena show={jackpotShow ?? {}} hitAt={bossHitAt} reducedMotion={reducedMotion} /></Suspense>
+                    ? <Suspense fallback={null}><JackpotArena show={jackpotShow ?? {}} seats={actorSlots} hitAt={bossHitAt} reducedMotion={reducedMotion} /></Suspense>
                   : <RitualTable bossId={bossId} slotCount={count} reducedMotion={reducedMotion} sea={sea} rain={rain} referenceWater={referenceWater} ikiTrial={deathAt === undefined ? ikiTrial : undefined} defeatedAt={deathAt} beamReach={beaconDistance} occupiedBerths={occupiedBerths} />)}
       {rain && !sea && !reducedMotion && <RainField bloodRain={lilith} />}
       <ActorShadowProxies actors={actorSlots} sea={sea} bossId={bossId} chestVisible={chestVisible && !spiderLootStyle}

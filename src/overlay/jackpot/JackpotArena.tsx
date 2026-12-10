@@ -5,13 +5,13 @@ import { Html } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  AdditiveBlending, Color, DoubleSide, Euler, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Object3D, Quaternion, Vector3,
+  AdditiveBlending, CanvasTexture, Color, DoubleSide, RepeatWrapping, SRGBColorSpace, type Texture, Euler, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Object3D, Quaternion, Vector3,
 } from 'three'
-import { JACKPOT_BASE_Z, JACKPOT_MACHINE_SCALE, jackpotResultText } from '../../cards/jackpotRaid.mjs'
+import { JACKPOT_BASE_Z, JACKPOT_MACHINE_SCALE, jackpotResultText, jackpotSymbols } from '../../cards/jackpotRaid.mjs'
 import { ArenaArtLayer } from '../ArenaArtLayer'
 import { getDevRenderSettings, SHAPE_INDEX } from '../devRenderSettings'
 import {
-  cue, currentTurn, easeOutBack, isWin, playbackAges, reelPosition, reelsSpinning, type JackpotShow, type JackpotTurn,
+  cue, currentTurn, easeOutBack, isWin, playbackAges, reelOrder, reelPosition, reelsSpinning, reelState, type JackpotShow, type JackpotTurn,
 } from './jackpotPlayback'
 import { getJackpotDioramaCloud, JACKPOT_GROUPS, JACKPOT_PIVOTS, REEL_STEP, TABLE_RX, TABLE_RZ } from './jackpotSceneData'
 import { createJackpotCloudObjects } from './jackpotSplatMaterial'
@@ -517,6 +517,130 @@ function SadCloud({ show, reducedMotion }: { show: JackpotShow; reducedMotion: b
   </>
 }
 
+/* ------------------------------------------------------ table reel panel */
+
+const PANEL_POS: [number, number, number] = [0, 0.21, -0.75]
+const PANEL_VISIBLE = 1.55
+
+function canvasTexture(width: number, height: number, paint: (ctx: CanvasRenderingContext2D) => void) {
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  paint(canvas.getContext('2d')!)
+  const texture = new CanvasTexture(canvas)
+  texture.colorSpace = SRGBColorSpace
+  texture.anisotropy = 8
+  return texture
+}
+
+function reelStripTexture() {
+  const cell = 192
+  return canvasTexture(cell, cell * reelOrder.length, (ctx) => {
+    reelOrder.forEach((key, i) => {
+      const y = i * cell
+      const g = ctx.createLinearGradient(0, y, 0, y + cell)
+      g.addColorStop(0, '#f3e3c4')
+      g.addColorStop(0.5, '#fffaf0')
+      g.addColorStop(1, '#f3e3c4')
+      ctx.fillStyle = g
+      ctx.fillRect(0, y, cell, cell)
+      ctx.fillStyle = '#c99a4b'
+      ctx.fillRect(0, y, cell, 4)
+      ctx.font = '120px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif'
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.fillText(jackpotSymbols[key].icon, cell / 2, y + cell / 2 + 8)
+    })
+  })
+}
+
+function shadeTexture() {
+  return canvasTexture(8, 128, (ctx) => {
+    const g = ctx.createLinearGradient(0, 0, 0, 128)
+    g.addColorStop(0, 'rgba(14,4,22,.9)')
+    g.addColorStop(0.28, 'rgba(14,4,22,0)')
+    g.addColorStop(0.72, 'rgba(14,4,22,0)')
+    g.addColorStop(1, 'rgba(14,4,22,.9)')
+    ctx.fillStyle = g
+    ctx.fillRect(0, 0, 8, 128)
+  })
+}
+
+/**
+ * The same three reels, big and flat on the felt between the machine and the heroes, so the
+ * result can be followed from a top-down camera too.
+ */
+function TableReels({ show }: { show: JackpotShow }) {
+  const strip = useDisposable(reelStripTexture)
+  const shade = useDisposable(shadeTexture)
+  const maps = useMemo(() => [0, 1, 2].map(() => {
+    const map = strip.clone()
+    map.wrapT = RepeatWrapping
+    map.repeat.set(1, PANEL_VISIBLE / reelOrder.length)
+    map.needsUpdate = true
+    return map
+  }), [strip])
+  useEffect(() => () => maps.forEach((map: Texture) => map.dispose()), [maps])
+  const frameMats = useMemo(() => [0, 1, 2].map(() => new MeshBasicMaterial({ color: '#c99a4b', toneMapped: false })), [])
+  useEffect(() => () => frameMats.forEach((mat) => mat.dispose()), [frameMats])
+  const glowMat = useDisposable(() => new MeshBasicMaterial({ color: '#ffd45a', transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, toneMapped: false }))
+  const payline = useDisposable(() => new MeshBasicMaterial({ color: '#ff3f6a', toneMapped: false }))
+  useFrame(() => {
+    const now = performance.now()
+    const t = now / 1000
+    maps.forEach((map, reel) => {
+      const p = reelPosition(reel, show, now)
+      map.offset.y = 1 - (p + 0.5 + PANEL_VISIBLE / 2) / reelOrder.length
+    })
+    const { turn } = currentTurn(show, now)
+    const { stopped, tease } = reelState(show, now)
+    const resultAge = turn ? (now - turn.resultAt) / 1000 : -1
+    const won = turn && resultAge >= 0 && isWin(turn.prize)
+    const lost = turn && resultAge >= 0 && !isWin(turn.prize)
+    frameMats.forEach((mat, reel) => {
+      if (won) mat.color.setHSL(turn.prize === 'hero' ? (t * 1.4 + reel / 3) % 1 : 0.12, 1, Math.sin(t * 18 + reel) > 0 ? 0.62 : 0.42)
+      else if (lost) mat.color.set('#56607a')
+      else if (tease && reel === 2) mat.color.set(Math.sin(t * 16) > 0 ? '#ff3f6a' : '#ffd45a')
+      else mat.color.set(stopped > reel ? '#ffd45a' : '#c99a4b')
+    })
+    payline.color.set(won ? '#ffe36a' : tease ? '#ff3f6a' : '#ff6f8f').multiplyScalar(won ? 1.4 + 0.5 * Math.sin(t * 18) : 1)
+    glowMat.color.set(won ? '#ffd45a' : lost ? '#4c78c8' : tease ? '#ff3f6a' : '#ff9bd2')
+    glowMat.opacity = won ? 0.55 * (1 - cue(resultAge, 1.6, 2.6)) + 0.15 : lost ? 0.22 * (1 - cue(resultAge, 1.6, 2.6)) : tease ? 0.25 + 0.15 * Math.sin(t * 16) : 0.1
+  })
+  const reelW = 0.72
+  const reelH = 0.72
+  const gap = 0.12
+  // A low display stand leaning back towards the machine: readable from the front and from above.
+  return <group position={PANEL_POS} rotation={[-Math.PI / 2 + 0.42, 0, 0]}>
+    <mesh position={[0, 0, -0.02]} material={glowMat} renderOrder={7}>
+      <planeGeometry args={[3.1, 1.3]} />
+    </mesh>
+    <mesh position={[0, 0, -0.012]} renderOrder={7}>
+      <boxGeometry args={[2.68, 0.98, 0.02]} />
+      <meshStandardMaterial color="#2b0f3e" metalness={0.4} roughness={0.5} />
+    </mesh>
+    {maps.map((map, reel) => {
+      const x = (reel - 1) * (reelW + gap)
+      return <group key={reel} position={[x, 0, 0]}>
+        <mesh position={[0, 0, -0.001]} material={frameMats[reel]} renderOrder={7}>
+          <planeGeometry args={[reelW + 0.05, reelH + 0.05]} />
+        </mesh>
+        <mesh renderOrder={7}>
+          <planeGeometry args={[reelW, reelH]} />
+          <meshBasicMaterial map={map} toneMapped={false} />
+        </mesh>
+        <mesh position={[0, 0, 0.001]} renderOrder={7}>
+          <planeGeometry args={[reelW, reelH]} />
+          <meshBasicMaterial map={shade} transparent depthWrite={false} />
+        </mesh>
+      </group>
+    })}
+    <mesh position={[0, 0, 0.002]} material={payline} renderOrder={7}>
+      <planeGeometry args={[2.6, 0.018]} />
+    </mesh>
+  </group>
+}
+
 /* ---------------------------------------------------------------- labels */
 
 type SeatLabel = { id: string; kind: 'turn' | 'win' | 'loss'; text: string; fresh: boolean }
@@ -613,6 +737,7 @@ export default function JackpotArena({ show, seats = [], hitAt = -Infinity, redu
     <TrapdoorGlow show={show} />
     <Spotlights show={show} reducedMotion={reducedMotion} />
     <GodRays show={show} />
+    <TableReels show={show} />
     <ActiveSeat show={show} seats={seats} />
     <CoinFlights show={show} seats={seats} reducedMotion={reducedMotion} />
     <SeatReactions show={show} seats={seats} reducedMotion={reducedMotion} />

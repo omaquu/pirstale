@@ -905,6 +905,7 @@ export function RaidScene({
   lilithBloodPuddle = false,
   godzillaTrial,
   jackpotShow,
+  jackpotDrops = [],
   ikiTrial,
   spiderArrivalAt,
 }: {
@@ -959,6 +960,8 @@ export function RaidScene({
   lilithBloodPuddle?: boolean
   godzillaTrial?: GodzillaTrial
   jackpotShow?: JackpotShow
+  /** Onnenpotti prizes with absolute performance.now() launch times. */
+  jackpotDrops?: ChestDrop[]
   ikiTrial?: IkiTrial
   spiderArrivalAt?: number
 }) {
@@ -1249,6 +1252,10 @@ export function RaidScene({
             slotPositions={slotPositions}
             onDropLand={onDropLand ?? (() => {})}
           />
+        )}
+        {jackpot && jackpotDrops.length > 0 && (
+          <FlyingLootPacks drops={jackpotDrops} startedAt={0} origin={jackpotLootOrigin}
+            slotPositions={slotPositions} onDropLand={onDropLand ?? (() => {})} />
         )}
         {spiderLootStyle && chestVisible && goldFlights.length > 0 && (
           <FlyingGoldCoins flights={goldFlights} startedAt={lootAt} slotPositions={slotPositions}

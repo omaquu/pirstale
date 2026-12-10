@@ -84,7 +84,7 @@ function buildJackpotDioramaCloud(seed: number): KittDioramaCloud {
 function buildCasinoFelt(s: KittSurface) {
   s.defaultGroup = JACKPOT_GROUPS.STATIC
   const rand = s.rand
-  const STEP = 0.05
+  const STEP = 0.056
   for (let row = -Math.ceil(TABLE_RZ / STEP); row <= Math.ceil(TABLE_RZ / STEP); row++) {
     for (let ci = -Math.ceil(TABLE_RX / STEP); ci <= Math.ceil(TABLE_RX / STEP); ci++) {
       const x = ci * STEP + (row % 2) * STEP * 0.5
@@ -133,18 +133,23 @@ function buildCasinoFelt(s: KittSurface) {
 }
 
 function chipStack(s: KittSurface, at: Vec3, colors: number[]) {
-  colors.forEach((color, i) => {
-    const y = at[1] + 0.017 + i * 0.033
-    s.tube((t) => [at[0] + 0.1 * Math.cos(t * TAU), y, at[2] + 0.1 * Math.sin(t * TAU)], 0.016, (t) =>
-      Math.sin(t * TAU * 8) > 0.4 ? 0xf4f1e8 : color, { step: 0.02, shape: 1, thickness: 0.5 })
-    for (let r = 0.02; r < 0.09; r += 0.03) {
-      const n = Math.ceil((TAU * r) / 0.026)
-      for (let k = 0; k < n; k++) {
-        const a = (k / n) * TAU
-        s.dot([at[0] + r * Math.cos(a), y + 0.016, at[2] + r * Math.sin(a)], [0, 1, 0], 0.017, r > 0.06 ? color : 0xf4f1e8, { thickness: 0.2, shape: 0 })
-      }
+  // One closed cylinder striped per chip, with an edge-spot pattern and a printed top chip.
+  const chip = 0.033
+  const height = colors.length * chip
+  s.tube((t) => [at[0], at[1] + 0.004 + t * height, at[2]], 0.1, (t, a) => {
+    const index = Math.min(colors.length - 1, Math.floor(t * colors.length))
+    const seam = (t * colors.length) % 1 < 0.12
+    return seam ? 0x2a1a10 : Math.sin(a * 8) > 0.55 ? 0xf4f1e8 : colors[index]
+  }, { step: 0.024, shape: 1, thickness: 0.5 })
+  const top = at[1] + height + 0.004
+  const color = colors[colors.length - 1]
+  for (let r = 0.02; r < 0.1; r += 0.028) {
+    const n = Math.ceil((TAU * r) / 0.026)
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * TAU
+      s.dot([at[0] + r * Math.cos(a), top, at[2] + r * Math.sin(a)], [0, 1, 0], 0.017, r > 0.06 ? color : 0xf4f1e8, { thickness: 0.2, shape: 0 })
     }
-  })
+  }
 }
 
 function neonPillar(s: KittSurface, at: Vec3, color: number) {
@@ -182,10 +187,37 @@ function buildCasinoDecor(s: KittSurface) {
   neonPillar(s, CASINO_LIGHT_POSITIONS[1], 0x38e8ff)
   decorMachine(s, [-2.15, 0, -2.85], 0.55, 0xff4fa3)
   decorMachine(s, [2.15, 0, -2.85], -0.55, 0x38e8ff)
-  chipStack(s, [-1.35, 0, -2.95], [0xe23b3b, 0xe23b3b, 0x2b6be0, 0xe23b3b, 0x111111])
-  chipStack(s, [-1.08, 0, -3.18], [0x2fae5a, 0x2fae5a, 0x2fae5a])
-  chipStack(s, [1.3, 0, -3.0], [0x111111, 0xd9a441, 0x111111, 0xd9a441, 0x111111, 0xd9a441])
-  chipStack(s, [1.06, 0, -3.25], [0x7a3cff, 0x7a3cff, 0x7a3cff])
+  // Plenty of casino chips: tall stacks around the machine and the back rail, a few toppled
+  // piles and loose chips, all kept behind the card arc and clear of the reel panel.
+  const palette = [0xe23b3b, 0x2b6be0, 0x2fae5a, 0x111111, 0x7a3cff, 0xd9a441, 0xff8a3c]
+  const stacks: [number, number, number][] = [
+    [-1.35, 0, -2.95], [-1.08, 0, -3.18], [1.3, 0, -3.0], [1.06, 0, -3.25],
+    [-0.95, 0, -2.55], [-1.18, 0, -2.38], [0.98, 0, -2.5], [1.22, 0, -2.32],
+    [-0.42, 0, -3.35], [0.45, 0, -3.38], [0, 0, -3.62], [-0.78, 0, -3.55], [0.8, 0, -3.5],
+    [-2.55, 0, -1.9], [-2.3, 0, -1.65], [2.55, 0, -1.85], [2.3, 0, -1.62],
+    [-1.62, 0, -1.55], [1.6, 0, -1.5], [-2.75, 0, -0.9], [2.75, 0, -0.85],
+  ]
+  stacks.forEach((at, i) => {
+    const height = 2 + Math.floor(s.rand() * 6)
+    const base = palette[i % palette.length]
+    chipStack(s, at, Array.from({ length: height }, (_, k) => k % 3 === 2 ? palette[(i + 3) % palette.length] : base))
+  })
+  // Loose chips lying flat on the felt.
+  for (let i = 0; i < 46; i++) {
+    const a = s.rand() * TAU
+    const r = 0.25 + s.rand() * 0.75
+    const x = Math.cos(a) * (1.3 + r * 1.4)
+    const z = -1.9 + Math.sin(a) * (0.7 + r * 0.9)
+    if (z > -1.25 || (Math.abs(x) < 0.95 && z > -2.6)) continue
+    const color = palette[Math.floor(s.rand() * palette.length)]
+    for (let rr = 0.02; rr < 0.09; rr += 0.03) {
+      const n = Math.ceil((TAU * rr) / 0.026)
+      for (let k = 0; k < n; k++) {
+        const b = (k / n) * TAU
+        s.dot([x + rr * Math.cos(b), 0.02, z + rr * Math.sin(b)], [0, 1, 0], 0.018, rr > 0.06 ? color : 0xf4f1e8, { thickness: 0.2, shape: 0 })
+      }
+    }
+  }
 }
 
 /* ---------------------------------------------------------------- machine */
@@ -195,8 +227,8 @@ function buildSlotCabinet(s: KittSurface) {
   const g = JACKPOT_GROUPS.CABINET
   // Plinth and body: separate closed blocks so the reel window can be recessed.
   s.block([0, 0.09, 0], [1.5, 0.18, 1.0], RAMPS.cabinetDark, { step: 0.04, group: g, skipBottom: true })
-  s.block([0, 0.72, 0], [1.3, 1.08, 0.84], RAMPS.cabinetPurple, { step: 0.038, group: g })
-  s.block([0, 1.62, -0.12], [1.3, 0.72, 0.6], RAMPS.cabinetPurple, { step: 0.038, group: g })
+  s.block([0, 0.72, 0], [1.3, 1.08, 0.84], RAMPS.cabinetPurple, { step: 0.044, group: g })
+  s.block([0, 1.62, -0.12], [1.3, 0.72, 0.6], RAMPS.cabinetPurple, { step: 0.044, group: g })
   for (const side of [-1, 1]) s.block([side * 0.585, 1.62, 0.3], [0.13, 0.72, 0.24], RAMPS.cabinetDark, { step: 0.03, group: g })
   s.block([0, 1.92, 0.3], [1.04, 0.12, 0.24], RAMPS.cabinetDark, { step: 0.03, group: g })
   s.block([0, 1.3, 0.3], [1.04, 0.08, 0.24], RAMPS.cabinetDark, { step: 0.03, group: g })

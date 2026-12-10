@@ -1,6 +1,5 @@
 import { fallTiming } from '../overlay/ikiTurso/cinematic.js'
 import { spiderDefeat } from './varjolukkiCinematic.mjs'
-import { jackpotTiming } from './jackpotRaid.mjs'
 
 // Both epoch timestamps (raid state) and performance timestamps (scene playback)
 // work here as long as all arguments use the same clock.
@@ -23,9 +22,8 @@ export function lootFlightStart(rewardStart, deathAt, authoredArena, bossId) {
   if (bossId === 'godzilla' && Number.isFinite(deathAt)) {
     return Math.max(rewardStart, deathAt + 4450)
   }
-  if (bossId === 'jackpot' && Number.isFinite(deathAt)) {
-    return Math.max(rewardStart, deathAt + jackpotTiming.lootOpenMs)
-  }
+  // Onnenpotti already delivered every prize right after each spin.
+  if (bossId === 'jackpot') return rewardStart
   if (bossId === 'iki-turso' && Number.isFinite(deathAt)) {
     return Math.max(rewardStart, deathAt + fallTiming.chestOpen * 1000)
   }
@@ -35,7 +33,7 @@ export function lootFlightStart(rewardStart, deathAt, authoredArena, bossId) {
 }
 
 export function spiderGoldFlights(round) {
-  if ((round?.bossId !== 'spider' && round?.bossId !== 'kitt' && round?.bossId !== 'sandworm' && round?.bossId !== 'gunslinger' && round?.bossId !== 'lilith' && round?.bossId !== 'godzilla' && round?.bossId !== 'jackpot') || round.phase !== 'REWARD' || round.winner !== 'party') return []
+  if ((round?.bossId !== 'spider' && round?.bossId !== 'kitt' && round?.bossId !== 'sandworm' && round?.bossId !== 'gunslinger' && round?.bossId !== 'lilith' && round?.bossId !== 'godzilla') || round.phase !== 'REWARD' || round.winner !== 'party') return []
   return (round.combatReport ?? []).filter(entry => entry.goldWon > 0).map((entry, index) => {
     const launchAtMs = 120 + index * 115
     return { slotId: entry.slotId, launchAtMs, landAtMs: launchAtMs + 740 }
@@ -45,7 +43,7 @@ export function spiderGoldFlights(round) {
 export function podiumStartsAt(round) {
   if (!round || round.phase !== 'REWARD' || !round.combatReport?.length) return Infinity
   const revealHold = 2200
-  if (round.winner !== 'party') return round.startedAt + revealHold
+  if (round.winner !== 'party' || round.bossId === 'jackpot') return round.startedAt + revealHold
   const deathAt = round.defeatedAt ?? round.startedAt
   const authoredArena = round.bossId === 'kalma' || round.bossId === 'iki-turso'
   const start = lootFlightStart(round.startedAt, deathAt, authoredArena, round.bossId)

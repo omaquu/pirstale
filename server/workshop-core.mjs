@@ -35,7 +35,7 @@ import { gunslingerCombat, pickQuickDrawTargets } from '../src/cards/gunslingerC
 import { lilithCombat, pickLilithTargets } from '../src/cards/lilithCombat.mjs'
 import { godzillaCombat, pickGodzillaCluster } from '../src/cards/godzillaCombat.mjs'
 import { spiderArrival } from '../src/cards/varjolukkiCinematic.mjs'
-import { jackpotFinaleText, jackpotForcedRolls, jackpotMixedPreview, jackpotResultText, jackpotTiming, resolveJackpotSpin } from '../src/cards/jackpotRaid.mjs'
+import { jackpotFinaleText, jackpotForcedRolls, jackpotMixedPreview, jackpotResultAfterSpinMs, jackpotResultText, jackpotTiming, resolveJackpotSpin } from '../src/cards/jackpotRaid.mjs'
 import { dayMs, equipmentPack, weaponPack, classicPack, betaPack, boosterPacks, findShopPack, merchantShelf, merchantValue, merchantSeller, listingPrice, listingTerms, marketDiscounts, marketTaxPercent, shopStock } from '../src/player/trading.mjs'
 import { activeHeroPacks, availableHeroPacks, findHeroPack, grantHeroPacks, heroPackHasCards, pickRewardHeroPack, rewardHeroPacks } from '../src/cards/heroPacks.mjs'
 import { resolveSlotSpin, spinCostCents } from '../src/player/slotMachine.mjs'
@@ -579,12 +579,12 @@ export function resolveJackpotRound(round, random = Math.random) {
       id: nextId(), atMs: spinAt, kind: 'jackpot_spin', slotId: slot.id, jackpotSymbols: spin.symbols, jackpotPrize: spin.prize,
       jackpotGold: spin.goldEach, bossHp: round.bossMaxHp, ticker: `🎰 ${name} vetää vivusta!`,
     })
-    lastResultAt = spinAt + jackpotTiming.resultAfterSpinMs
+    lastResultAt = spinAt + jackpotResultAfterSpinMs(spin.symbols)
     timeline.push({
       id: nextId(), atMs: lastResultAt, kind: 'jackpot_result', slotId: slot.id, jackpotSymbols: spin.symbols, jackpotPrize: spin.prize,
       jackpotGold: spin.goldEach, bossHp: round.bossMaxHp, ticker: `${name}: ${jackpotResultText(spin.prize, spin.goldEach)}`,
     })
-    cursor += jackpotTiming.turnMs
+    cursor = lastResultAt + jackpotTiming.holdAfterResultMs
   })
 
   const chestDrops = []

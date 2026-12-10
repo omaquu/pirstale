@@ -31,7 +31,7 @@ import type { GunslingerMove, GunslingerTrial } from './overlay/gunslinger/Gunsl
 import { lilithCombat, lilithMoves } from './cards/lilithCombat.mjs'
 import type { LilithMove, LilithTrial } from './overlay/lilith/LilithArena'
 import { godzillaCombat, godzillaMoves } from './cards/godzillaCombat.mjs'
-import { jackpotTiming } from './cards/jackpotRaid.mjs'
+import { jackpotResultAfterSpinMs, jackpotTiming } from './cards/jackpotRaid.mjs'
 import type { JackpotShow, JackpotTurn } from './overlay/jackpot/JackpotArena'
 import type { GodzillaMove, GodzillaTrial } from './overlay/godzilla/GodzillaArena'
 import { ikiMoves, IKI_TARGET, seaActorTransform, type IkiTrial } from './overlay/ikiTurso/rig'
@@ -1886,6 +1886,7 @@ function Overlay() {
     let encounterLilithPuddleTurns = 0
     let encounterGodzillaTrial: GodzillaTrial | undefined = round.bossId === 'godzilla' && round.phase === 'PLAY_CARD'
       ? { move: 'intro', at: round.startedAt - performance.timeOrigin } : undefined
+    const jackpotDrops: ChestDrop[] = []
     const jackpotShow: JackpotShow | undefined = round.bossId === 'jackpot'
       ? round.phase === 'PLAY_CARD' ? { introAt: round.startedAt - performance.timeOrigin } : {}
       : undefined
@@ -3455,7 +3456,7 @@ function Overlay() {
           const spinAt = perfOf(ev.atMs)
           turns.push({
             slotId: ev.slotId, name: slot?.draft.player || slot?.draft.hero?.name || 'Sankari',
-            hitAt: spinAt - jackpotTiming.leverAfterHitMs, spinAt, resultAt: spinAt + jackpotTiming.resultAfterSpinMs,
+            hitAt: spinAt - jackpotTiming.leverAfterHitMs, spinAt, resultAt: spinAt + jackpotResultAfterSpinMs(ev.jackpotSymbols),
             symbols: ev.jackpotSymbols, prize: ev.jackpotPrize, gold: ev.jackpotGold ?? 0,
           })
         } else if (ev.kind === 'boss_down' || ev.kind === 'jackpot_miss') {
@@ -3466,6 +3467,27 @@ function Overlay() {
       jackpotShow.turns = turns
       const active = turns.find((turn) => nowPerf >= turn.hitAt - 250 && nowPerf < turn.resultAt + 900)
       for (const [id, st] of slotState) st.activeTurn = active?.slotId === id
+      // Winners celebrate as soon as their prize lands; the coin rain makes the whole table dance.
+      for (const turn of turns) {
+        if (turn.prize === 'loss' || nowPerf < turn.resultAt) continue
+        const landAt = turn.resultAt + jackpotTiming.prizeFlightMs
+        const dancers = turn.prize === 'coinRain' ? [...slotState.keys()] : [turn.slotId]
+        for (const id of dancers) {
+          const st = slotState.get(id)
+          if (st && nowPerf >= landAt) st.cheerAt = Math.max(st.cheerAt, landAt)
+        }
+      }
+      // Packs and cards fly to each winner right after their own spin (same clock as the turns).
+      const turnOf = new Map(turns.map((turn) => [turn.slotId, turn]))
+      const sent = new Map<string, number>()
+      for (const drop of round.chestDrops ?? []) {
+        const turn = turnOf.get(drop.slotId)
+        if (!turn) continue
+        const order = sent.get(drop.slotId) ?? 0
+        sent.set(drop.slotId, order + 1)
+        const launchAtMs = turn.resultAt + 250 + order * 260
+        jackpotDrops.push({ ...drop, launchAtMs, landAtMs: launchAtMs + jackpotTiming.prizeFlightMs })
+      }
     }
 
     const cards: TableCardSlot[] = round.slots.map((slot, idx) => {
@@ -3526,6 +3548,7 @@ function Overlay() {
       lilithBloodPuddle: round.phase !== 'REWARD' && bossHp > 0 && encounterLilithPuddleTurns > 0,
       godzillaTrial: round.phase === 'REWARD' ? undefined : encounterGodzillaTrial,
       jackpotShow,
+      jackpotDrops,
       seaTrial: round.phase === 'REWARD' ? undefined : seaTrial,
       bossId: round.bossId,
       bossName: round.bossName,
@@ -3811,7 +3834,7 @@ function Overlay() {
   const sceneDefeatAt = round?.defeatedAt !== undefined && roundView?.bossHp === 0
     ? round.defeatedAt - performance.timeOrigin : roundView ? roundView.bossShatterAt : localBossShatterAt
   const sceneRewardAt = round?.phase === 'REWARD' ? round.startedAt - performance.timeOrigin : undefined
-  const sceneDrops = round?.phase === 'REWARD' && round.winner === 'party' ? (round.chestDrops ?? []) : []
+  const sceneDrops = round?.phase === 'REWARD' && round.winner === 'party' && round.bossId !== 'jackpot' ? (round.chestDrops ?? []) : []
   const sceneGoldFlights = useMemo(() => spiderGoldFlights(round), [round])
   const sceneTrial = ikiActive ? iki.trial : liveSeaTrial
   const scenePopups = ikiActive ? [...localPopups, ...iki.popups] : roundView ? roundView.popups : localPopups
@@ -3903,6 +3926,7 @@ function Overlay() {
               onFlipSlot={flipSlot}
               reducedMotion={reducedMotion}
               jackpotShow={roundView?.jackpotShow ?? (bossId === 'jackpot' ? { introAt: jackpotIntroAt } : undefined)}
+              jackpotDrops={roundView?.jackpotDrops}
             />}
           </Suspense>
         </ViewErrorBoundary>

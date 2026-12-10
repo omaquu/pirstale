@@ -28,6 +28,8 @@ type SpatialRoom = keyof typeof palettes
 type Tripod = { eye: [number, number, number]; look: [number, number, number] }
 const entrance: Tripod = { eye: [-.85, 1.67, 8.5], look: [0, 1.35, -1.7] }
 const shopEntrance: Tripod = { eye: [.24, 1.8, 4.05], look: [.62, 1.67, -1.25] }
+/** Where the Casino intro starts: high above the door, then a slow glide down into the hall. */
+const casinoIntro: Tripod = { eye: [.1, 5.6, 15.5], look: [.1, 1.9, -1.2] }
 const shots = {
   shop: { counter: { eye: [.60, 1.8, 4.05], look: shopEntrance.look } },
   market: {
@@ -44,7 +46,7 @@ const shots = {
   slots: {
     hall: { eye: [.1, 2.65, 8.6], look: [.12, 1.21, -.85] },
     machine: { eye: [-2.5, 1.8, 3.15], look: [-2.95, 1.35, -.8] },
-    roulette: { eye: [1.15, 4.03, 4.45], look: [1.12, 1.3, -.35] },
+    roulette: { eye: [1.14, 3.3, 3.25], look: [1.12, 1.22, -.4] },
     // Close-up of the roulette dealer for the test table's hall preview.
     dealer: { eye: [1.76, 2.16, -.2], look: [1.8, 2.02, -1.57] },
   },
@@ -52,15 +54,18 @@ const shots = {
 const compactCasinoShots = {
   hall: { eye: [.22, 2.85, 10.1], look: [.18, 1.18, -.82] },
   machine: shots.slots.machine,
-  roulette: { eye: [1.16, 5.1, 5.9], look: [1.13, 1.25, -.35] },
+  roulette: { eye: [1.15, 4.3, 4.75], look: [1.13, 1.22, -.38] },
 } satisfies Record<'hall' | NonNullable<CasinoGame['station']>, Tripod>
 
-function RoomCamera({ entry, destination, onReady, onSettled, tuned = false }: {
+function RoomCamera({ entry, destination, onReady, onSettled, tuned = false, hold = false }: {
   entry: Tripod; destination: Tripod; onReady?: () => void; onSettled?: () => void
+  /** Wait at the entry shot (behind the loading screen); the first glide after it is the slow intro. */
+  hold?: boolean
   /** Follow the Dev settings' camera angle, height, zoom and cinematic drift (the Casino). */
   tuned?: boolean
 }) {
-  const tuning = useRef({ yaw: 0, pitch: 40, zoom: 1, clock: 0, offset: new Vector3(), sphere: new Spherical() })
+  const tuning = useRef({ yaw: 0, pitch: 40, zoom: 1, clock: 0, mouseX: 0, mouseY: 0, offset: new Vector3(), sphere: new Spherical() })
+  const intro = useRef(hold)
   const { invalidate } = useThree()
   const currentLook = useRef(new Vector3(...entry.look))
   const track = useRef({
@@ -72,8 +77,19 @@ function RoomCamera({ entry, destination, onReady, onSettled, tuned = false }: {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
   useLayoutEffect(() => { invalidate() }, [destination, invalidate])
 
-  useFrame(({ camera }, dt) => {
+  useFrame(({ camera, pointer }, dt) => {
     const move = track.current
+    if (hold) {
+      camera.position.set(...entry.eye)
+      currentLook.current.set(...entry.look)
+      camera.lookAt(currentLook.current)
+      move.destination = undefined
+      if (!rendered.current) {
+        rendered.current = true
+        onReady?.()
+      }
+      return
+    }
     if (move.destination !== destination) {
       move.fromEye.copy(camera.position)
       move.fromLook.copy(currentLook.current)
@@ -84,7 +100,9 @@ function RoomCamera({ entry, destination, onReady, onSettled, tuned = false }: {
     }
 
     move.elapsed += Math.min(dt, .045)
-    const t = reduced ? 1 : Math.min(1, move.elapsed / 1.35)
+    const glide = intro.current ? 4.2 : 1.35
+    const t = reduced ? 1 : Math.min(1, move.elapsed / glide)
+    if (t >= 1) intro.current = false
     const ease = t * t * (3 - 2 * t)
     camera.position.lerpVectors(move.fromEye, move.toEye, ease)
     currentLook.current.lerpVectors(move.fromLook, move.toLook, ease)
@@ -99,9 +117,13 @@ function RoomCamera({ entry, destination, onReady, onSettled, tuned = false }: {
       if (cinematic) tune.clock += step
       // Orbit around the shot's focus: yaw turns, pitch raises or lowers, zoom moves closer.
       tune.sphere.setFromVector3(tune.offset.copy(camera.position).sub(currentLook.current))
-      tune.sphere.theta += MathUtils.degToRad(tune.yaw) + (cinematic ? Math.sin(tune.clock * 0.21) * 0.16 : 0)
+      // A very slow, slight turn toward the mouse.
+      const follow = reduced ? 0 : cfg.cameraMouseFollow
+      tune.mouseX = MathUtils.damp(tune.mouseX, pointer.x * follow, 1.1, step)
+      tune.mouseY = MathUtils.damp(tune.mouseY, pointer.y * follow, 1.1, step)
+      tune.sphere.theta += MathUtils.degToRad(tune.yaw) + (cinematic ? Math.sin(tune.clock * 0.21) * 0.16 : 0) - tune.mouseX * 0.11
       tune.sphere.phi = MathUtils.clamp(tune.sphere.phi - MathUtils.degToRad(tune.pitch - 40)
-        + (cinematic ? Math.sin(tune.clock * 0.16 + 0.6) * 0.04 : 0), 0.12, 1.55)
+        + (cinematic ? Math.sin(tune.clock * 0.16 + 0.6) * 0.04 : 0) + tune.mouseY * 0.05, 0.12, 1.55)
       tune.sphere.radius /= Math.max(0.3, tune.zoom * (cinematic ? 1.02 + Math.sin(tune.clock * 0.25) * 0.035 : 1))
       camera.position.copy(currentLook.current).add(tune.offset.setFromSpherical(tune.sphere))
     }
@@ -143,9 +165,9 @@ function RoomBackdrop({ name }: { name: string }) {
   </mesh>
 }
 
-function Interior({ room, destination, casino, number, vault, onReady, onSettled }: {
+function Interior({ room, destination, casino, number, vault, onReady, onSettled, hold }: {
   room: SpatialRoom; destination: Tripod; casino?: CasinoGame; number?: number; vault?: VaultContents;
-  onReady?: () => void; onSettled?: () => void
+  onReady?: () => void; onSettled?: () => void; hold?: boolean
 }) {
   const compact = useThree(state => state.size.width < 630)
   const cameraShot = compact && casino ? compactCasinoShots[casino.station ?? 'hall'] : destination
@@ -154,22 +176,24 @@ function Interior({ room, destination, casino, number, vault, onReady, onSettled
     {room === 'slots' ? casino && <CasinoRoom game={casino} number={number} />
       : <RoomBackdrop name={room === 'shop' ? 'merchant-interior' : 'hall-'+room} />}
     <RoomFurniture room={room} art={art} vault={vault} />
-    <RoomCamera entry={room === 'shop' ? shopEntrance : entrance} destination={cameraShot} onReady={onReady} onSettled={onSettled}
-      tuned={room === 'slots'} />
+    <RoomCamera entry={room === 'shop' ? shopEntrance : room === 'slots' ? casinoIntro : entrance} destination={cameraShot}
+      onReady={onReady} onSettled={onSettled} tuned={room === 'slots'} hold={room === 'slots' && hold} />
     {room === 'slots' && <CasinoScreenEffects />}
   </>
 }
 
-export function RoomStage({ room, shot, casino, number, vault, onReady, onFailure, onSettled }: {
+export function RoomStage({ room, shot, casino, number, vault, onReady, onFailure, onSettled, hold }: {
   room: Room; shot?: string; casino?: CasinoGame; number?: number; vault?: VaultContents;
   onReady?: () => void; onFailure?: () => void; onSettled?: () => void
+  /** Keep the camera at the entry shot until the room has loaded behind a loading screen. */
+  hold?: boolean
 }) {
   const [rendered, setRendered] = useState(false)
   const roomShots: Record<string, Tripod> = shots[room]
   const destination = (shot && roomShots[shot]) || Object.values(roomShots)[0] || entrance
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
   const camera = useMemo(() => ({
-    position: room === 'shop' ? shopEntrance.eye : entrance.eye,
+    position: room === 'shop' ? shopEntrance.eye : room === 'slots' ? casinoIntro.eye : entrance.eye,
     fov: 42,
   }), [room])
   const hasRoomShadows = room !== 'slots'
@@ -188,7 +212,7 @@ export function RoomStage({ room, shot, casino, number, vault, onReady, onFailur
       </>
       <Suspense fallback={null}>
         <Interior room={room} destination={destination} casino={casino} number={number} vault={vault}
-          onReady={() => { setRendered(true); onReady?.() }} onSettled={onSettled} />
+          onReady={() => { setRendered(true); onReady?.() }} onSettled={onSettled} hold={hold} />
       </Suspense>
     </Canvas></SceneBoundary>
   </div>

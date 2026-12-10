@@ -16,6 +16,7 @@ import { CasinoCoins } from './CasinoCoins'
 import { CasinoShadows } from './CasinoShadows'
 import { CASINO_STATIONS } from './casinoStations'
 import { PayTableSign } from './PayTableSign'
+import { setCasinoMusic, setReelsTurning, setRouletteRolling } from './casinoSounds'
 import { SplatHall, SplatRouletteTable, SplatSlotMachine } from './CasinoSplats'
 import { useCasinoHallSettings, type CasinoHallSettings, type CasinoHallStyle } from './casinoHallSettings'
 
@@ -41,6 +42,17 @@ function CasinoLights({ classic }: { classic: boolean }) {
     <pointLight position={[-2, 2, -1]} color="#f0ae76" intensity={12 * side} distance={6} />
     {classic && <pointLight position={[3.3, 2.7, -2]} color="#c999ef" intensity={8 * side} distance={8} />}
   </>
+}
+
+/** Quiet 8-bit background music: the hall loop, or the Onnenpotti tune at the machine. */
+function CasinoMusic({ station }: { station: CasinoGame['station'] }) {
+  useEffect(() => { setCasinoMusic(station === 'machine' ? 'machine' : 'hall') }, [station])
+  useEffect(() => () => {
+    setCasinoMusic(undefined)
+    setReelsTurning(false)
+    setRouletteRolling(false)
+  }, [])
+  return null
 }
 
 function CasinoGames({ game, number }: { game: CasinoGame; number?: number }) {
@@ -124,5 +136,6 @@ export function CasinoRoom({ game, number, settings: override }: { game: CasinoG
       <CasinoDealer game={game} settings={settings} />
     </ArenaArtLayer>
     <CasinoSharpParts game={game} />
+    <CasinoMusic station={game.station} />
   </>
 }

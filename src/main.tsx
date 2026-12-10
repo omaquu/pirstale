@@ -3954,7 +3954,7 @@ function Overlay() {
           {panel && (
             <div className="trial-body">
               <div className="trial-actions">
-                <button type="button" aria-pressed={casinoHallPreview} onClick={() => setCasinoHallPreview(true)}>🎰 Casino · Pelisali</button>
+                <button type="button" aria-pressed={casinoHallPreview} onClick={() => setCasinoHallPreview(true)}>🎰 Kasino · Pelisali</button>
                 {preview && !roundActive && (
                   <button type="button" aria-pressed={ikiActive}
                     onClick={() => chooseBoss('iki-turso')}>

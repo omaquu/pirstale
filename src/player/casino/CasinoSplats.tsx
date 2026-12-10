@@ -14,7 +14,7 @@ import type { KittDioramaCloud } from '../../overlay/kitt/kittSurface'
 import { rouletteWheelOrder } from '../roulette.mjs'
 import { goldMatches, type SlotSymbol } from '../slotMachine.mjs'
 import { SharpReels } from './SharpReels'
-import { playDoubleResult, playPrize, playReelStop, playWin, setDoubleRunning, setReelsTurning } from './casinoSounds'
+import { playDoubleResult, playPrize, playReelStop, playWin, setDoubleRunning, setReelsTurning, setRouletteRolling } from './casinoSounds'
 import { getCasinoHallCloud, getRouletteTableCloud, HALL_LIGHTS, ROULETTE_GROUPS, ROULETTE_WHEEL } from './casinoHallSceneData'
 
 type CloudObjects = ReturnType<typeof createJackpotCloudObjects>
@@ -296,6 +296,12 @@ export function SplatRouletteTable({ number, rolling, onSpin, felt, shape }: {
   const local = useMemo(() => new Matrix4(), [])
   const rest = ROULETTE_WHEEL.pocketsOut - 0.11
   const track = ROULETTE_WHEEL.bowl - 0.06
+  const heard = useRef(false)
+  useEffect(() => {
+    // Only a spin seen here makes the landing sound; the first render may already show a settled ball.
+    if (rolling) heard.current = true
+    if (rolling || heard.current) setRouletteRolling(rolling)
+  }, [rolling])
 
   useFrame(({ clock, invalidate }, elapsed) => {
     const dt = Math.min(elapsed, 0.05)

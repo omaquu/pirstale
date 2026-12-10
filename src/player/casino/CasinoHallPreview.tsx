@@ -155,7 +155,7 @@ export default function CasinoHallPreview({ onClose }: { onClose: () => void }) 
     <DevRenderPanel arena initialOpen casino={<CasinoDevSection />} />
     <aside className="casino-preview-panel">
       <header>
-        <span>Casino · esikatselu</span>
+        <span>Kasino · esikatselu</span>
         <button type="button" onClick={onClose}>Sulje</button>
       </header>
       <div className="casino-preview-body">

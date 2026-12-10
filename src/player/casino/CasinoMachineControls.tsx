@@ -94,10 +94,36 @@ function ReelLights({ game }: { game: CasinoGame }) {
       <planeGeometry args={[1.02, 0.5]} />
       <meshBasicMaterial ref={glow} color="#ffcf6a" transparent opacity={0} blending={AdditiveBlending} depthWrite={false} toneMapped={false} />
     </mesh>
-    {CASINO_MACHINE.REEL_X.slice(0, 3).map((x, reel) => game.holds?.[reel] && <mesh key={reel} position={[x, JACKPOT_PIVOTS.REEL_Y, 0.465]} renderOrder={10}>
+    {CASINO_MACHINE.REEL_X.slice(0, 3).map((x, reel) => game.holds?.[reel] && <HeldReelLight key={reel} x={x} spinning={game.spinning} />)}
+  </>
+}
+
+/** The price plate above the reels: one pull costs one gold. */
+function PricePlate() {
+  const pixelSize = useRenderSetting('feltLabelPixelSize')
+  return <mesh position={[0, JACKPOT_PIVOTS.REEL_Y + 0.3, 0.44]} renderOrder={10}>
+    <planeGeometry args={[0.54, 0.093]} />
+    <meshBasicMaterial map={label('1 KIERROS = 1 KULTA', 'ready', '', 560, pixelSize)} toneMapped={false} />
+  </mesh>
+}
+
+/** A held reel lights up, and pulses brighter while the other reels spin past it. */
+function HeldReelLight({ x, spinning }: { x: number; spinning: boolean }) {
+  const light = useRef<MeshBasicMaterial>(null)
+  useFrame(({ clock }) => {
+    if (!light.current) return
+    const t = clock.getElapsedTime()
+    light.current.opacity = spinning ? 0.34 + 0.16 * Math.sin(t * 9) : 0.2
+  })
+  return <>
+    <mesh position={[x, JACKPOT_PIVOTS.REEL_Y, 0.465]} renderOrder={10}>
       <planeGeometry args={[0.23, 0.5]} />
-      <meshBasicMaterial color="#ff3f6a" transparent opacity={0.18} depthWrite={false} toneMapped={false} />
-    </mesh>)}
+      <meshBasicMaterial ref={light} color="#ff5a7a" transparent opacity={0.2} blending={AdditiveBlending} depthWrite={false} toneMapped={false} />
+    </mesh>
+    <mesh position={[x, JACKPOT_PIVOTS.REEL_Y, 0.462]} renderOrder={10}>
+      <planeGeometry args={[0.26, 0.54]} />
+      <meshBasicMaterial color="#ffd36a" transparent opacity={spinning ? 0.32 : 0.16} blending={AdditiveBlending} depthWrite={false} toneMapped={false} />
+    </mesh>
   </>
 }
 
@@ -131,6 +157,7 @@ export function CasinoMachineControls({ game, active }: { game: CasinoGame; acti
       <boxGeometry args={[0.26, 0.86, 0.26]} />
       <meshBasicMaterial visible={false} />
     </mesh>
+    <PricePlate />
     <ReelLights game={game} />
   </group>
 }

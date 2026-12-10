@@ -36,8 +36,10 @@ export type CasinoGame = {
   rouletteWin?: { gold: number; at: number }
 }
 
-export function CasinoStation({ position, rotation, active, onPick, children }: {
+export function CasinoStation({ position, rotation, active, onPick, children, hit }: {
   position: Point; rotation: Point; active: boolean; onPick: () => void; children: ReactNode
+  /** A generous invisible box around the station, so it is easy to pick from the hall: size, then centre. */
+  hit?: [Point, Point]
 }) {
   const [hovered, setHovered] = useState(false)
   useCursor(hovered && !active)
@@ -46,6 +48,10 @@ export function CasinoStation({ position, rotation, active, onPick, children }: 
     onPointerOut={() => setHovered(false)}
     onClick={event => { event.stopPropagation(); if (!active) onPick() }}>
     {children}
+    {hit && !active && <mesh position={hit[1]}>
+      <boxGeometry args={hit[0]} />
+      <meshBasicMaterial visible={false} />
+    </mesh>}
     <pointLight color="#ffbd53" intensity={hovered ? 28 : active ? 13 : 0} position={[0, 1.65, 1]} distance={3.8} />
   </group>
 }

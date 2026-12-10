@@ -79,6 +79,11 @@ export type DevRenderSettings = Record<CrtTuningKey, number> & {
   dealerBreathing: number
   /** Pixel size of the roulette felt's numbers and words (1 = sharp). */
   feltLabelPixelSize: number
+  /** How far the Casino camera turns toward the mouse, 0 = off. */
+  cameraMouseFollow: number
+  /** The Casino's chiptune music and sound effect volumes. */
+  casinoMusicVolume: number
+  casinoSfxVolume: number
   cardPixelSize: number
   cardDither: number
   actorNameScale: number
@@ -136,6 +141,9 @@ export const DEFAULT_DEV_RENDER_SETTINGS: DevRenderSettings = {
   dealerAmbient: 0.62,
   dealerBreathing: 1,
   feltLabelPixelSize: 1,
+  cameraMouseFollow: 0.35,
+  casinoMusicVolume: 0.35,
+  casinoSfxVolume: 0.8,
   cardPixelSize: 1,
   cardDither: 0,
   actorNameScale: 1,

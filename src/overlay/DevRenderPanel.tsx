@@ -323,6 +323,21 @@ export function DevRenderPanel({ embedded = false, referenceWater = false, sea =
             </DevSection>
           )}
 
+          {casino && (
+            <DevSection title="Kasinon äänet & musiikki" open={Boolean(openSections.casinoAudio)} onToggle={() => toggleSection('casinoAudio')}>
+              <label className="dev-slider-row">
+                <span>Taustamusiikki <b>{Math.round(s.casinoMusicVolume * 100)}%</b></span>
+                <input type="range" min={0} max={1} step={0.05} value={s.casinoMusicVolume}
+                  onChange={(e) => updateDevRenderSettings({ casinoMusicVolume: Number(e.target.value) })} />
+              </label>
+              <label className="dev-slider-row">
+                <span>Ääniefektit <b>{Math.round(s.casinoSfxVolume * 100)}%</b></span>
+                <input type="range" min={0} max={1} step={0.05} value={s.casinoSfxVolume}
+                  onChange={(e) => updateDevRenderSettings({ casinoSfxVolume: Number(e.target.value) })} />
+              </label>
+            </DevSection>
+          )}
+
           <DevSection
             title={casino ? 'Pelisali (Pikselöinti & Dither)' : 'Pelipöytä (Pikselöinti & Dither)'}
             open={Boolean(openSections.table)}
@@ -570,6 +585,11 @@ export function DevRenderPanel({ embedded = false, referenceWater = false, sea =
                 onChange={(e) => updateDevRenderSettings({ cameraZoom: Number(e.target.value) })}
               />
             </label>
+            {casino && <label className="dev-slider-row">
+              <span>Hiiriseuranta <b>{s.cameraMouseFollow <= 0 ? 'pois' : Math.round(s.cameraMouseFollow * 100) + '%'}</b></span>
+              <input type="range" min={0} max={1} step={0.05} value={s.cameraMouseFollow}
+                onChange={(e) => updateDevRenderSettings({ cameraMouseFollow: Number(e.target.value) })} />
+            </label>}
           </DevSection>
 
           <DevSection

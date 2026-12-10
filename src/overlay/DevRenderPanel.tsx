@@ -243,7 +243,7 @@ export function DevRenderPanel({ embedded = false, referenceWater = false, sea =
           </DevSection>
 
           {casino && (
-            <DevSection title="Diileri (Pikselöinti & Dither)" open={Boolean(openSections.dealer)} onToggle={() => toggleSection('dealer')}>
+            <DevSection title="Diileri (Pikselöinti, syvyys & valo)" open={Boolean(openSections.dealer)} onToggle={() => toggleSection('dealer')}>
               <label className="dev-check">
                 <input
                   type="checkbox"
@@ -274,6 +274,51 @@ export function DevRenderPanel({ embedded = false, referenceWater = false, sea =
                   value={s.dealerDither}
                   onChange={(e) => updateDevRenderSettings({ dealerDither: Number(e.target.value) })}
                 />
+              </label>
+              <label className="dev-slider-row">
+                <span>Diilerin syvyys <b>{Math.round(s.dealerDepth * 100)}%</b></span>
+                <input type="range" min={0} max={0.6} step={0.01} value={s.dealerDepth}
+                  onChange={(e) => updateDevRenderSettings({ dealerDepth: Number(e.target.value) })} />
+              </label>
+              <label className="dev-slider-row">
+                <span>Diilerin reunojen pehmennys <b>{Math.round(s.dealerSoftening * 100)}%</b></span>
+                <input type="range" min={0} max={1} step={0.05} value={s.dealerSoftening}
+                  onChange={(e) => updateDevRenderSettings({ dealerSoftening: Number(e.target.value) })} />
+              </label>
+              <label className="dev-slider-row">
+                <span>Diilerin valon suunta <b>{Math.round(s.dealerLightAzimuth)}°</b></span>
+                <input type="range" min={-180} max={180} step={1} value={s.dealerLightAzimuth}
+                  onChange={(e) => updateDevRenderSettings({ dealerLightAzimuth: Number(e.target.value) })} />
+              </label>
+              <label className="dev-slider-row">
+                <span>Diilerin valon korkeus <b>{Math.round(s.dealerLightElevation)}°</b></span>
+                <input type="range" min={0} max={90} step={1} value={s.dealerLightElevation}
+                  onChange={(e) => updateDevRenderSettings({ dealerLightElevation: Number(e.target.value) })} />
+              </label>
+              <label className="dev-slider-row">
+                <span>Diilerin valon voimakkuus <b>{Math.round(s.dealerLightIntensity * 100)}%</b></span>
+                <input type="range" min={0} max={2} step={0.05} value={s.dealerLightIntensity}
+                  onChange={(e) => updateDevRenderSettings({ dealerLightIntensity: Number(e.target.value) })} />
+              </label>
+              <label className="dev-slider-row">
+                <span>Diilerin täyttövalo <b>{Math.round(s.dealerAmbient * 100)}%</b></span>
+                <input type="range" min={0} max={1.5} step={0.05} value={s.dealerAmbient}
+                  onChange={(e) => updateDevRenderSettings({ dealerAmbient: Number(e.target.value) })} />
+              </label>
+              <label className="dev-slider-row">
+                <span>Diilerin hengitys <b>{Math.round(s.dealerBreathing * 100)}%</b></span>
+                <input type="range" min={0} max={2} step={0.05} value={s.dealerBreathing}
+                  onChange={(e) => updateDevRenderSettings({ dealerBreathing: Number(e.target.value) })} />
+              </label>
+            </DevSection>
+          )}
+
+          {casino && (
+            <DevSection title="Ruletin numerot" open={Boolean(openSections.feltLabels)} onToggle={() => toggleSection('feltLabels')}>
+              <label className="dev-slider-row">
+                <span>Numeroiden pikselikoko <b>{s.feltLabelPixelSize <= 1 ? 'terävä' : formatPx(s.feltLabelPixelSize)}</b></span>
+                <input type="range" min={1} max={8} step={0.5} value={s.feltLabelPixelSize}
+                  onChange={(e) => updateDevRenderSettings({ feltLabelPixelSize: Number(e.target.value) })} />
               </label>
             </DevSection>
           )}

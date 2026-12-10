@@ -4,10 +4,10 @@ import { useSyncExternalStore } from 'react'
 
 export type CasinoHallStyle = 'splat' | 'classic'
 /**
- * goth, goth-chip and cat: full 3D figures from a photo and its depth map. vampire and goth-flat: 2.5D
- * depth reliefs. goth-rig and cat-rig: the photo laid over the rigged Perusasu body (experimental).
+ * The roulette dealers: photos on a depth relief mesh. The Gaussian-splat dealers (CasinoDealerSplat,
+ * CasinoRigDealer) are kept in the code for later but are not offered: they slowed the hall down.
  */
-export type CasinoDealerStyle = 'goth' | 'goth-chip' | 'cat' | 'vampire' | 'goth-flat' | 'goth-rig' | 'cat-rig'
+export type CasinoDealerStyle = 'goth' | 'goth-chip' | 'cat' | 'vampire'
 
 export type CasinoHallSettings = {
   /** The new Gaussian-splat hall, or the old mesh hall as a backup. */
@@ -20,11 +20,11 @@ export const DEFAULT_CASINO_HALL_SETTINGS: CasinoHallSettings = { style: 'splat'
 
 const STORAGE_KEY = 'pirstale-casino-hall-v1'
 
-const DEALERS: CasinoDealerStyle[] = ['goth', 'goth-chip', 'cat', 'vampire', 'goth-flat', 'goth-rig', 'cat-rig']
-/** Older saves used 'volume', 'splat' and 'depth' for the goth dealer. */
+const DEALERS: CasinoDealerStyle[] = ['goth', 'goth-chip', 'cat', 'vampire']
+/** Older saves named splat versions of the same dealers. */
 function readDealer(value: unknown): CasinoDealerStyle {
   if (DEALERS.includes(value as CasinoDealerStyle)) return value as CasinoDealerStyle
-  return value === 'splat' || value === 'depth' ? 'goth-flat' : 'goth'
+  return value === 'cat-rig' ? 'cat' : 'goth'
 }
 
 export function readCasinoHallSettings(raw: unknown): CasinoHallSettings {

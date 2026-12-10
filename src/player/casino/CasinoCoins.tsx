@@ -7,7 +7,7 @@ import { CanvasTexture, CylinderGeometry, MeshBasicMaterial, Object3D, SRGBColor
 import { playCoin } from './casinoSounds'
 
 const STACK = 10
-const COLUMNS = 11
+const COLUMNS = 8
 const ROWS = 2
 const MAX_COINS = STACK * COLUMNS * ROWS
 const MAX_FLYING = 40
@@ -34,6 +34,79 @@ function stackSpot(index: number): [number, number, number] {
 
 const goldText = (value: number) => value.toLocaleString('fi-FI', { maximumFractionDigits: 2 })
 
+/**
+ * The coin face, drawn from maths: a gold disc with a light from the upper left, a milled rim, a ring
+ * of dots and the Pirstale money sign, a bold P with a vertical bar through it like the $ sign,
+ * stamped in relief (a dark lower-right edge and a bright upper-left one).
+ */
+function coinFace() {
+  const size = 256, c = size / 2
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = size
+  const ctx = canvas.getContext('2d')!
+  const image = ctx.createImageData(size, size)
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const dx = (x + 0.5 - c) / c, dy = (y + 0.5 - c) / c
+    const r = Math.hypot(dx, dy)
+    const angle = Math.atan2(dy, dx)
+    // Brushed gold: a soft highlight toward the light, fine concentric turning marks.
+    let light = 0.78 + 0.22 * (-dx * 0.6 - dy * 0.8) * 0.5 + 0.03 * Math.sin(r * 160)
+    // Milled rim: a raised band with ridges, and a bevel at its inner edge.
+    if (r > 0.86) light = 0.72 + 0.28 * Math.max(0, Math.cos(angle * 60)) - (r - 0.86) * 0.8
+    else if (r > 0.82) light = 0.62 + 0.4 * (r - 0.82) / 0.04
+    // A ring of small dots inside the rim.
+    const dotAngle = Math.round(angle / (Math.PI * 2 / 40)) * (Math.PI * 2 / 40)
+    if (Math.hypot(dx - Math.cos(dotAngle) * 0.74, dy - Math.sin(dotAngle) * 0.74) < 0.025) light += 0.18
+    const i = (y * size + x) * 4
+    image.data[i] = Math.min(255, 255 * light)
+    image.data[i + 1] = Math.min(255, 196 * light)
+    image.data[i + 2] = Math.min(255, 72 * light)
+    image.data[i + 3] = 255
+  }
+  ctx.putImageData(image, 0, 0)
+  // The money sign, stamped: shadow below right, highlight above left, gold face on top.
+  const sign = (color: string, ox: number, oy: number) => {
+    ctx.save()
+    ctx.translate(c + ox, c + oy)
+    ctx.fillStyle = color
+    ctx.strokeStyle = color
+    ctx.font = 'bold 132px Georgia, serif'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText('P', 6, 6)
+    ctx.lineWidth = 11
+    ctx.lineCap = 'round'
+    ctx.beginPath()
+    ctx.moveTo(-8, -78)
+    ctx.lineTo(-8, 78)
+    ctx.stroke()
+    ctx.restore()
+  }
+  sign('#6e4210', 4, 4)
+  sign('#fff2b8', -2, -2)
+  sign('#e9b23c', 0, 0)
+  const texture = new CanvasTexture(canvas)
+  texture.colorSpace = SRGBColorSpace
+  texture.anisotropy = 8
+  return texture
+}
+
+/** The coin's edge: fine vertical milling. */
+function coinEdge() {
+  const canvas = document.createElement('canvas')
+  canvas.width = 256
+  canvas.height = 8
+  const ctx = canvas.getContext('2d')!
+  for (let x = 0; x < 256; x++) {
+    const light = 0.6 + 0.4 * Math.max(0, Math.sin(x * Math.PI * 2 / 4))
+    ctx.fillStyle = `rgb(${Math.round(225 * light)},${Math.round(165 * light)},${Math.round(55 * light)})`
+    ctx.fillRect(x, 0, 1, 8)
+  }
+  const texture = new CanvasTexture(canvas)
+  texture.colorSpace = SRGBColorSpace
+  return texture
+}
+
 function labelTexture(text: string) {
   const canvas = document.createElement('canvas')
   canvas.width = 320
@@ -47,10 +120,21 @@ function labelTexture(text: string) {
   ctx.fill()
   ctx.stroke()
   ctx.fillStyle = '#ffd98a'
-  ctx.textAlign = 'center'
+  ctx.strokeStyle = '#ffd98a'
   ctx.textBaseline = 'middle'
   ctx.font = 'bold 44px Georgia, serif'
-  ctx.fillText(text, 160, 50, 296)
+  // The amount, then the money sign drawn by hand (a P with a bar through it), centred together.
+  const amount = ctx.measureText(text).width
+  const left = 160 - (amount + 40) / 2
+  ctx.textAlign = 'left'
+  ctx.fillText(text, left, 50, 240)
+  const sx = left + Math.min(240, amount) + 12
+  ctx.fillText('P', sx, 50)
+  ctx.lineWidth = 4
+  ctx.beginPath()
+  ctx.moveTo(sx + 7, 22)
+  ctx.lineTo(sx + 7, 78)
+  ctx.stroke()
   const texture = new CanvasTexture(canvas)
   texture.colorSpace = SRGBColorSpace
   texture.anisotropy = 4
@@ -64,12 +148,18 @@ export function CasinoCoins({ balance, win }: { balance?: number; win?: Roulette
   const flying = useRef<InstancedMesh>(null)
   const label = useRef<Mesh>(null)
   const geometry = useMemo(() => new CylinderGeometry(COIN_RADIUS, COIN_RADIUS, COIN_HEIGHT, 20), [])
-  const materials = useMemo(() => [
-    new MeshBasicMaterial({ color: '#b07a22', toneMapped: false }),
-    new MeshBasicMaterial({ color: '#ffd45a', toneMapped: false }),
-    new MeshBasicMaterial({ color: '#e8b440', toneMapped: false }),
-  ], [])
-  useEffect(() => () => { geometry.dispose(); materials.forEach(material => material.dispose()) }, [geometry, materials])
+  const materials = useMemo(() => {
+    const face = coinFace()
+    return [
+      new MeshBasicMaterial({ map: coinEdge(), toneMapped: false }),
+      new MeshBasicMaterial({ map: face, toneMapped: false }),
+      new MeshBasicMaterial({ map: face, color: '#c89838', toneMapped: false }),
+    ]
+  }, [])
+  useEffect(() => () => {
+    geometry.dispose()
+    materials.forEach(material => { material.map?.dispose(); material.dispose() })
+  }, [geometry, materials])
   const shown = useRef({ text: '', texture: undefined as CanvasTexture | undefined, coins: -1, landed: 0, winAt: undefined as number | undefined })
   useEffect(() => () => shown.current.texture?.dispose(), [])
   const dummy = useMemo(() => new Object3D(), [])
@@ -136,7 +226,7 @@ export function CasinoCoins({ balance, win }: { balance?: number; win?: Roulette
       mesh.count = coins
       mesh.instanceMatrix.needsUpdate = true
     }
-    const text = `◈ ${goldText(Math.round(display * 100) / 100)}`
+    const text = goldText(Math.round(display * 100) / 100)
     if (label.current && text !== state.text) {
       state.texture?.dispose()
       state.texture = labelTexture(text)
@@ -158,8 +248,9 @@ export function CasinoCoins({ balance, win }: { balance?: number; win?: Roulette
     </mesh>
     <instancedMesh ref={stacks} args={[geometry, materials, MAX_COINS]} frustumCulled={false} />
     <instancedMesh ref={flying} args={[geometry, materials, MAX_FLYING]} frustumCulled={false} />
-    <mesh ref={label} position={[TRAY.x + TRAY.width / 2 + 0.19, TRAY.y + 0.05, TRAY.z + 0.02]} rotation={[-0.35, 0, 0]}>
-      <planeGeometry args={[0.34, 0.1]} />
+    {/* The total lies flat on the tray beside the stacks. */}
+    <mesh ref={label} position={[TRAY.x + TRAY.width / 2 - 0.15, TRAY.y + TRAY.height / 2 + 0.002, TRAY.z]} rotation={[-Math.PI / 2, 0, 0]}>
+      <planeGeometry args={[0.27, 0.081]} />
       <meshBasicMaterial toneMapped={false} />
     </mesh>
   </group>

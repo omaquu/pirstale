@@ -1,6 +1,6 @@
 // Shadows for the Casino. The hall and the games are Gaussian splats in pixel-art layers, which do not
 // take part in three.js shadow maps, so invisible proxy meshes cast the shadows (roulette table,
-// Onnenpotti, columns and the dealer's limbs) onto a shadow-only floor. The key light follows the
+// Onnenpotti, columns and a rigged dealer's limbs) onto a shadow-only floor. The key light follows the
 // Dev settings' light direction.
 import { useEffect, useMemo, useRef, type MutableRefObject } from 'react'
 import { useFrame } from '@react-three/fiber'
@@ -56,8 +56,9 @@ function DealerCaster({ pose, material, position, scale }: {
 }
 
 export function CasinoShadows({ dealerPose, dealer }: {
-  dealerPose: MutableRefObject<Float32Array | undefined>
-  /** Where the rigged dealer stands, in the roulette station's frame, or nothing for a flat dealer. */
+  /** The rigged dealer's bones, for her limb capsules. The photo dealers cast their own shadow. */
+  dealerPose?: MutableRefObject<Float32Array | undefined>
+  /** Where the rigged dealer stands, in the roulette station's frame. */
   dealer?: { position: [number, number, number]; scale: number }
 }) {
   const caster = useMemo(() => new MeshBasicMaterial({ colorWrite: false, depthWrite: false }), [])
@@ -93,7 +94,7 @@ export function CasinoShadows({ dealerPose, dealer }: {
       {[-1.5, 0.9].map(x => <mesh key={x} position={[x, 0.55, 0]} material={caster} castShadow>
         <boxGeometry args={[0.4, 1.05, 0.7]} />
       </mesh>)}
-      {dealer && <DealerCaster pose={dealerPose} material={caster} position={dealer.position} scale={dealer.scale} />}
+      {dealer && dealerPose && <DealerCaster pose={dealerPose} material={caster} position={dealer.position} scale={dealer.scale} />}
     </group>
     <group position={machine.position} rotation={machine.rotation} scale={SPLAT_MACHINE_SCALE}>
       <mesh position={[0, 1.4, 0]} material={caster} castShadow>

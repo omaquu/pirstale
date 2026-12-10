@@ -69,6 +69,16 @@ export type DevRenderSettings = Record<CrtTuningKey, number> & {
   dealerPixelate: boolean
   dealerPixelSize: number
   dealerDither: number
+  /** The depth-image dealer: relief depth, edge softening, her own light and breathing. */
+  dealerDepth: number
+  dealerSoftening: number
+  dealerLightAzimuth: number
+  dealerLightElevation: number
+  dealerLightIntensity: number
+  dealerAmbient: number
+  dealerBreathing: number
+  /** Pixel size of the roulette felt's numbers and words (1 = sharp). */
+  feltLabelPixelSize: number
   cardPixelSize: number
   cardDither: number
   actorNameScale: number
@@ -118,6 +128,14 @@ export const DEFAULT_DEV_RENDER_SETTINGS: DevRenderSettings = {
   dealerPixelate: true,
   dealerPixelSize: 2,
   dealerDither: 0.06,
+  dealerDepth: 0.2,
+  dealerSoftening: 1,
+  dealerLightAzimuth: -25,
+  dealerLightElevation: 35,
+  dealerLightIntensity: 0.55,
+  dealerAmbient: 0.62,
+  dealerBreathing: 1,
+  feltLabelPixelSize: 1,
   cardPixelSize: 1,
   cardDither: 0,
   actorNameScale: 1,

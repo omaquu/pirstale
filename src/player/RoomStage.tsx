@@ -8,6 +8,7 @@ import { ForegroundCrt } from '../overlay/ForegroundCrt'
 import { ForegroundVhs } from '../overlay/ForegroundVhs'
 import { RoomFurniture } from './RoomFurniture'
 import type { CasinoGame } from './CasinoControls'
+import { AuctionHall } from './auction/AuctionHall'
 import { CasinoRoom } from './casino/CasinoRoom'
 import type { VaultContents } from './VaultPrints'
 
@@ -36,7 +37,7 @@ const shots = {
     browse: { eye: [-.65, 1.8, 4.8], look: [0, 1.38, -1.3] },
     sell: { eye: [-2.9, 1.91, 2.8], look: [-2.17, 1.18, -.82] },
     own: { eye: [3.1, 1.91, 2.7], look: [2.26, 1.18, -.82] },
-    inspect: { eye: [1.25, 2.03, 1.6], look: [0, 1.46, -2.05] },
+    inspect: { eye: [2.45, 2.03, 1.3], look: [1.5, 1.6, -2.3] },
   },
   inventory: {
     heroes: { eye: [-2.6, 1.88, 3.35], look: [-1.59, 1.36, -1.55] },
@@ -174,6 +175,7 @@ function Interior({ room, destination, casino, number, vault, onReady, onSettled
   return <>
     <color attach="background" args={[palettes[room]]} />
     {room === 'slots' ? casino && <CasinoRoom game={casino} number={number} />
+      : room === 'market' ? <AuctionHall />
       : <RoomBackdrop name={room === 'shop' ? 'merchant-interior' : 'hall-'+room} />}
     <RoomFurniture room={room} art={art} vault={vault} />
     <RoomCamera entry={room === 'shop' ? shopEntrance : room === 'slots' ? casinoIntro : entrance} destination={cameraShot}
@@ -198,7 +200,7 @@ export function RoomStage({ room, shot, casino, number, vault, onReady, onFailur
   }), [room])
   const hasRoomShadows = room !== 'slots'
   return <div className={'room-stage room-stage-'+room} data-rendered={rendered} aria-hidden="true">
-    <SceneBoundary onFailure={onFailure}><Canvas frameloop={!reduced && (room === 'shop' || room === 'slots') ? 'always' : 'demand'}
+    <SceneBoundary onFailure={onFailure}><Canvas frameloop={!reduced && (room === 'shop' || room === 'slots' || room === 'market') ? 'always' : 'demand'}
       camera={camera} shadows={hasRoomShadows || room === 'slots' ? 'soft' : false} dpr={[1, room === 'shop' ? 2 : 1.5]} fallback={null}>
       <>
         <ambientLight intensity={hasRoomShadows ? .81 : 1.3} />

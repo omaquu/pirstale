@@ -5,7 +5,7 @@ import { useCursor } from '@react-three/drei'
 import { createPortal, useFrame } from '@react-three/fiber'
 import { useArtHostScene } from '../../overlay/ArenaArtLayer'
 import { CanvasTexture, Euler, MathUtils, Matrix4, Quaternion, SRGBColorSpace, Vector3, type Group, type Mesh } from 'three'
-import { getDevRenderSettings, SHAPE_INDEX, type DevRenderSettings, type SplatShapeMode } from '../../overlay/devRenderSettings'
+import { getDevRenderSettings, useRenderSetting, SHAPE_INDEX, type DevRenderSettings, type SplatShapeMode } from '../../overlay/devRenderSettings'
 import { createJackpotCloudObjects } from '../../overlay/jackpot/jackpotSplatMaterial'
 import {
   DOUBLE_REEL_FACES, getCasinoMachineCloud, JACKPOT_GROUPS, JACKPOT_PIVOTS, REEL_STEP, REEL_SYMBOLS, type DoubleReelFace,
@@ -26,7 +26,7 @@ function useCloud(cloud: () => KittDioramaCloud) {
   return objs
 }
 
-type Look = { shape: SplatShapeMode; bulbs?: number; chase?: number; rainbow?: number; sign?: number; win?: number; sad?: number; flash?: number; reelGlow?: number }
+type Look = { lights?: { position: [number, number, number]; color: string; range: number }[]; shape: SplatShapeMode; bulbs?: number; chase?: number; rainbow?: number; sign?: number; win?: number; sad?: number; flash?: number; reelGlow?: number }
 
 const lightDir = new Vector3()
 /** The Dev settings' key light, relative to the profile defaults so the default look is unchanged. */
@@ -50,12 +50,13 @@ function applyLook(objs: CloudObjects, time: number, look: Look) {
     u.uSideLight.value = 1
     u.uKeyDir.value.copy(light.dir)
     u.uLightLevels.value.set(light.key, light.ambient, light.rim)
-    HALL_LIGHTS.forEach((light, i) => {
+    const lights = look.lights ?? HALL_LIGHTS
+    lights.forEach((light, i) => {
       u.uLocalPos.value[i].set(...light.position)
       // The Dev settings' side lights (Sivuvalot) scale the hall's coloured wall lights.
       u.uLocalColor.value[i].set(light.color).multiplyScalar(1.15 * cfg.streetLights)
     })
-    u.uLocalRange.value = HALL_LIGHTS.map(light => light.range)
+    u.uLocalRange.value = lights.map(light => light.range)
     u.uBulbOn.value = look.bulbs ?? 1
     u.uBulbChase.value = look.chase ?? 7
     u.uBulbRainbow.value = look.rainbow ?? 0
@@ -90,6 +91,17 @@ export function SplatHall({ shape }: { shape: SplatShapeMode }) {
     const t = clock.getElapsedTime()
     objs.groupMats.forEach(matrix => matrix.identity())
     applyLook(objs, t, { shape, chase: 5, sign: 1.05 + 0.08 * Math.sin(t * 2.3) })
+  })
+  return <CloudMeshes objs={objs} />
+}
+
+/** Any static splat room (the auction house) drawn with the same shader and its own accent lights. */
+export function SplatRoom({ cloud, lights }: { cloud: () => KittDioramaCloud; lights: NonNullable<Look['lights']> }) {
+  const objs = useCloud(cloud)
+  const shape = useRenderSetting('splatShape')
+  useFrame(({ clock }) => {
+    objs.groupMats.forEach(matrix => matrix.identity())
+    applyLook(objs, clock.getElapsedTime(), { shape, lights, chase: 3 })
   })
   return <CloudMeshes objs={objs} />
 }

@@ -1,4 +1,5 @@
 import { ikiTursoCombat } from '../cards/ikiTursoCombat.mjs'
+import { jackpotChances, jackpotGoldMatches } from '../cards/jackpotRaid.mjs'
 import { officialRaidBosses, raidBosses } from '../cards/raidBosses.mjs'
 import { rainChance, rainBonus } from '../cards/raidWeather.mjs'
 import { slots, slotLabels, slotRequirements, maxUsesForTier } from '../cards/equipment.mjs'
@@ -56,6 +57,14 @@ const bossAttacks: Record<keyof typeof raidBosses, [string, string][]> = {
     ['Jättitallaus (3 kohd. · Stun)', 'Godzilla nostaa jalkansa ja tallaa murskaavasti 3 vierekkäisen pelaajan päälle tainnuttaen kohteet.'],
     ['Kerrostalon Heitto (2 kohd.)', 'Godzilla tarttuu kerrostaloon, repii siitä betonikappaleen ja heittää sen päin kahta pelaajaa.'],
     ['Titaanikarjaisu (Vahinko -30% · 3k)', 'Maata tärisyttävä karjaisu osuu kaikkiin ja heikentää pelaajien vahinkoa 30 % 3 kierrokseksi.'],
+  ],
+  jackpot: [
+    ['Yksi lyönti', 'Onnenpotti ei taistele. Jokainen sankari lyö konetta kerran, eikä kortti kulu eikä ota vahinkoa.'],
+    ['Yksi pyöräytys', 'Kone pyörähtää kerran ja sama tulos koskee kaikkia osallistujia. Voittoa ei ole taattu.'],
+    [`🃏🃏🃏 Jackpot (${jackpotChances.hero} %)`, 'Jokainen osallistuja saa hahmokorttipaketin.'],
+    [`⚔️⚔️⚔️ Toinen palkinto (${jackpotChances.gear} %)`, 'Jokainen osallistuja saa yhden asekortin ja yhden varustekortin.'],
+    [`🍒🍋🔔🪙 Kolikot (${jackpotChances.gold} %)`, `Jokainen osallistuja saa kultaa symbolin mukaan: ${jackpotGoldMatches.map(m => `${m.goldEach.toLocaleString('fi-FI')}`).join(' / ')} kultaa.`],
+    [`Ei voittoa (${jackpotChances.loss} %)`, 'Kone jää tyhjäksi, eikä kukaan menetä mitään.'],
   ],
 }
 

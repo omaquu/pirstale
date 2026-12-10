@@ -1340,6 +1340,69 @@ h1 {
   animation: boss-shout-pop 1.95s ease-out both;
 }
 
+.jackpot-banner {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 10px 26px 12px;
+  border-radius: 16px;
+  border: 3px solid #ffd45a;
+  background: linear-gradient(180deg, #4a1250f2, #1d0724f5);
+  color: #fff3c8;
+  white-space: nowrap;
+  box-shadow: 0 12px 34px #05010ae6, 0 0 38px #ffb83c99;
+  animation: jackpot-banner-pop 0.7s cubic-bezier(.2, 1.6, .4, 1) both;
+}
+.jackpot-banner strong {
+  font: 900 40px/1 Georgia, serif;
+  letter-spacing: 0.08em;
+  background: linear-gradient(180deg, #fff7c2, #ffc23a 55%, #ff8f1f);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 2px 0 #6b2a00);
+}
+.jackpot-banner span {
+  font: 800 15px/1.2 system-ui, sans-serif;
+  letter-spacing: 0.04em;
+}
+.jackpot-banner.hero {
+  border-color: #fff1a6;
+  animation: jackpot-banner-pop 0.7s cubic-bezier(.2, 1.6, .4, 1) both, jackpot-banner-glow 0.45s ease-in-out 0.7s infinite alternate;
+}
+.jackpot-banner.hero strong { font-size: 56px; }
+.jackpot-banner.loss {
+  border-color: #7d8aa6;
+  background: linear-gradient(180deg, #2a3044f2, #12151ff5);
+  color: #c7d2ea;
+  box-shadow: 0 12px 34px #05010ae6, 0 0 22px #4c78c866;
+  animation: jackpot-banner-sad 1.4s ease-out both;
+}
+.jackpot-banner.loss strong {
+  font-size: 32px;
+  background: none;
+  color: #a9b6d4;
+  filter: none;
+  font-style: italic;
+}
+@keyframes jackpot-banner-pop {
+  from { transform: scale(0.2) rotate(-6deg); opacity: 0; }
+  to { transform: scale(1) rotate(0); opacity: 1; }
+}
+@keyframes jackpot-banner-glow {
+  from { box-shadow: 0 12px 34px #05010ae6, 0 0 30px #ffd45a99; }
+  to { box-shadow: 0 12px 34px #05010ae6, 0 0 70px #fff1a6; }
+}
+@keyframes jackpot-banner-sad {
+  0% { transform: translateY(-14px); opacity: 0; }
+  35% { transform: translateY(0) rotate(0); opacity: 1; }
+  70% { transform: translateY(6px) rotate(-3deg); }
+  100% { transform: translateY(10px) rotate(-4deg); opacity: 0.92; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .jackpot-banner, .jackpot-banner.hero, .jackpot-banner.loss { animation: none; }
+}
+
 .initiative-dice {
   display: inline-flex;
   align-items: center;

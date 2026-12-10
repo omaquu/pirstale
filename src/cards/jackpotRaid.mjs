@@ -3,6 +3,9 @@
 // The server resolves the spin and every reward; the overlay only replays it.
 
 export const JACKPOT_BASE_Z = -1.92
+export const JACKPOT_MACHINE_SCALE = 1.04
+/** Coin tray where packs, cards and coins leave the machine. @type {[number, number, number]} */
+export const jackpotLootOrigin = [0, 0.62 * JACKPOT_MACHINE_SCALE, JACKPOT_BASE_Z + 0.72 * JACKPOT_MACHINE_SCALE]
 
 /** Reel symbols reuse the casino machine icons so players recognise them. */
 export const jackpotSymbols = {
@@ -74,8 +77,8 @@ export const jackpotTiming = {
   leverAfterLastHitMs: 1250,
   reelStopsMs: [2100, 3000, 4300],
   resultAfterSpinMs: 4700,
-  winHoldMs: 2600,
-  lossHoldMs: 3800,
+  winHoldMs: 2400,
+  lossHoldMs: 2400,
   lootOpenMs: 1350,
 }
 

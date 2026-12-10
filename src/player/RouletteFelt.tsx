@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useCursor } from '@react-three/drei'
 import type { ThreeEvent } from '@react-three/fiber'
-import { CanvasTexture, NearestFilter, SRGBColorSpace } from 'three'
+import { CanvasTexture, SRGBColorSpace } from 'three'
+import { sharpTexture } from './casino/sharpTexture'
 import { useRenderSetting } from '../overlay/devRenderSettings'
 import { rouletteFeltCells, rouletteFeltSize, rouletteSpot, rouletteSpotAt, type RouletteSpot, type RouletteWager } from './roulette.mjs'
 
@@ -42,7 +43,7 @@ function createFeltBase() {
  * lower resolution with hard pixels, so their pixelation can be set apart from the felt's.
  */
 function createFeltLabels(pixelSize: number) {
-  const scale = 2 / Math.max(1, pixelSize)
+  const scale = 2
   const canvas = document.createElement('canvas')
   canvas.width = Math.round(width * scale)
   canvas.height = Math.round(height * scale)
@@ -57,16 +58,7 @@ function createFeltLabels(pixelSize: number) {
   }
   ctx.font = 'bold 16px Georgia, serif'
   ctx.fillText('PIRSTALE', width / 2, 395)
-  const texture = new CanvasTexture(canvas)
-  texture.colorSpace = SRGBColorSpace
-  if (pixelSize > 1) {
-    texture.magFilter = NearestFilter
-    texture.minFilter = NearestFilter
-    texture.generateMipmaps = false
-  } else {
-    texture.anisotropy = 8
-  }
-  return texture
+  return sharpTexture(canvas, pixelSize)
 }
 
 /** The felt's base, for the games' pixel layer; RouletteFelt adds the sharp labels and the bets. */

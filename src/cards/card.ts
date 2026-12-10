@@ -121,7 +121,7 @@ export type BattleEvent = {
     | 'jackpot_spin'
     | 'jackpot_result'
     | 'jackpot_miss'
-  jackpotSymbols?: ('cherry' | 'lemon' | 'bell' | 'gold' | 'equipment' | 'hero' | 'grape')[]
+  jackpotSymbols?: ('cherry' | 'lemon' | 'bell' | 'gold' | 'equipment' | 'hero' | 'grape' | 'weapons')[]
   jackpotPrize?: JackpotPrize
   jackpotGold?: number
   kalmaSkullTargets?: string[]

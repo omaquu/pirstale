@@ -60,6 +60,7 @@ function resultText(result: EconomyResult) {
     : `Tuplaus ei osunut. Menetit ${gold(result.stake ?? 0)}.`
   if (result.prize === 'gold') return `Voitit ${gold(result.goldWon ?? 0)}.${result.doubleCents ? ' Voit tuplata voiton.' : ''}`
   if (result.prize === 'equipment') return 'Voitit varustepakan.'
+  if (result.prize === 'weapons') return 'Voitit asepakan.'
   if (result.prize === 'hero') return `Voitit pakan ${pack}.`
   return 'Tällä kierroksella ei tullut voittoa.'
 }
@@ -283,7 +284,7 @@ export default function PlayerHub() {
   }
 
   const blocked = busy || !state || !!retry
-  const legacySymbol = spin?.prize === 'gold' || spin?.prize === 'equipment' || spin?.prize === 'hero' ? spin.prize : undefined
+  const legacySymbol = spin?.prize === 'gold' || spin?.prize === 'equipment' || spin?.prize === 'weapons' || spin?.prize === 'hero' ? spin.prize : undefined
   const reels = spin?.symbols ?? state?.slotHold?.symbols ?? (legacySymbol ? Array<SlotSymbol>(3).fill(legacySymbol) : initialSlotSymbols)
   // A real-machine hold: after a losing spin, lock one or two reels for the next pull.
   const canHold = !spinning && (spin ? spin.holdable === true : Boolean(state?.slotHold?.symbols))

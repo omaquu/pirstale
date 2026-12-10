@@ -2692,6 +2692,7 @@ export function createWorkshopEngine({
         const roll = Math.floor(100 * crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32)
         const packs = rewardHeroPacks(catalogRules)
         const hasEquipment = packHasCards(equipmentPack.id, catalogRules)
+        const hasWeapons = packHasCards(weaponPack.id, catalogRules)
         const pick = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32
         let spin
         if (input.hold !== undefined) {
@@ -2699,10 +2700,10 @@ export function createWorkshopEngine({
           const hold = readHold(input.hold)
           const previous = profile.slotHold?.symbols
           if (!hold || !Array.isArray(previous) || previous.length !== 3) return { status: 409 }
-          spin = resolveHeldSpin(roll, previous, hold, pick, packs.length > 0, hasEquipment)
+          spin = resolveHeldSpin(roll, previous, hold, pick, packs.length > 0, hasEquipment, hasWeapons)
           next.slotHold = null
         } else {
-          spin = resolveSlotSpin(roll, packs.length > 0, hasEquipment)
+          spin = resolveSlotSpin(roll, packs.length > 0, hasEquipment, hasWeapons)
           if (spin.prize === 'loss') spin = { ...spin, symbols: randomLosingSymbols(pick) }
           next.slotHold = spin.prize === 'loss' ? { symbols: spin.symbols } : null
         }
@@ -2712,6 +2713,9 @@ export function createWorkshopEngine({
           result.packId = pack.id
         } else if (spin.prize === 'equipment') {
           next.packs = (next.packs ?? 0) + 1
+        } else if (spin.prize === 'weapons') {
+          stock[weaponPack.id] = (stock[weaponPack.id] ?? 0) + 1
+          result.packId = weaponPack.id
         }
         next.gold = roundGold((cents - spinCostCents) / 100 + spin.goldWon)
         next.slotDouble = input.casino === true ? doubleOfferAfter(spin) : null

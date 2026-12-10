@@ -314,7 +314,16 @@ const GLYPHS: Record<(typeof REEL_SYMBOLS)[number], GlyphPaint> = {
     }
     return undefined
   },
+  // A heater shield with a gold rim and cross: the equipment pack.
   equipment: (u, v) => {
+    const half = v > 0.0 ? 0.046 : 0.046 * Math.sqrt(Math.max(0, 1 - (v / 0.058) ** 2))
+    if (v > 0.052 || v < -0.058 || Math.abs(u) > half) return undefined
+    if (Math.abs(u) > half - 0.008 || v > 0.044) return 0xd8a840
+    if (Math.abs(u) < 0.006 || Math.abs(v - 0.012) < 0.006) return 0xf2d27a
+    return u < 0 ? 0x2f5fb0 : 0x24488a
+  },
+  // A sword: the weapon pack.
+  weapons: (u, v) => {
     if (Math.abs(u) < 0.01 && v > -0.012 && v < 0.06) return u < 0 ? 0xf4f7fb : 0xb8c0cc
     if (Math.abs(v + 0.018) < 0.008 && Math.abs(u) < 0.038) return 0xc99a4b
     if (Math.abs(u) < 0.008 && v > -0.052 && v < -0.024) return 0x5a3a1a
@@ -442,7 +451,7 @@ export function getJackpotMachineCloud(): KittDioramaCloud {
 }
 
 /** The faces of the Casino machine's tuplaus reel, in the same steps as the fruit reels. */
-export const DOUBLE_REEL_FACES = ['x2', 'miss', 'x2', 'miss', 'x2', 'miss', 'miss'] as const
+export const DOUBLE_REEL_FACES = ['x2', 'miss', 'x2', 'miss', 'x2', 'miss', 'x2', 'miss'] as const
 export type DoubleReelFace = (typeof DOUBLE_REEL_FACES)[number]
 
 const DOUBLE_GLYPHS: Record<DoubleReelFace, GlyphPaint> = {

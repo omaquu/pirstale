@@ -3,8 +3,10 @@
 // The machine's splat code drives them: it hands over the same reel matrices it computes for itself.
 import { useEffect, useMemo, type RefObject } from 'react'
 import { createPortal } from '@react-three/fiber'
-import { CanvasTexture, Color, MeshBasicMaterial, SRGBColorSpace, type Group } from 'three'
+import { CanvasTexture, Color, MeshBasicMaterial, type Group } from 'three'
 import { useArtHostScene } from '../../overlay/ArenaArtLayer'
+import { useRenderSetting } from '../../overlay/devRenderSettings'
+import { sharpTexture } from './sharpTexture'
 import { CASINO_MACHINE, JACKPOT_PIVOTS, reelStripColor } from '../../overlay/jackpot/jackpotSceneData'
 
 const RADIUS = 0.17
@@ -17,7 +19,7 @@ const TAU = Math.PI * 2
  * texture column c is angle theta = c / AROUND turns, which is the splat reel's phi = -theta, and
  * texture row r (top first) is u = +width/2 .. -width/2 across the reel.
  */
-function reelTexture(reel: number) {
+function reelTexture(reel: number, pixelSize: number) {
   const width = CASINO_MACHINE.REEL_WIDTH
   const canvas = document.createElement('canvas')
   canvas.width = AROUND
@@ -39,10 +41,7 @@ function reelTexture(reel: number) {
     }
   }
   ctx.putImageData(image, 0, 0)
-  const texture = new CanvasTexture(canvas)
-  texture.colorSpace = SRGBColorSpace
-  texture.anisotropy = 8
-  return texture
+  return sharpTexture(canvas, pixelSize, 0.5)
 }
 
 /** Shade at the top and bottom of the reel window, so the flat-lit drums still read as round. */
@@ -70,12 +69,13 @@ export function SharpReels({ root, reels, scale }: {
   scale: number
 }) {
   const host = useArtHostScene()
+  const pixelSize = useRenderSetting('feltLabelPixelSize')
   const materials = useMemo(() => {
     const cap = new MeshBasicMaterial({ color: '#7a5420', toneMapped: false })
-    const strips = [0, 1, 2, 3].map(reel => new MeshBasicMaterial({ map: reelTexture(reel), color: '#e8e0d4', toneMapped: false }))
+    const strips = [0, 1, 2, 3].map(reel => new MeshBasicMaterial({ map: reelTexture(reel, pixelSize), color: '#e8e0d4', toneMapped: false }))
     const shade = new MeshBasicMaterial({ map: shadeTexture(), transparent: true, depthWrite: false, toneMapped: false })
     return { cap, strips, shade }
-  }, [])
+  }, [pixelSize])
   useEffect(() => () => {
     materials.strips.forEach(material => { material.map?.dispose(); material.dispose() })
     materials.shade.map?.dispose()

@@ -4,17 +4,19 @@
 import { useMemo, useRef, useState } from 'react'
 import { useCursor } from '@react-three/drei'
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
-import { AdditiveBlending, CanvasTexture, SRGBColorSpace, type MeshBasicMaterial } from 'three'
+import { AdditiveBlending, CanvasTexture, type MeshBasicMaterial } from 'three'
 import { CASINO_MACHINE, JACKPOT_PIVOTS } from '../../overlay/jackpot/jackpotSceneData'
 import type { CasinoGame } from '../CasinoControls'
 import { SPLAT_MACHINE_SCALE, winGlow } from './CasinoSplats'
 import { playLock, playPress } from './casinoSounds'
+import { sharpTexture } from './sharpTexture'
+import { useRenderSetting } from '../../overlay/devRenderSettings'
 
 type LabelState = 'on' | 'ready' | 'idle'
 const labels = new Map<string, CanvasTexture>()
 
-function label(text: string, state: LabelState, sub = '', width = 256) {
-  const key = `${text}|${state}|${sub}|${width}`
+function label(text: string, state: LabelState, sub = '', width = 256, pixelSize = 1) {
+  const key = `${text}|${state}|${sub}|${width}|${pixelSize}`
   const cached = labels.get(key)
   if (cached) return cached
   const canvas = document.createElement('canvas')
@@ -37,8 +39,7 @@ function label(text: string, state: LabelState, sub = '', width = 256) {
     ctx.font = 'bold 24px Georgia, serif'
     ctx.fillText(sub, width / 2, 70, width - 20)
   }
-  const texture = new CanvasTexture(canvas)
-  texture.colorSpace = SRGBColorSpace
+  const texture = sharpTexture(canvas, pixelSize, 0.5)
   texture.anisotropy = 4
   labels.set(key, texture)
   return texture
@@ -53,6 +54,7 @@ function MachineButton({ x, text, sub, state, onPress, labelAt }: {
   labelAt: 'bar' | 'pillar'
 }) {
   const [hovered, setHovered] = useState(false)
+  const pixelSize = useRenderSetting('feltLabelPixelSize')
   const live = Boolean(onPress) && state !== 'idle'
   useCursor(live && hovered)
   const events = live ? {
@@ -73,7 +75,7 @@ function MachineButton({ x, text, sub, state, onPress, labelAt }: {
     </mesh>}
     <mesh position={bar ? [x, 1.3, 0.432] : [0.552, 1.3, 0.434]} scale={live && hovered ? 1.06 : 1} {...events}>
       <planeGeometry args={bar ? [0.23, 0.086] : [0.104, 0.086]} />
-      <meshBasicMaterial map={label(text, state, sub, bar ? 256 : 116)} toneMapped={false} />
+      <meshBasicMaterial map={label(text, state, sub, bar ? 256 : 116, pixelSize)} toneMapped={false} />
     </mesh>
   </group>
 }

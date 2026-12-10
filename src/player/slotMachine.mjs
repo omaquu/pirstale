@@ -3,8 +3,9 @@ export const slotSymbols = {
   lemon: { icon: '🍋', name: 'Sitruuna' },
   bell: { icon: '🔔', name: 'Kello' },
   gold: { icon: '🪙', name: 'Kultakolikko' },
-  equipment: { icon: '⚔️', name: 'Aseet' },
+  equipment: { icon: '🛡️', name: 'Varusteet' },
   hero: { icon: '🃏', name: 'Hahmokortti' },
+  weapons: { icon: '⚔️', name: 'Aseet' },
   grape: { icon: '🍇', name: 'Viinirypäleet' },
 }
 
@@ -15,18 +16,20 @@ export const spinCostCents = 100
 
 /** @type {{ symbol: SlotSymbol, cents: number, chance: number }[]} */
 export const goldMatches = [
-  { symbol: 'grape', cents: 25, chance: 8 },
-  { symbol: 'cherry', cents: 50, chance: 17 },
+  { symbol: 'grape', cents: 20, chance: 20 },
+  { symbol: 'cherry', cents: 40, chance: 14 },
   { symbol: 'lemon', cents: 80, chance: 10 },
-  { symbol: 'bell', cents: 200, chance: 5 },
-  { symbol: 'gold', cents: 300, chance: 3 },
+  { symbol: 'bell', cents: 200, chance: 6 },
+  { symbol: 'gold', cents: 300, chance: 4 },
 ]
 
+/** Rarest first: hero pack, weapon pack, equipment pack, then the gold prizes. About 0.57 gold back per spin. */
 export const slotChances = {
   gold: goldMatches.reduce((total, match) => total + match.chance, 0),
-  equipment: 8,
-  hero: 2,
-  loss: 47,
+  equipment: 3,
+  weapons: 2,
+  hero: 1,
+  loss: 40,
 }
 
 /** @type {SlotSymbol[]} */
@@ -41,10 +44,15 @@ function matched(symbol, prize, cents = 0) {
 }
 
 /** A server-generated integer roll from 0 to 99 selects both the payout and the displayed symbols. */
-export function resolveSlotSpin(roll, hasHeroPacks = true, hasEquipmentPacks = true) {
-  if (roll < slotChances.hero && hasHeroPacks) return matched('hero', 'hero')
-  let threshold = slotChances.hero + slotChances.equipment
-  if (roll < threshold && hasEquipmentPacks) return matched('equipment', 'equipment')
+export function resolveSlotSpin(roll, hasHeroPacks = true, hasEquipmentPacks = true, hasWeaponPacks = true) {
+  if (roll < slotChances.hero) {
+    if (hasHeroPacks) return matched('hero', 'hero')
+    if (hasEquipmentPacks) return matched('equipment', 'equipment')
+  }
+  let threshold = slotChances.hero + slotChances.weapons
+  if (roll >= slotChances.hero && roll < threshold && hasWeaponPacks) return matched('weapons', 'weapons')
+  threshold += slotChances.equipment
+  if (roll >= threshold - slotChances.equipment && roll < threshold && hasEquipmentPacks) return matched('equipment', 'equipment')
   for (const match of goldMatches) {
     threshold += match.chance
     if (roll >= threshold - match.chance && roll < threshold) return matched(match.symbol, 'gold', match.cents)
@@ -55,7 +63,7 @@ export function resolveSlotSpin(roll, hasHeroPacks = true, hasEquipmentPacks = t
 /**
  * Reel hold, as on a real fruit machine: after a losing paid spin the player may lock one or two
  * reels for the next spin. A held spin can only pay the held symbol, and only when every locked reel
- * shows the same symbol. Each held spin returns less on average than a normal spin (about 0.64 gold
+ * shows the same symbol. Each held spin returns less on average than a normal spin (about 0.5 gold
  * with packs valued at their shop price), so holding never beats the house.
  * Chance in percent, by the number of locked reels.
  * @type {Record<SlotSymbol, [number, number]>}
@@ -68,10 +76,11 @@ export const holdWinChances = {
   equipment: [10, 24],
   hero: [4, 10],
   grape: [30, 60],
+  weapons: [10, 24],
 }
 
 /** @type {Record<SlotSymbol, SlotResult['prize']>} */
-const prizeOf = { cherry: 'gold', lemon: 'gold', bell: 'gold', gold: 'gold', equipment: 'equipment', hero: 'hero', grape: 'gold' }
+const prizeOf = { cherry: 'gold', lemon: 'gold', bell: 'gold', gold: 'gold', equipment: 'equipment', hero: 'hero', grape: 'gold', weapons: 'weapons' }
 
 /** Which reels may be locked after a spin: only after a normal spin that lost. @param {{prize?: string, held?: boolean[]} | undefined} spin */
 export const canHoldAfter = (spin) => spin?.prize === 'loss' && !spin.held?.some(Boolean)
@@ -103,9 +112,9 @@ const reelKeys = /** @type {SlotSymbol[]} */ (Object.keys(slotSymbols))
  * @param {number} roll @param {SlotSymbol[]} previous @param {boolean[]} hold @param {() => number} pick
  * @returns {SlotResult & {held: boolean[]}}
  */
-export function resolveHeldSpin(roll, previous, hold, pick, hasHeroPacks = true, hasEquipmentPacks = true) {
+export function resolveHeldSpin(roll, previous, hold, pick, hasHeroPacks = true, hasEquipmentPacks = true, hasWeaponPacks = true) {
   const symbol = heldSymbol(previous, hold)
-  const available = symbol && (symbol !== 'hero' || hasHeroPacks) && (symbol !== 'equipment' || hasEquipmentPacks)
+  const available = symbol && (symbol !== 'hero' || hasHeroPacks) && (symbol !== 'equipment' || hasEquipmentPacks) && (symbol !== 'weapons' || hasWeaponPacks)
   if (symbol && available && roll < holdChance(previous, hold)) {
     const cents = goldMatches.find((match) => match.symbol === symbol)?.cents ?? 0
     return { ...matched(symbol, prizeOf[symbol], cents), held: [...hold] }

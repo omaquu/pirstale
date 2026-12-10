@@ -314,9 +314,9 @@ export function DevRenderPanel({ embedded = false, referenceWater = false, sea =
           )}
 
           {casino && (
-            <DevSection title="Ruletin numerot" open={Boolean(openSections.feltLabels)} onToggle={() => toggleSection('feltLabels')}>
+            <DevSection title="Ruletin numerot, Onnenpotti ja voittotaulu" open={Boolean(openSections.feltLabels)} onToggle={() => toggleSection('feltLabels')}>
               <label className="dev-slider-row">
-                <span>Numeroiden pikselikoko <b>{s.feltLabelPixelSize <= 1 ? 'terävä' : formatPx(s.feltLabelPixelSize)}</b></span>
+                <span>Tekstien ja rullien pikselikoko <b>{s.feltLabelPixelSize <= 1 ? 'terävä' : formatPx(s.feltLabelPixelSize)}</b></span>
                 <input type="range" min={1} max={8} step={0.5} value={s.feltLabelPixelSize}
                   onChange={(e) => updateDevRenderSettings({ feltLabelPixelSize: Number(e.target.value) })} />
               </label>

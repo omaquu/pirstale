@@ -1,9 +1,10 @@
 // Pay table beside the Onnenpotti machine: three of a kind on the payline and what each pays,
 // with the same painted glyphs as the splat reels and the odds from slotMachine.mjs.
 import { useEffect, useMemo } from 'react'
-import { CanvasTexture, SRGBColorSpace } from 'three'
+import { useRenderSetting } from '../../overlay/devRenderSettings'
+import { sharpTexture } from './sharpTexture'
 import { REEL_GLYPHS } from '../../overlay/jackpot/jackpotSceneData'
-import { goldMatches, holdWinChances, slotChances, spinCostCents, type SlotSymbol } from '../slotMachine.mjs'
+import { goldMatches, slotChances, spinCostCents, type SlotSymbol } from '../slotMachine.mjs'
 
 const W = 640
 const H = 960
@@ -29,7 +30,7 @@ function drawGlyph(ctx: CanvasRenderingContext2D, symbol: SlotSymbol, cx: number
   ctx.strokeRect(cx - size / 2, cy - size / 2, size, size)
 }
 
-function paytable() {
+function paytable(pixelSize: number) {
   const canvas = document.createElement('canvas')
   canvas.width = W
   canvas.height = H
@@ -56,13 +57,14 @@ function paytable() {
 
   const rows: { symbol: SlotSymbol; prize: string; chance: number | string }[] = [
     { symbol: 'hero', prize: 'Hahmopakka', chance: slotChances.hero },
-    { symbol: 'equipment', prize: 'Equipment-pakka', chance: slotChances.equipment },
+    { symbol: 'weapons', prize: 'Asepakka', chance: slotChances.weapons },
+    { symbol: 'equipment', prize: 'Varustepakka', chance: slotChances.equipment },
     ...[...goldMatches].reverse().map(match => ({
       symbol: match.symbol, prize: (match.cents / 100).toLocaleString('fi-FI') + ' kultaa', chance: match.chance,
     })),
   ]
   const top = 186
-  const step = 100
+  const step = 92
   rows.forEach((row, index) => {
     const y = top + index * step + step / 2
     if (index % 2 === 0) {
@@ -79,25 +81,13 @@ function paytable() {
     ctx.fillText(typeof row.chance === 'number' ? row.chance + ' % kierroksista' : 'pelkät rypäleet', 330, y + 22)
   })
 
-  ctx.textAlign = 'center'
-  ctx.fillStyle = '#ffd98a'
-  ctx.font = 'bold 30px Georgia, serif'
-  const hold = top + rows.length * step + 44
-  ctx.fillText('LUKITUS', W / 2, hold)
-  ctx.font = '23px Georgia, serif'
-  ctx.fillStyle = '#e8cfa8'
-  ctx.fillText('Hävityn pyöräytyksen jälkeen voit lukita 1–2 kelaa.', W / 2, hold + 36)
-  ctx.fillText('Voitto vain lukitulla symbolilla, esim. 2 × kirsikka ' + holdWinChances.cherry[1] + ' %.', W / 2, hold + 66)
-
-  const texture = new CanvasTexture(canvas)
-  texture.colorSpace = SRGBColorSpace
-  texture.anisotropy = 8
-  return texture
+  return sharpTexture(canvas, pixelSize, 0.5)
 }
 
 /** A brass-framed pay table on a stand, about 2.4 m tall in hall units. */
 export function PayTableSign({ position, rotation }: { position: [number, number, number]; rotation: [number, number, number] }) {
-  const texture = useMemo(paytable, [])
+  const pixelSize = useRenderSetting('feltLabelPixelSize')
+  const texture = useMemo(() => paytable(pixelSize), [pixelSize])
   useEffect(() => () => texture.dispose(), [texture])
   const width = 0.98
   const height = width * H / W

@@ -56,6 +56,7 @@ function packInfo(pack, equip, arms, rules, heroThemes) {
     info.groups = [gearGroup('Arvotaan ' + n + ' eri ' + type, isWeapon ? arms : equip)]
     info.rules = [weighted]
     if (!isWeapon) info.acquisition.push('Uusi pelaaja saa yhden Equipment-pakan. Niitä voi voittaa myös raidin arkusta tai kasinon automaatista (' + slotChances.equipment + ' % kierroksista).')
+    else info.acquisition.push('Asepakan voi voittaa kasinon automaatista (' + slotChances.weapons + ' % kierroksista).')
   } else if (pack.id === classicPack.id) {
     info.description = packCounts.classic + ' satunnaista korttia. Jokaisella nostolla arvotaan kortin tyyppi.'
     info.rules = ['Tavallinen kortti voi toistua. Hahmon nostossa arvotaan ensin yksi aktiivinen teema tasaväkisesti ja sitten yksi sen hahmoista.', weighted, heroTiers]

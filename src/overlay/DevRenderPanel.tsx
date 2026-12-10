@@ -9,6 +9,7 @@ import {
   useDevRenderSettings,
   type PaletteMode,
   type SplatShapeMode,
+  type RasterStyle,
 } from './devRenderSettings'
 
 const PALETTE_OPTIONS: { id: PaletteMode; label: string }[] = [
@@ -92,6 +93,27 @@ export function DevRenderPanel({ embedded = false, referenceWater = false, sea =
             open={Boolean(openSections.raster)}
             onToggle={() => toggleSection('raster')}
           >
+            {!casino && <label className="dev-check">
+              <input type="checkbox" checked={s.ikiReferenceLook}
+                onChange={(e) => updateDevRenderSettings({ ikiReferenceLook: e.target.checked })} />
+              Iki-Turson oma raster-ilme (hieno rasteri, hehku, pehmeä värisävy)
+            </label>}
+            <label className="dev-slider-row">
+              <span>Rasterityyli</span>
+              <select value={s.rasterStyle} onChange={(e) => updateDevRenderSettings({ rasterStyle: e.target.value as RasterStyle })}>
+                <option value="none">Ei mitään</option>
+                <option value="lcd">LCD-ruudukko</option>
+                <option value="scanline">Juovat (joka toinen rivi)</option>
+                <option value="halftone">Rasteripisteet (halftone)</option>
+                <option value="posterize">Posterointi (vähemmän sävyjä)</option>
+                <option value="rgb">RGB-raidat</option>
+              </select>
+            </label>
+            {s.rasterStyle !== 'none' && <label className="dev-slider-row">
+              <span>Rasterityylin voimakkuus <b>{Math.round(s.rasterStrength * 100)}%</b></span>
+              <input type="range" min={0} max={1} step={0.05} value={s.rasterStrength}
+                onChange={(e) => updateDevRenderSettings({ rasterStrength: Number(e.target.value) })} />
+            </label>}
             <label className="dev-check">
               <input
                 type="checkbox"

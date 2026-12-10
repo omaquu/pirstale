@@ -5,7 +5,7 @@ import {
   ShaderMaterial, UnsignedIntType, Vector2, WebGLRenderTarget, type Object3D,
 } from 'three'
 import { artPaletteGLSL } from './artPalette'
-import { adaptivePixelDimensions, getDevRenderSettings, isMeripoytaRenderProfile, PALETTE_INDEX } from './devRenderSettings'
+import { adaptivePixelDimensions, getDevRenderSettings, isMeripoytaRenderProfile, PALETTE_INDEX, RASTER_STYLE_INDEX } from './devRenderSettings'
 import { IkiHtmlArtContext, ikiHtmlRaster } from './ikiTurso/IkiHtmlLook'
 
 const vertexShader = /* glsl */ `
@@ -20,7 +20,7 @@ precision highp float;
 uniform sampler2D tColor, tDepth;
 uniform bool uSolidSurface;
 uniform vec2 uArtRes, uRenderRes;
-uniform float uDepthRange, uPixel, uDither, uPalette, uBrightness, uSaturation, uOutline, uCrease, uSupersample;
+uniform float uDepthRange, uPixel, uDither, uPalette, uBrightness, uSaturation, uOutline, uCrease, uSupersample, uRasterStyle, uRasterStrength;
 in vec2 vUv;
 out vec4 fragColor;
 ${artPaletteGLSL}
@@ -49,6 +49,33 @@ float crease(vec2 uv,vec2 stepUV,float centerDepth,vec3 centerColor) {
   float seam=smoothstep(.018,.10,neighbors-mid);
   return max(smoothstep(.016,.095,ridge),.64*seam);
 }
+// Optional raster looks drawn inside each art pixel.
+vec3 rasterStyle(vec3 c, vec2 cell) {
+  if (uRasterStyle < .5) return c;
+  vec2 f = fract(vUv*uArtRes);
+  float k = uRasterStrength;
+  if (uRasterStyle < 1.5) {
+    // LCD: a dark gap between the cells.
+    float gap = step(f.x, .18) + step(f.y, .18);
+    return c * (1. - k * .55 * min(gap, 1.));
+  }
+  if (uRasterStyle < 2.5) return c * (1. - k * .45 * mod(cell.y, 2.));
+  if (uRasterStyle < 3.5) {
+    // Halftone: a round ink dot per cell whose size follows brightness.
+    float l = dot(c, vec3(.2126,.7152,.0722));
+    float dotMask = 1. - smoothstep(-.06, .06, length(f - .5) - sqrt(l) * .62);
+    return mix(c, c * dotMask * 1.35, k);
+  }
+  if (uRasterStyle < 4.5) {
+    float levels = mix(12., 3., k);
+    return floor(c * levels + .5) / levels;
+  }
+  // RGB stripes, like an old monitor's phosphor columns.
+  float col = mod(cell.x, 3.);
+  vec3 stripe = col < .5 ? vec3(1.,.35,.35) : col < 1.5 ? vec3(.35,1.,.35) : vec3(.35,.35,1.);
+  return mix(c, c * stripe * 1.7, k * .7);
+}
+
 void main(){
   vec2 cell=floor(vUv*uArtRes);
   vec2 uv=uPixel>.5 ? (cell+.5)/uArtRes : vUv;
@@ -59,6 +86,7 @@ void main(){
   vec3 c=pow(max(linearColor*uBrightness,vec3(0.)),vec3(1./2.2));
   c=mix(vec3(dot(c,vec3(.2126,.7152,.0722))),c,uSaturation);
   c=stylePigment(c,cell,uDither*pigment.a,uPalette);
+  c=rasterStyle(c,cell);
   if(uOutline>0. || uCrease>0.) {
     vec2 dx=vec2(1./uArtRes.x,0.),dy=vec2(0.,1./uArtRes.y);
     float cover=min(min(texture(tColor,uv+dx).a,texture(tColor,uv-dx).a),
@@ -116,7 +144,7 @@ export function ArenaArtLayer({ children, kind, renderOrder, solidSurface = kind
         tColor: { value: target.texture }, tDepth: { value: target.depthTexture },
         uSolidSurface: { value: false }, uDepthRange: { value: 1 }, uArtRes: { value: new Vector2() }, uRenderRes: { value: new Vector2() },
         uPixel: { value: 1 }, uSupersample: { value: 1 }, uPalette: { value: 0 }, uDither: { value: 0 },
-        uBrightness: { value: 1 }, uSaturation: { value: 1 }, uOutline: { value: 0 }, uCrease: { value: 0 },
+        uBrightness: { value: 1 }, uSaturation: { value: 1 }, uOutline: { value: 0 }, uCrease: { value: 0 }, uRasterStyle: { value: 0 }, uRasterStrength: { value: .5 },
       },
     })
     return { target, material }
@@ -157,6 +185,8 @@ export function ArenaArtLayer({ children, kind, renderOrder, solidSurface = kind
     uniforms.uRenderRes.value.set(w, h)
     uniforms.uPixel.value = Number(cfg.hardPixel && (htmlLook || (table ? cfg.tablePixelate : dealer ? cfg.dealerPixelate : true)))
     uniforms.uSupersample.value = supersample
+    uniforms.uRasterStyle.value = RASTER_STYLE_INDEX[cfg.rasterStyle] ?? 0
+    uniforms.uRasterStrength.value = cfg.rasterStrength
     uniforms.uPalette.value = !htmlLook && cfg.paletteEnabled ? PALETTE_INDEX[cfg.palette] : 0
     uniforms.uDither.value = htmlLook ? 0 : table ? cfg.tableDither ? cfg.tableDitherStrength : 0 : dealer ? cfg.dealerDither : cfg.dither
     const tableLook=htmlLook && isMeripoytaRenderProfile()

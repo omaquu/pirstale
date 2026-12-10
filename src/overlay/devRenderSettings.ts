@@ -14,6 +14,8 @@ export type PaletteMode =
   | 'gameboy4'
 
 export type SplatShapeMode = 'auto' | 'square' | 'round'
+export type RasterStyle = 'none' | 'lcd' | 'scanline' | 'halftone' | 'posterize' | 'rgb'
+export const RASTER_STYLE_INDEX: Record<RasterStyle, number> = { none: 0, lcd: 1, scanline: 2, halftone: 3, posterize: 4, rgb: 5 }
 
 export const CRT_TUNING = {
   crtMaskWidth: { label: 'Fosforitriadin leveys', min: 3, max: 12, step: 3, initial: 3, unit: 'px' },
@@ -79,6 +81,11 @@ export type DevRenderSettings = Record<CrtTuningKey, number> & {
   dealerBreathing: number
   /** Pixel size of the roulette felt's numbers and words (1 = sharp). */
   feltLabelPixelSize: number
+  /** Iki-Turso's own reference look (fine raster, glow, vignette, smooth colour grade). Off = the same pipeline as the other arenas. */
+  ikiReferenceLook: boolean
+  /** An extra raster style over the pixel layers: grid, scanlines, halftone, posterize or RGB stripes. */
+  rasterStyle: RasterStyle
+  rasterStrength: number
   /** How much of the auction emperor's grey studio background (#808080) is keyed out. */
   emperorKey: number
   /** How far the auction emperor turns toward the camera, 0 = never. */
@@ -145,6 +152,9 @@ export const DEFAULT_DEV_RENDER_SETTINGS: DevRenderSettings = {
   dealerAmbient: 0.62,
   dealerBreathing: 1,
   feltLabelPixelSize: 1,
+  ikiReferenceLook: true,
+  rasterStyle: 'none',
+  rasterStrength: 0.5,
   emperorKey: 0.07,
   emperorFacing: 0.8,
   cameraMouseFollow: 0.35,
@@ -302,6 +312,8 @@ export function graphicsObsQuery(settings: DevRenderSettings) {
   for (const key of CRT_TUNING_KEYS) {
     if (settings[key] !== CRT_TUNING[key].initial) query.set(key, String(settings[key]))
   }
+  if (!settings.ikiReferenceLook) query.set('iki', '0')
+  if (settings.rasterStyle !== 'none') query.set('raster', `${settings.rasterStyle}:${Math.round(settings.rasterStrength * 100)}`)
   return query.toString()
 }
 
@@ -326,6 +338,13 @@ function loadSettings(): DevRenderSettings {
       const value = query.get(key)
       settings[key] = normalizeCrtTuning(key, value?.trim() ? Number(value) : undefined)
     }
+  }
+  if (query.get('iki') === '0') settings.ikiReferenceLook = false
+  const [style, strength] = (query.get('raster') ?? '').split(':')
+  if (style in RASTER_STYLE_INDEX) {
+    settings.rasterStyle = style as RasterStyle
+    const percent = Number(strength)
+    if (Number.isFinite(percent)) settings.rasterStrength = Math.min(1, Math.max(0, percent / 100))
   }
   const vhs = obsEffectStrength(query, 'vhs')
   if (vhs !== undefined) {

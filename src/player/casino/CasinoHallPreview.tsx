@@ -1,34 +1,66 @@
-// Test table preview of the player Casino hall. Pick the splat hall or the old hall, and tune the
-// hall and the game machines with separate pixel, dither and colour settings. The choice is saved in
-// this browser and the player hub's Casino on the same site uses it straight away.
+// Test table preview of the player Casino hall. The hall and the game machines are tuned with the
+// project's own Dev settings (the hall with the table values, the machines with the main pixel values),
+// in a render profile of each hall's own. The hall, the dealer and the settings can be saved for every
+// player from here; the admin panel's demo table opens this same view.
 import { useEffect, useRef, useState } from 'react'
+import { workshopFetch } from '../../cards/practice'
+import { DevRenderPanel, DevSection } from '../../overlay/DevRenderPanel'
+import { readCasinoRenderProfile, saveDevRenderSettings } from '../../overlay/devRenderSettings'
 import { RoomStage } from '../RoomStage'
 import type { CasinoGame, Station } from '../CasinoControls'
 import { rouletteWheelOrder } from '../roulette.mjs'
 import { canHoldAfter, holdChance, initialSlotSymbols, randomLosingSymbols, resolveHeldSpin, resolveSlotSpin, type SlotSymbol } from '../slotMachine.mjs'
-import {
-  CASINO_TUNING, resetCasinoHallSettings, updateCasinoHallSettings, updateCasinoLayer, useCasinoHallSettings,
-  type CasinoHallStyle, type CasinoLayerTuning, type CasinoStyleTuning,
-} from './casinoHallSettings'
+import { updateCasinoHallSettings, useCasinoHallSettings, type CasinoDealerStyle, type CasinoHallStyle } from './casinoHallSettings'
 import '../rooms.css'
 import './casino-preview.css'
 
 const styles: [CasinoHallStyle, string][] = [['splat', 'Uusi Gaussian-splattisali'], ['classic', 'Vanha pelisali (backup)']]
-const layers: [keyof CasinoStyleTuning, string][] = [['hall', 'Pelisali'], ['games', 'Pelikoneet, ruletti ja diileri']]
+const dealers: [CasinoDealerStyle, string][] = [['splat', 'Goth-diileri, Gaussian-splatti'], ['depth', 'Goth-diileri, depth-kuva']]
 
-function LayerSliders({ style, layer, label, tuning }: { style: CasinoHallStyle; layer: keyof CasinoStyleTuning; label: string; tuning: CasinoLayerTuning }) {
-  return <fieldset className="casino-preview-layer">
-    <legend>{label}</legend>
-    {(Object.keys(CASINO_TUNING) as (keyof CasinoLayerTuning)[]).map(key => {
-      const spec = CASINO_TUNING[key]
-      const value = tuning[key]
-      return <label key={key}>
-        <span>{spec.label} <output>{spec.unit === '%' ? Math.round(value * 100) + ' %' : value.toFixed(2) + (spec.unit ? ' ' + spec.unit : '')}</output></span>
-        <input type="range" min={spec.min} max={spec.max} step={spec.step} value={value}
-          onChange={event => updateCasinoLayer(style, layer, { [key]: Number(event.target.value) })} />
-      </label>
-    })}
-  </fieldset>
+/** Save the hall, the dealer and both halls' Dev settings for every player. Needs admin access. */
+async function saveCasinoForPlayers(style: CasinoHallStyle, dealer: CasinoDealerStyle) {
+  saveDevRenderSettings()
+  const casino = { style, dealer, render: { casino: readCasinoRenderProfile('casino'), 'casino-classic': readCasinoRenderProfile('casino-classic') } }
+  try {
+    const res = await workshopFetch('?admin_rules=1', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ casino }),
+    })
+    if (res.ok) return 'Tallennettu. Pelaajien Casino käyttää nyt näitä asetuksia.'
+    if (res.status === 403 || res.status === 401) return 'Tallennus vaatii admin-oikeudet. Avaa tämä admin-paneelin demopöydästä.'
+    return `Tallennus epäonnistui (${res.status}).`
+  } catch {
+    return 'Tallennus ei onnistunut. Tarkista yhteys ja yritä uudelleen.'
+  }
+}
+
+function CasinoDevSection() {
+  const settings = useCasinoHallSettings()
+  const [open, setOpen] = useState(true)
+  const [busy, setBusy] = useState(false)
+  const [notice, setNotice] = useState('')
+  const save = async () => {
+    setBusy(true)
+    setNotice('')
+    setNotice(await saveCasinoForPlayers(settings.style, settings.dealer))
+    setBusy(false)
+  }
+  return <DevSection title="Pelisali & diileri" open={open} onToggle={() => setOpen(value => !value)}>
+    <div className="casino-dev-label">Pelisali</div>
+    {styles.map(([id, label]) => <label key={id} className="dev-check">
+      <input type="radio" name="casino-hall-style" checked={settings.style === id}
+        onChange={() => updateCasinoHallSettings({ style: id })} /> {label}
+    </label>)}
+    <div className="casino-dev-label">Rulettidiileri</div>
+    {dealers.map(([id, label]) => <label key={id} className="dev-check">
+      <input type="radio" name="casino-dealer" checked={settings.dealer === id}
+        onChange={() => updateCasinoHallSettings({ dealer: id })} /> {label}
+    </label>)}
+    <p className="casino-dev-note">Kummallakin salilla on omat säätönsä. Pelisali käyttää Pöytä-säätöjä, pelikoneet, ruletti ja diileri pikselirasterin säätöjä. Voittotaulua ei pikselöidä.</p>
+    <button type="button" className="dev-save-btn" disabled={busy} onClick={() => void save()}>
+      {busy ? 'Tallennetaan…' : 'Tallenna pelisali kaikille pelaajille'}
+    </button>
+    {notice && <p className="casino-dev-note" role="status">{notice}</p>}
+  </DevSection>
 }
 
 function useDemoCasino(station: Station | null, select: (station: Station | null) => void) {
@@ -85,71 +117,38 @@ function useDemoCasino(station: Station | null, select: (station: Station | null
 }
 
 export default function CasinoHallPreview({ onClose }: { onClose: () => void }) {
-  const settings = useCasinoHallSettings()
   const [station, setStation] = useState<Station | null>(null)
   const [dealerShot, setDealerShot] = useState(false)
-  const [panelOpen, setPanelOpen] = useState(true)
   const { game, number, holding, odds } = useDemoCasino(station, setStation)
-  const tuning = settings[settings.style]
   return <div className="casino-preview">
     <div className="casino-preview-stage">
       <RoomStage room="slots" shot={dealerShot ? 'dealer' : station ?? 'hall'} casino={game} number={number} />
     </div>
-    <aside className="casino-preview-panel" data-open={panelOpen}>
+    <DevRenderPanel arena initialOpen casino={<CasinoDevSection />} />
+    <aside className="casino-preview-panel">
       <header>
-        <button type="button" onClick={() => setPanelOpen(open => !open)} aria-expanded={panelOpen}>Pelisalin säädöt {panelOpen ? '−' : '+'}</button>
-        <button type="button" onClick={onClose}>Sulje esikatselu</button>
+        <span>Casino · esikatselu</span>
+        <button type="button" onClick={onClose}>Sulje</button>
       </header>
-      {panelOpen && <div className="casino-preview-body">
-        <fieldset>
-          <legend>Käytettävä pelisali</legend>
-          {styles.map(([id, label]) => <label key={id} className="casino-preview-choice">
-            <input type="radio" name="casino-hall-style" checked={settings.style === id}
-              onChange={() => updateCasinoHallSettings({ ...settings, style: id })} /> {label}
-          </label>)}
-          <p className="casino-preview-note">Valinta ja säädöt tallentuvat tähän selaimeen, ja tämän sivuston pelaajasivun Casino käyttää niitä heti.</p>
-        </fieldset>
-        <fieldset>
-          <legend>Kamera ja pelit</legend>
-          <div className="casino-preview-row">
-            {([[null, 'Sali'], ['machine', 'Hedelmäpeli'], ['roulette', 'Ruletti']] as const).map(([id, label]) =>
-              <button key={label} type="button" aria-pressed={!dealerShot && station === id} onClick={() => { setDealerShot(false); setStation(id) }}>{label}</button>)}
-            <button type="button" aria-pressed={dealerShot} onClick={() => { setStation(null); setDealerShot(true) }}>Diileri</button>
-          </div>
-          <div className="casino-preview-row">
-            <button type="button" disabled={game.spinning} onClick={() => { setDealerShot(false); setStation('machine'); game.spin() }}>
-              {holding ? 'Pyöräytä lukituin keloin' : 'Pyöräytä kone'}
-            </button>
-            <button type="button" disabled={!game.spinRoulette} onClick={() => { setDealerShot(false); setStation('roulette'); game.placeRouletteBet?.('red'); game.spinRoulette?.() }}>Pyöräytä ruletti</button>
-          </div>
-          <div className="casino-preview-row">
-            {[0, 1, 2].map(reel => <button key={reel} type="button" aria-pressed={game.holds?.[reel]} disabled={!game.canHold}
-              onClick={() => game.toggleHold?.(reel)}>{game.holds?.[reel] ? 'Lukittu' : 'Lukitse'} {reel + 1}</button>)}
-          </div>
-          <p className="casino-preview-note">{!game.canHold ? 'Lukitus aukeaa hävityn pyöräytyksen jälkeen.'
-            : odds === undefined ? 'Lukitse 1–2 kelaa.' : `Voittomahdollisuus lukituilla keloilla ${odds} %.`}</p>
-        </fieldset>
-        <fieldset>
-          <legend>Rulettidiileri</legend>
-          {([['splat', 'Gaussian-splatti (tarkat kasvot)'], ['depth', 'Depth-kuva (Depth Studio -asetukset)']] as const).map(([id, label]) =>
-            <label key={id} className="casino-preview-choice">
-              <input type="radio" name="casino-dealer" checked={settings.dealer === id}
-                onChange={() => updateCasinoHallSettings({ ...settings, dealer: id })} /> {label}
-            </label>)}
-        </fieldset>
-        <fieldset>
-          <legend>Gaussian-muoto</legend>
-          <div className="casino-preview-row">
-            {([['auto', 'Auto'], ['round', 'Pyöreä'], ['square', 'Neliö']] as const).map(([id, label]) =>
-              <button key={id} type="button" aria-pressed={settings.splatShape === id}
-                onClick={() => updateCasinoHallSettings({ ...settings, splatShape: id })}>{label}</button>)}
-          </div>
-        </fieldset>
-        {layers.map(([layer, label]) => <LayerSliders key={layer} style={settings.style} layer={layer} label={label} tuning={tuning[layer]} />)}
+      <div className="casino-preview-body">
         <div className="casino-preview-row">
-          <button type="button" onClick={() => resetCasinoHallSettings(settings.style)}>Palauta tämän salin oletukset</button>
+          {([[null, 'Sali'], ['machine', 'Hedelmäpeli'], ['roulette', 'Ruletti']] as const).map(([id, label]) =>
+            <button key={label} type="button" aria-pressed={!dealerShot && station === id} onClick={() => { setDealerShot(false); setStation(id) }}>{label}</button>)}
+          <button type="button" aria-pressed={dealerShot} onClick={() => { setStation(null); setDealerShot(true) }}>Diileri</button>
         </div>
-      </div>}
+        <div className="casino-preview-row">
+          <button type="button" disabled={game.spinning} onClick={() => { setDealerShot(false); setStation('machine'); game.spin() }}>
+            {holding ? 'Pyöräytä lukituin keloin' : 'Pyöräytä kone'}
+          </button>
+          <button type="button" disabled={!game.spinRoulette} onClick={() => { setDealerShot(false); setStation('roulette'); game.placeRouletteBet?.('red'); game.spinRoulette?.() }}>Pyöräytä ruletti</button>
+        </div>
+        <div className="casino-preview-row">
+          {[0, 1, 2].map(reel => <button key={reel} type="button" aria-pressed={game.holds?.[reel]} disabled={!game.canHold}
+            onClick={() => game.toggleHold?.(reel)}>{game.holds?.[reel] ? 'Lukittu' : 'Lukitse'} {reel + 1}</button>)}
+        </div>
+        <p className="casino-preview-note">{!game.canHold ? 'Lukitus aukeaa hävityn pyöräytyksen jälkeen.'
+          : odds === undefined ? 'Lukitse 1–2 kelaa.' : `Voittomahdollisuus lukituilla keloilla ${odds} %.`}</p>
+      </div>
     </aside>
   </div>
 }

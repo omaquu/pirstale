@@ -6,11 +6,45 @@ function isRecord(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
 
+const CASINO_PROFILES = ['casino', 'casino-classic']
+
+/** One Casino render profile: plain dev settings, at most 160 short values. */
+function normalizeCasinoProfile(raw) {
+  if (!isRecord(raw)) return undefined
+  /** @type {Record<string, number | boolean | string>} */
+  const out = {}
+  for (const [key, value] of Object.entries(raw).slice(0, 160)) {
+    if (!/^[A-Za-z][A-Za-z0-9]{0,39}$/.test(key)) continue
+    if ((typeof value === 'number' && Number.isFinite(value)) || typeof value === 'boolean'
+      || (typeof value === 'string' && value.length <= 40)) out[key] = value
+  }
+  return out
+}
+
+/** The Casino hall, dealer and render settings the admin saved for every player. */
+export function normalizeCasinoRules(raw) {
+  const source = isRecord(raw) ? raw : {}
+  /** @type {Partial<Record<'casino' | 'casino-classic', Record<string, number | boolean | string>>>} */
+  const render = {}
+  for (const profile of CASINO_PROFILES) {
+    const settings = normalizeCasinoProfile(isRecord(source.render) ? source.render[profile] : undefined)
+    if (settings) render[profile] = settings
+  }
+  return {
+    /** @type {'splat' | 'classic'} */
+    style: source.style === 'classic' ? 'classic' : 'splat',
+    /** @type {'splat' | 'depth'} */
+    dealer: source.dealer === 'depth' ? 'depth' : 'splat',
+    render,
+  }
+}
+
 export function readGameRules(raw) {
   return {
     revision: Number.isSafeInteger(raw?.revision) && raw.revision >= 0 ? raw.revision : 0,
     bosses: normalizeBossRules(raw?.bosses),
     catalog: normalizeCatalogRules(raw?.catalog),
+    casino: normalizeCasinoRules(raw?.casino),
   }
 }
 
@@ -25,11 +59,15 @@ function mergeDefinitions(current, patch) {
 }
 
 export function updateGameRules(current, input) {
-  if (!isRecord(input) || Object.keys(input).some(key => !['bosses', 'catalog', 'expectedRevision'].includes(key))
-    || (!Object.hasOwn(input, 'bosses') && !Object.hasOwn(input, 'catalog'))) {
+  if (!isRecord(input) || Object.keys(input).some(key => !['bosses', 'catalog', 'casino', 'expectedRevision'].includes(key))
+    || (!Object.hasOwn(input, 'bosses') && !Object.hasOwn(input, 'catalog') && !Object.hasOwn(input, 'casino'))) {
     throw new Error('Valitse tallennettavat pelisäännöt.')
   }
   const next = { ...current, revision: current.revision + 1 }
+  if (Object.hasOwn(input, 'casino')) {
+    if (!isRecord(input.casino) || JSON.stringify(input.casino).length > 16000) throw new Error('Pelisalin asetukset ovat virheelliset.')
+    next.casino = normalizeCasinoRules(input.casino)
+  }
   if (Object.hasOwn(input, 'bosses')) {
     const bosses = validateBossRules(input.bosses)
     if (!bosses) throw new Error('Bossikierron asetukset ovat virheelliset.')

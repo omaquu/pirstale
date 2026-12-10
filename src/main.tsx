@@ -3944,7 +3944,7 @@ function Overlay() {
       )}
 
       {localPreview && casinoHallPreview && <Suspense fallback={null}><CasinoHallPreview onClose={() => setCasinoHallPreview(false)} /></Suspense>}
-      {localPreview && <DevRenderPanel referenceWater={referenceWater} sea={seaActive} kitt={kittArenaActive} arena={myrskymeriActive || cavernActive || kittArenaActive || sandwormArenaActive || gunslingerArenaActive || lilithArenaActive || godzillaArenaActive || bossId === 'jackpot'} />}
+      {localPreview && !casinoHallPreview && <DevRenderPanel referenceWater={referenceWater} sea={seaActive} kitt={kittArenaActive} arena={myrskymeriActive || cavernActive || kittArenaActive || sandwormArenaActive || gunslingerArenaActive || lilithArenaActive || godzillaArenaActive || bossId === 'jackpot'} />}
 
       {localPreview && (
         <aside className="trial-panel">

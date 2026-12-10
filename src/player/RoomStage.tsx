@@ -5,7 +5,6 @@ import { SRGBColorSpace, Vector3 } from 'three'
 import { RoomFurniture } from './RoomFurniture'
 import type { CasinoGame } from './CasinoControls'
 import { CasinoRoom } from './casino/CasinoRoom'
-import { CasinoLayer, GAMES_LAYER, HALL_LAYER } from './casino/CasinoPixelLayers'
 import type { VaultContents } from './VaultPrints'
 
 const art = `${import.meta.env.BASE_URL}cards/market/`
@@ -139,7 +138,7 @@ export function RoomStage({ room, shot, casino, number, vault, onReady, onFailur
   return <div className={'room-stage room-stage-'+room} data-rendered={rendered} aria-hidden="true">
     <SceneBoundary onFailure={onFailure}><Canvas frameloop={!reduced && (room === 'shop' || room === 'slots') ? 'always' : 'demand'}
       camera={camera} shadows={hasRoomShadows ? 'soft' : false} dpr={[1, room === 'shop' ? 2 : 1.5]} fallback={null}>
-      <CasinoLayer layers={room === 'slots' ? [HALL_LAYER, GAMES_LAYER] : []}>
+      <>
         <ambientLight intensity={hasRoomShadows ? .81 : 1.3} />
         <directionalLight color={hasRoomShadows ? '#ffe4c1' : '#ffffff'} position={hasRoomShadows ? [-3.6, 6, 3] : [2, 4, 5]}
           intensity={hasRoomShadows ? 2.05 : 2.4} castShadow={hasRoomShadows}
@@ -148,7 +147,7 @@ export function RoomStage({ room, shot, casino, number, vault, onReady, onFailur
           shadow-bias={-.00045} shadow-normalBias={.025} />
         <pointLight position={[-2,2,-1]} color="#f0ae76" intensity={12} distance={6}/>
         {hasRoomShadows && <pointLight position={[3.3, 2.7, -2]} color="#c999ef" intensity={8} distance={8} />}
-      </CasinoLayer>
+      </>
       <Suspense fallback={null}>
         <Interior room={room} destination={destination} casino={casino} number={number} vault={vault}
           onReady={() => { setRendered(true); onReady?.() }} onSettled={onSettled} />

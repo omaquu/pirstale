@@ -19,7 +19,8 @@ export type DealerPortrait = {
   face: [number, number, number, number]
 }
 
-export const VAMPIRE_DEALER: DealerPortrait = { image: 'casino-dealer.webp', depth: 'casino-dealer-depth.webp', face: [0.36, 0.05, 0.62, 0.2] }
+/** The short-haired goth dealer: Depth V2 Base map made with Depth Studio's own model (scripts/dealer-depth). */
+export const GOTH_DEALER: DealerPortrait = { image: 'casino-dealer.webp', depth: 'casino-dealer-depth.webp', face: [0.37, 0, 0.63, 0.18] }
 
 type Cloud = { count: number; pos: Float32Array; color: Float32Array; size: Float32Array; normal: Float32Array }
 
@@ -157,10 +158,33 @@ uniform vec2 uBuffer;
 uniform vec3 uAmbient;
 uniform vec3 uDirectional;
 uniform vec3 uLightDir;
+uniform float uTime;
+uniform vec2 uSize;
 out vec2 vOffset;
 out vec3 vColor;
+
+// Idle life: breathing chest and shoulders, a slow sway from the ankles, a small head tilt and
+// gently floating arms. Weights come from the splat's height on the figure (0 feet, 1 head).
+vec3 idle(vec3 p) {
+  float up = clamp((p.y + uSize.y * 0.5) / uSize.y, 0.0, 1.0);
+  float across = abs(p.x) / (uSize.x * 0.5);
+  float breath = sin(uTime * 1.6);
+  float chest = smoothstep(0.55, 0.66, up) * (1.0 - smoothstep(0.76, 0.84, up)) * (1.0 - smoothstep(0.18, 0.4, across));
+  p.z += breath * 0.014 * chest;
+  p.y += breath * 0.006 * smoothstep(0.6, 0.85, up);
+  float sway = sin(uTime * 0.55) * 0.02 + sin(uTime * 0.93 + 1.3) * 0.006;
+  p.x += sway * up * up;
+  float head = smoothstep(0.82, 0.9, up);
+  p.x += head * sin(uTime * 0.7) * 0.01;
+  p.y += head * sin(uTime * 0.7 + 0.8) * 0.004;
+  float arm = smoothstep(0.3, 0.55, across) * smoothstep(0.35, 0.5, up);
+  p.y += arm * sin(uTime * 1.1 + sign(p.x) * 1.7) * 0.02 * across;
+  return p;
+}
+
 void main() {
-  vec4 clip = projectionMatrix * modelViewMatrix * vec4(iPos, 1.0);
+  vec3 local = idle(iPos);
+  vec4 clip = projectionMatrix * modelViewMatrix * vec4(local, 1.0);
   // Splat radius in buffer pixels, at least one pixel so the figure never breaks up.
   float px = max(0.75, iSize * projectionMatrix[1][1] * uBuffer.y * 0.5 / clip.w);
   vec2 offset = corner * (px + 0.5);
@@ -184,7 +208,7 @@ void main() {
 }
 `
 
-function createCloudMesh(cloud: Cloud) {
+function createCloudMesh(cloud: Cloud, width: number, height: number) {
   const geometry = new InstancedBufferGeometry()
   geometry.setAttribute('corner', new Float32BufferAttribute([-1, -1, 1, -1, 1, 1, -1, 1], 2))
   geometry.setIndex([0, 1, 2, 0, 2, 3])
@@ -201,8 +225,11 @@ function createCloudMesh(cloud: Cloud) {
       uDirectional: { value: new Color('#ffffff').multiplyScalar(DEALER_VIEW.directional) },
       uLightDir: { value: new Vector3(-0.35, 0.55, 1).normalize() },
       uSquare: { value: 0 },
+      uTime: { value: 0 },
+      uSize: { value: new Vector2(1, 1) },
     },
   })
+  material.uniforms.uSize.value.set(width, height)
   const mesh = new Mesh(geometry, material)
   mesh.frustumCulled = false
   const viewport = new Vector4()
@@ -213,13 +240,16 @@ function createCloudMesh(cloud: Cloud) {
   return mesh
 }
 
-export function CasinoDealerSplat({ position, height = 2.45, portrait = VAMPIRE_DEALER, square = false }: {
+export function CasinoDealerSplat({ position, height = 2.45, portrait = GOTH_DEALER, square = false }: {
   position: [number, number, number]; height?: number; portrait?: DealerPortrait; square?: boolean
 }) {
   const art = `${import.meta.env.BASE_URL}cards/market/`
   const [image, depth] = useTexture([art + portrait.image, art + portrait.depth])
-  const mesh = useMemo(() => createCloudMesh(buildPortraitCloud(image.image as HTMLImageElement, depth.image as HTMLImageElement,
-    portrait, height, DEALER_VIEW.depthIntensity)), [image, depth, portrait, height])
+  const mesh = useMemo(() => {
+    const source = image.image as HTMLImageElement
+    return createCloudMesh(buildPortraitCloud(source, depth.image as HTMLImageElement, portrait, height, DEALER_VIEW.depthIntensity),
+      height * source.width / source.height, height)
+  }, [image, depth, portrait, height])
   useEffect(() => () => {
     mesh.geometry.dispose()
     ;(mesh.material as RawShaderMaterial).dispose()
@@ -237,7 +267,8 @@ export function CasinoDealerSplat({ position, height = 2.45, portrait = VAMPIRE_
     turn.current.yaw = MathUtils.damp(turn.current.yaw, yaw, 4, Math.min(delta, 0.05))
     turn.current.pitch = MathUtils.damp(turn.current.pitch, pitch, 4, Math.min(delta, 0.05))
     pivot.current.rotation.set(turn.current.pitch, turn.current.yaw, 0)
-    pivot.current.position.y = position[1] + (still ? 0 : Math.sin(clock.elapsedTime * 1.3) * 0.006)
+    pivot.current.position.y = position[1]
+    ;(mesh.material as RawShaderMaterial).uniforms.uTime.value = still ? 0 : clock.elapsedTime
   })
   return <group ref={pivot} position={position}><primitive object={mesh} /></group>
 }

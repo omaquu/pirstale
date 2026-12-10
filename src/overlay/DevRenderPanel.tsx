@@ -34,7 +34,7 @@ function formatPx(px: number) {
   return Number.isInteger(px) ? `${px}px` : `${px.toFixed(2).replace(/0$/, '')}px`
 }
 
-function DevSection({
+export function DevSection({
   title,
   open,
   onToggle,
@@ -56,10 +56,13 @@ function DevSection({
   )
 }
 
-export function DevRenderPanel({ embedded = false, referenceWater = false, sea = false, kitt = false, arena = false }: {
+export function DevRenderPanel({ embedded = false, referenceWater = false, sea = false, kitt = false, arena = false, casino, initialOpen = false }: {
+  initialOpen?: boolean
   embedded?: boolean; storm?: boolean; referenceWater?: boolean; sea?: boolean; kitt?: boolean; arena?: boolean
+  /** Casino hall preview: hall choice and dealer, with the table settings driving the hall. */
+  casino?: ReactNode
 }) {
-  const [open, setOpen] = useState(embedded)
+  const [open, setOpen] = useState(embedded || initialOpen)
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({})
   const [previewTick, setPreviewTick] = useState(1)
   const s = useDevRenderSettings()
@@ -83,8 +86,9 @@ export function DevRenderPanel({ embedded = false, referenceWater = false, sea =
 
       {(open || embedded) && (
         <div className="dev-render-body">
+          {casino}
           <DevSection
-            title="Pikselirasteri & Splatit"
+            title={casino ? 'Pelikoneet (Pikselirasteri & Splatit)' : 'Pikselirasteri & Splatit'}
             open={Boolean(openSections.raster)}
             onToggle={() => toggleSection('raster')}
           >
@@ -239,7 +243,7 @@ export function DevRenderPanel({ embedded = false, referenceWater = false, sea =
           </DevSection>
 
           <DevSection
-            title="Pelipöytä (Pikselöinti & Dither)"
+            title={casino ? 'Pelisali (Pikselöinti & Dither)' : 'Pelipöytä (Pikselöinti & Dither)'}
             open={Boolean(openSections.table)}
             onToggle={() => toggleSection('table')}
           >
@@ -727,7 +731,7 @@ export function DevRenderPanel({ embedded = false, referenceWater = false, sea =
             </div>
           </DevSection>
 
-          {arena && (
+          {(arena || casino) && (
             <>
               <button
                 type="button"

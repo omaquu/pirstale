@@ -49,6 +49,12 @@ export const raidBosses = {
     resistances: ['water', 'lightning'], weaknesses: ['ice', 'shadow'],
     equipDropMult: 1.50, heroDropMult: 1.46, rarityBonus: 26, goldReward: 1, difficulty: 1.28,
   },
+  // Surprise casino raid: no combat. Prizes come from src/cards/jackpotRaid.mjs.
+  jackpot: {
+    id: 'jackpot', name: 'Onnenpotti', element: 'gold', baseline5Hp: 500,
+    resistances: [], weaknesses: [],
+    equipDropMult: 0, heroDropMult: 0, rarityBonus: 0, goldReward: 0, difficulty: 1,
+  },
 }
 
 export const defaultRaidBoss = 'iki-turso'

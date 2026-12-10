@@ -64,6 +64,7 @@ export function validateWeatherRules(raw) {
 }
 
 export function weatherPoolForBoss(bossId) {
+  if (bossId === 'jackpot') return []
   if (bossId === 'sandworm') return ['sandstorm']
   if (bossId === 'gunslinger') return ['sandstorm', 'rain']
   return ['rain']
@@ -84,6 +85,7 @@ export function weatherEffectConfig(weather, weatherRules) {
 /** @param {string | undefined} bossId @param {any} [weatherRules] */
 export function rollRaidWeather(random = Math.random, bossId = undefined, weatherRules = undefined) {
   const pool = weatherPoolForBoss(bossId)
+  if (!pool.length) return 'clear'
   if (pool.length === 1) {
     const kind = pool[0]
     const cfg = weatherEffectConfig(kind, weatherRules)

@@ -32,6 +32,7 @@ import { gunslingerCombat, pickQuickDrawTargets } from '../src/cards/gunslingerC
 import { lilithCombat, pickLilithTargets } from '../src/cards/lilithCombat.mjs'
 import { godzillaCombat, pickGodzillaCluster } from '../src/cards/godzillaCombat.mjs'
 import { spiderArrival } from '../src/cards/varjolukkiCinematic.mjs'
+import { jackpotChances, jackpotPrizeText, jackpotTiming, resolveJackpotSpin } from '../src/cards/jackpotRaid.mjs'
 import { dayMs, equipmentPack, weaponPack, classicPack, betaPack, boosterPacks, findShopPack, merchantShelf, merchantValue, merchantSeller, listingPrice, listingTerms, marketDiscounts, marketTaxPercent, shopStock } from '../src/player/trading.mjs'
 import { activeHeroPacks, availableHeroPacks, findHeroPack, grantHeroPacks, heroPackHasCards, pickRewardHeroPack, rewardHeroPacks } from '../src/cards/heroPacks.mjs'
 import { resolveSlotSpin, spinCostCents } from '../src/player/slotMachine.mjs'
@@ -521,7 +522,101 @@ function distributeRaidGold(report, goldPotCents, won) {
   })
 }
 
+const jackpotForcedRolls = { hero: 0, gear: jackpotChances.hero, gold: jackpotChances.hero + jackpotChances.gear, loss: 99 }
+
+/**
+ * Onnenpotti surprise raid: every seated hero strikes the slot machine once,
+ * then one server-rolled spin decides a shared prize for every participant.
+ * Cards take no damage and spend no durability.
+ */
+export function resolveJackpotRound(round, random = Math.random) {
+  const rules = round.catalogRules ?? defaultCatalogRules
+  const seasonSet = Array.isArray(round.seasonPacks) ? new Set(round.seasonPacks) : null
+  const heroPacks = rewardHeroPacks(rules).filter(pack => !seasonSet || seasonSet.has(pack.id))
+  const weaponPool = eligibleGear(weaponCards, rules).filter(({ id }) => rarity(id) !== 'unique')
+  const equipmentPool = eligibleGear(collection, rules).filter(({ id }) => rarity(id) !== 'unique')
+  const forced = typeof round.jackpotForce === 'string' ? jackpotForcedRolls[round.jackpotForce] : undefined
+  const roll = forced ?? Math.floor(random() * 100)
+  const spin = resolveJackpotSpin(roll, heroPacks.length > 0, weaponPool.length > 0 && equipmentPool.length > 0)
+  const drawGear = (pool) => {
+    const index = weightedIndex(pool.map(({ id }) => cardDrawWeight(id, 0, rules)))
+    return pool[index >= 0 ? index : 0].id
+  }
+
+  const timeline = []
+  const seated = round.slots.filter(slot => slot.startHp > 0 && !slot.condition?.fallen)
+  let cursor = jackpotTiming.firstHitMs
+  const hits = new Map()
+  for (const slot of seated) {
+    const stats = cardStats(slot.draft, rules)
+    const critical = random() * 100 < Math.min(95, stats.critical ?? 0)
+    const base = Math.max(2, Math.round(stats.attack ?? 2))
+    const damage = critical ? Math.round(base * 1.5) : base
+    hits.set(slot.id, damage)
+    const name = slot.draft.player || slot.draft.hero?.name || 'Sankari'
+    timeline.push({
+      id: nextId(), atMs: cursor, kind: 'attack', slotId: slot.id, weapon: slot.draft.weapon,
+      damage, critical, ultGain: 0, ultAfter: slot.startUlt, slotHp: slot.startHp, bossHp: round.bossMaxHp,
+      ticker: critical ? `💥 ${name} läimäisi Onnenpottia KRIITTISESTI!` : `🎰 ${name} läimäisi Onnenpottia!`,
+    })
+    cursor += jackpotTiming.hitSpacingMs
+  }
+  const spinAt = cursor - jackpotTiming.hitSpacingMs + jackpotTiming.leverAfterLastHitMs
+  timeline.push({
+    id: nextId(), atMs: spinAt, kind: 'jackpot_spin', jackpotSymbols: spin.symbols, jackpotPrize: spin.prize,
+    bossHp: round.bossMaxHp, ticker: '🎰 Vipu alas — Onnenpotti pyörii!',
+  })
+  const resultAt = spinAt + jackpotTiming.resultAfterSpinMs
+  const won = spin.prize !== 'loss'
+  timeline.push({
+    id: nextId(), atMs: resultAt, kind: won ? 'boss_down' : 'jackpot_miss', jackpotSymbols: spin.symbols, jackpotPrize: spin.prize,
+    bossHp: won ? 0 : round.bossMaxHp, ticker: jackpotPrizeText[spin.prize],
+  })
+
+  const chestDrops = []
+  const outcomes = {}
+  const combatReport = []
+  let launch = 300
+  for (const slot of round.slots) {
+    const participant = hits.has(slot.id)
+    const recipientName = slot.draft.player || slot.draft.hero?.name || 'Sankari'
+    const heroPackIds = []
+    const gearWon = []
+    if (participant && spin.prize === 'hero') {
+      const pack = pickRewardHeroPack(heroPacks, rules)
+      heroPackIds.push(pack.id)
+      chestDrops.push({ id: nextId(), kind: 'hero', packId: pack.id, slotId: slot.id, profile: slot.profile, recipientName,
+        launchAtMs: launch, landAtMs: launch + 900 })
+      launch += 260
+    } else if (participant && spin.prize === 'gear') {
+      for (const [pool, packId] of [[weaponPool, weaponPack.id], [equipmentPool, equipmentPack.id]]) {
+        const cardId = drawGear(pool)
+        gearWon.push(cardId)
+        chestDrops.push({ id: nextId(), kind: 'equipment', packId, cardId,
+          cardName: allConsumables.find(item => item.id === cardId)?.label, slotId: slot.id, profile: slot.profile, recipientName,
+          launchAtMs: launch, landAtMs: launch + 850 })
+        launch += 200
+      }
+    }
+    const goldWon = participant ? spin.goldEach : 0
+    outcomes[slot.id] = {
+      hp: slot.startHp, ult: slot.startUlt, equipPacksWon: 0, heroPacksWon: heroPackIds.length, heroPackIds,
+      gearWon, goldWon, spendsDurability: false,
+    }
+    const stats = cardStats(slot.draft, rules)
+    combatReport.push({
+      slotId: slot.id, profile: slot.profile, name: recipientName, heroName: slot.draft.hero?.name || 'Nyx', role: stats.role,
+      directDamage: hits.get(slot.id) ?? 0, buffDamageGiven: 0, healingDone: 0, shieldBlocked: 0, doubleAttacks: 0,
+      equipPacksWon: 0, heroPacksWon: heroPackIds.length, gearWon, goldWon, goldBonusPct: 0, survived: true,
+    })
+  }
+  combatReport.sort((a, b) => b.directDamage - a.directDamage)
+  const durationMs = resultAt + (won ? jackpotTiming.winHoldMs : jackpotTiming.lossHoldMs)
+  return { timeline, durationMs, winner: won ? 'party' : 'boss', bossHp: won ? 0 : round.bossMaxHp, outcomes, chestDrops, combatReport, jackpot: spin }
+}
+
 export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6) + 1) {
+  if (round.bossId === 'jackpot') return resolveJackpotRound(round)
   const boss = bosses[round.bossId] ?? bosses[defaultRaidBoss]
   const balance = normalizeBossBalance(round.bossBalance)
   const incomingDamage = amount => bossDamage(Math.max(1, Math.round(amount * balance.damageMultiplier)), round.weather, round.weatherRules)
@@ -2196,7 +2291,7 @@ export function createWorkshopEngine({
       const nextCondition = {
         ...row.condition,
         wounds: 0,
-        spent: Number.isFinite(tierMax) ? Math.min(tierMax, (row.condition.spent ?? 0) + 1) : (row.condition.spent ?? 0),
+        spent: Number.isFinite(tierMax) && outcome.spendsDurability !== false ? Math.min(tierMax, (row.condition.spent ?? 0) + 1) : (row.condition.spent ?? 0),
         fallen: false,
         ult: outcome.ult,
       }
@@ -2209,6 +2304,7 @@ export function createWorkshopEngine({
         heroPackInventory: outcome.heroPackIds ? heroPackInventory
           : grantHeroPacks(heroPackInventory, outcome.heroPacksWon ?? 0, Math.random, round.catalogRules ?? defaultCatalogRules),
         gold: roundGold((profile.gold ?? 0) + (outcome.goldWon ?? 0)),
+        ...(outcome.gearWon?.length ? { gearStock: addGear(profile.gearStock ?? {}, outcome.gearWon) } : {}),
         condition: profile.active === heroId ? nextCondition : profile.condition,
         heroes: profile.heroes.map((r) => (r.hero.id === heroId ? { ...r, condition: nextCondition } : r)),
       }
@@ -2850,9 +2946,18 @@ export function createWorkshopEngine({
           combatReport: [],
         },
       }
+      if (boss.id === 'jackpot') {
+        const forced = allowPreviewBosses
+          ? (['hero', 'gear', 'gold', 'loss'].includes(input?.jackpotPrize) ? input.jackpotPrize
+            : outcomeOverride === 'victory' ? 'hero' : outcomeOverride === 'defeat' ? 'loss' : undefined)
+          : undefined
+        prepared.round = { ...prepared.round, weather: 'clear', ...(forced ? { jackpotForce: forced } : {}) }
+      }
       state = boss.id === 'spider'
         ? await saveTable({ ...prepared, round: { ...prepared.round, phaseEndsAt: now + spiderArrival.end * 1000 } })
-        : await beginBattle(prepared, now)
+        : boss.id === 'jackpot'
+          ? await saveTable({ ...prepared, round: { ...prepared.round, phaseEndsAt: now + jackpotTiming.introMs } })
+          : await beginBattle(prepared, now)
       return respond(isKey(key) ? privateData(await getProfile(key)) : {})
     }
 

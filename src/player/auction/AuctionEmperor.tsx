@@ -4,7 +4,7 @@
 // camera moves, and the mask cuts it out of the grey studio background.
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
-import { LinearFilter, ShaderMaterial, SRGBColorSpace, VideoTexture, type Mesh } from 'three'
+import { LinearFilter, MathUtils, ShaderMaterial, Vector3, SRGBColorSpace, VideoTexture, type Mesh } from 'three'
 import { getDevRenderSettings } from '../../overlay/devRenderSettings'
 
 const base = `${import.meta.env.BASE_URL}cards/market/auction-emperor/`
@@ -25,7 +25,7 @@ uniform sampler2D uDepth;
 uniform float uRelief;
 uniform vec2 uTexel;
 varying vec2 vUv;
-varying vec3 vView;
+varying vec3 vWorld;
 // A soft depth: a small cross of taps evens out the video's compression noise at the edges.
 float depthAt(vec2 uv) {
   float d = texture2D(uDepth, uv).r * 0.4;
@@ -39,9 +39,9 @@ void main() {
   vUv = uv;
   vec3 p = position;
   p.z += (depthAt(uv) - 0.5) * uRelief;
-  vec4 view = modelViewMatrix * vec4(p, 1.0);
-  vView = view.xyz;
-  gl_Position = projectionMatrix * view;
+  vec4 world = modelMatrix * vec4(p, 1.0);
+  vWorld = world.xyz;
+  gl_Position = projectionMatrix * viewMatrix * world;
 }`
 
 const fragment = /* glsl */ `
@@ -50,14 +50,19 @@ uniform sampler2D uMask;
 uniform vec3 uLightDir;
 uniform float uAmbient;
 uniform float uKey;
+uniform float uKeyOut;
 varying vec2 vUv;
-varying vec3 vView;
+varying vec3 vWorld;
 void main() {
   float mask = texture2D(uMask, vUv).r;
   if (mask < 0.5) discard;
   vec3 color = texture2D(uColor, vUv).rgb;
+  // Key out the studio grey (#808080) the mask left behind, such as the gaps under the arms.
+  vec3 srgb = pow(max(color, vec3(0.0)), vec3(1.0 / 2.2));
+  float spread = max(max(srgb.r, srgb.g), srgb.b) - min(min(srgb.r, srgb.g), srgb.b);
+  if (distance(srgb, vec3(0.502)) < uKeyOut && spread < uKeyOut * 0.8) discard;
   // Facet normal from the displaced surface, for a little modelling light on the relief.
-  vec3 n = normalize(cross(dFdx(vView), dFdy(vView)));
+  vec3 n = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
   float lambert = max(dot(n, normalize(uLightDir)), 0.0);
   gl_FragColor = vec4(color * (uAmbient + uKey * lambert), 1.0);
   #include <colorspace_fragment>
@@ -88,9 +93,10 @@ export function AuctionEmperor({ position = EMPEROR_POSITION, height = 2.25 }: {
       uMask: { value: textures.mask },
       uRelief: { value: 0.32 },
       uTexel: { value: [1 / 408, 1 / 720] },
-      uLightDir: { value: [0.35, 0.5, 0.8] },
+      uLightDir: { value: new Vector3(0.35, 0.5, 0.8) },
       uAmbient: { value: 0.72 },
       uKey: { value: 0.42 },
+      uKeyOut: { value: 0.07 },
     },
   }), [textures])
 
@@ -108,14 +114,26 @@ export function AuctionEmperor({ position = EMPEROR_POSITION, height = 2.25 }: {
     }
   }, [videos, textures, material])
 
-  useFrame(() => {
+  useFrame(({ camera }, delta) => {
     // Keep depth and mask on the colour video's frame; they drift apart after a loop or a stall.
     const t = videos.color.currentTime
     for (const video of [videos.depth, videos.mask]) {
       if (video.readyState >= 2 && Math.abs(video.currentTime - t) > 0.06) video.currentTime = t
     }
     const cfg = getDevRenderSettings()
-    material.uniforms.uRelief.value = 0.32 * (cfg.dealerDepth / 0.2)
+    const u = material.uniforms
+    u.uRelief.value = 0.32 * (cfg.dealerDepth / 0.2)
+    u.uKeyOut.value = cfg.emperorKey
+    const azimuth = MathUtils.degToRad(cfg.dealerLightAzimuth), elevation = MathUtils.degToRad(cfg.dealerLightElevation)
+    u.uLightDir.value.set(Math.cos(elevation) * Math.sin(azimuth), Math.sin(elevation), Math.cos(elevation) * Math.cos(azimuth))
+    u.uKey.value = cfg.dealerLightIntensity
+    u.uAmbient.value = cfg.dealerAmbient + 0.15
+    // Turn gently toward the camera, so the depth relief is never seen edge-on.
+    if (mesh.current) {
+      const toward = Math.atan2(camera.position.x - position[0], camera.position.z - position[2])
+      const target = MathUtils.clamp(toward, -0.9, 0.9) * cfg.emperorFacing
+      mesh.current.rotation.y = MathUtils.damp(mesh.current.rotation.y, target, 2.5, Math.min(delta, 0.1))
+    }
   })
 
   const width = height * 408 / 720

@@ -243,7 +243,7 @@ export function DevRenderPanel({ embedded = false, referenceWater = false, sea =
           </DevSection>
 
           {casino && (
-            <DevSection title="Diileri (Pikselöinti, syvyys & valo)" open={Boolean(openSections.dealer)} onToggle={() => toggleSection('dealer')}>
+            <DevSection title="Diileri & huutokauppakeisari (Pikselöinti, syvyys & valo)" open={Boolean(openSections.dealer)} onToggle={() => toggleSection('dealer')}>
               <label className="dev-check">
                 <input
                   type="checkbox"
@@ -309,6 +309,16 @@ export function DevRenderPanel({ embedded = false, referenceWater = false, sea =
                 <span>Diilerin hengitys <b>{Math.round(s.dealerBreathing * 100)}%</b></span>
                 <input type="range" min={0} max={2} step={0.05} value={s.dealerBreathing}
                   onChange={(e) => updateDevRenderSettings({ dealerBreathing: Number(e.target.value) })} />
+              </label>
+              <label className="dev-slider-row">
+                <span>Keisarin harmaan taustan poisto <b>{Math.round(s.emperorKey * 100)}%</b></span>
+                <input type="range" min={0} max={0.2} step={0.005} value={s.emperorKey}
+                  onChange={(e) => updateDevRenderSettings({ emperorKey: Number(e.target.value) })} />
+              </label>
+              <label className="dev-slider-row">
+                <span>Keisari kääntyy kameraan <b>{Math.round(s.emperorFacing * 100)}%</b></span>
+                <input type="range" min={0} max={1} step={0.05} value={s.emperorFacing}
+                  onChange={(e) => updateDevRenderSettings({ emperorFacing: Number(e.target.value) })} />
               </label>
             </DevSection>
           )}

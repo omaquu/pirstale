@@ -179,8 +179,8 @@ function Interior({ room, destination, casino, number, vault, onReady, onSettled
       : <RoomBackdrop name={room === 'shop' ? 'merchant-interior' : 'hall-'+room} />}
     <RoomFurniture room={room} art={art} vault={vault} />
     <RoomCamera entry={room === 'shop' ? shopEntrance : room === 'slots' ? casinoIntro : entrance} destination={cameraShot}
-      onReady={onReady} onSettled={onSettled} tuned={room === 'slots'} hold={room === 'slots' && hold} />
-    {room === 'slots' && <CasinoScreenEffects />}
+      onReady={onReady} onSettled={onSettled} tuned={room === 'slots' || room === 'market'} hold={room === 'slots' && hold} />
+    {(room === 'slots' || room === 'market') && <CasinoScreenEffects />}
   </>
 }
 

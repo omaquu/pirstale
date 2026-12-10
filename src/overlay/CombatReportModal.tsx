@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { assembleCard, type CombatReportEntry, type RaidRound } from '../cards/card'
+import { allConsumables } from '../cards/equipment.mjs'
 import { contribution, creditedDamage, rankRaidCards } from '../cards/raidResults.mjs'
 import { MiniHeroCard } from '../viewer/HeroCard'
 import '../viewer/workshop.css'
@@ -12,6 +13,7 @@ function lootSummary(entry: CombatReportEntry) {
   if (entry.goldWon) rewards.push(`${format.format(entry.goldWon)} kultaa`)
   if (entry.equipPacksWon) rewards.push(`${entry.equipPacksWon} varustepakka${entry.equipPacksWon > 1 ? 'a' : ''}`)
   if (entry.heroPacksWon) rewards.push(`${entry.heroPacksWon} hahmopakka${entry.heroPacksWon > 1 ? 'a' : ''}`)
+  for (const id of entry.gearWon ?? []) rewards.push(allConsumables.find(item => item.id === id)?.label ?? id)
   return rewards.join(' · ')
 }
 
@@ -38,7 +40,7 @@ export function CombatReportModal({ round, onClose }: { round: RaidRound; onClos
   return (
     <section className="raid-results" aria-labelledby="raid-result-title">
       <header className="raid-results-head">
-        <h2 id="raid-result-title">{round.bossName} <span>·</span> {round.winner === 'party' ? 'Voitto' : 'Tappio'}</h2>
+        <h2 id="raid-result-title">{round.bossName} <span>·</span> {round.bossId === 'jackpot' ? round.winner === 'party' ? 'Voitto!' : 'Ei voittoa' : round.winner === 'party' ? 'Voitto' : 'Tappio'}</h2>
         {onClose && <button type="button" className="raid-results-close" aria-label="Sulje raidin tulokset" onClick={onClose}>×</button>}
       </header>
       <ol className="raid-podium" aria-label="Eniten vahinkoa tehneet kortit">

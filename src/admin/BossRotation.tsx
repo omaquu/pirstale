@@ -6,7 +6,10 @@ import {
   createDefaultSeasons,
   defaultBossRewards,
   defaultSeasonPacks,
+  defaultSurpriseChance,
+  surpriseChanceBounds,
 } from '../cards/raidBosses.mjs'
+import { jackpotChances } from '../cards/jackpotRaid.mjs'
 import { boosterPacks, equipmentPack } from '../player/trading.mjs'
 import {
   defaultWeatherRules,
@@ -54,6 +57,7 @@ function hydrateRules(saved: BossRules | undefined, bosses: BossOption[]): BossR
     rewards: active.rewards ?? {},
     seasonPacks: active.seasonPacks ?? [...defaultSeasonPacks],
     weather: normalizeWeatherRules(active.weather ?? saved?.weather ?? defaultWeatherRules) as WeatherRules,
+    surpriseChance: active.surpriseChance ?? saved?.surpriseChance ?? defaultSurpriseChance,
     seasons,
   }
 }
@@ -82,6 +86,7 @@ export function BossRotation({ bosses, saved, revision, busy, onSave }: {
     ...(season.rewards?.[id] ?? {}),
   })
 
+  const surpriseFor = (season: SeasonConfig) => season.surpriseChance ?? config.surpriseChance ?? defaultSurpriseChance
   const weatherFor = (season: SeasonConfig): WeatherRules =>
     normalizeWeatherRules(season.weather ?? config.weather ?? defaultWeatherRules) as WeatherRules
 
@@ -94,6 +99,7 @@ export function BossRotation({ bosses, saved, revision, busy, onSave }: {
       rewards: { ...active.rewards },
       seasonPacks: [...active.seasonPacks],
       weather: weatherFor(active),
+      surpriseChance: surpriseFor(active),
       seasons: nextSeasons,
     })
   }
@@ -185,7 +191,9 @@ export function BossRotation({ bosses, saved, revision, busy, onSave }: {
         return Number.isFinite(v) && v >= b.min && v <= b.max
       }),
     )
-    return wOk &&
+    const surprise = surpriseFor(s)
+    const sOk = Number.isFinite(surprise) && surprise >= surpriseChanceBounds.min && surprise <= surpriseChanceBounds.max
+    return wOk && sOk &&
       s.name.trim().length > 0 &&
       s.rotation.length > 0 &&
       bosses.every(boss => {
@@ -351,6 +359,41 @@ export function BossRotation({ bosses, saved, revision, busy, onSave }: {
                 </div>
               )
             })}
+          </div>
+        </section>
+
+        <section className="admin-season-packs admin-weather-panel" aria-label="Onnenpotti-yllätysraidi">
+          <div className="admin-season-head">
+            <strong>🎰 Onnenpotti (yllätysraidi)</strong>
+            <span>Kuinka usein kasinon slottikone korvaa tunnin raidin yllätyksenä. Kierron seuraava bossi tulee silloin tuntia myöhemmin.</span>
+          </div>
+          <div className="admin-weather-grid">
+            <div className="admin-weather-card">
+              <div className="admin-weather-fields">
+                <label className="admin-field">
+                  <span>Todennäköisyys (%)</span>
+                  <input
+                    type="number"
+                    step="1"
+                    min={0}
+                    max={100}
+                    required
+                    aria-label="Onnenpotti-yllätysraidin todennäköisyys (%)"
+                    value={Number.isFinite(surpriseFor(activeSeason)) ? Math.round(surpriseFor(activeSeason) * 100) : ''}
+                    onChange={e => {
+                      const value = e.currentTarget.valueAsNumber / 100
+                      updateActiveSeason(s => ({ ...s, surpriseChance: value }))
+                    }}
+                  />
+                </label>
+              </div>
+              <div className="admin-boss-calc">
+                {surpriseFor(activeSeason) > 0
+                  ? <>Noin <b>{Math.round(surpriseFor(activeSeason) * 24 * 10) / 10}</b> yllätysraidia vuorokaudessa ({Math.round(surpriseFor(activeSeason) * 100)} % tunneista).</>
+                  : <>Pois päältä: Onnenpotti ei tule kiertoon.</>}
+                {' '}Koneen palkinnot: hahmopaketti {jackpotChances.hero} %, ase + varuste {jackpotChances.gear} %, kolikot {jackpotChances.gold} %, ei voittoa {jackpotChances.loss} %.
+              </div>
+            </div>
           </div>
         </section>
 

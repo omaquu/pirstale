@@ -49,6 +49,12 @@ export const raidBosses = {
     resistances: ['water', 'lightning'], weaknesses: ['ice', 'shadow'],
     equipDropMult: 1.50, heroDropMult: 1.46, rarityBonus: 26, goldReward: 1, difficulty: 1.28,
   },
+  // Surprise casino raid: no combat. Prizes come from src/cards/jackpotRaid.mjs.
+  jackpot: {
+    id: 'jackpot', name: 'Onnenpotti', element: 'gold', baseline5Hp: 500,
+    resistances: [], weaknesses: [],
+    equipDropMult: 0, heroDropMult: 0, rarityBonus: 0, goldReward: 0, difficulty: 1,
+  },
 }
 
 export const defaultRaidBoss = 'iki-turso'
@@ -62,6 +68,10 @@ export const officialRaidBosses = {
   godzilla: raidBosses.godzilla,
 }
 export const bossMultiplierBounds = Object.freeze({ min: 0.1, max: 10 })
+/** Onnenpotti can replace a scheduled hourly raid as a surprise. Chance is a fraction (0..1). */
+export const SURPRISE_RAID_BOSS = 'jackpot'
+export const surpriseChanceBounds = Object.freeze({ min: 0, max: 1 })
+export const defaultSurpriseChance = 0
 export const bossRewardBounds = Object.freeze({
   baseHp: { min: 100, max: 50000 },
   extraAttackMax: { min: 0, max: 1 },
@@ -122,6 +132,7 @@ function makeDefaultSeason(id, name, rotation, seasonPacks) {
     rewards: Object.fromEntries(officialIds.map(bossId => [bossId, defaultBossRewards(bossId)])),
     seasonPacks: [...seasonPacks],
     weather: normalizeWeatherRules(defaultWeatherRules),
+    surpriseChance: defaultSurpriseChance,
   }
 }
 
@@ -229,6 +240,8 @@ function normalizeSeasonEntry(raw, fallback) {
     rewards: Object.fromEntries(officialIds.map(bossId => [bossId, normalizeBossRewards(bossId, raw?.rewards?.[bossId])])),
     seasonPacks: Array.isArray(raw?.seasonPacks) ? normalizeSeasonPacks(raw.seasonPacks) : [...fallback.seasonPacks],
     weather: raw?.weather ? normalizeWeatherRules(raw.weather) : normalizeWeatherRules(fallback.weather),
+    surpriseChance: isInRange(raw?.surpriseChance, surpriseChanceBounds) ? raw.surpriseChance
+      : fallback.surpriseChance ?? defaultSurpriseChance,
   }
 }
 
@@ -262,6 +275,7 @@ export function normalizeBossRules(raw) {
         rewards: raw?.rewards,
         seasonPacks: raw?.seasonPacks,
         weather: raw?.weather,
+        surpriseChance: raw?.surpriseChance,
       },
       defaults[0],
     )
@@ -280,6 +294,7 @@ export function normalizeBossRules(raw) {
     rewards: Object.fromEntries(officialIds.map(id => [id, { ...active.rewards[id] }])),
     seasonPacks: [...active.seasonPacks],
     weather: normalizeWeatherRules(active.weather),
+    surpriseChance: active.surpriseChance,
     seasons,
   }
 }
@@ -317,6 +332,9 @@ function validateSeasonConfig(raw) {
   if (raw.weather !== undefined) {
     validateWeatherRules(raw.weather)
   }
+  if (raw.surpriseChance !== undefined && !isInRange(raw.surpriseChance, surpriseChanceBounds)) {
+    throw new Error('Onnenpotti-yllätysraidin todennäköisyyden pitää olla 0–100 %.')
+  }
 }
 
 export function validateBossRules(raw) {
@@ -341,6 +359,15 @@ export function validateBossRules(raw) {
     validateSeasonConfig(raw)
   }
   return normalizeBossRules(raw)
+}
+
+export function surpriseChanceFor(rules) {
+  return normalizeBossRules(rules).surpriseChance
+}
+
+/** Bosses a live table may hold: the official roster plus the surprise raid. */
+export function liveRaidBossId(id) {
+  return id === SURPRISE_RAID_BOSS ? id : officialRaidBossId(id)
 }
 
 export function nextScheduledBoss(rules, previousId) {

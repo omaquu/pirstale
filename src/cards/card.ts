@@ -20,12 +20,16 @@ import {
 } from './equipment.mjs'
 
 export type { Draft }
-export type BossKind = 'warden' | 'spider' | 'ember' | 'angler' | 'wasp' | 'iki-turso' | 'kalma' | 'kitt' | 'sandworm' | 'gunslinger' | 'lilith' | 'godzilla'
+export type BossKind = 'warden' | 'spider' | 'ember' | 'angler' | 'wasp' | 'iki-turso' | 'kalma' | 'kitt' | 'sandworm' | 'gunslinger' | 'lilith' | 'godzilla' | 'jackpot'
 export type RoundPhase = 'IDLE' | 'PLAY_CARD' | 'REVEAL_AND_BATTLE' | 'REWARD'
 
 export type ChestDrop = {
   id: string
   kind: 'equipment' | 'hero'
+  packId?: string
+  /** Onnenpotti second prize: a single card instead of a pack. */
+  cardId?: string
+  cardName?: string
   slotId: string
   profile?: string
   recipientName: string
@@ -48,6 +52,7 @@ export type CombatReportEntry = {
   heroPacksWon: number
   goldWon?: number
   goldBonusPct?: number
+  gearWon?: string[]
   survived: boolean
 }
 
@@ -111,6 +116,10 @@ export type BattleEvent = {
     | 'stun_skip'
     | 'card_down'
     | 'boss_down'
+    | 'jackpot_spin'
+    | 'jackpot_miss'
+  jackpotSymbols?: ('cherry' | 'lemon' | 'bell' | 'gold' | 'equipment' | 'hero' | 'grape')[]
+  jackpotPrize?: 'hero' | 'gear' | 'gold' | 'loss'
   kalmaSkullTargets?: string[]
   kalmaShieldHp?: number
   kalmaMove?: 'skulls' | 'shield' | 'scratch' | 'vortex'

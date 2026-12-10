@@ -30,6 +30,10 @@ export type CasinoGame = {
   double?: () => void
   doubling?: boolean
   doubleReel?: 'x2' | 'miss'
+  /** The player's gold, stacked as coins beside the roulette table. */
+  balance?: number
+  /** The latest roulette payout and when it arrived (performance.now()): its coins fly to the stacks. */
+  rouletteWin?: { gold: number; at: number }
 }
 
 export function CasinoStation({ position, rotation, active, onPick, children }: {

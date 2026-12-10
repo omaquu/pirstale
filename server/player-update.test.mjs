@@ -242,7 +242,7 @@ test('each of the five character packs draws from its own pool', () => {
 })
 
 test('slot reels identify the payout and preserve aggregate prize odds', () => {
-  const expectedGold = { cherry: 0.5, lemon: 0.8, bell: 2, gold: 3 }
+  const expectedGold = { grape: 0.25, cherry: 0.5, lemon: 0.8, bell: 2, gold: 3 }
   const observedGold = new Set()
   const observedChances = { gold: 0, equipment: 0, hero: 0, loss: 0 }
   for (let roll = 0; roll < 100; roll++) {
@@ -268,7 +268,7 @@ test('slot reels identify the payout and preserve aggregate prize odds', () => {
 
 test('reel hold keeps locked symbols and never beats a normal spin on average', () => {
   const packValue = { equipment: 2, hero: 5 }
-  const goldValue = { cherry: 0.5, lemon: 0.8, bell: 2, gold: 3 }
+  const goldValue = { grape: 0.25, cherry: 0.5, lemon: 0.8, bell: 2, gold: 3 }
   const value = (symbol) => goldValue[symbol] ?? packValue[symbol] ?? 0
   let normalReturn = 0
   for (let roll = 0; roll < 100; roll++) {

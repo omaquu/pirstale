@@ -242,6 +242,42 @@ export function DevRenderPanel({ embedded = false, referenceWater = false, sea =
             )}
           </DevSection>
 
+          {casino && (
+            <DevSection title="Diileri (Pikselöinti & Dither)" open={Boolean(openSections.dealer)} onToggle={() => toggleSection('dealer')}>
+              <label className="dev-check">
+                <input
+                  type="checkbox"
+                  checked={s.dealerPixelate}
+                  onChange={(e) => updateDevRenderSettings({ dealerPixelate: e.target.checked })}
+                />
+                Diilerin pikselöinti
+              </label>
+              <label className="dev-slider-row">
+                <span>Diilerin pikselikoko <b>{formatPx(s.dealerPixelSize)}</b></span>
+                <input
+                  type="range"
+                  min={1}
+                  max={10}
+                  step={0.25}
+                  value={s.dealerPixelSize}
+                  disabled={!s.dealerPixelate}
+                  onChange={(e) => updateDevRenderSettings({ dealerPixelSize: Number(e.target.value) })}
+                />
+              </label>
+              <label className="dev-slider-row">
+                <span>Diilerin dither <b>{Math.round(s.dealerDither * 100)}%</b></span>
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.01}
+                  value={s.dealerDither}
+                  onChange={(e) => updateDevRenderSettings({ dealerDither: Number(e.target.value) })}
+                />
+              </label>
+            </DevSection>
+          )}
+
           <DevSection
             title={casino ? 'Pelisali (Pikselöinti & Dither)' : 'Pelipöytä (Pikselöinti & Dither)'}
             open={Boolean(openSections.table)}

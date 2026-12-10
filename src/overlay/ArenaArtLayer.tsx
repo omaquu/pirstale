@@ -74,7 +74,8 @@ void main(){
 }
 `
 
-export type ArenaLayer = 'boss' | 'table' | 'actors'
+/** 'dealer' is the Casino dealer: a boss-style layer with its own pixel size and dither. */
+export type ArenaLayer = 'boss' | 'table' | 'actors' | 'dealer'
 const ArtContents = createContext<Scene | null>(null)
 export const useArtContents = () => useContext(ArtContents) !== null
 export function useArtHostScene() {
@@ -133,16 +134,17 @@ export function ArenaArtLayer({ children, kind, renderOrder, solidSurface = kind
     contents.current.matrixWorldNeedsUpdate = true
     const cfg = getDevRenderSettings()
     const table = kind === 'table'
-    const pixelSize = table ? cfg.tablePixelate ? cfg.tablePixelSize : 1 : cfg.pixelSize
+    const dealer = kind === 'dealer'
+    const pixelSize = table ? cfg.tablePixelate ? cfg.tablePixelSize : 1 : dealer ? cfg.dealerPixelate ? cfg.dealerPixelSize : 1 : cfg.pixelSize
     const supersample = cfg.supersample2x ? 2 : 1
     const ratio = gl.getPixelRatio()
     // Native table detail follows the actual drawing buffer, including adaptive resolution.
-    const native = table && !cfg.tablePixelate ? ratio : Math.min(1,ratio)
+    const native = (table && !cfg.tablePixelate) || (dealer && !cfg.dealerPixelate) ? ratio : Math.min(1,ratio)
     const limit = gl.capabilities.maxTextureSize / supersample
     const scale = Math.min(native / pixelSize,limit/Math.max(1,size.width,size.height))
     const {cols,rows} = htmlLook
       ? ikiHtmlRaster(size.width,size.height,gl.capabilities.maxTextureSize)
-      : (table ? cfg.tablePixelate && cfg.tableAdaptivePixels : cfg.adaptivePixels)
+      : (table ? cfg.tablePixelate && cfg.tableAdaptivePixels : dealer ? false : cfg.adaptivePixels)
         ? adaptivePixelDimensions(size.width,size.height,gl.capabilities.maxTextureSize,supersample,pixelSize)
         : {cols:Math.max(1,Math.round(size.width*scale)),rows:Math.max(1,Math.round(size.height*scale))}
     const w = cols * supersample, h = rows * supersample
@@ -153,15 +155,16 @@ export function ArenaArtLayer({ children, kind, renderOrder, solidSurface = kind
     uniforms.uDepthRange.value = camera.far - camera.near
     uniforms.uArtRes.value.set(cols, rows)
     uniforms.uRenderRes.value.set(w, h)
-    uniforms.uPixel.value = Number(cfg.hardPixel && (htmlLook || !table || cfg.tablePixelate))
+    uniforms.uPixel.value = Number(cfg.hardPixel && (htmlLook || (table ? cfg.tablePixelate : dealer ? cfg.dealerPixelate : true)))
     uniforms.uSupersample.value = supersample
     uniforms.uPalette.value = !htmlLook && cfg.paletteEnabled ? PALETTE_INDEX[cfg.palette] : 0
-    uniforms.uDither.value = htmlLook ? 0 : table ? cfg.tableDither ? cfg.tableDitherStrength : 0 : cfg.dither
+    uniforms.uDither.value = htmlLook ? 0 : table ? cfg.tableDither ? cfg.tableDitherStrength : 0 : dealer ? cfg.dealerDither : cfg.dither
     const tableLook=htmlLook && isMeripoytaRenderProfile()
     uniforms.uBrightness.value = tableLook ? 1 : htmlLook ? cfg.brightness / 1.16 : cfg.brightness
     uniforms.uSaturation.value = tableLook ? 1 : htmlLook ? cfg.saturation / 1.16 : cfg.saturation
     uniforms.uOutline.value = cfg.outline ? cfg.outlineStrength : 0
-    uniforms.uCrease.value = table ? cfg.tableCreaseStrength : cfg.outline ? cfg.creaseStrength : 0
+    // The dealer gets no inner crease lines: on her depth-stepped skin they drew black hatching.
+    uniforms.uCrease.value = table ? cfg.tableCreaseStrength : dealer ? 0 : cfg.outline ? cfg.creaseStrength : 0
 
     const previousTarget = gl.getRenderTarget()
     const previousShadow = gl.shadowMap.enabled

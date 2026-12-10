@@ -207,22 +207,27 @@ function buildSlotCabinet(s: KittSurface, buttons: readonly number[] = [-0.36, -
 
   // Crown that carries the neon sign, closed on every side.
   s.block([0, 2.2, 0], [1.42, 0.44, 0.5], RAMPS.cabinetDark, { step: 0.035, group: g })
+  // Dense backing behind the neon and on the crown's back, so the hall never shows through the sign.
+  for (const z of [0.252, -0.252]) {
+    s.panel([-0.7, 1.98, z], [0.7, 1.98, z], [0.7, 2.42, z], [-0.7, 2.42, z], [0, 0, Math.sign(z)], [0x14081a, 0x220d2a], { step: 0.02, radiusMul: 1.15, thickness: 0.3, group: g })
+  }
   s.tube((t) => [-0.72 + t * 1.44, 2.43, 0.25], 0.022, pigment(RAMPS.brass, 0.75), { step: 0.02, group: g })
   s.tube((t) => [-0.72 + t * 1.44, 1.97, 0.25], 0.022, pigment(RAMPS.brass, 0.75), { step: 0.02, group: g })
   // Domed top with a brass star.
-  for (let i = 0; i <= 18; i++) {
-    const a = (i / 18) * Math.PI
+  // The dome is packed tightly (overlapping dots) so it reads as a solid shell, not a lattice.
+  for (let i = 0; i <= 36; i++) {
+    const a = (i / 36) * Math.PI
     const x = Math.cos(a) * 0.62
     const y = 2.42 + Math.sin(a) * 0.26
-    for (let z = -0.2; z <= 0.2; z += 0.04) s.dot([x, y, z], [Math.cos(a), Math.sin(a), 0], 0.036, pigment(RAMPS.cabinetPurple, 0.55 + 0.2 * Math.sin(a)), { group: g, thickness: 0.2 })
+    for (let z = -0.21; z <= 0.211; z += 0.021) s.dot([x, y, z], [Math.cos(a), Math.sin(a), 0], 0.034, pigment(RAMPS.cabinetPurple, 0.55 + 0.2 * Math.sin(a)), { group: g, thickness: 0.3 })
   }
   for (const zf of [-0.21, 0.21]) {
-    for (let r = 0.04; r < 0.62; r += 0.04) {
-      const n = Math.max(3, Math.ceil((Math.PI * r) / 0.04))
+    for (let r = 0.02; r < 0.63; r += 0.022) {
+      const n = Math.max(3, Math.ceil((Math.PI * r) / 0.022))
       for (let k = 0; k <= n; k++) {
         const a = (k / n) * Math.PI
         const y = 2.42 + Math.sin(a) * r * (0.26 / 0.62)
-        s.dot([Math.cos(a) * r, y, zf], [0, 0, Math.sign(zf)], 0.032, pigment(RAMPS.cabinetPurple, 0.5), { group: g, thickness: 0.2 })
+        s.dot([Math.cos(a) * r, y, zf], [0, 0, Math.sign(zf)], 0.03, pigment(RAMPS.cabinetPurple, 0.5), { group: g, thickness: 0.3 })
       }
     }
   }
@@ -331,12 +336,25 @@ const GLYPHS: Record<(typeof REEL_SYMBOLS)[number], GlyphPaint> = {
   },
 }
 
-function buildReels(s: KittSurface, reelX: readonly number[] = JACKPOT_PIVOTS.REEL_X, width = 0.27) {
+/** The colour of a reel's strip at u across and phi around (radians), for the sharp mesh reels. */
+export function reelStripColor(reel: number, u: number, phi: number, radius = 0.17): number {
+  const k = Math.round(phi / REEL_STEP) % REEL_SYMBOLS.length
+  const v = (phi - k * REEL_STEP) * radius
+  const wrapped = v > Math.PI * radius ? v - TAU * radius : v
+  const edge = Math.abs(Math.abs(wrapped) - REEL_STEP * radius / 2) < 0.004
+  const glyph = reel < 3 ? GLYPHS[REEL_SYMBOLS[k]](u, wrapped) : DOUBLE_GLYPHS[DOUBLE_REEL_FACES[k]](u, wrapped)
+  if (glyph !== undefined) return glyph
+  if (edge) return 0xc99a4b
+  if (reel === 3) return 0x2a0c18
+  return pigment(RAMPS.reelIvory, 0.5 + 0.3 * Math.cos(u * 9))
+}
+
+function buildReels(s: KittSurface, reelX: readonly number[] = JACKPOT_PIVOTS.REEL_X, width = 0.27, drums = true) {
   const radius = 0.17
   const step = 0.011
   const around = Math.ceil((TAU * radius) / step)
   const across = Math.ceil(width / step)
-  reelX.forEach((cx, reel) => {
+  if (drums) reelX.forEach((cx, reel) => {
     const group = reel < 3 ? JACKPOT_GROUPS.REEL_0 + reel : JACKPOT_GROUPS.REEL_3
     const paint = reel < 3 ? undefined : DOUBLE_GLYPHS
     for (let i = 0; i < around; i++) {
@@ -461,7 +479,8 @@ export function getCasinoMachineCloud(): KittDioramaCloud {
   if (cachedCasinoMachine) return cachedCasinoMachine
   const s = new KittSurface(779)
   buildSlotCabinet(s, CASINO_MACHINE.BUTTON_X)
-  buildReels(s, CASINO_MACHINE.REEL_X, CASINO_MACHINE.REEL_WIDTH)
+  // The Casino draws its reels as sharp meshes outside the pixel layer; only the payline light is a splat.
+  buildReels(s, CASINO_MACHINE.REEL_X, CASINO_MACHINE.REEL_WIDTH, false)
   buildLever(s)
   buildMarquee(s)
   cachedCasinoMachine = s.finish(new Set([

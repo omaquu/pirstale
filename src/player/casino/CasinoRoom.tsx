@@ -2,16 +2,19 @@
 // machines. Both go through the project's pixel-art pipeline: the hall uses the Dev settings' table
 // values and the machines the main pixel values, from a render profile of each hall's own.
 // Everything with text (pay table, machine buttons, roulette felt) stays outside the pipeline so it is sharp.
-import { Suspense, useEffect } from 'react'
+import { Suspense, useEffect, useRef } from 'react'
 import { ArenaArtLayer } from '../../overlay/ArenaArtLayer'
 import { getArenaRenderProfile, setArenaRenderProfile, useRenderSetting } from '../../overlay/devRenderSettings'
 import { CasinoShell } from '../CasinoStage'
 import { CasinoStation, type CasinoGame } from '../CasinoControls'
 import { RouletteFelt } from '../RouletteFelt'
 import { initialSlotSymbols } from '../slotMachine.mjs'
-import { CasinoDealer } from './CasinoDealer'
-import { CasinoDealerSplat } from './CasinoDealerSplat'
+import { CasinoDealerSplat, GOTH_DEALER, VAMPIRE_DEALER } from './CasinoDealerSplat'
+import { CAT_RIG, CasinoRigDealer, GOTH_RIG } from './CasinoRigDealer'
 import { CasinoMachineControls } from './CasinoMachineControls'
+import { CasinoCoins } from './CasinoCoins'
+import { CasinoShadows } from './CasinoShadows'
+import { CASINO_STATIONS } from './casinoStations'
 import { PayTableSign } from './PayTableSign'
 import { SplatHall, SplatRouletteTable, SplatSlotMachine } from './CasinoSplats'
 import { useCasinoHallSettings, type CasinoHallSettings, type CasinoHallStyle } from './casinoHallSettings'
@@ -19,12 +22,11 @@ import { useCasinoHallSettings, type CasinoHallSettings, type CasinoHallStyle } 
 export const CASINO_BACKGROUND = { splat: '#12060f', classic: '#35172a' } as const
 const noop = () => {}
 const DEALER_POSITION: [number, number, number] = [0.3, 1.225, -1.28]
+/** The rigged dealers stand on the floor; the Perusasu body is 1.76 m, scaled to the hall's 2.45 m dealer. */
+const RIG_DEALER_POSITION: [number, number, number] = [0.3, 0, -1.28]
+const RIG_DEALER_SCALE = 2.45 / 1.76
 
-/** Positions of the two game stations, shared by RoomStage's camera shots. */
-export const CASINO_STATIONS = {
-  machine: { position: [-2.45, 0, -1.07] as [number, number, number], rotation: [0, 0.15, 0] as [number, number, number] },
-  roulette: { position: [1.3, 0, -0.36] as [number, number, number], rotation: [0, -0.17, 0] as [number, number, number] },
-}
+export { CASINO_STATIONS } from './casinoStations'
 
 /** Lights for meshes inside an art layer, which renders its own scene. */
 function CasinoLights({ classic }: { classic: boolean }) {
@@ -34,16 +36,17 @@ function CasinoLights({ classic }: { classic: boolean }) {
   const azimuth = useRenderSetting('lightAzimuth') * Math.PI / 180
   const elevation = useRenderSetting('lightElevation') * Math.PI / 180
   const spread = Math.cos(elevation) * 6
+  const side = useRenderSetting('streetLights')
   return <>
     <ambientLight intensity={(classic ? 1.1 : 1.3) * ambient / 0.95} />
     <directionalLight position={[spread * Math.sin(azimuth), 6 * Math.sin(elevation), spread * Math.cos(azimuth)]}
       intensity={(classic ? 2.1 : 2.4) * key / 1.05} />
-    <pointLight position={[-2, 2, -1]} color="#f0ae76" intensity={12} distance={6} />
-    {classic && <pointLight position={[3.3, 2.7, -2]} color="#c999ef" intensity={8} distance={8} />}
+    <pointLight position={[-2, 2, -1]} color="#f0ae76" intensity={12 * side} distance={6} />
+    {classic && <pointLight position={[3.3, 2.7, -2]} color="#c999ef" intensity={8 * side} distance={8} />}
   </>
 }
 
-function CasinoGames({ game, number, settings }: { game: CasinoGame; number?: number; settings: CasinoHallSettings }) {
+function CasinoGames({ game, number }: { game: CasinoGame; number?: number }) {
   const shape = useRenderSetting('splatShape')
   const { station, select, symbols, spinning, rolling, spinRoulette } = game
   const atMachine = station === 'machine'
@@ -55,11 +58,23 @@ function CasinoGames({ game, number, settings }: { game: CasinoGame; number?: nu
     </CasinoStation>
     <CasinoStation {...CASINO_STATIONS.roulette} active={atRoulette} onPick={() => select('roulette')}>
       <SplatRouletteTable number={number} rolling={rolling} onSpin={atRoulette ? spinRoulette : undefined} shape={shape} />
-      <Suspense fallback={null}>{settings.dealer === 'depth'
-        ? <CasinoDealer position={DEALER_POSITION} height={2.45} />
-        : <CasinoDealerSplat position={DEALER_POSITION} height={2.45} square={shape === 'square'} volume={settings.dealer === 'volume'} />}</Suspense>
     </CasinoStation>
   </>
+}
+
+/** The roulette dealer, in a pixel layer of its own so the Dev settings can pixelate it apart from the machines. */
+function CasinoDealer({ game, settings, onDealerPose }: {
+  game: CasinoGame; settings: CasinoHallSettings; onDealerPose?: (pose: Float32Array) => void
+}) {
+  const shape = useRenderSetting('splatShape')
+  const { position, rotation } = CASINO_STATIONS.roulette
+  return <group position={position} rotation={rotation}>
+    <Suspense fallback={null}>{settings.dealer === 'goth' || settings.dealer === 'cat'
+      ? <CasinoRigDealer spec={settings.dealer === 'cat' ? CAT_RIG : GOTH_RIG} position={RIG_DEALER_POSITION} scale={RIG_DEALER_SCALE}
+        greet={game.station === 'roulette'} spinning={game.rolling} onPose={onDealerPose} />
+      : <CasinoDealerSplat position={DEALER_POSITION} height={2.45} square={shape === 'square'}
+        portrait={settings.dealer === 'vampire' ? VAMPIRE_DEALER : GOTH_DEALER} spinning={game.rolling} />}</Suspense>
+  </group>
 }
 
 /** A still demo game for previews that have no player behind them. */
@@ -78,6 +93,7 @@ function CasinoSharpParts({ game }: { game: CasinoGame }) {
     </CasinoStation>
     <CasinoStation {...CASINO_STATIONS.roulette} active={atRoulette} onPick={() => game.select('roulette')}>
       <RouletteFelt wagers={atRoulette ? game.wagers : []} onPlace={atRoulette ? game.placeRouletteBet : undefined} />
+      {game.balance !== undefined && <CasinoCoins balance={game.balance} win={game.rouletteWin} />}
     </CasinoStation>
   </>
 }
@@ -98,8 +114,11 @@ export function CasinoRoom({ game, number, settings: override }: { game: CasinoG
   useCasinoRenderProfile(settings.style)
   const shape = useRenderSetting('splatShape')
   const art = `${import.meta.env.BASE_URL}cards/market/`
+  const dealerPose = useRef<Float32Array>(undefined)
+  const rigged = settings.dealer === 'goth' || settings.dealer === 'cat'
   return <>
     <color attach="background" args={[CASINO_BACKGROUND[settings.style]]} />
+    <CasinoShadows dealerPose={dealerPose} dealer={rigged ? { position: RIG_DEALER_POSITION, scale: RIG_DEALER_SCALE } : undefined} />
     {classic && <fog attach="fog" args={['#211622', 12, 24]} />}
     <ArenaArtLayer kind="table" renderOrder={1} solidSurface>
       <CasinoLights classic={classic} />
@@ -107,7 +126,11 @@ export function CasinoRoom({ game, number, settings: override }: { game: CasinoG
     </ArenaArtLayer>
     <ArenaArtLayer kind="boss" renderOrder={4}>
       <CasinoLights classic={classic} />
-      <CasinoGames game={game} number={number} settings={settings} />
+      <CasinoGames game={game} number={number} />
+    </ArenaArtLayer>
+    <ArenaArtLayer kind="dealer" renderOrder={5}>
+      <CasinoLights classic={classic} />
+      <CasinoDealer game={game} settings={settings} onDealerPose={pose => { dealerPose.current = pose }} />
     </ArenaArtLayer>
     <CasinoSharpParts game={game} />
   </>

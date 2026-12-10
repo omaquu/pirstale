@@ -166,12 +166,12 @@ test('a saved stat change reaches new raids while old recruitment snapshots keep
 
 test('admin saves the Casino hall, dealer and render settings for every player', () => {
   const rules = updateGameRules(readGameRules(), { casino: {
-    style: 'classic', dealer: 'depth',
+    style: 'classic', dealer: 'vampire',
     render: { casino: { pixelSize: 3, outline: false, palette: 'retro32', 'bad key': 1, nested: { a: 1 } }, other: { pixelSize: 9 } },
   } })
   assert.equal(rules.revision, 1)
-  assert.deepEqual(rules.casino, { style: 'classic', dealer: 'depth', render: { casino: { pixelSize: 3, outline: false, palette: 'retro32' } } })
+  assert.deepEqual(rules.casino, { style: 'classic', dealer: 'vampire', render: { casino: { pixelSize: 3, outline: false, palette: 'retro32' } } })
   assert.deepEqual(readGameRules(rules).casino, rules.casino)
-  assert.deepEqual(readGameRules().casino, { style: 'splat', dealer: 'volume', render: {} })
+  assert.deepEqual(readGameRules().casino, { style: 'splat', dealer: 'goth', render: {} })
   assert.throws(() => updateGameRules(rules, { casino: 'splat' }), /Pelisalin/)
 })

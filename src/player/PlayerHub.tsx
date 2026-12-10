@@ -86,6 +86,7 @@ export default function PlayerHub() {
   const [stageFailed, setStageFailed] = useState(false)
   const [rouletteNumber,setRouletteNumber] = useState<number>()
   const [rouletteChips, setRouletteChips] = useState<string[]>([])
+  const [rouletteWin, setRouletteWin] = useState<{ gold: number; at: number }>()
   const [rolling, setRolling] = useState(false)
   const [station, setStation] = useState<Station | null>(null)
   const [casinoReady, setCasinoReady] = useState(false)
@@ -258,6 +259,7 @@ export default function PlayerHub() {
         if (isRoulette) {
           setRouletteNumber(next.economyResult.number)
           setRouletteChips([])
+          if (next.economyResult.goldWon) setRouletteWin({ gold: next.economyResult.goldWon, at: performance.now() })
         }
       }
       if (trading) void refresh().catch(() => {})
@@ -314,6 +316,7 @@ export default function PlayerHub() {
     holds: heldReels, canHold: canHold && !blocked, toggleHold, result: spinResult,
     canDouble: canDouble && !blocked, doubleStake, doubling, doubleReel,
     double: () => { void trade({ kind: 'double' }) },
+    balance: state ? balance : undefined, rouletteWin,
   }
 
   return (

@@ -15,6 +15,7 @@ export const spinCostCents = 100
 
 /** @type {{ symbol: SlotSymbol, cents: number, chance: number }[]} */
 export const goldMatches = [
+  { symbol: 'grape', cents: 25, chance: 8 },
   { symbol: 'cherry', cents: 50, chance: 17 },
   { symbol: 'lemon', cents: 80, chance: 10 },
   { symbol: 'bell', cents: 200, chance: 5 },
@@ -25,7 +26,7 @@ export const slotChances = {
   gold: goldMatches.reduce((total, match) => total + match.chance, 0),
   equipment: 8,
   hero: 2,
-  loss: 55,
+  loss: 47,
 }
 
 /** @type {SlotSymbol[]} */
@@ -54,7 +55,7 @@ export function resolveSlotSpin(roll, hasHeroPacks = true, hasEquipmentPacks = t
 /**
  * Reel hold, as on a real fruit machine: after a losing paid spin the player may lock one or two
  * reels for the next spin. A held spin can only pay the held symbol, and only when every locked reel
- * shows the same symbol. Each held spin returns less on average than a normal spin (about 0.62 gold
+ * shows the same symbol. Each held spin returns less on average than a normal spin (about 0.64 gold
  * with packs valued at their shop price), so holding never beats the house.
  * Chance in percent, by the number of locked reels.
  * @type {Record<SlotSymbol, [number, number]>}
@@ -66,11 +67,11 @@ export const holdWinChances = {
   gold: [7, 17],
   equipment: [10, 24],
   hero: [4, 10],
-  grape: [0, 0],
+  grape: [30, 60],
 }
 
 /** @type {Record<SlotSymbol, SlotResult['prize']>} */
-const prizeOf = { cherry: 'gold', lemon: 'gold', bell: 'gold', gold: 'gold', equipment: 'equipment', hero: 'hero', grape: 'loss' }
+const prizeOf = { cherry: 'gold', lemon: 'gold', bell: 'gold', gold: 'gold', equipment: 'equipment', hero: 'hero', grape: 'gold' }
 
 /** Which reels may be locked after a spin: only after a normal spin that lost. @param {{prize?: string, held?: boolean[]} | undefined} spin */
 export const canHoldAfter = (spin) => spin?.prize === 'loss' && !spin.held?.some(Boolean)

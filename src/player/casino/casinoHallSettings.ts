@@ -3,22 +3,29 @@
 import { useSyncExternalStore } from 'react'
 
 export type CasinoHallStyle = 'splat' | 'classic'
-export type CasinoDealerStyle = 'volume' | 'splat' | 'depth'
+export type CasinoDealerStyle = 'goth' | 'cat' | 'vampire' | 'goth-flat'
 
 export type CasinoHallSettings = {
   /** The new Gaussian-splat hall, or the old mesh hall as a backup. */
   style: CasinoHallStyle
-  /** The roulette dealer: a full 3D Gaussian splat, a depth-relief splat or the depth-displaced portrait. */
+  /** The roulette dealer: the rigged 3D goth or cat dealer, the Vampire dealer or the goth dealer as a flat depth splat. */
   dealer: CasinoDealerStyle
 }
 
-export const DEFAULT_CASINO_HALL_SETTINGS: CasinoHallSettings = { style: 'splat', dealer: 'volume' }
+export const DEFAULT_CASINO_HALL_SETTINGS: CasinoHallSettings = { style: 'splat', dealer: 'goth' }
 
 const STORAGE_KEY = 'pirstale-casino-hall-v1'
 
+const DEALERS: CasinoDealerStyle[] = ['goth', 'cat', 'vampire', 'goth-flat']
+/** Older saves used 'volume', 'splat' and 'depth' for the goth dealer. */
+function readDealer(value: unknown): CasinoDealerStyle {
+  if (DEALERS.includes(value as CasinoDealerStyle)) return value as CasinoDealerStyle
+  return value === 'splat' || value === 'depth' ? 'goth-flat' : 'goth'
+}
+
 export function readCasinoHallSettings(raw: unknown): CasinoHallSettings {
   const source = (raw && typeof raw === 'object' ? raw : {}) as Partial<CasinoHallSettings>
-  return { style: source.style === 'classic' ? 'classic' : 'splat', dealer: source.dealer === 'depth' || source.dealer === 'splat' ? source.dealer : 'volume' }
+  return { style: source.style === 'classic' ? 'classic' : 'splat', dealer: readDealer(source.dealer) }
 }
 
 /** The choice the admin saved for everyone. A choice made in this browser's dev view wins. */

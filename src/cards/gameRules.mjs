@@ -33,8 +33,9 @@ export function normalizeCasinoRules(raw) {
   return {
     /** @type {'splat' | 'classic'} */
     style: source.style === 'classic' ? 'classic' : 'splat',
-    /** @type {'volume' | 'splat' | 'depth'} */
-    dealer: source.dealer === 'depth' || source.dealer === 'splat' ? source.dealer : 'volume',
+    /** @type {'goth' | 'cat' | 'vampire' | 'goth-flat'} */
+    dealer: ['goth', 'cat', 'vampire', 'goth-flat'].includes(source.dealer) ? source.dealer
+      : source.dealer === 'splat' || source.dealer === 'depth' ? 'goth-flat' : 'goth',
     render,
   }
 }

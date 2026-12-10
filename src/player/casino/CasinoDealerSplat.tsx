@@ -1,7 +1,7 @@
 // The roulette dealer as a Gaussian splat built from a Depth Studio photo and its depth map.
 // Every opaque pixel becomes a splat; the face is sampled at full resolution with small splats so it
 // stays sharp, the rest of the body at half resolution. Depth steps get "curtain" splats so the
-// figure stays closed when she turns toward the pointer.
+// figure stays closed from the side. The arms and hair move in the vertex shader.
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { useTexture } from '@react-three/drei'
@@ -17,12 +17,22 @@ export type DealerPortrait = {
   depth: string
   /** Face box in source pixels (0..1 of width and height), sampled at full resolution. */
   face: [number, number, number, number]
+  /** Which dark pixels are hair, as fractions of the image: they sway. */
+  hair?: { box: [number, number, number, number]; luminance: number }
 }
 
 /** The short-haired goth dealer: Depth V2 Base map made with Depth Studio's own model (scripts/dealer-depth). */
-export const GOTH_DEALER: DealerPortrait = { image: 'casino-dealer.webp', depth: 'casino-dealer-depth.webp', face: [0.37, 0, 0.63, 0.18] }
+export const GOTH_DEALER: DealerPortrait = {
+  image: 'casino-dealer.webp', depth: 'casino-dealer-depth.webp', face: [0.37, 0, 0.63, 0.18], hair: { box: [0.36, 0, 0.64, 0.166], luminance: 0.25 },
+}
 
-type Cloud = { count: number; pos: Float32Array; color: Float32Array; size: Float32Array; normal: Float32Array }
+/** The Vampire dealer, holding a chip, with long dark hair. */
+export const VAMPIRE_DEALER: DealerPortrait = {
+  image: 'casino-dealer-vampire.webp', depth: 'casino-dealer-vampire-depth.webp', face: [0.36, 0.05, 0.62, 0.2],
+  hair: { box: [0.36, 0, 0.72, 0.36], luminance: 0.3 },
+}
+
+type Cloud = { count: number; pos: Float32Array; color: Float32Array; size: Float32Array; normal: Float32Array; hair: Float32Array }
 
 function pixels(image: HTMLImageElement) {
   const canvas = document.createElement('canvas')
@@ -102,31 +112,41 @@ export function buildPortraitCloud(image: HTMLImageElement, depthImage: HTMLImag
   const color: number[] = []
   const size: number[] = []
   const normal: number[] = []
+  const hair: number[] = []
+  let hairy = 0
   const push = (x: number, y: number, z: number, r: number, g: number, b: number, s: number, n: [number, number, number]) => {
     pos.push(x, y, z)
     color.push(r, g, b)
     size.push(s)
     normal.push(...n)
+    hair.push(hairy)
   }
+  const [hx0, hy0, hx1, hy1] = portrait.hair?.box ?? [0, 0, 0, 0]
+  const faceMid = [(portrait.face[0] + portrait.face[2]) / 2 * W, (portrait.face[1] + portrait.face[3]) / 2 * H]
+  const faceRadius = [(portrait.face[2] - portrait.face[0]) * 0.36 * W, (portrait.face[3] - portrait.face[1]) * 0.42 * H]
   const sample = (px: number, py: number, step: number) => {
     const i = (py * W + px) * 4
     if (rgba[i + 3] < 128) return
     const r = srgbToLinear(rgba[i] / 255)
     const g = srgbToLinear(rgba[i + 1] / 255)
     const b = srgbToLinear(rgba[i + 2] / 255)
+    const inFace = ((px - faceMid[0]) / faceRadius[0]) ** 2 + ((py - faceMid[1]) / faceRadius[1]) ** 2 < 1
+    hairy = portrait.hair && px >= hx0 * W && px <= hx1 * W && py >= hy0 * H && py <= hy1 * H && !inFace
+      && 0.3 * rgba[i] + 0.59 * rgba[i + 1] + 0.11 * rgba[i + 2] < portrait.hair.luminance * 255 ? 1 : 0
     const z = depthAt(px, py)
     const dzdx = (depthAt(px + step, py) - depthAt(px - step, py)) / (2 * step * unit)
     const dzdy = (depthAt(px, py - step) - depthAt(px, py + step)) / (2 * step * unit)
     const n = new Vector3(-dzdx, -dzdy, 1).normalize()
     const x = (px + 0.5) * unit - width / 2
     const y = height / 2 - (py + 0.5) * unit
-    push(x, y, z, r, g, b, step * unit * 0.72, [n.x, n.y, n.z])
+    push(x, y, z, r, g, b, step * unit * 1.05, [n.x, n.y, n.z])
     // Curtain: close the gap down to a deeper neighbour so turning never shows holes.
     const neighbours = [depthAt(px + step, py), depthAt(px - step, py), depthAt(px, py + step), depthAt(px, py - step)]
     const drop = z - Math.min(...neighbours)
     if (edge[py * W + px] > 0.9 && drop > step * unit * 1.2) {
-      const layers = Math.min(10, Math.ceil(drop / (step * unit)))
-      for (let k = 1; k <= layers; k++) push(x, y, z - (drop * k) / (layers + 1), r * 0.7, g * 0.7, b * 0.7, step * unit * 0.72, [n.x, n.y, n.z])
+      // Same colour as the surface: darker curtains showed as black seams in close-ups.
+      const layers = Math.min(14, Math.ceil(drop / (step * unit * 0.6)))
+      for (let k = 1; k <= layers; k++) push(x, y, z - (drop * k) / (layers + 1), r, g, b, step * unit * 1.05, [n.x, n.y, n.z])
     }
   }
   for (let py = 0; py < H; py += 2) {
@@ -141,214 +161,7 @@ export function buildPortraitCloud(image: HTMLImageElement, depthImage: HTMLImag
     color: Float32Array.from(color),
     size: Float32Array.from(size),
     normal: Float32Array.from(normal),
-  }
-}
-
-/** Chamfer distance (in pixels) from every inside pixel to the nearest outside pixel. */
-function insideDistance(mask: Uint8Array, W: number, H: number) {
-  const far = 1e6
-  const d = new Float32Array(W * H)
-  for (let i = 0; i < W * H; i++) d[i] = mask[i] ? far : 0
-  const a = 1, b = Math.SQRT2
-  for (let y = 0; y < H; y++) {
-    for (let x = 0; x < W; x++) {
-      const i = y * W + x
-      if (!d[i]) continue
-      let v = d[i]
-      if (x > 0) v = Math.min(v, d[i - 1] + a)
-      else v = Math.min(v, a)
-      if (y > 0) {
-        v = Math.min(v, d[i - W] + a)
-        if (x > 0) v = Math.min(v, d[i - W - 1] + b)
-        if (x < W - 1) v = Math.min(v, d[i - W + 1] + b)
-      } else v = Math.min(v, a)
-      d[i] = v
-    }
-  }
-  for (let y = H - 1; y >= 0; y--) {
-    for (let x = W - 1; x >= 0; x--) {
-      const i = y * W + x
-      if (!d[i]) continue
-      let v = d[i]
-      if (x < W - 1) v = Math.min(v, d[i + 1] + a)
-      else v = Math.min(v, a)
-      if (y < H - 1) {
-        v = Math.min(v, d[i + W] + a)
-        if (x < W - 1) v = Math.min(v, d[i + W + 1] + b)
-        if (x > 0) v = Math.min(v, d[i + W - 1] + b)
-      } else v = Math.min(v, a)
-      d[i] = v
-    }
-  }
-  return d
-}
-
-/** Running maximum over a (2r+1) window along one axis (van Herk / Gil-Werman). */
-function maxLine(src: Float32Array, dst: Float32Array, start: number, stride: number, n: number, r: number, left: Float32Array, right: Float32Array) {
-  const w = 2 * r + 1
-  for (let i = 0; i < n; i++) {
-    const v = src[start + i * stride]
-    left[i] = i % w === 0 ? v : Math.max(left[i - 1], v)
-  }
-  for (let i = n - 1; i >= 0; i--) {
-    const v = src[start + i * stride]
-    right[i] = i === n - 1 || (i + 1) % w === 0 ? v : Math.max(right[i + 1], v)
-  }
-  for (let i = 0; i < n; i++) {
-    const lo = Math.max(0, i - r), hi = Math.min(n - 1, i + r)
-    dst[start + i * stride] = Math.max(right[lo], left[hi])
-  }
-}
-
-function maxFilter(field: Float32Array, W: number, H: number, r: number) {
-  const tmp = new Float32Array(W * H)
-  const out = new Float32Array(W * H)
-  const left = new Float32Array(Math.max(W, H))
-  const right = new Float32Array(Math.max(W, H))
-  for (let y = 0; y < H; y++) maxLine(field, tmp, y * W, 1, W, r, left, right)
-  for (let x = 0; x < W; x++) maxLine(tmp, out, x, W, H, r, left, right)
-  return out
-}
-
-/**
- * A full 3D figure from one photo: the depth map gives the front relief, and each body part gets a
- * rounded cross-section from its width in the silhouette (elliptic, a little shallower than wide).
- * Front and back surfaces meet at the outline, with side splats closing the seam, so the dealer can
- * be seen from the side and the back. The back of the head is hair.
- */
-export function buildVolumeCloud(image: HTMLImageElement, depthImage: HTMLImageElement, portrait: DealerPortrait, height: number, intensity: number): Cloud {
-  const W = image.width
-  const H = image.height
-  const rgba = pixels(image)
-  const depthCanvas = document.createElement('canvas')
-  depthCanvas.width = W
-  depthCanvas.height = H
-  const dctx = depthCanvas.getContext('2d', { willReadFrequently: true })!
-  dctx.drawImage(depthImage, 0, 0, W, H)
-  const depthData = dctx.getImageData(0, 0, W, H).data
-  const unit = height / H
-  const width = W * unit
-  const mask = new Uint8Array(W * H)
-  const alpha = new Float32Array(W * H)
-  const raw = new Float32Array(W * H)
-  for (let i = 0; i < W * H; i++) {
-    alpha[i] = rgba[i * 4 + 3] / 255
-    mask[i] = alpha[i] >= 0.5 ? 1 : 0
-    raw[i] = depthData[i * 4] / 255
-  }
-  // Rounded cross-sections: d is the distance to the outline, R the half width of the part it is in.
-  const dist = insideDistance(mask, W, H)
-  const reach = maxFilter(dist, W, H, 36)
-  const halfDepth = new Float32Array(W * H)
-  const aspect = 0.66
-  for (let i = 0; i < W * H; i++) {
-    if (!mask[i]) continue
-    const R = Math.max(1, reach[i])
-    const d = Math.min(dist[i], R)
-    halfDepth[i] = aspect * Math.sqrt(Math.max(0, d * (2 * R - d))) * unit
-  }
-  // The depth map, split into a smooth body placement and fine relief (face, chest, folds).
-  const r = Math.round(10 * DEALER_VIEW.edgeSoftening)
-  const weighted = boxBlur(raw.map((d, i) => d * alpha[i]), W, H, r)
-  const cover = boxBlur(alpha, W, H, r)
-  const broadW = boxBlur(raw.map((d, i) => d * alpha[i]), W, H, 48)
-  const broadA = boxBlur(alpha, W, H, 48)
-  const relief = new Float32Array(W * H)
-  const centre = new Float32Array(W * H)
-  for (let i = 0; i < W * H; i++) {
-    if (!mask[i]) continue
-    const edge = MathUtils.smoothstep(cover[i], 0.55, 0.97)
-    const soft = weighted[i] / Math.max(0.05, cover[i]) * (1 - edge) + raw[i] * edge
-    const broad = broadW[i] / Math.max(0.05, broadA[i])
-    centre[i] = (broad - 0.5) * intensity * width * 0.7
-    // Relief fades out at the outline so the rim stays smooth.
-    relief[i] = (soft - broad) * intensity * width * 1.1 * MathUtils.smoothstep(dist[i], 0, 10)
-  }
-  const at = (field: Float32Array, x: number, y: number) => field[Math.min(H - 1, Math.max(0, y)) * W + Math.min(W - 1, Math.max(0, x))]
-  const front = (x: number, y: number) => at(centre, x, y) + at(halfDepth, x, y) + at(relief, x, y)
-  const back = (x: number, y: number) => at(centre, x, y) - at(halfDepth, x, y) * 0.92
-
-  const [fx0, fy0, fx1, fy1] = portrait.face
-  const inFace = (x: number, y: number) => x >= fx0 * W && x <= fx1 * W && y >= fy0 * H && y <= fy1 * H
-  // Hair colour for the back of the head: the mean of the darkest pixels around the face.
-  let hr = 0, hg = 0, hb = 0, hn = 0
-  for (let y = Math.floor(fy0 * H); y < fy1 * H; y += 2) {
-    for (let x = Math.floor((fx0 - 0.06) * W); x < (fx1 + 0.06) * W; x += 2) {
-      const i = (y * W + x) * 4
-      if (rgba[i + 3] < 200) continue
-      const l = rgba[i] + rgba[i + 1] + rgba[i + 2]
-      if (l > 150) continue
-      hr += rgba[i]; hg += rgba[i + 1]; hb += rgba[i + 2]; hn++
-    }
-  }
-  const hair = hn ? [srgbToLinear(hr / hn / 255), srgbToLinear(hg / hn / 255), srgbToLinear(hb / hn / 255)] : [0.01, 0.01, 0.012]
-  const headBottom = fy1 * H + 0.02 * H
-
-  const pos: number[] = []
-  const color: number[] = []
-  const size: number[] = []
-  const normal: number[] = []
-  const push = (x: number, y: number, z: number, c: number[], s: number, n: Vector3) => {
-    pos.push(x, y, z)
-    color.push(c[0], c[1], c[2])
-    size.push(s)
-    normal.push(n.x, n.y, n.z)
-  }
-  const n = new Vector3()
-  const side = new Vector3()
-  const surface = (px: number, py: number, step: number, facing: 1 | -1) => {
-    const i = py * W + px
-    if (!mask[i]) return
-    const fn = facing > 0 ? front : back
-    const z = fn(px, py)
-    const dzdx = (fn(px + step, py) - fn(px - step, py)) / (2 * step * unit)
-    const dzdy = (fn(px, py - step) - fn(px, py + step)) / (2 * step * unit)
-    n.set(-dzdx * facing, -dzdy * facing, 1).normalize().multiplyScalar(facing)
-    if (facing < 0) n.z = -Math.abs(n.z)
-    const x = (px + 0.5) * unit - width / 2
-    const y = height / 2 - (py + 0.5) * unit
-    const k = i * 4
-    let c = [srgbToLinear(rgba[k] / 255), srgbToLinear(rgba[k + 1] / 255), srgbToLinear(rgba[k + 2] / 255)]
-    if (facing < 0) c = py < headBottom ? hair : c.map(v => v * 0.82)
-    const radius = step * unit * 0.72
-    push(x, y, z, c, radius, n)
-    // Close the surface where it falls away steeply (the sides of limbs and the outline seam).
-    const neighbours = [fn(px + step, py), fn(px - step, py), fn(px, py + step), fn(px, py - step)]
-    const gap = facing > 0 ? z - Math.min(...neighbours) : Math.max(...neighbours) - z
-    const spacing = step * unit * 0.9
-    if (gap > spacing) {
-      const layers = Math.min(24, Math.ceil(gap / spacing))
-      for (let l = 1; l < layers; l++) push(x, y, z - facing * gap * l / layers, c.map(v => v * 0.85), radius, n)
-    }
-    // At the outline, wall the seam between front and back.
-    if (facing > 0 && dist[i] <= step * 1.5) {
-      const zb = back(px, py)
-      const wall = z - zb
-      const ox = at(dist, px + step, py) - at(dist, px - step, py)
-      const oy = at(dist, px, py - step) - at(dist, px, py + step)
-      side.set(-ox, -oy, 0).normalize()
-      if (wall > spacing) {
-        const layers = Math.min(40, Math.ceil(wall / spacing))
-        const cc = py < headBottom && !inFace(px, py) ? hair : c.map(v => v * 0.9)
-        for (let l = 1; l < layers; l++) push(x, y, z - wall * l / layers, cc, radius, side)
-      }
-    }
-  }
-  for (let py = 0; py < H; py += 2) {
-    for (let px = 0; px < W; px += 2) {
-      if (!inFace(px, py)) surface(px, py, 2, 1)
-      surface(px, py, 2, -1)
-    }
-  }
-  for (let py = Math.floor(fy0 * H); py < fy1 * H; py++) {
-    for (let px = Math.floor(fx0 * W); px < fx1 * W; px++) surface(px, py, 1, 1)
-  }
-  return {
-    count: size.length,
-    pos: Float32Array.from(pos),
-    color: Float32Array.from(color),
-    size: Float32Array.from(size),
-    normal: Float32Array.from(normal),
+    hair: Float32Array.from(hair),
   }
 }
 
@@ -359,6 +172,7 @@ in vec3 iPos;
 in vec3 iColor;
 in float iSize;
 in vec3 iNormal;
+in float iHair;
 uniform mat4 modelMatrix;
 uniform mat4 modelViewMatrix;
 uniform mat4 projectionMatrix;
@@ -367,6 +181,7 @@ uniform vec3 uAmbient;
 uniform vec3 uDirectional;
 uniform vec3 uLightDir;
 uniform float uTime;
+uniform float uSpin;
 uniform vec2 uSize;
 out vec2 vOffset;
 out vec3 vColor;
@@ -385,8 +200,21 @@ vec3 idle(vec3 p) {
   float head = smoothstep(0.82, 0.9, up);
   p.x += head * sin(uTime * 0.7) * 0.01;
   p.y += head * sin(uTime * 0.7 + 0.8) * 0.004;
-  float arm = smoothstep(0.3, 0.55, across) * smoothstep(0.35, 0.5, up);
-  p.y += arm * sin(uTime * 1.1 + sign(p.x) * 1.7) * 0.02 * across;
+  // Arms swing from the shoulders: an idle sway, and while the wheel spins her right arm (screen
+  // left) sweeps out and back as if she sent the ball round.
+  float side = p.x < 0.0 ? -1.0 : 1.0;
+  float arm = smoothstep(0.24, 0.4, across) * smoothstep(0.2, 0.36, up) * (1.0 - smoothstep(0.7, 0.78, up));
+  vec2 shoulder = vec2(side * uSize.x * 0.17, uSize.y * 0.24);
+  float spinArm = side < 0.0 ? uSpin : uSpin * 0.25;
+  float angle = arm * side * (0.07 * sin(uTime * 1.1 + side * 1.7) + spinArm * (0.22 + 0.16 * sin(uTime * 4.2)));
+  vec2 rel = p.xy - shoulder;
+  float c = cos(angle), s = sin(angle);
+  p.xy = shoulder + vec2(c * rel.x - s * rel.y, s * rel.x + c * rel.y);
+  p.z += arm * (0.03 * sin(uTime * 0.8 + side) + spinArm * 0.12);
+  // Hair swings from the crown: the further down a strand, the more it moves.
+  float below = clamp((0.97 - up) / 0.35, 0.0, 1.0);
+  p.x += iHair * (0.004 + 0.03 * below) * sin(uTime * 1.3 - below * 2.0);
+  p.z += iHair * 0.015 * below * sin(uTime * 0.9 + 0.7);
   return p;
 }
 
@@ -424,6 +252,7 @@ function createCloudMesh(cloud: Cloud, width: number, height: number) {
   geometry.setAttribute('iColor', new InstancedBufferAttribute(cloud.color, 3))
   geometry.setAttribute('iSize', new InstancedBufferAttribute(cloud.size, 1))
   geometry.setAttribute('iNormal', new InstancedBufferAttribute(cloud.normal, 3))
+  geometry.setAttribute('iHair', new InstancedBufferAttribute(cloud.hair, 1))
   geometry.instanceCount = cloud.count
   const material = new RawShaderMaterial({
     glslVersion: GLSL3, vertexShader, fragmentShader,
@@ -434,6 +263,7 @@ function createCloudMesh(cloud: Cloud, width: number, height: number) {
       uLightDir: { value: new Vector3(-0.35, 0.55, 1).normalize() },
       uSquare: { value: 0 },
       uTime: { value: 0 },
+      uSpin: { value: 0 },
       uSize: { value: new Vector2(1, 1) },
     },
   })
@@ -448,19 +278,18 @@ function createCloudMesh(cloud: Cloud, width: number, height: number) {
   return mesh
 }
 
-export function CasinoDealerSplat({ position, height = 2.45, portrait = GOTH_DEALER, square = false, volume = false }: {
+export function CasinoDealerSplat({ position, height = 2.45, portrait = GOTH_DEALER, square = false, spinning = false }: {
   position: [number, number, number]; height?: number; portrait?: DealerPortrait; square?: boolean
-  /** A full 3D figure with rounded body parts and a back, instead of the depth relief alone. */
-  volume?: boolean
+  /** The wheel is turning: she swings her arm as if she spun it. */
+  spinning?: boolean
 }) {
   const art = `${import.meta.env.BASE_URL}cards/market/`
   const [image, depth] = useTexture([art + portrait.image, art + portrait.depth])
   const mesh = useMemo(() => {
     const source = image.image as HTMLImageElement
-    const build = volume ? buildVolumeCloud : buildPortraitCloud
-    return createCloudMesh(build(source, depth.image as HTMLImageElement, portrait, height, DEALER_VIEW.depthIntensity),
+    return createCloudMesh(buildPortraitCloud(source, depth.image as HTMLImageElement, portrait, height, DEALER_VIEW.depthIntensity),
       height * source.width / source.height, height)
-  }, [image, depth, portrait, height, volume])
+  }, [image, depth, portrait, height])
   useEffect(() => () => {
     mesh.geometry.dispose()
     ;(mesh.material as RawShaderMaterial).dispose()
@@ -479,7 +308,9 @@ export function CasinoDealerSplat({ position, height = 2.45, portrait = GOTH_DEA
     turn.current.pitch = MathUtils.damp(turn.current.pitch, pitch, 4, Math.min(delta, 0.05))
     pivot.current.rotation.set(turn.current.pitch, turn.current.yaw, 0)
     pivot.current.position.y = position[1]
-    ;(mesh.material as RawShaderMaterial).uniforms.uTime.value = still ? 0 : clock.elapsedTime
+    const uniforms = (mesh.material as RawShaderMaterial).uniforms
+    uniforms.uTime.value = still ? 0 : clock.elapsedTime
+    uniforms.uSpin.value = MathUtils.damp(uniforms.uSpin.value, spinning && !still ? 1 : 0, 3, Math.min(delta, 0.05))
   })
   return <group ref={pivot} position={position}><primitive object={mesh} /></group>
 }

@@ -10,7 +10,7 @@ export const DEALER_VIEW = {
   depthIntensity: 0.2,
   invertDepth: false,
   rotationSensitivity: 1,
-  followPointer: true,
+  followPointer: false,
   /** Depth Studio camera zoom; the hall frames the dealer with its own camera shots. */
   zoom: 3,
   ambient: 0.41,

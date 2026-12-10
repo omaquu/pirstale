@@ -2,7 +2,8 @@
 // table. All three reuse the Onnenpotti splat shader with their own group matrices.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useCursor } from '@react-three/drei'
-import { useFrame } from '@react-three/fiber'
+import { createPortal, useFrame } from '@react-three/fiber'
+import { useArtHostScene } from '../../overlay/ArenaArtLayer'
 import { CanvasTexture, Euler, MathUtils, Matrix4, Quaternion, SRGBColorSpace, Vector3, type Group, type Mesh } from 'three'
 import { getDevRenderSettings, SHAPE_INDEX, type DevRenderSettings, type SplatShapeMode } from '../../overlay/devRenderSettings'
 import { createJackpotCloudObjects } from '../../overlay/jackpot/jackpotSplatMaterial'
@@ -11,7 +12,9 @@ import {
 } from '../../overlay/jackpot/jackpotSceneData'
 import type { KittDioramaCloud } from '../../overlay/kitt/kittSurface'
 import { rouletteWheelOrder } from '../roulette.mjs'
-import type { SlotSymbol } from '../slotMachine.mjs'
+import { goldMatches, type SlotSymbol } from '../slotMachine.mjs'
+import { SharpReels } from './SharpReels'
+import { playDoubleResult, playPrize, playReelStop, playWin, setDoubleRunning, setReelsTurning } from './casinoSounds'
 import { getCasinoHallCloud, getRouletteTableCloud, HALL_LIGHTS, ROULETTE_GROUPS, ROULETTE_WHEEL } from './casinoHallSceneData'
 
 type CloudObjects = ReturnType<typeof createJackpotCloudObjects>
@@ -38,7 +41,8 @@ export function casinoKeyLight(cfg: DevRenderSettings) {
 }
 
 function applyLook(objs: CloudObjects, time: number, look: Look) {
-  const light = casinoKeyLight(getDevRenderSettings())
+  const cfg = getDevRenderSettings()
+  const light = casinoKeyLight(cfg)
   for (const part of [objs.table, objs.boss]) {
     const u = part.mat.uniforms
     u.uShapeMode.value = SHAPE_INDEX[look.shape] ?? 0
@@ -48,7 +52,8 @@ function applyLook(objs: CloudObjects, time: number, look: Look) {
     u.uLightLevels.value.set(light.key, light.ambient, light.rim)
     HALL_LIGHTS.forEach((light, i) => {
       u.uLocalPos.value[i].set(...light.position)
-      u.uLocalColor.value[i].set(light.color).multiplyScalar(1.15)
+      // The Dev settings' side lights (Sivuvalot) scale the hall's coloured wall lights.
+      u.uLocalColor.value[i].set(light.color).multiplyScalar(1.15 * cfg.streetLights)
     })
     u.uLocalRange.value = HALL_LIGHTS.map(light => light.range)
     u.uBulbOn.value = look.bulbs ?? 1
@@ -144,12 +149,18 @@ export function SplatSlotMachine({ symbols, spinning, holds, doubling = false, d
   const lever = useRef({ pull: 0, wasSpinning: false })
   const local = useMemo(() => new Matrix4(), [])
   const cabinet = useMemo(() => new Matrix4().makeScale(SPLAT_MACHINE_SCALE, SPLAT_MACHINE_SCALE, SPLAT_MACHINE_SCALE), [])
+  const anchor = useRef<Group>(null)
+  const sound = useRef({ resultAt: result?.at })
+  useEffect(() => () => { setReelsTurning(false); setDoubleRunning(false) }, [])
+  const sharpRoot = useRef<Group>(null)
+  const sharpReels = useRef<(Group | null)[]>([])
 
   useFrame(({ clock, invalidate }, delta) => {
     const dt = Math.min(delta, 0.05)
     const t = clock.getElapsedTime()
     const still = reduced()
     let moving = false
+    let fruitMoving = false
     reels.current.forEach((reel, index) => {
       const gamble = index === 3
       const size = gamble ? DOUBLE_FACE_COUNT : REEL_SYMBOLS.length
@@ -160,6 +171,7 @@ export function SplatSlotMachine({ symbols, spinning, holds, doubling = false, d
         reel.target = undefined
         reel.pos += dt * (still ? 0 : 15 + index * 1.5)
         moving = true
+        if (!gamble) fruitMoving = true
         return
       }
       if (gamble && !doubleReel) return
@@ -175,12 +187,26 @@ export function SplatSlotMachine({ symbols, spinning, holds, doubling = false, d
         if (still || remaining < 0.002) {
           reel.pos = reel.target
           reel.target = undefined
+          if (gamble) playDoubleResult(doubleReel === 'x2')
+          else playReelStop(index)
         } else {
           reel.pos += Math.min(remaining, dt * Math.max(1.6, Math.min(15 + index * 1.5, remaining * 5)))
           moving = true
+          if (!gamble) fruitMoving = true
         }
       }
     })
+
+    // Sounds: the reel clatter while the fruit reels turn, the tuplaus beep while the gamble runs,
+    // and the win jingle once the reels have landed on a winning spin (a gamble plays its own result).
+    setReelsTurning(fruitMoving && !still)
+    setDoubleRunning(doubling)
+    const heard = sound.current
+    if (result && result.at !== heard.resultAt && !fruitMoving && !spinning) {
+      heard.resultAt = result.at
+      if (!doubleReel && result.prize === 'gold') playWin((goldMatches.find(match => match.symbol === symbols[0])?.cents ?? 100) / 100)
+      else if (!doubleReel && result.prize !== 'loss') playPrize()
+    }
 
     const state = lever.current
     if (spinning && !state.wasSpinning) state.pull = 1
@@ -199,8 +225,18 @@ export function SplatSlotMachine({ symbols, spinning, holds, doubling = false, d
     reels.current.forEach((reel, index) => {
       const step = index === 3 ? Math.PI * 2 / DOUBLE_FACE_COUNT : REEL_STEP
       pivotRotation([0, JACKPOT_PIVOTS.REEL_Y, JACKPOT_PIVOTS.REEL_Z], reel.pos * step, 0, local)
-      mats[index === 3 ? JACKPOT_GROUPS.REEL_3 : JACKPOT_GROUPS.REEL_0 + index].copy(cabinet).multiply(local)
+      const matrix = mats[index === 3 ? JACKPOT_GROUPS.REEL_3 : JACKPOT_GROUPS.REEL_0 + index].copy(cabinet).multiply(local)
+      const drum = sharpReels.current[index]
+      if (drum) {
+        drum.matrix.copy(matrix)
+        drum.matrixWorldNeedsUpdate = true
+      }
     })
+    if (anchor.current && sharpRoot.current) {
+      anchor.current.updateWorldMatrix(true, false)
+      sharpRoot.current.matrix.copy(anchor.current.matrixWorld)
+      sharpRoot.current.matrixWorldNeedsUpdate = true
+    }
     pivotRotation(JACKPOT_PIVOTS.LEVER, state.pull * 1.05, 0, local)
     mats[JACKPOT_GROUPS.LEVER].copy(cabinet).multiply(local)
     applyLook(objs, t, {
@@ -211,7 +247,11 @@ export function SplatSlotMachine({ symbols, spinning, holds, doubling = false, d
     if (moving || state.pull > 0.01 || glow > 0) invalidate()
   })
 
-  return <CloudMeshes objs={objs} />
+  return <>
+    <group ref={anchor} />
+    <CloudMeshes objs={objs} />
+    <SharpReels root={sharpRoot} reels={sharpReels} scale={SPLAT_MACHINE_SCALE} />
+  </>
 }
 
 /* ---------------------------------------------------------------- roulette */
@@ -247,6 +287,8 @@ export function SplatRouletteTable({ number, rolling, onSpin, felt, shape }: {
   const labels = useMemo(pocketLabels, [])
   useEffect(() => () => labels.dispose(), [labels])
   const rotor = useRef<Group>(null)
+  const sharp = useRef<Group>(null)
+  const host = useArtHostScene()
   const ball = useRef<Mesh>(null)
   const flight = useRef({ rotation: 0, angle: Math.PI / 2, radius: ROULETTE_WHEEL.pocketsOut - 0.1, height: 0.04 })
   const [hovered, setHovered] = useState(false)
@@ -281,25 +323,34 @@ export function SplatRouletteTable({ number, rolling, onSpin, felt, shape }: {
     pivotRotation(ROULETTE_WHEEL.center, 0, position.rotation, local)
     objs.groupMats.forEach(matrix => matrix.identity())
     objs.groupMats[ROULETTE_GROUPS.ROTOR].copy(local)
-    if (rotor.current) rotor.current.rotation.y = position.rotation
+    if (rotor.current) {
+      rotor.current.rotation.y = position.rotation
+      rotor.current.updateWorldMatrix(true, false)
+      if (sharp.current) {
+        sharp.current.matrix.copy(rotor.current.matrixWorld)
+        sharp.current.matrixWorldNeedsUpdate = true
+      }
+    }
     if (ball.current) ball.current.position.set(position.radius * Math.cos(position.angle), position.height, position.radius * Math.sin(position.angle))
     applyLook(objs, clock.getElapsedTime(), { shape })
   })
 
   const [cx, cy, cz] = ROULETTE_WHEEL.center
   return <group>
+    {/* The pocket numbers are drawn in the main scene, outside the pixel layer, so they stay sharp. The wheel splats write a coarse depth, so the ring skips the depth test; nothing stands between the player camera and the wheel. */}
+    {createPortal(<group ref={sharp} matrixAutoUpdate={false}>
+      <mesh position={[0, 0.045, 0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={10}>
+        <planeGeometry args={[ROULETTE_WHEEL.bowl * 2.04, ROULETTE_WHEEL.bowl * 2.04]} />
+        <meshBasicMaterial map={labels} transparent depthWrite={false} depthTest={false} toneMapped={false} />
+      </mesh>
+    </group>, host)}
     <CloudMeshes objs={objs} />
     {felt}
     <group position={[cx, cy, cz]}
       onPointerOver={onSpin ? event => { event.stopPropagation(); setHovered(true) } : undefined}
       onPointerOut={onSpin ? () => setHovered(false) : undefined}
       onClick={onSpin ? event => { event.stopPropagation(); onSpin() } : undefined}>
-      <group ref={rotor}>
-        <mesh position={[0, 0.03, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-          <planeGeometry args={[ROULETTE_WHEEL.bowl * 2.04, ROULETTE_WHEEL.bowl * 2.04]} />
-          <meshBasicMaterial map={labels} transparent depthWrite={false} toneMapped={false} />
-        </mesh>
-      </group>
+      <group ref={rotor} />
       <mesh ref={ball}><sphereGeometry args={[0.034, 16, 12]} /><meshBasicMaterial color="#fff4dd" toneMapped={false} /></mesh>
       <mesh position={[0, 0.08, 0]}>
         <cylinderGeometry args={[ROULETTE_WHEEL.bowl, ROULETTE_WHEEL.bowl, 0.2, 32]} />

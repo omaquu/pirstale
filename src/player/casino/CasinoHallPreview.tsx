@@ -16,7 +16,7 @@ import './casino-preview.css'
 
 const styles: [CasinoHallStyle, string][] = [['splat', 'Uusi Gaussian-splattisali'], ['classic', 'Vanha pelisali (backup)']]
 const dealers: [CasinoDealerStyle, string][] = [
-  ['volume', 'Goth-diileri, täysi 3D Gaussian-splatti'], ['splat', 'Goth-diileri, depth-splatti (2,5D)'], ['depth', 'Goth-diileri, depth-kuva'],
+  ['goth', 'Goth-diileri, riggattu 3D'], ['cat', 'Kissanainen, riggattu 3D'], ['vampire', 'Vampire-diileri'], ['goth-flat', 'Goth-diileri, kuvasplatti'],
 ]
 
 /** Save the hall, the dealer and both halls' Dev settings for every player. Needs admin access. */
@@ -77,6 +77,9 @@ function useDemoCasino(station: Station | null, select: (station: Station | null
   const [rolling, setRolling] = useState(false)
   const [number, setNumber] = useState<number>()
   const [chips, setChips] = useState<string[]>([])
+  // Demo gold for the coin stacks beside the roulette table.
+  const [balance, setBalance] = useState(23.5)
+  const [rouletteWin, setRouletteWin] = useState<{ gold: number; at: number }>()
   const timers = useRef<number[]>([])
   useEffect(() => () => timers.current.forEach(id => window.clearTimeout(id)), [])
   const later = (fn: () => void, ms: number) => { timers.current.push(window.setTimeout(fn, ms)) }
@@ -106,10 +109,15 @@ function useDemoCasino(station: Station | null, select: (station: Station | null
     placeRouletteBet: rolling ? undefined : id => setChips(current => [...current, id].slice(-12)),
     spinRoulette: rolling ? undefined : () => {
       setRolling(true)
+      // The demo always pays, so the payout effect can be reviewed: 1–3 chips' worth at 35:1 or even money.
+      const gold = chips.length ? chips.length * (Math.random() < 0.3 ? 36 : 2) : 12
+      setBalance(current => current - chips.length)
       later(() => {
         setNumber(rouletteWheelOrder[Math.floor(Math.random() * rouletteWheelOrder.length)])
         setChips([])
         setRolling(false)
+        setBalance(current => current + gold)
+        setRouletteWin({ gold, at: performance.now() })
       }, 1600)
     },
     holds: holdable ? holds : [false, false, false],
@@ -131,6 +139,7 @@ function useDemoCasino(station: Station | null, select: (station: Station | null
         setDoubling(false)
       }, 1250)
     },
+    balance, rouletteWin,
   }
   return { game, number, holding, odds: holding ? holdChance(symbols, holds) : undefined }
 }

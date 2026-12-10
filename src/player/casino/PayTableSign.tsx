@@ -60,7 +60,6 @@ function paytable() {
     ...[...goldMatches].reverse().map(match => ({
       symbol: match.symbol, prize: (match.cents / 100).toLocaleString('fi-FI') + ' kultaa', chance: match.chance,
     })),
-    { symbol: 'grape', prize: 'Ei voittoa', chance: '–' },
   ]
   const top = 186
   const step = 100
@@ -72,7 +71,7 @@ function paytable() {
     }
     for (let k = 0; k < 3; k++) drawGlyph(ctx, row.symbol, 92 + k * 76, y, 66)
     ctx.textAlign = 'left'
-    ctx.fillStyle = row.symbol === 'grape' ? '#a8909a' : '#fff2d5'
+    ctx.fillStyle = '#fff2d5'
     ctx.font = 'bold 34px Georgia, serif'
     ctx.fillText(row.prize, 330, y - 12)
     ctx.font = '24px Georgia, serif'

@@ -65,6 +65,10 @@ export type DevRenderSettings = Record<CrtTuningKey, number> & {
   tablePixelSize: number
   tableCreaseStrength: number
   tableDitherStrength: number
+  /** The Casino dealer's own pixel layer, separate from the game machines. */
+  dealerPixelate: boolean
+  dealerPixelSize: number
+  dealerDither: number
   cardPixelSize: number
   cardDither: number
   actorNameScale: number
@@ -111,6 +115,9 @@ export const DEFAULT_DEV_RENDER_SETTINGS: DevRenderSettings = {
   tablePixelSize: 3.0,
   tableDitherStrength: .34,
   tableCreaseStrength: .16,
+  dealerPixelate: true,
+  dealerPixelSize: 2,
+  dealerDither: 0.06,
   cardPixelSize: 1,
   cardDither: 0,
   actorNameScale: 1,

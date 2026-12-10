@@ -1,4 +1,4 @@
-import { Component, Suspense, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Component, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useTexture } from '@react-three/drei'
 import { EffectComposer } from '@react-three/postprocessing'
@@ -148,7 +148,17 @@ function Interior({ room, destination, casino, number, vault, onReady, onSettled
   onReady?: () => void; onSettled?: () => void
 }) {
   const compact = useThree(state => state.size.width < 630)
-  const cameraShot = compact && casino ? compactCasinoShots[casino.station ?? 'hall'] : destination
+  // Intro: stepping up to the roulette table first frames the dealer while she waves, then the table.
+  const [intro, setIntro] = useState(false)
+  const station = casino?.station
+  useEffect(() => {
+    if (station !== 'roulette' || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    setIntro(true)
+    const timer = window.setTimeout(() => setIntro(false), 2700)
+    return () => { window.clearTimeout(timer); setIntro(false) }
+  }, [station])
+  const cameraShot = intro && room === 'slots' ? shots.slots.dealer
+    : compact && casino ? compactCasinoShots[casino.station ?? 'hall'] : destination
   return <>
     <color attach="background" args={[palettes[room]]} />
     {room === 'slots' ? casino && <CasinoRoom game={casino} number={number} />
@@ -175,7 +185,7 @@ export function RoomStage({ room, shot, casino, number, vault, onReady, onFailur
   const hasRoomShadows = room !== 'slots'
   return <div className={'room-stage room-stage-'+room} data-rendered={rendered} aria-hidden="true">
     <SceneBoundary onFailure={onFailure}><Canvas frameloop={!reduced && (room === 'shop' || room === 'slots') ? 'always' : 'demand'}
-      camera={camera} shadows={hasRoomShadows ? 'soft' : false} dpr={[1, room === 'shop' ? 2 : 1.5]} fallback={null}>
+      camera={camera} shadows={hasRoomShadows || room === 'slots' ? 'soft' : false} dpr={[1, room === 'shop' ? 2 : 1.5]} fallback={null}>
       <>
         <ambientLight intensity={hasRoomShadows ? .81 : 1.3} />
         <directionalLight color={hasRoomShadows ? '#ffe4c1' : '#ffffff'} position={hasRoomShadows ? [-3.6, 6, 3] : [2, 4, 5]}

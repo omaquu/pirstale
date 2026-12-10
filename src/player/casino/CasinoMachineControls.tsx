@@ -8,33 +8,34 @@ import { AdditiveBlending, CanvasTexture, SRGBColorSpace, type MeshBasicMaterial
 import { CASINO_MACHINE, JACKPOT_PIVOTS } from '../../overlay/jackpot/jackpotSceneData'
 import type { CasinoGame } from '../CasinoControls'
 import { SPLAT_MACHINE_SCALE, winGlow } from './CasinoSplats'
+import { playLock, playPress } from './casinoSounds'
 
 type LabelState = 'on' | 'ready' | 'idle'
 const labels = new Map<string, CanvasTexture>()
 
-function label(text: string, state: LabelState, sub = '') {
-  const key = `${text}|${state}|${sub}`
+function label(text: string, state: LabelState, sub = '', width = 256) {
+  const key = `${text}|${state}|${sub}|${width}`
   const cached = labels.get(key)
   if (cached) return cached
   const canvas = document.createElement('canvas')
-  canvas.width = 256
+  canvas.width = width
   canvas.height = 96
   const ctx = canvas.getContext('2d')!
   ctx.fillStyle = state === 'on' ? '#d61f4f' : state === 'ready' ? '#3a1640' : '#1a0c1e'
   ctx.strokeStyle = state === 'on' ? '#ffe2a8' : state === 'ready' ? '#d2a14a' : '#4a2a40'
   ctx.lineWidth = 6
   ctx.beginPath()
-  ctx.roundRect(4, 4, 248, 88, 16)
+  ctx.roundRect(4, 4, width - 8, 88, 16)
   ctx.fill()
   ctx.stroke()
   ctx.fillStyle = state === 'on' ? '#fff6dc' : state === 'ready' ? '#ffd98a' : '#6a4a5a'
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
   ctx.font = `bold ${sub ? 36 : 42}px Georgia, serif`
-  ctx.fillText(text, 128, sub ? 36 : 50)
+  ctx.fillText(text, width / 2, sub ? 36 : 50, width - 20)
   if (sub) {
     ctx.font = 'bold 24px Georgia, serif'
-    ctx.fillText(sub, 128, 70)
+    ctx.fillText(sub, width / 2, 70, width - 20)
   }
   const texture = new CanvasTexture(canvas)
   texture.colorSpace = SRGBColorSpace
@@ -48,8 +49,8 @@ const goldText = (value: number) => value.toLocaleString('fi-FI', { maximumFract
 
 function MachineButton({ x, text, sub, state, onPress, labelAt }: {
   x: number; text: string; sub?: string; state: LabelState; onPress?: () => void
-  /** Where the label sits: on the bar under the reels, or on the front of the button deck. */
-  labelAt: 'bar' | 'deck'
+  /** Where the label sits: on the bar under the reels, or on the cabinet's right pillar above the last button. */
+  labelAt: 'bar' | 'pillar'
 }) {
   const [hovered, setHovered] = useState(false)
   const live = Boolean(onPress) && state !== 'idle'
@@ -70,9 +71,9 @@ function MachineButton({ x, text, sub, state, onPress, labelAt }: {
       <circleGeometry args={[0.052, 24]} />
       <meshBasicMaterial color="#ff4a70" toneMapped={false} />
     </mesh>}
-    <mesh position={bar ? [x, 1.3, 0.432] : [x, 1.17, 0.632]} scale={live && hovered ? 1.06 : 1} {...events}>
-      <planeGeometry args={bar ? [0.23, 0.086] : [0.17, 0.064]} />
-      <meshBasicMaterial map={label(text, state, sub)} toneMapped={false} />
+    <mesh position={bar ? [x, 1.3, 0.432] : [0.552, 1.3, 0.434]} scale={live && hovered ? 1.06 : 1} {...events}>
+      <planeGeometry args={bar ? [0.23, 0.086] : [0.104, 0.086]} />
+      <meshBasicMaterial map={label(text, state, sub, bar ? 256 : 116)} toneMapped={false} />
     </mesh>
   </group>
 }
@@ -111,20 +112,20 @@ export function CasinoMachineControls({ game, active }: { game: CasinoGame; acti
   return <group scale={SPLAT_MACHINE_SCALE}>
     {[0, 1, 2].map(reel => <MachineButton key={reel} x={x[reel]} labelAt="bar"
       text={holds[reel] ? 'LUKITTU' : 'LUKITSE'} state={holds[reel] ? 'on' : canHold ? 'ready' : 'idle'}
-      onPress={canHold ? () => game.toggleHold?.(reel) : undefined} />)}
+      onPress={canHold ? () => { playLock(!holds[reel]); game.toggleHold?.(reel) } : undefined} />)}
     {/* Clicking a reel also locks it, like the hold buttons under real reels. */}
     {canHold && reelHits.map((rx, reel) => <mesh key={reel} position={[rx, JACKPOT_PIVOTS.REEL_Y, 0.47]}
-      onClick={event => { stop(event); game.toggleHold?.(reel) }}>
+      onClick={event => { stop(event); playLock(!holds[reel]); game.toggleHold?.(reel) }}>
       <planeGeometry args={[0.22, 0.5]} />
       <meshBasicMaterial visible={false} />
     </mesh>)}
     <MachineButton x={x[3]} labelAt="bar" text="TUPLAA" sub={canDouble && game.doubleStake ? `${goldText(game.doubleStake)} kultaa` : undefined}
-      state={game.doubling ? 'on' : canDouble ? 'ready' : 'idle'} onPress={canDouble ? game.double : undefined} />
-    <MachineButton x={x[4]} labelAt="deck" text="PELAA" state={canSpin ? 'ready' : 'idle'} onPress={canSpin ? game.spin : undefined} />
+      state={game.doubling ? 'on' : canDouble ? 'ready' : 'idle'} onPress={canDouble ? () => { playPress(); game.double?.() } : undefined} />
+    <MachineButton x={x[4]} labelAt="pillar" text="PELAA" state={canSpin ? 'ready' : 'idle'} onPress={canSpin ? () => { playPress(); game.spin() } : undefined} />
     <mesh position={[px + 0.06, py + 0.38, pz]}
       onPointerOver={canSpin ? event => { stop(event); setLeverHover(true) } : undefined}
       onPointerOut={() => setLeverHover(false)}
-      onClick={canSpin ? event => { stop(event); game.spin() } : undefined}>
+      onClick={canSpin ? event => { stop(event); playPress(); game.spin() } : undefined}>
       <boxGeometry args={[0.26, 0.86, 0.26]} />
       <meshBasicMaterial visible={false} />
     </mesh>

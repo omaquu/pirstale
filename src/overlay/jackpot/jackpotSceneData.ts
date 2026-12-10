@@ -418,3 +418,6 @@ export function getJackpotMachineCloud(): KittDioramaCloud {
   ]))
   return cachedMachine
 }
+
+/** The painted reel glyphs, for printed pay tables. u is across, v is up, both about -0.07..0.07. */
+export const REEL_GLYPHS = GLYPHS

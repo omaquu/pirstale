@@ -87,12 +87,13 @@ function useDemoCasino(station: Station | null, select: (station: Station | null
 export default function CasinoHallPreview({ onClose }: { onClose: () => void }) {
   const settings = useCasinoHallSettings()
   const [station, setStation] = useState<Station | null>(null)
+  const [dealerShot, setDealerShot] = useState(false)
   const [panelOpen, setPanelOpen] = useState(true)
   const { game, number, holding, odds } = useDemoCasino(station, setStation)
   const tuning = settings[settings.style]
   return <div className="casino-preview">
     <div className="casino-preview-stage">
-      <RoomStage room="slots" shot={station ?? 'hall'} casino={game} number={number} />
+      <RoomStage room="slots" shot={dealerShot ? 'dealer' : station ?? 'hall'} casino={game} number={number} />
     </div>
     <aside className="casino-preview-panel" data-open={panelOpen}>
       <header>
@@ -112,13 +113,14 @@ export default function CasinoHallPreview({ onClose }: { onClose: () => void }) 
           <legend>Kamera ja pelit</legend>
           <div className="casino-preview-row">
             {([[null, 'Sali'], ['machine', 'Hedelmäpeli'], ['roulette', 'Ruletti']] as const).map(([id, label]) =>
-              <button key={label} type="button" aria-pressed={station === id} onClick={() => setStation(id)}>{label}</button>)}
+              <button key={label} type="button" aria-pressed={!dealerShot && station === id} onClick={() => { setDealerShot(false); setStation(id) }}>{label}</button>)}
+            <button type="button" aria-pressed={dealerShot} onClick={() => { setStation(null); setDealerShot(true) }}>Diileri</button>
           </div>
           <div className="casino-preview-row">
-            <button type="button" disabled={game.spinning} onClick={() => { setStation('machine'); game.spin() }}>
+            <button type="button" disabled={game.spinning} onClick={() => { setDealerShot(false); setStation('machine'); game.spin() }}>
               {holding ? 'Pyöräytä lukituin keloin' : 'Pyöräytä kone'}
             </button>
-            <button type="button" disabled={!game.spinRoulette} onClick={() => { setStation('roulette'); game.placeRouletteBet?.('red'); game.spinRoulette?.() }}>Pyöräytä ruletti</button>
+            <button type="button" disabled={!game.spinRoulette} onClick={() => { setDealerShot(false); setStation('roulette'); game.placeRouletteBet?.('red'); game.spinRoulette?.() }}>Pyöräytä ruletti</button>
           </div>
           <div className="casino-preview-row">
             {[0, 1, 2].map(reel => <button key={reel} type="button" aria-pressed={game.holds?.[reel]} disabled={!game.canHold}
@@ -126,6 +128,14 @@ export default function CasinoHallPreview({ onClose }: { onClose: () => void }) 
           </div>
           <p className="casino-preview-note">{!game.canHold ? 'Lukitus aukeaa hävityn pyöräytyksen jälkeen.'
             : odds === undefined ? 'Lukitse 1–2 kelaa.' : `Voittomahdollisuus lukituilla keloilla ${odds} %.`}</p>
+        </fieldset>
+        <fieldset>
+          <legend>Rulettidiileri</legend>
+          {([['splat', 'Gaussian-splatti (tarkat kasvot)'], ['depth', 'Depth-kuva (Depth Studio -asetukset)']] as const).map(([id, label]) =>
+            <label key={id} className="casino-preview-choice">
+              <input type="radio" name="casino-dealer" checked={settings.dealer === id}
+                onChange={() => updateCasinoHallSettings({ ...settings, dealer: id })} /> {label}
+            </label>)}
         </fieldset>
         <fieldset>
           <legend>Gaussian-muoto</legend>

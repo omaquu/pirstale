@@ -6,12 +6,15 @@ import { CasinoStation, type CasinoGame } from '../CasinoControls'
 import { RouletteFelt } from '../RouletteFelt'
 import { initialSlotSymbols } from '../slotMachine.mjs'
 import { CasinoDealer } from './CasinoDealer'
+import { CasinoDealerSplat } from './CasinoDealerSplat'
+import { PayTableSign } from './PayTableSign'
 import { CasinoLayer, CasinoPixelLayers, GAMES_LAYER, HALL_LAYER } from './CasinoPixelLayers'
 import { SplatHall, SplatRouletteTable, SplatSlotMachine } from './CasinoSplats'
 import { useCasinoHallSettings, type CasinoHallSettings } from './casinoHallSettings'
 
 export const CASINO_BACKGROUND = { splat: '#12060f', classic: '#35172a' } as const
 const noop = () => {}
+const DEALER_POSITION: [number, number, number] = [0.3, 1.225, -1.28]
 
 /** Positions of the two game stations, shared by RoomStage's camera shots. */
 export const CASINO_STATIONS = {
@@ -28,11 +31,14 @@ function CasinoGames({ game, number, settings }: { game: CasinoGame; number?: nu
       <SplatSlotMachine symbols={symbols} spinning={spinning} holds={game.holds ?? [false, false, false]}
         canHold={atMachine && Boolean(game.canHold) && !spinning} toggleHold={atMachine ? game.toggleHold : undefined}
         onLever={atMachine ? spin : undefined} leverDisabled={disabled} result={game.result} shape={settings.splatShape} />
+      <PayTableSign position={[-1.25, 0, 0.12]} rotation={[0, 0.38, 0]} />
     </CasinoStation>
     <CasinoStation {...CASINO_STATIONS.roulette} active={atRoulette} onPick={() => select('roulette')}>
       <SplatRouletteTable number={number} rolling={rolling} onSpin={atRoulette ? spinRoulette : undefined} shape={settings.splatShape}
         felt={<RouletteFelt wagers={atRoulette ? wagers : []} onPlace={atRoulette ? placeRouletteBet : undefined} />} />
-      <Suspense fallback={null}><CasinoDealer position={[0.3, 1.225, -1.28]} height={2.45} /></Suspense>
+      <Suspense fallback={null}>{settings.dealer === 'depth'
+        ? <CasinoDealer position={DEALER_POSITION} height={2.45} />
+        : <CasinoDealerSplat position={DEALER_POSITION} height={2.45} square={settings.splatShape === 'square'} />}</Suspense>
     </CasinoStation>
   </>
 }

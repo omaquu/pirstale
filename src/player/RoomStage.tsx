@@ -40,8 +40,10 @@ const shots = {
   },
   slots: {
     hall: { eye: [.1, 2.65, 8.6], look: [.12, 1.21, -.85] },
-    machine: { eye: [-1.94, 1.72, 2.84], look: [-2.42, 1.25, -.8] },
+    machine: { eye: [-2.5, 1.8, 3.15], look: [-2.95, 1.35, -.8] },
     roulette: { eye: [1.15, 4.03, 4.45], look: [1.12, 1.3, -.35] },
+    // Close-up of the roulette dealer for the test table's hall preview.
+    dealer: { eye: [1.76, 2.16, -.2], look: [1.8, 2.02, -1.57] },
   },
 } satisfies Record<SpatialRoom, Record<string, Tripod>>
 const compactCasinoShots = {

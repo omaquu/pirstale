@@ -17,8 +17,12 @@ export type CasinoLayerTuning = {
 
 export type CasinoStyleTuning = { hall: CasinoLayerTuning; games: CasinoLayerTuning }
 
+export type CasinoDealerStyle = 'splat' | 'depth'
+
 export type CasinoHallSettings = {
   style: CasinoHallStyle
+  /** The roulette dealer as a Gaussian splat or as the depth-displaced portrait. */
+  dealer: CasinoDealerStyle
   splatShape: SplatShapeMode
   splat: CasinoStyleTuning
   classic: CasinoStyleTuning
@@ -33,6 +37,7 @@ export const CASINO_TUNING = {
 
 export const DEFAULT_CASINO_HALL_SETTINGS: CasinoHallSettings = {
   style: 'splat',
+  dealer: 'splat',
   splatShape: 'auto',
   splat: {
     hall: { pixelSize: 3, dither: .3, brightness: 1.08, saturation: 1.12 },
@@ -66,6 +71,7 @@ export function readCasinoHallSettings(raw: unknown): CasinoHallSettings {
   const defaults = DEFAULT_CASINO_HALL_SETTINGS
   return {
     style: source.style === 'classic' ? 'classic' : 'splat',
+    dealer: source.dealer === 'depth' ? 'depth' : 'splat',
     splatShape: source.splatShape === 'round' || source.splatShape === 'square' ? source.splatShape : 'auto',
     splat: readStyle(source.splat, defaults.splat),
     classic: readStyle(source.classic, defaults.classic),

@@ -302,8 +302,8 @@ function buildRouletteTable(s: KittSurface) {
       if (!outer) continue
       const inner = insideTop(x, z, 0)
       if (inner) {
-        s.dot([x, 1.13, z], [0, 1, 0], step * 0.8, pigment(RAMPS.feltGreen, 0.3 + 0.4 * s.rand()), { thickness: 0.14, shape: 1 })
-        s.dot([x, 0.98, z], [0, -1, 0], step * 0.8, pigment(RAMPS.wood, 0.25), { thickness: 0.14, shape: 1 })
+        // Overlapping felt splats with no dark layer below, so no gaps show through as black dots.
+        s.dot([x, 1.13, z], [0, 1, 0], step * 1.05, pigment(RAMPS.feltGreen, 0.45 + 0.2 * s.rand()), { thickness: 0.14, shape: 1 })
       } else {
         const edge = !insideTop(x, z, 0.1)
         s.dot([x, edge ? 1.17 : 1.19, z], [0, 1, 0], step * 0.85, edge ? pigment(RAMPS.wood, 0.45 + 0.2 * s.rand()) : pigment(RAMPS.velvet, 0.3 + 0.3 * s.rand()),

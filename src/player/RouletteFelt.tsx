@@ -29,10 +29,6 @@ function createBettingMat() {
     ctx.lineWidth = 2
     ctx.strokeRect(cell.x, cell.y, cell.width, cell.height)
   }
-  for (let i = 0; i < 9200; i++) {
-    ctx.fillStyle = i % 2 ? '#0d3a2640' : '#82a98742'
-    ctx.fillRect((i * 7879) % width, (i * 5197) % height, 2, 1)
-  }
   ctx.fillStyle = '#fff0d4'
   for (const cell of rouletteFeltCells) {
     ctx.font = cell.height >= 65 && cell.width <= 75 ? 'bold 25px Georgia, serif' : 'bold 15px Georgia, serif'

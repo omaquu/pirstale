@@ -1,0 +1,200 @@
+// The roulette dealer as a Gaussian splat built from a Depth Studio photo and its depth map.
+// Every opaque pixel becomes a splat; the face is sampled at full resolution with small splats so it
+// stays sharp, the rest of the body at half resolution. Depth steps get "curtain" splats so the
+// figure stays closed when she turns toward the pointer.
+import { useEffect, useMemo, useRef } from 'react'
+import { useFrame } from '@react-three/fiber'
+import { useTexture } from '@react-three/drei'
+import {
+  Color, Float32BufferAttribute, GLSL3, InstancedBufferAttribute, InstancedBufferGeometry, MathUtils, Mesh, RawShaderMaterial, Vector2, Vector3, Vector4,
+  type Group,
+} from 'three'
+import { DEALER_VIEW } from './CasinoDealer'
+
+export type DealerPortrait = {
+  /** Image and depth map in public/cards/market/. */
+  image: string
+  depth: string
+  /** Face box in source pixels (0..1 of width and height), sampled at full resolution. */
+  face: [number, number, number, number]
+}
+
+export const VAMPIRE_DEALER: DealerPortrait = { image: 'casino-dealer.webp', depth: 'casino-dealer-depth.webp', face: [0.36, 0.05, 0.62, 0.2] }
+
+type Cloud = { count: number; pos: Float32Array; color: Float32Array; size: Float32Array; normal: Float32Array }
+
+function pixels(image: HTMLImageElement) {
+  const canvas = document.createElement('canvas')
+  canvas.width = image.width
+  canvas.height = image.height
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!
+  ctx.drawImage(image, 0, 0)
+  return ctx.getImageData(0, 0, image.width, image.height).data
+}
+
+const srgbToLinear = (c: number) => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+
+export function buildPortraitCloud(image: HTMLImageElement, depthImage: HTMLImageElement, portrait: DealerPortrait, height: number, intensity: number): Cloud {
+  const W = image.width
+  const H = image.height
+  const rgba = pixels(image)
+  const depthCanvas = document.createElement('canvas')
+  depthCanvas.width = W
+  depthCanvas.height = H
+  const dctx = depthCanvas.getContext('2d', { willReadFrequently: true })!
+  dctx.drawImage(depthImage, 0, 0, W, H)
+  const depthData = dctx.getImageData(0, 0, W, H).data
+  const unit = height / H
+  const width = W * unit
+  const depthAt = (x: number, y: number) => {
+    const i = (Math.min(H - 1, Math.max(0, y)) * W + Math.min(W - 1, Math.max(0, x))) * 4
+    const d = depthData[i] / 255
+    return ((DEALER_VIEW.invertDepth ? 1 - d : d) - 0.5) * intensity * width
+  }
+  const [fx0, fy0, fx1, fy1] = portrait.face
+  const face = (x: number, y: number) => x >= fx0 * W && x <= fx1 * W && y >= fy0 * H && y <= fy1 * H
+
+  const pos: number[] = []
+  const color: number[] = []
+  const size: number[] = []
+  const normal: number[] = []
+  const push = (x: number, y: number, z: number, r: number, g: number, b: number, s: number, n: [number, number, number]) => {
+    pos.push(x, y, z)
+    color.push(r, g, b)
+    size.push(s)
+    normal.push(...n)
+  }
+  const sample = (px: number, py: number, step: number) => {
+    const i = (py * W + px) * 4
+    if (rgba[i + 3] < 128) return
+    const r = srgbToLinear(rgba[i] / 255)
+    const g = srgbToLinear(rgba[i + 1] / 255)
+    const b = srgbToLinear(rgba[i + 2] / 255)
+    const z = depthAt(px, py)
+    const dzdx = (depthAt(px + step, py) - depthAt(px - step, py)) / (2 * step * unit)
+    const dzdy = (depthAt(px, py - step) - depthAt(px, py + step)) / (2 * step * unit)
+    const n = new Vector3(-dzdx, -dzdy, 1).normalize()
+    const x = (px + 0.5) * unit - width / 2
+    const y = height / 2 - (py + 0.5) * unit
+    push(x, y, z, r, g, b, step * unit * 0.72, [n.x, n.y, n.z])
+    // Curtain: close the gap down to a deeper neighbour so turning never shows holes.
+    const neighbours = [depthAt(px + step, py), depthAt(px - step, py), depthAt(px, py + step), depthAt(px, py - step)]
+    const drop = z - Math.min(...neighbours)
+    if (drop > step * unit * 1.2) {
+      const layers = Math.min(10, Math.ceil(drop / (step * unit)))
+      for (let k = 1; k <= layers; k++) push(x, y, z - (drop * k) / (layers + 1), r * 0.7, g * 0.7, b * 0.7, step * unit * 0.72, [n.x, n.y, n.z])
+    }
+  }
+  for (let py = 0; py < H; py += 2) {
+    for (let px = 0; px < W; px += 2) if (!face(px, py)) sample(px, py, 2)
+  }
+  for (let py = Math.floor(fy0 * H); py < fy1 * H; py++) {
+    for (let px = Math.floor(fx0 * W); px < fx1 * W; px++) sample(px, py, 1)
+  }
+  return {
+    count: size.length,
+    pos: Float32Array.from(pos),
+    color: Float32Array.from(color),
+    size: Float32Array.from(size),
+    normal: Float32Array.from(normal),
+  }
+}
+
+const vertexShader = /* glsl */ `
+precision highp float;
+in vec2 corner;
+in vec3 iPos;
+in vec3 iColor;
+in float iSize;
+in vec3 iNormal;
+uniform mat4 modelMatrix;
+uniform mat4 modelViewMatrix;
+uniform mat4 projectionMatrix;
+uniform vec2 uBuffer;
+uniform vec3 uAmbient;
+uniform vec3 uDirectional;
+uniform vec3 uLightDir;
+out vec2 vOffset;
+out vec3 vColor;
+void main() {
+  vec4 clip = projectionMatrix * modelViewMatrix * vec4(iPos, 1.0);
+  // Splat radius in buffer pixels, at least one pixel so the figure never breaks up.
+  float px = max(0.75, iSize * projectionMatrix[1][1] * uBuffer.y * 0.5 / clip.w);
+  vec2 offset = corner * (px + 0.5);
+  gl_Position = clip + vec4(offset / (uBuffer * 0.5) * clip.w, 0.0, 0.0);
+  vec3 n = normalize(mat3(modelMatrix) * iNormal);
+  float ndl = max(dot(n, normalize(uLightDir)), 0.0);
+  vColor = iColor * (uAmbient + uDirectional * ndl);
+  vOffset = corner * (px + 0.5) / px;
+}
+`
+
+const fragmentShader = /* glsl */ `
+precision highp float;
+uniform int uSquare;
+in vec2 vOffset;
+in vec3 vColor;
+out vec4 outColor;
+void main() {
+  if (uSquare == 0 && dot(vOffset, vOffset) > 1.45) discard;
+  outColor = vec4(vColor, 1.0);
+}
+`
+
+function createCloudMesh(cloud: Cloud) {
+  const geometry = new InstancedBufferGeometry()
+  geometry.setAttribute('corner', new Float32BufferAttribute([-1, -1, 1, -1, 1, 1, -1, 1], 2))
+  geometry.setIndex([0, 1, 2, 0, 2, 3])
+  geometry.setAttribute('iPos', new InstancedBufferAttribute(cloud.pos, 3))
+  geometry.setAttribute('iColor', new InstancedBufferAttribute(cloud.color, 3))
+  geometry.setAttribute('iSize', new InstancedBufferAttribute(cloud.size, 1))
+  geometry.setAttribute('iNormal', new InstancedBufferAttribute(cloud.normal, 3))
+  geometry.instanceCount = cloud.count
+  const material = new RawShaderMaterial({
+    glslVersion: GLSL3, vertexShader, fragmentShader,
+    uniforms: {
+      uBuffer: { value: new Vector2(640, 480) },
+      uAmbient: { value: new Color('#ffffff').multiplyScalar(DEALER_VIEW.ambient) },
+      uDirectional: { value: new Color('#ffffff').multiplyScalar(DEALER_VIEW.directional) },
+      uLightDir: { value: new Vector3(-0.35, 0.55, 1).normalize() },
+      uSquare: { value: 0 },
+    },
+  })
+  const mesh = new Mesh(geometry, material)
+  mesh.frustumCulled = false
+  const viewport = new Vector4()
+  mesh.onBeforeRender = renderer => {
+    renderer.getCurrentViewport(viewport)
+    material.uniforms.uBuffer.value.set(Math.max(1, viewport.z), Math.max(1, viewport.w))
+  }
+  return mesh
+}
+
+export function CasinoDealerSplat({ position, height = 2.45, portrait = VAMPIRE_DEALER, square = false }: {
+  position: [number, number, number]; height?: number; portrait?: DealerPortrait; square?: boolean
+}) {
+  const art = `${import.meta.env.BASE_URL}cards/market/`
+  const [image, depth] = useTexture([art + portrait.image, art + portrait.depth])
+  const mesh = useMemo(() => createCloudMesh(buildPortraitCloud(image.image as HTMLImageElement, depth.image as HTMLImageElement,
+    portrait, height, DEALER_VIEW.depthIntensity)), [image, depth, portrait, height])
+  useEffect(() => () => {
+    mesh.geometry.dispose()
+    ;(mesh.material as RawShaderMaterial).dispose()
+  }, [mesh])
+  useEffect(() => { (mesh.material as RawShaderMaterial).uniforms.uSquare.value = square ? 1 : 0 }, [mesh, square])
+
+  const pivot = useRef<Group>(null)
+  const turn = useRef({ yaw: 0, pitch: 0 })
+  useFrame(({ pointer, clock }, delta) => {
+    if (!pivot.current) return
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches
+    const follow = DEALER_VIEW.followPointer && !still
+    const yaw = follow ? pointer.x * 0.3 * DEALER_VIEW.rotationSensitivity : 0
+    const pitch = follow ? -pointer.y * 0.12 * DEALER_VIEW.rotationSensitivity : 0
+    turn.current.yaw = MathUtils.damp(turn.current.yaw, yaw, 4, Math.min(delta, 0.05))
+    turn.current.pitch = MathUtils.damp(turn.current.pitch, pitch, 4, Math.min(delta, 0.05))
+    pivot.current.rotation.set(turn.current.pitch, turn.current.yaw, 0)
+    pivot.current.position.y = position[1] + (still ? 0 : Math.sin(clock.elapsedTime * 1.3) * 0.006)
+  })
+  return <group ref={pivot} position={position}><primitive object={mesh} /></group>
+}

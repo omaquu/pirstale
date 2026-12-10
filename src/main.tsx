@@ -1,5 +1,5 @@
 import { partyAuras } from './cards/partyAuras.mjs'
-import { officialRaidBossId, raidBossId } from './cards/raidBosses.mjs'
+import { liveRaidBossId, raidBossId } from './cards/raidBosses.mjs'
 import { pirstaleLogo } from './cards/artUrls'
 import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -327,7 +327,7 @@ function Overlay() {
   const round = demoTable?.round ?? (ikiActive || kalmaActive || kittActive || sandwormActive || gunslingerActive || lilithActive || godzillaActive || testBoss !== undefined ? undefined : table?.round)
   const selectedBoss = round?.bossId ?? testBoss ?? (preview ? localBoss : undefined)
   const bossId: BossKind = ikiActive ? 'iki-turso' : kalmaActive ? 'kalma' : kittActive ? 'kitt' : sandwormActive ? 'sandworm' : gunslingerActive ? 'gunslinger' : lilithActive ? 'lilith' : godzillaActive ? 'godzilla'
-    : (selectedBoss ? raidBossId(selectedBoss) : officialRaidBossId(table?.bossId)) as BossKind
+    : (selectedBoss ? raidBossId(selectedBoss) : liveRaidBossId(table?.bossId)) as BossKind
   useEffect(() => {
     if (kalmaActive && kalmaPreview.hp === 0) setLocalBossShatterAt(at => Number.isFinite(at) ? at : performance.now())
   }, [kalmaActive, kalmaPreview.hp])
@@ -3949,7 +3949,7 @@ function Overlay() {
                   onClick={() => chooseBoss('lilith')}>Lilith · Veritemppeli</button>}
                 {preview && !roundActive && <button type="button" aria-pressed={godzillaArenaActive}
                   onClick={() => chooseBoss('godzilla')}>Godzilla · Kaiju</button>}
-                {preview && !roundActive && <button type="button" aria-pressed={bossId === 'jackpot'}
+                {preview && <button type="button" aria-pressed={bossId === 'jackpot'}
                   onClick={() => chooseBoss('jackpot')}>🎰 Onnenpotti · Kasino</button>}
                 {preview && bossId === 'jackpot' && (
                   <>

@@ -1,4 +1,4 @@
-import { bossBalanceFor, bossRewardsFor, isOfficialRaidBoss, officialRaidBosses, officialRaidBossId } from '../cards/raidBosses.mjs'
+import { bossBalanceFor, bossRewardsFor, isOfficialRaidBoss, liveRaidBossId, officialRaidBosses, officialRaidBossId } from '../cards/raidBosses.mjs'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { BossKind, PracticeTable } from '../cards/card'
 import { workshopFetch } from '../cards/practice'
@@ -167,10 +167,11 @@ export default function AdminPanel() {
 
   const available = data?.bosses?.filter(boss => isOfficialRaidBoss(boss.id))
   const bosses = available?.length ? available : FALLBACK_BOSSES
+  const liveBossId = liveRaidBossId(data?.table?.bossId) as BossKind
   const activeBossId = officialRaidBossId(data?.table?.bossId)
   const round = data?.table?.round
   const profiles = data?.profiles ?? []
-  const bossNameOf = (id?: BossKind) => bosses.find((b) => b.id === id)?.name ?? id ?? '—'
+  const bossNameOf = (id?: BossKind) => id === 'jackpot' ? '🎰 Onnenpotti (yllätys)' : bosses.find((b) => b.id === id)?.name ?? id ?? '—'
   const nextBossInfo = data?.table?.nextBoss
   const upcomingBossId = nextBossInfo?.bossId && isOfficialRaidBoss(nextBossInfo.bossId) ? nextBossInfo.bossId : activeBossId
   const activeSeasonName =
@@ -188,7 +189,7 @@ export default function AdminPanel() {
         <div className="admin-brand">
           <h1>Pirstale · Admin-paneeli</h1>
           <span>
-            Aktiivinen: <b>{bossNameOf(activeBossId)}</b> · Tila: <b>{round?.phase ?? 'IDLE'}</b> ({round?.slots?.length ?? 0}/12 korttia) ·{' '}
+            Aktiivinen: <b>{bossNameOf(liveBossId)}</b> · Tila: <b>{round?.phase ?? 'IDLE'}</b> ({round?.slots?.length ?? 0}/12 korttia) ·{' '}
             <b>{activeSeasonName}</b>
           </span>
           {timerLabel && (
@@ -247,6 +248,16 @@ export default function AdminPanel() {
             >
               ⚔ Käynnistä raidi (avaa liittyminen · {bossNameOf(upcomingBossId)})
             </button>
+            <button
+              type="button"
+              disabled={busy || round?.phase === 'REVEAL_AND_BATTLE'}
+              onClick={() => runAction('🎰 Onnenpotti avattu — yllätysraidi odottaa pelaajia!', '?admin=1', { action: 'open_raid', bossId: 'jackpot' })}
+            >
+              🎰 Käynnistä Onnenpotti nyt
+            </button>
+            <a className="button-link" href={`${basePath}overlay/?preview=1&boss=jackpot`} target="_blank" rel="noopener noreferrer">
+              🎰 Onnenpotti-testipöytä ↗
+            </a>
             <button
               type="button"
               className="primary"

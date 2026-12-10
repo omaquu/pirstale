@@ -135,3 +135,50 @@ test('settlement pays prizes on the server and spends no durability', async () =
     assert.equal(hero.condition.spent ?? 0, 0, 'surprise raid must not wear the card')
   }
 })
+
+test('admin surprise chance inserts Onnenpotti before the rotation boss, which arrives the hour after', async (t) => {
+  const { normalizeBossRules, validateBossRules, nextScheduledBoss } = await import('../src/cards/raidBosses.mjs')
+  assert.equal(normalizeBossRules(undefined).surpriseChance, 0, 'surprise raids stay off until the admin enables them')
+  assert.throws(() => validateBossRules({ rotation: ['kitt'], surpriseChance: 1.5 }), /Onnenpotti/)
+  const rules = validateBossRules({ rotation: ['kitt', 'spider'], surpriseChance: 0.25 })
+  assert.equal(rules.surpriseChance, 0.25)
+  assert.equal(rules.seasons.find(s => s.id === rules.activeSeason).surpriseChance, 0.25)
+
+  const start = Date.UTC(2026, 11, 10, 12)
+  let state = { ...makeInitialTableState(start + 600001), rules: { bosses: { rotation: ['kitt', 'spider'], surpriseChance: 1 } } }
+  state = { ...state, bossId: 'kitt', scheduledBossId: 'kitt', round: { ...state.round, bossId: 'kitt', phase: 'IDLE' } }
+  const engine = createWorkshopEngine({ storage: {
+    getTable: async () => state,
+    setTable: async (value) => { state = structuredClone(value) },
+    getProfile: async () => undefined,
+    setProfile: async () => {},
+  } })
+  t.mock.method(Math, 'random', () => 0.5)
+  const surprise = await engine.reconcile(start + bossHourMs)
+  assert.equal(surprise.round.bossId, 'jackpot')
+  assert.equal(surprise.round.phase, 'PLAY_CARD')
+  assert.equal(surprise.round.weather, 'clear')
+  assert.equal(surprise.scheduledBossId, 'kitt', 'the rotation position does not advance')
+  assert.equal(nextScheduledBoss(state.rules.bosses, surprise.scheduledBossId), 'spider')
+
+  // The surprise survives a reload on a live (non-preview) engine and the next hour returns to the rotation.
+  state = { ...state, rules: { bosses: { rotation: ['kitt', 'spider'], surpriseChance: 0 } },
+    round: { ...state.round, phase: 'IDLE' }, bossHour: Math.floor((start + bossHourMs) / bossHourMs) }
+  assert.equal((await engine.reconcile(start + bossHourMs + 1000)).bossId, 'jackpot')
+  const after = await engine.reconcile(start + 2 * bossHourMs)
+  assert.equal(after.round.bossId, 'spider')
+})
+
+test('admin can open Onnenpotti right away on the live table', async () => {
+  let state = makeInitialTableState(Date.UTC(2026, 11, 10, 12, 30))
+  const engine = createWorkshopEngine({ storage: {
+    getTable: async () => state,
+    setTable: async (value) => { state = structuredClone(value) },
+    getProfile: async () => undefined,
+    setProfile: async () => {},
+  } })
+  const opened = await engine.handleRequest({ method: 'POST', query: new URLSearchParams('admin=1'), input: { action: 'open_raid', bossId: 'jackpot' } })
+  assert.equal(opened.status, 200)
+  assert.equal(opened.body.round.bossId, 'jackpot')
+  assert.equal(opened.body.round.phase, 'PLAY_CARD')
+})

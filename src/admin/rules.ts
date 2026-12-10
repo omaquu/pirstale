@@ -35,6 +35,8 @@ export type SeasonConfig = {
   rewards: Partial<Record<BossKind, BossRewards>>
   seasonPacks: string[]
   weather?: WeatherRules
+  /** Chance (0..1) that Onnenpotti replaces a scheduled hourly raid. */
+  surpriseChance?: number
 }
 
 export type BossRules = {
@@ -44,6 +46,7 @@ export type BossRules = {
   rewards?: Partial<Record<BossKind, BossRewards>>
   seasonPacks?: string[]
   weather?: WeatherRules
+  surpriseChance?: number
   seasons?: SeasonConfig[]
 }
 

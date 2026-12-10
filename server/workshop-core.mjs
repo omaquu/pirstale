@@ -24,6 +24,9 @@ import {
   nextScheduledBoss,
   normalizeBossBalance,
   normalizeBossRewards,
+  liveRaidBossId,
+  surpriseChanceFor,
+  SURPRISE_RAID_BOSS,
 } from '../src/cards/raidBosses.mjs'
 import { ikiTursoCombat } from '../src/cards/ikiTursoCombat.mjs'
 import { kittCombat, pickAdjacentLivingPair, pickSmokeTargets } from '../src/cards/kittCombat.mjs'
@@ -2185,7 +2188,7 @@ export function createWorkshopEngine({
   onBroadcast = null,
   allowPreviewBosses = false,
 }) {
-  const selectableBossId = allowPreviewBosses ? raidBossId : officialRaidBossId
+  const selectableBossId = allowPreviewBosses ? raidBossId : liveRaidBossId
   function rewardPhase(previous, now) {
     const round = { ...previous, phase: 'REWARD', startedAt: now }
     const reportAt = podiumStartsAt(round)
@@ -2374,7 +2377,10 @@ export function createWorkshopEngine({
       state = await settleBattle(state, now)
     }
     if (state.round.phase === 'REWARD' && state.round.phaseEndsAt > 0 && now >= state.round.phaseEndsAt) {
-      const bossId = selectableBossId(state.bossId)
+      // After a surprise raid the table shows the rotation boss that comes next.
+      const bossId = state.bossId === SURPRISE_RAID_BOSS
+        ? nextScheduledBoss(state.rules?.bosses, state.scheduledBossId)
+        : selectableBossId(state.bossId)
       const idle = makeIdleRound(bossId, bossBalanceFor(state.rules?.bosses, bossId))
       const won = state.round.winner === 'party' && state.round.bossId === idle.bossId
       state = await saveTable({
@@ -2385,7 +2391,10 @@ export function createWorkshopEngine({
     const hour = Math.floor(now / bossHourMs)
     if (state.round.phase === 'IDLE' && (state.bossHour === undefined || state.bossHour < hour)) {
       const queuedBoss = isOfficialRaidBoss(state.nextBossId) ? state.nextBossId : null
-      const bossId = queuedBoss ?? nextScheduledBoss(state.rules?.bosses, state.scheduledBossId ?? state.bossId)
+      const previousScheduled = state.scheduledBossId ?? state.bossId
+      // A surprise raid is inserted before the rotation boss, which then arrives the hour after.
+      const surprise = !queuedBoss && Math.random() < surpriseChanceFor(state.rules?.bosses)
+      const bossId = surprise ? SURPRISE_RAID_BOSS : queuedBoss ?? nextScheduledBoss(state.rules?.bosses, previousScheduled)
       const balance = bossBalanceFor(state.rules?.bosses, bossId)
       const rewards = bossRewardsFor(state.rules?.bosses, bossId)
       const seasonPacks = seasonPacksFor(state.rules?.bosses)
@@ -2398,7 +2407,7 @@ export function createWorkshopEngine({
         : makeIdleRound(bossId, balance)
       const placed = round.phase === 'PLAY_CARD' && state.waitlist.length
         ? await seatWaitingPlayers(round, state.waitlist) : { round, waitlist: state.waitlist }
-      state = await saveTable({ ...state, bossHour: hour, bossId, scheduledBossId: bossId, nextBossId: undefined, ...placed })
+      state = await saveTable({ ...state, bossHour: hour, bossId, scheduledBossId: surprise ? previousScheduled : bossId, nextBossId: undefined, ...placed })
     }
     return state
   }

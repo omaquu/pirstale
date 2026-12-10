@@ -14,6 +14,7 @@ function lootSummary(entry: CombatReportEntry) {
   if (entry.equipPacksWon) rewards.push(`${entry.equipPacksWon} varustepakka${entry.equipPacksWon > 1 ? 'a' : ''}`)
   if (entry.heroPacksWon) rewards.push(`${entry.heroPacksWon} hahmopakka${entry.heroPacksWon > 1 ? 'a' : ''}`)
   for (const id of entry.gearWon ?? []) rewards.push(allConsumables.find(item => item.id === id)?.label ?? id)
+  if (entry.jackpotPrize === 'loss') rewards.unshift('💔 Oma pyöräytys: ei voittoa')
   return rewards.join(' · ')
 }
 

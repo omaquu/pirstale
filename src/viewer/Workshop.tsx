@@ -757,6 +757,8 @@ export default function Workshop({ embedded = false, onSave, vaultPacksTarget }:
       return
     }
     if (!round || (round.phase !== 'PLAY_CARD')) return
+    // Onnenpotti is opt-in: auto-send never joins it, the player has to join by hand.
+    if (round.bossId === 'jackpot') return
     const alreadyIn = round.slots.some((s) => s.id === ownSlotId)
     if (alreadyIn) {
       if (autoCountedRoundId.current !== round.id) {
@@ -909,6 +911,9 @@ export default function Workshop({ embedded = false, onSave, vaultPacksTarget }:
                     : 'Lähetä automaattisesti'}
                 </span>
               </label>
+              {autoSend && round?.bossId === 'jackpot' && round.phase === 'PLAY_CARD' && !round.slots.some((s) => s.id === ownSlotId) && (
+                <span>🎰 Onnenpottiin automaattilähetys ei osallistu. Liity itse, jos haluat pyöräyttää.</span>
+              )}
               {round?.phase === 'PLAY_CARD' && !round.scheduled && round.slots.length > 0 && (
                 <button className="play-card secondary-play" disabled={busy || !connected} onClick={startRoundNow}>
                   Aloita taistelu nyt ({round.slots.length} korttia)

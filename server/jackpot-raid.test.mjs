@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { freshCondition, starterDraft, weaponCards, collection } from '../src/cards/equipment.mjs'
 import { starterHero } from '../src/cards/heroes.mjs'
-import { jackpotChances, jackpotTiming, resolveJackpotSpin } from '../src/cards/jackpotRaid.mjs'
+import { jackpotChances, jackpotCoinRainGold, jackpotTiming, resolveJackpotSpin } from '../src/cards/jackpotRaid.mjs'
 import { isOfficialRaidBoss, isRaidBoss } from '../src/cards/raidBosses.mjs'
 import { lootFlightStart, podiumStartsAt, spiderGoldFlights } from '../src/cards/raidResults.mjs'
 import { rollRaidWeather } from '../src/cards/raidWeather.mjs'
@@ -32,38 +32,77 @@ test('Onnenpotti is a preview raid until the owner approves it', () => {
 })
 
 test('spin odds cover every roll once and can lose', () => {
-  const counts = { hero: 0, gear: 0, gold: 0, loss: 0 }
+  const counts = { hero: 0, gear: 0, gold: 0, coinRain: 0, loss: 0 }
   for (let roll = 0; roll < 100; roll++) {
     const spin = resolveJackpotSpin(roll)
     counts[spin.prize]++
     if (spin.prize === 'loss') assert.ok(new Set(spin.symbols).size > 1, 'a losing spin must not show three of a kind')
     else assert.equal(new Set(spin.symbols).size, 1)
   }
-  assert.deepEqual(counts, { hero: jackpotChances.hero, gear: jackpotChances.gear, gold: jackpotChances.gold, loss: jackpotChances.loss })
+  assert.deepEqual(counts, jackpotChances)
   assert.ok(jackpotChances.loss > 0)
   assert.equal(resolveJackpotSpin(0, false).prize, 'gear', 'disabled hero packs fall through to the next tier')
 })
 
 for (const count of [1, 5, 12]) {
-  test(`every one of ${count} heroes strikes once before the single spin`, () => {
+  test(`each of ${count} heroes takes a turn: hit, own spin, own result`, () => {
     const result = resolveBattle(round(count, 'gold'))
     const attacks = result.timeline.filter(ev => ev.kind === 'attack')
-    assert.equal(attacks.length, count)
-    assert.deepEqual(attacks.map(ev => ev.slotId), makeGroup(count).map(slot => slot.id))
     const spins = result.timeline.filter(ev => ev.kind === 'jackpot_spin')
-    assert.equal(spins.length, 1)
-    assert.ok(spins[0].atMs > attacks.at(-1).atMs)
+    const results = result.timeline.filter(ev => ev.kind === 'jackpot_result')
+    const ids = makeGroup(count).map(slot => slot.id)
+    assert.deepEqual(attacks.map(ev => ev.slotId), ids)
+    assert.deepEqual(spins.map(ev => ev.slotId), ids)
+    assert.deepEqual(results.map(ev => ev.slotId), ids)
+    for (let i = 0; i < count; i++) {
+      assert.equal(spins[i].atMs, attacks[i].atMs + jackpotTiming.leverAfterHitMs)
+      assert.equal(results[i].atMs, spins[i].atMs + jackpotTiming.resultAfterSpinMs)
+      if (i + 1 < count) assert.ok(attacks[i + 1].atMs > results[i].atMs, 'the next turn starts after the result is shown')
+    }
     const done = result.timeline.find(ev => ev.kind === 'boss_down')
-    assert.equal(done.atMs, spins[0].atMs + jackpotTiming.resultAfterSpinMs)
+    assert.equal(done.atMs, results.at(-1).atMs + jackpotTiming.finaleAfterLastResultMs)
     assert.equal(result.combatReport.length, count)
     for (const outcome of Object.values(result.outcomes)) {
       assert.equal(outcome.hp, 120, 'the machine never hurts heroes')
-      assert.ok(outcome.goldWon > 0)
+      assert.equal(outcome.goldWon, 0.25)
     }
   })
 }
 
-test('jackpot gives every participant a hero pack that flies from the machine', () => {
+test('prizes are personal: winners get their own prize and losers get nothing', () => {
+  const result = resolveJackpotRound(round(6, 'mixed'))
+  const bySlot = Object.fromEntries(result.timeline.filter(ev => ev.kind === 'jackpot_result').map(ev => [ev.slotId, ev.jackpotPrize]))
+  assert.deepEqual(Object.values(bySlot), ['hero', 'loss', 'gear', 'gold', 'loss', 'coinRain'])
+  const out = (i) => result.outcomes['jackpot-slot-' + i]
+  const rain = jackpotCoinRainGold
+  assert.equal(out(0).heroPackIds.length, 1)
+  assert.equal(out(0).goldWon, rain)
+  assert.deepEqual([out(1).heroPackIds.length, out(1).gearWon.length, out(1).goldWon], [0, 0, rain], 'a loser only shares the coin rain')
+  assert.equal(out(2).gearWon.length, 2)
+  assert.equal(out(3).goldWon, 0.25 + rain)
+  assert.equal(out(5).goldWon, rain)
+  assert.equal(result.chestDrops.filter(drop => drop.slotId === 'jackpot-slot-0').length, 1)
+  assert.equal(result.chestDrops.filter(drop => drop.slotId === 'jackpot-slot-2').length, 2)
+  assert.equal(result.chestDrops.length, 3)
+  assert.equal(result.winner, 'party')
+})
+
+test('without the coin rain combo a loser wins nothing while a neighbour wins', () => {
+  const result = resolveJackpotRound({ ...round(3), jackpotForce: undefined }, (() => {
+    const rolls = [0, 0.0, 0, 0.99, 0, 0.99]
+    let i = 0
+    return () => rolls[i++ % rolls.length]
+  })())
+  const prizes = result.timeline.filter(ev => ev.kind === 'jackpot_result').map(ev => ev.jackpotPrize)
+  assert.deepEqual(prizes, ['hero', 'loss', 'loss'])
+  assert.equal(result.outcomes['jackpot-slot-0'].heroPackIds.length, 1)
+  for (const i of [1, 2]) {
+    const outcome = result.outcomes['jackpot-slot-' + i]
+    assert.deepEqual([outcome.heroPackIds.length, outcome.gearWon.length, outcome.goldWon], [0, 0, 0])
+  }
+})
+
+test('jackpot gives every hero who spun it a hero pack that flies from the machine', () => {
   const result = resolveJackpotRound(round(5, 'hero'))
   assert.equal(result.winner, 'party')
   assert.equal(result.chestDrops.length, 5)
@@ -74,7 +113,7 @@ test('jackpot gives every participant a hero pack that flies from the machine', 
   }
 })
 
-test('second tier gives each participant one weapon card and one equipment card', () => {
+test('second tier gives the winner one weapon card and one equipment card', () => {
   const result = resolveJackpotRound(round(3, 'gear'))
   const weaponIds = new Set(weaponCards.map(card => card.id))
   const equipmentIds = new Set(collection.map(card => card.id))
@@ -86,11 +125,12 @@ test('second tier gives each participant one weapon card and one equipment card'
   assert.equal(result.chestDrops.length, 6)
 })
 
-test('a losing spin pays nothing and plays the sad ending', () => {
+test('when nobody wins the round plays the sad ending', () => {
   const result = resolveJackpotRound(round(4, 'loss'))
   assert.equal(result.winner, 'boss')
   assert.equal(result.chestDrops.length, 0)
-  assert.ok(result.timeline.some(ev => ev.kind === 'jackpot_miss'))
+  assert.equal(result.timeline.filter(ev => ev.kind === 'jackpot_result' && ev.jackpotPrize === 'loss').length, 4)
+  assert.ok(result.timeline.at(-1).kind === 'jackpot_miss')
   assert.ok(!result.timeline.some(ev => ev.kind === 'boss_down'))
   assert.ok(Object.values(result.outcomes).every(outcome => outcome.goldWon === 0 && outcome.heroPackIds.length === 0))
 })
@@ -167,6 +207,24 @@ test('admin surprise chance inserts Onnenpotti before the rotation boss, which a
   assert.equal((await engine.reconcile(start + bossHourMs + 1000)).bossId, 'jackpot')
   const after = await engine.reconcile(start + 2 * bossHourMs)
   assert.equal(after.round.bossId, 'spider')
+})
+
+test('Onnenpotti is opt-in: queued cards are not seated automatically', async (t) => {
+  const start = Date.UTC(2026, 11, 10, 12)
+  const queued = makeGroup(2).map(slot => ({ ...slot, draft: { ...slot.draft, hero: { ...starterHero } } }))
+  let state = { ...makeInitialTableState(start + 600001), rules: { bosses: { rotation: ['kitt'], surpriseChance: 1 } }, waitlist: queued }
+  state = { ...state, bossId: 'kitt', scheduledBossId: 'kitt', round: { ...state.round, bossId: 'kitt', phase: 'IDLE' } }
+  const engine = createWorkshopEngine({ storage: {
+    getTable: async () => state,
+    setTable: async (value) => { state = structuredClone(value) },
+    getProfile: async () => undefined,
+    setProfile: async () => {},
+  } })
+  t.mock.method(Math, 'random', () => 0.5)
+  const surprise = await engine.reconcile(start + bossHourMs)
+  assert.equal(surprise.round.bossId, 'jackpot')
+  assert.equal(surprise.round.slots.length, 0, 'nobody is put in the machine without joining')
+  assert.equal(surprise.waitlist.length, 2, 'queued cards wait for the next regular boss')
 })
 
 test('admin can open Onnenpotti right away on the live table', async () => {

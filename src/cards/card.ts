@@ -20,6 +20,7 @@ import {
 } from './equipment.mjs'
 
 export type { Draft }
+export type JackpotPrize = 'hero' | 'gear' | 'gold' | 'coinRain' | 'loss'
 export type BossKind = 'warden' | 'spider' | 'ember' | 'angler' | 'wasp' | 'iki-turso' | 'kalma' | 'kitt' | 'sandworm' | 'gunslinger' | 'lilith' | 'godzilla' | 'jackpot'
 export type RoundPhase = 'IDLE' | 'PLAY_CARD' | 'REVEAL_AND_BATTLE' | 'REWARD'
 
@@ -53,6 +54,7 @@ export type CombatReportEntry = {
   goldWon?: number
   goldBonusPct?: number
   gearWon?: string[]
+  jackpotPrize?: JackpotPrize
   survived: boolean
 }
 
@@ -117,9 +119,11 @@ export type BattleEvent = {
     | 'card_down'
     | 'boss_down'
     | 'jackpot_spin'
+    | 'jackpot_result'
     | 'jackpot_miss'
   jackpotSymbols?: ('cherry' | 'lemon' | 'bell' | 'gold' | 'equipment' | 'hero' | 'grape')[]
-  jackpotPrize?: 'hero' | 'gear' | 'gold' | 'loss'
+  jackpotPrize?: JackpotPrize
+  jackpotGold?: number
   kalmaSkullTargets?: string[]
   kalmaShieldHp?: number
   kalmaMove?: 'skulls' | 'shield' | 'scratch' | 'vortex'

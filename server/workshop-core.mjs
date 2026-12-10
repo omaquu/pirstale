@@ -35,7 +35,7 @@ import { gunslingerCombat, pickQuickDrawTargets } from '../src/cards/gunslingerC
 import { lilithCombat, pickLilithTargets } from '../src/cards/lilithCombat.mjs'
 import { godzillaCombat, pickGodzillaCluster } from '../src/cards/godzillaCombat.mjs'
 import { spiderArrival } from '../src/cards/varjolukkiCinematic.mjs'
-import { jackpotChances, jackpotPrizeText, jackpotTiming, resolveJackpotSpin } from '../src/cards/jackpotRaid.mjs'
+import { jackpotFinaleText, jackpotForcedRolls, jackpotMixedPreview, jackpotResultText, jackpotTiming, resolveJackpotSpin } from '../src/cards/jackpotRaid.mjs'
 import { dayMs, equipmentPack, weaponPack, classicPack, betaPack, boosterPacks, findShopPack, merchantShelf, merchantValue, merchantSeller, listingPrice, listingTerms, marketDiscounts, marketTaxPercent, shopStock } from '../src/player/trading.mjs'
 import { activeHeroPacks, availableHeroPacks, findHeroPack, grantHeroPacks, heroPackHasCards, pickRewardHeroPack, rewardHeroPacks } from '../src/cards/heroPacks.mjs'
 import { resolveSlotSpin, spinCostCents } from '../src/player/slotMachine.mjs'
@@ -525,7 +525,6 @@ function distributeRaidGold(report, goldPotCents, won) {
   })
 }
 
-const jackpotForcedRolls = { hero: 0, gear: jackpotChances.hero, gold: jackpotChances.hero + jackpotChances.gear, loss: 99 }
 
 /**
  * Onnenpotti surprise raid: every seated hero strikes the slot machine once,
@@ -538,19 +537,29 @@ export function resolveJackpotRound(round, random = Math.random) {
   const heroPacks = rewardHeroPacks(rules).filter(pack => !seasonSet || seasonSet.has(pack.id))
   const weaponPool = eligibleGear(weaponCards, rules).filter(({ id }) => rarity(id) !== 'unique')
   const equipmentPool = eligibleGear(collection, rules).filter(({ id }) => rarity(id) !== 'unique')
-  const forced = typeof round.jackpotForce === 'string' ? jackpotForcedRolls[round.jackpotForce] : undefined
-  const roll = forced ?? Math.floor(random() * 100)
-  const spin = resolveJackpotSpin(roll, heroPacks.length > 0, weaponPool.length > 0 && equipmentPool.length > 0)
+  const hasGear = weaponPool.length > 0 && equipmentPool.length > 0
   const drawGear = (pool) => {
     const index = weightedIndex(pool.map(({ id }) => cardDrawWeight(id, 0, rules)))
     return pool[index >= 0 ? index : 0].id
   }
+  // Preview only: force one prize for every turn, or cycle through all of them.
+  const forcedRoll = (turn) => {
+    const force = round.jackpotForce
+    if (force === 'mixed') return jackpotForcedRolls[jackpotMixedPreview[turn % jackpotMixedPreview.length]]
+    return typeof force === 'string' ? jackpotForcedRolls[force] : undefined
+  }
 
+  // Every seated hero takes a turn: strike the machine, pull the lever and win (or lose) alone.
   const timeline = []
   const seated = round.slots.filter(slot => slot.startHp > 0 && !slot.condition?.fallen)
-  let cursor = jackpotTiming.firstHitMs
+  const participants = new Set(seated.map(slot => slot.id))
   const hits = new Map()
-  for (const slot of seated) {
+  /** @type {Map<string, { prize: string, symbols: string[], goldEach: number }>} */
+  const spins = new Map()
+  let coinRainGold = 0
+  let cursor = jackpotTiming.firstTurnMs
+  let lastResultAt = cursor
+  seated.forEach((slot, turn) => {
     const stats = cardStats(slot.draft, rules)
     const critical = random() * 100 < Math.min(95, stats.critical ?? 0)
     const base = Math.max(2, Math.round(stats.attack ?? 2))
@@ -562,36 +571,40 @@ export function resolveJackpotRound(round, random = Math.random) {
       damage, critical, ultGain: 0, ultAfter: slot.startUlt, slotHp: slot.startHp, bossHp: round.bossMaxHp,
       ticker: critical ? `💥 ${name} läimäisi Onnenpottia KRIITTISESTI!` : `🎰 ${name} läimäisi Onnenpottia!`,
     })
-    cursor += jackpotTiming.hitSpacingMs
-  }
-  const spinAt = cursor - jackpotTiming.hitSpacingMs + jackpotTiming.leverAfterLastHitMs
-  timeline.push({
-    id: nextId(), atMs: spinAt, kind: 'jackpot_spin', jackpotSymbols: spin.symbols, jackpotPrize: spin.prize,
-    bossHp: round.bossMaxHp, ticker: '🎰 Vipu alas — Onnenpotti pyörii!',
-  })
-  const resultAt = spinAt + jackpotTiming.resultAfterSpinMs
-  const won = spin.prize !== 'loss'
-  timeline.push({
-    id: nextId(), atMs: resultAt, kind: won ? 'boss_down' : 'jackpot_miss', jackpotSymbols: spin.symbols, jackpotPrize: spin.prize,
-    bossHp: won ? 0 : round.bossMaxHp, ticker: jackpotPrizeText[spin.prize],
+    const spin = resolveJackpotSpin(forcedRoll(turn) ?? Math.floor(random() * 100), heroPacks.length > 0, hasGear)
+    spins.set(slot.id, spin)
+    if (spin.prize === 'coinRain') coinRainGold += spin.goldEach
+    const spinAt = cursor + jackpotTiming.leverAfterHitMs
+    timeline.push({
+      id: nextId(), atMs: spinAt, kind: 'jackpot_spin', slotId: slot.id, jackpotSymbols: spin.symbols, jackpotPrize: spin.prize,
+      jackpotGold: spin.goldEach, bossHp: round.bossMaxHp, ticker: `🎰 ${name} vetää vivusta!`,
+    })
+    lastResultAt = spinAt + jackpotTiming.resultAfterSpinMs
+    timeline.push({
+      id: nextId(), atMs: lastResultAt, kind: 'jackpot_result', slotId: slot.id, jackpotSymbols: spin.symbols, jackpotPrize: spin.prize,
+      jackpotGold: spin.goldEach, bossHp: round.bossMaxHp, ticker: `${name}: ${jackpotResultText(spin.prize, spin.goldEach)}`,
+    })
+    cursor += jackpotTiming.turnMs
   })
 
   const chestDrops = []
   const outcomes = {}
   const combatReport = []
   let launch = 300
+  let anyWin = coinRainGold > 0
   for (const slot of round.slots) {
-    const participant = hits.has(slot.id)
+    const participant = participants.has(slot.id)
+    const spin = spins.get(slot.id)
     const recipientName = slot.draft.player || slot.draft.hero?.name || 'Sankari'
     const heroPackIds = []
     const gearWon = []
-    if (participant && spin.prize === 'hero') {
+    if (spin?.prize === 'hero') {
       const pack = pickRewardHeroPack(heroPacks, rules)
       heroPackIds.push(pack.id)
       chestDrops.push({ id: nextId(), kind: 'hero', packId: pack.id, slotId: slot.id, profile: slot.profile, recipientName,
         launchAtMs: launch, landAtMs: launch + 900 })
       launch += 260
-    } else if (participant && spin.prize === 'gear') {
+    } else if (spin?.prize === 'gear') {
       for (const [pool, packId] of [[weaponPool, weaponPack.id], [equipmentPool, equipmentPack.id]]) {
         const cardId = drawGear(pool)
         gearWon.push(cardId)
@@ -601,7 +614,9 @@ export function resolveJackpotRound(round, random = Math.random) {
         launch += 200
       }
     }
-    const goldWon = participant ? spin.goldEach : 0
+    const personalGold = spin?.prize === 'gold' ? spin.goldEach : 0
+    const goldWon = participant ? Math.round((personalGold + coinRainGold) * 100) / 100 : 0
+    if (spin && spin.prize !== 'loss') anyWin = true
     outcomes[slot.id] = {
       hp: slot.startHp, ult: slot.startUlt, equipPacksWon: 0, heroPacksWon: heroPackIds.length, heroPackIds,
       gearWon, goldWon, spendsDurability: false,
@@ -611,11 +626,17 @@ export function resolveJackpotRound(round, random = Math.random) {
       slotId: slot.id, profile: slot.profile, name: recipientName, heroName: slot.draft.hero?.name || 'Nyx', role: stats.role,
       directDamage: hits.get(slot.id) ?? 0, buffDamageGiven: 0, healingDone: 0, shieldBlocked: 0, doubleAttacks: 0,
       equipPacksWon: 0, heroPacksWon: heroPackIds.length, gearWon, goldWon, goldBonusPct: 0, survived: true,
+      ...(spin ? { jackpotPrize: spin.prize } : {}),
     })
   }
   combatReport.sort((a, b) => b.directDamage - a.directDamage)
-  const durationMs = resultAt + (won ? jackpotTiming.winHoldMs : jackpotTiming.lossHoldMs)
-  return { timeline, durationMs, winner: won ? 'party' : 'boss', bossHp: won ? 0 : round.bossMaxHp, outcomes, chestDrops, combatReport, jackpot: spin }
+  const finaleAt = lastResultAt + jackpotTiming.finaleAfterLastResultMs
+  timeline.push({
+    id: nextId(), atMs: finaleAt, kind: anyWin ? 'boss_down' : 'jackpot_miss', bossHp: anyWin ? 0 : round.bossMaxHp,
+    jackpotPrize: anyWin ? undefined : 'loss', ticker: anyWin ? jackpotFinaleText.win : jackpotFinaleText.loss,
+  })
+  const durationMs = finaleAt + (anyWin ? jackpotTiming.winHoldMs : jackpotTiming.lossHoldMs)
+  return { timeline, durationMs, winner: anyWin ? 'party' : 'boss', bossHp: anyWin ? 0 : round.bossMaxHp, outcomes, chestDrops, combatReport }
 }
 
 export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6) + 1) {
@@ -2232,6 +2253,8 @@ export function createWorkshopEngine({
   // A queued card is reserved by hero ID and generation. An offline player can
   // be seated; ownership, repairs and durability are checked when the boss arrives.
   async function seatWaitingPlayers(round, waitlist) {
+    // Onnenpotti is opt-in: queued cards wait for the next regular boss instead.
+    if (round.bossId === SURPRISE_RAID_BOSS) return { round, waitlist }
     const slots = []
     let index = 0
     while (index < waitlist.length && slots.length < MAX_RAID_SLOTS) {
@@ -2957,7 +2980,7 @@ export function createWorkshopEngine({
       }
       if (boss.id === 'jackpot') {
         const forced = allowPreviewBosses
-          ? (['hero', 'gear', 'gold', 'loss'].includes(input?.jackpotPrize) ? input.jackpotPrize
+          ? (['hero', 'gear', 'gold', 'coinRain', 'loss', 'mixed'].includes(input?.jackpotPrize) ? input.jackpotPrize
             : outcomeOverride === 'victory' ? 'hero' : outcomeOverride === 'defeat' ? 'loss' : undefined)
           : undefined
         prepared.round = { ...prepared.round, weather: 'clear', ...(forced ? { jackpotForce: forced } : {}) }

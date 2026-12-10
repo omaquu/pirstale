@@ -1403,6 +1403,128 @@ h1 {
   .jackpot-banner, .jackpot-banner.hero, .jackpot-banner.loss { animation: none; }
 }
 
+.jackpot-seat {
+  padding: 4px 10px;
+  border-radius: 999px;
+  font: 900 13px/1.1 system-ui, sans-serif;
+  white-space: nowrap;
+  color: #2a1400;
+  background: linear-gradient(180deg, #fff1a6, #ffc23a);
+  border: 2px solid #fff7d6;
+  box-shadow: 0 4px 14px #05010acc;
+  transform: scale(0.82);
+  opacity: 0.86;
+  transition: transform 0.3s, opacity 0.3s;
+}
+.jackpot-seat.fresh { transform: scale(1.08); opacity: 1; }
+.jackpot-seat.turn {
+  font-size: 14px;
+  transform: scale(1.1);
+  opacity: 1;
+  animation: jackpot-seat-pulse 0.6s ease-in-out infinite alternate;
+}
+.jackpot-seat.win.fresh { animation: jackpot-banner-pop 0.6s cubic-bezier(.2, 1.6, .4, 1) both; }
+.jackpot-seat.loss {
+  color: #d3dcf0;
+  background: linear-gradient(180deg, #3a4258, #1c2131);
+  border-color: #7d8aa6;
+}
+.jackpot-seat.loss.fresh { animation: jackpot-banner-sad 1.4s ease-out both; }
+@keyframes jackpot-seat-pulse {
+  from { box-shadow: 0 4px 14px #05010acc, 0 0 0 #ffd45a; }
+  to { box-shadow: 0 4px 14px #05010acc, 0 0 22px #ffd45a; }
+}
+
+.jackpot-hud {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  z-index: 30;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  width: max-content;
+  max-width: min(760px, 96vw);
+  padding: 8px 14px 8px 8px;
+  border-radius: 16px;
+  border: 3px solid #ffd45a;
+  background: linear-gradient(180deg, #2b0f3ef0, #14061ff2);
+  color: #ffe9a8;
+  box-shadow: 0 10px 30px #05010ae6, 0 0 22px #ff4fa355;
+  pointer-events: none;
+  font-family: system-ui, sans-serif;
+  transition: border-color 0.4s, box-shadow 0.4s;
+}
+.jackpot-hud.win, .jackpot-hud.finale-win { border-color: #fff1a6; box-shadow: 0 10px 30px #05010ae6, 0 0 40px #ffd45a; }
+.jackpot-hud.loss, .jackpot-hud.finale-loss { border-color: #7d8aa6; box-shadow: 0 10px 30px #05010ae6, 0 0 20px #4c78c866; }
+.jackpot-hud-reels {
+  position: relative;
+  flex: none;
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 10px;
+  background: #0b0412;
+  border: 2px solid #c99a4b;
+}
+.jackpot-hud-reel {
+  position: relative;
+  width: 46px;
+  height: 70px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #d9c9a4, #fff7e6 30%, #fff7e6 70%, #d9c9a4);
+}
+.jackpot-hud-strip { will-change: transform; }
+.jackpot-hud-strip span {
+  display: grid;
+  place-items: center;
+  height: 46px;
+  font-size: 32px;
+  line-height: 1;
+}
+.jackpot-hud-payline {
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  top: 50%;
+  height: 0;
+  border-top: 2px solid #ff3f6acc;
+  pointer-events: none;
+}
+.jackpot-hud-info { display: grid; gap: 4px; min-width: 0; }
+.jackpot-hud-head { display: flex; gap: 10px; align-items: baseline; }
+.jackpot-hud-head strong { font: 900 18px/1.15 Georgia, serif; letter-spacing: 0.02em; color: #fff3c4; }
+.jackpot-hud-head span { font: 800 12px/1 system-ui, sans-serif; color: #ffb6dc; }
+.jackpot-hud-result { min-height: 20px; font: 900 16px/1.2 system-ui, sans-serif; color: #fff3c4; }
+.jackpot-hud.win .jackpot-hud-result { color: #ffe36a; text-shadow: 0 0 12px #ffc23a; }
+.jackpot-hud.loss .jackpot-hud-result { color: #a9b6d4; font-style: italic; }
+.jackpot-hud-players {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.jackpot-hud-players li {
+  display: flex;
+  gap: 3px;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font: 700 11px/1.35 system-ui, sans-serif;
+  background: #ffffff14;
+  color: #e9d8ff;
+}
+.jackpot-hud-players li.active { background: #ffd45a; color: #2a1400; }
+.jackpot-hud-players li.win { background: #ffc23a33; color: #ffe9a8; box-shadow: inset 0 0 0 1px #ffc23a; }
+.jackpot-hud-players li.loss { background: #2a3044; color: #a9b6d4; }
+@media (prefers-reduced-motion: reduce) {
+  .jackpot-seat, .jackpot-seat.turn, .jackpot-hud .jackpot-hud-result { animation: none; }
+}
+
 .initiative-dice {
   display: inline-flex;
   align-items: center;

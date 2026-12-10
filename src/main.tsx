@@ -31,7 +31,8 @@ import type { GunslingerMove, GunslingerTrial } from './overlay/gunslinger/Gunsl
 import { lilithCombat, lilithMoves } from './cards/lilithCombat.mjs'
 import type { LilithMove, LilithTrial } from './overlay/lilith/LilithArena'
 import { godzillaCombat, godzillaMoves } from './cards/godzillaCombat.mjs'
-import type { JackpotShow } from './overlay/jackpot/JackpotArena'
+import { jackpotTiming } from './cards/jackpotRaid.mjs'
+import type { JackpotShow, JackpotTurn } from './overlay/jackpot/JackpotArena'
 import type { GodzillaMove, GodzillaTrial } from './overlay/godzilla/GodzillaArena'
 import { ikiMoves, IKI_TARGET, seaActorTransform, type IkiTrial } from './overlay/ikiTurso/rig'
 import { weatherDescription } from './cards/raidWeather.mjs'
@@ -44,6 +45,7 @@ import { equipmentPack } from './player/trading.mjs'
 import { SeliaCardVideo } from './viewer/SeliaCardVideo'
 import './styles.css'
 
+const JackpotHud = lazy(() => import('./overlay/jackpot/JackpotHud').then((mod) => ({ default: mod.JackpotHud })))
 const RaidScene = lazy(() => import('./overlay/RaidScene').then((module) => ({ default: module.RaidScene })))
 const MyrskymeriArena = lazy(() => import('./overlay/MyrskymeriArena').then((module) => ({ default: module.MyrskymeriArena })))
 const CombatReportModal = lazy(() => import('./overlay/CombatReportModal').then((module) => ({ default: module.CombatReportModal })))
@@ -622,7 +624,7 @@ function Overlay() {
     if (nextBoss === 'iki-turso') iki.play('intro')
   }
 
-  function startJackpotPracticeRaid(count: 1 | 5 | 12, prize?: 'hero' | 'gear' | 'gold' | 'loss') {
+  function startJackpotPracticeRaid(count: 1 | 5 | 12, prize?: 'hero' | 'gear' | 'gold' | 'coinRain' | 'loss' | 'mixed') {
     timers.current.forEach(clearTimeout)
     const engine = createPracticeRaid()
     demoEngine.current = engine
@@ -3429,10 +3431,6 @@ function Overlay() {
           const aPos = positionOf(idx)
           liveFx.push({ id: ev.id + '-down', effect: 'shadow/dark-explosion', palette: 'shadow', size: 'small', position: [aPos[0], aPos[1] + 0.45, aPos[2]], loop: false })
         }
-      } else if (ev.kind === 'jackpot_spin' && jackpotShow) {
-        jackpotShow.spinAt = perfAt
-        jackpotShow.symbols = ev.jackpotSymbols
-        jackpotShow.prize = ev.jackpotPrize
       } else if (ev.kind === 'boss_down') {
         bossHp = 0
         bossShatterAt = perfAt
@@ -3445,6 +3443,29 @@ function Overlay() {
           }
         }
       }
+    }
+
+    if (jackpotShow && round.phase !== 'PLAY_CARD') {
+      // Onnenpotti turns: one hit, one lever pull and one personal result per hero.
+      const perfOf = (atMs: number) => nowPerf - (elapsed - atMs)
+      const turns: JackpotTurn[] = []
+      for (const ev of round.timeline) {
+        if (ev.kind === 'jackpot_spin' && ev.slotId && ev.jackpotSymbols && ev.jackpotPrize) {
+          const slot = round.slots.find((row) => row.id === ev.slotId)
+          const spinAt = perfOf(ev.atMs)
+          turns.push({
+            slotId: ev.slotId, name: slot?.draft.player || slot?.draft.hero?.name || 'Sankari',
+            hitAt: spinAt - jackpotTiming.leverAfterHitMs, spinAt, resultAt: spinAt + jackpotTiming.resultAfterSpinMs,
+            symbols: ev.jackpotSymbols, prize: ev.jackpotPrize, gold: ev.jackpotGold ?? 0,
+          })
+        } else if (ev.kind === 'boss_down' || ev.kind === 'jackpot_miss') {
+          jackpotShow.finaleAt = perfOf(ev.atMs)
+          jackpotShow.finaleWon = ev.kind === 'boss_down'
+        }
+      }
+      jackpotShow.turns = turns
+      const active = turns.find((turn) => nowPerf >= turn.hitAt - 250 && nowPerf < turn.resultAt + 900)
+      for (const [id, st] of slotState) st.activeTurn = active?.slotId === id
     }
 
     const cards: TableCardSlot[] = round.slots.map((slot, idx) => {
@@ -3526,7 +3547,7 @@ function Overlay() {
       bossEmberNovaAt,
       bossShatterAt,
       cameraShakeAt,
-      combatTicker,
+      combatTicker: jackpotShow?.turns?.length ? '' : combatTicker,
       bossShout,
       liveFx: liveFx.slice(-10),
       popups: [...popups, ...lootPopups],
@@ -3904,11 +3925,15 @@ function Overlay() {
           {round.phase === 'REVEAL_AND_BATTLE' && <span>KIERROS KÄYNNISSÄ · {activeBossName}</span>}
           {round.phase === 'REWARD' && (
             <span>
-              {round.bossId === 'jackpot' ? round.winner === 'party' ? 'ONNENPOTTI · Palkinnot jaettu kaikille osallistujille!' : 'Onnenpotti jäi tyhjäksi · ei voittoa tällä kertaa' : round.winner === 'party' ? 'VOITTO · Palkintopakka jaettu osallistujille!' : `${activeBossName} selvisi kierroksesta`}
+              {round.bossId === 'jackpot' ? round.winner === 'party' ? 'ONNENPOTTI · Voitot jaettu voittajille!' : 'Onnenpotti jäi tyhjäksi · ei voittoa tällä kertaa' : round.winner === 'party' ? 'VOITTO · Palkintopakka jaettu osallistujille!' : `${activeBossName} selvisi kierroksesta`}
             </span>
           )}
         </div>
       )}
+
+      {roundView?.jackpotShow?.turns?.length && roundClock < podiumStartsAt(round!) ? (
+        <Suspense fallback={null}><JackpotHud show={roundView.jackpotShow} /></Suspense>
+      ) : null}
 
       {round && roundClock >= podiumStartsAt(round) && reportDismissedId !== round.id && (
         <Suspense fallback={null}>
@@ -3962,10 +3987,12 @@ function Overlay() {
                     </div>
                     <button type="button" disabled={roundActive} onClick={() => setJackpotIntroAt(performance.now())}>Intro (Yllätys!)</button>
                     <button type="button" onClick={() => startJackpotPracticeRaid(jackpotPartySize)}>Testiraidi (oikeat todennäköisyydet)</button>
-                    <button type="button" onClick={() => startJackpotPracticeRaid(jackpotPartySize, 'hero')}>🃏 Jackpot: hahmopaketti</button>
-                    <button type="button" onClick={() => startJackpotPracticeRaid(jackpotPartySize, 'gear')}>⚔️ Ase + varustekortti</button>
-                    <button type="button" onClick={() => startJackpotPracticeRaid(jackpotPartySize, 'gold')}>🪙 Kolikot</button>
-                    <button type="button" onClick={() => startJackpotPracticeRaid(jackpotPartySize, 'loss')}>💔 Ei voittoa</button>
+                    <button type="button" onClick={() => startJackpotPracticeRaid(jackpotPartySize, 'mixed')}>🎲 Sekoitus: kaikki tulokset vuorotellen</button>
+                    <button type="button" onClick={() => startJackpotPracticeRaid(jackpotPartySize, 'hero')}>🃏 Kaikille jackpot: hahmopaketti</button>
+                    <button type="button" onClick={() => startJackpotPracticeRaid(jackpotPartySize, 'gear')}>⚔️ Kaikille ase + varustekortti</button>
+                    <button type="button" onClick={() => startJackpotPracticeRaid(jackpotPartySize, 'gold')}>🪙 Kaikille omat kolikot</button>
+                    <button type="button" onClick={() => startJackpotPracticeRaid(jackpotPartySize, 'coinRain')}>🌧️ Kolikkosade-kombo</button>
+                    <button type="button" onClick={() => startJackpotPracticeRaid(jackpotPartySize, 'loss')}>💔 Kukaan ei voita</button>
                   </>
                 )}
                 {lilithActive && (

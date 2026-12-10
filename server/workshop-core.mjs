@@ -2253,6 +2253,8 @@ export function createWorkshopEngine({
   // A queued card is reserved by hero ID and generation. An offline player can
   // be seated; ownership, repairs and durability are checked when the boss arrives.
   async function seatWaitingPlayers(round, waitlist) {
+    // Onnenpotti is opt-in: queued cards wait for the next regular boss instead.
+    if (round.bossId === SURPRISE_RAID_BOSS) return { round, waitlist }
     const slots = []
     let index = 0
     while (index < waitlist.length && slots.length < MAX_RAID_SLOTS) {

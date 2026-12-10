@@ -60,6 +60,7 @@ const bossAttacks: Record<keyof typeof raidBosses, [string, string][]> = {
   ],
   jackpot: [
     ['Oma vuoro', 'Onnenpotti ei taistele. Sankarit lyövät konetta vuorotellen ja jokainen vetää vivusta oman pyöräytyksensä. Kortti ei kulu eikä ota vahinkoa.'],
+    ['Liity itse', 'Onnenpotti on yllätys: automaattilähetys ja jonossa olevat kortit eivät osallistu siihen. Liity itse ilmoittautumisen aikana.'],
     ['Omat voitot', 'Jokainen voittaa tai häviää omalla pyöräytyksellään. Voittoa ei ole taattu.'],
     [`🃏🃏🃏 Jackpot (${jackpotChances.hero} %)`, 'Pyöräyttäjä saa hahmokorttipaketin.'],
     [`⚔️⚔️⚔️ Toinen palkinto (${jackpotChances.gear} %)`, 'Pyöräyttäjä saa yhden asekortin ja yhden varustekortin.'],

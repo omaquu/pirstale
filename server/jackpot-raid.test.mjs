@@ -209,6 +209,24 @@ test('admin surprise chance inserts Onnenpotti before the rotation boss, which a
   assert.equal(after.round.bossId, 'spider')
 })
 
+test('Onnenpotti is opt-in: queued cards are not seated automatically', async (t) => {
+  const start = Date.UTC(2026, 11, 10, 12)
+  const queued = makeGroup(2).map(slot => ({ ...slot, draft: { ...slot.draft, hero: { ...starterHero } } }))
+  let state = { ...makeInitialTableState(start + 600001), rules: { bosses: { rotation: ['kitt'], surpriseChance: 1 } }, waitlist: queued }
+  state = { ...state, bossId: 'kitt', scheduledBossId: 'kitt', round: { ...state.round, bossId: 'kitt', phase: 'IDLE' } }
+  const engine = createWorkshopEngine({ storage: {
+    getTable: async () => state,
+    setTable: async (value) => { state = structuredClone(value) },
+    getProfile: async () => undefined,
+    setProfile: async () => {},
+  } })
+  t.mock.method(Math, 'random', () => 0.5)
+  const surprise = await engine.reconcile(start + bossHourMs)
+  assert.equal(surprise.round.bossId, 'jackpot')
+  assert.equal(surprise.round.slots.length, 0, 'nobody is put in the machine without joining')
+  assert.equal(surprise.waitlist.length, 2, 'queued cards wait for the next regular boss')
+})
+
 test('admin can open Onnenpotti right away on the live table', async () => {
   let state = makeInitialTableState(Date.UTC(2026, 11, 10, 12, 30))
   const engine = createWorkshopEngine({ storage: {

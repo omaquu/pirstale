@@ -24,6 +24,12 @@ export type CasinoGame = {
   toggleHold?: (reel: number) => void
   /** Latest slot result and when it arrived (performance.now()). */
   result?: { prize: string; at: number }
+  /** Tuplaus: stake the last gold win on the fourth reel. Casino only. */
+  canDouble?: boolean
+  doubleStake?: number
+  double?: () => void
+  doubling?: boolean
+  doubleReel?: 'x2' | 'miss'
 }
 
 export function CasinoStation({ position, rotation, active, onPick, children }: {

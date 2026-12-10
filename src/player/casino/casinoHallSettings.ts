@@ -3,22 +3,22 @@
 import { useSyncExternalStore } from 'react'
 
 export type CasinoHallStyle = 'splat' | 'classic'
-export type CasinoDealerStyle = 'splat' | 'depth'
+export type CasinoDealerStyle = 'volume' | 'splat' | 'depth'
 
 export type CasinoHallSettings = {
   /** The new Gaussian-splat hall, or the old mesh hall as a backup. */
   style: CasinoHallStyle
-  /** The roulette dealer as a Gaussian splat or as the depth-displaced portrait. */
+  /** The roulette dealer: a full 3D Gaussian splat, a depth-relief splat or the depth-displaced portrait. */
   dealer: CasinoDealerStyle
 }
 
-export const DEFAULT_CASINO_HALL_SETTINGS: CasinoHallSettings = { style: 'splat', dealer: 'splat' }
+export const DEFAULT_CASINO_HALL_SETTINGS: CasinoHallSettings = { style: 'splat', dealer: 'volume' }
 
 const STORAGE_KEY = 'pirstale-casino-hall-v1'
 
 export function readCasinoHallSettings(raw: unknown): CasinoHallSettings {
   const source = (raw && typeof raw === 'object' ? raw : {}) as Partial<CasinoHallSettings>
-  return { style: source.style === 'classic' ? 'classic' : 'splat', dealer: source.dealer === 'depth' ? 'depth' : 'splat' }
+  return { style: source.style === 'classic' ? 'classic' : 'splat', dealer: source.dealer === 'depth' || source.dealer === 'splat' ? source.dealer : 'volume' }
 }
 
 /** The choice the admin saved for everyone. A choice made in this browser's dev view wins. */

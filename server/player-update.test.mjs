@@ -5,7 +5,7 @@ import { bossHourMs, bosses, createWorkshopEngine, makeInitialTableState, normal
 import { collection, freshCondition, readDraft, starterDraft, weaponCards } from '../src/cards/equipment.mjs'
 import { heroPacks } from '../src/cards/heroPacks.mjs'
 import { drawHero, starterHero } from '../src/cards/heroes.mjs'
-import { canHoldAfter, holdChance, holdWinChances, randomLosingSymbols, readHold, resolveHeldSpin, resolveSlotSpin, slotChances } from '../src/player/slotMachine.mjs'
+import { canHoldAfter, holdChance, holdWinChances, randomLosingSymbols, resolveDouble, readDouble, doubleOfferAfter, doubleMaxRounds, readHold, resolveHeldSpin, resolveSlotSpin, slotChances } from '../src/player/slotMachine.mjs'
 
 const parts = { clothing: 'hoodie', glasses: 'glasses', ears: 'cat', tail: 'tail', wings: 'bat' }
 
@@ -330,4 +330,62 @@ test('the server only accepts a reel hold straight after a losing spin', async (
   assert.equal(held.body.slotHold, null)
   assert.equal(ledger.get(player).gold, Math.round((before - 1 + held.body.economyResult.goldWon) * 100) / 100)
   assert.equal((await spin([true, false, false])).status, 409)
+})
+
+test('Casino tuplaus stakes the last gold win at even odds and expires on the next action', async () => {
+  const player = crypto.randomUUID()
+  let ledger = new Map([[player, normalizeProfile({ packs: 1, characterPacks: 0, unique: [], gold: 200 })]])
+  let table = makeInitialTableState()
+  const engine = createWorkshopEngine({ storage: {
+    ...createEconomyLedger(() => ledger, (next) => { ledger = next }),
+    getTable: async () => table,
+    setTable: async (value) => { table = value },
+    getProfile: async (id) => ledger.get(id),
+    setProfile: async (id, value) => ledger.set(id, value),
+  } })
+  const act = (input) => engine.handleRequest({ method: 'POST', query: new URLSearchParams('economy=1'),
+    input: { profile: player, action: crypto.randomUUID(), ...input } })
+  assert.equal((await act({ kind: 'double' })).status, 409)
+  // Without the Casino flag a gold win can't be doubled.
+  let win
+  for (let i = 0; i < 80 && !win; i++) {
+    const response = await act({ kind: 'spin' })
+    if (response.body.economyResult.prize === 'gold') win = response
+  }
+  assert.ok(win)
+  assert.equal(win.body.slotDouble, null)
+  win = undefined
+  for (let i = 0; i < 80 && !win; i++) {
+    const response = await act({ kind: 'spin', casino: true })
+    if (response.body.economyResult.prize === 'gold') win = response
+    else assert.equal(response.body.slotDouble, null)
+  }
+  assert.ok(win)
+  const stake = win.body.economyResult.goldWon
+  assert.deepEqual(win.body.slotDouble, { cents: Math.round(stake * 100), rounds: 0 })
+  const before = ledger.get(player).gold
+  const gamble = await act({ kind: 'double' })
+  assert.equal(gamble.status, 200)
+  const result = gamble.body.economyResult
+  assert.equal(result.stake, stake)
+  assert.equal(ledger.get(player).gold, Math.round((before + (result.won ? stake : -stake)) * 100) / 100)
+  assert.deepEqual(gamble.body.slotDouble, result.won ? { cents: Math.round(stake * 200), rounds: 1 } : null)
+  if (result.won) {
+    await act({ kind: 'roulette', wagers: [{ id: 'red', units: 1 }] })
+    assert.equal(ledger.get(player).slotDouble, null)
+    assert.equal((await act({ kind: 'double' })).status, 409)
+  }
+})
+
+test('tuplaus odds are even and the streak is capped', () => {
+  let wins = 0
+  for (let i = 0; i < 100; i++) {
+    const gamble = resolveDouble({ cents: 50, rounds: 0 }, () => i / 100)
+    if (gamble.won) wins++
+    assert.equal(gamble.deltaCents, gamble.won ? 50 : -50)
+  }
+  assert.equal(wins, 50)
+  assert.equal(resolveDouble({ cents: 200, rounds: doubleMaxRounds - 1 }, () => 0).next, null)
+  assert.equal(readDouble({ cents: 100, rounds: doubleMaxRounds }), null)
+  assert.equal(doubleOfferAfter({ prize: 'equipment', goldWon: 0, symbols: [] }), null)
 })

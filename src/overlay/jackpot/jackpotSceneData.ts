@@ -21,8 +21,10 @@ export const JACKPOT_GROUPS = {
   BULBS: 6,
   SIGN: 7,
   TABLE_LIGHTS: 8,
+  /** The Casino machine's fourth reel, the tuplaus reel. */
+  REEL_3: 9,
 } as const
-export const MAX_JACKPOT_GROUPS = 9
+export const MAX_JACKPOT_GROUPS = 10
 
 export const TABLE_RX = seaRadii[0]
 export const TABLE_RZ = seaRadii[1]
@@ -190,7 +192,7 @@ function buildCasinoDecor(s: KittSurface) {
 
 /* ---------------------------------------------------------------- machine */
 
-function buildSlotCabinet(s: KittSurface) {
+function buildSlotCabinet(s: KittSurface, buttons: readonly number[] = [-0.36, -0.12, 0.12, 0.36]) {
   s.defaultGroup = JACKPOT_GROUPS.CABINET
   const g = JACKPOT_GROUPS.CABINET
   // Plinth and body: separate closed blocks so the reel window can be recessed.
@@ -249,8 +251,9 @@ function buildSlotCabinet(s: KittSurface) {
   // Button deck and coin tray.
   s.panel([-0.6, 1.2, 0.42], [0.6, 1.2, 0.42], [0.6, 1.26, 0.62], [-0.6, 1.26, 0.62], [0, 0.95, 0.3], RAMPS.cabinetDark, { step: 0.026, group: g })
   s.block([0, 1.17, 0.52], [1.2, 0.06, 0.2], RAMPS.cabinetDark, { step: 0.03, group: g })
-  ;[0xd61f4f, 0xffd45a, 0x38e8ff, 0x7cff6b].forEach((c, i) => {
-    s.oval([-0.36 + i * 0.24, 1.27, 0.53], [0.05, 0.022, 0.05], c, { step: 0.016, shape: 0, emissive: 0.7, group: g })
+  const buttonColors = [0xd61f4f, 0xffd45a, 0x38e8ff, 0x7cff6b, 0xff8a2a]
+  buttons.forEach((x, i) => {
+    s.oval([x, 1.27, 0.53], [0.05, 0.022, 0.05], buttonColors[i % buttonColors.length], { step: 0.016, shape: 0, emissive: 0.7, group: g })
   })
   s.block([0, 0.42, 0.53], [0.84, 0.1, 0.22], RAMPS.brass, { step: 0.026, group: g })
   s.panel([-0.36, 0.475, 0.44], [0.36, 0.475, 0.44], [0.36, 0.475, 0.62], [-0.36, 0.475, 0.62], [0, 1, 0], [0x120810, 0x1e0e18], { step: 0.024, group: g })
@@ -328,14 +331,14 @@ const GLYPHS: Record<(typeof REEL_SYMBOLS)[number], GlyphPaint> = {
   },
 }
 
-function buildReels(s: KittSurface) {
+function buildReels(s: KittSurface, reelX: readonly number[] = JACKPOT_PIVOTS.REEL_X, width = 0.27) {
   const radius = 0.17
-  const width = 0.27
   const step = 0.011
   const around = Math.ceil((TAU * radius) / step)
   const across = Math.ceil(width / step)
-  JACKPOT_PIVOTS.REEL_X.forEach((cx, reel) => {
-    const group = JACKPOT_GROUPS.REEL_0 + reel
+  reelX.forEach((cx, reel) => {
+    const group = reel < 3 ? JACKPOT_GROUPS.REEL_0 + reel : JACKPOT_GROUPS.REEL_3
+    const paint = reel < 3 ? undefined : DOUBLE_GLYPHS
     for (let i = 0; i < around; i++) {
       const phi = (i / around) * TAU
       const k = Math.round(phi / REEL_STEP) % REEL_SYMBOLS.length
@@ -346,8 +349,9 @@ function buildReels(s: KittSurface) {
       for (let j = 0; j < across; j++) {
         const u = (j + 0.5) / across * width - width / 2
         const edge = Math.abs(Math.abs(wrapped) - REEL_STEP * radius / 2) < 0.006
-        const glyph = GLYPHS[REEL_SYMBOLS[k]](u, wrapped)
-        const col = glyph ?? (edge ? 0xc99a4b : pigment(RAMPS.reelIvory, 0.5 + 0.3 * Math.cos(u * 9)))
+        const glyph = paint ? paint[DOUBLE_REEL_FACES[k]](u, wrapped) : GLYPHS[REEL_SYMBOLS[k]](u, wrapped)
+        const blank = paint ? 0x2a0c18 : pigment(RAMPS.reelIvory, 0.5 + 0.3 * Math.cos(u * 9))
+        const col = glyph ?? (edge ? 0xc99a4b : blank)
         s.dot([cx + u, JACKPOT_PIVOTS.REEL_Y + radius * ny, JACKPOT_PIVOTS.REEL_Z + radius * nz], [0, ny, nz], step * 0.82, col,
           { group, shape: 1, thickness: 0.2, emissive: glyph ? 0.32 : 0.22 })
       }
@@ -417,6 +421,54 @@ export function getJackpotMachineCloud(): KittDioramaCloud {
     JACKPOT_GROUPS.LEVER, JACKPOT_GROUPS.BULBS, JACKPOT_GROUPS.SIGN,
   ]))
   return cachedMachine
+}
+
+/** The faces of the Casino machine's tuplaus reel, in the same steps as the fruit reels. */
+export const DOUBLE_REEL_FACES = ['x2', 'miss', 'x2', 'miss', 'x2', 'miss', 'miss'] as const
+export type DoubleReelFace = (typeof DOUBLE_REEL_FACES)[number]
+
+const DOUBLE_GLYPHS: Record<DoubleReelFace, GlyphPaint> = {
+  // A gold "2x" on a red plate.
+  x2: (u, v) => {
+    const stroke = 0.0075
+    const two = segDist(u, v, [-0.058, 0.032], [-0.04, 0.046]) < stroke || segDist(u, v, [-0.04, 0.046], [-0.016, 0.04]) < stroke
+      || segDist(u, v, [-0.016, 0.04], [-0.014, 0.018]) < stroke || segDist(u, v, [-0.014, 0.018], [-0.058, -0.042]) < stroke
+      || segDist(u, v, [-0.058, -0.042], [-0.008, -0.042]) < stroke
+    const times = segDist(u, v, [0.01, 0.022], [0.056, -0.04]) < stroke || segDist(u, v, [0.056, 0.022], [0.01, -0.04]) < stroke
+    if (two || times) return 0xffd45a
+    return Math.abs(u) < 0.075 && Math.abs(v) < 0.062 ? 0xb3122e : undefined
+  },
+  // A dim cross: the stake is lost.
+  miss: (u, v) => {
+    if (segDist(u, v, [-0.03, 0.03], [0.03, -0.03]) < 0.006 || segDist(u, v, [0.03, 0.03], [-0.03, -0.03]) < 0.006) return 0x5a5466
+    return undefined
+  },
+}
+
+/** Casino machine layout: four reels (the last is the tuplaus reel) and five buttons under them. */
+export const CASINO_MACHINE = {
+  REEL_X: [-0.3825, -0.1275, 0.1275, 0.3825] as const,
+  REEL_WIDTH: 0.22,
+  BUTTON_X: [-0.3825, -0.1275, 0.1275, 0.3825, 0.535] as const,
+  BUTTON_Y: 1.27,
+  BUTTON_Z: 0.53,
+}
+
+let cachedCasinoMachine: KittDioramaCloud | undefined
+
+/** The Casino's Onnenpotti: four reels (three fruit reels and the tuplaus reel) and five buttons. */
+export function getCasinoMachineCloud(): KittDioramaCloud {
+  if (cachedCasinoMachine) return cachedCasinoMachine
+  const s = new KittSurface(779)
+  buildSlotCabinet(s, CASINO_MACHINE.BUTTON_X)
+  buildReels(s, CASINO_MACHINE.REEL_X, CASINO_MACHINE.REEL_WIDTH)
+  buildLever(s)
+  buildMarquee(s)
+  cachedCasinoMachine = s.finish(new Set([
+    JACKPOT_GROUPS.CABINET, JACKPOT_GROUPS.REEL_0, JACKPOT_GROUPS.REEL_1, JACKPOT_GROUPS.REEL_2, JACKPOT_GROUPS.REEL_3,
+    JACKPOT_GROUPS.LEVER, JACKPOT_GROUPS.BULBS, JACKPOT_GROUPS.SIGN,
+  ]))
+  return cachedCasinoMachine
 }
 
 /** The painted reel glyphs, for printed pay tables. u is across, v is up, both about -0.07..0.07. */

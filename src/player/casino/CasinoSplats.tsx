@@ -4,16 +4,17 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useCursor } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import { CanvasTexture, Euler, MathUtils, Matrix4, Quaternion, SRGBColorSpace, Vector3, type Group, type Mesh } from 'three'
-import { SHAPE_INDEX, type SplatShapeMode } from '../../overlay/devRenderSettings'
+import { getDevRenderSettings, SHAPE_INDEX, type DevRenderSettings, type SplatShapeMode } from '../../overlay/devRenderSettings'
 import { createJackpotCloudObjects } from '../../overlay/jackpot/jackpotSplatMaterial'
-import { getJackpotMachineCloud, JACKPOT_GROUPS, JACKPOT_PIVOTS, REEL_STEP, REEL_SYMBOLS } from '../../overlay/jackpot/jackpotSceneData'
+import {
+  DOUBLE_REEL_FACES, getCasinoMachineCloud, JACKPOT_GROUPS, JACKPOT_PIVOTS, REEL_STEP, REEL_SYMBOLS, type DoubleReelFace,
+} from '../../overlay/jackpot/jackpotSceneData'
 import type { KittDioramaCloud } from '../../overlay/kitt/kittSurface'
 import { rouletteWheelOrder } from '../roulette.mjs'
 import type { SlotSymbol } from '../slotMachine.mjs'
 import { getCasinoHallCloud, getRouletteTableCloud, HALL_LIGHTS, ROULETTE_GROUPS, ROULETTE_WHEEL } from './casinoHallSceneData'
 
 type CloudObjects = ReturnType<typeof createJackpotCloudObjects>
-const KEY_DIR = new Vector3(-0.3, 0.82, 0.5).normalize()
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
 function useCloud(cloud: () => KittDioramaCloud) {
@@ -22,16 +23,29 @@ function useCloud(cloud: () => KittDioramaCloud) {
   return objs
 }
 
-type Look = { shape: SplatShapeMode; bulbs?: number; chase?: number; rainbow?: number; sign?: number; win?: number; sad?: number; flash?: number }
+type Look = { shape: SplatShapeMode; bulbs?: number; chase?: number; rainbow?: number; sign?: number; win?: number; sad?: number; flash?: number; reelGlow?: number }
+
+const lightDir = new Vector3()
+/** The Dev settings' key light, relative to the profile defaults so the default look is unchanged. */
+export function casinoKeyLight(cfg: DevRenderSettings) {
+  const azimuth = cfg.lightAzimuth * Math.PI / 180
+  const elevation = cfg.lightElevation * Math.PI / 180
+  const spread = Math.cos(elevation)
+  return {
+    dir: lightDir.set(spread * Math.sin(azimuth), Math.max(0.2, Math.sin(elevation)), spread * Math.cos(azimuth)).normalize(),
+    key: cfg.keyIntensity, ambient: cfg.ambientFill, rim: cfg.rimIntensity,
+  }
+}
 
 function applyLook(objs: CloudObjects, time: number, look: Look) {
+  const light = casinoKeyLight(getDevRenderSettings())
   for (const part of [objs.table, objs.boss]) {
     const u = part.mat.uniforms
     u.uShapeMode.value = SHAPE_INDEX[look.shape] ?? 0
     u.uTime.value = time
     u.uSideLight.value = 1
-    u.uKeyDir.value.copy(KEY_DIR)
-    u.uLightLevels.value.set(1.05, 0.95, 0.7)
+    u.uKeyDir.value.copy(light.dir)
+    u.uLightLevels.value.set(light.key, light.ambient, light.rim)
     HALL_LIGHTS.forEach((light, i) => {
       u.uLocalPos.value[i].set(...light.position)
       u.uLocalColor.value[i].set(light.color).multiplyScalar(1.15)
@@ -44,6 +58,7 @@ function applyLook(objs: CloudObjects, time: number, look: Look) {
     u.uWin.value = look.win ?? 0
     u.uSad.value = look.sad ?? 0
     u.uHitFlash.value = look.flash ?? 0
+    u.uReelGlow.value = look.reelGlow ?? 0
     u.uPulsePower.value = 0
   }
   const soft = objs.soft.mat.uniforms
@@ -93,77 +108,42 @@ function pivotRotation(pivot: readonly [number, number, number], rx: number, ry:
 const symbolIndex = (symbol: SlotSymbol) => Math.max(0, REEL_SYMBOLS.indexOf(symbol as (typeof REEL_SYMBOLS)[number]))
 const mod = (value: number, size: number) => ((value % size) + size) % size
 
-function holdLabel(held: boolean, enabled: boolean) {
-  const canvas = document.createElement('canvas')
-  canvas.width = 256
-  canvas.height = 72
-  const ctx = canvas.getContext('2d')!
-  ctx.fillStyle = held ? '#d61f4f' : enabled ? '#3a1640' : '#1a0c1e'
-  ctx.strokeStyle = held ? '#ffe2a8' : enabled ? '#d2a14a' : '#4a2a40'
-  ctx.lineWidth = 6
-  ctx.beginPath()
-  ctx.roundRect(4, 4, 248, 64, 14)
-  ctx.fill()
-  ctx.stroke()
-  ctx.fillStyle = held ? '#fff6dc' : enabled ? '#ffd98a' : '#6a4a5a'
-  ctx.font = 'bold 34px Georgia, serif'
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
-  ctx.fillText(held ? 'LUKITTU' : 'LUKITSE', 128, 38)
-  const texture = new CanvasTexture(canvas)
-  texture.colorSpace = SRGBColorSpace
-  return texture
+const DOUBLE_FACE_COUNT = DOUBLE_REEL_FACES.length
+/** The nearest step of the tuplaus reel that shows the given face. */
+function doubleIndex(face: DoubleReelFace, from: number) {
+  const base = mod(Math.round(from), DOUBLE_FACE_COUNT)
+  for (let step = 0; step < DOUBLE_FACE_COUNT; step++) if (DOUBLE_REEL_FACES[(base + step) % DOUBLE_FACE_COUNT] === face) return (base + step) % DOUBLE_FACE_COUNT
+  return 0
+}
+
+/** How bright the win light over the reels is, from the last result. 0 when there is nothing to show. */
+export function winGlow(result: SlotMachineProps['result'], now = performance.now()) {
+  if (!result || result.prize === 'loss') return 0
+  const age = (now - result.at) / 1000
+  return age < 0 || age > 3.2 ? 0 : 1 - MathUtils.smoothstep(age, 2.2, 3.2)
 }
 
 export type SlotMachineProps = {
   symbols: SlotSymbol[]
   spinning: boolean
   holds: boolean[]
-  canHold: boolean
-  toggleHold?: (reel: number) => void
-  onLever?: () => void
-  leverDisabled: boolean
+  /** The tuplaus reel spins while a gamble is resolved, then shows its face. */
+  doubling?: boolean
+  doubleReel?: DoubleReelFace
   result?: { prize: string; at: number }
   shape: SplatShapeMode
 }
 
-function HoldButton({ reel, held, enabled, onToggle }: { reel: number; held: boolean; enabled: boolean; onToggle?: () => void }) {
-  const textures = useMemo(() => ({ on: holdLabel(true, true), off: holdLabel(false, true), idle: holdLabel(false, false) }), [])
-  useEffect(() => () => Object.values(textures).forEach(texture => texture.dispose()), [textures])
-  const [hovered, setHovered] = useState(false)
-  useCursor(Boolean(onToggle && enabled && hovered))
-  const x = JACKPOT_PIVOTS.REEL_X[reel]
-  const interactive = enabled && onToggle
-  const events = interactive ? {
-    onPointerOver: (event: { stopPropagation: () => void }) => { event.stopPropagation(); setHovered(true) },
-    onPointerOut: () => setHovered(false),
-    onClick: (event: { stopPropagation: () => void }) => { event.stopPropagation(); onToggle() },
-  } : {}
-  return <group>
-    {/* Clicking the reel itself also locks it, like the hold buttons under real reels. */}
-    <mesh position={[x, JACKPOT_PIVOTS.REEL_Y, 0.47]} {...events}>
-      <planeGeometry args={[0.3, 0.5]} />
-      <meshBasicMaterial visible={false} />
-    </mesh>
-    {held && <mesh position={[x, JACKPOT_PIVOTS.REEL_Y, 0.455]}>
-      <planeGeometry args={[0.31, 0.5]} />
-      <meshBasicMaterial color="#ff3f6a" transparent opacity={0.16} depthWrite={false} toneMapped={false} />
-    </mesh>}
-    <mesh position={[x, 1.3, 0.432]} scale={hovered && interactive ? 1.08 : 1} {...events}>
-      <planeGeometry args={[0.29, 0.082]} />
-      <meshBasicMaterial map={held ? textures.on : enabled ? textures.off : textures.idle} toneMapped={false} />
-    </mesh>
-  </group>
-}
-
-export function SplatSlotMachine({ symbols, spinning, holds, canHold, toggleHold, onLever, leverDisabled, result, shape }: SlotMachineProps) {
-  const objs = useCloud(getJackpotMachineCloud)
-  const reels = useRef(symbols.map(symbol => ({ pos: symbolIndex(symbol), target: undefined as number | undefined, spun: false })))
+/** The Casino's Onnenpotti: three fruit reels, the tuplaus reel, lever and lights. Controls are separate. */
+export function SplatSlotMachine({ symbols, spinning, holds, doubling = false, doubleReel, result, shape }: SlotMachineProps) {
+  const objs = useCloud(getCasinoMachineCloud)
+  const reels = useRef([0, 1, 2, 3].map(index => ({
+    pos: index < 3 ? symbolIndex(symbols[index] ?? 'cherry') : doubleIndex(doubleReel ?? 'miss', 0),
+    target: undefined as number | undefined, spun: false,
+  })))
   const lever = useRef({ pull: 0, wasSpinning: false })
   const local = useMemo(() => new Matrix4(), [])
   const cabinet = useMemo(() => new Matrix4().makeScale(SPLAT_MACHINE_SCALE, SPLAT_MACHINE_SCALE, SPLAT_MACHINE_SCALE), [])
-  const [leverHover, setLeverHover] = useState(false)
-  useCursor(Boolean(onLever && !leverDisabled && leverHover))
 
   useFrame(({ clock, invalidate }, delta) => {
     const dt = Math.min(delta, 0.05)
@@ -171,19 +151,23 @@ export function SplatSlotMachine({ symbols, spinning, holds, canHold, toggleHold
     const still = reduced()
     let moving = false
     reels.current.forEach((reel, index) => {
-      const target = symbolIndex(symbols[index] ?? 'cherry')
-      if (spinning && !holds[index]) {
+      const gamble = index === 3
+      const size = gamble ? DOUBLE_FACE_COUNT : REEL_SYMBOLS.length
+      const target = gamble ? doubleIndex(doubleReel ?? 'miss', reel.pos) : symbolIndex(symbols[index] ?? 'cherry')
+      const turning = gamble ? doubling : spinning && !holds[index]
+      if (turning) {
         reel.spun = true
         reel.target = undefined
         reel.pos += dt * (still ? 0 : 15 + index * 1.5)
         moving = true
         return
       }
-      if (reel.target === undefined && mod(Math.round(reel.pos), REEL_SYMBOLS.length) !== target) reel.spun = true
+      if (gamble && !doubleReel) return
+      if (reel.target === undefined && mod(Math.round(reel.pos), size) !== target) reel.spun = true
       if (reel.spun && reel.target === undefined) {
         // Later reels travel further, so they stop one after another as on a real machine.
-        const extra = still ? 0 : REEL_SYMBOLS.length * (index + 1)
-        reel.target = Math.ceil(reel.pos) + mod(target - Math.ceil(reel.pos), REEL_SYMBOLS.length) + extra
+        const extra = still ? 0 : size * (gamble ? 1 : index + 1)
+        reel.target = Math.ceil(reel.pos) + mod(target - Math.ceil(reel.pos), size) + extra
         reel.spun = false
       }
       if (reel.target !== undefined) {
@@ -203,9 +187,9 @@ export function SplatSlotMachine({ symbols, spinning, holds, canHold, toggleHold
     state.wasSpinning = spinning
     state.pull = still ? 0 : MathUtils.damp(state.pull, 0, 4, dt)
 
+    const glow = moving ? 0 : winGlow(result)
     const age = result ? (performance.now() - result.at) / 1000 : Infinity
-    const won = result && result.prize !== 'loss' && age < 2.6
-    const rainbow = won ? 1 - MathUtils.smoothstep(age, 1.8, 2.6) : 0
+    const rainbow = glow > 0 ? Math.min(1, glow * 1.4) : 0
     const mats = objs.groupMats
     mats[JACKPOT_GROUPS.STATIC].identity()
     mats[JACKPOT_GROUPS.TABLE_LIGHTS].identity()
@@ -213,33 +197,21 @@ export function SplatSlotMachine({ symbols, spinning, holds, canHold, toggleHold
     mats[JACKPOT_GROUPS.BULBS].copy(cabinet)
     mats[JACKPOT_GROUPS.SIGN].copy(cabinet)
     reels.current.forEach((reel, index) => {
-      pivotRotation([0, JACKPOT_PIVOTS.REEL_Y, JACKPOT_PIVOTS.REEL_Z], reel.pos * REEL_STEP, 0, local)
-      mats[JACKPOT_GROUPS.REEL_0 + index].copy(cabinet).multiply(local)
+      const step = index === 3 ? Math.PI * 2 / DOUBLE_FACE_COUNT : REEL_STEP
+      pivotRotation([0, JACKPOT_PIVOTS.REEL_Y, JACKPOT_PIVOTS.REEL_Z], reel.pos * step, 0, local)
+      mats[index === 3 ? JACKPOT_GROUPS.REEL_3 : JACKPOT_GROUPS.REEL_0 + index].copy(cabinet).multiply(local)
     })
     pivotRotation(JACKPOT_PIVOTS.LEVER, state.pull * 1.05, 0, local)
     mats[JACKPOT_GROUPS.LEVER].copy(cabinet).multiply(local)
     applyLook(objs, t, {
-      shape, chase: spinning ? 26 : 8, rainbow, win: rainbow,
-      sign: rainbow > 0 ? 1.2 + 0.4 * Math.sin(t * 16) : 1, sad: result?.prize === 'loss' && age < 1.6 ? 0.25 * (1 - age / 1.6) : 0,
+      shape, chase: spinning || doubling ? 26 : 8, rainbow, win: rainbow, reelGlow: glow,
+      sign: rainbow > 0 ? 1.2 + 0.4 * Math.sin(t * 16) : 1,
+      sad: !moving && result?.prize === 'loss' && age < 1.6 ? 0.25 * (1 - age / 1.6) : 0,
     })
-    if (moving || state.pull > 0.01 || rainbow > 0) invalidate()
+    if (moving || state.pull > 0.01 || glow > 0) invalidate()
   })
 
-  const [px, py, pz] = JACKPOT_PIVOTS.LEVER
-  return <group>
-    <CloudMeshes objs={objs} />
-    <group scale={SPLAT_MACHINE_SCALE}>
-      {[0, 1, 2].map(reel => <HoldButton key={reel} reel={reel} held={holds[reel] ?? false} enabled={canHold}
-        onToggle={toggleHold && (() => toggleHold(reel))} />)}
-      <mesh position={[px + 0.06, py + 0.38, pz]}
-        onPointerOver={onLever && (event => { event.stopPropagation(); setLeverHover(true) })}
-        onPointerOut={onLever && (() => setLeverHover(false))}
-        onClick={onLever && (event => { event.stopPropagation(); if (!leverDisabled) onLever() })}>
-        <boxGeometry args={[0.26, 0.86, 0.26]} />
-        <meshBasicMaterial visible={false} />
-      </mesh>
-    </group>
-  </group>
+  return <CloudMeshes objs={objs} />
 }
 
 /* ---------------------------------------------------------------- roulette */
@@ -269,7 +241,7 @@ function pocketLabels() {
 }
 
 export function SplatRouletteTable({ number, rolling, onSpin, felt, shape }: {
-  number?: number; rolling: boolean; onSpin?: () => void; felt: ReactNode; shape: SplatShapeMode
+  number?: number; rolling: boolean; onSpin?: () => void; felt?: ReactNode; shape: SplatShapeMode
 }) {
   const objs = useCloud(getRouletteTableCloud)
   const labels = useMemo(pocketLabels, [])

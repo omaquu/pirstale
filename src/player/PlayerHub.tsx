@@ -21,8 +21,8 @@ import './player.css'
 import './rooms.css'
 
 type Tab = 'battle' | 'duels' | 'inventory' | 'market' | 'shop' | 'slots' | 'wiki'
-type EconomyResult = Action & Partial<SlotResult> & { cardName?: string; holdable?: boolean; held?: boolean[] }
-type PlayerState = PracticeTable & { requestedProfile?: string; marketListings?: Listing[]; economyResult?: EconomyResult; shopStock?: ShopStock; merchantCards?: MerchantCard[]; slotHold?: { symbols: SlotSymbol[] } | null }
+type EconomyResult = Action & Partial<SlotResult> & { cardName?: string; holdable?: boolean; held?: boolean[]; won?: boolean; reel?: 'x2' | 'miss'; stake?: number; doubleCents?: number }
+type PlayerState = PracticeTable & { requestedProfile?: string; marketListings?: Listing[]; economyResult?: EconomyResult; shopStock?: ShopStock; merchantCards?: MerchantCard[]; slotHold?: { symbols: SlotSymbol[] } | null; slotDouble?: { cents: number; rounds: number } | null }
 
 const tabs: Record<Tab, [string, string]> = {
   duels: ['Kaksintaistelut', '⚔'],
@@ -55,7 +55,10 @@ function resultText(result: EconomyResult) {
   if (result.kind === 'shop' || result.kind === 'buy') return `${pack} lisättiin varastoosi.`
   if (result.kind === 'list') return `${pack} listattiin huutokauppaan.`
   if (result.kind === 'cancel') return `${pack} palautettiin varastoosi.`
-  if (result.prize === 'gold') return `Voitit ${gold(result.goldWon ?? 0)}.`
+  if (result.kind === 'double') return result.won
+    ? `Tuplaus osui! Voitto kasvoi ${gold((result.stake ?? 0) * 2)}.`
+    : `Tuplaus ei osunut. Menetit ${gold(result.stake ?? 0)}.`
+  if (result.prize === 'gold') return `Voitit ${gold(result.goldWon ?? 0)}.${result.doubleCents ? ' Voit tuplata voiton.' : ''}`
   if (result.prize === 'equipment') return 'Voitit varustepakan.'
   if (result.prize === 'hero') return `Voitit pakan ${pack}.`
   return 'Tällä kierroksella ei tullut voittoa.'
@@ -97,6 +100,8 @@ export default function PlayerHub() {
   const [spinning, setSpinning] = useState(false)
   const [holds, setHolds] = useState([false, false, false])
   const [spinResult, setSpinResult] = useState<{ prize: string; at: number }>()
+  const [doubling, setDoubling] = useState(false)
+  const [doubleReel, setDoubleReel] = useState<'x2' | 'miss'>()
 
   useEffect(() => subscribeTwitchAuth(() => setReady(true)), [])
   useEffect(() => subscribeTable(setTable, setConnected), [])
@@ -226,10 +231,12 @@ export default function PlayerHub() {
     setBusy(true)
     const isSpin = action.kind === 'spin'
     const isRoulette = action.kind === 'roulette'
+    const isDouble = action.kind === 'double'
     if (isSpin) setSpinning(true)
+    if (isDouble) setDoubling(true)
     if (isRoulette) setRolling(true)
     try {
-      const pause = (isSpin || isRoulette) && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      const pause = (isSpin || isRoulette || isDouble) && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
         ? new Promise<void>((resolve) => window.setTimeout(resolve, isRoulette ? 950 : 1250))
         : undefined
       const [next] = await Promise.all([send('?economy=1', request), pause])
@@ -242,6 +249,11 @@ export default function PlayerHub() {
           setSpin(next.economyResult)
           setHolds([false, false, false])
           setSpinResult({ prize: next.economyResult.prize ?? 'loss', at: performance.now() })
+          setDoubleReel(undefined)
+        }
+        if (isDouble) {
+          setDoubleReel(next.economyResult.reel)
+          setSpinResult({ prize: next.economyResult.won ? 'gold' : 'loss', at: performance.now() })
         }
         if (isRoulette) {
           setRouletteNumber(next.economyResult.number)
@@ -263,6 +275,7 @@ export default function PlayerHub() {
       tradingNow.current = false
       setBusy(false)
       if (isSpin) setSpinning(false)
+      if (isDouble) setDoubling(false)
       if (isRoulette) setRolling(false)
     }
   }
@@ -275,6 +288,10 @@ export default function PlayerHub() {
   const heldReels = canHold ? holds : [false, false, false]
   const holding = heldReels.some(Boolean)
   const holdOdds = holding ? holdChance(reels, heldReels) : undefined
+  // Tuplaus: after a gold win in the Casino, stake it on the fourth reel at even odds.
+  const doubleOffer = state?.slotDouble
+  const canDouble = !spinning && !doubling && Boolean(doubleOffer) && balance * 100 >= (doubleOffer?.cents ?? Infinity)
+  const doubleStake = doubleOffer ? doubleOffer.cents / 100 : undefined
   const toggleHold = (reel: number) => setHolds(current => {
     const next = current.map((held, index) => index === reel ? !held : held)
     return next.filter(Boolean).length > 2 ? current : next
@@ -292,9 +309,11 @@ export default function PlayerHub() {
 
   const casino: CasinoGame = {
     station, select: setStation, symbols: reels, spinning, rolling, disabled: blocked || balance < 1,
-    spin: () => { void trade(holding ? { kind: 'spin', hold: heldReels } : { kind: 'spin' }) },
+    spin: () => { void trade(holding ? { kind: 'spin', hold: heldReels, casino: true } : { kind: 'spin', casino: true }) },
     wagers, placeRouletteBet, spinRoulette,
     holds: heldReels, canHold: canHold && !blocked, toggleHold, result: spinResult,
+    canDouble: canDouble && !blocked, doubleStake, doubling, doubleReel,
+    double: () => { void trade({ kind: 'double' }) },
   }
 
   return (
@@ -376,7 +395,11 @@ export default function PlayerHub() {
               disabled={!casino.canHold || (!held && heldReels.filter(Boolean).length >= 2)} onClick={() => toggleHold(reel)}>
               {held ? 'Lukittu' : 'Lukitse'} {reel + 1}
             </button>)}
-            <p>{!canHold ? 'Lukitus aukeaa hävityn pyöräytyksen jälkeen.'
+            <button type="button" className="player-button" disabled={!casino.canDouble} onClick={casino.double}>
+              Tuplaa{doubleStake ? ` · ${gold(doubleStake)}` : ''}
+            </button>
+            <p>{casino.canDouble ? `Tuplaus: 2× tuplaa voiton, ohi menettää sen. Mahdollisuus 50 %.`
+              : !canHold ? 'Lukitus aukeaa hävityn pyöräytyksen jälkeen, tuplaus kultavoiton jälkeen.'
               : holdOdds === undefined ? 'Lukitse 1–2 kelaa seuraavaan pyöräytykseen.'
               : holdOdds > 0 ? `Lukituilla keloilla voittomahdollisuus ${holdOdds} %. Voitto vain lukitulla symbolilla.`
               : 'Lukitut kelat eivät voi voittaa: valitse samat symbolit.'}</p>

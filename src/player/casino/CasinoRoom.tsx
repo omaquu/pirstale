@@ -1,7 +1,7 @@
 // The Casino room: a Gaussian-splat hall (or the old mesh hall as a backup) behind the game
 // machines. Both go through the project's pixel-art pipeline: the hall uses the Dev settings' table
 // values and the machines the main pixel values, from a render profile of each hall's own.
-// The pay table stays outside the pipeline so its text is sharp.
+// Everything with text (pay table, machine buttons, roulette felt) stays outside the pipeline so it is sharp.
 import { Suspense, useEffect } from 'react'
 import { ArenaArtLayer } from '../../overlay/ArenaArtLayer'
 import { getArenaRenderProfile, setArenaRenderProfile, useRenderSetting } from '../../overlay/devRenderSettings'
@@ -11,6 +11,7 @@ import { RouletteFelt } from '../RouletteFelt'
 import { initialSlotSymbols } from '../slotMachine.mjs'
 import { CasinoDealer } from './CasinoDealer'
 import { CasinoDealerSplat } from './CasinoDealerSplat'
+import { CasinoMachineControls } from './CasinoMachineControls'
 import { PayTableSign } from './PayTableSign'
 import { SplatHall, SplatRouletteTable, SplatSlotMachine } from './CasinoSplats'
 import { useCasinoHallSettings, type CasinoHallSettings, type CasinoHallStyle } from './casinoHallSettings'
@@ -27,9 +28,16 @@ export const CASINO_STATIONS = {
 
 /** Lights for meshes inside an art layer, which renders its own scene. */
 function CasinoLights({ classic }: { classic: boolean }) {
+  // The old hall's meshes follow the Dev settings' light too, relative to the profile defaults.
+  const key = useRenderSetting('keyIntensity')
+  const ambient = useRenderSetting('ambientFill')
+  const azimuth = useRenderSetting('lightAzimuth') * Math.PI / 180
+  const elevation = useRenderSetting('lightElevation') * Math.PI / 180
+  const spread = Math.cos(elevation) * 6
   return <>
-    <ambientLight intensity={classic ? 1.1 : 1.3} />
-    <directionalLight position={[2, 4, 5]} intensity={classic ? 2.1 : 2.4} />
+    <ambientLight intensity={(classic ? 1.1 : 1.3) * ambient / 0.95} />
+    <directionalLight position={[spread * Math.sin(azimuth), 6 * Math.sin(elevation), spread * Math.cos(azimuth)]}
+      intensity={(classic ? 2.1 : 2.4) * key / 1.05} />
     <pointLight position={[-2, 2, -1]} color="#f0ae76" intensity={12} distance={6} />
     {classic && <pointLight position={[3.3, 2.7, -2]} color="#c999ef" intensity={8} distance={8} />}
   </>
@@ -37,21 +45,19 @@ function CasinoLights({ classic }: { classic: boolean }) {
 
 function CasinoGames({ game, number, settings }: { game: CasinoGame; number?: number; settings: CasinoHallSettings }) {
   const shape = useRenderSetting('splatShape')
-  const { station, select, symbols, spinning, rolling, disabled, spin, wagers, placeRouletteBet, spinRoulette } = game
+  const { station, select, symbols, spinning, rolling, spinRoulette } = game
   const atMachine = station === 'machine'
   const atRoulette = station === 'roulette'
   return <>
     <CasinoStation {...CASINO_STATIONS.machine} active={atMachine} onPick={() => select('machine')}>
       <SplatSlotMachine symbols={symbols} spinning={spinning} holds={game.holds ?? [false, false, false]}
-        canHold={atMachine && Boolean(game.canHold) && !spinning} toggleHold={atMachine ? game.toggleHold : undefined}
-        onLever={atMachine ? spin : undefined} leverDisabled={disabled} result={game.result} shape={shape} />
+        doubling={game.doubling} doubleReel={game.doubleReel} result={game.result} shape={shape} />
     </CasinoStation>
     <CasinoStation {...CASINO_STATIONS.roulette} active={atRoulette} onPick={() => select('roulette')}>
-      <SplatRouletteTable number={number} rolling={rolling} onSpin={atRoulette ? spinRoulette : undefined} shape={shape}
-        felt={<RouletteFelt wagers={atRoulette ? wagers : []} onPlace={atRoulette ? placeRouletteBet : undefined} />} />
+      <SplatRouletteTable number={number} rolling={rolling} onSpin={atRoulette ? spinRoulette : undefined} shape={shape} />
       <Suspense fallback={null}>{settings.dealer === 'depth'
         ? <CasinoDealer position={DEALER_POSITION} height={2.45} />
-        : <CasinoDealerSplat position={DEALER_POSITION} height={2.45} square={shape === 'square'} />}</Suspense>
+        : <CasinoDealerSplat position={DEALER_POSITION} height={2.45} square={shape === 'square'} volume={settings.dealer === 'volume'} />}</Suspense>
     </CasinoStation>
   </>
 }
@@ -61,11 +67,19 @@ export const previewCasinoGame: CasinoGame = {
   station: null, select: noop, symbols: initialSlotSymbols, spinning: false, rolling: false, disabled: true, spin: noop, wagers: [],
 }
 
-/** The pay table, drawn sharp in the main scene at the machine station. */
-function CasinoPayTable({ active, onPick }: { active: boolean; onPick: () => void }) {
-  return <CasinoStation {...CASINO_STATIONS.machine} active={active} onPick={onPick}>
-    <PayTableSign position={[-1.25, 0, 0.12]} rotation={[0, 0.38, 0]} />
-  </CasinoStation>
+/** Everything with text, drawn sharp in the main scene: the pay table, the machine's buttons and the roulette felt. */
+function CasinoSharpParts({ game }: { game: CasinoGame }) {
+  const atMachine = game.station === 'machine'
+  const atRoulette = game.station === 'roulette'
+  return <>
+    <CasinoStation {...CASINO_STATIONS.machine} active={atMachine} onPick={() => game.select('machine')}>
+      <PayTableSign position={[-1.25, 0, 0.12]} rotation={[0, 0.38, 0]} />
+      <CasinoMachineControls game={game} active={atMachine} />
+    </CasinoStation>
+    <CasinoStation {...CASINO_STATIONS.roulette} active={atRoulette} onPick={() => game.select('roulette')}>
+      <RouletteFelt wagers={atRoulette ? game.wagers : []} onPlace={atRoulette ? game.placeRouletteBet : undefined} />
+    </CasinoStation>
+  </>
 }
 
 /** Point the Dev settings at the hall's own render profile while the Casino is open. */
@@ -95,6 +109,6 @@ export function CasinoRoom({ game, number, settings: override }: { game: CasinoG
       <CasinoLights classic={classic} />
       <CasinoGames game={game} number={number} settings={settings} />
     </ArenaArtLayer>
-    <CasinoPayTable active={game.station === 'machine'} onPick={() => game.select('machine')} />
+    <CasinoSharpParts game={game} />
   </>
 }

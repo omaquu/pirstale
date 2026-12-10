@@ -182,6 +182,7 @@ const CASINO_DEFAULTS: DevRenderSettings = {
   tablePixelate: true, tableAdaptivePixels: false, tableDither: true, tablePixelSize: 3,
   tableDitherStrength: .3, tableCreaseStrength: .12,
   brightness: 1.08, saturation: 1.12,
+  lightAzimuth: -31, lightElevation: 55, keyIntensity: 1.05, ambientFill: .95, rimIntensity: .7,
 }
 const CASINO_CLASSIC_DEFAULTS: DevRenderSettings = {
   ...CASINO_DEFAULTS,

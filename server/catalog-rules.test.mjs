@@ -172,6 +172,6 @@ test('admin saves the Casino hall, dealer and render settings for every player',
   assert.equal(rules.revision, 1)
   assert.deepEqual(rules.casino, { style: 'classic', dealer: 'depth', render: { casino: { pixelSize: 3, outline: false, palette: 'retro32' } } })
   assert.deepEqual(readGameRules(rules).casino, rules.casino)
-  assert.deepEqual(readGameRules().casino, { style: 'splat', dealer: 'splat', render: {} })
+  assert.deepEqual(readGameRules().casino, { style: 'splat', dealer: 'volume', render: {} })
   assert.throws(() => updateGameRules(rules, { casino: 'splat' }), /Pelisalin/)
 })

@@ -9,13 +9,15 @@ import { readCasinoRenderProfile, saveDevRenderSettings } from '../../overlay/de
 import { RoomStage } from '../RoomStage'
 import type { CasinoGame, Station } from '../CasinoControls'
 import { rouletteWheelOrder } from '../roulette.mjs'
-import { canHoldAfter, holdChance, initialSlotSymbols, randomLosingSymbols, resolveHeldSpin, resolveSlotSpin, type SlotSymbol } from '../slotMachine.mjs'
+import { canHoldAfter, doubleOfferAfter, holdChance, resolveDouble, initialSlotSymbols, randomLosingSymbols, resolveHeldSpin, resolveSlotSpin, type SlotSymbol } from '../slotMachine.mjs'
 import { updateCasinoHallSettings, useCasinoHallSettings, type CasinoDealerStyle, type CasinoHallStyle } from './casinoHallSettings'
 import '../rooms.css'
 import './casino-preview.css'
 
 const styles: [CasinoHallStyle, string][] = [['splat', 'Uusi Gaussian-splattisali'], ['classic', 'Vanha pelisali (backup)']]
-const dealers: [CasinoDealerStyle, string][] = [['splat', 'Goth-diileri, Gaussian-splatti'], ['depth', 'Goth-diileri, depth-kuva']]
+const dealers: [CasinoDealerStyle, string][] = [
+  ['volume', 'Goth-diileri, täysi 3D Gaussian-splatti'], ['splat', 'Goth-diileri, depth-splatti (2,5D)'], ['depth', 'Goth-diileri, depth-kuva'],
+]
 
 /** Save the hall, the dealer and both halls' Dev settings for every player. Needs admin access. */
 async function saveCasinoForPlayers(style: CasinoHallStyle, dealer: CasinoDealerStyle) {
@@ -69,6 +71,9 @@ function useDemoCasino(station: Station | null, select: (station: Station | null
   const [holds, setHolds] = useState([false, false, false])
   const [holdable, setHoldable] = useState(false)
   const [result, setResult] = useState<{ prize: string; at: number }>()
+  const [offer, setOffer] = useState<{ cents: number; rounds: number } | null>(null)
+  const [doubling, setDoubling] = useState(false)
+  const [doubleReel, setDoubleReel] = useState<'x2' | 'miss'>()
   const [rolling, setRolling] = useState(false)
   const [number, setNumber] = useState<number>()
   const [chips, setChips] = useState<string[]>([])
@@ -90,6 +95,8 @@ function useDemoCasino(station: Station | null, select: (station: Station | null
       setHoldable(canHoldAfter(outcome))
       setHolds([false, false, false])
       setResult({ prize: outcome.prize, at: performance.now() })
+      setOffer(doubleOfferAfter(outcome))
+      setDoubleReel(undefined)
       setSpinning(false)
     }, 1250)
   }
@@ -112,6 +119,18 @@ function useDemoCasino(station: Station | null, select: (station: Station | null
       return next.filter(Boolean).length > 2 ? current : next
     }),
     result,
+    canDouble: Boolean(offer) && !doubling && !spinning, doubleStake: offer ? offer.cents / 100 : undefined, doubling, doubleReel,
+    double: () => {
+      if (!offer || doubling) return
+      setDoubling(true)
+      later(() => {
+        const gamble = resolveDouble(offer, Math.random)
+        setDoubleReel(gamble.reel)
+        setOffer(gamble.next)
+        setResult({ prize: gamble.won ? 'gold' : 'loss', at: performance.now() })
+        setDoubling(false)
+      }, 1250)
+    },
   }
   return { game, number, holding, odds: holding ? holdChance(symbols, holds) : undefined }
 }
@@ -139,6 +158,9 @@ export default function CasinoHallPreview({ onClose }: { onClose: () => void }) 
         <div className="casino-preview-row">
           <button type="button" disabled={game.spinning} onClick={() => { setDealerShot(false); setStation('machine'); game.spin() }}>
             {holding ? 'Pyöräytä lukituin keloin' : 'Pyöräytä kone'}
+          </button>
+          <button type="button" disabled={!game.canDouble} onClick={() => { setDealerShot(false); setStation('machine'); game.double?.() }}>
+            Tuplaa{game.doubleStake ? ` ${game.doubleStake.toLocaleString('fi-FI')}` : ''}
           </button>
           <button type="button" disabled={!game.spinRoulette} onClick={() => { setDealerShot(false); setStation('roulette'); game.placeRouletteBet?.('red'); game.spinRoulette?.() }}>Pyöräytä ruletti</button>
         </div>

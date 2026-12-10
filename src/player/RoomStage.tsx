@@ -1,7 +1,11 @@
 import { Component, Suspense, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useTexture } from '@react-three/drei'
-import { SRGBColorSpace, Vector3 } from 'three'
+import { EffectComposer } from '@react-three/postprocessing'
+import { HalfFloatType, MathUtils, Spherical, SRGBColorSpace, Vector3 } from 'three'
+import { getDevRenderSettings, useRenderSetting } from '../overlay/devRenderSettings'
+import { ForegroundCrt } from '../overlay/ForegroundCrt'
+import { ForegroundVhs } from '../overlay/ForegroundVhs'
 import { RoomFurniture } from './RoomFurniture'
 import type { CasinoGame } from './CasinoControls'
 import { CasinoRoom } from './casino/CasinoRoom'
@@ -51,9 +55,12 @@ const compactCasinoShots = {
   roulette: { eye: [1.16, 5.1, 5.9], look: [1.13, 1.25, -.35] },
 } satisfies Record<'hall' | NonNullable<CasinoGame['station']>, Tripod>
 
-function RoomCamera({ entry, destination, onReady, onSettled }: {
+function RoomCamera({ entry, destination, onReady, onSettled, tuned = false }: {
   entry: Tripod; destination: Tripod; onReady?: () => void; onSettled?: () => void
+  /** Follow the Dev settings' camera angle, height, zoom and cinematic drift (the Casino). */
+  tuned?: boolean
 }) {
+  const tuning = useRef({ yaw: 0, pitch: 40, zoom: 1, clock: 0, offset: new Vector3(), sphere: new Spherical() })
   const { invalidate } = useThree()
   const currentLook = useRef(new Vector3(...entry.look))
   const track = useRef({
@@ -81,6 +88,23 @@ function RoomCamera({ entry, destination, onReady, onSettled }: {
     const ease = t * t * (3 - 2 * t)
     camera.position.lerpVectors(move.fromEye, move.toEye, ease)
     currentLook.current.lerpVectors(move.fromLook, move.toLook, ease)
+    if (tuned) {
+      const cfg = getDevRenderSettings()
+      const tune = tuning.current
+      const step = Math.min(dt, 0.1)
+      tune.yaw = MathUtils.damp(tune.yaw, cfg.cameraYaw, 10, step)
+      tune.pitch = MathUtils.damp(tune.pitch, cfg.cameraPitch, 10, step)
+      tune.zoom = MathUtils.damp(tune.zoom, cfg.cameraZoom, 10, step)
+      const cinematic = cfg.cinematicCamera && !reduced
+      if (cinematic) tune.clock += step
+      // Orbit around the shot's focus: yaw turns, pitch raises or lowers, zoom moves closer.
+      tune.sphere.setFromVector3(tune.offset.copy(camera.position).sub(currentLook.current))
+      tune.sphere.theta += MathUtils.degToRad(tune.yaw) + (cinematic ? Math.sin(tune.clock * 0.21) * 0.16 : 0)
+      tune.sphere.phi = MathUtils.clamp(tune.sphere.phi - MathUtils.degToRad(tune.pitch - 40)
+        + (cinematic ? Math.sin(tune.clock * 0.16 + 0.6) * 0.04 : 0), 0.12, 1.55)
+      tune.sphere.radius /= Math.max(0.3, tune.zoom * (cinematic ? 1.02 + Math.sin(tune.clock * 0.25) * 0.035 : 1))
+      camera.position.copy(currentLook.current).add(tune.offset.setFromSpherical(tune.sphere))
+    }
     camera.lookAt(currentLook.current)
     if (!rendered.current) {
       rendered.current = true
@@ -93,6 +117,18 @@ function RoomCamera({ entry, destination, onReady, onSettled }: {
     }
   })
   return null
+}
+
+/** The Dev settings' CRT and VHS screen effects, as in the raid. */
+function CasinoScreenEffects() {
+  const crt = useRenderSetting('crtEnabled')
+  const vhs = useRenderSetting('vhsEnabled')
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+  if (!crt && !vhs) return null
+  return <EffectComposer depthBuffer multisampling={0} frameBufferType={HalfFloatType}>
+    {vhs ? <ForegroundVhs reducedMotion={reduced} /> : <></>}
+    {crt ? <ForegroundCrt /> : <></>}
+  </EffectComposer>
 }
 
 function RoomBackdrop({ name }: { name: string }) {
@@ -118,7 +154,9 @@ function Interior({ room, destination, casino, number, vault, onReady, onSettled
     {room === 'slots' ? casino && <CasinoRoom game={casino} number={number} />
       : <RoomBackdrop name={room === 'shop' ? 'merchant-interior' : 'hall-'+room} />}
     <RoomFurniture room={room} art={art} vault={vault} />
-    <RoomCamera entry={room === 'shop' ? shopEntrance : entrance} destination={cameraShot} onReady={onReady} onSettled={onSettled} />
+    <RoomCamera entry={room === 'shop' ? shopEntrance : entrance} destination={cameraShot} onReady={onReady} onSettled={onSettled}
+      tuned={room === 'slots'} />
+    {room === 'slots' && <CasinoScreenEffects />}
   </>
 }
 

@@ -124,3 +124,42 @@ export function randomLosingSymbols(pick) {
   if (symbols[0] === symbols[1] && symbols[1] === symbols[2]) symbols[2] = reelKeys[(reelKeys.indexOf(symbols[2]) + 1) % reelKeys.length]
   return symbols
 }
+
+/**
+ * Tuplaus (gamble), Casino only: straight after a gold win the player may stake that win on the
+ * fourth reel. "2×" doubles it, a miss loses it. Even odds, so the house edge does not change.
+ * The doubled win can be staked again, at most this many times in a row.
+ */
+export const doubleMaxRounds = 3
+
+/** @typedef {{ cents: number, rounds: number }} SlotDouble */
+
+/** A stored gamble offer, or null. @param {unknown} raw @returns {SlotDouble | null} */
+export function readDouble(raw) {
+  const value = /** @type {Partial<SlotDouble> | null} */ (raw && typeof raw === 'object' ? raw : null)
+  if (!value || !Number.isSafeInteger(value.cents) || !Number.isSafeInteger(value.rounds)) return null
+  const cents = /** @type {number} */ (value.cents)
+  const rounds = /** @type {number} */ (value.rounds)
+  return cents > 0 && rounds >= 0 && rounds < doubleMaxRounds ? { cents, rounds } : null
+}
+
+/** The gamble offer after a spin: only a gold win can be doubled. @param {SlotResult} spin */
+export function doubleOfferAfter(spin) {
+  const cents = Math.round(spin.goldWon * 100)
+  return spin.prize === 'gold' && cents > 0 ? { cents, rounds: 0 } : null
+}
+
+/**
+ * Resolve one gamble. `pick` returns 0..1. Returns the change in gold cents and the next offer.
+ * @param {SlotDouble} offer @param {() => number} pick
+ */
+export function resolveDouble(offer, pick) {
+  const won = pick() < 0.5
+  const rounds = offer.rounds + 1
+  return {
+    won,
+    deltaCents: won ? offer.cents : -offer.cents,
+    reel: /** @type {'x2' | 'miss'} */ (won ? 'x2' : 'miss'),
+    next: won && rounds < doubleMaxRounds ? { cents: offer.cents * 2, rounds } : null,
+  }
+}

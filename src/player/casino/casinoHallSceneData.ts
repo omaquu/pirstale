@@ -301,6 +301,8 @@ function buildRouletteTable(s: KittSurface) {
       const outer = insideTop(x, z, 0.14)
       if (!outer) continue
       const inner = insideTop(x, z, 0)
+      // The betting mat itself is a sharp mesh drawn outside the pixel layer; leave room for it.
+      if (inner && Math.abs(x + 0.72) < 1.3 && Math.abs(z) < 0.76) continue
       if (inner) {
         // Overlapping felt splats with no dark layer below, so no gaps show through as black dots.
         s.dot([x, 1.13, z], [0, 1, 0], step * 1.05, pigment(RAMPS.feltGreen, 0.45 + 0.2 * s.rand()), { thickness: 0.14, shape: 1 })

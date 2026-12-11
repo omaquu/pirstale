@@ -6,19 +6,18 @@ import {
   createDefaultSeasons,
   defaultBossRewards,
   defaultSeasonPacks,
-  defaultSurpriseChance,
-  surpriseChanceBounds,
+  rotationWeightFor,
+  rotationWeightMax,
 } from '../cards/raidBosses.mjs'
-import { jackpotOddsFor, jackpotPrizeKeys, validJackpotOdds } from '../cards/jackpotRaid.mjs'
 import { boosterPacks, equipmentPack } from '../player/trading.mjs'
 import {
   defaultWeatherRules,
   normalizeWeatherRules,
   weatherDescription,
-  weatherEffectBounds,
 } from '../cards/raidWeather.mjs'
-import type { BossRewards, BossRules, BossTuning, SaveRules, SeasonConfig, WeatherEffectRule, WeatherRules } from './rules'
-import { useRuleDraft } from './useRuleDraft'
+import type { BossRewards, BossRules, BossTuning, SeasonConfig, WeatherEffectRule, WeatherRules } from './rules'
+import type { useRuleDraft } from './useRuleDraft'
+import { JackpotFields, jackpotSettingsFor } from './JackpotFields'
 
 const tuningDefaults: BossTuning = { damageMultiplier: 1, durabilityMultiplier: 1, hpMultiplier: 1 }
 const seasonPackOptions = [
@@ -27,7 +26,7 @@ const seasonPackOptions = [
   ...activeHeroPacks.map(p => ({ id: p.id, label: `${p.name} (${p.theme})`, group: 'Hahmo' })),
 ]
 const format = new Intl.NumberFormat('fi-FI')
-const jackpotPrizeNames = { hero: 'Hahmopaketti', gear: 'Ase ja varuste', gold: 'Omat kolikot', coinRain: 'Kolikkosade kaikille' }
+
 
 function scaledHp(base5Hp: number, count: number, hpMult: number) {
   const ramp = count > 5 ? 1 + ((count - 5) / 7) * 0.35 : 1
@@ -44,7 +43,7 @@ type BossOption = {
   goldReward?: number
 }
 
-function hydrateRules(saved: BossRules | undefined, bosses: BossOption[]): BossRules {
+export function hydrateBossRules(saved: BossRules | undefined, bosses: BossOption[]): BossRules {
   const defaults = createDefaultSeasons() as SeasonConfig[]
   const seasons = saved?.seasons?.length ? saved.seasons : defaults
   const activeSeason = saved?.activeSeason && seasons.some(s => s.id === saved.activeSeason)
@@ -58,19 +57,19 @@ function hydrateRules(saved: BossRules | undefined, bosses: BossOption[]): BossR
     rewards: active.rewards ?? {},
     seasonPacks: active.seasonPacks ?? [...defaultSeasonPacks],
     weather: normalizeWeatherRules(active.weather ?? saved?.weather ?? defaultWeatherRules) as WeatherRules,
-    surpriseChance: active.surpriseChance ?? saved?.surpriseChance ?? defaultSurpriseChance,
-    jackpotOdds: active.jackpotOdds ?? saved?.jackpotOdds ?? jackpotOddsFor(),
+    ...jackpotSettingsFor(saved?.seasons?.length ? active : saved ?? active),
+    rotationMode: active.rotationMode,
+    rotationWeights: active.rotationWeights,
     seasons,
   }
 }
 
-export function BossRotation({ bosses, saved, revision, busy, onSave }: {
-  bosses: BossOption[]; saved?: BossRules; revision?: number; busy: boolean; onSave: SaveRules
+export function BossRotation({ bosses, saved, config, edit, busy, error, onSave }: {
+  bosses: BossOption[]; saved?: BossRules; config: BossRules; edit: ReturnType<typeof useRuleDraft<BossRules>>
+  busy: boolean; error: string; onSave: () => Promise<boolean>
 }) {
-  const edit = useRuleDraft<BossRules>(revision)
   const [editingBoss, setEditingBoss] = useState<BossKind | null>(null)
   const { draft } = edit
-  const config = hydrateRules(draft ?? saved, bosses)
   const seasons = config.seasons ?? (createDefaultSeasons() as SeasonConfig[])
   const activeSeason = seasons.find(s => s.id === config.activeSeason) ?? seasons[0]
 
@@ -88,8 +87,6 @@ export function BossRotation({ bosses, saved, revision, busy, onSave }: {
     ...(season.rewards?.[id] ?? {}),
   })
 
-  const surpriseFor = (season: SeasonConfig) => season.surpriseChance ?? config.surpriseChance ?? defaultSurpriseChance
-  const jackpotFor = (season: SeasonConfig) => season.jackpotOdds ?? jackpotOddsFor()
   const weatherFor = (season: SeasonConfig): WeatherRules =>
     normalizeWeatherRules(season.weather ?? config.weather ?? defaultWeatherRules) as WeatherRules
 
@@ -102,8 +99,9 @@ export function BossRotation({ bosses, saved, revision, busy, onSave }: {
       rewards: { ...active.rewards },
       seasonPacks: [...active.seasonPacks],
       weather: weatherFor(active),
-      surpriseChance: surpriseFor(active),
-      jackpotOdds: jackpotFor(active),
+      ...jackpotSettingsFor(active),
+      rotationMode: active.rotationMode,
+      rotationWeights: active.rotationWeights,
       seasons: nextSeasons,
     })
   }
@@ -129,8 +127,9 @@ export function BossRotation({ bosses, saved, revision, busy, onSave }: {
       rewards: Object.fromEntries(bosses.map(b => [b.id, { ...rewardsFor(activeSeason, b.id) }])),
       seasonPacks: [...activeSeason.seasonPacks],
       weather: weatherFor(activeSeason),
-      jackpotOdds: { ...jackpotFor(activeSeason) },
-      surpriseChance: surpriseFor(activeSeason),
+      ...jackpotSettingsFor(activeSeason),
+      rotationMode: activeSeason.rotationMode,
+      rotationWeights: { ...activeSeason.rotationWeights },
     }
     setEditingBoss(null)
     updateSeasons([...seasons, created], id)
@@ -188,40 +187,16 @@ export function BossRotation({ bosses, saved, revision, busy, onSave }: {
     })
   }
 
-  const valid = seasons.every(s => {
-    const w = weatherFor(s)
-    const wOk = (['rain', 'sandstorm'] as const).every(kind =>
-      (Object.keys(weatherEffectBounds) as (keyof WeatherEffectRule)[]).every(key => {
-        const b = weatherEffectBounds[key]
-        const v = w[kind][key]
-        return Number.isFinite(v) && v >= b.min && v <= b.max
-      }),
-    )
-    const surprise = surpriseFor(s)
-    const sOk = Number.isFinite(surprise) && surprise >= surpriseChanceBounds.min && surprise <= surpriseChanceBounds.max
-    return wOk && sOk && validJackpotOdds(jackpotFor(s)) &&
-      s.name.trim().length > 0 &&
-      s.rotation.length > 0 &&
-      bosses.every(boss => {
-        const t = tuningFor(s, boss.id)
-        const r = rewardsFor(s, boss.id)
-        const tOk = [t.damageMultiplier, t.durabilityMultiplier, t.hpMultiplier].every(v => Number.isFinite(v) && v >= 0.1 && v <= 10)
-        const rOk = (Object.keys(bossRewardBounds) as (keyof BossRewards)[]).every(k => {
-          const b = bossRewardBounds[k]
-          return Number.isFinite(r[k]) && r[k] >= b.min && r[k] <= b.max
-        })
-        return tOk && rOk
-      })
-  })
   const activeWeather = weatherFor(activeSeason)
-  const jackpot = jackpotFor(activeSeason)
-  const jackpotOddsValid = validJackpotOdds(jackpot)
-  const jackpotLoss = 100 - jackpotPrizeKeys.reduce((total, key) => total + jackpot[key], 0)
+  const jackpot = jackpotSettingsFor(activeSeason)
+  const weighted = activeSeason.rotationMode === 'weighted'
+  const totalWeight = activeSeason.rotation.reduce((sum, id) => sum + rotationWeightFor(activeSeason.rotationWeights, id), 0)
+  const probability = new Intl.NumberFormat('fi-FI', { style: 'percent', maximumFractionDigits: 1 })
 
   return (
     <form className="admin-rotation" onSubmit={async event => {
       event.preventDefault()
-      if (draft && valid && !edit.stale && await onSave({ bosses: config }, edit.expectedRevision)) edit.discard()
+      void onSave()
     }}>
       <header className="admin-rule-heading">
         <div>
@@ -234,11 +209,12 @@ export function BossRotation({ bosses, saved, revision, busy, onSave }: {
           setEditingBoss('jackpot')
           document.getElementById('admin-rotation-jackpot')?.scrollIntoView({ block: 'center' })
         }}>Onnenpotin todennäköisyydet</button>}
-        <button type="submit" className="primary" disabled={!saved || busy || !draft || !valid || edit.stale}>
+        <button type="submit" className="primary" disabled={!saved || busy || !draft || Boolean(error) || edit.stale}>
           Tallenna season &amp; bossit
         </button>
       </header>
 
+      {draft && error && <p role="status">{error}</p>}
       {edit.stale && <div className="admin-rule-conflict" role="status">
         <span>Asetuksia päivitettiin muualla muokkauksen aikana.</span>
         <button type="button" onClick={edit.discard}>Lataa tallennetut arvot</button>
@@ -376,11 +352,23 @@ export function BossRotation({ bosses, saved, revision, busy, onSave }: {
         </section>
 
         <h3 className="admin-rotation-title">Bossikierto <small>{activeSeason.rotation.length} bossia kierrossa</small></h3>
+        <label className="admin-field admin-rotation-mode">
+          <span>Bossien valinta</span>
+          <select value={weighted ? 'weighted' : 'ordered'} onChange={event => {
+            const rotationMode = event.currentTarget.value === 'weighted' ? 'weighted' : 'ordered'
+            updateActiveSeason(season => ({ ...season, rotationMode }))
+          }}>
+            <option value="ordered">Järjestyksessä</option>
+            <option value="weighted">Todennäköisyyksillä</option>
+          </select>
+        </label>
+        {weighted && <p>Paino 0 jättää bossin arvonnan ulkopuolelle. Prosentit koskevat kierron arvontaa.</p>}
         <div className="admin-rotation-grid">
         {ordered.map(boss => {
           const index = activeSeason.rotation.indexOf(boss.id)
           const tuning = tuningFor(activeSeason, boss.id)
           const reward = rewardsFor(activeSeason, boss.id)
+          const weight = rotationWeightFor(activeSeason.rotationWeights, boss.id)
           const isEditing = editingBoss === boss.id
           const hp1 = scaledHp(reward.baseHp, 1, tuning.hpMultiplier)
           const hp5 = scaledHp(reward.baseHp, 5, tuning.hpMultiplier)
@@ -399,8 +387,8 @@ export function BossRotation({ bosses, saved, revision, busy, onSave }: {
                     />
                     <strong>{boss.name}</strong>
                   </label>
-                  <span>{index >= 0 ? `Sija ${index + 1}` : 'Pois kierrosta'}</span>
-                  {index >= 0 && (
+                  <span>{index >= 0 ? (weighted ? (totalWeight > 0 ? probability.format(weight / totalWeight) : '–') : `Sija ${index + 1}`) : 'Pois kierrosta'}</span>
+                  {index >= 0 && !weighted && (
                     <div className="admin-rotation-order">
                       <button type="button" aria-label={`Siirrä ${boss.name} ylemmäs`} disabled={index === 0} onClick={() => moveBoss(index, -1)}>↑</button>
                       <button type="button" aria-label={`Siirrä ${boss.name} alemmas`} disabled={index === activeSeason.rotation.length - 1} onClick={() => moveBoss(index, 1)}>↓</button>
@@ -408,8 +396,16 @@ export function BossRotation({ bosses, saved, revision, busy, onSave }: {
                   )}
                 </div>
 
+                {index >= 0 && weighted && <label className="admin-field admin-boss-weight">
+                  <span>Paino</span>
+                  <input aria-label={`Paino: ${boss.name}`} type="number" step={1} min={0} max={rotationWeightMax} required
+                    value={Number.isFinite(weight) ? weight : ''} onChange={event => {
+                      const value = event.currentTarget.valueAsNumber
+                      updateActiveSeason(season => ({ ...season, rotationWeights: { ...season.rotationWeights, [boss.id]: value } }))
+                    }} />
+                </label>}
                 <div className="admin-boss-summary">
-                  {boss.id === 'jackpot' ? <span>Yllätys <b>{Math.round(surpriseFor(activeSeason) * 100)} %</b></span> : <>
+                  {boss.id === 'jackpot' ? <span>Yllätys <b>{Math.round(jackpot.surpriseChance * 100)} %</b></span> : <>
                   <span>HP 5p/12p: <b>{format.format(hp5)} / {format.format(hp12)}</b></span>
                   <span>DMG: <b>×{tuning.damageMultiplier}</b></span>
                   <span>Lisähyökkäys 12p: <b>{extra12Pct}%</b></span>
@@ -434,29 +430,7 @@ export function BossRotation({ bosses, saved, revision, busy, onSave }: {
                   <strong>Onnenpotin ilmestyminen ja palkinnot</strong>
                   <span>Yllätys voi ilmestyä muiden bossien väliin. Kierron seuraava bossi tulee sen jälkeen. Kierrossa valittu Onnenpotti tulee omalla vuorollaan.</span>
                 </div>
-                <div className="admin-rule-fields">
-                  <label className="admin-field">
-                    <span>Yllätysraidin todennäköisyys (%)</span>
-                    <input type="number" step={1} min={0} max={100} required
-                      value={Number.isFinite(surpriseFor(activeSeason)) ? Math.round(surpriseFor(activeSeason) * 100) : ''}
-                      onChange={event => {
-                        const surpriseChance = event.currentTarget.valueAsNumber / 100
-                        updateActiveSeason(season => ({ ...season, surpriseChance }))
-                      }} />
-                  </label>
-                  {jackpotPrizeKeys.map(key => <label key={key} className="admin-field">
-                    <span>{jackpotPrizeNames[key]} (%)</span>
-                    <input type="number" step={1} min={0} max={100} required
-                      value={Number.isFinite(jackpot[key]) ? jackpot[key] : ''}
-                      onChange={event => {
-                        const value = event.currentTarget.valueAsNumber
-                        updateActiveSeason(season => ({ ...season, jackpotOdds: { ...jackpotFor(season), [key]: value } }))
-                      }} />
-                  </label>)}
-                </div>
-                <div className="admin-boss-calc" role="status">
-                  {jackpotOddsValid ? <>Ei voittoa <b>{jackpotLoss} %</b></> : 'Palkintojen summan on oltava enintään 100 %.'}
-                </div>
+                <JackpotFields settings={jackpot} onChange={settings => updateActiveSeason(season => ({ ...season, ...settings }))} />
               </div>}
               {isEditing && boss.id !== 'jackpot' && (
                 <div className="admin-boss-editor">

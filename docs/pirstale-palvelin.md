@@ -35,6 +35,8 @@ GitHubin Pages-julkaisu rakentaa selaimen tiedostot. Taustakoodin päivityksess�
 
 SQLite-skeemaa muutettaessa testaa migraatio erillisellä kopiolla ja ota SQLite-varmuuskopio. `scripts/create-hosted-database.mjs` luo uuden tiedoston ja tarkistaa tuonnin eheyden. Käytä sitä uuteen tietokantaan tai testituontiin. Säilytä tuotantotallennukset ja tunnisteet palvelimella.
 
+Pelaajien hallinta vaatii migraation `migrations/0005_player_bans.sql` käytössä olevaan SQLite-tietokantaan ennen API-version käynnistystä. Käytä migraatiota tietokantakopioon ensin ja varmista, että `player_bans`-taulu syntyy. Profiilin poistaminen tyhjentää kokoelman, saldon ja avoimet myynnit. Voimassa oleva bänni säilyy erikseen ja sen voi purkaa Adminin Pelaajat-välilehdellä.
+
 ## Adminin ylläpitoavain
 
 Luo pitkä satunnainen avain valtuutetussa `pirstale`-kontin konsolissa komennolla `openssl rand -hex 32`. Jos avain on jo asetettu, käytä omassa salasanahallinnassa olevaa avainta.

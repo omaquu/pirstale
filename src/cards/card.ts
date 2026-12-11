@@ -229,6 +229,7 @@ export type RaidRound = {
     sandstorm: { chance: number; bossDamageBonus: number; missChance: number; dropBonus: number }
   }
   scheduled?: boolean
+  jackpotRewards?: { rarityBonus: number; heroPacks: number; weapons: number; equipment: number }
   defeatedAt?: number
   id: string
   phase: RoundPhase

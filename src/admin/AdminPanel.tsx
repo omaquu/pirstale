@@ -1,11 +1,13 @@
-import { bossBalanceFor, bossRewardsFor, isOfficialRaidBoss, liveRaidBossId, officialRaidBosses, officialRaidBossId } from '../cards/raidBosses.mjs'
+import { bossBalanceFor, bossRewardsFor, isOfficialRaidBoss, liveRaidBossId, officialRaidBosses, officialRaidBossId, validateBossRules } from '../cards/raidBosses.mjs'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { BossKind, PracticeTable } from '../cards/card'
 import { setWorkshopAdminAccess, tableUrl, workshopFetch } from '../cards/practice'
-import { equipmentPack } from '../player/trading.mjs'
 import { AdminCatalog } from './AdminCatalog'
-import { BossRotation } from './BossRotation'
-import type { GameRules, SaveRules } from './rules'
+import { AdminPlayers, type AdminPlayerSummary } from './AdminPlayers'
+import { BossRotation, hydrateBossRules } from './BossRotation'
+import { JackpotFields, jackpotSettingsFor } from './JackpotFields'
+import type { BossRules, GameRules, JackpotSettings, SaveRules } from './rules'
+import { useRuleDraft } from './useRuleDraft'
 import './admin.css'
 
 type BossSummary = {
@@ -22,18 +24,11 @@ type BossSummary = {
   difficulty: number
 }
 
-type StoredProfile = {
-  id: string
-  player?: string
-  packs: number
-  characterPacks?: number
-  heroes?: { hero?: { id: string; name: string; tier: number } }[]
-}
-
 type AdminPayload = {
   table: PracticeTable
   bosses: BossSummary[]
-  profiles: StoredProfile[]
+  profiles: AdminPlayerSummary[]
+  playerModeration?: boolean
   rules?: GameRules
 }
 
@@ -75,6 +70,7 @@ export default function AdminPanel() {
   const [needsAccess, setNeedsAccess] = useState(false)
   const version = useRef(0)
   const saving = useRef(false)
+  const bossEdit = useRuleDraft<BossRules>(data?.rules?.revision)
 
   const refresh = useCallback(async () => {
     if (saving.current) return
@@ -117,13 +113,18 @@ export default function AdminPanel() {
         body: JSON.stringify(payload),
       })
       if (!res.ok) {
-        setNotice(`Toiminto epäonnistui (${res.status})`)
+        if (res.status === 401 || res.status === 403) setNeedsAccess(true)
+        const error = await res.json().catch(() => null)
+        setNotice(error?.error ?? `Toiminto epäonnistui (${res.status})`)
+        return false
       } else {
         setNotice(label)
         await refresh()
+        return true
       }
     } catch {
       setNotice('Yhteysvirhe palvelimeen')
+      return false
     } finally {
       setBusy(false)
     }
@@ -167,6 +168,23 @@ export default function AdminPanel() {
   const serverBosses = data?.bosses && new Map(data.bosses.map(boss => [boss.id, boss]))
   const bosses = releasedBosses.map(boss => serverBosses?.get(boss.id) ?? boss)
   const seasonBosses = serverBosses ? bosses.filter(boss => serverBosses.has(boss.id)) : bosses
+  const bossConfig = hydrateBossRules(bossEdit.draft ?? data?.rules?.bosses, seasonBosses)
+  const jackpotSettings = jackpotSettingsFor(bossConfig)
+  let bossError = ''
+  if (bossEdit.draft) {
+    try { validateBossRules(bossConfig) }
+    catch (error) { bossError = error instanceof Error ? error.message : 'Tarkista seasonin asetukset.' }
+  }
+  function changeJackpot(settings: JackpotSettings) {
+    bossEdit.change({ ...bossConfig, ...settings, seasons: bossConfig.seasons?.map(season =>
+      season.id === bossConfig.activeSeason ? { ...season, ...settings } : season) })
+  }
+  async function saveBossDraft() {
+    if (!data?.rules?.bosses || !bossEdit.draft || bossEdit.stale || bossError) return false
+    const saved = await saveRules({ bosses: bossConfig }, bossEdit.expectedRevision)
+    if (saved) bossEdit.discard()
+    return saved
+  }
   const liveBossId = liveRaidBossId(data?.table?.bossId) as BossKind
   const activeBossId = officialRaidBossId(data?.table?.bossId)
   const round = data?.table?.round
@@ -208,7 +226,7 @@ export default function AdminPanel() {
         </nav>
       </header>
 
-      {needsAccess && (
+      {(needsAccess || (tab === 'players' && Boolean(data) && !data?.playerModeration)) && (
         <form className="admin-topbar" onSubmit={(event) => {
           event.preventDefault()
           const token = new FormData(event.currentTarget).get('access')
@@ -241,7 +259,7 @@ export default function AdminPanel() {
 
       {tab === 'bosses' && (
         <section className="admin-section">
-          <BossRotation bosses={seasonBosses} saved={data?.rules?.bosses} revision={data?.rules?.revision} busy={busy} onSave={saveRules} />
+          <BossRotation bosses={seasonBosses} saved={data?.rules?.bosses} config={bossConfig} edit={bossEdit} error={bossError} busy={busy} onSave={saveBossDraft} />
           <div className="admin-quick-bar">
             <button
               type="button"
@@ -333,6 +351,22 @@ export default function AdminPanel() {
                     </div>
                   </div>
                   </>}
+                  {isJackpot && <details className="jackpot-card-settings">
+                    <summary>Onnenpotin asetukset · {bossConfig.seasons?.find(season => season.id === bossConfig.activeSeason)?.name ?? activeSeasonName}</summary>
+                    <form onSubmit={event => {
+                      event.preventDefault()
+                      void saveBossDraft()
+                    }}>
+                      <fieldset disabled={busy || awaitingServer || !data?.rules?.bosses || bossEdit.stale}>
+                        <JackpotFields settings={jackpotSettings} onChange={changeJackpot} />
+                        <button type="submit" className="admin-edit-btn" disabled={!bossEdit.draft || Boolean(bossError)}>
+                          Tallenna Onnenpotin säädöt
+                        </button>
+                      </fieldset>
+                      {bossEdit.stale && <button type="button" className="admin-edit-btn" onClick={bossEdit.discard}>Lataa tallennetut arvot</button>}
+                      {bossEdit.draft && bossError && <p role="status">{bossError}</p>}
+                    </form>
+                  </details>}
                   <div className="boss-card-actions">
                     <a className="button-link" href={`${basePath}overlay/?preview=1&${boss.id === 'minotaur' ? 'arena=minotaurus&view=raid' : `boss=${boss.id}`}`} target="_blank" rel="noopener noreferrer">
                       Testipöytä ↗
@@ -347,10 +381,13 @@ export default function AdminPanel() {
                     <button
                       type="button"
                       className="primary"
-                      disabled={busy || awaitingServer}
-                      onClick={() => runAction(`${boss.name} — raidi avattu, odotetaan pelaajia (1–12 pel.)!`, '?admin=1', { action: 'open_raid', bossId: boss.id })}
+                      disabled={busy || awaitingServer || Boolean(isJackpot && bossEdit.draft && (bossEdit.stale || bossError))}
+                      onClick={async () => {
+                        if (isJackpot && bossEdit.draft && !await saveBossDraft()) return
+                        await runAction(`${boss.name} — raidi avattu, odotetaan pelaajia (1–12 pel.)!`, '?admin=1', { action: 'open_raid', bossId: boss.id })
+                      }}
                     >
-                      ⚔ Käynnistä raidi
+                      {isJackpot && bossEdit.draft ? 'Tallenna ja käynnistä raidi' : '⚔ Käynnistä raidi'}
                     </button>
                   </div>
                 </article>
@@ -362,58 +399,8 @@ export default function AdminPanel() {
 
       {tab === 'catalog' && <AdminCatalog saved={data?.rules?.catalog} revision={data?.rules?.revision} busy={busy} onSave={saveRules} />}
 
-      {tab === 'players' && (
-        <section className="admin-section">
-          <h2>Tallennetut pelaajaprofiilit ({profiles.length})</h2>
-          {profiles.length === 0 ? (
-            <p className="admin-empty">Ei tallennettuja profiileja vielä. Avaa Korttipaja luodaksesi profiilin.</p>
-          ) : (
-            <div className="players-list">
-              {profiles.map((p) => (
-                <article key={p.id} className="player-row">
-                  <div>
-                    <strong>{p.player || 'Katsoja'}</strong>
-                    <code>{p.id}</code>
-                    <div className="player-counts">
-                      <span>Hahmoja: {p.heroes?.length ?? 1}</span>
-                      <span>Varustepakkoja: {p.packs}</span>
-                      <span>Hahmopakkoja: {p.characterPacks ?? 0}</span>
-                    </div>
-                  </div>
-                  <div className="player-actions">
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() =>
-                        runAction(`+1 ${equipmentPack.name} annettu (${p.player || p.id.slice(0, 8)})`, '?admin=1', {
-                          action: 'grant_pack',
-                          targetProfile: p.id,
-                          equipPacks: 1,
-                        })
-                      }
-                    >
-                      +1 {equipmentPack.name}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() =>
-                        runAction(`+1 Hahmopakka annettu (${p.player || p.id.slice(0, 8)})`, '?admin=1', {
-                          action: 'grant_pack',
-                          targetProfile: p.id,
-                          heroPacks: 1,
-                        })
-                      }
-                    >
-                      +1 Hahmopakka
-                    </button>
-                  </div>
-                </article>
-              ))}
-            </div>
-          )}
-        </section>
-      )}
+      {tab === 'players' && <AdminPlayers profiles={profiles} playerModeration={Boolean(data?.playerModeration)}
+        busy={busy} onAction={runAction} catalog={data?.table?.rules?.catalog} />}
 
       {tab === 'dev' && (
         <section className="admin-section admin-dev-wrap">

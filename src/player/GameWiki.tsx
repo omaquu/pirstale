@@ -204,7 +204,7 @@ export default function GameWiki({ table, save }: { table?: PracticeTable; save:
     const list = sortedItems.filter(i => i.kind === category.kind && matchesOwnership(i))
     body = <><h2>{category.title}</h2>{category.kind === 'hero' && <HeroRarity value={heroTier} onChange={setHeroTier}/>} {missingFilter}{waiting ? pending : <><p role="status">{list.length} korttia{route.missing && !list.length ? ' · Omistat kaikki tämän ryhmän kortit.' : ''}</p><ItemList key={path + route.missing} list={list} owned={owned} heroTier={heroTier}/></>}</>
   } else if (path === 'pakat') body = <><h2>Korttipakat</h2><p>Valitse pakka nähdäksesi sen nostosäännöt ja kaikki mahdolliset kortit.</p><PackLinks list={packs}/></>
-  else if (guideIds.includes(path as GuideId)) body = <WikiGuide page={path as GuideId} jackpotOdds={table?.rules?.bosses.jackpotOdds}/>
+  else if (guideIds.includes(path as GuideId)) body = <WikiGuide page={path as GuideId} jackpotOdds={table?.rules?.bosses.jackpotOdds} jackpotRewards={table?.rules?.bosses.jackpotRewards}/>
   else if (!path) body = <><h2>Etsi kokoelmastasi puuttuva kortti</h2>
     <p>Hae korttia nimellä tai selaa korttiluetteloa. Kortin sivulta näet sen ominaisuudet ja mistä pakoista se voi löytyä.</p>
     <p><a href="#wiki/haku?puuttuvat=1">Näytä kokoelmastani puuttuvat kortit</a></p>

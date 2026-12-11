@@ -832,3 +832,15 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+.jackpot-card-settings { min-width: 0; }
+.jackpot-card-settings summary { cursor: pointer; color: #ffe3a3; font-weight: 650; }
+.jackpot-card-settings form, .jackpot-fields { display: grid; gap: .6rem; margin-block: .6rem; }
+.jackpot-card-settings fieldset { display: grid; gap: .6rem; }
+.jackpot-card-settings fieldset:disabled { opacity: .65; }
+.admin-rotation-mode { width: min(100%, 19rem); margin-block: .65rem; }
+.admin-boss-weight { grid-column: 1 / -1; width: min(100%, 7rem); }
+.admin-player-search { width: min(100%, 24rem); margin-block: .65rem; }
+.admin-player-details { flex: 1 1 100%; min-width: 0; }
+.admin-player-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 7.5rem), 1fr)); gap: .65rem; max-width: 60rem; }
+.admin-player-inventory { columns: 12rem; padding-left: 1.25rem; }
+.player-actions .danger { border-color: #db5c72; color: #ffd1d8; }

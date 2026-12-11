@@ -1,8 +1,8 @@
 import { ikiTursoCombat } from '../cards/ikiTursoCombat.mjs'
-import { jackpotOddsFor, jackpotCoinRainGold, jackpotGoldMatches } from '../cards/jackpotRaid.mjs'
+import { jackpotOddsFor, jackpotRewardsFor, jackpotCoinRainGold, jackpotGoldMatches } from '../cards/jackpotRaid.mjs'
 import { officialRaidBosses, raidBosses } from '../cards/raidBosses.mjs'
 import { minotaurCombat } from '../cards/minotaurCombat.mjs'
-import type { JackpotOdds } from '../admin/rules'
+import type { JackpotOdds, JackpotRewards } from '../admin/rules'
 import minotaurPortrait from '../overlay/minotaur/minotaur-front.webp'
 import { rainChance, rainBonus } from '../cards/raidWeather.mjs'
 import { slots, slotLabels, slotRequirements, maxUsesForTier } from '../cards/equipment.mjs'
@@ -77,11 +77,11 @@ const bossAttacks: Record<Exclude<keyof typeof raidBosses, 'jackpot'>, [string, 
   ],
 }
 
-function jackpotGuide(odds: ReturnType<typeof jackpotOddsFor>): [string, string][] {
+function jackpotGuide(odds: ReturnType<typeof jackpotOddsFor>, rewards: JackpotRewards): [string, string][] {
   return [
     ['Oma vuoro', 'Jokainen osallistuja vetää vivusta kerran. Kortti ei kulu eikä ota vahinkoa. Liity ilmoittautumisen aikana.'],
-    [`Hahmopaketti (${odds.hero} %)`, 'Pyöräyttäjä saa hahmokorttipaketin.'],
-    [`Ase ja varuste (${odds.gear} %)`, 'Pyöräyttäjä saa yhden asekortin ja yhden varustekortin.'],
+    [`Hahmopaketti (${odds.hero} %)`, `Pyöräyttäjä saa ${rewards.heroPacks} × hahmopakka.`],
+    [`Ase ja varuste (${odds.gear} %)`, `Pyöräyttäjä saa ${rewards.weapons} × asekortti ja ${rewards.equipment} × varustekortti.`],
     [`Omat kolikot (${odds.gold} %)`, `Pyöräyttäjä saa symbolin mukaan ${jackpotGoldMatches.map(m => m.goldEach.toLocaleString('fi-FI')).join(' / ')} kultaa.`],
     [`Kolikkosade (${odds.coinRain} %)`, `Jokainen osallistuja saa ${jackpotCoinRainGold.toLocaleString('fi-FI')} kultaa.`],
     [`Ei voittoa (${odds.loss} %)`, 'Kelat jäävät sekaisin.'],
@@ -103,7 +103,7 @@ export const guideTitles = {
 }
 
 export type GuideId = keyof typeof guideTitles
-export function WikiGuide({ page, jackpotOdds }: { page: GuideId; jackpotOdds?: JackpotOdds }) {
+export function WikiGuide({ page, jackpotOdds, jackpotRewards }: { page: GuideId; jackpotOdds?: JackpotOdds; jackpotRewards?: JackpotRewards }) {
   if (page === 'raid-tulokset') return <>
     <h2>{guideTitles[page]}</h2>
     <p>Kun ryhmä kaataa bossin, areenalle ilmestyy arkku. Näet palkintopakkojen lentävän ne voittaneille pelaajille. Omat pakkasi voit avata <a href="#inventory">varastossa</a>.</p>
@@ -131,7 +131,7 @@ export function WikiGuide({ page, jackpotOdds }: { page: GuideId; jackpotOdds?: 
         <div><dt>Vastustukset</dt><dd>{boss.resistances.map(k => elements[k]).join(', ')}</dd></div>
       </dl>
       <h4>Iskut ja kyvyt</h4>
-      <ul>{(boss.id === 'jackpot' ? jackpotGuide(jackpotOddsFor(jackpotOdds)) : bossAttacks[boss.id as keyof typeof bossAttacks]).map(([name, description]) => <li key={name}><strong>{name}</strong> · {description}</li>)}</ul>
+      <ul>{(boss.id === 'jackpot' ? jackpotGuide(jackpotOddsFor(jackpotOdds), jackpotRewardsFor(jackpotRewards)) : bossAttacks[boss.id as keyof typeof bossAttacks]).map(([name, description]) => <li key={name}><strong>{name}</strong> · {description}</li>)}</ul>
     </section>)}</div>
     <p><a href="#wiki/aseet">Selaa aseita ja niiden ominaisuuksia</a></p>
     <h3>Mitä sade muuttaa?</h3>

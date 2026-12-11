@@ -87,3 +87,58 @@ test('hosted admin rule writes require authorization and survive an engine resta
   assert.equal(saved.status, 200)
   assert.equal((await saved.json()).rules.bosses.seasons.length, 12)
 })
+
+test('admin inspects, bans, deletes and unbans a player without reviving the deleted inventory', async t => {
+  const database = new DatabaseSync(':memory:')
+  t.after(() => database.close())
+  const migrations = new URL('../migrations/', import.meta.url)
+  for (const migration of readdirSync(migrations).sort()) database.exec(readFileSync(new URL(migration, migrations), 'utf8'))
+  const twitchSecret = 'test-only-extension'
+  const env = { DB: createSqliteD1(database), PIRSTALE_ADMIN_TOKEN: 'test-admin', PLAYER_SESSION_SECRET: 'test-only-session',
+    TWITCH_EXT_SECRET: Buffer.from(twitchSecret).toString('base64') }
+  const id = 'c77e9dbd-9753-5275-a37a-bc23c36cfb20'
+  const player = { player: 'Testipelaaja', gold: 39.5, packs: 3, gearStock: { blade: 2 } }
+  database.prepare('INSERT INTO profiles VALUES (?, ?, ?)').run(id, JSON.stringify(player), Date.now())
+  database.prepare('INSERT INTO attendance VALUES (?, ?)').run(id, Date.now())
+  database.prepare('INSERT INTO pack_listings VALUES (?, ?, ?, ?, ?, ?)').run('test-listing', id, 'equipment', 500, Date.now(), '{}')
+  const data = Buffer.from(JSON.stringify({ profileId: id, name: player.player, exp: Date.now() + 600000 })).toString('base64url')
+  const token = data + '.' + createHmac('sha256', env.PLAYER_SESSION_SECRET).update(data).digest('base64url')
+  let engine = createRaidEngine(env)
+  const base = 'http://127.0.0.1/api/workshop/table'
+  const adminHeader = { 'X-Pirstale-Admin': env.PIRSTALE_ADMIN_TOKEN }
+  const get = (query, headers) => workshopRequest(new Request(base + query, { headers }), env, engine)
+  const act = (action, headers = adminHeader) => workshopRequest(new Request(base + '?admin=1', {
+    method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action, targetProfile: id }),
+  }), env, engine)
+  const auth = { Authorization: 'Player ' + token }
+  const detail = await get(`?admin=1&targetProfile=${id}`, adminHeader)
+  const collection = await detail.json()
+  assert.equal(collection.gold, 39.5)
+  assert.ok(collection.heroes.length > 0)
+  assert.equal(collection.gearStock.blade, 2)
+  assert.equal((await act('ban_player', auth)).status, 403)
+  const jwt = Buffer.from('{"alg":"HS256"}').toString('base64url') + '.' +
+    Buffer.from(JSON.stringify({ user_id: '77', role: 'broadcaster', channel_id: '99', exp: Math.floor(Date.now() / 1000) + 60 })).toString('base64url')
+  const extension = { Authorization: 'Bearer ' + jwt + '.' + createHmac('sha256', twitchSecret).update(jwt).digest('base64url') }
+  assert.equal((await get('?admin=1', extension)).status, 200)
+  assert.equal((await get(`?admin=1&targetProfile=${id}`, extension)).status, 403)
+  assert.equal((await act('delete_player', extension)).status, 403)
+  assert.equal((await act('ban_player')).status, 200)
+  engine = createRaidEngine(env)
+  const blocked = await get(`?profile=${id}`, auth)
+  assert.equal(blocked.status, 403)
+  assert.equal((await blocked.json()).error, 'player_banned')
+  assert.equal((await get('?duels=1', auth)).status, 403)
+  assert.equal((await get('?admin=1&duels=1', { ...auth, ...adminHeader })).status, 403)
+  assert.equal((await (await get('?market=1')).json()).marketListings.length, 0)
+  assert.equal((await act('delete_player')).status, 200)
+  assert.equal((await get(`?admin=1&targetProfile=${id}`, adminHeader)).status, 404)
+  assert.ok((await (await get('?admin=1', adminHeader)).json()).profiles.some(p => p.id === id && p.deleted && p.bannedAt))
+  assert.equal((await get(`?profile=${id}`, auth)).status, 403)
+  assert.equal((await act('unban_player')).status, 200)
+  const fresh = await get(`?profile=${id}`, auth)
+  assert.equal(fresh.status, 200)
+  assert.equal((await fresh.json()).gold, 0)
+  assert.equal(database.prepare('SELECT count(*) AS n FROM pack_listings').get().n, 0)
+})

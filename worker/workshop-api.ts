@@ -100,11 +100,15 @@ function createD1Storage(db: WorkshopDatabase) {
       'INSERT INTO profiles (id, data, updated_at) VALUES (?1, ?2, ?3) ON CONFLICT(id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at',
     )
     .bind(key, JSON.stringify(value), Date.now())
+  const writeTable = (next: unknown) => db.prepare(
+    'INSERT INTO table_state (id, data, updated_at) VALUES (?1, ?2, ?3) ON CONFLICT(id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at',
+  ).bind(TABLE_ROW_ID, JSON.stringify(next), Date.now())
   const listingSelect = 'SELECT id, seller, pack_id AS packId, price_cents AS priceCents, created_at AS createdAt, details FROM pack_listings'
+  const sellerAvailable = 'NOT EXISTS (SELECT 1 FROM player_bans WHERE profile_id = pack_listings.seller)'
   return {
     duels,
     async listPackListings(owner: string | null, now: number) {
-      const live = db.prepare(`${listingSelect} WHERE seller != ?1 AND seller != 'mirella' AND (json_extract(details, '$.expiresAt') IS NULL OR json_extract(details, '$.expiresAt') > ?2) ORDER BY created_at DESC LIMIT 100`).bind(owner ?? '', now)
+      const live = db.prepare(`${listingSelect} WHERE seller != ?1 AND seller != 'mirella' AND ${sellerAvailable} AND (json_extract(details, '$.expiresAt') IS NULL OR json_extract(details, '$.expiresAt') > ?2) ORDER BY created_at DESC LIMIT 100`).bind(owner ?? '', now)
       const results = owner ? await db.batch<StoredPackListing>([db.prepare(`${listingSelect} WHERE seller = ?1 ORDER BY created_at DESC`).bind(owner), live])
         : [await live.all<StoredPackListing>()]
       return results.flatMap(({ results: rows }) => rows.map(decodeListing))
@@ -114,7 +118,7 @@ function createD1Storage(db: WorkshopDatabase) {
       return rows.results.map(decodeListing)
     },
     async getPackListing(id: string) {
-      const row = await db.prepare(`${listingSelect} WHERE id = ?1`).bind(id).first<StoredPackListing>()
+      const row = await db.prepare(`${listingSelect} WHERE id = ?1 AND ${sellerAvailable}`).bind(id).first<StoredPackListing>()
       return row ? decodeListing(row) : null
     },
     async getEconomyReceipt(key: string, action: string) {
@@ -144,12 +148,32 @@ function createD1Storage(db: WorkshopDatabase) {
       return row ? JSON.parse(row.data) : null
     },
     async setTable(next: unknown) {
-      await db
-        .prepare(
-          'INSERT INTO table_state (id, data, updated_at) VALUES (?1, ?2, ?3) ON CONFLICT(id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at',
+      await writeTable(next).run()
+    },
+    getPlayerBan: (key: string) => db.prepare('SELECT name, banned_at AS bannedAt FROM player_bans WHERE profile_id = ?1')
+      .bind(key).first<{ name: string; bannedAt: number }>(),
+    async moderatePlayer(action: 'ban_player' | 'unban_player' | 'delete_player', key: string, name: string, next: unknown, now: number) {
+      if (action === 'unban_player') {
+        await db.prepare('DELETE FROM player_bans WHERE profile_id = ?1').bind(key).run()
+        return
+      }
+      const writes = [
+        writeTable(next),
+        db.prepare("DELETE FROM duel_matches WHERE status = 'pending' AND (sender = ?1 OR recipient = ?1)").bind(key),
+      ]
+      if (action === 'ban_player') {
+        writes.push(db.prepare('INSERT INTO player_bans(profile_id, name, banned_at) VALUES (?1, ?2, ?3) ON CONFLICT(profile_id) DO NOTHING')
+          .bind(key, name, now))
+      } else {
+        writes.push(
+          db.prepare('DELETE FROM pack_listings WHERE seller = ?1').bind(key),
+          db.prepare('DELETE FROM economy_receipts WHERE profile_id = ?1').bind(key),
+          db.prepare('DELETE FROM attendance WHERE profile_id = ?1').bind(key),
+          db.prepare('DELETE FROM duel_players WHERE profile = ?1').bind(key),
+          db.prepare('DELETE FROM profiles WHERE id = ?1').bind(key),
         )
-        .bind(TABLE_ROW_ID, JSON.stringify(next), Date.now())
-        .run()
+      }
+      await db.batch(writes)
     },
     async getProfile(key: string) {
       const row = await db.prepare('SELECT data FROM profiles WHERE id = ?1').bind(key).first<{ data: string }>()
@@ -175,9 +199,18 @@ function createD1Storage(db: WorkshopDatabase) {
     },
     async listProfiles() {
       const rows = await db
-        .prepare('SELECT id, data FROM profiles ORDER BY updated_at DESC LIMIT 200')
-        .all<{ id: string; data: string }>()
-      return (rows.results ?? []).map((row) => ({ id: row.id, ...JSON.parse(row.data) }))
+        .prepare(`SELECT p.id, p.data, p.updated_at AS updatedAt, b.name AS banName, b.banned_at AS bannedAt
+          FROM profiles p LEFT JOIN player_bans b ON b.profile_id = p.id
+          UNION ALL SELECT b.profile_id, NULL, NULL, b.name, b.banned_at
+          FROM player_bans b WHERE NOT EXISTS (SELECT 1 FROM profiles p WHERE p.id = b.profile_id)
+          ORDER BY updatedAt DESC`)
+        .all<{ id: string; data: string | null; updatedAt: number | null; banName: string | null; bannedAt: number | null }>()
+      return rows.results.map(row => {
+        const profile = row.data && JSON.parse(row.data)
+        return { id: row.id, player: profile?.player || row.banName, heroCount: Array.isArray(profile?.heroes) ? profile.heroes.length : Number(Boolean(profile)),
+          packs: profile?.packs ?? 0, characterPacks: profile?.characterPacks ?? 0,
+          gold: profile?.gold ?? 0, updatedAt: row.updatedAt, bannedAt: row.bannedAt, deleted: !profile }
+      })
     },
   }
 }
@@ -221,7 +254,9 @@ export function createRaidEngine(env: RaidEnvironment) {
 }
 
 export function playerLoginRequest(request: Request, env: RaidEnvironment) {
-  return loginRequest(request, env, twitchIdToUuid)
+  return loginRequest(request, env, twitchIdToUuid, async key => Boolean(await env.DB.prepare(
+    'SELECT 1 FROM player_bans WHERE profile_id = ?1',
+  ).bind(key).first()))
 }
 
 export async function workshopRequest(
@@ -265,9 +300,12 @@ export async function workshopRequest(
     })
     const isAdminRoute = ['admin', 'admin_rules', 'boss', 'demoRaid'].some((key) => url.searchParams.has(key))
     const adminSecret = request.headers.get('X-Pirstale-Admin')
-    const isAdmin = twitchAuth?.role === 'broadcaster' || twitchAuth?.role === 'moderator'
-      || (!!env.PIRSTALE_ADMIN_TOKEN && adminSecret === env.PIRSTALE_ADMIN_TOKEN)
-    if (isAdminRoute && !isAdmin) {
+    const hasAdminKey = Boolean(env.PIRSTALE_ADMIN_TOKEN && adminSecret === env.PIRSTALE_ADMIN_TOKEN)
+    const isAdmin = hasAdminKey || twitchAuth?.role === 'broadcaster' || twitchAuth?.role === 'moderator'
+    const action = (input as { action?: string } | null)?.action
+    const playerManagement = url.searchParams.has('admin') && (url.searchParams.has('targetProfile') ||
+      action === 'ban_player' || action === 'unban_player' || action === 'delete_player')
+    if ((isAdminRoute && !isAdmin) || (playerManagement && !hasAdminKey)) {
       return new Response(JSON.stringify({ error: 'broadcaster_only' }), {
         status: 403,
         headers: { ...cors, 'Content-Type': 'application/json; charset=utf-8' },
@@ -312,6 +350,8 @@ export async function workshopRequest(
       method: request.method,
       query,
       input,
+      actorProfile: twitchAuth?.profileId,
+      canModeratePlayers: hasAdminKey,
     })
 
     console.log(

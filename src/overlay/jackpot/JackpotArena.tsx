@@ -707,7 +707,7 @@ function seatLabels(show: JackpotShow, now: number): SeatLabel[] {
     else {
       // Fresh results show the full line; older ones shrink to an icon so a full table stays readable.
       const fresh = now - turn.resultAt < 2600
-      labels.push({ id: turn.slotId, kind: isWin(turn.prize) ? 'win' : 'loss', text: fresh ? jackpotResultText(turn.prize, turn.gold) : shortResult(turn), fresh })
+      labels.push({ id: turn.slotId, kind: isWin(turn.prize) ? 'win' : 'loss', text: fresh ? jackpotResultText(turn.prize, turn.gold, show.rewards) : shortResult(turn), fresh })
     }
   }
   return labels

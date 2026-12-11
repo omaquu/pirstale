@@ -22,7 +22,7 @@ export async function verifySession(token: string, secret?: string): Promise<Ses
   } catch { return null }
 }
 
-export async function loginRequest(request: Request, env: LoginEnv, profileId: (raw: string) => Promise<string>) {
+export async function loginRequest(request: Request, env: LoginEnv, profileId: (raw: string) => Promise<string>, isBanned?: (id: string) => Promise<boolean>) {
   const url = new URL(request.url)
   const redirect = env.PLAYER_REDIRECT_URI ?? 'https://omaquu.github.io/pirstale/play/'
   const headers = { 'Access-Control-Allow-Origin': new URL(redirect).origin, 'Access-Control-Allow-Headers': 'Content-Type',
@@ -52,6 +52,7 @@ export async function loginRequest(request: Request, env: LoginEnv, profileId: (
     const name = provider === 'twitch' ? member?.display_name : member?.name
     if (!rawId || !name) return reply({},401)
     const session = { profileId: await profileId(provider === 'twitch' ? String(rawId) : 'kick:'+rawId), name: name.slice(0,25), exp:Date.now()+86400000 }
+    if (await isBanned?.(session.profileId)) return reply({ error: 'player_banned' }, 403)
     const data64 = base64(encoder.encode(JSON.stringify(session)))
     const sig = base64(new Uint8Array(await crypto.subtle.sign('HMAC',await key(env.PLAYER_SESSION_SECRET),encoder.encode(data64))))
     return reply({...session, token:data64+'.'+sig, provider})

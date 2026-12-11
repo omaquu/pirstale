@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { freshCondition, starterDraft } from '../src/cards/equipment.mjs'
 import { minotaurCombat } from '../src/cards/minotaurCombat.mjs'
-import { createDefaultSeasons, validateBossRules } from '../src/cards/raidBosses.mjs'
+import { createDefaultSeasons, rotationBossForHour, validateBossRules } from '../src/cards/raidBosses.mjs'
 import { bossHourMs, createWorkshopEngine, makeInitialTableState, resolveBattle, resolveJackpotRound } from './workshop-core.mjs'
 
 const start = Date.UTC(2026, 11, 11, 14)
@@ -69,4 +69,42 @@ test('each Minotaurus hit uses the published move timing against the chosen play
     assert.equal(hit?.targetId, move.targetId)
     assert.equal(hit?.minotaurMove, move.minotaurMove)
   }
+})
+
+test('weighted rotation announces the selected boss and carries it over a surprise raid', async t => {
+  t.mock.method(Math, 'random', () => 0)
+  const rules = { rotation: ['mimic', 'kalma', 'minotaur'], rotationMode: 'weighted', rotationWeights: { mimic: 0, kalma: 2, minotaur: 6 }, surpriseChance: 1 }
+  assert.throws(() => validateBossRules({ ...rules, rotationWeights: { mimic: 0, kalma: 0, minotaur: 0 } }))
+  const draws = Array.from({ length: 2000 }, (_, hour) => rotationBossForHour(rules, null, 'test-run', hour))
+  assert.ok(draws.every(boss => boss === 'kalma' || boss === 'minotaur'))
+  assert.ok(draws.filter(boss => boss === 'minotaur').length > 1350 && draws.filter(boss => boss === 'minotaur').length < 1650)
+  let state = { ...makeInitialTableState(start + 601000), rules: { bosses: validateBossRules(rules) } }
+  const engine = createWorkshopEngine({ storage: {
+    getTable: async () => state,
+    setTable: async next => { state = structuredClone(next) },
+  } })
+  const expected = rotationBossForHour(rules, null, state.run, Math.floor(start / bossHourMs) + 1)
+  const surprise = await engine.reconcile(start + bossHourMs)
+  assert.equal(surprise.round.bossId, 'jackpot')
+  assert.equal(surprise.heldBossId, expected)
+  const regular = await engine.reconcile(start + 2 * bossHourMs)
+  assert.equal(regular.round.bossId, expected)
+})
+
+test('Onnenpotti pays the configured card quantities and snapshots the rarity boost', async t => {
+  t.mock.method(Date, 'now', () => start + 601000)
+  const jackpotRewards = { rarityBonus: 75, heroPacks: 3, weapons: 2, equipment: 4 }
+  const rules = { rotation: ['jackpot'], jackpotRewards, jackpotOdds: { hero: 0, gear: 100, gold: 0, coinRain: 0 } }
+  let state = { ...makeInitialTableState(Date.now()), rules: { bosses: validateBossRules(rules) } }
+  const engine = createWorkshopEngine({ storage: {
+    getTable: async () => state,
+    setTable: async next => { state = structuredClone(next) },
+  } })
+  const opened = await engine.handleRequest({ method: 'POST', query: new URLSearchParams('admin'), input: { action: 'open_raid', bossId: 'jackpot' } })
+  assert.deepEqual(opened.body.round.jackpotRewards, jackpotRewards)
+  const result = resolveJackpotRound({ ...opened.body.round, slots: slots.slice(0, 1) }, () => .5)
+  assert.equal(result.outcomes[slots[0].id].gearWon.length, 6)
+  assert.equal(result.chestDrops.filter(drop => drop.packId === 'weapons').length, 2)
+  const hero = resolveJackpotRound({ ...opened.body.round, slots: slots.slice(0, 1), jackpotForce: 'hero' }, () => .5)
+  assert.equal(hero.outcomes[slots[0].id].heroPacksWon, 3)
 })

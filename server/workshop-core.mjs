@@ -22,6 +22,7 @@ import {
   weatherRulesFor,
   bossExtraAttackChance,
   nextScheduledBoss,
+  rotationBossForHour,
   normalizeBossBalance,
   normalizeBossRewards,
   liveRaidBossId,
@@ -37,7 +38,7 @@ import { godzillaCombat, pickGodzillaCluster } from '../src/cards/godzillaCombat
 import { minotaurCombat } from '../src/cards/minotaurCombat.mjs'
 import { MIMIC_DISGUISE_HP_FLOOR, mimicCombat, mimicPowerMax, mimicPowerPerSteal, mimicRotation, pickMimicTargets } from '../src/cards/mimicCombat.mjs'
 import { spiderArrival } from '../src/cards/varjolukkiCinematic.mjs'
-import { jackpotFinaleText, jackpotForcedRolls, jackpotLossSymbols, jackpotMixedPreview, jackpotOddsFor, jackpotResultAfterSpinMs, jackpotResultText, jackpotTiming, resolveJackpotSpin } from '../src/cards/jackpotRaid.mjs'
+import { jackpotFinaleText, jackpotForcedRolls, jackpotLossSymbols, jackpotMixedPreview, jackpotOddsFor, jackpotRewardsFor, jackpotResultAfterSpinMs, jackpotResultText, jackpotTiming, resolveJackpotSpin } from '../src/cards/jackpotRaid.mjs'
 import { dayMs, equipmentPack, weaponPack, classicPack, betaPack, boosterPacks, findShopPack, merchantShelf, merchantValue, merchantSeller, listingPrice, listingTerms, marketDiscounts, marketTaxPercent, shopStock } from '../src/player/trading.mjs'
 import { activeHeroPacks, availableHeroPacks, findHeroPack, grantHeroPacks, heroPackHasCards, pickRewardHeroPack, rewardHeroPacks } from '../src/cards/heroPacks.mjs'
 import { randomLosingSymbols, readHold, resolveHeldSpin, readDouble, doubleOfferAfter, resolveDouble, resolveSlotSpin, spinCostCents } from '../src/player/slotMachine.mjs'
@@ -263,7 +264,11 @@ export function makeIdleRound(bossId = defaultRaidBoss, balance) {
 export const bossHourMs = 60 * 60 * 1000
 
 const recruitmentMs = 10 * 60 * 1000
-function recruitmentRound(bossId, starts, duration, balance, catalogRules = defaultCatalogRules, bossRewards, seasonPacks, scheduled = true, weatherRules = undefined, jackpotOdds = undefined) {
+function jackpotRoundSettings(settings) {
+  return { jackpotOdds: jackpotOddsFor(settings?.jackpotOdds), jackpotRewards: jackpotRewardsFor(settings?.jackpotRewards) }
+}
+
+function recruitmentRound(bossId, starts, duration, balance, catalogRules = defaultCatalogRules, bossRewards, seasonPacks, scheduled = true, weatherRules = undefined, bossRules = undefined) {
   return {
     ...makeIdleRound(bossId, balance),
     phase: 'PLAY_CARD',
@@ -272,7 +277,7 @@ function recruitmentRound(bossId, starts, duration, balance, catalogRules = defa
     catalogRules,
     bossRewards: normalizeBossRewards(bossId, bossRewards),
     ...(Array.isArray(seasonPacks) ? { seasonPacks } : {}),
-    ...(bossId === 'jackpot' ? { jackpotOdds: jackpotOddsFor(jackpotOdds) } : {}),
+    ...(bossId === 'jackpot' ? jackpotRoundSettings(bossRules) : {}),
     scheduled,
     startedAt: starts,
     phaseEndsAt: starts + duration,
@@ -310,7 +315,7 @@ export function publicTableState(state, now = Date.now()) {
   const nextHour = pending ? hour : hour + 1
   const upcomingBossId = isOfficialRaidBoss(state.nextBossId)
     ? state.nextBossId
-    : nextScheduledBoss(state.rules?.bosses, state.scheduledBossId ?? state.bossId)
+    : rotationBossForHour(state.rules?.bosses, state.scheduledBossId ?? state.bossId, state.run, nextHour, state.heldBossId)
   return {
     ...pub,
     rules: readGameRules(state.rules),
@@ -539,13 +544,14 @@ function distributeRaidGold(report, goldPotCents, won) {
 export function resolveJackpotRound(round, random = Math.random) {
   const rules = round.catalogRules ?? defaultCatalogRules
   const odds = jackpotOddsFor(round.jackpotOdds)
+  const rewards = jackpotRewardsFor(round.jackpotRewards)
   const seasonSet = Array.isArray(round.seasonPacks) ? new Set(round.seasonPacks) : null
   const heroPacks = rewardHeroPacks(rules).filter(pack => !seasonSet || seasonSet.has(pack.id))
   const weaponPool = eligibleGear(weaponCards, rules).filter(({ id }) => rarity(id) !== 'unique')
   const equipmentPool = eligibleGear(collection, rules).filter(({ id }) => rarity(id) !== 'unique')
   const hasGear = weaponPool.length > 0 && equipmentPool.length > 0
   const drawGear = (pool) => {
-    const index = weightedIndex(pool.map(({ id }) => cardDrawWeight(id, 0, rules)))
+    const index = weightedIndex(pool.map(({ id }) => cardDrawWeight(id, rewards.rarityBonus, rules)), random)
     return pool[index >= 0 ? index : 0].id
   }
   // Preview only: force one prize for every turn, or cycle through all of them.
@@ -590,7 +596,7 @@ export function resolveJackpotRound(round, random = Math.random) {
     lastResultAt = spinAt + jackpotResultAfterSpinMs(spin.symbols)
     timeline.push({
       id: nextId(), atMs: lastResultAt, kind: 'jackpot_result', slotId: slot.id, jackpotSymbols: spin.symbols, jackpotPrize: spin.prize,
-      jackpotGold: spin.goldEach, bossHp: round.bossMaxHp, ticker: `${name}: ${jackpotResultText(spin.prize, spin.goldEach)}`,
+      jackpotGold: spin.goldEach, bossHp: round.bossMaxHp, ticker: `${name}: ${jackpotResultText(spin.prize, spin.goldEach, rewards)}`,
     })
     cursor = lastResultAt + jackpotTiming.holdAfterResultMs
   })
@@ -607,19 +613,23 @@ export function resolveJackpotRound(round, random = Math.random) {
     const heroPackIds = []
     const gearWon = []
     if (spin?.prize === 'hero') {
-      const pack = pickRewardHeroPack(heroPacks, rules)
-      heroPackIds.push(pack.id)
-      chestDrops.push({ id: nextId(), kind: 'hero', packId: pack.id, slotId: slot.id, profile: slot.profile, recipientName,
-        launchAtMs: launch, landAtMs: launch + 900 })
-      launch += 260
+      for (let i = 0; i < rewards.heroPacks; i++) {
+        const pack = pickRewardHeroPack(heroPacks, rules, random)
+        heroPackIds.push(pack.id)
+        chestDrops.push({ id: nextId(), kind: 'hero', packId: pack.id, slotId: slot.id, profile: slot.profile, recipientName,
+          launchAtMs: launch, landAtMs: launch + 900 })
+        launch += 260
+      }
     } else if (spin?.prize === 'gear') {
-      for (const [pool, packId] of [[weaponPool, weaponPack.id], [equipmentPool, equipmentPack.id]]) {
-        const cardId = drawGear(pool)
-        gearWon.push(cardId)
-        chestDrops.push({ id: nextId(), kind: 'equipment', packId, cardId,
-          cardName: allConsumables.find(item => item.id === cardId)?.label, slotId: slot.id, profile: slot.profile, recipientName,
-          launchAtMs: launch, landAtMs: launch + 850 })
-        launch += 200
+      for (const [pool, packId, count] of [[weaponPool, weaponPack.id, rewards.weapons], [equipmentPool, equipmentPack.id, rewards.equipment]]) {
+        for (let i = 0; i < count; i++) {
+          const cardId = drawGear(pool)
+          gearWon.push(cardId)
+          chestDrops.push({ id: nextId(), kind: 'equipment', packId, cardId,
+            cardName: allConsumables.find(item => item.id === cardId)?.label, slotId: slot.id, profile: slot.profile, recipientName,
+            launchAtMs: launch, landAtMs: launch + 850 })
+          launch += 200
+        }
       }
     }
     const personalGold = spin?.prize === 'gold' ? spin.goldEach : 0
@@ -643,7 +653,9 @@ export function resolveJackpotRound(round, random = Math.random) {
     id: nextId(), atMs: finaleAt, kind: anyWin ? 'boss_down' : 'jackpot_miss', bossHp: anyWin ? 0 : round.bossMaxHp,
     jackpotPrize: anyWin ? undefined : 'loss', ticker: anyWin ? jackpotFinaleText.win : jackpotFinaleText.loss,
   })
-  const durationMs = finaleAt + (anyWin ? jackpotTiming.winHoldMs : jackpotTiming.lossHoldMs)
+  const maxCards = Math.max(rewards.heroPacks, rewards.weapons + rewards.equipment)
+  const durationMs = Math.max(finaleAt + (anyWin ? jackpotTiming.winHoldMs : jackpotTiming.lossHoldMs),
+    lastResultAt + 250 + (maxCards - 1) * 260 + jackpotTiming.prizeFlightMs)
   return { timeline, durationMs, winner: anyWin ? 'party' : 'boss', bossHp: anyWin ? 0 : round.bossMaxHp, outcomes, chestDrops, combatReport }
 }
 
@@ -2574,7 +2586,7 @@ export function createWorkshopEngine({
     if (state.round.phase === 'REWARD' && state.round.phaseEndsAt > 0 && now >= state.round.phaseEndsAt) {
       // After a surprise raid the table shows the rotation boss that comes next.
       const bossId = state.bossId === SURPRISE_RAID_BOSS
-        ? nextScheduledBoss(state.rules?.bosses, state.scheduledBossId)
+        ? rotationBossForHour(state.rules?.bosses, state.scheduledBossId, state.run, Math.floor(now / bossHourMs) + 1, state.heldBossId)
         : selectableBossId(state.bossId)
       const idle = makeIdleRound(bossId, bossBalanceFor(state.rules?.bosses, bossId))
       const won = state.round.winner === 'party' && state.round.bossId === idle.bossId
@@ -2587,7 +2599,7 @@ export function createWorkshopEngine({
     if (state.round.phase === 'IDLE' && (state.bossHour === undefined || state.bossHour < hour)) {
       const queuedBoss = isOfficialRaidBoss(state.nextBossId) ? state.nextBossId : null
       const previousScheduled = state.scheduledBossId ?? state.bossId
-      const nextRegularBoss = queuedBoss ?? nextScheduledBoss(state.rules?.bosses, previousScheduled)
+      const nextRegularBoss = queuedBoss ?? rotationBossForHour(state.rules?.bosses, previousScheduled, state.run, hour, state.heldBossId)
       // A surprise raid is inserted before the rotation boss, which then arrives the hour after.
       const surprise = !queuedBoss && !state.surpriseRaidInserted && nextRegularBoss !== SURPRISE_RAID_BOSS &&
         Math.random() < surpriseChanceFor(state.rules?.bosses)
@@ -2600,18 +2612,24 @@ export function createWorkshopEngine({
       const deferred = state.round.id !== previousId && previousPhase === 'REWARD' && now - boundary < playWindowMs
       const starts = deferred || (state.waitlist.length && now >= boundary + playWindowMs) ? now : boundary
       const round = now < starts + playWindowMs
-        ? recruitmentRound(bossId, starts, playWindowMs, balance, state.rules?.catalog, rewards, seasonPacks, true, weatherRules, state.rules?.bosses?.jackpotOdds)
+        ? recruitmentRound(bossId, starts, playWindowMs, balance, state.rules?.catalog, rewards, seasonPacks, true, weatherRules, state.rules?.bosses)
         : makeIdleRound(bossId, balance)
       const placed = round.phase === 'PLAY_CARD' && state.waitlist.length
         ? await seatWaitingPlayers(round, state.waitlist) : { round, waitlist: state.waitlist }
       state = await saveTable({ ...state, bossHour: hour, bossId, scheduledBossId: surprise ? previousScheduled : bossId,
-        surpriseRaidInserted: surprise, nextBossId: undefined, ...placed })
+        surpriseRaidInserted: surprise, heldBossId: surprise ? nextRegularBoss : undefined, nextBossId: undefined, ...placed })
     }
     return state
   }
 
-  async function handleRequest({ method, query, input }) {
+  async function handleRequest({ method, query, input, actorProfile = undefined, canModeratePlayers = false }) {
     const now = Date.now()
+    if (storage.getPlayerBan && (query.has('duels') || (!query.has('admin') && !query.has('admin_rules')))) {
+      const keys = actorProfile ? [actorProfile] : new Set([input?.profile, query.get('profile')])
+      for (const key of keys) {
+        if (isKey(key) && await storage.getPlayerBan(key)) return { status: 403, body: { error: 'player_banned' } }
+      }
+    }
     if (query.has('duels')) {
       const saved = await storage.getTable?.()
       return handleDuels({method,query,input}, storage, getProfile, now, saved?.rules?.catalog)
@@ -2656,6 +2674,18 @@ export function createWorkshopEngine({
     // Streamer Admin API (?admin=1)
     if (query.has('admin')) {
       if (method === 'GET') {
+        if (query.has('targetProfile')) {
+          const id = query.get('targetProfile')
+          if (!isKey(id)) return { status: 400 }
+          const saved = await storage.getProfile(id)
+          if (!saved) return { status: 404, body: { error: 'Pelaajan profiilia ei löytynyt.' } }
+          const profile = normalizeProfile(saved)
+          return { status: 200, body: {
+            ...profileData(profile, catalogRules),
+            lastSeenAt: await storage.getAttendance?.(id),
+            player: profile.player,
+          } }
+        }
         const profiles = storage.listProfiles ? await storage.listProfiles() : []
         return {
           status: 200,
@@ -2666,18 +2696,43 @@ export function createWorkshopEngine({
             weapons,
             equipment: collection,
             profiles,
+            playerModeration: canModeratePlayers && Boolean(storage.moderatePlayer),
           },
         }
       }
       if (method === 'POST') {
         const action = input?.action
+        if (action === 'ban_player' || action === 'unban_player' || action === 'delete_player') {
+          const id = input?.targetProfile
+          if (!isKey(id) || (id === actorProfile && action !== 'unban_player')) {
+            return { status: 400, body: { error: 'Valitse toinen pelaajaprofiili.' } }
+          }
+          if (!storage.moderatePlayer) return { status: 501, body: { error: 'Pelaajien ylläpito edellyttää palvelinyhteyttä.' } }
+          const saved = await storage.getProfile(id)
+          const ban = await storage.getPlayerBan(id)
+          if (!saved && !ban) return { status: 404, body: { error: 'Pelaajan profiilia ei löytynyt.' } }
+          const name = saved?.player || selected(normalizeProfile(saved))?.draft.player || ban?.name || 'Pelaaja'
+          let next = { ...state, revision: (state.revision ?? 0) + 1, waitlist: state.waitlist.filter(spot => spot.profile !== id),
+            repairShopProfiles: action === 'delete_player' ? state.repairShopProfiles.filter(key => key !== id) : state.repairShopProfiles }
+          if (state.round.phase === 'PLAY_CARD' && state.round.slots.some(slot => slot.profile === id)) {
+            const slots = state.round.slots.filter(slot => slot.profile !== id)
+            const max = bossHpFor(state.round.bossId, slots.length, state.round.bossBalance, state.round.bossRewards)
+            next = { ...next, round: { ...state.round, slots, bossHp: max, bossMaxHp: max } }
+          } else if (action === 'delete_player' && state.round.slots.some(slot => slot.profile === id)) {
+            const slots = state.round.slots.map(slot => slot.profile === id ? { ...slot, profile: null, bot: true } : slot)
+            next = { ...next, round: { ...state.round, slots } }
+          }
+          await storage.moderatePlayer(action, id, name, next, now)
+          if (action !== 'unban_player') onBroadcast?.(publicTableState(next, now))
+          return { status: 200, body: { ok: true } }
+        }
         if (action === 'open_raid') {
           const bossId = selectableBossId(input?.bossId ?? state.bossId)
           const balance = bossBalanceFor(state.rules?.bosses, bossId)
           const rewards = bossRewardsFor(state.rules?.bosses, bossId)
           const seasonPacks = seasonPacksFor(state.rules?.bosses)
           const weatherRules = weatherRulesFor(state.rules?.bosses)
-          const round = recruitmentRound(bossId, now, playWindowMs, balance, catalogRules, rewards, seasonPacks, false, weatherRules, state.rules?.bosses?.jackpotOdds)
+          const round = recruitmentRound(bossId, now, playWindowMs, balance, catalogRules, rewards, seasonPacks, false, weatherRules, state.rules?.bosses)
           const placed = state.waitlist.length ? await seatWaitingPlayers(round, state.waitlist) : { round, waitlist: state.waitlist }
           state = await saveTable({ ...state, bossId, nextBossId: undefined, pendingOutcomes: {}, ...placed }, true)
           return respond()
@@ -2694,7 +2749,9 @@ export function createWorkshopEngine({
           return respond()
         }
         if (action === 'grant_pack' && isKey(input?.targetProfile)) {
-          const p = await getProfile(input.targetProfile)
+          const current = await storage.getProfile(input.targetProfile)
+          if (!current) return { status: 404, body: { error: 'Pelaajan profiilia ei löytynyt.' } }
+          const p = normalizeProfile(current)
           const next = {
             ...p,
             packs: p.packs + Number(input?.equipPacks ?? 0),
@@ -3027,8 +3084,7 @@ export function createWorkshopEngine({
                   bossWeaknesses: boss.weaknesses,
                   bossBalance,
                   bossRewards,
-                  ...(boss.id === 'jackpot' ? { jackpotOdds: sameRecruitment
-                    ? jackpotOddsFor(state.round.jackpotOdds) : jackpotOddsFor(state.rules?.bosses?.jackpotOdds) } : {}),
+                  ...(boss.id === 'jackpot' ? jackpotRoundSettings(sameRecruitment ? state.round : state.rules?.bosses) : {}),
                   bossMaxHp: nextMaxHp,
                   bossHp: nextMaxHp,
                 }
@@ -3197,7 +3253,7 @@ export function createWorkshopEngine({
           ? (['hero', 'gear', 'gold', 'coinRain', 'loss', 'mixed'].includes(input?.jackpotPrize) ? input.jackpotPrize
             : outcomeOverride === 'victory' ? 'hero' : outcomeOverride === 'defeat' ? 'loss' : undefined)
           : undefined
-        prepared.round = { ...prepared.round, weather: 'clear', jackpotOdds: jackpotOddsFor(state.rules?.bosses?.jackpotOdds), ...(forced ? { jackpotForce: forced } : {}) }
+        prepared.round = { ...prepared.round, weather: 'clear', ...jackpotRoundSettings(state.rules?.bosses), ...(forced ? { jackpotForce: forced } : {}) }
       }
       state = boss.id === 'spider'
         ? await saveTable({ ...prepared, round: { ...prepared.round, phaseEndsAt: now + spiderArrival.end * 1000 } })

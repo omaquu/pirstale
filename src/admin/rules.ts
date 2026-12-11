@@ -28,8 +28,11 @@ export type WeatherRules = {
 }
 
 export type JackpotOdds = Record<'hero' | 'gear' | 'gold' | 'coinRain', number>
+export type JackpotRewards = Record<'rarityBonus' | 'heroPacks' | 'weapons' | 'equipment', number>
+export type JackpotSettings = { surpriseChance: number; jackpotOdds: JackpotOdds; jackpotRewards: JackpotRewards }
+type RotationSelection = { rotationMode?: 'ordered' | 'weighted'; rotationWeights?: Partial<Record<BossKind, number>> }
 
-export type SeasonConfig = {
+export type SeasonConfig = RotationSelection & {
   id: string
   name: string
   rotation: BossKind[]
@@ -40,9 +43,10 @@ export type SeasonConfig = {
   /** Chance (0..1) that Onnenpotti replaces a scheduled hourly raid. */
   surpriseChance?: number
   jackpotOdds?: JackpotOdds
+  jackpotRewards?: JackpotRewards
 }
 
-export type BossRules = {
+export type BossRules = RotationSelection & {
   activeSeason?: string
   rotation: BossKind[]
   balance: Partial<Record<BossKind, BossTuning>>
@@ -51,6 +55,7 @@ export type BossRules = {
   weather?: WeatherRules
   surpriseChance?: number
   jackpotOdds?: JackpotOdds
+  jackpotRewards?: JackpotRewards
   seasons?: SeasonConfig[]
 }
 

@@ -1985,7 +1985,7 @@ function Overlay() {
       ? { move: 'intro', at: round.startedAt - performance.timeOrigin } : undefined
     const jackpotDrops: ChestDrop[] = []
     const jackpotShow: JackpotShow | undefined = round.bossId === 'jackpot' || round.bossId === 'mimic'
-      ? round.phase === 'PLAY_CARD' ? { introAt: round.startedAt - performance.timeOrigin } : {}
+      ? { rewards: round.jackpotRewards, ...(round.phase === 'PLAY_CARD' ? { introAt: round.startedAt - performance.timeOrigin } : {}) }
       : undefined
     const mimicShow: MimicShow | undefined = round.bossId === 'mimic' ? { actions: [] } : undefined
     let minotaurMove: MinotaurSceneMove | undefined

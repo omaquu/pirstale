@@ -1,5 +1,5 @@
 import { defaultWeatherRules, normalizeWeatherRules, validateWeatherRules } from './raidWeather.mjs'
-import { jackpotOddsFor, validJackpotOdds } from './jackpotRaid.mjs'
+import { jackpotOddsFor, jackpotRewardsFor, validJackpotOdds, validJackpotRewards } from './jackpotRaid.mjs'
 
 export const raidBosses = {
   kalma: {
@@ -88,6 +88,8 @@ export const bossMultiplierBounds = Object.freeze({ min: 0.1, max: 10 })
 export const SURPRISE_RAID_BOSS = 'jackpot'
 export const surpriseChanceBounds = Object.freeze({ min: 0, max: 1 })
 export const defaultSurpriseChance = 0
+export const rotationWeightMax = 100
+export const rotationWeightFor = (weights, id) => weights?.[id] ?? 1
 export const bossRewardBounds = Object.freeze({
   baseHp: { min: 100, max: 50000 },
   extraAttackMax: { min: 0, max: 1 },
@@ -150,6 +152,9 @@ function makeDefaultSeason(id, name, rotation, seasonPacks) {
     weather: normalizeWeatherRules(defaultWeatherRules),
     surpriseChance: defaultSurpriseChance,
     jackpotOdds: jackpotOddsFor(),
+    jackpotRewards: jackpotRewardsFor(),
+    rotationMode: 'ordered',
+    rotationWeights: {},
   }
 }
 
@@ -246,13 +251,17 @@ export function weatherRulesFor(rules) {
 
 function normalizeSeasonEntry(raw, fallback) {
   const officialIds = Object.keys(officialRaidBosses)
-  const rotation = Array.isArray(raw?.rotation) ? [...new Set(raw.rotation.filter(isOfficialRaidBoss))] : []
+  const savedRotation = Array.isArray(raw?.rotation) ? [...new Set(raw.rotation.filter(isOfficialRaidBoss))] : []
+  const rotation = savedRotation.length ? savedRotation : [...fallback.rotation]
+  const rotationWeights = Object.fromEntries(Object.entries(raw?.rotationWeights ?? {}).filter(([id, weight]) =>
+    isOfficialRaidBoss(id) && Number.isInteger(weight) && weight >= 0 && weight <= rotationWeightMax))
+  const rotationMode = raw?.rotationMode === 'weighted' && rotation.some(id => rotationWeightFor(rotationWeights, id) > 0) ? 'weighted' : 'ordered'
   const id = typeof raw?.id === 'string' && raw.id.trim() ? raw.id.trim().slice(0, 32) : fallback.id
   const name = typeof raw?.name === 'string' && raw.name.trim() ? raw.name.trim().slice(0, 40) : fallback.name
   return {
     id,
     name,
-    rotation: rotation.length ? rotation : [...fallback.rotation],
+    rotation,
     balance: Object.fromEntries(officialIds.map(bossId => [bossId, bossBalanceFor(raw, bossId)])),
     rewards: Object.fromEntries(officialIds.map(bossId => [bossId, normalizeBossRewards(bossId, raw?.rewards?.[bossId])])),
     seasonPacks: Array.isArray(raw?.seasonPacks) ? normalizeSeasonPacks(raw.seasonPacks) : [...fallback.seasonPacks],
@@ -260,6 +269,9 @@ function normalizeSeasonEntry(raw, fallback) {
     surpriseChance: isInRange(raw?.surpriseChance, surpriseChanceBounds) ? raw.surpriseChance
       : fallback.surpriseChance ?? defaultSurpriseChance,
     jackpotOdds: jackpotOddsFor(raw?.jackpotOdds ?? fallback.jackpotOdds),
+    jackpotRewards: jackpotRewardsFor(raw?.jackpotRewards ?? fallback.jackpotRewards),
+    rotationMode,
+    rotationWeights,
   }
 }
 
@@ -295,6 +307,9 @@ export function normalizeBossRules(raw) {
         weather: raw?.weather,
         surpriseChance: raw?.surpriseChance,
         jackpotOdds: raw?.jackpotOdds,
+        jackpotRewards: raw?.jackpotRewards,
+        rotationMode: raw?.rotationMode,
+        rotationWeights: raw?.rotationWeights,
       },
       defaults[0],
     )
@@ -315,6 +330,9 @@ export function normalizeBossRules(raw) {
     weather: normalizeWeatherRules(active.weather),
     surpriseChance: active.surpriseChance,
     jackpotOdds: { ...active.jackpotOdds },
+    jackpotRewards: { ...active.jackpotRewards },
+    rotationMode: active.rotationMode,
+    rotationWeights: { ...active.rotationWeights },
     seasons,
   }
 }
@@ -358,6 +376,20 @@ function validateSeasonConfig(raw) {
   if (raw.jackpotOdds !== undefined && !validJackpotOdds(raw.jackpotOdds)) {
     throw new Error('Onnenpotin palkintojen todennäköisyydet ovat kokonaisprosentteja ja niiden summa voi olla enintään 100 %.')
   }
+  if (raw.jackpotRewards !== undefined && !validJackpotRewards(raw.jackpotRewards)) {
+    throw new Error('Onnenpotin palkintomäärät tai raritybonus ovat sallitun alueen ulkopuolella.')
+  }
+  if (raw.rotationMode !== undefined && raw.rotationMode !== 'ordered' && raw.rotationMode !== 'weighted') {
+    throw new Error('Bossikierron valintatapa on virheellinen.')
+  }
+  if (raw.rotationWeights !== undefined && (!isRecord(raw.rotationWeights) ||
+      Object.entries(raw.rotationWeights).some(([id, weight]) => !isOfficialRaidBoss(id) ||
+        !Number.isInteger(weight) || weight < 0 || weight > rotationWeightMax))) {
+    throw new Error('Bossien painot ovat kokonaislukuja väliltä 0–100.')
+  }
+  if (raw.rotationMode === 'weighted' && !rotation.some(id => rotationWeightFor(raw.rotationWeights, id) > 0)) {
+    throw new Error('Anna vähintään yhdelle kierrossa olevalle bossille paino yli nollan.')
+  }
 }
 
 export function validateBossRules(raw) {
@@ -395,4 +427,18 @@ export function liveRaidBossId(id) {
 export function nextScheduledBoss(rules, previousId) {
   const { rotation } = normalizeBossRules(rules)
   return rotation[(rotation.indexOf(previousId) + 1) % rotation.length]
+}
+
+export function rotationBossForHour(rules, previousId, run, hour, heldId) {
+  const { rotation, rotationMode, rotationWeights } = normalizeBossRules(rules)
+  if (rotationMode !== 'weighted') return rotation[(rotation.indexOf(previousId) + 1) % rotation.length]
+  if (rotation.includes(heldId) && rotationWeightFor(rotationWeights, heldId) > 0) return heldId
+  const key = `${run ?? ''}:${hour}`
+  let hash = 2166136261
+  for (let i = 0; i < key.length; i++) hash = Math.imul(hash ^ key.charCodeAt(i), 16777619)
+  hash = Math.imul(hash ^ (hash >>> 16), 0x7feb352d)
+  hash = Math.imul(hash ^ (hash >>> 15), 0x846ca68b)
+  const total = rotation.reduce((sum, id) => sum + rotationWeightFor(rotationWeights, id), 0)
+  let roll = ((hash ^ (hash >>> 16)) >>> 0) / 4294967296 * total
+  return rotation.find(id => (roll -= rotationWeightFor(rotationWeights, id)) < 0) ?? rotation[0]
 }

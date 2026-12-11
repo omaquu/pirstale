@@ -60,7 +60,7 @@ export function JackpotHud({ show }: { show: JackpotShow }) {
         {!finale && turn && <span>{index + 1}/{turns.length}</span>}
       </div>
       <div className="jackpot-hud-result">
-        {finale ? '' : turn && showResult ? jackpotResultText(turn.prize, turn.gold) : turn ? reelState(show, now).tease ? '🤞 Viimeinen kela ratkaisee…' : 'Kelat pyörivät…' : ''}
+        {finale ? '' : turn && showResult ? jackpotResultText(turn.prize, turn.gold, show.rewards) : turn ? reelState(show, now).tease ? '🤞 Viimeinen kela ratkaisee…' : 'Kelat pyörivät…' : ''}
       </div>
       <ol className="jackpot-hud-players">
         {turns.map((row, i) => {

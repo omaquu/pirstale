@@ -7,6 +7,7 @@ type Stored = { id:string;from:string;to:string;status:string;createdAt:number;e
   sides:unknown[]; replay?:{durationMs:number}; [key:string]:unknown }
 
 export function createDuelStorage(db: Pick<D1Database, 'prepare' | 'batch'>) {
+  const playing = 'NOT EXISTS (SELECT 1 FROM player_bans WHERE profile_id = duel_players.profile)'
   const upsert = (profile:string, metrics:Metrics) => {
     const handle=crypto.randomUUID()
     return db.prepare(`INSERT INTO duel_players(profile,handle,name,collection,power)
@@ -35,10 +36,10 @@ export function createDuelStorage(db: Pick<D1Database, 'prepare' | 'batch'>) {
     },
     fillExisting,
     async opponents(key:string,q:string) {
-      const rows=await db.prepare('SELECT handle,name FROM duel_players WHERE profile!=? AND instr(lower(name),lower(?))>0 ORDER BY name COLLATE NOCASE,handle LIMIT 80').bind(key,q).all<Person>()
+      const rows=await db.prepare(`SELECT handle,name FROM duel_players WHERE profile!=? AND ${playing} AND instr(lower(name),lower(?))>0 ORDER BY name COLLATE NOCASE,handle LIMIT 80`).bind(key,q).all<Person>()
       return rows.results
     },
-    byHandle: (handle:string) => typeof handle==='string' ? db.prepare('SELECT profile,handle,name FROM duel_players WHERE handle=?').bind(handle).first<Person>() : null,
+    byHandle: (handle:string) => typeof handle==='string' ? db.prepare(`SELECT profile,handle,name FROM duel_players WHERE handle=? AND ${playing}`).bind(handle).first<Person>() : null,
     async read(id:string) {
       const row=await db.prepare('SELECT details FROM duel_matches WHERE id=?').bind(id).first<{details:string}>()
       return row && JSON.parse(row.details)
@@ -65,9 +66,10 @@ export function createDuelStorage(db: Pick<D1Database, 'prepare' | 'batch'>) {
     async ranks(owner:string) {
       const metrics=['wins','collection','power']
       const tables=await db.batch<{handle:string;name:string;score:number;rank:number;own:number}>(metrics.map(metric=>
-        db.prepare(`WITH leaders AS (SELECT * FROM duel_players ORDER BY ${metric} DESC,handle LIMIT 50),
-        shown AS (SELECT * FROM leaders UNION SELECT * FROM duel_players WHERE profile=?1)
-        SELECT handle,name,${metric} AS score,1+(SELECT COUNT(*) FROM duel_players p WHERE p.${metric}>shown.${metric}) AS rank,
+        db.prepare(`WITH eligible AS (SELECT * FROM duel_players WHERE ${playing}),
+        leaders AS (SELECT * FROM eligible ORDER BY ${metric} DESC,handle LIMIT 50),
+        shown AS (SELECT * FROM leaders UNION SELECT * FROM eligible WHERE profile=?1)
+        SELECT handle,name,${metric} AS score,1+(SELECT COUNT(*) FROM eligible p WHERE p.${metric}>shown.${metric}) AS rank,
         profile=?1 AS own FROM shown ORDER BY score DESC,handle`).bind(owner)))
       return Object.fromEntries(metrics.map((m,i)=>[m,tables[i].results]))
     },

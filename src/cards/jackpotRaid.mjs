@@ -48,6 +48,27 @@ export const jackpotChances = {
 jackpotChances.loss = 100 - jackpotChances.hero - jackpotChances.gear - jackpotChances.gold - jackpotChances.coinRain
 
 export const jackpotPrizeKeys = /** @type {const} */ (['hero', 'gear', 'gold', 'coinRain'])
+export const jackpotRewardBounds = Object.freeze({
+  rarityBonus: { min: 0, max: 150, initial: 0 },
+  heroPacks: { min: 1, max: 5, initial: 1 },
+  weapons: { min: 1, max: 5, initial: 1 },
+  equipment: { min: 1, max: 5, initial: 1 },
+})
+
+/** @param {unknown} [input] */
+export function jackpotRewardsFor(input) {
+  const raw = /** @type {Partial<Record<keyof typeof jackpotRewardBounds, number>> | undefined} */ (input)
+  const fields = Object.keys(jackpotRewardBounds)
+  return /** @type {Record<keyof typeof jackpotRewardBounds, number>} */ (Object.fromEntries(fields.map(key => {
+    const { min, max, initial } = jackpotRewardBounds[key]
+    return [key, Number.isInteger(raw?.[key]) && raw[key] >= min && raw[key] <= max ? raw[key] : initial]
+  })))
+}
+
+export function validJackpotRewards(raw) {
+  const normalized = jackpotRewardsFor(raw)
+  return raw != null && typeof raw === 'object' && Object.entries(normalized).every(([key, value]) => raw[key] === value)
+}
 
 export function validJackpotOdds(odds) {
   return odds != null && typeof odds === 'object' && jackpotPrizeKeys.every(key =>
@@ -140,10 +161,10 @@ export function jackpotResultAfterSpinMs(symbols) {
 }
 
 /** Short per-hero result line. */
-export function jackpotResultText(prize, goldEach = 0) {
+export function jackpotResultText(prize, goldEach = 0, rewards = jackpotRewardsFor()) {
   const gold = Number(goldEach).toLocaleString('fi-FI')
-  if (prize === 'hero') return '🃏 JACKPOT! Hahmokorttipaketti!'
-  if (prize === 'gear') return '⚔️ Ase- ja varustekortti!'
+  if (prize === 'hero') return `🃏 JACKPOT! ${rewards.heroPacks} × hahmopakka`
+  if (prize === 'gear') return `⚔️ ${rewards.weapons} × asekortti ja ${rewards.equipment} × varustekortti`
   if (prize === 'gold') return `🪙 +${gold} kultaa`
   if (prize === 'coinRain') return `🪙 KOLIKKOSADE! Kaikille +${gold} kultaa!`
   return '💔 Ei voittoa'

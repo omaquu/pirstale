@@ -132,6 +132,9 @@ export default function PlayerHub() {
 
   const readPlayerState = useCallback(async (signal?: AbortSignal) => {
     const response = await workshopFetch(`?profile=${save.profile}${trading ? '&market=1' : ''}`, { signal })
+    if (response.status === 403 && (await response.json().catch(() => null))?.error === 'player_banned') {
+      throw new Error('player_banned')
+    }
     if (!response.ok) throw new Error(String(response.status))
     const data: PlayerState = await response.json()
     return { ...data, requestedProfile: save.profile }
@@ -147,8 +150,12 @@ export default function PlayerHub() {
   useEffect(() => {
     if (!connected) return
     const controller = new AbortController()
-    const update = () => void refresh(controller.signal).catch(() => {
-      if (!controller.signal.aborted) setMessage('Yhteys pelaajaprofiiliin katkesi. Yritetään uudelleen.')
+    const update = () => void refresh(controller.signal).catch(error => {
+      if (controller.signal.aborted) return
+      if (error instanceof Error && error.message === 'player_banned') {
+        setState(undefined)
+        setMessage('Tämän pelaajatilin pelioikeus on estetty.')
+      } else setMessage('Yhteys pelaajaprofiiliin katkesi. Yritetään uudelleen.')
     })
     update()
     const timer = window.setInterval(update, tab === 'market' ? 3500 : 5000)

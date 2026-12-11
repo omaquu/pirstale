@@ -1,7 +1,7 @@
 // Shared playback helpers for the Onnenpotti raid: the 3D arena, the bottom reel strip and the
 // camera all read the same turn list, built from the server timeline.
 import { MathUtils } from 'three'
-import { jackpotReelStops, type JackpotPrize, type JackpotSymbol } from '../../cards/jackpotRaid.mjs'
+import { jackpotReelStops, type jackpotRewardsFor, type JackpotPrize, type JackpotSymbol } from '../../cards/jackpotRaid.mjs'
 
 export type JackpotTurn = {
   slotId: string
@@ -21,6 +21,7 @@ export type JackpotShow = {
   turns?: JackpotTurn[]
   finaleAt?: number
   finaleWon?: boolean
+  rewards?: ReturnType<typeof jackpotRewardsFor>
 }
 
 export const idleReelSymbols: JackpotSymbol[] = ['lemon', 'grape', 'cherry']

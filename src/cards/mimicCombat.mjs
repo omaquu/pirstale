@@ -17,7 +17,7 @@ export const mimicMoves = [
   ['tongue_lash', 'Kielenisku (1 kohde · Stun)'],
   ['chomp', 'Ahmaisu (2 kohd. · Myrkky)'],
   ['coin_spit', 'Kolikkosylky (3 kohd.)'],
-  ['reel_storm', 'Kelamyrsky (Kaikki · Sokeus)'],
+  ['reel_storm', 'Kelamyrsky (Kaikki · Sokeus 50 % vuoro)'],
   ['steal', 'Buffivarkaus'],
 ]
 
@@ -71,8 +71,10 @@ export const mimicCombat = {
     label: 'Kelamyrsky (Sokeus)',
     durationMs: 4200,
     impactMs: 1900,
-    baseDamage: 11,
+    baseDamage: 13,
     blindRounds: 2,
+    /** Each blinded turn is lost with this chance. */
+    loseTurnChance: 0.5,
     shout: '🎰 "PYÖRÄYTETÄÄN KAIKKI!"',
   },
   steal: {
@@ -84,7 +86,7 @@ export const mimicCombat = {
 }
 
 /** Move rotation after the reveal and the mirror strike. */
-export const mimicRotation = ['tongue_lash', 'chomp', 'coin_spit', 'reel_storm']
+export const mimicRotation = ['tongue_lash', 'reel_storm', 'chomp', 'coin_spit']
 
 /** Adjacent heroes around an anchor, in seat order. */
 export function pickMimicTargets(living, allSlots, maxCount = 2, anchor = undefined) {
@@ -99,16 +101,14 @@ export function pickMimicTargets(living, allSlots, maxCount = 2, anchor = undefi
   return ordered.slice(start, start + maxCount)
 }
 
-/** Death cinematic beats in seconds after boss_down; the chest climbs out of the broken cabinet. */
+/** Death cinematic beats in seconds after boss_down. The Mimic spits the rewards out and stays as the chest. */
 export const mimicDeath = {
   shudder: 0.0,
   chompFrenzy: 0.6,
-  tongueFlop: 1.6,
-  burst: 2.5,
-  collapse: 3.1,
-  chestRise: 3.5,
-  chestLand: 4.4,
-  chestOpen: 4.7,
-  chestOpenEnd: 5.3,
-  lootFlight: 5.4,
+  legsFold: 1.0,
+  gape: 1.6,
+  spit: 2.2,
+  settle: 3.0,
+  /** Loot packs and gold leave the mouth here. */
+  lootFlight: 2.2,
 }

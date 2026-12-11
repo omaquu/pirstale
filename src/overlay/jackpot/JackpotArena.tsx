@@ -609,7 +609,8 @@ function shadeTexture() {
  * The same three reels, big and flat on the felt between the machine and the heroes, so the
  * result can be followed from a top-down camera too.
  */
-function TableReels({ show }: { show: JackpotShow }) {
+function TableReels({ show, mimic }: { show: JackpotShow; mimic?: MimicShow }) {
+  const root = useRef<Group>(null)
   const strip = useDisposable(reelStripTexture)
   const shade = useDisposable(shadeTexture)
   const maps = useMemo(() => [0, 1, 2].map(() => {
@@ -627,6 +628,13 @@ function TableReels({ show }: { show: JackpotShow }) {
   useFrame(() => {
     const now = performance.now()
     const t = now / 1000
+    // The Mimic's reveal ends the slot game: the reel stand folds into the felt and the HP plaque takes its place.
+    const fold = mimic?.revealAt === undefined ? 1 : 1 - cue((now - mimic.revealAt) / 1000, 0.2, 0.8)
+    if (root.current) {
+      root.current.visible = fold > 0.001
+      root.current.scale.set(1, Math.max(0.001, fold), 1)
+    }
+    if (fold <= 0.001) return
     maps.forEach((map, reel) => {
       const p = reelPosition(reel, show, now)
       map.offset.y = 1 - (p + 0.5 + PANEL_VISIBLE / 2) / reelOrder.length
@@ -650,7 +658,7 @@ function TableReels({ show }: { show: JackpotShow }) {
   const reelH = 0.72
   const gap = 0.12
   // A low display stand leaning back towards the machine: readable from the front and from above.
-  return <group position={PANEL_POS} rotation={[-Math.PI / 2 + 0.42, 0, 0]}>
+  return <group ref={root} position={PANEL_POS} rotation={[-Math.PI / 2 + 0.42, 0, 0]}>
     <mesh position={[0, 0, -0.02]} material={glowMat} renderOrder={7}>
       <planeGeometry args={[3.1, 1.3]} />
     </mesh>
@@ -782,7 +790,7 @@ export default function JackpotArena({ show, seats = [], hitAt = -Infinity, redu
     <TrapdoorGlow show={show} />
     <Spotlights show={show} reducedMotion={reducedMotion} />
     <GodRays show={show} />
-    <TableReels show={show} />
+    <TableReels show={show} mimic={mimic} />
     <ActiveSeat show={show} seats={seats} />
     <CoinFlights show={show} seats={seats} reducedMotion={reducedMotion} />
     <SeatReactions show={show} seats={seats} reducedMotion={reducedMotion} />

@@ -96,11 +96,16 @@ export function SplatHall({ shape }: { shape: SplatShapeMode }) {
 }
 
 /** Any static splat room (the auction house) drawn with the same shader and its own accent lights. */
-export function SplatRoom({ cloud, lights }: { cloud: () => KittDioramaCloud; lights: NonNullable<Look['lights']> }) {
+export function SplatRoom({ cloud, lights, animate }: {
+  cloud: () => KittDioramaCloud; lights: NonNullable<Look['lights']>
+  /** Move splat groups each frame (the lobby's floating crystal); the matrices start as identity. */
+  animate?: (groupMats: Matrix4[], time: number) => void
+}) {
   const objs = useCloud(cloud)
   const shape = useRenderSetting('splatShape')
   useFrame(({ clock }) => {
     objs.groupMats.forEach(matrix => matrix.identity())
+    animate?.(objs.groupMats, clock.getElapsedTime())
     applyLook(objs, clock.getElapsedTime(), { shape, lights, chase: 3 })
   })
   return <CloudMeshes objs={objs} />

@@ -45,8 +45,9 @@ function CasinoLights({ classic }: { classic: boolean }) {
 }
 
 /** Quiet 8-bit background music: the hall loop, or the Onnenpotti tune at the machine. */
-function CasinoMusic({ station }: { station: CasinoGame['station'] }) {
-  useEffect(() => { setCasinoMusic(station === 'machine' ? 'machine' : 'hall') }, [station])
+function CasinoMusic({ station, gamble }: { station: CasinoGame['station']; gamble: boolean }) {
+  // The tuplaus music plays for as long as a win can be doubled, not only while the gamble reel runs.
+  useEffect(() => { setCasinoMusic(station === 'machine' ? gamble ? 'double' : 'machine' : 'hall') }, [station, gamble])
   useEffect(() => () => {
     setCasinoMusic(undefined)
     setReelsTurning(false)
@@ -136,6 +137,6 @@ export function CasinoRoom({ game, number, settings: override }: { game: CasinoG
       <CasinoDealer game={game} settings={settings} />
     </ArenaArtLayer>
     <CasinoSharpParts game={game} />
-    <CasinoMusic station={game.station} />
+    <CasinoMusic station={game.station} gamble={Boolean(game.doubling || game.canDouble)} />
   </>
 }

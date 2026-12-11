@@ -11,6 +11,8 @@ export type RaidEnvironment = LoginEnv & {
 
 const TABLE_ROW_ID = 'main'
 const MAX_BODY_BYTES = 4096
+/** Saved game rules carry the Casino and hall render profiles, so the admin rules route takes a larger body. */
+const MAX_RULES_BODY_BYTES = 32768
 
 export function corsHeaders(request: Request): Record<string, string> {
   const origin = request.headers.get('Origin') ?? '*'
@@ -180,7 +182,7 @@ function createD1Storage(db: WorkshopDatabase) {
   }
 }
 
-async function readBoundedJson(request: Request): Promise<{ ok: true; value: unknown } | { ok: false; status: number }> {
+async function readBoundedJson(request: Request, limit = MAX_BODY_BYTES): Promise<{ ok: true; value: unknown } | { ok: false; status: number }> {
   const contentType = request.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase()
   if (contentType !== 'application/json') return { ok: false, status: 415 }
 
@@ -193,7 +195,7 @@ async function readBoundedJson(request: Request): Promise<{ ok: true; value: unk
     const { done, value } = await reader.read()
     if (done) break
     total += value.byteLength
-    if (total > MAX_BODY_BYTES) {
+    if (total > limit) {
       await reader.cancel()
       return { ok: false, status: 413 }
     }
@@ -241,7 +243,7 @@ export async function workshopRequest(
 
   let input: unknown = null
   if (request.method === 'POST' || request.method === 'PUT') {
-    const parsed = await readBoundedJson(request)
+    const parsed = await readBoundedJson(request, url.searchParams.has('admin_rules') ? MAX_RULES_BODY_BYTES : MAX_BODY_BYTES)
     if (!parsed.ok) {
       return new Response(null, { status: parsed.status, headers: cors })
     }

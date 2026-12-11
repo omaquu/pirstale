@@ -1,6 +1,7 @@
 import { pirstaleLogo } from '../cards/artUrls'
 import type { CasinoGame, Station } from './CasinoControls'
 import { RoomStage } from './RoomStage'
+import { LobbyView } from './lobby/LobbyView'
 import { CasinoLoading } from './casino/CasinoLoading'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import type { PracticeTable } from '../cards/card'
@@ -21,11 +22,12 @@ import { rouletteChipCents, rouletteColor } from './roulette.mjs'
 import './player.css'
 import './rooms.css'
 
-type Tab = 'battle' | 'duels' | 'inventory' | 'market' | 'shop' | 'slots' | 'wiki'
+type Tab = 'aula' | 'battle' | 'duels' | 'inventory' | 'market' | 'shop' | 'slots' | 'wiki'
 type EconomyResult = Action & Partial<SlotResult> & { cardName?: string; holdable?: boolean; held?: boolean[]; won?: boolean; reel?: 'x2' | 'miss'; stake?: number; doubleCents?: number }
 type PlayerState = PracticeTable & { requestedProfile?: string; marketListings?: Listing[]; economyResult?: EconomyResult; shopStock?: ShopStock; merchantCards?: MerchantCard[]; slotHold?: { symbols: SlotSymbol[] } | null; slotDouble?: { cents: number; rounds: number } | null }
 
 const tabs: Record<Tab, [string, string]> = {
+  aula: ['Aula', '⌂'],
   duels: ['Kaksintaistelut', '⚔'],
   battle: ['Taistelu', '⚔'], inventory: ['Varasto', '▤'], shop: ['Kauppa', '✦'],
   market: ['Huutokauppa', '⚖'], slots: ['Kasino', '❖'], wiki: ['Peliwiki', '▤'],
@@ -37,7 +39,8 @@ const DuelRoom = lazy(() => import('./DuelRoom'))
 
 function activeTab(): Tab {
   const name = location.hash.slice(1).split('/')[0]
-  return Object.hasOwn(tabs, name) ? name as Tab : 'battle'
+  // The lobby opens the player page; the narrow Twitch panel goes straight to the raid.
+  return Object.hasOwn(tabs, name) ? name as Tab : isTwitchExtension() ? 'battle' : 'aula'
 }
 
 function goTo(tab: Tab) {
@@ -111,6 +114,17 @@ export default function PlayerHub() {
   const [doubleReel, setDoubleReel] = useState<'x2' | 'miss'>()
 
   useEffect(() => subscribeTwitchAuth(() => setReady(true)), [])
+  // Esc leads back to the lobby from any room, unless a field or dialog has the focus.
+  useEffect(() => {
+    if (extension) return
+    const key = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || location.hash.startsWith('#aula')) return
+      if ((event.target as HTMLElement | null)?.closest('input, textarea, select, dialog, [role="dialog"]') || document.querySelector('dialog[open]')) return
+      goTo('aula')
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  }, [extension])
   useEffect(() => subscribeTable(setTable, setConnected), [])
   useEffect(() => {
     const changed = () => {
@@ -381,7 +395,9 @@ export default function PlayerHub() {
           </section>
         </div>
       </div>
-      {tab !== 'battle' && <div className="lobby-room" key={tab}>
+      {tab === 'aula' && <LobbyView labels={tabs as Record<Exclude<Tab, 'aula'>, [string, string]>} key="aula"
+        notices={unreadLoot.length ? { inventory: '!' } : undefined} onEnter={goTo} />}
+      {tab !== 'battle' && tab !== 'aula' && <div className="lobby-room" key={tab}>
         {tab === 'wiki' && <Suspense fallback={<p role="status">Avataan peliwikiä.</p>}><GameWiki table={state?.requestedProfile === save.profile ? state : undefined} save={save} /></Suspense>}
         {tab === 'duels' && <Suspense fallback={<p role="status">Avataan kaksintaistelupöytää.</p>}>
           <DuelRoom profile={save.profile} name={save.draft.player} heroes={state?.heroes} />

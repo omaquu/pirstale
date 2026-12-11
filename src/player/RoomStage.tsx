@@ -4,6 +4,7 @@ import { EffectComposer } from '@react-three/postprocessing'
 import { HalfFloatType, MathUtils, Spherical, Vector3 } from 'three'
 import { getDevRenderSettings, useRenderSetting } from '../overlay/devRenderSettings'
 import { ForegroundCrt } from '../overlay/ForegroundCrt'
+import { RasterStyle } from '../overlay/RasterStyle'
 import { ForegroundVhs } from '../overlay/ForegroundVhs'
 import { RoomFurniture } from './RoomFurniture'
 import type { CasinoGame } from './CasinoControls'
@@ -12,13 +13,17 @@ import { SplatInterior } from './rooms/SplatInterior'
 import { getShopHallCloud, SHOP_LIGHTS } from './rooms/shopHallSceneData'
 import { getVaultHallCloud, VAULT_LIGHTS } from './rooms/vaultHallSceneData'
 import { CasinoRoom } from './casino/CasinoRoom'
+import { LobbyHall } from './lobby/LobbyHall'
+import type { LobbyGate } from './lobby/lobbyHallSceneData'
 import type { VaultContents } from './VaultPrints'
 
 const art = `${import.meta.env.BASE_URL}cards/market/`
-type Room = 'shop' | 'inventory' | 'market' | 'slots'
+type Room = 'shop' | 'inventory' | 'market' | 'slots' | 'lobby'
 const palettes = {
-  shop: '#281729', market: '#241e2e', inventory: '#222630', slots: '#35172a',
+  shop: '#281729', market: '#241e2e', inventory: '#222630', slots: '#35172a', lobby: '#06050b',
 } as const
+/** What the lobby room needs: the gate to light up and what happens on hover and click. */
+export type LobbyControls = { highlight?: LobbyGate; onHover?: (gate: LobbyGate | undefined) => void; onSelect?: (gate: LobbyGate) => void }
 
 class SceneBoundary extends Component<{ children: ReactNode; onFailure?: () => void }, { failed: boolean }> {
   state = { failed: false }
@@ -33,6 +38,10 @@ const entrance: Tripod = { eye: [-.85, 1.67, 8.5], look: [0, 1.35, -1.7] }
 const shopEntrance: Tripod = { eye: [.24, 1.8, 4.05], look: [.62, 1.67, -1.25] }
 /** Where the Casino intro starts: high above the door, then a slow glide down into the hall. */
 const casinoIntro: Tripod = { eye: [.1, 5.6, 15.5], look: [.1, 1.9, -1.2] }
+/** The lobby opens high above the entrance and glides down the nave. */
+const lobbyIntro: Tripod = { eye: [0, 6.2, 14.5], look: [0, 3.6, -6] }
+/** A doorway in the lobby's side wall, seen from the nave at a slight angle. */
+const lobbyDoor = (side: -1 | 1, z: number): Tripod => ({ eye: [side * 1.2, 2.2, z + 2.4], look: [side * 6.2, 2.3, z] })
 const shots = {
   shop: { counter: { eye: [.60, 1.8, 4.05], look: shopEntrance.look } },
   market: {
@@ -45,6 +54,12 @@ const shots = {
     heroes: { eye: [-2.6, 1.88, 3.35], look: [-1.59, 1.36, -1.55] },
     gear: { eye: [-.16, 2.08, 2.25], look: [.07, 1.3, -1.51] },
     packs: { eye: [2.95, 1.91, 3.09], look: [1.75, 1.22, -1.54] },
+  },
+  lobby: {
+    hall: { eye: [0, 3.3, 9.6], look: [0, 2.6, -4.5] },
+    battle: { eye: [1.0, 2.6, -4.2], look: [0, 3.0, -9.4] },
+    slots: lobbyDoor(-1, .9), market: lobbyDoor(-1, -2.5), shop: lobbyDoor(-1, -5.9),
+    wiki: lobbyDoor(1, .9), inventory: lobbyDoor(1, -2.5), duels: lobbyDoor(1, -5.9),
   },
   slots: {
     hall: { eye: [.1, 2.65, 8.6], look: [.12, 1.21, -.85] },
@@ -59,6 +74,7 @@ const compactCasinoShots = {
   machine: shots.slots.machine,
   roulette: { eye: [1.15, 4.3, 4.75], look: [1.13, 1.22, -.38] },
 } satisfies Record<'hall' | NonNullable<CasinoGame['station']>, Tripod>
+const compactLobbyHall: Tripod = { eye: [0, 3.6, 10.2], look: [0, 2.6, -4.5] }
 
 function RoomCamera({ entry, destination, onReady, onSettled, tuned = false, hold = false }: {
   entry: Tripod; destination: Tripod; onReady?: () => void; onSettled?: () => void
@@ -148,35 +164,39 @@ function RoomCamera({ entry, destination, onReady, onSettled, tuned = false, hol
 function CasinoScreenEffects() {
   const crt = useRenderSetting('crtEnabled')
   const vhs = useRenderSetting('vhsEnabled')
+  const raster = useRenderSetting('rasterStyle') !== 'none'
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
-  if (!crt && !vhs) return null
+  if (!crt && !vhs && !raster) return null
   return <EffectComposer depthBuffer multisampling={0} frameBufferType={HalfFloatType}>
+    <RasterStyle />
     {vhs ? <ForegroundVhs reducedMotion={reduced} /> : <></>}
     {crt ? <ForegroundCrt /> : <></>}
   </EffectComposer>
 }
 
-function Interior({ room, destination, casino, number, vault, onReady, onSettled, hold }: {
-  room: SpatialRoom; destination: Tripod; casino?: CasinoGame; number?: number; vault?: VaultContents;
+function Interior({ room, destination, casino, number, vault, lobby, onReady, onSettled, hold }: {
+  room: SpatialRoom; destination: Tripod; casino?: CasinoGame; number?: number; vault?: VaultContents; lobby?: LobbyControls
   onReady?: () => void; onSettled?: () => void; hold?: boolean
 }) {
   const compact = useThree(state => state.size.width < 630)
-  const cameraShot = compact && casino ? compactCasinoShots[casino.station ?? 'hall'] : destination
+  const cameraShot = compact && casino ? compactCasinoShots[casino.station ?? 'hall']
+    : compact && room === 'lobby' && destination === shots.lobby.hall ? compactLobbyHall : destination
   return <>
     <color attach="background" args={[palettes[room]]} />
     {room === 'slots' ? casino && <CasinoRoom game={casino} number={number} />
       : room === 'market' ? <AuctionHall />
+      : room === 'lobby' ? <LobbyHall {...lobby} />
       : room === 'inventory' ? <SplatInterior profile="vault" cloud={getVaultHallCloud} lights={VAULT_LIGHTS} background="#081614" />
       : <SplatInterior profile="shop" cloud={getShopHallCloud} lights={SHOP_LIGHTS} background="#0c0610" />}
-    <RoomFurniture room={room} art={art} vault={vault} />
-    <RoomCamera entry={room === 'shop' ? shopEntrance : room === 'slots' ? casinoIntro : entrance} destination={cameraShot}
-      onReady={onReady} onSettled={onSettled} tuned hold={room === 'slots' && hold} />
+    {room !== 'lobby' && <RoomFurniture room={room} art={art} vault={vault} />}
+    <RoomCamera entry={room === 'shop' ? shopEntrance : room === 'slots' ? casinoIntro : room === 'lobby' ? lobbyIntro : entrance} destination={cameraShot}
+      onReady={onReady} onSettled={onSettled} tuned hold={(room === 'slots' || room === 'lobby') && hold} />
     <CasinoScreenEffects />
   </>
 }
 
-export function RoomStage({ room, shot, casino, number, vault, onReady, onFailure, onSettled, hold }: {
-  room: Room; shot?: string; casino?: CasinoGame; number?: number; vault?: VaultContents;
+export function RoomStage({ room, shot, casino, number, vault, lobby, onReady, onFailure, onSettled, hold }: {
+  room: Room; shot?: string; casino?: CasinoGame; number?: number; vault?: VaultContents; lobby?: LobbyControls
   onReady?: () => void; onFailure?: () => void; onSettled?: () => void
   /** Keep the camera at the entry shot until the room has loaded behind a loading screen. */
   hold?: boolean
@@ -186,10 +206,10 @@ export function RoomStage({ room, shot, casino, number, vault, onReady, onFailur
   const destination = (shot && roomShots[shot]) || Object.values(roomShots)[0] || entrance
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
   const camera = useMemo(() => ({
-    position: room === 'shop' ? shopEntrance.eye : room === 'slots' ? casinoIntro.eye : entrance.eye,
-    fov: 42,
+    position: room === 'shop' ? shopEntrance.eye : room === 'slots' ? casinoIntro.eye : room === 'lobby' ? lobbyIntro.eye : entrance.eye,
+    fov: room === 'lobby' ? 55 : 42,
   }), [room])
-  const hasRoomShadows = room !== 'slots'
+  const hasRoomShadows = room !== 'slots' && room !== 'lobby'
   return <div className={'room-stage room-stage-'+room} data-rendered={rendered} aria-hidden="true">
     <SceneBoundary onFailure={onFailure}><Canvas frameloop={!reduced ? 'always' : 'demand'}
       camera={camera} shadows={hasRoomShadows || room === 'slots' ? 'soft' : false} dpr={[1, 1.5]} fallback={null}>
@@ -204,7 +224,7 @@ export function RoomStage({ room, shot, casino, number, vault, onReady, onFailur
         {hasRoomShadows && <pointLight position={[3.3, 2.7, -2]} color="#c999ef" intensity={8} distance={8} />}
       </>
       <Suspense fallback={null}>
-        <Interior room={room} destination={destination} casino={casino} number={number} vault={vault}
+        <Interior room={room} destination={destination} casino={casino} number={number} vault={vault} lobby={lobby}
           onReady={() => { setRendered(true); onReady?.() }} onSettled={onSettled} hold={hold} />
       </Suspense>
     </Canvas></SceneBoundary>

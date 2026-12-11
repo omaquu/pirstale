@@ -1,0 +1,27 @@
+.aula { position:relative; height:clamp(380px,min(62vw,calc(100dvh - 170px)),820px); max-width:1400px; margin:0 auto; overflow:hidden;
+  background:radial-gradient(ellipse at 50% 30%,#241a3a,#06050b 70%); border:1px solid #6e5038; }
+.aula::after { content:''; position:absolute; inset:0; pointer-events:none;
+  background:linear-gradient(0deg,#06050bf2,transparent 26%,transparent 80%,#06050b99); }
+.aula .room-stage { z-index:0; }
+.aula-title { position:absolute; z-index:2; top:1.1rem; left:1.4rem; max-width:min(520px,80%); pointer-events:none; }
+.aula-title h2 { margin:0; font:600 clamp(1.6rem,3.6vw,3.2rem)/1 Georgia,'Times New Roman',serif; letter-spacing:.04em; color:#ffe2af;
+  text-shadow:0 2px 0 #1a0b12,0 0 18px #000,0 0 26px #7f62ff66; }
+.aula-title p { margin:.45rem 0 0; color:#e6d3ef; font-size:clamp(.85rem,1.4vw,1rem); text-shadow:0 1px 3px #000,0 0 10px #000; }
+.aula-gates { position:absolute; z-index:2; inset:auto 0 0; display:flex; flex-wrap:wrap; justify-content:center; gap:.45rem; padding:.9rem 1rem 1rem; }
+.aula-gates button { --gate:#ffd36a; display:flex; align-items:center; gap:.45rem; padding:.5em .95em .5em .55em; cursor:pointer;
+  font:600 .92rem/1.1 Georgia,'Times New Roman',serif; letter-spacing:.02em; color:#f8e6c6;
+  background:linear-gradient(#1d1424ee,#0e0a14ee); border:1px solid #8a6744; border-left:3px solid var(--gate); border-radius:3px;
+  box-shadow:0 2px 8px #000a; transition:border-color .15s, box-shadow .15s, transform .15s; }
+.aula-gates button:hover, .aula-gates button:focus-visible, .aula-gates button[aria-pressed='true'] {
+  border-color:var(--gate); box-shadow:0 0 0 1px var(--gate),0 0 18px color-mix(in srgb,var(--gate) 55%,transparent); transform:translateY(-1px); outline:none; }
+.aula-gates button:disabled { opacity:.4; cursor:default; transform:none; }
+.aula-gates kbd { display:inline-grid; place-items:center; min-width:1.35em; height:1.35em; border-radius:2px; font:700 .72rem/1 system-ui,sans-serif;
+  color:#140c18; background:var(--gate); }
+.aula-notice { display:inline-grid; place-items:center; min-width:1.15rem; height:1.15rem; padding:0 .2rem; border-radius:50%;
+  background:#eebd60; color:#2b1526; font:800 .75rem/1 system-ui,sans-serif; }
+.aula[data-failed] { height:auto; min-height:260px; }
+@media (max-width:560px) {
+  .aula { height:clamp(420px,120vw,640px); }
+  .aula-gates { gap:.3rem; padding:.6rem; }
+  .aula-gates button { font-size:.8rem; padding:.42em .6em .42em .4em; }
+}

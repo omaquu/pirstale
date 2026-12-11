@@ -12,12 +12,13 @@ import { SplatInterior } from './rooms/SplatInterior'
 import { getShopHallCloud, SHOP_LIGHTS } from './rooms/shopHallSceneData'
 import { getVaultHallCloud, VAULT_LIGHTS } from './rooms/vaultHallSceneData'
 import { CasinoRoom } from './casino/CasinoRoom'
+import { DuelHall, type DuelTableState } from './duel/DuelHall'
 import type { VaultContents } from './VaultPrints'
 
 const art = `${import.meta.env.BASE_URL}cards/market/`
-type Room = 'shop' | 'inventory' | 'market' | 'slots'
+type Room = 'shop' | 'inventory' | 'market' | 'slots' | 'duel'
 const palettes = {
-  shop: '#281729', market: '#241e2e', inventory: '#222630', slots: '#35172a',
+  shop: '#281729', market: '#241e2e', inventory: '#222630', slots: '#35172a', duel: '#09070c',
 } as const
 
 class SceneBoundary extends Component<{ children: ReactNode; onFailure?: () => void }, { failed: boolean }> {
@@ -53,12 +54,32 @@ const shots = {
     // Close-up of the roulette dealer for the test table's hall preview.
     dealer: { eye: [1.76, 2.16, -.2], look: [1.8, 2.02, -1.57] },
   },
+  // The duel table: the challenger's row nearest the camera, the challenged player's across the table.
+  duel: {
+    table: { eye: [0, 2.75, 2.55], look: [0, .78, -.08] },
+    challenger: { eye: [0, 2.05, 2.2], look: [0, .8, .55] },
+    challenged: { eye: [0, 2, 1.15], look: [0, .85, -.68] },
+    side: { eye: [4.1, 2.35, .55], look: [0, .82, 0] },
+  },
 } satisfies Record<SpatialRoom, Record<string, Tripod>>
 const compactCasinoShots = {
   hall: { eye: [.22, 2.85, 10.1], look: [.18, 1.18, -.82] },
   machine: shots.slots.machine,
   roulette: { eye: [1.15, 4.3, 4.75], look: [1.13, 1.22, -.38] },
 } satisfies Record<'hall' | NonNullable<CasinoGame['station']>, Tripod>
+/** Move a duel shot back along its line of sight until the whole table (3.6 m wide) fits across a narrow screen. */
+function fitDuelShot(shot: Tripod, aspect: number): Tripod {
+  const halfFov = MathUtils.degToRad(42 / 2)
+  const halfWidth = Math.atan(Math.tan(halfFov) * aspect)
+  const eye = new Vector3(...shot.eye), look = new Vector3(...shot.look)
+  const distance = eye.distanceTo(look)
+  // Stay inside the hall: a tall portrait screen crops the table edges instead.
+  const needed = Math.min(6.2, 2.05 / Math.tan(halfWidth))
+  if (needed <= distance) return shot
+  const fitted = look.clone().add(eye.sub(look).multiplyScalar(needed / distance))
+  return { eye: fitted.toArray() as Tripod['eye'], look: shot.look }
+}
+const duelEntrance: Tripod = { eye: [0, 3.6, 7.5], look: [0, .9, -.5] }
 
 function RoomCamera({ entry, destination, onReady, onSettled, tuned = false, hold = false }: {
   entry: Tripod; destination: Tripod; onReady?: () => void; onSettled?: () => void
@@ -156,27 +177,31 @@ function CasinoScreenEffects() {
   </EffectComposer>
 }
 
-function Interior({ room, destination, casino, number, vault, onReady, onSettled, hold }: {
-  room: SpatialRoom; destination: Tripod; casino?: CasinoGame; number?: number; vault?: VaultContents;
+function Interior({ room, destination, casino, number, vault, duel, shot, onReady, onSettled, hold }: {
+  room: SpatialRoom; destination: Tripod; casino?: CasinoGame; number?: number; vault?: VaultContents; duel?: DuelTableState; shot?: string;
   onReady?: () => void; onSettled?: () => void; hold?: boolean
 }) {
   const compact = useThree(state => state.size.width < 630)
-  const cameraShot = compact && casino ? compactCasinoShots[casino.station ?? 'hall'] : destination
+  const aspect = useThree(state => Math.round(state.size.width / Math.max(1, state.size.height) * 20) / 20)
+  // The whole table fits the overview; the close shots may crop at the sides.
+  const duelShot = useMemo(() => room === 'duel' && (shot ?? 'table') === 'table' ? fitDuelShot(destination, aspect) : destination, [room, shot, destination, aspect])
+  const cameraShot = compact && casino ? compactCasinoShots[casino.station ?? 'hall'] : duelShot
   return <>
     <color attach="background" args={[palettes[room]]} />
     {room === 'slots' ? casino && <CasinoRoom game={casino} number={number} />
+      : room === 'duel' ? <DuelHall duel={duel} />
       : room === 'market' ? <AuctionHall />
       : room === 'inventory' ? <SplatInterior profile="vault" cloud={getVaultHallCloud} lights={VAULT_LIGHTS} background="#081614" />
       : <SplatInterior profile="shop" cloud={getShopHallCloud} lights={SHOP_LIGHTS} background="#0c0610" />}
-    <RoomFurniture room={room} art={art} vault={vault} />
-    <RoomCamera entry={room === 'shop' ? shopEntrance : room === 'slots' ? casinoIntro : entrance} destination={cameraShot}
+    {room !== 'duel' && <RoomFurniture room={room} art={art} vault={vault} />}
+    <RoomCamera entry={room === 'shop' ? shopEntrance : room === 'slots' ? casinoIntro : room === 'duel' ? duelEntrance : entrance} destination={cameraShot}
       onReady={onReady} onSettled={onSettled} tuned hold={room === 'slots' && hold} />
     <CasinoScreenEffects />
   </>
 }
 
-export function RoomStage({ room, shot, casino, number, vault, onReady, onFailure, onSettled, hold }: {
-  room: Room; shot?: string; casino?: CasinoGame; number?: number; vault?: VaultContents;
+export function RoomStage({ room, shot, casino, number, vault, duel, onReady, onFailure, onSettled, hold }: {
+  room: Room; shot?: string; casino?: CasinoGame; number?: number; vault?: VaultContents; duel?: DuelTableState;
   onReady?: () => void; onFailure?: () => void; onSettled?: () => void
   /** Keep the camera at the entry shot until the room has loaded behind a loading screen. */
   hold?: boolean
@@ -186,10 +211,10 @@ export function RoomStage({ room, shot, casino, number, vault, onReady, onFailur
   const destination = (shot && roomShots[shot]) || Object.values(roomShots)[0] || entrance
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
   const camera = useMemo(() => ({
-    position: room === 'shop' ? shopEntrance.eye : room === 'slots' ? casinoIntro.eye : entrance.eye,
+    position: room === 'shop' ? shopEntrance.eye : room === 'slots' ? casinoIntro.eye : room === 'duel' ? duelEntrance.eye : entrance.eye,
     fov: 42,
   }), [room])
-  const hasRoomShadows = room !== 'slots'
+  const hasRoomShadows = room !== 'slots' && room !== 'duel'
   return <div className={'room-stage room-stage-'+room} data-rendered={rendered} aria-hidden="true">
     <SceneBoundary onFailure={onFailure}><Canvas frameloop={!reduced ? 'always' : 'demand'}
       camera={camera} shadows={hasRoomShadows || room === 'slots' ? 'soft' : false} dpr={[1, 1.5]} fallback={null}>
@@ -204,7 +229,7 @@ export function RoomStage({ room, shot, casino, number, vault, onReady, onFailur
         {hasRoomShadows && <pointLight position={[3.3, 2.7, -2]} color="#c999ef" intensity={8} distance={8} />}
       </>
       <Suspense fallback={null}>
-        <Interior room={room} destination={destination} casino={casino} number={number} vault={vault}
+        <Interior room={room} destination={destination} casino={casino} number={number} vault={vault} duel={duel} shot={shot}
           onReady={() => { setRendered(true); onReady?.() }} onSettled={onSettled} hold={hold} />
       </Suspense>
     </Canvas></SceneBoundary>

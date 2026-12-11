@@ -64,3 +64,16 @@
   .duel-fighters > div { transition: none; }
   .duel-fighters [data-active='true'] { transform: none; }
 }
+
+/* The 3D duel table: the challenged player's slots across the table, the challenger's nearest. */
+.duel-stage { position: relative; height: clamp(260px, 42vw, 520px); margin: 0 0 14px; border-radius: 9px; overflow: hidden; background: #09070c; border: 1px solid #5d4639; }
+.duel-stage-name { position: absolute; left: 50%; transform: translateX(-50%); padding: 3px 12px; border-radius: 3px; font: 600 clamp(.78rem, 1.5vw, .95rem)/1.3 Georgia, serif; color: #f6dfb4; background: rgba(14, 9, 14, .72); white-space: nowrap; pointer-events: none; }
+.duel-stage-name[data-side='challenged'] { top: 10px; border-bottom: 2px solid #b8443a; }
+.duel-stage-name[data-side='challenger'] { bottom: 10px; border-bottom: 2px solid #4a6ccf; }
+.duel-stage-shots { position: absolute; right: 8px; top: 8px; display: flex; flex-direction: column; gap: 4px; }
+.duel-stage-shots button { padding: 4px 8px; font-size: .78rem; color: #f3dfc1; background: rgba(28, 19, 26, .8); border: 1px solid #7c5f48; border-radius: 3px; cursor: pointer; }
+.duel-stage-shots button[aria-pressed='true'] { background: #f0c985; color: #2a1a10; }
+@media (max-width: 680px) {
+  .duel-stage { height: clamp(240px, 72vw, 400px); }
+  .duel-stage-shots { flex-direction: row; top: auto; bottom: 42px; right: 50%; transform: translateX(50%); }
+}

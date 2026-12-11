@@ -4,6 +4,8 @@ import { isBrowserLocalTable } from '../cards/practice'
 import { maxUsesForTier } from '../cards/equipment.mjs'
 import { MiniHeroCard } from '../viewer/HeroCard'
 import DuelReplay from './DuelReplay'
+import { RoomStage } from './RoomStage'
+import type { DuelTableState } from './duel/DuelHall'
 import { duelRequest, type DuelLobby, type DuelMatch, type OwnedHero, type Ranking } from './duels'
 import './duels.css'
 
@@ -43,6 +45,16 @@ export default function DuelRoom({ profile, name, heroes }: { profile: string; n
   })), [heroes])
   const selectedIds = cards.filter(c => selected.includes(c.id) && c.available).map(c => c.id)
   const myTeam = selected.filter(id => selectedIds.includes(id))
+  const [stageFailed, setStageFailed] = useState(false)
+  const lineupKey = myTeam.join(',')
+  // The chosen lineup lies in the challenger's slots; the opponent's slots wait empty.
+  const table = useMemo<DuelTableState>(() => ({
+    sides: [[0, 1, 2].map(i => {
+      const row = cards.find(c => c.id === myTeam[i])
+      return row ? { card: row.card, hp: row.card.condition.hp, maxHp: Math.max(1, row.card.condition.maximum) } : undefined
+    }), [undefined, undefined, undefined]],
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [cards, lineupKey])
   const openMatch = useCallback(async (id: string, live: boolean) => {
     const seq = ++playbackRequest.current
     try {
@@ -122,6 +134,11 @@ export default function DuelRoom({ profile, name, heroes }: { profile: string; n
     {match && <DuelReplay key={match.data.id} match={match.data} live={match.live} onClose={() => {
       playbackRequest.current++; watching.current = false; setMatch(undefined)
     }} />}
+    {lobby && !match && !stageFailed && <div className="duel-stage">
+      <RoomStage room="duel" shot="table" duel={table} onFailure={() => setStageFailed(true)} />
+      <span className="duel-stage-name" data-side="challenged">Haastettava · {lobby.opponents.find(p => p.handle === opponent)?.name ?? 'valitse vastustaja'}</span>
+      <span className="duel-stage-name" data-side="challenger">Haastaja · {lobby.self.name}</span>
+    </div>}
     {lobby && <div className="duel-lobby">
       <section className="duel-compose">
         <h3>Oma kokoonpano</h3>

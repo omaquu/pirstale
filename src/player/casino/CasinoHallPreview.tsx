@@ -22,7 +22,7 @@ const dealers: [CasinoDealerStyle, string][] = [
 /** Save the hall, the dealer and both halls' Dev settings for every player. Needs admin access. */
 export async function saveCasinoForPlayers(style: CasinoHallStyle, dealer: CasinoDealerStyle) {
   saveDevRenderSettings()
-  const casino = { style, dealer, render: { casino: readCasinoRenderProfile('casino'), 'casino-classic': readCasinoRenderProfile('casino-classic'), auction: readCasinoRenderProfile('auction'), vault: readCasinoRenderProfile('vault'), shop: readCasinoRenderProfile('shop') } }
+  const casino = { style, dealer, render: { casino: readCasinoRenderProfile('casino'), 'casino-classic': readCasinoRenderProfile('casino-classic'), auction: readCasinoRenderProfile('auction'), vault: readCasinoRenderProfile('vault'), shop: readCasinoRenderProfile('shop'), duel: readCasinoRenderProfile('duel') } }
   try {
     const res = await workshopFetch('?admin_rules=1', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ casino }),

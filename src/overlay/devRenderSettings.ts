@@ -86,6 +86,8 @@ export type DevRenderSettings = Record<CrtTuningKey, number> & {
   /** An extra raster style over the pixel layers: grid, scanlines, halftone, posterize or RGB stripes. */
   rasterStyle: RasterStyle
   rasterStrength: number
+  /** The raster style's cell size in screen pixels. */
+  rasterCellSize: number
   /** How much of the auction emperor's grey studio background (#808080) is keyed out. */
   emperorKey: number
   /** How far the auction emperor turns toward the camera, 0 = never. */
@@ -152,9 +154,10 @@ export const DEFAULT_DEV_RENDER_SETTINGS: DevRenderSettings = {
   dealerAmbient: 0.62,
   dealerBreathing: 1,
   feltLabelPixelSize: 1,
-  ikiReferenceLook: true,
+  ikiReferenceLook: false,
   rasterStyle: 'none',
   rasterStrength: 0.5,
+  rasterCellSize: 4,
   emperorKey: 0.07,
   emperorFacing: 0.8,
   cameraMouseFollow: 0.35,
@@ -318,8 +321,8 @@ export function graphicsObsQuery(settings: DevRenderSettings) {
   for (const key of CRT_TUNING_KEYS) {
     if (settings[key] !== CRT_TUNING[key].initial) query.set(key, String(settings[key]))
   }
-  if (!settings.ikiReferenceLook) query.set('iki', '0')
-  if (settings.rasterStyle !== 'none') query.set('raster', `${settings.rasterStyle}:${Math.round(settings.rasterStrength * 100)}`)
+  if (settings.ikiReferenceLook) query.set('iki', '1')
+  if (settings.rasterStyle !== 'none') query.set('raster', `${settings.rasterStyle}:${Math.round(settings.rasterStrength * 100)}:${settings.rasterCellSize}`)
   return query.toString()
 }
 
@@ -345,12 +348,14 @@ function loadSettings(): DevRenderSettings {
       settings[key] = normalizeCrtTuning(key, value?.trim() ? Number(value) : undefined)
     }
   }
-  if (query.get('iki') === '0') settings.ikiReferenceLook = false
-  const [style, strength] = (query.get('raster') ?? '').split(':')
+  settings.ikiReferenceLook = query.get('iki') === '1'
+  const [style, strength, cellSize] = (query.get('raster') ?? '').split(':')
   if (style in RASTER_STYLE_INDEX) {
     settings.rasterStyle = style as RasterStyle
     const percent = Number(strength)
     if (Number.isFinite(percent)) settings.rasterStrength = Math.min(1, Math.max(0, percent / 100))
+    const cell = Number(cellSize)
+    if (Number.isFinite(cell) && cell >= 2 && cell <= 16) settings.rasterCellSize = cell
   }
   const vhs = obsEffectStrength(query, 'vhs')
   if (vhs !== undefined) {
@@ -428,6 +433,15 @@ export function readCasinoRenderProfile(profile: CasinoRenderProfile): DevRender
   } catch {
     return { ...defaults }
   }
+}
+
+/** Only the values a profile changes from its built-in defaults: what the admin saves for every player. */
+export function readCasinoRenderProfileChanges(profile: CasinoRenderProfile): Partial<DevRenderSettings> {
+  const base = CASINO_BASE[profile] as unknown as Record<string, unknown>
+  const settings = readCasinoRenderProfile(profile) as unknown as Record<string, unknown>
+  const changes: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(settings)) if (value !== base[key]) changes[key] = value
+  return changes as Partial<DevRenderSettings>
 }
 
 /** The render profile in use, so a temporary view can restore it. */

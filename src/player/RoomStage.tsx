@@ -4,6 +4,7 @@ import { EffectComposer } from '@react-three/postprocessing'
 import { HalfFloatType, MathUtils, Spherical, Vector3 } from 'three'
 import { getDevRenderSettings, useRenderSetting } from '../overlay/devRenderSettings'
 import { ForegroundCrt } from '../overlay/ForegroundCrt'
+import { RasterStyle } from '../overlay/RasterStyle'
 import { ForegroundVhs } from '../overlay/ForegroundVhs'
 import { RoomFurniture } from './RoomFurniture'
 import type { CasinoGame } from './CasinoControls'
@@ -148,9 +149,11 @@ function RoomCamera({ entry, destination, onReady, onSettled, tuned = false, hol
 function CasinoScreenEffects() {
   const crt = useRenderSetting('crtEnabled')
   const vhs = useRenderSetting('vhsEnabled')
+  const raster = useRenderSetting('rasterStyle') !== 'none'
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
-  if (!crt && !vhs) return null
+  if (!crt && !vhs && !raster) return null
   return <EffectComposer depthBuffer multisampling={0} frameBufferType={HalfFloatType}>
+    <RasterStyle />
     {vhs ? <ForegroundVhs reducedMotion={reduced} /> : <></>}
     {crt ? <ForegroundCrt /> : <></>}
   </EffectComposer>

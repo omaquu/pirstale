@@ -14,8 +14,9 @@ export type PaletteMode =
   | 'gameboy4'
 
 export type SplatShapeMode = 'auto' | 'square' | 'round'
-export type RasterStyle = 'none' | 'lcd' | 'scanline' | 'halftone' | 'posterize' | 'rgb'
-export const RASTER_STYLE_INDEX: Record<RasterStyle, number> = { none: 0, lcd: 1, scanline: 2, halftone: 3, posterize: 4, rgb: 5 }
+/** 'iki' is Iki-Turso's whole-frame look (fine raster, glow, vignette, soft colour grade), usable on any arena. */
+export type RasterStyle = 'none' | 'lcd' | 'scanline' | 'halftone' | 'posterize' | 'rgb' | 'iki'
+export const RASTER_STYLE_INDEX: Record<RasterStyle, number> = { none: 0, lcd: 1, scanline: 2, halftone: 3, posterize: 4, rgb: 5, iki: 0 }
 
 export const CRT_TUNING = {
   crtMaskWidth: { label: 'Fosforitriadin leveys', min: 3, max: 12, step: 3, initial: 3, unit: 'px' },
@@ -82,10 +83,15 @@ export type DevRenderSettings = Record<CrtTuningKey, number> & {
   /** Pixel size of the roulette felt's numbers and words (1 = sharp). */
   feltLabelPixelSize: number
   /** Iki-Turso's own reference look (fine raster, glow, vignette, smooth colour grade). Off = the same pipeline as the other arenas. */
-  ikiReferenceLook: boolean
   /** An extra raster style over the pixel layers: grid, scanlines, halftone, posterize or RGB stripes. */
-  rasterStyle: RasterStyle
-  rasterStrength: number
+  /** Raster style of the table and room layers, and of the characters (heroes, bosses, dealers, machines). */
+  tableRasterStyle: RasterStyle
+  tableRasterStrength: number
+  actorRasterStyle: RasterStyle
+  actorRasterStrength: number
+  /** Raster cell size in CSS pixels, so the pattern shows even when the art pixels are tiny. */
+  tableRasterSize: number
+  actorRasterSize: number
   /** How much of the auction emperor's grey studio background (#808080) is keyed out. */
   emperorKey: number
   /** How far the auction emperor turns toward the camera, 0 = never. */
@@ -152,9 +158,12 @@ export const DEFAULT_DEV_RENDER_SETTINGS: DevRenderSettings = {
   dealerAmbient: 0.62,
   dealerBreathing: 1,
   feltLabelPixelSize: 1,
-  ikiReferenceLook: true,
-  rasterStyle: 'none',
-  rasterStrength: 0.5,
+  tableRasterStyle: 'none',
+  tableRasterStrength: 0.5,
+  actorRasterStyle: 'none',
+  actorRasterStrength: 0.5,
+  tableRasterSize: 4,
+  actorRasterSize: 4,
   emperorKey: 0.07,
   emperorFacing: 0.8,
   cameraMouseFollow: 0.35,
@@ -318,8 +327,8 @@ export function graphicsObsQuery(settings: DevRenderSettings) {
   for (const key of CRT_TUNING_KEYS) {
     if (settings[key] !== CRT_TUNING[key].initial) query.set(key, String(settings[key]))
   }
-  if (!settings.ikiReferenceLook) query.set('iki', '0')
-  if (settings.rasterStyle !== 'none') query.set('raster', `${settings.rasterStyle}:${Math.round(settings.rasterStrength * 100)}`)
+  if (settings.tableRasterStyle !== 'none') query.set('rt', `${settings.tableRasterStyle}:${Math.round(settings.tableRasterStrength * 100)}:${settings.tableRasterSize}`)
+  if (settings.actorRasterStyle !== 'none') query.set('ra', `${settings.actorRasterStyle}:${Math.round(settings.actorRasterStrength * 100)}:${settings.actorRasterSize}`)
   return query.toString()
 }
 
@@ -345,12 +354,14 @@ function loadSettings(): DevRenderSettings {
       settings[key] = normalizeCrtTuning(key, value?.trim() ? Number(value) : undefined)
     }
   }
-  if (query.get('iki') === '0') settings.ikiReferenceLook = false
-  const [style, strength] = (query.get('raster') ?? '').split(':')
-  if (style in RASTER_STYLE_INDEX) {
-    settings.rasterStyle = style as RasterStyle
+  for (const [param, layer] of [['rt', 'table'], ['ra', 'actor']] as const) {
+    const [style, strength, cell] = (query.get(param) ?? '').split(':')
+    if (!(style in RASTER_STYLE_INDEX)) continue
+    settings[`${layer}RasterStyle`] = style as RasterStyle
     const percent = Number(strength)
-    if (Number.isFinite(percent)) settings.rasterStrength = Math.min(1, Math.max(0, percent / 100))
+    if (Number.isFinite(percent)) settings[`${layer}RasterStrength`] = Math.min(1, Math.max(0, percent / 100))
+    const size = Number(cell)
+    if (cell && Number.isFinite(size)) settings[`${layer}RasterSize`] = Math.min(16, Math.max(2, size))
   }
   const vhs = obsEffectStrength(query, 'vhs')
   if (vhs !== undefined) {
@@ -428,6 +439,15 @@ export function readCasinoRenderProfile(profile: CasinoRenderProfile): DevRender
   } catch {
     return { ...defaults }
   }
+}
+
+/** Only the values a profile changes from its built-in defaults: what the admin saves for every player. */
+export function readCasinoRenderProfileChanges(profile: CasinoRenderProfile): Partial<DevRenderSettings> {
+  const base = CASINO_BASE[profile] as unknown as Record<string, unknown>
+  const settings = readCasinoRenderProfile(profile) as unknown as Record<string, unknown>
+  const changes: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(settings)) if (value !== base[key]) changes[key] = value
+  return changes as Partial<DevRenderSettings>
 }
 
 /** The render profile in use, so a temporary view can restore it. */

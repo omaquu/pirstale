@@ -1008,7 +1008,7 @@ export function RaidScene({
   const actorNameBackdrop = useRenderSetting('actorNameBackdrop')
   const crtEnabled = useRenderSetting('crtEnabled')
   // Iki-Turso's reference look can be switched off in the Dev settings for the common pipeline.
-  const ikiLook = sea && useRenderSetting('ikiReferenceLook')
+  const ikiLook = useRenderSetting('tableRasterStyle') === 'iki'
   const vhsEnabled = useRenderSetting('vhsEnabled')
   const count = slots.length
   const cards = useMemo(() => new Scene(), [])

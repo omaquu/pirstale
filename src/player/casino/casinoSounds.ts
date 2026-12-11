@@ -287,22 +287,30 @@ const SONGS: Record<Track, Song> = {
         D5 - F5 - A5 - F5 - C5 - F5 - A5 - C6 -   B5 = = - G5 = = - D5 - G5 - B5 - D6 -`) },
     ],
   },
-  // Tuplaus: a racing minor chiptune that keeps the tension up while the gamble runs.
+  // Tuplaus: a bright, catchy minor chiptune with one clear lead and a driving bass, 16 bars long.
   double: {
-    bpm: 168, level: 1.25, hatLevel: 0.08,
-    kick: steps('x.......x.x..... '.repeat(8)), snare: steps('....x.......x..x '.repeat(8)), hat: steps('xoxoxoxoxoxoxoxo '.repeat(8)),
+    bpm: 150, level: 1.3, hatLevel: 0.045,
+    kick: steps('x.......x....... '.repeat(16)), snare: steps('....x.......x... '.repeat(16)), hat: steps('..x...x...x...x. '.repeat(16)),
     voices: [
-      { wave: 'triangle', gate: 0.55, level: 0.38, notes: notes(`
-        A2 A3 A2 A3 A2 A3 A2 A3 A2 A3 A2 A3 G2 G3 G2 G3   A2 A3 A2 A3 A2 A3 A2 A3 C3 C4 C3 C4 B2 B3 B2 B3
-        F2 F3 F2 F3 F2 F3 F2 F3 G2 G3 G2 G3 G2 G3 G2 G3   E2 E3 E2 E3 E2 E3 E2 E3 E2 E3 E2 E3 G#2 G#3 B2 B3
-        A2 A3 A2 A3 A2 A3 A2 A3 A2 A3 A2 A3 G2 G3 G2 G3   A2 A3 A2 A3 A2 A3 A2 A3 C3 C4 C3 C4 B2 B3 B2 B3
-        F2 F3 F2 F3 F2 F3 F2 F3 G2 G3 G2 G3 G2 G3 G2 G3   E2 E3 E2 E3 E2 E3 E2 E3 E2 E3 E2 E3 E2 E3 E2 E3`) },
-      { wave: 'pulse12', gate: 0.4, level: 0.06, notes: arpeggio([Am, Am, F, E, Am, Am, F, E], [3, 4, 5, 6, 5, 4, 3, 4, 5, 6, 5, 4, 3, 4, 5, 4]) },
-      { wave: 'pulse25', gate: 0.85, level: 0.11, notes: notes(`
-        A5 - A5 E5 - A5 C6 - B5 A5 G5 - A5 = = -   E5 - E5 C5 - E5 A5 - G5 E5 D5 - E5 = = -
-        F5 - F5 C5 - F5 A5 - G5 - D5 - G5 - B5 -   G#5 = = - B5 = = - E6 = = - D6 C6 B5 G#5
-        A5 - A5 E5 - A5 C6 - B5 A5 G5 - A5 = = -   E5 - E5 C5 - E5 A5 - G5 E5 D5 - E5 = = -
-        F5 - A5 - C6 - A5 - G5 - B5 - D6 - B5 -   E6 = = = D6 = = = C6 = = = B5 = G#5 =`) },
+      { wave: 'triangle', gate: 0.5, level: 0.3, notes: notes(`
+        A2 - A3 - A2 - A3 - A2 - A3 - A2 - A3 -   F2 - F3 - F2 - F3 - F2 - F3 - F2 - F3 -
+        C3 - C4 - C3 - C4 - C3 - C4 - C3 - C4 -   G2 - G3 - G2 - G3 - G2 - G3 - G2 - G3 -
+        A2 - A3 - A2 - A3 - A2 - A3 - A2 - A3 -   F2 - F3 - F2 - F3 - F2 - F3 - F2 - F3 -
+        D3 - D4 - D3 - D4 - D3 - D4 - D3 - D4 -   E2 - E3 - E2 - E3 - E2 - E3 - G#2 - B2 -
+        A2 - A3 - A2 - A3 - A2 - A3 - A2 - A3 -   F2 - F3 - F2 - F3 - F2 - F3 - F2 - F3 -
+        C3 - C4 - C3 - C4 - C3 - C4 - C3 - C4 -   G2 - G3 - G2 - G3 - G2 - G3 - G2 - G3 -
+        F2 - F3 - F2 - F3 - G2 - G3 - G2 - G3 -   A2 - A3 - A2 - A3 - E2 - E3 - E2 - E3 -
+        F2 - F3 - F2 - F3 - G2 - G3 - G2 - G3 -   A2 = = = A2 - A3 - E2 - E3 - G#2 - B2 -`) },
+      { wave: 'pulse12', gate: 0.35, level: 0.03, notes: arpeggio([Am, F, C, G, Am, F, Dm, E, Am, F, C, G, F, Am, F, Am], [3, -1, 4, -1, 5, -1, 4, -1, 3, -1, 4, -1, 5, -1, 4, -1]) },
+      { wave: 'pulse25', gate: 0.9, level: 0.17, notes: notes(`
+        A4 = C5 = E5 = A5 = G5 = E5 = C5 = D5 =   C5 = A4 = F4 = A4 = C5 = = = - - - -
+        E5 = G5 = C6 = = = B5 = A5 = G5 = E5 =    D5 = = = B4 = = = G4 = = = - - - -
+        A4 = C5 = E5 = A5 = G5 = E5 = C5 = D5 =   C5 = A4 = F4 = A4 = C5 = D5 = E5 = F5 =
+        F5 = = = E5 = D5 = C5 = D5 = = = A4 =     B4 = = = = = = = G#4 = = = B4 = = =
+        E5 - E5 = A5 = = = G5 - E5 = C5 = D5 =   C5 = = = A4 = = = F4 = A4 = C5 = - -
+        G5 - G5 = C6 = = = B5 - G5 = D5 = = =   D5 = = = B4 = = = G4 = B4 = D5 = - -
+        A5 = = = G5 = = = F5 = E5 = D5 = C5 =   B4 = = = C5 = D5 = E5 = = = G#4 = = =
+        A5 = = = G5 = = = F5 = E5 = D5 = B4 =   A4 = = = = = = = = = = = - - - -`) },
     ],
   },
 }
@@ -382,24 +390,19 @@ export function setCasinoMusic(track: Track | undefined) {
   scheduleMusic()
 }
 
-/** The track to come back to when the tuplaus ends. */
-let musicBeforeDouble: Track | undefined
-
 /** Tuplaus running: the racing gamble music, with the fast two-tone blink beep over it. */
 let doubleTimer: number | undefined
 
 export function setDoubleRunning(running: boolean) {
   if (running && doubleTimer === undefined) {
-    musicBeforeDouble = music.track === 'double' ? musicBeforeDouble : music.track
-    setCasinoMusic('double')
     let high = false
     const beep = () => {
       const t = now()
       high = !high
-      tone('pulse25', high ? 1046.5 : 784, high ? 1046.5 : 784, t, 0.05, 0.05)
+      tone('pulse12', high ? 1046.5 : 784, high ? 1046.5 : 784, t, 0.04, 0.03)
     }
     beep()
-    doubleTimer = window.setInterval(beep, 178)
+    doubleTimer = window.setInterval(beep, 200)
   } else if (!running && doubleTimer !== undefined) {
     window.clearInterval(doubleTimer)
     doubleTimer = undefined
@@ -409,7 +412,6 @@ export function setDoubleRunning(running: boolean) {
 /** The gamble is settled: a quick rising run when doubled, a falling buzz when lost. */
 export function playDoubleResult(won: boolean) {
   setDoubleRunning(false)
-  if (music.track === 'double') setCasinoMusic(musicBeforeDouble ?? 'machine')
   const t = now()
   if (won) {
     const run = [784, 880, 988, 1046.5, 1174.7, 1318.5, 1568, 2093]

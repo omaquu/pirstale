@@ -1,3 +1,4 @@
+import { rasterLookShader } from './rasterLookShader.mjs'
 export const orderedDitherGLSL = /* glsl */ `
 float bayer(vec2 p) {
   int x = int(mod(p.x, 4.0));
@@ -24,6 +25,9 @@ vec3 orderedPigment(vec3 c, vec2 cell, float strength, float peakSpan) {
 
 export const artPaletteGLSL = /* glsl */ `
 ${orderedDitherGLSL}
+
+// Dev "Rasterityyli": a look drawn inside each art pixel. c is display-space colour, f the position in the cell.
+${rasterLookShader}
 
 const vec3 PAL_DF24[24] = vec3[24](
   vec3(0.06, 0.05, 0.10), vec3(0.12, 0.14, 0.24), vec3(0.20, 0.25, 0.40), vec3(0.36, 0.47, 0.68),

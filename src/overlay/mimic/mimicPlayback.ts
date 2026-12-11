@@ -24,9 +24,8 @@ export type MimicShow = {
 const S = JACKPOT_MACHINE_SCALE
 /** World point between the jaws, where shards, coins and the tongue leave the Mimic. */
 export const MIMIC_MOUTH: [number, number, number] = [0, 1.18 * S, JACKPOT_BASE_Z + 0.5 * S]
-/** Where the real chest climbs out after the death cinematic, and where its loot leaves. */
-export const mimicChestPos: [number, number, number] = [0, 0.02, JACKPOT_BASE_Z + 0.1]
-export const mimicLootOrigin: [number, number, number] = [0, 0.3, JACKPOT_BASE_Z + 0.1]
+/** After death the Mimic itself is the chest: its rewards leave from between the open jaws. */
+export const mimicLootOrigin: [number, number, number] = [0, 1.05 * S, JACKPOT_BASE_Z + 0.45 * S]
 /** Height the legs lift the body after the reveal (world units, before scale). */
 export const MIMIC_LIFT = 0.22
 
@@ -160,29 +159,29 @@ export function mimicPose(show: MimicShow | undefined, now: number, seatOf: (id:
     }
   }
 
-  // Death: shudder, frantic chomping, tongue flops, a burst of coins, then it sinks into the felt.
+  // Death: shudder, frantic chomping, the legs fold, the jaws gape and the rewards are spat out.
+  // The Mimic stays on the table as an open chest.
   const d = deathAge(show, now)
   if (d >= 0) {
     const D = mimicDeath
-    pose.shake = d < D.collapse ? 0.8 : 0
-    pose.rage = 1 - cue(d, D.tongueFlop, D.burst)
-    pose.open = d < D.chompFrenzy ? 0.3
-      : d < D.tongueFlop ? Math.abs(Math.sin(d * 14)) * 0.6
-        : d < D.burst ? 0.45
-          : d < D.collapse ? 0.45 + 0.75 * cue(d, D.burst, D.burst + 0.25)
-            : 1.2 * (1 - cue(d, D.collapse, D.collapse + 0.6))
-    pose.tongue = d < D.tongueFlop ? 1 : 1.6
-    pose.tonguePitch = cue(d, D.tongueFlop, D.tongueFlop + 0.4) * 0.5
+    pose.shake = d < D.gape ? 0.8 : d < D.spit + 0.3 ? 0.35 : 0
+    pose.rage = 1 - cue(d, D.chompFrenzy, D.gape)
+    const gape = cue(d, D.gape, D.gape + 0.35)
+    const frenzy = d >= D.chompFrenzy && d < D.gape ? Math.abs(Math.sin(d * 14)) * 0.6 : 0.3
+    const settle = cue(d, D.settle, D.settle + 0.6)
+    const retch = d > D.spit - 0.15 && d < D.spit + 0.5 ? Math.sin((d - D.spit + 0.15) / 0.65 * Math.PI) * 0.12 : 0
+    pose.open = frenzy * (1 - gape) + gape * (1.2 - 0.3 * settle) + retch
+    pose.tongue = 1 + cue(d, D.spit + 0.2, D.settle) * 0.55
+    pose.tonguePitch = cue(d, D.spit + 0.2, D.settle) * 0.55
     pose.tongueYaw = 0
-    pose.legs = 1 - cue(d, D.tongueFlop, D.burst)
+    pose.legs = 1 - cue(d, D.legsFold, D.gape)
     pose.lift = MIMIC_LIFT * pose.legs
-    pose.tilt = cue(d, D.collapse, D.chestRise + 0.4) * 0.35
-    pose.sink = cue(d, D.collapse + 0.2, D.chestLand) * 2.9
-    pose.sad = cue(d, D.chompFrenzy, D.burst)
+    pose.tilt = -retch * 0.6
+    pose.swell = d > D.gape && d < D.spit ? cue(d, D.gape, D.spit) * 0.06 : 0
+    pose.sad = 0.65 * cue(d, D.chompFrenzy, D.settle)
     pose.yaw = 0
     pose.dx = 0
     pose.dz = 0
-    pose.swell = 0
     pose.reelSpin = 0
   }
   return pose

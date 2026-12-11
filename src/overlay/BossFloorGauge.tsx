@@ -36,8 +36,10 @@ export function BossFloorGauge({
   const sandworm = bossId === 'sandworm'
   const gunslinger = bossId === 'gunslinger'
   const shallow = sea || spider || kitt || sandworm || gunslinger
+  // The Mimic's plaque replaces the Onnenpotti reel stand, tilted the same way.
+  const mimic = bossId === 'mimic'
   const origin = bossId === 'kalma' ? KALMA_ORIGIN : undefined
-  const z = sea ? -.67 : spider ? -.52 : kitt ? .06 : sandworm ? .12 : gunslinger ? -.52 : -.34
+  const z = mimic ? -.75 : sea ? -.67 : spider ? -.52 : kitt ? .06 : sandworm ? .12 : gunslinger ? -.52 : -.34
   const contacts = useMemo(() => seaTrial?.move === 'dive' ? ikiDiveWaterContacts()
     : seaTrial?.move === 'intro' ? [introWaterContact] : [], [seaTrial?.move])
   useFrame(({ camera, clock }) => {
@@ -86,7 +88,7 @@ export function BossFloorGauge({
   }, [tex, bossId, bossName, bossHp, bossMaxHp, resKey, weakKey, chestMode])
 
   return (
-    <mesh ref={plaque} name="Raid boss health plaque" position={[0, spider ? caveFloorHeight(0, z) + .035 : kitt ? .012 : sandworm ? .085 : gunslinger ? .045 : shallow ? -.065 : .036, z]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={11}>
+    <mesh ref={plaque} name="Raid boss health plaque" position={[0, mimic ? .21 : spider ? caveFloorHeight(0, z) + .035 : kitt ? .012 : sandworm ? .085 : gunslinger ? .045 : shallow ? -.065 : .036, z]} rotation={[mimic ? -Math.PI / 2 + .42 : -Math.PI / 2, 0, 0]} renderOrder={11}>
       <planeGeometry args={origin || shallow ? [2.28, .523] : [2.55, .59]} />
       <meshBasicMaterial map={tex} transparent alphaTest={.05} depthWrite toneMapped={false} />
     </mesh>

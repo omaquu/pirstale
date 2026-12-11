@@ -122,6 +122,15 @@ const BOSS_META: Record<BossKind, { name: string; resistances: string[]; weaknes
   wasp: { name: 'Ampiaiskuningatar', resistances: ['lightning', 'shadow'], weaknesses: ['fire', 'ice'] },
 }
 
+/** Impact effect on a hero for each Mimic move, shared by raids and the test table. */
+const MIMIC_HIT_FX: Record<string, { effect: string; palette: string; size: 'small' | 'medium' | 'large' }> = {
+  mirror: { effect: 'impacts/crit-hit', palette: 'arcane', size: 'medium' },
+  tongue_lash: { effect: 'impacts/crit-hit', palette: 'shadow', size: 'large' },
+  chomp: { effect: 'melee/heavy-cleave', palette: 'fire', size: 'medium' },
+  coin_spit: { effect: 'explosions/small-explosion', palette: 'gold', size: 'medium' },
+  reel_storm: { effect: 'impacts/ground-slam', palette: 'gold', size: 'medium' },
+}
+
 function bossTitle(boss: BossKind) {
   return BOSS_META[boss]?.name ?? 'Luuvartija'
 }
@@ -230,6 +239,8 @@ function Overlay() {
   const [testBoss, setTestBoss] = useState<BossKind | undefined>(() => preview && controls && !arenaEmbed && (requestedBoss === 'spider' || requestedBoss === 'jackpot' || requestedBoss === 'mimic') ? requestedBoss : undefined)
   const [jackpotIntroAt, setJackpotIntroAt] = useState<number | undefined>(() => requestedBoss === 'jackpot' || requestedBoss === 'mimic' ? performance.now() : undefined)
   const [mimicPreview, setMimicPreview] = useState<MimicShow>({ actions: [] })
+  const [mimicLocalHits, setMimicLocalHits] = useState<Record<string, { hitAt: number; dmg: number; stunned?: boolean; poisoned?: boolean }>>({})
+  const [mimicLocalPopups, setMimicLocalPopups] = useState<DamagePopup[]>([])
   const [jackpotPartySize, setJackpotPartySize] = useState<1 | 5 | 12>(5)
   const [casinoHallPreview, setCasinoHallPreview] = useState(false)
   const [auctionHallPreview, setAuctionHallPreview] = useState(false)
@@ -625,6 +636,8 @@ function Overlay() {
     }
     setJackpotIntroAt(nextBoss === 'jackpot' || nextBoss === 'mimic' ? performance.now() : undefined)
     setMimicPreview({ actions: [] })
+    setMimicLocalHits({})
+    setMimicLocalPopups([])
     setIkiSelected(nextBoss === 'iki-turso')
     setLocalBossShatterAt(-Infinity)
     setLocalSpiderArrivalAt(nextBoss === 'spider' ? performance.now() : undefined)
@@ -663,6 +676,8 @@ function Overlay() {
     setLandedCheers({})
     setLandedLoot({})
     setLootPopups([])
+    setMimicLocalPopups([])
+    setMimicLocalHits({})
     engine.start('mimic', count, false, outcome)
       .then(next => {
         if (demoEngine.current !== engine) return
@@ -677,6 +692,7 @@ function Overlay() {
   /** Plays one Mimic move on the local preview table (no server round). */
   function triggerMimicLocal(move: MimicMove | 'intro' | 'death') {
     timers.current.forEach(clearTimeout)
+    setMimicLocalPopups([])
     demoEngine.current = undefined
     setDemoTable(undefined)
     const now = performance.now()
@@ -701,6 +717,27 @@ function Overlay() {
     const targetIds = move === 'tongue_lash' ? pick(1) : move === 'chomp' ? pick(2) : move === 'coin_spit' ? pick(3) : move === 'steal' ? [] : ids
     setMimicPreview({ revealAt, actions: [{ move, at: now, targetIds, fromId: move === 'steal' ? ids[mid] : undefined }] })
     shoutBossLocal(mimicCombat[move].shout)
+    // Each hero flinches, takes a popup and an impact effect on the same time as in a raid.
+    const spec = mimicCombat[move] as { impactMs: number; baseDamage?: number; staggerMs?: number }
+    const status = move === 'mirror' ? '🪞 OMA ISKU TAKAISIN' : move === 'tongue_lash' ? '👅 TAINNUTETTU!' : move === 'chomp' ? '🦷 MYRKKYKUOLA!'
+      : move === 'reel_storm' ? '🎰 SOKEUS · 50 % VUORO' : '🪙 KOLIKKOSYLKY!'
+    targetIds.forEach((id, i) => {
+      const at = spec.impactMs + (move === 'mirror' ? i * (spec.staggerMs ?? 0) : move === 'coin_spit' ? i * 160 : 0)
+      timers.current.push(window.setTimeout(() => {
+        const hitTime = performance.now()
+        const index = ids.indexOf(id)
+        const pos = actorTransform(index, ids.length).position
+        const dmg = move === 'mirror' ? 18 + index * 3 : spec.baseDamage ?? 12
+        setLocalCameraShakeAt(hitTime)
+        setMimicLocalHits(prev => ({ ...prev, [id]: {
+          hitAt: hitTime, dmg: (prev[id]?.dmg ?? 0) + dmg,
+          stunned: move === 'tongue_lash' || prev[id]?.stunned, poisoned: move === 'chomp' || prev[id]?.poisoned,
+        } }))
+        setMimicLocalPopups(prev => [...prev.slice(-12), { id: `mimic-local-${hitTime}-${id}`, damage: dmg, statusText: status, position: [pos[0], pos[1] + 1.35, pos[2]], isCounter: true }])
+        const fx = MIMIC_HIT_FX[move]
+        if (fx) spawnLocalFx({ effect: fx.effect, palette: fx.palette, size: fx.size, position: [pos[0], pos[1] + 0.6, pos[2]], loop: false }, 1600)
+      }, at))
+    })
   }
 
   function startLilithPracticeRaid(count: 1 | 5 | 12, opts?: { chest?: boolean; outcome?: 'victory' | 'defeat' }) {
@@ -2100,8 +2137,12 @@ function Overlay() {
           if (ageMs < popupLifeMs) {
             const index = round.slots.findIndex(entry => entry.id === ev.targetId)
             const [x, y, z] = positionOf(index)
+            const hitFx = MIMIC_HIT_FX[ev.mimicMove ?? '']
+            if (hitFx && !ev.dodged && ageMs < 950) {
+              liveFx.push({ id: ev.id + '-mimic', effect: hitFx.effect, palette: hitFx.palette, size: hitFx.size, position: [x, y + 0.6, z], loop: false })
+            }
             const statusText = ev.dodged ? '💨 VÄISTI!' : ev.mimicMove === 'mirror' ? `🪞 OMA ISKU TAKAISIN (${ev.mirrored ?? ev.damage})`
-              : ev.stunned ? '👅 TAINNUTETTU!' : ev.poisoned ? '🦷 MYRKKYKUOLA!' : ev.blinded ? '🎰 SOKEUS 2k' : ev.guarded ? '🛡 TORJUI!' : undefined
+              : ev.stunned ? '👅 TAINNUTETTU!' : ev.poisoned ? '🦷 MYRKKYKUOLA!' : ev.blinded ? '🎰 SOKEUS · 50 % VUORO' : ev.guarded ? '🛡 TORJUI!' : undefined
             popups.push({
               id: ev.id,
               position: [x, y + 1.12, z],
@@ -2782,7 +2823,7 @@ function Overlay() {
         const s = slotState.get(ev.slotId)
         const idx = round.slots.findIndex((r) => r.id === ev.slotId)
         if (s) {
-          s.stunned = Boolean(ev.stunTurnsLeft && ev.stunTurnsLeft > 0)
+          s.stunned = ev.blinded ? s.stunned : Boolean(ev.stunTurnsLeft && ev.stunTurnsLeft > 0)
           s.knockedDown = false
           s.charging = false
           s.burning = false
@@ -2792,7 +2833,7 @@ function Overlay() {
           popups.push({
             id: ev.id + '-stunskip',
             damage: 0,
-            statusText: '★ TAINNUTETTU · VUORO OHITETTU',
+            statusText: ev.blinded ? '🎰 SOKAISTUNUT · VUORO MENETETTY' : '★ TAINNUTETTU · VUORO OHITETTU',
             position: [aPos[0], aPos[1] + 1.48, aPos[2]],
           })
         }
@@ -3828,6 +3869,7 @@ function Overlay() {
     if (gunslingerLocalPopups.length) list.push(...gunslingerLocalPopups)
     if (lilithLocalPopups.length) list.push(...lilithLocalPopups)
     if (godzillaLocalPopups.length) list.push(...godzillaLocalPopups)
+    if (mimicLocalPopups.length && bossId === 'mimic') list.push(...mimicLocalPopups)
     if (visualHit) {
       const bPos = ikiActive ? IKI_TARGET : bossTargetPos(bossId)
       list.push({
@@ -3852,7 +3894,7 @@ function Overlay() {
       }
     }
     return list
-  }, [visualHit, bossId, card.name, localPopup, kittLocalPopups, sandwormLocalPopups, gunslingerLocalPopups, lilithLocalPopups, godzillaLocalPopups, ikiActive])
+  }, [visualHit, bossId, card.name, localPopup, kittLocalPopups, sandwormLocalPopups, gunslingerLocalPopups, lilithLocalPopups, godzillaLocalPopups, mimicLocalPopups, ikiActive])
 
   const localStrike: StrikeSignal | undefined =
     strikeWeapon !== null
@@ -3932,6 +3974,15 @@ function Overlay() {
       }),
     [iki.crew, lilithPartySize, lilithLocalHits],
   )
+  const mimicPreviewSlots = useMemo(
+    () => iki.crew.slice(0, jackpotPartySize).map((slot) => {
+      const hitInfo = mimicLocalHits[slot.id]
+      if (!hitInfo) return slot
+      const hp = Math.max(1, slot.maxHp - (hitInfo.dmg % Math.max(1, slot.maxHp - 1)))
+      return { ...slot, hp, hitAt: hitInfo.hitAt, stunned: Boolean(hitInfo.stunned), poisoned: Boolean(hitInfo.poisoned) }
+    }),
+    [iki.crew, jackpotPartySize, mimicLocalHits],
+  )
   const godzillaPreviewSlots = useMemo(
     () =>
       iki.crew.slice(0, godzillaPartySize).map((slot, idx) => {
@@ -3942,7 +3993,7 @@ function Overlay() {
       }),
     [iki.crew, godzillaPartySize, godzillaLocalHits],
   )
-  const sceneSlots = kalmaActive ? kalmaPreview.crew(iki.crew) : kittActive ? kittPreviewSlots : sandwormActive ? sandwormPreviewSlots : gunslingerActive ? gunslingerPreviewSlots : lilithActive ? lilithPreviewSlots : godzillaActive ? godzillaPreviewSlots : ikiActive ? iki.slots : roundView ? roundView.slots : bossId === 'mimic' && localPreview ? iki.crew.slice(0, jackpotPartySize) : localPreview ? localSlots : []
+  const sceneSlots = kalmaActive ? kalmaPreview.crew(iki.crew) : kittActive ? kittPreviewSlots : sandwormActive ? sandwormPreviewSlots : gunslingerActive ? gunslingerPreviewSlots : lilithActive ? lilithPreviewSlots : godzillaActive ? godzillaPreviewSlots : ikiActive ? iki.slots : roundView ? roundView.slots : bossId === 'mimic' && localPreview ? mimicPreviewSlots : localPreview ? localSlots : []
   const sceneRain = (preview && controls && !arenaEmbed && (seaActive || kittArenaActive) && !roundActive)
     || (gunslingerActive && gunslingerWeatherPreview === 'rain')
     || (lilithActive && lilithRainPreview)
@@ -4138,7 +4189,7 @@ function Overlay() {
                     {mimicMoves.map(([move, label]) => (
                       <button key={move} type="button" disabled={roundActive} onClick={() => triggerMimicLocal(move as MimicMove | 'intro')}>{label}</button>
                     ))}
-                    <button type="button" disabled={roundActive} onClick={() => triggerMimicLocal('death')}>💀 Kuolema & arkku</button>
+                    <button type="button" disabled={roundActive} onClick={() => triggerMimicLocal('death')}>💀 Kuolema (sylkee palkinnot)</button>
                     <button type="button" onClick={() => startMimicPracticeRaid(jackpotPartySize)}>Testiraidi (koko taistelu)</button>
                     <button type="button" onClick={() => startMimicPracticeRaid(jackpotPartySize, 'victory')}>Voitto + Arkku</button>
                     <button type="button" onClick={() => startMimicPracticeRaid(jackpotPartySize, 'defeat')}>Tappio-testi</button>

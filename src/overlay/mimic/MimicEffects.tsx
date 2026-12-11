@@ -7,9 +7,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { AdditiveBlending, Color, DoubleSide, type Group, InstancedMesh, MathUtils, Mesh, MeshBasicMaterial, Object3D, Quaternion, Vector3 } from 'three'
 import { JACKPOT_BASE_Z } from '../../cards/jackpotRaid.mjs'
 import { mimicCombat } from '../../cards/mimicCombat.mjs'
-import { IkiTreasureChest } from '../ikiTurso/IkiReferenceEffects'
 import { cue } from '../jackpot/jackpotPlayback'
-import { currentAction, deathAge, impactOf, mimicChestPos, mimicDeath, MIMIC_MOUTH, revealAge, type MimicAction, type MimicShow } from './mimicPlayback'
+import { currentAction, deathAge, impactOf, mimicDeath, mimicLootOrigin, MIMIC_MOUTH, revealAge, type MimicAction, type MimicShow } from './mimicPlayback'
 
 type Seat = { id: string; position: [number, number, number] }
 
@@ -104,16 +103,16 @@ function Projectiles({ show, seats, reducedMotion }: { show: MimicShow; seats: S
     }
     // Death: the cabinet bursts and spills its coins.
     const d = deathAge(show, now)
-    if (!reducedMotion && d >= mimicDeath.burst && d < mimicDeath.burst + 2.2) {
-      const age = d - mimicDeath.burst
+    if (!reducedMotion && d >= mimicDeath.spit && d < mimicDeath.spit + 2.2) {
+      const age = d - mimicDeath.spit
       for (let k = 0; k < 90; k++) {
         const t = age - rand(k) * 0.4
         if (t <= 0 || used.coin >= capacity.coin) continue
         const a = rand(k + 3) * Math.PI * 2
         const v = 1.2 + rand(k + 5) * 1.8
-        const y = MIMIC_MOUTH[1] + (2.4 + rand(k + 7) * 1.5) * t - 4.9 * t * t
+        const y = mimicLootOrigin[1] + (2.4 + rand(k + 7) * 1.5) * t - 4.9 * t * t
         if (y < 0.03) continue
-        dummy.position.set(MIMIC_MOUTH[0] + Math.cos(a) * v * t, y, MIMIC_MOUTH[2] + Math.sin(a) * v * t * 0.8 + 0.3 * t)
+        dummy.position.set(mimicLootOrigin[0] + Math.cos(a) * v * t, y, mimicLootOrigin[2] + Math.sin(a) * v * t * 0.8 + 0.3 * t)
         dummy.rotation.set(t * 9 + k, t * 7, 0)
         dummy.scale.setScalar(1)
         dummy.updateMatrix()
@@ -261,7 +260,7 @@ type BannerState = { title: string; text: string; css: string } | null
 
 function bannerFor(show: MimicShow, now: number): BannerState {
   const d = deathAge(show, now)
-  if (d >= 0) return d < 4.6 ? { title: 'MIMIC KUKISTETTU!', text: '💀 Oikea aarre löytyi sen sisältä', css: 'hero' } : null
+  if (d >= 0) return d < 4.6 ? { title: 'MIMIC KUKISTETTU!', text: '💀 Mimic sylkee aarteensa ulos', css: 'hero' } : null
   const current = currentAction(show, now)
   if (current?.action.move === 'steal' && current.age < 2.2) return { title: 'BUFFIVARKAUS!', text: '✨ Mimic nielaisi buffin · pelaajat saavat debuffin', css: 'rage' }
   if (current?.action.move === 'mirror' && current.age < 3.2) return { title: 'PEILIKOSTO!', text: '🪞 Jokainen saa oman iskunsa takaisin', css: 'rage' }
@@ -285,45 +284,22 @@ function MimicBanner({ show }: { show: MimicShow }) {
   </Html>
 }
 
-const CHEST_SCALE = 0.87
-
-/** The real treasure climbs out of the trapdoor where the Mimic sank, then opens. */
-export function MimicTreasureDrop({ startedAt, reducedMotion }: { startedAt: number; reducedMotion: boolean }) {
-  const chest = useRef<Group>(null)
+/** After death the open Mimic glows like a treasure chest. */
+function TreasureGlow({ show }: { show: MimicShow }) {
   const glow = useRef<Mesh>(null)
-  const lidAngle = useRef(0)
-  const glowMat = useDisposable(() => new MeshBasicMaterial({ color: '#ffcf4a', transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, toneMapped: false }))
+  const mat = useDisposable(() => new MeshBasicMaterial({ color: '#ffcf4a', transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, toneMapped: false }))
   useFrame(() => {
-    const age = (performance.now() - startedAt) / 1000
-    const D = mimicDeath
-    const visible = age >= D.chestRise
-    if (chest.current) chest.current.visible = visible
-    const env = cue(age, D.collapse, D.chestRise) * (1 - cue(age, D.chestOpenEnd + 1.5, D.chestOpenEnd + 2.5))
-    if (glow.current) glow.current.visible = env > 0.001
-    glowMat.opacity = env * 0.8
-    if (!visible || !chest.current) return
-    const u = reducedMotion ? 1 : cue(age, D.chestRise, D.chestLand)
-    const bounce = age > D.chestLand && age < D.chestLand + 0.4 ? Math.sin((age - D.chestLand) * 16) * 0.03 * (1 - (age - D.chestLand) / 0.4) : 0
-    chest.current.position.set(mimicChestPos[0], MathUtils.lerp(-0.9, mimicChestPos[1], u) + bounce, mimicChestPos[2])
-    chest.current.rotation.z = (1 - u) * 0.12 * Math.sin(age * 30)
-    lidAngle.current = cue(age, D.chestOpen, D.chestOpenEnd) * 1.72
+    const d = deathAge(show, performance.now())
+    const env = d >= 0 ? cue(d, mimicDeath.gape, mimicDeath.spit) : 0
+    if (glow.current) {
+      glow.current.visible = env > 0.001
+      glow.current.scale.setScalar(1 + 0.08 * Math.sin(performance.now() / 300))
+    }
+    mat.opacity = env * 0.3
   })
-  return <>
-    <group ref={chest} position={mimicChestPos} visible={false} renderOrder={9}>
-      <IkiTreasureChest position={[0, -1.132 * CHEST_SCALE, -0.18 * CHEST_SCALE]} scale={CHEST_SCALE} lidAngle={() => lidAngle.current} />
-      <mesh position-y={0.076}>
-        <boxGeometry args={[1.1, 0.032, 0.62]} />
-        <meshStandardMaterial color="#39241a" roughness={0.94} />
-      </mesh>
-      <mesh position-y={0.29} castShadow>
-        <boxGeometry args={[1.1, 0.53, 0.59]} />
-        <meshBasicMaterial colorWrite={false} depthWrite={false} />
-      </mesh>
-    </group>
-    <mesh ref={glow} rotation={[-Math.PI / 2, 0, 0]} position={[mimicChestPos[0], 0.03, mimicChestPos[2]]} renderOrder={8} visible={false} material={glowMat}>
-      <ringGeometry args={[0.7, 1.05, 56]} />
-    </mesh>
-  </>
+  return <mesh ref={glow} position={mimicLootOrigin} renderOrder={9} visible={false} material={mat}>
+    <sphereGeometry args={[0.32, 20, 14]} />
+  </mesh>
 }
 
 export default function MimicEffects({ show, seats, reducedMotion }: { show: MimicShow; seats: Seat[]; reducedMotion: boolean }) {
@@ -333,6 +309,6 @@ export default function MimicEffects({ show, seats, reducedMotion }: { show: Mim
     <ImpactRings show={show} seats={seats} />
     <StealBeam show={show} seats={seats} />
     <MimicBanner show={show} />
-    {show.deathAt !== undefined && <MimicTreasureDrop startedAt={show.deathAt} reducedMotion={reducedMotion} />}
+    <TreasureGlow show={show} />
   </>
 }

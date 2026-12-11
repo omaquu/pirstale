@@ -484,7 +484,7 @@ function StageCamera({
       const dAge = mimicDeathAge(mimicShow, now)
       const reveal = cue(rAge, 0.2, 1.2) * (1 - cue(rAge, 5.6, 6.8))
       const roar = spiderTremor(rAge - mimicCombat.reveal.impactMs / 1000)
-      const death = cue(dAge, 0, 0.5) * (1 - cue(dAge, mimicDeath.chestOpenEnd + 1.2, mimicDeath.chestOpenEnd + 2.4))
+      const death = cue(dAge, 0, 0.5) * (1 - cue(dAge, mimicDeath.settle + 2.4, mimicDeath.settle + 3.6))
       const action = mimicCurrentAction(mimicShow, now)
       const actionEnv = action ? cue(action.age, 0, 0.4) * (1 - cue(action.age, mimicCombat[action.action.move].durationMs / 1000 - 0.8, mimicCombat[action.action.move].durationMs / 1000)) : 0
       if (reveal > 0) {
@@ -497,11 +497,11 @@ function StageCamera({
         baseZoom *= 1 + (heavy ? 0.06 : 0.12) * actionEnv
       }
       if (death > 0) {
-        const chest = cue(dAge, mimicDeath.chestRise, mimicDeath.chestLand)
-        pose.focus.lerp(pose.goal.set(0, MathUtils.lerp(1.2, 0.45, chest), MathUtils.lerp(-1.7, -1.75, chest)), death * 0.7)
+        const spit = cue(dAge, mimicDeath.gape, mimicDeath.spit + 0.6)
+        pose.focus.lerp(pose.goal.set(0, MathUtils.lerp(1.25, 0.95, spit), MathUtils.lerp(-1.7, -1.3, spit)), death * 0.7)
         baseZoom *= 1 + 0.22 * death
       }
-      const shake = roar * 1.2 + (dAge > 0 && dAge < mimicDeath.collapse ? 0.25 * Math.sin(dAge * 40) : 0) + spiderTremor(dAge - mimicDeath.burst) * 0.9
+      const shake = roar * 1.2 + (dAge > 0 && dAge < mimicDeath.gape ? 0.25 * Math.sin(dAge * 40) : 0) + spiderTremor(dAge - mimicDeath.spit) * 0.9
       pose.position.x += shake * 0.11
       pose.focus.y += shake * 0.05
     }

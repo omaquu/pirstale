@@ -104,6 +104,20 @@ test('After the reveal the Mimic rotates its own moves with stun, poison and bli
   assert.ok(timeline.filter(ev => ev.kind === 'mimic_hit' && ev.mimicMove === 'reel_storm' && ev.blinded).length === 5)
 })
 
+test('Reel storm blindness makes a blinded hero lose the turn on a coin flip', (t) => {
+  let roll = 0.45
+  t.mock.method(Math, 'random', () => roll)
+  const { timeline } = resolveBattle(mimicRound(makeGroup(5, 9000), 90000), () => 1)
+  const storm = timeline.find(ev => ev.kind === 'mimic_move' && ev.mimicMove === 'reel_storm')
+  const lost = timeline.filter(ev => ev.kind === 'stun_skip' && ev.blinded && ev.atMs > storm.atMs)
+  assert.ok(lost.length >= 5, 'with a roll under 50 % every blinded hero loses the next turn')
+  assert.equal(mimicCombat.reel_storm.loseTurnChance, 0.5)
+
+  roll = 0.55
+  const lucky = resolveBattle(mimicRound(makeGroup(5, 9000), 90000), () => 1).timeline
+  assert.ok(!lucky.some(ev => ev.kind === 'stun_skip' && ev.blinded), 'with a roll over 50 % nobody loses a turn')
+})
+
 test('Buff ultimates are stolen: the Mimic heals and grows stronger, the party gets the debuffs', (t) => {
   t.mock.method(Math, 'random', () => 0.45)
   const lyra = { ...starterHero, name: 'Lyra', tier: 4 }
@@ -119,7 +133,7 @@ test('Buff ultimates are stolen: the Mimic heals and grows stronger, the party g
   assert.ok(later.mimicPower > 1)
 })
 
-test('Mimic death: chest loot waits for the death cinematic', () => {
+test('Mimic death: rewards leave the mouth when it spits them out', () => {
   assert.equal(lootFlightStart(10000, 10000, true, 'mimic'), 10000 + mimicDeath.lootFlight * 1000)
 })
 

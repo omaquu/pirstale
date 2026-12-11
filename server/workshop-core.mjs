@@ -672,6 +672,8 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
       burningTurns: 0,
       poisonTurns: 0,
       blindTurns: 0,
+      /** Mimic reel storm: each of these turns has a 50 % chance to be lost. */
+      reelBlindTurns: 0,
       tauntActive: false,
       tauntCd: 0,
       buffAtk: 0,
@@ -874,7 +876,7 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
               ? `🦷 Mimic: ${skill.label} → ${targetNames}!`
               : move === 'coin_spit'
                 ? `🪙 Mimic: ${skill.label} → ${targetNames}!`
-                : `🎰 Mimic: ${skill.label} — kaikki pelaajat (Sokeus ${skill.blindRounds}k)!`,
+                : `🎰 Mimic: ${skill.label} — kaikki pelaajat (Sokeus ${skill.blindRounds}k · 50 % menettää vuoron)!`,
         })
         const impactAt = cursor + skill.impactMs
         targets.forEach((hero, i) => {
@@ -891,7 +893,7 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
           const poisoned = move === 'chomp' && alive
           if (poisoned) hero.poisonTurns = Math.max(hero.poisonTurns, skill.poisonRounds)
           const blinded = move === 'reel_storm' && alive
-          if (blinded) hero.blindTurns = Math.max(hero.blindTurns, skill.blindRounds)
+          if (blinded) hero.reelBlindTurns = Math.max(hero.reelBlindTurns, skill.blindRounds)
           timeline.push({
             id: nextId(), atMs: at, kind: 'mimic_hit', mimicMove: move, targetId: hero.slot.id, damage: dmg,
             critical: critical || undefined, shieldBlocked: blocked, shieldAfter: hero.shieldHp, slotHp: hero.hp, ultAfter: hero.ult,
@@ -1970,6 +1972,20 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
         })
         cursor += 1250
         continue
+      }
+
+      if (actor.reelBlindTurns > 0) {
+        // Kelamyrsky blindness: a coin flip each turn decides whether the hero can find the Mimic at all.
+        actor.reelBlindTurns -= 1
+        if (Math.random() < mimicCombat.reel_storm.loseTurnChance) {
+          timeline.push({
+            id: nextId(), atMs: cursor, kind: 'stun_skip', slotId: actor.slot.id, slotHp: actor.hp, shieldAfter: actor.shieldHp,
+            stunTurnsLeft: actor.reelBlindTurns, blinded: true, bossHp,
+            ticker: `🎰 ${labelOf(actor)} on sokaistunut kelamyrskystä — vuoro menetetty`,
+          })
+          cursor += 1200
+          continue
+        }
       }
 
       if (actor.stunned || actor.stunTurns > 0) {

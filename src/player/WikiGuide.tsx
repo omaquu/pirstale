@@ -74,7 +74,8 @@ const bossAttacks: Record<keyof typeof raidBosses, [string, string][]> = {
     ['Kielenisku (1 kohde · Stun)', 'Pitkä kieli sinkoaa pelaajaan ja tainnuttaa 1 kierrokseksi.'],
     ['Ahmaisu (2 kohd. · Myrkky)', 'Mimic syöksyy eteenpäin ja haukkaa kahta vierekkäistä pelaajaa. Kuola myrkyttää 2 kierrokseksi.'],
     ['Kolikkosylky (3 kohd.)', 'Mimic sylkee kolikoita kolmeen pelaajaan.'],
-    ['Kelamyrsky (Kaikki · Sokeus)', 'Kelat pyörivät hulluna ja hedelmät lentävät kaikkiin. Sokeus 2 kierrosta.'],
+    ['Kelamyrsky (Kaikki · Sokeus)', 'Kelat pyörivät hulluna ja hedelmät lentävät kaikkiin. Sokeus 2 kierrosta: joka vuorolla 50 % mahdollisuus menettää vuoro.'],
+    ['Kuolema', 'Mimic avaa suunsa, sylkee palkinnot pelaajille ja jää pöydälle avonaiseksi arkuksi.'],
     ['Buffivarkaus', 'Pelaajien buffiultimatet päätyvät Mimicille: se parantuu ja vahvistuu, ja pelaajat saavat vastaavan debuffin (hyökkäys → Pelko, kriittisyys → Krit -50 %).'],
   ],
 }

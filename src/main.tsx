@@ -3958,7 +3958,7 @@ function Overlay() {
             <div className="trial-body">
               <div className="trial-actions">
                 <button type="button" aria-pressed={casinoHallPreview} onClick={() => setCasinoHallPreview(true)}>🎰 Kasino · Pelisali</button>
-                <button type="button" aria-pressed={auctionHallPreview} onClick={() => setAuctionHallPreview(true)}>⚖ Huutokauppa · Sali</button>
+                <button type="button" aria-pressed={auctionHallPreview} onClick={() => setAuctionHallPreview(true)}>⚖ Huutokauppa, varasto & kauppa</button>
                 {preview && !roundActive && (
                   <button type="button" aria-pressed={ikiActive}
                     onClick={() => chooseBoss('iki-turso')}>

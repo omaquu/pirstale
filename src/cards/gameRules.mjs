@@ -6,8 +6,8 @@ function isRecord(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
 
-// 'auction' is the auction house's own profile, saved with the Casino's.
-const CASINO_PROFILES = ['casino', 'casino-classic', 'auction']
+// The auction house, vault and shop have their own profiles, saved with the Casino's.
+const CASINO_PROFILES = ['casino', 'casino-classic', 'auction', 'vault', 'shop']
 
 /** One Casino render profile: plain dev settings, at most 160 short values. */
 function normalizeCasinoProfile(raw) {
@@ -25,7 +25,7 @@ function normalizeCasinoProfile(raw) {
 /** The Casino hall, dealer and render settings the admin saved for every player. */
 export function normalizeCasinoRules(raw) {
   const source = isRecord(raw) ? raw : {}
-  /** @type {Partial<Record<'casino' | 'casino-classic' | 'auction', Record<string, number | boolean | string>>>} */
+  /** @type {Partial<Record<'casino' | 'casino-classic' | 'auction' | 'vault' | 'shop', Record<string, number | boolean | string>>>} */
   const render = {}
   for (const profile of CASINO_PROFILES) {
     const settings = normalizeCasinoProfile(isRecord(source.render) ? source.render[profile] : undefined)

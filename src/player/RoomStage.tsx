@@ -1,14 +1,16 @@
 import { Component, Suspense, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
-import { useTexture } from '@react-three/drei'
 import { EffectComposer } from '@react-three/postprocessing'
-import { HalfFloatType, MathUtils, Spherical, SRGBColorSpace, Vector3 } from 'three'
+import { HalfFloatType, MathUtils, Spherical, Vector3 } from 'three'
 import { getDevRenderSettings, useRenderSetting } from '../overlay/devRenderSettings'
 import { ForegroundCrt } from '../overlay/ForegroundCrt'
 import { ForegroundVhs } from '../overlay/ForegroundVhs'
 import { RoomFurniture } from './RoomFurniture'
 import type { CasinoGame } from './CasinoControls'
 import { AuctionHall } from './auction/AuctionHall'
+import { SplatInterior } from './rooms/SplatInterior'
+import { getShopHallCloud, SHOP_LIGHTS } from './rooms/shopHallSceneData'
+import { getVaultHallCloud, VAULT_LIGHTS } from './rooms/vaultHallSceneData'
 import { CasinoRoom } from './casino/CasinoRoom'
 import type { VaultContents } from './VaultPrints'
 
@@ -154,18 +156,6 @@ function CasinoScreenEffects() {
   </EffectComposer>
 }
 
-function RoomBackdrop({ name }: { name: string }) {
-  const [color, depth] = useTexture([`${art}${name}.webp`, `${art}${name}-depth.webp`])
-  color.colorSpace = SRGBColorSpace
-  const image = color.image as HTMLImageElement
-  const width = Math.max(19, 9.5 * image.width / image.height)
-  return <mesh position={[0, 3.3, -6.5]} receiveShadow>
-    <planeGeometry args={[width,9.5,72,48]}/>
-    <meshStandardMaterial map={color} displacementMap={depth} displacementScale={name === 'merchant-interior' ? .67 : .31}
-      emissiveMap={color} emissive="white" emissiveIntensity={.4} roughness={1}/>
-  </mesh>
-}
-
 function Interior({ room, destination, casino, number, vault, onReady, onSettled, hold }: {
   room: SpatialRoom; destination: Tripod; casino?: CasinoGame; number?: number; vault?: VaultContents;
   onReady?: () => void; onSettled?: () => void; hold?: boolean
@@ -176,11 +166,12 @@ function Interior({ room, destination, casino, number, vault, onReady, onSettled
     <color attach="background" args={[palettes[room]]} />
     {room === 'slots' ? casino && <CasinoRoom game={casino} number={number} />
       : room === 'market' ? <AuctionHall />
-      : <RoomBackdrop name={room === 'shop' ? 'merchant-interior' : 'hall-'+room} />}
+      : room === 'inventory' ? <SplatInterior profile="vault" cloud={getVaultHallCloud} lights={VAULT_LIGHTS} background="#081614" />
+      : <SplatInterior profile="shop" cloud={getShopHallCloud} lights={SHOP_LIGHTS} background="#0c0610" />}
     <RoomFurniture room={room} art={art} vault={vault} />
     <RoomCamera entry={room === 'shop' ? shopEntrance : room === 'slots' ? casinoIntro : entrance} destination={cameraShot}
-      onReady={onReady} onSettled={onSettled} tuned={room === 'slots' || room === 'market'} hold={room === 'slots' && hold} />
-    {(room === 'slots' || room === 'market') && <CasinoScreenEffects />}
+      onReady={onReady} onSettled={onSettled} tuned hold={room === 'slots' && hold} />
+    <CasinoScreenEffects />
   </>
 }
 
@@ -200,8 +191,8 @@ export function RoomStage({ room, shot, casino, number, vault, onReady, onFailur
   }), [room])
   const hasRoomShadows = room !== 'slots'
   return <div className={'room-stage room-stage-'+room} data-rendered={rendered} aria-hidden="true">
-    <SceneBoundary onFailure={onFailure}><Canvas frameloop={!reduced && (room === 'shop' || room === 'slots' || room === 'market') ? 'always' : 'demand'}
-      camera={camera} shadows={hasRoomShadows || room === 'slots' ? 'soft' : false} dpr={[1, room === 'shop' ? 2 : 1.5]} fallback={null}>
+    <SceneBoundary onFailure={onFailure}><Canvas frameloop={!reduced ? 'always' : 'demand'}
+      camera={camera} shadows={hasRoomShadows || room === 'slots' ? 'soft' : false} dpr={[1, 1.5]} fallback={null}>
       <>
         <ambientLight intensity={hasRoomShadows ? .81 : 1.3} />
         <directionalLight color={hasRoomShadows ? '#ffe4c1' : '#ffffff'} position={hasRoomShadows ? [-3.6, 6, 3] : [2, 4, 5]}

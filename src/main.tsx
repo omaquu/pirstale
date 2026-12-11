@@ -33,6 +33,8 @@ import type { LilithMove, LilithTrial } from './overlay/lilith/LilithArena'
 import { godzillaCombat, godzillaMoves } from './cards/godzillaCombat.mjs'
 import { jackpotResultAfterSpinMs, jackpotTiming } from './cards/jackpotRaid.mjs'
 import type { JackpotShow, JackpotTurn } from './overlay/jackpot/JackpotArena'
+import type { MimicMove, MimicShow } from './overlay/mimic/mimicPlayback'
+import { mimicCombat, mimicMoves } from './cards/mimicCombat.mjs'
 import type { GodzillaMove, GodzillaTrial } from './overlay/godzilla/GodzillaArena'
 import { ikiMoves, IKI_TARGET, seaActorTransform, type IkiTrial } from './overlay/ikiTurso/rig'
 import { weatherDescription } from './cards/raidWeather.mjs'
@@ -42,7 +44,6 @@ import type { TrialKind } from './overlay/InkActors'
 import type { DamagePopup, StrikeSignal, TableCardSlot } from './overlay/RaidScene'
 import { InitiativeDice } from './player/InitiativeDice'
 import { equipmentPack } from './player/trading.mjs'
-import { SeliaCardVideo } from './viewer/SeliaCardVideo'
 import './styles.css'
 
 const JackpotHud = lazy(() => import('./overlay/jackpot/JackpotHud').then((mod) => ({ default: mod.JackpotHud })))
@@ -110,6 +111,7 @@ const BOSS_META: Record<BossKind, { name: string; resistances: string[]; weaknes
   lilith: { name: 'Lilith', resistances: ['shadow', 'fire'], weaknesses: ['gold', 'ice'] },
   godzilla: { name: 'Godzilla', resistances: ['water', 'lightning'], weaknesses: ['ice', 'shadow'] },
   jackpot: { name: 'Onnenpotti', resistances: [], weaknesses: [] },
+  mimic: { name: 'Mimic', resistances: ['gold'], weaknesses: ['fire', 'lightning'] },
   'iki-turso': { name: 'Iki-Turso', resistances: ['water', 'ice'], weaknesses: ['lightning'] },
   warden: { name: 'Luuvartija', resistances: ['ice'], weaknesses: ['fire', 'gold'] },
   spider: { name: 'Varjolukki', resistances: ['shadow'], weaknesses: ['fire', 'gold'] },
@@ -223,12 +225,13 @@ function Overlay() {
   const [godzillaRainPreview, setGodzillaRainPreview] = useState(false)
   const kalmaPreview = useKalmaPreview()
   const { trial: kalmaTrial, play: setKalmaTrial } = kalmaPreview
-  const [testBoss, setTestBoss] = useState<BossKind | undefined>(() => preview && controls && !arenaEmbed && (requestedBoss === 'spider' || requestedBoss === 'jackpot') ? requestedBoss : undefined)
-  const [jackpotIntroAt, setJackpotIntroAt] = useState<number | undefined>(() => requestedBoss === 'jackpot' ? performance.now() : undefined)
+  const [testBoss, setTestBoss] = useState<BossKind | undefined>(() => preview && controls && !arenaEmbed && (requestedBoss === 'spider' || requestedBoss === 'jackpot' || requestedBoss === 'mimic') ? requestedBoss : undefined)
+  const [jackpotIntroAt, setJackpotIntroAt] = useState<number | undefined>(() => requestedBoss === 'jackpot' || requestedBoss === 'mimic' ? performance.now() : undefined)
+  const [mimicPreview, setMimicPreview] = useState<MimicShow>({ actions: [] })
   const [jackpotPartySize, setJackpotPartySize] = useState<1 | 5 | 12>(5)
   const [demoTable, setDemoTable] = useState<PracticeTable>()
   const demoEngine = useRef<ReturnType<typeof createPracticeRaid> | undefined>(undefined)
-  const [ikiSelected, setIkiSelected] = useState(() => requestedBoss !== 'kalma' && requestedBoss !== 'spider' && requestedBoss !== 'kitt' && requestedBoss !== 'sandworm' && requestedBoss !== 'gunslinger' && requestedBoss !== 'lilith' && requestedBoss !== 'godzilla' && requestedBoss !== 'jackpot')
+  const [ikiSelected, setIkiSelected] = useState(() => requestedBoss !== 'kalma' && requestedBoss !== 'spider' && requestedBoss !== 'kitt' && requestedBoss !== 'sandworm' && requestedBoss !== 'gunslinger' && requestedBoss !== 'lilith' && requestedBoss !== 'godzilla' && requestedBoss !== 'jackpot' && requestedBoss !== 'mimic')
   const [wear, setWear] = useState(0)
   const [localUlt, setLocalUlt] = useState(0)
   const [panel, setPanel] = useState(true)
@@ -578,7 +581,7 @@ function Overlay() {
     setLocalPoisonTickAt(-Infinity)
   }
 
-  const previewBosses = ['iki-turso', 'spider', 'kitt', 'sandworm', 'gunslinger', 'lilith', 'godzilla', 'jackpot'] as const
+  const previewBosses = ['iki-turso', 'spider', 'kitt', 'sandworm', 'gunslinger', 'lilith', 'godzilla', 'jackpot', 'mimic'] as const
   function chooseBoss(nextBoss: typeof previewBosses[number]) {
     timers.current.forEach(clearTimeout)
     clearLocalSpiderStatus()
@@ -616,7 +619,8 @@ function Overlay() {
     if (nextBoss === 'godzilla') {
       timers.current.push(window.setTimeout(() => shoutBossLocal(godzillaCombat.intro.shout), 2650))
     }
-    setJackpotIntroAt(nextBoss === 'jackpot' ? performance.now() : undefined)
+    setJackpotIntroAt(nextBoss === 'jackpot' || nextBoss === 'mimic' ? performance.now() : undefined)
+    setMimicPreview({ actions: [] })
     setIkiSelected(nextBoss === 'iki-turso')
     setLocalBossShatterAt(-Infinity)
     setLocalSpiderArrivalAt(nextBoss === 'spider' ? performance.now() : undefined)
@@ -643,6 +647,56 @@ function Overlay() {
       .catch(() => {
         if (demoEngine.current === engine) setLocalTicker('Onnenpotti-testiraidia ei voitu käynnistää.')
       })
+  }
+
+  function startMimicPracticeRaid(count: 1 | 5 | 12, outcome?: 'victory' | 'defeat') {
+    timers.current.forEach(clearTimeout)
+    const engine = createPracticeRaid()
+    demoEngine.current = engine
+    setLocalBossShatterAt(-Infinity)
+    setLocalTicker('')
+    setReportDismissedId(null)
+    setLandedCheers({})
+    setLandedLoot({})
+    setLootPopups([])
+    engine.start('mimic', count, false, outcome)
+      .then(next => {
+        if (demoEngine.current !== engine) return
+        if (next?.version !== 6) throw new Error('test raid')
+        setDemoTable(next)
+      })
+      .catch(() => {
+        if (demoEngine.current === engine) setLocalTicker('Mimic-testiraidia ei voitu käynnistää.')
+      })
+  }
+
+  /** Plays one Mimic move on the local preview table (no server round). */
+  function triggerMimicLocal(move: MimicMove | 'intro' | 'death') {
+    timers.current.forEach(clearTimeout)
+    demoEngine.current = undefined
+    setDemoTable(undefined)
+    const now = performance.now()
+    const ids = iki.crew.slice(0, jackpotPartySize).map(slot => slot.id)
+    const mid = Math.floor(ids.length / 2)
+    const pick = (n: number) => ids.slice(Math.max(0, Math.min(ids.length - n, mid - Math.floor(n / 2))), Math.max(0, Math.min(ids.length - n, mid - Math.floor(n / 2))) + n)
+    if (move === 'intro') {
+      setJackpotIntroAt(now)
+      setMimicPreview({ actions: [] })
+      return
+    }
+    if (move === 'reveal') {
+      setMimicPreview({ revealAt: now, actions: [] })
+      timers.current.push(window.setTimeout(() => shoutBossLocal(mimicCombat.reveal.shout), mimicCombat.reveal.impactMs))
+      return
+    }
+    const revealAt = now - 20000
+    if (move === 'death') {
+      setMimicPreview({ revealAt, actions: [], deathAt: now })
+      return
+    }
+    const targetIds = move === 'tongue_lash' ? pick(1) : move === 'chomp' ? pick(2) : move === 'coin_spit' ? pick(3) : move === 'steal' ? [] : ids
+    setMimicPreview({ revealAt, actions: [{ move, at: now, targetIds, fromId: move === 'steal' ? ids[mid] : undefined }] })
+    shoutBossLocal(mimicCombat[move].shout)
   }
 
   function startLilithPracticeRaid(count: 1 | 5 | 12, opts?: { chest?: boolean; outcome?: 'victory' | 'defeat' }) {
@@ -1887,9 +1941,10 @@ function Overlay() {
     let encounterGodzillaTrial: GodzillaTrial | undefined = round.bossId === 'godzilla' && round.phase === 'PLAY_CARD'
       ? { move: 'intro', at: round.startedAt - performance.timeOrigin } : undefined
     const jackpotDrops: ChestDrop[] = []
-    const jackpotShow: JackpotShow | undefined = round.bossId === 'jackpot'
+    const jackpotShow: JackpotShow | undefined = round.bossId === 'jackpot' || round.bossId === 'mimic'
       ? round.phase === 'PLAY_CARD' ? { introAt: round.startedAt - performance.timeOrigin } : {}
       : undefined
+    const mimicShow: MimicShow | undefined = round.bossId === 'mimic' ? { actions: [] } : undefined
     const kalmaCombat = {
       shieldHp: 0, shieldMaxHp: Math.ceil(round.bossMaxHp / 3), shieldAt: -Infinity,
       skullsAt: -Infinity, skullTargetIndices: [] as number[], skullHitAt: -Infinity,
@@ -1999,7 +2054,61 @@ function Overlay() {
         bossShout = BOSS_SHOUT_BY_KIND[ev.kind]
       }
 
-      if (ev.kind === 'kitt_move' && ev.kittMove) {
+      if (ev.kind === 'mimic_reveal' && mimicShow) {
+        mimicShow.revealAt = perfAt
+        if (ageMs > mimicCombat.reveal.impactMs - 400 && ageMs < mimicCombat.reveal.impactMs + 2200) bossShout = mimicCombat.reveal.shout
+        if (Math.abs(ageMs - mimicCombat.reveal.impactMs) < 520) cameraShakeAt = perfAt + mimicCombat.reveal.impactMs
+      } else if ((ev.kind === 'mimic_move' || ev.kind === 'mimic_steal') && ev.mimicMove && ev.mimicMove !== 'intro' && mimicShow) {
+        const steal = ev.kind === 'mimic_steal'
+        mimicShow.actions.push({
+          move: ev.mimicMove, at: perfAt, fromId: steal ? ev.slotId : undefined,
+          targetIds: steal ? [] : ev.mimicTargets?.length ? ev.mimicTargets : ev.targetId ? [ev.targetId] : [],
+        })
+        if (ageMs < 1950) bossShout = mimicCombat[ev.mimicMove]?.shout ?? ''
+        if (steal && ev.slotId) {
+          const caster = slotState.get(ev.slotId)
+          if (caster) {
+            if (ev.ultAfter !== undefined) caster.ult = ev.ultAfter
+            caster.ultAt = perfAt
+          }
+          for (const st of slotState.values()) if (!st.fallen && (ev.feared || ev.critReduced)) st.feared = true
+          if (ageMs < popupLifeMs) {
+            popups.push({
+              id: ev.id, position: [bPos[0], bPos[1] + 1.4, bPos[2] + 0.4], damage: -(ev.healed ?? 0), isCounter: false,
+              statusText: `✨ VARASTI: ${ev.ultName ?? 'BUFFI'}`,
+            })
+          }
+        }
+      } else if (ev.kind === 'mimic_hit' && ev.targetId) {
+        const slot = slotState.get(ev.targetId)
+        if (slot) {
+          if (ev.slotHp !== undefined) slot.hp = ev.slotHp
+          if (ev.ultAfter !== undefined) slot.ult = ev.ultAfter
+          if (ev.shieldAfter !== undefined) slot.shieldHp = ev.shieldAfter
+          if (ev.dodged) slot.dodgeAt = perfAt
+          else {
+            slot.hitAt = perfAt
+            if (ev.guarded) slot.guardAt = perfAt
+            if (ev.stunned) slot.stunned = true
+            if (ev.poisoned) slot.poisoned = true
+          }
+          if (ageMs < 520) cameraShakeAt = perfAt
+          if (ageMs < popupLifeMs) {
+            const index = round.slots.findIndex(entry => entry.id === ev.targetId)
+            const [x, y, z] = positionOf(index)
+            const statusText = ev.dodged ? '💨 VÄISTI!' : ev.mimicMove === 'mirror' ? `🪞 OMA ISKU TAKAISIN (${ev.mirrored ?? ev.damage})`
+              : ev.stunned ? '👅 TAINNUTETTU!' : ev.poisoned ? '🦷 MYRKKYKUOLA!' : ev.blinded ? '🎰 SOKEUS 2k' : ev.guarded ? '🛡 TORJUI!' : undefined
+            popups.push({
+              id: ev.id,
+              position: [x, y + 1.12, z],
+              damage: ev.dodged ? 0 : (ev.damage ?? 0),
+              critical: ev.critical,
+              statusText: ev.critical && !ev.dodged ? (statusText ? `💥 KRIT · ${statusText}` : '💥 KRIITTINEN!') : statusText,
+              isCounter: !ev.dodged,
+            })
+          }
+        }
+      } else if (ev.kind === 'kitt_move' && ev.kittMove) {
         const at = round.startedAt + ev.atMs - performance.timeOrigin
         const ids = ev.kittTargets?.length ? ev.kittTargets : (ev.targetId ? [ev.targetId] : [])
         const targetIndices = ids.map(id => round.slots.findIndex(slot => slot.id === id)).filter(i => i >= 0)
@@ -3435,8 +3544,9 @@ function Overlay() {
       } else if (ev.kind === 'boss_down') {
         bossHp = 0
         bossShatterAt = perfAt
+        if (mimicShow) mimicShow.deathAt = perfAt
         if (round.bossId !== 'spider') {
-          if (round.bossId !== 'sandworm' && round.bossId !== 'gunslinger' && round.bossId !== 'lilith' && round.bossId !== 'godzilla' && round.bossId !== 'jackpot' && ageMs < 2400) {
+          if (round.bossId !== 'sandworm' && round.bossId !== 'gunslinger' && round.bossId !== 'lilith' && round.bossId !== 'godzilla' && round.bossId !== 'jackpot' && round.bossId !== 'mimic' && ageMs < 2400) {
             liveFx.push({ id: ev.id + '-boom', effect: 'explosions/plasma-explosion', palette: 'arcane', size: 'large', position: bPos, loop: false })
           }
           for (const s of slotState.values()) {
@@ -3459,7 +3569,7 @@ function Overlay() {
             hitAt: spinAt - jackpotTiming.leverAfterHitMs, spinAt, resultAt: spinAt + jackpotResultAfterSpinMs(ev.jackpotSymbols),
             symbols: ev.jackpotSymbols, prize: ev.jackpotPrize, gold: ev.jackpotGold ?? 0,
           })
-        } else if (ev.kind === 'boss_down' || ev.kind === 'jackpot_miss') {
+        } else if ((ev.kind === 'boss_down' || ev.kind === 'jackpot_miss') && round.bossId === 'jackpot') {
           jackpotShow.finaleAt = perfOf(ev.atMs)
           jackpotShow.finaleWon = ev.kind === 'boss_down'
         }
@@ -3480,7 +3590,7 @@ function Overlay() {
       // Packs and cards fly to each winner right after their own spin (same clock as the turns).
       const turnOf = new Map(turns.map((turn) => [turn.slotId, turn]))
       const sent = new Map<string, number>()
-      for (const drop of round.chestDrops ?? []) {
+      for (const drop of round.bossId === 'jackpot' ? round.chestDrops ?? [] : []) {
         const turn = turnOf.get(drop.slotId)
         if (!turn) continue
         const order = sent.get(drop.slotId) ?? 0
@@ -3549,9 +3659,11 @@ function Overlay() {
       godzillaTrial: round.phase === 'REWARD' ? undefined : encounterGodzillaTrial,
       jackpotShow,
       jackpotDrops,
+      mimicShow,
       seaTrial: round.phase === 'REWARD' ? undefined : seaTrial,
       bossId: round.bossId,
-      bossName: round.bossName,
+      // The Mimic hides behind Onnenpotti's name until the reveal.
+      bossName: mimicShow && mimicShow.revealAt === undefined ? 'Onnenpotti' : round.bossName,
       bossResistances: round.bossResistances ?? BOSS_META[round.bossId]?.resistances ?? [],
       bossWeaknesses: round.bossWeaknesses ?? BOSS_META[round.bossId]?.weaknesses ?? [],
       bossHp,
@@ -3570,7 +3682,7 @@ function Overlay() {
       bossEmberNovaAt,
       bossShatterAt,
       cameraShakeAt,
-      combatTicker: jackpotShow?.turns?.length ? '' : combatTicker,
+      combatTicker: jackpotShow?.turns?.length && mimicShow?.revealAt === undefined ? '' : combatTicker,
       bossShout,
       liveFx: liveFx.slice(-10),
       popups: [...popups, ...lootPopups],
@@ -3751,7 +3863,7 @@ function Overlay() {
 
   const combinedLiveFx = roundView ? [...roundView.liveFx, ...localLiveFx].slice(-8) : localLiveFx
   const obsIdleFade = !arenaEmbed && !controls && !roundActive && !Number.isFinite(chestOpenAt) && !hit && !opening && localLiveFx.length === 0
-  const activeBossName = kalmaActive ? 'Kalma' : kittActive ? 'K.I.T.T.' : sandwormActive ? 'Hiekkamato' : gunslingerActive ? 'Billy the Kid' : lilithActive ? 'Lilith' : godzillaActive ? 'Godzilla' : ikiActive ? 'Iki-Turso' : roundView ? roundView.bossName : bossTitle(bossId)
+  const activeBossName = kalmaActive ? 'Kalma' : kittActive ? 'K.I.T.T.' : sandwormActive ? 'Hiekkamato' : gunslingerActive ? 'Billy the Kid' : lilithActive ? 'Lilith' : godzillaActive ? 'Godzilla' : ikiActive ? 'Iki-Turso' : roundView ? roundView.bossName : bossId === 'mimic' && mimicPreview.revealAt === undefined ? 'Onnenpotti' : bossTitle(bossId)
   const myrskymeriActive = seaActive && !referenceWater
   const kittPreviewSlots = useMemo(
     () =>
@@ -3823,7 +3935,7 @@ function Overlay() {
       }),
     [iki.crew, godzillaPartySize, godzillaLocalHits],
   )
-  const sceneSlots = kalmaActive ? kalmaPreview.crew(iki.crew) : kittActive ? kittPreviewSlots : sandwormActive ? sandwormPreviewSlots : gunslingerActive ? gunslingerPreviewSlots : lilithActive ? lilithPreviewSlots : godzillaActive ? godzillaPreviewSlots : ikiActive ? iki.slots : roundView ? roundView.slots : localPreview ? localSlots : []
+  const sceneSlots = kalmaActive ? kalmaPreview.crew(iki.crew) : kittActive ? kittPreviewSlots : sandwormActive ? sandwormPreviewSlots : gunslingerActive ? gunslingerPreviewSlots : lilithActive ? lilithPreviewSlots : godzillaActive ? godzillaPreviewSlots : ikiActive ? iki.slots : roundView ? roundView.slots : bossId === 'mimic' && localPreview ? iki.crew.slice(0, jackpotPartySize) : localPreview ? localSlots : []
   const sceneRain = (preview && controls && !arenaEmbed && (seaActive || kittArenaActive) && !roundActive)
     || (gunslingerActive && gunslingerWeatherPreview === 'rain')
     || (lilithActive && lilithRainPreview)
@@ -3925,8 +4037,9 @@ function Overlay() {
               flippedIds={flippedIds}
               onFlipSlot={flipSlot}
               reducedMotion={reducedMotion}
-              jackpotShow={roundView?.jackpotShow ?? (bossId === 'jackpot' ? { introAt: jackpotIntroAt } : undefined)}
+              jackpotShow={roundView?.jackpotShow ?? (bossId === 'jackpot' || bossId === 'mimic' ? { introAt: jackpotIntroAt } : undefined)}
               jackpotDrops={roundView?.jackpotDrops}
+              mimicShow={roundView ? roundView.mimicShow : bossId === 'mimic' ? mimicPreview : undefined}
             />}
           </Suspense>
         </ViewErrorBoundary>
@@ -3955,7 +4068,7 @@ function Overlay() {
         </div>
       )}
 
-      {roundView?.jackpotShow?.turns?.length && roundClock < podiumStartsAt(round!) ? (
+      {roundView?.jackpotShow?.turns?.length && roundView.mimicShow?.revealAt === undefined && roundClock < podiumStartsAt(round!) ? (
         <Suspense fallback={null}><JackpotHud show={roundView.jackpotShow} /></Suspense>
       ) : null}
 
@@ -3965,7 +4078,7 @@ function Overlay() {
         </Suspense>
       )}
 
-      {localPreview && <DevRenderPanel referenceWater={referenceWater} sea={seaActive} kitt={kittArenaActive} arena={myrskymeriActive || cavernActive || kittArenaActive || sandwormArenaActive || gunslingerArenaActive || lilithArenaActive || godzillaArenaActive || bossId === 'jackpot'} />}
+      {localPreview && <DevRenderPanel referenceWater={referenceWater} sea={seaActive} kitt={kittArenaActive} arena={myrskymeriActive || cavernActive || kittArenaActive || sandwormArenaActive || gunslingerArenaActive || lilithArenaActive || godzillaArenaActive || bossId === 'jackpot' || bossId === 'mimic'} />}
 
       {localPreview && (
         <aside className="trial-panel">
@@ -4000,6 +4113,26 @@ function Overlay() {
                   onClick={() => chooseBoss('godzilla')}>Godzilla · Kaiju</button>}
                 {preview && <button type="button" aria-pressed={bossId === 'jackpot'}
                   onClick={() => chooseBoss('jackpot')}>🎰 Onnenpotti · Kasino</button>}
+                {preview && <button type="button" aria-pressed={bossId === 'mimic'}
+                  onClick={() => chooseBoss('mimic')}>🎭 Mimic · naamioitu Onnenpotti (esikatselu)</button>}
+                {preview && bossId === 'mimic' && (
+                  <>
+                    <div style={{ display: 'flex', gap: 4, width: '100%' }}>
+                      {([1, 5, 12] as const).map(n => (
+                        <button key={n} type="button" aria-pressed={jackpotPartySize === n} style={{ flex: 1 }} onClick={() => setJackpotPartySize(n)}>
+                          {n} pel.
+                        </button>
+                      ))}
+                    </div>
+                    {mimicMoves.map(([move, label]) => (
+                      <button key={move} type="button" disabled={roundActive} onClick={() => triggerMimicLocal(move as MimicMove | 'intro')}>{label}</button>
+                    ))}
+                    <button type="button" disabled={roundActive} onClick={() => triggerMimicLocal('death')}>💀 Kuolema & arkku</button>
+                    <button type="button" onClick={() => startMimicPracticeRaid(jackpotPartySize)}>Testiraidi (koko taistelu)</button>
+                    <button type="button" onClick={() => startMimicPracticeRaid(jackpotPartySize, 'victory')}>Voitto + Arkku</button>
+                    <button type="button" onClick={() => startMimicPracticeRaid(jackpotPartySize, 'defeat')}>Tappio-testi</button>
+                  </>
+                )}
                 {preview && bossId === 'jackpot' && (
                   <>
                     <div style={{ display: 'flex', gap: 4, width: '100%' }}>
@@ -4195,7 +4328,6 @@ function Overlay() {
                   </p>
                 )}
               </div>
-              {ikiActive && <SeliaCardVideo />}
               <div className="fx-browser">
                 <button
                   type="button"

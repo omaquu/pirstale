@@ -34,8 +34,9 @@ import { sandwormCombat, pickSandwormCluster } from '../src/cards/sandwormCombat
 import { gunslingerCombat, pickQuickDrawTargets } from '../src/cards/gunslingerCombat.mjs'
 import { lilithCombat, pickLilithTargets } from '../src/cards/lilithCombat.mjs'
 import { godzillaCombat, pickGodzillaCluster } from '../src/cards/godzillaCombat.mjs'
+import { MIMIC_DISGUISE_HP_FLOOR, mimicCombat, mimicPowerMax, mimicPowerPerSteal, mimicRotation, pickMimicTargets } from '../src/cards/mimicCombat.mjs'
 import { spiderArrival } from '../src/cards/varjolukkiCinematic.mjs'
-import { jackpotFinaleText, jackpotForcedRolls, jackpotMixedPreview, jackpotResultAfterSpinMs, jackpotResultText, jackpotTiming, resolveJackpotSpin } from '../src/cards/jackpotRaid.mjs'
+import { jackpotFinaleText, jackpotForcedRolls, jackpotLossSymbols, jackpotMixedPreview, jackpotResultAfterSpinMs, jackpotResultText, jackpotTiming, resolveJackpotSpin } from '../src/cards/jackpotRaid.mjs'
 import { dayMs, equipmentPack, weaponPack, classicPack, betaPack, boosterPacks, findShopPack, merchantShelf, merchantValue, merchantSeller, listingPrice, listingTerms, marketDiscounts, marketTaxPercent, shopStock } from '../src/player/trading.mjs'
 import { activeHeroPacks, availableHeroPacks, findHeroPack, grantHeroPacks, heroPackHasCards, pickRewardHeroPack, rewardHeroPacks } from '../src/cards/heroPacks.mjs'
 import { resolveSlotSpin, spinCostCents } from '../src/player/slotMachine.mjs'
@@ -785,6 +786,11 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
   let partyCritReducedRoundsLeft = 0
   let partyCritReducedNow = false
   let bloodLinkPair = null // { ids: [string, string], roundsLeft: number }
+  const isMimic = round.bossId === 'mimic'
+  // Mimic: disguised as Onnenpotti until the reveal; stolen buffs raise its damage.
+  let mimicDisguised = isMimic
+  let mimicPower = 1
+  const mimicFloorHp = Math.ceil(round.bossMaxHp * MIMIC_DISGUISE_HP_FLOOR)
 
   function damageBoss(raw, atMs) {
     const damage = damageAgainstBoss(raw)
@@ -793,7 +799,7 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
       kalmaShieldHp -= blocked
       timeline.push({id: nextId(), atMs, kind: 'kalma_block', damage: blocked, kalmaShieldHp, bossHp})
     }
-    const hpLost = Math.min(bossHp, damage - blocked)
+    const hpLost = Math.min(mimicDisguised ? Math.max(0, bossHp - mimicFloorHp) : bossHp, damage - blocked)
     bossHp -= hpLost
     return hpLost
   }
@@ -814,7 +820,9 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
     }
   }
 
-  const roll = rollD6()
+  const rolled = rollD6()
+  // The Mimic always loses the initiative: its disguise needs the party to strike first.
+  const roll = isMimic ? 4 + ((Math.max(1, rolled) - 1) % 3) : rolled
   const startingSide = roll <= 3 ? 'boss' : 'party'
   timeline.push({
     id: nextId(), atMs: 0, kind: 'initiative', roll, startingSide,
@@ -848,7 +856,50 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
       // Gentle damage bump across 1..12 players (0.88x -> 1.12x) so 12p is tougher without one-shotting!
       const sizeScale = 0.88 + ((Math.min(MAX_RAID_SLOTS, Math.max(1, sim.length)) - 1) / (MAX_RAID_SLOTS - 1)) * 0.24
 
-      if (round.bossId === 'kitt') {
+      if (isMimic) {
+        const move = mimicRotation[(bossTurnCount - 1) % mimicRotation.length]
+        const skill = mimicCombat[move]
+        const anchor = pickTankOr(living, living[bossTurnCount % living.length]).target
+        const targets = move === 'reel_storm' ? [...living] : pickMimicTargets(living, round.slots, skill.maxTargets ?? 1, anchor)
+        const targetIds = targets.map(hero => hero.slot.id)
+        const targetNames = targets.map(labelOf).join(', ')
+        timeline.push({
+          id: nextId(), atMs: cursor, kind: 'mimic_move', mimicMove: move, targetId: targetIds[0], mimicTargets: targetIds,
+          mimicPower, bossHp,
+          ticker: move === 'tongue_lash'
+            ? `👅 Mimic: ${skill.label} → ${targetNames}!`
+            : move === 'chomp'
+              ? `🦷 Mimic: ${skill.label} → ${targetNames}!`
+              : move === 'coin_spit'
+                ? `🪙 Mimic: ${skill.label} → ${targetNames}!`
+                : `🎰 Mimic: ${skill.label} — kaikki pelaajat (Sokeus ${skill.blindRounds}k)!`,
+        })
+        const impactAt = cursor + skill.impactMs
+        targets.forEach((hero, i) => {
+          if (hero.hp <= 0) return
+          const at = impactAt + (move === 'coin_spit' ? i * 160 : 0)
+          const { dmg, blocked, guarded, dodged, critical } = applyDamageToHero(hero, skill.baseDamage * sizeScale * mimicPower)
+          if (!dodged) addUlt(hero, ultGainDamaged + (guarded ? 6 : 0))
+          const alive = !dodged && hero.hp > 0
+          const stunned = move === 'tongue_lash' && alive
+          if (stunned) {
+            hero.stunTurns = Math.max(hero.stunTurns, skill.stunRounds)
+            hero.stunned = true
+          }
+          const poisoned = move === 'chomp' && alive
+          if (poisoned) hero.poisonTurns = Math.max(hero.poisonTurns, skill.poisonRounds)
+          const blinded = move === 'reel_storm' && alive
+          if (blinded) hero.blindTurns = Math.max(hero.blindTurns, skill.blindRounds)
+          timeline.push({
+            id: nextId(), atMs: at, kind: 'mimic_hit', mimicMove: move, targetId: hero.slot.id, damage: dmg,
+            critical: critical || undefined, shieldBlocked: blocked, shieldAfter: hero.shieldHp, slotHp: hero.hp, ultAfter: hero.ult,
+            guarded, dodged, stunned: stunned || undefined, stunTurns: stunned ? skill.stunRounds : undefined,
+            poisoned: poisoned || undefined, blinded: blinded || undefined, bossHp,
+          })
+          if (hero.hp === 0) timeline.push({ id: nextId(), atMs: at + 180, kind: 'card_down', targetId: hero.slot.id, slotHp: 0, bossHp })
+        })
+        cursor += skill.durationMs
+      } else if (round.bossId === 'kitt') {
         const move = ['ram_charge', 'drone_smoke', 'emp_pulse', 'donut_sweep'][(bossTurnCount - 1) % 4]
         const skill = kittCombat[move]
         const anchor = pickTankOr(living, living[bossTurnCount % living.length]).target
@@ -1757,7 +1808,72 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
     }
   }
 
-  for (let turn = 0; turn < maxRounds && bossHp > 0; turn++) {
+  if (isMimic) resolveMimicDisguise()
+
+  function resolveMimicDisguise() {
+    // Round 1: every hero strikes "Onnenpotti" and pulls the lever. Every spin loses.
+    const dealt = new Map()
+    sim.filter(hero => hero.hp > 0).forEach((actor, turn) => {
+      const elMod = elementMod(actor.stats.element)
+      const critical = Math.random() * 100 < Math.min(95, actor.stats.critical + actor.buffCrit)
+      const base = Math.max(2, Math.round((actor.stats.attack + actor.buffAtk) * elMod.mult))
+      const damage = damageBoss(critical ? Math.round(base * 1.5) : base, cursor)
+      dealt.set(actor.slot.id, damage)
+      actor.report.directDamage += damage
+      actor.hits += 1
+      const ultBefore = actor.ult
+      const ultGain = addUlt(actor, critical ? ultGainCrit : ultGainHit)
+      timeline.push({
+        id: nextId(), atMs: cursor, kind: 'attack', slotId: actor.slot.id, weapon: actor.slot.draft.weapon, damage, critical,
+        resisted: elMod.resisted, weakHit: elMod.weakHit, ultBefore, ultAfter: actor.ult, ultGain,
+        slotHp: actor.hp, shieldAfter: actor.shieldHp, bossHp,
+        ticker: critical ? `💥 ${labelOf(actor)} läimäisi Onnenpottia KRIITTISESTI!` : `🎰 ${labelOf(actor)} läimäisi Onnenpottia!`,
+      })
+      const symbols = jackpotLossSymbols(Math.floor(Math.random() * 7) + turn)
+      const spinAt = cursor + jackpotTiming.leverAfterHitMs
+      timeline.push({
+        id: nextId(), atMs: spinAt, kind: 'jackpot_spin', slotId: actor.slot.id, jackpotSymbols: symbols, jackpotPrize: 'loss',
+        jackpotGold: 0, bossHp, ticker: `🎰 ${labelOf(actor)} vetää vivusta!`,
+      })
+      const resultAt = spinAt + jackpotResultAfterSpinMs(symbols)
+      timeline.push({
+        id: nextId(), atMs: resultAt, kind: 'jackpot_result', slotId: actor.slot.id, jackpotSymbols: symbols, jackpotPrize: 'loss',
+        jackpotGold: 0, bossHp, ticker: `${labelOf(actor)}: ${jackpotResultText('loss', 0)}`,
+      })
+      cursor = resultAt + jackpotTiming.holdAfterResultMs
+    })
+
+    // Reveal: the cabinet opens its jaws.
+    mimicDisguised = false
+    cursor += 600
+    timeline.push({ id: nextId(), atMs: cursor, kind: 'mimic_reveal', mimicMove: 'reveal', bossHp, ticker: '😱 Onnenpotti olikin MIMIC!' })
+    cursor += mimicCombat.reveal.durationMs
+
+    // Mirror: every hero takes back exactly what they dealt in round 1; only absorb shields help.
+    const mirror = mimicCombat.mirror
+    const victims = sim.filter(hero => hero.hp > 0 && (dealt.get(hero.slot.id) ?? 0) > 0)
+    timeline.push({
+      id: nextId(), atMs: cursor, kind: 'mimic_move', mimicMove: 'mirror', targetId: victims[0]?.slot.id,
+      mimicTargets: victims.map(hero => hero.slot.id), mimicPower, bossHp, ticker: '🪞 Mimic: Peilikosto — omat iskut takaisin!',
+    })
+    victims.forEach((hero, i) => {
+      const at = cursor + mirror.impactMs + i * mirror.staggerMs
+      const reflected = incomingDamage(dealt.get(hero.slot.id) ?? 0)
+      const blocked = Math.min(hero.shieldHp, reflected)
+      hero.shieldHp -= blocked
+      const dmg = reflected - blocked
+      hero.hp = Math.max(0, hero.hp - dmg)
+      addUlt(hero, ultGainDamaged)
+      timeline.push({
+        id: nextId(), atMs: at, kind: 'mimic_hit', mimicMove: 'mirror', targetId: hero.slot.id, damage: dmg, mirrored: reflected,
+        shieldBlocked: blocked, shieldAfter: hero.shieldHp, slotHp: hero.hp, ultAfter: hero.ult, bossHp,
+      })
+      if (hero.hp === 0) timeline.push({ id: nextId(), atMs: at + 180, kind: 'card_down', targetId: hero.slot.id, slotHp: 0, bossHp })
+    })
+    cursor += mirror.durationMs + Math.max(0, victims.length - 1) * mirror.staggerMs
+  }
+
+  for (let turn = isMimic ? 1 : 0; turn < maxRounds && bossHp > 0; turn++) {
     const order = sim.filter((a) => a.hp > 0)
     if (!order.length) {
       winner = 'boss'
@@ -1904,7 +2020,26 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
         const ultBefore = actor.ult
         actor.ult = 0
         const ultDef = heroUltimateOf(actor.hero.name)
-        if (ultDef.kind === 'buff' || ultDef.kind === 'heal_buff') {
+        if (isMimic && (ultDef.kind === 'buff' || ultDef.kind === 'heal_buff')) {
+          // The Mimic swallows the buff: it heals and grows stronger, the party gets the matching debuff.
+          const livingAllies = sim.filter((s) => s.hp > 0).length
+          const healPool = ((ultDef.healAll ?? 0) + (ultDef.shieldGrant ?? 0) * 0.5 + (ultDef.buffShield ?? 0)) * livingAllies
+          const bossHealed = Math.min(round.bossMaxHp - bossHp, Math.round(healPool))
+          bossHp += bossHealed
+          mimicPower = Math.min(mimicPowerMax, mimicPower + mimicPowerPerSteal)
+          const feared = (ultDef.buffAttack ?? 0) > 0
+          const critReduced = (ultDef.buffCrit ?? 0) > 0
+          if (feared) partyFearRoundsLeft = Math.max(partyFearRoundsLeft, 2)
+          if (critReduced) partyCritReducedRoundsLeft = Math.max(partyCritReducedRoundsLeft, 2)
+          timeline.push({
+            id: nextId(), atMs: cursor, kind: 'mimic_steal', mimicMove: 'steal', slotId: actor.slot.id, weapon: actor.slot.draft.weapon,
+            ultName: ultDef.name, buffText: ultDef.buffText, healed: bossHealed, mimicPower,
+            feared: feared || undefined, critReduced: critReduced || undefined,
+            ultBefore, ultAfter: 0, ultGain: 0, slotHp: actor.hp, shieldAfter: actor.shieldHp, bossHp,
+            ticker: `✨ Mimic varasti: ${ultDef.name}!${bossHealed > 0 ? ` (+${bossHealed} HP)` : ''}${feared ? ' · Pelaajille Pelko' : ''}${critReduced ? ' · Kriittisyys -50%' : ''}`,
+          })
+          cursor += mimicCombat.steal.durationMs - 1000
+        } else if (ultDef.kind === 'buff' || ultDef.kind === 'heal_buff') {
           const livingAllies = sim.filter((s) => s.hp > 0)
           const allyHits = []
           for (const ally of livingAllies) {
@@ -2194,7 +2329,7 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
       },
     ]),
   )
-  if (round.bossId === 'iki-turso' || round.bossId === 'kalma' || round.bossId === 'kitt' || round.bossId === 'sandworm' || round.bossId === 'gunslinger' || round.bossId === 'lilith' || round.bossId === 'godzilla') timeline.sort((a, b) => a.atMs - b.atMs)
+  if (round.bossId === 'iki-turso' || round.bossId === 'kalma' || round.bossId === 'kitt' || round.bossId === 'sandworm' || round.bossId === 'gunslinger' || round.bossId === 'lilith' || round.bossId === 'godzilla' || isMimic) timeline.sort((a, b) => a.atMs - b.atMs)
   return { timeline, durationMs, winner, bossHp, outcomes, chestDrops, combatReport }
 }
 

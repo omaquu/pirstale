@@ -21,8 +21,15 @@ export const JACKPOT_GROUPS = {
   BULBS: 6,
   SIGN: 7,
   TABLE_LIGHTS: 8,
+  // Mimic only: the lower body stays planted while the rest of the cabinet opens as the upper jaw.
+  JAW: 9,
+  JAW_BULBS: 10,
+  UPPER_FLESH: 11,
+  LOWER_FLESH: 12,
+  TONGUE: 13,
+  LEGS: 14,
 } as const
-export const MAX_JACKPOT_GROUPS = 9
+export const MAX_JACKPOT_GROUPS = 15
 
 export const TABLE_RX = seaRadii[0]
 export const TABLE_RZ = seaRadii[1]
@@ -37,6 +44,11 @@ export const JACKPOT_PIVOTS = {
   REEL_X: [-0.33, 0, 0.33] as const,
   LEVER: [0.74, 1.18, 0.04] as Vec3,
   SIGN: [0, 2.2, 0.26] as Vec3,
+  /** Mimic jaw hinge on the back edge of the body: the lid (upper jaw) rotates around x here. */
+  HINGE: [0, 0.95, -0.42] as Vec3,
+  TONGUE_ROOT: [0, 0.97, -0.22] as Vec3,
+  /** Hidden mimic parts collapse into this point inside the body before the reveal. */
+  HIDE: [0, 0.7, -0.05] as Vec3,
 }
 
 /** Neon pillars on both flanks: warm pink on the left, cold cyan on the right. */
@@ -58,14 +70,14 @@ const RAMPS = {
 }
 
 let cachedCloud: KittDioramaCloud | undefined
+let cachedMimicCloud: KittDioramaCloud | undefined
 
-export function getJackpotDioramaCloud(): KittDioramaCloud {
-  if (cachedCloud) return cachedCloud
-  cachedCloud = buildJackpotDioramaCloud(777)
-  return cachedCloud
+export function getJackpotDioramaCloud(mimic = false): KittDioramaCloud {
+  if (mimic) return cachedMimicCloud ??= buildJackpotDioramaCloud(777, true)
+  return cachedCloud ??= buildJackpotDioramaCloud(777, false)
 }
 
-function buildJackpotDioramaCloud(seed: number): KittDioramaCloud {
+function buildJackpotDioramaCloud(seed: number, mimic: boolean): KittDioramaCloud {
   const s = new KittSurface(seed)
   buildCasinoFelt(s)
   buildCasinoDecor(s)
@@ -73,9 +85,11 @@ function buildJackpotDioramaCloud(seed: number): KittDioramaCloud {
   buildReels(s)
   buildLever(s)
   buildMarquee(s)
+  if (mimic) buildMimic(s)
   return s.finish(new Set([
     JACKPOT_GROUPS.CABINET, JACKPOT_GROUPS.REEL_0, JACKPOT_GROUPS.REEL_1, JACKPOT_GROUPS.REEL_2,
     JACKPOT_GROUPS.LEVER, JACKPOT_GROUPS.BULBS, JACKPOT_GROUPS.SIGN,
+    ...(mimic ? [JACKPOT_GROUPS.JAW, JACKPOT_GROUPS.JAW_BULBS, JACKPOT_GROUPS.UPPER_FLESH, JACKPOT_GROUPS.LOWER_FLESH, JACKPOT_GROUPS.TONGUE, JACKPOT_GROUPS.LEGS] : []),
   ]))
 }
 
@@ -432,4 +446,93 @@ function buildMarquee(s: KittSurface) {
   s.neonText('ONNENPOTTI', [0, 2.2, 0.262], [1, 0, 0], [0, 1, 0], [0, 0, 1], {
     charW: 0.096, charH: 0.2, gap: 0.03, tubeRadius: 0.013, step: 0.014, color: 0xffe9a8, glowColor: 0xffb03a, emissive: 1.3, group: JACKPOT_GROUPS.SIGN,
   })
+}
+
+/* ------------------------------------------------------------------ mimic */
+
+const MIMIC_RAMPS = {
+  gum: [0x3a0612, 0x5a0a1e, 0x7e1430, 0x9e2040],
+  throat: [0x10010a, 0x1e0410, 0x2c0716],
+  tooth: [0xd8cfb0, 0xeee6c8, 0xfff8e2],
+  tongue: [0x6a0f3a, 0x9a1a52, 0xc8306e, 0xe8508a],
+  chitin: [0x12081c, 0x1f0e2e, 0x2e1642, 0x40205a],
+}
+
+/**
+ * The Mimic reuses the whole Onnenpotti cabinet. Its lower body becomes a planted jaw; the
+ * upper body, reels, lever, crown and sign open as the lid. Teeth, gums, tongue, eyes and legs
+ * exist only in this cloud and stay collapsed until the reveal.
+ */
+function buildMimic(s: KittSurface) {
+  const hingeY = JACKPOT_PIVOTS.HINGE[1]
+  s.regroup(JACKPOT_GROUPS.CABINET, JACKPOT_GROUPS.JAW, (p) => p[1] < hingeY)
+  s.regroup(JACKPOT_GROUPS.BULBS, JACKPOT_GROUPS.JAW_BULBS, (p) => p[1] < hingeY)
+  const rand = s.rand
+  const lower = JACKPOT_GROUPS.LOWER_FLESH
+  const upper = JACKPOT_GROUPS.UPPER_FLESH
+
+  // Gums and throat: a flesh bed on the jaw's cut and a palate under the lid.
+  for (const [y, n, group, ramp] of [[hingeY + 0.006, 1, lower, MIMIC_RAMPS.gum], [hingeY - 0.006, -1, upper, MIMIC_RAMPS.gum]] as const) {
+    s.panel([-0.62, y, -0.4], [0.62, y, -0.4], [0.62, y, 0.4], [-0.62, y, 0.4], [0, n, 0],
+      (u, v) => {
+        const throat = Math.hypot((u - 0.5) * 1.6, v - 0.2) < 0.26
+        const ridge = Math.abs(Math.sin(v * 30)) < 0.18
+        return throat ? pigment(MIMIC_RAMPS.throat, rand()) : pigment(ramp, (ridge ? 0.85 : 0.35) + 0.2 * rand())
+      }, { step: 0.03, group, emissive: 0.08 })
+  }
+  // A glowing gullet deep in the throat.
+  s.glow([0, hingeY + 0.04, -0.2], [0.26, 0.05, 0.16], 0xff2a5a, 0.4, { group: lower })
+
+  // Teeth: crooked fangs round the front and sides, upper ones hang from the lid.
+  const tooth = (base: Vec3, dir: 1 | -1, length: number, group: number) => {
+    const lean = (rand() - 0.5) * 0.03
+    s.tube((t) => [base[0] + lean * t, base[1] + dir * t * length, base[2] + lean * 0.5 * t], (t) => 0.028 * (1 - t * 0.82) + 0.004,
+      (t) => pigment(MIMIC_RAMPS.tooth, 0.25 + 0.6 * t + 0.15 * rand()), { step: 0.012, group, shape: 0, thickness: 0.5 })
+  }
+  const rim: Vec3[] = []
+  for (let x = -0.56; x <= 0.57; x += 0.08) rim.push([x, 0, 0.37])
+  for (const side of [-1, 1]) for (let z = 0.28; z >= -0.3; z -= 0.09) rim.push([side * 0.6, 0, z])
+  rim.forEach((p, i) => {
+    const big = i % 4 === 1
+    tooth([p[0], hingeY, p[2]], 1, big ? 0.17 : 0.1 + rand() * 0.04, lower)
+    tooth([p[0] + 0.04, hingeY, p[2] - 0.02], -1, big ? 0.2 : 0.11 + rand() * 0.04, upper)
+  })
+
+  // Eyes in the reel window: yellow with slit pupils, lit from inside.
+  for (const x of [JACKPOT_PIVOTS.REEL_X[0], JACKPOT_PIVOTS.REEL_X[2]]) {
+    const c: Vec3 = [x, JACKPOT_PIVOTS.REEL_Y, 0.44]
+    s.oval(c, [0.13, 0.1, 0.05], 0xffd23a, { step: 0.014, shape: 0, emissive: 1.2, group: upper })
+    s.oval([c[0], c[1], c[2] + 0.04], [0.025, 0.085, 0.02], 0x120008, { step: 0.01, shape: 0, emissive: 0, group: upper })
+    s.glow([c[0], c[1], c[2] + 0.05], [0.2, 0.15, 0.06], 0xffb020, 0.35, { group: upper })
+  }
+  // Brow ridges above the eyes, angled into a scowl.
+  for (const side of [-1, 1]) {
+    s.rod([side * 0.48, JACKPOT_PIVOTS.REEL_Y + 0.16, 0.46], [side * 0.18, JACKPOT_PIVOTS.REEL_Y + 0.1, 0.48], 0.03, pigment(MIMIC_RAMPS.chitin, 0.7), { step: 0.014, group: upper })
+  }
+
+  // Tongue: long, forked and glossy, lying on the gums. The arena stretches it on tongue_lash.
+  const [, ty, tz] = JACKPOT_PIVOTS.TONGUE_ROOT
+  const tongueLen = 0.62
+  for (const side of [-1, 1]) {
+    s.tube((t) => {
+      const fork = Math.max(0, t - 0.82) / 0.18
+      return [side * (0.055 * (1 - Math.min(1, t * 1.2)) + fork * 0.05), ty + 0.02 + Math.sin(t * Math.PI) * 0.03, tz + t * tongueLen]
+    }, (t) => 0.06 * (1 - t * 0.7) + 0.01,
+    (t, a) => pigment(MIMIC_RAMPS.tongue, 0.3 + 0.5 * Math.max(0, Math.cos(a)) + 0.15 * t), { step: 0.016, group: JACKPOT_GROUPS.TONGUE, shape: 0, thickness: 0.4 })
+  }
+
+  // Legs: four jointed chitin legs that unfold from the plinth.
+  for (const side of [-1, 1]) {
+    for (const zf of [-0.26, 0.26]) {
+      const hip: Vec3 = [side * 0.68, 0.42, zf]
+      const knee: Vec3 = [side * 1.05, 0.92, zf * 1.5]
+      const foot: Vec3 = [side * 1.32, 0.02, zf * 1.9]
+      s.tube((t) => [hip[0] + (knee[0] - hip[0]) * t, hip[1] + (knee[1] - hip[1]) * t, hip[2] + (knee[2] - hip[2]) * t], 0.06,
+        (t, a) => pigment(MIMIC_RAMPS.chitin, 0.35 + 0.4 * Math.max(0, Math.cos(a)) + 0.1 * t), { step: 0.02, group: JACKPOT_GROUPS.LEGS, shape: 1 })
+      s.tube((t) => [knee[0] + (foot[0] - knee[0]) * t, knee[1] + (foot[1] - knee[1]) * t, knee[2] + (foot[2] - knee[2]) * t], (t) => 0.05 * (1 - t * 0.6),
+        (_t, a) => pigment(MIMIC_RAMPS.chitin, 0.35 + 0.4 * Math.max(0, Math.cos(a))), { step: 0.02, group: JACKPOT_GROUPS.LEGS, shape: 1 })
+      s.oval(knee, [0.07, 0.07, 0.07], pigment(RAMPS.brass, 0.7), { step: 0.016, shape: 0, emissive: 0.25, group: JACKPOT_GROUPS.LEGS })
+      s.oval(foot, [0.05, 0.03, 0.05], pigment(RAMPS.brass, 0.5), { step: 0.014, shape: 0, group: JACKPOT_GROUPS.LEGS })
+    }
+  }
 }

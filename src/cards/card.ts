@@ -21,7 +21,7 @@ import {
 
 export type { Draft }
 export type JackpotPrize = 'hero' | 'gear' | 'gold' | 'coinRain' | 'loss'
-export type BossKind = 'warden' | 'spider' | 'ember' | 'angler' | 'wasp' | 'iki-turso' | 'kalma' | 'kitt' | 'sandworm' | 'gunslinger' | 'lilith' | 'godzilla' | 'jackpot'
+export type BossKind = 'warden' | 'spider' | 'ember' | 'angler' | 'wasp' | 'iki-turso' | 'kalma' | 'kitt' | 'sandworm' | 'gunslinger' | 'lilith' | 'godzilla' | 'jackpot' | 'mimic'
 export type RoundPhase = 'IDLE' | 'PLAY_CARD' | 'REVEAL_AND_BATTLE' | 'REWARD'
 
 export type ChestDrop = {
@@ -113,6 +113,10 @@ export type BattleEvent = {
     | 'lilith_hit'
     | 'godzilla_move'
     | 'godzilla_hit'
+    | 'mimic_reveal'
+    | 'mimic_move'
+    | 'mimic_hit'
+    | 'mimic_steal'
     | 'poison_tick'
     | 'frozen_skip'
     | 'stun_skip'
@@ -137,6 +141,12 @@ export type BattleEvent = {
   lilithTargets?: string[]
   godzillaMove?: 'intro' | 'atomic_breath' | 'kaiju_stomp' | 'building_throw' | 'titan_roar'
   godzillaTargets?: string[]
+  mimicMove?: 'intro' | 'reveal' | 'mirror' | 'tongue_lash' | 'chomp' | 'coin_spit' | 'reel_storm' | 'steal'
+  mimicTargets?: string[]
+  /** Mimic damage multiplier after stolen buffs. */
+  mimicPower?: number
+  /** Raw round-1 damage the Mimic reflected back (before absorb shields). */
+  mirrored?: number
   move?: 'attack' | 'bite' | 'dive' | 'sweep'
   roll?: number
   startingSide?: 'party' | 'boss'

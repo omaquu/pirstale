@@ -196,6 +196,7 @@ const BOSS_BAR_COLORS: Record<BossKind, [string, string, string]> = {
   lilith: ['#8f0c18', '#ff4c2e', '#d9281e'],
   godzilla: ['#0e5c8c', '#54f0ff', '#38d8ff'],
   jackpot: ['#b8860b', '#ffe066', '#ff4fa3'],
+  mimic: ['#7a0f3a', '#ffd23a', '#ff2a5a'],
 }
 
 export function paintBossFloorGauge(

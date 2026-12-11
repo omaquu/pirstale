@@ -51,6 +51,8 @@ import { lazy } from 'react'
 import type { JackpotShow } from './jackpot/JackpotArena'
 import { jackpotLootOrigin } from '../cards/jackpotRaid.mjs'
 import { playbackAges as jackpotPlaybackAges } from './jackpot/jackpotPlayback'
+import { currentAction as mimicCurrentAction, deathAge as mimicDeathAge, mimicLootOrigin, revealAge as mimicRevealAge, type MimicShow } from './mimic/mimicPlayback'
+import { mimicCombat, mimicDeath } from '../cards/mimicCombat.mjs'
 
 const KittArena = lazy(() => import('./kitt/KittArena'))
 const SandwormArena = lazy(() => import('./sandworm/SandwormArena'))
@@ -163,6 +165,7 @@ function StageCamera({
   godzilla = false,
   godzillaTrial,
   jackpotShow,
+  mimicShow,
   spiderArrivalAt = -Infinity,
   spiderChestAt = -Infinity,
 }: {
@@ -188,6 +191,7 @@ function StageCamera({
   godzilla?: boolean
   godzillaTrial?: GodzillaTrial
   jackpotShow?: JackpotShow
+  mimicShow?: MimicShow
   spiderArrivalAt?: number
   spiderChestAt?: number
 }) {
@@ -473,6 +477,33 @@ function StageCamera({
         pose.position.x += kick
         pose.focus.y += kick * .5
       }
+    }
+    if (mimicShow && !reducedMotion) {
+      // Mimic: slam in on the reveal, follow the bite towards its targets, then watch it sink.
+      const rAge = mimicRevealAge(mimicShow, now)
+      const dAge = mimicDeathAge(mimicShow, now)
+      const reveal = cue(rAge, 0.2, 1.2) * (1 - cue(rAge, 5.6, 6.8))
+      const roar = spiderTremor(rAge - mimicCombat.reveal.impactMs / 1000)
+      const death = cue(dAge, 0, 0.5) * (1 - cue(dAge, mimicDeath.chestOpenEnd + 1.2, mimicDeath.chestOpenEnd + 2.4))
+      const action = mimicCurrentAction(mimicShow, now)
+      const actionEnv = action ? cue(action.age, 0, 0.4) * (1 - cue(action.age, mimicCombat[action.action.move].durationMs / 1000 - 0.8, mimicCombat[action.action.move].durationMs / 1000)) : 0
+      if (reveal > 0) {
+        pose.focus.lerp(pose.goal.set(0, 1.35, -1.6), reveal * 0.7)
+        baseZoom *= 1 + 0.26 * reveal
+      }
+      if (action && actionEnv > 0 && dAge < 0) {
+        const heavy = action.action.move === 'mirror' || action.action.move === 'reel_storm'
+        pose.focus.lerp(pose.goal.set(focusX * 0.4, 1.05, heavy ? -1.2 : MathUtils.lerp(-1.6, focusZ, 0.35)), actionEnv * 0.5)
+        baseZoom *= 1 + (heavy ? 0.06 : 0.12) * actionEnv
+      }
+      if (death > 0) {
+        const chest = cue(dAge, mimicDeath.chestRise, mimicDeath.chestLand)
+        pose.focus.lerp(pose.goal.set(0, MathUtils.lerp(1.2, 0.45, chest), MathUtils.lerp(-1.7, -1.75, chest)), death * 0.7)
+        baseZoom *= 1 + 0.22 * death
+      }
+      const shake = roar * 1.2 + (dAge > 0 && dAge < mimicDeath.collapse ? 0.25 * Math.sin(dAge * 40) : 0) + spiderTremor(dAge - mimicDeath.burst) * 0.9
+      pose.position.x += shake * 0.11
+      pose.focus.y += shake * 0.05
     }
     if (kitt && !reducedMotion) {
       if (kittTrial && deathAt === undefined && (cfg.cinematicCamera || kittTrial.move === 'intro')) {
@@ -906,6 +937,7 @@ export function RaidScene({
   godzillaTrial,
   jackpotShow,
   jackpotDrops = [],
+  mimicShow,
   ikiTrial,
   spiderArrivalAt,
 }: {
@@ -962,6 +994,8 @@ export function RaidScene({
   jackpotShow?: JackpotShow
   /** Onnenpotti prizes with absolute performance.now() launch times. */
   jackpotDrops?: ChestDrop[]
+  /** Mimic raid playback (reveal, moves and death) on top of the Onnenpotti disguise. */
+  mimicShow?: MimicShow
   ikiTrial?: IkiTrial
   spiderArrivalAt?: number
 }) {
@@ -992,8 +1026,10 @@ export function RaidScene({
   const lilith = bossId === 'lilith'
   const godzilla = bossId === 'godzilla'
   const jackpot = bossId === 'jackpot'
-  const spiderLootStyle = spider || kitt || sandworm || gunslinger || lilith || godzilla || jackpot
-  const authoredArena = sea || kalma || kitt || sandworm || gunslinger || lilith || godzilla || jackpot || Boolean(arenaPreview)
+  const mimic = bossId === 'mimic'
+  const casino = jackpot || mimic
+  const spiderLootStyle = spider || kitt || sandworm || gunslinger || lilith || godzilla || casino
+  const authoredArena = sea || kalma || kitt || sandworm || gunslinger || lilith || godzilla || casino || Boolean(arenaPreview)
   const deathAt = bossHp <= 0
     ? Number.isFinite(bossShatterAt) ? bossShatterAt : Number.isFinite(chestOpenAt) ? chestOpenAt : undefined
     : undefined
@@ -1115,7 +1151,8 @@ export function RaidScene({
         lilithTrial={lilithTrial}
         godzilla={godzilla}
         godzillaTrial={godzillaTrial}
-        jackpotShow={jackpot ? jackpotShow ?? {} : undefined}
+        jackpotShow={casino ? jackpotShow ?? {} : undefined}
+        mimicShow={mimic ? mimicShow : undefined}
         spiderArrivalAt={livingSpiderArrivalAt}
         spiderChestAt={spiderChestAt}
       />
@@ -1183,8 +1220,8 @@ export function RaidScene({
                 ? <Suspense fallback={null}><LilithArena slots={actorSlots} trial={lilithTrial} linkedIndices={lilithLinkedIndices} bloodPuddleActive={lilithBloodPuddle} hitAt={bossHitAt} defeatedAt={deathAt} rain={rain} reducedMotion={reducedMotion} /></Suspense>
                 : godzilla
                   ? <Suspense fallback={null}><GodzillaArena slots={actorSlots} trial={godzillaTrial} hitAt={bossHitAt} defeatedAt={deathAt} rain={rain} reducedMotion={reducedMotion} /></Suspense>
-                  : jackpot
-                    ? <Suspense fallback={null}><JackpotArena show={jackpotShow ?? {}} seats={actorSlots} hitAt={bossHitAt} reducedMotion={reducedMotion} /></Suspense>
+                  : casino
+                    ? <Suspense fallback={null}><JackpotArena show={jackpotShow ?? {}} seats={actorSlots} hitAt={bossHitAt} reducedMotion={reducedMotion} mimic={mimic ? mimicShow ?? { actions: [] } : undefined} /></Suspense>
                   : <RitualTable bossId={bossId} slotCount={count} reducedMotion={reducedMotion} sea={sea} rain={rain} referenceWater={referenceWater} ikiTrial={deathAt === undefined ? ikiTrial : undefined} defeatedAt={deathAt} beamReach={beaconDistance} occupiedBerths={occupiedBerths} />)}
       {rain && !sea && !reducedMotion && <RainField bloodRain={lilith} />}
       <ActorShadowProxies actors={actorSlots} sea={sea} bossId={bossId} chestVisible={chestVisible && !spiderLootStyle}
@@ -1200,7 +1237,7 @@ export function RaidScene({
       {godzillaChestAt !== undefined && <GodzillaTreasureDrop startedAt={godzillaChestAt} reducedMotion={reducedMotion} />}
       {(kalma || arenaPreview) && deathAt !== undefined && <IkiTreasure startedAt={deathAt} position={[0, -.37, -2.30]} />}
       {sea && <IkiTursoActor defeatedAt={deathAt} trial={ikiTrial} reducedMotion={reducedMotion} beam={beaconDistance} />}
-      {!jackpot && <BossFloorGauge
+      {!jackpot && !(mimic && mimicShow?.revealAt === undefined) && <BossFloorGauge
         seaTrial={deathAt === undefined ? ikiTrial : undefined}
         reducedMotion={reducedMotion}
         bossId={bossId}
@@ -1223,7 +1260,7 @@ export function RaidScene({
           actors={actorSlots}
           showBoss={!authoredArena}
           spiderShadow={bossId === 'spider' ? spiderShadow : undefined}
-          bossId={bossId === 'iki-turso' ? 'angler' : bossId === 'kalma' || bossId === 'kitt' || bossId === 'sandworm' || bossId === 'gunslinger' || bossId === 'lilith' || bossId === 'godzilla' || bossId === 'jackpot' ? 'warden' : bossId}
+          bossId={bossId === 'iki-turso' ? 'angler' : bossId === 'kalma' || bossId === 'kitt' || bossId === 'sandworm' || bossId === 'gunslinger' || bossId === 'lilith' || bossId === 'godzilla' || bossId === 'jackpot' || bossId === 'mimic' ? 'warden' : bossId}
           bossHealth={bossHp}
           bossHitAt={bossHitAt}
           bossAttackAt={bossAttackAt}
@@ -1247,7 +1284,7 @@ export function RaidScene({
           <FlyingLootPacks
             drops={chestDrops}
             startedAt={lootAt}
-            origin={jackpot ? jackpotLootOrigin : kitt ? kittLootOrigin : sandworm ? sandwormLootOrigin : gunslinger ? gunslingerLootOrigin : lilith ? lilithLootOrigin : godzilla ? godzillaLootOrigin : spider ? spiderLootOrigin : undefined}
+            origin={jackpot ? jackpotLootOrigin : mimic ? mimicLootOrigin : kitt ? kittLootOrigin : sandworm ? sandwormLootOrigin : gunslinger ? gunslingerLootOrigin : lilith ? lilithLootOrigin : godzilla ? godzillaLootOrigin : spider ? spiderLootOrigin : undefined}
             riseFromChest={spiderLootStyle}
             slotPositions={slotPositions}
             onDropLand={onDropLand ?? (() => {})}
@@ -1259,7 +1296,7 @@ export function RaidScene({
         )}
         {spiderLootStyle && chestVisible && goldFlights.length > 0 && (
           <FlyingGoldCoins flights={goldFlights} startedAt={lootAt} slotPositions={slotPositions}
-            origin={jackpot ? jackpotLootOrigin : kitt ? kittLootOrigin : sandworm ? sandwormLootOrigin : gunslinger ? gunslingerLootOrigin : lilith ? lilithLootOrigin : godzilla ? godzillaLootOrigin : spiderLootOrigin} reducedMotion={reducedMotion} />
+            origin={jackpot ? jackpotLootOrigin : mimic ? mimicLootOrigin : kitt ? kittLootOrigin : sandworm ? sandwormLootOrigin : gunslinger ? gunslingerLootOrigin : lilith ? lilithLootOrigin : godzilla ? godzillaLootOrigin : spiderLootOrigin} reducedMotion={reducedMotion} />
         )}
       </Suspense>
       <Suspense fallback={null}>

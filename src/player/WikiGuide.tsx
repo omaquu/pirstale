@@ -68,6 +68,15 @@ const bossAttacks: Record<keyof typeof raidBosses, [string, string][]> = {
     [`🪙🪙🪙 Kolikkosade (${jackpotChances.coinRain} %)`, `Yhteiskombo: jokainen osallistuja saa ${jackpotCoinRainGold.toLocaleString('fi-FI')} kultaa.`],
     [`Ei voittoa (${jackpotChances.loss} %)`, 'Kelat jäävät sekaisin, eikä pyöräyttäjä menetä mitään.'],
   ],
+  mimic: [
+    ['Naamio (1. kierros)', 'Mimic esiintyy Onnenpottina ja häviää aina aloitteen. Jokainen lyö konetta ja vetää vivusta, mutta yksikään pyöräytys ei voita.'],
+    ['Paljastus & Peilikosto', 'Kierroksen jälkeen kone avaa leukansa ja palauttaa jokaiselle pelaajalle tämän oman ensimmäisen iskun. Vain imukilpi auttaa.'],
+    ['Kielenisku (1 kohde · Stun)', 'Pitkä kieli sinkoaa pelaajaan ja tainnuttaa 1 kierrokseksi.'],
+    ['Ahmaisu (2 kohd. · Myrkky)', 'Mimic syöksyy eteenpäin ja haukkaa kahta vierekkäistä pelaajaa. Kuola myrkyttää 2 kierrokseksi.'],
+    ['Kolikkosylky (3 kohd.)', 'Mimic sylkee kolikoita kolmeen pelaajaan.'],
+    ['Kelamyrsky (Kaikki · Sokeus)', 'Kelat pyörivät hulluna ja hedelmät lentävät kaikkiin. Sokeus 2 kierrosta.'],
+    ['Buffivarkaus', 'Pelaajien buffiultimatet päätyvät Mimicille: se parantuu ja vahvistuu, ja pelaajat saavat vastaavan debuffin (hyökkäys → Pelko, kriittisyys → Krit -50 %).'],
+  ],
 }
 
 export const guideTitles = {

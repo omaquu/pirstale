@@ -136,3 +136,9 @@ export const jackpotFinaleText = {
   win: '🎰 Onnenpotti maksoi! Voitot lentävät voittajille.',
   loss: '💔 Kukaan ei voittanut tällä kertaa… Onnenpotti jäi tyhjäksi.',
 }
+
+/** Losing reels for a disguised spin (the Mimic never pays). */
+export function jackpotLossSymbols(index) {
+  const i = Math.abs(Math.floor(Number(index) || 0)) % nearMisses.length
+  return nearMisses[i]
+}

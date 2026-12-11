@@ -3,20 +3,24 @@
 // alone. All timings come from src/cards/jackpotRaid.mjs; the server decided every result.
 import { Html } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  AdditiveBlending, Color, DoubleSide, Euler, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Object3D, Quaternion, Vector3,
+  AdditiveBlending, CanvasTexture, Color, DoubleSide, RepeatWrapping, SRGBColorSpace, type Texture, Euler, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Object3D, Quaternion, Vector3,
 } from 'three'
-import { JACKPOT_BASE_Z, JACKPOT_MACHINE_SCALE, jackpotResultText } from '../../cards/jackpotRaid.mjs'
+import { JACKPOT_BASE_Z, JACKPOT_MACHINE_SCALE, jackpotResultText, jackpotSymbols } from '../../cards/jackpotRaid.mjs'
 import { ArenaArtLayer } from '../ArenaArtLayer'
 import { getDevRenderSettings, SHAPE_INDEX } from '../devRenderSettings'
 import {
-  cue, currentTurn, easeOutBack, isWin, playbackAges, reelPosition, reelsSpinning, type JackpotShow, type JackpotTurn,
+  cue, currentTurn, easeOutBack, isWin, playbackAges, reelOrder, reelPosition, reelsSpinning, reelState, type JackpotShow, type JackpotTurn,
 } from './jackpotPlayback'
 import { getJackpotDioramaCloud, JACKPOT_GROUPS, JACKPOT_PIVOTS, REEL_STEP, TABLE_RX, TABLE_RZ } from './jackpotSceneData'
 import { createJackpotCloudObjects } from './jackpotSplatMaterial'
 
+import { mimicPose, type MimicShow } from '../mimic/mimicPlayback'
+
 export type { JackpotShow, JackpotTurn } from './jackpotPlayback'
+
+const MimicEffects = lazy(() => import('../mimic/MimicEffects'))
 
 type Seat = { id: string; position: [number, number, number] }
 
@@ -50,6 +54,13 @@ function pivotRotation(pivot: readonly [number, number, number], rx: number, ry:
   return out.multiply(TMP_A)
 }
 
+/** Scale about the hidden point inside the body: 0 collapses the Mimic-only parts out of sight. */
+function hideAbout(amount: number, out: Matrix4) {
+  const [hx, hy, hz] = JACKPOT_PIVOTS.HIDE
+  const k = Math.max(0.0001, amount)
+  return out.makeTranslation(hx, hy, hz).multiply(TMP_B.makeScale(k, k, k)).multiply(TMP_A.makeTranslation(-hx, -hy, -hz))
+}
+
 /** Recent turn result (seconds since it landed), for machine reactions. */
 function lastResult(show: JackpotShow, now: number) {
   let found: { turn: JackpotTurn; age: number } | undefined
@@ -59,13 +70,15 @@ function lastResult(show: JackpotShow, now: number) {
 
 /* ---------------------------------------------------------------- machine */
 
-function SplatCasino({ show, hitAt, reducedMotion }: { show: JackpotShow; hitAt: number; reducedMotion: boolean }) {
-  const cloud = useMemo(() => getJackpotDioramaCloud(), [])
+function SplatCasino({ show, hitAt, reducedMotion, mimic, seats }: { show: JackpotShow; hitAt: number; reducedMotion: boolean; mimic?: MimicShow; seats: Seat[] }) {
+  const isMimic = Boolean(mimic)
+  const cloud = useMemo(() => getJackpotDioramaCloud(isMimic), [isMimic])
   const objs = useMemo(() => createJackpotCloudObjects(cloud), [cloud])
   useEffect(() => () => objs.dispose(), [objs])
   const proxy = useRef<Group>(null)
   const cabinet = useMemo(() => new Matrix4(), [])
   const local = useMemo(() => new Matrix4(), [])
+  const lid = useMemo(() => new Matrix4(), [])
 
   useFrame((state) => {
     const t = state.clock.getElapsedTime()
@@ -92,28 +105,50 @@ function SplatCasino({ show, hitAt, reducedMotion }: { show: JackpotShow; hitAt:
     const sigh = lost && lost.age < 2.2 ? Math.sin(clamp01(lost.age / 2.2) * Math.PI) : 0
     const slump = Math.max(sigh * 0.5, finaleLost ? cue(finaleAge, 0.4, 1.8) : 0)
     const idle = reducedMotion ? 0 : Math.sin(t * 1.7) * 0.006
-    TMP_S.set(S * (1 + (1 - squash) * 0.6), S * (squash - 0.04 * slump), S)
-    TMP_Q.setFromEuler(TMP_E.set(-0.12 * slump, yaw, wobble + 0.05 * slump, 'YXZ'))
-    cabinet.compose(TMP_V.set(0, y + hop + idle - 0.06 * slump, JACKPOT_BASE_Z), TMP_Q, TMP_S)
+    // Mimic: the same cabinet, posed by its moves once the disguise drops.
+    const mp = mimicPose(mimic, now, (id) => seatOf(seats, id))
+    const rattle = reducedMotion ? 0 : mp.shake * (Math.sin(t * 61) * 0.035 + Math.sin(t * 37) * 0.02)
+    const swell = 1 + mp.swell
+    TMP_S.set(S * (1 + (1 - squash) * 0.6) * swell, S * (squash - 0.04 * slump) * swell, S * swell)
+    TMP_Q.setFromEuler(TMP_E.set(-0.12 * slump - mp.tilt, yaw + mp.yaw + rattle * 0.6, wobble + 0.05 * slump + rattle, 'YXZ'))
+    cabinet.compose(TMP_V.set(mp.dx, y + hop + idle - 0.06 * slump + mp.lift * S - mp.sink, JACKPOT_BASE_Z + mp.dz), TMP_Q, TMP_S)
+    // The lid (upper jaw) hinges back from the body's rear edge.
+    pivotRotation(JACKPOT_PIVOTS.HINGE, -mp.open * 0.95, 0, 0, local)
+    lid.copy(cabinet).multiply(local)
 
     const mats = objs.groupMats
     mats[JACKPOT_GROUPS.STATIC].identity()
     mats[JACKPOT_GROUPS.TABLE_LIGHTS].identity()
-    mats[JACKPOT_GROUPS.CABINET].copy(cabinet)
-    mats[JACKPOT_GROUPS.BULBS].copy(cabinet)
+    mats[JACKPOT_GROUPS.CABINET].copy(lid)
+    mats[JACKPOT_GROUPS.BULBS].copy(lid)
+    mats[JACKPOT_GROUPS.JAW].copy(cabinet)
+    mats[JACKPOT_GROUPS.JAW_BULBS].copy(cabinet)
+    hideAbout(mp.appear, local)
+    mats[JACKPOT_GROUPS.UPPER_FLESH].copy(lid).multiply(local)
+    mats[JACKPOT_GROUPS.LOWER_FLESH].copy(cabinet).multiply(local)
+    // Tongue: rotate about its root, then stretch along +z.
+    const [rx, ry, rz] = JACKPOT_PIVOTS.TONGUE_ROOT
+    TMP_Q.setFromEuler(TMP_E.set(mp.tonguePitch, mp.tongueYaw, 0, 'YXZ'))
+    local.compose(TMP_V.set(rx, ry, rz), TMP_Q, TMP_S.set(mp.appear, mp.appear, Math.max(0.001, mp.appear * mp.tongue)))
+    mats[JACKPOT_GROUPS.TONGUE].copy(cabinet).multiply(local).multiply(TMP_A.makeTranslation(-rx, -ry, -rz))
+    // Legs unfold from the plinth and stretch so the feet stay on the felt while the body is lifted.
+    const hip = 0.42
+    const legY = mp.legs > 0.001 ? (hip + mp.lift) / (hip - 0.02) : 0.001
+    local.compose(TMP_V.set(0, hip, 0), TMP_Q.identity(), TMP_S.set(Math.max(0.001, mp.legs), Math.max(0.001, legY * mp.legs), Math.max(0.001, mp.legs)))
+    mats[JACKPOT_GROUPS.LEGS].copy(cabinet).multiply(local).multiply(TMP_A.makeTranslation(0, -hip, 0))
     for (let reel = 0; reel < 3; reel++) {
-      const angle = reelPosition(reel, show, now) * REEL_STEP
+      const angle = (reelPosition(reel, show, now) + mp.reelSpin * t * (9 + reel * 3)) * REEL_STEP
       pivotRotation([0, JACKPOT_PIVOTS.REEL_Y, JACKPOT_PIVOTS.REEL_Z], angle, 0, 0, local)
-      mats[JACKPOT_GROUPS.REEL_0 + reel].copy(cabinet).multiply(local)
+      mats[JACKPOT_GROUPS.REEL_0 + reel].copy(lid).multiply(local)
     }
     const pull = spinAge > -0.45 && spinAge < 0.9
       ? spinAge < 0 ? cue(spinAge, -0.45, -0.03) : 1 - easeOutBack(clamp01(spinAge / 0.9))
       : 0
     pivotRotation(JACKPOT_PIVOTS.LEVER, pull * 1.05, 0, 0, local)
-    mats[JACKPOT_GROUPS.LEVER].copy(cabinet).multiply(local)
+    mats[JACKPOT_GROUPS.LEVER].copy(lid).multiply(local)
     const droop = finaleLost ? -0.14 * cue(finaleAge, 1.2, 1.8) : 0
     pivotRotation([JACKPOT_PIVOTS.SIGN[0] + 0.7, JACKPOT_PIVOTS.SIGN[1], JACKPOT_PIVOTS.SIGN[2]], 0, 0, droop, local)
-    mats[JACKPOT_GROUPS.SIGN].copy(cabinet).multiply(local)
+    mats[JACKPOT_GROUPS.SIGN].copy(lid).multiply(local)
 
     // Lights: bulbs chase faster while the reels spin, go rainbow on a win and die out when sad.
     const lit = introAge < 2.7 ? 0 : introAge < 3.6 ? (introAge - 2.7) / 0.9 : 1
@@ -125,6 +160,8 @@ function SplatCasino({ show, hitAt, reducedMotion }: { show: JackpotShow; hitAt:
     let sign = introAge < 2.9 ? 0.1 : introAge < 3.3 ? (rand(Math.floor(t * 30)) > 0.5 ? 1 : 0.1) : 1
     if (rainbow > 0) sign = 1.2 + 0.4 * Math.sin(t * 16)
     if (finaleLost) sign = finaleAge < 1.4 ? (rand(Math.floor(t * 22)) > 0.55 ? 0.7 : 0.08) : 0.18
+    sad = Math.max(sad, mp.sad)
+    if (mp.sad > 0) bulbOn *= 1 - mp.sad * 0.85
     if (reducedMotion) sad = Math.min(sad, 0.6)
     const hitFlash = struck >= 0 && struck < 0.18 ? 1 - struck / 0.18 : 0
     const shape = SHAPE_INDEX[cfg.splatShape] ?? 0
@@ -144,6 +181,7 @@ function SplatCasino({ show, hitAt, reducedMotion }: { show: JackpotShow; hitAt:
       u.uSad.value = sad
       u.uWin.value = rainbow
       u.uHitFlash.value = hitFlash
+      u.uRage.value = mp.rage
       u.uPulsePower.value = won ? (1 - cue(won.age, 0, 1.4)) * 1.2 : 0
       u.uPulseRadius.value = won ? 0.6 + won.age * 3.2 : 0
       u.uPulseColor.value.set(won?.turn.prize === 'hero' ? '#ffe36a' : '#ffc23a')
@@ -154,6 +192,7 @@ function SplatCasino({ show, hitAt, reducedMotion }: { show: JackpotShow; hitAt:
     softU.uBulbOn.value = bulbOn
     softU.uSignLevel.value = sign
     softU.uSad.value = sad
+    softU.uRage.value = mp.rage
 
     if (proxy.current) {
       proxy.current.matrix.copy(cabinet)
@@ -517,6 +556,130 @@ function SadCloud({ show, reducedMotion }: { show: JackpotShow; reducedMotion: b
   </>
 }
 
+/* ------------------------------------------------------ table reel panel */
+
+const PANEL_POS: [number, number, number] = [0, 0.21, -0.75]
+const PANEL_VISIBLE = 1.55
+
+function canvasTexture(width: number, height: number, paint: (ctx: CanvasRenderingContext2D) => void) {
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  paint(canvas.getContext('2d')!)
+  const texture = new CanvasTexture(canvas)
+  texture.colorSpace = SRGBColorSpace
+  texture.anisotropy = 8
+  return texture
+}
+
+function reelStripTexture() {
+  const cell = 192
+  return canvasTexture(cell, cell * reelOrder.length, (ctx) => {
+    reelOrder.forEach((key, i) => {
+      const y = i * cell
+      const g = ctx.createLinearGradient(0, y, 0, y + cell)
+      g.addColorStop(0, '#f3e3c4')
+      g.addColorStop(0.5, '#fffaf0')
+      g.addColorStop(1, '#f3e3c4')
+      ctx.fillStyle = g
+      ctx.fillRect(0, y, cell, cell)
+      ctx.fillStyle = '#c99a4b'
+      ctx.fillRect(0, y, cell, 4)
+      ctx.font = '120px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif'
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.fillText(jackpotSymbols[key].icon, cell / 2, y + cell / 2 + 8)
+    })
+  })
+}
+
+function shadeTexture() {
+  return canvasTexture(8, 128, (ctx) => {
+    const g = ctx.createLinearGradient(0, 0, 0, 128)
+    g.addColorStop(0, 'rgba(14,4,22,.9)')
+    g.addColorStop(0.28, 'rgba(14,4,22,0)')
+    g.addColorStop(0.72, 'rgba(14,4,22,0)')
+    g.addColorStop(1, 'rgba(14,4,22,.9)')
+    ctx.fillStyle = g
+    ctx.fillRect(0, 0, 8, 128)
+  })
+}
+
+/**
+ * The same three reels, big and flat on the felt between the machine and the heroes, so the
+ * result can be followed from a top-down camera too.
+ */
+function TableReels({ show }: { show: JackpotShow }) {
+  const strip = useDisposable(reelStripTexture)
+  const shade = useDisposable(shadeTexture)
+  const maps = useMemo(() => [0, 1, 2].map(() => {
+    const map = strip.clone()
+    map.wrapT = RepeatWrapping
+    map.repeat.set(1, PANEL_VISIBLE / reelOrder.length)
+    map.needsUpdate = true
+    return map
+  }), [strip])
+  useEffect(() => () => maps.forEach((map: Texture) => map.dispose()), [maps])
+  const frameMats = useMemo(() => [0, 1, 2].map(() => new MeshBasicMaterial({ color: '#c99a4b', toneMapped: false })), [])
+  useEffect(() => () => frameMats.forEach((mat) => mat.dispose()), [frameMats])
+  const glowMat = useDisposable(() => new MeshBasicMaterial({ color: '#ffd45a', transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, toneMapped: false }))
+  const payline = useDisposable(() => new MeshBasicMaterial({ color: '#ff3f6a', toneMapped: false }))
+  useFrame(() => {
+    const now = performance.now()
+    const t = now / 1000
+    maps.forEach((map, reel) => {
+      const p = reelPosition(reel, show, now)
+      map.offset.y = 1 - (p + 0.5 + PANEL_VISIBLE / 2) / reelOrder.length
+    })
+    const { turn } = currentTurn(show, now)
+    const { stopped, tease } = reelState(show, now)
+    const resultAge = turn ? (now - turn.resultAt) / 1000 : -1
+    const won = turn && resultAge >= 0 && isWin(turn.prize)
+    const lost = turn && resultAge >= 0 && !isWin(turn.prize)
+    frameMats.forEach((mat, reel) => {
+      if (won) mat.color.setHSL(turn.prize === 'hero' ? (t * 1.4 + reel / 3) % 1 : 0.12, 1, Math.sin(t * 18 + reel) > 0 ? 0.62 : 0.42)
+      else if (lost) mat.color.set('#56607a')
+      else if (tease && reel === 2) mat.color.set(Math.sin(t * 16) > 0 ? '#ff3f6a' : '#ffd45a')
+      else mat.color.set(stopped > reel ? '#ffd45a' : '#c99a4b')
+    })
+    payline.color.set(won ? '#ffe36a' : tease ? '#ff3f6a' : '#ff6f8f').multiplyScalar(won ? 1.4 + 0.5 * Math.sin(t * 18) : 1)
+    glowMat.color.set(won ? '#ffd45a' : lost ? '#4c78c8' : tease ? '#ff3f6a' : '#ff9bd2')
+    glowMat.opacity = won ? 0.55 * (1 - cue(resultAge, 1.6, 2.6)) + 0.15 : lost ? 0.22 * (1 - cue(resultAge, 1.6, 2.6)) : tease ? 0.25 + 0.15 * Math.sin(t * 16) : 0.1
+  })
+  const reelW = 0.72
+  const reelH = 0.72
+  const gap = 0.12
+  // A low display stand leaning back towards the machine: readable from the front and from above.
+  return <group position={PANEL_POS} rotation={[-Math.PI / 2 + 0.42, 0, 0]}>
+    <mesh position={[0, 0, -0.02]} material={glowMat} renderOrder={7}>
+      <planeGeometry args={[3.1, 1.3]} />
+    </mesh>
+    <mesh position={[0, 0, -0.012]} renderOrder={7}>
+      <boxGeometry args={[2.68, 0.98, 0.02]} />
+      <meshStandardMaterial color="#2b0f3e" metalness={0.4} roughness={0.5} />
+    </mesh>
+    {maps.map((map, reel) => {
+      const x = (reel - 1) * (reelW + gap)
+      return <group key={reel} position={[x, 0, 0]}>
+        <mesh position={[0, 0, -0.001]} material={frameMats[reel]} renderOrder={7}>
+          <planeGeometry args={[reelW + 0.05, reelH + 0.05]} />
+        </mesh>
+        <mesh renderOrder={7}>
+          <planeGeometry args={[reelW, reelH]} />
+          <meshBasicMaterial map={map} toneMapped={false} />
+        </mesh>
+        <mesh position={[0, 0, 0.001]} renderOrder={7}>
+          <planeGeometry args={[reelW, reelH]} />
+          <meshBasicMaterial map={shade} transparent depthWrite={false} />
+        </mesh>
+      </group>
+    })}
+    <mesh position={[0, 0, 0.002]} material={payline} renderOrder={7}>
+      <planeGeometry args={[2.6, 0.018]} />
+    </mesh>
+  </group>
+}
+
 /* ---------------------------------------------------------------- labels */
 
 type SeatLabel = { id: string; kind: 'turn' | 'win' | 'loss'; text: string; fresh: boolean }
@@ -542,11 +705,13 @@ function seatLabels(show: JackpotShow, now: number): SeatLabel[] {
   return labels
 }
 
-function SeatBadges({ show, seats }: { show: JackpotShow; seats: Seat[] }) {
-  const [labels, setLabels] = useState<SeatLabel[]>(() => seatLabels(show, performance.now()))
+function SeatBadges({ show, seats, mimic }: { show: JackpotShow; seats: Seat[]; mimic?: MimicShow }) {
+  // The Mimic's reveal ends the slot game: the result badges clear off the table.
+  const labelsAt = (now: number) => mimic?.revealAt !== undefined && now >= mimic.revealAt + 2000 ? [] : seatLabels(show, now)
+  const [labels, setLabels] = useState<SeatLabel[]>(() => labelsAt(performance.now()))
   const key = useRef('')
   useFrame(() => {
-    const next = seatLabels(show, performance.now())
+    const next = labelsAt(performance.now())
     const nextKey = next.map((row) => `${row.id}:${row.kind}:${row.fresh}`).join('|')
     if (nextKey !== key.current) {
       key.current = nextKey
@@ -586,10 +751,11 @@ const bannerText: Record<BannerKind, { title: string; text: (name?: string) => s
   'finale-loss': { title: 'Ei voittoa tällä kertaa…', text: () => '💔 Onnenpotti jäi kaikilta tyhjäksi', css: 'loss' },
 }
 
-function Banners({ show }: { show: JackpotShow }) {
-  const [state, setState] = useState(() => bannerKind(show, performance.now()))
+function Banners({ show, mimic }: { show: JackpotShow; mimic?: MimicShow }) {
+  const kindAt = (now: number) => mimic?.revealAt !== undefined && now >= mimic.revealAt ? null : bannerKind(show, now)
+  const [state, setState] = useState(() => kindAt(performance.now()))
   useFrame(() => {
-    const next = bannerKind(show, performance.now())
+    const next = kindAt(performance.now())
     if (next?.kind !== state?.kind || next?.name !== state?.name) setState(next)
   })
   if (!state) return null
@@ -602,23 +768,27 @@ function Banners({ show }: { show: JackpotShow }) {
   </Html>
 }
 
-export default function JackpotArena({ show, seats = [], hitAt = -Infinity, reducedMotion }: {
+export default function JackpotArena({ show, seats = [], hitAt = -Infinity, reducedMotion, mimic }: {
   show: JackpotShow
   seats?: Seat[]
   hitAt?: number
   reducedMotion: boolean
+  /** Mimic raid: the same casino, until the disguise drops. */
+  mimic?: MimicShow
 }) {
   return <>
-    <SplatCasino show={show} hitAt={hitAt} reducedMotion={reducedMotion} />
+    <SplatCasino show={show} hitAt={hitAt} reducedMotion={reducedMotion} mimic={mimic} seats={seats} />
+    {mimic && <Suspense fallback={null}><MimicEffects show={mimic} seats={seats} reducedMotion={reducedMotion} /></Suspense>}
     <TrapdoorGlow show={show} />
     <Spotlights show={show} reducedMotion={reducedMotion} />
     <GodRays show={show} />
+    <TableReels show={show} />
     <ActiveSeat show={show} seats={seats} />
     <CoinFlights show={show} seats={seats} reducedMotion={reducedMotion} />
     <SeatReactions show={show} seats={seats} reducedMotion={reducedMotion} />
     <Confetti show={show} reducedMotion={reducedMotion} />
     <SadCloud show={show} reducedMotion={reducedMotion} />
-    <SeatBadges show={show} seats={seats} />
-    <Banners show={show} />
+    <SeatBadges show={show} seats={seats} mimic={mimic} />
+    <Banners show={show} mimic={mimic} />
   </>
 }

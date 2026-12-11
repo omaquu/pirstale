@@ -55,6 +55,12 @@ export const raidBosses = {
     resistances: [], weaknesses: [],
     equipDropMult: 0, heroDropMult: 0, rarityBonus: 0, goldReward: 0, difficulty: 1,
   },
+  // Preview only until the owner approves: disguised as Onnenpotti (src/cards/mimicCombat.mjs).
+  mimic: {
+    id: 'mimic', name: 'Mimic', element: 'gold', baseline5Hp: 700,
+    resistances: ['gold'], weaknesses: ['fire', 'lightning'],
+    equipDropMult: 1.46, heroDropMult: 1.44, rarityBonus: 24, goldReward: 1, difficulty: 1.24,
+  },
 }
 
 export const defaultRaidBoss = 'iki-turso'

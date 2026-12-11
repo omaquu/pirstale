@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { freshCondition, starterDraft, weaponCards, collection } from '../src/cards/equipment.mjs'
 import { starterHero } from '../src/cards/heroes.mjs'
-import { jackpotChances, jackpotCoinRainGold, jackpotTiming, resolveJackpotSpin } from '../src/cards/jackpotRaid.mjs'
+import { jackpotChances, jackpotCoinRainGold, jackpotResultAfterSpinMs, jackpotReelStops, jackpotTiming, resolveJackpotSpin } from '../src/cards/jackpotRaid.mjs'
 import { isOfficialRaidBoss, isRaidBoss } from '../src/cards/raidBosses.mjs'
 import { lootFlightStart, podiumStartsAt, spiderGoldFlights } from '../src/cards/raidResults.mjs'
 import { rollRaidWeather } from '../src/cards/raidWeather.mjs'
@@ -56,8 +56,8 @@ for (const count of [1, 5, 12]) {
     assert.deepEqual(results.map(ev => ev.slotId), ids)
     for (let i = 0; i < count; i++) {
       assert.equal(spins[i].atMs, attacks[i].atMs + jackpotTiming.leverAfterHitMs)
-      assert.equal(results[i].atMs, spins[i].atMs + jackpotTiming.resultAfterSpinMs)
-      if (i + 1 < count) assert.ok(attacks[i + 1].atMs > results[i].atMs, 'the next turn starts after the result is shown')
+      assert.equal(results[i].atMs, spins[i].atMs + jackpotResultAfterSpinMs(spins[i].jackpotSymbols))
+      if (i + 1 < count) assert.equal(attacks[i + 1].atMs, results[i].atMs + jackpotTiming.holdAfterResultMs, 'the next turn starts after the result is shown')
     }
     const done = result.timeline.find(ev => ev.kind === 'boss_down')
     assert.equal(done.atMs, results.at(-1).atMs + jackpotTiming.finaleAfterLastResultMs)
@@ -68,6 +68,14 @@ for (const count of [1, 5, 12]) {
     }
   })
 }
+
+test('reels stop one by one and the last one teases when the first two match', () => {
+  const plain = jackpotReelStops(['cherry', 'bell', 'lemon'])
+  const tease = jackpotReelStops(['hero', 'hero', 'grape'])
+  assert.ok(plain[0] < plain[1] && plain[1] < plain[2])
+  assert.ok(plain[2] - plain[1] >= plain[1] - plain[0], 'the last reel is the slowest')
+  assert.ok(tease[2] > plain[2], 'a possible win keeps the last reel spinning longer')
+})
 
 test('prizes are personal: winners get their own prize and losers get nothing', () => {
   const result = resolveJackpotRound(round(6, 'mixed'))
@@ -135,13 +143,13 @@ test('when nobody wins the round plays the sad ending', () => {
   assert.ok(Object.values(result.outcomes).every(outcome => outcome.goldWon === 0 && outcome.heroPackIds.length === 0))
 })
 
-test('coins fly from the machine after the payout and before the podium', () => {
-  const result = resolveJackpotRound(round(3, 'gold'))
+test('prizes are not flown a second time when the round ends', () => {
+  const result = resolveJackpotRound(round(3, 'hero'))
   const reward = { bossId: 'jackpot', phase: 'REWARD', winner: 'party', startedAt: 20000, defeatedAt: 19000,
     chestDrops: result.chestDrops, combatReport: result.combatReport }
-  assert.equal(spiderGoldFlights(reward).length, 3)
-  assert.equal(lootFlightStart(0, 19000, true, 'jackpot'), 19000 + jackpotTiming.lootOpenMs)
-  assert.ok(podiumStartsAt(reward) > 20000)
+  assert.equal(spiderGoldFlights(reward).length, 0, 'coins already flew to each winner after their spin')
+  assert.equal(lootFlightStart(20000, 19000, true, 'jackpot'), 20000)
+  assert.equal(podiumStartsAt(reward), 22200)
 })
 
 test('settlement pays prizes on the server and spends no durability', async () => {

@@ -368,6 +368,16 @@ export class KittSurface {
     })
   }
 
+  /** Moves solid and soft splats of one group to another where the predicate on position holds. */
+  regroup(from: number, to: number, where: (p: Vec3) => boolean) {
+    for (const bucket of [this.solid, this.soft]) {
+      for (let i = 0; i < bucket.group.length; i++) {
+        if (bucket.group[i] !== from) continue
+        if (where([bucket.pos[i * 3], bucket.pos[i * 3 + 1], bucket.pos[i * 3 + 2]])) bucket.group[i] = to
+      }
+    }
+  }
+
   finish(bossGroups: ReadonlySet<number>): KittDioramaCloud {
     const split = (keepBoss: boolean): SolidBucket => {
       const pos: number[] = []

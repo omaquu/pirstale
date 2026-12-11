@@ -2,7 +2,7 @@
 // hero's result so far. It stays readable even when the camera looks straight down.
 import { useEffect, useRef, useState } from 'react'
 import { jackpotResultText, jackpotSymbols } from '../../cards/jackpotRaid.mjs'
-import { currentTurn, isWin, reelOrder, reelPosition, type JackpotShow } from './jackpotPlayback'
+import { currentTurn, isWin, reelOrder, reelPosition, reelState, type JackpotShow } from './jackpotPlayback'
 
 const CELL = 46
 const prizeIcon = { hero: '🃏', gear: '⚔️', gold: '🪙', coinRain: '🌧️🪙', loss: '💔' } as const
@@ -60,7 +60,7 @@ export function JackpotHud({ show }: { show: JackpotShow }) {
         {!finale && turn && <span>{index + 1}/{turns.length}</span>}
       </div>
       <div className="jackpot-hud-result">
-        {finale ? '' : turn && showResult ? jackpotResultText(turn.prize, turn.gold) : turn ? 'Kelat pyörivät…' : ''}
+        {finale ? '' : turn && showResult ? jackpotResultText(turn.prize, turn.gold) : turn ? reelState(show, now).tease ? '🤞 Viimeinen kela ratkaisee…' : 'Kelat pyörivät…' : ''}
       </div>
       <ol className="jackpot-hud-players">
         {turns.map((row, i) => {

@@ -1,7 +1,7 @@
 // Shared playback helpers for the Onnenpotti raid: the 3D arena, the bottom reel strip and the
 // camera all read the same turn list, built from the server timeline.
 import { MathUtils } from 'three'
-import { jackpotTiming, type JackpotPrize, type JackpotSymbol } from '../../cards/jackpotRaid.mjs'
+import { jackpotReelStops, type JackpotPrize, type JackpotSymbol } from '../../cards/jackpotRaid.mjs'
 
 export type JackpotTurn = {
   slotId: string
@@ -68,12 +68,18 @@ export function reelPosition(reel: number, show: JackpotShow, now: number) {
   if (!turn) return p
   const spinAge = (now - turn.spinAt) / 1000
   if (spinAge < 0) return p
-  const stop = jackpotTiming.reelStopsMs[reel] / 1000
+  const stops = jackpotReelStops(turn.symbols)
+  const stop = stops[reel] / 1000
+  const tease = reel === 2 && stops[2] > stops[1] + 1600
   const target = reelOrder.indexOf(turn.symbols[reel])
   const delta = (((target - start) % reelOrder.length) + reelOrder.length) % reelOrder.length
-  const travel = reelOrder.length * Math.max(1, Math.round((stop * 11) / reelOrder.length)) + delta
-  // Wind-up, long blur, then an elastic snap onto the payline.
-  p = start - (spinAge < 0.2 ? 0.25 * Math.sin((spinAge / 0.2) * Math.PI) : 0) + travel * easeInOutCubic(clamp01(spinAge / stop))
+  const laps = Math.max(1, Math.round(((tease ? 3.2 : stop) * 9) / reelOrder.length))
+  const travel = reelOrder.length * laps + delta
+  // Wind-up, long blur, then the reel slows and snaps onto the payline. The teasing last reel
+  // keeps a long, slow crawl so every symbol passing the line is readable.
+  const u = clamp01(spinAge / stop)
+  const ease = tease ? 1 - (1 - u) ** 4 : easeInOutCubic(u)
+  p = start - (spinAge < 0.2 ? 0.25 * Math.sin((spinAge / 0.2) * Math.PI) : 0) + travel * ease
   if (spinAge > stop) {
     const after = spinAge - stop
     p += Math.sin(after * 22) * 0.16 * Math.exp(-after * 9)
@@ -81,10 +87,19 @@ export function reelPosition(reel: number, show: JackpotShow, now: number) {
   return p
 }
 
+/** Seconds of the current turn's reels: which have stopped and whether the last one teases. */
+export function reelState(show: JackpotShow, now: number) {
+  const { turn } = currentTurn(show, now)
+  if (!turn) return { stopped: 3, tease: false, spinning: false }
+  const age = now - turn.spinAt
+  const stops = jackpotReelStops(turn.symbols)
+  const stopped = age < 0 ? 3 : stops.filter((ms) => age >= ms).length
+  return { stopped, tease: stops[2] > stops[1] + 1600 && stopped === 2, spinning: age >= 0 && stopped < 3 }
+}
+
 /** Reels are still turning for the current turn. */
 export function reelsSpinning(show: JackpotShow, now: number) {
   const { turn } = currentTurn(show, now)
   if (!turn) return false
-  const age = now - turn.spinAt
-  return age >= 0 && age < jackpotTiming.reelStopsMs[2]
+  return reelState(show, now).spinning
 }

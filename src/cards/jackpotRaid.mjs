@@ -94,19 +94,34 @@ export const jackpotMixedPreview = ['hero', 'loss', 'gear', 'gold', 'loss', 'coi
 
 /**
  * Playback timings shared by the server timeline and the 3D arena (ms).
- * Each hero takes a turn: hit the machine, pull the lever, watch the reels, see the result.
+ * Each hero takes a turn: hit the machine, pull the lever, watch the reels stop one by one,
+ * see the result. The last reel crawls when the first two match, so the table can hold its breath.
  */
 export const jackpotTiming = {
   introMs: 6200,
   firstTurnMs: 900,
-  turnMs: 4300,
   leverAfterHitMs: 600,
-  reelStopsMs: [1100, 1650, 2300],
-  resultAfterSpinMs: 2650,
+  reelStopsMs: [1400, 2500, 3700],
+  teaseStopMs: 5400,
+  resultAfterStopMs: 450,
+  holdAfterResultMs: 1400,
   finaleAfterLastResultMs: 1200,
   winHoldMs: 2400,
   lossHoldMs: 2400,
   lootOpenMs: 1350,
+  prizeFlightMs: 1100,
+}
+
+/** Reel stop times after the lever (ms). The last reel teases when the first two match. */
+export function jackpotReelStops(symbols) {
+  const [first, second, last] = jackpotTiming.reelStopsMs
+  const tease = Array.isArray(symbols) && symbols[0] === symbols[1]
+  return [first, second, tease ? jackpotTiming.teaseStopMs : last]
+}
+
+/** Result time after the lever for these reels (ms). */
+export function jackpotResultAfterSpinMs(symbols) {
+  return jackpotReelStops(symbols)[2] + jackpotTiming.resultAfterStopMs
 }
 
 /** Short per-hero result line. */
@@ -122,4 +137,10 @@ export function jackpotResultText(prize, goldEach = 0) {
 export const jackpotFinaleText = {
   win: '🎰 Onnenpotti maksoi! Voitot lentävät voittajille.',
   loss: '💔 Kukaan ei voittanut tällä kertaa… Onnenpotti jäi tyhjäksi.',
+}
+
+/** Losing reels for a disguised spin (the Mimic never pays). */
+export function jackpotLossSymbols(index) {
+  const i = Math.abs(Math.floor(Number(index) || 0)) % nearMisses.length
+  return nearMisses[i]
 }

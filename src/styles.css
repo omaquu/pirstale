@@ -1385,6 +1385,25 @@ h1 {
   filter: none;
   font-style: italic;
 }
+.jackpot-banner.mimic {
+  border-color: #ff2a4a;
+  background: linear-gradient(180deg, #4a0618f2, #16020af5);
+  color: #ffd6dc;
+  box-shadow: 0 12px 34px #05010ae6, 0 0 46px #ff2a4acc;
+  animation: jackpot-banner-pop 0.5s cubic-bezier(.2, 1.6, .4, 1) both, mimic-banner-shake 0.12s linear 0.5s 6;
+}
+.jackpot-banner.mimic strong {
+  font-size: 48px;
+  background: linear-gradient(180deg, #ffe0e4, #ff4a64 55%, #a80020);
+  -webkit-background-clip: text;
+  background-clip: text;
+  filter: drop-shadow(0 2px 0 #3a0008);
+}
+@keyframes mimic-banner-shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-5px) rotate(-1deg); }
+  75% { transform: translateX(5px) rotate(1deg); }
+}
 @keyframes jackpot-banner-pop {
   from { transform: scale(0.2) rotate(-6deg); opacity: 0; }
   to { transform: scale(1) rotate(0); opacity: 1; }

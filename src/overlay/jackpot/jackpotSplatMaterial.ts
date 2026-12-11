@@ -60,6 +60,7 @@ uniform float uBulbRainbow;
 uniform float uSignLevel;
 uniform float uSad;
 uniform float uWin;
+uniform float uRage;
 uniform float uReelGlow;
 
 out vec2 vOffset;
@@ -99,7 +100,7 @@ void main() {
   float packedN = authoredSquare ? (-a.w - 1.0) : a.w;
   vec3 pLocal = a.xyz;
   int grp = clamp(int(shape.w + 0.5), 0, ${MAX_JACKPOT_GROUPS - 1});
-  bool isBoss = (grp >= 1 && grp <= 7) || grp == 9;
+  bool isBoss = (grp >= 1 && grp <= 7) || grp >= 9;
   bool isReel = (grp >= 2 && grp <= 4) || grp == 9;
   mat4 gMat = uGroupMat[grp];
   mat3 gRot = mat3(gMat);
@@ -125,7 +126,7 @@ void main() {
   vec3 baseCol = pigment.rgb;
   if (grp == 8) {
     emissive *= (0.86 + 0.16 * sin(uTime * 3.1 + worldPos.x)) * uSideLight;
-  } else if (grp == 6) {
+  } else if (grp == 6 || grp == 11) {
     // Chase pattern along the marquee: every third bulb lit, faster while the reels spin.
     float lane = floor((pLocal.y + abs(pLocal.x) * 1.3) * 6.2 + 0.5);
     float chase = step(2.0, mod(lane + floor(uTime * uBulbChase), 3.0));
@@ -133,11 +134,13 @@ void main() {
     vec3 hue = 0.55 + 0.45 * cos(6.2831 * (vec3(0.0, 0.33, 0.67) + lane * 0.11 + uTime * 1.4));
     baseCol = mix(mix(baseCol, vec3(1.0, 0.72, 0.36), chase * 0.4), hue * 1.1, uBulbRainbow);
     baseCol = mix(baseCol, vec3(0.32, 0.42, 0.62), uSad * 0.8);
+    baseCol = mix(baseCol, vec3(1.0, 0.12, 0.18), uRage);
     emissive *= level;
     baseCol *= mix(0.18, 1.0, clamp(level, 0.0, 1.0));
   } else if (grp == 7) {
     emissive *= uSignLevel;
     baseCol *= mix(0.25, 1.0, clamp(uSignLevel, 0.0, 1.0));
+    baseCol = mix(baseCol, vec3(1.0, 0.16, 0.2) * 1.2, uRage);
   }
 
   vec3 keyDir = normalize(uKeyDir);
@@ -264,6 +267,7 @@ uniform float uSideLight;
 uniform float uBulbOn;
 uniform float uSignLevel;
 uniform float uSad;
+uniform float uRage;
 
 out vec2 vOffset;
 out vec4 vColor;
@@ -314,12 +318,13 @@ void main() {
   vec2 pxOffset = major * (corner.x * r1) + minor * (corner.y * r2);
 
   float flicker = grp == 8 ? (0.86 + 0.16 * sin(uTime * 3.1 + p.x)) * uSideLight
-    : grp == 6 ? uBulbOn * (1.0 - 0.6 * uSad)
+    : grp == 6 || grp == 11 ? uBulbOn * (1.0 - 0.6 * uSad)
     : grp == 7 ? uSignLevel
     : (grp >= 1 && grp <= 5) || grp == 9 ? 1.0 - 0.6 * uSad : 1.0;
   gl_Position = clip + vec4((pxOffset / (uBuffer * 0.5)) * clip.w, 0.0, 0.0);
   vOffset = corner * 2.6;
-  vColor = vec4(col.rgb, col.a * flicker);
+  vec3 softCol = (grp == 6 || grp == 11 || grp == 7) ? mix(col.rgb, vec3(1.0, 0.15, 0.2), uRage) : col.rgb;
+  vColor = vec4(softCol, col.a * flicker);
 }
 `
 
@@ -426,6 +431,7 @@ function buildSolidLayer(bucket: SolidBucket, groupMats: Matrix4[]) {
       uBulbRainbow: { value: 0.0 },
       uSignLevel: { value: 0.0 },
       uSad: { value: 0.0 },
+      uRage: { value: 0.0 },
       uWin: { value: 0.0 },
       uReelGlow: { value: 0.0 },
     },
@@ -492,6 +498,7 @@ function buildSoftLayer(bucket: SoftBucket, groupMats: Matrix4[]) {
       uBulbOn: { value: 0.0 },
       uSignLevel: { value: 0.0 },
       uSad: { value: 0.0 },
+      uRage: { value: 0.0 },
     },
   })
 

@@ -63,9 +63,9 @@ const RASTER_STYLES: [RasterStyle, string][] = [
 ]
 
 /** One raster style choice with its strength. The table's list also offers Iki-Turso's whole-frame look. */
-function RasterStylePicker({ label, style, strength, iki = false, onStyle, onStrength }: {
-  label: string; style: RasterStyle; strength: number; iki?: boolean
-  onStyle: (style: RasterStyle) => void; onStrength: (value: number) => void
+function RasterStylePicker({ label, style, strength, size, iki = false, onStyle, onStrength, onSize }: {
+  label: string; style: RasterStyle; strength: number; size: number; iki?: boolean
+  onStyle: (style: RasterStyle) => void; onStrength: (value: number) => void; onSize: (value: number) => void
 }) {
   return <>
     <label className="dev-slider-row">
@@ -78,6 +78,10 @@ function RasterStylePicker({ label, style, strength, iki = false, onStyle, onStr
     {style !== 'none' && style !== 'iki' && <label className="dev-slider-row">
       <span>Voimakkuus <b>{Math.round(strength * 100)}%</b></span>
       <input type="range" min={0} max={1} step={0.05} value={strength} onChange={(e) => onStrength(Number(e.target.value))} />
+    </label>}
+    {style !== 'none' && style !== 'iki' && style !== 'posterize' && <label className="dev-slider-row">
+      <span>Rasterin koko <b>{size} px</b></span>
+      <input type="range" min={2} max={16} step={1} value={size} onChange={(e) => onSize(Number(e.target.value))} />
     </label>}
   </>
 }
@@ -120,9 +124,11 @@ export function DevRenderPanel({ embedded = false, referenceWater = false, sea =
           >
             <RasterStylePicker label="Pelipöydän ja salin rasterityyli" style={s.tableRasterStyle} strength={s.tableRasterStrength} iki
               onStyle={(style) => updateDevRenderSettings({ tableRasterStyle: style })}
+              size={s.tableRasterSize} onSize={(value) => updateDevRenderSettings({ tableRasterSize: value })}
               onStrength={(value) => updateDevRenderSettings({ tableRasterStrength: value })} />
             <RasterStylePicker label="Hahmojen rasterityyli" style={s.actorRasterStyle} strength={s.actorRasterStrength}
               onStyle={(style) => updateDevRenderSettings({ actorRasterStyle: style })}
+              size={s.actorRasterSize} onSize={(value) => updateDevRenderSettings({ actorRasterSize: value })}
               onStrength={(value) => updateDevRenderSettings({ actorRasterStrength: value })} />
             <label className="dev-check">
               <input

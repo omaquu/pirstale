@@ -1,5 +1,8 @@
 import { foregroundCrtShader } from '../src/overlay/foregroundCrtShader.mjs'
 import { foregroundVhsShader } from '../src/overlay/foregroundVhsShader.mjs'
+import { rasterLookShader } from '../src/overlay/rasterLookShader.mjs'
+
+const RASTER_MODES = { none: 0, lcd: 1, scanline: 2, halftone: 3, posterize: 4, rgb: 5, iki: 0 }
 
 export function applyMyrskymeriRenderSettings(html, hook) {
   const patch = (anchor, replacement) => { html = hook(html, anchor, replacement) }
@@ -31,7 +34,8 @@ layout(location = 1) out vec4 raidMask;`)
     uRaidMask:{value:y.textures[1]},uRaidActorRes:{value:new ke(640,360)},
     uRaidTableRes:{value:new ke(640,360)},uRaidTableDither:{value:.34},uRaidTableCrease:{value:.38},
     uRaidCrt:{value:0},uRaidCrtBeam:{value:[0,0,0,0]},uRaidCrtMask:{value:[0,0,0]},
-    uRaidVhs:{value:0},uRaidVhsTime:{value:0},uRaidVhsTexelWidth:{value:0}`)
+    uRaidVhs:{value:0},uRaidVhsTime:{value:0},uRaidVhsTexelWidth:{value:0},
+    uRaidRaster:{value:[0,0,0,0]},uRaidRasterCell:{value:[4,4]}`)
   patch(`vec4 readCell(ivec2 p, ivec2 n) {
   ivec2 cell = clamp(p, ivec2(0), n - 1) * uSupersample;
   vec4 result = texelFetch(uImage, cell, 0);
@@ -49,6 +53,10 @@ uniform float uRaidCrt;
 uniform vec4 uRaidCrtBeam;
 uniform vec3 uRaidCrtMask;
 uniform float uRaidVhs, uRaidVhsTime, uRaidVhsTexelWidth;
+// Raster styles: table mode and strength, then the characters' mode and strength; cell sizes in device pixels.
+uniform vec4 uRaidRaster;
+uniform vec2 uRaidRasterCell;
+${rasterLookShader}
 ${foregroundCrtShader}
 vec4 sampleVhsSource(vec2 uv) {
   vec4 raw = texture(uImage, uv);
@@ -117,6 +125,9 @@ vec4 readCell(ivec2 p, ivec2 n) {
     'pow(clamp(dither, 0.0, 1.0), mix(1.0, 0.68, uDitherContrast)) * min(center.a, raidCenterMask.g)')
   patch('c += ordered * ditherAmount * 0.018;\n  }', `c += ordered * ditherAmount * 0.018;
   }
+  c = raidCenterIsActor
+    ? rasterLook(c, uRaidRaster.z, uRaidRaster.w, uRaidRasterCell.y)
+    : rasterLook(c, uRaidRaster.x, uRaidRaster.y, uRaidRasterCell.x);
   float vhsAmount = uRaidVhs * center.a;
   if (vhsAmount > 0.0) {
     c = pirstaleVhs(clamp(c, 0.0, 1.0), uv, gl_FragCoord.xy, uRaidVhsTexelWidth, uRaidVhsTime, vhsAmount);
@@ -150,6 +161,13 @@ myrskymeriRenderSettings.attach(settings=>{
   v.uRaidCrtMask.value[1]=settings.crtMaskStrength;
   v.uRaidCrtMask.value[2]=settings.crtGamma;
   v.uRaidVhs.value=settings.vhsEnabled?settings.vhsStrength:0;
+  const rasterModes=${JSON.stringify(RASTER_MODES)},ratio=n.getPixelRatio();
+  v.uRaidRaster.value[0]=rasterModes[settings.tableRasterStyle]??0;
+  v.uRaidRaster.value[1]=settings.tableRasterStrength??.5;
+  v.uRaidRaster.value[2]=rasterModes[settings.actorRasterStyle]??0;
+  v.uRaidRaster.value[3]=settings.actorRasterStrength??.5;
+  v.uRaidRasterCell.value[0]=(settings.tableRasterSize??4)*ratio;
+  v.uRaidRasterCell.value[1]=(settings.actorRasterSize??4)*ratio;
   C.checked=settings.cinematicCamera;
   ye=fe=!0;
 });

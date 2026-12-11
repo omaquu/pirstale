@@ -1,3 +1,4 @@
+import { rasterLookShader } from './rasterLookShader.mjs'
 export const orderedDitherGLSL = /* glsl */ `
 float bayer(vec2 p) {
   int x = int(mod(p.x, 4.0));
@@ -26,23 +27,7 @@ export const artPaletteGLSL = /* glsl */ `
 ${orderedDitherGLSL}
 
 // Dev "Rasterityyli": a look drawn inside each art pixel. c is display-space colour, f the position in the cell.
-vec3 rasterLook(vec3 c, vec2 cell, vec2 f, float mode, float k) {
-  if (mode < .5 || k <= 0.) return c;
-  if (mode < 1.5) return c * (1. - k * .6 * min(step(f.x, .2) + step(f.y, .2), 1.));
-  if (mode < 2.5) return c * (1. - k * .5 * mod(cell.y, 2.));
-  if (mode < 3.5) {
-    float l = dot(c, vec3(.2126, .7152, .0722));
-    float ink = 1. - smoothstep(-.08, .08, length(f - .5) - sqrt(max(l, 0.)) * .66);
-    return mix(c, c * ink * 1.35, k);
-  }
-  if (mode < 4.5) {
-    float levels = mix(14., 3., k);
-    return floor(c * levels + .5) / levels;
-  }
-  float col = mod(cell.x, 3.);
-  vec3 stripe = col < .5 ? vec3(1., .3, .3) : col < 1.5 ? vec3(.3, 1., .3) : vec3(.3, .3, 1.);
-  return mix(c, c * stripe * 1.8, k * .75);
-}
+${rasterLookShader}
 
 const vec3 PAL_DF24[24] = vec3[24](
   vec3(0.06, 0.05, 0.10), vec3(0.12, 0.14, 0.24), vec3(0.20, 0.25, 0.40), vec3(0.36, 0.47, 0.68),

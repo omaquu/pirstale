@@ -89,6 +89,9 @@ export type DevRenderSettings = Record<CrtTuningKey, number> & {
   tableRasterStrength: number
   actorRasterStyle: RasterStyle
   actorRasterStrength: number
+  /** Raster cell size in CSS pixels, so the pattern shows even when the art pixels are tiny. */
+  tableRasterSize: number
+  actorRasterSize: number
   /** How much of the auction emperor's grey studio background (#808080) is keyed out. */
   emperorKey: number
   /** How far the auction emperor turns toward the camera, 0 = never. */
@@ -159,6 +162,8 @@ export const DEFAULT_DEV_RENDER_SETTINGS: DevRenderSettings = {
   tableRasterStrength: 0.5,
   actorRasterStyle: 'none',
   actorRasterStrength: 0.5,
+  tableRasterSize: 4,
+  actorRasterSize: 4,
   emperorKey: 0.07,
   emperorFacing: 0.8,
   cameraMouseFollow: 0.35,
@@ -322,8 +327,8 @@ export function graphicsObsQuery(settings: DevRenderSettings) {
   for (const key of CRT_TUNING_KEYS) {
     if (settings[key] !== CRT_TUNING[key].initial) query.set(key, String(settings[key]))
   }
-  if (settings.tableRasterStyle !== 'none') query.set('rt', `${settings.tableRasterStyle}:${Math.round(settings.tableRasterStrength * 100)}`)
-  if (settings.actorRasterStyle !== 'none') query.set('ra', `${settings.actorRasterStyle}:${Math.round(settings.actorRasterStrength * 100)}`)
+  if (settings.tableRasterStyle !== 'none') query.set('rt', `${settings.tableRasterStyle}:${Math.round(settings.tableRasterStrength * 100)}:${settings.tableRasterSize}`)
+  if (settings.actorRasterStyle !== 'none') query.set('ra', `${settings.actorRasterStyle}:${Math.round(settings.actorRasterStrength * 100)}:${settings.actorRasterSize}`)
   return query.toString()
 }
 
@@ -350,11 +355,13 @@ function loadSettings(): DevRenderSettings {
     }
   }
   for (const [param, layer] of [['rt', 'table'], ['ra', 'actor']] as const) {
-    const [style, strength] = (query.get(param) ?? '').split(':')
+    const [style, strength, cell] = (query.get(param) ?? '').split(':')
     if (!(style in RASTER_STYLE_INDEX)) continue
     settings[`${layer}RasterStyle`] = style as RasterStyle
     const percent = Number(strength)
     if (Number.isFinite(percent)) settings[`${layer}RasterStrength`] = Math.min(1, Math.max(0, percent / 100))
+    const size = Number(cell)
+    if (cell && Number.isFinite(size)) settings[`${layer}RasterSize`] = Math.min(16, Math.max(2, size))
   }
   const vhs = obsEffectStrength(query, 'vhs')
   if (vhs !== undefined) {

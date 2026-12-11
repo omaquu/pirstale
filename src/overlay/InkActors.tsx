@@ -361,6 +361,7 @@ uniform float uOutlineEnabled;
 uniform float uOutlineStrength;
 uniform float uCreaseStrength;
 uniform float uRasterStyle;
+uniform float uRasterCell;
 uniform float uRasterStrength;
 in vec2 vUv;
 out vec4 fragColor;
@@ -440,7 +441,7 @@ void main() {
 
   if (myEm < 0.5) {
     c = stylePigment(c, px, uDither, uPaletteMode);
-    c = rasterLook(c, px, fract(vUv * uArtRes), uRasterStyle, uRasterStrength);
+    c = rasterLook(c, uRasterStyle, uRasterStrength, uRasterCell);
 
     if (uOutlineEnabled > 0.5) {
       if (isHero) {
@@ -2185,6 +2186,7 @@ export function InkActors({
           uDither: { value: 0.06 },
           uPaletteMode: { value: 0 },
           uRasterStyle: { value: 0 },
+          uRasterCell: { value: 4 },
           uRasterStrength: { value: 0 },
           uOutlineEnabled: { value: 1 },
           uOutlineStrength: { value: 0.5 },
@@ -2248,6 +2250,7 @@ export function InkActors({
     compositeMat.uniforms.uPaletteMode.value = !htmlLook && cfg.paletteEnabled ? PALETTE_INDEX[cfg.palette] : 0
     compositeMat.uniforms.uRasterStyle.value = RASTER_STYLE_INDEX[cfg.actorRasterStyle] ?? 0
     compositeMat.uniforms.uRasterStrength.value = cfg.actorRasterStrength
+    compositeMat.uniforms.uRasterCell.value = cfg.actorRasterSize * gl.getPixelRatio()
     compositeMat.uniforms.uOutlineEnabled.value = cfg.outline ? 1 : 0
     compositeMat.uniforms.uOutlineStrength.value = cfg.outlineStrength
     compositeMat.uniforms.uCreaseStrength.value = cfg.creaseStrength

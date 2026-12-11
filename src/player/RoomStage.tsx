@@ -47,7 +47,7 @@ const shots = {
     packs: { eye: [2.95, 1.91, 3.09], look: [1.75, 1.22, -1.54] },
   },
   slots: {
-    hall: { eye: [.1, 2.65, 8.6], look: [.12, 1.21, -.85] },
+    hall: { eye: [.1, 2.5, 8.6], look: [.12, .98, -.85] },
     machine: { eye: [-2.5, 1.8, 3.15], look: [-2.95, 1.35, -.8] },
     roulette: { eye: [1.14, 3.3, 3.25], look: [1.12, 1.22, -.4] },
     // Close-up of the roulette dealer for the test table's hall preview.
@@ -55,7 +55,7 @@ const shots = {
   },
 } satisfies Record<SpatialRoom, Record<string, Tripod>>
 const compactCasinoShots = {
-  hall: { eye: [.22, 2.85, 10.1], look: [.18, 1.18, -.82] },
+  hall: { eye: [.22, 2.55, 9.8], look: [.18, .82, -.82] },
   machine: shots.slots.machine,
   roulette: { eye: [1.15, 4.3, 4.75], look: [1.13, 1.22, -.38] },
 } satisfies Record<'hall' | NonNullable<CasinoGame['station']>, Tripod>

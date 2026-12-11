@@ -5,8 +5,8 @@ import {
   ShaderMaterial, UnsignedIntType, Vector2, WebGLRenderTarget, type Object3D,
 } from 'three'
 import { artPaletteGLSL } from './artPalette'
-import { adaptivePixelDimensions, getDevRenderSettings, isMeripoytaRenderProfile, PALETTE_INDEX, RASTER_STYLE_INDEX } from './devRenderSettings'
-import { IkiHtmlArtContext, ikiHtmlRaster } from './ikiTurso/IkiHtmlLook'
+import { adaptivePixelDimensions, getDevRenderSettings, PALETTE_INDEX, RASTER_STYLE_INDEX } from './devRenderSettings'
+import { createIkiReferencePalette } from './ikiTurso/IkiReferencePalette'
 
 const vertexShader = /* glsl */ `
 out vec2 vUv;
@@ -18,6 +18,7 @@ void main(){
 const fragmentShader = /* glsl */ `
 precision highp float;
 uniform sampler2D tColor, tDepth;
+uniform highp sampler3D uIkiPalette;
 uniform bool uSolidSurface;
 uniform vec2 uArtRes, uRenderRes;
 uniform float uDepthRange, uPixel, uDither, uPalette, uBrightness, uSaturation, uOutline, uCrease, uSupersample, uRasterStyle, uRasterStrength, uRasterCell;
@@ -38,6 +39,10 @@ vec4 sampleColor(vec2 uv) {
   return .25*(texture(tColor,uv-h)+texture(tColor,uv+h)
     +texture(tColor,uv+vec2(h.x,-h.y))+texture(tColor,uv+vec2(-h.x,h.y)));
 }
+vec3 displayPigment(vec4 sampleValue) {
+  vec3 c = pow(max(sampleValue.rgb * uBrightness / max(sampleValue.a, .001), vec3(0.)), vec3(1./2.2));
+  return mix(vec3(dot(c, vec3(.2126,.7152,.0722))), c, uSaturation);
+}
 float crease(vec2 uv,vec2 stepUV,float centerDepth,vec3 centerColor) {
   vec4 a=texture(tColor,uv+stepUV),b=texture(tColor,uv-stepUV);
   if(min(a.a,b.a)<.5) return 0.;
@@ -56,9 +61,16 @@ void main(){
   if(pigment.a<.025) discard;
   float depth=surfaceDepth(uv);
   vec3 linearColor=pigment.rgb/max(pigment.a,.001);
-  vec3 c=pow(max(linearColor*uBrightness,vec3(0.)),vec3(1./2.2));
-  c=mix(vec3(dot(c,vec3(.2126,.7152,.0722))),c,uSaturation);
-  c=stylePigment(c,cell,uDither*pigment.a,uPalette);
+  vec3 source = displayPigment(pigment);
+  float dither = uDither * pigment.a;
+  vec3 c = stylePigment(source,cell,dither,uPalette);
+  if (usesIkiRaster(uRasterStyle, uRasterStrength)) {
+    vec2 hop = max(1., floor(uArtRes.y / 250.)) / uArtRes;
+    vec2 crossHop = vec2(hop.x, -hop.y);
+    vec3 glow = .25 * (displayPigment(sampleColor(uv - hop)) + displayPigment(sampleColor(uv + hop))
+      + displayPigment(sampleColor(uv - crossHop)) + displayPigment(sampleColor(uv + crossHop)));
+    c = mix(c, styleIkiPigment(source, glow, vUv, cell, dither, uIkiPalette), uRasterStrength);
+  }
   c=rasterLook(c,uRasterStyle,uRasterStrength,uRasterCell);
   if(uOutline>0. || uCrease>0.) {
     vec2 dx=vec2(1./uArtRes.x,0.),dy=vec2(0.,1./uArtRes.y);
@@ -100,7 +112,6 @@ export function ArenaArtLayer({ children, kind, renderOrder, solidSurface = kind
   solidSurface?: boolean
 }) {
   const hostScene = useArtHostScene()
-  const htmlLook = useContext(IkiHtmlArtContext)
   const anchor = useRef<Group>(null)
   const contents = useRef<Group>(null)
   const scene = useMemo(() => new Scene(), [])
@@ -111,21 +122,24 @@ export function ArenaArtLayer({ children, kind, renderOrder, solidSurface = kind
       depthTexture: new DepthTexture(1, 1, UnsignedIntType),
     })
     target.depthTexture!.minFilter = target.depthTexture!.magFilter = NearestFilter
+    const ikiPalette = createIkiReferencePalette()
     const material = new ShaderMaterial({
       vertexShader, fragmentShader, glslVersion: GLSL3, transparent: true, depthTest: true, depthWrite: true,
       uniforms: {
         tColor: { value: target.texture }, tDepth: { value: target.depthTexture },
+        uIkiPalette: { value: ikiPalette },
         uSolidSurface: { value: false }, uDepthRange: { value: 1 }, uArtRes: { value: new Vector2() }, uRenderRes: { value: new Vector2() },
         uPixel: { value: 1 }, uSupersample: { value: 1 }, uPalette: { value: 0 }, uDither: { value: 0 },
         uBrightness: { value: 1 }, uSaturation: { value: 1 }, uOutline: { value: 0 }, uCrease: { value: 0 }, uRasterStyle: { value: 0 }, uRasterStrength: { value: 0 }, uRasterCell: { value: 4 },
       },
     })
-    return { target, material }
+    return { target, material, ikiPalette }
   }, [])
 
   useEffect(() => () => {
     buffer.target.dispose()
     buffer.material.dispose()
+    buffer.ikiPalette.dispose()
   }, [buffer])
 
   useFrame(({ gl, camera, size }) => {
@@ -143,11 +157,9 @@ export function ArenaArtLayer({ children, kind, renderOrder, solidSurface = kind
     const native = (table && !cfg.tablePixelate) || (dealer && !cfg.dealerPixelate) ? ratio : Math.min(1,ratio)
     const limit = gl.capabilities.maxTextureSize / supersample
     const scale = Math.min(native / pixelSize,limit/Math.max(1,size.width,size.height))
-    const {cols,rows} = htmlLook
-      ? ikiHtmlRaster(size.width,size.height,gl.capabilities.maxTextureSize)
-      : (table ? cfg.tablePixelate && cfg.tableAdaptivePixels : dealer ? false : cfg.adaptivePixels)
-        ? adaptivePixelDimensions(size.width,size.height,gl.capabilities.maxTextureSize,supersample,pixelSize)
-        : {cols:Math.max(1,Math.round(size.width*scale)),rows:Math.max(1,Math.round(size.height*scale))}
+    const {cols,rows} = (table ? cfg.tablePixelate && cfg.tableAdaptivePixels : dealer ? false : cfg.adaptivePixels)
+      ? adaptivePixelDimensions(size.width,size.height,gl.capabilities.maxTextureSize,supersample,pixelSize)
+      : {cols:Math.max(1,Math.round(size.width*scale)),rows:Math.max(1,Math.round(size.height*scale))}
     const w = cols * supersample, h = rows * supersample
     const { target, material } = buffer
     if (target.width !== w || target.height !== h) target.setSize(w, h)
@@ -156,17 +168,16 @@ export function ArenaArtLayer({ children, kind, renderOrder, solidSurface = kind
     uniforms.uDepthRange.value = camera.far - camera.near
     uniforms.uArtRes.value.set(cols, rows)
     uniforms.uRenderRes.value.set(w, h)
-    uniforms.uPixel.value = Number(cfg.hardPixel && (htmlLook || (table ? cfg.tablePixelate : dealer ? cfg.dealerPixelate : true)))
+    uniforms.uPixel.value = Number(cfg.hardPixel && (table ? cfg.tablePixelate : dealer ? cfg.dealerPixelate : true))
     uniforms.uSupersample.value = supersample
     // The table and room layers have their own raster style; heroes, bosses, dealers and machines share the characters' style.
     uniforms.uRasterStyle.value = RASTER_STYLE_INDEX[table ? cfg.tableRasterStyle : cfg.actorRasterStyle] ?? 0
     uniforms.uRasterStrength.value = table ? cfg.tableRasterStrength : cfg.actorRasterStrength
     uniforms.uRasterCell.value = (table ? cfg.tableRasterSize : cfg.actorRasterSize) * ratio
-    uniforms.uPalette.value = !htmlLook && cfg.paletteEnabled ? PALETTE_INDEX[cfg.palette] : 0
-    uniforms.uDither.value = htmlLook ? 0 : table ? cfg.tableDither ? cfg.tableDitherStrength : 0 : dealer ? cfg.dealerDither : cfg.dither
-    const tableLook=htmlLook && isMeripoytaRenderProfile()
-    uniforms.uBrightness.value = tableLook ? 1 : htmlLook ? cfg.brightness / 1.16 : cfg.brightness
-    uniforms.uSaturation.value = tableLook ? 1 : htmlLook ? cfg.saturation / 1.16 : cfg.saturation
+    uniforms.uPalette.value = cfg.paletteEnabled ? PALETTE_INDEX[cfg.palette] : 0
+    uniforms.uDither.value = table ? cfg.tableDither ? cfg.tableDitherStrength : 0 : dealer ? cfg.dealerDither : cfg.dither
+    uniforms.uBrightness.value = cfg.brightness
+    uniforms.uSaturation.value = cfg.saturation
     uniforms.uOutline.value = cfg.outline ? cfg.outlineStrength : 0
     // The dealer gets no inner crease lines: on her depth-stepped skin they drew black hatching.
     uniforms.uCrease.value = table ? cfg.tableCreaseStrength : dealer ? 0 : cfg.outline ? cfg.creaseStrength : 0

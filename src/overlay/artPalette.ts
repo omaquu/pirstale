@@ -205,4 +205,11 @@ vec3 stylePigment(vec3 c, vec2 cell, float strength, float palette) {
   float amount = clamp(strength, 0.0, 1.0) * 0.037;
   return applyArtPalette(clamp(c + (bayer(cell) - 0.5) * amount, 0.0, 1.0), palette);
 }
+
+vec3 styleIkiPigment(vec3 c, vec3 glow, vec2 uv, vec2 cell, float dither, highp sampler3D lookup) {
+  float noise = (bayer(cell) - .5) * pow(clamp(dither, 0., 1.), .68);
+  vec3 pigment = clamp(ikiRasterGrade(c, glow, uv) + noise * .17, 0., 1.);
+  pigment = texture(lookup, pigment * (31./32.) + .5/32.).rgb;
+  return clamp(pigment + noise * .018, 0., 1.);
+}
 `

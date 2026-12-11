@@ -2,7 +2,7 @@ import { foregroundCrtShader } from '../src/overlay/foregroundCrtShader.mjs'
 import { foregroundVhsShader } from '../src/overlay/foregroundVhsShader.mjs'
 import { rasterLookShader } from '../src/overlay/rasterLookShader.mjs'
 
-const RASTER_MODES = { none: 0, lcd: 1, scanline: 2, halftone: 3, posterize: 4, rgb: 5, iki: 0 }
+const RASTER_MODES = { none: 0, lcd: 1, scanline: 2, halftone: 3, posterize: 4, rgb: 5, iki: 6 }
 
 export function applyMyrskymeriRenderSettings(html, hook) {
   const patch = (anchor, replacement) => { html = hook(html, anchor, replacement) }
@@ -121,13 +121,37 @@ vec4 readCell(ivec2 p, ivec2 n) {
   vec3 c = unpackColor(center);`)
   patch('max(uOutlineStrength, uCreaseStrength) > 0.0', 'max(uOutlineStrength, creaseStrength) > 0.0')
   patch('crease * uCreaseStrength', 'crease * creaseStrength')
+  patch('  int jump = max(1, size.y / 250);', `  float mode = raidCenterIsActor ? uRaidRaster.z : uRaidRaster.x;
+  float strength = raidCenterIsActor ? uRaidRaster.w : uRaidRaster.y;
+  float rasterCoverage = raidCenterIsActor ? raidCenterMask.r : raidCenterMask.g;
+  strength *= smoothstep(.015, .25, rasterCoverage);
+  vec3 original = c;
+  int jump = max(1, size.y / 250);`)
+  patch(`  c += max(glow - 0.49, 0.0) * 0.24;
+  vec2 radial = uv * 2.0 - 1.0;
+  c *= 1.0 - 0.19 * smoothstep(0.34, 1.52, dot(radial, radial));
+  c = max(c - 0.021, 0.0) * vec3(1.03, 1.01, 1.05) * 1.07;`,
+    '  c = ikiRasterGrade(c, glow, uv);')
   patch('pow(clamp(uDither, 0.0, 1.0), mix(1.0, 0.68, uDitherContrast))',
     'pow(clamp(dither, 0.0, 1.0), mix(1.0, 0.68, uDitherContrast)) * min(center.a, raidCenterMask.g)')
-  patch('c += ordered * ditherAmount * 0.018;\n  }', `c += ordered * ditherAmount * 0.018;
+  patch(`  float amplitude = mix(0.037, uPaletteMode == 0.0 ? 0.105 : 0.17, uDitherContrast);
+  c += ordered * ditherAmount * amplitude;
+  if (uPaletteMode < -0.5) {
+    c = texture(uPalette, clamp(c, 0.0, 1.0) * (31.0 / 32.0) + (0.5 / 32.0)).rgb;
+  } else {
+    c = applyPalette(clamp(c, 0.0, 1.0), uPaletteMode);
   }
-  c = raidCenterIsActor
-    ? rasterLook(c, uRaidRaster.z, uRaidRaster.w, uRaidRasterCell.y)
-    : rasterLook(c, uRaidRaster.x, uRaidRaster.y, uRaidRasterCell.x);
+  if (uDitherContrast > 0.0 && uPaletteMode != 0.0) {
+    c += ordered * ditherAmount * 0.018;
+  }`, `  original = mix(vec3(dot(original, vec3(.2126,.7152,.0722))), original, uColorGrade.y) * uColorGrade.x;
+  original = applyPalette(clamp(original + ordered * dither * min(center.a, raidCenterMask.g) * .037, 0., 1.), uPaletteMode);
+  if (usesIkiRaster(mode, strength)) {
+    c = clamp(c + ordered * ditherAmount * .17, 0., 1.);
+    c = texture(uPalette, c * (31./32.) + .5/32.).rgb;
+    c = mix(original, clamp(c + ordered * ditherAmount * .018, 0., 1.), strength);
+  } else {
+    c = rasterLook(original, mode, strength, raidCenterIsActor ? uRaidRasterCell.y : uRaidRasterCell.x);
+  }
   float vhsAmount = uRaidVhs * center.a;
   if (vhsAmount > 0.0) {
     c = pirstaleVhs(clamp(c, 0.0, 1.0), uv, gl_FragCoord.xy, uRaidVhsTexelWidth, uRaidVhsTime, vhsAmount);

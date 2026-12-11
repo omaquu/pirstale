@@ -18,7 +18,9 @@ const swatches = [
 
 const size = 32
 
-export function createIkiReferencePalette() {
+let paletteValues: Uint8Array<ArrayBuffer> | undefined
+
+function buildPaletteValues() {
   const values = new Uint8Array(size ** 3 * 4)
   for (let b = 0; b < size; b++) {
     for (let g = 0; g < size; g++) {
@@ -44,7 +46,12 @@ export function createIkiReferencePalette() {
     }
   }
 
-  const texture = new Data3DTexture(values, size, size, size)
+  return values
+}
+
+export function createIkiReferencePalette() {
+  paletteValues ??= buildPaletteValues()
+  const texture = new Data3DTexture(paletteValues, size, size, size)
   texture.format = RGBAFormat
   texture.type = UnsignedByteType
   texture.colorSpace = NoColorSpace

@@ -60,11 +60,11 @@ export function DevSection({
 const RASTER_STYLES: [RasterStyle, string][] = [
   ['none', 'Ei mitään'], ['lcd', 'LCD-ruudukko'], ['scanline', 'Juovat (joka toinen rivi)'], ['halftone', 'Rasteripisteet (halftone)'],
   ['posterize', 'Posterointi (vähemmän sävyjä)'], ['rgb', 'RGB-raidat'],
+  ['iki', 'Iki-Turson oma ilme'],
 ]
 
-/** One raster style choice with its strength. The table's list also offers Iki-Turso's whole-frame look. */
-function RasterStylePicker({ label, style, strength, size, iki = false, onStyle, onStrength, onSize }: {
-  label: string; style: RasterStyle; strength: number; size: number; iki?: boolean
+function RasterStylePicker({ label, style, strength, size, onStyle, onStrength, onSize }: {
+  label: string; style: RasterStyle; strength: number; size: number
   onStyle: (style: RasterStyle) => void; onStrength: (value: number) => void; onSize: (value: number) => void
 }) {
   return <>
@@ -72,13 +72,13 @@ function RasterStylePicker({ label, style, strength, size, iki = false, onStyle,
       <span>{label}</span>
       <select value={style} onChange={(e) => onStyle(e.target.value as RasterStyle)}>
         {RASTER_STYLES.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-        {iki && <option value="iki">Iki-Turson oma ilme (alkuperäinen meripöytä)</option>}
       </select>
     </label>
-    {style !== 'none' && style !== 'iki' && <label className="dev-slider-row">
+    <label className="dev-slider-row">
       <span>Voimakkuus <b>{Math.round(strength * 100)}%</b></span>
-      <input type="range" min={0} max={1} step={0.05} value={strength} onChange={(e) => onStrength(Number(e.target.value))} />
-    </label>}
+      <input type="range" min={0} max={1} step={0.01} value={strength} disabled={style === 'none'}
+        aria-label={`${label}: voimakkuus`} onChange={(e) => onStrength(Number(e.target.value))} />
+    </label>
     {style !== 'none' && style !== 'iki' && style !== 'posterize' && <label className="dev-slider-row">
       <span>Rasterin koko <b>{size} px</b></span>
       <input type="range" min={2} max={16} step={1} value={size} onChange={(e) => onSize(Number(e.target.value))} />
@@ -122,7 +122,7 @@ export function DevRenderPanel({ embedded = false, referenceWater = false, sea =
             open={Boolean(openSections.raster)}
             onToggle={() => toggleSection('raster')}
           >
-            <RasterStylePicker label="Pelipöydän ja salin rasterityyli" style={s.tableRasterStyle} strength={s.tableRasterStrength} iki
+            <RasterStylePicker label="Pelipöydän ja salin rasterityyli" style={s.tableRasterStyle} strength={s.tableRasterStrength}
               onStyle={(style) => updateDevRenderSettings({ tableRasterStyle: style })}
               size={s.tableRasterSize} onSize={(value) => updateDevRenderSettings({ tableRasterSize: value })}
               onStrength={(value) => updateDevRenderSettings({ tableRasterStrength: value })} />
@@ -189,7 +189,7 @@ export function DevRenderPanel({ embedded = false, referenceWater = false, sea =
                   checked={s.paletteEnabled}
                   onChange={(e) => updateDevRenderSettings({ paletteEnabled: e.target.checked })}
                 />
-                {referenceWater ? 'Vaihda Iki-Turson paletti' : 'Palette'}
+                Paletti
               </label>
               <label className="dev-check">
                 <input

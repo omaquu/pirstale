@@ -3,7 +3,7 @@
 // in a render profile of each hall's own. The hall, the dealer and the settings can be saved for every
 // player from here; the admin panel's demo table opens this same view.
 import { useEffect, useRef, useState } from 'react'
-import { workshopFetch } from '../../cards/practice'
+import { setWorkshopAdminAccess, tableUrl, workshopFetch } from '../../cards/practice'
 import { DevRenderPanel, DevSection } from '../../overlay/DevRenderPanel'
 import { readCasinoRenderProfileChanges, saveDevRenderSettings } from '../../overlay/devRenderSettings'
 import { RoomStage } from '../RoomStage'
@@ -20,33 +20,62 @@ const dealers: [CasinoDealerStyle, string][] = [
 ]
 
 /** Save the hall, the dealer and both halls' Dev settings for every player. Needs admin access. */
-export async function saveCasinoForPlayers(style: CasinoHallStyle, dealer: CasinoDealerStyle) {
+async function saveCasinoForPlayers(style: CasinoHallStyle, dealer: CasinoDealerStyle) {
   saveDevRenderSettings()
   const casino = { style, dealer, render: Object.fromEntries((['casino', 'casino-classic', 'auction', 'vault', 'shop'] as const).map(profile => [profile, readCasinoRenderProfileChanges(profile)])) }
   try {
     const res = await workshopFetch('?admin_rules=1', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ casino }),
     })
-    if (res.ok) return 'Tallennettu. Pelaajien Casino käyttää nyt näitä asetuksia.'
-    if (res.status === 413) return 'Tallennus on liian suuri palvelimelle. Päivitä HP705 uusimpaan versioon.'
-    if (res.status === 403 || res.status === 401) return 'Tallennus vaatii admin-oikeudet. Avaa tämä admin-paneelin demopöydästä.'
-    return `Tallennus epäonnistui (${res.status}).`
+    if (res.ok) return { message: 'Asetukset tallennettiin kaikille pelaajille.' }
+    if (res.status === 413) return { message: 'Tallennus on liian suuri palvelimelle. Päivitä HP705 uusimpaan versioon.' }
+    if (res.status === 403 || res.status === 401) return { message: 'Tallennus vaatii voimassa olevan ylläpitoavaimen.', needsAccess: true }
+    return { message: `Tallennus epäonnistui (${res.status}).` }
   } catch {
-    return 'Tallennus ei onnistunut. Tarkista yhteys ja yritä uudelleen.'
+    return { message: 'Tallennus ei onnistunut. Tarkista yhteys ja yritä uudelleen.' }
   }
+}
+
+export function RoomSettingsSave({ label }: { label: string }) {
+  const settings = useCasinoHallSettings()
+  const [busy, setBusy] = useState(false)
+  const [result, setResult] = useState<Awaited<ReturnType<typeof saveCasinoForPlayers>>>()
+  const save = async () => {
+    setBusy(true)
+    setResult(await saveCasinoForPlayers(settings.style, settings.dealer))
+    setBusy(false)
+  }
+  return <>
+    {result?.needsAccess ? (
+      <form className="casino-dev-auth" onSubmit={event => {
+        event.preventDefault()
+        const form = event.currentTarget
+        const token = new FormData(form).get('access')
+        if (typeof token !== 'string' || !token.trim()) return
+        setWorkshopAdminAccess(token)
+        form.reset()
+        void save()
+      }}>
+        <label className="dev-slider-row">
+          <span>Ylläpitoavain · {new URL(tableUrl, location.origin).host}</span>
+          <input type="password" name="access" autoComplete="current-password" required />
+        </label>
+        <button type="submit" className="dev-save-btn" disabled={busy}>
+          {busy ? 'Tallennetaan…' : 'Tallenna ylläpitoavaimella'}
+        </button>
+      </form>
+    ) : (
+      <button type="button" className="dev-save-btn" disabled={busy} onClick={() => void save()}>
+        {busy ? 'Tallennetaan…' : label}
+      </button>
+    )}
+    {result && <p className="casino-dev-note" role="status">{result.message}</p>}
+  </>
 }
 
 function CasinoDevSection() {
   const settings = useCasinoHallSettings()
   const [open, setOpen] = useState(true)
-  const [busy, setBusy] = useState(false)
-  const [notice, setNotice] = useState('')
-  const save = async () => {
-    setBusy(true)
-    setNotice('')
-    setNotice(await saveCasinoForPlayers(settings.style, settings.dealer))
-    setBusy(false)
-  }
   return <DevSection title="Pelisali & diileri" open={open} onToggle={() => setOpen(value => !value)}>
     <div className="casino-dev-label">Pelisali</div>
     {styles.map(([id, label]) => <label key={id} className="dev-check">
@@ -59,10 +88,7 @@ function CasinoDevSection() {
         onChange={() => updateCasinoHallSettings({ dealer: id })} /> {label}
     </label>)}
     <p className="casino-dev-note">Kummallakin salilla on omat säätönsä. Pelisali käyttää Pöytä-säätöjä, pelikoneet, ruletti ja diileri pikselirasterin säätöjä. Voittotaulua ei pikselöidä.</p>
-    <button type="button" className="dev-save-btn" disabled={busy} onClick={() => void save()}>
-      {busy ? 'Tallennetaan…' : 'Tallenna pelisali kaikille pelaajille'}
-    </button>
-    {notice && <p className="casino-dev-note" role="status">{notice}</p>}
+    <RoomSettingsSave label="Tallenna pelisali kaikille pelaajille" />
   </DevSection>
 }
 

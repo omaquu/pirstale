@@ -1,6 +1,6 @@
 import { artPaletteGLSL } from './artPalette'
 import { createPortal, useFrame, useLoader, useThree } from '@react-three/fiber'
-import { useContext, useEffect, useMemo, useRef, type RefObject } from 'react'
+import { useEffect, useMemo, useRef, type RefObject } from 'react'
 import {
   BufferAttribute,
   BufferGeometry,
@@ -26,8 +26,8 @@ import {
 import type { BossKind, Draft } from '../cards/card'
 import { allConsumables, rarity, weaponStyle } from '../cards/equipment.mjs'
 import { goldPickupSway, spiderArrival, spiderCue, spiderDefeat, spiderDescent } from '../cards/varjolukkiCinematic.mjs'
-import { adaptivePixelDimensions, getDevRenderSettings, isMeripoytaRenderProfile, PALETTE_INDEX, RASTER_STYLE_INDEX, SHAPE_INDEX } from './devRenderSettings'
-import { IkiHtmlArtContext, ikiHtmlRaster } from './ikiTurso/IkiHtmlLook'
+import { adaptivePixelDimensions, getDevRenderSettings, PALETTE_INDEX, RASTER_STYLE_INDEX, SHAPE_INDEX } from './devRenderSettings'
+import { createIkiReferencePalette } from './ikiTurso/IkiReferencePalette'
 import { BOSS_POS, BOSS_YAW } from './formation'
 import poses from '../../public/cards/actors/poses.json'
 import raidManifest from '../../public/cards/actors/parts.json'
@@ -351,6 +351,7 @@ const pixelCompositeFragment = /* glsl */ `
 precision highp float;
 uniform sampler2D tColor;
 uniform sampler2D tId;
+uniform highp sampler3D uIkiPalette;
 uniform vec2 uArtRes;
 uniform vec2 uRtRes;
 uniform float uSupersample;
@@ -441,6 +442,14 @@ void main() {
 
   if (myEm < 0.5) {
     c = stylePigment(c, px, uDither, uPaletteMode);
+    if (usesIkiRaster(uRasterStyle, uRasterStrength)) {
+      vec2 hop = max(1., floor(uArtRes.y / 250.)) / uArtRes;
+      vec2 crossHop = vec2(hop.x, -hop.y);
+      vec2 centerUv = (px + .5) / uArtRes;
+      vec3 glow = .25 * (texture(tColor, centerUv - hop).rgb + texture(tColor, centerUv + hop).rgb
+        + texture(tColor, centerUv - crossHop).rgb + texture(tColor, centerUv + crossHop).rgb);
+      c = mix(c, styleIkiPigment(col.rgb, glow, vUv, px, uDither, uIkiPalette), uRasterStrength);
+    }
     c = rasterLook(c, uRasterStyle, uRasterStrength, uRasterCell);
 
     if (uOutlineEnabled > 0.5) {
@@ -2141,7 +2150,6 @@ export function InkActors({
   reducedMotion: boolean
 }) {
   const hasInkActors = Boolean(showBoss || practiceDummy || actors.some(slot => !usesPlayerGaussian(slot)))
-  const htmlLook = useContext(IkiHtmlArtContext)
   const offscreenScene = useMemo(() => new Scene(), [])
   const idPass = useMemo(() => ({ value: 0 }), [])
   const rtHeightUniform = useMemo(() => ({ value: Math.max(240, pixelRows) }), [])
@@ -2167,6 +2175,7 @@ export function InkActors({
   )
 
   const compositeGeo = useMemo(() => new PlaneGeometry(2, 2), [])
+  const ikiPalette = useMemo(createIkiReferencePalette, [])
   const compositeMat = useMemo(
     () =>
       new ShaderMaterial({
@@ -2179,6 +2188,7 @@ export function InkActors({
         uniforms: {
           tColor: { value: colorTarget.texture },
           tId: { value: idTarget.texture },
+          uIkiPalette: { value: ikiPalette },
           uArtRes: { value: new Vector2(320, 320) },
           uRtRes: { value: new Vector2(320, 320) },
           uSupersample: { value: 2 },
@@ -2193,7 +2203,7 @@ export function InkActors({
           uCreaseStrength: { value: 0.28 },
         },
       }),
-    [colorTarget, idTarget],
+    [colorTarget, idTarget, ikiPalette],
   )
 
   useEffect(() => {
@@ -2202,8 +2212,9 @@ export function InkActors({
       idTarget.dispose()
       compositeGeo.dispose()
       compositeMat.dispose()
+      ikiPalette.dispose()
     }
-  }, [colorTarget, idTarget, compositeGeo, compositeMat])
+  }, [colorTarget, idTarget, compositeGeo, compositeMat, ikiPalette])
 
   const prevClear = useMemo(() => new Color(), [])
 
@@ -2213,11 +2224,9 @@ export function InkActors({
     const sup = cfg.supersample2x ? 2 : 1
     const aspect = Math.max(0.25, size.width / Math.max(1, size.height))
     const manualRows = Math.max(100, Math.round(Math.max(size.height || pixelRows, 240) / Math.max(1, cfg.pixelSize)))
-    const { rows: aRows, cols: aCols } = htmlLook
-      ? ikiHtmlRaster(size.width, size.height, gl.capabilities.maxTextureSize)
-      : cfg.adaptivePixels
-        ? adaptivePixelDimensions(size.width, size.height || pixelRows, gl.capabilities.maxTextureSize, sup, cfg.pixelSize)
-        : { rows: manualRows, cols: Math.max(64, Math.round(manualRows * aspect)) }
+    const { rows: aRows, cols: aCols } = cfg.adaptivePixels
+      ? adaptivePixelDimensions(size.width, size.height || pixelRows, gl.capabilities.maxTextureSize, sup, cfg.pixelSize)
+      : { rows: manualRows, cols: Math.max(64, Math.round(manualRows * aspect)) }
     const targetW = aCols * sup
     const targetH = aRows * sup
     rtHeightUniform.value = targetH
@@ -2235,9 +2244,8 @@ export function InkActors({
     heroLight.uKeyIntensity.value = cfg.keyIntensity
     heroLight.uAmbientFill.value = cfg.ambientFill
     heroLight.uRimIntensity.value = cfg.rimIntensity
-    const tableLook=htmlLook && isMeripoytaRenderProfile()
-    heroLight.uBrightness.value = tableLook ? 1 : cfg.brightness
-    heroLight.uSaturation.value = tableLook ? 1 : cfg.saturation
+    heroLight.uBrightness.value = cfg.brightness
+    heroLight.uSaturation.value = cfg.saturation
     heroLight.uShapeMode.value = SHAPE_INDEX[cfg.splatShape] ?? 0
     heroLight.uHardPixel.value = cfg.hardPixel ? 1 : 0
 
@@ -2246,8 +2254,8 @@ export function InkActors({
     compositeMat.uniforms.uRtRes.value.set(targetW, targetH)
     compositeMat.uniforms.uSupersample.value = sup
     compositeMat.uniforms.uHardPixel.value = cfg.hardPixel ? 1 : 0
-    compositeMat.uniforms.uDither.value = htmlLook ? 0 : cfg.dither
-    compositeMat.uniforms.uPaletteMode.value = !htmlLook && cfg.paletteEnabled ? PALETTE_INDEX[cfg.palette] : 0
+    compositeMat.uniforms.uDither.value = cfg.dither
+    compositeMat.uniforms.uPaletteMode.value = cfg.paletteEnabled ? PALETTE_INDEX[cfg.palette] : 0
     compositeMat.uniforms.uRasterStyle.value = RASTER_STYLE_INDEX[cfg.actorRasterStyle] ?? 0
     compositeMat.uniforms.uRasterStrength.value = cfg.actorRasterStrength
     compositeMat.uniforms.uRasterCell.value = cfg.actorRasterSize * gl.getPixelRatio()

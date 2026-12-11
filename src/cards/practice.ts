@@ -15,6 +15,10 @@ const LOCAL_PROFILES_KEY = 'pirstale.local.profiles.v6'
 const LOCAL_ATTENDANCE_KEY = 'pirstale.local.attendance.v6'
 const CHANNEL_NAME = 'pirstale-workshop-v6'
 const DEFAULT_TABLE_URL = '/api/workshop/table'
+const configuredApiBase = (import.meta.env.VITE_API_BASE as string | undefined)?.trim().replace(/\/+$/, '')
+const configuredTableUrl = configuredApiBase
+  ? configuredApiBase.endsWith(DEFAULT_TABLE_URL) ? configuredApiBase : configuredApiBase + DEFAULT_TABLE_URL
+  : DEFAULT_TABLE_URL
 
 function resolveTableUrl(): string {
   try {
@@ -35,9 +39,7 @@ function resolveTableUrl(): string {
   } catch {
     /* Ignore storage access issues */
   }
-  const envBase = (import.meta.env.VITE_API_BASE as string | undefined)?.trim().replace(/\/+$/, '')
-  if (envBase) return envBase.endsWith('/api/workshop/table') ? envBase : `${envBase}/api/workshop/table`
-  return DEFAULT_TABLE_URL
+  return configuredTableUrl
 }
 
 export const tableUrl = resolveTableUrl()
@@ -205,13 +207,26 @@ async function detectBackend(): Promise<'remote' | 'local'> {
   return detectPromise
 }
 
+const ADMIN_ACCESS_KEY = 'pirstale.admin.access'
+
+function adminAccessStorageKey() {
+  const endpoint = new URL(tableUrl, location.origin).href
+  return endpoint === new URL(configuredTableUrl, location.origin).href
+    ? ADMIN_ACCESS_KEY
+    : `${ADMIN_ACCESS_KEY}:${endpoint}`
+}
+
+export function setWorkshopAdminAccess(token: string) {
+  sessionStorage.setItem(adminAccessStorageKey(), token.trim())
+}
+
 export async function workshopFetch(query = '', init?: RequestInit): Promise<Response> {
   const mode = await detectBackend()
   if (mode === 'remote') {
     const token = getTwitchAuthToken()
     const headers = new Headers(init?.headers)
     if (['admin', 'admin_rules', 'boss', 'demoRaid'].some((key) => new URLSearchParams(query).has(key))) {
-      const adminToken = sessionStorage.getItem('pirstale.admin.access')
+      const adminToken = sessionStorage.getItem(adminAccessStorageKey())
       if (adminToken) headers.set('X-Pirstale-Admin', adminToken)
     }
     const session = playerSession()

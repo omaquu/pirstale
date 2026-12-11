@@ -16,7 +16,7 @@ export type PaletteMode =
 export type SplatShapeMode = 'auto' | 'square' | 'round'
 /** 'iki' is Iki-Turso's whole-frame look (fine raster, glow, vignette, soft colour grade), usable on any arena. */
 export type RasterStyle = 'none' | 'lcd' | 'scanline' | 'halftone' | 'posterize' | 'rgb' | 'iki'
-export const RASTER_STYLE_INDEX: Record<RasterStyle, number> = { none: 0, lcd: 1, scanline: 2, halftone: 3, posterize: 4, rgb: 5, iki: 0 }
+export const RASTER_STYLE_INDEX: Record<RasterStyle, number> = { none: 0, lcd: 1, scanline: 2, halftone: 3, posterize: 4, rgb: 5, iki: 6 }
 
 export const CRT_TUNING = {
   crtMaskWidth: { label: 'Fosforitriadin leveys', min: 3, max: 12, step: 3, initial: 3, unit: 'px' },
@@ -356,7 +356,7 @@ function loadSettings(): DevRenderSettings {
   }
   for (const [param, layer] of [['rt', 'table'], ['ra', 'actor']] as const) {
     const [style, strength, cell] = (query.get(param) ?? '').split(':')
-    if (!(style in RASTER_STYLE_INDEX)) continue
+    if (!Object.hasOwn(RASTER_STYLE_INDEX, style)) continue
     settings[`${layer}RasterStyle`] = style as RasterStyle
     const percent = Number(strength)
     if (Number.isFinite(percent)) settings[`${layer}RasterStrength`] = Math.min(1, Math.max(0, percent / 100))
@@ -380,10 +380,6 @@ function emit() {
 
 export function getDevRenderSettings(): DevRenderSettings {
   return current
-}
-
-export function isMeripoytaRenderProfile() {
-  return activeKey === MERIPOYTA_KEY
 }
 
 export function setArenaRenderProfile(arena?: ArenaRenderProfile) {

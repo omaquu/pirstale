@@ -1,7 +1,7 @@
-import { bossBalanceFor, bossRewardsFor, isOfficialRaidBoss, liveRaidBossId, officialRaidBosses, officialRaidBossId } from '../cards/raidBosses.mjs'
+import { bossBalanceFor, bossRewardsFor, isOfficialRaidBoss, liveRaidBossId, officialRaidBosses, officialRaidBossId, raidBosses } from '../cards/raidBosses.mjs'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { BossKind, PracticeTable } from '../cards/card'
-import { workshopFetch } from '../cards/practice'
+import { setWorkshopAdminAccess, tableUrl, workshopFetch } from '../cards/practice'
 import { equipmentPack } from '../player/trading.mjs'
 import { AdminCatalog } from './AdminCatalog'
 import { BossRotation } from './BossRotation'
@@ -47,7 +47,12 @@ const ELEMENT_LABELS: Record<string, string> = {
   poison: 'Myrkky',
 }
 
-const FALLBACK_BOSSES = Object.values(officialRaidBosses) as BossSummary[]
+const releasedBosses = Object.values(officialRaidBosses) as BossSummary[]
+const previewBosses = [
+  { name: raidBosses.mimic.name, query: 'boss=mimic' },
+  { name: raidBosses.kalma.name, query: 'boss=kalma' },
+  { name: 'Minotaurus', query: 'arena=minotaurus&view=raid' },
+]
 
 const basePath = import.meta.env.BASE_URL
 const devDemoUrl = `${basePath}overlay/?preview=1&boss=iki-turso&dev=1`
@@ -83,7 +88,7 @@ export default function AdminPanel() {
     try {
       const res = await workshopFetch('?admin=1')
       if (request !== version.current) return
-      setNeedsAccess(res.status === 403)
+      setNeedsAccess(res.status === 401 || res.status === 403)
       if (!res.ok) return
       const json = (await res.json()) as AdminPayload
       if (request === version.current) setData(json)
@@ -143,7 +148,7 @@ export default function AdminPanel() {
         body: JSON.stringify({ ...patch, expectedRevision }),
       })
       if (!res.ok) {
-        if (res.status === 403) setNeedsAccess(true)
+        if (res.status === 401 || res.status === 403) setNeedsAccess(true)
         const message = res.status === 409
           ? 'Asetuksia muutettiin toisessa ikkunassa. Tarkista uusimmat arvot ennen tallennusta.'
           : `Tallennus epäonnistui (${res.status}).`
@@ -165,8 +170,9 @@ export default function AdminPanel() {
     }
   }
 
-  const available = data?.bosses?.filter(boss => isOfficialRaidBoss(boss.id))
-  const bosses = available?.length ? available : FALLBACK_BOSSES
+  const serverBosses = data?.bosses && new Map(data.bosses.map(boss => [boss.id, boss]))
+  const bosses = releasedBosses.map(boss => serverBosses?.get(boss.id) ?? boss)
+  const seasonBosses = serverBosses ? bosses.filter(boss => serverBosses.has(boss.id)) : bosses
   const liveBossId = liveRaidBossId(data?.table?.bossId) as BossKind
   const activeBossId = officialRaidBossId(data?.table?.bossId)
   const round = data?.table?.round
@@ -212,11 +218,14 @@ export default function AdminPanel() {
         <form className="admin-topbar" onSubmit={(event) => {
           event.preventDefault()
           const token = new FormData(event.currentTarget).get('access')
-          if (typeof token === 'string') sessionStorage.setItem('pirstale.admin.access', token)
+          if (typeof token !== 'string' || !token.trim()) return
+          setWorkshopAdminAccess(token)
+          event.currentTarget.reset()
           void refresh()
         }}>
-          <label>Ylläpitoavain <input type="password" name="access" required /></label>
+          <label>Ylläpitoavain <input type="password" name="access" autoComplete="current-password" required /></label>
           <button type="submit">Avaa ylläpito</button>
+          <small>{new URL(tableUrl, location.origin).host} · <code>PIRSTALE_ADMIN_TOKEN</code></small>
         </form>
       )}
       <nav className="admin-tabs" aria-label="Admin-osiot">
@@ -238,7 +247,7 @@ export default function AdminPanel() {
 
       {tab === 'bosses' && (
         <section className="admin-section">
-          <BossRotation bosses={bosses} saved={data?.rules?.bosses} revision={data?.rules?.revision} busy={busy} onSave={saveRules} />
+          <BossRotation bosses={seasonBosses} saved={data?.rules?.bosses} revision={data?.rules?.revision} busy={busy} onSave={saveRules} />
           <div className="admin-quick-bar">
             <button
               type="button"
@@ -278,6 +287,7 @@ export default function AdminPanel() {
 
           <div className="boss-grid">
             {bosses.map((boss) => {
+              const awaitingServer = serverBosses !== undefined && !serverBosses.has(boss.id)
               const isNext = boss.id === upcomingBossId
               const isSelected = boss.id === activeBossId
               const bal = bossBalanceFor(data?.rules?.bosses, boss.id)
@@ -297,6 +307,7 @@ export default function AdminPanel() {
                     <div className="boss-card-pills">
                       {isNext && <span className="pill-active">Seuraava bossi</span>}
                       {isSelected && !isNext && <span className="pill-subtle">Pöydällä</span>}
+                      {awaitingServer && <span className="pill-subtle">Odottaa API-päivitystä</span>}
                     </div>
                   </div>
                   <div className="boss-stats-grid">
@@ -336,9 +347,12 @@ export default function AdminPanel() {
                     </div>
                   </div>
                   <div className="boss-card-actions">
+                    <a className="button-link" href={`${basePath}overlay/?preview=1&boss=${boss.id}`} target="_blank" rel="noopener noreferrer">
+                      Testipöytä ↗
+                    </a>
                     <button
                       type="button"
-                      disabled={busy}
+                      disabled={busy || awaitingServer}
                       onClick={() => runAction(`Seuraavaksi bossiksi valittu: ${boss.name}`, '?boss=1', { bossId: boss.id, queueNext: true })}
                     >
                       Valitse seuraavaksi
@@ -346,7 +360,7 @@ export default function AdminPanel() {
                     <button
                       type="button"
                       className="primary"
-                      disabled={busy}
+                      disabled={busy || awaitingServer}
                       onClick={() => runAction(`${boss.name} — raidi avattu, odotetaan pelaajia (1–12 pel.)!`, '?admin=1', { action: 'open_raid', bossId: boss.id })}
                     >
                       ⚔ Käynnistä raidi
@@ -356,6 +370,19 @@ export default function AdminPanel() {
               )
             })}
           </div>
+          <section aria-labelledby="admin-preview-bosses">
+            <h2 id="admin-preview-bosses">Esikatselubossit</h2>
+            <div className="boss-grid">
+              {previewBosses.map(({ name, query }) => <article key={query} className="boss-card">
+                <header className="boss-card-head"><h2>{name}</h2></header>
+                <div className="boss-card-actions">
+                  <a className="button-link" href={`${basePath}overlay/?preview=1&${query}`} target="_blank" rel="noopener noreferrer">
+                    Testipöytä ↗
+                  </a>
+                </div>
+              </article>)}
+            </div>
+          </section>
         </section>
       )}
 

@@ -22,7 +22,6 @@ import { PlayerGaussian, usesPlayerGaussian } from './PlayerGaussian'
 import { OverlayBloom } from './OverlayBloom'
 import { ForegroundCrt } from './ForegroundCrt'
 import { ForegroundVhs } from './ForegroundVhs'
-import { IkiHtmlArtContext, IkiHtmlLook } from './ikiTurso/IkiHtmlLook'
 import { PixelStrike } from './PixelStrike'
 import { RaidPack } from './RaidPack'
 import { RainField } from './RainField'
@@ -1008,7 +1007,6 @@ export function RaidScene({
   const actorNameBackdrop = useRenderSetting('actorNameBackdrop')
   const crtEnabled = useRenderSetting('crtEnabled')
   // Iki-Turso's reference look can be switched off in the Dev settings for the common pipeline.
-  const ikiLook = useRenderSetting('tableRasterStyle') === 'iki'
   const vhsEnabled = useRenderSetting('vhsEnabled')
   const count = slots.length
   const cards = useMemo(() => new Scene(), [])
@@ -1128,7 +1126,6 @@ export function RaidScene({
       }}
       fallback={<p className="scene-error">3D-näkymä tarvitsee WebGL 2:n.</p>}
     >
-      <IkiHtmlArtContext.Provider value={ikiLook}>
       <SeaFloatMotion active={sea} reducedMotion={reducedMotion} trial={deathAt === undefined ? ikiTrial : undefined}>
       <AdaptiveRaidResolution />
       <StageCamera
@@ -1453,13 +1450,12 @@ export function RaidScene({
       {opening && <RaidPack key={opening.id} opening={opening} reducedMotion={reducedMotion} />}
 
       <EffectComposer depthBuffer multisampling={0} frameBufferType={HalfFloatType}>
-        {ikiLook ? <IkiHtmlLook opaqueBackground={referenceWater} /> : <OverlayBloom />}
+        <OverlayBloom />
         {vhsEnabled && !referenceWater ? <ForegroundVhs reducedMotion={reducedMotion} /> : <></>}
         {crtEnabled && !referenceWater ? <ForegroundCrt /> : <></>}
         <RaidCardComposite scene={cards} />
       </EffectComposer>
       </SeaFloatMotion>
-      </IkiHtmlArtContext.Provider>
     </Canvas>
   )
 }

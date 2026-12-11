@@ -397,6 +397,8 @@ export function BossRotation({ bosses, saved, revision, busy, onSave }: {
           </div>
         </section>
 
+        <h3 className="admin-rotation-title">Bossikierto <small>{activeSeason.rotation.length} bossia kierrossa</small></h3>
+        <div className="admin-rotation-grid">
         {ordered.map(boss => {
           const index = activeSeason.rotation.indexOf(boss.id)
           const tuning = tuningFor(activeSeason, boss.id)
@@ -407,7 +409,7 @@ export function BossRotation({ bosses, saved, revision, busy, onSave }: {
           const hp12 = scaledHp(reward.baseHp, 12, tuning.hpMultiplier)
           const extra12Pct = Math.round(reward.extraAttackMax * 100)
           return (
-            <section key={boss.id} className={`admin-rotation-row${isEditing ? ' editing' : ''}`} aria-label={boss.name}>
+            <section key={boss.id} className={`admin-rotation-row${index >= 0 ? ' in-rotation' : ''}${isEditing ? ' editing' : ''}`} aria-label={boss.name}>
               <div className="admin-rotation-compact">
                 <div className="admin-rotation-name">
                   <label>
@@ -575,6 +577,7 @@ export function BossRotation({ bosses, saved, revision, busy, onSave }: {
             </section>
           )
         })}
+        </div>
       </fieldset>
       {!saved && <p className="admin-empty">Asetusten tallennus avautuu ylläpitoyhteyden mukana.</p>}
     </form>

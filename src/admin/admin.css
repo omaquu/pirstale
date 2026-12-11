@@ -256,6 +256,7 @@
 
 .boss-card-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   margin-top: auto;
 }
@@ -366,13 +367,35 @@
   white-space: nowrap;
 }
 
-.admin-rotation-row {
+.admin-rotation-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  color: #ffe3a3;
+  font-size: 15px;
+  margin: 16px 0 8px;
+}
+
+.admin-rotation-title small { color: #cbb6e4; font-weight: 400; }
+
+.admin-rotation-grid {
   display: grid;
-  grid-template-columns: minmax(12rem, 1fr) minmax(0, 3fr);
-  align-items: center;
-  gap: 12px;
-  padding-block: 12px;
-  border-top: 1px solid #3c2a52;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 10px;
+  align-items: start;
+}
+
+.admin-rotation-row {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid #4e3b68;
+  border-radius: 10px;
+  background: #140e22;
+}
+
+.admin-rotation-row.in-rotation {
+  border-color: #826540;
 }
 
 .admin-rotation-name {
@@ -581,7 +604,7 @@
 
 @media (max-width: 720px) {
   .admin-shell { padding-inline: 12px; }
-  .admin-rotation-row, .admin-catalog-body.has-editor { grid-template-columns: minmax(0, 1fr); }
+  .admin-catalog-body.has-editor { grid-template-columns: minmax(0, 1fr); }
   .admin-catalog-details { grid-row: 1; position: static; max-height: none; }
   .admin-card-gallery { grid-template-columns: repeat(auto-fill, minmax(min(100%, 8rem), 1fr)); }
 }
@@ -713,13 +736,13 @@
 }
 
 .admin-rotation-compact {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px 14px;
-  width: 100%;
+  gap: 8px;
 }
+
+.admin-rotation-compact > .admin-rotation-name { grid-column: 1 / -1; }
 
 .admin-boss-summary {
   display: flex;
@@ -734,6 +757,7 @@
 }
 
 .admin-rotation-row.editing {
+  grid-column: 1 / -1;
   border-color: #ecc16b;
   background: #201433;
 }

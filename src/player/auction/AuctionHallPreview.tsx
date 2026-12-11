@@ -4,8 +4,7 @@
 import { useState } from 'react'
 import { DevRenderPanel, DevSection } from '../../overlay/DevRenderPanel'
 import { RoomStage } from '../RoomStage'
-import { saveCasinoForPlayers } from '../casino/CasinoHallPreview'
-import { useCasinoHallSettings } from '../casino/casinoHallSettings'
+import { RoomSettingsSave } from '../casino/CasinoHallPreview'
 import '../rooms.css'
 import '../casino/casino-preview.css'
 
@@ -18,22 +17,10 @@ const views: Record<HallRoom, [string, string][]> = {
 }
 
 function AuctionDevSection() {
-  const casino = useCasinoHallSettings()
   const [open, setOpen] = useState(true)
-  const [busy, setBusy] = useState(false)
-  const [notice, setNotice] = useState('')
-  const save = async () => {
-    setBusy(true)
-    setNotice('')
-    setNotice(await saveCasinoForPlayers(casino.style, casino.dealer))
-    setBusy(false)
-  }
   return <DevSection title="Huutokauppa, varasto & kauppa" open={open} onToggle={() => setOpen(value => !value)}>
     <p className="casino-dev-note">Jokaisella salilla on omat säätönsä. Sali käyttää Pöytä-säätöjä, huutokauppakeisari Diileri-säätöjä.</p>
-    <button type="button" className="dev-save-btn" disabled={busy} onClick={() => void save()}>
-      {busy ? 'Tallennetaan…' : 'Tallenna salit ja kasino kaikille pelaajille'}
-    </button>
-    {notice && <p className="casino-dev-note" role="status">{notice}</p>}
+    <RoomSettingsSave label="Tallenna salit ja kasino kaikille pelaajille" />
   </DevSection>
 }
 

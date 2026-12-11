@@ -1,7 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { assembleCard } from '../cards/card'
 import { MiniHeroCard } from '../viewer/HeroCard'
+import { RoomStage } from './RoomStage'
+import type { DuelCardMoment, DuelTableState } from './duel/DuelHall'
 import type { DuelEvent, DuelMatch } from './duels'
+import './rooms.css'
+
+const duelShots: [string, string][] = [['table', 'Pöytä'], ['challenger', 'Haastaja'], ['challenged', 'Haastettava'], ['side', 'Sivulta']]
 
 const clock = (ms: number) => `${Math.floor(ms / 60000)}.${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`
 const targetSide = (event: DuelEvent) => event.kind === 'heal' ? event.actorSide : 1 - event.actorSide
@@ -19,6 +24,8 @@ export default function DuelReplay({ match, live, onClose }: { match: DuelMatch;
   const livePosition = () => Math.min(match.durationMs, Math.max(0, match.serverNow - match.startedAt + performance.now() - received.current))
   const [position, setPosition] = useState(() => live ? livePosition() : 0)
   const [playing, setPlaying] = useState(true)
+  const [shot, setShot] = useState('table')
+  const [stageFailed, setStageFailed] = useState(false)
   const anchor = useRef({ at: performance.now(), position })
   const cards = useMemo(() => match.sides.map(side => side.cards.map(row => {
     const card = assembleCard(row.draft, row.condition)
@@ -54,10 +61,31 @@ export default function DuelReplay({ match, live, onClose }: { match: DuelMatch;
   const hit = last && position - last.atMs < 350 ? last : undefined
   const done = position >= match.durationMs
   const atLive = match.serverNow - match.startedAt < match.durationMs && !done
+  const momentKey = hit ? `${hit.atMs}:${hit.actorSide}:${hit.actorIndex}:${hit.targetIndex}:${hit.kind}` : ''
+  const hpKey = hp.map(side => side.join(',')).join('|')
+  const table = useMemo<DuelTableState>(() => ({
+    sides: cards.map((side, s) => [0, 1, 2].map(i => {
+      const card = side[i]
+      if (!card) return undefined
+      let moment: DuelCardMoment | undefined
+      if (hit && targetSide(hit) === s && hit.targetIndex === i && hit.kind !== 'miss') {
+        moment = hit.kind === 'hit' ? hit.critical ? 'critical' : 'hit' : hit.kind
+      } else if (hit && hit.actorSide === s && hit.actorIndex === i) moment = 'active'
+      return { card, hp: hp[s][i], maxHp: Math.max(1, match.sides[s].cards[i].hp), moment }
+    })) as DuelTableState['sides'],
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [cards, match, momentKey, hpKey])
   return <section className="duel-replay" aria-label="Ottelun katselu">
     <header className="duel-heading"><h2>{match.sides[0].name} <span>vs.</span> {match.sides[1].name}</h2>
       <button type="button" className="player-button" onClick={onClose}>Sulje ottelu</button></header>
-    <div className="duel-table">{match.sides.map((side, s) => <div className="duel-team" key={s}>
+    {!stageFailed && <div className="duel-stage">
+      <RoomStage room="duel" shot={shot} duel={table} onFailure={() => setStageFailed(true)} />
+      <span className="duel-stage-name" data-side="challenged">Haastettava · {match.sides[1].name}</span>
+      <span className="duel-stage-name" data-side="challenger">Haastaja · {match.sides[0].name}</span>
+      <nav className="duel-stage-shots" aria-label="Kamerakulma">{duelShots.map(([id, label]) =>
+        <button key={id} type="button" aria-pressed={shot === id} onClick={() => setShot(id)}>{label}</button>)}</nav>
+    </div>}
+    <div className="duel-table" hidden={!stageFailed}>{match.sides.map((side, s) => <div className="duel-team" key={s}>
       <h3>{side.name}</h3>
       <div className="duel-fighters">{cards[s].map((card, i) => <div key={i} data-fallen={hp[s][i] <= 0}
         data-active={hit?.actorSide === s && hit.actorIndex === i}

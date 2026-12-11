@@ -95,6 +95,12 @@ export type DevRenderSettings = Record<CrtTuningKey, number> & {
   /** The Casino's chiptune music and sound effect volumes. */
   casinoMusicVolume: number
   casinoSfxVolume: number
+  /** The duel table: how far the cards are raised toward the camera, their size, the active card's lift, the hit flash and the slot glow. */
+  duelCardTilt: number
+  duelCardScale: number
+  duelCardLift: number
+  duelHitFlash: number
+  duelSlotGlow: number
   cardPixelSize: number
   cardDither: number
   actorNameScale: number
@@ -160,6 +166,11 @@ export const DEFAULT_DEV_RENDER_SETTINGS: DevRenderSettings = {
   cameraMouseFollow: 0.35,
   casinoMusicVolume: 0.35,
   casinoSfxVolume: 0.8,
+  duelCardTilt: 14,
+  duelCardScale: 1,
+  duelCardLift: 0.09,
+  duelHitFlash: 0.7,
+  duelSlotGlow: 0.5,
   cardPixelSize: 1,
   cardDither: 0,
   actorNameScale: 1,
@@ -225,6 +236,7 @@ const CASINO_CLASSIC_KEY = 'pirstale-dev-render-casino-classic-v1'
 const AUCTION_KEY = 'pirstale-dev-render-auction-v1'
 const VAULT_KEY = 'pirstale-dev-render-vault-v1'
 const SHOP_KEY = 'pirstale-dev-render-shop-v1'
+const DUEL_KEY = 'pirstale-dev-render-duel-v1'
 /** Player Casino: the hall uses the table settings, the game machines the main pixel settings. */
 const CASINO_DEFAULTS: DevRenderSettings = {
   ...DEFAULT_DEV_RENDER_SETTINGS,
@@ -244,7 +256,9 @@ const CASINO_CLASSIC_DEFAULTS: DevRenderSettings = {
 const AUCTION_DEFAULTS: DevRenderSettings = { ...CASINO_DEFAULTS, cameraPitch: 40 }
 /** The vault and the shop are seen closer up, so their walls get finer pixels. */
 const ROOM_DEFAULTS: DevRenderSettings = { ...AUCTION_DEFAULTS, tablePixelSize: 2, saturation: 1 }
-export type ArenaRenderProfile = 'myrskymeri' | 'varjolukki' | 'casino' | 'casino-classic' | 'auction' | 'vault' | 'shop'
+/** The duel hall: the table is seen from above, so the hall is a little steeper and finer. */
+const DUEL_DEFAULTS: DevRenderSettings = { ...ROOM_DEFAULTS, cameraPitch: 40, cinematicCamera: false }
+export type ArenaRenderProfile = 'myrskymeri' | 'varjolukki' | 'casino' | 'casino-classic' | 'auction' | 'vault' | 'shop' | 'duel'
 const PROFILES: Record<ArenaRenderProfile, { key: string; defaults: DevRenderSettings }> = {
   myrskymeri: { key: MERIPOYTA_KEY, defaults: MERIPOYTA_DEFAULTS },
   varjolukki: { key: VARJOLUKKI_KEY, defaults: VARJOLUKKI_DEFAULTS },
@@ -253,6 +267,7 @@ const PROFILES: Record<ArenaRenderProfile, { key: string; defaults: DevRenderSet
   auction: { key: AUCTION_KEY, defaults: AUCTION_DEFAULTS },
   vault: { key: VAULT_KEY, defaults: ROOM_DEFAULTS },
   shop: { key: SHOP_KEY, defaults: ROOM_DEFAULTS },
+  duel: { key: DUEL_KEY, defaults: DUEL_DEFAULTS },
 }
 let activeProfile: ArenaRenderProfile | undefined
 let activeKey = STORAGE_KEY
@@ -389,8 +404,8 @@ export function setArenaRenderProfile(arena?: ArenaRenderProfile) {
   emit()
 }
 
-export type CasinoRenderProfile = 'casino' | 'casino-classic' | 'auction' | 'vault' | 'shop'
-const CASINO_BASE: Record<CasinoRenderProfile, DevRenderSettings> = { casino: CASINO_DEFAULTS, 'casino-classic': CASINO_CLASSIC_DEFAULTS, auction: AUCTION_DEFAULTS, vault: ROOM_DEFAULTS, shop: ROOM_DEFAULTS }
+export type CasinoRenderProfile = 'casino' | 'casino-classic' | 'auction' | 'vault' | 'shop' | 'duel'
+const CASINO_BASE: Record<CasinoRenderProfile, DevRenderSettings> = { casino: CASINO_DEFAULTS, 'casino-classic': CASINO_CLASSIC_DEFAULTS, auction: AUCTION_DEFAULTS, vault: ROOM_DEFAULTS, shop: ROOM_DEFAULTS, duel: DUEL_DEFAULTS }
 
 /** Keep only values whose type matches the default, so a saved server profile can't break the renderer. */
 function sanitizeProfile(base: DevRenderSettings, patch: unknown): Partial<DevRenderSettings> {

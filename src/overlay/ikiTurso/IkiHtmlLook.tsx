@@ -75,7 +75,7 @@ class IkiHtmlEffect extends Effect {
   constructor(opaqueBackground: boolean) {
     super('Iki-Turso HTML', fragmentShader, {
       attributes: EffectAttribute.CONVOLUTION,
-      blendFunction: BlendFunction.SRC,
+      blendFunction: BlendFunction.NORMAL,
       uniforms: new Map<string,Uniform>([
         ['sourcePalette',new Uniform(null)], ['sourceGrid',new Uniform(new Vector2(1,1))],
         ['sourceDither',new Uniform(.34)], ['paletteMode',new Uniform(-1)],
@@ -90,6 +90,8 @@ class IkiHtmlEffect extends Effect {
     renderer.getSize(this.size)
     const {cols, rows} = ikiHtmlRaster(this.size.x,this.size.y,renderer.capabilities.maxTextureSize)
     const cfg = getDevRenderSettings()
+    // The table raster style's strength fades the whole-frame look in and out.
+    this.blendMode.opacity.value = cfg.tableRasterStyle === 'iki' ? cfg.tableRasterStrength : 1
     this.uniforms.get('sourceGrid')!.value.set(cols,rows)
     this.uniforms.get('sourceColorGrade')!.value.set(isMeripoytaRenderProfile()?cfg.brightness:1,isMeripoytaRenderProfile()?cfg.saturation:1)
     this.uniforms.get('sourceDither')!.value = cfg.tableDither ? cfg.tableDitherStrength : 0

@@ -136,6 +136,9 @@ export function ArenaArtLayer({ children, kind, renderOrder, solidSurface = kind
     const cfg = getDevRenderSettings()
     const table = kind === 'table'
     const dealer = kind === 'dealer'
+    // Characters can take Iki-Turso's look on their own: its fine raster and softer grade, scaled by the strength.
+    const actorIki = !table && cfg.actorRasterStyle === 'iki'
+    const look = htmlLook || actorIki
     const pixelSize = table ? cfg.tablePixelate ? cfg.tablePixelSize : 1 : dealer ? cfg.dealerPixelate ? cfg.dealerPixelSize : 1 : cfg.pixelSize
     const supersample = cfg.supersample2x ? 2 : 1
     const ratio = gl.getPixelRatio()
@@ -143,7 +146,7 @@ export function ArenaArtLayer({ children, kind, renderOrder, solidSurface = kind
     const native = (table && !cfg.tablePixelate) || (dealer && !cfg.dealerPixelate) ? ratio : Math.min(1,ratio)
     const limit = gl.capabilities.maxTextureSize / supersample
     const scale = Math.min(native / pixelSize,limit/Math.max(1,size.width,size.height))
-    const {cols,rows} = htmlLook
+    const {cols,rows} = look
       ? ikiHtmlRaster(size.width,size.height,gl.capabilities.maxTextureSize)
       : (table ? cfg.tablePixelate && cfg.tableAdaptivePixels : dealer ? false : cfg.adaptivePixels)
         ? adaptivePixelDimensions(size.width,size.height,gl.capabilities.maxTextureSize,supersample,pixelSize)
@@ -156,17 +159,18 @@ export function ArenaArtLayer({ children, kind, renderOrder, solidSurface = kind
     uniforms.uDepthRange.value = camera.far - camera.near
     uniforms.uArtRes.value.set(cols, rows)
     uniforms.uRenderRes.value.set(w, h)
-    uniforms.uPixel.value = Number(cfg.hardPixel && (htmlLook || (table ? cfg.tablePixelate : dealer ? cfg.dealerPixelate : true)))
+    uniforms.uPixel.value = Number(cfg.hardPixel && (look || (table ? cfg.tablePixelate : dealer ? cfg.dealerPixelate : true)))
     uniforms.uSupersample.value = supersample
     // The table and room layers have their own raster style; heroes, bosses, dealers and machines share the characters' style.
     uniforms.uRasterStyle.value = RASTER_STYLE_INDEX[table ? cfg.tableRasterStyle : cfg.actorRasterStyle] ?? 0
     uniforms.uRasterStrength.value = table ? cfg.tableRasterStrength : cfg.actorRasterStrength
     uniforms.uRasterCell.value = (table ? cfg.tableRasterSize : cfg.actorRasterSize) * ratio
-    uniforms.uPalette.value = !htmlLook && cfg.paletteEnabled ? PALETTE_INDEX[cfg.palette] : 0
-    uniforms.uDither.value = htmlLook ? 0 : table ? cfg.tableDither ? cfg.tableDitherStrength : 0 : dealer ? cfg.dealerDither : cfg.dither
+    uniforms.uPalette.value = !look && cfg.paletteEnabled ? PALETTE_INDEX[cfg.palette] : 0
+    uniforms.uDither.value = look ? 0 : table ? cfg.tableDither ? cfg.tableDitherStrength : 0 : dealer ? cfg.dealerDither : cfg.dither
     const tableLook=htmlLook && isMeripoytaRenderProfile()
-    uniforms.uBrightness.value = tableLook ? 1 : htmlLook ? cfg.brightness / 1.16 : cfg.brightness
-    uniforms.uSaturation.value = tableLook ? 1 : htmlLook ? cfg.saturation / 1.16 : cfg.saturation
+    const grade = htmlLook ? 1.16 : actorIki ? 1 + .16 * cfg.actorRasterStrength : 1
+    uniforms.uBrightness.value = tableLook ? 1 : cfg.brightness / grade
+    uniforms.uSaturation.value = tableLook ? 1 : cfg.saturation / grade
     uniforms.uOutline.value = cfg.outline ? cfg.outlineStrength : 0
     // The dealer gets no inner crease lines: on her depth-stepped skin they drew black hatching.
     uniforms.uCrease.value = table ? cfg.tableCreaseStrength : dealer ? 0 : cfg.outline ? cfg.creaseStrength : 0

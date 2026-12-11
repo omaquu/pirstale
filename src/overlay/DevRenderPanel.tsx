@@ -70,12 +70,17 @@ function RasterStylePicker({ label, style, strength, size, iki = false, onStyle,
   return <>
     <label className="dev-slider-row">
       <span>{label}</span>
-      <select value={style} onChange={(e) => onStyle(e.target.value as RasterStyle)}>
+      <select value={style} onChange={(e) => {
+        const next = e.target.value as RasterStyle
+        onStyle(next)
+        // Iki-Turso's look starts at full strength, as it was before the slider.
+        if (next === 'iki') onStrength(1)
+      }}>
         {RASTER_STYLES.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-        {iki && <option value="iki">Iki-Turson oma ilme (alkuperäinen meripöytä)</option>}
+        <option value="iki">{iki ? 'Iki-Turson oma ilme (alkuperäinen meripöytä)' : 'Iki-Turson ilme'}</option>
       </select>
     </label>
-    {style !== 'none' && style !== 'iki' && <label className="dev-slider-row">
+    {style !== 'none' && <label className="dev-slider-row">
       <span>Voimakkuus <b>{Math.round(strength * 100)}%</b></span>
       <input type="range" min={0} max={1} step={0.05} value={strength} onChange={(e) => onStrength(Number(e.target.value))} />
     </label>}

@@ -2213,7 +2213,9 @@ export function InkActors({
     const sup = cfg.supersample2x ? 2 : 1
     const aspect = Math.max(0.25, size.width / Math.max(1, size.height))
     const manualRows = Math.max(100, Math.round(Math.max(size.height || pixelRows, 240) / Math.max(1, cfg.pixelSize)))
-    const { rows: aRows, cols: aCols } = htmlLook
+    // The characters' raster style "Iki-Turso" gives them Iki-Turso's fine raster on any arena.
+    const look = htmlLook || cfg.actorRasterStyle === 'iki'
+    const { rows: aRows, cols: aCols } = look
       ? ikiHtmlRaster(size.width, size.height, gl.capabilities.maxTextureSize)
       : cfg.adaptivePixels
         ? adaptivePixelDimensions(size.width, size.height || pixelRows, gl.capabilities.maxTextureSize, sup, cfg.pixelSize)
@@ -2236,8 +2238,9 @@ export function InkActors({
     heroLight.uAmbientFill.value = cfg.ambientFill
     heroLight.uRimIntensity.value = cfg.rimIntensity
     const tableLook=htmlLook && isMeripoytaRenderProfile()
-    heroLight.uBrightness.value = tableLook ? 1 : cfg.brightness
-    heroLight.uSaturation.value = tableLook ? 1 : cfg.saturation
+    const grade = !htmlLook && cfg.actorRasterStyle === 'iki' ? 1 + .16 * cfg.actorRasterStrength : 1
+    heroLight.uBrightness.value = tableLook ? 1 : cfg.brightness / grade
+    heroLight.uSaturation.value = tableLook ? 1 : cfg.saturation / grade
     heroLight.uShapeMode.value = SHAPE_INDEX[cfg.splatShape] ?? 0
     heroLight.uHardPixel.value = cfg.hardPixel ? 1 : 0
 
@@ -2246,8 +2249,8 @@ export function InkActors({
     compositeMat.uniforms.uRtRes.value.set(targetW, targetH)
     compositeMat.uniforms.uSupersample.value = sup
     compositeMat.uniforms.uHardPixel.value = cfg.hardPixel ? 1 : 0
-    compositeMat.uniforms.uDither.value = htmlLook ? 0 : cfg.dither
-    compositeMat.uniforms.uPaletteMode.value = !htmlLook && cfg.paletteEnabled ? PALETTE_INDEX[cfg.palette] : 0
+    compositeMat.uniforms.uDither.value = look ? 0 : cfg.dither
+    compositeMat.uniforms.uPaletteMode.value = !look && cfg.paletteEnabled ? PALETTE_INDEX[cfg.palette] : 0
     compositeMat.uniforms.uRasterStyle.value = RASTER_STYLE_INDEX[cfg.actorRasterStyle] ?? 0
     compositeMat.uniforms.uRasterStrength.value = cfg.actorRasterStrength
     compositeMat.uniforms.uRasterCell.value = cfg.actorRasterSize * gl.getPixelRatio()

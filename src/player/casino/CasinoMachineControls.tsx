@@ -99,11 +99,18 @@ function ReelLights({ game }: { game: CasinoGame }) {
 }
 
 /** The price plate above the reels: one pull costs one gold. */
-function PricePlate() {
+const PACK_WINS: Record<string, string> = { hero: 'HAHMOPAKKA!', weapons: 'ASEPAKKA!', equipment: 'VARUSTEPAKKA!' }
+
+/** The plate above the reels: the price of a pull, or the latest win and the stake on offer for the tuplaus. */
+function PricePlate({ game }: { game: CasinoGame }) {
   const pixelSize = useRenderSetting('feltLabelPixelSize')
+  const busy = game.spinning || game.doubling
+  const pack = !busy && game.result ? PACK_WINS[game.result.prize] : undefined
+  const won = !busy && game.doubleStake ? `VOITTO ${goldText(game.doubleStake)} KULTAA` : undefined
+  const text = won ?? pack ?? '1 KIERROS = 1 KULTA'
   return <mesh position={[0, JACKPOT_PIVOTS.REEL_Y + 0.3, 0.44]} renderOrder={10}>
     <planeGeometry args={[0.54, 0.093]} />
-    <meshBasicMaterial map={label('1 KIERROS = 1 KULTA', 'ready', '', 560, pixelSize)} toneMapped={false} />
+    <meshBasicMaterial map={label(text, won || pack ? 'on' : 'ready', '', 560, pixelSize)} toneMapped={false} />
   </mesh>
 }
 
@@ -157,7 +164,7 @@ export function CasinoMachineControls({ game, active }: { game: CasinoGame; acti
       <boxGeometry args={[0.26, 0.86, 0.26]} />
       <meshBasicMaterial visible={false} />
     </mesh>
-    <PricePlate />
+    <PricePlate game={game} />
     <ReelLights game={game} />
   </group>
 }

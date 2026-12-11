@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { workshopFetch } from '../../cards/practice'
 import { DevRenderPanel, DevSection } from '../../overlay/DevRenderPanel'
-import { readCasinoRenderProfile, saveDevRenderSettings } from '../../overlay/devRenderSettings'
+import { readCasinoRenderProfileChanges, saveDevRenderSettings } from '../../overlay/devRenderSettings'
 import { RoomStage } from '../RoomStage'
 import type { CasinoGame, Station } from '../CasinoControls'
 import { rouletteWheelOrder } from '../roulette.mjs'
@@ -22,12 +22,13 @@ const dealers: [CasinoDealerStyle, string][] = [
 /** Save the hall, the dealer and both halls' Dev settings for every player. Needs admin access. */
 export async function saveCasinoForPlayers(style: CasinoHallStyle, dealer: CasinoDealerStyle) {
   saveDevRenderSettings()
-  const casino = { style, dealer, render: { casino: readCasinoRenderProfile('casino'), 'casino-classic': readCasinoRenderProfile('casino-classic'), auction: readCasinoRenderProfile('auction'), vault: readCasinoRenderProfile('vault'), shop: readCasinoRenderProfile('shop') } }
+  const casino = { style, dealer, render: Object.fromEntries((['casino', 'casino-classic', 'auction', 'vault', 'shop'] as const).map(profile => [profile, readCasinoRenderProfileChanges(profile)])) }
   try {
     const res = await workshopFetch('?admin_rules=1', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ casino }),
     })
     if (res.ok) return 'Tallennettu. Pelaajien Casino käyttää nyt näitä asetuksia.'
+    if (res.status === 413) return 'Tallennus on liian suuri palvelimelle. Päivitä HP705 uusimpaan versioon.'
     if (res.status === 403 || res.status === 401) return 'Tallennus vaatii admin-oikeudet. Avaa tämä admin-paneelin demopöydästä.'
     return `Tallennus epäonnistui (${res.status}).`
   } catch {

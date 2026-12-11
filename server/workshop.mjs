@@ -127,7 +127,7 @@ export function createWorkshopHandler() {
         let size = 0
         for await (const chunk of req) {
           size += chunk.length
-          if (size > 4096) {
+          if (size > (query.has('admin_rules') ? 32768 : 4096)) {
             res.writeHead(413).end()
             return
           }

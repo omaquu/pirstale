@@ -47,7 +47,7 @@ const shots = {
     packs: { eye: [2.95, 1.91, 3.09], look: [1.75, 1.22, -1.54] },
   },
   slots: {
-    hall: { eye: [.1, 2.5, 8.6], look: [.12, .98, -.85] },
+    hall: { eye: [.1, 2.45, 5.75], look: [.12, 1.02, -.85] },
     machine: { eye: [-2.5, 1.8, 3.15], look: [-2.95, 1.35, -.8] },
     roulette: { eye: [1.14, 3.3, 3.25], look: [1.12, 1.22, -.4] },
     // Close-up of the roulette dealer for the test table's hall preview.
@@ -55,13 +55,24 @@ const shots = {
   },
 } satisfies Record<SpatialRoom, Record<string, Tripod>>
 const compactCasinoShots = {
-  hall: { eye: [.22, 2.55, 9.8], look: [.18, .82, -.82] },
+  hall: { eye: [.18, 2.3, 5.85], look: [.16, .95, -.82] },
   machine: shots.slots.machine,
   roulette: { eye: [1.15, 4.3, 4.75], look: [1.13, 1.22, -.38] },
 } satisfies Record<'hall' | NonNullable<CasinoGame['station']>, Tripod>
+/** The Casino hall's inside (casinoHallSceneData HALL, minus a margin): the camera never leaves it once settled. */
+const casinoBounds = { min: new Vector3(-8.1, .45, -4.6), max: new Vector3(8.1, 4.45, 5.9) }
+/** Narrow windows widen the vertical field of view so the hall still fits side to side. */
+const BASE_FOV = 42
+const MIN_HORIZONTAL_FOV = 58
+function fovFor(aspect: number) {
+  const needed = 2 * Math.atan(Math.tan(MathUtils.degToRad(MIN_HORIZONTAL_FOV) / 2) / Math.max(aspect, .2))
+  return MathUtils.clamp(MathUtils.radToDeg(needed), BASE_FOV, 78)
+}
 
-function RoomCamera({ entry, destination, onReady, onSettled, tuned = false, hold = false }: {
+function RoomCamera({ entry, destination, onReady, onSettled, tuned = false, hold = false, bounds }: {
   entry: Tripod; destination: Tripod; onReady?: () => void; onSettled?: () => void
+  /** Keep the camera inside the room once the intro glide has ended, and fit narrow windows. */
+  bounds?: { min: Vector3; max: Vector3 }
   /** Wait at the entry shot (behind the loading screen); the first glide after it is the slow intro. */
   hold?: boolean
   /** Follow the Dev settings' camera angle, height, zoom and cinematic drift (the Casino). */
@@ -130,6 +141,14 @@ function RoomCamera({ entry, destination, onReady, onSettled, tuned = false, hol
       tune.sphere.radius /= Math.max(0.3, tune.zoom * (cinematic ? 1.02 + Math.sin(tune.clock * 0.25) * 0.035 : 1))
       camera.position.copy(currentLook.current).add(tune.offset.setFromSpherical(tune.sphere))
     }
+    if (bounds && !intro.current) camera.position.clamp(bounds.min, bounds.max)
+    if (bounds && 'fov' in camera && 'aspect' in camera) {
+      const fov = fovFor(camera.aspect)
+      if (Math.abs(camera.fov - fov) > .01) {
+        camera.fov = fov
+        camera.updateProjectionMatrix()
+      }
+    }
     camera.lookAt(currentLook.current)
     if (!rendered.current) {
       rendered.current = true
@@ -170,7 +189,8 @@ function Interior({ room, destination, casino, number, vault, onReady, onSettled
       : <SplatInterior profile="shop" cloud={getShopHallCloud} lights={SHOP_LIGHTS} background="#0c0610" />}
     <RoomFurniture room={room} art={art} vault={vault} />
     <RoomCamera entry={room === 'shop' ? shopEntrance : room === 'slots' ? casinoIntro : entrance} destination={cameraShot}
-      onReady={onReady} onSettled={onSettled} tuned hold={room === 'slots' && hold} />
+      onReady={onReady} onSettled={onSettled} tuned hold={room === 'slots' && hold}
+      bounds={room === 'slots' ? casinoBounds : undefined} />
     <CasinoScreenEffects />
   </>
 }

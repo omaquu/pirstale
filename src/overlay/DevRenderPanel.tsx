@@ -93,7 +93,7 @@ export function DevRenderPanel({ embedded = false, referenceWater = false, sea =
             open={Boolean(openSections.raster)}
             onToggle={() => toggleSection('raster')}
           >
-            {!casino && <label className="dev-check">
+            {!casino && <label className="dev-check" title="Pois: Iki-Turso piirretään samalla tavalla kuin muut areenat.">
               <input type="checkbox" checked={s.ikiReferenceLook}
                 onChange={(e) => updateDevRenderSettings({ ikiReferenceLook: e.target.checked })} />
               Iki-Turson oma raster-ilme (hieno rasteri, hehku, pehmeä värisävy)
@@ -113,6 +113,11 @@ export function DevRenderPanel({ embedded = false, referenceWater = false, sea =
               <span>Rasterityylin voimakkuus <b>{Math.round(s.rasterStrength * 100)}%</b></span>
               <input type="range" min={0} max={1} step={0.05} value={s.rasterStrength}
                 onChange={(e) => updateDevRenderSettings({ rasterStrength: Number(e.target.value) })} />
+            </label>}
+            {s.rasterStyle !== 'none' && <label className="dev-slider-row">
+              <span>Rasterin solukoko <b>{s.rasterCellSize}px</b></span>
+              <input type="range" min={2} max={16} step={1} value={s.rasterCellSize}
+                onChange={(e) => updateDevRenderSettings({ rasterCellSize: Number(e.target.value) })} />
             </label>}
             <label className="dev-check">
               <input

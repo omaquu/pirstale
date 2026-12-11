@@ -72,7 +72,7 @@ function RasterStylePicker({ label, style, strength, size, iki = false, onStyle,
       <span>{label}</span>
       <select value={style} onChange={(e) => onStyle(e.target.value as RasterStyle)}>
         {RASTER_STYLES.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-        {iki && <option value="iki">Iki-Turson ilme (koko kuva)</option>}
+        {iki && <option value="iki">Iki-Turson oma ilme (alkuperäinen meripöytä)</option>}
       </select>
     </label>
     {style !== 'none' && style !== 'iki' && <label className="dev-slider-row">

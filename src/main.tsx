@@ -37,7 +37,7 @@ import type { GodzillaMove, GodzillaTrial } from './overlay/godzilla/GodzillaAre
 import { ikiMoves, IKI_TARGET, seaActorTransform, type IkiTrial } from './overlay/ikiTurso/rig'
 import { weatherDescription } from './cards/raidWeather.mjs'
 import { IKI_LOCAL_SLOT, useIkiTrial } from './overlay/ikiTurso/useIkiTrial'
-import { getDevRenderSettings, setArenaRenderProfile } from './overlay/devRenderSettings'
+import { getDevRenderSettings, setArenaRenderProfile, useRenderSetting } from './overlay/devRenderSettings'
 import type { TrialKind } from './overlay/InkActors'
 import type { DamagePopup, StrikeSignal, TableCardSlot } from './overlay/RaidScene'
 import { InitiativeDice } from './player/InitiativeDice'
@@ -3733,7 +3733,10 @@ function Overlay() {
   const combinedLiveFx = roundView ? [...roundView.liveFx, ...localLiveFx].slice(-8) : localLiveFx
   const obsIdleFade = !arenaEmbed && !controls && !roundActive && !Number.isFinite(chestOpenAt) && !hit && !opening && localLiveFx.length === 0
   const activeBossName = kalmaActive ? 'Kalma' : kittActive ? 'K.I.T.T.' : sandwormActive ? 'Hiekkamato' : gunslingerActive ? 'Billy the Kid' : lilithActive ? 'Lilith' : godzillaActive ? 'Godzilla' : ikiActive ? 'Iki-Turso' : roundView ? roundView.bossName : bossTitle(bossId)
-  const myrskymeriActive = seaActive && !referenceWater
+  // Iki-Turso's sea uses the common table pipeline (same raster styles as the other arenas). Its original
+  // standalone Meripöytä renderer is the table raster style "Iki-Turson ilme".
+  const ikiOriginalLook = useRenderSetting('tableRasterStyle') === 'iki'
+  const myrskymeriActive = seaActive && !referenceWater && ikiOriginalLook
   const kittPreviewSlots = useMemo(
     () =>
       iki.crew.slice(0, kittPartySize).map((slot, idx) => {

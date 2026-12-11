@@ -5,7 +5,7 @@ import {
   ShaderMaterial, UnsignedIntType, Vector2, WebGLRenderTarget, type Object3D,
 } from 'three'
 import { artPaletteGLSL } from './artPalette'
-import { adaptivePixelDimensions, getDevRenderSettings, isMeripoytaRenderProfile, PALETTE_INDEX } from './devRenderSettings'
+import { adaptivePixelDimensions, getDevRenderSettings, isMeripoytaRenderProfile, PALETTE_INDEX, RASTER_STYLE_INDEX } from './devRenderSettings'
 import { IkiHtmlArtContext, ikiHtmlRaster } from './ikiTurso/IkiHtmlLook'
 
 const vertexShader = /* glsl */ `
@@ -20,7 +20,7 @@ precision highp float;
 uniform sampler2D tColor, tDepth;
 uniform bool uSolidSurface;
 uniform vec2 uArtRes, uRenderRes;
-uniform float uDepthRange, uPixel, uDither, uPalette, uBrightness, uSaturation, uOutline, uCrease, uSupersample;
+uniform float uDepthRange, uPixel, uDither, uPalette, uBrightness, uSaturation, uOutline, uCrease, uSupersample, uRasterStyle, uRasterStrength;
 in vec2 vUv;
 out vec4 fragColor;
 ${artPaletteGLSL}
@@ -59,6 +59,7 @@ void main(){
   vec3 c=pow(max(linearColor*uBrightness,vec3(0.)),vec3(1./2.2));
   c=mix(vec3(dot(c,vec3(.2126,.7152,.0722))),c,uSaturation);
   c=stylePigment(c,cell,uDither*pigment.a,uPalette);
+  c=rasterLook(c,cell,fract(vUv*uArtRes),uRasterStyle,uRasterStrength);
   if(uOutline>0. || uCrease>0.) {
     vec2 dx=vec2(1./uArtRes.x,0.),dy=vec2(0.,1./uArtRes.y);
     float cover=min(min(texture(tColor,uv+dx).a,texture(tColor,uv-dx).a),
@@ -116,7 +117,7 @@ export function ArenaArtLayer({ children, kind, renderOrder, solidSurface = kind
         tColor: { value: target.texture }, tDepth: { value: target.depthTexture },
         uSolidSurface: { value: false }, uDepthRange: { value: 1 }, uArtRes: { value: new Vector2() }, uRenderRes: { value: new Vector2() },
         uPixel: { value: 1 }, uSupersample: { value: 1 }, uPalette: { value: 0 }, uDither: { value: 0 },
-        uBrightness: { value: 1 }, uSaturation: { value: 1 }, uOutline: { value: 0 }, uCrease: { value: 0 },
+        uBrightness: { value: 1 }, uSaturation: { value: 1 }, uOutline: { value: 0 }, uCrease: { value: 0 }, uRasterStyle: { value: 0 }, uRasterStrength: { value: 0 },
       },
     })
     return { target, material }
@@ -157,6 +158,9 @@ export function ArenaArtLayer({ children, kind, renderOrder, solidSurface = kind
     uniforms.uRenderRes.value.set(w, h)
     uniforms.uPixel.value = Number(cfg.hardPixel && (htmlLook || (table ? cfg.tablePixelate : dealer ? cfg.dealerPixelate : true)))
     uniforms.uSupersample.value = supersample
+    // The table and room layers have their own raster style; heroes, bosses, dealers and machines share the characters' style.
+    uniforms.uRasterStyle.value = RASTER_STYLE_INDEX[table ? cfg.tableRasterStyle : cfg.actorRasterStyle] ?? 0
+    uniforms.uRasterStrength.value = table ? cfg.tableRasterStrength : cfg.actorRasterStrength
     uniforms.uPalette.value = !htmlLook && cfg.paletteEnabled ? PALETTE_INDEX[cfg.palette] : 0
     uniforms.uDither.value = htmlLook ? 0 : table ? cfg.tableDither ? cfg.tableDitherStrength : 0 : dealer ? cfg.dealerDither : cfg.dither
     const tableLook=htmlLook && isMeripoytaRenderProfile()

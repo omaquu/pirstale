@@ -23,7 +23,6 @@ import { OverlayBloom } from './OverlayBloom'
 import { ForegroundCrt } from './ForegroundCrt'
 import { ForegroundVhs } from './ForegroundVhs'
 import { IkiHtmlArtContext, IkiHtmlLook } from './ikiTurso/IkiHtmlLook'
-import { RasterStyle } from './RasterStyle'
 import { PixelStrike } from './PixelStrike'
 import { RaidPack } from './RaidPack'
 import { RainField } from './RainField'
@@ -972,7 +971,7 @@ export function RaidScene({
   const actorNameBackdrop = useRenderSetting('actorNameBackdrop')
   const crtEnabled = useRenderSetting('crtEnabled')
   // Iki-Turso's reference look can be switched off in the Dev settings for the common pipeline.
-  const ikiLook = sea && useRenderSetting('ikiReferenceLook')
+  const ikiLook = useRenderSetting('tableRasterStyle') === 'iki'
   const vhsEnabled = useRenderSetting('vhsEnabled')
   const count = slots.length
   const cards = useMemo(() => new Scene(), [])
@@ -1411,7 +1410,6 @@ export function RaidScene({
 
       <EffectComposer depthBuffer multisampling={0} frameBufferType={HalfFloatType}>
         {ikiLook ? <IkiHtmlLook opaqueBackground={referenceWater} /> : <OverlayBloom />}
-        <RasterStyle />
         {vhsEnabled && !referenceWater ? <ForegroundVhs reducedMotion={reducedMotion} /> : <></>}
         {crtEnabled && !referenceWater ? <ForegroundCrt /> : <></>}
         <RaidCardComposite scene={cards} />

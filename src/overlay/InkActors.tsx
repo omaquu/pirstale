@@ -26,7 +26,7 @@ import {
 import type { BossKind, Draft } from '../cards/card'
 import { allConsumables, rarity, weaponStyle } from '../cards/equipment.mjs'
 import { goldPickupSway, spiderArrival, spiderCue, spiderDefeat, spiderDescent } from '../cards/varjolukkiCinematic.mjs'
-import { adaptivePixelDimensions, getDevRenderSettings, isMeripoytaRenderProfile, PALETTE_INDEX, SHAPE_INDEX } from './devRenderSettings'
+import { adaptivePixelDimensions, getDevRenderSettings, isMeripoytaRenderProfile, PALETTE_INDEX, RASTER_STYLE_INDEX, SHAPE_INDEX } from './devRenderSettings'
 import { IkiHtmlArtContext, ikiHtmlRaster } from './ikiTurso/IkiHtmlLook'
 import { BOSS_POS, BOSS_YAW } from './formation'
 import poses from '../../public/cards/actors/poses.json'
@@ -360,6 +360,8 @@ uniform float uPaletteMode;
 uniform float uOutlineEnabled;
 uniform float uOutlineStrength;
 uniform float uCreaseStrength;
+uniform float uRasterStyle;
+uniform float uRasterStrength;
 in vec2 vUv;
 out vec4 fragColor;
 
@@ -438,6 +440,7 @@ void main() {
 
   if (myEm < 0.5) {
     c = stylePigment(c, px, uDither, uPaletteMode);
+    c = rasterLook(c, px, fract(vUv * uArtRes), uRasterStyle, uRasterStrength);
 
     if (uOutlineEnabled > 0.5) {
       if (isHero) {
@@ -2181,6 +2184,8 @@ export function InkActors({
           uHardPixel: { value: 1 },
           uDither: { value: 0.06 },
           uPaletteMode: { value: 0 },
+          uRasterStyle: { value: 0 },
+          uRasterStrength: { value: 0 },
           uOutlineEnabled: { value: 1 },
           uOutlineStrength: { value: 0.5 },
           uCreaseStrength: { value: 0.28 },
@@ -2241,6 +2246,8 @@ export function InkActors({
     compositeMat.uniforms.uHardPixel.value = cfg.hardPixel ? 1 : 0
     compositeMat.uniforms.uDither.value = htmlLook ? 0 : cfg.dither
     compositeMat.uniforms.uPaletteMode.value = !htmlLook && cfg.paletteEnabled ? PALETTE_INDEX[cfg.palette] : 0
+    compositeMat.uniforms.uRasterStyle.value = RASTER_STYLE_INDEX[cfg.actorRasterStyle] ?? 0
+    compositeMat.uniforms.uRasterStrength.value = cfg.actorRasterStrength
     compositeMat.uniforms.uOutlineEnabled.value = cfg.outline ? 1 : 0
     compositeMat.uniforms.uOutlineStrength.value = cfg.outlineStrength
     compositeMat.uniforms.uCreaseStrength.value = cfg.creaseStrength

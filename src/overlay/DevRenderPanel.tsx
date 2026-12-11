@@ -57,6 +57,31 @@ export function DevSection({
   )
 }
 
+const RASTER_STYLES: [RasterStyle, string][] = [
+  ['none', 'Ei mitään'], ['lcd', 'LCD-ruudukko'], ['scanline', 'Juovat (joka toinen rivi)'], ['halftone', 'Rasteripisteet (halftone)'],
+  ['posterize', 'Posterointi (vähemmän sävyjä)'], ['rgb', 'RGB-raidat'],
+]
+
+/** One raster style choice with its strength. The table's list also offers Iki-Turso's whole-frame look. */
+function RasterStylePicker({ label, style, strength, iki = false, onStyle, onStrength }: {
+  label: string; style: RasterStyle; strength: number; iki?: boolean
+  onStyle: (style: RasterStyle) => void; onStrength: (value: number) => void
+}) {
+  return <>
+    <label className="dev-slider-row">
+      <span>{label}</span>
+      <select value={style} onChange={(e) => onStyle(e.target.value as RasterStyle)}>
+        {RASTER_STYLES.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+        {iki && <option value="iki">Iki-Turson ilme (koko kuva)</option>}
+      </select>
+    </label>
+    {style !== 'none' && style !== 'iki' && <label className="dev-slider-row">
+      <span>Voimakkuus <b>{Math.round(strength * 100)}%</b></span>
+      <input type="range" min={0} max={1} step={0.05} value={strength} onChange={(e) => onStrength(Number(e.target.value))} />
+    </label>}
+  </>
+}
+
 export function DevRenderPanel({ embedded = false, referenceWater = false, sea = false, kitt = false, arena = false, casino, initialOpen = false }: {
   initialOpen?: boolean
   embedded?: boolean; storm?: boolean; referenceWater?: boolean; sea?: boolean; kitt?: boolean; arena?: boolean
@@ -93,32 +118,12 @@ export function DevRenderPanel({ embedded = false, referenceWater = false, sea =
             open={Boolean(openSections.raster)}
             onToggle={() => toggleSection('raster')}
           >
-            {!casino && <label className="dev-check" title="Pois: Iki-Turso piirretään samalla tavalla kuin muut areenat.">
-              <input type="checkbox" checked={s.ikiReferenceLook}
-                onChange={(e) => updateDevRenderSettings({ ikiReferenceLook: e.target.checked })} />
-              Iki-Turson oma raster-ilme (hieno rasteri, hehku, pehmeä värisävy)
-            </label>}
-            <label className="dev-slider-row">
-              <span>Rasterityyli</span>
-              <select value={s.rasterStyle} onChange={(e) => updateDevRenderSettings({ rasterStyle: e.target.value as RasterStyle })}>
-                <option value="none">Ei mitään</option>
-                <option value="lcd">LCD-ruudukko</option>
-                <option value="scanline">Juovat (joka toinen rivi)</option>
-                <option value="halftone">Rasteripisteet (halftone)</option>
-                <option value="posterize">Posterointi (vähemmän sävyjä)</option>
-                <option value="rgb">RGB-raidat</option>
-              </select>
-            </label>
-            {s.rasterStyle !== 'none' && <label className="dev-slider-row">
-              <span>Rasterityylin voimakkuus <b>{Math.round(s.rasterStrength * 100)}%</b></span>
-              <input type="range" min={0} max={1} step={0.05} value={s.rasterStrength}
-                onChange={(e) => updateDevRenderSettings({ rasterStrength: Number(e.target.value) })} />
-            </label>}
-            {s.rasterStyle !== 'none' && <label className="dev-slider-row">
-              <span>Rasterin solukoko <b>{s.rasterCellSize}px</b></span>
-              <input type="range" min={2} max={16} step={1} value={s.rasterCellSize}
-                onChange={(e) => updateDevRenderSettings({ rasterCellSize: Number(e.target.value) })} />
-            </label>}
+            <RasterStylePicker label="Pelipöydän ja salin rasterityyli" style={s.tableRasterStyle} strength={s.tableRasterStrength} iki
+              onStyle={(style) => updateDevRenderSettings({ tableRasterStyle: style })}
+              onStrength={(value) => updateDevRenderSettings({ tableRasterStrength: value })} />
+            <RasterStylePicker label="Hahmojen rasterityyli" style={s.actorRasterStyle} strength={s.actorRasterStrength}
+              onStyle={(style) => updateDevRenderSettings({ actorRasterStyle: style })}
+              onStrength={(value) => updateDevRenderSettings({ actorRasterStrength: value })} />
             <label className="dev-check">
               <input
                 type="checkbox"

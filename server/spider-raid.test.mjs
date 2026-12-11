@@ -27,9 +27,9 @@ test('Iki-Turso and Varjolukki rotate as official bosses, independently of manua
   const next = await engine.reconcile(opening)
   assert.equal(next.round.bossId,'spider')
   const admin = await engine.handleRequest({method:'GET',query:new URLSearchParams('admin=1')})
-  assert.deepEqual(admin.body.bosses.map(boss => boss.id), ['iki-turso','spider','kitt','sandworm','gunslinger','lilith','godzilla'])
+  assert.deepEqual(admin.body.bosses.map(boss => boss.id), ['iki-turso','spider','kitt','sandworm','gunslinger','lilith','godzilla','kalma','minotaur','mimic','jackpot'])
   const retired = await engine.handleRequest({
-    method:'POST',query:new URLSearchParams('boss=1'),input:{bossId:'kalma'},
+    method:'POST',query:new URLSearchParams('boss=1'),input:{bossId:'warden'},
   })
   assert.equal(retired.status,400)
   state.rules = { bosses: validateBossRules({ rotation: ['spider'] }) }
@@ -50,9 +50,9 @@ test('Iki-Turso and Varjolukki rotate as official bosses, independently of manua
 
 test('a retired boss migrates to the first configured official boss with recruited cards', async () => {
   let state = makeInitialTableState(opening)
-  const previous = {...makeIdleRound('kalma'), phase:'PLAY_CARD', scheduled:true,
+  const previous = {...makeIdleRound('iki-turso'), bossId:'warden', phase:'PLAY_CARD', scheduled:true,
     startedAt:opening, phaseEndsAt:opening+600000, slots:group, winner:'party', defeatedAt:opening-1000}
-  state = {...state,bossId:'kalma',round:previous,rules:{bosses: { rotation:['spider'] }}}
+  state = {...state,bossId:'warden',round:previous,rules:{bosses: { rotation:['spider'] }}}
   const engine = createWorkshopEngine({storage:{
     getTable: async () => state,
     setTable: async next => { state = next },
@@ -69,13 +69,13 @@ test('a retired boss migrates to the first configured official boss with recruit
 })
 
 test('boss rules reject invalid rotation and multipliers and normalize older data', () => {
-  for (const rotation of [[], ['kalma'], ['spider', 'spider']]) {
+  for (const rotation of [[], ['warden'], ['spider', 'spider']]) {
     assert.throws(() => validateBossRules({ rotation }))
   }
   for (const hpMultiplier of [0, 11, '2', null, NaN]) {
     assert.throws(() => validateBossRules({ rotation: ['spider'], balance: { spider: { hpMultiplier } } }))
   }
-  const saved = normalizeBossRules({ rotation: ['kalma', 'spider', 'spider'], balance: { spider: { damageMultiplier: 1.8, hpMultiplier: -1 } } })
+  const saved = normalizeBossRules({ rotation: ['warden', 'spider', 'spider'], balance: { spider: { damageMultiplier: 1.8, hpMultiplier: -1 } } })
   assert.deepEqual(saved.rotation, ['spider'])
   assert.deepEqual(saved.balance.spider, { damageMultiplier: 1.8, hpMultiplier: 1, durabilityMultiplier: 1 })
 })
@@ -93,7 +93,7 @@ test('admin boss settings survive restart, conflicting edits, and invalid writes
   const saved = await write(engine, { bosses: { rotation: ['spider'], balance: { spider: balance } }, expectedRevision: 0 })
   assert.equal(saved.status, 200)
   assert.equal(saved.body.rules.revision, 1)
-  assert.equal((await write(engine, { bosses: { rotation: ['kalma'] }, expectedRevision: 1 })).status, 400)
+  assert.equal((await write(engine, { bosses: { rotation: ['warden'] }, expectedRevision: 1 })).status, 400)
   assert.equal((await write(engine, { bosses: { rotation: ['iki-turso'] }, expectedRevision: 0 })).status, 409)
   const restarted = createWorkshopEngine({ storage })
   const view = await restarted.handleRequest({ method: 'GET', query: new URLSearchParams('admin') })

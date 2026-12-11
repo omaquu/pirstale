@@ -1,6 +1,9 @@
 import { ikiTursoCombat } from '../cards/ikiTursoCombat.mjs'
-import { jackpotChances, jackpotCoinRainGold, jackpotGoldMatches } from '../cards/jackpotRaid.mjs'
+import { jackpotOddsFor, jackpotCoinRainGold, jackpotGoldMatches } from '../cards/jackpotRaid.mjs'
 import { officialRaidBosses, raidBosses } from '../cards/raidBosses.mjs'
+import { minotaurCombat } from '../cards/minotaurCombat.mjs'
+import type { JackpotOdds } from '../admin/rules'
+import minotaurPortrait from '../overlay/minotaur/minotaur-front.webp'
 import { rainChance, rainBonus } from '../cards/raidWeather.mjs'
 import { slots, slotLabels, slotRequirements, maxUsesForTier } from '../cards/equipment.mjs'
 import { tiers } from '../cards/heroes.mjs'
@@ -10,7 +13,7 @@ const elements: Record<string, string> = {
 }
 const percent = (chance: number) => Math.round(chance * 100) + ' %'
 
-const bossAttacks: Record<keyof typeof raidBosses, [string, string][]> = {
+const bossAttacks: Record<Exclude<keyof typeof raidBosses, 'jackpot'>, [string, string][]> = {
   spider: [
     ['Seittilaukaus', 'Sitoo kohteen seittiin. Kohteen iskuvahinko pienenee 40 % kahden vuoron ajaksi.'],
     ['Myrkkypurema', 'Puree lähikohdetta ja myrkyttää tämän kahdeksi vuoroksi. Tankki voi ohjata pureman itseensä.'],
@@ -58,15 +61,9 @@ const bossAttacks: Record<keyof typeof raidBosses, [string, string][]> = {
     ['Kerrostalon Heitto (2 kohd.)', 'Godzilla tarttuu kerrostaloon, repii siitä betonikappaleen ja heittää sen päin kahta pelaajaa.'],
     ['Titaanikarjaisu (Vahinko -30% · 3k)', 'Maata tärisyttävä karjaisu osuu kaikkiin ja heikentää pelaajien vahinkoa 30 % 3 kierrokseksi.'],
   ],
-  jackpot: [
-    ['Oma vuoro', 'Onnenpotti ei taistele. Sankarit lyövät konetta vuorotellen ja jokainen vetää vivusta oman pyöräytyksensä. Kortti ei kulu eikä ota vahinkoa.'],
-    ['Liity itse', 'Onnenpotti on yllätys: automaattilähetys ja jonossa olevat kortit eivät osallistu siihen. Liity itse ilmoittautumisen aikana.'],
-    ['Omat voitot', 'Jokainen voittaa tai häviää omalla pyöräytyksellään. Voittoa ei ole taattu.'],
-    [`🃏🃏🃏 Jackpot (${jackpotChances.hero} %)`, 'Pyöräyttäjä saa hahmokorttipaketin.'],
-    [`⚔️⚔️⚔️ Toinen palkinto (${jackpotChances.gear} %)`, 'Pyöräyttäjä saa yhden asekortin ja yhden varustekortin.'],
-    [`🍒🍋🔔 Kolikot (${jackpotChances.gold} %)`, `Pyöräyttäjä saa kultaa symbolin mukaan: ${jackpotGoldMatches.map(m => `${m.goldEach.toLocaleString('fi-FI')}`).join(' / ')} kultaa.`],
-    [`🪙🪙🪙 Kolikkosade (${jackpotChances.coinRain} %)`, `Yhteiskombo: jokainen osallistuja saa ${jackpotCoinRainGold.toLocaleString('fi-FI')} kultaa.`],
-    [`Ei voittoa (${jackpotChances.loss} %)`, 'Kelat jäävät sekaisin, eikä pyöräyttäjä menetä mitään.'],
+  minotaur: [
+    [minotaurCombat.gore.label, 'Minotaurus ryntää kohteeseen sarvet edellä.'],
+    [minotaurCombat.strike.label, 'Minotaurus syöksyy kohteen eteen ja lyö raskaalla nyrkiniskulla.'],
   ],
   mimic: [
     ['Naamio (1. kierros)', 'Mimic esiintyy Onnenpottina ja häviää aina aloitteen. Jokainen lyö konetta ja vetää vivusta, mutta yksikään pyöräytys ei voita.'],
@@ -80,6 +77,24 @@ const bossAttacks: Record<keyof typeof raidBosses, [string, string][]> = {
   ],
 }
 
+function jackpotGuide(odds: ReturnType<typeof jackpotOddsFor>): [string, string][] {
+  return [
+    ['Oma vuoro', 'Jokainen osallistuja vetää vivusta kerran. Kortti ei kulu eikä ota vahinkoa. Liity ilmoittautumisen aikana.'],
+    [`Hahmopaketti (${odds.hero} %)`, 'Pyöräyttäjä saa hahmokorttipaketin.'],
+    [`Ase ja varuste (${odds.gear} %)`, 'Pyöräyttäjä saa yhden asekortin ja yhden varustekortin.'],
+    [`Omat kolikot (${odds.gold} %)`, `Pyöräyttäjä saa symbolin mukaan ${jackpotGoldMatches.map(m => m.goldEach.toLocaleString('fi-FI')).join(' / ')} kultaa.`],
+    [`Kolikkosade (${odds.coinRain} %)`, `Jokainen osallistuja saa ${jackpotCoinRainGold.toLocaleString('fi-FI')} kultaa.`],
+    [`Ei voittoa (${odds.loss} %)`, 'Kelat jäävät sekaisin.'],
+  ]
+}
+
+const bossPortraits: Partial<Record<keyof typeof raidBosses, string>> = {
+  'iki-turso': import.meta.env.BASE_URL + 'cards/wiki/iki-turso.webp',
+  spider: import.meta.env.BASE_URL + 'cards/wiki/spider.webp',
+  kalma: import.meta.env.BASE_URL + 'cards/wiki/kalma.webp',
+  minotaur: minotaurPortrait,
+}
+
 export const guideTitles = {
   peliohje: 'Näin pelaat',
   'raid-saannot': 'Raidit ja bossit',
@@ -88,7 +103,7 @@ export const guideTitles = {
 }
 
 export type GuideId = keyof typeof guideTitles
-export function WikiGuide({ page }: { page: GuideId }) {
+export function WikiGuide({ page, jackpotOdds }: { page: GuideId; jackpotOdds?: JackpotOdds }) {
   if (page === 'raid-tulokset') return <>
     <h2>{guideTitles[page]}</h2>
     <p>Kun ryhmä kaataa bossin, areenalle ilmestyy arkku. Näet palkintopakkojen lentävän ne voittaneille pelaajille. Omat pakkasi voit avata <a href="#inventory">varastossa</a>.</p>
@@ -109,14 +124,14 @@ export function WikiGuide({ page }: { page: GuideId }) {
     <h2>{guideTitles[page]}</h2>
     <p>Raidissa pelaajat kohtaavat saman bossin yhdessä. Pöytään mahtuu 12 korttia. Jos kaikki paikat ovat varattuja, saat jonosijan seuraavalle bossille. Voit päivittää jonossa olevaa korttiasi ja säilyttää paikkasi.</p>
     <div className="wiki-bosses">{Object.values(officialRaidBosses).map(boss => <section key={boss.id} className="wiki-boss">
-      <img src={import.meta.env.BASE_URL + 'cards/wiki/' + boss.id + '.webp'} alt={boss.name + ' raidiareenalla'}/>
+      {bossPortraits[boss.id as keyof typeof raidBosses] && <img src={bossPortraits[boss.id as keyof typeof raidBosses]} alt={boss.name}/>}
       <h3>{boss.name}</h3>
       <dl>
         <div><dt>Heikkoudet</dt><dd>{boss.weaknesses.map(k => elements[k]).join(', ')}</dd></div>
         <div><dt>Vastustukset</dt><dd>{boss.resistances.map(k => elements[k]).join(', ')}</dd></div>
       </dl>
       <h4>Iskut ja kyvyt</h4>
-      <ul>{bossAttacks[boss.id as keyof typeof raidBosses].map(([name, description]) => <li key={name}><strong>{name}</strong> · {description}</li>)}</ul>
+      <ul>{(boss.id === 'jackpot' ? jackpotGuide(jackpotOddsFor(jackpotOdds)) : bossAttacks[boss.id as keyof typeof bossAttacks]).map(([name, description]) => <li key={name}><strong>{name}</strong> · {description}</li>)}</ul>
     </section>)}</div>
     <p><a href="#wiki/aseet">Selaa aseita ja niiden ominaisuuksia</a></p>
     <h3>Mitä sade muuttaa?</h3>

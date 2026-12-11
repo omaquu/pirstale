@@ -11,8 +11,8 @@ export type RaidEnvironment = LoginEnv & {
 
 const TABLE_ROW_ID = 'main'
 const MAX_BODY_BYTES = 4096
-/** Saved game rules carry the Casino and hall render profiles, so the admin rules route takes a larger body. */
-const MAX_RULES_BODY_BYTES = 32768
+/** Admin saves can include up to twelve seasons, full boss settings and hall render profiles. */
+export const MAX_RULES_BODY_BYTES = 64 * 1024
 
 export function corsHeaders(request: Request): Record<string, string> {
   const origin = request.headers.get('Origin') ?? '*'

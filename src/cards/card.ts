@@ -21,7 +21,7 @@ import {
 
 export type { Draft }
 export type JackpotPrize = 'hero' | 'gear' | 'gold' | 'coinRain' | 'loss'
-export type BossKind = 'warden' | 'spider' | 'ember' | 'angler' | 'wasp' | 'iki-turso' | 'kalma' | 'kitt' | 'sandworm' | 'gunslinger' | 'lilith' | 'godzilla' | 'jackpot' | 'mimic'
+export type BossKind = 'warden' | 'spider' | 'ember' | 'angler' | 'wasp' | 'iki-turso' | 'kalma' | 'kitt' | 'sandworm' | 'gunslinger' | 'lilith' | 'godzilla' | 'jackpot' | 'mimic' | 'minotaur'
 export type RoundPhase = 'IDLE' | 'PLAY_CARD' | 'REVEAL_AND_BATTLE' | 'REWARD'
 
 export type ChestDrop = {
@@ -103,6 +103,8 @@ export type BattleEvent = {
     | 'kalma_hit'
     | 'kalma_block'
     | 'kalma_skull_hit'
+    | 'minotaur_move'
+    | 'minotaur_hit'
     | 'kitt_move'
     | 'kitt_hit'
     | 'sandworm_move'
@@ -131,6 +133,7 @@ export type BattleEvent = {
   kalmaSkullTargets?: string[]
   kalmaShieldHp?: number
   kalmaMove?: 'skulls' | 'shield' | 'scratch' | 'vortex'
+  minotaurMove?: 'gore' | 'strike'
   kittMove?: 'intro' | 'ram_charge' | 'drone_smoke' | 'turbo_boost' | 'emp_pulse' | 'donut_sweep'
   kittTargets?: string[]
   sandwormMove?: 'intro' | 'burrow_quake' | 'sky_dive' | 'rock_spit'

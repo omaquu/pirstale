@@ -47,6 +47,20 @@ export const jackpotChances = {
 }
 jackpotChances.loss = 100 - jackpotChances.hero - jackpotChances.gear - jackpotChances.gold - jackpotChances.coinRain
 
+export const jackpotPrizeKeys = /** @type {const} */ (['hero', 'gear', 'gold', 'coinRain'])
+
+export function validJackpotOdds(odds) {
+  return odds != null && typeof odds === 'object' && jackpotPrizeKeys.every(key =>
+    Number.isInteger(odds[key]) && odds[key] >= 0 && odds[key] <= 100)
+    && jackpotPrizeKeys.reduce((total, key) => total + odds[key], 0) <= 100
+}
+
+/** @param {unknown} [odds] */
+export function jackpotOddsFor(odds) {
+  const { hero, gear, gold, coinRain } = validJackpotOdds(odds) ? odds : jackpotChances
+  return { hero, gear, gold, coinRain, loss: 100 - hero - gear - gold - coinRain }
+}
+
 /** @type {JackpotSymbol[][]} */
 const nearMisses = [
   ['hero', 'hero', 'grape'],
@@ -63,19 +77,20 @@ const nearMisses = [
  * A prize tier whose cards are disabled in the catalog falls through to the next row.
  * @returns {JackpotSpin}
  */
-export function resolveJackpotSpin(roll, hasHeroPacks = true, hasGear = true) {
+export function resolveJackpotSpin(roll, hasHeroPacks = true, hasGear = true, odds = jackpotChances) {
   const value = Math.max(0, Math.min(99, Math.floor(Number(roll) || 0)))
-  if (value < jackpotChances.hero && hasHeroPacks) return { prize: 'hero', symbols: ['hero', 'hero', 'hero'], goldEach: 0 }
-  let threshold = jackpotChances.hero + jackpotChances.gear
+  if (value < odds.hero && hasHeroPacks) return { prize: 'hero', symbols: ['hero', 'hero', 'hero'], goldEach: 0 }
+  const threshold = odds.hero + odds.gear
   if (value < threshold && hasGear) return { prize: 'gear', symbols: ['equipment', 'equipment', 'equipment'], goldEach: 0 }
-  for (const match of jackpotGoldMatches) {
-    const floor = threshold
-    threshold += match.chance
-    if (value >= floor && value < threshold) {
-      return { prize: 'gold', symbols: [match.symbol, match.symbol, match.symbol], goldEach: match.goldEach }
+  if (value >= threshold && value < threshold + odds.gold) {
+    const goldRoll = (value - threshold) * jackpotChances.gold / odds.gold
+    let goldLimit = 0
+    for (const match of jackpotGoldMatches) {
+      goldLimit += match.chance
+      if (goldRoll < goldLimit) return { prize: 'gold', symbols: [match.symbol, match.symbol, match.symbol], goldEach: match.goldEach }
     }
   }
-  if (value >= threshold && value < threshold + jackpotChances.coinRain) {
+  if (value >= threshold + odds.gold && value < threshold + odds.gold + odds.coinRain) {
     return { prize: 'coinRain', symbols: ['gold', 'gold', 'gold'], goldEach: jackpotCoinRainGold }
   }
   return { prize: 'loss', symbols: nearMisses[value % nearMisses.length], goldEach: 0 }

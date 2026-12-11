@@ -476,7 +476,7 @@ export function RitualTable({
   beamReach?: RefObject<number>
   occupiedBerths?: number
 }) {
-  const theme = themes[bossId === 'iki-turso' ? 'angler' : bossId === 'kalma' || bossId === 'kitt' || bossId === 'sandworm' || bossId === 'gunslinger' || bossId === 'lilith' || bossId === 'godzilla' || bossId === 'jackpot' || bossId === 'mimic' ? 'warden' : bossId]
+  const theme = themes[bossId === 'iki-turso' ? 'angler' : bossId === 'kalma' || bossId === 'kitt' || bossId === 'sandworm' || bossId === 'gunslinger' || bossId === 'lilith' || bossId === 'godzilla' || bossId === 'jackpot' || bossId === 'mimic' || bossId === 'minotaur' ? 'warden' : bossId]
   const inlay = useMemo(() => tableInlay(bossId), [bossId])
   const top = useMemo(() => drawBilliardFeltTexture(bossId), [bossId])
   const lampColor = bossId === 'spider' || bossId === 'angler' ? '#9e72ff' : '#ff9c3e'

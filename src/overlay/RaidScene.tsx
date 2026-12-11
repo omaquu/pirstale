@@ -48,6 +48,7 @@ import { GodzillaTreasureDrop, godzillaChestTiming, godzillaChestPos, godzillaLo
 import { GODZILLA_BASE_Z, godzillaCombat } from '../cards/godzillaCombat.mjs'
 import { lazy } from 'react'
 import type { JackpotShow } from './jackpot/JackpotArena'
+import type { MinotaurSceneMove } from './minotaur/MinotaurRaidPreview'
 import { jackpotLootOrigin } from '../cards/jackpotRaid.mjs'
 import { playbackAges as jackpotPlaybackAges } from './jackpot/jackpotPlayback'
 import { currentAction as mimicCurrentAction, deathAge as mimicDeathAge, mimicLootOrigin, revealAge as mimicRevealAge, type MimicShow } from './mimic/mimicPlayback'
@@ -59,6 +60,7 @@ const GunslingerArena = lazy(() => import('./gunslinger/GunslingerArena'))
 const LilithArena = lazy(() => import('./lilith/LilithArena'))
 const GodzillaArena = lazy(() => import('./godzilla/GodzillaArena'))
 const JackpotArena = lazy(() => import('./jackpot/JackpotArena'))
+const MinotaurLiveArena = lazy(() => import('./minotaur/MinotaurRaidPreview').then(m => ({ default: m.MinotaurLiveArena })))
 import IkiTursoActor, { IkiTreasure } from './ikiTurso/IkiTursoActor'
 import { ikiWorld, seaActorTransform, type IkiTrial } from './ikiTurso/rig'
 import { ActorShadowProxies, DynamicShadowLight } from './ShadowProxies'
@@ -165,6 +167,7 @@ function StageCamera({
   godzillaTrial,
   jackpotShow,
   mimicShow,
+  minotaur = false,
   spiderArrivalAt = -Infinity,
   spiderChestAt = -Infinity,
 }: {
@@ -191,13 +194,14 @@ function StageCamera({
   godzillaTrial?: GodzillaTrial
   jackpotShow?: JackpotShow
   mimicShow?: MimicShow
+  minotaur?: boolean
   spiderArrivalAt?: number
   spiderChestAt?: number
 }) {
   const orthoCamera = useRef<OrthoCamera>(null)
   const seaCamera = useRef<SeaCamera>(null)
   const perspective = sea && !openSea
-  const orbit = useSpiderOrbit((spider || kitt || sandworm || gunslinger || lilith || godzilla || Boolean(jackpotShow)) && previewFrame)
+  const orbit = useSpiderOrbit((spider || kitt || sandworm || gunslinger || lilith || godzilla || minotaur || Boolean(jackpotShow)) && previewFrame)
   const { width, height } = useThree((state) => state.size)
   const cineClock = useRef(0)
   const lastZoom = useRef(0)
@@ -937,6 +941,7 @@ export function RaidScene({
   jackpotShow,
   jackpotDrops = [],
   mimicShow,
+  minotaurMove,
   ikiTrial,
   spiderArrivalAt,
 }: {
@@ -995,6 +1000,7 @@ export function RaidScene({
   jackpotDrops?: ChestDrop[]
   /** Mimic raid playback (reveal, moves and death) on top of the Onnenpotti disguise. */
   mimicShow?: MimicShow
+  minotaurMove?: MinotaurSceneMove
   ikiTrial?: IkiTrial
   spiderArrivalAt?: number
 }) {
@@ -1027,9 +1033,10 @@ export function RaidScene({
   const godzilla = bossId === 'godzilla'
   const jackpot = bossId === 'jackpot'
   const mimic = bossId === 'mimic'
+  const minotaur = bossId === 'minotaur'
   const casino = jackpot || mimic
   const spiderLootStyle = spider || kitt || sandworm || gunslinger || lilith || godzilla || casino
-  const authoredArena = sea || kalma || kitt || sandworm || gunslinger || lilith || godzilla || casino || Boolean(arenaPreview)
+  const authoredArena = sea || kalma || kitt || sandworm || gunslinger || lilith || godzilla || minotaur || casino || Boolean(arenaPreview)
   const deathAt = bossHp <= 0
     ? Number.isFinite(bossShatterAt) ? bossShatterAt : Number.isFinite(chestOpenAt) ? chestOpenAt : undefined
     : undefined
@@ -1152,6 +1159,7 @@ export function RaidScene({
         godzillaTrial={godzillaTrial}
         jackpotShow={casino ? jackpotShow ?? {} : undefined}
         mimicShow={mimic ? mimicShow : undefined}
+        minotaur={minotaur}
         spiderArrivalAt={livingSpiderArrivalAt}
         spiderChestAt={spiderChestAt}
       />
@@ -1221,6 +1229,7 @@ export function RaidScene({
                   ? <Suspense fallback={null}><GodzillaArena slots={actorSlots} trial={godzillaTrial} hitAt={bossHitAt} defeatedAt={deathAt} rain={rain} reducedMotion={reducedMotion} /></Suspense>
                   : casino
                     ? <Suspense fallback={null}><JackpotArena show={jackpotShow ?? {}} seats={actorSlots} hitAt={bossHitAt} reducedMotion={reducedMotion} mimic={mimic ? mimicShow ?? { actions: [] } : undefined} /></Suspense>
+                  : minotaur ? <Suspense fallback={null}><MinotaurLiveArena move={minotaurMove} recoil={bossHitAt ?? -Infinity} defeatedAt={deathAt} reduced={reducedMotion} /></Suspense>
                   : <RitualTable bossId={bossId} slotCount={count} reducedMotion={reducedMotion} sea={sea} rain={rain} referenceWater={referenceWater} ikiTrial={deathAt === undefined ? ikiTrial : undefined} defeatedAt={deathAt} beamReach={beaconDistance} occupiedBerths={occupiedBerths} />)}
       {rain && !sea && !reducedMotion && <RainField bloodRain={lilith} />}
       <ActorShadowProxies actors={actorSlots} sea={sea} bossId={bossId} chestVisible={chestVisible && !spiderLootStyle}
@@ -1234,7 +1243,7 @@ export function RaidScene({
       {gunslingerChestAt !== undefined && <GunslingerTreasureDrop startedAt={gunslingerChestAt} reducedMotion={reducedMotion} />}
       {lilithChestAt !== undefined && <LilithTreasureDrop startedAt={lilithChestAt} reducedMotion={reducedMotion} />}
       {godzillaChestAt !== undefined && <GodzillaTreasureDrop startedAt={godzillaChestAt} reducedMotion={reducedMotion} />}
-      {(kalma || arenaPreview) && deathAt !== undefined && <IkiTreasure startedAt={deathAt} position={[0, -.37, -2.30]} />}
+      {(kalma || minotaur || arenaPreview) && deathAt !== undefined && <IkiTreasure startedAt={deathAt} position={[0, -.37, -2.30]} />}
       {sea && <IkiTursoActor defeatedAt={deathAt} trial={ikiTrial} reducedMotion={reducedMotion} beam={beaconDistance} />}
       {!jackpot && !(mimic && mimicShow?.revealAt === undefined) && <BossFloorGauge
         seaTrial={deathAt === undefined ? ikiTrial : undefined}
@@ -1274,7 +1283,7 @@ export function RaidScene({
           bossEmberBurnAt={bossEmberBurnAt}
           bossEmberNovaAt={bossEmberNovaAt}
           bossShatterAt={spider ? deathAt : bossShatterAt}
-          chestOpenAt={spiderLootStyle ? -Infinity : chestOpenAt}
+          chestOpenAt={spiderLootStyle || minotaur ? -Infinity : chestOpenAt}
           spiderArrivalAt={livingSpiderArrivalAt}
           pixelRows={620}
           reducedMotion={reducedMotion}

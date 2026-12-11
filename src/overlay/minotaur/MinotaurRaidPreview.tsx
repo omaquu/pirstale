@@ -4,6 +4,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { Group, Matrix4, Vector3 } from 'three'
 import { assembleCard } from '../../cards/card'
 import { starterDraft } from '../../cards/equipment.mjs'
+import { minotaurCombat } from '../../cards/minotaurCombat.mjs'
 import { ArenaArtLayer } from '../ArenaArtLayer'
 import { GaussianActor, type GaussianModel } from '../GaussianActor'
 import { HologramCard } from '../HologramCard'
@@ -29,13 +30,12 @@ const stand = .76
 const still = () => {}
 const bossMax = 360
 const playerMax = 100
-const duration = 1800
 const hornTip = studyPoint(281,2,13)
 const fist = studyPoint(326,243,9)
 const sole = studyPoint(288,436,13)
-const impact = {gore: .86, strike: .85} as const
-type Attack = keyof typeof impact
+type Attack = keyof typeof minotaurCombat
 type Move = {attack: Attack; seat: number; at: number}
+export type MinotaurSceneMove = { attack: Attack; target: [number, number, number]; at: number }
 
 function smooth(t: number) {
   const n = Math.min(1,Math.max(0,t))
@@ -63,23 +63,32 @@ function arenaScenery() {
   return scenery
 }
 
-function Boss({model,move,recoil,reduced}: {model:GaussianModel;move:Move|null;recoil:number;reduced:boolean}) {
+function Boss({model,move,recoil,reduced,defeatedAt}: {
+  model: GaussianModel; move?: MinotaurSceneMove; recoil: number; reduced: boolean; defeatedAt?: number
+}) {
   const group = useRef<Group>(null)
   const socket = useMemo(() => ({point:new Vector3(),matrix:new Matrix4()}),[])
   const sample = useCallback((pose:Float32Array,time:number) => {
     const now = performance.now()
     const age = move ? (now-move.at)/1000 : Infinity
-    const attack = move && age <= duration/1000 ? move.attack : undefined
+    const attack = move && age >= 0 && age <= minotaurCombat[move.attack].durationMs/1000 ? move.attack : undefined
     const crouch = attack==='gore' && !reduced ? smooth((age-.27)/.59)*(1-smooth((age-.94)/.53)) : 0
     const reach = attack==='strike' && !reduced ? smooth((age-.58)/.27)*(1-smooth((age-.93)/.53)) : 0
     poseMinotaur(pose,time,attack ?? (now-recoil<850 ? 'recoil' : 'idle'),attack ? age : (now-recoil)/1000,reduced,crouch,reach)
     if (!group.current) return
     const node = group.current
     node.position.set(...home)
-    node.rotation.y = 0
+    node.rotation.set(0,0,0)
+    if (defeatedAt !== undefined) {
+      const fall = reduced ? 1 : smooth((now - defeatedAt) / 1400)
+      node.rotation.x = -fall * 1.37
+      node.position.y -= fall * 2.6
+      node.updateMatrixWorld(true)
+      return
+    }
     if (!move || !attack || reduced) return
-    const [x,,z] = roster[move.seat].player.position
-    const strikeAt = impact[attack]
+    const [x,,z] = move.target
+    const strikeAt = minotaurCombat[attack].impactMs/1000
     const progress = smooth((age-.25)/(strikeAt-.25))*(1-smooth((age-strikeAt-.08)/.65))
     const yaw = Math.atan2(x-home[0],z-home[2])
     const angle = yaw*smooth(age/.36)*(1-smooth((age-1.10)/.63))
@@ -93,7 +102,7 @@ function Boss({model,move,recoil,reduced}: {model:GaussianModel;move:Move|null;r
     node.position.set(home[0]+(x-home[0]-tipX-.12*Math.sin(yaw))*progress, home[1]-footY*stand,
       home[2]+(z-home[2]-tipZ-.12*Math.cos(yaw))*progress)
     node.updateMatrixWorld(true)
-  },[move,recoil,reduced,socket])
+  },[move,recoil,reduced,socket,defeatedAt])
   return <group ref={group} position={home} scale={stand}>
     <GaussianActor data={model} name="Minotaurus" position={origin} scale={1} sample={sample} />
   </group>
@@ -108,11 +117,37 @@ function Dust({at,reduced}: {at:number;reduced:boolean}) {
     root.current.scale.setScalar(.85 + smooth(age/.65)*.44)
   })
   return <group ref={root} position={[0,.055,-2.36]}>
-    <mesh rotation-x={-Math.PI/2}>
+    <mesh rotation-x={-Math.PI/2} renderOrder={8}>
       <ringGeometry args={[.53,.61,42]}/>
       <meshBasicMaterial color="#b18864" transparent opacity={.35} depthWrite={false} />
     </mesh>
   </group>
+}
+
+function Hiekkaportti({world}: {world: ReturnType<typeof arenaScenery>}) {
+  return <ArenaArtLayer kind="table" solidSurface={false} renderOrder={1}>
+    <GaussianActor data={world.sand} name="Hiekkaportin hiekka" scale={1} position={origin} sample={still} sea artLayer="table" />
+    <GaussianActor data={world.ruins} name="Hiekkakivimuuri" scale={1} position={origin} sample={still} sea artLayer="table" />
+  </ArenaArtLayer>
+}
+
+export function MinotaurLiveArena({move, recoil, defeatedAt, reduced}: {
+  move?: MinotaurSceneMove; recoil: number; defeatedAt?: number; reduced: boolean
+}) {
+  const world = useMemo(arenaScenery, [])
+  const [model, setModel] = useState<GaussianModel>()
+  useEffect(() => {
+    let active = true
+    loadMinotaur().then(data => { if (active) setModel(data) }, () => console.error('Minotauruksen malli ei latautunut.'))
+    return () => { active = false }
+  }, [])
+  return <>
+    <Hiekkaportti world={world} />
+    {model && <ArenaArtLayer kind="boss" renderOrder={4}>
+      <Boss model={model} move={move} recoil={recoil} defeatedAt={defeatedAt} reduced={reduced} />
+    </ArenaArtLayer>}
+    <Dust at={move?.at ?? -Infinity} reduced={reduced} />
+  </>
 }
 
 export default function MinotaurRaidPreview() {
@@ -147,8 +182,8 @@ export default function MinotaurRaidPreview() {
         setPlayers(current=>current.map((hp,i)=>i===seat ? Math.max(0,hp-damage) : hp))
         setHurtAt(performance.now())
         setLog(`Minotaurus osui pelaajaan ${seat+1}. Vahinko ${damage}.`)
-      },impact[attack]*1000),
-      window.setTimeout(()=>{setMove(null);setLocked(false)},duration),
+      },minotaurCombat[attack].impactMs),
+      window.setTimeout(()=>{setMove(null);setLocked(false)},minotaurCombat[attack].durationMs),
     ]
   }
 
@@ -195,16 +230,14 @@ export default function MinotaurRaidPreview() {
         <DioramaFraming />
         <ambientLight intensity={1.5} color="#ffdec0" />
         <directionalLight position={[4,8,2]} intensity={3} color="#fff4e2" />
-        <ArenaArtLayer kind="table" solidSurface={false} renderOrder={1}>
-          <GaussianActor data={world.sand} name="Hiekkaportin hiekka" scale={1} position={origin} sample={still} sea artLayer="table" />
-          <GaussianActor data={world.ruins} name="Hiekkakivimuuri" scale={1} position={origin} sample={still} sea artLayer="table" />
-        </ArenaArtLayer>
+        <Hiekkaportti world={world} />
         <Suspense fallback={null}>
           <ArenaArtLayer kind="actors" renderOrder={4}>
             {actors.filter(usesPlayerGaussian).map(slot=><PlayerGaussian key={slot.id} slot={slot} reducedMotion={reduced}/>)}
           </ArenaArtLayer>
           <InkActors actors={actors} showBoss={false} reducedMotion={reduced} pixelRows={500}/>
-          {model && bossHp>0 && <Boss model={model} move={move} recoil={move ? -Infinity : hurtAt} reduced={reduced}/>}
+          {model && bossHp>0 && <Boss model={model} move={move ? {...move, target: roster[move.seat].player.position} : undefined}
+            recoil={move ? -Infinity : hurtAt} reduced={reduced}/>}
           {roster.map(({card,draft,seat: tf},i) => <HologramCard key={i} {...tf} card={card} weapon={draft.weapon}
             flipped={flipped===i} onFlip={()=>setFlipped(flipped===i ? -1 : i)} reducedMotion={reduced} keepVisible
             activeTurn={i===seat} hp={players[i]} maxHp={playerMax} hitAt={contact&&move?.seat===i ? hurtAt : -Infinity}/>)}

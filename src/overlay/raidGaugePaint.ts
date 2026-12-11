@@ -197,6 +197,7 @@ const BOSS_BAR_COLORS: Record<BossKind, [string, string, string]> = {
   godzilla: ['#0e5c8c', '#54f0ff', '#38d8ff'],
   jackpot: ['#b8860b', '#ffe066', '#ff4fa3'],
   mimic: ['#7a0f3a', '#ffd23a', '#ff2a5a'],
+  minotaur: ['#a95b2e', '#e7bf83', '#dc984b'],
 }
 
 export function paintBossFloorGauge(

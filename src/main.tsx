@@ -34,6 +34,7 @@ import { godzillaCombat, godzillaMoves } from './cards/godzillaCombat.mjs'
 import { jackpotResultAfterSpinMs, jackpotTiming } from './cards/jackpotRaid.mjs'
 import type { JackpotShow, JackpotTurn } from './overlay/jackpot/JackpotArena'
 import type { MimicMove, MimicShow } from './overlay/mimic/mimicPlayback'
+import type { MinotaurSceneMove } from './overlay/minotaur/MinotaurRaidPreview'
 import { mimicCombat, mimicMoves } from './cards/mimicCombat.mjs'
 import type { GodzillaMove, GodzillaTrial } from './overlay/godzilla/GodzillaArena'
 import { ikiMoves, IKI_TARGET, seaActorTransform, type IkiTrial } from './overlay/ikiTurso/rig'
@@ -114,6 +115,7 @@ const BOSS_META: Record<BossKind, { name: string; resistances: string[]; weaknes
   godzilla: { name: 'Godzilla', resistances: ['water', 'lightning'], weaknesses: ['ice', 'shadow'] },
   jackpot: { name: 'Onnenpotti', resistances: [], weaknesses: [] },
   mimic: { name: 'Mimic', resistances: ['gold'], weaknesses: ['fire', 'lightning'] },
+  minotaur: { name: 'Minotaurus', resistances: ['fire'], weaknesses: ['water', 'ice'] },
   'iki-turso': { name: 'Iki-Turso', resistances: ['water', 'ice'], weaknesses: ['lightning'] },
   warden: { name: 'Luuvartija', resistances: ['ice'], weaknesses: ['fire', 'gold'] },
   spider: { name: 'Varjolukki', resistances: ['shadow'], weaknesses: ['fire', 'gold'] },
@@ -1986,6 +1988,7 @@ function Overlay() {
       ? round.phase === 'PLAY_CARD' ? { introAt: round.startedAt - performance.timeOrigin } : {}
       : undefined
     const mimicShow: MimicShow | undefined = round.bossId === 'mimic' ? { actions: [] } : undefined
+    let minotaurMove: MinotaurSceneMove | undefined
     const kalmaCombat = {
       shieldHp: 0, shieldMaxHp: Math.ceil(round.bossMaxHp / 3), shieldAt: -Infinity,
       skullsAt: -Infinity, skullTargetIndices: [] as number[], skullHitAt: -Infinity,
@@ -2702,7 +2705,10 @@ function Overlay() {
       } else if (ev.kind === 'iki_move' && ev.move) {
         const index = round.slots.findIndex(slot => slot.id === ev.targetId)
         seaTrial = { move: ev.move, at: round.startedAt + ev.atMs - performance.timeOrigin, targetIndex: index >= 0 ? slotIndexFor(index, count) : undefined }
-      } else if ((ev.kind === 'iki_hit' || ev.kind === 'kalma_hit' || ev.kind === 'kalma_skull_hit') && ev.targetId) {
+      } else if (ev.kind === 'minotaur_move' && ev.minotaurMove) {
+        const index = round.slots.findIndex(slot => slot.id === ev.targetId)
+        if (index >= 0) minotaurMove = { attack: ev.minotaurMove, target: positionOf(index), at: perfAt }
+      } else if ((ev.kind === 'iki_hit' || ev.kind === 'kalma_hit' || ev.kind === 'kalma_skull_hit' || ev.kind === 'minotaur_hit') && ev.targetId) {
         if (ev.kind === 'kalma_skull_hit') {
           kalmaCombat.skullHitAt = round.startedAt + ev.atMs - performance.timeOrigin
           kalmaCombat.skullTargetIndices = (ev.kalmaSkullTargets ?? [ev.targetId])
@@ -2721,6 +2727,10 @@ function Overlay() {
           if (ageMs < popupLifeMs) {
             const index = round.slots.findIndex(entry => entry.id === ev.targetId)
             const [x, y, z] = positionOf(index)
+            if (ev.kind === 'minotaur_hit' && !ev.dodged && ageMs < 620) {
+              liveFx.push({ id: ev.id + '-minotaur', effect: 'melee/punch', palette: 'gold', size: 'small',
+                position: [x, y + .7, z], loop: false, travelDuration: .52 })
+            }
             popups.push({
               id: ev.id,
               position: [x, y + .98, z],
@@ -3705,6 +3715,7 @@ function Overlay() {
       jackpotShow,
       jackpotDrops,
       mimicShow,
+      minotaurMove,
       seaTrial: round.phase === 'REWARD' ? undefined : seaTrial,
       bossId: round.bossId,
       // The Mimic hides behind Onnenpotti's name until the reveal.
@@ -4098,6 +4109,7 @@ function Overlay() {
               jackpotShow={roundView?.jackpotShow ?? (bossId === 'jackpot' || bossId === 'mimic' ? { introAt: jackpotIntroAt } : undefined)}
               jackpotDrops={roundView?.jackpotDrops}
               mimicShow={roundView ? roundView.mimicShow : bossId === 'mimic' ? mimicPreview : undefined}
+              minotaurMove={roundView?.minotaurMove}
             />}
           </Suspense>
         </ViewErrorBoundary>

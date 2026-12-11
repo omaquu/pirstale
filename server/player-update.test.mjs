@@ -41,14 +41,14 @@ test('equipment slots unlock in printed order with the canonical rarity', () => 
   }
 })
 
-test('all bosses can start on either side while the party acts from left to right', () => {
+test('bosses that roll initiative can start on either side while the party acts from left to right', () => {
   const { round } = makeInitialTableState()
   const slots = ['left', 'center', 'right'].map((id, i) => ({
     id, profile: crypto.randomUUID(), condition: freshCondition, startHp: 500, maxHp: 500, startUlt: 0,
     draft: { ...starterDraft, player: id, weapon: ['blade', 'wand', 'bow'][i], hero: starterHero },
   }))
   const turnKinds = new Set(['charge', 'stun_skip', 'frozen_skip'])
-  for (const boss of Object.values(bosses)) {
+  for (const boss of Object.values(bosses).filter(({ id }) => id !== 'jackpot' && id !== 'mimic')) {
     for (const [roll, side] of [[2, 'boss'], [5, 'party']]) {
       const { timeline } = resolveBattle({ ...round, slots, bossId: boss.id, bossMaxHp: 6000 }, () => roll)
       assert.equal(timeline[0].startingSide, side)

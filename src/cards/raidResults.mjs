@@ -49,7 +49,7 @@ export function podiumStartsAt(round) {
   const revealHold = 2200
   if (round.winner !== 'party' || round.bossId === 'jackpot') return round.startedAt + revealHold
   const deathAt = round.defeatedAt ?? round.startedAt
-  const authoredArena = round.bossId === 'kalma' || round.bossId === 'iki-turso'
+  const authoredArena = round.bossId === 'kalma' || round.bossId === 'iki-turso' || round.bossId === 'minotaur'
   const start = lootFlightStart(round.startedAt, deathAt, authoredArena, round.bossId)
   const lastLanding = Math.max(0, ...(round.chestDrops ?? []).map(drop => drop.landAtMs),
     ...spiderGoldFlights(round).map(coin => coin.landAtMs))

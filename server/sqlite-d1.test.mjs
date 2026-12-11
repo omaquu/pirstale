@@ -3,6 +3,7 @@ import { createHmac } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { test } from 'node:test'
+import { normalizeBossRules, officialRaidBosses } from '../src/cards/raidBosses.mjs'
 import { createRaidEngine, workshopRequest } from '../worker/workshop-api.ts'
 import { createSqliteD1 } from './sqlite-d1.mjs'
 
@@ -74,4 +75,15 @@ test('hosted admin rule writes require authorization and survive an engine resta
   const snapshot = await workshopRequest(new Request(url + '?snapshot=1'), env, restarted)
   assert.equal(snapshot.status, 200)
   assert.equal((await snapshot.json()).rules.catalog.cards.wand.status, 'vaulted')
+
+  const rotation = Object.keys(officialRaidBosses)
+  const bosses = normalizeBossRules({ seasons: Array.from({ length: 12 }, (_, index) =>
+    ({ id: `season-${index}`, name: `Season ${index}`, rotation })) })
+  const fullSave = JSON.stringify({ bosses, expectedRevision: 1 })
+  assert.ok(Buffer.byteLength(fullSave) > 32768)
+  const saved = await workshopRequest(new Request(url + '?admin_rules=1', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Pirstale-Admin': env.PIRSTALE_ADMIN_TOKEN }, body: fullSave,
+  }), env, restarted)
+  assert.equal(saved.status, 200)
+  assert.equal((await saved.json()).rules.bosses.seasons.length, 12)
 })

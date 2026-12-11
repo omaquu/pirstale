@@ -32,9 +32,9 @@ const makeGroup = (count, hp = 4000, hero = starterHero, startUlt = 0) => Array.
 
 const mimicRound = (slots, bossMaxHp = 60000) => ({ bossId: 'mimic', bossName: 'Mimic', bossMaxHp, slots })
 
-test('Mimic is a preview boss, not in the official rotation', () => {
+test('Mimic is selectable in a live rotation', () => {
   assert.equal(isRaidBoss('mimic'), true)
-  assert.equal(isOfficialRaidBoss('mimic'), false)
+  assert.equal(isOfficialRaidBoss('mimic'), true)
 })
 
 test('Mimic always loses the initiative, even on a boss roll', () => {

@@ -25,9 +25,9 @@ const round = (count, jackpotForce) => ({
   slots: makeGroup(count), ...(jackpotForce ? { jackpotForce } : {}),
 })
 
-test('Onnenpotti is a preview raid until the owner approves it', () => {
+test('Onnenpotti can be selected in the live rota and always uses clear weather', () => {
   assert.equal(isRaidBoss('jackpot'), true)
-  assert.equal(isOfficialRaidBoss('jackpot'), false)
+  assert.equal(isOfficialRaidBoss('jackpot'), true)
   assert.equal(rollRaidWeather(() => 0, 'jackpot'), 'clear')
 })
 
@@ -210,7 +210,7 @@ test('admin surprise chance inserts Onnenpotti before the rotation boss, which a
   assert.equal(nextScheduledBoss(state.rules.bosses, surprise.scheduledBossId), 'spider')
 
   // The surprise survives a reload on a live (non-preview) engine and the next hour returns to the rotation.
-  state = { ...state, rules: { bosses: { rotation: ['kitt', 'spider'], surpriseChance: 0 } },
+  state = { ...state,
     round: { ...state.round, phase: 'IDLE' }, bossHour: Math.floor((start + bossHourMs) / bossHourMs) }
   assert.equal((await engine.reconcile(start + bossHourMs + 1000)).bossId, 'jackpot')
   const after = await engine.reconcile(start + 2 * bossHourMs)

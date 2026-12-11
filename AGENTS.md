@@ -103,7 +103,7 @@ The in-game **Peliwiki** is written for players. Derive pack contents, odds and 
    - **Healer (`relic` / Aamunkajo)**: casts **✨ VALONSÄDE** as a golden-white light beam (`beam: true`), never a fireball.
    - **Archer (`bow`)**: shoots 3D energy arrows (`mode 8`).
    - **Dodge / Evade**: `cardStats.dodge` % chance to avoid boss damage & debuffs completely (`💨 VÄISTI!` + sidestep animation).
-   - **Released bosses**: Iki-Turso and Varjolukki are in `officialRaidBosses`. Kalma and the Minotaur are available for preview. Keep additions in preview until the owner approves them.
+   - **Released bosses**: Use `officialRaidBosses` for the Admin roster. Keep new bosses in preview until the owner approves them. Season rotations are opt-in for newly released bosses. Onnenpotti can also appear between rotation encounters.
    - **Initiative**: One d6 roll starts each battle. Rolls 1–3 favor the boss, 4–6 favor the party. Player turns follow the tabletop from left to right.
    - **Tabletop Nameplates**: Always display player's Twitch/Kick username (`card.player || 'Katsoja'`).
 

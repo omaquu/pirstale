@@ -9,7 +9,7 @@ import {
   defaultSurpriseChance,
   surpriseChanceBounds,
 } from '../cards/raidBosses.mjs'
-import { jackpotChances } from '../cards/jackpotRaid.mjs'
+import { jackpotOddsFor, jackpotPrizeKeys, validJackpotOdds } from '../cards/jackpotRaid.mjs'
 import { boosterPacks, equipmentPack } from '../player/trading.mjs'
 import {
   defaultWeatherRules,
@@ -27,6 +27,7 @@ const seasonPackOptions = [
   ...activeHeroPacks.map(p => ({ id: p.id, label: `${p.name} (${p.theme})`, group: 'Hahmo' })),
 ]
 const format = new Intl.NumberFormat('fi-FI')
+const jackpotPrizeNames = { hero: 'Hahmopaketti', gear: 'Ase ja varuste', gold: 'Omat kolikot', coinRain: 'Kolikkosade kaikille' }
 
 function scaledHp(base5Hp: number, count: number, hpMult: number) {
   const ramp = count > 5 ? 1 + ((count - 5) / 7) * 0.35 : 1
@@ -58,6 +59,7 @@ function hydrateRules(saved: BossRules | undefined, bosses: BossOption[]): BossR
     seasonPacks: active.seasonPacks ?? [...defaultSeasonPacks],
     weather: normalizeWeatherRules(active.weather ?? saved?.weather ?? defaultWeatherRules) as WeatherRules,
     surpriseChance: active.surpriseChance ?? saved?.surpriseChance ?? defaultSurpriseChance,
+    jackpotOdds: active.jackpotOdds ?? saved?.jackpotOdds ?? jackpotOddsFor(),
     seasons,
   }
 }
@@ -87,6 +89,7 @@ export function BossRotation({ bosses, saved, revision, busy, onSave }: {
   })
 
   const surpriseFor = (season: SeasonConfig) => season.surpriseChance ?? config.surpriseChance ?? defaultSurpriseChance
+  const jackpotFor = (season: SeasonConfig) => season.jackpotOdds ?? jackpotOddsFor()
   const weatherFor = (season: SeasonConfig): WeatherRules =>
     normalizeWeatherRules(season.weather ?? config.weather ?? defaultWeatherRules) as WeatherRules
 
@@ -100,6 +103,7 @@ export function BossRotation({ bosses, saved, revision, busy, onSave }: {
       seasonPacks: [...active.seasonPacks],
       weather: weatherFor(active),
       surpriseChance: surpriseFor(active),
+      jackpotOdds: jackpotFor(active),
       seasons: nextSeasons,
     })
   }
@@ -125,6 +129,8 @@ export function BossRotation({ bosses, saved, revision, busy, onSave }: {
       rewards: Object.fromEntries(bosses.map(b => [b.id, { ...rewardsFor(activeSeason, b.id) }])),
       seasonPacks: [...activeSeason.seasonPacks],
       weather: weatherFor(activeSeason),
+      jackpotOdds: { ...jackpotFor(activeSeason) },
+      surpriseChance: surpriseFor(activeSeason),
     }
     setEditingBoss(null)
     updateSeasons([...seasons, created], id)
@@ -193,7 +199,7 @@ export function BossRotation({ bosses, saved, revision, busy, onSave }: {
     )
     const surprise = surpriseFor(s)
     const sOk = Number.isFinite(surprise) && surprise >= surpriseChanceBounds.min && surprise <= surpriseChanceBounds.max
-    return wOk && sOk &&
+    return wOk && sOk && validJackpotOdds(jackpotFor(s)) &&
       s.name.trim().length > 0 &&
       s.rotation.length > 0 &&
       bosses.every(boss => {
@@ -208,6 +214,9 @@ export function BossRotation({ bosses, saved, revision, busy, onSave }: {
       })
   })
   const activeWeather = weatherFor(activeSeason)
+  const jackpot = jackpotFor(activeSeason)
+  const jackpotOddsValid = validJackpotOdds(jackpot)
+  const jackpotLoss = 100 - jackpotPrizeKeys.reduce((total, key) => total + jackpot[key], 0)
 
   return (
     <form className="admin-rotation" onSubmit={async event => {
@@ -221,6 +230,10 @@ export function BossRotation({ bosses, saved, revision, busy, onSave }: {
             Vaihda aktiivista seasonia tai muokkaa yksittäistä bossia <b>Muokkaa</b>-napista. Jokaisella seasonilla on oma bossikierto, bossien arvot ja korttipaketit.
           </p>
         </div>
+        {bosses.some(boss => boss.id === 'jackpot') && <button type="button" className="admin-edit-btn" onClick={() => {
+          setEditingBoss('jackpot')
+          document.getElementById('admin-rotation-jackpot')?.scrollIntoView({ block: 'center' })
+        }}>Onnenpotin todennäköisyydet</button>}
         <button type="submit" className="primary" disabled={!saved || busy || !draft || !valid || edit.stale}>
           Tallenna season &amp; bossit
         </button>
@@ -362,41 +375,6 @@ export function BossRotation({ bosses, saved, revision, busy, onSave }: {
           </div>
         </section>
 
-        <section className="admin-season-packs admin-weather-panel" aria-label="Onnenpotti-yllätysraidi">
-          <div className="admin-season-head">
-            <strong>🎰 Onnenpotti (yllätysraidi)</strong>
-            <span>Kuinka usein kasinon slottikone korvaa tunnin raidin yllätyksenä. Kierron seuraava bossi tulee silloin tuntia myöhemmin.</span>
-          </div>
-          <div className="admin-weather-grid">
-            <div className="admin-weather-card">
-              <div className="admin-weather-fields">
-                <label className="admin-field">
-                  <span>Todennäköisyys (%)</span>
-                  <input
-                    type="number"
-                    step="1"
-                    min={0}
-                    max={100}
-                    required
-                    aria-label="Onnenpotti-yllätysraidin todennäköisyys (%)"
-                    value={Number.isFinite(surpriseFor(activeSeason)) ? Math.round(surpriseFor(activeSeason) * 100) : ''}
-                    onChange={e => {
-                      const value = e.currentTarget.valueAsNumber / 100
-                      updateActiveSeason(s => ({ ...s, surpriseChance: value }))
-                    }}
-                  />
-                </label>
-              </div>
-              <div className="admin-boss-calc">
-                {surpriseFor(activeSeason) > 0
-                  ? <>Noin <b>{Math.round(surpriseFor(activeSeason) * 24 * 10) / 10}</b> yllätysraidia vuorokaudessa ({Math.round(surpriseFor(activeSeason) * 100)} % tunneista).</>
-                  : <>Pois päältä: Onnenpotti ei tule kiertoon.</>}
-                {' '}Jokainen pelaaja pyöräyttää itse: hahmopaketti {jackpotChances.hero} %, ase + varuste {jackpotChances.gear} %, omat kolikot {jackpotChances.gold} %, kolikkosade kaikille {jackpotChances.coinRain} %, ei voittoa {jackpotChances.loss} %.
-              </div>
-            </div>
-          </div>
-        </section>
-
         <h3 className="admin-rotation-title">Bossikierto <small>{activeSeason.rotation.length} bossia kierrossa</small></h3>
         <div className="admin-rotation-grid">
         {ordered.map(boss => {
@@ -409,7 +387,7 @@ export function BossRotation({ bosses, saved, revision, busy, onSave }: {
           const hp12 = scaledHp(reward.baseHp, 12, tuning.hpMultiplier)
           const extra12Pct = Math.round(reward.extraAttackMax * 100)
           return (
-            <section key={boss.id} className={`admin-rotation-row${index >= 0 ? ' in-rotation' : ''}${isEditing ? ' editing' : ''}`} aria-label={boss.name}>
+            <section key={boss.id} id={`admin-rotation-${boss.id}`} className={`admin-rotation-row${index >= 0 ? ' in-rotation' : ''}${isEditing ? ' editing' : ''}`} aria-label={boss.name}>
               <div className="admin-rotation-compact">
                 <div className="admin-rotation-name">
                   <label>
@@ -431,24 +409,56 @@ export function BossRotation({ bosses, saved, revision, busy, onSave }: {
                 </div>
 
                 <div className="admin-boss-summary">
+                  {boss.id === 'jackpot' ? <span>Yllätys <b>{Math.round(surpriseFor(activeSeason) * 100)} %</b></span> : <>
                   <span>HP 5p/12p: <b>{format.format(hp5)} / {format.format(hp12)}</b></span>
                   <span>DMG: <b>×{tuning.damageMultiplier}</b></span>
                   <span>Lisähyökkäys 12p: <b>{extra12Pct}%</b></span>
                   <span>Drop: <b>{reward.equipDropMult}× / {reward.heroDropMult}×</b></span>
                   <span><b>{reward.goldReward} 🪙</b></span>
+                  </>}
                 </div>
 
                 <button
                   type="button"
                   className={`admin-edit-btn${isEditing ? ' active' : ''}`}
+                  aria-label={isEditing ? `Valmis: ${boss.name}` : `Muokkaa: ${boss.name}`}
                   aria-expanded={isEditing}
                   onClick={() => setEditingBoss(isEditing ? null : boss.id)}
                 >
-                  {isEditing ? 'Valmis' : 'Muokkaa'}
+                  {isEditing ? 'Valmis' : boss.id === 'jackpot' ? 'Todennäköisyydet' : 'Muokkaa'}
                 </button>
               </div>
 
-              {isEditing && (
+              {isEditing && boss.id === 'jackpot' && <div className="admin-boss-editor">
+                <div className="admin-season-head">
+                  <strong>Onnenpotin ilmestyminen ja palkinnot</strong>
+                  <span>Yllätys voi ilmestyä muiden bossien väliin. Kierron seuraava bossi tulee sen jälkeen. Kierrossa valittu Onnenpotti tulee omalla vuorollaan.</span>
+                </div>
+                <div className="admin-rule-fields">
+                  <label className="admin-field">
+                    <span>Yllätysraidin todennäköisyys (%)</span>
+                    <input type="number" step={1} min={0} max={100} required
+                      value={Number.isFinite(surpriseFor(activeSeason)) ? Math.round(surpriseFor(activeSeason) * 100) : ''}
+                      onChange={event => {
+                        const surpriseChance = event.currentTarget.valueAsNumber / 100
+                        updateActiveSeason(season => ({ ...season, surpriseChance }))
+                      }} />
+                  </label>
+                  {jackpotPrizeKeys.map(key => <label key={key} className="admin-field">
+                    <span>{jackpotPrizeNames[key]} (%)</span>
+                    <input type="number" step={1} min={0} max={100} required
+                      value={Number.isFinite(jackpot[key]) ? jackpot[key] : ''}
+                      onChange={event => {
+                        const value = event.currentTarget.valueAsNumber
+                        updateActiveSeason(season => ({ ...season, jackpotOdds: { ...jackpotFor(season), [key]: value } }))
+                      }} />
+                  </label>)}
+                </div>
+                <div className="admin-boss-calc" role="status">
+                  {jackpotOddsValid ? <>Ei voittoa <b>{jackpotLoss} %</b></> : 'Palkintojen summan on oltava enintään 100 %.'}
+                </div>
+              </div>}
+              {isEditing && boss.id !== 'jackpot' && (
                 <div className="admin-boss-editor">
                   <div className="admin-rule-fields">
                     <label className="admin-field">

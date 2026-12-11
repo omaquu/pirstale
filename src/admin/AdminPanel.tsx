@@ -1,4 +1,4 @@
-import { bossBalanceFor, bossRewardsFor, isOfficialRaidBoss, liveRaidBossId, officialRaidBosses, officialRaidBossId, raidBosses } from '../cards/raidBosses.mjs'
+import { bossBalanceFor, bossRewardsFor, isOfficialRaidBoss, liveRaidBossId, officialRaidBosses, officialRaidBossId } from '../cards/raidBosses.mjs'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { BossKind, PracticeTable } from '../cards/card'
 import { setWorkshopAdminAccess, tableUrl, workshopFetch } from '../cards/practice'
@@ -48,12 +48,6 @@ const ELEMENT_LABELS: Record<string, string> = {
 }
 
 const releasedBosses = Object.values(officialRaidBosses) as BossSummary[]
-const previewBosses = [
-  { name: raidBosses.mimic.name, query: 'boss=mimic' },
-  { name: raidBosses.kalma.name, query: 'boss=kalma' },
-  { name: 'Minotaurus', query: 'arena=minotaurus&view=raid' },
-]
-
 const basePath = import.meta.env.BASE_URL
 const devDemoUrl = `${basePath}overlay/?preview=1&boss=iki-turso&dev=1`
 const tabs = [
@@ -177,7 +171,7 @@ export default function AdminPanel() {
   const activeBossId = officialRaidBossId(data?.table?.bossId)
   const round = data?.table?.round
   const profiles = data?.profiles ?? []
-  const bossNameOf = (id?: BossKind) => id === 'jackpot' ? '🎰 Onnenpotti (yllätys)' : bosses.find((b) => b.id === id)?.name ?? id ?? '—'
+  const bossNameOf = (id?: BossKind) => bosses.find((b) => b.id === id)?.name ?? id ?? '—'
   const nextBossInfo = data?.table?.nextBoss
   const upcomingBossId = nextBossInfo?.bossId && isOfficialRaidBoss(nextBossInfo.bossId) ? nextBossInfo.bossId : activeBossId
   const activeSeasonName =
@@ -259,16 +253,6 @@ export default function AdminPanel() {
             </button>
             <button
               type="button"
-              disabled={busy || round?.phase === 'REVEAL_AND_BATTLE'}
-              onClick={() => runAction('🎰 Onnenpotti avattu — yllätysraidi odottaa pelaajia!', '?admin=1', { action: 'open_raid', bossId: 'jackpot' })}
-            >
-              🎰 Käynnistä Onnenpotti nyt
-            </button>
-            <a className="button-link" href={`${basePath}overlay/?preview=1&boss=jackpot`} target="_blank" rel="noopener noreferrer">
-              🎰 Onnenpotti-testipöytä ↗
-            </a>
-            <button
-              type="button"
               className="primary"
               disabled={busy || round?.phase !== 'PLAY_CARD' || !(round?.slots?.length > 0)}
               onClick={() => runAction('Taistelu aloitettu!', '?admin=1', { action: 'start_battle' })}
@@ -289,6 +273,7 @@ export default function AdminPanel() {
             {bosses.map((boss) => {
               const awaitingServer = serverBosses !== undefined && !serverBosses.has(boss.id)
               const isNext = boss.id === upcomingBossId
+              const isJackpot = boss.id === 'jackpot'
               const isSelected = boss.id === activeBossId
               const bal = bossBalanceFor(data?.rules?.bosses, boss.id)
               const rew = bossRewardsFor(data?.rules?.bosses, boss.id)
@@ -301,7 +286,7 @@ export default function AdminPanel() {
                     <div>
                       <h2>{boss.name}</h2>
                       <small>
-                        Elementti: {ELEMENT_LABELS[boss.element] ?? boss.element} · DMG ×{bal.damageMultiplier}
+                        {isJackpot ? 'Palkintoraidi' : `Elementti: ${ELEMENT_LABELS[boss.element] ?? boss.element} · DMG ×${bal.damageMultiplier}`}
                       </small>
                     </div>
                     <div className="boss-card-pills">
@@ -310,6 +295,7 @@ export default function AdminPanel() {
                       {awaitingServer && <span className="pill-subtle">Odottaa API-päivitystä</span>}
                     </div>
                   </div>
+                  {!isJackpot && <>
                   <div className="boss-stats-grid">
                     <div>
                       <span>5 pel. / 12 pel. HP</span>
@@ -346,8 +332,9 @@ export default function AdminPanel() {
                       ))}
                     </div>
                   </div>
+                  </>}
                   <div className="boss-card-actions">
-                    <a className="button-link" href={`${basePath}overlay/?preview=1&boss=${boss.id}`} target="_blank" rel="noopener noreferrer">
+                    <a className="button-link" href={`${basePath}overlay/?preview=1&${boss.id === 'minotaur' ? 'arena=minotaurus&view=raid' : `boss=${boss.id}`}`} target="_blank" rel="noopener noreferrer">
                       Testipöytä ↗
                     </a>
                     <button
@@ -370,19 +357,6 @@ export default function AdminPanel() {
               )
             })}
           </div>
-          <section aria-labelledby="admin-preview-bosses">
-            <h2 id="admin-preview-bosses">Esikatselubossit</h2>
-            <div className="boss-grid">
-              {previewBosses.map(({ name, query }) => <article key={query} className="boss-card">
-                <header className="boss-card-head"><h2>{name}</h2></header>
-                <div className="boss-card-actions">
-                  <a className="button-link" href={`${basePath}overlay/?preview=1&${query}`} target="_blank" rel="noopener noreferrer">
-                    Testipöytä ↗
-                  </a>
-                </div>
-              </article>)}
-            </div>
-          </section>
         </section>
       )}
 

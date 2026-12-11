@@ -1,4 +1,5 @@
 import { defaultWeatherRules, normalizeWeatherRules, validateWeatherRules } from './raidWeather.mjs'
+import { jackpotOddsFor, validJackpotOdds } from './jackpotRaid.mjs'
 
 export const raidBosses = {
   kalma: {
@@ -55,11 +56,15 @@ export const raidBosses = {
     resistances: [], weaknesses: [],
     equipDropMult: 0, heroDropMult: 0, rarityBonus: 0, goldReward: 0, difficulty: 1,
   },
-  // Preview only until the owner approves: disguised as Onnenpotti (src/cards/mimicCombat.mjs).
   mimic: {
     id: 'mimic', name: 'Mimic', element: 'gold', baseline5Hp: 700,
     resistances: ['gold'], weaknesses: ['fire', 'lightning'],
     equipDropMult: 1.46, heroDropMult: 1.44, rarityBonus: 24, goldReward: 1, difficulty: 1.24,
+  },
+  minotaur: {
+    id: 'minotaur', name: 'Minotaurus', element: 'fire', baseline5Hp: 700,
+    resistances: ['fire'], weaknesses: ['water', 'ice'],
+    equipDropMult: 1.44, heroDropMult: 1.42, rarityBonus: 23, goldReward: 1, difficulty: 1.22,
   },
 }
 
@@ -72,7 +77,12 @@ export const officialRaidBosses = {
   gunslinger: raidBosses.gunslinger,
   lilith: raidBosses.lilith,
   godzilla: raidBosses.godzilla,
+  kalma: raidBosses.kalma,
+  minotaur: raidBosses.minotaur,
+  mimic: raidBosses.mimic,
+  jackpot: raidBosses.jackpot,
 }
+const defaultRotation = ['iki-turso', 'spider', 'kitt', 'sandworm', 'gunslinger', 'lilith', 'godzilla']
 export const bossMultiplierBounds = Object.freeze({ min: 0.1, max: 10 })
 /** Onnenpotti can replace a scheduled hourly raid as a surprise. Chance is a fraction (0..1). */
 export const SURPRISE_RAID_BOSS = 'jackpot'
@@ -139,19 +149,20 @@ function makeDefaultSeason(id, name, rotation, seasonPacks) {
     seasonPacks: [...seasonPacks],
     weather: normalizeWeatherRules(defaultWeatherRules),
     surpriseChance: defaultSurpriseChance,
+    jackpotOdds: jackpotOddsFor(),
   }
 }
 
 export function createDefaultSeasons() {
   return [
-    makeDefaultSeason('season-1', 'Season 1', Object.keys(officialRaidBosses), defaultSeasonPacks),
+    makeDefaultSeason('season-1', 'Season 1', defaultRotation, defaultSeasonPacks),
     makeDefaultSeason('season-2', 'Season 2', ['lilith', 'godzilla', 'gunslinger', 'kitt', 'sandworm'], season2DefaultPacks),
   ]
 }
 
 export const defaultBossRules = Object.freeze({
   activeSeason: 'season-1',
-  rotation: Object.freeze(Object.keys(officialRaidBosses)),
+  rotation: Object.freeze(defaultRotation),
   balance: Object.freeze(Object.fromEntries(Object.keys(officialRaidBosses).map(id => [id, defaultBossBalance]))),
   rewards: Object.freeze(Object.fromEntries(Object.keys(officialRaidBosses).map(id => [id, Object.freeze(defaultBossRewards(id))]))),
   seasonPacks: defaultSeasonPacks,
@@ -248,6 +259,7 @@ function normalizeSeasonEntry(raw, fallback) {
     weather: raw?.weather ? normalizeWeatherRules(raw.weather) : normalizeWeatherRules(fallback.weather),
     surpriseChance: isInRange(raw?.surpriseChance, surpriseChanceBounds) ? raw.surpriseChance
       : fallback.surpriseChance ?? defaultSurpriseChance,
+    jackpotOdds: jackpotOddsFor(raw?.jackpotOdds ?? fallback.jackpotOdds),
   }
 }
 
@@ -282,6 +294,7 @@ export function normalizeBossRules(raw) {
         seasonPacks: raw?.seasonPacks,
         weather: raw?.weather,
         surpriseChance: raw?.surpriseChance,
+        jackpotOdds: raw?.jackpotOdds,
       },
       defaults[0],
     )
@@ -301,6 +314,7 @@ export function normalizeBossRules(raw) {
     seasonPacks: [...active.seasonPacks],
     weather: normalizeWeatherRules(active.weather),
     surpriseChance: active.surpriseChance,
+    jackpotOdds: { ...active.jackpotOdds },
     seasons,
   }
 }
@@ -341,6 +355,9 @@ function validateSeasonConfig(raw) {
   if (raw.surpriseChance !== undefined && !isInRange(raw.surpriseChance, surpriseChanceBounds)) {
     throw new Error('Onnenpotti-yllätysraidin todennäköisyyden pitää olla 0–100 %.')
   }
+  if (raw.jackpotOdds !== undefined && !validJackpotOdds(raw.jackpotOdds)) {
+    throw new Error('Onnenpotin palkintojen todennäköisyydet ovat kokonaisprosentteja ja niiden summa voi olla enintään 100 %.')
+  }
 }
 
 export function validateBossRules(raw) {
@@ -371,9 +388,8 @@ export function surpriseChanceFor(rules) {
   return normalizeBossRules(rules).surpriseChance
 }
 
-/** Bosses a live table may hold: the official roster plus the surprise raid. */
 export function liveRaidBossId(id) {
-  return id === SURPRISE_RAID_BOSS ? id : officialRaidBossId(id)
+  return officialRaidBossId(id)
 }
 
 export function nextScheduledBoss(rules, previousId) {

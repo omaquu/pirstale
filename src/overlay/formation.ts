@@ -18,6 +18,7 @@ export function bossTargetPos(bossId: BossKind): [number, number, number] {
   if (bossId === 'gunslinger') return [0, 1.48, -1.78]
   if (bossId === 'lilith') return [0, 1.56, -1.78]
   if (bossId === 'godzilla') return [0, 1.65, -1.92]
+  if (bossId === 'minotaur') return [0, 1.75, -1.97]
   if (bossId === 'mimic') return [0, 1.15, -1.45]
   if (bossId === 'jackpot') return [0, 1.05, -1.45]
   if (bossId === 'ember') return [0, 1.72, -1.95]

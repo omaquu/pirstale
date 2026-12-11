@@ -27,6 +27,8 @@ export type WeatherRules = {
   sandstorm: WeatherEffectRule
 }
 
+export type JackpotOdds = Record<'hero' | 'gear' | 'gold' | 'coinRain', number>
+
 export type SeasonConfig = {
   id: string
   name: string
@@ -37,6 +39,7 @@ export type SeasonConfig = {
   weather?: WeatherRules
   /** Chance (0..1) that Onnenpotti replaces a scheduled hourly raid. */
   surpriseChance?: number
+  jackpotOdds?: JackpotOdds
 }
 
 export type BossRules = {
@@ -47,6 +50,7 @@ export type BossRules = {
   seasonPacks?: string[]
   weather?: WeatherRules
   surpriseChance?: number
+  jackpotOdds?: JackpotOdds
   seasons?: SeasonConfig[]
 }
 

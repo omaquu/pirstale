@@ -4,7 +4,7 @@ import { isAbsolute } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { bossHourMs, publicTableState } from './workshop-core.mjs'
 import { createSqliteD1 } from './sqlite-d1.mjs'
-import { corsHeaders, createRaidEngine, playerLoginRequest, workshopRequest } from '../worker/workshop-api.ts'
+import { corsHeaders, createRaidEngine, MAX_RULES_BODY_BYTES, playerLoginRequest, workshopRequest } from '../worker/workshop-api.ts'
 
 const databasePath = process.env.PIRSTALE_SQLITE_PATH
 if (!databasePath || !isAbsolute(databasePath)) throw new Error('Set PIRSTALE_SQLITE_PATH to the absolute path of the imported SQLite database.')
@@ -39,8 +39,6 @@ async function tick() {
 }
 
 const maxBodyBytes = 4096
-// Saved game rules carry the Casino and hall render profiles, so the admin rules route takes a larger body.
-const maxRulesBodyBytes = 32768
 const apiPaths = new Set(['/api/auth/player', '/api/workshop/table'])
 const allowedOrigins = new Set((process.env.PIRSTALE_ALLOWED_ORIGINS ?? '').split(',').map(origin => origin.trim()).filter(Boolean))
 const server = createServer({ requestTimeout: 15000, headersTimeout: 10000 }, async (incoming, outgoing) => {
@@ -68,7 +66,7 @@ const server = createServer({ requestTimeout: 15000, headersTimeout: 10000 }, as
       let total = 0
       for await (const chunk of incoming.iterator({ destroyOnReturn: false })) {
         total += chunk.length
-        if (total > (url.searchParams.has('admin_rules') ? maxRulesBodyBytes : maxBodyBytes)) {
+        if (total > (url.searchParams.has('admin_rules') ? MAX_RULES_BODY_BYTES : maxBodyBytes)) {
           const request = new Request(url, { method, headers })
           outgoing.writeHead(413, { ...corsHeaders(request), Connection: 'close' }).end()
           return

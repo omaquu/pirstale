@@ -34,9 +34,10 @@ import { sandwormCombat, pickSandwormCluster } from '../src/cards/sandwormCombat
 import { gunslingerCombat, pickQuickDrawTargets } from '../src/cards/gunslingerCombat.mjs'
 import { lilithCombat, pickLilithTargets } from '../src/cards/lilithCombat.mjs'
 import { godzillaCombat, pickGodzillaCluster } from '../src/cards/godzillaCombat.mjs'
+import { minotaurCombat } from '../src/cards/minotaurCombat.mjs'
 import { MIMIC_DISGUISE_HP_FLOOR, mimicCombat, mimicPowerMax, mimicPowerPerSteal, mimicRotation, pickMimicTargets } from '../src/cards/mimicCombat.mjs'
 import { spiderArrival } from '../src/cards/varjolukkiCinematic.mjs'
-import { jackpotFinaleText, jackpotForcedRolls, jackpotLossSymbols, jackpotMixedPreview, jackpotResultAfterSpinMs, jackpotResultText, jackpotTiming, resolveJackpotSpin } from '../src/cards/jackpotRaid.mjs'
+import { jackpotFinaleText, jackpotForcedRolls, jackpotLossSymbols, jackpotMixedPreview, jackpotOddsFor, jackpotResultAfterSpinMs, jackpotResultText, jackpotTiming, resolveJackpotSpin } from '../src/cards/jackpotRaid.mjs'
 import { dayMs, equipmentPack, weaponPack, classicPack, betaPack, boosterPacks, findShopPack, merchantShelf, merchantValue, merchantSeller, listingPrice, listingTerms, marketDiscounts, marketTaxPercent, shopStock } from '../src/player/trading.mjs'
 import { activeHeroPacks, availableHeroPacks, findHeroPack, grantHeroPacks, heroPackHasCards, pickRewardHeroPack, rewardHeroPacks } from '../src/cards/heroPacks.mjs'
 import { randomLosingSymbols, readHold, resolveHeldSpin, readDouble, doubleOfferAfter, resolveDouble, resolveSlotSpin, spinCostCents } from '../src/player/slotMachine.mjs'
@@ -262,7 +263,7 @@ export function makeIdleRound(bossId = defaultRaidBoss, balance) {
 export const bossHourMs = 60 * 60 * 1000
 
 const recruitmentMs = 10 * 60 * 1000
-function recruitmentRound(bossId, starts, duration, balance, catalogRules = defaultCatalogRules, bossRewards, seasonPacks, scheduled = true, weatherRules = undefined) {
+function recruitmentRound(bossId, starts, duration, balance, catalogRules = defaultCatalogRules, bossRewards, seasonPacks, scheduled = true, weatherRules = undefined, jackpotOdds = undefined) {
   return {
     ...makeIdleRound(bossId, balance),
     phase: 'PLAY_CARD',
@@ -271,6 +272,7 @@ function recruitmentRound(bossId, starts, duration, balance, catalogRules = defa
     catalogRules,
     bossRewards: normalizeBossRewards(bossId, bossRewards),
     ...(Array.isArray(seasonPacks) ? { seasonPacks } : {}),
+    ...(bossId === 'jackpot' ? { jackpotOdds: jackpotOddsFor(jackpotOdds) } : {}),
     scheduled,
     startedAt: starts,
     phaseEndsAt: starts + duration,
@@ -536,6 +538,7 @@ function distributeRaidGold(report, goldPotCents, won) {
  */
 export function resolveJackpotRound(round, random = Math.random) {
   const rules = round.catalogRules ?? defaultCatalogRules
+  const odds = jackpotOddsFor(round.jackpotOdds)
   const seasonSet = Array.isArray(round.seasonPacks) ? new Set(round.seasonPacks) : null
   const heroPacks = rewardHeroPacks(rules).filter(pack => !seasonSet || seasonSet.has(pack.id))
   const weaponPool = eligibleGear(weaponCards, rules).filter(({ id }) => rarity(id) !== 'unique')
@@ -574,7 +577,9 @@ export function resolveJackpotRound(round, random = Math.random) {
       damage, critical, ultGain: 0, ultAfter: slot.startUlt, slotHp: slot.startHp, bossHp: round.bossMaxHp,
       ticker: critical ? `💥 ${name} läimäisi Onnenpottia KRIITTISESTI!` : `🎰 ${name} läimäisi Onnenpottia!`,
     })
-    const spin = resolveJackpotSpin(forcedRoll(turn) ?? Math.floor(random() * 100), heroPacks.length > 0, hasGear)
+    const forcedValue = forcedRoll(turn)
+    const spin = resolveJackpotSpin(forcedValue ?? Math.floor(random() * 100), heroPacks.length > 0, hasGear,
+      forcedValue === undefined ? odds : undefined)
     spins.set(slot.id, spin)
     if (spin.prize === 'coinRain') coinRainGold += spin.goldEach
     const spinAt = cursor + jackpotTiming.leverAfterHitMs
@@ -1366,6 +1371,20 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
             timeline.push({ id: nextId(), atMs: impactAt + 180, kind: 'card_down', targetId: hero.slot.id, slotHp: 0, bossHp })
           }
         }
+        cursor += skill.durationMs
+      } else if (round.bossId === 'minotaur') {
+        const move = bossTurnCount % 2 === 1 ? 'gore' : 'strike'
+        const skill = minotaurCombat[move]
+        const { target } = pickTankOr(living, fallbackTarget)
+        timeline.push({ id: nextId(), atMs: cursor, kind: 'minotaur_move', minotaurMove: move,
+          targetId: target.slot.id, bossHp, ticker: `Minotaurus: ${skill.label}` })
+        const { dmg, blocked, guarded, dodged, critical } = applyDamageToHero(target, skill.damage * sizeScale)
+        if (!dodged) addUlt(target, ultGainDamaged + (guarded ? 6 : 0))
+        const atMs = cursor + skill.impactMs
+        timeline.push({ id: nextId(), atMs, kind: 'minotaur_hit', minotaurMove: move, targetId: target.slot.id,
+          damage: dmg, critical, slotHp: target.hp, shieldBlocked: blocked, shieldAfter: target.shieldHp, ultAfter: target.ult, guarded, dodged, bossHp })
+        if (target.hp === 0) timeline.push({ id: nextId(), atMs: atMs + 160, kind: 'card_down',
+          targetId: target.slot.id, slotHp: 0, bossHp })
         cursor += skill.durationMs
       } else if (round.bossId === 'kalma') {
         // Summon once per encounter. A surviving guard keeps its remaining HP across every turn.
@@ -2347,7 +2366,7 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
       },
     ]),
   )
-  if (round.bossId === 'iki-turso' || round.bossId === 'kalma' || round.bossId === 'kitt' || round.bossId === 'sandworm' || round.bossId === 'gunslinger' || round.bossId === 'lilith' || round.bossId === 'godzilla' || isMimic) timeline.sort((a, b) => a.atMs - b.atMs)
+  if (round.bossId === 'iki-turso' || round.bossId === 'kalma' || round.bossId === 'kitt' || round.bossId === 'sandworm' || round.bossId === 'gunslinger' || round.bossId === 'lilith' || round.bossId === 'godzilla' || round.bossId === 'minotaur' || isMimic) timeline.sort((a, b) => a.atMs - b.atMs)
   return { timeline, durationMs, winner, bossHp, outcomes, chestDrops, combatReport }
 }
 
@@ -2568,9 +2587,11 @@ export function createWorkshopEngine({
     if (state.round.phase === 'IDLE' && (state.bossHour === undefined || state.bossHour < hour)) {
       const queuedBoss = isOfficialRaidBoss(state.nextBossId) ? state.nextBossId : null
       const previousScheduled = state.scheduledBossId ?? state.bossId
+      const nextRegularBoss = queuedBoss ?? nextScheduledBoss(state.rules?.bosses, previousScheduled)
       // A surprise raid is inserted before the rotation boss, which then arrives the hour after.
-      const surprise = !queuedBoss && Math.random() < surpriseChanceFor(state.rules?.bosses)
-      const bossId = surprise ? SURPRISE_RAID_BOSS : queuedBoss ?? nextScheduledBoss(state.rules?.bosses, previousScheduled)
+      const surprise = !queuedBoss && !state.surpriseRaidInserted && nextRegularBoss !== SURPRISE_RAID_BOSS &&
+        Math.random() < surpriseChanceFor(state.rules?.bosses)
+      const bossId = surprise ? SURPRISE_RAID_BOSS : nextRegularBoss
       const balance = bossBalanceFor(state.rules?.bosses, bossId)
       const rewards = bossRewardsFor(state.rules?.bosses, bossId)
       const seasonPacks = seasonPacksFor(state.rules?.bosses)
@@ -2579,11 +2600,12 @@ export function createWorkshopEngine({
       const deferred = state.round.id !== previousId && previousPhase === 'REWARD' && now - boundary < playWindowMs
       const starts = deferred || (state.waitlist.length && now >= boundary + playWindowMs) ? now : boundary
       const round = now < starts + playWindowMs
-        ? recruitmentRound(bossId, starts, playWindowMs, balance, state.rules?.catalog, rewards, seasonPacks, true, weatherRules)
+        ? recruitmentRound(bossId, starts, playWindowMs, balance, state.rules?.catalog, rewards, seasonPacks, true, weatherRules, state.rules?.bosses?.jackpotOdds)
         : makeIdleRound(bossId, balance)
       const placed = round.phase === 'PLAY_CARD' && state.waitlist.length
         ? await seatWaitingPlayers(round, state.waitlist) : { round, waitlist: state.waitlist }
-      state = await saveTable({ ...state, bossHour: hour, bossId, scheduledBossId: surprise ? previousScheduled : bossId, nextBossId: undefined, ...placed })
+      state = await saveTable({ ...state, bossHour: hour, bossId, scheduledBossId: surprise ? previousScheduled : bossId,
+        surpriseRaidInserted: surprise, nextBossId: undefined, ...placed })
     }
     return state
   }
@@ -2655,7 +2677,7 @@ export function createWorkshopEngine({
           const rewards = bossRewardsFor(state.rules?.bosses, bossId)
           const seasonPacks = seasonPacksFor(state.rules?.bosses)
           const weatherRules = weatherRulesFor(state.rules?.bosses)
-          const round = recruitmentRound(bossId, now, playWindowMs, balance, catalogRules, rewards, seasonPacks, false, weatherRules)
+          const round = recruitmentRound(bossId, now, playWindowMs, balance, catalogRules, rewards, seasonPacks, false, weatherRules, state.rules?.bosses?.jackpotOdds)
           const placed = state.waitlist.length ? await seatWaitingPlayers(round, state.waitlist) : { round, waitlist: state.waitlist }
           state = await saveTable({ ...state, bossId, nextBossId: undefined, pendingOutcomes: {}, ...placed }, true)
           return respond()
@@ -2983,6 +3005,10 @@ export function createWorkshopEngine({
     if (method === 'POST' && query.has('boss')) {
       if (!isOfficialRaidBoss(input?.bossId)) return { status: 400, body: { error: 'Tuntematon raidibossi.' } }
       const boss = bosses[input.bossId]
+      if (input.queueNext) {
+        state = await saveTable({ ...state, nextBossId: boss.id }, true)
+        return respond(isKey(key) ? privateData(await getProfile(key)) : {})
+      }
       const sameRecruitment = state.round.phase === 'PLAY_CARD' && state.round.bossId === boss.id
       const bossBalance = sameRecruitment ? normalizeBossBalance(state.round.bossBalance) : bossBalanceFor(state.rules?.bosses, boss.id)
       const bossRewards = sameRecruitment ? normalizeBossRewards(boss.id, state.round.bossRewards) : bossRewardsFor(state.rules?.bosses, boss.id)
@@ -2991,7 +3017,6 @@ export function createWorkshopEngine({
         {
           ...state,
           bossId: boss.id,
-          ...(input?.queueNext ? { nextBossId: boss.id } : {}),
           round:
             state.round.phase === 'IDLE' || state.round.phase === 'PLAY_CARD'
               ? {
@@ -3002,6 +3027,8 @@ export function createWorkshopEngine({
                   bossWeaknesses: boss.weaknesses,
                   bossBalance,
                   bossRewards,
+                  ...(boss.id === 'jackpot' ? { jackpotOdds: sameRecruitment
+                    ? jackpotOddsFor(state.round.jackpotOdds) : jackpotOddsFor(state.rules?.bosses?.jackpotOdds) } : {}),
                   bossMaxHp: nextMaxHp,
                   bossHp: nextMaxHp,
                 }
@@ -3170,7 +3197,7 @@ export function createWorkshopEngine({
           ? (['hero', 'gear', 'gold', 'coinRain', 'loss', 'mixed'].includes(input?.jackpotPrize) ? input.jackpotPrize
             : outcomeOverride === 'victory' ? 'hero' : outcomeOverride === 'defeat' ? 'loss' : undefined)
           : undefined
-        prepared.round = { ...prepared.round, weather: 'clear', ...(forced ? { jackpotForce: forced } : {}) }
+        prepared.round = { ...prepared.round, weather: 'clear', jackpotOdds: jackpotOddsFor(state.rules?.bosses?.jackpotOdds), ...(forced ? { jackpotForce: forced } : {}) }
       }
       state = boss.id === 'spider'
         ? await saveTable({ ...prepared, round: { ...prepared.round, phaseEndsAt: now + spiderArrival.end * 1000 } })

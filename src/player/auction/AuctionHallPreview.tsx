@@ -9,9 +9,10 @@ import { useCasinoHallSettings } from '../casino/casinoHallSettings'
 import '../rooms.css'
 import '../casino/casino-preview.css'
 
-type HallRoom = 'market' | 'inventory' | 'shop'
-const rooms: [HallRoom, string][] = [['market', 'Huutokauppa'], ['inventory', 'Varasto'], ['shop', 'Kauppa']]
+type HallRoom = 'lobby' | 'market' | 'inventory' | 'shop'
+const rooms: [HallRoom, string][] = [['lobby', 'Aula'], ['market', 'Huutokauppa'], ['inventory', 'Varasto'], ['shop', 'Kauppa']]
 const views: Record<HallRoom, [string, string][]> = {
+  lobby: [['hall', 'Sali'], ['battle', 'Taistelu'], ['duels', 'Kaksintaistelu'], ['inventory', 'Varasto'], ['wiki', 'Peliwiki'], ['slots', 'Kasino'], ['market', 'Huutokauppa'], ['shop', 'Kauppa']],
   market: [['browse', 'Sali'], ['inspect', 'Vitriini'], ['sell', 'Myynti'], ['own', 'Omat']],
   inventory: [['heroes', 'Hahmot'], ['gear', 'Varusteet'], ['packs', 'Pakat']],
   shop: [['counter', 'Tiski']],
@@ -38,8 +39,8 @@ function AuctionDevSection() {
 }
 
 export default function AuctionHallPreview({ onClose }: { onClose: () => void }) {
-  const [room, setRoom] = useState<HallRoom>('market')
-  const [shot, setShot] = useState('browse')
+  const [room, setRoom] = useState<HallRoom>(() => new URLSearchParams(location.search).get('hall') === 'lobby' ? 'lobby' : 'market')
+  const [shot, setShot] = useState(() => views[room === 'lobby' ? 'lobby' : 'market'][0][0])
   return <div className="casino-preview">
     <div className="casino-preview-stage">
       <RoomStage key={room} room={room} shot={shot} />

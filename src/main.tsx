@@ -229,7 +229,7 @@ function Overlay() {
   const [jackpotIntroAt, setJackpotIntroAt] = useState<number | undefined>(() => requestedBoss === 'jackpot' ? performance.now() : undefined)
   const [jackpotPartySize, setJackpotPartySize] = useState<1 | 5 | 12>(5)
   const [casinoHallPreview, setCasinoHallPreview] = useState(false)
-  const [auctionHallPreview, setAuctionHallPreview] = useState(false)
+  const [auctionHallPreview, setAuctionHallPreview] = useState(() => new URLSearchParams(location.search).get('hall') === 'lobby')
   const [demoTable, setDemoTable] = useState<PracticeTable>()
   const demoEngine = useRef<ReturnType<typeof createPracticeRaid> | undefined>(undefined)
   const [ikiSelected, setIkiSelected] = useState(() => requestedBoss !== 'kalma' && requestedBoss !== 'spider' && requestedBoss !== 'kitt' && requestedBoss !== 'sandworm' && requestedBoss !== 'gunslinger' && requestedBoss !== 'lilith' && requestedBoss !== 'godzilla' && requestedBoss !== 'jackpot')
@@ -3958,7 +3958,7 @@ function Overlay() {
             <div className="trial-body">
               <div className="trial-actions">
                 <button type="button" aria-pressed={casinoHallPreview} onClick={() => setCasinoHallPreview(true)}>🎰 Kasino · Pelisali</button>
-                <button type="button" aria-pressed={auctionHallPreview} onClick={() => setAuctionHallPreview(true)}>⚖ Huutokauppa, varasto & kauppa</button>
+                <button type="button" aria-pressed={auctionHallPreview} onClick={() => setAuctionHallPreview(true)}>⚖ Aula, huutokauppa, varasto & kauppa</button>
                 {preview && !roundActive && (
                   <button type="button" aria-pressed={ikiActive}
                     onClick={() => chooseBoss('iki-turso')}>

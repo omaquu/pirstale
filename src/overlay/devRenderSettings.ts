@@ -225,6 +225,7 @@ const CASINO_CLASSIC_KEY = 'pirstale-dev-render-casino-classic-v1'
 const AUCTION_KEY = 'pirstale-dev-render-auction-v1'
 const VAULT_KEY = 'pirstale-dev-render-vault-v1'
 const SHOP_KEY = 'pirstale-dev-render-shop-v1'
+const LOBBY_KEY = 'pirstale-dev-render-lobby-v1'
 /** Player Casino: the hall uses the table settings, the game machines the main pixel settings. */
 const CASINO_DEFAULTS: DevRenderSettings = {
   ...DEFAULT_DEV_RENDER_SETTINGS,
@@ -244,7 +245,9 @@ const CASINO_CLASSIC_DEFAULTS: DevRenderSettings = {
 const AUCTION_DEFAULTS: DevRenderSettings = { ...CASINO_DEFAULTS, cameraPitch: 40 }
 /** The vault and the shop are seen closer up, so their walls get finer pixels. */
 const ROOM_DEFAULTS: DevRenderSettings = { ...AUCTION_DEFAULTS, tablePixelSize: 2, saturation: 1 }
-export type ArenaRenderProfile = 'myrskymeri' | 'varjolukki' | 'casino' | 'casino-classic' | 'auction' | 'vault' | 'shop'
+/** The lobby: a tall hall seen from afar, with a slow cinematic drift and a light mouse turn. */
+const LOBBY_DEFAULTS: DevRenderSettings = { ...AUCTION_DEFAULTS, cinematicCamera: true, cameraMouseFollow: 0.5 }
+export type ArenaRenderProfile = 'myrskymeri' | 'varjolukki' | 'casino' | 'casino-classic' | 'auction' | 'vault' | 'shop' | 'lobby'
 const PROFILES: Record<ArenaRenderProfile, { key: string; defaults: DevRenderSettings }> = {
   myrskymeri: { key: MERIPOYTA_KEY, defaults: MERIPOYTA_DEFAULTS },
   varjolukki: { key: VARJOLUKKI_KEY, defaults: VARJOLUKKI_DEFAULTS },
@@ -253,6 +256,7 @@ const PROFILES: Record<ArenaRenderProfile, { key: string; defaults: DevRenderSet
   auction: { key: AUCTION_KEY, defaults: AUCTION_DEFAULTS },
   vault: { key: VAULT_KEY, defaults: ROOM_DEFAULTS },
   shop: { key: SHOP_KEY, defaults: ROOM_DEFAULTS },
+  lobby: { key: LOBBY_KEY, defaults: LOBBY_DEFAULTS },
 }
 let activeProfile: ArenaRenderProfile | undefined
 let activeKey = STORAGE_KEY
@@ -389,8 +393,8 @@ export function setArenaRenderProfile(arena?: ArenaRenderProfile) {
   emit()
 }
 
-export type CasinoRenderProfile = 'casino' | 'casino-classic' | 'auction' | 'vault' | 'shop'
-const CASINO_BASE: Record<CasinoRenderProfile, DevRenderSettings> = { casino: CASINO_DEFAULTS, 'casino-classic': CASINO_CLASSIC_DEFAULTS, auction: AUCTION_DEFAULTS, vault: ROOM_DEFAULTS, shop: ROOM_DEFAULTS }
+export type CasinoRenderProfile = 'casino' | 'casino-classic' | 'auction' | 'vault' | 'shop' | 'lobby'
+const CASINO_BASE: Record<CasinoRenderProfile, DevRenderSettings> = { casino: CASINO_DEFAULTS, 'casino-classic': CASINO_CLASSIC_DEFAULTS, auction: AUCTION_DEFAULTS, vault: ROOM_DEFAULTS, shop: ROOM_DEFAULTS, lobby: LOBBY_DEFAULTS }
 
 /** Keep only values whose type matches the default, so a saved server profile can't break the renderer. */
 function sanitizeProfile(base: DevRenderSettings, patch: unknown): Partial<DevRenderSettings> {

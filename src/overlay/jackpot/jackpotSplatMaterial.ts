@@ -61,6 +61,7 @@ uniform float uSignLevel;
 uniform float uSad;
 uniform float uWin;
 uniform float uRage;
+uniform float uReelGlow;
 
 out vec2 vOffset;
 out vec3 vColor;
@@ -100,6 +101,7 @@ void main() {
   vec3 pLocal = a.xyz;
   int grp = clamp(int(shape.w + 0.5), 0, ${MAX_JACKPOT_GROUPS - 1});
   bool isBoss = (grp >= 1 && grp <= 7) || grp >= 9;
+  bool isReel = (grp >= 2 && grp <= 4) || grp == 9;
   mat4 gMat = uGroupMat[grp];
   mat3 gRot = mat3(gMat);
 
@@ -124,7 +126,7 @@ void main() {
   vec3 baseCol = pigment.rgb;
   if (grp == 8) {
     emissive *= (0.86 + 0.16 * sin(uTime * 3.1 + worldPos.x)) * uSideLight;
-  } else if (grp == 6 || grp == 10) {
+  } else if (grp == 6 || grp == 11) {
     // Chase pattern along the marquee: every third bulb lit, faster while the reels spin.
     float lane = floor((pLocal.y + abs(pLocal.x) * 1.3) * 6.2 + 0.5);
     float chase = step(2.0, mod(lane + floor(uTime * uBulbChase), 3.0));
@@ -185,6 +187,11 @@ void main() {
       finalCol = mix(finalCol, vec3(grey * 0.72, grey * 0.8, grey * 1.05), uSad * 0.75);
     }
     if (uHitFlash > 0.005) finalCol = mix(finalCol, vec3(1.0, 0.97, 0.88), uHitFlash * 0.6);
+    if (isReel && uReelGlow > 0.005) {
+      // The reel window lights up on a win: a warm backlight that pulses.
+      float pulse = 0.75 + 0.25 * sin(uTime * 14.0);
+      finalCol = mix(finalCol, finalCol * 1.8 + vec3(0.34, 0.26, 0.1), uReelGlow * pulse);
+    }
   }
 
   vec4 clip = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
@@ -311,12 +318,12 @@ void main() {
   vec2 pxOffset = major * (corner.x * r1) + minor * (corner.y * r2);
 
   float flicker = grp == 8 ? (0.86 + 0.16 * sin(uTime * 3.1 + p.x)) * uSideLight
-    : grp == 6 || grp == 10 ? uBulbOn * (1.0 - 0.6 * uSad)
+    : grp == 6 || grp == 11 ? uBulbOn * (1.0 - 0.6 * uSad)
     : grp == 7 ? uSignLevel
-    : grp >= 1 && grp <= 5 ? 1.0 - 0.6 * uSad : 1.0;
+    : (grp >= 1 && grp <= 5) || grp == 9 ? 1.0 - 0.6 * uSad : 1.0;
   gl_Position = clip + vec4((pxOffset / (uBuffer * 0.5)) * clip.w, 0.0, 0.0);
   vOffset = corner * 2.6;
-  vec3 softCol = (grp == 6 || grp == 10 || grp == 7) ? mix(col.rgb, vec3(1.0, 0.15, 0.2), uRage) : col.rgb;
+  vec3 softCol = (grp == 6 || grp == 11 || grp == 7) ? mix(col.rgb, vec3(1.0, 0.15, 0.2), uRage) : col.rgb;
   vColor = vec4(softCol, col.a * flicker);
 }
 `
@@ -426,6 +433,7 @@ function buildSolidLayer(bucket: SolidBucket, groupMats: Matrix4[]) {
       uSad: { value: 0.0 },
       uRage: { value: 0.0 },
       uWin: { value: 0.0 },
+      uReelGlow: { value: 0.0 },
     },
   })
 

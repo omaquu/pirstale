@@ -1,0 +1,15 @@
+Auction emperor (huutokauppakeisari): Depth Studio video character
+Depth Studio folder: AI PBR Creator\Depth Studio\photos\breathing_blinking_tail_moving_steady__vid_dcq72p_00001-9090ec13
+Original video: breathing_blinking_tail_moving_steady__vid_dcq72p_00001_.mp4 (source.mp4), 1088x1920, 24 fps, 145 frames, 6.04 s, H.264
+Original depth: base/depth.webm (Depth V2 Base, VP9, 1088x1920, 24 fps, 145 frames), first frame also as base/depth.png (16-bit)
+
+Web copies here (made with scripts/auction-emperor/make_web_video.py), all 408x720, 24 fps, 145 frames, 6.04 s, H.264 yuv420p, no audio, faststart, ~2 Mbit/s:
+  emperor-color.mp4  colour
+  emperor-depth.mp4  depth, grayscale, brighter = nearer (Depth Studio invert off), frame-for-frame with the colour video
+  emperor-mask.mp4   alpha mask, white = figure. Depth Studio has no mask file: it keys the flat #808080 background
+                     in its viewer (Tolerance 0.043, Softness 0.076). This mask applies that key per frame, with
+                     enclosed background speckles filled.
+  emperor-poster.png first colour frame, 408x720
+
+Depth Studio view settings for this video: Intensity 0.194, Sensitivity 3, Zoom 1.277, Ambient 0.354,
+Directional 0.607, Edge softness 1 (max), Follow pointer on, Invert off, Loop on.

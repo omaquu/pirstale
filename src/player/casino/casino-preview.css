@@ -1,0 +1,15 @@
+.casino-preview { position:fixed; inset:0; z-index:60; background:#0b050b; color:#f6e7cf; font:14px/1.35 system-ui,sans-serif; }
+.casino-preview-stage { position:absolute; inset:0; }
+.casino-preview > .dev-render-panel { top:12px; left:12px; z-index:2; }
+.casino-preview > .dev-render-panel .dev-render-body { max-height:calc(100dvh - 60px); overflow:auto; }
+.casino-dev-label { margin:6px 0 2px; color:#9ef7ff; font-weight:600; }
+.casino-dev-note { margin:6px 0; opacity:.8; font-size:11px; }
+.casino-preview-panel { position:absolute; top:12px; right:12px; z-index:2; width:min(300px,calc(100vw - 24px));
+  background:#1a0d1bf2; border:1px solid #8a6744; border-radius:10px; box-shadow:0 8px 30px #000a; }
+.casino-preview-panel header { display:flex; gap:6px; align-items:center; justify-content:space-between; padding:8px 10px; color:#ffd98a; font-weight:600; }
+.casino-preview-panel button { background:#341a35; color:#ffe2af; border:1px solid #8a6744; border-radius:6px; padding:5px 9px; font:inherit; cursor:pointer; }
+.casino-preview-panel button[aria-pressed="true"] { background:#a3173d; color:#fff6dc; border-color:#ffd98a; }
+.casino-preview-panel button:disabled { opacity:.45; cursor:default; }
+.casino-preview-body { display:grid; gap:8px; padding:0 10px 12px; }
+.casino-preview-row { display:flex; flex-wrap:wrap; gap:6px; }
+.casino-preview-note { margin:0; color:#cbb39a; font-size:12px; }

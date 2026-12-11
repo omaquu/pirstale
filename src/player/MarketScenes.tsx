@@ -10,10 +10,14 @@ import { tiers } from '../cards/heroes.mjs'
 import type { RouletteWager } from './roulette.mjs'
 
 export type MarketAction = {
-  kind: 'shop' | 'spin' | 'list' | 'buy' | 'cancel' | 'discount' | 'sell' | 'resale' | 'roulette'
+  kind: 'shop' | 'spin' | 'list' | 'buy' | 'cancel' | 'discount' | 'sell' | 'resale' | 'roulette' | 'double'
+  /** A spin from the Casino, which offers tuplaus after a gold win. */
+  casino?: boolean
   number?: number
   color?: string
   wagers?: RouletteWager[]
+  /** Slot reels locked for this spin (reel hold). */
+  hold?: boolean[]
   itemId?: string
   listingId?: string
   packId?: string

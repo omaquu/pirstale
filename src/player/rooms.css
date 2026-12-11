@@ -87,10 +87,38 @@
 
 .casino-panorama { background:#211622; }
 .casino-dealer-fallback { position:absolute; inset:auto 8% 0 auto; width:clamp(115px,32%,380px); max-height:90%; object-fit:contain; object-position:bottom; pointer-events:none; }
-.casino-return { position:absolute; top:.75rem; right:.75rem; z-index:3; }
-.casino-machine-price { position:absolute; bottom:4%; right:4%; z-index:1; margin:0; color:#ffe2af; font-size:.875rem; text-shadow:0 1px 5px #160918,0 1px 9px #000; pointer-events:none; }
 .casino-panorama .casino-access { padding-right:6.5rem; }
 .casino-panorama .casino-access:has(button:nth-child(2)) { justify-content:flex-start; }
+
+/* Kasino: arrows along the bottom edge walk between the hall and its two games. */
+.casino-arrows { position:absolute; inset:auto 0 0 0; z-index:3; height:0; pointer-events:none; }
+.casino-arrow { position:absolute; bottom:.9rem; pointer-events:auto; display:flex; align-items:center; gap:.45rem;
+  padding:.45rem .9rem; border:2px solid #d2a14a; border-radius:999px; background:#2a1030d9; color:#ffd98a;
+  font:700 clamp(.85rem,1.6vw,1.1rem)/1 Georgia,serif; letter-spacing:.04em; cursor:pointer;
+  text-shadow:0 1px 4px #000; box-shadow:0 0 14px #ff3f6a55; transition:transform .15s, background .15s; }
+.casino-arrow span { font-size:1.6em; line-height:.8; }
+.casino-arrow:hover, .casino-arrow:focus-visible { background:#a3173dee; color:#fff6dc; transform:translateY(-2px); }
+.casino-arrow-left { left:1.1rem; }
+.casino-arrow-right { right:1.1rem; }
+.casino-arrow-down { left:50%; transform:translateX(-50%); padding:.35rem .8rem; }
+.casino-arrow-down:hover, .casino-arrow-down:focus-visible { transform:translateX(-50%) translateY(2px); }
+.casino-arrow-left span, .casino-arrow-right span, .casino-arrow-down span { animation:casino-arrow-nudge 1.6s ease-in-out infinite; }
+@keyframes casino-arrow-nudge { 50% { opacity:.55; } }
+
+/* Kasino loading curtain, then the camera intro. */
+.casino-loading { position:absolute; inset:0; z-index:6; display:grid; place-items:center;
+  background:radial-gradient(ellipse at center,#3a1240 0%,#140812 72%); transition:opacity .85s ease; }
+.casino-loading[data-fading="true"] { opacity:0; pointer-events:none; }
+.casino-loading-card { display:grid; justify-items:center; gap:.9rem; width:min(22rem,78%); }
+.casino-loading-title { margin:0; font:700 clamp(2rem,6vw,4.2rem)/1 Georgia,serif; letter-spacing:.3em; color:#ffd98a;
+  text-shadow:0 0 18px #ff3f6a,0 3px 0 #6a1430; animation:casino-neon 2.4s ease-in-out infinite; }
+.casino-loading-bar { width:100%; height:12px; border:2px solid #d2a14a; border-radius:3px; background:#1a0c1e; overflow:hidden; }
+.casino-loading-bar span { display:block; height:100%; background:repeating-linear-gradient(90deg,#ffd98a 0 8px,#ff3f6a 8px 16px); transition:width .3s; }
+.casino-loading-text { margin:0; color:#ffe2af; font-size:.9rem; text-shadow:0 1px 4px #000; }
+@keyframes casino-neon { 50% { text-shadow:0 0 6px #ff3f6a,0 3px 0 #6a1430; opacity:.85; } }
+@media (prefers-reduced-motion: reduce) {
+  .casino-loading-title, .casino-arrow span { animation:none; }
+}
 
 .player-header-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:.55rem; }
 .player-header-actions .account-menu { justify-content:flex-end; font-size:.8rem; }

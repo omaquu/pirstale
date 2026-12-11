@@ -14,6 +14,8 @@ export type PaletteMode =
   | 'gameboy4'
 
 export type SplatShapeMode = 'auto' | 'square' | 'round'
+export type RasterStyle = 'none' | 'lcd' | 'scanline' | 'halftone' | 'posterize' | 'rgb'
+export const RASTER_STYLE_INDEX: Record<RasterStyle, number> = { none: 0, lcd: 1, scanline: 2, halftone: 3, posterize: 4, rgb: 5 }
 
 export const CRT_TUNING = {
   crtMaskWidth: { label: 'Fosforitriadin leveys', min: 3, max: 12, step: 3, initial: 3, unit: 'px' },
@@ -65,6 +67,34 @@ export type DevRenderSettings = Record<CrtTuningKey, number> & {
   tablePixelSize: number
   tableCreaseStrength: number
   tableDitherStrength: number
+  /** The Casino dealer's own pixel layer, separate from the game machines. */
+  dealerPixelate: boolean
+  dealerPixelSize: number
+  dealerDither: number
+  /** The depth-image dealer: relief depth, edge softening, her own light and breathing. */
+  dealerDepth: number
+  dealerSoftening: number
+  dealerLightAzimuth: number
+  dealerLightElevation: number
+  dealerLightIntensity: number
+  dealerAmbient: number
+  dealerBreathing: number
+  /** Pixel size of the roulette felt's numbers and words (1 = sharp). */
+  feltLabelPixelSize: number
+  /** Iki-Turso's own reference look (fine raster, glow, vignette, smooth colour grade). Off = the same pipeline as the other arenas. */
+  ikiReferenceLook: boolean
+  /** An extra raster style over the pixel layers: grid, scanlines, halftone, posterize or RGB stripes. */
+  rasterStyle: RasterStyle
+  rasterStrength: number
+  /** How much of the auction emperor's grey studio background (#808080) is keyed out. */
+  emperorKey: number
+  /** How far the auction emperor turns toward the camera, 0 = never. */
+  emperorFacing: number
+  /** How far the Casino camera turns toward the mouse, 0 = off. */
+  cameraMouseFollow: number
+  /** The Casino's chiptune music and sound effect volumes. */
+  casinoMusicVolume: number
+  casinoSfxVolume: number
   cardPixelSize: number
   cardDither: number
   actorNameScale: number
@@ -111,6 +141,25 @@ export const DEFAULT_DEV_RENDER_SETTINGS: DevRenderSettings = {
   tablePixelSize: 3.0,
   tableDitherStrength: .34,
   tableCreaseStrength: .16,
+  dealerPixelate: true,
+  dealerPixelSize: 2,
+  dealerDither: 0.06,
+  dealerDepth: 0.2,
+  dealerSoftening: 1,
+  dealerLightAzimuth: -25,
+  dealerLightElevation: 35,
+  dealerLightIntensity: 0.55,
+  dealerAmbient: 0.62,
+  dealerBreathing: 1,
+  feltLabelPixelSize: 1,
+  ikiReferenceLook: true,
+  rasterStyle: 'none',
+  rasterStrength: 0.5,
+  emperorKey: 0.07,
+  emperorFacing: 0.8,
+  cameraMouseFollow: 0.35,
+  casinoMusicVolume: 0.35,
+  casinoSfxVolume: 0.8,
   cardPixelSize: 1,
   cardDither: 0,
   actorNameScale: 1,
@@ -171,6 +220,41 @@ const VARJOLUKKI_DEFAULTS: DevRenderSettings = {
   brightness: 1.01, saturation: 1.21, lightAzimuth: 12, lightElevation: 62,
   keyIntensity: .15, ambientFill: .15, rimIntensity: .44,
 }
+const CASINO_KEY = 'pirstale-dev-render-casino-v1'
+const CASINO_CLASSIC_KEY = 'pirstale-dev-render-casino-classic-v1'
+const AUCTION_KEY = 'pirstale-dev-render-auction-v1'
+const VAULT_KEY = 'pirstale-dev-render-vault-v1'
+const SHOP_KEY = 'pirstale-dev-render-shop-v1'
+/** Player Casino: the hall uses the table settings, the game machines the main pixel settings. */
+const CASINO_DEFAULTS: DevRenderSettings = {
+  ...DEFAULT_DEV_RENDER_SETTINGS,
+  pixelSize: 2, adaptivePixels: false, supersample2x: true, hardPixel: true,
+  splatShape: 'auto', paletteEnabled: false, dither: .1,
+  outline: true, outlineStrength: .3, creaseStrength: .18,
+  tablePixelate: true, tableAdaptivePixels: false, tableDither: true, tablePixelSize: 3,
+  tableDitherStrength: .3, tableCreaseStrength: .12,
+  brightness: 1.08, saturation: 1.12,
+  lightAzimuth: -31, lightElevation: 55, keyIntensity: 1.05, ambientFill: .95, rimIntensity: .7,
+}
+const CASINO_CLASSIC_DEFAULTS: DevRenderSettings = {
+  ...CASINO_DEFAULTS,
+  pixelSize: 1, outline: false, dither: 0, tablePixelate: false, tableDither: false, brightness: 1, saturation: 1,
+}
+/** The auction house: the same look as the Casino hall to start with, tuned separately. */
+const AUCTION_DEFAULTS: DevRenderSettings = { ...CASINO_DEFAULTS, cameraPitch: 40 }
+/** The vault and the shop are seen closer up, so their walls get finer pixels. */
+const ROOM_DEFAULTS: DevRenderSettings = { ...AUCTION_DEFAULTS, tablePixelSize: 2, saturation: 1 }
+export type ArenaRenderProfile = 'myrskymeri' | 'varjolukki' | 'casino' | 'casino-classic' | 'auction' | 'vault' | 'shop'
+const PROFILES: Record<ArenaRenderProfile, { key: string; defaults: DevRenderSettings }> = {
+  myrskymeri: { key: MERIPOYTA_KEY, defaults: MERIPOYTA_DEFAULTS },
+  varjolukki: { key: VARJOLUKKI_KEY, defaults: VARJOLUKKI_DEFAULTS },
+  casino: { key: CASINO_KEY, defaults: CASINO_DEFAULTS },
+  'casino-classic': { key: CASINO_CLASSIC_KEY, defaults: CASINO_CLASSIC_DEFAULTS },
+  auction: { key: AUCTION_KEY, defaults: AUCTION_DEFAULTS },
+  vault: { key: VAULT_KEY, defaults: ROOM_DEFAULTS },
+  shop: { key: SHOP_KEY, defaults: ROOM_DEFAULTS },
+}
+let activeProfile: ArenaRenderProfile | undefined
 let activeKey = STORAGE_KEY
 let activeDefaults = DEFAULT_DEV_RENDER_SETTINGS
 
@@ -234,6 +318,8 @@ export function graphicsObsQuery(settings: DevRenderSettings) {
   for (const key of CRT_TUNING_KEYS) {
     if (settings[key] !== CRT_TUNING[key].initial) query.set(key, String(settings[key]))
   }
+  if (!settings.ikiReferenceLook) query.set('iki', '0')
+  if (settings.rasterStyle !== 'none') query.set('raster', `${settings.rasterStyle}:${Math.round(settings.rasterStrength * 100)}`)
   return query.toString()
 }
 
@@ -259,6 +345,13 @@ function loadSettings(): DevRenderSettings {
       settings[key] = normalizeCrtTuning(key, value?.trim() ? Number(value) : undefined)
     }
   }
+  if (query.get('iki') === '0') settings.ikiReferenceLook = false
+  const [style, strength] = (query.get('raster') ?? '').split(':')
+  if (style in RASTER_STYLE_INDEX) {
+    settings.rasterStyle = style as RasterStyle
+    const percent = Number(strength)
+    if (Number.isFinite(percent)) settings.rasterStrength = Math.min(1, Math.max(0, percent / 100))
+  }
   const vhs = obsEffectStrength(query, 'vhs')
   if (vhs !== undefined) {
     settings.vhsEnabled = vhs > 0
@@ -282,16 +375,64 @@ export function isMeripoytaRenderProfile() {
   return activeKey === MERIPOYTA_KEY
 }
 
-export function setArenaRenderProfile(arena?: 'myrskymeri' | 'varjolukki') {
-  const key = arena === 'myrskymeri' ? MERIPOYTA_KEY : arena === 'varjolukki' ? VARJOLUKKI_KEY : STORAGE_KEY
+export function setArenaRenderProfile(arena?: ArenaRenderProfile) {
+  const profile = arena ? PROFILES[arena] : undefined
+  const key = profile?.key ?? STORAGE_KEY
   if (key === activeKey) return
   if (pendingSave !== undefined) {
     saveDevRenderSettings()
   }
   activeKey = key
-  activeDefaults = arena === 'myrskymeri' ? MERIPOYTA_DEFAULTS : arena === 'varjolukki' ? VARJOLUKKI_DEFAULTS : DEFAULT_DEV_RENDER_SETTINGS
+  activeProfile = arena
+  activeDefaults = profile?.defaults ?? DEFAULT_DEV_RENDER_SETTINGS
   current = loadSettings()
   emit()
+}
+
+export type CasinoRenderProfile = 'casino' | 'casino-classic' | 'auction' | 'vault' | 'shop'
+const CASINO_BASE: Record<CasinoRenderProfile, DevRenderSettings> = { casino: CASINO_DEFAULTS, 'casino-classic': CASINO_CLASSIC_DEFAULTS, auction: AUCTION_DEFAULTS, vault: ROOM_DEFAULTS, shop: ROOM_DEFAULTS }
+
+/** Keep only values whose type matches the default, so a saved server profile can't break the renderer. */
+function sanitizeProfile(base: DevRenderSettings, patch: unknown): Partial<DevRenderSettings> {
+  if (!patch || typeof patch !== 'object') return {}
+  const out: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(patch as Record<string, unknown>)) {
+    if (!Object.hasOwn(base, key)) continue
+    const expected = typeof (base as Record<string, unknown>)[key]
+    if (expected === 'number' ? typeof value === 'number' && Number.isFinite(value) : typeof value === expected) out[key] = value
+  }
+  if (out.palette !== undefined && !((out.palette as string) in PALETTE_INDEX)) delete out.palette
+  return out as Partial<DevRenderSettings>
+}
+
+/** Casino settings saved by the admin become the defaults that every player sees. Local dev edits still win. */
+export function setCasinoRenderDefaults(profiles: Partial<Record<CasinoRenderProfile, unknown>> | undefined) {
+  for (const profile of Object.keys(CASINO_BASE) as CasinoRenderProfile[]) {
+    const base = CASINO_BASE[profile]
+    PROFILES[profile].defaults = { ...base, ...sanitizeProfile(base, profiles?.[profile]) }
+  }
+  if (activeProfile && activeProfile in CASINO_BASE) {
+    activeDefaults = PROFILES[activeProfile].defaults
+    current = loadSettings()
+    emit()
+  }
+}
+
+/** The settings of a Casino profile as this browser would show them, for saving to the server. */
+export function readCasinoRenderProfile(profile: CasinoRenderProfile): DevRenderSettings {
+  if (activeProfile === profile) return { ...current }
+  const defaults = PROFILES[profile].defaults
+  try {
+    const raw = localStorage.getItem(PROFILES[profile].key)
+    return raw ? { ...defaults, ...sanitizeProfile(defaults, JSON.parse(raw)) } : { ...defaults }
+  } catch {
+    return { ...defaults }
+  }
+}
+
+/** The render profile in use, so a temporary view can restore it. */
+export function getArenaRenderProfile() {
+  return activeProfile
 }
 
 let pendingSave: number | undefined

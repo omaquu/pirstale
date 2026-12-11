@@ -18,10 +18,28 @@ export type CasinoGame = {
   wagers: RouletteWager[]
   placeRouletteBet?: (id: string) => void
   spinRoulette?: () => void
+  /** Reels locked for the next spin; only offered right after a losing spin. */
+  holds?: boolean[]
+  canHold?: boolean
+  toggleHold?: (reel: number) => void
+  /** Latest slot result and when it arrived (performance.now()). */
+  result?: { prize: string; at: number }
+  /** Tuplaus: stake the last gold win on the fourth reel. Casino only. */
+  canDouble?: boolean
+  doubleStake?: number
+  double?: () => void
+  doubling?: boolean
+  doubleReel?: 'x2' | 'miss'
+  /** The player's gold, stacked as coins beside the roulette table. */
+  balance?: number
+  /** The latest roulette payout and when it arrived (performance.now()): its coins fly to the stacks. */
+  rouletteWin?: { gold: number; at: number }
 }
 
-export function CasinoStation({ position, rotation, active, onPick, children }: {
+export function CasinoStation({ position, rotation, active, onPick, children, hit }: {
   position: Point; rotation: Point; active: boolean; onPick: () => void; children: ReactNode
+  /** A generous invisible box around the station, so it is easy to pick from the hall: size, then centre. */
+  hit?: [Point, Point]
 }) {
   const [hovered, setHovered] = useState(false)
   useCursor(hovered && !active)
@@ -30,6 +48,10 @@ export function CasinoStation({ position, rotation, active, onPick, children }: 
     onPointerOut={() => setHovered(false)}
     onClick={event => { event.stopPropagation(); if (!active) onPick() }}>
     {children}
+    {hit && !active && <mesh position={hit[1]}>
+      <boxGeometry args={hit[0]} />
+      <meshBasicMaterial visible={false} />
+    </mesh>}
     <pointLight color="#ffbd53" intensity={hovered ? 28 : active ? 13 : 0} position={[0, 1.65, 1]} distance={3.8} />
   </group>
 }

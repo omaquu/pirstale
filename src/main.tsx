@@ -47,6 +47,8 @@ import { equipmentPack } from './player/trading.mjs'
 import './styles.css'
 
 const JackpotHud = lazy(() => import('./overlay/jackpot/JackpotHud').then((mod) => ({ default: mod.JackpotHud })))
+const CasinoHallPreview = lazy(() => import('./player/casino/CasinoHallPreview'))
+const AuctionHallPreview = lazy(() => import('./player/auction/AuctionHallPreview'))
 const RaidScene = lazy(() => import('./overlay/RaidScene').then((module) => ({ default: module.RaidScene })))
 const MyrskymeriArena = lazy(() => import('./overlay/MyrskymeriArena').then((module) => ({ default: module.MyrskymeriArena })))
 const CombatReportModal = lazy(() => import('./overlay/CombatReportModal').then((module) => ({ default: module.CombatReportModal })))
@@ -229,6 +231,8 @@ function Overlay() {
   const [jackpotIntroAt, setJackpotIntroAt] = useState<number | undefined>(() => requestedBoss === 'jackpot' || requestedBoss === 'mimic' ? performance.now() : undefined)
   const [mimicPreview, setMimicPreview] = useState<MimicShow>({ actions: [] })
   const [jackpotPartySize, setJackpotPartySize] = useState<1 | 5 | 12>(5)
+  const [casinoHallPreview, setCasinoHallPreview] = useState(false)
+  const [auctionHallPreview, setAuctionHallPreview] = useState(false)
   const [demoTable, setDemoTable] = useState<PracticeTable>()
   const demoEngine = useRef<ReturnType<typeof createPracticeRaid> | undefined>(undefined)
   const [ikiSelected, setIkiSelected] = useState(() => requestedBoss !== 'kalma' && requestedBoss !== 'spider' && requestedBoss !== 'kitt' && requestedBoss !== 'sandworm' && requestedBoss !== 'gunslinger' && requestedBoss !== 'lilith' && requestedBoss !== 'godzilla' && requestedBoss !== 'jackpot' && requestedBoss !== 'mimic')
@@ -4078,7 +4082,9 @@ function Overlay() {
         </Suspense>
       )}
 
-      {localPreview && <DevRenderPanel referenceWater={referenceWater} sea={seaActive} kitt={kittArenaActive} arena={myrskymeriActive || cavernActive || kittArenaActive || sandwormArenaActive || gunslingerArenaActive || lilithArenaActive || godzillaArenaActive || bossId === 'jackpot' || bossId === 'mimic'} />}
+      {localPreview && casinoHallPreview && <Suspense fallback={null}><CasinoHallPreview onClose={() => setCasinoHallPreview(false)} /></Suspense>}
+      {localPreview && auctionHallPreview && <Suspense fallback={null}><AuctionHallPreview onClose={() => setAuctionHallPreview(false)} /></Suspense>}
+      {localPreview && !casinoHallPreview && !auctionHallPreview && <DevRenderPanel referenceWater={referenceWater} sea={seaActive} kitt={kittArenaActive} arena={myrskymeriActive || cavernActive || kittArenaActive || sandwormArenaActive || gunslingerArenaActive || lilithArenaActive || godzillaArenaActive || bossId === 'jackpot' || bossId === 'mimic'} />}
 
       {localPreview && (
         <aside className="trial-panel">
@@ -4088,6 +4094,8 @@ function Overlay() {
           {panel && (
             <div className="trial-body">
               <div className="trial-actions">
+                <button type="button" aria-pressed={casinoHallPreview} onClick={() => setCasinoHallPreview(true)}>🎰 Kasino · Pelisali</button>
+                <button type="button" aria-pressed={auctionHallPreview} onClick={() => setAuctionHallPreview(true)}>⚖ Huutokauppa, varasto & kauppa</button>
                 {preview && !roundActive && (
                   <button type="button" aria-pressed={ikiActive}
                     onClick={() => chooseBoss('iki-turso')}>

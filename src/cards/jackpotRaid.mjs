@@ -16,6 +16,8 @@ export const jackpotSymbols = {
   equipment: { icon: '⚔️', name: 'Aseet' },
   hero: { icon: '🃏', name: 'Hahmokortti' },
   grape: { icon: '🍇', name: 'Viinirypäleet' },
+  /** On the drums for the Kasino's weapon pack; the raid jackpot never lands on it. */
+  weapons: { icon: '🗡️', name: 'Asepakka' },
 }
 
 /** @typedef {keyof typeof jackpotSymbols} JackpotSymbol */

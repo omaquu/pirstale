@@ -1007,6 +1007,8 @@ export function RaidScene({
   const actorNameScale = useRenderSetting('actorNameScale')
   const actorNameBackdrop = useRenderSetting('actorNameBackdrop')
   const crtEnabled = useRenderSetting('crtEnabled')
+  // Iki-Turso's reference look can be switched off in the Dev settings for the common pipeline.
+  const ikiLook = sea && useRenderSetting('ikiReferenceLook')
   const vhsEnabled = useRenderSetting('vhsEnabled')
   const count = slots.length
   const cards = useMemo(() => new Scene(), [])
@@ -1126,7 +1128,7 @@ export function RaidScene({
       }}
       fallback={<p className="scene-error">3D-näkymä tarvitsee WebGL 2:n.</p>}
     >
-      <IkiHtmlArtContext.Provider value={sea}>
+      <IkiHtmlArtContext.Provider value={ikiLook}>
       <SeaFloatMotion active={sea} reducedMotion={reducedMotion} trial={deathAt === undefined ? ikiTrial : undefined}>
       <AdaptiveRaidResolution />
       <StageCamera
@@ -1451,7 +1453,7 @@ export function RaidScene({
       {opening && <RaidPack key={opening.id} opening={opening} reducedMotion={reducedMotion} />}
 
       <EffectComposer depthBuffer multisampling={0} frameBufferType={HalfFloatType}>
-        {sea ? <IkiHtmlLook opaqueBackground={referenceWater} /> : <OverlayBloom />}
+        {ikiLook ? <IkiHtmlLook opaqueBackground={referenceWater} /> : <OverlayBloom />}
         {vhsEnabled && !referenceWater ? <ForegroundVhs reducedMotion={reducedMotion} /> : <></>}
         {crtEnabled && !referenceWater ? <ForegroundCrt /> : <></>}
         <RaidCardComposite scene={cards} />

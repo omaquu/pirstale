@@ -42,29 +42,6 @@ function DisplayCase({ position, color, wood, brass, dome = false, children }: {
   </group>
 }
 
-function DrawerWall({ x, wood, brass }: { x: number; wood: Texture; brass: Texture }) {
-  return <group position={[x, 0, -3.1]} rotation={[0, -Math.sign(x) * .17, 0]}>
-    <Block pos={[0, 1.44, 0]} size={[2.75, 2.88, .6]} color="#94785f" surface={wood} />
-    {Array.from({ length: 16 }, (_, index) => {
-      const px = (index % 4 - 1.5) * .65
-      const py = Math.floor(index / 4) * .65 + .49
-      return <group position={[px, py, .32]} key={index}>
-        <Block pos={[0, 0, 0]} size={[.58, .55, .08]} color={index % 3 === 0 ? '#e5c7a2' : '#c4a283'} surface={brass} relief={brass} metal />
-        <Block pos={[0, -.03, .061]} size={[.18, .043, .05]} color="#d2a66b" metal />
-      </group>
-    })}
-  </group>
-}
-
-function Column({ position, color }: { position: Point; color: string }) {
-  return <group position={position}>
-    <Block pos={[0,.18,0]} size={[.65,.36,.65]} color={color}/>
-    <mesh position={[0,1.98,0]} castShadow receiveShadow><cylinderGeometry args={[.24,.28,3.55,12]}/><meshStandardMaterial color={color} roughness={.7}/></mesh>
-    <Block pos={[0,3.73,0]} size={[.67,.22,.67]} color="#8f6c55" />
-    <mesh position={[0,2.77,.27]}><sphereGeometry args={[.085,12,8]}/><meshStandardMaterial color="#ffcc8d" emissive="#ffc36d" emissiveIntensity={2}/></mesh>
-  </group>
-}
-
 function Counter({ art }: { art: string }) {
   const [surface, relief] = useTexture([art+'merchant-walnut.webp', art+'merchant-walnut-height.webp'])
   surface.colorSpace = SRGBColorSpace
@@ -113,9 +90,6 @@ function VaultFurniture({ art, vault }: { art: string; vault?: VaultContents }) 
   const sealed = [...heroPacks, ...boosterPacks].filter(({ id }) => id !== equipmentPack.id && (vault?.table?.heroPackInventory?.[id] ?? 0) > 0).map(({ id }) => id)
   if ((vault?.table?.packs ?? 0) > 0) sealed.unshift(equipmentPack.id)
   return <>
-    <WalnutFloor art={art} color="#635a63" bumpScale={.066} roughness={.84} />
-    <DrawerWall x={-2.25} wood={wood} brass={brass} />
-    <DrawerWall x={2.25} wood={wood} brass={brass} />
     <DisplayCase position={[-1.9,0,-.76]} wood={wood} brass={brass}>
       {vault && <VaultHeroPrints vault={vault} />}
     </DisplayCase>
@@ -130,7 +104,8 @@ function VaultFurniture({ art, vault }: { art: string; vault?: VaultContents }) 
 
 const auctionCases = [
   { position: [-2.35, 0, -.88], packs: ['equipment', 'dark'] },
-  { position: [0, .32, -2.1], packs: ['cyberpunk', 'vaporwave'] },
+  // On the stage beside the podium: the auction emperor stands behind the podium in the middle.
+  { position: [1.5, .32, -2.3], packs: ['cyberpunk', 'vaporwave'] },
   { position: [2.35, 0, -.88], packs: ['neko', 'streamer'] },
 ] satisfies { position: Point; packs: [string, string] }[]
 
@@ -154,8 +129,6 @@ function AuctionFurniture({ art }: { art: string }) {
   wood.colorSpace = SRGBColorSpace
   brass.colorSpace = SRGBColorSpace
   return <>
-    <WalnutFloor art={art} color="#635a63" bumpScale={.066} roughness={.84} />
-    <Block pos={[0, .16, -2.12]} size={[3.45, .32, 2.1]} color="#65505b" surface={wood} />
     {auctionCases.map(({ position, packs }) => <DisplayCase key={packs[0]} position={position} wood={wood} brass={brass} dome>
       <DisplayPacks ids={packs} />
     </DisplayCase>)}
@@ -165,15 +138,9 @@ function AuctionFurniture({ art }: { art: string }) {
 export function RoomFurniture({ room, art, vault }: {
   room: 'shop' | 'market' | 'inventory' | 'slots'; art: string; vault?: VaultContents
 }) {
-  const stone = room === 'inventory' ? '#3d4948' : '#45323f'
   return <>
-    {room === 'shop' && <Block pos={[0,-.12,-.75]} size={[19,.24,13.2]} color="#25212b" />}
-    {[-3.4, -1.75, 1.75, 3.4].map(x => <Block key={x} pos={[x,.003,-.8]} size={[.035,.006,12.4]} color="#aa784b" metal />)}
-    {[-4.7, -2.95, -1.2, .55, 2.3, 4.05].map(z => <Block key={z} pos={[0,.002,z]} size={[6.8,.005,.028]} color="#6e5346" />)}
-    {room !== 'slots' && [-1, 1].map(side => <group key={side}>
-      <Column position={[side*4.05,0,1.45]} color={stone} />
-      <Column position={[side*3.86,0,-1.7]} color={stone} />
-    </group>)}
+    {room === 'slots' && [-3.4, -1.75, 1.75, 3.4].map(x => <Block key={x} pos={[x,.003,-.8]} size={[.035,.006,12.4]} color="#aa784b" metal />)}
+    {room === 'slots' && [-4.7, -2.95, -1.2, .55, 2.3, 4.05].map(z => <Block key={z} pos={[0,.002,z]} size={[6.8,.005,.028]} color="#6e5346" />)}
     {room === 'shop' && <>
       <MerchantActor source={art+'merchant-actor.webp'} />
       <Counter art={art} />

@@ -1,3 +1,4 @@
+import { reconcileHudOrder } from './raidHudOrder.mjs'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { artPath, type BossKind, type Card } from '../cards/card'
 import {
@@ -74,6 +75,7 @@ export type RaidOverlayHudProps = {
   config: RaidOverlayHudConfig
 }
 
+const reviewLayout = typeof location !== 'undefined' && new URLSearchParams(location.search).get('hud') === '1'
 const CYCLE_DURATION_MS = 640
 const HIT_FLASH_MS = 550
 const MAX_VISIBLE_FAN_BACKS = 7
@@ -492,6 +494,8 @@ function RealHeroCard25D({
   return (
     <div
       className={cardClasses}
+      data-seat={slot.id}
+      aria-label={`${liveCard.player || 'Katsoja'} · ${liveCard.name} · ${liveHp}/${liveMaxHp} HP`}
       style={cardVars}
     >
       <div className="raid-card25d-tilt">
@@ -884,6 +888,8 @@ function BossCard25D({
       >
         {slamPhase === 'slamming' && <div className="raid-slam-shockwave is-red" aria-hidden="true" />}
         <div
+          data-skill={spec.skills[activeSkillIndex]?.name}
+          data-boss={spec.id}
           className={`raid-card25d raid-boss-card25d${isDead ? ' is-torn' : ''}${
             activeSkillIndex >= 0 ? ' is-boss-acting' : ''
           }`}
@@ -913,7 +919,7 @@ function BossCard25D({
                   <div className="raid-boss-art-wash" aria-hidden="true" />
                   {hasPortrait ? (
                     <img
-                      className="raid-boss-portrait-img"
+                      className={`raid-boss-portrait-img${spec.portraitUrl === spec.sealUrl ? ' is-engraving' : ''}`}
                       src={spec.portraitUrl}
                       alt={spec.name}
                       draggable={false}
@@ -936,7 +942,19 @@ function BossCard25D({
                   aria-hidden="true"
                 />
 
-                <LegendaryFoil />
+                {spec.sealUrl && spec.portraitUrl !== spec.sealUrl && (
+                  <img className="raid-boss-signet" src={spec.sealUrl} alt="" />
+                )}
+                <svg className="raid-crimson-trace" viewBox="0 0 512 720" aria-hidden="true">
+                  <rect x="8" y="8" width="496" height="704" rx="19" pathLength="100" />
+                  <rect x="8" y="8" width="496" height="704" rx="19" pathLength="100" />
+                  <path d="M16 68V24L24 16H68 M444 16H488L496 24V68 M16 652V696L24 704H68 M444 704H488L496 696V652" />
+                </svg>
+                {activeSkillIndex >= 0 && (
+                  <span className="raid-crimson-cast" key={`${activeSkillIndex}:${activeBossSkillAt}`}>
+                    {spec.skills[activeSkillIndex].name}
+                  </span>
+                )}
 
                 <div className="raid-real-live-strip">
                   <div className="raid-mini-hp-bar raid-boss-mini-hp">
@@ -1058,14 +1076,17 @@ export function RaidOverlayHud({
     return map
   }, [slots])
 
-  const normalizedOrder = useMemo(() => {
-    const kept = order.filter((id) => slotMap.has(id))
-    const seen = new Set(kept)
-    for (const s of slots) {
-      if (!seen.has(s.id)) kept.push(s.id)
-    }
-    return kept
-  }, [order, slots, slotMap])
+  const normalizedOrder = useMemo(
+    () => reconcileHudOrder(order, slots.map(s => s.id)) as string[],
+    [order, slots],
+  )
+  const rosterKey = JSON.stringify(slots.map(slot => slot.id))
+  useLayoutEffect(() => {
+    setOrder(slots.map(slot => slot.id))
+    setCyclingOut(null)
+    setPromoteKey(0)
+    if (cycleTimerRef.current !== null) window.clearTimeout(cycleTimerRef.current)
+  }, [rosterKey, bossId])
 
   const orderRef = useRef(normalizedOrder)
   orderRef.current = normalizedOrder
@@ -1140,7 +1161,7 @@ export function RaidOverlayHud({
     if (outgoingSlot) {
       triggerCycleAnimation(outgoingId, outgoingSlot)
     }
-  }, [activeTurnId])
+  }, [activeTurnId, rosterKey, bossId])
 
   // Manual test cycle button in Dev-säädöt
   useEffect(() => {
@@ -1244,7 +1265,7 @@ export function RaidOverlayHud({
   } as CSSProperties
 
   return (
-    <div className="raid-overlay-hud">
+    <div className={`raid-overlay-hud${reviewLayout ? ' is-review-layout' : ''}`}>
       {/* 1. Boss HP Bar + Perched Active 2.5D Playing Card Slamming Down Above It */}
       {showBossStack && (
         <div className="raid-hud-anchor" style={bossAnchorPos}>
@@ -1312,7 +1333,11 @@ export function RaidOverlayHud({
             }${dirIsRight ? ' is-dir-right' : ' is-dir-left'}`}
             role="region"
             aria-label="Vuoropakka"
+            data-order={normalizedOrder.join(' ')}
           >
+            {config.deckLayout === 'row' && deckIds.length > rowVisibleIds.length && (
+              <span className="raid-deck-rest">+{deckIds.length - rowVisibleIds.length}</span>
+            )}
             {config.deckLayout === 'row' ? (
               <div
                 key={`row-push-${promoteKey}`}

@@ -1065,7 +1065,96 @@
   100% { opacity: 0; }
 }
 
+/* Keep the optional review layout anchored to the viewport, including the OBS browser source. */
+.raid-overlay-hud.is-review-layout { zoom: clamp(.5, min(100vw / 1440px, 100vh / 830px), 1); }
+.overlay:has(.raid-overlay-hud.is-review-layout) .trial-panel {
+  bottom: auto;
+  top: var(--preview-menu-top, 12px);
+  max-height: max(130px, calc(100dvh - var(--preview-menu-top, 12px) - clamp(200px, 44dvh, 378px)));
+  overflow: auto;
+}
+.overlay:has(.raid-overlay-hud.is-review-layout) .trial-toggle { position: sticky; top: 0; z-index: 1; }
+@media (max-width: 760px) {
+  .overlay:has(.raid-overlay-hud.is-review-layout) .trial-panel { top: calc(var(--preview-menu-top, 12px) + 44px); }
+  .raid-overlay-hud.is-review-layout { zoom: .52; }
+  .raid-overlay-hud.is-review-layout .raid-hud-anchor:has(.raid-hud-boss-stack) { bottom: 430px !important; }
+  .raid-overlay-hud.is-review-layout .raid-hud-boss-canvas { width: min(460px, 140vw); }
+}
+
+/* Verisinetti: two engraved sparks follow the rim, never crossing stats or HP. */
+.raid-boss-portrait-img.is-engraving {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  animation: none;
+}
+.raid-boss-signet {
+  position: absolute;
+  z-index: 4;
+  width: 30%;
+  left: 3%;
+  top: 43%;
+  filter: drop-shadow(0 2px 3px #160315);
+}
+.raid-crimson-trace {
+  position: absolute;
+  z-index: 5;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  stroke: #ffaba2;
+  stroke-width: 3;
+  fill: none;
+}
+.raid-crimson-trace rect {
+  stroke: #ff4961;
+  stroke-linecap: round;
+  stroke-width: 9;
+  stroke-dasharray: 6 44;
+  animation: raidSealCircuit 6.4s linear infinite;
+}
+.raid-crimson-trace rect + rect {
+  stroke: #fff3cc;
+  stroke-width: 4;
+  stroke-dasharray: 1.4 48.6;
+}
+.is-boss-acting .raid-crimson-trace rect { animation-duration: 2.4s; stroke: #ffd970; }
+.is-boss-acting .raid-crimson-trace rect + rect { stroke: white; }
+.raid-crimson-cast, .raid-deck-rest {
+  position: absolute;
+  z-index: 10;
+  padding: 4px 8px;
+  font: bold 13px/1.1 Georgia, serif;
+  color: #fff1bd;
+  text-shadow: 0 1px 2px black;
+  background: linear-gradient(110deg, #451028, #821b2a, #37091b);
+  border: 1px solid #ffc778;
+  text-align: center;
+  border-radius: 4px;
+}
+.raid-crimson-cast { bottom: 42.5%; left: 5%; right: 5%; animation: raidSealStrike 320ms ease-out; }
+.raid-deck-rest { top: -26px; left: 0; background: #291931; }
+.is-dir-left > .raid-deck-rest { left: auto; right: 0; }
+@keyframes raidSealCircuit { to { stroke-dashoffset: -50; } }
+@keyframes raidSealStrike { from { opacity: 0; transform: translateY(-14px) scale(1.13); } }
+
+/* The HUD card uses a cut-paper silhouette instead of a translucent orange wash. */
+.raid-fx-embers::before, .raid-fx-embers::after {
+  content: '';
+  position: absolute;
+  inset: auto -1% 0;
+  height: 28%;
+  transform-origin: center bottom;
+  background: linear-gradient(#ffd25d, #ff510d 58%, #b8160a);
+  clip-path: polygon(0 100%, 0 5%, 7% 60%, 11% 32%, 16% 78%, 24% 53%, 22% 76%, 29% 92%, 41% 68%, 42% 84%, 57% 96%, 68% 71%, 72% 83%, 79% 49%, 83% 72%, 92% 18%, 91% 58%, 100% 0, 100% 100%);
+  animation: raidFireTide 1.25s ease-in-out infinite alternate;
+}
+.raid-fx-embers::after { height: 19%; background: linear-gradient(#fff2ab, #ffae21); animation-delay: -0.8s; }
+@keyframes raidFireTide { from { transform: scale(1.04, .56) skewX(-5deg); } to { transform: scale(1.12, 1.15) skewX(6deg); } }
+
 @media (prefers-reduced-motion: reduce) {
+  .raid-crimson-trace rect, .raid-crimson-cast, .raid-fx-embers::before, .raid-fx-embers::after { animation: none; }
   .raid-card25d-tilt,
   .raid-printed-bg,
   .raid-printed-portrait,

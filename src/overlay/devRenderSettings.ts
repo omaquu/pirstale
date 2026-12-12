@@ -566,6 +566,18 @@ function loadSettings(): DevRenderSettings {
   if (typeof window === 'undefined') return settings
   // An OBS browser source uses separate storage. Let its URL carry the video effects.
   const query = new URLSearchParams(window.location.search)
+  // Portable review layout. Neither opening this URL nor changing arenas saves it.
+  if (query.get('hud') === '1' && (query.get('obs') === '1' || query.get('preview') === '1')) {
+    Object.assign(settings, {
+      overlayBossBarEnabled: true, overlayBossBarAnchor: 'bottom-center',
+      overlayBossBarScale: .78, overlayBossBarOffsetX: 0, overlayBossBarOffsetY: 0,
+      overlayDeckEnabled: true, overlayDeckAnchor: 'bottom-left', overlayDeckLayout: 'row',
+      overlayDeckScale: .88, overlayDeckOverlap: 53, overlayDeckDirection: 'right',
+      overlayDeckOffsetX: 0, overlayDeckOffsetY: 0, overlayActiveCardOnBossBar: false,
+      overlayBossCardEnabled: true, overlayBossCardAnchor: 'bottom-right',
+      overlayBossCardScale: 1, overlayBossCardOffsetX: 0, overlayBossCardOffsetY: 0,
+    } satisfies Partial<DevRenderSettings>)
+  }
   if (query.get('obs') !== '1') return settings
   const crt = obsEffectStrength(query, 'crt')
   if (crt !== undefined) {

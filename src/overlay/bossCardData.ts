@@ -1,3 +1,4 @@
+import { findBossSkill } from './raidHudOrder.mjs'
 import { artPath, elements, type BossKind } from '../cards/card'
 import { cardTearSeed, cardTearX } from '../cards/cardTear'
 import { faceSize, imageWindow, landscapeWindow } from '../cards/face'
@@ -27,6 +28,7 @@ export type BossCardSpec = {
   difficultyStars: number
   background: string
   portraitUrl?: string
+  sealUrl?: string
   emblem: string
   artAccent: [string, string, string]
   skills: BossSkillEntry[]
@@ -128,7 +130,7 @@ export const BOSS_CARD_SPECS: Record<string, BossCardSpec> = {
       { name: 'Kiertävät pääkallot', summary: 'Kallot kiertävät kohteita ja osuvat', matchKeys: ['skulls', 'pääkallot', 'kallo'] },
       { name: 'Kilpiluusto', summary: 'Saa 33% max-HP imukilven', matchKeys: ['shield', 'kilpiluusto'] },
       { name: 'Luupyörremyrsky', summary: 'Pyörreisku vahingoittaa kohteita', matchKeys: ['vortex', 'luupyörre', 'pyörre'] },
-      { name: 'Luurangon raapaisu', summary: 'Nopea syöksyisku lähikohteeseen', matchKeys: ['claw', 'raapaisu', 'swipe'] },
+      { name: 'Luurangon raapaisu', summary: 'Nopea syöksyisku lähikohteeseen', matchKeys: ['scratch', 'claw', 'raapaisu', 'swipe'] },
     ],
   },
   kitt: {
@@ -171,7 +173,7 @@ export const BOSS_CARD_SPECS: Record<string, BossCardSpec> = {
     emblem: '🪱',
     artAccent: ['#2f090b', '#7a1919', '#ff5952'],
     skills: [
-      { name: 'Maanjäristys (3× AoE)', summary: 'Sukeltaa ja tärisyttää 3× koko ryhmää', matchKeys: ['earthquake', 'maanjäristys', 'järistys'] },
+      { name: 'Maanjäristys (3× AoE)', summary: 'Sukeltaa ja tärisyttää 3× koko ryhmää', matchKeys: ['burrow_quake', 'maanjäristys', 'järistys'] },
       { name: 'Ilmasyöksy (4 kohd.)', summary: 'Pidentyy ja lässähtää 4 pelaajan päälle', matchKeys: ['sky_dive', 'dive', 'ilmasyöksy', 'syöksy'] },
       { name: 'Kivisylky (3 kiveä)', summary: 'Sylkee 3 kivenpalaa yhteen kohteeseen', matchKeys: ['rock_spit', 'spit', 'kivisylky', 'kivi'] },
     ],
@@ -194,9 +196,9 @@ export const BOSS_CARD_SPECS: Record<string, BossCardSpec> = {
     artAccent: ['#2c080b', '#75151c', '#ff5959'],
     skills: [
       { name: 'Pikaveto (3 laukausta)', summary: 'Ampuu nopeasti 3 pelaajaa peräkkäin', matchKeys: ['quick_draw', 'pikaveto'] },
-      { name: 'Tuplalaukaus (2 · Stun)', summary: 'Kaksi revolveria + stun 2 kierrosta', matchKeys: ['double_shot', 'tuplalaukaus'] },
+      { name: 'Tuplalaukaus (2 · Stun)', summary: 'Kaksi revolveria + stun 2 kierrosta', matchKeys: ['twin_stun', 'tuplalaukaus'] },
       { name: 'Tuijotus (Pelko −30%)', summary: 'Pelaajien vahinko −30% (5 kierrosta)', matchKeys: ['stare_down', 'tuijotus', 'pelko'] },
-      { name: 'Tuplarevolverit (Ult)', summary: 'Tulittaa kaikkia elossa olevia', matchKeys: ['dual_revolver', 'revolver', 'ultimate', 'tuplarevolver'] },
+      { name: 'Tuplarevolverit (Ult)', summary: 'Tulittaa kaikkia elossa olevia', matchKeys: ['dual_barrage', 'revolver', 'ultimate', 'tuplarevolver'] },
     ],
   },
   lilith: {
@@ -219,8 +221,8 @@ export const BOSS_CARD_SPECS: Record<string, BossCardSpec> = {
     skills: [
       { name: 'Veriterälehdet (AoE)', summary: 'Veriset terälehdet satavat kaikille', matchKeys: ['petals', 'veriterälehdet', 'terälehd'] },
       { name: 'Verikahleet (Linkki)', summary: '2 pelaajaa jakavat 50% vahingosta', matchKeys: ['chains', 'verikahleet', 'kahle'] },
-      { name: 'Veripyörremyrsky', summary: 'Kauhu (−25% dmg) + 30% huti', matchKeys: ['vortex', 'veripyörre', 'pyörremyrsky'] },
-      { name: 'Verilätäkkö & Raapaisu', summary: 'Krit −50% (2k) · tuplaraapaisu', matchKeys: ['puddle', 'claw', 'lätäkkö', 'raapaisu'] },
+      { name: 'Veripyörremyrsky', summary: 'Kauhu (−25% dmg) + 30% huti', matchKeys: ['blood_tornado', 'veripyörre', 'pyörremyrsky'] },
+      { name: 'Verilätäkkö & Raapaisu', summary: 'Krit −50% (2k) · tuplaraapaisu', matchKeys: ['blood_blight', 'puddle', 'claw', 'lätäkkö', 'raapaisu'] },
     ],
   },
   godzilla: {
@@ -287,9 +289,9 @@ export const BOSS_CARD_SPECS: Record<string, BossCardSpec> = {
     artAccent: ['#2a070d', '#6e121f', '#ff5464'],
     skills: [
       { name: 'Näppäimistömurska (3)', summary: 'RGB-näppäimistö tainnuttaa 3 pelaajaa', matchKeys: ['keyboard', 'näppäimistö', 'smash'] },
-      { name: 'Energiajuomalätäkkö', summary: 'AoE-lätäkkö · vahinko −25% (2k)', matchKeys: ['energy_drink', 'energia', 'lätäkkö'] },
-      { name: 'Mikrofoniraivo (AoE)', summary: 'Aiheuttaa kauhua ja sokeutta ryhmälle', matchKeys: ['mic_rage', 'mikrofoni', 'raivo'] },
-      { name: 'Kuumat Pizzapalat (2)', summary: 'Sinkoaa 2 kohteeseen + poltto (2k)', matchKeys: ['pizza', 'pizzapalat'] },
+      { name: 'Energiajuomalätäkkö', summary: 'AoE-lätäkkö · vahinko −25% (2k)', matchKeys: ['energy_spill', 'energia', 'lätäkkö'] },
+      { name: 'Mikrofoniraivo (AoE)', summary: 'Aiheuttaa kauhua ja sokeutta ryhmälle', matchKeys: ['mic_rage', 'mikkiraivo', 'mikrofoni', 'raivo'] },
+      { name: 'Kuumat Pizzapalat (2)', summary: 'Sinkoaa 2 kohteeseen + poltto (2k)', matchKeys: ['hot_pocket', 'pizza', 'pizzapalat'] },
     ],
   },
   minotaur: {
@@ -331,17 +333,22 @@ export const BOSS_CARD_SPECS: Record<string, BossCardSpec> = {
     emblem: '🎰',
     artAccent: ['#2d0711', '#751128', '#ff4764'],
     skills: [
-      { name: 'Paljastus & Peilikosto', summary: 'Palauttaa jokaisen pelaajan 1. iskun', matchKeys: ['reveal', 'paljastus', 'peilikosto'] },
-      { name: 'Kielenisku (Stun)', summary: 'Pitkä kieli tainnuttaa 1 kierrokseksi', matchKeys: ['tongue', 'kielenisku', 'kieli'] },
-      { name: 'Ahmaisu (2 · Myrkky)', summary: 'Haukkaa 2 pelaajaa + myrkky (2k)', matchKeys: ['chomp', 'ahmaisu', 'bite'] },
-      { name: 'Kelamyrsky (AoE)', summary: 'Sokeuttaa koko ryhmän (50% ohi)', matchKeys: ['reels', 'kelamyrsky', 'kela'] },
+      { name: 'Paljastus & Peilikosto', summary: 'Palauttaa jokaisen pelaajan 1. iskun', matchKeys: ['reveal', 'mirror', 'kukaan ei voita', 'ota omasi', 'paljastus', 'peilikosto'] },
+      { name: 'Kielenisku (Stun)', summary: 'Pitkä kieli tainnuttaa 1 kierrokseksi', matchKeys: ['tongue', 'tule lähemmäs', 'kielenisku', 'kieli'] },
+      { name: 'Ahmaisu (2 · Myrkky)', summary: 'Haukkaa 2 pelaajaa + myrkky (2k)', matchKeys: ['chomp', 'nami nami', 'ahmaisu', 'bite'] },
+      { name: 'Kelamyrsky (AoE)', summary: 'Sokeuttaa koko ryhmän (50% ohi)', matchKeys: ['reel_storm', 'pyöräytetään', 'kelamyrsky', 'kela'] },
     ],
   },
 }
 
 export function getBossCardSpec(bossId: BossKind, fallbackName?: string): BossCardSpec {
   const existing = BOSS_CARD_SPECS[bossId]
-  if (existing) return existing
+  if (existing) {
+    const sealUrl = `${baseUrl}cards/boss-seals/${existing.id}.svg`
+    // Wiki thumbnails contain the entire test window including its menus, not portraits.
+    const portrait = existing.portraitUrl?.startsWith(`${baseUrl}cards/wiki/`) ? undefined : existing.portraitUrl
+    return { ...existing, sealUrl, portraitUrl: portrait ?? sealUrl }
+  }
   const raw = (raidBosses as Record<string, { name?: string; element?: string; goldReward?: number; equipDropMult?: number }>)[bossId]
   const elKey = (raw?.element && raw.element in elements ? raw.element : 'shadow') as keyof typeof elements
   return {
@@ -374,15 +381,7 @@ export function bossBgImageUrl(background: string): string {
 }
 
 export function matchActiveBossSkillIndex(spec: BossCardSpec, activeHint?: string): number {
-  if (!activeHint) return -1
-  const needle = activeHint.toLowerCase().trim()
-  if (!needle || needle === 'intro' || needle === 'death' || needle === 'shatter') return -1
-  for (let i = 0; i < spec.skills.length; i++) {
-    const skill = spec.skills[i]
-    if (needle.includes(skill.name.toLowerCase())) return i
-    if (skill.matchKeys.some((key) => needle.includes(key.toLowerCase()))) return i
-  }
-  return -1
+  return findBossSkill(spec.skills, activeHint)
 }
 
 function panel(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number, color: string | CanvasGradient) {
@@ -542,7 +541,7 @@ export function paintBossCardFace(
   }
 
   // Boss Name & Live HP (ALWAYS `0/maxHp HP` when dead!)
-  text(spec.name, 32, 102, 'bold 45px Georgia', '#fff2f0', 'left', 268)
+  text(spec.name, 32, 102, 'bold 45px Georgia', '#fff2f0', 'left', 248)
   const hpText = `${hpVal}/${maxVal} HP`
   text(hpText, 476, 90, 'bold 28px Georgia', alive ? '#ffd4d0' : '#ff7b89', 'right', 184)
 
@@ -623,7 +622,11 @@ export function paintBossCardFace(
     }
   })
 
-  // Footer
+  // The live HP meter occupies the footer. Only print it on the torn sheet.
+  if (alive) {
+    ctx.restore()
+    return
+  }
   ctx.fillStyle = '#ff6b78'
   ctx.globalAlpha = 0.38
   ctx.fillRect(33, 680, 446, 1)

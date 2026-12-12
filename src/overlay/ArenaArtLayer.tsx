@@ -149,17 +149,31 @@ export function ArenaArtLayer({ children, kind, renderOrder, solidSurface = kind
     contents.current.matrixWorldNeedsUpdate = true
     const cfg = getDevRenderSettings()
     const table = kind === 'table'
+    const actors = kind === 'actors'
     const dealer = kind === 'dealer'
-    const pixelSize = table ? cfg.tablePixelate ? cfg.tablePixelSize : 1 : dealer ? cfg.dealerPixelate ? cfg.dealerPixelSize : 1 : cfg.pixelSize
-    const supersample = cfg.supersample2x ? 2 : 1
+    const pixelSize = table
+      ? cfg.tablePixelate ? cfg.tablePixelSize : 1
+      : actors
+        ? cfg.playerPixelSize
+        : dealer
+          ? cfg.dealerPixelate ? cfg.dealerPixelSize : 1
+          : cfg.pixelSize
+    const supersample = (table ? cfg.tableSupersample2x : actors ? cfg.playerSupersample2x : cfg.supersample2x) ? 2 : 1
     const ratio = gl.getPixelRatio()
     // Native table detail follows the actual drawing buffer, including adaptive resolution.
-    const native = (table && !cfg.tablePixelate) || (dealer && !cfg.dealerPixelate) ? ratio : Math.min(1,ratio)
+    const native = (table && !cfg.tablePixelate) || (dealer && !cfg.dealerPixelate) ? ratio : Math.min(1, ratio)
     const limit = gl.capabilities.maxTextureSize / supersample
-    const scale = Math.min(native / pixelSize,limit/Math.max(1,size.width,size.height))
-    const {cols,rows} = (table ? cfg.tablePixelate && cfg.tableAdaptivePixels : dealer ? false : cfg.adaptivePixels)
-      ? adaptivePixelDimensions(size.width,size.height,gl.capabilities.maxTextureSize,supersample,pixelSize)
-      : {cols:Math.max(1,Math.round(size.width*scale)),rows:Math.max(1,Math.round(size.height*scale))}
+    const scale = Math.min(native / pixelSize, limit / Math.max(1, size.width, size.height))
+    const adaptive = table
+      ? cfg.tablePixelate && cfg.tableAdaptivePixels
+      : actors
+        ? cfg.playerAdaptivePixels
+        : dealer
+          ? false
+          : cfg.adaptivePixels
+    const { cols, rows } = adaptive
+      ? adaptivePixelDimensions(size.width, size.height, gl.capabilities.maxTextureSize, supersample, pixelSize)
+      : { cols: Math.max(1, Math.round(size.width * scale)), rows: Math.max(1, Math.round(size.height * scale)) }
     const w = cols * supersample, h = rows * supersample
     const { target, material } = buffer
     if (target.width !== w || target.height !== h) target.setSize(w, h)
@@ -168,19 +182,48 @@ export function ArenaArtLayer({ children, kind, renderOrder, solidSurface = kind
     uniforms.uDepthRange.value = camera.far - camera.near
     uniforms.uArtRes.value.set(cols, rows)
     uniforms.uRenderRes.value.set(w, h)
-    uniforms.uPixel.value = Number(cfg.hardPixel && (table ? cfg.tablePixelate : dealer ? cfg.dealerPixelate : true))
+    uniforms.uPixel.value = Number(
+      table
+        ? cfg.tableHardPixel && cfg.tablePixelate
+        : actors
+          ? cfg.playerHardPixel
+          : dealer
+            ? cfg.hardPixel && cfg.dealerPixelate
+            : cfg.hardPixel,
+    )
     uniforms.uSupersample.value = supersample
-    // The table and room layers have their own raster style; heroes, bosses, dealers and machines share the characters' style.
-    uniforms.uRasterStyle.value = RASTER_STYLE_INDEX[table ? cfg.tableRasterStyle : cfg.actorRasterStyle] ?? 0
-    uniforms.uRasterStrength.value = table ? cfg.tableRasterStrength : cfg.actorRasterStrength
-    uniforms.uRasterCell.value = (table ? cfg.tableRasterSize : cfg.actorRasterSize) * ratio
-    uniforms.uPalette.value = cfg.paletteEnabled ? PALETTE_INDEX[cfg.palette] : 0
-    uniforms.uDither.value = table ? cfg.tableDither ? cfg.tableDitherStrength : 0 : dealer ? cfg.dealerDither : cfg.dither
+    // Table/room, player heroes, and boss/machines/dealer each use their own raster style & palette settings.
+    const rasterStyle = table ? cfg.tableRasterStyle : actors ? cfg.playerRasterStyle : cfg.actorRasterStyle
+    const rasterStrength = table ? cfg.tableRasterStrength : actors ? cfg.playerRasterStrength : cfg.actorRasterStrength
+    const rasterSize = table ? cfg.tableRasterSize : actors ? cfg.playerRasterSize : cfg.actorRasterSize
+    uniforms.uRasterStyle.value = RASTER_STYLE_INDEX[rasterStyle] ?? 0
+    uniforms.uRasterStrength.value = rasterStrength
+    uniforms.uRasterCell.value = rasterSize * ratio
+    const palEnabled = table ? cfg.tablePaletteEnabled : actors ? cfg.playerPaletteEnabled : cfg.paletteEnabled
+    const palMode = table ? cfg.tablePalette : actors ? cfg.playerPalette : cfg.palette
+    uniforms.uPalette.value = palEnabled ? PALETTE_INDEX[palMode] : 0
+    uniforms.uDither.value = table
+      ? cfg.tableDither ? cfg.tableDitherStrength : 0
+      : actors
+        ? cfg.playerDither
+        : dealer
+          ? cfg.dealerDither
+          : cfg.dither
     uniforms.uBrightness.value = cfg.brightness
     uniforms.uSaturation.value = cfg.saturation
-    uniforms.uOutline.value = cfg.outline ? cfg.outlineStrength : 0
+    uniforms.uOutline.value = table
+      ? cfg.tableOutline ? cfg.tableOutlineStrength : 0
+      : actors
+        ? cfg.playerOutline ? cfg.playerOutlineStrength : 0
+        : cfg.outline ? cfg.outlineStrength : 0
     // The dealer gets no inner crease lines: on her depth-stepped skin they drew black hatching.
-    uniforms.uCrease.value = table ? cfg.tableCreaseStrength : dealer ? 0 : cfg.outline ? cfg.creaseStrength : 0
+    uniforms.uCrease.value = table
+      ? cfg.tableCreaseStrength
+      : actors
+        ? cfg.playerOutline ? cfg.playerCreaseStrength : 0
+        : dealer
+          ? 0
+          : cfg.outline ? cfg.creaseStrength : 0
 
     const previousTarget = gl.getRenderTarget()
     const previousShadow = gl.shadowMap.enabled

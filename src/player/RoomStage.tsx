@@ -31,8 +31,8 @@ type SpatialRoom = keyof typeof palettes
 type Tripod = { eye: [number, number, number]; look: [number, number, number] }
 const entrance: Tripod = { eye: [-.85, 1.67, 8.5], look: [0, 1.35, -1.7] }
 const shopEntrance: Tripod = { eye: [.24, 1.8, 4.05], look: [.62, 1.67, -1.25] }
-/** Where the Casino intro starts: high above the door, then a slow glide down into the hall. */
-const casinoIntro: Tripod = { eye: [.1, 5.6, 15.5], look: [.1, 1.9, -1.2] }
+/** Where the Casino intro starts: inside the front entrance of the hall, gliding smoothly toward the tables without ever showing the outer box. */
+const casinoIntro: Tripod = { eye: [-1.1, 3.0, 5.35], look: [.12, 1.25, -1.55] }
 const shots = {
   shop: { counter: { eye: [.60, 1.8, 4.05], look: shopEntrance.look } },
   market: {
@@ -47,7 +47,7 @@ const shots = {
     packs: { eye: [2.95, 1.91, 3.09], look: [1.75, 1.22, -1.54] },
   },
   slots: {
-    hall: { eye: [.1, 2.45, 5.75], look: [.12, 1.02, -.85] },
+    hall: { eye: [.1, 2.38, 5.55], look: [.12, 1.05, -.85] },
     machine: { eye: [-2.5, 1.8, 3.15], look: [-2.95, 1.35, -.8] },
     roulette: { eye: [1.14, 3.3, 3.25], look: [1.12, 1.22, -.4] },
     // Close-up of the roulette dealer for the test table's hall preview.
@@ -114,7 +114,7 @@ function RoomCamera({ entry, destination, onReady, onSettled, tuned = false, hol
     }
 
     move.elapsed += Math.min(dt, .045)
-    const glide = intro.current ? 4.2 : 1.35
+    const glide = intro.current ? 2.4 : 1.35
     const t = reduced ? 1 : Math.min(1, move.elapsed / glide)
     if (t >= 1) intro.current = false
     const ease = t * t * (3 - 2 * t)
@@ -141,7 +141,7 @@ function RoomCamera({ entry, destination, onReady, onSettled, tuned = false, hol
       tune.sphere.radius /= Math.max(0.3, tune.zoom * (cinematic ? 1.02 + Math.sin(tune.clock * 0.25) * 0.035 : 1))
       camera.position.copy(currentLook.current).add(tune.offset.setFromSpherical(tune.sphere))
     }
-    if (bounds && !intro.current) camera.position.clamp(bounds.min, bounds.max)
+    if (bounds) camera.position.clamp(bounds.min, bounds.max)
     if (bounds && 'fov' in camera && 'aspect' in camera) {
       const fov = fovFor(camera.aspect)
       if (Math.abs(camera.fov - fov) > .01) {

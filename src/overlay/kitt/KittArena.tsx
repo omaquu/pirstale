@@ -1042,7 +1042,7 @@ export default function KittArena({
       }
       fx.splashCrownGeo.attributes.position.needsUpdate = true
     }
-  })
+  }, -2)
 
   return (
     <>

@@ -61,6 +61,18 @@ const bossAttacks: Record<Exclude<keyof typeof raidBosses, 'jackpot'>, [string, 
     ['Kerrostalon Heitto (2 kohd.)', 'Godzilla tarttuu kerrostaloon, repii siitä betonikappaleen ja heittää sen päin kahta pelaajaa.'],
     ['Titaanikarjaisu (Vahinko -30% · 3k)', 'Maata tärisyttävä karjaisu osuu kaikkiin ja heikentää pelaajien vahinkoa 30 % 3 kierrokseksi.'],
   ],
+  muumipappa: [
+    ['Haulikon Laukaus (3 kohd.)', 'Muumipappa tähtää musketti-haulikollaan ja ampuu leveän hauliparven enintään 3 pelaajaan.'],
+    ['Mörön Tulo (Kaikki · Jäätyminen)', 'Muumilaakso pimenee ja jäätävä Mörkö liukuu pelipöydän halki jäädyttäen pelaajat!'],
+    ['Piippusavu (3 kohd. · Sokeus)', 'Muumipappa puhaltaa paksun piippusavupilven, joka sokeuttaa 3 pelaajaa (30 % ohi).'],
+    ['Tuplapiippu (2 kohd. · Stun)', 'Kaksipiippuinen jyräys kaataa ja tainnuttaa 2 pelaajaa rekyylin voimalla.'],
+  ],
+  'wow-player': [
+    ['Näppäimistömurska (3 kohd. · Stun)', 'RGB-näppäimistö iskeytyy pöytään ja lentävät näppäinhatut tainnuttavat enintään 3 pelaajaa.'],
+    ['Energiajuomalätäkkö (AoE · Vahinko -25%)', 'Radioaktiivisen vihreät tölkit kaatuvat pelipöydälle heikentäen pelaajien vahinkoa 2 kierrokseksi.'],
+    ['Mikrofoniraivo (AoE · Pelko & Sokeus)', 'Korviahuumaava raivohuuto headset-mikrofoniin aiheuttaa kauhua ja sokeutta koko ryhmälle.'],
+    ['Kuumat Pizzapalat (2 kohd. · Poltto)', 'Tulikuumat rasvaiset pizzapalat sinkoavat kahteen pelaajaan polttaen heitä 2 kierrosta.'],
+  ],
   minotaur: [
     [minotaurCombat.gore.label, 'Minotaurus ryntää kohteeseen sarvet edellä.'],
     [minotaurCombat.strike.label, 'Minotaurus syöksyy kohteen eteen ja lyö raskaalla nyrkiniskulla.'],

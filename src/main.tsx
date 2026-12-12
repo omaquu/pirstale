@@ -37,10 +37,14 @@ import type { MimicMove, MimicShow } from './overlay/mimic/mimicPlayback'
 import type { MinotaurSceneMove } from './overlay/minotaur/MinotaurRaidPreview'
 import { mimicCombat, mimicMoves } from './cards/mimicCombat.mjs'
 import type { GodzillaMove, GodzillaTrial } from './overlay/godzilla/GodzillaArena'
+import { muumipappaCombat, muumipappaMoves } from './cards/muumipappaCombat.mjs'
+import type { MuumipappaMove, MuumipappaTrial } from './overlay/muumipappa/MuumipappaArena'
+import { wowPlayerCombat, wowPlayerMoves } from './cards/wowPlayerCombat.mjs'
+import type { WowPlayerMove, WowPlayerTrial } from './overlay/wowPlayer/WowPlayerArena'
 import { ikiMoves, IKI_TARGET, seaActorTransform, type IkiTrial } from './overlay/ikiTurso/rig'
 import { weatherDescription } from './cards/raidWeather.mjs'
 import { IKI_LOCAL_SLOT, useIkiTrial } from './overlay/ikiTurso/useIkiTrial'
-import { getDevRenderSettings, setArenaRenderProfile, useRenderSetting } from './overlay/devRenderSettings'
+import { getDevRenderSettings, setArenaRenderProfile, useDevRenderSettings, useRenderSetting } from './overlay/devRenderSettings'
 import type { TrialKind } from './overlay/InkActors'
 import type { DamagePopup, StrikeSignal, TableCardSlot } from './overlay/RaidScene'
 import { InitiativeDice } from './player/InitiativeDice'
@@ -48,6 +52,7 @@ import { equipmentPack } from './player/trading.mjs'
 import './styles.css'
 
 const JackpotHud = lazy(() => import('./overlay/jackpot/JackpotHud').then((mod) => ({ default: mod.JackpotHud })))
+const RaidOverlayHud = lazy(() => import('./overlay/RaidOverlayHud').then((mod) => ({ default: mod.RaidOverlayHud })))
 const CasinoHallPreview = lazy(() => import('./player/casino/CasinoHallPreview'))
 const AuctionHallPreview = lazy(() => import('./player/auction/AuctionHallPreview'))
 const RaidScene = lazy(() => import('./overlay/RaidScene').then((module) => ({ default: module.RaidScene })))
@@ -113,6 +118,8 @@ const BOSS_META: Record<BossKind, { name: string; resistances: string[]; weaknes
   gunslinger: { name: 'Billy the Kid', resistances: ['fire'], weaknesses: ['water', 'shadow'] },
   lilith: { name: 'Lilith', resistances: ['shadow', 'fire'], weaknesses: ['gold', 'ice'] },
   godzilla: { name: 'Godzilla', resistances: ['water', 'lightning'], weaknesses: ['ice', 'shadow'] },
+  muumipappa: { name: 'Muumipappa', resistances: ['ice', 'water'], weaknesses: ['fire', 'shadow'] },
+  'wow-player': { name: 'WoW-pelaaja', resistances: ['poison', 'lightning'], weaknesses: ['water', 'gold'] },
   jackpot: { name: 'Onnenpotti', resistances: [], weaknesses: [] },
   mimic: { name: 'Mimic', resistances: ['gold'], weaknesses: ['fire', 'lightning'] },
   minotaur: { name: 'Minotaurus', resistances: ['fire'], weaknesses: ['water', 'ice'] },
@@ -236,6 +243,18 @@ function Overlay() {
     new URLSearchParams(location.search).get('boss') === 'godzilla' ? { move: 'intro', at: performance.now() } : undefined)
   const [godzillaPartySize, setGodzillaPartySize] = useState<1 | 5 | 12>(5)
   const [godzillaRainPreview, setGodzillaRainPreview] = useState(false)
+  const [muumipappaSelected, setMuumipappaSelected] = useState(() => new URLSearchParams(location.search).get('boss') === 'muumipappa')
+  const [muumipappaTrial, setMuumipappaTrial] = useState<MuumipappaTrial | undefined>(() =>
+    new URLSearchParams(location.search).get('boss') === 'muumipappa' ? { move: 'intro', at: performance.now() } : undefined)
+  const [muumipappaPartySize, setMuumipappaPartySize] = useState<1 | 5 | 12>(5)
+  const [muumipappaRainPreview, setMuumipappaRainPreview] = useState(false)
+  const [wowPlayerSelected, setWowPlayerSelected] = useState(() => new URLSearchParams(location.search).get('boss') === 'wow-player')
+  const [wowPlayerTrial, setWowPlayerTrial] = useState<WowPlayerTrial | undefined>(() =>
+    new URLSearchParams(location.search).get('boss') === 'wow-player' ? { move: 'intro', at: performance.now() } : undefined)
+  const [wowPlayerPartySize, setWowPlayerPartySize] = useState<1 | 5 | 12>(5)
+  const [wowPlayerRainPreview, setWowPlayerRainPreview] = useState(false)
+  const [spiderPartySize, setSpiderPartySize] = useState<1 | 5 | 12>(5)
+  const [ikiPartySize, setIkiPartySize] = useState<1 | 5 | 12>(5)
   const kalmaPreview = useKalmaPreview()
   const { trial: kalmaTrial, play: setKalmaTrial } = kalmaPreview
   const [testBoss, setTestBoss] = useState<BossKind | undefined>(() => preview && controls && !arenaEmbed && (requestedBoss === 'spider' || requestedBoss === 'jackpot' || requestedBoss === 'mimic') ? requestedBoss : undefined)
@@ -248,7 +267,7 @@ function Overlay() {
   const [auctionHallPreview, setAuctionHallPreview] = useState(false)
   const [demoTable, setDemoTable] = useState<PracticeTable>()
   const demoEngine = useRef<ReturnType<typeof createPracticeRaid> | undefined>(undefined)
-  const [ikiSelected, setIkiSelected] = useState(() => requestedBoss !== 'kalma' && requestedBoss !== 'spider' && requestedBoss !== 'kitt' && requestedBoss !== 'sandworm' && requestedBoss !== 'gunslinger' && requestedBoss !== 'lilith' && requestedBoss !== 'godzilla' && requestedBoss !== 'jackpot' && requestedBoss !== 'mimic')
+  const [ikiSelected, setIkiSelected] = useState(() => requestedBoss !== 'kalma' && requestedBoss !== 'spider' && requestedBoss !== 'kitt' && requestedBoss !== 'sandworm' && requestedBoss !== 'gunslinger' && requestedBoss !== 'lilith' && requestedBoss !== 'godzilla' && requestedBoss !== 'muumipappa' && requestedBoss !== 'wow-player' && requestedBoss !== 'jackpot' && requestedBoss !== 'mimic')
   const [wear, setWear] = useState(0)
   const [localUlt, setLocalUlt] = useState(0)
   const [panel, setPanel] = useState(true)
@@ -318,6 +337,11 @@ function Overlay() {
   const [lilithLocalPuddle, setLilithLocalPuddle] = useState(false)
   const [godzillaLocalPopups, setGodzillaLocalPopups] = useState<DamagePopup[]>([])
   const [godzillaLocalHits, setGodzillaLocalHits] = useState<Record<number, { hitAt: number; dmg: number; stunned?: boolean; feared?: boolean; burning?: boolean }>>({})
+  const [muumipappaLocalPopups, setMuumipappaLocalPopups] = useState<DamagePopup[]>([])
+  const [muumipappaLocalHits, setMuumipappaLocalHits] = useState<Record<number, { hitAt: number; dmg: number; stunned?: boolean; frozen?: boolean; feared?: boolean }>>({})
+  const [wowPlayerLocalPopups, setWowPlayerLocalPopups] = useState<DamagePopup[]>([])
+  const [wowPlayerLocalHits, setWowPlayerLocalHits] = useState<Record<number, { hitAt: number; dmg: number; stunned?: boolean; feared?: boolean; burning?: boolean }>>({})
+  const [wowLocalPuddle, setWowLocalPuddle] = useState(false)
   const popupHoldMs = () => Math.max(2200, Math.round(getDevRenderSettings().popupDuration * 1000) + 550)
   const [landedCheers, setLandedCheers] = useState<Record<string, number>>({})
   const [landedLoot, setLandedLoot] = useState<Record<string, 'equipment' | 'hero'>>({})
@@ -346,9 +370,11 @@ function Overlay() {
   const gunslingerActive = preview && controls && !arenaEmbed && gunslingerSelected && !demoTable
   const lilithActive = preview && controls && !arenaEmbed && lilithSelected && !demoTable
   const godzillaActive = preview && controls && !arenaEmbed && godzillaSelected && !demoTable
-  const round = demoTable?.round ?? (ikiActive || kalmaActive || kittActive || sandwormActive || gunslingerActive || lilithActive || godzillaActive || testBoss !== undefined ? undefined : table?.round)
+  const muumipappaActive = preview && controls && !arenaEmbed && muumipappaSelected && !demoTable
+  const wowPlayerActive = preview && controls && !arenaEmbed && wowPlayerSelected && !demoTable
+  const round = demoTable?.round ?? (ikiActive || kalmaActive || kittActive || sandwormActive || gunslingerActive || lilithActive || godzillaActive || muumipappaActive || wowPlayerActive || testBoss !== undefined ? undefined : table?.round)
   const selectedBoss = round?.bossId ?? testBoss ?? (preview ? localBoss : undefined)
-  const bossId: BossKind = ikiActive ? 'iki-turso' : kalmaActive ? 'kalma' : kittActive ? 'kitt' : sandwormActive ? 'sandworm' : gunslingerActive ? 'gunslinger' : lilithActive ? 'lilith' : godzillaActive ? 'godzilla'
+  const bossId: BossKind = ikiActive ? 'iki-turso' : kalmaActive ? 'kalma' : kittActive ? 'kitt' : sandwormActive ? 'sandworm' : gunslingerActive ? 'gunslinger' : lilithActive ? 'lilith' : godzillaActive ? 'godzilla' : muumipappaActive ? 'muumipappa' : wowPlayerActive ? 'wow-player'
     : (selectedBoss ? raidBossId(selectedBoss) : liveRaidBossId(table?.bossId)) as BossKind
   useEffect(() => {
     if (kalmaActive && kalmaPreview.hp === 0) setLocalBossShatterAt(at => Number.isFinite(at) ? at : performance.now())
@@ -359,14 +385,17 @@ function Overlay() {
   const gunslingerArenaActive = bossId === 'gunslinger'
   const lilithArenaActive = bossId === 'lilith'
   const godzillaArenaActive = bossId === 'godzilla'
+  const muumipappaArenaActive = bossId === 'muumipappa'
+  const wowPlayerArenaActive = bossId === 'wow-player'
   const cavernActive = bossId === 'spider'
   const seaActive = ikiActive || bossId === 'iki-turso'
+  const renderPipeline = useRenderSetting('renderPipeline')
   const referenceWater = preview && controls && !arenaEmbed && relativePath === '/overlay' &&
     requestedBoss === 'iki-turso' && seaActive && new URLSearchParams(location.search).get('water') === 'iki-html'
   useEffect(() => {
-    setArenaRenderProfile(seaActive && !referenceWater ? 'myrskymeri' : cavernActive ? 'varjolukki' : undefined)
+    setArenaRenderProfile(seaActive && !referenceWater && renderPipeline !== 'iki-v2' ? 'myrskymeri' : cavernActive ? 'varjolukki' : undefined)
     return () => setArenaRenderProfile()
-  }, [seaActive, referenceWater, cavernActive])
+  }, [seaActive, referenceWater, cavernActive, renderPipeline])
   const roundActive = !!round && round.phase !== 'IDLE'
   const seaRain = roundActive ? (round.weather ? round.weather === 'rain' : lastSeaRain.current) : true
   useEffect(() => {
@@ -598,7 +627,7 @@ function Overlay() {
     setLocalPoisonTickAt(-Infinity)
   }
 
-  const previewBosses = ['iki-turso', 'spider', 'kitt', 'sandworm', 'gunslinger', 'lilith', 'godzilla', 'jackpot', 'mimic'] as const
+  const previewBosses = ['iki-turso', 'spider', 'kitt', 'sandworm', 'gunslinger', 'lilith', 'godzilla', 'muumipappa', 'wow-player', 'jackpot', 'mimic'] as const
   function chooseBoss(nextBoss: typeof previewBosses[number]) {
     timers.current.forEach(clearTimeout)
     clearLocalSpiderStatus()
@@ -635,6 +664,21 @@ function Overlay() {
     setGodzillaLocalHits({})
     if (nextBoss === 'godzilla') {
       timers.current.push(window.setTimeout(() => shoutBossLocal(godzillaCombat.intro.shout), 2650))
+    }
+    setMuumipappaSelected(nextBoss === 'muumipappa')
+    setMuumipappaTrial(nextBoss === 'muumipappa' ? { move: 'intro', at: performance.now() } : undefined)
+    setMuumipappaLocalPopups([])
+    setMuumipappaLocalHits({})
+    if (nextBoss === 'muumipappa') {
+      timers.current.push(window.setTimeout(() => shoutBossLocal(muumipappaCombat.intro.shout), 2400))
+    }
+    setWowPlayerSelected(nextBoss === 'wow-player')
+    setWowPlayerTrial(nextBoss === 'wow-player' ? { move: 'intro', at: performance.now() } : undefined)
+    setWowPlayerLocalPopups([])
+    setWowPlayerLocalHits({})
+    setWowLocalPuddle(false)
+    if (nextBoss === 'wow-player') {
+      timers.current.push(window.setTimeout(() => shoutBossLocal(wowPlayerCombat.intro.shout), 2450))
     }
     setJackpotIntroAt(nextBoss === 'jackpot' || nextBoss === 'mimic' ? performance.now() : undefined)
     setMimicPreview({ actions: [] })
@@ -947,6 +991,195 @@ function Overlay() {
         }
         timers.current.push(window.setTimeout(() => setGodzillaLocalPopups([]), popupHoldMs()))
       }, spec.impactMs))
+    }
+  }
+
+  function startMuumipappaPracticeRaid(count: 1 | 5 | 12, opts?: { chest?: boolean; outcome?: 'victory' | 'defeat' }) {
+    timers.current.forEach(clearTimeout)
+    const engine = createPracticeRaid()
+    demoEngine.current = engine
+    setLocalBossShatterAt(-Infinity)
+    setLocalTicker('')
+    setReportDismissedId(null)
+    setLandedCheers({})
+    setLandedLoot({})
+    setLootPopups([])
+    engine.start('muumipappa', count, Boolean(opts?.chest), opts?.outcome, muumipappaRainPreview ? 'rain' : undefined)
+      .then(next => {
+        if (demoEngine.current !== engine) return
+        if (next?.version !== 6) throw new Error('test raid')
+        setDemoTable(next)
+      })
+      .catch(() => {
+        if (demoEngine.current === engine) setLocalTicker('Muumipappa-testiraidia ei voitu käynnistää.')
+      })
+  }
+
+  function triggerMuumipappaLocalMove(move: MuumipappaMove) {
+    timers.current.forEach(clearTimeout)
+    const now = performance.now()
+    setLocalBossShatterAt(-Infinity)
+    setMuumipappaLocalPopups([])
+    const count = muumipappaPartySize
+    const mid = Math.floor(count / 2)
+    const targets = move === 'groke_freeze'
+      ? Array.from({ length: count }, (_, i) => i)
+      : move === 'double_barrel'
+        ? Array.from({ length: Math.min(2, count) }, (_, i) => Math.max(0, Math.min(count - 1, mid - (count > 1 ? 1 : 0) + i)))
+        : Array.from({ length: Math.min(3, count) }, (_, i) => Math.max(0, Math.min(count - 1, mid - 1 + i)))
+    setMuumipappaTrial({ move, at: now, targetIndices: targets })
+    const spec = muumipappaCombat[move]
+    if (spec?.shout) {
+      if (move === 'intro') timers.current.push(window.setTimeout(() => shoutBossLocal(spec.shout), 2400))
+      else shoutBossLocal(spec.shout)
+    }
+    if (move !== 'intro' && spec) {
+      const times = 'impactTimesMs' in spec && Array.isArray(spec.impactTimesMs) ? spec.impactTimesMs : [spec.impactMs]
+      times.forEach((ms, idxHit) => {
+        timers.current.push(window.setTimeout(() => {
+          const hitTime = performance.now()
+          setLocalCameraShakeAt(hitTime)
+          const dmg = 'baseDamage' in spec ? Math.round(spec.baseDamage / times.length) : 14
+          const statusText = move === 'groke_freeze'
+            ? '❄️ MÖRKÖ · JÄÄTYNYT!'
+            : move === 'pipe_smoke'
+              ? '💨 PIIPPUSAVU · SOKEUS 30%'
+              : move === 'double_barrel'
+                ? '🔫 TUPLAPIIPPU · STUN!'
+                : '💥 HAULIKON PAUKKU!'
+          setMuumipappaLocalPopups(targets.map(tIdx => {
+            const pos = actorTransform(tIdx, count).position
+            return { id: `muumipappa-local-${hitTime}-${idxHit}-${tIdx}`, damage: dmg, statusText, position: [pos[0], pos[1] + 1.35, pos[2]], isCounter: true }
+          }))
+          setMuumipappaLocalHits(prev => {
+            const next = { ...prev }
+            for (const tIdx of targets) {
+              next[tIdx] = {
+                hitAt: hitTime,
+                dmg: (prev[tIdx]?.dmg ?? 0) + dmg,
+                frozen: move === 'groke_freeze' ? true : prev[tIdx]?.frozen,
+                stunned: move === 'double_barrel' ? true : prev[tIdx]?.stunned,
+                feared: move === 'pipe_smoke' ? true : prev[tIdx]?.feared,
+              }
+            }
+            return next
+          })
+          if (idxHit === times.length - 1 && (move === 'groke_freeze' || move === 'double_barrel' || move === 'pipe_smoke')) {
+            timers.current.push(window.setTimeout(() => {
+              setMuumipappaLocalHits(prev => {
+                const next = { ...prev }
+                for (const tIdx of targets) {
+                  if (next[tIdx]) {
+                    next[tIdx] = {
+                      ...next[tIdx],
+                      frozen: move === 'groke_freeze' ? false : next[tIdx].frozen,
+                      stunned: move === 'double_barrel' ? false : next[tIdx].stunned,
+                      feared: move === 'pipe_smoke' ? false : next[tIdx].feared,
+                    }
+                  }
+                }
+                return next
+              })
+            }, 5600))
+          }
+          timers.current.push(window.setTimeout(() => setMuumipappaLocalPopups([]), popupHoldMs()))
+        }, ms))
+      })
+    }
+  }
+
+  function startWowPlayerPracticeRaid(count: 1 | 5 | 12, opts?: { chest?: boolean; outcome?: 'victory' | 'defeat' }) {
+    timers.current.forEach(clearTimeout)
+    const engine = createPracticeRaid()
+    demoEngine.current = engine
+    setLocalBossShatterAt(-Infinity)
+    setLocalTicker('')
+    setReportDismissedId(null)
+    setLandedCheers({})
+    setLandedLoot({})
+    setLootPopups([])
+    engine.start('wow-player', count, Boolean(opts?.chest), opts?.outcome, wowPlayerRainPreview ? 'sunlight' : undefined)
+      .then(next => {
+        if (demoEngine.current !== engine) return
+        if (next?.version !== 6) throw new Error('test raid')
+        setDemoTable(next)
+      })
+      .catch(() => {
+        if (demoEngine.current === engine) setLocalTicker('WoW-pelaaja-testiraidia ei voitu käynnistää.')
+      })
+  }
+
+  function triggerWowPlayerLocalMove(move: WowPlayerMove) {
+    timers.current.forEach(clearTimeout)
+    const now = performance.now()
+    setLocalBossShatterAt(-Infinity)
+    setWowPlayerLocalPopups([])
+    const count = wowPlayerPartySize
+    const mid = Math.floor(count / 2)
+    const targets = move === 'energy_spill' || move === 'mic_rage'
+      ? Array.from({ length: count }, (_, i) => i)
+      : move === 'hot_pocket'
+        ? Array.from({ length: Math.min(2, count) }, (_, i) => Math.max(0, Math.min(count - 1, mid - (count > 1 ? 1 : 0) + i)))
+        : Array.from({ length: Math.min(3, count) }, (_, i) => Math.max(0, Math.min(count - 1, mid - 1 + i)))
+    setWowPlayerTrial({ move, at: now, targetIndices: targets })
+    if (move === 'energy_spill') setWowLocalPuddle(true)
+    const spec = wowPlayerCombat[move]
+    if (spec?.shout) {
+      if (move === 'intro') timers.current.push(window.setTimeout(() => shoutBossLocal(spec.shout), 2450))
+      else shoutBossLocal(spec.shout)
+    }
+    if (move !== 'intro' && spec) {
+      const times = 'impactTimesMs' in spec && Array.isArray(spec.impactTimesMs) ? spec.impactTimesMs : [spec.impactMs]
+      times.forEach((ms, idxHit) => {
+        timers.current.push(window.setTimeout(() => {
+          const hitTime = performance.now()
+          setLocalCameraShakeAt(hitTime)
+          const dmg = 'baseDamage' in spec ? Math.round(spec.baseDamage / times.length) : 15
+          const statusText = move === 'keyboard_smash'
+            ? '⌨️ NÄPPÄIMISTÖMURSKA · STUN!'
+            : move === 'energy_spill'
+              ? '🥫 ENERGIAJUOMA · VAHINKO -20%'
+              : move === 'mic_rage'
+                ? '🎧 MIKKIRAIVO · KAUHU & SOKEUS'
+                : '🍕 MIKROPIZZA · 🔥 POLTTO!'
+          setWowPlayerLocalPopups(targets.map(tIdx => {
+            const pos = actorTransform(tIdx, count).position
+            return { id: `wow-local-${hitTime}-${idxHit}-${tIdx}`, damage: dmg, statusText, position: [pos[0], pos[1] + 1.35, pos[2]], isCounter: true }
+          }))
+          setWowPlayerLocalHits(prev => {
+            const next = { ...prev }
+            for (const tIdx of targets) {
+              next[tIdx] = {
+                hitAt: hitTime,
+                dmg: (prev[tIdx]?.dmg ?? 0) + dmg,
+                stunned: move === 'keyboard_smash' ? true : prev[tIdx]?.stunned,
+                feared: move === 'energy_spill' || move === 'mic_rage' ? true : prev[tIdx]?.feared,
+                burning: move === 'hot_pocket' ? true : prev[tIdx]?.burning,
+              }
+            }
+            return next
+          })
+          if (idxHit === times.length - 1) {
+            timers.current.push(window.setTimeout(() => {
+              setWowPlayerLocalHits(prev => {
+                const next = { ...prev }
+                for (const tIdx of targets) {
+                  if (next[tIdx]) {
+                    next[tIdx] = {
+                      ...next[tIdx],
+                      stunned: move === 'keyboard_smash' ? false : next[tIdx].stunned,
+                      feared: move === 'energy_spill' || move === 'mic_rage' ? false : next[tIdx].feared,
+                      burning: move === 'hot_pocket' ? false : next[tIdx].burning,
+                    }
+                  }
+                }
+                return next
+              })
+            }, 5600))
+          }
+          timers.current.push(window.setTimeout(() => setWowPlayerLocalPopups([]), popupHoldMs()))
+        }, ms))
+      })
     }
   }
 
@@ -1900,7 +2133,7 @@ function Overlay() {
 
     if (kind === 'shatter') {
       setLocalBossShatterAt(now)
-      if (!cavernActive && !sandwormArenaActive && !gunslingerArenaActive && !lilithArenaActive && !godzillaArenaActive) {
+      if (!cavernActive && !sandwormArenaActive && !gunslingerArenaActive && !lilithArenaActive && !godzillaArenaActive && !muumipappaArenaActive && !wowPlayerArenaActive) {
         spawnLocalFx({ effect: 'explosions/plasma-explosion', palette: 'arcane', size: 'large', position: bPos, loop: false }, 2400)
       }
       return
@@ -1983,6 +2216,11 @@ function Overlay() {
     let encounterLilithPuddleTurns = 0
     let encounterGodzillaTrial: GodzillaTrial | undefined = round.bossId === 'godzilla' && round.phase === 'PLAY_CARD'
       ? { move: 'intro', at: round.startedAt - performance.timeOrigin } : undefined
+    let encounterMuumipappaTrial: MuumipappaTrial | undefined = round.bossId === 'muumipappa' && round.phase === 'PLAY_CARD'
+      ? { move: 'intro', at: round.startedAt - performance.timeOrigin } : undefined
+    let encounterWowPlayerTrial: WowPlayerTrial | undefined = round.bossId === 'wow-player' && round.phase === 'PLAY_CARD'
+      ? { move: 'intro', at: round.startedAt - performance.timeOrigin } : undefined
+    let encounterWowPuddleTurns = 0
     const jackpotDrops: ChestDrop[] = []
     const jackpotShow: JackpotShow | undefined = round.bossId === 'jackpot' || round.bossId === 'mimic'
       ? { rewards: round.jackpotRewards, ...(round.phase === 'PLAY_CARD' ? { introAt: round.startedAt - performance.timeOrigin } : {}) }
@@ -2295,6 +2533,77 @@ function Overlay() {
             })
           }
         }
+      } else if (ev.kind === 'muumipappa_move' && ev.muumipappaMove) {
+        const at = round.startedAt + ev.atMs - performance.timeOrigin
+        const ids = ev.muumipappaTargets?.length ? ev.muumipappaTargets : (ev.targetId ? [ev.targetId] : [])
+        const targetIndices = ids.map(id => round.slots.findIndex(slot => slot.id === id)).filter(i => i >= 0)
+        encounterMuumipappaTrial = { move: ev.muumipappaMove, at, targetIndices }
+        if (ageMs < 1950) bossShout = muumipappaCombat[ev.muumipappaMove]?.shout ?? ''
+      } else if (ev.kind === 'muumipappa_hit' && ev.targetId) {
+        const slot = slotState.get(ev.targetId)
+        if (slot) {
+          if (ev.slotHp !== undefined) slot.hp = ev.slotHp
+          if (ev.ultAfter !== undefined) slot.ult = ev.ultAfter
+          if (ev.shieldAfter !== undefined) slot.shieldHp = ev.shieldAfter
+          if (ev.blinded) slot.feared = true
+          if (ev.dodged) slot.dodgeAt = perfAt
+          else {
+            slot.hitAt = perfAt
+            if (ev.guarded) slot.guardAt = perfAt
+            if (ev.frozen) slot.frozen = true
+            if (ev.stunned) slot.stunned = true
+          }
+          if (ageMs < 520) cameraShakeAt = perfAt
+          if (ageMs < popupLifeMs) {
+            const index = round.slots.findIndex(entry => entry.id === ev.targetId)
+            const [x, y, z] = positionOf(index)
+            const statusText = ev.dodged ? '💨 VÄISTI!' : ev.guarded ? '🛡 TORJUI!' : ev.frozen ? '❄️ JÄÄTYNYT!' : ev.stunned ? '💥 TAINNUTETTU!' : ev.blinded ? '💨 SOKEUS 30%' : undefined
+            popups.push({
+              id: ev.id,
+              position: [x, y + 1.12, z],
+              damage: ev.dodged ? 0 : (ev.damage ?? 0),
+              critical: ev.critical,
+              statusText: ev.critical && !ev.dodged ? (statusText ? `💥 KRIT · ${statusText}` : '💥 KRIITTINEN!') : statusText,
+              isCounter: !ev.dodged,
+            })
+          }
+        }
+      } else if (ev.kind === 'wow_player_move' && ev.wowPlayerMove) {
+        const at = round.startedAt + ev.atMs - performance.timeOrigin
+        const ids = ev.wowPlayerTargets?.length ? ev.wowPlayerTargets : (ev.targetId ? [ev.targetId] : [])
+        const targetIndices = ids.map(id => round.slots.findIndex(slot => slot.id === id)).filter(i => i >= 0)
+        encounterWowPlayerTrial = { move: ev.wowPlayerMove, at, targetIndices }
+        if (ev.wowPlayerMove === 'energy_spill') encounterWowPuddleTurns = 2
+        if (ageMs < 1950) bossShout = wowPlayerCombat[ev.wowPlayerMove]?.shout ?? ''
+      } else if (ev.kind === 'wow_player_hit' && ev.targetId) {
+        const slot = slotState.get(ev.targetId)
+        if (slot) {
+          if (ev.slotHp !== undefined) slot.hp = ev.slotHp
+          if (ev.ultAfter !== undefined) slot.ult = ev.ultAfter
+          if (ev.shieldAfter !== undefined) slot.shieldHp = ev.shieldAfter
+          if (ev.feared || ev.blinded) slot.feared = true
+          if (ev.dodged) slot.dodgeAt = perfAt
+          else {
+            slot.hitAt = perfAt
+            if (ev.guarded) slot.guardAt = perfAt
+            if (ev.stunned) slot.stunned = true
+            if (ev.burning) { slot.burning = true; slot.fireAt = perfAt }
+          }
+          if (ageMs < 520) cameraShakeAt = perfAt
+          if (ageMs < popupLifeMs) {
+            const index = round.slots.findIndex(entry => entry.id === ev.targetId)
+            const [x, y, z] = positionOf(index)
+            const statusText = ev.dodged ? '💨 VÄISTI!' : ev.guarded ? '🛡 TORJUI!' : ev.stunned ? '⌨️ TAINNUTETTU!' : ev.blinded ? '🎧 KAUHU & SOKEUS' : ev.feared ? '🥫 VAHINKO -20%' : ev.burning ? '🔥 PIZZAPOLTTO!' : undefined
+            popups.push({
+              id: ev.id,
+              position: [x, y + 1.12, z],
+              damage: ev.dodged ? 0 : (ev.damage ?? 0),
+              critical: ev.critical,
+              statusText: ev.critical && !ev.dodged ? (statusText ? `💥 KRIT · ${statusText}` : '💥 KRIITTINEN!') : statusText,
+              isCounter: !ev.dodged,
+            })
+          }
+        }
       } else if (ev.kind === 'gunslinger_move' && ev.gunslingerMove) {
         const at = round.startedAt + ev.atMs - performance.timeOrigin
         const ids = ev.gunslingerTargets?.length ? ev.gunslingerTargets : (ev.targetId ? [ev.targetId] : [])
@@ -2547,6 +2856,77 @@ function Overlay() {
             const index = round.slots.findIndex(entry => entry.id === ev.targetId)
             const [x, y, z] = positionOf(index)
             const statusText = ev.dodged ? '💨 VÄISTI!' : ev.guarded ? '🛡 TORJUI!' : ev.stunned ? '💥 TAINNUTETTU!' : ev.feared ? '👁 PELKO (-30% DMG · 3k)' : ev.burning ? '⚡ ATOMIPOLTTO!' : undefined
+            popups.push({
+              id: ev.id,
+              position: [x, y + 1.12, z],
+              damage: ev.dodged ? 0 : (ev.damage ?? 0),
+              critical: ev.critical,
+              statusText: ev.critical && !ev.dodged ? (statusText ? `💥 KRIT · ${statusText}` : '💥 KRIITTINEN!') : statusText,
+              isCounter: !ev.dodged,
+            })
+          }
+        }
+      } else if (ev.kind === 'muumipappa_move' && ev.muumipappaMove) {
+        const at = round.startedAt + ev.atMs - performance.timeOrigin
+        const ids = ev.muumipappaTargets?.length ? ev.muumipappaTargets : (ev.targetId ? [ev.targetId] : [])
+        const targetIndices = ids.map(id => round.slots.findIndex(slot => slot.id === id)).filter(i => i >= 0)
+        encounterMuumipappaTrial = { move: ev.muumipappaMove, at, targetIndices }
+        if (ageMs < 1950) bossShout = muumipappaCombat[ev.muumipappaMove]?.shout ?? ''
+      } else if (ev.kind === 'muumipappa_hit' && ev.targetId) {
+        const slot = slotState.get(ev.targetId)
+        if (slot) {
+          if (ev.slotHp !== undefined) slot.hp = ev.slotHp
+          if (ev.ultAfter !== undefined) slot.ult = ev.ultAfter
+          if (ev.shieldAfter !== undefined) slot.shieldHp = ev.shieldAfter
+          if (ev.blinded) slot.feared = true
+          if (ev.dodged) slot.dodgeAt = perfAt
+          else {
+            slot.hitAt = perfAt
+            if (ev.guarded) slot.guardAt = perfAt
+            if (ev.frozen) slot.frozen = true
+            if (ev.stunned) slot.stunned = true
+          }
+          if (ageMs < 520) cameraShakeAt = perfAt
+          if (ageMs < popupLifeMs) {
+            const index = round.slots.findIndex(entry => entry.id === ev.targetId)
+            const [x, y, z] = positionOf(index)
+            const statusText = ev.dodged ? '💨 VÄISTI!' : ev.guarded ? '🛡 TORJUI!' : ev.frozen ? '❄️ JÄÄTYNYT!' : ev.stunned ? '💥 TAINNUTETTU!' : ev.blinded ? '💨 SOKEUS 30%' : undefined
+            popups.push({
+              id: ev.id,
+              position: [x, y + 1.12, z],
+              damage: ev.dodged ? 0 : (ev.damage ?? 0),
+              critical: ev.critical,
+              statusText: ev.critical && !ev.dodged ? (statusText ? `💥 KRIT · ${statusText}` : '💥 KRIITTINEN!') : statusText,
+              isCounter: !ev.dodged,
+            })
+          }
+        }
+      } else if (ev.kind === 'wow_player_move' && ev.wowPlayerMove) {
+        const at = round.startedAt + ev.atMs - performance.timeOrigin
+        const ids = ev.wowPlayerTargets?.length ? ev.wowPlayerTargets : (ev.targetId ? [ev.targetId] : [])
+        const targetIndices = ids.map(id => round.slots.findIndex(slot => slot.id === id)).filter(i => i >= 0)
+        encounterWowPlayerTrial = { move: ev.wowPlayerMove, at, targetIndices }
+        if (ev.wowPlayerMove === 'energy_spill') encounterWowPuddleTurns = 2
+        if (ageMs < 1950) bossShout = wowPlayerCombat[ev.wowPlayerMove]?.shout ?? ''
+      } else if (ev.kind === 'wow_player_hit' && ev.targetId) {
+        const slot = slotState.get(ev.targetId)
+        if (slot) {
+          if (ev.slotHp !== undefined) slot.hp = ev.slotHp
+          if (ev.ultAfter !== undefined) slot.ult = ev.ultAfter
+          if (ev.shieldAfter !== undefined) slot.shieldHp = ev.shieldAfter
+          if (ev.feared || ev.blinded) slot.feared = true
+          if (ev.dodged) slot.dodgeAt = perfAt
+          else {
+            slot.hitAt = perfAt
+            if (ev.guarded) slot.guardAt = perfAt
+            if (ev.stunned) slot.stunned = true
+            if (ev.burning) { slot.burning = true; slot.fireAt = perfAt }
+          }
+          if (ageMs < 520) cameraShakeAt = perfAt
+          if (ageMs < popupLifeMs) {
+            const index = round.slots.findIndex(entry => entry.id === ev.targetId)
+            const [x, y, z] = positionOf(index)
+            const statusText = ev.dodged ? '💨 VÄISTI!' : ev.guarded ? '🛡 TORJUI!' : ev.stunned ? '⌨️ TAINNUTETTU!' : ev.blinded ? '🎧 KAUHU & SOKEUS' : ev.feared ? '🥫 VAHINKO -20%' : ev.burning ? '🔥 PIZZAPOLTTO!' : undefined
             popups.push({
               id: ev.id,
               position: [x, y + 1.12, z],
@@ -3601,7 +3981,7 @@ function Overlay() {
         bossShatterAt = perfAt
         if (mimicShow) mimicShow.deathAt = perfAt
         if (round.bossId !== 'spider') {
-          if (round.bossId !== 'sandworm' && round.bossId !== 'gunslinger' && round.bossId !== 'lilith' && round.bossId !== 'godzilla' && round.bossId !== 'jackpot' && round.bossId !== 'mimic' && ageMs < 2400) {
+          if (round.bossId !== 'sandworm' && round.bossId !== 'gunslinger' && round.bossId !== 'lilith' && round.bossId !== 'godzilla' && round.bossId !== 'muumipappa' && round.bossId !== 'wow-player' && round.bossId !== 'jackpot' && round.bossId !== 'mimic' && ageMs < 2400) {
             liveFx.push({ id: ev.id + '-boom', effect: 'explosions/plasma-explosion', palette: 'arcane', size: 'large', position: bPos, loop: false })
           }
           for (const s of slotState.values()) {
@@ -3712,6 +4092,9 @@ function Overlay() {
       lilithLinkedIndices: round.phase === 'REWARD' || bossHp <= 0 ? [] : encounterLilithLinked,
       lilithBloodPuddle: round.phase !== 'REWARD' && bossHp > 0 && encounterLilithPuddleTurns > 0,
       godzillaTrial: round.phase === 'REWARD' ? undefined : encounterGodzillaTrial,
+      muumipappaTrial: round.phase === 'REWARD' ? undefined : encounterMuumipappaTrial,
+      wowPlayerTrial: round.phase === 'REWARD' ? undefined : encounterWowPlayerTrial,
+      wowEnergyPuddle: round.phase !== 'REWARD' && bossHp > 0 && encounterWowPuddleTurns > 0,
       jackpotShow,
       jackpotDrops,
       mimicShow,
@@ -3870,7 +4253,7 @@ function Overlay() {
     table?.condition?.ult,
     wear,
   ])
-  const iki = useIkiTrial(ikiActive, localSlots[0])
+  const iki = useIkiTrial(ikiActive, localSlots[0], ikiPartySize)
 
   const localPopups: DamagePopup[] = useMemo(() => {
     const list: DamagePopup[] = []
@@ -3880,6 +4263,8 @@ function Overlay() {
     if (gunslingerLocalPopups.length) list.push(...gunslingerLocalPopups)
     if (lilithLocalPopups.length) list.push(...lilithLocalPopups)
     if (godzillaLocalPopups.length) list.push(...godzillaLocalPopups)
+    if (muumipappaLocalPopups.length) list.push(...muumipappaLocalPopups)
+    if (wowPlayerLocalPopups.length) list.push(...wowPlayerLocalPopups)
     if (mimicLocalPopups.length && bossId === 'mimic') list.push(...mimicLocalPopups)
     if (visualHit) {
       const bPos = ikiActive ? IKI_TARGET : bossTargetPos(bossId)
@@ -3905,7 +4290,7 @@ function Overlay() {
       }
     }
     return list
-  }, [visualHit, bossId, card.name, localPopup, kittLocalPopups, sandwormLocalPopups, gunslingerLocalPopups, lilithLocalPopups, godzillaLocalPopups, mimicLocalPopups, ikiActive])
+  }, [visualHit, bossId, card.name, localPopup, kittLocalPopups, sandwormLocalPopups, gunslingerLocalPopups, lilithLocalPopups, godzillaLocalPopups, muumipappaLocalPopups, wowPlayerLocalPopups, mimicLocalPopups, ikiActive])
 
   const localStrike: StrikeSignal | undefined =
     strikeWeapon !== null
@@ -3920,11 +4305,12 @@ function Overlay() {
 
   const combinedLiveFx = roundView ? [...roundView.liveFx, ...localLiveFx].slice(-8) : localLiveFx
   const obsIdleFade = !arenaEmbed && !controls && !roundActive && !Number.isFinite(chestOpenAt) && !hit && !opening && localLiveFx.length === 0
-  const activeBossName = kalmaActive ? 'Kalma' : kittActive ? 'K.I.T.T.' : sandwormActive ? 'Hiekkamato' : gunslingerActive ? 'Billy the Kid' : lilithActive ? 'Lilith' : godzillaActive ? 'Godzilla' : ikiActive ? 'Iki-Turso' : roundView ? roundView.bossName : bossId === 'mimic' && mimicPreview.revealAt === undefined ? 'Onnenpotti' : bossTitle(bossId)
-  // Iki-Turso's sea uses the common table pipeline (same raster styles as the other arenas). Its original
-  // standalone Meripöytä renderer is the table raster style "Iki-Turson ilme".
-  const ikiOriginalLook = useRenderSetting('tableRasterStyle') === 'iki'
-  const myrskymeriActive = seaActive && !referenceWater && ikiOriginalLook
+  const activeBossName = kalmaActive ? 'Kalma' : kittActive ? 'K.I.T.T.' : sandwormActive ? 'Hiekkamato' : gunslingerActive ? 'Billy the Kid' : lilithActive ? 'Lilith' : godzillaActive ? 'Godzilla' : muumipappaActive ? 'Muumipappa' : wowPlayerActive ? 'WoW-pelaaja' : ikiActive ? 'Iki-Turso' : roundView ? roundView.bossName : bossId === 'mimic' && mimicPreview.revealAt === undefined ? 'Onnenpotti' : bossTitle(bossId)
+  // Render pipeline is explicitly chosen in DevRenderPanel ('iki-react' = high-quality original Iki-Turso
+  // in unified React ArenaArtLayer, 'iki-archive-html' = archived standalone Myrskymeri HTML iframe,
+  // 'iki-v2' = experimental procedural V2). Changing tableRasterStyle never swaps scenes!
+  const myrskymeriActive = seaActive && !referenceWater && renderPipeline === 'iki-archive-html'
+  const ikiV2Active = seaActive && !referenceWater && renderPipeline === 'iki-v2'
   const kittPreviewSlots = useMemo(
     () =>
       iki.crew.slice(0, kittPartySize).map((slot, idx) => {
@@ -4004,12 +4390,40 @@ function Overlay() {
       }),
     [iki.crew, godzillaPartySize, godzillaLocalHits],
   )
-  const sceneSlots = kalmaActive ? kalmaPreview.crew(iki.crew) : kittActive ? kittPreviewSlots : sandwormActive ? sandwormPreviewSlots : gunslingerActive ? gunslingerPreviewSlots : lilithActive ? lilithPreviewSlots : godzillaActive ? godzillaPreviewSlots : ikiActive ? iki.slots : roundView ? roundView.slots : bossId === 'mimic' && localPreview ? mimicPreviewSlots : localPreview ? localSlots : []
+  const muumipappaPreviewSlots = useMemo(
+    () =>
+      iki.crew.slice(0, muumipappaPartySize).map((slot, idx) => {
+        const hitInfo = muumipappaLocalHits[idx]
+        if (!hitInfo) return slot
+        const hp = Math.max(1, slot.maxHp - (hitInfo.dmg % Math.max(1, slot.maxHp - 1)))
+        return { ...slot, hp, hitAt: hitInfo.hitAt, frozen: Boolean(hitInfo.frozen), stunned: Boolean(hitInfo.stunned), feared: Boolean(hitInfo.feared) }
+      }),
+    [iki.crew, muumipappaPartySize, muumipappaLocalHits],
+  )
+  const wowPlayerPreviewSlots = useMemo(
+    () =>
+      iki.crew.slice(0, wowPlayerPartySize).map((slot, idx) => {
+        const hitInfo = wowPlayerLocalHits[idx]
+        if (!hitInfo) return slot
+        const hp = Math.max(1, slot.maxHp - (hitInfo.dmg % Math.max(1, slot.maxHp - 1)))
+        return { ...slot, hp, hitAt: hitInfo.hitAt, stunned: Boolean(hitInfo.stunned), feared: Boolean(hitInfo.feared), burning: Boolean(hitInfo.burning) }
+      }),
+    [iki.crew, wowPlayerPartySize, wowPlayerLocalHits],
+  )
+  const unifiedLocalSlots = useMemo(
+    () => (spiderPartySize <= 1 ? localSlots : [localSlots[0], ...iki.crew.slice(1, spiderPartySize)]),
+    [localSlots, iki.crew, spiderPartySize],
+  )
+  const sceneSlots = kalmaActive ? kalmaPreview.crew(iki.crew) : kittActive ? kittPreviewSlots : sandwormActive ? sandwormPreviewSlots : gunslingerActive ? gunslingerPreviewSlots : lilithActive ? lilithPreviewSlots : godzillaActive ? godzillaPreviewSlots : muumipappaActive ? muumipappaPreviewSlots : wowPlayerActive ? wowPlayerPreviewSlots : ikiActive ? iki.slots : roundView ? roundView.slots : bossId === 'mimic' && localPreview ? mimicPreviewSlots : localPreview ? unifiedLocalSlots : []
   const sceneRain = (preview && controls && !arenaEmbed && (seaActive || kittArenaActive) && !roundActive)
     || (gunslingerActive && gunslingerWeatherPreview === 'rain')
     || (lilithActive && lilithRainPreview)
     || (godzillaActive && godzillaRainPreview)
+    || (muumipappaActive && muumipappaRainPreview)
     || (roundActive && round.weather === 'rain')
+  const sceneSunlight = (wowPlayerActive && wowPlayerRainPreview) || (roundActive && round.weather === 'sunlight')
+  const sceneSandstorm = sandwormActive ? sandwormStormPreview : gunslingerActive ? gunslingerWeatherPreview === 'sandstorm' : round?.weather === 'sandstorm'
+  const devHud = useDevRenderSettings()
   const sceneHp = Number.isFinite(chestOpenAt) ? 0 : kalmaActive ? kalmaPreview.hp : roundView ? roundView.bossHp : arenaEmbed ? practiceMaxHealth : localBossHp
   const sceneMaxHp = roundView ? roundView.bossMaxHp : practiceMaxHealth
   const sceneDefeatAt = round?.defeatedAt !== undefined && roundView?.bossHp === 0
@@ -4057,10 +4471,12 @@ function Overlay() {
             ) : <RaidScene
               slots={sceneSlots}
               sea={seaActive}
+              ikiV2={ikiV2Active}
               referenceWater={referenceWater}
               previewFrame={preview && controls && !arenaEmbed}
               rain={sceneRain}
-              sandstorm={sandwormActive ? sandwormStormPreview : gunslingerActive ? gunslingerWeatherPreview === 'sandstorm' : round?.weather === 'sandstorm'}
+              sandstorm={sceneSandstorm}
+              sunlight={sceneSunlight}
               kalma={graveyardActive}
               kalmaTrial={kalmaActive ? kalmaTrial : roundView?.kalmaTrial}
               kalmaCombat={kalmaActive ? kalmaPreview.combat : roundView?.kalmaCombat}
@@ -4071,6 +4487,9 @@ function Overlay() {
               lilithLinkedIndices={lilithActive ? lilithLocalLinked : roundView?.lilithLinkedIndices}
               lilithBloodPuddle={lilithActive ? lilithLocalPuddle : roundView?.lilithBloodPuddle}
               godzillaTrial={godzillaActive ? godzillaTrial : roundView?.godzillaTrial}
+              muumipappaTrial={muumipappaActive ? muumipappaTrial : roundView?.muumipappaTrial}
+              wowPlayerTrial={wowPlayerActive ? wowPlayerTrial : roundView?.wowPlayerTrial}
+              wowEnergyPuddle={wowPlayerActive ? wowLocalPuddle : roundView?.wowEnergyPuddle}
               ikiTrial={sceneTrial}
               spiderArrivalAt={spiderArrivalAt}
               bossId={roundView ? roundView.bossId : bossId}
@@ -4142,6 +4561,93 @@ function Overlay() {
         <Suspense fallback={null}><JackpotHud show={roundView.jackpotShow} /></Suspense>
       ) : null}
 
+      {(devHud.overlayBossBarEnabled || devHud.overlayDeckEnabled || devHud.overlayBossCardEnabled) && !casinoHallPreview && !auctionHallPreview && (roundView ? roundView.bossId : bossId) !== 'jackpot' && (() => {
+        const hudBossId = roundView ? roundView.bossId : bossId
+        const activeTrial =
+          kittActive ? kittTrial
+          : sandwormActive ? sandwormTrial
+          : gunslingerActive ? gunslingerTrial
+          : lilithActive ? lilithTrial
+          : godzillaActive ? godzillaTrial
+          : muumipappaActive ? muumipappaTrial
+          : wowPlayerActive ? wowPlayerTrial
+          : ikiActive ? iki.trial
+          : kalmaActive ? kalmaTrial
+          : undefined
+        const spiderLatestMove = cavernActive
+          ? (() => {
+              const best = [
+                { move: 'seittilaukaus', at: localBossWebAt },
+                { move: 'myrkkypurema', at: localBossBiteAt },
+                { move: 'seittisade', at: localBossWebRainAt },
+              ].sort((a, b) => b.at - a.at)[0]
+              return best && Number.isFinite(best.at) ? best : undefined
+            })()
+          : undefined
+        const hudBossSkill =
+          roundView?.bossShout ||
+          localBossShout ||
+          (activeTrial && activeTrial.move !== 'intro' ? activeTrial.move : undefined) ||
+          spiderLatestMove?.move
+        const hudBossSkillAt =
+          roundView?.bossShout
+            ? undefined
+            : localBossShout
+              ? undefined
+              : activeTrial && activeTrial.move !== 'intro'
+                ? activeTrial.at
+                : spiderLatestMove?.at
+        const hudBossIntroAt =
+          activeTrial?.move === 'intro'
+            ? activeTrial.at
+            : cavernActive && spiderArrivalAt !== undefined && Number.isFinite(spiderArrivalAt)
+              ? spiderArrivalAt
+              : round?.phase === 'PLAY_CARD'
+                ? round.startedAt - performance.timeOrigin
+                : undefined
+        return (
+        <Suspense fallback={null}>
+          <RaidOverlayHud
+            bossId={hudBossId}
+            bossName={activeBossName}
+            bossHp={sceneHp}
+            bossMaxHp={sceneMaxHp}
+            bossResistances={roundView ? roundView.bossResistances : BOSS_META[bossId]?.resistances ?? []}
+            bossWeaknesses={roundView ? roundView.bossWeaknesses : BOSS_META[bossId]?.weaknesses ?? []}
+            chestMode={Number.isFinite(chestOpenAt) && sceneHp <= 0}
+            slots={sceneSlots}
+            weatherDebuff={sceneSandstorm ? 'sandstorm' : sceneSunlight ? 'sunlight' : undefined}
+            activeBossSkill={hudBossSkill}
+            activeBossSkillAt={hudBossSkillAt}
+            bossIntroAt={hudBossIntroAt}
+            config={{
+              bossBarEnabled: devHud.overlayBossBarEnabled,
+              bossBarAnchor: devHud.overlayBossBarAnchor,
+              bossBarOffsetX: devHud.overlayBossBarOffsetX,
+              bossBarOffsetY: devHud.overlayBossBarOffsetY,
+              bossBarScale: devHud.overlayBossBarScale,
+              deckEnabled: devHud.overlayDeckEnabled,
+              deckLayout: devHud.overlayDeckLayout,
+              deckDirection: devHud.overlayDeckDirection,
+              deckOverlap: devHud.overlayDeckOverlap,
+              activeCardOnBossBar: devHud.overlayActiveCardOnBossBar,
+              deckAnchor: devHud.overlayDeckAnchor,
+              deckOffsetX: devHud.overlayDeckOffsetX,
+              deckOffsetY: devHud.overlayDeckOffsetY,
+              deckScale: devHud.overlayDeckScale,
+              deckFanAngle: devHud.overlayDeckFanAngle,
+              deckTestCycleCount: devHud.overlayDeckTestCycleCount,
+              bossCardEnabled: devHud.overlayBossCardEnabled,
+              bossCardAnchor: devHud.overlayBossCardAnchor,
+              bossCardOffsetX: devHud.overlayBossCardOffsetX,
+              bossCardOffsetY: devHud.overlayBossCardOffsetY,
+              bossCardScale: devHud.overlayBossCardScale,
+            }}
+          />
+        </Suspense>
+        )
+      })()}
+
       {round && roundClock >= podiumStartsAt(round) && reportDismissedId !== round.id && (
         <Suspense fallback={null}>
           <CombatReportModal round={round} onClose={controls ? () => setReportDismissedId(round.id) : undefined} />
@@ -4150,7 +4656,7 @@ function Overlay() {
 
       {localPreview && casinoHallPreview && <Suspense fallback={null}><CasinoHallPreview onClose={() => setCasinoHallPreview(false)} /></Suspense>}
       {localPreview && auctionHallPreview && <Suspense fallback={null}><AuctionHallPreview onClose={() => setAuctionHallPreview(false)} /></Suspense>}
-      {localPreview && !casinoHallPreview && !auctionHallPreview && <DevRenderPanel referenceWater={referenceWater} sea={seaActive} kitt={kittArenaActive} arena={myrskymeriActive || cavernActive || kittArenaActive || sandwormArenaActive || gunslingerArenaActive || lilithArenaActive || godzillaArenaActive || bossId === 'jackpot' || bossId === 'mimic'} />}
+      {localPreview && !casinoHallPreview && !auctionHallPreview && <DevRenderPanel referenceWater={referenceWater} sea={seaActive} kitt={kittArenaActive} arena={myrskymeriActive || ikiV2Active || cavernActive || kittArenaActive || sandwormArenaActive || gunslingerArenaActive || lilithArenaActive || godzillaArenaActive || muumipappaArenaActive || wowPlayerArenaActive || bossId === 'jackpot' || bossId === 'mimic'} />}
 
       {localPreview && (
         <aside className="trial-panel">
@@ -4185,6 +4691,10 @@ function Overlay() {
                   onClick={() => chooseBoss('lilith')}>Lilith · Veritemppeli</button>}
                 {preview && !roundActive && <button type="button" aria-pressed={godzillaArenaActive}
                   onClick={() => chooseBoss('godzilla')}>Godzilla · Kaiju</button>}
+                {preview && !roundActive && <button type="button" aria-pressed={muumipappaArenaActive}
+                  onClick={() => chooseBoss('muumipappa')}>🎩 Muumipappa · Muumitalo</button>}
+                {preview && !roundActive && <button type="button" aria-pressed={wowPlayerArenaActive}
+                  onClick={() => chooseBoss('wow-player')}>🖥️ WoW-pelaaja · Meemi</button>}
                 {preview && <button type="button" aria-pressed={bossId === 'jackpot'}
                   onClick={() => chooseBoss('jackpot')}>🎰 Onnenpotti · Kasino</button>}
                 {preview && <button type="button" aria-pressed={bossId === 'mimic'}
@@ -4268,6 +4778,50 @@ function Overlay() {
                     <button type="button" onClick={() => startGodzillaPracticeRaid(12)}>Testiraidi (12 pel.)</button>
                     <button type="button" onClick={() => startGodzillaPracticeRaid(godzillaPartySize, { outcome: 'victory' })}>Voitto + Arkku</button>
                     <button type="button" onClick={() => startGodzillaPracticeRaid(godzillaPartySize, { outcome: 'defeat' })}>Tappio-testi</button>
+                  </>
+                )}
+                {muumipappaActive && (
+                  <>
+                    <div style={{ display: 'flex', gap: 4, width: '100%' }}>
+                      {([1, 5, 12] as const).map(n => (
+                        <button key={n} type="button" aria-pressed={muumipappaPartySize === n} style={{ flex: 1 }} onClick={() => setMuumipappaPartySize(n)}>
+                          {n} pel.
+                        </button>
+                      ))}
+                    </div>
+                    {muumipappaMoves.map(([move, label]) => (
+                      <button key={move} type="button" onClick={() => triggerMuumipappaLocalMove(move as MuumipappaMove)}>{label}</button>
+                    ))}
+                    <button type="button" aria-pressed={muumipappaRainPreview} onClick={() => setMuumipappaRainPreview(r => !r)}>
+                      {muumipappaRainPreview ? '🌧 Sää: Sade PÄÄLLÄ' : '☀️ Sää: Selkeä'}
+                    </button>
+                    <button type="button" onClick={() => startMuumipappaPracticeRaid(1)}>Testiraidi (1 pel.)</button>
+                    <button type="button" onClick={() => startMuumipappaPracticeRaid(5)}>Testiraidi (5 pel.)</button>
+                    <button type="button" onClick={() => startMuumipappaPracticeRaid(12)}>Testiraidi (12 pel.)</button>
+                    <button type="button" onClick={() => startMuumipappaPracticeRaid(muumipappaPartySize, { outcome: 'victory' })}>Voitto + Arkku</button>
+                    <button type="button" onClick={() => startMuumipappaPracticeRaid(muumipappaPartySize, { outcome: 'defeat' })}>Tappio-testi</button>
+                  </>
+                )}
+                {wowPlayerActive && (
+                  <>
+                    <div style={{ display: 'flex', gap: 4, width: '100%' }}>
+                      {([1, 5, 12] as const).map(n => (
+                        <button key={n} type="button" aria-pressed={wowPlayerPartySize === n} style={{ flex: 1 }} onClick={() => setWowPlayerPartySize(n)}>
+                          {n} pel.
+                        </button>
+                      ))}
+                    </div>
+                    {wowPlayerMoves.map(([move, label]) => (
+                      <button key={move} type="button" onClick={() => triggerWowPlayerLocalMove(move as WowPlayerMove)}>{label}</button>
+                    ))}
+                    <button type="button" aria-pressed={wowPlayerRainPreview} onClick={() => setWowPlayerRainPreview(r => !r)}>
+                      {wowPlayerRainPreview ? '☀️ Sää: Verhot auki (Häikäisy)' : '🪟 Sää: Verhot kiinni'}
+                    </button>
+                    <button type="button" onClick={() => startWowPlayerPracticeRaid(1)}>Testiraidi (1 pel.)</button>
+                    <button type="button" onClick={() => startWowPlayerPracticeRaid(5)}>Testiraidi (5 pel.)</button>
+                    <button type="button" onClick={() => startWowPlayerPracticeRaid(12)}>Testiraidi (12 pel.)</button>
+                    <button type="button" onClick={() => startWowPlayerPracticeRaid(wowPlayerPartySize, { outcome: 'victory' })}>Voitto + Arkku</button>
+                    <button type="button" onClick={() => startWowPlayerPracticeRaid(wowPlayerPartySize, { outcome: 'defeat' })}>Tappio-testi</button>
                   </>
                 )}
                 {gunslingerActive && (
@@ -4354,20 +4908,40 @@ function Overlay() {
                     <button type="button" onClick={() => startKittPracticeRaid(kittPartySize, { outcome: 'defeat' })}>Tappio-testi</button>
                   </>
                 )}
-                {cavernActive && !roundActive && <button type="button" onClick={() => {
-                  triggerTest('reset')
-                  setLocalSpiderArrivalAt(performance.now())
-                }}>Varjolukin laskeutuminen</button>}
+                {cavernActive && !roundActive && (
+                  <>
+                    <div style={{ display: 'flex', gap: 4, width: '100%' }}>
+                      {([1, 5, 12] as const).map(n => (
+                        <button key={n} type="button" aria-pressed={spiderPartySize === n} style={{ flex: 1 }} onClick={() => setSpiderPartySize(n)}>
+                          {n} pel.
+                        </button>
+                      ))}
+                    </div>
+                    <button type="button" onClick={() => {
+                      triggerTest('reset')
+                      setLocalSpiderArrivalAt(performance.now())
+                    }}>Varjolukin laskeutuminen</button>
+                  </>
+                )}
                 {(seaActive || graveyardActive || cavernActive) && !roundActive && <button type="button" onClick={() => triggerTest('raid10')}>Testiraidi (12 pelaajaa)</button>}
+                {ikiActive && (
+                  <div style={{ display: 'flex', gap: 4, width: '100%' }}>
+                    {([1, 5, 12] as const).map(n => (
+                      <button key={n} type="button" aria-pressed={ikiPartySize === n} style={{ flex: 1 }} onClick={() => setIkiPartySize(n)}>
+                        {n} pel.
+                      </button>
+                    ))}
+                  </div>
+                )}
                 {ikiActive && ikiMoves.map(([move, label]) => (
                   <button type="button" key={move} onClick={() => iki.play(move)}>{label}</button>
                 ))}
                 {actionsForBoss(roundView ? roundView.bossId : bossId)
-                  .filter(([kind]) => (!seaActive && !graveyardActive && !kittArenaActive && !sandwormArenaActive && !gunslingerArenaActive && !lilithArenaActive && !godzillaArenaActive) || ['boss', 'shatter', 'damage', 'fireball', 'ultimate', 'gear', 'destroy', 'chest_demo'].includes(kind))
+                  .filter(([kind]) => (!seaActive && !graveyardActive && !kittArenaActive && !sandwormArenaActive && !gunslingerArenaActive && !lilithArenaActive && !godzillaArenaActive && !muumipappaArenaActive && !wowPlayerArenaActive) || ['boss', 'shatter', 'damage', 'fireball', 'ultimate', 'gear', 'destroy', 'chest_demo'].includes(kind))
                   .filter(([kind]) => !cavernActive || (kind !== 'raid5' && kind !== 'raid10'))
                   .map(([key, label]) => (
                   <button type="button" key={key} onClick={() => triggerTest(key)}>
-                    {key === 'shatter' && kittArenaActive ? 'K.I.T.T. räjähdys & arkku' : key === 'shatter' && sandwormArenaActive ? 'Hiekkamato kuolema & arkku' : key === 'shatter' && gunslingerArenaActive ? 'Billy the Kid kuolema & arkku' : key === 'shatter' && lilithArenaActive ? 'Lilith kuolema & arkku' : key === 'shatter' && godzillaArenaActive ? 'Godzilla kuolema & arkku' : label}
+                    {key === 'shatter' && kittArenaActive ? 'K.I.T.T. räjähdys & arkku' : key === 'shatter' && sandwormArenaActive ? 'Hiekkamato kuolema & arkku' : key === 'shatter' && gunslingerArenaActive ? 'Billy the Kid kuolema & arkku' : key === 'shatter' && lilithArenaActive ? 'Lilith kuolema & arkku' : key === 'shatter' && godzillaArenaActive ? 'Godzilla kuolema & arkku' : key === 'shatter' && muumipappaArenaActive ? 'Muumipappa kuolema & arkku' : key === 'shatter' && wowPlayerArenaActive ? 'WoW-pelaaja kuolema & arkku' : label}
                   </button>
                 ))}
                 <button type="button" className="trial-reset" onClick={() => {
@@ -4390,6 +4964,13 @@ function Overlay() {
                   setGodzillaTrial(godzillaArenaActive ? { move: 'intro', at: performance.now() } : undefined)
                   setGodzillaLocalPopups([])
                   setGodzillaLocalHits({})
+                  setMuumipappaTrial(muumipappaArenaActive ? { move: 'intro', at: performance.now() } : undefined)
+                  setMuumipappaLocalPopups([])
+                  setMuumipappaLocalHits({})
+                  setWowPlayerTrial(wowPlayerArenaActive ? { move: 'intro', at: performance.now() } : undefined)
+                  setWowPlayerLocalPopups([])
+                  setWowPlayerLocalHits({})
+                  setWowLocalPuddle(false)
                   triggerTest('reset')
                   demoEngine.current = undefined
                   setDemoTable(undefined)

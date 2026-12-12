@@ -35,6 +35,8 @@ import { sandwormCombat, pickSandwormCluster } from '../src/cards/sandwormCombat
 import { gunslingerCombat, pickQuickDrawTargets } from '../src/cards/gunslingerCombat.mjs'
 import { lilithCombat, pickLilithTargets } from '../src/cards/lilithCombat.mjs'
 import { godzillaCombat, pickGodzillaCluster } from '../src/cards/godzillaCombat.mjs'
+import { muumipappaCombat, pickMuumipappaTargets } from '../src/cards/muumipappaCombat.mjs'
+import { wowPlayerCombat, pickWowPlayerTargets } from '../src/cards/wowPlayerCombat.mjs'
 import { minotaurCombat } from '../src/cards/minotaurCombat.mjs'
 import { MIMIC_DISGUISE_HP_FLOOR, mimicCombat, mimicPowerMax, mimicPowerPerSteal, mimicRotation, pickMimicTargets } from '../src/cards/mimicCombat.mjs'
 import { spiderArrival } from '../src/cards/varjolukkiCinematic.mjs'
@@ -512,7 +514,7 @@ export function rollChestDrops(round, simEntries) {
     launchOffset += 520
   }
 
-  const weatherDrops = (round.weather === 'rain' || round.weather === 'sandstorm')
+  const weatherDrops = (round.weather === 'rain' || round.weather === 'sandstorm' || round.weather === 'sunlight')
     ? addRainLoot(drops, Math.random, round.weather, round.weatherRules)
     : drops
   return addPartyLoot(weatherDrops, partyAuras(round.slots).lootQuantity)
@@ -1384,6 +1386,165 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
           }
         }
         cursor += skill.durationMs
+      } else if (round.bossId === 'muumipappa') {
+        // Rotate Muumipappa (Haulikko & Muumitalo + Mörkö AoE Freeze) 4 signature skills:
+        // 1) shotgun_blast (blunderbuss buckshot spread -> 3 targets)
+        // 2) groke_freeze  (valley darkens & Mörkö glides across the pelipöytä -> AoE DMG + Frozen!)
+        // 3) pipe_smoke    (thick pipe smoke rings -> 3 targets Blind 30% miss for 2 rounds)
+        // 4) double_barrel (rapid twin heavy blasts -> 2 targets heavy DMG + Stun!)
+        const move = ['shotgun_blast', 'groke_freeze', 'pipe_smoke', 'double_barrel'][(bossTurnCount - 1) % 4]
+        const skill = muumipappaCombat[move]
+        const anchor = pickTankOr(living, living[bossTurnCount % living.length]).target
+        const targets = move === 'groke_freeze'
+          ? [...living]
+          : pickMuumipappaTargets(living, round.slots, skill.maxTargets ?? 3, anchor)
+        const targetIds = targets.map(hero => hero.slot.id)
+        const targetNames = targets.map(labelOf).join(', ')
+        timeline.push({
+          id: nextId(),
+          atMs: cursor,
+          kind: 'muumipappa_move',
+          muumipappaMove: move,
+          targetId: targetIds[0],
+          muumipappaTargets: targetIds,
+          bossHp,
+          ticker: move === 'shotgun_blast'
+            ? `💥 Muumipappa: ${skill.label} → ${targetNames}!`
+            : move === 'groke_freeze'
+              ? `❄️ Muumipappa: ${skill.label} — Mörkö jäädyttää pelipöydän!`
+              : move === 'pipe_smoke'
+                ? `💨 Muumipappa: ${skill.label} → ${targetNames} (Sokeus 30%)!`
+                : `🔫 Muumipappa: ${skill.label} → ${targetNames} (Stun)!`,
+        })
+        const impactTimes = skill.impactTimesMs ?? [skill.impactMs]
+        const hitCount = impactTimes.length
+        for (let hi = 0; hi < hitCount; hi++) {
+          const impactAt = cursor + impactTimes[hi]
+          const isFinalHit = hi === hitCount - 1
+          for (const hero of targets) {
+            if (hero.hp <= 0) continue
+            const perHitBase = hitCount > 1 ? skill.baseDamage / hitCount : skill.baseDamage
+            const { dmg, blocked, guarded, dodged, critical } = applyDamageToHero(hero, perHitBase * sizeScale)
+            if (!dodged) addUlt(hero, ultGainDamaged + (guarded ? 6 : 0))
+            const frozen = isFinalHit && move === 'groke_freeze' && !dodged && hero.hp > 0
+            if (frozen) hero.frozen = true
+            const stunned = isFinalHit && move === 'double_barrel' && !dodged && hero.hp > 0
+            if (stunned) {
+              hero.stunTurns = Math.max(hero.stunTurns, skill.stunRounds ?? 1)
+              hero.stunned = true
+            }
+            const blinded = isFinalHit && move === 'pipe_smoke' && hero.hp > 0
+            if (blinded) {
+              hero.blindRoundsLeft = Math.max(hero.blindRoundsLeft ?? 0, skill.missRounds ?? 2)
+            }
+            timeline.push({
+              id: nextId(),
+              atMs: impactAt,
+              kind: 'muumipappa_hit',
+              muumipappaMove: move,
+              targetId: hero.slot.id,
+              damage: dmg,
+              critical: critical || undefined,
+              shieldBlocked: blocked,
+              shieldAfter: hero.shieldHp,
+              slotHp: hero.hp,
+              ultAfter: hero.ult,
+              guarded,
+              dodged,
+              frozen: frozen || undefined,
+              stunned: stunned || undefined,
+              stunTurns: stunned ? (skill.stunRounds ?? 1) : undefined,
+              blinded: blinded || undefined,
+              bossHp,
+            })
+            if (hero.hp === 0) {
+              timeline.push({ id: nextId(), atMs: impactAt + 180, kind: 'card_down', targetId: hero.slot.id, slotHp: 0, bossHp })
+            }
+          }
+        }
+        cursor += skill.durationMs
+      } else if (round.bossId === 'wow-player') {
+        // Rotate WoW Player Meme ("Sotamestari / Ei Elämää") 4 signature skills:
+        // 1) keyboard_smash (flying RGB keycaps -> 3 targets DMG + Stun!)
+        // 2) energy_spill   (toxic green energy drink flood -> AoE DMG + Fear/Weakened -20%!)
+        // 3) mic_rage       (headset raid-leader scream -> AoE DMG + Fear + Blind 30%!)
+        // 4) hot_pocket     (2 flaming pizza slices -> 2 targets heavy DMG + Burn!)
+        const move = ['keyboard_smash', 'energy_spill', 'mic_rage', 'hot_pocket'][(bossTurnCount - 1) % 4]
+        const skill = wowPlayerCombat[move]
+        const anchor = pickTankOr(living, living[bossTurnCount % living.length]).target
+        const targets = move === 'energy_spill' || move === 'mic_rage'
+          ? [...living]
+          : pickWowPlayerTargets(living, round.slots, skill.maxTargets ?? 3, anchor)
+        const targetIds = targets.map(hero => hero.slot.id)
+        const targetNames = targets.map(labelOf).join(', ')
+        if (move === 'energy_spill' || move === 'mic_rage') {
+          partyFearRoundsLeft = Math.max(partyFearRoundsLeft, skill.fearRounds ?? 2)
+        }
+        timeline.push({
+          id: nextId(),
+          atMs: cursor,
+          kind: 'wow_player_move',
+          wowPlayerMove: move,
+          targetId: targetIds[0],
+          wowPlayerTargets: targetIds,
+          bossHp,
+          ticker: move === 'keyboard_smash'
+            ? `⌨️ WoW-pelaaja: ${skill.label} → ${targetNames} (Stun)!`
+            : move === 'energy_spill'
+              ? `🥫 WoW-pelaaja: ${skill.label} — Tahmea myrkkylätäkkö!`
+              : move === 'mic_rage'
+                ? `🎧 WoW-pelaaja: ${skill.label} — MINUS 50 DKP!`
+                : `🍕 WoW-pelaaja: ${skill.label} → ${targetNames} (Poltto)!`,
+        })
+        const impactTimes = skill.impactTimesMs ?? [skill.impactMs]
+        const hitCount = impactTimes.length
+        for (let hi = 0; hi < hitCount; hi++) {
+          const impactAt = cursor + impactTimes[hi]
+          const isFinalHit = hi === hitCount - 1
+          for (const hero of targets) {
+            if (hero.hp <= 0) continue
+            const perHitBase = hitCount > 1 ? skill.baseDamage / hitCount : skill.baseDamage
+            const { dmg, blocked, guarded, dodged, critical } = applyDamageToHero(hero, perHitBase * sizeScale)
+            if (!dodged) addUlt(hero, ultGainDamaged + (guarded ? 6 : 0))
+            const stunned = isFinalHit && move === 'keyboard_smash' && !dodged && hero.hp > 0
+            if (stunned) {
+              hero.stunTurns = Math.max(hero.stunTurns, skill.stunRounds ?? 1)
+              hero.stunned = true
+            }
+            const feared = isFinalHit && (move === 'energy_spill' || move === 'mic_rage')
+            const blinded = isFinalHit && move === 'mic_rage' && hero.hp > 0
+            if (blinded) {
+              hero.blindRoundsLeft = Math.max(hero.blindRoundsLeft ?? 0, skill.missRounds ?? 2)
+            }
+            const burning = isFinalHit && move === 'hot_pocket' && !dodged && hero.hp > 0
+            if (burning) hero.burningTurns = Math.max(hero.burningTurns, 2)
+            timeline.push({
+              id: nextId(),
+              atMs: impactAt,
+              kind: 'wow_player_hit',
+              wowPlayerMove: move,
+              targetId: hero.slot.id,
+              damage: dmg,
+              critical: critical || undefined,
+              shieldBlocked: blocked,
+              shieldAfter: hero.shieldHp,
+              slotHp: hero.hp,
+              ultAfter: hero.ult,
+              guarded,
+              dodged,
+              stunned: stunned || undefined,
+              stunTurns: stunned ? (skill.stunRounds ?? 1) : undefined,
+              feared: feared || undefined,
+              blinded: blinded || undefined,
+              burning: burning || undefined,
+              bossHp,
+            })
+            if (hero.hp === 0) {
+              timeline.push({ id: nextId(), atMs: impactAt + 180, kind: 'card_down', targetId: hero.slot.id, slotHp: 0, bossHp })
+            }
+          }
+        }
+        cursor += skill.durationMs
       } else if (round.bossId === 'minotaur') {
         const move = bossTurnCount % 2 === 1 ? 'gore' : 'strike'
         const skill = minotaurCombat[move]
@@ -2223,7 +2384,7 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
               ticker: blindMiss
                 ? `💨 ${labelOf(actor)} oli sokeutettu (savupommi) ja löi ohi!`
                 : weatherMiss
-                  ? `🌪 ${labelOf(actor)} löi ohi ${round.weather === 'sandstorm' ? 'hiekkamyrskyssä' : 'sateessa'}!`
+                  ? `${round.weather === 'sunlight' ? '☀️' : '🌪'} ${labelOf(actor)} löi ohi ${round.weather === 'sandstorm' ? 'hiekkamyrskyssä' : round.weather === 'sunlight' ? 'häikäisevässä auringonvalossa' : 'sateessa'}!`
                   : `${labelOf(actor)} löi ohi.`,
             })
             return
@@ -2378,7 +2539,7 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
       },
     ]),
   )
-  if (round.bossId === 'iki-turso' || round.bossId === 'kalma' || round.bossId === 'kitt' || round.bossId === 'sandworm' || round.bossId === 'gunslinger' || round.bossId === 'lilith' || round.bossId === 'godzilla' || round.bossId === 'minotaur' || isMimic) timeline.sort((a, b) => a.atMs - b.atMs)
+  if (round.bossId === 'iki-turso' || round.bossId === 'kalma' || round.bossId === 'kitt' || round.bossId === 'sandworm' || round.bossId === 'gunslinger' || round.bossId === 'lilith' || round.bossId === 'godzilla' || round.bossId === 'muumipappa' || round.bossId === 'wow-player' || round.bossId === 'minotaur' || isMimic) timeline.sort((a, b) => a.atMs - b.atMs)
   return { timeline, durationMs, winner, bossHp, outcomes, chestDrops, combatReport }
 }
 
@@ -3225,7 +3386,7 @@ export function createWorkshopEngine({
         round: {
           id: nextId(),
           phase: 'PLAY_CARD',
-          weather: input?.weather === 'rain' || input?.weather === 'sandstorm' || input?.weather === 'clear'
+          weather: input?.weather === 'rain' || input?.weather === 'sandstorm' || input?.weather === 'sunlight' || input?.weather === 'clear'
             ? input.weather
             : rollRaidWeather(Math.random, boss.id, weatherRules),
           weatherRules,

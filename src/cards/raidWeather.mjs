@@ -7,7 +7,12 @@ export const sandstormMissChance = 0.20
 export const sandstormBonus = 0.30
 export const sandstormDescription = 'Hiekkamyrsky · Pelaajien huti +20 % · Voitosta saalista +30 %'
 
-export const weatherEffectIds = Object.freeze(['rain', 'sandstorm'])
+export const sunlightChance = 0.30
+export const sunlightMissChance = 0.20
+export const sunlightBonus = 0.30
+export const sunlightDescription = 'Häikäisy (Verhot auki) · Pelaajien huti +20 % · Voitosta saalista +30 %'
+
+export const weatherEffectIds = Object.freeze(['rain', 'sandstorm', 'sunlight'])
 
 export const weatherEffectBounds = Object.freeze({
   chance: { min: 0, max: 1 },
@@ -29,6 +34,12 @@ export const defaultWeatherRules = Object.freeze({
     missChance: sandstormMissChance,
     dropBonus: sandstormBonus,
   }),
+  sunlight: Object.freeze({
+    chance: sunlightChance,
+    bossDamageBonus: 0,
+    missChance: sunlightMissChance,
+    dropBonus: sunlightBonus,
+  }),
 })
 
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -49,6 +60,7 @@ export function normalizeWeatherRules(raw) {
   return {
     rain: normalizeWeatherEffect('rain', raw?.rain),
     sandstorm: normalizeWeatherEffect('sandstorm', raw?.sandstorm),
+    sunlight: normalizeWeatherEffect('sunlight', raw?.sunlight),
   }
 }
 
@@ -67,15 +79,18 @@ export function weatherPoolForBoss(bossId) {
   if (bossId === 'jackpot') return []
   if (bossId === 'sandworm') return ['sandstorm']
   if (bossId === 'gunslinger') return ['sandstorm', 'rain']
+  if (bossId === 'wow-player') return ['sunlight']
   return ['rain']
 }
 
 export function weatherKindForBoss(bossId) {
-  return bossId === 'sandworm' ? 'sandstorm' : 'rain'
+  if (bossId === 'sandworm') return 'sandstorm'
+  if (bossId === 'wow-player') return 'sunlight'
+  return 'rain'
 }
 
 export function weatherEffectConfig(weather, weatherRules) {
-  if (weather !== 'rain' && weather !== 'sandstorm') {
+  if (weather !== 'rain' && weather !== 'sandstorm' && weather !== 'sunlight') {
     return { chance: 0, bossDamageBonus: 0, missChance: 0, dropBonus: 0 }
   }
   const rules = normalizeWeatherRules(weatherRules)
@@ -125,9 +140,9 @@ export function weatherDropBonus(weather, weatherRules = undefined) {
 
 /** @param {string | undefined} weather @param {any} [weatherRules] */
 export function weatherDescription(weather, weatherRules = undefined) {
-  if (weather !== 'rain' && weather !== 'sandstorm') return ''
+  if (weather !== 'rain' && weather !== 'sandstorm' && weather !== 'sunlight') return ''
   const cfg = weatherEffectConfig(weather, weatherRules)
-  const title = weather === 'sandstorm' ? 'Hiekkamyrsky' : 'Vesisade'
+  const title = weather === 'sandstorm' ? 'Hiekkamyrsky' : weather === 'sunlight' ? 'Häikäisy (Verhot auki)' : 'Vesisade'
   const parts = [title]
   if (cfg.bossDamageBonus > 0) parts.push(`Bossin vahinko +${Math.round(cfg.bossDamageBonus * 100)} %`)
   if (cfg.missChance > 0) parts.push(`Pelaajien huti +${Math.round(cfg.missChance * 100)} %`)

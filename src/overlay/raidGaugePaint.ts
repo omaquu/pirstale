@@ -1,6 +1,6 @@
 import type { BossKind } from '../cards/card'
 
-export const raidDebuffPlateSize = { width: 256, height: 56 }
+export const raidDebuffPlateSize = { width: 296, height: 56 }
 export const raidHealthPlateSize = { width: 256, height: 96 }
 export const raidBossPlateSize = { width: 768, height: 176 }
 
@@ -25,13 +25,19 @@ export function paintTopDebuffPlate(canvas: HTMLCanvasElement, active: Record<st
   const ctx = canvas.getContext('2d')
   if (!ctx) return
   ctx.clearRect(0, 0, canvas.width, canvas.height)
+  const sockets: { key: string; icon: string; glow: string; bg: string }[] = [...DEBUFF_SOCKETS]
+  if (active.weatherSandstorm) {
+    sockets.push({ key: 'weatherSandstorm', icon: '🌪', glow: '#f0a848', bg: '#3a240a' })
+  } else if (active.weatherSunlight) {
+    sockets.push({ key: 'weatherSunlight', icon: '☀️', glow: '#ffe45c', bg: '#3d3008' })
+  }
   const slotW = 38
   const gap = 3
-  const totalW = DEBUFF_SOCKETS.length * slotW + (DEBUFF_SOCKETS.length - 1) * gap
+  const totalW = sockets.length * slotW + (sockets.length - 1) * gap
   const startX = (canvas.width - totalW) / 2
   const cy = canvas.height / 2
 
-  DEBUFF_SOCKETS.forEach((sock, i) => {
+  sockets.forEach((sock, i) => {
     const on = Boolean(active[sock.key])
     const cx = startX + i * (slotW + gap) + slotW / 2
     ctx.save()
@@ -195,6 +201,8 @@ const BOSS_BAR_COLORS: Record<BossKind, [string, string, string]> = {
   gunslinger: ['#b8521c', '#f2b84b', '#e68c32'],
   lilith: ['#8f0c18', '#ff4c2e', '#d9281e'],
   godzilla: ['#0e5c8c', '#54f0ff', '#38d8ff'],
+  muumipappa: ['#2a5d94', '#9cd8ff', '#5cb4f2'],
+  'wow-player': ['#2b9e22', '#7dff4a', '#4df038'],
   jackpot: ['#b8860b', '#ffe066', '#ff4fa3'],
   mimic: ['#7a0f3a', '#ffd23a', '#ff2a5a'],
   minotaur: ['#a95b2e', '#e7bf83', '#dc984b'],

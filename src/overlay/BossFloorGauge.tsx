@@ -7,6 +7,7 @@ import { cardWaterHeight } from './ikiTurso/SeaFloatMotion'
 import { ikiDiveWaterContacts, introWaterContact, type IkiTrial } from './ikiTurso/rig'
 import { caveFloorHeight } from './scenes/SpiderCavern'
 import { KALMA_ORIGIN } from './kalma/kalmaTrial'
+import { useDevRenderSettings } from './devRenderSettings'
 
 export function BossFloorGauge({
   bossId,
@@ -17,6 +18,7 @@ export function BossFloorGauge({
   weaknesses,
   chestMode,
   seaTrial,
+  ikiV2 = false,
   reducedMotion,
 }: {
   bossId: BossKind
@@ -27,15 +29,19 @@ export function BossFloorGauge({
   weaknesses: string[]
   chestMode: boolean
   seaTrial?: IkiTrial
+  ikiV2?: boolean
   reducedMotion: boolean
 }) {
   const plaque = useRef<Mesh>(null)
-  const sea = bossId === 'iki-turso'
+  const dev = useDevRenderSettings()
+  const sea = bossId === 'iki-turso' && !ikiV2
   const spider = bossId === 'spider'
   const kitt = bossId === 'kitt'
   const sandworm = bossId === 'sandworm'
   const gunslinger = bossId === 'gunslinger'
-  const shallow = sea || spider || kitt || sandworm || gunslinger
+  const muumipappa = bossId === 'muumipappa'
+  const wowPlayer = bossId === 'wow-player'
+  const shallow = sea || spider || kitt || sandworm || gunslinger || muumipappa || wowPlayer || ikiV2
   // The Mimic's plaque replaces the Onnenpotti reel stand, tilted the same way.
   const mimic = bossId === 'mimic'
   const origin = bossId === 'kalma' ? KALMA_ORIGIN : undefined
@@ -52,11 +58,11 @@ export function BossFloorGauge({
       for (let col = -4; col <= 4; col++) for (let row = -1; row <= 1; row++) {
         crest = Math.max(crest, cardWaterHeight(col * .285, z + row * .2615, t, age, contacts))
       }
-      mesh.position.y = crest + .035
+      mesh.position.y = crest + .035 + dev.tableBossBarY
     } else if (origin) {
       const view = camera.matrixWorld.elements
       const yaw = Math.atan2(view[8], view[10])
-      mesh.position.set(origin[0] + Math.sin(yaw) * .88, origin[1] + .72, origin[2] + Math.cos(yaw) * .88)
+      mesh.position.set(origin[0] + Math.sin(yaw) * .88 + dev.tableBossBarX, origin[1] + .72 + dev.tableBossBarY, origin[2] + Math.cos(yaw) * .88 + dev.tableBossBarZ)
       mesh.quaternion.copy(camera.quaternion)
     }
   })
@@ -87,10 +93,23 @@ export function BossFloorGauge({
     tex.needsUpdate = true
   }, [tex, bossId, bossName, bossHp, bossMaxHp, resKey, weakKey, chestMode])
 
+  if (!dev.tableBossBarVisible) return null
+
+  const baseY = mimic ? .21 : spider ? caveFloorHeight(0, z) + .035 : kitt ? .012 : sandworm ? .085 : gunslinger ? .045 : (muumipappa || wowPlayer || ikiV2) ? .115 : shallow ? -.065 : .036
+  const basePitch = mimic ? -Math.PI / 2 + .42 : (dev.tableBossBarPitch * Math.PI) / 180
+  const yawRad = (dev.tableBossBarYaw * Math.PI) / 180
+
   return (
-    <mesh ref={plaque} name="Raid boss health plaque" position={[0, mimic ? .21 : spider ? caveFloorHeight(0, z) + .035 : kitt ? .012 : sandworm ? .085 : gunslinger ? .045 : shallow ? -.065 : .036, z]} rotation={[mimic ? -Math.PI / 2 + .42 : -Math.PI / 2, 0, 0]} renderOrder={11}>
+    <mesh
+      ref={plaque}
+      name="Raid boss health plaque"
+      position={[dev.tableBossBarX, baseY + dev.tableBossBarY, z + dev.tableBossBarZ]}
+      rotation={[basePitch, yawRad, 0]}
+      scale={dev.tableBossBarScale}
+      renderOrder={15}
+    >
       <planeGeometry args={origin || shallow ? [2.28, .523] : [2.55, .59]} />
-      <meshBasicMaterial map={tex} transparent alphaTest={.05} depthWrite toneMapped={false} />
+      <meshBasicMaterial map={tex} transparent alphaTest={.05} depthWrite polygonOffset polygonOffsetFactor={-4} polygonOffsetUnits={-4} toneMapped={false} />
     </mesh>
   )
 }

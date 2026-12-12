@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { createPortal, useFrame } from '@react-three/fiber'
 import { useTexture } from '@react-three/drei'
 import {
-  BufferAttribute, DoubleSide, SRGBColorSpace, MathUtils, MeshBasicMaterial, MeshDepthMaterial, PlaneGeometry, ShaderMaterial, Vector2, Vector3,
+  BufferAttribute, DoubleSide, LinearFilter, SRGBColorSpace, MathUtils, MeshBasicMaterial, MeshDepthMaterial, PlaneGeometry, ShaderMaterial, Vector2, Vector3, VideoTexture,
   type Group, type Texture,
 } from 'three'
 import { useArtHostScene } from '../../overlay/ArenaArtLayer'
@@ -167,7 +167,190 @@ void main() {
 }
 `
 
-export function CasinoDepthDealer({ portrait, position, height = 2.45, spinning = false }: {
+const videoVertexShader = /* glsl */ `
+uniform sampler2D uDepth;
+uniform float uRelief;
+uniform vec2 uTexel;
+uniform float uTime;
+uniform float uSpin;
+uniform vec2 uSize;
+varying vec2 vUv;
+varying vec3 vWorld;
+
+float depthAt(vec2 uv) {
+  float d = texture2D(uDepth, uv).r * 0.4;
+  d += texture2D(uDepth, uv + vec2(uTexel.x * 2.0, 0.0)).r * 0.15;
+  d += texture2D(uDepth, uv - vec2(uTexel.x * 2.0, 0.0)).r * 0.15;
+  d += texture2D(uDepth, uv + vec2(0.0, uTexel.y * 2.0)).r * 0.15;
+  d += texture2D(uDepth, uv - vec2(0.0, uTexel.y * 2.0)).r * 0.15;
+  return d;
+}
+
+void main() {
+  vUv = uv;
+  vec3 p = position;
+  p.z += (depthAt(uv) - 0.5) * uRelief;
+  float up = clamp(p.y / uSize.y + 0.5, 0.0, 1.0);
+  p.x -= uSpin * 0.03 * smoothstep(0.35, 0.8, up) * (0.6 + 0.4 * sin(uTime * 3.0));
+  vec4 world = modelMatrix * vec4(p, 1.0);
+  vWorld = world.xyz;
+  gl_Position = projectionMatrix * viewMatrix * world;
+}
+`
+
+const videoFragmentShader = /* glsl */ `
+uniform sampler2D uMap;
+uniform vec3 uLightDir;
+uniform float uKey;
+uniform float uAmbient;
+uniform float uIsVideo;
+varying vec2 vUv;
+varying vec3 vWorld;
+void main() {
+  vec4 c = texture2D(uMap, vUv);
+  if (c.a < 0.42) discard;
+  vec3 lin = uIsVideo > 0.5 ? pow(max(c.rgb, vec3(0.0)), vec3(2.2)) : c.rgb;
+  vec3 n = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
+  float ndl = max(dot(n, normalize(uLightDir)), 0.0);
+  gl_FragColor = vec4(lin * (uAmbient + uKey * ndl), 1.0);
+}
+`
+
+function makeDealerVideo(src: string) {
+  const video = document.createElement('video')
+  video.src = src
+  video.muted = true
+  video.loop = true
+  video.playsInline = true
+  video.crossOrigin = 'anonymous'
+  video.preload = 'auto'
+  return video
+}
+
+function CasinoVideoDealer({ portrait, position, height = 2.45, spinning = false }: {
+  portrait: DealerPortrait
+  position: [number, number, number]
+  height?: number
+  spinning?: boolean
+}) {
+  const art = `${import.meta.env.BASE_URL}cards/market/`
+  const [fallbackImage, fallbackDepth] = useTexture([art + portrait.image, art + portrait.depth]) as Texture[]
+  useMemo(() => {
+    fallbackImage.colorSpace = SRGBColorSpace
+    fallbackImage.needsUpdate = true
+  }, [fallbackImage])
+
+  const img = fallbackImage.image as HTMLImageElement | undefined
+  const srcW = img?.width || 1088
+  const srcH = img?.height || 1920
+  const width = height * srcW / srcH
+  const geometry = useMemo(() => new PlaneGeometry(width, height, 136, 240), [width, height])
+  useEffect(() => () => geometry.dispose(), [geometry])
+
+  const videos = useMemo(() => ({
+    color: makeDealerVideo(art + portrait.video!),
+    depth: portrait.depthVideo ? makeDealerVideo(art + portrait.depthVideo) : undefined,
+  }), [art, portrait.video, portrait.depthVideo])
+
+  const videoTextures = useMemo(() => {
+    const make = (video: HTMLVideoElement) => {
+      const texture = new VideoTexture(video)
+      texture.minFilter = LinearFilter
+      texture.magFilter = LinearFilter
+      texture.generateMipmaps = false
+      return texture
+    }
+    return {
+      color: make(videos.color),
+      depth: videos.depth ? make(videos.depth) : undefined,
+    }
+  }, [videos])
+
+  const material = useMemo(() => new ShaderMaterial({
+    vertexShader: videoVertexShader,
+    fragmentShader: videoFragmentShader,
+    side: DoubleSide,
+    uniforms: {
+      uMap: { value: fallbackImage },
+      uDepth: { value: fallbackDepth },
+      uRelief: { value: 0.28 },
+      uTexel: { value: [1 / srcW, 1 / srcH] },
+      uTime: { value: 0 },
+      uSpin: { value: 0 },
+      uSize: { value: new Vector2(width, height) },
+      uLightDir: { value: new Vector3(0, 0, 1) },
+      uKey: { value: 0.5 },
+      uAmbient: { value: 0.65 },
+      uIsVideo: { value: 0 },
+    },
+  }), [fallbackImage, fallbackDepth, srcW, srcH, width, height])
+
+  const host = useArtHostScene()
+  const anchor = useRef<Group>(null)
+  const caster = useRef<Group>(null)
+  const shadow = useMemo(() => ({
+    hidden: new MeshBasicMaterial({ colorWrite: false, depthWrite: false }),
+    depth: new MeshDepthMaterial({ map: fallbackImage, alphaTest: 0.45, side: DoubleSide }),
+  }), [fallbackImage])
+
+  useEffect(() => {
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+    const list = [videos.color, videos.depth].filter((v): v is HTMLVideoElement => Boolean(v))
+    const start = () => {
+      if (reduced) return
+      for (const v of list) void v.play().catch(() => undefined)
+    }
+    start()
+    window.addEventListener('pointerdown', start, { once: true })
+    return () => {
+      window.removeEventListener('pointerdown', start)
+      for (const v of list) { v.pause(); v.removeAttribute('src'); v.load() }
+      videoTextures.color.dispose()
+      videoTextures.depth?.dispose()
+      material.dispose()
+      shadow.hidden.dispose()
+      shadow.depth.dispose()
+    }
+  }, [videos, videoTextures, material, shadow])
+
+  useFrame(({ clock }, delta) => {
+    const u = material.uniforms
+    if (videos.color.readyState >= 2 && !videos.color.paused && u.uMap.value !== videoTextures.color) {
+      u.uMap.value = videoTextures.color
+      u.uIsVideo.value = 1
+    }
+    if (videos.depth && videoTextures.depth && videos.depth.readyState >= 2 && !videos.depth.paused && u.uDepth.value !== videoTextures.depth) {
+      u.uDepth.value = videoTextures.depth
+    }
+    if (videos.depth && videos.color.readyState >= 2 && videos.depth.readyState >= 2 && Math.abs(videos.depth.currentTime - videos.color.currentTime) > 0.06) {
+      videos.depth.currentTime = videos.color.currentTime
+    }
+    const cfg = getDevRenderSettings()
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches
+    u.uTime.value = still ? 0 : clock.elapsedTime
+    u.uSpin.value = MathUtils.damp(u.uSpin.value, spinning && !still ? 1 : 0, 3, Math.min(delta, 0.05))
+    u.uRelief.value = cfg.dealerDepth * width * 1.15
+    const azimuth = MathUtils.degToRad(cfg.dealerLightAzimuth), elevation = MathUtils.degToRad(cfg.dealerLightElevation)
+    u.uLightDir.value.set(Math.cos(elevation) * Math.sin(azimuth), Math.sin(elevation), Math.cos(elevation) * Math.cos(azimuth))
+    u.uKey.value = cfg.dealerLightIntensity
+    u.uAmbient.value = cfg.dealerAmbient + 0.12
+    if (anchor.current && caster.current) {
+      anchor.current.updateWorldMatrix(true, false)
+      caster.current.matrix.copy(anchor.current.matrixWorld)
+      caster.current.matrixWorldNeedsUpdate = true
+    }
+  })
+
+  return <group position={position}>
+    <group ref={anchor} />
+    <mesh geometry={geometry} material={material} frustumCulled={false} />
+    {createPortal(<group ref={caster} matrixAutoUpdate={false}>
+      <mesh geometry={geometry} material={shadow.hidden} customDepthMaterial={shadow.depth} castShadow frustumCulled={false} />
+    </group>, host)}
+  </group>
+}
+
+function CasinoPhotoDealer({ portrait, position, height = 2.45, spinning = false }: {
   portrait: DealerPortrait
   /** Centre of the photo, in the roulette station's frame. */
   position: [number, number, number]
@@ -231,4 +414,15 @@ export function CasinoDepthDealer({ portrait, position, height = 2.45, spinning 
       <mesh geometry={geometry} material={shadow.hidden} customDepthMaterial={shadow.depth} castShadow frustumCulled={false} />
     </group>, host)}
   </group>
+}
+
+export function CasinoDepthDealer(props: {
+  portrait: DealerPortrait
+  /** Centre of the photo, in the roulette station's frame. */
+  position: [number, number, number]
+  height?: number
+  spinning?: boolean
+}) {
+  if (props.portrait.video) return <CasinoVideoDealer {...props} />
+  return <CasinoPhotoDealer {...props} />
 }

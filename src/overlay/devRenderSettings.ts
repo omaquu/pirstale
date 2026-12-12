@@ -14,6 +14,11 @@ export type PaletteMode =
   | 'gameboy4'
 
 export type SplatShapeMode = 'auto' | 'square' | 'round'
+/** Manual render pipeline selector for Iki-Turso: high-detail original React pipeline vs archived HTML iframe vs procedural V2. */
+export type RenderPipelineMode = 'iki-react' | 'iki-archive-html' | 'iki-v2'
+export type HudAnchor = 'bottom-center' | 'top-center' | 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'
+export type OverlayDeckLayout = 'row' | 'fan'
+export type OverlayDeckDirection = 'left' | 'right'
 /** 'iki' is Iki-Turso's whole-frame look (fine raster, glow, vignette, soft colour grade), usable on any arena. */
 export type RasterStyle = 'none' | 'lcd' | 'scanline' | 'halftone' | 'posterize' | 'rgb' | 'iki'
 export const RASTER_STYLE_INDEX: Record<RasterStyle, number> = { none: 0, lcd: 1, scanline: 2, halftone: 3, posterize: 4, rgb: 5, iki: 6 }
@@ -64,10 +69,31 @@ export type DevRenderSettings = Record<CrtTuningKey, number> & {
   cinematicCamera: boolean
   tablePixelate: boolean
   tableAdaptivePixels: boolean
+  tableSupersample2x: boolean
+  tableHardPixel: boolean
+  tablePaletteEnabled: boolean
+  tablePalette: PaletteMode
+  tableOutline: boolean
+  tableOutlineStrength: number
   tableDither: boolean
   tablePixelSize: number
   tableCreaseStrength: number
   tableDitherStrength: number
+  /** Independent render settings for player hero characters (ArenaArtLayer kind="actors"). */
+  playerAdaptivePixels: boolean
+  playerPixelSize: number
+  playerSupersample2x: boolean
+  playerHardPixel: boolean
+  playerSplatShape: SplatShapeMode
+  playerPaletteEnabled: boolean
+  playerPalette: PaletteMode
+  playerDither: number
+  playerOutline: boolean
+  playerOutlineStrength: number
+  playerCreaseStrength: number
+  playerRasterStyle: RasterStyle
+  playerRasterStrength: number
+  playerRasterSize: number
   /** The Casino dealer's own pixel layer, separate from the game machines. */
   dealerPixelate: boolean
   dealerPixelSize: number
@@ -89,6 +115,8 @@ export type DevRenderSettings = Record<CrtTuningKey, number> & {
   tableRasterStrength: number
   actorRasterStyle: RasterStyle
   actorRasterStrength: number
+  /** Manual scene render pipeline choice so changing raster style never silently switches scenes. */
+  renderPipeline: RenderPipelineMode
   /** Raster cell size in CSS pixels, so the pattern shows even when the art pixels are tiny. */
   tableRasterSize: number
   actorRasterSize: number
@@ -108,6 +136,38 @@ export type DevRenderSettings = Record<CrtTuningKey, number> & {
   popupScale: number
   popupDuration: number
   popupOpacity: number
+  // Global 3D Tabletop Boss HP Bar transform controls (apply across ALL boss raids!)
+  tableBossBarVisible: boolean
+  tableBossBarX: number
+  tableBossBarY: number
+  tableBossBarZ: number
+  tableBossBarPitch: number
+  tableBossBarYaw: number
+  tableBossBarScale: number
+  // Global Experimental 2D Overlay Boss HP Bar HUD (reuses tabletop boss HP bar canvas!)
+  overlayBossBarEnabled: boolean
+  overlayBossBarAnchor: HudAnchor
+  overlayBossBarOffsetX: number
+  overlayBossBarOffsetY: number
+  overlayBossBarScale: number
+  // Global Experimental 2.5D Playing Card Turn Deck HUD
+  overlayDeckEnabled: boolean
+  overlayDeckLayout: OverlayDeckLayout
+  overlayDeckDirection: OverlayDeckDirection
+  overlayDeckOverlap: number
+  overlayActiveCardOnBossBar: boolean
+  overlayDeckAnchor: HudAnchor
+  overlayDeckOffsetX: number
+  overlayDeckOffsetY: number
+  overlayDeckScale: number
+  overlayDeckFanAngle: number
+  overlayDeckTestCycleCount: number
+  // Global Experimental 2.5D Boss Playing Card Demo
+  overlayBossCardEnabled: boolean
+  overlayBossCardAnchor: HudAnchor
+  overlayBossCardOffsetX: number
+  overlayBossCardOffsetY: number
+  overlayBossCardScale: number
 }
 
 export const DEFAULT_DEV_RENDER_SETTINGS: DevRenderSettings = {
@@ -143,10 +203,30 @@ export const DEFAULT_DEV_RENDER_SETTINGS: DevRenderSettings = {
   cinematicCamera: false,
   tablePixelate: false,
   tableAdaptivePixels: false,
+  tableSupersample2x: true,
+  tableHardPixel: true,
+  tablePaletteEnabled: false,
+  tablePalette: 'darkfantasy24',
+  tableOutline: true,
+  tableOutlineStrength: 0.46,
   tableDither: true,
   tablePixelSize: 3.0,
   tableDitherStrength: .34,
   tableCreaseStrength: .16,
+  playerAdaptivePixels: false,
+  playerPixelSize: 2,
+  playerSupersample2x: true,
+  playerHardPixel: true,
+  playerSplatShape: 'auto',
+  playerPaletteEnabled: false,
+  playerPalette: 'darkfantasy24',
+  playerDither: 0.06,
+  playerOutline: true,
+  playerOutlineStrength: 0.42,
+  playerCreaseStrength: 0,
+  playerRasterStyle: 'none',
+  playerRasterStrength: 0.5,
+  playerRasterSize: 4,
   dealerPixelate: true,
   dealerPixelSize: 2,
   dealerDither: 0.06,
@@ -162,6 +242,7 @@ export const DEFAULT_DEV_RENDER_SETTINGS: DevRenderSettings = {
   tableRasterStrength: 0.5,
   actorRasterStyle: 'none',
   actorRasterStrength: 0.5,
+  renderPipeline: 'iki-react',
   tableRasterSize: 4,
   actorRasterSize: 4,
   emperorKey: 0.07,
@@ -177,6 +258,34 @@ export const DEFAULT_DEV_RENDER_SETTINGS: DevRenderSettings = {
   popupScale: 1.28,
   popupDuration: 3.4,
   popupOpacity: 1.0,
+  tableBossBarVisible: true,
+  tableBossBarX: 0,
+  tableBossBarY: 0,
+  tableBossBarZ: 0,
+  tableBossBarPitch: -90,
+  tableBossBarYaw: 0,
+  tableBossBarScale: 1.0,
+  overlayBossBarEnabled: false,
+  overlayBossBarAnchor: 'bottom-center',
+  overlayBossBarOffsetX: 0,
+  overlayBossBarOffsetY: 0,
+  overlayBossBarScale: 1.0,
+  overlayDeckEnabled: false,
+  overlayDeckLayout: 'row',
+  overlayDeckDirection: 'right',
+  overlayDeckOverlap: 54,
+  overlayActiveCardOnBossBar: true,
+  overlayDeckAnchor: 'bottom-left',
+  overlayDeckOffsetX: 0,
+  overlayDeckOffsetY: 0,
+  overlayDeckScale: 1.0,
+  overlayDeckFanAngle: 14,
+  overlayDeckTestCycleCount: 0,
+  overlayBossCardEnabled: false,
+  overlayBossCardAnchor: 'bottom-right',
+  overlayBossCardOffsetX: 0,
+  overlayBossCardOffsetY: 0,
+  overlayBossCardScale: 1.0,
 }
 
 export const PALETTE_INDEX: Record<PaletteMode, number> = {
@@ -209,12 +318,94 @@ export function adaptivePixelDimensions(width: number, height: number, maxTextur
 }
 
 const STORAGE_KEY = 'pirstale-dev-render-v3'
+const PIPELINE_KEY = 'pirstale-render-pipeline-v1'
+const HUD_STORAGE_KEY = 'pirstale-raid-hud-v1'
+const HUD_ANCHORS = new Set<HudAnchor>(['bottom-center', 'top-center', 'top-left', 'top-right', 'bottom-left', 'bottom-right'])
+const GLOBAL_HUD_KEYS = [
+  'tableBossBarVisible',
+  'tableBossBarX',
+  'tableBossBarY',
+  'tableBossBarZ',
+  'tableBossBarPitch',
+  'tableBossBarYaw',
+  'tableBossBarScale',
+  'overlayBossBarEnabled',
+  'overlayBossBarAnchor',
+  'overlayBossBarOffsetX',
+  'overlayBossBarOffsetY',
+  'overlayBossBarScale',
+  'overlayDeckEnabled',
+  'overlayDeckLayout',
+  'overlayDeckDirection',
+  'overlayDeckOverlap',
+  'overlayActiveCardOnBossBar',
+  'overlayDeckAnchor',
+  'overlayDeckOffsetX',
+  'overlayDeckOffsetY',
+  'overlayDeckScale',
+  'overlayDeckFanAngle',
+  'overlayBossCardEnabled',
+  'overlayBossCardAnchor',
+  'overlayBossCardOffsetX',
+  'overlayBossCardOffsetY',
+  'overlayBossCardScale',
+] as const
+
+function loadSavedPipeline(): RenderPipelineMode {
+  try {
+    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(PIPELINE_KEY) : null
+    if (raw === 'iki-react' || raw === 'iki-archive-html' || raw === 'iki-v2') return raw
+  } catch {}
+  return 'iki-react'
+}
+
+function loadSavedGlobalHud(): Partial<DevRenderSettings> {
+  try {
+    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(HUD_STORAGE_KEY) : null
+    if (!raw) return {}
+    const parsed = JSON.parse(raw) as Partial<DevRenderSettings>
+    const out: Record<string, unknown> = {}
+    for (const k of GLOBAL_HUD_KEYS) {
+      const val = parsed[k]
+      if (val === undefined) continue
+      if (k === 'overlayBossBarAnchor' || k === 'overlayDeckAnchor' || k === 'overlayBossCardAnchor') {
+        if (typeof val === 'string' && HUD_ANCHORS.has(val as HudAnchor)) out[k] = val
+      } else if (k === 'overlayDeckLayout') {
+        if (val === 'row' || val === 'fan') out[k] = val
+      } else if (k === 'overlayDeckDirection') {
+        if (val === 'left' || val === 'right') out[k] = val
+      } else if (typeof DEFAULT_DEV_RENDER_SETTINGS[k] === 'boolean') {
+        if (typeof val === 'boolean') out[k] = val
+      } else if (typeof val === 'number' && Number.isFinite(val)) {
+        out[k] = val
+      }
+    }
+    return out as Partial<DevRenderSettings>
+  } catch {
+    return {}
+  }
+}
+
+function saveGlobalHud(settings: DevRenderSettings) {
+  try {
+    const data: Record<string, unknown> = {}
+    for (const k of GLOBAL_HUD_KEYS) data[k] = settings[k]
+    localStorage.setItem(HUD_STORAGE_KEY, JSON.stringify(data))
+  } catch {}
+}
 const LEGACY_MERIPOYTA_KEY = 'pirstale-dev-render-meripoyta-v1'
 const MERIPOYTA_KEY = 'pirstale-dev-render-meripoyta-v2'
 const VARJOLUKKI_KEY = 'pirstale-dev-render-varjolukki-v1'
 const MERIPOYTA_DEFAULTS: DevRenderSettings = {
   ...DEFAULT_DEV_RENDER_SETTINGS, ...meripoytaProfile,
   palette: 'rich128', splatShape: 'auto', tablePixelate: true, tableAdaptivePixels: true, tablePixelSize: 2,
+  tableSupersample2x: meripoytaProfile.supersample2x, tableHardPixel: meripoytaProfile.hardPixel,
+  tablePaletteEnabled: meripoytaProfile.paletteEnabled, tablePalette: 'rich128',
+  tableOutline: meripoytaProfile.outline, tableOutlineStrength: meripoytaProfile.outlineStrength,
+  playerAdaptivePixels: true, playerPixelSize: 2, playerSupersample2x: meripoytaProfile.supersample2x,
+  playerHardPixel: meripoytaProfile.hardPixel, playerPaletteEnabled: meripoytaProfile.paletteEnabled,
+  playerPalette: 'rich128', playerDither: meripoytaProfile.dither, playerOutline: meripoytaProfile.outline,
+  playerOutlineStrength: meripoytaProfile.outlineStrength, playerCreaseStrength: 0,
   cameraPitch: 35, cinematicCamera: true,
   tableDitherStrength: meripoytaProfile.dither, tableCreaseStrength: meripoytaProfile.creaseStrength,
 }
@@ -224,7 +415,12 @@ const VARJOLUKKI_DEFAULTS: DevRenderSettings = {
   splatShape: 'auto', paletteEnabled: true, palette: 'retro32', dither: .37,
   outline: true, outlineStrength: .34, creaseStrength: .28,
   tablePixelate: true, tableDither: true, tablePixelSize: 4.75,
+  tableSupersample2x: true, tableHardPixel: true, tablePaletteEnabled: true, tablePalette: 'retro32',
+  tableOutline: true, tableOutlineStrength: .34,
   tableDitherStrength: .33, tableCreaseStrength: .16,
+  playerPixelSize: 2.5, playerSupersample2x: true, playerHardPixel: true,
+  playerPaletteEnabled: true, playerPalette: 'retro32', playerDither: .37,
+  playerOutline: true, playerOutlineStrength: .34, playerCreaseStrength: 0,
   cameraYaw: -4, cameraPitch: 43, cameraZoom: 1.45, cinematicCamera: true,
   brightness: 1.01, saturation: 1.21, lightAzimuth: 12, lightElevation: 62,
   keyIntensity: .15, ambientFill: .15, rimIntensity: .44,
@@ -241,13 +437,14 @@ const CASINO_DEFAULTS: DevRenderSettings = {
   splatShape: 'auto', paletteEnabled: false, dither: .1,
   outline: true, outlineStrength: .3, creaseStrength: .18,
   tablePixelate: true, tableAdaptivePixels: false, tableDither: true, tablePixelSize: 3,
+  tableSupersample2x: true, tableHardPixel: true, tablePaletteEnabled: false, tableOutline: true, tableOutlineStrength: .3,
   tableDitherStrength: .3, tableCreaseStrength: .12,
   brightness: 1.08, saturation: 1.12,
   lightAzimuth: -31, lightElevation: 55, keyIntensity: 1.05, ambientFill: .95, rimIntensity: .7,
 }
 const CASINO_CLASSIC_DEFAULTS: DevRenderSettings = {
   ...CASINO_DEFAULTS,
-  pixelSize: 1, outline: false, dither: 0, tablePixelate: false, tableDither: false, brightness: 1, saturation: 1,
+  pixelSize: 1, outline: false, dither: 0, tablePixelate: false, tableOutline: false, tableDither: false, brightness: 1, saturation: 1,
 }
 /** The auction house: the same look as the Casino hall to start with, tuned separately. */
 const AUCTION_DEFAULTS: DevRenderSettings = { ...CASINO_DEFAULTS, cameraPitch: 40 }
@@ -285,7 +482,9 @@ function previousMeripoytaSettings(): Partial<DevRenderSettings> {
 function loadSavedSettings(): DevRenderSettings {
   try {
     const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(activeKey) : null
-    if (!raw && (activeKey !== MERIPOYTA_KEY || typeof localStorage === 'undefined')) return { ...activeDefaults }
+    if (!raw && (activeKey !== MERIPOYTA_KEY || typeof localStorage === 'undefined')) {
+      return { ...activeDefaults, ...loadSavedGlobalHud(), renderPipeline: loadSavedPipeline() }
+    }
     const data = raw ? JSON.parse(raw) : previousMeripoytaSettings()
     const { stormDither, ...parsed } = data as Partial<DevRenderSettings> & { stormDither?: number }
     const merged = { ...activeDefaults, ...parsed, adaptivePixels: parsed.adaptivePixels ?? activeDefaults.adaptivePixels }
@@ -303,6 +502,29 @@ function loadSavedSettings(): DevRenderSettings {
       if (stormDither !== .34) merged.tableDither = stormDither > 0
     }
     if (!(merged.palette in PALETTE_INDEX)) merged.palette = 'darkfantasy24'
+    if (parsed.tableSupersample2x === undefined && parsed.supersample2x !== undefined) merged.tableSupersample2x = parsed.supersample2x
+    if (parsed.tableHardPixel === undefined && parsed.hardPixel !== undefined) merged.tableHardPixel = parsed.hardPixel
+    if (parsed.tablePaletteEnabled === undefined && parsed.paletteEnabled !== undefined) merged.tablePaletteEnabled = parsed.paletteEnabled
+    if (parsed.tablePalette === undefined && parsed.palette !== undefined && parsed.palette in PALETTE_INDEX) merged.tablePalette = parsed.palette
+    if (!(merged.tablePalette in PALETTE_INDEX)) merged.tablePalette = 'darkfantasy24'
+    if (parsed.tableOutline === undefined && parsed.outline !== undefined) merged.tableOutline = parsed.outline
+    if (parsed.tableOutlineStrength === undefined && parsed.outlineStrength !== undefined) merged.tableOutlineStrength = parsed.outlineStrength
+    if (parsed.playerAdaptivePixels === undefined && parsed.adaptivePixels !== undefined) merged.playerAdaptivePixels = parsed.adaptivePixels
+    if (parsed.playerPixelSize === undefined && parsed.pixelSize !== undefined) merged.playerPixelSize = parsed.pixelSize
+    if (parsed.playerSupersample2x === undefined && parsed.supersample2x !== undefined) merged.playerSupersample2x = parsed.supersample2x
+    if (parsed.playerHardPixel === undefined && parsed.hardPixel !== undefined) merged.playerHardPixel = parsed.hardPixel
+    if (parsed.playerSplatShape === undefined && parsed.splatShape !== undefined) merged.playerSplatShape = parsed.splatShape
+    if (parsed.playerPaletteEnabled === undefined && parsed.paletteEnabled !== undefined) merged.playerPaletteEnabled = parsed.paletteEnabled
+    if (parsed.playerPalette === undefined && parsed.palette !== undefined && parsed.palette in PALETTE_INDEX) merged.playerPalette = parsed.palette
+    if (!(merged.playerPalette in PALETTE_INDEX)) merged.playerPalette = 'darkfantasy24'
+    Object.assign(merged, loadSavedGlobalHud())
+    merged.renderPipeline = loadSavedPipeline()
+    if (parsed.playerDither === undefined && parsed.dither !== undefined) merged.playerDither = parsed.dither
+    if (parsed.playerOutline === undefined && parsed.outline !== undefined) merged.playerOutline = parsed.outline
+    if (parsed.playerOutlineStrength === undefined && parsed.outlineStrength !== undefined) merged.playerOutlineStrength = parsed.outlineStrength
+    if (parsed.playerRasterStyle === undefined && parsed.actorRasterStyle !== undefined) merged.playerRasterStyle = parsed.actorRasterStyle
+    if (parsed.playerRasterStrength === undefined && parsed.actorRasterStrength !== undefined) merged.playerRasterStrength = parsed.actorRasterStrength
+    if (parsed.playerRasterSize === undefined && parsed.actorRasterSize !== undefined) merged.playerRasterSize = parsed.actorRasterSize
     merged.cardPixelSize = Number.isFinite(parsed.cardPixelSize) ? Math.min(8, Math.max(1, merged.cardPixelSize)) : 1
     merged.cardDither = Number.isFinite(parsed.cardDither) ? Math.min(1, Math.max(0, merged.cardDither)) : 0
     return merged
@@ -409,6 +631,8 @@ function sanitizeProfile(base: DevRenderSettings, patch: unknown): Partial<DevRe
     if (expected === 'number' ? typeof value === 'number' && Number.isFinite(value) : typeof value === expected) out[key] = value
   }
   if (out.palette !== undefined && !((out.palette as string) in PALETTE_INDEX)) delete out.palette
+  if (out.tablePalette !== undefined && !((out.tablePalette as string) in PALETTE_INDEX)) delete out.tablePalette
+  if (out.playerPalette !== undefined && !((out.playerPalette as string) in PALETTE_INDEX)) delete out.playerPalette
   return out as Partial<DevRenderSettings>
 }
 
@@ -464,14 +688,24 @@ export function saveDevRenderSettings() {
 }
 
 export function updateDevRenderSettings(patch: Partial<DevRenderSettings>) {
+  if (patch.renderPipeline) {
+    try { localStorage.setItem(PIPELINE_KEY, patch.renderPipeline) } catch {}
+  }
   current = { ...current, ...patch }
+  if (GLOBAL_HUD_KEYS.some((k) => k in patch)) {
+    saveGlobalHud(current)
+  }
   window.clearTimeout(pendingSave)
   pendingSave = window.setTimeout(saveDevRenderSettings, 150)
   emit()
 }
 
 export function resetDevRenderSettings() {
-  current = { ...activeDefaults }
+  try {
+    localStorage.removeItem(PIPELINE_KEY)
+    localStorage.removeItem(HUD_STORAGE_KEY)
+  } catch {}
+  current = { ...activeDefaults, renderPipeline: 'iki-react' }
   window.clearTimeout(pendingSave)
   pendingSave = undefined
   // Persist the reset so it also takes precedence over migrated versions.

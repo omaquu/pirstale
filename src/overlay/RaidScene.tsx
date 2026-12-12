@@ -46,6 +46,15 @@ import { LILITH_BASE_Z, lilithCombat } from '../cards/lilithCombat.mjs'
 import type { GodzillaTrial } from './godzilla/GodzillaArena'
 import { GodzillaTreasureDrop, godzillaChestTiming, godzillaChestPos, godzillaLootOrigin } from './godzilla/GodzillaTreasureDrop'
 import { GODZILLA_BASE_Z, godzillaCombat } from '../cards/godzillaCombat.mjs'
+import { IkiTursoV2TreasureDrop, ikiV2ChestTiming, ikiV2ChestPos, ikiV2LootOrigin } from './ikiTursoV2/IkiTursoV2TreasureDrop'
+import { IKI_V2_BASE_Z } from './ikiTursoV2/ikiV2SceneData'
+import { ikiTursoCombat } from '../cards/ikiTursoCombat.mjs'
+import type { MuumipappaTrial } from './muumipappa/MuumipappaArena'
+import { MuumipappaTreasureDrop, muumipappaChestTiming, muumipappaChestPos, muumipappaLootOrigin } from './muumipappa/MuumipappaTreasureDrop'
+import { MUUMIPAPPA_BASE_Z, muumipappaCombat } from '../cards/muumipappaCombat.mjs'
+import type { WowPlayerTrial } from './wowPlayer/WowPlayerArena'
+import { WowPlayerTreasureDrop, wowPlayerChestTiming, wowPlayerChestPos, wowPlayerLootOrigin } from './wowPlayer/WowPlayerTreasureDrop'
+import { WOW_PLAYER_BASE_Z, wowPlayerCombat } from '../cards/wowPlayerCombat.mjs'
 import { lazy } from 'react'
 import type { JackpotShow } from './jackpot/JackpotArena'
 import type { MinotaurSceneMove } from './minotaur/MinotaurRaidPreview'
@@ -59,6 +68,9 @@ const SandwormArena = lazy(() => import('./sandworm/SandwormArena'))
 const GunslingerArena = lazy(() => import('./gunslinger/GunslingerArena'))
 const LilithArena = lazy(() => import('./lilith/LilithArena'))
 const GodzillaArena = lazy(() => import('./godzilla/GodzillaArena'))
+const IkiTursoV2Arena = lazy(() => import('./ikiTursoV2/IkiTursoV2Arena'))
+const MuumipappaArena = lazy(() => import('./muumipappa/MuumipappaArena'))
+const WowPlayerArena = lazy(() => import('./wowPlayer/WowPlayerArena'))
 const JackpotArena = lazy(() => import('./jackpot/JackpotArena'))
 const MinotaurLiveArena = lazy(() => import('./minotaur/MinotaurRaidPreview').then(m => ({ default: m.MinotaurLiveArena })))
 import IkiTursoActor, { IkiTreasure } from './ikiTurso/IkiTursoActor'
@@ -165,6 +177,11 @@ function StageCamera({
   lilithTrial,
   godzilla = false,
   godzillaTrial,
+  ikiV2 = false,
+  muumipappa = false,
+  muumipappaTrial,
+  wowPlayer = false,
+  wowPlayerTrial,
   jackpotShow,
   mimicShow,
   minotaur = false,
@@ -192,6 +209,11 @@ function StageCamera({
   lilithTrial?: LilithTrial
   godzilla?: boolean
   godzillaTrial?: GodzillaTrial
+  ikiV2?: boolean
+  muumipappa?: boolean
+  muumipappaTrial?: MuumipappaTrial
+  wowPlayer?: boolean
+  wowPlayerTrial?: WowPlayerTrial
   jackpotShow?: JackpotShow
   mimicShow?: MimicShow
   minotaur?: boolean
@@ -201,7 +223,7 @@ function StageCamera({
   const orthoCamera = useRef<OrthoCamera>(null)
   const seaCamera = useRef<SeaCamera>(null)
   const perspective = sea && !openSea
-  const orbit = useSpiderOrbit((spider || kitt || sandworm || gunslinger || lilith || godzilla || minotaur || Boolean(jackpotShow)) && previewFrame)
+  const orbit = useSpiderOrbit((sea || ikiV2 || spider || kitt || sandworm || gunslinger || lilith || godzilla || muumipappa || wowPlayer || minotaur || Boolean(jackpotShow) || Boolean(mimicShow)) && previewFrame)
   const { width, height } = useThree((state) => state.size)
   const cineClock = useRef(0)
   const lastZoom = useRef(0)
@@ -745,6 +767,119 @@ function StageCamera({
         pose.focus.y += zShake * 0.07
       }
     }
+    if (ikiV2 && !reducedMotion) {
+      if (ikiTrial && deathAt === undefined && (cfg.cinematicCamera || ikiTrial.move === 'intro')) {
+        const iAge = (now - ikiTrial.at) / 1000
+        const dur = ((ikiTursoCombat as Record<string, { durationMs?: number }>)[ikiTrial.move]?.durationMs ?? (ikiTrial.move === 'intro' ? 4800 : 3400)) / 1000
+        if (iAge >= 0 && iAge < dur) {
+          const env = cue(iAge, 0, 0.42) * (1 - cue(iAge, dur - 0.85, dur))
+          if (ikiTrial.move === 'intro') {
+            const rise = cue(iAge, 0.4, 2.2)
+            pose.focus.lerp(pose.goal.set(0, MathUtils.lerp(0.65, 1.48, rise), IKI_V2_BASE_Z + 0.35), env * 0.62)
+            baseZoom *= 1 + (0.07 + 0.11 * rise) * env
+            const surgeShake = spiderTremor(iAge - 1.0) * 0.95
+            pose.position.x += surgeShake * 0.12
+          } else if (ikiTrial.move === 'dive') {
+            const sub = cue(iAge, 0.25, 1.15) * (1 - cue(iAge, 2.5, dur))
+            pose.focus.lerp(pose.goal.set(0, 1.12 - 0.32 * sub, MathUtils.lerp(IKI_V2_BASE_Z, 0.25, sub)), env * 0.60)
+            baseZoom *= 1 + (0.05 + 0.09 * sub) * env
+            const diveShake = spiderTremor(iAge - 1.65) * 1.15
+            pose.position.x += diveShake * 0.13
+            pose.focus.y += diveShake * 0.06
+          } else {
+            pose.focus.lerp(pose.goal.set(focusX * 0.35, 1.24, MathUtils.lerp(IKI_V2_BASE_Z + 0.35, 0.15, env)), env * 0.56)
+            baseZoom *= 1 + 0.09 * env
+          }
+        }
+      }
+      if (deathAt !== undefined) {
+        const iAge = (now - deathAt) / 1000
+        const iShake = spiderTremor(iAge - 0.8) * 0.95 + spiderTremor(iAge - ikiV2ChestTiming.land) * 0.65
+        pose.position.x += iShake * 0.12
+        pose.focus.y += iShake * 0.05
+      }
+    }
+    if (muumipappa && !reducedMotion) {
+      if (muumipappaTrial && deathAt === undefined && (cfg.cinematicCamera || muumipappaTrial.move === 'intro')) {
+        const mAge = (now - muumipappaTrial.at) / 1000
+        const dur = (muumipappaCombat[muumipappaTrial.move]?.durationMs ?? 3800) / 1000
+        if (mAge >= 0 && mAge < dur) {
+          const env = cue(mAge, 0, 0.42) * (1 - cue(mAge, dur - 0.85, dur))
+          if (muumipappaTrial.move === 'intro') {
+            const march = cue(mAge, 0.75, 2.75)
+            pose.focus.lerp(pose.goal.set(0, 1.28, MathUtils.lerp(-2.85, MUUMIPAPPA_BASE_Z + 0.25, march)), env * 0.62)
+            baseZoom *= 1 + (0.12 - 0.04 * march) * env
+          } else if (muumipappaTrial.move === 'groke_freeze') {
+            const glide = cue(mAge, 0.65, 3.85)
+            const grokeX = MathUtils.lerp(-2.2, 2.2, glide)
+            pose.focus.lerp(pose.goal.set(grokeX * 0.36, 0.95, -0.15), env * 0.58)
+            baseZoom *= 1 + 0.05 * env
+            const chillShake = spiderTremor(mAge - muumipappaCombat.groke_freeze.impactMs / 1000) * 0.95
+            pose.position.x += chillShake * 0.11
+            pose.focus.y += chillShake * 0.05
+          } else if (muumipappaTrial.move === 'double_barrel') {
+            pose.focus.lerp(pose.goal.set(focusX * 0.35, 1.18, MUUMIPAPPA_BASE_Z + 0.65), env * 0.58)
+            baseZoom *= 1 + 0.10 * env
+            const blastShake = muumipappaCombat.double_barrel.impactTimesMs.reduce(
+              (acc: number, ms: number) => acc + spiderTremor(mAge - ms / 1000) * 1.15,
+              0,
+            )
+            pose.position.x += blastShake * 0.14
+            pose.focus.y += blastShake * 0.06
+          } else {
+            pose.focus.lerp(pose.goal.set(focusX * 0.32, 1.16, MUUMIPAPPA_BASE_Z + 0.55), env * 0.56)
+            baseZoom *= 1 + 0.09 * env
+            const shotShake = spiderTremor(mAge - (muumipappaCombat[muumipappaTrial.move]?.impactMs ?? 1100) / 1000) * 0.95
+            pose.position.x += shotShake * 0.12
+          }
+        }
+      }
+      if (deathAt !== undefined) {
+        const mAge = (now - deathAt) / 1000
+        const mShake = spiderTremor(mAge - 0.55) * 0.85 + spiderTremor(mAge - muumipappaChestTiming.land) * 0.85
+        pose.position.x += mShake * 0.12
+        pose.focus.y += mShake * 0.05
+      }
+    }
+    if (wowPlayer && !reducedMotion) {
+      if (wowPlayerTrial && deathAt === undefined && (cfg.cinematicCamera || wowPlayerTrial.move === 'intro')) {
+        const wAge = (now - wowPlayerTrial.at) / 1000
+        const dur = (wowPlayerCombat[wowPlayerTrial.move]?.durationMs ?? 3800) / 1000
+        if (wAge >= 0 && wAge < dur) {
+          const env = cue(wAge, 0, 0.40) * (1 - cue(wAge, dur - 0.85, dur))
+          if (wowPlayerTrial.move === 'intro') {
+            const spin = cue(wAge, 0.9, 2.45)
+            pose.focus.lerp(pose.goal.set(0, 1.25, MathUtils.lerp(WOW_PLAYER_BASE_Z - 0.4, WOW_PLAYER_BASE_Z + 0.25, spin)), env * 0.62)
+            baseZoom *= 1 + (0.08 + 0.10 * spin) * env
+            const slamShake = spiderTremor(wAge - 2.45) * 1.15
+            pose.position.x += slamShake * 0.12
+          } else if (wowPlayerTrial.move === 'keyboard_smash') {
+            pose.focus.lerp(pose.goal.set(focusX * 0.35, 1.12, WOW_PLAYER_BASE_Z + 0.72), env * 0.58)
+            baseZoom *= 1 + 0.11 * env
+            const kShake = spiderTremor(wAge - wowPlayerCombat.keyboard_smash.impactMs / 1000) * 1.35
+            pose.position.x += kShake * 0.15
+            pose.focus.y += kShake * 0.07
+          } else if (wowPlayerTrial.move === 'mic_rage') {
+            const scream = wAge > 0.85 && wAge < 2.65 ? Math.sin(wAge * 54) * 0.11 * env : 0
+            pose.focus.lerp(pose.goal.set(0, 1.34, WOW_PLAYER_BASE_Z + 0.3), env * 0.60)
+            baseZoom *= 1 + 0.13 * env
+            pose.position.x += scream
+            pose.focus.y += scream * 0.45
+          } else {
+            pose.focus.lerp(pose.goal.set(focusX * 0.35, 1.10, 0.05), env * 0.56)
+            baseZoom *= 1 + 0.09 * env
+            const hitShake = spiderTremor(wAge - (wowPlayerCombat[wowPlayerTrial.move]?.impactMs ?? 1320) / 1000) * 0.95
+            pose.position.x += hitShake * 0.12
+          }
+        }
+      }
+      if (deathAt !== undefined) {
+        const wAge = (now - deathAt) / 1000
+        const wShake = spiderTremor(wAge - 0.25) * 1.1 + spiderTremor(wAge - wowPlayerChestTiming.land) * 0.85
+        pose.position.x += wShake * 0.13
+        pose.focus.y += wShake * 0.06
+      }
+    }
     const age = (now - shakeAt) / 1000
     if (!reducedMotion && age >= 0 && age < 0.55) {
       const amp = Math.exp(-age * 7.5) * 0.22
@@ -769,8 +904,14 @@ function StageCamera({
               ? lilithChestTiming.openEnd + 2.5
               : godzilla
                 ? godzillaChestTiming.openEnd + 2.5
-                : DEATH_CAMERA_END
-    if ((sea || spider || kitt || sandworm || gunslinger || lilith || godzilla) && !reducedMotion && deathAt !== undefined && deathAge >= 0 && deathAge < deathCameraEnd) {
+                : ikiV2
+                  ? ikiV2ChestTiming.openEnd + 2.5
+                  : muumipappa
+                    ? muumipappaChestTiming.openEnd + 2.5
+                    : wowPlayer
+                      ? wowPlayerChestTiming.openEnd + 2.5
+                      : DEATH_CAMERA_END
+    if ((sea || ikiV2 || spider || kitt || sandworm || gunslinger || lilith || godzilla || muumipappa || wowPlayer) && !reducedMotion && deathAt !== undefined && deathAge >= 0 && deathAge < deathCameraEnd) {
       if (deathShot.current?.at !== deathAt || previousCamera.current !== camera) {
         const hasPose = previousCamera.current === camera
         pose.openingFocus.copy(hasPose ? pose.lastFocus : pose.focus)
@@ -778,7 +919,7 @@ function StageCamera({
         deathShot.current = { at: deathAt, firstAge: deathAge, zoom: hasPose ? camera.zoom : baseZoom }
       }
       const { firstAge, zoom } = deathShot.current
-      const approach = cue(deathAge - firstAge, .05, spider ? 1.55 : (kitt || sandworm || gunslinger || lilith || godzilla) ? 1.05 : 2.1)
+      const approach = cue(deathAge - firstAge, .05, spider ? 1.55 : (kitt || sandworm || gunslinger || lilith || godzilla || ikiV2 || muumipappa || wowPlayer) ? 1.05 : 2.1)
       const reveal = spider
         ? cue(deathAge, spiderDefeat.chestFall - .30, spiderDefeat.chestLand)
         : kitt
@@ -791,7 +932,13 @@ function StageCamera({
                 ? cue(deathAge, lilithChestTiming.launch, lilithChestTiming.land)
                 : godzilla
                   ? cue(deathAge, godzillaChestTiming.launch, godzillaChestTiming.land)
-                  : cue(deathAge, fallTiming.fall + .55, fallTiming.treasure + .75)
+                  : ikiV2
+                    ? cue(deathAge, ikiV2ChestTiming.launch, ikiV2ChestTiming.land)
+                    : muumipappa
+                      ? cue(deathAge, muumipappaChestTiming.launch, muumipappaChestTiming.land)
+                      : wowPlayer
+                        ? cue(deathAge, wowPlayerChestTiming.launch, wowPlayerChestTiming.land)
+                        : cue(deathAge, fallTiming.fall + .55, fallTiming.treasure + .75)
       const resume = cue(
         deathAge,
         spider
@@ -806,7 +953,13 @@ function StageCamera({
                   ? lilithChestTiming.openEnd + 1.2
                   : godzilla
                     ? godzillaChestTiming.openEnd + 1.2
-                    : fallTiming.duration + .65,
+                    : ikiV2
+                      ? ikiV2ChestTiming.openEnd + 1.2
+                      : muumipappa
+                        ? muumipappaChestTiming.openEnd + 1.2
+                        : wowPlayer
+                          ? wowPlayerChestTiming.openEnd + 1.2
+                          : fallTiming.duration + .65,
         deathCameraEnd,
       )
       if (spider) {
@@ -846,6 +999,24 @@ function StageCamera({
         const trackZ = MathUtils.lerp(GODZILLA_BASE_Z - 0.2, godzillaChestPos[2], reveal)
         pose.goal.set(godzillaChestPos[0], trackY, trackZ)
         pose.goal.y += spiderTremor(deathAge - godzillaChestTiming.land) * 0.06
+      } else if (ikiV2) {
+        const fallTrack = cue(deathAge, 0.15, ikiV2ChestTiming.launch)
+        const trackY = MathUtils.lerp(1.45, 0.36, fallTrack)
+        const trackZ = MathUtils.lerp(IKI_V2_BASE_Z - 0.15, ikiV2ChestPos[2], reveal)
+        pose.goal.set(ikiV2ChestPos[0], trackY, trackZ)
+        pose.goal.y += spiderTremor(deathAge - ikiV2ChestTiming.land) * 0.05
+      } else if (muumipappa) {
+        const fallTrack = cue(deathAge, 0.15, muumipappaChestTiming.launch)
+        const trackY = MathUtils.lerp(1.38, 0.36, fallTrack)
+        const trackZ = MathUtils.lerp(MUUMIPAPPA_BASE_Z - 0.2, muumipappaChestPos[2], reveal)
+        pose.goal.set(muumipappaChestPos[0], trackY, trackZ)
+        pose.goal.y += spiderTremor(deathAge - muumipappaChestTiming.land) * 0.06
+      } else if (wowPlayer) {
+        const fallTrack = cue(deathAge, 0.15, wowPlayerChestTiming.launch)
+        const trackY = MathUtils.lerp(1.35, 0.36, fallTrack)
+        const trackZ = MathUtils.lerp(WOW_PLAYER_BASE_Z - 0.2, wowPlayerChestPos[2], reveal)
+        pose.goal.set(wowPlayerChestPos[0], trackY, trackZ)
+        pose.goal.y += spiderTremor(deathAge - wowPlayerChestTiming.land) * 0.06
       } else {
         pose.goal.set(
           MathUtils.lerp(FALL_FOCUS[0], CHEST_FOCUS[0], reveal),
@@ -869,6 +1040,7 @@ function StageCamera({
     }
     camera.position.copy(pose.position)
     camera.lookAt(pose.focus)
+    camera.updateMatrixWorld()
     pose.lastFocus.copy(pose.focus)
     previousCamera.current = camera
   }, -3)
@@ -923,10 +1095,12 @@ export function RaidScene({
   onFlipSlot,
   reducedMotion,
   sea = false,
+  ikiV2 = false,
   referenceWater = false,
   previewFrame = false,
   rain = false,
   sandstorm = false,
+  sunlight = false,
   kalma = false,
   arenaPreview,
   kalmaTrial,
@@ -938,6 +1112,9 @@ export function RaidScene({
   lilithLinkedIndices,
   lilithBloodPuddle = false,
   godzillaTrial,
+  muumipappaTrial,
+  wowPlayerTrial,
+  wowEnergyPuddle = false,
   jackpotShow,
   jackpotDrops = [],
   mimicShow,
@@ -980,10 +1157,12 @@ export function RaidScene({
   onFlipSlot: (id: string) => void
   reducedMotion: boolean
   sea?: boolean
+  ikiV2?: boolean
   referenceWater?: boolean
   previewFrame?: boolean
   rain?: boolean
   sandstorm?: boolean
+  sunlight?: boolean
   kalma?: boolean
   arenaPreview?: ReactNode
   kalmaCombat?: KalmaCombat
@@ -995,6 +1174,9 @@ export function RaidScene({
   lilithLinkedIndices?: number[]
   lilithBloodPuddle?: boolean
   godzillaTrial?: GodzillaTrial
+  muumipappaTrial?: MuumipappaTrial
+  wowPlayerTrial?: WowPlayerTrial
+  wowEnergyPuddle?: boolean
   jackpotShow?: JackpotShow
   /** Onnenpotti prizes with absolute performance.now() launch times. */
   jackpotDrops?: ChestDrop[]
@@ -1017,13 +1199,15 @@ export function RaidScene({
   const count = slots.length
   const cards = useMemo(() => new Scene(), [])
   const occupiedBerths = slots.reduce((mask, _, index) => mask | (1 << slotIndexFor(index, count)), 0)
+  const legacySea = sea && !ikiV2
+  const ikiModern = sea && ikiV2
   const slotPositions = useMemo(() => {
     const map = new Map<string, [number, number, number]>()
     slots.forEach((slot, index) => {
-      map.set(slot.id, (sea ? seaActorTransform(slotIndexFor(index, count)) : actorTransform(index, count)).position)
+      map.set(slot.id, (legacySea ? seaActorTransform(slotIndexFor(index, count)) : actorTransform(index, count)).position)
     })
     return map
-  }, [slots, count, sea])
+  }, [slots, count, legacySea])
   const chestVisible = Number.isFinite(chestOpenAt) && bossHp <= 0
   const spider = bossId === 'spider'
   const kitt = bossId === 'kitt'
@@ -1031,12 +1215,14 @@ export function RaidScene({
   const gunslinger = bossId === 'gunslinger'
   const lilith = bossId === 'lilith'
   const godzilla = bossId === 'godzilla'
+  const muumipappa = bossId === 'muumipappa'
+  const wowPlayer = bossId === 'wow-player'
   const jackpot = bossId === 'jackpot'
   const mimic = bossId === 'mimic'
   const minotaur = bossId === 'minotaur'
   const casino = jackpot || mimic
-  const spiderLootStyle = spider || kitt || sandworm || gunslinger || lilith || godzilla || casino
-  const authoredArena = sea || kalma || kitt || sandworm || gunslinger || lilith || godzilla || minotaur || casino || Boolean(arenaPreview)
+  const spiderLootStyle = spider || kitt || sandworm || gunslinger || lilith || godzilla || ikiModern || muumipappa || wowPlayer || casino
+  const authoredArena = sea || kalma || kitt || sandworm || gunslinger || lilith || godzilla || muumipappa || wowPlayer || minotaur || casino || Boolean(arenaPreview)
   const deathAt = bossHp <= 0
     ? Number.isFinite(bossShatterAt) ? bossShatterAt : Number.isFinite(chestOpenAt) ? chestOpenAt : undefined
     : undefined
@@ -1046,11 +1232,14 @@ export function RaidScene({
   const gunslingerChestAt = gunslinger ? deathAt : undefined
   const lilithChestAt = lilith ? deathAt : undefined
   const godzillaChestAt = godzilla ? deathAt : undefined
+  const ikiV2ChestAt = ikiModern ? deathAt : undefined
+  const muumipappaChestAt = muumipappa ? deathAt : undefined
+  const wowPlayerChestAt = wowPlayer ? deathAt : undefined
   const livingSpiderArrivalAt = spider && deathAt === undefined ? spiderArrivalAt : undefined
   const lootAt = lootFlightStart(rewardStartAt ?? chestOpenAt, deathAt, authoredArena, bossId)
   const goldPickups = useMemo(() => new Map(goldFlights.map(flight => [flight.slotId, lootAt + flight.landAtMs])), [goldFlights, lootAt])
   const actorSlots: ActorSlot[] = slots.map((slot, index) => {
-    const atf = sea ? seaActorTransform(slotIndexFor(index, count)) : actorTransform(index, count)
+    const atf = legacySea ? seaActorTransform(slotIndexFor(index, count)) : actorTransform(index, count)
     return {
       id: slot.id,
       draft: slot.draft,
@@ -1089,12 +1278,18 @@ export function RaidScene({
   const gunslingerActing = Boolean(gunslingerTrial && nowPerf - gunslingerTrial.at < (gunslingerCombat[gunslingerTrial.move]?.durationMs ?? 3600))
   const lilithActing = Boolean(lilithTrial && nowPerf - lilithTrial.at < (lilithCombat[lilithTrial.move]?.durationMs ?? 3600))
   const godzillaActing = Boolean(godzillaTrial && nowPerf - godzillaTrial.at < (godzillaCombat[godzillaTrial.move]?.durationMs ?? 3800))
+  const muumipappaActing = Boolean(muumipappaTrial && nowPerf - muumipappaTrial.at < (muumipappaCombat[muumipappaTrial.move]?.durationMs ?? 3800))
+  const wowPlayerActing = Boolean(wowPlayerTrial && nowPerf - wowPlayerTrial.at < (wowPlayerCombat[wowPlayerTrial.move]?.durationMs ?? 3800))
+  const ikiModernActing = Boolean(ikiModern && ikiTrial && nowPerf - ikiTrial.at < 3600)
   const bossActing =
     kittActing ||
     sandwormActing ||
     gunslingerActing ||
     lilithActing ||
     godzillaActing ||
+    muumipappaActing ||
+    wowPlayerActing ||
+    ikiModernActing ||
     nowPerf - bossAttackAt < 1400 ||
     nowPerf - bossSweepAt < 1400 ||
     nowPerf - bossBreathAt < 1600 ||
@@ -1133,7 +1328,7 @@ export function RaidScene({
       }}
       fallback={<p className="scene-error">3D-näkymä tarvitsee WebGL 2:n.</p>}
     >
-      <SeaFloatMotion active={sea} reducedMotion={reducedMotion} trial={deathAt === undefined ? ikiTrial : undefined}>
+      <SeaFloatMotion active={legacySea} reducedMotion={reducedMotion} trial={deathAt === undefined ? ikiTrial : undefined}>
       <AdaptiveRaidResolution />
       <StageCamera
         shakeAt={cameraShakeAt}
@@ -1141,7 +1336,8 @@ export function RaidScene({
         focusZ={camFocusZ}
         focusIntensity={camFocusInt}
         reducedMotion={reducedMotion}
-        sea={sea}
+        sea={legacySea}
+        ikiV2={ikiModern}
         openSea={referenceWater}
         previewFrame={previewFrame}
         ikiTrial={ikiTrial}
@@ -1157,6 +1353,10 @@ export function RaidScene({
         lilithTrial={lilithTrial}
         godzilla={godzilla}
         godzillaTrial={godzillaTrial}
+        muumipappa={muumipappa}
+        muumipappaTrial={muumipappaTrial}
+        wowPlayer={wowPlayer}
+        wowPlayerTrial={wowPlayerTrial}
         jackpotShow={casino ? jackpotShow ?? {} : undefined}
         mimicShow={mimic ? mimicShow : undefined}
         minotaur={minotaur}
@@ -1227,12 +1427,18 @@ export function RaidScene({
                 ? <Suspense fallback={null}><LilithArena slots={actorSlots} trial={lilithTrial} linkedIndices={lilithLinkedIndices} bloodPuddleActive={lilithBloodPuddle} hitAt={bossHitAt} defeatedAt={deathAt} rain={rain} reducedMotion={reducedMotion} /></Suspense>
                 : godzilla
                   ? <Suspense fallback={null}><GodzillaArena slots={actorSlots} trial={godzillaTrial} hitAt={bossHitAt} defeatedAt={deathAt} rain={rain} reducedMotion={reducedMotion} /></Suspense>
-                  : casino
+                  : ikiModern
+                    ? <Suspense fallback={null}><IkiTursoV2Arena slots={actorSlots} trial={ikiTrial} hitAt={bossHitAt} defeatedAt={deathAt} rain={rain} reducedMotion={reducedMotion} /></Suspense>
+                    : muumipappa
+                      ? <Suspense fallback={null}><MuumipappaArena slots={actorSlots} trial={muumipappaTrial} hitAt={bossHitAt} defeatedAt={deathAt} rain={rain} reducedMotion={reducedMotion} /></Suspense>
+                      : wowPlayer
+                        ? <Suspense fallback={null}><WowPlayerArena slots={actorSlots} trial={wowPlayerTrial} energyPuddleActive={wowEnergyPuddle} hitAt={bossHitAt} defeatedAt={deathAt} rain={rain} sunlight={sunlight} reducedMotion={reducedMotion} /></Suspense>
+                        : casino
                     ? <Suspense fallback={null}><JackpotArena show={jackpotShow ?? {}} seats={actorSlots} hitAt={bossHitAt} reducedMotion={reducedMotion} mimic={mimic ? mimicShow ?? { actions: [] } : undefined} /></Suspense>
                   : minotaur ? <Suspense fallback={null}><MinotaurLiveArena move={minotaurMove} recoil={bossHitAt ?? -Infinity} defeatedAt={deathAt} reduced={reducedMotion} /></Suspense>
-                  : <RitualTable bossId={bossId} slotCount={count} reducedMotion={reducedMotion} sea={sea} rain={rain} referenceWater={referenceWater} ikiTrial={deathAt === undefined ? ikiTrial : undefined} defeatedAt={deathAt} beamReach={beaconDistance} occupiedBerths={occupiedBerths} />)}
-      {rain && !sea && !reducedMotion && <RainField bloodRain={lilith} />}
-      <ActorShadowProxies actors={actorSlots} sea={sea} bossId={bossId} chestVisible={chestVisible && !spiderLootStyle}
+                  : <RitualTable bossId={bossId} slotCount={count} reducedMotion={reducedMotion} sea={legacySea} rain={rain} referenceWater={referenceWater} ikiTrial={deathAt === undefined ? ikiTrial : undefined} defeatedAt={deathAt} beamReach={beaconDistance} occupiedBerths={occupiedBerths} />)}
+      {rain && !legacySea && !reducedMotion && <RainField bloodRain={lilith} />}
+      <ActorShadowProxies actors={actorSlots} sea={legacySea} bossId={bossId} chestVisible={chestVisible && !spiderLootStyle}
         showBoss={!authoredArena} gaussianPlayers={actorSlots.some(usesPlayerGaussian)} spiderProxy={spiderShadow} />
       {livingSpiderArrivalAt !== undefined && nowPerf < livingSpiderArrivalAt + 5000 && (
         <SpiderArrivalEffects startedAt={livingSpiderArrivalAt} reducedMotion={reducedMotion} bossPose={spiderShadow} />
@@ -1243,10 +1449,14 @@ export function RaidScene({
       {gunslingerChestAt !== undefined && <GunslingerTreasureDrop startedAt={gunslingerChestAt} reducedMotion={reducedMotion} />}
       {lilithChestAt !== undefined && <LilithTreasureDrop startedAt={lilithChestAt} reducedMotion={reducedMotion} />}
       {godzillaChestAt !== undefined && <GodzillaTreasureDrop startedAt={godzillaChestAt} reducedMotion={reducedMotion} />}
+      {ikiV2ChestAt !== undefined && <IkiTursoV2TreasureDrop startedAt={ikiV2ChestAt} reducedMotion={reducedMotion} />}
+      {muumipappaChestAt !== undefined && <MuumipappaTreasureDrop startedAt={muumipappaChestAt} reducedMotion={reducedMotion} />}
+      {wowPlayerChestAt !== undefined && <WowPlayerTreasureDrop startedAt={wowPlayerChestAt} reducedMotion={reducedMotion} />}
       {(kalma || minotaur || arenaPreview) && deathAt !== undefined && <IkiTreasure startedAt={deathAt} position={[0, -.37, -2.30]} />}
-      {sea && <IkiTursoActor defeatedAt={deathAt} trial={ikiTrial} reducedMotion={reducedMotion} beam={beaconDistance} />}
+      {legacySea && <IkiTursoActor defeatedAt={deathAt} trial={ikiTrial} reducedMotion={reducedMotion} beam={beaconDistance} />}
       {!jackpot && !(mimic && mimicShow?.revealAt === undefined) && <BossFloorGauge
-        seaTrial={deathAt === undefined ? ikiTrial : undefined}
+        seaTrial={legacySea && deathAt === undefined ? ikiTrial : undefined}
+        ikiV2={ikiModern}
         reducedMotion={reducedMotion}
         bossId={bossId}
         bossName={bossName}
@@ -1268,7 +1478,7 @@ export function RaidScene({
           actors={actorSlots}
           showBoss={!authoredArena}
           spiderShadow={bossId === 'spider' ? spiderShadow : undefined}
-          bossId={bossId === 'iki-turso' ? 'angler' : bossId === 'kalma' || bossId === 'kitt' || bossId === 'sandworm' || bossId === 'gunslinger' || bossId === 'lilith' || bossId === 'godzilla' || bossId === 'jackpot' || bossId === 'mimic' ? 'warden' : bossId}
+          bossId={bossId === 'iki-turso' ? 'angler' : bossId === 'kalma' || bossId === 'kitt' || bossId === 'sandworm' || bossId === 'gunslinger' || bossId === 'lilith' || bossId === 'godzilla' || bossId === 'muumipappa' || bossId === 'wow-player' || bossId === 'jackpot' || bossId === 'mimic' ? 'warden' : bossId}
           bossHealth={bossHp}
           bossHitAt={bossHitAt}
           bossAttackAt={bossAttackAt}
@@ -1292,7 +1502,7 @@ export function RaidScene({
           <FlyingLootPacks
             drops={chestDrops}
             startedAt={lootAt}
-            origin={jackpot ? jackpotLootOrigin : mimic ? mimicLootOrigin : kitt ? kittLootOrigin : sandworm ? sandwormLootOrigin : gunslinger ? gunslingerLootOrigin : lilith ? lilithLootOrigin : godzilla ? godzillaLootOrigin : spider ? spiderLootOrigin : undefined}
+            origin={jackpot ? jackpotLootOrigin : mimic ? mimicLootOrigin : kitt ? kittLootOrigin : sandworm ? sandwormLootOrigin : gunslinger ? gunslingerLootOrigin : lilith ? lilithLootOrigin : godzilla ? godzillaLootOrigin : ikiModern ? ikiV2LootOrigin : muumipappa ? muumipappaLootOrigin : wowPlayer ? wowPlayerLootOrigin : spider ? spiderLootOrigin : undefined}
             riseFromChest={spiderLootStyle}
             slotPositions={slotPositions}
             onDropLand={onDropLand ?? (() => {})}
@@ -1304,13 +1514,13 @@ export function RaidScene({
         )}
         {spiderLootStyle && chestVisible && goldFlights.length > 0 && (
           <FlyingGoldCoins flights={goldFlights} startedAt={lootAt} slotPositions={slotPositions}
-            origin={jackpot ? jackpotLootOrigin : mimic ? mimicLootOrigin : kitt ? kittLootOrigin : sandworm ? sandwormLootOrigin : gunslinger ? gunslingerLootOrigin : lilith ? lilithLootOrigin : godzilla ? godzillaLootOrigin : spiderLootOrigin} reducedMotion={reducedMotion} />
+            origin={jackpot ? jackpotLootOrigin : mimic ? mimicLootOrigin : kitt ? kittLootOrigin : sandworm ? sandwormLootOrigin : gunslinger ? gunslingerLootOrigin : lilith ? lilithLootOrigin : godzilla ? godzillaLootOrigin : ikiModern ? ikiV2LootOrigin : muumipappa ? muumipappaLootOrigin : wowPlayer ? wowPlayerLootOrigin : spiderLootOrigin} reducedMotion={reducedMotion} />
         )}
       </Suspense>
       <Suspense fallback={null}>
         <ArenaArtLayer kind="actors" renderOrder={4}>
           {actorSlots.map((slot, index) => usesPlayerGaussian(slot) && !slot.fallen && (
-            <SeaFloatGroup key={slot.id} active={sea} index={12 + slotIndexFor(index, count)}>
+            <SeaFloatGroup key={slot.id} active={legacySea} index={12 + slotIndexFor(index, count)}>
               <PlayerGaussian slot={slot} reducedMotion={reducedMotion} castShadow />
             </SeaFloatGroup>
           ))}
@@ -1324,10 +1534,10 @@ export function RaidScene({
 
       {slots.map((slot, index) => {
         if (slot.fallen) return null
-        const atf = sea ? seaActorTransform(slotIndexFor(index, count)) : actorTransform(index, count)
+        const atf = legacySea ? seaActorTransform(slotIndexFor(index, count)) : actorTransform(index, count)
         const isTank = slot.card.stats.role === 'Tankki'
         return (
-          <SeaFloatGroup key={`name-${slot.id}`} active={sea} index={12 + slotIndexFor(index,count)}>
+          <SeaFloatGroup key={`name-${slot.id}`} active={legacySea} index={12 + slotIndexFor(index,count)}>
           <Html
             center
             position={[atf.position[0], atf.position[1] + 0.015, atf.position[2] + 0.34]}
@@ -1371,7 +1581,7 @@ export function RaidScene({
               className={`table-number${popup.isCounter ? ' counter' : ''}${popup.isHeal ? ' heal' : ''}`}
               style={
                 {
-                  '--popup-scale': popupScale * (sea ? .68 : 1),
+                  '--popup-scale': popupScale * (legacySea ? .68 : 1),
                   '--popup-dur': `${popupDuration}s`,
                   '--popup-opacity': popupOpacity,
                 } as React.CSSProperties
@@ -1414,9 +1624,9 @@ export function RaidScene({
           {slots.map((slot, index) => {
           const tf = cardTransform(index, count)
           return (
-            <SeaFloatGroup key={slot.id} active={sea} index={slotIndexFor(index,count)}>
+            <SeaFloatGroup key={slot.id} active={legacySea} index={slotIndexFor(index,count)}>
               <HologramCard
-                  showTableShadow={!sea}
+                  showTableShadow={!legacySea}
                   card={slot.card}
                   weapon={slot.draft.weapon}
                   wear={slot.wear}
@@ -1438,6 +1648,7 @@ export function RaidScene({
                   webbed={slot.webbed}
                   poisoned={slot.poisoned}
                   feared={slot.feared}
+                  weatherDebuff={sandstorm ? 'sandstorm' : sunlight ? 'sunlight' : undefined}
                   guarded={slot.guarded}
                   buffs={slot.buffs}
                   activeTurn={slot.activeTurn}

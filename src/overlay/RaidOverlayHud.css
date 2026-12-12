@@ -1,0 +1,1096 @@
+/* 2.5D Experimental Raid Overlay HUD — Boss HP Plaque, Real 2.5D Pirstale Card Deck (Row/Fan + Table Slam), & Red Boss Card */
+
+.raid-overlay-hud {
+  position: absolute;
+  inset: 0;
+  /* Strictly BELOW Dev-säädöt (z-index: 14) and Testipöytä (z-index: 12), above 3D canvas & combat ticker */
+  z-index: 9;
+  pointer-events: none;
+  overflow: visible;
+  user-select: none;
+}
+
+.raid-hud-anchor {
+  position: absolute;
+  pointer-events: none;
+  will-change: transform;
+}
+
+/* ── Feature 1: Boss HP Bar + Perched Active 2.5D Card (Table Slam!) ─────── */
+
+.raid-hud-boss-stack {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.raid-perch-stage {
+  position: relative;
+  width: 178px;
+  aspect-ratio: 512 / 720;
+  perspective: 960px;
+  transform-style: preserve-3d;
+  pointer-events: none;
+}
+
+.raid-perch-card-wrap {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  z-index: 6;
+  transform-origin: center center;
+}
+
+/* Heavy tabletop card slam when entering play above the Boss HP Bar! */
+.raid-perch-card-wrap.is-table-slam {
+  animation: raidTableSlam 560ms cubic-bezier(0.16, 0.92, 0.24, 1) forwards;
+}
+
+.raid-perch-card-wrap.is-initial-slam {
+  animation: raidInitialSlam 520ms cubic-bezier(0.16, 0.92, 0.24, 1) forwards;
+}
+
+.raid-perch-card-wrap.is-single-flourish {
+  animation: raidInitialSlam 480ms cubic-bezier(0.16, 0.92, 0.24, 1);
+}
+
+/* Outgoing played card physically arcing to the tail/end of the deck! */
+.raid-perch-fly-to-tail {
+  position: absolute;
+  inset: 0;
+  z-index: 12;
+  pointer-events: none;
+  transform-origin: center center;
+  animation: raidFlyToTail 620ms cubic-bezier(0.28, 0.08, 0.22, 1) forwards;
+}
+
+/* Crisp radial tabletop impact shockwave ring on slam */
+.raid-slam-shockwave {
+  position: absolute;
+  inset: -14px;
+  border-radius: 18px;
+  border: 3px solid rgba(255, 224, 120, 0.92);
+  box-shadow:
+    0 0 28px rgba(255, 198, 72, 0.85),
+    inset 0 0 18px rgba(255, 232, 148, 0.55);
+  pointer-events: none;
+  z-index: 2;
+  opacity: 0;
+  animation: raidSlamShockwave 540ms ease-out 180ms forwards;
+}
+
+.raid-slam-shockwave.is-red {
+  border-color: rgba(255, 76, 94, 0.95);
+  box-shadow:
+    0 0 34px rgba(255, 42, 68, 0.92),
+    inset 0 0 22px rgba(255, 120, 128, 0.6);
+  animation: raidSlamShockwave 620ms ease-out 220ms forwards;
+}
+
+.raid-hud-boss-bar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  filter:
+    drop-shadow(0 12px 24px rgba(4, 2, 10, 0.85))
+    drop-shadow(0 0 18px var(--boss-glow, rgba(130, 215, 255, 0.28)));
+  transition: filter 0.35s ease;
+}
+
+.raid-hud-boss-bar.is-chest {
+  filter:
+    drop-shadow(0 12px 26px rgba(8, 4, 2, 0.88))
+    drop-shadow(0 0 26px rgba(255, 210, 92, 0.56));
+}
+
+.raid-hud-boss-canvas {
+  display: block;
+  width: min(560px, 78vw);
+  height: auto;
+  aspect-ratio: 768 / 176;
+  image-rendering: auto;
+}
+
+/* ── Feature 2: 2.5D Playing Card Turn Deck (Row & Fan, Overlap & Direction) */
+
+.raid-hud-deck-shell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  pointer-events: none;
+}
+
+.raid-hud-deck-shell.is-fan-mode.is-dir-right {
+  align-items: flex-end;
+  padding-left: 72px;
+}
+
+.raid-hud-deck-shell.is-fan-mode.is-dir-left {
+  align-items: flex-start;
+  padding-right: 72px;
+}
+
+/* Row Mode (Rivissä — configurable overlap & feed direction!) */
+.raid-deck-row-stage {
+  display: flex;
+  align-items: flex-end;
+  perspective: 1100px;
+  transform-style: preserve-3d;
+  pointer-events: none;
+}
+
+.raid-deck-row-stage.is-dir-left {
+  flex-direction: row;
+}
+
+.raid-deck-row-stage.is-dir-right {
+  flex-direction: row-reverse;
+}
+
+.raid-row-card-item {
+  position: relative;
+  width: 124px;
+  aspect-ratio: 512 / 720;
+  flex: none;
+  transform-origin: center bottom;
+  transition: transform 380ms cubic-bezier(0.22, 1, 0.36, 1), opacity 280ms ease;
+}
+
+.raid-row-card-item.is-head {
+  width: 146px;
+  transform: translateY(-6px);
+}
+
+.raid-deck-row-stage.is-dir-left .raid-row-card-item:not(.is-head) {
+  margin-left: var(--row-overlap-margin, -64px);
+  filter: brightness(0.92);
+}
+
+.raid-deck-row-stage.is-dir-right .raid-row-card-item:not(.is-head) {
+  margin-right: var(--row-overlap-margin, -64px);
+  filter: brightness(0.92);
+}
+
+/* Physical row shift: cards visibly push forward one slot when the played card lands at the tail! */
+.raid-deck-row-stage.is-pushing-row .raid-row-card-item:not(.is-arriving-tail) {
+  animation: raidRowPushForward 440ms cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+
+.raid-row-card-item.is-arriving-tail {
+  animation: raidRowTailArrive 600ms cubic-bezier(0.2, 0.9, 0.25, 1) forwards;
+}
+
+/* Fan Mode (Viuhka) */
+.raid-hud-deck-stage {
+  position: relative;
+  width: 174px;
+  aspect-ratio: 512 / 720;
+  perspective: 960px;
+  transform-style: preserve-3d;
+}
+
+.raid-deck-back-card {
+  position: absolute;
+  inset: 0;
+  border-radius: 10px;
+  transform-origin: 50% 94%;
+  transition:
+    transform 440ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 320ms ease,
+    filter 320ms ease;
+  pointer-events: none;
+  box-shadow: -5px 9px 20px rgba(3, 1, 10, 0.86);
+  overflow: hidden;
+}
+
+.raid-deck-back-card.is-entering-bottom {
+  animation: raidDeckBackArrive 580ms ease forwards;
+}
+
+.raid-real-back-face {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.raid-real-back-face.is-fallen {
+  filter: grayscale(0.8) brightness(0.66);
+}
+
+.raid-deck-front-wrap {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  transform-origin: 50% 85%;
+}
+
+.raid-deck-front-wrap.is-promoting {
+  animation: raidDeckPromote 460ms cubic-bezier(0.2, 0.9, 0.25, 1) forwards;
+}
+
+.raid-deck-front-wrap.is-single-flourish {
+  animation: raidInitialSlam 440ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.raid-deck-outgoing-wrap {
+  position: absolute;
+  inset: 0;
+  z-index: 14;
+  transform-origin: 65% 88%;
+  pointer-events: none;
+  animation: raidDeckCycleToBottom 560ms cubic-bezier(0.32, 0.08, 0.22, 1) forwards;
+}
+
+/* ── Real 2.5D Pirstale Card Shell (Hero & Red Boss) ─────────────────────── */
+
+.raid-card25d {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  perspective: 820px;
+  transform-style: preserve-3d;
+}
+
+.raid-card25d-tilt {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 10px;
+  transform-style: preserve-3d;
+  animation: raidCard25DBreathe 6.8s ease-in-out infinite;
+  animation-delay: var(--tilt-delay, 0s);
+  box-shadow:
+    0 14px 28px rgba(3, 1, 12, 0.88),
+    0 0 0 1px rgba(255, 236, 194, 0.24);
+  transition: box-shadow 0.25s ease, filter 0.25s ease;
+}
+
+.raid-card25d.is-torn .raid-card25d-tilt {
+  box-shadow: none;
+  border-radius: 0;
+  filter: drop-shadow(0 12px 20px rgba(4, 2, 10, 0.92));
+}
+
+.raid-card25d-torn-wrap {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.raid-card25d-torn-wrap canvas,
+.raid-torn-boss-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* Subtle metallic 2.5D cardstock thickness bevel */
+.raid-card25d-edge {
+  position: absolute;
+  inset: 0;
+  border-radius: 10px;
+  background: linear-gradient(155deg, rgba(255, 234, 178, 0.72), var(--card-accent, #c79a4b) 45%, #2b1a0c 100%);
+  transform: translate3d(2px, 3px, -4px);
+  opacity: 0.78;
+  pointer-events: none;
+}
+
+.raid-card25d-edge.is-red-edge {
+  background: linear-gradient(155deg, #ff8c96, #d91e36 45%, #4a0712 100%);
+  opacity: 0.9;
+}
+
+.raid-card25d-face {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #140f20;
+  transform-style: preserve-3d;
+}
+
+.raid-card25d-face.raid-boss-red-face {
+  background: #2b080e;
+}
+
+.raid-card25d-face[data-grade='legendary'] {
+  box-shadow: 0 0 16px rgba(246, 198, 86, 0.42), inset 0 0 10px rgba(255, 224, 130, 0.24);
+}
+
+.raid-card25d-face.raid-boss-red-face[data-grade='legendary'] {
+  box-shadow: 0 0 22px rgba(235, 42, 66, 0.56), inset 0 0 12px rgba(255, 118, 128, 0.3);
+}
+
+/* Authentic 2.5D Art Aperture */
+.raid-art-aperture {
+  position: absolute;
+  overflow: hidden;
+  border-radius: 2px;
+  background: #100e19;
+  z-index: 1;
+}
+
+.raid-art-aperture::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  box-shadow: inset 2px 3px 6px rgba(10, 6, 18, 0.72), inset -1px -1px 3px rgba(16, 10, 32, 0.36);
+}
+
+.raid-printed-bg {
+  position: absolute;
+  pointer-events: none;
+  user-select: none;
+  animation: raidBgParallax 6.8s ease-in-out infinite;
+  animation-delay: var(--tilt-delay, 0s);
+}
+
+.raid-printed-portrait {
+  position: absolute;
+  pointer-events: none;
+  user-select: none;
+  filter: drop-shadow(2px 4px 5px rgba(8, 4, 18, 0.78));
+  animation: raidPortraitParallax 6.8s ease-in-out infinite;
+  animation-delay: var(--tilt-delay, 0s);
+}
+
+.raid-real-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.raid-printed-frame { z-index: 2; }
+.raid-printed-wear { z-index: 3; }
+
+/* Status & Buff icon dock over bottom of art window */
+.raid-real-status-dock {
+  position: absolute;
+  left: 6%;
+  right: 6%;
+  top: 50%;
+  z-index: 8;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 3px;
+  pointer-events: none;
+}
+
+.raid-status-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  font: 800 10px/1 system-ui, sans-serif;
+  color: #ffffff;
+  border: 1px solid currentColor;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.82);
+}
+
+.raid-status-chip.st-burning { background: rgba(74, 22, 6, 0.94); color: #ff9f4d; }
+.raid-status-chip.st-frozen { background: rgba(10, 44, 66, 0.94); color: #84eeff; }
+.raid-status-chip.st-stunned { background: rgba(62, 48, 8, 0.94); color: #ffe66b; }
+.raid-status-chip.st-webbed { background: rgba(42, 22, 68, 0.94); color: #d8c8ff; }
+.raid-status-chip.st-poisoned { background: rgba(18, 52, 12, 0.94); color: #8aff59; }
+.raid-status-chip.st-feared { background: rgba(68, 12, 24, 0.94); color: #ff7a8a; }
+.raid-status-chip.st-sandstorm { background: rgba(68, 42, 10, 0.95); color: #ffd07a; }
+.raid-status-chip.st-sunlight { background: rgba(72, 54, 10, 0.95); color: #fff08c; }
+
+.raid-buff-pip {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 9px;
+  background: rgba(15, 11, 28, 0.92);
+  border: 1px solid var(--buff-color, #54ccff);
+  box-shadow: 0 0 6px var(--buff-color, #54ccff);
+}
+
+/* Compact live HP/Shield + Ult micro-strip */
+.raid-real-live-strip {
+  position: absolute;
+  left: 5%;
+  right: 5%;
+  bottom: 2.2%;
+  z-index: 9;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  pointer-events: none;
+}
+
+.raid-mini-hp-bar {
+  position: relative;
+  flex: 1;
+  height: 12px;
+  border-radius: 999px;
+  background: rgba(8, 5, 16, 0.92);
+  border: 1px solid rgba(180, 152, 218, 0.65);
+  overflow: hidden;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.75);
+}
+
+.raid-card25d.is-compact .raid-mini-hp-bar {
+  height: 8px;
+}
+
+.raid-mini-hp-bar.has-shield {
+  border-color: #5cd4ff;
+  box-shadow: 0 0 8px rgba(72, 208, 255, 0.55);
+}
+
+.raid-card-hp-track {
+  position: absolute;
+  inset: 1px;
+  border-radius: 999px;
+  overflow: hidden;
+  display: flex;
+}
+
+.raid-card-hp-fill {
+  height: 100%;
+  transition: width 260ms ease;
+  background: linear-gradient(90deg, #2bb86d, #6ef0a4);
+}
+.raid-card-hp-fill.mid { background: linear-gradient(90deg, #d89a24, #ffd45e); }
+.raid-card-hp-fill.low { background: linear-gradient(90deg, #c7263b, #ff6464); }
+
+.raid-card-shield-fill {
+  height: 100%;
+  transition: width 260ms ease;
+  background: linear-gradient(90deg, #26b0ff, #8cf0ff);
+}
+
+.raid-mini-hp-text {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font: 800 8.5px/1 system-ui, sans-serif;
+  color: #ffffff;
+  text-shadow: 0 1px 2px #000, 0 0 3px #000;
+}
+
+.raid-mini-ult-bar {
+  position: relative;
+  width: 44px;
+  flex: none;
+  height: 12px;
+  border-radius: 999px;
+  background: rgba(10, 6, 20, 0.94);
+  border: 1px solid rgba(214, 174, 96, 0.58);
+  overflow: hidden;
+}
+
+.raid-mini-ult-bar.is-ready {
+  border-color: #ffe680;
+  box-shadow: 0 0 8px rgba(255, 214, 84, 0.72);
+}
+
+.raid-mini-ult-bar.is-locked {
+  opacity: 0.42;
+}
+
+.raid-card-ult-fill {
+  position: absolute;
+  top: 1px;
+  bottom: 1px;
+  left: 1px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #8b46e8, #e6a8ff 60%, #ffd978);
+  transition: width 260ms ease;
+}
+
+.raid-mini-ult-bar.is-ready .raid-card-ult-fill {
+  background: linear-gradient(90deg, #ffb422, #fff19c, #ff9d2e);
+  background-size: 200% 100%;
+  animation: raidUltShimmer 1.4s linear infinite;
+}
+
+.raid-mini-ult-text {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font: 800 8px/1 system-ui, sans-serif;
+  color: #fff6e0;
+  text-shadow: 0 1px 2px #000;
+}
+
+/* ── Feature 3: Red 2.5D Boss Playing Card Demo ──────────────────────────── */
+
+.raid-boss-card-shell {
+  position: relative;
+  pointer-events: none;
+  transform-origin: center center;
+}
+
+.raid-boss-card-shell.is-boss-slamming {
+  animation: raidBossTableSlam 640ms cubic-bezier(0.16, 0.92, 0.24, 1) forwards;
+}
+
+.raid-boss-card25d {
+  width: 236px;
+  aspect-ratio: 512 / 720;
+}
+
+.raid-boss-card25d:not(.is-torn) .raid-card25d-tilt {
+  box-shadow:
+    0 18px 36px rgba(12, 1, 6, 0.92),
+    0 0 0 1.5px #ff4f5e,
+    0 0 28px rgba(220, 26, 48, 0.56);
+}
+
+.raid-boss-card25d.is-boss-acting:not(.is-torn) .raid-card25d-tilt {
+  box-shadow:
+    0 18px 38px rgba(16, 2, 4, 0.94),
+    0 0 0 2.5px #ffe284,
+    0 0 36px rgba(255, 86, 56, 0.92),
+    0 0 60px rgba(255, 198, 72, 0.45);
+}
+
+.raid-boss-aperture {
+  background: radial-gradient(circle at 50% 38%, var(--boss-art-b, #6e1220), var(--boss-art-a, #2b070e) 82%);
+}
+
+.raid-boss-art-wash {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 50% 42%, transparent 25%, rgba(28, 3, 8, 0.62) 100%),
+    linear-gradient(180deg, rgba(36, 4, 10, 0.14) 0%, rgba(26, 4, 9, 0.58) 100%);
+  pointer-events: none;
+}
+
+.raid-boss-portrait-img {
+  position: absolute;
+  inset: -4%;
+  width: 108%;
+  height: 108%;
+  object-fit: cover;
+  object-position: center 22%;
+  filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.82)) contrast(1.06) saturate(1.1);
+  animation: raidPortraitParallax 6.8s ease-in-out infinite;
+  animation-delay: var(--tilt-delay, 0s);
+}
+
+.raid-boss-emblem-stage {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  animation: raidPortraitParallax 6.8s ease-in-out infinite;
+  animation-delay: var(--tilt-delay, 0s);
+}
+
+.raid-boss-emblem-ring {
+  position: absolute;
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  border: 2px solid #ff707c;
+  background: radial-gradient(circle, rgba(255, 110, 120, 0.22), rgba(24, 4, 8, 0.5) 70%);
+  box-shadow:
+    0 0 24px rgba(255, 64, 82, 0.8),
+    inset 0 0 18px rgba(255, 92, 104, 0.6);
+  opacity: 0.88;
+}
+
+.raid-boss-emblem-glyph {
+  position: relative;
+  z-index: 2;
+  font-size: 56px;
+  line-height: 1;
+  filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.88)) drop-shadow(0 0 14px rgba(255, 86, 98, 0.85));
+}
+
+.raid-boss-emblem-caption {
+  position: relative;
+  z-index: 2;
+  margin-top: 8px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: rgba(34, 5, 10, 0.88);
+  border: 1px solid #ff707c;
+  color: #ffe8ea;
+  font: 800 10px/1.2 system-ui, sans-serif;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.raid-boss-mini-hp {
+  height: 14px;
+  border-color: #ff6472;
+}
+
+.raid-boss-mini-hp-fill {
+  height: 100%;
+  transition: width 260ms ease;
+  background: linear-gradient(90deg, #b81d38, #ff5454 65%, #ff9d62);
+}
+
+/* ── Live Tabletop Status & Visual Effect Overlays ───────────────────────── */
+
+.raid-card25d.is-active-turn:not(.is-torn) .raid-card25d-tilt {
+  box-shadow:
+    0 14px 30px rgba(3, 1, 10, 0.88),
+    0 0 0 2px #ffe485,
+    0 0 24px rgba(255, 206, 78, 0.78),
+    0 0 42px rgba(255, 174, 48, 0.36);
+}
+
+.raid-card25d.is-charging:not(.is-torn) .raid-card25d-tilt {
+  box-shadow:
+    0 14px 30px rgba(3, 1, 10, 0.88),
+    0 0 0 2px #fff2a8,
+    0 0 30px rgba(255, 214, 88, 0.92),
+    0 0 50px rgba(196, 128, 255, 0.45);
+}
+
+.raid-card25d.is-burning:not(.is-torn) .raid-card25d-tilt {
+  box-shadow:
+    0 14px 28px rgba(10, 2, 0, 0.9),
+    0 0 0 2px #ff7b24,
+    0 0 22px rgba(255, 102, 24, 0.85);
+}
+
+.raid-fx-embers {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 7;
+  overflow: hidden;
+  border-radius: 10px;
+  background: linear-gradient(0deg, rgba(255, 92, 18, 0.32) 0%, rgba(255, 146, 36, 0.1) 34%, transparent 64%);
+}
+
+.raid-fx-ember {
+  position: absolute;
+  bottom: -6px;
+  width: 5px;
+  height: 7px;
+  border-radius: 50% 50% 40% 40%;
+  background: radial-gradient(circle, #fff3a6 15%, #ff8a24 62%, rgba(255, 48, 0, 0) 100%);
+  box-shadow: 0 0 8px #ff6e1a;
+  animation: raidEmberRise 1.35s linear infinite;
+}
+
+.raid-card25d.is-frozen:not(.is-torn) .raid-card25d-tilt {
+  box-shadow:
+    0 14px 28px rgba(2, 10, 20, 0.9),
+    0 0 0 2px #7ceeff,
+    0 0 22px rgba(96, 228, 255, 0.82);
+}
+
+.raid-fx-frost {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 7;
+  border-radius: 10px;
+  background:
+    radial-gradient(circle at 50% 48%, rgba(165, 238, 255, 0.14) 22%, rgba(104, 214, 255, 0.34) 72%, rgba(220, 251, 255, 0.62) 100%),
+    linear-gradient(128deg, rgba(255, 255, 255, 0.22) 0%, transparent 28%, rgba(186, 245, 255, 0.22) 52%, transparent 74%, rgba(255, 255, 255, 0.26) 100%);
+  box-shadow: inset 0 0 18px rgba(196, 248, 255, 0.7);
+}
+
+.raid-card25d.is-stunned:not(.is-torn) .raid-card25d-tilt {
+  box-shadow:
+    0 14px 28px rgba(8, 6, 0, 0.9),
+    0 0 0 2px #ffe158,
+    0 0 20px rgba(255, 224, 88, 0.78);
+}
+
+.raid-fx-stun-stars {
+  position: absolute;
+  top: 12%;
+  left: 0;
+  right: 0;
+  height: 32px;
+  pointer-events: none;
+  z-index: 8;
+}
+
+.raid-fx-star {
+  position: absolute;
+  font-size: 14px;
+  color: #fff28a;
+  text-shadow: 0 0 10px #ffc82e, 0 0 4px #000;
+  animation: raidStunOrbit 1.4s ease-in-out infinite;
+}
+
+.raid-fx-star.s1 { left: 22%; top: 4px; animation-delay: 0s; }
+.raid-fx-star.s2 { left: 48%; top: 0px; animation-delay: 0.45s; font-size: 16px; }
+.raid-fx-star.s3 { left: 72%; top: 6px; animation-delay: 0.9s; }
+
+.raid-fx-web {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 7;
+  opacity: 0.86;
+  filter: drop-shadow(0 0 4px rgba(214, 194, 255, 0.65));
+}
+
+.raid-card25d.is-poisoned:not(.is-torn) .raid-card25d-tilt {
+  box-shadow:
+    0 14px 28px rgba(2, 12, 2, 0.9),
+    0 0 0 2px #72f042,
+    0 0 20px rgba(114, 240, 66, 0.78);
+}
+
+.raid-fx-poison {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 6;
+  border-radius: 10px;
+  box-shadow: inset 0 0 20px rgba(114, 240, 66, 0.42);
+  background: linear-gradient(0deg, rgba(84, 212, 36, 0.22) 0%, transparent 48%);
+}
+
+.raid-fx-fear {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 7;
+  border-radius: 10px;
+  background: radial-gradient(circle at 50% 45%, transparent 32%, rgba(92, 10, 44, 0.52) 74%, rgba(28, 3, 18, 0.86) 100%);
+  box-shadow: inset 0 0 24px rgba(218, 36, 86, 0.5);
+  animation: raidFearPulse 1.6s ease-in-out infinite;
+}
+
+.raid-fx-sandstorm {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 6;
+  border-radius: 10px;
+  background: linear-gradient(
+    112deg,
+    transparent 15%,
+    rgba(236, 174, 82, 0.22) 42%,
+    rgba(255, 210, 128, 0.12) 55%,
+    transparent 82%
+  );
+  background-size: 220% 100%;
+  animation: raidSandSweep 2.2s linear infinite;
+}
+
+.raid-fx-sunlight {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 6;
+  border-radius: 10px;
+  background: linear-gradient(
+    132deg,
+    rgba(255, 244, 170, 0.3) 0%,
+    rgba(255, 218, 102, 0.12) 26%,
+    transparent 56%
+  );
+}
+
+.raid-card25d.is-hit {
+  animation: raidCardHitShake 420ms cubic-bezier(0.36, 0.07, 0.19, 0.97);
+}
+
+.raid-fx-hit-flash {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 11;
+  border-radius: 10px;
+  background: radial-gradient(circle at 50% 45%, rgba(255, 110, 110, 0.45), rgba(220, 18, 34, 0.72));
+  box-shadow: inset 0 0 24px rgba(255, 42, 52, 0.92);
+  animation: raidCardHitFlash 520ms ease-out forwards;
+}
+
+/* ── Keyframe Choreography (Table Slam, Fly-to-Tail, Push-Next & Boss Slam) ─ */
+
+@keyframes raidCard25DBreathe {
+  0%, 100% {
+    transform: rotateX(4deg) rotateY(-5.5deg);
+    --card-light-x: 34%;
+    --card-light-y: 30%;
+  }
+  50% {
+    transform: rotateX(-3.5deg) rotateY(5.5deg);
+    --card-light-x: 68%;
+    --card-light-y: 52%;
+  }
+}
+
+@keyframes raidBgParallax {
+  0%, 100% { transform: translate3d(5px, -3px, 0) scale(1.03); }
+  50% { transform: translate3d(-5px, 3px, 0) scale(1.03); }
+}
+
+@keyframes raidPortraitParallax {
+  0%, 100% { transform: translate3d(-2.5px, 1.5px, 12px) scale(1.02); }
+  50% { transform: translate3d(2.5px, -1.5px, 12px) scale(1.02); }
+}
+
+/* Active card lifts from deck head, rises high, then SLAMS DOWN hard onto the table! */
+@keyframes raidTableSlam {
+  0% {
+    transform: translate3d(var(--enter-dx, -220px), var(--enter-dy, 45px), 10px) rotate(-10deg) scale(0.76);
+    opacity: 0.7;
+  }
+  34% {
+    transform: translate3d(0, -68px, 110px) rotateX(22deg) rotate(-3deg) scale(1.26);
+    opacity: 1;
+  }
+  56% {
+    transform: translate3d(0, 6px, -6px) rotateX(-6deg) rotate(0deg) scale(0.95);
+    opacity: 1;
+  }
+  74% {
+    transform: translate3d(0, -5px, 8px) rotateX(3deg) scale(1.03);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) rotateX(0deg) rotate(0deg) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes raidInitialSlam {
+  0% {
+    transform: translate3d(0, -96px, 120px) rotateX(24deg) scale(1.32);
+    opacity: 0;
+  }
+  42% {
+    transform: translate3d(0, 6px, -6px) rotateX(-6deg) scale(0.95);
+    opacity: 1;
+  }
+  70% {
+    transform: translate3d(0, -5px, 8px) rotateX(2deg) scale(1.03);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) rotateX(0deg) scale(1);
+    opacity: 1;
+  }
+}
+
+/* Red Boss Card flies in from above and SLAMS onto the table right after boss entrance ends! */
+@keyframes raidBossTableSlam {
+  0% {
+    transform: translate3d(90px, -170px, 180px) rotateX(28deg) rotate(11deg) scale(1.42);
+    opacity: 0;
+  }
+  36% {
+    transform: translate3d(0, 10px, -10px) rotateX(-7deg) rotate(-1.5deg) scale(0.93);
+    opacity: 1;
+  }
+  60% {
+    transform: translate3d(0, -7px, 12px) rotateX(3deg) rotate(0.8deg) scale(1.04);
+    opacity: 1;
+  }
+  80% {
+    transform: translate3d(0, 2px, 0) rotate(0deg) scale(0.99);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) rotateX(0deg) rotate(0deg) scale(1);
+    opacity: 1;
+  }
+}
+
+/* Played card physically flies in an arc from Boss HP Bar to the tail/end of the deck! */
+@keyframes raidFlyToTail {
+  0% {
+    transform: translate3d(0, 0, 12px) rotate(0deg) scale(1);
+    opacity: 1;
+  }
+  28% {
+    transform: translate3d(calc(var(--fly-dx, -320px) * 0.35), -88px, 60px) rotate(14deg) scale(0.92);
+    opacity: 1;
+  }
+  72% {
+    transform: translate3d(calc(var(--fly-dx, -320px) * 0.92), calc(var(--fly-dy, 55px) - 18px), -14px) rotate(-7deg) scale(0.74);
+    opacity: 0.94;
+  }
+  100% {
+    transform: translate3d(var(--fly-dx, -320px), var(--fly-dy, 55px), -36px) rotate(-2deg) scale(0.69);
+    opacity: 0;
+  }
+}
+
+/* Remaining cards in the row smoothly slide forward one slot as the next card is pushed up! */
+@keyframes raidRowPushForward {
+  0% {
+    transform: translate3d(var(--row-push-shift, 64px), 0, 0);
+  }
+  70% {
+    transform: translate3d(calc(var(--row-push-shift, 64px) * -0.08), -3px, 0);
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes raidRowTailArrive {
+  0%, 62% {
+    transform: translate3d(0, -22px, -24px) scale(0.88);
+    opacity: 0;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes raidSlamShockwave {
+  0% {
+    transform: scale(0.88);
+    opacity: 0.95;
+  }
+  100% {
+    transform: scale(1.26);
+    opacity: 0;
+  }
+}
+
+@keyframes raidDeckCycleToBottom {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+    z-index: 14;
+    opacity: 1;
+  }
+  32% {
+    transform: translate3d(124px, -22px, 32px) rotate(13deg) scale(1.03);
+    z-index: 14;
+    opacity: 1;
+  }
+  46% {
+    transform: translate3d(126px, 2px, -16px) rotate(8deg) scale(0.96);
+    z-index: 0;
+    opacity: 0.96;
+  }
+  82% {
+    transform: translate3d(var(--fan-tail-x, -46px), var(--fan-tail-y, 14px), -42px) rotate(var(--fan-tail-rot, -15deg)) scale(0.88);
+    z-index: 0;
+    opacity: 0.78;
+  }
+  100% {
+    transform: translate3d(var(--fan-tail-x, -46px), var(--fan-tail-y, 14px), -46px) rotate(var(--fan-tail-rot, -15deg)) scale(0.86);
+    z-index: 0;
+    opacity: 0;
+  }
+}
+
+@keyframes raidDeckPromote {
+  0% {
+    transform: translate3d(-16px, 8px, -12px) rotate(-5.5deg) scale(0.95);
+    filter: brightness(0.84);
+  }
+  58% {
+    transform: translate3d(3px, -7px, 14px) rotate(0.9deg) scale(1.03);
+    filter: brightness(1.08);
+  }
+  100% {
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+    filter: brightness(1);
+  }
+}
+
+@keyframes raidDeckBackArrive {
+  0%, 62% { opacity: 0; }
+  100% { opacity: 1; }
+}
+
+@keyframes raidEmberRise {
+  0% { transform: translate3d(0, 0, 0) scale(1); opacity: 0; }
+  18% { opacity: 0.95; }
+  75% { opacity: 0.75; }
+  100% { transform: translate3d(var(--ember-drift, 10px), -145px, 0) scale(0.35); opacity: 0; }
+}
+
+@keyframes raidStunOrbit {
+  0%, 100% { transform: translateY(0px) scale(0.88) rotate(-12deg); opacity: 0.75; }
+  50% { transform: translateY(-6px) scale(1.18) rotate(18deg); opacity: 1; }
+}
+
+@keyframes raidFearPulse {
+  0%, 100% { opacity: 0.78; }
+  50% { opacity: 1; }
+}
+
+@keyframes raidSandSweep {
+  0% { background-position: 180% 0; }
+  100% { background-position: -80% 0; }
+}
+
+@keyframes raidUltShimmer {
+  0% { background-position: 0% 50%; }
+  100% { background-position: 200% 50%; }
+}
+
+@keyframes raidCardHitShake {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  16% { transform: translate3d(-7px, 2px, 0) rotate(-2.2deg); }
+  34% { transform: translate3d(7px, -2px, 0) rotate(2.1deg); }
+  52% { transform: translate3d(-5px, 1px, 0) rotate(-1.3deg); }
+  72% { transform: translate3d(4px, 0, 0) rotate(0.9deg); }
+}
+
+@keyframes raidCardHitFlash {
+  0% { opacity: 0.92; }
+  100% { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .raid-card25d-tilt,
+  .raid-printed-bg,
+  .raid-printed-portrait,
+  .raid-boss-portrait-img,
+  .raid-boss-emblem-stage,
+  .raid-perch-card-wrap.is-table-slam,
+  .raid-perch-card-wrap.is-initial-slam,
+  .raid-boss-card-shell.is-boss-slamming,
+  .raid-perch-fly-to-tail,
+  .raid-deck-row-stage.is-pushing-row .raid-row-card-item,
+  .raid-row-card-item.is-arriving-tail,
+  .raid-slam-shockwave,
+  .raid-deck-outgoing-wrap,
+  .raid-deck-front-wrap.is-promoting,
+  .raid-deck-back-card.is-entering-bottom,
+  .raid-card25d.is-hit,
+  .raid-fx-ember,
+  .raid-fx-star,
+  .raid-fx-fear,
+  .raid-fx-sandstorm,
+  .raid-mini-ult-bar.is-ready .raid-card-ult-fill {
+    animation: none !important;
+  }
+  .raid-deck-back-card,
+  .raid-row-card-item {
+    transition: none !important;
+  }
+}

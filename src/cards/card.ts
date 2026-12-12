@@ -21,7 +21,7 @@ import {
 
 export type { Draft }
 export type JackpotPrize = 'hero' | 'gear' | 'gold' | 'coinRain' | 'loss'
-export type BossKind = 'warden' | 'spider' | 'ember' | 'angler' | 'wasp' | 'iki-turso' | 'kalma' | 'kitt' | 'sandworm' | 'gunslinger' | 'lilith' | 'godzilla' | 'jackpot' | 'mimic' | 'minotaur'
+export type BossKind = 'warden' | 'spider' | 'ember' | 'angler' | 'wasp' | 'iki-turso' | 'kalma' | 'kitt' | 'sandworm' | 'gunslinger' | 'lilith' | 'godzilla' | 'muumipappa' | 'wow-player' | 'jackpot' | 'mimic' | 'minotaur'
 export type RoundPhase = 'IDLE' | 'PLAY_CARD' | 'REVEAL_AND_BATTLE' | 'REWARD'
 
 export type ChestDrop = {
@@ -115,6 +115,10 @@ export type BattleEvent = {
     | 'lilith_hit'
     | 'godzilla_move'
     | 'godzilla_hit'
+    | 'muumipappa_move'
+    | 'muumipappa_hit'
+    | 'wow_player_move'
+    | 'wow_player_hit'
     | 'mimic_reveal'
     | 'mimic_move'
     | 'mimic_hit'
@@ -144,6 +148,10 @@ export type BattleEvent = {
   lilithTargets?: string[]
   godzillaMove?: 'intro' | 'atomic_breath' | 'kaiju_stomp' | 'building_throw' | 'titan_roar'
   godzillaTargets?: string[]
+  muumipappaMove?: 'intro' | 'shotgun_blast' | 'groke_freeze' | 'pipe_smoke' | 'double_barrel'
+  muumipappaTargets?: string[]
+  wowPlayerMove?: 'intro' | 'keyboard_smash' | 'energy_spill' | 'mic_rage' | 'hot_pocket'
+  wowPlayerTargets?: string[]
   mimicMove?: 'intro' | 'reveal' | 'mirror' | 'tongue_lash' | 'chomp' | 'coin_spit' | 'reel_storm' | 'steal'
   mimicTargets?: string[]
   /** Mimic damage multiplier after stolen buffs. */
@@ -223,10 +231,11 @@ export type BattleEvent = {
 export type RaidRound = {
   catalogRules?: ReturnType<typeof normalizeCatalogRules>
   bossBalance?: { damageMultiplier: number; durabilityMultiplier: number; hpMultiplier: number }
-  weather?: 'clear' | 'rain' | 'sandstorm'
+  weather?: 'clear' | 'rain' | 'sandstorm' | 'sunlight'
   weatherRules?: {
     rain: { chance: number; bossDamageBonus: number; missChance: number; dropBonus: number }
     sandstorm: { chance: number; bossDamageBonus: number; missChance: number; dropBonus: number }
+    sunlight?: { chance: number; bossDamageBonus: number; missChance: number; dropBonus: number }
   }
   scheduled?: boolean
   jackpotRewards?: { rarityBonus: number; heroPacks: number; weapons: number; equipment: number }

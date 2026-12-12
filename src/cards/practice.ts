@@ -404,7 +404,7 @@ export function createPracticeRaid() {
     },
   })
   return {
-    async start(bossId: BossKind, count: number, chest = false, outcome?: 'victory' | 'defeat', weather?: 'clear' | 'rain' | 'sandstorm',
+    async start(bossId: BossKind, count: number, chest = false, outcome?: 'victory' | 'defeat', weather?: 'clear' | 'rain' | 'sandstorm' | 'sunlight',
       jackpotPrize?: 'hero' | 'gear' | 'gold' | 'coinRain' | 'loss' | 'mixed') {
       const result = await engine.handleRequest({
         method: 'POST',

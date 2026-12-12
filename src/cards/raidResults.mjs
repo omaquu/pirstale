@@ -23,6 +23,12 @@ export function lootFlightStart(rewardStart, deathAt, authoredArena, bossId) {
   if (bossId === 'godzilla' && Number.isFinite(deathAt)) {
     return Math.max(rewardStart, deathAt + 4450)
   }
+  if (bossId === 'muumipappa' && Number.isFinite(deathAt)) {
+    return Math.max(rewardStart, deathAt + 3850)
+  }
+  if (bossId === 'wow-player' && Number.isFinite(deathAt)) {
+    return Math.max(rewardStart, deathAt + 3800)
+  }
   if (bossId === 'mimic' && Number.isFinite(deathAt)) {
     return Math.max(rewardStart, deathAt + mimicDeath.lootFlight * 1000)
   }
@@ -37,7 +43,7 @@ export function lootFlightStart(rewardStart, deathAt, authoredArena, bossId) {
 }
 
 export function spiderGoldFlights(round) {
-  if ((round?.bossId !== 'spider' && round?.bossId !== 'kitt' && round?.bossId !== 'sandworm' && round?.bossId !== 'gunslinger' && round?.bossId !== 'lilith' && round?.bossId !== 'godzilla' && round?.bossId !== 'mimic') || round.phase !== 'REWARD' || round.winner !== 'party') return []
+  if ((round?.bossId !== 'spider' && round?.bossId !== 'kitt' && round?.bossId !== 'sandworm' && round?.bossId !== 'gunslinger' && round?.bossId !== 'lilith' && round?.bossId !== 'godzilla' && round?.bossId !== 'muumipappa' && round?.bossId !== 'wow-player' && round?.bossId !== 'mimic') || round.phase !== 'REWARD' || round.winner !== 'party') return []
   return (round.combatReport ?? []).filter(entry => entry.goldWon > 0).map((entry, index) => {
     const launchAtMs = 120 + index * 115
     return { slotId: entry.slotId, launchAtMs, landAtMs: launchAtMs + 740 }

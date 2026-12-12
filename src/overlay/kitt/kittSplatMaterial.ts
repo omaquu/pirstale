@@ -251,17 +251,18 @@ void main() {
 
   vec3 dx = vec3(px.x, py.x, pz.x);
   vec3 dy = vec3(px.y, py.y, pz.y);
-  float xx = dot(dx, dx);
-  float yy = dot(dy, dy);
-  float xy = dot(dx, dy);
-  float mean = (xx + yy) * 0.5;
-  vec2 delta = vec2((xx - yy) * 0.5, xy);
-  float span = length(delta);
-  float angle = 0.5 * atan(delta.y, delta.x + 1e-8);
-  vec2 major = vec2(cos(angle), sin(angle));
+  float cxx = dot(dx, dx) + 0.25;
+  float cyy = dot(dy, dy) + 0.25;
+  float cxy = dot(dx, dy);
+  float tr = cxx + cyy;
+  float det = max(0.0001, cxx * cyy - cxy * cxy);
+  float gap = sqrt(max(0.0, 0.25 * tr * tr - det));
+  float l1 = max(0.16, 0.5 * tr + gap);
+  float l2 = max(0.16, 0.5 * tr - gap);
+  vec2 major = abs(cxy) > 1e-5 ? normalize(vec2(l1 - cyy, cxy)) : (cxx >= cyy ? vec2(1.0, 0.0) : vec2(0.0, 1.0));
   vec2 minor = vec2(-major.y, major.x);
 
-  vec2 variance = sqrt(max(vec2(mean + span, mean - span), vec2(0.0)) + 0.06);
+  vec2 variance = min(vec2(180.0), sqrt(vec2(l1, l2)));
   vec2 screen = major * variance.x * vOffset.x + minor * variance.y * vOffset.y;
   gl_Position = clip + vec4(screen * 2.0 / uBuffer * clip.w, 0.0, 0.0);
 }
@@ -349,17 +350,18 @@ void main() {
 
   vec3 dx = vec3(px.x, py.x, pz.x);
   vec3 dy = vec3(px.y, py.y, pz.y);
-  float xx = dot(dx, dx);
-  float yy = dot(dy, dy);
-  float xy = dot(dx, dy);
-  float mean = (xx + yy) * 0.5;
-  vec2 delta = vec2((xx - yy) * 0.5, xy);
-  float span = length(delta);
-  float angle = 0.5 * atan(delta.y, delta.x + 1e-8);
-  vec2 major = vec2(cos(angle), sin(angle));
+  float cxx = dot(dx, dx) + 0.35;
+  float cyy = dot(dy, dy) + 0.35;
+  float cxy = dot(dx, dy);
+  float tr = cxx + cyy;
+  float det = max(0.0001, cxx * cyy - cxy * cxy);
+  float gap = sqrt(max(0.0, 0.25 * tr * tr - det));
+  float l1 = max(0.22, 0.5 * tr + gap);
+  float l2 = max(0.22, 0.5 * tr - gap);
+  vec2 major = abs(cxy) > 1e-5 ? normalize(vec2(l1 - cyy, cxy)) : (cxx >= cyy ? vec2(1.0, 0.0) : vec2(0.0, 1.0));
   vec2 minor = vec2(-major.y, major.x);
 
-  vec2 variance = sqrt(max(vec2(mean + span, mean - span), vec2(0.0)) + 0.25);
+  vec2 variance = min(vec2(220.0), sqrt(vec2(l1, l2)));
   vec2 screen = major * variance.x * vOffset.x + minor * variance.y * vOffset.y;
   gl_Position = clip + vec4(screen * 2.0 / uBuffer * clip.w, 0.0, 0.0);
 }

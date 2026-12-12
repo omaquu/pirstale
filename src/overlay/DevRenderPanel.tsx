@@ -7,10 +7,27 @@ import {
   saveDevRenderSettings,
   updateDevRenderSettings,
   useDevRenderSettings,
+  type HudAnchor,
   type PaletteMode,
+  type RenderPipelineMode,
   type SplatShapeMode,
   type RasterStyle,
 } from './devRenderSettings'
+
+const HUD_ANCHOR_OPTIONS: { id: HudAnchor; label: string }[] = [
+  { id: 'bottom-center', label: 'Alhaalla keskellä' },
+  { id: 'top-center', label: 'Ylhäällä keskellä' },
+  { id: 'bottom-left', label: 'Alhaalla vasemmalla' },
+  { id: 'bottom-right', label: 'Alhaalla oikealla' },
+  { id: 'top-left', label: 'Ylhäällä vasemmalla' },
+  { id: 'top-right', label: 'Ylhäällä oikealla' },
+]
+
+const PIPELINE_OPTIONS: { id: RenderPipelineMode; label: string; hint: string }[] = [
+  { id: 'iki-react', label: 'Yhtenäinen React-putki (Alkuperäinen malli)', hint: 'Alkuperäinen korkealaatuinen Iki-Turso-malli Pirstaleen ArenaArtLayer-putkessa (kaikki pikselisäädöt toimivat)' },
+  { id: 'iki-archive-html', label: 'Arkisto: Vanha Myrskymeri (HTML-iframe)', hint: 'Alkuperäinen erillinen HTML-meriskene (arkistoitu sellaisenaan)' },
+  { id: 'iki-v2', label: 'Kokeellinen: Iki-Turso V2 (Proseduraalinen)', hint: 'Kevyt proseduraalinen splat-versio (arkistoitu vertailuun)' },
+]
 
 const PALETTE_OPTIONS: { id: PaletteMode; label: string }[] = [
   { id: 'darkfantasy24', label: 'Dark Fantasy 24' },
@@ -117,8 +134,35 @@ export function DevRenderPanel({ embedded = false, referenceWater = false, sea =
       {(open || embedded) && (
         <div className="dev-render-body">
           {casino}
+          {!casino && sea && (
+            <DevSection
+              title="Renderöintiputki (Iki-Turso)"
+              open={Boolean(openSections.pipeline)}
+              onToggle={() => toggleSection('pipeline')}
+            >
+              <label className="dev-select-row">
+                <span>Aktiivinen putki</span>
+                <select
+                  value={s.renderPipeline}
+                  onChange={(e) => updateDevRenderSettings({ renderPipeline: e.target.value as RenderPipelineMode })}
+                >
+                  {PIPELINE_OPTIONS.map((opt) => (
+                    <option key={opt.id} value={opt.id}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className="dev-hint" style={{ fontSize: 11, opacity: 0.78, marginTop: 4 }}>
+                {PIPELINE_OPTIONS.find((o) => o.id === s.renderPipeline)?.hint}
+              </div>
+              <div className="dev-hint" style={{ fontSize: 11, opacity: 0.65, marginTop: 4 }}>
+                Rasterityylin vaihto ei enää vaihda skeneä. Muut bossiraidit käyttävät aina yhtenäistä React/ArenaArtLayer-putkea.
+              </div>
+            </DevSection>
+          )}
           <DevSection
-            title={casino ? 'Pelikoneet (Pikselirasteri & Splatit)' : 'Pikselirasteri & Splatit'}
+            title={casino ? 'Pelikoneet (Pikselirasteri & Splatit)' : 'Bossi (Pikselirasteri & Splatit)'}
             open={Boolean(openSections.raster)}
             onToggle={() => toggleSection('raster')}
           >
@@ -280,6 +324,165 @@ export function DevRenderPanel({ embedded = false, referenceWater = false, sea =
             )}
           </DevSection>
 
+          {!casino && (
+            <DevSection
+              title="Pelaajahahmot (Pikselirasteri & Splatit)"
+              open={Boolean(openSections.players)}
+              onToggle={() => toggleSection('players')}
+            >
+              <RasterStylePicker label="Pelaajahahmojen rasterityyli" style={s.playerRasterStyle} strength={s.playerRasterStrength}
+                onStyle={(style) => updateDevRenderSettings({ playerRasterStyle: style })}
+                size={s.playerRasterSize} onSize={(value) => updateDevRenderSettings({ playerRasterSize: value })}
+                onStrength={(value) => updateDevRenderSettings({ playerRasterStrength: value })} />
+
+              <label className="dev-check">
+                <input
+                  type="checkbox"
+                  checked={s.playerAdaptivePixels}
+                  onChange={(e) => updateDevRenderSettings({ playerAdaptivePixels: e.target.checked })}
+                />
+                Mukautuva pikselikoko
+              </label>
+
+              <label className="dev-slider-row">
+                <span>
+                  Pixel Size <b>{s.playerAdaptivePixels ? 'Auto ' : ''}{formatPx(s.playerPixelSize)}</b>
+                </span>
+                <input
+                  type="range"
+                  min={1}
+                  max={6}
+                  step={0.25}
+                  value={s.playerPixelSize}
+                  onChange={(e) => updateDevRenderSettings({ playerPixelSize: Number(e.target.value) })}
+                />
+              </label>
+
+              <div className="dev-seg">
+                {[1, 2, 3, 4].map((px) => (
+                  <button
+                    key={px}
+                    type="button"
+                    className={Math.abs(s.playerPixelSize - px) < 0.01 ? 'active' : ''}
+                    onClick={() => updateDevRenderSettings({ playerPixelSize: px })}
+                  >
+                    {px}px
+                  </button>
+                ))}
+              </div>
+
+              <div className="dev-toggles">
+                <label className="dev-check">
+                  <input
+                    type="checkbox"
+                    checked={s.playerSupersample2x}
+                    onChange={(e) => updateDevRenderSettings({ playerSupersample2x: e.target.checked })}
+                  />
+                  2×2 Supersample
+                </label>
+                <label className="dev-check">
+                  <input
+                    type="checkbox"
+                    checked={s.playerHardPixel}
+                    onChange={(e) => updateDevRenderSettings({ playerHardPixel: e.target.checked })}
+                  />
+                  Hard Pixel
+                </label>
+                <label className="dev-check">
+                  <input
+                    type="checkbox"
+                    checked={s.playerPaletteEnabled}
+                    onChange={(e) => updateDevRenderSettings({ playerPaletteEnabled: e.target.checked })}
+                  />
+                  Paletti
+                </label>
+                <label className="dev-check">
+                  <input
+                    type="checkbox"
+                    checked={s.playerOutline}
+                    onChange={(e) => updateDevRenderSettings({ playerOutline: e.target.checked })}
+                  />
+                  Ulkoreunat
+                </label>
+              </div>
+
+              <label className="dev-select-row">
+                <span>Splat-muoto</span>
+                <select
+                  value={s.playerSplatShape}
+                  onChange={(e) => updateDevRenderSettings({ playerSplatShape: e.target.value as SplatShapeMode })}
+                >
+                  {SHAPE_OPTIONS.map((opt) => (
+                    <option key={opt.id} value={opt.id}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              {s.playerPaletteEnabled && (
+                <label className="dev-select-row">
+                  <span>Paletti</span>
+                  <select
+                    value={s.playerPalette}
+                    onChange={(e) => updateDevRenderSettings({ playerPalette: e.target.value as PaletteMode })}
+                  >
+                    {PALETTE_OPTIONS.map((opt) => (
+                      <option key={opt.id} value={opt.id}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+
+              <label className="dev-slider-row">
+                <span>
+                  Dither <b>{Math.round(s.playerDither * 100)}%</b>
+                </span>
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.01}
+                  value={s.playerDither}
+                  onChange={(e) => updateDevRenderSettings({ playerDither: Number(e.target.value) })}
+                />
+              </label>
+
+              {s.playerOutline && (
+                <>
+                  <label className="dev-slider-row">
+                    <span>
+                      Ulkoreuna (Outline) <b>{Math.round(s.playerOutlineStrength * 100)}%</b>
+                    </span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={1}
+                      step={0.02}
+                      value={s.playerOutlineStrength}
+                      onChange={(e) => updateDevRenderSettings({ playerOutlineStrength: Number(e.target.value) })}
+                    />
+                  </label>
+                  <label className="dev-slider-row">
+                    <span>
+                      Sisäviivat (Crease) <b>{Math.round(s.playerCreaseStrength * 100)}%</b>
+                    </span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={0.85}
+                      step={0.02}
+                      value={s.playerCreaseStrength}
+                      onChange={(e) => updateDevRenderSettings({ playerCreaseStrength: Number(e.target.value) })}
+                    />
+                  </label>
+                </>
+              )}
+            </DevSection>
+          )}
+
           {casino && (
             <DevSection title="Diileri & huutokauppakeisari (Pikselöinti, syvyys & valo)" open={Boolean(openSections.dealer)} onToggle={() => toggleSection('dealer')}>
               <label className="dev-check">
@@ -387,7 +590,7 @@ export function DevRenderPanel({ embedded = false, referenceWater = false, sea =
           )}
 
           <DevSection
-            title={casino ? 'Pelisali (Pikselöinti & Dither)' : 'Pelipöytä (Pikselöinti & Dither)'}
+            title={casino ? 'Pelisali (Pikselöinti, Paletti & Reunat)' : 'Pelipöytä (Pikselöinti, Paletti & Reunat)'}
             open={Boolean(openSections.table)}
             onToggle={() => toggleSection('table')}
           >
@@ -410,7 +613,55 @@ export function DevRenderPanel({ embedded = false, referenceWater = false, sea =
                 />
                 {referenceWater ? 'Koko näkymän dither' : 'Pöydän dither'}
               </label>
+              <label className="dev-check">
+                <input
+                  type="checkbox"
+                  checked={s.tableSupersample2x}
+                  onChange={(e) => updateDevRenderSettings({ tableSupersample2x: e.target.checked })}
+                />
+                2×2 Supersample
+              </label>
+              <label className="dev-check">
+                <input
+                  type="checkbox"
+                  checked={s.tableHardPixel}
+                  onChange={(e) => updateDevRenderSettings({ tableHardPixel: e.target.checked })}
+                />
+                Hard Pixel
+              </label>
+              <label className="dev-check">
+                <input
+                  type="checkbox"
+                  checked={s.tablePaletteEnabled}
+                  onChange={(e) => updateDevRenderSettings({ tablePaletteEnabled: e.target.checked })}
+                />
+                Paletti
+              </label>
+              <label className="dev-check">
+                <input
+                  type="checkbox"
+                  checked={s.tableOutline}
+                  onChange={(e) => updateDevRenderSettings({ tableOutline: e.target.checked })}
+                />
+                Ulkoreunat
+              </label>
             </div>
+
+            {s.tablePaletteEnabled && (
+              <label className="dev-select-row">
+                <span>Pöydän paletti</span>
+                <select
+                  value={s.tablePalette}
+                  onChange={(e) => updateDevRenderSettings({ tablePalette: e.target.value as PaletteMode })}
+                >
+                  {PALETTE_OPTIONS.map((opt) => (
+                    <option key={opt.id} value={opt.id}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
 
             {!referenceWater && (
               <label className="dev-check">
@@ -453,6 +704,19 @@ export function DevRenderPanel({ embedded = false, referenceWater = false, sea =
                 onChange={(e) => updateDevRenderSettings({ tableDitherStrength: Number(e.target.value) })}
               />
             </label>
+            {s.tableOutline && (
+              <label className="dev-slider-row">
+                <span>Pöydän ulkoreunat <b>{Math.round(s.tableOutlineStrength * 100)}%</b></span>
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.02}
+                  value={s.tableOutlineStrength}
+                  onChange={(e) => updateDevRenderSettings({ tableOutlineStrength: Number(e.target.value) })}
+                />
+              </label>
+            )}
             <label className="dev-slider-row">
               <span>Pöydän sisäviivat <b>{Math.round(s.tableCreaseStrength * 100)}%</b></span>
               <input
@@ -879,6 +1143,273 @@ export function DevRenderPanel({ embedded = false, referenceWater = false, sea =
               </div>
             </div>
           </DevSection>
+
+          {!casino && (
+            <DevSection
+              title="Bossin HP-palkki & Overlay-korttipakka (Kokeellinen)"
+              open={Boolean(openSections.raidHud)}
+              onToggle={() => toggleSection('raidHud')}
+            >
+              <div className="dev-hint" style={{ fontSize: 11, opacity: 0.78, marginBottom: 6 }}>
+                Toimii kaikissa bossiraideissa. Säädä 3D-pöydän HP-palkin sijaintia/kulmaa tai ota käyttöön 2D-overlay HP-palkki ja viuhkakorttipakka.
+              </div>
+
+              <strong style={{ fontSize: 11.5, display: 'block', margin: '6px 0 4px', opacity: 0.9 }}>
+                1. Pöydän 3D HP-palkki
+              </strong>
+              <label className="dev-check">
+                <input
+                  type="checkbox"
+                  checked={s.tableBossBarVisible}
+                  onChange={(e) => updateDevRenderSettings({ tableBossBarVisible: e.target.checked })}
+                />
+                Näytä pöydän 3D HP-palkki
+              </label>
+              {s.tableBossBarVisible && (
+                <>
+                  <div className="dev-seg">
+                    <button
+                      type="button"
+                      className={Math.abs(s.tableBossBarPitch + 90) < 2 && Math.abs(s.tableBossBarY) < 0.05 ? 'active' : ''}
+                      onClick={() => updateDevRenderSettings({ tableBossBarX: 0, tableBossBarY: 0, tableBossBarZ: 0, tableBossBarPitch: -90, tableBossBarYaw: 0, tableBossBarScale: 1 })}
+                    >
+                      Pöydällä
+                    </button>
+                    <button
+                      type="button"
+                      className={Math.abs(s.tableBossBarPitch + 45) < 4 ? 'active' : ''}
+                      onClick={() => updateDevRenderSettings({ tableBossBarY: 0.35, tableBossBarPitch: -45 })}
+                    >
+                      Viisto -45°
+                    </button>
+                    <button
+                      type="button"
+                      className={Math.abs(s.tableBossBarPitch) < 4 && s.tableBossBarY >= 1.5 ? 'active' : ''}
+                      onClick={() => updateDevRenderSettings({ tableBossBarX: 0, tableBossBarY: 2.35, tableBossBarZ: -1.4, tableBossBarPitch: -10, tableBossBarYaw: 0, tableBossBarScale: 1.15 })}
+                    >
+                      Ylhäällä
+                    </button>
+                  </div>
+                  <label className="dev-slider-row">
+                    <span>Sijainti X <b>{s.tableBossBarX.toFixed(2)}</b></span>
+                    <input type="range" min={-3} max={3} step={0.05} value={s.tableBossBarX}
+                      onChange={(e) => updateDevRenderSettings({ tableBossBarX: Number(e.target.value) })} />
+                  </label>
+                  <label className="dev-slider-row">
+                    <span>Korkeus Y <b>{s.tableBossBarY.toFixed(2)}</b></span>
+                    <input type="range" min={-0.3} max={3.5} step={0.05} value={s.tableBossBarY}
+                      onChange={(e) => updateDevRenderSettings({ tableBossBarY: Number(e.target.value) })} />
+                  </label>
+                  <label className="dev-slider-row">
+                    <span>Syvyys Z <b>{s.tableBossBarZ.toFixed(2)}</b></span>
+                    <input type="range" min={-3.5} max={3.5} step={0.05} value={s.tableBossBarZ}
+                      onChange={(e) => updateDevRenderSettings({ tableBossBarZ: Number(e.target.value) })} />
+                  </label>
+                  <label className="dev-slider-row">
+                    <span>Kallistuskulma (Pitch) <b>{Math.round(s.tableBossBarPitch)}°</b></span>
+                    <input type="range" min={-90} max={45} step={1} value={s.tableBossBarPitch}
+                      onChange={(e) => updateDevRenderSettings({ tableBossBarPitch: Number(e.target.value) })} />
+                  </label>
+                  <label className="dev-slider-row">
+                    <span>Kierto (Yaw) <b>{Math.round(s.tableBossBarYaw)}°</b></span>
+                    <input type="range" min={-45} max={45} step={1} value={s.tableBossBarYaw}
+                      onChange={(e) => updateDevRenderSettings({ tableBossBarYaw: Number(e.target.value) })} />
+                  </label>
+                  <label className="dev-slider-row">
+                    <span>Koko <b>{Math.round(s.tableBossBarScale * 100)}%</b></span>
+                    <input type="range" min={0.5} max={1.8} step={0.05} value={s.tableBossBarScale}
+                      onChange={(e) => updateDevRenderSettings({ tableBossBarScale: Number(e.target.value) })} />
+                  </label>
+                </>
+              )}
+
+              <strong style={{ fontSize: 11.5, display: 'block', margin: '10px 0 4px', opacity: 0.9 }}>
+                2. Overlay Boss HP-palkki (2D)
+              </strong>
+              <label className="dev-check">
+                <input
+                  type="checkbox"
+                  checked={s.overlayBossBarEnabled}
+                  onChange={(e) => updateDevRenderSettings({ overlayBossBarEnabled: e.target.checked })}
+                />
+                Näytä Overlay Boss HP-palkki
+              </label>
+              {s.overlayBossBarEnabled && (
+                <>
+                  <label className="dev-select-row">
+                    <span>Sijainti / kulma</span>
+                    <select
+                      value={s.overlayBossBarAnchor}
+                      onChange={(e) => updateDevRenderSettings({ overlayBossBarAnchor: e.target.value as HudAnchor })}
+                    >
+                      {HUD_ANCHOR_OPTIONS.map((opt) => (
+                        <option key={opt.id} value={opt.id}>{opt.label}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="dev-slider-row">
+                    <span>Vaakasäätö X <b>{Math.round(s.overlayBossBarOffsetX)}%</b></span>
+                    <input type="range" min={-45} max={45} step={1} value={s.overlayBossBarOffsetX}
+                      onChange={(e) => updateDevRenderSettings({ overlayBossBarOffsetX: Number(e.target.value) })} />
+                  </label>
+                  <label className="dev-slider-row">
+                    <span>Pystysäätö Y <b>{Math.round(s.overlayBossBarOffsetY)}%</b></span>
+                    <input type="range" min={-45} max={45} step={1} value={s.overlayBossBarOffsetY}
+                      onChange={(e) => updateDevRenderSettings({ overlayBossBarOffsetY: Number(e.target.value) })} />
+                  </label>
+                  <label className="dev-slider-row">
+                    <span>Koko <b>{Math.round(s.overlayBossBarScale * 100)}%</b></span>
+                    <input type="range" min={0.5} max={1.6} step={0.05} value={s.overlayBossBarScale}
+                      onChange={(e) => updateDevRenderSettings({ overlayBossBarScale: Number(e.target.value) })} />
+                  </label>
+                </>
+              )}
+
+              <strong style={{ fontSize: 11.5, display: 'block', margin: '10px 0 4px', opacity: 0.9 }}>
+                3. Overlay 2.5D Korttipakka / Vuorojono
+              </strong>
+              <label className="dev-check">
+                <input
+                  type="checkbox"
+                  checked={s.overlayDeckEnabled}
+                  onChange={(e) => updateDevRenderSettings({ overlayDeckEnabled: e.target.checked })}
+                />
+                Näytä pelattavien korttien 2.5D-pakka
+              </label>
+              {s.overlayDeckEnabled && (
+                <>
+                  <div className="dev-seg" style={{ marginTop: 4, marginBottom: 6 }}>
+                    <button
+                      type="button"
+                      className={s.overlayDeckLayout === 'row' ? 'active' : ''}
+                      onClick={() => updateDevRenderSettings({ overlayDeckLayout: 'row' })}
+                    >
+                      Rivissä
+                    </button>
+                    <button
+                      type="button"
+                      className={s.overlayDeckLayout === 'fan' ? 'active' : ''}
+                      onClick={() => updateDevRenderSettings({ overlayDeckLayout: 'fan' })}
+                    >
+                      Viuhka
+                    </button>
+                  </div>
+                  <div className="dev-seg" style={{ marginBottom: 6 }}>
+                    <button
+                      type="button"
+                      className={s.overlayDeckDirection === 'left' ? 'active' : ''}
+                      onClick={() => updateDevRenderSettings({ overlayDeckDirection: 'left' })}
+                    >
+                      ← Seuraava vasemmalta
+                    </button>
+                    <button
+                      type="button"
+                      className={s.overlayDeckDirection === 'right' ? 'active' : ''}
+                      onClick={() => updateDevRenderSettings({ overlayDeckDirection: 'right' })}
+                    >
+                      Seuraava oikealta →
+                    </button>
+                  </div>
+                  <label className="dev-slider-row">
+                    <span>Korttien limitys (sisäkkäin) <b>{Math.round(s.overlayDeckOverlap)}%</b></span>
+                    <input type="range" min={0} max={82} step={2} value={s.overlayDeckOverlap}
+                      onChange={(e) => updateDevRenderSettings({ overlayDeckOverlap: Number(e.target.value) })} />
+                  </label>
+                  <label className="dev-check">
+                    <input
+                      type="checkbox"
+                      checked={s.overlayActiveCardOnBossBar}
+                      onChange={(e) => updateDevRenderSettings({ overlayActiveCardOnBossBar: e.target.checked })}
+                    />
+                    Pelattava kortti bossin HP-palkin päällä
+                  </label>
+                  <label className="dev-select-row">
+                    <span>Sijainti / kulma</span>
+                    <select
+                      value={s.overlayDeckAnchor}
+                      onChange={(e) => updateDevRenderSettings({ overlayDeckAnchor: e.target.value as HudAnchor })}
+                    >
+                      {HUD_ANCHOR_OPTIONS.map((opt) => (
+                        <option key={opt.id} value={opt.id}>{opt.label}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="dev-slider-row">
+                    <span>Vaakasäätö X <b>{Math.round(s.overlayDeckOffsetX)}%</b></span>
+                    <input type="range" min={-45} max={45} step={1} value={s.overlayDeckOffsetX}
+                      onChange={(e) => updateDevRenderSettings({ overlayDeckOffsetX: Number(e.target.value) })} />
+                  </label>
+                  <label className="dev-slider-row">
+                    <span>Pystysäätö Y <b>{Math.round(s.overlayDeckOffsetY)}%</b></span>
+                    <input type="range" min={-45} max={45} step={1} value={s.overlayDeckOffsetY}
+                      onChange={(e) => updateDevRenderSettings({ overlayDeckOffsetY: Number(e.target.value) })} />
+                  </label>
+                  <label className="dev-slider-row">
+                    <span>Koko <b>{Math.round(s.overlayDeckScale * 100)}%</b></span>
+                    <input type="range" min={0.5} max={1.5} step={0.05} value={s.overlayDeckScale}
+                      onChange={(e) => updateDevRenderSettings({ overlayDeckScale: Number(e.target.value) })} />
+                  </label>
+                  {s.overlayDeckLayout === 'fan' && (
+                    <label className="dev-slider-row">
+                      <span>Viuhkakulma <b>{Math.round(s.overlayDeckFanAngle)}°</b></span>
+                      <input type="range" min={0} max={30} step={1} value={s.overlayDeckFanAngle}
+                        onChange={(e) => updateDevRenderSettings({ overlayDeckFanAngle: Number(e.target.value) })} />
+                    </label>
+                  )}
+                  <button
+                    type="button"
+                    className="dev-save-btn"
+                    style={{ marginTop: 6 }}
+                    onClick={() => updateDevRenderSettings({ overlayDeckTestCycleCount: s.overlayDeckTestCycleCount + 1 })}
+                  >
+                    🃏 Kieritä päällimmäinen kortti pakan alimmaiseksi (testi)
+                  </button>
+                </>
+              )}
+
+              <strong style={{ fontSize: 11.5, display: 'block', margin: '10px 0 4px', opacity: 0.9 }}>
+                4. Bossin 2.5D-pelikortti (Demo)
+              </strong>
+              <label className="dev-check">
+                <input
+                  type="checkbox"
+                  checked={s.overlayBossCardEnabled}
+                  onChange={(e) => updateDevRenderSettings({ overlayBossCardEnabled: e.target.checked })}
+                />
+                Näytä bossin oma 2.5D-pelikortti
+              </label>
+              {s.overlayBossCardEnabled && (
+                <>
+                  <label className="dev-select-row">
+                    <span>Sijainti / kulma</span>
+                    <select
+                      value={s.overlayBossCardAnchor}
+                      onChange={(e) => updateDevRenderSettings({ overlayBossCardAnchor: e.target.value as HudAnchor })}
+                    >
+                      {HUD_ANCHOR_OPTIONS.map((opt) => (
+                        <option key={opt.id} value={opt.id}>{opt.label}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="dev-slider-row">
+                    <span>Vaakasäätö X <b>{Math.round(s.overlayBossCardOffsetX)}%</b></span>
+                    <input type="range" min={-45} max={45} step={1} value={s.overlayBossCardOffsetX}
+                      onChange={(e) => updateDevRenderSettings({ overlayBossCardOffsetX: Number(e.target.value) })} />
+                  </label>
+                  <label className="dev-slider-row">
+                    <span>Pystysäätö Y <b>{Math.round(s.overlayBossCardOffsetY)}%</b></span>
+                    <input type="range" min={-45} max={45} step={1} value={s.overlayBossCardOffsetY}
+                      onChange={(e) => updateDevRenderSettings({ overlayBossCardOffsetY: Number(e.target.value) })} />
+                  </label>
+                  <label className="dev-slider-row">
+                    <span>Koko <b>{Math.round(s.overlayBossCardScale * 100)}%</b></span>
+                    <input type="range" min={0.5} max={1.5} step={0.05} value={s.overlayBossCardScale}
+                      onChange={(e) => updateDevRenderSettings({ overlayBossCardScale: Number(e.target.value) })} />
+                  </label>
+                </>
+              )}
+            </DevSection>
+          )}
 
           {(arena || casino) && (
             <>

@@ -1,10 +1,10 @@
-// The auction emperor (huutokauppakeisari): a Depth Studio video character standing behind the podium.
-// Three videos play in step: colour, a per-frame depth map (brighter is nearer) and a figure mask.
-// The depth pushes a dense plane forward in the vertex shader, so the figure has real relief as the
-// camera moves, and the mask cuts it out of the grey studio background.
+// The auction host (huutokaupan pitäjä): a Depth Studio transparent WebM video character standing behind the podium.
+// Colour (with alpha) and per-frame depth WebM videos play in lockstep; static PNGs display immediately until
+// video frames are ready. The depth map displaces a dense plane in the vertex shader for real 3D parallax relief.
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
-import { LinearFilter, MathUtils, ShaderMaterial, Vector3, SRGBColorSpace, VideoTexture, type Mesh } from 'three'
+import { useTexture } from '@react-three/drei'
+import { DoubleSide, LinearFilter, MathUtils, ShaderMaterial, SRGBColorSpace, Vector3, VideoTexture, type Mesh, type Texture } from 'three'
 import { getDevRenderSettings } from '../../overlay/devRenderSettings'
 
 const base = `${import.meta.env.BASE_URL}cards/market/auction-emperor/`
@@ -26,7 +26,7 @@ uniform float uRelief;
 uniform vec2 uTexel;
 varying vec2 vUv;
 varying vec3 vWorld;
-// A soft depth: a small cross of taps evens out the video's compression noise at the edges.
+// Soft cross-tap depth sampling evens out compression noise while preserving 3D relief.
 float depthAt(vec2 uv) {
   float d = texture2D(uDepth, uv).r * 0.4;
   d += texture2D(uDepth, uv + vec2(uTexel.x * 2.0, 0.0)).r * 0.15;
@@ -46,84 +46,96 @@ void main() {
 
 const fragment = /* glsl */ `
 uniform sampler2D uColor;
-uniform sampler2D uMask;
 uniform vec3 uLightDir;
 uniform float uAmbient;
 uniform float uKey;
-uniform float uKeyOut;
+uniform float uIsVideo;
 varying vec2 vUv;
 varying vec3 vWorld;
 void main() {
-  float mask = texture2D(uMask, vUv).r;
-  if (mask < 0.5) discard;
-  vec3 color = texture2D(uColor, vUv).rgb;
-  // Key out the studio grey (#808080) the mask left behind, such as the gaps under the arms.
-  vec3 srgb = pow(max(color, vec3(0.0)), vec3(1.0 / 2.2));
-  float spread = max(max(srgb.r, srgb.g), srgb.b) - min(min(srgb.r, srgb.g), srgb.b);
-  if (distance(srgb, vec3(0.502)) < uKeyOut && spread < uKeyOut * 0.8) discard;
-  // Facet normal from the displaced surface, for a little modelling light on the relief.
+  vec4 rgba = texture2D(uColor, vUv);
+  if (rgba.a < 0.42) discard;
+  vec3 lin = uIsVideo > 0.5 ? pow(max(rgba.rgb, vec3(0.0)), vec3(2.2)) : rgba.rgb;
+  // Facet normal from the displaced surface, for subtle directional lighting across the 3D relief.
   vec3 n = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
   float lambert = max(dot(n, normalize(uLightDir)), 0.0);
-  gl_FragColor = vec4(color * (uAmbient + uKey * lambert), 1.0);
-  #include <colorspace_fragment>
+  gl_FragColor = vec4(lin * (uAmbient + uKey * lambert), 1.0);
 }`
 
 export const EMPEROR_POSITION: [number, number, number] = [0, 0.32, -2.25]
 
-export function AuctionEmperor({ position = EMPEROR_POSITION, height = 2.25 }: { position?: [number, number, number]; height?: number }) {
+export function AuctionEmperor({ position = EMPEROR_POSITION, height = 2.38 }: { position?: [number, number, number]; height?: number }) {
   const mesh = useRef<Mesh>(null)
-  const videos = useMemo(() => ({ color: makeVideo('emperor-color.mp4'), depth: makeVideo('emperor-depth.mp4'), mask: makeVideo('emperor-mask.mp4') }), [])
-  const textures = useMemo(() => {
-    const make = (video: HTMLVideoElement, srgb: boolean) => {
+  const [fallbackColor, fallbackDepth] = useTexture([base + 'auction-host.png', base + 'auction-host-depth.png']) as Texture[]
+  useMemo(() => {
+    fallbackColor.colorSpace = SRGBColorSpace
+    fallbackColor.needsUpdate = true
+  }, [fallbackColor])
+
+  const videos = useMemo(() => ({
+    color: makeVideo('auction-host.webm'),
+    depth: makeVideo('auction-host-depth.webm'),
+  }), [])
+
+  const videoTextures = useMemo(() => {
+    const make = (video: HTMLVideoElement) => {
       const texture = new VideoTexture(video)
       texture.minFilter = LinearFilter
       texture.magFilter = LinearFilter
       texture.generateMipmaps = false
-      if (srgb) texture.colorSpace = SRGBColorSpace
       return texture
     }
-    return { color: make(videos.color, true), depth: make(videos.depth, false), mask: make(videos.mask, false) }
+    return { color: make(videos.color), depth: make(videos.depth) }
   }, [videos])
+
   const material = useMemo(() => new ShaderMaterial({
     vertexShader: vertex,
     fragmentShader: fragment,
+    side: DoubleSide,
     uniforms: {
-      uColor: { value: textures.color },
-      uDepth: { value: textures.depth },
-      uMask: { value: textures.mask },
+      uColor: { value: fallbackColor },
+      uDepth: { value: fallbackDepth },
       uRelief: { value: 0.32 },
-      uTexel: { value: [1 / 408, 1 / 720] },
+      uTexel: { value: [1 / 1088, 1 / 1920] },
       uLightDir: { value: new Vector3(0.35, 0.5, 0.8) },
       uAmbient: { value: 0.72 },
       uKey: { value: 0.42 },
-      uKeyOut: { value: 0.07 },
+      uIsVideo: { value: 0 },
     },
-  }), [textures])
+  }), [fallbackColor, fallbackDepth])
 
   useEffect(() => {
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
     const all = Object.values(videos)
-    const start = () => { for (const video of all) void video.play().catch(() => undefined) }
+    const start = () => {
+      if (reduced) return
+      for (const video of all) void video.play().catch(() => undefined)
+    }
     start()
-    // Autoplay may wait for the first click.
     window.addEventListener('pointerdown', start, { once: true })
     return () => {
       window.removeEventListener('pointerdown', start)
       for (const video of all) { video.pause(); video.removeAttribute('src'); video.load() }
-      Object.values(textures).forEach(texture => texture.dispose())
+      Object.values(videoTextures).forEach(texture => texture.dispose())
       material.dispose()
     }
-  }, [videos, textures, material])
+  }, [videos, videoTextures, material])
 
   useFrame(({ camera }, delta) => {
-    // Keep depth and mask on the colour video's frame; they drift apart after a loop or a stall.
-    const t = videos.color.currentTime
-    for (const video of [videos.depth, videos.mask]) {
-      if (video.readyState >= 2 && Math.abs(video.currentTime - t) > 0.06) video.currentTime = t
+    const u = material.uniforms
+    if (videos.color.readyState >= 2 && !videos.color.paused && u.uColor.value !== videoTextures.color) {
+      u.uColor.value = videoTextures.color
+      u.uIsVideo.value = 1
+    }
+    if (videos.depth.readyState >= 2 && !videos.depth.paused && u.uDepth.value !== videoTextures.depth) {
+      u.uDepth.value = videoTextures.depth
+    }
+    // Keep depth video locked to the colour video's frame across loops or stalls.
+    if (videos.color.readyState >= 2 && videos.depth.readyState >= 2 && Math.abs(videos.depth.currentTime - videos.color.currentTime) > 0.06) {
+      videos.depth.currentTime = videos.color.currentTime
     }
     const cfg = getDevRenderSettings()
-    const u = material.uniforms
     u.uRelief.value = 0.32 * (cfg.dealerDepth / 0.2)
-    u.uKeyOut.value = cfg.emperorKey
     const azimuth = MathUtils.degToRad(cfg.dealerLightAzimuth), elevation = MathUtils.degToRad(cfg.dealerLightElevation)
     u.uLightDir.value.set(Math.cos(elevation) * Math.sin(azimuth), Math.sin(elevation), Math.cos(elevation) * Math.cos(azimuth))
     u.uKey.value = cfg.dealerLightIntensity
@@ -136,7 +148,9 @@ export function AuctionEmperor({ position = EMPEROR_POSITION, height = 2.25 }: {
     }
   })
 
-  const width = height * 408 / 720
+  const img = fallbackColor.image as HTMLImageElement | undefined
+  const aspect = img && img.height > 0 ? img.width / img.height : 1088 / 1920
+  const width = height * aspect
   return <mesh ref={mesh} position={[position[0], position[1] + height / 2, position[2]]}>
     <planeGeometry args={[width, height, 136, 240]} />
     <primitive object={material} attach="material" />

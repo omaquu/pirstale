@@ -280,6 +280,7 @@ export function BossRotation({ bosses, saved, config, edit, busy, error, onSave 
             {([
               { id: 'rain', icon: '🌧', title: 'Vesisade', scope: 'Meripöytä · Seittiluola · Neon' },
               { id: 'sandstorm', icon: '🌪', title: 'Hiekkamyrsky', scope: 'Aavikkodyynit · Hiekkamato' },
+              { id: 'sunlight', icon: '☀️', title: 'Häikäisy (Verhot auki)', scope: 'WoW-pelaaja · Sokaiseva valo' },
             ] as const).map(env => {
               const eff = activeWeather[env.id]
               return (

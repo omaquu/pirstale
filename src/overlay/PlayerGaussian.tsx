@@ -103,8 +103,9 @@ export function PlayerGaussian({ slot, reducedMotion, castShadow = false }: { sl
   const bound = slot.spiderStatus && slot.webbed
   return <group ref={mount}>
     <GaussianActor name="Perusasu" data={data} position={slot.position} yaw={slot.yaw}
-      scale={scale} venom={slot.spiderStatus
+      scale={scale} usePlayerSettings venom={slot.spiderStatus
         ? () => spiderVenomStrength(slot.poisoned, slot.poisonTickAt, reducedMotion) : undefined}
+      frost={slot.frozen && !slot.fallen ? () => 0.72 : undefined}
       sample={(pose,time) => {
         sample(pose,time)
         if (castShadow) shadow.update(pose,mount.current)
@@ -120,6 +121,20 @@ export function PlayerGaussian({ slot, reducedMotion, castShadow = false }: { sl
     {bound && createPortal(<group ref={silk} matrixAutoUpdate={false}>
       <SpiderSilkBinding reducedMotion={reducedMotion} />
     </group>, scene)}
+    {slot.frozen && !slot.fallen && createPortal(
+      <group position={[slot.position[0], slot.position[1], slot.position[2]]} renderOrder={10}>
+        {/* Crystalline frost encasement & chilled floor ice shimmer around frozen hero */}
+        <mesh position={[0, 0.36 * scale, 0]}>
+          <cylinderGeometry args={[0.28 * scale, 0.36 * scale, 0.72 * scale, 6]} />
+          <meshStandardMaterial color="#8ae8ff" emissive="#2cb6ff" emissiveIntensity={0.65} transparent opacity={0.34} roughness={0.14} metalness={0.1} depthWrite={false} />
+        </mesh>
+        <mesh position={[0, 0.03, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+          <circleGeometry args={[0.42 * scale, 12]} />
+          <meshBasicMaterial color="#9ef0ff" transparent opacity={0.44} depthWrite={false} polygonOffset polygonOffsetFactor={-4} />
+        </mesh>
+      </group>,
+      scene,
+    )}
     {slot.stunned && !slot.fallen && (
       <StunBirdsHalo position={slot.position} height={1.82 * scale} reducedMotion={reducedMotion} />
     )}

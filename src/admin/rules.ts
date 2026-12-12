@@ -25,6 +25,7 @@ export type WeatherEffectRule = {
 export type WeatherRules = {
   rain: WeatherEffectRule
   sandstorm: WeatherEffectRule
+  sunlight: WeatherEffectRule
 }
 
 export type JackpotOdds = Record<'hero' | 'gear' | 'gold' | 'coinRain', number>

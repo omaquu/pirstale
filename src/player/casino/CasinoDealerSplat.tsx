@@ -15,15 +15,23 @@ export type DealerPortrait = {
   /** Image and depth map in public/cards/market/. */
   image: string
   depth: string
+  /** Optional transparent WebM + per-frame depth WebM in public/cards/market/. */
+  video?: string
+  depthVideo?: string
   /** Face box in source pixels (0..1 of width and height), sampled at full resolution. */
   face: [number, number, number, number]
   /** Which dark pixels are hair, as fractions of the image: they sway. */
   hair?: { box: [number, number, number, number]; luminance: number }
 }
 
-/** The short-haired goth dealer: Depth V2 Base map made with Depth Studio's own model (scripts/dealer-depth). */
+/** Live animated transparent WebM + per-frame depth WebM goth dealer (Depth Studio export). */
 export const GOTH_DEALER: DealerPortrait = {
-  image: 'casino-dealer.webp', depth: 'casino-dealer-depth.webp', face: [0.37, 0, 0.63, 0.18], hair: { box: [0.36, 0, 0.64, 0.166], luminance: 0.25 },
+  image: 'casino-dealer/dealer-live.png',
+  depth: 'casino-dealer/dealer-live-depth.png',
+  video: 'casino-dealer/dealer-live.webm',
+  depthVideo: 'casino-dealer/dealer-live-depth.webm',
+  face: [0.36, 0, 0.64, 0.18],
+  hair: { box: [0.36, 0, 0.64, 0.166], luminance: 0.25 },
 }
 
 /** The Vampire dealer, holding a chip, with long dark hair. */
@@ -32,9 +40,13 @@ export const VAMPIRE_DEALER: DealerPortrait = {
   hair: { box: [0.36, 0, 0.72, 0.36], luminance: 0.3 },
 }
 
-/** The goth dealer with a chip in her raised hand (Depth V2 Base map, scripts/dealer-depth/goth-chip). */
+/** The goth dealer with a chip in her raised hand — live animated transparent WebM + per-frame depth WebM (Depth Studio export). */
 export const GOTH_CHIP_DEALER: DealerPortrait = {
-  image: 'casino-dealer-goth-chip.webp', depth: 'casino-dealer-goth-chip-depth.webp', face: [0.44, 0.045, 0.575, 0.155],
+  image: 'casino-dealer/dealer-live.png',
+  depth: 'casino-dealer/dealer-live-depth.png',
+  video: 'casino-dealer/dealer-live.webm',
+  depthVideo: 'casino-dealer/dealer-live-depth.webm',
+  face: [0.44, 0.045, 0.575, 0.155],
   hair: { box: [0.36, 0, 0.62, 0.17], luminance: 0.25 },
 }
 
@@ -43,7 +55,7 @@ export const CAT_DEALER: DealerPortrait = {
   image: 'casino-dealer-cat-chip.webp', depth: 'casino-dealer-cat-chip-depth.webp', face: [0.445, 0.05, 0.56, 0.155],
 }
 
-/** The photo dealers by their Casino setting. */
+/** The photo & video dealers by their Casino setting. */
 export const DEALER_PORTRAITS: Record<'goth' | 'goth-chip' | 'cat' | 'vampire' | 'goth-flat', DealerPortrait> = {
   goth: GOTH_DEALER, 'goth-chip': GOTH_CHIP_DEALER, cat: CAT_DEALER, vampire: VAMPIRE_DEALER, 'goth-flat': GOTH_DEALER,
 }

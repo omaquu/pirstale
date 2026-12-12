@@ -7,7 +7,7 @@ import {
   Color, CustomBlending, DataTexture, DynamicDrawUsage, Float32BufferAttribute, FloatType, GLSL3,
   InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, NearestFilter, OneFactor,
   OneMinusSrcAlphaFactor, RawShaderMaterial, RGBAFormat, Vector2, Vector3, Vector4,
-  type Group,
+  type Group, type Mesh,
 } from 'three'
 
 export type GaussianModel = {
@@ -146,6 +146,7 @@ in float vLight;
 flat in float vSquare;
 uniform float uDither;
 uniform float uVenom;
+uniform float uFrost;
 uniform vec2 uBuffer;
 uniform bool uSea;
 #ifdef SCENE_LIGHTS
@@ -170,12 +171,34 @@ void main() {
     float luminance=dot(color,vec3(.2126,.7152,.0722));
     color=mix(color,vec3(.19,.91,.29)*(.62+.38*luminance),uVenom);
   }
+  if (uFrost>0.) {
+    float luminance=dot(color,vec3(.2126,.7152,.0722));
+    vec3 iceTint=mix(vec3(.32,.78,1.0),vec3(.88,.97,1.0),clamp(luminance*1.15,0.,1.));
+    color=mix(color,iceTint,uFrost);
+  }
   if (uDither>0.) color=orderedPigment(color,floor(gl_FragCoord.xy*raster),uDither,.46);
   vec3 light=vec3(vLight);
 #ifdef SCENE_LIGHTS
   light=light*.70+vLocalLight;
 #endif
   outColor=vec4(pow(color,vec3(2.2))*alpha*light,alpha);
+}
+`
+// Clean solid-core depth stamp drawn right AFTER soft alpha-blended splats: writes smooth depth
+// to ArenaArtLayer's tDepth without ever letting faint 1% outer halos punch holes or Z-fight!
+const depthStampFragmentShader = /* glsl */ `
+precision highp float;
+in vec2 vOffset;
+in vec4 vPigment;
+flat in float vSquare;
+out vec4 outColor;
+void main() {
+  vec2 q=abs(vOffset);
+  float r2=mix(dot(q,q),pow(pow(q.x,6.)+pow(q.y,6.),1./3.),vSquare);
+  if (r2>1.35) discard;
+  float alpha=min(.985,vPigment.a*exp(-.49*pow(r2,1.13)));
+  if (alpha<.38) discard;
+  outColor=vec4(0.);
 }
 `
 
@@ -225,13 +248,19 @@ function makeCloud(data: GaussianModel, sea: boolean, solidSurface: boolean, lig
     uniforms: {
       uData: { value: texture }, uShapeMode: { value: 0 }, uPose: { value: bones },
       uLightDirection: { value: new Vector3() }, uLightLevels: { value: new Vector3() },
-      uBuffer: { value: new Vector2(640, 480) }, uSea: { value: sea }, uDither: { value: 0 }, uVenom: { value: 0 },
+      uBuffer: { value: new Vector2(640, 480) }, uSea: { value: sea }, uDither: { value: 0 }, uVenom: { value: 0 }, uFrost: { value: 0 },
       ...(lights && {
         uLocalPosition: { value: lights.map(light=>new Vector3(...light.position)) },
         uLocalColor: { value: lights.map(light=>new Color(light.color).multiplyScalar(light.power)) },
         uLocalRange: { value: new Vector2(lights[0].radius,lights[1].radius) },
       }),
     },
+  })
+  const depthMaterial = solidSurface ? undefined : new RawShaderMaterial({
+    glslVersion: GLSL3, vertexShader, fragmentShader: depthStampFragmentShader,
+    transparent: false, colorWrite: false, depthWrite: true, depthTest: true,
+    defines: { ...(lights && { SCENE_LIGHTS: 1 }) },
+    uniforms: material.uniforms,
   })
   const counts = new Uint32Array(4096), keys = new Uint16Array(count), projected = new Float32Array(jointCount * 4)
   const lastProjection = new Float32Array(jointCount * 4).fill(Infinity)
@@ -270,10 +299,10 @@ function makeCloud(data: GaussianModel, sea: boolean, solidSurface: boolean, lig
     for (let i = 0; i < count; i++) order.array[counts[keys[i]]++] = i
     order.needsUpdate = true
   }
-  return { geometry, material, texture, pose, bones, sort }
+  return { geometry, material, depthMaterial, texture, pose, bones, sort }
 }
 
-export function GaussianActor({ data, position, yaw = 0, scale, sample, sea = false, dither = .06, name, solidSurface = false, lights, artLayer = 'boss', renderOrder = artLayer === 'table' ? 1 : 4, venom }: {
+export function GaussianActor({ data, position, yaw = 0, scale, sample, sea = false, dither = .06, name, solidSurface = false, lights, artLayer = 'boss', renderOrder = artLayer === 'table' ? 1 : 4, venom, frost, usePlayerSettings = false }: {
   data: GaussianModel
   position: readonly [number, number, number]
   yaw?: number
@@ -287,25 +316,33 @@ export function GaussianActor({ data, position, yaw = 0, scale, sample, sea = fa
   artLayer?: ArenaLayer | false
   renderOrder?: number
   venom?: () => number
+  frost?: () => number
+  usePlayerSettings?: boolean
 }) {
   const batched = useArtContents()
   const root = useRef<Group>(null)
+  const colorMesh = useRef<Mesh>(null)
+  const depthMesh = useRef<Mesh>(null)
   const cloud = useMemo(() => makeCloud(data, sea, solidSurface, lights), [data, sea, solidSurface, lights])
   const view = useMemo(() => new Matrix4(), [])
+  const worldPos = useMemo(() => new Vector3(), [])
   const viewport = useMemo(() => new Vector4(), [])
   const lastSort = useRef(-Infinity)
   const sortedView = useMemo(() => new Matrix4(), [])
+  const needsDepthStamp = !solidSurface && Boolean(artLayer || batched)
   useFrame(({ camera, clock }) => {
     if (!root.current || !isVisibleInScene(root.current)) return
     root.current.updateWorldMatrix(true, false)
     camera.updateWorldMatrix(true, false)
     sample(cloud.pose, clock.elapsedTime)
     cloud.material.uniforms.uVenom.value = venom?.() ?? 0
+    cloud.material.uniforms.uFrost.value = frost?.() ?? 0
     cloud.material.uniforms.uDither.value = artLayer || batched ? 0 : Math.max(0, Math.min(1, typeof dither === 'function' ? dither() : dither))
     cloud.bones.needsUpdate = true
     {
       const settings = getDevRenderSettings()
-      cloud.material.uniforms.uShapeMode.value = SHAPE_INDEX[settings.splatShape] ?? 0
+      const shape = usePlayerSettings ? settings.playerSplatShape : settings.splatShape
+      cloud.material.uniforms.uShapeMode.value = SHAPE_INDEX[shape] ?? 0
       const azimuth = settings.lightAzimuth * Math.PI / 180
       const elevation = settings.lightElevation * Math.PI / 180
       const spread = Math.cos(elevation)
@@ -313,6 +350,14 @@ export function GaussianActor({ data, position, yaw = 0, scale, sample, sea = fa
         spread * Math.sin(azimuth), Math.max(2.4 / 9.5, Math.sin(elevation)), spread * Math.cos(azimuth),
       ).normalize()
       cloud.material.uniforms.uLightLevels.value.set(settings.keyIntensity, settings.ambientFill, settings.rimIntensity)
+    }
+    if (needsDepthStamp && colorMesh.current && depthMesh.current) {
+      // Back-to-front per-actor ordering: farther actors (more negative view-Z) draw first,
+      // followed immediately by their solid-core depth stamp so closer actors blend cleanly in front!
+      worldPos.setFromMatrixPosition(root.current.matrixWorld).applyMatrix4(camera.matrixWorldInverse)
+      const baseOrder = 2000 + Math.round(worldPos.z * 40) * 2
+      colorMesh.current.renderOrder = baseOrder
+      depthMesh.current.renderOrder = baseOrder + 1
     }
     if (!solidSurface && clock.elapsedTime - lastSort.current >= 1 / 28) {
       view.multiplyMatrices(camera.matrixWorldInverse, root.current.matrixWorld)
@@ -327,15 +372,25 @@ export function GaussianActor({ data, position, yaw = 0, scale, sample, sea = fa
     lastSort.current = -Infinity
     cloud.geometry.dispose()
     cloud.material.dispose()
+    cloud.depthMaterial?.dispose()
     cloud.texture.dispose()
     cloud.bones.dispose()
   }, [cloud])
-  const surface = <mesh geometry={cloud.geometry} material={cloud.material} frustumCulled={false} renderOrder={renderOrder}
-    material-depthWrite={solidSurface || Boolean(artLayer || batched)}
-    onBeforeRender={(gl) => {
-      gl.getCurrentViewport(viewport)
-      cloud.material.uniforms.uBuffer.value.set(viewport.z, viewport.w)
-    }} />
+  const surface = <>
+    <mesh ref={colorMesh} geometry={cloud.geometry} material={cloud.material} frustumCulled={false} renderOrder={renderOrder}
+      material-depthWrite={solidSurface}
+      onBeforeRender={(gl) => {
+        gl.getCurrentViewport(viewport)
+        cloud.material.uniforms.uBuffer.value.set(viewport.z, viewport.w)
+      }} />
+    {needsDepthStamp && cloud.depthMaterial && (
+      <mesh ref={depthMesh} geometry={cloud.geometry} material={cloud.depthMaterial} frustumCulled={false} renderOrder={renderOrder + 1}
+        onBeforeRender={(gl) => {
+          gl.getCurrentViewport(viewport)
+          cloud.material.uniforms.uBuffer.value.set(viewport.z, viewport.w)
+        }} />
+    )}
+  </>
   return <group ref={root} name={name} position={position} rotation-y={yaw} scale={scale}>
     {artLayer && !batched ? <ArenaArtLayer kind={artLayer} renderOrder={renderOrder} solidSurface={artLayer !== 'table'}>{surface}</ArenaArtLayer> : surface}
   </group>

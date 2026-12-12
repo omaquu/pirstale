@@ -23,17 +23,19 @@ const sampleCrew = Array.from({ length: TABLE_SLOT_COUNT }, (_, index) => {
   } satisfies TableCardSlot
 })
 
-export function useIkiTrial(enabled: boolean, localSlot: TableCardSlot) {
+export function useIkiTrial(enabled: boolean, localSlot: TableCardSlot, partySize: 1 | 5 | 12 = 5) {
   const [trial, setTrial] = useState<IkiTrial>()
   const [hits, setHits] = useState<Record<number, { total: number; at: number }>>({})
   const [popups, setPopups] = useState<DamagePopup[]>([])
   const [hitCount, setHitCount] = useState(0)
+  const startIdx = Math.floor((TABLE_SLOT_COUNT - partySize) / 2)
+  const endIdx = startIdx + partySize
   useEffect(() => {
     if (!enabled || !trial) return
     const damage = damageByMove[trial.move]
     const timeouts: number[] = []
     for (const { index, ms, position } of ikiHits(trial.move, trial.targetIndex)) {
-      if (index !== middle) continue
+      if (index < startIdx || index >= endIdx) continue
       timeouts.push(window.setTimeout(() => {
         const now = performance.now()
         const id = `iki-hit-${trial.at}-${index}`
@@ -46,14 +48,14 @@ export function useIkiTrial(enabled: boolean, localSlot: TableCardSlot) {
       }, Math.max(0, trial.at + ms - performance.now())))
     }
     return () => timeouts.forEach(window.clearTimeout)
-  }, [enabled, trial])
+  }, [enabled, trial, startIdx, endIdx])
 
   const crew = useMemo(() => sampleCrew.map((sample, index): TableCardSlot => {
     const slot = index === middle ? localSlot : sample
     const hit = hits[index]
     return hit ? { ...slot, hp: Math.max(0, slot.hp - hit.total), hitAt: hit.at, fallen: slot.hp <= hit.total } : slot
   }), [hits, localSlot])
-  const slots = useMemo(() => [crew[middle]], [crew])
+  const slots = useMemo(() => (partySize <= 1 ? [crew[middle]] : crew.slice(startIdx, endIdx)), [crew, partySize, startIdx, endIdx])
   return {
     trial, slots, crew, popups, hitCount,
     play(move: IkiMove) {

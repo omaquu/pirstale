@@ -279,6 +279,7 @@ export const HologramCard = memo(function HologramCard({
   webbed = false,
   poisoned = false,
   feared = false,
+  weatherDebuff,
   guarded = false,
   buffs,
   activeTurn = false,
@@ -316,6 +317,7 @@ export const HologramCard = memo(function HologramCard({
   webbed?: boolean
   poisoned?: boolean
   feared?: boolean
+  weatherDebuff?: 'sandstorm' | 'sunlight'
   guarded?: boolean
   buffs?: { atk?: boolean; shield?: boolean; crit?: boolean; doubleAtk?: boolean; loot?: boolean }
   activeTurn?: boolean
@@ -393,9 +395,11 @@ export const HologramCard = memo(function HologramCard({
       webbed,
       poisoned,
       feared,
+      weatherSandstorm: weatherDebuff === 'sandstorm',
+      weatherSunlight: weatherDebuff === 'sunlight',
     })
     topPlateTex.needsUpdate = true
-  }, [topPlateTex, debuffBurn, frozen, stunned, webbed, poisoned, feared])
+  }, [topPlateTex, debuffBurn, frozen, stunned, webbed, poisoned, feared, weatherDebuff])
 
   useEffect(() => {
     paintBottomHudPlate(bottomPlateTex.image as HTMLCanvasElement, displayHp, displayMaxHp, shieldHp, {

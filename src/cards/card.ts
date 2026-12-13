@@ -21,7 +21,8 @@ import {
 
 export type { Draft }
 export type JackpotPrize = 'hero' | 'gear' | 'gold' | 'coinRain' | 'loss'
-export type BossKind = 'warden' | 'spider' | 'ember' | 'angler' | 'wasp' | 'iki-turso' | 'kalma' | 'kitt' | 'sandworm' | 'gunslinger' | 'lilith' | 'godzilla' | 'muumipappa' | 'wow-player' | 'jackpot' | 'mimic' | 'minotaur'
+export type BossKind = 'warden' | 'spider' | 'ember' | 'angler' | 'wasp' | 'iki-turso' | 'kalma' | 'kitt' | 'sandworm' | 'gunslinger' | 'lilith' | 'godzilla' | 'muumipappa' | 'wow-player' | 'jackpot' | 'mimic' | 'minotaur' | 'kela'
+export type KelaAttack = typeof import('./kelaCombat.mjs').kelaRotation[number]
 export type RoundPhase = 'IDLE' | 'PLAY_CARD' | 'REVEAL_AND_BATTLE' | 'REWARD'
 
 export type ChestDrop = {
@@ -107,6 +108,8 @@ export type BattleEvent = {
     | 'minotaur_hit'
     | 'kitt_move'
     | 'kitt_hit'
+    | 'kela_move'
+    | 'kela_hit'
     | 'sandworm_move'
     | 'sandworm_hit'
     | 'gunslinger_move'
@@ -140,6 +143,9 @@ export type BattleEvent = {
   minotaurMove?: 'gore' | 'strike'
   kittMove?: 'intro' | 'ram_charge' | 'drone_smoke' | 'turbo_boost' | 'emp_pulse' | 'donut_sweep'
   kittTargets?: string[]
+  kelaMove?: KelaAttack
+  kelaTargets?: string[]
+  paperwork?: boolean
   sandwormMove?: 'intro' | 'burrow_quake' | 'sky_dive' | 'rock_spit'
   sandwormTargets?: string[]
   gunslingerMove?: 'intro' | 'quick_draw' | 'twin_stun' | 'stare_down' | 'dual_barrage'

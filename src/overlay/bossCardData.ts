@@ -1,3 +1,4 @@
+import { kelaCombat } from '../cards/kelaCombat.mjs'
 import { findBossSkill } from './raidHudOrder.mjs'
 import { artPath, elements, type BossKind } from '../cards/card'
 import { cardTearSeed, cardTearX } from '../cards/cardTear'
@@ -20,9 +21,10 @@ export type BossCardSpec = {
   elementId: keyof typeof elements
   tint: string
   attack: number
-  shield: number
-  speed: number
-  critical: number
+  shield?: number
+  speed?: number
+  critical?: number
+  combatStrip?: [string, string][]
   gold: number
   dropMult: number
   difficultyStars: number
@@ -37,6 +39,7 @@ export type BossCardSpec = {
 const baseUrl = import.meta.env.BASE_URL
 
 export const BOSS_INTRO_DURATION_MS: Partial<Record<BossKind, number>> = {
+  kela: kelaCombat.intro.durationMs,
   kitt: 6400,
   sandworm: 6800,
   gunslinger: 5600,
@@ -62,6 +65,24 @@ const ELEMENT_SHORT: Record<string, string> = {
 }
 
 export const BOSS_CARD_SPECS: Record<string, BossCardSpec> = {
+  kela: {
+    id: 'kela', name: raidBosses.kela.name, role: 'Päätöstehdas', elementId: 'gold',
+    tint: '#e63946', attack: kelaCombat.hylkays.baseDamage,
+    combatStrip: [
+      ['PÄÄTÖS', String(kelaCombat.hylkays.baseDamage)],
+      ['LOMAKE', String(kelaCombat.hakemusrumba.baseDamage)],
+      ['LEIMA', String(kelaCombat.karenssi.baseDamage)],
+      ['VAROITUS', `${(kelaCombat.karenssi.impactMs / 1000).toLocaleString('fi-FI')} s`],
+      ['SAALIS', `${raidBosses.kela.equipDropMult.toFixed(2)}×`],
+    ],
+    gold: raidBosses.kela.goldReward, dropMult: raidBosses.kela.equipDropMult, difficultyStars: 4,
+    background: 'cyber', emblem: '✕', artAccent: ['#0c182f', '#224571', '#ff5964'],
+    skills: [
+      { name: kelaCombat.hylkays.label, summary: `Yksi kohde · ${kelaCombat.hylkays.baseDamage} perusvahinkoa`, matchKeys: ['hylkays', 'hylätty'] },
+      { name: kelaCombat.hakemusrumba.label, summary: `Kaikki · seuraavan vuoron vahinko −${Math.round(100 * (1 - kelaCombat.hakemusrumba.damageFactor))} %`, matchKeys: ['hakemusrumba', 'liite puuttuu'] },
+      { name: kelaCombat.karenssi.label, summary: `Jättileima · ${kelaCombat.karenssi.baseDamage} perusvahinkoa yhdelle`, matchKeys: ['karenssi'] },
+    ],
+  },
   'iki-turso': {
     id: 'iki-turso',
     name: 'Iki-Turso',
@@ -557,7 +578,7 @@ export function paintBossCardFace(
   }
 
   // Exact 5-column stat strip (identical geometry to HeroCard)
-  const stats: [string, string][] = [
+  const stats: [string, string][] = spec.combatStrip ?? [
     ['HYÖKK.', String(spec.attack)],
     ['SUOJA', String(spec.shield)],
     ['NOP.', String(spec.speed)],
@@ -567,7 +588,7 @@ export function paintBossCardFace(
   stats.forEach(([label, value], i) => {
     const colX = 33 + i * 91
     text(label, colX, 480, 'bold 15px sans-serif', '#e3b8be')
-    const glowAtk = i === 0 && activeSkillIndex >= 0
+    const glowAtk = i === (spec.combatStrip ? activeSkillIndex : 0) && activeSkillIndex >= 0
     if (glowAtk) {
       ctx.save()
       ctx.shadowColor = '#ffaa44'

@@ -34,6 +34,8 @@ import raidManifest from '../../public/cards/actors/parts.json'
 import avatarManifest from './avatarParts.json'
 import { bodyFor, hairColors, hairPartFor } from '../cards/appearance.mjs'
 import { usesPlayerGaussian } from './PlayerGaussian'
+import { playerFxEnabled } from './playerFx/catalog'
+import { LootSpotlights } from './playerFx/LootSpotlights'
 import { raidSplatUrl } from './playerWeaponParts'
 import { spiderVenomStrength } from './scenes/SpiderPlayerEffects'
 
@@ -1872,7 +1874,7 @@ function SplatStage({
           </group>}
           {!hideDeadBoss && (
             <group ref={boss} position={[BOSS_POS[0], BOSS_POS[1] + (bossId === 'spider' ? 0.068 : 0.20), BOSS_POS[2]]} rotation-y={BOSS_YAW} scale={bossScale}>
-              <Splat part={bossId === 'iki-turso' ? 'angler' : bossId === 'kalma' || bossId === 'kitt' || bossId === 'sandworm' || bossId === 'gunslinger' || bossId === 'lilith' || bossId === 'godzilla' || bossId === 'muumipappa' || bossId === 'wow-player' || bossId === 'jackpot' || bossId === 'mimic' || bossId === 'minotaur' ? 'warden' : bossId} data={data} idPass={idPass} pixelRows={pixelRows} shatter={crumble} rotAway={bossId === 'spider' ? rotAway : undefined} strike={recoil} liveColor={bossGlow} />
+              <Splat part={bossId === 'iki-turso' ? 'angler' : bossId === 'kalma' || bossId === 'kitt' || bossId === 'sandworm' || bossId === 'gunslinger' || bossId === 'lilith' || bossId === 'godzilla' || bossId === 'muumipappa' || bossId === 'wow-player' || bossId === 'jackpot' || bossId === 'mimic' || bossId === 'minotaur' || bossId === 'kela' ? 'warden' : bossId} data={data} idPass={idPass} pixelRows={pixelRows} shatter={crumble} rotAway={bossId === 'spider' ? rotAway : undefined} strike={recoil} liveColor={bossGlow} />
               {bossId === 'warden' && (
                 <>
                   <group ref={armL} position={[-0.52, 1.58, -0.44]}>
@@ -2329,11 +2331,14 @@ export function InkActors({
             heightFactor={slot.fallen || slot.knockedDown ? 0.25 : 0.95 * slot.scale}
             opacity={slot.fallen ? 0.58 : 0.78}
           />
-          {slot.lootWon && !slot.fallen && (
+          {!playerFxEnabled && slot.lootWon && !slot.fallen && (
             <LootLightShow position={slot.position} kind={slot.lootWon} reducedMotion={reducedMotion} />
           )}
         </group>
       ))}
+      {playerFxEnabled && (
+        <LootSpotlights actors={actors} reducedMotion={reducedMotion} />
+      )}
       {showBoss && !spiderShadow && (
         <CastShadowBlob
           position={BOSS_POS}

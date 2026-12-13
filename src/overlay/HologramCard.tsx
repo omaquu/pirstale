@@ -11,6 +11,9 @@ import { cardTearSeed } from '../cards/cardTear'
 import type { Card, PracticeHit } from '../cards/card'
 import { CardFlames, type CardAuraMode } from './CardFlames'
 import { CardImpact } from './CardImpact'
+import { weaponStyle } from '../cards/equipment.mjs'
+import { playerFxEnabled } from './playerFx/catalog'
+import { CardOrbit } from './playerFx/CardOrbit'
 import { raidCardDebuffs, raidCardHealth, raidCardHeight as height, raidCardWidth as width } from './raidCardLayout'
 import { paintBottomHudPlate, paintTopDebuffPlate, raidDebuffPlateSize, raidHealthPlateSize } from './raidGaugePaint'
 import { cardBack, cardFront, cardFrostOverlay, cardWearOverlay } from './textures'
@@ -54,7 +57,10 @@ function resolveAuraMode(
   charging: boolean,
   fireActive: boolean,
 ): CardAuraMode {
-  if (fireActive || (burning && !charging)) return 'fire'
+  if (playerFxEnabled) {
+    weapon = weaponStyle(weapon)
+    if (burning || (element === 'fire' && weapon === 'wand')) return 'fire'
+  } else if (fireActive || (burning && !charging)) return 'fire'
   if (weapon === 'bow') return 'arrows'
   if (weapon === 'relic' || weapon === 'shield' || element === 'gold') return 'holy'
   if (element === 'ice') return 'ice'
@@ -685,14 +691,20 @@ export const HologramCard = memo(function HologramCard({
             </Html>
           )}
 
-          <CardFlames
+          {playerFxEnabled ? (flameActive && <CardOrbit
+            mode={auraMode === 'fire' ? 'fire' : !weapon ? 'ink' : weaponStyle(weapon) === 'trident' || card.stats.element === 'water' ? 'water' : auraMode}
+            seed={Math.round(seed * 97) + 3}
+            intensity={flameIntensity}
+            reducedMotion={reducedMotion}
+            until={burning || charging || activeTurn || ultReady ? Infinity : Math.max(fireAt + 1150, ultAt + 2200)}
+          />) : <CardFlames
             active={flameActive}
             mode={auraMode}
             intensity={flameIntensity}
             tint={auraMode === 'fire' && (ultReady || ultActive) ? card.tint : undefined}
             seed={Math.round(seed * 97) + 3}
             reducedMotion={reducedMotion}
-          />
+          />}
 
           <CardImpact
             textures={[panel, backgroundMap, portraitMap]}

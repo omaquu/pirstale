@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { creditedDamage, contribution, lootFlightStart, podiumStartsAt, rankRaidCards, spiderGoldFlights } from '../src/cards/raidResults.mjs'
-import { fallTiming } from '../src/overlay/ikiTurso/cinematic.js'
+import { chestRiseEnd, fallTiming, seaChestLid } from '../src/overlay/ikiTurso/cinematic.js'
 import { spiderArrival, spiderDefeat } from '../src/cards/varjolukkiCinematic.mjs'
 import { partyAuras } from '../src/cards/partyAuras.mjs'
 import { createWorkshopEngine, makeInitialTableState } from './workshop-core.mjs'
@@ -24,13 +24,31 @@ test('win waits for the authored chest and every pack recipient, including a lat
     defeatedAt: 1000, chestDrops: [{ landAtMs: 5300 }, { landAtMs: 1600 }], combatReport: [row] }
   const chest = 1000 + fallTiming.treasure * 1000
   assert.equal(lootFlightStart(5000, 1000, true), chest)
-  assert.equal(podiumStartsAt(round), chest + 5300 + 2200)
+  assert.equal(podiumStartsAt(round), 1000 + fallTiming.chestOpen * 1000 + 5300 + 2200)
   assert.equal(podiumStartsAt({ ...round, startedAt: 14000 }), 14000 + 5300 + 2200)
   const myrskymeriOpen = 1000 + fallTiming.chestOpen * 1000
   assert.equal(lootFlightStart(5000, 1000, true, 'iki-turso'), myrskymeriOpen)
   assert.equal(podiumStartsAt({ ...round, bossId: 'iki-turso' }), myrskymeriOpen + 5300 + 2200)
   assert.equal(podiumStartsAt({ ...round, bossId: 'iki-turso', chestDrops: [] }), 1000 + fallTiming.duration * 1000 + 2200)
-  assert.equal(podiumStartsAt({ ...round, defeatedAt: undefined }), 5000 + fallTiming.treasure * 1000 + 5300 + 2200)
+  assert.equal(podiumStartsAt({ ...round, defeatedAt: undefined }), 5000 + fallTiming.chestOpen * 1000 + 5300 + 2200)
+})
+
+test('articulated sea chest fully opens before gold and pack flights', async () => {
+  assert.equal(seaChestLid(chestRiseEnd), 0)
+  assert.ok(seaChestLid(6.7) > 0 && seaChestLid(6.7) < 1.72)
+  assert.equal(seaChestLid(fallTiming.chestOpen), 1.72)
+  for (const bossId of ['iki-turso', 'wow-player', 'muumipappa']) {
+    let state = makeInitialTableState(Date.now())
+    const engine = createWorkshopEngine({storage:{ getTable:async()=>state,setTable:async next=>{state=next} }})
+    await engine.handleRequest({method:'POST',query:new URLSearchParams('admin=1'),input:{action:'trigger_chest',bossId,count:12}})
+    const round = state.round
+    assert.equal(round.bossId, bossId)
+    const coins = spiderGoldFlights(round)
+    assert.equal(coins.length,12)
+    const opened = {'iki-turso':7200, 'wow-player':4000, muumipappa:3650}[bossId]
+    const start = lootFlightStart(0,0,true,bossId)
+    assert.ok([...coins,...round.chestDrops].every(drop=>start+drop.launchAtMs>opened))
+  }
 })
 
 test('defeat has no chest dependency and cycling to a fresh round immediately hides standings', () => {

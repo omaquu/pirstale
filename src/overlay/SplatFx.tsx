@@ -4,6 +4,9 @@ import type { Group } from 'three'
 import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, NormalBlending, ShaderMaterial, Vector3 } from 'three'
 import type { PatchFxSpec } from '../cards/skillEffects'
 import { playerSocket } from './playerSockets'
+import { playerFxEnabled, playerSpell } from './playerFx/catalog'
+import { PlayerCasts } from './playerFx/PlayerCasts'
+import { coveredBySpotlight } from './playerFx/actors'
 import { getDevRenderSettings, SHAPE_INDEX } from './devRenderSettings'
 import { SpiderAttackEffect, usesSpiderAttackEffect } from './scenes/SpiderAttackEffects'
 
@@ -319,6 +322,10 @@ function SingleSplatFx({
   useEffect(() => () => { geometry.dispose(); material.dispose() }, [geometry, material])
 
   useFrame(() => {
+    if (playerFxEnabled) {
+      material.visible = !coveredBySpotlight(scene, fx)
+      if (!material.visible) return
+    }
     const cfg = getDevRenderSettings()
     const elapsed = (performance.now() - mountedAt.current) / 1000
     material.uniforms.uTime.value = reducedMotion ? duration * 0.45 : elapsed * (fx.speed ?? 1)
@@ -355,7 +362,8 @@ export function SplatFxList({
 }) {
   return (
     <group>
-      {effects.map((fx, idx) => usesSpiderAttackEffect(fx.effect)
+      {playerFxEnabled && <PlayerCasts effects={effects} reducedMotion={reducedMotion} />}
+      {effects.map((fx, idx) => playerFxEnabled && playerSpell(fx) ? null : usesSpiderAttackEffect(fx.effect)
         ? <SpiderAttackEffect key={fx.id} fx={fx} reducedMotion={reducedMotion} bossPose={spiderPose} />
         : <SingleSplatFx key={fx.id} fx={fx} reducedMotion={reducedMotion} renderOrder={40 + idx} />)}
     </group>

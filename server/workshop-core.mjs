@@ -6,7 +6,7 @@ import { partyAuras, addPartyLoot } from '../src/cards/partyAuras.mjs'
 import { missesStrike } from '../src/cards/rarityPerks.mjs'
 import { KALMA_CLAW_CONTACT_MS } from '../src/cards/kalmaTiming.mjs'
 import { castSkulls, remainingSkulls } from '../src/cards/kalmaOrbits.mjs'
-import { contribution, podiumStartsAt } from '../src/cards/raidResults.mjs'
+import { contribution, podiumStartsAt, showsGoldFlights } from '../src/cards/raidResults.mjs'
 import { handleDuels } from './duels.mjs'
 import { addRainLoot, bossDamage, rollRaidWeather, weatherDropBonus, weatherMissChance } from '../src/cards/raidWeather.mjs'
 import {
@@ -30,6 +30,7 @@ import {
   SURPRISE_RAID_BOSS,
 } from '../src/cards/raidBosses.mjs'
 import { ikiTursoCombat } from '../src/cards/ikiTursoCombat.mjs'
+import { kelaCombat, kelaRotation } from '../src/cards/kelaCombat.mjs'
 import { kittCombat, pickAdjacentLivingPair, pickSmokeTargets } from '../src/cards/kittCombat.mjs'
 import { sandwormCombat, pickSandwormCluster } from '../src/cards/sandwormCombat.mjs'
 import { gunslingerCombat, pickQuickDrawTargets } from '../src/cards/gunslingerCombat.mjs'
@@ -687,6 +688,7 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
       frozen: false,
       stunned: false,
       stunTurns: 0,
+      paperwork: false,
       webbedTurns: 0,
       burningTurns: 0,
       poisonTurns: 0,
@@ -843,6 +845,16 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
     }
   }
 
+  let cursor = 2680 + sim.length * 190
+  let bossTurnCount = 0
+  // Isolated practice buttons run exactly one real boss turn, with no initiative or rewards.
+  if (round.bossId === 'kela' && kelaRotation.includes(round.kelaRehearsal)) {
+    cursor = 0
+    bossTurnCount = kelaRotation.indexOf(round.kelaRehearsal)
+    takeBossTurn(true)
+    timeline.sort((a, b) => a.atMs - b.atMs)
+    return { timeline, durationMs: cursor, winner: null, bossHp, outcomes: {}, chestDrops: [], combatReport: [] }
+  }
   const rolled = rollD6()
   // The Mimic always loses the initiative: its disguise needs the party to strike first.
   const roll = isMimic ? 4 + ((Math.max(1, rolled) - 1) % 3) : rolled
@@ -865,9 +877,7 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
     })
   }
 
-  let cursor = 2680 + sim.length * 190
   const maxRounds = 5
-  let bossTurnCount = 0
   let winner = null
 
   function takeBossTurn(isExtraTurn = false) {
@@ -921,6 +931,30 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
           })
           if (hero.hp === 0) timeline.push({ id: nextId(), atMs: at + 180, kind: 'card_down', targetId: hero.slot.id, slotHp: 0, bossHp })
         })
+        cursor += skill.durationMs
+      } else if (round.bossId === 'kela') {
+        const move = kelaRotation[(bossTurnCount - 1) % kelaRotation.length]
+        const skill = kelaCombat[move]
+        const targets = move === 'hakemusrumba' ? living : [pickTankOr(living, fallbackTarget).target]
+        const ids = targets.map(hero => hero.slot.id)
+        const impactAt = cursor + skill.impactMs
+        timeline.push({
+          id: nextId(), atMs: cursor, kind: 'kela_move', kelaMove: move, kelaTargets: ids, targetId: ids[0], bossHp,
+          ticker: move === 'hakemusrumba' ? 'Työttömyyshakemukset · seuraavan vuoron vahinko −30 %'
+            : `KELA: ${skill.label} → ${labelOf(targets[0])}`,
+        })
+        for (const hero of targets) {
+          const { dmg, blocked, guarded, dodged, critical } = applyDamageToHero(hero, skill.baseDamage * sizeScale)
+          if (!dodged) addUlt(hero, ultGainDamaged + (guarded ? 6 : 0))
+          const paperwork = move === 'hakemusrumba' && !dodged && hero.hp > 0
+          if (paperwork) hero.paperwork = true
+          timeline.push({
+            id: nextId(), atMs: impactAt, kind: 'kela_hit', kelaMove: move, targetId: hero.slot.id,
+            damage: dmg, critical, shieldBlocked: blocked, shieldAfter: hero.shieldHp, slotHp: hero.hp,
+            ultAfter: hero.ult, guarded, dodged, paperwork, bossHp,
+          })
+          if (hero.hp === 0) timeline.push({ id: nextId(), atMs: impactAt + 180, kind: 'card_down', targetId: hero.slot.id, slotHp: 0, bossHp })
+        }
         cursor += skill.durationMs
       } else if (round.bossId === 'kitt') {
         const move = ['ram_charge', 'drone_smoke', 'emp_pulse', 'donut_sweep'][(bossTurnCount - 1) % 4]
@@ -2090,6 +2124,11 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
     for (const actor of order) {
       if (actor.hp <= 0 || bossHp <= 0) continue
 
+      // Paperwork expires after this hero's turn, including any follow-up strike.
+      const paperwork = actor.paperwork
+      actor.paperwork = false
+      const paperworkFactor = paperwork ? kelaCombat.hakemusrumba.damageFactor : 1
+
       // Burn DoT tick
       if (actor.burningTurns > 0) {
         actor.burningTurns = Math.max(0, actor.burningTurns - 1)
@@ -2319,7 +2358,7 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
           const mult = ultDef.damageMult ?? 2.25
           const empMult = partyEmpWeakenedNow ? kittCombat.emp_pulse.weakenFactor : 1
           const fearMult = partyFearWeakenedNow ? gunslingerCombat.stare_down.fearFactor : 1
-          const debuffMult = empMult * fearMult
+          const debuffMult = empMult * fearMult * paperworkFactor
           const unbuffedRaw = Math.round((actor.stats.attack * mult + actor.hero.tier * 4 + (actor.hero.skill === 'nova' ? 14 : 0)) * elMod.mult * debuffMult)
           const raw = Math.round((effAtk * mult + actor.hero.tier * 4 + (actor.hero.skill === 'nova' ? 14 : 0)) * elMod.mult * debuffMult)
           const damage = damageBoss(Math.max(2, raw), cursor)
@@ -2335,6 +2374,7 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
             critical: true,
             resisted: elMod.resisted,
             weakHit: elMod.weakHit,
+            paperwork: paperwork || undefined,
             empWeakened: partyEmpWeakenedNow || undefined,
             fearWeakened: partyFearWeakenedNow || undefined,
             ultBefore,
@@ -2400,7 +2440,7 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
           const webMult = webbedNow ? 0.6 : 1
           const empMult = partyEmpWeakenedNow ? kittCombat.emp_pulse.weakenFactor : 1
           const fearMult = partyFearWeakenedNow ? gunslingerCombat.stare_down.fearFactor : 1
-          const debuffMult = webMult * empMult * fearMult * elMod.mult
+          const debuffMult = webMult * empMult * fearMult * elMod.mult * paperworkFactor
           const unbuffedBase = Math.max(2, Math.round((actor.stats.attack + (nova ? 12 + actor.hero.tier * 2 : 0)) * debuffMult))
           const base = Math.max(2, Math.round((actor.stats.attack + actor.buffAtk + (nova ? 12 + actor.hero.tier * 2 : 0)) * debuffMult))
           const unbuffedDmg = critOnlyFromBuff ? unbuffedBase : critical ? Math.round(unbuffedBase * 1.5) : unbuffedBase
@@ -2423,6 +2463,7 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
             doubleAttack: isFollowup,
             resisted: elMod.resisted,
             weakHit: elMod.weakHit,
+            paperwork: paperwork || undefined,
             empWeakened: partyEmpWeakenedNow || undefined,
             fearWeakened: partyFearWeakenedNow || undefined,
             nova,
@@ -2539,7 +2580,7 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
       },
     ]),
   )
-  if (round.bossId === 'iki-turso' || round.bossId === 'kalma' || round.bossId === 'kitt' || round.bossId === 'sandworm' || round.bossId === 'gunslinger' || round.bossId === 'lilith' || round.bossId === 'godzilla' || round.bossId === 'muumipappa' || round.bossId === 'wow-player' || round.bossId === 'minotaur' || isMimic) timeline.sort((a, b) => a.atMs - b.atMs)
+  if (round.bossId === 'iki-turso' || round.bossId === 'kalma' || round.bossId === 'kitt' || round.bossId === 'sandworm' || round.bossId === 'gunslinger' || round.bossId === 'lilith' || round.bossId === 'godzilla' || round.bossId === 'muumipappa' || round.bossId === 'wow-player' || round.bossId === 'minotaur' || round.bossId === 'kela' || isMimic) timeline.sort((a, b) => a.atMs - b.atMs)
   return { timeline, durationMs, winner, bossHp, outcomes, chestDrops, combatReport }
 }
 
@@ -2963,7 +3004,7 @@ export function createWorkshopEngine({
             heroPacksWon: chestDrops.filter((d) => d.slotId === s.slot.id && d.kind === 'hero').length,
             survived: true,
           }))
-          if (boss.id === 'spider' || boss.id === 'kitt' || boss.id === 'sandworm') {
+          if (showsGoldFlights(boss.id)) {
             const ranked = [...combatReport].sort((a, b) => contribution(b) - contribution(a))
             distributeRaidGold(ranked, Math.round(bossRewards.goldReward * 100) + partyAuras(slots).lootQuantity, true)
           }
@@ -3408,6 +3449,9 @@ export function createWorkshopEngine({
           chestDrops: [],
           combatReport: [],
         },
+      }
+      if (allowPreviewBosses && boss.id === 'kela' && kelaRotation.includes(input?.kelaRehearsal)) {
+        prepared.round = { ...prepared.round, kelaRehearsal: input.kelaRehearsal }
       }
       if (boss.id === 'jackpot') {
         const forced = allowPreviewBosses

@@ -13,7 +13,7 @@ const elements: Record<string, string> = {
 }
 const percent = (chance: number) => Math.round(chance * 100) + ' %'
 
-const bossAttacks: Record<Exclude<keyof typeof raidBosses, 'jackpot'>, [string, string][]> = {
+const bossAttacks: Record<Exclude<keyof typeof officialRaidBosses, 'jackpot'>, [string, string][]> = {
   spider: [
     ['Seittilaukaus', 'Sitoo kohteen seittiin. Kohteen iskuvahinko pienenee 40 % kahden vuoron ajaksi.'],
     ['Myrkkypurema', 'Puree lähikohdetta ja myrkyttää tämän kahdeksi vuoroksi. Tankki voi ohjata pureman itseensä.'],

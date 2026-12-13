@@ -2,6 +2,11 @@ import { defaultWeatherRules, normalizeWeatherRules, validateWeatherRules } from
 import { jackpotOddsFor, jackpotRewardsFor, validJackpotOdds, validJackpotRewards } from './jackpotRaid.mjs'
 
 export const raidBosses = {
+  kela: {
+    id: 'kela', name: 'KELA', element: 'gold', baseline5Hp: 675,
+    resistances: ['gold'], weaknesses: ['fire', 'lightning'],
+    equipDropMult: 1.42, heroDropMult: 1.40, rarityBonus: 22, goldReward: 1, difficulty: 1.20,
+  },
   kalma: {
     id: 'kalma', name: 'Kalma', element: 'shadow', baseline5Hp: 660,
     resistances: ['shadow'], weaknesses: ['gold', 'fire'],

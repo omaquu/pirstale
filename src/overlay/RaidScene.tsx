@@ -31,6 +31,8 @@ import { BEACON_REACH } from './ikiTurso/beaconOcclusion.js'
 import { lootFlightStart } from '../cards/raidResults.mjs'
 import type { KalmaCombat } from './kalma/kalmaTrial'
 import KalmaArena, { type KalmaTrial } from './kalma/KalmaArena'
+import { kelaCombat, kelaChestOpenMs } from '../cards/kelaCombat.mjs'
+import type { KelaTrial } from './kela/KelaArena'
 import type { KittTrial } from './kitt/KittArena'
 import { KittTreasureDrop, kittChestTiming, kittHoodChestPos, kittLootOrigin } from './kitt/KittTreasureDrop'
 import { KITT_BASE_Z, kittCombat } from '../cards/kittCombat.mjs'
@@ -63,6 +65,8 @@ import { playbackAges as jackpotPlaybackAges } from './jackpot/jackpotPlayback'
 import { currentAction as mimicCurrentAction, deathAge as mimicDeathAge, mimicLootOrigin, revealAge as mimicRevealAge, type MimicShow } from './mimic/mimicPlayback'
 import { mimicCombat, mimicDeath } from '../cards/mimicCombat.mjs'
 
+const KelaArena = lazy(() => import('./kela/KelaArena'))
+const kelaLootOrigin: [number, number, number] = [0, .30, -1.55]
 const KittArena = lazy(() => import('./kitt/KittArena'))
 const SandwormArena = lazy(() => import('./sandworm/SandwormArena'))
 const GunslingerArena = lazy(() => import('./gunslinger/GunslingerArena'))
@@ -167,6 +171,8 @@ function StageCamera({
   ikiTrial,
   deathAt,
   spider = false,
+  kela = false,
+  kelaTrial,
   kitt = false,
   kittTrial,
   sandworm = false,
@@ -199,6 +205,8 @@ function StageCamera({
   ikiTrial?: IkiTrial
   deathAt?: number
   spider?: boolean
+  kela?: boolean
+  kelaTrial?: KelaTrial
   kitt?: boolean
   kittTrial?: KittTrial
   sandworm?: boolean
@@ -223,7 +231,7 @@ function StageCamera({
   const orthoCamera = useRef<OrthoCamera>(null)
   const seaCamera = useRef<SeaCamera>(null)
   const perspective = sea && !openSea
-  const orbit = useSpiderOrbit((sea || ikiV2 || spider || kitt || sandworm || gunslinger || lilith || godzilla || muumipappa || wowPlayer || minotaur || Boolean(jackpotShow) || Boolean(mimicShow)) && previewFrame)
+  const orbit = useSpiderOrbit((sea || ikiV2 || spider || kela || kitt || sandworm || gunslinger || lilith || godzilla || muumipappa || wowPlayer || minotaur || Boolean(jackpotShow) || Boolean(mimicShow)) && previewFrame)
   const { width, height } = useThree((state) => state.size)
   const cineClock = useRef(0)
   const lastZoom = useRef(0)
@@ -433,12 +441,12 @@ function StageCamera({
       }
     }
 
-    const yaw = MathUtils.lerp(sea ? -.16 : CAM_BASE_YAW, film?.yaw ?? 0, filmWeight)
+    const yaw = MathUtils.lerp(sea ? -.16 : kela ? .18 : CAM_BASE_YAW, film?.yaw ?? 0, filmWeight)
       + input.yaw * Math.PI / 180 + cineYaw + orbit.current.yaw + wormOrbitYaw
-    const basePitch = MathUtils.lerp(openSea ? .48 : sea ? .61 : CAM_BASE_PITCH, film ? film.elevation + .21 : 0, filmWeight)
+    const basePitch = MathUtils.lerp(openSea ? .48 : sea ? .61 : kela ? .64 : CAM_BASE_PITCH, film ? film.elevation + .21 : 0, filmWeight)
     const pitch = MathUtils.clamp(basePitch + (input.pitch - 40) * Math.PI / 180 + cinePitch + orbit.current.pitch + wormOrbitPitch, .24, 1.26)
     const targetX = MathUtils.lerp(sea ? 0 : CAMERA_TARGET[0], filmTarget[0], filmWeight) + smoothFocusX.current * .34
-    const targetY = MathUtils.lerp(perspective ? MERIPOYTA_FOCUS_Y : sea ? .79 : CAMERA_TARGET[1], filmTarget[1], filmWeight)
+    const targetY = MathUtils.lerp(perspective ? MERIPOYTA_FOCUS_Y : sea ? .79 : kela && previewFrame ? 1.32 : CAMERA_TARGET[1], filmTarget[1], filmWeight)
     const targetZ = MathUtils.lerp(sea ? 0 : CAMERA_TARGET[2], filmTarget[2], filmWeight) + smoothFocusZ.current * .38
 
     const radius = perspective ? MERIPOYTA_RADIUS : CAM_RADIUS
@@ -453,6 +461,7 @@ function StageCamera({
       ? Math.min(perspectiveDensity, width / 9.2)
       : Math.min(width / (openSea ? 15.5 : 18.2), height / (openSea ? 8.7 : sea ? 9.9 : 11.6))
     if (perspective && previewFrame) baseZoom *= .81
+    if (kela && previewFrame) baseZoom = Math.min(width / 10.1, height / 10.5)
     baseZoom *= input.zoom * cineZoom * filmZoom * orbit.current.zoom
     if (film) {
       // Fit the elliptical table, the rim below it and the lighthouse above it in the ortho viewport.
@@ -483,6 +492,21 @@ function StageCamera({
         + spiderTremor((now - spiderChestAt) / 1000 - spiderDefeat.chestLand) * .64
       pose.position.x += groundShake * .13
       pose.focus.y += groundShake * .06
+    }
+    if (kela && cfg.cinematicCamera && !reducedMotion) {
+      if (deathAt !== undefined) {
+        const t = now - deathAt
+        const weight = cue(t, 0, 1000) * (1 - cue(t, kelaChestOpenMs, kelaChestOpenMs + 1350))
+        pose.focus.lerp(pose.goal.set(0, .38, kelaLootOrigin[2]), weight * .6)
+        baseZoom *= 1 + .14 * weight
+      } else if (kelaTrial) {
+        const t = now - kelaTrial.at
+        const { durationMs, impactMs } = kelaCombat[kelaTrial.move]
+        const weight = cue(t, 0, 650) * (1 - cue(t, impactMs + 120, durationMs))
+        const track = kelaTrial.move === 'intro' ? 0 : cue(t, impactMs * .42, impactMs)
+        pose.focus.lerp(pose.goal.set(focusX * track, 1.4 - .7 * track, MathUtils.lerp(-1.65, focusZ, track)), weight * .38)
+        baseZoom *= 1 + .065 * weight
+      }
     }
     if (jackpotShow && !reducedMotion) {
       // Onnenpotti: push in on the reveal, lean towards the reels while they spin, punch in on a win.
@@ -1105,6 +1129,7 @@ export function RaidScene({
   arenaPreview,
   kalmaTrial,
   kalmaCombat,
+  kelaTrial,
   kittTrial,
   sandwormTrial,
   gunslingerTrial,
@@ -1167,6 +1192,7 @@ export function RaidScene({
   arenaPreview?: ReactNode
   kalmaCombat?: KalmaCombat
   kalmaTrial?: KalmaTrial
+  kelaTrial?: KelaTrial
   kittTrial?: KittTrial
   sandwormTrial?: SandwormTrial
   gunslingerTrial?: GunslingerTrial
@@ -1210,6 +1236,7 @@ export function RaidScene({
   }, [slots, count, legacySea])
   const chestVisible = Number.isFinite(chestOpenAt) && bossHp <= 0
   const spider = bossId === 'spider'
+  const kela = bossId === 'kela'
   const kitt = bossId === 'kitt'
   const sandworm = bossId === 'sandworm'
   const gunslinger = bossId === 'gunslinger'
@@ -1221,8 +1248,9 @@ export function RaidScene({
   const mimic = bossId === 'mimic'
   const minotaur = bossId === 'minotaur'
   const casino = jackpot || mimic
-  const spiderLootStyle = spider || kitt || sandworm || gunslinger || lilith || godzilla || ikiModern || muumipappa || wowPlayer || casino
-  const authoredArena = sea || kalma || kitt || sandworm || gunslinger || lilith || godzilla || muumipappa || wowPlayer || minotaur || casino || Boolean(arenaPreview)
+  const spiderLootStyle = spider || kela || kitt || sandworm || gunslinger || lilith || godzilla || sea || muumipappa || wowPlayer || casino
+  const lootOrigin = legacySea ? CHEST_FOCUS : kela ? kelaLootOrigin : jackpot ? jackpotLootOrigin : mimic ? mimicLootOrigin : kitt ? kittLootOrigin : sandworm ? sandwormLootOrigin : gunslinger ? gunslingerLootOrigin : lilith ? lilithLootOrigin : godzilla ? godzillaLootOrigin : ikiModern ? ikiV2LootOrigin : muumipappa ? muumipappaLootOrigin : wowPlayer ? wowPlayerLootOrigin : spider ? spiderLootOrigin : undefined
+  const authoredArena = sea || kela || kalma || kitt || sandworm || gunslinger || lilith || godzilla || muumipappa || wowPlayer || minotaur || casino || Boolean(arenaPreview)
   const deathAt = bossHp <= 0
     ? Number.isFinite(bossShatterAt) ? bossShatterAt : Number.isFinite(chestOpenAt) ? chestOpenAt : undefined
     : undefined
@@ -1273,6 +1301,7 @@ export function RaidScene({
   // Compute reactive cinematic camera focus from current combat action (active hero, boss wind-up, ultimate, or treasure chest)
   const nowPerf = performance.now()
   const activeHeroIdx = slots.findIndex((s) => s.activeTurn || s.charging || (nowPerf - (s.ultAt ?? -Infinity) < 1800))
+  const kelaActing = kela && kelaTrial && nowPerf - kelaTrial.at < kelaCombat[kelaTrial.move].durationMs
   const kittActing = Boolean(kittTrial && nowPerf - kittTrial.at < (kittCombat[kittTrial.move]?.durationMs ?? 4000))
   const sandwormActing = Boolean(sandwormTrial && nowPerf - sandwormTrial.at < (sandwormCombat[sandwormTrial.move]?.durationMs ?? 4200))
   const gunslingerActing = Boolean(gunslingerTrial && nowPerf - gunslingerTrial.at < (gunslingerCombat[gunslingerTrial.move]?.durationMs ?? 3600))
@@ -1282,6 +1311,7 @@ export function RaidScene({
   const wowPlayerActing = Boolean(wowPlayerTrial && nowPerf - wowPlayerTrial.at < (wowPlayerCombat[wowPlayerTrial.move]?.durationMs ?? 3800))
   const ikiModernActing = Boolean(ikiModern && ikiTrial && nowPerf - ikiTrial.at < 3600)
   const bossActing =
+    kelaActing ||
     kittActing ||
     sandwormActing ||
     gunslingerActing ||
@@ -1305,6 +1335,11 @@ export function RaidScene({
     camFocusX = 0
     camFocusZ = -1.35
     camFocusInt = 0.85
+  } else if (kelaActing) {
+    const target = kelaTrial.targetIndices.length === 1 ? actorSlots[kelaTrial.targetIndices[0]] : undefined
+    camFocusX = target?.position[0] ?? 0
+    camFocusZ = target?.position[2] ?? 0
+    camFocusInt = .52
   } else if (bossActing) {
     camFocusX = bossTargetX * 0.35
     camFocusZ = -1.1
@@ -1343,6 +1378,8 @@ export function RaidScene({
         ikiTrial={ikiTrial}
         deathAt={deathAt}
         spider={spider}
+        kela={kela}
+        kelaTrial={kelaTrial}
         kitt={kitt}
         kittTrial={kittTrial}
         sandworm={sandworm}
@@ -1367,7 +1404,7 @@ export function RaidScene({
       <ambientLight
         intensity={0.95}
         color={
-          bossId === 'warden'
+          kela ? '#bde0dc' : bossId === 'warden'
             ? '#a8d6e8'
             : bossId === 'ember'
               ? '#ffd0b8'
@@ -1384,7 +1421,7 @@ export function RaidScene({
         position={[-3, 5, 6]}
         intensity={2.2}
         color={
-          bossId === 'warden'
+          kela ? '#ffe4ba' : bossId === 'warden'
             ? '#c8ecff'
             : bossId === 'ember'
               ? '#ffe0c4'
@@ -1401,7 +1438,7 @@ export function RaidScene({
         position={[3, 4, -4]}
         intensity={3.0}
         color={
-          bossId === 'warden'
+          kela ? '#5bbfd8' : bossId === 'warden'
             ? '#46e2b8'
             : bossId === 'ember'
               ? '#ff7c2c'
@@ -1417,6 +1454,8 @@ export function RaidScene({
       <directionalLight position={[4, 2, 1]} intensity={0.95} color={kalma ? '#cbbda9' : bossId === 'sandworm' || bossId === 'gunslinger' ? '#ffcc88' : '#ff9d9a'} />
       {arenaPreview ?? (spider ? <SpiderCavern arrivalAt={livingSpiderArrivalAt} chestAt={spiderChestAt} reducedMotion={reducedMotion} /> : kalma
         ? <KalmaArena slots={actorSlots} trial={kalmaTrial} kalmaCombat={kalmaCombat} defeatedAt={deathAt} hitAt={bossHitAt} reducedMotion={reducedMotion} />
+        : kela
+          ? <Suspense fallback={null}><KelaArena slots={actorSlots} trial={kelaTrial} hitAt={bossHitAt} defeatedAt={deathAt} reducedMotion={reducedMotion} /></Suspense>
         : kitt
           ? <Suspense fallback={null}><KittArena slots={actorSlots} trial={kittTrial} hitAt={bossHitAt} defeatedAt={deathAt} rain={rain} reducedMotion={reducedMotion} /></Suspense>
           : sandworm
@@ -1469,7 +1508,10 @@ export function RaidScene({
 
       {bossShout && !chestVisible && (
         <Html center position={[BOSS_POS[0], bossId === 'spider' ? 2.45 : 3.05, BOSS_POS[2] + 0.25]} zIndexRange={[16, 12]} style={{ pointerEvents: 'none' }}>
-          <div className="boss-shout-callout">{bossShout}</div>
+          <div className="boss-shout-callout" style={kela && kelaTrial ? {
+            animationDuration: `${kelaCombat[kelaTrial.move].impactMs + 350}ms`,
+            maxWidth: '80vw', whiteSpace: 'normal', textAlign: 'center',
+          } : undefined}>{bossShout}</div>
         </Html>
       )}
 
@@ -1478,7 +1520,7 @@ export function RaidScene({
           actors={actorSlots}
           showBoss={!authoredArena}
           spiderShadow={bossId === 'spider' ? spiderShadow : undefined}
-          bossId={bossId === 'iki-turso' ? 'angler' : bossId === 'kalma' || bossId === 'kitt' || bossId === 'sandworm' || bossId === 'gunslinger' || bossId === 'lilith' || bossId === 'godzilla' || bossId === 'muumipappa' || bossId === 'wow-player' || bossId === 'jackpot' || bossId === 'mimic' ? 'warden' : bossId}
+          bossId={bossId === 'iki-turso' ? 'angler' : bossId === 'kela' || bossId === 'kalma' || bossId === 'kitt' || bossId === 'sandworm' || bossId === 'gunslinger' || bossId === 'lilith' || bossId === 'godzilla' || bossId === 'muumipappa' || bossId === 'wow-player' || bossId === 'jackpot' || bossId === 'mimic' ? 'warden' : bossId}
           bossHealth={bossHp}
           bossHitAt={bossHitAt}
           bossAttackAt={bossAttackAt}
@@ -1502,7 +1544,7 @@ export function RaidScene({
           <FlyingLootPacks
             drops={chestDrops}
             startedAt={lootAt}
-            origin={jackpot ? jackpotLootOrigin : mimic ? mimicLootOrigin : kitt ? kittLootOrigin : sandworm ? sandwormLootOrigin : gunslinger ? gunslingerLootOrigin : lilith ? lilithLootOrigin : godzilla ? godzillaLootOrigin : ikiModern ? ikiV2LootOrigin : muumipappa ? muumipappaLootOrigin : wowPlayer ? wowPlayerLootOrigin : spider ? spiderLootOrigin : undefined}
+            origin={lootOrigin}
             riseFromChest={spiderLootStyle}
             slotPositions={slotPositions}
             onDropLand={onDropLand ?? (() => {})}
@@ -1514,7 +1556,7 @@ export function RaidScene({
         )}
         {spiderLootStyle && chestVisible && goldFlights.length > 0 && (
           <FlyingGoldCoins flights={goldFlights} startedAt={lootAt} slotPositions={slotPositions}
-            origin={jackpot ? jackpotLootOrigin : mimic ? mimicLootOrigin : kitt ? kittLootOrigin : sandworm ? sandwormLootOrigin : gunslinger ? gunslingerLootOrigin : lilith ? lilithLootOrigin : godzilla ? godzillaLootOrigin : ikiModern ? ikiV2LootOrigin : muumipappa ? muumipappaLootOrigin : wowPlayer ? wowPlayerLootOrigin : spiderLootOrigin} reducedMotion={reducedMotion} />
+            origin={lootOrigin ?? spiderLootOrigin} reducedMotion={reducedMotion} />
         )}
       </Suspense>
       <Suspense fallback={null}>

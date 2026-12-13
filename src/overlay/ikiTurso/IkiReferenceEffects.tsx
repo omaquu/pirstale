@@ -2,7 +2,7 @@ import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, type RefObject } from 'react'
 import { Float32BufferAttribute, InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, Vector4, type Group } from 'three'
 import { GaussianActor, type GaussianModel } from '../GaussianActor'
-import { beaconBearing, clips, fallTiming } from './cinematic.js'
+import { beaconBearing, chestRiseEnd, clips, fallTiming, seaChestLid } from './cinematic.js'
 import { BEACON_REACH } from './beaconOcclusion.js'
 import { getDevRenderSettings } from '../devRenderSettings'
 import { getIkiRig, IKI_ORIGIN, IKI_SCALE } from './rig'
@@ -207,14 +207,14 @@ export function IkiTreasure({ startedAt, position = IKI_ORIGIN, scale = IKI_SCAL
   useFrame(() => {
     if (!group.current || !chest.current) return
     const age = ageOf(startedAt)
-    const f = Math.max(0, Math.min(1, (age - fallTiming.treasure) / (6.32 - fallTiming.treasure)))
+    const f = Math.max(0, Math.min(1, (age - fallTiming.treasure) / (chestRiseEnd - fallTiming.treasure)))
     const bloom = f * f * (3 - 2 * f)
     group.current.visible = bloom > .002
     chest.current.position.y = -.47 * (1 - bloom)
   })
   return <group ref={group} visible={false} position={position} scale={scale} name="Myrskymeren aarrearkku">
     <group ref={chest}>
-      <IkiTreasureChest />
+      <IkiTreasureChest lidAngle={() => seaChestLid(ageOf(startedAt))} />
     </group>
     <IkiReferenceEffects layer="treasure" startedAt={startedAt} />
   </group>

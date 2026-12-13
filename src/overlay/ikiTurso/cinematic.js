@@ -11,6 +11,8 @@ export const timing = {
   duration:13.6
 };
 export const fallTiming={crack:1.03,fracture:1.87,fall:2.12,lost:5.18,treasure:5.65,chestOpen:7.2,duration:8.7};
+export const chestRiseEnd = 6.32
+export const seaChestLid = age => 1.72 * cue(age, chestRiseEnd, fallTiming.chestOpen)
 export const biteTiming={coil:.66,contact:1.22,release:1.46,duration:3.3};
 export const biteTarget={x:-.78,height:-.14,z:3.26};
 export const sweepTiming={

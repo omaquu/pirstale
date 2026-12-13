@@ -129,7 +129,12 @@ test('WoW-pelaaja executes keyboard_smash (3-target Stun), energy_spill (AoE Fea
   )
   assert.equal(pizzaFinalHits.length, 2)
   assert.ok(pizzaFinalHits.every(h => h.burning), 'hot_pocket must ignite 2 players')
-  assert.equal(lootFlightStart(10000, 10000, true, 'wow-player'), 13800)
+  const openEnd = 14000
+  const flight = lootFlightStart(10000, 10000, true, 'wow-player')
+  assert.equal(flight, openEnd)
+  const [first] = spiderGoldFlights({ bossId: 'wow-player', phase: 'REWARD', winner: 'party', combatReport: [{ slotId: 'p1', goldWon: 1 }] })
+  assert.ok(flight + first.launchAtMs > openEnd)
+  assert.equal(lootFlightStart(15500, 10000, true, 'wow-player'), 15500)
 })
 
 test('Muumipappa and WoW-pelaaja practice raids run cleanly for 1, 5, and 12 players with victory rewards and defeat', async () => {

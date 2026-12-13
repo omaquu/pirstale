@@ -9,6 +9,7 @@ import { JackpotFields, jackpotSettingsFor } from './JackpotFields'
 import type { BossRules, GameRules, JackpotSettings, SaveRules } from './rules'
 import { useRuleDraft } from './useRuleDraft'
 import './admin.css'
+import { AdminStudio, studioTab, type StudioTab } from './AdminStudio'
 
 type BossSummary = {
   id: BossKind
@@ -24,7 +25,7 @@ type BossSummary = {
   difficulty: number
 }
 
-type AdminPayload = {
+export type AdminPayload = {
   table: PracticeTable
   bosses: BossSummary[]
   profiles: AdminPlayerSummary[]
@@ -51,8 +52,8 @@ const tabs = [
   ['players', 'Pelaajat'],
   ['dev', 'Dev-demopöytä'],
 ] as const
-type Tab = typeof tabs[number][0]
-const getTab = (): Tab => tabs.find(([key]) => location.hash === '#' + key)?.[0] ?? 'bosses'
+const studio = new URLSearchParams(location.search).get('studio') === '1'
+const getTab = (): StudioTab => studio ? studioTab() : tabs.find(([key]) => location.hash === '#' + key)?.[0] ?? 'bosses'
 
 function formatCountdown(ms: number) {
   const totalSec = Math.max(0, Math.ceil(ms / 1000))
@@ -62,12 +63,23 @@ function formatCountdown(ms: number) {
 }
 
 export default function AdminPanel() {
+  if (studio && (!['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname) || new URL(tableUrl, location.href).origin !== location.origin)) {
+    return <main className="admin-shell"><p role="alert">Raidikeskus on paikallinen kokeilu. Avaa se paikallisen pelipalvelimen kanssa.</p></main>
+  }
+  return <Panel />
+}
+
+function Panel() {
   const [tab, setTab] = useState(getTab)
   const [data, setData] = useState<AdminPayload | null>(null)
   const [nowMs, setNowMs] = useState(() => Date.now())
-  const [busy, setBusy] = useState(false)
+  const [pending, setBusy] = useState(false)
+  const [updated, setUpdated] = useState(0)
+  const [failed, setFailed] = useState(false)
   const [notice, setNotice] = useState('')
   const [needsAccess, setNeedsAccess] = useState(false)
+  const stale = studio && !needsAccess && (failed || Boolean(updated && nowMs - updated > 12000))
+  const busy = pending || (studio && (needsAccess || !data || stale))
   const version = useRef(0)
   const saving = useRef(false)
   const bossEdit = useRuleDraft<BossRules>(data?.rules?.revision)
@@ -79,11 +91,19 @@ export default function AdminPanel() {
       const res = await workshopFetch('?admin=1')
       if (request !== version.current) return
       setNeedsAccess(res.status === 401 || res.status === 403)
-      if (!res.ok) return
+      if (!res.ok) {
+        if (studio) setFailed(true)
+        return
+      }
       const json = (await res.json()) as AdminPayload
-      if (request === version.current) setData(json)
+      if (request !== version.current) return
+      setData(json)
+      if (studio) {
+        setFailed(false)
+        setUpdated(Date.now())
+      }
     } catch {
-      // keep previous snapshot
+      if (studio && request === version.current) setFailed(true)
     }
   }, [])
 
@@ -104,6 +124,15 @@ export default function AdminPanel() {
   }, [refresh])
 
   async function runAction(label: string, query: string, payload: Record<string, unknown>) {
+    if (studio) {
+      if (busy) return false
+      if (payload.action === 'reset_round' && !window.confirm('Nollataanko pelipöytä? Nykyinen kierros ja sen jakamattomat palkinnot menetetään.')) return false
+      if (payload.action === 'open_raid') {
+        const warning = round?.phase === 'IDLE' ? '' : ' Nykyinen kierros keskeytyy.'
+        if (!window.confirm(`Avataanko liittyminen nyt? Bossi: ${bossNameOf(payload.bossId as BossKind)}.${warning}`)) return false
+      }
+      if (payload.action === 'ban_player' && !window.confirm(`Estetäänkö pelaajan ${profiles.find(p => p.id === payload.targetProfile)?.player || payload.targetProfile} osallistuminen?`)) return false
+    }
     setBusy(true)
     setNotice('')
     try {
@@ -131,7 +160,7 @@ export default function AdminPanel() {
   }
 
   const saveRules: SaveRules = async (patch, expectedRevision) => {
-    if (saving.current) return false
+    if (saving.current || (studio && busy)) return false
     saving.current = true
     version.current++
     setBusy(true)
@@ -201,9 +230,9 @@ export default function AdminPanel() {
       ? `Seuraava bossi: ${bossNameOf(upcomingBossId)} · Ilmestyy ${formatCountdown(nextBossInfo.arrivesAt - nowMs)}`
       : null
 
-  return (
-    <main className="admin-shell">
-      <header className="admin-topbar">
+  const content = (
+    <>
+      {!studio && <header className="admin-topbar">
         <div className="admin-brand">
           <h1>Pirstale · Admin-paneeli</h1>
           <span>
@@ -224,8 +253,11 @@ export default function AdminPanel() {
             Päivitä
           </button>
         </nav>
-      </header>
+      </header>}
 
+      {studio && tab === 'players' && data && !needsAccess && !data.playerModeration && (
+        <p className="st-access">Moderointi ei ole käytössä. Profiilin tarkastelu, pelikiellot ja poistot vaativat palvelimen tuen ja ylläpito-oikeudet.</p>
+      )}
       {(needsAccess || (tab === 'players' && Boolean(data) && !data?.playerModeration)) && (
         <form className="admin-topbar" onSubmit={(event) => {
           event.preventDefault()
@@ -240,27 +272,28 @@ export default function AdminPanel() {
           <small>{new URL(tableUrl, location.origin).host} · <code>PIRSTALE_ADMIN_TOKEN</code></small>
         </form>
       )}
-      <nav className="admin-tabs" aria-label="Admin-osiot">
+      {!studio && <nav className="admin-tabs" aria-label="Admin-osiot">
         {tabs.map(([key, label]) => (
           <a key={key} href={`#${key}`} aria-current={tab === key ? 'page' : undefined}>
             {label}{key === 'players' ? ` (${profiles.length})` : ''}
           </a>
         ))}
-      </nav>
+      </nav>}
 
       {notice && (
         <div className="admin-notice" role="status">
           {notice}
         </div>
       )}
-      {data && !data.rules && (tab === 'bosses' || tab === 'catalog') && (
+      {data && !data.rules && (tab === 'bosses' || tab === 'catalog' || tab === 'season') && (
         <p className="admin-notice" role="status">Bossikierron ja korttien asetusten tallennus edellyttää pelipalvelimen API-päivitystä.</p>
       )}
 
-      {tab === 'bosses' && (
+      {(!studio || (data && !needsAccess)) && <>
+      {(tab === 'season' || tab === 'bosses') && (
         <section className="admin-section">
-          <BossRotation bosses={seasonBosses} saved={data?.rules?.bosses} config={bossConfig} edit={bossEdit} error={bossError} busy={busy} onSave={saveBossDraft} />
-          <div className="admin-quick-bar">
+          {(!studio || tab === 'season') && <BossRotation bosses={seasonBosses} saved={data?.rules?.bosses} config={bossConfig} edit={bossEdit} error={bossError} busy={busy} onSave={saveBossDraft} />}
+          {!studio && <div className="admin-quick-bar">
             <button
               type="button"
               className="primary"
@@ -285,12 +318,12 @@ export default function AdminPanel() {
             >
               ↺ Nollaa pelipöytä
             </button>
-          </div>
+          </div>}
 
-          <div className="boss-grid">
+          {tab === 'bosses' && <div className="boss-grid">
             {bosses.map((boss) => {
               const awaitingServer = serverBosses !== undefined && !serverBosses.has(boss.id)
-              const isNext = boss.id === upcomingBossId
+              const isNext = boss.id === (studio ? nextBossInfo?.bossId : upcomingBossId)
               const isJackpot = boss.id === 'jackpot'
               const isSelected = boss.id === activeBossId
               const bal = bossBalanceFor(data?.rules?.bosses, boss.id)
@@ -309,7 +342,7 @@ export default function AdminPanel() {
                     </div>
                     <div className="boss-card-pills">
                       {isNext && <span className="pill-active">Seuraava bossi</span>}
-                      {isSelected && !isNext && <span className="pill-subtle">Pöydällä</span>}
+                      {isSelected && (studio || !isNext) && <span className="pill-subtle">Pöydällä</span>}
                       {awaitingServer && <span className="pill-subtle">Odottaa API-päivitystä</span>}
                     </div>
                   </div>
@@ -393,7 +426,7 @@ export default function AdminPanel() {
                 </article>
               )
             })}
-          </div>
+          </div>}
         </section>
       )}
 
@@ -411,6 +444,11 @@ export default function AdminPanel() {
           <iframe title="Dev-demopöytä" className="admin-demo-frame" src={devDemoUrl} allow="autoplay; fullscreen" />
         </section>
       )}
-    </main>
+      </>}
+    </>
   )
+  return studio ? (
+    <AdminStudio tab={tab} data={data} busy={pending} denied={needsAccess} stale={stale} updated={updated}
+      now={nowMs} refresh={refresh} act={runAction} countdown={formatCountdown}>{content}</AdminStudio>
+  ) : <main className="admin-shell">{content}</main>
 }

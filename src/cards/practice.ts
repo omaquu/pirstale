@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { createDuelLedger } from '../../server/duel-ledger.mjs'
 import { playerSession } from '../player/account'
-import type { BossKind, PracticeTable } from './card'
+import type { BossKind, KelaAttack, PracticeTable } from './card'
 import { createEconomyLedger } from '../../server/economy-ledger.mjs'
 import { createWorkshopEngine, normalizeProfile } from '../../server/workshop-core.mjs'
 import { getTwitchAuthToken } from './twitch'
@@ -405,11 +405,11 @@ export function createPracticeRaid() {
   })
   return {
     async start(bossId: BossKind, count: number, chest = false, outcome?: 'victory' | 'defeat', weather?: 'clear' | 'rain' | 'sandstorm' | 'sunlight',
-      jackpotPrize?: 'hero' | 'gear' | 'gold' | 'coinRain' | 'loss' | 'mixed') {
+      jackpotPrize?: 'hero' | 'gear' | 'gold' | 'coinRain' | 'loss' | 'mixed', kelaRehearsal?: KelaAttack) {
       const result = await engine.handleRequest({
         method: 'POST',
         query: new URLSearchParams(chest ? 'admin=1' : 'demoRaid=1'),
-        input: { bossId, count, outcome, weather, jackpotPrize, action: chest ? 'trigger_chest' : undefined },
+        input: { bossId, count, outcome, weather, jackpotPrize, kelaRehearsal, action: chest ? 'trigger_chest' : undefined },
       })
       return 'body' in result ? result.body as PracticeTable : undefined
     },

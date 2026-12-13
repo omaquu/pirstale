@@ -2,6 +2,8 @@ import { use, useMemo, useRef } from 'react'
 import { createPortal, useFrame, useLoader } from '@react-three/fiber'
 import { FileLoader, Matrix4, Vector3, type Group } from 'three'
 import { GaussianActor } from './GaussianActor'
+import { playerFxEnabled } from './playerFx/catalog'
+import { victoryTrack } from './playerFx/victory'
 import type { ActorSlot } from './InkActors'
 import { hasMalePlayerBase, hasPlayerBase, visiblePlayerFace } from './playerBaseAvailable'
 import { fitPerusasu, readHairBuffer, readPlayerScan } from './perusasuFit'
@@ -95,6 +97,7 @@ export function PlayerGaussian({ slot, reducedMotion, castShadow = false }: { sl
   const mount = useRef<Group>(null)
   const silk = useRef<Group>(null)
   const sample = usePlayerBattleSampler(slot,reducedMotion,mount)
+  const celebrate = useMemo(() => playerFxEnabled ? victoryTrack(slot.id) : null, [slot.id])
   const shadow = usePlayerShadowProxy(slot,castShadow)
   const scene = useArtHostScene()
   const torso = useMemo(() => new Matrix4(), [])
@@ -108,6 +111,7 @@ export function PlayerGaussian({ slot, reducedMotion, castShadow = false }: { sl
       frost={slot.frozen && !slot.fallen ? () => 0.72 : undefined}
       sample={(pose,time) => {
         sample(pose,time)
+        if (celebrate && !reducedMotion) celebrate(pose,slot,performance.now())
         if (castShadow) shadow.update(pose,mount.current)
         if (silk.current && mount.current) {
           // Use the same animated torso matrix and world transform as the splats.

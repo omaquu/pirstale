@@ -189,6 +189,7 @@ const ELEMENT_META: Record<string, { icon: string; label: string }> = {
 }
 
 const BOSS_BAR_COLORS: Record<BossKind, [string, string, string]> = {
+  kela: ['#1a4f86', '#acebff', '#ffd17c'],
   warden: ['#28c9a8', '#68ffe0', '#48f7c8'],
   spider: ['#c92c7a', '#ff6eb8', '#ff5ea6'],
   ember: ['#d93c14', '#ff9d3b', '#ff8228'],

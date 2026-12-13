@@ -125,6 +125,7 @@ export const allSeasonPackIds = Object.freeze([
   'vaporwave',
   'dark',
   'neko',
+  'usvavala',
 ])
 export const defaultSeasonPacks = Object.freeze([
   'equipment',

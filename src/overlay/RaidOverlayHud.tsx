@@ -24,6 +24,8 @@ import {
 } from './bossCardData'
 import type { HudAnchor, OverlayDeckDirection, OverlayDeckLayout } from './devRenderSettings'
 import { paintBossFloorGauge, raidBossPlateSize } from './raidGaugePaint'
+import { SeriesArt } from '../viewer/SeriesArt'
+import { fixedHero } from '../cards/usvavala.mjs'
 import type { TableCardSlot } from './RaidScene'
 import { paintCardBack } from './textures'
 import './RaidOverlayHud.css'
@@ -511,6 +513,7 @@ function RealHeroCard25D({
         ) : (
           <div className="raid-card25d-face" data-grade={liveCard.grade}>
             <div className="raid-art-aperture" style={IMAGE_APERTURE_STYLE}>
+              {fixedHero(liveCard.name) ? <SeriesArt name={liveCard.name} src={liveCard.art.portrait} drift={!compact && !isOutgoing}/> : <>
               <img
                 className="raid-printed-bg"
                 src={`${artPath}/bg-${liveCard.background}.png`}
@@ -525,6 +528,7 @@ function RealHeroCard25D({
                 draggable={false}
                 style={portraitPlacement}
               />
+              </>}
             </div>
 
             <canvas

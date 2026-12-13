@@ -1,0 +1,184 @@
+{
+  "sumu": {
+    "source": "sumu.png",
+    "size": [
+      1536,
+      1024
+    ],
+    "sha256": "b9138f724d4a09f3db473c31a7b627fde39ecaf8a5ce2309aae2925aaddbd4b9",
+    "provider": "openai-codex",
+    "requested_tier": "gpt-image-2-medium",
+    "prompt": "Create a single breathtaking, fully painted landscape 3:2 fantasy illustration for the art window of a premium Finnish tabletop character card. Full bleed rectangular PAINTING ONLY. Absolutely no card, no border, no UI, no lettering or numerals, no logo, no text, no sigil, no watermark, no icon, no graphic design or split panels. Make this look like a masterfully art-directed dark-fantasy trading card painting, sculptural and colorful with crisp ink-edged shapes and richly textured oil brushwork, deep midnight violet shadows opposed by hot vermilion and gold edge light, selective atmospheric sparks, bold vivid silhouette and a clear character portrait with striking eyes, readable even as a tiny thumbnail. Cinematic low angle three-quarter close-up, dramatic action. Face and upper body dominate the middle 65 percent, eyes near the upper middle well inside the crop. Real environment behind the subject with depth. No photoreal people. Subject: Sumu, elderly smoke witch emerging from her old smoke sauna. Stout wrinkled woman, silver hair in a bun pinned with a carved birch comb, soot smudge, patterned plum wool shawl. Holding a steaming wooden ladle from which lavender magical wisps form a little bird. Hot coals glow behind.",
+    "runtime": "public/cards/nyx/usvavala/sumu.webp",
+    "webp_sha256": "f30c4b7b8bf587c39dfcda66d8a0beeffed78a487c0b931501d9c9a6b9687d28",
+    "input_image_count": 0
+  },
+  "vaski": {
+    "source": "vaski.png",
+    "size": [
+      1536,
+      1024
+    ],
+    "sha256": "1abba3e7ad93b57baf031cc62bc911e31b5a2902c1a860f598522a3bd2e0ff5a",
+    "provider": "openai-codex",
+    "requested_tier": "gpt-image-2-medium",
+    "prompt": "Create a single breathtaking, fully painted landscape 3:2 fantasy illustration for the art window of a premium Finnish tabletop character card. Full bleed rectangular PAINTING ONLY. Absolutely no card, no border, no UI, no lettering or numerals, no logo, no text, no sigil, no watermark, no icon, no graphic design or split panels. Make this look like a masterfully art-directed dark-fantasy trading card painting, sculptural and colorful with crisp ink-edged shapes and richly textured oil brushwork, deep midnight violet shadows opposed by hot vermilion and gold edge light, selective atmospheric sparks, bold vivid silhouette and a clear character portrait with striking eyes, readable even as a tiny thumbnail. Cinematic low angle three-quarter close-up, dramatic action. Face and upper body dominate the middle 65 percent, eyes near the upper middle well inside the crop. Real environment behind the subject with depth. No photoreal people. Subject: Vaski, a stocky young adult male magician, unruly black curls, golden olive skin, no beard, one red silk scarf. Studying an open brass clockwork beetle hovering over an open palm. A humble workshop full of gears recedes into purple shadow. Lively, curious and bright.",
+    "runtime": "public/cards/nyx/usvavala/vaski.webp",
+    "webp_sha256": "72346b3f7b30072f805e5278b61275c920f6d95315882b4d33233dbdbd6c39df",
+    "input_image_count": 0
+  },
+  "kajo": {
+    "source": "kajo.png",
+    "size": [
+      1536,
+      1024
+    ],
+    "sha256": "4cff0be8ee90f893be6a7e8bedf53c327b0d4f7e06a040afb247725aafbcfdaf",
+    "provider": "openai-codex",
+    "requested_tier": "gpt-image-2-medium",
+    "prompt": "Create a single breathtaking, fully painted landscape 3:2 fantasy illustration for the art window of a premium Finnish tabletop character card. Full bleed rectangular PAINTING ONLY. Absolutely no card, no border, no UI, no lettering or numerals, no logo, no text, no sigil, no watermark, no icon, no graphic design or split panels. Make this look like a masterfully art-directed dark-fantasy trading card painting, sculptural and colorful with crisp ink-edged shapes and richly textured oil brushwork, deep midnight violet shadows opposed by hot vermilion and gold edge light, selective atmospheric sparks, bold vivid silhouette and a clear character portrait with striking eyes, readable even as a tiny thumbnail. Cinematic low angle three-quarter close-up, dramatic action. Face and upper body dominate the middle 65 percent, eyes near the upper middle well inside the crop. Real environment behind the subject with depth. No photoreal people. Subject: Kajo, a mature wiry lighthouse soldier with cropped strawberry-blond hair and neat red moustache, salt-streaked battered navy coat over mail, brass shoulder plate. Looks left toward a brewing storm. Lantern in the left foreground throws rich light on his alert freckled face. Distant lighthouse and sea cliffs.",
+    "runtime": "public/cards/nyx/usvavala/kajo.webp",
+    "webp_sha256": "9aaddf9d780681f774b837da5e71759a23c34638b543045353a8f97d4cff06d6",
+    "input_image_count": 0
+  },
+  "sara": {
+    "source": "sara.png",
+    "size": [
+      1536,
+      1024
+    ],
+    "sha256": "71eff4a5cffabb7f4e9d143f26ba418948b292ba944521e46b65004c74481e5c",
+    "provider": "openai-codex",
+    "requested_tier": "gpt-image-2-medium",
+    "prompt": "Create a single breathtaking, fully painted landscape 3:2 fantasy illustration for the art window of a premium Finnish tabletop character card. Full bleed rectangular PAINTING ONLY. Absolutely no card, no border, no UI, no lettering or numerals, no logo, no text, no sigil, no watermark, no icon, no graphic design or split panels. Make this look like a masterfully art-directed dark-fantasy trading card painting, sculptural and colorful with crisp ink-edged shapes and richly textured oil brushwork, deep midnight violet shadows opposed by hot vermilion and gold edge light, selective atmospheric sparks, bold vivid silhouette and a clear character portrait with striking eyes, readable even as a tiny thumbnail. Cinematic low angle three-quarter close-up, dramatic action. Face and upper body dominate the middle 65 percent, eyes near the upper middle well inside the crop. Real environment behind the subject with depth. No photoreal people. Subject: Sara, a stoic adult woman border scout in an olive green hood, windblown ash blonde strands and weathered leather armor. Holding aside a curtain of pine boughs, peering at a distant warm campfire in a dark snowy Nordic forest. Quiet tension and thin rim light.",
+    "runtime": "public/cards/nyx/usvavala/sara.webp",
+    "webp_sha256": "8ba1d0a0888315c3af8bbc5979c12b581a101a387c6d0c7a852aba64872ae2bb",
+    "input_image_count": 0
+  },
+  "luoto": {
+    "source": "luoto.png",
+    "size": [
+      1536,
+      1024
+    ],
+    "sha256": "ced25de2d72adcac440918db5b98b6c18d093339a70b982a6263ea7a3c9308c6",
+    "provider": "openai-codex",
+    "requested_tier": "gpt-image-2-medium",
+    "prompt": "Create a single breathtaking, fully painted landscape 3:2 fantasy illustration for the art window of a premium Finnish tabletop character card. Full bleed rectangular PAINTING ONLY. Absolutely no card, no border, no UI, no lettering or numerals, no logo, no text, no sigil, no watermark, no icon, no graphic design or split panels. Make this look like a masterfully art-directed dark-fantasy trading card painting, sculptural and colorful with crisp ink-edged shapes and richly textured oil brushwork, deep midnight violet shadows opposed by hot vermilion and gold edge light, selective atmospheric sparks, bold vivid silhouette and a clear character portrait with striking eyes, readable even as a tiny thumbnail. Cinematic low angle three-quarter close-up, dramatic action. Face and upper body dominate the middle 65 percent, eyes near the upper middle well inside the crop. Real environment behind the subject with depth. No photoreal people. Subject: Luoto, a middle-aged Finnish archipelago shaman with a forked brown beard, weather-beaten skin, sea-green wool cowl, necklace of carved driftwood and shells. He blows a curved conch, luminous sea mist pours over a broken pier in the background. Turquoise waves and bright sunset.",
+    "runtime": "public/cards/nyx/usvavala/luoto.webp",
+    "webp_sha256": "2f428bb3d3f1a48e8e306c2f9a75a3723f05f4c4a8b0cd2a3f90ca478eae7911",
+    "input_image_count": 0
+  },
+  "sointu": {
+    "source": "sointu.png",
+    "size": [
+      1536,
+      1024
+    ],
+    "sha256": "041c479e498f269269d7f4b2ceaf9d1495d3758f36c91721623628bac05efc57",
+    "provider": "openai-codex",
+    "requested_tier": "gpt-image-2-medium",
+    "prompt": "Create a single breathtaking, fully painted landscape 3:2 fantasy illustration for the art window of a premium Finnish tabletop character card. Full bleed rectangular PAINTING ONLY. Absolutely no card, no border, no UI, no lettering or numerals, no logo, no text, no sigil, no watermark, no icon, no graphic design or split panels. Make this look like a masterfully art-directed dark-fantasy trading card painting, sculptural and colorful with crisp ink-edged shapes and richly textured oil brushwork, deep midnight violet shadows opposed by hot vermilion and gold edge light, selective atmospheric sparks, bold vivid silhouette and a clear character portrait with striking eyes, readable even as a tiny thumbnail. Cinematic low angle three-quarter close-up, dramatic action. Face and upper body dominate the middle 65 percent, eyes near the upper middle well inside the crop. Real environment behind the subject with depth. No photoreal people. Subject: Sointu, a woman wizard of age fifty with swept back black hair, sharp aquiline profile, a high cobalt collar and circular gold spectacles. Translucent sapphire glass spheres orbit her fingers like planets. Reflections of an immense midnight observatory telescope in her lenses. Electric blue and copper orange.",
+    "runtime": "public/cards/nyx/usvavala/sointu.webp",
+    "webp_sha256": "fef7db93ede2de739347788cfb5e39f0bd906fec714657d5b55fa2156ce7f70f",
+    "input_image_count": 0
+  },
+  "rauta": {
+    "source": "rauta.png",
+    "size": [
+      1536,
+      1024
+    ],
+    "sha256": "a209c6539f82f39162e9350dc60596748e8fff03331a865e1f141815b1948a10",
+    "provider": "openai-codex",
+    "requested_tier": "gpt-image-2-medium",
+    "prompt": "Create a single breathtaking, fully painted landscape 3:2 fantasy illustration for the art window of a premium Finnish tabletop character card. Full bleed rectangular PAINTING ONLY. Absolutely no card, no border, no UI, no lettering or numerals, no logo, no text, no sigil, no watermark, no icon, no graphic design or split panels. Make this look like a masterfully art-directed dark-fantasy trading card painting, sculptural and colorful with crisp ink-edged shapes and richly textured oil brushwork, deep midnight violet shadows opposed by hot vermilion and gold edge light, selective atmospheric sparks, bold vivid silhouette and a clear character portrait with striking eyes, readable even as a tiny thumbnail. Cinematic low angle three-quarter close-up, dramatic action. Face and upper body dominate the middle 65 percent, eyes near the upper middle well inside the crop. Real environment behind the subject with depth. No photoreal people. Subject: Rauta, a veteran woman fortress captain, silver crew cut under a fluted half helmet with long windblown dark red horsehair crest, a dark complexion, one eyebrow scar, calm focused expression. Massive blackened metal pauldrons, embossed bronze ram shield at lower right. A collapsing stone gate in flame and black smoke.",
+    "runtime": "public/cards/nyx/usvavala/rauta.webp",
+    "webp_sha256": "96270c5d1dc0fd61db80dc4d5484f4002fe0c24f4dbc992564dd06b100f1893d",
+    "input_image_count": 0
+  },
+  "naava": {
+    "source": "naava.png",
+    "size": [
+      1536,
+      1024
+    ],
+    "sha256": "6088dbfcd48784acb75975086e72448ea585bd6f782329c614b1a2776adffc94",
+    "provider": "openai-codex",
+    "requested_tier": "gpt-image-2-medium",
+    "prompt": "Create a single breathtaking, fully painted landscape 3:2 fantasy illustration for the art window of a premium Finnish tabletop character card. Full bleed rectangular PAINTING ONLY. Absolutely no card, no border, no UI, no lettering or numerals, no logo, no text, no sigil, no watermark, no icon, no graphic design or split panels. Make this look like a masterfully art-directed dark-fantasy trading card painting, sculptural and colorful with crisp ink-edged shapes and richly textured oil brushwork, deep midnight violet shadows opposed by hot vermilion and gold edge light, selective atmospheric sparks, bold vivid silhouette and a clear character portrait with striking eyes, readable even as a tiny thumbnail. Cinematic low angle three-quarter close-up, dramatic action. Face and upper body dominate the middle 65 percent, eyes near the upper middle well inside the crop. Real environment behind the subject with depth. No photoreal people. Subject: Naava, an older woman druid, deep laugh lines and auburn hair in dense spiral curls threaded with tiny rowan berries. Wreath of vivid scarlet autumn leaves. A flame red squirrel perches on her shoulder as she coaxes a white flower from a knot of roots cupped in her hands. Autumn birch grove glimmering in blue early frost.",
+    "runtime": "public/cards/nyx/usvavala/naava.webp",
+    "webp_sha256": "682060940ef0008501c5528d63b83ffcb606fb7cac773bd1755b9cc53e4185be",
+    "input_image_count": 0
+  },
+  "pihka": {
+    "source": "pihka.png",
+    "size": [
+      1536,
+      1024
+    ],
+    "sha256": "052066775af3ef353505305d78dbfbcc37a0de6d40693aa73892c9071f7be276",
+    "provider": "openai-codex",
+    "requested_tier": "gpt-image-2-medium",
+    "prompt": "Create a single breathtaking, fully painted landscape 3:2 fantasy illustration for the art window of a premium Finnish tabletop character card. Full bleed rectangular PAINTING ONLY. Absolutely no card, no border, no UI, no lettering or numerals, no logo, no text, no sigil, no watermark, no icon, no graphic design or split panels. Make this look like a masterfully art-directed dark-fantasy trading card painting, sculptural and colorful with crisp ink-edged shapes and richly textured oil brushwork, deep midnight violet shadows opposed by hot vermilion and gold edge light, selective atmospheric sparks, bold vivid silhouette and a clear character portrait with striking eyes, readable even as a tiny thumbnail. Cinematic low angle three-quarter close-up, dramatic action. Face and upper body dominate the middle 65 percent, eyes near the upper middle well inside the crop. Real environment behind the subject with depth. No photoreal people. Subject: Pihka, a wild elderly Finnish bog witch with a wide grin, missing front tooth, loose silver braids and a floppy moss-green crooked conical hat with tiny luminous fungi. She holds a knotted bottle seething with neon chartreuse sparks toward us; near field fly agaric, background misty swamp cottage.",
+    "runtime": "public/cards/nyx/usvavala/pihka.webp",
+    "webp_sha256": "ad73d7dedabab20f67163702b448e6ce51dba7a3883a47c0fb41d147196fc5f4",
+    "input_image_count": 0
+  },
+  "kaiku": {
+    "source": "kaiku.png",
+    "size": [
+      1536,
+      1024
+    ],
+    "sha256": "d05eea0910bb22d6fe3f825a336feb5dc8591c50e3bbe656aa5ff0951dba6dbc",
+    "provider": "openai-codex",
+    "requested_tier": "gpt-image-2-medium",
+    "prompt": "Create a single breathtaking, fully painted landscape 3:2 fantasy illustration for the art window of a premium Finnish tabletop character card. Full bleed rectangular PAINTING ONLY. Absolutely no card, no border, no UI, no lettering or numerals, no logo, no text, no sigil, no watermark, no icon, no graphic design or split panels. Make this look like a masterfully art-directed dark-fantasy trading card painting, sculptural and colorful with crisp ink-edged shapes and richly textured oil brushwork, deep midnight violet shadows opposed by hot vermilion and gold edge light, selective atmospheric sparks, bold vivid silhouette and a clear character portrait with striking eyes, readable even as a tiny thumbnail. Cinematic low angle three-quarter close-up, dramatic action. Face and upper body dominate the middle 65 percent, eyes near the upper middle well inside the crop. Real environment behind the subject with depth. No photoreal people. Subject: Kaiku, a powerful middle-aged storm shaman with a shaved head, ochre painted stripe across his eyes, dark umber skin, indigo fur-lined cloak with copper bells. A huge round weathered red drum on left foreground, white lightning bursts into the shape of a spectral eagle behind him in the thunderheads.",
+    "runtime": "public/cards/nyx/usvavala/kaiku.webp",
+    "webp_sha256": "9b4ac166ae210ab7e2e92f66d66dcec170ea17ec440abb7de3a9a5860f640ced",
+    "input_image_count": 0
+  },
+  "otava": {
+    "source": "otava.png",
+    "size": [
+      1536,
+      1024
+    ],
+    "sha256": "09fa56ade56f3958d4420ae4e0432518ec3d45e9329b35e4f6d3657f1cc81028",
+    "provider": "openai-codex",
+    "requested_tier": "gpt-image-2-medium",
+    "prompt": "Create a single breathtaking, fully painted landscape 3:2 fantasy illustration for the art window of a premium Finnish tabletop character card. Full bleed rectangular PAINTING ONLY. Absolutely no card, no border, no UI, no lettering or numerals, no logo, no text, no sigil, no watermark, no icon, no graphic design or split panels. Make this look like a masterfully art-directed dark-fantasy trading card painting, sculptural and colorful with crisp ink-edged shapes and richly textured oil brushwork, deep midnight violet shadows opposed by hot vermilion and gold edge light, selective atmospheric sparks, bold vivid silhouette and a clear character portrait with striking eyes, readable even as a tiny thumbnail. Cinematic low angle three-quarter close-up, dramatic action. Face and upper body dominate the middle 65 percent, eyes near the upper middle well inside the crop. Real environment behind the subject with depth. No photoreal people. Subject: Otava, an elder forest druid with a great branching crown of living birch antlers lit by tiny lantern fruits. A broad strong weathered face with white beard woven with wildflowers. A wise white owl spreads one wing across his shoulder. Emerald green and sunset orange. A tiny forest village spirals around giant tree roots at dusk.",
+    "runtime": "public/cards/nyx/usvavala/otava.webp",
+    "webp_sha256": "6aebbd52cd38f72a1fa981a2fbe2098e23a330a74d920efbf76cee824a55c1b4",
+    "input_image_count": 0
+  },
+  "halla": {
+    "source": "halla.png",
+    "size": [
+      1536,
+      1024
+    ],
+    "sha256": "15a512f036306920041cd750576a2e7268122a88338a13b070a28d0a6ef4bccf",
+    "provider": "openai-codex",
+    "requested_tier": "gpt-image-2-medium",
+    "prompt": "Create a single breathtaking, fully painted landscape 3:2 fantasy illustration for the art window of a premium Finnish tabletop character card. Full bleed rectangular PAINTING ONLY. Absolutely no card, no border, no UI, no lettering or numerals, no logo, no text, no sigil, no watermark, no icon, no graphic design or split panels. Make this look like a masterfully art-directed dark-fantasy trading card painting, sculptural and colorful with crisp ink-edged shapes and richly textured oil brushwork, deep midnight violet shadows opposed by hot vermilion and gold edge light, selective atmospheric sparks, bold vivid silhouette and a clear character portrait with striking eyes, readable even as a tiny thumbnail. Cinematic low angle three-quarter close-up, dramatic action. Face and upper body dominate the middle 65 percent, eyes near the upper middle well inside the crop. Real environment behind the subject with depth. No photoreal people. Subject: Halla, ancient witch sovereign of the northern lights. Wrinkled elderly woman with warm dark copper skin and pale blue luminous eyes beneath an immense asymmetric pointed witch hat woven of floating obsidian shards, white hair in wind. A golden solar eclipse burns behind her. A cyan aurora flows like a river through her open hand in foreground, illuminating her face from below. Dark arctic archipelago below. Majestic, unforgettable, make the identity crystal clear.",
+    "runtime": "public/cards/nyx/usvavala/halla.webp",
+    "webp_sha256": "5238e5701bff4e0a0d7443ec182c4ff1e726adf2d825a0e27be1f6dacce5293d",
+    "input_image_count": 0
+  },
+  "usvavala": {
+    "source": "usvavala.png",
+    "size": [
+      1036,
+      1519
+    ],
+    "sha256": "76c97484b307f344c2a462e55ee0c57366e8003fd19f4377283a9332047c82d3",
+    "provider": "openai-codex",
+    "requested_tier": "gpt-image-2-medium",
+    "prompt": "Redesign the user-provided booster pack artwork for a DIFFERENT new theme within the SAME series. Exact same front facing flat full-bleed vertical foil pack shape, crimped seals flush with top and bottom, no outer space, no mockup, keep embossed golden PIRSTALE logo and its typeface at the top. Replace DARK with the word USVAVALA exactly on the bottom label. No other words. Change all red rose, castle and gothic elements into a mythical Nordic wilderness under a turquoise aurora. Central embossed ornament: a snowy white owl with spread wings perched on an antler crown against a golden solar eclipse, glowing amber eyes, translucent emerald mist, deep indigo midnight pine forest, tiny lit cabins. Border of carved gold and dark teal birch twigs and rowan berries. Gorgeous finely etched foil, painterly and saturated. Show entire package with no cropping.",
+    "runtime": "public/cards/market/usvavala.webp",
+    "webp_sha256": "0d75922501f6c60366ae6961a00751c603c65c8570ae0eb2ef49c61840504fcb",
+    "input_image_count": 1
+  }
+}

@@ -62,7 +62,7 @@ export function BossFloorGauge({
     } else if (origin) {
       const view = camera.matrixWorld.elements
       const yaw = Math.atan2(view[8], view[10])
-      mesh.position.set(origin[0] + Math.sin(yaw) * .88 + dev.tableBossBarX, origin[1] + .72 + dev.tableBossBarY, origin[2] + Math.cos(yaw) * .88 + dev.tableBossBarZ)
+      mesh.position.set(origin[0] + Math.sin(yaw) * .88 + dev.tableBossBarX, origin[1] + .72 + (chestMode ? 1.05 : 0) + dev.tableBossBarY, origin[2] + Math.cos(yaw) * .88 + dev.tableBossBarZ)
       mesh.quaternion.copy(camera.quaternion)
     }
   })

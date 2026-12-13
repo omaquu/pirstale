@@ -1,7 +1,9 @@
+import { supportsTier } from './usvavala.mjs'
+import { tiers } from './heroes.mjs'
 import { allConsumables, collection, weaponCards } from './equipment.mjs'
 import { activeHeroPacks, availableHeroPacks, findHeroPack, heroPackHasCards } from './heroPacks.mjs'
-import { cardAllowed, forPack, packAllowed } from './catalogRules.mjs'
-import { classicHeroChance, classicWeaponChance } from './cardDropOdds.mjs'
+import { cardAllowed, forPack, packAllowed, weightedIndex } from './catalogRules.mjs'
+import { classicHeroChance, classicWeaponChance, cardDrawWeight } from './cardDropOdds.mjs'
 
 export const packCounts = { equipment: 3, weapons: 3, classic: 4, themedGear: 2 }
 
@@ -14,7 +16,8 @@ export const betaCardSet = {
 }
 
 export function isKnownCatalogCard(id) {
-  const [kind, name] = id.split(':')
+  const [kind, name, rarity] = id.split(':')
+  if (kind==='hero' && rarity && !supportsTier(name,tiers.findIndex(t=>t.id===rarity))) return false
   return kind === 'hero'
     ? betaCardSet.heroes.includes(name) || activeHeroPacks.some(pack => pack.heroes.includes(name))
     : allConsumables.some(item => item.id === id)
@@ -22,6 +25,7 @@ export function isKnownCatalogCard(id) {
 
 export function packContainsCard(packId, cardId) {
   const [kind, name] = cardId.split(':')
+  if (kind==='hero' && !isKnownCatalogCard(cardId)) return false
   const theme = findHeroPack(packId)
   if (kind === 'hero') {
     if (packId === 'beta') return betaCardSet.heroes.includes(name)
@@ -37,6 +41,17 @@ export function packContainsCard(packId, cardId) {
 
 export function eligibleGear(cards, rules, unique = []) {
   return cards.filter(({ id }) => !unique.includes(id) && cardAllowed(id, rules))
+}
+
+export function drawPack(unique, rarityFind = 0, count = 3, cards = collection, rules) {
+  const pool = eligibleGear(cards, rules, unique)
+  const loot = []
+  while (loot.length < count && pool.length) {
+    const index = weightedIndex(pool.map(({ id }) => cardDrawWeight(id, rarityFind, rules)))
+    if (index < 0) break
+    loot.push(pool.splice(index, 1)[0].id)
+  }
+  return loot
 }
 
 export function classicDrawPools(rules, unique = []) {

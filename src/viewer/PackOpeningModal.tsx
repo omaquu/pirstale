@@ -4,9 +4,9 @@ import { PackRewardCards, type PackModalData } from './PackRewardCards'
 
 export type { PackModalData }
 
-export function PackOpeningModal({ packId, name, onCut, onClose, onCollect }: {
+export function PackOpeningModal({ packId, name, onCut, onClose, onCollect, collectLabel = 'Kerää korttivarastoon' }: {
   packId: string; name: string; onCut: () => Promise<PackModalData | null>; onClose: () => void;
-  onCollect: (pack: PackModalData) => void
+  onCollect: (pack: PackModalData) => void; collectLabel?: string
 }) {
   const [cutting, setCutting] = useState(false)
   const [pack, setPack] = useState<PackModalData | null>(null)
@@ -91,7 +91,7 @@ export function PackOpeningModal({ packId, name, onCut, onClose, onCollect }: {
             </h2>
             <PackRewardCards {...pack} />
             <button type="button" ref={collect} className="pack-collect-btn" onClick={() => onCollect(pack)}>
-              Kerää korttivarastoon
+              {collectLabel}
             </button>
           </div>
         )}

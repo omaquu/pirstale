@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { assembleCard } from '../cards/card'
 import { allConsumables, starterDraft } from '../cards/equipment.mjs'
+import { fixedHero } from '../cards/usvavala.mjs'
 import { heroAffinityOf, lilithHero, starterHero, tiers } from '../cards/heroes.mjs'
 import { packArt, wikiHeroArt } from '../cards/artUrls'
 import { EquipmentCardFace, equipmentCardPrint } from '../viewer/EquipmentCardFace'
@@ -58,7 +59,7 @@ function WikiCard({ item, linked = false, heroTier = 0 }: { item: Item; linked?:
   const hero = useMemo(() => {
     if (item.kind !== 'hero') return null
     const preset = [starterHero, lilithHero].find(hero => hero.name === item.label)
-    const preview = { ...starterHero, id: item.id, name: item.label, tier: heroTier,
+    const preview = { ...starterHero, id: item.id, name: item.label, tier: fixedHero(item.label)?.tier ?? heroTier,
       affinity: preset?.affinity ?? '', lore: preset?.lore }
     return assembleCard({ ...starterDraft, hero: { ...preview, affinity: heroAffinityOf(preview) } })
   }, [item, heroTier])
@@ -99,7 +100,7 @@ function ItemPage({ item, owned, heroTier, setHeroTier, packById }: {
   return <>
     <a className="wiki-back" href={'#wiki/' + category.id}>‹ {category.title}</a>
     <div className="wiki-item-heading"><WikiCard item={item} heroTier={heroTier}/><div><h2>{item.label}</h2><p>{[item.slotLabel, item.rarityLabel].filter(Boolean).join(' · ')}</p><OwnedLabel id={item.id} owned={owned}/></div></div>
-    {item.kind === 'hero' && <HeroRarity value={heroTier} onChange={setHeroTier}/>}
+    {item.kind === 'hero' && !fixedHero(item.label) && <HeroRarity value={heroTier} onChange={setHeroTier}/>}
     {item.description && <p>{item.description}</p>}
     {!!item.stats?.length && <><h3>Ominaisuudet</h3><TextList lines={item.stats}/></>}
     {item.prerequisite && <p>{item.prerequisite}</p>}

@@ -1,4 +1,4 @@
-import { betaCardSet, classicDrawPools, eligibleGear, packCounts, packHasCards } from '../src/cards/packPools.mjs'
+import { betaCardSet, classicDrawPools, drawPack, eligibleGear, packCounts, packHasCards } from '../src/cards/packPools.mjs'
 import { readGameRules, updateGameRules } from '../src/cards/gameRules.mjs'
 import { cardDrawWeight } from '../src/cards/cardDropOdds.mjs'
 import { catalogPackRule, forPack, normalizeCatalogRules, packAllowed, weightedIndex } from '../src/cards/catalogRules.mjs'
@@ -185,16 +185,7 @@ const botTemplates = [
   },
 ]
 
-function drawPack(unique, rarityFind = 0, count = 3, cards = collection, rules) {
-  const pool = eligibleGear(cards, rules, unique)
-  const loot = []
-  while (loot.length < count && pool.length) {
-    const index = weightedIndex(pool.map(({ id }) => cardDrawWeight(id, rarityFind, rules)))
-    if (index < 0) break
-    loot.push(pool.splice(index, 1)[0].id)
-  }
-  return loot
-}
+
 
 function heroRow(hero, background) {
   return { hero, draft: { ...starterDraft, hero, background }, condition: { ...freshCondition } }

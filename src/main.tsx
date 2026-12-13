@@ -267,7 +267,7 @@ function Overlay() {
   const [ikiPartySize, setIkiPartySize] = useState<1 | 5 | 12>(5)
   const kalmaPreview = useKalmaPreview()
   const { trial: kalmaTrial, play: setKalmaTrial } = kalmaPreview
-  const [testBoss, setTestBoss] = useState<BossKind | undefined>(() => preview && controls && !arenaEmbed && (requestedBoss === 'kela' || requestedBoss === 'spider' || requestedBoss === 'jackpot' || requestedBoss === 'mimic') ? requestedBoss : undefined)
+  const [testBoss, setTestBoss] = useState<BossKind | undefined>(() => localPreview && (requestedBoss === 'minotaur' || requestedBoss === 'kela' || requestedBoss === 'spider' || requestedBoss === 'jackpot' || requestedBoss === 'mimic') ? requestedBoss : undefined)
   const [jackpotIntroAt, setJackpotIntroAt] = useState<number | undefined>(() => requestedBoss === 'jackpot' || requestedBoss === 'mimic' ? performance.now() : undefined)
   const [mimicPreview, setMimicPreview] = useState<MimicShow>({ actions: [] })
   const [mimicLocalHits, setMimicLocalHits] = useState<Record<string, { hitAt: number; dmg: number; stunned?: boolean; poisoned?: boolean }>>({})
@@ -277,10 +277,10 @@ function Overlay() {
   const [auctionHallPreview, setAuctionHallPreview] = useState(false)
   const [demoTable, setDemoTable] = useState<PracticeTable>()
   const demoEngine = useRef<ReturnType<typeof createPracticeRaid> | undefined>(undefined)
-  const [ikiSelected, setIkiSelected] = useState(() => requestedBoss !== 'kela' && requestedBoss !== 'kalma' && requestedBoss !== 'spider' && requestedBoss !== 'kitt' && requestedBoss !== 'sandworm' && requestedBoss !== 'gunslinger' && requestedBoss !== 'lilith' && requestedBoss !== 'godzilla' && requestedBoss !== 'muumipappa' && requestedBoss !== 'wow-player' && requestedBoss !== 'jackpot' && requestedBoss !== 'mimic')
+  const [ikiSelected, setIkiSelected] = useState(() => requestedBoss !== 'minotaur' && requestedBoss !== 'kela' && requestedBoss !== 'kalma' && requestedBoss !== 'spider' && requestedBoss !== 'kitt' && requestedBoss !== 'sandworm' && requestedBoss !== 'gunslinger' && requestedBoss !== 'lilith' && requestedBoss !== 'godzilla' && requestedBoss !== 'muumipappa' && requestedBoss !== 'wow-player' && requestedBoss !== 'jackpot' && requestedBoss !== 'mimic')
   const [wear, setWear] = useState(0)
   const [localUlt, setLocalUlt] = useState(0)
-  const [panel, setPanel] = useState(true)
+  const [panel, setPanel] = useState(() => !matchMedia('(max-width: 700px)').matches)
   const [fxBrowserOpen, setFxBrowserOpen] = useState(false)
   const [fxGroup, setFxGroup] = useState('Fire')
   const [fxId, setFxId] = useState('fire/meteor')
@@ -647,14 +647,14 @@ function Overlay() {
     setLocalPoisonTickAt(-Infinity)
   }
 
-  const previewBosses = ['iki-turso', 'spider', 'kela', 'kitt', 'sandworm', 'gunslinger', 'lilith', 'godzilla', 'muumipappa', 'wow-player', 'jackpot', 'mimic'] as const
+  const previewBosses = ['iki-turso', 'spider', 'kela', 'kitt', 'sandworm', 'gunslinger', 'lilith', 'godzilla', 'muumipappa', 'wow-player', 'jackpot', 'mimic', 'minotaur', 'kalma'] as const
   function chooseBoss(nextBoss: typeof previewBosses[number]) {
     timers.current.forEach(clearTimeout)
     clearLocalSpiderStatus()
     demoEngine.current = undefined
     setDemoTable(undefined)
     setTestBoss(nextBoss)
-    setKalmaSelected(false)
+    setKalmaSelected(nextBoss === 'kalma')
     setKalmaTrial(undefined)
     setKelaIntro(nextBoss === 'kela' ? { move: 'intro', at: performance.now(), targetIndices: [] } : undefined)
     setKittSelected(nextBoss === 'kitt')
@@ -1573,7 +1573,7 @@ function Overlay() {
 
     if (kind === 'raid5' || kind === 'raid10' || kind === 'chest_demo') {
       const count = seaActive && kind === 'chest_demo' ? 1
-        : seaActive || graveyardActive || cavernActive ? 12 : kind === 'raid10' ? 10 : 5
+        : seaActive || graveyardActive || cavernActive || bossId === 'minotaur' ? 12 : kind === 'raid10' ? 10 : 5
       const engine = createPracticeRaid()
       demoEngine.current = engine
       setLocalBossShatterAt(-Infinity)
@@ -4748,6 +4748,10 @@ function Overlay() {
                     Iki-Turso · Meripöytä
                   </button>
                 )}
+                {!roundActive && <>
+                  <button type="button" aria-pressed={bossId === 'minotaur'} onClick={() => chooseBoss('minotaur')}>Minotaurus · Tulilabyrintti</button>
+                  <button type="button" aria-pressed={kalmaActive} onClick={() => chooseBoss('kalma')}>Kalma · Hautalehto</button>
+                </>}
                 {kalmaActive && kalmaMoves.map(([move, label]) => (
                   <button key={move} type="button" disabled={Number.isFinite(chestOpenAt)} onClick={() => setKalmaTrial({ move, at: performance.now() })}>
                     {label}
@@ -5014,7 +5018,7 @@ function Overlay() {
                     }}>Varjolukin laskeutuminen</button>
                   </>
                 )}
-                {(seaActive || graveyardActive || cavernActive) && !roundActive && <button type="button" onClick={() => triggerTest('raid10')}>Testiraidi (12 pelaajaa)</button>}
+                {(seaActive || graveyardActive || cavernActive || bossId === 'minotaur') && !roundActive && <button type="button" onClick={() => triggerTest('raid10')}>Testiraidi (12 pelaajaa)</button>}
                 {ikiActive && (
                   <div style={{ display: 'flex', gap: 4, width: '100%' }}>
                     {([1, 5, 12] as const).map(n => (
@@ -5028,6 +5032,7 @@ function Overlay() {
                   <button type="button" key={move} onClick={() => iki.play(move)}>{label}</button>
                 ))}
                 {!kela && actionsForBoss(roundView ? roundView.bossId : bossId)
+                  .filter(([kind]) => bossId !== 'minotaur' || ['boss','shatter','fireball','ultimate','gear','destroy','chest_demo'].includes(kind))
                   .filter(([kind]) => (!seaActive && !graveyardActive && !kittArenaActive && !sandwormArenaActive && !gunslingerArenaActive && !lilithArenaActive && !godzillaArenaActive && !muumipappaArenaActive && !wowPlayerArenaActive) || ['boss', 'shatter', 'damage', 'fireball', 'ultimate', 'gear', 'destroy', 'chest_demo'].includes(kind))
                   .filter(([kind]) => !cavernActive || (kind !== 'raid5' && kind !== 'raid10'))
                   .map(([key, label]) => (
@@ -5228,6 +5233,7 @@ const admin = forcedView ? forcedView === 'admin' : relativePath === '/admin'
 const previewQuery = new URLSearchParams(location.search)
 const DungeonRaid = lazy(() => import('./dungeon/DungeonRaid'))
 const BossArtGallery = lazy(() => import('./overlay/BossArtGallery'))
+const UsvaGallery = lazy(() => import('./viewer/UsvaGallery'))
 const dungeonPreview = relativePath === '/overlay' && (preview || !controls) && previewQuery.get('mode') === 'dungeon'
 const scenePreview = preview && relativePath === '/overlay' ? previewQuery.get('scene') : null
 const minotaurPreview = preview && relativePath === '/overlay' && previewQuery.get('arena') === 'minotaurus'
@@ -5259,6 +5265,10 @@ createRoot(document.getElementById('root')!).render(
       <Suspense fallback={<p className="workshop-message" role="status">Admin-paneelia ladataan…</p>}>
         <AdminPanel />
       </Suspense>
+    </ViewErrorBoundary>
+  ) : localPreview && relativePath === '/overlay' && previewQuery.get('mode') === 'usvavala' ? (
+    <ViewErrorBoundary fallback={<p role="alert">Usvavala ei latautunut.</p>}>
+      <Suspense fallback={null}><UsvaGallery /></Suspense>
     </ViewErrorBoundary>
   ) : localPreview && relativePath === '/overlay' && previewQuery.get('mode') === 'boss-cards' ? (
     <ViewErrorBoundary fallback={<p role="alert">Bossikortit eivät latautuneet.</p>}>

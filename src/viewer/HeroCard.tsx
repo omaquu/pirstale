@@ -1,3 +1,5 @@
+import { SeriesArt } from './SeriesArt'
+import { fixedHero } from '../cards/usvavala.mjs'
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type RefObject } from 'react'
 import { artPath, type Card } from '../cards/card'
 import { equipmentArt } from '../cards/artUrls'
@@ -331,9 +333,11 @@ export function HeroCard({
           ) : (
             <>
               <div className="art-aperture" style={placement(imageWindow)}>
+                {fixedHero(card.name) ? <SeriesArt name={card.name} src={card.art.portrait}/> : <>
                 <img className="printed-background" src={artPath + '/bg-' + card.background + '.png'} alt="" style={placement(landscapeWindow, imageWindow)} />
                 <img className="printed-layer body-layer" alt="" draggable={false}
                   src={card.art.portrait} style={placement(portraitRectFor(card.name), imageWindow)} />
+                </>}
               </div>
               <canvas className="printed-frame" ref={panel} width={faceSize.width} height={faceSize.height} aria-hidden="true" />
               <canvas className="printed-wear" ref={wearPanel} width={faceSize.width} height={faceSize.height} aria-hidden="true" />
@@ -479,7 +483,7 @@ export function MiniHeroCard({
         <div className="mini-hero-full-face">
           {wornPrint ? <WornHeroFace compact torn={isBroken} card={card} wear={scratchWear} curlWear={curlWear} wearSeed={wearSeed} /> : <>
           <div className="art-aperture" style={placement(imageWindow)}>
-            {illustration
+            {fixedHero(card.name) ? <SeriesArt name={card.name} src={card.art.portrait}/> : illustration
               ? <img className="printed-illustration" src={illustration} alt="" draggable={false} loading="lazy" />
               : <>
                 <img className="printed-background" src={`${artPath}/bg-${card.background}.png`} alt="" style={placement(landscapeWindow, imageWindow)} />

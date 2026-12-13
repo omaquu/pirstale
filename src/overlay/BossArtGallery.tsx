@@ -13,7 +13,7 @@ export default function BossArtGallery() {
   const [torn, setTorn] = useState(false)
   const [cast, setCast] = useState<{key: string; at: number}>()
   const boss = raidBosses[selected.id as keyof typeof raidBosses]
-  const raid = selected.id === 'minotaur' ? 'arena=minotaurus&view=raid' : `boss=${selected.id}`
+  const raid = `boss=${selected.id}`
   return <main className="boss-art-gallery">
     <header><img src={`${base}cards/pirstale-logo.webp`} alt="Pirstale"/><h1>Bossikortit</h1>
       <a href={`${base}admin/?studio=1`}>Raidikeskus ↗</a></header>

@@ -1,0 +1,5 @@
+.series-paint, .series-paint > img, .series-paint > canvas {
+  position:absolute; inset:0; width:100%; height:100%; display:block; object-fit:cover; pointer-events:none;
+}
+.series-paint > canvas[hidden] { display:none; }
+.series-paint > img[data-depth-hidden] { visibility:hidden; }

@@ -1,3 +1,4 @@
+import { fixedHero, printedWeight } from './usvavala.mjs'
 import { catalogCardWeight, heroCatalogId, weightedIndex } from './catalogRules.mjs'
 
 export const tiers = [
@@ -75,12 +76,14 @@ export function makeHeroLore(name, affinity, seedStr = name) {
 
 export function heroAffinityOf(hero = starterHero) {
   if (hero?.affinity && ROLE_LORE_TEMPLATES[hero.affinity]) return hero.affinity
-  return DEFAULT_AFFINITY_BY_NAME[hero?.name] ?? 'Taikuri'
+  return fixedHero(hero?.name)?.affinity ?? DEFAULT_AFFINITY_BY_NAME[hero?.name] ?? 'Taikuri'
 }
 
 export function heroLoreOf(hero = starterHero) {
   if (hero?.lore && typeof hero.lore === 'string') return hero.lore
   if (hero?.id === 'lilith') return lilithHero.lore
+  const printed = fixedHero(hero?.name)
+  if (printed) return printed.lore
   const affinity = heroAffinityOf(hero)
   return makeHeroLore(hero?.name ?? 'Nyx', affinity, `${hero?.id ?? 'starter'}:${hero?.name ?? 'Nyx'}`)
 }
@@ -225,6 +228,8 @@ export const heroUltimates = {
   },
 }
 export function heroUltimateOf(name) {
+  const ult = fixedHero(name)?.ultimate
+  if (ult) return { ...heroUltimates[ult.template], ...ult }
   return heroUltimates[name] ?? heroUltimates.Nyx
 }
 /** @type {{ id: string, name: string, tier: number, prefix: number, suffix: number, skill: string, affinity: string, lore?: string, packId?: string }} */
@@ -260,6 +265,8 @@ export const seliaHero = {
 }
 
 export function heroPortraitFile(name) {
+  const printed = fixedHero(name)
+  if (printed) return `usvavala/${printed.id}.webp`
   if (name === 'Lilith') return 'portrait-lilith.png'
   if (name === 'Kira') return 'portrait-lyra.webp'
   const key = ['Vesper', 'Lyra', 'Selene', 'Selia', 'Iris', 'Astra', 'Mira'].includes(name) ? name.toLowerCase() : 'photo'
@@ -274,7 +281,10 @@ export function heroDrawRows(names, rarityFind = 0, rules) {
   const boost = Math.max(0, Math.min(1.5, rarityFind / 100))
   return tiers.map((row, index) => {
     const base = index === 0 ? Math.max(12, row.weight * (1 - boost * .45)) : row.weight * (1 + boost * index * .32)
-    const alternatives = names.map(name => ({ name, weight: base * catalogCardWeight(heroCatalogId(name, row.id), rules) }))
+    const alternatives = names.map(name => {
+      const weight = fixedHero(name) ? printedWeight(name,index) * (base / row.weight) : base
+      return { name, weight: weight * catalogCardWeight(heroCatalogId(name, row.id), rules) }
+    })
     return { weight: alternatives.reduce((sum, option) => sum + option.weight, 0), alternatives }
   })
 }
@@ -286,8 +296,9 @@ export function drawHero(id, random = Math.random, rarityFind = 0, pack, rules) 
   const candidates = rows[tier].alternatives
   const name = candidates[weightedIndex(candidates.map(option => option.weight), random)].name
   const pick = (list) => Math.floor(random() * list.length)
-  const affinity = name === 'Kira' ? 'Jousiampuja' : name === 'Selia' ? seliaHero.affinity : heroRoles[pick(heroRoles)]
-  const lore = makeHeroLore(name, affinity, `${id}:${name}:${Math.floor(random() * 10000)}`)
+  const printed = fixedHero(name)
+  const affinity = printed?.affinity ?? (name === 'Kira' ? 'Jousiampuja' : name === 'Selia' ? seliaHero.affinity : heroRoles[pick(heroRoles)])
+  const lore = printed?.lore ?? makeHeroLore(name, affinity, `${id}:${name}:${Math.floor(random() * 10000)}`)
   return {
     id,
     name,

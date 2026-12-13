@@ -10,7 +10,7 @@ export const catalogStatuses = /** @type {const} */ (['approved', 'pending', 'va
 /** @typedef {{cards:Record<string,CatalogCardRule>, packs:Record<string,CatalogPackRule>}} CatalogRules */
 const rarityIds = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'unique']
 const cardIdPattern = /^(?:[a-z][a-z\d_-]{0,80}|hero:[a-z][a-z\d_-]{0,40}(?::(?:common|uncommon|rare|epic|legendary|unique))?)$/i
-const packIds = ['equipment', 'weapons', 'classic', 'beta', 'cyberpunk', 'streamer', 'vaporwave', 'dark', 'neko']
+const packIds = ['equipment', 'weapons', 'classic', 'beta', 'cyberpunk', 'streamer', 'vaporwave', 'dark', 'neko', 'usvavala']
 
 /** @type {CatalogRules} */
 const emptyCatalog = Object.freeze({ cards: Object.freeze({}), packs: Object.freeze({}) })

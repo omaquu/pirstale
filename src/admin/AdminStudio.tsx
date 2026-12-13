@@ -8,6 +8,7 @@ const base = import.meta.env.BASE_URL
 const overlay = `${base}overlay/`
 const obs = `${overlay}?obs=1`
 const links = [
+  ['Usvavala · hahmopakka', '?preview=1&mode=usvavala'],
   ['Bossikortit · kuvagalleria', '?preview=1&mode=boss-cards'],
   ['Kela · HUD ja pelaajaefektit', '?preview=1&boss=kela&hud=1&playerFx=1'],
   ['Luolasto · esikatselu', '?preview=1&mode=dungeon'],
@@ -116,7 +117,7 @@ function RaidDesk({ data, now, act, busy, countdown }: Pick<StudioProps, 'now' |
   const open = round?.phase === 'PLAY_CARD'
   const idle = round?.phase === 'IDLE'
   const hero = round?.bossName || current?.name || '–'
-  const preview = (id: BossKind) => `${overlay}?preview=1&${id === 'minotaur' ? 'arena=minotaurus&view=raid' : `boss=${id}`}`
+  const preview = (id: BossKind) => `${overlay}?preview=1&boss=${id}&hud=1`
   return <div className="st-grid">
     <section className="st-block st-stage" style={{ backgroundImage: `url("${base}cards/nyx/bg-moon.png")` }}>
       <div className="st-line"><h3>Pöydällä</h3><span className="st-phase">{round ? phaseLabel[round.phase] : 'Tila puuttuu'}</span></div>

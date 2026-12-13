@@ -1,10 +1,10 @@
 // Skeletal landmarks in scene metres. Z points forward.
 export const arms=[
   {shoulder:[-.57,3.26,.11],elbow:[-1.10,2.60,.32],wrist:[-1.43,3.39,.60]},
-  {shoulder:[.54,3.22,.16],elbow:[.99,2.66,.25],wrist:[1.24,2.18,.48]}
+  {shoulder:[.54,3.22,.16],elbow:[1.22,2.51,.27],wrist:[1.76,2.79,1.04]}
 ];
 export const castingPalm=[-1.55,3.50,.68];
-export const skullOffsets=[[-.36,.66,.05],[.02,.92,-.10],[.38,.58,.05]];
+export const skullOffsets=[[-.49,.62,.08],[.02,.94,-.10],[.46,.54,.11]];
 
 export function floatingSkullOffset(i,time) {
   const [x,y,z]=skullOffsets[i], spin=time*.65+i*2.1;
@@ -75,30 +75,30 @@ export function buildAnatomy({bone,tube,ellipsoid,axes,setPart}) {
     }
 
     setPart(side?'right':'left');
-    bone(shoulder,elbow,.089,.022,tint(3,side));
+    bone(shoulder,elbow,.113,.029,tint(3,side));
     // The radius and ulna run separately from the elbow to the open wrist.
     bone([elbow[0]-sign*.046,elbow[1]-.026,elbow[2]-.023],
-      [wrist[0]-sign*.047,wrist[1]-.025,wrist[2]-.025],.044,.019,tint(1,side));
+      [wrist[0]-sign*.047,wrist[1]-.025,wrist[2]-.025],.057,.025,tint(1,side));
     bone([elbow[0]+sign*.044,elbow[1]+.016,elbow[2]+.053],
-      [wrist[0]+sign*.040,wrist[1]-.010,wrist[2]+.036],.055,.019,tint(2,side));
+      [wrist[0]+sign*.040,wrist[1]-.010,wrist[2]+.036],.071,.025,tint(2,side));
     ellipsoid(shoulder,[.105,.107,.099],rotation,0xbdb9a4,.023);
 
     setPart(side?'rightHand':'leftHand');
     const casting=side===0;
-    const palm=casting?castingPalm:[wrist[0]+.043,wrist[1]-.145,wrist[2]+.051];
+    const palm=casting?castingPalm:[wrist[0]+.134,wrist[1]+.067,wrist[2]+.174];
     const toPalm=p=>[p[0]+palm[0],p[1]+palm[1],p[2]+palm[2]];
     for(let i=0;i<5;i++) {
-      const thumb=i===4, spread=(i-1.5)*.064;
-      const a=toPalm(casting?[thumb?.094:-.121,thumb?-.020:0,thumb?.103:spread]:
-        [thumb?-.114:spread*.70,-.027,thumb?.089:.032]);
-      bone(wrist,a,thumb?.034:.024,.017,tint(i,side));
-      ellipsoid(a,[.030,.027,.028],rotation,0xb8b09c,.017);
+      const thumb=i===4, spread=(i-1.5)*.122;
+      const a=toPalm(casting?[thumb?.134:-.172,thumb?-.020:0,thumb?.16:spread]:
+        [thumb?-.21:spread+.07,thumb?.086:.014,thumb?.04:.137-spread*.45]);
+      bone(wrist,a,thumb?.056:.045,.03,tint(i,side));
+      ellipsoid(a,[.049,.045,.045],rotation,0xb8b09c,.028);
       let start=a;
       for(let j=0;j<(thumb?2:3);j++) {
-        const d=(1-j*.21)*(thumb?.078:.10-.009*Math.abs(i-1.3));
+        const d=(1-j*.21)*(thumb?.15:.16-.014*Math.abs(i-1.3));
         const end=casting?[start[0]+(thumb?-.30:-1)*d,start[1]+d*(.36+j*.24),start[2]+d*(thumb?1.00:spread*2.6)]:
-          [start[0]+(thumb?-1:.05-i*.13)*d,start[1]-d,start[2]+d*(.28+j*.21)];
-        bone(start,end,.024-j*.005,.016,tint(i+j,side));
+          [start[0]+(thumb?-.58:.42+spread*2.9)*d,start[1]+d*(.48+j*.39),start[2]+d*(.85-j*.35)];
+        bone(start,end,.044-j*.006,.026,tint(i+j,side));
         start=end;
       }
     }

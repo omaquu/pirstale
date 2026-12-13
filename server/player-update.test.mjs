@@ -232,8 +232,8 @@ test('one player can sell their last damaged hero and recover by opening booster
   assert.equal(ledger.get(profile).heroPackInventory.classic, 0)
 })
 
-test('each of the five character packs draws from its own pool', () => {
-  assert.equal(heroPacks.length, 5)
+test('each of the six character packs draws from its own pool', () => {
+  assert.equal(heroPacks.length, 6)
   for (const pack of heroPacks) {
     const hero = drawHero('test', () => 0.1, 0, pack)
     assert.ok(pack.heroes.includes(hero.name))

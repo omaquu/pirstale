@@ -7,7 +7,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
 import { Vector3 } from 'three'
 import { GaussianActor, type GaussianModel } from '../GaussianActor'
-import { loadMinotaur } from './sculpt'
+import { loadBullKing as loadMinotaur } from './regalia'
 import { poseMinotaur, type StudioAction } from './studioMotion'
 import './trial.css'
 
@@ -34,9 +34,9 @@ function Studio({model,framing,orbit,performance:move,reduced}:{model:GaussianMo
   return ()=>{controller.removeEventListener('start',stop);controller.dispose()}
  },[camera,gl])
  useEffect(()=>{
-  const portrait=framing==='portrait', y=portrait?3.24:1.88
+  const portrait=framing==='portrait', y=portrait?3.24:2.01
   const aspect=size.width/size.height
-  const distance=portrait?2.45:5.95*Math.max(1,.70/aspect)
+  const distance=portrait?2.85*Math.max(1,1.18/aspect):6.7*Math.max(1,.70/aspect)
   const target=new Vector3(0,y,portrait?.12:0)
   const to=(framing==='side'?new Vector3(.98,.055,.18):new Vector3(.38,portrait?.025:.065,.93)).normalize().multiplyScalar(distance).add(target)
   destination.current={target,camera:to}

@@ -5,7 +5,7 @@ import type { Vec } from './geometry'
 export type StudioAction='idle'|'gore'|'strike'|'recoil'
 const pivots:Vec[]=[studyPoint(220,204,0),studyPoint(220,192,-3),studyPoint(220,62,-7)]
 for(const [x,y,z] of [[278,98,0],[304,155,0],[252,217,0],[267,292,9],[283,409,5]]){
- for(const sign of [-1,1]) pivots.push(studyPoint(220+sign*(x-220),y,z))
+ for(const sign of [-1,1]) pivots.push(studyPoint(220+sign*(x-220)*1.24,y,z*1.12))
 }
 const parent=[-1,0,1,1,1,3,4,0,0,7,8,9,10]
 const transforms=pivots.map(()=>new Matrix4())

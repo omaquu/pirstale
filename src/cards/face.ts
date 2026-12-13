@@ -1,3 +1,4 @@
+import { fixedHero } from './usvavala.mjs'
 import type { Card } from './card'
 import { finishes } from './equipment.mjs'
 import { tiers } from './heroes.mjs'
@@ -11,6 +12,7 @@ export const lilithPortraitWindow = { x: 100, y: 120, width: 312, height: 302 }
 export const landscapeWindow = { x: 3, y: 90, width: 506, height: 354 }
 
 export function portraitRectFor(heroName?: string) {
+  if (fixedHero(heroName)) return imageWindow
   return heroName === 'Lilith' ? lilithPortraitWindow : portraitWindow
 }
 
@@ -256,7 +258,9 @@ export function paintFace(
   } else {
     ctx.font = 'italic 13.5px Georgia'
     ctx.fillStyle = '#b9a6c4'
-    ctx.fillText('◆ Tarina vihjaa luontaisen roolin — löydä sopiva ase bonukseen', 33, synY, 446)
+    const printed = fixedHero(card.name)
+    ctx.fillText(printed ? `◆ ${printed.title} · Luontainen rooli: ${printed.affinity}`
+      : '◆ Tarina vihjaa luontaisen roolin — löydä sopiva ase bonukseen', 33, synY, 446)
   }
   ctx.restore()
 

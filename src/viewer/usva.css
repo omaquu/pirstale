@@ -1,0 +1,29 @@
+.usva {position:fixed;inset:0;overflow:auto;background:radial-gradient(ellipse at 22% 38%,#18383e,transparent 49%),#100e1a;color:#fff4d8;font:15px/1.35 system-ui,sans-serif;padding:16px 4vw 55px}
+.usva>header,.usva-layout{max-width:1300px;margin:auto}
+.usva>header{display:flex;align-items:center;gap:22px;border-bottom:1px solid #bf9b6254;padding-bottom:10px}
+.usva>header img{width:128px;height:53px;object-fit:contain}
+.usva>header a{margin-left:auto;color:#f6cb94;text-decoration:none}
+.usva-layout{display:grid;grid-template-columns: minmax(320px,.82fr) 1.45fr;gap:5%;padding-top:32px;align-items:start}
+.usva-proof{position:sticky;top:24px;min-width:0;text-align:center}
+.usva-proof .card-stage{width:min(100%,51vh,450px);margin:0 auto 24px}
+.usva-proof>p,.usva-summary span{font-size:13px;color:#c6c1ca}
+.usva-summary{display:flex;align-items:center;gap:24px;margin-bottom:26px}
+.usva-summary h2{font:bold clamp(20px,2.1vw,32px) Georgia,serif;margin:8px 0}
+.usva-summary p{margin:0 0 16px;color:#d9ceed}
+.usva-summary small{letter-spacing:.13em;color:#9adcc9;font-weight:650}
+.usva-summary button,.usva-grid button{font:inherit;cursor:pointer;color:inherit}
+.usva-foil{width:clamp(95px,10vw,128px);background:none;border:none;padding:0;transform:rotate(-5deg);flex-shrink:0;box-shadow:0 8px 18px #0007}
+.usva-foil img{display:block;width:100%}
+.usva-open{padding:9px 16px;border:1px solid #e5ba74;border-radius:6px;background:#58422d;margin-right:12px}
+.usva-open:hover{background:#755328}
+.usva-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px}
+.usva-grid button{border:1px solid #4f4056;background:#221a2d;border-radius:8px;overflow:hidden;padding:0 0 8px;text-align:left}
+.usva-grid button:hover{border-color:#e4b772}
+.usva-grid button[aria-pressed=true]{border-color:#f5c070;box-shadow:0 0 0 2px #f5c070;background:#48302b}
+.usva-grid img{display:block;width:100%;margin-bottom:6px}
+.usva-grid b,.usva-grid small{display:block;padding:0 10px}
+.usva-grid b{font: bold 17px Georgia,serif}
+.usva-grid small{font-size:12px}
+.usva :focus-visible{outline:3px solid #ffe4a0;outline-offset:3px}
+@media(max-width:1020px){.usva-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.usva-summary span{display:none}}
+@media(max-width:790px){.usva>header{gap:10px}.usva>header img{width:86px;height:36px}.usva-layout{display:block;padding-top:16px}.usva-proof{position:static}.usva-proof .card-stage{width:min(72vw,36vh);margin-bottom:10px}.usva-proof>p{margin:6px 0 15px;font-size:12px}.usva-summary{gap:16px;margin-bottom:15px}.usva-summary h2{font-size:18px}.usva-summary p{font-size:12px;margin-bottom:8px}.usva-summary small{font-size:10px}.usva-foil{width:76px}.usva-grid{display:flex;overflow:auto;padding:4px 3px 14px}.usva-grid button{flex:0 0 112px}.usva-grid b{font-size:15px}.usva>header a{font-size:13px}}

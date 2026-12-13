@@ -23,7 +23,7 @@ export function buildDesert(pads:ReadonlyArray<Pad>){
   }
   const boundary=(a:number)=>1+.012*Math.sin(5*a+.8)+.009*Math.cos(12*a)+.005*Math.sin(19*a+.6)
   function terrain(x:number,z:number,gap:number) {
-    // Deeper ripples on the outer dune; the playable surface stays below all twelve cards.
+    // Keep the entire card lane recessed.
     const exposure=Math.min(1,Math.max(0,gap*2))
     const wind=x*2.7+z*1.4+.68*Math.sin(z*1.7+x*.29)
     const outer=Math.max(0,Math.hypot(x/floorX,z/floorZ)-.72)
@@ -35,12 +35,20 @@ export function buildDesert(pads:ReadonlyArray<Pad>){
     const a=Math.atan2(x/floorX,z/floorZ),r=Math.hypot(x/floorX,z/floorZ)
     if(r>boundary(a))continue
     const gap=clearance(x,z),y=terrain(x,z,gap)
-    const ripple=x*11.6+z*6.02+2.9*Math.sin(z*1.7+x*.29)
-    const light=.44+.16*Math.sin(.94*x+.39*z)+.10*Math.sin(x*2.1-z*.79)+.13*Math.sin(ripple)+.065*rand()
+    const radius=Math.hypot(x,z+.45),ring=Math.floor(radius*3),sector=8+ring*4
+    const u=(a/tau+1)*sector+ring*.5,v=radius*3-ring
+    const tile=.45+.21*Math.sin(Math.floor(u)*34+ring*11)+.16*rand()+.06*Math.cos(x*18+z*13)
+    let c=v<.13||u%1<.08?0x23192a:colour(0x231d30,0x646079,tile)
+    const stream=Math.abs(Math.abs(x)-1.75-.13*Math.sin(6*z)-.08*Math.sin(17*z+x))
+    if(z<-.8 && stream<.62)c=colour(c,0xd6441d,(.62-stream)*1.3)
+    if(z<-.8 && stream<.16)c=colour(0xfa3b04,0xffdb53,1-stream*6+rand()*.28)
+    if(r>.928)c=colour(0x302235,0x816052,.5+.28*Math.sin(Math.floor(a*15)*53))
+    if(Math.abs(r-.927)<.009||Math.abs(r-.983)<.009)c=0xeaa552
+    if(radius<1.78 && (v<.17 && Math.sin(a*4+ring*1.6)<.8 || Math.abs(Math.sin(a*4+ring*1.6))<.09))c=0xbd7841
     s.dot([x,y,z],[y-terrain(x+.06,z,gap),.06,y-terrain(x,z+.06,gap)],.050,
-      colour(0xa18b69,0xd4bea0,light),1,.25)
+      c,1,.25,1)
   }
-  // Exposed, broken sandstone strata around the cut bank.
+  // Exposed lava seam around the cut bank.
   for(let i=0;i<470;i++){
     const a=i/470*tau,b=boundary(a)
     for(let j=0;j<9;j++){
@@ -49,12 +57,12 @@ export function buildDesert(pads:ReadonlyArray<Pad>){
       const x=floorX*r*Math.sin(a),z=floorZ*r*Math.cos(a)
       const y=terrain(x,z,clearance(x,z))-.345*v
       s.dot([x,y,z],[Math.sin(a),.28,Math.cos(a)],.052,
-        colour(0x7d5842,0xb89168,.46+.25*Math.cos(v*20+bed*18)+.14*rand()),1,.38,1)
+        j===3?0xff6413:colour(0x221526,0x684d61,.46+.25*Math.cos(v*20+bed*18)+.14*rand()),1,.38,1)
     }
   }
   function boulder(x:number,z:number,rx:number,rz:number,h:number,twist:number){
     const cy=terrain(x,z,clearance(x,z))-.012
-    const phase=rand()*tau, dark=rand()>.42?0x685748:0x635548, pale=rand()>.4?0xb49b7d:0xa99c87
+    const phase=rand()*tau, dark=rand()>.42?0x241733:0x171424, pale=rand()>.4?0x776686:0x715672
     const facets=7,sector=tau/facets
     const faceAngle=(a:number)=>Math.round((a+phase)/sector)*sector-phase
     function point(v:number,a:number):Vec {
@@ -95,17 +103,26 @@ export function buildDesert(pads:ReadonlyArray<Pad>){
     const m=.033+rand()**2*.12
     s.shape=1
     s.oval([x,terrain(x,z,1)+m*.2,z],[m,m*(.33+.32*rand()),m*(.61+.56*rand())],
-      colour(0x816950,0xbd9e76,rand()),Math.max(.024,m*.37))
+      colour(0x26192a,0x81607b,rand()),Math.max(.024,m*.37))
   }
-  s.shape=0
-  for(let group=0;group<44;group++){
-    const a=rand()*tau,r=.82+.135*rand(),x=floorX*r*Math.sin(a),z=floorZ*r*Math.cos(a)
-    if(clearance(x,z)<.20)continue
-    const base=terrain(x,z,1)
-    for(let blade=0;blade<9;blade++){
-      const dx=(rand()-.37)*.13,dz=(rand()-.5)*.11,h=.05+.13*rand()
-      const pigment=colour(0x8c734b,0xc0ad73,rand())
-      s.tube(t=>[x+dx*t,base+h*t-.035*t*t,z+dz*t],t=>.010*(1-t)+.003,pigment,.021)
+  for(const b of [-1,1]){
+    for(let i=0;i<15;i++){
+      const a=.23+i*.077
+      boulder(b*3.47*Math.sin(a),-4.25*Math.cos(a),.33,.34,(1.8+rand()*.92)*(1-i/17),a)
+    }
+    // Leave dark stone behind the horns on the oblique raid camera.
+    for(const [x,z,h] of [[b*2.44,-1.42,.84],[b*2.19,-2.86,1.72]]){
+      s.shape=1
+      s.tube(t=>[x,h*t-.08,z],t=>.28+.12*Math.pow(t,6)+.06*Math.cos(t*18),
+        (t,a)=>t>.9||Math.abs(t-.43)<.045?colour(0x803618,0xf5ae41,.5+.45*Math.sin(a*4)):0x41273a,.04)
+      s.shape=0
+      s.oval([x,h-.08,z],[.39,.10,.39],0xff8815,.037)
+      for(let i=0;i<13;i++){
+        const a=tau*i/13,l=.35+rand()*.56
+        s.tube(t=>[x+.22*Math.cos(a)*(1-t)+.09*Math.sin(t*5+a),h-.09+t*l,z+.22*Math.sin(a)*(1-t)],t=>.10*(1-t)+.006,
+          t=>colour(0xffff81,0xff3904,t+.14*Math.sin(a)),.034)
+      }
+      for(let i=0;i<42;i++)s.dot([x+rand()*.64-.32,h+.12+rand()*.95,z+rand()*.56-.28],[0,1,0],.014,0xffad29,1.5,1)
     }
   }
   return s.finish(1)

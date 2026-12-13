@@ -12,8 +12,10 @@ export const getKalmaRig = () => model ??= buildScene()
 
 const shadows = [
   { joint: 1, position: [0, 1.57, .07], size: [.49, 1.41, .32] },
-  { joint: 5, position: [0, 2.92, .08], size: [.50, .58, .25] },
-  { joint: 4, position: [-.03, 3.94, .23], size: [.33, .50, .31] },
+  { joint: 5, position: [0, 2.72, .08], size: [.78, .87, .43] },
+  { joint: 4, position: [-.03, 4.17, .26], size: [.51, .85, .49] },
+  { joint: 7, position: [-1.65, 3.55, .67], size: [.28, .12, .21] },
+  { joint: 8, position: [1.93, 2.93, 1.24], size: [.27, .16, .21] },
 ] as const
 
 const armSegments = arms.flatMap(({ shoulder, elbow, wrist }, index) =>

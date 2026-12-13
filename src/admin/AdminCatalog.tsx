@@ -3,6 +3,7 @@ import { packArt, wikiHeroArt } from '../cards/artUrls'
 import { assembleCard } from '../cards/card'
 import { catalogCardFields, catalogCardRule, catalogPackWeight, heroCatalogId } from '../cards/catalogRules.mjs'
 import { allConsumables, cardStats, itemTier, starterDraft } from '../cards/equipment.mjs'
+import { supportsTier } from '../cards/usvavala.mjs'
 import { heroAffinityOf, lilithHero, starterHero, tiers } from '../cards/heroes.mjs'
 import { activeHeroPacks, rewardHeroPacks } from '../cards/heroPacks.mjs'
 import { heroPackChance, makePlayerWikiCatalog, wikiItems, wikiPacks } from '../cards/playerWikiCatalog.mjs'
@@ -37,7 +38,7 @@ type WikiPack = typeof wikiPacks[number]
 type Entry = { id: string; item: WikiItem; tier: number }
 type CatalogView = 'all' | 'hero' | 'weapon' | 'equipment' | 'packs'
 const entries = wikiItems.flatMap((item): Entry[] => item.kind === 'hero'
-  ? tiers.map((_, tier) => ({ id: heroCatalogId(item.label, tier), item, tier }))
+  ? tiers.map((_, tier) => ({ id: heroCatalogId(item.label, tier), item, tier })).filter(entry=>supportsTier(item.label,entry.tier))
   : [{ id: item.id, item, tier: tiers.findIndex(tier => tier.id === itemTier(item.id).tier) }])
 const entryMap = new Map(entries.map(entry => [entry.id, entry]))
 const cardRule = (id: string, rules: CatalogRules) => catalogCardRule(id, rules) as Partial<CardRule>

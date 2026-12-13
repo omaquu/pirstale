@@ -4,7 +4,8 @@ import { allConsumables, collection, itemPerkText, itemTier, slotLabels, slotReq
   starterCollection, starterWeapons, weaponCards } from './equipment.mjs'
 import { activeHeroPacks, availableHeroPacks } from './heroPacks.mjs'
 import { heroRarityPerk, rarityPerkText } from './rarityPerks.mjs'
-import { heroBonuses, heroDrawRows, heroUltimateOf, lilithHero, starterHero, tiers } from './heroes.mjs'
+import { fixedHero, usvaPack, usvaDistribution } from './usvavala.mjs'
+import { heroBonuses, heroPortraitFile, heroDrawRows, heroUltimateOf, lilithHero, starterHero, tiers } from './heroes.mjs'
 import { betaCardSet, classicDrawPools, eligibleGear, packCounts, packHasCards } from './packPools.mjs'
 import { slotChances } from '../player/slotMachine.mjs'
 import { betaPack, boosterPacks, classicPack, dayMs, equipmentPack, shopStock, weaponPack } from '../player/trading.mjs'
@@ -59,7 +60,7 @@ function packInfo(pack, equip, arms, rules, heroThemes) {
     else info.acquisition.push('Asepakan voi voittaa kasinon automaatista (' + slotChances.weapons + ' % kierroksista).')
   } else if (pack.id === classicPack.id) {
     info.description = packCounts.classic + ' satunnaista korttia. Jokaisella nostolla arvotaan kortin tyyppi.'
-    info.rules = ['Tavallinen kortti voi toistua. Hahmon nostossa arvotaan ensin yksi aktiivinen teema tasaväkisesti ja sitten yksi sen hahmoista.', weighted, heroTiers]
+    info.rules = ['Tavallinen kortti voi toistua. Hahmon nostossa arvotaan ensin yksi aktiivinen teema tasaväkisesti ja sitten yksi sen hahmoista. Usvavalassa hahmojen harvinaisuudet ovat kiinteät.', weighted, heroTiers]
     info.groups = [heroGroup('Hahmot · ' + fmt.format(100*classicHeroChance) + ' % nostosta', [...new Set(heroThemes.flatMap(p=>p.heroes))]),
       gearGroup('Aseet · ' + fmt.format(100*classicWeaponChance) + ' % nostosta', arms),
       gearGroup('Varusteet · ' + fmt.format(100*(1-classicHeroChance-classicWeaponChance)) + ' % nostosta', equip)]
@@ -72,7 +73,11 @@ function packInfo(pack, equip, arms, rules, heroThemes) {
   } else {
     info.description = 'Saat yhden ' + pack.name + '-teeman hahmon ja ' + packCounts.themedGear + ' erilaista varustetta.'
     info.groups = [heroGroup('Yksi teeman hahmo', pack.heroes), gearGroup(packCounts.themedGear+' eri varustetta', equip)]
-    info.rules = ['Jokainen tämän teeman nimi on yhtä todennäköinen.', heroTiers, weighted]
+    info.rules = pack.id===usvaPack.id
+      ? [`${pack.heroes.length} eri hahmoa, joilla on kiinteä harvinaisuus. Halla on sarjan ainoa Unique.`,
+        'Perusjakauma: ' + tiers.flatMap((t,i) => usvaDistribution[i] ? [`${t.label} ${fmt.format(usvaDistribution[i])} %`] : []).join(', ') + '. Harvinaisuuslöytö ja ylläpidon säädöt vaikuttavat nostoihin.',
+        'Varusteista jo löydetty Unique poistuu pelaajan tulevista varustenostoista. Hahmon voi saada uudestaan.']
+      : ['Jokainen tämän teeman nimi on yhtä todennäköinen.', heroTiers, weighted]
     info.acquisition.push('Kaupan hahmoteema vaihtuu päivittäin. Uuden pelaajan hahmopakan voi avata haluamassaan aktiivisessa teemassa.',
       'Satunnaisen teemapakan voi saada raidin arkusta, jokaiselta kertyneeltä katselutunnilta tai kasinon automaatista (' + slotChances.hero + ' % kierroksista kaikille teemoille yhteensä).')
   }
@@ -106,6 +111,10 @@ function heroInfo(name) {
     : name==='Kira' ? 'portrait-lyra.webp' : 'portrait-'+name.toLowerCase()+'.webp'
   const acquisition = starter ? ['Aloituskokoelmassa on '+tiers[starter.tier].label+'-'+name+'.'] : []
   acquisition.push('Tarkista myös pelaajamarkkinoiden hahmokortit ja Mirellan jälleenmyynti.')
+  const printed = fixedHero(name)
+  if (printed) return { id:heroId(name), label:name, kind:'hero', slotLabel:printed.title, rarityLabel:tiers[printed.tier].label,
+    image:heroPortraitFile(name), description:printed.lore, stats:[printed.affinity, ...(printed.ultimate?[printed.ultimate.summary]:[])],
+    prerequisite:printed.ultimate?'Oma ultimate käytössä.':'Tällä kortilla ei ole ultimatea.', acquisition,packIds:[],packChances:{} }
   const stats = [heroUltimateOf(name).summary]
   for (const tier of [4, 5]) {
     const perk = rarityPerkText(heroRarityPerk(tier))

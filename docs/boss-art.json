@@ -1,0 +1,171 @@
+{
+  "godzilla": {
+    "source": "godzilla.png",
+    "size": [
+      1536,
+      1024
+    ],
+    "sha256": "5cc1e691014e65a9055d7d7150ea7756dc1d0b719ee26062be8cc471de0b0293",
+    "provider": "openai-codex",
+    "requested_tier": "gpt-image-2-medium",
+    "prompt": "Create a single breathtaking, fully painted landscape 3:2 fantasy illustration for the art window of a premium Finnish tabletop boss card. Full bleed rectangular PAINTING ONLY. Absolutely no card, no border, no UI, no lettering or numerals, no logo, no text, no sigil, no watermark, no icon, no graphic design or split panels. Make this look like a masterfully art-directed dark-fantasy trading card painting, sculptural and colorful with crisp ink-edged shapes and richly textured oil brushwork, deep midnight violet shadows opposed by hot vermilion and gold edge light, selective atmospheric sparks, bold vivid silhouette and a clear character portrait with striking eyes, readable even as a tiny thumbnail. Cinematic low angle three-quarter close-up, dramatic action. Face and upper body dominate the middle 65 percent, eyes near the upper middle well inside the crop. Real environment behind the subject with depth. No photoreal people. Subject: The storm colossus, an original mythical city-sized quadrupedal sea beast with a broad snapping-turtle face, branching translucent blue crystal antlers and a massive basalt shell threaded with electric turquoise veins. Emerging between shattered high-rise towers and sending a fork of blue lightning from its jaws into the rain. Its stern craggy face and shining eyes dominate amid the tiny towers. Firelight and dust beneath. Make it unmistakably a horned armored turtle, a unique silhouette distinct from any movie monster. No dorsal spikes or dinosaurs.",
+    "runtime": "public/cards/boss-art/godzilla.webp",
+    "webp_sha256": "1dc1460c82d113d4a909f4a1938ea4ff292efe304a1a5d7609ddb02643f24e73"
+  },
+  "gunslinger": {
+    "source": "gunslinger.png",
+    "size": [
+      1536,
+      1024
+    ],
+    "sha256": "585650684d8496c93f0f82a17bb17f543c6e1d2b854dd971e5413a296485d1cb",
+    "provider": "openai-codex",
+    "requested_tier": "gpt-image-2-medium",
+    "prompt": "Create a single breathtaking, fully painted landscape 3:2 fantasy illustration for the art window of a premium Finnish tabletop boss card. Full bleed rectangular PAINTING ONLY. Absolutely no card, no border, no UI, no lettering or numerals, no logo, no text, no sigil, no watermark, no icon, no graphic design or split panels. Make this look like a masterfully art-directed dark-fantasy trading card painting, sculptural and colorful with crisp ink-edged shapes and richly textured oil brushwork, deep midnight violet shadows opposed by hot vermilion and gold edge light, selective atmospheric sparks, bold vivid silhouette and a clear character portrait with striking eyes, readable even as a tiny thumbnail. Cinematic low angle three-quarter close-up, dramatic action. Face and upper body dominate the middle 65 percent, eyes near the upper middle well inside the crop. Real environment behind the subject with depth. No photoreal people. Subject: A fictional outlaw of a haunted old western frontier. Intense weatherbeaten adult cowboy in a wide brim curled black felt hat with a little brass feather on its band. His amber eyes gleam from the shadow, dusty red scarf rippling across his jaw, worn caramel leather duster, embroidered dark teal vest. High wind whips dust and embers through a deserted frontier town under a golden sunset. Make his fierce eyes and tilted hat the focus, no weapons in frame, not based on a real person.",
+    "runtime": "public/cards/boss-art/gunslinger.webp",
+    "webp_sha256": "e94ba6380afc4126dfaed424898fa3a2c5dbbf610463d3801adf20971baf7232"
+  },
+  "iki-turso": {
+    "source": "iki-turso.png",
+    "size": [
+      1536,
+      1024
+    ],
+    "sha256": "76c5a110ad1a00dd1e02b64c5074eecb95c3dd31a6409258f39190cce738dad6",
+    "provider": "openai-codex",
+    "requested_tier": "gpt-image-2-medium",
+    "prompt": "Create a single breathtaking, fully painted landscape 3:2 fantasy illustration for the art window of a premium Finnish tabletop boss card. Full bleed rectangular PAINTING ONLY. Absolutely no card, no border, no UI, no lettering or numerals, no logo, no text, no sigil, no watermark, no icon, no graphic design or split panels. Make this look like a masterfully art-directed dark-fantasy trading card painting, sculptural and colorful with crisp ink-edged shapes and richly textured oil brushwork, deep midnight violet shadows opposed by hot vermilion and gold edge light, selective atmospheric sparks, bold vivid silhouette and a clear character portrait with striking eyes, readable even as a tiny thumbnail. Cinematic low angle three-quarter close-up, dramatic action. Face and upper body dominate the middle 65 percent, eyes near the upper middle well inside the crop. Real environment behind the subject with depth. No photoreal people. Subject: Iki-Turso, ancient sea serpent of Finnish folklore. A single gigantic iridescent deep turquoise sea dragon with a long muscular serpentine neck, backward flaring copper-orange gill fins and wet indigo scales rises out of black churning waves. Low viewpoint on the water. Its long angular reptile head with bright amber slit eyes and glinting teeth thrusts toward us, framed against white spray. The serpentine body coils around a weathered granite lighthouse at the left, its golden lamp casting a triangular warm beam through the rain. Powerful blue and amber, cold Nordic storm at dusk. No limbs, not an octopus.",
+    "runtime": "public/cards/boss-art/iki-turso.webp",
+    "webp_sha256": "492545ed667a3bdb320b512f314d60a69f85b5844d4a3673c6ee7b450d0101ae"
+  },
+  "kalma": {
+    "source": "kalma.png",
+    "size": [
+      1536,
+      1024
+    ],
+    "sha256": "21b64dcedb4ae33062022e338c3f4ce96e6f4214bd667393ce27a9bd1a7b2e96",
+    "provider": "openai-codex",
+    "requested_tier": "gpt-image-2-medium",
+    "prompt": "Create a single breathtaking, fully painted landscape 3:2 fantasy illustration for the art window of a premium Finnish tabletop boss card. Full bleed rectangular PAINTING ONLY. Absolutely no card, no border, no UI, no lettering or numerals, no logo, no text, no sigil, no watermark, no icon, no graphic design or split panels. Make this look like a masterfully art-directed dark-fantasy trading card painting, sculptural and colorful with crisp ink-edged shapes and richly textured oil brushwork, deep midnight violet shadows opposed by hot vermilion and gold edge light, selective atmospheric sparks, bold vivid silhouette and a clear character portrait with striking eyes, readable even as a tiny thumbnail. Cinematic low angle three-quarter close-up, dramatic action. Face and upper body dominate the middle 65 percent, eyes near the upper middle well inside the crop. Real environment behind the subject with depth. No photoreal people. Subject: Kalma, lord of the dead from a Nordic burial grove. An ancient ivory human skull with a deep crack across its forehead, unnaturally bright pale emerald lights glowing from the dark eye sockets, ragged grey gauze veil and a crown of black bog oak and tarnished gold spikes. A bony hand opens toward the viewer. Three miniature eerie green spectral skulls orbit at the far sides of his palm like wisps. Moonlit crumbling stone graves, skeletal trees, fog and faint candles behind. Chilling moss green and old bone.",
+    "runtime": "public/cards/boss-art/kalma.webp",
+    "webp_sha256": "d0e22e32de9c701808334673aed5e80ad1d806f3b624927418240d68e49c318f"
+  },
+  "kela": {
+    "source": "kela.png",
+    "size": [
+      1536,
+      1024
+    ],
+    "sha256": "d086efda37deeb5f1511e75834ab4966103eb45979b5f3eed67173907b777fc9",
+    "provider": "openai-codex",
+    "requested_tier": "gpt-image-2-medium",
+    "prompt": "Create a single breathtaking, fully painted landscape 3:2 fantasy illustration for the art window of a premium Finnish tabletop boss card. Full bleed rectangular PAINTING ONLY. Absolutely no card, no border, no UI, no lettering or numerals, no logo, no text, no sigil, no watermark, no icon, no graphic design or split panels. Make this look like a masterfully art-directed dark-fantasy trading card painting, sculptural and colorful with crisp ink-edged shapes and richly textured oil brushwork, deep midnight violet shadows opposed by hot vermilion and gold edge light, selective atmospheric sparks, bold vivid silhouette and a clear character portrait with striking eyes, readable even as a tiny thumbnail. Cinematic low angle three-quarter close-up, dramatic action. Face and upper body dominate the middle 65 percent, eyes near the upper middle well inside the crop. Real environment behind the subject with depth. No photoreal people. Subject: A furious retro bureaucratic automaton in an endless Finnish government records hall. The robot's enormous rounded cream enamel vintage CRT monitor head has a black glass face with two angular red LED eyebrows slanting down toward the center above small furious yellow triangle eyes. A bright scarlet beacon on top, teal metal casings around the sides, brass accordion arms. Its huge scarlet rubber approval stamp is poised to smash down in the near LEFT foreground, the monitor face fills the center-right. An ivory paper rejection slip marked with a single painted red X spills from the slot in its chest. Loose blank papers tumble through shafts of turquoise office light, rows of filing cabinets recede into moody shadow. Mischievous bureaucratic horror with a deadpan sense of humor. Preserve clear separation between the stamp and face.",
+    "runtime": "public/cards/boss-art/kela.webp",
+    "webp_sha256": "56a82f0898dbf5e2c9384c6053c34e8b57bba8f110d1f692d57d18a2a5d7833b"
+  },
+  "kitt": {
+    "source": "kitt.png",
+    "size": [
+      1536,
+      1024
+    ],
+    "sha256": "ee7f1f16fcdb267d3f348a2f338388690269394a291fcef8c20793a2fe136e34",
+    "provider": "openai-codex",
+    "requested_tier": "gpt-image-2-medium",
+    "prompt": "Create a single breathtaking, fully painted landscape 3:2 fantasy illustration for the art window of a premium Finnish tabletop boss card. Full bleed rectangular PAINTING ONLY. Absolutely no card, no border, no UI, no lettering or numerals, no logo, no text, no sigil, no watermark, no icon, no graphic design or split panels. Make this look like a masterfully art-directed dark-fantasy trading card painting, sculptural and colorful with crisp ink-edged shapes and richly textured oil brushwork, deep midnight violet shadows opposed by hot vermilion and gold edge light, selective atmospheric sparks, bold vivid silhouette and a clear character portrait with striking eyes, readable even as a tiny thumbnail. Cinematic low angle three-quarter close-up, dramatic action. Face and upper body dominate the middle 65 percent, eyes near the upper middle well inside the crop. Real environment behind the subject with depth. No photoreal people. Subject: An original menacing unmanned cyber racer, a low wedge-shaped graphite electric supercar lunging toward us, asymmetrical armored fenders, two narrow vivid scarlet slit-shaped lights angled like angry eyes on either side of a glowing faceted triangular power core on the hood. A compact drone cuts through smoke behind. Low frontal three-quarter view close to wet asphalt, wheels throwing spray, turquoise and hot pink reflections, distant palm trees and a midnight neon coastal skyline. Futuristic bespoke hypercar, no recognizable real or movie car, no license plate or badges.",
+    "runtime": "public/cards/boss-art/kitt.webp",
+    "webp_sha256": "c048807d508a9e9e482c00f38bfb4ba9e11d758b38ba278a2fd3ba5286131462"
+  },
+  "lilith": {
+    "source": "lilith.png",
+    "size": [
+      1536,
+      1024
+    ],
+    "sha256": "7f86bb023f359933dfba5877e0ddb86fdd8370cced91cd7113e24a5380fd2c5e",
+    "provider": "openai-codex",
+    "requested_tier": "gpt-image-2-medium",
+    "prompt": "Create a single breathtaking, fully painted landscape 3:2 fantasy illustration for the art window of a premium Finnish tabletop boss card. Full bleed rectangular PAINTING ONLY. Absolutely no card, no border, no UI, no lettering or numerals, no logo, no text, no sigil, no watermark, no icon, no graphic design or split panels. Make this look like a masterfully art-directed dark-fantasy trading card painting, sculptural and colorful with crisp ink-edged shapes and richly textured oil brushwork, deep midnight violet shadows opposed by hot vermilion and gold edge light, selective atmospheric sparks, bold vivid silhouette and a clear character portrait with striking eyes, readable even as a tiny thumbnail. Cinematic low angle three-quarter close-up, dramatic action. Face and upper body dominate the middle 65 percent, eyes near the upper middle well inside the crop. Real environment behind the subject with depth. No photoreal people. Subject: A regal original nocturnal sorceress in a ruined rose cathedral. A powerful pale adult woman with long wild black hair, high cheekbones, luminous garnet irises and two slender ebony crescent horns curving upward behind her temples. Black bat wings flare behind ornate high-collared, fully covered black and amethyst brocade armor with a violet teardrop pendant. Crimson rose petals and fine gold chains spiral around her shoulders. A luminous purple stained-glass rose window, distant votive lights. Elegant dangerous gaze, no resemblance to any existing game character.",
+    "runtime": "public/cards/boss-art/lilith.webp",
+    "webp_sha256": "693df1aeef825344321c1b064a012b62bbe6d3733dfa4fb5d2b2a8af122f56b6"
+  },
+  "mimic": {
+    "source": "mimic.png",
+    "size": [
+      1536,
+      1024
+    ],
+    "sha256": "fd2a1e0f0780835f3f057fd22f76b81ecd9fb7c7203604ff4deede250ff33a66",
+    "provider": "openai-codex",
+    "requested_tier": "gpt-image-2-medium",
+    "prompt": "Create a single breathtaking, fully painted landscape 3:2 fantasy illustration for the art window of a premium Finnish tabletop boss card. Full bleed rectangular PAINTING ONLY. Absolutely no card, no border, no UI, no lettering or numerals, no logo, no text, no sigil, no watermark, no icon, no graphic design or split panels. Make this look like a masterfully art-directed dark-fantasy trading card painting, sculptural and colorful with crisp ink-edged shapes and richly textured oil brushwork, deep midnight violet shadows opposed by hot vermilion and gold edge light, selective atmospheric sparks, bold vivid silhouette and a clear character portrait with striking eyes, readable even as a tiny thumbnail. Cinematic low angle three-quarter close-up, dramatic action. Face and upper body dominate the middle 65 percent, eyes near the upper middle well inside the crop. Real environment behind the subject with depth. No photoreal people. Subject: An opulent antique casino slot machine is secretly a monstrous mimic, bursting to life! The art deco cabinet has ruby lacquer and worn gold trim, three ivory reels showing painted cherries, bells and gems, malicious glowing red eyes under a brass brow. Its coin tray turns into an impossibly wide mouth lined with big uneven ivory teeth. One long curling magenta tongue lashes between spinning unmarked gold coins. Green velvet and warm bokeh casino lights behind. Unmistakable mechanical predator, wicked and funny, no numbers.",
+    "runtime": "public/cards/boss-art/mimic.webp",
+    "webp_sha256": "fdb7798d2133ead95c856e1e37bddd8a1e3996e37a336dfc9d46b2b65842c809"
+  },
+  "minotaur": {
+    "source": "minotaur.png",
+    "size": [
+      1536,
+      1024
+    ],
+    "sha256": "3c61ec15f42fd7b33fb4abfd5ced8e67d019c682ad50a5e70a351cb08a6c63cd",
+    "provider": "openai-codex",
+    "requested_tier": "gpt-image-2-medium",
+    "prompt": "Create a single breathtaking, fully painted landscape 3:2 fantasy illustration for the art window of a premium Finnish tabletop boss card. Full bleed rectangular PAINTING ONLY. Absolutely no card, no border, no UI, no lettering or numerals, no logo, no text, no sigil, no watermark, no icon, no graphic design or split panels. Make this look like a masterfully art-directed dark-fantasy trading card painting, sculptural and colorful with crisp ink-edged shapes and richly textured oil brushwork, deep midnight violet shadows opposed by hot vermilion and gold edge light, selective atmospheric sparks, bold vivid silhouette and a clear character portrait with striking eyes, readable even as a tiny thumbnail. Cinematic low angle three-quarter close-up, dramatic action. Face and upper body dominate the middle 65 percent, eyes near the upper middle well inside the crop. Real environment behind the subject with depth. No photoreal people. Subject: The minotaur king of a volcanic labyrinth. A huge snarling bull head, wet charcoal muzzle pierced by an ancient golden ring, dark umber fur, hot amber eyes, sweeping ivory horns tipped with hammered bronze, corded shoulders in scarred engraved bronze pauldrons. Dust and glowing cinders thrown up as he charges through a collapsing red sandstone archway. Torches and deep blue haze in the distance. Wide and unmistakable horn silhouette.",
+    "runtime": "public/cards/boss-art/minotaur.webp",
+    "webp_sha256": "e9abb1db4c2afbdc9298407ef6cb30de866626f5a6fd12f3203e59b742400405"
+  },
+  "muumipappa": {
+    "source": "muumipappa.png",
+    "size": [
+      1536,
+      1024
+    ],
+    "sha256": "9cb656a70db471233e0bcfb0abcc794daef7f0a3a6c51af46b99b95d7fc86379",
+    "provider": "openai-codex",
+    "requested_tier": "gpt-image-2-medium",
+    "prompt": "Create a single breathtaking, fully painted landscape 3:2 fantasy illustration for the art window of a premium Finnish tabletop boss card. Full bleed rectangular PAINTING ONLY. Absolutely no card, no border, no UI, no lettering or numerals, no logo, no text, no sigil, no watermark, no icon, no graphic design or split panels. Make this look like a masterfully art-directed dark-fantasy trading card painting, sculptural and colorful with crisp ink-edged shapes and richly textured oil brushwork, deep midnight violet shadows opposed by hot vermilion and gold edge light, selective atmospheric sparks, bold vivid silhouette and a clear character portrait with striking eyes, readable even as a tiny thumbnail. Cinematic low angle three-quarter close-up, dramatic action. Face and upper body dominate the middle 65 percent, eyes near the upper middle well inside the crop. Real environment behind the subject with depth. No photoreal people. Subject: A completely original old Nordic winter forest spirit, a shaggy russet badger gentleman, visible bold black and white badger facial stripes, silver whiskers and thick bushy eyebrows, tall crooked midnight navy silk top hat with a copper buckle, moss green wool coat and a red bow tie. He looks sternly over his shoulder with heroic gravitas. A magical bank of frost mist billows from the hat like smoke. Snow-covered pines and an amber window of a distant crooked timber cottage. Wintry moonlight. Anatomically a badger with detailed fur, not a cartoon or existing character.",
+    "runtime": "public/cards/boss-art/muumipappa.webp",
+    "webp_sha256": "0a73ab813ffde29b689728b4ca4c4ccbe0e11adc58e35afe566349f308601d96"
+  },
+  "sandworm": {
+    "source": "sandworm.png",
+    "size": [
+      1536,
+      1024
+    ],
+    "sha256": "15dd6714841c056e976bbf4616839ca5d74d34c975a65682659400bfa4ad1c37",
+    "provider": "openai-codex",
+    "requested_tier": "gpt-image-2-medium",
+    "prompt": "Create a single breathtaking, fully painted landscape 3:2 fantasy illustration for the art window of a premium Finnish tabletop boss card. Full bleed rectangular PAINTING ONLY. Absolutely no card, no border, no UI, no lettering or numerals, no logo, no text, no sigil, no watermark, no icon, no graphic design or split panels. Make this look like a masterfully art-directed dark-fantasy trading card painting, sculptural and colorful with crisp ink-edged shapes and richly textured oil brushwork, deep midnight violet shadows opposed by hot vermilion and gold edge light, selective atmospheric sparks, bold vivid silhouette and a clear character portrait with striking eyes, readable even as a tiny thumbnail. Cinematic low angle three-quarter close-up, dramatic action. Face and upper body dominate the middle 65 percent, eyes near the upper middle well inside the crop. Real environment behind the subject with depth. No photoreal people. Subject: A colossal armored desert annelid bursting from vermilion dunes. The viewer faces into its huge circular open maw, concentric whorls of hundreds of pale hooked ivory teeth, near-black vortex at the center. A crown of irregular pale rock plates, segmented sienna hide curving diagonally across the frame. Cascades of fine gold sand fly in the air with small dark stones. Bleached sun behind red basalt spires, burnt orange dust storm. Alien creature with no eyes, literally a mouth the size of a temple.",
+    "runtime": "public/cards/boss-art/sandworm.webp",
+    "webp_sha256": "5e166ffaa50ee25189ddc0b6fe31ec6a45f4903e1a50ab8b4dc5ee7877dffbd8"
+  },
+  "spider": {
+    "source": "spider.png",
+    "size": [
+      1536,
+      1024
+    ],
+    "sha256": "05cfe0c6507646348b60f9ecba17c5e59ff848b5e488d888631b26a26fa25e02",
+    "provider": "openai-codex",
+    "requested_tier": "gpt-image-2-medium",
+    "prompt": "Create a single breathtaking, fully painted landscape 3:2 fantasy illustration for the art window of a premium Finnish tabletop boss card. Full bleed rectangular PAINTING ONLY. Absolutely no card, no border, no UI, no lettering or numerals, no logo, no text, no sigil, no watermark, no icon, no graphic design or split panels. Make this look like a masterfully art-directed dark-fantasy trading card painting, sculptural and colorful with crisp ink-edged shapes and richly textured oil brushwork, deep midnight violet shadows opposed by hot vermilion and gold edge light, selective atmospheric sparks, bold vivid silhouette and a clear character portrait with striking eyes, readable even as a tiny thumbnail. Cinematic low angle three-quarter close-up, dramatic action. Face and upper body dominate the middle 65 percent, eyes near the upper middle well inside the crop. Real environment behind the subject with depth. No photoreal people. Subject: Varjolukki, gigantic cobalt-blue cavern spider, pouncing toward the viewer through fine backlit silk threads. Low front view: heavy angular indigo chitin plates, eight arched dark blue legs disappearing beyond the edges, tight cluster of hot magenta luminous eyes, two silver fangs dripping a bead of poison, spherical blue abdomen behind bearing a vivid irregular pink slash. Purple crystal shards, pearl webs and small amber lanterns deep inside a cold stone cavern. A terrifying predator with jewel-like reflections and sharp silhouette.",
+    "runtime": "public/cards/boss-art/spider.webp",
+    "webp_sha256": "27aae3ed4b55db4ee2c81861f538074cb82206310eabdf60f52d54793cbe2853"
+  },
+  "wow-player": {
+    "source": "wow-player.png",
+    "size": [
+      1536,
+      1024
+    ],
+    "sha256": "13e9b350eebdf3c66466fb4fc6d471fdab27cd694fe9fa1a74a904a57666f54b",
+    "provider": "openai-codex",
+    "requested_tier": "gpt-image-2-medium",
+    "prompt": "Create a single breathtaking, fully painted landscape 3:2 fantasy illustration for the art window of a premium Finnish tabletop boss card. Full bleed rectangular PAINTING ONLY. Absolutely no card, no border, no UI, no lettering or numerals, no logo, no text, no sigil, no watermark, no icon, no graphic design or split panels. Make this look like a masterfully art-directed dark-fantasy trading card painting, sculptural and colorful with crisp ink-edged shapes and richly textured oil brushwork, deep midnight violet shadows opposed by hot vermilion and gold edge light, selective atmospheric sparks, bold vivid silhouette and a clear character portrait with striking eyes, readable even as a tiny thumbnail. Cinematic low angle three-quarter close-up, dramatic action. Face and upper body dominate the middle 65 percent, eyes near the upper middle well inside the crop. Real environment behind the subject with depth. No photoreal people. Subject: A comically intimidating original adult fantasy MMO raid leader in his basement command center. Heavyset bearded man with disheveled brown hair tied back and a receding hairline, piercing cyan reflections on rectangular spectacles, bulky crimson gaming headset with a boom microphone, charcoal t-shirt, black and red gaming chair. He yells with operatic fury, raising a glowing rainbow mechanical keyboard diagonally in the lower foreground as if summoning a spell. A slice of pizza and a tipped green soda can flying, towers of computer gear, cables and purple monitor glow. Distinct realistic painted character, not a cartoon or any known person, blank keycaps, no brands.",
+    "runtime": "public/cards/boss-art/wow-player.webp",
+    "webp_sha256": "5ae7e2b44fc1b9c24ce9db7896df8e4d42e2a62c0b13c33e12e60064c52cc63a"
+  }
+}

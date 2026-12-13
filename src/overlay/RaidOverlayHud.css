@@ -583,15 +583,14 @@
 
 .raid-boss-portrait-img {
   position: absolute;
-  inset: -4%;
-  width: 108%;
-  height: 108%;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   object-fit: cover;
-  object-position: center 22%;
-  filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.82)) contrast(1.06) saturate(1.1);
-  animation: raidPortraitParallax 6.8s ease-in-out infinite;
-  animation-delay: var(--tilt-delay, 0s);
+  object-position: center;
+  transition: transform 650ms ease-out;
 }
+.is-boss-acting .raid-boss-portrait-img { transform: scale(1.045); }
 
 .raid-boss-emblem-stage {
   position: absolute;
@@ -1082,21 +1081,7 @@
 }
 
 /* Verisinetti: two engraved sparks follow the rim, never crossing stats or HP. */
-.raid-boss-portrait-img.is-engraving {
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  animation: none;
-}
-.raid-boss-signet {
-  position: absolute;
-  z-index: 4;
-  width: 30%;
-  left: 3%;
-  top: 43%;
-  filter: drop-shadow(0 2px 3px #160315);
-}
+
 .raid-crimson-trace {
   position: absolute;
   z-index: 5;
@@ -1154,6 +1139,7 @@
 @keyframes raidFireTide { from { transform: scale(1.04, .56) skewX(-5deg); } to { transform: scale(1.12, 1.15) skewX(6deg); } }
 
 @media (prefers-reduced-motion: reduce) {
+  .is-boss-acting .raid-boss-portrait-img { transform: none; transition: none; }
   .raid-crimson-trace rect, .raid-crimson-cast, .raid-fx-embers::before, .raid-fx-embers::after { animation: none; }
   .raid-card25d-tilt,
   .raid-printed-bg,

@@ -6,7 +6,7 @@ import { faceSize, imageWindow, landscapeWindow } from '../cards/face'
 import { raidBosses } from '../cards/raidBosses.mjs'
 import { stockTile } from '../cards/stock'
 import { paintWearOverlay } from '../cards/wear'
-import minotaurPortrait from './minotaur/minotaur-front.webp'
+
 
 export type BossSkillEntry = {
   name: string
@@ -30,7 +30,7 @@ export type BossCardSpec = {
   difficultyStars: number
   background: string
   portraitUrl?: string
-  sealUrl?: string
+
   emblem: string
   artAccent: [string, string, string]
   skills: BossSkillEntry[]
@@ -97,7 +97,7 @@ export const BOSS_CARD_SPECS: Record<string, BossCardSpec> = {
     dropMult: 1.45,
     difficultyStars: 5,
     background: 'sea',
-    portraitUrl: `${baseUrl}cards/wiki/iki-turso.webp`,
+
     emblem: '🐙',
     artAccent: ['#2b070e', '#6d1222', '#ff5964'],
     skills: [
@@ -121,7 +121,7 @@ export const BOSS_CARD_SPECS: Record<string, BossCardSpec> = {
     dropMult: 1.35,
     difficultyStars: 4,
     background: 'goth',
-    portraitUrl: `${baseUrl}cards/wiki/spider.webp`,
+
     emblem: '🕷',
     artAccent: ['#2b070e', '#681122', '#ff5964'],
     skills: [
@@ -144,7 +144,7 @@ export const BOSS_CARD_SPECS: Record<string, BossCardSpec> = {
     dropMult: 1.4,
     difficultyStars: 4,
     background: 'goth',
-    portraitUrl: `${baseUrl}cards/wiki/kalma.webp`,
+
     emblem: '💀',
     artAccent: ['#28070d', '#5c101e', '#ff5964'],
     skills: [
@@ -236,7 +236,7 @@ export const BOSS_CARD_SPECS: Record<string, BossCardSpec> = {
     dropMult: 1.48,
     difficultyStars: 5,
     background: 'goth',
-    portraitUrl: `${baseUrl}cards/nyx/wiki-portraits/lilith.webp`,
+
     emblem: '🦇',
     artAccent: ['#290509', '#6e0d19', '#ff4757'],
     skills: [
@@ -329,7 +329,7 @@ export const BOSS_CARD_SPECS: Record<string, BossCardSpec> = {
     dropMult: 1.44,
     difficultyStars: 4,
     background: 'sunset',
-    portraitUrl: minotaurPortrait,
+
     emblem: '🐂',
     artAccent: ['#2c080c', '#6e141c', '#ff5959'],
     skills: [
@@ -365,10 +365,7 @@ export const BOSS_CARD_SPECS: Record<string, BossCardSpec> = {
 export function getBossCardSpec(bossId: BossKind, fallbackName?: string): BossCardSpec {
   const existing = BOSS_CARD_SPECS[bossId]
   if (existing) {
-    const sealUrl = `${baseUrl}cards/boss-seals/${existing.id}.svg`
-    // Wiki thumbnails contain the entire test window including its menus, not portraits.
-    const portrait = existing.portraitUrl?.startsWith(`${baseUrl}cards/wiki/`) ? undefined : existing.portraitUrl
-    return { ...existing, sealUrl, portraitUrl: portrait ?? sealUrl }
+    return { ...existing, portraitUrl: `${baseUrl}cards/boss-art/${existing.id}.webp` }
   }
   const raw = (raidBosses as Record<string, { name?: string; element?: string; goldReward?: number; equipDropMult?: number }>)[bossId]
   const elKey = (raw?.element && raw.element in elements ? raw.element : 'shadow') as keyof typeof elements

@@ -8,6 +8,7 @@ const base = import.meta.env.BASE_URL
 const overlay = `${base}overlay/`
 const obs = `${overlay}?obs=1`
 const links = [
+  ['Bossikortit · kuvagalleria', '?preview=1&mode=boss-cards'],
   ['Kela · HUD ja pelaajaefektit', '?preview=1&boss=kela&hud=1&playerFx=1'],
   ['Luolasto · esikatselu', '?preview=1&mode=dungeon'],
   ['Luolasto · OBS-lähde', '?obs=1&mode=dungeon'],

@@ -5227,6 +5227,7 @@ const player = forcedView ? forcedView === 'player' && !extensionWorkshop : rela
 const admin = forcedView ? forcedView === 'admin' : relativePath === '/admin'
 const previewQuery = new URLSearchParams(location.search)
 const DungeonRaid = lazy(() => import('./dungeon/DungeonRaid'))
+const BossArtGallery = lazy(() => import('./overlay/BossArtGallery'))
 const dungeonPreview = relativePath === '/overlay' && (preview || !controls) && previewQuery.get('mode') === 'dungeon'
 const scenePreview = preview && relativePath === '/overlay' ? previewQuery.get('scene') : null
 const minotaurPreview = preview && relativePath === '/overlay' && previewQuery.get('arena') === 'minotaurus'
@@ -5258,6 +5259,10 @@ createRoot(document.getElementById('root')!).render(
       <Suspense fallback={<p className="workshop-message" role="status">Admin-paneelia ladataan…</p>}>
         <AdminPanel />
       </Suspense>
+    </ViewErrorBoundary>
+  ) : localPreview && relativePath === '/overlay' && previewQuery.get('mode') === 'boss-cards' ? (
+    <ViewErrorBoundary fallback={<p role="alert">Bossikortit eivät latautuneet.</p>}>
+      <Suspense fallback={null}><BossArtGallery /></Suspense>
     </ViewErrorBoundary>
   ) : dungeonPreview ? (
     <ViewErrorBoundary fallback={controls ? <p role="alert">Seittiholvi ei latautunut.</p> : null}>

@@ -751,7 +751,7 @@ function TornBossCardCanvas({
  * - Glows the active skill text brightly whenever the boss performs an attack!
  * - When defeated (`bossHp <= 0 || chestMode`), displays `0/xx HP` and tears cleanly in half!
  */
-function BossCard25D({
+export function BossCard25D({
   bossId,
   bossName,
   bossHp,
@@ -774,7 +774,7 @@ function BossCard25D({
   activeBossSkill?: string
   activeBossSkillAt?: number
   bossIntroAt?: number
-  config: RaidOverlayHudConfig
+  config?: Pick<RaidOverlayHudConfig, 'bossCardAnchor' | 'bossCardOffsetX' | 'bossCardOffsetY' | 'bossCardScale'>
 }) {
   const frameRef = useRef<HTMLCanvasElement>(null)
   const spec = useMemo(() => ({ ...getBossCardSpec(bossId, bossName), name: bossName || getBossCardSpec(bossId).name }), [bossId, bossName])
@@ -858,7 +858,7 @@ function BossCard25D({
 
   if (slamPhase === 'waiting') return null
 
-  const posStyle = anchorStyle(
+  const posStyle = config && anchorStyle(
     config.bossCardAnchor,
     config.bossCardOffsetX,
     config.bossCardOffsetY,
@@ -879,7 +879,7 @@ function BossCard25D({
   } as CSSProperties
 
   return (
-    <div className="raid-hud-anchor" style={posStyle}>
+    <div className={config ? 'raid-hud-anchor' : 'raid-gallery-card'} style={posStyle}>
       <div
         key={`boss-slam-${slamKey}`}
         className={`raid-boss-card-shell${slamPhase === 'slamming' ? ' is-boss-slamming' : ''}`}
@@ -909,17 +909,17 @@ function BossCard25D({
             ) : (
               <div className="raid-card25d-face raid-boss-red-face" data-grade="legendary">
                 <div className="raid-art-aperture raid-boss-aperture" style={IMAGE_APERTURE_STYLE}>
-                  <img
+                  {!hasPortrait && <img
                     className="raid-printed-bg"
                     src={bossBgImageUrl(spec.background)}
                     alt=""
                     draggable={false}
                     style={LANDSCAPE_BG_STYLE}
-                  />
+                  />}
                   <div className="raid-boss-art-wash" aria-hidden="true" />
                   {hasPortrait ? (
                     <img
-                      className={`raid-boss-portrait-img${spec.portraitUrl === spec.sealUrl ? ' is-engraving' : ''}`}
+                      className="raid-boss-portrait-img"
                       src={spec.portraitUrl}
                       alt={spec.name}
                       draggable={false}
@@ -942,9 +942,7 @@ function BossCard25D({
                   aria-hidden="true"
                 />
 
-                {spec.sealUrl && spec.portraitUrl !== spec.sealUrl && (
-                  <img className="raid-boss-signet" src={spec.sealUrl} alt="" />
-                )}
+
                 <svg className="raid-crimson-trace" viewBox="0 0 512 720" aria-hidden="true">
                   <rect x="8" y="8" width="496" height="704" rx="19" pathLength="100" />
                   <rect x="8" y="8" width="496" height="704" rx="19" pathLength="100" />

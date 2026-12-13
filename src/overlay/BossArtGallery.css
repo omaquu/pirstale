@@ -1,0 +1,44 @@
+.boss-art-gallery {
+  position: fixed; inset: 0; overflow: auto; color: #fff3e1; font: 15px/1.35 system-ui, sans-serif;
+  background: radial-gradient(ellipse at 18% 44%, #40142b 0, transparent 46%), #100f19;
+  padding: 20px clamp(16px,4vw,70px) 48px;
+}
+.boss-art-gallery > header, .bag-layout { max-width: 1340px; margin: auto; }
+.boss-art-gallery > header { display:flex; align-items:center; gap:22px; border-bottom:1px solid #76604e80; padding-bottom:14px; }
+.boss-art-gallery > header img { width:128px; height:56px; object-fit:contain; }
+.boss-art-gallery > header a { margin-left:auto; }
+.boss-art-gallery h1 { font: bold 27px Georgia, serif; margin:0; }
+.boss-art-gallery :is(button,a) { font: inherit; color:#f6cb94; cursor:pointer; text-decoration:none; }
+.boss-art-gallery :is(button,a):focus-visible { outline:3px solid #fff4bc; outline-offset:3px; }
+.bag-layout { display:grid; grid-template-columns: minmax(330px, .84fr) 1.4fr; gap:5%; padding-top:34px; align-items:start; }
+.bag-preview { position:sticky; top:12px; min-width:0; }
+.bag-preview .raid-gallery-card { width:min(100%, 420px, 53vh); margin:0 auto 22px; }
+.bag-preview .raid-boss-card25d { width:100%; height:auto; }
+.bag-preview .raid-card25d-tilt { animation:none; }
+.bag-preview .raid-boss-mini-hp { height:18px; }
+.bag-preview .raid-crimson-cast { font-size:clamp(14px,1.35vw,22px); }
+.bag-title { font-weight:650; color:#e7c499; font-size:12px; letter-spacing:.14em; text-transform:uppercase; margin:0 0 15px; }
+.bag-title b { margin-left:6px; color:#fff; }
+.bag-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; margin-bottom:28px; }
+.bag-grid button { overflow:hidden; padding:0; text-align:left; border:1px solid #473744; background:#221b2a; border-radius:9px; }
+.bag-grid button[aria-pressed=true] { border-color:#ffbb69; box-shadow:0 0 0 2px #f29a56; background:#572433; }
+.bag-grid img { display:block; aspect-ratio:466/304; width:100%; object-fit:cover; }
+.bag-grid span { display:block; padding:7px 10px; font:bold 15px Georgia, serif; color:#ffedd5; }
+.bag-buttons { display:flex; align-items:center; gap:9px; flex-wrap:wrap; }
+.bag-preview .bag-buttons { justify-content:center; }
+.bag-buttons :is(a,button) { padding:9px 13px; font-size:14px; border:1px solid #624754; background:#271d2d; border-radius:7px; }
+.boss-art-gallery :is(a,button):hover { color:white; border-color:#ecc78a; }
+@media (max-width:1040px) { .bag-grid { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+@media (max-width:740px) {
+  .boss-art-gallery > header { gap:10px; }
+  .boss-art-gallery > header img { width:82px; height:39px; }
+  .boss-art-gallery h1 { font-size:20px; }
+  .boss-art-gallery > header a { font-size:12px; }
+  .bag-layout { display:flex; flex-direction:column; gap:22px; padding-top:18px; }
+  .bag-preview, .bag-collection { position:static; width:100%; }
+  .bag-preview .raid-gallery-card { width:min(85%,34vh); margin-bottom:16px; }
+  .bag-grid { display:flex; overflow-x:auto; padding:4px 3px 12px; gap:10px; margin-bottom:12px; }
+  .bag-grid button { flex:0 0 120px; }
+  .bag-grid span { font-size:13px; }
+  .bag-buttons :is(a,button) { padding:10px 8px; font-size:13px; }
+}

@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { raidBosses } from '../src/cards/raidBosses.mjs'
 import { reconcileHudOrder, findBossSkill, bossCastKey } from '../src/overlay/raidHudOrder.mjs'
 
@@ -30,6 +31,23 @@ test('HUD selects the specific move, not the first partial match', () => {
   assert.equal(findBossSkill(skills,'double_barrel'),1)
   assert.equal(findBossSkill(skills,'Piippusavu'),0)
   for(const key of [undefined, 'intro', 'death', 'shatter', '']) assert.equal(findBossSkill(skills,key),-1)
+})
+
+test('Every combat boss has a distinct verified ImageGen painting in the card aperture', () => {
+  const manifest = JSON.parse(readFileSync(new URL('../docs/boss-art.json', import.meta.url), 'utf8'))
+  const ids = Object.keys(raidBosses).filter(id => id !== 'jackpot').sort()
+  assert.deepEqual(Object.keys(manifest).sort(), ids)
+  const hashes = new Set()
+  for (const id of ids) {
+    const record = manifest[id]
+    assert.equal(record.runtime, `public/cards/boss-art/${id}.webp`)
+    const bytes = readFileSync(new URL(`../${record.runtime}`, import.meta.url))
+    assert.equal(bytes.toString('ascii', 8, 12), 'WEBP')
+    assert.equal(record.provider, 'openai-codex')
+    assert.equal(createHash('sha256').update(bytes).digest('hex'), record.webp_sha256, id)
+    hashes.add(record.webp_sha256)
+  }
+  assert.equal(hashes.size, ids.length)
 })
 
 test('Every combat boss has a distinct self-contained engraved icon', () => {

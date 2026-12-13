@@ -2,7 +2,7 @@
 
 **Erillinen paikallinen kokeilu.** Tavoite: pystyykö katsoja erottamaan pienestä lähetyskuvasta, milloin ryhmä poikkeaa hakemaan aarretta ja milloin se vaarantaa pääsyn Varjolukin pesään? Vertaa kahta reittivalintaa samalla siemenellä. Jos eroa ei huomaa ilman selostusta, muuta ensin haaran merkintää ja vasta sitten tasapainoa.
 
-Kuvan lähtökohta on [Varjolukin luolan](splat-kohtauksen-resepti.md) terävä kivi ja taakse jäävät pilarit. Tässä kokeilussa käytetään omaa 2,5D-piirtoa, ei Gaussian-raidipöytää. Yksi lattialaatta on 104 × 54 kuvapistettä viistosta, jalat tasolla 0. Turkoosi kivi ja meripihkainen tuli erottavat käytävät. Hahmojen hiukset ja tunnusvärit perustuvat Pirstalen Vesperin, Nyxin ja Astran korttikuviin.
+Kuvan lähtökohta on [Varjolukin luolan](splat-kohtauksen-resepti.md) terävä kivi ja taakse jäävät pilarit. Lattia on 2,5D-piirto, jonka päälle [retkikunta](../src/dungeon/PartyLayer.tsx) piirretään korttipajan ja raidin [PlayerGaussian-malleilla](../src/overlay/PlayerGaussian.tsx). Yksi lattialaatta on 104 × 54 kuvapistettä viistosta. Kamera sovittaa mallien jalat, varjot ja HP-palkit samoihin pisteisiin. Hahmot tarvitsevat WebGL 2:n.
 
 ## Kokeile paikallisesti
 
@@ -13,6 +13,12 @@ Aja `npm run dev` repon juuressa tai käytä jo käynnissä olevaa Viteä.
 - [Siemen 359](http://127.0.0.1:5173/overlay/?preview=1&mode=dungeon&seed=359): suorinta tietä ryhmä voittaa, yhden arkun reitillä se häviää pesässä, kaikkia arkkuja tavoitellessa jo ennen pesää. Oletussiemenellä **55** yhden arkun reitti tuottaa 15 koekultaa ja voiton. `seed` hyväksyy 1–9 numeroa.
 
 Kumpikin selain pyörittää omaa kelloaan. Kyseessä **ei ole yhteinen palvelinraidi**. Koe ei luo osallistumisia, käsittele profiileja, kuluta kortteja tai siirrä kultaa, esineitä tai pakkoja varastoon. Löydöt nollautuvat retken vaihtuessa.
+
+### Retkikunnan ulkoasu ja toisto
+
+Sivu hakee kerran oman palvelimensa julkisen pöydän (`GET /api/workshop/table?snapshot=1`, ilman evästeitä). [Mallivalinta](../src/dungeon/partyModels.mjs) käyttää järjestyksessä kolmea ensimmäistä kelvollista `round.slots[].draft`-korttia. Jos paikkoja ei ole, julkaistu `draft` kelpaa ensimmäiselle paikalle. Tyhjä oletus-Nyx ei ole julkaistu asu. Yhteysvirheen tai puuttuvien paikkojen varalta mukana on kolme eri [Perusasu](perusasu.md)-esimerkkiä: Vesperillä kilpi, Nyxillä sauva ja Astralla jousi. Julkinen kortti vaihtaa sankarin nimen, muotokuvan, vartalon, kasvot, hiukset ja varusteet, ei pelaajan nimeä tai retken laskentaa. Tiedot pysyvät samoina sivun uudelleenlataukseen asti.
+
+Kaikki mallit käyttävät samaa luustoa ja [aseiden kiinnitystä](aseanimaatiot.md) kuin korttipaja. Askeleen jakso on 1,04 s. Isku alkaa `releaseMs` ennen simulaation osumaa. Kukin malli seuraa omia iskujaan ja osumiaan, vaikka seuraava tapahtuma koskisi toista sankaria. Voiton jälkeen elävät tanssivat. Tauko ja kelaus koskevat myös hengitystä. Tarkista siemenellä 55 kävely kohdassa 2,45 s, limittäiset osumat kohdassa 50,8 s ja voitto kohdassa 52,5 s.
 
 ## Mitä prototyyppi ratkaisee
 
@@ -31,7 +37,7 @@ Taulukko on [testin](../server/dungeon-raid.test.mjs) tulos siemenille 0–999, 
 - Arkku antaa 8–20 koekultaa ja palauttaa kullekin elävälle enintään 12 HP. Pesän edellisen pääreittihuoneen lähde palauttaa enintään 24 HP. Tilannerivillä näkyy todellinen yhteisparannus. Ensimmäinen koko ryhmän tappio päättää retken. Pesän voitto vaatii Varjolukin HP:n putoamisen nollaan.
 - Kartalla, sisällöllä ja kunkin huoneen taistelulla on omat satunnaislukujonot. [Toistin](../src/dungeon/DungeonRaid.tsx) lukee tapahtumien aikaleimoja; ruudun ohittaminen tai kelaus ei arvo uutta tulosta.
 
-[Kivilattia, muurit, kristallit ja seitit](../src/dungeon/terrain.ts) piirretään kerran karttaa kohden. [Hahmot ja arkku](../src/dungeon/actors.ts) ovat tätä koetta varten koodilla piirrettyä grafiikkaa. Esikatselun muotokuvat tulevat Pirstalen omista [hahmoista](../src/cards/heroes.mjs). [Kamera](../src/dungeon/draw.ts) seuraa ryhmää. Kultainen nuoli osoittaa sivuhaaraan, turkoosi pääreitille. Vain lähestyttävän huoneen kohde voi paljastua. Lattia himmenee pehmeällä soikealla alfamaskilla täysin läpinäkyväksi; koe ei laske jokaiselle kivelle näkölinjaa. Täyttä karttaa ei näytetä.
+[Kivilattia, muurit, kristallit ja seitit](../src/dungeon/terrain.ts) piirretään kerran karttaa kohden. [Viholliset ja arkku](../src/dungeon/actors.ts) ovat tätä koetta varten koodilla piirrettyä grafiikkaa. Esikatselun muotokuvat tulevat Pirstalen omista [hahmoista](../src/cards/heroes.mjs). [Kamera](../src/dungeon/draw.ts) seuraa ryhmää. Kultainen nuoli osoittaa sivuhaaraan, turkoosi pääreitille. Vain lähestyttävän huoneen kohde voi paljastua. Lattia himmenee pehmeällä soikealla alfamaskilla täysin läpinäkyväksi; koe ei laske jokaiselle kivelle näkölinjaa. Täyttä karttaa ei näytetä.
 
 ## Ehdotus tuotantoon – ei toteutettu
 

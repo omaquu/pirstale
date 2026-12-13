@@ -144,14 +144,16 @@ export function createPlayerBattlePose() {
     joints[side ? offhandJoint : weaponJoint].compose(grip,q,one)
   }
   /** @param {Vector3 | null} aim Target in the player's local coordinates. */
-  return (pose,weapon,followup,bash,age,sway=0,aim=null,clock=0,hurtAge=Infinity,danceAge=Infinity) => {
+  return (pose,weapon,followup,bash,age,sway=0,aim=null,clock=0,hurtAge=Infinity,danceAge=Infinity,walkAge=-1) => {
     const style = weapon || 'claw'
     const caster = style==='wand' || style==='relic'
     const end = caster ? 1.78 : style==='claw' ? .88 : 1.08
     const t = age>=0 && age<end ? age : 0
     const hit = hurtAge>=0 && hurtAge<.54
     const dance = danceAge>=0 && danceAge<2.4 && !t
-    base(hit ? 'hit' : dance ? 'dance' : 'idle',hit ? hurtAge : dance ? danceAge : clock,head,pose)
+    const walking = walkAge >= 0 && !t
+    base(hit ? 'hit' : dance ? 'dance' : walking ? 'walk' : 'idle',
+      hit ? hurtAge : dance ? danceAge : walking ? walkAge : clock,head,pose)
     for (let j=0;j<playerJointCount;j++) joints[j].fromArray(pose,j*16)
     const amount = ramp(t,0,.24)*(1-ramp(t,end-.22,end))
     const transition = ramp(t,0,.16)*(1-ramp(t,end-.16,end))

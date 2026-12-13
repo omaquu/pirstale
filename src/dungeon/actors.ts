@@ -1,30 +1,6 @@
-import { party } from './simulation.mjs'
 import { glow, oval, poly, type Brush } from './terrain'
 
 const ink = '#100f21'
-const base = [
-  '      ######     ',
-  '    ##hhhhhh##   ',
-  '   #hHhhhhhhHh#  ',
-  '  #hHhHHhHHHhhh# ',
-  '  #hhhhhshhhhhh# ',
-  ' #hhhhhshhhshhh# ',
-  ' #hHhhshhhskshh# ',
-  ' #hhhskshskkksh# ',
-  ' #hhskkkkffkffh# ',
-  ' #hhsff##ff##fh# ',
-  ' #hhsff#aff#afh# ',
-  ' #hhskkfffffkkh# ',
-  ' #shhskkfffkssh# ',
-  '  #shhgggaaagg#  ',
-  '  #ssagbaWabga#  ',
-  '  #sbabbgagbba#  ',
-  ' #sbkkbbbgabbkk# ',
-  ' #s#kkgggWgggkk# ',
-  ' #b#abbggggbba#  ',
-  ' #babbaabbbbaa#  ',
-  ' #aa#####a####   ',
-]
 const bat = [
   '  ##                    ##  ',
   ' #v##                  ##v# ',
@@ -48,43 +24,6 @@ function pixels(c: Brush, rows: string[], colors: Record<string,string>, unit: n
       c.fillRect((x-Math.floor(row.length/2))*unit, (y-rows.length)*unit,unit,unit)
     }
   })
-}
-
-export function hero(c: Brush, i: number, time: number, moving: boolean) {
-  const a = party[i].color, h = ['#49365a','#512b71','#164d53'][i], s = ['#291f3f','#302047','#11303d'][i]
-  const phase = i*1.9 + time*(moving ? .017 : .0037)
-  const bob = moving ? Math.round(Math.abs(Math.sin(phase))*5) : Math.round(Math.sin(phase)*1.5)
-  oval(c,'#060b20a8',0,-2,24,8)
-  for (const sign of [-1,1]) {
-    const x = sign*(9+(moving ? Math.round(Math.sin(phase)*4) : 0))
-    const lift = moving ? Math.max(0, Math.round(Math.cos(phase)*sign*6)) : 0
-    c.fillStyle=ink; c.fillRect(x-5,-16-lift,12,16)
-    c.fillStyle='#77516a'; c.fillRect(x-2,-10-lift,8,7)
-  }
-  c.translate(0,-8-bob)
-  if (i!==0) {
-    poly(c,ink,-20,-42, 17,-42, 22,-6, 8,-9, -28,0, -23,-20)
-    poly(c,h,-19,-37, 15,-34, 20,-9, 6,-11, -24,-4)
-  }
-  pixels(c,base,{'#':ink,h,s,H:['#876299','#a86bcc','#46ad9c'][i], a,
-    f:['#ffce99','#ffdab9','#eeac7d'][i], k:['#d58a70','#e9a47e','#bc7157'][i],
-    b:['#345984','#593d8d','#1b716c'][i],g:'#e9ae55',W:'#fff9ce'},3)
-  if (i===0) {
-    poly(c,ink,8,-22, 21,-29, 34,-22, 31,-7, 21,3, 10,-7)
-    poly(c,'#ffc966',11,-20, 21,-25, 31,-20, 28,-8, 21,-1, 13,-8)
-    poly(c,'#254678',14,-18, 21,-22, 28,-18, 26,-9, 21,-4, 16,-9)
-    poly(c,a,21,-20,25,-14,21,-7,17,-14)
-  } else if (i===1) {
-    poly(c,ink,-33,-53,-13,-82,6,-76,18,-54,32,-45,-18,-41)
-    poly(c,'#7746ad',-23,-54,-12,-78,2,-73,11,-54)
-    poly(c,'#462864',-27,-52,-12,-76,-8,-56,16,-53,25,-48,-15,-45)
-    poly(c,'#e6a14e',-21,-54,13,-57,16,-53,-23,-50)
-    poly(c,'#ffe9a8',0,-59,5,-53,0,-47,-5,-53)
-  } else {
-    c.lineWidth=3; c.strokeStyle='#ffde81'; c.beginPath(); c.ellipse(0,-67,17,5,0,0,7); c.stroke()
-    glow(c,0,-68,27,'#f9d4645a')
-    for (const v of [-1,1]) poly(c,'#fff5cf',v*16,-37,v*31,-54,v*26,-40,v*30,-42,v*21,-32)
-  }
 }
 
 export function monster(c: Brush, kind: string, time: number) {

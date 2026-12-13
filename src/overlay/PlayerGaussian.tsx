@@ -7,7 +7,7 @@ import { victoryTrack } from './playerFx/victory'
 import type { ActorSlot } from './InkActors'
 import { hasMalePlayerBase, hasPlayerBase, visiblePlayerFace } from './playerBaseAvailable'
 import { fitPerusasu, readHairBuffer, readPlayerScan } from './perusasuFit'
-import { usePlayerBattleSampler, usePlayerWeaponModel } from './PlayerWeapon'
+import { usePlayerBattleSampler, usePlayerWeaponModel, type PlayerPlayback } from './PlayerWeapon'
 import { bodyFor } from '../cards/appearance.mjs'
 import { playerModelScale } from './playerBattlePose.js'
 import { raidSplatUrl } from './playerWeaponParts'
@@ -76,7 +76,9 @@ function StunBirdsHalo({ position, height, reducedMotion }: { position: [number,
   )
 }
 
-export function PlayerGaussian({ slot, reducedMotion, castShadow = false }: { slot: ActorSlot; reducedMotion: boolean; castShadow?: boolean }) {
+export function PlayerGaussian({ slot, reducedMotion, castShadow = false, playback }: {
+  slot: ActorSlot; reducedMotion: boolean; castShadow?: boolean; playback?: PlayerPlayback
+}) {
   const appearance = slot.draft.appearance
   const male = bodyFor(slot.draft) === 'm'
   const face = visiblePlayerFace(appearance, male)
@@ -96,7 +98,7 @@ export function PlayerGaussian({ slot, reducedMotion, castShadow = false }: { sl
   const data = usePlayerWeaponModel(body,slot.draft.weapon)
   const mount = useRef<Group>(null)
   const silk = useRef<Group>(null)
-  const sample = usePlayerBattleSampler(slot,reducedMotion,mount)
+  const sample = usePlayerBattleSampler(slot,reducedMotion,mount,playback)
   const celebrate = useMemo(() => playerFxEnabled ? victoryTrack(slot.id) : null, [slot.id])
   const shadow = usePlayerShadowProxy(slot,castShadow)
   const scene = useArtHostScene()
@@ -111,7 +113,7 @@ export function PlayerGaussian({ slot, reducedMotion, castShadow = false }: { sl
       frost={slot.frozen && !slot.fallen ? () => 0.72 : undefined}
       sample={(pose,time) => {
         sample(pose,time)
-        if (celebrate && !reducedMotion) celebrate(pose,slot,performance.now())
+        if (celebrate && !reducedMotion && !playback) celebrate(pose,slot,performance.now())
         if (castShadow) shadow.update(pose,mount.current)
         if (silk.current && mount.current) {
           // Use the same animated torso matrix and world transform as the splats.

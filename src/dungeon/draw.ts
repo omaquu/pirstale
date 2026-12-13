@@ -1,11 +1,13 @@
-import { chest, hero, monster } from './actors'
+import { chest, monster } from './actors'
+import { partyTracks } from './partyModels.mjs'
+import type { PartyBridge } from './PartyLayer'
 import { party } from './simulation.mjs'
 import { buildTerrain, glow, oval, poly, project, type Beat, type Brush, type Run } from './terrain'
 
 const clamp = (x: number) => Math.min(1,Math.max(0,x))
 const smooth = (x: number) => clamp(x)**2 * (3 - 2*clamp(x))
 const mix = (a: number,b: number,t: number) => a+(b-a)*t
-const center = [[6,13],[-90,-15],[-47,43]]
+const center = [[0,18],[-119,-4],[-66,56]]
 function meter(c: Brush, w: number, ratio: number, color: string) {
   c.fillStyle='#100f21'; c.fillRect(-w/2-2,1,w+4,9)
   c.fillStyle='#463544'; c.fillRect(-w/2,3,w,5)
@@ -30,7 +32,8 @@ function motes(c: Brush, time: number, gold: boolean) {
   }
 }
 
-export function createPainter(canvas: HTMLCanvasElement, run: Run) {
+export function createPainter(canvas: HTMLCanvasElement, run: Run, bridge: PartyBridge) {
+  const sample = partyTracks(run)
   const c = canvas.getContext('2d')!
   const {image,ox,oy,lights} = buildTerrain(run)
   const cleared = new Map(run.events.filter(e=>e.kind==='clear').map(e=>[e.room,e.end]))
@@ -72,7 +75,7 @@ export function createPainter(canvas: HTMLCanvasElement, run: Run) {
     // Only the current door can reveal an approaching encounter. No adjacent-room leaks.
     const reveal = walking ? smooth((travel-.62)/.33) : 1
     const active = e.enemyHp>0 || walking || attack
-    const enemyX = boss ? 90 : 74
+    const enemyX = boss ? 111 : 85
     c.save(); c.translate(b.x-x+enemyX,b.y-y+2); c.globalAlpha = reveal
     if (room.kind==='loot') {
       chest(c,!walking)
@@ -88,23 +91,25 @@ export function createPainter(canvas: HTMLCanvasElement, run: Run) {
     }
     c.restore()
     const march = walking ? smooth(Math.min(t,1-t)*4) : 0
-    const positions = center.map(([px,py],i) => {
-      const shift = [1,-1,0][i]*.22*Math.sign(b.x-a.x)
-      return {i,x:mix(px,(b.x-a.x)*shift,march),y:mix(py,(b.y-a.y)*shift,march)}
+    const heading = Math.atan2(b.x-a.x,(b.y-a.y)*52/27)
+    bridge.frame = center.map(([px,py],i) => {
+      const pose = sample(i,e,ms)
+      const shift = [1,-1,0][i]*.27*Math.sign(b.x-a.x)
+      const lunge = reduce ? 0 : 17*Math.max(0,1-Math.abs(ms-pose.attackAt-580)/280)**2
+      const x = mix(px,(b.x-a.x)*shift,march)+lunge
+      const y = mix(py,(b.y-a.y)*shift,march)
+      const facing = e.kind==='win' ? .12 : e.foe ? 1.05 : .42
+      const yaw = mix(facing,heading,march)
+      if (pose.visible) {
+        c.save(); c.translate(x,y)
+        oval(c,'#060b20a8',0,-2,24,8)
+        meter(c,41,e.hp[i]/party[i].hp,party[i].color)
+        c.restore()
+      }
+      return {...pose,x,y,yaw,targetX:enemyX}
     })
-    const target = positions[e.actor]
-    for (const {x:px,y:py,i} of positions.slice().sort((p,q)=>p.y-q.y)) {
-      const hit = hurt && e.actor===i, fallen = !e.hp[i]
-      if (fallen && !hit) continue
-      c.save(); c.translate(Math.round(px),Math.round(py))
-      if (fallen) c.globalAlpha=1-t
-      if (hit) c.translate(-recoil,0)
-      if (attack && e.actor===i) c.translate(18*(1-t)**3,0)
-      if (walking && a.x>b.x && march>.2) c.scale(-1,1)
-      c.save(); hero(c,i,clock,walking && !reduce); c.restore()
-      meter(c,41,e.hp[i]/party[i].hp,party[i].color)
-      c.restore()
-    }
+    bridge.render?.()
+    const target = bridge.frame[e.actor]
     if (target && (attack || hurt)) {
       const color = hurt?'#ff808c':party[e.actor].color
       const tx = hurt?target.x:enemyX, ty = hurt?target.y-42:-43
@@ -119,7 +124,7 @@ export function createPainter(canvas: HTMLCanvasElement, run: Run) {
         }
         c.restore()
       }
-      label(c,tx,ty-(boss&&!hurt?98:51)-t*22,`−${e.amount}`,color)
+      label(c,tx,ty-(boss&&!hurt?98:82)-t*22,`−${e.amount}`,color)
     }
     if (e.kind==='win') {c.save(); c.translate(enemyX,0); motes(c,clock,true); c.restore()}
     if (e.kind==='loss') glow(c,0,0,225,'#970d4370')

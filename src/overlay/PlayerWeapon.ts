@@ -19,7 +19,13 @@ export function usePlayerWeaponModel(model: GaussianModel, weapon: string | null
   return useMemo(() => attachPlayerWeapon(model,style,data,weapon,extra),[data,model,style,weapon,extra])
 }
 
-export function usePlayerBattleSampler(slot: ActorSlot, reducedMotion: boolean, mount: RefObject<Group | null>) {
+// Optional read-only timeline input. Unlike live actors, replays register no global FX sockets.
+export type PlayerPlayback = {
+  ms: number; attackAt: number; hurtAt: number; danceAt: number; walkAge: number
+  aim: [number, number, number]
+}
+
+export function usePlayerBattleSampler(slot: ActorSlot, reducedMotion: boolean, mount: RefObject<Group | null>, playback?: PlayerPlayback) {
   const scene = useArtHostScene()
   const rig = useMemo(() => ({
     sample: createPlayerBattlePose(), shot: new Float32Array(battleJointCount*16), aim: new Vector3(),
@@ -28,28 +34,31 @@ export function usePlayerBattleSampler(slot: ActorSlot, reducedMotion: boolean, 
   }),[])
   const style = weaponStyle(slot.draft.weapon)
   useLayoutEffect(() => {
-    if (style !== 'bow' && style !== 'relic' && style !== 'wand') return
+    if (playback || (style !== 'bow' && style !== 'relic' && style !== 'wand')) return
     rig.lastShot = -Infinity
     rig.socket.releaseReady = false
     return registerPlayerSocket(scene,slot.id,rig.socket)
-  },[scene,slot.id,style,rig])
+  },[scene,slot.id,style,rig,playback])
   const phase = useMemo(() => Array.from(slot.id).reduce((value,c) => (value*31+c.charCodeAt(0))>>>0,0)%997/97,[slot.id])
   const [x,y,z] = slot.position
   const [aimX,aimY,aimZ] = slot.aimAt ?? [x,y+.8,z+2]
   const { yaw,scale,attackAt,followup,shieldBash,hurtAt,cheerAt,lootWon,goldAt,stunned,knockedDown } = slot
   return useCallback((pose: Float32Array,time: number) => {
-    const now = performance.now(), age = reducedMotion ? Infinity : (now-(attackAt ?? -Infinity))/1000
-    const clock = reducedMotion ? 0 : time+phase
-    const hurt = reducedMotion ? Infinity : (now-(hurtAt ?? -Infinity))/1000
-    const cheer = reducedMotion ? Infinity : lootWon ? clock%2.4 : (now-(cheerAt ?? -Infinity))/1000
+    const now = playback?.ms ?? performance.now()
+    const age = reducedMotion ? Infinity : (now-(playback?.attackAt ?? attackAt ?? -Infinity))/1000
+    const clock = reducedMotion ? 0 : (playback ? now/1000 : time)+phase
+    const hurt = reducedMotion ? Infinity : (now-(playback?.hurtAt ?? hurtAt ?? -Infinity))/1000
+    const cheer = reducedMotion ? Infinity : lootWon ? clock%2.4 : (now-(playback?.danceAt ?? cheerAt ?? -Infinity))/1000
     rig.transform.makeRotationY(yaw).setPosition(x,y,z)
     rig.transform.scale(rig.origin.setScalar(scale*playerModelScale))
     if (mount.current) {
       mount.current.updateWorldMatrix(true,false)
       rig.transform.premultiply(mount.current.matrixWorld)
     }
-    rig.aim.set(aimX,aimY,aimZ).applyMatrix4(rig.inverse.copy(rig.transform).invert())
-    rig.sample(pose,style,Boolean(followup),Boolean(shieldBash),age,0,rig.aim,clock,hurt,cheer)
+    if (playback) rig.aim.fromArray(playback.aim)
+    else rig.aim.set(aimX,aimY,aimZ)
+    rig.aim.applyMatrix4(rig.inverse.copy(rig.transform).invert())
+    rig.sample(pose,style,Boolean(followup),Boolean(shieldBash),age,0,rig.aim,clock,hurt,cheer,reducedMotion ? -1 : playback?.walkAge)
     // Crisp gentle hit flinch (slight jolt, never flopping flat on back!), dizzy stun sway/spin, and staggered knockdown crouch!
     if (!reducedMotion) {
       const flinch = hurt >= 0 && hurt < 0.42
@@ -89,7 +98,7 @@ export function usePlayerBattleSampler(slot: ActorSlot, reducedMotion: boolean, 
         rig.joint.fromArray(pose, i * 16).premultiply(rig.rock).toArray(pose, i * 16)
       }
     }
-    if (style!=='bow' && style!=='relic' && style!=='wand') return
+    if (playback || (style!=='bow' && style!=='relic' && style!=='wand')) return
     const bone = style==='bow' ? arrowJoint : weaponJoint
     if (style==='bow') rig.origin.set(.014,.012,.245)
     else rig.origin.set(0,.43,0)
@@ -105,5 +114,5 @@ export function usePlayerBattleSampler(slot: ActorSlot, reducedMotion: boolean, 
       rig.socket.release.copy(rig.origin).applyMatrix4(rig.joint.fromArray(rig.shot,bone*16)).applyMatrix4(rig.transform)
       rig.socket.releaseReady = true
     }
-  },[rig,mount,style,x,y,z,yaw,scale,aimX,aimY,aimZ,attackAt,followup,shieldBash,hurtAt,cheerAt,lootWon,goldAt,stunned,knockedDown,phase,reducedMotion])
+  },[rig,mount,style,x,y,z,yaw,scale,aimX,aimY,aimZ,attackAt,followup,shieldBash,hurtAt,cheerAt,lootWon,goldAt,stunned,knockedDown,phase,reducedMotion,playback])
 }

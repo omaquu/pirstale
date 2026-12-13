@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { heroPortraitFile } from '../cards/heroes.mjs'
 import { eventAt, party, routes, simulate } from './simulation.mjs'
 import { createPainter } from './draw'
+import { PartyLayer, type PartyBridge } from './PartyLayer'
+import { partyModels } from './partyModels.mjs'
 import './dungeon.css'
 
 function Crest() {
@@ -26,6 +28,22 @@ export default function DungeonRaid() {
   const [paused,setPaused] = useState(false)
   const run = useMemo(() => simulate(seed,route),[seed,route])
   const canvas = useRef<HTMLCanvasElement>(null)
+  const bridge = useRef<PartyBridge>({ frame:[] })
+  const [members,setMembers] = useState<ReturnType<typeof partyModels> | null>(null)
+  const [ready,setReady] = useState(false)
+  const onReady = useCallback(()=>setReady(true),[])
+  useEffect(() => {
+    // Read one public local snapshot. Never join a raid or request a player profile.
+    const controller = new AbortController()
+    const timer = setTimeout(()=>controller.abort(),3000)
+    let active = true
+    fetch('/api/workshop/table?snapshot=1',{ signal:controller.signal, credentials:'omit', cache:'no-store' })
+      .then(response => response.ok ? response.json() : null)
+      .then(partyModels).catch(()=>partyModels())
+      .then(result=>{ if (active) setMembers(result) })
+      .finally(()=>clearTimeout(timer))
+    return () => { active=false; clearTimeout(timer); controller.abort() }
+  },[])
   const progress = useRef<HTMLInputElement>(null)
   const elapsed = useRef(0)
   const [beat,setBeat] = useState(run.events[0])
@@ -38,12 +56,12 @@ export default function DungeonRaid() {
     if (progress.current) progress.current.value = String(ms)
   }
   useEffect(() => {
-    draw.current = createPainter(canvas.current!,run)
+    draw.current = createPainter(canvas.current!,run,bridge.current)
     seek(0)
     return () => { draw.current = null }
   },[run])
   useEffect(() => {
-    if (paused) return
+    if (paused || !ready) return
     let previous = performance.now(), frame: number
     let current = eventAt(run,elapsed.current)
     const tick = (now: number) => {
@@ -61,22 +79,26 @@ export default function DungeonRaid() {
     }
     frame=requestAnimationFrame(tick)
     return () => cancelAnimationFrame(frame)
-  },[run,paused,speed])
+  },[run,paused,speed,ready])
+  const message = beat.actor>=0 && members ? beat.text.replace(party[beat.actor].name,()=>members[beat.actor].name) : beat.text
   const finished = beat.kind==='win'||beat.kind==='loss'
   const fighting = beat.enemyHp>0 && !finished
   const title = finished ? beat.kind==='win'?'Voitto':'Tappio' : fighting ? beat.foe :
     beat.kind==='loot'?'Aarrearkku':beat.kind==='heal'?'Parantava lähde':beat.kind==='walk'?'Matkalla':'Seittiholvi'
   const gold = <span className="dr-gold"><Coin/>{beat.gold} kultaa</span>
-  return <section className={`dr ${preview?'dr-preview':'dr-obs'}`} aria-label="Seittiholvi" data-seed={seed} data-event={beat.kind}>
+  return <section className={`dr ${preview?'dr-preview':'dr-obs'}`} aria-label="Seittiholvi" data-seed={seed} data-event={beat.kind} data-ready={ready}>
     {preview && <header className="dr-head">
       <Crest/><div><small>Dungeon Raid</small><h1>Seittiholvi</h1></div>
       <div className="dr-local"><strong>Paikallinen simulaatio</strong><span>Ei oikeita palkintoja tai korttikulumaa</span></div>
     </header>}
     <div className="dr-stage">
-      <canvas ref={canvas} width={800} height={480} role="img" aria-label={`Seittiholvi · ${beat.text}`}/>
+      <div className="dr-view">
+        <canvas ref={canvas} width={800} height={480} role="img" aria-label={`Seittiholvi · ${message}`}/>
+        {members && <PartyLayer members={members} bridge={bridge} ready={onReady}/>}
+      </div>
       {preview && <div className="dr-party">{party.map((h,i) => <div key={h.name} className={beat.hp[i]?'':'dr-dead'}>
-        <span className="dr-face" style={{borderColor:h.color}}><img src={`${import.meta.env.BASE_URL}cards/nyx/${heroPortraitFile(h.name)}`} alt=""/></span>
-        <div><strong>{h.name}</strong><span className="dr-hp"><i style={{width:`${100*beat.hp[i]/h.hp}%`,background:h.color}}/></span>
+        <span className="dr-face" style={{borderColor:h.color}}><img src={`${import.meta.env.BASE_URL}cards/nyx/${heroPortraitFile(members?.[i].name ?? h.name)}`} alt=""/></span>
+        <div><strong>{members?.[i].name ?? h.name}</strong><span className="dr-hp"><i style={{width:`${100*beat.hp[i]/h.hp}%`,background:h.color}}/></span>
           <span>{beat.hp[i]?`${beat.hp[i]} / ${h.hp} HP`:'Kaatunut'}</span></div>
       </div>)}</div>}
       {preview && <div className="dr-depth"><small>Syvyys</small><b>{beat.depth} <span>/ {run.path.length-1}</span></b>
@@ -85,7 +107,7 @@ export default function DungeonRaid() {
       </div>}
       <div className="dr-status" role="status">
         <small>{title}{fighting && ` · ${beat.enemyHp} / ${beat.maxHp} HP`}</small>
-        <strong>{beat.text}</strong>
+        <strong>{ready ? message : 'Ladataan retkikuntaa…'}</strong>
         {!preview && <div>Syvyys {beat.depth}/{run.path.length-1} {gold}</div>}
       </div>
     </div>

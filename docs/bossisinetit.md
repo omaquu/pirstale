@@ -6,6 +6,8 @@ Kehällä liikkuu kaksi punaista valojuovaa. Taitoa käytettäessä ne nopeutuva
 
 ## Bossikorttien kuvitukset
 
+[Hyväksytty kuvitustyyli ja kehotepohjat muille korttityypeille](korttikuvituksen-tyyli.md)
+
 Avaa `/overlay/?preview=1&mode=boss-cards#kela` tai Raidikeskuksen kuvagalleria. Valitse kuva, kokeile taitoa, revi ja palauta kortti. Galleria näyttää viiden pelaajan vertailu-HP:n, ei käynnissä olevan raidin tilaa. Testipöydällä kortti lukee HP:n raidista. Molemmissa näkymissä käytetään samaa `BossCard25D`-komponenttia.
 
 Kaikilla 13 taistelubossilla on oma kuvitus. Onnenpotti ei ole taistelubossi. Hermes ImageGenin `openai-codex`-liitäntä generoi PNG:t ennakkoon ChatGPT:llä; pelissä ei tehdä generointikutsuja. K.I.T.T.:n kuvassa on oma futuristinen kilpa-auto, Godzillan kuvassa sarvekas myrskykolossi ja Muumipapan kuvassa silinteripäinen mäyrä. Kuvat ovat arvioitavia teematulkintoja. Vanhoja `boss-seals`-vektorisinettejä ei näytetä kuvien päällä.

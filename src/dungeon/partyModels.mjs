@@ -26,7 +26,7 @@ export function partyModels(snapshot = {}) {
   return party.map((member, i) => {
     const draft = drafts[i]
     if (!draft) return { name:member.name, draft:examples[i], example:true }
-    const name = typeof draft.hero?.name === 'string' ? draft.hero.name : member.name
+    const name = draft.player?.trim() || 'Katsoja'
     return { name, draft:{ ...draft, player:'' }, example:false }
   })
 }

@@ -72,6 +72,7 @@ function sampleHand(track,time,end,side,position) {
 
 export function createPlayerBattlePose() {
   const base = makePlayerPose({Euler,Matrix4,Vector3})
+  const idlePose = new Float32Array(playerJointCount*16)
   const head = new Matrix4().makeRotationX(-11*rad)
   const neck = new Vector3(.003,1.516,-.041)
   head.setPosition(neck.clone().add(new Vector3(0,-.0135,.032)).sub(neck.applyMatrix4(head)))
@@ -144,7 +145,7 @@ export function createPlayerBattlePose() {
     joints[side ? offhandJoint : weaponJoint].compose(grip,q,one)
   }
   /** @param {Vector3 | null} aim Target in the player's local coordinates. */
-  return (pose,weapon,followup,bash,age,sway=0,aim=null,clock=0,hurtAge=Infinity,danceAge=Infinity,walkAge=-1) => {
+  return (pose,weapon,followup,bash,age,sway=0,aim=null,clock=0,hurtAge=Infinity,danceAge=Infinity,walkAge=-1,stride=1) => {
     const style = weapon || 'claw'
     const caster = style==='wand' || style==='relic'
     const end = caster ? 1.78 : style==='claw' ? .88 : 1.08
@@ -154,6 +155,10 @@ export function createPlayerBattlePose() {
     const walking = walkAge >= 0 && !t
     base(hit ? 'hit' : dance ? 'dance' : walking ? 'walk' : 'idle',
       hit ? hurtAge : dance ? danceAge : walking ? walkAge : clock,head,pose)
+    if (walking && !hit && !dance && stride<1) {
+      base('idle',clock,head,idlePose)
+      for(let j=0;j<idlePose.length;j++) pose[j]=idlePose[j]+(pose[j]-idlePose[j])*stride
+    }
     for (let j=0;j<playerJointCount;j++) joints[j].fromArray(pose,j*16)
     const amount = ramp(t,0,.24)*(1-ramp(t,end-.22,end))
     const transition = ramp(t,0,.16)*(1-ramp(t,end-.16,end))

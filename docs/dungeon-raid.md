@@ -10,15 +10,15 @@ Aja `npm run dev` repon juuressa tai käytä jo käynnissä olevaa Viteä.
 
 - [Esikatselu](http://127.0.0.1:5173/overlay/?preview=1&mode=dungeon) näyttää sankarien HP:t, syvyyden pääreitillä ja retken löydöt. **Reitti** aloittaa saman kartan alusta uudella suunnitelmalla. **Tauko**, **Alusta**, **Seuraava tapahtuma**, aikajana ja nopeudet 1×/2×/4× muuttavat toistoa, eivät tulosta. **Uusi retki** kasvattaa siementä yhdellä. Voiton tai tappion jälkeen seuraava retki alkaa automaattisesti viiden pelisekunnin kuluttua.
 - [OBS](http://127.0.0.1:5173/overlay/?obs=1&mode=dungeon) näyttää vain lähialueen, HP-palkit ja tilannerivin. Selainlähteeksi käy 590 × 354 tai koko 1920 × 1080, jolloin kuva asettuu vasempaan alakulmaan. `obs=1` piilottaa säätimet myös silloin, kun molemmat liput ovat mukana.
-- [Siemen 359](http://127.0.0.1:5173/overlay/?preview=1&mode=dungeon&seed=359): suorinta tietä ryhmä voittaa, yhden arkun reitillä se häviää pesässä, kaikkia arkkuja tavoitellessa jo ennen pesää. Oletussiemenellä **55** yhden arkun reitti tuottaa 15 koekultaa ja voiton. `seed` hyväksyy 1–9 numeroa.
+- [Siemen 22](http://127.0.0.1:5173/overlay/?preview=1&mode=dungeon&seed=22): suorinta tietä ryhmä voittaa, yhden arkun reitillä se häviää pesässä, kaikkia arkkuja tavoitellessa jo ennen pesää. Oletussiemenellä **55** yhden arkun reitti tuottaa 15 koekultaa ja voiton. `seed` hyväksyy 1–9 numeroa.
 
 Kumpikin selain pyörittää omaa kelloaan. Kyseessä **ei ole yhteinen palvelinraidi**. Koe ei luo osallistumisia, käsittele profiileja, kuluta kortteja tai siirrä kultaa, esineitä tai pakkoja varastoon. Löydöt nollautuvat retken vaihtuessa.
 
 ### Retkikunnan ulkoasu ja toisto
 
-Sivu hakee kerran oman palvelimensa julkisen pöydän (`GET /api/workshop/table?snapshot=1`, ilman evästeitä). [Mallivalinta](../src/dungeon/partyModels.mjs) käyttää järjestyksessä kolmea ensimmäistä kelvollista `round.slots[].draft`-korttia. Jos paikkoja ei ole, julkaistu `draft` kelpaa ensimmäiselle paikalle. Tyhjä oletus-Nyx ei ole julkaistu asu. Yhteysvirheen tai puuttuvien paikkojen varalta mukana on kolme eri [Perusasu](perusasu.md)-esimerkkiä: Vesperillä kilpi, Nyxillä sauva ja Astralla jousi. Julkinen kortti vaihtaa sankarin nimen, muotokuvan, vartalon, kasvot, hiukset ja varusteet, ei pelaajan nimeä tai retken laskentaa. Tiedot pysyvät samoina sivun uudelleenlataukseen asti.
+Sivu hakee kerran oman palvelimensa julkisen pöydän (`GET /api/workshop/table?snapshot=1`, ilman evästeitä). [Mallivalinta](../src/dungeon/partyModels.mjs) käyttää järjestyksessä kolmea ensimmäistä kelvollista `round.slots[].draft`-korttia. Jos paikkoja ei ole, julkaistu `draft` kelpaa ensimmäiselle paikalle. Tyhjä oletus-Nyx ei ole julkaistu asu. Yhteysvirheen tai puuttuvien paikkojen varalta mukana on kolme eri [Perusasu](perusasu.md)-esimerkkiä: Vesperillä kilpi, Nyxillä sauva ja Astralla jousi. Julkinen kortti tuo pelaajan nimen, vartalon, kasvot, hiukset ja varusteet. Retken laskenta ei muutu. Nimilaatta ja raidin HP-palkki seuraavat jalkoja; sivupalkkia ei ole. Tiedot pysyvät samoina sivun uudelleenlataukseen asti.
 
-Kaikki mallit käyttävät samaa luustoa ja [aseiden kiinnitystä](aseanimaatiot.md) kuin korttipaja. Askeleen jakso on 1,04 s. Isku alkaa `releaseMs` ennen simulaation osumaa. Kukin malli seuraa omia iskujaan ja osumiaan, vaikka seuraava tapahtuma koskisi toista sankaria. Voiton jälkeen elävät tanssivat. Tauko ja kelaus koskevat myös hengitystä. Tarkista siemenellä 55 kävely kohdassa 2,45 s, limittäiset osumat kohdassa 50,8 s ja voitto kohdassa 52,5 s.
+Kaikki mallit käyttävät samaa luustoa ja [aseiden kiinnitystä](aseanimaatiot.md) kuin korttipaja. Askeleen jakso on 1,04 s. Isku alkaa `releaseMs` ennen simulaation osumaa. Kukin malli seuraa omia iskujaan ja osumiaan, vaikka seuraava tapahtuma koskisi toista sankaria. Voiton jälkeen elävät tanssivat. Tauko ja kelaus koskevat myös hengitystä. Tarkista siemenellä 55 kävely kohdassa 2,45 s, arkku kohdassa 5 s, parvi 12,31 s, limittäiset osumat 13,65 s ja voitto 58 s. Testipöydän Ötökkäparvi-painike siirtyy suoraan parveen. `route=0` valitsee suoran reitin, `route=1` yhden aarteen ja `route=2` kaikki aarteet.
 
 ## Mitä prototyyppi ratkaisee
 
@@ -26,18 +26,18 @@ Kaikki mallit käyttävät samaa luustoa ja [aseiden kiinnitystä](aseanimaatiot
 
 | Suunnitelma | Käytös | Voittoja / 1 000 | Kaatui ennen pesää |
 | --- | --- | ---: | ---: |
-| Suorin reitti | Ei sivuhaaroja | 820 | 3 |
-| Yksi aarre | Lyhin poikkeama pääreitiltä, tasatilanteessa pienin huonetunnus | 862 | 2 |
-| Kaikki aarteet | Tutki jokainen haara, jos ryhmä selviää | 732 | 45 |
+| Suorin reitti | Ei sivuhaaroja | 744 | 0 |
+| Yksi aarre | Lyhin poikkeama pääreitiltä, tasatilanteessa pienin huonetunnus | 830 | 0 |
+| Kaikki aarteet | Tutki jokainen haara, jos ryhmä selviää | 579 | 82 |
 
 Taulukko on [testin](../server/dungeon-raid.test.mjs) tulos siemenille 0–999, ei lupaus tuotannon voittotodennäköisyyksistä. Lyhyt poikkeama kannattaa usein: arkun parannus voi ylittää matkalla kärsityn vahingon. Pitkällä kierroksella parannus ei enää auta kaatunutta.
 
 - Retken alussa Vesperillä on 116, Nyxillä 82 ja Astralla 88 HP. Hyökkäyksen pohjat ovat järjestyksessä 23, 31 ja 20. Näitä koearvoja ei lasketa pelaajien korteista.
-- Ei vuoroja. Jokaisella on oma hyökkäyskello. Vesper, Nyx ja Astra palautuvat 3,24 / 3,68 / 2,92 sekunnissa, vihollinen 1,32 ja Varjolukki 1,16 sekunnissa. Aikajono poistaa kaatuneen tulevan iskun. Elossa oleva sankari osuu pohjallaan + 0–9. Vihollinen valitsee elävän kohteen ja tekee 14–24 vahinkoa, Varjolukki 24–34. HP ei laske alle nollan. Yösiiven HP on 34–48, Seittivahdin 51–65 ja Varjolukin 164–178.
+- Ei vuoroja. Jokaisella on oma hyökkäyskello. Vesper, Nyx ja Astra palautuvat 3,24 / 3,68 / 2,92 sekunnissa, vihollisten yksilölliset kellot ja HP määräytyvät `packs`-taulukosta. Ensimmäinen pääreitin kohtaaminen on kahdeksan ötökän parvi. Yösiipiä on kaksi, seittivahteja kolme. Yhden sankarin isku osuu enintään kolmeen elävään kohteeseen, joille jaetaan alkuperäinen vahinko. Kaatuneen hyökkäys poistuu aikajonosta. Yhteinen vihollispalkki näyttää elossa olevien määrän ja jäljellä olevan yhteis-HP:n.
 - Arkku antaa 8–20 koekultaa ja palauttaa kullekin elävälle enintään 12 HP. Pesän edellisen pääreittihuoneen lähde palauttaa enintään 24 HP. Tilannerivillä näkyy todellinen yhteisparannus. Ensimmäinen koko ryhmän tappio päättää retken. Pesän voitto vaatii Varjolukin HP:n putoamisen nollaan.
 - Kartalla, sisällöllä ja kunkin huoneen taistelulla on omat satunnaislukujonot. [Toistin](../src/dungeon/DungeonRaid.tsx) lukee tapahtumien aikaleimoja; ruudun ohittaminen tai kelaus ei arvo uutta tulosta.
 
-[Kivilattia, muurit, kristallit ja seitit](../src/dungeon/terrain.ts) piirretään kerran karttaa kohden. [Viholliset ja arkku](../src/dungeon/actors.ts) ovat tätä koetta varten koodilla piirrettyä grafiikkaa. Esikatselun muotokuvat tulevat Pirstalen omista [hahmoista](../src/cards/heroes.mjs). [Kamera](../src/dungeon/draw.ts) seuraa ryhmää. Kultainen nuoli osoittaa sivuhaaraan, turkoosi pääreitille. Vain lähestyttävän huoneen kohde voi paljastua. Lattia himmenee pehmeällä soikealla alfamaskilla täysin läpinäkyväksi; koe ei laske jokaiselle kivelle näkölinjaa. Täyttä karttaa ei näytetä.
+[Kivilattia, muurit, kristallit ja seitit](../src/dungeon/terrain.ts) piirretään kerran karttaa kohden. [Viholliset](../src/dungeon/brood.ts) piirretään GaussianActorilla. Varjolukki käyttää raidin pakattua mallia, jalkoja ja hampaita. [Meripöydän arkku](../src/overlay/ikiTurso/IkiReferenceEffects.tsx) avaa kantensa ennen palkintotapahtumaa. [Kääntyminen](../src/dungeon/movement.mjs) käyttää lyhyintä kaarta ja porrastaa ryhmän lähdöt. Aseiden nivelet ohjaavat [valokehiä](../src/dungeon/lantern.ts). Näkyvyys seuraa huoneiden ja käytävien lattiarajoja, ei yksittäisiä kivikoristeita. Pelikamera häivyttää valon mustaan, OBS-lähde läpinäkyvään. Kohtaamiset ja osumat ratkaistaan aikajanassa, ei valaistuksen pikseleistä.
 
 ## Ehdotus tuotantoon – ei toteutettu
 
@@ -49,4 +49,4 @@ Taulukko on [testin](../server/dungeon-raid.test.mjs) tulos siemenille 0–999, 
 
 ## Tarkistus
 
-Aja `node --test server/dungeon-raid.test.mjs`. Testit tarkistavat yhteydet, haarat, saman siemenen uusinnan, aikajanan rajat, kertaluonteiset löydöt, HP-rajat sekä tappion vaikutuksen pesään pääsyyn. Kokeile esikatselussa siemeniä 55 ja 359, vaihda reittiä ja kelaa ennen osumaa ja sen jälkeen. Tarkista OBS:ssa läpinäkyvyys sekä vaalean että tumman videon päällä.
+Aja `node --test server/dungeon*.test.mjs`. Testit tarkistavat yhteydet, haarat, saman siemenen uusinnan, aikajanan rajat, kertaluonteiset löydöt, HP-rajat sekä tappion vaikutuksen pesään pääsyyn. Kokeile esikatselussa siemeniä 55 ja 22, vaihda reittiä ja kelaa ennen osumaa ja sen jälkeen. Tarkista OBS:ssa läpinäkyvyys sekä vaalean että tumman videon päällä.

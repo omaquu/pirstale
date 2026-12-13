@@ -4,7 +4,7 @@ export type Run = ReturnType<typeof simulate>
 export type Beat = Run['events'][number]
 export type Brush = CanvasRenderingContext2D
 export const project = (x: number, y: number) => ({ x: (x - y) * 52, y: (x + y) * 27 })
-const key = (x: number, y: number) => 1000 * x + y
+import { tileKey as key } from './sight.mjs'
 const noise = (x: number, y: number) => Math.abs(Math.sin(x * 13.41 + y * 81.7) * 456.78) % 1
 
 export function poly(c: Brush, color: string, ...points: number[]) {
@@ -98,14 +98,14 @@ function pillar(c: Brush) {
   slab(c,-64,10,'#7f8e93','#526a7c','#2e4155',26)
   slab(c,-69,5,'#465768','#8596a1','#4c6375',24)
   slab(c,-76,8,'#251824','#935738','#674330',18)
-  glow(c,0,-85,96,'#ff912a88')
+
 }
 
 // Bake only the fixed stonework. All dynamic subjects use world-space foot positions.
 export function buildTerrain(run: Run) {
   const tiles = new Map<number, {x:number, y:number, corridor:boolean}>()
   const walls = new Map<number, {x:number, y:number}>()
-  const lights: ReturnType<typeof project>[] = []
+
   for (const r of run.rooms) {
     for (let x = r.x-1; x <= r.x+1; x++) for (let y = r.y-1; y <= r.y+1; y++) {
       tiles.set(key(x,y), {x,y,corridor:false})
@@ -150,7 +150,7 @@ export function buildTerrain(run: Run) {
     c.translate(0,-height-6)
     const corner = ((x+2)%spacing===0 && (y+1)%spacing===0) || ((y+2)%spacing===0 && (x+1)%spacing===0)
     if (corner && tall) {
-      pillar(c); lights.push({x:pos.x,y:pos.y-height-84})
+      pillar(c)
     } else if (n > .59) crystal(c,0,0, .6 + n*.7)
     else {
       slab(c,-5,5,'#546d78','#415a61','#2c4354',35)
@@ -179,5 +179,5 @@ export function buildTerrain(run: Run) {
   for (const dir of [-1,1]) {
     c.save(); c.translate(dir*134,-36); c.scale(1.35,1.42); web(c,-dir); c.restore()
   }
-  return {image,ox,oy,lights}
+  return {image,ox,oy,tiles}
 }

@@ -53,6 +53,9 @@ export function maze(seed) {
     room.kind = room.id === boss ? 'boss' : room.id === rooms[boss].parent ? 'spring'
       : !room.exits.length ? 'loot' : contents(2) ? 'bat' : 'mite'
   }
+  // Every main path crosses a brood nest; side routes may contain more.
+  for (const r of rooms) if (r.kind==='mite' && r.depth%3===0) r.kind='swarm'
+  rooms[path[1]].kind='swarm'
   return { rooms, path, boss }
 }
 
@@ -76,17 +79,26 @@ function plan({ rooms, path }, route) {
   return steps
 }
 
+export const packs = {
+  swarm: { name:'Seittiparvi', count:8, hp:9, spread:4, power:4, roll:4, period:2400, stagger:235 },
+  bat: { name:'Yösiivet', count:2, hp:18, spread:6, power:14, roll:8, period:1850, stagger:580 },
+  mite: { name:'Seittivahdit', count:3, hp:17, spread:6, power:11, roll:8, period:2100, stagger:510 },
+  boss: { name:bossName, count:1, hp:164, spread:15, power:25, roll:11, period:1160, stagger:0 },
+}
+
 export function simulate(seed, route = 1) {
   const map = maze(seed), itinerary = plan(map, route)
   const hp = party.map(hero => hero.hp)
   const visited = new Set()
   /** @type {Array<{start:number, end:number, kind:string, text:string, room:number, from:number, depth:number,
-   * hp:number[], gold:number, chests:number, foe:string, enemyHp:number, maxHp:number, actor:number, amount:number}>} */
+   * hp:number[], gold:number, chests:number, foe:string, enemyHp:number, maxHp:number, actor:number, amount:number, units:number[], unit:number, hits:{unit:number,damage:number}[]}>} */
   const events = []
   let time = 0, gold = 0, chests = 0, room = 0, depth = 0, enemyHp = 0, maxHp = 0, foe = ''
-  function emit(kind, text, duration, actor = -1, amount = 0, from = room) {
+  /** @type {number[]} */
+  let units = []
+  function emit(kind, text, duration, actor = -1, amount = 0, from = room, unit = -1, hits = []) {
     events.push({ start: time, end: time += duration, kind, text, room, from, depth,
-      hp: hp.slice(), gold, chests, foe, enemyHp, maxHp, actor, amount })
+      hp: hp.slice(), gold, chests, foe, enemyHp, maxHp, actor, amount, unit, units:units.slice(), hits })
   }
   function heal(amount) {
     let restored = 0
@@ -99,34 +111,47 @@ export function simulate(seed, route = 1) {
   }
   function fight(kind, roll) {
     const boss = kind === 'boss'
-    foe = boss ? bossName : kind === 'bat' ? 'Yösiipi' : 'Seittivahti'
-    maxHp = enemyHp = (boss ? 164 : kind === 'bat' ? 34 : 51) + roll(15)
-    // Independent recovery clocks, not alternate turns. A slot never waits for the other side.
-    const queue = party.flatMap((hero, i) => hp[i] ? [{ actor:i, due: hero.windup + roll(280), period:hero.period }] : [])
-    queue.push({ actor:-1, due: 540 + roll(1400), period:boss ? 1160 : 1320 })
-    const byTime = (a, b) => a.due - b.due || a.actor - b.actor
+    const pack = packs[kind]
+    foe = pack.name
+    units = Array.from({length:pack.count},()=>pack.hp+roll(pack.spread))
+    maxHp = enemyHp = units.reduce((a,b)=>a+b,0)
+    // Every creature owns a recovery clock. Break simultaneous contacts by stable slot ID.
+    const queue = party.flatMap((hero, i) => hp[i] ? [{ actor:i, unit:-1, due: hero.windup + roll(280), period:hero.period }] : [])
+    units.forEach((_,unit)=>queue.push({actor:-1, unit, due:670 + unit*pack.stagger + roll(boss?1200:760), period:pack.period+roll(150)}))
+    const byTime = (a,b) => a.due-b.due || a.actor-b.actor || a.unit-b.unit
     queue.sort(byTime)
     emit('encounter', `${foe} lähestyy`, queue[0].due)
     while (enemyHp && hp.some(Boolean)) {
-      const action = queue.shift()
-      const at = action.due
-      const attacking = action.actor >= 0
-      const alive = hp.flatMap((v, i) => v ? [i] : [])
+      const action = queue.shift(), at = action.due, attacking = action.actor>=0
+      const alive = hp.flatMap((v,i)=>v?[i]:[])
       const i = attacking ? action.actor : alive[roll(alive.length)]
-      const damage = attacking ? Math.min(enemyHp, party[i].power + roll(10)) : Math.min(hp[i], (boss ? 24 : 14) + roll(11))
-      if (attacking) enemyHp -= damage
-      else {
-        hp[i] -= damage
-        const nextAttack = queue.findIndex(q => q.actor === i)
-        if (!hp[i] && nextAttack !== -1) queue.splice(nextAttack, 1)
+      const unit = attacking ? units.findIndex(v=>v>0) : action.unit
+      const hits = []
+      let damage = 0
+      if (attacking) {
+        // Spill a single blow's remaining energy into adjacent living minions, never a corpse.
+        let power = party[i].power + roll(10)
+        for (let j=unit; j<units.length && power>0 && hits.length<3; j++) {
+          if (!units[j]) continue
+          const dealt = Math.min(power,units[j])
+          hits.push({unit:j,damage:dealt})
+          units[j]-=dealt; power-=dealt; damage+=dealt
+        }
+        enemyHp-=damage
+      } else {
+        damage = Math.min(hp[i],pack.power+roll(pack.roll))
+        hp[i]-=damage
       }
-      action.due += action.period
+      action.due+=action.period
       queue.push(action)
+      for(let j=queue.length-1;j>=0;j--) {
+        const q=queue[j]
+        if (!(q.actor<0 ? units[q.unit] : hp[q.actor])) queue.splice(j,1)
+      }
       queue.sort(byTime)
-      // Resolve ties deterministically within the same simulation tick.
-      const delay = enemyHp && hp.some(Boolean) ? Math.max(1, queue[0].due - at) : 660
-      if (attacking) emit('strike', `${party[i].name} osuu · −${damage}`, delay, i, damage)
-      else emit('hurt', hp[i] ? `${party[i].name} · −${damage} HP` : `${party[i].name} kaatui`, delay, i, damage)
+      const delay = enemyHp && hp.some(Boolean) ? Math.max(1,queue[0].due-at) : 660
+      if (attacking) emit('strike', `${party[i].name} osuu · −${damage}`,delay,i,damage,room,unit,hits)
+      else emit('hurt',hp[i]?`${party[i].name} · −${damage}`:`${party[i].name} kaatui`,delay,i,damage,room,unit)
     }
     if (!enemyHp && !boss) emit('clear', `${foe} kukistui`, 720)
   }
@@ -136,7 +161,7 @@ export function simulate(seed, route = 1) {
     room = id
     const r = map.rooms[id], back = visited.has(id) || id === 0
     const side = !map.path.includes(id)
-    foe = ''; enemyHp = maxHp = 0
+    foe = ''; enemyHp = maxHp = 0; units = []
     emit('walk', back ? 'Takaisin risteykseen' : side ? 'Sivupolulle' : 'Kohti pesää', 2550, -1, 0, from)
     if (back) continue
     if (!side) depth = r.depth
@@ -144,6 +169,7 @@ export function simulate(seed, route = 1) {
     const roll = dice(seed ^ Math.imul(id, 0x45d9f3b))
     if (r.kind === 'loot') {
       const amount = 8 + roll(13)
+      emit('open', 'Arkku avautuu', 1060)
       gold += amount; chests++
       const restored = heal(12)
       emit('loot', `+${amount} kultaa${restored ? ` · ryhmälle +${restored} HP` : ''}`, 1900, -1, amount)

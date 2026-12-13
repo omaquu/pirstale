@@ -973,7 +973,7 @@ export function BossCard25D({
   )
 }
 
-function BossHpPlaque({
+export function BossHpPlaque({
   bossId,
   bossName,
   bossHp,

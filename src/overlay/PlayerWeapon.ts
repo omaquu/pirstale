@@ -6,7 +6,7 @@ import { weaponStyle } from '../cards/equipment.mjs'
 import { goldPickupSway } from '../cards/varjolukkiCinematic.mjs'
 import type { GaussianModel } from './GaussianActor'
 import type { ActorSlot } from './InkActors'
-import { battleJointCount, createPlayerBattlePose, arrowJoint, playerModelScale, releaseMs, weaponJoint, weaponScale } from './playerBattlePose.js'
+import { battleJointCount, createPlayerBattlePose, arrowJoint, offhandJoint, playerModelScale, releaseMs, weaponJoint, weaponScale } from './playerBattlePose.js'
 import { attachPlayerWeapon, raidSplatUrl } from './playerWeaponParts'
 import { collectionBuffer } from './collectionBuffer'
 import { registerPlayerSocket } from './playerSockets'
@@ -23,6 +23,8 @@ export function usePlayerWeaponModel(model: GaussianModel, weapon: string | null
 export type PlayerPlayback = {
   ms: number; attackAt: number; hurtAt: number; danceAt: number; walkAge: number
   aim: [number, number, number]
+  lamp?: Vector3
+  stride?: number
 }
 
 export function usePlayerBattleSampler(slot: ActorSlot, reducedMotion: boolean, mount: RefObject<Group | null>, playback?: PlayerPlayback) {
@@ -58,7 +60,7 @@ export function usePlayerBattleSampler(slot: ActorSlot, reducedMotion: boolean, 
     if (playback) rig.aim.fromArray(playback.aim)
     else rig.aim.set(aimX,aimY,aimZ)
     rig.aim.applyMatrix4(rig.inverse.copy(rig.transform).invert())
-    rig.sample(pose,style,Boolean(followup),Boolean(shieldBash),age,0,rig.aim,clock,hurt,cheer,reducedMotion ? -1 : playback?.walkAge)
+    rig.sample(pose,style,Boolean(followup),Boolean(shieldBash),age,0,rig.aim,clock,hurt,cheer,reducedMotion ? -1 : playback?.walkAge,playback?.stride)
     // Crisp gentle hit flinch (slight jolt, never flopping flat on back!), dizzy stun sway/spin, and staggered knockdown crouch!
     if (!reducedMotion) {
       const flinch = hurt >= 0 && hurt < 0.42
@@ -97,6 +99,12 @@ export function usePlayerBattleSampler(slot: ActorSlot, reducedMotion: boolean, 
       for (let i = 0; i < battleJointCount; i++) {
         rig.joint.fromArray(pose, i * 16).premultiply(rig.rock).toArray(pose, i * 16)
       }
+    }
+    if (playback?.lamp) {
+      const bow = style==='bow'
+      playback.lamp.set(0, bow ? .13 : style ? .32 : 0, bow ? .055 : 0)
+        .multiplyScalar(weaponScale).applyMatrix4(rig.joint.fromArray(pose,(bow ? offhandJoint : weaponJoint)*16))
+        .applyMatrix4(rig.transform)
     }
     if (playback || (style!=='bow' && style!=='relic' && style!=='wand')) return
     const bone = style==='bow' ? arrowJoint : weaponJoint

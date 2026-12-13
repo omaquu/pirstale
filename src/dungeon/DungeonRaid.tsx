@@ -1,37 +1,41 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { heroPortraitFile } from '../cards/heroes.mjs'
+import { BossCard25D, BossHpPlaque } from '../overlay/RaidOverlayHud'
+import { paintBottomHudPlate } from '../overlay/raidGaugePaint'
 import { eventAt, party, routes, simulate } from './simulation.mjs'
 import { createPainter } from './draw'
 import { PartyLayer, type PartyBridge } from './PartyLayer'
 import { partyModels } from './partyModels.mjs'
 import './dungeon.css'
 
-function Crest() {
-  return <svg viewBox="0 0 56 60" width="48" height="52" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
-    <path d="M28 2 47 23 28 56 9 23Z M5 10 16 24 6 36M51 10 40 24 50 36 M4 22l16 8-7 14 M52 22 36 30l7 14"/>
-    <path d="M28 11 38 24 28 41 18 24Z" fill="#13413e"/><path d="M28 17 33 24 28 32 23 24Z" fill="#8cf7d2" stroke="none"/>
-  </svg>
-}
-function Coin() {
-  return <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
-    <ellipse cx="10" cy="15" rx="8" ry="3"/><path d="M2 15v4c0 4 16 4 16 0v-4M7 12V8m15 0v5q0 2-4 3"/>
-    <ellipse cx="14.5" cy="8" rx="7.5" ry="3"/>
-  </svg>
+const base=import.meta.env.BASE_URL
+
+function Health({hp,max}:{hp:number;max:number}) {
+  const ref=useRef<HTMLCanvasElement>(null)
+  useEffect(()=>paintBottomHudPlate(ref.current!,hp,max,0,{}),[hp,max])
+  return <canvas ref={ref} width={148} height={44} aria-label={`${hp}/${max} HP`}/>
 }
 
 export default function DungeonRaid() {
   const query = new URLSearchParams(location.search)
   const preview = query.get('preview') === '1' && query.get('obs') !== '1'
   const [seed,setSeed] = useState(() => /^\d{1,9}$/.test(query.get('seed') ?? '') ? Number(query.get('seed')) : 55)
-  const [route,setRoute] = useState(1)
+  const [route,setRoute] = useState(()=>query.get('route')==='0'?0:query.get('route')==='2'?2:1)
+  const [panel,setPanel]=useState(()=>innerWidth>=1100)
+  const [backdrop,setBackdrop]=useState(false)
+  const foreground=useRef<HTMLCanvasElement>(null)
   const [speed,setSpeed] = useState(1)
   const [paused,setPaused] = useState(false)
   const run = useMemo(() => simulate(seed,route),[seed,route])
   const canvas = useRef<HTMLCanvasElement>(null)
-  const bridge = useRef<PartyBridge>({ frame:[] })
+  const bridge = useRef<PartyBridge>({ frame:[], lamps:[], tags:[] })
   const [members,setMembers] = useState<ReturnType<typeof partyModels> | null>(null)
   const [ready,setReady] = useState(false)
-  const onReady = useCallback(()=>setReady(true),[])
+  const elapsed = useRef(0)
+  const draw = useRef<ReturnType<typeof createPainter> | null>(null)
+  const onReady = useCallback(()=>{
+    setReady(true)
+    draw.current?.(eventAt(run,elapsed.current),elapsed.current)
+  },[run])
   useEffect(() => {
     // Read one public local snapshot. Never join a raid or request a player profile.
     const controller = new AbortController()
@@ -45,9 +49,7 @@ export default function DungeonRaid() {
     return () => { active=false; clearTimeout(timer); controller.abort() }
   },[])
   const progress = useRef<HTMLInputElement>(null)
-  const elapsed = useRef(0)
   const [beat,setBeat] = useState(run.events[0])
-  const draw = useRef<ReturnType<typeof createPainter> | null>(null)
   const seek = (ms: number) => {
     elapsed.current = ms
     const event = eventAt(run,ms)
@@ -56,7 +58,7 @@ export default function DungeonRaid() {
     if (progress.current) progress.current.value = String(ms)
   }
   useEffect(() => {
-    draw.current = createPainter(canvas.current!,run,bridge.current)
+    draw.current = createPainter(canvas.current!,foreground.current!,run,bridge.current)
     seek(0)
     return () => { draw.current = null }
   },[run])
@@ -81,51 +83,66 @@ export default function DungeonRaid() {
     return () => cancelAnimationFrame(frame)
   },[run,paused,speed,ready])
   const message = beat.actor>=0 && members ? beat.text.replace(party[beat.actor].name,()=>members[beat.actor].name) : beat.text
-  const finished = beat.kind==='win'||beat.kind==='loss'
-  const fighting = beat.enemyHp>0 && !finished
-  const title = finished ? beat.kind==='win'?'Voitto':'Tappio' : fighting ? beat.foe :
-    beat.kind==='loot'?'Aarrearkku':beat.kind==='heal'?'Parantava lähde':beat.kind==='walk'?'Matkalla':'Seittiholvi'
-  const gold = <span className="dr-gold"><Coin/>{beat.gold} kultaa</span>
-  return <section className={`dr ${preview?'dr-preview':'dr-obs'}`} aria-label="Seittiholvi" data-seed={seed} data-event={beat.kind} data-ready={ready}>
-    {preview && <header className="dr-head">
-      <Crest/><div><small>Dungeon Raid</small><h1>Seittiholvi</h1></div>
-      <div className="dr-local"><strong>Paikallinen simulaatio</strong><span>Ei oikeita palkintoja tai korttikulumaa</span></div>
-    </header>}
+  const living=beat.units.filter(Boolean).length
+  const boss=beat.room===run.boss && beat.maxHp>0
+  const title=beat.kind==='win'?'Voitto':beat.kind==='loss'?'Tappio':beat.kind==='clear'?'Huone tyhjä':
+    beat.foe||(['open','loot'].includes(beat.kind)?'Aarrearkku':beat.kind==='heal'?'Parantava lähde':'Seittiholvi')
+  const controls=(<div className="trial-actions">
+    <button onClick={()=>setPaused(v=>!v)} aria-pressed={paused}>{paused?'Jatka':'Tauko'}</button>
+    <button aria-label={`Toistonopeus ${speed}×`} onClick={()=>setSpeed(v=>v===4?1:v*2)}>{speed}×</button>
+    <button onClick={()=>seek(0)}>Alusta</button>
+    <button onClick={()=>{setSeed(n=>n+1);setPaused(false)}}>Uusi retki</button>
+    <label>Reitti<select value={route} onChange={e=>setRoute(Number(e.target.value))}>
+      {routes.map((name,i)=><option value={i} key={name}>{name}</option>)}
+    </select></label>
+    <label>Siemen {seed}<input ref={progress} type="range" min="0" max={run.duration-1} defaultValue={elapsed.current} aria-label="Retken aikajana" onInput={e=>seek(Number(e.currentTarget.value))}/></label>
+    <button onClick={()=>seek(run.events.find(e=>e.start>elapsed.current && ['encounter','open','heal','win','loss'].includes(e.kind))?.start??0)}>Seuraava tapahtuma ›</button>
+    <button disabled={!run.events.some(e=>e.kind==='encounter' && e.units.length>=8)} onClick={()=>{
+      const swarm=run.events.find(e=>e.kind==='encounter' && e.units.length>=8)
+      if(swarm) seek(swarm.start+420)
+      if(innerWidth<1100) setPanel(false)
+    }}>Ötökkäparvi</button>
+    <small>Testiretki · Ei oikeita palkintoja tai korttikulumaa.</small>
+  </div>)
+  return <section className={`dr ${preview?'overlay dr-preview':'dr-obs'}${backdrop?' checkerboard':''}`} aria-label="Seittiholvi"
+    data-seed={seed} data-event={beat.kind} data-ready={ready} data-alive={living}>
+    {preview && <>
+      <header className="preview-toolbar">
+        <h1><img className="pirstale-logo" src={`${base}cards/pirstale-logo.webp`} alt="Pirstale"/></h1>
+        <div className="preview-actions">
+          <span className="table-status">Dungeon Raid · Seittiholvi</span>
+          <a href={`${base}play/`}>Pelaa</a><a href={`${base}korttipaja/`}>Korttipaja</a><a href={`${base}admin/`}>Admin</a>
+          <a href={`${base}overlay/?preview=1&boss=spider&hud=1`}>Bossiraidi</a>
+          <button onClick={()=>setBackdrop(v=>!v)} aria-pressed={backdrop}>Taustaruutu</button>
+          <a href={`${base}overlay/?obs=1&mode=dungeon&seed=${seed}&route=${route}`}>OBS-näkymä ↗</a>
+        </div>
+      </header>
+      <aside className="trial-panel">
+        <button className="trial-toggle" onClick={()=>setPanel(v=>!v)} aria-expanded={panel}>Testipöytä <span>{panel?'−':'+'}</span></button>
+        {panel && <div className="trial-body">{controls}</div>}
+      </aside>
+    </>}
     <div className="dr-stage">
       <div className="dr-view">
         <canvas ref={canvas} width={800} height={480} role="img" aria-label={`Seittiholvi · ${message}`}/>
         {members && <PartyLayer members={members} bridge={bridge} ready={onReady}/>}
-      </div>
-      {preview && <div className="dr-party">{party.map((h,i) => <div key={h.name} className={beat.hp[i]?'':'dr-dead'}>
-        <span className="dr-face" style={{borderColor:h.color}}><img src={`${import.meta.env.BASE_URL}cards/nyx/${heroPortraitFile(members?.[i].name ?? h.name)}`} alt=""/></span>
-        <div><strong>{members?.[i].name ?? h.name}</strong><span className="dr-hp"><i style={{width:`${100*beat.hp[i]/h.hp}%`,background:h.color}}/></span>
-          <span>{beat.hp[i]?`${beat.hp[i]} / ${h.hp} HP`:'Kaatunut'}</span></div>
-      </div>)}</div>}
-      {preview && <div className="dr-depth"><small>Syvyys</small><b>{beat.depth} <span>/ {run.path.length-1}</span></b>
-        <div className="dr-stones">{run.path.slice(1).map((id,i)=><i key={id} className={i<beat.depth?'is-lit':''}/>)}</div>
-        {gold}<span>{beat.chests} {beat.chests===1?'arkku':'arkkua'}</span>
-      </div>}
-      <div className="dr-status" role="status">
-        <small>{title}{fighting && ` · ${beat.enemyHp} / ${beat.maxHp} HP`}</small>
-        <strong>{ready ? message : 'Ladataan retkikuntaa…'}</strong>
-        {!preview && <div>Syvyys {beat.depth}/{run.path.length-1} {gold}</div>}
+        <canvas ref={foreground} width={1200} height={720} aria-hidden="true"/>
+        {members?.map(({name},i)=><div className="dr-foot" key={i} ref={tag=>{bridge.current.tags[i]=tag}}>
+          <div className={`actor-nameplate${beat.actor===i?' active':''}`} title={name}>{name}</div>
+          <Health hp={beat.hp[i]} max={party[i].hp}/>
+        </div>)}
       </div>
     </div>
-    {preview && <footer className="dr-deck">
-      <div className="dr-timeline"><span>Siemen {seed}</span>
-        <input ref={progress} type="range" min="0" max={run.duration-1} defaultValue="0" aria-label="Retken aikajana" onInput={e=>seek(Number(e.currentTarget.value))}/>
-        <button onClick={()=>seek(run.events.find(e=>e.start>elapsed.current && ['encounter','loot','heal','win','loss'].includes(e.kind))?.start ?? 0)}>
-          {finished?'Alkuun':'Seuraava tapahtuma'} <span aria-hidden="true">›</span></button>
+    <div className="raid-overlay-hud">
+      <div className="round-banner">Seittiholvi · {beat.depth}/{run.path.length-1}　<span>{beat.gold} kultaa</span> · {beat.chests} {beat.chests===1?'arkku':'arkkua'}</div>
+      <div className="dr-status" role="status">
+        {beat.maxHp>0 && beat.enemyHp>0 && beat.kind!=='loss' ?
+          <BossHpPlaque bossId="spider" bossName={boss?title:`${title} × ${living}`} bossHp={beat.enemyHp} bossMaxHp={beat.maxHp}
+            bossResistances={[]} bossWeaknesses={[]} chestMode={false}/> :
+          <div className="actor-nameplate active">{ready?`${title} · ${message}`:'Ladataan retkikuntaa…'}</div>}
       </div>
-      <div className="dr-controls">
-        <button className="dr-primary" onClick={()=>setPaused(v=>!v)}>{paused?'Jatka':'Tauko'}</button>
-        <button aria-label={`Toistonopeus ${speed}×`} onClick={()=>setSpeed(v=>v===4?1:v*2)}>{speed}×</button>
-        <button onClick={()=>seek(0)}>Alusta</button>
-        <label>Reitti<select value={route} onChange={e=>setRoute(Number(e.target.value))} title="Reitin vaihto aloittaa retken alusta">
-          {routes.map((name,i)=><option value={i} key={name}>{name}</option>)}
-        </select></label>
-        <button onClick={()=>{setSeed(n=>n+1);setPaused(false)}}>Uusi retki</button>
-      </div>
-    </footer>}
+      {boss && preview && <div className="dr-boss"><BossCard25D bossId="spider" bossName={beat.foe} bossHp={beat.enemyHp}
+        bossMaxHp={beat.maxHp} bossResistances={[]} bossWeaknesses={[]} chestMode={false}/></div>}
+    </div>
   </section>
 }

@@ -28,12 +28,12 @@ def prepare(source, ids):
             im.load()
             if 'A' in im.getbands() and im.getchannel('A').getextrema()[0] != 255:
                 raise ValueError(f'Expected an opaque illustration: {key}')
-            normalized = ImageOps.fit(im.convert('RGB'), (932,608), method=Image.Resampling.LANCZOS, centering=(.5,.4))
+            normalized = ImageOps.fit(im.convert('RGB'), (932,608), method=Image.Resampling.LANCZOS, centering=(.5, 0 if key == 'muumipappa' else .4))
             normalized.save(target, format='WEBP', quality=91, method=6)
             art[key] = {'source': image.name, 'size': list(im.size), 'sha256': meta['sha256'],
                         'provider': meta['provider'], 'requested_tier': meta['model'],
                         'prompt': meta['prompt'], 'runtime': target.relative_to(ROOT).as_posix(),
-                        'webp_sha256': digest(target)}
+                        'webp_sha256': digest(target), **({'input_image_count':meta['input_image_count']} if meta.get('input_image_count') else {})}
         print(key, target.stat().st_size)
     if len({v['sha256'] for v in art.values()}) != len(ids):
         raise ValueError('Duplicate artwork')

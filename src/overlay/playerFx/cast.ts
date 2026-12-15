@@ -268,6 +268,7 @@ export function drawSpell(b: Brush, spell: Spell, palette: string, t: number, o:
       b.ring(o,radius*.88,.013,color,.74,-t*3)
       break
     }
+    case 'nova': b.star(o,.72*(1-t),light); fragments(b,o,t,1.04,color,light,17); break
     case 'crit': b.star(o,.53*(1-t),white); fragments(b,o,t,.69,color,light,8); break
   }
 }

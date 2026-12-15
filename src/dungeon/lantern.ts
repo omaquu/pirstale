@@ -42,13 +42,46 @@ export function lanterns(tiles:Map<number,unknown>,bridge:PartyBridge) {
         }
       }
       ground.save(); ground.globalCompositeOperation='source-atop'; ground.translate(x,light.y); ground.scale(1,.63)
-      glow(ground,0,0,202* pulse,light.hue+'72'); ground.restore()
-      ground.save(); ground.globalCompositeOperation='source-atop';glow(ground,x,light.tip,91*pulse,light.hue+'36');ground.restore()
+      glow(ground,0,0,188* pulse,light.hue+'48'); ground.restore()
+      ground.save(); ground.globalCompositeOperation='source-atop';glow(ground,x,light.tip,91*pulse,light.hue+'29');ground.restore()
       fx.save();fx.globalCompositeOperation='lighter'
       glow(fx,x,light.tip,27*pulse,light.hue+'9a');glow(fx,x,light.tip,7,'#fff6b8eb')
       fx.restore()
     }
-    for(let i=0;i<values.length;i++) data.data[i*4+3]=255*values[i]
+    // On defeat, leave a dim patch around the surviving enemy rather than a
+    // blank frame. No fallen character emits a moving weapon light.
+    if(!lamps.some(l=>l.enabled) && bridge.world?.units.some(unit=>unit.show)) {
+      const enemy=bridge.world.units.find(unit=>unit.show)!
+      glow(ground,enemy.x,enemy.y,165,'#bc28486e')
+      for(let i=0;i<values.length;i++) {
+        const x=(i%field.width+.5)*step-400-enemy.x
+        const y=(Math.floor(i/field.width)+.5)*step-246-enemy.y
+        values[i]=.82*Math.max(0,1-x*x/36100-y*y/10000)**2
+      }
+    }
+    // The open chest keeps its own small pool of light as the hand lamps leave.
+    const chest=bridge.world?.chest
+    if(chest && chest.lid>0) {
+      const power=chest.opacity*chest.lid*.50
+      const x=400+chest.x, y=246+chest.y
+      for(let row=Math.max(0,Math.floor((y-60)/step));row<Math.min(field.height,(y+60)/step);row++) {
+        const dy=((row+.5)*step-y)/60
+        for(let col=Math.max(0,Math.floor((x-115)/step));col<Math.min(field.width,(x+115)/step);col++) {
+          const dx=((col+.5)*step-x)/115, f=Math.max(0,1-dx*dx-dy*dy)
+          const index=row*field.width+col
+          values[index]+=power*f*f*(1-values[index])
+        }
+      }
+    }
+    // A wall or tree rises above its foot in this projection. Lift a softer
+    // copy of the same occluded footprint, not a second unoccluded light.
+    const lift=Math.round(42/step)*field.width
+    for(let i=0;i<values.length;i++) {
+      const coverage=Math.max(values[i],.88*(values[i+lift]??0),.56*(values[i+2*lift]??0))
+      const row=Math.floor(i/field.width), col=i%field.width
+      const feather=Math.min(1,row/9,(field.height-row-1)/9,col/9,(field.width-col-1)/9)
+      data.data[i*4+3]=255*coverage*feather
+    }
     brush.putImageData(data,0,0)
     ground.save();ground.imageSmoothingEnabled=true
     ground.globalCompositeOperation='destination-in';ground.drawImage(field,-400,-246,800,480)

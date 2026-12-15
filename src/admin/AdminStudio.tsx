@@ -84,6 +84,7 @@ function Broadcast() {
       <a className="st-link" href={obs} target="_blank" rel="noreferrer">Avaa <Icon name="external" /></a>
     </div>
     {copied === 'manual' && <label>Kopioi osoite käsin<input readOnly value={address} onFocus={event => event.target.select()} /></label>}
+    <a className="st-row" href={`${base}demo/`} target="_blank" rel="noreferrer">Striimidemo · valitse OBS-lähde <Icon name="external" /></a>
     <h3>Paikalliset kokeilut</h3>
     {links.map(([label, query]) => <a key={query} className="st-row" href={overlay + query} target="_blank" rel="noreferrer">{label}<Icon name="external" /></a>)}
   </section>

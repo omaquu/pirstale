@@ -46,15 +46,20 @@
   <body>
     <main>
       <h1>Pirstale Card Raid — Privacy Policy</h1>
-      <p class="meta">Last updated: December 3, 2026</p>
+      <p class="meta">Last updated: December 15, 2026 · <a href="#fi">Suomeksi</a></p>
 
       <p>
-        This Privacy Policy explains how the <strong>Pirstale Card Raid</strong> Twitch Extension and web companion
-        ("the Extension") collect, use, and store data when you interact with the Extension on Twitch or via the web.
+        This notice covers <strong>Pirstale Card Raid</strong> on the web and the separate Twitch Extension.
+        The web demo does not require the Extension. Your displayed name, card and gameplay can appear on the
+        shared overlay, in streams and in recordings, including those made by other people.
       </p>
 
       <h2>1. Information We Collect</h2>
       <ul>
+        <li><strong>Optional web sign-in:</strong> Twitch or Kick authorizes the game to read your provider
+          identifier and display name. The game server exchanges the authorization code, derives a game
+          profile ID and checks account restrictions. The two providers have separate profiles. Signing in
+          does not give the game permission to read or post chat messages.</li>
         <li>
           <strong>Twitch Extension Identifiers:</strong> When you use the Extension on Twitch, Twitch provides an
           opaque user identifier (and, only if you explicitly grant identity sharing in Twitch, your Twitch user ID
@@ -80,8 +85,9 @@
       <h2>3. Data Storage &amp; Third Parties</h2>
       <ul>
         <li>
-          Gameplay state is stored securely in Cloudflare Workers / Durable Objects and in your browser's
-          <code>localStorage</code> for local preferences.
+          The hosted web API stores gameplay profiles in SQLite on the operator's HP705 server. GitHub Pages
+          serves the site and Cloudflare routes API traffic. Your browser uses <code>localStorage</code> for
+          local game data and preferences and <code>sessionStorage</code> for the signed web session (up to 24 hours).
         </li>
         <li>
           We do <strong>not</strong> sell, rent, or share your personal information with advertisers or third-party
@@ -94,9 +100,9 @@
 
       <h2>4. Data Retention &amp; Deletion</h2>
       <p>
-        Gameplay profiles are retained only for as long as needed to provide your card collection inside the Extension.
-        You may revoke Extension identity access at any time from your Twitch Connections settings, clear your browser
-        <code>localStorage</code>, or request deletion of your gameplay profile by contacting the developer via the
+        Gameplay profiles persist between sessions. Signing out, clearing local data or revoking app access with
+        your provider does not delete your server profile or previously recorded broadcasts. Ask the developer
+        for a private channel to request access or deletion. Never post credentials or account IDs in the public
         project repository:
         <a href="https://github.com/omaquu/pirstale" target="_blank" rel="noreferrer">github.com/omaquu/pirstale</a>.
       </p>
@@ -110,14 +116,17 @@
 
       <hr />
 
-      <h2>Tietosuojaseloste (Suomi)</h2>
-      <p>
-        <strong>Pirstale Card Raid</strong> tallentaa ainoastaan pelin toiminnan kannalta välttämättömät tiedot:
-        Twitch Extensionin tunnisteen (sekä valinnaisen Twitch/Kick-käyttäjänimen, joka näytetään striimin 3D-pelipöydällä)
-        ja kerätyt kortit, varusteet sekä korttipakat. Tietoja säilytetään Cloudflare-palvelimella pelitallennusta varten,
-        eikä tietoja myydä tai luovuteta kolmansille osapuolille. Voit pyytää peliprofiilisi poistamista milloin tahansa
-        osoitteen <a href="https://github.com/omaquu/pirstale" target="_blank" rel="noreferrer">github.com/omaquu/pirstale</a> kautta.
-      </p>
+      <h2 id="fi">Tietosuojaseloste (Suomi)</h2>
+      <p lang="fi">Verkkopeli ei edellytä laajennusta. Kun kirjaudut Twitchillä tai Kickillä, palvelin hakee
+        palvelun käyttäjätunnisteen ja näyttönimen profiilin tunnistamista ja pelikieltojen tarkistusta varten.
+        Palveluilla on eri peliprofiilit. Kirjautuminen ei anna oikeutta lukea tai lähettää chat-viestejä.
+        Pelaajanimi, kortti ja pelitapahtumat voivat näkyä yhteisellä pöydällä ja päätyä lähetyksiin ja tallenteisiin.</p>
+      <p lang="fi">Pelitila, kortit, varusteet, palkinnot ja osallistuminen tallennetaan ylläpitäjän HP705-palvelimen
+        SQLite-tietokantaan. Sivustoa palvelee GitHub Pages ja API-liikenne kulkee Cloudflaren kautta. Selain säilyttää
+        paikalliset pelitiedot ja asetukset localStoragessa ja kirjautumisistunnon sessionStoragessa enintään 24 tuntia.
+        Uloskirjautuminen, selaintietojen tyhjennys tai valtuutuksen peruminen ei poista palvelinprofiilia tai tallenteita.
+        Pyydä <a href="https://github.com/omaquu/pirstale" target="_blank" rel="noreferrer">ylläpitäjältä</a>
+        yksityinen yhteystapa tietojen tarkistamiseen tai poistoon. Älä julkaise tunnisteita tai avaimia.</p>
     </main>
   </body>
 </html>

@@ -1,5 +1,7 @@
 import { starterHero } from '../cards/heroes.mjs'
 import { officialRaidBosses } from '../cards/raidBosses.mjs'
+import { chestRiseEnd, seaChestLid } from '../overlay/ikiTurso/cinematic.js'
+import { smooth } from './movement.mjs'
 
 export const party = [
   { name: 'Vesper', hp: 116, power: 23, windup: 820, period: 3240, color: '#91cdff' },
@@ -7,9 +9,40 @@ export const party = [
   { name: 'Astra', hp: 88, power: 20, windup: 2630, period: 2920, color: '#72efd7' },
 ]
 export const routes = ['Suorin reitti', 'Yksi aarre', 'Kaikki aarteet']
+const chestCents = 20
+export const coins = cents => `${Math.floor(cents/100)},${String(cents%100).padStart(2,'0')}`
+
+// Every participant keeps a share, including fallen companions. Move the extra
+// cents by one remainder block per chest, so even cumulative shares differ by ≤1.
+export function splitChest(count,index) {
+  if(!Number.isInteger(count) || count<1) throw new RangeError('Empty dungeon party')
+  const base=Math.floor(chestCents/count), extra=chestCents%count
+  return Array.from({length:count},(_,i)=>base+Number((i+index*extra)%count<extra))
+}
+
+// A walk names its destination at departure. Arrival, not that room ID change,
+// starts the fade. Keep the world anchor through any subsequent walk or encounter.
+/** @param {ReturnType<typeof simulate>} run */
+export function chestTrack(run) {
+  const tracks=run.events.flatMap((e,i)=>{
+    if(e.kind!=='open') return []
+    const exit=run.events.slice(i+1).find(next=>next.kind==='walk' && next.from===e.room)
+    return [{room:e.room, approach:run.events[i-1].start, open:e.start, arrival:exit?.end??Infinity}]
+  })
+  return ms=>{
+    const track=tracks.find(t=>ms>=t.approach && ms<t.arrival+1400)
+    if(!track) return null
+    return {
+      room:track.room,
+      lid:seaChestLid(chestRiseEnd+Math.max(0,ms-track.open-110)/1000),
+      opacity:1-smooth((ms-track.arrival)/1400),
+    }
+  }
+}
 export const spacing = 5
 export const bossName = officialRaidBosses.spider.name
-const width = 5, height = 4
+/** @returns {'vault'|'forest'|'desert'} */
+export const biomeId = name => name === 'forest' ? 'forest' : name === 'desert' ? 'desert' : 'vault'
 
 // Mulberry32. Keep layout, room contents and each encounter on independent streams.
 function dice(seed) {
@@ -22,7 +55,10 @@ function dice(seed) {
 }
 
 // A randomized spanning tree: a new chamber always has exactly one door back.
-export function maze(seed) {
+export function maze(seed, name = 'vault') {
+  const biome = biomeId(name)
+  const {width,height,salt} = biomes[biome]
+  seed ^= salt
   const pick = dice(seed), contents = dice(seed ^ 0x3f57b9)
   const rooms = Array.from({ length: width * height }, (_, id) => ({
     id, x: (id % width) * spacing, y: Math.floor(id / width) * spacing,
@@ -56,7 +92,7 @@ export function maze(seed) {
   // Every main path crosses a brood nest; side routes may contain more.
   for (const r of rooms) if (r.kind==='mite' && r.depth%3===0) r.kind='swarm'
   rooms[path[1]].kind='swarm'
-  return { rooms, path, boss }
+  return { rooms, path, boss, biome }
 }
 
 // Mark just the ancestor chains needed for the chosen chests; clear a room once even on return.
@@ -86,19 +122,41 @@ export const packs = {
   boss: { name:bossName, count:1, hp:164, spread:15, power:25, roll:11, period:1160, stagger:0 },
 }
 
-export function simulate(seed, route = 1) {
-  const map = maze(seed), itinerary = plan(map, route)
+// Keep these rehearsals local. Only the identity and art come from the raid catalogue.
+export const biomes = {
+  vault: { name:'Seittiholvi', width:5, height:4, salt:0, boss:officialRaidBosses.spider,
+    toward:'Kohti pesää', packs },
+  forest: { name:'Sarvilehto', width:4, height:5, salt:0xfef6, boss:officialRaidBosses.minotaur,
+    toward:'Kohti pyhää lehtoa', packs:{
+      swarm:{...packs.swarm, name:'Pistoparvi', hp:8, period:1920, stagger:190},
+      bat:{...packs.bat, name:'Kuukiitäjät', hp:21, period:2140},
+      mite:{...packs.mite, name:'Kärpässienet', hp:19, power:10, period:2350},
+      boss:{...packs.boss, name:officialRaidBosses.minotaur.name, hp:182, power:34, period:1640},
+    } },
+  desert: { name:'Auringonhauta', width:6, height:3, salt:0x5a4d, boss:officialRaidBosses.sandworm,
+    toward:'Kohti hiekkakuilua', packs:{
+      swarm:{...packs.swarm, name:'Skarabeet', hp:10, period:2640, power:3},
+      bat:{...packs.bat, name:'Korppisiivet', hp:17, power:15, period:1730},
+      mite:{...packs.mite, name:'Skorpionit', hp:16, power:14, stagger:570},
+      boss:{...packs.boss, name:officialRaidBosses.sandworm.name, hp:153, power:22, period:950},
+    } },
+}
+
+export function simulate(seed, route = 1, name = 'vault') {
+  const map = maze(seed,name), itinerary = plan(map, route)
+  const region = biomes[map.biome]
   const hp = party.map(hero => hero.hp)
   const visited = new Set()
   /** @type {Array<{start:number, end:number, kind:string, text:string, room:number, from:number, depth:number,
-   * hp:number[], gold:number, chests:number, foe:string, enemyHp:number, maxHp:number, actor:number, amount:number, units:number[], unit:number, hits:{unit:number,damage:number}[]}>} */
+   * hp:number[], cents:number, shares:number[], chests:number, foe:string, enemyHp:number, maxHp:number, actor:number, amount:number, units:number[], unit:number, hits:{unit:number,damage:number}[]}>} */
   const events = []
-  let time = 0, gold = 0, chests = 0, room = 0, depth = 0, enemyHp = 0, maxHp = 0, foe = ''
+  const shares=party.map(()=>0)
+  let time = 0, chests = 0, room = 0, depth = 0, enemyHp = 0, maxHp = 0, foe = ''
   /** @type {number[]} */
   let units = []
   function emit(kind, text, duration, actor = -1, amount = 0, from = room, unit = -1, hits = []) {
     events.push({ start: time, end: time += duration, kind, text, room, from, depth,
-      hp: hp.slice(), gold, chests, foe, enemyHp, maxHp, actor, amount, unit, units:units.slice(), hits })
+      hp: hp.slice(), cents:chests*chestCents, shares:shares.slice(), chests, foe, enemyHp, maxHp, actor, amount, unit, units:units.slice(), hits })
   }
   function heal(amount) {
     let restored = 0
@@ -111,7 +169,7 @@ export function simulate(seed, route = 1) {
   }
   function fight(kind, roll) {
     const boss = kind === 'boss'
-    const pack = packs[kind]
+    const pack = region.packs[kind]
     foe = pack.name
     units = Array.from({length:pack.count},()=>pack.hp+roll(pack.spread))
     maxHp = enemyHp = units.reduce((a,b)=>a+b,0)
@@ -162,17 +220,17 @@ export function simulate(seed, route = 1) {
     const r = map.rooms[id], back = visited.has(id) || id === 0
     const side = !map.path.includes(id)
     foe = ''; enemyHp = maxHp = 0; units = []
-    emit('walk', back ? 'Takaisin risteykseen' : side ? 'Sivupolulle' : 'Kohti pesää', 2550, -1, 0, from)
+    emit('walk', back ? 'Takaisin risteykseen' : side ? 'Sivupolulle' : region.toward, 2550, -1, 0, from)
     if (back) continue
     if (!side) depth = r.depth
     visited.add(id)
-    const roll = dice(seed ^ Math.imul(id, 0x45d9f3b))
+    const roll = dice(seed ^ region.salt ^ Math.imul(id, 0x45d9f3b))
     if (r.kind === 'loot') {
-      const amount = 8 + roll(13)
       emit('open', 'Arkku avautuu', 1060)
-      gold += amount; chests++
+      splitChest(shares.length,chests).forEach((value,i)=>{shares[i]+=value})
+      chests++
       const restored = heal(12)
-      emit('loot', `+${amount} kultaa${restored ? ` · ryhmälle +${restored} HP` : ''}`, 1900, -1, amount)
+      emit('loot', `Ryhmälle +${coins(chestCents)} kolikkoa${restored ? ` · +${restored} HP` : ''}`, 1900, -1, chestCents)
     } else if (r.kind === 'spring') {
       const restored = heal(24)
       emit('heal', restored ? `Ryhmälle +${restored} HP` : 'Ryhmä on täysissä voimissa', 1850)
@@ -180,7 +238,7 @@ export function simulate(seed, route = 1) {
     if (!hp.some(Boolean)) break
   }
   const won = hp.some(Boolean)
-  emit(won ? 'win' : 'loss', won ? `${bossName} kukistui!` : `Ryhmä kaatui · ${foe}`, 5000)
+  emit(won ? 'win' : 'loss', won ? `${region.boss.name} kukistui!` : `Ryhmä kaatui · ${foe}`, 5000)
   return { ...map, seed, route, events, duration: time, won }
 }
 

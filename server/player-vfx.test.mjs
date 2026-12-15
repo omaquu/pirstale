@@ -14,7 +14,7 @@ const mesh = new Mesh(), camera = new Camera()
 const origin = new Vector3(-1, .7, 2), target = new Vector3(0, 1, -2)
 const b = new Brush(320)
 function verify(fx) {
-  const spell = playerSpell(fx)
+  const spell = playerSpell(fx.from ? { ...fx, to: target } : { ...fx, position: target })
   assert.ok(spell, fx.effect)
   assert.ok(lifetime(spell, fx)>0)
   let visible = false

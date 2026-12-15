@@ -31,13 +31,15 @@ const tabs: Record<Tab, [string, string]> = {
   market: ['Huutokauppa', '⚖'], slots: ['Kasino', '❖'], wiki: ['Peliwiki', '▤'],
 }
 const basePath = import.meta.env.BASE_URL
+const streamDemo = import.meta.env.VITE_STREAM_DEMO === '1'
+const availableTab = (name:string) => !streamDemo || ['battle','inventory','wiki'].includes(name)
 const GameWiki = lazy(() => import('./GameWiki'))
 const PlayerAvatarEditor = lazy(() => import('./PlayerAvatarEditor'))
 const DuelRoom = lazy(() => import('./DuelRoom'))
 
 function activeTab(): Tab {
   const name = location.hash.slice(1).split('/')[0]
-  return Object.hasOwn(tabs, name) ? name as Tab : 'battle'
+  return Object.hasOwn(tabs, name) && availableTab(name) ? name as Tab : 'battle'
 }
 
 function goTo(tab: Tab) {
@@ -343,7 +345,7 @@ export default function PlayerHub() {
       </header>
       <div className="player-menubar">
         <nav className="player-tabs" aria-label="Pelaajasivu">
-        {(Object.entries(tabs) as [Tab, [string, string]][]).map(([id, [label, icon]]) => (
+        {(Object.entries(tabs) as [Tab, [string, string]][]).filter(([id])=>availableTab(id)).map(([id, [label, icon]]) => (
           <button type="button" key={id} aria-pressed={tab === id} onClick={() => goTo(id)}>
             <span aria-hidden="true">{icon}</span>{label}
             {id === 'inventory' && unreadLoot.length > 0 && <span className="vault-notice" aria-label="Uutta saalista">!</span>}
@@ -376,6 +378,7 @@ export default function PlayerHub() {
         </div>
         <div className="player-battle-sidebar">
           <section className="player-panel" aria-label="Raidiin osallistuminen">
+            {streamDemo && <p>Striimidemo · Valitse kortti Korttipajassa. Nimesi ja korttisi voivat näkyä lähetyksessä ja tallenteessa. <a href={`${basePath}privacy.html#fi`} target="_blank" rel="noreferrer">Tietosuoja</a></p>}
             <h2>{state?.ownDraft?.hero?.name ?? 'Pelikortti'}</h2>
             <div className="game-subnav">
               <button type="button" className="player-button"
@@ -384,6 +387,7 @@ export default function PlayerHub() {
                 {state?.ownSlotId ? 'Kortti pöydässä' : state?.ownQueuePosition ? 'Peru jonopaikka' : currentRound?.phase === 'PLAY_CARD' ? 'Lähetä kortti raidiin' : 'Liity seuraavaan raidiin'}
               </button>
               <a className="player-button" href={`${basePath}korttipaja/`}>Avaa Korttipaja</a>
+              {streamDemo && <a className="player-button" href={`${basePath}overlay/?preview=1&mode=usvavala`}>Kokeile Usvavalaa</a>}
             </div>
           </section>
         </div>

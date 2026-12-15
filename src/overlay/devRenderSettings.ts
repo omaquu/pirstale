@@ -201,7 +201,7 @@ export const DEFAULT_DEV_RENDER_SETTINGS: DevRenderSettings = {
   cameraPitch: 40,
   cameraZoom: 1.0,
   cinematicCamera: false,
-  tablePixelate: false,
+  tablePixelate: true,
   tableAdaptivePixels: false,
   tableSupersample2x: true,
   tableHardPixel: true,
@@ -566,6 +566,14 @@ function loadSettings(): DevRenderSettings {
   if (typeof window === 'undefined') return settings
   // An OBS browser source uses separate storage. Let its URL carry the video effects.
   const query = new URLSearchParams(window.location.search)
+  // Portable map raster, separate from player, card and text resolutions.
+  const mapGrid = query.get('mapPixel')
+  if (mapGrid && ['1','2','3','4','5','6'].includes(mapGrid) && (query.has('preview') || query.has('obs'))) {
+    settings.tablePixelate = mapGrid !== '1'
+    settings.tableHardPixel = true
+    settings.tableAdaptivePixels = false
+    settings.tablePixelSize = Number(mapGrid)
+  }
   // Portable review layout. Neither opening this URL nor changing arenas saves it.
   if (query.get('hud') === '1' && (query.get('obs') === '1' || query.get('preview') === '1')) {
     Object.assign(settings, {

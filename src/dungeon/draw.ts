@@ -8,10 +8,11 @@ import { buildTerrain, glow, oval, project, type Beat, type Brush, type Run } fr
 
 function motes(c:Brush, x:number, y:number, time:number, gold:boolean) {
   c.save(); c.globalCompositeOperation='lighter'
+  const opacity=c.globalAlpha
   for(let i=0;i<18;i++) {
     const t=(i*.373+time*.00076)%1
     const px=x+Math.sin(31*i+t*3)*(9+t*42), py=y-t*(64+i%5*7)
-    c.globalAlpha=Math.sin(t*Math.PI)
+    c.globalAlpha=opacity*Math.sin(t*Math.PI)
     glow(c,px,py,8,gold?'#ff8b29ad':'#48ddffbb')
     oval(c,gold?'#fff5b4':'#83ffef',px,py,1+Math.abs(Math.cos(i+t*13))*2,3)
   }
@@ -28,28 +29,37 @@ export function createPainter(canvas:HTMLCanvasElement, foreground:HTMLCanvasEle
     const t=clamp((ms-e.start)/(e.end-e.start)), clock=reduce?0:ms
     const room=run.rooms[e.room], from=run.rooms[e.from]
     const a=project(from.x,from.y), b=project(room.x,room.y)
-    const u=smooth(t), x=mix(a.x,b.x,u), y=mix(a.y,b.y,u)
-    const world=bridge.world=encounter(e,ms,x,y,reduce)
+    const u=smooth(t), centerX=mix(a.x,b.x,u), centerY=mix(a.y,b.y,u)
+    const world=bridge.world=encounter(e,ms,centerX,centerY,reduce)
     const {units,chest}=world
+    // Keep the opened chest inside the broadcast crop on the return walk.
+    // Move the entire projection, including the feet and lamps, not the prop.
+    const trailing=chest && chest.room!==e.room
+    const panX=trailing ? 108*smooth((chest.x-125)/210)*chest.opacity : 0
+    const panY=trailing ? Math.sign(chest.y)*42*smooth((Math.abs(chest.y)-50)/85)*chest.opacity : 0
+    const x=centerX+panX,y=centerY+panY
+    if(chest) {chest.x-=panX;chest.y-=panY}
     for(const ctx of [c,fx]) {
       const s=ctx.canvas.width/800
       ctx.setTransform(s,0,0,s,400*s,246*s)
       ctx.clearRect(-400,-246,800,480)
     }
+    c.imageSmoothingEnabled=false
     c.drawImage(image,-ox-x,-oy-y)
     const positions=party.map((_,i)=>move(sample(i,e,ms),i,e,ms,reduce))
     const alive=positions.filter(p=>p.visible)
     // As the front line falls, close the gap rather than attacking the last lamp from darkness.
     const advance=positions.reduce((lead,p)=>Math.min(lead,p.visible?p.x:0),0)
     const forward=alive.reduce((lead,p)=>Math.max(lead,p.x),advance)
+    for (const p of positions) {p.x-=panX;p.y-=panY}
     for (const p of units) {
-      p.x+=Math.min(0,forward)*.72
+      p.x+=Math.min(0,forward)*.72-panX
+      p.y-=panY
       const victim=positions[p.victim]
       if(victim){
         p.x=mix(p.x,victim.x+(world.kind==='boss'?57:32),p.leap*.9)
         p.y=mix(p.y,victim.y-5,p.leap*.9)
       }
-      if(!alive.length) p.show=false
       if(p.show) oval(c,'#06020abf',p.x,p.y,44*p.scale,17*p.scale)
     }
     bridge.frame=positions.map((p,i)=>{
@@ -64,13 +74,16 @@ export function createPainter(canvas:HTMLCanvasElement, foreground:HTMLCanvasEle
       return {...p,targetX:target?.x??78,targetY:target?.y??0}
     })
     bridge.render?.()
-    if (chest && chest.show>0) {
+    if (chest && chest.show>0 && chest.opacity>0) {
+      c.save();fx.save()
+      c.globalAlpha=fx.globalAlpha=chest.opacity
       oval(c,'#14080bcc',chest.x,chest.y,53*chest.show,17*chest.show)
       glow(c,chest.x,chest.y-12,(65+chest.lid*31)*chest.show,'#ffa33e9b')
       if(e.kind==='loot') {
         glow(fx,chest.x,chest.y-28,42,'#ffb537b7')
         motes(fx,chest.x,chest.y-26,clock,true)
       }
+      c.restore();fx.restore()
     }
     if(e.kind==='heal') {
       glow(c,62,0,100,'#0affd289');oval(c,'#254359',62,0,36,18);oval(c,'#64f8db',62,-4,34,14)

@@ -8,6 +8,8 @@ import { assembleCard, type BossKind, type ChestDrop, type PackReveal, type Prac
 import { cardStats, allConsumables, maxUses, practiceMaxHealth, rarity, starterDraft } from './cards/equipment.mjs'
 import { lilithHero } from './cards/heroes.mjs'
 import { createPracticeRaid, subscribeTable, useCatalogRevision, workshopFetch } from './cards/practice'
+import { startShowcase } from './overlay/showcase'
+import { stampPlayerFx } from './overlay/playerFx/catalog'
 import patchCatalog from './cards/patch-fx-catalog.json'
 import {
   attackEffectFor,
@@ -81,6 +83,7 @@ const controls = new URLSearchParams(location.search).get('obs') !== '1'
 const arenaEmbed = new URLSearchParams(location.search).get('arena') === '1'
 const meripoytaPage = relativePath === '/overlay/Iki-Turso-Meripoyta.html'
 const localPreview = preview && controls && !arenaEmbed
+const showcase = relativePath === '/overlay' && !controls && new URLSearchParams(location.search).get('mode') === 'showcase'
 const devEmbedded = localPreview && new URLSearchParams(location.search).get('dev') === '1'
 
 const demoGear = {
@@ -482,6 +485,7 @@ function Overlay() {
   }, [draft, table?.condition, wear, catalogRevision])
 
   useEffect(() => {
+    if (showcase) return startShowcase(setTable, requestedBoss)
     let previous: PracticeTable | undefined
     return subscribeTable((next) => {
       if (next.bossId) setLocalBoss(next.bossId)
@@ -2230,7 +2234,7 @@ function Overlay() {
       setLocalGuardAt(-Infinity)
       setLocalTicker('')
       setFlippedIds({})
-      if (roundActive && !demoTable) {
+      if (roundActive && !demoTable && !showcase) {
         workshopFetch('?admin=1', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -2383,6 +2387,7 @@ function Overlay() {
       if (ev.atMs > elapsed) break
       const ageMs = elapsed - ev.atMs
       const perfAt = nowPerf - ageMs
+      const fxStart = liveFx.length
       const authoredAt = round.startedAt + ev.atMs - performance.timeOrigin
       if (ageMs < 3600 && round.phase === 'REVEAL_AND_BATTLE') {
         const key = bossCastKey(ev)
@@ -4058,6 +4063,8 @@ function Overlay() {
           }
         }
       }
+      if (liveFx.length > fxStart) stampPlayerFx(liveFx, fxStart, ev.kind, perfAt, ev.slotId,
+        slotState.get(ev.slotId ?? '')?.draft.hero?.name, ev.nova)
     }
 
     if (jackpotShow && round.phase !== 'PLAY_CARD') {
@@ -4194,7 +4201,7 @@ function Overlay() {
       combatTicker: jackpotShow?.turns?.length && mimicShow?.revealAt === undefined ? '' : combatTicker,
       bossShout,
       hudCast,
-      liveFx: liveFx.slice(-10),
+      liveFx: liveFx.slice(-32),
       popups: [...popups, ...lootPopups],
     }
   }, [round, roundClock, landedCheers, landedLoot, lootPopups, catalogRevision])
@@ -4374,7 +4381,7 @@ function Overlay() {
         }
       : undefined
 
-  const combinedLiveFx = roundView ? [...roundView.liveFx, ...localLiveFx].slice(-8) : localLiveFx
+  const combinedLiveFx = roundView ? [...roundView.liveFx, ...localLiveFx].slice(-32) : localLiveFx
   const obsIdleFade = !arenaEmbed && !controls && !roundActive && !Number.isFinite(chestOpenAt) && !hit && !opening && localLiveFx.length === 0
   const activeBossName = kalmaActive ? 'Kalma' : kittActive ? 'K.I.T.T.' : sandwormActive ? 'Hiekkamato' : gunslingerActive ? 'Billy the Kid' : lilithActive ? 'Lilith' : godzillaActive ? 'Godzilla' : muumipappaActive ? 'Muumipappa' : wowPlayerActive ? 'WoW-pelaaja' : ikiActive ? 'Iki-Turso' : roundView ? roundView.bossName : bossId === 'mimic' && mimicPreview.revealAt === undefined ? 'Onnenpotti' : bossTitle(bossId)
   // Render pipeline is explicitly chosen in DevRenderPanel ('iki-react' = high-quality original Iki-Turso
@@ -4516,6 +4523,7 @@ function Overlay() {
   return (
     <main className={`${preview && backdrop ? 'overlay checkerboard' : 'overlay'}${obsIdleFade ? ' obs-hidden' : ''}${devEmbedded ? ' dev-embedded' : ''}`}
       style={preview && seaActive && backdrop ? { background: 'radial-gradient(ellipse at center, #101827, #090e17 75%)' } : undefined}>
+      {showcase && <div style={{position:'absolute',top:14,left:16,zIndex:15,font:'bold 13px system-ui',letterSpacing:2,color:'#ffe3a2',background:'#071321df',padding:'6px 12px',borderRadius:5}}>NÄYTÖS · USVAVALA</div>}
       <div className="scene">
         <ViewErrorBoundary fallback={<p className="scene-error">3D-näkymä ei käynnistynyt. Tarkista WebGL 2 ja selaimen laitteistokiihdytys.</p>}>
           <Suspense fallback={null}>
@@ -5234,11 +5242,16 @@ const previewQuery = new URLSearchParams(location.search)
 const DungeonRaid = lazy(() => import('./dungeon/DungeonRaid'))
 const BossArtGallery = lazy(() => import('./overlay/BossArtGallery'))
 const UsvaGallery = lazy(() => import('./viewer/UsvaGallery'))
+const StreamDemo = lazy(() => import('./admin/StreamDemo'))
 const dungeonPreview = relativePath === '/overlay' && (preview || !controls) && previewQuery.get('mode') === 'dungeon'
 const scenePreview = preview && relativePath === '/overlay' ? previewQuery.get('scene') : null
 const minotaurPreview = preview && relativePath === '/overlay' && previewQuery.get('arena') === 'minotaurus'
 createRoot(document.getElementById('root')!).render(
-  viewer ? (
+  relativePath === '/demo' ? (
+    <ViewErrorBoundary fallback={<p role="alert">Striimidemo ei latautunut.</p>}>
+      <Suspense fallback={null}><StreamDemo /></Suspense>
+    </ViewErrorBoundary>
+  ) : viewer ? (
     <ViewErrorBoundary
       fallback={
         <div className="workshop-message" role="alert">
@@ -5275,7 +5288,7 @@ createRoot(document.getElementById('root')!).render(
       <Suspense fallback={null}><BossArtGallery /></Suspense>
     </ViewErrorBoundary>
   ) : dungeonPreview ? (
-    <ViewErrorBoundary fallback={controls ? <p role="alert">Seittiholvi ei latautunut.</p> : null}>
+    <ViewErrorBoundary fallback={controls ? <p role="alert">Luolasto ei latautunut.</p> : null}>
       <Suspense fallback={null}><DungeonRaid /></Suspense>
     </ViewErrorBoundary>
   ) : scenePreview ? (

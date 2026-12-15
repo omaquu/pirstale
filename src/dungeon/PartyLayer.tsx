@@ -1,12 +1,13 @@
-import { Suspense, useEffect, useMemo, useRef, type RefObject } from 'react'
+import { Suspense, use, useEffect, useMemo, useRef, type RefObject } from 'react'
 import { Canvas, useFrame, useThree, useLoader } from '@react-three/fiber'
 import { raidSplatUrl } from '../overlay/playerWeaponParts'
-import { FileLoader, Vector3, type Group } from 'three'
+import { CustomBlending, FileLoader, Vector3, ZeroFactor, SrcAlphaFactor, type Group, type Mesh, type PlaneGeometry, type MeshBasicMaterial } from 'three'
+import { loadBullKing } from '../overlay/minotaur/regalia'
 import { IkiTreasureChest } from '../overlay/ikiTurso/IkiReferenceEffects'
 import { GaussianActor } from '../overlay/GaussianActor'
 import { broodModel, rigSampler, type Breed } from './brood'
 import type { World } from './encounters'
-import { packs } from './simulation.mjs'
+import { biomes, packs } from './simulation.mjs'
 import { ArenaArtLayer } from '../overlay/ArenaArtLayer'
 import type { ActorSlot } from '../overlay/InkActors'
 import { PlayerGaussian } from '../overlay/PlayerGaussian'
@@ -16,6 +17,7 @@ import type { partyModels, partyTracks } from './partyModels.mjs'
 export type PartyFrame = ReturnType<ReturnType<typeof partyTracks>> & { x:number; y:number; yaw:number; bank:number; targetX:number; targetY:number }
 export type PartyBridge = { frame: PartyFrame[]; world?:World; lamps:Vector3[]; tags:(HTMLDivElement|null)[]; render?: () => void }
 type Props = {
+  biome: keyof typeof biomes
   bridge: RefObject<PartyBridge>
   members: ReturnType<typeof partyModels>
   ready: () => void
@@ -27,11 +29,12 @@ const camera = { position: [0, Math.sin(pitch)*12, Math.cos(pitch)*12] as [numbe
 const options = { alpha:true, antialias:false, powerPreference:'high-performance' as const }
 
 const toZ=(y:number)=>(y+6)/(pixels*Math.sin(pitch))
-function Enemy({bridge,kind,index}: Pick<Props,'bridge'> & {kind:Breed;index:number}) {
+function Enemy({bridge,kind,index,biome}: Pick<Props,'bridge'|'biome'> & {kind:Breed;index:number}) {
   const root=useRef<Group>(null)
   const buffer=useLoader(FileLoader,raidSplatUrl,loader=>loader.setResponseType('arraybuffer')) as ArrayBuffer
-  const data=useMemo(()=>broodModel(kind,buffer),[kind,buffer])
-  const animate=useMemo(()=>rigSampler(kind),[kind])
+  const bull=kind==='boss' && biome==='forest' ? use(loadBullKing()) : null
+  const data=useMemo(()=>bull??broodModel(kind,buffer,biome),[kind,buffer,biome,bull])
+  const animate=useMemo(()=>rigSampler(kind,biome),[kind,biome])
   useFrame(()=>{
     const world=bridge.current.world, p=world?.units[index], node=root.current!
     node.visible=world?.kind===kind && !!p?.show
@@ -41,29 +44,43 @@ function Enemy({bridge,kind,index}: Pick<Props,'bridge'> & {kind:Breed;index:num
     node.scale.setScalar(p.scale)
   },-2)
   return <group ref={root} visible={false}>
-    <GaussianActor name={packs[kind].name} data={data} position={[0,0,0]} scale={kind==='boss'?.50:1} solidSurface={kind!=='boss'}
-      sample={pose=>{const p=bridge.current.world?.units[index]; if(p) animate(pose,p.phase,p.fold)}} />
+    <GaussianActor name={biomes[biome].packs[kind].name} data={data} position={[0,0,0]} scale={kind==='boss'?(bull?.45:.50):1} solidSurface={kind!=='boss'}
+      sample={pose=>{const p=bridge.current.world?.units[index]; if(p) animate(pose,p.phase,p.fold,p.leap,p.age)}} />
   </group>
 }
 
 function Vault({bridge}:Pick<Props,'bridge'>) {
   const chest=useRef<Group>(null)
+  const fade=useRef<Mesh<PlaneGeometry,MeshBasicMaterial>>(null)
   useFrame(()=>{
     const item=bridge.current.world?.chest,node=chest.current!
-    node.visible=!!item && item.show>.01
+    node.visible=!!item && item.show>.01 && item.opacity>0
+    fade.current!.visible=node.visible && !!item && item.opacity<1
     if(!item || !node.visible) return
+    fade.current!.material.opacity=item.opacity
     node.position.set(item.x/pixels,0,toZ(item.y))
-    node.scale.setScalar(item.show*.74)
+    node.scale.setScalar(item.show*.68)
   },-2)
-  return <group ref={chest} rotation-y={-.41} visible={false}>
-    <IkiTreasureChest position={[0,-1.132,-.18]} lidAngle={()=>bridge.current.world?.chest?.lid??0}/>
-  </group>
+  // Fade the resolved RGBA, not individual overlapping splats. The isolated chest
+  // composites at order 4 on transparent black; the party is drawn only after this pass.
+  return <>
+    <group ref={chest} rotation-y={-.41} visible={false}>
+      <IkiTreasureChest position={[0,-1.132,-.18]} lidAngle={()=>bridge.current.world?.chest?.lid??0}/>
+    </group>
+    <mesh ref={fade} visible={false} renderOrder={5} frustumCulled={false} rotation-x={-pitch}>
+      <planeGeometry args={[12,8]}/>
+      <meshBasicMaterial transparent depthTest={false} depthWrite={false} blending={CustomBlending}
+        blendSrc={ZeroFactor} blendDst={SrcAlphaFactor}/>
+    </mesh>
+  </>
 }
 
-function Company({ members, bridge, ready }: Props) {
+function Company({ members, bridge, ready, biome }: Props) {
   const roots = useRef<(Group|null)[]>([])
   const advance = useThree(state => state.advance)
   const size = useThree(state => state.size)
+  const setDpr = useThree(state => state.setDpr)
+  useEffect(()=>setDpr(560/size.width),[size.width,setDpr])
   const reduced = useMemo(() => matchMedia('(prefers-reduced-motion: reduce)').matches, [])
   const actors = useMemo(() => members.map(({ draft }, i) => {
     const slot: ActorSlot = { id:`dungeon-${i}`, draft, position:[0,0,0], yaw:0, scale:.69 }
@@ -100,14 +117,13 @@ function Company({ members, bridge, ready }: Props) {
     return () => { delete channel.render }
   },[advance,bridge,ready,size])
 
-  return <ArenaArtLayer kind="actors" renderOrder={4}>
+  return <><Vault bridge={bridge}/><ArenaArtLayer kind="actors" renderOrder={6}>
     {actors.map(({slot,playback},i) => <group key={slot.id} ref={node=>{roots.current[i]=node}}>
       <PlayerGaussian slot={slot} playback={playback} reducedMotion={reduced}/>
     </group>)}
     {(Object.keys(packs) as Breed[]).flatMap(kind=>Array.from({length:packs[kind].count},(_,index)=>
-      <Enemy key={`${kind}-${index}`} kind={kind} index={index} bridge={bridge}/>))}
-    <Vault bridge={bridge}/>
-  </ArenaArtLayer>
+      <Enemy key={`${kind}-${index}`} kind={kind} index={index} bridge={bridge} biome={biome}/>))}
+  </ArenaArtLayer></>
 }
 
 export function PartyLayer(props: Props) {

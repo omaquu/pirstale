@@ -29,6 +29,17 @@ export function coveredBySpotlight(scene: Scene, fx: PatchFxSpec) {
 
 export function drawDefense(b: Brush, slot: ActorSlot, now: number, reduced: boolean) {
   if (slot.fallen) return
+  // Aamukehä grants permanent defense; it is not an on-hit proc.
+  if (slot.draft?.hero?.skill === 'aura' && !Number.isFinite(slot.cheerAt)) {
+    const p = b.point(...slot.position)
+    p.y += .085*slot.scale
+    const a = reduced ? 0 : now*.0013
+    for (let i=0;i<3;i++) {
+      const angle = a+i*2*Math.PI/3
+      b.ring(p,.31*slot.scale,.025*slot.scale,0xffd871,.79,angle,1.7)
+      b.star(b.offset(p,.30*slot.scale*Math.cos(angle),.018,.30*slot.scale*Math.sin(angle)),.052*slot.scale,0xfff6cf,.92)
+    }
+  }
   const dodge = slot.dodgeAt ?? -Infinity, block = slot.guardAt ?? -Infinity
   const age = now-Math.max(dodge,block)
   if (age<0 || age>=650) return

@@ -29,6 +29,6 @@ test('the chest opens before the reward and no new gold appears on the opening f
   const i=events.findIndex(e=>e.kind==='loot')
   assert.equal(events[i-1].kind,'open')
   assert.ok(events[i].start-events[i-1].start>=880)
-  assert.equal(events[i-1].gold,0)
-  assert.ok(events[i].gold>0)
+  assert.equal(events[i-1].cents,0)
+  assert.equal(events[i].cents,20)
 })

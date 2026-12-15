@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { ArenaArtLayer } from '../ArenaArtLayer'
 import { GaussianActor, type GaussianModel } from '../GaussianActor'
 import { TABLE_SLOT_COUNT, tableSlotTransform } from '../formation'
 import { buildScene } from './kalma.js'
@@ -56,8 +57,10 @@ export function GraveyardTerrain() {
       <cylinderGeometry args={[4.30, 4.19, .628, 96]} />
       <meshStandardMaterial color="#252e2d" roughness={.95} />
     </mesh>
-    <GaussianActor name="Kalma · kalmisto" data={data} position={cemeteryOrigin}
-      scale={cemeteryScale} sample={staticPose} artLayer="table" solidSurface />
+    <ArenaArtLayer kind="table" solidSurface renderOrder={1}>
+      <GaussianActor name="Kalma · kalmisto" data={data} position={cemeteryOrigin}
+        scale={cemeteryScale} sample={staticPose} artLayer="table" solidSurface />
+    </ArenaArtLayer>
     <mesh position-y={.001} rotation-x={-Math.PI / 2} scale={[radii[0], radii[1], 1]} receiveShadow renderOrder={2}>
       <circleGeometry args={[1, 96]} />
       <shadowMaterial transparent opacity={.45} depthWrite={false} />

@@ -96,7 +96,8 @@ test('seed 55: stable replay, time boundaries and strategies share the same maze
   assert.equal(run.duration,61835)
   assert.ok(run.events.some((e,i) => e.kind === 'strike' && run.events[i-1]?.kind === 'strike'))
   assert.equal(run.events.at(-1).kind,'win')
-  assert.equal(run.events.at(-1).gold,15)
+  assert.equal(run.events.at(-1).cents,20)
+  assert.deepEqual(run.events.at(-1).shares,[7,7,6])
   for (const e of run.events) {
     assert.equal(eventAt(run,e.start),e)
     assert.equal(eventAt(run,e.end-1),e)
@@ -127,9 +128,10 @@ test('each walk uses an exit, loot and fights resolve once, fallen heroes cannot
         }
         if (e.kind==='loot') {
           assert.ok(!loot.has(e.room)); loot.add(e.room)
-          assert.equal(e.gold,previous.gold+e.amount)
-          assert.ok(e.amount>=8 && e.amount<=20)
-        } else assert.equal(e.gold,previous.gold)
+          assert.equal(e.cents,previous.cents+e.amount)
+          assert.equal(e.amount,20)
+        } else assert.equal(e.cents,previous.cents)
+        assert.equal(e.shares.reduce((a,b)=>a+b),e.cents)
         if (e.kind==='encounter') {
           assert.ok(!fights.has(e.room)); fights.add(e.room)
           assert.ok(e.hp.some(Boolean))

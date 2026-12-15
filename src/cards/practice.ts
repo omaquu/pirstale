@@ -21,6 +21,8 @@ const configuredTableUrl = configuredApiBase
   : DEFAULT_TABLE_URL
 
 function resolveTableUrl(): string {
+  // Public builds must never send a player's session to a link-supplied host.
+  if (import.meta.env.PROD) return configuredTableUrl
   try {
     const params = new URLSearchParams(window.location.search)
     const apiParam = params.get('api')
@@ -391,11 +393,13 @@ export function subscribeTable(onState: (table: PracticeTable) => void, onConnec
 }
 
 // Test controls use the real combat engine with a disposable, browser-only table.
-export function createPracticeRaid() {
+export function createPracticeRaid(showcase = false) {
   let table: unknown
   const profiles = new Map<string, unknown>()
   const engine = createWorkshopEngine({
     allowPreviewBosses: true,
+    showcase,
+    rewardWindowMs: showcase ? 8500 : undefined,
     storage: {
       getTable: async () => table,
       setTable: async (value: unknown) => { table = value },

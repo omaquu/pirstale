@@ -47,6 +47,7 @@ import { activeHeroPacks, availableHeroPacks, findHeroPack, grantHeroPacks, hero
 import { randomLosingSymbols, readHold, resolveHeldSpin, readDouble, doubleOfferAfter, resolveDouble, resolveSlotSpin, spinCostCents } from '../src/player/slotMachine.mjs'
 import { drawRoulettePocket, parseRouletteWagers, rouletteColor, rouletteReturn } from '../src/player/roulette.mjs'
 import { drawHero, heroUltimateOf, lilithHero, starterHero, tiers } from '../src/cards/heroes.mjs'
+import { usvavala, usvaPack } from '../src/cards/usvavala.mjs'
 import { readAppearance, sameAppearance } from '../src/cards/appearance.mjs'
 import {
   allConsumables,
@@ -2577,7 +2578,7 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
 
 /**
  * Runtime-agnostic workshop engine backed by an async storage adapter.
- * @param {{ storage: any, playWindowMs?: number, rewardWindowMs?: number, onBroadcast?: ((pub: any) => void) | null, allowPreviewBosses?: boolean }} options
+ * @param {{ storage: any, playWindowMs?: number, rewardWindowMs?: number, onBroadcast?: ((pub: any) => void) | null, allowPreviewBosses?: boolean, showcase?: boolean }} options
  */
 export function createWorkshopEngine({
   storage,
@@ -2585,6 +2586,7 @@ export function createWorkshopEngine({
   rewardWindowMs = 120000,
   onBroadcast = null,
   allowPreviewBosses = false,
+  showcase = false,
 }) {
   const selectableBossId = allowPreviewBosses ? raidBossId : liveRaidBossId
   function rewardPhase(previous, now) {
@@ -3396,8 +3398,15 @@ export function createWorkshopEngine({
         }
       }
       for (let i = 0; slots.length < desiredCount && i < botTemplates.length; i++) {
-        const bot = botTemplates[i]
-        const cond = { ...freshCondition, ult: i % 2 === 1 ? 85 : 30 }
+        const base = botTemplates[i]
+        // Only a disposable rehearsal engine can opt into the printed roster.
+        const print = allowPreviewBosses && showcase ? usvavala[usvavala.length-1-i] : undefined
+        const bot = print ? {
+          ...base, player: print.name, background: usvaPack.background,
+          weapon: weapons.find(w=>w.role===print.affinity)?.id ?? base.weapon,
+          hero: { ...base.hero, name:print.name, tier:print.tier, affinity:print.affinity, lore:print.lore, packId:usvaPack.id },
+        } : base
+        const cond = { ...freshCondition, ult: print?.ultimate ? 100 : i % 2 === 1 ? 85 : 30 }
         const view = conditionOf(bot, cond, catalogRules)
         slots.push({
           id: nextId(),

@@ -113,7 +113,7 @@ export function WornHeroFace({ card, wear, curlWear, wearSeed, deltas, showBack 
       if (!active || !output || !print || !frame) return
       print.clearRect(0, 0, width, height)
       if (showBack) {
-        paintCardBack(frame, card, wear, wearSeed)
+        paintCardBack(frame, card, wear, wearSeed, render)
       } else {
         paintPrintedArtwork(print, card, render, pan)
         paintFace(frame, card, angle, wear, deltas, wearSeed)

@@ -1,5 +1,6 @@
 import { CanvasTexture, SRGBColorSpace } from 'three'
 import { paintFace } from '../cards/face'
+import { fixedHero } from '../cards/usvavala.mjs'
 import { stockTile } from '../cards/stock'
 import { paintRaggedEdgeRim, paintWearOverlay } from '../cards/wear'
 import { finishes } from '../cards/equipment.mjs'
@@ -61,8 +62,38 @@ export function cardFront(card: Card, wear = 0) {
   return drawTexture(512, 720, (ctx) => paintFace(ctx, card, 0, wear))
 }
 
-export function paintCardBack(ctx: CanvasRenderingContext2D, card: Card, wear = 0, seed = 1) {
+let ravenBack: HTMLImageElement | undefined
+const pendingBacks = new WeakMap<CanvasRenderingContext2D, Card>()
+
+export function paintCardBack(ctx: CanvasRenderingContext2D, card: Card, wear = 0, seed = 1, onDecoded?: () => void) {
   ctx.clearRect(0, 0, 512, 720)
+  pendingBacks.delete(ctx)
+  if (fixedHero(card.name)) {
+    if (!ravenBack) {
+      ravenBack = new Image()
+      ravenBack.src = `${import.meta.env.BASE_URL}cards/nyx/usvavala/reverse.webp`
+    }
+    if (ravenBack.complete && ravenBack.naturalWidth) {
+      ctx.save()
+      ctx.beginPath(); ctx.roundRect(2,2,508,716,23); ctx.clip()
+      ctx.drawImage(ravenBack,0,0,512,720)
+      if (wear > .04) {
+        ctx.translate(512,0); ctx.scale(-1,1)
+        paintWearOverlay(ctx,wear,seed,false,.35,false)
+        paintRaggedEdgeRim(ctx,wear,seed)
+      }
+      ctx.restore()
+      return
+    }
+    if (!ravenBack.complete) {
+      pendingBacks.set(ctx,card)
+      ravenBack.addEventListener('load',()=>{
+        if (pendingBacks.get(ctx)!==card) return
+        paintCardBack(ctx,card,wear,seed)
+        onDecoded?.()
+      },{once:true})
+    }
+  }
   ctx.save()
   const accent = finishes[card.grade].color
   cardBorder(ctx, accent)
@@ -236,7 +267,8 @@ export function paintCardBack(ctx: CanvasRenderingContext2D, card: Card, wear = 
 }
 
 export function cardBack(card: Card, wear = 0, seed = 1) {
-  return drawTexture(512, 720, (ctx) => paintCardBack(ctx, card, wear, seed))
+  const texture: CanvasTexture = drawTexture(512, 720, ctx => paintCardBack(ctx, card, wear, seed, () => { texture.needsUpdate = true }))
+  return texture
 }
 
 function seededRng(seed: number) {

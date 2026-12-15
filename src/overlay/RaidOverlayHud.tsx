@@ -432,12 +432,12 @@ function RealHeroCard25D({
   useLayoutEffect(() => {
     if (slot.fallen) return
     const ctx = frameRef.current?.getContext('2d')
-    if (ctx) {
-      paintFace(ctx, liveCard, 0.18, scratchWear, undefined, wearSeed)
-      if (activeMode) {
-        paintHeroActiveActionGlow(ctx, liveCard, activeMode)
-      }
+    const print = (angle:number) => {
+      if (!ctx) return
+      paintFace(ctx, liveCard, angle, scratchWear, undefined, wearSeed)
+      if (activeMode) paintHeroActiveActionGlow(ctx, liveCard, activeMode)
     }
+    print(.18)
     const wctx = wearRef.current?.getContext('2d')
     if (wctx) {
       wctx.clearRect(0, 0, faceSize.width, faceSize.height)
@@ -445,7 +445,19 @@ function RealHeroCard25D({
         paintWearOverlay(wctx, scratchWear, wearSeed, true, 0.18, true)
       }
     }
-  }, [liveCard, scratchWear, wearSeed, slot.fallen, activeMode])
+    // Only the large active card needs moving foil. Keep the queue cheap and still.
+    if (compact || isOutgoing || !fixedHero(liveCard.name) ||
+        (liveCard.grade !== 'unique' && liveCard.tierId !== 'epic')) return
+    const motion = matchMedia('(prefers-reduced-motion: reduce)')
+    let last = 2
+    const timer = window.setInterval(() => {
+      const step = motion.matches ? 2 : Math.round(9 * Math.sin(performance.now() * .0012 + tiltPhase))
+      if (step === last) return
+      last = step
+      print(step / 12)
+    }, 90)
+    return () => clearInterval(timer)
+  }, [liveCard, scratchWear, wearSeed, slot.fallen, activeMode, compact, isOutgoing, tiltPhase])
 
   const denom = Math.max(1, liveMaxHp, liveHp + shieldHp)
   const hpPct = Math.max(0, Math.min(100, (liveHp / denom) * 100))

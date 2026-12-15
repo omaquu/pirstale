@@ -179,7 +179,7 @@ function CurledMesh({
       const reverse = (oppositeTexture.image as HTMLCanvasElement).getContext('2d')
       if (!ctx || !reverse) return
       const front = showBack ? reverse : ctx
-      paintCardBack(showBack ? ctx : reverse, card, scratchWear, wearSeed)
+      paintCardBack(showBack ? ctx : reverse, card, scratchWear, wearSeed, repaint)
       front.clearRect(0, 0, faceSize.width, faceSize.height)
       paintPrintedArtwork(front, card, repaint)
       const fctx = faceCanvas.getContext('2d')

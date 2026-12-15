@@ -334,7 +334,7 @@ export function assembleCard(draft: Draft, condition = freshCondition, rules?: R
     tierId: tier.id,
     tierLabel: tier.label,
     player: draft.player,
-    grade: cardGrade(draft),
+    grade,
     background: draft.background,
     condition: conditionOf(draft, condition, rules),
     stats,

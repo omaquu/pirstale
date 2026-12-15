@@ -3,7 +3,7 @@ export const usvavala = [
   { id:'sumu', name:'Sumu', title:'Savunoita', tier:0, affinity:'Taikuri',
     lore:'Sumu heittää kiukaalle kauhallisen vettä ja päästää savulinnun etsimään eksyneitä.' },
   { id:'vaski', name:'Vaski', title:'Kellotaikuri', tier:0, affinity:'Taikuri',
-    lore:'Vasken messinkikuoriainen käy aina minuutin edellä. Se ehtii varoittaa isäntäänsä juuri ajoissa.' },
+    lore:'Vasken messinkikuoriainen käy aina minuutin edellä. Se ehtii varoittaa Vaskia juuri ajoissa.' },
   { id:'kajo', name:'Kajo', title:'Majakkasotilas', tier:0, affinity:'Lähitaistelija',
     lore:'Kajo pitää lyhtyä rannalla vielä kauan sen jälkeen, kun majakan tuli on sammunut.' },
   { id:'sara', name:'Sara', title:'Rajavartija', tier:0, affinity:'Jousiampuja',
@@ -30,7 +30,7 @@ export const usvavala = [
     ultimate:{ name:'Kaamoskehä', template:'Vesper', summary:'Kaamoskehä (2.25× jääisku)' } },
 ]
 
-export const usvaPack = { id:'usvavala', name:'Usvavala', theme:'Pohjolan noidat ja erämaiden vartijat',
+export const usvaPack = { id:'usvavala', name:'Usvavala', theme:'Revontulten valtiattaret',
   color:'#83ebcf', background:'forest', portrait:'usvavala/halla.webp', heroes:usvavala.map(h=>h.name), active:true }
 const fixed = new Map(usvavala.map(h=>[h.name,h]))
 if (fixed.size!==usvavala.length || usvavala.filter(h=>h.tier===5).length>1) throw new Error('Invalid printed series')

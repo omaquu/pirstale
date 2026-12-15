@@ -83,7 +83,7 @@ function RaidCardPrint({ card, back, wear, pixelSize, dither }: {
     const ctx = source.getContext('2d')
     if (!ctx) return
     const seed = cardWearSeed(face.wearId)
-    if (back) paintCardBack(ctx, face, wear, seed)
+    if (back) paintCardBack(ctx, face, wear, seed, () => copy())
     else paintFace(ctx, face, 0, wear, undefined, seed)
     const copy = () => {
       const output = canvas.current

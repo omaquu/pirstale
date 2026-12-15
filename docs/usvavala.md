@@ -20,7 +20,15 @@ Harvinaisuus on osa hahmon tunnistetta. Tässä sarjassa ei ole Uncommon-painoks
 
 ## Kuvitus
 
-[Hyväksytty kuvaresepti](korttikuvituksen-tyyli.md) · [kehotteet ja tarkisteet](usvavala-art.json). Hermes ImageGen / OpenAI Codex generoi 12 erillistä vaakamaalausta sekä pussin käyttäen pelin Dark-pakkaa sommitteluviitteenä. PNG:t: `../Raidistudio-esikatselu/Usvavala/ImageGen`. Pelin kuvaikkuna on 466 × 304, värikartta 932 × 608 WebP. Pussin oma koko on 532 × 780. Pelissä ei tehdä generointikutsuja.
+[Aiheet ja tarkisteet](usvavala-art.json). Uusi ulkoasu **Revontulten valtiattaret**: 12 aikuista naissankaria, yksilölliset ilmeet, sommitelmat ja tunnusesineet. ChatGPT ImageGen / OpenAI Codex maalasi ensin Hallan. Hänen kuvaansa käytettiin muiden kuvitusten tyyliviitteenä ja pakkauksen aiheena. Pakkauksen värit ja kultakoristelu jatkuvat kahden korpin korttiselässä. Kehys, korttinumero, tekstit ja tilastot piirretään pelissä, vain pussin nimi on osa painokuvaa. PNG:t: `../Raidistudio-esikatselu/Usvavala-Yonvala/ImageGen`. Pelin kuvaikkuna on 466 × 304, värikartta 932 × 608 WebP. Pussi 532 × 780, kääntöpuoli 768 × 1080. Pelissä ei tehdä generointikutsuja.
+
+Uudelleenlaskenta Comfyn CUDA-Pythonilla projektin juuresta (älä peri muun tulkin PYTHONPATH-muuttujaa):
+
+```bash
+python -B scripts/prepare-series-depth.py public/cards/nyx/usvavala --ids halla otava kaiku pihka naava rauta sointu --overwrite
+```
+
+Skriptin `--packages` ja `--weights` vaihtavat paikallisen DA3-asennuksen ja painojen polun. Yksittäistä kuvaa vaihdettaessa päivitä myös kuvan tarkiste.
 
 Rare–Unique-korttien harmaasävy-PNG:t syntyivät paikallisesti AI PBR Creatorin DA3MONO-LARGE-mallilla (`depthanythingv3large.safetensors`), Comfyn CUDA-ympäristössä. Syöte on lopullinen värikuva, ei uudelleen rajattu alkuperäinen. Käänteinen syvyys normalisoidaan 0,5–99,5 prosentin kvantiileista; valkoinen on lähellä, musta kaukana. Kartat: `public/cards/nyx/usvavala/depth/`.
 

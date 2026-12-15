@@ -1,7 +1,7 @@
 const cardsRoot = `${import.meta.env.BASE_URL}cards/`
 
 export const pirstaleLogo = cardsRoot + 'pirstale-logo.webp?v=crest'
-export const packArt = (id: string) => `${cardsRoot}market/${id}.webp?v=pack-titles`
+export const packArt = (id: string) => `${cardsRoot}market/${id}.webp?v=${id === 'usvavala' ? 'raven-2' : 'pack-titles'}`
 
 const wideEquipmentArt = new Set([
   'ax_dawn_tail', 'ax_dawn_wings', 'ax_dawn_head',

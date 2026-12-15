@@ -10,8 +10,17 @@ import { heroPackChance, wikiItems } from '../src/cards/playerWikiCatalog.mjs'
 import { usvavala, fixedHero } from '../src/cards/usvavala.mjs'
 import { createWorkshopEngine, makeInitialTableState, normalizeProfile } from './workshop-core.mjs'
 import { createEconomyLedger } from './economy-ledger.mjs'
-import { cardStats, starterDraft, weapons } from '../src/cards/equipment.mjs'
+import { cardGrade, cardStats, starterDraft, weapons } from '../src/cards/equipment.mjs'
 const pack=findHeroPack('usvavala')
+
+test('printed heroes keep their own card finish even with higher-rarity gear',()=>{
+  for (const hero of usvavala) {
+    for (const wings of [null,'angel','ax_eclipse_wings']) {
+      const card = {...starterDraft,hero,parts:{...starterDraft.parts,wings}}
+      assert.equal(cardGrade(card),hero.tier===5?'unique':hero.tier===4?'legendary':'regular')
+    }
+  }
+})
 
 test('USVAVALA art matches the manifest; only Rare and above have full-size L8 depth maps',()=>{
   const root = new URL('../',import.meta.url)

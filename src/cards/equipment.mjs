@@ -1,4 +1,5 @@
 import { starterHero, heroBonuses, roleSynergyBonus, tiers } from './heroes.mjs'
+import { fixedHero } from './usvavala.mjs'
 import { catalogCardFields, catalogCardRule, getCatalogRules, heroCatalogId } from './catalogRules.mjs'
 import { readAppearance } from './appearance.mjs'
 import { accessories } from './collection-accessories.mjs'
@@ -221,6 +222,9 @@ export const finishes = {
 }
 
 export function cardGrade(draft) {
+  // A fixed print keeps its own stock; equipment rarity stays in the slot markers.
+  const print = fixedHero(draft.hero?.name)
+  if (print) return print.tier === 5 ? 'unique' : print.tier === 4 ? 'legendary' : 'regular'
   const grades = Object.values(enforceDraftLimits(draft).parts).map(rarity)
   return draft.hero?.tier === 5 || grades.includes('unique') ? 'unique' : draft.hero?.tier === 4 || grades.includes('legendary') ? 'legendary' : 'regular'
 }

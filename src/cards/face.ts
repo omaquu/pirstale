@@ -1,4 +1,5 @@
-import { fixedHero } from './usvavala.mjs'
+import { fixedHero, usvavala } from './usvavala.mjs'
+import { paintUsvaFrame } from './usvaFrame'
 import type { Card } from './card'
 import { finishes } from './equipment.mjs'
 import { tiers } from './heroes.mjs'
@@ -103,6 +104,8 @@ export function paintFace(
   const damageWear = Math.max(0, Math.min(1, wearOverride ?? autoWear))
   paintCardSurface(ctx, card, angle, card.condition.hp > 0 && card.condition.uses > 0)
   ctx.save()
+  const printed = fixedHero(card.name)
+  if (printed) paintUsvaFrame(ctx,card.tint,usvavala.indexOf(printed)+1,usvavala.length)
   function text(value: string, x: number, y: number, font: string, color: string, align: CanvasTextAlign = 'left') {
     ctx.font = font
     ctx.textAlign = align

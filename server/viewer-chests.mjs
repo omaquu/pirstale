@@ -36,6 +36,7 @@ export function createViewerChests({
   pick = randomInt,
   exclude = [],
   homepageUrl = 'https://omaquu.github.io/pirstale/',
+  isDropActive = () => false,
 } = {}) {
   const selectProfile = db.prepare('SELECT data FROM profiles WHERE id=?')
   const selectAllProfiles = db.prepare('SELECT id, data FROM profiles')
@@ -93,7 +94,7 @@ export function createViewerChests({
   function enqueueAlert(alert) {
     const now = clock()
     advanceAlertQueue(now)
-    if (!currentAlert) {
+    if (!currentAlert && !isDropActive()) {
       currentAlert = { ...alert, changedAt: now, endsAt: now + alert.durationMs }
     } else if (alertQueue.length < 12) {
       alertQueue.push(alert)
@@ -104,10 +105,20 @@ export function createViewerChests({
     if (currentAlert && currentAlert.endsAt <= now) {
       currentAlert = null
     }
-    if (!currentAlert && alertQueue.length > 0) {
+    if (!currentAlert && alertQueue.length > 0 && !isDropActive()) {
       const next = alertQueue.shift()
       currentAlert = { ...next, changedAt: now, endsAt: now + next.durationMs }
     }
+  }
+
+  async function noteActivity({ id, name, provider = 'twitch' } = {}) {
+    if (!id) return
+    const clean = displayName(name)
+    if (!clean) return
+    const lowName = clean.toLowerCase()
+    if (muted.has(lowName) || muted.has(String(id))) return
+    const key = await resolveKey(id, provider)
+    activeChatters.set(key, { id: String(id), name: clean, provider: provider === 'kick' ? 'kick' : 'twitch', seenAt: clock() })
   }
 
   function publicAlert() {
@@ -216,12 +227,32 @@ export function createViewerChests({
       return { ok: true, status: 200, previewOnly: true, alert: publicAlert() }
     }
 
-    const chosen = eligible[pick(eligible.length)]
-    const awarded = awardChestTo(chosen.key, chosen.name, chosen.provider)
-    if (!awarded.ok) return { ok: false, status: 409, error: awarded.error }
-    const msg = `📦 @${awarded.name} LÖYSI ARKUN! (${awarded.chests}/${MAX_PERSONAL_CHESTS}) Kirjoita !open avataksesi tai avaa selaimessa: ${homepageUrl}play/#inventory`
-    try { await chat?.send?.(msg) } catch {}
-    return { ok: true, status: 200, winner: awarded.name, chests: awarded.chests, alert: publicAlert() }
+    const pool = [...eligible]
+    while (pool.length > 0) {
+      const idx = pick(pool.length)
+      const [chosen] = pool.splice(idx, 1)
+      const awarded = awardChestTo(chosen.key, chosen.name, chosen.provider)
+      if (awarded.ok) {
+        const msg = `📦 @${awarded.name} LÖYSI ARKUN! (${awarded.chests}/${MAX_PERSONAL_CHESTS}) Kirjoita !open avataksesi tai avaa selaimessa: ${homepageUrl}play/#inventory`
+        try { await chat?.send?.(msg) } catch {}
+        return { ok: true, status: 200, winner: awarded.name, chests: awarded.chests, alert: publicAlert() }
+      }
+      if (!awarded.full) continue
+    }
+    if (testFallback) {
+      enqueueAlert({
+        id: randomUUID(),
+        kind: 'found',
+        name: 'Katsoja',
+        provider: 'twitch',
+        chests: 1,
+        maxChests: MAX_PERSONAL_CHESTS,
+        items: [],
+        durationMs: FOUND_ALERT_MS,
+      })
+      return { ok: true, status: 200, previewOnly: true, alert: publicAlert() }
+    }
+    return { ok: false, status: 404, error: 'Ei aktiivisia katsojia, joilla olisi tilaa arkulle (<3/3).' }
   }
 
   function openChestsByKey(key, fallbackName = 'Seikkailija', provider = 'twitch') {
@@ -634,6 +665,7 @@ export function createViewerChests({
 
   return {
     handleMessage,
+    noteActivity,
     triggerRandomChest,
     awardChestTo,
     openChestsByKey,

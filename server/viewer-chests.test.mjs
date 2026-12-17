@@ -5,7 +5,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { createViewerChests, FOUND_ALERT_MS, MAX_PERSONAL_CHESTS } from './viewer-chests.mjs'
 import { twitchIdToUuid } from '../worker/workshop-api.ts'
 
-function setup(t, pickFn) {
+function setup(t, pickFn, { roster, isDropActive } = {}) {
   const db = new DatabaseSync(':memory:')
   t.after(() => db.close())
   const dir = new URL('../migrations/', import.meta.url)
@@ -15,7 +15,7 @@ function setup(t, pickFn) {
   let live = true
   const chat = {
     isLive: async () => live,
-    roster: async () => [{ id: '101', name: 'Aava', provider: 'twitch' }],
+    roster: async () => roster ?? [{ id: '101', name: 'Aava', provider: 'twitch' }],
     send: async text => { sent.push(text) },
   }
   const vc = createViewerChests({
@@ -24,6 +24,7 @@ function setup(t, pickFn) {
     profileId: twitchIdToUuid,
     clock: () => now,
     pick: pickFn ?? (() => 0),
+    isDropActive,
   })
   const advance = ms => { now += ms }
   const profile = async id => JSON.parse(db.prepare('SELECT data FROM profiles WHERE id=?').get(await twitchIdToUuid(id))?.data ?? '{}')
@@ -148,4 +149,32 @@ test('!daily, !top, !shop, !repair, and !duel / !accept work atomically', async 
   assert.match(f.sent.at(-1), /@Aava.*voitti @Kajo/)
   assert.equal((await f.profile('301')).gold, 5.7)
   assert.equal((await f.profile('302')).gold, 2.25)
+})
+
+test('random chest skips players already at 3/3 and rolls over to next random viewer, holding OBS alert during active !claim drop', async t => {
+  let dropActive = true
+  const f = setup(t, () => 0, {
+    roster: [
+      { id: '401', name: 'Taysi', provider: 'twitch' },
+      { id: '402', name: 'Seuraava', provider: 'twitch' },
+    ],
+    isDropActive: () => dropActive,
+  })
+  const fullKey = await twitchIdToUuid('401')
+  f.db.prepare('INSERT INTO profiles VALUES (?, ?, ?)').run(fullKey, JSON.stringify({ player: 'Taysi', personalChests: 3 }), f.now())
+
+  const res = await f.vc.triggerRandomChest()
+  assert.equal(res.ok, true)
+  assert.equal(res.winner, 'Seuraava')
+  assert.equal((await f.profile('401')).personalChests, 3)
+  assert.equal((await f.profile('402')).personalChests, 1)
+
+  // Held while !claim drop is active so OBS never misses its 10s window
+  assert.equal(f.vc.publicAlert(), null)
+  f.advance(20_000)
+  dropActive = false
+  const shown = f.vc.publicAlert()
+  assert.equal(shown?.kind, 'found')
+  assert.equal(shown?.name, 'Seuraava')
+  assert.equal(shown?.endsAt - shown?.changedAt, FOUND_ALERT_MS)
 })

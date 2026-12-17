@@ -299,7 +299,7 @@ function useDrop() {
       } catch { /* An interrupted poll must not pause the deadline. */ }
     }
     void poll()
-    const interval = setInterval(poll, 4000)
+    const interval = setInterval(poll, 1500)
     return () => { request?.abort(); clearInterval(interval); clearInterval(tick) }
   }, [])
   return snapshot
@@ -383,7 +383,8 @@ export default function PackDrop() {
   const { drop, chestAlert, now, overlay } = useDrop()
   const state = frame(drop, now)
   const visible = Boolean(state)
-  const activeChest = !visible && chestAlert && chestAlert.endsAt > now ? chestAlert : null
+  const dropBusy = Boolean(visible && drop?.phase !== 'expired')
+  const activeChest = !dropBusy && chestAlert && chestAlert.endsAt > now ? chestAlert : null
   const openedItems = activeChest?.kind === 'opened' ? (activeChest.items ?? []) : []
   const openedAge = activeChest?.kind === 'opened' ? Math.max(0, now - activeChest.changedAt) : 0
   const itemIdx = openedItems.length > 0 ? Math.min(openedItems.length - 1, Math.floor(openedAge / 3000)) : 0

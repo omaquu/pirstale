@@ -103,8 +103,14 @@ if (requestedProviders.size) {
       : (await import('./twitch-chat.mjs')).createTwitchChat
     const instance = connect({
       env,
-      onClaim: event => activeDrops().claim({ ...event, provider: name }),
-      onJoin: event => handleChatJoin(event, name),
+      onClaim: event => {
+        void viewerChests?.noteActivity({ id: event.id, name: event.name, provider: name }).catch(() => {})
+        return activeDrops().claim({ ...event, provider: name })
+      },
+      onJoin: event => {
+        void viewerChests?.noteActivity({ id: event.id, name: event.name, provider: name }).catch(() => {})
+        return handleChatJoin(event, name)
+      },
     })
     if (instance) chats.set(name, instance)
     else console.warn('hourly_chat_not_configured', name)
@@ -127,8 +133,14 @@ if (requestedProviders.size) {
 let viewerChests
 const chatBots = createChatBotManager({
   env,
-  onClaim: event => activeDrops().claim(event),
-  onJoin: event => handleChatJoin(event, event.provider),
+  onClaim: event => {
+    void viewerChests?.noteActivity({ id: event.id, name: event.name, provider: event.provider }).catch(() => {})
+    return activeDrops().claim(event)
+  },
+  onJoin: event => {
+    void viewerChests?.noteActivity({ id: event.id, name: event.name, provider: event.provider }).catch(() => {})
+    return handleChatJoin(event, event.provider)
+  },
   onMessage: event => viewerChests?.handleMessage(event),
 })
 function bridgeProviders() {
@@ -167,6 +179,7 @@ viewerChests = createViewerChests({
   chat: bridgeChat,
   profileId: twitchIdToUuid,
   exclude: (env.PIRSTALE_DROP_EXCLUDE || '').split(','),
+  isDropActive: () => Boolean((drops ?? manualDrops)?.publicState()?.drop),
 })
 if (chat || chatBots.hasAny()) {
   const providers = bridgeProviders()

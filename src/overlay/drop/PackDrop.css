@@ -7,7 +7,7 @@
   pointer-events: none;
   user-select: none;
   container-type: inline-size;
-  z-index: 20;
+  z-index: 40;
   color: #fff6db;
   font: 600 18px/1.2 'Segoe UI', sans-serif;
   transition: opacity .45s;

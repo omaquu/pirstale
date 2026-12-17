@@ -7,6 +7,6 @@ export const CASINO_STATIONS = {
     hit: [[3.2, 1.9, 2.8], [0, 0.95, 0.3]] as [[number, number, number], [number, number, number]] },
   claw: { position: [-4.75, 0, -0.15] as [number, number, number], rotation: [0, 0.44, 0] as [number, number, number],
     hit: [[1.8, 2.85, 1.6], [0, 1.4, 0.15]] as [[number, number, number], [number, number, number]] },
-  wheel: { position: [4.55, 0, -0.15] as [number, number, number], rotation: [0, -0.44, 0] as [number, number, number],
+  wheel: { position: [6.5, 0, 0.15] as [number, number, number], rotation: [0, -Math.PI / 2, 0] as [number, number, number],
     hit: [[2.1, 2.9, 1.4], [0, 1.5, 0.15]] as [[number, number, number], [number, number, number]] },
 }

@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { createPortal, useFrame } from '@react-three/fiber'
 import { useTexture } from '@react-three/drei'
 import {
-  BufferAttribute, DoubleSide, LinearFilter, SRGBColorSpace, MathUtils, MeshBasicMaterial, MeshDepthMaterial, PlaneGeometry, ShaderMaterial, Vector2, Vector3, VideoTexture,
+  BufferAttribute, CanvasTexture, DoubleSide, LinearFilter, SRGBColorSpace, MathUtils, MeshBasicMaterial, MeshDepthMaterial, PlaneGeometry, ShaderMaterial, Vector2, Vector3,
   type Group, type Texture,
 } from 'three'
 import { useArtHostScene } from '../../overlay/ArenaArtLayer'
@@ -256,19 +256,29 @@ function CasinoVideoDealer({ portrait, position, height = 2.45, spinning = false
     depth: portrait.depthVideo ? makeDealerVideo(art + portrait.depthVideo) : undefined,
   }), [art, portrait.video, portrait.depthVideo])
 
-  const videoTextures = useMemo(() => {
-    const make = (video: HTMLVideoElement) => {
-      const texture = new VideoTexture(video)
+  const surfaces = useMemo(() => {
+    const makeSurface = (w: number, h: number) => {
+      const canvas = document.createElement('canvas')
+      canvas.width = w
+      canvas.height = h
+      const ctx = canvas.getContext('2d')!
+      const texture = new CanvasTexture(canvas)
       texture.minFilter = LinearFilter
       texture.magFilter = LinearFilter
       texture.generateMipmaps = false
-      return texture
+      return { canvas, ctx, texture }
     }
+    const maxH = 512
+    const scale = Math.min(1, maxH / Math.max(1, srcH))
+    const cw = Math.max(64, Math.round(srcW * scale))
+    const ch = Math.max(64, Math.round(srcH * scale))
     return {
-      color: make(videos.color),
-      depth: videos.depth ? make(videos.depth) : undefined,
+      w: cw,
+      h: ch,
+      color: makeSurface(cw, ch),
+      depth: videos.depth ? makeSurface(cw, ch) : undefined,
     }
-  }, [videos])
+  }, [videos, srcW, srcH])
 
   const material = useMemo(() => new ShaderMaterial({
     vertexShader: videoVertexShader,
@@ -278,7 +288,7 @@ function CasinoVideoDealer({ portrait, position, height = 2.45, spinning = false
       uMap: { value: fallbackImage },
       uDepth: { value: fallbackDepth },
       uRelief: { value: 0.28 },
-      uTexel: { value: [1 / srcW, 1 / srcH] },
+      uTexel: { value: [1 / surfaces.w, 1 / surfaces.h] },
       uTime: { value: 0 },
       uSpin: { value: 0 },
       uSize: { value: new Vector2(width, height) },
@@ -287,7 +297,7 @@ function CasinoVideoDealer({ portrait, position, height = 2.45, spinning = false
       uAmbient: { value: 0.65 },
       uIsVideo: { value: 0 },
     },
-  }), [fallbackImage, fallbackDepth, srcW, srcH, width, height])
+  }), [fallbackImage, fallbackDepth, surfaces.w, surfaces.h, width, height])
 
   const host = useArtHostScene()
   const anchor = useRef<Group>(null)
@@ -297,105 +307,198 @@ function CasinoVideoDealer({ portrait, position, height = 2.45, spinning = false
     depth: new MeshDepthMaterial({ map: fallbackImage, alphaTest: 0.45, side: DoubleSide }),
   }), [fallbackImage])
 
-  const boomerang = useRef<{ dir: 1 | -1; accum: number; lastPlayTry: number }>({ dir: 1, accum: 0, lastPlayTry: 0 })
+  const boomerang = useRef<{
+    mode: 'capture' | 'playback'
+    dir: 1 | -1
+    frameIndex: number
+    accum: number
+    lastPlayTry: number
+    lastCaptureTime: number
+    fps: number
+    colorFrames: HTMLCanvasElement[]
+    depthFrames: HTMLCanvasElement[]
+    hasDrawnColor: boolean
+    hasDrawnDepth: boolean
+  }>({
+    mode: 'capture',
+    dir: 1,
+    frameIndex: 0,
+    accum: 0,
+    lastPlayTry: 0,
+    lastCaptureTime: -1,
+    fps: 18,
+    colorFrames: [],
+    depthFrames: [],
+    hasDrawnColor: false,
+    hasDrawnDepth: false,
+  })
 
   useEffect(() => {
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
     const list = [videos.color, videos.depth].filter((v): v is HTMLVideoElement => Boolean(v))
+    const bm = boomerang.current
+    bm.mode = 'capture'
+    bm.dir = 1
+    bm.frameIndex = 0
+    bm.accum = 0
+    bm.lastCaptureTime = -1
+    bm.colorFrames = []
+    bm.depthFrames = []
+    bm.hasDrawnColor = false
+    bm.hasDrawnDepth = false
+
     const start = () => {
-      if (reduced || boomerang.current.dir < 0) return
+      if (reduced || bm.mode !== 'capture') return
       for (const v of list) {
         if (v.paused) void v.play().catch(() => undefined)
       }
     }
-    const onEnded = () => {
-      if (reduced) return
-      boomerang.current.dir = -1
-      boomerang.current.accum = 0
-      for (const v of list) v.pause()
+    const finishCapture = () => {
+      if (reduced || bm.mode !== 'capture') return
+      if (bm.colorFrames.length >= 6) {
+        bm.mode = 'playback'
+        bm.dir = -1
+        bm.frameIndex = bm.colorFrames.length - 1
+        bm.accum = 0
+        for (const v of list) v.pause()
+      } else {
+        for (const v of list) { v.currentTime = 0; void v.play().catch(() => undefined) }
+      }
     }
-    const onColorSeeked = () => { videoTextures.color.needsUpdate = true }
-    const onDepthSeeked = () => { if (videoTextures.depth) videoTextures.depth.needsUpdate = true }
 
     videos.color.addEventListener('canplay', start)
     videos.color.addEventListener('loadeddata', start)
-    videos.color.addEventListener('ended', onEnded)
-    videos.color.addEventListener('seeked', onColorSeeked)
+    videos.color.addEventListener('ended', finishCapture)
     videos.depth?.addEventListener('canplay', start)
-    videos.depth?.addEventListener('seeked', onDepthSeeked)
     start()
     window.addEventListener('pointerdown', start)
     return () => {
       videos.color.removeEventListener('canplay', start)
       videos.color.removeEventListener('loadeddata', start)
-      videos.color.removeEventListener('ended', onEnded)
-      videos.color.removeEventListener('seeked', onColorSeeked)
+      videos.color.removeEventListener('ended', finishCapture)
       videos.depth?.removeEventListener('canplay', start)
-      videos.depth?.removeEventListener('seeked', onDepthSeeked)
       window.removeEventListener('pointerdown', start)
       for (const v of list) { v.pause(); v.removeAttribute('src'); v.load() }
-      videoTextures.color.dispose()
-      videoTextures.depth?.dispose()
+      for (const c of bm.colorFrames) { c.width = 0; c.height = 0 }
+      for (const c of bm.depthFrames) { c.width = 0; c.height = 0 }
+      bm.colorFrames = []
+      bm.depthFrames = []
+      surfaces.color.texture.dispose()
+      surfaces.depth?.texture.dispose()
+      surfaces.color.canvas.width = surfaces.color.canvas.height = 0
+      if (surfaces.depth) surfaces.depth.canvas.width = surfaces.depth.canvas.height = 0
       material.dispose()
       shadow.hidden.dispose()
       shadow.depth.dispose()
     }
-  }, [videos, videoTextures, material, shadow])
+  }, [videos, surfaces, material, shadow])
 
   useFrame(({ clock }, delta) => {
     const u = material.uniforms
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches
-    const colorReady = videos.color.readyState >= 2
-    const depthReady = Boolean(videos.depth && videos.depth.readyState >= 2)
-    if (colorReady && u.uMap.value !== videoTextures.color) {
-      u.uMap.value = videoTextures.color
-      u.uIsVideo.value = 1
-    }
-    if (depthReady && videoTextures.depth && u.uDepth.value !== videoTextures.depth) {
-      u.uDepth.value = videoTextures.depth
-    }
+    const bm = boomerang.current
+    const dt = Math.min(delta, 0.05)
 
-    if (colorReady && !still) {
-      const bm = boomerang.current
-      const dur = Number.isFinite(videos.color.duration) ? videos.color.duration : 0
-      const dt = Math.min(delta, 0.05)
-      if (bm.dir === 1) {
-        if (dur > 0.25 && (videos.color.ended || videos.color.currentTime >= dur - 0.055)) {
-          bm.dir = -1
-          bm.accum = 0
-          videos.color.pause()
-          videos.depth?.pause()
-        } else {
-          const now = performance.now()
-          if (videos.color.paused && now - bm.lastPlayTry > 600) {
-            bm.lastPlayTry = now
-            void videos.color.play().catch(() => undefined)
-            if (videos.depth?.paused) void videos.depth.play().catch(() => undefined)
+    if (!still) {
+      if (bm.mode === 'capture') {
+        const colorReady = videos.color.readyState >= 2 && !videos.color.seeking && videos.color.videoWidth > 0
+        const depthReady = Boolean(videos.depth && videos.depth.readyState >= 2 && !videos.depth.seeking && videos.depth.videoWidth > 0)
+        const dur = Number.isFinite(videos.color.duration) ? videos.color.duration : 0
+
+        if (colorReady) {
+          const curT = videos.color.currentTime
+          // Draw live forward frame to persistent canvas (never blanks!)
+          if (curT !== bm.lastCaptureTime) {
+            surfaces.color.ctx.clearRect(0, 0, surfaces.w, surfaces.h)
+            surfaces.color.ctx.drawImage(videos.color, 0, 0, surfaces.w, surfaces.h)
+            surfaces.color.texture.needsUpdate = true
+            bm.hasDrawnColor = true
+            if (depthReady && surfaces.depth && videos.depth) {
+              surfaces.depth.ctx.clearRect(0, 0, surfaces.w, surfaces.h)
+              surfaces.depth.ctx.drawImage(videos.depth, 0, 0, surfaces.w, surfaces.h)
+              surfaces.depth.texture.needsUpdate = true
+              bm.hasDrawnDepth = true
+            }
+            // Snapshot frame at ~18 fps (up to 90 frames) for zero-flicker boomerang replay
+            if (bm.colorFrames.length < 90 && (bm.lastCaptureTime < 0 || curT - bm.lastCaptureTime >= 1 / bm.fps)) {
+              bm.lastCaptureTime = curT
+              const cf = document.createElement('canvas')
+              cf.width = surfaces.w
+              cf.height = surfaces.h
+              cf.getContext('2d')!.drawImage(surfaces.color.canvas, 0, 0)
+              bm.colorFrames.push(cf)
+              if (surfaces.depth && bm.hasDrawnDepth) {
+                const df = document.createElement('canvas')
+                df.width = surfaces.w
+                df.height = surfaces.h
+                df.getContext('2d')!.drawImage(surfaces.depth.canvas, 0, 0)
+                bm.depthFrames.push(df)
+              }
+            }
           }
-          if (depthReady && videos.depth && Math.abs(videos.depth.currentTime - videos.color.currentTime) > 0.06) {
-            videos.depth.currentTime = videos.color.currentTime
+
+          if (dur > 0.25 && (videos.color.ended || curT >= dur - 0.055)) {
+            if (bm.colorFrames.length >= 6) {
+              bm.mode = 'playback'
+              bm.dir = -1
+              bm.frameIndex = bm.colorFrames.length - 1
+              bm.accum = 0
+              videos.color.pause()
+              videos.depth?.pause()
+            }
+          } else {
+            const now = performance.now()
+            if (videos.color.paused && now - bm.lastPlayTry > 600) {
+              bm.lastPlayTry = now
+              void videos.color.play().catch(() => undefined)
+              if (videos.depth?.paused) void videos.depth.play().catch(() => undefined)
+            }
+            if (depthReady && videos.depth && Math.abs(videos.depth.currentTime - curT) > 0.08) {
+              videos.depth.currentTime = curT
+            }
           }
         }
-      } else {
+      } else if (bm.colorFrames.length >= 2) {
+        // Pure in-memory ping-pong boomerang: 0 video seeks, 0 black flicker, locked color + depth!
         bm.accum += dt
-        if (bm.accum >= 1 / 24 && !videos.color.seeking && (!videos.depth || !videos.depth.seeking)) {
-          const nextTime = Math.max(0, videos.color.currentTime - bm.accum)
-          bm.accum = 0
-          if (nextTime <= 0.04) {
-            videos.color.currentTime = 0
-            if (depthReady && videos.depth) videos.depth.currentTime = 0
-            bm.dir = 1
-            bm.lastPlayTry = performance.now()
-            void videos.color.play().catch(() => undefined)
-            if (videos.depth) void videos.depth.play().catch(() => undefined)
-          } else {
-            videos.color.currentTime = nextTime
-            if (depthReady && videos.depth) videos.depth.currentTime = nextTime
-            videoTextures.color.needsUpdate = true
-            if (videoTextures.depth) videoTextures.depth.needsUpdate = true
+        const frameStep = 1 / bm.fps
+        if (bm.accum >= frameStep) {
+          const steps = Math.min(3, Math.floor(bm.accum / frameStep))
+          bm.accum -= steps * frameStep
+          for (let s = 0; s < steps; s++) {
+            bm.frameIndex += bm.dir
+            if (bm.frameIndex >= bm.colorFrames.length - 1) {
+              bm.frameIndex = bm.colorFrames.length - 1
+              bm.dir = -1
+            } else if (bm.frameIndex <= 0) {
+              bm.frameIndex = 0
+              bm.dir = 1
+            }
+          }
+          const cf = bm.colorFrames[bm.frameIndex]
+          if (cf) {
+            surfaces.color.ctx.clearRect(0, 0, surfaces.w, surfaces.h)
+            surfaces.color.ctx.drawImage(cf, 0, 0)
+            surfaces.color.texture.needsUpdate = true
+          }
+          if (surfaces.depth && bm.depthFrames.length) {
+            const df = bm.depthFrames[Math.min(bm.frameIndex, bm.depthFrames.length - 1)]
+            if (df) {
+              surfaces.depth.ctx.clearRect(0, 0, surfaces.w, surfaces.h)
+              surfaces.depth.ctx.drawImage(df, 0, 0)
+              surfaces.depth.texture.needsUpdate = true
+            }
           }
         }
       }
+    }
+
+    if (bm.hasDrawnColor && u.uMap.value !== surfaces.color.texture) {
+      u.uMap.value = surfaces.color.texture
+      u.uIsVideo.value = 1
+    }
+    if (bm.hasDrawnDepth && surfaces.depth && u.uDepth.value !== surfaces.depth.texture) {
+      u.uDepth.value = surfaces.depth.texture
     }
 
     const cfg = getDevRenderSettings()

@@ -210,6 +210,17 @@ class ViewErrorBoundary extends Component<{ children: ReactNode; fallback: React
 
   componentDidCatch(error: Error) {
     console.error('Pirstale:', error)
+    const msg = String(error?.message ?? '')
+    const isStaleChunk = /Failed to fetch dynamically imported module|Importing a module script failed|Loading chunk|ChunkLoadError/i.test(msg)
+    if (isStaleChunk) {
+      try {
+        const last = Number(sessionStorage.getItem('pirstale.chunkReloadAt') ?? 0)
+        if (Date.now() - last > 20000) {
+          sessionStorage.setItem('pirstale.chunkReloadAt', String(Date.now()))
+          void fetch(location.href, { cache: 'reload' }).catch(() => {}).finally(() => location.reload())
+        }
+      } catch {}
+    }
   }
 
   render() {
@@ -4609,7 +4620,7 @@ function Overlay() {
     <main className={`${preview && backdrop ? 'overlay checkerboard' : 'overlay'}${obsIdleFade ? ' obs-hidden' : ''}${devEmbedded ? ' dev-embedded' : ''}`}
       style={preview && seaActive && backdrop ? { background: 'radial-gradient(ellipse at center, #101827, #090e17 75%)' } : undefined}>
       {showcase && <div style={{position:'absolute',top:14,left:16,zIndex:15,font:'bold 13px system-ui',letterSpacing:2,color:'#ffe3a2',background:'#071321df',padding:'6px 12px',borderRadius:5}}>NÄYTÖS · USVAVALA</div>}
-      <div className="scene" key={!controls && !arenaEmbed && roundActive ? `round-${round?.id ?? ''}` : 'scene'} data-boss-enter={!controls && !arenaEmbed && roundActive ? '1' : undefined} style={obsSceneStyle}>
+      <div className="scene" data-boss-enter={!controls && !arenaEmbed && roundActive ? '1' : undefined} style={obsSceneStyle}>
         <ViewErrorBoundary fallback={<p className="scene-error">3D-näkymä ei käynnistynyt. Tarkista WebGL 2 ja selaimen laitteistokiihdytys.</p>}>
           <Suspense fallback={null}>
             {myrskymeriActive ? (

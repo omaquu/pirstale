@@ -3,7 +3,8 @@ import { statSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { isAbsolute } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { bossHourMs, publicTableState } from './workshop-core.mjs'
+import { bossHourMs, normalizeProfile, publicTableState } from './workshop-core.mjs'
+import { maxUsesForTier } from '../src/cards/equipment.mjs'
 import { createSqliteD1 } from './sqlite-d1.mjs'
 import { corsHeaders, createRaidEngine, MAX_RULES_BODY_BYTES, playerLoginRequest, twitchIdToUuid, workshopRequest } from '../worker/workshop-api.ts'
 import { verifySession } from '../worker/player-auth.ts'
@@ -42,12 +43,57 @@ async function handleChatJoin(event, fallbackProvider) {
   if (!engine) return
   const src = event.provider === 'kick' || event.provider === 'twitch' ? event.provider : fallbackProvider
   const key = await twitchIdToUuid(src === 'kick' ? 'kick:' + event.id : String(event.id))
-  await engine.handleRequest({
-    method: 'POST',
-    query: new URLSearchParams('dungeon=1'),
-    input: { action: 'join', profile: key, name: event.name, fromChat: true },
-    actorProfile: key,
-  }).catch(() => {})
+  const cleanName = String(event.name ?? '').trim().slice(0, 25) || 'Seikkailija'
+  try {
+    const rawTable = database.prepare("SELECT data FROM table_state WHERE id='main'").get()?.data
+    const tbl = rawTable ? JSON.parse(rawTable) : null
+    if (tbl?.round?.phase === 'PLAY_CARD') {
+      const rawProf = database.prepare('SELECT data FROM profiles WHERE id=?').get(key)?.data
+      const profile = normalizeProfile(rawProf ? JSON.parse(rawProf) : undefined)
+      const heroes = profile.heroes ?? []
+      if (!heroes.length) {
+        await bridgeChat.send(`🃏 @${cleanName}: Sinulla ei ole vielä hahmokorttia! Nappaa arkku (!claim) tai käy kaupassa: https://omaquu.github.io/pirstale/play/#shop`).catch(() => {})
+        return
+      }
+      const activeRow = heroes.find(r => r.hero?.id === profile.active) ?? heroes[0]
+      const cond = activeRow?.condition ?? {}
+      const tierMax = maxUsesForTier(activeRow?.hero?.tier)
+      if ((cond.repairingRounds ?? 0) > 0 || (Number.isFinite(tierMax) && (cond.spent ?? 0) >= tierMax)) {
+        await bridgeChat.send(`🔧 @${cleanName}: Aktiivinen korttisi (${activeRow.hero.name}) on kulunut tai korjauksessa! Kirjoita !repair korjataksesi sen.`).catch(() => {})
+        return
+      }
+      const res = await engine.handleRequest({
+        method: 'POST',
+        query: new URLSearchParams('join=1'),
+        input: {
+          ...activeRow.draft,
+          player: cleanName,
+          profile: key,
+          generation: cond.generation ?? 1,
+        },
+        actorProfile: key,
+      })
+      if (res?.status === 200) {
+        await bridgeChat.send(`⚔️ @${cleanName} liittyi bossiraidiin (${activeRow.hero.name})!`).catch(() => {})
+      } else {
+        await bridgeChat.send(`⚔️ @${cleanName}: Liittyminen epäonnistui — valitse kortti selaimessa: https://omaquu.github.io/pirstale/play/#battle`).catch(() => {})
+      }
+      return
+    }
+    if (tbl?.dungeon?.phase === 'recruiting') {
+      const res = await engine.handleRequest({
+        method: 'POST',
+        query: new URLSearchParams('dungeon=1'),
+        input: { action: 'join', profile: key, name: cleanName, fromChat: true },
+        actorProfile: key,
+      })
+      if (res?.status !== 200 && res?.body?.error) {
+        await bridgeChat.send(`🏰 @${cleanName}: ${res.body.error}`).catch(() => {})
+      }
+      return
+    }
+    await viewerChests?.handleMessage({ id: event.id, name: cleanName, text: '!boss', provider: src })
+  } catch {}
 }
 const chats = new Map()
 let chat, drops, dropTimer
@@ -134,6 +180,7 @@ if (chat || chatBots.hasAny()) {
   env.onPresence = drops.note
 }
 env.onDungeonNotice = text => bridgeChat.send(text).catch(() => {})
+env.onRaidNotice = text => bridgeChat.send(text).catch(() => {})
 engine = createRaidEngine(env)
 const serverUpdater = createServerUpdater({ env })
 let manualDrops

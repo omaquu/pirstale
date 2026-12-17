@@ -2584,7 +2584,7 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
 
 /**
  * Runtime-agnostic workshop engine backed by an async storage adapter.
- * @param {{ storage: any, playWindowMs?: number, rewardWindowMs?: number, onBroadcast?: ((pub: any) => void) | null, allowPreviewBosses?: boolean, showcase?: boolean, chatDrops?: boolean, onDungeonNotice?: ((text: string) => unknown) | null }} options
+ * @param {{ storage: any, playWindowMs?: number, rewardWindowMs?: number, onBroadcast?: ((pub: any) => void) | null, allowPreviewBosses?: boolean, showcase?: boolean, chatDrops?: boolean, onDungeonNotice?: ((text: string) => unknown) | null, onRaidNotice?: ((text: string) => unknown) | null }} options
  */
 export function createWorkshopEngine({
   storage,
@@ -2595,6 +2595,7 @@ export function createWorkshopEngine({
   showcase = false,
   chatDrops = false,
   onDungeonNotice = null,
+  onRaidNotice = null,
 }) {
   const selectableBossId = allowPreviewBosses ? raidBossId : liveRaidBossId
   function rewardPhase(previous, now) {
@@ -2826,6 +2827,10 @@ export function createWorkshopEngine({
         ? await seatWaitingPlayers(round, state.waitlist) : { round, waitlist: state.waitlist }
       state = await saveTable({ ...state, bossHour: hour, bossId, scheduledBossId: surprise ? previousScheduled : bossId,
         surpriseRaidInserted: surprise, heldBossId: surprise ? nextRegularBoss : undefined, nextBossId: undefined, ...placed })
+      if (placed.round.phase === 'PLAY_CARD' && onRaidNotice) {
+        const secs = Math.max(1, Math.ceil((placed.round.phaseEndsAt - now) / 1000))
+        void Promise.resolve(onRaidNotice(`⚔️ BOSSI SAAPUI: ${placed.round.bossName}! Kirjoita !join chattiin (${secs}s aikaa) tai valitse korttisi: https://omaquu.github.io/pirstale/play/#battle`)).catch(() => {})
+      }
     }
     if (state.dungeon) {
       const prevPhase = state.dungeon.phase
@@ -2974,6 +2979,10 @@ export function createWorkshopEngine({
           const round = recruitmentRound(bossId, now, playWindowMs, balance, catalogRules, rewards, seasonPacks, false, weatherRules, state.rules?.bosses)
           const placed = state.waitlist.length ? await seatWaitingPlayers(round, state.waitlist) : { round, waitlist: state.waitlist }
           state = await saveTable({ ...state, bossId, nextBossId: undefined, pendingOutcomes: {}, ...placed }, true)
+          if (placed.round.phase === 'PLAY_CARD' && onRaidNotice) {
+            const secs = Math.max(1, Math.ceil((placed.round.phaseEndsAt - now) / 1000))
+            void Promise.resolve(onRaidNotice(`⚔️ BOSSI SAAPUI: ${placed.round.bossName}! Kirjoita !join chattiin (${secs}s aikaa) tai valitse korttisi: https://omaquu.github.io/pirstale/play/#battle`)).catch(() => {})
+          }
           return respond()
         }
         if (action === 'start_battle') {

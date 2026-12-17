@@ -4,6 +4,7 @@ import { normalizeOverlayRules } from '../src/cards/gameRules.mjs'
 import { availableHeroPacks } from '../src/cards/heroPacks.mjs'
 import { packHasCards } from '../src/cards/packPools.mjs'
 import { raidBosses } from '../src/cards/raidBosses.mjs'
+import { shopStock } from '../src/player/trading.mjs'
 
 export const MAX_PERSONAL_CHESTS = 3
 export const FOUND_ALERT_MS = 10000
@@ -12,9 +13,20 @@ export const OPEN_BASE_MS = 4500
 const ACTIVE_CHATTER_MS = 30 * 60 * 1000
 const COMMAND_COOLDOWN_MS = 3000
 const ACTIVITY_BUFFER_MS = 5 * 60 * 1000
+const DAILY_COOLDOWN_MS = 24 * 60 * 60 * 1000
+const DAILY_CENTS = 25
+const DUEL_TTL_MS = 2 * 60 * 1000
+const REPAIR_COST_PER_USE = 0.1
 
 const formatCoins = value => new Intl.NumberFormat('fi-FI', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value)
 const displayName = name => String(name ?? '').replace(/[\r\n\t\p{Cc}\p{Cf}]+/gu, ' ').trim().slice(0, 25)
+const roundGold = value => Math.round(Number(value ?? 0) * 100) / 100
+function formatDuration(ms) {
+  const mins = Math.max(1, Math.ceil(ms / 60000))
+  const h = Math.floor(mins / 60)
+  const m = mins % 60
+  return h > 0 ? `${h} t ${m} min` : `${m} min`
+}
 
 export function createViewerChests({
   db,
@@ -26,6 +38,7 @@ export function createViewerChests({
   homepageUrl = 'https://omaquu.github.io/pirstale/',
 } = {}) {
   const selectProfile = db.prepare('SELECT data FROM profiles WHERE id=?')
+  const selectAllProfiles = db.prepare('SELECT id, data FROM profiles')
   const upsertProfile = db.prepare('INSERT INTO profiles(id,data,updated_at) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data,updated_at=excluded.updated_at')
   const bannedStmt = db.prepare('SELECT 1 FROM player_bans WHERE profile_id=?')
   const tableStmt = db.prepare("SELECT data FROM table_state WHERE id='main'")
@@ -33,6 +46,7 @@ export function createViewerChests({
   const muted = new Set(exclude.map(s => String(s).trim().toLowerCase()).filter(Boolean))
   const activeChatters = new Map() // key -> { id, name, provider, seenAt }
   const commandCooldown = new Map() // key -> lastAt
+  const pendingDuels = new Map() // targetLower -> { challengerKey, challengerName, targetKey, targetName, wagerCents, expiresAt }
   const alertQueue = [] // queued OBS chest alerts (found / opened)
   let currentAlert = null
   let nextRandomDropAt = 0
@@ -301,8 +315,15 @@ export function createViewerChests({
 
     const trimmed = text.trim()
     if (!trimmed.startsWith('!')) return false
-    const cmd = trimmed.split(/\s+/)[0].toLowerCase()
-    if (!['!chests', '!arkut', '!open', '!avaa', '!gold', '!kolikot', '!rahat', '!balance', '!kortit', '!stats', '!boss', '!raid', '!pirstale', '!komennot', '!help'].includes(cmd)) {
+    const parts = trimmed.split(/\s+/)
+    const cmd = parts[0].toLowerCase()
+    const known = [
+      '!chests', '!arkut', '!open', '!avaa', '!gold', '!kolikot', '!rahat', '!balance',
+      '!kortit', '!stats', '!boss', '!raid', '!pirstale', '!komennot', '!help',
+      '!top', '!leaderboard', '!rikkaimmat', '!daily', '!päivä', '!shop', '!kauppa',
+      '!repair', '!korjaa', '!duel', '!kaksintaistelu', '!accept', '!hyväksy',
+    ]
+    if (!known.includes(cmd)) {
       return false
     }
     if (bannedStmt.get(key)) return false
@@ -358,8 +379,212 @@ export function createViewerChests({
       return true
     }
 
+    if (cmd === '!top' || cmd === '!leaderboard' || cmd === '!rikkaimmat') {
+      const rows = []
+      for (const row of selectAllProfiles.all()) {
+        if (bannedStmt.get(row.id)) continue
+        try {
+          const p = JSON.parse(row.data)
+          const g = roundGold(p?.gold ?? 0)
+          const pname = displayName(p?.player)
+          if (pname && g > 0) rows.push({ name: pname, gold: g })
+        } catch {}
+      }
+      rows.sort((a, b) => b.gold - a.gold)
+      const top5 = rows.slice(0, 5)
+      const msg = top5.length
+        ? `🏆 Top 5 kolikot: ${top5.map((r, i) => `${i + 1}. ${r.name} (${formatCoins(r.gold)}🪙)`).join(' · ')}`
+        : '🏆 Ei vielä kolikoita tilastoissa — nappaa arkku komennolla !claim!'
+      await chat?.send?.(msg).catch(() => {})
+      return true
+    }
+
+    if (cmd === '!daily' || cmd === '!päivä') {
+      let msg = ''
+      db.exec('BEGIN IMMEDIATE')
+      try {
+        const profile = loadProfile(key)
+        const lastDaily = Number(profile.lastDailyAt ?? 0)
+        if (lastDaily > 0 && now < lastDaily + DAILY_COOLDOWN_MS) {
+          db.exec('ROLLBACK')
+          msg = `⏳ @${clean}: Olet jo lunastanut päiväbonuksen! Seuraava ${formatDuration(lastDaily + DAILY_COOLDOWN_MS - now)} kuluttua.`
+        } else {
+          const nextGold = roundGold((profile.gold ?? 0) + DAILY_CENTS / 100)
+          upsertProfile.run(key, JSON.stringify({ ...profile, player: profile.player || clean, gold: nextGold, lastDailyAt: now }), now)
+          db.exec('COMMIT')
+          msg = `🪙 @${clean} lunasti päiväbonuksen: +${formatCoins(DAILY_CENTS / 100)} kolikkoa! (Saldo: ${formatCoins(nextGold)}🪙)`
+        }
+      } catch {
+        try { db.exec('ROLLBACK') } catch {}
+        return false
+      }
+      await chat?.send?.(msg).catch(() => {})
+      return true
+    }
+
+    if (cmd === '!shop' || cmd === '!kauppa') {
+      const profile = loadProfile(key)
+      const stock = shopStock(now, profile.shopPurchases, catalogRules())
+      const list = (stock?.offers ?? []).map(o => `${o.title} (${formatCoins((o.priceCents ?? 0) / 100)}🪙, ${o.left} jälj.)`).join(' · ')
+      const msg = list
+        ? `🛒 Päivän kauppa (@${clean}): ${list} → ${homepageUrl}play/#shop`
+        : `🛒 Kauppa: ${homepageUrl}play/#shop`
+      await chat?.send?.(msg).catch(() => {})
+      return true
+    }
+
+    if (cmd === '!repair' || cmd === '!korjaa') {
+      let msg = ''
+      db.exec('BEGIN IMMEDIATE')
+      try {
+        const profile = loadProfile(key)
+        const heroes = profile.heroes ?? []
+        if (!heroes.length) {
+          db.exec('ROLLBACK')
+          msg = `🔧 @${clean}: Sinulla ei ole vielä hahmokortteja korjattavaksi.`
+        } else {
+          const activeHero = heroes.find(r => r.hero?.id === profile.active)
+          const target = (activeHero && (activeHero.condition?.spent ?? 0) > 0)
+            ? activeHero
+            : heroes.find(r => (r.condition?.spent ?? 0) > 0) ?? activeHero ?? heroes[0]
+          const spent = Math.max(0, Number(target.condition?.spent ?? 0))
+          if (spent <= 0) {
+            db.exec('ROLLBACK')
+            msg = `🔧 @${clean}: Korttisi (${target.hero.name}) on jo täydessä kunnossa!`
+          } else if ((target.condition?.repairingRounds ?? 0) > 0) {
+            db.exec('ROLLBACK')
+            msg = `🔧 @${clean}: Kortti (${target.hero.name}) on jo korjauksessa.`
+          } else {
+            const cost = roundGold(spent * REPAIR_COST_PER_USE)
+            const curGold = roundGold(profile.gold ?? 0)
+            if (curGold + 0.0001 < cost) {
+              db.exec('ROLLBACK')
+              msg = `🔧 @${clean}: Korjaus (${target.hero.name}) maksaa ${formatCoins(cost)}🪙, saldosi on ${formatCoins(curGold)}🪙.`
+            } else {
+              const nextGold = roundGold(Math.max(0, curGold - cost))
+              const nextCond = { ...target.condition, wounds: 0, fallen: false, spent: 0, repairingRounds: 0, repairingTotal: 0 }
+              const nextHeroes = heroes.map(r => (r.hero.id === target.hero.id ? { ...r, condition: nextCond } : r))
+              const nextProfile = {
+                ...profile,
+                player: profile.player || clean,
+                gold: nextGold,
+                condition: profile.active === target.hero.id ? nextCond : profile.condition,
+                heroes: nextHeroes,
+              }
+              upsertProfile.run(key, JSON.stringify(nextProfile), now)
+              db.exec('COMMIT')
+              msg = `🔧 @${clean} korjasi kortin ${target.hero.name} (${formatCoins(cost)}🪙 · saldo ${formatCoins(nextGold)}🪙)!`
+            }
+          }
+        }
+      } catch {
+        try { db.exec('ROLLBACK') } catch {}
+        return false
+      }
+      await chat?.send?.(msg).catch(() => {})
+      return true
+    }
+
+    if (cmd === '!duel' || cmd === '!kaksintaistelu') {
+      const targetRaw = (parts[1] ?? '').replace(/^@/, '').trim()
+      if (!targetRaw) {
+        await chat?.send?.(`⚔️ Käyttö: !duel @käyttäjä <panos> (esim. !duel @Nimi 1)`).catch(() => {})
+        return true
+      }
+      const targetLower = targetRaw.toLowerCase()
+      if (targetLower === lowName) {
+        await chat?.send?.(`⚔️ @${clean}: Et voi haastaa itseäsi!`).catch(() => {})
+        return true
+      }
+      const wagerRaw = parts[2] ? Number(parts[2].replace(',', '.')) : 1
+      if (!Number.isFinite(wagerRaw) || wagerRaw < 0.25 || wagerRaw > 50) {
+        await chat?.send?.(`⚔️ @${clean}: Panoksen tulee olla 0,25–50,00 kolikkoa.`).catch(() => {})
+        return true
+      }
+      const wagerCents = Math.round(wagerRaw * 100)
+      const challenger = loadProfile(key)
+      if (Math.round((challenger.gold ?? 0) * 100) < wagerCents) {
+        await chat?.send?.(`⚔️ @${clean}: Saldosi (${formatCoins(challenger.gold ?? 0)}🪙) ei riitä ${formatCoins(wagerCents / 100)}🪙 panokseen.`).catch(() => {})
+        return true
+      }
+      // Find target display name from active chatters or profiles
+      let targetDisplay = targetRaw
+      let targetKey = null
+      for (const [ck, info] of activeChatters) {
+        if (info.name.toLowerCase() === targetLower) { targetDisplay = info.name; targetKey = ck; break }
+      }
+      if (!targetKey) {
+        for (const row of selectAllProfiles.all()) {
+          try {
+            const p = JSON.parse(row.data)
+            if (typeof p?.player === 'string' && p.player.toLowerCase() === targetLower) {
+              targetDisplay = p.player; targetKey = row.id; break
+            }
+          } catch {}
+        }
+      }
+      pendingDuels.set(targetLower, {
+        challengerKey: key,
+        challengerName: clean,
+        targetKey,
+        targetName: targetDisplay,
+        wagerCents,
+        expiresAt: now + DUEL_TTL_MS,
+      })
+      await chat?.send?.(`⚔️ @${clean} haastoi @${targetDisplay} kaksintaisteluun (${formatCoins(wagerCents / 100)}🪙)! @${targetDisplay}: kirjoita !accept 2 min kuluessa.`).catch(() => {})
+      return true
+    }
+
+    if (cmd === '!accept' || cmd === '!hyväksy') {
+      const challenge = pendingDuels.get(lowName)
+      if (!challenge || challenge.expiresAt <= now) {
+        pendingDuels.delete(lowName)
+        await chat?.send?.(`⚔️ @${clean}: Sinulla ei ole avointa kaksintaisteluhaastetta.`).catch(() => {})
+        return true
+      }
+      if (challenge.challengerKey === key) return false
+      pendingDuels.delete(lowName)
+      let msg = ''
+      db.exec('BEGIN IMMEDIATE')
+      try {
+        const p1 = loadProfile(challenge.challengerKey)
+        const p2 = loadProfile(key)
+        const g1 = Math.round((p1.gold ?? 0) * 100)
+        const g2 = Math.round((p2.gold ?? 0) * 100)
+        if (g1 < challenge.wagerCents) {
+          db.exec('ROLLBACK')
+          msg = `⚔️ Haaste peruuntui: @${challenge.challengerName} kolikot eivät enää riittäneet.`
+        } else if (g2 < challenge.wagerCents) {
+          db.exec('ROLLBACK')
+          msg = `⚔️ @${clean}: Saldosi (${formatCoins(g2 / 100)}🪙) ei riitä ${formatCoins(challenge.wagerCents / 100)}🪙 panokseen.`
+        } else {
+          const b1 = Number(p1.heroes?.find(r => r.hero?.id === p1.active)?.hero?.tier ?? 0) * 3
+          const b2 = Number(p2.heroes?.find(r => r.hero?.id === p2.active)?.hero?.tier ?? 0) * 3
+          let r1 = pick(100) + 1 + b1
+          let r2 = pick(100) + 1 + b2
+          if (r1 === r2) r1 += 1
+          const p1Wins = r1 > r2
+          const nextG1 = roundGold((g1 + (p1Wins ? challenge.wagerCents : -challenge.wagerCents)) / 100)
+          const nextG2 = roundGold((g2 + (p1Wins ? -challenge.wagerCents : challenge.wagerCents)) / 100)
+          upsertProfile.run(challenge.challengerKey, JSON.stringify({ ...p1, player: p1.player || challenge.challengerName, gold: nextG1 }), now)
+          upsertProfile.run(key, JSON.stringify({ ...p2, player: p2.player || clean, gold: nextG2 }), now)
+          db.exec('COMMIT')
+          const winnerName = p1Wins ? challenge.challengerName : clean
+          const loserName = p1Wins ? clean : challenge.challengerName
+          const winScore = p1Wins ? r1 : r2
+          const loseScore = p1Wins ? r2 : r1
+          msg = `⚔️ Kaksintaistelu: @${winnerName} (🎲${winScore}) voitti @${loserName} (🎲${loseScore}) ja nappasi ${formatCoins(challenge.wagerCents / 100)}🪙!`
+        }
+      } catch {
+        try { db.exec('ROLLBACK') } catch {}
+        return false
+      }
+      await chat?.send?.(msg).catch(() => {})
+      return true
+    }
+
     if (cmd === '!pirstale' || cmd === '!komennot' || cmd === '!help') {
-      await chat?.send?.(`⚔️ Pirstale: ${homepageUrl} · Komennot: !claim, !open, !chests, !gold, !kortit, !boss, !join`).catch(() => {})
+      await chat?.send?.(`⚔️ Pirstale: ${homepageUrl} · Komennot: !claim, !open, !chests, !gold, !daily, !top, !duel, !shop, !repair, !kortit, !boss, !join`).catch(() => {})
       return true
     }
 

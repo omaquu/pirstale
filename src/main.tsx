@@ -4530,6 +4530,56 @@ function Overlay() {
 
   const obsIdleRef = useRef(obsIdleFade)
   obsIdleRef.current = obsIdleFade
+  const announcedRaidIdRef = useRef<string | null>(null)
+  useEffect(() => {
+    if (controls || !round || round.phase !== 'PLAY_CARD') return
+    if (announcedRaidIdRef.current === round.id) return
+    announcedRaidIdRef.current = round.id
+    const q = new URLSearchParams(location.search)
+    const vol = Number(q.get('volume') ?? 0.65)
+    if (q.get('mute') === '1' || q.get('sound') === '0' || !(vol > 0) || document.hidden) return
+    try {
+      const audio = new AudioContext()
+      const start = audio.currentTime + 0.04
+      const gainBase = 0.14 * Math.min(1, vol) ** 2
+      // Deep war horn chord (D2 + A2 + D3) through warm sweeping lowpass filter
+      const filter = audio.createBiquadFilter()
+      filter.type = 'lowpass'
+      filter.frequency.setValueAtTime(220, start)
+      filter.frequency.exponentialRampToValueAtTime(1150, start + 0.55)
+      filter.frequency.exponentialRampToValueAtTime(340, start + 2.4)
+      filter.connect(audio.destination)
+      for (const [hz, mult] of [[73.42, 0.9], [110.0, 0.72], [146.83, 0.55]] as const) {
+        const osc = audio.createOscillator()
+        const env = audio.createGain()
+        osc.type = 'sawtooth'
+        osc.frequency.setValueAtTime(hz * 0.97, start)
+        osc.frequency.exponentialRampToValueAtTime(hz, start + 0.18)
+        env.gain.setValueAtTime(0.0001, start)
+        env.gain.linearRampToValueAtTime(gainBase * mult, start + 0.24)
+        env.gain.setValueAtTime(gainBase * mult * 0.85, start + 1.35)
+        env.gain.exponentialRampToValueAtTime(0.0001, start + 2.55)
+        osc.connect(env).connect(filter)
+        osc.start(start)
+        osc.stop(start + 2.65)
+      }
+      // Sub impact boom + metallic gong overtone
+      const sub = audio.createOscillator()
+      const subEnv = audio.createGain()
+      sub.type = 'sine'
+      sub.frequency.setValueAtTime(98, start)
+      sub.frequency.exponentialRampToValueAtTime(38, start + 0.7)
+      subEnv.gain.setValueAtTime(0.0001, start)
+      subEnv.gain.linearRampToValueAtTime(gainBase * 1.4, start + 0.025)
+      subEnv.gain.exponentialRampToValueAtTime(0.0001, start + 1.1)
+      sub.connect(subEnv).connect(audio.destination)
+      sub.start(start)
+      sub.stop(start + 1.2)
+      const timer = window.setTimeout(() => { void audio.close().catch(() => {}) }, 2800)
+      return () => { clearTimeout(timer); if (audio.state !== 'closed') void audio.close().catch(() => {}) }
+    } catch { /* Audio unavailable */ }
+  }, [round?.id, round?.phase])
+
   useEffect(() => {
     if (controls || !import.meta.env.PROD) return
     let initialBuild: string | null = null

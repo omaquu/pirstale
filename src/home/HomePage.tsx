@@ -14,14 +14,18 @@ type LiveSnapshot = {
 }
 
 const COMMANDS: [string, string][] = [
+  ['!join', 'Liity aktiiviseen bossiraidiin tai ryhmäluolastoon'],
   ['!claim', 'Osallistu aarrearkun jakoon (kolikko tai korttipakka)'],
   ['!open', 'Avaa kaikki omat löydetyt arkut kerralla (1–3 kpl)'],
   ['!chests', 'Näytä avaamattomien arkkujesi määrä (0/3)'],
   ['!gold', 'Tarkista oma kolikkosaldosi'],
+  ['!daily', 'Lunasta päivittäinen kolikkobonus (+0,25 kolikkoa / 24 h)'],
+  ['!top', 'Näytä Top 5 rikkaimmat pelaajat'],
+  ['!duel @nimi 1', 'Haasta katsoja kaksintaisteluun (!accept hyväksyy)'],
+  ['!shop', 'Katso päivän korttipakat, hinnat ja kiintiöt'],
+  ['!repair', 'Korjaa aktiivinen kulunut hahmokorttisi kullalla'],
   ['!kortit', 'Näytä hahmokorttien, pakkojen ja arkkujen määrä'],
-  ['!join', 'Liity käynnissä olevaan ryhmäluolastoon (1 kolikko)'],
   ['!boss', 'Katso aktiivinen bossiraidi tai seuraavan bossin aika'],
-  ['!pirstale', 'Linkki peliin ja pikaohje chattiin'],
 ]
 
 export default function HomePage() {

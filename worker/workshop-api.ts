@@ -10,6 +10,7 @@ export type RaidEnvironment = LoginEnv & {
   PIRSTALE_DROP_PROVIDER?: string
   onPresence?: (session: NonNullable<Awaited<ReturnType<typeof verifySession>>>) => void
   onDungeonNotice?: (text: string) => unknown
+  onRaidNotice?: (text: string) => unknown
 }
 
 const TABLE_ROW_ID = 'main'
@@ -256,7 +257,7 @@ export function createRaidEngine(env: RaidEnvironment) {
   const dropProvider = (env.PIRSTALE_DROP_PROVIDER ?? '').trim().toLowerCase()
   const chatDrops = dropProvider === 'twitch' || dropProvider === 'kick' || dropProvider === 'both'
     || dropProvider === 'twitch,kick' || dropProvider === 'kick,twitch'
-  return createWorkshopEngine({ storage: createD1Storage(env.DB), chatDrops, onDungeonNotice: env.onDungeonNotice ?? null })
+  return createWorkshopEngine({ storage: createD1Storage(env.DB), chatDrops, onDungeonNotice: env.onDungeonNotice ?? null, onRaidNotice: env.onRaidNotice ?? null })
 }
 
 export function playerLoginRequest(request: Request, env: RaidEnvironment) {

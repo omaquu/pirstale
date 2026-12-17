@@ -99,3 +99,53 @@ test('!gold, !kortit, !boss, !pirstale commands and periodic promo message work'
   await f.vc.tick()
   assert.ok(f.sent.some(m => m.includes('https://omaquu.github.io/pirstale/') && m.includes('!open')))
 })
+
+test('!daily, !top, !shop, !repair, and !duel / !accept work atomically', async t => {
+  // Duel rolls: challenger gets 80 (+1=81), target gets 20 (+1=21) -> challenger wins
+  const picks = [80, 20]
+  const f = setup(t, n => (picks.length ? picks.shift() % n : 0))
+  const k1 = await twitchIdToUuid('301')
+  const k2 = await twitchIdToUuid('302')
+  const hero = { id: 'usva-kaiku', name: 'Kaiku', tier: 1, affinity: 'Taikuri', packId: 'usvavala' }
+  f.db.prepare('INSERT INTO profiles VALUES (?, ?, ?)').run(k1, JSON.stringify({
+    player: 'Aava', gold: 5, active: hero.id,
+    heroes: [{ hero, draft: { player: 'Aava', hero, weapon: null, background: 'forest', parts: {} }, condition: { spent: 3, wounds: 1, fallen: false, generation: 1, ult: 0 } }],
+  }), f.now())
+  f.db.prepare('INSERT INTO profiles VALUES (?, ?, ?)').run(k2, JSON.stringify({ player: 'Kajo', gold: 3 }), f.now())
+
+  // !daily grants +0.25 once per 24h
+  await f.vc.handleMessage({ id: '302', name: 'Kajo', text: '!daily', provider: 'twitch' })
+  assert.match(f.sent.at(-1), /\+0,25 kolikkoa/)
+  assert.equal((await f.profile('302')).gold, 3.25)
+  f.advance(4000)
+  await f.vc.handleMessage({ id: '302', name: 'Kajo', text: '!daily', provider: 'twitch' })
+  assert.match(f.sent.at(-1), /jo lunastanut/)
+
+  // !top lists richest players
+  f.advance(4000)
+  await f.vc.handleMessage({ id: '301', name: 'Aava', text: '!top', provider: 'twitch' })
+  assert.match(f.sent.at(-1), /1\. Aava.*2\. Kajo/)
+
+  // !shop shows packs
+  f.advance(4000)
+  await f.vc.handleMessage({ id: '301', name: 'Aava', text: '!shop', provider: 'twitch' })
+  assert.match(f.sent.at(-1), /Päivän kauppa/)
+
+  // !repair repairs spent=3 for 0.30 gold
+  f.advance(4000)
+  await f.vc.handleMessage({ id: '301', name: 'Aava', text: '!repair', provider: 'twitch' })
+  assert.match(f.sent.at(-1), /korjasi kortin Kaiku/)
+  const repaired = await f.profile('301')
+  assert.equal(repaired.gold, 4.7)
+  assert.equal(repaired.heroes[0].condition.spent, 0)
+
+  // !duel + !accept transfers 1.00 gold atomically
+  f.advance(4000)
+  await f.vc.handleMessage({ id: '301', name: 'Aava', text: '!duel @Kajo 1', provider: 'twitch' })
+  assert.match(f.sent.at(-1), /haastoi @Kajo kaksintaisteluun/)
+  f.advance(4000)
+  await f.vc.handleMessage({ id: '302', name: 'Kajo', text: '!accept', provider: 'twitch' })
+  assert.match(f.sent.at(-1), /@Aava.*voitti @Kajo/)
+  assert.equal((await f.profile('301')).gold, 5.7)
+  assert.equal((await f.profile('302')).gold, 2.25)
+})

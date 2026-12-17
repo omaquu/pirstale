@@ -134,7 +134,7 @@ export default function DungeonRaid() {
         <h1><img className="pirstale-logo" src={`${base}cards/pirstale-logo.webp`} alt="Pirstale"/></h1>
         <div className="preview-actions">
           <span className="table-status">Dungeon Raid · {region.name}</span>
-          <a href={`${base}play/`}>Pelaa</a><a href={`${base}korttipaja/`}>Korttipaja</a><a href={`${base}admin/`}>Admin</a>
+          <a href={`${base}play/`}>Pelaa</a><a href={`${base}play/#workshop`}>Korttipaja</a><a href={`${base}admin/`}>Admin</a>
           <a href={`${base}overlay/?preview=1&boss=${region.boss.id}&hud=1`}>Bossiraidi</a>
           <button onClick={()=>setBackdrop(v=>!v)} aria-pressed={backdrop}>Taustaruutu</button>
           <a href={`${base}overlay/?obs=1&mode=dungeon&seed=${seed}&route=${route}&biome=${biome}${loop?'&loop=1':''}`}>OBS-näkymä ↗</a>

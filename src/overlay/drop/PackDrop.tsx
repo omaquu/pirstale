@@ -356,12 +356,20 @@ function DiceRaceBar({ reward, elapsedMs }: { reward: DropReward; elapsedMs: num
   )
 }
 
+function clampDropOffsets(anchor: string, rawX: number, rawY: number): [number, number] {
+  const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
+  const x = anchor.includes('right') ? clamp(rawX, -64, 2)
+    : anchor.includes('left') ? clamp(rawX, -2, 64)
+    : clamp(rawX, -33, 33)
+  const y = anchor.startsWith('bottom') ? clamp(rawY, -72, 3) : clamp(rawY, -3, 72)
+  return [x, y]
+}
+
 function dropPositionStyle(overlay?: OverlayRules): CSSProperties | undefined {
   if (!overlay) return undefined
-  const x = overlay.dropOffsetX ?? 0
-  const y = overlay.dropOffsetY ?? 0
-  const scale = overlay.dropScale ?? 1
   const anchor = overlay.dropAnchor ?? 'top-right'
+  const [x, y] = clampDropOffsets(anchor, overlay.dropOffsetX ?? 0, overlay.dropOffsetY ?? 0)
+  const scale = overlay.dropScale ?? 1
   const baseTranslate = anchor === 'top-center' || anchor === 'bottom-center' ? 'translateX(-50%) ' : ''
   const originX = anchor.includes('left') ? 'left' : anchor.includes('right') ? 'right' : 'center'
   const originY = anchor.startsWith('bottom') ? 'bottom' : 'top'

@@ -254,7 +254,7 @@ function Panel() {
         </div>
         <nav className="admin-links">
           <a href="#dev">Dev-demopöytä</a>
-          <a href={`${basePath}korttipaja/`}>Korttipaja</a>
+          <a href={`${basePath}play/#workshop`}>Korttipaja</a>
           <a href={`${basePath}overlay?obs=1`}>OBS-näkymä ↗</a>
           <button type="button" onClick={refresh} disabled={busy}>
             Päivitä

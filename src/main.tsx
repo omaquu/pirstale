@@ -5311,7 +5311,7 @@ function Overlay() {
               {connected ? `${card.name} · ${card.stats.role} · ${card.stats.attack} hyökkäys` : 'Odotetaan yhteyttä korttipajaan'}
             </span>
             <a href={`${basePath}play`}>Pelaa</a>
-            <a href={`${basePath}korttipaja/`}>Korttipaja</a>
+            <a href={`${basePath}play/#workshop`}>Korttipaja</a>
             <a href={`${basePath}admin`}>Admin</a>
             <button type="button" onClick={() => setFlippedIds((c) => ({ ...c, 'local-slot': !c['local-slot'] }))}>
               {flippedIds['local-slot'] ? 'Näytä etupuoli' : 'Näytä kääntöpuoli'}
@@ -5330,9 +5330,14 @@ function Overlay() {
 }
 
 const forcedView = document.querySelector<HTMLMetaElement>('meta[name="pirstale-view"]')?.content?.trim()
-const extensionWorkshop = forcedView === 'player' && new URLSearchParams(location.search).has('workshop')
-const viewer = forcedView ? forcedView === 'viewer' || extensionWorkshop : relativePath === '/viewer' || relativePath === '/korttipaja'
-const player = forcedView ? forcedView === 'player' && !extensionWorkshop : relativePath === '/play'
+const extensionComponent = forcedView === 'extension-component' || forcedView === 'viewer'
+const extensionOverlay = forcedView === 'extension-overlay'
+const websiteLegacyKorttipaja = !forcedView && (relativePath === '/viewer' || relativePath === '/korttipaja')
+if (websiteLegacyKorttipaja) {
+  location.replace(`${basePath}play/#workshop`)
+}
+const viewer = extensionComponent || extensionOverlay
+const player = forcedView ? forcedView === 'player' : relativePath === '/play'
 const admin = forcedView ? forcedView === 'admin' : relativePath === '/admin'
 const previewQuery = new URLSearchParams(location.search)
 const DungeonRaid = lazy(() => import('./dungeon/DungeonRaid'))
@@ -5368,7 +5373,7 @@ createRoot(document.getElementById('root')!).render(
       }
     >
       <Suspense fallback={<p className="workshop-message" role="status">Korttipajaa ladataan…</p>}>
-        <Workshop />
+        <Workshop extensionMode={extensionOverlay ? 'overlay' : extensionComponent ? 'component' : undefined} />
       </Suspense>
     </ViewErrorBoundary>
   ) : player ? (

@@ -166,7 +166,7 @@ export function AdminStudio(props: StudioProps) {
       </nav>
       <div className="st-other">
         <a href={`${base}play/`} target="_blank" rel="noreferrer">Pelaajasivu <Icon name="external" /></a>
-        <a href={`${base}korttipaja/`} target="_blank" rel="noreferrer">Korttipaja <Icon name="external" /></a>
+        <a href={`${base}play/#workshop`} target="_blank" rel="noreferrer">Korttipaja <Icon name="external" /></a>
         <a href={`${base}admin/`}><Icon name="back" />Vanha ylläpito</a>
       </div>
     </aside>
@@ -179,7 +179,7 @@ export function AdminStudio(props: StudioProps) {
       {stale && <p className="admin-notice" role="alert">Tietoja ei voitu päivittää.{data && ' Näytetään viimeisin tilanne. Muutokset on estetty.'}</p>}
       {children}
       {tab === 'raid' && available && <RaidDesk {...props} data={data} busy={props.busy || stale} />}
-      <footer className="st-footer"><a href={`${base}play/`}>Pelaajasivu</a><a href={`${base}korttipaja/`}>Korttipaja</a><a href={`${base}admin/`}>Vanha ylläpito</a></footer>
+      <footer className="st-footer"><a href={`${base}play/`}>Pelaajasivu</a><a href={`${base}play/#workshop`}>Korttipaja</a><a href={`${base}admin/`}>Vanha ylläpito</a></footer>
     </div></div>
   </main>
 }

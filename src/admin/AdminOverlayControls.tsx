@@ -694,6 +694,7 @@ export function AdminOverlayControls({ saved, revision, busy, onSave }: {
         position: 'relative',
         width: 'min(100%, 560px)',
         aspectRatio: '16 / 9',
+        containerType: 'size',
         borderRadius: 12,
         border: '1px solid #594378',
         background: 'radial-gradient(ellipse at center, #251a38, #110b1b)',
@@ -716,23 +717,34 @@ export function AdminOverlayControls({ saved, revision, busy, onSave }: {
         }}>
           Raidipöytä ({Math.round(current.tableScale * 100)}%)
         </div>
-        <div style={{
-          position: 'absolute',
-          ...pos,
-          width: '32%',
-          aspectRatio: '100 / 42',
-          borderRadius: 6,
-          border: '2px solid #ffd47a',
-          background: '#112a36e0',
-          color: '#ffe9b0',
-          fontSize: 11,
-          fontWeight: 700,
-          display: 'grid',
-          placeItems: 'center',
-          transform: `${pos.tx ? `translateX(${pos.tx}) ` : ''}translate(${current.dropOffsetX}%, ${current.dropOffsetY}%) scale(${current.dropScale})`,
-        }}>
-          📦 Arkku · !claim
-        </div>
+        {(() => {
+          const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
+          const a = current.dropAnchor
+          const cx = a.includes('right') ? clamp(current.dropOffsetX, -64, 2) : a.includes('left') ? clamp(current.dropOffsetX, -2, 64) : clamp(current.dropOffsetX, -33, 33)
+          const cy = a.startsWith('bottom') ? clamp(current.dropOffsetY, -72, 3) : clamp(current.dropOffsetY, -3, 72)
+          const ox = a.includes('left') ? 'left' : a.includes('right') ? 'right' : 'center'
+          const oy = a.startsWith('bottom') ? 'bottom' : 'top'
+          return (
+            <div style={{
+              position: 'absolute',
+              ...pos,
+              width: '32%',
+              aspectRatio: '100 / 42',
+              borderRadius: 6,
+              border: '2px solid #ffd47a',
+              background: '#112a36e0',
+              color: '#ffe9b0',
+              fontSize: 11,
+              fontWeight: 700,
+              display: 'grid',
+              placeItems: 'center',
+              transform: `${pos.tx ? `translateX(${pos.tx}) ` : ''}translate(${cx}cqw, ${cy}cqh) scale(${current.dropScale})`,
+              transformOrigin: `${ox} ${oy}`,
+            }}>
+              📦 Arkku · !claim
+            </div>
+          )
+        })()}
         {currentHud.overlayBossBarEnabled && (() => {
           const p = anchorPos[currentHud.overlayBossBarAnchor]
           return <div style={{

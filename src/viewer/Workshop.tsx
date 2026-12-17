@@ -155,12 +155,13 @@ function ItemCard({
   )
 }
 
-export default function Workshop({ embedded = false, sidebar = false, onSave, vaultPacksTarget }: {
-  embedded?: boolean; sidebar?: boolean; onSave?: (save: ReturnType<typeof loadCollection>) => void; vaultPacksTarget?: HTMLElement | null
+export default function Workshop({ embedded = false, sidebar = false, extensionMode, onSave, vaultPacksTarget }: {
+  embedded?: boolean; sidebar?: boolean; extensionMode?: 'component' | 'overlay'; onSave?: (save: ReturnType<typeof loadCollection>) => void; vaultPacksTarget?: HTMLElement | null
 } = {}) {
+  const isExtNarrow = Boolean(extensionMode)
   const catalogRevision = useCatalogRevision()
   const [save, setSave] = useState(loadCollection)
-  const [creator, setCreator] = useState(true)
+  const [creator, setCreator] = useState(!isExtNarrow)
   const [loadedProfile, setLoadedProfile] = useState<string>()
   const { draft, profile } = save
   const pendingPack = releasedPack(save.pendingPackId ?? equipmentPack.id) ? save.pendingPack : undefined
@@ -173,7 +174,12 @@ export default function Workshop({ embedded = false, sidebar = false, onSave, va
   }, [save.copies, gearStock])
   const [twitchReady, setTwitchReady] = useState(!isTwitchExtension())
   useEffect(() => subscribeTwitchAuth(() => setTwitchReady(true)), [])
-  const [open, setOpen] = useState(true)
+  const [open, setOpen] = useState(extensionMode !== 'overlay')
+  useEffect(() => {
+    if (extensionMode !== 'overlay') return
+    document.documentElement.style.background = 'transparent'
+    document.body.style.background = 'transparent'
+  }, [extensionMode])
   useEffect(() => {
     if (!embedded && location.hash === '#pakat') document.getElementById('pakat')?.scrollIntoView()
   }, [embedded, open])
@@ -874,19 +880,45 @@ export default function Workshop({ embedded = false, sidebar = false, onSave, va
     </section>
   )
 
-  if (!open) return <button className="open-workshop" onClick={() => setOpen(true)}>Avaa korttipaja</button>
+  if (!open) {
+    return (
+      <button
+        className="open-workshop"
+        data-extension-overlay={extensionMode === 'overlay' || undefined}
+        onClick={() => setOpen(true)}
+      >
+        {extensionMode === 'overlay' ? '⚔️ Pirstale · Korttipaja' : 'Avaa korttipaja'}
+      </button>
+    )
+  }
   return (
-    <section className="workshop" style={{'--card-entry': (slideDirection * 30)+'px'} as CSSProperties} data-embedded={embedded || undefined} data-sidebar={sidebar || undefined} aria-label="Korttipaja">
+    <section
+      className="workshop"
+      style={{ '--card-entry': (slideDirection * 30) + 'px' } as CSSProperties}
+      data-embedded={embedded || undefined}
+      data-sidebar={sidebar || isExtNarrow || undefined}
+      data-extension-mode={extensionMode || undefined}
+      aria-label="Korttipaja"
+    >
       <header className="workshop-header">
-        {embedded ? <h2>{sidebar ? 'Oma pelikortti' : 'Korttipaja'}</h2> : <h1><img className="pirstale-logo" src={pirstaleLogo} alt="Pirstale" /><span>Korttipaja</span></h1>}
+        {embedded || isExtNarrow ? <h2>{sidebar && !isExtNarrow ? 'Oma pelikortti' : 'Pirstale · Korttipaja'}</h2> : <h1><img className="pirstale-logo" src={pirstaleLogo} alt="Pirstale" /><span>Korttipaja</span></h1>}
         <div className="workshop-header-right">
-          {!embedded && <AccountMenu />}
-          {!embedded && <a className="workshop-play-link" href={isTwitchExtension() ? location.pathname : `${import.meta.env.BASE_URL}play`}>Pelaajasivu</a>}
+          {!embedded && !isExtNarrow && <AccountMenu />}
+          {!embedded && (
+            <a
+              className="workshop-play-link"
+              href={isExtNarrow || isTwitchExtension() ? 'https://omaquu.github.io/pirstale/play/' : `${import.meta.env.BASE_URL}play`}
+              target={isExtNarrow || isTwitchExtension() ? '_blank' : undefined}
+              rel={isExtNarrow || isTwitchExtension() ? 'noopener noreferrer' : undefined}
+            >
+              {isExtNarrow ? 'Sivusto ↗' : 'Pelaajasivu'}
+            </a>
+          )}
           <span className="gold-balance-pill" title="Kultakolikot (1.00 kolikko per voitettu bossi jaettuna pelaajien kesken)">
-            🪙 {gold.toFixed(2)} kultaa
+            🪙 {gold.toFixed(2)}
           </span>
-          {!embedded && <button className="close-workshop" onClick={() => setOpen(false)} aria-label="Pienennä korttipaja">
-            −
+          {!embedded && extensionMode !== 'component' && <button className="close-workshop" onClick={() => setOpen(false)} aria-label="Pienennä korttipaja">
+            {extensionMode === 'overlay' ? '✕' : '−'}
           </button>}
         </div>
         {sidebar && !isTwitchExtension() && (

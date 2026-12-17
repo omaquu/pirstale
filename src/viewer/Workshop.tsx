@@ -228,6 +228,7 @@ export default function Workshop({ embedded = false, sidebar = false, extensionM
   const [round, setRound] = useState<RaidRound>()
   const [connected, setConnected] = useState(false)
   const hero = useRef<HTMLDivElement>(null)
+  const repairDetailsRef = useRef<HTMLDetailsElement>(null)
   const timers = useRef(new Set<number>())
   const [condition, setCondition] = useState<typeof freshCondition>()
   const generation = condition?.generation
@@ -366,6 +367,12 @@ export default function Workshop({ embedded = false, sidebar = false, extensionM
   useEffect(() => {
     if (spentDurability > 0) setRepairAmount(spentDurability)
   }, [heroInfo.id, spentDurability])
+
+  useEffect(() => {
+    if ((needsRepair || inRepairShop) && repairDetailsRef.current) {
+      repairDetailsRef.current.open = true
+    }
+  }, [heroInfo.id, needsRepair, inRepairShop])
 
   useEffect(() => { persist(save); onSave?.(save) }, [save, onSave])
 
@@ -1035,9 +1042,16 @@ export default function Workshop({ embedded = false, sidebar = false, extensionM
             </section>}
           </div>}
 
-          {profileLoaded && !missingHero && <details className="repair-disclosure">
+          {profileLoaded && !missingHero && <details ref={repairDetailsRef} className="repair-disclosure">
             <summary aria-label="Kortin korjaus" title="Kortin korjaus">
-              <span aria-hidden="true">⚒</span><span>{inRepairShop ? 'Korjaamolla' : 'Korjaa kortti'}</span>
+              <span aria-hidden="true">⚒</span>
+              <span>
+                {inRepairShop
+                  ? `Korjaamolla (${card.condition.repairingRounds}k)`
+                  : needsRepair
+                    ? `Korjaa kortti (${card.condition.uses}/${card.condition.maxUses})`
+                    : 'Korjaa kortti'}
+              </span>
             </summary>
             <div className={`repair-panel${needsRepair ? ' needs-repair' : ''}${inRepairShop ? ' in-shop' : ''}`}>
             <div className="repair-head">

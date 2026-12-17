@@ -53,7 +53,8 @@ export function lifetime(spell: Spell, fx: PatchFxSpec) {
   if (fx.from && fx.to) return fx.travelDuration ?? .72
   switch (spell) {
     case 'eclipse': case 'shade': return .86
-    case 'punch': case 'crit': case 'nova': return .52
+    case 'punch': return .78
+    case 'crit': case 'nova': return .52
     case 'reap': case 'sword': case 'bash': case 'tines': case 'wave': return .85
     case 'flare': case 'rupture': case 'plasma': return 1.08
     case 'heal': return 1.15

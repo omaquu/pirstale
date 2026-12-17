@@ -19,7 +19,7 @@ import {
   type PatchFxSize,
   type PatchFxSpec,
 } from './cards/skillEffects'
-import { actorTransform, bossHandPos, bossMouthPos, bossTargetPos, slotIndexFor } from './overlay/formation'
+import { actorTransform, bossHandPos, bossMouthPos, bossTargetPos, cardTransform, slotIndexFor } from './overlay/formation'
 import { spiderAttackFx, spiderAttacks } from './cards/varjolukkiAttacks'
 import { podiumStartsAt, spiderGoldFlights } from './cards/raidResults.mjs'
 import { DevRenderPanel } from './overlay/DevRenderPanel'
@@ -4057,9 +4057,12 @@ function Overlay() {
           s.feared = false
           s.destroyAt = perfAt
         }
-        if (idx >= 0 && ageMs < 950) {
+        if (idx >= 0 && ageMs < 1900) {
           const aPos = positionOf(idx)
-          liveFx.push({ id: ev.id + '-down', effect: 'shadow/dark-explosion', palette: 'shadow', size: 'small', position: [aPos[0], aPos[1] + 0.45, aPos[2]], loop: false })
+          const cPos = cardTransform(idx, count).position
+          liveFx.push({ id: ev.id + '-down', effect: 'spawn/dissolve-burn', palette: 'shadow', size: 'medium', position: [aPos[0], aPos[1] + 0.55, aPos[2]], loop: false })
+          liveFx.push({ id: ev.id + '-cardburn', effect: 'spawn/dissolve-burn', palette: 'fire', size: 'medium', position: [cPos[0], cPos[1] + 0.3, cPos[2]], loop: false })
+          liveFx.push({ id: ev.id + '-cardcrack', effect: 'explosions/small-explosion', palette: 'gold', size: 'medium', position: [cPos[0], cPos[1] + 0.22, cPos[2]], loop: false })
         }
       } else if (ev.kind === 'boss_down') {
         bossHp = 0

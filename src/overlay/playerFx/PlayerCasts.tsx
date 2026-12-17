@@ -104,7 +104,7 @@ export function PlayerCasts({ effects, reducedMotion }: { effects: PatchFxSpec[]
           if (phase>=0) atlas.paint(b,clips.indexOf(clipFor(spell,fx)),spell,phase,o,from,size)
           // Keep the 3D silhouettes (arrow/tines, beam, ink, falling meteor)
           // legible. Elsewhere let the original shader animation lead.
-          if (spell!=='punch' && spell!=='arrow' && spell!=='beam' && spell!=='tines' && spell!=='meteor') {
+          if (spell!=='punch' && spell!=='sword' && spell!=='reap' && spell!=='bash' && spell!=='arrow' && spell!=='beam' && spell!=='tines' && spell!=='meteor') {
             b.opacity *= from ? .38 : .47
           }
         }

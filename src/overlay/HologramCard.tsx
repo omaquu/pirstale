@@ -527,7 +527,7 @@ export const HologramCard = memo(function HologramCard({
     const tearAge = Number.isFinite(destroyAt) ? (now - destroyAt) / 1000 : -1
 
     const shock = hurtAge >= 0 && hurtAge < 0.75
-    const retired = card.condition.hp === 0 || card.condition.uses === 0
+    const retired = displayHp <= 0 || card.condition.hp === 0 || card.condition.uses === 0
     const isTorn = tearAge >= 0 || (retired && !keepVisible)
     const firing = fireAge >= 0 && fireAge < 1.15
     const ultActive = ultAge >= 0 && ultAge < 2.3
@@ -614,7 +614,7 @@ export const HologramCard = memo(function HologramCard({
   const ultReady = ultCharge >= 100
   const ultActive = now - ultAt >= 0 && now - ultAt < 2200
   const fireActive = now - fireAt >= 0 && now - fireAt < 1150
-  const retired = card.condition.hp === 0 || card.condition.uses === 0
+  const retired = displayHp <= 0 || card.condition.hp === 0 || card.condition.uses === 0
   const tearActive = (Number.isFinite(destroyAt) && now - destroyAt >= 0) || (retired && !keepVisible)
   // Skill-specific perimeter aura (arrows for Bow, purple glow for Shadow, frost for Ice, gold for Holy, flames ONLY for Fire/Burning!)
   const auraMode = resolveAuraMode(weapon, card.stats.element, burning, charging, fireActive)
@@ -708,6 +708,7 @@ export const HologramCard = memo(function HologramCard({
 
           <CardImpact
             textures={[panel, backgroundMap, portraitMap]}
+            portraitRect={portraitRectFor(card.name)}
             destroyAt={destroyAt}
             torn={tearActive}
             ultAt={ultAt}

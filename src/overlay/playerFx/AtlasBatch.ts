@@ -5,7 +5,7 @@ import type { Spell } from './catalog'
 // World-space width, vertical lift from the event target and exposure. Use a
 // subdued secondary so overlapping ultimate layers don't erase the silhouette.
 const look: Record<Spell, [number, number, number]> = {
-  nova:[2.13,0,1.3], punch:[1.32,0,.38], reap:[2.15,0,1.05], sword:[2,0,1], bash:[1.8,.12,1], tines:[2.25,.25,1.18],
+  nova:[2.13,0,1.3], punch:[1.95,0,1.25], reap:[2.25,0,1.2], sword:[2.15,0,1.18], bash:[1.95,.12,1.15], tines:[2.25,.25,1.18],
   beam:[1.36,0,1.55], arrow:[1.04,0,.83], fireball:[1.49,0,1.34], pulse:[1.23,.09,1.24],
   lance:[1.14,0,1.18], spark:[1.14,0,1.35], orb:[.97,0,1.54],
   eclipse:[2.3,.77,1.05], shade:[2.15,.77,1.16], rupture:[2.85,.64,1.3], plasma:[1.9,.61,.8],

@@ -117,8 +117,8 @@ export function attackEffectFor(
     if (element === 'lightning') return { effect: 'lightning/ball-lightning', palette: 'lightning', travel: true, size: 'medium' }
     return { effect: 'arcane/arcane-orb', palette: paletteForElement(element), travel: true, size: 'medium' }
   }
-  // Unarmed hero: crisp black kinetic strike lines (NOT electric/lightning!)
-  return { effect: 'melee/punch', palette: 'ink', travel: false, size: 'small' }
+  // Unarmed hero: crisp bright kinetic melee strike impact
+  return { effect: 'melee/punch', palette: 'ink', travel: false, size: 'medium' }
 }
 
 export function ultimateEffectFor(element?: string, nova?: boolean): {

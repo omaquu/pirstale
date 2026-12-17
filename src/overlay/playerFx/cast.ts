@@ -113,12 +113,20 @@ function fragments(b: Brush, o: Vector3, t: number, radius: number, color: numbe
 function melee(b: Brush, spell: Spell, o: Vector3, t: number, color: number, light: number) {
   const u=1-pow(1-t,3)
   if (spell==='punch') {
-    for (let i=0;i<9;i++) {
-      const a=i*tau/9+.14, r=.29+.5*fract(i*.381)
-      const p=b.screen(o,cos(a)*u*r,sin(a)*u*r), q=b.screen(o,cos(a)*t*.36,sin(a)*t*.36)
-      b.stroke(q,p,.073,0,0xf4eadc,.85)
-      b.stroke(q,p,.053,0,0x100b17)
+    const flash = max(0, 1 - t * 1.45)
+    b.ring(o, .22 + .78 * u, .062 * (1 - t * .55), 0xffe49c, .96)
+    b.ring(o, .14 + .48 * u, .036 * (1 - t * .45), white, .92)
+    if (flash > 0) {
+      b.disc(o, .34 * (1 - t * .6), 0xffb84d, .72 * flash)
+      b.star(o, .52 * (1 - t * .55), white, .95 * flash)
     }
+    for (let i=0;i<11;i++) {
+      const a=i*tau/11+.18, r=.46+.62*fract(i*.381)
+      const p=b.screen(o,cos(a)*u*r,sin(a)*u*r), q=b.screen(o,cos(a)*t*.28,sin(a)*t*.28)
+      b.stroke(q,p,.092,0,0xffc966,.95,white,.85)
+      b.stroke(q,p,.042,0,white,.98)
+    }
+    fragments(b,o,t,.95,0xffb84d,white,12)
     return
   }
   if (spell==='sword' || spell==='reap') {

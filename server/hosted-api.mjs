@@ -139,7 +139,9 @@ const server = createServer({ requestTimeout: 15000, headersTimeout: 10000 }, as
       const payload = (drops ?? manualDrops)?.publicState() ?? { now: Date.now(), drop: null, overlay: readOverlayLayout() }
       return outgoing.writeHead(200,{...cors,'Content-Type':'application/json'}).end(JSON.stringify(payload))
     }
-    if (url.pathname === '/api/admin/drop') {
+    const isAdminDrop = url.pathname === '/api/admin/drop'
+      || (url.pathname === '/api/workshop/table' && url.searchParams.has('admin_drop'))
+    if (isAdminDrop) {
       const reqHeaders = new Headers()
       for (const [name, values] of Object.entries(incoming.headersDistinct)) for (const value of values) reqHeaders.append(name, value)
       const cors = corsHeaders(new Request(url, { method, headers: reqHeaders }))
@@ -174,7 +176,9 @@ const server = createServer({ requestTimeout: 15000, headersTimeout: 10000 }, as
 
     const request = new Request(url, { method, headers, body })
     const chatHandler = chatRoute ? chats.get(url.pathname.slice('/api/chat/'.length)) : undefined
-    const response = url.pathname === '/api/admin/server-update'
+    const isServerUpdate = url.pathname === '/api/admin/server-update'
+      || (url.pathname === '/api/workshop/table' && url.searchParams.has('server_update'))
+    const response = isServerUpdate
       ? await serverUpdater.handle(request, corsHeaders(request))
       : chatHandler ? await chatHandler.handle(request) : url.pathname === '/api/auth/player'
         ? await playerLoginRequest(request, env)

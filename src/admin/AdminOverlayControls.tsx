@@ -40,7 +40,7 @@ async function requestTriggerLootbox(): Promise<{ ok: boolean; message: string; 
     }
   }
   try {
-    const res = await adminEndpointFetch('/api/admin/drop', { method: 'POST' })
+    const res = await adminEndpointFetch('/api/workshop/table?admin_drop=1', { method: 'POST' })
     const isJson = res.headers.get('content-type')?.includes('application/json')
     const body = isJson ? (await res.json().catch(() => null) as { ok?: boolean; error?: string; drop?: LiveDropStatus } | null) : null
     if (!isJson && res.ok) {

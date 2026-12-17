@@ -40,7 +40,7 @@ export function AdminServerUpdate({ onUpdated }: { onUpdated?: () => void }) {
     if (local) return
     if (!silent) setLoading(true)
     try {
-      const res = await adminEndpointFetch(`/api/admin/server-update${check ? '?check=1' : ''}`)
+      const res = await adminEndpointFetch(`/api/workshop/table?server_update=1${check ? '&check=1' : ''}`)
       if (res.status === 401 || res.status === 403) {
         setError('Syötä ylläpitoavain (PIRSTALE_ADMIN_TOKEN) tarkistaaksesi tai päivittääksesi HP705-palvelimen.')
         return
@@ -53,15 +53,19 @@ export function AdminServerUpdate({ onUpdated }: { onUpdated?: () => void }) {
         setError(`Palvelimen tilan haku epäonnistui (HTTP ${res.status}).`)
         return
       }
-      const data = await res.json() as ServerUpdateInfo
-      setInfo(data)
+      const data = await res.json() as Partial<ServerUpdateInfo>
+      if (typeof data?.configured !== 'boolean') {
+        setError('HP705 ajaa vielä aiempaa versiota. Aja kerran /usr/local/sbin/pirstale-update-hp705 (tai alla oleva asennuskomento) Proxmox-konsolissa, niin yhden napin päivitys aktivoituu.')
+        return
+      }
+      setInfo(data as ServerUpdateInfo)
       setError('')
       if (prevRunning.current && !data.running && data.status?.state === 'succeeded') {
         setNotice(data.status.message || 'HP705 päivitetty.')
         onUpdated?.()
       }
-      prevRunning.current = data.running
-      polling.current = data.running
+      prevRunning.current = Boolean(data.running)
+      polling.current = Boolean(data.running)
     } catch {
       if (!polling.current) setError('Yhteys palvelimeen katkesi.')
     } finally {
@@ -88,7 +92,7 @@ export function AdminServerUpdate({ onUpdated }: { onUpdated?: () => void }) {
     setError('')
     setNotice('')
     try {
-      const res = await adminEndpointFetch('/api/admin/server-update', { method: 'POST' })
+      const res = await adminEndpointFetch('/api/workshop/table?server_update=1', { method: 'POST' })
       const body = await res.json().catch(() => null) as { error?: string; ok?: boolean } | null
       if (!res.ok) {
         setError(body?.error ?? `Päivityksen käynnistys epäonnistui (HTTP ${res.status}).`)

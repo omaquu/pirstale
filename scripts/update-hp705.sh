@@ -34,6 +34,8 @@ rollback() {
 trap rollback ERR INT TERM
 systemctl stop "$unit"
 node scripts/hosted-backup.mjs "$db" "$safe/preview.sqlite"
+# Claim logic reads player_bans; add the table only when the live DB is still on 0004.
+runuser -u pirstale-api -- node "$stage/scripts/ensure-player-bans.mjs" "$db" "$stage/migrations/0005_player_bans.sql"
 mv "$app" "$prev"
 mv "$stage" "$app"
 systemctl start "$unit"

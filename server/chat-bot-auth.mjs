@@ -82,8 +82,9 @@ export function createChatBotManager({
 
   let started = false
   // The bot may be a separate (moderator) account: messages go to the configured channel, not the bot's own.
-  const configuredTwitchLogin = (env.TWITCH_CHAT_BROADCASTER_LOGIN ?? '').trim().toLowerCase()
-  const configuredKickId = Number(env.KICK_CHAT_BROADCASTER_ID)
+  const savedSettings = readTokenFile(dir, 'settings') ?? {}
+  let configuredTwitchLogin = String(env.TWITCH_CHAT_BROADCASTER_LOGIN || savedSettings.twitchLogin || '').trim().toLowerCase()
+  let configuredKickId = Number(env.KICK_CHAT_BROADCASTER_ID || savedSettings.kickId)
   let twitchChannelCache = null
   const kickChannelId = () => Number.isSafeInteger(configuredKickId) && configuredKickId > 0 ? configuredKickId : kickGrant?.user_id
 
@@ -437,12 +438,15 @@ export function createChatBotManager({
   async function sendKick(text) {
     if (!kickAvailable || !kickGrant?.user_id) throw new Error('Kick ei ole yhdistetty.')
     const access = await kickAccessToken()
-    const res = await kickRequest('chat', access, {
-      type: 'user',
-      broadcaster_user_id: kickChannelId(),
-      content: text,
-    })
-    if (res?.is_sent !== true) throw new Error('Kick hylkäsi viestin lähetyksen.')
+    const channel = kickChannelId()
+    // Prefer the Kick app's own bot account; fall back to posting as the logged-in user.
+    for (const type of ['bot', 'user']) {
+      try {
+        const res = await kickRequest('chat', access, { type, broadcaster_user_id: channel, content: text })
+        if (res?.is_sent === true) return
+      } catch { /* try next sender type */ }
+    }
+    throw new Error('Kick hylkäsi viestin lähetyksen.')
   }
 
   async function isTwitchLive() {
@@ -477,6 +481,7 @@ export function createChatBotManager({
         listening: Boolean(twitchActive?.subscription),
         login: twitchGrant?.login ?? null,
         channel: configuredTwitchLogin || twitchGrant?.login || null,
+        channelSetting: configuredTwitchLogin,
         userId: twitchGrant?.user_id ?? null,
         updatedAt: twitchGrant?.updatedAt ?? null,
         clientId: twitchAvailable ? twitchClientId : null,
@@ -489,6 +494,7 @@ export function createChatBotManager({
         listening: Boolean(kickSubscriptionId),
         name: kickGrant?.name ?? null,
         channelId: kickChannelId() ?? null,
+        channelSetting: Number.isSafeInteger(configuredKickId) && configuredKickId > 0 ? String(configuredKickId) : '',
         userId: kickGrant?.user_id ?? null,
         updatedAt: kickGrant?.updatedAt ?? null,
         clientId: kickAvailable ? kickClientId : null,
@@ -568,6 +574,18 @@ export function createChatBotManager({
           error: err instanceof Error ? err.message : 'Chattibotin yhdistäminen epäonnistui.',
         }), { status: 400, headers })
       }
+    }
+    if (action === 'channel') {
+      const login = String(body?.twitchLogin ?? '').trim().toLowerCase().replace(/^@/, '')
+      const kickRaw = String(body?.kickId ?? '').trim()
+      if (login && !/^[a-z0-9_]{1,25}$/.test(login)) return new Response(JSON.stringify({ error: 'Virheellinen Twitch-kanavan nimi.' }), { status: 400, headers })
+      if (kickRaw && !/^[1-9]\d{0,12}$/.test(kickRaw)) return new Response(JSON.stringify({ error: 'Kick-kanavan ID on numero.' }), { status: 400, headers })
+      configuredTwitchLogin = login
+      configuredKickId = kickRaw ? Number(kickRaw) : NaN
+      twitchChannelCache = null
+      writeTokenFile(dir, 'settings', { twitchLogin: login, kickId: kickRaw })
+      if (started && twitchAvailable && twitchGrant?.access_token) void connectTwitchSocket()
+      return new Response(JSON.stringify({ ok: true, status: statusPayload() }), { status: 200, headers })
     }
     if (action === 'disconnect') {
       if (provider === 'twitch') {

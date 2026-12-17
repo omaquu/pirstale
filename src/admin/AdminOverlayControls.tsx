@@ -66,7 +66,7 @@ type BotProvider = 'twitch' | 'kick'
 type BotStatus = {
   redirect: string
   twitch: { available: boolean; connected: boolean; listening: boolean; login: string | null; channel?: string | null; clientId: string | null; authorize: string; scope: string }
-  kick: { available: boolean; connected: boolean; listening: boolean; name: string | null; clientId: string | null; authorize: string; scope: string }
+  kick: { available: boolean; connected: boolean; listening: boolean; name: string | null; channelSetting?: string; clientId: string | null; authorize: string; scope: string }
 }
 const BOT_PENDING_KEY = 'pirstale.chatbot.pending'
 const BOT_ENDPOINT = '/api/workshop/table?chat_bot=1'
@@ -87,8 +87,9 @@ export function ChatBotCard() {
   const [status, setStatus] = useState<BotStatus | null>(null)
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
+  const [twLogin, setTwLogin] = useState<string | null>(null)
+  const [kickId, setKickId] = useState<string | null>(null)
 
-  async function load() {
     if (isBrowserLocalTable()) return
     const res = await botCall()
     if (res.ok) setStatus(res.body as BotStatus)
@@ -140,6 +141,15 @@ export function ChatBotCard() {
     location.assign(info.authorize + '?' + params)
   }
 
+  async function saveChannel() {
+    setBusy(true)
+    const res = await botCall({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
+      action: 'channel', twitchLogin: twLogin ?? (status as any)?.twitch.channelSetting ?? '', kickId: kickId ?? status?.kick.channelSetting ?? '' }) })
+    if (res.body?.status) { setStatus(res.body.status); setTwLogin(null); setKickId(null) }
+    setMessage(res.ok ? 'Kanavat tallennettu.' : res.body?.error ?? '')
+    setBusy(false)
+  }
+
   async function act(action: 'disconnect' | 'test', provider?: BotProvider) {
     setBusy(true)
     const res = await botCall({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, provider: provider ?? 'both' }) })
@@ -182,6 +192,17 @@ export function ChatBotCard() {
           Lähetä testiviesti chattiin
         </button>
       </div>
+      {status && (
+        <div className="admin-quick-bar" style={{ marginTop: 8, flexWrap: 'wrap' }}>
+          <label>Twitch-kanavan nimi (jonne botti kirjoittaa):{' '}
+            <input value={twLogin ?? (status.twitch as any).channelSetting ?? ''} placeholder="esim. omaquu" onChange={e => setTwLogin(e.currentTarget.value)} style={{ width: 140 }} />
+          </label>
+          <label>Kick-kanavan ID (numero):{' '}
+            <input value={kickId ?? status.kick.channelSetting ?? ''} placeholder="tyhjä = botin oma" onChange={e => setKickId(e.currentTarget.value)} style={{ width: 120 }} />
+          </label>
+          <button type="button" disabled={busy || (twLogin === null && kickId === null)} onClick={() => void saveChannel()}>Tallenna kanavat</button>
+        </div>
+      )}
       {status && <small style={{ color: '#c8b4dc' }}>Kick: !claim-kuuntelu vaatii Kick-sovelluksen Webhook-osoitteeksi <code>https://pirstale-api.omaquu.com/api/workshop/table?kick_webhook=1</code>. Redirect-osoite molemmissa: <code>{status.redirect}</code></small>}
       {message && <p className="admin-notice" role="status">{message}</p>}
     </article>

@@ -90,6 +90,7 @@ export function ChatBotCard() {
   const [twLogin, setTwLogin] = useState<string | null>(null)
   const [kickId, setKickId] = useState<string | null>(null)
 
+  async function load() {
     if (isBrowserLocalTable()) return
     const res = await botCall()
     if (res.ok) setStatus(res.body as BotStatus)

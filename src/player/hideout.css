@@ -189,6 +189,59 @@
   gap: 8px;
 }
 
+.hideout-sector-minimap {
+  position: absolute;
+  bottom: 12px;
+  right: 12px;
+  display: grid;
+  grid-template-columns: repeat(2, 46px);
+  gap: 5px;
+  padding: 6px;
+  border-radius: 10px;
+  background: rgba(7, 15, 22, 0.84);
+  border: 1px solid rgba(126, 243, 213, 0.35);
+  z-index: 4;
+}
+
+.hideout-minimap-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 42px;
+  border-radius: 7px;
+  border: 1px solid rgba(130, 178, 198, 0.35);
+  background: rgba(16, 36, 46, 0.85);
+  color: #e4f8ff;
+  font-size: 0.9rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 2px;
+}
+
+.hideout-minimap-tile small {
+  font-size: 0.65rem;
+  color: #9ed2e2;
+  margin-top: 2px;
+}
+
+.hideout-minimap-tile.is-active {
+  border-color: #ffe066;
+  background: rgba(44, 98, 92, 0.95);
+  box-shadow: 0 0 12px rgba(126, 243, 213, 0.45);
+}
+
+.hideout-minimap-tile.is-locked {
+  opacity: 0.6;
+  background: rgba(14, 18, 26, 0.82);
+}
+
+.hideout-sector-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px;
+}
+
 .hideout-stage-hud-top {
   position: absolute;
   top: 10px;

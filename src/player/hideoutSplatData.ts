@@ -11,6 +11,8 @@ import { KittSurface, TAU, mixColor, type KittDioramaCloud, type Vec3 } from '..
 export type HideoutBuildingId = 'campfire' | 'mine' | 'forge' | 'patrol' | 'vault'
 export type FactoryMachineId = 'generator' | 'extractor' | 'smelter' | 'assembler' | 'packager'
 export type TowerType = 'rune' | 'frost' | 'flame'
+export type WorkerId = 'shard_miner' | 'ore_hauler' | 'rune_collector'
+export type SectorId = 'camp' | 'quarry' | 'grove' | 'citadel'
 
 export const HIDEOUT_LIGHTS: { position: Vec3; color: string; range: number }[] = [
   { position: [0, 2.8, 0], color: '#ffad54', range: 11.5 },       // Central Campfire / Altar warm glow
@@ -309,5 +311,198 @@ export function getFactoryMachineCloud(id: FactoryMachineId): KittDioramaCloud {
 
   const built = s.finish(new Set([JACKPOT_GROUPS.BULBS, JACKPOT_GROUPS.SIGN, JACKPOT_GROUPS.REEL_0]))
   cachedMachines[id] = built
+  return built
+}
+
+/* ============================================ HIREABLE GAUSSIAN-SPLAT WORKERS */
+
+const cachedWorkers: Partial<Record<WorkerId, KittDioramaCloud>> = {}
+
+export function getGathererWorkerCloud(role: WorkerId): KittDioramaCloud {
+  if (cachedWorkers[role]) return cachedWorkers[role]!
+  const s = new KittSurface(role === 'shard_miner' ? 6101 : role === 'ore_hauler' ? 6202 : 6303)
+  s.defaultGroup = JACKPOT_GROUPS.STATIC
+  const cloakRamp = role === 'shard_miner'
+    ? [0x1c4a52, 0x2a6c78, 0x3e96a3]
+    : role === 'ore_hauler'
+      ? [0x593620, 0x7d4c2c, 0xa8683b]
+      : [0x3d225c, 0x5d358a, 0x834ec2]
+  const cargoColor = role === 'shard_miner' ? 0x58ffe6 : role === 'ore_hauler' ? 0xffa642 : 0xd694ff
+
+  // Cute hooded Nordic gatherer body & cloak
+  s.oval([0, 0.24, 0], [0.22, 0.28, 0.20], cloakRamp[1], { step: 0.048 })
+  s.oval([0, 0.56, 0], [0.16, 0.16, 0.16], cloakRamp[2], { step: 0.045 })
+  // Glowing eyes under hood
+  s.dot([-0.05, 0.56, 0.14], [0, 0, 1], 0.032, 0xfff2a8, { emissive: 1.5, group: JACKPOT_GROUPS.BULBS })
+  s.dot([0.05, 0.56, 0.14], [0, 0, 1], 0.032, 0xfff2a8, { emissive: 1.5, group: JACKPOT_GROUPS.BULBS })
+  // Glowing resource pack carried on back!
+  s.defaultGroup = JACKPOT_GROUPS.REEL_0
+  s.oval([0, 0.40, -0.20], [0.16, 0.19, 0.14], cargoColor, { step: 0.042, emissive: 1.35 })
+  s.glow([0, 0.42, -0.22], [0.34, 0.34, 0.34], cargoColor, 0.26)
+
+  const built = s.finish(new Set([JACKPOT_GROUPS.BULBS, JACKPOT_GROUPS.REEL_0]))
+  cachedWorkers[role] = built
+  return built
+}
+
+/* ========================================== EXPANSION SQUARES (NELIÖT 2, 3, 4) */
+
+export const SECTOR_LIGHTS: Record<SectorId, { position: Vec3; color: string; range: number }[]> = {
+  camp: HIDEOUT_LIGHTS,
+  quarry: [
+    { position: [0, 2.8, 0], color: '#ff9d42', range: 11.5 },
+    { position: [-2.8, 2.4, -1.6], color: '#58f3dc', range: 10.5 },
+  ],
+  grove: [
+    { position: [0, 3.0, 0], color: '#74ffba', range: 12.0 },
+    { position: [2.5, 2.4, -1.5], color: '#9c7cff', range: 10.5 },
+  ],
+  citadel: [
+    { position: [0, 3.2, 0], color: '#ffd562', range: 12.5 },
+    { position: [-2.6, 2.6, 2.2], color: '#58f5ff', range: 11.0 },
+  ],
+}
+
+export const SECTOR_BUILDING_SLOTS: Record<Exclude<SectorId, 'camp'>, { id: string; pos: Vec3 }[]> = {
+  quarry: [
+    { id: 'crystal_drill', pos: [-3.2, 0, -2.0] },
+    { id: 'deep_mine', pos: [3.2, 0, -2.0] },
+    { id: 'hydro_turbine', pos: [-3.2, 0, 2.1] },
+    { id: 'ore_tram', pos: [3.2, 0, 2.1] },
+  ],
+  grove: [
+    { id: 'rune_tree', pos: [-3.2, 0, -2.0] },
+    { id: 'owl_shrine', pos: [3.2, 0, -2.0] },
+    { id: 'grove_ward', pos: [-3.2, 0, 2.1] },
+    { id: 'herb_garden', pos: [3.2, 0, 2.1] },
+  ],
+  citadel: [
+    { id: 'mega_refinery', pos: [-3.2, 0, -2.0] },
+    { id: 'grand_treasury', pos: [3.2, 0, -2.0] },
+    { id: 'shard_reactor', pos: [-3.2, 0, 2.1] },
+    { id: 'star_beacon', pos: [3.2, 0, 2.1] },
+  ],
+}
+
+const cachedSectorWorlds: Partial<Record<Exclude<SectorId, 'camp'>, KittDioramaCloud>> = {}
+const cachedSectorBuildings: Record<string, KittDioramaCloud> = {}
+
+export function getSectorWorldCloud(sectorId: Exclude<SectorId, 'camp'>): KittDioramaCloud {
+  if (cachedSectorWorlds[sectorId]) return cachedSectorWorlds[sectorId]!
+  const s = new KittSurface(sectorId === 'quarry' ? 5101 : sectorId === 'grove' ? 5202 : 5303)
+  s.defaultGroup = JACKPOT_GROUPS.STATIC
+
+  // Biome plateau floor
+  s.panel(
+    [-6.6, 0, -5.2], [6.6, 0, -5.2], [6.6, 0, 5.0], [-6.6, 0, 5.0],
+    [0, 1, 0],
+    (u, v) => {
+      const x = -6.6 + u * 13.2
+      const z = -5.2 + v * 10.2
+      const r = Math.hypot(x, z)
+      if (sectorId === 'quarry') {
+        if (Math.abs(z) < 0.65) return mixColor(0x234c5e, 0x3ef0d8, 0.45) // Crystal canyon stream
+        if (Math.abs(x) < 0.72) return mixColor(0x3a322d, 0x574a42, 0.5)  // Minecart track bed
+        return mixColor(0x3b2c25, 0x211b19, Math.min(1, r / 7.5))
+      }
+      if (sectorId === 'grove') {
+        if (r < 1.8) return mixColor(0x1f6e62, 0x62ffd2, 0.5) // Bioluminescent aurora pond
+        return mixColor(0x153b2e, 0x0b1f1c, Math.min(1, r / 7.2))
+      }
+      // Citadel: obsidian stone & gilded rune floor
+      if (r < 1.7 || Math.abs(x) < 0.55 || Math.abs(z) < 0.55) return mixColor(0x30293d, 0xd4a43b, r < 1.3 ? 0.45 : 0.2)
+      return mixColor(0x1b1826, 0x0f0d17, Math.min(1, r / 7.5))
+    },
+    { step: 0.20, radiusMul: 1.05 },
+  )
+
+  // Floating square island cliff edges
+  const cliffRamp = sectorId === 'quarry' ? [0x2a1f1c, 0x3e2d28] : sectorId === 'grove' ? [0x102420, 0x1a3830] : [0x14111f, 0x252038]
+  s.block([0, -0.45, 5.05], [13.3, 0.9, 0.35], cliffRamp, { step: 0.22 })
+  s.block([-6.65, -0.45, -0.1], [0.35, 0.9, 10.3], cliffRamp, { step: 0.22 })
+  s.block([6.65, -0.45, -0.1], [0.35, 0.9, 10.3], cliffRamp, { step: 0.22 })
+
+  // Central landmark per square
+  if (sectorId === 'quarry') {
+    s.block([0, 0.35, 0], [1.6, 0.7, 1.4], RAMPS.stone, { step: 0.09 })
+    s.rod([-5.8, 0.14, 0], [5.8, 0.14, 0], 0.06, 0x8ea2b8, { step: 0.09 })
+    for (const [rx, rz] of [[-5.6, -4.1], [5.6, -4.1], [-5.6, 4.0], [5.6, 4.0], [0, -4.4]]) {
+      s.oval([rx, 1.0, rz], [1.0, 1.4, 0.9], 0x45352d, { step: 0.14 })
+      s.rod([rx, 1.2, rz], [rx + 0.15, 2.3, rz], 0.14, 0x4ef7dc, { step: 0.08, emissive: 1.25, group: JACKPOT_GROUPS.SIGN })
+    }
+  } else if (sectorId === 'grove') {
+    s.oval([0, 0.22, 0], [1.45, 0.24, 1.45], 0x4ef7c8, { step: 0.11, emissive: 0.85, group: JACKPOT_GROUPS.SIGN })
+    s.glow([0, 0.65, 0], [1.6, 0.8, 1.6], 0x58ffd4, 0.24, { group: JACKPOT_GROUPS.SIGN })
+    for (const [tx, tz, th] of [[-5.6, -4.0, 2.8], [5.6, -4.0, 2.8], [-5.8, 0, 2.5], [5.8, 0, 2.5], [-5.4, 3.9, 2.4], [5.4, 3.9, 2.4], [0, -4.4, 3.0]] as [number, number, number][]) {
+      addPineTree(s, tx, tz, th)
+      s.dot([tx, th * 0.72, tz + 0.45], [0, 0, 1], 0.10, 0x8cffdf, { emissive: 1.45, group: JACKPOT_GROUPS.BULBS })
+    }
+  } else {
+    // Citadel central gilded obelisk & obsidian battlements
+    s.block([0, 0.3, 0], [1.8, 0.6, 1.8], [0x262138, 0x3b3354], { step: 0.09 })
+    s.rod([0, 0.6, 0], [0, 2.4, 0], 0.24, 0xf2c652, { step: 0.075, emissive: 1.35, group: JACKPOT_GROUPS.SIGN })
+    s.glow([0, 1.6, 0], [1.2, 1.2, 1.2], 0xffd562, 0.28, { group: JACKPOT_GROUPS.SIGN })
+    for (const [cx, cz] of [[-5.6, -4.1], [5.6, -4.1], [-5.6, 4.0], [5.6, 4.0]]) {
+      s.block([cx, 1.2, cz], [0.95, 2.4, 0.95], [0x221d33, 0x362f4d], { step: 0.11 })
+      s.oval([cx, 2.55, cz], [0.32, 0.36, 0.32], 0xffb342, { step: 0.07, emissive: 1.5, group: JACKPOT_GROUPS.BULBS })
+    }
+  }
+
+  // 4 buildable foundation pads in every expansion square
+  for (const slot of SECTOR_BUILDING_SLOTS[sectorId]) {
+    const [px, , pz] = slot.pos
+    s.block([px, 0.12, pz], [1.65, 0.24, 1.65], RAMPS.stone, { step: 0.095 })
+    s.dot([px, 0.27, pz], [0, 1, 0], 0.11, sectorId === 'citadel' ? 0xffd662 : 0x5ef5dc, { emissive: 1.25, group: JACKPOT_GROUPS.BULBS })
+  }
+
+  const built = s.finish(new Set([JACKPOT_GROUPS.BULBS, JACKPOT_GROUPS.SIGN]))
+  cachedSectorWorlds[sectorId] = built
+  return built
+}
+
+export function getSectorBuildingCloud(buildingId: string): KittDioramaCloud {
+  if (cachedSectorBuildings[buildingId]) return cachedSectorBuildings[buildingId]
+  let hash = 700
+  for (let i = 0; i < buildingId.length; i++) hash = hash * 31 + buildingId.charCodeAt(i)
+  const s = new KittSurface(hash)
+  s.defaultGroup = JACKPOT_GROUPS.STATIC
+
+  // Base plinth
+  s.block([0, 0.22, 0], [1.32, 0.44, 1.32], RAMPS.stone, { step: 0.072 })
+
+  const isPower = buildingId === 'hydro_turbine' || buildingId === 'shard_reactor'
+  const isGold = buildingId === 'grand_treasury' || buildingId === 'star_beacon' || buildingId === 'owl_shrine'
+  const isNature = buildingId === 'rune_tree' || buildingId === 'herb_garden' || buildingId === 'grove_ward'
+
+  if (isNature) {
+    s.rod([0, 0.4, 0], [0, 1.45, 0], 0.22, 0x543928, { step: 0.065 })
+    s.defaultGroup = JACKPOT_GROUPS.REEL_0
+    s.oval([0, 1.75, 0], [0.76, 0.62, 0.76], buildingId === 'rune_tree' ? 0x45f2c4 : 0x32b86d, { step: 0.075, emissive: 0.95 })
+    s.glow([0, 1.75, 0], [1.1, 0.9, 1.1], 0x6cffd8, 0.26)
+  } else if (isPower) {
+    s.block([0, 0.78, 0], [0.92, 0.86, 0.92], RAMPS.steel, { step: 0.07 })
+    s.defaultGroup = JACKPOT_GROUPS.REEL_0
+    s.rod([0, 1.15, 0], [0, 2.45, 0], 0.22, 0x52f7ff, { step: 0.06, emissive: 1.55 })
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * TAU
+      s.oval([Math.cos(a) * 0.54, 1.85, Math.sin(a) * 0.54], [0.09, 0.09, 0.09], 0x8efeff, { step: 0.045, emissive: 1.5 })
+    }
+    s.glow([0, 1.9, 0], [1.0, 1.0, 1.0], 0x52f7ff, 0.3)
+  } else if (isGold) {
+    s.block([0, 0.85, 0], [1.12, 0.96, 1.12], RAMPS.gold, { step: 0.075 })
+    s.defaultGroup = JACKPOT_GROUPS.REEL_0
+    s.oval([0, 1.65, 0], [0.46, 0.46, 0.46], 0xffe478, { step: 0.062, emissive: 1.45 })
+    s.glow([0, 1.65, 0], [0.95, 0.95, 0.95], 0xffd55c, 0.28)
+  } else {
+    // Heavy industrial drill / deep mine / tram / mega refinery
+    s.block([0, 0.84, 0], [1.08, 0.92, 1.02], RAMPS.steel, { step: 0.072 })
+    s.block([0, 1.38, 0], [1.18, 0.22, 1.12], RAMPS.gold, { step: 0.07 })
+    s.defaultGroup = JACKPOT_GROUPS.REEL_0
+    s.rod([0, 0.72, 0], [0, 2.15, 0], 0.18, buildingId === 'mega_refinery' ? 0xff9b3d : 0x56f7dc, { step: 0.06, emissive: 1.35 })
+    s.glow([0, 1.72, 0], [0.85, 0.85, 0.85], buildingId === 'mega_refinery' ? 0xff9b3d : 0x56f7dc, 0.25)
+  }
+
+  const built = s.finish(new Set([JACKPOT_GROUPS.BULBS, JACKPOT_GROUPS.SIGN, JACKPOT_GROUPS.REEL_0]))
+  cachedSectorBuildings[buildingId] = built
   return built
 }

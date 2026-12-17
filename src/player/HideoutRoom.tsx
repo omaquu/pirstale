@@ -24,15 +24,22 @@ import {
   pendingPassiveYield,
   powerGridStats,
   repairKitCost,
+  SECTOR_DEFS,
+  SECTOR_IDS,
+  sectorBuildingUpgradeCost,
   TOWER_DEFS,
   TOWER_PAD_COUNT,
   TOWER_TYPES,
   towerBuildCost,
   towerDefenseRating,
   upgradeCost,
+  WORKER_DEFS,
+  WORKER_IDS,
+  workerHireCost,
+  workerHourlyYield,
 } from './hideout.mjs'
 import { HideoutScene3D, type HideoutSelection } from './HideoutScene3D'
-import type { FactoryMachineId, HideoutBuildingId, TowerType } from './hideoutSplatData'
+import type { FactoryMachineId, HideoutBuildingId, SectorId, TowerType, WorkerId } from './hideoutSplatData'
 import './hideout.css'
 
 type HeroEntry = {
@@ -53,7 +60,12 @@ type HideoutResult = {
   chestFragments?: number
   gearWon?: string[]
   buildingId?: string
+  buildingName?: string
   machineId?: string
+  workerId?: string
+  sectorId?: string
+  sectorName?: string
+  count?: number
   type?: string
   padIndex?: number
   level?: number
@@ -120,6 +132,16 @@ function describeHideoutResult(res: HideoutResult): string {
   if (res.kind === 'demolish_tower') {
     return `🏚️ Torni purettiin — palautettiin +${res.shards ?? 0} sirpaletta ja +${res.ingots ?? 0} harkkoa.`
   }
+  if (res.kind === 'hire_worker' && res.workerId) {
+    const def = WORKER_DEFS[res.workerId as WorkerId]
+    return `${def?.icon ?? '👷'} Palkkasit keräilijän: ${def?.name ?? res.workerId} (nyt ${res.count}/${def?.maxCount ?? 4})! Näet hänet keräämässä 3D-leirissä.`
+  }
+  if (res.kind === 'unlock_sector') {
+    return `🗺️ Uusi neliö vallattu: ${res.sectorName ?? res.sectorId}! Nyt kaikki avatut neliöt tuottavat samanaikaisesti.`
+  }
+  if (res.kind === 'upgrade_sector_building') {
+    return `🏗️ ${res.buildingName ?? res.buildingId} päivitettiin tasolle Lv.${res.level}!`
+  }
   if (res.kind === 'start_patrol') return '🧭 Partioretki lähti matkaan!'
   if (res.kind === 'claim_patrol') {
     const parts = [
@@ -156,7 +178,8 @@ function describeHideoutResult(res: HideoutResult): string {
 
 export default function HideoutRoom({ profileId, state, onStateChange }: Props) {
   const [now, setNow] = useState(() => Date.now())
-  const [subTab, setSubTab] = useState<'towers' | 'factory' | 'buildings' | 'patrol' | 'forge'>('towers')
+  const [activeSector, setActiveSector] = useState<SectorId>('camp')
+  const [subTab, setSubTab] = useState<'towers' | 'factory' | 'workers' | 'sectors' | 'buildings' | 'patrol' | 'forge'>('towers')
   const [selection, setSelection] = useState<HideoutSelection>({ kind: 'tower', padIndex: 0 })
   const [selectedHeroes, setSelectedHeroes] = useState<string[]>([])
   const [selectedMission, setSelectedMission] = useState<string>(PATROL_MISSIONS[0].id)
@@ -178,7 +201,9 @@ export default function HideoutRoom({ profileId, state, onStateChange }: Props) 
   const personalChests = state?.personalChests ?? 0
   const pending = useMemo(() => pendingPassiveYield(hideout, now), [hideout, now])
   const grid = useMemo(() => powerGridStats(hideout), [hideout])
-  const tdRating = useMemo(() => towerDefenseRating(hideout.towers), [hideout.towers])
+  const tdRating = useMemo(() => towerDefenseRating(hideout.towers, hideout), [hideout])
+  const workerYield = useMemo(() => workerHourlyYield(hideout.workers, hideout), [hideout])
+  const unlockedSectors = hideout.sectors?.unlocked ?? ['camp']
 
   const hasPending = pending.shards > 0 || pending.dust > 0 || pending.goldCents > 0 ||
     pending.extractedOre > 0 || pending.smeltedIngots > 0 || pending.assembledCrystals > 0 || pending.chestFragments > 0
@@ -220,8 +245,19 @@ export default function HideoutRoom({ profileId, state, onStateChange }: Props) 
     setSelection(sel)
     if (sel.kind === 'tower') setSubTab('towers')
     else if (sel.kind === 'factory') setSubTab('factory')
+    else if (sel.kind === 'sector_building') setSubTab('sectors')
     else if (sel.id === 'patrol' && hideout.patrol && now >= hideout.patrol.endsAt) setSubTab('patrol')
     else setSubTab('buildings')
+  }
+
+  function handleSelectSector(sector: SectorId) {
+    if (unlockedSectors.includes(sector)) {
+      setActiveSector(sector)
+      if (sector !== 'camp') setSubTab('sectors')
+    } else {
+      setSubTab('sectors')
+      setFeedback(`🔒 ${SECTOR_DEFS[sector].name} on vielä lukittu — katso avaamisehdot Neliöt & Laajennus -välilehdeltä!`)
+    }
   }
 
   function togglePatrolHero(id: string) {
@@ -238,7 +274,7 @@ export default function HideoutRoom({ profileId, state, onStateChange }: Props) 
   const patrolPct = patrol
     ? Math.max(0, Math.min(100, ((now - patrol.startedAt) / Math.max(1, patrol.endsAt - patrol.startedAt)) * 100))
     : 0
-  const repairCost = repairKitCost(hideout.buildings.forge)
+  const repairCost = repairKitCost(hideout.buildings.forge, hideout)
   const activePadIndex = selection.kind === 'tower' ? selection.padIndex : 0
   const activeTower = hideout.towers[activePadIndex]
 
@@ -265,7 +301,7 @@ export default function HideoutRoom({ profileId, state, onStateChange }: Props) 
 
       <div className="hideout-passive-bar">
         <div className="hideout-passive-info">
-          <strong>⏳ Kertymä ({fmtDuration(pending.elapsedMs)} / {offlineCapHours(hideout.buildings.campfire)} h · teho {Math.round(grid.efficiency * 100)}%):</strong>
+          <strong>⏳ Kertymä ({fmtDuration(pending.elapsedMs)} / {offlineCapHours(hideout.buildings.campfire, hideout)} h · teho {Math.round(grid.efficiency * 100)}%):</strong>
           <span>
             +{Math.max(0, pending.shards)}💎 · +{pending.extractedOre}🪨 · +{pending.smeltedIngots}🧱 · +{pending.assembledCrystals}🔷 · +{pending.dust}✨ · +{fmtCoins(pending.goldCents)}
             {pending.capped && <em className="hideout-capped-badge"> TÄYNNÄ!</em>}
@@ -287,6 +323,8 @@ export default function HideoutRoom({ profileId, state, onStateChange }: Props) 
         hideout={hideout}
         heroes={heroes}
         activeHeroId={state?.active}
+        activeSector={activeSector}
+        onSelectSector={handleSelectSector}
         selection={selection}
         onSelect={handleSceneSelect}
         onClaimWave={() => runHideoutAction({ kind: 'wave_claim' }, true)}
@@ -295,13 +333,19 @@ export default function HideoutRoom({ profileId, state, onStateChange }: Props) 
       />
 
       <nav className="hideout-subtabs" aria-label="Kätkön toiminnot">
-        <button type="button" aria-pressed={subTab === 'towers'} onClick={() => setSubTab('towers')}>
+        <button type="button" aria-pressed={subTab === 'towers'} onClick={() => { setActiveSector('camp'); setSubTab('towers') }}>
           🏰 Tornipuolustus ({hideout.towers.filter(Boolean).length}/{TOWER_PAD_COUNT})
         </button>
-        <button type="button" aria-pressed={subTab === 'factory'} onClick={() => setSubTab('factory')}>
+        <button type="button" aria-pressed={subTab === 'factory'} onClick={() => { setActiveSector('camp'); setSubTab('factory') }}>
           🏭 Tehdas & Hihnat ({grid.usedMW}/{grid.capacityMW} MW)
         </button>
-        <button type="button" aria-pressed={subTab === 'buildings'} onClick={() => setSubTab('buildings')}>
+        <button type="button" aria-pressed={subTab === 'workers'} onClick={() => setSubTab('workers')}>
+          👷 Keräilijät ({workerYield.totalWorkers})
+        </button>
+        <button type="button" aria-pressed={subTab === 'sectors'} onClick={() => setSubTab('sectors')}>
+          🗺️ Neliöt & Laajennus ({unlockedSectors.length}/{SECTOR_IDS.length})
+        </button>
+        <button type="button" aria-pressed={subTab === 'buildings'} onClick={() => { setActiveSector('camp'); setSubTab('buildings') }}>
           🏗️ Leirirakennukset
         </button>
         <button type="button" aria-pressed={subTab === 'patrol'} onClick={() => setSubTab('patrol')}>
@@ -504,7 +548,200 @@ export default function HideoutRoom({ profileId, state, onStateChange }: Props) 
         </div>
       )}
 
-      {/* 3. CORE HIDEOUT BUILDINGS */}
+      {/* 3. HIREABLE GATHERERS (KERÄILIJÄT) */}
+      {subTab === 'workers' && (
+        <div className="hideout-patrol-panel">
+          <div className="hideout-card-head">
+            <h3>👷 Palkatut Keräilijät ({workerYield.totalWorkers} kpl)</h3>
+            <span className="hideout-lvl-badge">
+              Tuotto: +{workerYield.shards}💎/h · +{workerYield.ore}🪨/h · +{workerYield.dust}✨/h
+            </span>
+          </div>
+          <p className="hideout-card-desc">
+            Palkatut Gaussian Splat -keräilijät kulkevat automaattisesti 3D-leirissäsi ja kaikilla avatuilla neliöillä keräten resursseja myös offline-aikana!
+          </p>
+          <div className="hideout-buildings-grid">
+            {WORKER_IDS.map((wid) => {
+              const id = wid as WorkerId
+              const def = WORKER_DEFS[id]
+              const count = hideout.workers?.[id] ?? 0
+              const cost = workerHireCost(id, count)
+              const canHire = Boolean(
+                cost &&
+                hideout.shards >= cost.shards &&
+                hideout.factory.ingots >= cost.ingots &&
+                hideout.dust >= cost.dust,
+              )
+              return (
+                <article key={id} className="hideout-card">
+                  <div className="hideout-card-head">
+                    <h3>{def.icon} {def.name}</h3>
+                    <span className="hideout-lvl-badge">{count} / {def.maxCount}</span>
+                  </div>
+                  <p className="hideout-card-desc">{def.summary}</p>
+                  <p className="hideout-card-effect">
+                    Aktiivinen tuotto: {def.shardsPerHour ? `+${count * def.shardsPerHour}💎/h ` : ''}
+                    {def.orePerHour ? `+${count * def.orePerHour}🪨/h ` : ''}
+                    {def.dustPerHour ? `+${count * def.dustPerHour}✨/h` : ''}
+                  </p>
+                  {cost ? (
+                    <div className="hideout-upgrade-foot">
+                      <div className="hideout-cost-row">
+                        <span className={hideout.shards >= cost.shards ? 'ok' : 'low'}>💎 {cost.shards}</span>
+                        {cost.ingots > 0 && <span className={hideout.factory.ingots >= cost.ingots ? 'ok' : 'low'}>🧱 {cost.ingots}</span>}
+                        {cost.dust > 0 && <span className={hideout.dust >= cost.dust ? 'ok' : 'low'}>✨ {cost.dust}</span>}
+                      </div>
+                      <button
+                        type="button"
+                        className="hideout-action-btn is-highlight"
+                        disabled={busy || !canHire}
+                        onClick={() => void runHideoutAction({ kind: 'hire_worker', workerId: id })}
+                      >
+                        👷 Palkkaa ({count + 1}/{def.maxCount})
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="hideout-maxed">✦ Täysi miehitys palkattu</div>
+                  )}
+                </article>
+              )
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* 4. MULTI-SQUARE WORLD EXPANSION (NELIÖT & LAAJENNUS) */}
+      {subTab === 'sectors' && (
+        <div className="hideout-patrol-panel">
+          <div className="hideout-card-head">
+            <h3>🗺️ Maailmanlaajennus · 2×2 Neliökartta</h3>
+            <span className="hideout-lvl-badge">Kaikki avatut neliöt tuottavat samanaikaisesti!</span>
+          </div>
+          <div className="hideout-sector-grid">
+            {SECTOR_IDS.map((sid) => {
+              const id = sid as SectorId
+              const def = SECTOR_DEFS[id]
+              const unlocked = unlockedSectors.includes(id)
+              const active = activeSector === id
+              const req = def.unlockReq
+              const prevUnlocked = !req?.prevSector || unlockedSectors.includes(req.prevSector as SectorId)
+              const canUnlock = Boolean(
+                !unlocked && req && prevUnlocked &&
+                hideout.buildings.campfire >= req.campfire &&
+                hideout.shards >= req.shards &&
+                hideout.factory.ingots >= req.ingots &&
+                hideout.factory.crystals >= req.crystals,
+              )
+              return (
+                <article key={id} className={`hideout-card ${active ? 'is-selected' : ''}`}>
+                  <div className="hideout-card-head">
+                    <h3>{def.icon} Neliö {def.index}: {def.name}</h3>
+                    <span className="hideout-lvl-badge">{unlocked ? (active ? 'NÄKYVISSÄ' : 'AVATTU ✓') : 'LUKITTU 🔒'}</span>
+                  </div>
+                  <p className="hideout-card-desc">{def.subtitle}</p>
+                  {unlocked ? (
+                    <div className="hideout-upgrade-foot">
+                      <span className="hideout-card-effect">
+                        {id === 'camp'
+                          ? 'Tuottaa sirpaleita, malmia & hihnaketjua'
+                          : `${def.buildings.filter((b) => (hideout.sectors?.buildings?.[b.id] ?? 0) > 0).length}/${def.buildings.length} rakennusta aktiivisena`}
+                      </span>
+                      <button
+                        type="button"
+                        className={`hideout-action-btn ${active ? '' : 'is-highlight'}`}
+                        onClick={() => setActiveSector(id)}
+                      >
+                        {active ? '3D-näkymässä' : 'Siirry neliölle →'}
+                      </button>
+                    </div>
+                  ) : req && (
+                    <div className="hideout-upgrade-foot">
+                      <div className="hideout-cost-row">
+                        <span className={hideout.buildings.campfire >= req.campfire ? 'ok' : 'low'}>🔥 Nuotio Lv.{req.campfire}</span>
+                        <span className={hideout.shards >= req.shards ? 'ok' : 'low'}>💎 {req.shards}</span>
+                        {req.ingots > 0 && <span className={hideout.factory.ingots >= req.ingots ? 'ok' : 'low'}>🧱 {req.ingots}</span>}
+                        {req.crystals > 0 && <span className={hideout.factory.crystals >= req.crystals ? 'ok' : 'low'}>🔷 {req.crystals}</span>}
+                      </div>
+                      <button
+                        type="button"
+                        className="hideout-action-btn is-highlight"
+                        disabled={busy || !canUnlock}
+                        onClick={async () => {
+                          await runHideoutAction({ kind: 'unlock_sector', sectorId: id })
+                          setActiveSector(id)
+                        }}
+                      >
+                        {!prevUnlocked ? 'Avaa edellinen ensin' : `🗺️ Valtaa Neliö ${def.index}`}
+                      </button>
+                    </div>
+                  )}
+                </article>
+              )
+            })}
+          </div>
+
+          {activeSector !== 'camp' && unlockedSectors.includes(activeSector) && (
+            <>
+              <h3 style={{ margin: '6px 0 0', color: '#d6fff4' }}>
+                {SECTOR_DEFS[activeSector].icon} {SECTOR_DEFS[activeSector].name} — Uudet rakennukset
+              </h3>
+              <div className="hideout-buildings-grid">
+                {SECTOR_DEFS[activeSector].buildings.map((b) => {
+                  const lvl = hideout.sectors?.buildings?.[b.id] ?? 0
+                  const cost = sectorBuildingUpgradeCost(activeSector, lvl)
+                  const isSel = selection.kind === 'sector_building' && selection.id === b.id
+                  const canAfford = Boolean(
+                    cost &&
+                    hideout.shards >= cost.shards &&
+                    hideout.factory.ingots >= cost.ingots &&
+                    hideout.dust >= cost.dust &&
+                    hideout.factory.crystals >= cost.crystals,
+                  )
+                  return (
+                    <article
+                      key={b.id}
+                      className={`hideout-card ${isSel ? 'is-selected' : ''}`}
+                      onClick={() => setSelection({ kind: 'sector_building', sectorId: activeSector, id: b.id })}
+                    >
+                      <div className="hideout-card-head">
+                        <h3>{b.icon} {b.name}</h3>
+                        <span className="hideout-lvl-badge">Lv.{lvl}/{MAX_HIDEOUT_LEVEL}</span>
+                      </div>
+                      <p className="hideout-card-desc">{b.summary}</p>
+                      <p className="hideout-card-effect">{b.effectByLevel(lvl)}</p>
+                      {cost ? (
+                        <div className="hideout-upgrade-foot">
+                          <div className="hideout-cost-row">
+                            <span className={hideout.shards >= cost.shards ? 'ok' : 'low'}>💎 {cost.shards}</span>
+                            {cost.ingots > 0 && <span className={hideout.factory.ingots >= cost.ingots ? 'ok' : 'low'}>🧱 {cost.ingots}</span>}
+                            {cost.dust > 0 && <span className={hideout.dust >= cost.dust ? 'ok' : 'low'}>✨ {cost.dust}</span>}
+                            {cost.crystals > 0 && <span className={hideout.factory.crystals >= cost.crystals ? 'ok' : 'low'}>🔷 {cost.crystals}</span>}
+                          </div>
+                          <button
+                            type="button"
+                            className="hideout-action-btn is-highlight"
+                            disabled={busy || !canAfford}
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              void runHideoutAction({ kind: 'upgrade_sector_building', buildingId: b.id })
+                            }}
+                          >
+                            {lvl === 0 ? 'Rakenna Lv.1' : `Päivitä → Lv.${lvl + 1}`}
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="hideout-maxed">✦ Maksimitaso saavutettu</div>
+                      )}
+                    </article>
+                  )
+                })}
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {/* 5. CORE HIDEOUT BUILDINGS */}
       {subTab === 'buildings' && (
         <div className="hideout-buildings-grid">
           {HIDEOUT_BUILDING_IDS.map((id) => {

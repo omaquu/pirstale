@@ -18,6 +18,8 @@ import {
   FACTORY_MACHINE_IDS,
   heroExpeditionPower,
   powerGridStats,
+  SECTOR_DEFS,
+  SECTOR_IDS,
   TOWER_DEFS,
   WAVE_CLAIM_COOLDOWN_MS,
 } from './hideout.mjs'
@@ -26,19 +28,27 @@ import {
   ENEMY_LANES,
   FACTORY_COORDS,
   getFactoryMachineCloud,
+  getGathererWorkerCloud,
   getHideoutTowerCloud,
   getHideoutWorldCloud,
+  getSectorBuildingCloud,
+  getSectorWorldCloud,
   HIDEOUT_LIGHTS,
+  SECTOR_BUILDING_SLOTS,
+  SECTOR_LIGHTS,
   TOWER_PAD_COORDS,
   type FactoryMachineId,
   type HideoutBuildingId,
+  type SectorId,
   type TowerType,
+  type WorkerId,
 } from './hideoutSplatData'
 
 export type HideoutSelection =
   | { kind: 'building'; id: HideoutBuildingId }
   | { kind: 'factory'; id: FactoryMachineId }
   | { kind: 'tower'; padIndex: number }
+  | { kind: 'sector_building'; sectorId: Exclude<SectorId, 'camp'>; id: string }
 
 type HeroEntry = {
   hero: { id: string; name: string; tier: number }
@@ -50,6 +60,8 @@ type Props = {
   hideout: HideoutState
   heroes: HeroEntry[]
   activeHeroId?: string | null
+  activeSector: SectorId
+  onSelectSector: (sector: SectorId) => void
   selection: HideoutSelection
   onSelect: (sel: HideoutSelection) => void
   onClaimWave: () => Promise<void> | void
@@ -123,7 +135,12 @@ class SplatErrorBoundary extends Component<{ children: ReactNode; fallback?: Rea
   render() { return this.state.failed ? (this.props.fallback ?? null) : this.props.children }
 }
 
-function applyHideoutSplatLook(objs: ReturnType<typeof createJackpotCloudObjects>, time: number, signLevel = 1.15) {
+function applyHideoutSplatLook(
+  objs: ReturnType<typeof createJackpotCloudObjects>,
+  time: number,
+  signLevel = 1.15,
+  lights = HIDEOUT_LIGHTS,
+) {
   const cfg = getDevRenderSettings()
   const azimuth = cfg.lightAzimuth * Math.PI / 180
   const elevation = cfg.lightElevation * Math.PI / 180
@@ -141,7 +158,7 @@ function applyHideoutSplatLook(objs: ReturnType<typeof createJackpotCloudObjects
     const localSlots = u.uLocalPos.value.length
     const ranges: number[] = []
     for (let i = 0; i < localSlots; i++) {
-      const light = HIDEOUT_LIGHTS[i] ?? HIDEOUT_LIGHTS[0]
+      const light = lights[i] ?? lights[0]
       u.uLocalPos.value[i].set(...light.position)
       u.uLocalColor.value[i].set(light.color).multiplyScalar(1.15)
       ranges.push(light.range)
@@ -165,14 +182,108 @@ function applyHideoutSplatLook(objs: ReturnType<typeof createJackpotCloudObjects
   soft.uSad.value = 0
 }
 
-function StaticSplatWorld() {
-  const objs = useMemo(() => createJackpotCloudObjects(getHideoutWorldCloud()), [])
+function StaticSplatWorld({ sector }: { sector: SectorId }) {
+  const cloud = useMemo(
+    () => (sector === 'camp' ? getHideoutWorldCloud() : getSectorWorldCloud(sector)),
+    [sector],
+  )
+  const objs = useMemo(() => createJackpotCloudObjects(cloud), [cloud])
   useEffect(() => () => objs.dispose(), [objs])
+  const lights = SECTOR_LIGHTS[sector]
   useFrame(({ clock }) => {
-    applyHideoutSplatLook(objs, clock.getElapsedTime(), 1.2)
+    applyHideoutSplatLook(objs, clock.getElapsedTime(), 1.2, lights)
   })
   return (
     <group>
+      <primitive object={objs.table.mesh} />
+      <primitive object={objs.boss.mesh} />
+      <primitive object={objs.soft.mesh} />
+    </group>
+  )
+}
+
+function SplatSectorBuilding({
+  buildingId,
+  level,
+  position,
+  sector,
+  efficiency,
+}: {
+  buildingId: string
+  level: number
+  position: [number, number, number]
+  sector: SectorId
+  efficiency: number
+}) {
+  const cloud = useMemo(() => getSectorBuildingCloud(buildingId), [buildingId])
+  const objs = useMemo(() => createJackpotCloudObjects(cloud), [cloud])
+  useEffect(() => () => objs.dispose(), [objs])
+  const lights = SECTOR_LIGHTS[sector]
+
+  useFrame(({ clock }) => {
+    const t = clock.getElapsedTime()
+    applyHideoutSplatLook(objs, t, 1.2 * efficiency, lights)
+    TMP_MAT.makeRotationY(t * (0.9 + level * 0.25) * efficiency)
+    objs.boss.mat.uniforms.uGroupMat.value[JACKPOT_GROUPS.REEL_0].copy(TMP_MAT)
+    objs.table.mat.uniforms.uGroupMat.value[JACKPOT_GROUPS.REEL_0].copy(TMP_MAT)
+    objs.soft.mat.uniforms.uGroupMat.value[JACKPOT_GROUPS.REEL_0].copy(TMP_MAT)
+  })
+
+  if (level <= 0) return null
+  const scale = 0.85 + (level - 1) * 0.1
+  return (
+    <group position={position} scale={[scale, scale, scale]}>
+      <primitive object={objs.table.mesh} />
+      <primitive object={objs.boss.mesh} />
+      <primitive object={objs.soft.mesh} />
+    </group>
+  )
+}
+
+/** Animated 3D Gaussian-Splat Gatherer walking back and forth carrying glowing shards/ore/dust! */
+function SplatGathererWorker({
+  role,
+  index,
+  sector,
+}: {
+  role: WorkerId
+  index: number
+  sector: SectorId
+}) {
+  const groupRef = useRef<Group>(null)
+  const cloud = useMemo(() => getGathererWorkerCloud(role), [role])
+  const objs = useMemo(() => createJackpotCloudObjects(cloud), [cloud])
+  useEffect(() => () => objs.dispose(), [objs])
+  const lights = SECTOR_LIGHTS[sector]
+
+  // Distinct patrol/gathering routes per role
+  const route = useMemo<[number, number, number, number]>(() => {
+    const jitter = (index % 3 - 1) * 0.45
+    if (role === 'shard_miner') return [-3.9 + jitter, -2.6, -0.8 + jitter * 0.5, -0.6]
+    if (role === 'ore_hauler') return [-2.5 + jitter, 2.3, 1.4 + jitter * 0.4, 2.2]
+    return [3.6 + jitter, -2.5, 1.1 + jitter * 0.5, 0.9]
+  }, [role, index])
+
+  useFrame(({ clock }) => {
+    const t = clock.getElapsedTime()
+    applyHideoutSplatLook(objs, t, 1.25, lights)
+    if (!groupRef.current) return
+    const speed = 0.22 + (index % 3) * 0.04
+    const phase = (t * speed + index * 0.37) % 2
+    const forward = phase < 1
+    const u = forward ? phase : 2 - phase
+    const [ax, az, bx, bz] = route
+    const x = MathUtils.lerp(ax, bx, u)
+    const z = MathUtils.lerp(az, bz, u)
+    const bob = Math.abs(Math.sin(t * 9 + index)) * 0.09
+    groupRef.current.position.set(x, 0.08 + bob, z)
+    const dx = forward ? bx - ax : ax - bx
+    const dz = forward ? bz - az : az - bz
+    groupRef.current.rotation.y = Math.atan2(dx, dz)
+  })
+
+  return (
+    <group ref={groupRef}>
       <primitive object={objs.table.mesh} />
       <primitive object={objs.boss.mesh} />
       <primitive object={objs.soft.mesh} />
@@ -821,6 +932,8 @@ export function HideoutScene3D({
   hideout,
   heroes,
   activeHeroId,
+  activeSector,
+  onSelectSector,
   selection,
   onSelect,
   onClaimWave,
@@ -897,6 +1010,19 @@ export function HideoutScene3D({
     await onClaimWave()
   }
 
+  // Build list of visible 3D Gaussian-Splat gatherer workers (up to 9 walking around!)
+  const visibleWorkers = useMemo<{ role: WorkerId; idx: number }[]>(() => {
+    const out: { role: WorkerId; idx: number }[] = []
+    for (let i = 0; i < Math.min(3, hideout.workers?.shard_miner ?? 0); i++) out.push({ role: 'shard_miner', idx: i })
+    for (let i = 0; i < Math.min(3, hideout.workers?.ore_hauler ?? 0); i++) out.push({ role: 'ore_hauler', idx: i })
+    for (let i = 0; i < Math.min(3, hideout.workers?.rune_collector ?? 0); i++) out.push({ role: 'rune_collector', idx: i })
+    return out
+  }, [hideout.workers])
+
+  const isCamp = activeSector === 'camp'
+  const sectorSlots = !isCamp ? SECTOR_BUILDING_SLOTS[activeSector] : []
+  const bgColor = activeSector === 'quarry' ? '#161113' : activeSector === 'grove' ? '#081814' : activeSector === 'citadel' ? '#100c1a' : '#09141d'
+
   // Pixelated canvas DPR scaling gives razor-sharp square retro pixelation matching Pirstale's arenas!
   const canvasDpr = pixelMode === 'retro' ? 0.52 : pixelMode === 'crisp' ? 0.78 : 1.15
 
@@ -926,20 +1052,20 @@ export function HideoutScene3D({
           camera={{ position: [0, 9.6, 11.4], fov: 37, near: 0.2, far: 80 }}
           gl={{ antialias: false, powerPreference: 'high-performance' }}
         >
-          <color attach="background" args={['#09141d']} />
-          <fog attach="fog" args={['#09141d', 18, 36]} />
+          <color attach="background" args={[bgColor]} />
+          <fog attach="fog" args={[bgColor, 18, 36]} />
           <ambientLight intensity={1.1} />
           <directionalLight position={[4, 10, 6]} intensity={1.7} color="#ffe7c4" />
-          <pointLight position={[0, 2.5, 0]} color="#ffaa4c" intensity={10} distance={10} />
-          <pointLight position={[-2.9, 2.2, 1.5]} color="#5ef5df" intensity={6} distance={8} />
+          <pointLight position={[0, 2.5, 0]} color={SECTOR_LIGHTS[activeSector][0].color} intensity={10} distance={11} />
+          <pointLight position={[-2.9, 2.2, 1.5]} color={SECTOR_LIGHTS[activeSector][1].color} intensity={6} distance={9} />
 
           <HideoutCameraRig yaw={yaw} pitch={pitch} zoom={zoom} />
-          <HideoutSimulation hideout={hideout} heroPower={heroPower} simRef={simRef} onKillTick={setKills} />
+          {isCamp && <HideoutSimulation hideout={hideout} heroPower={heroPower} simRef={simRef} onKillTick={setKills} />}
 
-          {/* World, Buildings, Satisfactory Factory Machines, Belts & Defense Towers rendered via Gaussian Splats + ArenaArtLayer */}
+          {/* World, Buildings, Factory, Defense Towers, Expansion Buildings & Walking Gatherers */}
           <ArenaArtLayer kind="table" renderOrder={1} solidSurface>
-            <StaticSplatWorld />
-            {TOWER_PAD_COORDS.map((pos, idx) => {
+            <StaticSplatWorld sector={activeSector} />
+            {isCamp && TOWER_PAD_COORDS.map((pos, idx) => {
               const t = hideout.towers[idx]
               return t ? (
                 <SplatDefenseTower
@@ -951,7 +1077,7 @@ export function HideoutScene3D({
                 />
               ) : null
             })}
-            {FACTORY_MACHINE_IDS.map((id) => {
+            {isCamp && FACTORY_MACHINE_IDS.map((id) => {
               const mid = id as FactoryMachineId
               return (
                 <SplatFactoryMachine
@@ -963,7 +1089,20 @@ export function HideoutScene3D({
                 />
               )
             })}
-            <BeltCargoItems machines={hideout.factory.machines} efficiency={grid.efficiency} />
+            {isCamp && <BeltCargoItems machines={hideout.factory.machines} efficiency={grid.efficiency} />}
+            {!isCamp && sectorSlots.map((slot) => (
+              <SplatSectorBuilding
+                key={`sb-${slot.id}`}
+                buildingId={slot.id}
+                level={hideout.sectors?.buildings?.[slot.id] ?? 0}
+                position={[slot.pos[0], 0.2, slot.pos[2]]}
+                sector={activeSector}
+                efficiency={grid.efficiency}
+              />
+            ))}
+            {visibleWorkers.map((w) => (
+              <SplatGathererWorker key={`wk-${w.role}-${w.idx}`} role={w.role} index={w.idx} sector={activeSector} />
+            ))}
           </ArenaArtLayer>
 
           {/* Real 3D Gaussian Splat Player Heroes & Articulated Brood Mini-Enemies */}
@@ -972,11 +1111,11 @@ export function HideoutScene3D({
               <SplatErrorBoundary>
                 <HideoutHeroDefender
                   draft={primaryHero?.draft ?? starterDraft}
-                  position={[0.15, 0.12, 1.05]}
+                  position={isCamp ? [0.15, 0.12, 1.05] : [0, 0.14, 1.35]}
                   simRef={simRef}
-                  isPrimary
+                  isPrimary={isCamp}
                 />
-                {secondaryHero && (
+                {isCamp && secondaryHero && (
                   <HideoutHeroDefender
                     draft={secondaryHero.draft}
                     position={[-1.05, 0.12, 0.85]}
@@ -986,30 +1125,75 @@ export function HideoutScene3D({
                 )}
               </SplatErrorBoundary>
             </Suspense>
-            <Suspense fallback={null}>
-              <SplatErrorBoundary>
-                {ENEMY_BREEDS.map((breed, idx) => (
-                  <BroodEnemyActor key={`en-${idx}`} index={idx} breed={breed} simRef={simRef} />
-                ))}
-              </SplatErrorBoundary>
-            </Suspense>
+            {isCamp && (
+              <Suspense fallback={null}>
+                <SplatErrorBoundary>
+                  {ENEMY_BREEDS.map((breed, idx) => (
+                    <BroodEnemyActor key={`en-${idx}`} index={idx} breed={breed} simRef={simRef} />
+                  ))}
+                </SplatErrorBoundary>
+              </Suspense>
+            )}
           </ArenaArtLayer>
 
-          <CombatFxPool simRef={simRef} />
-          <InteractivePads
-            hideout={hideout}
-            selection={selection}
-            onSelect={onSelect}
-            simRef={simRef}
-            onKillTick={setKills}
-          />
+          {isCamp && <CombatFxPool simRef={simRef} />}
+          {isCamp ? (
+            <InteractivePads
+              hideout={hideout}
+              selection={selection}
+              onSelect={onSelect}
+              simRef={simRef}
+              onKillTick={setKills}
+            />
+          ) : (
+            <group>
+              {sectorSlots.map((slot) => {
+                const lvl = hideout.sectors?.buildings?.[slot.id] ?? 0
+                const sel = selection.kind === 'sector_building' && selection.id === slot.id
+                return (
+                  <group key={`spad-${slot.id}`} position={[slot.pos[0], 0.26, slot.pos[2]]}>
+                    <mesh
+                      rotation={[-Math.PI / 2, 0, 0]}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        onSelect({ kind: 'sector_building', sectorId: activeSector, id: slot.id })
+                      }}
+                    >
+                      <ringGeometry args={[0.68, 0.88, 4]} />
+                      <meshBasicMaterial
+                        color={sel ? '#ffe066' : lvl > 0 ? '#6effdc' : '#7898ab'}
+                        transparent
+                        opacity={sel ? 0.95 : 0.55}
+                        depthWrite={false}
+                        toneMapped={false}
+                      />
+                    </mesh>
+                    <mesh
+                      position={[0, 0.65, 0]}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        onSelect({ kind: 'sector_building', sectorId: activeSector, id: slot.id })
+                      }}
+                    >
+                      <boxGeometry args={[1.6, 1.5, 1.6]} />
+                      <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+                    </mesh>
+                  </group>
+                )
+              })}
+            </group>
+          )}
         </Canvas>
       </SplatErrorBoundary>
 
       <div className="hideout-stage-hud-top">
-        <span className="hideout-chip">🛡️ Torjutut hirviöt: {kills}</span>
+        <span className="hideout-chip">
+          {SECTOR_DEFS[activeSector].icon} Neliö {SECTOR_DEFS[activeSector].index}: {SECTOR_DEFS[activeSector].name}
+        </span>
+        {isCamp && <span className="hideout-chip">🛡️ Torjutut: {kills}</span>}
+        <span className="hideout-chip">👷 Keräilijät: {visibleWorkers.length}</span>
         <span className={`hideout-chip ${grid.overloaded ? 'is-warn' : ''}`}>
-          ⚡ Virta: {grid.usedMW} / {grid.capacityMW} MW ({Math.round(grid.efficiency * 100)}%)
+          ⚡ {grid.usedMW}/{grid.capacityMW} MW
         </span>
         <div className="hideout-cam-controls">
           <button
@@ -1024,6 +1208,28 @@ export function HideoutScene3D({
           <button type="button" className="hideout-mini-btn" onClick={() => setZoom((z) => Math.max(0.72, z - 0.14))} aria-label="Loitonna">−</button>
           <button type="button" className="hideout-mini-btn" onClick={() => { setYaw(0); setPitch(40); setZoom(1.04) }} aria-label="Keskitä kamera">⟳</button>
         </div>
+      </div>
+
+      {/* 2x2 Neliökartta switcher overlaid cleanly on bottom-right */}
+      <div className="hideout-sector-minimap" aria-label="Neliökartta">
+        {SECTOR_IDS.map((sid) => {
+          const id = sid as SectorId
+          const def = SECTOR_DEFS[id]
+          const unlocked = hideout.sectors?.unlocked?.includes(id) ?? id === 'camp'
+          const active = activeSector === id
+          return (
+            <button
+              key={id}
+              type="button"
+              className={`hideout-minimap-tile ${active ? 'is-active' : ''} ${!unlocked ? 'is-locked' : ''}`}
+              onClick={() => onSelectSector(id)}
+              title={`${def.name} (${unlocked ? 'Avattu' : 'Lukittu'})`}
+            >
+              <span>{def.icon}</span>
+              <small>{unlocked ? `N${def.index}` : '🔒'}</small>
+            </button>
+          )
+        })}
       </div>
 
       <div className="hideout-stage-hud-bottom">

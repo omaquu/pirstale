@@ -50,6 +50,7 @@ import { activeSlotMultiplier, effectiveSlotOdds, randomLosingSymbols, readHold,
 import { drawRoulettePocket, parseRouletteWagers, rouletteColor, rouletteReturn } from '../src/player/roulette.mjs'
 import { normalizeClawRules, rollClawAttempt, spinWheelOfFortune } from '../src/player/arcadeMachines.mjs'
 import {
+  ALL_SECTOR_BUILDINGS,
   CHEST_SHARDS_PER_CHEST,
   computePatrolRewards,
   computeWaveReward,
@@ -69,11 +70,17 @@ import {
   pendingPassiveYield,
   remainingDailyCoinCents,
   repairKitCost,
+  SECTOR_DEFS,
+  SECTOR_IDS,
+  sectorBuildingUpgradeCost,
   TOWER_PAD_COUNT,
   TOWER_TYPES,
   towerBuildCost,
   upgradeCost,
   WAVE_CLAIM_COOLDOWN_MS,
+  WORKER_DEFS,
+  WORKER_IDS,
+  workerHireCost,
 } from '../src/player/hideout.mjs'
 import { drawHero, heroUltimateOf, lilithHero, starterHero, tiers } from '../src/cards/heroes.mjs'
 import { fixedHero, usvavala, usvaPack } from '../src/cards/usvavala.mjs'
@@ -3628,7 +3635,7 @@ export function createWorkshopEngine({
         if (now < patrol.endsAt) {
           return { status: 409, body: { error: 'Partioretki on vielä kesken.', remainingMs: patrol.endsAt - now } }
         }
-        const reward = computePatrolRewards(patrol.missionId, patrol.power, hideout.buildings.patrol, hideout.buildings.vault)
+        const reward = computePatrolRewards(patrol.missionId, patrol.power, hideout.buildings.patrol, hideout.buildings.vault, Math.random, hideout)
         const { grantedCents, nextDailyCents, nextGold } = addDailyCoins(reward.goldCents)
         let gearWon = []
         let nextGearStock = profile.gearStock ?? {}
@@ -3683,7 +3690,7 @@ export function createWorkshopEngine({
         if (spent <= 0 || (target.condition.repairingRounds ?? 0) > 0) {
           return { status: 409, body: { error: 'Kortti on jo täydessä kunnossa tai korjaamolla.' } }
         }
-        const cost = repairKitCost(hideout.buildings.forge)
+        const cost = repairKitCost(hideout.buildings.forge, hideout)
         if (hideout.shards < cost.shards || hideout.dust < cost.dust) {
           return { status: 409, body: { error: 'Sirpaleet tai riimupöly eivät riitä korjauskittiin.' } }
         }
@@ -3758,7 +3765,7 @@ export function createWorkshopEngine({
         if (sinceLast < WAVE_CLAIM_COOLDOWN_MS) {
           return { status: 429, body: { error: 'Aaltovartio latautuu vielä.', retryAfterMs: WAVE_CLAIM_COOLDOWN_MS - sinceLast } }
         }
-        const reward = computeWaveReward(hideout.buildings.mine, hideout.buildings.vault, hideout.towers)
+        const reward = computeWaveReward(hideout.buildings.mine, hideout.buildings.vault, hideout.towers, Math.random, hideout)
         const { grantedCents, nextDailyCents, nextGold } = addDailyCoins(reward.goldCents)
         const nextHideout = {
           ...hideout,
@@ -3907,6 +3914,114 @@ export function createWorkshopEngine({
         return respond({
           ...privateData(nextProfile),
           hideoutResult: { kind: 'demolish_tower', padIndex, shards: refundShards, ingots: refundIngots },
+        })
+      }
+
+      if (actionKind === 'hire_worker') {
+        const workerId = typeof input?.workerId === 'string' ? input.workerId : ''
+        if (!WORKER_IDS.includes(workerId)) return { status: 400, body: { error: 'Tuntematon keräilijä.' } }
+        const def = WORKER_DEFS[workerId]
+        const curCount = hideout.workers[workerId] ?? 0
+        if (curCount >= def.maxCount) return { status: 409, body: { error: `${def.name} on jo maksimimäärässä (${def.maxCount}).` } }
+        const cost = workerHireCost(workerId, curCount)
+        if (!cost) return { status: 409, body: { error: 'Keräilijää ei voi palkata.' } }
+        if (hideout.shards < cost.shards || hideout.factory.ingots < cost.ingots || hideout.dust < cost.dust) {
+          return { status: 409, body: { error: 'Sirpaleet, harkot tai pöly eivät riitä keräilijän palkkaukseen.' } }
+        }
+        const nextCount = curCount + 1
+        const nextHideout = {
+          ...hideout,
+          shards: hideout.shards - cost.shards,
+          dust: hideout.dust - cost.dust,
+          factory: { ...hideout.factory, ingots: hideout.factory.ingots - cost.ingots },
+          workers: { ...hideout.workers, [workerId]: nextCount },
+        }
+        const nextProfile = { ...profile, hideout: nextHideout }
+        await storage.setProfile(key, nextProfile)
+        return respond({
+          ...privateData(nextProfile),
+          hideoutResult: { kind: 'hire_worker', workerId, count: nextCount },
+        })
+      }
+
+      if (actionKind === 'unlock_sector') {
+        const sectorId = typeof input?.sectorId === 'string' ? input.sectorId : ''
+        if (!SECTOR_IDS.includes(sectorId) || sectorId === 'camp') {
+          return { status: 400, body: { error: 'Tuntematon neliö.' } }
+        }
+        if (hideout.sectors.unlocked.includes(sectorId)) {
+          return { status: 409, body: { error: 'Tämä neliö on jo avattu!' } }
+        }
+        const def = SECTOR_DEFS[sectorId]
+        const req = def?.unlockReq
+        if (!req) return { status: 400, body: { error: 'Neliötä ei voi avata.' } }
+        if (req.prevSector && !hideout.sectors.unlocked.includes(req.prevSector)) {
+          return { status: 409, body: { error: `Avaa ensin edellinen neliö (${SECTOR_DEFS[req.prevSector]?.name ?? req.prevSector}).` } }
+        }
+        if (hideout.buildings.campfire < req.campfire) {
+          return { status: 409, body: { error: `Vaatii Nuotioalttari Lv.${req.campfire} pääleirissä.` } }
+        }
+        if (hideout.shards < req.shards || hideout.factory.ingots < req.ingots || hideout.factory.crystals < req.crystals) {
+          return { status: 409, body: { error: 'Resurssit eivät riitä uuden neliön valtaamiseen.' } }
+        }
+        const nextUnlocked = SECTOR_IDS.filter((id) => hideout.sectors.unlocked.includes(id) || id === sectorId)
+        const nextHideout = {
+          ...hideout,
+          shards: hideout.shards - req.shards,
+          factory: {
+            ...hideout.factory,
+            ingots: hideout.factory.ingots - req.ingots,
+            crystals: hideout.factory.crystals - req.crystals,
+          },
+          sectors: { ...hideout.sectors, unlocked: nextUnlocked },
+        }
+        const nextProfile = { ...profile, hideout: nextHideout }
+        await storage.setProfile(key, nextProfile)
+        return respond({
+          ...privateData(nextProfile),
+          hideoutResult: { kind: 'unlock_sector', sectorId, sectorName: def.name },
+        })
+      }
+
+      if (actionKind === 'upgrade_sector_building') {
+        const buildingId = typeof input?.buildingId === 'string' ? input.buildingId : ''
+        const def = ALL_SECTOR_BUILDINGS.find((b) => b.id === buildingId)
+        if (!def) return { status: 400, body: { error: 'Tuntematon laajennusrakennus.' } }
+        if (!hideout.sectors.unlocked.includes(def.sectorId)) {
+          return { status: 409, body: { error: 'Avaa tämä neliö ensin!' } }
+        }
+        const curLvl = hideout.sectors.buildings[buildingId] ?? 0
+        if (curLvl >= MAX_HIDEOUT_LEVEL) return { status: 409, body: { error: 'Rakennus on jo maksimitasolla.' } }
+        const cost = sectorBuildingUpgradeCost(def.sectorId, curLvl)
+        if (!cost) return { status: 409, body: { error: 'Rakennusta ei voi päivittää.' } }
+        if (
+          hideout.shards < cost.shards ||
+          hideout.factory.ingots < cost.ingots ||
+          hideout.dust < cost.dust ||
+          hideout.factory.crystals < cost.crystals
+        ) {
+          return { status: 409, body: { error: 'Resurssit eivät riitä rakennuksen päivitykseen.' } }
+        }
+        const nextLvl = curLvl + 1
+        const nextHideout = {
+          ...hideout,
+          shards: hideout.shards - cost.shards,
+          dust: hideout.dust - cost.dust,
+          factory: {
+            ...hideout.factory,
+            ingots: hideout.factory.ingots - cost.ingots,
+            crystals: hideout.factory.crystals - cost.crystals,
+          },
+          sectors: {
+            ...hideout.sectors,
+            buildings: { ...hideout.sectors.buildings, [buildingId]: nextLvl },
+          },
+        }
+        const nextProfile = { ...profile, hideout: nextHideout }
+        await storage.setProfile(key, nextProfile)
+        return respond({
+          ...privateData(nextProfile),
+          hideoutResult: { kind: 'upgrade_sector_building', sectorId: def.sectorId, buildingId, buildingName: def.name, level: nextLvl },
         })
       }
 

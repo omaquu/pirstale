@@ -384,6 +384,15 @@ export type HideoutFactory = {
   crystals: number
   machines: { generator: number; extractor: number; smelter: number; assembler: number; packager: number }
 }
+export type HideoutWorkers = {
+  shard_miner: number
+  ore_hauler: number
+  rune_collector: number
+}
+export type HideoutSectors = {
+  unlocked: ('camp' | 'quarry' | 'grove' | 'citadel')[]
+  buildings: Record<string, number>
+}
 export type HideoutState = {
   shards: number
   dust: number
@@ -391,6 +400,8 @@ export type HideoutState = {
   buildings: { campfire: number; mine: number; forge: number; patrol: number; vault: number }
   factory: HideoutFactory
   towers: (HideoutTower | null)[]
+  workers: HideoutWorkers
+  sectors: HideoutSectors
   lastCollectedAt: number
   patrol: HideoutPatrol | null
   dailyGoldDay: string

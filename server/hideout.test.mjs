@@ -203,4 +203,49 @@ test('Usvakätkö Hideout: passive collect, daily coin cap, campfire gate, patro
   const demoRune = await postHideout({ kind: 'demolish_tower', padIndex: 0 })
   assert.equal(demoRune.status, 200)
   assert.equal(demoRune.body.hideout.towers[0], null)
+
+  // 9. Hire Gatherer Workers & unlock Square 2 (Riimulouhos) + build Quarry buildings producing alongside Camp!
+  const beforeExp = readProfile(db, p1)
+  beforeExp.hideout.shards = 350
+  beforeExp.hideout.dust = 40
+  beforeExp.hideout.factory.ingots = 40
+  beforeExp.hideout.factory.crystals = 6
+  seedProfile(db, p1, beforeExp)
+
+  const hireMiner = await postHideout({ kind: 'hire_worker', workerId: 'shard_miner' })
+  assert.equal(hireMiner.status, 200)
+  assert.equal(hireMiner.body.hideout.workers.shard_miner, 1)
+
+  const hireHauler = await postHideout({ kind: 'hire_worker', workerId: 'ore_hauler' })
+  assert.equal(hireHauler.status, 200)
+  assert.equal(hireHauler.body.hideout.workers.ore_hauler, 1)
+
+  // Cannot unlock Grove before Quarry!
+  const skipToGrove = await postHideout({ kind: 'unlock_sector', sectorId: 'grove' })
+  assert.equal(skipToGrove.status, 409)
+
+  // Unlock Square 2 (Quarry) — Campfire is already Lv.2
+  const unlockQuarry = await postHideout({ kind: 'unlock_sector', sectorId: 'quarry' })
+  assert.equal(unlockQuarry.status, 200)
+  assert.ok(unlockQuarry.body.hideout.sectors.unlocked.includes('quarry'))
+
+  // Build Crystal Drill (+22 shards/h) and Hydro Turbine (+35 MW) on Square 2
+  const buildDrill = await postHideout({ kind: 'upgrade_sector_building', buildingId: 'crystal_drill' })
+  assert.equal(buildDrill.status, 200)
+  assert.equal(buildDrill.body.hideout.sectors.buildings.crystal_drill, 1)
+
+  const buildHydro = await postHideout({ kind: 'upgrade_sector_building', buildingId: 'hydro_turbine' })
+  assert.equal(buildHydro.status, 200)
+  assert.equal(buildHydro.body.hideout.sectors.buildings.hydro_turbine, 1)
+
+  // Verify simultaneous passive yield after 2 hours:
+  // Mine Lv.2 (19/h) + 1 Shard Miner (14/h) + Quarry Crystal Drill Lv.1 (22/h) = 55 shards/h -> 110 shards in 2h (minus assembler consumption if any)!
+  const multi = readProfile(db, p1)
+  multi.hideout.factory.machines.assembler = 0 // isolate raw shard yield
+  multi.hideout.lastCollectedAt = Date.now() - 2 * 3600_000
+  seedProfile(db, p1, multi)
+
+  const multiCollect = await postHideout({ kind: 'collect' })
+  assert.equal(multiCollect.status, 200)
+  assert.equal(multiCollect.body.hideoutResult.shards, 110)
 })

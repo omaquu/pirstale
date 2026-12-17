@@ -1,6 +1,6 @@
 /**
  * Pure ESM game rules & state helpers for "Usvakätkö" (3D Gaussian-Splat 2.5D IdleRPG,
- * Tower Defense & Mini-Satisfactory Factory).
+ * Tower Defense, Mini-Satisfactory Factory, Hireable Gatherers & Multi-Square Expansion).
  * Zero external dependencies so it runs identically on HP705 Node 24 and Vite/React.
  */
 
@@ -16,14 +16,16 @@ export const DUST_REFINE_SHARD_COST = 20
 export const HIDEOUT_BUILDING_IDS = ['campfire', 'mine', 'forge', 'patrol', 'vault']
 export const FACTORY_MACHINE_IDS = ['generator', 'extractor', 'smelter', 'assembler', 'packager']
 export const TOWER_TYPES = ['rune', 'frost', 'flame']
+export const WORKER_IDS = ['shard_miner', 'ore_hauler', 'rune_collector']
+export const SECTOR_IDS = ['camp', 'quarry', 'grove', 'citadel']
 
 export const HIDEOUT_BUILDINGS = {
   campfire: {
     id: 'campfire',
     name: 'Nuotioalttari',
     icon: '🔥',
-    summary: 'Määrittää muiden rakennusten max-tason, offline-katon ja perusvirran (MW).',
-    effectByLevel: (lvl) => `Max-taso ${lvl} · Offline ${offlineCapHours(lvl)} h · ${baseCampfirePowerMW(lvl)} MW`,
+    summary: 'Määrittää muiden rakennusten max-tason, offline-katon ja avaa uusia neliöitä.',
+    effectByLevel: (lvl) => `Max-taso ${lvl} · Offline ${4 + (clampLevel(lvl) - 1) * 2} h · ${baseCampfirePowerMW(lvl)} MW`,
   },
   mine: {
     id: 'mine',
@@ -67,7 +69,7 @@ export const FACTORY_MACHINES = {
     id: 'generator',
     name: 'Riimugeneraattori',
     icon: '⚡',
-    mwPerLevel: -25, // negative = produces +25 MW per level!
+    mwPerLevel: -25,
     summary: 'Tuottaa sähkötehoa (+25 MW / taso) tehtaan koneille ja puolustustorneille.',
     effectByLevel: (lvl) => lvl === 0 ? 'Ei rakennettu (0 MW)' : `+${lvl * 25} MW sähkötehoa`,
   },
@@ -148,6 +150,195 @@ export const TOWER_DEFS = {
   },
 }
 
+/** Hireable 3D Gaussian Splat Gatherers who physically walk around camp collecting resources! */
+export const WORKER_DEFS = {
+  shard_miner: {
+    id: 'shard_miner',
+    name: 'Sirpalekaivaja',
+    icon: '⛏️',
+    color: '#52f7dc',
+    maxCount: 4,
+    shardsPerHour: 14,
+    orePerHour: 0,
+    dustPerHour: 0,
+    summary: 'Vaelsi kaivoksen ja alttarin väliä keräten automaattisesti +14 sirpaletta/h.',
+  },
+  ore_hauler: {
+    id: 'ore_hauler',
+    name: 'Malminkantaja',
+    icon: '🪨',
+    color: '#ffab4c',
+    maxCount: 4,
+    shardsPerHour: 0,
+    orePerHour: 18,
+    dustPerHour: 0,
+    summary: 'Kantaa raakamalmia suoraan Sulaton hihnalle (+18 malmia/h).',
+  },
+  rune_collector: {
+    id: 'rune_collector',
+    name: 'Riimunkerääjä',
+    icon: '✨',
+    color: '#c98aff',
+    maxCount: 3,
+    shardsPerHour: 5,
+    orePerHour: 0,
+    dustPerHour: 4,
+    summary: 'Kerää kaatuneiden hirviöiden pölyt ja sirpaleet (+4 pölyä/h, +5 sirpaletta/h).',
+  },
+}
+
+/**
+ * Multi-Square World Expansion ("Neliöt") — 2x2 grid of 3D Gaussian-Splat sectors.
+ * Every unlocked square produces simultaneously in the background!
+ */
+export const SECTOR_DEFS = {
+  camp: {
+    id: 'camp',
+    index: 1,
+    name: 'Usvakätkö',
+    subtitle: 'Pääleiri · Tornit & Tehdas',
+    icon: '🏕️',
+    themeColor: '#52f7dc',
+    unlockReq: null,
+    buildings: [],
+  },
+  quarry: {
+    id: 'quarry',
+    index: 2,
+    name: 'Riimulouhos',
+    subtitle: 'Kallio-neliö · Malmi & Voima',
+    icon: '🏔️',
+    themeColor: '#ffaa4c',
+    unlockReq: { campfire: 2, prevSector: 'camp', shards: 90, ingots: 8, crystals: 0 },
+    buildings: [
+      {
+        id: 'crystal_drill',
+        name: 'Kristallipora',
+        icon: '💎',
+        mwPerLevel: 7,
+        summary: 'Louhii rikkaita sirpalesuonia (+22 sirpaletta/h / taso) pääleirin rinnalla.',
+        effectByLevel: (lvl) => lvl === 0 ? 'Ei rakennettu' : `+${lvl * 22} sirpaletta/h · -${lvl * 7} MW`,
+      },
+      {
+        id: 'deep_mine',
+        name: 'Syväkaivos',
+        icon: '🪨',
+        mwPerLevel: 8,
+        summary: 'Syöttää pääleirin Sulattoa valtavalla malmivirralla (+36 malmia/h / taso).',
+        effectByLevel: (lvl) => lvl === 0 ? 'Ei rakennettu' : `+${lvl * 36} malmia/h · -${lvl * 8} MW`,
+      },
+      {
+        id: 'hydro_turbine',
+        name: 'Vesivoimala',
+        icon: '⚡',
+        mwPerLevel: -35,
+        summary: 'Tuottaa +35 MW sähkötehoa kaikille neliöille ja torneille.',
+        effectByLevel: (lvl) => lvl === 0 ? 'Ei rakennettu' : `+${lvl * 35} MW kaikille neliöille`,
+      },
+      {
+        id: 'ore_tram',
+        name: 'Malmivaunu',
+        icon: '🚂',
+        mwPerLevel: 6,
+        summary: 'Nopeuttaa pääleirin Sulattoa ja Kokoajaa +15% / taso.',
+        effectByLevel: (lvl) => lvl === 0 ? 'Ei rakennettu' : `+${lvl * 15}% tehdastuotto · -${lvl * 6} MW`,
+      },
+    ],
+  },
+  grove: {
+    id: 'grove',
+    index: 3,
+    name: 'Revontulilehto',
+    subtitle: 'Metsä-neliö · Pöly & Pyhättö',
+    icon: '🌲',
+    themeColor: '#76f59e',
+    unlockReq: { campfire: 3, prevSector: 'quarry', shards: 220, ingots: 24, crystals: 4 },
+    buildings: [
+      {
+        id: 'rune_tree',
+        name: 'Riimupuu',
+        icon: '✨',
+        mwPerLevel: 4,
+        summary: 'Tuottaa runsaasti Riimupölyä automaattisesti (+9 pölyä/h / taso).',
+        effectByLevel: (lvl) => lvl === 0 ? 'Ei rakennettu' : `+${lvl * 9} pölyä/h · -${lvl * 4} MW`,
+      },
+      {
+        id: 'owl_shrine',
+        name: 'Pöllöpyhättö',
+        icon: '🦉',
+        mwPerLevel: 6,
+        summary: 'Nostaa partioretkien & aaltojen arkun palasten löytötodennäköisyyttä +14% / taso.',
+        effectByLevel: (lvl) => lvl === 0 ? 'Ei rakennettu' : `+${lvl * 14}% arkun palaset · -${lvl * 6} MW`,
+      },
+      {
+        id: 'grove_ward',
+        name: 'Lehtomuuri',
+        icon: '🛡️',
+        mwPerLevel: 6,
+        summary: 'Vahvistaa kaikkia puolustustorneja ja nostaa aaltosaalista +18% / taso.',
+        effectByLevel: (lvl) => lvl === 0 ? 'Ei rakennettu' : `+${lvl * 18}% tornivoima · -${lvl * 6} MW`,
+      },
+      {
+        id: 'herb_garden',
+        name: 'Yrttitarha',
+        icon: '🌿',
+        mwPerLevel: 4,
+        summary: 'Pidentää offline-kertymän kattoa +2 h / taso ja keventää korjauskittiä -8% / taso.',
+        effectByLevel: (lvl) => lvl === 0 ? 'Ei rakennettu' : `+${lvl * 2} h offline · -${lvl * 8}% korjauskulu`,
+      },
+    ],
+  },
+  citadel: {
+    id: 'citadel',
+    index: 4,
+    name: 'Pirstalelinnake',
+    subtitle: 'Vuoristo-neliö · Voimakiteet & Holvi',
+    icon: '🏰',
+    themeColor: '#f5c758',
+    unlockReq: { campfire: 4, prevSector: 'grove', shards: 420, ingots: 48, crystals: 12 },
+    buildings: [
+      {
+        id: 'mega_refinery',
+        name: 'Megajalostamo',
+        icon: '⚙️',
+        mwPerLevel: 14,
+        summary: 'Tuottaa suoraan +3 Voimakidettä/h ja +10 Harkkoa/h tasoa kohti.',
+        effectByLevel: (lvl) => lvl === 0 ? 'Ei rakennettu' : `+${lvl * 3}🔷/h · +${lvl * 10}🧱/h · -${lvl * 14} MW`,
+      },
+      {
+        id: 'grand_treasury',
+        name: 'Aarreholvi',
+        icon: '👑',
+        mwPerLevel: 10,
+        summary: 'Kerää passiivisesti Arkun palasia (+0,35/h / taso) ja kolikkotihkua (+3c/h / taso).',
+        effectByLevel: (lvl) => lvl === 0 ? 'Ei rakennettu' : `+${(lvl * 0.35).toFixed(2)}🗝️/h · +${(lvl * 0.03).toFixed(2)}🪙/h`,
+      },
+      {
+        id: 'shard_reactor',
+        name: 'Pirstalereaktori',
+        icon: '⚡',
+        mwPerLevel: -60,
+        summary: 'Massiivinen +60 MW energiareaktori ja +12% tuotto KAIKILLE neliöille.',
+        effectByLevel: (lvl) => lvl === 0 ? 'Ei rakennettu' : `+${lvl * 60} MW · +${lvl * 12}% kaikki tuotto`,
+      },
+      {
+        id: 'star_beacon',
+        name: 'Tähtimajakka',
+        icon: '🌟',
+        mwPerLevel: 10,
+        summary: 'Tehostaa kaikkien palkattujen keräilijöiden tuottoa +25% / taso!',
+        effectByLevel: (lvl) => lvl === 0 ? 'Ei rakennettu' : `+${lvl * 25}% keräilijäteho · -${lvl * 10} MW`,
+      },
+    ],
+  },
+}
+
+export const ALL_SECTOR_BUILDINGS = [
+  ...SECTOR_DEFS.quarry.buildings.map((b) => ({ ...b, sectorId: 'quarry' })),
+  ...SECTOR_DEFS.grove.buildings.map((b) => ({ ...b, sectorId: 'grove' })),
+  ...SECTOR_DEFS.citadel.buildings.map((b) => ({ ...b, sectorId: 'citadel' })),
+]
+
 export const PATROL_MISSIONS = [
   {
     id: 'mist_scout',
@@ -202,12 +393,13 @@ export function baseCampfirePowerMW(campfireLevel) {
   return 20 + (clampLevel(campfireLevel) - 1) * 15
 }
 
-export function offlineCapHours(campfireLevel) {
-  return 4 + (clampLevel(campfireLevel) - 1) * 2
+export function offlineCapHours(campfireLevel, hideout) {
+  const gardenLvl = hideout?.sectors?.buildings?.herb_garden ?? 0
+  return 4 + (clampLevel(campfireLevel) - 1) * 2 + clampLevel(gardenLvl, 0, MAX_HIDEOUT_LEVEL) * 2
 }
 
-export function offlineCapMs(campfireLevel) {
-  return offlineCapHours(campfireLevel) * 3600_000
+export function offlineCapMs(campfireLevel, hideout) {
+  return offlineCapHours(campfireLevel, hideout) * 3600_000
 }
 
 export function passiveRatesPerHour(mineLevel) {
@@ -234,9 +426,10 @@ export function patrolYieldMultiplier(patrolLevel) {
   return table[clampLevel(patrolLevel) - 1]
 }
 
-export function vaultBonusMultiplier(vaultLevel) {
+export function vaultBonusMultiplier(vaultLevel, hideout) {
   const table = [1.0, 1.14, 1.28, 1.44, 1.62]
-  return table[clampLevel(vaultLevel) - 1]
+  const shrine = clampLevel(hideout?.sectors?.buildings?.owl_shrine ?? 0, 0, MAX_HIDEOUT_LEVEL)
+  return table[clampLevel(vaultLevel) - 1] + shrine * 0.14
 }
 
 export function upgradeCost(buildingId, currentLevel) {
@@ -261,7 +454,6 @@ export function upgradeCost(buildingId, currentLevel) {
 export function factoryUpgradeCost(machineId, currentLevel) {
   const lvl = clampLevel(currentLevel, 0, MAX_HIDEOUT_LEVEL)
   if (lvl >= MAX_HIDEOUT_LEVEL) return null
-  // Level 0 -> 1 is cheap so players can get belts rolling right away!
   const table = [
     { shards: 16, ingots: 0, dust: 0 },
     { shards: 36, ingots: 4, dust: 3 },
@@ -274,6 +466,37 @@ export function factoryUpgradeCost(machineId, currentLevel) {
     return { shards: row.shards, ingots: lvl === 0 ? 0 : Math.ceil(row.ingots * 0.7), dust: row.dust }
   }
   return row
+}
+
+export function workerHireCost(workerId, currentCount) {
+  const def = WORKER_DEFS[workerId]
+  if (!def) return null
+  const count = clampLevel(currentCount, 0, def.maxCount)
+  if (count >= def.maxCount) return null
+  const mult = workerId === 'rune_collector' ? 1.3 : 1.0
+  const shards = Math.round((22 + count * 28 + count * count * 14) * mult)
+  const ingots = count === 0 ? 0 : Math.round((3 + count * 5) * mult)
+  const dust = workerId === 'rune_collector' ? 3 + count * 5 : count * 2
+  return { shards, ingots, dust }
+}
+
+export function sectorBuildingUpgradeCost(sectorId, currentLevel) {
+  const lvl = clampLevel(currentLevel, 0, MAX_HIDEOUT_LEVEL)
+  if (lvl >= MAX_HIDEOUT_LEVEL) return null
+  const tierMul = sectorId === 'citadel' ? 2.1 : sectorId === 'grove' ? 1.45 : 1.0
+  const base = [
+    { shards: 35, ingots: 4, dust: 2, crystals: 0 },
+    { shards: 75, ingots: 10, dust: 7, crystals: 1 },
+    { shards: 145, ingots: 22, dust: 16, crystals: 3 },
+    { shards: 250, ingots: 40, dust: 30, crystals: 6 },
+    { shards: 410, ingots: 68, dust: 52, crystals: 11 },
+  ][lvl]
+  return {
+    shards: Math.round(base.shards * tierMul),
+    ingots: Math.round(base.ingots * tierMul),
+    dust: Math.round(base.dust * tierMul),
+    crystals: sectorId === 'quarry' && lvl < 2 ? 0 : Math.round(base.crystals * tierMul),
+  }
 }
 
 export function towerBuildCost(type, currentLevel = 0) {
@@ -292,7 +515,7 @@ export function towerBuildCost(type, currentLevel = 0) {
   }
 }
 
-export function repairKitCost(forgeLevel) {
+export function repairKitCost(forgeLevel, hideout) {
   const lvl = clampLevel(forgeLevel)
   const table = [
     { shards: 45, dust: 10 },
@@ -301,7 +524,13 @@ export function repairKitCost(forgeLevel) {
     { shards: 26, dust: 6 },
     { shards: 20, dust: 4 },
   ]
-  return table[lvl - 1]
+  const base = table[lvl - 1]
+  const gardenLvl = clampLevel(hideout?.sectors?.buildings?.herb_garden ?? 0, 0, MAX_HIDEOUT_LEVEL)
+  const disc = Math.max(0.55, 1 - gardenLvl * 0.08)
+  return {
+    shards: Math.max(8, Math.round(base.shards * disc)),
+    dust: Math.max(2, Math.round(base.dust * disc)),
+  }
 }
 
 export function dustRefineYield(forgeLevel) {
@@ -361,11 +590,52 @@ export function normalizeTowers(raw) {
   return out
 }
 
+export function normalizeWorkers(raw) {
+  const src = raw && typeof raw === 'object' ? raw : {}
+  return {
+    shard_miner: clampLevel(src.shard_miner ?? 0, 0, WORKER_DEFS.shard_miner.maxCount),
+    ore_hauler: clampLevel(src.ore_hauler ?? 0, 0, WORKER_DEFS.ore_hauler.maxCount),
+    rune_collector: clampLevel(src.rune_collector ?? 0, 0, WORKER_DEFS.rune_collector.maxCount),
+  }
+}
+
+export function normalizeSectors(raw) {
+  const src = raw && typeof raw === 'object' ? raw : {}
+  const unlockedSet = new Set(['camp'])
+  if (Array.isArray(src.unlocked)) {
+    for (const id of src.unlocked) {
+      if (SECTOR_IDS.includes(id)) unlockedSet.add(id)
+    }
+  }
+  const rawB = src.buildings && typeof src.buildings === 'object' ? src.buildings : {}
+  const buildings = {}
+  for (const b of ALL_SECTOR_BUILDINGS) {
+    buildings[b.id] = unlockedSet.has(b.sectorId) ? clampLevel(rawB[b.id] ?? 0, 0, MAX_HIDEOUT_LEVEL) : 0
+  }
+  return {
+    unlocked: SECTOR_IDS.filter((id) => unlockedSet.has(id)),
+    buildings,
+  }
+}
+
+export function workerHourlyYield(workers, hideout) {
+  const w = normalizeWorkers(workers)
+  const beaconLvl = clampLevel(hideout?.sectors?.buildings?.star_beacon ?? 0, 0, MAX_HIDEOUT_LEVEL)
+  const mul = 1 + beaconLvl * 0.25
+  return {
+    shards: Math.round((w.shard_miner * WORKER_DEFS.shard_miner.shardsPerHour + w.rune_collector * WORKER_DEFS.rune_collector.shardsPerHour) * mul),
+    ore: Math.round(w.ore_hauler * WORKER_DEFS.ore_hauler.orePerHour * mul),
+    dust: Math.round(w.rune_collector * WORKER_DEFS.rune_collector.dustPerHour * mul),
+    totalWorkers: w.shard_miner + w.ore_hauler + w.rune_collector,
+  }
+}
+
 export function powerGridStats(hideout) {
   const campfire = clampLevel(hideout?.buildings?.campfire ?? 1)
   const factory = normalizeFactory(hideout?.factory)
   const towers = normalizeTowers(hideout?.towers)
-  const capacityMW = baseCampfirePowerMW(campfire) + factory.machines.generator * 25
+  const sectors = normalizeSectors(hideout?.sectors)
+  let capacityMW = baseCampfirePowerMW(campfire) + factory.machines.generator * 25
   let usedMW = 0
   for (const id of FACTORY_MACHINE_IDS) {
     const def = FACTORY_MACHINES[id]
@@ -374,16 +644,23 @@ export function powerGridStats(hideout) {
   for (const t of towers) {
     if (t && TOWER_DEFS[t.type]) usedMW += TOWER_DEFS[t.type].mw * t.level
   }
+  for (const b of ALL_SECTOR_BUILDINGS) {
+    const lvl = sectors.buildings[b.id] || 0
+    if (lvl <= 0) continue
+    if (b.mwPerLevel < 0) capacityMW += lvl * Math.abs(b.mwPerLevel)
+    else usedMW += lvl * b.mwPerLevel
+  }
   const efficiency = usedMW <= capacityMW ? 1 : Math.max(0.35, capacityMW / Math.max(1, usedMW))
   return { capacityMW, usedMW, overloaded: usedMW > capacityMW, efficiency }
 }
 
-export function towerDefenseRating(towers) {
+export function towerDefenseRating(towers, hideout) {
   let rating = 0
   for (const t of normalizeTowers(towers)) {
     if (t) rating += t.level * (t.type === 'flame' ? 14 : t.type === 'frost' ? 11 : 10)
   }
-  return rating
+  const wardLvl = clampLevel(hideout?.sectors?.buildings?.grove_ward ?? 0, 0, MAX_HIDEOUT_LEVEL)
+  return Math.round(rating * (1 + wardLvl * 0.18))
 }
 
 export function normalizeHideout(raw, now = Date.now()) {
@@ -423,6 +700,8 @@ export function normalizeHideout(raw, now = Date.now()) {
     buildings,
     factory: normalizeFactory(src.factory),
     towers: normalizeTowers(src.towers),
+    workers: normalizeWorkers(src.workers),
+    sectors: normalizeSectors(src.sectors),
     lastCollectedAt,
     patrol,
     dailyGoldDay: today,
@@ -442,39 +721,47 @@ export function remainingDailyCoinCents(hideout, now = Date.now()) {
 
 export function pendingPassiveYield(hideout, now = Date.now()) {
   const norm = normalizeHideout(hideout, now)
-  const capMs = offlineCapMs(norm.buildings.campfire)
+  const capMs = offlineCapMs(norm.buildings.campfire, norm)
   const elapsedMs = Math.max(0, Math.min(capMs, now - norm.lastCollectedAt))
   const hours = elapsedMs / 3600_000
   const rates = passiveRatesPerHour(norm.buildings.mine)
   const grid = powerGridStats(norm)
   const eff = grid.efficiency
 
-  // Base mine yield
-  let shards = Math.floor(hours * rates.shards)
-  const dust = Math.floor(hours * rates.dust)
-  let rawCents = Math.floor(hours * rates.goldCents)
+  const sb = norm.sectors.buildings
+  const reactorMul = 1 + (sb.shard_reactor || 0) * 0.12
+  const tramMul = 1 + (sb.ore_tram || 0) * 0.15
+  const workers = workerHourlyYield(norm.workers, norm)
 
-  // Mini-Satisfactory belt chain simulation over elapsed hours
+  // Square 1 (Camp) + Hired Workers + Expansion Squares (Quarry, Grove, Citadel) produce simultaneously!
+  let shards = Math.floor(hours * (rates.shards + workers.shards + (sb.crystal_drill || 0) * 22) * reactorMul)
+  const dust = Math.floor(hours * (rates.dust + workers.dust + (sb.rune_tree || 0) * 9) * reactorMul)
+  let rawCents = Math.floor(hours * (rates.goldCents + (sb.grand_treasury || 0) * 3))
+  let chestFragments = Math.floor(hours * (sb.grand_treasury || 0) * 0.35 * reactorMul)
+
+  // Mini-Satisfactory belt chain simulation (fed by Extractor + Ore Haulers + Quarry Deep Mine!)
   const fm = norm.factory.machines
-  const extractedOre = Math.floor(hours * fm.extractor * 24 * eff)
+  const extractedOre = Math.floor(hours * (fm.extractor * 24 * eff + workers.ore + (sb.deep_mine || 0) * 36) * reactorMul)
   const totalOreAvail = norm.factory.ore + extractedOre
 
-  const maxSmelt = Math.floor(hours * fm.smelter * 12 * eff)
+  const maxSmelt = Math.floor(hours * fm.smelter * 12 * eff * tramMul * reactorMul)
   const smeltedIngots = Math.min(maxSmelt, Math.floor(totalOreAvail / 2))
+  const bonusRefineryIngots = Math.floor(hours * (sb.mega_refinery || 0) * 10 * eff * reactorMul)
   const oreDelta = extractedOre - smeltedIngots * 2
 
-  const totalIngotsAvail = norm.factory.ingots + smeltedIngots
+  const totalIngotsAvail = norm.factory.ingots + smeltedIngots + bonusRefineryIngots
   const totalShardsAvail = norm.shards + shards
-  const maxAssemble = Math.floor(hours * fm.assembler * 6 * eff)
+  const maxAssemble = Math.floor(hours * fm.assembler * 6 * eff * tramMul * reactorMul)
   const assembledCrystals = Math.min(maxAssemble, Math.floor(totalIngotsAvail / 2), Math.floor(totalShardsAvail / 2))
-  const ingotsDelta = smeltedIngots - assembledCrystals * 2
+  const bonusRefineryCrystals = Math.floor(hours * (sb.mega_refinery || 0) * 3 * eff * reactorMul)
+  const ingotsDelta = smeltedIngots + bonusRefineryIngots - assembledCrystals * 2
   shards -= assembledCrystals * 2
 
-  const totalCrystalsAvail = norm.factory.crystals + assembledCrystals
-  const maxPackage = Math.floor(hours * fm.packager * 2 * eff)
+  const totalCrystalsAvail = norm.factory.crystals + assembledCrystals + bonusRefineryCrystals
+  const maxPackage = Math.floor(hours * fm.packager * 2 * eff * reactorMul)
   const packagedBatches = Math.min(maxPackage, Math.floor(totalCrystalsAvail / 4))
-  const crystalsDelta = assembledCrystals - packagedBatches * 4
-  const chestFragments = packagedBatches
+  const crystalsDelta = assembledCrystals + bonusRefineryCrystals - packagedBatches * 4
+  chestFragments += packagedBatches
   rawCents += packagedBatches * 3
 
   const goldCents = Math.min(rawCents, remainingDailyCoinCents(norm, now))
@@ -492,8 +779,8 @@ export function pendingPassiveYield(hideout, now = Date.now()) {
     crystalsDelta,
     chestFragments,
     extractedOre,
-    smeltedIngots,
-    assembledCrystals,
+    smeltedIngots: smeltedIngots + bonusRefineryIngots,
+    assembledCrystals: assembledCrystals + bonusRefineryCrystals,
     packagedBatches,
   }
 }
@@ -503,11 +790,11 @@ function randInt(min, max, rand) {
   return min + Math.floor(rand() * (max - min + 1))
 }
 
-export function computePatrolRewards(missionId, totalPower, patrolLevel, vaultLevel, rand = Math.random) {
+export function computePatrolRewards(missionId, totalPower, patrolLevel, vaultLevel, rand = Math.random, hideout) {
   const mission = PATROL_MISSIONS.find((m) => m.id === missionId) ?? PATROL_MISSIONS[0]
   const powerScale = 1 + Math.min(1.5, Math.max(0, (totalPower - 10) / 90))
   const yieldMul = patrolYieldMultiplier(patrolLevel) * powerScale
-  const vaultMul = vaultBonusMultiplier(vaultLevel)
+  const vaultMul = vaultBonusMultiplier(vaultLevel, hideout)
 
   const shards = Math.max(1, Math.round(randInt(mission.baseShards[0], mission.baseShards[1], rand) * yieldMul))
   const dust = Math.max(1, Math.round(randInt(mission.baseDust[0], mission.baseDust[1], rand) * yieldMul))
@@ -527,12 +814,13 @@ export function computePatrolRewards(missionId, totalPower, patrolLevel, vaultLe
   return { shards, dust, ore, goldCents, chestFragments, wonGear }
 }
 
-export function computeWaveReward(mineLevel, vaultLevel, towers = [], rand = Math.random) {
-  const tdBonus = 1 + Math.min(1.2, towerDefenseRating(towers) / 90)
+export function computeWaveReward(mineLevel, vaultLevel, towers = [], rand = Math.random, hideout) {
+  const tdBonus = 1 + Math.min(1.5, towerDefenseRating(towers, hideout) / 90)
+  const beaconMul = 1 + (hideout?.sectors?.buildings?.star_beacon || 0) * 0.2
   const shards = Math.round((3 + Math.floor(clampLevel(mineLevel) * 1.1) + Math.floor(rand() * 3)) * tdBonus)
   const ore = Math.round((2 + Math.floor(rand() * 3)) * tdBonus)
-  const dust = rand() < Math.min(0.85, (0.35 + clampLevel(mineLevel) * 0.08) * tdBonus) ? 1 : 0
+  const dust = rand() < Math.min(0.9, (0.35 + clampLevel(mineLevel) * 0.08) * tdBonus) ? 1 : 0
   const goldCents = rand() < 0.55 ? 1 : 2
-  const chestFragments = rand() < Math.min(0.28, (0.05 + towerDefenseRating(towers) * 0.001) * vaultBonusMultiplier(vaultLevel)) ? 1 : 0
+  const chestFragments = rand() < Math.min(0.38, (0.05 + towerDefenseRating(towers, hideout) * 0.001) * vaultBonusMultiplier(vaultLevel, hideout) * beaconMul) ? 1 : 0
   return { shards, ore, dust, goldCents, chestFragments }
 }

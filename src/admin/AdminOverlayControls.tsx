@@ -556,37 +556,134 @@ export function AdminOverlayControls({ saved, revision, busy, onSave }: {
       <article className="boss-card" style={{ marginBottom: 14 }}>
         <div className="boss-card-head">
           <div>
-            <h2>🎛️ 2D Boss-HUD, korttiviuhka & bossikortti (OBS)</h2>
-            <small>Valitse mitkä demopöydässä säädetyt 2D-elementit näkyvät samassa OBS-overlayssa bossiraidin aikana.</small>
+            <h2>🎛️ 2D Boss-HUD, pelikortit (korttiviuhka) & bossikortti (OBS)</h2>
+            <small>Laita elementit päälle ja säädä niiden sijainti ja koko suoraan OBS-overlayhin. Pelikortit ilmestyvät heti kun vähintään 1 pelaaja on liittynyt bossiraidiin (!join / Pelaa).</small>
           </div>
         </div>
         <div className="admin-quick-bar" style={{ marginTop: 10, flexWrap: 'wrap' }}>
           <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
             <input type="checkbox" checked={currentHud.overlayBossBarEnabled} onChange={e => patchHud({ overlayBossBarEnabled: e.currentTarget.checked })} />
-            2D Boss HP-palkki
+            ❤️ 2D Boss HP-palkki
           </label>
           <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
             <input type="checkbox" checked={currentHud.overlayDeckEnabled} onChange={e => patchHud({ overlayDeckEnabled: e.currentTarget.checked })} />
-            Korttiviuhka / Pakka
+            🃏 Pelikortit (korttiviuhka / rivi)
           </label>
           <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
             <input type="checkbox" checked={currentHud.overlayBossCardEnabled} onChange={e => patchHud({ overlayBossCardEnabled: e.currentTarget.checked })} />
-            Bossikortti
-          </label>
-          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-            Viuhkan tyyli:
-            <select value={currentHud.overlayDeckLayout} onChange={e => patchHud({ overlayDeckLayout: e.currentTarget.value as 'row' | 'fan' })}>
-              <option value="fan">Viuhka (fan)</option>
-              <option value="row">Rivi (row)</option>
-            </select>
+            👹 Bossikortti
           </label>
         </div>
+
+        <div className="boss-grid" style={{ marginTop: 12 }}>
+          <div style={{ padding: 10, borderRadius: 10, background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(173,138,224,0.22)' }}>
+            <h4 style={{ margin: '0 0 8px' }}>🃏 Pelikortit (korttiviuhka / pakka)</h4>
+            <label className="admin-field">
+              <span>Ankkuripaikka</span>
+              <select value={currentHud.overlayDeckAnchor} onChange={e => patchHud({ overlayDeckAnchor: e.currentTarget.value as OverlayAnchor })}>
+                {ANCHOR_LABELS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+              </select>
+            </label>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+              <label className="admin-field">
+                <span>Tyyli</span>
+                <select value={currentHud.overlayDeckLayout} onChange={e => patchHud({ overlayDeckLayout: e.currentTarget.value as 'row' | 'fan' })}>
+                  <option value="fan">Viuhka (fan)</option>
+                  <option value="row">Rivi (row)</option>
+                </select>
+              </label>
+              <label className="admin-field">
+                <span>Suunta</span>
+                <select value={currentHud.overlayDeckDirection} onChange={e => patchHud({ overlayDeckDirection: e.currentTarget.value as 'left' | 'right' })}>
+                  <option value="right">Oikealle</option>
+                  <option value="left">Vasemmalle</option>
+                </select>
+              </label>
+            </div>
+            <label className="admin-field">
+              <span>Koko: <b>{Math.round(currentHud.overlayDeckScale * 100)} %</b></span>
+              <input type="range" min={0.4} max={1.6} step={0.02} value={currentHud.overlayDeckScale}
+                onChange={e => patchHud({ overlayDeckScale: e.currentTarget.valueAsNumber })} />
+            </label>
+            <label className="admin-field">
+              <span>Sijainti X: <b>{currentHud.overlayDeckOffsetX} px</b></span>
+              <input type="range" min={-400} max={400} step={5} value={currentHud.overlayDeckOffsetX}
+                onChange={e => patchHud({ overlayDeckOffsetX: e.currentTarget.valueAsNumber })} />
+            </label>
+            <label className="admin-field">
+              <span>Sijainti Y: <b>{currentHud.overlayDeckOffsetY} px</b></span>
+              <input type="range" min={-400} max={400} step={5} value={currentHud.overlayDeckOffsetY}
+                onChange={e => patchHud({ overlayDeckOffsetY: e.currentTarget.valueAsNumber })} />
+            </label>
+            <label className="admin-field">
+              <span>Päällekkäisyys: <b>{currentHud.overlayDeckOverlap} %</b></span>
+              <input type="range" min={0} max={82} step={1} value={currentHud.overlayDeckOverlap}
+                onChange={e => patchHud({ overlayDeckOverlap: e.currentTarget.valueAsNumber })} />
+            </label>
+            {currentHud.overlayDeckLayout === 'fan' && (
+              <label className="admin-field">
+                <span>Viuhkakulma: <b>{currentHud.overlayDeckFanAngle}°</b></span>
+                <input type="range" min={0} max={40} step={1} value={currentHud.overlayDeckFanAngle}
+                  onChange={e => patchHud({ overlayDeckFanAngle: e.currentTarget.valueAsNumber })} />
+              </label>
+            )}
+          </div>
+
+          <div style={{ padding: 10, borderRadius: 10, background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(173,138,224,0.22)' }}>
+            <h4 style={{ margin: '0 0 8px' }}>❤️ 2D Boss HP-palkki</h4>
+            <label className="admin-field">
+              <span>Ankkuripaikka</span>
+              <select value={currentHud.overlayBossBarAnchor} onChange={e => patchHud({ overlayBossBarAnchor: e.currentTarget.value as OverlayAnchor })}>
+                {ANCHOR_LABELS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+              </select>
+            </label>
+            <label className="admin-field">
+              <span>Koko: <b>{Math.round(currentHud.overlayBossBarScale * 100)} %</b></span>
+              <input type="range" min={0.4} max={1.6} step={0.02} value={currentHud.overlayBossBarScale}
+                onChange={e => patchHud({ overlayBossBarScale: e.currentTarget.valueAsNumber })} />
+            </label>
+            <label className="admin-field">
+              <span>Sijainti X: <b>{currentHud.overlayBossBarOffsetX} px</b></span>
+              <input type="range" min={-400} max={400} step={5} value={currentHud.overlayBossBarOffsetX}
+                onChange={e => patchHud({ overlayBossBarOffsetX: e.currentTarget.valueAsNumber })} />
+            </label>
+            <label className="admin-field">
+              <span>Sijainti Y: <b>{currentHud.overlayBossBarOffsetY} px</b></span>
+              <input type="range" min={-400} max={400} step={5} value={currentHud.overlayBossBarOffsetY}
+                onChange={e => patchHud({ overlayBossBarOffsetY: e.currentTarget.valueAsNumber })} />
+            </label>
+
+            <h4 style={{ margin: '14px 0 8px' }}>👹 Bossikortti</h4>
+            <label className="admin-field">
+              <span>Ankkuripaikka</span>
+              <select value={currentHud.overlayBossCardAnchor} onChange={e => patchHud({ overlayBossCardAnchor: e.currentTarget.value as OverlayAnchor })}>
+                {ANCHOR_LABELS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+              </select>
+            </label>
+            <label className="admin-field">
+              <span>Koko: <b>{Math.round(currentHud.overlayBossCardScale * 100)} %</b></span>
+              <input type="range" min={0.4} max={1.6} step={0.02} value={currentHud.overlayBossCardScale}
+                onChange={e => patchHud({ overlayBossCardScale: e.currentTarget.valueAsNumber })} />
+            </label>
+            <label className="admin-field">
+              <span>Sijainti X: <b>{currentHud.overlayBossCardOffsetX} px</b></span>
+              <input type="range" min={-400} max={400} step={5} value={currentHud.overlayBossCardOffsetX}
+                onChange={e => patchHud({ overlayBossCardOffsetX: e.currentTarget.valueAsNumber })} />
+            </label>
+            <label className="admin-field">
+              <span>Sijainti Y: <b>{currentHud.overlayBossCardOffsetY} px</b></span>
+              <input type="range" min={-400} max={400} step={5} value={currentHud.overlayBossCardOffsetY}
+                onChange={e => patchHud({ overlayBossCardOffsetY: e.currentTarget.valueAsNumber })} />
+            </label>
+          </div>
+        </div>
+
         <div className="admin-quick-bar" style={{ marginTop: 10 }}>
-          <button type="button" className="primary" disabled={busy} onClick={() => void importDevHud()}>
-            📥 Tuo & tallenna Dev-demopöydän HUD-asetukset OBS:ään
+          <button type="button" className="primary" disabled={busy || !dirty} onClick={() => void save()}>
+            Tallenna HUD- ja korttiasetukset
           </button>
-          <button type="button" disabled={busy || !dirty} onClick={() => void save()}>
-            Tallenna valinnat
+          <button type="button" disabled={busy} onClick={() => void importDevHud()}>
+            📥 Tuo Dev-demopöydän asetukset
           </button>
         </div>
         {hudNotice && <p className="admin-notice" role="status">{hudNotice}</p>}
@@ -635,10 +732,34 @@ export function AdminOverlayControls({ saved, revision, busy, onSave }: {
         }}>
           📦 Arkku · !claim
         </div>
+        {currentHud.overlayBossBarEnabled && (() => {
+          const p = anchorPos[currentHud.overlayBossBarAnchor]
+          return <div style={{
+            position: 'absolute', ...p, padding: '3px 10px', borderRadius: 6,
+            border: '1px solid #ff8c8c', background: '#4a121ce0', color: '#ffd8d8', fontSize: 10, fontWeight: 700,
+            transform: `${p.tx ? `translateX(${p.tx}) ` : ''}translate(${Math.round(currentHud.overlayBossBarOffsetX * 0.28)}px, ${Math.round(currentHud.overlayBossBarOffsetY * 0.28)}px) scale(${currentHud.overlayBossBarScale})`,
+          }}>❤️ Boss HP</div>
+        })()}
+        {currentHud.overlayDeckEnabled && (() => {
+          const p = anchorPos[currentHud.overlayDeckAnchor]
+          return <div style={{
+            position: 'absolute', ...p, padding: '4px 10px', borderRadius: 6,
+            border: '1px solid #8ad8ff', background: '#10283de0', color: '#d7f0ff', fontSize: 10, fontWeight: 700,
+            transform: `${p.tx ? `translateX(${p.tx}) ` : ''}translate(${Math.round(currentHud.overlayDeckOffsetX * 0.28)}px, ${Math.round(currentHud.overlayDeckOffsetY * 0.28)}px) scale(${currentHud.overlayDeckScale})`,
+          }}>🃏 Pelikortit ({currentHud.overlayDeckLayout})</div>
+        })()}
+        {currentHud.overlayBossCardEnabled && (() => {
+          const p = anchorPos[currentHud.overlayBossCardAnchor]
+          return <div style={{
+            position: 'absolute', ...p, padding: '4px 8px', borderRadius: 6,
+            border: '1px solid #ff6b6b', background: '#3a0e19e0', color: '#ffc9c9', fontSize: 10, fontWeight: 700,
+            transform: `${p.tx ? `translateX(${p.tx}) ` : ''}translate(${Math.round(currentHud.overlayBossCardOffsetX * 0.28)}px, ${Math.round(currentHud.overlayBossCardOffsetY * 0.28)}px) scale(${currentHud.overlayBossCardScale})`,
+          }}>👹 Bossikortti</div>
+        })()}
         <div style={{
           position: 'absolute',
           bottom: '4%',
-          left: '4%',
+          right: '4%',
           padding: '2px 8px',
           borderRadius: 999,
           background: '#1a1127d9',

@@ -202,6 +202,7 @@ arcadeEvents = createArcadeEvents({
   chat: bridgeChat,
   profileId: twitchIdToUuid,
   exclude: (env.PIRSTALE_DROP_EXCLUDE || '').split(','),
+  isDropActive: () => Boolean((drops ?? manualDrops)?.publicState()?.drop),
 })
 if (chat || chatBots.hasAny()) {
   const providers = bridgeProviders()

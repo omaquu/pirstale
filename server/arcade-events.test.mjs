@@ -191,3 +191,39 @@ test('Kasino economy supports claw and wheel plays atomically via workshop-core'
   assert.equal(wheelRes.body.economyResult.kind, 'wheel')
   assert.ok([0, 1, 2, 3, 5, 10].includes(wheelRes.body.economyResult.multiplier))
 })
+
+test('Kourakone auto-spawns on configured interval and probability when stream is live, deferring during active drop', async () => {
+  const db = makeDb()
+  let now = 1_700_000_000_000
+  let dropActive = true
+  const sent = []
+  const chat = { isLive: async () => true, send: async (text) => { sent.push(text) } }
+  db.prepare("INSERT INTO table_state(id, data, updated_at) VALUES('main', ?, ?)").run(JSON.stringify({
+    rules: { casino: { claw: { spawnIntervalMinutes: 30, spawnChancePercent: 50 } } },
+  }), now)
+
+  const arcade = createArcadeEvents({
+    db,
+    chat,
+    profileId: (id) => id,
+    clock: () => now,
+    rand: () => 0.2, // 20 < 50 -> triggers when due
+    isDropActive: () => dropActive,
+  })
+
+  // First tick while live arms the 30-min timer
+  await arcade.tick()
+  assert.equal(arcade.publicState().claw, null)
+
+  // At +30 min while a lootbox drop is active -> deferred by 5 min!
+  now += 30 * 60_000
+  await arcade.tick()
+  assert.equal(arcade.publicState().claw, null)
+
+  // At +35 min once drop is clear -> auto-spawns!
+  dropActive = false
+  now += 5 * 60_000
+  await arcade.tick()
+  assert.equal(arcade.publicState().claw.phase, 'open')
+  assert.ok(sent.some(m => m.includes('Kourakone saapui')))
+})

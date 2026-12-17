@@ -8,6 +8,7 @@ const WHEEL_SPIN_MS = 7600
 const WHEEL_REVEAL_MS = 5100
 const CLAW_CLOSE_NOTICE_MS = 9000
 const CHAT_ANNOUNCE_DELAY_MS = 10_000
+const ACTIVITY_BUFFER_MS = 5 * 60 * 1000
 const COMMAND_COOLDOWN_MS = 2000
 
 const formatCoins = value => new Intl.NumberFormat('fi-FI', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value)
@@ -29,6 +30,7 @@ export function createArcadeEvents({
   exclude = [],
   homepageUrl = 'https://omaquu.github.io/pirstale/',
   chatAnnounceDelayMs = CHAT_ANNOUNCE_DELAY_MS,
+  isDropActive = () => false,
 } = {}) {
   const selectProfile = db.prepare('SELECT data FROM profiles WHERE id=?')
   const upsertProfile = db.prepare('INSERT INTO profiles(id,data,updated_at) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data,updated_at=excluded.updated_at')
@@ -40,8 +42,23 @@ export function createArcadeEvents({
 
   let clawSession = null
   let wheelCurrent = null
+  let nextAutoClawAt = 0
+  let autoClawChecking = false
   const wheelQueue = []
   const pendingNotices = []
+
+  function isActivityBlocked(now) {
+    if (isDropActive()) return true
+    const tbl = readTable()
+    if (!tbl) return false
+    const round = tbl.round
+    if (round && round.phase && round.phase !== 'IDLE') return true
+    if (Number.isFinite(tbl.lastRaidEndedAt) && now < tbl.lastRaidEndedAt + ACTIVITY_BUFFER_MS) return true
+    const dg = tbl.dungeon
+    if (dg && ['recruiting', 'running', 'finished'].includes(dg.phase)) return true
+    if (Number.isFinite(tbl.lastDungeonEndedAt) && now < tbl.lastDungeonEndedAt + ACTIVITY_BUFFER_MS) return true
+    return false
+  }
 
   function queueDelayedNotice(text, sendAt) {
     pendingNotices.push({ text, sendAt })
@@ -453,11 +470,45 @@ export function createArcadeEvents({
     }
   }
 
+  async function maybeAutoSpawnClaw(now) {
+    if (autoClawChecking || clawSession) return
+    const rules = readClawRules()
+    if (rules.spawnIntervalMinutes <= 0 || rules.spawnChancePercent <= 0) {
+      nextAutoClawAt = 0
+      return
+    }
+    const intervalMs = rules.spawnIntervalMinutes * 60_000
+    if (nextAutoClawAt > 0 && now < nextAutoClawAt) return
+    autoClawChecking = true
+    try {
+      const live = typeof chat?.isLive === 'function' ? await chat.isLive().catch(() => false) : false
+      if (!live) {
+        nextAutoClawAt = 0
+        return
+      }
+      if (!nextAutoClawAt) {
+        nextAutoClawAt = now + intervalMs
+        return
+      }
+      if (isActivityBlocked(now)) {
+        nextAutoClawAt = now + ACTIVITY_BUFFER_MS
+        return
+      }
+      nextAutoClawAt = now + intervalMs
+      if (rand() * 100 < rules.spawnChancePercent) {
+        await triggerClawNow()
+      }
+    } finally {
+      autoClawChecking = false
+    }
+  }
+
   async function tick() {
     const now = clock()
     await advanceClaw(now)
     await advanceWheel(now)
     await flushNotices(now)
+    await maybeAutoSpawnClaw(now)
   }
 
   return {

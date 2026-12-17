@@ -128,6 +128,8 @@ export type ClawMachineRules = {
   durationSeconds: number
   grabChancePercent: number
   attemptSeconds: number
+  spawnIntervalMinutes: number
+  spawnChancePercent: number
   usvavalaWeight: number
   weaponsWeight: number
   equipmentWeight: number

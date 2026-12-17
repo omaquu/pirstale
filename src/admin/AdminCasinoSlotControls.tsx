@@ -408,6 +408,30 @@ export function AdminCasinoSlotControls({
             onChange={(e) => setClawDraft({ ...claw, coinAmount: e.currentTarget.valueAsNumber || 1 })}
           />
         </label>
+        <label className="admin-field" style={{ margin: 0 }}>
+          <span>🗓️ Ilmestymisväli (min)</span>
+          <input
+            type="number"
+            min={0}
+            max={480}
+            step={5}
+            value={claw.spawnIntervalMinutes}
+            onChange={(e) => setClawDraft({ ...claw, spawnIntervalMinutes: Math.max(0, Math.round(e.currentTarget.valueAsNumber || 0)) })}
+          />
+          <small className="admin-muted">0 = vain manuaalinen käynnistys</small>
+        </label>
+        <label className="admin-field" style={{ margin: 0 }}>
+          <span>🎲 Ilmestymistodennäköisyys (%)</span>
+          <input
+            type="number"
+            min={0}
+            max={100}
+            step={5}
+            value={claw.spawnChancePercent}
+            onChange={(e) => setClawDraft({ ...claw, spawnChancePercent: Math.max(0, Math.min(100, Math.round(e.currentTarget.valueAsNumber || 0))) })}
+          />
+          <small className="admin-muted">Todennäköisyys per väli striimin ollessa live</small>
+        </label>
       </div>
 
       <p className="admin-muted" style={{ margin: '0 0 6px' }}>

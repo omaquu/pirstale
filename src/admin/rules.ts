@@ -60,13 +60,24 @@ export type BossRules = RotationSelection & {
   seasons?: SeasonConfig[]
 }
 
+export type OverlayAnchor = 'top-right' | 'top-left' | 'bottom-right' | 'bottom-left' | 'top-center' | 'bottom-center'
+export type OverlayRules = {
+  tableScale: number
+  tableOffsetX: number
+  tableOffsetY: number
+  dropAnchor: OverlayAnchor
+  dropOffsetX: number
+  dropOffsetY: number
+  dropScale: number
+}
 export type CatalogStatus = 'approved' | 'pending' | 'vaulted'
 export type CardRule = { status?: CatalogStatus; weight?: number; stats?: Record<string, number> }
 export type PackRule = { status?: CatalogStatus; weight?: number; raidChance?: number; cardWeights?: Record<string, number> }
 export type CatalogRules = { cards: Record<string, CardRule>; packs: Record<string, PackRule> }
-export type GameRules = { revision?: number; packRelease?: string; bosses: BossRules; catalog: CatalogRules }
+export type GameRules = { revision?: number; packRelease?: string; bosses: BossRules; catalog: CatalogRules; overlay?: OverlayRules }
 export type RulePatch = {
   bosses?: BossRules
+  overlay?: Partial<OverlayRules>
   catalog?: {
     cards?: Record<string, CardRule | null>
     packs?: Record<string, PackRule | null>

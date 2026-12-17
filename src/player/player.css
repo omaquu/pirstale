@@ -278,6 +278,8 @@
 .player-menu-account { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem .8rem; }
 .player-menu-account .account-menu { align-items: center; font-size: .86rem; justify-content: flex-start; }
 .player-menu-account .player-gold { font-size: .88rem; }
+.player-admin-link { padding: .42em .75em; border: 1px solid #896749; border-radius: 3px; background: linear-gradient(#392a37, #201622); color: #ead3ab; font-size: .86rem; font-weight: 650; text-decoration: none; }
+.player-admin-link:hover, .player-admin-link:focus-visible { border-color: #ffbf78; color: #fff1d2; }
 @media (max-width: 650px) {
   .player-menubar { gap: .55rem; }
   .player-menu-account .account-menu button { padding: .46em .58em; }

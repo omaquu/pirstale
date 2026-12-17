@@ -17,9 +17,14 @@ stage=$(mktemp -d /opt/pirstale-new.XXXXXXXX)
 prev=$stage.previous
 safe=$(mktemp -d /var/lib/pirstale-hosted/rollback.XXXXXXXX)
 cp -R server worker src migrations scripts package.json "$stage/"
+if [[ -n ${PIRSTALE_DEPLOYED_COMMIT:-} ]]; then
+  printf '%s\n' "$PIRSTALE_DEPLOYED_COMMIT" > "$stage/DEPLOYED_COMMIT"
+elif command -v git >/dev/null 2>&1 && git rev-parse HEAD >/dev/null 2>&1; then
+  git rev-parse HEAD > "$stage/DEPLOYED_COMMIT"
+fi
 chown -R root:root "$stage"
 chmod -R u=rwX,go=rX "$stage"
-(cd "$stage" && node --test server/launch-packs.test.mjs server/hourly-drop.test.mjs server/drop-host.test.mjs server/sqlite-d1.test.mjs)
+(cd "$stage" && node --test server/launch-packs.test.mjs server/hourly-drop.test.mjs server/drop-host.test.mjs server/sqlite-d1.test.mjs server/server-update.test.mjs)
 rollback() {
   trap - ERR INT TERM
   if [[ -d $prev ]]; then
@@ -36,6 +41,8 @@ systemctl stop "$unit"
 node scripts/hosted-backup.mjs "$db" "$safe/preview.sqlite"
 # Claim logic reads player_bans; add the table only when the live DB is still on 0004.
 runuser -u pirstale-api -- node "$stage/scripts/ensure-player-bans.mjs" "$db" "$stage/migrations/0005_player_bans.sql"
+# Strip legacy non-Usvavala hero cards, starter Nyx/Lilith and unreleased packs from existing profiles.
+runuser -u pirstale-api -- node "$stage/scripts/cleanup-non-usvavala.mjs" "$db"
 mv "$app" "$prev"
 mv "$stage" "$app"
 systemctl start "$unit"

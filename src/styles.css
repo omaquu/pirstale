@@ -18,12 +18,25 @@ html, body, #root {
   position: absolute;
   inset: 0;
   background: transparent;
-  transition: opacity 700ms ease;
+  transition: opacity 900ms cubic-bezier(.22, 1, .36, 1), transform 450ms ease;
 }
 
 .overlay.obs-hidden {
   opacity: 0;
   pointer-events: none;
+}
+
+.scene[data-boss-enter='1'] {
+  animation: obs-boss-fade-in 1.1s cubic-bezier(.22, 1, .36, 1) both;
+}
+
+@keyframes obs-boss-fade-in {
+  from { opacity: 0; filter: brightness(1.18); }
+  to { opacity: 1; filter: brightness(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scene[data-boss-enter='1'] { animation: none; }
 }
 
 .checkerboard {
@@ -233,11 +246,10 @@ h1 {
 
 .round-banner {
   position: absolute;
-  top: 20px;
-  left: 50%;
-  transform: translateX(-50%);
+  bottom: 24px;
+  left: 24px;
   z-index: 6;
-  padding: 6px 16px;
+  padding: 7px 16px;
   border: 1px solid #9e74bf;
   border-radius: 999px;
   background: #1a1127e6;
@@ -253,10 +265,6 @@ h1 {
   line-height: 1.3;
   color: #bce3ff;
   font-size: .73em;
-}
-
-.overlay:has(.preview-toolbar) .round-banner {
-  top: 132px;
 }
 
 .card-mini-hud {

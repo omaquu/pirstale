@@ -44,9 +44,15 @@ test('SQLite: migrate legacy Season 1 once; save off then on across actual admin
     assert.deepEqual(rules.bosses.rotation,['kitt']);assert.equal(rules.bosses.seasons[0].name,'Oma');assert.deepEqual(rules.bosses.seasons[1].seasonPacks,['weapons'])
   }
 })
-test('hosted service denies unfinished purchases, openings and listings without burning stored inventory; starter draws Usvavala',async t=>{
+test('hosted service denies unfinished purchases/openings/listings, starts empty and strips legacy non-Usvavala inventory',async t=>{
   const {db,engine}=setup(t), key=crypto.randomUUID(), game=engine()
+  const fresh=normalizeProfile()
+  assert.deepEqual(fresh.heroes,[])
+  assert.equal(fresh.packs,0)
+  assert.equal(fresh.characterPacks,0)
+  assert.equal(fresh.active,null)
   const saved=normalizeProfile({gold:50,characterPacks:1,heroPackInventory:Object.fromEntries(locked.map(id=>[id,1]))})
+  for(const id of locked) assert.equal(saved.heroPackInventory[id],undefined)
   db.prepare('INSERT INTO profiles VALUES(?,?,?)').run(key,JSON.stringify(saved),Date.now())
   const post=(route,body)=>game.handleRequest({method:'POST',query:new URLSearchParams(route+'=1'),input:{profile:key,action:crypto.randomUUID(),...body}})
   for(const packId of locked){
@@ -59,7 +65,7 @@ test('hosted service denies unfinished purchases, openings and listings without 
   const starter=await post('character',{});assert.equal(starter.body.characterLoot.packId,'usvavala')
   assert.deepEqual(ids(starter.body.shopStock.offers),allowed)
   for(const packId of allowed) assert.equal((await post('economy',{kind:'shop',packId})).status,200)
-  for(const id of locked)assert.equal(read().heroPackInventory[id],1)
+  for(const id of locked)assert.equal(read().heroPackInventory[id],undefined)
   const bought=await post('character',{packId:'usvavala'});assert.equal(bought.body.characterLoot.packId,'usvavala');assert.equal(bought.body.loot.length,2)
 })
 test('stale season and explicit 100% raid odds cannot reintroduce unfinished packs',t=>{

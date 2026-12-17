@@ -165,7 +165,11 @@ test('settlement pays prizes on the server and spends no durability', async () =
       setProfile: async (key, value) => { profiles.set(key, structuredClone(value)) },
     },
   })
-  const slots = makeGroup(2).map(slot => ({ ...slot, draft: { ...slot.draft, hero: { ...starterHero } } }))
+  const sumu = { id: 'usva-sumu', name: 'Sumu', tier: 0, affinity: 'Taikuri', packId: 'usvavala' }
+  const slots = makeGroup(2).map(slot => ({ ...slot, draft: { ...slot.draft, hero: { ...sumu } } }))
+  for (const slot of slots) {
+    profiles.set(slot.profile, { active: sumu.id, heroes: [{ hero: sumu, draft: slot.draft, condition: { ...freshCondition } }] })
+  }
   table = {
     ...table, bossHour: Math.floor(now / bossHourMs), bossId: 'jackpot',
     round: { ...round(2, 'gear'), slots, phase: 'PLAY_CARD', scheduled: false, startedAt: now - 7000, phaseEndsAt: now - 1,
@@ -179,7 +183,7 @@ test('settlement pays prizes on the server and spends no durability', async () =
     const profile = profiles.get(slot.profile)
     const gear = Object.entries(profile.gearStock ?? {}).filter(([, n]) => n > 0)
     assert.equal(gear.reduce((sum, [, n]) => sum + n, 0), 2)
-    const hero = profile.heroes.find(row => row.hero.id === 'starter')
+    const hero = profile.heroes.find(row => row.hero.id === sumu.id)
     assert.equal(hero.condition.spent ?? 0, 0, 'surprise raid must not wear the card')
   }
 })

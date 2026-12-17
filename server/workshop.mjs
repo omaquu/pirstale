@@ -3,6 +3,7 @@ import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { createEconomyLedger } from './economy-ledger.mjs'
 import { bossHourMs, createWorkshopEngine, makeInitialTableState, normalizeProfile } from './workshop-core.mjs'
+import { normalizeOverlayRules } from '../src/cards/gameRules.mjs'
 
 const progressPath = process.env.RAID_WORKSHOP_SAVE ?? fileURLToPath(new URL('../workshop-progress.local', import.meta.url))
 const playWindowMs = Math.max(200, Number(process.env.RAID_PLAY_MS ?? 600000))
@@ -21,10 +22,12 @@ function readProgress() {
 export function createWorkshopHandler() {
   const ledger = readProgress()
   const attendance = new Map()
+  const bans = new Map()
   const listeners = new Set()
   const savedTable = ledger.get('raid:table')
   let tableState = savedTable?.version === 6 && savedTable.round ? savedTable : makeInitialTableState()
   let phaseTimer = null
+  let localDrop = null
 
   function scheduleNextPhase(state) {
     if (phaseTimer) {
@@ -79,7 +82,38 @@ export function createWorkshopHandler() {
       attendance.set(key, ts)
     },
     async listProfiles() {
-      return [...ledger.entries()].filter(([id]) => id !== 'raid:table' && !id.startsWith('economy:') && !id.startsWith('duel:')).map(([id, value]) => ({ id, ...value }))
+      const seen = new Set()
+      const rows = [...ledger.entries()]
+        .filter(([id]) => id !== 'raid:table' && !id.startsWith('economy:') && !id.startsWith('duel:'))
+        .map(([id, value]) => {
+          seen.add(id)
+          const ban = bans.get(id)
+          return { id, ...value, heroCount: Array.isArray(value?.heroes) ? value.heroes.length : 0, bannedAt: ban?.bannedAt ?? null }
+        })
+      for (const [id, ban] of bans) {
+        if (!seen.has(id)) rows.push({ id, player: ban.name, packs: 0, bannedAt: ban.bannedAt, deleted: true })
+      }
+      return rows
+    },
+    async getPlayerBan(key) {
+      return bans.get(key) ?? null
+    },
+    async moderatePlayer(action, key, name, next, now) {
+      if (action === 'unban_player') {
+        bans.delete(key)
+        return
+      }
+      const updated = new Map(ledger)
+      updated.set('raid:table', next)
+      if (action === 'ban_player') {
+        bans.set(key, { name, bannedAt: now })
+      } else {
+        updated.delete(key)
+        attendance.delete(key)
+      }
+      writeLedger(updated)
+      tableState = next
+      scheduleNextPhase(next)
     },
   }
 
@@ -95,7 +129,32 @@ export function createWorkshopHandler() {
   scheduleNextPhase(tableState)
 
   return async function workshop(req, res, next) {
-    if (req.url?.split('?')[0] !== '/api/workshop/table') return next()
+    const pathname = req.url?.split('?')[0]
+    if (pathname === '/api/drops') {
+      const now = Date.now()
+      if (localDrop && localDrop.endsAt <= now) {
+        if (localDrop.phase === 'open') {
+          localDrop = { ...localDrop, phase: 'expired', changedAt: now, endsAt: now + 15000 }
+        } else {
+          localDrop = null
+        }
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
+      res.end(JSON.stringify({ now, drop: localDrop, overlay: normalizeOverlayRules(tableState?.rules?.overlay) }))
+      return
+    }
+    if (pathname === '/api/admin/drop') {
+      if (req.method !== 'POST') { res.writeHead(405, { Allow: 'POST' }).end(); return }
+      const now = Date.now()
+      if (localDrop && localDrop.phase === 'open' && localDrop.endsAt > now) {
+        res.writeHead(409, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ok: false, error: 'Luuttiboksi on jo käynnissä.' }))
+        return
+      }
+      localDrop = { id: crypto.randomUUID(), provider: 'twitch', phase: 'open', name: '', changedAt: now, endsAt: now + 120000, entries: 0, reward: null }
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify({ ok: true, drop: localDrop }))
+      return
+    }
+    if (pathname !== '/api/workshop/table') return next()
     const query = new URLSearchParams(req.url.split('?')[1])
 
     if (req.method === 'GET' && !query.has('profile') && !query.has('snapshot') && !query.has('admin') && !query.has('admin_rules') && !query.has('market') && !query.has('duels')) {
@@ -141,7 +200,7 @@ export function createWorkshopHandler() {
     }
 
     try {
-      const result = await engine.handleRequest({ method: req.method, query, input })
+      const result = await engine.handleRequest({ method: req.method, query, input, canModeratePlayers: true })
       if (result.body !== undefined) {
         res
           .writeHead(result.status, {

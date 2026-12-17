@@ -11,7 +11,7 @@ import { createWorkshopEngine, makeInitialTableState, normalizeProfile, rollChes
 test('vaulted cards stay owned but leave the real draw and pack odds', async () => {
   const key = crypto.randomUUID()
   const armed = { ...starterDraft, parts: { ...starterDraft.parts, clothing: 'hoodie' }, player: 'Korttikoe' }
-  const profile = { ...normalizeProfile(), gearStock: { hoodie: 4 } }
+  const profile = { ...normalizeProfile({ packs: 1 }), gearStock: { hoodie: 4 } }
   const rules = normalizeCatalogRules({
     cards: {
       hoodie: { status: 'vaulted', stats: { attack: 23 } },
@@ -117,7 +117,7 @@ test('per-rarity hero weights reach pack draws and vaulted packs leave raid rewa
 
   const key = crypto.randomUUID()
   let state = { ...makeInitialTableState(), rules: { catalog: rules }, bossHour: Math.floor(Date.now() / 3600000) }
-  let profile = normalizeProfile()
+  let profile = normalizeProfile({ packs: 1, characterPacks: 1 })
   const engine = createWorkshopEngine({ storage: {
     getTable: async () => state,
     setTable: async value => { state = value },
@@ -144,7 +144,9 @@ test('a saved stat change reaches new raids while old recruitment snapshots keep
   let state = makeInitialTableState(now)
   // Model a recruitment persisted before catalog rules were introduced.
   delete state.round.catalogRules
-  let profile = normalizeProfile()
+  const sumuHero = { id: 'usva-sumu', name: 'Sumu', tier: 0, affinity: 'Taikuri', packId: 'usvavala' }
+  const sumuDraft = { ...starterDraft, hero: sumuHero }
+  let profile = normalizeProfile({ active: sumuHero.id, heroes: [{ hero: sumuHero, draft: sumuDraft, condition: { fallen: false, spent: 0, wounds: 0, generation: 1, ult: 0 } }] })
   const key = crypto.randomUUID()
   const engine = createWorkshopEngine({ allowPreviewBosses: true, storage: {
     getTable: async () => state,
@@ -156,10 +158,10 @@ test('a saved stat change reaches new raids while old recruitment snapshots keep
     method: 'POST', query: new URLSearchParams({ [action]: '1' }),
     input,
   })
-  const baseHp = cardStats(starterDraft).vitality
-  const admin = await request('admin_rules', { catalog: { cards: { 'hero:Nyx:common': { stats: { vitality: 55 } } } } })
+  const baseHp = cardStats(sumuDraft).vitality
+  const admin = await request('admin_rules', { catalog: { cards: { 'hero:Sumu:common': { stats: { vitality: 55 } } } } })
   assert.equal(admin.status, 200)
-  const draft = { ...starterDraft, player: 'Korttikoe', profile: key, generation: 1 }
+  const draft = { ...sumuDraft, player: 'Korttikoe', profile: key, generation: 1 }
   const joined = await request('join', draft)
   assert.equal(joined.status, 200)
   assert.equal(joined.body.round.slots[0].maxHp, baseHp)

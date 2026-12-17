@@ -22,7 +22,7 @@ import { betaPack, boosterPacks, classicPack, equipmentPack, shopStock, weaponPa
  *   acquisition:string[],rules:string[],groups:WikiGroup[]}} WikiPack
  */
 const heroId = name => 'hero:' + name
-const heroNames = [...new Set([...activeHeroPacks.flatMap(pack => pack.heroes), ...betaCardSet.heroes])]
+const heroNames = [...new Set(activeHeroPacks.flatMap(pack => pack.heroes))]
 const allPacks = [...boosterPacks, ...activeHeroPacks].filter(p => releasedPack(p.id))
 const packMarket = 'Toinen pelaaja voi myydä avaamattoman pakan markkinoilla.'
 const weighted = 'Harvinaisuuslöytö muuttaa aseiden ja varusteiden painoja. Jo pakasta löydetty Unique poistuu pelaajan tulevista nostoista.'
@@ -53,8 +53,8 @@ function packInfo(pack, equip, arms, rules, heroThemes) {
     info.description = 'Pakassa on ' + n + ' eri ' + type + '.'
     info.groups = [gearGroup('Arvotaan ' + n + ' eri ' + type, isWeapon ? arms : equip)]
     info.rules = [weighted]
-    if (!isWeapon) info.acquisition.push('Uusi pelaaja saa yhden Equipment-pakan. Niitä voi voittaa myös raidin arkusta tai kasinon automaatista (' + slotChances.equipment + ' % kierroksista).')
-    else info.acquisition.push('Asepakan voi voittaa kasinon automaatista (' + slotChances.weapons + ' % kierroksista).')
+    if (!isWeapon) info.acquisition.push('Varustepakkoja voi voittaa raidin arkusta, Tuntilöytö-luuttiboksista (5 %) tai kasinon automaatista (' + slotChances.equipment + ' % kierroksista).')
+    else info.acquisition.push('Asepakan voi voittaa Tuntilöytö-luuttiboksista (5 %) tai kasinon automaatista (' + slotChances.weapons + ' % kierroksista).')
   } else if (pack.id === classicPack.id) {
     info.description = packCounts.classic + ' satunnaista korttia. Jokaisella nostolla arvotaan kortin tyyppi.'
     info.rules = ['Tavallinen kortti voi toistua. Hahmon nostossa arvotaan ensin yksi aktiivinen teema tasaväkisesti ja sitten yksi sen hahmoista. Usvavalassa hahmojen harvinaisuudet ovat kiinteät.', weighted, heroTiers]
@@ -75,9 +75,9 @@ function packInfo(pack, equip, arms, rules, heroThemes) {
         'Perusjakauma: ' + tiers.flatMap((t,i) => usvaDistribution[i] ? [`${t.label} ${fmt.format(usvaDistribution[i])} %`] : []).join(', ') + '. Harvinaisuuslöytö ja ylläpidon säädöt vaikuttavat nostoihin.',
         'Varusteista jo löydetty Unique poistuu pelaajan tulevista varustenostoista. Hahmon voi saada uudestaan.']
       : ['Jokainen tämän teeman nimi on yhtä todennäköinen.', heroTiers, weighted]
-    info.acquisition.push('Uuden pelaajan hahmopakan voi avata Usvavala-pakkana. Kaupan ostokiintiö uusiutuu päivittäin.',
-      'Teemapakan voi saada raidin arkusta tai kasinon automaatista (' + slotChances.hero + ' % kierroksista kaikille teemoille yhteensä). Kun chat-arvonta on käytössä, se korvaa katselutunnin automaattisen pakan.')
-    if (pack.id === usvaPack.id) info.acquisition.push('Tuntilöytö: lähetyksen aikana valitulla kanavalla arvotaan yksi Usvavala-pakka tunnissa. Valitulla on 90 sekuntia kirjoittaa !claim. Jos pakka vapautuu, muut voivat osallistua kirjoittamalla !claim minuutin sisällä. Vain yksi osallistuminen per tili. Avaa varasto samalla Twitch- tai Kick-tilillä.')
+    info.acquisition.push('Kaupan ostokiintiö uusiutuu päivittäin.',
+      'Teemapakan voi saada raidin arkusta tai kasinon automaatista (' + slotChances.hero + ' % kierroksista kaikille teemoille yhteensä).')
+    if (pack.id === usvaPack.id) info.acquisition.push('Tuntilöytö: kerran tunnissa lähetyksessä avautuu aarrearkku, johon voi osallistua kirjoittamalla !claim 2 minuutin ajan Twitch- tai Kick-chatissa (yksi osallistuminen per tili). Yleisin palkinto (85 %) on 1 kolikko jaettuna kaikkien osallistujien kesken; 10 % mahdollisuudella korkein noppanumero voittaa Equipment- (5 %) tai Arsenal-korttipakan (5 %) ja 5 % mahdollisuudella Usvavala-hahmopakan.')
   }
   return info
 }
@@ -92,13 +92,11 @@ function gearInfo(item, rules) {
   stats.push(...perk.bonuses.map(text => 'Erikoisuus · '+text), ...perk.drawbacks.map(text => 'Käyttäjän haitta · '+text))
   if (role) stats.unshift('Rooli · '+role)
   const required = slotRequirements[item.slot]
-  const starter = starterCollection.includes(item.id) || starterWeapons.includes(item.id)
   return { id:item.id, label:item.label, kind:item.slot === 'weapon' ? 'weapon' : 'equipment',
     slotLabel:slotLabels[item.slot], rarityLabel:tier.label, image:'collectibles/'+item.image+'.png',
     description:(item.lore ?? '').replace(/^"|"$/g,''), stats,
     prerequisite:required ? slotLabels[item.slot]+'-paikka avautuu '+tiers[required].label+'-hahmolla.' : 'Tämän korttipaikan voi käyttää jo Common-hahmolla.',
-    acquisition:[...(starter ? ['Korttipajan aloitusvarastossa on yksi kappale.'] : []),
-      'Mirellan vaihtuvassa jälleenmyynnissä voi olla suoraan ostettava kappale.'],
+    acquisition:['Mirellan vaihtuvassa jälleenmyynnissä voi olla suoraan ostettava kappale.'],
     packIds:[], packChances:{} }
 }
 

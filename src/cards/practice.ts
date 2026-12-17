@@ -166,7 +166,37 @@ function getLocalEngine() {
     },
     async listProfiles() {
       const all = readJsonStore<Record<string, Record<string, unknown>>>(LOCAL_PROFILES_KEY, {})
-      return Object.entries(all).filter(([id]) => !id.startsWith('economy:')).map(([id, value]) => ({ id, ...value }))
+      const bans = readJsonStore<Record<string, { name: string; bannedAt: number }>>('pirstale.local.bans.v1', {})
+      const seen = new Set<string>()
+      const rows: Record<string, unknown>[] = Object.entries(all).filter(([id]) => !id.startsWith('economy:')).map(([id, value]) => {
+        seen.add(id)
+        return { id, ...value, heroCount: Array.isArray(value?.heroes) ? value.heroes.length : 0, bannedAt: bans[id]?.bannedAt ?? null }
+      })
+      for (const [id, ban] of Object.entries(bans)) {
+        if (!seen.has(id)) rows.push({ id, player: ban.name, packs: 0, heroCount: 0, bannedAt: ban.bannedAt, deleted: true })
+      }
+      return rows
+    },
+    async getPlayerBan(key: string) {
+      const bans = readJsonStore<Record<string, { name: string; bannedAt: number }>>('pirstale.local.bans.v1', {})
+      return bans[key] ?? null
+    },
+    async moderatePlayer(action: 'ban_player' | 'unban_player' | 'delete_player', key: string, name: string, next: unknown, now: number) {
+      const bans = readJsonStore<Record<string, { name: string; bannedAt: number }>>('pirstale.local.bans.v1', {})
+      if (action === 'unban_player') {
+        delete bans[key]
+        writeJsonStore('pirstale.local.bans.v1', bans)
+        return
+      }
+      writeJsonStore(LOCAL_TABLE_KEY, next)
+      if (action === 'ban_player') {
+        bans[key] = { name, bannedAt: now }
+        writeJsonStore('pirstale.local.bans.v1', bans)
+      } else {
+        const all = readJsonStore<Record<string, unknown>>(LOCAL_PROFILES_KEY, {})
+        delete all[key]
+        writeJsonStore(LOCAL_PROFILES_KEY, all)
+      }
     },
   }
 
@@ -222,6 +252,14 @@ export function setWorkshopAdminAccess(token: string) {
   sessionStorage.setItem(adminAccessStorageKey(), token.trim())
 }
 
+export async function adminEndpointFetch(path: string, init?: RequestInit): Promise<Response> {
+  const endpoint = new URL(path, new URL(tableUrl, window.location.href))
+  const headers = new Headers(init?.headers)
+  const adminToken = sessionStorage.getItem(adminAccessStorageKey())
+  if (adminToken) headers.set('X-Pirstale-Admin', adminToken)
+  return fetch(endpoint.href, { cache: 'no-store', ...init, headers })
+}
+
 export async function workshopFetch(query = '', init?: RequestInit): Promise<Response> {
   const mode = await detectBackend()
   if (mode === 'remote') {
@@ -258,7 +296,7 @@ export async function workshopFetch(query = '', init?: RequestInit): Promise<Res
   const handle = async () => {
     const profileId = params.get('profile') ?? (input as { profile?: string } | null)?.profile
     if (profileId && method === 'GET') migrateBrowserInventory(profileId)
-    return engine.handleRequest({ method, query: params, input })
+    return engine.handleRequest({ method, query: params, input, canModeratePlayers: true })
   }
   const result = await (navigator.locks ? navigator.locks.request(CHANNEL_NAME, handle) : handle())
   if ('body' in result && result.body !== undefined) {

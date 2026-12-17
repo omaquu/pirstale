@@ -4,7 +4,9 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { BossKind, PracticeTable } from '../cards/card'
 import { setWorkshopAdminAccess, tableUrl, workshopFetch } from '../cards/practice'
 import { AdminCatalog } from './AdminCatalog'
+import { AdminOverlayControls } from './AdminOverlayControls'
 import { AdminPlayers, type AdminPlayerSummary } from './AdminPlayers'
+import { AdminServerUpdate } from './AdminServerUpdate'
 import { BossRotation, hydrateBossRules } from './BossRotation'
 import { JackpotFields, jackpotSettingsFor } from './JackpotFields'
 import type { BossRules, GameRules, JackpotSettings, SaveRules } from './rules'
@@ -51,10 +53,13 @@ const tabs = [
   ['bosses', 'Bossit ja raidit'],
   ['catalog', 'Kortit ja korttipakat'],
   ['players', 'Pelaajat'],
+  ['overlay', 'OBS & Luuttiboksi'],
+  ['server', 'Palvelin (HP705)'],
   ['dev', 'Dev-demopöytä'],
 ] as const
 const studio = new URLSearchParams(location.search).get('studio') === '1'
-const getTab = (): StudioTab => studio ? studioTab() : tabs.find(([key]) => location.hash === '#' + key)?.[0] ?? 'bosses'
+type PanelTab = StudioTab | 'server' | 'overlay'
+const getTab = (): PanelTab => studio ? studioTab() : tabs.find(([key]) => location.hash === '#' + key)?.[0] ?? 'bosses'
 
 function formatCountdown(ms: number) {
   const totalSec = Math.max(0, Math.ceil(ms / 1000))
@@ -438,6 +443,10 @@ function Panel() {
       {tab === 'players' && <AdminPlayers profiles={profiles} playerModeration={Boolean(data?.playerModeration)}
         busy={busy} onAction={runAction} catalog={data?.table?.rules?.catalog} />}
 
+      {tab === 'overlay' && <AdminOverlayControls saved={data?.rules?.overlay} revision={data?.rules?.revision} busy={busy} onSave={saveRules} />}
+
+      {tab === 'server' && <AdminServerUpdate onUpdated={refresh} />}
+
       {tab === 'dev' && (
         <section className="admin-section admin-dev-wrap">
           <div className="admin-dev-head">
@@ -451,7 +460,7 @@ function Panel() {
     </>
   )
   return studio ? (
-    <AdminStudio tab={tab} data={data} busy={pending} denied={needsAccess} stale={stale} updated={updated}
+    <AdminStudio tab={tab === 'server' || tab === 'overlay' ? 'raid' : tab} data={data} busy={pending} denied={needsAccess} stale={stale} updated={updated}
       now={nowMs} refresh={refresh} act={runAction} countdown={formatCountdown}>{content}</AdminStudio>
   ) : <main className="admin-shell">{content}</main>
 }

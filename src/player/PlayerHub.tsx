@@ -22,21 +22,22 @@ import { rouletteChipCents, rouletteColor } from './roulette.mjs'
 import './player.css'
 import './rooms.css'
 
-type Tab = 'battle' | 'duels' | 'inventory' | 'market' | 'shop' | 'slots' | 'wiki'
+type Tab = 'battle' | 'duels' | 'workshop' | 'inventory' | 'market' | 'shop' | 'slots' | 'wiki'
 type EconomyResult = Action & Partial<SlotResult> & { cardName?: string; holdable?: boolean; held?: boolean[]; won?: boolean; reel?: 'x2' | 'miss'; stake?: number; doubleCents?: number }
 type PlayerState = PracticeTable & { requestedProfile?: string; marketListings?: Listing[]; economyResult?: EconomyResult; shopStock?: ShopStock; merchantCards?: MerchantCard[]; slotHold?: { symbols: SlotSymbol[] } | null; slotDouble?: { cents: number; rounds: number } | null }
 
 const tabs: Record<Tab, [string, string]> = {
   duels: ['Kaksintaistelut', '⚔'],
-  battle: ['Taistelu', '⚔'], inventory: ['Varasto', '▤'], shop: ['Kauppa', '✦'],
+  battle: ['Taistelu', '⚔'], workshop: ['Korttipaja', '✎'], inventory: ['Varasto', '▤'], shop: ['Kauppa', '✦'],
   market: ['Huutokauppa', '⚖'], slots: ['Kasino', '❖'], wiki: ['Peliwiki', '▤'],
 }
 const basePath = import.meta.env.BASE_URL
 const streamDemo = import.meta.env.VITE_STREAM_DEMO === '1'
-const availableTab = (name:string) => !streamDemo || ['battle','inventory','shop','wiki'].includes(name)
+const availableTab = (name:string) => (!streamDemo || ['battle','workshop','inventory','shop','wiki'].includes(name)) && (name !== 'workshop' || !isTwitchExtension())
 const GameWiki = lazy(() => import('./GameWiki'))
 const PlayerAvatarEditor = lazy(() => import('./PlayerAvatarEditor'))
 const DuelRoom = lazy(() => import('./DuelRoom'))
+const Workshop = lazy(() => import('../viewer/Workshop'))
 
 function activeTab(): Tab {
   const name = location.hash.slice(1).split('/')[0]
@@ -356,6 +357,7 @@ export default function PlayerHub() {
         </nav>
         <div className="player-menu-account">
           <span className="player-gold"><span aria-hidden="true">◈</span> {state ? gold(balance) : '– kultaa'}</span>
+          {!extension && <a className="player-admin-link" href={`${basePath}admin/`}>Admin</a>}
           <AccountMenu />
         </div>
       </div>
@@ -389,13 +391,18 @@ export default function PlayerHub() {
                 onClick={() => void sendRaidCard(Boolean(state?.ownQueuePosition))}>
                 {state?.ownSlotId ? 'Kortti pöydässä' : state?.ownQueuePosition ? 'Peru jonopaikka' : currentRound?.phase === 'PLAY_CARD' ? 'Lähetä kortti raidiin' : 'Liity seuraavaan raidiin'}
               </button>
-              <a className="player-button" href={`${basePath}korttipaja/`}>Avaa Korttipaja</a>
+              {extension ? (
+                <a className="player-button" href={`${basePath}korttipaja/`}>Avaa Korttipaja</a>
+              ) : (
+                <button type="button" className="player-button" onClick={() => goTo('workshop')}>Avaa Korttipaja</button>
+              )}
               {streamDemo && <a className="player-button" href={`${basePath}overlay/?preview=1&mode=usvavala`}>Kokeile Usvavalaa</a>}
             </div>
           </section>
         </div>
       </div>
       {tab !== 'battle' && <div className="lobby-room" key={tab}>
+        {tab === 'workshop' && <Suspense fallback={<p role="status">Avataan korttipajaa.</p>}><Workshop embedded /></Suspense>}
         {tab === 'wiki' && <Suspense fallback={<p role="status">Avataan peliwikiä.</p>}><GameWiki table={state?.requestedProfile === save.profile ? state : undefined} save={save} /></Suspense>}
         {tab === 'duels' && <Suspense fallback={<p role="status">Avataan kaksintaistelupöytää.</p>}>
           <DuelRoom profile={save.profile} name={save.draft.player} heroes={state?.heroes} />

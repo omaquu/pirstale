@@ -252,8 +252,10 @@ async function readBoundedJson(request: Request, limit = MAX_BODY_BYTES): Promis
 }
 
 export function createRaidEngine(env: RaidEnvironment) {
-  return createWorkshopEngine({ storage: createD1Storage(env.DB),
-    chatDrops: env.PIRSTALE_DROP_PROVIDER === 'twitch' || env.PIRSTALE_DROP_PROVIDER === 'kick' })
+  const dropProvider = (env.PIRSTALE_DROP_PROVIDER ?? '').trim().toLowerCase()
+  const chatDrops = dropProvider === 'twitch' || dropProvider === 'kick' || dropProvider === 'both'
+    || dropProvider === 'twitch,kick' || dropProvider === 'kick,twitch'
+  return createWorkshopEngine({ storage: createD1Storage(env.DB), chatDrops })
 }
 
 export function playerLoginRequest(request: Request, env: RaidEnvironment) {

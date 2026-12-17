@@ -1,28 +1,175 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { packArt } from '../../cards/artUrls'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { tableUrl } from '../../cards/practice'
+import type { OverlayRules } from '../../admin/rules'
+import { LootChestVisual } from './LootChestVisual'
 import { firstCue, frame } from './timing.mjs'
 import './PackDrop.css'
 
+type DiceEntry = { name: string; roll: number }
+type DropReward = {
+  kind: 'coin' | 'usvavala' | 'weapons' | 'equipment'
+  totalCents?: number
+  shareCents?: number
+  winners?: number
+  packId?: string
+  label?: string
+  winningRoll?: number
+  totalRollers?: number
+  rolls?: DiceEntry[]
+  feed?: DiceEntry[]
+}
 type Drop = {
   id: string; phase: 'reserved' | 'open' | 'won' | 'expired'; name: string
-  endsAt: number; changedAt: number; entries: number; provider: 'twitch' | 'kick'
+  endsAt: number; changedAt: number; entries: number; provider: 'twitch' | 'kick' | 'both'
+  reward?: DropReward | null
 }
-type Snapshot = { now: number; drop: Drop | null }
+type Snapshot = { now: number; drop: Drop | null; overlay?: OverlayRules }
 const query = new URLSearchParams(location.search)
 const demo = query.get('preview') === '1' && query.get('mode') === 'drop'
+const demoRewardParam = query.get('reward')
 const live = query.get('obs') === '1'
 const source = new URL('/api/drops', new URL(tableUrl, location.href))
 const volume = Number(query.get('volume') ?? 0.6)
 const muted = query.get('mute') === '1' || query.get('sound') === '0' || !(volume > 0)
+const formatCoins = (value: number) => new Intl.NumberFormat('fi-FI', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value)
+
+const DEMO_ROLLS_PACK: DiceEntry[] = [
+  { name: 'Revontuli', roll: 94 },
+  { name: 'Myrsky', roll: 87 },
+  { name: 'Kuura', roll: 73 },
+]
+const DEMO_FEED_PACK: DiceEntry[] = [
+  { name: 'Sumu', roll: 34 },
+  { name: 'Vaski', roll: 58 },
+  { name: 'Sointu', roll: 66 },
+  { name: 'Kuura', roll: 73 },
+  { name: 'Myrsky', roll: 87 },
+  { name: 'Revontuli', roll: 94 },
+]
+const DEMO_ROLLS_USVAVALA: DiceEntry[] = [
+  { name: 'Kuunvarjo', roll: 98 },
+  { name: 'Halla', roll: 91 },
+  { name: 'Otava', roll: 79 },
+]
+const DEMO_FEED_USVAVALA: DiceEntry[] = [
+  { name: 'Kajo', roll: 29 },
+  { name: 'Sara', roll: 52 },
+  { name: 'Luoto', roll: 71 },
+  { name: 'Otava', roll: 79 },
+  { name: 'Halla', roll: 91 },
+  { name: 'Kuunvarjo', roll: 98 },
+]
 
 function preview(ms: number): Drop {
-  const start = Math.floor(ms / 32000) * 32000
+  const start = Math.floor(ms / 17500) * 17500
+  const cycle = demoRewardParam === 'usvavala' ? 0
+    : demoRewardParam === 'coin' ? 1
+    : demoRewardParam === 'weapons' || demoRewardParam === 'arsenal' ? 2
+    : demoRewardParam === 'equipment' ? 3
+    : Math.floor(ms / 17500) % 4
   const t = ms - start
-  const base = { id: `preview-${start}`, provider: 'twitch' as const, entries: 0 }
-  if (t < 10000) return { ...base, phase: 'reserved', name: 'Kuunvarjo', changedAt: start, endsAt: start + 10000 }
-  if (t < 22000) return { ...base, phase: 'open', name: '', entries: Math.floor((t - 10000) / 650), changedAt: start + 10000, endsAt: start + 22000 }
-  return { ...base, phase: 'won', name: 'Revontuli', entries: 18, changedAt: start + 22000, endsAt: start + 22000 }
+  const base = { id: `preview-${start}`, provider: 'both' as const }
+  if (t < 10000) {
+    return { ...base, phase: 'open', name: '', entries: Math.floor(t / 1100) + 1, changedAt: start, endsAt: start + 10000, reward: null }
+  }
+  if (cycle === 0) {
+    return { ...base, phase: 'won', name: 'Kuunvarjo', entries: 24, changedAt: start + 10000, endsAt: start + 10000,
+      reward: { kind: 'usvavala', packId: 'usvavala', label: 'Usvavala-pakka', winners: 1, winningRoll: 98, totalRollers: 24, rolls: DEMO_ROLLS_USVAVALA, feed: DEMO_FEED_USVAVALA } }
+  }
+  if (cycle === 1) {
+    return { ...base, phase: 'won', name: '', entries: 12, changedAt: start + 10000, endsAt: start + 10000, reward: { kind: 'coin', totalCents: 100, shareCents: 8, winners: 12 } }
+  }
+  if (cycle === 2) {
+    return { ...base, phase: 'won', name: 'Revontuli', entries: 18, changedAt: start + 10000, endsAt: start + 10000,
+      reward: { kind: 'weapons', packId: 'weapons', label: 'Arsenal-pakka', winners: 1, winningRoll: 94, totalRollers: 18, rolls: DEMO_ROLLS_PACK, feed: DEMO_FEED_PACK } }
+  }
+  return { ...base, phase: 'won', name: 'Revontuli', entries: 18, changedAt: start + 10000, endsAt: start + 10000,
+    reward: { kind: 'equipment', packId: 'equipment', label: 'Equipment-pakka', winners: 1, winningRoll: 94, totalRollers: 18, rolls: DEMO_ROLLS_PACK, feed: DEMO_FEED_PACK } }
+}
+
+/** Play heroic brassy fanfare for hero card pack (Usvavala). */
+function playHeroFanfare(audio: AudioContext, start: number, gainBase: number) {
+  const filter = audio.createBiquadFilter()
+  filter.type = 'lowpass'
+  filter.frequency.setValueAtTime(2400, start)
+  filter.frequency.exponentialRampToValueAtTime(1600, start + 2.4)
+  filter.connect(audio.destination)
+
+  // Heroic RPG trumpet motif: G4 -> C5 -> E5 -> G5 (pickup) + grand triumphant C5-E5-G5-C6 chord
+  const motif: Array<[number, number, number, number]> = [
+    [392.00, 0.00, 0.14, 0.72],
+    [523.25, 0.13, 0.14, 0.80],
+    [659.25, 0.26, 0.14, 0.88],
+    [783.99, 0.40, 0.24, 0.95],
+    [659.25, 0.62, 0.14, 0.78],
+    [783.99, 0.75, 0.14, 0.90],
+  ]
+  for (const [hz, offset, dur, amp] of motif) {
+    const at = start + offset
+    const brass = audio.createOscillator(), body = audio.createOscillator(), env = audio.createGain()
+    brass.type = 'sawtooth'
+    body.type = 'triangle'
+    brass.frequency.value = hz
+    body.frequency.value = hz * 0.5
+    env.gain.setValueAtTime(0.0001, at)
+    env.gain.linearRampToValueAtTime(gainBase * 0.72 * amp, at + 0.02)
+    env.gain.exponentialRampToValueAtTime(0.0001, at + dur + 0.18)
+    brass.connect(env)
+    body.connect(env)
+    env.connect(filter)
+    brass.start(at); brass.stop(at + dur + 0.22)
+    body.start(at); body.stop(at + dur + 0.22)
+  }
+
+  const chordAt = start + 0.90
+  const chord = [523.25, 659.25, 783.99, 1046.50]
+  chord.forEach((hz, idx) => {
+    const brass = audio.createOscillator(), shimmer = audio.createOscillator(), env = audio.createGain()
+    brass.type = 'sawtooth'
+    shimmer.type = 'sine'
+    brass.frequency.value = hz
+    shimmer.frequency.value = hz * 2
+    const level = gainBase * (idx === 3 ? 0.52 : 0.42)
+    env.gain.setValueAtTime(0.0001, chordAt)
+    env.gain.linearRampToValueAtTime(level, chordAt + 0.04)
+    env.gain.setValueAtTime(level * 0.85, chordAt + 0.55)
+    env.gain.exponentialRampToValueAtTime(0.0001, chordAt + 1.85)
+    brass.connect(env)
+    shimmer.connect(env)
+    env.connect(filter)
+    brass.start(chordAt); brass.stop(chordAt + 1.9)
+    shimmer.start(chordAt); shimmer.stop(chordAt + 1.9)
+  })
+  return 3100
+}
+
+/** Play crisp crystalline/forged pack chime for Equipment & Arsenal card packs. */
+function playBoosterPackChime(audio: AudioContext, start: number, gainBase: number) {
+  const sparkle: Array<[number, number, number]> = [
+    [587.33, 0.00, 0.78],  // D5
+    [739.99, 0.085, 0.84], // F#5
+    [880.00, 0.17, 0.92],  // A5
+    [1174.66, 0.26, 1.0],  // D6
+    [1479.98, 0.36, 0.78], // F#6
+    [1760.00, 0.46, 0.62], // A6
+  ]
+  for (const [hz, offset, amp] of sparkle) {
+    const at = start + offset
+    const main = audio.createOscillator(), overtone = audio.createOscillator(), env = audio.createGain()
+    main.type = 'triangle'
+    overtone.type = 'sine'
+    main.frequency.value = hz
+    overtone.frequency.value = hz * 1.5
+    env.gain.setValueAtTime(0.0001, at)
+    env.gain.linearRampToValueAtTime(gainBase * 0.92 * amp, at + 0.015)
+    env.gain.exponentialRampToValueAtTime(0.0001, at + 1.15)
+    main.connect(env)
+    overtone.connect(env)
+    env.connect(audio.destination)
+    main.start(at); main.stop(at + 1.2)
+    overtone.start(at); overtone.stop(at + 1.2)
+  }
+  return 2100
 }
 
 function chime(drop: Drop, now: number) {
@@ -30,21 +177,31 @@ function chime(drop: Drop, now: number) {
   try {
     if (!firstCue(drop, now, demo ? sessionStorage : localStorage)) return
     const audio = new AudioContext()
-    const notes = drop.phase === 'won' ? [392, 493.88, 587.33, 783.99] : drop.phase === 'open' ? [587.33, 659.25] : [293.66, 440, 659.25]
     const start = audio.currentTime
-    notes.forEach((hz, i) => {
-      const at = start + i * 0.145
-      const bell = audio.createOscillator(), envelope = audio.createGain()
-      bell.frequency.value = hz
-      envelope.gain.setValueAtTime(0, at)
-      envelope.gain.linearRampToValueAtTime(0.085 * Math.min(1, volume) ** 2, at + 0.025)
-      envelope.gain.exponentialRampToValueAtTime(0.0001, at + 1.65)
-      bell.connect(envelope).connect(audio.destination)
-      bell.start(at); bell.stop(at + 1.7)
-    })
-    // Never queue a locked browser's old cues for the next interaction.
+    const gainBase = 0.085 * Math.min(1, volume) ** 2
+    let closeAfterMs = 2400
+
+    if (drop.phase === 'won' && drop.reward?.kind === 'usvavala') {
+      closeAfterMs = playHeroFanfare(audio, start, gainBase)
+    } else if (drop.phase === 'won' && (drop.reward?.kind === 'equipment' || drop.reward?.kind === 'weapons')) {
+      closeAfterMs = playBoosterPackChime(audio, start, gainBase)
+    } else {
+      // Coin win (keep current chime) & open/reserved cues
+      const notes = drop.phase === 'won' ? [392, 493.88, 587.33, 783.99] : drop.phase === 'open' ? [587.33, 659.25] : [293.66, 440, 659.25]
+      notes.forEach((hz, i) => {
+        const at = start + i * 0.145
+        const bell = audio.createOscillator(), envelope = audio.createGain()
+        bell.frequency.value = hz
+        envelope.gain.setValueAtTime(0, at)
+        envelope.gain.linearRampToValueAtTime(gainBase, at + 0.025)
+        envelope.gain.exponentialRampToValueAtTime(0.0001, at + 1.65)
+        bell.connect(envelope).connect(audio.destination)
+        bell.start(at); bell.stop(at + 1.7)
+      })
+    }
+
     const close = () => { void audio.close().catch(() => {}) }
-    const timer = window.setTimeout(close, 2400)
+    const timer = window.setTimeout(close, closeAfterMs)
     return () => { clearTimeout(timer); if (audio.state !== 'closed') close() }
   } catch { /* Storage or audio unavailable: leave the announcement visual only. */ }
 }
@@ -54,12 +211,17 @@ function useDrop() {
   useEffect(() => {
     const start = performance.now()
     if (demo) {
+      let overlayCfg: OverlayRules | undefined
+      void fetch(source, { method: 'GET', credentials: 'omit', cache: 'no-store' })
+        .then(r => r.ok ? r.json() : null)
+        .then((data: Snapshot | null) => { if (data?.overlay) overlayCfg = data.overlay })
+        .catch(() => {})
       const tick = () => {
         const now = performance.now() - start
-        setSnapshot({ now, drop: preview(now) })
+        setSnapshot({ now, drop: preview(now), overlay: overlayCfg })
       }
       tick()
-      const timer = setInterval(tick, 200)
+      const timer = setInterval(tick, 180)
       return () => clearInterval(timer)
     }
     if (!live) return
@@ -72,7 +234,7 @@ function useDrop() {
       try {
         const response = await fetch(source, { method: 'GET', credentials: 'omit', cache: 'no-store', signal: controller.signal })
         if (!response.ok) return
-        const { now, drop }: Snapshot = await response.json()
+        const { now, drop, overlay }: Snapshot = await response.json()
         if (controller.signal.aborted || !Number.isFinite(now)) return
         if (drop && (typeof drop.id !== 'string' || typeof drop.name !== 'string' || !['reserved', 'open', 'won', 'expired'].includes(drop.phase)
           || !Number.isFinite(drop.endsAt) || !Number.isFinite(drop.changedAt) || !Number.isInteger(drop.entries))) return
@@ -81,9 +243,9 @@ function useDrop() {
         const update = () => {
           const time = now + (performance.now() - synced)
           if (!frame(drop, time)) clearInterval(tick)
-          setSnapshot({ drop, now: time })
+          setSnapshot({ drop, now: time, overlay })
         }
-        if (drop) tick = window.setInterval(update, 200)
+        if (drop) tick = window.setInterval(update, 180)
         update()
       } catch { /* An interrupted poll must not pause the deadline. */ }
     }
@@ -94,10 +256,10 @@ function useDrop() {
   return snapshot
 }
 
-function Relic() {
+function Relic({ open, reward }: { open: boolean; reward?: DropReward | null }) {
   return <div className="pd-relic" aria-hidden="true">
     <div className="pd-orbit" />
-    <div className="pd-foil"><img alt="" src={packArt('usvavala')} /></div>
+    <LootChestVisual open={open} reward={reward} />
     {Array.from({ length: 18 }, (_, i) => <i key={i} style={{ left: `${(i * 43) % 98}%`, top: `${(i * 19) % 93}%`, animationDelay: `${-i * .27}s` }} />)}
   </div>
 }
@@ -108,31 +270,113 @@ function Title({ text }: { text: string }) {
     const node = ref.current!
     node.style.fontSize = ''
     if (node.scrollWidth > node.clientWidth) {
-      node.style.fontSize = `${6.5 * node.clientWidth / node.scrollWidth}cqw`
+      node.style.fontSize = `${6.2 * node.clientWidth / node.scrollWidth}cqw`
     }
   }, [text])
   return <bdi className="pd-name" ref={ref}>{text}</bdi>
 }
 
+function DiceRaceBar({ reward, elapsedMs }: { reward: DropReward; elapsedMs: number }) {
+  const feed = reward.feed?.length ? reward.feed : (reward.rolls ?? []).slice().reverse()
+  if (!feed.length) return null
+  // Reveal incoming rolls over the first ~2.1s, maintaining a live Top 3 leaderboard regardless of player count.
+  const stepMs = 340
+  const revealedCount = Math.min(feed.length, Math.max(1, Math.floor(elapsedMs / stepMs) + 1))
+  const settled = revealedCount >= feed.length
+  const visibleRolls = feed.slice(0, revealedCount)
+  const leaderboard = [...visibleRolls].sort((a, b) => b.roll - a.roll).slice(0, 3)
+  const latest = visibleRolls[visibleRolls.length - 1]
+  const total = reward.totalRollers ?? Math.max(feed.length, leaderboard.length)
+  const others = Math.max(0, total - leaderboard.length)
+
+  return (
+    <div className="pd-dice-race" data-settled={settled || undefined}>
+      {leaderboard.map((entry, idx) => (
+        <span
+          key={`${entry.name}-${entry.roll}`}
+          className="pd-dice-chip"
+          data-rank={idx + 1}
+          data-fresh={!settled && entry === latest || undefined}
+        >
+          <b>{idx === 0 && settled ? '👑' : '🎲'}{entry.roll}</b>
+          <bdi>{entry.name}</bdi>
+        </span>
+      ))}
+      {settled && others > 0 && <span className="pd-dice-more">+{others}</span>}
+    </div>
+  )
+}
+
+function dropPositionStyle(overlay?: OverlayRules): CSSProperties | undefined {
+  if (!overlay) return undefined
+  const x = overlay.dropOffsetX ?? 0
+  const y = overlay.dropOffsetY ?? 0
+  const scale = overlay.dropScale ?? 1
+  const anchor = overlay.dropAnchor ?? 'top-right'
+  const baseTranslate = anchor === 'top-center' || anchor === 'bottom-center' ? 'translateX(-50%) ' : ''
+  const originX = anchor.includes('left') ? 'left' : anchor.includes('right') ? 'right' : 'center'
+  const originY = anchor.startsWith('bottom') ? 'bottom' : 'top'
+  return {
+    transform: `${baseTranslate}translate(${x}vw, ${y}vh) scale(${scale})`,
+    transformOrigin: `${originX} ${originY}`,
+  }
+}
+
 export default function PackDrop() {
-  const { drop, now } = useDrop()
+  const { drop, now, overlay } = useDrop()
   const state = frame(drop, now)
   const visible = Boolean(state)
   useEffect(() => {
     if (drop && visible) return chime(drop, now)
   }, [drop?.id, drop?.phase, visible])
   if (!drop || !state) return null
-  const { phase, provider, name, entries } = drop
+  const { phase, provider, name, entries, reward } = drop
   const open = phase === 'open', won = phase === 'won', expired = phase === 'expired'
-  const title = open ? 'Avoin arvonta' : expired ? 'Aika päättyi' : name
-  const message = open ? `Mukana ${entries} ${entries === 1 ? 'katsoja' : 'katsojaa'}` : won ? 'Voitit Usvavala-pakan!' : expired ? 'Pakka jäi lunastamatta' : 'Löysit Usvavala-pakan!'
+  const wonAge = won ? Math.max(0, now - drop.changedAt) : 0
+  const isPackWin = Boolean(reward && (reward.kind === 'usvavala' || reward.kind === 'weapons' || reward.kind === 'equipment'))
+  const hasDiceRace = Boolean(won && isPackWin && (reward?.rolls?.length || reward?.feed?.length))
+  const feedLen = reward?.feed?.length ?? reward?.rolls?.length ?? 0
+  const raceSettled = !hasDiceRace || wonAge >= Math.max(0, feedLen - 1) * 340
+
+  let title = name || 'Aarrearkku'
+  let message = 'Kirjoita chattiin !claim'
+  if (open) {
+    title = 'Aarrearkku'
+    message = entries > 0
+      ? `Mukana ${entries} ${entries === 1 ? 'osallistuja' : 'osallistujaa'}`
+      : 'Kirjoita chattiin !claim'
+  } else if (expired) {
+    title = 'Aika päättyi'
+    message = 'Aarrearkku jäi lunastamatta'
+  } else if (won) {
+    if (reward?.kind === 'coin') {
+      if ((reward.winners ?? 1) === 1) {
+        title = name || 'Voittaja'
+        message = 'Voitit 1 kolikon!'
+      } else {
+        title = '1 kolikko jaettu'
+        message = `${reward.winners} pelaajaa · ${formatCoins((reward.shareCents ?? 0) / 100)} / hlö`
+      }
+    } else if (reward?.kind === 'weapons') {
+      title = raceSettled ? (name || 'Voittaja') : 'Nopanheitto…'
+      message = 'Arsenal-korttipakka!'
+    } else if (reward?.kind === 'equipment') {
+      title = raceSettled ? (name || 'Voittaja') : 'Nopanheitto…'
+      message = 'Equipment-korttipakka!'
+    } else {
+      title = raceSettled ? (name || 'Voittaja') : 'Nopanheitto…'
+      message = 'Usvavala-hahmopakka!'
+    }
+  }
   const clock = `${Math.floor(state.seconds / 60)}:${String(state.seconds % 60).padStart(2, '0')}`
-  return <aside key={drop.id} className="pack-drop" data-phase={phase} data-leaving={state.leaving}>
+  const anchor = overlay?.dropAnchor ?? 'top-right'
+  const providerLabel = provider === 'both' ? 'Twitch & Kick' : provider === 'kick' ? 'Kick' : 'Twitch'
+  return <aside key={drop.id} className="pack-drop" data-phase={phase} data-leaving={state.leaving} data-anchor={anchor} style={dropPositionStyle(overlay)}>
     <div className="pd-body">
       <div className="pd-plate" />
-      <Relic />
+      <Relic open={won} reward={reward} />
       <div className="pd-text" key={phase}>
-        <div className="pd-label">Usvavala <span /> {provider === 'kick' ? 'Kick' : 'Twitch'}</div>
+        <div className="pd-label">Tuntilöytö <span /> {providerLabel}</div>
         <div role="status">
           <Title text={title} />
           <div className="pd-message">{message}</div>
@@ -140,7 +384,7 @@ export default function PackDrop() {
         {state.seconds > 0 ? <div className="pd-action">
           <span>Chattiin <strong>!claim</strong></span>
           <time data-urgent={state.seconds <= 5}>{clock}</time>
-        </div> : <div className="pd-seal" />}
+        </div> : hasDiceRace && reward ? <DiceRaceBar reward={reward} elapsedMs={wonAge} /> : <div className="pd-seal" />}
       </div>
     </div>
   </aside>

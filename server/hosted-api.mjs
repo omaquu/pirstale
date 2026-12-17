@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'node:crypto'
 import { statSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { isAbsolute } from 'node:path'
@@ -6,6 +7,8 @@ import { bossHourMs, publicTableState } from './workshop-core.mjs'
 import { createSqliteD1 } from './sqlite-d1.mjs'
 import { corsHeaders, createRaidEngine, MAX_RULES_BODY_BYTES, playerLoginRequest, twitchIdToUuid, workshopRequest } from '../worker/workshop-api.ts'
 import { createDrops } from './hourly-drop.mjs'
+import { createServerUpdater } from './server-update.mjs'
+import { normalizeOverlayRules } from '../src/cards/gameRules.mjs'
 
 const databasePath = process.env.PIRSTALE_SQLITE_PATH
 if (!databasePath || !isAbsolute(databasePath)) throw new Error('Set PIRSTALE_SQLITE_PATH to the absolute path of the imported SQLite database.')
@@ -19,22 +22,77 @@ database.exec('PRAGMA journal_mode = WAL')
 database.prepare('SELECT id FROM table_state LIMIT 0').all()
 
 const env = { ...process.env, DB: createSqliteD1(database) }
-const provider = env.PIRSTALE_DROP_PROVIDER
+const rawProvider = (env.PIRSTALE_DROP_PROVIDER ?? '').trim().toLowerCase()
+const requestedProviders = new Set()
+if (rawProvider === 'both') {
+  requestedProviders.add('twitch')
+  requestedProviders.add('kick')
+} else if (rawProvider) {
+  for (const part of rawProvider.split(',').map(s => s.trim())) {
+    if (part === 'twitch' || part === 'kick') requestedProviders.add(part)
+  }
+  if (requestedProviders.has('twitch') && env.KICK_CHAT_CLIENT_ID) requestedProviders.add('kick')
+  if (requestedProviders.has('kick') && env.TWITCH_CHAT_BROADCASTER_LOGIN) requestedProviders.add('twitch')
+}
+const chats = new Map()
 let chat, drops, dropTimer
-if (provider === 'twitch' || provider === 'kick') {
-  const connect = provider === 'kick' ? (await import('./kick-chat.mjs')).createKickChat
-    : (await import('./twitch-chat.mjs')).createTwitchChat
-  chat = connect({env, onClaim: event => drops.claim(event)})
-  if (chat) {
-    drops = createDrops({db:database,provider,chat,profileId:twitchIdToUuid,
-      exclude: (env.PIRSTALE_DROP_EXCLUDE || '').split(',')})
+if (requestedProviders.size) {
+  for (const name of requestedProviders) {
+    const connect = name === 'kick' ? (await import('./kick-chat.mjs')).createKickChat
+      : (await import('./twitch-chat.mjs')).createTwitchChat
+    const instance = connect({ env, onClaim: event => drops.claim({ ...event, provider: name }) })
+    if (instance) chats.set(name, instance)
+    else console.warn('hourly_chat_not_configured', name)
+  }
+  if (chats.size) {
+    const activeProvider = chats.size > 1 ? 'both' : [...chats.keys()][0]
+    const list = [...chats.values()]
+    chat = list.length === 1 ? list[0] : {
+      start: () => Promise.all(list.map(c => c.start())),
+      stop: () => { for (const c of list) c.stop() },
+      isLive: async () => (await Promise.all(list.map(c => c.isLive().catch(() => false)))).some(Boolean),
+      send: async text => {
+        const results = await Promise.allSettled(list.map(c => c.send(text)))
+        if (!results.some(r => r.status === 'fulfilled')) throw new Error('All chat sends failed')
+      },
+    }
+    drops = createDrops({
+      db: database,
+      provider: activeProvider,
+      chat,
+      profileId: twitchIdToUuid,
+      exclude: (env.PIRSTALE_DROP_EXCLUDE || '').split(','),
+    })
     env.onPresence = drops.note
   } else {
-    console.warn('hourly_chat_not_configured',provider)
     delete env.PIRSTALE_DROP_PROVIDER
   }
 }
 const engine = createRaidEngine(env)
+const serverUpdater = createServerUpdater({ env })
+let manualDrops
+function activeDrops() {
+  if (drops) return drops
+  manualDrops ??= createDrops({
+    db: database,
+    provider: 'twitch',
+    chat: { isLive: async () => false, roster: async () => [], send: async () => {} },
+    profileId: twitchIdToUuid,
+  })
+  return manualDrops
+}
+function hasAdminToken(header) {
+  const expected = env.PIRSTALE_ADMIN_TOKEN
+  if (typeof expected !== 'string' || typeof header !== 'string' || !expected || !header) return false
+  const a = Buffer.from(expected, 'utf8'), b = Buffer.from(header, 'utf8')
+  return a.length === b.length && timingSafeEqual(a, b)
+}
+function readOverlayLayout() {
+  try {
+    const data = database.prepare("SELECT data FROM table_state WHERE id='main'").get()?.data
+    return normalizeOverlayRules(data ? JSON.parse(data).rules?.overlay : undefined)
+  } catch { return normalizeOverlayRules(undefined) }
+}
 let alarm
 let stopping = false
 
@@ -55,8 +113,10 @@ async function tick() {
 }
 
 const maxBodyBytes = 4096
-const apiPaths = new Set(['/api/auth/player', '/api/workshop/table', '/api/drops'])
-if (chat?.handle) apiPaths.add(`/api/chat/${provider}`)
+const apiPaths = new Set(['/api/auth/player', '/api/workshop/table', '/api/drops', '/api/admin/server-update', '/api/admin/drop'])
+for (const [name, instance] of chats) {
+  if (instance.handle) apiPaths.add(`/api/chat/${name}`)
+}
 const allowedOrigins = new Set((process.env.PIRSTALE_ALLOWED_ORIGINS ?? '').split(',').map(origin => origin.trim()).filter(Boolean))
 const server = createServer({ requestTimeout: 15000, headersTimeout: 10000 }, async (incoming, outgoing) => {
   try {
@@ -76,8 +136,20 @@ const server = createServer({ requestTimeout: 15000, headersTimeout: 10000 }, as
     if (url.pathname === '/api/drops') {
       const cors = {'Cache-Control':'no-store','Access-Control-Allow-Origin':origin || '*',Vary:'Origin'}
       if (method !== 'GET') return outgoing.writeHead(405, {...cors,Allow:'GET'}).end()
-      const payload = drops?.publicState() ?? {now: Date.now(),drop:null}
+      const payload = (drops ?? manualDrops)?.publicState() ?? { now: Date.now(), drop: null, overlay: readOverlayLayout() }
       return outgoing.writeHead(200,{...cors,'Content-Type':'application/json'}).end(JSON.stringify(payload))
+    }
+    if (url.pathname === '/api/admin/drop') {
+      const reqHeaders = new Headers()
+      for (const [name, values] of Object.entries(incoming.headersDistinct)) for (const value of values) reqHeaders.append(name, value)
+      const cors = corsHeaders(new Request(url, { method, headers: reqHeaders }))
+      if (method === 'OPTIONS') return outgoing.writeHead(204, cors).end()
+      if (method !== 'POST') return outgoing.writeHead(405, { ...cors, Allow: 'POST, OPTIONS' }).end()
+      if (!hasAdminToken(reqHeaders.get('X-Pirstale-Admin'))) {
+        return outgoing.writeHead(403, { ...cors, 'Content-Type': 'application/json' }).end(JSON.stringify({ error: 'broadcaster_only' }))
+      }
+      const res = await activeDrops().triggerNow()
+      return outgoing.writeHead(res.status, { ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(res))
     }
     const chatRoute = url.pathname.startsWith('/api/chat/')
     const headers = new Headers()
@@ -101,9 +173,12 @@ const server = createServer({ requestTimeout: 15000, headersTimeout: 10000 }, as
     }
 
     const request = new Request(url, { method, headers, body })
-    const response = chatRoute ? await chat.handle(request) : url.pathname === '/api/auth/player'
-      ? await playerLoginRequest(request, env)
-      : await workshopRequest(request, env, engine)
+    const chatHandler = chatRoute ? chats.get(url.pathname.slice('/api/chat/'.length)) : undefined
+    const response = url.pathname === '/api/admin/server-update'
+      ? await serverUpdater.handle(request, corsHeaders(request))
+      : chatHandler ? await chatHandler.handle(request) : url.pathname === '/api/auth/player'
+        ? await playerLoginRequest(request, env)
+        : await workshopRequest(request, env, engine)
     outgoing.writeHead(response.status, Object.fromEntries(response.headers))
     outgoing.end(response.body ? Buffer.from(await response.arrayBuffer()) : undefined)
   } catch (error) {
@@ -116,11 +191,11 @@ const server = createServer({ requestTimeout: 15000, headersTimeout: 10000 }, as
 server.listen(port, '127.0.0.1', () => {
   console.log(`Pirstale API listening on 127.0.0.1:${port}`)
   schedule(0)
+  const step = () => (drops ?? manualDrops)?.tick().catch(error => console.warn('hourly_drop_failed', error?.name))
   if (drops) {
-    const step = () => drops.tick().catch(error => console.warn('hourly_drop_failed',error?.name))
-    void Promise.resolve().then(()=>chat.start()).then(step).catch(()=>console.warn('chat_start_failed',provider))
-    dropTimer = setInterval(step, 1000)
+    void Promise.resolve().then(() => chat.start()).then(step).catch(() => console.warn('chat_start_failed', rawProvider))
   }
+  dropTimer = setInterval(step, 1000)
 })
 
 function stop() {

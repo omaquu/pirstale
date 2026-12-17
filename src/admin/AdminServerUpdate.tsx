@@ -1,0 +1,197 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { adminEndpointFetch, isBrowserLocalTable, tableUrl } from '../cards/practice'
+
+type UpdateStatus = {
+  state: 'idle' | 'running' | 'succeeded' | 'failed'
+  message?: string
+  commit?: string | null
+  startedAt?: number | null
+  finishedAt?: number | null
+  log?: string
+}
+
+type ServerUpdateInfo = {
+  configured: boolean
+  repo: string
+  deployedCommit: string | null
+  shortDeployed: string | null
+  latest: { sha: string; shortSha: string; message: string; date: string | null } | null
+  checkError: string | null
+  updateAvailable: boolean
+  running: boolean
+  status: UpdateStatus | null
+}
+
+const dateFormat = new Intl.DateTimeFormat('fi-FI', { dateStyle: 'short', timeStyle: 'short' })
+const ONE_TIME_CMD = `curl -fsSL https://codeload.github.com/omaquu/pirstale/tar.gz/main | tar -xz -C /tmp && bash /tmp/pirstale-main/scripts/install-hp705-updater.sh && rm -rf /tmp/pirstale-main`
+
+export function AdminServerUpdate({ onUpdated }: { onUpdated?: () => void }) {
+  const [info, setInfo] = useState<ServerUpdateInfo | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [starting, setStarting] = useState(false)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [copied, setCopied] = useState(false)
+  const polling = useRef(false)
+  const prevRunning = useRef(false)
+  const local = isBrowserLocalTable()
+
+  const load = useCallback(async (check = false, silent = false) => {
+    if (local) return
+    if (!silent) setLoading(true)
+    try {
+      const res = await adminEndpointFetch(`/api/admin/server-update${check ? '?check=1' : ''}`)
+      if (res.status === 401 || res.status === 403) {
+        setError('Syötä ylläpitoavain (PIRSTALE_ADMIN_TOKEN) tarkistaaksesi tai päivittääksesi HP705-palvelimen.')
+        return
+      }
+      if (res.status === 404 || !res.headers.get('content-type')?.includes('application/json')) {
+        setError('HP705 ajaa vanhempaa API-versiota (tai paikallista kehityspalvelinta), jossa ei vielä ole Admin-päivittäjää. Aja alla oleva kertaluonteinen asennuskomento kerran Proxmox-konsolissa.')
+        return
+      }
+      if (!res.ok) {
+        setError(`Palvelimen tilan haku epäonnistui (HTTP ${res.status}).`)
+        return
+      }
+      const data = await res.json() as ServerUpdateInfo
+      setInfo(data)
+      setError('')
+      if (prevRunning.current && !data.running && data.status?.state === 'succeeded') {
+        setNotice(data.status.message || 'HP705 päivitetty.')
+        onUpdated?.()
+      }
+      prevRunning.current = data.running
+      polling.current = data.running
+    } catch {
+      if (!polling.current) setError('Yhteys palvelimeen katkesi.')
+    } finally {
+      if (!silent) setLoading(false)
+    }
+  }, [local, onUpdated])
+
+  useEffect(() => {
+    void load(true)
+  }, [load])
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      if (polling.current) void load(false, true)
+    }, 2500)
+    return () => window.clearInterval(id)
+  }, [load])
+
+  async function triggerUpdate() {
+    if (!window.confirm('Päivitetäänkö HP705-palvelin uusimpaan GitHub main -versioon? Palvelin ottaa automaattisesti SQLite-varmuuskopion ja käynnistyy uudelleen muutamassa sekunnissa.')) {
+      return
+    }
+    setStarting(true)
+    setError('')
+    setNotice('')
+    try {
+      const res = await adminEndpointFetch('/api/admin/server-update', { method: 'POST' })
+      const body = await res.json().catch(() => null) as { error?: string; ok?: boolean } | null
+      if (!res.ok) {
+        setError(body?.error ?? `Päivityksen käynnistys epäonnistui (HTTP ${res.status}).`)
+        return
+      }
+      polling.current = true
+      prevRunning.current = true
+      setNotice('Päivitys käynnistetty! API käynnistyy hetken kuluttua uudelleen uuteen versioon…')
+      window.setTimeout(() => void load(false, true), 1500)
+    } catch {
+      setError('Yhteysvirhe päivityksen käynnistyksessä.')
+    } finally {
+      setStarting(false)
+    }
+  }
+
+  async function copyCommand() {
+    try {
+      await navigator.clipboard.writeText(ONE_TIME_CMD)
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 2500)
+    } catch { /* ignore */ }
+  }
+
+  if (local) {
+    return (
+      <section className="admin-section">
+        <h2>Palvelin (HP705)</h2>
+        <p>Olet paikallisessa selaintilassa. HP705-palvelimen päivitys on käytettävissä julkaistussa ylläpitonäkymässä.</p>
+      </section>
+    )
+  }
+
+  const busy = loading || starting || Boolean(info?.running)
+  const host = new URL(tableUrl, location.origin).host
+
+  return (
+    <section className="admin-section">
+      <h2>HP705-palvelimen päivitys ({host})</h2>
+      <p>Päivittää HP705:n suoraan GitHubin <code>omaquu/pirstale</code>-haaran <code>main</code> uusimpaan versioon ilman SSH-yhteyttä. Ennen vaihtoa otetaan automaattinen SQLite-varmuuskopio ja ajetaan testit.</p>
+
+      {error && <p className="admin-notice" role="alert">{error}</p>}
+      {notice && <p className="admin-notice" role="status">{notice}</p>}
+
+      {info && (
+        <div className="boss-stats-grid" style={{ maxWidth: 680 }}>
+          <div>
+            <span>HP705 käytössä oleva versio</span>
+            <b><code>{info.shortDeployed ?? 'tuntematon'}</code></b>
+          </div>
+          <div>
+            <span>GitHub main (uusin)</span>
+            <b>{info.latest ? <><code>{info.latest.shortSha}</code> · {info.latest.message}</> : (info.checkError ?? 'Ei tarkistettu')}</b>
+          </div>
+          <div>
+            <span>Päivityksen tila</span>
+            <b>
+              {info.running ? 'Päivitetään…'
+                : info.status?.state === 'succeeded' ? 'OK · ' + (info.status.message ?? 'Päivitetty')
+                : info.status?.state === 'failed' ? 'Virhe · ' + (info.status.message ?? 'Epäonnistui')
+                : info.updateAvailable ? 'Päivitys saatavilla' : 'Ajan tasalla'}
+            </b>
+          </div>
+          <div>
+            <span>Viimeisin päivitys</span>
+            <b>{info.status?.finishedAt ? dateFormat.format(info.status.finishedAt) : '–'}</b>
+          </div>
+        </div>
+      )}
+
+      <div className="admin-quick-bar">
+        <button type="button" disabled={loading || starting} onClick={() => void load(true)}>
+          {loading ? 'Tarkistetaan…' : 'Tarkista päivitykset'}
+        </button>
+        <button
+          type="button"
+          className="primary"
+          disabled={busy || !info?.configured}
+          onClick={() => void triggerUpdate()}
+        >
+          {info?.running || starting ? 'Päivitetään HP705…' : '⬇ Päivitä HP705 uusimpaan versioon'}
+        </button>
+      </div>
+
+      {(!info || !info.configured) && (
+        <div className="boss-card" style={{ maxWidth: 780 }}>
+          <h3>Kertaluonteinen käyttöönotto HP705:llä</h3>
+          <p>Jotta Admin-paneeli voi päivittää HP705:n jatkossa yhdellä napilla ilman SSH:ta, aja tämä komento <strong>yhden kerran</strong> Proxmoxin <code>pirstale</code>-konsolissa (root):</p>
+          <pre style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-all', background: '#120c1c', padding: 10, borderRadius: 8, fontSize: 12 }}>{ONE_TIME_CMD}</pre>
+          <div>
+            <button type="button" onClick={() => void copyCommand()}>{copied ? 'Kopioitu!' : 'Kopioi asennuskomento'}</button>
+          </div>
+        </div>
+      )}
+
+      {info?.status?.log && (
+        <details style={{ maxWidth: 780 }}>
+          <summary>Viimeisimmän päivityksen loki</summary>
+          <pre style={{ whiteSpace: 'pre-wrap', background: '#120c1c', padding: 10, borderRadius: 8, fontSize: 11.5, maxHeight: 320, overflow: 'auto' }}>
+            {info.status.log}
+          </pre>
+        </details>
+      )}
+    </section>
+  )
+}

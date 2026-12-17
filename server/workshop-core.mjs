@@ -48,7 +48,7 @@ import { activeHeroPacks, availableHeroPacks, findHeroPack, grantHeroPacks, hero
 import { randomLosingSymbols, readHold, resolveHeldSpin, readDouble, doubleOfferAfter, resolveDouble, resolveSlotSpin, spinCostCents } from '../src/player/slotMachine.mjs'
 import { drawRoulettePocket, parseRouletteWagers, rouletteColor, rouletteReturn } from '../src/player/roulette.mjs'
 import { drawHero, heroUltimateOf, lilithHero, starterHero, tiers } from '../src/cards/heroes.mjs'
-import { usvavala, usvaPack } from '../src/cards/usvavala.mjs'
+import { fixedHero, usvavala, usvaPack } from '../src/cards/usvavala.mjs'
 import { readAppearance, sameAppearance } from '../src/cards/appearance.mjs'
 import {
   allConsumables,
@@ -338,28 +338,29 @@ function migratedOutfitUniques(profile, heroes) {
 }
 
 export function normalizeProfile(saved) {
-  const base = saved ?? { packs: 1, gold: 0, unique: [], lastPack: null }
+  const base = saved ?? { packs: 0, gold: 0, unique: [], lastPack: null }
   const baseCondition = { ...freshCondition, ...(base.condition ?? {}) }
   const baseHeroes = Array.isArray(base.heroes)
-    ? base.heroes.map((row) => ({ ...row, condition: { ...freshCondition, ...(row.condition ?? {}) } }))
-    : [{ hero: starterHero, draft: starterDraft, condition: baseCondition }]
-  if (!base.starterCollectionInitialized && !baseHeroes.some((row) => row.hero?.id === 'lilith')) {
-    baseHeroes.push({
-      hero: lilithHero,
-      draft: { ...starterDraft, background: 'goth', weapon: 'wand', hero: lilithHero },
-      condition: { ...freshCondition },
-    })
+    ? base.heroes
+      .filter((row) => row?.hero && Boolean(fixedHero(row.hero.name)))
+      .map((row) => ({ ...row, condition: { ...freshCondition, ...(row.condition ?? {}) } }))
+    : []
+  const heroPackInventory = {}
+  for (const [id, count] of Object.entries(base.heroPackInventory ?? {})) {
+    if (releasedPack(id) && Number.isFinite(Number(count)) && Number(count) >= 0) heroPackInventory[id] = Number(count)
   }
   return {
-    characterPacks: 1,
+    characterPacks: 0,
     ...base,
+    packs: Number(base.packs ?? 0),
+    browserCardsImported: true,
     starterCollectionInitialized: true,
     gold: roundGold(base.gold ?? 0),
     unique: migratedOutfitUniques(base, baseHeroes),
-    heroPackInventory: { ...base.heroPackInventory },
+    heroPackInventory,
     condition: baseCondition,
     heroes: baseHeroes,
-    active: baseHeroes.find((row) => row.hero.id === (base.active ?? 'starter'))?.hero.id ?? baseHeroes[0]?.hero.id ?? null,
+    active: baseHeroes.find((row) => row.hero.id === base.active)?.hero.id ?? baseHeroes[0]?.hero.id ?? null,
   }
 }
 

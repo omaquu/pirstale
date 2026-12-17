@@ -4520,11 +4520,17 @@ function Overlay() {
     : undefined
   const secondsLeft = round && round.phase === 'PLAY_CARD' ? Math.max(0, Math.ceil((round.phaseEndsAt - roundClock) / 1000)) : 0
 
+  const overlayLayout = table?.rules?.overlay
+  const obsSceneStyle = !controls && !arenaEmbed && overlayLayout ? {
+    transform: `translate(${overlayLayout.tableOffsetX ?? 0}%, ${overlayLayout.tableOffsetY ?? 0}%) scale(${overlayLayout.tableScale ?? 1})`,
+    transformOrigin: 'center center',
+  } : undefined
+
   return (
     <main className={`${preview && backdrop ? 'overlay checkerboard' : 'overlay'}${obsIdleFade ? ' obs-hidden' : ''}${devEmbedded ? ' dev-embedded' : ''}`}
       style={preview && seaActive && backdrop ? { background: 'radial-gradient(ellipse at center, #101827, #090e17 75%)' } : undefined}>
       {showcase && <div style={{position:'absolute',top:14,left:16,zIndex:15,font:'bold 13px system-ui',letterSpacing:2,color:'#ffe3a2',background:'#071321df',padding:'6px 12px',borderRadius:5}}>NÄYTÖS · USVAVALA</div>}
-      <div className="scene">
+      <div className="scene" key={!controls && !arenaEmbed && roundActive ? `round-${round?.id ?? ''}` : 'scene'} data-boss-enter={!controls && !arenaEmbed && roundActive ? '1' : undefined} style={obsSceneStyle}>
         <ViewErrorBoundary fallback={<p className="scene-error">3D-näkymä ei käynnistynyt. Tarkista WebGL 2 ja selaimen laitteistokiihdytys.</p>}>
           <Suspense fallback={null}>
             {myrskymeriActive ? (

@@ -35,7 +35,17 @@ GitHubin Pages-julkaisu rakentaa selaimen tiedostot. Taustakoodin päivityksess�
 
 SQLite-skeemaa muutettaessa testaa migraatio erillisellä kopiolla ja ota SQLite-varmuuskopio. `scripts/create-hosted-database.mjs` luo uuden tiedoston ja tarkistaa tuonnin eheyden. Käytä sitä uuteen tietokantaan tai testituontiin. Säilytä tuotantotallennukset ja tunnisteet palvelimella.
 
-Pelaajien hallinta vaatii migraation `migrations/0005_player_bans.sql` käytössä olevaan SQLite-tietokantaan ennen API-version käynnistystä. Käytä migraatiota tietokantakopioon ensin ja varmista, että `player_bans`-taulu syntyy. `scripts/update-hp705.sh` tekee tämän automaattisesti, jos taulu puuttuu, ja palautuu edelliseen koodiin, jos migraatio tai käynnistys epäonnistuu. Profiilin poistaminen tyhjentää kokoelman, saldon ja avoimet myynnit. Voimassa oleva bänni säilyy erikseen ja sen voi purkaa Adminin Pelaajat-välilehdellä.
+Pelaajien hallinta vaatii migraation `migrations/0005_player_bans.sql` käytössä olevaan SQLite-tietokantaan ennen API-version käynnistystä. Käytä migraatiota tietokantakopioon ensin ja varmista, että `player_bans`-taulu syntyy. `scripts/update-hp705.sh` tekee tämän automaattisesti, jos taulu puuttuu, siivoaa vanhat ei-Usvavala-kortit, ja palautuu edelliseen koodiin, jos migraatio tai käynnistys epäonnistuu. Profiilin poistaminen tyhjentää kokoelman, saldon ja avoimet myynnit. Voimassa oleva bänni säilyy erikseen ja sen voi purkaa Adminin Pelaajat-välilehdellä.
+
+## Yhden napin päivitys Admin-paneelista
+
+Ota automaattinen HP705-päivitys käyttöön **yhden kerran** Proxmoxin `pirstale`-kontin root-konsolissa:
+
+```bash
+curl -fsSL https://codeload.github.com/omaquu/pirstale/tar.gz/main | tar -xz -C /tmp && bash /tmp/pirstale-main/scripts/install-hp705-updater.sh && rm -rf /tmp/pirstale-main
+```
+
+Komento asentaa root-omisteisen `/usr/local/sbin/pirstale-update-hp705`-skriptin, `pirstale-update.service`-systemd-yksikön ja rajatun sudoers-oikeuden vain kyseisen palvelun käynnistämiseen. Tämän jälkeen HP705 päivittyy suoraan Admin-paneelin **Palvelin (HP705)** -välilehdeltä ilman SSH-yhteyttä.
 
 ## Adminin ylläpitoavain
 

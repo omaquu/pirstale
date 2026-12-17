@@ -65,8 +65,12 @@ test('market purchases are exclusive, spin receipts are idempotent and raid IDs 
   let table = makeInitialTableState()
   let ledger = new Map()
   const [seller, buyer, rival] = Array.from({ length: 3 }, () => crypto.randomUUID())
+  const sumuHero = { id: 'usva-sumu', name: 'Sumu', tier: 0, affinity: 'Taikuri', packId: 'usvavala' }
+  const sumuDraft = { ...starterDraft, hero: sumuHero }
   for (const id of [seller, buyer, rival]) {
     ledger.set(id, normalizeProfile({ packs: 1, characterPacks: 0, unique: [], gold: 5,
+      active: sumuHero.id,
+      heroes: [{ hero: sumuHero, draft: sumuDraft, condition: { ...freshCondition } }],
       heroPackInventory: id === seller ? { usvavala: 1 } : {} }))
   }
   const engine = createWorkshopEngine({ storage: {
@@ -96,7 +100,7 @@ test('market purchases are exclusive, spin receipts are idempotent and raid IDs 
   table.round.phase = 'IDLE'
   assert.equal((await req('POST','join=1',{...starterDraft, profile:buyer})).status,409)
   table.round = {...table.round, phase:'PLAY_CARD', scheduled:true, phaseEndsAt:Date.now()+600000}
-  const join = await req('POST', 'join=1', { ...starterDraft, parts, profile: buyer, generation: 1, hero: { ...starterHero, tier: 5 } })
+  const join = await req('POST', 'join=1', { ...sumuDraft, parts, profile: buyer, generation: 1, hero: { ...sumuHero, tier: 5 } })
   assert.equal(join.body.round.slots[0].draft.parts.wings, null)
   assert.equal(join.body.round.slots[0].draft.parts.clothing, 'hoodie')
   assert.equal(join.body.ownSlotId, join.body.round.slots[0].id)
@@ -187,9 +191,15 @@ test('an Usvavala purchase grants one hero and two equipment cards exactly once'
 test('one player can sell their last damaged hero and recover by opening boosters', async (context) => {
   const profile = crypto.randomUUID()
   let table = makeInitialTableState()
-  let ledger = new Map([[profile, normalizeProfile({ packs: 1, characterPacks: 0, gold: 15 })]])
-  const initial = ledger.get(profile)
-  initial.heroes[0].condition = { ...freshCondition, fallen: true, spent: 5 }
+  const firstHero = { id: 'usva-1', name: 'Sumu', tier: 0, affinity: 'Taikuri', packId: 'usvavala' }
+  const secondHero = { id: 'usva-2', name: 'Pihka', tier: 3, affinity: 'Taikuri', packId: 'usvavala' }
+  let ledger = new Map([[profile, normalizeProfile({
+    packs: 1, characterPacks: 0, gold: 15, active: firstHero.id,
+    heroes: [
+      { hero: firstHero, draft: { ...starterDraft, hero: firstHero }, condition: { ...freshCondition, fallen: true, spent: 5 } },
+      { hero: secondHero, draft: { ...starterDraft, hero: secondHero }, condition: { ...freshCondition } },
+    ],
+  })]])
   const engine = createWorkshopEngine({ storage: {
     ...createEconomyLedger(() => ledger, (next) => { ledger = next }),
     getTable: async () => table,
@@ -201,13 +211,12 @@ test('one player can sell their last damaged hero and recover by opening booster
     method: 'POST', query: new URLSearchParams(query), input: { profile, action: crypto.randomUUID(), ...input },
   })
 
-  const sold = await post('economy=1', { kind: 'sell', heroId: 'starter' })
+  const sold = await post('economy=1', { kind: 'sell', heroId: firstHero.id })
   assert.equal(sold.status, 200)
-  assert.equal(sold.body.active, 'lilith')
+  assert.equal(sold.body.active, secondHero.id)
   const catalog = await engine.handleRequest({ method: 'GET', query: new URLSearchParams({ market: '1', profile }) })
   assert.equal(catalog.body.merchantCards[0].condition.fallen, true)
-  assert.notEqual(catalog.body.merchantCards[0].draft.hero.id, 'starter')
-  const emptied = await post('economy=1', { kind: 'sell', heroId: 'lilith' })
+  const emptied = await post('economy=1', { kind: 'sell', heroId: secondHero.id })
   assert.equal(emptied.status, 200)
   assert.equal(emptied.body.active, null)
   assert.deepEqual(normalizeProfile(ledger.get(profile)).heroes, [])

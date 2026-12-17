@@ -7,6 +7,9 @@ import { isOfficialRaidBoss, isRaidBoss, officialRaidBosses } from '../src/cards
 import { lootFlightStart, spiderGoldFlights } from '../src/cards/raidResults.mjs'
 import { createWorkshopEngine, makeInitialTableState, resolveBattle } from './workshop-core.mjs'
 
+const testHero = { id: 'usva-sumu', name: 'Sumu', tier: 0, affinity: 'Taikuri', packId: 'usvavala' }
+const testDraft = { ...starterDraft, hero: testHero }
+
 function makeEngine(allowPreviewBosses = false) {
   let table = makeInitialTableState(Date.UTC(2026, 11, 8, 12))
   const profiles = new Map()
@@ -15,7 +18,10 @@ function makeEngine(allowPreviewBosses = false) {
     storage: {
       getTable: async () => table,
       setTable: async (next) => { table = structuredClone(next) },
-      getProfile: async (key) => profiles.get(key),
+      getProfile: async (key) => profiles.get(key) ?? {
+        active: testHero.id,
+        heroes: [{ hero: testHero, draft: testDraft, condition: { ...freshCondition } }],
+      },
       setProfile: async (key, value) => { profiles.set(key, structuredClone(value)) },
     },
   })
@@ -206,7 +212,7 @@ test('Admin open_raid opens a 1-12p recruitment lobby, dynamically scales HP, an
   const join1 = await engine.handleRequest({
     method: 'POST',
     query: new URLSearchParams('join=1'),
-    input: { ...starterDraft, profile: p1, player: 'Sankari 1' },
+    input: { ...testDraft, profile: p1, player: 'Sankari 1' },
   })
   assert.equal(join1.status, 200)
   const hp1 = join1.body.round.bossMaxHp
@@ -218,7 +224,7 @@ test('Admin open_raid opens a 1-12p recruitment lobby, dynamically scales HP, an
     const res = await engine.handleRequest({
       method: 'POST',
       query: new URLSearchParams('join=1'),
-      input: { ...starterDraft, profile: crypto.randomUUID(), player: `Sankari ${i}` },
+      input: { ...testDraft, profile: crypto.randomUUID(), player: `Sankari ${i}` },
     })
     assert.equal(res.status, 200)
     if (i === 5) hp5 = res.body.round.bossMaxHp

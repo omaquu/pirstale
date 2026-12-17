@@ -4,11 +4,11 @@ import { tiers } from './heroes.mjs'
 import { supportsTier, usvaPack } from './usvavala.mjs'
 
 export const heroPacks = [
-  { id: 'cyberpunk', name: 'Cyber', theme: 'Neon ja scifi', color: '#53d8f6', background: 'moon', portrait: 'portrait-astra.webp', heroes: ['Astra', 'Iris'], active: true },
-  { id: 'streamer', name: 'On Air', theme: 'Moderni pelaaja ja some', color: '#ee8bcc', background: 'sun', portrait: 'portrait-selene.webp', heroes: ['Selene', 'Mira'], active: true },
-  { id: 'vaporwave', name: 'Vapor', theme: 'Värikäs 90-luvun retro', color: '#c89aef', background: 'sun', portrait: 'portrait-lyra.webp', heroes: ['Lyra', 'Iris'], active: true },
-  { id: 'dark', name: 'Dark-eGirl', theme: 'Gootti', color: '#ec8098', background: 'goth', portrait: 'portrait-lilith.png', heroes: ['Lilith', 'Vesper'], active: true },
-  { id: 'neko', name: 'Neko-eGirl', theme: 'Kissahahmot', color: '#f4bd80', background: 'forest', portrait: 'portrait-photo.webp', heroes: ['Nyx', 'Kira', 'Selia'], active: true },
+  { id: 'cyberpunk', name: 'Cyber', theme: 'Neon ja scifi', color: '#53d8f6', background: 'moon', portrait: 'portrait-astra.webp', heroes: ['Astra', 'Iris'], active: false },
+  { id: 'streamer', name: 'On Air', theme: 'Moderni pelaaja ja some', color: '#ee8bcc', background: 'sun', portrait: 'portrait-selene.webp', heroes: ['Selene', 'Mira'], active: false },
+  { id: 'vaporwave', name: 'Vapor', theme: 'Värikäs 90-luvun retro', color: '#c89aef', background: 'sun', portrait: 'portrait-lyra.webp', heroes: ['Lyra', 'Iris'], active: false },
+  { id: 'dark', name: 'Dark-eGirl', theme: 'Gootti', color: '#ec8098', background: 'goth', portrait: 'portrait-lilith.png', heroes: ['Lilith', 'Vesper'], active: false },
+  { id: 'neko', name: 'Neko-eGirl', theme: 'Kissahahmot', color: '#f4bd80', background: 'forest', portrait: 'portrait-photo.webp', heroes: ['Nyx', 'Kira', 'Selia'], active: false },
   usvaPack,
 ]
 

@@ -83,25 +83,22 @@ void main() {
   basis*=rotation(loadData(idx+3));
   vPigment=loadData(idx+2);
   vLight=1.;
-  {
+  vec3 toView=normalize(transpose(mat3(modelViewMatrix))*vec3(0.,0.,1.));
+  vec3 normal=normalize(mat3(modelMatrix)*toView);
+  if (a.w>0.) {
     float packed=a.w-1.;
     vec2 f=vec2(mod(packed,256.),floor(packed/256.))/255.*2.-1.;
     vec3 n=vec3(f,1.-abs(f.x)-abs(f.y));
     n.xy+=mix(vec2(max(-n.z,0.)),vec2(-max(-n.z,0.)),step(vec2(0.),n.xy));
-    vec3 surfaceNormal;
-    if (a.w>0.) {
-      surfaceNormal=jointBasis*n;
-    } else {
-      vec3 axis=shape.x<=min(shape.y,shape.z) ? basis[0] : shape.y<=shape.z ? basis[1] : basis[2];
-      surfaceNormal=dot(mat3(modelViewMatrix)*axis,vec3(0.,0.,1.))<0. ? -axis : axis;
-    }
-    vec3 normal=normalize(mat3(modelMatrix)*surfaceNormal);
-    vec3 toView=normalize(transpose(mat3(modelViewMatrix))*vec3(0.,0.,1.));
+    vec3 surfaceNormal=jointBasis*n;
+    normal=normalize(mat3(modelMatrix)*surfaceNormal);
     float diffuse=max(0.,dot(normal,uLightDirection));
     float rim=pow(1.-abs(dot(normal,normalize(mat3(modelMatrix)*toView))),2.)*
       max(0.,dot(normal,vec3(.52,.38,-.76)));
     vLight=.37+.46*uLightLevels.y+(.19+.58*diffuse)*uLightLevels.x+.82*rim*uLightLevels.z;
+  }
 #ifdef SCENE_LIGHTS
+  {
     vec3 worldPos=(modelMatrix*vec4(p,1.)).xyz;
     vLocalLight=vec3(0.);
     for (int i=0;i<2;++i) {
@@ -111,8 +108,8 @@ void main() {
       float facing=max(0.,dot(normal,ray/max(.04,distanceToLight)));
       vLocalLight += uLocalColor[i]*falloff*(.19+.81*facing);
     }
-#endif
   }
+#endif
   if (uSea && j>0) vPigment.a*=smoothstep(-.30,-.025,p.y);
   vec4 clip=projectionMatrix*modelViewMatrix*vec4(p,1.);
 #ifdef SOLID_SURFACE
@@ -258,7 +255,7 @@ function makeCloud(data: GaussianModel, sea: boolean, solidSurface: boolean, lig
   })
   const depthMaterial = solidSurface ? undefined : new RawShaderMaterial({
     glslVersion: GLSL3, vertexShader, fragmentShader: depthStampFragmentShader,
-    transparent: false, colorWrite: false, depthWrite: true, depthTest: true,
+    transparent: true, colorWrite: false, depthWrite: true, depthTest: true,
     defines: { ...(lights && { SCENE_LIGHTS: 1 }) },
     uniforms: material.uniforms,
   })

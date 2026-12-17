@@ -61,13 +61,15 @@ test('the duel replay distinguishes a user miss and a defender dodge', () => {
 test('a practice miss leaves the target HP unchanged and a landed strike is critical', async t => {
   const key = crypto.randomUUID()
   let state = makeInitialTableState()
-  let profile = normalizeProfile({ active: hero.id, heroes: [{ hero, draft: striker, condition: freshCondition }] })
+  const usvaHero = { id: 'usva-otava', name: 'Otava', tier: 4, affinity: 'Parantaja', packId: 'usvavala' }
+  const usvaStriker = { ...striker, hero: usvaHero }
+  let profile = normalizeProfile({ active: usvaHero.id, heroes: [{ hero: usvaHero, draft: usvaStriker, condition: freshCondition }] })
   const engine = createWorkshopEngine({ storage: {
     getTable: async () => state, setTable: async value => { state = value },
     getProfile: async () => profile, setProfile: async (_key, value) => { profile = value },
   } })
   const hit = spent => engine.handleRequest({
-    method: 'POST', query: new URLSearchParams(), input: { ...striker, profile: key, generation: 1, spent },
+    method: 'POST', query: new URLSearchParams(), input: { ...usvaStriker, profile: key, generation: 1, spent },
   })
   const random = t.mock.method(Math, 'random', () => .299)
   const first = await hit(0)
@@ -80,7 +82,7 @@ test('a practice miss leaves the target HP unchanged and a landed strike is crit
   assert.equal(second.status, 200)
   assert.equal(state.hit.critical, true)
   assert.ok(state.hit.health < 100)
-  profile.heroes.find(({ hero: rowHero }) => rowHero.id === hero.id).condition.ult = 100
+  profile.heroes.find(({ hero: rowHero }) => rowHero.id === usvaHero.id).condition.ult = 100
   const ultimate = await hit(2)
   assert.equal(ultimate.status, 200)
   assert.equal(state.hit.ultimate, true)

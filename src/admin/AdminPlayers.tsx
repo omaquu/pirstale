@@ -21,20 +21,26 @@ const packNames = new Map(activeHeroPacks.map(pack => [pack.id, pack.name]))
 function PlayerDetails({ player, catalog }: { player: AdminPlayerSummary; catalog?: NonNullable<PracticeTable['rules']>['catalog'] }) {
   const [detail, setDetail] = useState<Details>()
   const [selectedHero, setSelectedHero] = useState<string>()
-  const [error, setError] = useState(false)
+  const [error, setError] = useState('')
   useEffect(() => {
     const request = new AbortController()
-    setError(false)
+    setError('')
     void workshopFetch(`?admin=1&targetProfile=${encodeURIComponent(player.id)}`, { signal: request.signal })
       .then(async response => {
-        if (!response.ok) throw new Error('Profile lookup')
+        if (response.status === 401 || response.status === 403) throw new Error('auth')
+        if (!response.ok) throw new Error('lookup')
         const data = await response.json() as Details
         if (!request.signal.aborted) setDetail(data)
-      }).catch(() => { if (!request.signal.aborted) setError(true) })
+      }).catch((err: unknown) => {
+        if (request.signal.aborted) return
+        setError(err instanceof Error && err.message === 'auth'
+          ? 'Pelaajan korttien tarkastelu vaatii ylläpitoavaimen (PIRSTALE_ADMIN_TOKEN).'
+          : 'Profiilin tietojen lataus epäonnistui. Varmista että HP705 on päivitetty.')
+      })
     return () => request.abort()
   }, [player.id, player.updatedAt])
 
-  if (error) return <p role="status">Profiilin tietojen lataus epäonnistui.</p>
+  if (error) return <p role="status">{error}</p>
   if (!detail) return <p role="status">Ladataan pelaajan tietoja…</p>
   const cards = detail.heroes ?? []
   const active = cards.find(row => row.hero.id === (selectedHero ?? detail.active))
@@ -94,7 +100,7 @@ export function AdminPlayers({ profiles, playerModeration, busy, onAction, catal
       const expanded = open === player.id
       return <article key={player.id} className="player-row">
         <div>
-          <button type="button" className="admin-edit-btn" disabled={!playerModeration || player.deleted} aria-expanded={expanded}
+          <button type="button" className="admin-edit-btn" disabled={player.deleted} aria-expanded={expanded}
             onClick={() => setOpen(expanded ? null : player.id)}>{name}</button>
           {player.bannedAt && <span className="pill-subtle">Bännätty</span>}
           {player.deleted && <span className="pill-subtle">Profiili poistettu</span>}

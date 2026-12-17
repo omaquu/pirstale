@@ -42,6 +42,28 @@ export function normalizeCasinoRules(raw) {
   }
 }
 
+const OVERLAY_ANCHORS = ['top-right', 'top-left', 'bottom-right', 'bottom-left', 'top-center', 'bottom-center']
+
+function clampNumber(value, min, max, fallback) {
+  const num = Number(value)
+  return Number.isFinite(num) ? Math.min(max, Math.max(min, num)) : fallback
+}
+
+/** OBS overlay layout settings saved by the admin for raid table & hourly lootbox. */
+export function normalizeOverlayRules(raw) {
+  const source = isRecord(raw) ? raw : {}
+  return {
+    tableScale: clampNumber(source.tableScale, 0.3, 1.2, 1),
+    tableOffsetX: clampNumber(source.tableOffsetX, -50, 50, 0),
+    tableOffsetY: clampNumber(source.tableOffsetY, -50, 50, 0),
+    /** @type {'top-right' | 'top-left' | 'bottom-right' | 'bottom-left' | 'top-center' | 'bottom-center'} */
+    dropAnchor: OVERLAY_ANCHORS.includes(source.dropAnchor) ? source.dropAnchor : 'top-right',
+    dropOffsetX: clampNumber(source.dropOffsetX, -50, 50, 0),
+    dropOffsetY: clampNumber(source.dropOffsetY, -50, 50, 0),
+    dropScale: clampNumber(source.dropScale, 0.5, 1.5, 1),
+  }
+}
+
 export function readGameRules(raw) {
   const bosses = normalizeBossRules(raw?.bosses)
   // Old installations could not select this edition. Never undo a subsequent admin removal.
@@ -56,6 +78,7 @@ export function readGameRules(raw) {
     bosses,
     catalog: normalizeCatalogRules(raw?.catalog),
     casino: normalizeCasinoRules(raw?.casino),
+    overlay: normalizeOverlayRules(raw?.overlay),
   }
 }
 
@@ -70,11 +93,15 @@ function mergeDefinitions(current, patch) {
 }
 
 export function updateGameRules(current, input) {
-  if (!isRecord(input) || Object.keys(input).some(key => !['bosses', 'catalog', 'casino', 'expectedRevision'].includes(key))
-    || (!Object.hasOwn(input, 'bosses') && !Object.hasOwn(input, 'catalog') && !Object.hasOwn(input, 'casino'))) {
+  if (!isRecord(input) || Object.keys(input).some(key => !['bosses', 'catalog', 'casino', 'overlay', 'expectedRevision'].includes(key))
+    || (!Object.hasOwn(input, 'bosses') && !Object.hasOwn(input, 'catalog') && !Object.hasOwn(input, 'casino') && !Object.hasOwn(input, 'overlay'))) {
     throw new Error('Valitse tallennettavat pelisäännöt.')
   }
   const next = { ...current, revision: current.revision + 1 }
+  if (Object.hasOwn(input, 'overlay')) {
+    if (!isRecord(input.overlay)) throw new Error('OBS-asetukset ovat virheelliset.')
+    next.overlay = normalizeOverlayRules({ ...current.overlay, ...input.overlay })
+  }
   if (Object.hasOwn(input, 'casino')) {
     if (!isRecord(input.casino) || JSON.stringify(input.casino).length > 16000) throw new Error('Pelisalin asetukset ovat virheelliset.')
     next.casino = normalizeCasinoRules(input.casino)

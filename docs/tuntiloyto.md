@@ -1,15 +1,20 @@
-# Usvavalan Tuntilöytö
+# Tuntilöytö-luuttiboksi
 
 Pelaajien kirjautuminen ja lähettäjän chat-valtuutus ovat eri asioita. Peli toimii ilman chattia. Kirjautumiseen tarvitaan toimiva palvelinympäristö sekä Twitchin ja Kickin rekisteröity paluuosoite `https://omaquu.github.io/pirstale/play/`. Älä tallenna avaimia tähän kansioon, GitHubiin, OBS:n osoitteeseen tai chattiin.
 
-## Yksi maksuton jako tunnissa
+## Yksi luuttiboksi tunnissa (Twitch, Kick tai molemmat yhdessä)
 
-- Valitse vain yksi lähetettävä kanava palvelimella: `PIRSTALE_DROP_PROVIDER=twitch` tai `PIRSTALE_DROP_PROVIDER=kick`. Ilman asetusta chat-arvontoja ei käynnistetä. Käynnistä `pirstale-hosted` uudelleen asetusten muutoksen jälkeen. Määritä myös kyseisen kanavan erillinen valtuutus alla olevan ohjeen mukaan.
-- Lähetys pitää havaita käynnissä. Ensimmäinen arpa on tunnin kuluttua ensimmäisestä onnistuneesta live-havainnosta, ei palvelimen käynnistyksessä. Seuraava varaus on aikaisintaan tunnin kuluttua. Ei jonoutuvia palkintoja. Tyhjä osallistujalista tai suljettu Usvavala-pakka siirtää yritystä. Chat-jaon ollessa käytössä tavallinen henkilökohtainen katselupakka on pois päältä.
-- Twitch: kanavan chatiin yhdistyneet käyttäjät voivat tulla valituiksi kirjoittamatta mitään. Chat-lista ei ole luettelo kaikista videon katsojista. Kick: pidä pelaajasivu auki ja kirjaudu Kickillä uudelleen päivityksen jälkeen. Viimeisten 90 sekunnin aikana palvelimeen yhteydessä olleet allekirjoitetut Kick-peli-istunnot voivat tulla valituiksi. Kumpikaan tapa ei todenna katselun kestoa. Tunti koskee lähetyksen jakoväliä.
-- Kerro säännöt etukäteen: valitun nimi voi näkyä OBS:ssä ja chatissa. Valitulla on **90 sekuntia** kirjoittaa `!claim` samalta tililtä. Jos varausta ei lunasteta, muut voivat osallistua **60 sekunnin** ajan uudella `!claim`-viestillä. Ei nopeuskilpailua. Aiemmat viestit eivät osallistu, eikä saman käyttäjän toistosta saa lisäarpoja. Lopuksi yhdelle osallistujalle arvotaan koko pakka. Ilman osallistujia pakka jää jakamatta.
-- Palkinto kirjataan alkuperäisen palvelun käyttäjätunnisteeseen, ei vapaasti kirjoitettuun nimeen. Avaa [Varasto](https://omaquu.github.io/pirstale/play/#inventory) samalla Twitch- tai Kick-tilillä. Ei ostoa, tilausta, lahjoitusta, kanavapisteitä tai rahallista lunastusta. Ei virallinen Twitch Drops -kampanja. Tarkista alustojen kampanjasäännöt ennen yleisötestiä.
-- `PIRSTALE_DROP_EXCLUDE` on pilkuilla eroteltu luettelo pois jätettävistä näyttönimistä, esimerkiksi omat botit. Peliin bannattuja ei palkita. Palvelin on tarkoitettu yhdelle Node-prosessille ja yhdelle kanavalle; älä aja kahta chat-yhteyttä samaan kantaan.
+- Valitse palvelimella `PIRSTALE_DROP_PROVIDER=twitch`, `PIRSTALE_DROP_PROVIDER=kick` tai molemmat samaan aikaan `PIRSTALE_DROP_PROVIDER=both`. Jos `PIRSTALE_DROP_PROVIDER=twitch` on asetettu ja myös Kickin chat-asetukset (`KICK_CHAT_*`) on määritetty, molemmat chatit yhdistetään automaattisesti samaan luuttiboksiin. Ilman asetusta chat-luuttibokseja ei käynnistetä. Käynnistä `pirstale-hosted` uudelleen asetusten muutoksen jälkeen.
+- Lähetys pitää havaita käynnissä vähintään yhdellä yhdistetyllä alustalla. Ensimmäinen luuttiboksi ilmestyy tunnin kuluttua ensimmäisestä onnistuneesta live-havainnosta, ei palvelimen käynnistyksessä. Seuraava luuttiboksi ilmestyy aikaisintaan tunnin kuluttua. Ei jonoutuvia palkintoja.
+- Kun luuttiboksi ilmestyy ruudulle ja chattiin, katsojilla on **2 minuuttia (120 sekuntia)** aikaa osallistua kirjoittamalla `!claim` (yksi osallistuminen per tili; sekä Twitch- että Kick-katsojat voivat osallistua samaan arkkuun).
+- Ajan päättyessä aarrearkku avautuu ja arpoo palkinnon (vain korttipakkoja ja kolikko):
+  - **85 %**: **1 kolikko** (`1,00` kultaa), joka jaetaan tasan kaikkien `!claim`-osallistujien kesken.
+  - **10 %**: **1 Equipment-korttipakka (5 %) tai Arsenal-korttipakka (5 %)** — jokaiselle `!claim`-osallistujalle heitetään noppanumero (1–100) ja korkein heitto voittaa korttipakan Varastoon.
+  - **5 %**: **1 Usvavala-hahmokorttipakka** — korkein `!claim`-noppanumero (1–100) voittaa pakan avattavaksi Varastossa.
+- Arkun voi myös käynnistää heti käsin ja sen ruutusijaintia voi säätää Admin-paneelin **OBS & Luuttiboksi** -välilehdellä.
+- Ilman osallistujia luuttiboksi katoaa jakamatta palkintoa.
+- Palkinto kirjataan alkuperäisen palvelun käyttäjätunnisteeseen, ei vapaasti kirjoitettuun nimeen. Avaa [Varasto](https://omaquu.github.io/pirstale/play/#inventory) samalla Twitch- tai Kick-tilillä.
+- `PIRSTALE_DROP_EXCLUDE` on pilkuilla eroteltu luettelo pois jätettävistä näyttönimistä, esimerkiksi omat botit. Peliin bannattuja ei palkita.
 
 ## OBS
 

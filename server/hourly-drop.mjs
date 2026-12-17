@@ -1,141 +1,252 @@
 import { randomInt, randomUUID } from 'node:crypto'
 import { normalizeProfile } from './workshop-core.mjs'
 import { availableHeroPacks } from '../src/cards/heroPacks.mjs'
+import { packHasCards } from '../src/cards/packPools.mjs'
+import { normalizeOverlayRules } from '../src/cards/gameRules.mjs'
 
-const HOUR=3600000, RESERVED=90000, OPEN=60000, NOTICE=15000
-const display = value => String(value??'').replace(/[^\p{L}\p{M}\p{N}_ -]/gu,'').trim().slice(0,25)
-const active = d => d?.phase==='reserved' || d?.phase==='open'
+const HOUR = 3600000, OPEN = 120000, NOTICE = 15000
+const COIN_CENTS = 100
+const USVAVALA_CHANCE = 5
+const ARSENAL_CHANCE = 5
+const EQUIPMENT_CHANCE = 5
+const display = value => String(value ?? '').replace(/[^\p{L}\p{M}\p{N}_ -]/gu, '').trim().slice(0, 25)
+const active = d => d?.phase === 'open' || d?.phase === 'reserved'
+const formatCoins = value => new Intl.NumberFormat('fi-FI', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value)
 
-// One channel per hosted installation. SQLite and the signed-in game share profile IDs.
-// A pending round and its entries are bounded to one row, deleted after the final banner.
-export function createDrops({db,provider,chat,clock=Date.now,pick=randomInt,profileId,exclude=[]}) {
-  if (!['twitch','kick'].includes(provider)) throw new Error('Unsupported chat provider')
+function rollWinnerByDice(entries, pick) {
+  const rolled = entries.map(([key, name]) => ({ key, name, roll: pick(100) + 1 }))
+  // Break any tie at the top cleanly so one highest dice roll wins.
+  let maxRoll = Math.max(...rolled.map(r => r.roll))
+  let tied = rolled.filter(r => r.roll === maxRoll)
+  if (tied.length > 1) {
+    const winnerIdx = pick(tied.length)
+    const winner = tied[winnerIdx]
+    for (const entry of tied) {
+      if (entry !== winner && entry.roll > 1) entry.roll -= 1
+      else if (entry === winner && entry.roll < 100) entry.roll += 1
+    }
+  }
+  rolled.sort((a, b) => b.roll - a.roll)
+  const winner = rolled[0]
+  const topRolls = rolled.slice(0, 3).map(({ name, roll }) => ({ name, roll }))
+  // Build a compact roll-in feed (up to 6 rolls ending with top 3) so the UI can animate live rolls even with 100+ participants.
+  const rest = rolled.slice(3)
+  const step = Math.max(1, Math.floor(rest.length / 3))
+  const samples = rest.filter((_, i) => i % step === 0).slice(0, 3).map(({ name, roll }) => ({ name, roll }))
+  const feed = [...samples.reverse(), ...topRolls.slice().reverse()]
+  return {
+    winnerKey: winner.key,
+    winnerName: winner.name,
+    winningRoll: winner.roll,
+    totalRollers: rolled.length,
+    topRolls,
+    feed,
+  }
+}
+
+// One channel (or combined Twitch + Kick multistream) per hosted installation.
+// SQLite and the signed-in game share profile IDs. A pending round and its entries are bounded to one row.
+export function createDrops({ db, provider, chat, clock = Date.now, pick = randomInt, profileId, exclude = [] }) {
+  if (!['twitch', 'kick', 'both'].includes(provider)) throw new Error('Unsupported chat provider')
   db.exec('CREATE TABLE IF NOT EXISTS hourly_pack (channel TEXT PRIMARY KEY, payload TEXT NOT NULL)')
-  const read=db.prepare('SELECT payload FROM hourly_pack WHERE channel=?')
-  const save=db.prepare('INSERT INTO hourly_pack VALUES(?,?) ON CONFLICT(channel) DO UPDATE SET payload=excluded.payload')
-  const banned=db.prepare('SELECT 1 FROM player_bans WHERE profile_id=?')
-  const state=()=>JSON.parse(read.get(provider)?.payload??'{"due":0,"drop":null}')
-  const write=s=>save.run(provider,JSON.stringify(s))
-  const available=()=>{
-    const data=db.prepare("SELECT data FROM table_state WHERE id='main'").get()?.data
-    return availableHeroPacks(data?JSON.parse(data).rules?.catalog:undefined).some(p=>p.id==='usvavala')
+  const read = db.prepare('SELECT payload FROM hourly_pack WHERE channel=?')
+  const save = db.prepare('INSERT INTO hourly_pack VALUES(?,?) ON CONFLICT(channel) DO UPDATE SET payload=excluded.payload')
+  const banned = db.prepare('SELECT 1 FROM player_bans WHERE profile_id=?')
+  const state = () => JSON.parse(read.get(provider)?.payload ?? '{"due":0,"drop":null}')
+  const write = s => save.run(provider, JSON.stringify(s))
+  const readTableRules = () => {
+    try {
+      const data = db.prepare("SELECT data FROM table_state WHERE id='main'").get()?.data
+      return data ? JSON.parse(data).rules : undefined
+    } catch { return undefined }
   }
-  const presence=new Map(), muted=new Set(exclude.map(s=>s.trim().toLowerCase()).filter(Boolean))
-  const nowKey=id=>profileId(provider==='kick'?'kick:'+id:String(id))
-  let checking=false, nextCheck=0
-  function note(session) {
-    if (provider==='kick' && session?.provider==='kick' && session.exp>clock()) {
-      presence.set(session.profileId,{name:display(session.name),until:Math.min(session.exp,clock()+90000)})
-    }
+  const catalogRules = () => readTableRules()?.catalog
+  const overlayRules = () => normalizeOverlayRules(readTableRules()?.overlay)
+  const usvavalaAvailable = () => availableHeroPacks(catalogRules()).some(p => p.id === 'usvavala')
+  const packAvailable = id => packHasCards(id, catalogRules())
+  const muted = new Set(exclude.map(s => s.trim().toLowerCase()).filter(Boolean))
+  const resolveProfileKey = (id, sourceProvider) => {
+    const src = sourceProvider === 'kick' || sourceProvider === 'twitch'
+      ? sourceProvider
+      : (provider === 'kick' ? 'kick' : 'twitch')
+    return profileId(src === 'kick' ? 'kick:' + id : String(id))
   }
-  async function candidates() {
-    const result = new Map()
-    if(provider==='twitch') {
-      for(const row of await chat.roster()) {
-        if(!/^\d+$/.test(row.id) || muted.has(String(row.id))) continue
-        result.set(await nowKey(row.id),display(row.name))
+  let checking = false, nextCheck = 0
+
+  function note(_session) {
+    // Open hourly lootbox accepts any authenticated Twitch or Kick chat !claim without pre-selecting a viewer.
+  }
+
+  function publicState() {
+    const now = clock(), d = state().drop
+    const overlay = overlayRules()
+    if (!d || d.endsAt <= now) return { now, drop: null, overlay }
+    const { id, phase, name, endsAt, changedAt, reward } = d
+    return { now, overlay, drop: { provider, id, phase, name, endsAt, changedAt, entries: Object.keys(d.entries).length, reward: reward ?? null } }
+  }
+
+  async function announce(s, keepOnFailure = false) {
+    const d = s.drop
+    const seconds = Math.ceil((d.endsAt - clock()) / 1000)
+    let text = ''
+    if (d.phase === 'open') {
+      text = `📦 Aarrearkku ilmestyi! Kirjoita chattiin !claim ${seconds} sekunnin kuluessa (1 kolikko jaettuna, tai noppa-arvonnalla Equipment-, Arsenal- tai Usvavala-korttipakka). Yksi osallistuminen per tili.`
+    } else if (d.phase === 'won') {
+      if (d.reward?.kind === 'usvavala') {
+        text = `🎲 ${d.reward.winningRoll} · ✨ @${d.name} heitti korkeimman nopan ja voitti Usvavala-hahmokorttipakan! Avaa Varasto samalla tilillä: https://omaquu.github.io/pirstale/play/#inventory`
+      } else if (d.reward?.kind === 'weapons') {
+        text = `🎲 ${d.reward.winningRoll} · ⚔️ @${d.name} heitti korkeimman nopan ja voitti Arsenal-korttipakan! Avaa Varasto samalla tilillä: https://omaquu.github.io/pirstale/play/#inventory`
+      } else if (d.reward?.kind === 'equipment') {
+        text = `🎲 ${d.reward.winningRoll} · 🛡️ @${d.name} heitti korkeimman nopan ja voitti Equipment-korttipakan! Avaa Varasto samalla tilillä: https://omaquu.github.io/pirstale/play/#inventory`
+      } else if ((d.reward?.winners ?? 1) === 1) {
+        text = `🪙 @${d.name} avasi aarrearkun ja sai 1 kolikon!`
+      } else {
+        text = `🪙 Aarrearkusta tuli 1 kolikko, joka jaettiin ${d.reward.winners} pelaajan kesken (${formatCoins(d.reward.shareCents / 100)} kultaa/hlö)!`
       }
-    } else for(const [key,row] of presence) {
-      if(row.until>clock()) result.set(key,row.name)
-      else presence.delete(key)
+    } else {
+      text = 'Aarrearkku katosi ilman lunastajia.'
     }
-    return [...result].filter(([key,name])=>name && !muted.has(name.toLowerCase()) && !banned.get(key))
-  }
-  function publicState(){
-    const now=clock(), d=state().drop
-    if (!d || d.endsAt<=now) return {now,drop:null}
-    const {id,phase,name,endsAt,changedAt}=d
-    return {now,drop:{provider,id,phase,name,endsAt,changedAt,entries:Object.keys(d.entries).length}}
-  }
-  async function announce(s) {
-    const d=s.drop
-    const seconds=Math.ceil((d.endsAt-clock())/1000)
-    const lines={
-      reserved:`✨ @${d.name} löysi Usvavala-pakan! Kirjoita !claim ${seconds} sekunnin kuluessa.`,
-      open:`🌙 Pakka vapautui! Muut voivat osallistua arvontaan: !claim (${seconds} s). Yksi osallistuminen per tili.`,
-      won:`🎉 @${d.name} sai Usvavala-pakan! Avaa Varasto samalla tilillä: https://omaquu.github.io/pirstale/play/#inventory`,
-      expired:'Usvavala-jako päättyi ilman voittajaa.'
-    }
-    try { await chat.send(lines[d.phase]) }
+    try { await chat.send(text) }
     catch {
-      // A missed announcement must not cost a player a claim opportunity or roll back a prize.
-      console.warn('drop_chat_notice_failed',provider,d.phase)
-      const current=state()
-      if(current.drop?.id===d.id && current.drop.phase===d.phase && active(d)) {
-        current.drop=null;current.due=clock()+60000;write(current)
+      console.warn('drop_chat_notice_failed', provider, d.phase)
+      if (!keepOnFailure) {
+        const current = state()
+        if (current.drop?.id === d.id && current.drop.phase === d.phase && active(d)) {
+          current.drop = null; current.due = clock() + 60000; write(current)
+        }
       }
     }
   }
-  async function finish(s,key,name) {
-    const now=clock(),d=s.drop
+
+  function rollReward() {
+    const roll = pick(100)
+    if (roll < USVAVALA_CHANCE && usvavalaAvailable()) return { kind: 'usvavala' }
+    if (roll < USVAVALA_CHANCE + ARSENAL_CHANCE && packAvailable('weapons')) return { kind: 'weapons' }
+    if (roll < USVAVALA_CHANCE + ARSENAL_CHANCE + EQUIPMENT_CHANCE && packAvailable('equipment')) return { kind: 'equipment' }
+    return { kind: 'coin', totalCents: COIN_CENTS }
+  }
+
+  async function resolve(s, entries) {
+    const now = clock(), d = s.drop
+    const upsert = db.prepare('INSERT INTO profiles(id,data,updated_at) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data,updated_at=excluded.updated_at')
+    const loadProfile = key => {
+      const row = db.prepare('SELECT data FROM profiles WHERE id=?').get(key)
+      return normalizeProfile(row ? JSON.parse(row.data) : undefined)
+    }
     db.exec('BEGIN IMMEDIATE')
     try {
-      const current=state().drop
-      if(current?.id!==d.id || !active(current)) {db.exec('ROLLBACK');return false}
-      if(key && (banned.get(key) || !available())) key=null
-      if(key){
-        const row=db.prepare('SELECT data FROM profiles WHERE id=?').get(key)
-        const player=normalizeProfile(row?JSON.parse(row.data):undefined)
-        const packs=player.heroPackInventory
-        packs.usvavala=(packs.usvavala??0)+1
-        db.prepare('INSERT INTO profiles(id,data,updated_at) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data,updated_at=excluded.updated_at').run(key,JSON.stringify(player),now)
+      const current = state().drop
+      if (current?.id !== d.id || !active(current)) { db.exec('ROLLBACK'); return false }
+      if (!entries.length) {
+        s.drop = { id: d.id, name: '', phase: 'expired', endsAt: now + NOTICE, changedAt: now, entries: {}, reward: null }
+        write(s); db.exec('COMMIT')
+        await announce(s, Boolean(d.manual))
+        return false
       }
-      s.drop={id:d.id,name:key?name:'',phase:key?'won':'expired',endsAt:now+NOTICE,changedAt:now,entries:{}}
-      write(s);db.exec('COMMIT')
-    } catch(error) {db.exec('ROLLBACK');throw error}
-    await announce(s)
-    return Boolean(key)
+      const rolled = rollReward()
+      let winnerName = ''
+      let reward = null
+      if (rolled.kind === 'usvavala' || rolled.kind === 'weapons' || rolled.kind === 'equipment') {
+        const dice = rollWinnerByDice(entries, pick)
+        const player = loadProfile(dice.winnerKey)
+        if (rolled.kind === 'equipment') {
+          player.packs = (player.packs ?? 0) + 1
+        } else {
+          player.heroPackInventory[rolled.kind] = (player.heroPackInventory[rolled.kind] ?? 0) + 1
+        }
+        upsert.run(dice.winnerKey, JSON.stringify(player), now)
+        winnerName = dice.winnerName
+        const label = rolled.kind === 'usvavala'
+          ? 'Usvavala-pakka'
+          : rolled.kind === 'weapons'
+            ? 'Arsenal-pakka'
+            : 'Equipment-pakka'
+        reward = {
+          kind: rolled.kind,
+          packId: rolled.kind,
+          label,
+          winners: 1,
+          winningRoll: dice.winningRoll,
+          totalRollers: dice.totalRollers,
+          rolls: dice.topRolls,
+          feed: dice.feed,
+        }
+      } else {
+        const count = entries.length
+        const baseCents = Math.floor(COIN_CENTS / count)
+        const remainder = COIN_CENTS % count
+        const offset = remainder > 0 ? pick(count) : 0
+        for (let i = 0; i < count; i++) {
+          const [key] = entries[(offset + i) % count]
+          const share = baseCents + (i < remainder ? 1 : 0)
+          if (share <= 0) continue
+          const player = loadProfile(key)
+          player.gold = Math.round(player.gold * 100 + share) / 100
+          upsert.run(key, JSON.stringify(player), now)
+        }
+        winnerName = count === 1 ? entries[0][1] : ''
+        reward = { kind: 'coin', totalCents: COIN_CENTS, shareCents: baseCents, winners: count }
+      }
+      s.drop = { id: d.id, name: winnerName, phase: 'won', endsAt: now + NOTICE, changedAt: now, entries: {}, reward }
+      write(s); db.exec('COMMIT')
+    } catch (error) { db.exec('ROLLBACK'); throw error }
+    await announce(s, Boolean(d.manual))
+    return true
   }
-  async function expire(s,now) {
-    const d=s.drop
-    if(!d || d.endsAt>now) return
-    if(!active(d)){s.drop=null;write(s);return}
-    if(d.phase==='reserved') {
-      if(now-d.endsAt>=OPEN || !await chat.isLive()) {
-        s.drop=null;s.due=0;write(s);return
-      }
-      now=clock()
-      d.phase='open';d.changedAt=now;d.endsAt=now+OPEN;d.name='';write(s)
-      await announce(s)
-    } else {
-      const entries=Object.entries(d.entries).filter(([key])=>!banned.get(key))
-      const [key,name]=entries.length?entries[pick(entries.length)]:[]
-      await finish(s,key,name)
+
+  async function expire(s, now) {
+    const d = s.drop
+    if (!d || d.endsAt > now) return
+    if (!active(d)) { s.drop = null; write(s); return }
+    if (!d.manual && now - d.endsAt >= OPEN && !await chat.isLive()) {
+      s.drop = null; s.due = 0; write(s); return
     }
+    const entries = Object.entries(d.entries ?? {}).filter(([key]) => !banned.get(key))
+    await resolve(s, entries)
   }
-  async function tick(){
-    if(checking) return
-    checking=true
+
+  async function triggerNow() {
+    const s = state(), at = clock()
+    if (active(s.drop) && s.drop.endsAt > at) {
+      return { ok: false, status: 409, error: 'Luuttiboksi on jo käynnissä.' }
+    }
+    s.due = at + HOUR
+    s.drop = { id: randomUUID(), phase: 'open', name: '', changedAt: at, endsAt: at + OPEN, entries: {}, reward: null, manual: true }
+    write(s)
+    await announce(s, true)
+    return { ok: true, status: 200, drop: publicState().drop }
+  }
+
+  async function tick() {
+    if (checking) return
+    checking = true
     try {
-      const s=state(), now=clock()
-      for (const [k,v] of presence) if(v.until<=now) presence.delete(k)
-      if(active(s.drop) || (s.drop && now>=s.drop.endsAt)) {
-        await expire(s,now)
-        if(s.drop) return
+      const s = state(), now = clock()
+      if (active(s.drop) || (s.drop && now >= s.drop.endsAt)) {
+        await expire(s, now)
+        if (s.drop) return
       }
-      if(now<nextCheck) return
-      nextCheck=Math.min(now+60000,s.due>now?s.due:Infinity)
-      if(!await chat.isLive()){ if(s.due){s.due=0;write(s)};return }
-      if(!s.due){s.due=now+HOUR;write(s);return}
-      if(now<s.due) return
-      if(!available()){s.due=now+60000;write(s);return}
-      const list=await candidates()
-      if(!list.length){s.due=now+60000;write(s);return}
-      const [owner,name]=list[pick(list.length)], at=clock()
-      s.due=at+HOUR
-      s.drop={id:randomUUID(),phase:'reserved',owner,name,changedAt:at,endsAt:at+RESERVED,entries:{}}
-      write(s);await announce(s)
-    } finally {checking=false}
+      if (now < nextCheck) return
+      nextCheck = Math.min(now + 60000, s.due > now ? s.due : Infinity)
+      if (!await chat.isLive()) { if (s.due) { s.due = 0; write(s) }; return }
+      if (!s.due) { s.due = now + HOUR; write(s); return }
+      if (now < s.due) return
+      const at = clock()
+      s.due = at + HOUR
+      s.drop = { id: randomUUID(), phase: 'open', name: '', changedAt: at, endsAt: at + OPEN, entries: {}, reward: null }
+      write(s); await announce(s)
+    } finally { checking = false }
   }
-  // Called only by the authenticated chat transport. Name is cosmetic, never the identity.
-  async function claim({id,name,at,messageId}) {
-    if(!/^\d+$/.test(id) || !messageId || !Number.isSafeInteger(at) || muted.has(String(id))) return false
-    const key=await nowKey(id), now=clock(), s=state(), d=s.drop
-    if(!active(d) || at<d.changedAt || at>=d.endsAt || now>=d.endsAt || at>now+5000 || banned.get(key)) return false
-    if(d.phase==='reserved') return key===d.owner ? finish(s,key,d.name) : false
-    const label=display(name)
-    if(d.owner===key || !label || muted.has(label.toLowerCase()) || Object.hasOwn(d.entries,key)) return false
-    d.entries[key]=label;write(s);return true
+
+  // Called only by an authenticated chat transport (Twitch or Kick). Name is cosmetic, never the identity.
+  async function claim({ id, name, at, messageId, provider: sourceProvider }) {
+    if (!/^\d+$/.test(id) || !messageId || !Number.isSafeInteger(at) || muted.has(String(id))) return false
+    const key = await resolveProfileKey(id, sourceProvider), now = clock(), s = state(), d = s.drop
+    if (!active(d) || at < d.changedAt || at >= d.endsAt || now >= d.endsAt || at > now + 5000 || banned.get(key)) return false
+    const label = display(name)
+    if (!label || muted.has(label.toLowerCase()) || Object.hasOwn(d.entries, key)) return false
+    d.entries[key] = label; write(s); return true
   }
-  return {claim,tick,publicState,note}
+
+  return { claim, tick, triggerNow, publicState, note }
 }

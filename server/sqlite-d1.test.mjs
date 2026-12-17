@@ -97,7 +97,12 @@ test('admin inspects, bans, deletes and unbans a player without reviving the del
   const env = { DB: createSqliteD1(database), PIRSTALE_ADMIN_TOKEN: 'test-admin', PLAYER_SESSION_SECRET: 'test-only-session',
     TWITCH_EXT_SECRET: Buffer.from(twitchSecret).toString('base64') }
   const id = 'c77e9dbd-9753-5275-a37a-bc23c36cfb20'
-  const player = { player: 'Testipelaaja', gold: 39.5, packs: 3, gearStock: { blade: 2 } }
+  const sumu = { id: 'usva-sumu', name: 'Sumu', tier: 0, affinity: 'Taikuri', packId: 'usvavala' }
+  const player = {
+    player: 'Testipelaaja', gold: 39.5, packs: 3, gearStock: { blade: 2 },
+    active: sumu.id,
+    heroes: [{ hero: sumu, draft: { player: 'Testipelaaja', hero: sumu, weapon: null, background: 'forest', parts: { wings: null, clothing: null, ears: null, glasses: null, tail: null } }, condition: { fallen: false, spent: 0, wounds: 0, generation: 1, ult: 0 } }],
+  }
   database.prepare('INSERT INTO profiles VALUES (?, ?, ?)').run(id, JSON.stringify(player), Date.now())
   database.prepare('INSERT INTO attendance VALUES (?, ?)').run(id, Date.now())
   database.prepare('INSERT INTO pack_listings VALUES (?, ?, ?, ?, ?, ?)').run('test-listing', id, 'equipment', 500, Date.now(), '{}')

@@ -109,17 +109,19 @@ test('new rounds snapshot boss balance and keep it through settings changes and 
   let state = makeInitialTableState(opening - bossHourMs)
   state.round = makeIdleRound()
   state.rules = { bosses: validateBossRules({ rotation: ['spider'], balance: { spider: balance } }) }
+  const sumu = { id: 'usva-sumu', name: 'Sumu', tier: 0, affinity: 'Taikuri', packId: 'usvavala' }
+  const sumuDraft = { ...starterDraft, hero: sumu }
   const storage = {
     getTable: async () => state,
     setTable: async next => { state = structuredClone(next) },
-    getProfile: async () => undefined,
+    getProfile: async () => ({ active: sumu.id, heroes: [{ hero: sumu, draft: sumuDraft, condition: { ...freshCondition } }] }),
     setProfile: async () => {},
   }
   const engine = createWorkshopEngine({ storage })
   assert.deepEqual((await engine.reconcile(opening)).round.bossBalance, balance)
   state.rules.bosses = validateBossRules({ rotation: ['iki-turso'] })
   const response = await engine.handleRequest({
-    method: 'POST', query: new URLSearchParams('join'), input: { ...starterDraft, profile: crypto.randomUUID() },
+    method: 'POST', query: new URLSearchParams('join'), input: { ...sumuDraft, profile: crypto.randomUUID() },
   })
   assert.equal(response.status, 200)
   assert.equal(response.body.round.bossId, 'spider')

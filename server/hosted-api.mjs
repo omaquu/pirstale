@@ -147,7 +147,9 @@ const server = createServer({ requestTimeout: 15000, headersTimeout: 10000 }, as
     }
 
     const method = incoming.method
-    if (url.pathname === '/api/drops') {
+    const isDropsRead = url.pathname === '/api/drops'
+      || (url.pathname === '/api/workshop/table' && url.searchParams.has('drops'))
+    if (isDropsRead) {
       const cors = {'Cache-Control':'no-store','Access-Control-Allow-Origin':origin || '*',Vary:'Origin'}
       if (method !== 'GET') return outgoing.writeHead(405, {...cors,Allow:'GET'}).end()
       const payload = (drops ?? manualDrops)?.publicState() ?? { now: Date.now(), drop: null, overlay: readOverlayLayout() }

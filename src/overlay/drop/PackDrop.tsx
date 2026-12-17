@@ -28,7 +28,11 @@ const query = new URLSearchParams(location.search)
 const demo = query.get('preview') === '1' && query.get('mode') === 'drop'
 const demoRewardParam = query.get('reward')
 const live = query.get('obs') === '1'
-const source = new URL('/api/drops', new URL(tableUrl, location.href))
+const source = (() => {
+  const u = new URL(tableUrl, location.href)
+  u.searchParams.set('drops', '1')
+  return u
+})()
 const volume = Number(query.get('volume') ?? 0.6)
 const muted = query.get('mute') === '1' || query.get('sound') === '0' || !(volume > 0)
 const formatCoins = (value: number) => new Intl.NumberFormat('fi-FI', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value)

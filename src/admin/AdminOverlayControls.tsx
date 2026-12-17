@@ -89,7 +89,8 @@ export function LootboxScheduleCard({ saved, revision, busy, onSave }: {
     let cancelled = false
     const poll = async () => {
       try {
-        const url = new URL('/api/drops', new URL(tableUrl, window.location.href))
+        const url = new URL(tableUrl, window.location.href)
+        url.searchParams.set('drops', '1')
         const res = await fetch(url.href, { cache: 'no-store' })
         if (!res.ok || !res.headers.get('content-type')?.includes('application/json')) return
         const data = await res.json() as { drop?: LiveDropStatus }

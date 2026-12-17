@@ -33,6 +33,7 @@ test('hosted drop endpoint is public and read-only; chat and HTTP claim injectio
   assert.equal(triggered.status,200)
   assert.equal((await triggered.json()).drop.phase,'open')
   assert.equal((await (await call('drops')).json()).drop.phase,'open')
+  assert.equal((await (await call('workshop/table?drops=1')).json()).drop.phase,'open')
   assert.equal((await call('workshop/table?server_update=1','OPTIONS')).status,204)
   assert.equal((await call('workshop/table?server_update=1','GET')).status,403)
   const upd=await call('workshop/table?server_update=1','GET','https://omaquu.github.io',{'X-Pirstale-Admin':'secret-test-token'})

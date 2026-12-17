@@ -366,6 +366,28 @@ export type PracticeHit = {
   critical: boolean
 }
 
+export type HideoutPatrol = {
+  missionId: string
+  heroIds: string[]
+  heroNames: string[]
+  power: number
+  startedAt: number
+  endsAt: number
+}
+export type HideoutState = {
+  shards: number
+  dust: number
+  chestFragments: number
+  buildings: { campfire: number; mine: number; forge: number; patrol: number; vault: number }
+  lastCollectedAt: number
+  patrol: HideoutPatrol | null
+  dailyGoldDay: string
+  dailyGoldCents: number
+  lastWaveClaimAt: number
+  wavesCleared: number
+  totalPatrols: number
+  totalRepairs: number
+}
 export type PackReveal = { id: string; player: string; rare: string[]; items?: string[]; heroDrafts?: Draft[]; character?:string; characterTier?:string; kind?:string }
 export type PracticeTable = {
   rules?: ReturnType<typeof readGameRules>
@@ -394,6 +416,8 @@ export type PracticeTable = {
   characterLoots?:typeof starterHero[]
   packs?: number
   personalChests?: number
+  starterChestClaimed?: boolean
+  hideout?: HideoutState
   lastRaidWinAt?: number
   gold?: number
   loot?: string[]

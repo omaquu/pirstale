@@ -26,7 +26,7 @@ import { rouletteChipCents, rouletteColor } from './roulette.mjs'
 import './player.css'
 import './rooms.css'
 
-type Tab = 'battle' | 'duels' | 'workshop' | 'inventory' | 'market' | 'shop' | 'slots' | 'wiki'
+type Tab = 'battle' | 'hideout' | 'duels' | 'workshop' | 'inventory' | 'market' | 'shop' | 'slots' | 'wiki'
 type EconomyResult = Action & Partial<SlotResult> & {
   cardName?: string; holdable?: boolean; held?: boolean[]; won?: boolean; reel?: 'x2' | 'miss'; stake?: number; doubleCents?: number
   costCoins?: number; grabbed?: boolean; reward?: { kind: 'coin' | 'usvavala' | 'weapons' | 'equipment'; packId?: string; label?: string; coins?: number } | null
@@ -37,15 +37,16 @@ type PlayerState = PracticeTable & { requestedProfile?: string; marketListings?:
 
 const tabs: Record<Tab, [string, string]> = {
   duels: ['Kaksintaistelut', '⚔'],
-  battle: ['Taistelu', '⚔'], workshop: ['Korttipaja', '✎'], inventory: ['Varasto', '▤'], shop: ['Kauppa', '✦'],
+  battle: ['Taistelu', '⚔'], hideout: ['Kätkö', '🏕'], workshop: ['Korttipaja', '✎'], inventory: ['Varasto', '▤'], shop: ['Kauppa', '✦'],
   market: ['Huutokauppa', '⚖'], slots: ['Kasino', '❖'], wiki: ['Peliwiki', '▤'],
 }
 const basePath = import.meta.env.BASE_URL
 const streamDemo = import.meta.env.VITE_STREAM_DEMO === '1'
-const availableTab = (name:string) => (!streamDemo || ['battle','workshop','inventory','shop','wiki'].includes(name)) && (name !== 'workshop' || !isTwitchExtension())
+const availableTab = (name:string) => (!streamDemo || ['battle','hideout','workshop','inventory','shop','wiki'].includes(name)) && (name !== 'workshop' || !isTwitchExtension())
 const GameWiki = lazy(() => import('./GameWiki'))
 const PlayerAvatarEditor = lazy(() => import('./PlayerAvatarEditor'))
 const DuelRoom = lazy(() => import('./DuelRoom'))
+const HideoutRoom = lazy(() => import('./HideoutRoom'))
 const Workshop = lazy(() => import('../viewer/Workshop'))
 
 function activeTab(): Tab {
@@ -455,6 +456,13 @@ export default function PlayerHub() {
         </div>
       </div>
       {tab !== 'battle' && <div className="lobby-room" key={tab}>
+        {tab === 'hideout' && <Suspense fallback={<p role="status">Avataan Usvakätköä…</p>}>
+          <HideoutRoom
+            profileId={save.profile}
+            state={state}
+            onStateChange={(next) => setState((prev) => ({ ...(prev ?? {}), ...next, requestedProfile: save.profile } as PlayerState))}
+          />
+        </Suspense>}
         {tab === 'workshop' && <Suspense fallback={<p role="status">Avataan korttipajaa.</p>}><Workshop embedded /></Suspense>}
         {tab === 'wiki' && <Suspense fallback={<p role="status">Avataan peliwikiä.</p>}><GameWiki table={state?.requestedProfile === save.profile ? state : undefined} save={save} /></Suspense>}
         {tab === 'duels' && <Suspense fallback={<p role="status">Avataan kaksintaistelupöytää.</p>}>

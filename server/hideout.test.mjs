@@ -1,0 +1,173 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync, readdirSync } from 'node:fs'
+import { DatabaseSync } from 'node:sqlite'
+import { createViewerChests } from './viewer-chests.mjs'
+import { normalizeProfile } from './workshop-core.mjs'
+import { createSqliteD1 } from './sqlite-d1.mjs'
+import { createRaidEngine } from '../worker/workshop-api.ts'
+import { DAILY_HIDEOUT_COIN_CAP_CENTS, MAX_PERSONAL_CHESTS } from '../src/player/hideout.mjs'
+import { freshCondition, starterDraft } from '../src/cards/equipment.mjs'
+
+function makeDb() {
+  const db = new DatabaseSync(':memory:')
+  const migrations = new URL('../migrations/', import.meta.url)
+  for (const migration of readdirSync(migrations).sort()) {
+    db.exec(readFileSync(new URL(migration, migrations), 'utf8'))
+  }
+  return db
+}
+
+function seedProfile(db, id, patch = {}) {
+  const base = normalizeProfile({ player: patch.player ?? 'Pelaaja', gold: 1, ...patch })
+  db.prepare('INSERT INTO profiles(id, data, updated_at) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data').run(id, JSON.stringify(base), Date.now())
+}
+
+function readProfile(db, id) {
+  const raw = db.prepare('SELECT data FROM profiles WHERE id=?').get(id)?.data
+  return normalizeProfile(raw ? JSON.parse(raw) : undefined)
+}
+
+test('Starter Chest: grants 1 Common Usvavala hero once on first !join and cannot be re-claimed even after losing hero', () => {
+  const db = makeDb()
+  const chests = createViewerChests({ db })
+  const p1 = '11111111-1111-4111-8111-111111111111'
+  seedProfile(db, p1, { player: 'UusiPelaaja', heroes: [] })
+
+  const first = chests.claimStarterChest(p1, 'UusiPelaaja', 'twitch')
+  assert.equal(first.granted, true)
+  assert.equal(first.hero.tier, 0)
+  assert.ok(['Sumu', 'Vaski', 'Kajo', 'Sara', 'Luoto'].includes(first.hero.name))
+
+  const saved = readProfile(db, p1)
+  assert.equal(saved.starterChestClaimed, true)
+  assert.equal(saved.heroes.length, 1)
+  assert.equal(saved.active, first.hero.id)
+
+  // OBS alert should be queued
+  const alert = chests.publicAlert()
+  assert.ok(alert)
+  assert.equal(alert.kind, 'opened')
+  assert.equal(alert.name, 'UusiPelaaja')
+  assert.ok(alert.items[0].label.includes('Starter-arkku'))
+
+  // Simulate player selling/deleting their starter hero -> still cannot re-claim!
+  seedProfile(db, p1, { ...saved, heroes: [], active: null })
+  const second = chests.claimStarterChest(p1, 'UusiPelaaja', 'twitch')
+  assert.equal(second.granted, false)
+})
+
+test('Usvakätkö Hideout: passive collect, daily coin cap, campfire gate, patrols, forge repair, chest craft, wave cooldown', async () => {
+  const db = makeDb()
+  const engine = createRaidEngine({ DB: createSqliteD1(db) })
+  const p1 = '22222222-2222-4222-8222-222222222222'
+  const now = Date.now()
+
+  const heroObj = { id: 'hero-sumu-1', name: 'Sumu', tier: 0, prefix: 0, suffix: 0, skill: '', affinity: 'Taikuri' }
+  const heroRow = {
+    hero: heroObj,
+    draft: { ...starterDraft, hero: heroObj, background: 'forest' },
+    condition: { ...freshCondition, spent: 2 },
+  }
+
+  // Seed profile with 6 hours of offline time (capped at 4h for Lv.1 campfire)
+  seedProfile(db, p1, {
+    player: 'Kätköilijä',
+    gold: 2,
+    personalChests: 2,
+    heroes: [heroRow],
+    active: heroObj.id,
+    hideout: {
+      shards: 60,
+      dust: 15,
+      chestFragments: 20,
+      buildings: { campfire: 1, mine: 1, forge: 1, patrol: 1, vault: 1 },
+      lastCollectedAt: now - 6 * 3600_000,
+      dailyGoldDay: new Date(now).toISOString().slice(0, 10),
+      dailyGoldCents: 72, // only 3 cents left before 75c daily cap!
+      lastWaveClaimAt: 0,
+    },
+  })
+
+  const postHideout = (input) => engine.handleRequest({
+    method: 'POST',
+    query: new URLSearchParams(`hideout=1&profile=${p1}`),
+    input: { ...input, profile: p1 },
+    actorProfile: p1,
+  })
+
+  // 1. Collect offline passive yield (4h cap * 12 shards/h = 48 shards, 4*2 = 8 dust, coins clamped to remaining 3 cents!)
+  const col = await postHideout({ kind: 'collect' })
+  assert.equal(col.status, 200)
+  assert.equal(col.body.hideoutResult.shards, 48)
+  assert.equal(col.body.hideoutResult.dust, 8)
+  assert.equal(col.body.hideoutResult.goldCents, 3)
+  assert.equal(col.body.hideout.dailyGoldCents, DAILY_HIDEOUT_COIN_CAP_CENTS)
+
+  // 2. Trying to upgrade Mine to Lv.2 while Campfire is Lv.1 must be rejected (409)
+  const blockedMine = await postHideout({ kind: 'upgrade', buildingId: 'mine' })
+  assert.equal(blockedMine.status, 409)
+
+  // Upgrade Campfire Lv.1 -> Lv.2 succeeds, then Mine Lv.1 -> Lv.2 succeeds!
+  const upCamp = await postHideout({ kind: 'upgrade', buildingId: 'campfire' })
+  assert.equal(upCamp.status, 200)
+  assert.equal(upCamp.body.hideout.buildings.campfire, 2)
+
+  const upMine = await postHideout({ kind: 'upgrade', buildingId: 'mine' })
+  assert.equal(upMine.status, 200)
+  assert.equal(upMine.body.hideout.buildings.mine, 2)
+
+  // 3. Start patrol -> early claim rejected (409) -> fast-forward patrol end -> claim succeeds
+  const startP = await postHideout({ kind: 'start_patrol', missionId: 'mist_scout', heroIds: [heroObj.id] })
+  assert.equal(startP.status, 200)
+  assert.equal(startP.body.hideout.patrol.missionId, 'mist_scout')
+
+  const earlyClaim = await postHideout({ kind: 'claim_patrol' })
+  assert.equal(earlyClaim.status, 409)
+
+  // Move patrol endsAt into the past in SQLite to verify completion claim
+  const cur = readProfile(db, p1)
+  cur.hideout.patrol.endsAt = Date.now() - 1000
+  seedProfile(db, p1, cur)
+
+  const claimedP = await postHideout({ kind: 'claim_patrol' })
+  assert.equal(claimedP.status, 200)
+  assert.equal(claimedP.body.hideout.patrol, null)
+  assert.equal(claimedP.body.hideout.totalPatrols, 1)
+  // Daily coin cap already reached -> patrol goldCents must be 0!
+  assert.equal(claimedP.body.hideoutResult.goldCents, 0)
+
+  // 4. Forge Repair Kit reduces hero spent durability from 2 -> 1
+  const beforeRep = readProfile(db, p1)
+  beforeRep.hideout.shards = 100
+  beforeRep.hideout.dust = 30
+  seedProfile(db, p1, beforeRep)
+
+  const rep = await postHideout({ kind: 'craft_repair', targetId: heroObj.id })
+  assert.equal(rep.status, 200)
+  assert.equal(rep.body.hideoutResult.spentRemaining, 1)
+  assert.equal(readProfile(db, p1).heroes[0].condition.spent, 1)
+
+  // 5. Vault craft chest: 2/3 -> 3/3 succeeds, second attempt fails 409 because personalChests cap is 3/3!
+  const chest1 = await postHideout({ kind: 'craft_chest' })
+  assert.equal(chest1.status, 200)
+  assert.equal(chest1.body.personalChests, MAX_PERSONAL_CHESTS)
+
+  const chest2 = await postHideout({ kind: 'craft_chest' })
+  assert.equal(chest2.status, 409)
+
+  // 6. Dust refine: 20 shards -> 5 dust (forge Lv.1)
+  const beforeRef = readProfile(db, p1)
+  const ref = await postHideout({ kind: 'refine_dust' })
+  assert.equal(ref.status, 200)
+  assert.equal(ref.body.hideout.shards, beforeRef.hideout.shards - 20)
+  assert.equal(ref.body.hideout.dust, beforeRef.hideout.dust + 5)
+
+  // 7. Wave claim succeeds once, immediate second wave claim blocked with 429 rate-limit!
+  const w1 = await postHideout({ kind: 'wave_claim' })
+  assert.equal(w1.status, 200)
+  assert.equal(w1.body.hideout.wavesCleared, 1)
+
+  const w2 = await postHideout({ kind: 'wave_claim' })
+  assert.equal(w2.status, 429)
+})

@@ -5,8 +5,9 @@ import { availableHeroPacks } from '../src/cards/heroPacks.mjs'
 import { packHasCards } from '../src/cards/packPools.mjs'
 import { raidBosses } from '../src/cards/raidBosses.mjs'
 import { shopStock } from '../src/player/trading.mjs'
-import { allConsumables } from '../src/cards/equipment.mjs'
+import { allConsumables, freshCondition, starterDraft } from '../src/cards/equipment.mjs'
 import { tiers } from '../src/cards/heroes.mjs'
+import { usvavala, usvaPack } from '../src/cards/usvavala.mjs'
 
 export const MAX_PERSONAL_CHESTS = 3
 export const FOUND_ALERT_MS = 10000
@@ -336,6 +337,65 @@ export function createViewerChests({
     const nextHour = Math.floor(now / 3600000) + 1
     const mins = Math.max(1, Math.ceil((nextHour * 3600000 - now) / 60000))
     return `⏳ Seuraava bossiraidi saapuu noin ${mins} min kuluttua! Liity valmiiksi: ${homepageUrl}play/#battle`
+  }
+
+  function claimStarterChest(key, name, provider = 'twitch') {
+    const clean = displayName(name) || 'Seikkailija'
+    const now = clock()
+    const commons = usvavala.filter(h => h.tier === 0)
+    if (!commons.length) return { granted: false }
+    db.exec('BEGIN IMMEDIATE')
+    let grantedRow = null
+    try {
+      const profile = loadProfile(key)
+      if (profile.starterChestClaimed || (profile.heroes?.length ?? 0) > 0) {
+        db.exec('ROLLBACK')
+        return { granted: false }
+      }
+      const chosen = commons[pick(commons.length)]
+      const hero = {
+        id: randomUUID(),
+        name: chosen.name,
+        tier: 0,
+        prefix: pick(12),
+        suffix: pick(12),
+        skill: '',
+        affinity: chosen.affinity,
+        packId: 'usvavala',
+      }
+      const cond = { ...freshCondition }
+      grantedRow = {
+        hero,
+        draft: { ...starterDraft, player: clean, background: usvaPack.background, hero },
+        condition: cond,
+      }
+      const next = {
+        ...profile,
+        player: profile.player || clean,
+        starterChestClaimed: true,
+        heroes: [grantedRow],
+        active: hero.id,
+        condition: cond,
+      }
+      upsertProfile.run(key, JSON.stringify(next), now)
+      db.exec('COMMIT')
+    } catch {
+      try { db.exec('ROLLBACK') } catch {}
+      return { granted: false }
+    }
+    if (grantedRow) {
+      alertQueue.push({
+        id: randomUUID(),
+        kind: 'opened',
+        name: clean,
+        provider,
+        count: 1,
+        items: [{ kind: 'usvavala', packId: 'usvavala', label: `Starter-arkku: ${grantedRow.hero.name} (Common)` }],
+        durationMs: 6500,
+      })
+      advanceAlertQueue(now)
+    }
+    return { granted: true, row: grantedRow, hero: grantedRow.hero }
   }
 
   async function handleMessage({ id, name, text, provider = 'twitch' }) {
@@ -735,6 +795,7 @@ export function createViewerChests({
     triggerRandomChest,
     awardChestTo,
     openChestsByKey,
+    claimStarterChest,
     publicAlert,
     tick,
   }

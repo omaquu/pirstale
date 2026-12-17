@@ -325,7 +325,7 @@ export async function workshopRequest(
     }
 
     const query = new URLSearchParams(url.searchParams)
-    if ((query.has('duels') || query.has('dungeon')) && twitchAuth) {
+    if ((query.has('duels') || query.has('dungeon') || query.has('hideout')) && twitchAuth) {
       query.set('profile',twitchAuth.profileId)
       if (session?.name) query.set('name',session.name)
       if (input && typeof input === 'object' && !Array.isArray(input)) {
@@ -347,7 +347,7 @@ export async function workshopRequest(
 
     // For EventSource requests without ?snapshot=1, ?profile=, or ?admin=1, emit a valid single-event SSE payload
     // with a short retry so browsers cleanly stay in sync without holding open Worker isolates.
-    if (request.method === 'GET' && !isAdminRoute && !query.has('profile') && !query.has('snapshot') && !query.has('market') && !query.has('duels') && !query.has('dungeon')) {
+    if (request.method === 'GET' && !isAdminRoute && !query.has('profile') && !query.has('snapshot') && !query.has('market') && !query.has('duels') && !query.has('dungeon') && !query.has('hideout')) {
       const pub = await engine.getPublicState()
       const body = `retry: 1200\ndata: ${JSON.stringify(pub)}\n\n`
       return new Response(body, {

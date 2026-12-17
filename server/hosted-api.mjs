@@ -52,11 +52,18 @@ async function handleChatJoin(event, fallbackProvider) {
       const rawProf = database.prepare('SELECT data FROM profiles WHERE id=?').get(key)?.data
       const profile = normalizeProfile(rawProf ? JSON.parse(rawProf) : undefined)
       const heroes = profile.heroes ?? []
-      if (!heroes.length) {
-        await bridgeChat.send(`🃏 @${cleanName}: Sinulla ei ole vielä hahmokorttia! Nappaa arkku (!claim) tai käy kaupassa: https://omaquu.github.io/pirstale/play/#shop`).catch(() => {})
-        return
+      let activeRow = heroes.find(r => r.hero?.id === profile.active) ?? heroes[0]
+      let starterGranted = null
+      if (!activeRow) {
+        const starter = viewerChests?.claimStarterChest(key, cleanName, src)
+        if (starter?.granted && starter.row) {
+          activeRow = starter.row
+          starterGranted = starter.hero
+        } else {
+          await bridgeChat.send(`🃏 @${cleanName}: Sinulla ei ole vielä hahmokorttia! Nappaa arkku (!claim) tai käy kaupassa: https://omaquu.github.io/pirstale/play/#shop`).catch(() => {})
+          return
+        }
       }
-      const activeRow = heroes.find(r => r.hero?.id === profile.active) ?? heroes[0]
       const cond = activeRow?.condition ?? {}
       const tierMax = maxUsesForTier(activeRow?.hero?.tier)
       if ((cond.repairingRounds ?? 0) > 0 || (Number.isFinite(tierMax) && (cond.spent ?? 0) >= tierMax)) {
@@ -75,7 +82,13 @@ async function handleChatJoin(event, fallbackProvider) {
         actorProfile: key,
       })
       if (res?.status === 200) {
-        await bridgeChat.send(`⚔️ @${cleanName} liittyi bossiraidiin (${activeRow.hero.name})!`).catch(() => {})
+        if (starterGranted) {
+          await bridgeChat.send(`🎁⚔️ @${cleanName} sai Starter-arkun (✨ ${starterGranted.name} · Common) ja liittyi heti bossiraidiin! Muokkaa korttiasi: https://omaquu.github.io/pirstale/play/#workshop`).catch(() => {})
+        } else {
+          await bridgeChat.send(`⚔️ @${cleanName} liittyi bossiraidiin (${activeRow.hero.name})!`).catch(() => {})
+        }
+      } else if (starterGranted) {
+        await bridgeChat.send(`🎁 @${cleanName} sai Starter-arkun (✨ ${starterGranted.name} · Common)! Valitse kortti taisteluun: https://omaquu.github.io/pirstale/play/#battle`).catch(() => {})
       } else {
         await bridgeChat.send(`⚔️ @${cleanName}: Liittyminen epäonnistui — valitse kortti selaimessa: https://omaquu.github.io/pirstale/play/#battle`).catch(() => {})
       }

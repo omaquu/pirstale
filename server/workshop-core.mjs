@@ -49,6 +49,26 @@ import { activeHeroPacks, availableHeroPacks, findHeroPack, grantHeroPacks, hero
 import { activeSlotMultiplier, effectiveSlotOdds, randomLosingSymbols, readHold, resolveHeldSpin, readDouble, doubleOfferAfter, resolveDouble, resolveSlotSpin, spinCostCents } from '../src/player/slotMachine.mjs'
 import { drawRoulettePocket, parseRouletteWagers, rouletteColor, rouletteReturn } from '../src/player/roulette.mjs'
 import { normalizeClawRules, rollClawAttempt, spinWheelOfFortune } from '../src/player/arcadeMachines.mjs'
+import {
+  CHEST_SHARDS_PER_CHEST,
+  computePatrolRewards,
+  computeWaveReward,
+  DUST_REFINE_SHARD_COST,
+  dustRefineYield,
+  heroExpeditionPower,
+  HIDEOUT_BUILDING_IDS,
+  hideoutDayKey,
+  MAX_HIDEOUT_LEVEL,
+  MAX_PERSONAL_CHESTS,
+  normalizeHideout,
+  PATROL_MISSIONS,
+  patrolHeroSlots,
+  pendingPassiveYield,
+  remainingDailyCoinCents,
+  repairKitCost,
+  upgradeCost,
+  WAVE_CLAIM_COOLDOWN_MS,
+} from '../src/player/hideout.mjs'
 import { drawHero, heroUltimateOf, lilithHero, starterHero, tiers } from '../src/cards/heroes.mjs'
 import { fixedHero, usvavala, usvaPack } from '../src/cards/usvavala.mjs'
 import { readAppearance, sameAppearance } from '../src/cards/appearance.mjs'
@@ -359,6 +379,8 @@ export function normalizeProfile(saved) {
     ...base,
     packs: Number(base.packs ?? 0),
     personalChests: Math.max(0, Math.min(3, Math.floor(Number(base.personalChests ?? 0)) || 0)),
+    starterChestClaimed: Boolean(base.starterChestClaimed),
+    hideout: normalizeHideout(base.hideout),
     browserCardsImported: true,
     starterCollectionInitialized: true,
     gold: roundGold(base.gold ?? 0),
@@ -398,6 +420,8 @@ function profileData(profile, rules) {
     gearStock: profile.gearStock ?? {},
     packs: profile.packs,
     personalChests: profile.personalChests ?? 0,
+    starterChestClaimed: Boolean(profile.starterChestClaimed),
+    hideout: normalizeHideout(profile.hideout),
     characterPacks: profile.characterPacks,
     heroPackInventory: profile.heroPackInventory,
     shopStock: shopStock(Date.now(), profile.shopPurchases, rules),
@@ -3469,6 +3493,273 @@ export function createWorkshopEngine({
         state = await saveTable({ ...state, condition: restored }, true)
       }
       return respond(privateData(nextProfile))
+    }
+
+    // Usvakätkö (2.5D IdleRPG & Hideout): server-authoritative passive yield, upgrades, patrols, forge & wave claims.
+    if (method === 'POST' && query.has('hideout')) {
+      if (!isKey(key)) return { status: 400, body: { error: 'Pelaajaprofiili puuttuu.' } }
+      const profile = await getProfile(key)
+      const hideout = normalizeHideout(profile.hideout, now)
+      const actionKind = typeof input?.kind === 'string' ? input.kind : ''
+      const today = hideoutDayKey(now)
+      const addDailyCoins = (rawCents) => {
+        const allow = remainingDailyCoinCents(hideout, now)
+        const grantedCents = Math.max(0, Math.min(allow, Math.floor(Number(rawCents) || 0)))
+        const nextDailyCents = (hideout.dailyGoldDay === today ? hideout.dailyGoldCents : 0) + grantedCents
+        return { grantedCents, nextDailyCents, nextGold: roundGold((profile.gold ?? 0) + grantedCents / 100) }
+      }
+
+      if (actionKind === 'collect') {
+        const pending = pendingPassiveYield(hideout, now)
+        if (pending.shards <= 0 && pending.dust <= 0 && pending.goldCents <= 0) {
+          return respond({ ...privateData(profile), hideoutResult: { kind: 'collect', shards: 0, dust: 0, goldCents: 0, empty: true } })
+        }
+        const { grantedCents, nextDailyCents, nextGold } = addDailyCoins(pending.goldCents)
+        const nextHideout = {
+          ...hideout,
+          shards: hideout.shards + pending.shards,
+          dust: hideout.dust + pending.dust,
+          lastCollectedAt: now,
+          dailyGoldDay: today,
+          dailyGoldCents: nextDailyCents,
+        }
+        const nextProfile = { ...profile, gold: nextGold, hideout: nextHideout }
+        await storage.setProfile(key, nextProfile)
+        return respond({
+          ...privateData(nextProfile),
+          hideoutResult: { kind: 'collect', shards: pending.shards, dust: pending.dust, goldCents: grantedCents },
+        })
+      }
+
+      if (actionKind === 'upgrade') {
+        const buildingId = typeof input?.buildingId === 'string' ? input.buildingId : ''
+        if (!HIDEOUT_BUILDING_IDS.includes(buildingId)) {
+          return { status: 400, body: { error: 'Tuntematon rakennus.' } }
+        }
+        const curLvl = hideout.buildings[buildingId] ?? 1
+        if (curLvl >= MAX_HIDEOUT_LEVEL) {
+          return { status: 409, body: { error: 'Rakennus on jo enimmäistasolla.' } }
+        }
+        const nextLvl = curLvl + 1
+        if (buildingId !== 'campfire' && nextLvl > hideout.buildings.campfire) {
+          return { status: 409, body: { error: `Päivitä ensin Nuotioalttari tasolle ${nextLvl}.` } }
+        }
+        const cost = upgradeCost(buildingId, curLvl)
+        if (!cost) return { status: 409, body: { error: 'Rakennusta ei voi päivittää.' } }
+        const currentCents = Math.round(roundGold(profile.gold ?? 0) * 100)
+        if (hideout.shards < cost.shards || hideout.dust < cost.dust || currentCents < cost.goldCents) {
+          return { status: 409, body: { error: 'Resurssit eivät riitä päivitykseen.' } }
+        }
+        const nextHideout = {
+          ...hideout,
+          shards: hideout.shards - cost.shards,
+          dust: hideout.dust - cost.dust,
+          buildings: { ...hideout.buildings, [buildingId]: nextLvl },
+        }
+        const nextProfile = {
+          ...profile,
+          gold: roundGold((currentCents - cost.goldCents) / 100),
+          hideout: nextHideout,
+        }
+        await storage.setProfile(key, nextProfile)
+        return respond({
+          ...privateData(nextProfile),
+          hideoutResult: { kind: 'upgrade', buildingId, level: nextLvl },
+        })
+      }
+
+      if (actionKind === 'start_patrol') {
+        if (hideout.patrol) return { status: 409, body: { error: 'Partioretki on jo käynnissä.' } }
+        const mission = PATROL_MISSIONS.find((m) => m.id === input?.missionId)
+        if (!mission) return { status: 400, body: { error: 'Tuntematon partioretki.' } }
+        const maxSlots = patrolHeroSlots(hideout.buildings.patrol)
+        const rawIds = Array.isArray(input?.heroIds) ? Array.from(new Set(input.heroIds.map(String))) : []
+        if (rawIds.length === 0 || rawIds.length > maxSlots) {
+          return { status: 400, body: { error: `Valitse 1–${maxSlots} hahmokorttia partioretkelle.` } }
+        }
+        const chosen = rawIds.map((id) => profile.heroes.find((r) => r.hero.id === id)).filter(Boolean)
+        if (chosen.length !== rawIds.length) {
+          return { status: 409, body: { error: 'Valittua hahmokorttia ei löytynyt kokoelmastasi.' } }
+        }
+        const totalPower = chosen.reduce((sum, row) => sum + heroExpeditionPower(row), 0)
+        const patrol = {
+          missionId: mission.id,
+          heroIds: chosen.map((r) => r.hero.id),
+          heroNames: chosen.map((r) => r.hero.name),
+          power: totalPower,
+          startedAt: now,
+          endsAt: now + mission.durationMs,
+        }
+        const nextProfile = { ...profile, hideout: { ...hideout, patrol } }
+        await storage.setProfile(key, nextProfile)
+        return respond({
+          ...privateData(nextProfile),
+          hideoutResult: { kind: 'start_patrol', missionId: mission.id, endsAt: patrol.endsAt, heroNames: patrol.heroNames },
+        })
+      }
+
+      if (actionKind === 'claim_patrol') {
+        const patrol = hideout.patrol
+        if (!patrol) return { status: 409, body: { error: 'Ei lunastettavaa partioretkeä.' } }
+        if (now < patrol.endsAt) {
+          return { status: 409, body: { error: 'Partioretki on vielä kesken.', remainingMs: patrol.endsAt - now } }
+        }
+        const reward = computePatrolRewards(patrol.missionId, patrol.power, hideout.buildings.patrol, hideout.buildings.vault)
+        const { grantedCents, nextDailyCents, nextGold } = addDailyCoins(reward.goldCents)
+        let gearWon = []
+        let nextGearStock = profile.gearStock ?? {}
+        let nextUnique = profile.unique ?? []
+        if (reward.wonGear) {
+          const [drawn] = drawPack(nextUnique, 0, 1, collection, catalogRules)
+          if (drawn) {
+            gearWon = [drawn]
+            nextGearStock = addGear(nextGearStock, gearWon)
+            if (rarity(drawn) === 'unique' && !nextUnique.includes(drawn)) nextUnique = [...nextUnique, drawn]
+          }
+        }
+        const nextHideout = {
+          ...hideout,
+          shards: hideout.shards + reward.shards,
+          dust: hideout.dust + reward.dust,
+          chestFragments: hideout.chestFragments + reward.chestFragments,
+          patrol: null,
+          dailyGoldDay: today,
+          dailyGoldCents: nextDailyCents,
+          totalPatrols: (hideout.totalPatrols ?? 0) + 1,
+        }
+        const nextProfile = {
+          ...profile,
+          gold: nextGold,
+          gearStock: nextGearStock,
+          unique: nextUnique,
+          hideout: nextHideout,
+        }
+        await storage.setProfile(key, nextProfile)
+        return respond({
+          ...privateData(nextProfile),
+          hideoutResult: {
+            kind: 'claim_patrol',
+            missionId: patrol.missionId,
+            shards: reward.shards,
+            dust: reward.dust,
+            goldCents: grantedCents,
+            chestFragments: reward.chestFragments,
+            gearWon,
+          },
+        })
+      }
+
+      if (actionKind === 'craft_repair') {
+        const targetId = typeof input?.targetId === 'string' ? input.targetId : ''
+        const target = profile.heroes.find((r) => r.hero.id === targetId)
+        if (!target) return { status: 409, body: { error: 'Hahmokorttia ei löytynyt.' } }
+        const spent = Math.max(0, target.condition.spent ?? 0)
+        if (spent <= 0 || (target.condition.repairingRounds ?? 0) > 0) {
+          return { status: 409, body: { error: 'Kortti on jo täydessä kunnossa tai korjaamolla.' } }
+        }
+        const cost = repairKitCost(hideout.buildings.forge)
+        if (hideout.shards < cost.shards || hideout.dust < cost.dust) {
+          return { status: 409, body: { error: 'Sirpaleet tai riimupöly eivät riitä korjauskittiin.' } }
+        }
+        const nextCond = {
+          ...target.condition,
+          wounds: 0,
+          fallen: false,
+          spent: Math.max(0, spent - 1),
+          repairingRounds: 0,
+          repairingTotal: 0,
+        }
+        const nextHeroes = profile.heroes.map((r) => (r.hero.id === targetId ? { ...r, condition: nextCond } : r))
+        const nextHideout = {
+          ...hideout,
+          shards: hideout.shards - cost.shards,
+          dust: hideout.dust - cost.dust,
+          totalRepairs: (hideout.totalRepairs ?? 0) + 1,
+        }
+        const nextProfile = {
+          ...profile,
+          condition: profile.active === targetId ? nextCond : profile.condition,
+          heroes: nextHeroes,
+          hideout: nextHideout,
+        }
+        await storage.setProfile(key, nextProfile)
+        if (profile.active === targetId) {
+          state = await saveTable({ ...state, condition: nextCond }, true)
+        }
+        return respond({
+          ...privateData(nextProfile),
+          hideoutResult: { kind: 'craft_repair', targetId, heroName: target.hero.name, spentRemaining: nextCond.spent },
+        })
+      }
+
+      if (actionKind === 'craft_chest') {
+        if (hideout.chestFragments < CHEST_SHARDS_PER_CHEST) {
+          return { status: 409, body: { error: `Tarvitset ${CHEST_SHARDS_PER_CHEST} arkun palasta.` } }
+        }
+        const curChests = Math.max(0, Math.floor(Number(profile.personalChests ?? 0)))
+        if (curChests >= MAX_PERSONAL_CHESTS) {
+          return { status: 409, body: { error: `Sinulla on jo ${MAX_PERSONAL_CHESTS}/${MAX_PERSONAL_CHESTS} avaamatonta arkkua! Avaa ne ensin (!open tai Varasto).` } }
+        }
+        const nextHideout = { ...hideout, chestFragments: hideout.chestFragments - CHEST_SHARDS_PER_CHEST }
+        const nextProfile = { ...profile, personalChests: curChests + 1, hideout: nextHideout }
+        await storage.setProfile(key, nextProfile)
+        return respond({
+          ...privateData(nextProfile),
+          hideoutResult: { kind: 'craft_chest', personalChests: nextProfile.personalChests },
+        })
+      }
+
+      if (actionKind === 'refine_dust') {
+        if (hideout.shards < DUST_REFINE_SHARD_COST) {
+          return { status: 409, body: { error: `Tarvitset ${DUST_REFINE_SHARD_COST} sirpaletta.` } }
+        }
+        const gained = dustRefineYield(hideout.buildings.forge)
+        const nextHideout = {
+          ...hideout,
+          shards: hideout.shards - DUST_REFINE_SHARD_COST,
+          dust: hideout.dust + gained,
+        }
+        const nextProfile = { ...profile, hideout: nextHideout }
+        await storage.setProfile(key, nextProfile)
+        return respond({
+          ...privateData(nextProfile),
+          hideoutResult: { kind: 'refine_dust', shardsSpent: DUST_REFINE_SHARD_COST, dustGained: gained },
+        })
+      }
+
+      if (actionKind === 'wave_claim') {
+        const sinceLast = now - (hideout.lastWaveClaimAt ?? 0)
+        if (sinceLast < WAVE_CLAIM_COOLDOWN_MS) {
+          return { status: 429, body: { error: 'Aaltovartio latautuu vielä.', retryAfterMs: WAVE_CLAIM_COOLDOWN_MS - sinceLast } }
+        }
+        const reward = computeWaveReward(hideout.buildings.mine, hideout.buildings.vault)
+        const { grantedCents, nextDailyCents, nextGold } = addDailyCoins(reward.goldCents)
+        const nextHideout = {
+          ...hideout,
+          shards: hideout.shards + reward.shards,
+          dust: hideout.dust + reward.dust,
+          chestFragments: hideout.chestFragments + reward.chestFragments,
+          dailyGoldDay: today,
+          dailyGoldCents: nextDailyCents,
+          lastWaveClaimAt: now,
+          wavesCleared: (hideout.wavesCleared ?? 0) + 1,
+        }
+        const nextProfile = { ...profile, gold: nextGold, hideout: nextHideout }
+        await storage.setProfile(key, nextProfile)
+        return respond({
+          ...privateData(nextProfile),
+          hideoutResult: {
+            kind: 'wave_claim',
+            shards: reward.shards,
+            dust: reward.dust,
+            goldCents: grantedCents,
+            chestFragments: reward.chestFragments,
+            wavesCleared: nextHideout.wavesCleared,
+          },
+        })
+      }
+
+      return { status: 400, body: { error: 'Tuntematon kätkötoiminto.' } }
     }
 
     // Trigger 5-card or 10-card automated demo raid

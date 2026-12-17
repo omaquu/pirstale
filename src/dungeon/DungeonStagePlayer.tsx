@@ -82,6 +82,13 @@ function Health({ hp, max }: { hp: number; max: number }) {
   return <canvas ref={ref} width={148} height={44} aria-label={`${hp}/${max} HP`} />
 }
 
+function stageIndexFor(stages: LiveDungeonStage[], ms: number) {
+  for (let i = stages.length - 1; i >= 0; i--) {
+    if (ms >= stages[i].startOffset) return i
+  }
+  return 0
+}
+
 export function DungeonStagePlayer({
   dungeon,
   compact = false,
@@ -91,20 +98,18 @@ export function DungeonStagePlayer({
 }) {
   const liveRun = dungeon.run!
   const roster = liveRun.roster
+  const membersKey = dungeon.members.map(m => `${m.profileId}:${m.heroId}`).join('|')
   const members = useMemo(
     () => dungeon.members.map(m => ({ name: m.name, draft: { ...m.draft, player: '' }, example: false })),
-    [dungeon.members],
+    // Only recreate Three.js Gaussian actors when the party identity actually changes.
+    [membersKey],
   )
-  const [clockMs, setClockMs] = useState(() => Math.max(0, Date.now() - dungeon.startedAt))
 
-  // Determine which stage (Tier 1 -> 2 -> 3) is currently active for elapsed clockMs.
-  const activeStageIndex = useMemo(() => {
-    const stages = liveRun.stages
-    for (let i = stages.length - 1; i >= 0; i--) {
-      if (clockMs >= stages[i].startOffset) return i
-    }
-    return 0
-  }, [clockMs, liveRun.stages])
+  const [activeStageIndex, setActiveStageIndex] = useState(() =>
+    stageIndexFor(liveRun.stages, Math.max(0, Date.now() - dungeon.startedAt)),
+  )
+  const stageIdxRef = useRef(activeStageIndex)
+  stageIdxRef.current = activeStageIndex
 
   const stage = liveRun.stages[activeStageIndex] ?? liveRun.stages[0]
   const stageBiome = biomeId(stage.biome) as keyof typeof biomes
@@ -113,58 +118,73 @@ export function DungeonStagePlayer({
 
   const simRun = useMemo(
     () => simulate(stage.seed, liveRun.route, stageBiome, { tier: stage.tier, roster }),
-    [stage.seed, liveRun.route, stageBiome, stage.tier, roster],
+    [stage.seed, liveRun.route, stageBiome, stage.tier, membersKey],
   )
 
   const canvas = useRef<HTMLCanvasElement>(null)
   const foreground = useRef<HTMLCanvasElement>(null)
   const bridge = useRef<PartyBridge>({ frame: [], lamps: [], tags: [] })
   const draw = useRef<ReturnType<typeof createPainter> | null>(null)
+  const readyRef = useRef(false)
   const [ready, setReady] = useState(false)
   const [beat, setBeat] = useState(() => simRun.events[0])
   const currentBeat = useRef(beat)
 
-  const stageMs = Math.max(0, Math.min(simRun.duration - 1, clockMs - stage.startOffset))
+  const sampleNow = useCallback(() => {
+    const total = Math.max(0, Math.min(liveRun.totalDuration - 1, Date.now() - dungeon.startedAt))
+    const localMs = Math.max(0, Math.min(simRun.duration - 1, total - stage.startOffset))
+    return { total, localMs }
+  }, [dungeon.startedAt, liveRun.totalDuration, simRun.duration, stage.startOffset])
 
   const onReady = useCallback(() => {
+    readyRef.current = true
     setReady(true)
-    const ev = eventAt(simRun, stageMs)
+    const { localMs } = sampleNow()
+    const ev = eventAt(simRun, localMs)
     currentBeat.current = ev
     setBeat(ev)
-    draw.current?.(ev, stageMs)
-  }, [simRun, stageMs])
+    draw.current?.(ev, localMs)
+  }, [sampleNow, simRun])
 
   useEffect(() => {
+    readyRef.current = false
     setReady(false)
-    draw.current = createPainter(canvas.current!, foreground.current!, simRun, bridge.current)
-    const ev = eventAt(simRun, stageMs)
+    draw.current = createPainter(canvas.current!, foreground.current!, simRun, bridge.current, compact)
+    const { localMs } = sampleNow()
+    const ev = eventAt(simRun, localMs)
     currentBeat.current = ev
     setBeat(ev)
-    draw.current?.(ev, stageMs)
+    draw.current?.(ev, localMs)
     return () => { draw.current = null }
-  }, [simRun])
+  }, [simRun, compact])
 
   useEffect(() => {
     let raf = 0
     let last = 0
+    const frameMs = compact ? 1000 / 30 - 1 : 1000 / 60 - 1
     const tick = (nowPerf: number) => {
-      if (nowPerf - last >= 1000 / 60 - 1) {
+      if (nowPerf - last >= frameMs) {
         last = nowPerf
         const total = Math.max(0, Math.min(liveRun.totalDuration - 1, Date.now() - dungeon.startedAt))
-        setClockMs(total)
-        const localMs = Math.max(0, Math.min(simRun.duration - 1, total - stage.startOffset))
-        const next = eventAt(simRun, localMs)
-        if (currentBeat.current !== next) {
-          currentBeat.current = next
-          setBeat(next)
+        const nextStageIdx = stageIndexFor(liveRun.stages, total)
+        if (nextStageIdx !== stageIdxRef.current) {
+          stageIdxRef.current = nextStageIdx
+          setActiveStageIndex(nextStageIdx)
+        } else {
+          const localMs = Math.max(0, Math.min(simRun.duration - 1, total - stage.startOffset))
+          const next = eventAt(simRun, localMs)
+          if (currentBeat.current !== next) {
+            currentBeat.current = next
+            setBeat(next)
+          }
+          if (readyRef.current) draw.current?.(next, localMs)
         }
-        if (ready) draw.current?.(next, localMs)
       }
       raf = requestAnimationFrame(tick)
     }
     raf = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(raf)
-  }, [dungeon.startedAt, liveRun.totalDuration, ready, simRun, stage.startOffset])
+  }, [compact, dungeon.startedAt, liveRun.stages, liveRun.totalDuration, simRun, stage.startOffset])
 
   const living = beat.units.filter(Boolean).length
   const result = beat.kind === 'win' || beat.kind === 'loss'
@@ -186,8 +206,8 @@ export function DungeonStagePlayer({
       <div className="dr-stage">
         <div className="dr-view">
           <canvas ref={canvas} className="dr-world" width={520} height={312} role="img" aria-label={`${region.name} · ${beat.text}`} />
-          <PartyLayer key={`${stage.tier}-${stageBiome}`} biome={stageBiome} members={members} bridge={bridge} ready={onReady} />
-          <canvas ref={foreground} width={1200} height={720} aria-hidden="true" />
+          <PartyLayer key={`${stage.tier}-${stageBiome}-${membersKey}`} biome={stageBiome} members={members} bridge={bridge} ready={onReady} />
+          <canvas ref={foreground} width={compact ? 640 : 1200} height={compact ? 384 : 720} aria-hidden="true" />
           {members.map(({ name }, i) => (
             <div className="dr-foot" key={i} ref={tag => { bridge.current.tags[i] = tag }}>
               <div className={`actor-nameplate${beat.actor === i ? ' active' : ''}`} title={name}>{name}</div>

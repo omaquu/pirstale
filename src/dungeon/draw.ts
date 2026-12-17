@@ -19,10 +19,10 @@ function motes(c:Brush, x:number, y:number, time:number, gold:boolean) {
   c.restore()
 }
 
-export function createPainter(canvas:HTMLCanvasElement, foreground:HTMLCanvasElement,run:Run,bridge:PartyBridge) {
+export function createPainter(canvas:HTMLCanvasElement, foreground:HTMLCanvasElement,run:Run,bridge:PartyBridge,compact = false) {
   const sample=partyTracks(run), move=choreography(run), encounter=encounterTrack(run)
   const c=canvas.getContext('2d')!, fx=foreground.getContext('2d')!
-  const {image,ox,oy,tiles}=buildTerrain(run), light=lanterns(tiles,bridge)
+  const {image,ox,oy,tiles}=buildTerrain(run), light=lanterns(tiles,bridge,compact)
   const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches
   const contacts=run.events.filter(e=>e.kind==='hurt'||e.kind==='strike')
   return (e:Beat,ms:number)=>{

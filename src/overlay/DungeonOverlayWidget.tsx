@@ -1,23 +1,19 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { tableUrl } from '../cards/practice'
-import { tiers } from '../cards/heroes.mjs'
+import { starterHero, tiers } from '../cards/heroes.mjs'
 import { starterDraft } from '../cards/equipment.mjs'
-import { starterHero } from '../cards/heroes.mjs'
 import { dungeonMemberFromDraft, simulateTieredRun } from '../dungeon/simulation.mjs'
-import { DungeonStagePlayer, type LiveDungeonState } from '../dungeon/DungeonStagePlayer'
+import { DungeonStagePlayer, type LiveDungeonMember, type LiveDungeonState } from '../dungeon/DungeonStagePlayer'
+import './drop/PackDrop.css'
 import './DungeonOverlayWidget.css'
 
 const query = new URLSearchParams(location.search)
 const previewMode = query.get('preview') === '1' && query.get('mode') === 'dungeon-obs'
 const liveObs = query.get('obs') === '1' && query.get('arena') !== '1'
 
-function buildDemoDungeon(ms: number): LiveDungeonState {
-  const cycleMs = 36000
-  const start = Math.floor(ms / cycleMs) * cycleMs
-  const t = ms - start
-  const now = Date.now()
+function createDemoMembers(): LiveDungeonMember[] {
   const names = ['Kuunvarjo', 'Halla', 'Revontuli', 'Myrsky', 'Otava', 'Sointu']
-  const members = names.map((name, i) => {
+  return names.map((name, i) => {
     const hero = { ...starterHero, id: `demo-${i}`, name: i < 2 ? 'Pihka' : 'Sointu', tier: i < 4 ? 3 : 2, packId: 'usvavala' }
     const draft = { ...starterDraft, player: name, hero, weapon: 'blade' }
     return {
@@ -30,56 +26,6 @@ function buildDemoDungeon(ms: number): LiveDungeonState {
       stats: dungeonMemberFromDraft(draft, name, i),
     }
   })
-  if (t < 11000) {
-    const shown = Math.min(6, Math.max(1, Math.floor(t / 1800) + 1))
-    return {
-      id: `demo-dg-${start}`,
-      phase: 'recruiting',
-      leaderId: 'demo-0',
-      leaderName: 'Kuunvarjo',
-      biome: 'vault',
-      biomeName: 'Seittiholvi',
-      route: 1,
-      maxTier: 3,
-      entryCostCents: 100,
-      maxPlayers: 6,
-      createdAt: now - t,
-      expiresAt: now + (300000 - t),
-      startedAt: 0,
-      endsAt: 0,
-      elapsedMs: 0,
-      members: members.slice(0, shown),
-      run: null,
-      rewards: null,
-    }
-  }
-  const roster = members.map(m => m.stats)
-  const sim = simulateTieredRun({ seed: 55, route: 1, biome: 'vault', maxTier: 3, roster })
-  return {
-    id: `demo-dg-${start}`,
-    phase: 'running',
-    leaderId: 'demo-0',
-    leaderName: 'Kuunvarjo',
-    biome: 'vault',
-    biomeName: 'Seittiholvi',
-    route: 1,
-    maxTier: 3,
-    entryCostCents: 100,
-    maxPlayers: 6,
-    createdAt: now - t,
-    expiresAt: 0,
-    startedAt: now - (t - 11000),
-    endsAt: now - (t - 11000) + sim.totalDuration,
-    elapsedMs: t - 11000,
-    members,
-    run: {
-      ...sim,
-      maxTier: sim.maxTier as 1 | 2 | 3,
-      stages: sim.stages.map(st => ({ ...st, tier: st.tier as 1 | 2 | 3, biome: st.biome as 'vault' | 'forest' | 'desert' })),
-      roster,
-    },
-    rewards: null,
-  }
 }
 
 function formatClock(ms: number) {
@@ -87,19 +33,111 @@ function formatClock(ms: number) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 }
 
+/** Crisp emblem inside the PackDrop-style rune circle for Dungeon !join recruitment. */
+function DungeonRelic({ tier, won }: { tier: number; won?: boolean }) {
+  return (
+    <div className="pd-relic dg-relic" aria-hidden="true">
+      <div className="pd-orbit" />
+      <div className="dg-relic-emblem">
+        <span className="dg-relic-icon">{won === undefined ? '⚔' : won ? '🏆' : '💀'}</span>
+        <span className="dg-relic-tier">TIER {tier}</span>
+      </div>
+      {Array.from({ length: 18 }, (_, i) => (
+        <i key={i} style={{ left: `${(i * 43) % 98}%`, top: `${(i * 19) % 93}%`, animationDelay: `${-i * .27}s` }} />
+      ))}
+    </div>
+  )
+}
+
 export default function DungeonOverlayWidget() {
   const [dungeon, setDungeon] = useState<LiveDungeonState | null>(null)
   const [nowMs, setNowMs] = useState(Date.now)
+  const demoOrigin = useRef(Date.now())
+
+  // Precompute demo run once so preview NEVER re-simulates or remounts WebGL actors on every tick!
+  const demoBundle = useMemo(() => {
+    if (!previewMode) return null
+    const members = createDemoMembers()
+    const roster = members.map(m => m.stats)
+    const sim = simulateTieredRun({ seed: 55, route: 1, biome: 'vault', maxTier: 3, roster })
+    return {
+      members,
+      run: {
+        ...sim,
+        maxTier: sim.maxTier as 1 | 2 | 3,
+        stages: sim.stages.map(st => ({ ...st, tier: st.tier as 1 | 2 | 3, biome: st.biome as 'vault' | 'forest' | 'desert' })),
+        roster,
+      },
+    }
+  }, [])
 
   useEffect(() => {
-    if (previewMode) {
-      const origin = performance.now()
-      const tick = () => {
-        setNowMs(Date.now())
-        setDungeon(buildDemoDungeon(performance.now() - origin))
+    if (previewMode && demoBundle) {
+      const recruitDuration = 10000
+      const runDuration = 28000
+      const cycle = recruitDuration + runDuration
+      let lastKey = ''
+      const update = () => {
+        const now = Date.now()
+        setNowMs(now)
+        const elapsed = now - demoOrigin.current
+        const cycleIdx = Math.floor(elapsed / cycle)
+        const cycleStart = demoOrigin.current + cycleIdx * cycle
+        const t = elapsed - cycleIdx * cycle
+        if (t < recruitDuration) {
+          const shown = Math.min(6, Math.max(1, Math.floor(t / 1600) + 1))
+          const key = `r-${cycleIdx}-${shown}`
+          if (key === lastKey) return
+          lastKey = key
+          setDungeon({
+            id: `demo-dg-${cycleIdx}`,
+            phase: 'recruiting',
+            leaderId: 'demo-0',
+            leaderName: 'Kuunvarjo',
+            biome: 'vault',
+            biomeName: 'Seittiholvi',
+            route: 1,
+            maxTier: 3,
+            entryCostCents: 100,
+            maxPlayers: 6,
+            createdAt: cycleStart,
+            expiresAt: cycleStart + 300000,
+            startedAt: 0,
+            endsAt: 0,
+            elapsedMs: 0,
+            members: demoBundle.members.slice(0, shown),
+            run: null,
+            rewards: null,
+          })
+        } else {
+          const key = `run-${cycleIdx}`
+          if (key === lastKey) return
+          lastKey = key
+          const startedAt = cycleStart + recruitDuration
+          setDungeon({
+            id: `demo-dg-${cycleIdx}`,
+            phase: 'running',
+            leaderId: 'demo-0',
+            leaderName: 'Kuunvarjo',
+            biome: 'vault',
+            biomeName: 'Seittiholvi',
+            route: 1,
+            maxTier: 3,
+            entryCostCents: 100,
+            maxPlayers: 6,
+            createdAt: cycleStart,
+            expiresAt: 0,
+            startedAt,
+            endsAt: startedAt + demoBundle.run.totalDuration,
+            elapsedMs: 0,
+            members: demoBundle.members,
+            run: demoBundle.run,
+            rewards: null,
+          })
+        }
       }
-      tick()
-      const timer = window.setInterval(tick, 400)
+      update()
+      const timer = window.setInterval(update, 500)
       return () => clearInterval(timer)
     }
     if (!liveObs) return
@@ -111,40 +149,56 @@ export default function DungeonOverlayWidget() {
         const res = await fetch(endpoint.href, { method: 'GET', credentials: 'omit', cache: 'no-store' })
         if (!res.ok) return
         const data = await res.json() as { dungeon?: LiveDungeonState | null }
-        if (active) setDungeon(data.dungeon ?? null)
+        if (!active) return
+        const next = data.dungeon ?? null
+        setDungeon(prev => {
+          // Avoid triggering unnecessary re-renders during running phase if same run ID & phase.
+          if (prev && next && prev.id === next.id && prev.phase === 'running' && next.phase === 'running') {
+            return prev
+          }
+          return next
+        })
       } catch { /* retry next poll */ }
     }
     void poll()
     const pollTimer = window.setInterval(() => void poll(), 3000)
     const clockTimer = window.setInterval(() => setNowMs(Date.now()), 1000)
     return () => { active = false; clearInterval(pollTimer); clearInterval(clockTimer) }
-  }, [])
+  }, [demoBundle])
 
   if (!dungeon) return null
 
   if (dungeon.phase === 'recruiting') {
     const remaining = Math.max(0, dungeon.expiresAt - nowMs)
+    const visibleChips = dungeon.members.slice(0, 3)
+    const more = Math.max(0, dungeon.members.length - visibleChips.length)
     return (
-      <aside className="dg-obs-recruit" aria-label="Luolastoryhmä haussa">
-        <div className="dg-obs-eyebrow">
-          <span>⚔ LUOLASTORYHMÄ</span>
-          <span>Tier 1–{dungeon.maxTier} · {dungeon.biomeName}</span>
-        </div>
-        <strong className="dg-obs-title">Etsitään ryhmää luolastoon!</strong>
-        <p className="dg-obs-cta">
-          Osallistu chattiin <code>!join</code> · <b>Maksaa 1 kolikon</b>
-        </p>
-        <div className="dg-obs-meta">
-          <span className="dg-obs-count">{dungeon.members.length}/{dungeon.maxPlayers} mukana</span>
-          <time className="dg-obs-clock">{formatClock(remaining)}</time>
-        </div>
-        <div className="dg-obs-roster">
-          {dungeon.members.map(m => (
-            <span key={m.profileId} className="dg-obs-chip">
-              {m.profileId === dungeon.leaderId ? '👑 ' : ''}{m.name}
-              <small>{tiers[m.tier]?.label?.[0] ?? 'C'}</small>
-            </span>
-          ))}
+      <aside key={dungeon.id} className="pack-drop dg-obs-packdrop" data-phase="open" data-anchor="bottom-right" aria-label="Luolastoryhmä haussa">
+        <div className="pd-body">
+          <div className="pd-plate" />
+          <DungeonRelic tier={dungeon.maxTier} />
+          <div className="pd-text">
+            <div className="pd-label">Luolasto <span /> Tier 1–{dungeon.maxTier}</div>
+            <div role="status">
+              <bdi className="pd-name">{dungeon.biomeName}</bdi>
+              <div className="pd-message">
+                Etsitään ryhmää ({dungeon.members.length}/{dungeon.maxPlayers}) · 1 kolikko
+              </div>
+            </div>
+            <div className="pd-action">
+              <span>Chattiin <strong>!join</strong></span>
+              <time data-urgent={remaining <= 15000}>{formatClock(remaining)}</time>
+            </div>
+            <div className="pd-dice-race dg-join-chips">
+              {visibleChips.map(m => (
+                <span key={m.profileId} className="pd-dice-chip" data-rank={m.profileId === dungeon.leaderId ? 1 : undefined}>
+                  <b>{m.profileId === dungeon.leaderId ? '👑' : tiers[m.tier]?.label?.[0] ?? 'C'}</b>
+                  <bdi>{m.name}</bdi>
+                </span>
+              ))}
+              {more > 0 && <span className="pd-dice-more">+{more}</span>}
+            </div>
+          </div>
         </div>
       </aside>
     )
@@ -152,11 +206,7 @@ export default function DungeonOverlayWidget() {
 
   if (dungeon.phase === 'running' && dungeon.run) {
     return (
-      <aside className="dg-obs-mini-wrap" aria-label="Luolastoretki käynnissä">
-        <div className="dg-obs-mini-head">
-          <span>⚔ Luolasto · Tier 1–{dungeon.maxTier}</span>
-          <span>{dungeon.members.length} pel.</span>
-        </div>
+      <aside className="dg-obs-mini-transparent" aria-label="Luolastoretki käynnissä">
         <div className="dg-obs-mini-stage">
           <DungeonStagePlayer dungeon={dungeon} compact />
         </div>
@@ -166,19 +216,23 @@ export default function DungeonOverlayWidget() {
 
   if (dungeon.phase === 'finished' && dungeon.run) {
     return (
-      <aside className="dg-obs-recruit dg-obs-finished" data-won={dungeon.run.won || undefined} aria-label="Luolaston tulos">
-        <div className="dg-obs-eyebrow">
-          <span>⚔ LUOLASTO PÄÄTTYI</span>
-          <span>Tier {dungeon.run.clearedTiers}/{dungeon.maxTier}</span>
+      <aside key={`${dungeon.id}-done`} className="pack-drop dg-obs-packdrop" data-phase="won" data-anchor="bottom-right" aria-label="Luolaston tulos">
+        <div className="pd-body">
+          <div className="pd-plate" />
+          <DungeonRelic tier={dungeon.maxTier} won={dungeon.run.won} />
+          <div className="pd-text">
+            <div className="pd-label">Luolasto <span /> Tier {dungeon.run.clearedTiers}/{dungeon.maxTier}</div>
+            <div role="status">
+              <bdi className="pd-name">{dungeon.run.won ? 'Luolasto läpäisty!' : 'Ryhmä kaatui'}</bdi>
+              <div className="pd-message">
+                {dungeon.run.won
+                  ? `Palkinnot jaettu ${dungeon.members.length} pelaajalle!`
+                  : `${dungeon.biomeName} · Tier ${Math.max(1, dungeon.run.clearedTiers)}/${dungeon.maxTier}`}
+              </div>
+            </div>
+            <div className="pd-seal" />
+          </div>
         </div>
-        <strong className="dg-obs-title">
-          {dungeon.run.won ? `🏆 Voitto! Tier ${dungeon.maxTier} läpäisty!` : '💀 Ryhmä kaatui luolastossa'}
-        </strong>
-        <p className="dg-obs-cta">
-          {dungeon.run.won
-            ? `Palkinnot jaettu ${dungeon.members.length} pelaajalle!`
-            : `Saavutettu taso: Tier ${Math.max(1, dungeon.run.clearedTiers)}/${dungeon.maxTier}`}
-        </p>
       </aside>
     )
   }

@@ -6,12 +6,13 @@ const hues=['#ffad45','#72bcff','#ffc962','#ff99c8','#84f5c7','#c9a6ff']
 const cosPitch=Math.sqrt(1-tilt*tilt)
 // The ground is an existing 2D canvas, not a second WebGL scene. A low-res alpha lookup
 // masks only the stonework; a black penumbra fades out to transparent OBS pixels.
-export function lanterns(tiles:Map<number,unknown>,bridge:PartyBridge) {
-  const field=document.createElement('canvas'), low=matchMedia('(max-width:740px)').matches
-  const n=low?128:192, step=low?5:4
-  field.width=800/step;field.height=480/step
+export function lanterns(tiles:Map<number,unknown>,bridge:PartyBridge,compact = false) {
+  const field=document.createElement('canvas'), low=compact || matchMedia('(max-width:740px)').matches
+  const n=compact?96:low?128:192, step=compact?8:low?5:4
+  field.width=Math.round(800/step);field.height=Math.round(480/step)
   const brush=field.getContext('2d')!, data=brush.createImageData(field.width,field.height)
-  const lamps=hues.map(hue=>({hue,cast:sightGrid(tiles,n),x:0,y:0,tip:0,enabled:false}))
+  const maxLamps=compact?3:hues.length
+  const lamps=hues.slice(0,maxLamps).map(hue=>({hue,cast:sightGrid(tiles,n),x:0,y:0,tip:0,enabled:false}))
   const values=new Float32Array(field.width*field.height)
   const gradient=new Float32Array(n)
   return (ground:Brush,fx:Brush,cx:number,cy:number,ms:number)=>{

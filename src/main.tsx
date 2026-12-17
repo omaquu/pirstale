@@ -5333,16 +5333,17 @@ function Overlay() {
 }
 
 const forcedView = document.querySelector<HTMLMetaElement>('meta[name="pirstale-view"]')?.content?.trim()
+const previewQuery = new URLSearchParams(location.search)
 const extensionComponent = forcedView === 'extension-component' || forcedView === 'viewer'
-const extensionOverlay = forcedView === 'extension-overlay'
+const extensionOverlay = forcedView === 'extension-overlay' || previewQuery.get('view') === 'extension-overlay'
 const websiteLegacyKorttipaja = !forcedView && (relativePath === '/viewer' || relativePath === '/korttipaja')
 if (websiteLegacyKorttipaja) {
   location.replace(`${basePath}play/#workshop`)
 }
-const viewer = extensionComponent || extensionOverlay
+const viewer = extensionComponent
 const player = forcedView ? forcedView === 'player' : relativePath === '/play'
 const admin = forcedView ? forcedView === 'admin' : relativePath === '/admin'
-const previewQuery = new URLSearchParams(location.search)
+const ExtensionVideoOverlay = lazy(() => import('./viewer/ExtensionVideoOverlay'))
 const DungeonRaid = lazy(() => import('./dungeon/DungeonRaid'))
 const BossArtGallery = lazy(() => import('./overlay/BossArtGallery'))
 const UsvaGallery = lazy(() => import('./viewer/UsvaGallery'))
@@ -5350,7 +5351,7 @@ const StreamDemo = lazy(() => import('./admin/StreamDemo'))
 const PackDrop = lazy(() => import('./overlay/drop/PackDrop'))
 const DungeonOverlayWidget = lazy(() => import('./overlay/DungeonOverlayWidget'))
 const HomePage = lazy(() => import('./home/HomePage'))
-const homePage = !forcedView && relativePath === '/' && !previewQuery.has('obs') && !previewQuery.has('preview') && !previewQuery.has('arena')
+const homePage = !forcedView && !extensionOverlay && relativePath === '/' && !previewQuery.has('obs') && !previewQuery.has('preview') && !previewQuery.has('arena')
 const dropOnly = relativePath === '/overlay' && previewQuery.get('mode') === 'drop'
 const dungeonObsPreview = relativePath === '/overlay' && previewQuery.get('mode') === 'dungeon-obs'
 const dropAlert = <ViewErrorBoundary fallback={null}><Suspense fallback={null}><PackDrop /></Suspense></ViewErrorBoundary>
@@ -5367,6 +5368,12 @@ createRoot(document.getElementById('root')!).render(
     <ViewErrorBoundary fallback={<p role="alert">Striimidemo ei latautunut.</p>}>
       <Suspense fallback={null}><StreamDemo /></Suspense>
     </ViewErrorBoundary>
+  ) : extensionOverlay ? (
+    <ViewErrorBoundary fallback={null}>
+      <Suspense fallback={null}>
+        <ExtensionVideoOverlay />
+      </Suspense>
+    </ViewErrorBoundary>
   ) : viewer ? (
     <ViewErrorBoundary
       fallback={
@@ -5376,7 +5383,7 @@ createRoot(document.getElementById('root')!).render(
       }
     >
       <Suspense fallback={<p className="workshop-message" role="status">Korttipajaa ladataan…</p>}>
-        <Workshop extensionMode={extensionOverlay ? 'overlay' : extensionComponent ? 'component' : undefined} />
+        <Workshop extensionMode="component" />
       </Suspense>
     </ViewErrorBoundary>
   ) : player ? (

@@ -6,7 +6,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { bossHourMs, normalizeProfile, publicTableState } from './workshop-core.mjs'
 import { maxUsesForTier } from '../src/cards/equipment.mjs'
 import { createSqliteD1 } from './sqlite-d1.mjs'
-import { corsHeaders, createRaidEngine, MAX_RULES_BODY_BYTES, playerLoginRequest, twitchIdToUuid, workshopRequest } from '../worker/workshop-api.ts'
+import { corsHeaders, createRaidEngine, MAX_RULES_BODY_BYTES, playerLoginRequest, twitchIdToUuid, verifyTwitchJwt, workshopRequest } from '../worker/workshop-api.ts'
 import { verifySession } from '../worker/player-auth.ts'
 import { createDrops } from './hourly-drop.mjs'
 import { createServerUpdater } from './server-update.mjs'
@@ -279,10 +279,20 @@ const server = createServer({ requestTimeout: 15000, headersTimeout: 10000 }, as
       if (method !== 'POST') return outgoing.writeHead(405, { ...cors, Allow: 'POST, OPTIONS' }).end()
       const auth = reqHeaders.get('Authorization') ?? ''
       const session = auth.startsWith('Player ') ? await verifySession(auth.slice(7).trim(), env.PLAYER_SESSION_SECRET) : null
-      if (!session) {
+      const twitchAuth = !session && auth.startsWith('Bearer ') ? await verifyTwitchJwt(auth, env.TWITCH_EXT_SECRET) : null
+      if (!session && !twitchAuth) {
         return outgoing.writeHead(401, { ...cors, 'Content-Type': 'application/json' }).end(JSON.stringify({ error: 'Kirjaudu sisään avataksesi arkut.' }))
       }
-      const res = viewerChests.openChestsByKey(session.profileId, session.name, session.provider || 'twitch')
+      const profileId = session ? session.profileId : twitchAuth.profileId
+      let playerName = session?.name ?? ''
+      if (!playerName) {
+        try {
+          const raw = database.prepare('SELECT data FROM profiles WHERE id=?').get(profileId)?.data
+          const parsed = raw ? JSON.parse(raw) : null
+          playerName = String(parsed?.player || parsed?.ownDraft?.player || '').trim()
+        } catch {}
+      }
+      const res = viewerChests.openChestsByKey(profileId, playerName || 'Seikkailija', session?.provider || 'twitch')
       return outgoing.writeHead(res.status, { ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(res))
     }
     const isAdminDrop = url.pathname === '/api/admin/drop'

@@ -1,0 +1,399 @@
+html.pirstale-ext-overlay-root,
+body.pirstale-ext-overlay-root,
+body.pirstale-ext-overlay-root #root {
+  background: transparent !important;
+  background-color: transparent !important;
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.ext-overlay-dock {
+  position: fixed;
+  right: 16px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  pointer-events: none;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+.ext-overlay-pill {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 217, 102, 0.55);
+  background: rgba(14, 10, 24, 0.72);
+  backdrop-filter: blur(8px);
+  color: #f7f1e3;
+  font-size: 0.84rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.48);
+  transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+}
+
+.ext-overlay-pill:hover {
+  transform: translateY(-1px);
+  border-color: rgba(255, 226, 130, 0.9);
+  background: rgba(22, 16, 38, 0.85);
+}
+
+.ext-pill-chest {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #f5b93a, #d97a16);
+  color: #1b1003;
+  font-size: 0.74rem;
+  font-weight: 800;
+}
+
+.ext-overlay-frame {
+  pointer-events: auto;
+  width: 244px;
+  padding: 8px 9px 10px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 224, 152, 0.34);
+  background: rgba(11, 8, 20, 0.44);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: #f6efe2;
+}
+
+.ext-overlay-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 0 2px;
+}
+
+.ext-overlay-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: rgba(246, 239, 226, 0.86);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
+}
+
+.ext-overlay-gold {
+  color: #ffd966;
+  font-variant-numeric: tabular-nums;
+}
+
+.ext-overlay-hide {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(0, 0, 0, 0.38);
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 0.72rem;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  padding: 0;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.ext-overlay-hide:hover {
+  background: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+}
+
+.ext-overlay-card-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ext-overlay-card {
+  width: 214px;
+  margin: 0 auto;
+}
+
+.ext-overlay-card .card-stage {
+  width: 100% !important;
+  max-width: 214px;
+  margin: 0 auto !important;
+}
+
+.ext-nav-arrow {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 25;
+  width: 28px;
+  height: 44px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 226, 148, 0.45);
+  background: rgba(12, 8, 22, 0.74);
+  color: #fff2cc;
+  font-size: 1.45rem;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  padding: 0 0 2px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.52);
+  transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+}
+
+.ext-nav-arrow:hover:not(:disabled) {
+  background: rgba(34, 22, 56, 0.92);
+  border-color: rgba(255, 226, 148, 0.9);
+  transform: translateY(-50%) scale(1.06);
+}
+
+.ext-nav-arrow:disabled {
+  opacity: 0.45;
+  cursor: wait;
+}
+
+.ext-nav-prev {
+  left: -14px;
+}
+
+.ext-nav-next {
+  right: -14px;
+}
+
+.ext-overlay-actions {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px;
+}
+
+.ext-btn-raid,
+.ext-btn-repair {
+  border-radius: 10px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  padding: 8px 10px;
+  cursor: pointer;
+  transition: transform 0.14s ease, filter 0.14s ease, opacity 0.14s ease;
+  white-space: nowrap;
+}
+
+.ext-btn-raid {
+  border: 1px solid rgba(255, 221, 128, 0.65);
+  background: linear-gradient(135deg, #e09a2b, #b66512);
+  color: #160c02;
+  box-shadow: 0 4px 14px rgba(224, 154, 43, 0.34);
+}
+
+.ext-btn-raid.is-joined {
+  border-color: rgba(124, 240, 172, 0.72);
+  background: linear-gradient(135deg, #27945c, #18663f);
+  color: #ebfff4;
+  box-shadow: 0 4px 12px rgba(39, 148, 92, 0.3);
+}
+
+.ext-btn-raid.is-queued {
+  border-color: rgba(154, 198, 255, 0.68);
+  background: linear-gradient(135deg, #3264b8, #1e4280);
+  color: #edf5ff;
+}
+
+.ext-btn-repair {
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(20, 15, 34, 0.76);
+  color: rgba(240, 232, 220, 0.85);
+}
+
+.ext-btn-repair.needs-repair {
+  border-color: rgba(255, 196, 86, 0.85);
+  background: linear-gradient(135deg, rgba(168, 96, 18, 0.92), rgba(110, 56, 10, 0.92));
+  color: #fff3d1;
+  box-shadow: 0 0 14px rgba(255, 176, 46, 0.36);
+}
+
+.ext-btn-raid:hover:not(:disabled),
+.ext-btn-repair:hover:not(:disabled) {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+
+.ext-btn-raid:disabled,
+.ext-btn-repair:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.ext-repair-drawer {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+}
+
+.ext-repair-opt {
+  border-radius: 8px;
+  border: 1px solid rgba(255, 214, 118, 0.55);
+  background: rgba(34, 22, 12, 0.85);
+  color: #ffe8ad;
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 6px 6px;
+  cursor: pointer;
+}
+
+.ext-repair-opt.is-shop {
+  border-color: rgba(132, 204, 255, 0.5);
+  background: rgba(14, 26, 44, 0.85);
+  color: #d6eeff;
+}
+
+.ext-repair-opt:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.ext-overlay-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+  padding: 18px 10px;
+  font-size: 0.8rem;
+  color: rgba(245, 238, 228, 0.88);
+}
+
+.ext-overlay-empty code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(255, 217, 102, 0.2);
+  color: #ffe28a;
+  font-weight: 700;
+}
+
+.ext-overlay-link {
+  margin-top: 4px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 217, 102, 0.6);
+  background: rgba(224, 154, 43, 0.22);
+  color: #ffe7a8;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.ext-overlay-notice {
+  font-size: 0.73rem;
+  font-weight: 700;
+  line-height: 1.3;
+  text-align: center;
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: rgba(16, 12, 28, 0.82);
+  border: 1px solid rgba(255, 217, 102, 0.45);
+  color: #ffebb0;
+}
+
+/* Clickable personal treasure chest directly below the card frame */
+.ext-chest-button {
+  pointer-events: auto;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 14px 7px;
+  border: 1px solid rgba(255, 216, 114, 0.6);
+  border-radius: 16px;
+  background: rgba(16, 11, 24, 0.56);
+  backdrop-filter: blur(8px);
+  cursor: pointer;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.52), 0 0 18px rgba(255, 190, 56, 0.26);
+  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+  animation: extChestFloat 2.6s ease-in-out infinite;
+}
+
+.ext-chest-button:hover:not(:disabled) {
+  transform: scale(1.06);
+  border-color: rgba(255, 234, 156, 0.95);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.58), 0 0 26px rgba(255, 200, 72, 0.5);
+}
+
+.ext-chest-button.is-opening {
+  animation: none;
+  transform: scale(1.08);
+}
+
+.ext-chest-glow {
+  position: absolute;
+  inset: -6px;
+  border-radius: 20px;
+  background: radial-gradient(circle, rgba(255, 206, 84, 0.32), transparent 68%);
+  pointer-events: none;
+}
+
+.ext-chest-svg {
+  width: 68px;
+  height: 56px;
+  display: block;
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.55));
+}
+
+.ext-chest-lid {
+  transform-origin: 48px 34px;
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ext-chest-lid.is-open {
+  transform: translateY(-7px) rotate(-14deg);
+}
+
+.ext-chest-badge {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #ffe27a, #e28d18);
+  color: #1f1002;
+  font-size: 0.72rem;
+  font-weight: 900;
+  border: 1.5px solid #2b1404;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+}
+
+.ext-chest-label {
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  color: #ffe8a3;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+}
+
+@keyframes extChestFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ext-chest-button {
+    animation: none;
+  }
+}

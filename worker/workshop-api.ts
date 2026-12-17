@@ -53,7 +53,7 @@ export async function twitchIdToUuid(rawId: string): Promise<string> {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`
 }
 
-async function verifyTwitchJwt(
+export async function verifyTwitchJwt(
   authHeader: string | null,
   secretBase64?: string,
 ): Promise<{ profileId: string; role: string; channelId: string } | null> {

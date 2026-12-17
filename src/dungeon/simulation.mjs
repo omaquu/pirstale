@@ -2,7 +2,8 @@ import { starterHero } from '../cards/heroes.mjs'
 import { cardStats } from '../cards/equipment.mjs'
 import { officialRaidBosses } from '../cards/raidBosses.mjs'
 import { chestRiseEnd, seaChestLid } from '../overlay/ikiTurso/cinematic.js'
-import { smooth } from './movement.mjs'
+
+const smooth = x => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t) }
 
 export const party = [
   { name: 'Vesper', hp: 116, power: 23, windup: 820, period: 3240, color: '#91cdff' },

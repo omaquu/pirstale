@@ -462,15 +462,11 @@ export default function ExtensionVideoOverlay() {
     <aside className="ext-overlay-dock" aria-label="Pirstale-kortti">
       <div className="ext-overlay-frame">
         <div className="ext-overlay-top">
-          <span className="ext-overlay-meta">
-            {heroes.length > 1 ? `${activeIndex + 1} / ${heroes.length}` : 'Pirstale'}
-            {loaded && <span className="ext-overlay-gold">🪙 {gold.toFixed(2)}</span>}
-          </span>
           <button
             type="button"
             className="ext-overlay-hide"
             onClick={() => setCollapsed(true)}
-            aria-label="Piilota korttikehys"
+            aria-label="Piilota kortti"
             title="Piilota"
           >
             ✕

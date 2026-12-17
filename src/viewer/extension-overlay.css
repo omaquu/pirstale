@@ -60,14 +60,12 @@ body.pirstale-ext-overlay-root #root {
 }
 
 .ext-overlay-frame {
-  pointer-events: auto;
-  width: 244px;
-  padding: 8px 9px 10px;
-  border-radius: 16px;
-  border: 1px solid rgba(255, 224, 152, 0.34);
-  background: rgba(11, 8, 20, 0.44);
-  backdrop-filter: blur(8px);
-  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  pointer-events: none;
+  width: 214px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  box-shadow: none;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -77,46 +75,33 @@ body.pirstale-ext-overlay-root #root {
 .ext-overlay-top {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  padding: 0 2px;
-}
-
-.ext-overlay-meta {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 0.74rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  color: rgba(246, 239, 226, 0.86);
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
-}
-
-.ext-overlay-gold {
-  color: #ffd966;
-  font-variant-numeric: tabular-nums;
+  justify-content: flex-end;
+  padding: 0;
+  margin-bottom: -4px;
 }
 
 .ext-overlay-hide {
-  width: 22px;
-  height: 22px;
+  pointer-events: auto;
+  width: 24px;
+  height: 24px;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  background: rgba(0, 0, 0, 0.38);
-  color: rgba(255, 255, 255, 0.85);
-  font-size: 0.72rem;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(10, 8, 18, 0.62);
+  color: rgba(255, 255, 255, 0.9);
+  font-size: 0.74rem;
   line-height: 1;
   display: grid;
   place-items: center;
   cursor: pointer;
   padding: 0;
-  transition: background 0.15s ease, color 0.15s ease;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.55);
+  transition: background 0.15s ease, color 0.15s ease, transform 0.15s ease;
 }
 
 .ext-overlay-hide:hover {
-  background: rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.22);
   color: #ffffff;
+  transform: scale(1.06);
 }
 
 .ext-overlay-card-row {
@@ -127,8 +112,10 @@ body.pirstale-ext-overlay-root #root {
 }
 
 .ext-overlay-card {
+  pointer-events: auto;
   width: 214px;
   margin: 0 auto;
+  filter: drop-shadow(0 12px 24px rgba(0, 0, 0, 0.62));
 }
 
 .ext-overlay-card .card-stage {
@@ -138,6 +125,7 @@ body.pirstale-ext-overlay-root #root {
 }
 
 .ext-nav-arrow {
+  pointer-events: auto;
   position: absolute;
   top: 50%;
   transform: translateY(-50%);
@@ -178,6 +166,7 @@ body.pirstale-ext-overlay-root #root {
 }
 
 .ext-overlay-actions {
+  pointer-events: auto;
   display: grid;
   grid-template-columns: 1fr auto;
   gap: 6px;
@@ -242,6 +231,7 @@ body.pirstale-ext-overlay-root #root {
 }
 
 .ext-repair-drawer {
+  pointer-events: auto;
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 5px;
@@ -270,14 +260,18 @@ body.pirstale-ext-overlay-root #root {
 }
 
 .ext-overlay-empty {
+  pointer-events: auto;
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
   gap: 6px;
-  padding: 18px 10px;
+  padding: 14px 12px;
+  border-radius: 12px;
+  background: rgba(12, 9, 22, 0.68);
+  backdrop-filter: blur(6px);
   font-size: 0.8rem;
-  color: rgba(245, 238, 228, 0.88);
+  color: rgba(245, 238, 228, 0.92);
 }
 
 .ext-overlay-empty code {
@@ -311,7 +305,7 @@ body.pirstale-ext-overlay-root #root {
   color: #ffebb0;
 }
 
-/* Clickable personal treasure chest directly below the card frame */
+/* Clickable personal treasure chest directly below the card (boxless & transparent) */
 .ext-chest-button {
   pointer-events: auto;
   position: relative;
@@ -319,21 +313,19 @@ body.pirstale-ext-overlay-root #root {
   flex-direction: column;
   align-items: center;
   gap: 2px;
-  padding: 6px 14px 7px;
-  border: 1px solid rgba(255, 216, 114, 0.6);
-  border-radius: 16px;
-  background: rgba(16, 11, 24, 0.56);
-  backdrop-filter: blur(8px);
+  padding: 4px 8px;
+  border: none;
+  border-radius: 0;
+  background: transparent;
   cursor: pointer;
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.52), 0 0 18px rgba(255, 190, 56, 0.26);
-  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+  box-shadow: none;
+  transition: transform 0.16s ease, filter 0.16s ease;
   animation: extChestFloat 2.6s ease-in-out infinite;
 }
 
 .ext-chest-button:hover:not(:disabled) {
-  transform: scale(1.06);
-  border-color: rgba(255, 234, 156, 0.95);
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.58), 0 0 26px rgba(255, 200, 72, 0.5);
+  transform: scale(1.08);
+  filter: drop-shadow(0 0 14px rgba(255, 206, 84, 0.72));
 }
 
 .ext-chest-button.is-opening {

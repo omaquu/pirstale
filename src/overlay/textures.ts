@@ -63,36 +63,99 @@ export function cardFront(card: Card, wear = 0) {
 }
 
 let ravenBack: HTMLImageElement | undefined
+if (typeof Image !== 'undefined') {
+  ravenBack = new Image()
+  ravenBack.src = `${import.meta.env.BASE_URL}cards/nyx/usvavala/reverse.webp`
+}
 const pendingBacks = new WeakMap<CanvasRenderingContext2D, Card>()
+
+function paintPirstaleBackTitle(ctx: CanvasRenderingContext2D) {
+  ctx.save()
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  // Subtle dark medallion halo inside the eclipse so PIRSTALE pops cleanly
+  const halo = ctx.createRadialGradient(256, 360, 12, 256, 360, 96)
+  halo.addColorStop(0, 'rgba(6, 14, 22, 0.72)')
+  halo.addColorStop(0.7, 'rgba(6, 14, 22, 0.32)')
+  halo.addColorStop(1, 'rgba(6, 14, 22, 0)')
+  ctx.fillStyle = halo
+  ctx.beginPath()
+  ctx.arc(256, 360, 96, 0, Math.PI * 2)
+  ctx.fill()
+
+  const gold = ctx.createLinearGradient(0, 336, 0, 386)
+  gold.addColorStop(0, '#fff7cc')
+  gold.addColorStop(0.45, '#f2c766')
+  gold.addColorStop(0.85, '#c68a28')
+  gold.addColorStop(1, '#ffe494')
+
+  ctx.font = '700 32px "Cinzel", Georgia, serif'
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.92)'
+  ctx.shadowBlur = 10
+  ctx.shadowOffsetY = 2
+  ctx.lineWidth = 3.5
+  ctx.strokeStyle = 'rgba(20, 10, 4, 0.9)'
+  ctx.strokeText('PIRSTALE', 256, 361)
+  ctx.fillStyle = gold
+  ctx.fillText('PIRSTALE', 256, 361)
+
+  // Thin ornamental gold rule beneath title
+  ctx.shadowBlur = 4
+  ctx.strokeStyle = 'rgba(242, 199, 102, 0.75)'
+  ctx.lineWidth = 1.6
+  ctx.beginPath()
+  ctx.moveTo(192, 383)
+  ctx.lineTo(320, 383)
+  ctx.stroke()
+  ctx.restore()
+}
 
 export function paintCardBack(ctx: CanvasRenderingContext2D, card: Card, wear = 0, seed = 1, onDecoded?: () => void) {
   ctx.clearRect(0, 0, 512, 720)
   pendingBacks.delete(ctx)
   if (fixedHero(card.name)) {
-    if (!ravenBack) {
+    if (!ravenBack && typeof Image !== 'undefined') {
       ravenBack = new Image()
       ravenBack.src = `${import.meta.env.BASE_URL}cards/nyx/usvavala/reverse.webp`
     }
-    if (ravenBack.complete && ravenBack.naturalWidth) {
-      ctx.save()
-      ctx.beginPath(); ctx.roundRect(2,2,508,716,23); ctx.clip()
-      ctx.drawImage(ravenBack,0,0,512,720)
-      if (wear > .04) {
-        ctx.translate(512,0); ctx.scale(-1,1)
-        paintWearOverlay(ctx,wear,seed,false,.35,false)
-        paintRaggedEdgeRim(ctx,wear,seed)
+    ctx.save()
+    ctx.beginPath()
+    ctx.roundRect(2, 2, 508, 716, 26)
+    ctx.clip()
+    if (ravenBack && ravenBack.complete && ravenBack.naturalWidth) {
+      ctx.drawImage(ravenBack, 0, 0, 512, 720)
+    } else {
+      // Matching dark teal-gold placeholder while decoding — NEVER flashes the old purple card back!
+      const bg = ctx.createLinearGradient(0, 0, 512, 720)
+      bg.addColorStop(0, '#0a1c26')
+      bg.addColorStop(0.5, '#061119')
+      bg.addColorStop(1, '#0d222c')
+      ctx.fillStyle = bg
+      ctx.fillRect(0, 0, 512, 720)
+      if (ravenBack && !ravenBack.complete) {
+        pendingBacks.set(ctx, card)
+        ravenBack.addEventListener('load', () => {
+          if (pendingBacks.get(ctx) !== card) return
+          paintCardBack(ctx, card, wear, seed)
+          onDecoded?.()
+        }, { once: true })
       }
-      ctx.restore()
-      return
     }
-    if (!ravenBack.complete) {
-      pendingBacks.set(ctx,card)
-      ravenBack.addEventListener('load',()=>{
-        if (pendingBacks.get(ctx)!==card) return
-        paintCardBack(ctx,card,wear,seed)
-        onDecoded?.()
-      },{once:true})
+    paintPirstaleBackTitle(ctx)
+    // Crisp rounded metallic gold border matching front card corners
+    ctx.strokeStyle = 'rgba(232, 189, 102, 0.78)'
+    ctx.lineWidth = 4
+    ctx.beginPath()
+    ctx.roundRect(3, 3, 506, 714, 25)
+    ctx.stroke()
+    if (wear > 0.04) {
+      ctx.translate(512, 0)
+      ctx.scale(-1, 1)
+      paintWearOverlay(ctx, wear, seed, false, 0.35, false)
+      paintRaggedEdgeRim(ctx, wear, seed)
     }
+    ctx.restore()
+    return
   }
   ctx.save()
   const accent = finishes[card.grade].color

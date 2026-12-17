@@ -174,6 +174,19 @@ export default function ExtensionVideoOverlay() {
   useEffect(() => subscribeTwitchAuth(() => setTwitchReady(true)), [])
 
   const [collapsed, setCollapsed] = useState(false)
+  const [overlayScale, setOverlayScale] = useState<number>(() => {
+    try {
+      const saved = Number(localStorage.getItem('pirstale.ext.scale'))
+      return Number.isFinite(saved) && saved >= 0.6 && saved <= 1.3 ? saved : 1
+    } catch { return 1 }
+  })
+  const adjustScale = (delta: number) => {
+    setOverlayScale((prev) => {
+      const next = Math.round(Math.max(0.6, Math.min(1.3, prev + delta)) * 100) / 100
+      try { localStorage.setItem('pirstale.ext.scale', String(next)) } catch { /* ignore */ }
+      return next
+    })
+  }
   const [connected, setConnected] = useState(isPreview)
   const [loaded, setLoaded] = useState(isPreview)
   const [heroes, setHeroes] = useState<HeroRow[]>(() => previewData?.heroes ?? [])
@@ -459,9 +472,33 @@ export default function ExtensionVideoOverlay() {
   }
 
   return (
-    <aside className="ext-overlay-dock" aria-label="Pirstale-kortti">
+    <aside
+      className="ext-overlay-dock"
+      aria-label="Pirstale-kortti"
+      style={{ transform: `scale(${overlayScale})` }}
+    >
       <div className="ext-overlay-frame">
         <div className="ext-overlay-top">
+          <button
+            type="button"
+            className="ext-overlay-hide"
+            onClick={() => adjustScale(-0.1)}
+            disabled={overlayScale <= 0.61}
+            aria-label="Pienennä overlayta"
+            title="Pienennä (−)"
+          >
+            −
+          </button>
+          <button
+            type="button"
+            className="ext-overlay-hide"
+            onClick={() => adjustScale(0.1)}
+            disabled={overlayScale >= 1.29}
+            aria-label="Suurenna overlayta"
+            title="Suurenna (+)"
+          >
+            +
+          </button>
           <button
             type="button"
             className="ext-overlay-hide"

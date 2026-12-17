@@ -540,64 +540,6 @@ export default function PlayerHub() {
               <span aria-hidden="true">↓</span></button>}
           </nav>}
         </div>}
-        {tab === 'slots' && station === 'claw' && (
-          <section className="player-panel" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-            <div>
-              <strong>🦾 Kourakone</strong>
-              <p style={{ margin: '4px 0 0', opacity: 0.85, fontSize: 13 }}>
-                Hinta: <b>{gold(clawRules.costCoins)}</b> · {clawRules.grabChancePercent} % mahdollisuus napata korttipakka tai kolikko!
-              </p>
-            </div>
-            <button
-              type="button"
-              className="player-button"
-              disabled={blocked || Boolean(clawAttempt) || balance < clawRules.costCoins}
-              onClick={() => void trade({ kind: 'claw' })}
-            >
-              {clawAttempt ? 'Koura nostaa…' : `🦾 Nosta kouralla · ${gold(clawRules.costCoins)}`}
-            </button>
-          </section>
-        )}
-        {tab === 'slots' && station === 'wheel' && (
-          <section className="player-panel" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-            <div>
-              <strong>🎡 Onnenpyörä</strong>
-              <p style={{ margin: '4px 0 0', opacity: 0.85, fontSize: 13 }}>
-                Sektorit: <b>0× Häviö</b>, <b>1× Omat takaisin</b>, <b>2×</b>, <b>3×</b>, <b>★ Jätti 5×</b> &amp; <b>★ Super 10×</b>!
-              </p>
-            </div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
-              {[0.5, 1, 2, 5].map((amt) => (
-                <button
-                  key={amt}
-                  type="button"
-                  className="player-button"
-                  aria-pressed={wheelBetCoins === amt}
-                  disabled={blocked || Boolean(wheelSpin)}
-                  onClick={() => setWheelBetCoins(amt)}
-                >
-                  {amt} 🪙
-                </button>
-              ))}
-              <button
-                type="button"
-                className="player-button"
-                disabled={blocked || Boolean(wheelSpin) || balance < wheelBetCoins}
-                onClick={() => void trade({ kind: 'wheel', betCents: Math.round(wheelBetCoins * 100) })}
-              >
-                {wheelSpin ? 'Pyörii…' : `🎡 Pyöräytä (${gold(wheelBetCoins)})`}
-              </button>
-              <button
-                type="button"
-                className="player-button"
-                disabled={blocked || Boolean(wheelSpin) || balance < 0.01}
-                onClick={() => void trade({ kind: 'wheel', all: true })}
-              >
-                🔥 All-in ({gold(balance)})
-              </button>
-            </div>
-          </section>
-        )}
         {tab === 'slots' && station === 'roulette' && <RouletteControls wagers={wagers} ready={casinoReady} rolling={rolling}
           place={placeRouletteBet} spin={spinRoulette} undo={blocked ? undefined : () => setRouletteChips(chips => chips.slice(0, -1))}
           clear={blocked ? undefined : () => setRouletteChips([])} />}

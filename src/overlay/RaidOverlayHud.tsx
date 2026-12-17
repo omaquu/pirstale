@@ -268,7 +268,10 @@ function RealCardBack25D({
 
   useLayoutEffect(() => {
     const ctx = canvasRef.current?.getContext('2d')
-    if (ctx) paintCardBack(ctx, card, scratchWear, wearSeed)
+    if (ctx) paintCardBack(ctx, card, scratchWear, wearSeed, () => {
+      const retry = canvasRef.current?.getContext('2d')
+      if (retry) paintCardBack(retry, card, scratchWear, wearSeed)
+    })
   }, [card, scratchWear, wearSeed])
 
   return (

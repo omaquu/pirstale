@@ -96,7 +96,10 @@ export function HeroCard({
     const ctx = panel.current?.getContext('2d')
     if (ctx) paintFace(ctx, card, lastAngle.current, cardWear, deltas, wearSeed)
     const bctx = backPanel.current?.getContext('2d')
-    if (bctx) paintCardBack(bctx, card, cardWear, wearSeed)
+    if (bctx) paintCardBack(bctx, card, cardWear, wearSeed, () => {
+      const retry = backPanel.current?.getContext('2d')
+      if (retry) paintCardBack(retry, card, cardWear, wearSeed)
+    })
     const wctx = wearPanel.current?.getContext('2d')
     if (wctx) paintWearOverlay(wctx, cardWear, wearSeed, true, lastAngle.current, true)
   }, [card, cardWear, deltas, wearSeed, showBack])

@@ -98,7 +98,9 @@ export function bossHpFor(bossId, slotCount, balance, rewards) {
   const count = Math.max(1, Math.min(MAX_RAID_SLOTS, slotCount))
   const baseline5 = rewards ? normalizeBossRewards(bossId, rewards).baseHp : boss.baseline5Hp
   const raidRamp = count > 5 ? 1 + ((count - 5) / 7) * 0.35 : 1
-  const baseHp = Math.max(115, baseline5 * (count / 5) * raidRamp)
+  // Easier solo (1 player) and duo (2 players) scaling so small offline/quiet raids are winnable without 1-shotting bosses.
+  const smallPartyHp = count === 1 ? 0.78 : count === 2 ? 0.85 : 1
+  const baseHp = Math.max(115, baseline5 * (count / 5) * raidRamp * smallPartyHp)
   return Math.round(baseHp * normalizeBossBalance(balance).hpMultiplier)
 }
 
@@ -443,6 +445,7 @@ export function rollChestDrops(round, simEntries) {
   let launchOffset = 750
   const rules = round.catalogRules ?? defaultCatalogRules
   const rewards = normalizeBossRewards(round.bossId, round.bossRewards)
+  const smallPartyLootMult = simEntries.length <= 2 ? 0.5 : 1
   const seasonSet = Array.isArray(round.seasonPacks) ? new Set(round.seasonPacks) : null
   const packAllowedInSeason = (packId) => !seasonSet || seasonSet.has(packId)
   const equipmentAvailable = packAllowedInSeason(equipmentPack.id) && packHasCards(equipmentPack.id, rules)
@@ -450,10 +453,10 @@ export function rollChestDrops(round, simEntries) {
     pack => packAllowedInSeason(pack.id) && catalogPackRule(pack.id, rules).raidChance === undefined,
   )
 
-  // 1. Equipment packs: guaranteed 1st (100% when equipDropMult > 0), then halving (50%, 25%, 12.5%...)
+  // 1. Equipment packs: guaranteed 1st (100% when equipDropMult > 0, halved for solo/duo), then halving (50%, 25%, 12.5%...)
   let equipChance = rewards.equipDropMult > 0 ? (catalogPackRule(equipmentPack.id, rules).raidChance ?? 1) : 0
   for (let i = 0; equipmentAvailable && equipChance > 0 && i < 6; i++) {
-    const effective = i === 0 ? Math.min(1, equipChance) : Math.min(0.95, equipChance * rewards.equipDropMult * luckMult)
+    const effective = (i === 0 ? Math.min(1, equipChance) : Math.min(0.95, equipChance * rewards.equipDropMult * luckMult)) * smallPartyLootMult
     if (Math.random() <= effective) {
       const winner = pickRecipient()
       drops.push({
@@ -473,10 +476,10 @@ export function rollChestDrops(round, simEntries) {
     }
   }
 
-  // 2. Hero packs: starts at 25%, then halving (12.5%, 6.25%...)
+  // 2. Hero packs: starts at 25%, then halving (12.5%, 6.25%...), halved for solo/duo (1-2 players)
   let heroChance = rewards.heroDropMult > 0 ? 0.25 : 0
   for (let i = 0; heroPacks.length && heroChance > 0 && i < 3; i++) {
-    const effective = Math.min(0.85, heroChance * rewards.heroDropMult * luckMult)
+    const effective = Math.min(0.85, heroChance * rewards.heroDropMult * luckMult) * smallPartyLootMult
     if (Math.random() <= effective) {
       const winner = pickRecipient()
       // Theme selection is finalized with the raid outcome, before its reveal.
@@ -503,8 +506,9 @@ export function rollChestDrops(round, simEntries) {
     if (!packAllowedInSeason(pack.id)) continue
     const explicitChance = catalogPackRule(pack.id, rules).raidChance
     const isSeasonShopBooster = seasonSet && boosterPacks.some(b => b.id === pack.id) && seasonSet.has(pack.id)
-    const chance = explicitChance ?? (isSeasonShopBooster && rewards.equipDropMult > 0 ? Math.min(0.6, 0.22 * rewards.equipDropMult * luckMult) : 0)
-    if (!chance || !packHasCards(pack.id, rules) || Math.random() >= chance) continue
+    const rawChance = explicitChance ?? (isSeasonShopBooster && rewards.equipDropMult > 0 ? Math.min(0.6, 0.22 * rewards.equipDropMult * luckMult) : 0)
+    const chance = rawChance * smallPartyLootMult
+    if (!chance || !packHasCards(pack.id, rules) || Math.random() > chance) continue
     const winner = pickRecipient()
     drops.push({
       id: nextId(), kind: 'hero', packId: pack.id, slotId: winner.slot.id, profile: winner.slot.profile,
@@ -665,7 +669,8 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
   if (round.bossId === 'jackpot') return resolveJackpotRound(round)
   const boss = bosses[round.bossId] ?? bosses[defaultRaidBoss]
   const balance = normalizeBossBalance(round.bossBalance)
-  const incomingDamage = amount => bossDamage(Math.max(1, Math.round(amount * balance.damageMultiplier)), round.weather, round.weatherRules)
+  const smallPartyDmg = round.slots.length === 1 ? 0.58 : round.slots.length === 2 ? 0.74 : 1
+  const incomingDamage = amount => bossDamage(Math.max(1, Math.round(amount * balance.damageMultiplier * smallPartyDmg)), round.weather, round.weatherRules)
   const damageAgainstBoss = amount => Math.max(1, Math.round(amount / balance.durabilityMultiplier))
   const timeline = []
   const auras = partyAuras(round.slots)
@@ -2556,9 +2561,10 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
   const rankedSim = [...sim].sort((a, b) => contribution(b.report) - contribution(a.report))
 
   const weatherMultiplier = 1 + weatherDropBonus(round.weather, round.weatherRules)
+  const smallPartyGoldMult = sim.length <= 2 ? 0.5 : 1
   const rewards = normalizeBossRewards(round.bossId, round.bossRewards)
   const baseGoldCents = Math.round(rewards.goldReward * 100)
-  const goldPotCents = Math.round((baseGoldCents + auras.lootQuantity) * weatherMultiplier)
+  const goldPotCents = Math.round((baseGoldCents + auras.lootQuantity) * weatherMultiplier * smallPartyGoldMult)
   const combatReport = rankedSim.map(s => {
     s.report.survived = s.hp > 0
     return s.report
@@ -2823,10 +2829,10 @@ export function createWorkshopEngine({
       const weatherRules = weatherRulesFor(state.rules?.bosses)
       const boundary = hour * bossHourMs
       const deferred = state.round.id !== previousId && previousPhase === 'REWARD' && now - boundary < playWindowMs
-      const starts = deferred || (state.waitlist.length && now >= boundary + playWindowMs) ? now : boundary
-      const round = now < starts + playWindowMs
-        ? recruitmentRound(bossId, starts, playWindowMs, balance, state.rules?.catalog, rewards, seasonPacks, true, weatherRules, state.rules?.bosses)
-        : makeIdleRound(bossId, balance)
+      // Always grant a full recruitment window if an hourly boss arrived late (e.g. offline/restart/dungeon),
+      // so the boss never flashes in and disappears instantly!
+      const starts = deferred || now >= boundary + playWindowMs ? now : boundary
+      const round = recruitmentRound(bossId, starts, playWindowMs, balance, state.rules?.catalog, rewards, seasonPacks, true, weatherRules, state.rules?.bosses)
       const placed = round.phase === 'PLAY_CARD' && state.waitlist.length
         ? await seatWaitingPlayers(round, state.waitlist) : { round, waitlist: state.waitlist }
       state = await saveTable({ ...state, bossHour: hour, bossId, scheduledBossId: surprise ? previousScheduled : bossId,

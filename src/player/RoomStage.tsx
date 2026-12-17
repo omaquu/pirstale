@@ -50,8 +50,8 @@ const shots = {
     hall: { eye: [.1, 2.38, 5.55], look: [.12, 1.05, -.85] },
     machine: { eye: [-2.5, 1.8, 3.15], look: [-2.95, 1.35, -.8] },
     roulette: { eye: [1.14, 3.3, 3.25], look: [1.12, 1.22, -.4] },
-    claw: { eye: [-3.35, 1.74, 0.15], look: [-6.5, 1.48, 0.15] },
-    wheel: { eye: [3.35, 1.74, 0.15], look: [6.5, 1.56, 0.15] },
+    claw: { eye: [-4.45, 1.74, 0.35], look: [-7.65, 1.48, 0.35] },
+    wheel: { eye: [4.45, 1.74, 0.35], look: [7.65, 1.56, 0.35] },
     // Close-up of the roulette dealer for the test table's hall preview.
     dealer: { eye: [1.76, 2.16, -.2], look: [1.8, 2.02, -1.57] },
   },

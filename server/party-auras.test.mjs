@@ -79,8 +79,12 @@ test('legendary passive changes actual incoming damage on an unarmored teammate'
 
 test('rain and the raid loot aura compose without rounding away either reward', t => {
   t.mock.method(Math, 'random', () => .05)
-  const slots = lineup('yobrokadi', null)
-  const battle = resolveBattle({ bossId, bossName: bossId, weather: 'rain', bossMaxHp: 1, slots }, () => 1)
+  const duoSlots = lineup('yobrokadi', null)
+  const duoBattle = resolveBattle({ bossId, bossName: bossId, weather: 'rain', bossMaxHp: 1, slots: duoSlots }, () => 1)
+  // Solo/duo (1-2 players) raids receive 50% reduced gold loot (round(143 * 0.5) = 72).
+  assert.equal(duoBattle.combatReport.reduce((sum, r) => sum + Math.round(100 * r.goldWon), 0), 72)
+  const trioSlots = lineup('yobrokadi', null, null)
+  const battle = resolveBattle({ bossId, bossName: bossId, weather: 'rain', bossMaxHp: 1, slots: trioSlots }, () => 1)
   assert.equal(battle.combatReport.reduce((sum, r) => sum + Math.round(100 * r.goldWon), 0), 143)
   const copy = battle.chestDrops.find(drop => drop.weatherBonus && drop.partyLootBonus)
   assert.ok(copy)

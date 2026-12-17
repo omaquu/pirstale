@@ -43,13 +43,50 @@ export function normalizeCasinoRules(raw) {
 }
 
 const OVERLAY_ANCHORS = ['top-right', 'top-left', 'bottom-right', 'bottom-left', 'top-center', 'bottom-center']
+const HUD_ANCHORS = ['top-left', 'top-center', 'top-right', 'bottom-left', 'bottom-center', 'bottom-right']
 
 function clampNumber(value, min, max, fallback) {
   const num = Number(value)
   return Number.isFinite(num) ? Math.min(max, Math.max(min, num)) : fallback
 }
 
-/** OBS overlay layout settings saved by the admin for raid table & hourly lootbox. */
+function normalizeOverlayHud(raw) {
+  const s = isRecord(raw) ? raw : {}
+  /** @type {'top-left' | 'top-center' | 'top-right' | 'bottom-left' | 'bottom-center' | 'bottom-right'} */
+  const bossBarAnchor = HUD_ANCHORS.includes(s.overlayBossBarAnchor) ? s.overlayBossBarAnchor : 'bottom-center'
+  /** @type {'top-left' | 'top-center' | 'top-right' | 'bottom-left' | 'bottom-center' | 'bottom-right'} */
+  const deckAnchor = HUD_ANCHORS.includes(s.overlayDeckAnchor) ? s.overlayDeckAnchor : 'bottom-left'
+  /** @type {'top-left' | 'top-center' | 'top-right' | 'bottom-left' | 'bottom-center' | 'bottom-right'} */
+  const bossCardAnchor = HUD_ANCHORS.includes(s.overlayBossCardAnchor) ? s.overlayBossCardAnchor : 'bottom-right'
+  /** @type {'row' | 'fan'} */
+  const deckLayout = s.overlayDeckLayout === 'fan' ? 'fan' : 'row'
+  /** @type {'left' | 'right'} */
+  const deckDirection = s.overlayDeckDirection === 'left' ? 'left' : 'right'
+  return {
+    overlayBossBarEnabled: Boolean(s.overlayBossBarEnabled),
+    overlayBossBarAnchor: bossBarAnchor,
+    overlayBossBarOffsetX: clampNumber(s.overlayBossBarOffsetX, -500, 500, 0),
+    overlayBossBarOffsetY: clampNumber(s.overlayBossBarOffsetY, -500, 500, 0),
+    overlayBossBarScale: clampNumber(s.overlayBossBarScale, 0.3, 2, 0.78),
+    overlayDeckEnabled: Boolean(s.overlayDeckEnabled),
+    overlayDeckLayout: deckLayout,
+    overlayDeckDirection: deckDirection,
+    overlayDeckOverlap: clampNumber(s.overlayDeckOverlap, 0, 120, 53),
+    overlayActiveCardOnBossBar: s.overlayActiveCardOnBossBar !== undefined ? Boolean(s.overlayActiveCardOnBossBar) : false,
+    overlayDeckAnchor: deckAnchor,
+    overlayDeckOffsetX: clampNumber(s.overlayDeckOffsetX, -500, 500, 0),
+    overlayDeckOffsetY: clampNumber(s.overlayDeckOffsetY, -500, 500, 0),
+    overlayDeckScale: clampNumber(s.overlayDeckScale, 0.3, 2, 0.88),
+    overlayDeckFanAngle: clampNumber(s.overlayDeckFanAngle, 0, 45, 14),
+    overlayBossCardEnabled: Boolean(s.overlayBossCardEnabled),
+    overlayBossCardAnchor: bossCardAnchor,
+    overlayBossCardOffsetX: clampNumber(s.overlayBossCardOffsetX, -500, 500, 0),
+    overlayBossCardOffsetY: clampNumber(s.overlayBossCardOffsetY, -500, 500, 0),
+    overlayBossCardScale: clampNumber(s.overlayBossCardScale, 0.3, 2, 1),
+  }
+}
+
+/** OBS overlay layout settings saved by the admin for raid table, HUD & lootboxes. */
 export function normalizeOverlayRules(raw) {
   const source = isRecord(raw) ? raw : {}
   return {
@@ -63,6 +100,9 @@ export function normalizeOverlayRules(raw) {
     dropScale: clampNumber(source.dropScale, 0.5, 1.5, 1),
     dropIntervalMinutes: Math.round(clampNumber(source.dropIntervalMinutes, 5, 240, 60)),
     dropChancePercent: Math.round(clampNumber(source.dropChancePercent, 1, 100, 100)),
+    randomChestIntervalMinutes: Math.round(clampNumber(source.randomChestIntervalMinutes, 0, 240, 25)),
+    promoIntervalMinutes: Math.round(clampNumber(source.promoIntervalMinutes, 0, 480, 150)),
+    hud: normalizeOverlayHud(source.hud),
   }
 }
 
@@ -102,7 +142,10 @@ export function updateGameRules(current, input) {
   const next = { ...current, revision: current.revision + 1 }
   if (Object.hasOwn(input, 'overlay')) {
     if (!isRecord(input.overlay)) throw new Error('OBS-asetukset ovat virheelliset.')
-    next.overlay = normalizeOverlayRules({ ...current.overlay, ...input.overlay })
+    const mergedHud = isRecord(input.overlay.hud)
+      ? { ...(current.overlay?.hud ?? {}), ...input.overlay.hud }
+      : current.overlay?.hud
+    next.overlay = normalizeOverlayRules({ ...current.overlay, ...input.overlay, hud: mergedHud })
   }
   if (Object.hasOwn(input, 'casino')) {
     if (!isRecord(input.casino) || JSON.stringify(input.casino).length > 16000) throw new Error('Pelisalin asetukset ovat virheelliset.')

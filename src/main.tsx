@@ -4502,7 +4502,9 @@ function Overlay() {
     || (roundActive && round.weather === 'rain')
   const sceneSunlight = (wowPlayerActive && wowPlayerRainPreview) || (roundActive && round.weather === 'sunlight')
   const sceneSandstorm = sandwormActive ? sandwormStormPreview : gunslingerActive ? gunslingerWeatherPreview === 'sandstorm' : round?.weather === 'sandstorm'
-  const devHud = useDevRenderSettings()
+  const rawDevHud = useDevRenderSettings()
+  const serverHud = table?.rules?.overlay?.hud
+  const devHud = !controls && serverHud ? { ...rawDevHud, ...serverHud } : rawDevHud
   const sceneMaxHp = roundView ? roundView.bossMaxHp : kela ? bossHpFor('kela', kelaCount, undefined, undefined) : practiceMaxHealth
   const sceneHp = Number.isFinite(chestOpenAt) ? 0 : kalmaActive ? kalmaPreview.hp : roundView ? roundView.bossHp : arenaEmbed || kela ? sceneMaxHp : localBossHp
   const sceneDefeatAt = round?.defeatedAt !== undefined && roundView?.bossHp === 0
@@ -4525,6 +4527,33 @@ function Overlay() {
     transform: `translate(${overlayLayout.tableOffsetX ?? 0}%, ${overlayLayout.tableOffsetY ?? 0}%) scale(${overlayLayout.tableScale ?? 1})`,
     transformOrigin: 'center center',
   } : undefined
+
+  const obsIdleRef = useRef(obsIdleFade)
+  obsIdleRef.current = obsIdleFade
+  useEffect(() => {
+    if (controls || !import.meta.env.PROD) return
+    let initialBuild: string | null = null
+    let pendingReload = false
+    let stopped = false
+    const check = async () => {
+      try {
+        const res = await fetch(`${basePath}version.json?t=${Date.now()}`, { cache: 'no-store' })
+        if (!res.ok) return
+        const data = await res.json() as { build?: string }
+        if (!data?.build || stopped) return
+        if (initialBuild === null) { initialBuild = data.build; return }
+        if (data.build !== initialBuild) pendingReload = true
+        if (pendingReload && obsIdleRef.current) {
+          // Force Chromium/OBS HTTP cache to revalidate index.html before reloading without changing the URL.
+          await fetch(location.href, { cache: 'reload' }).catch(() => {})
+          location.reload()
+        }
+      } catch { /* ignore transient offline errors */ }
+    }
+    void check()
+    const timer = window.setInterval(check, 60000)
+    return () => { stopped = true; clearInterval(timer) }
+  }, [])
 
   return (
     <main className={`${preview && backdrop ? 'overlay checkerboard' : 'overlay'}${obsIdleFade ? ' obs-hidden' : ''}${devEmbedded ? ' dev-embedded' : ''}`}
@@ -4648,7 +4677,7 @@ function Overlay() {
         <Suspense fallback={null}><JackpotHud show={roundView.jackpotShow} /></Suspense>
       ) : null}
 
-      {(devHud.overlayBossBarEnabled || devHud.overlayDeckEnabled || devHud.overlayBossCardEnabled) && !casinoHallPreview && !auctionHallPreview && (roundView ? roundView.bossId : bossId) !== 'jackpot' && (() => {
+      {(devHud.overlayBossBarEnabled || devHud.overlayDeckEnabled || devHud.overlayBossCardEnabled) && !obsIdleFade && !casinoHallPreview && !auctionHallPreview && (roundView ? roundView.bossId : bossId) !== 'jackpot' && (() => {
         const hudBossId = roundView ? roundView.bossId : bossId
         const activeTrial =
           kela ? roundView?.kelaTrial ?? kelaIntro
@@ -5251,6 +5280,8 @@ const UsvaGallery = lazy(() => import('./viewer/UsvaGallery'))
 const StreamDemo = lazy(() => import('./admin/StreamDemo'))
 const PackDrop = lazy(() => import('./overlay/drop/PackDrop'))
 const DungeonOverlayWidget = lazy(() => import('./overlay/DungeonOverlayWidget'))
+const HomePage = lazy(() => import('./home/HomePage'))
+const homePage = !forcedView && relativePath === '/' && !previewQuery.has('obs') && !previewQuery.has('preview') && !previewQuery.has('arena')
 const dropOnly = relativePath === '/overlay' && previewQuery.get('mode') === 'drop'
 const dungeonObsPreview = relativePath === '/overlay' && previewQuery.get('mode') === 'dungeon-obs'
 const dropAlert = <ViewErrorBoundary fallback={null}><Suspense fallback={null}><PackDrop /></Suspense></ViewErrorBoundary>
@@ -5259,7 +5290,11 @@ const dungeonPreview = relativePath === '/overlay' && (preview || !controls) && 
 const scenePreview = preview && relativePath === '/overlay' ? previewQuery.get('scene') : null
 const minotaurPreview = preview && relativePath === '/overlay' && previewQuery.get('arena') === 'minotaurus'
 createRoot(document.getElementById('root')!).render(
-  dropOnly ? dropAlert : dungeonObsPreview ? dungeonObsAlert : relativePath === '/demo' ? (
+  homePage ? (
+    <ViewErrorBoundary fallback={<p role="alert">Etusivu ei latautunut.</p>}>
+      <Suspense fallback={null}><HomePage /></Suspense>
+    </ViewErrorBoundary>
+  ) : dropOnly ? dropAlert : dungeonObsPreview ? dungeonObsAlert : relativePath === '/demo' ? (
     <ViewErrorBoundary fallback={<p role="alert">Striimidemo ei latautunut.</p>}>
       <Suspense fallback={null}><StreamDemo /></Suspense>
     </ViewErrorBoundary>

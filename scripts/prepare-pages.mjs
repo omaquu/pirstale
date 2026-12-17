@@ -12,5 +12,7 @@ for (const route of ['viewer', 'korttipaja', 'play', 'overlay', 'admin', 'demo']
   copyFileSync(indexHtml, join(dir, 'index.html'))
 }
 writeFileSync(join(distDir, '.nojekyll'), '')
+const buildId = (process.env.GITHUB_SHA || String(Date.now())).slice(0, 16)
+writeFileSync(join(distDir, 'version.json'), JSON.stringify({ build: buildId, at: Date.now() }) + '\n')
 copyFileSync(indexHtml, join(distDir, 'overlay', 'Iki-Turso-Meripoyta.html'))
-console.log('Prepared GitHub Pages SPA routes in dist/ (404.html, viewer/, korttipaja/, play/, overlay/, admin/, demo/, .nojekyll)')
+console.log('Prepared GitHub Pages SPA routes in dist/ (404.html, viewer/, korttipaja/, play/, overlay/, admin/, demo/, .nojekyll, version.json)')

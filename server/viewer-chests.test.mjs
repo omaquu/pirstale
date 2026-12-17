@@ -1,0 +1,101 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { DatabaseSync } from 'node:sqlite'
+import { readFileSync, readdirSync } from 'node:fs'
+import { createViewerChests, FOUND_ALERT_MS, MAX_PERSONAL_CHESTS } from './viewer-chests.mjs'
+import { twitchIdToUuid } from '../worker/workshop-api.ts'
+
+function setup(t, pickFn) {
+  const db = new DatabaseSync(':memory:')
+  t.after(() => db.close())
+  const dir = new URL('../migrations/', import.meta.url)
+  for (const name of readdirSync(dir).sort()) db.exec(readFileSync(new URL(name, dir), 'utf8'))
+  const sent = []
+  let now = 10_000_000
+  let live = true
+  const chat = {
+    isLive: async () => live,
+    roster: async () => [{ id: '101', name: 'Aava', provider: 'twitch' }],
+    send: async text => { sent.push(text) },
+  }
+  const vc = createViewerChests({
+    db,
+    chat,
+    profileId: twitchIdToUuid,
+    clock: () => now,
+    pick: pickFn ?? (() => 0),
+  })
+  const advance = ms => { now += ms }
+  const profile = async id => JSON.parse(db.prepare('SELECT data FROM profiles WHERE id=?').get(await twitchIdToUuid(id))?.data ?? '{}')
+  return { db, vc, sent, advance, profile, setLive: v => { live = v }, now: () => now }
+}
+
+test('random chest caps at 3/3, emits 10s found alert, and !chests / !open opens all at once', async t => {
+  // pick: 0 for eligible[0], then roll=30 (equipment), roll=5 (usvavala)
+  const picks = [0, 0, 0, 30, 5]
+  const f = setup(t, n => (picks.length ? picks.shift() % n : 0))
+
+  // Initially 0/3
+  await f.vc.handleMessage({ id: '101', name: 'Aava', text: '!chests', provider: 'twitch' })
+  assert.match(f.sent.at(-1), /0\/3 avaamatonta arkkua/)
+
+  // Award 1st, 2nd, 3rd chests (cap at 3)
+  const r1 = await f.vc.triggerRandomChest()
+  assert.equal(r1.ok, true)
+  assert.equal(r1.chests, 1)
+  assert.equal(r1.alert.kind, 'found')
+  assert.equal(r1.alert.endsAt - r1.alert.changedAt, FOUND_ALERT_MS)
+  assert.match(f.sent.at(-1), /LÖYSI ARKUN! \(1\/3\)/)
+
+  f.advance(11000)
+  const r2 = await f.vc.triggerRandomChest()
+  assert.equal(r2.chests, 2)
+  f.advance(11000)
+  const r3 = await f.vc.triggerRandomChest()
+  assert.equal(r3.chests, MAX_PERSONAL_CHESTS)
+
+  // 4th attempt: Aava is full (3/3), no eligible viewers left
+  f.advance(11000)
+  const r4 = await f.vc.triggerRandomChest()
+  assert.equal(r4.ok, false)
+
+  // !chests reports 3/3
+  f.advance(4000)
+  await f.vc.handleMessage({ id: '101', name: 'Aava', text: '!chests', provider: 'twitch' })
+  assert.match(f.sent.at(-1), /3\/3 avaamatonta arkkua/)
+
+  // !open opens all 3 chests at once and queues sequential OBS alert
+  f.advance(4000)
+  await f.vc.handleMessage({ id: '101', name: 'Aava', text: '!OPEN', provider: 'twitch' })
+  const prof = await f.profile('101')
+  assert.equal(prof.personalChests, 0)
+  assert.equal((prof.packs ?? 0) + (prof.heroPackInventory?.usvavala ?? 0) + (prof.heroPackInventory?.weapons ?? 0) > 0, true)
+  const alert = f.vc.publicAlert()
+  assert.equal(alert.kind, 'opened')
+  assert.equal(alert.count, 3)
+  assert.equal(alert.items.length, 3)
+  assert.match(f.sent.at(-1), /avasi 3 arkkua/)
+})
+
+test('!gold, !kortit, !boss, !pirstale commands and periodic promo message work', async t => {
+  const f = setup(t)
+  const key = await twitchIdToUuid('202')
+  f.db.prepare('INSERT INTO profiles VALUES (?, ?, ?)').run(key, JSON.stringify({ gold: 4.5, packs: 2, personalChests: 1 }), f.now())
+
+  await f.vc.handleMessage({ id: '202', name: 'Kajo', text: '!gold', provider: 'twitch' })
+  assert.match(f.sent.at(-1), /4,50 kolikkoa/)
+
+  f.advance(4000)
+  await f.vc.handleMessage({ id: '202', name: 'Kajo', text: '!kortit', provider: 'twitch' })
+  assert.match(f.sent.at(-1), /2 korttipakkaa.*1\/3 arkkua/)
+
+  f.advance(4000)
+  await f.vc.handleMessage({ id: '202', name: 'Kajo', text: '!pirstale', provider: 'twitch' })
+  assert.match(f.sent.at(-1), /https:\/\/omaquu\.github\.io\/pirstale\//)
+
+  // Periodic promo fires after default 150 minutes while live
+  await f.vc.tick()
+  f.advance(151 * 60 * 1000)
+  await f.vc.tick()
+  assert.ok(f.sent.some(m => m.includes('https://omaquu.github.io/pirstale/') && m.includes('!open')))
+})

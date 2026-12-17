@@ -66,6 +66,7 @@ export function createChatBotManager({
   env = process.env,
   onClaim,
   onJoin,
+  onMessage,
   fetchImpl = globalThis.fetch,
   WebSocketImpl = globalThis.WebSocket,
   now = Date.now,
@@ -249,7 +250,6 @@ export function createChatBotManager({
         const text = typeof event?.message?.text === 'string' ? event.message.text.trim() : ''
         if (!conn.subscription || sub?.id !== conn.subscription || sub?.type !== 'channel.chat.message') return
         if (event?.broadcaster_user_id !== conn.channelId || event?.source_broadcaster_user_id != null) return
-        if (text !== '!claim' && text !== '!join') return
         const id = event.chatter_user_id
         const name = event.chatter_user_name || event.chatter_user_login
         const messageId = event.message_id
@@ -257,9 +257,11 @@ export function createChatBotManager({
         if (!validNumericId(id) || !nonempty(name) || !nonempty(messageId) || twitchRecent.has(messageId) || !Number.isFinite(at)) return
         twitchRecent.add(messageId)
         if (twitchRecent.size > 10000) twitchRecent.delete(twitchRecent.values().next().value)
+        const low = text.toLowerCase()
         try {
-          if (text === '!join') await onJoin?.({ id, name, messageId, at, provider: 'twitch' })
-          else await onClaim?.({ id, name, messageId, at, provider: 'twitch' })
+          if (low === '!join') await onJoin?.({ id, name, messageId, at, provider: 'twitch' })
+          else if (low === '!claim') await onClaim?.({ id, name, messageId, at, provider: 'twitch' })
+          else await onMessage?.({ id, name, text, messageId, at, provider: 'twitch' })
         } catch {
           console.warn('twitch_chatbot_command_failed')
         }
@@ -651,7 +653,7 @@ export function createChatBotManager({
     const sender = data?.sender
     const messageId = data?.message_id
     const at = Date.parse(data?.created_at)
-    if ((content !== '!claim' && content !== '!join') || data?.broadcaster?.user_id !== kickChannelId() ||
+    if (data?.broadcaster?.user_id !== kickChannelId() ||
         sender?.is_anonymous !== false || !Number.isSafeInteger(sender?.user_id) || sender.user_id <= 0 ||
         !nonempty(messageId) || !fresh(at)) {
       return new Response(null, { status: 204 })
@@ -664,8 +666,10 @@ export function createChatBotManager({
     kickSeen.set(messageId, curNow + 330000)
     try {
       const name = typeof sender.username === 'string' ? sender.username : ''
-      if (content === '!join') await onJoin?.({ id: String(sender.user_id), name, messageId, at, provider: 'kick' })
-      else await onClaim?.({ id: String(sender.user_id), name, messageId, at, provider: 'kick' })
+      const low = content.toLowerCase()
+      if (low === '!join') await onJoin?.({ id: String(sender.user_id), name, messageId, at, provider: 'kick' })
+      else if (low === '!claim') await onClaim?.({ id: String(sender.user_id), name, messageId, at, provider: 'kick' })
+      else await onMessage?.({ id: String(sender.user_id), name, text: content, messageId, at, provider: 'kick' })
       return new Response(null, { status: 204 })
     } catch {
       kickSeen.delete(messageId)
@@ -695,6 +699,17 @@ export function createChatBotManager({
       if (kickAvailable && kickGrant?.access_token) checks.push(isKickLive())
       if (!checks.length) return false
       return (await Promise.all(checks)).some(Boolean)
+    },
+    async roster() {
+      if (!twitchAvailable || !twitchGrant?.user_id) return []
+      try {
+        const broadcasterId = await twitchChannelId()
+        const q = new URLSearchParams({ broadcaster_id: broadcasterId, moderator_id: twitchGrant.user_id, first: '100' })
+        const res = await twitchHelix(`chat/chatters?${q}`)
+        return Array.isArray(res?.data)
+          ? res.data.map(row => ({ id: row.user_id, name: row.user_name || row.user_login, provider: 'twitch' })).filter(r => validNumericId(r.id) && nonempty(r.name))
+          : []
+      } catch { return [] }
     },
     send: sendAll,
     handleAdminRequest,

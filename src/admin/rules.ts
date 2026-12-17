@@ -61,6 +61,28 @@ export type BossRules = RotationSelection & {
 }
 
 export type OverlayAnchor = 'top-right' | 'top-left' | 'bottom-right' | 'bottom-left' | 'top-center' | 'bottom-center'
+export type OverlayHudRules = {
+  overlayBossBarEnabled: boolean
+  overlayBossBarAnchor: OverlayAnchor
+  overlayBossBarOffsetX: number
+  overlayBossBarOffsetY: number
+  overlayBossBarScale: number
+  overlayDeckEnabled: boolean
+  overlayDeckLayout: 'row' | 'fan'
+  overlayDeckDirection: 'left' | 'right'
+  overlayDeckOverlap: number
+  overlayActiveCardOnBossBar: boolean
+  overlayDeckAnchor: OverlayAnchor
+  overlayDeckOffsetX: number
+  overlayDeckOffsetY: number
+  overlayDeckScale: number
+  overlayDeckFanAngle: number
+  overlayBossCardEnabled: boolean
+  overlayBossCardAnchor: OverlayAnchor
+  overlayBossCardOffsetX: number
+  overlayBossCardOffsetY: number
+  overlayBossCardScale: number
+}
 export type OverlayRules = {
   tableScale: number
   tableOffsetX: number
@@ -71,6 +93,9 @@ export type OverlayRules = {
   dropScale: number
   dropIntervalMinutes?: number
   dropChancePercent?: number
+  randomChestIntervalMinutes?: number
+  promoIntervalMinutes?: number
+  hud?: OverlayHudRules
 }
 export type CatalogStatus = 'approved' | 'pending' | 'vaulted'
 export type CardRule = { status?: CatalogStatus; weight?: number; stats?: Record<string, number> }

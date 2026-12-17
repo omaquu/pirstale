@@ -6,9 +6,11 @@ import { DatabaseSync } from 'node:sqlite'
 import { bossHourMs, publicTableState } from './workshop-core.mjs'
 import { createSqliteD1 } from './sqlite-d1.mjs'
 import { corsHeaders, createRaidEngine, MAX_RULES_BODY_BYTES, playerLoginRequest, twitchIdToUuid, workshopRequest } from '../worker/workshop-api.ts'
+import { verifySession } from '../worker/player-auth.ts'
 import { createDrops } from './hourly-drop.mjs'
 import { createServerUpdater } from './server-update.mjs'
 import { createChatBotManager } from './chat-bot-auth.mjs'
+import { createViewerChests } from './viewer-chests.mjs'
 import { normalizeOverlayRules } from '../src/cards/gameRules.mjs'
 
 const databasePath = process.env.PIRSTALE_SQLITE_PATH
@@ -76,10 +78,12 @@ if (requestedProviders.size) {
     delete env.PIRSTALE_DROP_PROVIDER
   }
 }
+let viewerChests
 const chatBots = createChatBotManager({
   env,
   onClaim: event => activeDrops().claim(event),
   onJoin: event => handleChatJoin(event, event.provider),
+  onMessage: event => viewerChests?.handleMessage(event),
 })
 function bridgeProviders() {
   const set = new Set([...chats.keys(), ...chatBots.connectedProviders()])
@@ -93,7 +97,16 @@ const bridgeChat = {
     if (!checks.length) return false
     return (await Promise.all(checks)).some(Boolean)
   },
-  async roster() { return [] },
+  async roster() {
+    const list = []
+    if (typeof chat?.roster === 'function') {
+      try { list.push(...(await chat.roster())) } catch {}
+    }
+    if (chatBots.hasAny()) {
+      try { list.push(...(await chatBots.roster())) } catch {}
+    }
+    return list
+  },
   async send(text) {
     const targets = []
     if (chat) targets.push(chat.send(text))
@@ -103,6 +116,12 @@ const bridgeChat = {
     if (!results.some(r => r.status === 'fulfilled')) throw new Error('All chat sends failed')
   },
 }
+viewerChests = createViewerChests({
+  db: database,
+  chat: bridgeChat,
+  profileId: twitchIdToUuid,
+  exclude: (env.PIRSTALE_DROP_EXCLUDE || '').split(','),
+})
 if (chat || chatBots.hasAny()) {
   const providers = bridgeProviders()
   drops = createDrops({
@@ -186,8 +205,37 @@ const server = createServer({ requestTimeout: 15000, headersTimeout: 10000 }, as
     if (isDropsRead) {
       const cors = {'Cache-Control':'no-store','Access-Control-Allow-Origin':origin || '*',Vary:'Origin'}
       if (method !== 'GET') return outgoing.writeHead(405, {...cors,Allow:'GET'}).end()
-      const payload = (drops ?? manualDrops)?.publicState() ?? { now: Date.now(), drop: null, overlay: readOverlayLayout() }
+      const basePayload = (drops ?? manualDrops)?.publicState() ?? { now: Date.now(), drop: null, overlay: readOverlayLayout() }
+      const payload = { ...basePayload, chestAlert: viewerChests.publicAlert() }
       return outgoing.writeHead(200,{...cors,'Content-Type':'application/json'}).end(JSON.stringify(payload))
+    }
+    const isAdminChest = url.pathname === '/api/workshop/table' && url.searchParams.has('admin_chest')
+    if (isAdminChest) {
+      const reqHeaders = new Headers()
+      for (const [name, values] of Object.entries(incoming.headersDistinct)) for (const value of values) reqHeaders.append(name, value)
+      const cors = corsHeaders(new Request(url, { method, headers: reqHeaders }))
+      if (method === 'OPTIONS') return outgoing.writeHead(204, cors).end()
+      if (method !== 'POST') return outgoing.writeHead(405, { ...cors, Allow: 'POST, OPTIONS' }).end()
+      if (!hasAdminToken(reqHeaders.get('X-Pirstale-Admin'))) {
+        return outgoing.writeHead(403, { ...cors, 'Content-Type': 'application/json' }).end(JSON.stringify({ error: 'broadcaster_only' }))
+      }
+      const res = await viewerChests.triggerRandomChest({ testFallback: true })
+      return outgoing.writeHead(res.status, { ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(res))
+    }
+    const isOpenPersonalChests = url.pathname === '/api/workshop/table' && url.searchParams.has('open_personal_chests')
+    if (isOpenPersonalChests) {
+      const reqHeaders = new Headers()
+      for (const [name, values] of Object.entries(incoming.headersDistinct)) for (const value of values) reqHeaders.append(name, value)
+      const cors = corsHeaders(new Request(url, { method, headers: reqHeaders }))
+      if (method === 'OPTIONS') return outgoing.writeHead(204, cors).end()
+      if (method !== 'POST') return outgoing.writeHead(405, { ...cors, Allow: 'POST, OPTIONS' }).end()
+      const auth = reqHeaders.get('Authorization') ?? ''
+      const session = auth.startsWith('Player ') ? await verifySession(auth.slice(7).trim(), env.PLAYER_SESSION_SECRET) : null
+      if (!session) {
+        return outgoing.writeHead(401, { ...cors, 'Content-Type': 'application/json' }).end(JSON.stringify({ error: 'Kirjaudu sisään avataksesi arkut.' }))
+      }
+      const res = viewerChests.openChestsByKey(session.profileId, session.name, session.provider || 'twitch')
+      return outgoing.writeHead(res.status, { ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(res))
     }
     const isAdminDrop = url.pathname === '/api/admin/drop'
       || (url.pathname === '/api/workshop/table' && url.searchParams.has('admin_drop'))
@@ -255,6 +303,7 @@ server.listen(port, '127.0.0.1', () => {
   const step = () => {
     const active = drops ?? (chatBots.hasAny() ? activeDrops() : manualDrops)
     void active?.tick().catch(error => console.warn('hourly_drop_failed', error?.name))
+    void viewerChests.tick().catch(() => {})
     void engine.reconcile(Date.now()).catch(() => {})
   }
   chatBots.start()

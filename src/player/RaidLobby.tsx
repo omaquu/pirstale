@@ -113,6 +113,30 @@ export function PlayerInventory({
   const [openTarget, setOpenTarget] = useState<OwnedPackEntry | null>(null)
   const [opening, setOpening] = useState(false)
   const [packError, setPackError] = useState('')
+  const [chestBusy, setChestBusy] = useState(false)
+  const [chestNotice, setChestNotice] = useState('')
+  const personalChests = table?.personalChests ?? 0
+
+  async function openPersonalChests() {
+    if (chestBusy || !connected || personalChests <= 0) return
+    setChestBusy(true)
+    setChestNotice('')
+    try {
+      const response = await workshopFetch('?open_personal_chests=1', { method: 'POST', signal: AbortSignal.timeout(8000) })
+      const body = await response.json().catch(() => null) as { ok?: boolean; count?: number; items?: { label: string }[]; error?: string } | null
+      if (!response.ok || !body?.ok) {
+        setChestNotice(body?.error ?? 'Arkkujen avaus epäonnistui.')
+      } else {
+        const list = (body.items ?? []).map(i => i.label).join(' + ')
+        setChestNotice(`Avasit ${body.count ?? 1} arkkua: ${list}!`)
+        window.dispatchEvent(new Event('pirstale:inventory'))
+      }
+    } catch {
+      setChestNotice('Yhteysvirhe arkkujen avauksessa.')
+    } finally {
+      setChestBusy(false)
+    }
+  }
 
   const heroes = table?.heroes ?? []
   const activeHeroId = table?.active ?? table?.ownDraft?.hero?.id
@@ -326,6 +350,21 @@ export function PlayerInventory({
         {title}{unread.includes(id) && <span className="vault-notice" aria-label="Uutta saalista">!</span>}
       </button>)}
     </nav>
+
+    {(personalChests > 0 || chestNotice) && (
+      <div className="player-feedback" role="status" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
+        <span>
+          {personalChests > 0
+            ? `📦 Löydetyt arkut: ${personalChests}/3 avaamatonta — voit avata myös chatissa (!open)`
+            : chestNotice}
+        </span>
+        {personalChests > 0 && (
+          <button type="button" className="player-button" disabled={chestBusy || !connected} onClick={() => void openPersonalChests()}>
+            {chestBusy ? 'Avataan…' : `Avaa kaikki arkut (${personalChests})`}
+          </button>
+        )}
+      </div>
+    )}
 
     <section hidden={section !== 'heroes'} aria-label="Hahmokortit">
       <div className="vault-section-bar">

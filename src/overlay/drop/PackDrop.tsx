@@ -23,7 +23,20 @@ type Drop = {
   endsAt: number; changedAt: number; entries: number; provider: 'twitch' | 'kick' | 'both'
   reward?: DropReward | null
 }
-type Snapshot = { now: number; drop: Drop | null; overlay?: OverlayRules }
+type ChestLootItem = { kind: 'coin' | 'usvavala' | 'weapons' | 'equipment'; cents?: number; packId?: string; label: string }
+type ChestAlert = {
+  id: string
+  kind: 'found' | 'opened'
+  name: string
+  provider?: 'twitch' | 'kick' | 'both'
+  chests?: number
+  maxChests?: number
+  count?: number
+  items?: ChestLootItem[]
+  changedAt: number
+  endsAt: number
+}
+type Snapshot = { now: number; drop: Drop | null; chestAlert?: ChestAlert | null; overlay?: OverlayRules }
 const query = new URLSearchParams(location.search)
 const demo = query.get('preview') === '1' && query.get('mode') === 'drop'
 const demoRewardParam = query.get('reward')
@@ -176,6 +189,36 @@ function playBoosterPackChime(audio: AudioContext, start: number, gainBase: numb
   return 2100
 }
 
+function playItemChime(kind: 'coin' | 'usvavala' | 'weapons' | 'equipment' | 'found') {
+  if (muted || document.hidden) return
+  try {
+    const audio = new AudioContext()
+    const start = audio.currentTime
+    const gainBase = 0.085 * Math.min(1, volume) ** 2
+    let closeAfterMs = 2400
+    if (kind === 'usvavala') {
+      closeAfterMs = playHeroFanfare(audio, start, gainBase)
+    } else if (kind === 'equipment' || kind === 'weapons') {
+      closeAfterMs = playBoosterPackChime(audio, start, gainBase)
+    } else {
+      const notes = kind === 'found' ? [587.33, 659.25, 880] : [392, 493.88, 587.33, 783.99]
+      notes.forEach((hz, i) => {
+        const at = start + i * 0.135
+        const bell = audio.createOscillator(), envelope = audio.createGain()
+        bell.frequency.value = hz
+        envelope.gain.setValueAtTime(0, at)
+        envelope.gain.linearRampToValueAtTime(gainBase, at + 0.025)
+        envelope.gain.exponentialRampToValueAtTime(0.0001, at + 1.55)
+        bell.connect(envelope).connect(audio.destination)
+        bell.start(at); bell.stop(at + 1.6)
+      })
+    }
+    const close = () => { void audio.close().catch(() => {}) }
+    const timer = window.setTimeout(close, closeAfterMs)
+    return () => { clearTimeout(timer); if (audio.state !== 'closed') close() }
+  } catch { /* Audio unavailable */ }
+}
+
 function chime(drop: Drop, now: number) {
   if (muted || document.hidden) return
   try {
@@ -238,18 +281,20 @@ function useDrop() {
       try {
         const response = await fetch(source, { method: 'GET', credentials: 'omit', cache: 'no-store', signal: controller.signal })
         if (!response.ok) return
-        const { now, drop, overlay }: Snapshot = await response.json()
+        const { now, drop, chestAlert, overlay }: Snapshot = await response.json()
         if (controller.signal.aborted || !Number.isFinite(now)) return
         if (drop && (typeof drop.id !== 'string' || typeof drop.name !== 'string' || !['reserved', 'open', 'won', 'expired'].includes(drop.phase)
           || !Number.isFinite(drop.endsAt) || !Number.isFinite(drop.changedAt) || !Number.isInteger(drop.entries))) return
         clearInterval(tick)
         const synced = (sent + performance.now()) / 2
+        const validChest = chestAlert && typeof chestAlert.id === 'string' && Number.isFinite(chestAlert.endsAt) && Number.isFinite(chestAlert.changedAt) ? chestAlert : null
         const update = () => {
           const time = now + (performance.now() - synced)
-          if (!frame(drop, time)) clearInterval(tick)
-          setSnapshot({ drop, now: time, overlay })
+          const activeChest = validChest && validChest.endsAt > time ? validChest : null
+          if (!frame(drop, time) && !activeChest) clearInterval(tick)
+          setSnapshot({ drop, chestAlert: activeChest, now: time, overlay })
         }
-        if (drop) tick = window.setInterval(update, 180)
+        if (drop || validChest) tick = window.setInterval(update, 180)
         update()
       } catch { /* An interrupted poll must not pause the deadline. */ }
     }
@@ -327,12 +372,80 @@ function dropPositionStyle(overlay?: OverlayRules): CSSProperties | undefined {
 }
 
 export default function PackDrop() {
-  const { drop, now, overlay } = useDrop()
+  const { drop, chestAlert, now, overlay } = useDrop()
   const state = frame(drop, now)
   const visible = Boolean(state)
+  const activeChest = !visible && chestAlert && chestAlert.endsAt > now ? chestAlert : null
+  const openedItems = activeChest?.kind === 'opened' ? (activeChest.items ?? []) : []
+  const openedAge = activeChest?.kind === 'opened' ? Math.max(0, now - activeChest.changedAt) : 0
+  const itemIdx = openedItems.length > 0 ? Math.min(openedItems.length - 1, Math.floor(openedAge / 3000)) : 0
+  const currentLoot = openedItems[itemIdx] ?? null
+
   useEffect(() => {
     if (drop && visible) return chime(drop, now)
   }, [drop?.id, drop?.phase, visible])
+
+  const lastPlayedChestCue = useRef('')
+  useEffect(() => {
+    if (!activeChest) return
+    const cueKey = activeChest.kind === 'found' ? `${activeChest.id}:found` : `${activeChest.id}:item:${itemIdx}`
+    if (lastPlayedChestCue.current === cueKey) return
+    lastPlayedChestCue.current = cueKey
+    return playItemChime(activeChest.kind === 'found' ? 'found' : (currentLoot?.kind ?? 'coin'))
+  }, [activeChest?.id, activeChest?.kind, itemIdx])
+
+  if (activeChest) {
+    const anchor = overlay?.dropAnchor ?? 'top-right'
+    const isFound = activeChest.kind === 'found'
+    const secsLeft = Math.max(0, Math.ceil((activeChest.endsAt - now) / 1000))
+    const leaving = activeChest.endsAt - now <= 500
+    const providerLabel = activeChest.provider === 'kick' ? 'Kick' : activeChest.provider === 'both' ? 'Twitch & Kick' : 'Twitch'
+    const rewardForVisual: DropReward | null = !isFound && currentLoot
+      ? {
+          kind: currentLoot.kind,
+          totalCents: currentLoot.cents ?? 100,
+          shareCents: currentLoot.cents ?? 100,
+          winners: 1,
+          packId: currentLoot.packId,
+          label: currentLoot.label,
+        }
+      : null
+    const headerLabel = isFound ? 'Katsoja-arkku' : (openedItems.length > 1 ? `Aarrearkku ${itemIdx + 1}/${openedItems.length}` : 'Aarrearkku')
+    const messageText = isFound
+      ? `LÖYSI ARKUN! (${activeChest.chests ?? 1}/${activeChest.maxChests ?? 3})`
+      : (openedItems.length > 1
+          ? `AVASI ${openedItems.length} ARKKUA · ${currentLoot?.label ?? ''}`
+          : `AVASI LAATIKON · ${currentLoot?.label ?? ''}`)
+    return <aside key={`${activeChest.id}-${isFound ? 'f' : itemIdx}`} className="pack-drop" data-phase={isFound ? 'open' : 'won'} data-leaving={leaving} data-anchor={anchor} style={dropPositionStyle(overlay)}>
+      <div className="pd-body">
+        <div className="pd-plate" />
+        <Relic open={!isFound} reward={rewardForVisual} />
+        <div className="pd-text" key={`${activeChest.kind}-${itemIdx}`}>
+          <div className="pd-label">{headerLabel} <span /> {providerLabel}</div>
+          <div role="status">
+            <Title text={activeChest.name || 'Seikkailija'} />
+            <div className="pd-message">{messageText}</div>
+          </div>
+          {isFound ? (
+            <div className="pd-action">
+              <span>Chattiin <strong>!open</strong></span>
+              <time data-urgent={secsLeft <= 3}>0:{String(secsLeft).padStart(2, '0')}</time>
+            </div>
+          ) : openedItems.length > 1 ? (
+            <div className="pd-dice-race" data-settled="true">
+              {openedItems.map((it, i) => (
+                <span key={i} className="pd-dice-chip" data-rank={i === itemIdx ? 1 : 2} data-fresh={i === itemIdx || undefined}>
+                  <b>#{i + 1}</b>
+                  <bdi>{it.label}</bdi>
+                </span>
+              ))}
+            </div>
+          ) : <div className="pd-seal" />}
+        </div>
+      </div>
+    </aside>
+  }
+
   if (!drop || !state) return null
   const { phase, provider, name, entries, reward } = drop
   const open = phase === 'open', won = phase === 'won', expired = phase === 'expired'

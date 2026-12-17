@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { adminEndpointFetch, isBrowserLocalTable, tableUrl } from '../cards/practice'
-import type { OverlayAnchor, OverlayRules, SaveRules } from './rules'
+import { getDevRenderSettings } from '../overlay/devRenderSettings'
+import type { OverlayAnchor, OverlayHudRules, OverlayRules, SaveRules } from './rules'
 
 const DEFAULT_OVERLAY: OverlayRules = {
   tableScale: 1,
@@ -42,7 +43,7 @@ async function requestTriggerLootbox(): Promise<{ ok: boolean; message: string; 
   try {
     const res = await adminEndpointFetch('/api/workshop/table?admin_drop=1', { method: 'POST' })
     const isJson = res.headers.get('content-type')?.includes('application/json')
-    const body = isJson ? (await res.json().catch(() => null) as { ok?: boolean; error?: string; drop?: LiveDropStatus } | null) : null
+    const body = isJson ? (await res.json().catch(() => null) as { ok?: boolean; error?: string; drop?: LiveDropStatus; chatProviders?: string[] } | null) : null
     if (!isJson && res.ok) {
       return { ok: false, message: 'Palvelin ei vastannut API-rajapinnasta (tarkista API-osoite tai päivitä HP705).' }
     }
@@ -51,9 +52,10 @@ async function requestTriggerLootbox(): Promise<{ ok: boolean; message: string; 
       if (res.status === 404) return { ok: false, message: 'Luuttiboksin käynnistysreittiä ei löytynyt palvelimelta — päivitä HP705.' }
       return { ok: false, message: body?.error ?? `Luuttiboksin käynnistys epäonnistui (HTTP ${res.status}).` }
     }
+    const chats = body?.chatProviders?.length ? ` (${body.chatProviders.join(' & ')})` : ' (huom. ei yhdistettyä chattibottia — yhdistä Twitch/Kick yllä)'
     return {
       ok: true,
-      message: 'Aarrearkku aktivoitu! Osallistumisaika !claim (2 min) käynnistyi OBS-overlayssa ja chateissa.',
+      message: `Aarrearkku aktivoitu! Osallistumisaika !claim (2 min) käynnistyi OBS-overlayssa${chats}.`,
       drop: body?.drop ?? null,
     }
   } catch (err) {
@@ -403,18 +405,103 @@ export function AdminOverlayControls({ saved, revision, busy, onSave }: {
 }) {
   const initial: OverlayRules = { ...DEFAULT_OVERLAY, ...saved }
   const [draft, setDraft] = useState<OverlayRules | null>(null)
+  const [hudNotice, setHudNotice] = useState('')
+  const [chestBusy, setChestBusy] = useState(false)
+  const [chestNotice, setChestNotice] = useState('')
   const current = draft ?? initial
   const dirty = Boolean(draft)
+  const currentHud: OverlayHudRules = current.hud ?? {
+    overlayBossBarEnabled: false,
+    overlayBossBarAnchor: 'bottom-center',
+    overlayBossBarOffsetX: 0,
+    overlayBossBarOffsetY: 0,
+    overlayBossBarScale: 0.78,
+    overlayDeckEnabled: false,
+    overlayDeckLayout: 'row',
+    overlayDeckDirection: 'right',
+    overlayDeckOverlap: 53,
+    overlayActiveCardOnBossBar: false,
+    overlayDeckAnchor: 'bottom-left',
+    overlayDeckOffsetX: 0,
+    overlayDeckOffsetY: 0,
+    overlayDeckScale: 0.88,
+    overlayDeckFanAngle: 14,
+    overlayBossCardEnabled: false,
+    overlayBossCardAnchor: 'bottom-right',
+    overlayBossCardOffsetX: 0,
+    overlayBossCardOffsetY: 0,
+    overlayBossCardScale: 1,
+  }
 
   function patch(changes: Partial<OverlayRules>) {
     setDraft(prev => ({ ...(prev ?? initial), ...changes }))
   }
 
+  function patchHud(changes: Partial<OverlayHudRules>) {
+    setHudNotice('')
+    patch({ hud: { ...currentHud, ...changes } })
+  }
+
+  async function importDevHud() {
+    const dev = getDevRenderSettings()
+    const imported: OverlayHudRules = {
+      overlayBossBarEnabled: dev.overlayBossBarEnabled,
+      overlayBossBarAnchor: dev.overlayBossBarAnchor,
+      overlayBossBarOffsetX: dev.overlayBossBarOffsetX,
+      overlayBossBarOffsetY: dev.overlayBossBarOffsetY,
+      overlayBossBarScale: dev.overlayBossBarScale,
+      overlayDeckEnabled: dev.overlayDeckEnabled,
+      overlayDeckLayout: dev.overlayDeckLayout,
+      overlayDeckDirection: dev.overlayDeckDirection,
+      overlayDeckOverlap: dev.overlayDeckOverlap,
+      overlayActiveCardOnBossBar: dev.overlayActiveCardOnBossBar,
+      overlayDeckAnchor: dev.overlayDeckAnchor,
+      overlayDeckOffsetX: dev.overlayDeckOffsetX,
+      overlayDeckOffsetY: dev.overlayDeckOffsetY,
+      overlayDeckScale: dev.overlayDeckScale,
+      overlayDeckFanAngle: dev.overlayDeckFanAngle,
+      overlayBossCardEnabled: dev.overlayBossCardEnabled,
+      overlayBossCardAnchor: dev.overlayBossCardAnchor,
+      overlayBossCardOffsetX: dev.overlayBossCardOffsetX,
+      overlayBossCardOffsetY: dev.overlayBossCardOffsetY,
+      overlayBossCardScale: dev.overlayBossCardScale,
+    }
+    const ok = await onSave({ overlay: { hud: imported } }, revision)
+    if (ok) {
+      setDraft(null)
+      setHudNotice('Dev-demopöydän 2D Boss-HUD-, korttiviuhka- ja bossikorttiasetukset tallennettu live-OBS:ään!')
+    } else {
+      setHudNotice('HUD-asetusten tallennus epäonnistui.')
+    }
+  }
+
+  async function triggerTestViewerChest() {
+    setChestBusy(true)
+    setChestNotice('')
+    try {
+      const res = await adminEndpointFetch('/api/workshop/table?admin_chest=1', { method: 'POST' })
+      const body = await res.json().catch(() => null) as { ok?: boolean; winner?: string; chests?: number; previewOnly?: boolean; error?: string } | null
+      if (!res.ok || !body?.ok) {
+        setChestNotice(body?.error ?? `Virhe (HTTP ${res.status})`)
+      } else if (body.previewOnly) {
+        setChestNotice('Testi-ilmoitus "Katsoja LÖYSI ARKUN!" (10s) lähetetty OBS-overlayhin.')
+      } else {
+        setChestNotice(`📦 ${body.winner} sai arkun (${body.chests}/3)! Ilmoitus näkyy OBS:ssä ja chatissa.`)
+      }
+    } catch {
+      setChestNotice('Yhteysvirhe palvelimeen.')
+    } finally {
+      setChestBusy(false)
+    }
+  }
+
   async function save() {
     if (!draft) return
-    const { tableScale, tableOffsetX, tableOffsetY, dropAnchor, dropOffsetX, dropOffsetY, dropScale } = draft
-    const ok = await onSave({ overlay: { tableScale, tableOffsetX, tableOffsetY, dropAnchor, dropOffsetX, dropOffsetY, dropScale } }, revision)
-    if (ok) setDraft(null)
+    const { tableScale, tableOffsetX, tableOffsetY, dropAnchor, dropOffsetX, dropOffsetY, dropScale, randomChestIntervalMinutes, promoIntervalMinutes, hud } = draft
+    const ok = await onSave({
+      overlay: { tableScale, tableOffsetX, tableOffsetY, dropAnchor, dropOffsetX, dropOffsetY, dropScale, randomChestIntervalMinutes, promoIntervalMinutes, hud },
+    }, revision)
+    if (ok) { setDraft(null); setHudNotice('OBS-asetukset tallennettu!') }
   }
 
   // Mini 16:9 preview box coordinates for table & drop alert
@@ -435,6 +522,75 @@ export function AdminOverlayControls({ saved, revision, busy, onSave }: {
 
       <ChatBotCard />
       <LootboxScheduleCard saved={saved} revision={revision} busy={busy} onSave={onSave} />
+
+      <article className="boss-card" style={{ marginBottom: 14 }}>
+        <div className="boss-card-head">
+          <div>
+            <h2>🎁 Katsoja-arkut (!open / !chests) & chattimainos</h2>
+            <small>Yksi OBS-osoite (<code>https://omaquu.github.io/pirstale/overlay/?obs=1</code>) näyttää kaikki: bossiraidit, 2D-HUD, luolastot, !claim-arkut ja katsoja-arkut (max 3/3 varastossa). Päivittyy automaattisesti ilman OBS-cachen tyhjennystä.</small>
+          </div>
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12, marginTop: 10 }}>
+          <label className="admin-field">
+            <span>Satunnainen katsoja-arkku välein (min, 0 = pois): <b>{current.randomChestIntervalMinutes ?? 25} min</b></span>
+            <input type="number" min={0} max={240} value={current.randomChestIntervalMinutes ?? 25}
+              onChange={e => patch({ randomChestIntervalMinutes: Math.max(0, Math.min(240, Number(e.currentTarget.value) || 0)) })} />
+          </label>
+          <label className="admin-field">
+            <span>Pirstale-mainosviesti chattiin välein (min, 0 = pois): <b>{current.promoIntervalMinutes ?? 150} min</b></span>
+            <input type="number" min={0} max={480} value={current.promoIntervalMinutes ?? 150}
+              onChange={e => patch({ promoIntervalMinutes: Math.max(0, Math.min(480, Number(e.currentTarget.value) || 0)) })} />
+          </label>
+        </div>
+        <div className="admin-quick-bar" style={{ marginTop: 10 }}>
+          <button type="button" disabled={chestBusy} onClick={() => void triggerTestViewerChest()}>
+            {chestBusy ? 'Arvotaan…' : '🎁 Testaa: arvo katsoja-arkku nyt'}
+          </button>
+          <button type="button" className="primary" disabled={busy || !dirty} onClick={() => void save()}>
+            Tallenna asetukset
+          </button>
+        </div>
+        {chestNotice && <p className="admin-notice" role="status">{chestNotice}</p>}
+      </article>
+
+      <article className="boss-card" style={{ marginBottom: 14 }}>
+        <div className="boss-card-head">
+          <div>
+            <h2>🎛️ 2D Boss-HUD, korttiviuhka & bossikortti (OBS)</h2>
+            <small>Valitse mitkä demopöydässä säädetyt 2D-elementit näkyvät samassa OBS-overlayssa bossiraidin aikana.</small>
+          </div>
+        </div>
+        <div className="admin-quick-bar" style={{ marginTop: 10, flexWrap: 'wrap' }}>
+          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <input type="checkbox" checked={currentHud.overlayBossBarEnabled} onChange={e => patchHud({ overlayBossBarEnabled: e.currentTarget.checked })} />
+            2D Boss HP-palkki
+          </label>
+          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <input type="checkbox" checked={currentHud.overlayDeckEnabled} onChange={e => patchHud({ overlayDeckEnabled: e.currentTarget.checked })} />
+            Korttiviuhka / Pakka
+          </label>
+          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <input type="checkbox" checked={currentHud.overlayBossCardEnabled} onChange={e => patchHud({ overlayBossCardEnabled: e.currentTarget.checked })} />
+            Bossikortti
+          </label>
+          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            Viuhkan tyyli:
+            <select value={currentHud.overlayDeckLayout} onChange={e => patchHud({ overlayDeckLayout: e.currentTarget.value as 'row' | 'fan' })}>
+              <option value="fan">Viuhka (fan)</option>
+              <option value="row">Rivi (row)</option>
+            </select>
+          </label>
+        </div>
+        <div className="admin-quick-bar" style={{ marginTop: 10 }}>
+          <button type="button" className="primary" disabled={busy} onClick={() => void importDevHud()}>
+            📥 Tuo & tallenna Dev-demopöydän HUD-asetukset OBS:ään
+          </button>
+          <button type="button" disabled={busy || !dirty} onClick={() => void save()}>
+            Tallenna valinnat
+          </button>
+        </div>
+        {hudNotice && <p className="admin-notice" role="status">{hudNotice}</p>}
+      </article>
 
       <div style={{
         position: 'relative',

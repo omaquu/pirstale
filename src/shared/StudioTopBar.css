@@ -1,0 +1,119 @@
+.studio-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 90;
+  height: 46px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 16px;
+  background: linear-gradient(90deg, #09070f 0%, #140f21 55%, #09070f 100%);
+  border-bottom: 1px solid rgba(235, 191, 116, 0.34);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.55);
+  color: #f7eedb;
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+}
+
+.studio-topbar-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.studio-topbar-logo {
+  height: 32px;
+  width: auto;
+  border-radius: 5px;
+  display: block;
+  object-fit: contain;
+  border: 1px solid rgba(235, 191, 116, 0.28);
+}
+
+.studio-topbar-title {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #f5d897;
+  white-space: nowrap;
+}
+
+.studio-topbar-nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.studio-topbar-btn {
+  appearance: none;
+  border: 1px solid rgba(235, 191, 116, 0.35);
+  background: rgba(255, 255, 255, 0.05);
+  color: #f8f0df;
+  font: 600 13px/1 'Segoe UI', system-ui, sans-serif;
+  padding: 8px 13px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.16s, border-color 0.16s, transform 0.12s;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.studio-topbar-btn:hover {
+  background: rgba(235, 191, 116, 0.16);
+  border-color: rgba(255, 212, 128, 0.72);
+}
+
+.studio-topbar-btn[aria-pressed='true'] {
+  background: linear-gradient(135deg, #c98c2b, #f3c86e);
+  color: #16101f;
+  border-color: #ffe3a3;
+}
+
+.studio-topbar-btn-return {
+  background: linear-gradient(135deg, #6b3ec7, #a26eff);
+  color: #fff;
+  border-color: #d6beff;
+}
+
+.studio-topbar-ext {
+  color: #c8b6dd;
+  font-size: 12px;
+  text-decoration: none;
+  padding: 6px 8px;
+  white-space: nowrap;
+}
+
+.studio-topbar-ext:hover {
+  color: #ffe4a0;
+}
+
+.studio-iframe-overlay {
+  position: fixed;
+  inset: 46px 0 0 0;
+  z-index: 85;
+  background: #0b0912;
+  display: flex;
+  flex-direction: column;
+}
+
+.studio-iframe-frame {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #0d0b14;
+}
+
+@media (max-width: 860px) {
+  .studio-topbar-title { display: none; }
+  .studio-topbar-ext { display: none; }
+}
+
+@media (max-width: 640px) {
+  .studio-topbar { padding: 0 10px; gap: 6px; }
+  .studio-topbar-btn { padding: 7px 10px; font-size: 12px; }
+}

@@ -14,6 +14,7 @@ import { AccountMenu } from './AccountMenu'
 import { useVaultNotice, type VaultSection } from './vaultNotice'
 import { packRelease } from '../cards/packRelease.mjs'
 import { Arena, PlayerInventory } from './RaidLobby'
+import { StudioTopBar } from '../shared/StudioTopBar'
 import { DungeonLobby } from './DungeonLobby'
 import { initialSlotSymbols, type SlotResult, type SlotSymbol } from './slotMachine.mjs'
 import { AuctionHouse, gold, packName, type Listing, type MarketAction as Action, type ShopStock, type MerchantCard } from './MarketScenes'
@@ -326,7 +327,9 @@ export default function PlayerHub() {
   }
 
   return (
-    <main className="player-hub" data-extension={extension || undefined}>
+    <>
+      {!extension && <StudioTopBar />}
+      <main className="player-hub" data-extension={extension || undefined}>
       <div className="lobby-backdrop" aria-hidden="true"><BattleBackdrop /></div>
       <header className="player-header">
         <div className="lobby-brand"><h1><img className="pirstale-logo" src={pirstaleLogo} alt="Pirstale" /></h1></div>
@@ -435,5 +438,6 @@ export default function PlayerHub() {
 
       </div>}
     </main>
+    </>
   )
 }

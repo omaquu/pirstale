@@ -1,6 +1,7 @@
 html.pirstale-ext-overlay-root,
 body.pirstale-ext-overlay-root,
 body.pirstale-ext-overlay-root #root {
+  color-scheme: normal !important;
   background: transparent !important;
   background-color: transparent !important;
   margin: 0;

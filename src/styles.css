@@ -4,6 +4,14 @@
   color: #f2e7fb;
 }
 
+html.pirstale-ext-overlay-root,
+html.pirstale-ext-overlay-root body,
+html.pirstale-ext-overlay-root #root {
+  color-scheme: normal !important;
+  background: transparent !important;
+  background-color: transparent !important;
+}
+
 *, *::before, *::after { box-sizing: border-box; }
 
 html, body, #root {

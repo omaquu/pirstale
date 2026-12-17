@@ -27,6 +27,12 @@ function makeEntryHtml(view, title) {
   if (/<title>.*<\/title>/i.test(html)) {
     html = html.replace(/<title>.*<\/title>/i, `<title>${title}</title>`)
   }
+  if (view === 'extension-overlay') {
+    html = html
+      .replace(/<meta\s+name="theme-color"[^>]*>\s*/i, '')
+      .replace(/<html([^>]*)>/i, '<html$1 class="pirstale-ext-overlay-root">')
+      .replace(/<body([^>]*)>/i, '<body$1 class="pirstale-ext-overlay-root">')
+  }
   return html.replace('</head>', `${metaTag}${helperTag}  </head>`)
 }
 

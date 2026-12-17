@@ -5336,6 +5336,10 @@ const forcedView = document.querySelector<HTMLMetaElement>('meta[name="pirstale-
 const previewQuery = new URLSearchParams(location.search)
 const extensionComponent = forcedView === 'extension-component' || forcedView === 'viewer'
 const extensionOverlay = forcedView === 'extension-overlay' || previewQuery.get('view') === 'extension-overlay'
+if (extensionOverlay) {
+  document.documentElement.classList.add('pirstale-ext-overlay-root')
+  document.body?.classList.add('pirstale-ext-overlay-root')
+}
 const websiteLegacyKorttipaja = !forcedView && (relativePath === '/viewer' || relativePath === '/korttipaja')
 if (websiteLegacyKorttipaja) {
   location.replace(`${basePath}play/#workshop`)

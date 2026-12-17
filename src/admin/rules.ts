@@ -103,9 +103,28 @@ export type CatalogStatus = 'approved' | 'pending' | 'vaulted'
 export type CardRule = { status?: CatalogStatus; weight?: number; stats?: Record<string, number> }
 export type PackRule = { status?: CatalogStatus; weight?: number; raidChance?: number; cardWeights?: Record<string, number> }
 export type CatalogRules = { cards: Record<string, CardRule>; packs: Record<string, PackRule> }
-export type GameRules = { revision?: number; packRelease?: string; bosses: BossRules; catalog: CatalogRules; overlay?: OverlayRules }
+export type SlotOddsRules = Record<'hero' | 'weapons' | 'equipment' | 'gold' | 'bell' | 'lemon' | 'cherry' | 'grape', number>
+export type SlotBoostRules = {
+  bossWinMultiplier: number
+  bossWinMinutes: number
+  scheduleEnabled: boolean
+  scheduleStart: string
+  scheduleEnd: string
+  scheduleMultiplier: number
+  manualMultiplier: number
+  manualEndsAt: number
+}
+export type CasinoRules = {
+  style: 'splat' | 'classic'
+  dealer: 'goth' | 'goth-chip' | 'cat' | 'vampire' | 'goth-flat'
+  render: Partial<Record<'casino' | 'casino-classic' | 'auction' | 'vault' | 'shop', Record<string, number | boolean | string>>>
+  slotOdds?: SlotOddsRules
+  slotBoost?: SlotBoostRules
+}
+export type GameRules = { revision?: number; packRelease?: string; bosses: BossRules; catalog: CatalogRules; casino?: CasinoRules; overlay?: OverlayRules }
 export type RulePatch = {
   bosses?: BossRules
+  casino?: Partial<CasinoRules>
   overlay?: Partial<OverlayRules>
   catalog?: {
     cards?: Record<string, CardRule | null>

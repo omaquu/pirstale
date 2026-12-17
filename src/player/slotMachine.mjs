@@ -43,21 +43,182 @@ function matched(symbol, prize, cents = 0) {
   return { prize, goldWon: cents / 100, symbols: [symbol, symbol, symbol] }
 }
 
-/** A server-generated integer roll from 0 to 99 selects both the payout and the displayed symbols. */
-export function resolveSlotSpin(roll, hasHeroPacks = true, hasEquipmentPacks = true, hasWeaponPacks = true) {
-  if (roll < slotChances.hero) {
+/** @type {Record<SlotSymbol, number>} */
+export const DEFAULT_SLOT_ODDS = {
+  hero: 1,
+  weapons: 2,
+  equipment: 3,
+  gold: 4,
+  bell: 6,
+  lemon: 10,
+  cherry: 14,
+  grape: 20,
+}
+
+export const DEFAULT_SLOT_BOOST = {
+  bossWinMultiplier: 2,
+  bossWinMinutes: 15,
+  scheduleEnabled: false,
+  scheduleStart: '18:00',
+  scheduleEnd: '20:00',
+  scheduleMultiplier: 2,
+  manualMultiplier: 1,
+  manualEndsAt: 0,
+}
+
+function clampOdd(value, fallback) {
+  const n = Number(value)
+  if (!Number.isFinite(n)) return fallback
+  return Math.round(Math.max(0, Math.min(80, n)) * 10) / 10
+}
+
+function parseHm(value, fallback) {
+  const s = typeof value === 'string' ? value.trim() : ''
+  const m = /^(\d{1,2}):(\d{2})$/.exec(s)
+  if (!m) return fallback
+  const hh = Math.min(23, Math.max(0, Number(m[1])))
+  const mm = Math.min(59, Math.max(0, Number(m[2])))
+  return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`
+}
+
+function hmToMinutes(hm) {
+  const [h, m] = hm.split(':').map(Number)
+  return (h || 0) * 60 + (m || 0)
+}
+
+/** @param {unknown} raw @returns {Record<SlotSymbol, number>} */
+export function normalizeSlotOdds(raw) {
+  const s = raw && typeof raw === 'object' ? /** @type {Record<string, unknown>} */ (raw) : {}
+  const out = {
+    hero: clampOdd(s.hero, DEFAULT_SLOT_ODDS.hero),
+    weapons: clampOdd(s.weapons, DEFAULT_SLOT_ODDS.weapons),
+    equipment: clampOdd(s.equipment, DEFAULT_SLOT_ODDS.equipment),
+    gold: clampOdd(s.gold, DEFAULT_SLOT_ODDS.gold),
+    bell: clampOdd(s.bell, DEFAULT_SLOT_ODDS.bell),
+    lemon: clampOdd(s.lemon, DEFAULT_SLOT_ODDS.lemon),
+    cherry: clampOdd(s.cherry, DEFAULT_SLOT_ODDS.cherry),
+    grape: clampOdd(s.grape, DEFAULT_SLOT_ODDS.grape),
+  }
+  const sum = Object.values(out).reduce((a, b) => a + b, 0)
+  if (sum > 98) {
+    const k = 98 / sum
+    for (const key of /** @type {SlotSymbol[]} */ (Object.keys(out))) {
+      out[key] = Math.round(out[key] * k * 10) / 10
+    }
+  }
+  return out
+}
+
+/** @param {unknown} raw */
+export function normalizeSlotBoost(raw) {
+  const s = raw && typeof raw === 'object' ? /** @type {Record<string, unknown>} */ (raw) : {}
+  const clampMult = (v, fb) => {
+    const n = Number(v)
+    return Number.isFinite(n) ? Math.round(Math.max(1, Math.min(10, n)) * 10) / 10 : fb
+  }
+  const mins = Number(s.bossWinMinutes)
+  const endsAt = Number(s.manualEndsAt)
+  return {
+    bossWinMultiplier: clampMult(s.bossWinMultiplier, DEFAULT_SLOT_BOOST.bossWinMultiplier),
+    bossWinMinutes: Number.isFinite(mins) ? Math.round(Math.max(0, Math.min(180, mins))) : DEFAULT_SLOT_BOOST.bossWinMinutes,
+    scheduleEnabled: Boolean(s.scheduleEnabled),
+    scheduleStart: parseHm(s.scheduleStart, DEFAULT_SLOT_BOOST.scheduleStart),
+    scheduleEnd: parseHm(s.scheduleEnd, DEFAULT_SLOT_BOOST.scheduleEnd),
+    scheduleMultiplier: clampMult(s.scheduleMultiplier, DEFAULT_SLOT_BOOST.scheduleMultiplier),
+    manualMultiplier: clampMult(s.manualMultiplier, DEFAULT_SLOT_BOOST.manualMultiplier),
+    manualEndsAt: Number.isFinite(endsAt) && endsAt > 0 ? Math.floor(endsAt) : 0,
+  }
+}
+
+/** Compute active Onnenpotti multiplier from manual boost, scheduled daily hours, and boss-raid victory window. */
+export function activeSlotMultiplier(rawBoost, now = Date.now(), lastRaidWinAt = 0) {
+  const boost = normalizeSlotBoost(rawBoost)
+  let multiplier = 1
+  /** @type {'manual' | 'schedule' | 'boss_win' | null} */
+  let reason = null
+  let endsAt = 0
+
+  if (boost.manualMultiplier > 1 && boost.manualEndsAt > now) {
+    multiplier = boost.manualMultiplier
+    reason = 'manual'
+    endsAt = boost.manualEndsAt
+  }
+  if (boost.scheduleEnabled && boost.scheduleMultiplier > multiplier) {
+    let curMin = 0
+    try {
+      const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Helsinki', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(new Date(now))
+      const hh = Number(parts.find(p => p.type === 'hour')?.value ?? 0)
+      const mm = Number(parts.find(p => p.type === 'minute')?.value ?? 0)
+      curMin = hh * 60 + mm
+    } catch {
+      const d = new Date(now)
+      curMin = d.getHours() * 60 + d.getMinutes()
+    }
+    const startMin = hmToMinutes(boost.scheduleStart)
+    const endMin = hmToMinutes(boost.scheduleEnd)
+    const inWindow = startMin <= endMin
+      ? (curMin >= startMin && curMin < endMin)
+      : (curMin >= startMin || curMin < endMin)
+    if (inWindow) {
+      multiplier = boost.scheduleMultiplier
+      reason = 'schedule'
+      endsAt = 0
+    }
+  }
+  if (boost.bossWinMultiplier > multiplier && boost.bossWinMinutes > 0 && Number.isFinite(lastRaidWinAt) && lastRaidWinAt > 0) {
+    const bossEnds = lastRaidWinAt + boost.bossWinMinutes * 60000
+    if (bossEnds > now) {
+      multiplier = boost.bossWinMultiplier
+      reason = 'boss_win'
+      endsAt = bossEnds
+    }
+  }
+  return { multiplier, reason, endsAt }
+}
+
+/** Multiply base odds by active boost multiplier, capping total win probability at 98%. */
+export function effectiveSlotOdds(rawOdds, multiplier = 1) {
+  const base = normalizeSlotOdds(rawOdds)
+  const mult = Number.isFinite(multiplier) && multiplier > 1 ? Math.min(10, multiplier) : 1
+  if (mult === 1) return base
+  /** @type {Record<SlotSymbol, number>} */
+  const scaled = {
+    hero: Math.round(base.hero * mult * 10) / 10,
+    weapons: Math.round(base.weapons * mult * 10) / 10,
+    equipment: Math.round(base.equipment * mult * 10) / 10,
+    gold: Math.round(base.gold * mult * 10) / 10,
+    bell: Math.round(base.bell * mult * 10) / 10,
+    lemon: Math.round(base.lemon * mult * 10) / 10,
+    cherry: Math.round(base.cherry * mult * 10) / 10,
+    grape: Math.round(base.grape * mult * 10) / 10,
+  }
+  const sum = Object.values(scaled).reduce((a, b) => a + b, 0)
+  if (sum > 98) {
+    const k = 98 / sum
+    for (const key of /** @type {SlotSymbol[]} */ (Object.keys(scaled))) {
+      scaled[key] = Math.round(scaled[key] * k * 10) / 10
+    }
+  }
+  return scaled
+}
+
+/** A server-generated roll from 0 to 100 selects both the payout and the displayed symbols. */
+export function resolveSlotSpin(roll, hasHeroPacks = true, hasEquipmentPacks = true, hasWeaponPacks = true, customOdds = undefined) {
+  const odds = customOdds ? normalizeSlotOdds(customOdds) : DEFAULT_SLOT_ODDS
+  if (roll < odds.hero) {
     if (hasHeroPacks) return matched('hero', 'hero')
     if (hasEquipmentPacks) return matched('equipment', 'equipment')
   }
-  let threshold = slotChances.hero + slotChances.weapons
-  if (roll >= slotChances.hero && roll < threshold && hasWeaponPacks) return matched('weapons', 'weapons')
-  threshold += slotChances.equipment
-  if (roll >= threshold - slotChances.equipment && roll < threshold && hasEquipmentPacks) return matched('equipment', 'equipment')
+  let threshold = odds.hero + odds.weapons
+  if (roll >= odds.hero && roll < threshold && hasWeaponPacks) return matched('weapons', 'weapons')
+  threshold += odds.equipment
+  if (roll >= threshold - odds.equipment && roll < threshold && hasEquipmentPacks) return matched('equipment', 'equipment')
   for (const match of goldMatches) {
-    threshold += match.chance
-    if (roll >= threshold - match.chance && roll < threshold) return matched(match.symbol, 'gold', match.cents)
+    const chance = odds[match.symbol] ?? match.chance
+    threshold += chance
+    if (roll >= threshold - chance && roll < threshold) return matched(match.symbol, 'gold', match.cents)
   }
-  return { prize: /** @type {const} */ ('loss'), goldWon: 0, symbols: losingSequences[roll % losingSequences.length] }
+  return { prize: /** @type {const} */ ('loss'), goldWon: 0, symbols: losingSequences[Math.floor(roll) % losingSequences.length] }
 }
 
 /**
@@ -112,10 +273,11 @@ const reelKeys = /** @type {SlotSymbol[]} */ (Object.keys(slotSymbols))
  * @param {number} roll @param {SlotSymbol[]} previous @param {boolean[]} hold @param {() => number} pick
  * @returns {SlotResult & {held: boolean[]}}
  */
-export function resolveHeldSpin(roll, previous, hold, pick, hasHeroPacks = true, hasEquipmentPacks = true, hasWeaponPacks = true) {
+export function resolveHeldSpin(roll, previous, hold, pick, hasHeroPacks = true, hasEquipmentPacks = true, hasWeaponPacks = true, multiplier = 1) {
   const symbol = heldSymbol(previous, hold)
   const available = symbol && (symbol !== 'hero' || hasHeroPacks) && (symbol !== 'equipment' || hasEquipmentPacks) && (symbol !== 'weapons' || hasWeaponPacks)
-  if (symbol && available && roll < holdChance(previous, hold)) {
+  const chance = Math.min(85, holdChance(previous, hold) * (multiplier > 1 ? Math.min(10, multiplier) : 1))
+  if (symbol && available && roll < chance) {
     const cents = goldMatches.find((match) => match.symbol === symbol)?.cents ?? 0
     return { ...matched(symbol, prizeOf[symbol], cents), held: [...hold] }
   }

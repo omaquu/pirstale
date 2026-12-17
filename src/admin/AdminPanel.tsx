@@ -5,6 +5,7 @@ import type { BossKind, PracticeTable } from '../cards/card'
 import { setWorkshopAdminAccess, tableUrl, workshopFetch } from '../cards/practice'
 import { AdminCatalog } from './AdminCatalog'
 import { AdminOverlayControls, LootboxScheduleCard } from './AdminOverlayControls'
+import { AdminCasinoSlotControls } from './AdminCasinoSlotControls'
 import { AdminPlayers, type AdminPlayerSummary } from './AdminPlayers'
 import { AdminServerUpdate } from './AdminServerUpdate'
 import { BossRotation, hydrateBossRules } from './BossRotation'
@@ -329,12 +330,21 @@ function Panel() {
           </div>}
 
           {tab === 'bosses' && (
-            <LootboxScheduleCard
-              saved={data?.rules?.overlay}
-              revision={data?.rules?.revision}
-              busy={busy}
-              onSave={saveRules}
-            />
+            <>
+              <LootboxScheduleCard
+                saved={data?.rules?.overlay}
+                revision={data?.rules?.revision}
+                busy={busy}
+                onSave={saveRules}
+              />
+              <AdminCasinoSlotControls
+                saved={data?.rules?.casino}
+                lastRaidWinAt={data?.table?.lastRaidWinAt}
+                revision={data?.rules?.revision}
+                busy={busy}
+                onSave={saveRules}
+              />
+            </>
           )}
 
           {tab === 'bosses' && <div className="boss-grid">

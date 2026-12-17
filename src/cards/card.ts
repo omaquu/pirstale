@@ -394,6 +394,7 @@ export type PracticeTable = {
   characterLoots?:typeof starterHero[]
   packs?: number
   personalChests?: number
+  lastRaidWinAt?: number
   gold?: number
   loot?: string[]
 }

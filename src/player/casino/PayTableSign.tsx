@@ -1,10 +1,11 @@
 // Pay table beside the Onnenpotti machine: three of a kind on the payline and what each pays,
 // with the same painted glyphs as the splat reels and the odds from slotMachine.mjs.
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useRenderSetting } from '../../overlay/devRenderSettings'
 import { sharpTexture } from './sharpTexture'
 import { REEL_GLYPHS } from '../../overlay/jackpot/jackpotSceneData'
-import { goldMatches, slotChances, spinCostCents, type SlotSymbol } from '../slotMachine.mjs'
+import { activeSlotMultiplier, effectiveSlotOdds, goldMatches, spinCostCents, type SlotSymbol } from '../slotMachine.mjs'
+import { useCasinoSlotConfig } from './casinoHallSettings'
 
 const W = 640
 const H = 960
@@ -30,17 +31,25 @@ function drawGlyph(ctx: CanvasRenderingContext2D, symbol: SlotSymbol, cx: number
   ctx.strokeRect(cx - size / 2, cy - size / 2, size, size)
 }
 
-function paytable(pixelSize: number) {
+function formatPct(value: number) {
+  return Number.isInteger(value) ? String(value) : value.toLocaleString('fi-FI', { maximumFractionDigits: 1 })
+}
+
+function paytable(
+  pixelSize: number,
+  odds: Record<SlotSymbol, number>,
+  boost: { multiplier: number; reason: 'manual' | 'schedule' | 'boss_win' | null; endsAt: number },
+) {
   const canvas = document.createElement('canvas')
   canvas.width = W
   canvas.height = H
   const ctx = canvas.getContext('2d')!
   const ground = ctx.createLinearGradient(0, 0, 0, H)
-  ground.addColorStop(0, '#2e1248')
+  ground.addColorStop(0, boost.multiplier > 1 ? '#3b1557' : '#2e1248')
   ground.addColorStop(1, '#140820')
   ctx.fillStyle = ground
   ctx.fillRect(0, 0, W, H)
-  ctx.strokeStyle = '#f2cf82'
+  ctx.strokeStyle = boost.multiplier > 1 ? '#ffe16b' : '#f2cf82'
   ctx.lineWidth = 12
   ctx.strokeRect(10, 10, W - 20, H - 20)
   ctx.lineWidth = 3
@@ -48,19 +57,29 @@ function paytable(pixelSize: number) {
 
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
+  if (boost.multiplier > 1) {
+    ctx.fillStyle = '#ffe16b'
+    ctx.fillRect(42, 38, W - 84, 42)
+    ctx.fillStyle = '#1f0b2e'
+    ctx.font = 'bold 26px Georgia, serif'
+    const reasonText = boost.reason === 'boss_win' ? 'BOSSIVOITTO!' : boost.reason === 'schedule' ? 'ERIKOISAIKA!' : 'BOOST KÄYNNISSÄ!'
+    ctx.fillText(`⚡ ${formatPct(boost.multiplier)}× CHANCET · ${reasonText}`, W / 2, 60)
+  }
   ctx.fillStyle = '#ffe9a8'
-  ctx.font = 'bold 58px Georgia, serif'
-  ctx.fillText('VOITOT', W / 2, 84)
-  ctx.font = '26px Georgia, serif'
+  ctx.font = boost.multiplier > 1 ? 'bold 46px Georgia, serif' : 'bold 58px Georgia, serif'
+  ctx.fillText('VOITOT', W / 2, boost.multiplier > 1 ? 112 : 84)
+  ctx.font = '25px Georgia, serif'
   ctx.fillStyle = '#e8cfa8'
-  ctx.fillText('3 samaa keskirivillä · ' + spinCostCents / 100 + ' kulta / pyöräytys', W / 2, 134)
+  ctx.fillText('3 samaa keskirivillä · ' + spinCostCents / 100 + ' kulta / pyöräytys', W / 2, boost.multiplier > 1 ? 152 : 134)
 
-  const rows: { symbol: SlotSymbol; prize: string; chance: number | string }[] = [
-    { symbol: 'hero', prize: 'Hahmopakka', chance: slotChances.hero },
-    { symbol: 'weapons', prize: 'Asepakka', chance: slotChances.weapons },
-    { symbol: 'equipment', prize: 'Varustepakka', chance: slotChances.equipment },
+  const rows: { symbol: SlotSymbol; prize: string; chance: number }[] = [
+    { symbol: 'hero', prize: 'Hahmopakka', chance: odds.hero },
+    { symbol: 'weapons', prize: 'Asepakka', chance: odds.weapons },
+    { symbol: 'equipment', prize: 'Varustepakka', chance: odds.equipment },
     ...[...goldMatches].reverse().map(match => ({
-      symbol: match.symbol, prize: (match.cents / 100).toLocaleString('fi-FI') + ' kultaa', chance: match.chance,
+      symbol: match.symbol,
+      prize: (match.cents / 100).toLocaleString('fi-FI') + ' kultaa',
+      chance: odds[match.symbol],
     })),
   ]
   const top = 186
@@ -76,9 +95,9 @@ function paytable(pixelSize: number) {
     ctx.fillStyle = '#fff2d5'
     ctx.font = 'bold 34px Georgia, serif'
     ctx.fillText(row.prize, 330, y - 12)
-    ctx.font = '24px Georgia, serif'
-    ctx.fillStyle = '#d2a14a'
-    ctx.fillText(typeof row.chance === 'number' ? row.chance + ' % kierroksista' : 'pelkät rypäleet', 330, y + 22)
+    ctx.font = boost.multiplier > 1 ? 'bold 25px Georgia, serif' : '24px Georgia, serif'
+    ctx.fillStyle = boost.multiplier > 1 ? '#7effdb' : '#d2a14a'
+    ctx.fillText(formatPct(row.chance) + ' % kierroksista', 330, y + 22)
   })
 
   return sharpTexture(canvas, pixelSize, 0.5)
@@ -87,7 +106,16 @@ function paytable(pixelSize: number) {
 /** A brass-framed pay table on a stand, about 2.4 m tall in hall units. */
 export function PayTableSign({ position, rotation }: { position: [number, number, number]; rotation: [number, number, number] }) {
   const pixelSize = useRenderSetting('feltLabelPixelSize')
-  const texture = useMemo(() => paytable(pixelSize), [pixelSize])
+  const config = useCasinoSlotConfig()
+  const [nowMs, setNowMs] = useState(Date.now)
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 15000)
+    return () => clearInterval(timer)
+  }, [])
+  const boost = activeSlotMultiplier(config.slotBoost, nowMs, config.lastRaidWinAt)
+  const odds = effectiveSlotOdds(config.slotOdds, boost.multiplier)
+  const oddsKey = JSON.stringify([odds, boost.multiplier, boost.reason])
+  const texture = useMemo(() => paytable(pixelSize, odds, boost), [pixelSize, oddsKey])
   useEffect(() => () => texture.dispose(), [texture])
   const width = 0.98
   const height = width * H / W

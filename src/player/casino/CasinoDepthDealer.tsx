@@ -220,8 +220,12 @@ function makeDealerVideo(src: string) {
   const video = document.createElement('video')
   video.src = src
   video.muted = true
-  video.loop = true
+  video.defaultMuted = true
+  video.autoplay = true
+  video.loop = false
   video.playsInline = true
+  video.setAttribute('playsinline', '')
+  video.setAttribute('muted', '')
   video.crossOrigin = 'anonymous'
   video.preload = 'auto'
   return video
@@ -293,16 +297,41 @@ function CasinoVideoDealer({ portrait, position, height = 2.45, spinning = false
     depth: new MeshDepthMaterial({ map: fallbackImage, alphaTest: 0.45, side: DoubleSide }),
   }), [fallbackImage])
 
+  const boomerang = useRef<{ dir: 1 | -1; accum: number; lastPlayTry: number }>({ dir: 1, accum: 0, lastPlayTry: 0 })
+
   useEffect(() => {
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
     const list = [videos.color, videos.depth].filter((v): v is HTMLVideoElement => Boolean(v))
     const start = () => {
-      if (reduced) return
-      for (const v of list) void v.play().catch(() => undefined)
+      if (reduced || boomerang.current.dir < 0) return
+      for (const v of list) {
+        if (v.paused) void v.play().catch(() => undefined)
+      }
     }
+    const onEnded = () => {
+      if (reduced) return
+      boomerang.current.dir = -1
+      boomerang.current.accum = 0
+      for (const v of list) v.pause()
+    }
+    const onColorSeeked = () => { videoTextures.color.needsUpdate = true }
+    const onDepthSeeked = () => { if (videoTextures.depth) videoTextures.depth.needsUpdate = true }
+
+    videos.color.addEventListener('canplay', start)
+    videos.color.addEventListener('loadeddata', start)
+    videos.color.addEventListener('ended', onEnded)
+    videos.color.addEventListener('seeked', onColorSeeked)
+    videos.depth?.addEventListener('canplay', start)
+    videos.depth?.addEventListener('seeked', onDepthSeeked)
     start()
-    window.addEventListener('pointerdown', start, { once: true })
+    window.addEventListener('pointerdown', start)
     return () => {
+      videos.color.removeEventListener('canplay', start)
+      videos.color.removeEventListener('loadeddata', start)
+      videos.color.removeEventListener('ended', onEnded)
+      videos.color.removeEventListener('seeked', onColorSeeked)
+      videos.depth?.removeEventListener('canplay', start)
+      videos.depth?.removeEventListener('seeked', onDepthSeeked)
       window.removeEventListener('pointerdown', start)
       for (const v of list) { v.pause(); v.removeAttribute('src'); v.load() }
       videoTextures.color.dispose()
@@ -315,18 +344,61 @@ function CasinoVideoDealer({ portrait, position, height = 2.45, spinning = false
 
   useFrame(({ clock }, delta) => {
     const u = material.uniforms
-    if (videos.color.readyState >= 2 && !videos.color.paused && u.uMap.value !== videoTextures.color) {
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches
+    const colorReady = videos.color.readyState >= 2
+    const depthReady = Boolean(videos.depth && videos.depth.readyState >= 2)
+    if (colorReady && u.uMap.value !== videoTextures.color) {
       u.uMap.value = videoTextures.color
       u.uIsVideo.value = 1
     }
-    if (videos.depth && videoTextures.depth && videos.depth.readyState >= 2 && !videos.depth.paused && u.uDepth.value !== videoTextures.depth) {
+    if (depthReady && videoTextures.depth && u.uDepth.value !== videoTextures.depth) {
       u.uDepth.value = videoTextures.depth
     }
-    if (videos.depth && videos.color.readyState >= 2 && videos.depth.readyState >= 2 && Math.abs(videos.depth.currentTime - videos.color.currentTime) > 0.06) {
-      videos.depth.currentTime = videos.color.currentTime
+
+    if (colorReady && !still) {
+      const bm = boomerang.current
+      const dur = Number.isFinite(videos.color.duration) ? videos.color.duration : 0
+      const dt = Math.min(delta, 0.05)
+      if (bm.dir === 1) {
+        if (dur > 0.25 && (videos.color.ended || videos.color.currentTime >= dur - 0.055)) {
+          bm.dir = -1
+          bm.accum = 0
+          videos.color.pause()
+          videos.depth?.pause()
+        } else {
+          const now = performance.now()
+          if (videos.color.paused && now - bm.lastPlayTry > 600) {
+            bm.lastPlayTry = now
+            void videos.color.play().catch(() => undefined)
+            if (videos.depth?.paused) void videos.depth.play().catch(() => undefined)
+          }
+          if (depthReady && videos.depth && Math.abs(videos.depth.currentTime - videos.color.currentTime) > 0.06) {
+            videos.depth.currentTime = videos.color.currentTime
+          }
+        }
+      } else {
+        bm.accum += dt
+        if (bm.accum >= 1 / 24 && !videos.color.seeking && (!videos.depth || !videos.depth.seeking)) {
+          const nextTime = Math.max(0, videos.color.currentTime - bm.accum)
+          bm.accum = 0
+          if (nextTime <= 0.04) {
+            videos.color.currentTime = 0
+            if (depthReady && videos.depth) videos.depth.currentTime = 0
+            bm.dir = 1
+            bm.lastPlayTry = performance.now()
+            void videos.color.play().catch(() => undefined)
+            if (videos.depth) void videos.depth.play().catch(() => undefined)
+          } else {
+            videos.color.currentTime = nextTime
+            if (depthReady && videos.depth) videos.depth.currentTime = nextTime
+            videoTextures.color.needsUpdate = true
+            if (videoTextures.depth) videoTextures.depth.needsUpdate = true
+          }
+        }
+      }
     }
+
     const cfg = getDevRenderSettings()
-    const still = matchMedia('(prefers-reduced-motion: reduce)').matches
     u.uTime.value = still ? 0 : clock.elapsedTime
     u.uSpin.value = MathUtils.damp(u.uSpin.value, spinning && !still ? 1 : 0, 3, Math.min(delta, 0.05))
     u.uRelief.value = cfg.dealerDepth * width * 1.15

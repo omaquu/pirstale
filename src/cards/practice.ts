@@ -7,7 +7,7 @@ import { createWorkshopEngine, normalizeProfile } from '../../server/workshop-co
 import { getTwitchAuthToken } from './twitch'
 import { setCatalogRules } from './catalogRules.mjs'
 import { setCasinoRenderDefaults, setRaidRenderDefaults } from '../overlay/devRenderSettings'
-import { setSharedCasinoHallSettings } from '../player/casino/casinoHallSettings'
+import { setSharedCasinoHallSettings, setSharedCasinoSlotConfig } from '../player/casino/casinoHallSettings'
 
 const API_STORAGE_KEY = 'pirstale.api.override'
 const LOCAL_TABLE_KEY = 'pirstale.local.table.v6'
@@ -63,7 +63,10 @@ const localSubscribers = new Set<(table: PracticeTable) => void>()
 const catalogSubscribers = new Set<() => void>()
 let catalogRevision = -1
 
-function receiveRules(value: { rules?: PracticeTable['rules'] } | null) {
+function receiveRules(value: { rules?: PracticeTable['rules']; lastRaidWinAt?: number } | null) {
+  if (value && Number.isFinite(value.lastRaidWinAt)) {
+    setSharedCasinoSlotConfig(undefined, undefined, value.lastRaidWinAt)
+  }
   const rules = value?.rules
   if (!rules || rules.revision <= catalogRevision) return
   catalogRevision = rules.revision
@@ -71,6 +74,7 @@ function receiveRules(value: { rules?: PracticeTable['rules'] } | null) {
   if (rules.casino) {
     setSharedCasinoHallSettings(rules.casino)
     setCasinoRenderDefaults(rules.casino.render)
+    setSharedCasinoSlotConfig(rules.casino.slotOdds, rules.casino.slotBoost, value?.lastRaidWinAt)
   }
   if (rules.overlay?.render) {
     setRaidRenderDefaults(rules.overlay.render)

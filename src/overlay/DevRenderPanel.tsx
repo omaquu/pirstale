@@ -1,18 +1,26 @@
 import { useState, type ReactNode } from 'react'
+import { isBrowserLocalTable, setWorkshopAdminAccess, tableUrl, workshopFetch } from '../cards/practice'
+import { getCasinoHallSettings } from '../player/casino/casinoHallSettings'
 import {
   CRT_TUNING,
   CRT_TUNING_KEYS,
+  getArenaRenderProfile,
   graphicsObsQuery,
+  readCasinoRenderProfileChanges,
+  readRaidRenderProfileChanges,
   resetDevRenderSettings,
   saveDevRenderSettings,
   updateDevRenderSettings,
   useDevRenderSettings,
+  type CasinoRenderProfile,
   type HudAnchor,
   type PaletteMode,
   type RenderPipelineMode,
   type SplatShapeMode,
   type RasterStyle,
 } from './devRenderSettings'
+
+const CASINO_ROOM_PROFILES = new Set<string>(['casino', 'casino-classic', 'auction', 'vault', 'shop'])
 
 const HUD_ANCHOR_OPTIONS: { id: HudAnchor; label: string }[] = [
   { id: 'bottom-center', label: 'Alhaalla keskellä' },
@@ -113,7 +121,49 @@ export function DevRenderPanel({ embedded = false, referenceWater = false, sea =
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({})
   const [previewTick, setPreviewTick] = useState(1)
   const s = useDevRenderSettings()
-  const [saved, setSaved] = useState<{ settings: typeof s; success: boolean }>()
+  const [saveBusy, setSaveBusy] = useState(false)
+  const [saved, setSaved] = useState<{ settings: typeof s; message: string; needsAccess?: boolean }>()
+
+  async function saveForAllPlayers() {
+    const localOk = saveDevRenderSettings()
+    if (isBrowserLocalTable()) {
+      setSaved({ settings: s, message: localOk ? 'Tallennettu paikallisesti (demotila).' : 'Selain ei voinut tallentaa asetuksia.' })
+      return
+    }
+    setSaveBusy(true)
+    try {
+      const profile = getArenaRenderProfile()
+      const isRoom = Boolean(profile && CASINO_ROOM_PROFILES.has(profile))
+      const payload = isRoom
+        ? {
+            casino: {
+              ...getCasinoHallSettings(),
+              render: { [profile as CasinoRenderProfile]: readCasinoRenderProfileChanges(profile as CasinoRenderProfile) },
+            },
+          }
+        : {
+            overlay: {
+              render: readRaidRenderProfileChanges(),
+            },
+          }
+      const res = await workshopFetch('?admin_rules=1', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
+      if (res.ok) {
+        setSaved({ settings: s, message: 'Tallennettu kaikille pelaajille!' })
+      } else if (res.status === 401 || res.status === 403) {
+        setSaved({ settings: s, message: 'Syötä ylläpitoavain tallentaaksesi kaikille pelaajille.', needsAccess: true })
+      } else {
+        setSaved({ settings: s, message: `Palvelintallennus epäonnistui (HTTP ${res.status}).` })
+      }
+    } catch {
+      setSaved({ settings: s, message: 'Yhteysvirhe palvelimeen — tarkista yhteys ja yritä uudelleen.' })
+    } finally {
+      setSaveBusy(false)
+    }
+  }
 
   const toggleSection = (key: string) => setOpenSections((prev) => ({ ...prev, [key]: !prev[key] }))
 
@@ -1413,17 +1463,39 @@ export function DevRenderPanel({ embedded = false, referenceWater = false, sea =
 
           {(arena || casino) && (
             <>
-              <button
-                type="button"
-                className="dev-save-btn"
-                onClick={() => setSaved({ settings: s, success: saveDevRenderSettings() })}
-              >
-                Tallenna asetukset tälle areenalle
-              </button>
-              {saved?.settings === s && (
-                <span role="status">
-                  {saved.success ? 'Asetukset tallennettu.' : 'Selain ei voinut tallentaa asetuksia.'}
-                </span>
+              {saved?.needsAccess ? (
+                <form
+                  className="casino-dev-auth"
+                  onSubmit={(event) => {
+                    event.preventDefault()
+                    const form = event.currentTarget
+                    const token = new FormData(form).get('access')
+                    if (typeof token !== 'string' || !token.trim()) return
+                    setWorkshopAdminAccess(token)
+                    form.reset()
+                    void saveForAllPlayers()
+                  }}
+                >
+                  <label className="dev-slider-row">
+                    <span>Ylläpitoavain · {new URL(tableUrl, location.origin).host}</span>
+                    <input type="password" name="access" autoComplete="current-password" required />
+                  </label>
+                  <button type="submit" className="dev-save-btn" disabled={saveBusy}>
+                    {saveBusy ? 'Tallennetaan…' : 'Tallenna kaikille pelaajille'}
+                  </button>
+                </form>
+              ) : (
+                <button
+                  type="button"
+                  className="dev-save-btn"
+                  disabled={saveBusy}
+                  onClick={() => void saveForAllPlayers()}
+                >
+                  {saveBusy ? 'Tallennetaan…' : 'Tallenna asetukset kaikille pelaajille'}
+                </button>
+              )}
+              {saved && (
+                <span role="status">{saved.message}</span>
               )}
             </>
           )}

@@ -2,6 +2,7 @@ import { packRelease } from './packRelease.mjs'
 import { normalizeCatalogRules, validateCatalogRules } from './catalogRules.mjs'
 import { normalizeBossRules, validateBossRules } from './raidBosses.mjs'
 import { isKnownCatalogCard, packContainsCard } from './packPools.mjs'
+import { normalizeSlotBoost, normalizeSlotOdds } from '../player/slotMachine.mjs'
 
 function isRecord(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -39,6 +40,8 @@ export function normalizeCasinoRules(raw) {
     dealer: ['goth', 'goth-chip', 'cat', 'vampire'].includes(source.dealer) ? source.dealer
       : source.dealer === 'cat-rig' ? 'cat' : 'goth',
     render,
+    ...(isRecord(source.slotOdds) ? { slotOdds: normalizeSlotOdds(source.slotOdds) } : {}),
+    ...(isRecord(source.slotBoost) ? { slotBoost: normalizeSlotBoost(source.slotBoost) } : {}),
   }
 }
 
@@ -166,7 +169,22 @@ export function updateGameRules(current, input) {
   }
   if (Object.hasOwn(input, 'casino')) {
     if (!isRecord(input.casino) || JSON.stringify(input.casino).length > 16000) throw new Error('Pelisalin asetukset ovat virheelliset.')
-    next.casino = normalizeCasinoRules(input.casino)
+    const mergedRender = isRecord(input.casino.render)
+      ? { ...(current.casino?.render ?? {}), ...input.casino.render }
+      : current.casino?.render
+    const mergedOdds = isRecord(input.casino.slotOdds)
+      ? { ...(current.casino?.slotOdds ?? {}), ...input.casino.slotOdds }
+      : current.casino?.slotOdds
+    const mergedBoost = isRecord(input.casino.slotBoost)
+      ? { ...(current.casino?.slotBoost ?? {}), ...input.casino.slotBoost }
+      : current.casino?.slotBoost
+    next.casino = normalizeCasinoRules({
+      ...current.casino,
+      ...input.casino,
+      render: mergedRender,
+      slotOdds: mergedOdds,
+      slotBoost: mergedBoost,
+    })
   }
   if (Object.hasOwn(input, 'bosses')) {
     const bosses = validateBossRules(input.bosses)

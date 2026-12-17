@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { cardStats, collection, starterDraft } from '../src/cards/equipment.mjs'
 import { normalizeCatalogRules } from '../src/cards/catalogRules.mjs'
 import { readGameRules, updateGameRules } from '../src/cards/gameRules.mjs'
+import { activeSlotMultiplier, effectiveSlotOdds, resolveSlotSpin } from '../src/player/slotMachine.mjs'
 import { usvaPack } from '../src/cards/usvavala.mjs'
 import { starterHero } from '../src/cards/heroes.mjs'
 import { heroPackChance, makePlayerWikiCatalog } from '../src/cards/playerWikiCatalog.mjs'
@@ -181,4 +182,34 @@ test('admin saves the Casino hall, dealer and render settings for every player',
   assert.deepEqual(readGameRules(rules).casino, rules.casino)
   assert.deepEqual(readGameRules().casino, { style: 'splat', dealer: 'goth', render: {} })
   assert.throws(() => updateGameRules(rules, { casino: 'splat' }), /Pelisalin/)
+})
+
+test('admin saves Onnenpotti slot odds and boosts without clobbering Casino render settings', () => {
+  const base = updateGameRules(readGameRules(), { casino: { dealer: 'goth', render: { casino: { pixelSize: 2 } } } })
+  const updated = updateGameRules(base, {
+    casino: {
+      slotOdds: { hero: 4, weapons: 5 },
+      slotBoost: { bossWinMultiplier: 2, bossWinMinutes: 15, manualMultiplier: 4, manualEndsAt: 500000 },
+    },
+  })
+  assert.equal(updated.casino.dealer, 'goth')
+  assert.deepEqual(updated.casino.render, { casino: { pixelSize: 2 } })
+  assert.equal(updated.casino.slotOdds.hero, 4)
+  assert.equal(updated.casino.slotOdds.weapons, 5)
+  assert.equal(updated.casino.slotBoost.bossWinMultiplier, 2)
+
+  // Manual 4x beats bossWin 2x while active
+  const manual = activeSlotMultiplier(updated.casino.slotBoost, 400000, 390000)
+  assert.equal(manual.multiplier, 4)
+  assert.equal(manual.reason, 'manual')
+
+  // After manual expires, bossWin 2x takes over for 15 minutes
+  const bossWin = activeSlotMultiplier(updated.casino.slotBoost, 600000, 500000)
+  assert.equal(bossWin.multiplier, 2)
+  assert.equal(bossWin.reason, 'boss_win')
+
+  const boosted = effectiveSlotOdds({ hero: 2, weapons: 3, equipment: 4, gold: 4, bell: 6, lemon: 10, cherry: 14, grape: 20 }, 2)
+  assert.ok(boosted.hero > 2)
+  const spin = resolveSlotSpin(boosted.hero - 0.1, true, true, true, boosted)
+  assert.equal(spin.prize, 'hero')
 })

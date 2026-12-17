@@ -46,7 +46,7 @@ import { spiderArrival } from '../src/cards/varjolukkiCinematic.mjs'
 import { jackpotFinaleText, jackpotForcedRolls, jackpotLossSymbols, jackpotMixedPreview, jackpotOddsFor, jackpotRewardsFor, jackpotResultAfterSpinMs, jackpotResultText, jackpotTiming, resolveJackpotSpin } from '../src/cards/jackpotRaid.mjs'
 import { dayMs, equipmentPack, weaponPack, classicPack, betaPack, boosterPacks, findShopPack, merchantShelf, merchantValue, merchantSeller, listingPrice, listingTerms, marketDiscounts, marketTaxPercent, shopStock } from '../src/player/trading.mjs'
 import { activeHeroPacks, availableHeroPacks, findHeroPack, grantHeroPacks, heroPackHasCards, pickRewardHeroPack, rewardHeroPacks } from '../src/cards/heroPacks.mjs'
-import { randomLosingSymbols, readHold, resolveHeldSpin, readDouble, doubleOfferAfter, resolveDouble, resolveSlotSpin, spinCostCents } from '../src/player/slotMachine.mjs'
+import { activeSlotMultiplier, effectiveSlotOdds, randomLosingSymbols, readHold, resolveHeldSpin, readDouble, doubleOfferAfter, resolveDouble, resolveSlotSpin, spinCostCents } from '../src/player/slotMachine.mjs'
 import { drawRoulettePocket, parseRouletteWagers, rouletteColor, rouletteReturn } from '../src/player/roulette.mjs'
 import { drawHero, heroUltimateOf, lilithHero, starterHero, tiers } from '../src/cards/heroes.mjs'
 import { fixedHero, usvavala, usvaPack } from '../src/cards/usvavala.mjs'
@@ -2772,6 +2772,7 @@ export function createWorkshopEngine({
     return saveTable(
       {
         ...nextState,
+        ...(round.winner === 'party' && round.bossId !== 'jackpot' ? { lastRaidWinAt: now } : {}),
         pendingOutcomes: {},
         repairShopProfiles: stillRepairing,
         round: rewardPhase(round, now),
@@ -2797,8 +2798,10 @@ export function createWorkshopEngine({
         : selectableBossId(state.bossId)
       const idle = makeIdleRound(bossId, bossBalanceFor(state.rules?.bosses, bossId))
       const won = state.round.winner === 'party' && state.round.bossId === idle.bossId
+      const raidVictory = state.round.winner === 'party' && state.round.bossId !== 'jackpot'
       state = await saveTable({
         ...state, bossId: idle.bossId, pendingOutcomes: {}, lastRaidEndedAt: now,
+        ...(raidVictory ? { lastRaidWinAt: now } : {}),
         round: won ? { ...idle, winner: 'party', bossHp: 0, defeatedAt: state.round.defeatedAt ?? state.round.startedAt } : idle,
       }, true)
     }
@@ -3168,7 +3171,10 @@ export function createWorkshopEngine({
         listingToRemove = listing.id
       } else if (input.kind === 'spin') {
         if (cents < spinCostCents) return { status: 409 }
-        const roll = Math.floor(100 * crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32)
+        const casinoRules = state.rules?.casino
+        const boost = activeSlotMultiplier(casinoRules?.slotBoost, now, state.lastRaidWinAt)
+        const activeOdds = effectiveSlotOdds(casinoRules?.slotOdds, boost.multiplier)
+        const roll = (crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32) * 100
         const packs = rewardHeroPacks(catalogRules)
         const hasEquipment = packHasCards(equipmentPack.id, catalogRules)
         const hasWeapons = packHasCards(weaponPack.id, catalogRules)
@@ -3179,10 +3185,10 @@ export function createWorkshopEngine({
           const hold = readHold(input.hold)
           const previous = profile.slotHold?.symbols
           if (!hold || !Array.isArray(previous) || previous.length !== 3) return { status: 409 }
-          spin = resolveHeldSpin(roll, previous, hold, pick, packs.length > 0, hasEquipment, hasWeapons)
+          spin = resolveHeldSpin(roll, previous, hold, pick, packs.length > 0, hasEquipment, hasWeapons, boost.multiplier)
           next.slotHold = null
         } else {
-          spin = resolveSlotSpin(roll, packs.length > 0, hasEquipment, hasWeapons)
+          spin = resolveSlotSpin(roll, packs.length > 0, hasEquipment, hasWeapons, activeOdds)
           if (spin.prize === 'loss') spin = { ...spin, symbols: randomLosingSymbols(pick) }
           next.slotHold = spin.prize === 'loss' ? { symbols: spin.symbols } : null
         }

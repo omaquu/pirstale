@@ -80,3 +80,50 @@ function subscribe(listener: () => void) {
 export function useCasinoHallSettings() {
   return useSyncExternalStore(subscribe, getCasinoHallSettings, getCasinoHallSettings)
 }
+
+export type CasinoSlotConfig = {
+  slotOdds: Record<'hero' | 'weapons' | 'equipment' | 'gold' | 'bell' | 'lemon' | 'cherry' | 'grape', number>
+  slotBoost: {
+    bossWinMultiplier: number
+    bossWinMinutes: number
+    scheduleEnabled: boolean
+    scheduleStart: string
+    scheduleEnd: string
+    scheduleMultiplier: number
+    manualMultiplier: number
+    manualEndsAt: number
+  }
+  lastRaidWinAt: number
+}
+
+import { DEFAULT_SLOT_BOOST, DEFAULT_SLOT_ODDS, normalizeSlotBoost, normalizeSlotOdds } from '../slotMachine.mjs'
+
+let slotConfig: CasinoSlotConfig = {
+  slotOdds: { ...DEFAULT_SLOT_ODDS },
+  slotBoost: { ...DEFAULT_SLOT_BOOST },
+  lastRaidWinAt: 0,
+}
+const slotListeners = new Set<() => void>()
+
+export const getCasinoSlotConfig = () => slotConfig
+
+export function setSharedCasinoSlotConfig(rawOdds: unknown, rawBoost: unknown, lastRaidWinAt?: number) {
+  const nextOdds = rawOdds ? normalizeSlotOdds(rawOdds) : slotConfig.slotOdds
+  const nextBoost = rawBoost ? normalizeSlotBoost(rawBoost) : slotConfig.slotBoost
+  const nextWin = Number.isFinite(lastRaidWinAt) ? Number(lastRaidWinAt) : slotConfig.lastRaidWinAt
+  const same = JSON.stringify(nextOdds) === JSON.stringify(slotConfig.slotOdds)
+    && JSON.stringify(nextBoost) === JSON.stringify(slotConfig.slotBoost)
+    && nextWin === slotConfig.lastRaidWinAt
+  if (same) return
+  slotConfig = { slotOdds: nextOdds, slotBoost: nextBoost, lastRaidWinAt: nextWin }
+  slotListeners.forEach(fn => fn())
+}
+
+function subscribeSlotConfig(listener: () => void) {
+  slotListeners.add(listener)
+  return () => { slotListeners.delete(listener) }
+}
+
+export function useCasinoSlotConfig() {
+  return useSyncExternalStore(subscribeSlotConfig, getCasinoSlotConfig, getCasinoSlotConfig)
+}

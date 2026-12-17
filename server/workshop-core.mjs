@@ -2795,12 +2795,14 @@ export function createWorkshopEngine({
       const idle = makeIdleRound(bossId, bossBalanceFor(state.rules?.bosses, bossId))
       const won = state.round.winner === 'party' && state.round.bossId === idle.bossId
       state = await saveTable({
-        ...state, bossId: idle.bossId, pendingOutcomes: {},
+        ...state, bossId: idle.bossId, pendingOutcomes: {}, lastRaidEndedAt: now,
         round: won ? { ...idle, winner: 'party', bossHp: 0, defeatedAt: state.round.defeatedAt ?? state.round.startedAt } : idle,
       }, true)
     }
+    const dungeonBusy = Boolean(state.dungeon && ['recruiting', 'running', 'finished'].includes(state.dungeon.phase))
+      || (Number.isFinite(state.lastDungeonEndedAt) && now < state.lastDungeonEndedAt + 300000)
     const hour = Math.floor(now / bossHourMs)
-    if (state.round.phase === 'IDLE' && (state.bossHour === undefined || state.bossHour < hour)) {
+    if (!dungeonBusy && state.round.phase === 'IDLE' && (state.bossHour === undefined || state.bossHour < hour)) {
       const queuedBoss = isOfficialRaidBoss(state.nextBossId) ? state.nextBossId : null
       const previousScheduled = state.scheduledBossId ?? state.bossId
       const nextRegularBoss = queuedBoss ?? rotationBossForHour(state.rules?.bosses, previousScheduled, state.run, hour, state.heldBossId)
@@ -2824,12 +2826,20 @@ export function createWorkshopEngine({
         surpriseRaidInserted: surprise, heldBossId: surprise ? nextRegularBoss : undefined, nextBossId: undefined, ...placed })
     }
     if (state.dungeon) {
+      const prevPhase = state.dungeon.phase
       const rec = await reconcileDungeon(state.dungeon, now, {
         getProfile,
         setProfile: (key, profile) => storage.setProfile(key, profile),
         onNotice: onDungeonNotice,
       })
-      if (rec.changed) state = await saveTable({ ...state, dungeon: rec.dungeon }, true)
+      if (rec.changed) {
+        const justFinished = prevPhase === 'running' && rec.dungeon?.phase === 'finished'
+        state = await saveTable({
+          ...state,
+          dungeon: rec.dungeon,
+          ...(justFinished ? { lastDungeonEndedAt: now } : {}),
+        }, true)
+      }
     }
     return state
   }

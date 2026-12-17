@@ -4,7 +4,7 @@ import { availableHeroPacks } from '../src/cards/heroPacks.mjs'
 import { packHasCards } from '../src/cards/packPools.mjs'
 import { normalizeOverlayRules } from '../src/cards/gameRules.mjs'
 
-const HOUR = 3600000, OPEN = 120000, NOTICE = 15000
+const HOUR = 3600000, OPEN = 120000, NOTICE = 15000, ACTIVITY_BUFFER_MS = 5 * 60 * 1000
 const COIN_CENTS = 100
 const USVAVALA_CHANCE = 5
 const ARSENAL_CHANCE = 5
@@ -54,11 +54,33 @@ export function createDrops({ db, provider, chat, clock = Date.now, pick = rando
   const banned = db.prepare('SELECT 1 FROM player_bans WHERE profile_id=?')
   const state = () => JSON.parse(read.get(provider)?.payload ?? '{"due":0,"drop":null}')
   const write = s => save.run(provider, JSON.stringify(s))
-  const readTableRules = () => {
+  const readTableState = () => {
     try {
       const data = db.prepare("SELECT data FROM table_state WHERE id='main'").get()?.data
-      return data ? JSON.parse(data).rules : undefined
+      return data ? JSON.parse(data) : undefined
     } catch { return undefined }
+  }
+  const readTableRules = () => readTableState()?.rules
+  // Defer scheduled lootboxes until 5 minutes after any active or recently finished Boss Raid or Dungeon.
+  const activityBlockedUntil = now => {
+    const tbl = readTableState()
+    if (!tbl) return 0
+    let blockedUntil = 0
+    const round = tbl.round
+    if (round && round.phase && round.phase !== 'IDLE') {
+      const endEstimate = Number.isFinite(round.phaseEndsAt) && round.phaseEndsAt > now ? round.phaseEndsAt : now
+      blockedUntil = Math.max(blockedUntil, endEstimate + ACTIVITY_BUFFER_MS)
+    } else if (Number.isFinite(tbl.lastRaidEndedAt)) {
+      blockedUntil = Math.max(blockedUntil, tbl.lastRaidEndedAt + ACTIVITY_BUFFER_MS)
+    }
+    const dg = tbl.dungeon
+    if (dg && ['recruiting', 'running', 'finished'].includes(dg.phase)) {
+      const dgEnd = Math.max(now, Number(dg.endsAt || 0), Number(dg.expiresAt || 0))
+      blockedUntil = Math.max(blockedUntil, dgEnd + ACTIVITY_BUFFER_MS)
+    } else if (Number.isFinite(tbl.lastDungeonEndedAt)) {
+      blockedUntil = Math.max(blockedUntil, tbl.lastDungeonEndedAt + ACTIVITY_BUFFER_MS)
+    }
+    return blockedUntil > now ? blockedUntil : 0
   }
   const catalogRules = () => readTableRules()?.catalog
   const overlayRules = () => normalizeOverlayRules(readTableRules()?.overlay)
@@ -238,6 +260,13 @@ export function createDrops({ db, provider, chat, clock = Date.now, pick = rando
       if (!await chat.isLive()) { if (s.due) { s.due = 0; write(s) }; return }
       if (!s.due) { s.due = now + interval; write(s); return }
       if (now < s.due) return
+      const blockedUntil = activityBlockedUntil(now)
+      if (blockedUntil > now) {
+        s.due = blockedUntil
+        nextCheck = Math.min(now + 60000, blockedUntil)
+        write(s)
+        return
+      }
       const at = clock()
       s.due = at + interval
       const chance = spawnChance()

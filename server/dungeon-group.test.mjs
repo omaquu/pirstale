@@ -152,3 +152,25 @@ test('Tier 1-3 difficulty calibration: Common fails Tier 2, 3x Epic clears Tier 
   assert.equal(wins(mk(6, 2), 3), 0, 'Rare party must not clear Tier 3')
   assert.ok(wins(mk(6, 3), 3) >= 10, '6x Epic party should be able to clear Tier 3')
 })
+
+test('dungeon cannot be created during an active boss raid or within 5 minutes after raid ends', async () => {
+  const h = harness({ p1: makeProfile('1', { gold: 3 }) })
+  // Simulate active boss raid
+  h.getTable().round = { phase: 'PLAY_CARD' }
+  const duringRaid = await h.call('POST', { action: 'create', maxTier: 1 }, 'p1')
+  assert.equal(duringRaid.status, 409)
+  assert.match(duringRaid.body.error, /Bossiraidi/)
+
+  // Simulate raid just ended 2 minutes ago
+  h.getTable().round = { phase: 'IDLE' }
+  h.getTable().lastRaidEndedAt = 1_700_000_000_000
+  h.advance(2 * 60_000)
+  const tooSoon = await h.call('POST', { action: 'create', maxTier: 1 }, 'p1')
+  assert.equal(tooSoon.status, 409)
+  assert.match(tooSoon.body.error, /Bossiraidi päättyi juuri/)
+
+  // 3 more minutes (= 5 min after raid end) -> allowed!
+  h.advance(3 * 60_000)
+  const ok = await h.call('POST', { action: 'create', maxTier: 1 }, 'p1')
+  assert.equal(ok.status, 200)
+})

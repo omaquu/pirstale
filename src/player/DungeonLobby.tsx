@@ -112,6 +112,7 @@ export function DungeonLobby({
   }
 
   const dungeon = snapshot?.dungeon ?? null
+  const raidBusy = Boolean(playerState?.round && playerState.round.phase !== 'IDLE')
   const cooldown = snapshot?.cooldown ?? null
   const cooldownLeft = cooldown?.lastDungeonAt
     ? Math.max(0, cooldown.lastDungeonAt + 24 * 60 * 60 * 1000 - nowMs)
@@ -371,6 +372,7 @@ export function DungeonLobby({
                 </label>
               </div>
 
+              {raidBusy && <p className="dungeon-warn">⚔️ Bossiraidi on juuri käynnissä — luolaston voi aloittaa 5 min raidin päättymisen jälkeen.</p>}
               {tierWarning && <p className="dungeon-warn">{tierWarning}</p>}
               {onCooldown && <p className="dungeon-warn">⏳ Luolasto-cooldown: voit pelata kerran päivässä (jäljellä {formatDuration(cooldownLeft)}).</p>}
               {!onCooldown && balance < 1 && <p className="dungeon-warn">🪙 Saldo ei riitä sisäänpääsyyn (tarvitaan 1,00 🪙, sinulla {gold(balance)}).</p>}
@@ -379,7 +381,7 @@ export function DungeonLobby({
                 <button
                   type="button"
                   className="player-button dungeon-primary-btn"
-                  disabled={busy || onCooldown || balance < 1 || !heroes.length}
+                  disabled={busy || raidBusy || onCooldown || balance < 1 || !heroes.length}
                   onClick={() => void act(
                     { action: 'create', heroId: activeHeroId, biome: selectedBiome, route: selectedRoute, maxTier: selectedTier },
                     'Luolastoryhmä avattu! Kutsu !join lähetetty.',

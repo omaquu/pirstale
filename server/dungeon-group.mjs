@@ -6,6 +6,7 @@ export const DUNGEON_COOLDOWN_MS = 24 * 60 * 60 * 1000
 export const DUNGEON_RECRUIT_MS = 5 * 60 * 1000
 export const DUNGEON_RESULT_MS = 24 * 1000
 export const DUNGEON_MAX_PLAYERS = 6
+export const POST_ACTIVITY_BUFFER_MS = 5 * 60 * 1000
 
 const roundGold = value => Math.round(Number(value ?? 0) * 100) / 100
 const cleanName = value => String(value ?? '').replace(/[^\p{L}\p{M}\p{N}_ -]/gu, '').trim().slice(0, 25)
@@ -259,6 +260,13 @@ export async function handleDungeonRequest({
   const cooldown = dungeonCooldownOf(profile, now)
 
   if (action === 'create') {
+    if (state.round && state.round.phase !== 'IDLE') {
+      return { status: 409, body: { error: 'Bossiraidi on juuri käynnissä — luolaston voi aloittaa 5 min raidin päättymisen jälkeen.' } }
+    }
+    if (Number.isFinite(state.lastRaidEndedAt) && now < state.lastRaidEndedAt + POST_ACTIVITY_BUFFER_MS) {
+      const left = state.lastRaidEndedAt + POST_ACTIVITY_BUFFER_MS - now
+      return { status: 409, body: { error: `Bossiraidi päättyi juuri — luolaston voi aloittaa ${formatCooldown(left)} kuluttua.` } }
+    }
     if (dungeon && (dungeon.phase === 'recruiting' || dungeon.phase === 'running')) {
       return { status: 409, body: { error: 'Luolastoryhmä on jo käynnissä. Liity mukaan tai odota sen päättymistä.' } }
     }
@@ -361,6 +369,9 @@ export async function handleDungeonRequest({
   if (action === 'start') {
     if (!dungeon || dungeon.phase !== 'recruiting') return { status: 409, body: { error: 'Käynnistettävää luolastoryhmää ei ole.' } }
     if (dungeon.leaderId !== profileKey) return { status: 403, body: { error: 'Vain ryhmänjohtaja voi käynnistää luolaston.' } }
+    if (state.round && state.round.phase !== 'IDLE') {
+      return { status: 409, body: { error: 'Bossiraidi on käynnissä — odota raidin päättymistä ennen luolaston käynnistystä.' } }
+    }
     dungeon = await launchRun(dungeon, now, helpers)
     state = await saveState({ ...state, dungeon }, true)
     const updated = await getProfile(profileKey)

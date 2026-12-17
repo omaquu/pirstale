@@ -152,3 +152,24 @@ test('configurable dropIntervalMinutes and dropChancePercent control automatic l
   f.advance(30 * 60000); await f.drops.tick()
   assert.equal(f.drops.publicState().drop.phase, 'open')
 })
+
+test('scheduled lootbox defers until 5 minutes after an active boss raid or dungeon finishes', async t => {
+  const f = fixture(t, () => 50)
+  await f.drops.tick()
+  // Boss raid active right when hourly drop becomes due
+  const raidEnds = f.now() + 3600000 + 60000
+  f.db.prepare("INSERT INTO table_state(id,data,updated_at) VALUES('main',?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data")
+    .run(JSON.stringify({ round: { phase: 'REVEAL_AND_BATTLE', phaseEndsAt: raidEnds } }), f.now())
+  f.advance(3600000); await f.drops.tick()
+  assert.equal(f.drops.publicState().drop, null)
+  // Raid finishes and transitions to IDLE with lastRaidEndedAt
+  f.advance(60000)
+  f.db.prepare("UPDATE table_state SET data=? WHERE id='main'")
+    .run(JSON.stringify({ round: { phase: 'IDLE' }, lastRaidEndedAt: f.now() }))
+  // 2 minutes after raid end -> still deferred (< 5 min buffer)
+  f.advance(2 * 60000); await f.drops.tick()
+  assert.equal(f.drops.publicState().drop, null)
+  // 3 more minutes (= 5 min after raid end) -> spawns!
+  f.advance(3 * 60000); await f.drops.tick()
+  assert.equal(f.drops.publicState().drop.phase, 'open')
+})

@@ -17,6 +17,8 @@ import { Arena, PlayerInventory } from './RaidLobby'
 import { StudioTopBar } from '../shared/StudioTopBar'
 import { DungeonLobby } from './DungeonLobby'
 import { initialSlotSymbols, type SlotResult, type SlotSymbol } from './slotMachine.mjs'
+import { normalizeClawRules } from './arcadeMachines.mjs'
+import type { ClawAttemptVisual, WheelSpinVisual } from './casino/ArcadeSplats'
 import { AuctionHouse, gold, packName, type Listing, type MarketAction as Action, type ShopStock, type MerchantCard } from './MarketScenes'
 import MerchantRoom from './MerchantRoom'
 import { RouletteControls } from './RouletteControls'
@@ -25,7 +27,12 @@ import './player.css'
 import './rooms.css'
 
 type Tab = 'battle' | 'duels' | 'workshop' | 'inventory' | 'market' | 'shop' | 'slots' | 'wiki'
-type EconomyResult = Action & Partial<SlotResult> & { cardName?: string; holdable?: boolean; held?: boolean[]; won?: boolean; reel?: 'x2' | 'miss'; stake?: number; doubleCents?: number }
+type EconomyResult = Action & Partial<SlotResult> & {
+  cardName?: string; holdable?: boolean; held?: boolean[]; won?: boolean; reel?: 'x2' | 'miss'; stake?: number; doubleCents?: number
+  costCoins?: number; grabbed?: boolean; reward?: { kind: 'coin' | 'usvavala' | 'weapons' | 'equipment'; packId?: string; label?: string; coins?: number } | null
+  targetX?: number; targetZ?: number
+  sectorIndex?: number; multiplier?: number; label?: string; shortLabel?: string; jackpot?: boolean; payoutCents?: number; betCoins?: number; payoutCoins?: number
+}
 type PlayerState = PracticeTable & { requestedProfile?: string; marketListings?: Listing[]; economyResult?: EconomyResult; shopStock?: ShopStock; merchantCards?: MerchantCard[]; slotHold?: { symbols: SlotSymbol[] } | null; slotDouble?: { cents: number; rounds: number } | null }
 
 const tabs: Record<Tab, [string, string]> = {
@@ -65,6 +72,12 @@ function resultText(result: EconomyResult) {
   if (result.kind === 'double') return result.won
     ? `Tuplaus osui! Voitto kasvoi ${gold((result.stake ?? 0) * 2)}.`
     : `Tuplaus ei osunut. Menetit ${gold(result.stake ?? 0)}.`
+  if (result.kind === 'claw') return result.grabbed && result.reward
+    ? `🦾 Koura nappasi palkinnon: ${result.reward.label ?? 'Palkinto'}!`
+    : '🦾 Koura lipsahti tyhjin käsin!'
+  if (result.kind === 'wheel') return (result.multiplier ?? 0) > 0
+    ? `🎡 Onnenpyörä osui sektoriin ${result.label}! Voitit ${gold(result.payoutCoins ?? 0)}!`
+    : `🎡 Onnenpyörä osui sektoriin 0× — menetit ${gold(result.betCoins ?? 0)}.`
   if (result.prize === 'gold') return `Voitit ${gold(result.goldWon ?? 0)}.${result.doubleCents ? ' Voit tuplata voiton.' : ''}`
   if (result.prize === 'equipment') return 'Voitit varustepakan.'
   if (result.prize === 'weapons') return 'Voitit asepakan.'
@@ -116,6 +129,9 @@ export default function PlayerHub() {
   const [spinResult, setSpinResult] = useState<{ prize: string; at: number }>()
   const [doubling, setDoubling] = useState(false)
   const [doubleReel, setDoubleReel] = useState<'x2' | 'miss'>()
+  const [clawAttempt, setClawAttempt] = useState<ClawAttemptVisual | null>(null)
+  const [wheelSpin, setWheelSpin] = useState<WheelSpinVisual | null>(null)
+  const [wheelBetCoins, setWheelBetCoins] = useState(1)
 
   useEffect(() => subscribeTwitchAuth(() => setReady(true)), [])
   useEffect(() => subscribeTable(setTable, setConnected), [])
@@ -249,7 +265,42 @@ export default function PlayerHub() {
       setRetry(null)
       window.dispatchEvent(new Event('pirstale:inventory'))
       if (next.economyResult) {
-        setMessage(resultText(next.economyResult))
+        if (action.kind === 'claw') {
+          const startedAt = Date.now()
+          const attempt: ClawAttemptVisual = {
+            id: request.action,
+            startedAt,
+            revealAt: startedAt + 4200,
+            endsAt: startedAt + 6800,
+            grabbed: Boolean(next.economyResult.grabbed),
+            reward: next.economyResult.reward ?? null,
+            targetX: next.economyResult.targetX ?? 0.12,
+            targetZ: next.economyResult.targetZ ?? 0.05,
+          }
+          setClawAttempt(attempt)
+          window.setTimeout(() => setMessage(resultText(next.economyResult!)), 4200)
+          window.setTimeout(() => setClawAttempt(cur => cur?.id === attempt.id ? null : cur), 7200)
+        } else if (action.kind === 'wheel') {
+          const startedAt = Date.now()
+          const spinVis: WheelSpinVisual = {
+            id: request.action,
+            startedAt,
+            revealAt: startedAt + 4600,
+            endsAt: startedAt + 7200,
+            sectorIndex: next.economyResult.sectorIndex ?? 0,
+            multiplier: next.economyResult.multiplier ?? 0,
+            label: next.economyResult.label ?? '0×',
+            shortLabel: next.economyResult.shortLabel,
+            jackpot: next.economyResult.jackpot,
+            betCents: next.economyResult.betCents ?? 100,
+            payoutCents: next.economyResult.payoutCents ?? 0,
+          }
+          setWheelSpin(spinVis)
+          window.setTimeout(() => setMessage(resultText(next.economyResult!)), 4600)
+          window.setTimeout(() => setWheelSpin(cur => cur?.id === spinVis.id ? null : cur), 7600)
+        } else {
+          setMessage(resultText(next.economyResult))
+        }
         if (action.kind === 'spin') {
           setSpin(next.economyResult)
           setHolds([false, false, false])
@@ -313,6 +364,7 @@ export default function PlayerHub() {
     ? () => { void trade({ kind: 'roulette', wagers }) }
     : undefined
 
+  const clawRules = normalizeClawRules((table?.rules?.casino ?? state?.rules?.casino)?.claw)
   const casino: CasinoGame = {
     station, select: setStation, symbols: reels, spinning, rolling, disabled: blocked || balance < 1,
     spin: () => {
@@ -324,6 +376,7 @@ export default function PlayerHub() {
     canDouble: canDouble && !blocked, doubleStake, doubling, doubleReel,
     double: () => { void trade({ kind: 'double' }) },
     balance: state ? balance : undefined, rouletteWin,
+    clawAttempt, wheelSpin,
   }
 
   return (
@@ -411,21 +464,89 @@ export default function PlayerHub() {
           {tab === 'slots' && stageFailed && <img className="casino-dealer-fallback" src={`${basePath}cards/market/casino-dealer.webp`} alt="Rulettijakaja" />}
           {tab === 'slots' && <nav className="casino-access" data-scene={casinoReady} aria-label="Kasinon pelit">
             {!station && <>
+              <button type="button" className="player-button" onClick={() => setStation('claw')}>🦾 Kourakone</button>
               <button type="button" className="player-button" onClick={() => setStation('machine')}>Hedelmäpeli</button>
               <button type="button" className="player-button" onClick={() => setStation('roulette')}>Ruletti</button>
+              <button type="button" className="player-button" onClick={() => setStation('wheel')}>🎡 Onnenpyörä</button>
             </>}
             {station === 'machine' && <button type="button" className="player-button" disabled={casino.disabled} onClick={casino.spin}>{holding ? 'Pyöräytä lukituin keloin · 1 kulta' : 'Pyöräytä · 1 kulta'}</button>}
           </nav>}
           {tab === 'slots' && casinoLoaded && <nav className="casino-arrows" aria-label="Kasinossa liikkuminen">
             {!station ? <>
-              <button type="button" className="casino-arrow casino-arrow-left" onClick={() => setStation('machine')}>
-                <span aria-hidden="true">↙</span> Onnenpotti</button>
-              <button type="button" className="casino-arrow casino-arrow-right" onClick={() => setStation('roulette')}>
-                Ruletti <span aria-hidden="true">↘</span></button>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button type="button" className="casino-arrow casino-arrow-left" onClick={() => setStation('claw')}>
+                  <span aria-hidden="true">↖</span> Kourakone</button>
+                <button type="button" className="casino-arrow casino-arrow-left" onClick={() => setStation('machine')}>
+                  <span aria-hidden="true">↙</span> Onnenpotti</button>
+              </div>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button type="button" className="casino-arrow casino-arrow-right" onClick={() => setStation('roulette')}>
+                  Ruletti <span aria-hidden="true">↘</span></button>
+                <button type="button" className="casino-arrow casino-arrow-right" onClick={() => setStation('wheel')}>
+                  Onnenpyörä <span aria-hidden="true">↗</span></button>
+              </div>
             </> : <button type="button" className="casino-arrow casino-arrow-down" onClick={() => setStation(null)} aria-label="Takaisin saliin">
               <span aria-hidden="true">↓</span></button>}
           </nav>}
         </div>}
+        {tab === 'slots' && station === 'claw' && (
+          <section className="player-panel" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+            <div>
+              <strong>🦾 Kourakone</strong>
+              <p style={{ margin: '4px 0 0', opacity: 0.85, fontSize: 13 }}>
+                Hinta: <b>{gold(clawRules.costCoins)}</b> · {clawRules.grabChancePercent} % mahdollisuus napata korttipakka tai kolikko!
+              </p>
+            </div>
+            <button
+              type="button"
+              className="player-button"
+              disabled={blocked || Boolean(clawAttempt) || balance < clawRules.costCoins}
+              onClick={() => void trade({ kind: 'claw' })}
+            >
+              {clawAttempt ? 'Koura nostaa…' : `🦾 Nosta kouralla · ${gold(clawRules.costCoins)}`}
+            </button>
+          </section>
+        )}
+        {tab === 'slots' && station === 'wheel' && (
+          <section className="player-panel" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+            <div>
+              <strong>🎡 Onnenpyörä</strong>
+              <p style={{ margin: '4px 0 0', opacity: 0.85, fontSize: 13 }}>
+                Sektorit: <b>0× Häviö</b>, <b>2×</b>, <b>3×</b>, <b>★ Jätti 5×</b> &amp; <b>★ Super 10×</b>!
+              </p>
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+              {[0.5, 1, 2, 5].map((amt) => (
+                <button
+                  key={amt}
+                  type="button"
+                  className="player-button"
+                  aria-pressed={wheelBetCoins === amt}
+                  disabled={blocked || Boolean(wheelSpin)}
+                  onClick={() => setWheelBetCoins(amt)}
+                >
+                  {amt} 🪙
+                </button>
+              ))}
+              <button
+                type="button"
+                className="player-button"
+                disabled={blocked || Boolean(wheelSpin) || balance < wheelBetCoins}
+                onClick={() => void trade({ kind: 'wheel', betCents: Math.round(wheelBetCoins * 100) })}
+              >
+                {wheelSpin ? 'Pyörii…' : `🎡 Pyöräytä (${gold(wheelBetCoins)})`}
+              </button>
+              <button
+                type="button"
+                className="player-button"
+                disabled={blocked || Boolean(wheelSpin) || balance < 0.01}
+                onClick={() => void trade({ kind: 'wheel', all: true })}
+              >
+                🔥 All-in ({gold(balance)})
+              </button>
+            </div>
+          </section>
+        )}
         {tab === 'slots' && station === 'roulette' && <RouletteControls wagers={wagers} ready={casinoReady} rolling={rolling}
           place={placeRouletteBet} spin={spinRoulette} undo={blocked ? undefined : () => setRouletteChips(chips => chips.slice(0, -1))}
           clear={blocked ? undefined : () => setRouletteChips([])} />}

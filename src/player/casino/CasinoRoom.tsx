@@ -18,6 +18,7 @@ import { CASINO_STATIONS } from './casinoStations'
 import { PayTableSign } from './PayTableSign'
 import { setCasinoMusic, setReelsTurning, setRouletteRolling } from './casinoSounds'
 import { SplatHall, SplatRouletteTable, SplatSlotMachine } from './CasinoSplats'
+import { SplatClawMachine, SplatWheelOfFortune } from './ArcadeSplats'
 import { useCasinoHallSettings, type CasinoHallSettings, type CasinoHallStyle } from './casinoHallSettings'
 
 export const CASINO_BACKGROUND = { splat: '#12060f', classic: '#35172a' } as const
@@ -61,6 +62,8 @@ function CasinoGames({ game, number }: { game: CasinoGame; number?: number }) {
   const { station, select, symbols, spinning, rolling, spinRoulette } = game
   const atMachine = station === 'machine'
   const atRoulette = station === 'roulette'
+  const atClaw = station === 'claw'
+  const atWheel = station === 'wheel'
   return <>
     <CasinoStation {...CASINO_STATIONS.machine} active={atMachine} onPick={() => select('machine')}>
       <SplatSlotMachine symbols={symbols} spinning={spinning} holds={game.holds ?? [false, false, false]}
@@ -69,6 +72,12 @@ function CasinoGames({ game, number }: { game: CasinoGame; number?: number }) {
     <CasinoStation {...CASINO_STATIONS.roulette} active={atRoulette} onPick={() => select('roulette')}>
       <SplatRouletteTable number={number} rolling={rolling} onSpin={atRoulette ? spinRoulette : undefined} shape={shape} />
       <RouletteFeltBase />
+    </CasinoStation>
+    <CasinoStation {...CASINO_STATIONS.claw} active={atClaw} onPick={() => select('claw')}>
+      <SplatClawMachine attempt={game.clawAttempt} shape={shape} />
+    </CasinoStation>
+    <CasinoStation {...CASINO_STATIONS.wheel} active={atWheel} onPick={() => select('wheel')}>
+      <SplatWheelOfFortune spin={game.wheelSpin} shape={shape} />
     </CasinoStation>
   </>
 }

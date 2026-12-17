@@ -4,9 +4,10 @@ import { useFrame } from '@react-three/fiber'
 import { CanvasTexture, SRGBColorSpace, type Mesh, type MeshBasicMaterial } from 'three'
 import { slotSymbols, type SlotSymbol } from './slotMachine.mjs'
 import type { RouletteWager } from './roulette.mjs'
+import type { ClawAttemptVisual, WheelSpinVisual } from './casino/ArcadeSplats'
 
 type Point = [number, number, number]
-export type Station = 'machine' | 'roulette'
+export type Station = 'machine' | 'roulette' | 'claw' | 'wheel'
 export type CasinoGame = {
   station: Station | null
   select: (station: Station | null) => void
@@ -34,6 +35,10 @@ export type CasinoGame = {
   balance?: number
   /** The latest roulette payout and when it arrived (performance.now()): its coins fly to the stacks. */
   rouletteWin?: { gold: number; at: number }
+  /** Active Kourakone grab animation in Kasino. */
+  clawAttempt?: ClawAttemptVisual | null
+  /** Active Onnenpyörä spin animation in Kasino. */
+  wheelSpin?: WheelSpinVisual | null
 }
 
 export function CasinoStation({ position, rotation, active, onPick, children, hit }: {

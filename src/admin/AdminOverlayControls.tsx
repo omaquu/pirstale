@@ -14,6 +14,14 @@ const DEFAULT_OVERLAY: OverlayRules = {
   dropIntervalMinutes: 60,
   dropChancePercent: 100,
   dropClaimSeconds: 120,
+  clawAnchor: 'bottom-left',
+  clawOffsetX: 0,
+  clawOffsetY: 0,
+  clawScale: 1,
+  wheelAnchor: 'bottom-right',
+  wheelOffsetX: 0,
+  wheelOffsetY: 0,
+  wheelScale: 1,
 }
 
 const ANCHOR_LABELS: [OverlayAnchor, string][] = [
@@ -810,6 +818,22 @@ export function AdminOverlayControls({ saved, revision, busy, onSave }: {
             transform: `${p.tx ? `translateX(${p.tx}) ` : ''}translate(${Math.round(currentHud.overlayBossCardOffsetX * 0.28)}px, ${Math.round(currentHud.overlayBossCardOffsetY * 0.28)}px) scale(${currentHud.overlayBossCardScale})`,
           }}>👹 Bossikortti</div>
         })()}
+        {(() => {
+          const p = anchorPos[current.clawAnchor ?? 'bottom-left']
+          return <div style={{
+            position: 'absolute', ...p, padding: '4px 9px', borderRadius: 7,
+            border: '1.5px solid #45ebff', background: '#170a2ce6', color: '#8ef5ff', fontSize: 10, fontWeight: 700,
+            transform: `${p.tx ? `translateX(${p.tx}) ` : ''}translate(${current.clawOffsetX ?? 0}cqw, ${current.clawOffsetY ?? 0}cqh) scale(${current.clawScale ?? 1})`,
+          }}>🦾 Kourakone (!grab)</div>
+        })()}
+        {(() => {
+          const p = anchorPos[current.wheelAnchor ?? 'bottom-right']
+          return <div style={{
+            position: 'absolute', ...p, padding: '4px 9px', borderRadius: 7,
+            border: '1.5px solid #ff90ff', background: '#2a0b38e6', color: '#ffd9ff', fontSize: 10, fontWeight: 700,
+            transform: `${p.tx ? `translateX(${p.tx}) ` : ''}translate(${current.wheelOffsetX ?? 0}cqw, ${current.wheelOffsetY ?? 0}cqh) scale(${current.wheelScale ?? 1})`,
+          }}>🎡 Onnenpyörä (!gamble)</div>
+        })()}
         <div style={{
           position: 'absolute',
           bottom: '4%',
@@ -868,6 +892,62 @@ export function AdminOverlayControls({ saved, revision, busy, onSave }: {
             <input type="range" min={-50} max={50} step={1} value={current.dropOffsetY}
               onChange={e => patch({ dropOffsetY: e.currentTarget.valueAsNumber })} />
           </label>
+        </article>
+
+        <article className="boss-card">
+          <h3>🦾 Kourakoneen (!grab) sijainti OBS:ssä</h3>
+          <label className="admin-field">
+            <span>Ankkuripaikka</span>
+            <select value={current.clawAnchor ?? 'bottom-left'} onChange={e => patch({ clawAnchor: e.currentTarget.value as OverlayAnchor })}>
+              {ANCHOR_LABELS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+            </select>
+          </label>
+          <label className="admin-field">
+            <span>Koko: <b>{Math.round((current.clawScale ?? 1) * 100)} %</b></span>
+            <input type="range" min={0.35} max={1.5} step={0.05} value={current.clawScale ?? 1}
+              onChange={e => patch({ clawScale: e.currentTarget.valueAsNumber })} />
+          </label>
+          <label className="admin-field">
+            <span>Hienosäätö X: <b>{current.clawOffsetX ?? 0} %</b></span>
+            <input type="range" min={-50} max={50} step={1} value={current.clawOffsetX ?? 0}
+              onChange={e => patch({ clawOffsetX: e.currentTarget.valueAsNumber })} />
+          </label>
+          <label className="admin-field">
+            <span>Hienosäätö Y: <b>{current.clawOffsetY ?? 0} %</b></span>
+            <input type="range" min={-50} max={50} step={1} value={current.clawOffsetY ?? 0}
+              onChange={e => patch({ clawOffsetY: e.currentTarget.valueAsNumber })} />
+          </label>
+          <a className="button-link" href={`${basePath}overlay/?preview=1&mode=claw`} target="_blank" rel="noreferrer">
+            Esikatsele Kourakone ↗
+          </a>
+        </article>
+
+        <article className="boss-card">
+          <h3>🎡 Onnenpyörän (!gamble) sijainti OBS:ssä</h3>
+          <label className="admin-field">
+            <span>Ankkuripaikka</span>
+            <select value={current.wheelAnchor ?? 'bottom-right'} onChange={e => patch({ wheelAnchor: e.currentTarget.value as OverlayAnchor })}>
+              {ANCHOR_LABELS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+            </select>
+          </label>
+          <label className="admin-field">
+            <span>Koko: <b>{Math.round((current.wheelScale ?? 1) * 100)} %</b></span>
+            <input type="range" min={0.35} max={1.5} step={0.05} value={current.wheelScale ?? 1}
+              onChange={e => patch({ wheelScale: e.currentTarget.valueAsNumber })} />
+          </label>
+          <label className="admin-field">
+            <span>Hienosäätö X: <b>{current.wheelOffsetX ?? 0} %</b></span>
+            <input type="range" min={-50} max={50} step={1} value={current.wheelOffsetX ?? 0}
+              onChange={e => patch({ wheelOffsetX: e.currentTarget.valueAsNumber })} />
+          </label>
+          <label className="admin-field">
+            <span>Hienosäätö Y: <b>{current.wheelOffsetY ?? 0} %</b></span>
+            <input type="range" min={-50} max={50} step={1} value={current.wheelOffsetY ?? 0}
+              onChange={e => patch({ wheelOffsetY: e.currentTarget.valueAsNumber })} />
+          </label>
+          <a className="button-link" href={`${basePath}overlay/?preview=1&mode=wheel`} target="_blank" rel="noreferrer">
+            Esikatsele Onnenpyörä ↗
+          </a>
         </article>
       </div>
 

@@ -96,6 +96,14 @@ export type OverlayRules = {
   dropClaimSeconds?: number
   randomChestIntervalMinutes?: number
   promoIntervalMinutes?: number
+  clawAnchor?: OverlayAnchor
+  clawOffsetX?: number
+  clawOffsetY?: number
+  clawScale?: number
+  wheelAnchor?: OverlayAnchor
+  wheelOffsetX?: number
+  wheelOffsetY?: number
+  wheelScale?: number
   hud?: OverlayHudRules
   render?: Partial<Record<'default' | 'myrskymeri' | 'varjolukki', Record<string, number | boolean | string>>>
 }
@@ -114,12 +122,24 @@ export type SlotBoostRules = {
   manualMultiplier: number
   manualEndsAt: number
 }
+export type ClawMachineRules = {
+  costCoins: number
+  durationSeconds: number
+  grabChancePercent: number
+  attemptSeconds: number
+  usvavalaWeight: number
+  weaponsWeight: number
+  equipmentWeight: number
+  coinWeight: number
+  coinAmount: number
+}
 export type CasinoRules = {
   style: 'splat' | 'classic'
   dealer: 'goth' | 'goth-chip' | 'cat' | 'vampire' | 'goth-flat'
   render: Partial<Record<'casino' | 'casino-classic' | 'auction' | 'vault' | 'shop', Record<string, number | boolean | string>>>
   slotOdds?: SlotOddsRules
   slotBoost?: SlotBoostRules
+  claw?: ClawMachineRules
 }
 export type GameRules = { revision?: number; packRelease?: string; bosses: BossRules; catalog: CatalogRules; casino?: CasinoRules; overlay?: OverlayRules }
 export type RulePatch = {

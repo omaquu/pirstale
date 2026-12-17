@@ -48,6 +48,7 @@ import { dayMs, equipmentPack, weaponPack, classicPack, betaPack, boosterPacks, 
 import { activeHeroPacks, availableHeroPacks, findHeroPack, grantHeroPacks, heroPackHasCards, pickRewardHeroPack, rewardHeroPacks } from '../src/cards/heroPacks.mjs'
 import { activeSlotMultiplier, effectiveSlotOdds, randomLosingSymbols, readHold, resolveHeldSpin, readDouble, doubleOfferAfter, resolveDouble, resolveSlotSpin, spinCostCents } from '../src/player/slotMachine.mjs'
 import { drawRoulettePocket, parseRouletteWagers, rouletteColor, rouletteReturn } from '../src/player/roulette.mjs'
+import { normalizeClawRules, rollClawAttempt, spinWheelOfFortune } from '../src/player/arcadeMachines.mjs'
 import { drawHero, heroUltimateOf, lilithHero, starterHero, tiers } from '../src/cards/heroes.mjs'
 import { fixedHero, usvavala, usvaPack } from '../src/cards/usvavala.mjs'
 import { readAppearance, sameAppearance } from '../src/cards/appearance.mjs'
@@ -3217,6 +3218,48 @@ export function createWorkshopEngine({
         Object.assign(result, {
           won: gamble.won, reel: gamble.reel, stake: offer.cents / 100,
           goldWon: gamble.won ? offer.cents / 100 : 0, doubleCents: gamble.next?.cents ?? 0,
+        })
+      } else if (input.kind === 'claw') {
+        const clawRules = normalizeClawRules(state.rules?.casino?.claw)
+        const costCents = Math.max(10, Math.round(clawRules.costCoins * 100))
+        if (cents < costCents) return { status: 409 }
+        const pick = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32
+        const outcome = rollClawAttempt(clawRules, {
+          usvavala: availableHeroPacks(catalogRules).some(p => p.id === 'usvavala'),
+          weapons: packHasCards(weaponPack.id, catalogRules),
+          equipment: packHasCards(equipmentPack.id, catalogRules),
+        }, pick)
+        let nextCents = cents - costCents
+        if (outcome.grabbed && outcome.reward) {
+          if (outcome.reward.kind === 'usvavala' || outcome.reward.kind === 'weapons') {
+            stock[outcome.reward.kind] = (stock[outcome.reward.kind] ?? 0) + 1
+          } else if (outcome.reward.kind === 'equipment') {
+            next.packs = (next.packs ?? 0) + 1
+          } else if (outcome.reward.kind === 'coin') {
+            nextCents += Math.max(0, Math.round(outcome.reward.cents ?? 100))
+          }
+        }
+        next.gold = roundGold(nextCents / 100)
+        next.slotHold = null
+        Object.assign(result, {
+          costCoins: costCents / 100,
+          grabbed: outcome.grabbed,
+          reward: outcome.reward,
+          targetX: Math.round(((pick() - 0.5) * 0.68) * 100) / 100,
+          targetZ: Math.round(((pick() - 0.5) * 0.44) * 100) / 100,
+        })
+      } else if (input.kind === 'wheel') {
+        const stakeCents = input.all === true ? cents : Math.round(Number(input.betCents ?? 0))
+        if (!Number.isFinite(stakeCents) || stakeCents < (input.all === true ? 1 : 10)) return { status: 400 }
+        if (stakeCents > cents) return { status: 409 }
+        const pick = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32
+        const spin = spinWheelOfFortune(stakeCents, pick)
+        next.gold = roundGold((cents - stakeCents + spin.payoutCents) / 100)
+        next.slotHold = null
+        Object.assign(result, {
+          ...spin,
+          betCoins: stakeCents / 100,
+          payoutCoins: spin.payoutCents / 100,
         })
       } else if (input.kind === 'shop') {
         const rotation = shopStock(now, profile.shopPurchases, catalogRules)

@@ -3,6 +3,7 @@ import { normalizeCatalogRules, validateCatalogRules } from './catalogRules.mjs'
 import { normalizeBossRules, validateBossRules } from './raidBosses.mjs'
 import { isKnownCatalogCard, packContainsCard } from './packPools.mjs'
 import { normalizeSlotBoost, normalizeSlotOdds } from '../player/slotMachine.mjs'
+import { normalizeClawRules } from '../player/arcadeMachines.mjs'
 
 function isRecord(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -42,6 +43,7 @@ export function normalizeCasinoRules(raw) {
     render,
     ...(isRecord(source.slotOdds) ? { slotOdds: normalizeSlotOdds(source.slotOdds) } : {}),
     ...(isRecord(source.slotBoost) ? { slotBoost: normalizeSlotBoost(source.slotBoost) } : {}),
+    ...(isRecord(source.claw) ? { claw: normalizeClawRules(source.claw) } : {}),
   }
 }
 
@@ -118,6 +120,16 @@ export function normalizeOverlayRules(raw) {
     dropClaimSeconds: Math.round(clampNumber(source.dropClaimSeconds, 15, 600, 120)),
     randomChestIntervalMinutes: Math.round(clampNumber(source.randomChestIntervalMinutes, 0, 240, 25)),
     promoIntervalMinutes: Math.round(clampNumber(source.promoIntervalMinutes, 0, 480, 150)),
+    /** @type {'top-right' | 'top-left' | 'bottom-right' | 'bottom-left' | 'top-center' | 'bottom-center'} */
+    clawAnchor: OVERLAY_ANCHORS.includes(source.clawAnchor) ? source.clawAnchor : 'bottom-left',
+    clawOffsetX: clampNumber(source.clawOffsetX, -50, 50, 0),
+    clawOffsetY: clampNumber(source.clawOffsetY, -50, 50, 0),
+    clawScale: clampNumber(source.clawScale, 0.35, 1.5, 1),
+    /** @type {'top-right' | 'top-left' | 'bottom-right' | 'bottom-left' | 'top-center' | 'bottom-center'} */
+    wheelAnchor: OVERLAY_ANCHORS.includes(source.wheelAnchor) ? source.wheelAnchor : 'bottom-right',
+    wheelOffsetX: clampNumber(source.wheelOffsetX, -50, 50, 0),
+    wheelOffsetY: clampNumber(source.wheelOffsetY, -50, 50, 0),
+    wheelScale: clampNumber(source.wheelScale, 0.35, 1.5, 1),
     hud: normalizeOverlayHud(source.hud),
     render: normalizeRaidRender(source.render),
   }
@@ -178,12 +190,16 @@ export function updateGameRules(current, input) {
     const mergedBoost = isRecord(input.casino.slotBoost)
       ? { ...(current.casino?.slotBoost ?? {}), ...input.casino.slotBoost }
       : current.casino?.slotBoost
+    const mergedClaw = isRecord(input.casino.claw)
+      ? { ...(current.casino?.claw ?? {}), ...input.casino.claw }
+      : current.casino?.claw
     next.casino = normalizeCasinoRules({
       ...current.casino,
       ...input.casino,
       render: mergedRender,
       slotOdds: mergedOdds,
       slotBoost: mergedBoost,
+      claw: mergedClaw,
     })
   }
   if (Object.hasOwn(input, 'bosses')) {

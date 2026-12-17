@@ -50,6 +50,8 @@ const shots = {
     hall: { eye: [.1, 2.38, 5.55], look: [.12, 1.05, -.85] },
     machine: { eye: [-2.5, 1.8, 3.15], look: [-2.95, 1.35, -.8] },
     roulette: { eye: [1.14, 3.3, 3.25], look: [1.12, 1.22, -.4] },
+    claw: { eye: [-2.85, 1.76, 2.55], look: [-4.75, 1.44, -.15] },
+    wheel: { eye: [2.65, 1.78, 2.65], look: [4.55, 1.56, -.15] },
     // Close-up of the roulette dealer for the test table's hall preview.
     dealer: { eye: [1.76, 2.16, -.2], look: [1.8, 2.02, -1.57] },
   },
@@ -58,6 +60,8 @@ const compactCasinoShots = {
   hall: { eye: [.18, 2.3, 5.85], look: [.16, .95, -.82] },
   machine: shots.slots.machine,
   roulette: { eye: [1.15, 4.3, 4.75], look: [1.13, 1.22, -.38] },
+  claw: shots.slots.claw,
+  wheel: shots.slots.wheel,
 } satisfies Record<'hall' | NonNullable<CasinoGame['station']>, Tripod>
 /** The Casino hall's inside (casinoHallSceneData HALL, minus a margin): the camera never leaves it once settled. */
 const casinoBounds = { min: new Vector3(-8.1, .45, -4.6), max: new Vector3(8.1, 4.45, 5.9) }

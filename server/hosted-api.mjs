@@ -1,4 +1,4 @@
-import { timingSafeEqual } from 'node:crypto'
+import { randomUUID, timingSafeEqual } from 'node:crypto'
 import { statSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { isAbsolute } from 'node:path'
@@ -12,6 +12,7 @@ import { createDrops } from './hourly-drop.mjs'
 import { createServerUpdater } from './server-update.mjs'
 import { createChatBotManager } from './chat-bot-auth.mjs'
 import { createViewerChests } from './viewer-chests.mjs'
+import { createArcadeEvents } from './arcade-events.mjs'
 import { normalizeOverlayRules } from '../src/cards/gameRules.mjs'
 
 const databasePath = process.env.PIRSTALE_SQLITE_PATH
@@ -131,6 +132,7 @@ if (requestedProviders.size) {
   }
 }
 let viewerChests
+let arcadeEvents
 const chatBots = createChatBotManager({
   env,
   onClaim: event => {
@@ -141,7 +143,12 @@ const chatBots = createChatBotManager({
     void viewerChests?.noteActivity({ id: event.id, name: event.name, provider: event.provider }).catch(() => {})
     return handleChatJoin(event, event.provider)
   },
-  onMessage: event => viewerChests?.handleMessage(event),
+  onMessage: async event => {
+    void viewerChests?.noteActivity({ id: event.id, name: event.name, provider: event.provider }).catch(() => {})
+    const handledArcade = await arcadeEvents?.handleMessage(event)
+    if (handledArcade) return true
+    return viewerChests?.handleMessage(event)
+  },
 })
 function bridgeProviders() {
   const set = new Set([...chats.keys(), ...chatBots.connectedProviders()])
@@ -180,6 +187,21 @@ viewerChests = createViewerChests({
   profileId: twitchIdToUuid,
   exclude: (env.PIRSTALE_DROP_EXCLUDE || '').split(','),
   isDropActive: () => Boolean((drops ?? manualDrops)?.publicState()?.drop),
+  openPack: async ({ key, name, packId, isHeroPack }) => {
+    if (!engine) return { status: 503, body: { error: 'Palvelin käynnistyy.' } }
+    return engine.handleRequest({
+      method: 'POST',
+      query: new URLSearchParams(isHeroPack ? 'character=1' : 'open=1'),
+      input: { action: randomUUID(), packId, player: name },
+      actorProfile: key,
+    })
+  },
+})
+arcadeEvents = createArcadeEvents({
+  db: database,
+  chat: bridgeChat,
+  profileId: twitchIdToUuid,
+  exclude: (env.PIRSTALE_DROP_EXCLUDE || '').split(','),
 })
 if (chat || chatBots.hasAny()) {
   const providers = bridgeProviders()
@@ -267,8 +289,34 @@ const server = createServer({ requestTimeout: 15000, headersTimeout: 10000 }, as
       const cors = {'Cache-Control':'no-store','Access-Control-Allow-Origin':origin || '*',Vary:'Origin'}
       if (method !== 'GET') return outgoing.writeHead(405, {...cors,Allow:'GET'}).end()
       const basePayload = (drops ?? manualDrops)?.publicState() ?? { now: Date.now(), drop: null, overlay: readOverlayLayout() }
-      const payload = { ...basePayload, chestAlert: viewerChests.publicAlert() }
+      const payload = { ...basePayload, chestAlert: viewerChests.publicAlert(), ...arcadeEvents.publicState() }
       return outgoing.writeHead(200,{...cors,'Content-Type':'application/json'}).end(JSON.stringify(payload))
+    }
+    const isAdminClaw = url.pathname === '/api/workshop/table' && url.searchParams.has('admin_claw')
+    if (isAdminClaw) {
+      const reqHeaders = new Headers()
+      for (const [name, values] of Object.entries(incoming.headersDistinct)) for (const value of values) reqHeaders.append(name, value)
+      const cors = corsHeaders(new Request(url, { method, headers: reqHeaders }))
+      if (method === 'OPTIONS') return outgoing.writeHead(204, cors).end()
+      if (method !== 'POST') return outgoing.writeHead(405, { ...cors, Allow: 'POST, OPTIONS' }).end()
+      if (!hasAdminToken(reqHeaders.get('X-Pirstale-Admin'))) {
+        return outgoing.writeHead(403, { ...cors, 'Content-Type': 'application/json' }).end(JSON.stringify({ error: 'broadcaster_only' }))
+      }
+      const res = await arcadeEvents.triggerClawNow()
+      return outgoing.writeHead(res.status, { ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(res))
+    }
+    const isAdminWheelTest = url.pathname === '/api/workshop/table' && url.searchParams.has('admin_wheel_test')
+    if (isAdminWheelTest) {
+      const reqHeaders = new Headers()
+      for (const [name, values] of Object.entries(incoming.headersDistinct)) for (const value of values) reqHeaders.append(name, value)
+      const cors = corsHeaders(new Request(url, { method, headers: reqHeaders }))
+      if (method === 'OPTIONS') return outgoing.writeHead(204, cors).end()
+      if (method !== 'POST') return outgoing.writeHead(405, { ...cors, Allow: 'POST, OPTIONS' }).end()
+      if (!hasAdminToken(reqHeaders.get('X-Pirstale-Admin'))) {
+        return outgoing.writeHead(403, { ...cors, 'Content-Type': 'application/json' }).end(JSON.stringify({ error: 'broadcaster_only' }))
+      }
+      const res = await arcadeEvents.triggerWheelPreview()
+      return outgoing.writeHead(res.status, { ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(res))
     }
     const isAdminChest = url.pathname === '/api/workshop/table' && url.searchParams.has('admin_chest')
     if (isAdminChest) {
@@ -375,6 +423,7 @@ server.listen(port, '127.0.0.1', () => {
     const active = drops ?? (chatBots.hasAny() ? activeDrops() : manualDrops)
     void active?.tick().catch(error => console.warn('hourly_drop_failed', error?.name))
     void viewerChests.tick().catch(() => {})
+    void arcadeEvents.tick().catch(() => {})
     void engine.reconcile(Date.now()).catch(() => {})
   }
   chatBots.start()

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { adminEndpointFetch, isBrowserLocalTable } from '../cards/practice'
 import {
   activeSlotMultiplier,
   DEFAULT_SLOT_BOOST,
@@ -7,7 +8,8 @@ import {
   normalizeSlotBoost,
   normalizeSlotOdds,
 } from '../player/slotMachine.mjs'
-import type { CasinoRules, SaveRules, SlotBoostRules, SlotOddsRules } from './rules'
+import { DEFAULT_CLAW_RULES, normalizeClawRules } from '../player/arcadeMachines.mjs'
+import type { CasinoRules, ClawMachineRules, SaveRules, SlotBoostRules, SlotOddsRules } from './rules'
 
 const PRIZE_ROWS: { key: keyof SlotOddsRules; label: string; icon: string }[] = [
   { key: 'hero', label: 'Hahmopakka', icon: '🃏' },
@@ -36,10 +38,14 @@ export function AdminCasinoSlotControls({
   const baseOdds = normalizeSlotOdds(saved?.slotOdds)
   const baseBoost = normalizeSlotBoost(saved?.slotBoost)
   const baseDealer = saved?.dealer ?? 'goth'
+  const baseClaw = normalizeClawRules(saved?.claw)
 
   const [oddsDraft, setOddsDraft] = useState<SlotOddsRules | null>(null)
   const [boostDraft, setBoostDraft] = useState<SlotBoostRules | null>(null)
   const [dealerDraft, setDealerDraft] = useState<CasinoRules['dealer'] | null>(null)
+  const [clawDraft, setClawDraft] = useState<ClawMachineRules | null>(null)
+  const [arcadeBusy, setArcadeBusy] = useState(false)
+  const [arcadeNotice, setArcadeNotice] = useState('')
   const [notice, setNotice] = useState('')
   const [nowMs, setNowMs] = useState(Date.now)
 
@@ -51,7 +57,9 @@ export function AdminCasinoSlotControls({
   const odds = oddsDraft ?? baseOdds
   const boost = boostDraft ?? baseBoost
   const dealer = dealerDraft ?? baseDealer
+  const claw = clawDraft ?? baseClaw
   const dirty = Boolean(oddsDraft || boostDraft || dealerDraft)
+  const clawDirty = Boolean(clawDraft)
 
   const liveBoost = activeSlotMultiplier(boost, nowMs, lastRaidWinAt)
   const effective = effectiveSlotOdds(odds, liveBoost.multiplier)
@@ -116,7 +124,43 @@ export function AdminCasinoSlotControls({
           ? `Bossiraidin voitto (${Math.max(1, Math.ceil((liveBoost.endsAt - nowMs) / 60000))} min)`
           : ''
 
+  async function saveClaw() {
+    setArcadeNotice('')
+    const ok = await onSave({ casino: { claw: normalizeClawRules(claw) } }, revision)
+    if (ok) {
+      setClawDraft(null)
+      setArcadeNotice('Kourakoneen asetukset ja palkinnot tallennettu kaikille pelaajille!')
+    } else {
+      setArcadeNotice('Tallennus epäonnistui — tarkista ylläpitoavain tai yhteys.')
+    }
+  }
+
+  async function triggerArcade(endpoint: string, successLabel: string) {
+    if (isBrowserLocalTable()) {
+      setArcadeNotice('Paikallisessa demossa ei ole live-palvelinta — käytä OBS-esikatselulinkkiä.')
+      return
+    }
+    setArcadeBusy(true)
+    setArcadeNotice('')
+    try {
+      const res = await adminEndpointFetch(endpoint, { method: 'POST' })
+      const body = res.headers.get('content-type')?.includes('application/json')
+        ? await res.json().catch(() => null) as { error?: string } | null
+        : null
+      if (res.ok) setArcadeNotice(successLabel)
+      else if (res.status === 403) setArcadeNotice('Syötä ylläpitoavain (PIRSTALE_ADMIN_TOKEN) ensin.')
+      else setArcadeNotice(body?.error ?? `Aktivointi epäonnistui (HTTP ${res.status}). Päivitä HP705 jos uusi reitti puuttuu.`)
+    } catch {
+      setArcadeNotice('Yhteysvirhe palvelimeen.')
+    } finally {
+      setArcadeBusy(false)
+    }
+  }
+
+  const clawWeightTotal = claw.usvavalaWeight + claw.weaponsWeight + claw.equipmentWeight + claw.coinWeight
+
   return (
+    <>
     <article className="boss-card" style={{ marginBottom: 14 }}>
       <div className="boss-card-head">
         <div>
@@ -289,5 +333,124 @@ export function AdminCasinoSlotControls({
       </div>
       {notice && <p className="admin-notice" role="status">{notice}</p>}
     </article>
+
+    <article className="boss-card" style={{ marginBottom: 14 }}>
+      <div className="boss-card-head">
+        <div>
+          <h3>🦾 Kourakone (!grab) &amp; 🎡 Onnenpyörä (!gamble)</h3>
+          <p className="admin-muted">
+            Käynnistä Kourakone OBS-overlayssa &amp; chatissa (<b>!grab</b>) tai säädä sen hinta, kesto, nostoprosentti ja palkinnot (samat asetukset toimivat myös Kasinossa). Onnenpyörä aktivoituu automaattisesti <b>!gamble &lt;summa | all&gt;</b> -komennolla.
+          </p>
+        </div>
+      </div>
+
+      <div className="admin-quick-bar" style={{ marginBottom: 12, flexWrap: 'wrap' }}>
+        <button
+          type="button"
+          className="primary"
+          disabled={arcadeBusy || busy}
+          onClick={() => void triggerArcade('/api/workshop/table?admin_claw=1', `🦾 Kourakone aktivoitu OBS:ään & chattiin (${claw.durationSeconds} s, hinta ${claw.costCoins} 🪙)!`)}
+        >
+          🦾 Käynnistä Kourakone nyt (!grab)
+        </button>
+        <button
+          type="button"
+          disabled={arcadeBusy || busy}
+          onClick={() => void triggerArcade('/api/workshop/table?admin_wheel_test=1', '🎡 Onnenpyörän testipyöräytys käynnistetty OBS-overlayssa!')}
+        >
+          🎡 Testaa Onnenpyörä OBS:ssä
+        </button>
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(175px, 1fr))', gap: 8, marginBottom: 12 }}>
+        <label className="admin-field" style={{ margin: 0 }}>
+          <span>🪙 Hinta per !grab (kolikkoa)</span>
+          <input
+            type="number"
+            min={0.1}
+            max={100}
+            step={0.1}
+            value={claw.costCoins}
+            onChange={(e) => setClawDraft({ ...claw, costCoins: e.currentTarget.valueAsNumber || 1 })}
+          />
+        </label>
+        <label className="admin-field" style={{ margin: 0 }}>
+          <span>⏱️ Kesto OBS:ssä (sekuntia)</span>
+          <input
+            type="number"
+            min={20}
+            max={600}
+            step={10}
+            value={claw.durationSeconds}
+            onChange={(e) => setClawDraft({ ...claw, durationSeconds: e.currentTarget.valueAsNumber || 120 })}
+          />
+        </label>
+        <label className="admin-field" style={{ margin: 0 }}>
+          <span>🎯 Nosto-onnistuminen (%)</span>
+          <input
+            type="number"
+            min={1}
+            max={100}
+            step={1}
+            value={claw.grabChancePercent}
+            onChange={(e) => setClawDraft({ ...claw, grabChancePercent: e.currentTarget.valueAsNumber || 40 })}
+          />
+          <small className="admin-muted">Oletus 40 % nosto / 60 % lipsahdus</small>
+        </label>
+        <label className="admin-field" style={{ margin: 0 }}>
+          <span>🪙 Kolikkopalkinnon koko</span>
+          <input
+            type="number"
+            min={0.1}
+            max={100}
+            step={0.5}
+            value={claw.coinAmount}
+            onChange={(e) => setClawDraft({ ...claw, coinAmount: e.currentTarget.valueAsNumber || 1 })}
+          />
+        </label>
+      </div>
+
+      <p className="admin-muted" style={{ margin: '0 0 6px' }}>
+        <b>Palkintojen painoarvot</b> (0 = pois käytöstä · oletuksena samat suhteet kuin luuttiarkussa · summa {Math.round(clawWeightTotal * 10) / 10}):
+      </p>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(165px, 1fr))', gap: 8, marginBottom: 12 }}>
+        <label className="admin-field" style={{ margin: 0 }}>
+          <span>✨ Usvavala-pakka</span>
+          <input type="number" min={0} max={100} step={1} value={claw.usvavalaWeight}
+            onChange={(e) => setClawDraft({ ...claw, usvavalaWeight: Math.max(0, e.currentTarget.valueAsNumber || 0) })} />
+        </label>
+        <label className="admin-field" style={{ margin: 0 }}>
+          <span>⚔️ Arsenal-pakka</span>
+          <input type="number" min={0} max={100} step={1} value={claw.weaponsWeight}
+            onChange={(e) => setClawDraft({ ...claw, weaponsWeight: Math.max(0, e.currentTarget.valueAsNumber || 0) })} />
+        </label>
+        <label className="admin-field" style={{ margin: 0 }}>
+          <span>🛡️ Equipment-pakka</span>
+          <input type="number" min={0} max={100} step={1} value={claw.equipmentWeight}
+            onChange={(e) => setClawDraft({ ...claw, equipmentWeight: Math.max(0, e.currentTarget.valueAsNumber || 0) })} />
+        </label>
+        <label className="admin-field" style={{ margin: 0 }}>
+          <span>🪙 Kolikot ({claw.coinAmount} 🪙)</span>
+          <input type="number" min={0} max={100} step={1} value={claw.coinWeight}
+            onChange={(e) => setClawDraft({ ...claw, coinWeight: Math.max(0, e.currentTarget.valueAsNumber || 0) })} />
+        </label>
+      </div>
+
+      <div className="admin-quick-bar">
+        <button type="button" className="primary" disabled={busy || !clawDirty} onClick={() => void saveClaw()}>
+          Tallenna Kourakoneen asetukset
+        </button>
+        <button type="button" disabled={busy} onClick={() => setClawDraft({ ...DEFAULT_CLAW_RULES })}>
+          Palauta luuttiarkku-oletukset
+        </button>
+        {clawDirty && (
+          <button type="button" disabled={busy} onClick={() => setClawDraft(null)}>
+            Peru muutokset
+          </button>
+        )}
+      </div>
+      {arcadeNotice && <p className="admin-notice" role="status">{arcadeNotice}</p>}
+    </article>
+    </>
   )
 }

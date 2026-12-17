@@ -1,0 +1,128 @@
+// Shared logic and configurable rules for Kourakone (Claw Machine) and Onnenpyörä (Wheel of Fortune).
+// Runs in both Node 24 server (HP705) and browser (Kasino + OBS Overlay + Admin Panel).
+
+export const DEFAULT_CLAW_RULES = Object.freeze({
+  costCoins: 1,
+  durationSeconds: 120,
+  grabChancePercent: 40,
+  attemptSeconds: 9,
+  usvavalaWeight: 5,
+  weaponsWeight: 5,
+  equipmentWeight: 5,
+  coinWeight: 85,
+  coinAmount: 1,
+})
+
+function clampNum(value, min, max, fallback, decimals = 2) {
+  const n = Number(value)
+  if (!Number.isFinite(n)) return fallback
+  const factor = Math.pow(10, decimals)
+  return Math.round(Math.min(max, Math.max(min, n)) * factor) / factor
+}
+
+export function normalizeClawRules(raw) {
+  const s = raw && typeof raw === 'object' ? raw : {}
+  return {
+    costCoins: clampNum(s.costCoins, 0.1, 100, DEFAULT_CLAW_RULES.costCoins, 2),
+    durationSeconds: Math.round(clampNum(s.durationSeconds, 20, 600, DEFAULT_CLAW_RULES.durationSeconds, 0)),
+    grabChancePercent: clampNum(s.grabChancePercent, 1, 100, DEFAULT_CLAW_RULES.grabChancePercent, 1),
+    attemptSeconds: Math.round(clampNum(s.attemptSeconds, 5, 20, DEFAULT_CLAW_RULES.attemptSeconds, 0)),
+    usvavalaWeight: clampNum(s.usvavalaWeight, 0, 100, DEFAULT_CLAW_RULES.usvavalaWeight, 1),
+    weaponsWeight: clampNum(s.weaponsWeight, 0, 100, DEFAULT_CLAW_RULES.weaponsWeight, 1),
+    equipmentWeight: clampNum(s.equipmentWeight, 0, 100, DEFAULT_CLAW_RULES.equipmentWeight, 1),
+    coinWeight: clampNum(s.coinWeight, 0, 100, DEFAULT_CLAW_RULES.coinWeight, 1),
+    coinAmount: clampNum(s.coinAmount, 0.1, 100, DEFAULT_CLAW_RULES.coinAmount, 2),
+  }
+}
+
+/**
+ * Roll a single Kourakone grab attempt.
+ * First rolls `grabChancePercent` (default 40% grab / 60% slip), then picks from the configured
+ * prize pool (defaults match the loot chest: 5% Usvavala, 5% Arsenal, 5% Equipment, 85% Coins).
+ */
+export function rollClawAttempt(rawRules, available = {}, rand = Math.random) {
+  const rules = normalizeClawRules(rawRules)
+  const grabRoll = rand() * 100
+  if (grabRoll >= rules.grabChancePercent) {
+    return { grabbed: false, reward: null }
+  }
+  const pool = []
+  if (rules.usvavalaWeight > 0 && available.usvavala !== false) {
+    pool.push({ kind: 'usvavala', packId: 'usvavala', label: 'Usvavala-pakka', weight: rules.usvavalaWeight })
+  }
+  if (rules.weaponsWeight > 0 && available.weapons !== false) {
+    pool.push({ kind: 'weapons', packId: 'weapons', label: 'Arsenal-pakka', weight: rules.weaponsWeight })
+  }
+  if (rules.equipmentWeight > 0 && available.equipment !== false) {
+    pool.push({ kind: 'equipment', packId: 'equipment', label: 'Equipment-pakka', weight: rules.equipmentWeight })
+  }
+  if (rules.coinWeight > 0) {
+    const cents = Math.max(1, Math.round(rules.coinAmount * 100))
+    const label = rules.coinAmount === 1 ? '1 kolikko' : `${rules.coinAmount} kolikkoa`
+    pool.push({ kind: 'coin', cents, coins: cents / 100, label, weight: rules.coinWeight })
+  }
+  if (!pool.length) {
+    const cents = Math.max(1, Math.round(rules.coinAmount * 100))
+    return {
+      grabbed: true,
+      reward: { kind: 'coin', cents, coins: cents / 100, label: rules.coinAmount === 1 ? '1 kolikko' : `${rules.coinAmount} kolikkoa` },
+    }
+  }
+  const totalWeight = pool.reduce((sum, item) => sum + item.weight, 0)
+  let cursor = rand() * totalWeight
+  for (const item of pool) {
+    cursor -= item.weight
+    if (cursor <= 0) {
+      const { weight: _w, ...reward } = item
+      return { grabbed: true, reward }
+    }
+  }
+  const { weight: _w, ...fallback } = pool[pool.length - 1]
+  return { grabbed: true, reward: fallback }
+}
+
+/**
+ * 12 sectors for Onnenpyörä (Wheel of Fortune):
+ * Lose all (0×), 2×, 3×, plus two giant jackpot ("jätti") sectors: 5× and 10×.
+ * Total weight = 100 (66% lose, 20% 2×, 9% 3×, 3.5% 5×, 1.5% 10× → ~99.5% RTP).
+ */
+export const WHEEL_SECTORS = Object.freeze([
+  Object.freeze({ index: 0, id: 'lose-0', multiplier: 0, label: '0×', shortLabel: 'HÄVIÖ', jackpot: false, color: '#241226', accent: '#7e3652', weight: 11 }),
+  Object.freeze({ index: 1, id: 'x2-0', multiplier: 2, label: '2×', shortLabel: '2×', jackpot: false, color: '#114d3a', accent: '#3cf2a6', weight: 10 }),
+  Object.freeze({ index: 2, id: 'lose-1', multiplier: 0, label: '0×', shortLabel: 'HÄVIÖ', jackpot: false, color: '#1b1021', accent: '#7e3652', weight: 11 }),
+  Object.freeze({ index: 3, id: 'x3-0', multiplier: 3, label: '3×', shortLabel: '3×', jackpot: false, color: '#163b72', accent: '#5dcaff', weight: 4.5 }),
+  Object.freeze({ index: 4, id: 'lose-2', multiplier: 0, label: '0×', shortLabel: 'HÄVIÖ', jackpot: false, color: '#241226', accent: '#7e3652', weight: 11 }),
+  Object.freeze({ index: 5, id: 'x5', multiplier: 5, label: '5×', shortLabel: 'JÄTTI 5×', jackpot: true, color: '#8a4d06', accent: '#ffd95e', weight: 3.5 }),
+  Object.freeze({ index: 6, id: 'lose-3', multiplier: 0, label: '0×', shortLabel: 'HÄVIÖ', jackpot: false, color: '#1b1021', accent: '#7e3652', weight: 11 }),
+  Object.freeze({ index: 7, id: 'x2-1', multiplier: 2, label: '2×', shortLabel: '2×', jackpot: false, color: '#114d3a', accent: '#3cf2a6', weight: 10 }),
+  Object.freeze({ index: 8, id: 'lose-4', multiplier: 0, label: '0×', shortLabel: 'HÄVIÖ', jackpot: false, color: '#241226', accent: '#7e3652', weight: 11 }),
+  Object.freeze({ index: 9, id: 'x3-1', multiplier: 3, label: '3×', shortLabel: '3×', jackpot: false, color: '#163b72', accent: '#5dcaff', weight: 4.5 }),
+  Object.freeze({ index: 10, id: 'lose-5', multiplier: 0, label: '0×', shortLabel: 'HÄVIÖ', jackpot: false, color: '#1b1021', accent: '#7e3652', weight: 11 }),
+  Object.freeze({ index: 11, id: 'x10', multiplier: 10, label: '10×', shortLabel: 'SUPER 10×', jackpot: true, color: '#64137a', accent: '#ff90ff', weight: 1.5 }),
+])
+
+const TOTAL_WHEEL_WEIGHT = WHEEL_SECTORS.reduce((sum, s) => sum + s.weight, 0)
+
+export function spinWheelOfFortune(betCents, rand = Math.random) {
+  const stake = Math.max(0, Math.round(Number(betCents) || 0))
+  let cursor = rand() * TOTAL_WHEEL_WEIGHT
+  let chosen = WHEEL_SECTORS[0]
+  for (const sector of WHEEL_SECTORS) {
+    cursor -= sector.weight
+    if (cursor <= 0) {
+      chosen = sector
+      break
+    }
+  }
+  const payoutCents = stake * chosen.multiplier
+  return {
+    sectorIndex: chosen.index,
+    sectorId: chosen.id,
+    multiplier: chosen.multiplier,
+    label: chosen.label,
+    shortLabel: chosen.shortLabel,
+    jackpot: chosen.jackpot,
+    betCents: stake,
+    payoutCents,
+  }
+}

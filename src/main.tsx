@@ -4741,7 +4741,7 @@ function Overlay() {
         <Suspense fallback={null}><JackpotHud show={roundView.jackpotShow} /></Suspense>
       ) : null}
 
-      {(devHud.overlayBossBarEnabled || devHud.overlayDeckEnabled || devHud.overlayBossCardEnabled) && !obsIdleFade && !casinoHallPreview && !auctionHallPreview && (roundView ? roundView.bossId : bossId) !== 'jackpot' && (() => {
+      {(devHud.overlayBossBarEnabled || devHud.overlayDeckEnabled || devHud.overlayBossCardEnabled) && !obsIdleFade && !casinoHallPreview && !auctionHallPreview && (roundView ? roundView.bossId : bossId) !== 'jackpot' && (!round || (round.phase !== 'PLAY_CARD' && round.phase !== 'IDLE')) && (() => {
         const hudBossId = roundView ? roundView.bossId : bossId
         const activeTrial =
           kela ? roundView?.kelaTrial ?? kelaIntro
@@ -5354,12 +5354,15 @@ const UsvaGallery = lazy(() => import('./viewer/UsvaGallery'))
 const StreamDemo = lazy(() => import('./admin/StreamDemo'))
 const PackDrop = lazy(() => import('./overlay/drop/PackDrop'))
 const DungeonOverlayWidget = lazy(() => import('./overlay/DungeonOverlayWidget'))
+const ArcadeOverlayWidget = lazy(() => import('./overlay/ArcadeOverlayWidget'))
 const HomePage = lazy(() => import('./home/HomePage'))
 const homePage = !forcedView && !extensionOverlay && relativePath === '/' && !previewQuery.has('obs') && !previewQuery.has('preview') && !previewQuery.has('arena')
 const dropOnly = relativePath === '/overlay' && previewQuery.get('mode') === 'drop'
 const dungeonObsPreview = relativePath === '/overlay' && previewQuery.get('mode') === 'dungeon-obs'
+const arcadeObsPreview = relativePath === '/overlay' && (previewQuery.get('mode') === 'claw' || previewQuery.get('mode') === 'wheel')
 const dropAlert = <ViewErrorBoundary fallback={null}><Suspense fallback={null}><PackDrop /></Suspense></ViewErrorBoundary>
 const dungeonObsAlert = <ViewErrorBoundary fallback={null}><Suspense fallback={null}><DungeonOverlayWidget /></Suspense></ViewErrorBoundary>
+const arcadeObsAlert = <ViewErrorBoundary fallback={null}><Suspense fallback={null}><ArcadeOverlayWidget /></Suspense></ViewErrorBoundary>
 const dungeonPreview = relativePath === '/overlay' && (preview || !controls) && previewQuery.get('mode') === 'dungeon'
 const scenePreview = preview && relativePath === '/overlay' ? previewQuery.get('scene') : null
 const minotaurPreview = preview && relativePath === '/overlay' && previewQuery.get('arena') === 'minotaurus'
@@ -5368,7 +5371,7 @@ createRoot(document.getElementById('root')!).render(
     <ViewErrorBoundary fallback={<p role="alert">Etusivu ei latautunut.</p>}>
       <Suspense fallback={null}><HomePage /></Suspense>
     </ViewErrorBoundary>
-  ) : dropOnly ? dropAlert : dungeonObsPreview ? dungeonObsAlert : relativePath === '/demo' ? (
+  ) : dropOnly ? dropAlert : dungeonObsPreview ? dungeonObsAlert : arcadeObsPreview ? arcadeObsAlert : relativePath === '/demo' ? (
     <ViewErrorBoundary fallback={<p role="alert">Striimidemo ei latautunut.</p>}>
       <Suspense fallback={null}><StreamDemo /></Suspense>
     </ViewErrorBoundary>
@@ -5425,6 +5428,6 @@ createRoot(document.getElementById('root')!).render(
       {previewQuery.get('view') === 'raid' ? <MinotaurRaidPreview /> : <MinotaurTrial />}
     </Suspense>
   ) : (
-    <><Overlay />{!showcase && !controls && !arenaEmbed && previewQuery.get('drops') !== '0' && dropAlert}{!showcase && !controls && !arenaEmbed && dungeonObsAlert}</>
+    <><Overlay />{!showcase && !controls && !arenaEmbed && previewQuery.get('drops') !== '0' && dropAlert}{!showcase && !controls && !arenaEmbed && dungeonObsAlert}{!showcase && !controls && !arenaEmbed && arcadeObsAlert}</>
   ),
 )

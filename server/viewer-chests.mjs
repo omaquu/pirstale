@@ -5,6 +5,8 @@ import { availableHeroPacks } from '../src/cards/heroPacks.mjs'
 import { packHasCards } from '../src/cards/packPools.mjs'
 import { raidBosses } from '../src/cards/raidBosses.mjs'
 import { shopStock } from '../src/player/trading.mjs'
+import { allConsumables } from '../src/cards/equipment.mjs'
+import { tiers } from '../src/cards/heroes.mjs'
 
 export const MAX_PERSONAL_CHESTS = 3
 export const FOUND_ALERT_MS = 10000
@@ -37,6 +39,7 @@ export function createViewerChests({
   exclude = [],
   homepageUrl = 'https://omaquu.github.io/pirstale/',
   isDropActive = () => false,
+  openPack = null,
 } = {}) {
   const selectProfile = db.prepare('SELECT data FROM profiles WHERE id=?')
   const selectAllProfiles = db.prepare('SELECT id, data FROM profiles')
@@ -349,7 +352,8 @@ export function createViewerChests({
     const parts = trimmed.split(/\s+/)
     const cmd = parts[0].toLowerCase()
     const known = [
-      '!chests', '!arkut', '!open', '!avaa', '!gold', '!kolikot', '!rahat', '!balance',
+      '!chests', '!arkut', '!open', '!avaa', '!pack', '!pakka', '!openpack', '!avaapakka',
+      '!gold', '!kolikot', '!rahat', '!balance',
       '!kortit', '!stats', '!boss', '!raid', '!pirstale', '!komennot', '!help',
       '!top', '!leaderboard', '!rikkaimmat', '!daily', '!päivä', '!shop', '!kauppa',
       '!repair', '!korjaa', '!duel', '!kaksintaistelu', '!accept', '!hyväksy',
@@ -386,6 +390,68 @@ export function createViewerChests({
       }).join(' + ')
       const verb = res.count === 1 ? 'avasi laatikon' : `avasi ${res.count} arkkua`
       await chat?.send?.(`🎁 @${clean} ${verb}: ${summary}! (${homepageUrl}play/#inventory)`).catch(() => {})
+      return true
+    }
+
+    if (cmd === '!pack' || cmd === '!pakka' || cmd === '!openpack' || cmd === '!avaapakka') {
+      const profile = loadProfile(key)
+      const inv = profile.heroPackInventory ?? {}
+      const arg = (parts[1] ?? '').toLowerCase()
+      const heroPacks = availableHeroPacks(catalogRules())
+      const heroPackIds = new Set(heroPacks.map(p => p.id))
+      const candidates = []
+      if (arg) {
+        if (arg === 'usvavala' || arg === 'hahmo' || arg === 'hero') candidates.push({ packId: 'usvavala', isHeroPack: true, label: 'Usvavala-pakan' })
+        else if (arg === 'weapons' || arg === 'arsenal' || arg === 'ase' || arg === 'aseet') candidates.push({ packId: 'weapons', isHeroPack: false, label: 'Arsenal-pakan' })
+        else if (arg === 'equipment' || arg === 'varuste' || arg === 'varusteet') candidates.push({ packId: 'equipment', isHeroPack: false, label: 'Equipment-pakan' })
+        else {
+          for (const hp of heroPacks) {
+            if (hp.id === arg) candidates.push({ packId: hp.id, isHeroPack: true, label: `${hp.name}-pakan` })
+          }
+        }
+      } else {
+        for (const hp of heroPacks) {
+          if ((inv[hp.id] ?? 0) > 0) candidates.push({ packId: hp.id, isHeroPack: true, label: `${hp.name}-pakan` })
+        }
+        if ((inv.weapons ?? 0) > 0) candidates.push({ packId: 'weapons', isHeroPack: false, label: 'Arsenal-pakan' })
+        if ((profile.packs ?? 0) > 0) candidates.push({ packId: 'equipment', isHeroPack: false, label: 'Equipment-pakan' })
+        for (const [id, count] of Object.entries(inv)) {
+          if (Number(count) > 0 && !candidates.some(c => c.packId === id)) {
+            candidates.push({ packId: id, isHeroPack: heroPackIds.has(id), label: `${id}-pakan` })
+          }
+        }
+      }
+      const chosen = candidates.find(c => c.packId === 'equipment' ? (profile.packs ?? 0) > 0 : (inv[c.packId] ?? 0) > 0)
+      if (!chosen) {
+        const msg = arg
+          ? `🃏 @${clean}: Sinulla ei ole avaamattomia "${arg}"-korttipakkoja! Tarkista pakkasi: !kortit`
+          : `🃏 @${clean}: Sinulla ei ole avaamattomia korttipakkoja! Nappaa arkku (!claim) tai käy kaupassa: ${homepageUrl}play/#shop`
+        await chat?.send?.(msg).catch(() => {})
+        return true
+      }
+      if (typeof openPack !== 'function') {
+        await chat?.send?.(`🃏 @${clean}: Korttipakkojen avaaminen chatista ei ole käytössä tässä tilassa. Avaa selaimessa: ${homepageUrl}play/#inventory`).catch(() => {})
+        return true
+      }
+      const res = await openPack({ key, name: clean, packId: chosen.packId, isHeroPack: chosen.isHeroPack })
+      if (!res || res.status !== 200) {
+        const errText = res?.body?.error || 'Pakan avaaminen epäonnistui — kokeile selaimessa.'
+        await chat?.send?.(`🃏 @${clean}: ${errText}`).catch(() => {})
+        return true
+      }
+      const drawnParts = []
+      const heroesDrawn = res.body?.characterLoot ? [res.body.characterLoot] : (Array.isArray(res.body?.characterLoots) ? res.body.characterLoots : [])
+      for (const h of heroesDrawn) {
+        const tierLabel = tiers[h.tier]?.label ?? ''
+        drawnParts.push(`✨ ${h.name}${tierLabel ? ` (${tierLabel})` : ''}`)
+      }
+      const gearIds = Array.isArray(res.body?.loot) ? res.body.loot : []
+      if (gearIds.length) {
+        const labels = gearIds.map(id => allConsumables.find(item => item.id === id)?.label ?? id)
+        drawnParts.push(labels.join(', '))
+      }
+      const summary = drawnParts.length ? drawnParts.join(' + ') : 'uusia kortteja'
+      await chat?.send?.(`🃏 @${clean} avasi ${chosen.label}: ${summary}! (${homepageUrl}play/#inventory)`).catch(() => {})
       return true
     }
 
@@ -615,7 +681,7 @@ export function createViewerChests({
     }
 
     if (cmd === '!pirstale' || cmd === '!komennot' || cmd === '!help') {
-      await chat?.send?.(`⚔️ Pirstale: ${homepageUrl} · Komennot: !claim, !open, !chests, !gold, !daily, !top, !duel, !shop, !repair, !kortit, !boss, !join`).catch(() => {})
+      await chat?.send?.(`⚔️ Pirstale: ${homepageUrl} · Komennot: !claim, !open, !pack, !chests, !grab, !gamble, !gold, !daily, !top, !duel, !shop, !repair, !kortit, !boss, !join`).catch(() => {})
       return true
     }
 

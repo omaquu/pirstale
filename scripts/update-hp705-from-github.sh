@@ -4,6 +4,42 @@
 set -Eeuo pipefail
 umask 022
 
+resolve_node_bin() {
+  if [[ -n "${PIRSTALE_NODE_BIN:-}" && -x "${PIRSTALE_NODE_BIN}" ]]; then
+    printf '%s\n' "$PIRSTALE_NODE_BIN"
+    return 0
+  fi
+  if command -v node >/dev/null 2>&1 && [[ "$(node --version 2>/dev/null || true)" == v24.* ]]; then
+    command -v node
+    return 0
+  fi
+  local pid exe svc_bin candidate
+  pid="$(systemctl show -p MainPID --value pirstale-hosted.service 2>/dev/null || true)"
+  if [[ -n "$pid" && "$pid" != "0" && -r "/proc/$pid/exe" ]]; then
+    exe="$(readlink -f "/proc/$pid/exe" 2>/dev/null || true)"
+    if [[ -n "$exe" && -x "$exe" && "$("$exe" --version 2>/dev/null || true)" == v24.* ]]; then
+      printf '%s\n' "$exe"
+      return 0
+    fi
+  fi
+  svc_bin="$(systemctl show -p ExecStart --value pirstale-hosted.service 2>/dev/null | sed -n 's/.*path=\([^ ;]*\).*/\1/p' | head -n1 || true)"
+  if [[ -n "$svc_bin" && -x "$svc_bin" && "$("$svc_bin" --version 2>/dev/null || true)" == v24.* ]]; then
+    printf '%s\n' "$svc_bin"
+    return 0
+  fi
+  for candidate in /usr/local/bin/node /opt/node*/bin/node /usr/local/node*/bin/node /root/.nvm/versions/node/v24*/bin/node /home/*/.nvm/versions/node/v24*/bin/node /usr/bin/node; do
+    if [[ -x "$candidate" && "$("$candidate" --version 2>/dev/null || true)" == v24.* ]]; then
+      printf '%s\n' "$candidate"
+      return 0
+    fi
+  done
+  return 1
+}
+
+NODE_BIN="$(resolve_node_bin)" || { echo "Node 24 binary not found (check pirstale-hosted.service ExecStart)." >&2; exit 1; }
+export PIRSTALE_NODE_BIN="$NODE_BIN"
+export PATH="$(dirname "$NODE_BIN"):$PATH"
+
 REPO="${PIRSTALE_UPDATE_REPO:-omaquu/pirstale}"
 STATUS_FILE="${PIRSTALE_UPDATE_STATUS_FILE:-/var/lib/pirstale-hosted/update-status.json}"
 LOG_FILE="/var/lib/pirstale-hosted/update-last.log"
@@ -15,7 +51,7 @@ write_status() {
   local state="$1"
   local message="$2"
   local finished="${3:-null}"
-  node --input-type=module -e "
+  "$NODE_BIN" --input-type=module -e "
     import { writeFileSync, renameSync, readFileSync } from 'node:fs';
     const [file, state, message, startedAt, finishedAt, commit, logFile] = process.argv.slice(1);
     let log = '';
@@ -58,9 +94,9 @@ write_status "running" "Haetaan uusinta versiota GitHubista ($REPO)…" "null"
 
 COMMIT="$(curl -fsSL -H 'Accept: application/vnd.github+json' -H 'User-Agent: pirstale-hp705-updater' \
   "https://api.github.com/repos/$REPO/commits/main" | \
-  node --input-type=module -e "let s=''; for await (const c of process.stdin) s += c; const sha = JSON.parse(s).sha; if (!/^[0-9a-f]{40}$/i.test(sha)) process.exit(1); console.log(sha)")"
+  "$NODE_BIN" --input-type=module -e "let s=''; for await (const c of process.stdin) s += c; const sha = JSON.parse(s).sha; if (!/^[0-9a-f]{40}$/i.test(sha)) process.exit(1); console.log(sha)")"
 
-echo "Downloading $REPO@$COMMIT"
+echo "Downloading $REPO@$COMMIT (using $NODE_BIN)"
 write_status "running" "Ladataan ja testataan versiota ${COMMIT:0:7}…" "null"
 
 WORK="$(mktemp -d "/tmp/pirstale-update-${COMMIT:0:12}.XXXXXXXX")"
@@ -69,7 +105,7 @@ test -f "$WORK/scripts/update-hp705.sh"
 
 echo "Running update-hp705.sh for $COMMIT"
 write_status "running" "Asennetaan versiota ${COMMIT:0:7} ja käynnistetään API uudelleen…" "null"
-PIRSTALE_DEPLOYED_COMMIT="$COMMIT" bash "$WORK/scripts/update-hp705.sh"
+PIRSTALE_DEPLOYED_COMMIT="$COMMIT" PIRSTALE_NODE_BIN="$NODE_BIN" bash "$WORK/scripts/update-hp705.sh"
 
 printf '%s\n' "$COMMIT" > /opt/pirstale-hosted/DEPLOYED_COMMIT
 chmod 644 /opt/pirstale-hosted/DEPLOYED_COMMIT

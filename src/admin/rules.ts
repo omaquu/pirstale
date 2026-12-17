@@ -96,6 +96,7 @@ export type OverlayRules = {
   randomChestIntervalMinutes?: number
   promoIntervalMinutes?: number
   hud?: OverlayHudRules
+  render?: Partial<Record<'default' | 'myrskymeri' | 'varjolukki', Record<string, number | boolean | string>>>
 }
 export type CatalogStatus = 'approved' | 'pending' | 'vaulted'
 export type CardRule = { status?: CatalogStatus; weight?: number; stats?: Record<string, number> }

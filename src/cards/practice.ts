@@ -6,7 +6,7 @@ import { createEconomyLedger } from '../../server/economy-ledger.mjs'
 import { createWorkshopEngine, normalizeProfile } from '../../server/workshop-core.mjs'
 import { getTwitchAuthToken } from './twitch'
 import { setCatalogRules } from './catalogRules.mjs'
-import { setCasinoRenderDefaults } from '../overlay/devRenderSettings'
+import { setCasinoRenderDefaults, setRaidRenderDefaults } from '../overlay/devRenderSettings'
 import { setSharedCasinoHallSettings } from '../player/casino/casinoHallSettings'
 
 const API_STORAGE_KEY = 'pirstale.api.override'
@@ -71,6 +71,9 @@ function receiveRules(value: { rules?: PracticeTable['rules'] } | null) {
   if (rules.casino) {
     setSharedCasinoHallSettings(rules.casino)
     setCasinoRenderDefaults(rules.casino.render)
+  }
+  if (rules.overlay?.render) {
+    setRaidRenderDefaults(rules.overlay.render)
   }
   for (const listener of catalogSubscribers) listener()
 }

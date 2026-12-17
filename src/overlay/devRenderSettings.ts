@@ -200,7 +200,7 @@ export const DEFAULT_DEV_RENDER_SETTINGS: DevRenderSettings = {
   cameraYaw: 0,
   cameraPitch: 40,
   cameraZoom: 1.0,
-  cinematicCamera: false,
+  cinematicCamera: true,
   tablePixelate: true,
   tableAdaptivePixels: false,
   tableSupersample2x: true,
@@ -633,13 +633,16 @@ export function setArenaRenderProfile(arena?: ArenaRenderProfile) {
   }
   activeKey = key
   activeProfile = arena
-  activeDefaults = profile?.defaults ?? DEFAULT_DEV_RENDER_SETTINGS
+  activeDefaults = profile?.defaults ?? defaultRaidDefaults
   current = loadSettings()
   emit()
 }
 
 export type CasinoRenderProfile = 'casino' | 'casino-classic' | 'auction' | 'vault' | 'shop'
+export type RaidRenderProfile = 'default' | 'myrskymeri' | 'varjolukki'
 const CASINO_BASE: Record<CasinoRenderProfile, DevRenderSettings> = { casino: CASINO_DEFAULTS, 'casino-classic': CASINO_CLASSIC_DEFAULTS, auction: AUCTION_DEFAULTS, vault: ROOM_DEFAULTS, shop: ROOM_DEFAULTS }
+const RAID_BASE: Record<RaidRenderProfile, DevRenderSettings> = { default: DEFAULT_DEV_RENDER_SETTINGS, myrskymeri: MERIPOYTA_DEFAULTS, varjolukki: VARJOLUKKI_DEFAULTS }
+let defaultRaidDefaults: DevRenderSettings = DEFAULT_DEV_RENDER_SETTINGS
 
 /** Keep only values whose type matches the default, so a saved server profile can't break the renderer. */
 function sanitizeProfile(base: DevRenderSettings, patch: unknown): Partial<DevRenderSettings> {
@@ -667,6 +670,48 @@ export function setCasinoRenderDefaults(profiles: Partial<Record<CasinoRenderPro
     current = loadSettings()
     emit()
   }
+}
+
+/** Raid arena settings saved by the admin become the defaults for OBS overlay & all players' Taistelu arena view. */
+export function setRaidRenderDefaults(profiles: Partial<Record<RaidRenderProfile, unknown>> | undefined) {
+  defaultRaidDefaults = { ...RAID_BASE.default, ...sanitizeProfile(RAID_BASE.default, profiles?.default) }
+  PROFILES.myrskymeri.defaults = { ...RAID_BASE.myrskymeri, ...sanitizeProfile(RAID_BASE.myrskymeri, profiles?.myrskymeri) }
+  PROFILES.varjolukki.defaults = { ...RAID_BASE.varjolukki, ...sanitizeProfile(RAID_BASE.varjolukki, profiles?.varjolukki) }
+  const isRaidProfile = !activeProfile || activeProfile === 'myrskymeri' || activeProfile === 'varjolukki'
+  if (isRaidProfile) {
+    activeDefaults = activeProfile ? PROFILES[activeProfile].defaults : defaultRaidDefaults
+    current = loadSettings()
+    emit()
+  }
+}
+
+/** Capture all non-default raid render settings from Dev-demopöytä (default, Myrskymeri, Varjolukki) for saving to server. */
+export function readRaidRenderProfileChanges(): Partial<Record<RaidRenderProfile, Partial<DevRenderSettings>>> {
+  const out: Partial<Record<RaidRenderProfile, Partial<DevRenderSettings>>> = {}
+  const storageKeys: Record<RaidRenderProfile, string> = {
+    default: STORAGE_KEY,
+    myrskymeri: MERIPOYTA_KEY,
+    varjolukki: VARJOLUKKI_KEY,
+  }
+  for (const name of ['default', 'myrskymeri', 'varjolukki'] as const) {
+    const base = RAID_BASE[name]
+    let resolved: DevRenderSettings = name === 'default' ? defaultRaidDefaults : PROFILES[name].defaults
+    if ((name === 'default' && !activeProfile) || activeProfile === name) {
+      resolved = { ...current }
+    } else {
+      try {
+        const raw = localStorage.getItem(storageKeys[name])
+        if (raw) resolved = { ...resolved, ...sanitizeProfile(base, JSON.parse(raw)) }
+      } catch { /* ignore */ }
+    }
+    const diff: Record<string, unknown> = {}
+    for (const [k, v] of Object.entries(resolved)) {
+      if (k.startsWith('overlay')) continue // HUD keys are stored in rules.overlay.hud
+      if ((base as Record<string, unknown>)[k] !== v) diff[k] = v
+    }
+    if (Object.keys(diff).length) out[name] = diff as Partial<DevRenderSettings>
+  }
+  return out
 }
 
 /** The settings of a Casino profile as this browser would show them, for saving to the server. */

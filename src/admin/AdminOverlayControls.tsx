@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { adminEndpointFetch, isBrowserLocalTable, tableUrl } from '../cards/practice'
-import { getDevRenderSettings } from '../overlay/devRenderSettings'
+import { getDevRenderSettings, readRaidRenderProfileChanges } from '../overlay/devRenderSettings'
 import type { OverlayAnchor, OverlayHudRules, OverlayRules, SaveRules } from './rules'
 
 const DEFAULT_OVERLAY: OverlayRules = {
@@ -466,12 +466,13 @@ export function AdminOverlayControls({ saved, revision, busy, onSave }: {
       overlayBossCardOffsetY: dev.overlayBossCardOffsetY,
       overlayBossCardScale: dev.overlayBossCardScale,
     }
-    const ok = await onSave({ overlay: { hud: imported } }, revision)
+    const renderChanges = readRaidRenderProfileChanges() as OverlayRules['render']
+    const ok = await onSave({ overlay: { hud: imported, render: renderChanges } }, revision)
     if (ok) {
       setDraft(null)
-      setHudNotice('Dev-demopöydän 2D Boss-HUD-, korttiviuhka- ja bossikorttiasetukset tallennettu live-OBS:ään!')
+      setHudNotice('Dev-demopöydän kaikki asetukset (cinematic-kamera, grafiikka, 2D-HUD, pelikortit & bossikortti) tallennettu live-OBS:ään ja taisteluareenaan!')
     } else {
-      setHudNotice('HUD-asetusten tallennus epäonnistui.')
+      setHudNotice('Asetusten tallennus epäonnistui.')
     }
   }
 
@@ -683,7 +684,7 @@ export function AdminOverlayControls({ saved, revision, busy, onSave }: {
             Tallenna HUD- ja korttiasetukset
           </button>
           <button type="button" disabled={busy} onClick={() => void importDevHud()}>
-            📥 Tuo Dev-demopöydän asetukset
+            📥 Tuo & tallenna Dev-demopöydän grafiikka, kamera & HUD OBS:ään
           </button>
         </div>
         {hudNotice && <p className="admin-notice" role="status">{hudNotice}</p>}

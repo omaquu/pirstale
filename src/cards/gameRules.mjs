@@ -44,6 +44,18 @@ export function normalizeCasinoRules(raw) {
 
 const OVERLAY_ANCHORS = ['top-right', 'top-left', 'bottom-right', 'bottom-left', 'top-center', 'bottom-center']
 const HUD_ANCHORS = ['top-left', 'top-center', 'top-right', 'bottom-left', 'bottom-center', 'bottom-right']
+const RAID_RENDER_PROFILES = ['default', 'myrskymeri', 'varjolukki']
+
+function normalizeRaidRender(raw) {
+  /** @type {Partial<Record<'default' | 'myrskymeri' | 'varjolukki', Record<string, number | boolean | string>>>} */
+  const out = {}
+  if (!isRecord(raw)) return out
+  for (const profile of RAID_RENDER_PROFILES) {
+    const settings = normalizeCasinoProfile(raw[profile])
+    if (settings && Object.keys(settings).length) out[profile] = settings
+  }
+  return out
+}
 
 function clampNumber(value, min, max, fallback) {
   const num = Number(value)
@@ -103,6 +115,7 @@ export function normalizeOverlayRules(raw) {
     randomChestIntervalMinutes: Math.round(clampNumber(source.randomChestIntervalMinutes, 0, 240, 25)),
     promoIntervalMinutes: Math.round(clampNumber(source.promoIntervalMinutes, 0, 480, 150)),
     hud: normalizeOverlayHud(source.hud),
+    render: normalizeRaidRender(source.render),
   }
 }
 
@@ -145,7 +158,10 @@ export function updateGameRules(current, input) {
     const mergedHud = isRecord(input.overlay.hud)
       ? { ...(current.overlay?.hud ?? {}), ...input.overlay.hud }
       : current.overlay?.hud
-    next.overlay = normalizeOverlayRules({ ...current.overlay, ...input.overlay, hud: mergedHud })
+    const mergedRender = isRecord(input.overlay.render)
+      ? { ...(current.overlay?.render ?? {}), ...input.overlay.render }
+      : current.overlay?.render
+    next.overlay = normalizeOverlayRules({ ...current.overlay, ...input.overlay, hud: mergedHud, render: mergedRender })
   }
   if (Object.hasOwn(input, 'casino')) {
     if (!isRecord(input.casino) || JSON.stringify(input.casino).length > 16000) throw new Error('Pelisalin asetukset ovat virheelliset.')

@@ -69,6 +69,8 @@ export type OverlayRules = {
   dropOffsetX: number
   dropOffsetY: number
   dropScale: number
+  dropIntervalMinutes?: number
+  dropChancePercent?: number
 }
 export type CatalogStatus = 'approved' | 'pending' | 'vaulted'
 export type CardRule = { status?: CatalogStatus; weight?: number; stats?: Record<string, number> }

@@ -160,7 +160,7 @@
 .player-feedback { padding-inline: 8px; }
 .lobby-room, .arena-frame { animation: lobby-enter .42s cubic-bezier(.16, 1, .3, 1) both; }
 @keyframes lobby-enter { from { opacity: 0; translate: 0 8px; } to { opacity: 1; translate: 0 0; } }
-.player-battle-layout { grid-template-columns: minmax(0, 1fr) clamp(300px, 23vw, 390px); gap: clamp(10px, 1.4vw, 20px); }
+.player-battle-layout { grid-template-columns: minmax(0, 1fr) clamp(340px, 26vw, 430px); gap: clamp(10px, 1.4vw, 20px); }
 .player-battle-layout[hidden] { display: none; }
 .battle-column { min-width: 0; display: grid; gap: 12px; }
 .player-hub .player-panel { border-radius: 5px; background: linear-gradient(150deg, #2b1c34f5, #171120f5 75%); box-shadow: inset 0 1px #e6bafa17, 0 10px 24px #0f081576; }
@@ -206,6 +206,10 @@
 .workshop[data-embedded] .active-card-carousel .carousel-arrow { min-width:26px; }
 .workshop[data-embedded] .workshop-header-right { display: none; }
 .workshop[data-embedded] .inventory { grid-template-columns: repeat(auto-fill, minmax(min(156px, 100%), 1fr)); }
+.workshop[data-embedded][data-sidebar] { max-height: min(1080px, max(680px, 90dvh)); }
+.workshop[data-embedded][data-sidebar] .workshop-header { padding: 11px 12px; }
+.workshop[data-embedded][data-sidebar] .workshop-scroll { display: block; padding: 11px; }
+.workshop[data-embedded][data-sidebar] .inventory { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (max-width: 960px) {
   .workshop[data-embedded] .workshop-scroll { grid-template-columns: 1fr; }
 }

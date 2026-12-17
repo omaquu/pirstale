@@ -3,12 +3,11 @@ import type { CasinoGame, Station } from './CasinoControls'
 import { RoomStage } from './RoomStage'
 import { CasinoLoading } from './casino/CasinoLoading'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
-import { assembleCard, type PracticeTable } from '../cards/card'
+import type { PracticeTable } from '../cards/card'
 import { sameAppearance, type Appearance } from '../cards/appearance.mjs'
 import { subscribeTable, workshopFetch } from '../cards/practice'
 import { getTwitchAuth, isTwitchExtension, subscribeTwitchAuth } from '../cards/twitch'
 import { loadCollection, persist } from '../viewer/playerProfile'
-import { MiniHeroCard } from '../viewer/HeroCard'
 import { biomes, routes } from '../dungeon/simulation.mjs'
 import { BattleLog } from './BattleLog'
 import BattleBackdrop from './BattleBackdrop'
@@ -90,11 +89,9 @@ export default function PlayerHub() {
   const [dungeonBiome, setDungeonBiome] = useState<keyof typeof biomes>('vault')
   const [dungeonRoute, setDungeonRoute] = useState(1)
   const [dungeonSeed, setDungeonSeed] = useState(55)
-  const [selectingHero, setSelectingHero] = useState(false)
   const [auctionVisible, setAuctionVisible] = useState(false)
   const [auctionShot, setAuctionShot] = useState<'browse' | 'sell' | 'own' | 'inspect'>('browse')
   const [vaultShot, setVaultShot] = useState<VaultSection>('heroes')
-  const [sendingCard, setSendingCard] = useState(false)
   const [savingAppearance, setSavingAppearance] = useState(false)
   const appearanceWrite = useRef({ pending: false, version: 0 })
   const [stageFailed, setStageFailed] = useState(false)
@@ -194,50 +191,8 @@ export default function PlayerHub() {
     return await response.json() as PlayerState
   }
 
-  async function sendRaidCard(cancelQueue = false) {
-    if (sendingCard || appearanceWrite.current.pending || !state?.ownDraft || !state.ownCondition) return
-    setSendingCard(true)
-    try {
-      const next = await send('?join=1', cancelQueue ? { cancelQueue: true } : {
-        ...state.ownDraft, generation: state.ownCondition.generation, nextBoss: currentRound?.phase !== 'PLAY_CARD',
-      })
-      setState({ ...next, requestedProfile: save.profile })
-      setMessage(cancelQueue ? 'Jonopaikka peruttu.' : next.ownQueuePosition
-        ? `Kortti on jonossa. Sija ${next.ownQueuePosition}.` : 'Kortti lähetettiin raidiin.')
-    } catch {
-      setMessage('Kortin lähetys ei onnistunut. Tarkista aktiivinen kortti Korttipajassa.')
-    } finally {
-      setSendingCard(false)
-    }
-  }
-
-  async function selectBattleHero(heroId: string) {
-    if (selectingHero || sendingCard || !state?.ownDraft || !state.ownCondition || heroId === state.active) return
-    setSelectingHero(true)
-    try {
-      const next = await send('?select=1', {
-        ...state.ownDraft,
-        active: state.active ?? state.ownDraft.hero?.id ?? 'starter',
-        select: heroId,
-        generation: state.ownCondition.generation,
-      })
-      setState({ ...next, requestedProfile: save.profile })
-      if (next.ownDraft && next.ownCondition) {
-        const local = loadCollection()
-        if (local.profile === save.profile) {
-          persist({ ...local, draft: { ...next.ownDraft, player: local.draft.player }, generation: next.ownCondition.generation })
-        }
-      }
-      setMessage('Aktiivinen hahmokortti vaihdettu.')
-    } catch {
-      setMessage('Hahmokortin vaihto ei onnistunut. Yritä uudelleen.')
-    } finally {
-      setSelectingHero(false)
-    }
-  }
-
   async function saveAppearance(appearance: Appearance | undefined, expected: Appearance | undefined) {
-    if (appearanceWrite.current.pending || sendingCard || !state?.ownDraft || !state.ownCondition) throw new Error('409')
+    if (appearanceWrite.current.pending || !state?.ownDraft || !state.ownCondition) throw new Error('409')
     const generation = state.ownCondition.generation
     const active = state.active
     appearanceWrite.current.pending = true
@@ -409,7 +364,7 @@ export default function PlayerHub() {
             {battleView === 'avatar' ? (
               state?.ownDraft && state.ownCondition ? <Suspense fallback={<p role="status">Hahmo latautuu.</p>}>
                 <PlayerAvatarEditor key={`${state.active}:${state.ownCondition.generation}`} draft={state.ownDraft}
-                  saving={savingAppearance} disabled={sendingCard || !connected} onSave={saveAppearance} />
+                  saving={savingAppearance} disabled={!connected} onSave={saveAppearance} />
               </Suspense> : <p>{state ? 'Valitse hahmokortti Korttipajassa.' : 'Hahmo latautuu.'}</p>
             ) : battleView === 'dungeon' && !extension ? (
               <section className="arena-frame dungeon-frame" aria-label="Luolastoretki">
@@ -453,57 +408,17 @@ export default function PlayerHub() {
           </>}
         </div>
         <div className="player-battle-sidebar">
-          <section className="player-panel" aria-label="Raidiin osallistuminen">
-            {streamDemo && <p>Striimidemo · Valitse kortti Korttipajassa. Nimesi ja korttisi voivat näkyä lähetyksessä ja tallenteessa. <a href={`${basePath}privacy.html#fi`} target="_blank" rel="noreferrer">Tietosuoja</a></p>}
-            <h2>{state?.ownDraft?.hero?.name ?? 'Pelikortti'}</h2>
-            <div className="game-subnav">
-              <button type="button" className="player-button"
-                disabled={sendingCard || savingAppearance || !state?.ownDraft || !state.ownCondition || !!state.ownSlotId}
-                onClick={() => void sendRaidCard(Boolean(state?.ownQueuePosition))}>
-                {state?.ownSlotId ? 'Kortti pöydässä' : state?.ownQueuePosition ? 'Peru jonopaikka' : currentRound?.phase === 'PLAY_CARD' ? 'Lähetä kortti raidiin' : 'Liity seuraavaan raidiin'}
-              </button>
-              {extension ? (
-                <a className="player-button" href={`${basePath}korttipaja/`}>Muokkaa Korttipajassa</a>
-              ) : (
-                <button type="button" className="player-button" onClick={() => goTo('workshop')}>Muokkaa Korttipajassa</button>
-              )}
-              {streamDemo && <a className="player-button" href={`${basePath}overlay/?preview=1&mode=usvavala`}>Kokeile Usvavalaa</a>}
-            </div>
-          </section>
-          <section className="player-panel battle-cards-panel" aria-label="Omat kortit">
-            <div className="battle-cards-head">
-              <h3>Omat hahmokortit</h3>
-              <span>{state?.heroes?.length ?? 0} kpl</span>
-            </div>
-            {state?.heroes && state.heroes.length > 0 ? (
-              <div className="battle-cards-grid">
-                {state.heroes.map((row) => {
-                  const isActive = row.hero.id === (state.active ?? state.ownDraft?.hero?.id)
-                  const rowDraft = isActive && state.ownDraft ? state.ownDraft : { ...row.draft, hero: row.hero }
-                  const rowCond = isActive && state.ownCondition ? state.ownCondition : row.condition
-                  return (
-                    <MiniHeroCard
-                      key={row.hero.id}
-                      card={assembleCard(rowDraft, rowCond)}
-                      active={isActive}
-                      disabled={selectingHero || sendingCard || isActive}
-                      onSelect={() => void selectBattleHero(row.hero.id)}
-                    />
-                  )
-                })}
-              </div>
-            ) : (
-              <div className="battle-cards-empty">
-                <p>{state ? 'Sinulla ei ole vielä hahmokortteja. Voit saada pakkoja !claim-arkusta tai Kaupasta ja avata ne Varastossa.' : 'Haetaan kortteja…'}</p>
-                {state && (
-                  <div className="game-subnav">
-                    <button type="button" className="player-button" onClick={() => goTo('inventory')}>Varasto</button>
-                    <button type="button" className="player-button" onClick={() => goTo('shop')}>Kauppa</button>
-                  </div>
-                )}
-              </div>
-            )}
-          </section>
+          {streamDemo && (
+            <section className="player-panel" aria-label="Striimidemo">
+              <p>Striimidemo · Valitse kortti alta. Nimesi ja korttisi voivat näkyä lähetyksessä ja tallenteessa. <a href={`${basePath}privacy.html#fi`} target="_blank" rel="noreferrer">Tietosuoja</a></p>
+              <a className="player-button" href={`${basePath}overlay/?preview=1&mode=usvavala`}>Kokeile Usvavalaa</a>
+            </section>
+          )}
+          {tab === 'battle' && (
+            <Suspense fallback={<section className="player-panel"><p role="status">Ladataan pelikorttia…</p></section>}>
+              <Workshop embedded sidebar onSave={setSave} />
+            </Suspense>
+          )}
         </div>
       </div>
       {tab !== 'battle' && <div className="lobby-room" key={tab}>

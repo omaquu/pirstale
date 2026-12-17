@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { BossKind, PracticeTable } from '../cards/card'
 import { setWorkshopAdminAccess, tableUrl, workshopFetch } from '../cards/practice'
 import { AdminCatalog } from './AdminCatalog'
-import { AdminOverlayControls } from './AdminOverlayControls'
+import { AdminOverlayControls, LootboxScheduleCard } from './AdminOverlayControls'
 import { AdminPlayers, type AdminPlayerSummary } from './AdminPlayers'
 import { AdminServerUpdate } from './AdminServerUpdate'
 import { BossRotation, hydrateBossRules } from './BossRotation'
@@ -327,6 +327,15 @@ function Panel() {
               ↺ Nollaa pelipöytä
             </button>
           </div>}
+
+          {tab === 'bosses' && (
+            <LootboxScheduleCard
+              saved={data?.rules?.overlay}
+              revision={data?.rules?.revision}
+              busy={busy}
+              onSave={saveRules}
+            />
+          )}
 
           {tab === 'bosses' && <div className="boss-grid">
             {bosses.map((boss) => {

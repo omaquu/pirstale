@@ -62,6 +62,8 @@ export function createDrops({ db, provider, chat, clock = Date.now, pick = rando
   }
   const catalogRules = () => readTableRules()?.catalog
   const overlayRules = () => normalizeOverlayRules(readTableRules()?.overlay)
+  const intervalMs = () => overlayRules().dropIntervalMinutes * 60000
+  const spawnChance = () => overlayRules().dropChancePercent
   const usvavalaAvailable = () => availableHeroPacks(catalogRules()).some(p => p.id === 'usvavala')
   const packAvailable = id => packHasCards(id, catalogRules())
   const muted = new Set(exclude.map(s => s.trim().toLowerCase()).filter(Boolean))
@@ -210,7 +212,7 @@ export function createDrops({ db, provider, chat, clock = Date.now, pick = rando
     if (active(s.drop) && s.drop.endsAt > at) {
       return { ok: false, status: 409, error: 'Luuttiboksi on jo käynnissä.' }
     }
-    s.due = at + HOUR
+    s.due = at + intervalMs()
     s.drop = { id: randomUUID(), phase: 'open', name: '', changedAt: at, endsAt: at + OPEN, entries: {}, reward: null, manual: true }
     write(s)
     await announce(s, true)
@@ -226,13 +228,23 @@ export function createDrops({ db, provider, chat, clock = Date.now, pick = rando
         await expire(s, now)
         if (s.drop) return
       }
-      if (now < nextCheck) return
+      const interval = intervalMs()
+      if (s.due > now + interval) {
+        s.due = now + interval
+        write(s)
+      }
+      if (now < nextCheck && !(s.due > 0 && now >= s.due)) return
       nextCheck = Math.min(now + 60000, s.due > now ? s.due : Infinity)
       if (!await chat.isLive()) { if (s.due) { s.due = 0; write(s) }; return }
-      if (!s.due) { s.due = now + HOUR; write(s); return }
+      if (!s.due) { s.due = now + interval; write(s); return }
       if (now < s.due) return
       const at = clock()
-      s.due = at + HOUR
+      s.due = at + interval
+      const chance = spawnChance()
+      if (chance < 100 && pick(100) >= chance) {
+        write(s)
+        return
+      }
       s.drop = { id: randomUUID(), phase: 'open', name: '', changedAt: at, endsAt: at + OPEN, entries: {}, reward: null }
       write(s); await announce(s)
     } finally { checking = false }

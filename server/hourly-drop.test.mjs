@@ -137,3 +137,18 @@ test('when claim mode is configured, attendance does not also grant an unattende
   const result = await engine.handleRequest({ method: 'POST', query: new URLSearchParams('attendance=1'), input: { profile: key } })
   assert.deepEqual(result.body.heroPackInventory, {})
 })
+
+test('configurable dropIntervalMinutes and dropChancePercent control automatic lootbox schedule', async t => {
+  const rolls = [75, 20] // First 30-min check rolls 75 (>= 50 => miss), second 30-min check rolls 20 (< 50 => spawn!)
+  const f = fixture(t, n => rolls.shift() % n)
+  f.db.prepare("INSERT INTO table_state(id,data,updated_at) VALUES('main',?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data")
+    .run(JSON.stringify({ rules: { overlay: { dropIntervalMinutes: 30, dropChancePercent: 50 } } }), f.now())
+  await f.drops.tick()
+  assert.equal(f.drops.publicState().drop, null)
+  // After 30 min -> roll 75 misses (50% chance)
+  f.advance(30 * 60000); await f.drops.tick()
+  assert.equal(f.drops.publicState().drop, null)
+  // After another 30 min -> roll 20 hits (< 50%) -> spawns!
+  f.advance(30 * 60000); await f.drops.tick()
+  assert.equal(f.drops.publicState().drop.phase, 'open')
+})

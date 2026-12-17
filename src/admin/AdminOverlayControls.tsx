@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { adminEndpointFetch } from '../cards/practice'
+import { useEffect, useState } from 'react'
+import { adminEndpointFetch, isBrowserLocalTable, tableUrl } from '../cards/practice'
 import type { OverlayAnchor, OverlayRules, SaveRules } from './rules'
 
 const DEFAULT_OVERLAY: OverlayRules = {
@@ -10,6 +10,8 @@ const DEFAULT_OVERLAY: OverlayRules = {
   dropOffsetX: 0,
   dropOffsetY: 0,
   dropScale: 1,
+  dropIntervalMinutes: 60,
+  dropChancePercent: 100,
 }
 
 const ANCHOR_LABELS: [OverlayAnchor, string][] = [
@@ -23,6 +25,215 @@ const ANCHOR_LABELS: [OverlayAnchor, string][] = [
 
 const basePath = import.meta.env.BASE_URL
 
+type LiveDropStatus = {
+  phase: 'reserved' | 'open' | 'won' | 'expired'
+  endsAt: number
+  entries: number
+  provider: string
+} | null
+
+async function requestTriggerLootbox(): Promise<{ ok: boolean; message: string; drop?: LiveDropStatus }> {
+  if (isBrowserLocalTable()) {
+    return {
+      ok: false,
+      message: 'Paikallisessa selaindemossa ei ole live-palvelinta. Käytä Esikatsele arkku -linkkiä tai julkaistua Admin-sivua.',
+    }
+  }
+  try {
+    const res = await adminEndpointFetch('/api/admin/drop', { method: 'POST' })
+    const isJson = res.headers.get('content-type')?.includes('application/json')
+    const body = isJson ? (await res.json().catch(() => null) as { ok?: boolean; error?: string; drop?: LiveDropStatus } | null) : null
+    if (!isJson && res.ok) {
+      return { ok: false, message: 'Palvelin ei vastannut API-rajapinnasta (tarkista API-osoite tai päivitä HP705).' }
+    }
+    if (!res.ok) {
+      if (res.status === 403) return { ok: false, message: 'Syötä ylläpitoavain (PIRSTALE_ADMIN_TOKEN) ennen aktivointia.' }
+      if (res.status === 404) return { ok: false, message: 'Luuttiboksin käynnistysreittiä ei löytynyt palvelimelta — päivitä HP705.' }
+      return { ok: false, message: body?.error ?? `Luuttiboksin käynnistys epäonnistui (HTTP ${res.status}).` }
+    }
+    return {
+      ok: true,
+      message: 'Aarrearkku aktivoitu! Osallistumisaika !claim (2 min) käynnistyi OBS-overlayssa ja chateissa.',
+      drop: body?.drop ?? null,
+    }
+  } catch (err) {
+    const detail = err instanceof Error && err.message ? ` (${err.message})` : ''
+    return { ok: false, message: `Yhteysvirhe palvelimeen${detail}. Tarkista että HP705 on käynnissä ja päivitetty.` }
+  }
+}
+
+export function LootboxScheduleCard({ saved, revision, busy, onSave }: {
+  saved?: OverlayRules
+  revision?: number
+  busy: boolean
+  onSave: SaveRules
+}) {
+  const intervalSaved = saved?.dropIntervalMinutes ?? 60
+  const chanceSaved = saved?.dropChancePercent ?? 100
+  const [intervalDraft, setIntervalDraft] = useState<number | null>(null)
+  const [chanceDraft, setChanceDraft] = useState<number | null>(null)
+  const [dropBusy, setDropBusy] = useState(false)
+  const [dropMessage, setDropMessage] = useState('')
+  const [liveDrop, setLiveDrop] = useState<LiveDropStatus>(null)
+  const [nowMs, setNowMs] = useState(Date.now)
+
+  const interval = intervalDraft ?? intervalSaved
+  const chance = chanceDraft ?? chanceSaved
+  const dirty = intervalDraft !== null || chanceDraft !== null
+
+  useEffect(() => {
+    if (isBrowserLocalTable()) return
+    let cancelled = false
+    const poll = async () => {
+      try {
+        const url = new URL('/api/drops', new URL(tableUrl, window.location.href))
+        const res = await fetch(url.href, { cache: 'no-store' })
+        if (!res.ok || !res.headers.get('content-type')?.includes('application/json')) return
+        const data = await res.json() as { drop?: LiveDropStatus }
+        if (!cancelled) setLiveDrop(data.drop ?? null)
+      } catch { /* Non-fatal live status poll */ }
+    }
+    void poll()
+    const pollTimer = window.setInterval(poll, 5000)
+    const clockTimer = window.setInterval(() => setNowMs(Date.now()), 1000)
+    return () => { cancelled = true; clearInterval(pollTimer); clearInterval(clockTimer) }
+  }, [])
+
+  async function trigger() {
+    setDropBusy(true)
+    setDropMessage('')
+    const res = await requestTriggerLootbox()
+    setDropMessage(res.message)
+    if (res.drop) setLiveDrop(res.drop)
+    setDropBusy(false)
+  }
+
+  async function saveSchedule() {
+    if (!dirty) return
+    const ok = await onSave({
+      overlay: {
+        ...DEFAULT_OVERLAY,
+        ...saved,
+        dropIntervalMinutes: interval,
+        dropChancePercent: chance,
+      },
+    }, revision)
+    if (ok) {
+      setIntervalDraft(null)
+      setChanceDraft(null)
+    }
+  }
+
+  const secsLeft = liveDrop && liveDrop.endsAt > nowMs ? Math.ceil((liveDrop.endsAt - nowMs) / 1000) : 0
+  const activeNow = liveDrop && (liveDrop.phase === 'open' || liveDrop.phase === 'reserved') && secsLeft > 0
+
+  return (
+    <article className="boss-card" style={{ marginBottom: 14 }}>
+      <div className="boss-card-head">
+        <div>
+          <h2>📦 Luuttiboksi (!claim)</h2>
+          <small>
+            85 % 1 kolikko jaettuna · 5 % Arsenal-pakka · 5 % Equipment-pakka · 5 % Usvavala-pakka (2 min !claim)
+          </small>
+        </div>
+        <div className="boss-card-pills">
+          {activeNow ? (
+            <span className="pill-active">
+              Käynnissä · {secsLeft}s · {liveDrop.entries} mukana
+            </span>
+          ) : (
+            <span className="pill-subtle">
+              Ajastus: {interval} min · {chance} % sänssi
+            </span>
+          )}
+        </div>
+      </div>
+
+      <div className="admin-quick-bar" style={{ marginTop: 10 }}>
+        <button type="button" className="primary" disabled={dropBusy || Boolean(activeNow)} onClick={() => void trigger()}>
+          {dropBusy ? 'Aktivoidaan…' : activeNow ? `📦 Arkku auki (${secsLeft}s)` : '📦 Aktivoi luuttiboksi nyt (!claim)'}
+        </button>
+        <a className="button-link" href={`${basePath}overlay/?preview=1&mode=drop`} target="_blank" rel="noopener noreferrer">
+          Esikatsele arkku ↗
+        </a>
+        <a className="button-link" href={`${basePath}overlay/?obs=1&drops=1`} target="_blank" rel="noopener noreferrer">
+          Avaa live OBS-lähde ↗
+        </a>
+      </div>
+      {dropMessage && <p className="admin-notice" role="status">{dropMessage}</p>}
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12, marginTop: 10 }}>
+        <label className="admin-field">
+          <span>Ilmestymisväli (minuuttia): <b>{interval} min</b></span>
+          <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+            <input
+              type="range"
+              min={5}
+              max={180}
+              step={5}
+              value={interval}
+              onChange={e => setIntervalDraft(e.currentTarget.valueAsNumber)}
+              style={{ flex: 1 }}
+            />
+            <input
+              type="number"
+              min={5}
+              max={240}
+              value={interval}
+              onChange={e => setIntervalDraft(Math.max(5, Math.min(240, Number(e.currentTarget.value) || 60)))}
+              style={{ width: 68 }}
+            />
+          </div>
+          <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 4 }}>
+            {[15, 30, 45, 60, 90].map(mins => (
+              <button key={mins} type="button" onClick={() => setIntervalDraft(mins)} style={{ fontSize: 12, padding: '2px 7px' }}>
+                {mins} min
+              </button>
+            ))}
+          </div>
+        </label>
+
+        <label className="admin-field">
+          <span>Ilmestymistodennäköisyys per jakso: <b>{chance} %</b></span>
+          <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+            <input
+              type="range"
+              min={1}
+              max={100}
+              step={1}
+              value={chance}
+              onChange={e => setChanceDraft(e.currentTarget.valueAsNumber)}
+              style={{ flex: 1 }}
+            />
+            <input
+              type="number"
+              min={1}
+              max={100}
+              value={chance}
+              onChange={e => setChanceDraft(Math.max(1, Math.min(100, Number(e.currentTarget.value) || 100)))}
+              style={{ width: 68 }}
+            />
+          </div>
+          <small style={{ color: '#c8b4dc' }}>
+            Esim. 30 min välein ja {chance} % sänssillä arkku ilmestyy keskimäärin kerran {Math.round((interval * 100) / Math.max(1, chance))} minuutissa.
+          </small>
+        </label>
+      </div>
+
+      <div className="admin-quick-bar" style={{ marginTop: 10 }}>
+        <button type="button" className="primary" disabled={busy || !dirty} onClick={() => void saveSchedule()}>
+          Tallenna luuttiboksin ajastus
+        </button>
+        {dirty && (
+          <button type="button" disabled={busy} onClick={() => { setIntervalDraft(null); setChanceDraft(null) }}>
+            Peru muutokset
+          </button>
+        )}
+      </div>
+    </article>
+  )
+}
+
 export function AdminOverlayControls({ saved, revision, busy, onSave }: {
   saved?: OverlayRules
   revision?: number
@@ -31,8 +242,6 @@ export function AdminOverlayControls({ saved, revision, busy, onSave }: {
 }) {
   const initial: OverlayRules = { ...DEFAULT_OVERLAY, ...saved }
   const [draft, setDraft] = useState<OverlayRules | null>(null)
-  const [dropBusy, setDropBusy] = useState(false)
-  const [dropMessage, setDropMessage] = useState('')
   const current = draft ?? initial
   const dirty = Boolean(draft)
 
@@ -44,24 +253,6 @@ export function AdminOverlayControls({ saved, revision, busy, onSave }: {
     if (!draft) return
     const ok = await onSave({ overlay: draft }, revision)
     if (ok) setDraft(null)
-  }
-
-  async function triggerLootbox() {
-    setDropBusy(true)
-    setDropMessage('')
-    try {
-      const res = await adminEndpointFetch('/api/admin/drop', { method: 'POST' })
-      const body = await res.json().catch(() => null) as { ok?: boolean; error?: string } | null
-      if (!res.ok) {
-        setDropMessage(body?.error ?? (res.status === 403 ? 'Syötä ylläpitoavain (PIRSTALE_ADMIN_TOKEN).' : `Luuttiboksin käynnistys epäonnistui (${res.status}).`))
-      } else {
-        setDropMessage('Aarrearkku aktivoitu! Osallistumisaika !claim (2 min) käynnistyi OBS-overlayssa.')
-      }
-    } catch {
-      setDropMessage('Yhteysvirhe palvelimeen.')
-    } finally {
-      setDropBusy(false)
-    }
   }
 
   // Mini 16:9 preview box coordinates for table & drop alert
@@ -78,20 +269,9 @@ export function AdminOverlayControls({ saved, revision, busy, onSave }: {
   return (
     <section className="admin-section">
       <h2>OBS-overlay & Tuntilöytö-arkku</h2>
-      <p>Säädä raidipöydän ja tunnin välein ilmestyvän aarrearkun sijaintia ja kokoa OBS-näkymässä. Muutokset tulevat voimaan heti tallennuksen jälkeen.</p>
+      <p>Säädä raidipöydän ja aarrearkun sijaintia, kokoa ja ilmestymisväliä. Muutokset tulevat voimaan heti tallennuksen jälkeen.</p>
 
-      <div className="admin-quick-bar">
-        <button type="button" className="primary" disabled={dropBusy} onClick={() => void triggerLootbox()}>
-          {dropBusy ? 'Aktivoidaan…' : '📦 Aktivoi luuttiboksi nyt (!claim)'}
-        </button>
-        <a className="button-link" href={`${basePath}overlay/?preview=1&mode=drop`} target="_blank" rel="noopener noreferrer">
-          Esikatsele arkku ↗
-        </a>
-        <a className="button-link" href={`${basePath}overlay/?obs=1&drops=1`} target="_blank" rel="noopener noreferrer">
-          Avaa live OBS-lähde ↗
-        </a>
-      </div>
-      {dropMessage && <p className="admin-notice" role="status">{dropMessage}</p>}
+      <LootboxScheduleCard saved={saved} revision={revision} busy={busy} onSave={onSave} />
 
       <div style={{
         position: 'relative',
@@ -201,7 +381,7 @@ export function AdminOverlayControls({ saved, revision, busy, onSave }: {
         <button type="button" className="primary" disabled={busy || !dirty} onClick={() => void save()}>
           Tallenna OBS-asetukset
         </button>
-        <button type="button" disabled={busy} onClick={() => setDraft({ ...DEFAULT_OVERLAY })}>
+        <button type="button" disabled={busy} onClick={() => setDraft({ ...DEFAULT_OVERLAY, dropIntervalMinutes: current.dropIntervalMinutes, dropChancePercent: current.dropChancePercent })}>
           Palauta oletussijainnit
         </button>
       </div>

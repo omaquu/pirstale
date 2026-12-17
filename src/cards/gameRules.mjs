@@ -61,6 +61,8 @@ export function normalizeOverlayRules(raw) {
     dropOffsetX: clampNumber(source.dropOffsetX, -50, 50, 0),
     dropOffsetY: clampNumber(source.dropOffsetY, -50, 50, 0),
     dropScale: clampNumber(source.dropScale, 0.5, 1.5, 1),
+    dropIntervalMinutes: Math.round(clampNumber(source.dropIntervalMinutes, 5, 240, 60)),
+    dropChancePercent: Math.round(clampNumber(source.dropChancePercent, 1, 100, 100)),
   }
 }
 

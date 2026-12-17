@@ -155,8 +155,8 @@ function ItemCard({
   )
 }
 
-export default function Workshop({ embedded = false, onSave, vaultPacksTarget }: {
-  embedded?: boolean; onSave?: (save: ReturnType<typeof loadCollection>) => void; vaultPacksTarget?: HTMLElement | null
+export default function Workshop({ embedded = false, sidebar = false, onSave, vaultPacksTarget }: {
+  embedded?: boolean; sidebar?: boolean; onSave?: (save: ReturnType<typeof loadCollection>) => void; vaultPacksTarget?: HTMLElement | null
 } = {}) {
   const catalogRevision = useCatalogRevision()
   const [save, setSave] = useState(loadCollection)
@@ -876,9 +876,9 @@ export default function Workshop({ embedded = false, onSave, vaultPacksTarget }:
 
   if (!open) return <button className="open-workshop" onClick={() => setOpen(true)}>Avaa korttipaja</button>
   return (
-    <section className="workshop" style={{'--card-entry': (slideDirection * 30)+'px'} as CSSProperties} data-embedded={embedded || undefined} aria-label="Korttipaja">
+    <section className="workshop" style={{'--card-entry': (slideDirection * 30)+'px'} as CSSProperties} data-embedded={embedded || undefined} data-sidebar={sidebar || undefined} aria-label="Korttipaja">
       <header className="workshop-header">
-        {embedded ? <h2>Korttipaja</h2> : <h1><img className="pirstale-logo" src={pirstaleLogo} alt="Pirstale" /><span>Korttipaja</span></h1>}
+        {embedded ? <h2>{sidebar ? 'Oma pelikortti' : 'Korttipaja'}</h2> : <h1><img className="pirstale-logo" src={pirstaleLogo} alt="Pirstale" /><span>Korttipaja</span></h1>}
         <div className="workshop-header-right">
           {!embedded && <AccountMenu />}
           {!embedded && <a className="workshop-play-link" href={isTwitchExtension() ? location.pathname : `${import.meta.env.BASE_URL}play`}>Pelaajasivu</a>}
@@ -889,6 +889,11 @@ export default function Workshop({ embedded = false, onSave, vaultPacksTarget }:
             −
           </button>}
         </div>
+        {sidebar && !isTwitchExtension() && (
+          <button type="button" className="play-card secondary-play" style={{ padding: '5px 10px', fontSize: '.78rem' }} onClick={() => { location.hash = 'workshop' }}>
+            Iso Korttipaja ↗
+          </button>
+        )}
       </header>
       <div className="workshop-scroll">
         <section className="hero-column" aria-label="Oma hahmokortti, 3D-esikatselu ja harjoitusvastustaja">
@@ -924,7 +929,7 @@ export default function Workshop({ embedded = false, onSave, vaultPacksTarget }:
               {favoriteHeroes.map((entry) => <button type="button" key={entry.id} aria-pressed={entry.id === heroInfo.id}
                 disabled={busy || !condition || entry.id === heroInfo.id} onClick={() => void characterAction(entry.id)}>{entry.name}</button>)}
             </div>}
-            {!embedded && <div className="raid-send-bar">
+            {(!embedded || sidebar) && <div className="raid-send-bar">
               <button
                 className="play-card raid-send-primary"
                 disabled={busy || !connected || !condition || retired || inRepairShop || !round}
@@ -975,7 +980,7 @@ export default function Workshop({ embedded = false, onSave, vaultPacksTarget }:
                 </button>
               )}
             </div>}
-            <section className="avatar-creator" aria-label="Pelaajahahmo">
+            {!sidebar && <section className="avatar-creator" aria-label="Pelaajahahmo">
               <div role="group" aria-label="Hahmon näkymä" className="avatar-modes">
                 <button className="avatar-creator-button" type="button" aria-pressed={creator} onClick={() => setCreator(true)}>Hahmocreator</button>
                 <button className="avatar-creator-button" type="button" aria-pressed={!creator} onClick={() => setCreator(false)}>Harjoittele</button>
@@ -995,7 +1000,7 @@ export default function Workshop({ embedded = false, onSave, vaultPacksTarget }:
                   }))
                 }} />}
               </div>
-            </section>
+            </section>}
           </div>}
 
           {profileLoaded && !missingHero && <details className="repair-disclosure">
@@ -1100,7 +1105,7 @@ export default function Workshop({ embedded = false, onSave, vaultPacksTarget }:
             </div>
           </details>}
 
-          {profileLoaded && !missingHero && <label className="player-name">
+          {profileLoaded && !missingHero && !sidebar && <label className="player-name">
             Kortin tausta
             <select
               value={draft.background}

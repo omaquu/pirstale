@@ -188,6 +188,36 @@
 .dungeon-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 10px; }
 .dungeon-controls label { display: grid; gap: 3px; font-size: .74rem; color: #dac3dd; }
 .dungeon-controls select { padding: 6px 8px; border-radius: 5px; border: 1px solid #75587a; background: #181023; color: #f6ebfa; font: inherit; font-size: .84rem; }
+.dungeon-lobby-body { padding: clamp(14px, 2vw, 24px); background: radial-gradient(ellipse at 50% 0%, #261838, #120c1c 74%); border-block: 1px solid #6f5167; }
+.dungeon-create-panel, .dungeon-recruit-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 18px; align-items: start; }
+.dungeon-create-col, .dungeon-recruit-card { display: grid; gap: 11px; padding: 15px; border-radius: 8px; border: 1px solid #644b74; background: #181025e6; }
+.dungeon-create-col h3, .dungeon-recruit-card h3 { margin: 0; font: 700 1.1rem Georgia, serif; color: #ffe1b5; }
+.dungeon-sub { margin: 0; font-size: .88rem; color: #d8c6e4; line-height: 1.45; }
+.dungeon-sub code { padding: 1px 6px; border-radius: 4px; background: #36224a; border: 1px solid #d4a65a; color: #ffebb8; font-weight: 700; }
+.dungeon-hero-picker, .dungeon-inline-selects label { display: grid; gap: 4px; font-size: .82rem; color: #dfcbe8; }
+.dungeon-hero-picker select, .dungeon-inline-selects select { padding: 8px 10px; border-radius: 6px; border: 1px solid #785b86; background: #120b1c; color: #f9effd; font: inherit; }
+.dungeon-inline-selects { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.dungeon-tier-buttons { display: grid; gap: 8px; }
+.dungeon-tier-btn { display: grid; gap: 3px; text-align: left; padding: 10px 12px; border-radius: 7px; border: 1px solid #6b507d; background: #211530; color: #efe3f5; cursor: pointer; font: inherit; transition: border-color .15s, background .15s; }
+.dungeon-tier-btn strong { color: #ffe4b4; font-size: .95rem; }
+.dungeon-tier-btn small { color: #d6c0e4; font-size: .79rem; }
+.dungeon-tier-btn span { color: #8ef0c7; font-size: .79rem; font-weight: 600; }
+.dungeon-tier-btn:hover { border-color: #d9a866; }
+.dungeon-tier-btn[aria-pressed='true'] { border-color: #f4c372; background: linear-gradient(145deg, #4b2d59, #241534); box-shadow: 0 0 14px #dfab5f33; }
+.dungeon-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.dungeon-primary-btn { background: linear-gradient(135deg, #74492c, #492a22); border-color: #f0be73; color: #fff4dd; font-weight: 700; }
+.dungeon-warn { margin: 0; padding: 8px 10px; border-radius: 6px; border: 1px solid #c98c4a; background: #342112; color: #ffe1b0; font-size: .84rem; }
+.dungeon-notice { margin: 0 0 12px; padding: 9px 12px; border-radius: 6px; border: 1px solid #c69a5c; background: #2d1e33; color: #ffe6b8; font-size: .88rem; }
+.dungeon-member-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.dungeon-member-list li { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 6px; background: #221633; border: 1px solid #59436c; font-size: .86rem; }
+.dungeon-member-list li.dungeon-member-empty { opacity: .6; border-style: dashed; background: #150e20; }
+.dungeon-member-slot { color: #c7a9dc; font-weight: 700; min-width: 24px; }
+.dungeon-member-hero { color: #d9c5e6; margin-left: auto; }
+.dungeon-tier-pill { padding: 2px 7px; border-radius: 999px; font-size: .72rem; font-weight: 700; background: #342246; border: 1px solid #8a6ca3; color: #f6e7ff; }
+.dungeon-tier-pill[data-tier='3'], .dungeon-tier-pill[data-tier='4'], .dungeon-tier-pill[data-tier='5'] { border-color: #f2c36b; color: #ffe9aa; background: #462a20; }
+.dungeon-result-banner { padding: 12px 16px; border-bottom: 1px solid #6f5167; background: #2a1420; color: #ffd9d9; }
+.dungeon-result-banner[data-won='true'] { background: linear-gradient(135deg, #1b3629, #13221d); color: #dcffec; }
+.dungeon-reward-list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: .85rem; }
 .battle-cards-panel { display: grid; gap: 10px; }
 .battle-cards-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .battle-cards-head h3 { margin: 0; font: 700 1.05rem Georgia, serif; color: #ffdfb6; }

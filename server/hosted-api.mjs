@@ -40,7 +40,20 @@ if (requestedProviders.size) {
   for (const name of requestedProviders) {
     const connect = name === 'kick' ? (await import('./kick-chat.mjs')).createKickChat
       : (await import('./twitch-chat.mjs')).createTwitchChat
-    const instance = connect({ env, onClaim: event => drops.claim({ ...event, provider: name }) })
+    const instance = connect({
+      env,
+      onClaim: event => drops.claim({ ...event, provider: name }),
+      onJoin: async event => {
+        if (!engine) return
+        const key = await twitchIdToUuid(name === 'kick' ? 'kick:' + event.id : String(event.id))
+        await engine.handleRequest({
+          method: 'POST',
+          query: new URLSearchParams('dungeon=1'),
+          input: { action: 'join', profile: key, name: event.name, fromChat: true },
+          actorProfile: key,
+        }).catch(() => {})
+      },
+    })
     if (instance) chats.set(name, instance)
     else console.warn('hourly_chat_not_configured', name)
   }
@@ -64,6 +77,7 @@ if (requestedProviders.size) {
       exclude: (env.PIRSTALE_DROP_EXCLUDE || '').split(','),
     })
     env.onPresence = drops.note
+    env.onDungeonNotice = text => chat?.send(text)
   } else {
     delete env.PIRSTALE_DROP_PROVIDER
   }
@@ -195,7 +209,10 @@ const server = createServer({ requestTimeout: 15000, headersTimeout: 10000 }, as
 server.listen(port, '127.0.0.1', () => {
   console.log(`Pirstale API listening on 127.0.0.1:${port}`)
   schedule(0)
-  const step = () => (drops ?? manualDrops)?.tick().catch(error => console.warn('hourly_drop_failed', error?.name))
+  const step = () => {
+    void (drops ?? manualDrops)?.tick().catch(error => console.warn('hourly_drop_failed', error?.name))
+    void engine.reconcile(Date.now()).catch(() => {})
+  }
   if (drops) {
     void Promise.resolve().then(() => chat.start()).then(step).catch(() => console.warn('chat_start_failed', rawProvider))
   }

@@ -110,7 +110,7 @@ function load(env) {
   return JSON.parse(readFileSync(file, 'utf8'))
 }
 
-export function createTwitchChat({ env, onClaim, fetch = globalThis.fetch, WebSocket = globalThis.WebSocket }) {
+export function createTwitchChat({ env, onClaim, onJoin, fetch = globalThis.fetch, WebSocket = globalThis.WebSocket }) {
   if (env.TWITCH_CHAT_ENABLED !== '1') return null
   let running = false
   let retry
@@ -186,12 +186,13 @@ export function createTwitchChat({ env, onClaim, fetch = globalThis.fetch, WebSo
 
   const recent = new Set()
   async function claim(c, metadata, { subscription: sub, event }) {
+    const text = event?.message?.text
     if (!connected(c) || sub?.id !== c.subscription || sub.status !== 'enabled' ||
         sub.type !== 'channel.chat.message' || sub.version !== '1' ||
         metadata.subscription_type !== sub.type || metadata.subscription_version !== sub.version ||
         sub.condition?.broadcaster_user_id !== c.id || sub.condition.user_id !== c.id ||
         event?.broadcaster_user_id !== c.id || event.source_broadcaster_user_id != null ||
-        event.message?.text !== '!claim') return
+        (text !== '!claim' && text !== '!join')) return
     const id = event.chatter_user_id
     const name = event.chatter_user_name || event.chatter_user_login
     const messageId = event.message_id
@@ -201,7 +202,10 @@ export function createTwitchChat({ env, onClaim, fetch = globalThis.fetch, WebSo
         !Number.isFinite(at) || age < -5000 || age > 600000) return
     recent.add(messageId)
     if (recent.size > 10000) recent.delete(recent.values().next().value)
-    try { await onClaim({ id, name, messageId, at }) }
+    try {
+      if (text === '!join') await onJoin?.({ id, name, messageId, at })
+      else await onClaim({ id, name, messageId, at })
+    }
     catch { console.warn('twitch_chat_claim_failed') }
   }
 

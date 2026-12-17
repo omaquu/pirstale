@@ -34,10 +34,11 @@ export function partyModels(snapshot = {}) {
 // Absolute per-actor tracks: later events on another slot must not cancel an ongoing clip.
 /** @param {ReturnType<import('./simulation.mjs').simulate>} run */
 export function partyTracks(run) {
-  const tracks = party.map((_,i) => run.events.filter(e => e.actor===i))
+  const roster = run.roster ?? party
+  const tracks = roster.map((_,i) => run.events.filter(e => e.actor===i))
   return (i, beat, ms) => {
     let attackAt = -Infinity, hurtAt = -Infinity
-    for (const e of tracks[i]) {
+    for (const e of tracks[i] ?? []) {
       if (e.start > ms + releaseMs) break
       if (e.kind==='strike') attackAt = e.start - releaseMs
       if (e.kind==='hurt' && e.start<=ms) hurtAt = e.start
@@ -48,7 +49,7 @@ export function partyTracks(run) {
     return {
       ms, attackAt: walking || victory ? -Infinity : attackAt, hurtAt,
       danceAt: victory ? ms-age%2400 : -Infinity,
-      walkAge: walking ? age/1000 + i*playerClips.walk/3 : -1,
+      walkAge: walking ? age/1000 + i*playerClips.walk/Math.max(1, roster.length) : -1,
       visible: Boolean(beat.hp[i]) || ms-hurtAt<420,
     }
   }

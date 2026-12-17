@@ -2,7 +2,7 @@ import { radius, rangeAt, sightGrid, tilt, visibility } from './sight.mjs'
 import { glow, type Brush } from './terrain'
 import type { PartyBridge } from './PartyLayer'
 
-const hues=['#ffad45','#72bcff','#ffc962']
+const hues=['#ffad45','#72bcff','#ffc962','#ff99c8','#84f5c7','#c9a6ff']
 const cosPitch=Math.sqrt(1-tilt*tilt)
 // The ground is an existing 2D canvas, not a second WebGL scene. A low-res alpha lookup
 // masks only the stonework; a black penumbra fades out to transparent OBS pixels.
@@ -18,7 +18,7 @@ export function lanterns(tiles:Map<number,unknown>,bridge:PartyBridge) {
     values.fill(0)
     for (let i=0;i<lamps.length;i++) {
       const p=bridge.frame[i], socket=bridge.lamps[i], light=lamps[i]
-      light.enabled=p.visible && !!socket
+      light.enabled=Boolean(p?.visible && socket)
       if (!light.enabled) continue
       const x=socket.x*99, y=socket.z*99-6/tilt
       light.x=x; light.y=y*tilt; light.tip=light.y-socket.y*99*cosPitch

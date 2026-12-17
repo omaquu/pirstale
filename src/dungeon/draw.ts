@@ -46,11 +46,12 @@ export function createPainter(canvas:HTMLCanvasElement, foreground:HTMLCanvasEle
     }
     c.imageSmoothingEnabled=false
     c.drawImage(image,-ox-x,-oy-y)
-    const positions=party.map((_,i)=>move(sample(i,e,ms),i,e,ms,reduce))
+    const roster = run.roster ?? party
+    const positions=roster.map((_m,i)=>move(sample(i,e,ms),i,e,ms,reduce))
     const alive=positions.filter(p=>p.visible)
     // As the front line falls, close the gap rather than attacking the last lamp from darkness.
-    const advance=positions.reduce((lead,p)=>Math.min(lead,p.visible?p.x:0),0)
-    const forward=alive.reduce((lead,p)=>Math.max(lead,p.x),advance)
+    const advance=positions.reduce((lead:number,p)=>Math.min(lead,p.visible?p.x:0),0)
+    const forward=alive.reduce((lead:number,p)=>Math.max(lead,p.x),advance)
     for (const p of positions) {p.x-=panX;p.y-=panY}
     for (const p of units) {
       p.x+=Math.min(0,forward)*.72-panX
@@ -98,7 +99,7 @@ export function createPainter(canvas:HTMLCanvasElement, foreground:HTMLCanvasEle
       const hurt=hit.kind==='hurt', hero=positions[hit.actor], foe=units[hit.unit]
       if(!foe) continue
       const tx=hurt?hero.x:foe.x,ty=hurt?hero.y-34:foe.y-foe.lift-foe.scale*30
-      const color=hurt?'#ff8282':party[hit.actor].color
+      const color=hurt?'#ff8282':(roster[hit.actor]?.color ?? '#dcabff')
       const f=age/410
       fx.save();fx.globalAlpha=1-smooth(f)
       if(!reduce && age<165) {

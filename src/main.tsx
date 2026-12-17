@@ -5250,13 +5250,16 @@ const BossArtGallery = lazy(() => import('./overlay/BossArtGallery'))
 const UsvaGallery = lazy(() => import('./viewer/UsvaGallery'))
 const StreamDemo = lazy(() => import('./admin/StreamDemo'))
 const PackDrop = lazy(() => import('./overlay/drop/PackDrop'))
+const DungeonOverlayWidget = lazy(() => import('./overlay/DungeonOverlayWidget'))
 const dropOnly = relativePath === '/overlay' && previewQuery.get('mode') === 'drop'
+const dungeonObsPreview = relativePath === '/overlay' && previewQuery.get('mode') === 'dungeon-obs'
 const dropAlert = <ViewErrorBoundary fallback={null}><Suspense fallback={null}><PackDrop /></Suspense></ViewErrorBoundary>
+const dungeonObsAlert = <ViewErrorBoundary fallback={null}><Suspense fallback={null}><DungeonOverlayWidget /></Suspense></ViewErrorBoundary>
 const dungeonPreview = relativePath === '/overlay' && (preview || !controls) && previewQuery.get('mode') === 'dungeon'
 const scenePreview = preview && relativePath === '/overlay' ? previewQuery.get('scene') : null
 const minotaurPreview = preview && relativePath === '/overlay' && previewQuery.get('arena') === 'minotaurus'
 createRoot(document.getElementById('root')!).render(
-  dropOnly ? dropAlert : relativePath === '/demo' ? (
+  dropOnly ? dropAlert : dungeonObsPreview ? dungeonObsAlert : relativePath === '/demo' ? (
     <ViewErrorBoundary fallback={<p role="alert">Striimidemo ei latautunut.</p>}>
       <Suspense fallback={null}><StreamDemo /></Suspense>
     </ViewErrorBoundary>
@@ -5307,6 +5310,6 @@ createRoot(document.getElementById('root')!).render(
       {previewQuery.get('view') === 'raid' ? <MinotaurRaidPreview /> : <MinotaurTrial />}
     </Suspense>
   ) : (
-    <><Overlay />{relativePath === '/overlay' && !showcase && !controls && previewQuery.get('drops') === '1' && dropAlert}</>
+    <><Overlay />{relativePath === '/overlay' && !showcase && !controls && previewQuery.get('drops') === '1' && dropAlert}{relativePath === '/overlay' && !showcase && !controls && !arenaEmbed && dungeonObsAlert}</>
   ),
 )

@@ -8,13 +8,13 @@ import { sameAppearance, type Appearance } from '../cards/appearance.mjs'
 import { subscribeTable, workshopFetch } from '../cards/practice'
 import { getTwitchAuth, isTwitchExtension, subscribeTwitchAuth } from '../cards/twitch'
 import { loadCollection, persist } from '../viewer/playerProfile'
-import { biomes, routes } from '../dungeon/simulation.mjs'
 import { BattleLog } from './BattleLog'
 import BattleBackdrop from './BattleBackdrop'
 import { AccountMenu } from './AccountMenu'
 import { useVaultNotice, type VaultSection } from './vaultNotice'
 import { packRelease } from '../cards/packRelease.mjs'
 import { Arena, PlayerInventory } from './RaidLobby'
+import { DungeonLobby } from './DungeonLobby'
 import { initialSlotSymbols, type SlotResult, type SlotSymbol } from './slotMachine.mjs'
 import { AuctionHouse, gold, packName, type Listing, type MarketAction as Action, type ShopStock, type MerchantCard } from './MarketScenes'
 import MerchantRoom from './MerchantRoom'
@@ -86,9 +86,6 @@ export default function PlayerHub() {
   const [battleView, setBattleView] = useState<'arena' | 'dungeon' | 'avatar'>(() =>
     location.hash === '#battle/hahmo' ? 'avatar' : location.hash === '#battle/luolasto' ? 'dungeon' : 'arena',
   )
-  const [dungeonBiome, setDungeonBiome] = useState<keyof typeof biomes>('vault')
-  const [dungeonRoute, setDungeonRoute] = useState(1)
-  const [dungeonSeed, setDungeonSeed] = useState(55)
   const [auctionVisible, setAuctionVisible] = useState(false)
   const [auctionShot, setAuctionShot] = useState<'browse' | 'sell' | 'own' | 'inspect'>('browse')
   const [vaultShot, setVaultShot] = useState<VaultSection>('heroes')
@@ -367,42 +364,14 @@ export default function PlayerHub() {
                   saving={savingAppearance} disabled={!connected} onSave={saveAppearance} />
               </Suspense> : <p>{state ? 'Valitse hahmokortti Korttipajassa.' : 'Hahmo latautuu.'}</p>
             ) : battleView === 'dungeon' && !extension ? (
-              <section className="arena-frame dungeon-frame" aria-label="Luolastoretki">
-                <div className="arena-head">
-                  <div className="arena-title">
-                    <p data-live={true}><i />Luolastoretki</p>
-                    <h2>{biomes[dungeonBiome].name}</h2>
-                  </div>
-                  <div className="dungeon-controls">
-                    <label>
-                      <span>Alue</span>
-                      <select value={dungeonBiome} onChange={(e) => setDungeonBiome(e.target.value as keyof typeof biomes)}>
-                        {Object.entries(biomes).map(([id, region]) => <option key={id} value={id}>{region.name}</option>)}
-                      </select>
-                    </label>
-                    <label>
-                      <span>Reitti</span>
-                      <select value={dungeonRoute} onChange={(e) => setDungeonRoute(Number(e.target.value))}>
-                        {routes.map((label, i) => <option key={label} value={i}>{label}</option>)}
-                      </select>
-                    </label>
-                    <button type="button" className="player-button" onClick={() => setDungeonSeed(n => n + 1)}>Uusi retki</button>
-                  </div>
-                </div>
-                <div className="arena-viewport">
-                  <iframe
-                    key={`${dungeonBiome}-${dungeonRoute}-${dungeonSeed}`}
-                    className="player-board dungeon-board"
-                    src={`${basePath}overlay/?obs=1&mode=dungeon&embed=1&biome=${dungeonBiome}&route=${dungeonRoute}&seed=${dungeonSeed}&loop=1`}
-                    title={`Luolasto: ${biomes[dungeonBiome].name}`}
-                  />
-                </div>
-                <div className="arena-footer">
-                  <span>Bossi: {biomes[dungeonBiome].boss.name}</span>
-                  <span>Reitti: {routes[dungeonRoute]}</span>
-                  <span>Siemen #{dungeonSeed}</span>
-                </div>
-              </section>
+              <DungeonLobby
+                profileId={save.profile}
+                playerState={state}
+                onProfileChanged={() => {
+                  void refresh().catch(() => {})
+                  window.dispatchEvent(new Event('pirstale:inventory'))
+                }}
+              />
             ) : <Arena round={currentRound} nextBoss={table?.nextBoss ?? state?.nextBoss} connected={connected} extension={extension} />}
             {battleView === 'arena' && currentRound?.phase !== 'IDLE' && currentRound && <BattleLog round={currentRound} ownSlotId={state?.ownSlotId} />}
           </>}

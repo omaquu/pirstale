@@ -9,6 +9,7 @@ import { KALMA_CLAW_CONTACT_MS } from '../src/cards/kalmaTiming.mjs'
 import { castSkulls, remainingSkulls } from '../src/cards/kalmaOrbits.mjs'
 import { contribution, podiumStartsAt, showsGoldFlights } from '../src/cards/raidResults.mjs'
 import { handleDuels } from './duels.mjs'
+import { handleDungeonRequest, publicDungeonState, reconcileDungeon } from './dungeon-group.mjs'
 import { addRainLoot, bossDamage, rollRaidWeather, weatherDropBonus, weatherMissChance } from '../src/cards/raidWeather.mjs'
 import {
   raidBosses as bosses,
@@ -314,6 +315,7 @@ export function publicTableState(state, now = Date.now()) {
     : rotationBossForHour(state.rules?.bosses, state.scheduledBossId ?? state.bossId, state.run, nextHour, state.heldBossId)
   return {
     ...pub,
+    dungeon: publicDungeonState(state.dungeon, now),
     rules: readGameRules(state.rules),
     queueLength: waitlist.length,
     nextBoss: { bossId: upcomingBossId, arrivesAt: nextHour * bossHourMs, pending },
@@ -2580,7 +2582,7 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
 
 /**
  * Runtime-agnostic workshop engine backed by an async storage adapter.
- * @param {{ storage: any, playWindowMs?: number, rewardWindowMs?: number, onBroadcast?: ((pub: any) => void) | null, allowPreviewBosses?: boolean, showcase?: boolean, chatDrops?: boolean }} options
+ * @param {{ storage: any, playWindowMs?: number, rewardWindowMs?: number, onBroadcast?: ((pub: any) => void) | null, allowPreviewBosses?: boolean, showcase?: boolean, chatDrops?: boolean, onDungeonNotice?: ((text: string) => unknown) | null }} options
  */
 export function createWorkshopEngine({
   storage,
@@ -2590,6 +2592,7 @@ export function createWorkshopEngine({
   allowPreviewBosses = false,
   showcase = false,
   chatDrops = false,
+  onDungeonNotice = null,
 }) {
   const selectableBossId = allowPreviewBosses ? raidBossId : liveRaidBossId
   function rewardPhase(previous, now) {
@@ -2820,6 +2823,14 @@ export function createWorkshopEngine({
       state = await saveTable({ ...state, bossHour: hour, bossId, scheduledBossId: surprise ? previousScheduled : bossId,
         surpriseRaidInserted: surprise, heldBossId: surprise ? nextRegularBoss : undefined, nextBossId: undefined, ...placed })
     }
+    if (state.dungeon) {
+      const rec = await reconcileDungeon(state.dungeon, now, {
+        getProfile,
+        setProfile: (key, profile) => storage.setProfile(key, profile),
+        onNotice: onDungeonNotice,
+      })
+      if (rec.changed) state = await saveTable({ ...state, dungeon: rec.dungeon }, true)
+    }
     return state
   }
 
@@ -2836,6 +2847,21 @@ export function createWorkshopEngine({
       return handleDuels({method,query,input}, storage, getProfile, now, saved?.rules?.catalog)
     }
     let state = await reconcile(now)
+    if (query.has('dungeon')) {
+      return handleDungeonRequest({
+        method,
+        input,
+        actorProfile,
+        requestingProfile: input?.profile ?? query.get('profile'),
+        now,
+        state,
+        saveState: saveTable,
+        getProfile,
+        setProfile: (key, profile) => storage.setProfile(key, profile),
+        isBanned: key => storage.getPlayerBan ? storage.getPlayerBan(key) : false,
+        onNotice: onDungeonNotice,
+      })
+    }
     const catalogRules = state.rules?.catalog ?? defaultCatalogRules
     const privateData = profile => profileData(profile, catalogRules)
     const requestingProfile = input?.profile ?? query.get('profile')

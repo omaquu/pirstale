@@ -6,7 +6,10 @@ export const smooth = x => clamp(x)**2*(3-2*clamp(x))
 export const mix = (a,b,t) => a+(b-a)*t
 export const arc = (a,b) => Math.atan2(Math.sin(b-a),Math.cos(b-a))
 const turn = (a,b,t) => a+arc(a,b)*smooth(t)
-const rest = [[1,6],[-120,-10],[-59,43]]
+const rest = [[1,6],[-120,-10],[-59,43],[-42,-28],[-98,26],[-156,14]]
+const baseYaw = [1.32, 1.04, 1.81, 1.18, 1.56, 1.12]
+const walkDelay = [0, 125, 65, 95, 155, 190]
+const marchOffsets = [1, -1, 0, 0.55, -0.55, -1.35]
 const heading = (run,e) => {
   const a=run.rooms[e.from], b=run.rooms[e.room]
   return Math.atan2(b.x-b.y-a.x+a.y,b.x+b.y-a.x-a.y)
@@ -14,10 +17,11 @@ const heading = (run,e) => {
 
 // A seek samples the same curve as normal playback. No accumulating angular error or full spins.
 export function choreography(run) {
-  const legs=new Map(), strikes=[[],[],[]]
+  const count = run.roster?.length || 3
+  const legs=new Map(), strikes=Array.from({ length: count }, () => [])
   let walked=0
   run.events.forEach((e,i)=>{
-    if(e.kind==='strike') strikes[e.actor].push(e)
+    if(e.kind==='strike' && strikes[e.actor]) strikes[e.actor].push(e)
     if(e.kind!=='walk') return
     const before=run.events[i-1], after=run.events[i+1], direction=heading(run,e)
     const incoming=before.kind==='walk', outgoing=after?.kind==='walk'
@@ -27,17 +31,18 @@ export function choreography(run) {
     walked+=e.end-e.start
   })
   return (pose,i,e,ms,reduce=false) => {
-    const [px,py]=rest[i], base=[1.32,1.04,1.81][i]
+    const slot = i % rest.length
+    const [px,py]=rest[slot], base=baseYaw[slot]
     let x=px, y=py, yaw=base, bank=0
     const leg=legs.get(e)
     if(leg){
-      const dt=ms-e.start, remaining=e.end-ms, delay=[0,125,65][i]
+      const dt=ms-e.start, remaining=e.end-ms, delay=walkDelay[slot]
       // Match formation changes to camera travel so feet do not slide backwards at a door.
       const travel=smooth(dt/(e.end-e.start))
       const march=4*travel*(1-travel)
       const dx=Math.sin(leg.direction), dy=Math.cos(leg.direction)
       // Preserve screen-space order; reverse who leads on the return trip instead of swapping through one another.
-      const offset=[1,-1,0][i]*Math.sign(dx)*91
+      const offset=marchOffsets[slot]*Math.sign(dx)*91
       x=mix(px,dx*offset,march)
       y=mix(py,dy*offset*.52,march)
       const start=leg.enter??base, end=leg.exit??base

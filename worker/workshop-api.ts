@@ -9,6 +9,7 @@ export type RaidEnvironment = LoginEnv & {
   PIRSTALE_ADMIN_TOKEN?: string
   PIRSTALE_DROP_PROVIDER?: string
   onPresence?: (session: NonNullable<Awaited<ReturnType<typeof verifySession>>>) => void
+  onDungeonNotice?: (text: string) => unknown
 }
 
 const TABLE_ROW_ID = 'main'
@@ -255,7 +256,7 @@ export function createRaidEngine(env: RaidEnvironment) {
   const dropProvider = (env.PIRSTALE_DROP_PROVIDER ?? '').trim().toLowerCase()
   const chatDrops = dropProvider === 'twitch' || dropProvider === 'kick' || dropProvider === 'both'
     || dropProvider === 'twitch,kick' || dropProvider === 'kick,twitch'
-  return createWorkshopEngine({ storage: createD1Storage(env.DB), chatDrops })
+  return createWorkshopEngine({ storage: createD1Storage(env.DB), chatDrops, onDungeonNotice: env.onDungeonNotice ?? null })
 }
 
 export function playerLoginRequest(request: Request, env: RaidEnvironment) {
@@ -303,6 +304,11 @@ export async function workshopRequest(
     if (url.searchParams.has('duels') && !twitchAuth) return new Response(JSON.stringify({error:'Kirjaudu kaksintaistelua varten.'}), {
       status:401,headers:{...cors,'Content-Type':'application/json; charset=utf-8'},
     })
+    if (url.searchParams.has('dungeon') && request.method === 'POST' && !twitchAuth) {
+      return new Response(JSON.stringify({ error: 'Kirjaudu sisään osallistuaksesi luolastoon.' }), {
+        status: 401, headers: { ...cors, 'Content-Type': 'application/json; charset=utf-8' },
+      })
+    }
     const isAdminRoute = ['admin', 'admin_rules', 'boss', 'demoRaid'].some((key) => url.searchParams.has(key))
     const adminSecret = request.headers.get('X-Pirstale-Admin')
     const hasAdminKey = Boolean(env.PIRSTALE_ADMIN_TOKEN && adminSecret === env.PIRSTALE_ADMIN_TOKEN)
@@ -318,10 +324,12 @@ export async function workshopRequest(
     }
 
     const query = new URLSearchParams(url.searchParams)
-    if (query.has('duels') && twitchAuth) {
+    if ((query.has('duels') || query.has('dungeon')) && twitchAuth) {
       query.set('profile',twitchAuth.profileId)
       if (session?.name) query.set('name',session.name)
-      if (input && typeof input === 'object' && !Array.isArray(input)) input={...input,profile:twitchAuth.profileId}
+      if (input && typeof input === 'object' && !Array.isArray(input)) {
+        input={...input,profile:twitchAuth.profileId,...(session?.name && !(input as Record<string, unknown>).name ? { name: session.name } : {})}
+      }
     }
     const requestedProfiles = [query.get('profile'), (input as { profile?: string } | null)?.profile]
     if (!twitchAuth && requestedProfiles.some(id => typeof id === 'string' && id[14] === '5')) {
@@ -338,7 +346,7 @@ export async function workshopRequest(
 
     // For EventSource requests without ?snapshot=1, ?profile=, or ?admin=1, emit a valid single-event SSE payload
     // with a short retry so browsers cleanly stay in sync without holding open Worker isolates.
-    if (request.method === 'GET' && !isAdminRoute && !query.has('profile') && !query.has('snapshot') && !query.has('market') && !query.has('duels')) {
+    if (request.method === 'GET' && !isAdminRoute && !query.has('profile') && !query.has('snapshot') && !query.has('market') && !query.has('duels') && !query.has('dungeon')) {
       const pub = await engine.getPublicState()
       const body = `retry: 1200\ndata: ${JSON.stringify(pub)}\n\n`
       return new Response(body, {

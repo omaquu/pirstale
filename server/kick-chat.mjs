@@ -46,7 +46,7 @@ async function publicKey() {
   return key
 }
 
-export function createKickChat({ env, onClaim }) {
+export function createKickChat({ env, onClaim, onJoin }) {
   const { KICK_CHAT_CLIENT_ID: client_id, KICK_CHAT_CLIENT_SECRET: client_secret,
     KICK_CHAT_REDIRECT_URI: redirect_uri, KICK_CHAT_BROADCASTER_ID: owner } = env
   const broadcaster = Number(owner)
@@ -131,7 +131,8 @@ export function createKickChat({ env, onClaim }) {
     const sender = data?.sender
     const messageId = data?.message_id
     const at = Date.parse(data?.created_at)
-    if (data?.content !== '!claim' || data.broadcaster?.user_id !== broadcaster ||
+    const content = data?.content
+    if ((content !== '!claim' && content !== '!join') || data.broadcaster?.user_id !== broadcaster ||
         sender?.is_anonymous !== false || !Number.isSafeInteger(sender.user_id) || sender.user_id <= 0 ||
         typeof messageId !== 'string' || !messageId || !fresh(at)) return reply(204)
 
@@ -145,7 +146,8 @@ export function createKickChat({ env, onClaim }) {
     seen.set(messageId, now + 330_000)
     try {
       const name = typeof sender.username === 'string' ? sender.username : ''
-      await onClaim({ id: String(sender.user_id), name, messageId, at })
+      if (content === '!join') await onJoin?.({ id: String(sender.user_id), name, messageId, at })
+      else await onClaim({ id: String(sender.user_id), name, messageId, at })
       return reply(204)
     } catch {
       seen.delete(messageId)

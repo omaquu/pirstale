@@ -185,7 +185,8 @@ export default function Workshop({ embedded = false, onSave, vaultPacksTarget }:
   const [fusion, setFusion] = useState(0)
   const [flight, setFlight] = useState<{ item: Item; style: CSSProperties } | null>(null)
   const [hoveredItem, setHoveredItem] = useState<Item | null>(null)
-  const [collectionTab, setCollectionTab] = useState<'heroes' | 'gear' | 'weapons'>(embedded ? 'gear' : 'heroes')
+  const [collectionTab, setCollectionTab] = useState<'heroes' | 'gear' | 'weapons'>('heroes')
+  const [sortBy, setSortBy] = useState<'default' | 'rarity' | 'name' | 'uses'>('default')
   const [autoSend, setAutoSend] = useState(false)
   const [autoSentCount, setAutoSentCount] = useState(0)
   const autoLastRoundId = useRef('')
@@ -253,6 +254,34 @@ export default function Workshop({ embedded = false, onSave, vaultPacksTarget }:
   // True consumable inventory: equipped/used cards disappear completely from inventory until new copies are pulled!
   const available = collection.filter((item) => (copies[item.id] ?? 0) > 0)
   const availableWeapons = weaponCards.filter((item) => (copies[item.id] ?? 0) > 0)
+  const profileLoaded = loadedProfile === profile
+  const sortedHeroes = useMemo(() => {
+    const list = [...heroes]
+    if (sortBy === 'rarity') list.sort((a, b) => b.hero.tier - a.hero.tier || a.hero.name.localeCompare(b.hero.name, 'fi'))
+    else if (sortBy === 'name') list.sort((a, b) => a.hero.name.localeCompare(b.hero.name, 'fi') || b.hero.tier - a.hero.tier)
+    else if (sortBy === 'uses') list.sort((a, b) => {
+      const aUses = maxUsesForTier(a.hero.tier) === Infinity ? 9999 : Math.max(0, maxUsesForTier(a.hero.tier) - (a.condition.spent ?? 0))
+      const bUses = maxUsesForTier(b.hero.tier) === Infinity ? 9999 : Math.max(0, maxUsesForTier(b.hero.tier) - (b.condition.spent ?? 0))
+      return bUses - aUses || b.hero.tier - a.hero.tier
+    })
+    return list
+  }, [heroes, sortBy])
+  const sortedAvailable = useMemo(() => {
+    const list = [...available]
+    const rankOf = (id: string) => ['regular', 'rare', 'epic', 'legendary', 'unique'].indexOf(rarity(id))
+    if (sortBy === 'rarity') list.sort((a, b) => rankOf(b.id) - rankOf(a.id) || a.label.localeCompare(b.label, 'fi'))
+    else if (sortBy === 'name') list.sort((a, b) => a.label.localeCompare(b.label, 'fi'))
+    else if (sortBy === 'uses') list.sort((a, b) => (copies[b.id] ?? 0) - (copies[a.id] ?? 0) || a.label.localeCompare(b.label, 'fi'))
+    return list
+  }, [available, sortBy, copies])
+  const sortedWeapons = useMemo(() => {
+    const list = [...availableWeapons]
+    const rankOf = (id: string) => ['regular', 'rare', 'epic', 'legendary', 'unique'].indexOf(rarity(id))
+    if (sortBy === 'rarity') list.sort((a, b) => rankOf(b.id) - rankOf(a.id) || a.label.localeCompare(b.label, 'fi'))
+    else if (sortBy === 'name') list.sort((a, b) => a.label.localeCompare(b.label, 'fi'))
+    else if (sortBy === 'uses') list.sort((a, b) => (copies[b.id] ?? 0) - (copies[a.id] ?? 0) || a.label.localeCompare(b.label, 'fi'))
+    return list
+  }, [availableWeapons, sortBy, copies])
   const maxGearSlots = maxGearSlotsForTier(heroInfo.tier)
   const equippedGearCount = slots.filter((s) => Boolean(draft.parts[s])).length
   const { attachedCards, slotCards } = useMemo(() => {
@@ -863,7 +892,23 @@ export default function Workshop({ embedded = false, onSave, vaultPacksTarget }:
       </header>
       <div className="workshop-scroll">
         <section className="hero-column" aria-label="Oma hahmokortti, 3D-esikatselu ja harjoitusvastustaja">
-          {missingHero ? <p className="inventory-empty">Ei omistettuja hahmokortteja.</p> : <div className="hero-showcase">
+          {!profileLoaded ? (
+            <p className="inventory-empty">Ladataan korttipajaa…</p>
+          ) : missingHero ? (
+            <div className="workshop-empty-hero">
+              <h3>Ei vielä hahmokorttia</h3>
+              <p>
+                Korttipajassa voit varustaa hahmokorttejasi ase- ja varustekorteilla, korjata kortteja ja järjestellä kokoelmaasi.
+                Saat korttipakkoja Tuntilöytö-arkusta (<code>!claim</code>) tai Kaupasta ja voit avata ne Varastossa.
+              </p>
+              {embedded && (
+                <div className="workshop-empty-actions">
+                  <button type="button" className="play-card secondary-play" onClick={() => { location.hash = 'inventory' }}>Avaa Varasto</button>
+                  <button type="button" className="play-card secondary-play" onClick={() => { location.hash = 'shop' }}>Avaa Kauppa</button>
+                </div>
+              )}
+            </div>
+          ) : <div className="hero-showcase">
             <div className="active-card-carousel" onKeyDown={(event) => {
               if (canBrowseHero && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
                 event.preventDefault()
@@ -879,7 +924,7 @@ export default function Workshop({ embedded = false, onSave, vaultPacksTarget }:
               {favoriteHeroes.map((entry) => <button type="button" key={entry.id} aria-pressed={entry.id === heroInfo.id}
                 disabled={busy || !condition || entry.id === heroInfo.id} onClick={() => void characterAction(entry.id)}>{entry.name}</button>)}
             </div>}
-            <div className="raid-send-bar">
+            {!embedded && <div className="raid-send-bar">
               <button
                 className="play-card raid-send-primary"
                 disabled={busy || !connected || !condition || retired || inRepairShop || !round}
@@ -929,7 +974,7 @@ export default function Workshop({ embedded = false, onSave, vaultPacksTarget }:
                   {heroInfo.id === 'starter' ? 'Ota uusi peruskortti (Nyx)' : 'Vaihda peruskorttiin'}
                 </button>
               )}
-            </div>
+            </div>}
             <section className="avatar-creator" aria-label="Pelaajahahmo">
               <div role="group" aria-label="Hahmon näkymä" className="avatar-modes">
                 <button className="avatar-creator-button" type="button" aria-pressed={creator} onClick={() => setCreator(true)}>Hahmocreator</button>
@@ -953,7 +998,7 @@ export default function Workshop({ embedded = false, onSave, vaultPacksTarget }:
             </section>
           </div>}
 
-          {!missingHero && <details className="repair-disclosure">
+          {profileLoaded && !missingHero && <details className="repair-disclosure">
             <summary aria-label="Kortin korjaus" title="Kortin korjaus">
               <span aria-hidden="true">⚒</span><span>{inRepairShop ? 'Korjaamolla' : 'Korjaa kortti'}</span>
             </summary>
@@ -1055,7 +1100,7 @@ export default function Workshop({ embedded = false, onSave, vaultPacksTarget }:
             </div>
           </details>}
 
-          {!missingHero && <label className="player-name">
+          {profileLoaded && !missingHero && <label className="player-name">
             Kortin tausta
             <select
               value={draft.background}
@@ -1079,11 +1124,22 @@ export default function Workshop({ embedded = false, onSave, vaultPacksTarget }:
           {!embedded && packControls}
           {vaultPacksTarget && createPortal(packControls, vaultPacksTarget)}
           {loot.length > 0 && <p className="loot-result">{loot.map(({ label }) => label).join(' · ')}</p>}
-          <nav className="workshop-collection-tabs" aria-label="Korttikokoelman osastot">
-            <button type="button" aria-pressed={collectionTab === 'heroes'} onClick={() => { setCollectionTab('heroes'); setHoveredItem(null) }}>Hahmokortit</button>
-            <button type="button" aria-pressed={collectionTab === 'gear'} onClick={() => { setCollectionTab('gear'); setHoveredItem(null) }}>Varustekortit</button>
-            <button type="button" aria-pressed={collectionTab === 'weapons'} onClick={() => { setCollectionTab('weapons'); setHoveredItem(null) }}>Asekortit</button>
-          </nav>
+          <div className="workshop-collection-bar">
+            <nav className="workshop-collection-tabs" aria-label="Korttikokoelman osastot">
+              <button type="button" aria-pressed={collectionTab === 'heroes'} onClick={() => { setCollectionTab('heroes'); setHoveredItem(null) }}>Hahmokortit ({heroes.length})</button>
+              <button type="button" aria-pressed={collectionTab === 'weapons'} onClick={() => { setCollectionTab('weapons'); setHoveredItem(null) }}>Asekortit ({availableWeapons.length})</button>
+              <button type="button" aria-pressed={collectionTab === 'gear'} onClick={() => { setCollectionTab('gear'); setHoveredItem(null) }}>Varustekortit ({available.length})</button>
+            </nav>
+            <label className="workshop-sort">
+              <span>Järjestä</span>
+              <select value={sortBy} onChange={(e) => setSortBy(e.target.value as typeof sortBy)}>
+                <option value="default">Oletus</option>
+                <option value="rarity">Harvinaisuus</option>
+                <option value="name">Nimi (A–Ö)</option>
+                <option value="uses">{collectionTab === 'heroes' ? 'Kesto' : 'Määrä'}</option>
+              </select>
+            </label>
+          </div>
           {collectionTab === 'heroes' && <>
           <div className="carousel-header">
             <h2 className="collection-title">
@@ -1091,8 +1147,8 @@ export default function Workshop({ embedded = false, onSave, vaultPacksTarget }:
             </h2>
           </div>
           <CardRail autoScroll label="hahmokortit" className="inventory carousel-row">
-            {heroes.length > 0 ? (
-              heroes.map((row) => {
+            {sortedHeroes.length > 0 ? (
+              sortedHeroes.map((row) => {
                 const isActive = row.hero.id === heroInfo.id
                 const rowDraft = isActive ? draft : { ...row.draft, hero: row.hero }
                 const rowCond = isActive ? (condition ?? row.condition) : row.condition
@@ -1112,23 +1168,23 @@ export default function Workshop({ embedded = false, onSave, vaultPacksTarget }:
                 </div>
               })
             ) : (
-              <p className="inventory-empty">Ladataan hahmokortteja…</p>
+              <p className="inventory-empty">{profileLoaded ? 'Ei vielä omistettuja hahmokortteja.' : 'Ladataan hahmokortteja…'}</p>
             )}
           </CardRail>
-          {!missingHero && heroTraits(heroInfo).length > 0 && <p className="equip-guide">{heroTraits(heroInfo).join(' · ')}</p>}
+          {profileLoaded && !missingHero && heroTraits(heroInfo).length > 0 && <p className="equip-guide">{heroTraits(heroInfo).join(' · ')}</p>}
           </>}
           {collectionTab === 'weapons' && <>
             <h2 className="collection-title">Asekortit <span>({availableWeapons.length} kpl)</span></h2>
-            {availableWeapons.length ? <CardRail autoScroll label="asekortit" className="inventory weapon-inventory carousel-row">
-              {availableWeapons.map((item) => <ItemCard key={item.id} item={item} draft={draft}
+            {sortedWeapons.length ? <CardRail autoScroll label="asekortit" className="inventory weapon-inventory carousel-row">
+              {sortedWeapons.map((item) => <ItemCard key={item.id} item={item} draft={draft}
                 count={copies[item.id] ?? 0} fresh={loot.includes(item)} equipped={isEquipped(item)}
                 busy={busy || !!retired || !condition} onEquip={equip} onHover={setHoveredItem} />)}
             </CardRail> : <p className="inventory-empty">Ei vapaita asekortteja.</p>}
           </>}
           {collectionTab === 'gear' && <>
             <h2 className="collection-title">Varustekortit <span>{equippedGearCount}/{maxGearSlots} ({tiers[heroInfo.tier]?.label})</span></h2>
-            {available.length ? <CardRail autoScroll label="varustekortit" className="inventory carousel-row">
-              {available.map((item) => <ItemCard key={item.id} item={item} draft={draft}
+            {sortedAvailable.length ? <CardRail autoScroll label="varustekortit" className="inventory carousel-row">
+              {sortedAvailable.map((item) => <ItemCard key={item.id} item={item} draft={draft}
                 count={copies[item.id] ?? 0} fresh={loot.includes(item)} equipped={isEquipped(item)}
                 busy={busy || !!retired || !condition} onEquip={equip} onHover={setHoveredItem} />)}
             </CardRail> : <p className="inventory-empty">Ei vapaita varustekortteja.</p>}
@@ -1138,7 +1194,9 @@ export default function Workshop({ embedded = false, onSave, vaultPacksTarget }:
       <p className="play-status" role="status">
         {!connected
           ? 'Odotetaan yhteyttä 3D-pöytään. Käynnistä palvelin uudelleen päivityksen jälkeen.'
-          : status || 'Rakenna hahmokortti ja lähetä se kierrokselle tai kokeile harjoitusvartijaan.'}
+          : status || (embedded
+            ? 'Muokkaa hahmokorttia, lisää ase- ja varustekortteja, korjaa ja järjestele korttejasi.'
+            : 'Rakenna hahmokortti ja lähetä se kierrokselle tai kokeile harjoitusvartijaan.')}
       </p>
       {flight && (
         <div className="collectible flying-item" data-grade={rarity(flight.item.id)} style={flight.style} aria-hidden="true">

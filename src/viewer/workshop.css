@@ -1200,7 +1200,21 @@
 .workshop-packs h2, .booster-stage h2 { margin: 0; font: bold 1.15rem Georgia, serif; color: #ffe4ae; }
 .workshop-packs p { margin: 0; color: #ecdaea; font-size: .79rem; }
 .workshop-packs:has(.inventory-empty) { min-height: 74px; align-content: center; }
-.workshop-collection-tabs { display:flex; flex-wrap:wrap; gap:.3rem; margin:.65rem 0 .45rem; }
+.workshop-empty-hero {
+  display: grid;
+  gap: 10px;
+  padding: 18px 16px;
+  border-radius: 10px;
+  border: 1px dashed #826290;
+  background: linear-gradient(155deg, #271a37, #171022);
+}
+.workshop-empty-hero h3 { margin: 0; font: 700 1.15rem Georgia, serif; color: #ffe2b3; }
+.workshop-empty-hero p { margin: 0; color: #dfd0e8; font-size: .9rem; line-height: 1.5; }
+.workshop-empty-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.workshop-collection-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin: .65rem 0 .45rem; }
+.workshop-collection-tabs { display:flex; flex-wrap:wrap; gap:.3rem; margin:0; }
+.workshop-sort { display: inline-flex; align-items: center; gap: 6px; font-size: .78rem; color: #d8c2e2; }
+.workshop-sort select { padding: 4px 8px; border-radius: 5px; border: 1px solid #73546e; background: #1d1428; color: #f4e8fa; font: inherit; }
 .workshop-collection-tabs button {
   border:1px solid #73546e; border-radius:5px; background:#271b32; color:#e4d7e7;
   font-family:inherit; font-size:.77rem; font-weight:700; line-height:1.1; padding:.46rem .58rem; cursor:pointer;

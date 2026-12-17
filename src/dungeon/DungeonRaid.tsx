@@ -18,7 +18,8 @@ function Health({hp,max}:{hp:number;max:number}) {
 
 export default function DungeonRaid() {
   const query = new URLSearchParams(location.search)
-  const preview = query.get('preview') === '1' && query.get('obs') !== '1'
+  const embed = query.get('embed') === '1'
+  const preview = !embed && query.get('preview') === '1' && query.get('obs') !== '1'
   const [biome,setBiome]=useState<keyof typeof biomes>(()=>biomeId(query.get('biome')))
   const region=biomes[biome]
   const bossId=region.boss.id as 'spider'|'minotaur'|'sandworm'
@@ -126,7 +127,7 @@ export default function DungeonRaid() {
     })}
     <small>Testiretki · Ei oikeita palkintoja tai korttikulumaa.</small>
   </div>)
-  return <section className={`dr ${preview?'overlay dr-preview':'dr-obs'}${backdrop?' checkerboard':''}`} aria-label={region.name} data-biome={biome}
+  return <section className={`dr ${embed ? 'dr-embed' : preview ? 'overlay dr-preview' : 'dr-obs'}${backdrop ? ' checkerboard' : ''}`} aria-label={region.name} data-biome={biome}
     data-seed={seed} data-event={beat.kind} data-ready={ready} data-alive={living}>
     {preview && <>
       <header className="preview-toolbar">

@@ -2,6 +2,7 @@ import { packArt } from '../cards/artUrls'
 import { releasedPack } from '../cards/packRelease.mjs'
 import { availableHeroPacks, findHeroPack, heroPacks } from '../cards/heroPacks.mjs'
 import { workshopFetch } from '../cards/practice'
+import { isTwitchExtension } from '../cards/twitch'
 import { weatherDescription } from '../cards/raidWeather.mjs'
 import { CardRail } from '../viewer/CardRail'
 import { type CSSProperties, useEffect, useState } from 'react'
@@ -319,7 +320,7 @@ export function PlayerInventory({
   const splitHeroSubsections = heroFilter === 'all' && upgradedHeroes.length > 0 && baseHeroStacks.length > 0
 
   return <section className="player-panel inventory-vault" aria-label="Oma varasto">
-    <header className="vault-header"><h2>Oma varasto</h2><a className="player-button" href={`${base}korttipaja/`}>Avaa Korttipaja</a></header>
+    <header className="vault-header"><h2>Oma varasto</h2><a className="player-button" href={isTwitchExtension() ? `${base}korttipaja/` : '#workshop'}>Avaa Korttipaja</a></header>
     <nav className="game-subnav" aria-label="Varaston osastot">
       {tabs.map(([id, title]) => <button key={id} type="button" aria-pressed={section === id} onClick={() => onSection(id)}>
         {title}{unread.includes(id) && <span className="vault-notice" aria-label="Uutta saalista">!</span>}

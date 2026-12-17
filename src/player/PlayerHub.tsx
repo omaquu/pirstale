@@ -3,11 +3,13 @@ import type { CasinoGame, Station } from './CasinoControls'
 import { RoomStage } from './RoomStage'
 import { CasinoLoading } from './casino/CasinoLoading'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
-import type { PracticeTable } from '../cards/card'
+import { assembleCard, type PracticeTable } from '../cards/card'
 import { sameAppearance, type Appearance } from '../cards/appearance.mjs'
 import { subscribeTable, workshopFetch } from '../cards/practice'
 import { getTwitchAuth, isTwitchExtension, subscribeTwitchAuth } from '../cards/twitch'
 import { loadCollection, persist } from '../viewer/playerProfile'
+import { MiniHeroCard } from '../viewer/HeroCard'
+import { biomes, routes } from '../dungeon/simulation.mjs'
 import { BattleLog } from './BattleLog'
 import BattleBackdrop from './BattleBackdrop'
 import { AccountMenu } from './AccountMenu'
@@ -82,7 +84,13 @@ export default function PlayerHub() {
   const [table, setTable] = useState<PracticeTable>()
   const [connected, setConnected] = useState(false)
   const round = table?.round
-  const [showAvatar, setShowAvatar] = useState(() => location.hash === '#battle/hahmo')
+  const [battleView, setBattleView] = useState<'arena' | 'dungeon' | 'avatar'>(() =>
+    location.hash === '#battle/hahmo' ? 'avatar' : location.hash === '#battle/luolasto' ? 'dungeon' : 'arena',
+  )
+  const [dungeonBiome, setDungeonBiome] = useState<keyof typeof biomes>('vault')
+  const [dungeonRoute, setDungeonRoute] = useState(1)
+  const [dungeonSeed, setDungeonSeed] = useState(55)
+  const [selectingHero, setSelectingHero] = useState(false)
   const [auctionVisible, setAuctionVisible] = useState(false)
   const [auctionShot, setAuctionShot] = useState<'browse' | 'sell' | 'own' | 'inspect'>('browse')
   const [vaultShot, setVaultShot] = useState<VaultSection>('heroes')
@@ -119,7 +127,7 @@ export default function PlayerHub() {
   useEffect(() => {
     const changed = () => {
       setTab(activeTab())
-      setShowAvatar(location.hash === '#battle/hahmo')
+      setBattleView(location.hash === '#battle/hahmo' ? 'avatar' : location.hash === '#battle/luolasto' ? 'dungeon' : 'arena')
       setStation(null)
       setCasinoReady(false)
       setCasinoLoaded(false)
@@ -200,6 +208,31 @@ export default function PlayerHub() {
       setMessage('Kortin lähetys ei onnistunut. Tarkista aktiivinen kortti Korttipajassa.')
     } finally {
       setSendingCard(false)
+    }
+  }
+
+  async function selectBattleHero(heroId: string) {
+    if (selectingHero || sendingCard || !state?.ownDraft || !state.ownCondition || heroId === state.active) return
+    setSelectingHero(true)
+    try {
+      const next = await send('?select=1', {
+        ...state.ownDraft,
+        active: state.active ?? state.ownDraft.hero?.id ?? 'starter',
+        select: heroId,
+        generation: state.ownCondition.generation,
+      })
+      setState({ ...next, requestedProfile: save.profile })
+      if (next.ownDraft && next.ownCondition) {
+        const local = loadCollection()
+        if (local.profile === save.profile) {
+          persist({ ...local, draft: { ...next.ownDraft, player: local.draft.player }, generation: next.ownCondition.generation })
+        }
+      }
+      setMessage('Aktiivinen hahmokortti vaihdettu.')
+    } catch {
+      setMessage('Hahmokortin vaihto ei onnistunut. Yritä uudelleen.')
+    } finally {
+      setSelectingHero(false)
     }
   }
 
@@ -369,16 +402,54 @@ export default function PlayerHub() {
         <div className="battle-column">
           {tab === 'battle' && <>
             <nav className="game-subnav" aria-label="Taistelun näkymä">
-              <button type="button" aria-pressed={!showAvatar} onClick={() => goTo('battle')}>Areena</button>
-              <button type="button" aria-pressed={showAvatar} onClick={() => { location.hash = 'battle/hahmo' }}>Hahmo 3D</button>
+              <button type="button" aria-pressed={battleView === 'arena'} onClick={() => goTo('battle')}>Areena</button>
+              {!extension && <button type="button" aria-pressed={battleView === 'dungeon'} onClick={() => { location.hash = 'battle/luolasto' }}>Luolasto</button>}
+              <button type="button" aria-pressed={battleView === 'avatar'} onClick={() => { location.hash = 'battle/hahmo' }}>Hahmo 3D</button>
             </nav>
-            {showAvatar ? (
+            {battleView === 'avatar' ? (
               state?.ownDraft && state.ownCondition ? <Suspense fallback={<p role="status">Hahmo latautuu.</p>}>
                 <PlayerAvatarEditor key={`${state.active}:${state.ownCondition.generation}`} draft={state.ownDraft}
                   saving={savingAppearance} disabled={sendingCard || !connected} onSave={saveAppearance} />
               </Suspense> : <p>{state ? 'Valitse hahmokortti Korttipajassa.' : 'Hahmo latautuu.'}</p>
+            ) : battleView === 'dungeon' && !extension ? (
+              <section className="arena-frame dungeon-frame" aria-label="Luolastoretki">
+                <div className="arena-head">
+                  <div className="arena-title">
+                    <p data-live={true}><i />Luolastoretki</p>
+                    <h2>{biomes[dungeonBiome].name}</h2>
+                  </div>
+                  <div className="dungeon-controls">
+                    <label>
+                      <span>Alue</span>
+                      <select value={dungeonBiome} onChange={(e) => setDungeonBiome(e.target.value as keyof typeof biomes)}>
+                        {Object.entries(biomes).map(([id, region]) => <option key={id} value={id}>{region.name}</option>)}
+                      </select>
+                    </label>
+                    <label>
+                      <span>Reitti</span>
+                      <select value={dungeonRoute} onChange={(e) => setDungeonRoute(Number(e.target.value))}>
+                        {routes.map((label, i) => <option key={label} value={i}>{label}</option>)}
+                      </select>
+                    </label>
+                    <button type="button" className="player-button" onClick={() => setDungeonSeed(n => n + 1)}>Uusi retki</button>
+                  </div>
+                </div>
+                <div className="arena-viewport">
+                  <iframe
+                    key={`${dungeonBiome}-${dungeonRoute}-${dungeonSeed}`}
+                    className="player-board dungeon-board"
+                    src={`${basePath}overlay/?obs=1&mode=dungeon&embed=1&biome=${dungeonBiome}&route=${dungeonRoute}&seed=${dungeonSeed}&loop=1`}
+                    title={`Luolasto: ${biomes[dungeonBiome].name}`}
+                  />
+                </div>
+                <div className="arena-footer">
+                  <span>Bossi: {biomes[dungeonBiome].boss.name}</span>
+                  <span>Reitti: {routes[dungeonRoute]}</span>
+                  <span>Siemen #{dungeonSeed}</span>
+                </div>
+              </section>
             ) : <Arena round={currentRound} nextBoss={table?.nextBoss ?? state?.nextBoss} connected={connected} extension={extension} />}
-            {!showAvatar && currentRound?.phase !== 'IDLE' && currentRound && <BattleLog round={currentRound} ownSlotId={state?.ownSlotId} />}
+            {battleView === 'arena' && currentRound?.phase !== 'IDLE' && currentRound && <BattleLog round={currentRound} ownSlotId={state?.ownSlotId} />}
           </>}
         </div>
         <div className="player-battle-sidebar">
@@ -392,12 +463,46 @@ export default function PlayerHub() {
                 {state?.ownSlotId ? 'Kortti pöydässä' : state?.ownQueuePosition ? 'Peru jonopaikka' : currentRound?.phase === 'PLAY_CARD' ? 'Lähetä kortti raidiin' : 'Liity seuraavaan raidiin'}
               </button>
               {extension ? (
-                <a className="player-button" href={`${basePath}korttipaja/`}>Avaa Korttipaja</a>
+                <a className="player-button" href={`${basePath}korttipaja/`}>Muokkaa Korttipajassa</a>
               ) : (
-                <button type="button" className="player-button" onClick={() => goTo('workshop')}>Avaa Korttipaja</button>
+                <button type="button" className="player-button" onClick={() => goTo('workshop')}>Muokkaa Korttipajassa</button>
               )}
               {streamDemo && <a className="player-button" href={`${basePath}overlay/?preview=1&mode=usvavala`}>Kokeile Usvavalaa</a>}
             </div>
+          </section>
+          <section className="player-panel battle-cards-panel" aria-label="Omat kortit">
+            <div className="battle-cards-head">
+              <h3>Omat hahmokortit</h3>
+              <span>{state?.heroes?.length ?? 0} kpl</span>
+            </div>
+            {state?.heroes && state.heroes.length > 0 ? (
+              <div className="battle-cards-grid">
+                {state.heroes.map((row) => {
+                  const isActive = row.hero.id === (state.active ?? state.ownDraft?.hero?.id)
+                  const rowDraft = isActive && state.ownDraft ? state.ownDraft : { ...row.draft, hero: row.hero }
+                  const rowCond = isActive && state.ownCondition ? state.ownCondition : row.condition
+                  return (
+                    <MiniHeroCard
+                      key={row.hero.id}
+                      card={assembleCard(rowDraft, rowCond)}
+                      active={isActive}
+                      disabled={selectingHero || sendingCard || isActive}
+                      onSelect={() => void selectBattleHero(row.hero.id)}
+                    />
+                  )
+                })}
+              </div>
+            ) : (
+              <div className="battle-cards-empty">
+                <p>{state ? 'Sinulla ei ole vielä hahmokortteja. Voit saada pakkoja !claim-arkusta tai Kaupasta ja avata ne Varastossa.' : 'Haetaan kortteja…'}</p>
+                {state && (
+                  <div className="game-subnav">
+                    <button type="button" className="player-button" onClick={() => goTo('inventory')}>Varasto</button>
+                    <button type="button" className="player-button" onClick={() => goTo('shop')}>Kauppa</button>
+                  </div>
+                )}
+              </div>
+            )}
           </section>
         </div>
       </div>

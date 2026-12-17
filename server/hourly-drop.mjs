@@ -86,6 +86,7 @@ export function createDrops({ db, provider, chat, clock = Date.now, pick = rando
   const overlayRules = () => normalizeOverlayRules(readTableRules()?.overlay)
   const intervalMs = () => overlayRules().dropIntervalMinutes * 60000
   const spawnChance = () => overlayRules().dropChancePercent
+  const openMs = () => (overlayRules().dropClaimSeconds ?? 120) * 1000
   const usvavalaAvailable = () => availableHeroPacks(catalogRules()).some(p => p.id === 'usvavala')
   const packAvailable = id => packHasCards(id, catalogRules())
   const muted = new Set(exclude.map(s => s.trim().toLowerCase()).filter(Boolean))
@@ -222,7 +223,7 @@ export function createDrops({ db, provider, chat, clock = Date.now, pick = rando
     const d = s.drop
     if (!d || d.endsAt > now) return
     if (!active(d)) { s.drop = null; write(s); return }
-    if (!d.manual && now - d.endsAt >= OPEN && !await chat.isLive()) {
+    if (!d.manual && now - d.endsAt >= openMs() && !await chat.isLive()) {
       s.drop = null; s.due = 0; write(s); return
     }
     const entries = Object.entries(d.entries ?? {}).filter(([key]) => !banned.get(key))
@@ -235,7 +236,7 @@ export function createDrops({ db, provider, chat, clock = Date.now, pick = rando
       return { ok: false, status: 409, error: 'Luuttiboksi on jo käynnissä.' }
     }
     s.due = at + intervalMs()
-    s.drop = { id: randomUUID(), phase: 'open', name: '', changedAt: at, endsAt: at + OPEN, entries: {}, reward: null, manual: true }
+    s.drop = { id: randomUUID(), phase: 'open', name: '', changedAt: at, endsAt: at + openMs(), entries: {}, reward: null, manual: true }
     write(s)
     await announce(s, true)
     return { ok: true, status: 200, drop: publicState().drop }
@@ -274,7 +275,7 @@ export function createDrops({ db, provider, chat, clock = Date.now, pick = rando
         write(s)
         return
       }
-      s.drop = { id: randomUUID(), phase: 'open', name: '', changedAt: at, endsAt: at + OPEN, entries: {}, reward: null }
+      s.drop = { id: randomUUID(), phase: 'open', name: '', changedAt: at, endsAt: at + openMs(), entries: {}, reward: null }
       write(s); await announce(s)
     } finally { checking = false }
   }

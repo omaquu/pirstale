@@ -218,9 +218,10 @@ export function LootChestVisual({ open, reward }: { open: boolean; reward?: Drop
     <div className="pd-chest-wrap" data-open={open || undefined}>
       <ChestErrorBoundary>
         <Canvas
-          dpr={[1, 1.5]}
+          dpr={[2, 3]}
+          resize={{ offsetSize: true }}
           camera={{ position: [0, 0.64, 3.3], fov: 33, near: 0.1, far: 15 }}
-          gl={{ alpha: true, antialias: false, powerPreference: 'high-performance' }}
+          gl={{ alpha: true, antialias: true, powerPreference: 'high-performance' }}
           onCreated={({ gl }) => { gl.setClearColor(0x000000, 0) }}
         >
           <ambientLight intensity={1.7} color="#fff7e6" />

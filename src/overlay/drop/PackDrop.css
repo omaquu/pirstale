@@ -170,7 +170,6 @@
 .pd-chest-wrap canvas {
   width: 100% !important;
   height: 100% !important;
-  image-rendering: pixelated;
   filter: drop-shadow(0 .6cqw 1cqw #000b);
 }
 .pd-chest-fallback { font-size: 14cqw; }

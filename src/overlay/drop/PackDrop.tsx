@@ -501,7 +501,7 @@ export default function PackDrop() {
       <div className="pd-plate" />
       <Relic open={won} reward={reward} />
       <div className="pd-text" key={phase}>
-        <div className="pd-label">Tuntilöytö <span /> {providerLabel}</div>
+        <div className="pd-label">{providerLabel}</div>
         <div role="status">
           <Title text={title} />
           <div className="pd-message">{message}</div>

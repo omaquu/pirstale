@@ -13,6 +13,7 @@ const DEFAULT_OVERLAY: OverlayRules = {
   dropScale: 1,
   dropIntervalMinutes: 60,
   dropChancePercent: 100,
+  dropClaimSeconds: 120,
 }
 
 const ANCHOR_LABELS: [OverlayAnchor, string][] = [
@@ -29,6 +30,7 @@ const basePath = import.meta.env.BASE_URL
 type LiveDropStatus = {
   phase: 'reserved' | 'open' | 'won' | 'expired'
   endsAt: number
+  changedAt?: number
   entries: number
   provider: string
 } | null
@@ -53,9 +55,11 @@ async function requestTriggerLootbox(): Promise<{ ok: boolean; message: string; 
       return { ok: false, message: body?.error ?? `Luuttiboksin käynnistys epäonnistui (HTTP ${res.status}).` }
     }
     const chats = body?.chatProviders?.length ? ` (${body.chatProviders.join(' & ')})` : ' (huom. ei yhdistettyä chattibottia — yhdistä Twitch/Kick yllä)'
+    const secs = body?.drop?.changedAt ? Math.max(1, Math.round((body.drop.endsAt - body.drop.changedAt) / 1000)) : 120
+    const durLabel = secs % 60 === 0 ? `${secs / 60} min` : `${secs} s`
     return {
       ok: true,
-      message: `Aarrearkku aktivoitu! Osallistumisaika !claim (2 min) käynnistyi OBS-overlayssa${chats}.`,
+      message: `Aarrearkku aktivoitu! Osallistumisaika !claim (${durLabel}) käynnistyi OBS-overlayssa${chats}.`,
       drop: body?.drop ?? null,
     }
   } catch (err) {
@@ -220,8 +224,10 @@ export function LootboxScheduleCard({ saved, revision, busy, onSave }: {
 }) {
   const intervalSaved = saved?.dropIntervalMinutes ?? 60
   const chanceSaved = saved?.dropChancePercent ?? 100
+  const claimSaved = saved?.dropClaimSeconds ?? 120
   const [intervalDraft, setIntervalDraft] = useState<string | null>(null)
   const [chanceDraft, setChanceDraft] = useState<string | null>(null)
+  const [claimDraft, setClaimDraft] = useState<string | null>(null)
   const [dropBusy, setDropBusy] = useState(false)
   const [dropMessage, setDropMessage] = useState('')
   const [scheduleMessage, setScheduleMessage] = useState('')
@@ -230,9 +236,11 @@ export function LootboxScheduleCard({ saved, revision, busy, onSave }: {
 
   const parsedInterval = intervalDraft === null ? intervalSaved : Math.round(Math.max(5, Math.min(240, Number(intervalDraft) || intervalSaved)))
   const parsedChance = chanceDraft === null ? chanceSaved : Math.round(Math.max(1, Math.min(100, Number(chanceDraft) || chanceSaved)))
+  const parsedClaim = claimDraft === null ? claimSaved : Math.round(Math.max(15, Math.min(600, Number(claimDraft) || claimSaved)))
   const intervalText = intervalDraft ?? String(intervalSaved)
   const chanceText = chanceDraft ?? String(chanceSaved)
-  const dirty = intervalDraft !== null || chanceDraft !== null
+  const claimText = claimDraft ?? String(claimSaved)
+  const dirty = intervalDraft !== null || chanceDraft !== null || claimDraft !== null
 
   useEffect(() => {
     if (isBrowserLocalTable()) return
@@ -269,15 +277,17 @@ export function LootboxScheduleCard({ saved, revision, busy, onSave }: {
       overlay: {
         dropIntervalMinutes: parsedInterval,
         dropChancePercent: parsedChance,
+        dropClaimSeconds: parsedClaim,
       } as OverlayRules,
     }, revision)
     if (ok) {
       setIntervalDraft(null)
       setChanceDraft(null)
+      setClaimDraft(null)
       if (saved && saved.dropIntervalMinutes === undefined) {
         setScheduleMessage('Tallennettu, mutta HP705 ei vielä tue ajastusasetuksia — päivitä HP705 ensin "Palvelin (HP705)" -välilehdeltä.')
       } else {
-        setScheduleMessage(`Ajastus tallennettu (${parsedInterval} min · ${parsedChance} % sänssi).`)
+        setScheduleMessage(`Ajastus tallennettu (${parsedInterval} min · ${parsedChance} % sänssi · !claim ${parsedClaim} s).`)
       }
     } else {
       setScheduleMessage('Tallennus epäonnistui — tarkista ylläpitoavain (PIRSTALE_ADMIN_TOKEN) tai yhteys.')
@@ -293,7 +303,7 @@ export function LootboxScheduleCard({ saved, revision, busy, onSave }: {
         <div>
           <h2>📦 Luuttiboksi (!claim)</h2>
           <small>
-            85 % 1 kolikko jaettuna · 5 % Arsenal-pakka · 5 % Equipment-pakka · 5 % Usvavala-pakka (2 min !claim)
+            85 % 1 kolikko jaettuna · 5 % Arsenal-pakka · 5 % Equipment-pakka · 5 % Usvavala-pakka ({parsedClaim} s !claim)
           </small>
         </div>
         <div className="boss-card-pills">
@@ -303,7 +313,7 @@ export function LootboxScheduleCard({ saved, revision, busy, onSave }: {
             </span>
           ) : (
             <span className="pill-subtle">
-              Ajastus: {parsedInterval} min · {parsedChance} % sänssi
+              Ajastus: {parsedInterval} min · {parsedChance} % · !claim {parsedClaim} s
             </span>
           )}
         </div>
@@ -380,6 +390,37 @@ export function LootboxScheduleCard({ saved, revision, busy, onSave }: {
             Esim. {parsedInterval} min välein ja {parsedChance} % sänssillä arkku ilmestyy keskimäärin kerran {Math.round((parsedInterval * 100) / Math.max(1, parsedChance))} minuutissa.
           </small>
         </label>
+
+        <label className="admin-field">
+          <span>!claim-kestoaika (sekuntia): <b>{parsedClaim} s</b></span>
+          <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+            <input
+              type="range"
+              min={15}
+              max={300}
+              step={5}
+              value={Math.min(300, parsedClaim)}
+              onChange={e => { setScheduleMessage(''); setClaimDraft(String(e.currentTarget.valueAsNumber)) }}
+              style={{ flex: 1 }}
+            />
+            <input
+              type="number"
+              min={15}
+              max={600}
+              value={claimText}
+              onChange={e => { setScheduleMessage(''); setClaimDraft(e.currentTarget.value) }}
+              onBlur={() => { if (claimDraft !== null) setClaimDraft(String(parsedClaim)) }}
+              style={{ width: 68 }}
+            />
+          </div>
+          <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 4 }}>
+            {[30, 60, 90, 120, 180, 300].map(secs => (
+              <button key={secs} type="button" onClick={() => { setScheduleMessage(''); setClaimDraft(String(secs)) }} style={{ fontSize: 12, padding: '2px 7px' }}>
+                {secs >= 60 && secs % 60 === 0 ? `${secs / 60} min` : `${secs} s`}
+              </button>
+            ))}
+          </div>
+        </label>
       </div>
 
       <div className="admin-quick-bar" style={{ marginTop: 10 }}>
@@ -387,7 +428,7 @@ export function LootboxScheduleCard({ saved, revision, busy, onSave }: {
           Tallenna luuttiboksin ajastus
         </button>
         {dirty && (
-          <button type="button" disabled={busy} onClick={() => { setIntervalDraft(null); setChanceDraft(null); setScheduleMessage('') }}>
+          <button type="button" disabled={busy} onClick={() => { setIntervalDraft(null); setChanceDraft(null); setClaimDraft(null); setScheduleMessage('') }}>
             Peru muutokset
           </button>
         )}
@@ -814,7 +855,7 @@ export function AdminOverlayControls({ saved, revision, busy, onSave }: {
           </label>
           <label className="admin-field">
             <span>Koko: <b>{Math.round(current.dropScale * 100)} %</b></span>
-            <input type="range" min={0.5} max={1.5} step={0.05} value={current.dropScale}
+            <input type="range" min={0.25} max={1.5} step={0.05} value={current.dropScale}
               onChange={e => patch({ dropScale: e.currentTarget.valueAsNumber })} />
           </label>
           <label className="admin-field">
@@ -834,7 +875,7 @@ export function AdminOverlayControls({ saved, revision, busy, onSave }: {
         <button type="button" className="primary" disabled={busy || !dirty} onClick={() => void save()}>
           Tallenna OBS-asetukset
         </button>
-        <button type="button" disabled={busy} onClick={() => setDraft({ ...DEFAULT_OVERLAY, dropIntervalMinutes: current.dropIntervalMinutes, dropChancePercent: current.dropChancePercent })}>
+        <button type="button" disabled={busy} onClick={() => setDraft({ ...DEFAULT_OVERLAY, dropIntervalMinutes: current.dropIntervalMinutes, dropChancePercent: current.dropChancePercent, dropClaimSeconds: current.dropClaimSeconds })}>
           Palauta oletussijainnit
         </button>
       </div>

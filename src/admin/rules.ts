@@ -93,6 +93,7 @@ export type OverlayRules = {
   dropScale: number
   dropIntervalMinutes?: number
   dropChancePercent?: number
+  dropClaimSeconds?: number
   randomChestIntervalMinutes?: number
   promoIntervalMinutes?: number
   hud?: OverlayHudRules

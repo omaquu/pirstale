@@ -173,3 +173,17 @@ test('scheduled lootbox defers until 5 minutes after an active boss raid or dung
   f.advance(3 * 60000); await f.drops.tick()
   assert.equal(f.drops.publicState().drop.phase, 'open')
 })
+
+test('configurable dropClaimSeconds sets !claim window duration for manual and scheduled lootboxes', async t => {
+  const f = fixture(t, () => 50)
+  f.db.prepare("INSERT INTO table_state(id,data,updated_at) VALUES('main',?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data")
+    .run(JSON.stringify({ rules: { overlay: { dropClaimSeconds: 45 } } }), f.now())
+  const res = await f.drops.triggerNow()
+  assert.equal(res.ok, true)
+  assert.equal(res.drop.endsAt - res.drop.changedAt, 45000)
+  assert.match(f.messages.at(-1), /45 sekunnin kuluessa/)
+  f.advance(44000); await f.drops.tick()
+  assert.equal(f.drops.publicState().drop.phase, 'open')
+  f.advance(1000); await f.drops.tick()
+  assert.equal(f.drops.publicState().drop.phase, 'expired')
+})

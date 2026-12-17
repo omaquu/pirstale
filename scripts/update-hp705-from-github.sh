@@ -95,7 +95,7 @@ exec > >(tee -a "$LOG_FILE") 2>&1
 
 write_status "running" "Haetaan uusinta versiota GitHubista ($REPO)…" "null"
 
-COMMIT="$(curl -fsSL -H 'Accept: application/vnd.github+json' -H 'User-Agent: pirstale-hp705-updater' \
+COMMIT="$(curl -fsSL -H 'Accept: application/vnd.github+json' -H 'Cache-Control: no-cache' -H 'User-Agent: pirstale-hp705-updater' \
   "https://api.github.com/repos/$REPO/commits/main" | \
   "$NODE_BIN" --input-type=module -e "let s=''; for await (const c of process.stdin) s += c; const sha = JSON.parse(s).sha; if (!/^[0-9a-f]{40}$/i.test(sha)) process.exit(1); console.log(sha)")"
 

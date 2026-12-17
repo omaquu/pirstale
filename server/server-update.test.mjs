@@ -71,10 +71,17 @@ test('server-update writes trigger file without invoking sudo when PIRSTALE_UPDA
   const dir = mkdtempSync(join(tmpdir(), 'pirstale-upd-trigger-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const triggerFile = join(dir, 'update-trigger')
+  const statusFile = join(dir, 'update-status.json')
+  const commitFile = join(dir, 'DEPLOYED_COMMIT')
   const token = 'test-admin-token-456'
   let execCalled = false
   const updater = createServerUpdater({
-    env: { PIRSTALE_ADMIN_TOKEN: token, PIRSTALE_UPDATE_TRIGGER_FILE: triggerFile },
+    env: {
+      PIRSTALE_ADMIN_TOKEN: token,
+      PIRSTALE_UPDATE_TRIGGER_FILE: triggerFile,
+      PIRSTALE_UPDATE_STATUS_FILE: statusFile,
+      PIRSTALE_DEPLOYED_COMMIT_FILE: commitFile,
+    },
     execImpl: () => { execCalled = true },
   })
   const res = await updater.handle(new Request('http://127.0.0.1/api/workshop/table?server_update=1', {

@@ -27,7 +27,7 @@ type Snapshot = { now: number; drop: Drop | null; overlay?: OverlayRules }
 const query = new URLSearchParams(location.search)
 const demo = query.get('preview') === '1' && query.get('mode') === 'drop'
 const demoRewardParam = query.get('reward')
-const live = query.get('obs') === '1'
+const live = query.get('obs') === '1' || (query.get('mode') === 'drop' && !demo)
 const source = (() => {
   const u = new URL(tableUrl, location.href)
   u.searchParams.set('drops', '1')

@@ -5310,6 +5310,6 @@ createRoot(document.getElementById('root')!).render(
       {previewQuery.get('view') === 'raid' ? <MinotaurRaidPreview /> : <MinotaurTrial />}
     </Suspense>
   ) : (
-    <><Overlay />{relativePath === '/overlay' && !showcase && !controls && !arenaEmbed && previewQuery.get('drops') !== '0' && dropAlert}{relativePath === '/overlay' && !showcase && !controls && !arenaEmbed && dungeonObsAlert}</>
+    <><Overlay />{!showcase && !controls && !arenaEmbed && previewQuery.get('drops') !== '0' && dropAlert}{!showcase && !controls && !arenaEmbed && dungeonObsAlert}</>
   ),
 )

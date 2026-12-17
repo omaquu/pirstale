@@ -34,8 +34,9 @@ rmSync(join(outDir, 'overlay'), { recursive: true, force: true })
 rmSync(join(outDir, 'index.html'), { force: true })
 rmSync(join(outDir, 'cards', 'actors', 'raid.splatbin'), { force: true })
 
+writeFileSync(join(outDir, 'video_component.html'), makeEntryHtml('player', 'Pirstale · Pelaajasivu'))
 writeFileSync(join(outDir, 'panel.html'), makeEntryHtml('player', 'Pirstale · Pelaajasivu'))
 writeFileSync(join(outDir, 'mobile.html'), makeEntryHtml('player', 'Pirstale · Pelaajasivu'))
 writeFileSync(join(outDir, 'config.html'), makeEntryHtml('admin', 'Pirstale · Admin-asetukset'))
 
-console.log('Built CSP-clean Twitch Extension bundle in dist-twitch/ (panel.html, mobile.html, config.html)')
+console.log('Built CSP-clean Twitch Extension bundle in dist-twitch/ (video_component.html, panel.html, mobile.html, config.html)')

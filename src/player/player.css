@@ -118,7 +118,16 @@
 .auction-actions { max-width: 120px; }
 .auction-actions small { color: #d3b798; }
 .machine-prizes { max-width: 100%; text-align: center; }
-.player-hub[data-extension] { padding: 8px; background: #1b1225; }
+.player-hub[data-extension] {
+  padding: 8px;
+  background: rgba(24, 15, 36, 0.94);
+  height: 100vh;
+  overflow-y: auto;
+  overflow-x: hidden;
+  box-sizing: border-box;
+  border: 1px solid rgba(235, 191, 116, 0.34);
+  border-radius: 10px;
+}
 .player-hub[data-extension] .player-battle-layout { display: block; }
 @media (max-width: 740px) {
   .player-battle-layout { grid-template-columns: 1fr; }

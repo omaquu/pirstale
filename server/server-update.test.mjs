@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { createServerUpdater } from './server-update.mjs'
@@ -65,4 +65,24 @@ test('server-update returns 501 when updater unit is not configured', async () =
     headers: { 'X-Pirstale-Admin': token },
   }), cors)
   assert.equal(res.status, 501)
+})
+
+test('server-update writes trigger file without invoking sudo when PIRSTALE_UPDATE_TRIGGER_FILE is configured', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'pirstale-upd-trigger-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const triggerFile = join(dir, 'update-trigger')
+  const token = 'test-admin-token-456'
+  let execCalled = false
+  const updater = createServerUpdater({
+    env: { PIRSTALE_ADMIN_TOKEN: token, PIRSTALE_UPDATE_TRIGGER_FILE: triggerFile },
+    execImpl: () => { execCalled = true },
+  })
+  const res = await updater.handle(new Request('http://127.0.0.1/api/workshop/table?server_update=1', {
+    method: 'POST',
+    headers: { 'X-Pirstale-Admin': token },
+  }), cors)
+  assert.equal(res.status, 202)
+  assert.equal(execCalled, false)
+  const payload = JSON.parse(readFileSync(triggerFile, 'utf8'))
+  assert.ok(Number.isFinite(payload.requestedAt))
 })

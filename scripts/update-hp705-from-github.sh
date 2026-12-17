@@ -42,10 +42,13 @@ export PATH="$(dirname "$NODE_BIN"):$PATH"
 
 REPO="${PIRSTALE_UPDATE_REPO:-omaquu/pirstale}"
 STATUS_FILE="${PIRSTALE_UPDATE_STATUS_FILE:-/var/lib/pirstale-hosted/update-status.json}"
+TRIGGER_FILE="${PIRSTALE_UPDATE_TRIGGER_FILE:-/var/lib/pirstale-hosted/update-trigger}"
 LOG_FILE="/var/lib/pirstale-hosted/update-last.log"
 STARTED_AT="$(date +%s000)"
 COMMIT=""
 WORK=""
+
+rm -f -- "$TRIGGER_FILE"
 
 write_status() {
   local state="$1"

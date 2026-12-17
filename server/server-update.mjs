@@ -1,6 +1,6 @@
 import { timingSafeEqual } from 'node:crypto'
 import { execFile } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 
 const DEFAULT_REPO = 'omaquu/pirstale'
 const DEFAULT_COMMIT_FILE = '/opt/pirstale-hosted/DEPLOYED_COMMIT'
@@ -40,8 +40,9 @@ export function createServerUpdater({
   const commitFile = env.PIRSTALE_DEPLOYED_COMMIT_FILE || DEFAULT_COMMIT_FILE
   const statusFile = env.PIRSTALE_UPDATE_STATUS_FILE || DEFAULT_STATUS_FILE
   const unit = UNIT_PATTERN.test(env.PIRSTALE_UPDATER_UNIT ?? '') ? env.PIRSTALE_UPDATER_UNIT : ''
+  const triggerFile = (env.PIRSTALE_UPDATE_TRIGGER_FILE ?? '').trim()
   const customCmd = (env.PIRSTALE_UPDATER_CMD ?? '').trim()
-  const configured = Boolean(unit || customCmd)
+  const configured = Boolean(triggerFile || unit || customCmd)
 
   let localRunningAt = 0
 
@@ -63,6 +64,10 @@ export function createServerUpdater({
   }
 
   function triggerUpdater() {
+    if (triggerFile) {
+      writeFileSync(triggerFile, JSON.stringify({ requestedAt: now() }) + '\n', { mode: 0o644 })
+      return Promise.resolve()
+    }
     return new Promise((resolve, reject) => {
       const [file, args] = unit
         ? ['sudo', ['-n', 'systemctl', 'start', '--no-block', unit]]

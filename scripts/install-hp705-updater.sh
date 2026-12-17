@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # One-time setup on HP705 (run as root in the pirstale Proxmox container).
-# After this, HP705 can be updated directly from the Pirstale Admin Panel with one click.
+# Uses systemd.path trigger file (no sudo needed; preserves NoNewPrivileges=yes on pirstale-hosted).
 set -euo pipefail
 
 [[ $EUID = 0 ]] || { echo "Run as root in the pirstale container." >&2; exit 1; }
@@ -24,21 +24,32 @@ Group=root
 EOF
 chmod 644 /etc/systemd/system/pirstale-update.service
 
-SUDOERS_TMP="$(mktemp)"
-cat > "$SUDOERS_TMP" <<'EOF'
-pirstale-api ALL=(root) NOPASSWD: /usr/bin/systemctl start --no-block pirstale-update.service
-EOF
-visudo -cf "$SUDOERS_TMP"
-install -o root -g root -m 0440 "$SUDOERS_TMP" /etc/sudoers.d/pirstale-update
-rm -f "$SUDOERS_TMP"
+cat > /etc/systemd/system/pirstale-update.path <<'EOF'
+[Unit]
+Description=Watch for Pirstale Admin Panel HP705 update trigger
 
-if ! grep -q '^PIRSTALE_UPDATER_UNIT=' /etc/pirstale/hosted-api.env; then
-  printf '\nPIRSTALE_UPDATER_UNIT=pirstale-update.service\n' >> /etc/pirstale/hosted-api.env
+[Path]
+PathExists=/var/lib/pirstale-hosted/update-trigger
+Unit=pirstale-update.service
+
+[Install]
+WantedBy=multi-user.target
+EOF
+chmod 644 /etc/systemd/system/pirstale-update.path
+
+# Remove old sudoers file if present (NoNewPrivileges blocks sudo anyway).
+rm -f /etc/sudoers.d/pirstale-update
+rm -f /var/lib/pirstale-hosted/update-trigger
+
+if ! grep -q '^PIRSTALE_UPDATE_TRIGGER_FILE=' /etc/pirstale/hosted-api.env; then
+  printf '\nPIRSTALE_UPDATE_TRIGGER_FILE=/var/lib/pirstale-hosted/update-trigger\n' >> /etc/pirstale/hosted-api.env
   chmod 600 /etc/pirstale/hosted-api.env
 fi
 
 systemctl daemon-reload
-# Perform an initial update right away so the running API gains /api/admin/server-update.
+systemctl enable --now pirstale-update.path
+
+# Perform an initial update right away so the running API reloads with the trigger file env.
 /usr/local/sbin/pirstale-update-hp705
 
-echo "Valmis! Jatkossa HP705 päivittyy yhdellä napilla Admin-paneelin 'Palvelin (HP705)' -välilehdeltä."
+echo "Valmis! Jatkossa HP705 päivittyy yhdellä napilla Admin-paneelin 'Palvelin (HP705)' -välilehdeltä (systemd.path ilman sudoa)."

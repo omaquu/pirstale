@@ -14,10 +14,11 @@ mkdirSync(outDir, { recursive: true })
 cpSync(distDir, outDir, { recursive: true })
 
 const rawHtml = readFileSync(join(distDir, 'index.html'), 'utf8')
-// Strip inline <script> and <style> blocks (Twitch Extension CSP forbids 'unsafe-inline' scripts).
+// Strip inline <script> and <style> blocks (Twitch Extension CSP forbids 'unsafe-inline') and crossorigin on relative assets.
 const baseHtml = rawHtml
   .replace(/<script(?![^>]*\bsrc=)[^>]*>[\s\S]*?<\/script>\s*/gi, '')
   .replace(/<style[^>]*>[\s\S]*?<\/style>\s*/gi, '')
+  .replace(/\s+crossorigin(?==|\s|>)/gi, '')
 const helperTag = '    <script src="https://extension-files.twitch.tv/helper/v1/twitch-ext.min.js"></script>\n'
 
 function makeEntryHtml(view, title) {
@@ -29,14 +30,15 @@ function makeEntryHtml(view, title) {
   return html.replace('</head>', `${metaTag}${helperTag}  </head>`)
 }
 
-// Remove OBS-only standalone HTML files and raid-only 3D binaries not used in the Panel/Mobile extension.
+// Remove OBS-only standalone HTML files and raid-only 3D binaries not used in the Twitch Extension.
 rmSync(join(outDir, 'overlay'), { recursive: true, force: true })
 rmSync(join(outDir, 'index.html'), { force: true })
 rmSync(join(outDir, 'cards', 'actors', 'raid.splatbin'), { force: true })
 
 writeFileSync(join(outDir, 'video_component.html'), makeEntryHtml('player', 'Pirstale · Pelaajasivu'))
+writeFileSync(join(outDir, 'video_overlay.html'), makeEntryHtml('player', 'Pirstale · Pelaajasivu'))
 writeFileSync(join(outDir, 'panel.html'), makeEntryHtml('player', 'Pirstale · Pelaajasivu'))
 writeFileSync(join(outDir, 'mobile.html'), makeEntryHtml('player', 'Pirstale · Pelaajasivu'))
 writeFileSync(join(outDir, 'config.html'), makeEntryHtml('admin', 'Pirstale · Admin-asetukset'))
 
-console.log('Built CSP-clean Twitch Extension bundle in dist-twitch/ (video_component.html, panel.html, mobile.html, config.html)')
+console.log('Built CSP-clean Twitch Extension bundle in dist-twitch/ (video_component.html, video_overlay.html, panel.html, mobile.html, config.html)')

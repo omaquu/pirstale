@@ -232,6 +232,7 @@ for (const [name, instance] of chats) {
   if (instance.handle) apiPaths.add(`/api/chat/${name}`)
 }
 const allowedOrigins = new Set((process.env.PIRSTALE_ALLOWED_ORIGINS ?? '').split(',').map(origin => origin.trim()).filter(Boolean))
+const isTwitchExtOrigin = value => typeof value === 'string' && /^https:\/\/[a-z0-9-]+\.ext-twitch\.tv$/i.test(value)
 const server = createServer({ requestTimeout: 15000, headersTimeout: 10000 }, async (incoming, outgoing) => {
   try {
     const url = new URL(incoming.url, 'http://127.0.0.1')
@@ -241,7 +242,7 @@ const server = createServer({ requestTimeout: 15000, headersTimeout: 10000 }, as
     }
 
     const origin = incoming.headers.origin
-    if (origin && allowedOrigins.size && !allowedOrigins.has(origin)) {
+    if (origin && allowedOrigins.size && !allowedOrigins.has(origin) && !isTwitchExtOrigin(origin)) {
       outgoing.writeHead(403, { Vary: 'Origin', 'Cache-Control': 'no-store' }).end()
       return
     }

@@ -168,6 +168,10 @@ function makePreviewWheel(now: number): WheelSnapshot {
 export default function ArcadeOverlayWidget() {
   const [data, setData] = useState<ArcadePayload | null>(null)
   const [tickNow, setTickNow] = useState(() => Date.now())
+  const [leavingClaw, setLeavingClaw] = useState<ClawSnapshot | null>(null)
+  const [leavingWheel, setLeavingWheel] = useState<WheelSnapshot | null>(null)
+  const lastClawRef = useRef<ClawSnapshot | null>(null)
+  const lastWheelRef = useRef<WheelSnapshot | null>(null)
   const offsetRef = useRef(0)
   const cuedRef = useRef<Set<string>>(new Set())
 
@@ -202,8 +206,39 @@ export default function ArcadeOverlayWidget() {
   const clockOffset = previewMode ? 0 : offsetRef.current
   const now = tickNow + clockOffset
   const overlay = data?.overlay
-  const claw = previewMode === 'claw' ? makePreviewClaw(now) : data?.claw ?? null
-  const wheel = previewMode === 'wheel' ? makePreviewWheel(now) : data?.wheel ?? null
+  const liveClaw = previewMode === 'claw' ? makePreviewClaw(now) : data?.claw ?? null
+  const liveWheel = previewMode === 'wheel' ? makePreviewWheel(now) : data?.wheel ?? null
+
+  useEffect(() => {
+    if (liveClaw) {
+      lastClawRef.current = liveClaw
+      setLeavingClaw(null)
+    } else if (lastClawRef.current) {
+      const prev = lastClawRef.current
+      lastClawRef.current = null
+      setLeavingClaw(prev)
+      const t = window.setTimeout(() => setLeavingClaw(null), 700)
+      return () => window.clearTimeout(t)
+    }
+  }, [liveClaw?.id, Boolean(liveClaw)])
+
+  useEffect(() => {
+    if (liveWheel) {
+      lastWheelRef.current = liveWheel
+      setLeavingWheel(null)
+    } else if (lastWheelRef.current) {
+      const prev = lastWheelRef.current
+      lastWheelRef.current = null
+      setLeavingWheel(prev)
+      const t = window.setTimeout(() => setLeavingWheel(null), 700)
+      return () => window.clearTimeout(t)
+    }
+  }, [liveWheel?.id, Boolean(liveWheel)])
+
+  const claw = liveClaw ?? leavingClaw
+  const wheel = liveWheel ?? leavingWheel
+  const clawLeaving = Boolean(leavingClaw || (liveClaw && liveClaw.phase === 'closed' && liveClaw.noticeEndsAt - now <= 750))
+  const wheelLeaving = Boolean(leavingWheel || (liveWheel && liveWheel.endsAt - now <= 750))
 
   // Trigger celebratory sound once when an attempt or spin reaches its reveal moment
   useEffect(() => {
@@ -229,6 +264,7 @@ export default function ArcadeOverlayWidget() {
       {claw && (
         <aside
           className={`arcade-obs-widget arcade-obs-claw ${clawRevealed && claw.currentAttempt?.grabbed ? 'is-win' : ''}`}
+          data-leaving={clawLeaving ? 'true' : undefined}
           style={anchorStyle(overlay?.clawAnchor ?? 'bottom-left', overlay?.clawOffsetX, overlay?.clawOffsetY, overlay?.clawScale)}
           aria-live="polite"
         >
@@ -322,6 +358,7 @@ export default function ArcadeOverlayWidget() {
       {wheel && (
         <aside
           className={`arcade-obs-widget arcade-obs-wheel ${wheelRevealed ? (wheel.multiplier > 0 ? (wheel.jackpot ? 'is-jackpot' : 'is-win') : 'is-miss') : ''}`}
+          data-leaving={wheelLeaving ? 'true' : undefined}
           style={anchorStyle(overlay?.wheelAnchor ?? 'bottom-right', overlay?.wheelOffsetX, overlay?.wheelOffsetY, overlay?.wheelScale)}
           aria-live="polite"
         >

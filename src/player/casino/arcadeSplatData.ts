@@ -89,14 +89,9 @@ export function getClawMachineCloud(): KittDioramaCloud {
       s.glow([cx, 1.64, cz + 0.06], [0.14, 0.62, 0.14], cx < 0 ? 0xff49a8 : 0x45ebff, 0.18, { group: CLAW_GROUPS.SIGN })
     }
   }
-  // Subtle translucent glass sheen panels on back wall so prizes pop against a rich neon backdrop
-  s.panel([-0.55, 0.98, -0.47], [0.55, 0.98, -0.47], [0.55, 2.30, -0.47], [-0.55, 2.30, -0.47], [0, 0, 1],
-    (u, v) => {
-      const grid = Math.abs(Math.sin(u * Math.PI * 6)) < 0.07 || Math.abs(Math.sin(v * Math.PI * 6)) < 0.07
-      return grid ? 0x3d1c63 : mixColor(0x130720, 0x260d42, v)
-    },
-    { step: 0.056 },
-  )
+  // Open see-through glass showcase on all four sides — only thin top/bottom frame rails on the back
+  s.rod([-0.55, 0.99, -0.49], [0.55, 0.99, -0.49], 0.018, 0xd8b25a, { step: 0.03 })
+  s.rod([-0.55, 2.30, -0.49], [0.55, 2.30, -0.49], 0.018, 0xd8b25a, { step: 0.03 })
 
   // Top marquee canopy (y: 2.32..2.72)
   s.block([0, 2.50, 0], [1.34, 0.36, 1.14], RAMPS.cabinetDark, { step: 0.052 })

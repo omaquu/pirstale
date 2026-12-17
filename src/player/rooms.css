@@ -91,18 +91,18 @@
 .casino-panorama .casino-access { padding-right:6.5rem; }
 .casino-panorama .casino-access:has(button:nth-child(2)) { justify-content:flex-start; }
 
-/* Kasino: arrows along the bottom edge walk between the hall and its two games. */
-.casino-arrows { position:absolute; inset:auto 0 0 0; z-index:3; height:0; pointer-events:none; }
-.casino-arrow { position:absolute; bottom:.9rem; pointer-events:auto; display:flex; align-items:center; gap:.45rem;
-  padding:.45rem .9rem; border:2px solid #d2a14a; border-radius:999px; background:#2a1030d9; color:#ffd98a;
-  font:700 clamp(.85rem,1.6vw,1.1rem)/1 Georgia,serif; letter-spacing:.04em; cursor:pointer;
-  text-shadow:0 1px 4px #000; box-shadow:0 0 14px #ff3f6a55; transition:transform .15s, background .15s; }
-.casino-arrow span { font-size:1.6em; line-height:.8; }
+/* Kasino: buttons along the bottom edge walk between the hall and its four games without overlapping. */
+.casino-arrows { position:absolute; inset:auto 0 0 0; z-index:3; display:flex; align-items:flex-end; justify-content:space-between; gap:.6rem; flex-wrap:wrap; padding:0 1rem .9rem; pointer-events:none; }
+.casino-arrow { position:relative; pointer-events:auto; display:inline-flex; align-items:center; gap:.4rem;
+  padding:.42rem .85rem; border:2px solid #d2a14a; border-radius:999px; background:#2a1030d9; color:#ffd98a;
+  font:700 clamp(.8rem,1.45vw,1.02rem)/1 Georgia,serif; letter-spacing:.03em; cursor:pointer;
+  text-shadow:0 1px 4px #000; box-shadow:0 0 14px #ff3f6a55; transition:transform .15s, background .15s; white-space:nowrap; }
+.casino-arrow span { font-size:1.4em; line-height:.8; }
 .casino-arrow:hover, .casino-arrow:focus-visible { background:#a3173dee; color:#fff6dc; transform:translateY(-2px); }
-.casino-arrow-left { left:1.1rem; }
-.casino-arrow-right { right:1.1rem; }
-.casino-arrow-down { left:50%; transform:translateX(-50%); padding:.35rem .8rem; }
-.casino-arrow-down:hover, .casino-arrow-down:focus-visible { transform:translateX(-50%) translateY(2px); }
+.casino-arrow-left { }
+.casino-arrow-right { }
+.casino-arrow-down { margin-inline:auto; padding:.38rem .95rem; }
+.casino-arrow-down:hover, .casino-arrow-down:focus-visible { transform:translateY(2px); }
 .casino-arrow-left span, .casino-arrow-right span, .casino-arrow-down span { animation:casino-arrow-nudge 1.6s ease-in-out infinite; }
 @keyframes casino-arrow-nudge { 50% { opacity:.55; } }
 

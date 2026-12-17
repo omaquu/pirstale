@@ -22,6 +22,7 @@ const DEFAULT_OVERLAY: OverlayRules = {
   wheelOffsetX: 0,
   wheelOffsetY: 0,
   wheelScale: 1,
+  hideTableBossHp: false,
 }
 
 const ANCHOR_LABELS: [OverlayAnchor, string][] = [
@@ -624,9 +625,23 @@ export function AdminOverlayControls({ saved, revision, busy, onSave }: {
 
   async function save() {
     if (!draft) return
-    const { tableScale, tableOffsetX, tableOffsetY, dropAnchor, dropOffsetX, dropOffsetY, dropScale, randomChestIntervalMinutes, promoIntervalMinutes, hud } = draft
+    const {
+      tableScale, tableOffsetX, tableOffsetY,
+      dropAnchor, dropOffsetX, dropOffsetY, dropScale,
+      randomChestIntervalMinutes, promoIntervalMinutes,
+      clawAnchor, clawOffsetX, clawOffsetY, clawScale,
+      wheelAnchor, wheelOffsetX, wheelOffsetY, wheelScale,
+      hideTableBossHp, hud,
+    } = draft
     const ok = await onSave({
-      overlay: { tableScale, tableOffsetX, tableOffsetY, dropAnchor, dropOffsetX, dropOffsetY, dropScale, randomChestIntervalMinutes, promoIntervalMinutes, hud },
+      overlay: {
+        tableScale, tableOffsetX, tableOffsetY,
+        dropAnchor, dropOffsetX, dropOffsetY, dropScale,
+        randomChestIntervalMinutes, promoIntervalMinutes,
+        clawAnchor, clawOffsetX, clawOffsetY, clawScale,
+        wheelAnchor, wheelOffsetX, wheelOffsetY, wheelScale,
+        hideTableBossHp, hud,
+      },
     }, revision)
     if (ok) { setDraft(null); setHudNotice('OBS-asetukset tallennettu!') }
   }
@@ -699,6 +714,10 @@ export function AdminOverlayControls({ saved, revision, busy, onSave }: {
           <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
             <input type="checkbox" checked={currentHud.overlayBossCardEnabled} onChange={e => patchHud({ overlayBossCardEnabled: e.currentTarget.checked })} />
             👹 Bossikortti
+          </label>
+          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <input type="checkbox" checked={Boolean(current.hideTableBossHp)} onChange={e => patch({ hideTableBossHp: e.currentTarget.checked })} />
+            🚫 Piilota 3D-pelipöydän HP-palkki (kaikki pelipöydät)
           </label>
         </div>
 

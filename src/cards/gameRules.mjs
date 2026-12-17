@@ -130,6 +130,7 @@ export function normalizeOverlayRules(raw) {
     wheelOffsetX: clampNumber(source.wheelOffsetX, -90, 90, 0),
     wheelOffsetY: clampNumber(source.wheelOffsetY, -90, 90, 0),
     wheelScale: clampNumber(source.wheelScale, 0.35, 1.5, 1),
+    hideTableBossHp: Boolean(source.hideTableBossHp),
     hud: normalizeOverlayHud(source.hud),
     render: normalizeRaidRender(source.render),
   }

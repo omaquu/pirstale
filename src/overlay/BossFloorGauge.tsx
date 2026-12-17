@@ -7,7 +7,7 @@ import { cardWaterHeight } from './ikiTurso/SeaFloatMotion'
 import { ikiDiveWaterContacts, introWaterContact, type IkiTrial } from './ikiTurso/rig'
 import { caveFloorHeight } from './scenes/SpiderCavern'
 import { KALMA_ORIGIN } from './kalma/kalmaTrial'
-import { useDevRenderSettings } from './devRenderSettings'
+import { useDevRenderSettings, useObsHideTableBossHp } from './devRenderSettings'
 
 export function BossFloorGauge({
   bossId,
@@ -34,6 +34,7 @@ export function BossFloorGauge({
 }) {
   const plaque = useRef<Mesh>(null)
   const dev = useDevRenderSettings()
+  const hideObsHp = useObsHideTableBossHp()
   const sea = bossId === 'iki-turso' && !ikiV2
   const spider = bossId === 'spider'
   const kitt = bossId === 'kitt'
@@ -93,7 +94,7 @@ export function BossFloorGauge({
     tex.needsUpdate = true
   }, [tex, bossId, bossName, bossHp, bossMaxHp, resKey, weakKey, chestMode])
 
-  if (!dev.tableBossBarVisible) return null
+  if (!dev.tableBossBarVisible || hideObsHp) return null
 
   const baseY = mimic ? .21 : spider ? caveFloorHeight(0, z) + .035 : kitt ? .012 : sandworm ? .085 : gunslinger ? .045 : (muumipappa || wowPlayer || ikiV2) ? .115 : shallow ? -.065 : .036
   const basePitch = mimic ? -Math.PI / 2 + .42 : (dev.tableBossBarPitch * Math.PI) / 180

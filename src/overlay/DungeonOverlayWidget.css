@@ -44,7 +44,11 @@
   border: 0;
   box-shadow: none;
   pointer-events: none;
+  transition: opacity 650ms ease;
   animation: dg-obs-fade .4s ease-out both;
+}
+.dg-obs-mini-transparent[data-leaving="true"] {
+  opacity: 0;
 }
 .dg-obs-mini-stage {
   position: relative;

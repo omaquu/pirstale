@@ -104,6 +104,7 @@ export type OverlayRules = {
   wheelOffsetX?: number
   wheelOffsetY?: number
   wheelScale?: number
+  hideTableBossHp?: boolean
   hud?: OverlayHudRules
   render?: Partial<Record<'default' | 'myrskymeri' | 'varjolukki', Record<string, number | boolean | string>>>
 }

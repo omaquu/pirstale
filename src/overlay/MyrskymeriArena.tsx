@@ -3,7 +3,7 @@ import { artPath, type Card, type ChestDrop } from '../cards/card'
 import { faceSize, imageWindow, paintFace, portraitRectFor } from '../cards/face'
 import { lootFlightStart } from '../cards/raidResults.mjs'
 import { cardWearSeed } from '../cards/wear'
-import { useDevRenderSettings, type DevRenderSettings } from './devRenderSettings'
+import { getObsHideTableBossHp, useDevRenderSettings, type DevRenderSettings } from './devRenderSettings'
 import { TABLE_SLOT_COUNT, slotIndexFor } from './formation'
 import { IKI_TARGET, seaActorTransform, type IkiTrial } from './ikiTurso/rig'
 import type { DamagePopup, TableCardSlot } from './RaidScene'
@@ -269,8 +269,9 @@ export function MyrskymeriArena({
         place(portraits.current[index], point.nameplate)
       }
       if (bossHud.current) {
-        bossHud.current.style.visibility = boss.plaqueVisible ? 'visible' : 'hidden'
-        if (boss.plaqueVisible) bossHud.current.style.transform = boss.plaque
+        const showPlaque = boss.plaqueVisible && !getObsHideTableBossHp()
+        bossHud.current.style.visibility = showPlaque ? 'visible' : 'hidden'
+        if (showPlaque) bossHud.current.style.transform = boss.plaque
       }
       for (const node of damage.current?.children ?? []) {
         const popup = node as HTMLDivElement

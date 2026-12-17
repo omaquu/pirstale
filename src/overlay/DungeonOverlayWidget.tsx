@@ -173,7 +173,7 @@ export default function DungeonOverlayWidget() {
     const visibleChips = dungeon.members.slice(0, 3)
     const more = Math.max(0, dungeon.members.length - visibleChips.length)
     return (
-      <aside key={dungeon.id} className="pack-drop dg-obs-packdrop" data-phase="open" data-anchor="bottom-right" aria-label="Luolastoryhmä haussa">
+      <aside key={dungeon.id} className="pack-drop dg-obs-packdrop" data-phase="open" data-anchor="bottom-right" data-leaving={remaining <= 750 ? 'true' : undefined} aria-label="Luolastoryhmä haussa">
         <div className="pd-body">
           <div className="pd-plate" />
           <DungeonRelic tier={dungeon.maxTier} />
@@ -205,8 +205,9 @@ export default function DungeonOverlayWidget() {
   }
 
   if (dungeon.phase === 'running' && dungeon.run) {
+    const runLeaving = dungeon.endsAt > 0 && dungeon.endsAt - nowMs <= 750
     return (
-      <aside className="dg-obs-mini-transparent" aria-label="Luolastoretki käynnissä">
+      <aside className="dg-obs-mini-transparent" data-leaving={runLeaving ? 'true' : undefined} aria-label="Luolastoretki käynnissä">
         <div className="dg-obs-mini-stage">
           <DungeonStagePlayer dungeon={dungeon} compact />
         </div>
@@ -215,8 +216,9 @@ export default function DungeonOverlayWidget() {
   }
 
   if (dungeon.phase === 'finished' && dungeon.run) {
+    const doneLeaving = dungeon.endsAt > 0 && dungeon.endsAt - nowMs <= 750
     return (
-      <aside key={`${dungeon.id}-done`} className="pack-drop dg-obs-packdrop" data-phase="won" data-anchor="bottom-right" aria-label="Luolaston tulos">
+      <aside key={`${dungeon.id}-done`} className="pack-drop dg-obs-packdrop" data-phase="won" data-anchor="bottom-right" data-leaving={doneLeaving ? 'true' : undefined} aria-label="Luolaston tulos">
         <div className="pd-body">
           <div className="pd-plate" />
           <DungeonRelic tier={dungeon.maxTier} won={dungeon.run.won} />

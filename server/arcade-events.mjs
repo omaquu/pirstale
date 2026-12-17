@@ -7,6 +7,7 @@ import { normalizeClawRules, rollClawAttempt, spinWheelOfFortune } from '../src/
 const WHEEL_SPIN_MS = 7600
 const WHEEL_REVEAL_MS = 5100
 const CLAW_CLOSE_NOTICE_MS = 9000
+const CHAT_ANNOUNCE_DELAY_MS = 10_000
 const COMMAND_COOLDOWN_MS = 2000
 
 const formatCoins = value => new Intl.NumberFormat('fi-FI', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value)
@@ -27,6 +28,7 @@ export function createArcadeEvents({
   rand = () => randomInt(1_000_000) / 1_000_000,
   exclude = [],
   homepageUrl = 'https://omaquu.github.io/pirstale/',
+  chatAnnounceDelayMs = CHAT_ANNOUNCE_DELAY_MS,
 } = {}) {
   const selectProfile = db.prepare('SELECT data FROM profiles WHERE id=?')
   const upsertProfile = db.prepare('INSERT INTO profiles(id,data,updated_at) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data,updated_at=excluded.updated_at')
@@ -39,6 +41,20 @@ export function createArcadeEvents({
   let clawSession = null
   let wheelCurrent = null
   const wheelQueue = []
+  const pendingNotices = []
+
+  function queueDelayedNotice(text, sendAt) {
+    pendingNotices.push({ text, sendAt })
+  }
+
+  async function flushNotices(now = clock()) {
+    while (pendingNotices.length > 0) {
+      const idx = pendingNotices.findIndex(n => now >= n.sendAt)
+      if (idx < 0) break
+      const [item] = pendingNotices.splice(idx, 1)
+      await chat?.send?.(item.text).catch(() => {})
+    }
+  }
 
   function readTable() {
     try {
@@ -121,16 +137,17 @@ export function createArcadeEvents({
     return refunded
   }
 
-  async function announceClawAttempt(attempt) {
+  function scheduleClawAnnouncement(attempt) {
     if (!attempt || attempt.announced) return
     attempt.announced = true
+    const sendAt = attempt.revealAt + chatAnnounceDelayMs
     if (attempt.grabbed && attempt.reward) {
       const r = attempt.reward
       const icon = r.kind === 'usvavala' ? '✨' : r.kind === 'weapons' ? '⚔️' : r.kind === 'equipment' ? '🛡️' : '🪙'
       const tail = r.kind === 'coin' ? '' : ` (${homepageUrl}play/#inventory)`
-      await chat?.send?.(`🦾🎉 @${attempt.name} nappasi Kourakoneesta palkinnon: ${icon} ${r.label}!${tail}`).catch(() => {})
+      queueDelayedNotice(`🦾🎉 @${attempt.name} nappasi Kourakoneesta palkinnon: ${icon} ${r.label}!${tail}`, sendAt)
     } else {
-      await chat?.send?.(`🦾💨 @${attempt.name}: Koura lipsahti tyhjin käsin!`).catch(() => {})
+      queueDelayedNotice(`🦾💨 @${attempt.name}: Koura lipsahti tyhjin käsin!`, sendAt)
     }
   }
 
@@ -144,7 +161,7 @@ export function createArcadeEvents({
     const cur = clawSession.currentAttempt
     if (cur) {
       if (!cur.announced && now >= cur.revealAt) {
-        await announceClawAttempt(cur)
+        scheduleClawAnnouncement(cur)
       }
       if (now >= cur.endsAt) {
         clawSession.currentAttempt = null
@@ -189,24 +206,25 @@ export function createArcadeEvents({
     }
   }
 
-  async function announceWheelSpin(spin) {
+  function scheduleWheelAnnouncement(spin) {
     if (!spin || spin.announced || spin.preview) return
     spin.announced = true
+    const sendAt = spin.revealAt + chatAnnounceDelayMs
     const bet = formatCoins(spin.betCents / 100)
     const payout = formatCoins(spin.payoutCents / 100)
     if (spin.multiplier <= 0) {
-      await chat?.send?.(`🎡💀 @${spin.name} pyöräytti Onnenpyörää (${bet}🪙) — 0× HÄVIÖ! Kaikki meni.`).catch(() => {})
+      queueDelayedNotice(`🎡💀 @${spin.name} pyöräytti Onnenpyörää (${bet}🪙) — 0× HÄVIÖ! Kaikki meni.`, sendAt)
     } else if (spin.jackpot) {
-      await chat?.send?.(`🎡✨ JÄTTIVOITTO ${spin.label}! @${spin.name} panosti ${bet}🪙 ja voitti ${payout}🪙 Onnenpyörässä!`).catch(() => {})
+      queueDelayedNotice(`🎡✨ JÄTTIVOITTO ${spin.label}! @${spin.name} panosti ${bet}🪙 ja voitti ${payout}🪙 Onnenpyörässä!`, sendAt)
     } else {
-      await chat?.send?.(`🎡🎉 @${spin.name} osui ${spin.label} sektoriin ja voitti ${payout}🪙 (panos ${bet}🪙)!`).catch(() => {})
+      queueDelayedNotice(`🎡🎉 @${spin.name} osui ${spin.label} sektoriin ja voitti ${payout}🪙 (panos ${bet}🪙)!`, sendAt)
     }
   }
 
   async function advanceWheel(now = clock()) {
     if (wheelCurrent) {
       if (!wheelCurrent.announced && now >= wheelCurrent.revealAt) {
-        await announceWheelSpin(wheelCurrent)
+        scheduleWheelAnnouncement(wheelCurrent)
       }
       if (now >= wheelCurrent.endsAt) {
         wheelCurrent = null
@@ -437,6 +455,7 @@ export function createArcadeEvents({
     const now = clock()
     await advanceClaw(now)
     await advanceWheel(now)
+    await flushNotices(now)
   }
 
   return {

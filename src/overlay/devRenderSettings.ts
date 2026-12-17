@@ -803,3 +803,31 @@ export function useRenderSetting<K extends keyof DevRenderSettings>(key: K) {
   const snapshot = () => current[key]
   return useSyncExternalStore(subscribeDevRenderSettings, snapshot, snapshot)
 }
+
+let obsHideTableBossHp = false
+const obsHideListeners = new Set<() => void>()
+
+export function setObsHideTableBossHp(hidden: boolean) {
+  const next = Boolean(hidden)
+  if (next === obsHideTableBossHp) return
+  obsHideTableBossHp = next
+  for (const fn of obsHideListeners) fn()
+}
+
+export function isObsOverlayMode(): boolean {
+  if (typeof location === 'undefined') return false
+  const p = new URLSearchParams(location.search)
+  return p.get('obs') === '1' && p.get('arena') !== '1'
+}
+
+export function getObsHideTableBossHp(): boolean {
+  return obsHideTableBossHp && isObsOverlayMode()
+}
+
+export function useObsHideTableBossHp(): boolean {
+  return useSyncExternalStore(
+    (fn) => { obsHideListeners.add(fn); return () => { obsHideListeners.delete(fn) } },
+    getObsHideTableBossHp,
+    () => false,
+  )
+}

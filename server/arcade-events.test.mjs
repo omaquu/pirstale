@@ -76,16 +76,17 @@ test('Kourakone (!grab): 40/60 grab, custom admin config, and automatic refund o
   assert.equal(readProfile(db, p2).gold, 3)
   assert.equal(readProfile(db, p3).gold, 3)
 
-  // Advance past Aava's attempt (9s) -> Myrsky starts at +10s
+  // Advance past Aava's attempt (9s) -> Myrsky starts at +10s; Aava's chat notice is delayed by 10s so stream isn't spoiled!
   now += 10_000
   await arcade.tick()
   assert.equal(arcade.publicState().claw.currentAttempt.name, 'Myrsky')
   assert.equal(arcade.publicState().claw.currentAttempt.grabbed, false)
-  assert.ok(sent.some(m => m.includes('@Aava') && m.includes('Usvavala-pakka')))
+  assert.ok(!sent.some(m => m.includes('@Aava') && m.includes('Usvavala-pakka')))
 
-  // Advance past 20s session end (at +21s, Myrsky finishes & session closes; Kajo never got a turn!)
+  // Advance past 20s session end (at +21s, Myrsky finishes, Aava's +10s delayed notice fires, & Kajo gets refunded!)
   now += 11_000
   await arcade.tick()
+  assert.ok(sent.some(m => m.includes('@Aava') && m.includes('Usvavala-pakka')))
   assert.equal(arcade.publicState().claw.phase, 'closed')
   assert.equal(arcade.publicState().claw.refunded.length, 1)
   assert.equal(arcade.publicState().claw.refunded[0].name, 'Kajo')
@@ -123,8 +124,13 @@ test('Onnenpyörä (!gamble): help prompt, custom amount, !gamble all, and 0x/2x
   assert.equal(arcade.publicState().wheel.multiplier, 10)
   assert.equal(arcade.publicState().wheel.jackpot, true)
 
-  // Advance past reveal -> announces jackpot win in chat
+  // Advance past reveal (+6s) -> not spoiled yet in chat!
   now += 6000
+  await arcade.tick()
+  assert.ok(!sent.some(m => m.includes('JÄTTIVOITTO 10×')))
+
+  // Advance +10s more -> delayed chat announcement fires after stream latency!
+  now += 10_000
   await arcade.tick()
   assert.ok(sent.some(m => m.includes('JÄTTIVOITTO 10×') && m.includes('@Lumi')))
 

@@ -70,15 +70,18 @@ export function LootboxScheduleCard({ saved, revision, busy, onSave }: {
 }) {
   const intervalSaved = saved?.dropIntervalMinutes ?? 60
   const chanceSaved = saved?.dropChancePercent ?? 100
-  const [intervalDraft, setIntervalDraft] = useState<number | null>(null)
-  const [chanceDraft, setChanceDraft] = useState<number | null>(null)
+  const [intervalDraft, setIntervalDraft] = useState<string | null>(null)
+  const [chanceDraft, setChanceDraft] = useState<string | null>(null)
   const [dropBusy, setDropBusy] = useState(false)
   const [dropMessage, setDropMessage] = useState('')
+  const [scheduleMessage, setScheduleMessage] = useState('')
   const [liveDrop, setLiveDrop] = useState<LiveDropStatus>(null)
   const [nowMs, setNowMs] = useState(Date.now)
 
-  const interval = intervalDraft ?? intervalSaved
-  const chance = chanceDraft ?? chanceSaved
+  const parsedInterval = intervalDraft === null ? intervalSaved : Math.round(Math.max(5, Math.min(240, Number(intervalDraft) || intervalSaved)))
+  const parsedChance = chanceDraft === null ? chanceSaved : Math.round(Math.max(1, Math.min(100, Number(chanceDraft) || chanceSaved)))
+  const intervalText = intervalDraft ?? String(intervalSaved)
+  const chanceText = chanceDraft ?? String(chanceSaved)
   const dirty = intervalDraft !== null || chanceDraft !== null
 
   useEffect(() => {
@@ -110,17 +113,23 @@ export function LootboxScheduleCard({ saved, revision, busy, onSave }: {
 
   async function saveSchedule() {
     if (!dirty) return
+    setScheduleMessage('')
     const ok = await onSave({
       overlay: {
-        ...DEFAULT_OVERLAY,
-        ...saved,
-        dropIntervalMinutes: interval,
-        dropChancePercent: chance,
-      },
+        dropIntervalMinutes: parsedInterval,
+        dropChancePercent: parsedChance,
+      } as OverlayRules,
     }, revision)
     if (ok) {
       setIntervalDraft(null)
       setChanceDraft(null)
+      if (saved && saved.dropIntervalMinutes === undefined) {
+        setScheduleMessage('Tallennettu, mutta HP705 ei vielä tue ajastusasetuksia — päivitä HP705 ensin "Palvelin (HP705)" -välilehdeltä.')
+      } else {
+        setScheduleMessage(`Ajastus tallennettu (${parsedInterval} min · ${parsedChance} % sänssi).`)
+      }
+    } else {
+      setScheduleMessage('Tallennus epäonnistui — tarkista ylläpitoavain (PIRSTALE_ADMIN_TOKEN) tai yhteys.')
     }
   }
 
@@ -143,7 +152,7 @@ export function LootboxScheduleCard({ saved, revision, busy, onSave }: {
             </span>
           ) : (
             <span className="pill-subtle">
-              Ajastus: {interval} min · {chance} % sänssi
+              Ajastus: {parsedInterval} min · {parsedChance} % sänssi
             </span>
           )}
         </div>
@@ -164,29 +173,30 @@ export function LootboxScheduleCard({ saved, revision, busy, onSave }: {
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12, marginTop: 10 }}>
         <label className="admin-field">
-          <span>Ilmestymisväli (minuuttia): <b>{interval} min</b></span>
+          <span>Ilmestymisväli (minuuttia): <b>{parsedInterval} min</b></span>
           <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
             <input
               type="range"
               min={5}
               max={180}
               step={5}
-              value={interval}
-              onChange={e => setIntervalDraft(e.currentTarget.valueAsNumber)}
+              value={Math.min(180, parsedInterval)}
+              onChange={e => { setScheduleMessage(''); setIntervalDraft(String(e.currentTarget.valueAsNumber)) }}
               style={{ flex: 1 }}
             />
             <input
               type="number"
               min={5}
               max={240}
-              value={interval}
-              onChange={e => setIntervalDraft(Math.max(5, Math.min(240, Number(e.currentTarget.value) || 60)))}
+              value={intervalText}
+              onChange={e => { setScheduleMessage(''); setIntervalDraft(e.currentTarget.value) }}
+              onBlur={() => { if (intervalDraft !== null) setIntervalDraft(String(parsedInterval)) }}
               style={{ width: 68 }}
             />
           </div>
           <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 4 }}>
             {[15, 30, 45, 60, 90].map(mins => (
-              <button key={mins} type="button" onClick={() => setIntervalDraft(mins)} style={{ fontSize: 12, padding: '2px 7px' }}>
+              <button key={mins} type="button" onClick={() => { setScheduleMessage(''); setIntervalDraft(String(mins)) }} style={{ fontSize: 12, padding: '2px 7px' }}>
                 {mins} min
               </button>
             ))}
@@ -194,28 +204,29 @@ export function LootboxScheduleCard({ saved, revision, busy, onSave }: {
         </label>
 
         <label className="admin-field">
-          <span>Ilmestymistodennäköisyys per jakso: <b>{chance} %</b></span>
+          <span>Ilmestymistodennäköisyys per jakso: <b>{parsedChance} %</b></span>
           <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
             <input
               type="range"
               min={1}
               max={100}
               step={1}
-              value={chance}
-              onChange={e => setChanceDraft(e.currentTarget.valueAsNumber)}
+              value={parsedChance}
+              onChange={e => { setScheduleMessage(''); setChanceDraft(String(e.currentTarget.valueAsNumber)) }}
               style={{ flex: 1 }}
             />
             <input
               type="number"
               min={1}
               max={100}
-              value={chance}
-              onChange={e => setChanceDraft(Math.max(1, Math.min(100, Number(e.currentTarget.value) || 100)))}
+              value={chanceText}
+              onChange={e => { setScheduleMessage(''); setChanceDraft(e.currentTarget.value) }}
+              onBlur={() => { if (chanceDraft !== null) setChanceDraft(String(parsedChance)) }}
               style={{ width: 68 }}
             />
           </div>
           <small style={{ color: '#c8b4dc' }}>
-            Esim. 30 min välein ja {chance} % sänssillä arkku ilmestyy keskimäärin kerran {Math.round((interval * 100) / Math.max(1, chance))} minuutissa.
+            Esim. {parsedInterval} min välein ja {parsedChance} % sänssillä arkku ilmestyy keskimäärin kerran {Math.round((parsedInterval * 100) / Math.max(1, parsedChance))} minuutissa.
           </small>
         </label>
       </div>
@@ -225,11 +236,12 @@ export function LootboxScheduleCard({ saved, revision, busy, onSave }: {
           Tallenna luuttiboksin ajastus
         </button>
         {dirty && (
-          <button type="button" disabled={busy} onClick={() => { setIntervalDraft(null); setChanceDraft(null) }}>
+          <button type="button" disabled={busy} onClick={() => { setIntervalDraft(null); setChanceDraft(null); setScheduleMessage('') }}>
             Peru muutokset
           </button>
         )}
       </div>
+      {scheduleMessage && <p className="admin-notice" role="status">{scheduleMessage}</p>}
     </article>
   )
 }
@@ -251,7 +263,8 @@ export function AdminOverlayControls({ saved, revision, busy, onSave }: {
 
   async function save() {
     if (!draft) return
-    const ok = await onSave({ overlay: draft }, revision)
+    const { tableScale, tableOffsetX, tableOffsetY, dropAnchor, dropOffsetX, dropOffsetY, dropScale } = draft
+    const ok = await onSave({ overlay: { tableScale, tableOffsetX, tableOffsetY, dropAnchor, dropOffsetX, dropOffsetY, dropScale } }, revision)
     if (ok) setDraft(null)
   }
 

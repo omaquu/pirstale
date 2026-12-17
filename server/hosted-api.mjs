@@ -8,6 +8,7 @@ import { createSqliteD1 } from './sqlite-d1.mjs'
 import { corsHeaders, createRaidEngine, MAX_RULES_BODY_BYTES, playerLoginRequest, twitchIdToUuid, workshopRequest } from '../worker/workshop-api.ts'
 import { createDrops } from './hourly-drop.mjs'
 import { createServerUpdater } from './server-update.mjs'
+import { createChatBotManager } from './chat-bot-auth.mjs'
 import { normalizeOverlayRules } from '../src/cards/gameRules.mjs'
 
 const databasePath = process.env.PIRSTALE_SQLITE_PATH
@@ -34,6 +35,18 @@ if (rawProvider === 'both') {
   if (requestedProviders.has('twitch') && env.KICK_CHAT_CLIENT_ID) requestedProviders.add('kick')
   if (requestedProviders.has('kick') && env.TWITCH_CHAT_BROADCASTER_LOGIN) requestedProviders.add('twitch')
 }
+let engine
+async function handleChatJoin(event, fallbackProvider) {
+  if (!engine) return
+  const src = event.provider === 'kick' || event.provider === 'twitch' ? event.provider : fallbackProvider
+  const key = await twitchIdToUuid(src === 'kick' ? 'kick:' + event.id : String(event.id))
+  await engine.handleRequest({
+    method: 'POST',
+    query: new URLSearchParams('dungeon=1'),
+    input: { action: 'join', profile: key, name: event.name, fromChat: true },
+    actorProfile: key,
+  }).catch(() => {})
+}
 const chats = new Map()
 let chat, drops, dropTimer
 if (requestedProviders.size) {
@@ -42,23 +55,13 @@ if (requestedProviders.size) {
       : (await import('./twitch-chat.mjs')).createTwitchChat
     const instance = connect({
       env,
-      onClaim: event => drops.claim({ ...event, provider: name }),
-      onJoin: async event => {
-        if (!engine) return
-        const key = await twitchIdToUuid(name === 'kick' ? 'kick:' + event.id : String(event.id))
-        await engine.handleRequest({
-          method: 'POST',
-          query: new URLSearchParams('dungeon=1'),
-          input: { action: 'join', profile: key, name: event.name, fromChat: true },
-          actorProfile: key,
-        }).catch(() => {})
-      },
+      onClaim: event => activeDrops().claim({ ...event, provider: name }),
+      onJoin: event => handleChatJoin(event, name),
     })
     if (instance) chats.set(name, instance)
     else console.warn('hourly_chat_not_configured', name)
   }
   if (chats.size) {
-    const activeProvider = chats.size > 1 ? 'both' : [...chats.keys()][0]
     const list = [...chats.values()]
     chat = list.length === 1 ? list[0] : {
       start: () => Promise.all(list.map(c => c.start())),
@@ -69,29 +72,60 @@ if (requestedProviders.size) {
         if (!results.some(r => r.status === 'fulfilled')) throw new Error('All chat sends failed')
       },
     }
-    drops = createDrops({
-      db: database,
-      provider: activeProvider,
-      chat,
-      profileId: twitchIdToUuid,
-      exclude: (env.PIRSTALE_DROP_EXCLUDE || '').split(','),
-    })
-    env.onPresence = drops.note
-    env.onDungeonNotice = text => chat?.send(text)
   } else {
     delete env.PIRSTALE_DROP_PROVIDER
   }
 }
-const engine = createRaidEngine(env)
+const chatBots = createChatBotManager({
+  env,
+  onClaim: event => activeDrops().claim(event),
+  onJoin: event => handleChatJoin(event, event.provider),
+})
+function bridgeProviders() {
+  const set = new Set([...chats.keys(), ...chatBots.connectedProviders()])
+  return [...set]
+}
+const bridgeChat = {
+  async isLive() {
+    const checks = []
+    if (chat) checks.push(chat.isLive().catch(() => false))
+    if (chatBots.hasAny()) checks.push(chatBots.isLive().catch(() => false))
+    if (!checks.length) return false
+    return (await Promise.all(checks)).some(Boolean)
+  },
+  async roster() { return [] },
+  async send(text) {
+    const targets = []
+    if (chat) targets.push(chat.send(text))
+    if (chatBots.hasAny()) targets.push(chatBots.send(text))
+    if (!targets.length) return
+    const results = await Promise.allSettled(targets)
+    if (!results.some(r => r.status === 'fulfilled')) throw new Error('All chat sends failed')
+  },
+}
+if (chat || chatBots.hasAny()) {
+  const providers = bridgeProviders()
+  drops = createDrops({
+    db: database,
+    provider: providers.length > 1 ? 'both' : (providers[0] ?? 'twitch'),
+    chat: bridgeChat,
+    profileId: twitchIdToUuid,
+    exclude: (env.PIRSTALE_DROP_EXCLUDE || '').split(','),
+  })
+  env.onPresence = drops.note
+}
+env.onDungeonNotice = text => bridgeChat.send(text).catch(() => {})
+engine = createRaidEngine(env)
 const serverUpdater = createServerUpdater({ env })
 let manualDrops
 function activeDrops() {
   if (drops) return drops
   manualDrops ??= createDrops({
     db: database,
-    provider: 'twitch',
-    chat: { isLive: async () => false, roster: async () => [], send: async () => {} },
+    provider: bridgeProviders().length > 1 ? 'both' : (bridgeProviders()[0] ?? 'twitch'),
+    chat: bridgeChat,
     profileId: twitchIdToUuid,
+    exclude: (env.PIRSTALE_DROP_EXCLUDE || '').split(','),
   })
   return manualDrops
 }
@@ -167,7 +201,8 @@ const server = createServer({ requestTimeout: 15000, headersTimeout: 10000 }, as
         return outgoing.writeHead(403, { ...cors, 'Content-Type': 'application/json' }).end(JSON.stringify({ error: 'broadcaster_only' }))
       }
       const res = await activeDrops().triggerNow()
-      return outgoing.writeHead(res.status, { ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(res))
+      const chatProviders = bridgeProviders()
+      return outgoing.writeHead(res.status, { ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify({ ...res, chatProviders }))
     }
     const chatRoute = url.pathname.startsWith('/api/chat/')
     const headers = new Headers()
@@ -180,7 +215,7 @@ const server = createServer({ requestTimeout: 15000, headersTimeout: 10000 }, as
       let total = 0
       for await (const chunk of incoming.iterator({ destroyOnReturn: false })) {
         total += chunk.length
-        if (total > (chatRoute || url.searchParams.has('admin_rules') ? MAX_RULES_BODY_BYTES : maxBodyBytes)) {
+        if (total > (chatRoute || url.searchParams.has('admin_rules') || url.searchParams.has('kick_webhook') ? MAX_RULES_BODY_BYTES : maxBodyBytes)) {
           const request = new Request(url, { method, headers })
           outgoing.writeHead(413, { ...corsHeaders(request), Connection: 'close' }).end()
           return
@@ -194,11 +229,17 @@ const server = createServer({ requestTimeout: 15000, headersTimeout: 10000 }, as
     const chatHandler = chatRoute ? chats.get(url.pathname.slice('/api/chat/'.length)) : undefined
     const isServerUpdate = url.pathname === '/api/admin/server-update'
       || (url.pathname === '/api/workshop/table' && url.searchParams.has('server_update'))
+    const isChatBot = url.pathname === '/api/workshop/table' && url.searchParams.has('chat_bot')
+    const isKickWebhook = url.pathname === '/api/workshop/table' && url.searchParams.has('kick_webhook')
     const response = isServerUpdate
       ? await serverUpdater.handle(request, corsHeaders(request))
-      : chatHandler ? await chatHandler.handle(request) : url.pathname === '/api/auth/player'
-        ? await playerLoginRequest(request, env)
-        : await workshopRequest(request, env, engine)
+      : isChatBot
+        ? await chatBots.handleAdminRequest(request, corsHeaders(request))
+        : isKickWebhook
+          ? await chatBots.handleKickWebhook(request)
+          : chatHandler ? await chatHandler.handle(request) : url.pathname === '/api/auth/player'
+            ? await playerLoginRequest(request, env)
+            : await workshopRequest(request, env, engine)
     outgoing.writeHead(response.status, Object.fromEntries(response.headers))
     outgoing.end(response.body ? Buffer.from(await response.arrayBuffer()) : undefined)
   } catch (error) {
@@ -212,11 +253,15 @@ server.listen(port, '127.0.0.1', () => {
   console.log(`Pirstale API listening on 127.0.0.1:${port}`)
   schedule(0)
   const step = () => {
-    void (drops ?? manualDrops)?.tick().catch(error => console.warn('hourly_drop_failed', error?.name))
+    const active = drops ?? (chatBots.hasAny() ? activeDrops() : manualDrops)
+    void active?.tick().catch(error => console.warn('hourly_drop_failed', error?.name))
     void engine.reconcile(Date.now()).catch(() => {})
   }
-  if (drops) {
+  chatBots.start()
+  if (drops && chat) {
     void Promise.resolve().then(() => chat.start()).then(step).catch(() => console.warn('chat_start_failed', rawProvider))
+  } else if (chatBots.hasAny()) {
+    step()
   }
   dropTimer = setInterval(step, 1000)
 })
@@ -226,6 +271,7 @@ function stop() {
   clearTimeout(alarm)
   clearInterval(dropTimer)
   chat?.stop()
+  chatBots.stop()
   server.close()
 }
 

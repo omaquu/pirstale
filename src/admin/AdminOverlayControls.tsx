@@ -62,6 +62,132 @@ async function requestTriggerLootbox(): Promise<{ ok: boolean; message: string; 
   }
 }
 
+type BotProvider = 'twitch' | 'kick'
+type BotStatus = {
+  redirect: string
+  twitch: { available: boolean; connected: boolean; listening: boolean; login: string | null; clientId: string | null; authorize: string; scope: string }
+  kick: { available: boolean; connected: boolean; listening: boolean; name: string | null; clientId: string | null; authorize: string; scope: string }
+}
+const BOT_PENDING_KEY = 'pirstale.chatbot.pending'
+const BOT_ENDPOINT = '/api/workshop/table?chat_bot=1'
+
+async function botCall(init?: RequestInit): Promise<{ ok: boolean; body: any }> {
+  try {
+    const res = await adminEndpointFetch(BOT_ENDPOINT, init)
+    const body = res.headers.get('content-type')?.includes('application/json') ? await res.json().catch(() => null) : null
+    if (res.status === 403) return { ok: false, body: { error: 'Syötä ylläpitoavain (PIRSTALE_ADMIN_TOKEN) ensin.' } }
+    if (!body) return { ok: false, body: { error: 'Palvelin ei tue chattibotin kirjautumista vielä — päivitä HP705 "Palvelin (HP705)" -välilehdeltä.' } }
+    return { ok: res.ok, body }
+  } catch {
+    return { ok: false, body: { error: 'Yhteysvirhe palvelimeen.' } }
+  }
+}
+
+export function ChatBotCard() {
+  const [status, setStatus] = useState<BotStatus | null>(null)
+  const [message, setMessage] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  async function load() {
+    if (isBrowserLocalTable()) return
+    const res = await botCall()
+    if (res.ok) setStatus(res.body as BotStatus)
+    else setMessage(res.body?.error ?? '')
+  }
+
+  useEffect(() => {
+    const params = new URLSearchParams(location.search)
+    const code = params.get('chat_code')
+    const state = params.get('chat_state') ?? ''
+    const error = params.get('chat_error')
+    if (code || error) {
+      const clean = new URL(location.href)
+      for (const k of ['chat_code', 'chat_state', 'chat_error']) clean.searchParams.delete(k)
+      history.replaceState(null, '', clean)
+      let pending: { state: string; verifier: string; provider: BotProvider } | null = null
+      try { pending = JSON.parse(sessionStorage.getItem(BOT_PENDING_KEY) ?? 'null') } catch { /* ignore */ }
+      sessionStorage.removeItem(BOT_PENDING_KEY)
+      if (error || !code || !pending || pending.state !== state) {
+        setMessage('Chattibotin kirjautuminen keskeytyi. Yritä uudelleen.')
+      } else {
+        setBusy(true)
+        void botCall({ method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'connect', provider: pending.provider, code, verifier: pending.verifier }) })
+          .then(res => {
+            if (res.ok) { setStatus(res.body.status); setMessage(`${pending!.provider === 'twitch' ? 'Twitch' : 'Kick'}-chattibotti yhdistetty! Paina "Lähetä testiviesti".`) }
+            else setMessage(res.body?.error ?? 'Yhdistäminen epäonnistui.')
+          }).finally(() => setBusy(false))
+        return
+      }
+    }
+    void load()
+  }, [])
+
+  async function connect(provider: BotProvider) {
+    if (!status) return
+    const info = status[provider]
+    if (!info.available || !info.clientId) { setMessage('OAuth-avaimet puuttuvat HP705:n asetuksista.'); return }
+    const verifier = crypto.randomUUID().replaceAll('-', '') + crypto.randomUUID().replaceAll('-', '')
+    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)))
+    const challenge = btoa(String.fromCharCode(...digest)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '')
+    const state = 'chatbot:' + crypto.randomUUID()
+    sessionStorage.setItem(BOT_PENDING_KEY, JSON.stringify({ state, verifier, provider }))
+    const params = new URLSearchParams({
+      client_id: info.clientId, redirect_uri: status.redirect, response_type: 'code', scope: info.scope,
+      state, code_challenge_method: 'S256', code_challenge: challenge,
+      ...(provider === 'twitch' ? { force_verify: 'true' } : {}),
+    })
+    location.assign(info.authorize + '?' + params)
+  }
+
+  async function act(action: 'disconnect' | 'test', provider?: BotProvider) {
+    setBusy(true)
+    const res = await botCall({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, provider: provider ?? 'both' }) })
+    if (res.body?.status) setStatus(res.body.status)
+    if (action === 'test') {
+      const r = res.body?.results as Record<string, { ok: boolean; error?: string }> | undefined
+      setMessage(r ? Object.entries(r).map(([k, v]) => `${k}: ${v.ok ? 'viesti lähti chattiin ✔' : v.error}`).join(' · ') : res.body?.error ?? '')
+    } else setMessage(res.ok ? 'Chattibotti irrotettu.' : res.body?.error ?? '')
+    setBusy(false)
+  }
+
+  const rows: [BotProvider, string, string | null | undefined][] = status ? [
+    ['twitch', 'Twitch', status.twitch.login],
+    ['kick', 'Kick', status.kick.name],
+  ] : []
+
+  return (
+    <article className="boss-card" style={{ marginBottom: 14 }}>
+      <div className="boss-card-head">
+        <div>
+          <h2>🤖 Chattibotti (Twitch & Kick)</h2>
+          <small>Kirjaudu kanavan tilillä: botti lähettää arkku-/!join-viestit chattiin ja kuuntelee !claim / !join. Ei tarvitse SSH:ta.</small>
+        </div>
+      </div>
+      <div className="admin-quick-bar" style={{ marginTop: 10, flexWrap: 'wrap' }}>
+        {rows.map(([provider, label, who]) => {
+          const info = status![provider]
+          return (
+            <span key={provider} style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+              <b>{label}:</b>
+              {info.connected ? <span className="pill-active">Yhdistetty · {who}</span> : <span className="pill-subtle">{info.available ? 'Ei yhdistetty' : 'Avaimet puuttuvat'}</span>}
+              <button type="button" className="primary" disabled={busy || !info.available} onClick={() => void connect(provider)}>
+                {info.connected ? 'Kirjaudu uudelleen' : `Kirjaudu ${label}illä`}
+              </button>
+              {info.connected && <button type="button" disabled={busy} onClick={() => void act('disconnect', provider)}>Irrota</button>}
+            </span>
+          )
+        })}
+        <button type="button" disabled={busy || !status || (!status.twitch.connected && !status.kick.connected)} onClick={() => void act('test')}>
+          Lähetä testiviesti chattiin
+        </button>
+      </div>
+      {status && <small style={{ color: '#c8b4dc' }}>Kick: !claim-kuuntelu vaatii Kick-sovelluksen Webhook-osoitteeksi <code>https://pirstale-api.omaquu.com/api/workshop/table?kick_webhook=1</code>. Redirect-osoite molemmissa: <code>{status.redirect}</code></small>}
+      {message && <p className="admin-notice" role="status">{message}</p>}
+    </article>
+  )
+}
+
 export function LootboxScheduleCard({ saved, revision, busy, onSave }: {
   saved?: OverlayRules
   revision?: number
@@ -285,6 +411,7 @@ export function AdminOverlayControls({ saved, revision, busy, onSave }: {
       <h2>OBS-overlay & Tuntilöytö-arkku</h2>
       <p>Säädä raidipöydän ja aarrearkun sijaintia, kokoa ja ilmestymisväliä. Muutokset tulevat voimaan heti tallennuksen jälkeen.</p>
 
+      <ChatBotCard />
       <LootboxScheduleCard saved={saved} revision={revision} busy={busy} onSave={onSave} />
 
       <div style={{

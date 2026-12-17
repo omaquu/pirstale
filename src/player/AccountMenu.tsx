@@ -38,6 +38,16 @@ export function AccountMenu() {
   const [message,setMessage] = useState('')
   useEffect(() => {
     const params = new URLSearchParams(location.search)
+    const state = params.get('state') ?? ''
+    if (state.startsWith('chatbot:') && (params.has('code') || params.has('error'))) {
+      const dest = new URL(`${import.meta.env.BASE_URL}admin/`, location.origin)
+      if (params.has('code')) dest.searchParams.set('chat_code', params.get('code') ?? '')
+      if (params.has('error')) dest.searchParams.set('chat_error', params.get('error_description') || params.get('error') || 'cancelled')
+      dest.searchParams.set('chat_state', state)
+      dest.hash = '#overlay'
+      location.replace(dest.href)
+      return
+    }
     if (params.has('state') && (params.has('code') || params.has('error'))) {
       void finish(params).catch(() => setMessage('Kirjautuminen keskeytyi. Voit yrittää uudelleen.'))
     }

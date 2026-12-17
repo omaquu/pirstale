@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { adminEndpointFetch, isBrowserLocalTable, tableUrl } from '../cards/practice'
 import { getDevRenderSettings, readRaidRenderProfileChanges } from '../overlay/devRenderSettings'
 import type { OverlayAnchor, OverlayHudRules, OverlayRules, SaveRules } from './rules'
@@ -457,6 +457,17 @@ export function AdminOverlayControls({ saved, revision, busy, onSave }: {
   const [hudNotice, setHudNotice] = useState('')
   const [chestBusy, setChestBusy] = useState(false)
   const [chestNotice, setChestNotice] = useState('')
+  const [draggingId, setDraggingId] = useState<string | null>(null)
+  const previewBoxRef = useRef<HTMLDivElement | null>(null)
+  const dragRef = useRef<{
+    kind: 'table' | 'drop' | 'claw' | 'wheel' | 'bossBar' | 'deck' | 'bossCard'
+    startX: number
+    startY: number
+    initX: number
+    initY: number
+    boxW: number
+    boxH: number
+  } | null>(null)
   const current = draft ?? initial
   const dirty = Boolean(draft)
   const currentHud: OverlayHudRules = current.hud ?? {
@@ -489,6 +500,72 @@ export function AdminOverlayControls({ saved, revision, busy, onSave }: {
   function patchHud(changes: Partial<OverlayHudRules>) {
     setHudNotice('')
     patch({ hud: { ...currentHud, ...changes } })
+  }
+
+  function startDrag(kind: 'table' | 'drop' | 'claw' | 'wheel' | 'bossBar' | 'deck' | 'bossCard', initX: number, initY: number) {
+    return (e: ReactPointerEvent<HTMLDivElement>) => {
+      if (e.button !== 0) return
+      const box = previewBoxRef.current?.getBoundingClientRect()
+      if (!box || box.width <= 0 || box.height <= 0) return
+      e.stopPropagation()
+      e.preventDefault()
+      e.currentTarget.setPointerCapture(e.pointerId)
+      dragRef.current = { kind, startX: e.clientX, startY: e.clientY, initX, initY, boxW: box.width, boxH: box.height }
+      setDraggingId(kind)
+    }
+  }
+
+  function moveDrag(e: ReactPointerEvent<HTMLDivElement>) {
+    const d = dragRef.current
+    if (!d) return
+    e.stopPropagation()
+    const clampVal = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, Math.round(v)))
+    const dx = e.clientX - d.startX
+    const dy = e.clientY - d.startY
+    if (d.kind === 'table') {
+      patch({
+        tableOffsetX: clampVal(d.initX + (dx / (d.boxW * 0.68)) * 100, -50, 50),
+        tableOffsetY: clampVal(d.initY + (dy / (d.boxH * 0.76)) * 100, -50, 50),
+      })
+    } else if (d.kind === 'drop') {
+      patch({
+        dropOffsetX: clampVal(d.initX + (dx / d.boxW) * 100, -50, 50),
+        dropOffsetY: clampVal(d.initY + (dy / d.boxH) * 100, -50, 50),
+      })
+    } else if (d.kind === 'claw') {
+      patch({
+        clawOffsetX: clampVal(d.initX + (dx / d.boxW) * 100, -90, 90),
+        clawOffsetY: clampVal(d.initY + (dy / d.boxH) * 100, -90, 90),
+      })
+    } else if (d.kind === 'wheel') {
+      patch({
+        wheelOffsetX: clampVal(d.initX + (dx / d.boxW) * 100, -90, 90),
+        wheelOffsetY: clampVal(d.initY + (dy / d.boxH) * 100, -90, 90),
+      })
+    } else if (d.kind === 'bossBar') {
+      patchHud({
+        overlayBossBarOffsetX: clampVal(d.initX + dx / 0.28, -400, 400),
+        overlayBossBarOffsetY: clampVal(d.initY + dy / 0.28, -400, 400),
+      })
+    } else if (d.kind === 'deck') {
+      patchHud({
+        overlayDeckOffsetX: clampVal(d.initX + dx / 0.28, -400, 400),
+        overlayDeckOffsetY: clampVal(d.initY + dy / 0.28, -400, 400),
+      })
+    } else if (d.kind === 'bossCard') {
+      patchHud({
+        overlayBossCardOffsetX: clampVal(d.initX + dx / 0.28, -400, 400),
+        overlayBossCardOffsetY: clampVal(d.initY + dy / 0.28, -400, 400),
+      })
+    }
+  }
+
+  function endDrag(e: ReactPointerEvent<HTMLDivElement>) {
+    if (!dragRef.current) return
+    e.stopPropagation()
+    try { e.currentTarget.releasePointerCapture(e.pointerId) } catch { /* ignore */ }
+    dragRef.current = null
+    setDraggingId(null)
   }
 
   async function importDevHud() {
@@ -739,31 +816,48 @@ export function AdminOverlayControls({ saved, revision, busy, onSave }: {
         {hudNotice && <p className="admin-notice" role="status">{hudNotice}</p>}
       </article>
 
-      <div style={{
-        position: 'relative',
-        width: 'min(100%, 560px)',
-        aspectRatio: '16 / 9',
-        containerType: 'size',
-        borderRadius: 12,
-        border: '1px solid #594378',
-        background: 'radial-gradient(ellipse at center, #251a38, #110b1b)',
-        overflow: 'hidden',
-        marginBlock: 12,
-      }} aria-label="OBS 16:9 esikatselu">
-        <div style={{
-          position: 'absolute',
-          inset: '12% 16%',
-          borderRadius: 10,
-          border: '2px dashed #c89bff',
-          background: '#68449938',
-          display: 'grid',
-          placeItems: 'center',
-          color: '#efe0ff',
-          fontSize: 13,
-          fontWeight: 700,
-          transform: `translate(${current.tableOffsetX}%, ${current.tableOffsetY}%) scale(${current.tableScale})`,
-          transformOrigin: 'center center',
-        }}>
+      <p className="admin-muted" style={{ margin: '10px 0 4px', fontSize: 12 }}>
+        💡 <b>Vedä ja siirrä hiirellä:</b> Klikkaa ja raahaa Kourakonetta, Onnenpyörää, Arkkua, Raidipöytää tai HUD-elementtejä suoraan esikatseluruudussa ja tallenna lopuksi alta.
+      </p>
+      <div
+        ref={previewBoxRef}
+        style={{
+          position: 'relative',
+          width: 'min(100%, 560px)',
+          aspectRatio: '16 / 9',
+          containerType: 'size',
+          borderRadius: 12,
+          border: '1px solid #594378',
+          background: 'radial-gradient(ellipse at center, #251a38, #110b1b)',
+          overflow: 'hidden',
+          marginBlock: 8,
+          userSelect: 'none',
+          touchAction: 'none',
+        }}
+        aria-label="OBS 16:9 esikatselu"
+      >
+        <div
+          title="Vedä siirtääksesi raidipöytää"
+          onPointerDown={startDrag('table', current.tableOffsetX, current.tableOffsetY)}
+          onPointerMove={moveDrag}
+          onPointerUp={endDrag}
+          onPointerCancel={endDrag}
+          style={{
+            position: 'absolute',
+            inset: '12% 16%',
+            borderRadius: 10,
+            border: draggingId === 'table' ? '2px solid #f0d6ff' : '2px dashed #c89bff',
+            background: '#68449938',
+            display: 'grid',
+            placeItems: 'center',
+            color: '#efe0ff',
+            fontSize: 13,
+            fontWeight: 700,
+            cursor: draggingId === 'table' ? 'grabbing' : 'grab',
+            transform: `translate(${current.tableOffsetX}%, ${current.tableOffsetY}%) scale(${current.tableScale})`,
+            transformOrigin: 'center center',
+          }}
+        >
           Raidipöytä ({Math.round(current.tableScale * 100)}%)
         </div>
         {(() => {
@@ -774,65 +868,119 @@ export function AdminOverlayControls({ saved, revision, busy, onSave }: {
           const ox = a.includes('left') ? 'left' : a.includes('right') ? 'right' : 'center'
           const oy = a.startsWith('bottom') ? 'bottom' : 'top'
           return (
-            <div style={{
-              position: 'absolute',
-              ...pos,
-              width: '32%',
-              aspectRatio: '100 / 42',
-              borderRadius: 6,
-              border: '2px solid #ffd47a',
-              background: '#112a36e0',
-              color: '#ffe9b0',
-              fontSize: 11,
-              fontWeight: 700,
-              display: 'grid',
-              placeItems: 'center',
-              transform: `${pos.tx ? `translateX(${pos.tx}) ` : ''}translate(${cx}cqw, ${cy}cqh) scale(${current.dropScale})`,
-              transformOrigin: `${ox} ${oy}`,
-            }}>
+            <div
+              title="Vedä siirtääksesi aarrearkkua"
+              onPointerDown={startDrag('drop', current.dropOffsetX, current.dropOffsetY)}
+              onPointerMove={moveDrag}
+              onPointerUp={endDrag}
+              onPointerCancel={endDrag}
+              style={{
+                position: 'absolute',
+                ...pos,
+                width: '32%',
+                aspectRatio: '100 / 42',
+                borderRadius: 6,
+                border: '2px solid #ffd47a',
+                boxShadow: draggingId === 'drop' ? '0 0 14px #ffd47a' : undefined,
+                background: '#112a36e0',
+                color: '#ffe9b0',
+                fontSize: 11,
+                fontWeight: 700,
+                display: 'grid',
+                placeItems: 'center',
+                cursor: draggingId === 'drop' ? 'grabbing' : 'grab',
+                transform: `${pos.tx ? `translateX(${pos.tx}) ` : ''}translate(${cx}cqw, ${cy}cqh) scale(${current.dropScale})`,
+                transformOrigin: `${ox} ${oy}`,
+              }}
+            >
               📦 Arkku · !claim
             </div>
           )
         })()}
         {currentHud.overlayBossBarEnabled && (() => {
           const p = anchorPos[currentHud.overlayBossBarAnchor]
-          return <div style={{
-            position: 'absolute', ...p, padding: '3px 10px', borderRadius: 6,
-            border: '1px solid #ff8c8c', background: '#4a121ce0', color: '#ffd8d8', fontSize: 10, fontWeight: 700,
-            transform: `${p.tx ? `translateX(${p.tx}) ` : ''}translate(${Math.round(currentHud.overlayBossBarOffsetX * 0.28)}px, ${Math.round(currentHud.overlayBossBarOffsetY * 0.28)}px) scale(${currentHud.overlayBossBarScale})`,
-          }}>❤️ Boss HP</div>
+          return <div
+            title="Vedä siirtääksesi Boss HP -palkkia"
+            onPointerDown={startDrag('bossBar', currentHud.overlayBossBarOffsetX, currentHud.overlayBossBarOffsetY)}
+            onPointerMove={moveDrag}
+            onPointerUp={endDrag}
+            onPointerCancel={endDrag}
+            style={{
+              position: 'absolute', ...p, padding: '3px 10px', borderRadius: 6,
+              border: '1px solid #ff8c8c', background: '#4a121ce0', color: '#ffd8d8', fontSize: 10, fontWeight: 700,
+              boxShadow: draggingId === 'bossBar' ? '0 0 12px #ff8c8c' : undefined,
+              cursor: draggingId === 'bossBar' ? 'grabbing' : 'grab',
+              transform: `${p.tx ? `translateX(${p.tx}) ` : ''}translate(${Math.round(currentHud.overlayBossBarOffsetX * 0.28)}px, ${Math.round(currentHud.overlayBossBarOffsetY * 0.28)}px) scale(${currentHud.overlayBossBarScale})`,
+            }}
+          >❤️ Boss HP</div>
         })()}
         {currentHud.overlayDeckEnabled && (() => {
           const p = anchorPos[currentHud.overlayDeckAnchor]
-          return <div style={{
-            position: 'absolute', ...p, padding: '4px 10px', borderRadius: 6,
-            border: '1px solid #8ad8ff', background: '#10283de0', color: '#d7f0ff', fontSize: 10, fontWeight: 700,
-            transform: `${p.tx ? `translateX(${p.tx}) ` : ''}translate(${Math.round(currentHud.overlayDeckOffsetX * 0.28)}px, ${Math.round(currentHud.overlayDeckOffsetY * 0.28)}px) scale(${currentHud.overlayDeckScale})`,
-          }}>🃏 Pelikortit ({currentHud.overlayDeckLayout})</div>
+          return <div
+            title="Vedä siirtääksesi pelikortteja"
+            onPointerDown={startDrag('deck', currentHud.overlayDeckOffsetX, currentHud.overlayDeckOffsetY)}
+            onPointerMove={moveDrag}
+            onPointerUp={endDrag}
+            onPointerCancel={endDrag}
+            style={{
+              position: 'absolute', ...p, padding: '4px 10px', borderRadius: 6,
+              border: '1px solid #8ad8ff', background: '#10283de0', color: '#d7f0ff', fontSize: 10, fontWeight: 700,
+              boxShadow: draggingId === 'deck' ? '0 0 12px #8ad8ff' : undefined,
+              cursor: draggingId === 'deck' ? 'grabbing' : 'grab',
+              transform: `${p.tx ? `translateX(${p.tx}) ` : ''}translate(${Math.round(currentHud.overlayDeckOffsetX * 0.28)}px, ${Math.round(currentHud.overlayDeckOffsetY * 0.28)}px) scale(${currentHud.overlayDeckScale})`,
+            }}
+          >🃏 Pelikortit ({currentHud.overlayDeckLayout})</div>
         })()}
         {currentHud.overlayBossCardEnabled && (() => {
           const p = anchorPos[currentHud.overlayBossCardAnchor]
-          return <div style={{
-            position: 'absolute', ...p, padding: '4px 8px', borderRadius: 6,
-            border: '1px solid #ff6b6b', background: '#3a0e19e0', color: '#ffc9c9', fontSize: 10, fontWeight: 700,
-            transform: `${p.tx ? `translateX(${p.tx}) ` : ''}translate(${Math.round(currentHud.overlayBossCardOffsetX * 0.28)}px, ${Math.round(currentHud.overlayBossCardOffsetY * 0.28)}px) scale(${currentHud.overlayBossCardScale})`,
-          }}>👹 Bossikortti</div>
+          return <div
+            title="Vedä siirtääksesi bossikorttia"
+            onPointerDown={startDrag('bossCard', currentHud.overlayBossCardOffsetX, currentHud.overlayBossCardOffsetY)}
+            onPointerMove={moveDrag}
+            onPointerUp={endDrag}
+            onPointerCancel={endDrag}
+            style={{
+              position: 'absolute', ...p, padding: '4px 8px', borderRadius: 6,
+              border: '1px solid #ff6b6b', background: '#3a0e19e0', color: '#ffc9c9', fontSize: 10, fontWeight: 700,
+              boxShadow: draggingId === 'bossCard' ? '0 0 12px #ff6b6b' : undefined,
+              cursor: draggingId === 'bossCard' ? 'grabbing' : 'grab',
+              transform: `${p.tx ? `translateX(${p.tx}) ` : ''}translate(${Math.round(currentHud.overlayBossCardOffsetX * 0.28)}px, ${Math.round(currentHud.overlayBossCardOffsetY * 0.28)}px) scale(${currentHud.overlayBossCardScale})`,
+            }}
+          >👹 Bossikortti</div>
         })()}
         {(() => {
           const p = anchorPos[current.clawAnchor ?? 'bottom-left']
-          return <div style={{
-            position: 'absolute', ...p, padding: '4px 9px', borderRadius: 7,
-            border: '1.5px solid #45ebff', background: '#170a2ce6', color: '#8ef5ff', fontSize: 10, fontWeight: 700,
-            transform: `${p.tx ? `translateX(${p.tx}) ` : ''}translate(${current.clawOffsetX ?? 0}cqw, ${current.clawOffsetY ?? 0}cqh) scale(${current.clawScale ?? 1})`,
-          }}>🦾 Kourakone (!grab)</div>
+          return <div
+            title="Vedä siirtääksesi Kourakonetta"
+            onPointerDown={startDrag('claw', current.clawOffsetX ?? 0, current.clawOffsetY ?? 0)}
+            onPointerMove={moveDrag}
+            onPointerUp={endDrag}
+            onPointerCancel={endDrag}
+            style={{
+              position: 'absolute', ...p, padding: '5px 10px', borderRadius: 7, zIndex: draggingId === 'claw' ? 10 : 4,
+              border: '1.5px solid #45ebff', background: '#170a2ce6', color: '#8ef5ff', fontSize: 10, fontWeight: 700,
+              boxShadow: draggingId === 'claw' ? '0 0 14px #45ebff' : undefined,
+              cursor: draggingId === 'claw' ? 'grabbing' : 'grab',
+              transform: `${p.tx ? `translateX(${p.tx}) ` : ''}translate(${current.clawOffsetX ?? 0}cqw, ${current.clawOffsetY ?? 0}cqh) scale(${current.clawScale ?? 1})`,
+            }}
+          >🦾 Kourakone (!grab)</div>
         })()}
         {(() => {
           const p = anchorPos[current.wheelAnchor ?? 'bottom-right']
-          return <div style={{
-            position: 'absolute', ...p, padding: '4px 9px', borderRadius: 7,
-            border: '1.5px solid #ff90ff', background: '#2a0b38e6', color: '#ffd9ff', fontSize: 10, fontWeight: 700,
-            transform: `${p.tx ? `translateX(${p.tx}) ` : ''}translate(${current.wheelOffsetX ?? 0}cqw, ${current.wheelOffsetY ?? 0}cqh) scale(${current.wheelScale ?? 1})`,
-          }}>🎡 Onnenpyörä (!gamble)</div>
+          return <div
+            title="Vedä siirtääksesi Onnenpyörää"
+            onPointerDown={startDrag('wheel', current.wheelOffsetX ?? 0, current.wheelOffsetY ?? 0)}
+            onPointerMove={moveDrag}
+            onPointerUp={endDrag}
+            onPointerCancel={endDrag}
+            style={{
+              position: 'absolute', ...p, padding: '5px 10px', borderRadius: 7, zIndex: draggingId === 'wheel' ? 10 : 4,
+              border: '1.5px solid #ff90ff', background: '#2a0b38e6', color: '#ffd9ff', fontSize: 10, fontWeight: 700,
+              boxShadow: draggingId === 'wheel' ? '0 0 14px #ff90ff' : undefined,
+              cursor: draggingId === 'wheel' ? 'grabbing' : 'grab',
+              transform: `${p.tx ? `translateX(${p.tx}) ` : ''}translate(${current.wheelOffsetX ?? 0}cqw, ${current.wheelOffsetY ?? 0}cqh) scale(${current.wheelScale ?? 1})`,
+            }}
+          >🎡 Onnenpyörä (!gamble)</div>
         })()}
         <div style={{
           position: 'absolute',
@@ -909,12 +1057,12 @@ export function AdminOverlayControls({ saved, revision, busy, onSave }: {
           </label>
           <label className="admin-field">
             <span>Hienosäätö X: <b>{current.clawOffsetX ?? 0} %</b></span>
-            <input type="range" min={-50} max={50} step={1} value={current.clawOffsetX ?? 0}
+            <input type="range" min={-90} max={90} step={1} value={current.clawOffsetX ?? 0}
               onChange={e => patch({ clawOffsetX: e.currentTarget.valueAsNumber })} />
           </label>
           <label className="admin-field">
             <span>Hienosäätö Y: <b>{current.clawOffsetY ?? 0} %</b></span>
-            <input type="range" min={-50} max={50} step={1} value={current.clawOffsetY ?? 0}
+            <input type="range" min={-90} max={90} step={1} value={current.clawOffsetY ?? 0}
               onChange={e => patch({ clawOffsetY: e.currentTarget.valueAsNumber })} />
           </label>
           <a className="button-link" href={`${basePath}overlay/?preview=1&mode=claw`} target="_blank" rel="noreferrer">
@@ -937,12 +1085,12 @@ export function AdminOverlayControls({ saved, revision, busy, onSave }: {
           </label>
           <label className="admin-field">
             <span>Hienosäätö X: <b>{current.wheelOffsetX ?? 0} %</b></span>
-            <input type="range" min={-50} max={50} step={1} value={current.wheelOffsetX ?? 0}
+            <input type="range" min={-90} max={90} step={1} value={current.wheelOffsetX ?? 0}
               onChange={e => patch({ wheelOffsetX: e.currentTarget.valueAsNumber })} />
           </label>
           <label className="admin-field">
             <span>Hienosäätö Y: <b>{current.wheelOffsetY ?? 0} %</b></span>
-            <input type="range" min={-50} max={50} step={1} value={current.wheelOffsetY ?? 0}
+            <input type="range" min={-90} max={90} step={1} value={current.wheelOffsetY ?? 0}
               onChange={e => patch({ wheelOffsetY: e.currentTarget.valueAsNumber })} />
           </label>
           <a className="button-link" href={`${basePath}overlay/?preview=1&mode=wheel`} target="_blank" rel="noreferrer">

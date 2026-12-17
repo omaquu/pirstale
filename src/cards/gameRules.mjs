@@ -122,13 +122,13 @@ export function normalizeOverlayRules(raw) {
     promoIntervalMinutes: Math.round(clampNumber(source.promoIntervalMinutes, 0, 480, 150)),
     /** @type {'top-right' | 'top-left' | 'bottom-right' | 'bottom-left' | 'top-center' | 'bottom-center'} */
     clawAnchor: OVERLAY_ANCHORS.includes(source.clawAnchor) ? source.clawAnchor : 'bottom-left',
-    clawOffsetX: clampNumber(source.clawOffsetX, -50, 50, 0),
-    clawOffsetY: clampNumber(source.clawOffsetY, -50, 50, 0),
+    clawOffsetX: clampNumber(source.clawOffsetX, -90, 90, 0),
+    clawOffsetY: clampNumber(source.clawOffsetY, -90, 90, 0),
     clawScale: clampNumber(source.clawScale, 0.35, 1.5, 1),
     /** @type {'top-right' | 'top-left' | 'bottom-right' | 'bottom-left' | 'top-center' | 'bottom-center'} */
     wheelAnchor: OVERLAY_ANCHORS.includes(source.wheelAnchor) ? source.wheelAnchor : 'bottom-right',
-    wheelOffsetX: clampNumber(source.wheelOffsetX, -50, 50, 0),
-    wheelOffsetY: clampNumber(source.wheelOffsetY, -50, 50, 0),
+    wheelOffsetX: clampNumber(source.wheelOffsetX, -90, 90, 0),
+    wheelOffsetY: clampNumber(source.wheelOffsetY, -90, 90, 0),
     wheelScale: clampNumber(source.wheelScale, 0.35, 1.5, 1),
     hud: normalizeOverlayHud(source.hud),
     render: normalizeRaidRender(source.render),

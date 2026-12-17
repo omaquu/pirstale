@@ -181,14 +181,14 @@ test('Admin open_raid opens a 1-12p recruitment lobby, dynamically scales HP, an
         rotation: ['kitt', 'spider', 'iki-turso'],
         balance: { kitt: { damageMultiplier: 1, durabilityMultiplier: 1, hpMultiplier: 1 } },
         rewards: { kitt: { equipDropMult: 0, heroDropMult: 3, rarityBonus: 35, goldReward: 3 } },
-        seasonPacks: ['cyberpunk'],
+        seasonPacks: ['usvavala'],
       },
       expectedRevision: 0,
     },
   })
   assert.equal(rulesRes.status, 200)
   assert.equal(rulesRes.body.rules.bosses.rewards.kitt.goldReward, 3)
-  assert.deepEqual(rulesRes.body.rules.bosses.seasonPacks, ['cyberpunk'])
+  assert.deepEqual(rulesRes.body.rules.bosses.seasonPacks, ['usvavala'])
 
   // Open a real recruitment lobby (PLAY_CARD) waiting for players to join
   const openRes = await engine.handleRequest({
@@ -245,26 +245,26 @@ test('Admin open_raid opens a 1-12p recruitment lobby, dynamically scales HP, an
     bossMaxHp: 25000,
     slots: makeGroup(12, 5000),
     bossRewards: { equipDropMult: 0, heroDropMult: 3, rarityBonus: 35, goldReward: 3 },
-    seasonPacks: ['cyberpunk'],
+    seasonPacks: ['usvavala'],
   }, () => 1)
   const soloBossMoves = soloBattle.timeline.filter(ev => ev.kind === 'kitt_move').length
   const fullBossMoves = fullBattle.timeline.filter(ev => ev.kind === 'kitt_move').length
   assert.ok(fullBossMoves > soloBossMoves, `Expected 12p extra boss attacks (${fullBossMoves}) > 1p (${soloBossMoves})`)
 
-  // Verify custom goldReward (3 coins) & seasonPacks (['cyberpunk'] only!) on victory
+  // Verify custom goldReward (3 coins) & seasonPacks (['usvavala'] only!) on victory
   const winBattle = resolveBattle({
     bossId: 'kitt',
     bossName: 'K.I.T.T.',
     bossMaxHp: 10,
     slots: makeGroup(5, 5000),
     bossRewards: { equipDropMult: 0, heroDropMult: 3, rarityBonus: 35, goldReward: 3 },
-    seasonPacks: ['cyberpunk'],
+    seasonPacks: ['usvavala'],
   }, () => 6)
   assert.equal(winBattle.winner, 'party')
   const totalGold = winBattle.combatReport.reduce((sum, entry) => sum + (entry.goldWon ?? 0), 0)
   assert.ok(Math.abs(totalGold - 3) < 0.05, `Expected ~3 gold total payout, got ${totalGold}`)
   assert.ok(winBattle.chestDrops.length > 0, 'Expected hero pack drops from seasonPacks')
-  assert.ok(winBattle.chestDrops.every(d => d.packId === 'cyberpunk'), 'Only selected season pack (cyberpunk) may drop')
+  assert.ok(winBattle.chestDrops.every(d => d.packId === 'usvavala'), 'Only selected season pack (usvavala) may drop')
 })
 
 test('Seasons keep separate rotations, per-boss baseHp/extraAttackMax & packs, and queueNext sets the next scheduled boss', async (t) => {
@@ -286,7 +286,7 @@ test('Seasons keep separate rotations, per-boss baseHp/extraAttackMax & packs, a
             rotation: ['iki-turso', 'spider', 'kitt'],
             balance: { kitt: { damageMultiplier: 1, durabilityMultiplier: 1, hpMultiplier: 1 } },
             rewards: { kitt: { baseHp: 680, extraAttackMax: 0.5, equipDropMult: 1.42, heroDropMult: 1.4, rarityBonus: 22, goldReward: 1 } },
-            seasonPacks: ['equipment', 'cyberpunk'],
+            seasonPacks: ['equipment', 'usvavala'],
           },
           {
             id: 'season-2',
@@ -294,7 +294,7 @@ test('Seasons keep separate rotations, per-boss baseHp/extraAttackMax & packs, a
             rotation: ['kitt'],
             balance: { kitt: { damageMultiplier: 1.25, durabilityMultiplier: 1, hpMultiplier: 1 } },
             rewards: { kitt: { baseHp: 900, extraAttackMax: 0.75, equipDropMult: 2, heroDropMult: 2, rarityBonus: 30, goldReward: 2 } },
-            seasonPacks: ['weapons', 'vaporwave'],
+            seasonPacks: ['weapons', 'equipment'],
           },
         ],
       },
@@ -306,7 +306,7 @@ test('Seasons keep separate rotations, per-boss baseHp/extraAttackMax & packs, a
   assert.deepEqual(saveRes.body.rules.bosses.rotation, ['kitt'])
   assert.equal(saveRes.body.rules.bosses.rewards.kitt.baseHp, 900)
   assert.equal(saveRes.body.rules.bosses.rewards.kitt.extraAttackMax, 0.75)
-  assert.deepEqual(saveRes.body.rules.bosses.seasonPacks, ['weapons', 'vaporwave'])
+  assert.deepEqual(saveRes.body.rules.bosses.seasonPacks, ['weapons', 'equipment'])
 
   // Queue Varjolukki as next boss -> publicTableState.nextBoss.bossId reports 'spider' & next hour spawns 'spider'!
   const queueRes = await engine.handleRequest({

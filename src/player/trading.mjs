@@ -1,4 +1,5 @@
-import { availableHeroPacks, findHeroPack } from '../cards/heroPacks.mjs'
+import { releasedOffers } from '../cards/packRelease.mjs'
+import { findHeroPack } from '../cards/heroPacks.mjs'
 import { packHasCards } from '../cards/packPools.mjs'
 
 export const dayMs = 86_400_000
@@ -23,15 +24,7 @@ export const listingPrice = (listing) => Math.max(1, Math.round(listing.priceCen
 
 export function shopStock(now, purchases, rules) {
   const day = Math.floor(now / dayMs)
-  const heroPacks = availableHeroPacks(rules)
-  const heroOffer = heroPacks[day % heroPacks.length]
-  const dailyOffers = [
-    { id: equipmentPack.id, priceCents: 200, limit: 2 },
-    { id: weaponPack.id, priceCents: 350, limit: 2 },
-    { id: classicPack.id, priceCents: 400, limit: 2 },
-    { id: betaPack.id, priceCents: 500, limit: 1 },
-    ...(heroOffer ? [{ id: heroOffer.id, priceCents: 500, limit: 1 }] : []),
-  ]
+  const dailyOffers = releasedOffers
   return {
     day,
     resetsAt: (day + 1) * dayMs,

@@ -14,6 +14,7 @@ const modes = [
   {title:'Usvavalan näytös',art:'halla',query:'mode=showcase&hud=1&mapPixel=3&playerFx=1',text:'12 sankaria haastaa vuorotellen Minotauruksen ja Kalman. Pyörii itsestään ilman tilejä. Katsojat eivät voi liittyä näytökseen.'},
   {title:'Katsojaraidi',art:'kaiku',query:'hud=1&mapPixel=3&playerFx=1',text:'Näyttää palvelimen yhteisen pöydän. Avaa kierros Raidikeskuksessa ja jaa pelaajasivu katsojille. Tyhjä lähde on levossa läpinäkyvä.'},
   ...maps,
+  {title:'Tuntilöytö',art:'sointu',query:'mode=drop',text:'Erillinen läpinäkyvä ilmoituslähde. Ota OBS:n ääni käyttöön. Palvelin tarvitsee oman chat-valtuutuksen. Esikatselu on äänitesti eikä anna oikeaa pakkaa.'},
 ]
 const isLocal=['localhost','127.0.0.1','[::1]'].includes(location.hostname)
 
@@ -52,10 +53,10 @@ export default function StreamDemo() {
   }
   return <main className="stream-demo">
     <div className="stream-wrap">
-      <header><img src={pirstaleLogo} alt="Pirstale"/><span>STRIIMIDEMO</span><a href={new URL('admin/?studio=1',base).href}>Raidikeskus ↗</a></header>
+      <header><img src={pirstaleLogo} alt="Pirstale"/><span>STRIIMIDEMO</span><a href={new URL('admin/#bosses',base).href}>Ylläpito ↗</a></header>
       <div className="stream-grid">
         <section><small>01　/　LÄHDE</small><h1>Valitse lähetys</h1>
-          {modes.map((m,i)=><button key={m.query} aria-pressed={i===selected} onClick={()=>select(i)}><img alt="" src={new URL(`cards/nyx/usvavala/${m.art}.webp`,base).href}/><span>{m.title}</span><b>{i===1?'YHTEINEN':'DEMO'}</b></button>)}
+          {modes.map((m,i)=><button key={m.query} aria-pressed={i===selected} onClick={()=>select(i)}><img alt="" src={new URL(`cards/nyx/usvavala/${m.art}.webp`,base).href}/><span>{m.title}</span><b>{i===1||m.query==='mode=drop'?'YHTEINEN':'DEMO'}</b></button>)}
         </section>
         <article><small>02　/　OBS · SELAINLÄHDE</small><h2>{mode.title}</h2><p>{mode.text}</p>
           <LinkField key={url} label="Selainlähteen osoite · 1920 × 1080" value={url}/>

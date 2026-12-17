@@ -1,4 +1,5 @@
 import { packArt } from '../cards/artUrls'
+import { releasedPack } from '../cards/packRelease.mjs'
 import { availableHeroPacks, findHeroPack, heroPacks } from '../cards/heroPacks.mjs'
 import { workshopFetch } from '../cards/practice'
 import { weatherDescription } from '../cards/raidWeather.mjs'
@@ -150,6 +151,7 @@ export function PlayerInventory({
   const ownedPacks: OwnedPackEntry[] = []
 
   for (const pack of boosterPacks) {
+    if (!releasedPack(pack.id)) continue
     seenPackIds.add(pack.id)
     const count = pack.id === equipmentPack.id ? (table?.packs ?? 0) : (packInv[pack.id] ?? 0)
     if (count > 0) {
@@ -167,6 +169,7 @@ export function PlayerInventory({
   }
 
   for (const pack of heroPacks) {
+    if (!releasedPack(pack.id)) continue
     seenPackIds.add(pack.id)
     const count = packInv[pack.id] ?? 0
     if (count > 0) {
@@ -185,7 +188,7 @@ export function PlayerInventory({
 
   for (const [id, rawCount] of Object.entries(packInv)) {
     const count = Number(rawCount ?? 0)
-    if (count <= 0 || seenPackIds.has(id)) continue
+    if (!releasedPack(id) || count <= 0 || seenPackIds.has(id)) continue
     seenPackIds.add(id)
     const meta = findShopPack(id) ?? findHeroPack(id)
     const isBooster = boosterIds.has(id)
@@ -202,9 +205,7 @@ export function PlayerInventory({
   }
 
   if ((table?.characterPacks ?? 0) > 0) {
-    const activePool = availableHeroPacks(table?.rules)
-    const fallbackPool = activePool.length ? activePool : heroPacks
-    const freeTheme = fallbackPool.find((p) => !(packInv[p.id] ?? 0)) ?? fallbackPool[0]
+    const freeTheme = availableHeroPacks(table?.rules?.catalog)[0]
     if (freeTheme) {
       ownedPacks.push({
         key: 'char-voucher',

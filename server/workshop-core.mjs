@@ -1,3 +1,4 @@
+import { releasedPack, packRelease } from '../src/cards/packRelease.mjs'
 import { betaCardSet, classicDrawPools, drawPack, eligibleGear, packCounts, packHasCards } from '../src/cards/packPools.mjs'
 import { readGameRules, updateGameRules } from '../src/cards/gameRules.mjs'
 import { cardDrawWeight } from '../src/cards/cardDropOdds.mjs'
@@ -2578,7 +2579,7 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
 
 /**
  * Runtime-agnostic workshop engine backed by an async storage adapter.
- * @param {{ storage: any, playWindowMs?: number, rewardWindowMs?: number, onBroadcast?: ((pub: any) => void) | null, allowPreviewBosses?: boolean, showcase?: boolean }} options
+ * @param {{ storage: any, playWindowMs?: number, rewardWindowMs?: number, onBroadcast?: ((pub: any) => void) | null, allowPreviewBosses?: boolean, showcase?: boolean, chatDrops?: boolean }} options
  */
 export function createWorkshopEngine({
   storage,
@@ -2587,6 +2588,7 @@ export function createWorkshopEngine({
   onBroadcast = null,
   allowPreviewBosses = false,
   showcase = false,
+  chatDrops = false,
 }) {
   const selectableBossId = allowPreviewBosses ? raidBossId : liveRaidBossId
   function rewardPhase(previous, now) {
@@ -2598,6 +2600,9 @@ export function createWorkshopEngine({
   async function loadTable(now) {
     const saved = await storage.getTable()
     if (saved && saved.version === 6 && saved.round) {
+      if (saved.rules?.bosses && saved.rules.packRelease !== packRelease) {
+        saved.rules = readGameRules(saved.rules)
+      }
       // Preserve recruited cards. Already-resolved legacy battles must settle their recorded payouts.
       if ((saved.round.phase === 'IDLE' || saved.round.phase === 'PLAY_CARD') && selectableBossId(saved.round.bossId) !== saved.round.bossId) {
         const previous = saved.round
@@ -3035,6 +3040,7 @@ export function createWorkshopEngine({
       if (query.has('market') && storage.listPackListings) {
         const listings = await storage.listPackListings(isKey(key) ? key : null, now)
         const marketListings = listings
+          .filter(listing => listing.seller === key || listing.escrow || releasedPack(listing.packId))
           .filter((listing) => listing.seller !== merchantSeller && (listing.seller === key || !listing.expiresAt || listing.expiresAt > now))
           .map(({ seller, escrow, ...listing }) => ({
             ...listing, own: seller === key, currentPriceCents: listingPrice(listing),
@@ -3197,7 +3203,7 @@ export function createWorkshopEngine({
           listingToAdd = { ...base, packId: equipmentPack.id }
         } else {
           const pack = findShopPack(input.packId)
-          if (!pack || !(stock[pack.id] > 0)) return { status: 409 }
+          if (!pack || !releasedPack(pack.id) || !(stock[pack.id] > 0)) return { status: 409 }
           stock[pack.id] -= 1
           listingToAdd = { ...base, packId: pack.id }
         }
@@ -3213,6 +3219,7 @@ export function createWorkshopEngine({
         if (!isKey(input.listingId)) return { status: 400 }
         const listing = await storage.getPackListing(input.listingId)
         if (!listing || listing.seller === merchantSeller) return { status: 409 }
+        if (input.kind !== 'cancel' && !listing.escrow && !releasedPack(listing.packId)) return { status: 409 }
         const own = listing.seller === key
         if (input.kind === 'buy' ? own : !own) return { status: 403 }
         const expired = listing.expiresAt && listing.expiresAt <= now
@@ -3558,7 +3565,7 @@ export function createWorkshopEngine({
         const last = await storage.getAttendance(key)
         if (last !== null && now - last < 15000) return respond(privateData(profile))
         await storage.setAttendance(key, now)
-        if (last === null || now - last > 90000) return respond(privateData(profile))
+        if (chatDrops || last === null || now - last > 90000) return respond(privateData(profile))
         const total = (profile.watchMs ?? 0) + now - last
         const earned = Math.floor(total / 3600000) - Math.floor((profile.watchMs ?? 0) / 3600000)
         const next = { ...profile, watchMs: total, heroPackInventory: grantHeroPacks(profile.heroPackInventory, earned, Math.random, catalogRules) }

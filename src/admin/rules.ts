@@ -64,7 +64,7 @@ export type CatalogStatus = 'approved' | 'pending' | 'vaulted'
 export type CardRule = { status?: CatalogStatus; weight?: number; stats?: Record<string, number> }
 export type PackRule = { status?: CatalogStatus; weight?: number; raidChance?: number; cardWeights?: Record<string, number> }
 export type CatalogRules = { cards: Record<string, CardRule>; packs: Record<string, PackRule> }
-export type GameRules = { revision?: number; bosses: BossRules; catalog: CatalogRules }
+export type GameRules = { revision?: number; packRelease?: string; bosses: BossRules; catalog: CatalogRules }
 export type RulePatch = {
   bosses?: BossRules
   catalog?: {

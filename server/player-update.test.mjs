@@ -67,7 +67,7 @@ test('market purchases are exclusive, spin receipts are idempotent and raid IDs 
   const [seller, buyer, rival] = Array.from({ length: 3 }, () => crypto.randomUUID())
   for (const id of [seller, buyer, rival]) {
     ledger.set(id, normalizeProfile({ packs: 1, characterPacks: 0, unique: [], gold: 5,
-      heroPackInventory: id === seller ? { cyberpunk: 1 } : {} }))
+      heroPackInventory: id === seller ? { usvavala: 1 } : {} }))
   }
   const engine = createWorkshopEngine({ storage: {
     ...createEconomyLedger(() => ledger, (next) => { ledger = next }),
@@ -78,7 +78,7 @@ test('market purchases are exclusive, spin receipts are idempotent and raid IDs 
   } })
   const req = (method, query, input) => engine.handleRequest({ method, query: new URLSearchParams(query), input })
   const act = (profile, payload) => req('POST', 'economy=1', { profile, action: crypto.randomUUID(), ...payload })
-  assert.equal((await act(seller, { kind: 'list', packId: 'cyberpunk', priceCents: 250 })).status, 200)
+  assert.equal((await act(seller, { kind: 'list', packId: 'usvavala', priceCents: 250 })).status, 200)
   const { marketListings: [listing] } = (await req('GET', 'market=1&profile=' + seller)).body
   assert.equal(listing.own, true)
   assert.equal('seller' in listing, false)
@@ -90,8 +90,8 @@ test('market purchases are exclusive, spin receipts are idempotent and raid IDs 
   assert.deepEqual(first.body.economyResult, retry.body.economyResult)
   assert.equal(first.body.economyResult.symbols.length, 3)
   assert.equal(ledger.get(buyer).gold, 1.5 + (first.body.economyResult.goldWon ?? 0))
-  const open = await req('POST', 'character=1', { profile: buyer, packId: 'cyberpunk', action: crypto.randomUUID() })
-  assert.equal(open.body.characterLoot.packId, 'cyberpunk')
+  const open = await req('POST', 'character=1', { profile: buyer, packId: 'usvavala', action: crypto.randomUUID() })
+  assert.equal(open.body.characterLoot.packId, 'usvavala')
   assert.equal(open.body.loot.length, 2)
   table.round.phase = 'IDLE'
   assert.equal((await req('POST','join=1',{...starterDraft, profile:buyer})).status,409)
@@ -142,10 +142,10 @@ test('market purchases are exclusive, spin receipts are idempotent and raid IDs 
   assert.ok(inventory.offers.find(offer => offer.id === 'equipment').priceCents < themed[0].priceCents)
 })
 
-test('a Beta pack grants one hero, weapon and equipment card exactly once', async () => {
+test('an Usvavala purchase grants one hero and two equipment cards exactly once', async () => {
   const profile = crypto.randomUUID()
   let table = makeInitialTableState()
-  let ledger = new Map([[profile, normalizeProfile({ gold: 10 })]])
+  let ledger = new Map([[profile, normalizeProfile({ gold: 10, characterPacks: 0 })]])
   const initialHeroCount = ledger.get(profile).heroes.length
   const engine = createWorkshopEngine({ storage: {
     ...createEconomyLedger(() => ledger, (next) => { ledger = next }),
@@ -155,34 +155,33 @@ test('a Beta pack grants one hero, weapon and equipment card exactly once', asyn
     setProfile: async (id, value) => ledger.set(id, value),
   } })
   const post = (query, input = {}) => engine.handleRequest({
-    method: 'POST', query: new URLSearchParams(query), input: { profile, action: crypto.randomUUID(), packId: 'beta', ...input },
+    method: 'POST', query: new URLSearchParams(query), input: { profile, action: crypto.randomUUID(), packId: 'usvavala', ...input },
   })
 
-  assert.equal((await post('open=1')).status, 409)
+  assert.equal((await post('character=1')).status, 409)
   const purchased = await post('economy=1', { kind: 'shop' })
   assert.equal(purchased.status, 200)
-  assert.equal(purchased.body.heroPackInventory.beta, 1)
+  assert.equal(purchased.body.heroPackInventory.usvavala, 1)
   assert.equal(purchased.body.gold, 5)
   assert.equal((await post('economy=1', { kind: 'shop' })).status, 409)
 
   const action = crypto.randomUUID()
-  const opened = await post('open=1', { action })
+  const opened = await post('character=1', { action })
   assert.equal(opened.status, 200)
-  const { loot, characterLoots } = opened.body
+  const { loot, characterLoot } = opened.body
   assert.equal(loot.length, 2)
-  assert.ok(weaponCards.some(({ id }) => id === loot[0]))
+  assert.ok(collection.some(({ id }) => id === loot[0]))
   assert.ok(collection.some(({ id }) => id === loot[1]))
-  assert.equal(characterLoots.length, 1)
-  assert.equal(characterLoots[0].packId, 'beta')
-  assert.equal(opened.body.heroPackInventory.beta, 0)
+  assert.equal(characterLoot.packId, 'usvavala')
+  assert.equal(opened.body.heroPackInventory.usvavala, 0)
   assert.equal(ledger.get(profile).heroes.length, initialHeroCount + 1)
 
-  const retried = await post('open=1', { action })
+  const retried = await post('character=1', { action })
   assert.deepEqual(retried.body.loot, loot)
-  assert.deepEqual(retried.body.characterLoots, characterLoots)
+  assert.deepEqual(retried.body.characterLoot, characterLoot)
   assert.equal(ledger.get(profile).heroes.length, initialHeroCount + 1)
   assert.deepEqual(ledger.get(profile).gearStock, { [loot[0]]: 1, [loot[1]]: 1 })
-  assert.equal((await post('open=1')).status, 409)
+  assert.equal((await post('character=1')).status, 409)
 })
 
 test('one player can sell their last damaged hero and recover by opening boosters', async (context) => {
@@ -215,7 +214,7 @@ test('one player can sell their last damaged hero and recover by opening booster
   assert.equal((await post('equipStock=1', { itemId: 'blade' })).status, 409)
 
   assert.equal((await post('economy=1', { kind: 'shop', packId: 'weapons' })).status, 200)
-  assert.equal((await post('economy=1', { kind: 'shop', packId: 'classic' })).status, 200)
+  assert.equal((await post('economy=1', { kind: 'shop', packId: 'usvavala' })).status, 200)
   const weaponRequest = { packId: 'weapons', action: crypto.randomUUID() }
   const weapon = await post('open=1', weaponRequest)
   assert.equal(weapon.status, 200)
@@ -223,13 +222,13 @@ test('one player can sell their last damaged hero and recover by opening booster
   assert.ok(weapon.body.loot.every(id => weaponCards.some(card => card.id === id)))
 
   context.mock.method(Math, 'random', () => .01)
-  const mixed = await post('open=1', { packId: 'classic' })
+  const mixed = await post('character=1', { packId: 'usvavala' })
   assert.equal(mixed.status, 200)
-  assert.equal(mixed.body.characterLoots.length + mixed.body.loot.length, 4)
-  assert.equal(mixed.body.active, mixed.body.characterLoots[0].id)
+  assert.equal(mixed.body.loot.length, 2)
+  assert.equal(mixed.body.active, mixed.body.characterLoot.id)
   assert.deepEqual((await post('open=1', weaponRequest)).body.loot, weapon.body.loot)
   assert.equal(ledger.get(profile).heroPackInventory.weapons, 0)
-  assert.equal(ledger.get(profile).heroPackInventory.classic, 0)
+  assert.equal(ledger.get(profile).heroPackInventory.usvavala, 0)
 })
 
 test('each of the six character packs draws from its own pool', () => {

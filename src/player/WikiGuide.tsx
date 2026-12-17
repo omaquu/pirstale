@@ -108,6 +108,7 @@ const bossPortraits: Partial<Record<keyof typeof raidBosses, string>> = {
 }
 
 export const guideTitles = {
+  uutta: 'Uutta · Usvavala 1.0',
   peliohje: 'Näin pelaat',
   'raid-saannot': 'Raidit ja bossit',
   'raid-tulokset': 'Palkinnot ja tulostaulu',
@@ -116,6 +117,12 @@ export const guideTitles = {
 
 export type GuideId = keyof typeof guideTitles
 export function WikiGuide({ page, jackpotOdds, jackpotRewards }: { page: GuideId; jackpotOdds?: JackpotOdds; jackpotRewards?: JackpotRewards }) {
+  if (page === 'uutta') return <>
+    <h2>{guideTitles.uutta}</h2>
+    <p><a href="#shop">Mirellan puodissa</a> on kolme pakkaa: Equipment, Arsenal ja Usvavala. Ostokiintiö uusiutuu päivittäin. Keskeneräiset pakat säilyvät kokoelmassasi odottamassa julkaisua.</p>
+    <div className="wiki-pack-heading"><img src={`${import.meta.env.BASE_URL}cards/market/usvavala.webp`} alt="Usvavala"/><div><h3>Revontulten valtiattaret</h3><p>Yksi hahmo ja kaksi varustetta. Sarjassa on 12 hahmoa, joista Halla on ainoa Unique. <a href="#wiki/pakka/usvavala">Tutki pakan sisältöä</a>.</p></div></div>
+    <p>Kun lähettäjä on kytkenyt Tuntilöydön päälle, löydön saajalla on 90 sekuntia kirjoittaa <b>!claim</b> chattiin. Muut voivat osallistua vasta, jos pakka vapautuu. Silloin aikaa on minuutti ja voittaja arvotaan.</p>
+  </>
   if (page === 'raid-tulokset') return <>
     <h2>{guideTitles[page]}</h2>
     <p>Kun ryhmä kaataa bossin, areenalle ilmestyy arkku. Näet palkintopakkojen lentävän ne voittaneille pelaajille. Omat pakkasi voit avata <a href="#inventory">varastossa</a>.</p>

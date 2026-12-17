@@ -1,3 +1,4 @@
+import { releasedPack } from './packRelease.mjs'
 import { classicPackProbability, classicHeroChance, classicWeaponChance, packChance } from './cardDropOdds.mjs'
 import { catalogCardRule, forPack, getCatalogRules, heroCatalogId } from './catalogRules.mjs'
 import { allConsumables, collection, itemPerkText, itemTier, slotLabels, slotRequirements,
@@ -8,7 +9,7 @@ import { fixedHero, usvaPack, usvaDistribution } from './usvavala.mjs'
 import { heroBonuses, heroPortraitFile, heroDrawRows, heroUltimateOf, lilithHero, starterHero, tiers } from './heroes.mjs'
 import { betaCardSet, classicDrawPools, eligibleGear, packCounts, packHasCards } from './packPools.mjs'
 import { slotChances } from '../player/slotMachine.mjs'
-import { betaPack, boosterPacks, classicPack, dayMs, equipmentPack, shopStock, weaponPack } from '../player/trading.mjs'
+import { betaPack, boosterPacks, classicPack, equipmentPack, shopStock, weaponPack } from '../player/trading.mjs'
 
 /**
  * @typedef {{
@@ -22,7 +23,7 @@ import { betaPack, boosterPacks, classicPack, dayMs, equipmentPack, shopStock, w
  */
 const heroId = name => 'hero:' + name
 const heroNames = [...new Set([...activeHeroPacks.flatMap(pack => pack.heroes), ...betaCardSet.heroes])]
-const allPacks = [...boosterPacks, ...activeHeroPacks]
+const allPacks = [...boosterPacks, ...activeHeroPacks].filter(p => releasedPack(p.id))
 const packMarket = 'Toinen pelaaja voi myydä avaamattoman pakan markkinoilla.'
 const weighted = 'Harvinaisuuslöytö muuttaa aseiden ja varusteiden painoja. Jo pakasta löydetty Unique poistuu pelaajan tulevista nostoista.'
 const heroTiers = 'Hahmon nimi ja harvinaisuus arvotaan erikseen. Ilman harvinaisuuslöytöä luokkien osuudet ovat ' + tiers.map(t => t.label+' '+new Intl.NumberFormat('fi-FI').format(t.weight)+' %').join(', ') + '. Harvinaisuuslöytö parantaa korkeampien luokkien mahdollisuutta.'
@@ -34,12 +35,8 @@ const fields = [
 ]
 
 function shopSource(id, rules) {
-  // Read the shop's quota and price for an untouched account, including rotated themes.
-  for (let day = 0; day < Math.max(1, activeHeroPacks.length); day++) {
-    const offer = shopStock(day*dayMs, undefined, rules).offers.find(pack => pack.id === id)
-    if (offer) return 'Kaupassa ' + fmt.format(offer.priceCents / 100) + ' kultaa. Päiväkiintiö ' + offer.left + ' kpl.'
-  }
-  return ''
+  const offer = shopStock(0, undefined, rules).offers.find(pack => pack.id === id)
+  return offer ? 'Kaupassa ' + fmt.format(offer.priceCents / 100) + ' kultaa. Päiväkiintiö ' + offer.left + ' kpl.' : ''
 }
 
 function packInfo(pack, equip, arms, rules, heroThemes) {
@@ -78,8 +75,9 @@ function packInfo(pack, equip, arms, rules, heroThemes) {
         'Perusjakauma: ' + tiers.flatMap((t,i) => usvaDistribution[i] ? [`${t.label} ${fmt.format(usvaDistribution[i])} %`] : []).join(', ') + '. Harvinaisuuslöytö ja ylläpidon säädöt vaikuttavat nostoihin.',
         'Varusteista jo löydetty Unique poistuu pelaajan tulevista varustenostoista. Hahmon voi saada uudestaan.']
       : ['Jokainen tämän teeman nimi on yhtä todennäköinen.', heroTiers, weighted]
-    info.acquisition.push('Kaupan hahmoteema vaihtuu päivittäin. Uuden pelaajan hahmopakan voi avata haluamassaan aktiivisessa teemassa.',
-      'Satunnaisen teemapakan voi saada raidin arkusta, jokaiselta kertyneeltä katselutunnilta tai kasinon automaatista (' + slotChances.hero + ' % kierroksista kaikille teemoille yhteensä).')
+    info.acquisition.push('Uuden pelaajan hahmopakan voi avata Usvavala-pakkana. Kaupan ostokiintiö uusiutuu päivittäin.',
+      'Teemapakan voi saada raidin arkusta tai kasinon automaatista (' + slotChances.hero + ' % kierroksista kaikille teemoille yhteensä). Kun chat-arvonta on käytössä, se korvaa katselutunnin automaattisen pakan.')
+    if (pack.id === usvaPack.id) info.acquisition.push('Tuntilöytö: lähetyksen aikana valitulla kanavalla arvotaan yksi Usvavala-pakka tunnissa. Valitulla on 90 sekuntia kirjoittaa !claim. Jos pakka vapautuu, muut voivat osallistua kirjoittamalla !claim minuutin sisällä. Vain yksi osallistuminen per tili. Avaa varasto samalla Twitch- tai Kick-tilillä.')
   }
   return info
 }

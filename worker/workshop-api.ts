@@ -7,6 +7,8 @@ export type RaidEnvironment = LoginEnv & {
   DB: WorkshopDatabase
   TWITCH_EXT_SECRET?: string
   PIRSTALE_ADMIN_TOKEN?: string
+  PIRSTALE_DROP_PROVIDER?: string
+  onPresence?: (session: NonNullable<Awaited<ReturnType<typeof verifySession>>>) => void
 }
 
 const TABLE_ROW_ID = 'main'
@@ -41,7 +43,7 @@ function base64UrlToBytes(input: string): Uint8Array {
   return bytes
 }
 
-async function twitchIdToUuid(rawId: string): Promise<string> {
+export async function twitchIdToUuid(rawId: string): Promise<string> {
   const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`pirstale-twitch:${rawId}`)))
   hash[6] = (hash[6] & 0x0f) | 0x50
   hash[8] = (hash[8] & 0x3f) | 0x80
@@ -250,7 +252,8 @@ async function readBoundedJson(request: Request, limit = MAX_BODY_BYTES): Promis
 }
 
 export function createRaidEngine(env: RaidEnvironment) {
-  return createWorkshopEngine({ storage: createD1Storage(env.DB) })
+  return createWorkshopEngine({ storage: createD1Storage(env.DB),
+    chatDrops: env.PIRSTALE_DROP_PROVIDER === 'twitch' || env.PIRSTALE_DROP_PROVIDER === 'kick' })
 }
 
 export function playerLoginRequest(request: Request, env: RaidEnvironment) {
@@ -353,6 +356,7 @@ export async function workshopRequest(
       actorProfile: twitchAuth?.profileId,
       canModeratePlayers: hasAdminKey,
     })
+    if (session && result.status === 200 && (query.has('profile') || query.has('attendance'))) env.onPresence?.(session)
 
     console.log(
       JSON.stringify({

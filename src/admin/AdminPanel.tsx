@@ -1,3 +1,4 @@
+import { packRelease } from '../cards/packRelease.mjs'
 import { bossBalanceFor, bossRewardsFor, isOfficialRaidBoss, liveRaidBossId, officialRaidBosses, officialRaidBossId, validateBossRules } from '../cards/raidBosses.mjs'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { BossKind, PracticeTable } from '../cards/card'
@@ -64,7 +65,7 @@ function formatCountdown(ms: number) {
 
 export default function AdminPanel() {
   if (studio && (!['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname) || new URL(tableUrl, location.href).origin !== location.origin)) {
-    return <main className="admin-shell"><p role="alert">Raidikeskus on paikallinen kokeilu. Avaa se paikallisen pelipalvelimen kanssa.</p></main>
+    return <main className="admin-shell"><p role="alert">Raidikeskus on paikallinen kokeilu. <a href={`${basePath}admin/#bosses`}>Avaa tuotannon seasonit ja raidit</a></p></main>
   }
   return <Panel />
 }
@@ -199,7 +200,8 @@ function Panel() {
   const seasonBosses = serverBosses ? bosses.filter(boss => serverBosses.has(boss.id)) : bosses
   const bossConfig = hydrateBossRules(bossEdit.draft ?? data?.rules?.bosses, seasonBosses)
   const jackpotSettings = jackpotSettingsFor(bossConfig)
-  let bossError = ''
+  const outdated = !!data?.rules && data.rules.packRelease !== packRelease
+  let bossError = outdated ? 'Palvelin ei vielä tue Usvavalaa. Päivitä HP705 ennen tallennusta.' : ''
   if (bossEdit.draft) {
     try { validateBossRules(bossConfig) }
     catch (error) { bossError = error instanceof Error ? error.message : 'Tarkista seasonin asetukset.' }
@@ -292,7 +294,8 @@ function Panel() {
       {(!studio || (data && !needsAccess)) && <>
       {(tab === 'season' || tab === 'bosses') && (
         <section className="admin-section">
-          {(!studio || tab === 'season') && <BossRotation bosses={seasonBosses} saved={data?.rules?.bosses} config={bossConfig} edit={bossEdit} error={bossError} busy={busy} onSave={saveBossDraft} />}
+          {outdated && <p className="admin-notice" role="status">{bossError}</p>}
+          {(!studio || tab === 'season') && <BossRotation bosses={seasonBosses} saved={outdated ? undefined : data?.rules?.bosses} config={bossConfig} edit={bossEdit} error={bossError} busy={busy} onSave={saveBossDraft} />}
           {!studio && <div className="admin-quick-bar">
             <button
               type="button"

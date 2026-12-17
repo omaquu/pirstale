@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { cardStats, collection, starterDraft } from '../src/cards/equipment.mjs'
 import { normalizeCatalogRules } from '../src/cards/catalogRules.mjs'
 import { readGameRules, updateGameRules } from '../src/cards/gameRules.mjs'
+import { usvaPack } from '../src/cards/usvavala.mjs'
 import { starterHero } from '../src/cards/heroes.mjs'
 import { heroPackChance, makePlayerWikiCatalog } from '../src/cards/playerWikiCatalog.mjs'
 import { createWorkshopEngine, makeInitialTableState, normalizeProfile, rollChestDrops } from './workshop-core.mjs'
@@ -48,7 +49,11 @@ test('a card removed from one pack stays in other packs and never appears when o
   assert.equal(rules.catalog.packs.weapons.cardWeights.wand, 0)
   let wand = makePlayerWikiCatalog({ rules: rules.catalog }).items.find(card => card.id === 'wand')
   assert.equal(wand.packChances.weapons, undefined)
-  assert.ok(wand.packChances.classic > 0)
+  assert.equal(wand.packChances.classic, undefined)
+  const shared = updateGameRules(rules,{catalog:{packCards:{usvavala:{hoodie:0}}}})
+  const hoodie = makePlayerWikiCatalog({rules:shared.catalog}).items.find(card=>card.id==='hoodie')
+  assert.ok(hoodie.packChances.equipment>0)
+  assert.equal(hoodie.packChances.usvavala,undefined)
   let table = { ...makeInitialTableState(), rules }
   let profile = { ...normalizeProfile(), heroPackInventory: { weapons: 1 } }
   const engine = createWorkshopEngine({ storage: {
@@ -71,11 +76,11 @@ test('a pack can have an independent victory chance and exact hero tiers can be 
   t.mock.method(Math, 'random', () => .5)
   const { catalog } = updateGameRules(readGameRules(), { catalog: {
     packs: { equipment: { raidChance: 0 }, weapons: { raidChance: 1 }, beta: { raidChance: 0 } },
-    packCards: { neko: { 'hero:Kira:legendary': 0 } },
+    packCards: { usvavala: { 'hero:Otava:legendary': 0 } },
   } })
-  assert.equal(heroPackChance('Kira', 4, 'neko', catalog), 0)
-  assert.ok(heroPackChance('Kira', 0, 'neko', catalog) > 0)
-  assert.ok(heroPackChance('Kira', 4, 'beta', catalog) > 0)
+  assert.equal(heroPackChance('Otava', 4, 'usvavala', catalog), 0)
+  assert.ok(heroPackChance('Sumu', 0, 'usvavala', catalog) > 0)
+  assert.equal(heroPackChance('Kira', 4, 'beta', catalog), 0)
   const slot = { id: 'hero', draft: starterDraft }
   const drops = rollChestDrops({ bossId: 'iki-turso', slots: [slot], catalogRules: catalog },
     [{ slot, stats: cardStats(starterDraft, catalog), hero: starterHero }])
@@ -86,8 +91,8 @@ test('per-rarity hero weights reach pack draws and vaulted packs leave raid rewa
   t.mock.method(Math, 'random', () => 0)
   const rules = normalizeCatalogRules({
     cards: {
-      'hero:Nyx': { weight: 0 },
-      'hero:Nyx:legendary': { weight: 1 },
+      ...Object.fromEntries(usvaPack.heroes.map(name=>['hero:'+name,{weight:0}])),
+      'hero:Otava:legendary': { weight: 1 },
       'hero:Kira': { status: 'vaulted' },
       'hero:Selia': { status: 'pending' },
       'hero:Selia:legendary': { status: 'approved', weight: 100 },
@@ -100,15 +105,15 @@ test('per-rarity hero weights reach pack draws and vaulted packs leave raid rewa
       dark: { weight: 0 },
     },
   })
-  assert.equal(heroPackChance('Nyx', 4, 'neko', rules), 1)
-  assert.equal(heroPackChance('Nyx', 0, 'neko', rules), 0)
+  assert.equal(heroPackChance('Otava', 4, 'usvavala', rules), 1)
+  assert.equal(heroPackChance('Otava', 0, 'usvavala', rules), 0)
   assert.equal(heroPackChance('Selia', 4, 'neko', rules), 0)
   assert.equal(heroPackChance('Astra', 0, 'cyberpunk', rules), 0)
   const slot = { id: 'hero', draft: starterDraft }
   const dropped = rollChestDrops({ bossId: 'iki-turso', slots: [slot], catalogRules: rules },
     [{ slot, stats: cardStats(starterDraft, rules), hero: starterHero }])
   assert.ok(dropped.length > 0)
-  assert.ok(dropped.every(drop => drop.kind === 'hero' && drop.packId === 'neko'))
+  assert.ok(dropped.every(drop => drop.kind === 'hero' && drop.packId === 'usvavala'))
 
   const key = crypto.randomUUID()
   let state = { ...makeInitialTableState(), rules: { catalog: rules }, bossHour: Math.floor(Date.now() / 3600000) }
@@ -127,9 +132,9 @@ test('per-rarity hero weights reach pack draws and vaulted packs leave raid rewa
   assert.equal((await request('open', 'equipment')).status, 409)
   assert.equal(profile.packs, previousPacks)
   assert.equal((await request('character', 'cyberpunk')).status, 409)
-  const opened = await request('character', 'neko')
+  const opened = await request('character', 'usvavala')
   assert.equal(opened.status, 200)
-  assert.equal(opened.body.characterLoot.name, 'Nyx')
+  assert.equal(opened.body.characterLoot.name, 'Otava')
   assert.equal(opened.body.characterLoot.tier, 4)
 })
 

@@ -1,3 +1,4 @@
+import { releasedPackIds } from './packRelease.mjs'
 import { defaultWeatherRules, normalizeWeatherRules, validateWeatherRules } from './raidWeather.mjs'
 import { jackpotOddsFor, jackpotRewardsFor, validJackpotOdds, validJackpotRewards } from './jackpotRaid.mjs'
 
@@ -115,32 +116,9 @@ export const bossRewardBounds = Object.freeze({
   rarityBonus: { min: 0, max: 100 },
   goldReward: { min: 0, max: 100 },
 })
-export const allSeasonPackIds = Object.freeze([
-  'equipment',
-  'weapons',
-  'classic',
-  'beta',
-  'cyberpunk',
-  'streamer',
-  'vaporwave',
-  'dark',
-  'neko',
-  'usvavala',
-])
-export const defaultSeasonPacks = Object.freeze([
-  'equipment',
-  'cyberpunk',
-  'streamer',
-  'vaporwave',
-  'dark',
-  'neko',
-])
-export const season2DefaultPacks = Object.freeze([
-  'equipment',
-  'weapons',
-  'cyberpunk',
-  'vaporwave',
-])
+export const allSeasonPackIds = releasedPackIds
+export const defaultSeasonPacks = releasedPackIds
+export const season2DefaultPacks = Object.freeze(['equipment', 'weapons'])
 
 const defaultBossBalance = Object.freeze({ damageMultiplier: 1, durabilityMultiplier: 1, hpMultiplier: 1 })
 const balanceKeys = Object.keys(defaultBossBalance)

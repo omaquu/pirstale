@@ -2,6 +2,7 @@ import { packArt, pirstaleLogo } from '../cards/artUrls'
 import { createPortal } from 'react-dom'
 import { CardRail } from './CardRail'
 import { AccountMenu } from '../player/AccountMenu'
+import { releasedPack, packRelease } from '../cards/packRelease.mjs'
 import { heroPacks } from '../cards/heroPacks.mjs'
 import { heroTraits, starterHero, tiers } from '../cards/heroes.mjs'
 import { lazy, Suspense, useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
@@ -161,7 +162,9 @@ export default function Workshop({ embedded = false, onSave, vaultPacksTarget }:
   const [save, setSave] = useState(loadCollection)
   const [creator, setCreator] = useState(true)
   const [loadedProfile, setLoadedProfile] = useState<string>()
-  const { draft, profile, pendingPack } = save
+  const { draft, profile } = save
+  const pendingPack = releasedPack(save.pendingPackId ?? equipmentPack.id) ? save.pendingPack : undefined
+  const pendingHero = releasedPack(save.pendingHeroPack) ? save.pendingHero : undefined
   const [gearStock, setGearStock] = useState<Record<string, number>>({})
   const copies = useMemo(() => {
     const total = { ...save.copies }
@@ -214,6 +217,7 @@ export default function Workshop({ embedded = false, onSave, vaultPacksTarget }:
   }
   const heroInfo = draft.hero ?? starterHero
   const [packs, setPacks] = useState<number>()
+  const [packReady, setPackReady] = useState(false)
   const [round, setRound] = useState<RaidRound>()
   const [connected, setConnected] = useState(false)
   const hero = useRef<HTMLDivElement>(null)
@@ -334,6 +338,7 @@ export default function Workshop({ embedded = false, onSave, vaultPacksTarget }:
     const pending = timers.current
     let previousRoster = ''
     const unsubscribe = subscribeTable((table) => {
+      setPackReady(table.rules?.packRelease === packRelease)
       setRound(table.round)
       setQueueLength(table.queueLength ?? 0)
       const roster = [table.round?.id, table.round?.phase, table.queueLength].join('/')
@@ -493,7 +498,7 @@ export default function Workshop({ embedded = false, onSave, vaultPacksTarget }:
 
   async function openHeroPack(packId: string): Promise<PackModalData | null> {
     if (busy || !connected) return null
-    const action = save.pendingHero ?? crypto.randomUUID()
+    const action = pendingHero ?? crypto.randomUUID()
     const pending = { ...save, pendingHero: action, pendingHeroPack: packId }
     persist(pending)
     setSave(pending)
@@ -805,11 +810,11 @@ export default function Workshop({ embedded = false, onSave, vaultPacksTarget }:
     }),
     ...heroPacks.map((pack) => {
       const count = packInventory[pack.id] ?? 0
-      return { ...pack, count, canOpen: save.pendingHero
-        ? pack.id === (save.pendingHeroPack ?? heroPacks[0].id)
+      return { ...pack, count, canOpen: pendingHero
+        ? pack.id === save.pendingHeroPack
         : count > 0 || (pack.active && characterPacks > 0) }
     }),
-  ].filter((pack) => pack.canOpen)
+  ].filter((pack) => packReady && releasedPack(pack.id) && pack.canOpen)
   const packIndex = Math.max(0, packChoices.findIndex((pack) => pack.id === selectedPackId))
   const selectedPack = packChoices[packIndex]
   function browsePack(direction: number) {

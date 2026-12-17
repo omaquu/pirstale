@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { PracticeTable } from '../cards/card'
 import type { Save } from '../viewer/playerProfile'
+import { releasedPack } from '../cards/packRelease.mjs'
 import { equipmentPack } from './trading.mjs'
 
 export type VaultSection = 'heroes' | 'gear' | 'packs'
@@ -30,7 +31,7 @@ export function useVaultNotice(table: PracticeTable | undefined, save: Save, vis
     return {
       heroes: Object.fromEntries((table.heroes ?? []).map(({ hero }) => [hero.id, 1])),
       gear,
-      packs: { ...table.heroPackInventory, [equipmentPack.id]: table.packs ?? 0, generic: table.characterPacks ?? 0 },
+      packs: { ...Object.fromEntries(Object.entries(table.heroPackInventory ?? {}).filter(([id]) => releasedPack(id))), [equipmentPack.id]: table.packs ?? 0, generic: table.characterPacks ?? 0 },
     }
   }, [copies, table])
   const [record, setRecord] = useState<SeenLoot | null>(() => readSeen(profile))

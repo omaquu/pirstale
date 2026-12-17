@@ -12,6 +12,7 @@ import { BattleLog } from './BattleLog'
 import BattleBackdrop from './BattleBackdrop'
 import { AccountMenu } from './AccountMenu'
 import { useVaultNotice, type VaultSection } from './vaultNotice'
+import { packRelease } from '../cards/packRelease.mjs'
 import { Arena, PlayerInventory } from './RaidLobby'
 import { initialSlotSymbols, type SlotResult, type SlotSymbol } from './slotMachine.mjs'
 import { AuctionHouse, gold, packName, type Listing, type MarketAction as Action, type ShopStock, type MerchantCard } from './MarketScenes'
@@ -32,7 +33,7 @@ const tabs: Record<Tab, [string, string]> = {
 }
 const basePath = import.meta.env.BASE_URL
 const streamDemo = import.meta.env.VITE_STREAM_DEMO === '1'
-const availableTab = (name:string) => !streamDemo || ['battle','inventory','wiki'].includes(name)
+const availableTab = (name:string) => !streamDemo || ['battle','inventory','shop','wiki'].includes(name)
 const GameWiki = lazy(() => import('./GameWiki'))
 const PlayerAvatarEditor = lazy(() => import('./PlayerAvatarEditor'))
 const DuelRoom = lazy(() => import('./DuelRoom'))
@@ -298,7 +299,8 @@ export default function PlayerHub() {
     }
   }
 
-  const blocked = busy || !state || !!retry
+  const updating = !!state && state.rules?.packRelease !== packRelease
+  const blocked = busy || !state || !!retry || updating
   const legacySymbol = spin?.prize === 'gold' || spin?.prize === 'equipment' || spin?.prize === 'weapons' || spin?.prize === 'hero' ? spin.prize : undefined
   const reels = spin?.symbols ?? state?.slotHold?.symbols ?? (legacySymbol ? Array<SlotSymbol>(3).fill(legacySymbol) : initialSlotSymbols)
   // A real-machine hold: after a losing spin, lock one or two reels for the next pull.
@@ -358,6 +360,7 @@ export default function PlayerHub() {
         </div>
       </div>
       {(message || !state) && <div className="player-feedback" role="status">{message || 'Haetaan pelaajaprofiilia.'}</div>}
+      {updating && (tab === 'shop' || tab === 'inventory') && <div className="player-feedback" role="status">Korttipakkoja päivitetään. Ostot ja pakkojen avaaminen jatkuvat palvelinpäivityksen jälkeen.</div>}
       {retry && <button className="player-button lobby-retry" disabled={busy} onClick={() => void trade(retry)}>Tarkista tulos</button>}
 
       <div className="player-battle-layout" hidden={tab !== 'battle'}>
@@ -428,7 +431,7 @@ export default function PlayerHub() {
           place={placeRouletteBet} spin={spinRoulette} undo={blocked ? undefined : () => setRouletteChips(chips => chips.slice(0, -1))}
           clear={blocked ? undefined : () => setRouletteChips([])} />}
         {tab === 'inventory' && <PlayerInventory table={state} save={save} section={vaultShot} onSection={setVaultShot}
-          unread={unreadLoot} connected={connected} onTableChange={(next) => setState((prev) => ({ ...(prev ?? {}), ...next, requestedProfile: save.profile }))} onSaveChange={setSave} />}
+          unread={unreadLoot} connected={connected && !updating} onTableChange={(next) => setState((prev) => ({ ...(prev ?? {}), ...next, requestedProfile: save.profile }))} onSaveChange={setSave} />}
         {tab === 'shop' && <MerchantRoom stock={state?.shopStock} balance={balance} blocked={blocked} trade={trade} inventory={inventory} packs={state?.packs ?? 0}
           cards={state?.merchantCards ?? []} gearStock={state?.gearStock ?? {}} heroes={state?.heroes} />}
         {tab === 'market' && <div className="auction-menu-reveal" data-open={auctionVisible} inert={!auctionVisible}><AuctionHouse onView={setAuctionShot} listings={state?.marketListings ?? []} heroes={state?.heroes} inventory={inventory} packs={state?.packs ?? 0}

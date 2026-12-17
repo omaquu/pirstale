@@ -1,3 +1,5 @@
+import { releasedPack } from './packRelease.mjs'
+
 export const catalogCardFields = /** @type {const} */ ([
   'attack', 'shield', 'vitality', 'speed', 'critical', 'heal', 'dodge',
   'doubleAttack', 'lootLuck', 'rarityFind', 'startShield',
@@ -127,6 +129,7 @@ export function cardAllowed(id, rules = currentCatalog) {
 }
 
 export function packAllowed(id, rules = currentCatalog) {
+  if (!releasedPack(id)) return false
   const status = catalogPackRule(id, rules).status
   return !status || status === 'approved'
 }

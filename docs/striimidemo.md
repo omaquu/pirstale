@@ -1,12 +1,12 @@
 # Pirstale-striimidemo: selainkirjautuminen ja OBS
 
-**15.12.2026: älä vielä lupaa katsojille Twitch- tai Kick-kirjautumista.** Julkiset Pages-reitit, kirjautumiskoodi ja CORS-esipyynnöt läpäisivät tarkistuksen, mutta molempien tarjoajien asetuspyyntö palautti HTTP 503. Kyseessä on havainto julkaistusta versiosta, ei tämän haaran paikallisesta koonnista. Uusi tarkistus ennen lähetystä. Kunnes kirjautuminen ja sisältörajaukset on varmistettu, käytä yksityistä harjoitusta ilman yleisön kirjautumista.
+**Kirjautumisen tarkistus.** Uusi `npm run check:demo` ennen lähetystä. Asetusreitit saatiin vastaamaan HTTP 200 palvelimen istuntoavaimen lisäämisen jälkeen. Testaa myös kirjautuminen molemmilla tileillä sekä oman varaston lataus ennen yleisökutsua. [Tuntilöytö ja !claim](tuntiloyto.md) vaativat erillisen lähettäjän chat-valtuutuksen, eivät Twitch Extensionia.
 
 ## Näytös heti tai katsojaraidi julkaisun jälkeen
 
 1. Käynnistä paikallisesti `npm run dev`. Avaa [striimidemon ohjain](http://127.0.0.1:5173/demo/), valitse **Usvavalan näytös** ja kopioi osoite OBS:n selainlähteeseen (1920 × 1080). Avaa lähde ennen tallennusta, jotta WebGL ja resurssit ehtivät latautua. Näytös vaihtaa Minotauruksen ja Kalman välillä omassa muistissaan. 12 sankaria ovat botteja. Tämä ei käytä kirjautumisia eikä oikean pöydän saalista.
 2. Seittiholvi, Sarvilehto ja Auringonhauta ovat omia toistuvia esittelylähteitä. Ne lukevat pöydän julkiset hahmot kerran tai käyttävät vararyhmää. Arkku jakaa 0,20 testikolikkoa koko ryhmälle. Nämä retket eivät ole katsojajonoja.
-3. **Katsojaraidi:** määritä GitHubin Actions-muuttujat `PIRSTALE_STREAM_DEMO=1` ja `PIRSTALE_HOSTED_API_BASE=https://pirstale-api.omaquu.com` ennen tämän version Pages-julkaisua. Julkaise saman version API HP705:lle [palvelinohjeella](pirstale-palvelin.md). Rajoitettu selainversio korvaa saman sivuston tavallisen pelaajanäkymän; poista demomuuttuja ja rakenna uudestaan palataksesi tavalliseen versioon. Rajaus on koontiasetus eikä häviä OAuth-paluussa. Selaimessa ovat Taistelu, Varasto ja Peliwiki sekä Korttipajan linkki, ei erillistä tuotantotietokannan kopiota eikä palvelintason käyttörajoitusta.
+3. **Katsojaraidi:** määritä GitHubin Actions-muuttujat `PIRSTALE_STREAM_DEMO=1` ja `PIRSTALE_HOSTED_API_BASE=https://pirstale-api.omaquu.com` ennen tämän version Pages-julkaisua. Julkaise saman version API HP705:lle [palvelinohjeella](pirstale-palvelin.md). Rajoitettu selainversio korvaa saman sivuston tavallisen pelaajanäkymän; aseta `PIRSTALE_STREAM_DEMO=0` ja rakenna uudestaan palataksesi tavalliseen versioon. Rajaus on koontiasetus eikä häviä OAuth-paluussa. Selaimessa ovat Taistelu, Varasto, Kauppa ja Peliwiki sekä Korttipajan linkki, ei erillistä tuotantotietokannan kopiota eikä palvelintason käyttörajoitusta.
 4. Koontikoe Git Bashissa: `VITE_API_BASE=https://pirstale-api.omaquu.com npm run build:demo`. Vasta julkaisun jälkeen avaa `https://omaquu.github.io/pirstale/demo/`, kopioi **Katsojaraidi** OBS:ään ja tarkista `npm run check:demo`. Tarkista manuaalisesti, että julkaistu sivu on rajattu versio ja molempien tilien kirjautuminen toimii. Katsojille jaetaan vain `https://omaquu.github.io/pirstale/play/`. Älä jaa ylläpitoa, paikallista osoitetta tai esikatselua. Tarkista sallitut bossit ja sulje pois Onnenpotti sekä muut lähetykseen sopimattomat kierrokset ennen testiä.
 
 ## 1. Tarkista julkinen versio ilman tunnuksia
@@ -48,14 +48,14 @@ HP705:n `pirstale`-kontin `/etc/pirstale/hosted-api.env` (root, `0600`), vain va
 
 | Käyttö | Osoite ja raja |
 | --- | --- |
-| Pelaajan kirjautumistesti | [Pelaajasivu](https://omaquu.github.io/pirstale/play/). Tavallinen sivu ei ole rajattu raididemo. Tarkista ennen jakamista alla olevat sisältöehdot. |
+| Pelaajan kirjautumistesti | [Pelaajasivu](https://omaquu.github.io/pirstale/play/). Kaupassa ovat Equipment, Arsenal ja Usvavala. Tarkista ennen jakamista alla olevat sisältöehdot. |
 | OBS | [Selainlähde](https://omaquu.github.io/pirstale/overlay/?obs=1), 1920 × 1080 tai lähetyksen koko. Ei kirjautumista, hallinta-avainta, `preview`- tai `api`-parametria. Älä kaappaa koko työpöytää. |
 | Harjoitus | `npm run dev`, sitten [paikallinen testipöytä](http://127.0.0.1:5173/overlay/?preview=1). Älä käytä julkisen adminin demotoimintoja harjoitteluun. |
 | Ohjaaja | [Admin](https://omaquu.github.io/pirstale/admin/) omassa, lähetyksen ulkopuolisessa selainprofiilissa. Tarkista ensin API-isäntä ja syötä avain vain **Ylläpitoavain**-kenttään. Sulje istunto lopuksi. `?studio=1` on paikallinen kokeilu. |
 
 Käytä puhdasta selainistuntoa ja itse tarkistettua osoitetta: [API-ohitus](../src/cards/practice.ts) voi säilyä välilehdessä. OAuth-kirjautuminen antaa pelaajaoikeudet, ei ylläpitoa. [Kirjautumisvalikko](../src/player/AccountMenu.tsx) tarkistaa `state`-arvon, poistaa paluuparametrit ja lähettää koodin sekä PKCE-todisteen HP705:lle. Pirstalen oma allekirjoitettu istunto säilyy `sessionStorage`-muistissa enintään 24 tuntia. Vieras, Twitch ja Kick ovat erillisiä profiileja; samakaan nimi ei yhdistä kokoelmia.
 
-**Yksi yhteinen pöytä.** Molempien palvelujen pelaajat käyttävät samaa API:a, [12 paikkaa ja jonoa](raid-saannot.md). Eri OBS-lähteet tai kanavat eivät luo erillisiä huoneita. Pelaaja osallistuu selaimessa. Kirjautuminen ei lue tai kirjoita Twitch- tai Kick-chattia, tunnista kanavan katsojia eikä toteuta `!join`-komentoa. Chat-integraatio olisi erillinen toteutus omine oikeuksineen.[6][8]
+**Yksi yhteinen pöytä.** Molempien palvelujen pelaajat käyttävät samaa API:a, [12 paikkaa ja jonoa](raid-saannot.md). Eri OBS-lähteet tai kanavat eivät luo erillisiä huoneita. Pelaaja osallistuu selaimessa. Kirjautuminen ei lue tai kirjoita Twitch- tai Kick-chattia, tunnista kanavan katsojia eikä toteuta `!join`-komentoa. Tuntilöydön chat-valtuutus on erillinen.[6][8]
 
 ## 4. Ennen julkista kutsua
 

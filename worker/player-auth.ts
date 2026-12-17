@@ -11,7 +11,7 @@ const base64 = (bytes: Uint8Array) => btoa(Array.from(bytes, b => String.fromCha
 const bytes = (s: string) => Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')), c => c.charCodeAt(0))
 const encoder = new TextEncoder()
 const key = (secret: string) => crypto.subtle.importKey('raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign','verify'])
-type Session = { profileId: string; name: string; exp: number }
+type Session = { profileId: string; name: string; exp: number; provider?: Provider }
 export async function verifySession(token: string, secret?: string): Promise<Session | null> {
   if (!secret || token.length > 2000) return null
   const [data, sig, extra] = token.split('.')
@@ -53,7 +53,7 @@ export async function loginRequest(request: Request, env: LoginEnv, profileId: (
     if (!rawId || !name) return reply({},401)
     const session = { profileId: await profileId(provider === 'twitch' ? String(rawId) : 'kick:'+rawId), name: name.slice(0,25), exp:Date.now()+86400000 }
     if (await isBanned?.(session.profileId)) return reply({ error: 'player_banned' }, 403)
-    const data64 = base64(encoder.encode(JSON.stringify(session)))
+    const data64 = base64(encoder.encode(JSON.stringify({...session,provider})))
     const sig = base64(new Uint8Array(await crypto.subtle.sign('HMAC',await key(env.PLAYER_SESSION_SECRET),encoder.encode(data64))))
     return reply({...session, token:data64+'.'+sig, provider})
   } catch { return reply({},400) }

@@ -60,6 +60,11 @@
           identifier and display name. The game server exchanges the authorization code, derives a game
           profile ID and checks account restrictions. The two providers have separate profiles. Signing in
           does not give the game permission to read or post chat messages.</li>
+        <li><strong>Optional channel pack draws:</strong> The broadcaster separately authorizes chat access.
+          The draw uses the Twitch chat roster or recently signed-in Kick players. A selected display name can
+          appear on stream and in chat without a prior message. Chat events are checked for <code>!claim</code>.
+          The draw stores the current recipient and entrants using game IDs and display names until settlement,
+          then retains only the winning name for a short announcement. The prize persists in the winner's profile.</li>
         <li>
           <strong>Twitch Extension Identifiers:</strong> When you use the Extension on Twitch, Twitch provides an
           opaque user identifier (and, only if you explicitly grant identity sharing in Twitch, your Twitch user ID
@@ -117,6 +122,11 @@
       <hr />
 
       <h2 id="fi">Tietosuojaseloste (Suomi)</h2>
+      <p lang="fi">Tuntilöytöön käytetään lähettäjän erillistä chat-valtuutusta. Arvonnassa ovat mukana Twitchin
+        chatiin liittyneet tai äskettäin peliin yhteydessä olleet Kick-pelaajat. Arvotun näyttönimi voi näkyä
+        lähetyksessä ja chatissa ilman edeltävää viestiä. Chatista tunnistetaan <code>!claim</code>. Kierroksen
+        osallistujien pelitunnisteet ja näyttönimet säilyvät arvonnan ratkaisuun, voittajan nimi vielä lyhyen
+        ilmoituksen ajan ja saatu pakka pelitilillä.</p>
       <p lang="fi">Verkkopeli ei edellytä laajennusta. Kun kirjaudut Twitchillä tai Kickillä, palvelin hakee
         palvelun käyttäjätunnisteen ja näyttönimen profiilin tunnistamista ja pelikieltojen tarkistusta varten.
         Palveluilla on eri peliprofiilit. Kirjautuminen ei anna oikeutta lukea tai lähettää chat-viestejä.

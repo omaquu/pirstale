@@ -1,3 +1,4 @@
+import { releasedPack } from '../cards/packRelease.mjs'
 import { packArt } from '../cards/artUrls'
 import { MiniHeroCard } from '../viewer/HeroCard'
 import { EquipmentCardFace, equipmentCardPrint } from '../viewer/EquipmentCardFace'
@@ -49,9 +50,9 @@ export function MerchantShop({ stock, balance, blocked, trade, inventory, packs 
   const seconds = Math.max(0, Math.ceil(((stock?.resetsAt ?? now) - now)/1000))
   const countdown = [Math.floor(seconds/3600), Math.floor(seconds/60)%60, seconds%60].map(n => String(n).padStart(2,'0')).join(':')
   return <section className="merchant-shop player-panel">
-    {stock && <p className="shelf-reset">Valikoima vaihtuu <strong role="timer">{countdown}</strong></p>}
+    {stock && <p className="shelf-reset">Ostokiintiö uusiutuu <strong role="timer">{countdown}</strong></p>}
     <div className="merchant-shelf">
-      {stock?.offers.map((offer) => {
+      {stock?.offers.filter(offer => releasedPack(offer.id)).map((offer) => {
         const pack = findShopPack(offer.id)
         if (!pack) return null
         return <article key={offer.id} className="shelf-offer" onPointerMove={(e) => {
@@ -102,7 +103,7 @@ export function AuctionHouse({ listings, heroes, inventory, packs, active, balan
   const [durationDays, setDuration] = useState(7)
   const term = listingTerms.find((item) => item.days === durationDays) ?? listingTerms[0]
   const priceCents = Math.round(Number(price.replace(',', '.')) * 100)
-  const choices = [...boosterPacks, ...heroPacks].filter((pack) => (pack.id === equipmentPack.id ? packs : inventory[pack.id] ?? 0) > 0)
+  const choices = [...boosterPacks, ...heroPacks].filter((pack) => releasedPack(pack.id) && (pack.id === equipmentPack.id ? packs : inventory[pack.id] ?? 0) > 0)
   const cards = (heroes ?? []).filter(({ hero, condition }) => !['starter', 'lilith', active].includes(hero.id) && !condition?.repairingRounds)
   const visible = listings.filter((listing) => (view === 'own' ? listing.own : !listing.own) && (filter === 'all' || (filter === 'card' ? !!listing.card : !listing.card)))
   const selected = visible.find(item => item.id === selection) ?? visible[0]

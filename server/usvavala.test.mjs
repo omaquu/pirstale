@@ -89,7 +89,8 @@ test('Usvavala: twelve distinct designs, one Unique across every draw path',()=>
     for (const [i,t] of tiers.entries()) {
       const id=`hero:${h.name}:${t.id}`
       assert.equal(packContainsCard(pack.id,id),i===h.tier)
-      for(const src of [pack.id,'classic']) assert.equal(heroPackChance(h.name,i,src)>0,i===h.tier)
+      assert.equal(heroPackChance(h.name,i,pack.id)>0,i===h.tier)
+      assert.equal(heroPackChance(h.name,i,'classic'),0)
     }
   }
   for(const rf of [0,150]) {

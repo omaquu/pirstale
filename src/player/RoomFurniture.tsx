@@ -3,6 +3,7 @@ import { useEffect, useMemo, type ReactNode } from 'react'
 import { useTexture } from '@react-three/drei'
 import { ExtrudeGeometry, RepeatWrapping, Shape, SRGBColorSpace, type Texture } from 'three'
 import MerchantActor from './MerchantActor'
+import { releasedPack } from '../cards/packRelease.mjs'
 import { heroPacks } from '../cards/heroPacks.mjs'
 import { boosterPacks, equipmentPack } from './trading.mjs'
 import { VaultGearPrints, VaultHeroPrints, type VaultContents } from './VaultPrints'
@@ -87,7 +88,7 @@ function VaultFurniture({ art, vault }: { art: string; vault?: VaultContents }) 
   const [wood, brass] = useTexture([art+'merchant-walnut.webp', art+'vault-brass.webp'])
   wood.colorSpace = SRGBColorSpace
   brass.colorSpace = SRGBColorSpace
-  const sealed = [...heroPacks, ...boosterPacks].filter(({ id }) => id !== equipmentPack.id && (vault?.table?.heroPackInventory?.[id] ?? 0) > 0).map(({ id }) => id)
+  const sealed = [...heroPacks, ...boosterPacks].filter(({ id }) => releasedPack(id) && id !== equipmentPack.id && (vault?.table?.heroPackInventory?.[id] ?? 0) > 0).map(({ id }) => id)
   if ((vault?.table?.packs ?? 0) > 0) sealed.unshift(equipmentPack.id)
   return <>
     <DisplayCase position={[-1.9,0,-.76]} wood={wood} brass={brass}>

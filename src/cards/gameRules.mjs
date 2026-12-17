@@ -1,3 +1,4 @@
+import { packRelease } from './packRelease.mjs'
 import { normalizeCatalogRules, validateCatalogRules } from './catalogRules.mjs'
 import { normalizeBossRules, validateBossRules } from './raidBosses.mjs'
 import { isKnownCatalogCard, packContainsCard } from './packPools.mjs'
@@ -42,9 +43,17 @@ export function normalizeCasinoRules(raw) {
 }
 
 export function readGameRules(raw) {
+  const bosses = normalizeBossRules(raw?.bosses)
+  // Old installations could not select this edition. Never undo a subsequent admin removal.
+  if (raw?.packRelease !== packRelease && raw?.bosses) {
+    const first = bosses.seasons.find(season => season.id === 'season-1')
+    if (first && !first.seasonPacks.includes('usvavala')) first.seasonPacks.push('usvavala')
+    if (first && bosses.activeSeason === first.id) bosses.seasonPacks = [...first.seasonPacks]
+  }
   return {
+    packRelease,
     revision: Number.isSafeInteger(raw?.revision) && raw.revision >= 0 ? raw.revision : 0,
-    bosses: normalizeBossRules(raw?.bosses),
+    bosses,
     catalog: normalizeCatalogRules(raw?.catalog),
     casino: normalizeCasinoRules(raw?.casino),
   }

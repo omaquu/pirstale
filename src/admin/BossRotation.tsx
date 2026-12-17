@@ -1,3 +1,4 @@
+import { releasedPack } from '../cards/packRelease.mjs'
 import { useState } from 'react'
 import type { BossKind } from '../cards/card'
 import { activeHeroPacks } from '../cards/heroPacks.mjs'
@@ -24,7 +25,7 @@ const seasonPackOptions = [
   { id: equipmentPack.id, label: equipmentPack.name, group: 'Varuste' },
   ...boosterPacks.filter(p => p.id !== equipmentPack.id).map(p => ({ id: p.id, label: p.name, group: 'Booster' })),
   ...activeHeroPacks.map(p => ({ id: p.id, label: `${p.name} (${p.theme})`, group: 'Hahmo' })),
-]
+].filter(pack => releasedPack(pack.id))
 const format = new Intl.NumberFormat('fi-FI')
 
 

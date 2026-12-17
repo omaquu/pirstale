@@ -13,7 +13,11 @@ rmSync(outDir, { recursive: true, force: true })
 mkdirSync(outDir, { recursive: true })
 cpSync(distDir, outDir, { recursive: true })
 
-const baseHtml = readFileSync(join(distDir, 'index.html'), 'utf8')
+const rawHtml = readFileSync(join(distDir, 'index.html'), 'utf8')
+// Strip inline <script> and <style> blocks (Twitch Extension CSP forbids 'unsafe-inline' scripts).
+const baseHtml = rawHtml
+  .replace(/<script(?![^>]*\bsrc=)[^>]*>[\s\S]*?<\/script>\s*/gi, '')
+  .replace(/<style[^>]*>[\s\S]*?<\/style>\s*/gi, '')
 const helperTag = '    <script src="https://extension-files.twitch.tv/helper/v1/twitch-ext.min.js"></script>\n'
 
 function makeEntryHtml(view, title) {
@@ -25,9 +29,13 @@ function makeEntryHtml(view, title) {
   return html.replace('</head>', `${metaTag}${helperTag}  </head>`)
 }
 
+// Remove OBS-only standalone HTML files and raid-only 3D binaries not used in the Panel/Mobile extension.
+rmSync(join(outDir, 'overlay'), { recursive: true, force: true })
+rmSync(join(outDir, 'index.html'), { force: true })
+rmSync(join(outDir, 'cards', 'actors', 'raid.splatbin'), { force: true })
+
 writeFileSync(join(outDir, 'panel.html'), makeEntryHtml('player', 'Pirstale · Pelaajasivu'))
 writeFileSync(join(outDir, 'mobile.html'), makeEntryHtml('player', 'Pirstale · Pelaajasivu'))
 writeFileSync(join(outDir, 'config.html'), makeEntryHtml('admin', 'Pirstale · Admin-asetukset'))
-writeFileSync(join(outDir, 'video_overlay.html'), makeEntryHtml('overlay', 'Pirstale · Pelipöytä'))
 
-console.log('Built CSP-clean Twitch Extension bundle in dist-twitch/ (panel.html, mobile.html, config.html, video_overlay.html)')
+console.log('Built CSP-clean Twitch Extension bundle in dist-twitch/ (panel.html, mobile.html, config.html)')

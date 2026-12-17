@@ -65,7 +65,7 @@ async function requestTriggerLootbox(): Promise<{ ok: boolean; message: string; 
 type BotProvider = 'twitch' | 'kick'
 type BotStatus = {
   redirect: string
-  twitch: { available: boolean; connected: boolean; listening: boolean; login: string | null; clientId: string | null; authorize: string; scope: string }
+  twitch: { available: boolean; connected: boolean; listening: boolean; login: string | null; channel?: string | null; clientId: string | null; authorize: string; scope: string }
   kick: { available: boolean; connected: boolean; listening: boolean; name: string | null; clientId: string | null; authorize: string; scope: string }
 }
 const BOT_PENDING_KEY = 'pirstale.chatbot.pending'
@@ -161,7 +161,7 @@ export function ChatBotCard() {
       <div className="boss-card-head">
         <div>
           <h2>🤖 Chattibotti (Twitch & Kick)</h2>
-          <small>Kirjaudu kanavan tilillä: botti lähettää arkku-/!join-viestit chattiin ja kuuntelee !claim / !join. Ei tarvitse SSH:ta.</small>
+          <small>Kirjaudu botti-tilillä (voi olla moderaattori, ei tarvitse olla kanavan omistaja): botti lähettää arkku-/!join-viestit chattiin ja kuuntelee !claim / !join. Ei tarvitse SSH:ta.</small>
         </div>
       </div>
       <div className="admin-quick-bar" style={{ marginTop: 10, flexWrap: 'wrap' }}>
@@ -170,7 +170,7 @@ export function ChatBotCard() {
           return (
             <span key={provider} style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
               <b>{label}:</b>
-              {info.connected ? <span className="pill-active">Yhdistetty · {who}</span> : <span className="pill-subtle">{info.available ? 'Ei yhdistetty' : 'Avaimet puuttuvat'}</span>}
+              {info.connected ? <span className="pill-active">Yhdistetty · {who}{provider === 'twitch' && status!.twitch.channel && status!.twitch.channel !== who ? ` → kanava ${status!.twitch.channel}` : ''}</span> : <span className="pill-subtle">{info.available ? 'Ei yhdistetty' : 'Avaimet puuttuvat'}</span>}
               <button type="button" className="primary" disabled={busy || !info.available} onClick={() => void connect(provider)}>
                 {info.connected ? 'Kirjaudu uudelleen' : `Kirjaudu ${label}illä`}
               </button>

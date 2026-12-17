@@ -81,6 +81,11 @@ export function createChatBotManager({
   const kickAvailable = Boolean(kickClientId && kickClientSecret)
 
   let started = false
+  // The bot may be a separate (moderator) account: messages go to the configured channel, not the bot's own.
+  const configuredTwitchLogin = (env.TWITCH_CHAT_BROADCASTER_LOGIN ?? '').trim().toLowerCase()
+  const configuredKickId = Number(env.KICK_CHAT_BROADCASTER_ID)
+  let twitchChannelCache = null
+  const kickChannelId = () => Number.isSafeInteger(configuredKickId) && configuredKickId > 0 ? configuredKickId : kickGrant?.user_id
 
   // --- Twitch runtime ---
   let twitchGrant = readTokenFile(dir, 'twitch')
@@ -141,6 +146,16 @@ export function createChatBotManager({
     twitchGrant = grant
     writeTokenFile(dir, 'twitch', grant)
     return { grant, validated }
+  }
+
+  async function twitchChannelId() {
+    if (!configuredTwitchLogin || configuredTwitchLogin === twitchGrant?.login) return twitchGrant?.user_id
+    if (twitchChannelCache?.login === configuredTwitchLogin) return twitchChannelCache.id
+    const res = await twitchHelix(`users?login=${encodeURIComponent(configuredTwitchLogin)}`)
+    const id = res?.data?.[0]?.id
+    if (!validNumericId(id)) throw new Error(`Twitch-kanavaa "${configuredTwitchLogin}" ei löytynyt.`)
+    twitchChannelCache = { login: configuredTwitchLogin, id }
+    return id
   }
 
   let twitchRefreshPromise = null
@@ -232,7 +247,7 @@ export function createChatBotManager({
         const event = payload?.event
         const text = typeof event?.message?.text === 'string' ? event.message.text.trim() : ''
         if (!conn.subscription || sub?.id !== conn.subscription || sub?.type !== 'channel.chat.message') return
-        if (event?.broadcaster_user_id !== conn.userId || event?.source_broadcaster_user_id != null) return
+        if (event?.broadcaster_user_id !== conn.channelId || event?.source_broadcaster_user_id != null) return
         if (text !== '!claim' && text !== '!join') return
         const id = event.chatter_user_id
         const name = event.chatter_user_name || event.chatter_user_login
@@ -269,7 +284,7 @@ export function createChatBotManager({
       const res = await twitchHelix('eventsub/subscriptions', {
         type: 'channel.chat.message',
         version: '1',
-        condition: { broadcaster_user_id: conn.userId, user_id: conn.userId },
+        condition: { broadcaster_user_id: conn.channelId, user_id: conn.userId },
         transport: { method: 'websocket', session_id: s.id },
       })
       const sub = res?.data?.[0]
@@ -293,6 +308,7 @@ export function createChatBotManager({
         await refreshTwitch()
         conn.userId = twitchGrant.user_id
       }
+      conn.channelId = await twitchChannelId()
       if (twitchActive !== conn) return
       conn.socket = openTwitchSocket(conn, 'wss://eventsub.wss.twitch.tv/ws')
       if (conn.socket) watchTwitch(conn)
@@ -411,7 +427,7 @@ export function createChatBotManager({
   async function sendTwitch(text) {
     if (!twitchAvailable || !twitchGrant?.user_id) throw new Error('Twitch ei ole yhdistetty.')
     const res = await twitchHelix('chat/messages', {
-      broadcaster_id: twitchGrant.user_id,
+      broadcaster_id: await twitchChannelId(),
       sender_id: twitchGrant.user_id,
       message: text,
     })
@@ -423,7 +439,7 @@ export function createChatBotManager({
     const access = await kickAccessToken()
     const res = await kickRequest('chat', access, {
       type: 'user',
-      broadcaster_user_id: kickGrant.user_id,
+      broadcaster_user_id: kickChannelId(),
       content: text,
     })
     if (res?.is_sent !== true) throw new Error('Kick hylkäsi viestin lähetyksen.')
@@ -432,8 +448,9 @@ export function createChatBotManager({
   async function isTwitchLive() {
     if (!twitchAvailable || !twitchGrant?.user_id) return false
     try {
-      const res = await twitchHelix(`streams?user_id=${twitchGrant.user_id}`)
-      return Array.isArray(res?.data) && res.data.some(s => s.user_id === twitchGrant.user_id && s.type === 'live')
+      const channel = await twitchChannelId()
+      const res = await twitchHelix(`streams?user_id=${channel}`)
+      return Array.isArray(res?.data) && res.data.some(s => s.user_id === channel && s.type === 'live')
     } catch {
       return false
     }
@@ -443,8 +460,9 @@ export function createChatBotManager({
     if (!kickAvailable || !kickGrant?.user_id) return false
     try {
       const access = await kickAccessToken()
-      const channels = await kickRequest(`channels?broadcaster_user_id=${kickGrant.user_id}`, access)
-      return Array.isArray(channels) && channels.some(row => row.broadcaster_user_id === kickGrant.user_id && row.stream?.is_live === true)
+      const channel = kickChannelId()
+      const channels = await kickRequest(`channels?broadcaster_user_id=${channel}`, access)
+      return Array.isArray(channels) && channels.some(row => row.broadcaster_user_id === channel && row.stream?.is_live === true)
     } catch {
       return false
     }
@@ -458,6 +476,7 @@ export function createChatBotManager({
         connected: Boolean(twitchAvailable && twitchGrant?.access_token),
         listening: Boolean(twitchActive?.subscription),
         login: twitchGrant?.login ?? null,
+        channel: configuredTwitchLogin || twitchGrant?.login || null,
         userId: twitchGrant?.user_id ?? null,
         updatedAt: twitchGrant?.updatedAt ?? null,
         clientId: twitchAvailable ? twitchClientId : null,
@@ -469,6 +488,7 @@ export function createChatBotManager({
         connected: Boolean(kickAvailable && kickGrant?.access_token),
         listening: Boolean(kickSubscriptionId),
         name: kickGrant?.name ?? null,
+        channelId: kickChannelId() ?? null,
         userId: kickGrant?.user_id ?? null,
         updatedAt: kickGrant?.updatedAt ?? null,
         clientId: kickAvailable ? kickClientId : null,
@@ -613,7 +633,7 @@ export function createChatBotManager({
     const sender = data?.sender
     const messageId = data?.message_id
     const at = Date.parse(data?.created_at)
-    if ((content !== '!claim' && content !== '!join') || data?.broadcaster?.user_id !== kickGrant.user_id ||
+    if ((content !== '!claim' && content !== '!join') || data?.broadcaster?.user_id !== kickChannelId() ||
         sender?.is_anonymous !== false || !Number.isSafeInteger(sender?.user_id) || sender.user_id <= 0 ||
         !nonempty(messageId) || !fresh(at)) {
       return new Response(null, { status: 204 })

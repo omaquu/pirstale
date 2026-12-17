@@ -1,8 +1,10 @@
-import { Canvas } from '@react-three/fiber'
+import { Canvas, useFrame } from '@react-three/fiber'
 import { Component, Suspense, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { tableUrl } from '../cards/practice'
 import { packArt } from '../cards/artUrls'
 import type { OverlayAnchor, OverlayRules } from '../admin/rules'
+import { ArenaArtLayer } from './ArenaArtLayer'
+import { readCasinoRenderProfile, setArenaRenderProfile } from './devRenderSettings'
 import { SplatClawMachine, SplatWheelOfFortune, type ClawAttemptVisual, type WheelSpinVisual } from '../player/casino/ArcadeSplats'
 import './ArcadeOverlayWidget.css'
 
@@ -48,6 +50,20 @@ class CanvasBoundary extends Component<{ children: ReactNode; fallback: ReactNod
   state = { failed: false }
   static getDerivedStateFromError() { return { failed: true } }
   render() { return this.state.failed ? this.props.fallback : this.props.children }
+}
+
+/** Applies the Casino profile's cinematic camera sway and splat settings to OBS arcade widgets. */
+function ArcadeObsCamera({ baseY, baseZ, lookY }: { baseY: number; baseZ: number; lookY: number }) {
+  useFrame(({ camera, clock }) => {
+    const cfg = readCasinoRenderProfile('casino')
+    const t = clock.getElapsedTime()
+    const yawRad = (cfg.cameraYaw * Math.PI) / 180 + (cfg.cinematicCamera ? Math.sin(t * 0.42) * 0.16 : 0)
+    const zoom = Math.max(0.55, Math.min(1.6, cfg.cameraZoom || 1))
+    const r = baseZ / zoom
+    camera.position.set(Math.sin(yawRad) * r, baseY + (cfg.cinematicCamera ? Math.sin(t * 0.31) * 0.08 : 0), Math.cos(yawRad) * r)
+    camera.lookAt(0, lookY, 0)
+  })
+  return null
 }
 
 function anchorStyle(anchor: OverlayAnchor | undefined, ox: number | undefined, oy: number | undefined, scale: number | undefined): CSSProperties {
@@ -156,6 +172,10 @@ export default function ArcadeOverlayWidget() {
   const cuedRef = useRef<Set<string>>(new Set())
 
   useEffect(() => {
+    if (previewMode === 'claw' || previewMode === 'wheel') setArenaRenderProfile('casino')
+  }, [])
+
+  useEffect(() => {
     if (!isObs && previewMode !== 'claw' && previewMode !== 'wheel') return
     const timer = window.setInterval(() => setTickNow(Date.now()), 200)
     return () => window.clearInterval(timer)
@@ -230,9 +250,18 @@ export default function ArcadeOverlayWidget() {
                 onCreated={({ gl }) => { gl.setClearColor(0x000000, 0) }}
               >
                 <Suspense fallback={null}>
-                  <group position={[0, -0.1, 0]}>
-                    <SplatClawMachine attempt={claw.currentAttempt} standalone clockOffsetMs={clockOffset} />
-                  </group>
+                  <ArcadeObsCamera baseY={1.72} baseZ={3.65} lookY={1.38} />
+                  {previewMode === 'claw' ? (
+                    <ArenaArtLayer kind="boss" renderOrder={4}>
+                      <group position={[0, -0.1, 0]}>
+                        <SplatClawMachine attempt={claw.currentAttempt} shape={readCasinoRenderProfile('casino').splatShape} standalone clockOffsetMs={clockOffset} />
+                      </group>
+                    </ArenaArtLayer>
+                  ) : (
+                    <group position={[0, -0.1, 0]}>
+                      <SplatClawMachine attempt={claw.currentAttempt} shape={readCasinoRenderProfile('casino').splatShape} standalone clockOffsetMs={clockOffset} />
+                    </group>
+                  )}
                 </Suspense>
               </Canvas>
             </CanvasBoundary>
@@ -310,7 +339,14 @@ export default function ArcadeOverlayWidget() {
                 onCreated={({ gl }) => { gl.setClearColor(0x000000, 0) }}
               >
                 <Suspense fallback={null}>
-                  <SplatWheelOfFortune spin={wheel} standalone clockOffsetMs={clockOffset} />
+                  <ArcadeObsCamera baseY={1.56} baseZ={3.45} lookY={1.48} />
+                  {previewMode === 'wheel' ? (
+                    <ArenaArtLayer kind="boss" renderOrder={4}>
+                      <SplatWheelOfFortune spin={wheel} shape={readCasinoRenderProfile('casino').splatShape} standalone clockOffsetMs={clockOffset} />
+                    </ArenaArtLayer>
+                  ) : (
+                    <SplatWheelOfFortune spin={wheel} shape={readCasinoRenderProfile('casino').splatShape} standalone clockOffsetMs={clockOffset} />
+                  )}
                 </Suspense>
               </Canvas>
             </CanvasBoundary>

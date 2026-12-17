@@ -288,6 +288,7 @@ function Overlay() {
   const [mimicLocalPopups, setMimicLocalPopups] = useState<DamagePopup[]>([])
   const [jackpotPartySize, setJackpotPartySize] = useState<1 | 5 | 12>(5)
   const [casinoHallPreview, setCasinoHallPreview] = useState(false)
+  const [casinoPreviewStation, setCasinoPreviewStation] = useState<'claw' | 'wheel' | null>(null)
   const [auctionHallPreview, setAuctionHallPreview] = useState(false)
   const [demoTable, setDemoTable] = useState<PracticeTable>()
   const demoEngine = useRef<ReturnType<typeof createPracticeRaid> | undefined>(undefined)
@@ -4835,7 +4836,7 @@ function Overlay() {
         </Suspense>
       )}
 
-      {localPreview && casinoHallPreview && <Suspense fallback={null}><CasinoHallPreview onClose={() => setCasinoHallPreview(false)} /></Suspense>}
+      {localPreview && casinoHallPreview && <Suspense fallback={null}><CasinoHallPreview key={casinoPreviewStation ?? 'hall'} initialStation={casinoPreviewStation} onClose={() => { setCasinoHallPreview(false); setCasinoPreviewStation(null) }} /></Suspense>}
       {localPreview && auctionHallPreview && <Suspense fallback={null}><AuctionHallPreview onClose={() => setAuctionHallPreview(false)} /></Suspense>}
       {localPreview && !casinoHallPreview && !auctionHallPreview && <DevRenderPanel referenceWater={referenceWater} sea={seaActive} kitt={kittArenaActive} arena={kela || myrskymeriActive || ikiV2Active || cavernActive || kittArenaActive || sandwormArenaActive || gunslingerArenaActive || lilithArenaActive || godzillaArenaActive || muumipappaArenaActive || wowPlayerArenaActive || bossId === 'jackpot' || bossId === 'mimic'} />}
 
@@ -4847,7 +4848,9 @@ function Overlay() {
           {panel && (
             <div className="trial-body">
               <div className="trial-actions">
-                <button type="button" aria-pressed={casinoHallPreview} onClick={() => setCasinoHallPreview(true)}>🎰 Kasino · Pelisali</button>
+                <button type="button" aria-pressed={casinoHallPreview && !casinoPreviewStation} onClick={() => { setCasinoPreviewStation(null); setCasinoHallPreview(true) }}>🎰 Kasino · Pelisali</button>
+                <button type="button" aria-pressed={casinoHallPreview && casinoPreviewStation === 'claw'} onClick={() => { setCasinoPreviewStation('claw'); setCasinoHallPreview(true) }}>🦾 Kourakone · Kasino</button>
+                <button type="button" aria-pressed={casinoHallPreview && casinoPreviewStation === 'wheel'} onClick={() => { setCasinoPreviewStation('wheel'); setCasinoHallPreview(true) }}>🎡 Onnenpyörä · Kasino</button>
                 <button type="button" aria-pressed={auctionHallPreview} onClick={() => setAuctionHallPreview(true)}>⚖ Huutokauppa, varasto & kauppa</button>
                 {preview && !roundActive && (
                   <button type="button" aria-pressed={ikiActive}

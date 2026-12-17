@@ -10,6 +10,8 @@ import { RoomStage } from '../RoomStage'
 import type { CasinoGame, Station } from '../CasinoControls'
 import { rouletteWheelOrder } from '../roulette.mjs'
 import { canHoldAfter, doubleOfferAfter, holdChance, resolveDouble, initialSlotSymbols, randomLosingSymbols, resolveHeldSpin, resolveSlotSpin, type SlotSymbol } from '../slotMachine.mjs'
+import { rollClawAttempt, spinWheelOfFortune } from '../arcadeMachines.mjs'
+import type { ClawAttemptVisual, WheelSpinVisual } from './ArcadeSplats'
 import { updateCasinoHallSettings, useCasinoHallSettings, type CasinoDealerStyle, type CasinoHallStyle } from './casinoHallSettings'
 import '../rooms.css'
 import './casino-preview.css'
@@ -107,9 +109,48 @@ function useDemoCasino(station: Station | null, select: (station: Station | null
   // Demo gold for the coin stacks beside the roulette table.
   const [balance, setBalance] = useState(23.5)
   const [rouletteWin, setRouletteWin] = useState<{ gold: number; at: number }>()
+  const [clawAttempt, setClawAttempt] = useState<ClawAttemptVisual | null>(null)
+  const [wheelSpin, setWheelSpin] = useState<WheelSpinVisual | null>(null)
   const timers = useRef<number[]>([])
   useEffect(() => () => timers.current.forEach(id => window.clearTimeout(id)), [])
   const later = (fn: () => void, ms: number) => { timers.current.push(window.setTimeout(fn, ms)) }
+
+  const triggerDemoClaw = (forceGrab?: boolean) => {
+    const startedAt = Date.now()
+    const outcome = forceGrab === true
+      ? { grabbed: true, reward: { kind: 'usvavala' as const, packId: 'usvavala', label: 'Usvavala-pakka' } }
+      : forceGrab === false
+        ? { grabbed: false, reward: null }
+        : rollClawAttempt(undefined)
+    const id = `demo-claw-${startedAt}`
+    setClawAttempt({
+      id,
+      startedAt,
+      revealAt: startedAt + 4200,
+      endsAt: startedAt + 6800,
+      grabbed: outcome.grabbed,
+      reward: outcome.reward as ClawAttemptVisual['reward'],
+      targetX: Math.round(((Math.random() - 0.5) * 0.6) * 100) / 100,
+      targetZ: Math.round(((Math.random() - 0.5) * 0.36) * 100) / 100,
+    })
+    later(() => setClawAttempt(cur => cur?.id === id ? null : cur), 7200)
+  }
+
+  const triggerDemoWheel = (forceJackpot?: boolean) => {
+    const startedAt = Date.now()
+    const rolled = forceJackpot
+      ? { sectorIndex: 11, multiplier: 10, label: '10×', shortLabel: 'SUPER 10×', jackpot: true, betCents: 200, payoutCents: 2000 }
+      : spinWheelOfFortune(100)
+    const id = `demo-wheel-${startedAt}`
+    setWheelSpin({
+      id,
+      startedAt,
+      revealAt: startedAt + 4600,
+      endsAt: startedAt + 7400,
+      ...rolled,
+    })
+    later(() => setWheelSpin(cur => cur?.id === id ? null : cur), 7800)
+  }
 
   const holding = holdable && holds.some(Boolean)
   const spin = () => {
@@ -167,14 +208,15 @@ function useDemoCasino(station: Station | null, select: (station: Station | null
       }, 1250)
     },
     balance, rouletteWin,
+    clawAttempt, wheelSpin,
   }
-  return { game, number, holding, odds: holding ? holdChance(symbols, holds) : undefined }
+  return { game, number, holding, odds: holding ? holdChance(symbols, holds) : undefined, triggerDemoClaw, triggerDemoWheel }
 }
 
-export default function CasinoHallPreview({ onClose }: { onClose: () => void }) {
-  const [station, setStation] = useState<Station | null>(null)
+export default function CasinoHallPreview({ onClose, initialStation = null }: { onClose: () => void; initialStation?: Station | null }) {
+  const [station, setStation] = useState<Station | null>(initialStation)
   const [dealerShot, setDealerShot] = useState(false)
-  const { game, number, holding, odds } = useDemoCasino(station, setStation)
+  const { game, number, holding, odds, triggerDemoClaw, triggerDemoWheel } = useDemoCasino(station, setStation)
   return <div className="casino-preview">
     <div className="casino-preview-stage">
       <RoomStage room="slots" shot={dealerShot ? 'dealer' : station ?? 'hall'} casino={game} number={number} />
@@ -187,7 +229,7 @@ export default function CasinoHallPreview({ onClose }: { onClose: () => void }) 
       </header>
       <div className="casino-preview-body">
         <div className="casino-preview-row">
-          {([[null, 'Sali'], ['machine', 'Hedelmäpeli'], ['roulette', 'Ruletti']] as const).map(([id, label]) =>
+          {([[null, 'Sali'], ['claw', '🦾 Kourakone'], ['machine', 'Hedelmäpeli'], ['roulette', 'Ruletti'], ['wheel', '🎡 Onnenpyörä']] as const).map(([id, label]) =>
             <button key={label} type="button" aria-pressed={!dealerShot && station === id} onClick={() => { setDealerShot(false); setStation(id) }}>{label}</button>)}
           <button type="button" aria-pressed={dealerShot} onClick={() => { setStation(null); setDealerShot(true) }}>Diileri</button>
         </div>
@@ -199,6 +241,12 @@ export default function CasinoHallPreview({ onClose }: { onClose: () => void }) 
             Tuplaa{game.doubleStake ? ` ${game.doubleStake.toLocaleString('fi-FI')}` : ''}
           </button>
           <button type="button" disabled={!game.spinRoulette} onClick={() => { setDealerShot(false); setStation('roulette'); game.placeRouletteBet?.('red'); game.spinRoulette?.() }}>Pyöräytä ruletti</button>
+        </div>
+        <div className="casino-preview-row">
+          <button type="button" onClick={() => { setDealerShot(false); setStation('claw'); triggerDemoClaw(true) }}>🦾 Koura (Voitto)</button>
+          <button type="button" onClick={() => { setDealerShot(false); setStation('claw'); triggerDemoClaw(false) }}>🦾 Koura (Lipsahdus)</button>
+          <button type="button" onClick={() => { setDealerShot(false); setStation('wheel'); triggerDemoWheel(false) }}>🎡 Pyöräytä</button>
+          <button type="button" onClick={() => { setDealerShot(false); setStation('wheel'); triggerDemoWheel(true) }}>✨ 10× Jätti</button>
         </div>
         <div className="casino-preview-row">
           {[0, 1, 2].map(reel => <button key={reel} type="button" aria-pressed={game.holds?.[reel]} disabled={!game.canHold}

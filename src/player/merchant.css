@@ -3,8 +3,9 @@
   --vellum: #f8dfb8;
   display: grid;
   grid-template-columns: minmax(0, .92fr) minmax(0, 1fr);
-  min-height: 610px;
-  max-width: 1330px;
+  min-height: clamp(640px, 74vh, 920px);
+  max-width: min(1920px, 100%);
+  width: min(100%, max(74vw, 1360px));
   margin-inline: auto;
   overflow: hidden;
   border: 1px solid #825d49;
@@ -116,7 +117,7 @@
 .merchant-room .auction-form p { margin: 4px 0; color: #ebcdb9; font-size: .9rem; }
 .merchant-room .auction-list li { grid-template-columns: 44px minmax(0, 1fr) minmax(82px, auto); }
 
-.merchant-stage { position: relative; isolation: isolate; min-height: 600px; overflow: hidden; background-size: cover; background-position: center; }
+.merchant-stage { position: relative; isolation: isolate; min-height: clamp(640px, 74vh, 920px); overflow: hidden; background-size: cover; background-position: center; }
 .merchant-stage-glow { position: absolute; inset: 14% 6% 10%; background: radial-gradient(ellipse, #c05ca12d, transparent 66%); pointer-events: none; }
 .merchant-speech {
   position: absolute;

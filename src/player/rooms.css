@@ -4,7 +4,7 @@
 .lobby-backdrop { height:clamp(500px,78vw,1000px); bottom:auto; mask-image:linear-gradient(#000 0 42%,transparent 100%); }
 .merchant-room { position:relative; isolation:isolate; }
 .merchant-room .room-stage { z-index:0; pointer-events:none; }
-.merchant-room .merchant-book { max-height:clamp(610px,77vh,860px); overflow:auto; scrollbar-color:#a07064 #201320; }
+.merchant-room .merchant-book { max-height:clamp(680px,78vh,960px); overflow:auto; scrollbar-color:#a07064 #201320; }
 .merchant-room .merchant-stage { z-index:1; }
 .merchant-room .merchant-shelf { grid-template-columns:repeat(auto-fit,minmax(min(126px,100%),1fr)); }
 .merchant-room .shelf-offer { perspective:650px; }
@@ -18,7 +18,7 @@
 .exchange-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(132px,100%),1fr)); gap:12px; }
 .exchange-grid article { min-width:0; display:grid; align-content:end; gap:5px; }
 .exchange-grid article > .collectible { width:100%; }
-.hall-panorama { height:clamp(200px,28vw,390px); max-width:1190px; margin:auto; position:relative; overflow:hidden; background-color:#211522; background-position:center; background-size:cover; border:1px solid #876746; border-bottom:0; }
+.hall-panorama { height:clamp(320px,44vh,520px); max-width:min(1920px,100%); width:min(100%,max(74vw,1360px)); margin:auto; position:relative; overflow:hidden; background-color:#211522; background-position:center; background-size:cover; border:1px solid #876746; border-bottom:0; }
 .hall-panorama:after { content:''; position:absolute; inset:0; pointer-events:none; background:linear-gradient(0deg,#150d1bf0,transparent 30%,transparent 86%,#130c1833); }
 .hall-plaque { position:absolute; bottom:10%; left:4%; z-index:1; pointer-events:none; }
 .hall-plaque h2 { font:500 clamp(1.7rem,4vw,3.8rem)/1 Georgia,serif; color:#ffe2af; text-shadow:0 2px 6px #160918,0 1px 14px #000; margin:0; }
@@ -55,11 +55,12 @@
 }
 
 .merchant-stage .room-stage { z-index: 0; }
-.hall-panorama:has(.room-stage-inventory, .room-stage-market, .room-stage-slots) { height:clamp(240px,36vw,470px); }
+.hall-panorama:has(.room-stage-inventory, .room-stage-market, .room-stage-slots) { height:clamp(360px,50vh,620px); }
 .inventory-vault section[hidden] { display:none; }
 
 .auction-menu-reveal {
-  max-width: 1190px;
+  max-width: min(1920px, 100%);
+  width: min(100%, max(74vw, 1360px));
   margin-inline: auto;
   opacity: 0;
   transform: translateY(8px);
@@ -71,7 +72,7 @@
   .auction-menu-reveal { transform: none; transition: none; }
 }
 
-.hall-panorama.casino-panorama { height: clamp(340px, 49vw, 660px); }
+.hall-panorama.casino-panorama { height: clamp(500px, 72vh, 920px); }
 .casino-panorama .hall-plaque { bottom: 4%; }
 .casino-access {
   position: absolute;
@@ -134,7 +135,7 @@
 }
 @media (prefers-reduced-motion:reduce) { .room-stage { transition:none; } }
 
-.roulette-controls { max-width:1190px; margin:0 auto 1rem; padding:.75rem 1rem 1rem; color:#f8e6cc; background:#211622; }
+.roulette-controls { max-width:min(1920px,100%); width:min(100%,max(74vw,1360px)); margin:0 auto 1rem; padding:.75rem 1rem 1rem; color:#f8e6cc; background:#211622; }
 .roulette-controls p { margin:0 0 .65rem; }
 .roulette-actions { display:flex; flex-wrap:wrap; align-items:center; gap:.55rem; }
 .roulette-actions label { display:flex; align-items:center; gap:.45rem; }

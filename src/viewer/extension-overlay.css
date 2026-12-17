@@ -13,7 +13,7 @@ body.pirstale-ext-overlay-root #root {
 
 .ext-overlay-dock {
   position: fixed;
-  right: 16px;
+  right: 26px;
   top: 50%;
   transform: translateY(-50%);
   z-index: 60;
@@ -61,7 +61,7 @@ body.pirstale-ext-overlay-root #root {
 
 .ext-overlay-frame {
   pointer-events: none;
-  width: 214px;
+  width: 228px;
   padding: 0;
   border: none;
   background: transparent;
@@ -113,14 +113,14 @@ body.pirstale-ext-overlay-root #root {
 
 .ext-overlay-card {
   pointer-events: auto;
-  width: 214px;
+  width: 228px;
   margin: 0 auto;
   filter: drop-shadow(0 12px 24px rgba(0, 0, 0, 0.62));
 }
 
 .ext-overlay-card .card-stage {
   width: 100% !important;
-  max-width: 214px;
+  max-width: 228px;
   margin: 0 auto !important;
 }
 
@@ -167,18 +167,19 @@ body.pirstale-ext-overlay-root #root {
 
 .ext-overlay-actions {
   pointer-events: auto;
+  width: 100%;
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 6px;
 }
 
 .ext-btn-raid,
 .ext-btn-repair {
   border-radius: 10px;
-  font-size: 0.78rem;
+  font-size: 0.74rem;
   font-weight: 800;
   letter-spacing: 0.01em;
-  padding: 8px 10px;
+  padding: 7px 8px;
   cursor: pointer;
   transition: transform 0.14s ease, filter 0.14s ease, opacity 0.14s ease;
   white-space: nowrap;

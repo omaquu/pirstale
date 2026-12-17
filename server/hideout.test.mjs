@@ -170,4 +170,37 @@ test('Usvakätkö Hideout: passive collect, daily coin cap, campfire gate, patro
 
   const w2 = await postHideout({ kind: 'wave_claim' })
   assert.equal(w2.status, 429)
+
+  // 8. Mini-Satisfactory Factory & Tower Defense build/upgrade/demolish/ship
+  const beforeFac = readProfile(db, p1)
+  beforeFac.hideout.shards = 200
+  beforeFac.hideout.dust = 40
+  beforeFac.hideout.factory.ingots = 20
+  beforeFac.hideout.factory.crystals = 8
+  seedProfile(db, p1, beforeFac)
+
+  const upGen = await postHideout({ kind: 'upgrade_factory', machineId: 'generator' })
+  assert.equal(upGen.status, 200)
+  assert.equal(upGen.body.hideout.factory.machines.generator, 1)
+
+  const upAsm = await postHideout({ kind: 'upgrade_factory', machineId: 'assembler' })
+  assert.equal(upAsm.status, 200)
+  assert.equal(upAsm.body.hideout.factory.machines.assembler, 1)
+
+  const shipFrag = await postHideout({ kind: 'ship_crystals', mode: 'chest_fragment' })
+  assert.equal(shipFrag.status, 200)
+  assert.equal(shipFrag.body.hideout.factory.crystals, 4)
+
+  const buildRune = await postHideout({ kind: 'build_tower', padIndex: 0, type: 'rune' })
+  assert.equal(buildRune.status, 200)
+  assert.equal(buildRune.body.hideout.towers[0].type, 'rune')
+  assert.equal(buildRune.body.hideout.towers[0].level, 1)
+
+  const upgradeRune = await postHideout({ kind: 'build_tower', padIndex: 0 })
+  assert.equal(upgradeRune.status, 200)
+  assert.equal(upgradeRune.body.hideout.towers[0].level, 2)
+
+  const demoRune = await postHideout({ kind: 'demolish_tower', padIndex: 0 })
+  assert.equal(demoRune.status, 200)
+  assert.equal(demoRune.body.hideout.towers[0], null)
 })

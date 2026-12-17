@@ -94,18 +94,99 @@
 .hideout-stage-wrap {
   position: relative;
   width: 100%;
-  height: clamp(320px, 44vh, 460px);
+  height: clamp(500px, 64vh, 680px);
   border-radius: 14px;
   overflow: hidden;
-  border: 1px solid rgba(126, 243, 213, 0.3);
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.48);
+  border: 1px solid rgba(126, 243, 213, 0.34);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.54);
   background: #08121b;
+  user-select: none;
+  touch-action: none;
 }
 
-.hideout-canvas {
-  width: 100%;
-  height: 100%;
+.hideout-canvas,
+.hideout-canvas-3d {
+  width: 100% !important;
+  height: 100% !important;
   display: block;
+}
+
+.hideout-webgl-fallback {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  color: #a8c7d8;
+  font-size: 0.95rem;
+}
+
+.hideout-cam-controls {
+  margin-left: auto;
+  display: flex;
+  gap: 6px;
+  pointer-events: auto;
+}
+
+.hideout-mini-btn {
+  padding: 4px 10px;
+  border-radius: 7px;
+  border: 1px solid rgba(126, 243, 213, 0.38);
+  background: rgba(9, 20, 29, 0.86);
+  color: #dffef6;
+  font-weight: 700;
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.hideout-chip.is-warn {
+  border-color: #ff7b6b;
+  color: #ffd3cd;
+  background: rgba(68, 18, 18, 0.85);
+}
+
+.hideout-pad-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.hideout-factory-flow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: rgba(8, 17, 25, 0.86);
+  border: 1px solid rgba(126, 243, 213, 0.22);
+  font-weight: 700;
+  font-size: 0.9rem;
+  color: #d6fff4;
+}
+
+.hideout-power-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: rgba(16, 40, 48, 0.84);
+  border: 1px solid rgba(126, 243, 213, 0.28);
+  font-size: 0.9rem;
+}
+
+.hideout-power-banner.is-overloaded {
+  background: rgba(64, 22, 22, 0.86);
+  border-color: #ff7868;
+  color: #ffd8d2;
+}
+
+.hideout-ship-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .hideout-stage-hud-top {

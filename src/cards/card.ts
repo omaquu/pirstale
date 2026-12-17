@@ -374,11 +374,23 @@ export type HideoutPatrol = {
   startedAt: number
   endsAt: number
 }
+export type HideoutTower = {
+  type: 'rune' | 'frost' | 'flame'
+  level: number
+}
+export type HideoutFactory = {
+  ore: number
+  ingots: number
+  crystals: number
+  machines: { generator: number; extractor: number; smelter: number; assembler: number; packager: number }
+}
 export type HideoutState = {
   shards: number
   dust: number
   chestFragments: number
   buildings: { campfire: number; mine: number; forge: number; patrol: number; vault: number }
+  factory: HideoutFactory
+  towers: (HideoutTower | null)[]
   lastCollectedAt: number
   patrol: HideoutPatrol | null
   dailyGoldDay: string

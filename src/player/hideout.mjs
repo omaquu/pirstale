@@ -1,24 +1,29 @@
 /**
- * Pure ESM game rules & state helpers for "Usvakätkö" (2.5D IdleRPG & Hideout).
+ * Pure ESM game rules & state helpers for "Usvakätkö" (3D Gaussian-Splat 2.5D IdleRPG,
+ * Tower Defense & Mini-Satisfactory Factory).
  * Zero external dependencies so it runs identically on HP705 Node 24 and Vite/React.
  */
 
 export const DAILY_HIDEOUT_COIN_CAP_CENTS = 75 // 0.75 🪙 / day max across all hideout sources
 export const MAX_HIDEOUT_LEVEL = 5
+export const MAX_TOWER_LEVEL = 3
+export const TOWER_PAD_COUNT = 6
 export const CHEST_SHARDS_PER_CHEST = 10
 export const MAX_PERSONAL_CHESTS = 3
 export const WAVE_CLAIM_COOLDOWN_MS = 20_000
 export const DUST_REFINE_SHARD_COST = 20
 
 export const HIDEOUT_BUILDING_IDS = ['campfire', 'mine', 'forge', 'patrol', 'vault']
+export const FACTORY_MACHINE_IDS = ['generator', 'extractor', 'smelter', 'assembler', 'packager']
+export const TOWER_TYPES = ['rune', 'frost', 'flame']
 
 export const HIDEOUT_BUILDINGS = {
   campfire: {
     id: 'campfire',
     name: 'Nuotioalttari',
     icon: '🔥',
-    summary: 'Määrittää muiden rakennusten enimmäistason ja pidentää offline-kertymää.',
-    effectByLevel: (lvl) => `Max-taso ${lvl} · Offline-katto ${offlineCapHours(lvl)} h`,
+    summary: 'Määrittää muiden rakennusten max-tason, offline-katon ja perusvirran (MW).',
+    effectByLevel: (lvl) => `Max-taso ${lvl} · Offline ${offlineCapHours(lvl)} h · ${baseCampfirePowerMW(lvl)} MW`,
   },
   mine: {
     id: 'mine',
@@ -27,7 +32,7 @@ export const HIDEOUT_BUILDINGS = {
     summary: 'Tuottaa passiivisesti Usvasirpaleita, Riimupölyä ja pientä kolikkotihkua.',
     effectByLevel: (lvl) => {
       const r = passiveRatesPerHour(lvl)
-      return `${r.shards}/h sirpaletta · ${r.dust}/h pölyä · ${(r.goldCents / 100).toFixed(2)}🪙/h`
+      return `${r.shards}/h sirp. · ${r.dust}/h pöly · ${(r.goldCents / 100).toFixed(2)}🪙/h`
     },
   },
   forge: {
@@ -37,7 +42,7 @@ export const HIDEOUT_BUILDINGS = {
     summary: 'Valmistaa Korjauskittejä (-1 kulumaa kortille) ja jalostaa sirpaleista pölyä.',
     effectByLevel: (lvl) => {
       const c = repairKitCost(lvl)
-      return `Korjauskitti ${c.shards} sirp. + ${c.dust} pölyä · Jalostus +${4 + lvl} pölyä`
+      return `Korjauskitti ${c.shards} sirp. + ${c.dust} pöly · Jalostus +${4 + lvl} pöly`
     },
   },
   patrol: {
@@ -56,13 +61,100 @@ export const HIDEOUT_BUILDINGS = {
   },
 }
 
+/** Mini-Satisfactory factory machines connected via animated 3D conveyor belts. */
+export const FACTORY_MACHINES = {
+  generator: {
+    id: 'generator',
+    name: 'Riimugeneraattori',
+    icon: '⚡',
+    mwPerLevel: -25, // negative = produces +25 MW per level!
+    summary: 'Tuottaa sähkötehoa (+25 MW / taso) tehtaan koneille ja puolustustorneille.',
+    effectByLevel: (lvl) => lvl === 0 ? 'Ei rakennettu (0 MW)' : `+${lvl * 25} MW sähkötehoa`,
+  },
+  extractor: {
+    id: 'extractor',
+    name: 'Malmikaivuri',
+    icon: '🪨',
+    mwPerLevel: 6,
+    summary: 'Louhii Riimumalmia hihnalle Sulattoa varten.',
+    effectByLevel: (lvl) => lvl === 0 ? 'Ei käynnissä' : `${lvl * 24} malmia/h · -${lvl * 6} MW`,
+  },
+  smelter: {
+    id: 'smelter',
+    name: 'Sulatto',
+    icon: '🔥',
+    mwPerLevel: 8,
+    summary: 'Sulattaa 2 Raakamalmia → 1 Riimuharkko (torneihin ja Kokoajaan).',
+    effectByLevel: (lvl) => lvl === 0 ? 'Ei käynnissä' : `${lvl * 12} harkkoa/h · -${lvl * 8} MW`,
+  },
+  assembler: {
+    id: 'assembler',
+    name: 'Kokoaja',
+    icon: '⚙️',
+    mwPerLevel: 10,
+    summary: 'Yhdistää 2 Riimuharkkoa + 2 Sirpaletta → 1 Voimakide.',
+    effectByLevel: (lvl) => lvl === 0 ? 'Ei käynnissä' : `${lvl * 6} voimakidettä/h · -${lvl * 10} MW`,
+  },
+  packager: {
+    id: 'packager',
+    name: 'Pakkaamo',
+    icon: '📦',
+    mwPerLevel: 8,
+    summary: 'Muuntaa Voimakiteet automaattisesti Arkun palasiksi ja kolikkotihkuksi!',
+    effectByLevel: (lvl) => lvl === 0 ? 'Ei käynnissä' : `${lvl * 2} kide-erää/h · -${lvl * 8} MW`,
+  },
+}
+
+/** 3 Gaussian Splat Defense Towers placeable on the 6 perimeter pads around the Hideout. */
+export const TOWER_DEFS = {
+  rune: {
+    id: 'rune',
+    name: 'Riimutorni',
+    icon: '🔮',
+    color: '#4ff5d8',
+    mw: 5,
+    range: 4.3,
+    fireRate: 1.05,
+    baseDamage: 16,
+    slow: 0,
+    splash: 0,
+    summary: 'Nopea pitkän kantaman riimusalama yksittäisiin vihollisiin.',
+  },
+  frost: {
+    id: 'frost',
+    name: 'Jääpylväs',
+    icon: '❄️',
+    color: '#6ecbff',
+    mw: 6,
+    range: 3.7,
+    fireRate: 0.85,
+    baseDamage: 10,
+    slow: 0.45,
+    splash: 1.15,
+    summary: 'Hidastaa kaikkia alueen vihollisia 45% ja antaa aikaa muille torneille.',
+  },
+  flame: {
+    id: 'flame',
+    name: 'Liekkimörssäri',
+    icon: '🔥',
+    color: '#ff8a3d',
+    mw: 8,
+    range: 4.0,
+    fireRate: 0.55,
+    baseDamage: 28,
+    slow: 0,
+    splash: 1.65,
+    summary: 'Raskas aluetulimörssäri, joka räjäyttää hämähäkki- ja sienilaumat.',
+  },
+}
+
 export const PATROL_MISSIONS = [
   {
     id: 'mist_scout',
     name: 'Usvapartio',
     durationMs: 15 * 60_000,
     durationLabel: '15 min',
-    description: 'Nopea kierros leirin rajoilla — tasaisesti sirpaleita ja pieni mahdollisuus arkun palaseen.',
+    description: 'Nopea kierros leirin rajoilla — tasaisesti sirpaleita, malmia ja sänssi arkun palaseen.',
     baseShards: [10, 18],
     baseDust: [2, 4],
     baseCents: [3, 6],
@@ -100,9 +192,14 @@ export const PATROL_MISSIONS = [
 
 const TIER_POWER = [10, 17, 26, 38, 54, 72]
 
-export function clampLevel(lvl) {
-  const n = Math.floor(Number(lvl) || 1)
-  return Math.max(1, Math.min(MAX_HIDEOUT_LEVEL, n))
+export function clampLevel(lvl, min = 1, max = MAX_HIDEOUT_LEVEL) {
+  const n = Math.floor(Number(lvl))
+  if (!Number.isFinite(n)) return min
+  return Math.max(min, Math.min(max, n))
+}
+
+export function baseCampfirePowerMW(campfireLevel) {
+  return 20 + (clampLevel(campfireLevel) - 1) * 15
 }
 
 export function offlineCapHours(campfireLevel) {
@@ -161,6 +258,40 @@ export function upgradeCost(buildingId, currentLevel) {
   return base
 }
 
+export function factoryUpgradeCost(machineId, currentLevel) {
+  const lvl = clampLevel(currentLevel, 0, MAX_HIDEOUT_LEVEL)
+  if (lvl >= MAX_HIDEOUT_LEVEL) return null
+  // Level 0 -> 1 is cheap so players can get belts rolling right away!
+  const table = [
+    { shards: 16, ingots: 0, dust: 0 },
+    { shards: 36, ingots: 4, dust: 3 },
+    { shards: 78, ingots: 12, dust: 9 },
+    { shards: 150, ingots: 28, dust: 20 },
+    { shards: 260, ingots: 55, dust: 40 },
+  ]
+  const row = table[lvl]
+  if (machineId === 'extractor' || machineId === 'smelter' || machineId === 'generator') {
+    return { shards: row.shards, ingots: lvl === 0 ? 0 : Math.ceil(row.ingots * 0.7), dust: row.dust }
+  }
+  return row
+}
+
+export function towerBuildCost(type, currentLevel = 0) {
+  if (!TOWER_TYPES.includes(type)) return null
+  const lvl = clampLevel(currentLevel, 0, MAX_TOWER_LEVEL)
+  if (lvl >= MAX_TOWER_LEVEL) return null
+  const mult = type === 'flame' ? 1.3 : type === 'frost' ? 1.15 : 1.0
+  const base = [
+    { shards: 18, ingots: 2 },
+    { shards: 45, ingots: 8 },
+    { shards: 95, ingots: 20 },
+  ][lvl]
+  return {
+    shards: Math.round(base.shards * mult),
+    ingots: lvl === 0 && type === 'rune' ? 0 : Math.round(base.ingots * mult),
+  }
+}
+
 export function repairKitCost(forgeLevel) {
   const lvl = clampLevel(forgeLevel)
   const table = [
@@ -199,6 +330,62 @@ export function hideoutDayKey(now = Date.now()) {
   return `${y}-${m}-${day}`
 }
 
+export function normalizeFactory(raw) {
+  const src = raw && typeof raw === 'object' ? raw : {}
+  const m = src.machines && typeof src.machines === 'object' ? src.machines : {}
+  return {
+    ore: Math.max(0, Math.floor(Number(src.ore) || 0)),
+    ingots: Math.max(0, Math.floor(Number(src.ingots) || 0)),
+    crystals: Math.max(0, Math.floor(Number(src.crystals) || 0)),
+    machines: {
+      generator: clampLevel(m.generator ?? 0, 0, MAX_HIDEOUT_LEVEL),
+      extractor: clampLevel(m.extractor ?? 1, 0, MAX_HIDEOUT_LEVEL),
+      smelter: clampLevel(m.smelter ?? 1, 0, MAX_HIDEOUT_LEVEL),
+      assembler: clampLevel(m.assembler ?? 0, 0, MAX_HIDEOUT_LEVEL),
+      packager: clampLevel(m.packager ?? 0, 0, MAX_HIDEOUT_LEVEL),
+    },
+  }
+}
+
+export function normalizeTowers(raw) {
+  const arr = Array.isArray(raw) ? raw : []
+  const out = []
+  for (let i = 0; i < TOWER_PAD_COUNT; i++) {
+    const slot = arr[i]
+    if (slot && typeof slot === 'object' && TOWER_TYPES.includes(slot.type)) {
+      out.push({ type: slot.type, level: clampLevel(slot.level ?? 1, 1, MAX_TOWER_LEVEL) })
+    } else {
+      out.push(null)
+    }
+  }
+  return out
+}
+
+export function powerGridStats(hideout) {
+  const campfire = clampLevel(hideout?.buildings?.campfire ?? 1)
+  const factory = normalizeFactory(hideout?.factory)
+  const towers = normalizeTowers(hideout?.towers)
+  const capacityMW = baseCampfirePowerMW(campfire) + factory.machines.generator * 25
+  let usedMW = 0
+  for (const id of FACTORY_MACHINE_IDS) {
+    const def = FACTORY_MACHINES[id]
+    if (def.mwPerLevel > 0) usedMW += (factory.machines[id] || 0) * def.mwPerLevel
+  }
+  for (const t of towers) {
+    if (t && TOWER_DEFS[t.type]) usedMW += TOWER_DEFS[t.type].mw * t.level
+  }
+  const efficiency = usedMW <= capacityMW ? 1 : Math.max(0.35, capacityMW / Math.max(1, usedMW))
+  return { capacityMW, usedMW, overloaded: usedMW > capacityMW, efficiency }
+}
+
+export function towerDefenseRating(towers) {
+  let rating = 0
+  for (const t of normalizeTowers(towers)) {
+    if (t) rating += t.level * (t.type === 'flame' ? 14 : t.type === 'frost' ? 11 : 10)
+  }
+  return rating
+}
+
 export function normalizeHideout(raw, now = Date.now()) {
   const src = raw && typeof raw === 'object' ? raw : {}
   const b = src.buildings && typeof src.buildings === 'object' ? src.buildings : {}
@@ -234,6 +421,8 @@ export function normalizeHideout(raw, now = Date.now()) {
     dust: Math.max(0, Math.floor(Number(src.dust) || 0)),
     chestFragments: Math.max(0, Math.floor(Number(src.chestFragments) || 0)),
     buildings,
+    factory: normalizeFactory(src.factory),
+    towers: normalizeTowers(src.towers),
     lastCollectedAt,
     patrol,
     dailyGoldDay: today,
@@ -257,18 +446,55 @@ export function pendingPassiveYield(hideout, now = Date.now()) {
   const elapsedMs = Math.max(0, Math.min(capMs, now - norm.lastCollectedAt))
   const hours = elapsedMs / 3600_000
   const rates = passiveRatesPerHour(norm.buildings.mine)
-  const shards = Math.floor(hours * rates.shards)
+  const grid = powerGridStats(norm)
+  const eff = grid.efficiency
+
+  // Base mine yield
+  let shards = Math.floor(hours * rates.shards)
   const dust = Math.floor(hours * rates.dust)
-  const rawCents = Math.floor(hours * rates.goldCents)
+  let rawCents = Math.floor(hours * rates.goldCents)
+
+  // Mini-Satisfactory belt chain simulation over elapsed hours
+  const fm = norm.factory.machines
+  const extractedOre = Math.floor(hours * fm.extractor * 24 * eff)
+  const totalOreAvail = norm.factory.ore + extractedOre
+
+  const maxSmelt = Math.floor(hours * fm.smelter * 12 * eff)
+  const smeltedIngots = Math.min(maxSmelt, Math.floor(totalOreAvail / 2))
+  const oreDelta = extractedOre - smeltedIngots * 2
+
+  const totalIngotsAvail = norm.factory.ingots + smeltedIngots
+  const totalShardsAvail = norm.shards + shards
+  const maxAssemble = Math.floor(hours * fm.assembler * 6 * eff)
+  const assembledCrystals = Math.min(maxAssemble, Math.floor(totalIngotsAvail / 2), Math.floor(totalShardsAvail / 2))
+  const ingotsDelta = smeltedIngots - assembledCrystals * 2
+  shards -= assembledCrystals * 2
+
+  const totalCrystalsAvail = norm.factory.crystals + assembledCrystals
+  const maxPackage = Math.floor(hours * fm.packager * 2 * eff)
+  const packagedBatches = Math.min(maxPackage, Math.floor(totalCrystalsAvail / 4))
+  const crystalsDelta = assembledCrystals - packagedBatches * 4
+  const chestFragments = packagedBatches
+  rawCents += packagedBatches * 3
+
   const goldCents = Math.min(rawCents, remainingDailyCoinCents(norm, now))
   return {
     elapsedMs,
     capMs,
     capped: now - norm.lastCollectedAt >= capMs,
+    efficiency: eff,
     shards,
     dust,
     goldCents,
     rawGoldCents: rawCents,
+    oreDelta,
+    ingotsDelta,
+    crystalsDelta,
+    chestFragments,
+    extractedOre,
+    smeltedIngots,
+    assembledCrystals,
+    packagedBatches,
   }
 }
 
@@ -285,32 +511,28 @@ export function computePatrolRewards(missionId, totalPower, patrolLevel, vaultLe
 
   const shards = Math.max(1, Math.round(randInt(mission.baseShards[0], mission.baseShards[1], rand) * yieldMul))
   const dust = Math.max(1, Math.round(randInt(mission.baseDust[0], mission.baseDust[1], rand) * yieldMul))
+  const ore = Math.max(2, Math.round(shards * 0.45))
   const goldCents = Math.max(1, Math.round(randInt(mission.baseCents[0], mission.baseCents[1], rand) * (1 + (yieldMul - 1) * 0.45)))
 
   const chestChance = Math.min(1, mission.chestShardChance * vaultMul)
   let chestFragments = 0
   if (rand() < chestChance) {
     chestFragments = randInt(mission.chestShardRange[0], mission.chestShardRange[1], rand)
-    // Extra fragment bonus at high vault levels
     if (vaultLevel >= 4 && rand() < 0.25) chestFragments += 1
   }
 
   const gearChance = Math.min(0.45, mission.gearChance * vaultMul)
   const wonGear = rand() < gearChance
 
-  return {
-    shards,
-    dust,
-    goldCents,
-    chestFragments,
-    wonGear,
-  }
+  return { shards, dust, ore, goldCents, chestFragments, wonGear }
 }
 
-export function computeWaveReward(mineLevel, vaultLevel, rand = Math.random) {
-  const shards = 3 + Math.floor(clampLevel(mineLevel) * 1.1) + Math.floor(rand() * 3)
-  const dust = rand() < (0.35 + clampLevel(mineLevel) * 0.08) ? 1 : 0
+export function computeWaveReward(mineLevel, vaultLevel, towers = [], rand = Math.random) {
+  const tdBonus = 1 + Math.min(1.2, towerDefenseRating(towers) / 90)
+  const shards = Math.round((3 + Math.floor(clampLevel(mineLevel) * 1.1) + Math.floor(rand() * 3)) * tdBonus)
+  const ore = Math.round((2 + Math.floor(rand() * 3)) * tdBonus)
+  const dust = rand() < Math.min(0.85, (0.35 + clampLevel(mineLevel) * 0.08) * tdBonus) ? 1 : 0
   const goldCents = rand() < 0.55 ? 1 : 2
-  const chestFragments = rand() < (0.05 * vaultBonusMultiplier(vaultLevel)) ? 1 : 0
-  return { shards, dust, goldCents, chestFragments }
+  const chestFragments = rand() < Math.min(0.28, (0.05 + towerDefenseRating(towers) * 0.001) * vaultBonusMultiplier(vaultLevel)) ? 1 : 0
+  return { shards, ore, dust, goldCents, chestFragments }
 }

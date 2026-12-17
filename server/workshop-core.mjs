@@ -55,17 +55,23 @@ import {
   computeWaveReward,
   DUST_REFINE_SHARD_COST,
   dustRefineYield,
+  FACTORY_MACHINE_IDS,
+  factoryUpgradeCost,
   heroExpeditionPower,
   HIDEOUT_BUILDING_IDS,
   hideoutDayKey,
   MAX_HIDEOUT_LEVEL,
   MAX_PERSONAL_CHESTS,
+  MAX_TOWER_LEVEL,
   normalizeHideout,
   PATROL_MISSIONS,
   patrolHeroSlots,
   pendingPassiveYield,
   remainingDailyCoinCents,
   repairKitCost,
+  TOWER_PAD_COUNT,
+  TOWER_TYPES,
+  towerBuildCost,
   upgradeCost,
   WAVE_CLAIM_COOLDOWN_MS,
 } from '../src/player/hideout.mjs'
@@ -3511,14 +3517,23 @@ export function createWorkshopEngine({
 
       if (actionKind === 'collect') {
         const pending = pendingPassiveYield(hideout, now)
-        if (pending.shards <= 0 && pending.dust <= 0 && pending.goldCents <= 0) {
+        const anyYield = pending.shards > 0 || pending.dust > 0 || pending.goldCents > 0 ||
+          pending.extractedOre > 0 || pending.smeltedIngots > 0 || pending.assembledCrystals > 0 || pending.chestFragments > 0
+        if (!anyYield) {
           return respond({ ...privateData(profile), hideoutResult: { kind: 'collect', shards: 0, dust: 0, goldCents: 0, empty: true } })
         }
         const { grantedCents, nextDailyCents, nextGold } = addDailyCoins(pending.goldCents)
         const nextHideout = {
           ...hideout,
-          shards: hideout.shards + pending.shards,
+          shards: Math.max(0, hideout.shards + pending.shards),
           dust: hideout.dust + pending.dust,
+          chestFragments: hideout.chestFragments + pending.chestFragments,
+          factory: {
+            ...hideout.factory,
+            ore: Math.max(0, hideout.factory.ore + pending.oreDelta),
+            ingots: Math.max(0, hideout.factory.ingots + pending.ingotsDelta),
+            crystals: Math.max(0, hideout.factory.crystals + pending.crystalsDelta),
+          },
           lastCollectedAt: now,
           dailyGoldDay: today,
           dailyGoldCents: nextDailyCents,
@@ -3527,7 +3542,16 @@ export function createWorkshopEngine({
         await storage.setProfile(key, nextProfile)
         return respond({
           ...privateData(nextProfile),
-          hideoutResult: { kind: 'collect', shards: pending.shards, dust: pending.dust, goldCents: grantedCents },
+          hideoutResult: {
+            kind: 'collect',
+            shards: Math.max(0, pending.shards),
+            dust: pending.dust,
+            goldCents: grantedCents,
+            ore: pending.extractedOre,
+            ingots: pending.smeltedIngots,
+            crystals: pending.assembledCrystals,
+            chestFragments: pending.chestFragments,
+          },
         })
       }
 
@@ -3622,6 +3646,7 @@ export function createWorkshopEngine({
           shards: hideout.shards + reward.shards,
           dust: hideout.dust + reward.dust,
           chestFragments: hideout.chestFragments + reward.chestFragments,
+          factory: { ...hideout.factory, ore: hideout.factory.ore + (reward.ore ?? 0) },
           patrol: null,
           dailyGoldDay: today,
           dailyGoldCents: nextDailyCents,
@@ -3642,6 +3667,7 @@ export function createWorkshopEngine({
             missionId: patrol.missionId,
             shards: reward.shards,
             dust: reward.dust,
+            ore: reward.ore ?? 0,
             goldCents: grantedCents,
             chestFragments: reward.chestFragments,
             gearWon,
@@ -3732,13 +3758,14 @@ export function createWorkshopEngine({
         if (sinceLast < WAVE_CLAIM_COOLDOWN_MS) {
           return { status: 429, body: { error: 'Aaltovartio latautuu vielä.', retryAfterMs: WAVE_CLAIM_COOLDOWN_MS - sinceLast } }
         }
-        const reward = computeWaveReward(hideout.buildings.mine, hideout.buildings.vault)
+        const reward = computeWaveReward(hideout.buildings.mine, hideout.buildings.vault, hideout.towers)
         const { grantedCents, nextDailyCents, nextGold } = addDailyCoins(reward.goldCents)
         const nextHideout = {
           ...hideout,
           shards: hideout.shards + reward.shards,
           dust: hideout.dust + reward.dust,
           chestFragments: hideout.chestFragments + reward.chestFragments,
+          factory: { ...hideout.factory, ore: hideout.factory.ore + (reward.ore ?? 0) },
           dailyGoldDay: today,
           dailyGoldCents: nextDailyCents,
           lastWaveClaimAt: now,
@@ -3751,11 +3778,135 @@ export function createWorkshopEngine({
           hideoutResult: {
             kind: 'wave_claim',
             shards: reward.shards,
+            ore: reward.ore ?? 0,
             dust: reward.dust,
             goldCents: grantedCents,
             chestFragments: reward.chestFragments,
             wavesCleared: nextHideout.wavesCleared,
           },
+        })
+      }
+
+      if (actionKind === 'upgrade_factory') {
+        const machineId = typeof input?.machineId === 'string' ? input.machineId : ''
+        if (!FACTORY_MACHINE_IDS.includes(machineId)) return { status: 400, body: { error: 'Tuntematon tehdaskone.' } }
+        const curLvl = hideout.factory.machines[machineId] ?? 0
+        if (curLvl >= MAX_HIDEOUT_LEVEL) return { status: 409, body: { error: 'Kone on jo maksimitasolla.' } }
+        const cost = factoryUpgradeCost(machineId, curLvl)
+        if (!cost) return { status: 409, body: { error: 'Konetta ei voi päivittää.' } }
+        if (hideout.shards < cost.shards || hideout.factory.ingots < cost.ingots || hideout.dust < cost.dust) {
+          return { status: 409, body: { error: 'Sirpaleet, harkot tai pöly eivät riitä koneen päivitykseen.' } }
+        }
+        const nextLvl = curLvl + 1
+        const nextHideout = {
+          ...hideout,
+          shards: hideout.shards - cost.shards,
+          dust: hideout.dust - cost.dust,
+          factory: {
+            ...hideout.factory,
+            ingots: hideout.factory.ingots - cost.ingots,
+            machines: { ...hideout.factory.machines, [machineId]: nextLvl },
+          },
+        }
+        const nextProfile = { ...profile, hideout: nextHideout }
+        await storage.setProfile(key, nextProfile)
+        return respond({
+          ...privateData(nextProfile),
+          hideoutResult: { kind: 'upgrade_factory', machineId, level: nextLvl },
+        })
+      }
+
+      if (actionKind === 'ship_crystals') {
+        const mode = input?.mode === 'coins' ? 'coins' : 'chest_fragment'
+        const cost = mode === 'coins' ? 5 : 4
+        if (hideout.factory.crystals < cost) {
+          return { status: 409, body: { error: `Tarvitset ${cost} Voimakidettä.` } }
+        }
+        if (mode === 'coins') {
+          const { grantedCents, nextDailyCents, nextGold } = addDailyCoins(8)
+          if (grantedCents <= 0) {
+            return { status: 409, body: { error: 'Päivän kolikkokatto (0,75 🪙) on jo täynnä — lähetä kiteet arkun palasiksi!' } }
+          }
+          const nextHideout = {
+            ...hideout,
+            factory: { ...hideout.factory, crystals: hideout.factory.crystals - cost },
+            dailyGoldDay: today,
+            dailyGoldCents: nextDailyCents,
+          }
+          const nextProfile = { ...profile, gold: nextGold, hideout: nextHideout }
+          await storage.setProfile(key, nextProfile)
+          return respond({
+            ...privateData(nextProfile),
+            hideoutResult: { kind: 'ship_crystals', mode, goldCents: grantedCents },
+          })
+        }
+        const nextHideout = {
+          ...hideout,
+          chestFragments: hideout.chestFragments + 1,
+          factory: { ...hideout.factory, crystals: hideout.factory.crystals - cost },
+        }
+        const nextProfile = { ...profile, hideout: nextHideout }
+        await storage.setProfile(key, nextProfile)
+        return respond({
+          ...privateData(nextProfile),
+          hideoutResult: { kind: 'ship_crystals', mode, chestFragments: 1 },
+        })
+      }
+
+      if (actionKind === 'build_tower') {
+        const padIndex = Math.floor(Number(input?.padIndex))
+        if (!Number.isInteger(padIndex) || padIndex < 0 || padIndex >= TOWER_PAD_COUNT) {
+          return { status: 400, body: { error: 'Virheellinen tornipaikka.' } }
+        }
+        const existing = hideout.towers[padIndex]
+        const type = existing ? existing.type : (typeof input?.type === 'string' ? input.type : '')
+        if (!TOWER_TYPES.includes(type)) return { status: 400, body: { error: 'Tuntematon tornityyppi.' } }
+        const curLvl = existing ? existing.level : 0
+        if (curLvl >= MAX_TOWER_LEVEL) return { status: 409, body: { error: 'Torni on jo maksimitasolla.' } }
+        const cost = towerBuildCost(type, curLvl)
+        if (!cost) return { status: 409, body: { error: 'Tornia ei voi päivittää.' } }
+        if (hideout.shards < cost.shards || hideout.factory.ingots < cost.ingots) {
+          return { status: 409, body: { error: 'Sirpaleet tai Riimuharkot eivät riitä torniin.' } }
+        }
+        const nextTowers = [...hideout.towers]
+        nextTowers[padIndex] = { type, level: curLvl + 1 }
+        const nextHideout = {
+          ...hideout,
+          shards: hideout.shards - cost.shards,
+          factory: { ...hideout.factory, ingots: hideout.factory.ingots - cost.ingots },
+          towers: nextTowers,
+        }
+        const nextProfile = { ...profile, hideout: nextHideout }
+        await storage.setProfile(key, nextProfile)
+        return respond({
+          ...privateData(nextProfile),
+          hideoutResult: { kind: 'build_tower', padIndex, type, level: curLvl + 1 },
+        })
+      }
+
+      if (actionKind === 'demolish_tower') {
+        const padIndex = Math.floor(Number(input?.padIndex))
+        if (!Number.isInteger(padIndex) || padIndex < 0 || padIndex >= TOWER_PAD_COUNT) {
+          return { status: 400, body: { error: 'Virheellinen tornipaikka.' } }
+        }
+        const existing = hideout.towers[padIndex]
+        if (!existing) return { status: 409, body: { error: 'Paikalla ei ole tornia.' } }
+        const baseCost = towerBuildCost(existing.type, 0) ?? { shards: 18, ingots: 0 }
+        const refundShards = Math.floor(baseCost.shards * existing.level * 0.5)
+        const refundIngots = Math.floor(baseCost.ingots * existing.level * 0.5)
+        const nextTowers = [...hideout.towers]
+        nextTowers[padIndex] = null
+        const nextHideout = {
+          ...hideout,
+          shards: hideout.shards + refundShards,
+          factory: { ...hideout.factory, ingots: hideout.factory.ingots + refundIngots },
+          towers: nextTowers,
+        }
+        const nextProfile = { ...profile, hideout: nextHideout }
+        await storage.setProfile(key, nextProfile)
+        return respond({
+          ...privateData(nextProfile),
+          hideoutResult: { kind: 'demolish_tower', padIndex, shards: refundShards, ingots: refundIngots },
         })
       }
 

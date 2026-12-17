@@ -75,9 +75,11 @@ function resultText(result: EconomyResult) {
   if (result.kind === 'claw') return result.grabbed && result.reward
     ? `🦾 Koura nappasi palkinnon: ${result.reward.label ?? 'Palkinto'}!`
     : '🦾 Koura lipsahti tyhjin käsin!'
-  if (result.kind === 'wheel') return (result.multiplier ?? 0) > 0
+  if (result.kind === 'wheel') return (result.multiplier ?? 0) > 1
     ? `🎡 Onnenpyörä osui sektoriin ${result.label}! Voitit ${gold(result.payoutCoins ?? 0)}!`
-    : `🎡 Onnenpyörä osui sektoriin 0× — menetit ${gold(result.betCoins ?? 0)}.`
+    : result.multiplier === 1
+      ? `🎡 Onnenpyörä osui sektoriin 1× — sait omat takaisin (${gold(result.payoutCoins ?? 0)})!`
+      : `🎡 Onnenpyörä osui sektoriin 0× — menetit ${gold(result.betCoins ?? 0)}.`
   if (result.prize === 'gold') return `Voitit ${gold(result.goldWon ?? 0)}.${result.doubleCents ? ' Voit tuplata voiton.' : ''}`
   if (result.prize === 'equipment') return 'Voitit varustepakan.'
   if (result.prize === 'weapons') return 'Voitit asepakan.'
@@ -365,6 +367,12 @@ export default function PlayerHub() {
     : undefined
 
   const clawRules = normalizeClawRules((table?.rules?.casino ?? state?.rules?.casino)?.claw)
+  const playClaw = !blocked && !clawAttempt && balance >= clawRules.costCoins
+    ? () => { void trade({ kind: 'claw' }) }
+    : undefined
+  const spinWheel = !blocked && !wheelSpin && balance >= wheelBetCoins
+    ? () => { void trade({ kind: 'wheel', betCents: Math.round(wheelBetCoins * 100) }) }
+    : undefined
   const casino: CasinoGame = {
     station, select: setStation, symbols: reels, spinning, rolling, disabled: blocked || balance < 1,
     spin: () => {
@@ -376,7 +384,7 @@ export default function PlayerHub() {
     canDouble: canDouble && !blocked, doubleStake, doubling, doubleReel,
     double: () => { void trade({ kind: 'double' }) },
     balance: state ? balance : undefined, rouletteWin,
-    clawAttempt, wheelSpin,
+    clawAttempt, playClaw, wheelSpin, spinWheel,
   }
 
   return (
@@ -471,6 +479,49 @@ export default function PlayerHub() {
             </>}
             {station === 'machine' && <button type="button" className="player-button" disabled={casino.disabled} onClick={casino.spin}>{holding ? 'Pyöräytä lukituin keloin · 1 kulta' : 'Pyöräytä · 1 kulta'}</button>}
           </nav>}
+          {tab === 'slots' && casinoLoaded && station === 'claw' && (
+            <div className="casino-arcade-bar">
+              <button
+                type="button"
+                className="casino-arrow"
+                disabled={!playClaw}
+                onClick={playClaw}
+              >
+                {clawAttempt ? '🦾 Koura nostaa…' : `🦾 Nosta tästä · ${gold(clawRules.costCoins)}`}
+              </button>
+            </div>
+          )}
+          {tab === 'slots' && casinoLoaded && station === 'wheel' && (
+            <div className="casino-arcade-bar">
+              {[0.5, 1, 2, 5].map((amt) => (
+                <button
+                  key={amt}
+                  type="button"
+                  className={`casino-bet-pill ${wheelBetCoins === amt ? 'is-active' : ''}`}
+                  disabled={blocked || Boolean(wheelSpin)}
+                  onClick={() => setWheelBetCoins(amt)}
+                >
+                  {amt} 🪙
+                </button>
+              ))}
+              <button
+                type="button"
+                className="casino-arrow"
+                disabled={!spinWheel}
+                onClick={spinWheel}
+              >
+                {wheelSpin ? '🎡 Pyörii…' : `🎡 Pyöräytä tästä (${gold(wheelBetCoins)})`}
+              </button>
+              <button
+                type="button"
+                className="casino-arrow"
+                disabled={blocked || Boolean(wheelSpin) || balance < 0.01}
+                onClick={() => void trade({ kind: 'wheel', all: true })}
+              >
+                🔥 All-in ({gold(balance)})
+              </button>
+            </div>
+          )}
           {tab === 'slots' && casinoLoaded && <nav className="casino-arrows" aria-label="Kasinossa liikkuminen">
             {!station ? <>
               <div style={{ display: 'flex', gap: 8 }}>
@@ -512,7 +563,7 @@ export default function PlayerHub() {
             <div>
               <strong>🎡 Onnenpyörä</strong>
               <p style={{ margin: '4px 0 0', opacity: 0.85, fontSize: 13 }}>
-                Sektorit: <b>0× Häviö</b>, <b>2×</b>, <b>3×</b>, <b>★ Jätti 5×</b> &amp; <b>★ Super 10×</b>!
+                Sektorit: <b>0× Häviö</b>, <b>1× Omat takaisin</b>, <b>2×</b>, <b>3×</b>, <b>★ Jätti 5×</b> &amp; <b>★ Super 10×</b>!
               </p>
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>

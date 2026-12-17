@@ -83,21 +83,21 @@ export function rollClawAttempt(rawRules, available = {}, rand = Math.random) {
 
 /**
  * 12 sectors for Onnenpyörä (Wheel of Fortune):
- * Lose all (0×), 2×, 3×, plus two giant jackpot ("jätti") sectors: 5× and 10×.
- * Total weight = 100 (66% lose, 20% 2×, 9% 3×, 3.5% 5×, 1.5% 10× → ~99.5% RTP).
+ * Lose all (0×), 1× (own stake back), 2×, 3×, plus two giant jackpot ("jätti") sectors: 5× and 10×.
+ * Total weight = 100 (60% lose, 18% 1×, 11% 2×, 6% 3×, 3.5% 5×, 1.5% 10× → ~90.5% RTP, 40% non-loss).
  */
 export const WHEEL_SECTORS = Object.freeze([
-  Object.freeze({ index: 0, id: 'lose-0', multiplier: 0, label: '0×', shortLabel: 'HÄVIÖ', jackpot: false, color: '#241226', accent: '#7e3652', weight: 11 }),
-  Object.freeze({ index: 1, id: 'x2-0', multiplier: 2, label: '2×', shortLabel: '2×', jackpot: false, color: '#114d3a', accent: '#3cf2a6', weight: 10 }),
-  Object.freeze({ index: 2, id: 'lose-1', multiplier: 0, label: '0×', shortLabel: 'HÄVIÖ', jackpot: false, color: '#1b1021', accent: '#7e3652', weight: 11 }),
-  Object.freeze({ index: 3, id: 'x3-0', multiplier: 3, label: '3×', shortLabel: '3×', jackpot: false, color: '#163b72', accent: '#5dcaff', weight: 4.5 }),
-  Object.freeze({ index: 4, id: 'lose-2', multiplier: 0, label: '0×', shortLabel: 'HÄVIÖ', jackpot: false, color: '#241226', accent: '#7e3652', weight: 11 }),
+  Object.freeze({ index: 0, id: 'lose-0', multiplier: 0, label: '0×', shortLabel: 'HÄVIÖ', jackpot: false, color: '#241226', accent: '#7e3652', weight: 10 }),
+  Object.freeze({ index: 1, id: 'x2-0', multiplier: 2, label: '2×', shortLabel: '2×', jackpot: false, color: '#114d3a', accent: '#3cf2a6', weight: 11 }),
+  Object.freeze({ index: 2, id: 'lose-1', multiplier: 0, label: '0×', shortLabel: 'HÄVIÖ', jackpot: false, color: '#1b1021', accent: '#7e3652', weight: 10 }),
+  Object.freeze({ index: 3, id: 'x3-0', multiplier: 3, label: '3×', shortLabel: '3×', jackpot: false, color: '#163b72', accent: '#5dcaff', weight: 6 }),
+  Object.freeze({ index: 4, id: 'lose-2', multiplier: 0, label: '0×', shortLabel: 'HÄVIÖ', jackpot: false, color: '#241226', accent: '#7e3652', weight: 10 }),
   Object.freeze({ index: 5, id: 'x5', multiplier: 5, label: '5×', shortLabel: 'JÄTTI 5×', jackpot: true, color: '#8a4d06', accent: '#ffd95e', weight: 3.5 }),
-  Object.freeze({ index: 6, id: 'lose-3', multiplier: 0, label: '0×', shortLabel: 'HÄVIÖ', jackpot: false, color: '#1b1021', accent: '#7e3652', weight: 11 }),
-  Object.freeze({ index: 7, id: 'x2-1', multiplier: 2, label: '2×', shortLabel: '2×', jackpot: false, color: '#114d3a', accent: '#3cf2a6', weight: 10 }),
-  Object.freeze({ index: 8, id: 'lose-4', multiplier: 0, label: '0×', shortLabel: 'HÄVIÖ', jackpot: false, color: '#241226', accent: '#7e3652', weight: 11 }),
-  Object.freeze({ index: 9, id: 'x3-1', multiplier: 3, label: '3×', shortLabel: '3×', jackpot: false, color: '#163b72', accent: '#5dcaff', weight: 4.5 }),
-  Object.freeze({ index: 10, id: 'lose-5', multiplier: 0, label: '0×', shortLabel: 'HÄVIÖ', jackpot: false, color: '#1b1021', accent: '#7e3652', weight: 11 }),
+  Object.freeze({ index: 6, id: 'lose-3', multiplier: 0, label: '0×', shortLabel: 'HÄVIÖ', jackpot: false, color: '#1b1021', accent: '#7e3652', weight: 10 }),
+  Object.freeze({ index: 7, id: 'x1-0', multiplier: 1, label: '1×', shortLabel: 'OMAT TAKAISIN', jackpot: false, color: '#3b3216', accent: '#f0cc6c', weight: 9 }),
+  Object.freeze({ index: 8, id: 'lose-4', multiplier: 0, label: '0×', shortLabel: 'HÄVIÖ', jackpot: false, color: '#241226', accent: '#7e3652', weight: 10 }),
+  Object.freeze({ index: 9, id: 'x1-1', multiplier: 1, label: '1×', shortLabel: 'OMAT TAKAISIN', jackpot: false, color: '#3b3216', accent: '#f0cc6c', weight: 9 }),
+  Object.freeze({ index: 10, id: 'lose-5', multiplier: 0, label: '0×', shortLabel: 'HÄVIÖ', jackpot: false, color: '#1b1021', accent: '#7e3652', weight: 10 }),
   Object.freeze({ index: 11, id: 'x10', multiplier: 10, label: '10×', shortLabel: 'SUPER 10×', jackpot: true, color: '#64137a', accent: '#ff90ff', weight: 1.5 }),
 ])
 

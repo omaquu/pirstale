@@ -208,7 +208,8 @@ function useDemoCasino(station: Station | null, select: (station: Station | null
       }, 1250)
     },
     balance, rouletteWin,
-    clawAttempt, wheelSpin,
+    clawAttempt, playClaw: () => triggerDemoClaw(),
+    wheelSpin, spinWheel: () => triggerDemoWheel(false),
   }
   return { game, number, holding, odds: holding ? holdChance(symbols, holds) : undefined, triggerDemoClaw, triggerDemoWheel }
 }

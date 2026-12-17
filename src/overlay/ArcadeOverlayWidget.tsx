@@ -389,12 +389,14 @@ export default function ArcadeOverlayWidget() {
             </CanvasBoundary>
 
             {wheelRevealed && (
-              <div className={`arcade-obs-wheel-result ${wheel.multiplier > 0 ? (wheel.jackpot ? 'is-jackpot' : 'is-win') : 'is-miss'}`}>
-                <strong>{wheel.multiplier > 0 ? (wheel.jackpot ? `★ JÄTTI ${wheel.label} ★` : `🎉 ${wheel.label} VOITTO!`) : '💀 0× HÄVIÖ'}</strong>
+              <div className={`arcade-obs-wheel-result ${wheel.multiplier > 1 ? (wheel.jackpot ? 'is-jackpot' : 'is-win') : wheel.multiplier === 1 ? 'is-win' : 'is-miss'}`}>
+                <strong>{wheel.multiplier > 1 ? (wheel.jackpot ? `★ JÄTTI ${wheel.label} ★` : `🎉 ${wheel.label} VOITTO!`) : wheel.multiplier === 1 ? '🤝 1× OMAT TAKAISIN' : '💀 0× HÄVIÖ'}</strong>
                 <span>
-                  {wheel.multiplier > 0
+                  {wheel.multiplier > 1
                     ? `${wheel.name} voitti ${formatCoins(wheel.payoutCents / 100)} 🪙!`
-                    : `${wheel.name} menetti panoksen`}
+                    : wheel.multiplier === 1
+                      ? `${wheel.name} sai panoksen (${formatCoins(wheel.payoutCents / 100)} 🪙) takaisin`
+                      : `${wheel.name} menetti panoksen`}
                 </span>
               </div>
             )}

@@ -49,10 +49,14 @@ export function normalizeCasinoRules(raw) {
 
 const OVERLAY_ANCHORS = ['top-right', 'top-left', 'bottom-right', 'bottom-left', 'top-center', 'bottom-center']
 const HUD_ANCHORS = ['top-left', 'top-center', 'top-right', 'bottom-left', 'bottom-center', 'bottom-right']
-const RAID_RENDER_PROFILES = ['default', 'myrskymeri', 'varjolukki']
+const RAID_RENDER_PROFILES = [
+  'default', 'myrskymeri', 'varjolukki',
+  'kitt', 'lilith', 'gunslinger', 'sandworm', 'godzilla', 'muumipappa',
+  'wow-player', 'kalma', 'kela', 'minotaur', 'iki-v2', 'jackpot', 'mimic',
+]
 
 function normalizeRaidRender(raw) {
-  /** @type {Partial<Record<'default' | 'myrskymeri' | 'varjolukki', Record<string, number | boolean | string>>>} */
+  /** @type {Partial<Record<string, Record<string, number | boolean | string>>>} */
   const out = {}
   if (!isRecord(raw)) return out
   for (const profile of RAID_RENDER_PROFILES) {

@@ -103,6 +103,9 @@
 .casino-arrow-right { }
 .casino-arrow-down { margin-inline:auto; padding:.38rem .95rem; }
 .casino-arrow-down:hover, .casino-arrow-down:focus-visible { transform:translateY(2px); }
+.casino-arcade-bar { position:absolute; left:50%; bottom:4rem; transform:translateX(-50%); z-index:4; display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:.45rem; max-width:94%; padding:.45rem .7rem; border-radius:999px; background:#190922dd; border:1.5px solid #d2a14a88; box-shadow:0 8px 22px #0009; }
+.casino-bet-pill { padding:.35rem .65rem; border-radius:999px; border:1.5px solid #9668b8; background:#261036; color:#eedbff; font:700 .85rem/1 system-ui,sans-serif; cursor:pointer; }
+.casino-bet-pill.is-active { border-color:#ffd95e; background:#5e2250; color:#fff5cc; box-shadow:0 0 10px #ffd95e66; }
 .casino-arrow-left span, .casino-arrow-right span, .casino-arrow-down span { animation:casino-arrow-nudge 1.6s ease-in-out infinite; }
 @keyframes casino-arrow-nudge { 50% { opacity:.55; } }
 

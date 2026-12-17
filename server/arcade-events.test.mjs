@@ -189,5 +189,5 @@ test('Kasino economy supports claw and wheel plays atomically via workshop-core'
   })
   assert.equal(wheelRes.status, 200)
   assert.equal(wheelRes.body.economyResult.kind, 'wheel')
-  assert.ok([0, 2, 3, 5, 10].includes(wheelRes.body.economyResult.multiplier))
+  assert.ok([0, 1, 2, 3, 5, 10].includes(wheelRes.body.economyResult.multiplier))
 })

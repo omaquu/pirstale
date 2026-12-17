@@ -6,8 +6,8 @@ import {
   CRT_TUNING_KEYS,
   getArenaRenderProfile,
   graphicsObsQuery,
+  readActiveRaidRenderProfileChange,
   readCasinoRenderProfileChanges,
-  readRaidRenderProfileChanges,
   resetDevRenderSettings,
   saveDevRenderSettings,
   updateDevRenderSettings,
@@ -143,7 +143,7 @@ export function DevRenderPanel({ embedded = false, referenceWater = false, sea =
           }
         : {
             overlay: {
-              render: readRaidRenderProfileChanges(),
+              render: readActiveRaidRenderProfileChange(),
             },
           }
       const res = await workshopFetch('?admin_rules=1', {

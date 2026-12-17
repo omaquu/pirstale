@@ -1,6 +1,7 @@
 // Interactive Gaussian-splat Kourakone (Claw Machine) and Onnenpyörä (Wheel of Fortune) components.
 // Shared by BOTH Kasino (3D hall) and OBS Overlay widgets.
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCursor } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import { CanvasTexture, MathUtils, Matrix4, SRGBColorSpace, Vector3, type Group, type Mesh } from 'three'
 import { getDevRenderSettings, SHAPE_INDEX, type SplatShapeMode } from '../../overlay/devRenderSettings'
@@ -134,17 +135,80 @@ function WinSparkBurst({ active }: { active: boolean }) {
   )
 }
 
+function createActionPlaqueTexture(label: string, accent: string): CanvasTexture {
+  const canvas = document.createElement('canvas')
+  canvas.width = 512
+  canvas.height = 144
+  const ctx = canvas.getContext('2d')!
+  const grad = ctx.createLinearGradient(0, 0, 512, 144)
+  grad.addColorStop(0, '#2c0d3d')
+  grad.addColorStop(1, '#581548')
+  ctx.fillStyle = grad
+  ctx.strokeStyle = accent
+  ctx.lineWidth = 8
+  ctx.beginPath()
+  ctx.roundRect(8, 8, 496, 128, 28)
+  ctx.fill()
+  ctx.stroke()
+  ctx.font = '900 44px system-ui, sans-serif'
+  ctx.fillStyle = '#fff5d4'
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.shadowColor = accent
+  ctx.shadowBlur = 14
+  ctx.fillText(label, 256, 74)
+  const tex = new CanvasTexture(canvas)
+  tex.colorSpace = SRGBColorSpace
+  tex.needsUpdate = true
+  return tex
+}
+
+export function ArcadeActionButton3D({
+  label,
+  accent,
+  position,
+  rotation = [0, 0, 0],
+  onPress,
+}: {
+  label: string
+  accent: string
+  position: [number, number, number]
+  rotation?: [number, number, number]
+  onPress?: () => void
+}) {
+  const [hovered, setHovered] = useState(false)
+  useCursor(Boolean(onPress) && hovered)
+  const tex = useMemo(() => createActionPlaqueTexture(label, accent), [label, accent])
+  useEffect(() => () => tex.dispose(), [tex])
+  if (!onPress) return null
+  return (
+    <mesh
+      position={position}
+      rotation={rotation}
+      scale={hovered ? 1.07 : 1}
+      onPointerOver={(e) => { e.stopPropagation(); setHovered(true) }}
+      onPointerOut={() => setHovered(false)}
+      onClick={(e) => { e.stopPropagation(); onPress() }}
+    >
+      <planeGeometry args={[0.92, 0.26]} />
+      <meshBasicMaterial map={tex} transparent toneMapped={false} />
+    </mesh>
+  )
+}
+
 export function SplatClawMachine({
   attempt,
   shape = 'auto',
   standalone = false,
   clockOffsetMs = 0,
+  onGrab,
 }: {
   attempt?: ClawAttemptVisual | null
   shape?: SplatShapeMode
   standalone?: boolean
   /** Server-vs-local Date.now() offset in ms (nowServer - Date.now()). */
   clockOffsetMs?: number
+  onGrab?: () => void
 }) {
   const objs = useMemo(() => createJackpotCloudObjects(getClawMachineCloud()), [])
   useEffect(() => () => objs.dispose(), [objs])
@@ -295,6 +359,9 @@ export function SplatClawMachine({
       <primitive object={objs.boss.mesh} />
       <primitive object={objs.soft.mesh} />
       <WinSparkBurst active={Boolean(attempt?.grabbed && (Date.now() + clockOffsetMs) >= attempt.revealAt)} />
+      {!standalone && onGrab && (
+        <ArcadeActionButton3D label="🦾 NOSTA TÄSTÄ!" accent="#45ebff" position={[0.16, 0.72, 0.78]} rotation={[-0.22, 0, 0]} onPress={onGrab} />
+      )}
     </group>
   )
 }
@@ -352,7 +419,16 @@ function createWheelFaceTexture(): CanvasTexture {
       ctx.font = '800 22px system-ui, sans-serif'
       ctx.fillStyle = sec.accent
       ctx.fillText('★ JÄTTI ★', 0, -r * 0.52)
-    } else if (sec.multiplier > 0) {
+    } else if (sec.multiplier === 1) {
+      ctx.font = '900 42px "Cinzel", Georgia, serif'
+      ctx.fillStyle = '#fff0bc'
+      ctx.shadowColor = sec.accent
+      ctx.shadowBlur = 10
+      ctx.fillText('1×', 0, -r * 0.72)
+      ctx.font = '800 20px system-ui, sans-serif'
+      ctx.fillStyle = sec.accent
+      ctx.fillText('OMAT', 0, -r * 0.53)
+    } else if (sec.multiplier > 1) {
       ctx.font = '900 46px "Cinzel", Georgia, serif'
       ctx.fillStyle = '#f6fff9'
       ctx.shadowColor = sec.accent
@@ -379,12 +455,16 @@ export function SplatWheelOfFortune({
   shape = 'auto',
   standalone = false,
   clockOffsetMs = 0,
+  onSpin,
 }: {
   spin?: WheelSpinVisual | null
   shape?: SplatShapeMode
   standalone?: boolean
   clockOffsetMs?: number
+  onSpin?: () => void
 }) {
+  const [wheelHover, setWheelHover] = useState(false)
+  useCursor(Boolean(onSpin) && wheelHover)
   const objs = useMemo(() => createJackpotCloudObjects(getWheelOfFortuneCloud()), [])
   useEffect(() => () => objs.dispose(), [objs])
 
@@ -484,11 +564,20 @@ export function SplatWheelOfFortune({
       <primitive object={objs.table.mesh} />
       <primitive object={objs.boss.mesh} />
       <primitive object={objs.soft.mesh} />
-      <mesh ref={faceMesh} position={[cx, cy, cz + 0.055]}>
+      <mesh
+        ref={faceMesh}
+        position={[cx, cy, cz + 0.055]}
+        onPointerOver={onSpin ? (e) => { e.stopPropagation(); setWheelHover(true) } : undefined}
+        onPointerOut={onSpin ? () => setWheelHover(false) : undefined}
+        onClick={onSpin ? (e) => { e.stopPropagation(); onSpin() } : undefined}
+      >
         <planeGeometry args={[faceDiameter, faceDiameter]} />
         <meshBasicMaterial map={labelTex} transparent depthWrite={false} toneMapped={false} />
       </mesh>
       <WinSparkBurst active={showBurst} />
+      {!standalone && onSpin && (
+        <ArcadeActionButton3D label="🎡 PYÖRÄYTÄ TÄSTÄ!" accent="#ffd95e" position={[0, 0.52, 0.42]} rotation={[-0.18, 0, 0]} onPress={onSpin} />
+      )}
     </group>
   )
 }

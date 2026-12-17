@@ -37,8 +37,12 @@ export type CasinoGame = {
   rouletteWin?: { gold: number; at: number }
   /** Active Kourakone grab animation in Kasino. */
   clawAttempt?: ClawAttemptVisual | null
+  /** Click handler to trigger a Kourakone grab directly from the 3D machine. */
+  playClaw?: () => void
   /** Active Onnenpyörä spin animation in Kasino. */
   wheelSpin?: WheelSpinVisual | null
+  /** Click handler to spin Onnenpyörä directly from the 3D wheel. */
+  spinWheel?: () => void
 }
 
 export function CasinoStation({ position, rotation, active, onPick, children, hit }: {

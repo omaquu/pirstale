@@ -450,10 +450,19 @@ const CASINO_CLASSIC_DEFAULTS: DevRenderSettings = {
 const AUCTION_DEFAULTS: DevRenderSettings = { ...CASINO_DEFAULTS, cameraPitch: 40 }
 /** The vault and the shop are seen closer up, so their walls get finer pixels. */
 const ROOM_DEFAULTS: DevRenderSettings = { ...AUCTION_DEFAULTS, tablePixelSize: 2, saturation: 1 }
-export type ArenaRenderProfile = 'myrskymeri' | 'varjolukki' | 'casino' | 'casino-classic' | 'auction' | 'vault' | 'shop'
+export const EXTRA_BOSS_PROFILES = [
+  'kitt', 'lilith', 'gunslinger', 'sandworm', 'godzilla', 'muumipappa',
+  'wow-player', 'kalma', 'kela', 'minotaur', 'iki-v2', 'jackpot', 'mimic',
+] as const
+export type ExtraBossProfile = (typeof EXTRA_BOSS_PROFILES)[number]
+export type ArenaRenderProfile = 'myrskymeri' | 'varjolukki' | ExtraBossProfile | 'casino' | 'casino-classic' | 'auction' | 'vault' | 'shop'
+const extraBossProfileEntries = Object.fromEntries(
+  EXTRA_BOSS_PROFILES.map((id) => [id, { key: `pirstale-dev-render-boss-${id}-v1`, defaults: { ...DEFAULT_DEV_RENDER_SETTINGS } }]),
+) as Record<ExtraBossProfile, { key: string; defaults: DevRenderSettings }>
 const PROFILES: Record<ArenaRenderProfile, { key: string; defaults: DevRenderSettings }> = {
   myrskymeri: { key: MERIPOYTA_KEY, defaults: MERIPOYTA_DEFAULTS },
   varjolukki: { key: VARJOLUKKI_KEY, defaults: VARJOLUKKI_DEFAULTS },
+  ...extraBossProfileEntries,
   casino: { key: CASINO_KEY, defaults: CASINO_DEFAULTS },
   'casino-classic': { key: CASINO_CLASSIC_KEY, defaults: CASINO_CLASSIC_DEFAULTS },
   auction: { key: AUCTION_KEY, defaults: AUCTION_DEFAULTS },
@@ -639,9 +648,15 @@ export function setArenaRenderProfile(arena?: ArenaRenderProfile) {
 }
 
 export type CasinoRenderProfile = 'casino' | 'casino-classic' | 'auction' | 'vault' | 'shop'
-export type RaidRenderProfile = 'default' | 'myrskymeri' | 'varjolukki'
+export type RaidRenderProfile = 'default' | 'myrskymeri' | 'varjolukki' | ExtraBossProfile
+const ALL_RAID_PROFILES: readonly RaidRenderProfile[] = ['default', 'myrskymeri', 'varjolukki', ...EXTRA_BOSS_PROFILES]
 const CASINO_BASE: Record<CasinoRenderProfile, DevRenderSettings> = { casino: CASINO_DEFAULTS, 'casino-classic': CASINO_CLASSIC_DEFAULTS, auction: AUCTION_DEFAULTS, vault: ROOM_DEFAULTS, shop: ROOM_DEFAULTS }
-const RAID_BASE: Record<RaidRenderProfile, DevRenderSettings> = { default: DEFAULT_DEV_RENDER_SETTINGS, myrskymeri: MERIPOYTA_DEFAULTS, varjolukki: VARJOLUKKI_DEFAULTS }
+const RAID_BASE: Record<RaidRenderProfile, DevRenderSettings> = {
+  default: DEFAULT_DEV_RENDER_SETTINGS,
+  myrskymeri: MERIPOYTA_DEFAULTS,
+  varjolukki: VARJOLUKKI_DEFAULTS,
+  ...(Object.fromEntries(EXTRA_BOSS_PROFILES.map((id) => [id, DEFAULT_DEV_RENDER_SETTINGS])) as Record<ExtraBossProfile, DevRenderSettings>),
+}
 let defaultRaidDefaults: DevRenderSettings = DEFAULT_DEV_RENDER_SETTINGS
 
 /** Keep only values whose type matches the default, so a saved server profile can't break the renderer. */
@@ -677,7 +692,11 @@ export function setRaidRenderDefaults(profiles: Partial<Record<RaidRenderProfile
   defaultRaidDefaults = { ...RAID_BASE.default, ...sanitizeProfile(RAID_BASE.default, profiles?.default) }
   PROFILES.myrskymeri.defaults = { ...RAID_BASE.myrskymeri, ...sanitizeProfile(RAID_BASE.myrskymeri, profiles?.myrskymeri) }
   PROFILES.varjolukki.defaults = { ...RAID_BASE.varjolukki, ...sanitizeProfile(RAID_BASE.varjolukki, profiles?.varjolukki) }
-  const isRaidProfile = !activeProfile || activeProfile === 'myrskymeri' || activeProfile === 'varjolukki'
+  for (const id of EXTRA_BOSS_PROFILES) {
+    // Inherit saved default raid settings first, then apply this specific boss's overrides independently.
+    PROFILES[id].defaults = { ...defaultRaidDefaults, ...sanitizeProfile(RAID_BASE[id], profiles?.[id]) }
+  }
+  const isRaidProfile = !activeProfile || !(activeProfile in CASINO_BASE)
   if (isRaidProfile) {
     activeDefaults = activeProfile ? PROFILES[activeProfile].defaults : defaultRaidDefaults
     current = loadSettings()
@@ -685,31 +704,38 @@ export function setRaidRenderDefaults(profiles: Partial<Record<RaidRenderProfile
   }
 }
 
-/** Capture all non-default raid render settings from Dev-demopöytä (default, Myrskymeri, Varjolukki) for saving to server. */
+function diffRaidProfile(name: RaidRenderProfile): Partial<DevRenderSettings> {
+  const base = RAID_BASE[name]
+  let resolved: DevRenderSettings = name === 'default' ? defaultRaidDefaults : PROFILES[name].defaults
+  if ((name === 'default' && !activeProfile) || activeProfile === name) {
+    resolved = { ...current }
+  } else {
+    try {
+      const storageKey = name === 'default' ? STORAGE_KEY : PROFILES[name].key
+      const raw = localStorage.getItem(storageKey)
+      if (raw) resolved = { ...resolved, ...sanitizeProfile(base, JSON.parse(raw)) }
+    } catch { /* ignore */ }
+  }
+  const diff: Record<string, unknown> = {}
+  for (const [k, v] of Object.entries(resolved)) {
+    if (k.startsWith('overlay')) continue // HUD keys are stored in rules.overlay.hud
+    if ((base as Record<string, unknown>)[k] !== v) diff[k] = v
+  }
+  return diff as Partial<DevRenderSettings>
+}
+
+/** Capture only the currently active raid arena's render changes so saving on one boss never alters another. */
+export function readActiveRaidRenderProfileChange(): Partial<Record<RaidRenderProfile, Partial<DevRenderSettings>>> {
+  const target: RaidRenderProfile = activeProfile && !(activeProfile in CASINO_BASE) ? (activeProfile as RaidRenderProfile) : 'default'
+  return { [target]: diffRaidProfile(target) }
+}
+
+/** Capture all non-default raid render settings from Dev-demopöytä (per boss arena) for saving to server. */
 export function readRaidRenderProfileChanges(): Partial<Record<RaidRenderProfile, Partial<DevRenderSettings>>> {
   const out: Partial<Record<RaidRenderProfile, Partial<DevRenderSettings>>> = {}
-  const storageKeys: Record<RaidRenderProfile, string> = {
-    default: STORAGE_KEY,
-    myrskymeri: MERIPOYTA_KEY,
-    varjolukki: VARJOLUKKI_KEY,
-  }
-  for (const name of ['default', 'myrskymeri', 'varjolukki'] as const) {
-    const base = RAID_BASE[name]
-    let resolved: DevRenderSettings = name === 'default' ? defaultRaidDefaults : PROFILES[name].defaults
-    if ((name === 'default' && !activeProfile) || activeProfile === name) {
-      resolved = { ...current }
-    } else {
-      try {
-        const raw = localStorage.getItem(storageKeys[name])
-        if (raw) resolved = { ...resolved, ...sanitizeProfile(base, JSON.parse(raw)) }
-      } catch { /* ignore */ }
-    }
-    const diff: Record<string, unknown> = {}
-    for (const [k, v] of Object.entries(resolved)) {
-      if (k.startsWith('overlay')) continue // HUD keys are stored in rules.overlay.hud
-      if ((base as Record<string, unknown>)[k] !== v) diff[k] = v
-    }
-    if (Object.keys(diff).length) out[name] = diff as Partial<DevRenderSettings>
+  for (const name of ALL_RAID_PROFILES) {
+    const diff = diffRaidProfile(name)
+    if (Object.keys(diff).length) out[name] = diff
   }
   return out
 }

@@ -51,7 +51,7 @@ import type { WowPlayerMove, WowPlayerTrial } from './overlay/wowPlayer/WowPlaye
 import { ikiMoves, IKI_TARGET, seaActorTransform, type IkiTrial } from './overlay/ikiTurso/rig'
 import { weatherDescription } from './cards/raidWeather.mjs'
 import { IKI_LOCAL_SLOT, useIkiTrial } from './overlay/ikiTurso/useIkiTrial'
-import { getDevRenderSettings, setArenaRenderProfile, useDevRenderSettings, useRenderSetting } from './overlay/devRenderSettings'
+import { EXTRA_BOSS_PROFILES, getDevRenderSettings, setArenaRenderProfile, useDevRenderSettings, useRenderSetting, type ArenaRenderProfile } from './overlay/devRenderSettings'
 import type { TrialKind } from './overlay/InkActors'
 import type { DamagePopup, StrikeSignal, TableCardSlot } from './overlay/RaidScene'
 import { InitiativeDice } from './player/InitiativeDice'
@@ -419,9 +419,14 @@ function Overlay() {
   const referenceWater = preview && controls && !arenaEmbed && relativePath === '/overlay' &&
     requestedBoss === 'iki-turso' && seaActive && new URLSearchParams(location.search).get('water') === 'iki-html'
   useEffect(() => {
-    setArenaRenderProfile(seaActive && !referenceWater && renderPipeline !== 'iki-v2' ? 'myrskymeri' : cavernActive ? 'varjolukki' : undefined)
+    let profile: ArenaRenderProfile | undefined
+    if (seaActive && !referenceWater && renderPipeline !== 'iki-v2') profile = 'myrskymeri'
+    else if (cavernActive) profile = 'varjolukki'
+    else if (seaActive && renderPipeline === 'iki-v2') profile = 'iki-v2'
+    else if ((EXTRA_BOSS_PROFILES as readonly string[]).includes(bossId)) profile = bossId as ArenaRenderProfile
+    setArenaRenderProfile(profile)
     return () => setArenaRenderProfile()
-  }, [seaActive, referenceWater, cavernActive, renderPipeline])
+  }, [seaActive, referenceWater, cavernActive, renderPipeline, bossId])
   const roundActive = !!round && round.phase !== 'IDLE'
   const seaRain = roundActive ? (round.weather ? round.weather === 'rain' : lastSeaRain.current) : true
   useEffect(() => {

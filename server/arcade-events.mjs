@@ -214,6 +214,8 @@ export function createArcadeEvents({
     const payout = formatCoins(spin.payoutCents / 100)
     if (spin.multiplier <= 0) {
       queueDelayedNotice(`🎡💀 @${spin.name} pyöräytti Onnenpyörää (${bet}🪙) — 0× HÄVIÖ! Kaikki meni.`, sendAt)
+    } else if (spin.multiplier === 1) {
+      queueDelayedNotice(`🎡🤝 @${spin.name} osui 1× sektoriin — sait omat takaisin (${payout}🪙)!`, sendAt)
     } else if (spin.jackpot) {
       queueDelayedNotice(`🎡✨ JÄTTIVOITTO ${spin.label}! @${spin.name} panosti ${bet}🪙 ja voitti ${payout}🪙 Onnenpyörässä!`, sendAt)
     } else {

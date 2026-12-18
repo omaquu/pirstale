@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { tableUrl } from '../../cards/practice'
 import type { OverlayRules } from '../../admin/rules'
-import { LootChestVisual } from './LootChestVisual'
-import { firstCue, frame } from './timing.mjs'
+import { LootChestVisual, type ActiveDiceVisual } from './LootChestVisual'
+import { DICE_STEP_MS, firstCue, frame } from './timing.mjs'
 import './PackDrop.css'
 
 type DiceEntry = { name: string; roll: number }
@@ -78,29 +78,31 @@ const DEMO_FEED_USVAVALA: DiceEntry[] = [
 ]
 
 function preview(ms: number): Drop {
-  const start = Math.floor(ms / 17500) * 17500
+  const period = 24000
+  const openDuration = 7500
+  const start = Math.floor(ms / period) * period
   const cycle = demoRewardParam === 'usvavala' ? 0
     : demoRewardParam === 'coin' ? 1
     : demoRewardParam === 'weapons' || demoRewardParam === 'arsenal' ? 2
     : demoRewardParam === 'equipment' ? 3
-    : Math.floor(ms / 17500) % 4
+    : Math.floor(ms / period) % 4
   const t = ms - start
   const base = { id: `preview-${start}`, provider: 'both' as const }
-  if (t < 10000) {
-    return { ...base, phase: 'open', name: '', entries: Math.floor(t / 1100) + 1, changedAt: start, endsAt: start + 10000, reward: null }
+  if (t < openDuration) {
+    return { ...base, phase: 'open', name: '', entries: Math.floor(t / 900) + 1, changedAt: start, endsAt: start + openDuration, reward: null }
   }
   if (cycle === 0) {
-    return { ...base, phase: 'won', name: 'Kuunvarjo', entries: 24, changedAt: start + 10000, endsAt: start + 10000,
+    return { ...base, phase: 'won', name: 'Kuunvarjo', entries: 24, changedAt: start + openDuration, endsAt: start + period,
       reward: { kind: 'usvavala', packId: 'usvavala', label: 'Usvavala-pakka', winners: 1, winningRoll: 98, totalRollers: 24, rolls: DEMO_ROLLS_USVAVALA, feed: DEMO_FEED_USVAVALA } }
   }
   if (cycle === 1) {
-    return { ...base, phase: 'won', name: '', entries: 12, changedAt: start + 10000, endsAt: start + 10000, reward: { kind: 'coin', totalCents: 100, shareCents: 8, winners: 12 } }
+    return { ...base, phase: 'won', name: '', entries: 12, changedAt: start + openDuration, endsAt: start + period, reward: { kind: 'coin', totalCents: 100, shareCents: 8, winners: 12 } }
   }
   if (cycle === 2) {
-    return { ...base, phase: 'won', name: 'Revontuli', entries: 18, changedAt: start + 10000, endsAt: start + 10000,
+    return { ...base, phase: 'won', name: 'Revontuli', entries: 18, changedAt: start + openDuration, endsAt: start + period,
       reward: { kind: 'weapons', packId: 'weapons', label: 'Arsenal-pakka', winners: 1, winningRoll: 94, totalRollers: 18, rolls: DEMO_ROLLS_PACK, feed: DEMO_FEED_PACK } }
   }
-  return { ...base, phase: 'won', name: 'Revontuli', entries: 18, changedAt: start + 10000, endsAt: start + 10000,
+  return { ...base, phase: 'won', name: 'Revontuli', entries: 18, changedAt: start + openDuration, endsAt: start + period,
     reward: { kind: 'equipment', packId: 'equipment', label: 'Equipment-pakka', winners: 1, winningRoll: 94, totalRollers: 18, rolls: DEMO_ROLLS_PACK, feed: DEMO_FEED_PACK } }
 }
 
@@ -268,7 +270,7 @@ function useDrop() {
         setSnapshot({ now, drop: preview(now), overlay: overlayCfg })
       }
       tick()
-      const timer = setInterval(tick, 180)
+      const timer = setInterval(tick, 60)
       return () => clearInterval(timer)
     }
     if (!live) return
@@ -294,7 +296,7 @@ function useDrop() {
           if (!frame(drop, time) && !activeChest) clearInterval(tick)
           setSnapshot({ drop, chestAlert: activeChest, now: time, overlay })
         }
-        if (drop || validChest) tick = window.setInterval(update, 180)
+        if (drop || validChest) tick = window.setInterval(update, 60)
         update()
       } catch { /* An interrupted poll must not pause the deadline. */ }
     }
@@ -305,10 +307,10 @@ function useDrop() {
   return snapshot
 }
 
-function Relic({ open, reward }: { open: boolean; reward?: DropReward | null }) {
+function Relic({ open, reward, activeDice = null }: { open: boolean; reward?: DropReward | null; activeDice?: ActiveDiceVisual }) {
   return <div className="pd-relic" aria-hidden="true">
     <div className="pd-orbit" />
-    <LootChestVisual open={open} reward={reward} />
+    <LootChestVisual open={open} reward={reward} activeDice={activeDice} />
     {Array.from({ length: 18 }, (_, i) => <i key={i} style={{ left: `${(i * 43) % 98}%`, top: `${(i * 19) % 93}%`, animationDelay: `${-i * .27}s` }} />)}
   </div>
 }
@@ -328,26 +330,37 @@ function Title({ text }: { text: string }) {
 function DiceRaceBar({ reward, elapsedMs }: { reward: DropReward; elapsedMs: number }) {
   const feed = reward.feed?.length ? reward.feed : (reward.rolls ?? []).slice().reverse()
   if (!feed.length) return null
-  // Reveal incoming rolls over the first ~2.1s, maintaining a live Top 3 leaderboard regardless of player count.
-  const stepMs = 340
-  const revealedCount = Math.min(feed.length, Math.max(1, Math.floor(elapsedMs / stepMs) + 1))
-  const settled = revealedCount >= feed.length
-  const visibleRolls = feed.slice(0, revealedCount)
+  const totalRollMs = feed.length * DICE_STEP_MS
+  const settled = elapsedMs >= totalRollMs
+  const stepIndex = Math.min(feed.length - 1, Math.floor(elapsedMs / DICE_STEP_MS))
+  const stepProgress = settled ? 1 : (elapsedMs % DICE_STEP_MS) / DICE_STEP_MS
+  // Lock each player's number beside their name right as the 3D die finishes gliding toward them.
+  const lockedCount = settled
+    ? feed.length
+    : Math.min(feed.length, stepIndex + (stepProgress >= 0.72 ? 1 : 0))
+  const visibleRolls = feed.slice(0, lockedCount)
   const leaderboard = [...visibleRolls].sort((a, b) => b.roll - a.roll).slice(0, 3)
   const latest = visibleRolls[visibleRolls.length - 1]
+  const rollingEntry = !settled ? feed[stepIndex] : null
   const total = reward.totalRollers ?? Math.max(feed.length, leaderboard.length)
   const others = Math.max(0, total - leaderboard.length)
 
   return (
     <div className="pd-dice-race" data-settled={settled || undefined}>
+      {rollingEntry && stepProgress < 0.72 && (
+        <span className="pd-dice-chip pd-dice-rolling" data-fresh="true">
+          <b>🎲 {stepProgress >= 0.42 ? rollingEntry.roll : '…'}</b>
+          <bdi>{rollingEntry.name}</bdi>
+        </span>
+      )}
       {leaderboard.map((entry, idx) => (
         <span
           key={`${entry.name}-${entry.roll}`}
           className="pd-dice-chip"
           data-rank={idx + 1}
-          data-fresh={!settled && entry === latest || undefined}
+          data-fresh={(!settled && entry === latest) || undefined}
         >
-          <b>{idx === 0 && settled ? '👑' : '🎲'}{entry.roll}</b>
+          <b>{idx === 0 && settled ? '👑' : '🎲'} {entry.roll}</b>
           <bdi>{entry.name}</bdi>
         </span>
       ))}
@@ -460,9 +473,23 @@ export default function PackDrop() {
   const open = phase === 'open', won = phase === 'won', expired = phase === 'expired'
   const wonAge = won ? Math.max(0, now - drop.changedAt) : 0
   const isPackWin = Boolean(reward && (reward.kind === 'usvavala' || reward.kind === 'weapons' || reward.kind === 'equipment'))
-  const hasDiceRace = Boolean(won && isPackWin && (reward?.rolls?.length || reward?.feed?.length))
-  const feedLen = reward?.feed?.length ?? reward?.rolls?.length ?? 0
-  const raceSettled = !hasDiceRace || wonAge >= Math.max(0, feedLen - 1) * 340
+  const diceFeed = reward?.feed?.length ? reward.feed : (reward?.rolls ? reward.rolls.slice().reverse() : [])
+  const hasDiceRace = Boolean(won && isPackWin && diceFeed.length > 0)
+  const totalRollMs = diceFeed.length * DICE_STEP_MS
+  const raceSettled = !hasDiceRace || wonAge >= totalRollMs
+  const activeDice: ActiveDiceVisual = (() => {
+    if (!hasDiceRace || raceSettled) return null
+    const stepIndex = Math.min(diceFeed.length - 1, Math.floor(wonAge / DICE_STEP_MS))
+    const entry = diceFeed[stepIndex]
+    if (!entry) return null
+    return {
+      name: entry.name,
+      roll: entry.roll,
+      stepIndex,
+      stepProgress: (wonAge % DICE_STEP_MS) / DICE_STEP_MS,
+      isWinner: stepIndex === diceFeed.length - 1,
+    }
+  })()
 
   let title = name || 'Aarrearkku'
   let message = 'Kirjoita chattiin !claim'
@@ -500,7 +527,7 @@ export default function PackDrop() {
   return <aside key={drop.id} className="pack-drop" data-phase={phase} data-leaving={state.leaving} data-anchor={anchor} style={dropPositionStyle(overlay)}>
     <div className="pd-body">
       <div className="pd-plate" />
-      <Relic open={won} reward={reward} />
+      <Relic open={won} reward={reward} activeDice={activeDice} />
       <div className="pd-text" key={phase}>
         <div className="pd-label">{providerLabel}</div>
         <div role="status">

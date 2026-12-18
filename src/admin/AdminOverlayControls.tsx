@@ -14,6 +14,9 @@ const DEFAULT_OVERLAY: OverlayRules = {
   dropIntervalMinutes: 60,
   dropChancePercent: 100,
   dropClaimSeconds: 120,
+  dropUsvavalaPercent: 5,
+  dropArsenalPercent: 5,
+  dropEquipmentPercent: 5,
   clawAnchor: 'bottom-left',
   clawOffsetX: 0,
   clawOffsetY: 0,
@@ -234,22 +237,47 @@ export function LootboxScheduleCard({ saved, revision, busy, onSave }: {
   const intervalSaved = saved?.dropIntervalMinutes ?? 60
   const chanceSaved = saved?.dropChancePercent ?? 100
   const claimSaved = saved?.dropClaimSeconds ?? 120
+  const usvaSaved = saved?.dropUsvavalaPercent ?? 5
+  const arsenalSaved = saved?.dropArsenalPercent ?? 5
+  const equipSaved = saved?.dropEquipmentPercent ?? 5
   const [intervalDraft, setIntervalDraft] = useState<string | null>(null)
   const [chanceDraft, setChanceDraft] = useState<string | null>(null)
   const [claimDraft, setClaimDraft] = useState<string | null>(null)
+  const [usvaDraft, setUsvaDraft] = useState<string | null>(null)
+  const [arsenalDraft, setArsenalDraft] = useState<string | null>(null)
+  const [equipDraft, setEquipDraft] = useState<string | null>(null)
   const [dropBusy, setDropBusy] = useState(false)
   const [dropMessage, setDropMessage] = useState('')
   const [scheduleMessage, setScheduleMessage] = useState('')
   const [liveDrop, setLiveDrop] = useState<LiveDropStatus>(null)
   const [nowMs, setNowMs] = useState(Date.now)
 
+  const clampPct = (draft: string | null, fallback: number) => {
+    if (draft === null) return fallback
+    const num = Number(draft)
+    return Number.isFinite(num) ? Math.round(Math.max(0, Math.min(100, num))) : fallback
+  }
   const parsedInterval = intervalDraft === null ? intervalSaved : Math.round(Math.max(5, Math.min(240, Number(intervalDraft) || intervalSaved)))
   const parsedChance = chanceDraft === null ? chanceSaved : Math.round(Math.max(1, Math.min(100, Number(chanceDraft) || chanceSaved)))
   const parsedClaim = claimDraft === null ? claimSaved : Math.round(Math.max(15, Math.min(600, Number(claimDraft) || claimSaved)))
+  const rawUsva = clampPct(usvaDraft, usvaSaved)
+  const rawArsenal = clampPct(arsenalDraft, arsenalSaved)
+  const rawEquip = clampPct(equipDraft, equipSaved)
+  const rawPackSum = rawUsva + rawArsenal + rawEquip
+  const rateScale = rawPackSum > 100 ? 100 / rawPackSum : 1
+  const parsedUsva = Math.floor(rawUsva * rateScale)
+  const parsedArsenal = Math.floor(rawArsenal * rateScale)
+  const parsedEquip = Math.floor(rawEquip * rateScale)
+  const coinPercent = Math.max(0, 100 - (parsedUsva + parsedArsenal + parsedEquip))
+
   const intervalText = intervalDraft ?? String(intervalSaved)
   const chanceText = chanceDraft ?? String(chanceSaved)
   const claimText = claimDraft ?? String(claimSaved)
+  const usvaText = usvaDraft ?? String(usvaSaved)
+  const arsenalText = arsenalDraft ?? String(arsenalSaved)
+  const equipText = equipDraft ?? String(equipSaved)
   const dirty = intervalDraft !== null || chanceDraft !== null || claimDraft !== null
+    || usvaDraft !== null || arsenalDraft !== null || equipDraft !== null
 
   useEffect(() => {
     if (isBrowserLocalTable()) return
@@ -287,16 +315,22 @@ export function LootboxScheduleCard({ saved, revision, busy, onSave }: {
         dropIntervalMinutes: parsedInterval,
         dropChancePercent: parsedChance,
         dropClaimSeconds: parsedClaim,
+        dropUsvavalaPercent: parsedUsva,
+        dropArsenalPercent: parsedArsenal,
+        dropEquipmentPercent: parsedEquip,
       } as OverlayRules,
     }, revision)
     if (ok) {
       setIntervalDraft(null)
       setChanceDraft(null)
       setClaimDraft(null)
+      setUsvaDraft(null)
+      setArsenalDraft(null)
+      setEquipDraft(null)
       if (saved && saved.dropIntervalMinutes === undefined) {
         setScheduleMessage('Tallennettu, mutta HP705 ei vielä tue ajastusasetuksia — päivitä HP705 ensin "Palvelin (HP705)" -välilehdeltä.')
       } else {
-        setScheduleMessage(`Ajastus tallennettu (${parsedInterval} min · ${parsedChance} % sänssi · !claim ${parsedClaim} s).`)
+        setScheduleMessage(`Luuttiboksin asetukset tallennettu (${parsedInterval} min · ${parsedChance} % · !claim ${parsedClaim} s · Dropit: 🪙${coinPercent}% / ✨${parsedUsva}% / ⚔️${parsedArsenal}% / 🛡️${parsedEquip}%).`)
       }
     } else {
       setScheduleMessage('Tallennus epäonnistui — tarkista ylläpitoavain (PIRSTALE_ADMIN_TOKEN) tai yhteys.')
@@ -312,7 +346,7 @@ export function LootboxScheduleCard({ saved, revision, busy, onSave }: {
         <div>
           <h2>📦 Luuttiboksi (!claim)</h2>
           <small>
-            85 % 1 kolikko jaettuna · 5 % Arsenal-pakka · 5 % Equipment-pakka · 5 % Usvavala-pakka ({parsedClaim} s !claim)
+            {coinPercent} % 1 kolikko jaettuna · {parsedArsenal} % Arsenal-pakka · {parsedEquip} % Equipment-pakka · {parsedUsva} % Usvavala-pakka ({parsedClaim} s !claim)
           </small>
         </div>
         <div className="boss-card-pills">
@@ -432,12 +466,113 @@ export function LootboxScheduleCard({ saved, revision, busy, onSave }: {
         </label>
       </div>
 
+      <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid rgba(255,255,255,0.1)' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
+          <strong>🎲 Luuttiboksin drop-ratet (yhteensä 100 %)</strong>
+          <span className="pill-subtle">
+            🪙 1 kolikko (jaettuna): <b>{coinPercent} %</b>
+            {rawPackSum > 100 ? ' (skaalattu 100 %:iin)' : ''}
+          </span>
+        </div>
+        <div
+          aria-label="Drop-jakauma"
+          style={{ display: 'flex', height: 10, borderRadius: 999, overflow: 'hidden', background: '#171022', marginBottom: 10, border: '1px solid rgba(255,255,255,0.14)' }}
+        >
+          {parsedUsva > 0 && <div style={{ width: `${parsedUsva}%`, background: '#b87cff' }} title={`Usvavala ${parsedUsva} %`} />}
+          {parsedArsenal > 0 && <div style={{ width: `${parsedArsenal}%`, background: '#f08b57' }} title={`Arsenal ${parsedArsenal} %`} />}
+          {parsedEquip > 0 && <div style={{ width: `${parsedEquip}%`, background: '#5cd1b8' }} title={`Equipment ${parsedEquip} %`} />}
+          {coinPercent > 0 && <div style={{ width: `${coinPercent}%`, background: '#f5cb66' }} title={`1 kolikko ${coinPercent} %`} />}
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12 }}>
+          <label className="admin-field">
+            <span>✨ Usvavala-hahmopakka: <b>{parsedUsva} %</b></span>
+            <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={1}
+                value={rawUsva}
+                onChange={e => { setScheduleMessage(''); setUsvaDraft(String(e.currentTarget.valueAsNumber)) }}
+                style={{ flex: 1 }}
+              />
+              <input
+                type="number"
+                min={0}
+                max={100}
+                value={usvaText}
+                onChange={e => { setScheduleMessage(''); setUsvaDraft(e.currentTarget.value) }}
+                onBlur={() => { if (usvaDraft !== null) setUsvaDraft(String(rawUsva)) }}
+                style={{ width: 64 }}
+              />
+            </div>
+          </label>
+          <label className="admin-field">
+            <span>⚔️ Arsenal-asepakka: <b>{parsedArsenal} %</b></span>
+            <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={1}
+                value={rawArsenal}
+                onChange={e => { setScheduleMessage(''); setArsenalDraft(String(e.currentTarget.valueAsNumber)) }}
+                style={{ flex: 1 }}
+              />
+              <input
+                type="number"
+                min={0}
+                max={100}
+                value={arsenalText}
+                onChange={e => { setScheduleMessage(''); setArsenalDraft(e.currentTarget.value) }}
+                onBlur={() => { if (arsenalDraft !== null) setArsenalDraft(String(rawArsenal)) }}
+                style={{ width: 64 }}
+              />
+            </div>
+          </label>
+          <label className="admin-field">
+            <span>🛡️ Equipment-varustepakka: <b>{parsedEquip} %</b></span>
+            <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={1}
+                value={rawEquip}
+                onChange={e => { setScheduleMessage(''); setEquipDraft(String(e.currentTarget.valueAsNumber)) }}
+                style={{ flex: 1 }}
+              />
+              <input
+                type="number"
+                min={0}
+                max={100}
+                value={equipText}
+                onChange={e => { setScheduleMessage(''); setEquipDraft(e.currentTarget.value) }}
+                onBlur={() => { if (equipDraft !== null) setEquipDraft(String(rawEquip)) }}
+                style={{ width: 64 }}
+              />
+            </div>
+          </label>
+        </div>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
+          <button type="button" style={{ fontSize: 12, padding: '3px 8px' }} onClick={() => { setScheduleMessage(''); setUsvaDraft('5'); setArsenalDraft('5'); setEquipDraft('5') }}>
+            Oletus (85 / 5 / 5 / 5)
+          </button>
+          <button type="button" style={{ fontSize: 12, padding: '3px 8px' }} onClick={() => { setScheduleMessage(''); setUsvaDraft('15'); setArsenalDraft('15'); setEquipDraft('15') }}>
+            Juhla-dropit (55 / 15 / 15 / 15)
+          </button>
+          <button type="button" style={{ fontSize: 12, padding: '3px 8px' }} onClick={() => { setScheduleMessage(''); setUsvaDraft('34'); setArsenalDraft('33'); setEquipDraft('33') }}>
+            100 % Pakka (0 / 34 / 33 / 33)
+          </button>
+        </div>
+      </div>
+
       <div className="admin-quick-bar" style={{ marginTop: 10 }}>
         <button type="button" className="primary" disabled={busy || !dirty} onClick={() => void saveSchedule()}>
-          Tallenna luuttiboksin ajastus
+          Tallenna luuttiboksin asetukset
         </button>
         {dirty && (
-          <button type="button" disabled={busy} onClick={() => { setIntervalDraft(null); setChanceDraft(null); setClaimDraft(null); setScheduleMessage('') }}>
+          <button type="button" disabled={busy} onClick={() => { setIntervalDraft(null); setChanceDraft(null); setClaimDraft(null); setUsvaDraft(null); setArsenalDraft(null); setEquipDraft(null); setScheduleMessage('') }}>
             Peru muutokset
           </button>
         )}

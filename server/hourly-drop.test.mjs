@@ -214,3 +214,20 @@ test('configurable dropClaimSeconds sets !claim window duration for manual and s
   f.advance(1000); await f.drops.tick()
   assert.equal(f.drops.publicState().drop.phase, 'expired')
 })
+
+test('configurable admin lootbox drop rates control Usvavala, Arsenal, Equipment, and Coin probabilities', async t => {
+  // Set 40% Usvavala, 30% Arsenal, 20% Equipment => 10% Coin
+  const picks = [35, 70, 65, 80, 85, 90, 95, 0]
+  const f = fixture(t, n => picks.length ? picks.shift() % n : 0)
+  f.db.prepare("INSERT INTO table_state(id,data,updated_at) VALUES('main',?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data")
+    .run(JSON.stringify({ rules: { overlay: { dropUsvavalaPercent: 40, dropArsenalPercent: 30, dropEquipmentPercent: 20 } } }), f.now())
+
+  const expected = ['usvavala', 'weapons', 'equipment', 'coin']
+  for (let i = 0; i < expected.length; i++) {
+    assert.equal((await f.drops.triggerNow()).ok, true)
+    assert.equal(await f.claim('100', `rate-${i}`), true)
+    f.advance(120000); await f.drops.tick()
+    assert.equal(f.drops.publicState().drop.reward.kind, expected[i])
+    f.advance(30000); await f.drops.tick()
+  }
+})

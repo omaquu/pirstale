@@ -110,6 +110,11 @@ function normalizeOverlayHud(raw) {
 /** OBS overlay layout settings saved by the admin for raid table, HUD & lootboxes. */
 export function normalizeOverlayRules(raw) {
   const source = isRecord(raw) ? raw : {}
+  const rawUsva = Math.round(clampNumber(source.dropUsvavalaPercent, 0, 100, 5))
+  const rawArs = Math.round(clampNumber(source.dropArsenalPercent, 0, 100, 5))
+  const rawEq = Math.round(clampNumber(source.dropEquipmentPercent, 0, 100, 5))
+  const packSum = rawUsva + rawArs + rawEq
+  const rateScale = packSum > 100 ? 100 / packSum : 1
   return {
     tableScale: clampNumber(source.tableScale, 0.3, 1.2, 1),
     tableOffsetX: clampNumber(source.tableOffsetX, -50, 50, 0),
@@ -122,6 +127,9 @@ export function normalizeOverlayRules(raw) {
     dropIntervalMinutes: Math.round(clampNumber(source.dropIntervalMinutes, 5, 240, 60)),
     dropChancePercent: Math.round(clampNumber(source.dropChancePercent, 1, 100, 100)),
     dropClaimSeconds: Math.round(clampNumber(source.dropClaimSeconds, 15, 600, 120)),
+    dropUsvavalaPercent: Math.floor(rawUsva * rateScale),
+    dropArsenalPercent: Math.floor(rawArs * rateScale),
+    dropEquipmentPercent: Math.floor(rawEq * rateScale),
     randomChestIntervalMinutes: Math.round(clampNumber(source.randomChestIntervalMinutes, 0, 240, 25)),
     promoIntervalMinutes: Math.round(clampNumber(source.promoIntervalMinutes, 0, 480, 150)),
     /** @type {'top-right' | 'top-left' | 'bottom-right' | 'bottom-left' | 'top-center' | 'bottom-center'} */

@@ -31,3 +31,12 @@ test('only recent unseen phases chime, never a repeated poll, reload or expiry',
   assert.ok(!ui.firstCue({ ...drop, phase: 'expired' }, now, storage))
   assert.ok(!ui.firstCue({ ...drop, id: 'old' }, now + 6000, storage))
 })
+
+test('pack wins with dice feed stay visible long enough for every 3D Gaussian-Splat dice roll', () => {
+  const feed = Array.from({ length: 6 }, (_, i) => ({ name: `P${i}`, roll: 40 + i * 10 }))
+  const diceDrop = { ...drop, phase: 'won', changedAt: now, endsAt: now - 1, reward: { kind: 'usvavala', feed } }
+  const expectedMs = feed.length * ui.DICE_STEP_MS + 4800
+  assert.ok(ui.frame(diceDrop, now + expectedMs - 1000))
+  assert.ok(ui.frame(diceDrop, now + expectedMs - 400).leaving)
+  assert.equal(ui.frame(diceDrop, now + expectedMs), null)
+})

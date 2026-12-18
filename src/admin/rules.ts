@@ -94,6 +94,9 @@ export type OverlayRules = {
   dropIntervalMinutes?: number
   dropChancePercent?: number
   dropClaimSeconds?: number
+  dropUsvavalaPercent?: number
+  dropArsenalPercent?: number
+  dropEquipmentPercent?: number
   randomChestIntervalMinutes?: number
   promoIntervalMinutes?: number
   clawAnchor?: OverlayAnchor

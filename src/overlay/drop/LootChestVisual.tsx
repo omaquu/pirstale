@@ -1,6 +1,6 @@
 import { Canvas, useFrame } from '@react-three/fiber'
 import { Component, Suspense, useEffect, useMemo, useRef, type ReactNode } from 'react'
-import { AdditiveBlending, DoubleSide, Matrix4, ShaderMaterial, Vector3, type Group } from 'three'
+import { AdditiveBlending, DoubleSide, Euler, Matrix4, Quaternion, ShaderMaterial, Vector3, type Group } from 'three'
 import { GaussianActor, type GaussianModel } from '../GaussianActor'
 import { IkiTreasureChest } from '../ikiTurso/IkiReferenceEffects'
 import { packArt } from '../../cards/artUrls'
@@ -11,12 +11,186 @@ export type DropRewardVisual = {
   label?: string
 } | null | undefined
 
+export type ActiveDiceVisual = {
+  name: string
+  roll: number
+  stepIndex: number
+  stepProgress: number
+  isWinner: boolean
+} | null
+
 class ChestErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false }
   static getDerivedStateFromError() { return { failed: true } }
   render() {
     return this.state.failed ? <div className="pd-chest-fallback" aria-hidden="true">📦</div> : this.props.children
   }
+}
+
+let cachedDieModel: GaussianModel | undefined
+/** Procedural 3D Gaussian-splat RPG die (obsidian-gold beveled cube with glowing pips on all 6 faces). */
+function getGaussianDieModel(): GaussianModel {
+  if (cachedDieModel) return cachedDieModel
+  const pts: number[] = []
+  const norms: number[] = []
+  const skins: number[] = []
+  const shapes: number[] = []
+
+  const push = (
+    x: number, y: number, z: number,
+    sx: number, sy: number, sz: number,
+    r: number, g: number, b: number, a: number,
+    nx: number, ny: number, nz: number,
+    square = 1,
+  ) => {
+    pts.push(x, y, z, sx, sy, sz, r, g, b, a)
+    norms.push(nx, ny, nz)
+    skins.push(0)
+    shapes.push(square)
+  }
+
+  const half = 0.24
+  const pipPatterns: Record<number, [number, number][]> = {
+    1: [[0, 0]],
+    2: [[-0.5, -0.5], [0.5, 0.5]],
+    3: [[-0.52, -0.52], [0, 0], [0.52, 0.52]],
+    4: [[-0.48, -0.48], [0.48, -0.48], [-0.48, 0.48], [0.48, 0.48]],
+    5: [[-0.5, -0.5], [0.5, -0.5], [0, 0], [-0.5, 0.5], [0.5, 0.5]],
+    6: [[-0.48, -0.52], [0.48, -0.52], [-0.48, 0], [0.48, 0], [-0.48, 0.52], [0.48, 0.52]],
+  }
+
+  const faces: { n: [number, number, number]; u: [number, number, number]; v: [number, number, number]; pips: number }[] = [
+    { n: [0, 0, 1], u: [1, 0, 0], v: [0, 1, 0], pips: 6 },
+    { n: [0, 0, -1], u: [-1, 0, 0], v: [0, 1, 0], pips: 1 },
+    { n: [1, 0, 0], u: [0, 0, -1], v: [0, 1, 0], pips: 5 },
+    { n: [-1, 0, 0], u: [0, 0, 1], v: [0, 1, 0], pips: 2 },
+    { n: [0, 1, 0], u: [1, 0, 0], v: [0, 0, -1], pips: 4 },
+    { n: [0, -1, 0], u: [1, 0, 0], v: [0, 0, 1], pips: 3 },
+  ]
+
+  const grid = 6
+  for (const face of faces) {
+    const [nx, ny, nz] = face.n
+    const [ux, uy, uz] = face.u
+    const [vx, vy, vz] = face.v
+    const pips = pipPatterns[face.pips]
+
+    for (let ix = 0; ix <= grid; ix++) {
+      for (let iy = 0; iy <= grid; iy++) {
+        const fu = (ix / grid) * 2 - 1
+        const fv = (iy / grid) * 2 - 1
+        const edgeDist = Math.max(Math.abs(fu), Math.abs(fv))
+        // Round off the extreme corners slightly for a beveled RPG die silhouette.
+        if (Math.abs(fu) > 0.92 && Math.abs(fv) > 0.92) continue
+        const isBorder = edgeDist >= 0.78
+        const nearPip = !isBorder && pips.some(([pu, pv]) => Math.hypot(fu - pu, fv - pv) < 0.22)
+        const bevel = isBorder ? -0.014 : 0
+        const px = nx * (half + bevel) + ux * fu * half * 0.92 + vx * fv * half * 0.92
+        const py = ny * (half + bevel) + uy * fu * half * 0.92 + vy * fv * half * 0.92
+        const pz = nz * (half + bevel) + uz * fu * half * 0.92 + vz * fv * half * 0.92
+
+        if (isBorder) {
+          // Burnished golden frame trim
+          push(px, py, pz, 0.044, 0.044, 0.044, 0.98, 0.79, 0.30, 0.98, nx, ny, nz, 1)
+        } else if (nearPip) {
+          // Bright luminous cyan-gold pip
+          push(px + nx * 0.012, py + ny * 0.012, pz + nz * 0.012, 0.040, 0.040, 0.032, 0.56, 1.0, 0.90, 1.0, nx, ny, nz, 0)
+        } else {
+          // Deep royal obsidian-teal body with soft center sheen
+          const sheen = 1.0 - 0.22 * Math.hypot(fu, fv)
+          push(px, py, pz, 0.046, 0.046, 0.032, 0.12 * sheen, 0.21 * sheen, 0.32 * sheen, 0.98, nx, ny, nz, 1)
+        }
+      }
+    }
+  }
+
+  cachedDieModel = {
+    points: new Float32Array(pts),
+    normals: new Float32Array(norms),
+    skin: new Float32Array(skins),
+    shapes: new Uint8Array(shapes),
+    jointCount: 1,
+  }
+  return cachedDieModel
+}
+
+function GaussianSpinningDie({ activeDice }: { activeDice: ActiveDiceVisual }) {
+  const model = useMemo(() => getGaussianDieModel(), [])
+  const mat = useMemo(() => new Matrix4(), [])
+  const euler = useMemo(() => new Euler(), [])
+  const quat = useMemo(() => new Quaternion(), [])
+  const pos = useMemo(() => new Vector3(), [])
+  const scl = useMemo(() => new Vector3(), [])
+  const liveRef = useRef<ActiveDiceVisual>(activeDice)
+  liveRef.current = activeDice
+
+  const sample = (pose: Float32Array, _time: number) => {
+    const cur = liveRef.current
+    if (!cur) {
+      mat.makeScale(0.0001, 0.0001, 0.0001).toArray(pose, 0)
+      return
+    }
+    const p = Math.max(0, Math.min(1, cur.stepProgress))
+    const seed = (cur.stepIndex + 1) * 1.37
+    let x = 0
+    let y = 0.44
+    let z = 0.26
+    let rx = 0.14
+    let ry = 0
+    let rz = 0
+    let s = 1.05
+
+    if (p < 0.42) {
+      // Spin & bounce vigorously right on top of the chest
+      const t = p / 0.42
+      const easeOut = 1 - Math.pow(1 - t, 2)
+      y = 0.40 + Math.sin(t * Math.PI) * 0.28
+      rx = (1 - t) * Math.PI * 4.2 + seed * (1 - t) + 0.14
+      ry = (1 - t) * Math.PI * 5.4 + seed * 0.7 * (1 - t)
+      rz = Math.sin(t * Math.PI * 2.5) * 0.55 * (1 - t)
+      s = 0.42 + easeOut * 0.68
+    } else if (p < 0.76) {
+      // Land upright & pulse proudly on top of the chest so viewers can read the roll
+      const t = (p - 0.42) / 0.34
+      const settle = Math.sin(t * Math.PI) * 0.05
+      y = 0.44 + settle
+      z = 0.30
+      rx = 0.14 + Math.sin(t * Math.PI) * 0.05
+      ry = Math.sin(t * Math.PI * 1.5) * 0.16
+      rz = 0
+      s = (cur.isWinner ? 1.2 : 1.1) + Math.sin(t * Math.PI) * 0.08
+    } else {
+      // Glide smoothly to the right & fade beside the player's name
+      const t = (p - 0.76) / 0.24
+      const e = t * t * (3 - 2 * t)
+      x = e * 1.25
+      y = 0.44 - e * 0.16
+      z = 0.30 - e * 0.12
+      rx = 0.14 + e * 0.4
+      ry = e * 1.1
+      rz = -e * 0.35
+      s = Math.max(0.001, (cur.isWinner ? 1.2 : 1.1) * (1 - e * 0.92))
+    }
+
+    euler.set(rx, ry, rz, 'YXZ')
+    quat.setFromEuler(euler)
+    pos.set(x, y, z)
+    scl.setScalar(s)
+    mat.compose(pos, quat, scl).toArray(pose, 0)
+  }
+
+  return (
+    <GaussianActor
+      name="Luuttiboksi-noppa"
+      data={model}
+      position={[0, 0, 0]}
+      scale={1}
+      solidSurface
+      artLayer="boss"
+      renderOrder={10}
+      sample={sample}
+    />
+  )
 }
 
 let cachedCoinModel: GaussianModel | undefined
@@ -178,18 +352,20 @@ function ChestInteriorBeam({ lidRef }: { lidRef: { current: number } }) {
   )
 }
 
-function AnimatedBossChest({ open, showCoin }: { open: boolean; showCoin: boolean }) {
+function AnimatedBossChest({ open, showCoin, activeDice }: { open: boolean; showCoin: boolean; activeDice: ActiveDiceVisual }) {
   const group = useRef<Group>(null)
   const lid = useRef(0)
   const chestScale = 0.66
+  const chestOpen = open && !activeDice
   useFrame(({ clock }, delta) => {
     const dt = Math.min(delta, 0.05)
-    const target = open ? 1.76 : 0
+    const target = chestOpen ? 1.76 : 0
     lid.current += (target - lid.current) * Math.min(1, dt * 7.5)
     if (group.current) {
       const t = clock.getElapsedTime()
-      group.current.rotation.y = Math.sin(t * 0.9) * 0.20 - 0.14
-      group.current.position.y = (open ? -0.46 : -0.34) + Math.sin(t * 2.2) * (open ? 0.01 : 0.02)
+      const tremble = activeDice ? Math.sin(t * 28) * 0.025 : 0
+      group.current.rotation.y = Math.sin(t * 0.9) * 0.20 - 0.14 + tremble
+      group.current.position.y = (chestOpen ? -0.46 : -0.36) + Math.sin(t * 2.2) * (chestOpen ? 0.01 : 0.018)
     }
   })
   return (
@@ -202,20 +378,47 @@ function AnimatedBossChest({ open, showCoin }: { open: boolean; showCoin: boolea
         />
         <ChestInteriorBeam lidRef={lid} />
       </group>
-      {showCoin && <GaussianRisingCoin open={open} />}
+      {showCoin && <GaussianRisingCoin open={chestOpen} />}
+      <GaussianSpinningDie activeDice={activeDice} />
     </>
   )
 }
 
-export function LootChestVisual({ open, reward }: { open: boolean; reward?: DropRewardVisual }) {
-  const showCoin = Boolean(open && reward?.kind === 'coin')
+export function LootChestVisual({ open, reward, activeDice = null }: { open: boolean; reward?: DropRewardVisual; activeDice?: ActiveDiceVisual }) {
+  const showCoin = Boolean(open && !activeDice && reward?.kind === 'coin')
   const packId = reward?.kind === 'weapons' || reward?.kind === 'equipment' || reward?.kind === 'usvavala'
     ? reward.kind
     : (!reward ? 'usvavala' : null)
-  const showPack = Boolean(open && packId)
+  const showPack = Boolean(open && !activeDice && packId)
+
+  const dieReadout = (() => {
+    if (!activeDice) return null
+    const p = activeDice.stepProgress
+    const spinning = p < 0.42
+    const fading = p >= 0.76
+    const fadeT = fading ? Math.min(1, (p - 0.76) / 0.24) : 0
+    const easeFade = fadeT * fadeT * (3 - 2 * fadeT)
+    const displayNum = spinning
+      ? ((Math.floor(p * 34) * 19 + (activeDice.stepIndex + 1) * 29) % 100) + 1
+      : activeDice.roll
+    return (
+      <div
+        className="pd-die-readout"
+        data-spinning={spinning || undefined}
+        data-winner={(!spinning && activeDice.isWinner) || undefined}
+        style={fading ? {
+          opacity: Math.max(0, 1 - easeFade),
+          transform: `translate(calc(-50% + ${easeFade * 96}%), calc(-50% + ${easeFade * 22}%)) scale(${1 - easeFade * 0.42})`,
+        } : undefined}
+      >
+        <strong className="pd-die-number">{displayNum}</strong>
+        <bdi className="pd-die-roller">{activeDice.name}</bdi>
+      </div>
+    )
+  })()
 
   return (
-    <div className="pd-chest-wrap" data-open={open || undefined}>
+    <div className="pd-chest-wrap" data-open={(open && !activeDice) || undefined}>
       <ChestErrorBoundary>
         <Canvas
           dpr={[2, 3]}
@@ -227,10 +430,11 @@ export function LootChestVisual({ open, reward }: { open: boolean; reward?: Drop
           <ambientLight intensity={1.7} color="#fff7e6" />
           <directionalLight position={[1.5, 3, 2.5]} intensity={2.4} color="#ffe9b8" />
           <Suspense fallback={null}>
-            <AnimatedBossChest open={open} showCoin={showCoin} />
+            <AnimatedBossChest open={open} showCoin={showCoin} activeDice={activeDice} />
           </Suspense>
         </Canvas>
       </ChestErrorBoundary>
+      {dieReadout}
       {showPack && packId && (
         <div className="pd-prize-fly" data-kind={packId}>
           <img alt={reward?.label ?? `${packId}-pakka`} src={packArt(packId)} />

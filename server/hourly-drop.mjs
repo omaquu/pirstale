@@ -144,10 +144,14 @@ export function createDrops({ db, provider, chat, clock = Date.now, pick = rando
   }
 
   function rollReward() {
+    const o = overlayRules()
+    const usvavalaChance = o.dropUsvavalaPercent ?? USVAVALA_CHANCE
+    const arsenalChance = o.dropArsenalPercent ?? ARSENAL_CHANCE
+    const equipmentChance = o.dropEquipmentPercent ?? EQUIPMENT_CHANCE
     const roll = pick(100)
-    if (roll < USVAVALA_CHANCE && usvavalaAvailable()) return { kind: 'usvavala' }
-    if (roll < USVAVALA_CHANCE + ARSENAL_CHANCE && packAvailable('weapons')) return { kind: 'weapons' }
-    if (roll < USVAVALA_CHANCE + ARSENAL_CHANCE + EQUIPMENT_CHANCE && packAvailable('equipment')) return { kind: 'equipment' }
+    if (roll < usvavalaChance && usvavalaAvailable()) return { kind: 'usvavala' }
+    if (roll < usvavalaChance + arsenalChance && packAvailable('weapons')) return { kind: 'weapons' }
+    if (roll < usvavalaChance + arsenalChance + equipmentChance && packAvailable('equipment')) return { kind: 'equipment' }
     return { kind: 'coin', totalCents: COIN_CENTS }
   }
 
@@ -212,7 +216,8 @@ export function createDrops({ db, provider, chat, clock = Date.now, pick = rando
         winnerName = count === 1 ? entries[0][1] : ''
         reward = { kind: 'coin', totalCents: COIN_CENTS, shareCents: baseCents, winners: count }
       }
-      s.drop = { id: d.id, name: winnerName, phase: 'won', endsAt: now + NOTICE, changedAt: now, entries: {}, reward }
+      const winNoticeMs = reward?.feed?.length ? Math.max(NOTICE, reward.feed.length * 1650 + 6000) : NOTICE
+      s.drop = { id: d.id, name: winnerName, phase: 'won', endsAt: now + winNoticeMs, changedAt: now, entries: {}, reward }
       write(s); db.exec('COMMIT')
     } catch (error) { db.exec('ROLLBACK'); throw error }
     await announce(s, Boolean(d.manual))

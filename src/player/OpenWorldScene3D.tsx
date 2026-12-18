@@ -35,21 +35,62 @@ type Props = {
   now: number
 }
 
+type UpgradeId =
+  | 'multishot'
+  | 'orbitals'
+  | 'lightning'
+  | 'nova'
+  | 'fireball'
+  | 'haste'
+  | 'might'
+  | 'magnet'
+
+type UpgradeDef = {
+  id: UpgradeId
+  icon: string
+  name: string
+  maxLvl: number
+  desc: (nextLvl: number) => string
+}
+
+const ROGUE_UPGRADES: UpgradeDef[] = [
+  { id: 'multishot', icon: '🔮', name: 'Multilaukaus', maxLvl: 5, desc: (l) => `Automaattiase ampuu ${l + 1} hakeutuvaa riimusalamaa kerralla!` },
+  { id: 'orbitals', icon: '🌀', name: 'Teräkehä', maxLvl: 5, desc: (l) => `${l} pyörivää 3D-energiaterää kiertää hahmoasi ja silppuaa laumat!` },
+  { id: 'lightning', icon: '⚡', name: 'Ketjusalama', maxLvl: 4, desc: (l) => `Automaattinen salama iskee ${l + 1} viholliseen joka 2,4 s!` },
+  { id: 'nova', icon: '❄️', name: 'Pakkasnova', maxLvl: 4, desc: (l) => `Jäärengas räjähtää ympärilläsi (${(2.2 + l * 0.45).toFixed(1)} m) ja hidastaa laumat!` },
+  { id: 'fireball', icon: '🔥', name: 'Liekkipallo', maxLvl: 4, desc: (l) => `Laukaisee räjähtävän tulipallon viholliskasaan (${l * 100}% alueteho)!` },
+  { id: 'haste', icon: '💨', name: 'Tulinopeus & Vauhti', maxLvl: 5, desc: (l) => `+${l * 16}% ampumisnopeus & +${l * 10}% liikenopeus.` },
+  { id: 'might', icon: '⚔️', name: 'Pirstalevoima', maxLvl: 5, desc: (l) => `+${l * 26}% kaikkien aseiden vahinko & +${l * 7}% kriittinen.` },
+  { id: 'magnet', icon: '🧲', name: 'Magneetti & Vampirismi', maxLvl: 5, desc: (l) => `Isompi XP-magneetti, +${l * 25} Max HP & parantaa +${l * 2} HP/tappo!` },
+]
+
+type UpgradeState = Record<UpgradeId, number>
+
+function freshUpgrades(): UpgradeState {
+  return { multishot: 0, orbitals: 0, lightning: 0, nova: 0, fireball: 0, haste: 0, might: 0, magnet: 0 }
+}
+
 type WorldMob = {
   active: boolean
-  respawnIn: number
   breed: Exclude<Breed, 'boss'>
   elite: boolean
-  homeX: number
-  homeZ: number
   x: number
   z: number
   yaw: number
   hp: number
   maxHp: number
   slowUntil: number
+  orbHitAt: number
   phase: number
   age: number
+}
+
+type XpGem = {
+  active: boolean
+  x: number
+  z: number
+  value: number
+  gold: boolean
 }
 
 type FxBolt = {
@@ -84,24 +125,43 @@ type WorldSim = {
   yaw: number
   walkAge: number
   attackAt: number
+  hurtAt: number
   aim: [number, number, number]
   hp: number
   maxHp: number
+  iFrames: number
+  xp: number
+  xpNext: number
+  level: number
+  runKills: number
+  runSeconds: number
+  dead: boolean
+  paused: boolean
+  upgrades: UpgradeState
   mobs: WorldMob[]
+  gems: XpGem[]
   bolts: FxBolt[]
   rings: FxRing[]
   keys: Record<string, boolean>
-  cdBasic: number
+  spawnCd: number
+  autoFireCd: number
+  lightningCd: number
+  novaCd: number
+  fireballCd: number
   cdElem: number
   cdUlt: number
   mineSwingCd: number
   afkAnimCd: number
   chunkTransitionLock: number
+  lastServerKillAt: number
+  orbitalAngle: number
 }
 
-const MAX_WORLD_MOBS = 6
-const FX_BOLTS = 12
-const FX_RINGS = 8
+const MAX_WORLD_MOBS = 12
+const MAX_XP_GEMS = 26
+const FX_BOLTS = 26
+const FX_RINGS = 14
+const MAX_ORBITALS = 5
 const TMP_LIGHT = new Vector3()
 const CHUNK_CLOUD_CACHE = new Map<string, KittDioramaCloud>()
 
@@ -136,17 +196,14 @@ function getProceduralChunkCloud(cx: number, cy: number): KittDioramaCloud {
     { step: 0.21, radiusMul: 1.06 },
   )
 
-  // Floating chunk rock edge thickness
   s.block([0, -0.42, 5.22], [13.1, 0.84, 0.32], [0x131920, 0x202b36], { step: 0.24 })
   s.block([-6.52, -0.42, 0], [0.32, 0.84, 10.5], [0x131920, 0x202b36], { step: 0.24 })
   s.block([6.52, -0.42, 0], [0.32, 0.84, 10.5], [0x131920, 0x202b36], { step: 0.24 })
 
-  // 2. Procedural Nordic pine trees / rock outcrops around perimeter
   for (let i = 0; i < 12; i++) {
     const a = (i / 12) * Math.PI * 2 + (s.rand() - 0.5) * 0.25
     const rx = Math.cos(a) * (5.2 + s.rand() * 0.7)
     const rz = Math.sin(a) * (4.1 + s.rand() * 0.6)
-    // Keep cardinal exit gaps clear so players see chunk transitions!
     if (Math.abs(rx) < 1.3 || Math.abs(rz) < 1.2) continue
     if (chunk.biomeId === 'quarry' || chunk.biomeId === 'peaks') {
       s.oval([rx, 0.75, rz], [0.68, 1.1 + s.rand() * 0.6, 0.62], chunk.biomeId === 'peaks' ? 0x436278 : 0x4a3830, { step: 0.14 })
@@ -158,7 +215,6 @@ function getProceduralChunkCloud(cx: number, cy: number): KittDioramaCloud {
     }
   }
 
-  // 3. 4 Glowing Mineable Resource Nodes!
   for (const node of chunk.nodes) {
     const col = node.kind === 'shards' ? 0x4ef7dc : node.kind === 'ore' ? 0xffa642 : 0xc982ff
     s.oval([node.x, 0.35, node.z], [0.58, 0.44, 0.52], 0x36424d, { step: 0.085 })
@@ -174,7 +230,6 @@ function getProceduralChunkCloud(cx: number, cy: number): KittDioramaCloud {
     s.glow([node.x, 0.72, node.z], [0.85, 0.72, 0.85], col, 0.28, { group: JACKPOT_GROUPS.SIGN })
   }
 
-  // Cardinal exit beacons
   for (const [gx, gz] of [[0, -4.95], [0, 4.95], [-6.25, 0], [6.25, 0]]) {
     s.dot([gx, 0.26, gz], [0, 1, 0], 0.16, 0x7efce4, { emissive: 1.4, group: JACKPOT_GROUPS.BULBS })
   }
@@ -182,7 +237,7 @@ function getProceduralChunkCloud(cx: number, cy: number): KittDioramaCloud {
   const built = s.finish(new Set([JACKPOT_GROUPS.BULBS, JACKPOT_GROUPS.SIGN]))
   if (CHUNK_CLOUD_CACHE.size >= 12) {
     const oldest = CHUNK_CLOUD_CACHE.keys().next().value
-    if (oldest) { CHUNK_CLOUD_CACHE.delete(oldest) }
+    if (oldest) CHUNK_CLOUD_CACHE.delete(oldest)
   }
   CHUNK_CLOUD_CACHE.set(key, built)
   return built
@@ -262,6 +317,7 @@ function WorldHeroActor({ draft, simRef }: { draft: Draft; simRef: React.RefObje
     const sim = simRef.current
     playback.ms = clock.getElapsedTime() * 1000
     playback.attackAt = sim.attackAt
+    playback.hurtAt = sim.hurtAt
     playback.aim = sim.aim
     playback.walkAge = sim.moving ? sim.walkAge : -1
     slot.yaw = sim.yaw
@@ -292,7 +348,7 @@ function WorldMobActor({ index, breed, simRef }: { index: number; breed: Exclude
     const lift = m.breed === 'bat' ? 0.52 + Math.sin(m.phase * 2) * 0.12 : 0.05
     node.position.set(m.x, lift, m.z)
     node.rotation.y = m.yaw
-    node.scale.setScalar(m.elite ? 1.48 : 1.0)
+    node.scale.setScalar(m.elite ? 1.52 : 1.0)
   })
 
   return (
@@ -316,12 +372,17 @@ function WorldMobActor({ index, breed, simRef }: { index: number; breed: Exclude
   )
 }
 
+/** Pooled 3D Bullet-Heaven projectiles, AoE shockwaves, spinning Orbital Blades & magnetic XP Gems! */
 function WorldFxPool({ simRef }: { simRef: React.RefObject<WorldSim> }) {
   const boltRefs = useRef<(Mesh | null)[]>([])
   const ringRefs = useRef<(Mesh | null)[]>([])
+  const gemRefs = useRef<(Mesh | null)[]>([])
+  const orbitalRefs = useRef<(Mesh | null)[]>([])
 
-  useFrame(() => {
+  useFrame(({ clock }) => {
+    const t = clock.getElapsedTime()
     const sim = simRef.current
+
     for (let i = 0; i < FX_BOLTS; i++) {
       const mesh = boltRefs.current[i]
       const b = sim.bolts[i]
@@ -330,12 +391,14 @@ function WorldFxPool({ simRef }: { simRef: React.RefObject<WorldSim> }) {
       if (!b.active) continue
       mesh.position.set(
         MathUtils.lerp(b.sx, b.tx, b.progress),
-        MathUtils.lerp(b.sy, b.ty, b.progress) + Math.sin(b.progress * Math.PI) * 0.4,
+        MathUtils.lerp(b.sy, b.ty, b.progress) + Math.sin(b.progress * Math.PI) * 0.36,
         MathUtils.lerp(b.sz, b.tz, b.progress),
       )
+      mesh.rotation.y = t * 8 + i
       mesh.scale.setScalar(b.scale)
       ;(mesh.material as MeshBasicMaterial).color.set(b.color)
     }
+
     for (let i = 0; i < FX_RINGS; i++) {
       const mesh = ringRefs.current[i]
       const r = sim.rings[i]
@@ -347,7 +410,32 @@ function WorldFxPool({ simRef }: { simRef: React.RefObject<WorldSim> }) {
       mesh.scale.setScalar(Math.max(0.1, p * r.maxRadius))
       const mat = mesh.material as MeshBasicMaterial
       mat.color.set(r.color)
-      mat.opacity = Math.max(0, (1 - p) * 0.82)
+      mat.opacity = Math.max(0, (1 - p) * 0.84)
+    }
+
+    for (let i = 0; i < MAX_XP_GEMS; i++) {
+      const mesh = gemRefs.current[i]
+      const g = sim.gems[i]
+      if (!mesh || !g) continue
+      mesh.visible = g.active
+      if (!g.active) continue
+      mesh.position.set(g.x, 0.32 + Math.sin(t * 5 + i) * 0.08, g.z)
+      mesh.rotation.y = t * 3.2 + i
+      mesh.scale.setScalar(g.gold ? 1.45 : 1.0)
+      ;(mesh.material as MeshBasicMaterial).color.set(g.gold ? '#ffe24a' : '#58f7ff')
+    }
+
+    const orbCount = sim.upgrades.orbitals
+    for (let i = 0; i < MAX_ORBITALS; i++) {
+      const mesh = orbitalRefs.current[i]
+      if (!mesh) continue
+      mesh.visible = i < orbCount && !sim.dead
+      if (!mesh.visible) continue
+      const angle = sim.orbitalAngle + (i / Math.max(1, orbCount)) * Math.PI * 2
+      const radius = 1.55
+      mesh.position.set(sim.px + Math.cos(angle) * radius, 0.65, sim.pz + Math.sin(angle) * radius)
+      mesh.rotation.y = -angle
+      mesh.rotation.x = Math.PI / 2
     }
   })
 
@@ -355,7 +443,7 @@ function WorldFxPool({ simRef }: { simRef: React.RefObject<WorldSim> }) {
     <group>
       {Array.from({ length: FX_BOLTS }, (_, i) => (
         <mesh key={`wb-${i}`} ref={(el) => { boltRefs.current[i] = el }} visible={false}>
-          <octahedronGeometry args={[0.15, 0]} />
+          <octahedronGeometry args={[0.14, 0]} />
           <meshBasicMaterial color="#6effe4" toneMapped={false} />
         </mesh>
       ))}
@@ -363,6 +451,18 @@ function WorldFxPool({ simRef }: { simRef: React.RefObject<WorldSim> }) {
         <mesh key={`wr-${i}`} ref={(el) => { ringRefs.current[i] = el }} visible={false} rotation={[-Math.PI / 2, 0, 0]}>
           <ringGeometry args={[0.45, 1, 24]} />
           <meshBasicMaterial color="#6effe4" transparent opacity={0.8} depthWrite={false} toneMapped={false} />
+        </mesh>
+      ))}
+      {Array.from({ length: MAX_XP_GEMS }, (_, i) => (
+        <mesh key={`xg-${i}`} ref={(el) => { gemRefs.current[i] = el }} visible={false}>
+          <octahedronGeometry args={[0.13, 0]} />
+          <meshBasicMaterial color="#58f7ff" toneMapped={false} />
+        </mesh>
+      ))}
+      {Array.from({ length: MAX_ORBITALS }, (_, i) => (
+        <mesh key={`ob-${i}`} ref={(el) => { orbitalRefs.current[i] = el }} visible={false}>
+          <torusGeometry args={[0.2, 0.055, 6, 12]} />
+          <meshBasicMaterial color="#ffe05c" toneMapped={false} />
         </mesh>
       ))}
     </group>
@@ -391,13 +491,36 @@ function WorldCameraFollow({ simRef, zoom }: { simRef: React.RefObject<WorldSim>
 function OpenWorldSimLoop({
   simRef,
   afkNodePos,
+  danger,
+  baseAtk,
+  baseCrit,
+  elemColor,
+  onMobReward,
+  onLevelUp,
   onCrossBorder,
-  onSyncCooldowns,
+  onSyncHud,
 }: {
   simRef: React.RefObject<WorldSim>
   afkNodePos: [number, number] | null
+  danger: number
+  baseAtk: number
+  baseCrit: number
+  elemColor: string
+  onMobReward: (elite: boolean, breed: string) => void
+  onLevelUp: (newLevel: number) => void
   onCrossBorder: (dx: number, dy: number) => void
-  onSyncCooldowns: (cdElem: number, cdUlt: number, hp: number, maxHp: number) => void
+  onSyncHud: (snap: {
+    cdElem: number
+    cdUlt: number
+    hp: number
+    maxHp: number
+    xp: number
+    xpNext: number
+    level: number
+    runKills: number
+    runSeconds: number
+    dead: boolean
+  }) => void
 }) {
   const syncTimer = useRef(0)
 
@@ -407,13 +530,63 @@ function OpenWorldSimLoop({
     const msNow = performance.now()
     const sim = simRef.current
 
-    sim.cdBasic = Math.max(0, sim.cdBasic - dt)
+    if (sim.paused || sim.dead) return
+
     sim.cdElem = Math.max(0, sim.cdElem - dt)
     sim.cdUlt = Math.max(0, sim.cdUlt - dt)
     sim.mineSwingCd = Math.max(0, sim.mineSwingCd - dt)
     sim.chunkTransitionLock = Math.max(0, sim.chunkTransitionLock - dt)
+    sim.iFrames = Math.max(0, sim.iFrames - dt)
 
-    // AFK Mining visual loop: hero stands next to crystal vein and swings rhythmically!
+    const fireBolt = (sx: number, sz: number, tx: number, tz: number, color: string, scale = 1.0) => {
+      const b = sim.bolts.find((x) => !x.active)
+      if (!b) return
+      b.active = true
+      b.sx = sx; b.sy = 0.9; b.sz = sz
+      b.tx = tx; b.ty = 0.45; b.tz = tz
+      b.progress = 0; b.color = color; b.scale = scale
+    }
+
+    const fireRing = (x: number, z: number, color: string, maxRadius = 1.4) => {
+      const r = sim.rings.find((x) => !x.active)
+      if (!r) return
+      r.active = true; r.x = x; r.y = 0.3; r.z = z; r.age = 0; r.color = color; r.maxRadius = maxRadius
+    }
+
+    const spawnXpGem = (x: number, z: number, elite: boolean) => {
+      const g = sim.gems.find((x) => !x.active)
+      if (!g) return
+      g.active = true
+      g.x = x
+      g.z = z
+      g.value = elite ? 18 : 6
+      g.gold = elite
+    }
+
+    const damageMob = (m: WorldMob, dmg: number, color: string, slow = false) => {
+      if (!m.active) return
+      m.hp -= dmg
+      if (slow) m.slowUntil = msNow + 3000
+      if (m.hp <= 0) {
+        m.active = false
+        sim.runKills += 1
+        spawnXpGem(m.x, m.z, m.elite)
+        fireRing(m.x, m.z, m.elite ? '#ffe066' : color, m.elite ? 2.2 : 1.2)
+        // Vampirism heal from Magnet/Vampirism upgrade
+        if (sim.upgrades.magnet > 0) {
+          sim.hp = Math.min(sim.maxHp, sim.hp + sim.upgrades.magnet * 2)
+        }
+        // Respect server 2.5s cooldown cleanly while granting continuous coin/material loot!
+        if (msNow - sim.lastServerKillAt >= 2650) {
+          sim.lastServerKillAt = msNow
+          onMobReward(m.elite, m.breed)
+        }
+      }
+    }
+
+    // =========================================================================
+    // MODE A: CALM AFK MINING (No auto-shooter, no hostile horde swarming!)
+    // =========================================================================
     if (afkNodePos) {
       const [nx, nz] = afkNodePos
       const standX = nx + 0.75
@@ -434,13 +607,23 @@ function OpenWorldSimLoop({
         if (sim.afkAnimCd <= 0) {
           sim.attackAt = clockMs
           sim.aim = [nx, 0.55, nz]
-          const r = sim.rings.find((x) => !x.active)
-          if (r) { r.active = true; r.x = nx; r.y = 0.4; r.z = nz; r.age = 0; r.color = '#7efce4'; r.maxRadius = 0.9 }
+          fireRing(nx, nz, '#7efce4', 0.9)
           sim.afkAnimCd = 1.65
         }
       }
+      // Keep clearing peaceful while AFK mining
+      for (const m of sim.mobs) m.active = false
     } else {
-      // WASD / Arrow keys OR click-to-move!
+      // =======================================================================
+      // MODE B: VAMPIRE SURVIVORS BULLET-HEAVEN AUTO-SHOOTER ROGUELIKE!
+      // =======================================================================
+      sim.runSeconds += dt
+      const moveSpeed = 3.85 * (1 + sim.upgrades.haste * 0.10)
+      const mightMul = 1 + sim.upgrades.might * 0.26
+      const hasteMul = 1 + sim.upgrades.haste * 0.16
+      const critChance = baseCrit + sim.upgrades.might * 7
+
+      // 1. Hero WASD / Arrow / Click-to-Move
       let vx = 0
       let vz = 0
       if (sim.keys.KeyW || sim.keys.ArrowUp) vz -= 1
@@ -450,8 +633,8 @@ function OpenWorldSimLoop({
 
       if (vx !== 0 || vz !== 0) {
         const len = Math.hypot(vx, vz)
-        sim.px += (vx / len) * 3.8 * dt
-        sim.pz += (vz / len) * 3.8 * dt
+        sim.px += (vx / len) * moveSpeed * dt
+        sim.pz += (vz / len) * moveSpeed * dt
         sim.tx = sim.px
         sim.tz = sim.pz
         sim.yaw = Math.atan2(vx, vz)
@@ -462,7 +645,7 @@ function OpenWorldSimLoop({
         const dz = sim.tz - sim.pz
         const dist = Math.hypot(dx, dz)
         if (dist > 0.14) {
-          const step = Math.min(dist, 3.8 * dt)
+          const step = Math.min(dist, moveSpeed * dt)
           sim.px += (dx / dist) * step
           sim.pz += (dz / dist) * step
           sim.yaw = Math.atan2(dx, dz)
@@ -480,52 +663,199 @@ function OpenWorldSimLoop({
         else if (sim.pz < -4.75) { sim.pz = 4.1; sim.tz = 3.5; sim.chunkTransitionLock = 0.5; onCrossBorder(0, -1) }
         else if (sim.pz > 4.75) { sim.pz = -4.1; sim.tz = -3.5; sim.chunkTransitionLock = 0.5; onCrossBorder(0, 1) }
       }
-    }
 
-    // Gentle HP regen while exploring
-    if (sim.hp < sim.maxHp) sim.hp = Math.min(sim.maxHp, sim.hp + dt * 3.5)
-
-    // Roaming mobs patrol & gently chase when player gets near
-    for (const m of sim.mobs) {
-      if (!m.active) {
-        m.respawnIn -= dt
-        if (m.respawnIn <= 0) {
-          m.active = true
-          m.hp = m.maxHp
-          m.x = m.homeX
-          m.z = m.homeZ
+      // 2. Continuous Horde Spawner from perimeter edges (scales smoothly with survival time!)
+      const intensity = 1 + Math.min(2.5, sim.runSeconds / 60)
+      const targetActive = Math.min(MAX_WORLD_MOBS, Math.floor(5 + intensity * 3))
+      const activeCount = sim.mobs.filter((m) => m.active).length
+      sim.spawnCd -= dt
+      if (sim.spawnCd <= 0 && activeCount < targetActive) {
+        const slot = sim.mobs.find((m) => !m.active)
+        if (slot) {
+          const edge = Math.floor(Math.random() * 4)
+          const sx = edge === 0 ? -5.8 : edge === 1 ? 5.8 : (Math.random() * 10 - 5)
+          const sz = edge === 2 ? -4.5 : edge === 3 ? 4.5 : (Math.random() * 8 - 4)
+          const isElite = sim.runKills > 0 && (sim.runKills % 15 === 0) && !sim.mobs.some((x) => x.active && x.elite)
+          const hp = Math.round((24 + (danger - 1) * 14 + sim.runSeconds * 0.45) * (isElite ? 3.2 : 1.0))
+          slot.active = true
+          slot.elite = isElite
+          slot.x = sx
+          slot.z = sz
+          slot.hp = hp
+          slot.maxHp = hp
+          slot.slowUntil = 0
+          slot.orbHitAt = 0
+          slot.age = 0
         }
-        continue
+        sim.spawnCd = Math.max(0.32, 1.05 / intensity)
       }
-      m.age += dt
-      const slowed = msNow < m.slowUntil ? 0.5 : 1.0
-      m.phase += dt * 4.2 * slowed
-      const toPlayerDist = Math.hypot(sim.px - m.x, sim.pz - m.z)
-      if (!afkNodePos && toPlayerDist < 3.4 && toPlayerDist > 0.85) {
-        const spd = (m.breed === 'bat' ? 1.15 : 0.82) * slowed
+
+      // 3. Auto-Shooter Primary Weapon (Multishot Rune Bolts!)
+      sim.autoFireCd -= dt * hasteMul
+      if (sim.autoFireCd <= 0) {
+        const targets = sim.mobs
+          .filter((m) => m.active)
+          .sort((a, b) => Math.hypot(a.x - sim.px, a.z - sim.pz) - Math.hypot(b.x - sim.px, b.z - sim.pz))
+        if (targets.length > 0) {
+          const shots = 1 + sim.upgrades.multishot
+          const lead = targets[0]
+          sim.yaw = Math.atan2(lead.x - sim.px, lead.z - sim.pz)
+          sim.aim = [lead.x, 0.5, lead.z]
+          sim.attackAt = clockMs
+          for (let i = 0; i < shots; i++) {
+            const target = targets[i % targets.length]
+            const crit = Math.random() * 100 < critChance
+            const dmg = Math.round(baseAtk * mightMul * (crit ? 1.65 : 1.0))
+            fireBolt(sim.px, sim.pz, target.x, target.z, crit ? '#ffe24a' : elemColor, crit ? 1.35 : 0.95)
+            damageMob(target, dmg, elemColor, false)
+          }
+          sim.autoFireCd = 0.62
+        }
+      }
+
+      // 4. Orbital Blades (3D spinning blades slicing any enemy they touch!)
+      if (sim.upgrades.orbitals > 0) {
+        sim.orbitalAngle += dt * (2.8 + sim.upgrades.orbitals * 0.35)
+        const orbCount = sim.upgrades.orbitals
+        const orbDmg = Math.round(baseAtk * 0.72 * mightMul)
+        for (let i = 0; i < orbCount; i++) {
+          const a = sim.orbitalAngle + (i / orbCount) * Math.PI * 2
+          const ox = sim.px + Math.cos(a) * 1.55
+          const oz = sim.pz + Math.sin(a) * 1.55
+          for (const m of sim.mobs) {
+            if (!m.active || msNow - m.orbHitAt < 420) continue
+            if (Math.hypot(m.x - ox, m.z - oz) < 0.75) {
+              m.orbHitAt = msNow
+              damageMob(m, orbDmg, '#ffe05c', false)
+            }
+          }
+        }
+      }
+
+      // 5. Auto Chain Lightning
+      if (sim.upgrades.lightning > 0) {
+        sim.lightningCd -= dt * hasteMul
+        if (sim.lightningCd <= 0) {
+          const hits = sim.mobs
+            .filter((m) => m.active)
+            .sort((a, b) => Math.hypot(a.x - sim.px, a.z - sim.pz) - Math.hypot(b.x - sim.px, b.z - sim.pz))
+            .slice(0, sim.upgrades.lightning + 1)
+          if (hits.length > 0) {
+            let prevX = sim.px
+            let prevZ = sim.pz
+            const dmg = Math.round(baseAtk * 1.35 * mightMul)
+            for (const m of hits) {
+              fireBolt(prevX, prevZ, m.x, m.z, '#7ef8ff', 1.4)
+              fireRing(m.x, m.z, '#7ef8ff', 1.05)
+              damageMob(m, dmg, '#7ef8ff', false)
+              prevX = m.x
+              prevZ = m.z
+            }
+            sim.lightningCd = 2.4
+          }
+        }
+      }
+
+      // 6. Auto Frost Nova AoE
+      if (sim.upgrades.nova > 0) {
+        sim.novaCd -= dt * hasteMul
+        if (sim.novaCd <= 0) {
+          const radius = 2.2 + sim.upgrades.nova * 0.45
+          const dmg = Math.round(baseAtk * (0.95 + sim.upgrades.nova * 0.25) * mightMul)
+          fireRing(sim.px, sim.pz, '#6ecbff', radius)
+          for (const m of sim.mobs) {
+            if (m.active && Math.hypot(m.x - sim.px, m.z - sim.pz) <= radius) {
+              damageMob(m, dmg, '#6ecbff', true)
+            }
+          }
+          sim.novaCd = 3.4
+        }
+      }
+
+      // 7. Auto Explosive Fireball Barrage
+      if (sim.upgrades.fireball > 0) {
+        sim.fireballCd -= dt * hasteMul
+        if (sim.fireballCd <= 0) {
+          const target = sim.mobs.find((m) => m.active)
+          if (target) {
+            const splash = 1.65 + sim.upgrades.fireball * 0.25
+            const dmg = Math.round(baseAtk * (1.25 + sim.upgrades.fireball * 0.35) * mightMul)
+            fireBolt(sim.px, sim.pz, target.x, target.z, '#ff7d2c', 1.65)
+            fireRing(target.x, target.z, '#ff7d2c', splash)
+            for (const m of sim.mobs) {
+              if (m.active && Math.hypot(m.x - target.x, m.z - target.z) <= splash) {
+                damageMob(m, dmg, '#ff7d2c', false)
+              }
+            }
+            sim.fireballCd = 2.8
+          }
+        }
+      }
+
+      // 8. Swarming enemies chase the player & deal contact damage!
+      for (const m of sim.mobs) {
+        if (!m.active) continue
+        m.age += dt
+        const slowed = msNow < m.slowUntil ? 0.48 : 1.0
+        m.phase += dt * 4.8 * slowed
         const dx = sim.px - m.x
         const dz = sim.pz - m.z
-        m.x += (dx / toPlayerDist) * spd * dt
-        m.z += (dz / toPlayerDist) * spd * dt
-        m.yaw = Math.atan2(dx, dz)
-      } else {
-        // Gentle idle wander near home spot
-        const wx = m.homeX + Math.cos(m.age * 0.6) * 0.75
-        const wz = m.homeZ + Math.sin(m.age * 0.5) * 0.75
-        const dx = wx - m.x
-        const dz = wz - m.z
-        const d = Math.hypot(dx, dz)
-        if (d > 0.1) {
-          m.x += (dx / d) * 0.45 * dt
-          m.z += (dz / d) * 0.45 * dt
+        const dist = Math.hypot(dx, dz)
+        if (dist > 0.01) {
+          const spd = (m.breed === 'bat' ? 1.45 : m.breed === 'swarm' ? 1.18 : 0.96) * (m.elite ? 0.88 : 1.0) * slowed
+          m.x += (dx / dist) * spd * dt
+          m.z += (dz / dist) * spd * dt
           m.yaw = Math.atan2(dx, dz)
         }
+        if (dist < 0.72 && sim.iFrames <= 0) {
+          const hitDmg = m.elite ? 16 : 7 + danger
+          sim.hp = Math.max(0, sim.hp - hitDmg)
+          sim.iFrames = 0.45
+          sim.hurtAt = clockMs
+          fireRing(sim.px, sim.pz, '#ff485c', 1.0)
+          if (sim.hp <= 0) {
+            sim.dead = true
+            break
+          }
+        }
+      }
+
+      // 9. Magnetic XP Gems fly into the player -> Level Up!
+      const magnetRadius = 1.9 + sim.upgrades.magnet * 0.85
+      for (const g of sim.gems) {
+        if (!g.active) continue
+        const dx = sim.px - g.x
+        const dz = sim.pz - g.z
+        const dist = Math.hypot(dx, dz)
+        if (dist < magnetRadius && dist > 0.01) {
+          const pull = Math.min(dist, (5.5 + sim.upgrades.magnet * 1.4) * dt)
+          g.x += (dx / dist) * pull
+          g.z += (dz / dist) * pull
+        }
+        if (dist < 0.55) {
+          g.active = false
+          sim.xp += g.value
+          if (sim.xp >= sim.xpNext) {
+            sim.xp -= sim.xpNext
+            sim.level += 1
+            sim.xpNext = Math.round(sim.xpNext * 1.38 + 10)
+            sim.paused = true
+            fireRing(sim.px, sim.pz, '#ffe24a', 2.8)
+            onLevelUp(sim.level)
+            break
+          }
+        }
+      }
+
+      // Gentle HP regen while alive
+      if (sim.hp > 0 && sim.hp < sim.maxHp) {
+        sim.hp = Math.min(sim.maxHp, sim.hp + dt * 1.2)
       }
     }
 
     for (const b of sim.bolts) {
       if (!b.active) continue
-      b.progress += dt * 4.8
+      b.progress += dt * 5.2
       if (b.progress >= 1) b.active = false
     }
     for (const r of sim.rings) {
@@ -535,9 +865,20 @@ function OpenWorldSimLoop({
     }
 
     syncTimer.current += dt
-    if (syncTimer.current >= 0.25) {
+    if (syncTimer.current >= 0.2) {
       syncTimer.current = 0
-      onSyncCooldowns(sim.cdElem, sim.cdUlt, Math.round(sim.hp), sim.maxHp)
+      onSyncHud({
+        cdElem: sim.cdElem,
+        cdUlt: sim.cdUlt,
+        hp: Math.round(sim.hp),
+        maxHp: sim.maxHp,
+        xp: sim.xp,
+        xpNext: sim.xpNext,
+        level: sim.level,
+        runKills: sim.runKills,
+        runSeconds: Math.floor(sim.runSeconds),
+        dead: sim.dead,
+      })
     }
   })
 
@@ -552,6 +893,12 @@ function fmtAfkTime(ms: number) {
   if (h > 0) return `${h} h ${m} min`
   if (m > 0) return `${m} min ${sec} s`
   return `${sec} s`
+}
+
+function fmtRunTime(sec: number) {
+  const m = Math.floor(sec / 60)
+  const s = sec % 60
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
 }
 
 export function OpenWorldScene3D({
@@ -569,14 +916,24 @@ export function OpenWorldScene3D({
   const stageRef = useRef<HTMLDivElement | null>(null)
   const [chunkX, setChunkX] = useState(() => hideout.worldMining?.chunkX ?? 0)
   const [chunkY, setChunkY] = useState(() => hideout.worldMining?.chunkY ?? 0)
-  const [zoom, setZoom] = useState(1.05)
+  const [zoom, setZoom] = useState(1.02)
   const [pixelMode, setPixelMode] = useState<'retro' | 'crisp' | 'hd'>('retro')
-  const [cdElem, setCdElem] = useState(0)
-  const [cdUlt, setCdUlt] = useState(0)
-  const [heroHp, setHeroHp] = useState(100)
-  const [heroMaxHp, setHeroMaxHp] = useState(100)
+  const [hud, setHud] = useState({
+    cdElem: 0,
+    cdUlt: 0,
+    hp: 100,
+    maxHp: 100,
+    xp: 0,
+    xpNext: 24,
+    level: 1,
+    runKills: 0,
+    runSeconds: 0,
+    dead: false,
+  })
+  const [levelChoices, setLevelChoices] = useState<UpgradeDef[] | null>(null)
+  const [upgradeSnap, setUpgradeSnap] = useState<UpgradeState>(() => freshUpgrades())
   const [selectedNodeKind, setSelectedNodeKind] = useState<'shards' | 'ore' | 'dust'>('shards')
-  const [combatLog, setCombatLog] = useState('Liiku WASD / klikkaamalla. Klikkaa mobeja tai käytä korttisi skillejä [1][2][3]!')
+  const [combatLog, setCombatLog] = useState('🔫 Autoshooter aktiivinen! Liiku WASD/klikkaamalla, kerää XP-kristallit & valitse roguelike-päivitykset!')
 
   const activeHeroRow = useMemo(() => heroes.find((r) => r.hero.id === activeHeroId) ?? heroes[0] ?? null, [heroes, activeHeroId])
   const heroDraft = activeHeroRow?.draft ?? starterDraft
@@ -596,13 +953,22 @@ export function OpenWorldScene3D({
     return found ? [found.x, found.z] : null
   }, [isAfkHere, hideout.worldMining, chunk.nodes])
 
+  const baseMaxHp = Math.max(85, assembled.stats.vitality)
+  const baseAtk = Math.max(14, assembled.stats.attack)
+  const elemColor = assembled.element?.color ?? '#6effe4'
+
   const simRef = useRef<WorldSim>({
     px: 0, pz: 1.2, tx: 0, tz: 1.2, moving: false, yaw: Math.PI, walkAge: 0,
-    attackAt: -Infinity, aim: [0, 0.6, -2], hp: assembled.stats.vitality, maxHp: assembled.stats.vitality,
+    attackAt: -Infinity, hurtAt: -Infinity, aim: [0, 0.6, -2],
+    hp: baseMaxHp, maxHp: baseMaxHp, iFrames: 0,
+    xp: 0, xpNext: 24, level: 1, runKills: 0, runSeconds: 0,
+    dead: false, paused: false,
+    upgrades: freshUpgrades(),
     mobs: Array.from({ length: MAX_WORLD_MOBS }, (_, i) => ({
-      active: false, respawnIn: 0, breed: (['mite', 'swarm', 'bat'] as const)[i % 3], elite: false,
-      homeX: 0, homeZ: 0, x: 0, z: 0, yaw: 0, hp: 40, maxHp: 40, slowUntil: 0, phase: 0, age: 0,
+      active: false, breed: (['mite', 'swarm', 'bat'] as const)[i % 3], elite: false,
+      x: 0, z: 0, yaw: 0, hp: 30, maxHp: 30, slowUntil: 0, orbHitAt: 0, phase: 0, age: 0,
     })),
+    gems: Array.from({ length: MAX_XP_GEMS }, () => ({ active: false, x: 0, z: 0, value: 6, gold: false })),
     bolts: Array.from({ length: FX_BOLTS }, () => ({
       active: false, sx: 0, sy: 0, sz: 0, tx: 0, ty: 0, tz: 0, progress: 0, color: '#6effe4', scale: 1,
     })),
@@ -610,37 +976,27 @@ export function OpenWorldScene3D({
       active: false, x: 0, y: 0, z: 0, age: 0, color: '#6effe4', maxRadius: 1,
     })),
     keys: {},
-    cdBasic: 0, cdElem: 0, cdUlt: 0, mineSwingCd: 0, afkAnimCd: 0.4, chunkTransitionLock: 0,
+    spawnCd: 0.4, autoFireCd: 0.35, lightningCd: 1.2, novaCd: 2.0, fireballCd: 1.6,
+    cdElem: 0, cdUlt: 0, mineSwingCd: 0, afkAnimCd: 0.4, chunkTransitionLock: 0,
+    lastServerKillAt: 0, orbitalAngle: 0,
   })
 
-  // Populate chunk mobs whenever (chunkX, chunkY) changes
+  // Reset active mobs on chunk change (keep player's roguelike level, upgrades & survival run!)
   useEffect(() => {
     const sim = simRef.current
-    sim.maxHp = assembled.stats.vitality
-    sim.hp = assembled.stats.vitality
-    for (let i = 0; i < MAX_WORLD_MOBS; i++) {
-      const def = chunk.mobs[i]
-      const slot = sim.mobs[i]
-      if (def) {
-        slot.active = true
-        slot.respawnIn = 0
-        slot.breed = def.breed as Exclude<Breed, 'boss'>
-        slot.elite = def.elite
-        slot.homeX = def.x
-        slot.homeZ = def.z
-        slot.x = def.x
-        slot.z = def.z
-        slot.hp = def.maxHp
-        slot.maxHp = def.maxHp
-        slot.slowUntil = 0
-      } else {
-        slot.active = false
-        slot.respawnIn = 999
-      }
-    }
-  }, [chunk, assembled.stats.vitality])
+    for (const m of sim.mobs) m.active = false
+    for (const g of sim.gems) g.active = false
+    sim.spawnCd = 0.25
+  }, [chunkX, chunkY])
 
-  // Mouse wheel zoom + keyboard WASD / [1][2][3] skills
+  // Pause combat if AFK mining starts; resume when AFK stops
+  useEffect(() => {
+    if (afkNodePos) {
+      setLevelChoices(null)
+      simRef.current.paused = false
+    }
+  }, [afkNodePos])
+
   useEffect(() => {
     const el = stageRef.current
     if (!el) return
@@ -652,85 +1008,115 @@ export function OpenWorldScene3D({
     return () => el.removeEventListener('wheel', onWheel)
   }, [])
 
-  function fireBolt(tx: number, tz: number, color: string, scale = 1.1) {
-    const sim = simRef.current
-    const b = sim.bolts.find((x) => !x.active)
-    if (!b) return
-    b.active = true
-    b.sx = sim.px; b.sy = 0.95; b.sz = sim.pz
-    b.tx = tx; b.ty = 0.45; b.tz = tz
-    b.progress = 0; b.color = color; b.scale = scale
+  function openLevelUpPicker(newLevel: number) {
+    const cur = simRef.current.upgrades
+    const pool = ROGUE_UPGRADES.filter((u) => (cur[u.id] ?? 0) < u.maxLvl)
+    const shuffled = [...pool].sort(() => Math.random() - 0.5)
+    const picks = shuffled.slice(0, 3)
+    if (picks.length === 0) {
+      simRef.current.hp = Math.min(simRef.current.maxHp, simRef.current.hp + 30)
+      simRef.current.paused = false
+      setCombatLog(`✨ Taso ${newLevel}! Kaikki taidot tapissa (+30 HP).`)
+      return
+    }
+    setLevelChoices(picks)
+    setCombatLog(`🌟 TASO ${newLevel}! Valitse yksi Roguelike-päivitys!`)
   }
 
-  function fireRing(x: number, z: number, color: string, maxRadius = 1.5) {
+  function pickUpgrade(up: UpgradeDef) {
     const sim = simRef.current
-    const r = sim.rings.find((x) => !x.active)
+    const nextLvl = Math.min(up.maxLvl, (sim.upgrades[up.id] ?? 0) + 1)
+    sim.upgrades[up.id] = nextLvl
+    if (up.id === 'magnet') {
+      sim.maxHp += 25
+      sim.hp = Math.min(sim.maxHp, sim.hp + 25)
+    }
+    sim.paused = false
+    setUpgradeSnap({ ...sim.upgrades })
+    setLevelChoices(null)
+    setCombatLog(`${up.icon} ${up.name} Lv.${nextLvl} aktivoitu!`)
+  }
+
+  function restartRun() {
+    const sim = simRef.current
+    sim.maxHp = baseMaxHp
+    sim.hp = baseMaxHp
+    sim.xp = 0
+    sim.xpNext = 24
+    sim.level = 1
+    sim.runKills = 0
+    sim.runSeconds = 0
+    sim.dead = false
+    sim.paused = false
+    sim.px = 0
+    sim.pz = 1.2
+    sim.tx = 0
+    sim.tz = 1.2
+    sim.upgrades = freshUpgrades()
+    for (const m of sim.mobs) m.active = false
+    for (const g of sim.gems) g.active = false
+    setUpgradeSnap(freshUpgrades())
+    setLevelChoices(null)
+    setHud((h) => ({ ...h, hp: baseMaxHp, maxHp: baseMaxHp, xp: 0, xpNext: 24, level: 1, runKills: 0, runSeconds: 0, dead: false }))
+    setCombatLog('🔄 Uusi Bullet Heaven -juoksu alkoi! Väistele laumoja ja kerää XP-kristallit!')
+  }
+
+  function fireRingManual(x: number, z: number, color: string, maxRadius = 1.5) {
+    const r = simRef.current.rings.find((v) => !v.active)
     if (!r) return
     r.active = true; r.x = x; r.y = 0.3; r.z = z; r.age = 0; r.color = color; r.maxRadius = maxRadius
   }
 
-  function hitMob(m: WorldMob, dmg: number, color: string, slow = false) {
-    m.hp -= dmg
-    if (slow) m.slowUntil = performance.now() + 3000
-    if (m.hp <= 0) {
-      m.active = false
-      m.respawnIn = 8.5
-      fireRing(m.x, m.z, m.elite ? '#ffe066' : color, m.elite ? 2.1 : 1.35)
-      setCombatLog(`⚔️ Kaadoit ${m.elite ? 'Eliitti-' : ''}${m.breed === 'swarm' ? 'Varjolukin' : m.breed === 'bat' ? 'Yölepakon' : 'Usvasienen'}! (+${m.elite ? '0,02' : '0,01'} 🪙 & materiaaleja)`)
-      onMobKill(chunkX, chunkY, m.elite)
-    }
-  }
-
-  function castSkill(slotIndex: 1 | 2 | 3, forcedTarget?: WorldMob) {
+  function castCardSkill(slotIndex: 2 | 3) {
     const sim = simRef.current
-    if (slotIndex === 1 && sim.cdBasic > 0) return
+    if (afkNodePos || sim.dead || sim.paused) return
     if (slotIndex === 2 && sim.cdElem > 0) return
     if (slotIndex === 3 && sim.cdUlt > 0) return
 
     const activeMobs = sim.mobs.filter((m) => m.active)
-    if (activeMobs.length === 0) {
-      setCombatLog('Alueella ei ole juuri nyt eläviä mobeja — odota hetki tai siirry uuteen ruutuun!')
-      return
-    }
-    let target = forcedTarget && forcedTarget.active ? forcedTarget : activeMobs[0]
-    if (!forcedTarget) {
-      let bestD = Infinity
-      for (const m of activeMobs) {
-        const d = Math.hypot(m.x - sim.px, m.z - sim.pz)
-        if (d < bestD) { bestD = d; target = m }
-      }
-    }
-
-    sim.yaw = Math.atan2(target.x - sim.px, target.z - sim.pz)
-    sim.aim = [target.x, 0.5, target.z]
+    if (activeMobs.length === 0) return
+    const mightMul = 1 + sim.upgrades.might * 0.26
+    const nearest = activeMobs.reduce((a, b) =>
+      Math.hypot(a.x - sim.px, a.z - sim.pz) < Math.hypot(b.x - sim.px, b.z - sim.pz) ? a : b,
+    )
     sim.attackAt = performance.now()
-    const baseAtk = Math.max(14, assembled.stats.attack)
-    const elemColor = assembled.element?.color ?? '#6effe4'
+    sim.aim = [nearest.x, 0.5, nearest.z]
 
-    if (slotIndex === 1) {
-      sim.cdBasic = 0.65
-      const crit = Math.random() * 100 < assembled.stats.critical
-      const dmg = Math.round(baseAtk * (crit ? 1.6 : 1.0))
-      fireBolt(target.x, target.z, crit ? '#ffe26b' : elemColor, crit ? 1.35 : 1.0)
-      hitMob(target, dmg, elemColor, false)
-    } else if (slotIndex === 2) {
-      sim.cdElem = 4.2
-      const dmg = Math.round(baseAtk * 1.75)
-      fireBolt(target.x, target.z, elemColor, 1.55)
-      fireRing(target.x, target.z, elemColor, 2.2)
+    if (slotIndex === 2) {
+      sim.cdElem = 4.0
+      const dmg = Math.round(baseAtk * 1.85 * mightMul)
+      fireRingManual(nearest.x, nearest.z, elemColor, 2.5)
       for (const m of activeMobs) {
-        if (Math.hypot(m.x - target.x, m.z - target.z) <= 2.4) hitMob(m, dmg, elemColor, true)
+        if (Math.hypot(m.x - nearest.x, m.z - nearest.z) <= 2.6) {
+          m.hp -= dmg
+          m.slowUntil = performance.now() + 3000
+          if (m.hp <= 0) {
+            m.active = false
+            sim.runKills += 1
+            const g = sim.gems.find((x) => !x.active)
+            if (g) { g.active = true; g.x = m.x; g.z = m.z; g.value = m.elite ? 18 : 6; g.gold = m.elite }
+          }
+        }
       }
-      setCombatLog(`✨ ${assembled.element?.label ?? 'Elementti'}-isku osui (-${dmg} vahinkoa & hidastus)!`)
+      setCombatLog(`✨ ${assembled.element?.label ?? 'Elementti'}-aalto (-${dmg} vah.)!`)
     } else {
-      sim.cdUlt = 9.5
-      const dmg = Math.round(baseAtk * 2.65)
-      fireRing(sim.px, sim.pz, '#ffe066', 4.6)
-      sim.hp = Math.min(sim.maxHp, sim.hp + Math.round(sim.maxHp * 0.25))
+      sim.cdUlt = 9.0
+      const dmg = Math.round(baseAtk * 2.9 * mightMul)
+      fireRingManual(sim.px, sim.pz, '#ffe066', 4.8)
+      sim.hp = Math.min(sim.maxHp, sim.hp + Math.round(sim.maxHp * 0.28))
       for (const m of activeMobs) {
-        if (Math.hypot(m.x - sim.px, m.z - sim.pz) <= 5.5) hitMob(m, dmg, '#ffe066', true)
+        if (Math.hypot(m.x - sim.px, m.z - sim.pz) <= 5.6) {
+          m.hp -= dmg
+          m.slowUntil = performance.now() + 3000
+          if (m.hp <= 0) {
+            m.active = false
+            sim.runKills += 1
+            const g = sim.gems.find((x) => !x.active)
+            if (g) { g.active = true; g.x = m.x; g.z = m.z; g.value = m.elite ? 18 : 6; g.gold = m.elite }
+          }
+        }
       }
-      setCombatLog(`🌟 ${assembled.ultimateName || 'Usvapurkaus'} laukaistu! (-${dmg} aluevahinkoa)`)
+      setCombatLog(`🌟 ${assembled.ultimateName || 'Usvapurkaus'} laukaistu (-${dmg} aluevah. & +28% HP)!`)
     }
   }
 
@@ -746,7 +1132,7 @@ export function OpenWorldScene3D({
     sim.attackAt = performance.now()
     sim.aim = [node.x, 0.55, node.z]
     const col = kind === 'shards' ? '#4ef7dc' : kind === 'ore' ? '#ffaa4c' : '#c98aff'
-    fireRing(node.x, node.z, col, 1.35)
+    fireRingManual(node.x, node.z, col, 1.35)
     setCombatLog(`⛏️ Louhit kohdetta ${node.name}!`)
     onMineHit(chunkX, chunkY, kind)
   }
@@ -755,9 +1141,8 @@ export function OpenWorldScene3D({
     const onDown = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.tagName === 'INPUT' || (e.target as HTMLElement)?.tagName === 'TEXTAREA') return
       simRef.current.keys[e.code] = true
-      if (e.key === '1') castSkill(1)
-      if (e.key === '2') castSkill(2)
-      if (e.key === '3') castSkill(3)
+      if (e.key === '2') castCardSkill(2)
+      if (e.key === '3') castCardSkill(3)
     }
     const onUp = (e: KeyboardEvent) => { simRef.current.keys[e.code] = false }
     window.addEventListener('keydown', onDown)
@@ -767,22 +1152,24 @@ export function OpenWorldScene3D({
       window.removeEventListener('keyup', onUp)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chunkX, chunkY, assembled])
+  }, [chunkX, chunkY, assembled, afkNodePos])
 
   const canvasDpr = pixelMode === 'retro' ? 0.56 : pixelMode === 'crisp' ? 0.82 : 1.15
+  const xpPct = Math.min(100, Math.round((hud.xp / Math.max(1, hud.xpNext)) * 100))
+  const activeUpgrades = ROGUE_UPGRADES.filter((u) => (upgradeSnap[u.id] ?? 0) > 0)
 
   return (
     <div className="openworld-wrap">
       {hideout.worldMining && (
         <div className="hideout-quest-banner is-ready">
           <div className="hideout-quest-main">
-            <span className="hideout-quest-badge">⛏️ AFK-LOUHINTA KÄYNNISSÄ</span>
+            <span className="hideout-quest-badge">⛏️ AFK-LOUHINTA KÄYNNISSÄ (Rauhallinen tila)</span>
             <div>
               <strong>
                 {hideout.worldMining.heroName} louhii kohdetta {hideout.worldMining.nodeName} ruudussa ({hideout.worldMining.chunkX}, {hideout.worldMining.chunkY})
               </strong>
               <p>
-                Voit sulkea selaimen! Kertynyt ({fmtAfkTime(afkPending.elapsedMs)}): +{afkPending.shards}💎 · +{afkPending.ore}🪨 · +{afkPending.dust}✨ · +{(afkPending.goldCents / 100).toFixed(2).replace('.', ',')} 🪙
+                Auto-ampuja on tauolla louhinnan ajan! Kertynyt ({fmtAfkTime(afkPending.elapsedMs)}): +{afkPending.shards}💎 · +{afkPending.ore}🪨 · +{afkPending.dust}✨ · +{(afkPending.goldCents / 100).toFixed(2).replace('.', ',')} 🪙
               </p>
             </div>
           </div>
@@ -796,27 +1183,27 @@ export function OpenWorldScene3D({
                 📍 Siirry hahmon luo
               </button>
             )}
-            <button
-              type="button"
-              className="hideout-action-btn is-highlight"
-              disabled={busy}
-              onClick={() => void onCollectAfkMining(false)}
-            >
+            <button type="button" className="hideout-action-btn is-highlight" disabled={busy} onClick={() => void onCollectAfkMining(false)}>
               🎒 Kerää & jatka
             </button>
-            <button
-              type="button"
-              className="hideout-action-btn"
-              disabled={busy}
-              onClick={() => void onCollectAfkMining(true)}
-            >
-              ⏹️ Kerää & lopeta
+            <button type="button" className="hideout-action-btn" disabled={busy} onClick={() => void onCollectAfkMining(true)}>
+              ⏹️ Lopeta louhinta (Taistelutila)
             </button>
           </div>
         </div>
       )}
 
       <div ref={stageRef} className="hideout-stage-wrap hideout-stage-3d">
+        {/* Vampire Survivors top XP Bar */}
+        {!afkNodePos && (
+          <div className="survivor-xp-bar" aria-label={`Taso ${hud.level}, XP ${hud.xp}/${hud.xpNext}`}>
+            <div className="survivor-xp-fill" style={{ width: `${xpPct}%` }} />
+            <span className="survivor-xp-label">
+              LV.{hud.level} · XP {hud.xp}/{hud.xpNext} · ⏱️ {fmtRunTime(hud.runSeconds)} · 💀 {hud.runKills}
+            </span>
+          </div>
+        )}
+
         <WorldErrorBoundary fallback={<div className="hideout-webgl-fallback">Avoimen maailman 3D-näkymä ei käynnistynyt (tarkista WebGL2).</div>}>
           <Canvas
             className="hideout-canvas-3d"
@@ -834,8 +1221,17 @@ export function OpenWorldScene3D({
             <OpenWorldSimLoop
               simRef={simRef}
               afkNodePos={afkNodePos}
+              danger={chunk.danger}
+              baseAtk={baseAtk}
+              baseCrit={assembled.stats.critical}
+              elemColor={elemColor}
+              onMobReward={(elite, breed) => {
+                setCombatLog(`⚔️ ${elite ? 'Eliitti-' : ''}${breed === 'swarm' ? 'Varjolukki' : breed === 'bat' ? 'Yölepakko' : 'Usvasieni'} kaatui! (+${elite ? '0,02' : '0,01'} 🪙 & materiaaleja)`)
+                onMobKill(chunkX, chunkY, elite)
+              }}
+              onLevelUp={openLevelUpPicker}
               onCrossBorder={(dx, dy) => { setChunkX((v) => v + dx); setChunkY((v) => v + dy) }}
-              onSyncCooldowns={(eCd, uCd, hp, mhp) => { setCdElem(eCd); setCdUlt(uCd); setHeroHp(hp); setHeroMaxHp(mhp) }}
+              onSyncHud={setHud}
             />
 
             <ArenaArtLayer kind="table" renderOrder={1} solidSurface>
@@ -876,27 +1272,17 @@ export function OpenWorldScene3D({
               )
             })}
 
-            {/* Click ground to move OR click near a mob to attack it! */}
+            {/* Click ground to steer hero (Vampire Survivors kite/move!) */}
             <mesh
               position={[0, 0.05, 0]}
               rotation={[-Math.PI / 2, 0, 0]}
               onClick={(e) => {
+                if (afkNodePos || simRef.current.dead || simRef.current.paused) return
                 const pt = e.point
                 const sim = simRef.current
-                let clickedMob: WorldMob | undefined
-                let best = 1.45
-                for (const m of sim.mobs) {
-                  if (!m.active) continue
-                  const d = Math.hypot(m.x - pt.x, m.z - pt.z)
-                  if (d < best) { best = d; clickedMob = m }
-                }
-                if (clickedMob) {
-                  castSkill(1, clickedMob)
-                } else if (!afkNodePos) {
-                  sim.tx = MathUtils.clamp(pt.x, -6.2, 6.2)
-                  sim.tz = MathUtils.clamp(pt.z, -4.9, 4.9)
-                  fireRing(sim.tx, sim.tz, '#7efce4', 0.65)
-                }
+                sim.tx = MathUtils.clamp(pt.x, -6.2, 6.2)
+                sim.tz = MathUtils.clamp(pt.z, -4.9, 4.9)
+                fireRingManual(sim.tx, sim.tz, '#7efce4', 0.6)
               }}
             >
               <planeGeometry args={[13.2, 10.6]} />
@@ -905,18 +1291,63 @@ export function OpenWorldScene3D({
           </Canvas>
         </WorldErrorBoundary>
 
-        {/* Top HUD: Biome, Coordinates, Danger, Hero HP & Return to Base */}
-        <div className="hideout-stage-hud-top">
+        {/* Roguelike Level-Up Upgrade Modal (pauses action cleanly while picking!) */}
+        {levelChoices && !afkNodePos && (
+          <div className="survivor-modal-backdrop" role="dialog" aria-label="Tasonnousu — valitse päivitys">
+            <div className="survivor-modal">
+              <h3>🌟 TASO {hud.level} — VALITSE PÄIVITYS</h3>
+              <div className="survivor-cards">
+                {levelChoices.map((up) => {
+                  const nextLvl = (upgradeSnap[up.id] ?? 0) + 1
+                  return (
+                    <button key={up.id} type="button" className="survivor-card" onClick={() => pickUpgrade(up)}>
+                      <span className="survivor-card-icon">{up.icon}</span>
+                      <strong>{up.name}</strong>
+                      <small className="survivor-card-lvl">Lv.{nextLvl}/{up.maxLvl}</small>
+                      <p>{up.desc(nextLvl)}</p>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Game Over Run Summary */}
+        {hud.dead && !afkNodePos && (
+          <div className="survivor-modal-backdrop" role="dialog" aria-label="Juoksu päättyi">
+            <div className="survivor-modal">
+              <h3>💀 Kaaduit taistelussa!</h3>
+              <p className="survivor-dead-meta">
+                Selviytymisaika: <strong>{fmtRunTime(hud.runSeconds)}</strong> · Taso <strong>{hud.level}</strong> · Tapot <strong>{hud.runKills}</strong>
+              </p>
+              <p className="survivor-dead-sub">Kaikki keräämäsi kolikot, sirpaleet, malmit ja pölyt säilyivät tallessa!</p>
+              <button type="button" className="hideout-action-btn is-highlight" onClick={restartRun}>
+                🔄 Aloita uusi Bullet Heaven -juoksu
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Top HUD: Biome, Coordinates, Hero HP, Active Roguelike Arsenal & Return */}
+        <div className="hideout-stage-hud-top" style={{ top: afkNodePos ? 10 : 30 }}>
           <button type="button" className="hideout-mini-btn" onClick={onReturnToBase}>
             ← Takaisin Kätköön
           </button>
           <span className="hideout-chip">
             {biome.icon} {biome.name} ({chunkX}, {chunkY}) · Vaara Lv.{chunk.danger}
           </span>
-          <span className="hideout-chip">
-            ❤️ {assembled.name}: {heroHp}/{heroMaxHp} HP · ⚔️ {assembled.stats.attack}
+          <span className={`hideout-chip ${hud.hp < hud.maxHp * 0.35 ? 'is-warn' : ''}`}>
+            ❤️ {assembled.name}: {hud.hp}/{hud.maxHp} HP
           </span>
-          <span className="hideout-chip">💀 Tapot: {hideout.worldKills ?? 0}</span>
+          <span className="hideout-chip">
+            {afkNodePos ? '⛏️ Louhintatila (ei ammu)' : '🔫 Auto-ampuja ON'}
+          </span>
+          {activeUpgrades.length > 0 && !afkNodePos && (
+            <span className="hideout-chip">
+              {activeUpgrades.map((u) => `${u.icon}${upgradeSnap[u.id]}`).join(' ')}
+            </span>
+          )}
           <div className="hideout-cam-controls">
             <button
               type="button"
@@ -930,7 +1361,7 @@ export function OpenWorldScene3D({
           </div>
         </div>
 
-        {/* Cardinal Chunk Compass on bottom-right */}
+        {/* Cardinal Chunk Compass */}
         <div className="openworld-compass" aria-label="Siirry seuraavaan alueeseen">
           <button type="button" className="hideout-mini-btn" onClick={() => setChunkY((y) => y - 1)}>▲ P</button>
           <div className="openworld-compass-mid">
@@ -941,19 +1372,15 @@ export function OpenWorldScene3D({
           <button type="button" className="hideout-mini-btn" onClick={() => setChunkY((y) => y + 1)}>▼ E</button>
         </div>
 
-        {/* Bottom ARPG Card Skill Bar + Leave Hero AFK Mining button */}
+        {/* Bottom Skill Bar: Auto-Shooter indicator + Bonus Card Skills [2][3] + AFK Mining toggle */}
         <div className="openworld-skillbar">
-          <button type="button" className="openworld-skill-btn" onClick={() => castSkill(1)}>
-            <strong>[1] ⚔️ Perusisku</strong>
-            <small>{assembled.stats.attack} vah.</small>
-          </button>
-          <button type="button" className="openworld-skill-btn" disabled={cdElem > 0.05} onClick={() => castSkill(2)}>
+          <button type="button" className="openworld-skill-btn" disabled={Boolean(afkNodePos) || hud.cdElem > 0.05} onClick={() => castCardSkill(2)}>
             <strong>[2] ✨ {assembled.element?.label ?? 'Elementti'}</strong>
-            <small>{cdElem > 0.05 ? `${cdElem.toFixed(1)} s` : 'Alue + hidastus'}</small>
+            <small>{hud.cdElem > 0.05 ? `${hud.cdElem.toFixed(1)} s` : 'Alue + hidastus'}</small>
           </button>
-          <button type="button" className="openworld-skill-btn is-ult" disabled={cdUlt > 0.05} onClick={() => castSkill(3)}>
+          <button type="button" className="openworld-skill-btn is-ult" disabled={Boolean(afkNodePos) || hud.cdUlt > 0.05} onClick={() => castCardSkill(3)}>
             <strong>[3] 🌟 {assembled.ultimateName || 'Usvapurkaus'}</strong>
-            <small>{cdUlt > 0.05 ? `${cdUlt.toFixed(1)} s` : 'Iso alue + parannus'}</small>
+            <small>{hud.cdUlt > 0.05 ? `${hud.cdUlt.toFixed(1)} s` : 'Iso alue + parannus'}</small>
           </button>
           <button
             type="button"
@@ -963,7 +1390,7 @@ export function OpenWorldScene3D({
           >
             <strong>⛏️ Jätä louhimaan (AFK)</strong>
             <small>
-              {selectedNodeKind === 'shards' ? '💎 Sirpalekivi' : selectedNodeKind === 'ore' ? '🪨 Malmisuoni' : '✨ Riimukristalli'} · toimii sivun sulkemisen jälkeen!
+              {selectedNodeKind === 'shards' ? '💎 Sirpalekivi' : selectedNodeKind === 'ore' ? '🪨 Malmisuoni' : '✨ Riimukristalli'} · pysäyttää taistelun!
             </small>
           </button>
         </div>

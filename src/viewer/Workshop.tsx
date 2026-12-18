@@ -193,9 +193,29 @@ export default function Workshop({ embedded = false, sidebar = false, extensionM
   const [hoveredItem, setHoveredItem] = useState<Item | null>(null)
   const [collectionTab, setCollectionTab] = useState<'heroes' | 'gear' | 'weapons'>('heroes')
   const [sortBy, setSortBy] = useState<'default' | 'rarity' | 'name' | 'uses'>('default')
-  const [autoSend, setAutoSend] = useState(false)
+  const autoSendKey = (profileId: string) => `pirstale:autoSend:${profileId}`
+  const readAutoSend = (profileId: string): boolean => {
+    try { return localStorage.getItem(autoSendKey(profileId)) === '1' } catch { return false }
+  }
+  const writeAutoSend = (profileId: string, on: boolean) => {
+    try {
+      if (on) localStorage.setItem(autoSendKey(profileId), '1')
+      else localStorage.removeItem(autoSendKey(profileId))
+    } catch {}
+  }
+  const [autoSendState, setAutoSendState] = useState(() => readAutoSend(profile))
+  const autoSend = autoSendState
+  const setAutoSend = (next: boolean) => {
+    setAutoSendState(next)
+    writeAutoSend(profile, next)
+  }
+  useEffect(() => {
+    setAutoSendState(readAutoSend(profile))
+  }, [profile])
   const [autoSentCount, setAutoSentCount] = useState(0)
-  const autoLastRoundId = useRef('')
+  const autoLastKey = useRef('')
+  const autoRetryCount = useRef(0)
+  const [autoRetryTick, setAutoRetryTick] = useState(0)
   const autoCountedRoundId = useRef('')
   const [heroes, setHeroes] = useState<NonNullable<PracticeTable['heroes']>>([])
   const [sacrificeId, setSacrificeId] = useState('')
@@ -762,21 +782,26 @@ export default function Workshop({ embedded = false, sidebar = false, extensionM
     return table
   }
 
-  async function joinRound() {
+  async function joinRound(forceNextBoss = false): Promise<boolean> {
     const payload = readDraft(draft)
-    if (!payload || busy || !connected || !condition || retired) return
+    if (!payload || busy || !connected || !condition || retired) return false
+    const alreadyInCurrent = Boolean(round && ownSlotId && round.slots.some((s) => s.id === ownSlotId))
+    const roundFull = Boolean(round?.phase === 'PLAY_CARD' && round.slots.length >= 12 && !alreadyInCurrent)
+    const nextBoss = Boolean(forceNextBoss || round?.phase !== 'PLAY_CARD' || roundFull)
     setSending(true)
     setStatus('')
     try {
-      const next = await send({ ...payload, profile, generation: condition.generation, nextBoss: round?.phase !== 'PLAY_CARD' }, '?join=1')
+      const next = await send({ ...payload, profile, generation: condition.generation, nextBoss }, '?join=1')
       if (next.round) setRound(next.round)
       updatePacks(next)
       setStatus(next.ownQueuePosition
         ? `Kortti ${card.name} odottaa seuraavaa bossia. Jonosija ${next.ownQueuePosition}.`
         : `Kortti ${card.name} on kierroksella (${next.round?.slots.length ?? 1}/12).`)
+      return true
     } catch {
       await syncProfile().catch(() => {})
       setStatus('Kierrokselle liittyminen ei onnistunut juuri nyt.')
+      return false
     } finally {
       setSending(false)
     }
@@ -831,9 +856,9 @@ export default function Workshop({ embedded = false, sidebar = false, extensionM
     }
   }
 
-  // Auto-send card to every new raid round for the card's remaining durability (max 30 rounds for Unique!)
+  // Auto-send card to every new raid round (immediately during PLAY_CARD, or queued into nextBoss waitlist during IDLE/FIGHT/END!)
   useEffect(() => {
-    if (!autoSend || !connected || !condition || busy) return
+    if (!autoSend || !connected || requiresLogin || loadedProfile !== profile || !condition || busy) return
     if (inRepairShop) {
       setAutoSend(false)
       return
@@ -848,21 +873,45 @@ export default function Workshop({ embedded = false, sidebar = false, extensionM
       setStatus(`Automaattilähetys valmis (max ${AUTO_MAX_ROUNDS} kierrosta).`)
       return
     }
-    if (!round || (round.phase !== 'PLAY_CARD')) return
+
     // Onnenpotti is opt-in: auto-send never joins it, the player has to join by hand.
-    if (round.bossId === 'jackpot') return
-    const alreadyIn = round.slots.some((s) => s.id === ownSlotId)
-    if (alreadyIn) {
+    if (round?.phase === 'PLAY_CARD' && round.bossId === 'jackpot') return
+
+    const alreadyIn = Boolean(round && ownSlotId && round.slots.some((s) => s.id === ownSlotId))
+    if (round?.phase === 'PLAY_CARD' && alreadyIn) {
       if (autoCountedRoundId.current !== round.id) {
         autoCountedRoundId.current = round.id
         setAutoSentCount(c => c + 1)
       }
+      autoRetryCount.current = 0
       return
     }
-    if (queuePosition || autoLastRoundId.current === round.id) return
-    autoLastRoundId.current = round.id
-    void joinRound()
-  }, [autoSend, connected, condition, busy, retired, round, ownSlotId, queuePosition, autoSentCount, card.condition.infinite, card.name])
+
+    const wantQueueOnly = !round || round.phase !== 'PLAY_CARD' || round.slots.length >= 12
+    if (wantQueueOnly && queuePosition) {
+      autoRetryCount.current = 0
+      return
+    }
+
+    const attemptKey = `${round?.id ?? 'none'}:${wantQueueOnly ? 'q' : 'play'}:${heroInfo.id}`
+    if (autoLastKey.current !== attemptKey) {
+      autoLastKey.current = attemptKey
+      autoRetryCount.current = 0
+    }
+    if (autoRetryCount.current >= 4) return
+
+    let cancelled = false
+    autoRetryCount.current += 1
+    void joinRound(wantQueueOnly).then((ok) => {
+      if (cancelled || ok) return
+      // Retry after syncProfile refreshes stale condition.generation!
+      window.setTimeout(() => {
+        if (!cancelled) setAutoRetryTick((t) => t + 1)
+      }, 1200)
+    })
+    return () => { cancelled = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoSend, connected, requiresLogin, loadedProfile, profile, condition, busy, inRepairShop, retired, round, ownSlotId, queuePosition, autoSentCount, autoRetryTick, heroInfo.id, card.condition.infinite, card.name])
 
   const favoriteHeroes = (save.favorites ?? []).flatMap((id) => {
     const hero = heroes.find((row) => row.hero.id === id)?.hero
@@ -1048,7 +1097,7 @@ export default function Workshop({ embedded = false, sidebar = false, extensionM
               <button
                 className="play-card raid-send-primary"
                 disabled={busy || !connected || !condition || retired || inRepairShop || !round}
-                onClick={joinRound}
+                onClick={() => void joinRound()}
               >
                 {inRepairShop ? `Korjaamolla (${card.condition.repairingRounds} kierrosta)`
                   : retired ? 'Kortti hajonnut – korjaa kortti'
@@ -1071,7 +1120,8 @@ export default function Workshop({ embedded = false, sidebar = false, extensionM
                     setAutoSend(next)
                     if (next) {
                       setAutoSentCount(0)
-                      autoLastRoundId.current = ''
+                      autoLastKey.current = ''
+                      autoRetryCount.current = 0
                     }
                   }}
                 />

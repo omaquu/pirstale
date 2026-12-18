@@ -1182,52 +1182,65 @@ function InteractivePads({
 
       {/* Clickable 3D Conveyor Belt 1: Sirpalelinjasto (Sirpalekaivos -> Keräysasema) */}
       <group position={[-4.25, 0.22, -0.3]} rotation={[0, -0.09, 0]}>
+        {(hideout.factory.machines.shard_belt ?? 0) <= 0 && (
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.06, 0]}>
+            <planeGeometry args={[0.52, 4.35]} />
+            <meshBasicMaterial
+              color={selection.kind === 'factory' && selection.id === 'shard_belt' ? '#ffe066' : '#52f7dc'}
+              transparent
+              opacity={selection.kind === 'factory' && selection.id === 'shard_belt' ? 0.42 : 0.22}
+              depthWrite={false}
+              toneMapped={false}
+            />
+          </mesh>
+        )}
         <mesh
           onClick={(e) => {
             e.stopPropagation()
             onSelect({ kind: 'factory', id: 'shard_belt' }, getAnchor(e.clientX, e.clientY))
           }}
         >
-          <boxGeometry args={[0.68, 0.34, 4.5]} />
+          <boxGeometry args={[0.72, 0.36, 4.5]} />
           <meshBasicMaterial
-            color={selection.kind === 'factory' && selection.id === 'shard_belt' ? '#ffe066' : '#52f7dc'}
+            color="#ffe066"
             transparent
-            opacity={
-              selection.kind === 'factory' && selection.id === 'shard_belt'
-                ? 0.28
-                : (hideout.factory.machines.shard_belt ?? 0) <= 0
-                  ? 0.16
-                  : 0
-            }
+            opacity={selection.kind === 'factory' && selection.id === 'shard_belt' ? 0.22 : 0}
             depthWrite={false}
           />
         </mesh>
       </group>
 
       {/* Clickable 3D Conveyor Belt 2: Malmilinjasto (Extractor -> Smelter -> Assembler -> Packager) */}
-      <mesh
-        position={[0, 0.24, 3.35]}
-        onClick={(e) => {
-          e.stopPropagation()
-          onSelect({ kind: 'factory', id: 'main_belt' }, getAnchor(e.clientX, e.clientY))
-        }}
-      >
-        <boxGeometry args={[5.6, 0.36, 0.72]} />
-        <meshBasicMaterial
-          color={selection.kind === 'factory' && selection.id === 'main_belt' ? '#ffe066' : '#ffc84a'}
-          transparent
-          opacity={
-            selection.kind === 'factory' && selection.id === 'main_belt'
-              ? 0.26
-              : (hideout.factory.machines.main_belt ?? 0) <= 0
-                ? 0.14
-                : 0
-          }
-          depthWrite={false}
-        />
-      </mesh>
+      <group position={[0, 0.22, 3.35]}>
+        {(hideout.factory.machines.main_belt ?? 0) <= 0 && (
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.06, 0]}>
+            <planeGeometry args={[5.4, 0.54]} />
+            <meshBasicMaterial
+              color={selection.kind === 'factory' && selection.id === 'main_belt' ? '#ffe066' : '#ffc84a'}
+              transparent
+              opacity={selection.kind === 'factory' && selection.id === 'main_belt' ? 0.42 : 0.22}
+              depthWrite={false}
+              toneMapped={false}
+            />
+          </mesh>
+        )}
+        <mesh
+          onClick={(e) => {
+            e.stopPropagation()
+            onSelect({ kind: 'factory', id: 'main_belt' }, getAnchor(e.clientX, e.clientY))
+          }}
+        >
+          <boxGeometry args={[5.6, 0.36, 0.72]} />
+          <meshBasicMaterial
+            color="#ffe066"
+            transparent
+            opacity={selection.kind === 'factory' && selection.id === 'main_belt' ? 0.22 : 0}
+            depthWrite={false}
+          />
+        </mesh>
+      </group>
 
-      {/* Factory & Logistics machine pads */}
+      {/* Factory & Logistics machine build-spot pads (clear glowing frames just like Tower pads!) */}
       {VISUAL_FACTORY_IDS.map((mid) => {
         const [x, , z] = FACTORY_COORDS[mid]
         const built = (hideout.factory.machines[mid] ?? 0) > 0
@@ -1236,27 +1249,40 @@ function InteractivePads({
           e.stopPropagation()
           onSelect({ kind: 'factory', id: mid }, getAnchor(e.clientX, e.clientY))
         }
+        const padColor = selected
+          ? '#ffe066'
+          : mid === 'repair_hub'
+            ? '#45ffb8'
+            : mid === 'depot' || mid === 'generator'
+              ? '#5ef2d8'
+              : '#ffbe4a'
         return (
           <group key={`fac-${mid}`} position={[x, 0.24, z]}>
-            <mesh rotation={[-Math.PI / 2, 0, 0]} onClick={handleFacClick}>
-              <ringGeometry args={[0.45, 0.62, 4]} />
+            <mesh rotation={[-Math.PI / 2, 0, Math.PI / 4]} onClick={handleFacClick}>
+              <ringGeometry args={[0.52, 0.72, 4]} />
               <meshBasicMaterial
-                color={selected ? '#ffe066' : mid === 'repair_hub' ? '#45ffb8' : built ? '#ffab4c' : '#58788a'}
+                color={padColor}
                 transparent
-                opacity={selected ? 0.95 : built ? 0.48 : 0.35}
+                opacity={selected ? 0.96 : built ? 0.46 : 0.68}
                 depthWrite={false}
                 toneMapped={false}
               />
             </mesh>
+            {!built && (
+              <mesh rotation={[-Math.PI / 2, 0, 0]} onClick={handleFacClick}>
+                <ringGeometry args={[0.16, 0.26, 12]} />
+                <meshBasicMaterial color={padColor} transparent opacity={0.55} depthWrite={false} toneMapped={false} />
+              </mesh>
+            )}
             <mesh position={[0, 0.55, 0]} onClick={handleFacClick}>
-              <boxGeometry args={[1.15, 1.25, 1.15]} />
+              <boxGeometry args={[1.18, 1.25, 1.18]} />
               <meshBasicMaterial transparent opacity={0} depthWrite={false} />
             </mesh>
           </group>
         )
       })}
 
-      {/* 5 Core Hideout building click zones (show glowing build ring when Lv.0 so empty plots are clearly clickable!) */}
+      {/* 5 Core Hideout building build-spot pads (bright glowing frames when unbuilt, matching Tower Defense pads!) */}
       {(Object.entries(BUILDING_COORDS) as [HideoutBuildingId, [number, number, number]][]).map(([bid, [x, , z]]) => {
         const lvl = hideout.buildings[bid] ?? 0
         const built = lvl > 0
@@ -1265,22 +1291,35 @@ function InteractivePads({
           e.stopPropagation()
           onSelect({ kind: 'building', id: bid }, getAnchor(e.clientX, e.clientY))
         }
+        const spotColor = selected
+          ? '#ffe066'
+          : bid === 'campfire'
+            ? '#ffb347'
+            : bid === 'forge'
+              ? '#ff8842'
+              : bid === 'vault'
+                ? '#ffd85e'
+                : '#5ef2d8'
         return (
-          <group key={`bld-${bid}`} position={[x, 0.22, z]}>
-            {(selected || !built) && (
-              <mesh rotation={[-Math.PI / 2, 0, 0]} onClick={handleBldClick}>
-                <ringGeometry args={[0.76, 0.98, 24]} />
-                <meshBasicMaterial
-                  color={selected ? '#ffe066' : bid === 'campfire' ? '#ff9d42' : '#58f2dc'}
-                  transparent
-                  opacity={selected ? 0.95 : bid === 'campfire' ? 0.72 : 0.48}
-                  depthWrite={false}
-                  toneMapped={false}
-                />
+          <group key={`bld-${bid}`} position={[x, 0.25, z]}>
+            <mesh rotation={[-Math.PI / 2, 0, 0]} onClick={handleBldClick}>
+              <ringGeometry args={[0.74, 0.98, 24]} />
+              <meshBasicMaterial
+                color={spotColor}
+                transparent
+                opacity={selected ? 0.96 : built ? 0.34 : bid === 'campfire' ? 0.88 : 0.72}
+                depthWrite={false}
+                toneMapped={false}
+              />
+            </mesh>
+            {!built && (
+              <mesh rotation={[-Math.PI / 2, 0, Math.PI / 4]} onClick={handleBldClick}>
+                <ringGeometry args={[0.26, 0.42, 4]} />
+                <meshBasicMaterial color={spotColor} transparent opacity={0.62} depthWrite={false} toneMapped={false} />
               </mesh>
             )}
             <mesh position={[0, built ? 0.85 : 0.45, 0]} onClick={handleBldClick}>
-              <cylinderGeometry args={[0.92, 0.92, built ? 1.8 : 0.95, 10]} />
+              <cylinderGeometry args={[0.96, 0.96, built ? 1.8 : 1.0, 10]} />
               <meshBasicMaterial transparent opacity={0} depthWrite={false} />
             </mesh>
           </group>

@@ -13,6 +13,7 @@ import { BattleLog } from './BattleLog'
 import BattleBackdrop from './BattleBackdrop'
 import { AccountMenu } from './AccountMenu'
 import { useVaultNotice, type VaultSection } from './vaultNotice'
+import { maxUsesForTier } from '../cards/equipment.mjs'
 import { packRelease } from '../cards/packRelease.mjs'
 import { Arena, PlayerInventory } from './RaidLobby'
 import { StudioTopBar } from '../shared/StudioTopBar'
@@ -241,6 +242,42 @@ export default function PlayerHub() {
       document.removeEventListener('visibilitychange', onWake)
     }
   }, [connected, refresh, round?.id, round?.phase, round?.slots.length, table?.rules?.revision, tab])
+
+  const bgAutoJoinRef = useRef<{ busy: boolean; lastAt: number }>({ busy: false, lastAt: 0 })
+  useEffect(() => {
+    if (!connected || tab === 'battle' || !state?.ownDraft || !state.ownCondition) return
+    let enabled = false
+    try { enabled = localStorage.getItem(`pirstale:autoSend:${save.profile}`) === '1' } catch {}
+    if (!enabled) return
+    const cond = state.ownCondition
+    const tierMax = maxUsesForTier(state.ownDraft.hero?.tier ?? 0)
+    if ((cond.repairingRounds ?? 0) > 0 || (Number.isFinite(tierMax) && (cond.spent ?? 0) >= tierMax)) return
+    const curRound = table?.round ?? state.round
+    if (curRound?.phase === 'PLAY_CARD' && curRound.bossId === 'jackpot') return
+    const alreadyIn = Boolean(curRound && state.ownSlotId && curRound.slots.some((s) => s.id === state.ownSlotId))
+    if (curRound?.phase === 'PLAY_CARD' && alreadyIn) return
+    const wantQueueOnly = !curRound || curRound.phase !== 'PLAY_CARD' || curRound.slots.length >= 12
+    if (wantQueueOnly && state.ownQueuePosition) return
+    const nowMs = Date.now()
+    if (bgAutoJoinRef.current.busy || nowMs - bgAutoJoinRef.current.lastAt < 4000) return
+    bgAutoJoinRef.current = { busy: true, lastAt: nowMs }
+    void workshopFetch('?join=1', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        ...state.ownDraft,
+        profile: save.profile,
+        generation: cond.generation,
+        nextBoss: wantQueueOnly,
+      }),
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((next) => {
+        if (next) setState((prev) => ({ ...(prev ?? {}), ...next, requestedProfile: save.profile } as PlayerState))
+      })
+      .catch(() => {})
+      .finally(() => { bgAutoJoinRef.current.busy = false })
+  }, [connected, tab, state?.ownDraft, state?.ownCondition, state?.ownSlotId, state?.ownQueuePosition, table?.round, save.profile])
 
   useEffect(() => {
     if (!connected || tab !== 'battle') return

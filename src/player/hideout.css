@@ -820,3 +820,131 @@
   font-size: 0.88rem;
   color: #a8c4d4;
 }
+
+/* Vampire Survivors Bullet Heaven XP bar & Roguelike Level-Up Cards */
+.survivor-xp-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 22px;
+  background: rgba(6, 14, 22, 0.86);
+  border-bottom: 1px solid rgba(94, 247, 220, 0.45);
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.survivor-xp-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  background: linear-gradient(90deg, #1b9aaa, #4ff5dc, #ffe05c);
+  transition: width 0.18s ease;
+}
+
+.survivor-xp-label {
+  position: relative;
+  z-index: 1;
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #ffffff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+}
+
+.survivor-modal-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 12;
+  background: rgba(5, 11, 18, 0.78);
+  backdrop-filter: blur(4px);
+  display: grid;
+  place-items: center;
+  padding: 18px;
+}
+
+.survivor-modal {
+  width: min(720px, 94%);
+  padding: 20px;
+  border-radius: 14px;
+  background: linear-gradient(155deg, rgba(16, 34, 48, 0.98), rgba(9, 18, 28, 0.98));
+  border: 1.5px solid rgba(255, 224, 92, 0.65);
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.75);
+  text-align: center;
+  display: grid;
+  gap: 14px;
+}
+
+.survivor-modal h3 {
+  margin: 0;
+  font-size: 1.18rem;
+  color: #ffe26b;
+}
+
+.survivor-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+  gap: 12px;
+}
+
+.survivor-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 16px 12px;
+  border-radius: 11px;
+  background: linear-gradient(160deg, rgba(22, 48, 64, 0.92), rgba(11, 24, 34, 0.94));
+  border: 1px solid rgba(126, 243, 213, 0.45);
+  color: #e8f8ff;
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.survivor-card:hover {
+  transform: translateY(-3px);
+  border-color: #ffe066;
+  box-shadow: 0 8px 22px rgba(94, 247, 220, 0.25);
+}
+
+.survivor-card-icon {
+  font-size: 1.9rem;
+  line-height: 1;
+}
+
+.survivor-card strong {
+  font-size: 0.98rem;
+  color: #ffffff;
+}
+
+.survivor-card-lvl {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 224, 102, 0.18);
+  color: #ffe26b;
+  font-weight: 700;
+  font-size: 0.74rem;
+}
+
+.survivor-card p {
+  margin: 4px 0 0;
+  font-size: 0.8rem;
+  color: #b4d4e4;
+  line-height: 1.35;
+}
+
+.survivor-dead-meta {
+  margin: 0;
+  font-size: 1rem;
+  color: #e8fff9;
+}
+
+.survivor-dead-sub {
+  margin: 0;
+  font-size: 0.86rem;
+  color: #a4c8d8;
+}

@@ -131,14 +131,57 @@ export function getHideoutWorldCloud(): KittDioramaCloud {
   s.block([-6.95, -0.45, -0.3], [0.35, 0.9, 10.9], RAMPS.cliff, { step: 0.22 })
   s.block([6.95, -0.45, -0.3], [0.35, 0.9, 10.9], RAMPS.cliff, { step: 0.22 })
 
-  // 2. Central Fortress Foundation Pad (empty stone plot until Campfire Lv.1 is built!)
-  s.block([0, 0.11, 0], [1.65, 0.22, 1.65], RAMPS.stone, { step: 0.095 })
+  // 2. Central Fortress Foundation Pad (empty stone plot with beacon dots until Campfire Lv.1 is built!)
+  s.block([0, 0.11, 0], [1.68, 0.22, 1.68], RAMPS.stone, { step: 0.095 })
+  s.block([0, 0.23, 0], [1.26, 0.05, 1.26], [0x263a44], { step: 0.09 })
+  s.dot([0, 0.27, 0], [0, 1, 0], 0.11, 0xffb84d, { emissive: 1.25, group: JACKPOT_GROUPS.BULBS })
+  for (const [cx, cz] of [[-0.66, -0.66], [0.66, -0.66], [-0.66, 0.66], [0.66, 0.66]]) {
+    s.dot([cx, 0.25, cz], [0, 1, 0], 0.06, 0xffd670, { emissive: 1.1, group: JACKPOT_GROUPS.BULBS })
+  }
 
-  // 3. Empty Stone Foundation Plots for the 4 Corner Houses (rendered dynamically when built Lv.1+!)
+  // 3. Empty Stone Build-Spot Pads for the 4 Corner Houses (rendered dynamically when built Lv.1+!)
+  const houseDotColor: Record<'mine' | 'forge' | 'patrol' | 'vault', number> = {
+    mine: 0x52f7dc,
+    forge: 0xff8c42,
+    patrol: 0x7ef5dc,
+    vault: 0xffd85e,
+  }
   for (const bid of ['mine', 'forge', 'patrol', 'vault'] as const) {
     const [bx, , bz] = BUILDING_COORDS[bid]
-    s.block([bx, 0.09, bz], [1.62, 0.18, 1.48], RAMPS.stone, { step: 0.095 })
-    s.block([bx, 0.19, bz], [1.24, 0.05, 1.12], [0x22323c], { step: 0.09 })
+    s.block([bx, 0.09, bz], [1.66, 0.18, 1.52], RAMPS.stone, { step: 0.095 })
+    s.block([bx, 0.19, bz], [1.26, 0.06, 1.14], [0x243842], { step: 0.09 })
+    s.dot([bx, 0.25, bz], [0, 1, 0], 0.10, houseDotColor[bid], { emissive: 1.2, group: JACKPOT_GROUPS.BULBS })
+    for (const [ox, oz] of [[-0.68, -0.6], [0.68, -0.6], [-0.68, 0.6], [0.68, 0.6]]) {
+      s.dot([bx + ox, 0.22, bz + oz], [0, 1, 0], 0.05, houseDotColor[bid], { emissive: 0.95, group: JACKPOT_GROUPS.BULBS })
+    }
+  }
+
+  // 3b. Empty Steel/Stone Build-Spot Pads for all 7 Factory & Logistics Machines!
+  const factorySpotPads: { id: FactoryMachineId; dot: number }[] = [
+    { id: 'depot', dot: 0x5efce0 },
+    { id: 'generator', dot: 0x62ffe4 },
+    { id: 'extractor', dot: 0xffbe4a },
+    { id: 'smelter', dot: 0xff8838 },
+    { id: 'assembler', dot: 0x52f2ff },
+    { id: 'packager', dot: 0xffe066 },
+    { id: 'repair_hub', dot: 0x45ffb8 },
+  ]
+  for (const spot of factorySpotPads) {
+    const [fx, , fz] = FACTORY_COORDS[spot.id]
+    s.block([fx, 0.08, fz], [1.12, 0.16, 1.04], RAMPS.steel, { step: 0.09 })
+    s.block([fx, 0.17, fz], [0.82, 0.05, 0.76], [0x1f303a], { step: 0.085 })
+    s.dot([fx, 0.22, fz], [0, 1, 0], 0.08, spot.dot, { emissive: 1.15, group: JACKPOT_GROUPS.BULBS })
+  }
+
+  // Subtle recessed ground guide dots for BOTH buildable conveyor lines (Sirpalelinjasto & Malmilinjasto)
+  for (let i = 0; i <= 7; i++) {
+    const u = i / 7
+    const sx = -4.45 + 0.4 * u
+    const sz = -2.35 + 4.1 * u
+    s.dot([sx, 0.06, sz], [0, 1, 0], 0.045, 0x3ec8b8, { emissive: 0.75, group: JACKPOT_GROUPS.BULBS })
+  }
+  for (let bx = -2.2; bx <= 2.2; bx += 0.73) {
+    s.dot([bx, 0.06, 3.35], [0, 1, 0], 0.045, 0xd8a63c, { emissive: 0.75, group: JACKPOT_GROUPS.BULBS })
   }
 
   // Natural raw resource outcrops near clearing edges so Gatherers physically mine & carry yellow loads back!

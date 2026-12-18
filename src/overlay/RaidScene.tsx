@@ -190,7 +190,7 @@ function StageCamera({
   wowPlayerTrial,
   jackpotShow,
   mimicShow,
-  minotaur = false,
+  minotaur: _minotaur = false,
   spiderArrivalAt = -Infinity,
   spiderChestAt = -Infinity,
 }: {
@@ -231,7 +231,7 @@ function StageCamera({
   const orthoCamera = useRef<OrthoCamera>(null)
   const seaCamera = useRef<SeaCamera>(null)
   const perspective = sea && !openSea
-  const orbit = useSpiderOrbit((sea || ikiV2 || spider || kela || kitt || sandworm || gunslinger || lilith || godzilla || muumipappa || wowPlayer || minotaur || Boolean(jackpotShow) || Boolean(mimicShow)) && previewFrame)
+  const orbit = useSpiderOrbit(!isObsOverlayMode())
   const { width, height } = useThree((state) => state.size)
   const cineClock = useRef(0)
   const lastZoom = useRef(0)

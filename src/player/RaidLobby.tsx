@@ -59,7 +59,7 @@ export function Arena({ round, nextBoss, connected, extension }: {
     <div className="arena-footer">
       <span>{round?.slots.length ?? 0}/12 korttia pöydässä</span>
       {round?.weather && round.weather !== 'clear' && <span>{weatherDescription(round.weather, round.weatherRules)}</span>}
-      <span>Bossit vaihtuvat tasatunnein</span>
+      <span>{present ? '🖱️ Raahaa kuvakulmaa · Rullaa zoom · Tuplaklikkaus keskittää' : 'Bossit vaihtuvat tasatunnein'}</span>
     </div>
   </section>
 }

@@ -59,8 +59,14 @@ export function useSpiderOrbit(enabled: boolean) {
 
     function wheel(event: WheelEvent) {
       event.preventDefault()
-      const factor = Math.exp(-event.deltaY * 0.00125)
-      orbit.current.targetZoom = MathUtils.clamp(orbit.current.targetZoom * factor, 0.55, 2.25)
+      const factor = Math.exp(-event.deltaY * 0.00135)
+      orbit.current.targetZoom = MathUtils.clamp(orbit.current.targetZoom * factor, 0.55, 2.85)
+    }
+
+    function resetCamera() {
+      orbit.current.targetYaw = 0
+      orbit.current.targetPitch = 0
+      orbit.current.targetZoom = 1
     }
 
     function click(event: MouseEvent) {
@@ -72,6 +78,7 @@ export function useSpiderOrbit(enabled: boolean) {
 
     canvas.addEventListener('pointerdown', down)
     canvas.addEventListener('wheel', wheel, { passive: false })
+    canvas.addEventListener('dblclick', resetCamera)
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
     window.addEventListener('pointercancel', up)
@@ -82,6 +89,7 @@ export function useSpiderOrbit(enabled: boolean) {
       canvas.style.cursor = previousCursor
       canvas.removeEventListener('pointerdown', down)
       canvas.removeEventListener('wheel', wheel)
+      canvas.removeEventListener('dblclick', resetCamera)
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', up)
       window.removeEventListener('pointercancel', up)

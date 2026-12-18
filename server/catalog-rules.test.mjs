@@ -213,3 +213,48 @@ test('admin saves Onnenpotti slot odds and boosts without clobbering Casino rend
   const spin = resolveSlotSpin(boosted.hero - 0.1, true, true, true, boosted)
   assert.equal(spin.prize, 'hero')
 })
+
+test('winning a boss raid announces the Onnenpotti boost window via onRaidNotice', async () => {
+  const notices = []
+  let table = {
+    version: 6,
+    run: 'boost-test',
+    revision: 1,
+    bossId: 'kitt',
+    rules: updateGameRules(readGameRules(), { casino: { slotBoost: { bossWinMultiplier: 2, bossWinMinutes: 15 } } }),
+    round: {
+      id: 'round-win',
+      phase: 'REVEAL_AND_BATTLE',
+      bossId: 'kitt',
+      bossName: 'K.I.T.T.',
+      bossMaxHp: 100,
+      bossHp: 0,
+      winner: 'party',
+      startedAt: 1000,
+      phaseEndsAt: 2000,
+      slots: [],
+      timeline: [],
+      chestDrops: [],
+      combatReport: [],
+    },
+    pendingOutcomes: {},
+    waitlist: [],
+    repairShopProfiles: [],
+  }
+  const engine = createWorkshopEngine({
+    onRaidNotice: (text) => notices.push(text),
+    storage: {
+      getTable: async () => table,
+      setTable: async (next) => { table = next },
+      getProfile: async () => null,
+      setProfile: async () => {},
+    },
+  })
+  await engine.reconcile(3000)
+  assert.equal(table.lastRaidWinAt, 3000)
+  assert.equal(notices.length, 1)
+  assert.match(notices[0], /K\.I\.T\.T\./)
+  assert.match(notices[0], /2×/)
+  assert.match(notices[0], /15 min/)
+  assert.match(notices[0], /#slots/)
+})

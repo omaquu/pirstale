@@ -46,7 +46,7 @@ import { spiderArrival } from '../src/cards/varjolukkiCinematic.mjs'
 import { jackpotFinaleText, jackpotForcedRolls, jackpotLossSymbols, jackpotMixedPreview, jackpotOddsFor, jackpotRewardsFor, jackpotResultAfterSpinMs, jackpotResultText, jackpotTiming, resolveJackpotSpin } from '../src/cards/jackpotRaid.mjs'
 import { auctionTerms, buyNowTerm, dayMs, equipmentPack, weaponPack, classicPack, betaPack, boosterPacks, findShopPack, merchantShelf, merchantValue, merchantSeller, listingPrice, listingTerms, marketDiscounts, marketTaxPercent, minBidCents, shopStock } from '../src/player/trading.mjs'
 import { activeHeroPacks, availableHeroPacks, findHeroPack, grantHeroPacks, heroPackHasCards, pickRewardHeroPack, rewardHeroPacks } from '../src/cards/heroPacks.mjs'
-import { activeSlotMultiplier, effectiveSlotOdds, randomLosingSymbols, readHold, resolveHeldSpin, readDouble, doubleOfferAfter, resolveDouble, resolveSlotSpin, spinCostCents } from '../src/player/slotMachine.mjs'
+import { activeSlotMultiplier, effectiveSlotOdds, normalizeSlotBoost, randomLosingSymbols, readHold, resolveHeldSpin, readDouble, doubleOfferAfter, resolveDouble, resolveSlotSpin, spinCostCents } from '../src/player/slotMachine.mjs'
 import { drawRoulettePocket, parseRouletteWagers, rouletteColor, rouletteReturn } from '../src/player/roulette.mjs'
 import { normalizeClawRules, rollClawAttempt, spinWheelOfFortune } from '../src/player/arcadeMachines.mjs'
 import {
@@ -2822,16 +2822,26 @@ export function createWorkshopEngine({
       if (anyLeft) stillRepairing.push(profKey)
     }
 
-    return saveTable(
+    const raidVictory = round.winner === 'party' && round.bossId !== 'jackpot'
+    const saved = await saveTable(
       {
         ...nextState,
-        ...(round.winner === 'party' && round.bossId !== 'jackpot' ? { lastRaidWinAt: now } : {}),
+        ...(raidVictory ? { lastRaidWinAt: now } : {}),
         pendingOutcomes: {},
         repairShopProfiles: stillRepairing,
         round: rewardPhase(round, now),
       },
       true,
     )
+    if (raidVictory && onRaidNotice) {
+      const boost = normalizeSlotBoost(nextState.rules?.casino?.slotBoost)
+      if (boost.bossWinMultiplier > 1 && boost.bossWinMinutes > 0) {
+        void Promise.resolve(onRaidNotice(
+          `🏆 BOSSI ${round.bossName} VOITETTU! 🎰 Kasinon Onnenpotissa nyt ${boost.bossWinMultiplier}× voittomahdollisuudet seuraavat ${boost.bossWinMinutes} min! Pyöräytä nyt: https://omaquu.github.io/pirstale/play/#slots`,
+        )).catch(() => {})
+      }
+    }
+    return saved
   }
 
   const isGearItem = (packId) => allConsumables.some((entry) => entry.id === packId)

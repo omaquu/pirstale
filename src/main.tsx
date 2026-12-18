@@ -58,6 +58,17 @@ import { InitiativeDice } from './player/InitiativeDice'
 import { equipmentPack } from './player/trading.mjs'
 import './styles.css'
 
+window.addEventListener('vite:preloadError', (event) => {
+  event.preventDefault()
+  try {
+    const last = Number(sessionStorage.getItem('pirstale.chunkReloadAt') ?? 0)
+    if (Date.now() - last > 20000) {
+      sessionStorage.setItem('pirstale.chunkReloadAt', String(Date.now()))
+      void fetch(location.href, { cache: 'reload' }).catch(() => {}).finally(() => location.reload())
+    }
+  } catch { /* ignore */ }
+})
+
 const JackpotHud = lazy(() => import('./overlay/jackpot/JackpotHud').then((mod) => ({ default: mod.JackpotHud })))
 const RaidOverlayHud = lazy(() => import('./overlay/RaidOverlayHud').then((mod) => ({ default: mod.RaidOverlayHud })))
 const CasinoHallPreview = lazy(() => import('./player/casino/CasinoHallPreview'))
@@ -5402,8 +5413,14 @@ createRoot(document.getElementById('root')!).render(
       </Suspense>
     </ViewErrorBoundary>
   ) : player ? (
-    <ViewErrorBoundary fallback={<p role="alert">Pelaajasivu ei latautunut.</p>}>
-      <Suspense fallback={<p role="status">Ladataan pelaajasivua.</p>}><PlayerHub /></Suspense>
+    <ViewErrorBoundary
+      fallback={
+        <div className="workshop-message" role="alert">
+          Pelaajasivu ei latautunut. <button onClick={() => location.reload()}>Päivitä sivu</button>
+        </div>
+      }
+    >
+      <Suspense fallback={<p className="workshop-message" role="status">Ladataan pelaajasivua…</p>}><PlayerHub /></Suspense>
     </ViewErrorBoundary>
   ) : admin ? (
     <ViewErrorBoundary

@@ -202,3 +202,22 @@
 .auction-leading-note { color:#9ef2a7 !important; font-weight:700; }
 .auction-bid-input { display:grid; gap:4px; font-size:.78rem; color:#ebd2b0; }
 .auction-bid-input input { width:100%; min-width:0; padding:6px 8px; border-radius:5px; border:1px solid #8a6a4d; background:#1c1423; color:#fff2d9; font:inherit; }
+
+.player-boost-banner {
+  max-width: min(1920px, 100%);
+  width: min(100%, max(74vw, 1360px));
+  margin: 0 auto 10px;
+  padding: 9px 14px;
+  border-radius: 9px;
+  border: 1px solid #ffd574cc;
+  background: linear-gradient(120deg, #4b2a10eb, #2a1438eb);
+  box-shadow: 0 0 18px #ffcf5c33;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  color: #fff3d1;
+  font-size: .92rem;
+}
+.player-boost-banner b { color: #8dffdf; }

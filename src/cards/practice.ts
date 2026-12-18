@@ -231,7 +231,7 @@ async function detectBackend(): Promise<'remote' | 'local'> {
     try {
       const response = await fetch(`${tableUrl}?snapshot=1`, {
         cache: 'no-store',
-        signal: AbortSignal.timeout(1800),
+        signal: AbortSignal.timeout(4000),
       })
       if ((response.ok || response.status === 503) && response.headers.get('content-type')?.includes('application/json')) {
         const data = (await response.json()) as Partial<PracticeTable> & { error?: string }
@@ -351,7 +351,7 @@ export function subscribeTable(onState: (table: PracticeTable) => void, onConnec
     try {
       const response = await fetch(`${tableUrl}?snapshot=1`, {
         cache: 'no-store',
-        signal: AbortSignal.any([abort.signal, AbortSignal.timeout(2000)]),
+        signal: AbortSignal.any([abort.signal, AbortSignal.timeout(8500)]),
       })
       const retryAfter = Number(response.headers.get('Retry-After'))
       if (Number.isFinite(retryAfter) && retryAfter > 0) retryAfterMs = retryAfter * 1000
@@ -397,15 +397,35 @@ export function subscribeTable(onState: (table: PracticeTable) => void, onConnec
 
     if (usesSnapshotPolling) {
       // These hosts return a single SSE event per response. Use one snapshot request at a time.
-      let backoff = 2500
+      let backoff = 1200
+      let pollingNow = false
       async function pollSnapshot() {
-        const { value, retryAfterMs } = await snapshot()
-        if (!active) return
-        const healthy = value?.version === 6
-        backoff = healthy ? 2500 : Math.min(backoff * 2, 60000)
-        const interval = healthy ? (value.round?.phase === 'IDLE' ? 10000 : 2500) : Math.max(backoff, retryAfterMs)
-        snapshotPoll = window.setTimeout(() => { void pollSnapshot() }, interval)
+        if (!active || pollingNow) return
+        pollingNow = true
+        if (snapshotPoll !== undefined) {
+          clearTimeout(snapshotPoll)
+          snapshotPoll = undefined
+        }
+        try {
+          const { value, retryAfterMs } = await snapshot()
+          if (!active) return
+          const healthy = value?.version === 6
+          backoff = healthy ? 1200 : Math.min(Math.round(backoff * 1.5), 10000)
+          const interval = healthy ? (value.round?.phase === 'IDLE' ? 10000 : 2500) : Math.max(backoff, retryAfterMs)
+          snapshotPoll = window.setTimeout(() => { void pollSnapshot() }, interval)
+        } finally {
+          pollingNow = false
+        }
       }
+      const onWake = () => {
+        if (active && document.visibilityState !== 'hidden') void pollSnapshot()
+      }
+      window.addEventListener('online', onWake)
+      document.addEventListener('visibilitychange', onWake)
+      abort.signal.addEventListener('abort', () => {
+        window.removeEventListener('online', onWake)
+        document.removeEventListener('visibilitychange', onWake)
+      })
       void pollSnapshot()
       return
     }

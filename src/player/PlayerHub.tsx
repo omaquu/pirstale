@@ -17,7 +17,8 @@ import { packRelease } from '../cards/packRelease.mjs'
 import { Arena, PlayerInventory } from './RaidLobby'
 import { StudioTopBar } from '../shared/StudioTopBar'
 import { DungeonLobby } from './DungeonLobby'
-import { initialSlotSymbols, type SlotResult, type SlotSymbol } from './slotMachine.mjs'
+import { activeSlotMultiplier, initialSlotSymbols, type SlotResult, type SlotSymbol } from './slotMachine.mjs'
+import { useCasinoSlotConfig } from './casino/casinoHallSettings'
 import { normalizeClawRules } from './arcadeMachines.mjs'
 import type { ClawAttemptVisual, WheelSpinVisual } from './casino/ArcadeSplats'
 import { AuctionHouse, gold, packName, type Listing, type MarketAction as Action, type ShopStock, type MerchantCard } from './MarketScenes'
@@ -142,6 +143,19 @@ export default function PlayerHub() {
   const [dropNow, setDropNow] = useState(() => Date.now())
   const [claimedDropId, setClaimedDropId] = useState<string | null>(null)
   const [claimingDrop, setClaimingDrop] = useState(false)
+  const [boostNow, setBoostNow] = useState(() => Date.now())
+  const slotConfig = useCasinoSlotConfig()
+  const activeBoost = activeSlotMultiplier(
+    slotConfig.slotBoost,
+    boostNow,
+    table?.lastRaidWinAt ?? state?.lastRaidWinAt ?? slotConfig.lastRaidWinAt,
+  )
+
+  useEffect(() => {
+    if (activeBoost.multiplier <= 1) return
+    const t = window.setInterval(() => setBoostNow(Date.now()), 1000)
+    return () => clearInterval(t)
+  }, [activeBoost.multiplier])
 
   useEffect(() => subscribeTwitchAuth(() => setReady(true)), [])
   useEffect(() => subscribeTable(setTable, setConnected), [])
@@ -163,12 +177,16 @@ export default function PlayerHub() {
     return () => window.removeEventListener('hashchange', changed)
   }, [])
 
+  const CONNECTION_ERROR_MSG = 'Yhteys pelaajaprofiiliin katkesi. Yritetään uudelleen.'
+
   const readPlayerState = useCallback(async (signal?: AbortSignal) => {
     const guestLocked = !playerSession() && !extension && !isBrowserLocalTable()
     const query = guestLocked
       ? (trading ? '?market=1' : '?snapshot=1')
       : `?profile=${save.profile}${trading ? '&market=1' : ''}`
-    const response = await workshopFetch(query, { signal })
+    const timeoutSignal = AbortSignal.timeout(9000)
+    const fetchSignal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal
+    const response = await workshopFetch(query, { signal: fetchSignal })
     if (response.status === 403 && (await response.json().catch(() => null))?.error === 'player_banned') {
       throw new Error('player_banned')
     }
@@ -181,7 +199,10 @@ export default function PlayerHub() {
     if (!ready || appearanceWrite.current.pending) return
     const version = appearanceWrite.current.version
     const data = await readPlayerState(signal)
-    if (!signal?.aborted && appearanceWrite.current.version === version) setState(data)
+    if (!signal?.aborted && appearanceWrite.current.version === version) {
+      setState(data)
+      setMessage((cur) => cur === CONNECTION_ERROR_MSG ? '' : cur)
+    }
   }, [ready, readPlayerState])
 
   useEffect(() => {
@@ -192,12 +213,23 @@ export default function PlayerHub() {
       if (error instanceof Error && error.message === 'player_banned') {
         setState(undefined)
         setMessage('Tämän pelaajatilin pelioikeus on estetty.')
-      } else setMessage('Yhteys pelaajaprofiiliin katkesi. Yritetään uudelleen.')
+      } else setMessage(CONNECTION_ERROR_MSG)
     })
+    const onWake = () => {
+      if (document.visibilityState !== 'hidden') update()
+    }
     update()
     const timer = window.setInterval(update, tab === 'market' ? 3500 : 5000)
     window.addEventListener('pirstale:inventory', update)
-    return () => { controller.abort(); clearInterval(timer); window.removeEventListener('pirstale:inventory', update) }
+    window.addEventListener('online', onWake)
+    document.addEventListener('visibilitychange', onWake)
+    return () => {
+      controller.abort()
+      clearInterval(timer)
+      window.removeEventListener('pirstale:inventory', update)
+      window.removeEventListener('online', onWake)
+      document.removeEventListener('visibilitychange', onWake)
+    }
   }, [connected, refresh, round?.id, round?.phase, round?.slots.length, table?.rules?.revision, tab])
 
   useEffect(() => {
@@ -461,7 +493,34 @@ export default function PlayerHub() {
           <AccountMenu />
         </div>
       </div>
-      {(message || !state) && <div className="player-feedback" role="status">{message || 'Haetaan pelaajaprofiilia.'}</div>}
+      {activeBoost.multiplier > 1 && (() => {
+        const secs = activeBoost.endsAt > boostNow ? Math.ceil((activeBoost.endsAt - boostNow) / 1000) : 0
+        const mmss = secs > 0 ? `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}` : ''
+        return (
+          <div className="player-boost-banner" role="status">
+            <span>
+              {activeBoost.reason === 'boss_win'
+                ? <>🏆 Bossiraidi voitettu! 🎰 Kasinon Onnenpotissa nyt <b>{activeBoost.multiplier}×</b> voittomahdollisuudet{mmss ? <> (⏳ {mmss} jäljellä)</> : ''}!</>
+                : <>🎰 Kasinon Onnenpotissa nyt <b>{activeBoost.multiplier}×</b> voittomahdollisuudet{mmss ? <> (⏳ {mmss} jäljellä)</> : ''}!</>}
+            </span>
+            {tab !== 'slots' && availableTab('slots') && (
+              <button type="button" className="player-button" onClick={() => goTo('slots')}>
+                🎰 Siirry Kasinoon
+              </button>
+            )}
+          </div>
+        )
+      })()}
+      {(message || !state) && (
+        <div className="player-feedback" role="status" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+          <span>{message || 'Haetaan pelaajaprofiilia…'}</span>
+          {(!state || message === CONNECTION_ERROR_MSG) && (
+            <button type="button" className="player-button" onClick={() => void refresh().catch(() => {})}>
+              Yritä uudelleen
+            </button>
+          )}
+        </div>
+      )}
       {updating && (tab === 'shop' || tab === 'inventory') && <div className="player-feedback" role="status">Korttipakkoja päivitetään. Ostot ja pakkojen avaaminen jatkuvat palvelinpäivityksen jälkeen.</div>}
       {retry && <button className="player-button lobby-retry" disabled={busy} onClick={() => void trade(retry)}>Tarkista tulos</button>}
 

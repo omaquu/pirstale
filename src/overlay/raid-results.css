@@ -22,6 +22,24 @@
 .raid-results-head { position: relative; text-align: center; padding: 14px 46px 8px; }
 .raid-results-head h2 { font: 600 clamp(21px, 3.2vh, 38px)/1.15 Georgia, serif; color: var(--gold); margin: 0; }
 .raid-results-head h2 span { color: #8c7654; }
+.raid-casino-boost-banner {
+  margin: 0 clamp(10px, 2vw, 28px) 10px;
+  padding: 9px 14px;
+  border-radius: 8px;
+  border: 1px solid #ffd574cc;
+  background: linear-gradient(120deg, #4b2a10ee, #2b1436ee);
+  box-shadow: 0 0 18px #ffcf5c3d;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 6px 12px;
+  text-align: center;
+  color: #fff3d1;
+  font-size: clamp(12px, 1.75vh, 17px);
+}
+.raid-casino-boost-banner strong { color: #ffe28a; }
+.raid-casino-boost-banner b { color: #8dffdf; }
 .raid-results-close {
   position: absolute; top: 10px; right: 12px; color: #e5dfd4; background: transparent;
   border: 1px solid #756b68; border-radius: 50%; width: 30px; height: 30px; font-size: 20px; line-height: 1; cursor: pointer;

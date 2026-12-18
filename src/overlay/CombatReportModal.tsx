@@ -3,6 +3,7 @@ import { assembleCard, type CombatReportEntry, type RaidRound } from '../cards/c
 import { allConsumables } from '../cards/equipment.mjs'
 import { contribution, creditedDamage, rankRaidCards } from '../cards/raidResults.mjs'
 import { MiniHeroCard } from '../viewer/HeroCard'
+import { useCasinoSlotConfig } from '../player/casino/casinoHallSettings'
 import '../viewer/workshop.css'
 import './raid-results.css'
 
@@ -21,6 +22,9 @@ function lootSummary(entry: CombatReportEntry) {
 export function CombatReportModal({ round, onClose }: { round: RaidRound; onClose?: () => void }) {
   const [detailSlot, setDetailSlot] = useState<string>()
   const dialog = useRef<HTMLDialogElement>(null)
+  const { slotBoost } = useCasinoSlotConfig()
+  const showCasinoBoostNotice = round.winner === 'party' && round.bossId !== 'jackpot'
+    && slotBoost.bossWinMultiplier > 1 && slotBoost.bossWinMinutes > 0
   const entries = round.combatReport
   const report = useMemo(() => {
     const ranked: CombatReportEntry[] = rankRaidCards(entries ?? [], round.slots)
@@ -44,6 +48,14 @@ export function CombatReportModal({ round, onClose }: { round: RaidRound; onClos
         <h2 id="raid-result-title">{round.bossName} <span>·</span> {round.bossId === 'jackpot' ? round.winner === 'party' ? 'Voitto!' : 'Ei voittoa' : round.winner === 'party' ? 'Voitto' : 'Tappio'}</h2>
         {onClose && <button type="button" className="raid-results-close" aria-label="Sulje raidin tulokset" onClick={onClose}>×</button>}
       </header>
+      {showCasinoBoostNotice && (
+        <div className="raid-casino-boost-banner" role="status">
+          <strong>🎰 Bossivoitto-boosti aktivoitu!</strong>
+          <span>
+            Kasinon Onnenpotissa nyt <b>{slotBoost.bossWinMultiplier}×</b> voittomahdollisuudet seuraavat <b>{slotBoost.bossWinMinutes} min</b>!
+          </span>
+        </div>
+      )}
       <ol className="raid-podium" aria-label="Eniten vahinkoa tehneet kortit">
         {report.podium.map(({ entry, place, card }) => (
           <li key={entry.slotId} data-place={place}>

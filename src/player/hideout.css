@@ -856,6 +856,42 @@
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
 }
 
+.survivor-hp-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 22px;
+  background: rgba(20, 8, 12, 0.88);
+  border-bottom: 1px solid rgba(255, 110, 128, 0.45);
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.survivor-hp-bar.is-low {
+  box-shadow: inset 0 0 14px rgba(255, 58, 76, 0.55);
+}
+
+.survivor-hp-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  transition: width 0.16s ease;
+}
+
+.survivor-hp-label {
+  position: relative;
+  z-index: 1;
+  font-size: 0.76rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  color: #ffffff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
+}
+
 .survivor-modal-backdrop {
   position: absolute;
   inset: 0;

@@ -263,4 +263,37 @@ test('winning a boss raid announces the Onnenpotti boost window via onRaidNotice
   assert.match(notices[0], /2×/)
   assert.match(notices[0], /15 min/)
   assert.match(notices[0], /#slots/)
+
+  // Defeat also emits a chat notice with boss remaining HP
+  const defeatNotices = []
+  let defeatTable = {
+    ...table,
+    revision: 1,
+    round: {
+      ...table.round,
+      id: 'round-loss',
+      phase: 'REVEAL_AND_BATTLE',
+      startedAt: 1000,
+      phaseEndsAt: 2000,
+      bossName: 'Lilith',
+      bossMaxHp: 500,
+      bossHp: 185,
+      winner: 'boss',
+      slots: [{ id: 's1' }, { id: 's2' }],
+    },
+  }
+  const defeatEngine = createWorkshopEngine({
+    onRaidNotice: (text) => defeatNotices.push(text),
+    storage: {
+      getTable: async () => defeatTable,
+      setTable: async (next) => { defeatTable = next },
+      getProfile: async () => null,
+      setProfile: async () => {},
+    },
+  })
+  await defeatEngine.reconcile(3000)
+  assert.equal(defeatNotices.length, 1)
+  assert.match(defeatNotices[0], /TAPPIO/)
+  assert.match(defeatNotices[0], /Lilith/)
+  assert.match(defeatNotices[0], /185\/500/)
 })

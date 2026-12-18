@@ -3,6 +3,7 @@ import { Canvas, useFrame, useLoader, useThree } from '@react-three/fiber'
 import { FileLoader, MathUtils, Vector3, type Group, type Mesh, type MeshBasicMaterial } from 'three'
 import { assembleCard, type Draft, type HideoutState } from '../cards/card'
 import { freshCondition, starterDraft } from '../cards/equipment.mjs'
+import type { PatchFxSpec } from '../cards/skillEffects'
 import { broodModel, rigSampler, type Breed } from '../dungeon/brood'
 import { ArenaArtLayer } from '../overlay/ArenaArtLayer'
 import { getDevRenderSettings, SHAPE_INDEX } from '../overlay/devRenderSettings'
@@ -14,6 +15,7 @@ import { KittSurface, mixColor, type KittDioramaCloud } from '../overlay/kitt/ki
 import { PlayerGaussian } from '../overlay/PlayerGaussian'
 import type { PlayerPlayback } from '../overlay/PlayerWeapon'
 import { raidSplatUrl } from '../overlay/playerWeaponParts'
+import { SplatFxList } from '../overlay/SplatFx'
 import { describeOpenWorldChunk, pendingAfkMiningYield, WORLD_BIOMES } from './hideout.mjs'
 
 type HeroEntry = {
@@ -93,27 +95,9 @@ type XpGem = {
   gold: boolean
 }
 
-type FxBolt = {
-  active: boolean
-  sx: number
-  sy: number
-  sz: number
-  tx: number
-  ty: number
-  tz: number
-  progress: number
-  color: string
-  scale: number
-}
-
-type FxRing = {
-  active: boolean
-  x: number
-  y: number
-  z: number
-  age: number
-  color: string
-  maxRadius: number
+type WorldFxEntry = {
+  spec: PatchFxSpec
+  expiresAt: number
 }
 
 type WorldSim = {
@@ -140,8 +124,9 @@ type WorldSim = {
   upgrades: UpgradeState
   mobs: WorldMob[]
   gems: XpGem[]
-  bolts: FxBolt[]
-  rings: FxRing[]
+  fxQueue: WorldFxEntry[]
+  fxSeq: number
+  fxDirty: boolean
   keys: Record<string, boolean>
   spawnCd: number
   autoFireCd: number
@@ -159,9 +144,31 @@ type WorldSim = {
 
 const MAX_WORLD_MOBS = 12
 const MAX_XP_GEMS = 26
-const FX_BOLTS = 26
-const FX_RINGS = 14
+const MAX_WORLD_FX = 22
 const MAX_ORBITALS = 5
+
+function pushWorldFx(sim: WorldSim, spec: Omit<PatchFxSpec, 'id' | 'seed'>, ttlMs = 700, usePlayerAtlas = false) {
+  const seq = ++sim.fxSeq
+  const id = usePlayerAtlas ? `fx-ow-${seq}` : `ow-splat-${seq}`
+  sim.fxQueue.push({
+    spec: { ...spec, id, seed: (seq * 7919) & 0xffff },
+    expiresAt: performance.now() + ttlMs,
+  })
+  if (sim.fxQueue.length > MAX_WORLD_FX) sim.fxQueue.splice(0, sim.fxQueue.length - MAX_WORLD_FX)
+  sim.fxDirty = true
+}
+
+function worldElementSpell(elementLabel?: string): { bolt: string; aoe: string; palette: PatchFxSpec['palette'] } {
+  const key = (elementLabel ?? '').toLowerCase()
+  if (key.includes('tuli') || key.includes('fire')) return { bolt: 'fire/fireball', aoe: 'fire/meteor', palette: 'fire' }
+  if (key.includes('jää') || key.includes('jaa') || key.includes('ice')) return { bolt: 'ice/ice-lance', aoe: 'ice/frost-nova', palette: 'ice' }
+  if (key.includes('vesi') || key.includes('water')) return { bolt: 'water/splash', aoe: 'water/geyser', palette: 'water' }
+  if (key.includes('salama') || key.includes('sähkö') || key.includes('lightning')) return { bolt: 'lightning/ball-lightning', aoe: 'lightning/lightning-strike', palette: 'lightning' }
+  if (key.includes('varjo') || key.includes('shadow')) return { bolt: 'shadow/eclipse', aoe: 'shadow/dark-explosion', palette: 'shadow' }
+  if (key.includes('luonto') || key.includes('myrkky') || key.includes('nature')) return { bolt: 'nature/thorn-bolt', aoe: 'arcane/star-nova', palette: 'poison' }
+  if (key.includes('valo') || key.includes('holy')) return { bolt: 'holy/light-beam', aoe: 'holy/holy-pillar', palette: 'gold' }
+  return { bolt: 'arcane/arcane-orb', aoe: 'arcane/star-fall', palette: 'arcane' }
+}
 const TMP_LIGHT = new Vector3()
 const CHUNK_CLOUD_CACHE = new Map<string, KittDioramaCloud>()
 
@@ -372,45 +379,69 @@ function WorldMobActor({ index, breed, simRef }: { index: number; breed: Exclude
   )
 }
 
-/** Pooled 3D Bullet-Heaven projectiles, AoE shockwaves, spinning Orbital Blades & magnetic XP Gems! */
+/** Floating 3D billboarded HP bar right above the player's hero in Open World. */
+function WorldHeroHpBar({ simRef }: { simRef: React.RefObject<WorldSim> }) {
+  const barGroup = useRef<Group>(null)
+  const fillRef = useRef<Mesh>(null)
+  const fillMat = useRef<MeshBasicMaterial>(null)
+
+  useFrame(({ camera }) => {
+    const sim = simRef.current
+    const g = barGroup.current
+    if (!g) return
+    g.visible = !sim.dead
+    if (sim.dead) return
+    g.position.set(sim.px, 2.08, sim.pz)
+    g.quaternion.copy(camera.quaternion)
+    const ratio = MathUtils.clamp(sim.hp / Math.max(1, sim.maxHp), 0, 1)
+    if (fillRef.current) {
+      fillRef.current.scale.x = Math.max(0.001, ratio)
+      fillRef.current.position.x = -0.52 * (1 - ratio)
+      fillRef.current.visible = ratio > 0
+    }
+    if (fillMat.current) {
+      fillMat.current.color.set(ratio > 0.55 ? '#48f09c' : ratio > 0.28 ? '#ffc94a' : '#ff475a')
+    }
+  })
+
+  return (
+    <group ref={barGroup} renderOrder={25}>
+      <mesh position={[0, 0, -0.004]}>
+        <planeGeometry args={[1.14, 0.17]} />
+        <meshBasicMaterial color="#061018" transparent opacity={0.86} depthTest={false} toneMapped={false} />
+      </mesh>
+      <mesh ref={fillRef} position={[0, 0, 0.002]}>
+        <planeGeometry args={[1.04, 0.1]} />
+        <meshBasicMaterial ref={fillMat} color="#48f09c" depthTest={false} toneMapped={false} />
+      </mesh>
+    </group>
+  )
+}
+
+/** Real SplatFx skill effects + spinning Orbital Blades & magnetic XP Gems! */
 function WorldFxPool({ simRef }: { simRef: React.RefObject<WorldSim> }) {
-  const boltRefs = useRef<(Mesh | null)[]>([])
-  const ringRefs = useRef<(Mesh | null)[]>([])
+  const reduced = useMemo(() => matchMedia('(prefers-reduced-motion: reduce)').matches, [])
+  const [effects, setEffects] = useState<PatchFxSpec[]>([])
+  const lastSyncRef = useRef(0)
   const gemRefs = useRef<(Mesh | null)[]>([])
   const orbitalRefs = useRef<(Mesh | null)[]>([])
 
   useFrame(({ clock }) => {
     const t = clock.getElapsedTime()
+    const now = performance.now()
     const sim = simRef.current
 
-    for (let i = 0; i < FX_BOLTS; i++) {
-      const mesh = boltRefs.current[i]
-      const b = sim.bolts[i]
-      if (!mesh || !b) continue
-      mesh.visible = b.active
-      if (!b.active) continue
-      mesh.position.set(
-        MathUtils.lerp(b.sx, b.tx, b.progress),
-        MathUtils.lerp(b.sy, b.ty, b.progress) + Math.sin(b.progress * Math.PI) * 0.36,
-        MathUtils.lerp(b.sz, b.tz, b.progress),
-      )
-      mesh.rotation.y = t * 8 + i
-      mesh.scale.setScalar(b.scale)
-      ;(mesh.material as MeshBasicMaterial).color.set(b.color)
+    let pruned = false
+    for (let i = sim.fxQueue.length - 1; i >= 0; i--) {
+      if (sim.fxQueue[i].expiresAt <= now) {
+        sim.fxQueue.splice(i, 1)
+        pruned = true
+      }
     }
-
-    for (let i = 0; i < FX_RINGS; i++) {
-      const mesh = ringRefs.current[i]
-      const r = sim.rings[i]
-      if (!mesh || !r) continue
-      mesh.visible = r.active
-      if (!r.active) continue
-      const p = r.age / 0.5
-      mesh.position.set(r.x, r.y, r.z)
-      mesh.scale.setScalar(Math.max(0.1, p * r.maxRadius))
-      const mat = mesh.material as MeshBasicMaterial
-      mat.color.set(r.color)
-      mat.opacity = Math.max(0, (1 - p) * 0.84)
+    if ((sim.fxDirty || pruned) && now - lastSyncRef.current >= 45) {
+      sim.fxDirty = false
+      lastSyncRef.current = now
+      setEffects(sim.fxQueue.map((entry) => entry.spec))
     }
 
     for (let i = 0; i < MAX_XP_GEMS; i++) {
@@ -441,18 +472,7 @@ function WorldFxPool({ simRef }: { simRef: React.RefObject<WorldSim> }) {
 
   return (
     <group>
-      {Array.from({ length: FX_BOLTS }, (_, i) => (
-        <mesh key={`wb-${i}`} ref={(el) => { boltRefs.current[i] = el }} visible={false}>
-          <octahedronGeometry args={[0.14, 0]} />
-          <meshBasicMaterial color="#6effe4" toneMapped={false} />
-        </mesh>
-      ))}
-      {Array.from({ length: FX_RINGS }, (_, i) => (
-        <mesh key={`wr-${i}`} ref={(el) => { ringRefs.current[i] = el }} visible={false} rotation={[-Math.PI / 2, 0, 0]}>
-          <ringGeometry args={[0.45, 1, 24]} />
-          <meshBasicMaterial color="#6effe4" transparent opacity={0.8} depthWrite={false} toneMapped={false} />
-        </mesh>
-      ))}
+      {effects.length > 0 && <SplatFxList effects={effects} reducedMotion={reduced} />}
       {Array.from({ length: MAX_XP_GEMS }, (_, i) => (
         <mesh key={`xg-${i}`} ref={(el) => { gemRefs.current[i] = el }} visible={false}>
           <octahedronGeometry args={[0.13, 0]} />
@@ -494,7 +514,7 @@ function OpenWorldSimLoop({
   danger,
   baseAtk,
   baseCrit,
-  elemColor,
+  heroElement,
   onMobReward,
   onLevelUp,
   onCrossBorder,
@@ -505,7 +525,7 @@ function OpenWorldSimLoop({
   danger: number
   baseAtk: number
   baseCrit: number
-  elemColor: string
+  heroElement?: string
   onMobReward: (elite: boolean, breed: string) => void
   onLevelUp: (newLevel: number) => void
   onCrossBorder: (dx: number, dy: number) => void
@@ -532,26 +552,29 @@ function OpenWorldSimLoop({
 
     if (sim.paused || sim.dead) return
 
+    const pushHudNow = () => {
+      syncTimer.current = 0
+      onSyncHud({
+        cdElem: sim.cdElem,
+        cdUlt: sim.cdUlt,
+        hp: Math.round(sim.hp),
+        maxHp: sim.maxHp,
+        xp: sim.xp,
+        xpNext: sim.xpNext,
+        level: sim.level,
+        runKills: sim.runKills,
+        runSeconds: Math.floor(sim.runSeconds),
+        dead: sim.dead,
+      })
+    }
+
     sim.cdElem = Math.max(0, sim.cdElem - dt)
     sim.cdUlt = Math.max(0, sim.cdUlt - dt)
     sim.mineSwingCd = Math.max(0, sim.mineSwingCd - dt)
     sim.chunkTransitionLock = Math.max(0, sim.chunkTransitionLock - dt)
     sim.iFrames = Math.max(0, sim.iFrames - dt)
 
-    const fireBolt = (sx: number, sz: number, tx: number, tz: number, color: string, scale = 1.0) => {
-      const b = sim.bolts.find((x) => !x.active)
-      if (!b) return
-      b.active = true
-      b.sx = sx; b.sy = 0.9; b.sz = sz
-      b.tx = tx; b.ty = 0.45; b.tz = tz
-      b.progress = 0; b.color = color; b.scale = scale
-    }
-
-    const fireRing = (x: number, z: number, color: string, maxRadius = 1.4) => {
-      const r = sim.rings.find((x) => !x.active)
-      if (!r) return
-      r.active = true; r.x = x; r.y = 0.3; r.z = z; r.age = 0; r.color = color; r.maxRadius = maxRadius
-    }
+    const spell = worldElementSpell(heroElement)
 
     const spawnXpGem = (x: number, z: number, elite: boolean) => {
       const g = sim.gems.find((x) => !x.active)
@@ -563,7 +586,7 @@ function OpenWorldSimLoop({
       g.gold = elite
     }
 
-    const damageMob = (m: WorldMob, dmg: number, color: string, slow = false) => {
+    const damageMob = (m: WorldMob, dmg: number, palette: PatchFxSpec['palette'], slow = false) => {
       if (!m.active) return
       m.hp -= dmg
       if (slow) m.slowUntil = msNow + 3000
@@ -571,7 +594,12 @@ function OpenWorldSimLoop({
         m.active = false
         sim.runKills += 1
         spawnXpGem(m.x, m.z, m.elite)
-        fireRing(m.x, m.z, m.elite ? '#ffe066' : color, m.elite ? 2.2 : 1.2)
+        pushWorldFx(sim, {
+          effect: m.elite ? 'explosions/plasma-explosion' : palette === 'fire' ? 'explosions/small-explosion' : 'arcane/star-nova',
+          palette: m.elite ? 'gold' : palette,
+          position: [m.x, 0.42, m.z],
+          size: m.elite ? 'medium' : 'small',
+        }, m.elite ? 950 : 620, true)
         // Vampirism heal from Magnet/Vampirism upgrade
         if (sim.upgrades.magnet > 0) {
           sim.hp = Math.min(sim.maxHp, sim.hp + sim.upgrades.magnet * 2)
@@ -607,7 +635,12 @@ function OpenWorldSimLoop({
         if (sim.afkAnimCd <= 0) {
           sim.attackAt = clockMs
           sim.aim = [nx, 0.55, nz]
-          fireRing(nx, nz, '#7efce4', 0.9)
+          pushWorldFx(sim, {
+            effect: 'arcane/star-nova',
+            palette: 'own',
+            position: [nx, 0.55, nz],
+            size: 'small',
+          }, 550, true)
           sim.afkAnimCd = 1.65
         }
       }
@@ -706,8 +739,15 @@ function OpenWorldSimLoop({
             const target = targets[i % targets.length]
             const crit = Math.random() * 100 < critChance
             const dmg = Math.round(baseAtk * mightMul * (crit ? 1.65 : 1.0))
-            fireBolt(sim.px, sim.pz, target.x, target.z, crit ? '#ffe24a' : elemColor, crit ? 1.35 : 0.95)
-            damageMob(target, dmg, elemColor, false)
+            pushWorldFx(sim, {
+              effect: spell.bolt,
+              palette: crit ? 'gold' : spell.palette,
+              from: [sim.px, 0.92, sim.pz],
+              to: [target.x, 0.45, target.z],
+              size: crit ? 'medium' : 'small',
+              travelDuration: 0.32,
+            }, 380)
+            damageMob(target, dmg, crit ? 'gold' : spell.palette, false)
           }
           sim.autoFireCd = 0.62
         }
@@ -726,7 +766,7 @@ function OpenWorldSimLoop({
             if (!m.active || msNow - m.orbHitAt < 420) continue
             if (Math.hypot(m.x - ox, m.z - oz) < 0.75) {
               m.orbHitAt = msNow
-              damageMob(m, orbDmg, '#ffe05c', false)
+              damageMob(m, orbDmg, 'gold', false)
             }
           }
         }
@@ -745,9 +785,22 @@ function OpenWorldSimLoop({
             let prevZ = sim.pz
             const dmg = Math.round(baseAtk * 1.35 * mightMul)
             for (const m of hits) {
-              fireBolt(prevX, prevZ, m.x, m.z, '#7ef8ff', 1.4)
-              fireRing(m.x, m.z, '#7ef8ff', 1.05)
-              damageMob(m, dmg, '#7ef8ff', false)
+              pushWorldFx(sim, {
+                effect: 'lightning/ball-lightning',
+                palette: 'lightning',
+                beam: true,
+                from: [prevX, 0.85, prevZ],
+                to: [m.x, 0.5, m.z],
+                size: 'small',
+                travelDuration: 0.36,
+              }, 420)
+              pushWorldFx(sim, {
+                effect: 'lightning/lightning-strike',
+                palette: 'lightning',
+                position: [m.x, 0.45, m.z],
+                size: 'small',
+              }, 720, true)
+              damageMob(m, dmg, 'lightning', false)
               prevX = m.x
               prevZ = m.z
             }
@@ -762,10 +815,16 @@ function OpenWorldSimLoop({
         if (sim.novaCd <= 0) {
           const radius = 2.2 + sim.upgrades.nova * 0.45
           const dmg = Math.round(baseAtk * (0.95 + sim.upgrades.nova * 0.25) * mightMul)
-          fireRing(sim.px, sim.pz, '#6ecbff', radius)
+          pushWorldFx(sim, {
+            effect: 'ice/frost-nova',
+            palette: 'ice',
+            position: [sim.px, 0.25, sim.pz],
+            groundPlane: true,
+            size: 'large',
+          }, 950, true)
           for (const m of sim.mobs) {
             if (m.active && Math.hypot(m.x - sim.px, m.z - sim.pz) <= radius) {
-              damageMob(m, dmg, '#6ecbff', true)
+              damageMob(m, dmg, 'ice', true)
             }
           }
           sim.novaCd = 3.4
@@ -780,11 +839,23 @@ function OpenWorldSimLoop({
           if (target) {
             const splash = 1.65 + sim.upgrades.fireball * 0.25
             const dmg = Math.round(baseAtk * (1.25 + sim.upgrades.fireball * 0.35) * mightMul)
-            fireBolt(sim.px, sim.pz, target.x, target.z, '#ff7d2c', 1.65)
-            fireRing(target.x, target.z, '#ff7d2c', splash)
+            pushWorldFx(sim, {
+              effect: 'fire/fireball',
+              palette: 'fire',
+              from: [sim.px, 0.95, sim.pz],
+              to: [target.x, 0.45, target.z],
+              size: 'medium',
+              travelDuration: 0.35,
+            }, 420)
+            pushWorldFx(sim, {
+              effect: 'explosions/small-explosion',
+              palette: 'fire',
+              position: [target.x, 0.4, target.z],
+              size: 'large',
+            }, 860, true)
             for (const m of sim.mobs) {
               if (m.active && Math.hypot(m.x - target.x, m.z - target.z) <= splash) {
-                damageMob(m, dmg, '#ff7d2c', false)
+                damageMob(m, dmg, 'fire', false)
               }
             }
             sim.fireballCd = 2.8
@@ -812,11 +883,18 @@ function OpenWorldSimLoop({
           sim.hp = Math.max(0, sim.hp - hitDmg)
           sim.iFrames = 0.45
           sim.hurtAt = clockMs
-          fireRing(sim.px, sim.pz, '#ff485c', 1.0)
+          pushWorldFx(sim, {
+            effect: 'explosions/small-explosion',
+            palette: 'fire',
+            position: [sim.px, 0.65, sim.pz],
+            size: 'small',
+          }, 560, true)
           if (sim.hp <= 0) {
             sim.dead = true
+            pushHudNow()
             break
           }
+          pushHudNow()
         }
       }
 
@@ -840,7 +918,14 @@ function OpenWorldSimLoop({
             sim.level += 1
             sim.xpNext = Math.round(sim.xpNext * 1.38 + 10)
             sim.paused = true
-            fireRing(sim.px, sim.pz, '#ffe24a', 2.8)
+            pushWorldFx(sim, {
+              effect: 'holy/sunburst',
+              palette: 'gold',
+              position: [sim.px, 0.3, sim.pz],
+              groundPlane: true,
+              size: 'large',
+            }, 1050, true)
+            pushHudNow()
             onLevelUp(sim.level)
             break
           }
@@ -853,32 +938,9 @@ function OpenWorldSimLoop({
       }
     }
 
-    for (const b of sim.bolts) {
-      if (!b.active) continue
-      b.progress += dt * 5.2
-      if (b.progress >= 1) b.active = false
-    }
-    for (const r of sim.rings) {
-      if (!r.active) continue
-      r.age += dt
-      if (r.age >= 0.5) r.active = false
-    }
-
     syncTimer.current += dt
     if (syncTimer.current >= 0.2) {
-      syncTimer.current = 0
-      onSyncHud({
-        cdElem: sim.cdElem,
-        cdUlt: sim.cdUlt,
-        hp: Math.round(sim.hp),
-        maxHp: sim.maxHp,
-        xp: sim.xp,
-        xpNext: sim.xpNext,
-        level: sim.level,
-        runKills: sim.runKills,
-        runSeconds: Math.floor(sim.runSeconds),
-        dead: sim.dead,
-      })
+      pushHudNow()
     }
   })
 
@@ -918,26 +980,29 @@ export function OpenWorldScene3D({
   const [chunkY, setChunkY] = useState(() => hideout.worldMining?.chunkY ?? 0)
   const [zoom, setZoom] = useState(1.02)
   const [pixelMode, setPixelMode] = useState<'retro' | 'crisp' | 'hd'>('retro')
-  const [hud, setHud] = useState({
+  const activeHeroRow = useMemo(() => heroes.find((r) => r.hero.id === activeHeroId) ?? heroes[0] ?? null, [heroes, activeHeroId])
+  const heroDraft = activeHeroRow?.draft ?? starterDraft
+  const assembled = useMemo(() => assembleCard(heroDraft), [heroDraft])
+  const baseMaxHp = Math.max(85, assembled.stats.vitality)
+  const baseAtk = Math.max(14, assembled.stats.attack)
+  const heroSpell = useMemo(() => worldElementSpell(assembled.element?.label), [assembled.element?.label])
+
+  const [hud, setHud] = useState(() => ({
     cdElem: 0,
     cdUlt: 0,
-    hp: 100,
-    maxHp: 100,
+    hp: baseMaxHp,
+    maxHp: baseMaxHp,
     xp: 0,
     xpNext: 24,
     level: 1,
     runKills: 0,
     runSeconds: 0,
     dead: false,
-  })
+  }))
   const [levelChoices, setLevelChoices] = useState<UpgradeDef[] | null>(null)
   const [upgradeSnap, setUpgradeSnap] = useState<UpgradeState>(() => freshUpgrades())
   const [selectedNodeKind, setSelectedNodeKind] = useState<'shards' | 'ore' | 'dust'>('shards')
   const [combatLog, setCombatLog] = useState('🔫 Autoshooter aktiivinen! Liiku WASD/klikkaamalla, kerää XP-kristallit & valitse roguelike-päivitykset!')
-
-  const activeHeroRow = useMemo(() => heroes.find((r) => r.hero.id === activeHeroId) ?? heroes[0] ?? null, [heroes, activeHeroId])
-  const heroDraft = activeHeroRow?.draft ?? starterDraft
-  const assembled = useMemo(() => assembleCard(heroDraft), [heroDraft])
 
   const chunk = useMemo(() => describeOpenWorldChunk(chunkX, chunkY), [chunkX, chunkY])
   const biome = WORLD_BIOMES[chunk.biomeId as keyof typeof WORLD_BIOMES] ?? WORLD_BIOMES.forest
@@ -953,10 +1018,6 @@ export function OpenWorldScene3D({
     return found ? [found.x, found.z] : null
   }, [isAfkHere, hideout.worldMining, chunk.nodes])
 
-  const baseMaxHp = Math.max(85, assembled.stats.vitality)
-  const baseAtk = Math.max(14, assembled.stats.attack)
-  const elemColor = assembled.element?.color ?? '#6effe4'
-
   const simRef = useRef<WorldSim>({
     px: 0, pz: 1.2, tx: 0, tz: 1.2, moving: false, yaw: Math.PI, walkAge: 0,
     attackAt: -Infinity, hurtAt: -Infinity, aim: [0, 0.6, -2],
@@ -969,12 +1030,9 @@ export function OpenWorldScene3D({
       x: 0, z: 0, yaw: 0, hp: 30, maxHp: 30, slowUntil: 0, orbHitAt: 0, phase: 0, age: 0,
     })),
     gems: Array.from({ length: MAX_XP_GEMS }, () => ({ active: false, x: 0, z: 0, value: 6, gold: false })),
-    bolts: Array.from({ length: FX_BOLTS }, () => ({
-      active: false, sx: 0, sy: 0, sz: 0, tx: 0, ty: 0, tz: 0, progress: 0, color: '#6effe4', scale: 1,
-    })),
-    rings: Array.from({ length: FX_RINGS }, () => ({
-      active: false, x: 0, y: 0, z: 0, age: 0, color: '#6effe4', maxRadius: 1,
-    })),
+    fxQueue: [],
+    fxSeq: 0,
+    fxDirty: false,
     keys: {},
     spawnCd: 0.4, autoFireCd: 0.35, lightningCd: 1.2, novaCd: 2.0, fireballCd: 1.6,
     cdElem: 0, cdUlt: 0, mineSwingCd: 0, afkAnimCd: 0.4, chunkTransitionLock: 0,
@@ -1061,10 +1119,8 @@ export function OpenWorldScene3D({
     setCombatLog('🔄 Uusi Bullet Heaven -juoksu alkoi! Väistele laumoja ja kerää XP-kristallit!')
   }
 
-  function fireRingManual(x: number, z: number, color: string, maxRadius = 1.5) {
-    const r = simRef.current.rings.find((v) => !v.active)
-    if (!r) return
-    r.active = true; r.x = x; r.y = 0.3; r.z = z; r.age = 0; r.color = color; r.maxRadius = maxRadius
+  function spawnManualFx(x: number, z: number, effect: string, palette: PatchFxSpec['palette'], size: PatchFxSpec['size'] = 'medium', groundPlane = false) {
+    pushWorldFx(simRef.current, { effect, palette, position: [x, groundPlane ? 0.28 : 0.48, z], size, groundPlane }, 950, true)
   }
 
   function castCardSkill(slotIndex: 2 | 3) {
@@ -1085,7 +1141,7 @@ export function OpenWorldScene3D({
     if (slotIndex === 2) {
       sim.cdElem = 4.0
       const dmg = Math.round(baseAtk * 1.85 * mightMul)
-      fireRingManual(nearest.x, nearest.z, elemColor, 2.5)
+      spawnManualFx(nearest.x, nearest.z, heroSpell.aoe, heroSpell.palette, 'large', heroSpell.aoe === 'ice/frost-nova')
       for (const m of activeMobs) {
         if (Math.hypot(m.x - nearest.x, m.z - nearest.z) <= 2.6) {
           m.hp -= dmg
@@ -1102,8 +1158,10 @@ export function OpenWorldScene3D({
     } else {
       sim.cdUlt = 9.0
       const dmg = Math.round(baseAtk * 2.9 * mightMul)
-      fireRingManual(sim.px, sim.pz, '#ffe066', 4.8)
+      spawnManualFx(sim.px, sim.pz, 'holy/heal-aoe', 'gold', 'large', false)
+      spawnManualFx(sim.px, sim.pz, 'holy/heal', 'heal', 'medium', false)
       sim.hp = Math.min(sim.maxHp, sim.hp + Math.round(sim.maxHp * 0.28))
+      setHud((h) => ({ ...h, hp: Math.round(sim.hp), maxHp: sim.maxHp }))
       for (const m of activeMobs) {
         if (Math.hypot(m.x - sim.px, m.z - sim.pz) <= 5.6) {
           m.hp -= dmg
@@ -1131,8 +1189,8 @@ export function OpenWorldScene3D({
     sim.mineSwingCd = 2.6
     sim.attackAt = performance.now()
     sim.aim = [node.x, 0.55, node.z]
-    const col = kind === 'shards' ? '#4ef7dc' : kind === 'ore' ? '#ffaa4c' : '#c98aff'
-    fireRingManual(node.x, node.z, col, 1.35)
+    const pal: PatchFxSpec['palette'] = kind === 'shards' ? 'own' : kind === 'ore' ? 'gold' : 'arcane'
+    spawnManualFx(node.x, node.z, 'arcane/star-nova', pal, 'small', false)
     setCombatLog(`⛏️ Louhit kohdetta ${node.name}!`)
     onMineHit(chunkX, chunkY, kind)
   }
@@ -1156,6 +1214,7 @@ export function OpenWorldScene3D({
 
   const canvasDpr = pixelMode === 'retro' ? 0.56 : pixelMode === 'crisp' ? 0.82 : 1.15
   const xpPct = Math.min(100, Math.round((hud.xp / Math.max(1, hud.xpNext)) * 100))
+  const hpPct = Math.max(0, Math.min(100, Math.round((hud.hp / Math.max(1, hud.maxHp)) * 100)))
   const activeUpgrades = ROGUE_UPGRADES.filter((u) => (upgradeSnap[u.id] ?? 0) > 0)
 
   return (
@@ -1194,7 +1253,7 @@ export function OpenWorldScene3D({
       )}
 
       <div ref={stageRef} className="hideout-stage-wrap hideout-stage-3d">
-        {/* Vampire Survivors top XP Bar */}
+        {/* Vampire Survivors top XP Bar + Prominent Player HP Bar */}
         {!afkNodePos && (
           <div className="survivor-xp-bar" aria-label={`Taso ${hud.level}, XP ${hud.xp}/${hud.xpNext}`}>
             <div className="survivor-xp-fill" style={{ width: `${xpPct}%` }} />
@@ -1203,6 +1262,26 @@ export function OpenWorldScene3D({
             </span>
           </div>
         )}
+        <div
+          className={`survivor-hp-bar${hpPct <= 35 ? ' is-low' : ''}`}
+          style={{ top: afkNodePos ? 0 : 22 }}
+          aria-label={`Pelaajan elämä ${hud.hp} / ${hud.maxHp} HP`}
+        >
+          <div
+            className="survivor-hp-fill"
+            style={{
+              width: `${hpPct}%`,
+              background: hpPct > 55
+                ? 'linear-gradient(90deg, #1ea85c, #4ff29b)'
+                : hpPct > 28
+                  ? 'linear-gradient(90deg, #c97a16, #ffd24c)'
+                  : 'linear-gradient(90deg, #a81c2c, #ff4d61)',
+            }}
+          />
+          <span className="survivor-hp-label">
+            ❤️ {assembled.name} · {hud.hp} / {hud.maxHp} HP ({hpPct}%)
+          </span>
+        </div>
 
         <WorldErrorBoundary fallback={<div className="hideout-webgl-fallback">Avoimen maailman 3D-näkymä ei käynnistynyt (tarkista WebGL2).</div>}>
           <Canvas
@@ -1224,7 +1303,7 @@ export function OpenWorldScene3D({
               danger={chunk.danger}
               baseAtk={baseAtk}
               baseCrit={assembled.stats.critical}
-              elemColor={elemColor}
+              heroElement={assembled.element?.label}
               onMobReward={(elite, breed) => {
                 setCombatLog(`⚔️ ${elite ? 'Eliitti-' : ''}${breed === 'swarm' ? 'Varjolukki' : breed === 'bat' ? 'Yölepakko' : 'Usvasieni'} kaatui! (+${elite ? '0,02' : '0,01'} 🪙 & materiaaleja)`)
                 onMobKill(chunkX, chunkY, elite)
@@ -1253,6 +1332,7 @@ export function OpenWorldScene3D({
               </Suspense>
             </ArenaArtLayer>
 
+            <WorldHeroHpBar simRef={simRef} />
             <WorldFxPool simRef={simRef} />
 
             {/* Clickable mineable resource nodes */}
@@ -1282,7 +1362,7 @@ export function OpenWorldScene3D({
                 const sim = simRef.current
                 sim.tx = MathUtils.clamp(pt.x, -6.2, 6.2)
                 sim.tz = MathUtils.clamp(pt.z, -4.9, 4.9)
-                fireRingManual(sim.tx, sim.tz, '#7efce4', 0.6)
+                spawnManualFx(sim.tx, sim.tz, 'arcane/star-nova', 'own', 'small', false)
               }}
             >
               <planeGeometry args={[13.2, 10.6]} />
@@ -1329,8 +1409,8 @@ export function OpenWorldScene3D({
           </div>
         )}
 
-        {/* Top HUD: Biome, Coordinates, Hero HP, Active Roguelike Arsenal & Return */}
-        <div className="hideout-stage-hud-top" style={{ top: afkNodePos ? 10 : 30 }}>
+        {/* Top HUD: Biome, Coordinates, Active Roguelike Arsenal & Return */}
+        <div className="hideout-stage-hud-top" style={{ top: afkNodePos ? 30 : 52 }}>
           <button type="button" className="hideout-mini-btn" onClick={onReturnToBase}>
             ← Takaisin Kätköön
           </button>

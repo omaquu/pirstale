@@ -2833,11 +2833,28 @@ export function createWorkshopEngine({
       },
       true,
     )
-    if (raidVictory && onRaidNotice) {
-      const boost = normalizeSlotBoost(nextState.rules?.casino?.slotBoost)
-      if (boost.bossWinMultiplier > 1 && boost.bossWinMinutes > 0) {
+    if (onRaidNotice) {
+      if (round.bossId === 'jackpot') {
+        const msg = round.winner === 'party'
+          ? `🎰 ONNENPOTTI-RAIDI PÄÄTTYI! Voitot jaettu osallistujille (${round.slots.length} sankaria)!`
+          : `🎰 ONNENPOTTI-RAIDI jäi tyhjäksi tällä kertaa (${round.slots.length} osallistujaa).`
+        void Promise.resolve(onRaidNotice(msg)).catch(() => {})
+      } else if (raidVictory) {
+        const boost = normalizeSlotBoost(nextState.rules?.casino?.slotBoost)
+        if (boost.bossWinMultiplier > 1 && boost.bossWinMinutes > 0) {
+          void Promise.resolve(onRaidNotice(
+            `🏆 BOSSI ${round.bossName} VOITETTU! 🎰 Kasinon Onnenpotissa nyt ${boost.bossWinMultiplier}× voittomahdollisuudet seuraavat ${boost.bossWinMinutes} min! Pyöräytä nyt: https://omaquu.github.io/pirstale/play/#slots`,
+          )).catch(() => {})
+        } else {
+          void Promise.resolve(onRaidNotice(
+            `🏆 BOSSI ${round.bossName} VOITETTU! Palkinnot jaettu ${round.slots.length} sankarille! https://omaquu.github.io/pirstale/play/#battle`,
+          )).catch(() => {})
+        }
+      } else {
+        const hpLeft = Math.max(1, Math.round(round.bossHp ?? 0))
+        const hpMax = Math.max(1, Math.round(round.bossMaxHp ?? 1))
         void Promise.resolve(onRaidNotice(
-          `🏆 BOSSI ${round.bossName} VOITETTU! 🎰 Kasinon Onnenpotissa nyt ${boost.bossWinMultiplier}× voittomahdollisuudet seuraavat ${boost.bossWinMinutes} min! Pyöräytä nyt: https://omaquu.github.io/pirstale/play/#slots`,
+          `💀 TAPPIO! ${round.bossName} kukisti kaikki ${round.slots.length} sankaria (bossille jäi ${hpLeft}/${hpMax} HP). Korjaa korttisi ja kokeile seuraavassa raidissa: https://omaquu.github.io/pirstale/play/#battle`,
         )).catch(() => {})
       }
     }

@@ -6,7 +6,13 @@ import { createViewerChests } from './viewer-chests.mjs'
 import { normalizeProfile } from './workshop-core.mjs'
 import { createSqliteD1 } from './sqlite-d1.mjs'
 import { createRaidEngine } from '../worker/workshop-api.ts'
-import { DAILY_HIDEOUT_COIN_CAP_CENTS, MAX_PERSONAL_CHESTS } from '../src/player/hideout.mjs'
+import {
+  DAILY_HIDEOUT_COIN_CAP_CENTS,
+  MAX_PERSONAL_CHESTS,
+  dailyHideoutCoinCapCents,
+  normalizeHideout,
+  remainingDailyCoinCents,
+} from '../src/player/hideout.mjs'
 import { freshCondition, starterDraft } from '../src/cards/equipment.mjs'
 
 function makeDb() {
@@ -134,8 +140,9 @@ test('Usvakätkö Hideout: passive collect, daily coin cap, campfire gate, patro
   assert.equal(claimedP.status, 200)
   assert.equal(claimedP.body.hideout.patrol, null)
   assert.equal(claimedP.body.hideout.totalPatrols, 1)
-  // Daily coin cap already reached -> patrol goldCents must be 0!
-  assert.equal(claimedP.body.hideoutResult.goldCents, 0)
+  // Campfire was upgraded to Lv.2 (raising daily cap from 75c -> 100c), so patrol grants coins under the new Lv.2 cap!
+  assert.ok(claimedP.body.hideoutResult.goldCents > 0)
+  assert.ok(claimedP.body.hideout.dailyGoldCents <= dailyHideoutCoinCapCents(2))
 
   // 4. Forge Repair Kit reduces hero spent durability from 2 -> 1
   const beforeRep = readProfile(db, p1)
@@ -388,4 +395,19 @@ test('Usvakätkö Hideout: fresh Lv.0 start, build center + houses, hire from ho
   assert.equal((await postHideout({ kind: 'claim_quest', questId: 'q4_mine_worker' })).status, 200)
   assert.equal((await postHideout({ kind: 'claim_quest', questId: 'q5_shard_belt' })).status, 200)
   assert.equal((await postHideout({ kind: 'claim_quest', questId: 'q6_ore_line' })).status, 200)
+})
+
+test('Hideout daily coin cap scales with campfire/fortress level (0.75 / 1 / 2 / 4 / 6 coins)', () => {
+  assert.equal(dailyHideoutCoinCapCents(0), 75)
+  assert.equal(dailyHideoutCoinCapCents(1), 75)
+  assert.equal(dailyHideoutCoinCapCents(2), 100)
+  assert.equal(dailyHideoutCoinCapCents(3), 200)
+  assert.equal(dailyHideoutCoinCapCents(4), 400)
+  assert.equal(dailyHideoutCoinCapCents(5), 600)
+
+  const now = Date.UTC(2026, 11, 18, 12, 0)
+  const day = new Date(now).toISOString().slice(0, 10)
+  const lv5 = normalizeHideout({ buildings: { campfire: 5 }, dailyGoldDay: day, dailyGoldCents: 250 }, now)
+  assert.equal(lv5.dailyGoldCents, 250)
+  assert.equal(remainingDailyCoinCents(lv5, now), 350)
 })

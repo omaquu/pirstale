@@ -1,8 +1,9 @@
 import { Component, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Canvas, useFrame, useLoader, useThree } from '@react-three/fiber'
-import { FileLoader, MathUtils, Matrix4, Quaternion, Vector3, type Group, type Mesh, type MeshBasicMaterial } from 'three'
-import type { Draft, HideoutState } from '../cards/card'
+import { FileLoader, MathUtils, Matrix4, Quaternion, Vector3, type Group, type Mesh } from 'three'
+import { assembleCard, type Draft, type HideoutState } from '../cards/card'
 import { freshCondition, starterDraft } from '../cards/equipment.mjs'
+import type { PatchFxSpec } from '../cards/skillEffects'
 import { broodModel, rigSampler, type Breed } from '../dungeon/brood'
 import { ArenaArtLayer } from '../overlay/ArenaArtLayer'
 import { getDevRenderSettings, SHAPE_INDEX } from '../overlay/devRenderSettings'
@@ -14,6 +15,7 @@ import type { KittDioramaCloud } from '../overlay/kitt/kittSurface'
 import { PlayerGaussian } from '../overlay/PlayerGaussian'
 import type { PlayerPlayback } from '../overlay/PlayerWeapon'
 import { raidSplatUrl } from '../overlay/playerWeaponParts'
+import { SplatFxList } from '../overlay/SplatFx'
 import {
   fortressMaxHp,
   heroExpeditionPower,
@@ -95,33 +97,16 @@ type EnemySlot = {
   age: number
 }
 
-type Bolt = {
-  active: boolean
-  sx: number
-  sy: number
-  sz: number
-  tx: number
-  ty: number
-  tz: number
-  progress: number
-  color: string
-  scale: number
-}
-
-type Burst = {
-  active: boolean
-  x: number
-  y: number
-  z: number
-  age: number
-  color: string
-  maxRadius: number
+type LiveFxEntry = {
+  spec: PatchFxSpec
+  expiresAt: number
 }
 
 type SimState = {
   enemies: EnemySlot[]
-  bolts: Bolt[]
-  bursts: Burst[]
+  fxQueue: LiveFxEntry[]
+  fxSeq: number
+  fxDirty: boolean
   towerCooldowns: number[]
   towerHp: number[]
   coreHp: number
@@ -129,18 +114,40 @@ type SimState = {
   autoRepairTimer: number
   heroCooldown: number
   spawnTimer: number
-  shockwaveAge: number
   kills: number
   heroAttackAt: number
   heroAim: [number, number, number]
   heroYaw: number
 }
 
+const MAX_HIDEOUT_FX = 18
+
+function pushHideoutFx(sim: SimState, spec: Omit<PatchFxSpec, 'id' | 'seed'>, ttlMs = 700, usePlayerAtlas = false) {
+  const seq = ++sim.fxSeq
+  const id = usePlayerAtlas ? `fx-hd-${seq}` : `hd-splat-${seq}`
+  sim.fxQueue.push({
+    spec: { ...spec, id, seed: (seq * 7919) & 0xffff },
+    expiresAt: performance.now() + ttlMs,
+  })
+  if (sim.fxQueue.length > MAX_HIDEOUT_FX) sim.fxQueue.splice(0, sim.fxQueue.length - MAX_HIDEOUT_FX)
+  sim.fxDirty = true
+}
+
+function elementToSpell(elementLabel?: string): { effect: string; palette: PatchFxSpec['palette'] } {
+  const key = (elementLabel ?? '').toLowerCase()
+  if (key.includes('tuli') || key.includes('fire')) return { effect: 'fire/fireball', palette: 'fire' }
+  if (key.includes('jää') || key.includes('jaa') || key.includes('ice')) return { effect: 'ice/ice-lance', palette: 'ice' }
+  if (key.includes('vesi') || key.includes('water')) return { effect: 'water/splash', palette: 'water' }
+  if (key.includes('salama') || key.includes('sähkö') || key.includes('lightning')) return { effect: 'lightning/ball-lightning', palette: 'lightning' }
+  if (key.includes('varjo') || key.includes('shadow')) return { effect: 'shadow/eclipse', palette: 'shadow' }
+  if (key.includes('luonto') || key.includes('myrkky') || key.includes('nature')) return { effect: 'nature/thorn-bolt', palette: 'poison' }
+  if (key.includes('valo') || key.includes('holy')) return { effect: 'holy/light-beam', palette: 'gold' }
+  return { effect: 'arcane/arcane-orb', palette: 'arcane' }
+}
+
 const ENEMY_BREEDS: Exclude<Breed, 'boss'>[] = ['swarm', 'mite', 'bat', 'swarm', 'mite', 'bat', 'swarm', 'mite', 'bat']
 const CORE_HOUSE_IDS: Exclude<HideoutBuildingId, 'campfire'>[] = ['mine', 'forge', 'patrol', 'vault']
 const VISUAL_FACTORY_IDS: FactoryMachineId[] = ['depot', 'generator', 'extractor', 'smelter', 'assembler', 'packager', 'repair_hub']
-const BOLT_POOL = 22
-const BURST_POOL = 12
 const TMP_LIGHT = new Vector3()
 const TMP_MAT = new Matrix4()
 const HIDDEN_CARGO_MAT = new Matrix4().makeScale(0, 0, 0).setPosition(0, -10, 0)
@@ -797,72 +804,29 @@ function HideoutHeroDefender({
 }
 
 function CombatFxPool({ simRef }: { simRef: React.RefObject<SimState> }) {
-  const boltRefs = useRef<(Mesh | null)[]>([])
-  const burstRefs = useRef<(Mesh | null)[]>([])
-  const waveRing = useRef<Mesh>(null)
+  const reduced = useMemo(() => matchMedia('(prefers-reduced-motion: reduce)').matches, [])
+  const [effects, setEffects] = useState<PatchFxSpec[]>([])
+  const lastSyncRef = useRef(0)
 
   useFrame(() => {
     const sim = simRef.current
-    for (let i = 0; i < BOLT_POOL; i++) {
-      const mesh = boltRefs.current[i]
-      const b = sim.bolts[i]
-      if (!mesh || !b) continue
-      mesh.visible = b.active
-      if (!b.active) continue
-      const p = b.progress
-      const arc = Math.sin(p * Math.PI) * 0.55
-      mesh.position.set(
-        MathUtils.lerp(b.sx, b.tx, p),
-        MathUtils.lerp(b.sy, b.ty, p) + arc,
-        MathUtils.lerp(b.sz, b.tz, p),
-      )
-      mesh.scale.setScalar(b.scale)
-      ;(mesh.material as MeshBasicMaterial).color.set(b.color)
-    }
-    for (let i = 0; i < BURST_POOL; i++) {
-      const mesh = burstRefs.current[i]
-      const bu = sim.bursts[i]
-      if (!mesh || !bu) continue
-      mesh.visible = bu.active
-      if (!bu.active) continue
-      const p = bu.age / 0.45
-      mesh.position.set(bu.x, bu.y, bu.z)
-      mesh.scale.setScalar(Math.max(0.1, p * bu.maxRadius))
-      const mat = mesh.material as MeshBasicMaterial
-      mat.color.set(bu.color)
-      mat.opacity = Math.max(0, (1 - p) * 0.72)
-    }
-    if (waveRing.current) {
-      const sw = sim.shockwaveAge
-      waveRing.current.visible = sw < 1.0
-      if (sw < 1.0) {
-        const s = 0.6 + sw * 6.5
-        waveRing.current.scale.set(s, s, 1)
-        ;(waveRing.current.material as MeshBasicMaterial).opacity = Math.max(0, (1 - sw) * 0.85)
+    const now = performance.now()
+    let pruned = false
+    for (let i = sim.fxQueue.length - 1; i >= 0; i--) {
+      if (sim.fxQueue[i].expiresAt <= now) {
+        sim.fxQueue.splice(i, 1)
+        pruned = true
       }
+    }
+    if ((sim.fxDirty || pruned) && now - lastSyncRef.current >= 45) {
+      sim.fxDirty = false
+      lastSyncRef.current = now
+      setEffects(sim.fxQueue.map((entry) => entry.spec))
     }
   })
 
-  return (
-    <group>
-      {Array.from({ length: BOLT_POOL }, (_, i) => (
-        <mesh key={`bolt-${i}`} ref={(el) => { boltRefs.current[i] = el }} visible={false}>
-          <octahedronGeometry args={[0.14, 0]} />
-          <meshBasicMaterial color="#62ffe4" toneMapped={false} />
-        </mesh>
-      ))}
-      {Array.from({ length: BURST_POOL }, (_, i) => (
-        <mesh key={`burst-${i}`} ref={(el) => { burstRefs.current[i] = el }} visible={false} rotation={[-Math.PI / 2, 0, 0]}>
-          <ringGeometry args={[0.35, 1, 20]} />
-          <meshBasicMaterial color="#ff9240" transparent opacity={0.7} depthWrite={false} toneMapped={false} />
-        </mesh>
-      ))}
-      <mesh ref={waveRing} visible={false} position={[0, 0.25, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-        <ringGeometry args={[0.75, 1.0, 36]} />
-        <meshBasicMaterial color="#7efce4" transparent opacity={0.85} depthWrite={false} toneMapped={false} />
-      </mesh>
-    </group>
-  )
+  if (effects.length === 0) return null
+  return <SplatFxList effects={effects} reducedMotion={reduced} />
 }
 
 function HideoutCameraRig({ yaw, pitch, zoom }: { yaw: number; pitch: number; zoom: number }) {
@@ -888,12 +852,14 @@ function HideoutCameraRig({ yaw, pitch, zoom }: { yaw: number; pitch: number; zo
 function HideoutSimulation({
   hideout,
   heroPower,
+  heroElement,
   simRef,
   onSyncHud,
   onAutoRepairPulse,
 }: {
   hideout: HideoutState
   heroPower: number
+  heroElement?: string
   simRef: React.RefObject<SimState>
   onSyncHud: (kills: number, coreHp: number, coreMaxHp: number, towerHp: number[]) => void
   onAutoRepairPulse?: (shards: number) => void
@@ -902,6 +868,8 @@ function HideoutSimulation({
   hideoutRef.current = hideout
   const powerRef = useRef(heroPower)
   powerRef.current = heroPower
+  const elemRef = useRef(heroElement)
+  elemRef.current = heroElement
   const hudTimerRef = useRef(0)
 
   useFrame(({ clock }, rawDt) => {
@@ -917,29 +885,6 @@ function HideoutSimulation({
       const ratio = sim.coreMaxHp > 0 ? sim.coreHp / sim.coreMaxHp : 1
       sim.coreMaxHp = maxCore
       sim.coreHp = Math.min(maxCore, Math.round(maxCore * ratio))
-    }
-
-    if (sim.shockwaveAge < 1.2) sim.shockwaveAge += dt * 1.6
-
-    const spawnBolt = (sx: number, sy: number, sz: number, tx: number, ty: number, tz: number, color: string, scale = 1) => {
-      const b = sim.bolts.find((x) => !x.active)
-      if (!b) return
-      b.active = true
-      b.sx = sx; b.sy = sy; b.sz = sz
-      b.tx = tx; b.ty = ty; b.tz = tz
-      b.progress = 0
-      b.color = color
-      b.scale = scale
-    }
-
-    const spawnBurst = (x: number, y: number, z: number, color: string, maxRadius = 1.2) => {
-      const bu = sim.bursts.find((x) => !x.active)
-      if (!bu) return
-      bu.active = true
-      bu.x = x; bu.y = y; bu.z = z
-      bu.age = 0
-      bu.color = color
-      bu.maxRadius = maxRadius
     }
 
     // Campfire level scales enemy count, speed, HP, and Elite Mini-Bosses (gentle on empty Lv.0 clearing!)
@@ -973,14 +918,19 @@ function HideoutSimulation({
       sim.spawnTimer = Math.max(0.65, 2.05 - campLvl * 0.25 + Math.random() * 0.65)
     }
 
-    const damageEnemy = (target: EnemySlot, dmg: number, color: string, slow = false) => {
+    const damageEnemy = (target: EnemySlot, dmg: number, palette: PatchFxSpec['palette'], slow = false) => {
       target.hp -= dmg
       target.hitAt = msNow
       if (slow) target.slowUntil = msNow + 2500
       if (target.hp <= 0) {
         target.active = false
         sim.kills += 1
-        spawnBurst(target.x, 0.34, target.z, target.elite ? '#ffdf6b' : color, target.elite ? 1.85 : 1.15)
+        pushHideoutFx(sim, {
+          effect: target.elite ? 'explosions/plasma-explosion' : palette === 'fire' ? 'explosions/small-explosion' : 'arcane/star-nova',
+          palette: target.elite ? 'gold' : palette,
+          position: [target.x, 0.42, target.z],
+          size: target.elite ? 'medium' : 'small',
+        }, target.elite ? 950 : 620, true)
       }
     }
 
@@ -1013,7 +963,12 @@ function HideoutSimulation({
           // Enemy strikes the Central Campfire / Fortress Core!
           const strikeDmg = e.elite ? 22 : 8 + campLvl * 2
           sim.coreHp = Math.max(0, sim.coreHp - strikeDmg)
-          spawnBurst(0, 0.55, 0, '#ff4558', e.elite ? 1.9 : 1.25)
+          pushHideoutFx(sim, {
+            effect: 'explosions/small-explosion',
+            palette: 'fire',
+            position: [0, 0.65, 0],
+            size: e.elite ? 'medium' : 'small',
+          }, 750, true)
           e.active = false
         }
       } else {
@@ -1044,18 +999,37 @@ function HideoutSimulation({
       if (!target) continue
 
       const dmg = Math.round(def.baseDamage * (1 + (tower.level - 1) * 0.45) * wardMul)
-      spawnBolt(tx, 1.7, tz, target.x, 0.45, target.z, def.color, tower.type === 'flame' ? 1.45 : 1.0)
+      const towerFx: { effect: string; palette: PatchFxSpec['palette']; size: PatchFxSpec['size'] } =
+        tower.type === 'flame'
+          ? { effect: 'fire/fireball', palette: 'fire', size: 'medium' }
+          : tower.type === 'frost'
+            ? { effect: 'ice/ice-lance', palette: 'ice', size: 'small' }
+            : { effect: 'arcane/arcane-orb', palette: 'arcane', size: 'small' }
+      pushHideoutFx(sim, {
+        effect: towerFx.effect,
+        palette: towerFx.palette,
+        from: [tx, 1.75, tz],
+        to: [target.x, 0.45, target.z],
+        size: towerFx.size,
+        travelDuration: 0.36,
+      }, 420)
       sim.towerHp[padIdx] = Math.max(0, sim.towerHp[padIdx] - 1.4)
       if (def.splash > 0) {
-        spawnBurst(target.x, 0.25, target.z, def.color, def.splash)
+        pushHideoutFx(sim, {
+          effect: tower.type === 'frost' ? 'ice/frost-nova' : 'explosions/small-explosion',
+          palette: towerFx.palette,
+          position: [target.x, 0.32, target.z],
+          groundPlane: tower.type === 'frost',
+          size: 'medium',
+        }, 780, true)
         for (const other of sim.enemies) {
           if (!other.active) continue
           if (Math.hypot(other.x - target.x, other.z - target.z) <= def.splash) {
-            damageEnemy(other, dmg, def.color, def.slow > 0)
+            damageEnemy(other, dmg, towerFx.palette, def.slow > 0)
           }
         }
       } else {
-        damageEnemy(target, dmg, def.color, false)
+        damageEnemy(target, dmg, towerFx.palette, false)
       }
       sim.towerCooldowns[padIdx] = 1 / def.fireRate
     }
@@ -1079,8 +1053,21 @@ function HideoutSimulation({
           const [tx, , tz] = TOWER_PAD_COORDS[worstPad]
           const heal = Math.round((18 * conduitLvl) * (1 + hubLvl * 0.25))
           sim.towerHp[worstPad] = Math.min(100, sim.towerHp[worstPad] + heal)
-          spawnBolt(hx, 0.9, hz, tx, 0.9, tz, '#45ffb8', 1.35)
-          spawnBurst(tx, 0.5, tz, '#45ffb8', 1.1)
+          pushHideoutFx(sim, {
+            effect: 'holy/light-beam',
+            palette: 'heal',
+            beam: true,
+            from: [hx, 0.9, hz],
+            to: [tx, 0.9, tz],
+            size: 'small',
+            travelDuration: 0.45,
+          }, 500)
+          pushHideoutFx(sim, {
+            effect: 'holy/heal',
+            palette: 'heal',
+            position: [tx, 0.65, tz],
+            size: 'small',
+          }, 900, true)
           onAutoRepairPulse?.(1)
           sim.autoRepairTimer = 4.6
         } else {
@@ -1104,21 +1091,18 @@ function HideoutSimulation({
         sim.heroAim = [nearest.x, 0.55, nearest.z]
         sim.heroAttackAt = clockMs
         const dmg = Math.max(12, Math.round(powerRef.current * 0.85 + h.buildings.forge * 4))
-        spawnBolt(0.1, 1.05, 0.9, nearest.x, 0.45, nearest.z, '#94ffeb', 1.15)
-        damageEnemy(nearest, dmg, '#94ffeb', false)
+        const spell = elementToSpell(elemRef.current)
+        pushHideoutFx(sim, {
+          effect: spell.effect,
+          palette: spell.palette,
+          from: [0.15, 1.05, 1.15],
+          to: [nearest.x, 0.45, nearest.z],
+          size: 'small',
+          travelDuration: 0.34,
+        }, 420)
+        damageEnemy(nearest, dmg, spell.palette, false)
         sim.heroCooldown = 1.05
       }
-    }
-
-    for (const b of sim.bolts) {
-      if (!b.active) continue
-      b.progress += dt * 4.4
-      if (b.progress >= 1) b.active = false
-    }
-    for (const bu of sim.bursts) {
-      if (!bu.active) continue
-      bu.age += dt
-      if (bu.age >= 0.45) bu.active = false
     }
 
     // Sync HUD gently 3x per second (zero per-frame React overhead!)
@@ -1343,10 +1327,12 @@ function InteractivePads({
           }
           if (hit) {
             hit.hp -= 22
-            const bu = sim.bursts.find((x) => !x.active)
-            if (bu) {
-              bu.active = true; bu.x = hit.x; bu.y = 0.4; bu.z = hit.z; bu.age = 0; bu.color = '#ffe272'; bu.maxRadius = 0.9
-            }
+            pushHideoutFx(sim, {
+              effect: 'impacts/crit-hit',
+              palette: 'gold',
+              position: [hit.x, 0.45, hit.z],
+              size: 'small',
+            }, 520, true)
             if (hit.hp <= 0) {
               hit.active = false
               sim.kills += 1
@@ -1394,12 +1380,9 @@ export function HideoutScene3D({
       active: false, breed, elite: false, lane: 0, waypoint: 1, x: 0, z: -5, yaw: 0,
       hp: 40, maxHp: 40, slowUntil: 0, hitAt: 0, phase: 0, fold: 0, age: 0,
     })),
-    bolts: Array.from({ length: BOLT_POOL }, () => ({
-      active: false, sx: 0, sy: 0, sz: 0, tx: 0, ty: 0, tz: 0, progress: 0, color: '#62ffe4', scale: 1,
-    })),
-    bursts: Array.from({ length: BURST_POOL }, () => ({
-      active: false, x: 0, y: 0, z: 0, age: 0, color: '#ff9240', maxRadius: 1,
-    })),
+    fxQueue: [],
+    fxSeq: 0,
+    fxDirty: false,
     towerCooldowns: TOWER_PAD_COORDS.map(() => 0),
     towerHp: TOWER_PAD_COORDS.map(() => 100),
     coreHp: fortressMaxHp(hideout.buildings.campfire, hideout),
@@ -1407,7 +1390,6 @@ export function HideoutScene3D({
     autoRepairTimer: 2.0,
     heroCooldown: 0.4,
     spawnTimer: 0.8,
-    shockwaveAge: 99,
     kills: 0,
     heroAttackAt: -Infinity,
     heroAim: [0, 0.6, -2],
@@ -1440,10 +1422,12 @@ export function HideoutScene3D({
     const heal = Math.round(35 * (1 + hubLvl * 0.25))
     sim.towerHp[padIndex] = Math.min(100, (sim.towerHp[padIndex] ?? 100) + heal)
     const [tx, , tz] = TOWER_PAD_COORDS[padIndex]
-    const bu = sim.bursts.find((x) => !x.active)
-    if (bu) {
-      bu.active = true; bu.x = tx; bu.y = 0.55; bu.z = tz; bu.age = 0; bu.color = '#45ffb8'; bu.maxRadius = 1.25
-    }
+    pushHideoutFx(sim, {
+      effect: 'holy/heal',
+      palette: 'heal',
+      position: [tx, 0.6, tz],
+      size: 'small',
+    }, 950, true)
     const nextSnap = sim.towerHp.map((v) => Math.round(v))
     setTowerHpSnap(nextSnap)
     onTowerHpSnapshot?.(nextSnap)
@@ -1452,13 +1436,20 @@ export function HideoutScene3D({
   function handleRebuildCore() {
     const sim = simRef.current
     sim.coreHp = sim.coreMaxHp
-    sim.shockwaveAge = 0
+    pushHideoutFx(sim, {
+      effect: 'holy/sunburst',
+      palette: 'gold',
+      position: [0, 0.35, 0],
+      groundPlane: true,
+      size: 'large',
+    }, 1150, true)
     for (const e of sim.enemies) e.active = false
     setCoreHp(sim.coreMaxHp)
   }
 
   const grid = useMemo(() => powerGridStats(hideout), [hideout])
   const primaryHero = useMemo(() => heroes.find((r) => r.hero.id === activeHeroId) ?? heroes[0] ?? null, [heroes, activeHeroId])
+  const primaryElement = useMemo(() => assembleCard(primaryHero?.draft ?? starterDraft).element?.label, [primaryHero])
   const secondaryHero = useMemo(() => (heroes.length < 2 ? null : heroes.find((r) => r.hero.id !== primaryHero?.hero.id) ?? null), [heroes, primaryHero])
   const heroPower = primaryHero ? heroExpeditionPower(primaryHero) : 16
   const waveCooldownLeftMs = Math.max(0, WAVE_CLAIM_COOLDOWN_MS - (now - (hideout.lastWaveClaimAt || 0)))
@@ -1467,7 +1458,19 @@ export function HideoutScene3D({
   async function triggerShockwave() {
     if (!waveReady) return
     const sim = simRef.current
-    sim.shockwaveAge = 0
+    pushHideoutFx(sim, {
+      effect: 'holy/sunburst',
+      palette: 'gold',
+      position: [0, 0.35, 0],
+      groundPlane: true,
+      size: 'large',
+    }, 1250, true)
+    pushHideoutFx(sim, {
+      effect: 'arcane/star-fall',
+      palette: 'arcane',
+      position: [0, 0.5, 0],
+      size: 'large',
+    }, 1100, true)
     for (const e of sim.enemies) {
       if (e.active) { e.active = false; sim.kills += 1 }
     }
@@ -1542,6 +1545,7 @@ export function HideoutScene3D({
             <HideoutSimulation
               hideout={hideout}
               heroPower={heroPower}
+              heroElement={primaryElement}
               simRef={simRef}
               onAutoRepairPulse={onAutoRepairPulse}
               onSyncHud={(k, chp, cmax, thp) => {

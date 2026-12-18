@@ -5,7 +5,7 @@ import { tiers } from '../cards/heroes.mjs'
 import { workshopFetch } from '../cards/practice'
 import {
   CHEST_SHARDS_PER_CHEST,
-  DAILY_HIDEOUT_COIN_CAP_CENTS,
+  dailyHideoutCoinCapCents,
   DUST_REFINE_SHARD_COST,
   dustRefineYield,
   FACTORY_MACHINE_IDS,
@@ -696,9 +696,9 @@ export default function HideoutRoom({ profileId, state, onStateChange }: Props) 
           <div className="hideout-res-pill"><span>🔷 Voimakiteet</span><strong>{hideout.factory.crystals}</strong></div>
           <div className="hideout-res-pill"><span>✨ Pöly</span><strong>{hideout.dust}</strong></div>
           <div className="hideout-res-pill"><span>🗝️ Arkku</span><strong>{hideout.chestFragments}/{CHEST_SHARDS_PER_CHEST}</strong></div>
-          <div className="hideout-res-pill">
+          <div className="hideout-res-pill" title="Nousee Päärakennuksen tason mukaan: Lv.1 0,75 · Lv.2 1 · Lv.3 2 · Lv.4 4 · Lv.5 6 🪙/pv">
             <span>🪙 Päivän katto</span>
-            <strong>{fmtCoins(hideout.dailyGoldCents)} / {fmtCoins(DAILY_HIDEOUT_COIN_CAP_CENTS)}</strong>
+            <strong>{fmtCoins(hideout.dailyGoldCents)} / {fmtCoins(dailyHideoutCoinCapCents(hideout.buildings.campfire))}</strong>
           </div>
         </div>
       </header>

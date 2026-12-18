@@ -5,7 +5,13 @@
  * Zero external dependencies so it runs identically on HP705 Node 24 and Vite/React.
  */
 
-export const DAILY_HIDEOUT_COIN_CAP_CENTS = 75 // 0.75 🪙 / day max across all hideout sources
+export const DAILY_HIDEOUT_COIN_CAP_CENTS = 75 // Base (Lv.0-1) 0.75 🪙 / day
+export const DAILY_HIDEOUT_COIN_CAP_BY_LEVEL = [75, 75, 100, 200, 400, 600] // Lv.0-1: 0.75, Lv.2: 1, Lv.3: 2, Lv.4: 4, Lv.5: 6 🪙/pv
+
+export function dailyHideoutCoinCapCents(campfireLevel = 1) {
+  const lvl = Math.max(0, Math.min(MAX_HIDEOUT_LEVEL, Math.floor(Number(campfireLevel) || 0)))
+  return DAILY_HIDEOUT_COIN_CAP_BY_LEVEL[lvl] ?? DAILY_HIDEOUT_COIN_CAP_CENTS
+}
 export const MAX_HIDEOUT_LEVEL = 5
 export const MAX_TOWER_LEVEL = 3
 export const TOWER_PAD_COUNT = 6
@@ -45,11 +51,11 @@ export const HIDEOUT_BUILDINGS = {
     id: 'campfire',
     name: 'Nuotio → Linnoitus',
     icon: '🏰',
-    summary: 'Keskirakennus! Kehittyy nuotiosta kivitorniksi ja kultalinnaksi. Nostaa max-tasoa, virtaa, HP:ta ja avaa muut rakennukset.',
+    summary: 'Keskirakennus! Kehittyy nuotiosta kivitorniksi ja kultalinnaksi. Nostaa päivän kolikkokattoa (0,75→6 🪙), max-tasoa, virtaa ja HP:ta.',
     effectByLevel: (lvl) =>
       lvl <= 0
         ? 'Ei rakennettu — rakenna ensin keskirakennus Lv.1!'
-        : `Linnoitus Lv.${lvl} (${fortressMaxHp(lvl)} HP) · Offline ${4 + (clampLevel(lvl) - 1) * 2} h · ${baseCampfirePowerMW(lvl)} MW`,
+        : `Linnoitus Lv.${lvl} (${fortressMaxHp(lvl)} HP) · Katto ${(dailyHideoutCoinCapCents(lvl) / 100).toFixed(2).replace('.', ',')} 🪙/pv · Offline ${4 + (clampLevel(lvl) - 1) * 2} h · ${baseCampfirePowerMW(lvl)} MW`,
   },
   mine: {
     id: 'mine',
@@ -950,7 +956,7 @@ export function normalizeHideout(raw, now = Date.now()) {
     lastCollectedAt,
     patrol,
     dailyGoldDay: today,
-    dailyGoldCents: sameDay ? Math.max(0, Math.min(DAILY_HIDEOUT_COIN_CAP_CENTS, Math.floor(Number(src.dailyGoldCents) || 0))) : 0,
+    dailyGoldCents: sameDay ? Math.max(0, Math.min(dailyHideoutCoinCapCents(buildings.campfire), Math.floor(Number(src.dailyGoldCents) || 0))) : 0,
     lastWaveClaimAt: Math.max(0, Math.floor(Number(src.lastWaveClaimAt) || 0)),
     wavesCleared: Math.max(0, Math.floor(Number(src.wavesCleared) || 0)),
     totalPatrols: Math.max(0, Math.floor(Number(src.totalPatrols) || 0)),
@@ -961,7 +967,8 @@ export function normalizeHideout(raw, now = Date.now()) {
 export function remainingDailyCoinCents(hideout, now = Date.now()) {
   const today = hideoutDayKey(now)
   const spentToday = hideout.dailyGoldDay === today ? (hideout.dailyGoldCents || 0) : 0
-  return Math.max(0, DAILY_HIDEOUT_COIN_CAP_CENTS - spentToday)
+  const cap = dailyHideoutCoinCapCents(hideout?.buildings?.campfire ?? 1)
+  return Math.max(0, cap - spentToday)
 }
 
 export function pendingPassiveYield(hideout, now = Date.now()) {

@@ -92,8 +92,25 @@ export function createChatBotManager({
   const savedSettings = readTokenFile(dir, 'settings') ?? {}
   let configuredTwitchLogin = String(env.TWITCH_CHAT_BROADCASTER_LOGIN || savedSettings.twitchLogin || '').trim().toLowerCase()
   let configuredKickId = Number(env.KICK_CHAT_BROADCASTER_ID || savedSettings.kickId)
-  let messagesEnabled = savedSettings.messagesEnabled !== false
+  const legacyMessagesEnabled = savedSettings.messagesEnabled !== false
+  let twitchMessagesEnabled = savedSettings.twitchMessagesEnabled !== undefined
+    ? savedSettings.twitchMessagesEnabled !== false
+    : legacyMessagesEnabled
+  let kickMessagesEnabled = savedSettings.kickMessagesEnabled !== undefined
+    ? savedSettings.kickMessagesEnabled !== false
+    : legacyMessagesEnabled
   let twitchChannelCache = null
+
+  function persistSettings() {
+    const kickRaw = Number.isSafeInteger(configuredKickId) && configuredKickId > 0 ? String(configuredKickId) : ''
+    writeTokenFile(dir, 'settings', {
+      twitchLogin: configuredTwitchLogin,
+      kickId: kickRaw,
+      messagesEnabled: twitchMessagesEnabled || kickMessagesEnabled,
+      twitchMessagesEnabled,
+      kickMessagesEnabled,
+    })
+  }
   const kickChannelId = () => Number.isSafeInteger(configuredKickId) && configuredKickId > 0 ? configuredKickId : kickGrant?.user_id
 
   // --- Twitch runtime ---
@@ -485,11 +502,12 @@ export function createChatBotManager({
   function statusPayload() {
     return {
       redirect: redirectUri,
-      messagesEnabled,
+      messagesEnabled: twitchMessagesEnabled || kickMessagesEnabled,
       twitch: {
         available: twitchAvailable,
         connected: Boolean(twitchAvailable && twitchGrant?.access_token),
         listening: Boolean(twitchActive?.subscription),
+        messagesEnabled: twitchMessagesEnabled,
         login: twitchGrant?.login ?? null,
         channel: configuredTwitchLogin || twitchGrant?.login || null,
         channelSetting: configuredTwitchLogin,
@@ -503,6 +521,7 @@ export function createChatBotManager({
         available: kickAvailable,
         connected: Boolean(kickAvailable && kickGrant?.access_token),
         listening: Boolean(kickSubscriptionId),
+        messagesEnabled: kickMessagesEnabled,
         name: kickGrant?.name ?? null,
         channelId: kickChannelId() ?? null,
         channelSetting: Number.isSafeInteger(configuredKickId) && configuredKickId > 0 ? String(configuredKickId) : '',
@@ -523,9 +542,8 @@ export function createChatBotManager({
   }
 
   async function sendAll(text) {
-    if (!messagesEnabled) return
-    const providers = connectedProviders()
-    if (!providers.length) throw new Error('Ei yhdistettyä chattibottia.')
+    const providers = connectedProviders().filter(p => p === 'twitch' ? twitchMessagesEnabled : kickMessagesEnabled)
+    if (!providers.length) return
     const tasks = providers.map(p => p === 'twitch' ? sendTwitch(text) : sendKick(text))
     const results = await Promise.allSettled(tasks)
     if (!results.some(r => r.status === 'fulfilled')) {
@@ -595,14 +613,19 @@ export function createChatBotManager({
       configuredTwitchLogin = login
       configuredKickId = kickRaw ? Number(kickRaw) : NaN
       twitchChannelCache = null
-      writeTokenFile(dir, 'settings', { twitchLogin: login, kickId: kickRaw, messagesEnabled })
+      persistSettings()
       if (started && twitchAvailable && twitchGrant?.access_token) void connectTwitchSocket()
       return new Response(JSON.stringify({ ok: true, status: statusPayload() }), { status: 200, headers })
     }
     if (action === 'messages') {
-      messagesEnabled = body?.enabled !== false
-      const kickRaw = Number.isSafeInteger(configuredKickId) && configuredKickId > 0 ? String(configuredKickId) : ''
-      writeTokenFile(dir, 'settings', { twitchLogin: configuredTwitchLogin, kickId: kickRaw, messagesEnabled })
+      const enabled = body?.enabled !== false
+      if (provider === 'twitch') twitchMessagesEnabled = enabled
+      else if (provider === 'kick') kickMessagesEnabled = enabled
+      else {
+        twitchMessagesEnabled = enabled
+        kickMessagesEnabled = enabled
+      }
+      persistSettings()
       return new Response(JSON.stringify({ ok: true, status: statusPayload() }), { status: 200, headers })
     }
     if (action === 'disconnect') {
@@ -728,7 +751,11 @@ export function createChatBotManager({
       } catch { return [] }
     },
     send: sendAll,
-    isMessagesEnabled: () => messagesEnabled,
+    isMessagesEnabled: (provider) => provider === 'twitch'
+      ? twitchMessagesEnabled
+      : provider === 'kick'
+        ? kickMessagesEnabled
+        : (twitchMessagesEnabled || kickMessagesEnabled),
     handleAdminRequest,
     handleKickWebhook,
     status: statusPayload,

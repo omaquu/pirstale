@@ -84,8 +84,8 @@ type BotProvider = 'twitch' | 'kick'
 type BotStatus = {
   redirect: string
   messagesEnabled?: boolean
-  twitch: { available: boolean; connected: boolean; listening: boolean; login: string | null; channel?: string | null; clientId: string | null; authorize: string; scope: string }
-  kick: { available: boolean; connected: boolean; listening: boolean; name: string | null; channelSetting?: string; clientId: string | null; authorize: string; scope: string }
+  twitch: { available: boolean; connected: boolean; listening: boolean; messagesEnabled?: boolean; login: string | null; channel?: string | null; clientId: string | null; authorize: string; scope: string }
+  kick: { available: boolean; connected: boolean; listening: boolean; messagesEnabled?: boolean; name: string | null; channelSetting?: string; clientId: string | null; authorize: string; scope: string }
 }
 const BOT_PENDING_KEY = 'pirstale.chatbot.pending'
 const BOT_ENDPOINT = '/api/workshop/table?chat_bot=1'
@@ -170,16 +170,17 @@ export function ChatBotCard() {
     setBusy(false)
   }
 
-  async function toggleMessages(enabled: boolean) {
+  async function toggleMessages(provider: BotProvider, enabled: boolean) {
     setBusy(true)
+    const label = provider === 'twitch' ? 'Twitch' : 'Kick'
     const res = await botCall({
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'messages', enabled }),
+      body: JSON.stringify({ action: 'messages', provider, enabled }),
     })
     if (res.body?.status) setStatus(res.body.status)
     setMessage(res.ok
-      ? (enabled ? 'Botin chat-viestit otettu käyttöön.' : 'Botin chat-viestit pois käytöstä (chattikomennot toimivat silti).')
+      ? (enabled ? `${label}-botin chat-viestit otettu käyttöön.` : `${label}-botin chat-viestit pois käytöstä (komennot toimivat silti).`)
       : (res.body?.error ?? 'Asetuksen tallennus epäonnistui.'))
     setBusy(false)
   }
@@ -208,15 +209,24 @@ export function ChatBotCard() {
           <small>Kirjaudu botti-tilillä (voi olla moderaattori, ei tarvitse olla kanavan omistaja): botti lähettää arkku-/!join-viestit chattiin ja kuuntelee !claim / !join. Ei tarvitse SSH:ta.</small>
         </div>
       </div>
-      <div className="admin-quick-bar" style={{ marginTop: 10, flexWrap: 'wrap' }}>
+      <div className="admin-quick-bar" style={{ marginTop: 10, flexWrap: 'wrap', gap: 14 }}>
         <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontWeight: 600 }}>
           <input
             type="checkbox"
             disabled={busy || !status}
-            checked={status?.messagesEnabled !== false}
-            onChange={e => void toggleMessages(e.currentTarget.checked)}
+            checked={status?.twitch.messagesEnabled !== false}
+            onChange={e => void toggleMessages('twitch', e.currentTarget.checked)}
           />
-          💬 Botin chat-viestit käytössä {status?.messagesEnabled === false ? '(mykistetty)' : ''}
+          💬 Twitch-chat viestit {status?.twitch.messagesEnabled === false ? '(mykistetty)' : ''}
+        </label>
+        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontWeight: 600 }}>
+          <input
+            type="checkbox"
+            disabled={busy || !status}
+            checked={status?.kick.messagesEnabled !== false}
+            onChange={e => void toggleMessages('kick', e.currentTarget.checked)}
+          />
+          💬 Kick-chat viestit {status?.kick.messagesEnabled === false ? '(mykistetty)' : ''}
         </label>
       </div>
       <div className="admin-quick-bar" style={{ marginTop: 8, flexWrap: 'wrap' }}>

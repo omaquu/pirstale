@@ -186,10 +186,11 @@ const bridgeChat = {
     return list
   },
   async send(text) {
-    if (!chatBots.isMessagesEnabled()) return
     const targets = []
-    if (chat) targets.push(chat.send(text))
-    if (chatBots.hasAny()) targets.push(chatBots.send(text))
+    for (const [name, instance] of chats) {
+      if (chatBots.isMessagesEnabled(name)) targets.push(instance.send(text))
+    }
+    if (chatBots.hasAny() && chatBots.isMessagesEnabled()) targets.push(chatBots.send(text))
     if (!targets.length) return
     const results = await Promise.allSettled(targets)
     if (!results.some(r => r.status === 'fulfilled')) throw new Error('All chat sends failed')

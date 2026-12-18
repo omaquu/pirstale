@@ -83,6 +83,7 @@ async function requestTriggerLootbox(): Promise<{ ok: boolean; message: string; 
 type BotProvider = 'twitch' | 'kick'
 type BotStatus = {
   redirect: string
+  messagesEnabled?: boolean
   twitch: { available: boolean; connected: boolean; listening: boolean; login: string | null; channel?: string | null; clientId: string | null; authorize: string; scope: string }
   kick: { available: boolean; connected: boolean; listening: boolean; name: string | null; channelSetting?: string; clientId: string | null; authorize: string; scope: string }
 }
@@ -169,6 +170,20 @@ export function ChatBotCard() {
     setBusy(false)
   }
 
+  async function toggleMessages(enabled: boolean) {
+    setBusy(true)
+    const res = await botCall({
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'messages', enabled }),
+    })
+    if (res.body?.status) setStatus(res.body.status)
+    setMessage(res.ok
+      ? (enabled ? 'Botin chat-viestit otettu käyttöön.' : 'Botin chat-viestit pois käytöstä (chattikomennot toimivat silti).')
+      : (res.body?.error ?? 'Asetuksen tallennus epäonnistui.'))
+    setBusy(false)
+  }
+
   async function act(action: 'disconnect' | 'test', provider?: BotProvider) {
     setBusy(true)
     const res = await botCall({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, provider: provider ?? 'both' }) })
@@ -194,6 +209,17 @@ export function ChatBotCard() {
         </div>
       </div>
       <div className="admin-quick-bar" style={{ marginTop: 10, flexWrap: 'wrap' }}>
+        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontWeight: 600 }}>
+          <input
+            type="checkbox"
+            disabled={busy || !status}
+            checked={status?.messagesEnabled !== false}
+            onChange={e => void toggleMessages(e.currentTarget.checked)}
+          />
+          💬 Botin chat-viestit käytössä {status?.messagesEnabled === false ? '(mykistetty)' : ''}
+        </label>
+      </div>
+      <div className="admin-quick-bar" style={{ marginTop: 8, flexWrap: 'wrap' }}>
         {rows.map(([provider, label, who]) => {
           const info = status![provider]
           return (

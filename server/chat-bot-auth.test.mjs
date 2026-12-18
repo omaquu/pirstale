@@ -100,6 +100,32 @@ test('chat-bot-auth enforces admin token, persists Twitch and Kick grants, and s
   assert.equal(sent[0].provider, 'twitch')
   assert.equal(sent[1].provider, 'kick')
 
+  // Disable bot chat messages and verify persistence across reload + send() suppression
+  const muteRes = await reloaded.handleAdminRequest(new Request('http://127.0.0.1/api/workshop/table?chat_bot=1', {
+    method: 'POST', headers: adminHeaders,
+    body: JSON.stringify({ action: 'messages', enabled: false }),
+  }), cors)
+  assert.equal(muteRes.status, 200)
+  assert.equal((await muteRes.json()).status.messagesEnabled, false)
+  assert.equal(reloaded.isMessagesEnabled(), false)
+  await reloaded.send('ei pitaisi lahtea')
+  assert.equal(sent.length, 2)
+
+  const reloadedMuted = createChatBotManager({ env, fetchImpl: fakeFetch, WebSocketImpl: null })
+  assert.equal(reloadedMuted.isMessagesEnabled(), false)
+  assert.equal(reloadedMuted.status().messagesEnabled, false)
+  await reloadedMuted.send('edelleen mykistetty')
+  assert.equal(sent.length, 2)
+
+  const unmuteRes = await reloadedMuted.handleAdminRequest(new Request('http://127.0.0.1/api/workshop/table?chat_bot=1', {
+    method: 'POST', headers: adminHeaders,
+    body: JSON.stringify({ action: 'messages', enabled: true }),
+  }), cors)
+  assert.equal(unmuteRes.status, 200)
+  assert.equal(reloadedMuted.isMessagesEnabled(), true)
+  await reloadedMuted.send('taas kaytossa')
+  assert.equal(sent.length, 4)
+
   const discRes = await reloaded.handleAdminRequest(new Request('http://127.0.0.1/api/workshop/table?chat_bot=1', {
     method: 'POST', headers: adminHeaders,
     body: JSON.stringify({ action: 'disconnect', provider: 'twitch' }),

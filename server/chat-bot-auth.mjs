@@ -92,6 +92,7 @@ export function createChatBotManager({
   const savedSettings = readTokenFile(dir, 'settings') ?? {}
   let configuredTwitchLogin = String(env.TWITCH_CHAT_BROADCASTER_LOGIN || savedSettings.twitchLogin || '').trim().toLowerCase()
   let configuredKickId = Number(env.KICK_CHAT_BROADCASTER_ID || savedSettings.kickId)
+  let messagesEnabled = savedSettings.messagesEnabled !== false
   let twitchChannelCache = null
   const kickChannelId = () => Number.isSafeInteger(configuredKickId) && configuredKickId > 0 ? configuredKickId : kickGrant?.user_id
 
@@ -484,6 +485,7 @@ export function createChatBotManager({
   function statusPayload() {
     return {
       redirect: redirectUri,
+      messagesEnabled,
       twitch: {
         available: twitchAvailable,
         connected: Boolean(twitchAvailable && twitchGrant?.access_token),
@@ -521,6 +523,7 @@ export function createChatBotManager({
   }
 
   async function sendAll(text) {
+    if (!messagesEnabled) return
     const providers = connectedProviders()
     if (!providers.length) throw new Error('Ei yhdistettyä chattibottia.')
     const tasks = providers.map(p => p === 'twitch' ? sendTwitch(text) : sendKick(text))
@@ -592,8 +595,14 @@ export function createChatBotManager({
       configuredTwitchLogin = login
       configuredKickId = kickRaw ? Number(kickRaw) : NaN
       twitchChannelCache = null
-      writeTokenFile(dir, 'settings', { twitchLogin: login, kickId: kickRaw })
+      writeTokenFile(dir, 'settings', { twitchLogin: login, kickId: kickRaw, messagesEnabled })
       if (started && twitchAvailable && twitchGrant?.access_token) void connectTwitchSocket()
+      return new Response(JSON.stringify({ ok: true, status: statusPayload() }), { status: 200, headers })
+    }
+    if (action === 'messages') {
+      messagesEnabled = body?.enabled !== false
+      const kickRaw = Number.isSafeInteger(configuredKickId) && configuredKickId > 0 ? String(configuredKickId) : ''
+      writeTokenFile(dir, 'settings', { twitchLogin: configuredTwitchLogin, kickId: kickRaw, messagesEnabled })
       return new Response(JSON.stringify({ ok: true, status: statusPayload() }), { status: 200, headers })
     }
     if (action === 'disconnect') {
@@ -719,6 +728,7 @@ export function createChatBotManager({
       } catch { return [] }
     },
     send: sendAll,
+    isMessagesEnabled: () => messagesEnabled,
     handleAdminRequest,
     handleKickWebhook,
     status: statusPayload,

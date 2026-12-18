@@ -186,6 +186,7 @@ const bridgeChat = {
     return list
   },
   async send(text) {
+    if (!chatBots.isMessagesEnabled()) return
     const targets = []
     if (chat) targets.push(chat.send(text))
     if (chatBots.hasAny()) targets.push(chatBots.send(text))

@@ -54,6 +54,9 @@ import {
   CHEST_SHARDS_PER_CHEST,
   computePatrolRewards,
   computeWaveReward,
+  computeWorldMineHit,
+  computeWorldMobLoot,
+  describeOpenWorldChunk,
   DUST_REFINE_SHARD_COST,
   dustRefineYield,
   FACTORY_MACHINE_IDS,
@@ -69,6 +72,7 @@ import {
   normalizeHideout,
   PATROL_MISSIONS,
   patrolHeroSlots,
+  pendingAfkMiningYield,
   pendingPassiveYield,
   remainingDailyCoinCents,
   repairKitCost,
@@ -83,6 +87,9 @@ import {
   WORKER_DEFS,
   WORKER_IDS,
   workerHireCost,
+  WORLD_KILL_COOLDOWN_MS,
+  WORLD_MINE_COOLDOWN_MS,
+  WORLD_NODE_KINDS,
 } from '../src/player/hideout.mjs'
 import { drawHero, heroUltimateOf, lilithHero, starterHero, tiers } from '../src/cards/heroes.mjs'
 import { fixedHero, usvavala, usvaPack } from '../src/cards/usvavala.mjs'
@@ -4082,6 +4089,121 @@ export function createWorkshopEngine({
         return respond({
           ...privateData(nextProfile),
           hideoutResult: { kind: 'repair_conduit_pulse', shardsSpent: shardCost },
+        })
+      }
+
+      if (actionKind === 'world_mob_kill') {
+        const sinceLast = now - (hideout.lastWorldKillAt ?? 0)
+        if (sinceLast < WORLD_KILL_COOLDOWN_MS) {
+          return { status: 429, body: { error: 'Liian nopea mob-tappo.', retryAfterMs: WORLD_KILL_COOLDOWN_MS - sinceLast } }
+        }
+        const chunk = describeOpenWorldChunk(input?.chunkX, input?.chunkY)
+        const elite = Boolean(input?.elite) && chunk.danger >= 2
+        const loot = computeWorldMobLoot(chunk.danger, elite)
+        const { grantedCents, nextDailyCents, nextGold } = addDailyCoins(loot.goldCents)
+        const nextHideout = {
+          ...hideout,
+          shards: hideout.shards + loot.shards,
+          dust: hideout.dust + loot.dust,
+          chestFragments: hideout.chestFragments + loot.chestFragments,
+          factory: { ...hideout.factory, ore: hideout.factory.ore + loot.ore },
+          dailyGoldDay: today,
+          dailyGoldCents: nextDailyCents,
+          lastWorldKillAt: now,
+          worldKills: (hideout.worldKills ?? 0) + 1,
+        }
+        const nextProfile = { ...profile, gold: nextGold, hideout: nextHideout }
+        await storage.setProfile(key, nextProfile)
+        return respond({
+          ...privateData(nextProfile),
+          hideoutResult: {
+            kind: 'world_mob_kill',
+            elite,
+            goldCents: grantedCents,
+            shards: loot.shards,
+            ore: loot.ore,
+            dust: loot.dust,
+            chestFragments: loot.chestFragments,
+          },
+        })
+      }
+
+      if (actionKind === 'world_mine_hit') {
+        const sinceLast = now - (hideout.lastWorldMineAt ?? 0)
+        if (sinceLast < WORLD_MINE_COOLDOWN_MS) {
+          return { status: 429, body: { error: 'Louhinta latautuu.', retryAfterMs: WORLD_MINE_COOLDOWN_MS - sinceLast } }
+        }
+        const chunk = describeOpenWorldChunk(input?.chunkX, input?.chunkY)
+        const nodeKind = WORLD_NODE_KINDS.includes(input?.nodeKind) ? input.nodeKind : 'ore'
+        const loot = computeWorldMineHit(nodeKind, chunk.danger)
+        const nextHideout = {
+          ...hideout,
+          shards: hideout.shards + loot.shards,
+          dust: hideout.dust + loot.dust,
+          factory: { ...hideout.factory, ore: hideout.factory.ore + loot.ore },
+          lastWorldMineAt: now,
+        }
+        const nextProfile = { ...profile, hideout: nextHideout }
+        await storage.setProfile(key, nextProfile)
+        return respond({
+          ...privateData(nextProfile),
+          hideoutResult: { kind: 'world_mine_hit', nodeKind, ...loot },
+        })
+      }
+
+      if (actionKind === 'world_start_afk_mining') {
+        const chunk = describeOpenWorldChunk(input?.chunkX, input?.chunkY)
+        const nodeKind = WORLD_NODE_KINDS.includes(input?.nodeKind) ? input.nodeKind : 'ore'
+        const nodeMatch = chunk.nodes.find((n) => n.kind === nodeKind) ?? chunk.nodes[0]
+        const activeHeroRow = selected(profile)
+        const heroName = activeHeroRow?.hero?.name ?? 'Usvavartija'
+        const heroPower = activeHeroRow ? heroExpeditionPower(activeHeroRow) : 14
+        const worldMining = {
+          chunkX: chunk.cx,
+          chunkY: chunk.cy,
+          biome: chunk.biomeId,
+          nodeKind: nodeMatch.kind,
+          nodeName: nodeMatch.name,
+          danger: chunk.danger,
+          heroName,
+          heroPower,
+          startedAt: now,
+        }
+        const nextHideout = { ...hideout, worldMining }
+        const nextProfile = { ...profile, hideout: nextHideout }
+        await storage.setProfile(key, nextProfile)
+        return respond({
+          ...privateData(nextProfile),
+          hideoutResult: { kind: 'world_start_afk_mining', nodeName: worldMining.nodeName, heroName, biome: chunk.biome.name },
+        })
+      }
+
+      if (actionKind === 'world_collect_afk_mining') {
+        if (!hideout.worldMining) return { status: 409, body: { error: 'Hahmo ei ole AFK-louhimassa.' } }
+        const stop = Boolean(input?.stop)
+        const pending = pendingAfkMiningYield(hideout, now)
+        const { grantedCents, nextDailyCents, nextGold } = addDailyCoins(pending.goldCents)
+        const nextHideout = {
+          ...hideout,
+          shards: hideout.shards + pending.shards,
+          dust: hideout.dust + pending.dust,
+          factory: { ...hideout.factory, ore: hideout.factory.ore + pending.ore },
+          dailyGoldDay: today,
+          dailyGoldCents: nextDailyCents,
+          worldMining: stop ? null : { ...hideout.worldMining, startedAt: now },
+        }
+        const nextProfile = { ...profile, gold: nextGold, hideout: nextHideout }
+        await storage.setProfile(key, nextProfile)
+        return respond({
+          ...privateData(nextProfile),
+          hideoutResult: {
+            kind: 'world_collect_afk_mining',
+            stopped: stop,
+            shards: pending.shards,
+            ore: pending.ore,
+            dust: pending.dust,
+            goldCents: grantedCents,
+          },
         })
       }
 

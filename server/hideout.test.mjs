@@ -274,4 +274,38 @@ test('Usvakätkö Hideout: passive collect, daily coin cap, campfire gate, patro
   const buildQBelt = await postHideout({ kind: 'upgrade_sector_building', buildingId: 'quarry_belt' })
   assert.equal(buildQBelt.status, 200)
   assert.equal(buildQBelt.body.hideout.sectors.buildings.quarry_belt, 1)
+
+  // 11. Procedural Open World: mob kill (+0.01 gold), manual mining, & persistent offline AFK mining
+  const resetCap = readProfile(db, p1)
+  resetCap.hideout.dailyGoldCents = 0
+  seedProfile(db, p1, resetCap)
+
+  const mobKill = await postHideout({ kind: 'world_mob_kill', chunkX: 2, chunkY: -1, elite: false })
+  assert.equal(mobKill.status, 200)
+  assert.equal(mobKill.body.hideoutResult.goldCents, 1)
+  assert.equal(mobKill.body.hideout.worldKills, 1)
+
+  // Rate limit blocks immediate repeat kill
+  const mobKillSpam = await postHideout({ kind: 'world_mob_kill', chunkX: 2, chunkY: -1, elite: false })
+  assert.equal(mobKillSpam.status, 429)
+
+  const mineHit = await postHideout({ kind: 'world_mine_hit', chunkX: 2, chunkY: -1, nodeKind: 'ore' })
+  assert.equal(mineHit.status, 200)
+  assert.ok(mineHit.body.hideoutResult.ore >= 4)
+
+  // Start AFK offline mining, close page (fast-forward 2 hours in SQLite), and collect & stop!
+  const startAfk = await postHideout({ kind: 'world_start_afk_mining', chunkX: 3, chunkY: 2, nodeKind: 'shards' })
+  assert.equal(startAfk.status, 200)
+  assert.equal(startAfk.body.hideout.worldMining.chunkX, 3)
+  assert.equal(startAfk.body.hideout.worldMining.nodeKind, 'shards')
+
+  const afkProf = readProfile(db, p1)
+  afkProf.hideout.worldMining.startedAt = Date.now() - 2 * 3600_000
+  seedProfile(db, p1, afkProf)
+
+  const collectAfk = await postHideout({ kind: 'world_collect_afk_mining', stop: true })
+  assert.equal(collectAfk.status, 200)
+  assert.ok(collectAfk.body.hideoutResult.shards >= 40)
+  assert.ok(collectAfk.body.hideoutResult.goldCents >= 1)
+  assert.equal(collectAfk.body.hideout.worldMining, null)
 })

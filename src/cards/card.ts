@@ -403,6 +403,17 @@ export type HideoutSectors = {
   unlocked: ('camp' | 'quarry' | 'grove' | 'citadel')[]
   buildings: Record<string, number>
 }
+export type HideoutWorldMining = {
+  chunkX: number
+  chunkY: number
+  biome: 'forest' | 'quarry' | 'marsh' | 'peaks'
+  nodeKind: 'shards' | 'ore' | 'dust'
+  nodeName: string
+  danger: number
+  heroName: string
+  heroPower: number
+  startedAt: number
+}
 export type HideoutState = {
   shards: number
   dust: number
@@ -413,6 +424,10 @@ export type HideoutState = {
   workers: HideoutWorkers
   sectors: HideoutSectors
   completedQuests: string[]
+  worldMining: HideoutWorldMining | null
+  lastWorldKillAt: number
+  lastWorldMineAt: number
+  worldKills: number
   lastCollectedAt: number
   patrol: HideoutPatrol | null
   dailyGoldDay: string

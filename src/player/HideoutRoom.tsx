@@ -41,6 +41,7 @@ import {
   workerHourlyYield,
 } from './hideout.mjs'
 import { HideoutScene3D, type HideoutSelection } from './HideoutScene3D'
+import { OpenWorldScene3D } from './OpenWorldScene3D'
 import type { FactoryMachineId, HideoutBuildingId, SectorId, TowerType, WorkerId } from './hideoutSplatData'
 import './hideout.css'
 
@@ -70,6 +71,10 @@ type HideoutResult = {
   questId?: string
   title?: string
   shardsSpent?: number
+  nodeName?: string
+  biome?: string
+  stopped?: boolean
+  elite?: boolean
   count?: number
   type?: string
   padIndex?: number
@@ -159,6 +164,36 @@ function describeHideoutResult(res: HideoutResult): string {
   if (res.kind === 'repair_conduit_pulse') {
     return ''
   }
+  if (res.kind === 'world_mob_kill') {
+    const parts = [
+      res.goldCents ? `+${fmtCoins(res.goldCents)}` : '',
+      res.shards ? `+${res.shards}💎` : '',
+      res.ore ? `+${res.ore}🪨` : '',
+      res.dust ? `+${res.dust}✨` : '',
+      res.chestFragments ? `+${res.chestFragments}🗝️` : '',
+    ].filter(Boolean)
+    return `⚔️ ${res.elite ? 'Eliittimobi' : 'Mobi'} kaatui! Saalis: ${parts.join(' ')}`
+  }
+  if (res.kind === 'world_mine_hit') {
+    const parts = [
+      res.shards ? `+${res.shards}💎` : '',
+      res.ore ? `+${res.ore}🪨` : '',
+      res.dust ? `+${res.dust}✨` : '',
+    ].filter(Boolean)
+    return `⛏️ Louhinta onnistui: ${parts.join(' ')}`
+  }
+  if (res.kind === 'world_start_afk_mining') {
+    return `⛏️ ${res.heroName} jäi louhimaan kohdetta ${res.nodeName} (${res.biome})! Voit nyt sulkea selaimen — louhinta jatkuu offline-aikana.`
+  }
+  if (res.kind === 'world_collect_afk_mining') {
+    const parts = [
+      res.shards ? `+${res.shards}💎` : '',
+      res.ore ? `+${res.ore}🪨` : '',
+      res.dust ? `+${res.dust}✨` : '',
+      res.goldCents ? `+${fmtCoins(res.goldCents)}` : '',
+    ].filter(Boolean)
+    return `🎒 Keräsit AFK-louhinnan saaliin${res.stopped ? ' ja lopetit louhinnan' : ''}: ${parts.join(' ') || '0'}.`
+  }
   if (res.kind === 'start_patrol') return '🧭 Partioretki lähti matkaan!'
   if (res.kind === 'claim_patrol') {
     const parts = [
@@ -195,6 +230,7 @@ function describeHideoutResult(res: HideoutResult): string {
 
 export default function HideoutRoom({ profileId, state, onStateChange }: Props) {
   const [now, setNow] = useState(() => Date.now())
+  const [viewMode, setViewMode] = useState<'base' | 'openworld'>('base')
   const [activeSector, setActiveSector] = useState<SectorId>('camp')
   const [subTab, setSubTab] = useState<'towers' | 'factory' | 'workers' | 'sectors' | 'buildings' | 'patrol' | 'forge'>('towers')
   const [showAllTabs, setShowAllTabs] = useState(false)
@@ -313,8 +349,21 @@ export default function HideoutRoom({ profileId, state, onStateChange }: Props) 
     <section className="hideout-room" aria-label="Usvakätkö 3D IdleRPG, Tower Defense & Tehdas">
       <header className="hideout-topbar">
         <div className="hideout-title">
-          <h2>🏕️ Usvakätkö · 3D Puolustus & Tehdas</h2>
-          <p>Rakenna Gaussian Splat -torneja laumoja vastaan, pyöritä tehdasketjua hihnoilla ja kerää offline-saalista.</p>
+          <div className="hideout-mode-row">
+            <h2>🏕️ Usvakätkö · 3D Puolustus & Tehdas</h2>
+            <button
+              type="button"
+              className={`hideout-action-btn ${viewMode === 'openworld' ? 'is-highlight' : ''}`}
+              onClick={() => setViewMode((m) => (m === 'base' ? 'openworld' : 'base'))}
+            >
+              {viewMode === 'openworld'
+                ? '🏕️ Takaisin tukikohtaan'
+                : hideout.worldMining
+                  ? `🌍 Avoin maailma (⛏️ AFK ${hideout.worldMining.chunkX},${hideout.worldMining.chunkY})`
+                  : '🌍 Lähde Avoimeen maailmaan (Mini-RPG)'}
+            </button>
+          </div>
+          <p>Rakenna Gaussian Splat -tukikohtaa tai lähde hahmollasi proseduraaliseen avoimeen maailmaan metsästämään ja louhimaan!</p>
         </div>
         <div className="hideout-resources">
           <div className="hideout-res-pill"><span>💎 Sirpaleet</span><strong>{hideout.shards}</strong></div>
@@ -348,6 +397,27 @@ export default function HideoutRoom({ profileId, state, onStateChange }: Props) 
         </button>
       </div>
 
+      {viewMode === 'openworld' ? (
+        <OpenWorldScene3D
+          hideout={hideout}
+          heroes={heroes}
+          activeHeroId={state?.active}
+          onMobKill={(cx, cy, elite) => {
+            void runHideoutAction({ kind: 'world_mob_kill', chunkX: cx, chunkY: cy, elite }, true)
+          }}
+          onMineHit={(cx, cy, nodeKind) => {
+            void runHideoutAction({ kind: 'world_mine_hit', chunkX: cx, chunkY: cy, nodeKind }, true)
+          }}
+          onStartAfkMining={(cx, cy, nodeKind) =>
+            runHideoutAction({ kind: 'world_start_afk_mining', chunkX: cx, chunkY: cy, nodeKind })
+          }
+          onCollectAfkMining={(stop) => runHideoutAction({ kind: 'world_collect_afk_mining', stop })}
+          onReturnToBase={() => setViewMode('base')}
+          busy={busy}
+          now={now}
+        />
+      ) : (
+      <>
       {activeQuest && (
         <div className={`hideout-quest-banner ${activeQuest.ready ? 'is-ready' : ''}`}>
           <div className="hideout-quest-main">
@@ -1102,6 +1172,8 @@ export default function HideoutRoom({ profileId, state, onStateChange }: Props) 
             )}
           </article>
         </div>
+      )}
+      </>
       )}
     </section>
   )

@@ -1,5 +1,6 @@
 import { CanvasTexture, SRGBColorSpace } from 'three'
 import { paintFace } from '../cards/face'
+import { pirstaleLogo } from '../cards/artUrls'
 import { fixedHero } from '../cards/usvavala.mjs'
 import { stockTile } from '../cards/stock'
 import { paintRaggedEdgeRim, paintWearOverlay } from '../cards/wear'
@@ -63,50 +64,42 @@ export function cardFront(card: Card, wear = 0) {
 }
 
 let ravenBack: HTMLImageElement | undefined
+let backLogoImg: HTMLImageElement | undefined
 if (typeof Image !== 'undefined') {
   ravenBack = new Image()
   ravenBack.src = `${import.meta.env.BASE_URL}cards/nyx/usvavala/reverse.webp`
+  backLogoImg = new Image()
+  backLogoImg.src = pirstaleLogo
 }
 const pendingBacks = new WeakMap<CanvasRenderingContext2D, Card>()
 
-function paintPirstaleBackTitle(ctx: CanvasRenderingContext2D) {
+function paintPirstaleBackLogo(ctx: CanvasRenderingContext2D) {
   ctx.save()
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
-  // Subtle dark medallion halo inside the eclipse so PIRSTALE pops cleanly
-  const halo = ctx.createRadialGradient(256, 360, 12, 256, 360, 96)
-  halo.addColorStop(0, 'rgba(6, 14, 22, 0.72)')
-  halo.addColorStop(0.7, 'rgba(6, 14, 22, 0.32)')
-  halo.addColorStop(1, 'rgba(6, 14, 22, 0)')
+  // Subtle dark medallion halo inside the eclipse so the Pirstale logo crest pops cleanly
+  const halo = ctx.createRadialGradient(256, 360, 14, 256, 360, 130)
+  halo.addColorStop(0, 'rgba(5, 12, 20, 0.78)')
+  halo.addColorStop(0.65, 'rgba(5, 12, 20, 0.36)')
+  halo.addColorStop(1, 'rgba(5, 12, 20, 0)')
   ctx.fillStyle = halo
   ctx.beginPath()
-  ctx.arc(256, 360, 96, 0, Math.PI * 2)
+  ctx.arc(256, 360, 130, 0, Math.PI * 2)
   ctx.fill()
 
-  const gold = ctx.createLinearGradient(0, 336, 0, 386)
-  gold.addColorStop(0, '#fff7cc')
-  gold.addColorStop(0.45, '#f2c766')
-  gold.addColorStop(0.85, '#c68a28')
-  gold.addColorStop(1, '#ffe494')
-
-  ctx.font = '700 32px "Cinzel", Georgia, serif'
-  ctx.shadowColor = 'rgba(0, 0, 0, 0.92)'
-  ctx.shadowBlur = 10
-  ctx.shadowOffsetY = 2
-  ctx.lineWidth = 3.5
-  ctx.strokeStyle = 'rgba(20, 10, 4, 0.9)'
-  ctx.strokeText('PIRSTALE', 256, 361)
-  ctx.fillStyle = gold
-  ctx.fillText('PIRSTALE', 256, 361)
-
-  // Thin ornamental gold rule beneath title
-  ctx.shadowBlur = 4
-  ctx.strokeStyle = 'rgba(242, 199, 102, 0.75)'
-  ctx.lineWidth = 1.6
-  ctx.beginPath()
-  ctx.moveTo(192, 383)
-  ctx.lineTo(320, 383)
-  ctx.stroke()
+  if (backLogoImg && backLogoImg.complete && backLogoImg.naturalWidth > 0) {
+    const aspect = backLogoImg.naturalWidth / Math.max(1, backLogoImg.naturalHeight)
+    const maxW = 320
+    const maxH = 156
+    let drawW = maxW
+    let drawH = drawW / aspect
+    if (drawH > maxH) {
+      drawH = maxH
+      drawW = drawH * aspect
+    }
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.92)'
+    ctx.shadowBlur = 14
+    ctx.shadowOffsetY = 3
+    ctx.drawImage(backLogoImg, 256 - drawW / 2, 360 - drawH / 2, drawW, drawH)
+  }
   ctx.restore()
 }
 
@@ -118,10 +111,22 @@ export function paintCardBack(ctx: CanvasRenderingContext2D, card: Card, wear = 
       ravenBack = new Image()
       ravenBack.src = `${import.meta.env.BASE_URL}cards/nyx/usvavala/reverse.webp`
     }
+    if (!backLogoImg && typeof Image !== 'undefined') {
+      backLogoImg = new Image()
+      backLogoImg.src = pirstaleLogo
+    }
     ctx.save()
     ctx.beginPath()
     ctx.roundRect(2, 2, 508, 716, 26)
     ctx.clip()
+    const scheduleRedraw = (img: HTMLImageElement) => {
+      pendingBacks.set(ctx, card)
+      img.addEventListener('load', () => {
+        if (pendingBacks.get(ctx) !== card) return
+        paintCardBack(ctx, card, wear, seed)
+        onDecoded?.()
+      }, { once: true })
+    }
     if (ravenBack && ravenBack.complete && ravenBack.naturalWidth) {
       ctx.drawImage(ravenBack, 0, 0, 512, 720)
     } else {
@@ -132,16 +137,10 @@ export function paintCardBack(ctx: CanvasRenderingContext2D, card: Card, wear = 
       bg.addColorStop(1, '#0d222c')
       ctx.fillStyle = bg
       ctx.fillRect(0, 0, 512, 720)
-      if (ravenBack && !ravenBack.complete) {
-        pendingBacks.set(ctx, card)
-        ravenBack.addEventListener('load', () => {
-          if (pendingBacks.get(ctx) !== card) return
-          paintCardBack(ctx, card, wear, seed)
-          onDecoded?.()
-        }, { once: true })
-      }
+      if (ravenBack && !ravenBack.complete) scheduleRedraw(ravenBack)
     }
-    paintPirstaleBackTitle(ctx)
+    if (backLogoImg && !backLogoImg.complete) scheduleRedraw(backLogoImg)
+    paintPirstaleBackLogo(ctx)
     // Crisp rounded metallic gold border matching front card corners
     ctx.strokeStyle = 'rgba(232, 189, 102, 0.78)'
     ctx.lineWidth = 4

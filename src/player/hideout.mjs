@@ -12,7 +12,16 @@ export const TOWER_PAD_COUNT = 6
 export const CHEST_SHARDS_PER_CHEST = 10
 export const MAX_PERSONAL_CHESTS = 3
 export const WAVE_CLAIM_COOLDOWN_MS = 20_000
+export const WORLD_KILL_COOLDOWN_MS = 2_500
+export const WORLD_MINE_COOLDOWN_MS = 2_500
 export const DUST_REFINE_SHARD_COST = 20
+export const WORLD_NODE_KINDS = ['shards', 'ore', 'dust']
+export const WORLD_BIOMES = {
+  forest: { id: 'forest', name: 'Usvametsä', icon: '🌲', sky: '#09151d', floorA: 0x1a3830, floorB: 0x0f211c, accent: '#56f5dc' },
+  quarry: { id: 'quarry', name: 'Kristallilouhos', icon: '🏔️', sky: '#171114', floorA: 0x3b2c25, floorB: 0x201917, accent: '#ffaa4c' },
+  marsh: { id: 'marsh', name: 'Verisuo', icon: '🍄', sky: '#120e1b', floorA: 0x25243d, floorB: 0x151424, accent: '#c98aff' },
+  peaks: { id: 'peaks', name: 'Revontulivuoret', icon: '❄️', sky: '#0b1624', floorA: 0x243b4d, floorB: 0x13222e, accent: '#7ce8ff' },
+}
 
 export const HIDEOUT_BUILDING_IDS = ['campfire', 'mine', 'forge', 'patrol', 'vault']
 export const FACTORY_MACHINE_IDS = [
@@ -846,6 +855,23 @@ export function normalizeHideout(raw, now = Date.now()) {
     ? Array.from(new Set(src.completedQuests.filter((id) => typeof id === 'string' && validQuestIds.has(id))))
     : []
 
+  const rawMining = src.worldMining && typeof src.worldMining === 'object' ? src.worldMining : null
+  const worldMining = rawMining && WORLD_NODE_KINDS.includes(rawMining.nodeKind)
+    ? {
+        chunkX: Math.max(-99, Math.min(99, Math.trunc(Number(rawMining.chunkX) || 0))),
+        chunkY: Math.max(-99, Math.min(99, Math.trunc(Number(rawMining.chunkY) || 0))),
+        biome: WORLD_BIOMES[rawMining.biome] ? rawMining.biome : 'forest',
+        nodeKind: rawMining.nodeKind,
+        nodeName: typeof rawMining.nodeName === 'string' ? rawMining.nodeName.slice(0, 48) : 'Kristallisuoni',
+        danger: clampLevel(rawMining.danger ?? 1, 1, 5),
+        heroName: typeof rawMining.heroName === 'string' ? rawMining.heroName.slice(0, 32) : 'Usvavartija',
+        heroPower: Math.max(10, Math.min(200, Math.floor(Number(rawMining.heroPower) || 14))),
+        startedAt: Number.isFinite(Number(rawMining.startedAt)) && Number(rawMining.startedAt) > 0
+          ? Math.min(now, Number(rawMining.startedAt))
+          : now,
+      }
+    : null
+
   return {
     shards: Math.max(0, Math.floor(Number(src.shards) || 0)),
     dust: Math.max(0, Math.floor(Number(src.dust) || 0)),
@@ -856,6 +882,10 @@ export function normalizeHideout(raw, now = Date.now()) {
     workers: normalizeWorkers(src.workers),
     sectors: normalizeSectors(src.sectors),
     completedQuests,
+    worldMining,
+    lastWorldKillAt: Math.max(0, Math.floor(Number(src.lastWorldKillAt) || 0)),
+    lastWorldMineAt: Math.max(0, Math.floor(Number(src.lastWorldMineAt) || 0)),
+    worldKills: Math.max(0, Math.floor(Number(src.worldKills) || 0)),
     lastCollectedAt,
     patrol,
     dailyGoldDay: today,
@@ -980,4 +1010,97 @@ export function computeWaveReward(mineLevel, vaultLevel, towers = [], rand = Mat
   const goldCents = rand() < 0.55 ? 1 : 2
   const chestFragments = rand() < Math.min(0.38, (0.05 + towerDefenseRating(towers, hideout) * 0.001) * vaultBonusMultiplier(vaultLevel, hideout)) ? 1 : 0
   return { shards, ore, dust, goldCents, chestFragments }
+}
+
+/* ================================ PROCEDURAL OPEN WORLD MINI-RPG & AFK MINING */
+
+function chunkHash(cx, cy, salt = 0) {
+  let h = Math.imul(cx, 374761393) ^ Math.imul(cy, 668265263) ^ Math.imul(salt, 1442695041)
+  h = Math.imul(h ^ (h >>> 13), 1274126177)
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296
+}
+
+/** Deterministic procedural generator for any Open World chunk (cx, cy). */
+export function describeOpenWorldChunk(cx, cy) {
+  const x = Math.max(-99, Math.min(99, Math.trunc(Number(cx) || 0)))
+  const y = Math.max(-99, Math.min(99, Math.trunc(Number(cy) || 0)))
+  const dist = Math.abs(x) + Math.abs(y)
+  const danger = Math.max(1, Math.min(5, 1 + Math.floor(dist / 2)))
+  const biomeKeys = Object.keys(WORLD_BIOMES)
+  const biomeId = dist === 0 ? 'forest' : biomeKeys[Math.floor(chunkHash(x, y, 7) * biomeKeys.length)]
+  const biome = WORLD_BIOMES[biomeId]
+
+  const nodeNames = { shards: 'Sirpalekivi', ore: 'Malmisuoni', dust: 'Riimukristalli' }
+  const nodes = []
+  for (let i = 0; i < 4; i++) {
+    const angle = (i / 4) * Math.PI * 2 + chunkHash(x, y, 20 + i) * 0.9
+    const radius = 2.6 + chunkHash(x, y, 40 + i) * 2.5
+    const nx = Math.round(Math.cos(angle) * radius * 100) / 100
+    const nz = Math.round(Math.sin(angle) * radius * 0.8 * 100) / 100
+    const rKind = chunkHash(x, y, 60 + i)
+    const kind = rKind < 0.42 ? 'shards' : rKind < 0.80 ? 'ore' : 'dust'
+    nodes.push({
+      id: `${x}_${y}_n${i}`,
+      kind,
+      name: `${nodeNames[kind]} (Lv.${danger})`,
+      x: nx,
+      z: nz,
+    })
+  }
+
+  const mobCount = Math.min(6, 3 + Math.floor(danger / 2))
+  const breeds = ['mite', 'swarm', 'bat']
+  const mobs = []
+  for (let i = 0; i < mobCount; i++) {
+    const angle = (i / mobCount) * Math.PI * 2 + chunkHash(x, y, 90 + i) * 1.1
+    const radius = 2.2 + chunkHash(x, y, 110 + i) * 3.1
+    const elite = danger >= 2 && i === 0
+    const breed = breeds[Math.floor(chunkHash(x, y, 130 + i) * breeds.length)]
+    mobs.push({
+      id: `${x}_${y}_m${i}`,
+      breed,
+      elite,
+      x: Math.round(Math.cos(angle) * radius * 100) / 100,
+      z: Math.round(Math.sin(angle) * radius * 0.8 * 100) / 100,
+      maxHp: Math.round((32 + (danger - 1) * 20) * (elite ? 2.1 : 1)),
+    })
+  }
+
+  return { cx: x, cy: y, danger, biomeId, biome, nodes, mobs }
+}
+
+export function computeWorldMobLoot(danger, elite, rand = Math.random) {
+  const d = clampLevel(danger, 1, 5)
+  const goldCents = elite ? 2 : 1 // 0.01 🪙 per mob, 0.02 🪙 per elite!
+  const shards = 2 + d + Math.floor(rand() * 3) + (elite ? 3 : 0)
+  const ore = 1 + d + Math.floor(rand() * 3) + (elite ? 2 : 0)
+  const dust = rand() < (0.22 + d * 0.08 + (elite ? 0.35 : 0)) ? 1 : 0
+  const chestFragments = elite && rand() < 0.14 ? 1 : 0
+  return { goldCents, shards, ore, dust, chestFragments }
+}
+
+export function computeWorldMineHit(nodeKind, danger, rand = Math.random) {
+  const d = clampLevel(danger, 1, 5)
+  if (nodeKind === 'ore') return { shards: 0, ore: 3 + d + Math.floor(rand() * 3), dust: 0 }
+  if (nodeKind === 'dust') return { shards: 1, ore: 0, dust: 1 + (rand() < 0.35 + d * 0.1 ? 1 : 0) }
+  return { shards: 3 + d + Math.floor(rand() * 3), ore: 0, dust: 0 }
+}
+
+export function pendingAfkMiningYield(hideout, now = Date.now()) {
+  const norm = normalizeHideout(hideout, now)
+  const wm = norm.worldMining
+  if (!wm) return { active: false, elapsedMs: 0, capMs: 0, shards: 0, ore: 0, dust: 0, goldCents: 0 }
+  const capMs = offlineCapMs(norm.buildings.campfire, norm)
+  const elapsedMs = Math.max(0, Math.min(capMs, now - wm.startedAt))
+  const hours = elapsedMs / 3600_000
+  const powerMul = 1 + Math.min(1.5, Math.max(0, (wm.heroPower - 10) / 70))
+  const dangerMul = 1 + (wm.danger - 1) * 0.22
+  const scale = hours * powerMul * dangerMul
+
+  const shards = wm.nodeKind === 'shards' ? Math.floor(scale * 26) : Math.floor(scale * 4)
+  const ore = wm.nodeKind === 'ore' ? Math.floor(scale * 34) : Math.floor(scale * 4)
+  const dust = wm.nodeKind === 'dust' ? Math.floor(scale * 9) : Math.floor(scale * 1.2)
+  const rawCents = Math.floor(hours * (2 + wm.danger))
+  const goldCents = Math.min(rawCents, remainingDailyCoinCents(norm, now))
+  return { active: true, elapsedMs, capMs, capped: now - wm.startedAt >= capMs, shards, ore, dust, goldCents }
 }

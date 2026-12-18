@@ -382,6 +382,7 @@ export type HideoutFactory = {
   ore: number
   ingots: number
   crystals: number
+  focus?: 'balanced' | 'ingots' | 'gold' | 'crystals'
   machines: {
     depot: number
     shard_belt: number
@@ -391,6 +392,7 @@ export type HideoutFactory = {
     smelter: number
     assembler: number
     packager: number
+    mint: number
     repair_hub: number
     repair_conduit: number
   }

@@ -84,6 +84,7 @@ type HideoutResult = {
   personalChests?: number
   dustGained?: number
   mode?: string
+  focus?: string
 }
 
 type Props = {
@@ -165,6 +166,12 @@ function describeHideoutResult(res: HideoutResult): string {
   }
   if (res.kind === 'repair_conduit_pulse') {
     return ''
+  }
+  if (res.kind === 'set_factory_focus') {
+    if (res.focus === 'ingots') return '🔥 Harkkotuotanto tehostettu (+50 %) — kaikki harkot säästyvät suoraan varastoon!'
+    if (res.focus === 'gold') return '🪙 Kultalinjasto priorisoitu (+35 %) — harkot ohjataan ensisijaisesti kolikoiksi!'
+    if (res.focus === 'crystals') return '🔷 Voimakiteet priorisoitu (+35 %) — harkot ohjataan ensisijaisesti Kokoajalle!'
+    return '⚖️ Tehdas palautettu tasapainotilaan.'
   }
   if (res.kind === 'world_mob_kill') {
     const parts = [
@@ -531,6 +538,27 @@ export default function HideoutRoom({ profileId, state, onStateChange }: Props) 
             </>
           )}
           {mid === 'extractor' && lvl >= 1 && renderHouseWorkerRow('ore_hauler')}
+          {(mid === 'smelter' || mid === 'mint' || mid === 'assembler') && lvl >= 1 && (() => {
+            const targetFocus = mid === 'smelter' ? 'ingots' : mid === 'mint' ? 'gold' : 'crystals'
+            const isActive = (hideout.factory.focus ?? 'balanced') === targetFocus
+            const label = mid === 'smelter'
+              ? (isActive ? '🔥 Harkkotehostus PÄÄLLÄ (+50 %)' : '🔥 Tehosta harkkoja (+50 % · säästä varastoon)')
+              : mid === 'mint'
+                ? (isActive ? '🪙 Kultaprioriteetti PÄÄLLÄ (+35 %)' : '🪙 Priorisoi kulta (+35 %)')
+                : (isActive ? '🔷 Kideprioriteetti PÄÄLLÄ (+35 %)' : '🔷 Priorisoi kiteet (+35 %)')
+            return (
+              <div className="hideout-popover-row hideout-popover-extra">
+                <button
+                  type="button"
+                  className={`hideout-action-btn ${isActive ? 'is-highlight' : ''}`}
+                  disabled={busy}
+                  onClick={() => void runHideoutAction({ kind: 'set_factory_focus', focus: isActive ? 'balanced' : targetFocus })}
+                >
+                  {label}
+                </button>
+              </div>
+            )
+          })()}
           {conduitCost && (
             <div className="hideout-popover-row hideout-popover-extra">
               <div>
@@ -696,7 +724,7 @@ export default function HideoutRoom({ profileId, state, onStateChange }: Props) 
           <div className="hideout-res-pill"><span>🔷 Voimakiteet</span><strong>{hideout.factory.crystals}</strong></div>
           <div className="hideout-res-pill"><span>✨ Pöly</span><strong>{hideout.dust}</strong></div>
           <div className="hideout-res-pill"><span>🗝️ Arkku</span><strong>{hideout.chestFragments}/{CHEST_SHARDS_PER_CHEST}</strong></div>
-          <div className="hideout-res-pill" title="Nousee Päärakennuksen tason mukaan: Lv.1 0,75 · Lv.2 1 · Lv.3 2 · Lv.4 4 · Lv.5 6 🪙/pv">
+          <div className="hideout-res-pill" title="Nousee Päärakennuksen tason mukaan: Lv.1 0,75 · Lv.2 1 · Lv.3 2 · Lv.4 4 · Lv.5 6 🪙/pv. Lunasta kullat päivittäin, muuten kultalinjasto pysähtyy kattoon!">
             <span>🪙 Päivän katto</span>
             <strong>{fmtCoins(hideout.dailyGoldCents)} / {fmtCoins(dailyHideoutCoinCapCents(hideout.buildings.campfire))}</strong>
           </div>
@@ -709,6 +737,12 @@ export default function HideoutRoom({ profileId, state, onStateChange }: Props) 
           <span>
             +{Math.max(0, pending.shards)}💎 · +{pending.extractedOre}🪨 · +{pending.smeltedIngots}🧱 · +{pending.assembledCrystals}🔷 · +{pending.dust}✨ · +{fmtCoins(pending.goldCents)}
             {pending.capped && <em className="hideout-capped-badge"> TÄYNNÄ!</em>}
+            {pending.goldCents > 0 && pending.goldCapFull && (
+              <em className="hideout-capped-badge"> 🔒 Kultakatto täynnä — lunasta tänään!</em>
+            )}
+            {pending.dailyGoldRemainingCents <= 0 && (
+              <em className="hideout-capped-badge"> ✓ Päivän kullat lunastettu (seuraava huomenna)</em>
+            )}
           </span>
         </div>
         <button
@@ -717,7 +751,13 @@ export default function HideoutRoom({ profileId, state, onStateChange }: Props) 
           disabled={busy || !hasPending}
           onClick={() => void runHideoutAction({ kind: 'collect' })}
         >
-          {busy ? 'Kerätään…' : hasPending ? '🎒 Kerää tuotot' : 'Kerää tuotot (0)'}
+          {busy
+            ? 'Kerätään…'
+            : pending.goldCents > 0 && pending.goldCapFull
+              ? `🪙 Lunasta päivän kullat (+${fmtCoins(pending.goldCents)})`
+              : hasPending
+                ? '🎒 Kerää tuotot'
+                : 'Kerää tuotot (0)'}
         </button>
       </div>
 
@@ -981,11 +1021,50 @@ export default function HideoutRoom({ profileId, state, onStateChange }: Props) 
             <span>➜</span>
             <span>🔥 Sulatto ({hideout.factory.ingots} harkkoa)</span>
             <span>➜</span>
+            <span>🪙 Kultalinjasto (Lv.{hideout.factory.machines.mint ?? 0})</span>
+            <span>·</span>
             <span>⚙️ Kokoaja ({hideout.factory.crystals} kidettä)</span>
             <span>➜</span>
             <span>📦 Pakkaamo</span>
             <span>·</span>
             <span>🛠️ Korjauslinjat ({hideout.factory.machines.repair_conduit > 0 ? 'AUTO ✓' : 'Käsin'})</span>
+          </div>
+
+          <div className="hideout-power-banner">
+            <span>
+              🎛️ <strong>Tehdasprioriteetti:</strong>{' '}
+              {hideout.factory.focus === 'ingots'
+                ? '🔥 Sulatto +50 % · Kokoaja & Kultalinjasto tauolla (kaikki harkot varastoon!)'
+                : hideout.factory.focus === 'gold'
+                  ? '🪙 Kultalinjasto +35 % · Harkot ensisijaisesti kolikoiksi!'
+                  : hideout.factory.focus === 'crystals'
+                    ? '🔷 Kokoaja +35 % · Harkot ensisijaisesti Voimakiteiksi!'
+                    : '⚖️ Tasapaino · Kaikki linjastot käyvät normaalisti'}
+            </span>
+            <div className="hideout-ship-actions">
+              {(
+                [
+                  ['balanced', '⚖️ Tasapaino'],
+                  ['ingots', '🔥 Tehosta harkkoja +50 %'],
+                  ['gold', '🪙 Priorisoi kulta +35 %'],
+                  ['crystals', '🔷 Priorisoi kiteet +35 %'],
+                ] as const
+              ).map(([modeId, modeLabel]) => {
+                const active = (hideout.factory.focus ?? 'balanced') === modeId
+                return (
+                  <button
+                    key={modeId}
+                    type="button"
+                    className={`hideout-action-btn ${active ? 'is-highlight' : ''}`}
+                    aria-pressed={active}
+                    disabled={busy || active}
+                    onClick={() => void runHideoutAction({ kind: 'set_factory_focus', focus: modeId })}
+                  >
+                    {modeLabel}
+                  </button>
+                )
+              })}
+            </div>
           </div>
 
           <div className={`hideout-power-banner ${grid.overloaded ? 'is-overloaded' : ''}`}>

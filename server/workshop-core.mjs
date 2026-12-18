@@ -56,9 +56,11 @@ import {
   computeWaveReward,
   computeWorldMineHit,
   computeWorldMobLoot,
+  dailyHideoutCoinCapCents,
   describeOpenWorldChunk,
   DUST_REFINE_SHARD_COST,
   dustRefineYield,
+  FACTORY_FOCUS_MODES,
   FACTORY_MACHINE_IDS,
   factoryUpgradeCost,
   getActiveQuest,
@@ -4062,6 +4064,23 @@ export function createWorkshopEngine({
         })
       }
 
+      if (actionKind === 'set_factory_focus') {
+        const focus = typeof input?.focus === 'string' && FACTORY_FOCUS_MODES.includes(input.focus) ? input.focus : ''
+        if (!focus) {
+          return { status: 400, body: { error: 'Tuntematon tehdasprioriteetti.' } }
+        }
+        const nextHideout = {
+          ...hideout,
+          factory: { ...hideout.factory, focus },
+        }
+        const nextProfile = { ...profile, hideout: nextHideout }
+        await storage.setProfile(key, nextProfile)
+        return respond({
+          ...privateData(nextProfile),
+          hideoutResult: { kind: 'set_factory_focus', focus },
+        })
+      }
+
       if (actionKind === 'ship_crystals') {
         const mode = input?.mode === 'coins' ? 'coins' : 'chest_fragment'
         const cost = mode === 'coins' ? 5 : 4
@@ -4071,7 +4090,8 @@ export function createWorkshopEngine({
         if (mode === 'coins') {
           const { grantedCents, nextDailyCents, nextGold } = addDailyCoins(8)
           if (grantedCents <= 0) {
-            return { status: 409, body: { error: 'Päivän kolikkokatto (0,75 🪙) on jo täynnä — lähetä kiteet arkun palasiksi!' } }
+            const capText = (dailyHideoutCoinCapCents(hideout.buildings.campfire) / 100).toFixed(2).replace('.', ',')
+            return { status: 409, body: { error: `Päivän kolikkokatto (${capText} 🪙) on jo täynnä — lunasta taas huomenna tai lähetä kiteet arkun palasiksi!` } }
           }
           const nextHideout = {
             ...hideout,

@@ -38,11 +38,13 @@ export const FACTORY_MACHINE_IDS = [
   'smelter',
   'assembler',
   'packager',
+  'mint',
   'generator',
   'repair_hub',
   'repair_conduit',
 ]
 export const TOWER_TYPES = ['rune', 'frost', 'flame']
+export const FACTORY_FOCUS_MODES = ['balanced', 'ingots', 'gold', 'crystals']
 export const WORKER_IDS = ['shard_miner', 'ore_hauler', 'rune_collector']
 export const SECTOR_IDS = ['camp', 'quarry', 'grove', 'citadel']
 
@@ -158,6 +160,17 @@ export const FACTORY_MACHINES = {
     mwPerLevel: 8,
     summary: 'Muuntaa Voimakiteet automaattisesti Arkun palasiksi ja kolikkotihkuksi!',
     effectByLevel: (lvl) => lvl === 0 ? 'Ei käynnissä' : `${lvl * 2} kide-erää/h · -${lvl * 8} MW`,
+  },
+  mint: {
+    id: 'mint',
+    name: 'Kultalinjasto (Rahapaja)',
+    icon: '🪙',
+    mwPerLevel: 9,
+    summary: 'Takoo Sulaton Harkoista (2 🧱 → +0,12 🪙) kolikoita kultahihnalla! Pysähtyy kun päivän katto täyttyy — lunasta kullat päivittäin.',
+    effectByLevel: (lvl) =>
+      lvl === 0
+        ? 'Ei rakennettu — rakenna tehdäksesi kultaa linjastolla!'
+        : `Jopa ${((lvl * 3 * 12) / 100).toFixed(2).replace('.', ',')} 🪙/h (2 🧱/erä) · -${lvl * 9} MW`,
   },
   generator: {
     id: 'generator',
@@ -774,6 +787,7 @@ export function normalizeFactory(raw) {
     ore: Math.max(0, Math.floor(Number(src.ore) || 0)),
     ingots: Math.max(0, Math.floor(Number(src.ingots) || 0)),
     crystals: Math.max(0, Math.floor(Number(src.crystals) || 0)),
+    focus: FACTORY_FOCUS_MODES.includes(src.focus) ? src.focus : 'balanced',
     machines: {
       depot: clampLevel(m.depot ?? 0, 0, MAX_HIDEOUT_LEVEL),
       shard_belt: clampLevel(m.shard_belt ?? 0, 0, MAX_HIDEOUT_LEVEL),
@@ -783,6 +797,7 @@ export function normalizeFactory(raw) {
       smelter: clampLevel(m.smelter ?? 0, 0, MAX_HIDEOUT_LEVEL),
       assembler: clampLevel(m.assembler ?? 0, 0, MAX_HIDEOUT_LEVEL),
       packager: clampLevel(m.packager ?? 0, 0, MAX_HIDEOUT_LEVEL),
+      mint: clampLevel(m.mint ?? 0, 0, MAX_HIDEOUT_LEVEL),
       repair_hub: clampLevel(m.repair_hub ?? 0, 0, MAX_HIDEOUT_LEVEL),
       repair_conduit: clampLevel(m.repair_conduit ?? 0, 0, MAX_HIDEOUT_LEVEL),
     },
@@ -1000,17 +1015,41 @@ export function pendingPassiveYield(hideout, now = Date.now()) {
   const extractedOre = Math.floor(hours * (fm.extractor * 24 * eff * mainBeltMul + workers.ore * mainBeltMul + (sb.deep_mine || 0) * 36 * quarryBeltMul) * reactorMul)
   const totalOreAvail = norm.factory.ore + extractedOre
 
-  const maxSmelt = Math.floor(hours * fm.smelter * 12 * eff * mainBeltMul * reactorMul)
+  const focus = norm.factory.focus || 'balanced'
+  const smelterFocusMul = focus === 'ingots' ? 1.5 : 1
+  const mintFocusMul = focus === 'ingots' || focus === 'crystals' ? 0 : focus === 'gold' ? 1.35 : 1
+
+  const maxSmelt = Math.floor(hours * fm.smelter * 12 * smelterFocusMul * eff * mainBeltMul * reactorMul)
   const smeltedIngots = Math.min(maxSmelt, Math.floor(totalOreAvail / 2))
-  const bonusRefineryIngots = Math.floor(hours * (sb.mega_refinery || 0) * 10 * eff * citadelBeltMul * reactorMul)
+  const bonusRefineryIngots = Math.floor(hours * (sb.mega_refinery || 0) * 10 * smelterFocusMul * eff * citadelBeltMul * reactorMul)
   const oreDelta = extractedOre - smeltedIngots * 2
 
+  const dailyGoldCapCents = dailyHideoutCoinCapCents(norm.buildings.campfire)
+  const dailyGoldRemainingCents = remainingDailyCoinCents(norm, now)
+
   const totalIngotsAvail = norm.factory.ingots + smeltedIngots + bonusRefineryIngots
+  // Gold Mint conveyor line (2 Ingots -> +0.12 🪙): halts automatically once today's daily cap is full so ingots aren't wasted!
+  const coinsNeededToday = Math.max(0, dailyGoldRemainingCents - rawCents)
+  const maxMintBatchesByCap = coinsNeededToday > 0 ? Math.ceil(coinsNeededToday / 12) : 0
+  const maxMintRate = Math.floor(hours * (fm.mint || 0) * 3 * mintFocusMul * eff * mainBeltMul * reactorMul)
+  const mintedBatches = Math.min(maxMintRate, maxMintBatchesByCap, Math.floor(totalIngotsAvail / 2))
+  const mintedCoinsCents = mintedBatches * 12
+  rawCents += mintedCoinsCents
+
+  const ingotsAfterMint = totalIngotsAvail - mintedBatches * 2
   const totalShardsAvail = norm.shards + shards
-  const maxAssemble = Math.floor(hours * fm.assembler * 6 * eff * mainBeltMul * reactorMul)
-  const assembledCrystals = Math.min(maxAssemble, Math.floor(totalIngotsAvail / 2), Math.floor(totalShardsAvail / 2))
+  const assemblerFocusMul =
+    focus === 'ingots'
+      ? 0
+      : focus === 'crystals'
+        ? 1.35
+        : focus === 'gold' && rawCents < dailyGoldRemainingCents
+          ? 0
+          : 1
+  const maxAssemble = Math.floor(hours * fm.assembler * 6 * assemblerFocusMul * eff * mainBeltMul * reactorMul)
+  const assembledCrystals = Math.min(maxAssemble, Math.floor(ingotsAfterMint / 2), Math.floor(totalShardsAvail / 2))
   const bonusRefineryCrystals = Math.floor(hours * (sb.mega_refinery || 0) * 3 * eff * citadelBeltMul * reactorMul)
-  const ingotsDelta = smeltedIngots + bonusRefineryIngots - assembledCrystals * 2
+  const ingotsDelta = smeltedIngots + bonusRefineryIngots - mintedBatches * 2 - assembledCrystals * 2
   shards -= assembledCrystals * 2
 
   const totalCrystalsAvail = norm.factory.crystals + assembledCrystals + bonusRefineryCrystals
@@ -1020,7 +1059,8 @@ export function pendingPassiveYield(hideout, now = Date.now()) {
   chestFragments += packagedBatches
   rawCents += packagedBatches * 3
 
-  const goldCents = Math.min(rawCents, remainingDailyCoinCents(norm, now))
+  const goldCents = Math.min(rawCents, dailyGoldRemainingCents)
+  const goldCapFull = dailyGoldRemainingCents <= 0 || rawCents >= dailyGoldRemainingCents
   return {
     elapsedMs,
     capMs,
@@ -1030,6 +1070,10 @@ export function pendingPassiveYield(hideout, now = Date.now()) {
     dust,
     goldCents,
     rawGoldCents: rawCents,
+    mintedCoinsCents,
+    goldCapFull,
+    dailyGoldCapCents,
+    dailyGoldRemainingCents,
     oreDelta,
     ingotsDelta,
     crystalsDelta,

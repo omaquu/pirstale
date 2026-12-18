@@ -18,6 +18,7 @@ export type FactoryMachineId =
   | 'smelter'
   | 'assembler'
   | 'packager'
+  | 'mint'
   | 'repair_hub'
   | 'repair_conduit'
 export type TowerType = 'rune' | 'frost' | 'flame'
@@ -46,6 +47,7 @@ export const FACTORY_COORDS: Record<FactoryMachineId, Vec3> = {
   smelter: [-0.85, 0, 3.35],
   assembler: [0.85, 0, 3.35],
   packager: [2.55, 0, 3.35],
+  mint: [0.85, 0, 2.05],
   repair_hub: [2.85, 0, 1.85],
   repair_conduit: [2.15, 0, 1.35],
 }
@@ -164,6 +166,7 @@ export function getHideoutWorldCloud(): KittDioramaCloud {
     { id: 'smelter', dot: 0xff8838 },
     { id: 'assembler', dot: 0x52f2ff },
     { id: 'packager', dot: 0xffe066 },
+    { id: 'mint', dot: 0xffd740 },
     { id: 'repair_hub', dot: 0x45ffb8 },
   ]
   for (const spot of factorySpotPads) {
@@ -409,6 +412,16 @@ export function getFactoryMachineCloud(id: FactoryMachineId): KittDioramaCloud {
     s.defaultGroup = JACKPOT_GROUPS.REEL_0
     s.oval([0, 0.72, 0.12], [0.24, 0.24, 0.24], 0x4ef7ff, { step: 0.052, emissive: 1.45 })
     s.glow([0, 0.72, 0.12], [0.55, 0.55, 0.55], 0x4ef7ff, 0.24)
+  } else if (id === 'mint') {
+    // Gilded Gold Mint coin-stamping press + spinning golden coin emblem
+    s.block([0, 0.58, 0], [0.94, 0.72, 0.86], RAMPS.gold, { step: 0.064 })
+    s.block([-0.34, 1.06, 0], [0.18, 0.42, 0.74], RAMPS.steel, { step: 0.06 })
+    s.block([0.34, 1.06, 0], [0.18, 0.42, 0.74], RAMPS.steel, { step: 0.06 })
+    s.block([0, 1.24, 0], [0.92, 0.16, 0.82], RAMPS.gold, { step: 0.06 })
+    s.block([0, 0.54, 0.44], [0.46, 0.34, 0.1], RAMPS.flame, { step: 0.05, emissive: 1.4, group: JACKPOT_GROUPS.SIGN })
+    s.defaultGroup = JACKPOT_GROUPS.REEL_0
+    s.oval([0, 1.56, 0], [0.28, 0.28, 0.1], 0xffe65c, { step: 0.048, emissive: 1.65 })
+    s.glow([0, 1.56, 0], [0.64, 0.64, 0.52], 0xffd54a, 0.3)
   } else {
     // Packager / Export pad with gilded crate chute & chest aura
     s.block([0, 0.62, 0], [0.88, 0.76, 0.82], RAMPS.gold, { step: 0.065 })

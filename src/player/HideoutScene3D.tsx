@@ -147,7 +147,7 @@ function elementToSpell(elementLabel?: string): { effect: string; palette: Patch
 
 const ENEMY_BREEDS: Exclude<Breed, 'boss'>[] = ['swarm', 'mite', 'bat', 'swarm', 'mite', 'bat', 'swarm', 'mite', 'bat']
 const CORE_HOUSE_IDS: Exclude<HideoutBuildingId, 'campfire'>[] = ['mine', 'forge', 'patrol', 'vault']
-const VISUAL_FACTORY_IDS: FactoryMachineId[] = ['depot', 'generator', 'extractor', 'smelter', 'assembler', 'packager', 'repair_hub']
+const VISUAL_FACTORY_IDS: FactoryMachineId[] = ['depot', 'generator', 'extractor', 'smelter', 'assembler', 'packager', 'mint', 'repair_hub']
 const TMP_LIGHT = new Vector3()
 const TMP_MAT = new Matrix4()
 const HIDDEN_CARGO_MAT = new Matrix4().makeScale(0, 0, 0).setPosition(0, -10, 0)
@@ -539,6 +539,7 @@ function BeltCargoItems({ hideout, efficiency }: { hideout: HideoutState; effici
   const oreRefs = useRef<(Mesh | null)[]>([])
   const ingotRefs = useRef<(Mesh | null)[]>([])
   const crystalRefs = useRef<(Mesh | null)[]>([])
+  const coinRefs = useRef<(Mesh | null)[]>([])
 
   const shardBeltLvl = machines.shard_belt ?? 0
   const mainBeltLvl = machines.main_belt ?? 0
@@ -598,6 +599,23 @@ function BeltCargoItems({ hideout, efficiency }: { hideout: HideoutState; effici
       m.position.set(1.0 + p * 1.4, 0.36 + Math.sin(tMain * 6 + i) * 0.04, beltZ)
       m.rotation.y = tMain * 3 + i
     }
+    // Line 3: Kultalinjasto (Sulatto -> Rahapaja -> Linnoitus)
+    const mintActive = (machines.mint ?? 0) > 0 && machines.smelter > 0
+    for (let i = 0; i < 3; i++) {
+      const m = coinRefs.current[i]
+      if (!m) continue
+      m.visible = mintActive
+      if (!m.visible) continue
+      const p = (tMain + i / 3) % 1
+      if (p < 0.5) {
+        const u = p * 2
+        m.position.set(MathUtils.lerp(-0.85, 0.85, u), 0.35, MathUtils.lerp(beltZ, 2.05, u))
+      } else {
+        const u = (p - 0.5) * 2
+        m.position.set(MathUtils.lerp(0.85, 0.15, u), 0.38, MathUtils.lerp(2.05, 0.55, u))
+      }
+      m.rotation.y = tMain * 4.5 + i
+    }
   })
 
   return (
@@ -646,10 +664,29 @@ function BeltCargoItems({ hideout, efficiency }: { hideout: HideoutState; effici
           <meshStandardMaterial color="#ff9d42" emissive="#d94e14" emissiveIntensity={1.1} metalness={0.5} roughness={0.3} />
         </mesh>
       ))}
+      {/* Glowing Gold Conveyor Belt: Sulatto -> Rahapaja -> Linnoitus ONLY when Mint is built */}
+      {(machines.mint ?? 0) > 0 && (
+        <group>
+          <mesh position={[0, 0.2, 2.7]} rotation={[0, -0.65, 0]}>
+            <boxGeometry args={[0.32, 0.09, 2.15]} />
+            <meshStandardMaterial color="#362c18" emissive="#ffd242" emissiveIntensity={0.85} metalness={0.5} />
+          </mesh>
+          <mesh position={[0.48, 0.2, 1.3]} rotation={[0, 0.44, 0]}>
+            <boxGeometry args={[0.32, 0.09, 1.72]} />
+            <meshStandardMaterial color="#362c18" emissive="#ffd242" emissiveIntensity={0.95} metalness={0.5} />
+          </mesh>
+        </group>
+      )}
       {[0, 1, 2].map((i) => (
         <mesh key={`cry-${i}`} ref={(el) => { crystalRefs.current[i] = el }} visible={false}>
           <octahedronGeometry args={[0.12, 0]} />
           <meshStandardMaterial color="#7cfaff" emissive="#2ae8ff" emissiveIntensity={1.4} roughness={0.2} />
+        </mesh>
+      ))}
+      {[0, 1, 2].map((i) => (
+        <mesh key={`coin-${i}`} ref={(el) => { coinRefs.current[i] = el }} visible={false}>
+          <cylinderGeometry args={[0.13, 0.13, 0.05, 12]} />
+          <meshStandardMaterial color="#ffe45c" emissive="#ffbe26" emissiveIntensity={1.55} metalness={0.75} roughness={0.2} />
         </mesh>
       ))}
     </group>

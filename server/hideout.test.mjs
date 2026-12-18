@@ -11,6 +11,7 @@ import {
   MAX_PERSONAL_CHESTS,
   dailyHideoutCoinCapCents,
   normalizeHideout,
+  pendingPassiveYield,
   remainingDailyCoinCents,
 } from '../src/player/hideout.mjs'
 import { freshCondition, starterDraft } from '../src/cards/equipment.mjs'
@@ -410,4 +411,108 @@ test('Hideout daily coin cap scales with campfire/fortress level (0.75 / 1 / 2 /
   const lv5 = normalizeHideout({ buildings: { campfire: 5 }, dailyGoldDay: day, dailyGoldCents: 250 }, now)
   assert.equal(lv5.dailyGoldCents, 250)
   assert.equal(remainingDailyCoinCents(lv5, now), 350)
+})
+
+test('Kultalinjasto (mint) produces coins from ingots, halts at daily cap without stacking across days, and shows dynamic cap errors', async () => {
+  const db = makeDb()
+  const engine = createRaidEngine({ DB: createSqliteD1(db) })
+  const p3 = '44444444-4444-4444-8444-444444444444'
+  const now = Date.now()
+  const today = new Date(now).toISOString().slice(0, 10)
+
+  seedProfile(db, p3, {
+    player: 'Rahapajuri',
+    gold: 0,
+    heroes: [],
+    hideout: {
+      shards: 500,
+      dust: 100,
+      buildings: { campfire: 4, mine: 4, forge: 2, patrol: 1, vault: 1 },
+      factory: {
+        ore: 400,
+        ingots: 120,
+        crystals: 10,
+        machines: {
+          depot: 2,
+          shard_belt: 2,
+          main_belt: 3,
+          generator: 4,
+          extractor: 4,
+          smelter: 4,
+          assembler: 0,
+          packager: 0,
+          mint: 0,
+          repair_hub: 0,
+          repair_conduit: 0,
+        },
+      },
+      lastCollectedAt: now,
+      dailyGoldDay: today,
+      dailyGoldCents: 0,
+    },
+  })
+
+  const postHideout = (input) => engine.handleRequest({
+    method: 'POST',
+    query: new URLSearchParams(`hideout=1&profile=${p3}`),
+    input: { ...input, profile: p3 },
+    actorProfile: p3,
+  })
+
+  // Build Kultalinjasto (mint) Lv.1 -> Lv.2 -> Lv.3
+  for (let lvl = 1; lvl <= 3; lvl++) {
+    const up = await postHideout({ kind: 'upgrade_factory', machineId: 'mint' })
+    assert.equal(up.status, 200)
+    assert.equal(up.body.hideout.factory.machines.mint, lvl)
+  }
+
+  // Leave unclaimed for 3 days (72h): must cap at single-day Lv.4 limit (400 cents = 4.00 coins), never 3 days!
+  const prof = readProfile(db, p3)
+  prof.hideout.lastCollectedAt = now - 72 * 3600_000
+  seedProfile(db, p3, prof)
+
+  const previewYield = pendingPassiveYield(prof.hideout, now)
+  assert.equal(previewYield.dailyGoldCapCents, 400)
+  assert.equal(previewYield.goldCents, 400)
+  assert.equal(previewYield.goldCapFull, true)
+  assert.ok(previewYield.mintedCoinsCents > 0)
+
+  // Claim today's coins
+  const col = await postHideout({ kind: 'collect' })
+  assert.equal(col.status, 200)
+  assert.equal(col.body.hideoutResult.goldCents, 400)
+  assert.equal(col.body.hideout.dailyGoldCents, 400)
+  assert.equal(col.body.gold, 4)
+
+  // Same day: ship_crystals for coins is blocked and displays the Lv.4 cap (4,00 🪙), not hardcoded 0,75 🪙!
+  const shipBlocked = await postHideout({ kind: 'ship_crystals', mode: 'coins' })
+  assert.equal(shipBlocked.status, 409)
+  assert.ok(shipBlocked.body.error.includes('4,00 🪙'), `unexpected error: ${shipBlocked.body.error}`)
+
+  // Further time passing on the same day produces 0 extra gold and wastes 0 ingots in the mint
+  const afterClaim = readProfile(db, p3)
+  const laterSameDay = pendingPassiveYield(afterClaim.hideout, now + 3 * 3600_000)
+  assert.equal(laterSameDay.goldCents, 0)
+  assert.equal(laterSameDay.mintedCoinsCents, 0)
+  assert.equal(laterSameDay.goldCapFull, true)
+
+  // Factory Focus ('ingots'): boosts Smelter by +50% and pauses Mint & Assembler so 100% of ingots stay in stock!
+  const prepFocus = readProfile(db, p3)
+  prepFocus.hideout.dailyGoldCents = 0
+  prepFocus.hideout.factory.machines.assembler = 3
+  prepFocus.hideout.factory.ore = 800
+  prepFocus.hideout.factory.ingots = 10
+  prepFocus.hideout.lastCollectedAt = now - 2 * 3600_000
+  seedProfile(db, p3, prepFocus)
+
+  const balYield = pendingPassiveYield(prepFocus.hideout, now)
+  const setIngotFocus = await postHideout({ kind: 'set_factory_focus', focus: 'ingots' })
+  assert.equal(setIngotFocus.status, 200)
+  assert.equal(setIngotFocus.body.hideout.factory.focus, 'ingots')
+
+  const ingotYield = pendingPassiveYield(setIngotFocus.body.hideout, now)
+  assert.ok(ingotYield.smeltedIngots > balYield.smeltedIngots, 'ingot focus boosts smelter output')
+  assert.equal(ingotYield.mintedCoinsCents, 0)
+  assert.equal(ingotYield.assembledCrystals, 0)
+  assert.equal(ingotYield.ingotsDelta, ingotYield.smeltedIngots)
 })

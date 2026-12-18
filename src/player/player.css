@@ -341,3 +341,34 @@
   .player-menubar { gap: .55rem; }
   .player-menu-account .account-menu button { padding: .46em .58em; }
 }
+.battle-drop-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  margin-bottom: 10px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, rgba(48, 34, 18, 0.94), rgba(26, 20, 32, 0.94));
+  border: 1px solid rgba(246, 204, 108, 0.72);
+  box-shadow: 0 0 18px rgba(246, 204, 108, 0.24);
+}
+.battle-drop-info { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; color: #fff0cb; font-size: .92rem; }
+.battle-drop-info strong { color: #ffe08a; font-size: 1rem; }
+.battle-drop-claim-btn {
+  padding: 8px 16px;
+  border-radius: 8px;
+  border: 1px solid #ffe49c;
+  background: linear-gradient(135deg, #c98a22, #e5b244);
+  color: #181006;
+  font-weight: 800;
+  font-size: .9rem;
+  cursor: pointer;
+}
+.battle-drop-claim-btn.is-claimed {
+  background: linear-gradient(135deg, #1b6654, #288c72);
+  border-color: #7efce0;
+  color: #ecfff9;
+  cursor: default;
+}

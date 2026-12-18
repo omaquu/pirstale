@@ -135,6 +135,11 @@ export default function PlayerHub() {
   const [clawAttempt, setClawAttempt] = useState<ClawAttemptVisual | null>(null)
   const [wheelSpin, setWheelSpin] = useState<WheelSpinVisual | null>(null)
   const [wheelBetCoins, setWheelBetCoins] = useState(1)
+  const [liveDrop, setLiveDrop] = useState<{ id: string; phase: string; name?: string; endsAt: number; entries?: number; reward?: { kind?: string; label?: string; winners?: number; shareCents?: number } | null } | null>(null)
+  const [dropSkewMs, setDropSkewMs] = useState(0)
+  const [dropNow, setDropNow] = useState(() => Date.now())
+  const [claimedDropId, setClaimedDropId] = useState<string | null>(null)
+  const [claimingDrop, setClaimingDrop] = useState(false)
 
   useEffect(() => subscribeTwitchAuth(() => setReady(true)), [])
   useEffect(() => subscribeTable(setTable, setConnected), [])
@@ -188,6 +193,45 @@ export default function PlayerHub() {
     window.addEventListener('pirstale:inventory', update)
     return () => { controller.abort(); clearInterval(timer); window.removeEventListener('pirstale:inventory', update) }
   }, [connected, refresh, round?.id, round?.phase, round?.slots.length, table?.rules?.revision, tab])
+
+  useEffect(() => {
+    if (!connected || tab !== 'battle') return
+    let alive = true
+    const pollDrop = async () => {
+      try {
+        const res = await workshopFetch('?drops=1', { cache: 'no-store' })
+        if (!res.ok || !alive) return
+        const data = await res.json()
+        if (!alive) return
+        if (typeof data?.now === 'number') setDropSkewMs(data.now - Date.now())
+        setLiveDrop(data?.drop ?? null)
+      } catch {}
+    }
+    void pollDrop()
+    const pollTimer = window.setInterval(() => { void pollDrop() }, 2500)
+    const tickTimer = window.setInterval(() => setDropNow(Date.now()), 500)
+    return () => { alive = false; clearInterval(pollTimer); clearInterval(tickTimer) }
+  }, [connected, tab])
+
+  async function claimLiveDrop() {
+    if (!liveDrop || claimingDrop || claimedDropId === liveDrop.id) return
+    setClaimingDrop(true)
+    try {
+      const res = await workshopFetch('?claim_drop=1', { method: 'POST' })
+      const data = await res.json().catch(() => null)
+      if (!res.ok) {
+        setMessage(data?.error || 'Kirjaudu sisään osallistuaksesi arkkuun.')
+        return
+      }
+      setClaimedDropId(liveDrop.id)
+      if (data?.drop) setLiveDrop(data.drop)
+      setMessage(data?.alreadyClaimed ? 'Olet jo mukana tässä aarrearkussa!' : '🎁 Osallistuit aarrearkkuun!')
+    } catch {
+      setMessage('Yhteysvirhe arkun lunastuksessa.')
+    } finally {
+      setClaimingDrop(false)
+    }
+  }
 
   const inventory = state?.heroPackInventory ?? {}
   const balance = state?.gold ?? 0
@@ -423,6 +467,28 @@ export default function PlayerHub() {
               {!extension && <button type="button" aria-pressed={battleView === 'dungeon'} onClick={() => { location.hash = 'battle/luolasto' }}>Luolasto</button>}
               <button type="button" aria-pressed={battleView === 'avatar'} onClick={() => { location.hash = 'battle/hahmo' }}>Hahmo 3D</button>
             </nav>
+            {liveDrop && liveDrop.phase === 'open' && liveDrop.endsAt > dropNow + dropSkewMs && (
+              <div className="battle-drop-banner" role="region" aria-label="Aktiivinen aarrearkku">
+                <div className="battle-drop-info">
+                  <strong>📦 Aarrearkku ilmestyi!</strong>
+                  <span>
+                    ⏳ {Math.max(1, Math.ceil((liveDrop.endsAt - (dropNow + dropSkewMs)) / 1000))} s · 👥 {liveDrop.entries ?? 0} mukana
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  className={`battle-drop-claim-btn ${claimedDropId === liveDrop.id ? 'is-claimed' : ''}`}
+                  disabled={claimingDrop || claimedDropId === liveDrop.id}
+                  onClick={() => void claimLiveDrop()}
+                >
+                  {claimedDropId === liveDrop.id
+                    ? '✅ Osallistuit arkkuun!'
+                    : claimingDrop
+                      ? 'Lunastetaan…'
+                      : '🎁 Claimaa arkku!'}
+                </button>
+              </div>
+            )}
             {battleView === 'avatar' ? (
               state?.ownDraft && state.ownCondition ? <Suspense fallback={<p role="status">Hahmo latautuu.</p>}>
                 <PlayerAvatarEditor key={`${state.active}:${state.ownCondition.generation}`} draft={state.ownDraft}

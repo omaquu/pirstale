@@ -186,6 +186,19 @@ test('!claim tolerates Twitch/Kick clock skew and Kick second-truncated created_
   // Stale replayed message 30s before drop opened -> STILL rejected!
   assert.equal(await f.claim('103', 'stale-replay', openedAt - 30000, 'twitch'), false)
   assert.equal(f.drops.publicState().drop.entries, 2)
+
+  // Direct Battle-screen claim deduplicates cleanly with chat !claim via shared profile UUID!
+  const key101 = await twitchIdToUuid('kick:101')
+  const dupWeb = f.drops.claimByProfileKey({ key: key101, name: 'player101' })
+  assert.equal(dupWeb.ok, true)
+  assert.equal(dupWeb.alreadyClaimed, true)
+  assert.equal(f.drops.publicState().drop.entries, 2)
+
+  const key999 = await twitchIdToUuid('999')
+  const freshWeb = f.drops.claimByProfileKey({ key: key999, name: 'WebPelaaja' })
+  assert.equal(freshWeb.ok, true)
+  assert.equal(freshWeb.alreadyClaimed, false)
+  assert.equal(f.drops.publicState().drop.entries, 3)
 })
 
 test('configurable dropClaimSeconds sets !claim window duration for manual and scheduled lootboxes', async t => {

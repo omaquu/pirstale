@@ -928,11 +928,6 @@ export default function Workshop({ embedded = false, sidebar = false, extensionM
             {extensionMode === 'overlay' ? '✕' : '−'}
           </button>}
         </div>
-        {sidebar && !isTwitchExtension() && (
-          <button type="button" className="play-card secondary-play" style={{ padding: '5px 10px', fontSize: '.78rem' }} onClick={() => { location.hash = 'workshop' }}>
-            Iso Korttipaja ↗
-          </button>
-        )}
       </header>
       <div className="workshop-scroll">
         <section className="hero-column" aria-label="Oma hahmokortti, 3D-esikatselu ja harjoitusvastustaja">

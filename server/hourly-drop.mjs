@@ -309,5 +309,36 @@ export function createDrops({ db, provider, chat, clock = Date.now, pick = rando
     }
   }
 
-  return { claim, tick, triggerNow, publicState, note }
+  /** Direct claim from an authenticated web/extension player session (same profile UUID as chat !claim -> 1 entry per account). */
+  function claimByProfileKey({ key, name }) {
+    if (typeof key !== 'string' || !/^[0-9a-f-]{36}$/i.test(key)) {
+      return { ok: false, status: 400, error: 'Virheellinen pelaajaprofiili.' }
+    }
+    const label = display(name) || 'Seikkailija'
+    if (muted.has(label.toLowerCase()) || banned.get(key)) {
+      return { ok: false, status: 403, error: 'Tili ei voi osallistua.' }
+    }
+    const now = clock()
+    db.exec('BEGIN IMMEDIATE')
+    try {
+      const s = state(), d = s.drop
+      if (!active(d) || now >= d.endsAt) {
+        db.exec('ROLLBACK')
+        return { ok: false, status: 409, error: 'Aarrearkkua ei ole juuri nyt auki.' }
+      }
+      if (Object.hasOwn(d.entries, key)) {
+        db.exec('ROLLBACK')
+        return { ok: true, status: 200, alreadyClaimed: true, entries: Object.keys(d.entries).length, drop: publicState().drop }
+      }
+      d.entries[key] = label
+      write(s)
+      db.exec('COMMIT')
+      return { ok: true, status: 200, alreadyClaimed: false, entries: Object.keys(d.entries).length, drop: publicState().drop }
+    } catch (error) {
+      try { db.exec('ROLLBACK') } catch {}
+      throw error
+    }
+  }
+
+  return { claim, claimByProfileKey, tick, triggerNow, publicState, note }
 }

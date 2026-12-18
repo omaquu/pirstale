@@ -804,6 +804,19 @@ export function resetDevRenderSettings() {
   emit()
 }
 
+export function applyCameraToAllBosses(camera: Pick<DevRenderSettings, 'cameraYaw' | 'cameraPitch' | 'cameraZoom'>) {
+  const bossProfiles: ArenaRenderProfile[] = ['myrskymeri', 'varjolukki', ...EXTRA_BOSS_PROFILES]
+  try {
+    for (const id of bossProfiles) {
+      const entry = PROFILES[id]
+      const raw = localStorage.getItem(entry.key)
+      const parsed = raw ? JSON.parse(raw) : {}
+      localStorage.setItem(entry.key, JSON.stringify({ ...parsed, ...camera }))
+    }
+  } catch {}
+  updateDevRenderSettings(camera)
+}
+
 export function subscribeDevRenderSettings(listener: () => void) {
   listeners.add(listener)
   return () => {

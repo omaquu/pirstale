@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { isBrowserLocalTable, setWorkshopAdminAccess, tableUrl, workshopFetch } from '../cards/practice'
 import { getCasinoHallSettings } from '../player/casino/casinoHallSettings'
 import {
+  applyCameraToAllBosses,
   CRT_TUNING,
   CRT_TUNING_KEYS,
   getArenaRenderProfile,
@@ -947,6 +948,18 @@ export function DevRenderPanel({ embedded = false, referenceWater = false, sea =
                 onChange={(e) => updateDevRenderSettings({ cameraZoom: Number(e.target.value) })}
               />
             </label>
+            {!casino && (
+              <button
+                type="button"
+                className="dev-save-btn"
+                onClick={() => {
+                  applyCameraToAllBosses({ cameraYaw: s.cameraYaw, cameraPitch: s.cameraPitch, cameraZoom: s.cameraZoom })
+                  setSaved({ settings: s, message: 'Sama kamerakoko ja -kulma asetettu kaikille bossiareenoille!' })
+                }}
+              >
+                ⚖️ Sama kamerakoko kaikille bosseille
+              </button>
+            )}
             {casino && <label className="dev-slider-row">
               <span>Hiiriseuranta <b>{s.cameraMouseFollow <= 0 ? 'pois' : Math.round(s.cameraMouseFollow * 100) + '%'}</b></span>
               <input type="range" min={0} max={1} step={0.05} value={s.cameraMouseFollow}

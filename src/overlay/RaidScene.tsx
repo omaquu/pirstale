@@ -287,10 +287,8 @@ function StageCamera({
         ? Math.sin(cineClock.current * 0.072 + 0.6) * (obsUnified ? 0.036 : 0.048) - smoothFocusInt.current * (obsUnified ? 0.02 : 0.035)
         : 0
     const cineZoom =
-      cfg.cinematicCamera && !reducedMotion
-        ? (obsUnified
-            ? 1.0 + Math.sin(cineClock.current * 0.11) * 0.02 + smoothFocusInt.current * 0.04
-            : 1.02 + Math.sin(cineClock.current * 0.11) * 0.03 + smoothFocusInt.current * 0.09)
+      cfg.cinematicCamera && !reducedMotion && !obsUnified
+        ? 1.02 + Math.sin(cineClock.current * 0.11) * 0.03 + smoothFocusInt.current * 0.09
         : 1.0
 
     const now = performance.now()
@@ -933,13 +931,10 @@ function StageCamera({
         pose.focus.y += wShake * 0.06
       }
     }
-    // In OBS unified mode, dampen ALL boss-specific intro/attack focus pans & zooms so every boss stays
-    // locked to the exact same position and size inside the OBS overlay frame.
+    // In OBS unified mode, lock focus & zoom strictly so every boss arena stays the exact same pixel size.
     if (obsUnified) {
-      pose.focus.x = preBossFocusX + (pose.focus.x - preBossFocusX) * 0.14
-      pose.focus.y = preBossFocusY + (pose.focus.y - preBossFocusY) * 0.14
-      pose.focus.z = preBossFocusZ + (pose.focus.z - preBossFocusZ) * 0.14
-      baseZoom = preBossZoom + (baseZoom - preBossZoom) * 0.30
+      pose.focus.set(preBossFocusX, preBossFocusY, preBossFocusZ)
+      baseZoom = preBossZoom
     }
     const age = (now - shakeAt) / 1000
     if (!reducedMotion && age >= 0 && age < 0.55) {
@@ -1086,10 +1081,10 @@ function StageCamera({
         )
       }
       pose.goal.lerp(pose.openingFocus, 1 - approach)
-      pose.focus.lerp(pose.goal, (1 - resume) * (obsUnified ? 0.2 : 1))
-      pose.dollyPosition.lerpVectors(pose.openingPosition, pose.goal, approach * (.13 + .15 * reveal) * (obsUnified ? 0.2 : 1))
-      pose.position.lerp(pose.dollyPosition, (1 - resume) * (obsUnified ? 0.2 : 1))
-      baseZoom = MathUtils.lerp(zoom * (1 + approach * (.18 + .16 * reveal) * (obsUnified ? 0.3 : 1)), baseZoom, resume)
+      pose.focus.lerp(pose.goal, (1 - resume) * (obsUnified ? 0 : 1))
+      pose.dollyPosition.lerpVectors(pose.openingPosition, pose.goal, approach * (.13 + .15 * reveal) * (obsUnified ? 0 : 1))
+      pose.position.lerp(pose.dollyPosition, (1 - resume) * (obsUnified ? 0 : 1))
+      baseZoom = obsUnified ? preBossZoom : MathUtils.lerp(zoom * (1 + approach * (.18 + .16 * reveal)), baseZoom, resume)
     } else {
       deathShot.current = undefined
     }

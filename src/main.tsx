@@ -4418,8 +4418,26 @@ function Overlay() {
         }
       : undefined
 
+  const reportStartAt = round
+    ? podiumStartsAt(round) + (round.winner !== 'party' && round.bossId !== 'jackpot' ? 2800 : 0)
+    : Infinity
+  const reportEndAt = reportStartAt + 10000
+  const obsRewardDone = Boolean(
+    !arenaEmbed && !controls
+    && round?.phase === 'REWARD'
+    && Number.isFinite(reportEndAt)
+    && roundClock >= reportEndAt + 400
+  )
+  const showCombatReport = Boolean(
+    round
+    && roundClock >= reportStartAt
+    && (controls || roundClock < reportEndAt)
+    && reportDismissedId !== round.id
+  )
+  const combatReportFading = Boolean(showCombatReport && !controls && roundClock >= reportEndAt - 500)
+
   const combinedLiveFx = roundView ? [...roundView.liveFx, ...localLiveFx].slice(-32) : localLiveFx
-  const obsIdleFade = !arenaEmbed && !controls && !roundActive && !Number.isFinite(chestOpenAt) && !hit && !opening && localLiveFx.length === 0
+  const obsIdleFade = !arenaEmbed && !controls && ((!roundActive && !Number.isFinite(chestOpenAt) && !hit && !opening && localLiveFx.length === 0) || obsRewardDone)
   const activeBossName = kalmaActive ? 'Kalma' : kittActive ? 'K.I.T.T.' : sandwormActive ? 'Hiekkamato' : gunslingerActive ? 'Billy the Kid' : lilithActive ? 'Lilith' : godzillaActive ? 'Godzilla' : muumipappaActive ? 'Muumipappa' : wowPlayerActive ? 'WoW-pelaaja' : ikiActive ? 'Iki-Turso' : roundView ? roundView.bossName : bossId === 'mimic' && mimicPreview.revealAt === undefined ? 'Onnenpotti' : bossTitle(bossId)
   // Render pipeline is explicitly chosen in DevRenderPanel ('iki-react' = high-quality original Iki-Turso
   // in unified React ArenaArtLayer, 'iki-archive-html' = archived standalone Myrskymeri HTML iframe,
@@ -4743,7 +4761,7 @@ function Overlay() {
         </div>
       )}
 
-      {roundActive && (
+      {roundActive && !obsRewardDone && !showCombatReport && (
         <div className="round-banner" role="status">
           {round.weather && round.weather !== 'clear' && <small className="raid-rain-label">{weatherDescription(round.weather, round.weatherRules)}</small>}
           {round.phase === 'PLAY_CARD' && (
@@ -4764,7 +4782,7 @@ function Overlay() {
         <Suspense fallback={null}><JackpotHud show={roundView.jackpotShow} /></Suspense>
       ) : null}
 
-      {(devHud.overlayBossBarEnabled || devHud.overlayDeckEnabled || devHud.overlayBossCardEnabled) && !obsIdleFade && !casinoHallPreview && !auctionHallPreview && (roundView ? roundView.bossId : bossId) !== 'jackpot' && (!round || (round.phase !== 'PLAY_CARD' && round.phase !== 'IDLE')) && (() => {
+      {(devHud.overlayBossBarEnabled || devHud.overlayDeckEnabled || devHud.overlayBossCardEnabled) && !obsIdleFade && !showCombatReport && !casinoHallPreview && !auctionHallPreview && (roundView ? roundView.bossId : bossId) !== 'jackpot' && (!round || (round.phase !== 'PLAY_CARD' && round.phase !== 'IDLE')) && (() => {
         const hudBossId = roundView ? roundView.bossId : bossId
         const activeTrial =
           kela ? roundView?.kelaTrial ?? kelaIntro
@@ -4852,9 +4870,13 @@ function Overlay() {
         )
       })()}
 
-      {round && roundClock >= podiumStartsAt(round) && reportDismissedId !== round.id && (
+      {showCombatReport && round && (
         <Suspense fallback={null}>
-          <CombatReportModal round={round} onClose={controls ? () => setReportDismissedId(round.id) : undefined} />
+          <CombatReportModal
+            round={round}
+            fadingOut={combatReportFading}
+            onClose={controls || arenaEmbed ? () => setReportDismissedId(round.id) : undefined}
+          />
         </Suspense>
       )}
 

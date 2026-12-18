@@ -606,7 +606,7 @@ export function AdminOverlayControls({ saved, revision, busy, onSave }: {
   } | null>(null)
   const current = draft ?? initial
   const dirty = Boolean(draft)
-  const currentHud: OverlayHudRules = current.hud ?? {
+  const rawHud: OverlayHudRules = current.hud ?? {
     overlayBossBarEnabled: false,
     overlayBossBarAnchor: 'bottom-center',
     overlayBossBarOffsetX: 0,
@@ -627,6 +627,19 @@ export function AdminOverlayControls({ saved, revision, busy, onSave }: {
     overlayBossCardOffsetX: 0,
     overlayBossCardOffsetY: 0,
     overlayBossCardScale: 1,
+  }
+  const hudPct = (v: number) => {
+    if (!Number.isFinite(v)) return 0
+    return Math.max(-90, Math.min(90, Math.round(Math.abs(v) > 55 ? v / 20 : v)))
+  }
+  const currentHud: OverlayHudRules = {
+    ...rawHud,
+    overlayBossBarOffsetX: hudPct(rawHud.overlayBossBarOffsetX),
+    overlayBossBarOffsetY: hudPct(rawHud.overlayBossBarOffsetY),
+    overlayDeckOffsetX: hudPct(rawHud.overlayDeckOffsetX),
+    overlayDeckOffsetY: hudPct(rawHud.overlayDeckOffsetY),
+    overlayBossCardOffsetX: hudPct(rawHud.overlayBossCardOffsetX),
+    overlayBossCardOffsetY: hudPct(rawHud.overlayBossCardOffsetY),
   }
 
   function patch(changes: Partial<OverlayRules>) {
@@ -680,18 +693,18 @@ export function AdminOverlayControls({ saved, revision, busy, onSave }: {
       })
     } else if (d.kind === 'bossBar') {
       patchHud({
-        overlayBossBarOffsetX: clampVal(d.initX + dx / 0.28, -400, 400),
-        overlayBossBarOffsetY: clampVal(d.initY + dy / 0.28, -400, 400),
+        overlayBossBarOffsetX: clampVal(d.initX + (dx / d.boxW) * 100, -90, 90),
+        overlayBossBarOffsetY: clampVal(d.initY + (dy / d.boxH) * 100, -90, 90),
       })
     } else if (d.kind === 'deck') {
       patchHud({
-        overlayDeckOffsetX: clampVal(d.initX + dx / 0.28, -400, 400),
-        overlayDeckOffsetY: clampVal(d.initY + dy / 0.28, -400, 400),
+        overlayDeckOffsetX: clampVal(d.initX + (dx / d.boxW) * 100, -90, 90),
+        overlayDeckOffsetY: clampVal(d.initY + (dy / d.boxH) * 100, -90, 90),
       })
     } else if (d.kind === 'bossCard') {
       patchHud({
-        overlayBossCardOffsetX: clampVal(d.initX + dx / 0.28, -400, 400),
-        overlayBossCardOffsetY: clampVal(d.initY + dy / 0.28, -400, 400),
+        overlayBossCardOffsetX: clampVal(d.initX + (dx / d.boxW) * 100, -90, 90),
+        overlayBossCardOffsetY: clampVal(d.initY + (dy / d.boxH) * 100, -90, 90),
       })
     }
   }
@@ -887,13 +900,13 @@ export function AdminOverlayControls({ saved, revision, busy, onSave }: {
                 onChange={e => patchHud({ overlayDeckScale: e.currentTarget.valueAsNumber })} />
             </label>
             <label className="admin-field">
-              <span>Sijainti X: <b>{currentHud.overlayDeckOffsetX} px</b></span>
-              <input type="range" min={-400} max={400} step={5} value={currentHud.overlayDeckOffsetX}
+              <span>Sijainti X: <b>{currentHud.overlayDeckOffsetX} %</b></span>
+              <input type="range" min={-50} max={50} step={1} value={Math.max(-50, Math.min(50, currentHud.overlayDeckOffsetX))}
                 onChange={e => patchHud({ overlayDeckOffsetX: e.currentTarget.valueAsNumber })} />
             </label>
             <label className="admin-field">
-              <span>Sijainti Y: <b>{currentHud.overlayDeckOffsetY} px</b></span>
-              <input type="range" min={-400} max={400} step={5} value={currentHud.overlayDeckOffsetY}
+              <span>Sijainti Y: <b>{currentHud.overlayDeckOffsetY} %</b></span>
+              <input type="range" min={-50} max={50} step={1} value={Math.max(-50, Math.min(50, currentHud.overlayDeckOffsetY))}
                 onChange={e => patchHud({ overlayDeckOffsetY: e.currentTarget.valueAsNumber })} />
             </label>
             <label className="admin-field">
@@ -924,13 +937,13 @@ export function AdminOverlayControls({ saved, revision, busy, onSave }: {
                 onChange={e => patchHud({ overlayBossBarScale: e.currentTarget.valueAsNumber })} />
             </label>
             <label className="admin-field">
-              <span>Sijainti X: <b>{currentHud.overlayBossBarOffsetX} px</b></span>
-              <input type="range" min={-400} max={400} step={5} value={currentHud.overlayBossBarOffsetX}
+              <span>Sijainti X: <b>{currentHud.overlayBossBarOffsetX} %</b></span>
+              <input type="range" min={-50} max={50} step={1} value={Math.max(-50, Math.min(50, currentHud.overlayBossBarOffsetX))}
                 onChange={e => patchHud({ overlayBossBarOffsetX: e.currentTarget.valueAsNumber })} />
             </label>
             <label className="admin-field">
-              <span>Sijainti Y: <b>{currentHud.overlayBossBarOffsetY} px</b></span>
-              <input type="range" min={-400} max={400} step={5} value={currentHud.overlayBossBarOffsetY}
+              <span>Sijainti Y: <b>{currentHud.overlayBossBarOffsetY} %</b></span>
+              <input type="range" min={-50} max={50} step={1} value={Math.max(-50, Math.min(50, currentHud.overlayBossBarOffsetY))}
                 onChange={e => patchHud({ overlayBossBarOffsetY: e.currentTarget.valueAsNumber })} />
             </label>
 
@@ -947,13 +960,13 @@ export function AdminOverlayControls({ saved, revision, busy, onSave }: {
                 onChange={e => patchHud({ overlayBossCardScale: e.currentTarget.valueAsNumber })} />
             </label>
             <label className="admin-field">
-              <span>Sijainti X: <b>{currentHud.overlayBossCardOffsetX} px</b></span>
-              <input type="range" min={-400} max={400} step={5} value={currentHud.overlayBossCardOffsetX}
+              <span>Sijainti X: <b>{currentHud.overlayBossCardOffsetX} %</b></span>
+              <input type="range" min={-50} max={50} step={1} value={Math.max(-50, Math.min(50, currentHud.overlayBossCardOffsetX))}
                 onChange={e => patchHud({ overlayBossCardOffsetX: e.currentTarget.valueAsNumber })} />
             </label>
             <label className="admin-field">
-              <span>Sijainti Y: <b>{currentHud.overlayBossCardOffsetY} px</b></span>
-              <input type="range" min={-400} max={400} step={5} value={currentHud.overlayBossCardOffsetY}
+              <span>Sijainti Y: <b>{currentHud.overlayBossCardOffsetY} %</b></span>
+              <input type="range" min={-50} max={50} step={1} value={Math.max(-50, Math.min(50, currentHud.overlayBossCardOffsetY))}
                 onChange={e => patchHud({ overlayBossCardOffsetY: e.currentTarget.valueAsNumber })} />
             </label>
           </div>
@@ -1067,7 +1080,7 @@ export function AdminOverlayControls({ saved, revision, busy, onSave }: {
               border: '1px solid #ff8c8c', background: '#4a121ce0', color: '#ffd8d8', fontSize: 10, fontWeight: 700,
               boxShadow: draggingId === 'bossBar' ? '0 0 12px #ff8c8c' : undefined,
               cursor: draggingId === 'bossBar' ? 'grabbing' : 'grab',
-              transform: `${p.tx ? `translateX(${p.tx}) ` : ''}translate(${Math.round(currentHud.overlayBossBarOffsetX * 0.28)}px, ${Math.round(currentHud.overlayBossBarOffsetY * 0.28)}px) scale(${currentHud.overlayBossBarScale})`,
+              transform: `${p.tx ? `translateX(${p.tx}) ` : ''}translate(${currentHud.overlayBossBarOffsetX}cqw, ${currentHud.overlayBossBarOffsetY}cqh) scale(${currentHud.overlayBossBarScale})`,
             }}
           >❤️ Boss HP</div>
         })()}
@@ -1084,7 +1097,7 @@ export function AdminOverlayControls({ saved, revision, busy, onSave }: {
               border: '1px solid #8ad8ff', background: '#10283de0', color: '#d7f0ff', fontSize: 10, fontWeight: 700,
               boxShadow: draggingId === 'deck' ? '0 0 12px #8ad8ff' : undefined,
               cursor: draggingId === 'deck' ? 'grabbing' : 'grab',
-              transform: `${p.tx ? `translateX(${p.tx}) ` : ''}translate(${Math.round(currentHud.overlayDeckOffsetX * 0.28)}px, ${Math.round(currentHud.overlayDeckOffsetY * 0.28)}px) scale(${currentHud.overlayDeckScale})`,
+              transform: `${p.tx ? `translateX(${p.tx}) ` : ''}translate(${currentHud.overlayDeckOffsetX}cqw, ${currentHud.overlayDeckOffsetY}cqh) scale(${currentHud.overlayDeckScale})`,
             }}
           >🃏 Pelikortit ({currentHud.overlayDeckLayout})</div>
         })()}
@@ -1101,7 +1114,7 @@ export function AdminOverlayControls({ saved, revision, busy, onSave }: {
               border: '1px solid #ff6b6b', background: '#3a0e19e0', color: '#ffc9c9', fontSize: 10, fontWeight: 700,
               boxShadow: draggingId === 'bossCard' ? '0 0 12px #ff6b6b' : undefined,
               cursor: draggingId === 'bossCard' ? 'grabbing' : 'grab',
-              transform: `${p.tx ? `translateX(${p.tx}) ` : ''}translate(${Math.round(currentHud.overlayBossCardOffsetX * 0.28)}px, ${Math.round(currentHud.overlayBossCardOffsetY * 0.28)}px) scale(${currentHud.overlayBossCardScale})`,
+              transform: `${p.tx ? `translateX(${p.tx}) ` : ''}translate(${currentHud.overlayBossCardOffsetX}cqw, ${currentHud.overlayBossCardOffsetY}cqh) scale(${currentHud.overlayBossCardScale})`,
             }}
           >👹 Bossikortti</div>
         })()}

@@ -115,14 +115,21 @@ const EMBER_SEEDS = [
 const IMAGE_APERTURE_STYLE = cardRectPlacement(imageWindow)
 const LANDSCAPE_BG_STYLE = cardRectPlacement(landscapeWindow, imageWindow)
 
+function normalizeHudOffset(value: number): number {
+  if (!Number.isFinite(value)) return 0
+  // Legacy AdminOverlayControls stored HUD offsets in -400..400 px (mapped at 0.28px / 560px = 1/20 vw).
+  const pct = Math.abs(value) > 55 ? value / 20 : value
+  return Math.max(-90, Math.min(90, Math.round(pct * 10) / 10))
+}
+
 function anchorStyle(
   anchor: HudAnchor,
   offsetX: number,
   offsetY: number,
   scale: number,
 ): CSSProperties {
-  const ox = Number.isFinite(offsetX) ? offsetX : 0
-  const oy = Number.isFinite(offsetY) ? offsetY : 0
+  const ox = normalizeHudOffset(offsetX)
+  const oy = normalizeHudOffset(offsetY)
   const sc = Number.isFinite(scale) ? Math.max(0.25, scale) : 1
 
   switch (anchor) {

@@ -4757,7 +4757,7 @@ function Overlay() {
 
       {(activeTicker || initiative) && (
         <div className="combat-ticker" role="status">
-          {initiative && round ? <InitiativeDice event={initiative} age={diceAge} boss={round.bossName} /> : activeTicker}
+          {initiative && round ? <InitiativeDice event={initiative} age={diceAge} boss={activeBossName} /> : activeTicker}
         </div>
       )}
 
@@ -4782,7 +4782,7 @@ function Overlay() {
         <Suspense fallback={null}><JackpotHud show={roundView.jackpotShow} /></Suspense>
       ) : null}
 
-      {(devHud.overlayBossBarEnabled || devHud.overlayDeckEnabled || devHud.overlayBossCardEnabled) && !obsIdleFade && !showCombatReport && !casinoHallPreview && !auctionHallPreview && (roundView ? roundView.bossId : bossId) !== 'jackpot' && (!round || (round.phase !== 'PLAY_CARD' && round.phase !== 'IDLE')) && (() => {
+      {(devHud.overlayBossBarEnabled || devHud.overlayDeckEnabled || devHud.overlayBossCardEnabled) && !obsIdleFade && !showCombatReport && !casinoHallPreview && !auctionHallPreview && (roundView ? roundView.bossId : bossId) !== 'jackpot' && !(roundView?.bossId === 'mimic' && roundView.mimicShow?.revealAt === undefined) && (!round || (round.phase !== 'PLAY_CARD' && round.phase !== 'IDLE')) && (() => {
         const hudBossId = roundView ? roundView.bossId : bossId
         const activeTrial =
           kela ? roundView?.kelaTrial ?? kelaIntro

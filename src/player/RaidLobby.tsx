@@ -37,7 +37,12 @@ export function Arena({ round, nextBoss, connected, extension }: {
   const deadline = recruiting ? round.phaseEndsAt : nextBoss?.arrivesAt
   const seconds = deadline ? Math.max(0, Math.ceil((deadline - now) / 1000)) : 0
   const remaining = `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`
-  const title = present ? round.bossName : 'Hiljainen areena'
+  const mimicRevealEv = round?.bossId === 'mimic' ? round.timeline?.find(e => e.kind === 'mimic_reveal') : undefined
+  const mimicDisguised = round?.bossId === 'mimic' && (
+    round.phase === 'PLAY_CARD'
+    || (round.phase === 'REVEAL_AND_BATTLE' && (!mimicRevealEv || now < round.startedAt + mimicRevealEv.atMs))
+  )
+  const title = present ? (mimicDisguised ? 'Onnenpotti' : round.bossName) : 'Hiljainen areena'
 
   return <section className="arena-frame" aria-label="Raid-areena">
     <div className="arena-head">

@@ -521,6 +521,7 @@ function StageCamera({
     }
     if (jackpotShow && !reducedMotion) {
       // Onnenpotti: push in on the reveal, lean towards the reels while they spin, punch in on a win.
+      // In OBS unified mode, keep the casino tabletop anchored cleanly inside the Raidipöytä frame.
       const { introAge, spinAge, resultAge, turn, finaleAge } = jackpotPlaybackAges(jackpotShow, now)
       const reveal = cue(introAge, .3, 1.4) * (1 - cue(introAge, 4.6, 6.2))
       const reels = turn ? cue(spinAge, 0, .6) * (1 - cue(resultAge, .6, 1.6)) * .55 : 0
@@ -529,8 +530,10 @@ function StageCamera({
       const finale = jackpotShow.finaleWon ? cue(finaleAge, 0, .4) * (1 - cue(finaleAge, 2.4, 3.4)) : 0
       const weight = Math.max(reveal, reels, finale * .6)
       if (weight > 0) {
-        pose.focus.lerp(pose.goal.set(0, 1.45 + .55 * reveal, -1.55), weight * .6)
-        baseZoom *= 1 + .16 * weight + .1 * punch + .08 * finale
+        const obsFocus = obsUnified ? 0.14 : 1
+        const obsZoom = obsUnified ? 0.35 : 1
+        pose.focus.lerp(pose.goal.set(0, 1.45 + .55 * reveal, -1.55), weight * .6 * obsFocus)
+        baseZoom *= 1 + (.16 * weight + .1 * punch + .08 * finale) * obsZoom
       }
       if (won && resultAge > 0 && resultAge < .6) {
         const kick = Math.sin(resultAge * 50) * (1 - resultAge / .6) * .04
@@ -540,6 +543,7 @@ function StageCamera({
     }
     if (mimicShow && !reducedMotion) {
       // Mimic: slam in on the reveal, follow the bite towards its targets, then watch it sink.
+      // In OBS unified mode, keep the tabletop aligned with the Raidipöytä frame instead of drifting off-center.
       const rAge = mimicRevealAge(mimicShow, now)
       const dAge = mimicDeathAge(mimicShow, now)
       const reveal = cue(rAge, 0.2, 1.2) * (1 - cue(rAge, 5.6, 6.8))
@@ -547,19 +551,21 @@ function StageCamera({
       const death = cue(dAge, 0, 0.5) * (1 - cue(dAge, mimicDeath.settle + 2.4, mimicDeath.settle + 3.6))
       const action = mimicCurrentAction(mimicShow, now)
       const actionEnv = action ? cue(action.age, 0, 0.4) * (1 - cue(action.age, mimicCombat[action.action.move].durationMs / 1000 - 0.8, mimicCombat[action.action.move].durationMs / 1000)) : 0
+      const obsFocus = obsUnified ? 0.14 : 1
+      const obsZoom = obsUnified ? 0.35 : 1
       if (reveal > 0) {
-        pose.focus.lerp(pose.goal.set(0, 1.35, -1.6), reveal * 0.7)
-        baseZoom *= 1 + 0.26 * reveal
+        pose.focus.lerp(pose.goal.set(0, 1.35, -1.6), reveal * 0.7 * obsFocus)
+        baseZoom *= 1 + 0.26 * reveal * obsZoom
       }
       if (action && actionEnv > 0 && dAge < 0) {
         const heavy = action.action.move === 'mirror' || action.action.move === 'reel_storm'
-        pose.focus.lerp(pose.goal.set(focusX * 0.4, 1.05, heavy ? -1.2 : MathUtils.lerp(-1.6, focusZ, 0.35)), actionEnv * 0.5)
-        baseZoom *= 1 + (heavy ? 0.06 : 0.12) * actionEnv
+        pose.focus.lerp(pose.goal.set(focusX * 0.4, 1.05, heavy ? -1.2 : MathUtils.lerp(-1.6, focusZ, 0.35)), actionEnv * 0.5 * obsFocus)
+        baseZoom *= 1 + (heavy ? 0.06 : 0.12) * actionEnv * obsZoom
       }
       if (death > 0) {
         const spit = cue(dAge, mimicDeath.gape, mimicDeath.spit + 0.6)
-        pose.focus.lerp(pose.goal.set(0, MathUtils.lerp(1.25, 0.95, spit), MathUtils.lerp(-1.7, -1.3, spit)), death * 0.7)
-        baseZoom *= 1 + 0.22 * death
+        pose.focus.lerp(pose.goal.set(0, MathUtils.lerp(1.25, 0.95, spit), MathUtils.lerp(-1.7, -1.3, spit)), death * 0.7 * obsFocus)
+        baseZoom *= 1 + 0.22 * death * obsZoom
       }
       const shake = roar * 1.2 + (dAge > 0 && dAge < mimicDeath.gape ? 0.25 * Math.sin(dAge * 40) : 0) + spiderTremor(dAge - mimicDeath.spit) * 0.9
       pose.position.x += shake * 0.11

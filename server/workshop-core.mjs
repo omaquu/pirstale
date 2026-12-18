@@ -2651,6 +2651,13 @@ export function createWorkshopEngine({
   onRaidNotice = null,
 }) {
   const selectableBossId = allowPreviewBosses ? raidBossId : liveRaidBossId
+  function raidArrivalNotice(round, secs) {
+    // Disguise Mimic as Onnenpotti on arrival so chatters cannot tell them apart before reveal.
+    if (round.bossId === 'mimic' || round.bossId === 'jackpot') {
+      return `🎰 ONNENPOTTI SAAPUI! Kirjoita !join chattiin (${secs}s aikaa) tai valitse korttisi: https://omaquu.github.io/pirstale/play/#battle`
+    }
+    return `⚔️ BOSSI SAAPUI: ${round.bossName}! Kirjoita !join chattiin (${secs}s aikaa) tai valitse korttisi: https://omaquu.github.io/pirstale/play/#battle`
+  }
   function rewardPhase(previous, now) {
     const round = { ...previous, phase: 'REWARD', startedAt: now }
     const reportAt = podiumStartsAt(round)
@@ -2967,7 +2974,7 @@ export function createWorkshopEngine({
         surpriseRaidInserted: surprise, heldBossId: surprise ? nextRegularBoss : undefined, nextBossId: undefined, ...placed })
       if (placed.round.phase === 'PLAY_CARD' && onRaidNotice) {
         const secs = Math.max(1, Math.ceil((placed.round.phaseEndsAt - now) / 1000))
-        void Promise.resolve(onRaidNotice(`⚔️ BOSSI SAAPUI: ${placed.round.bossName}! Kirjoita !join chattiin (${secs}s aikaa) tai valitse korttisi: https://omaquu.github.io/pirstale/play/#battle`)).catch(() => {})
+        void Promise.resolve(onRaidNotice(raidArrivalNotice(placed.round, secs))).catch(() => {})
       }
     }
     if (state.dungeon) {
@@ -3119,7 +3126,7 @@ export function createWorkshopEngine({
           state = await saveTable({ ...state, bossId, nextBossId: undefined, pendingOutcomes: {}, ...placed }, true)
           if (placed.round.phase === 'PLAY_CARD' && onRaidNotice) {
             const secs = Math.max(1, Math.ceil((placed.round.phaseEndsAt - now) / 1000))
-            void Promise.resolve(onRaidNotice(`⚔️ BOSSI SAAPUI: ${placed.round.bossName}! Kirjoita !join chattiin (${secs}s aikaa) tai valitse korttisi: https://omaquu.github.io/pirstale/play/#battle`)).catch(() => {})
+            void Promise.resolve(onRaidNotice(raidArrivalNotice(placed.round, secs))).catch(() => {})
           }
           return respond()
         }

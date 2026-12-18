@@ -5,7 +5,7 @@ import { Html } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AdditiveBlending, Color, DoubleSide, type Group, InstancedMesh, MathUtils, Mesh, MeshBasicMaterial, Object3D, Quaternion, Vector3 } from 'three'
-import { JACKPOT_BASE_Z } from '../../cards/jackpotRaid.mjs'
+import { JACKPOT_BASE_Z, JACKPOT_MACHINE_SCALE } from '../../cards/jackpotRaid.mjs'
 import { mimicCombat } from '../../cards/mimicCombat.mjs'
 import { cue } from '../jackpot/jackpotPlayback'
 import { currentAction, deathAge, impactOf, mimicDeath, mimicLootOrigin, MIMIC_MOUTH, revealAge, type MimicAction, type MimicShow } from './mimicPlayback'
@@ -276,7 +276,7 @@ function MimicBanner({ show }: { show: MimicShow }) {
     if (next?.title !== state?.title) setState(next)
   })
   if (!state) return null
-  return <Html center position={[0, 3.6, JACKPOT_BASE_Z + 0.4]} zIndexRange={[18, 14]} style={{ pointerEvents: 'none' }}>
+  return <Html center position={[0, 3.45 * JACKPOT_MACHINE_SCALE, JACKPOT_BASE_Z + 0.4]} zIndexRange={[18, 14]} style={{ pointerEvents: 'none' }}>
     <div key={state.title} className={`jackpot-banner ${state.css === 'rage' ? 'mimic' : state.css}`}>
       <strong>{state.title}</strong>
       <span>{state.text}</span>

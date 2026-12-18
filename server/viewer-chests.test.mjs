@@ -178,3 +178,40 @@ test('random chest skips players already at 3/3 and rolls over to next random vi
   assert.equal(shown?.name, 'Seuraava')
   assert.equal(shown?.endsAt - shown?.changedAt, FOUND_ALERT_MS)
 })
+
+test('!boss disguises Mimic as Onnenpotti during PLAY_CARD and before mimic_reveal', async t => {
+  const f = setup(t)
+  const writeTable = (round) => {
+    f.db.prepare('INSERT OR REPLACE INTO table_state (id, data, updated_at) VALUES (?, ?, ?)').run(
+      'main',
+      JSON.stringify({ bossId: 'mimic', round }),
+      f.now(),
+    )
+  }
+
+  // During PLAY_CARD, Mimic must appear as Onnenpotti
+  writeTable({ bossId: 'mimic', bossName: 'Mimic', phase: 'PLAY_CARD', startedAt: f.now(), phaseEndsAt: f.now() + 60_000, timeline: [] })
+  await f.vc.handleMessage({ id: '101', name: 'Aava', text: '!boss', provider: 'twitch' })
+  assert.match(f.sent.at(-1), /Onnenpotti/i)
+  assert.doesNotMatch(f.sent.at(-1), /Mimic/i)
+
+  // During REVEAL_AND_BATTLE before mimic_reveal fires, still disguised as Onnenpotti
+  f.advance(4000)
+  const battleStart = f.now()
+  writeTable({
+    bossId: 'mimic',
+    bossName: 'Mimic',
+    phase: 'REVEAL_AND_BATTLE',
+    startedAt: battleStart,
+    phaseEndsAt: battleStart + 60_000,
+    timeline: [{ kind: 'mimic_reveal', atMs: 12_000 }],
+  })
+  await f.vc.handleMessage({ id: '101', name: 'Aava', text: '!boss', provider: 'twitch' })
+  assert.match(f.sent.at(-1), /Onnenpotti/i)
+  assert.doesNotMatch(f.sent.at(-1), /Mimic/i)
+
+  // Once mimic_reveal timestamp is reached, !boss reveals Mimic
+  f.advance(13_000)
+  await f.vc.handleMessage({ id: '101', name: 'Aava', text: '!boss', provider: 'twitch' })
+  assert.match(f.sent.at(-1), /Mimic/i)
+})

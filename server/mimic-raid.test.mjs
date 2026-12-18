@@ -156,3 +156,37 @@ for (const count of [1, 5, 12]) {
     if (count === 12) assert.equal(res.body.round.winner, 'boss')
   })
 }
+
+test('Mimic arrival announcement is disguised identically as Onnenpotti and never leaks Mimic', async () => {
+  const notices = []
+  let table = makeInitialTableState(Date.UTC(2026, 11, 11, 14))
+  const profiles = new Map()
+  const engine = createWorkshopEngine({
+    allowPreviewBosses: true,
+    onRaidNotice: (text) => notices.push(text),
+    storage: {
+      getTable: async () => table,
+      setTable: async (next) => { table = structuredClone(next) },
+      getProfile: async (key) => profiles.get(key),
+      setProfile: async (key, value) => { profiles.set(key, structuredClone(value)) },
+    },
+  })
+  const mimicRes = await engine.handleRequest({
+    method: 'POST',
+    query: new URLSearchParams('admin=1'),
+    input: { action: 'open_raid', bossId: 'mimic' },
+  })
+  assert.equal(mimicRes.status, 200)
+  const mimicNotice = notices.at(-1)
+  assert.ok(mimicNotice && mimicNotice.includes('ONNENPOTTI'), 'Mimic arrival must announce Onnenpotti')
+  assert.ok(!/mimic/i.test(mimicNotice), 'Mimic arrival must never reveal the word Mimic')
+
+  const jackpotRes = await engine.handleRequest({
+    method: 'POST',
+    query: new URLSearchParams('admin=1'),
+    input: { action: 'open_raid', bossId: 'jackpot' },
+  })
+  assert.equal(jackpotRes.status, 200)
+  const jackpotNotice = notices.at(-1)
+  assert.equal(mimicNotice.replace(/\d+s/, 'Xs'), jackpotNotice.replace(/\d+s/, 'Xs'), 'Mimic and Onnenpotti arrival notices must match verbatim')
+})

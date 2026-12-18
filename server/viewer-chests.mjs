@@ -326,12 +326,21 @@ export function createViewerChests({
     if (!tbl) return '⚔️ Bossiraidi: käynnissä pian! Katso tilanne: ' + homepageUrl + 'play/#battle'
     const round = tbl.round
     const activeId = round?.bossId || tbl.bossId
-    const bossName = raidBosses[activeId]?.name || activeId || 'Bossi'
+    const revealEv = activeId === 'mimic' ? round?.timeline?.find(e => e.kind === 'mimic_reveal') : null
+    const mimicRevealed = activeId === 'mimic' && round?.phase === 'REVEAL_AND_BATTLE' && revealEv
+      ? now >= (round.startedAt ?? 0) + (revealEv.atMs ?? 0)
+      : false
+    const disguisedAsJackpot = activeId === 'jackpot' || (activeId === 'mimic' && !mimicRevealed)
+    const bossName = disguisedAsJackpot ? 'Onnenpotti' : (raidBosses[activeId]?.name || activeId || 'Bossi')
     if (round && round.phase === 'PLAY_CARD') {
       const secs = Math.max(0, Math.ceil((round.phaseEndsAt - now) / 1000))
+      if (disguisedAsJackpot) {
+        return `🎰 Onnenpotti on saapunut! Kirjoita !join tai valitse korttisi ${secs}s kuluessa: ${homepageUrl}play/#battle`
+      }
       return `⚔️ ${bossName} on saapunut! Valitse korttisi ${secs}s kuluessa: ${homepageUrl}play/#battle`
     }
     if (round && round.phase === 'REVEAL_AND_BATTLE') {
+      if (disguisedAsJackpot) return '🎰 Onnenpotti pyörii parhaillaan!'
       return `🔥 Taistelu ${bossName}a vastaan on juuri käynnissä!`
     }
     const nextHour = Math.floor(now / 3600000) + 1

@@ -3,7 +3,7 @@
 // The server resolves the spin and every reward; the overlay only replays it.
 
 export const JACKPOT_BASE_Z = -1.92
-export const JACKPOT_MACHINE_SCALE = 1.04
+export const JACKPOT_MACHINE_SCALE = 1.26
 /** Coin tray where packs, cards and coins leave the machine. @type {[number, number, number]} */
 export const jackpotLootOrigin = [0, 0.62 * JACKPOT_MACHINE_SCALE, JACKPOT_BASE_Z + 0.72 * JACKPOT_MACHINE_SCALE]
 

@@ -1,8 +1,9 @@
 import { packArt } from '../cards/artUrls'
 import { releasedPack } from '../cards/packRelease.mjs'
 import { availableHeroPacks, findHeroPack, heroPacks } from '../cards/heroPacks.mjs'
-import { workshopFetch } from '../cards/practice'
+import { isBrowserLocalTable, workshopFetch } from '../cards/practice'
 import { isTwitchExtension } from '../cards/twitch'
+import { playerSession } from './account'
 import { weatherDescription } from '../cards/raidWeather.mjs'
 import { CardRail } from '../viewer/CardRail'
 import { type CSSProperties, useEffect, useState } from 'react'
@@ -115,7 +116,29 @@ export function PlayerInventory({
   const [packError, setPackError] = useState('')
   const [chestBusy, setChestBusy] = useState(false)
   const [chestNotice, setChestNotice] = useState('')
+  const [starterBusy, setStarterBusy] = useState(false)
   const personalChests = table?.personalChests ?? 0
+  const requiresLogin = connected && !playerSession() && !isTwitchExtension() && !isBrowserLocalTable()
+
+  async function openStarterChest() {
+    if (starterBusy || !connected || requiresLogin) return
+    setStarterBusy(true)
+    setChestNotice('')
+    try {
+      const response = await workshopFetch('?claim_starter_chest=1', { method: 'POST', signal: AbortSignal.timeout(8000) })
+      const body = await response.json().catch(() => null) as { ok?: boolean; hero?: { name?: string }; error?: string } | null
+      if (!response.ok || !body?.ok) {
+        setChestNotice(body?.error ?? 'Starter-arkun avaus epäonnistui.')
+      } else {
+        setChestNotice(`🎁 Starter-arkku avattu! Sait hahmokortin: ${body.hero?.name ?? 'Usvavala'} (Common)!`)
+        window.dispatchEvent(new Event('pirstale:inventory'))
+      }
+    } catch {
+      setChestNotice('Yhteysvirhe Starter-arkun avauksessa.')
+    } finally {
+      setStarterBusy(false)
+    }
+  }
 
   async function openPersonalChests() {
     if (chestBusy || !connected || personalChests <= 0) return
@@ -351,6 +374,15 @@ export function PlayerInventory({
       </button>)}
     </nav>
 
+    {!requiresLogin && !isBrowserLocalTable() && table && heroes.length === 0 && table.starterChestClaimed === false && (
+      <div className="player-feedback" role="status" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
+        <span>🎁 Starter-arkku odottaa! Avaa 1× ilmainen Common Usvavala-hahmokortti (jaettu chatin !join kanssa).</span>
+        <button type="button" className="player-button" disabled={starterBusy || !connected} onClick={() => void openStarterChest()}>
+          {starterBusy ? 'Avataan…' : '🎁 Avaa Starter-arkku'}
+        </button>
+      </div>
+    )}
+
     {(personalChests > 0 || chestNotice) && (
       <div className="player-feedback" role="status" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
         <span>
@@ -418,7 +450,7 @@ export function PlayerInventory({
         </div>
       )}
 
-      {!heroes.length && <p>{table ? 'Varastossa ei ole hahmokortteja.' : 'Hahmokortteja ladataan.'}</p>}
+      {!heroes.length && <p>{requiresLogin ? 'Kirjaudu Twitch- tai Kick-tilillä nähdäksesi korttisi ja avataksesi Starter-arkun.' : table ? 'Varastossa ei ole hahmokortteja.' : 'Hahmokortteja ladataan.'}</p>}
       {heroes.length > 0 && heroFilter === 'upgraded' && upgradedHeroes.length === 0 && (
         <p className="vault-empty-hint">Ei vielä varustettuja hahmokortteja. Voit varustaa kortteja Korttipajassa.</p>
       )}

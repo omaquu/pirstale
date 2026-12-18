@@ -370,6 +370,37 @@ const server = createServer({ requestTimeout: 15000, headersTimeout: 10000 }, as
       const res = viewerChests.openChestsByKey(profileId, playerName || 'Seikkailija', session?.provider || 'twitch')
       return outgoing.writeHead(res.status, { ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(res))
     }
+    const isClaimStarterChest = url.pathname === '/api/workshop/table' && url.searchParams.has('claim_starter_chest')
+    if (isClaimStarterChest) {
+      const reqHeaders = new Headers()
+      for (const [name, values] of Object.entries(incoming.headersDistinct)) for (const value of values) reqHeaders.append(name, value)
+      const cors = corsHeaders(new Request(url, { method, headers: reqHeaders }))
+      if (method === 'OPTIONS') return outgoing.writeHead(204, cors).end()
+      if (method !== 'POST') return outgoing.writeHead(405, { ...cors, Allow: 'POST, OPTIONS' }).end()
+      const auth = reqHeaders.get('Authorization') ?? ''
+      const session = auth.startsWith('Player ') ? await verifySession(auth.slice(7).trim(), env.PLAYER_SESSION_SECRET) : null
+      const twitchAuth = !session && auth.startsWith('Bearer ') ? await verifyTwitchJwt(auth, env.TWITCH_EXT_SECRET) : null
+      if (!session && !twitchAuth) {
+        return outgoing.writeHead(401, { ...cors, 'Content-Type': 'application/json' }).end(JSON.stringify({ ok: false, error: 'Kirjaudu Twitch- tai Kick-tilillä avataksesi Starter-arkun.' }))
+      }
+      const profileId = session ? session.profileId : twitchAuth.profileId
+      let playerName = session?.name ?? ''
+      if (!playerName) {
+        try {
+          const raw = database.prepare('SELECT data FROM profiles WHERE id=?').get(profileId)?.data
+          const parsed = raw ? JSON.parse(raw) : null
+          playerName = String(parsed?.player || parsed?.ownDraft?.player || '').trim()
+        } catch {}
+      }
+      const res = viewerChests.claimStarterChest(profileId, playerName || 'Seikkailija', session?.provider || 'twitch')
+      if (res.banned) {
+        return outgoing.writeHead(403, { ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify({ ok: false, error: 'Pelaaja on estetty.' }))
+      }
+      if (!res.granted) {
+        return outgoing.writeHead(409, { ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify({ ok: false, error: 'Starter-arkku on jo avattu tai sinulla on jo hahmokortti.' }))
+      }
+      return outgoing.writeHead(200, { ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify({ ok: true, hero: res.hero, row: res.row }))
+    }
     const isClaimDrop = url.pathname === '/api/workshop/table' && url.searchParams.has('claim_drop')
     if (isClaimDrop) {
       const reqHeaders = new Headers()

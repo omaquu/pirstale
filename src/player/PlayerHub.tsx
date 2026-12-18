@@ -5,7 +5,8 @@ import { CasinoLoading } from './casino/CasinoLoading'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import type { PracticeTable } from '../cards/card'
 import { sameAppearance, type Appearance } from '../cards/appearance.mjs'
-import { subscribeTable, workshopFetch } from '../cards/practice'
+import { isBrowserLocalTable, subscribeTable, workshopFetch } from '../cards/practice'
+import { playerSession } from './account'
 import { getTwitchAuth, isTwitchExtension, subscribeTwitchAuth } from '../cards/twitch'
 import { loadCollection, persist } from '../viewer/playerProfile'
 import { BattleLog } from './BattleLog'
@@ -162,14 +163,18 @@ export default function PlayerHub() {
   }, [])
 
   const readPlayerState = useCallback(async (signal?: AbortSignal) => {
-    const response = await workshopFetch(`?profile=${save.profile}${trading ? '&market=1' : ''}`, { signal })
+    const guestLocked = !playerSession() && !extension && !isBrowserLocalTable()
+    const query = guestLocked
+      ? (trading ? '?market=1' : '?snapshot=1')
+      : `?profile=${save.profile}${trading ? '&market=1' : ''}`
+    const response = await workshopFetch(query, { signal })
     if (response.status === 403 && (await response.json().catch(() => null))?.error === 'player_banned') {
       throw new Error('player_banned')
     }
     if (!response.ok) throw new Error(String(response.status))
     const data: PlayerState = await response.json()
-    return { ...data, requestedProfile: save.profile }
-  }, [save.profile, trading])
+    return { ...data, requestedProfile: guestLocked ? undefined : save.profile }
+  }, [save.profile, trading, extension])
 
   const refresh = useCallback(async (signal?: AbortSignal) => {
     if (!ready || appearanceWrite.current.pending) return
@@ -490,7 +495,9 @@ export default function PlayerHub() {
               </div>
             )}
             {battleView === 'avatar' ? (
-              state?.ownDraft && state.ownCondition ? <Suspense fallback={<p role="status">Hahmo latautuu.</p>}>
+              !playerSession() && !extension && !isBrowserLocalTable() ? (
+                <p>Kirjaudu Twitch- tai Kick-tilillä muokataksesi 3D-hahmoa.</p>
+              ) : state?.ownDraft && state.ownCondition ? <Suspense fallback={<p role="status">Hahmo latautuu.</p>}>
                 <PlayerAvatarEditor key={`${state.active}:${state.ownCondition.generation}`} draft={state.ownDraft}
                   saving={savingAppearance} disabled={!connected} onSave={saveAppearance} />
               </Suspense> : <p>{state ? 'Valitse hahmokortti Korttipajassa.' : 'Hahmo latautuu.'}</p>

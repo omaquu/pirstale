@@ -1211,6 +1211,11 @@
 .workshop-empty-hero h3 { margin: 0; font: 700 1.15rem Georgia, serif; color: #ffe2b3; }
 .workshop-empty-hero p { margin: 0; color: #dfd0e8; font-size: .9rem; line-height: 1.5; }
 .workshop-empty-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.workshop-login-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.workshop-login-buttons .account-menu { display: flex; flex-wrap: wrap; gap: 8px; }
+.workshop-starter-chest { border-style: solid; border-color: rgba(246, 200, 110, 0.55); box-shadow: 0 0 24px rgba(246, 200, 110, 0.14); justify-items: center; text-align: center; }
+.starter-chest-art { width: 92px; height: auto; border-radius: 8px; filter: drop-shadow(0 6px 14px rgba(246, 200, 110, 0.28)); }
+.starter-chest-note { font-size: .78rem !important; opacity: 0.85; }
 .workshop-collection-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin: .65rem 0 .45rem; }
 .workshop-collection-tabs { display:flex; flex-wrap:wrap; gap:.3rem; margin:0; }
 .workshop-sort { display: inline-flex; align-items: center; gap: 6px; font-size: .78rem; color: #d8c2e2; }

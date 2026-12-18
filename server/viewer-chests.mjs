@@ -340,6 +340,7 @@ export function createViewerChests({
   }
 
   function claimStarterChest(key, name, provider = 'twitch') {
+    if (bannedStmt.get(key)) return { granted: false, banned: true }
     const clean = displayName(name) || 'Seikkailija'
     const now = clock()
     const commons = usvavala.filter(h => h.tier === 0)

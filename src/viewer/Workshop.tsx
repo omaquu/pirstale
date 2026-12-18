@@ -28,7 +28,7 @@ import {
   type Draft,
   type Slot,
 } from '../cards/equipment.mjs'
-import { subscribeTable, useCatalogRevision, workshopFetch } from '../cards/practice'
+import { isBrowserLocalTable, subscribeTable, useCatalogRevision, workshopFetch } from '../cards/practice'
 import type { CardStatDeltas } from '../cards/face'
 import { AppearanceControls } from './AppearanceControls'
 import { sameAppearance } from '../cards/appearance.mjs'
@@ -206,6 +206,8 @@ export default function Workshop({ embedded = false, sidebar = false, extensionM
   const [slideDirection, setSlideDirection] = useState(1)
   const [selectedPackId, setSelectedPackId] = useState(save.pendingHeroPack ?? save.pendingPackId ?? equipmentPack.id)
   const [missingHero, setMissingHero] = useState(false)
+  const [starterChestClaimed, setStarterChestClaimed] = useState(true)
+  const [claimingStarter, setClaimingStarter] = useState(false)
   const [ownSlotId, setOwnSlotId] = useState<string | null>(null)
 
   const [queuePosition, setQueuePosition] = useState<number | null>(null)
@@ -227,6 +229,7 @@ export default function Workshop({ embedded = false, sidebar = false, extensionM
   const [packReady, setPackReady] = useState(false)
   const [round, setRound] = useState<RaidRound>()
   const [connected, setConnected] = useState(false)
+  const requiresLogin = connected && !playerSession() && !isTwitchExtension() && !isBrowserLocalTable()
   const hero = useRef<HTMLDivElement>(null)
   const repairDetailsRef = useRef<HTMLDetailsElement>(null)
   const timers = useRef(new Set<number>())
@@ -396,6 +399,19 @@ export default function Workshop({ embedded = false, sidebar = false, extensionM
 
   useEffect(() => {
     if (!connected || !twitchReady) return
+    if (requiresLogin) {
+      setHeroes([])
+      setGold(0)
+      setPacks(0)
+      setGearStock({})
+      setPackInventory({})
+      setCharacterPacks(0)
+      setMissingHero(true)
+      setStarterChestClaimed(false)
+      setCondition(undefined)
+      setLoadedProfile(profile)
+      return
+    }
     const controller = new AbortController()
     workshopFetch(`?profile=${profile}`, { signal: controller.signal })
       .then((response) => response.json())
@@ -404,6 +420,7 @@ export default function Workshop({ embedded = false, sidebar = false, extensionM
           setPacks(state.packs)
           if (state.gold !== undefined) setGold(state.gold)
           if (state.heroes) setHeroes(state.heroes)
+          if (state.starterChestClaimed !== undefined) setStarterChestClaimed(Boolean(state.starterChestClaimed))
           updatePacks(state)
           syncOwnedHero(state, true)
           setLoadedProfile(profile)
@@ -411,11 +428,11 @@ export default function Workshop({ embedded = false, sidebar = false, extensionM
       })
       .catch(() => {})
     return () => controller.abort()
-  }, [connected, profile, twitchReady])
+  }, [connected, profile, twitchReady, requiresLogin])
 
   useEffect(() => {
     const payload = readDraft(draft)
-    if (!connected || loadedProfile !== profile || !payload || generation === undefined) return
+    if (!connected || requiresLogin || loadedProfile !== profile || !payload || generation === undefined) return
     const controller = new AbortController()
     const delay = window.setTimeout(() => {
       const edit = appearanceEdit.current
@@ -449,13 +466,41 @@ export default function Workshop({ embedded = false, sidebar = false, extensionM
   }
 
   async function syncProfile() {
+    if (!playerSession() && !isTwitchExtension() && !isBrowserLocalTable()) return
     const response = await workshopFetch('?profile=' + profile, { cache: 'no-store' })
     const state: PracticeTable = await response.json()
     syncOwnedHero(state)
     if (state.heroes) setHeroes(state.heroes)
+    if (state.starterChestClaimed !== undefined) setStarterChestClaimed(Boolean(state.starterChestClaimed))
     updatePacks(state)
     if (state.gold !== undefined) setGold(state.gold)
     setPacks(state.packs)
+  }
+
+  async function claimStarterChest() {
+    if (claimingStarter || !connected || requiresLogin) return
+    setClaimingStarter(true)
+    setStatus('')
+    try {
+      const response = await workshopFetch('?claim_starter_chest=1', { method: 'POST' })
+      const body = await response.json().catch(() => null) as { ok?: boolean; hero?: { name?: string }; error?: string } | null
+      if (!response.ok || !body?.ok) {
+        setStatus(body?.error ?? 'Starter-arkun avaus epäonnistui.')
+        if (response.status === 409) {
+          setStarterChestClaimed(true)
+          await syncProfile().catch(() => {})
+        }
+        return
+      }
+      setStarterChestClaimed(true)
+      await syncProfile()
+      window.dispatchEvent(new Event('pirstale:inventory'))
+      setStatus(`🎁 Starter-arkku avattu! Sait hahmokortin: ${body.hero?.name ?? 'Usvavala'} (Common)!`)
+    } catch {
+      setStatus('Yhteysvirhe Starter-arkun avauksessa.')
+    } finally {
+      setClaimingStarter(false)
+    }
   }
 
   function syncOwnedHero(state: PracticeTable, initial = false) {
@@ -482,7 +527,7 @@ export default function Workshop({ embedded = false, sidebar = false, extensionM
   }
 
   useEffect(() => {
-    if (!connected || !open || !twitchReady) return
+    if (!connected || requiresLogin || !open || !twitchReady) return
     let cancelled = false
     async function attend() {
       if (document.visibilityState !== 'visible') return
@@ -508,7 +553,7 @@ export default function Workshop({ embedded = false, sidebar = false, extensionM
       clearInterval(timer)
       document.removeEventListener('visibilitychange', attend)
     }
-  }, [connected, open, profile, twitchReady])
+  }, [connected, requiresLogin, open, profile, twitchReady])
 
   useEffect(() => {
     const refresh = () => { void syncProfile().catch(() => {}) }
@@ -933,18 +978,54 @@ export default function Workshop({ embedded = false, sidebar = false, extensionM
         <section className="hero-column" aria-label="Oma hahmokortti, 3D-esikatselu ja harjoitusvastustaja">
           {!profileLoaded ? (
             <p className="inventory-empty">Ladataan korttipajaa…</p>
-          ) : missingHero ? (
-            <div className="workshop-empty-hero">
-              <h3>Ei vielä hahmokorttia</h3>
+          ) : requiresLogin ? (
+            <div className="workshop-empty-hero workshop-login-gate">
+              <h3>Kirjaudu Twitchillä tai Kickillä</h3>
               <p>
-                Korttipajassa voit varustaa hahmokorttejasi ase- ja varustekorteilla, korjata kortteja ja järjestellä kokoelmaasi.
-                Saat korttipakkoja Tuntilöytö-arkusta (<code>!claim</code>) tai Kaupasta ja voit avata ne Varastossa.
+                Uusille pelaajille ei luoda erillistä vieraskorttia ilman kirjautumista — näin sinulla on aina vain yksi tili ja yksi korttikokoelma.
               </p>
-              {embedded && (
-                <div className="workshop-empty-actions">
-                  <button type="button" className="play-card secondary-play" onClick={() => { location.hash = 'inventory' }}>Avaa Varasto</button>
-                  <button type="button" className="play-card secondary-play" onClick={() => { location.hash = 'shop' }}>Avaa Kauppa</button>
-                </div>
+              <p>
+                Kirjaudu samalla tilillä kuin striimin chatissa: jos olet jo kirjoittanut <code>!join</code> bossiraidissa, chatissa saamasi Starter-arkun kortti näkyy heti täällä. Muussa tapauksessa pääset avaamaan ilmaisen Starter-arkkusi kirjautumisen jälkeen!
+              </p>
+              <div className="workshop-login-buttons">
+                <AccountMenu />
+              </div>
+            </div>
+          ) : missingHero ? (
+            <div className={`workshop-empty-hero${!starterChestClaimed && !isBrowserLocalTable() ? ' workshop-starter-chest' : ''}`}>
+              {!starterChestClaimed && !isBrowserLocalTable() ? (
+                <>
+                  <img className="starter-chest-art" src={packArt('usvavala')} alt="Usvavala Starter-arkku" />
+                  <h3>🎁 Starter-arkku odottaa!</h3>
+                  <p>
+                    Tervetuloa Pirstaleeseen! Jokainen uusi Twitch- tai Kick-tili saa kerran ilmaisen <strong>Starter-arkun</strong>, josta saat yhden Common-tason Usvavala-hahmokortin.
+                  </p>
+                  <button
+                    type="button"
+                    className="play-card raid-send-primary"
+                    disabled={claimingStarter || !connected}
+                    onClick={() => void claimStarterChest()}
+                  >
+                    {claimingStarter ? 'Avataan Starter-arkkua…' : '🎁 Avaa Starter-arkku'}
+                  </button>
+                  <p className="starter-chest-note">
+                    Voit avata tämän joko tästä napista tai kirjoittamalla <code>!join</code> striimin chatissa bossiraidin aikana — saat aina saman yhden Starter-kortin.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <h3>Ei vielä hahmokorttia</h3>
+                  <p>
+                    Korttipajassa voit varustaa hahmokorttejasi ase- ja varustekorteilla, korjata kortteja ja järjestellä kokoelmaasi.
+                    Saat korttipakkoja Tuntilöytö-arkusta (<code>!claim</code>) tai Kaupasta ja voit avata ne Varastossa.
+                  </p>
+                  {embedded && (
+                    <div className="workshop-empty-actions">
+                      <button type="button" className="play-card secondary-play" onClick={() => { location.hash = 'inventory' }}>Avaa Varasto</button>
+                      <button type="button" className="play-card secondary-play" onClick={() => { location.hash = 'shop' }}>Avaa Kauppa</button>
+                    </div>
+                  )}
+                </>
               )}
             </div>
           ) : <div className="hero-showcase">
@@ -1214,7 +1295,7 @@ export default function Workshop({ embedded = false, sidebar = false, extensionM
                 </div>
               })
             ) : (
-              <p className="inventory-empty">{profileLoaded ? 'Ei vielä omistettuja hahmokortteja.' : 'Ladataan hahmokortteja…'}</p>
+              <p className="inventory-empty">{requiresLogin ? 'Kirjaudu Twitchillä tai Kickillä nähdäksesi hahmokorttisi.' : profileLoaded ? 'Ei vielä omistettuja hahmokortteja.' : 'Ladataan hahmokortteja…'}</p>
             )}
           </CardRail>
           {profileLoaded && !missingHero && heroTraits(heroInfo).length > 0 && <p className="equip-guide">{heroTraits(heroInfo).join(' · ')}</p>}

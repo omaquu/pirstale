@@ -2886,6 +2886,34 @@ export function createWorkshopEngine({
     return nextTarget
   }
 
+  function describeListingForLog(listing) {
+    if (listing.escrow?.hero) {
+      return {
+        itemKind: 'card',
+        itemName: listing.escrow.hero.name || 'Hahmokortti',
+        tier: listing.escrow.hero.tier,
+      }
+    }
+    const gear = allConsumables.find((entry) => entry.id === listing.packId)
+    if (gear) {
+      return {
+        itemKind: 'gear',
+        itemName: gear.label,
+        tier: itemTier(gear.id).tier,
+      }
+    }
+    const pack = findShopPack(listing.packId)
+    return {
+      itemKind: 'pack',
+      itemName: pack?.name || listing.packId,
+    }
+  }
+
+  function cleanActorName(raw, fallback) {
+    const cleaned = String(raw ?? '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, 25)
+    return cleaned || fallback
+  }
+
   async function settleExpiredAuctions(now) {
     if (!storage.listExpiredAuctions || !storage.commitEconomy) return
     const expired = await storage.listExpiredAuctions(now)
@@ -2905,10 +2933,24 @@ export function createWorkshopEngine({
               [listing.seller, deliverListingItem(seller, listing, false) ?? seller],
               [listing.bidder, { ...bidder, gold: roundGold(bidder.gold + listing.bidCents / 100) }],
             ]
+        const marketLogEntry = awardedBidder
+          ? {
+              id: nextId(),
+              at: now,
+              event: 'sold',
+              mode: 'auction',
+              packId: listing.packId,
+              ...describeListingForLog(listing),
+              priceCents: listing.bidCents,
+              actor: cleanActorName(listing.bidderName || bidder.player || bidder.ownDraft?.player, 'Voittaja'),
+              sellerName: cleanActorName(listing.sellerName || seller.player || seller.ownDraft?.player, 'Myyjä'),
+            }
+          : undefined
         await storage.commitEconomy({
           profiles,
           listingToRemove: listing.id,
           receipt: { key: listing.seller, action: `settle:${listing.id}`, result: { kind: 'auction_settled', listingId: listing.id, bidCents: listing.bidCents } },
+          marketLogEntry,
         })
       } else {
         const seller = await getProfile(listing.seller)
@@ -3247,7 +3289,8 @@ export function createWorkshopEngine({
             card: escrow ? { name: escrow.hero.name, tier: escrow.hero.tier, draft: escrow.draft, condition: escrow.condition } : undefined,
           }))
         const merchantCards = merchantShelf(await storage.listMerchantCards(), now).map(({ id, packId, priceCents, escrow }) => ({ id, packId, priceCents, draft: escrow?.draft, condition: escrow?.condition }))
-        return respond({ marketListings, merchantCards, ...(isKey(key) ? privateData(await getProfile(key)) : {}) })
+        const marketLog = storage.listMarketLog ? await storage.listMarketLog() : []
+        return respond({ marketListings, merchantCards, marketLog, ...(isKey(key) ? privateData(await getProfile(key)) : {}) })
       }
       if (isKey(key)) {
         const profile = await getProfile(key)
@@ -3293,6 +3336,7 @@ export function createWorkshopEngine({
       if (input.kind !== 'double') next.slotDouble = null
       let listingToAdd
       let listingToRemove
+      let marketLogEntry
 
       if (input.kind === 'roulette') {
         const legacyBet = ['red', 'black'].includes(input.color) ? [{ id: input.color, units: 1 }] : undefined
@@ -3430,9 +3474,11 @@ export function createWorkshopEngine({
         if (!term || !Number.isInteger(priceCents) || priceCents < 1 || priceCents > 100000) return { status: 400 }
         if (!direct && cents < term.feeCents) return { status: 409 }
         const expiresAt = now + term.days * dayMs
+        const sellerDisplay = cleanActorName(input.player || profile.player || profile.ownDraft?.player, 'Pelaaja')
         const base = {
           id: nextId(),
           seller: key,
+          sellerName: sellerDisplay,
           priceCents,
           createdAt: now,
           expiresAt,
@@ -3468,7 +3514,19 @@ export function createWorkshopEngine({
           listingToAdd = { ...listingToAdd, seller: merchantSeller, expiresAt: undefined, mode: 'buy_now', priceCents: Math.ceil(paid * 1.5) }
           next.gold = (cents + paid) / 100
           result.goldWon = paid / 100
-        } else next.gold = (cents - term.feeCents) / 100
+        } else {
+          next.gold = (cents - term.feeCents) / 100
+          marketLogEntry = {
+            id: nextId(),
+            at: now,
+            event: 'listed',
+            mode,
+            packId: listingToAdd.packId,
+            ...describeListingForLog(listingToAdd),
+            priceCents,
+            actor: sellerDisplay,
+          }
+        }
         result.packId = listingToAdd.packId
       } else if (['buy', 'bid', 'cancel', 'discount'].includes(input.kind)) {
         if (!isKey(input.listingId)) return { status: 400 }
@@ -3494,9 +3552,20 @@ export function createWorkshopEngine({
             const prevBidder = await getProfile(listing.bidder)
             otherProfiles.push([listing.bidder, { ...prevBidder, gold: roundGold(prevBidder.gold + listing.bidCents / 100) }])
           }
-          const bidderName = String(input.player || profile.player || 'Huutaja').trim().slice(0, 25) || 'Huutaja'
+          const bidderName = cleanActorName(input.player || profile.player || profile.ownDraft?.player, 'Huutaja')
           listingToAdd = { ...listing, bidCents, bidder: key, bidderName, bidCount: (listing.bidCount ?? 0) + 1 }
           result.bidCoins = bidCents / 100
+          marketLogEntry = {
+            id: nextId(),
+            at: now,
+            event: 'bid',
+            mode: 'auction',
+            packId: listing.packId,
+            ...describeListingForLog(listing),
+            priceCents: bidCents,
+            actor: bidderName,
+            sellerName: listing.sellerName,
+          }
         } else if (input.kind === 'discount') {
           if (isAuction) return { status: 409 }
           const halfway = (listing.createdAt + listing.expiresAt) / 2
@@ -3511,6 +3580,17 @@ export function createWorkshopEngine({
             const tax = Math.round(price * marketTaxPercent / 100)
             otherProfiles.push([listing.seller, { ...seller, gold: roundGold(seller.gold + (price - tax) / 100) }])
             next.gold = (cents - price) / 100
+            marketLogEntry = {
+              id: nextId(),
+              at: now,
+              event: 'sold',
+              mode: 'buy_now',
+              packId: listing.packId,
+              ...describeListingForLog(listing),
+              priceCents: price,
+              actor: cleanActorName(input.player || profile.player || profile.ownDraft?.player, 'Ostaja'),
+              sellerName: cleanActorName(listing.sellerName || seller.player || seller.ownDraft?.player, 'Myyjä'),
+            }
           } else if (isAuction && (listing.bidCount ?? 0) > 0) {
             return { status: 409 }
           }
@@ -3530,8 +3610,10 @@ export function createWorkshopEngine({
         listingToAdd,
         listingToRemove,
         receipt: { key, action: input.action, result },
+        marketLogEntry,
       })
-      return respond({ ...privateData(next), economyResult: result })
+      const marketLog = marketLogEntry && storage.listMarketLog ? await storage.listMarketLog() : undefined
+      return respond({ ...privateData(next), economyResult: result, ...(marketLog ? { marketLog } : {}) })
     }
 
     // Only the released raid bosses can be selected.

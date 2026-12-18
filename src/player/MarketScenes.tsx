@@ -50,6 +50,19 @@ export type Listing = {
   discount?: number
   card?: { name: string; tier: number; draft?: PracticeTable['ownDraft']; condition?: PracticeTable['ownCondition'] }
 }
+export type MarketLogEntry = {
+  id: string
+  at: number
+  event: 'listed' | 'bid' | 'sold'
+  mode: 'buy_now' | 'auction'
+  itemKind: 'card' | 'gear' | 'pack'
+  packId: string
+  itemName: string
+  tier?: number
+  priceCents: number
+  actor: string
+  sellerName?: string
+}
 export type ShopStock = { resetsAt: number; offers: { id: string; priceCents: number; left: number }[] }
 export type MerchantCard = { id: string; packId: string; priceCents: number; draft?: PracticeTable['ownDraft']; condition?: PracticeTable['ownCondition'] }
 type Trade = (action: MarketAction) => Promise<void>
@@ -149,8 +162,9 @@ export function MerchantExchange({ mode, cards, heroes, gearStock, blocked, trad
     })}</div></section>
 }
 
-export function AuctionHouse({ listings, heroes, gearStock = {}, inventory, packs, active, balance, blocked, trade, onView }: {
+export function AuctionHouse({ listings, marketLog = [], heroes, gearStock = {}, inventory, packs, active, balance, blocked, trade, onView }: {
   listings: Listing[]
+  marketLog?: MarketLogEntry[]
   heroes: PracticeTable['heroes']
   gearStock?: Record<string, number>
   inventory: Record<string, number>
@@ -161,9 +175,11 @@ export function AuctionHouse({ listings, heroes, gearStock = {}, inventory, pack
   trade: Trade
   onView: (view: 'browse' | 'sell' | 'own' | 'inspect') => void
 }) {
-  const [view, setView] = useState<'browse' | 'sell' | 'own'>('browse')
+  const [view, setView] = useState<'browse' | 'sell' | 'own' | 'log'>('browse')
   const [filter, setFilter] = useState<'all' | 'card' | 'gear' | 'pack'>('all')
   const [saleFilter, setSaleFilter] = useState<'all' | 'auction' | 'buy_now'>('all')
+  const [logEventFilter, setLogEventFilter] = useState<'all' | 'sold' | 'listed' | 'bid'>('all')
+  const [logSearch, setLogSearch] = useState('')
   const [sellCategory, setSellCategory] = useState<'all' | 'card' | 'gear' | 'pack'>('all')
   const [selection, setSelection] = useState('')
   const [target, setTarget] = useState('')
@@ -221,14 +237,30 @@ export function AuctionHouse({ listings, heroes, gearStock = {}, inventory, pack
     return ''
   })()
 
-  const sections = [['browse', 'Osta & Huuda'], ['sell', 'Myy varastosta'], ['own', 'Omat ilmoitukset']] as const
+  const sections = [
+    ['browse', 'Osta & Huuda'],
+    ['sell', 'Myy varastosta'],
+    ['own', 'Omat ilmoitukset'],
+    ['log', `📜 Tapahtumaloki${marketLog.length ? ` (${marketLog.length})` : ''}`],
+  ] as const
+
+  const filteredLog = marketLog.filter((entry) => {
+    if (logEventFilter !== 'all' && entry.event !== logEventFilter) return false
+    if (filter !== 'all' && entry.itemKind !== filter) return false
+    const q = logSearch.trim().toLowerCase()
+    if (q) {
+      const hay = `${entry.itemName} ${entry.actor} ${entry.sellerName ?? ''}`.toLowerCase()
+      if (!hay.includes(q)) return false
+    }
+    return true
+  })
 
   return <section className="player-panel auction-house">
     <nav className="auction-nav" aria-label="Huutokaupan osiot">
       {sections.map(([id, label]) =>
-        <button type="button" key={id} className="player-button" aria-pressed={view === id} onClick={() => { setView(id); onView(id) }}>{label}</button>)}
+        <button type="button" key={id} className="player-button" aria-pressed={view === id} onClick={() => { setView(id); onView(id === 'log' ? 'browse' : id) }}>{label}</button>)}
     </nav>
-    {view !== 'sell' && <div className="auction-filter-bars">
+    {view !== 'sell' && view !== 'log' && <div className="auction-filter-bars">
       <nav className="auction-filters" aria-label="Tuoteryhmä">
         {([['all', 'Kaikki'], ['card', 'Hahmokortit'], ['gear', 'Aseet & varusteet'], ['pack', 'Pakat']] as const).map(([id, name]) =>
           <button type="button" key={id} aria-pressed={filter === id} onClick={() => setFilter(id)}>{name}</button>)}
@@ -239,7 +271,59 @@ export function AuctionHouse({ listings, heroes, gearStock = {}, inventory, pack
       </nav>
     </div>}
 
-    {view === 'sell' ? <div className="auction-sell-layout">
+    {view === 'log' ? <div className="auction-log-panel">
+      <div className="auction-log-controls">
+        <nav className="auction-filters" aria-label="Tapahtumatyyppi">
+          {([['all', 'Kaikki'], ['sold', '💰 Myydyt'], ['listed', '🏷️ Listatut'], ['bid', '🔨 Tarjoukset']] as const).map(([id, label]) =>
+            <button type="button" key={id} aria-pressed={logEventFilter === id} onClick={() => setLogEventFilter(id)}>{label}</button>)}
+        </nav>
+        <nav className="auction-filters" aria-label="Tuoteryhmä lokissa">
+          {([['all', 'Kaikki'], ['card', 'Hahmokortit'], ['gear', 'Aseet & varusteet'], ['pack', 'Pakat']] as const).map(([id, name]) =>
+            <button type="button" key={id} aria-pressed={filter === id} onClick={() => setFilter(id)}>{name}</button>)}
+        </nav>
+        <input
+          type="search"
+          className="auction-log-search"
+          placeholder="Hae korttia, tuotetta tai pelaajaa…"
+          value={logSearch}
+          onChange={(e) => setLogSearch(e.target.value)}
+        />
+      </div>
+      {filteredLog.length === 0 ? (
+        <p>{marketLog.length === 0 ? 'Huutokaupassa ei ole vielä kirjattuja tapahtumia.' : 'Hakuehdoilla ei löytynyt tapahtumia.'}</p>
+      ) : (
+        <ul className="auction-log-list">
+          {filteredLog.map((entry) => {
+            const badge = entry.event === 'sold'
+              ? (entry.mode === 'auction' ? '🏆 Huutokauppa myyty' : '💰 Myyty')
+              : entry.event === 'bid'
+                ? '🔨 Tarjous'
+                : (entry.mode === 'auction' ? '🔨 Huutokauppa avattu' : '🏷️ Listattu')
+            const kindLabel = entry.itemKind === 'card'
+              ? `Hahmokortti${entry.tier !== undefined && tiers[entry.tier] ? ` · ${tiers[entry.tier].label}` : ''}`
+              : entry.itemKind === 'gear'
+                ? 'Varuste/Ase'
+                : 'Pakka'
+            const whoText = entry.event === 'sold'
+              ? `${entry.sellerName ? `${entry.sellerName} → ` : ''}${entry.actor}`
+              : entry.actor
+            return (
+              <li key={entry.id} className={`auction-log-row is-${entry.event}`}>
+                <span className={`auction-log-badge is-${entry.event}`}>{badge}</span>
+                <div className="auction-log-item">
+                  <strong>{entry.itemName}</strong>
+                  <small>{kindLabel} · {whoText}</small>
+                </div>
+                <strong className="auction-log-price">{gold(entry.priceCents / 100)}</strong>
+                <time className="auction-log-time" dateTime={new Date(entry.at).toISOString()}>
+                  {new Date(entry.at).toLocaleString('fi-FI', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                </time>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </div> : view === 'sell' ? <div className="auction-sell-layout">
       <nav className="auction-filters" aria-label="Myytävä kategoria">
         {([
           ['all', `Kaikki (${cards.length + sellableGear.length + choices.length})`],

@@ -14,6 +14,8 @@ export type RaidEnvironment = LoginEnv & {
 }
 
 const TABLE_ROW_ID = 'main'
+const MARKET_LOG_ROW_ID = 'market_log'
+const MAX_MARKET_LOG = 300
 const MAX_BODY_BYTES = 4096
 /** Admin saves can include up to twelve seasons, full boss settings and hall render profiles. */
 export const MAX_RULES_BODY_BYTES = 64 * 1024
@@ -87,7 +89,20 @@ export async function verifyTwitchJwt(
   }
 }
 
-type PackListing = { id: string; seller: string; packId: string; priceCents: number; createdAt: number; expiresAt?: number; discount?: number; escrow?: unknown; mode?: 'buy_now' | 'auction'; bidCents?: number; bidder?: string; bidderName?: string; bidCount?: number }
+type PackListing = { id: string; seller: string; sellerName?: string; packId: string; priceCents: number; createdAt: number; expiresAt?: number; discount?: number; escrow?: unknown; mode?: 'buy_now' | 'auction'; bidCents?: number; bidder?: string; bidderName?: string; bidCount?: number }
+type MarketLogEntry = {
+  id: string
+  at: number
+  event: 'listed' | 'bid' | 'sold'
+  mode: 'buy_now' | 'auction'
+  itemKind: 'card' | 'gear' | 'pack'
+  packId: string
+  itemName: string
+  tier?: number
+  priceCents: number
+  actor: string
+  sellerName?: string
+}
 type StoredPackListing = Omit<PackListing, 'expiresAt' | 'discount' | 'escrow'> & { details: string }
 const decodeListing = ({ details, ...listing }: StoredPackListing): PackListing => ({ ...listing, ...JSON.parse(details) })
 type EconomyWrite = {
@@ -95,6 +110,7 @@ type EconomyWrite = {
   listingToAdd?: PackListing
   listingToRemove?: string
   receipt: { key: string; action: string; result: unknown }
+  marketLogEntry?: MarketLogEntry
 }
 
 function createD1Storage(db: WorkshopDatabase) {
@@ -125,6 +141,19 @@ function createD1Storage(db: WorkshopDatabase) {
       const rows = await db.prepare(`${listingSelect} WHERE seller != 'mirella' AND json_extract(details, '$.mode') = 'auction' AND json_extract(details, '$.expiresAt') IS NOT NULL AND json_extract(details, '$.expiresAt') <= ?1 LIMIT 25`).bind(now).all<StoredPackListing>()
       return rows.results.map(decodeListing)
     },
+    async listMarketLog() {
+      const row = await db
+        .prepare('SELECT data FROM table_state WHERE id = ?1')
+        .bind(MARKET_LOG_ROW_ID)
+        .first<{ data: string }>()
+      if (!row?.data) return []
+      try {
+        const parsed = JSON.parse(row.data)
+        return Array.isArray(parsed) ? parsed : []
+      } catch {
+        return []
+      }
+    },
     async getPackListing(id: string) {
       const row = await db.prepare(`${listingSelect} WHERE id = ?1 AND ${sellerAvailable}`).bind(id).first<StoredPackListing>()
       return row ? decodeListing(row) : null
@@ -134,7 +163,7 @@ function createD1Storage(db: WorkshopDatabase) {
         .bind(key, action).first<{ result: string }>()
       return row ? JSON.parse(row.result) : null
     },
-    async commitEconomy({ profiles, listingToAdd, listingToRemove, receipt }: EconomyWrite) {
+    async commitEconomy({ profiles, listingToAdd, listingToRemove, receipt, marketLogEntry }: EconomyWrite) {
       const writes = [
         db.prepare('INSERT INTO economy_receipts (profile_id, action_id, result) VALUES (?1, ?2, ?3)')
           .bind(receipt.key, receipt.action, JSON.stringify(receipt.result)),
@@ -146,6 +175,23 @@ function createD1Storage(db: WorkshopDatabase) {
           .bind(id, seller, packId, priceCents, createdAt, JSON.stringify(details)))
       }
       if (listingToRemove) writes.push(db.prepare('DELETE FROM pack_listings WHERE id = ?1').bind(listingToRemove))
+      if (marketLogEntry) {
+        const existingRow = await db
+          .prepare('SELECT data FROM table_state WHERE id = ?1')
+          .bind(MARKET_LOG_ROW_ID)
+          .first<{ data: string }>()
+        let prev: MarketLogEntry[] = []
+        if (existingRow?.data) {
+          try {
+            const parsed = JSON.parse(existingRow.data)
+            if (Array.isArray(parsed)) prev = parsed
+          } catch {}
+        }
+        const nextLog = [marketLogEntry, ...prev].slice(0, MAX_MARKET_LOG)
+        writes.push(db.prepare(
+          'INSERT INTO table_state (id, data, updated_at) VALUES (?1, ?2, ?3) ON CONFLICT(id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at',
+        ).bind(MARKET_LOG_ROW_ID, JSON.stringify(nextLog), Date.now()))
+      }
       await db.batch(writes)
     },
     async getTable() {

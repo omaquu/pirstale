@@ -1,5 +1,7 @@
 const listingPrefix = 'economy:listing:'
 const receiptKey = (key, action) => `economy:receipt:${key}:${action}`
+const marketLogKey = 'economy:market_log'
+const MAX_MARKET_LOG = 300
 
 export function createEconomyLedger(read, write) {
   return {
@@ -20,17 +22,25 @@ export function createEconomyLedger(read, write) {
         .map(([, row]) => row)
         .filter((row) => row.seller !== 'mirella' && row.mode === 'auction' && row.expiresAt && row.expiresAt <= now)
     },
+    listMarketLog() {
+      const rows = read().get(marketLogKey)
+      return Array.isArray(rows) ? rows : []
+    },
     getPackListing(id) {
       return read().get(listingPrefix + id)
     },
     getEconomyReceipt(key, action) {
       return read().get(receiptKey(key, action))
     },
-    commitEconomy({ profiles, listingToAdd, listingToRemove, receipt }) {
+    commitEconomy({ profiles, listingToAdd, listingToRemove, receipt, marketLogEntry }) {
       const next = new Map(read())
       for (const [key, profile] of profiles) next.set(key, profile)
       if (listingToAdd) next.set(listingPrefix + listingToAdd.id, listingToAdd)
       if (listingToRemove) next.delete(listingPrefix + listingToRemove)
+      if (marketLogEntry) {
+        const prev = Array.isArray(next.get(marketLogKey)) ? next.get(marketLogKey) : []
+        next.set(marketLogKey, [marketLogEntry, ...prev].slice(0, MAX_MARKET_LOG))
+      }
       next.set(receiptKey(receipt.key, receipt.action), receipt.result)
       write(next)
     },

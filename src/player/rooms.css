@@ -202,6 +202,37 @@
 .auction-leading-note { color:#9ef2a7 !important; font-weight:700; }
 .auction-bid-input { display:grid; gap:4px; font-size:.78rem; color:#ebd2b0; }
 .auction-bid-input input { width:100%; min-width:0; padding:6px 8px; border-radius:5px; border:1px solid #8a6a4d; background:#1c1423; color:#fff2d9; font:inherit; }
+.auction-log-panel { display:grid; gap:.75rem; }
+.auction-log-controls { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.45rem .85rem; }
+.auction-log-search {
+  flex:1 1 200px; max-width:300px; padding:6px 10px;
+  border-radius:6px; border:1px solid #8a6a4d; background:#1c1423; color:#fff2d9; font:inherit; font-size:.86rem;
+}
+.auction-log-list {
+  list-style:none; margin:0; padding:0; display:grid; gap:6px;
+  max-height:460px; overflow-y:auto; padding-right:4px;
+}
+.auction-log-row {
+  display:grid; grid-template-columns:auto minmax(0,1fr) auto auto; align-items:center; gap:8px 12px;
+  padding:8px 11px; border-radius:8px; border:1px solid #594139;
+  background:linear-gradient(180deg,#241928,#18101c);
+}
+.auction-log-row.is-sold { border-color:#7d6b38; background:linear-gradient(180deg,#292118,#1a1414); }
+.auction-log-badge {
+  font-size:.76rem; font-weight:700; padding:3px 8px; border-radius:999px; white-space:nowrap;
+  background:#37253d; color:#f2dcb8; border:1px solid #75567c;
+}
+.auction-log-badge.is-sold { background:#2a3e28; color:#b7f7b0; border-color:#5ea85b; }
+.auction-log-badge.is-bid { background:#3e2f1c; color:#ffe09c; border-color:#b88a3e; }
+.auction-log-item { display:grid; gap:2px; min-width:0; }
+.auction-log-item strong { color:#fff3dc; font-size:.92rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.auction-log-item small { color:#cbb59a; font-size:.78rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.auction-log-price { color:#ffd97a; font-size:.94rem; white-space:nowrap; }
+.auction-log-time { color:#a89486; font-size:.76rem; white-space:nowrap; }
+@media (max-width: 640px) {
+  .auction-log-row { grid-template-columns:minmax(0,1fr) auto; }
+  .auction-log-time { grid-column:1 / -1; }
+}
 
 .player-boost-banner {
   max-width: min(1920px, 100%);

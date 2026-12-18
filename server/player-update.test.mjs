@@ -469,6 +469,15 @@ test('auction house supports 12-month buy-now (heroes + gear), 7/14/30d timed bi
   assert.equal(afterSettle.marketListings.length, 0)
   assert.equal(ledger.get(bidder2).heroes.some((r) => r.hero.id === activeHero.id), true)
   assert.equal(ledger.get(seller).gold, Math.round((sellerBeforeSettle + 2.25) * 100) / 100)
+  // Market activity log captures listed, bid, and sold events newest-first with exact prices
+  assert.ok(Array.isArray(afterSettle.marketLog) && afterSettle.marketLog.length >= 4)
+  assert.equal(afterSettle.marketLog[0].event, 'sold')
+  assert.equal(afterSettle.marketLog[0].mode, 'auction')
+  assert.equal(afterSettle.marketLog[0].priceCents, 250)
+  assert.equal(afterSettle.marketLog[0].itemName, activeHero.name)
+  assert.ok(afterSettle.marketLog.some((e) => e.event === 'bid' && e.priceCents === 250))
+  assert.ok(afterSettle.marketLog.some((e) => e.event === 'listed' && e.mode === 'auction' && e.priceCents === 200))
+  assert.ok(afterSettle.marketLog.some((e) => e.event === 'sold' && e.mode === 'buy_now'))
 
   // 3) Unbid auction returns item to seller automatically upon expiry
   assert.equal((await act(seller, { kind: 'list', heroId: secondHero.id, mode: 'auction', durationDays: 7, priceCents: 300 })).status, 200)

@@ -23,7 +23,7 @@ import { useCasinoSlotConfig } from './casino/casinoHallSettings'
 import { isMusicMuted, setCasinoMusic, subscribeMusicMuted, toggleMusicMuted } from './casino/casinoSounds'
 import { normalizeClawRules } from './arcadeMachines.mjs'
 import type { ClawAttemptVisual, WheelSpinVisual } from './casino/ArcadeSplats'
-import { AuctionHouse, gold, packName, type Listing, type MarketAction as Action, type ShopStock, type MerchantCard } from './MarketScenes'
+import { AuctionHouse, gold, packName, type Listing, type MarketAction as Action, type MarketLogEntry, type ShopStock, type MerchantCard } from './MarketScenes'
 import MerchantRoom from './MerchantRoom'
 import { RouletteControls } from './RouletteControls'
 import { rouletteChipCents, rouletteColor } from './roulette.mjs'
@@ -37,7 +37,7 @@ type EconomyResult = Action & Partial<SlotResult> & {
   targetX?: number; targetZ?: number
   sectorIndex?: number; multiplier?: number; label?: string; shortLabel?: string; jackpot?: boolean; payoutCents?: number; betCoins?: number; payoutCoins?: number
 }
-type PlayerState = PracticeTable & { requestedProfile?: string; marketListings?: Listing[]; economyResult?: EconomyResult; shopStock?: ShopStock; merchantCards?: MerchantCard[]; slotHold?: { symbols: SlotSymbol[] } | null; slotDouble?: { cents: number; rounds: number } | null }
+type PlayerState = PracticeTable & { requestedProfile?: string; marketListings?: Listing[]; marketLog?: MarketLogEntry[]; economyResult?: EconomyResult; shopStock?: ShopStock; merchantCards?: MerchantCard[]; slotHold?: { symbols: SlotSymbol[] } | null; slotDouble?: { cents: number; rounds: number } | null }
 
 const tabs: Record<Tab, [string, string]> = {
   duels: ['Kaksintaistelut', '⚔'],
@@ -735,7 +735,7 @@ export default function PlayerHub() {
           unread={unreadLoot} connected={connected && !updating} onTableChange={(next) => setState((prev) => ({ ...(prev ?? {}), ...next, requestedProfile: save.profile }))} onSaveChange={setSave} />}
         {tab === 'shop' && <MerchantRoom stock={state?.shopStock} balance={balance} blocked={blocked} trade={trade} inventory={inventory} packs={state?.packs ?? 0}
           cards={state?.merchantCards ?? []} gearStock={state?.gearStock ?? {}} heroes={state?.heroes} />}
-        {tab === 'market' && <div className="auction-menu-reveal" data-open={auctionVisible} inert={!auctionVisible}><AuctionHouse onView={setAuctionShot} listings={state?.marketListings ?? []} heroes={state?.heroes} gearStock={state?.gearStock ?? {}} inventory={inventory} packs={state?.packs ?? 0}
+        {tab === 'market' && <div className="auction-menu-reveal" data-open={auctionVisible} inert={!auctionVisible}><AuctionHouse onView={setAuctionShot} listings={state?.marketListings ?? []} marketLog={state?.marketLog ?? []} heroes={state?.heroes} gearStock={state?.gearStock ?? {}} inventory={inventory} packs={state?.packs ?? 0}
           active={state?.ownDraft?.hero?.id} balance={balance} blocked={blocked} trade={trade} /></div>}
 
       </div>}

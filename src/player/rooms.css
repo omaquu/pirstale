@@ -221,3 +221,117 @@
   font-size: .92rem;
 }
 .player-boost-banner b { color: #8dffdf; }
+
+.vault-inspect-trigger {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: inherit;
+  cursor: pointer;
+}
+.vault-card-dialog {
+  padding: 0;
+  border: 1px solid #967752;
+  border-radius: 14px;
+  background: linear-gradient(150deg, #241930f8, #140f1ef8);
+  color: #f6e7d4;
+  width: min(840px, 94vw);
+  max-height: 92dvh;
+  overflow: auto;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, .82);
+}
+.vault-card-dialog::backdrop {
+  background: rgba(6, 3, 14, .82);
+  backdrop-filter: blur(6px);
+}
+.vault-card-dialog-inner {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(220px, 320px) minmax(0, 1fr);
+  gap: 22px;
+  align-items: start;
+  padding: 24px;
+}
+@media (max-width: 680px) {
+  .vault-card-dialog-inner { grid-template-columns: minmax(0, 1fr); justify-items: center; }
+}
+.vault-dialog-close {
+  position: absolute; top: 12px; right: 12px; z-index: 5;
+  width: 34px; height: 34px; border-radius: 50%;
+  border: 1px solid #967752; background: #2c1f3a; color: #ffe7bf;
+  font-size: 1rem; font-weight: 700; cursor: pointer;
+}
+.vault-dialog-card-col { width: 100%; max-width: 320px; }
+.vault-dialog-gear-card { width: 100%; cursor: default; }
+.vault-dialog-info-col { display: grid; gap: 12px; align-content: start; padding-top: 6px; }
+.vault-dialog-eyebrow { font-size: .82rem; color: #d8be98; text-transform: uppercase; letter-spacing: .04em; }
+.vault-dialog-info-col h3 { margin: 0; font: 700 1.65rem/1.15 Georgia, serif; color: #ffe4b0; }
+.vault-dialog-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(105px, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+.vault-dialog-stats div {
+  padding: 7px 10px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, .05);
+  border: 1px solid rgba(220, 185, 130, .2);
+}
+.vault-dialog-stats dt { font-size: .72rem; color: #cbb6d6; }
+.vault-dialog-stats dd { margin: 2px 0 0; font: 700 1.02rem/1.1 system-ui, sans-serif; color: #fff4df; }
+.vault-dialog-perk, .vault-dialog-equipped { margin: 0; font-size: .9rem; color: #efe0c8; line-height: 1.45; }
+.vault-dialog-perks { display: flex; flex-wrap: wrap; gap: 6px; }
+.vault-dialog-perk-chip {
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(246, 200, 110, .15);
+  border: 1px solid rgba(246, 200, 110, .55);
+  color: #ffe8a8;
+  font-size: .84rem;
+  font-weight: 650;
+}
+.vault-dialog-perk-chip.is-drawback {
+  background: rgba(255, 110, 110, .14);
+  border-color: rgba(255, 130, 130, .55);
+  color: #ffb8b5;
+}
+.vault-dialog-lore {
+  margin: 4px 0 0;
+  padding: 10px 14px;
+  border-left: 3px solid #d9a95c;
+  background: rgba(255, 255, 255, .04);
+  font: italic .95rem/1.5 Georgia, serif;
+  color: #e9d7ef;
+}
+
+.hub-music-toggle {
+  position: fixed;
+  right: max(14px, env(safe-area-inset-right));
+  bottom: max(14px, env(safe-area-inset-bottom));
+  z-index: 65;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 13px;
+  border-radius: 999px;
+  border: 1px solid #9c7b52;
+  background: rgba(24, 15, 34, 0.9);
+  backdrop-filter: blur(8px);
+  color: #f6e2bc;
+  font: 700 .82rem/1 system-ui, sans-serif;
+  cursor: pointer;
+  box-shadow: 0 6px 22px rgba(0, 0, 0, .55);
+  transition: transform 120ms ease, border-color 120ms ease, background 120ms ease;
+}
+.hub-music-toggle:hover {
+  transform: translateY(-1px);
+  border-color: #ffd57a;
+  background: rgba(45, 27, 60, 0.95);
+}
+.hub-music-toggle[aria-pressed='false'] {
+  opacity: .76;
+  border-color: #6b576f;
+  color: #cbbcd2;
+}

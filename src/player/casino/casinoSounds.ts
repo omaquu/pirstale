@@ -10,13 +10,35 @@ let master: GainNode | undefined
 let musicBus: GainNode | undefined
 let noise: AudioBuffer | undefined
 
-/** The sound effect and music volumes follow the Dev settings (Kasinon äänet & musiikki). */
+const MUSIC_MUTE_KEY = 'pirstale.music.muted'
+let musicMuted = (() => {
+  try { return typeof localStorage !== 'undefined' && localStorage.getItem(MUSIC_MUTE_KEY) === '1' } catch { return false }
+})()
+const muteListeners = new Set<() => void>()
+
+export function isMusicMuted() { return musicMuted }
+export function setMusicMuted(muted: boolean) {
+  const next = Boolean(muted)
+  if (next === musicMuted) return
+  musicMuted = next
+  try { localStorage.setItem(MUSIC_MUTE_KEY, next ? '1' : '0') } catch { /* ignore */ }
+  applyVolumes()
+  if (!next && context?.state === 'suspended') void context.resume()
+  muteListeners.forEach((fn) => fn())
+}
+export function toggleMusicMuted() { setMusicMuted(!musicMuted) }
+export function subscribeMusicMuted(listener: () => void) {
+  muteListeners.add(listener)
+  return () => { muteListeners.delete(listener) }
+}
+
+/** The sound effect and music volumes follow the Dev settings (Kasinon äänet & musiikki) and mute button. */
 function applyVolumes() {
   if (!context || !master || !musicBus) return
   const cfg = getDevRenderSettings()
   const t = context.currentTime
   master.gain.setTargetAtTime(0.62 * cfg.casinoSfxVolume, t, 0.05)
-  musicBus.gain.setTargetAtTime(0.5 * cfg.casinoMusicVolume, t, 0.08)
+  musicBus.gain.setTargetAtTime(musicMuted ? 0 : 0.5 * cfg.casinoMusicVolume, t, 0.08)
 }
 
 function audio() {
@@ -219,7 +241,9 @@ export function playPrize() {
 
 /* ------------------------------------------------------------------ music */
 
-type Track = 'hall' | 'machine' | 'double'
+export type Track =
+  | 'hall' | 'machine' | 'double'
+  | 'battle' | 'hideout' | 'workshop' | 'inventory' | 'market' | 'shop' | 'wiki' | 'duels'
 type Voice = { wave: Parameters<typeof tone>[0]; notes: (number | null)[]; gate: number; level: number; octave?: number }
 type Song = { bpm: number; level: number; voices: Voice[]; kick: number[]; snare: number[]; hat: number[]; hatLevel: number }
 
@@ -249,6 +273,9 @@ const steps = (text: string) => text.replace(/\s/g, '').split('').map(c => c ===
 const Am: [number, number, number] = [57, 60, 64], F: [number, number, number] = [53, 57, 60]
 const C: [number, number, number] = [60, 64, 67], G: [number, number, number] = [55, 59, 62]
 const E: [number, number, number] = [52, 56, 59], Dm: [number, number, number] = [50, 53, 57]
+const Em: [number, number, number] = [52, 55, 59], D: [number, number, number] = [50, 54, 57]
+const A: [number, number, number] = [57, 61, 64], Bb: [number, number, number] = [58, 62, 65]
+const Gm: [number, number, number] = [55, 58, 62]
 
 const SONGS: Record<Track, Song> = {
   // The hall: a laid-back minor lounge loop, quiet under everything.
@@ -313,6 +340,150 @@ const SONGS: Record<Track, Song> = {
         A5 = = = G5 = = = F5 = E5 = D5 = B4 =   A4 = = = = = = = = = = = - - - -`) },
     ],
   },
+  // Taistelu: heroic minor raid anthem with marching bass & soaring chiptune brass lead.
+  battle: {
+    bpm: 132, level: 0.72, hatLevel: 0.05,
+    kick: steps('x...x...x..x.... '.repeat(8)), snare: steps('....x.......x... '.repeat(8)), hat: steps('..o...o...o...o. '.repeat(8)),
+    voices: [
+      { wave: 'triangle', gate: 0.65, level: 0.34, notes: notes(`
+        D3 - D3 - A2 - D3 - D3 - F3 - E3 - C3 -   A#2 - A#2 - F2 - A#2 - A#2 - D3 - C3 - A#2 -
+        C3 - C3 - G2 - C3 - C3 - E3 - D3 - C3 -   A2 - A2 - E2 - A2 - A2 - C#3 - E3 - A2 -
+        D3 - D3 - A2 - D3 - D3 - F3 - E3 - C3 -   A#2 - A#2 - F2 - A#2 - A#2 - D3 - C3 - A#2 -
+        G2 - G2 - D3 - G2 - A#2 - D3 - C3 - A#2 - A2 - A2 - E2 - A2 - C#3 - E3 - A2 - - -`) },
+      { wave: 'pulse12', gate: 0.45, level: 0.045, notes: arpeggio([Dm, Bb, C, A, Dm, Bb, Gm, A], [0, 1, 2, 1, 0, 2, 3, 2, 0, 1, 2, 1, 3, 2, 1, 0]) },
+      { wave: 'pulse25', gate: 0.85, level: 0.11, notes: notes(`
+        D5 = = - F5 = A5 = = - G5 = F5 = E5 =     F5 = = - D5 = A#4 = = - C5 = D5 = = -
+        E5 = = - G5 = C5 = = - D5 = E5 = G5 =     E5 = = = C#5 = = = A4 = = - - - - -
+        D5 = = - F5 = A5 = = - A#5 = A5 = G5 =    F5 = = - D5 = F5 = = - D5 = C5 = A#4 =
+        G4 = = - A#4 = D5 = = - C5 = A#4 = G4 =   A4 = = = C#5 = E5 = A5 = = - - - - -`) },
+    ],
+  },
+  // Kätkö: cozy nocturnal campfire RPG loop with warm gentle arpeggios.
+  hideout: {
+    bpm: 96, level: 0.68, hatLevel: 0.035,
+    kick: steps('x.......o....... '.repeat(8)), snare: steps('........o....... '.repeat(8)), hat: steps('....o.......o... '.repeat(8)),
+    voices: [
+      { wave: 'triangle', gate: 0.9, level: 0.30, notes: notes(`
+        E2 = = - B2 = = - E3 = = - B2 = - -       C3 = = - G2 = = - C3 = = - G2 = - -
+        G2 = = - D3 = = - G2 = = - B2 = - -       D2 = = - A2 = = - D3 = = - A2 = - -
+        E2 = = - B2 = = - E3 = = - B2 = - -       C3 = = - G2 = = - C3 = = - E3 = - -
+        A2 = = - E3 = = - A2 = = - C3 = - -       B2 = = - F#2 = = - B2 = = - D3 = - -`) },
+      { wave: 'pulse12', gate: 0.55, level: 0.05, notes: arpeggio([Em, C, G, D, Em, C, Am, E], [0, -1, 1, -1, 2, -1, 3, -1, 2, -1, 1, -1, 2, -1, 0, -1]) },
+      { wave: 'pulse25', gate: 0.88, level: 0.085, notes: notes(`
+        B4 = = - G4 = A4 = B4 = = - E5 = = -      E5 = = - D5 = C5 = B4 = = - G4 = - -
+        D5 = = - B4 = G4 = A4 = = - B4 = = -      A4 = = - F#4 = D4 = A4 = = - - - - -
+        B4 = = - G4 = A4 = B4 = = - E5 = F#5 =    G5 = = - E5 = C5 = E5 = = - D5 = C5 =
+        A4 = = - C5 = E5 = D5 = = - C5 = B4 =     B4 = = = = = = = - - - - - - - -`) },
+    ],
+  },
+  // Korttipaja: rhythmic forge & tinkering chiptune with crisp anvil percussion.
+  workshop: {
+    bpm: 114, level: 0.72, hatLevel: 0.06,
+    kick: steps('x...o...x...o... '.repeat(8)), snare: steps('....x.......x... '.repeat(8)), hat: steps('..x...x...x..xx. '.repeat(8)),
+    voices: [
+      { wave: 'triangle', gate: 0.65, level: 0.32, notes: notes(`
+        A2 - E2 - A2 - E2 - A2 - C3 - B2 - G2 -   C3 - G2 - C3 - G2 - C3 - E3 - D3 - C3 -
+        G2 - D3 - G2 - D3 - G2 - B2 - A2 - G2 -   D3 - A2 - D3 - A2 - D3 - F3 - E3 - D3 -
+        A2 - E2 - A2 - E2 - A2 - C3 - E3 - C3 -   F2 - C3 - F2 - C3 - F2 - A2 - C3 - A2 -
+        G2 - D3 - G2 - D3 - G2 - B2 - D3 - B2 -   E2 - B2 - E2 - B2 - E2 - G#2 - B2 - E3 -`) },
+      { wave: 'pulse12', gate: 0.4, level: 0.045, notes: arpeggio([Am, C, G, Dm, Am, F, G, E], [0, 2, 1, 2, 3, 2, 1, 2, 0, 2, 1, 2, 3, 2, 1, 0]) },
+      { wave: 'pulse25', gate: 0.75, level: 0.10, notes: notes(`
+        A4 - C5 - E5 - C5 - A4 - B4 - C5 - D5 -   E5 = - - G5 - E5 - C5 - D5 - E5 - - -
+        D5 - B4 - G4 - B4 - D5 - C5 - B4 - A4 -   D5 = - - F5 - E5 - D5 - C5 - A4 - - -
+        E5 - C5 - A4 - C5 - E5 - G5 - E5 - C5 -   F5 = - - E5 - C5 - A4 - C5 - F5 - - -
+        G5 - D5 - B4 - D5 - G5 - F5 - D5 - B4 -   E5 = = = B4 = = = G#4 = - - B4 = - -`) },
+    ],
+  },
+  // Varasto: calm sparkling treasure-vault crystal arpeggio theme.
+  inventory: {
+    bpm: 94, level: 0.66, hatLevel: 0.03,
+    kick: steps('x............... '.repeat(8)), snare: steps('........o....... '.repeat(8)), hat: steps('....o.......o... '.repeat(8)),
+    voices: [
+      { wave: 'triangle', gate: 0.92, level: 0.30, notes: notes(`
+        F2 = = = C3 = = = F2 = = = A2 = = =       C3 = = = G2 = = = C3 = = = E3 = = =
+        D3 = = = A2 = = = D3 = = = F3 = = =       A2 = = = E2 = = = A2 = = = C3 = = =
+        A#2 = = = F2 = = = A#2 = = = D3 = = =     F2 = = = C3 = = = F2 = = = A2 = = =
+        G2 = = = D3 = = = G2 = = = B2 = = =       C3 = = = G2 = = = C3 = = = - - - -`) },
+      { wave: 'pulse12', gate: 0.6, level: 0.055, notes: arpeggio([F, C, Dm, Am, Bb, F, G, C], [0, 1, 2, 3, 2, 1, 0, -1, 1, 2, 3, 4, 3, 2, 1, -1]) },
+      { wave: 'pulse25', gate: 0.85, level: 0.08, notes: notes(`
+        A5 = = - F5 = C5 = A5 = = - G5 = F5 =     G5 = = - E5 = C5 = G5 = = - - - - -
+        F5 = = - D5 = A4 = F5 = = - E5 = D5 =     E5 = = - C5 = A4 = E5 = = - - - - -
+        D5 = = - F5 = A#5 = A5 = = - F5 = D5 =    C5 = = - F5 = A5 = G5 = = - F5 = - -
+        D5 = = - G5 = B5 = A5 = = - G5 = F5 =     E5 = = = G5 = = = C5 = = = - - - -`) },
+    ],
+  },
+  // Huutokauppa: brisk baroque auction-house chiptune in G minor.
+  market: {
+    bpm: 122, level: 0.72, hatLevel: 0.055,
+    kick: steps('x.......x...o... '.repeat(8)), snare: steps('....x.......x... '.repeat(8)), hat: steps('..x...x...x...x. '.repeat(8)),
+    voices: [
+      { wave: 'triangle', gate: 0.6, level: 0.32, notes: notes(`
+        G2 - D3 - G2 - D3 - G2 - A#2 - D3 - A#2 - D3 - A2 - D3 - A2 - D3 - F3 - A2 - D3 -
+        A#2 - F2 - A#2 - F2 - A#2 - D3 - F3 - D3 - F2 - C3 - F2 - C3 - F2 - A2 - C3 - A2 -
+        G2 - D3 - G2 - D3 - G2 - A#2 - D3 - A#2 - C3 - G2 - C3 - G2 - C3 - E3 - G2 - C3 -
+        D3 - A2 - D3 - A2 - D3 - F3 - A2 - D3 -   D2 - A2 - D3 - A2 - F#2 - A2 - D3 - - -`) },
+      { wave: 'pulse12', gate: 0.38, level: 0.045, notes: arpeggio([Gm, Dm, Bb, F, Gm, C, Dm, D], [0, 1, 2, 1, 3, 2, 1, 2, 0, 1, 2, 1, 3, 2, 1, 0]) },
+      { wave: 'pulse25', gate: 0.72, level: 0.10, notes: notes(`
+        G5 - D5 - A#4 - D5 - G5 - F5 - D5 - C5 -  D5 - A4 - F4 - A4 - D5 = - - C5 - A4 -
+        A#4 - D5 - F5 - D5 - A#5 - A5 - F5 - D5 - C5 - A4 - F4 - A4 - C5 = - - D5 - C5 -
+        A#4 - G4 - D5 - A#4 - G5 - F5 - D5 - A#4 - C5 - E5 - G5 - E5 - C5 = - - E5 - G5 -
+        F5 - D5 - A4 - D5 - F5 - E5 - D5 - C5 -   D5 = = - A4 = = - F#4 = - - A4 = - -`) },
+    ],
+  },
+  // Kauppa: cheerful quirky RPG merchant shop melody in C major.
+  shop: {
+    bpm: 116, level: 0.72, hatLevel: 0.05,
+    kick: steps('x.......x....... '.repeat(8)), snare: steps('....x.......x... '.repeat(8)), hat: steps('..o...o...o...o. '.repeat(8)),
+    voices: [
+      { wave: 'triangle', gate: 0.65, level: 0.33, notes: notes(`
+        C3 - G2 - E2 - G2 - C3 - G2 - E3 - G2 -   G2 - D3 - B2 - D3 - G2 - D3 - B2 - G2 -
+        A2 - E2 - C3 - E2 - A2 - E2 - C3 - A2 -   F2 - C3 - A2 - C3 - F2 - C3 - A2 - F2 -
+        D3 - A2 - F2 - A2 - D3 - A2 - F3 - A2 -   G2 - D3 - B2 - D3 - G2 - B2 - D3 - F3 -
+        E3 - C3 - G2 - C3 - A2 - E2 - C3 - E2 -   G2 - D3 - B2 - G2 - C3 = = - G2 = - -`) },
+      { wave: 'pulse12', gate: 0.45, level: 0.048, notes: arpeggio([C, G, Am, F, Dm, G, C, G], [0, -1, 2, -1, 1, -1, 2, -1, 3, -1, 2, -1, 1, -1, 2, -1]) },
+      { wave: 'pulse25', gate: 0.78, level: 0.10, notes: notes(`
+        G5 - E5 - C5 - E5 - G5 = - - A5 - G5 -    D5 - B4 - G4 - B4 - D5 = - - E5 - D5 -
+        C5 - E5 - A5 - E5 - C5 = - - D5 - C5 -    A4 - C5 - F5 - C5 - A4 = - - C5 - A4 -
+        D5 - F5 - A5 - F5 - D5 - E5 - F5 - A5 -   G5 = - - D5 = - - B4 - D5 - G5 - F5 -
+        E5 - G5 - C6 - G5 - E5 - C5 - A4 - C5 -   D5 = - - B4 = - - C5 = = - - - - -`) },
+    ],
+  },
+  // Peliwiki: delicate curious ancient-library scholar chiptune.
+  wiki: {
+    bpm: 92, level: 0.64, hatLevel: 0.025,
+    kick: steps('x............... '.repeat(8)), snare: steps('........o....... '.repeat(8)), hat: steps('....o.......o... '.repeat(8)),
+    voices: [
+      { wave: 'triangle', gate: 0.92, level: 0.28, notes: notes(`
+        A2 = = = E3 = = = A2 = = = C3 = = =       E2 = = = B2 = = = E3 = = = G2 = = =
+        F2 = = = C3 = = = F2 = = = A2 = = =       C3 = = = G2 = = = C3 = = = E3 = = =
+        D3 = = = A2 = = = D3 = = = F3 = = =       A2 = = = E2 = = = A2 = = = C3 = = =
+        E2 = = = B2 = = = G#2 = = = B2 = = =      A2 = = = E3 = = = A2 = = = - - - -`) },
+      { wave: 'pulse12', gate: 0.6, level: 0.05, notes: arpeggio([Am, Em, F, C, Dm, Am, E, Am], [0, -1, 2, -1, 1, -1, 3, -1, 2, -1, 0, -1, 1, -1, 2, -1]) },
+      { wave: 'pulse25', gate: 0.88, level: 0.075, notes: notes(`
+        E5 = = - C5 = A4 = B4 = = - C5 = D5 =     B4 = = - G4 = E4 = B4 = = - - - - -
+        A4 = = - C5 = F5 = E5 = = - C5 = A4 =     G4 = = - C5 = E5 = G5 = = - - - - -
+        F5 = = - D5 = A4 = D5 = = - E5 = F5 =     E5 = = - C5 = A4 = C5 = = - A4 = - -
+        B4 = = - E5 = G#4 = B4 = = - E5 = D5 =    C5 = = - A4 = = = A4 = = = - - - -`) },
+    ],
+  },
+  // Kaksintaistelu: tense high-tempo RPG duel theme in E minor with galloping bass.
+  duels: {
+    bpm: 142, level: 0.78, hatLevel: 0.055,
+    kick: steps('x..x..x.x..x.... '.repeat(8)), snare: steps('....x.......x... '.repeat(8)), hat: steps('..x...x...x...x. '.repeat(8)),
+    voices: [
+      { wave: 'triangle', gate: 0.55, level: 0.34, notes: notes(`
+        E2 - E3 - E2 - E2 - E3 - E2 - G2 - F#2 -  G2 - G3 - G2 - G2 - G3 - G2 - B2 - G2 -
+        D2 - D3 - D2 - D2 - D3 - D2 - F#2 - A2 -  E2 - E3 - E2 - E2 - B2 - A2 - G2 - F#2 -
+        C3 - C4 - C3 - C3 - C4 - C3 - G2 - C3 -   D3 - D4 - D3 - D3 - D4 - D3 - A2 - D3 -
+        E2 - E3 - E2 - E2 - B2 - A2 - G2 - F#2 -  E2 - E3 - E2 - G2 - B2 - D3 - E3 - - -`) },
+      { wave: 'pulse12', gate: 0.35, level: 0.04, notes: arpeggio([Em, G, D, Em, C, D, Em, Em], [3, -1, 4, -1, 5, -1, 4, -1, 3, 4, 5, 4, 3, -1, 5, -1]) },
+      { wave: 'pulse25', gate: 0.8, level: 0.12, notes: notes(`
+        E5 - E5 - G5 - F#5 - E5 = - - B4 - D5 -   G5 - G5 - B5 - A5 - G5 = - - D5 - G5 -
+        F#5 - D5 - A4 - D5 - F#5 - A5 - G5 - F#5 - E5 = = - B4 = = - G4 = - - B4 = - -
+        C5 - E5 - G5 - E5 - C6 = - - B5 - G5 -    A5 - F#5 - D5 - F#5 - A5 = - - F#5 - D5 -
+        E5 - G5 - B5 - G5 - E5 - D5 - B4 - G4 -   E5 = = = B4 = = = E5 = - - - - - -`) },
+    ],
+  },
 }
 
 const music = { track: undefined as Track | undefined, step: 0, next: 0, timer: undefined as number | undefined, gain: undefined as GainNode | undefined }
@@ -354,9 +525,15 @@ function scheduleMusic() {
   }
 }
 
+export function stopCasinoOnlyMusic() {
+  if (music.track === 'hall' || music.track === 'machine' || music.track === 'double') {
+    setCasinoMusic(undefined)
+  }
+}
+
 /**
- * The Kasino's background music: 'hall' in the hall, 'machine' at Onnenpotti and 'double' during the
- * tuplaus; undefined stops it. The volume follows the Dev setting Taustamusiikki.
+ * Background 8-bit chiptune music for Kasino ('hall' | 'machine' | 'double') and all PlayerHub rooms
+ * ('battle' | 'hideout' | 'workshop' | 'inventory' | 'market' | 'shop' | 'wiki' | 'duels'); undefined stops it.
  */
 export function setCasinoMusic(track: Track | undefined) {
   if (track === music.track) return

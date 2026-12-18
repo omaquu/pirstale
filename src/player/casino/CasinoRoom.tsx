@@ -16,7 +16,7 @@ import { CasinoCoins } from './CasinoCoins'
 import { CasinoShadows } from './CasinoShadows'
 import { CASINO_STATIONS } from './casinoStations'
 import { PayTableSign } from './PayTableSign'
-import { setCasinoMusic, setReelsTurning, setRouletteRolling } from './casinoSounds'
+import { setCasinoMusic, setReelsTurning, setRouletteRolling, stopCasinoOnlyMusic } from './casinoSounds'
 import { SplatHall, SplatRouletteTable, SplatSlotMachine } from './CasinoSplats'
 import { SplatClawMachine, SplatWheelOfFortune } from './ArcadeSplats'
 import { useCasinoHallSettings, type CasinoHallSettings, type CasinoHallStyle } from './casinoHallSettings'
@@ -50,7 +50,7 @@ function CasinoMusic({ station, gamble }: { station: CasinoGame['station']; gamb
   // The tuplaus music plays for as long as a win can be doubled, not only while the gamble reel runs.
   useEffect(() => { setCasinoMusic(station === 'machine' ? gamble ? 'double' : 'machine' : 'hall') }, [station, gamble])
   useEffect(() => () => {
-    setCasinoMusic(undefined)
+    stopCasinoOnlyMusic()
     setReelsTurning(false)
     setRouletteRolling(false)
   }, [])

@@ -101,12 +101,19 @@ export function EquipmentCardFace({ item, state }: { item: EquipmentItem; state?
             {item.heal > 0 ? ` · Par. +${item.heal}` : item.vitality > 0 ? ` · HP +${item.vitality}` : item.critical > 0 ? ` · Kritti +${item.critical}%` : ''}
           </span>
         ) : grade !== 'regular' && <span className="item-role">{grade === 'unique' ? 'Uniikki' : 'Legendaarinen'}</span>}
-        {bonuses.length > 0
-          ? <span className="item-perks">
-            {bonuses.map(text => <span className="party-aura" key={text}>{text}</span>)}
-            {drawbacks.map(text => <span className="item-drawback" key={text}>{text}</span>)}
+        {(bonuses.length > 0 || drawbacks.length > 0) && (
+          <span className="item-perks">
+            {bonuses.map(text => (
+              <span className="party-aura" key={text}>
+                {text.startsWith('Ryhmä') || text.startsWith('Passiivinen') || text.startsWith('Jokainen')
+                  ? text
+                  : `Passiivinen buffi: ${text}`}
+              </span>
+            ))}
+            {drawbacks.map(text => <span className="item-drawback" key={text}>Haitta: {text}</span>)}
           </span>
-          : 'lore' in item && item.lore && <span className="item-lore">{item.lore}</span>}
+        )}
+        {'lore' in item && item.lore && <span className="item-lore">{item.lore}</span>}
         {state && <span className="item-state">{state}</span>}
       </span>
     </span>

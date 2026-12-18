@@ -2,7 +2,7 @@ import { pirstaleLogo } from '../cards/artUrls'
 import type { CasinoGame, Station } from './CasinoControls'
 import { RoomStage } from './RoomStage'
 import { CasinoLoading } from './casino/CasinoLoading'
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { PracticeTable } from '../cards/card'
 import { sameAppearance, type Appearance } from '../cards/appearance.mjs'
 import { isBrowserLocalTable, subscribeTable, workshopFetch } from '../cards/practice'
@@ -19,6 +19,7 @@ import { StudioTopBar } from '../shared/StudioTopBar'
 import { DungeonLobby } from './DungeonLobby'
 import { activeSlotMultiplier, initialSlotSymbols, type SlotResult, type SlotSymbol } from './slotMachine.mjs'
 import { useCasinoSlotConfig } from './casino/casinoHallSettings'
+import { isMusicMuted, setCasinoMusic, subscribeMusicMuted, toggleMusicMuted } from './casino/casinoSounds'
 import { normalizeClawRules } from './arcadeMachines.mjs'
 import type { ClawAttemptVisual, WheelSpinVisual } from './casino/ArcadeSplats'
 import { AuctionHouse, gold, packName, type Listing, type MarketAction as Action, type ShopStock, type MerchantCard } from './MarketScenes'
@@ -144,7 +145,16 @@ export default function PlayerHub() {
   const [claimedDropId, setClaimedDropId] = useState<string | null>(null)
   const [claimingDrop, setClaimingDrop] = useState(false)
   const [boostNow, setBoostNow] = useState(() => Date.now())
+  const musicMuted = useSyncExternalStore(subscribeMusicMuted, isMusicMuted, isMusicMuted)
   const slotConfig = useCasinoSlotConfig()
+
+  useEffect(() => {
+    if (extension) return
+    if (tab !== 'slots') setCasinoMusic(tab)
+  }, [tab, extension])
+  useEffect(() => () => {
+    if (!extension) setCasinoMusic(undefined)
+  }, [extension])
   const activeBoost = activeSlotMultiplier(
     slotConfig.slotBoost,
     boostNow,
@@ -692,6 +702,18 @@ export default function PlayerHub() {
           active={state?.ownDraft?.hero?.id} balance={balance} blocked={blocked} trade={trade} /></div>}
 
       </div>}
+      {!extension && (
+        <button
+          type="button"
+          className="hub-music-toggle"
+          aria-pressed={!musicMuted}
+          title={musicMuted ? 'Laita 8-bit taustamusiikki päälle' : 'Mykistä taustamusiikki'}
+          onClick={toggleMusicMuted}
+        >
+          <span aria-hidden="true">{musicMuted ? '🔇' : '🔊'}</span>
+          <span>{musicMuted ? 'Äänet pois' : '8-bit musiikki'}</span>
+        </button>
+      )}
     </main>
     </>
   )

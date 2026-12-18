@@ -1081,8 +1081,8 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  width: min(760px, 94vw);
-  max-height: 92dvh;
+  width: min(1360px, 95vw);
+  max-height: 94dvh;
 }
 
 .booster-stage {
@@ -1120,14 +1120,14 @@
   flex-wrap: wrap;
   justify-content: center;
   align-items: flex-start;
-  gap: 12px;
+  gap: clamp(14px, 2vw, 28px);
   width: 100%;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .pack-reward-cards > li {
-  width: min(146px, 100%);
+  width: clamp(195px, min(26vw, 37svh), 330px);
   min-width: 0;
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -1241,7 +1241,7 @@
 .pack-dialog { width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; border: 0; color: #f0dfeb; overflow: auto; }
 .pack-dialog:not([open]) { display: none; }
 .pack-dialog::backdrop { background: #100a18; }
-.pack-dialog .pack-modal-inner { width: min(760px, 100%); max-height: none; }
+.pack-dialog .pack-modal-inner { width: min(1360px, 95vw); max-height: none; }
 .pack-cut-wrapper { width: min(235px, 48svh, 70vw); perspective: 700px; }
 .pack-cut-cover {
   position: relative;

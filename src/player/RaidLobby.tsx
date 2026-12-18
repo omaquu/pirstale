@@ -6,12 +6,12 @@ import { isTwitchExtension } from '../cards/twitch'
 import { playerSession } from './account'
 import { weatherDescription } from '../cards/raidWeather.mjs'
 import { CardRail } from '../viewer/CardRail'
-import { type CSSProperties, useEffect, useState } from 'react'
-import { assembleCard, type PracticeTable, type RaidRound } from '../cards/card'
-import { allConsumables, starterDraft } from '../cards/equipment.mjs'
+import { type CSSProperties, useEffect, useRef, useState } from 'react'
+import { assembleCard, elements, type PracticeTable, type RaidRound } from '../cards/card'
+import { allConsumables, itemPerkText, itemTier, slotLabels, slots, starterDraft } from '../cards/equipment.mjs'
 import type { VaultSection } from './vaultNotice'
-import { MiniHeroCard } from '../viewer/HeroCard'
-import { EquipmentCardFace, equipmentCardPrint } from '../viewer/EquipmentCardFace'
+import { HeroCard, MiniHeroCard } from '../viewer/HeroCard'
+import { EquipmentCardFace, equipmentCardPrint, type EquipmentItem } from '../viewer/EquipmentCardFace'
 import { PackOpeningModal, type PackModalData } from '../viewer/PackOpeningModal'
 import { awardedHeroCards, awardedItems } from '../viewer/PackRewardCards'
 import BattleBackdrop from './BattleBackdrop'
@@ -117,8 +117,25 @@ export function PlayerInventory({
   const [chestBusy, setChestBusy] = useState(false)
   const [chestNotice, setChestNotice] = useState('')
   const [starterBusy, setStarterBusy] = useState(false)
+  const [inspectCard, setInspectCard] = useState<
+    | { kind: 'hero'; row: HeroRow; count: number; active: boolean }
+    | { kind: 'gear'; item: EquipmentItem; count: number }
+    | null
+  >(null)
+  const inspectDialogRef = useRef<HTMLDialogElement>(null)
+  const inspectHeroTarget = useRef<HTMLDivElement>(null)
   const personalChests = table?.personalChests ?? 0
   const requiresLogin = connected && !playerSession() && !isTwitchExtension() && !isBrowserLocalTable()
+
+  useEffect(() => {
+    const dialog = inspectDialogRef.current
+    if (!dialog) return
+    if (inspectCard) {
+      if (!dialog.open) dialog.showModal()
+    } else if (dialog.open) {
+      dialog.close()
+    }
+  }, [inspectCard])
 
   async function openStarterChest() {
     if (starterBusy || !connected || requiresLogin) return
@@ -419,10 +436,11 @@ export function PlayerInventory({
       {showUpgraded && upgradedHeroes.length > 0 && (
         <div className="vault-subgroup">
           {splitHeroSubsections && <h4 className="vault-subtitle vault-subtitle-upgraded">✦ Varustetut hahmokortit <span>{upgradedHeroes.length}</span></h4>}
-          <CardRail className="vault-grid vault-heroes" label="varustetut hahmokortit">{upgradedHeroes.map(({ row: { hero, draft, condition }, equipped, active }) => {
+          <CardRail className="vault-grid vault-heroes" label="varustetut hahmokortit">{upgradedHeroes.map(({ row, equipped, active }) => {
+            const { hero, draft, condition } = row
             const card = assembleCard(draft, condition)
             return <article className="vault-card vault-hero-item" data-upgraded="true" key={hero.id}>
-              <MiniHeroCard card={card} active={active} disabled />
+              <MiniHeroCard card={card} active={active} disabled={false} onSelect={() => setInspectCard({ kind: 'hero', row, count: 1, active })} />
               <span className="vault-status-badge vault-status-upgraded" title={`Varustettu: ${equipped} korttia`}>
                 {active ? `★ Aktiivinen · +${equipped}` : `✦ Varustettu · +${equipped}`}
               </span>
@@ -434,12 +452,13 @@ export function PlayerInventory({
       {showBase && baseHeroStacks.length > 0 && (
         <div className="vault-subgroup">
           {splitHeroSubsections && <h4 className="vault-subtitle">Peruskortit (päivittämättömät) <span>{unupgradedTotal}</span></h4>}
-          <CardRail className="vault-grid vault-heroes" label="perushahmokortit">{baseHeroStacks.map(({ key, representative: { draft, condition }, count, hasActive }) => {
+          <CardRail className="vault-grid vault-heroes" label="perushahmokortit">{baseHeroStacks.map(({ key, representative, count, hasActive }) => {
+            const { draft, condition } = representative
             const card = assembleCard(draft, condition)
             const depth = stackDepth(count)
             return <article className="vault-card vault-hero-item vault-stack-wrap" data-stack={depth} data-base="true" key={key}>
               <div className="vault-stack-card">
-                <MiniHeroCard card={card} active={hasActive} disabled />
+                <MiniHeroCard card={card} active={hasActive} disabled={false} onSelect={() => setInspectCard({ kind: 'hero', row: representative, count, active: hasActive })} />
               </div>
               <span className={`vault-status-badge ${hasActive ? 'vault-status-active' : 'vault-status-base'}`}>
                 {hasActive ? '★ Aktiivinen · Perus' : 'Peruskortti'}
@@ -465,9 +484,15 @@ export function PlayerInventory({
         const count = countGear(item.id)
         const depth = stackDepth(count)
         return <article className="vault-card vault-stack-wrap vault-gear-item" data-stack={depth} key={item.id}>
-          <div className="vault-stack-card collectible item-card" {...equipmentCardPrint(item)}>
+          <button
+            type="button"
+            className="vault-inspect-trigger vault-stack-card collectible item-card"
+            {...equipmentCardPrint(item)}
+            aria-label={`Katso kortti ${item.label}`}
+            onClick={() => setInspectCard({ kind: 'gear', item, count })}
+          >
             <EquipmentCardFace item={item} state={count > 1 ? `${count} kpl` : '1 kpl'} />
-          </div>
+          </button>
           {count > 1 && <span className="vault-count-badge" aria-label={`${count} kappaletta`}>×{count}</span>}
         </article>
       })}</CardRail>
@@ -514,6 +539,124 @@ export function PlayerInventory({
         <p className="vault-empty-hint">{table ? 'Varastossa ei ole avaamattomia pakkoja. Saat pakkoja raideista ja Kaupasta.' : 'Ladataan pakkoja...'}</p>
       )}
     </section>
+
+    <dialog
+      ref={inspectDialogRef}
+      className="vault-card-dialog"
+      aria-label="Kortin esikatselu"
+      onCancel={(event) => {
+        event.preventDefault()
+        setInspectCard(null)
+      }}
+      onClick={(event) => {
+        if (event.target === inspectDialogRef.current) setInspectCard(null)
+      }}
+    >
+      {inspectCard && (() => {
+        if (inspectCard.kind === 'hero') {
+          const { row, count, active } = inspectCard
+          const card = assembleCard(row.draft, row.condition)
+          const equippedIds = [row.draft.weapon, ...slots.map((s) => row.draft.parts?.[s])].filter(Boolean) as string[]
+          const equippedNames = equippedIds
+            .map((id) => allConsumables.find((entry) => entry.id === id)?.label)
+            .filter(Boolean)
+          return (
+            <div className="vault-card-dialog-inner">
+              <button type="button" className="vault-dialog-close" aria-label="Sulje esikatselu" onClick={() => setInspectCard(null)}>✕</button>
+              <div className="vault-dialog-card-col">
+                <HeroCard card={card} fusion={0} target={inspectHeroTarget} />
+              </div>
+              <div className="vault-dialog-info-col">
+                <span className="vault-dialog-eyebrow">
+                  {card.tierLabel} · {card.stats.role} · {card.element.label}
+                  {active ? ' · ★ Aktiivinen' : ''}
+                  {count > 1 ? ` · ×${count} kpl` : ''}
+                </span>
+                <h3>{card.name}</h3>
+                <dl className="vault-dialog-stats">
+                  <div><dt>Hyökkäys</dt><dd>{card.stats.attack}</dd></div>
+                  <div><dt>Suoja</dt><dd>{card.stats.shield}</dd></div>
+                  <div><dt>HP</dt><dd>{card.stats.vitality}</dd></div>
+                  <div><dt>Nopeus</dt><dd>{card.stats.speed}</dd></div>
+                  <div><dt>Kritti</dt><dd>{card.stats.critical} %</dd></div>
+                  {card.stats.heal > 0 && <div><dt>Parannus</dt><dd>{card.stats.heal}</dd></div>}
+                  {card.stats.dodge > 0 && <div><dt>Väistö</dt><dd>{card.stats.dodge} %</dd></div>}
+                  {card.stats.doubleAttack > 0 && <div><dt>Tuplaisku</dt><dd>{card.stats.doubleAttack} %</dd></div>}
+                  <div><dt>Kesto</dt><dd>{card.condition.infinite ? '∞' : `${card.condition.uses}/${card.condition.maxUses}`}</dd></div>
+                </dl>
+                {card.hasUltimate && (
+                  <p className="vault-dialog-perk">
+                    <strong>Ultimate · {card.ultimateName}:</strong> {card.ultimateSummary}
+                  </p>
+                )}
+                {(card.heroPerks?.length ?? 0) > 0 && (
+                  <div className="vault-dialog-perks">
+                    {(card.heroPerks ?? []).map((p) => <span key={p} className="vault-dialog-perk-chip">✦ {p}</span>)}
+                  </div>
+                )}
+                {equippedNames.length > 0 && (
+                  <p className="vault-dialog-equipped">
+                    <strong>Varustettu:</strong> {equippedNames.join(', ')}
+                  </p>
+                )}
+                {card.lore && <blockquote className="vault-dialog-lore">{card.lore}</blockquote>}
+              </div>
+            </div>
+          )
+        }
+        const { item, count } = inspectCard
+        const tier = itemTier(item.id)
+        const { bonuses, drawbacks } = itemPerkText(item.id)
+        const statRows: [string, string][] = [
+          ['Hyökkäys', `+${item.attack}`],
+          ['Suoja', `+${item.shield}`],
+        ]
+        if ('vitality' in item && item.vitality) statRows.push(['HP', `+${item.vitality}`])
+        if ('speed' in item && item.speed) statRows.push(['Nopeus', `+${item.speed}`])
+        if ('critical' in item && item.critical) statRows.push(['Kritti', `+${item.critical} %`])
+        if ('heal' in item && item.heal) statRows.push(['Parannus', `+${item.heal}`])
+        if ('dodge' in item && item.dodge) statRows.push(['Väistö', `+${item.dodge} %`])
+        if ('doubleAttack' in item && item.doubleAttack) statRows.push(['Tuplaisku', `+${item.doubleAttack} %`])
+        if ('lootLuck' in item && item.lootLuck) statRows.push(['Saalisonni', `+${item.lootLuck} %`])
+        if ('rarityFind' in item && item.rarityFind) statRows.push(['Harvinaisuuslöytö', `+${item.rarityFind} %`])
+        return (
+          <div className="vault-card-dialog-inner">
+            <button type="button" className="vault-dialog-close" aria-label="Sulje esikatselu" onClick={() => setInspectCard(null)}>✕</button>
+            <div className="vault-dialog-card-col">
+              <div className="collectible item-card vault-dialog-gear-card" {...equipmentCardPrint(item)}>
+                <EquipmentCardFace item={item} state={`${count} kpl`} />
+              </div>
+            </div>
+            <div className="vault-dialog-info-col">
+              <span className="vault-dialog-eyebrow">
+                {slotLabels[item.slot]} · {tier.label} · {elements[item.element].label}
+                {'role' in item && item.role ? ` · ${item.role}` : ''}
+                {count > 1 ? ` · ×${count} kpl` : ''}
+              </span>
+              <h3>{item.label}</h3>
+              <dl className="vault-dialog-stats">
+                {statRows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
+              </dl>
+              {bonuses.length > 0 && (
+                <div className="vault-dialog-perks">
+                  {bonuses.map((text) => (
+                    <span key={text} className="vault-dialog-perk-chip">
+                      ✦ {text.startsWith('Ryhmä') || text.startsWith('Passiivinen') || text.startsWith('Jokainen') ? text : `Passiivinen buffi: ${text}`}
+                    </span>
+                  ))}
+                </div>
+              )}
+              {drawbacks.length > 0 && (
+                <div className="vault-dialog-perks">
+                  {drawbacks.map((text) => <span key={text} className="vault-dialog-perk-chip is-drawback">⚠ Haitta: {text}</span>)}
+                </div>
+              )}
+              {'lore' in item && item.lore && <blockquote className="vault-dialog-lore">{item.lore}</blockquote>}
+            </div>
+          </div>
+        )
+      })()}
+    </dialog>
 
     {openTarget && (
       <PackOpeningModal

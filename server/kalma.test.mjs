@@ -61,7 +61,7 @@ test('each surviving marked player takes one skull hit per later cast', () => {
   assert.equal(strikes[0].targetId, 'hero-0')
   assert.equal(strikes[0].slotHp, 0)
   assert.ok(strikes.slice(1).every(ev => ev.targetId !== 'hero-0'))
-  assert.ok(strikes.every(ev => ev.damage === 5))
+  assert.ok(strikes.every(ev => ev.slotHp > 0 ? ev.damage === 5 : ev.damage >= 1 && ev.damage <= 5))
   assert.ok(strikes.at(-1).atMs > later.findLast(ev => ev.kind === 'kalma_move').atMs)
 })
 

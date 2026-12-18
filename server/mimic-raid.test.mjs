@@ -101,7 +101,11 @@ test('After the reveal the Mimic rotates its own moves with stun, poison and bli
   assert.ok(timeline.some(ev => ev.kind === 'mimic_hit' && ev.mimicMove === 'tongue_lash' && ev.stunned
     && ev.atMs === lash.atMs + mimicCombat.tongue_lash.impactMs))
   assert.ok(timeline.some(ev => ev.kind === 'mimic_hit' && ev.mimicMove === 'chomp' && ev.poisoned))
-  assert.ok(timeline.filter(ev => ev.kind === 'mimic_hit' && ev.mimicMove === 'reel_storm' && ev.blinded).length === 5)
+  assert.equal(
+    timeline.filter(ev => ev.kind === 'mimic_hit' && ev.mimicMove === 'reel_storm' && ev.blinded
+      && ev.atMs === storm.atMs + mimicCombat.reel_storm.impactMs).length,
+    5,
+  )
 })
 
 test('Reel storm blindness makes a blinded hero lose the turn on a coin flip', (t) => {

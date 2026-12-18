@@ -927,7 +927,8 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
     })
   }
 
-  const maxRounds = 5
+  // Fight to the finish until either the boss or every hero falls (high safety cap prevents infinite stalemates).
+  const maxRounds = 40
   let winner = null
 
   function takeBossTurn(isExtraTurn = false) {
@@ -4454,7 +4455,7 @@ export function createWorkshopEngine({
       const outcomeOverride = allowPreviewBosses ? input?.outcome : undefined
       const bossBalance =
         outcomeOverride === 'defeat'
-          ? { ...baseBalance, damageMultiplier: 8, hpMultiplier: 6 }
+          ? { ...baseBalance, damageMultiplier: 10, durabilityMultiplier: 10, hpMultiplier: 10 }
           : outcomeOverride === 'victory'
             ? { ...baseBalance, damageMultiplier: 0.5, hpMultiplier: 0.4 }
             : baseBalance

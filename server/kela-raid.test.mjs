@@ -120,3 +120,20 @@ test('The live guard rejects KELA even for an explicit next-boss request', async
     input: { bossId: 'kela' } })
   assert.equal(response.status, 400)
 })
+
+test('Boss raids fight past 5 rounds until either the boss or every hero falls', t => {
+  t.mock.method(Math, 'random', () => 0.4)
+  const makeSlot = id => ({
+    id, profile: id, bot: true, draft: { ...starterDraft, hero: starterHero },
+    condition: freshCondition, maxHp: 400, startHp: 400, startUlt: 0,
+  })
+  const result = resolveBattle({
+    bossId: 'kela', bossName: 'KELA', bossMaxHp: 220, weather: 'clear',
+    bossBalance: { damageMultiplier: 0.2, durabilityMultiplier: 1, hpMultiplier: 1 },
+    slots: [makeSlot('A'), makeSlot('B')],
+  }, () => 5)
+  const heroTurns = result.timeline.filter(e => e.kind === 'attack' && e.slotId === 'A').length
+  assert.ok(heroTurns > 5, `expected fight to continue past 5 rounds, got ${heroTurns}`)
+  assert.equal(result.winner, 'party')
+  assert.equal(result.bossHp, 0)
+})

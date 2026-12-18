@@ -1834,9 +1834,10 @@ export default function WowPlayerArena({
     }
 
     // Compose hierarchical GPU matrices: CHAIR -> BODY -> (HEAD, ARM_L, ARM_R)
+    const WOW_BOSS_SCALE = 1.24
     TMP_E.set(chairPitch, chairYaw, chairRoll, 'YXZ')
     TMP_Q.setFromEuler(TMP_E)
-    TMP_S.set(1, 1, 1)
+    TMP_S.set(WOW_BOSS_SCALE, WOW_BOSS_SCALE, WOW_BOSS_SCALE)
     mChair.compose(TMP_V.set(bossX, bossY, bossZ), TMP_Q, TMP_S)
 
     pivotRotationMatrix(WOW_PLAYER_PIVOTS.BODY, bodyPitch, bodyYaw, 0, mTmpLocal)
@@ -1946,6 +1947,7 @@ export default function WowPlayerArena({
     if (bossProxyRef.current) {
       bossProxyRef.current.position.set(bossX, bossY, bossZ)
       bossProxyRef.current.rotation.set(chairPitch, chairYaw, chairRoll, 'YXZ')
+      bossProxyRef.current.scale.setScalar(WOW_BOSS_SCALE)
     }
     if (bodyProxyRef.current) {
       bodyProxyRef.current.rotation.set(bodyPitch, bodyYaw, 0, 'YXZ')

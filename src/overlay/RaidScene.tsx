@@ -444,20 +444,25 @@ function StageCamera({
       }
     }
 
-    const yaw = MathUtils.lerp(sea ? -.16 : kela ? .18 : CAM_BASE_YAW, film?.yaw ?? 0, filmWeight)
-      + (obsUnified ? 0 : input.yaw * Math.PI / 180) + cineYaw + orbit.current.yaw + wormOrbitYaw
-    const basePitch = MathUtils.lerp(openSea ? .48 : sea ? .61 : kela ? .64 : CAM_BASE_PITCH, film ? film.elevation + .21 : 0, filmWeight)
-    const pitch = MathUtils.clamp(basePitch + (obsUnified ? 0 : (input.pitch - 40) * Math.PI / 180) + cinePitch + orbit.current.pitch + wormOrbitPitch, .24, 1.26)
-    // In OBS overlay mode, lock EVERY boss arena to the exact same center origin (0, y, 0) & footprint
-    // so moving/scaling the OBS table keeps ALL bosses identically aligned inside the frame!
+    const obsYawScale = obsUnified ? 0.22 : 1
+    const yaw = obsUnified
+      ? cineYaw + orbit.current.yaw + wormOrbitYaw * obsYawScale
+      : MathUtils.lerp(sea ? -.16 : kela ? .18 : CAM_BASE_YAW, film?.yaw ?? 0, filmWeight)
+        + input.yaw * Math.PI / 180 + cineYaw + orbit.current.yaw + wormOrbitYaw
+    const basePitch = obsUnified
+      ? 0.56
+      : MathUtils.lerp(openSea ? .48 : sea ? .61 : kela ? .64 : CAM_BASE_PITCH, film ? film.elevation + .21 : 0, filmWeight)
+    const pitch = MathUtils.clamp(basePitch + (obsUnified ? 0 : (input.pitch - 40) * Math.PI / 180) + cinePitch + orbit.current.pitch + wormOrbitPitch * obsYawScale, .24, 1.26)
+    // In OBS overlay mode, lock EVERY boss arena (perspective & ortho) to the exact same center origin,
+    // front-centered angle, and px/unit scale so ALL bosses appear identically sized & aligned in the OBS frame!
     const targetX = obsUnified
-      ? smoothFocusX.current * .18
+      ? smoothFocusX.current * .12
       : MathUtils.lerp(sea ? 0 : CAMERA_TARGET[0], filmTarget[0], filmWeight) + smoothFocusX.current * .34
     const targetY = obsUnified
-      ? (perspective ? MERIPOYTA_FOCUS_Y : .95)
+      ? .85
       : MathUtils.lerp(perspective ? MERIPOYTA_FOCUS_Y : sea ? .79 : kela && previewFrame ? 1.32 : CAMERA_TARGET[1], filmTarget[1], filmWeight)
     const targetZ = obsUnified
-      ? smoothFocusZ.current * .20
+      ? smoothFocusZ.current * .12
       : MathUtils.lerp(sea ? 0 : CAMERA_TARGET[2], filmTarget[2], filmWeight) + smoothFocusZ.current * .38
 
     const radius = perspective ? MERIPOYTA_RADIUS : CAM_RADIUS
@@ -466,15 +471,18 @@ function StageCamera({
     const cy = targetY + Math.sin(pitch) * radius
     const cz = targetZ + Math.cos(yaw) * horiz
 
-    const filmZoom = MathUtils.lerp(1, film ? 19 / film.distance : 1, filmWeight)
+    const filmZoom = obsUnified ? 1 : MathUtils.lerp(1, film ? 19 / film.distance : 1, filmWeight)
     const perspectiveDensity = height / (2 * radius * Math.tan(MathUtils.degToRad(MERIPOYTA_FOV / 2)))
-    let baseZoom = perspective
-      ? (obsUnified ? Math.min(perspectiveDensity * .62, width / 15.6) : Math.min(perspectiveDensity, width / 9.2))
-      : Math.min(width / (openSea ? 15.5 : 18.2), height / (openSea ? 8.7 : sea ? 9.9 : 11.6))
+    const obsPxPerUnit = Math.min(width / 13.8, height / 9.2)
+    let baseZoom = obsUnified
+      ? obsPxPerUnit
+      : perspective
+        ? Math.min(perspectiveDensity, width / 9.2)
+        : Math.min(width / (openSea ? 15.5 : 18.2), height / (openSea ? 8.7 : sea ? 9.9 : 11.6))
     if (perspective && previewFrame) baseZoom *= .81
     if (kela && previewFrame) baseZoom = Math.min(width / 10.1, height / 10.5)
     baseZoom *= (obsUnified ? 1.0 : input.zoom) * cineZoom * filmZoom * orbit.current.zoom
-    if (film) {
+    if (film && !obsUnified) {
       // Fit the elliptical table, the rim below it and the lighthouse above it in the ortho viewport.
       const boundsX = 3.75, boundsZ = 4.70
       const side = Math.hypot(boundsX * Math.cos(yaw), boundsZ * Math.sin(yaw))
@@ -490,6 +498,10 @@ function StageCamera({
 
     pose.position.set(cx, cy, cz)
     pose.focus.set(targetX, targetY, targetZ)
+    const preBossFocusX = pose.focus.x
+    const preBossFocusY = pose.focus.y
+    const preBossFocusZ = pose.focus.z
+    const preBossZoom = baseZoom
     if (spider && !reducedMotion) {
       const age = (now - spiderArrivalAt) / 1000
       if (age >= 0 && age < spiderArrival.end && deathAt === undefined) {
@@ -921,6 +933,14 @@ function StageCamera({
         pose.focus.y += wShake * 0.06
       }
     }
+    // In OBS unified mode, dampen ALL boss-specific intro/attack focus pans & zooms so every boss stays
+    // locked to the exact same position and size inside the OBS overlay frame.
+    if (obsUnified) {
+      pose.focus.x = preBossFocusX + (pose.focus.x - preBossFocusX) * 0.14
+      pose.focus.y = preBossFocusY + (pose.focus.y - preBossFocusY) * 0.14
+      pose.focus.z = preBossFocusZ + (pose.focus.z - preBossFocusZ) * 0.14
+      baseZoom = preBossZoom + (baseZoom - preBossZoom) * 0.30
+    }
     const age = (now - shakeAt) / 1000
     if (!reducedMotion && age >= 0 && age < 0.55) {
       const amp = Math.exp(-age * 7.5) * 0.22
@@ -1066,10 +1086,10 @@ function StageCamera({
         )
       }
       pose.goal.lerp(pose.openingFocus, 1 - approach)
-      pose.focus.lerp(pose.goal, 1 - resume)
-      pose.dollyPosition.lerpVectors(pose.openingPosition, pose.goal, approach * (.13 + .15 * reveal))
-      pose.position.lerp(pose.dollyPosition, 1 - resume)
-      baseZoom = MathUtils.lerp(zoom * (1 + approach * (.18 + .16 * reveal)), baseZoom, resume)
+      pose.focus.lerp(pose.goal, (1 - resume) * (obsUnified ? 0.2 : 1))
+      pose.dollyPosition.lerpVectors(pose.openingPosition, pose.goal, approach * (.13 + .15 * reveal) * (obsUnified ? 0.2 : 1))
+      pose.position.lerp(pose.dollyPosition, (1 - resume) * (obsUnified ? 0.2 : 1))
+      baseZoom = MathUtils.lerp(zoom * (1 + approach * (.18 + .16 * reveal) * (obsUnified ? 0.3 : 1)), baseZoom, resume)
     } else {
       deathShot.current = undefined
     }

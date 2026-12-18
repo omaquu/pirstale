@@ -92,6 +92,7 @@ type BotStatus = {
     subscriptionError?: string | null
     lastWebhookAt?: number | null
     lastDropReason?: string | null
+    lastCommand?: string | null
     messagesEnabled?: boolean
     name: string | null
     channelId?: number | null
@@ -278,10 +279,11 @@ export function ChatBotCard() {
         </div>
       )}
       {status && <small style={{ color: '#c8b4dc' }}>Kick: chattikomennot (!join, !claim, !boss, !open) vaativat Kick-sovelluksen Webhook-osoitteeksi <code>https://pirstale-api.omaquu.com/api/workshop/table?kick_webhook=1</code> (myös <code>/api/chat/kick</code> toimii). Redirect-osoite molemmissa: <code>{status.redirect}</code></small>}
-      {status?.kick.connected && (status.kick.subscriptionError || status.kick.lastDropReason || status.kick.lastWebhookAt) && (
-        <small style={{ display: 'block', marginTop: 4, color: status.kick.subscriptionError || status.kick.lastDropReason ? '#ffb4b4' : '#9ee7c5' }}>
-          Kick-tila: {status.kick.subscriptionError ? `Webhook-tilausvirhe: ${status.kick.subscriptionError}` : status.kick.listening ? 'Webhook-tilaus aktiivinen' : 'Ei webhook-tilausta'}
-          {status.kick.lastWebhookAt ? ` · viimeisin viesti vastaanotettu ${new Date(status.kick.lastWebhookAt).toLocaleTimeString('fi-FI')}` : ''}
+      {status?.kick.connected && (
+        <small style={{ display: 'block', marginTop: 4, color: status.kick.subscriptionError || status.kick.lastDropReason ? '#ffb4b4' : status.kick.listening ? '#9ee7c5' : '#ffd89a' }}>
+          Kick-tila: {status.kick.subscriptionError ? `Webhook-tilausvirhe: ${status.kick.subscriptionError}` : status.kick.listening ? `Webhook-tilaus aktiivinen (kanava ${status.kick.channelId ?? '?'})` : 'Ei webhook-tilausta'}
+          {status.kick.lastWebhookAt ? ` · viimeisin webhook ${new Date(status.kick.lastWebhookAt).toLocaleTimeString('fi-FI')}` : ' · ei vielä saapuneita webhookeja'}
+          {status.kick.lastCommand ? ` · viimeisin: ${status.kick.lastCommand}` : ''}
           {status.kick.lastDropReason ? ` · ohitettu: ${status.kick.lastDropReason}` : ''}
         </small>
       )}

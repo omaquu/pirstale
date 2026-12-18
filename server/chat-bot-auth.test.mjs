@@ -205,7 +205,8 @@ test('Kick webhook delivers !join, !claim and chat commands even when optional f
   assert.equal(connRes.status, 200)
   const connBody = await connRes.json()
   assert.equal(connBody.status.kick.listening, true)
-  assert.equal(subPosts[0]?.broadcaster_user_id, 777)
+  assert.equal(subPosts[0]?.method, 'webhook')
+  assert.equal(subPosts[0]?.broadcaster_user_id, undefined, 'own-channel user token subscription omits broadcaster_user_id first')
 
   const signedWebhook = (msgId, payload) => {
     const ts = new Date().toISOString()

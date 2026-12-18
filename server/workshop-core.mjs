@@ -58,8 +58,10 @@ import {
   dustRefineYield,
   FACTORY_MACHINE_IDS,
   factoryUpgradeCost,
+  getActiveQuest,
   heroExpeditionPower,
   HIDEOUT_BUILDING_IDS,
+  HIDEOUT_QUESTS,
   hideoutDayKey,
   MAX_HIDEOUT_LEVEL,
   MAX_PERSONAL_CHESTS,
@@ -3797,6 +3799,9 @@ export function createWorkshopEngine({
       if (actionKind === 'upgrade_factory') {
         const machineId = typeof input?.machineId === 'string' ? input.machineId : ''
         if (!FACTORY_MACHINE_IDS.includes(machineId)) return { status: 400, body: { error: 'Tuntematon tehdaskone.' } }
+        if (machineId === 'repair_conduit' && (hideout.factory.machines.repair_hub ?? 0) < 1) {
+          return { status: 409, body: { error: 'Rakenna ensin 🛠️ Korjaustalo ennen Korjauslinjastojen kytkemistä!' } }
+        }
         const curLvl = hideout.factory.machines[machineId] ?? 0
         if (curLvl >= MAX_HIDEOUT_LEVEL) return { status: 409, body: { error: 'Kone on jo maksimitasolla.' } }
         const cost = factoryUpgradeCost(machineId, curLvl)
@@ -4022,6 +4027,61 @@ export function createWorkshopEngine({
         return respond({
           ...privateData(nextProfile),
           hideoutResult: { kind: 'upgrade_sector_building', sectorId: def.sectorId, buildingId, buildingName: def.name, level: nextLvl },
+        })
+      }
+
+      if (actionKind === 'claim_quest') {
+        const questId = typeof input?.questId === 'string' ? input.questId : ''
+        const quest = HIDEOUT_QUESTS.find((q) => q.id === questId) ?? getActiveQuest(hideout)
+        if (!quest) return { status: 409, body: { error: 'Kaikki tehtäväpolun vaiheet on jo suoritettu!' } }
+        if (hideout.completedQuests.includes(quest.id)) {
+          return { status: 409, body: { error: 'Tämä tehtävä on jo lunastettu.' } }
+        }
+        if (!quest.check(hideout)) {
+          return { status: 409, body: { error: 'Tehtävän ehto ei ole vielä täyttynyt.' } }
+        }
+        const r = quest.reward
+        const nextHideout = {
+          ...hideout,
+          shards: hideout.shards + (r.shards ?? 0),
+          dust: hideout.dust + (r.dust ?? 0),
+          factory: {
+            ...hideout.factory,
+            ore: hideout.factory.ore + (r.ore ?? 0),
+            ingots: hideout.factory.ingots + (r.ingots ?? 0),
+          },
+          completedQuests: [...hideout.completedQuests, quest.id],
+        }
+        const nextProfile = { ...profile, hideout: nextHideout }
+        await storage.setProfile(key, nextProfile)
+        return respond({
+          ...privateData(nextProfile),
+          hideoutResult: {
+            kind: 'claim_quest',
+            questId: quest.id,
+            title: quest.title,
+            shards: r.shards ?? 0,
+            ore: r.ore ?? 0,
+            ingots: r.ingots ?? 0,
+            dust: r.dust ?? 0,
+          },
+        })
+      }
+
+      if (actionKind === 'repair_conduit_pulse') {
+        if ((hideout.factory.machines.repair_conduit ?? 0) < 1) {
+          return { status: 409, body: { error: 'Korjauslinjastoja ei ole rakennettu.' } }
+        }
+        const shardCost = Math.max(1, Math.min(3, Math.floor(Number(input?.count) || 1)))
+        if (hideout.shards < shardCost) {
+          return { status: 409, body: { error: 'Sirpaleet eivät riitä automaattikorjaukseen.' } }
+        }
+        const nextHideout = { ...hideout, shards: hideout.shards - shardCost }
+        const nextProfile = { ...profile, hideout: nextHideout }
+        await storage.setProfile(key, nextProfile)
+        return respond({
+          ...privateData(nextProfile),
+          hideoutResult: { kind: 'repair_conduit_pulse', shardsSpent: shardCost },
         })
       }
 

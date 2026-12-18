@@ -248,4 +248,30 @@ test('Usvakätkö Hideout: passive collect, daily coin cap, campfire gate, patro
   const multiCollect = await postHideout({ kind: 'collect' })
   assert.equal(multiCollect.status, 200)
   assert.equal(multiCollect.body.hideoutResult.shards, 110)
+
+  // 10. Step-by-Step Quest claim, Repair House gate on Repair Conduit, & auto-repair conduit pulse
+  const q1 = await postHideout({ kind: 'claim_quest', questId: 'q1_wave' })
+  assert.equal(q1.status, 200)
+  assert.ok(q1.body.hideout.completedQuests.includes('q1_wave'))
+  const q1Dup = await postHideout({ kind: 'claim_quest', questId: 'q1_wave' })
+  assert.equal(q1Dup.status, 409)
+
+  // Cannot build repair_conduit before repair_hub!
+  const conduitBlocked = await postHideout({ kind: 'upgrade_factory', machineId: 'repair_conduit' })
+  assert.equal(conduitBlocked.status, 409)
+
+  const buildHub = await postHideout({ kind: 'upgrade_factory', machineId: 'repair_hub' })
+  assert.equal(buildHub.status, 200)
+  const buildConduit = await postHideout({ kind: 'upgrade_factory', machineId: 'repair_conduit' })
+  assert.equal(buildConduit.status, 200)
+
+  const shardsBeforePulse = buildConduit.body.hideout.shards
+  const pulse = await postHideout({ kind: 'repair_conduit_pulse', count: 1 })
+  assert.equal(pulse.status, 200)
+  assert.equal(pulse.body.hideout.shards, shardsBeforePulse - 1)
+
+  // Build Quarry Conveyor Belt (inter-square logistics!)
+  const buildQBelt = await postHideout({ kind: 'upgrade_sector_building', buildingId: 'quarry_belt' })
+  assert.equal(buildQBelt.status, 200)
+  assert.equal(buildQBelt.body.hideout.sectors.buildings.quarry_belt, 1)
 })

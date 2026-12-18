@@ -11,9 +11,11 @@ import {
   FACTORY_MACHINE_IDS,
   FACTORY_MACHINES,
   factoryUpgradeCost,
+  getActiveQuest,
   heroExpeditionPower,
   HIDEOUT_BUILDING_IDS,
   HIDEOUT_BUILDINGS,
+  HIDEOUT_QUESTS,
   MAX_HIDEOUT_LEVEL,
   MAX_PERSONAL_CHESTS,
   MAX_TOWER_LEVEL,
@@ -65,6 +67,9 @@ type HideoutResult = {
   workerId?: string
   sectorId?: string
   sectorName?: string
+  questId?: string
+  title?: string
+  shardsSpent?: number
   count?: number
   type?: string
   padIndex?: number
@@ -142,6 +147,18 @@ function describeHideoutResult(res: HideoutResult): string {
   if (res.kind === 'upgrade_sector_building') {
     return `🏗️ ${res.buildingName ?? res.buildingId} päivitettiin tasolle Lv.${res.level}!`
   }
+  if (res.kind === 'claim_quest') {
+    const parts = [
+      res.shards ? `+${res.shards}💎` : '',
+      res.ore ? `+${res.ore}🪨` : '',
+      res.ingots ? `+${res.ingots}🧱` : '',
+      res.dust ? `+${res.dust}✨` : '',
+    ].filter(Boolean)
+    return `📜 Tehtävä valmis (${res.title ?? ''})! Palkinto: ${parts.join(' ')}.`
+  }
+  if (res.kind === 'repair_conduit_pulse') {
+    return ''
+  }
   if (res.kind === 'start_patrol') return '🧭 Partioretki lähti matkaan!'
   if (res.kind === 'claim_patrol') {
     const parts = [
@@ -180,6 +197,9 @@ export default function HideoutRoom({ profileId, state, onStateChange }: Props) 
   const [now, setNow] = useState(() => Date.now())
   const [activeSector, setActiveSector] = useState<SectorId>('camp')
   const [subTab, setSubTab] = useState<'towers' | 'factory' | 'workers' | 'sectors' | 'buildings' | 'patrol' | 'forge'>('towers')
+  const [showAllTabs, setShowAllTabs] = useState(false)
+  const [towerHpSnap, setTowerHpSnap] = useState<number[]>(() => Array(TOWER_PAD_COUNT).fill(100))
+  const [manualRepairPad, setManualRepairPad] = useState<{ padIndex: number; seq: number } | null>(null)
   const [selection, setSelection] = useState<HideoutSelection>({ kind: 'tower', padIndex: 0 })
   const [selectedHeroes, setSelectedHeroes] = useState<string[]>([])
   const [selectedMission, setSelectedMission] = useState<string>(PATROL_MISSIONS[0].id)
@@ -204,6 +224,14 @@ export default function HideoutRoom({ profileId, state, onStateChange }: Props) 
   const tdRating = useMemo(() => towerDefenseRating(hideout.towers, hideout), [hideout])
   const workerYield = useMemo(() => workerHourlyYield(hideout.workers, hideout), [hideout])
   const unlockedSectors = hideout.sectors?.unlocked ?? ['camp']
+  const activeQuest = useMemo(() => getActiveQuest(hideout), [hideout])
+  const completedCount = hideout.completedQuests?.length ?? 0
+
+  // Step-by-step progressive tab visibility so new players aren't overwhelmed!
+  const workersUnlocked = showAllTabs || completedCount >= 2 || hideout.towers.some(Boolean)
+  const factoryUnlocked = showAllTabs || completedCount >= 3 || workerYield.totalWorkers >= 1
+  const expansionUnlocked = showAllTabs || completedCount >= 6 || hideout.buildings.campfire >= 2 || unlockedSectors.length > 1
+  const extrasUnlocked = showAllTabs || completedCount >= 4 || hideout.buildings.campfire >= 2 || (state?.heroes?.length ?? 0) > 0
 
   const hasPending = pending.shards > 0 || pending.dust > 0 || pending.goldCents > 0 ||
     pending.extractedOre > 0 || pending.smeltedIngots > 0 || pending.assembledCrystals > 0 || pending.chestFragments > 0
@@ -232,7 +260,10 @@ export default function HideoutRoom({ profileId, state, onStateChange }: Props) 
       const { hideoutResult, ...rest } = data as PracticeTable & { hideoutResult?: HideoutResult }
       onStateChange(rest)
       window.dispatchEvent(new Event('pirstale:inventory'))
-      if (hideoutResult) setFeedback(describeHideoutResult(hideoutResult))
+      if (hideoutResult) {
+        const msg = describeHideoutResult(hideoutResult)
+        if (msg) setFeedback(msg)
+      }
     } catch {
       setFeedback('Yhteysvirhe palvelimeen. Yritä hetken kuluttua uudelleen.')
     } finally {
@@ -317,6 +348,48 @@ export default function HideoutRoom({ profileId, state, onStateChange }: Props) 
         </button>
       </div>
 
+      {activeQuest && (
+        <div className={`hideout-quest-banner ${activeQuest.ready ? 'is-ready' : ''}`}>
+          <div className="hideout-quest-main">
+            <span className="hideout-quest-badge">📜 Vaihe {activeQuest.step} / {HIDEOUT_QUESTS.length}</span>
+            <div>
+              <strong>{activeQuest.title}</strong>
+              <p>{activeQuest.description}</p>
+            </div>
+          </div>
+          <div className="hideout-quest-actions">
+            <span className="hideout-quest-reward">
+              Palkinto: {activeQuest.reward.shards ? `+${activeQuest.reward.shards}💎 ` : ''}
+              {activeQuest.reward.ore ? `+${activeQuest.reward.ore}🪨 ` : ''}
+              {activeQuest.reward.ingots ? `+${activeQuest.reward.ingots}🧱 ` : ''}
+              {activeQuest.reward.dust ? `+${activeQuest.reward.dust}✨` : ''}
+            </span>
+            {activeQuest.ready ? (
+              <button
+                type="button"
+                className="hideout-action-btn is-highlight"
+                disabled={busy}
+                onClick={() => void runHideoutAction({ kind: 'claim_quest', questId: activeQuest.id })}
+              >
+                🎁 Lunasta & seuraava vaihe →
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="hideout-action-btn"
+                onClick={() => {
+                  const target = activeQuest.targetTab as typeof subTab
+                  setShowAllTabs(true)
+                  setSubTab(target)
+                }}
+              >
+                Näytä kohde →
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {feedback && <div className="hideout-feedback" role="status">{feedback}</div>}
 
       <HideoutScene3D
@@ -328,6 +401,23 @@ export default function HideoutRoom({ profileId, state, onStateChange }: Props) 
         selection={selection}
         onSelect={handleSceneSelect}
         onClaimWave={() => runHideoutAction({ kind: 'wave_claim' }, true)}
+        onAutoRepairPulse={(shards) => {
+          void workshopFetch('?hideout=1', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ kind: 'repair_conduit_pulse', count: shards, profile: profileId }),
+          })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((d) => {
+              if (d) {
+                const { hideoutResult: _hr, ...rest } = d as PracticeTable & { hideoutResult?: HideoutResult }
+                onStateChange(rest)
+              }
+            })
+            .catch(() => {})
+        }}
+        onTowerHpSnapshot={setTowerHpSnap}
+        manualRepairPad={manualRepairPad}
         waveBusy={waveBusy}
         now={now}
       />
@@ -336,24 +426,39 @@ export default function HideoutRoom({ profileId, state, onStateChange }: Props) 
         <button type="button" aria-pressed={subTab === 'towers'} onClick={() => { setActiveSector('camp'); setSubTab('towers') }}>
           🏰 Tornipuolustus ({hideout.towers.filter(Boolean).length}/{TOWER_PAD_COUNT})
         </button>
-        <button type="button" aria-pressed={subTab === 'factory'} onClick={() => { setActiveSector('camp'); setSubTab('factory') }}>
-          🏭 Tehdas & Hihnat ({grid.usedMW}/{grid.capacityMW} MW)
-        </button>
-        <button type="button" aria-pressed={subTab === 'workers'} onClick={() => setSubTab('workers')}>
-          👷 Keräilijät ({workerYield.totalWorkers})
-        </button>
-        <button type="button" aria-pressed={subTab === 'sectors'} onClick={() => setSubTab('sectors')}>
-          🗺️ Neliöt & Laajennus ({unlockedSectors.length}/{SECTOR_IDS.length})
-        </button>
         <button type="button" aria-pressed={subTab === 'buildings'} onClick={() => { setActiveSector('camp'); setSubTab('buildings') }}>
-          🏗️ Leirirakennukset
+          🏗️ Tukikohta (Lv.{hideout.buildings.campfire})
         </button>
-        <button type="button" aria-pressed={subTab === 'patrol'} onClick={() => setSubTab('patrol')}>
-          🧭 Partioretket {patrolReady ? '· VALMIS!' : patrol ? '· Käynnissä' : ''}
-        </button>
-        <button type="button" aria-pressed={subTab === 'forge'} onClick={() => setSubTab('forge')}>
-          ⚒️ Paja & Arkku {hideout.chestFragments >= CHEST_SHARDS_PER_CHEST ? '· 🎁' : ''}
-        </button>
+        {workersUnlocked && (
+          <button type="button" aria-pressed={subTab === 'workers'} onClick={() => setSubTab('workers')}>
+            👷 Keräilijät ({workerYield.totalWorkers})
+          </button>
+        )}
+        {factoryUnlocked && (
+          <button type="button" aria-pressed={subTab === 'factory'} onClick={() => { setActiveSector('camp'); setSubTab('factory') }}>
+            🏭 Tehdas & Linjastot ({grid.usedMW}/{grid.capacityMW} MW)
+          </button>
+        )}
+        {expansionUnlocked && (
+          <button type="button" aria-pressed={subTab === 'sectors'} onClick={() => setSubTab('sectors')}>
+            🗺️ Neliöt & Laajennus ({unlockedSectors.length}/{SECTOR_IDS.length})
+          </button>
+        )}
+        {extrasUnlocked && (
+          <button type="button" aria-pressed={subTab === 'patrol'} onClick={() => setSubTab('patrol')}>
+            🧭 Partioretket {patrolReady ? '· VALMIS!' : patrol ? '· Käynnissä' : ''}
+          </button>
+        )}
+        {extrasUnlocked && (
+          <button type="button" aria-pressed={subTab === 'forge'} onClick={() => setSubTab('forge')}>
+            ⚒️ Paja & Arkku {hideout.chestFragments >= CHEST_SHARDS_PER_CHEST ? '· 🎁' : ''}
+          </button>
+        )}
+        {(!workersUnlocked || !factoryUnlocked || !expansionUnlocked || !extrasUnlocked) && (
+          <button type="button" className="hideout-reveal-all" onClick={() => setShowAllTabs(true)}>
+            🔓 Näytä kaikki
+          </button>
+        )}
       </nav>
 
       {/* 1. TOWER DEFENSE PANEL */}
@@ -374,7 +479,11 @@ export default function HideoutRoom({ profileId, state, onStateChange }: Props) 
                   className={`hideout-hero-chip ${isSel ? 'is-picked' : ''}`}
                   onClick={() => setSelection({ kind: 'tower', padIndex: idx })}
                 >
-                  <strong>{t ? `${TOWER_DEFS[t.type].icon} ${TOWER_DEFS[t.type].name} Lv.${t.level}` : `➕ Paikka ${idx + 1} (Tyhjä)`}</strong>
+                  <strong>
+                    {t
+                      ? `${TOWER_DEFS[t.type].icon} ${TOWER_DEFS[t.type].name} Lv.${t.level} · ${towerHpSnap[idx] ?? 100}% HP`
+                      : `➕ Paikka ${idx + 1} (Tyhjä)`}
+                  </strong>
                   <span>{PAD_LABELS[idx]}</span>
                 </button>
               )
@@ -410,6 +519,14 @@ export default function HideoutRoom({ profileId, state, onStateChange }: Props) 
                     </>
                   )
                 })()}
+                <button
+                  type="button"
+                  className="hideout-action-btn is-highlight"
+                  disabled={(towerHpSnap[activePadIndex] ?? 100) >= 100}
+                  onClick={() => setManualRepairPad({ padIndex: activePadIndex, seq: Date.now() })}
+                >
+                  🔧 Korjaa käsin ({towerHpSnap[activePadIndex] ?? 100}% HP)
+                </button>
                 <button
                   type="button"
                   className="hideout-action-btn"
@@ -460,13 +577,17 @@ export default function HideoutRoom({ profileId, state, onStateChange }: Props) 
       {subTab === 'factory' && (
         <div className="hideout-patrol-panel">
           <div className="hideout-factory-flow">
-            <span>🪨 Malmikaivuri ({hideout.factory.ore})</span>
+            <span>📥 Keräysasema (Lv.{hideout.factory.machines.depot})</span>
+            <span>➜</span>
+            <span>🛤️ Hihnasto (Lv.{hideout.factory.machines.main_belt})</span>
             <span>➜</span>
             <span>🔥 Sulatto ({hideout.factory.ingots} harkkoa)</span>
             <span>➜</span>
             <span>⚙️ Kokoaja ({hideout.factory.crystals} kidettä)</span>
             <span>➜</span>
-            <span>📦 Pakkaamo ({hideout.chestFragments}/10 arkku)</span>
+            <span>📦 Pakkaamo</span>
+            <span>·</span>
+            <span>🛠️ Korjauslinjat ({hideout.factory.machines.repair_conduit > 0 ? 'AUTO ✓' : 'Käsin'})</span>
           </div>
 
           <div className={`hideout-power-banner ${grid.overloaded ? 'is-overloaded' : ''}`}>

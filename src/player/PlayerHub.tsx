@@ -455,7 +455,7 @@ export default function PlayerHub() {
           )}
         </div>
       </div>
-      {tab !== 'battle' && <div className="lobby-room" key={tab}>
+      {tab !== 'battle' && <div className="lobby-room" data-hideout={tab === 'hideout' ? '1' : undefined} key={tab}>
         {tab === 'hideout' && <Suspense fallback={<p role="status">Avataan Usvakätköä…</p>}>
           <HideoutRoom
             profileId={save.profile}

@@ -1,7 +1,83 @@
+.lobby-room[data-hideout='1'] {
+  width: min(94vw, 1680px);
+  max-width: min(94vw, 1680px);
+}
+
 .hideout-room {
   display: grid;
   gap: 14px;
   color: #e4f1f8;
+}
+
+.hideout-quest-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(18, 42, 54, 0.94), rgba(14, 30, 42, 0.92));
+  border: 1px solid rgba(126, 243, 213, 0.42);
+}
+
+.hideout-quest-banner.is-ready {
+  background: linear-gradient(135deg, rgba(22, 74, 62, 0.96), rgba(16, 48, 44, 0.94));
+  border-color: #7efce0;
+  box-shadow: 0 0 22px rgba(102, 245, 212, 0.25);
+}
+
+.hideout-quest-main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.hideout-quest-main strong {
+  color: #ecfff9;
+  font-size: 0.98rem;
+}
+
+.hideout-quest-main p {
+  margin: 2px 0 0;
+  font-size: 0.85rem;
+  color: #b4d4e0;
+}
+
+.hideout-quest-badge {
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(126, 243, 213, 0.16);
+  border: 1px solid rgba(126, 243, 213, 0.45);
+  color: #9efce4;
+  font-weight: 700;
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+.hideout-quest-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.hideout-quest-reward {
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: #ffe388;
+}
+
+.hideout-reveal-all {
+  margin-left: auto;
+  opacity: 0.78;
+}
+
+.hideout-burst-btn.is-danger {
+  background: linear-gradient(135deg, #9c2230, #c83242);
+  border-color: #ff8e98;
+  color: #ffffff;
+  margin-right: 10px;
 }
 
 .hideout-topbar {
@@ -94,7 +170,7 @@
 .hideout-stage-wrap {
   position: relative;
   width: 100%;
-  height: clamp(500px, 64vh, 680px);
+  height: clamp(580px, 76vh, 840px);
   border-radius: 14px;
   overflow: hidden;
   border: 1px solid rgba(126, 243, 213, 0.34);

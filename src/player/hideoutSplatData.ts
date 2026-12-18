@@ -9,7 +9,16 @@ import { JACKPOT_GROUPS } from '../overlay/jackpot/jackpotSceneData'
 import { KittSurface, TAU, mixColor, type KittDioramaCloud, type Vec3 } from '../overlay/kitt/kittSurface'
 
 export type HideoutBuildingId = 'campfire' | 'mine' | 'forge' | 'patrol' | 'vault'
-export type FactoryMachineId = 'generator' | 'extractor' | 'smelter' | 'assembler' | 'packager'
+export type FactoryMachineId =
+  | 'depot'
+  | 'main_belt'
+  | 'generator'
+  | 'extractor'
+  | 'smelter'
+  | 'assembler'
+  | 'packager'
+  | 'repair_hub'
+  | 'repair_conduit'
 export type TowerType = 'rune' | 'frost' | 'flame'
 export type WorkerId = 'shard_miner' | 'ore_hauler' | 'rune_collector'
 export type SectorId = 'camp' | 'quarry' | 'grove' | 'citadel'
@@ -28,11 +37,15 @@ export const BUILDING_COORDS: Record<HideoutBuildingId, Vec3> = {
 }
 
 export const FACTORY_COORDS: Record<FactoryMachineId, Vec3> = {
-  generator: [-2.9, 0, 1.55],
+  depot: [-3.75, 0, 2.25],
+  main_belt: [0, 0, 3.35],
+  generator: [-2.75, 0, 1.45],
   extractor: [-2.55, 0, 3.35],
   smelter: [-0.85, 0, 3.35],
   assembler: [0.85, 0, 3.35],
   packager: [2.55, 0, 3.35],
+  repair_hub: [2.85, 0, 1.85],
+  repair_conduit: [2.15, 0, 1.35],
 }
 
 /** 6 perimeter Tower Defense pads positioned directly alongside enemy lanes. */
@@ -114,18 +127,8 @@ export function getHideoutWorldCloud(): KittDioramaCloud {
   s.block([-6.95, -0.45, -0.3], [0.35, 0.9, 10.9], RAMPS.cliff, { step: 0.22 })
   s.block([6.95, -0.45, -0.3], [0.35, 0.9, 10.9], RAMPS.cliff, { step: 0.22 })
 
-  // 2. Central glowing Nuotioalttari (Campfire Altar)
-  s.block([0, 0.16, 0], [1.45, 0.32, 1.45], RAMPS.stone, { step: 0.085 })
-  s.block([0, 0.38, 0], [1.05, 0.2, 1.05], RAMPS.stone, { step: 0.08 })
-  // 4 carved Nordic rune corner pillars around altar
-  for (const [ox, oz] of [[-0.78, -0.78], [0.78, -0.78], [-0.78, 0.78], [0.78, 0.78]]) {
-    s.block([ox, 0.65, oz], [0.22, 1.2, 0.22], RAMPS.stone, { step: 0.065 })
-    s.dot([ox, 1.28, oz], [0, 1, 0], 0.09, 0x6efce4, { emissive: 1.4, group: JACKPOT_GROUPS.BULBS })
-  }
-  // Blazing volumetric campfire flame & aurora core
-  s.oval([0, 0.72, 0], [0.36, 0.44, 0.36], 0xff7b24, { step: 0.06, emissive: 1.35, group: JACKPOT_GROUPS.SIGN })
-  s.oval([0, 0.98, 0], [0.22, 0.34, 0.22], 0xffe47a, { step: 0.055, emissive: 1.65, group: JACKPOT_GROUPS.SIGN })
-  s.glow([0, 0.85, 0], [0.95, 0.85, 0.95], 0xff9a3c, 0.28, { group: JACKPOT_GROUPS.SIGN })
+  // 2. Central Fortress Foundation Pad (dynamic Lv.1..5 Campfire -> Castle renders on top!)
+  s.block([0, 0.12, 0], [1.65, 0.24, 1.65], RAMPS.stone, { step: 0.095 })
 
   // 3. Sirpalekaivos (Shard Mine, back-left)
   {
@@ -270,7 +273,22 @@ export function getFactoryMachineCloud(id: FactoryMachineId): KittDioramaCloud {
   // Industrial steel platform base
   s.block([0, 0.16, 0], [1.05, 0.32, 0.96], RAMPS.steel, { step: 0.068 })
 
-  if (id === 'generator') {
+  if (id === 'depot') {
+    // Collector Depot hopper & glowing pickup crane
+    s.block([0, 0.52, 0], [0.92, 0.68, 0.86], RAMPS.wood, { step: 0.065 })
+    s.block([0, 0.94, 0], [1.04, 0.16, 0.96], RAMPS.gold, { step: 0.062 })
+    s.defaultGroup = JACKPOT_GROUPS.REEL_0
+    s.oval([0, 1.24, 0], [0.28, 0.26, 0.28], 0x66ffe4, { step: 0.052, emissive: 1.35 })
+    s.glow([0, 1.24, 0], [0.58, 0.55, 0.58], 0x66ffe4, 0.24)
+  } else if (id === 'repair_hub') {
+    // Automated Repair House with glowing emerald-cyan workshop roof & repair beacon
+    s.block([0, 0.58, 0], [1.04, 0.82, 0.94], RAMPS.stone, { step: 0.065 })
+    s.block([0, 1.08, 0], [1.18, 0.22, 1.08], [0x1c594e, 0x2a8270], { step: 0.065 })
+    s.block([0, 0.45, 0.49], [0.42, 0.52, 0.12], [0x3ef7c8, 0x7effdf], { step: 0.05, emissive: 1.35, group: JACKPOT_GROUPS.SIGN })
+    s.defaultGroup = JACKPOT_GROUPS.REEL_0
+    s.oval([0, 1.46, 0], [0.24, 0.24, 0.24], 0x52ffbf, { step: 0.05, emissive: 1.6 })
+    s.glow([0, 1.46, 0], [0.65, 0.65, 0.65], 0x52ffbf, 0.28)
+  } else if (id === 'generator') {
     s.block([0, 0.52, 0], [0.74, 0.56, 0.74], RAMPS.steel, { step: 0.06 })
     s.rod([0, 0.75, 0], [0, 1.85, 0], 0.12, 0x7a90a8, { step: 0.055 })
     s.defaultGroup = JACKPOT_GROUPS.REEL_0
@@ -365,22 +383,22 @@ export const SECTOR_LIGHTS: Record<SectorId, { position: Vec3; color: string; ra
 
 export const SECTOR_BUILDING_SLOTS: Record<Exclude<SectorId, 'camp'>, { id: string; pos: Vec3 }[]> = {
   quarry: [
+    { id: 'quarry_belt', pos: [0, 0, 2.8] },
     { id: 'crystal_drill', pos: [-3.2, 0, -2.0] },
     { id: 'deep_mine', pos: [3.2, 0, -2.0] },
-    { id: 'hydro_turbine', pos: [-3.2, 0, 2.1] },
-    { id: 'ore_tram', pos: [3.2, 0, 2.1] },
+    { id: 'hydro_turbine', pos: [-3.2, 0, 1.8] },
   ],
   grove: [
+    { id: 'grove_belt', pos: [0, 0, 2.8] },
     { id: 'rune_tree', pos: [-3.2, 0, -2.0] },
     { id: 'owl_shrine', pos: [3.2, 0, -2.0] },
-    { id: 'grove_ward', pos: [-3.2, 0, 2.1] },
-    { id: 'herb_garden', pos: [3.2, 0, 2.1] },
+    { id: 'grove_ward', pos: [-3.2, 0, 1.8] },
   ],
   citadel: [
+    { id: 'citadel_belt', pos: [0, 0, 2.8] },
     { id: 'mega_refinery', pos: [-3.2, 0, -2.0] },
     { id: 'grand_treasury', pos: [3.2, 0, -2.0] },
-    { id: 'shard_reactor', pos: [-3.2, 0, 2.1] },
-    { id: 'star_beacon', pos: [3.2, 0, 2.1] },
+    { id: 'shard_reactor', pos: [-3.2, 0, 1.8] },
   ],
 }
 
@@ -504,5 +522,68 @@ export function getSectorBuildingCloud(buildingId: string): KittDioramaCloud {
 
   const built = s.finish(new Set([JACKPOT_GROUPS.BULBS, JACKPOT_GROUPS.SIGN, JACKPOT_GROUPS.REEL_0]))
   cachedSectorBuildings[buildingId] = built
+  return built
+}
+
+/* =========================== EVOLVING CAMPFIRE -> CASTLE / FORTRESS (LV. 1..5) */
+
+const cachedFortress: Partial<Record<number, KittDioramaCloud>> = {}
+
+export function getCampfireFortressCloud(level: number): KittDioramaCloud {
+  const lvl = Math.max(1, Math.min(5, Math.floor(level) || 1))
+  if (cachedFortress[lvl]) return cachedFortress[lvl]!
+  const s = new KittSurface(8000 + lvl * 97)
+  s.defaultGroup = JACKPOT_GROUPS.STATIC
+
+  if (lvl === 1) {
+    // Lv.1: Warm glowing Campfire + 4 carved rune stones
+    s.block([0, 0.22, 0], [1.22, 0.28, 1.22], RAMPS.stone, { step: 0.075 })
+    for (const [ox, oz] of [[-0.68, -0.68], [0.68, -0.68], [-0.68, 0.68], [0.68, 0.68]]) {
+      s.block([ox, 0.48, oz], [0.2, 0.85, 0.2], RAMPS.stone, { step: 0.065 })
+      s.dot([ox, 0.94, oz], [0, 1, 0], 0.08, 0x6efce4, { emissive: 1.4, group: JACKPOT_GROUPS.BULBS })
+    }
+    s.defaultGroup = JACKPOT_GROUPS.SIGN
+    s.oval([0, 0.62, 0], [0.34, 0.42, 0.34], 0xff7b24, { step: 0.055, emissive: 1.35 })
+    s.oval([0, 0.88, 0], [0.2, 0.3, 0.2], 0xffe47a, { step: 0.05, emissive: 1.65 })
+    s.glow([0, 0.78, 0], [0.9, 0.85, 0.9], 0xff9a3c, 0.28)
+  } else if (lvl === 2) {
+    // Lv.2: Stone Watch-Keep base rising around the eternal flame
+    s.block([0, 0.45, 0], [1.48, 0.9, 1.48], RAMPS.stone, { step: 0.078 })
+    for (const [ox, oz] of [[-0.72, -0.72], [0.72, -0.72], [-0.72, 0.72], [0.72, 0.72]]) {
+      s.block([ox, 0.78, oz], [0.32, 1.5, 0.32], RAMPS.stone, { step: 0.07 })
+      s.dot([ox, 1.58, oz], [0, 1, 0], 0.09, 0x76ffea, { emissive: 1.45, group: JACKPOT_GROUPS.BULBS })
+    }
+    s.defaultGroup = JACKPOT_GROUPS.SIGN
+    s.oval([0, 1.15, 0], [0.38, 0.48, 0.38], 0xff8c2b, { step: 0.058, emissive: 1.45 })
+    s.oval([0, 1.45, 0], [0.24, 0.34, 0.24], 0xfff094, { step: 0.052, emissive: 1.7 })
+  } else if (lvl === 3) {
+    // Lv.3: Fortified Keep with crenellated battlements & twin banner spires
+    s.block([0, 0.56, 0], [1.68, 1.12, 1.68], RAMPS.stone, { step: 0.082 })
+    s.block([0, 1.25, 0], [1.22, 0.65, 1.22], RAMPS.steel, { step: 0.075 })
+    for (const [ox, oz] of [[-0.82, -0.82], [0.82, -0.82], [-0.82, 0.82], [0.82, 0.82]]) {
+      s.block([ox, 0.98, oz], [0.38, 1.9, 0.38], RAMPS.stone, { step: 0.075 })
+      s.block([ox, 1.98, oz], [0.46, 0.16, 0.46], RAMPS.gold, { step: 0.065 })
+    }
+    s.defaultGroup = JACKPOT_GROUPS.REEL_0
+    s.oval([0, 1.88, 0], [0.42, 0.52, 0.42], 0xff9a38, { step: 0.06, emissive: 1.5 })
+    s.glow([0, 1.88, 0], [1.1, 1.0, 1.1], 0xffb84d, 0.3)
+  } else {
+    // Lv.4 & Lv.5: Grand Gilded Pirstale Castle Citadel with aurora crown!
+    const hBonus = lvl === 5 ? 0.55 : 0
+    s.block([0, 0.65, 0], [1.85, 1.3, 1.85], RAMPS.stone, { step: 0.085 })
+    s.block([0, 1.38 + hBonus * 0.3, 0], [1.4, 0.9 + hBonus * 0.6, 1.4], RAMPS.gold, { step: 0.08 })
+    s.block([0, 2.0 + hBonus * 0.65, 0], [0.95, 0.65 + hBonus * 0.4, 0.95], RAMPS.steel, { step: 0.075 })
+    for (const [ox, oz] of [[-0.9, -0.9], [0.9, -0.9], [-0.9, 0.9], [0.9, 0.9]]) {
+      s.block([ox, 1.15 + hBonus * 0.3, oz], [0.42, 2.25 + hBonus * 0.6, 0.42], RAMPS.stone, { step: 0.078 })
+      s.block([ox, 2.32 + hBonus * 0.6, oz], [0.5, 0.2, 0.5], RAMPS.gold, { step: 0.068 })
+      s.oval([ox, 2.6 + hBonus * 0.6, oz], [0.16, 0.22, 0.16], 0x6efce4, { step: 0.05, emissive: 1.55, group: JACKPOT_GROUPS.BULBS })
+    }
+    s.defaultGroup = JACKPOT_GROUPS.REEL_0
+    s.oval([0, 2.62 + hBonus, 0], [0.46, 0.56, 0.46], lvl === 5 ? 0x72ffe6 : 0xffcf54, { step: 0.06, emissive: 1.65 })
+    s.glow([0, 2.62 + hBonus, 0], [1.35, 1.25, 1.35], lvl === 5 ? 0x72ffe6 : 0xffcf54, 0.34)
+  }
+
+  const built = s.finish(new Set([JACKPOT_GROUPS.BULBS, JACKPOT_GROUPS.SIGN, JACKPOT_GROUPS.REEL_0]))
+  cachedFortress[lvl] = built
   return built
 }

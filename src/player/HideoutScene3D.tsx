@@ -1,6 +1,6 @@
 import { Component, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Canvas, useFrame, useLoader, useThree } from '@react-three/fiber'
-import { FileLoader, MathUtils, Matrix4, Vector3, type Group, type Mesh, type MeshBasicMaterial } from 'three'
+import { FileLoader, MathUtils, Matrix4, Quaternion, Vector3, type Group, type Mesh, type MeshBasicMaterial } from 'three'
 import type { Draft, HideoutState } from '../cards/card'
 import { freshCondition, starterDraft } from '../cards/equipment.mjs'
 import { broodModel, rigSampler, type Breed } from '../dungeon/brood'
@@ -15,7 +15,7 @@ import { PlayerGaussian } from '../overlay/PlayerGaussian'
 import type { PlayerPlayback } from '../overlay/PlayerWeapon'
 import { raidSplatUrl } from '../overlay/playerWeaponParts'
 import {
-  FACTORY_MACHINE_IDS,
+  fortressMaxHp,
   heroExpeditionPower,
   powerGridStats,
   SECTOR_DEFS,
@@ -27,6 +27,7 @@ import {
   BUILDING_COORDS,
   ENEMY_LANES,
   FACTORY_COORDS,
+  getCampfireFortressCloud,
   getFactoryMachineCloud,
   getGathererWorkerCloud,
   getHideoutTowerCloud,
@@ -65,6 +66,9 @@ type Props = {
   selection: HideoutSelection
   onSelect: (sel: HideoutSelection) => void
   onClaimWave: () => Promise<void> | void
+  onAutoRepairPulse?: (shards: number) => void
+  onTowerHpSnapshot?: (hp: number[]) => void
+  manualRepairPad?: { padIndex: number; seq: number } | null
   waveBusy?: boolean
   now: number
 }
@@ -72,6 +76,7 @@ type Props = {
 type EnemySlot = {
   active: boolean
   breed: Exclude<Breed, 'boss'>
+  elite: boolean
   lane: number
   waypoint: number
   x: number
@@ -114,6 +119,10 @@ type SimState = {
   bolts: Bolt[]
   bursts: Burst[]
   towerCooldowns: number[]
+  towerHp: number[]
+  coreHp: number
+  coreMaxHp: number
+  autoRepairTimer: number
   heroCooldown: number
   spawnTimer: number
   shockwaveAge: number
@@ -124,10 +133,12 @@ type SimState = {
 }
 
 const ENEMY_BREEDS: Exclude<Breed, 'boss'>[] = ['swarm', 'mite', 'bat', 'swarm', 'mite', 'bat', 'swarm', 'mite', 'bat']
-const BOLT_POOL = 18
-const BURST_POOL = 10
+const VISUAL_FACTORY_IDS: FactoryMachineId[] = ['depot', 'generator', 'extractor', 'smelter', 'assembler', 'packager', 'repair_hub']
+const BOLT_POOL = 22
+const BURST_POOL = 12
 const TMP_LIGHT = new Vector3()
 const TMP_MAT = new Matrix4()
+const UP_VEC = new Vector3(0, 1, 0)
 
 class SplatErrorBoundary extends Component<{ children: ReactNode; fallback?: ReactNode }, { failed: boolean }> {
   state = { failed: false }
@@ -146,7 +157,6 @@ function applyHideoutSplatLook(
   const elevation = cfg.lightElevation * Math.PI / 180
   const spread = Math.cos(elevation)
   TMP_LIGHT.set(spread * Math.sin(azimuth), Math.max(0.35, Math.sin(elevation)), spread * Math.cos(azimuth)).normalize()
-  // Always use crisp square splats in Hideout so nothing looks like soft round blobs!
   const shapeIdx = SHAPE_INDEX.square
   for (const part of [objs.table, objs.boss]) {
     const u = part.mat.uniforms
@@ -202,88 +212,22 @@ function StaticSplatWorld({ sector }: { sector: SectorId }) {
   )
 }
 
-function SplatSectorBuilding({
-  buildingId,
-  level,
-  position,
-  sector,
-  efficiency,
-}: {
-  buildingId: string
-  level: number
-  position: [number, number, number]
-  sector: SectorId
-  efficiency: number
-}) {
-  const cloud = useMemo(() => getSectorBuildingCloud(buildingId), [buildingId])
+/** Evolving Central Campfire -> Stone Keep -> Gilded Fortress Castle (Lv.1..5)! */
+function SplatCampfireFortress({ level, damaged }: { level: number; damaged: boolean }) {
+  const cloud = useMemo(() => getCampfireFortressCloud(level), [level])
   const objs = useMemo(() => createJackpotCloudObjects(cloud), [cloud])
   useEffect(() => () => objs.dispose(), [objs])
-  const lights = SECTOR_LIGHTS[sector]
-
   useFrame(({ clock }) => {
     const t = clock.getElapsedTime()
-    applyHideoutSplatLook(objs, t, 1.2 * efficiency, lights)
-    TMP_MAT.makeRotationY(t * (0.9 + level * 0.25) * efficiency)
-    objs.boss.mat.uniforms.uGroupMat.value[JACKPOT_GROUPS.REEL_0].copy(TMP_MAT)
-    objs.table.mat.uniforms.uGroupMat.value[JACKPOT_GROUPS.REEL_0].copy(TMP_MAT)
-    objs.soft.mat.uniforms.uGroupMat.value[JACKPOT_GROUPS.REEL_0].copy(TMP_MAT)
+    applyHideoutSplatLook(objs, t, damaged ? 0.55 : 1.3, HIDEOUT_LIGHTS)
+    if (level >= 3) {
+      TMP_MAT.makeRotationY(t * 0.9)
+      objs.boss.mat.uniforms.uGroupMat.value[JACKPOT_GROUPS.REEL_0].copy(TMP_MAT)
+      objs.soft.mat.uniforms.uGroupMat.value[JACKPOT_GROUPS.REEL_0].copy(TMP_MAT)
+    }
   })
-
-  if (level <= 0) return null
-  const scale = 0.85 + (level - 1) * 0.1
   return (
-    <group position={position} scale={[scale, scale, scale]}>
-      <primitive object={objs.table.mesh} />
-      <primitive object={objs.boss.mesh} />
-      <primitive object={objs.soft.mesh} />
-    </group>
-  )
-}
-
-/** Animated 3D Gaussian-Splat Gatherer walking back and forth carrying glowing shards/ore/dust! */
-function SplatGathererWorker({
-  role,
-  index,
-  sector,
-}: {
-  role: WorkerId
-  index: number
-  sector: SectorId
-}) {
-  const groupRef = useRef<Group>(null)
-  const cloud = useMemo(() => getGathererWorkerCloud(role), [role])
-  const objs = useMemo(() => createJackpotCloudObjects(cloud), [cloud])
-  useEffect(() => () => objs.dispose(), [objs])
-  const lights = SECTOR_LIGHTS[sector]
-
-  // Distinct patrol/gathering routes per role
-  const route = useMemo<[number, number, number, number]>(() => {
-    const jitter = (index % 3 - 1) * 0.45
-    if (role === 'shard_miner') return [-3.9 + jitter, -2.6, -0.8 + jitter * 0.5, -0.6]
-    if (role === 'ore_hauler') return [-2.5 + jitter, 2.3, 1.4 + jitter * 0.4, 2.2]
-    return [3.6 + jitter, -2.5, 1.1 + jitter * 0.5, 0.9]
-  }, [role, index])
-
-  useFrame(({ clock }) => {
-    const t = clock.getElapsedTime()
-    applyHideoutSplatLook(objs, t, 1.25, lights)
-    if (!groupRef.current) return
-    const speed = 0.22 + (index % 3) * 0.04
-    const phase = (t * speed + index * 0.37) % 2
-    const forward = phase < 1
-    const u = forward ? phase : 2 - phase
-    const [ax, az, bx, bz] = route
-    const x = MathUtils.lerp(ax, bx, u)
-    const z = MathUtils.lerp(az, bz, u)
-    const bob = Math.abs(Math.sin(t * 9 + index)) * 0.09
-    groupRef.current.position.set(x, 0.08 + bob, z)
-    const dx = forward ? bx - ax : ax - bx
-    const dz = forward ? bz - az : az - bz
-    groupRef.current.rotation.y = Math.atan2(dx, dz)
-  })
-
-  return (
-    <group ref={groupRef}>
+    <group position={[0, 0.08, 0]}>
       <primitive object={objs.table.mesh} />
       <primitive object={objs.boss.mesh} />
       <primitive object={objs.soft.mesh} />
@@ -296,11 +240,15 @@ function SplatDefenseTower({
   level,
   position,
   powered,
+  padIndex,
+  simRef,
 }: {
   type: TowerType
   level: number
   position: [number, number, number]
   powered: boolean
+  padIndex: number
+  simRef: React.RefObject<SimState>
 }) {
   const cloud = useMemo<KittDioramaCloud>(() => getHideoutTowerCloud(type), [type])
   const objs = useMemo(() => createJackpotCloudObjects(cloud), [cloud])
@@ -308,8 +256,10 @@ function SplatDefenseTower({
 
   useFrame(({ clock }) => {
     const t = clock.getElapsedTime()
-    applyHideoutSplatLook(objs, t, powered ? 1.25 : 0.45)
-    const speed = powered ? (type === 'rune' ? 1.6 : type === 'frost' ? 1.1 : 0.9) : 0.2
+    const hp = simRef.current.towerHp[padIndex] ?? 100
+    const broken = hp <= 0
+    applyHideoutSplatLook(objs, t, broken ? 0.25 : powered ? 1.25 : 0.45)
+    const speed = broken ? 0 : powered ? (type === 'rune' ? 1.6 : type === 'frost' ? 1.1 : 0.9) : 0.2
     TMP_MAT.makeRotationY(t * speed)
     objs.boss.mat.uniforms.uGroupMat.value[JACKPOT_GROUPS.REEL_0].copy(TMP_MAT)
     objs.table.mat.uniforms.uGroupMat.value[JACKPOT_GROUPS.REEL_0].copy(TMP_MAT)
@@ -367,16 +317,107 @@ function SplatFactoryMachine({
   )
 }
 
-/** Animated glowing cargo riding along the 3D Mini-Satisfactory conveyor belt! */
+function SplatSectorBuilding({
+  buildingId,
+  level,
+  position,
+  sector,
+  efficiency,
+}: {
+  buildingId: string
+  level: number
+  position: [number, number, number]
+  sector: SectorId
+  efficiency: number
+}) {
+  const cloud = useMemo(() => getSectorBuildingCloud(buildingId), [buildingId])
+  const objs = useMemo(() => createJackpotCloudObjects(cloud), [cloud])
+  useEffect(() => () => objs.dispose(), [objs])
+  const lights = SECTOR_LIGHTS[sector]
+
+  useFrame(({ clock }) => {
+    const t = clock.getElapsedTime()
+    applyHideoutSplatLook(objs, t, 1.2 * efficiency, lights)
+    TMP_MAT.makeRotationY(t * (0.9 + level * 0.25) * efficiency)
+    objs.boss.mat.uniforms.uGroupMat.value[JACKPOT_GROUPS.REEL_0].copy(TMP_MAT)
+    objs.table.mat.uniforms.uGroupMat.value[JACKPOT_GROUPS.REEL_0].copy(TMP_MAT)
+    objs.soft.mat.uniforms.uGroupMat.value[JACKPOT_GROUPS.REEL_0].copy(TMP_MAT)
+  })
+
+  if (level <= 0) return null
+  const scale = 0.85 + (level - 1) * 0.1
+  return (
+    <group position={position} scale={[scale, scale, scale]}>
+      <primitive object={objs.table.mesh} />
+      <primitive object={objs.boss.mesh} />
+      <primitive object={objs.soft.mesh} />
+    </group>
+  )
+}
+
+/** Animated 3D Gaussian-Splat Gatherer walking between Mine / Collector Depot / Belts! */
+function SplatGathererWorker({ role, index, sector }: { role: WorkerId; index: number; sector: SectorId }) {
+  const groupRef = useRef<Group>(null)
+  const cloud = useMemo(() => getGathererWorkerCloud(role), [role])
+  const objs = useMemo(() => createJackpotCloudObjects(cloud), [cloud])
+  useEffect(() => () => objs.dispose(), [objs])
+  const lights = SECTOR_LIGHTS[sector]
+
+  const route = useMemo<[number, number, number, number]>(() => {
+    const jitter = ((index % 3) - 1) * 0.45
+    if (role === 'shard_miner') return [-4.0 + jitter, -2.5, -3.5 + jitter * 0.3, 1.85]
+    if (role === 'ore_hauler') return [-3.6 + jitter * 0.4, 2.2, -1.0 + jitter * 0.4, 2.55]
+    return [3.6 + jitter, -2.5, 1.1 + jitter * 0.5, 0.9]
+  }, [role, index])
+
+  useFrame(({ clock }) => {
+    const t = clock.getElapsedTime()
+    applyHideoutSplatLook(objs, t, 1.25, lights)
+    if (!groupRef.current) return
+    const speed = 0.22 + (index % 3) * 0.04
+    const phase = (t * speed + index * 0.37) % 2
+    const forward = phase < 1
+    const u = forward ? phase : 2 - phase
+    const [ax, az, bx, bz] = route
+    const x = MathUtils.lerp(ax, bx, u)
+    const z = MathUtils.lerp(az, bz, u)
+    const bob = Math.abs(Math.sin(t * 9 + index)) * 0.09
+    groupRef.current.position.set(x, 0.08 + bob, z)
+    const dx = forward ? bx - ax : ax - bx
+    const dz = forward ? bz - az : az - bz
+    groupRef.current.rotation.y = Math.atan2(dx, dz)
+  })
+
+  return (
+    <group ref={groupRef}>
+      <primitive object={objs.table.mesh} />
+      <primitive object={objs.boss.mesh} />
+      <primitive object={objs.soft.mesh} />
+    </group>
+  )
+}
+
+/** Animated glowing cargo riding along the 3D Mini-Satisfactory conveyor belt (Depot -> Extractor -> Smelter -> Assembler -> Packager)! */
 function BeltCargoItems({ machines, efficiency }: { machines: HideoutState['factory']['machines']; efficiency: number }) {
+  const depotRefs = useRef<(Mesh | null)[]>([])
   const oreRefs = useRef<(Mesh | null)[]>([])
   const ingotRefs = useRef<(Mesh | null)[]>([])
   const crystalRefs = useRef<(Mesh | null)[]>([])
 
+  const beltBoost = 1 + (machines.main_belt ?? 0) * 0.25
+
   useFrame(({ clock }) => {
-    const t = clock.getElapsedTime() * 0.45 * efficiency
+    const t = clock.getElapsedTime() * 0.42 * efficiency * beltBoost
     const beltZ = 3.35
-    // Segment 1: Extractor (-2.55) -> Smelter (-0.85) : Raw Ore
+    // Depot -> Main Belt feed line
+    for (let i = 0; i < 2; i++) {
+      const m = depotRefs.current[i]
+      if (!m) continue
+      m.visible = (machines.depot ?? 0) > 0 && (machines.main_belt ?? 0) > 0
+      if (!m.visible) continue
+      const p = (t + i * 0.5) % 1
+      m.position.set(MathUtils.lerp(-3.75, -2.55, p), 0.34, MathUtils.lerp(2.25, beltZ, p))
+    }
     for (let i = 0; i < 3; i++) {
       const m = oreRefs.current[i]
       if (!m) continue
@@ -386,7 +427,6 @@ function BeltCargoItems({ machines, efficiency }: { machines: HideoutState['fact
       m.position.set(-2.4 + p * 1.4, 0.34, beltZ)
       m.rotation.y = t * 2 + i
     }
-    // Segment 2: Smelter (-0.85) -> Assembler (0.85) : Glowing Rune Ingots
     for (let i = 0; i < 3; i++) {
       const m = ingotRefs.current[i]
       if (!m) continue
@@ -395,7 +435,6 @@ function BeltCargoItems({ machines, efficiency }: { machines: HideoutState['fact
       const p = (t + i / 3) % 1
       m.position.set(-0.7 + p * 1.4, 0.33, beltZ)
     }
-    // Segment 3: Assembler (0.85) -> Packager (2.55) : Shimmering Power Crystals
     for (let i = 0; i < 3; i++) {
       const m = crystalRefs.current[i]
       if (!m) continue
@@ -409,6 +448,19 @@ function BeltCargoItems({ machines, efficiency }: { machines: HideoutState['fact
 
   return (
     <group>
+      {/* Glowing Depot -> Main Belt connector track when both are built */}
+      {(machines.depot ?? 0) > 0 && (machines.main_belt ?? 0) > 0 && (
+        <mesh position={[-3.15, 0.2, 2.8]} rotation={[0, -0.74, 0]}>
+          <boxGeometry args={[0.38, 0.09, 1.72]} />
+          <meshStandardMaterial color="#253542" emissive="#278c7d" emissiveIntensity={0.7} />
+        </mesh>
+      )}
+      {[0, 1].map((i) => (
+        <mesh key={`dep-${i}`} ref={(el) => { depotRefs.current[i] = el }} visible={false}>
+          <dodecahedronGeometry args={[0.1, 0]} />
+          <meshStandardMaterial color="#5efce0" emissive="#2be6c8" emissiveIntensity={1.2} />
+        </mesh>
+      ))}
       {[0, 1, 2].map((i) => (
         <mesh key={`ore-${i}`} ref={(el) => { oreRefs.current[i] = el }} visible={false}>
           <dodecahedronGeometry args={[0.11, 0]} />
@@ -431,7 +483,69 @@ function BeltCargoItems({ machines, efficiency }: { machines: HideoutState['fact
   )
 }
 
-/** Articulated 3D Gaussian-Splat mini-enemy (spider / woodland mushroom / shadow bat) from dungeon brood! */
+/** Glowing 3D Repair Conduits connecting the Repair House to every built Defense Tower! */
+function RepairConduitLines({ hideout }: { hideout: HideoutState }) {
+  const active = (hideout.factory.machines.repair_hub ?? 0) > 0 && (hideout.factory.machines.repair_conduit ?? 0) > 0
+  const segments = useMemo(() => {
+    if (!active) return []
+    const [hx, , hz] = FACTORY_COORDS.repair_hub
+    const start = new Vector3(hx, 0.58, hz)
+    return TOWER_PAD_COORDS.map(([tx, , tz], idx) => {
+      if (!hideout.towers[idx]) return null
+      const end = new Vector3(tx, 0.58, tz)
+      const mid = start.clone().add(end).multiplyScalar(0.5)
+      const dir = end.clone().sub(start)
+      const len = dir.length()
+      const quat = new Quaternion().setFromUnitVectors(UP_VEC, dir.normalize())
+      return { idx, mid, len, quat }
+    }).filter((x): x is { idx: number; mid: Vector3; len: number; quat: Quaternion } => Boolean(x))
+  }, [active, hideout.towers])
+
+  if (!active || segments.length === 0) return null
+  return (
+    <group>
+      {segments.map((seg) => (
+        <mesh key={`rc-${seg.idx}`} position={seg.mid} quaternion={seg.quat}>
+          <cylinderGeometry args={[0.045, 0.045, seg.len, 6]} />
+          <meshBasicMaterial color="#42ffb8" transparent opacity={0.68} toneMapped={false} />
+        </mesh>
+      ))}
+    </group>
+  )
+}
+
+/** Export Conveyor Belt carrying loot off an Expansion Square toward the Main Base! */
+function SectorExportBelt({ active, color }: { active: boolean; color: string }) {
+  const crates = useRef<(Mesh | null)[]>([])
+  useFrame(({ clock }) => {
+    const t = clock.getElapsedTime() * 0.5
+    for (let i = 0; i < 4; i++) {
+      const m = crates.current[i]
+      if (!m) continue
+      m.visible = active
+      if (!active) continue
+      const p = (t + i * 0.25) % 1
+      m.position.set(0, 0.36, MathUtils.lerp(0.5, 4.9, p))
+    }
+  })
+  if (!active) return null
+  return (
+    <group>
+      <mesh position={[0, 0.2, 2.7]}>
+        <boxGeometry args={[0.58, 0.14, 4.4]} />
+        <meshStandardMaterial color="#1f2c36" emissive={color} emissiveIntensity={0.45} />
+      </mesh>
+      {[0, 1, 2, 3].map((i) => (
+        <mesh key={`sc-${i}`} ref={(el) => { crates.current[i] = el }}>
+          <boxGeometry args={[0.24, 0.18, 0.24]} />
+          <meshStandardMaterial color={color} emissive={color} emissiveIntensity={1.1} />
+        </mesh>
+      ))}
+    </group>
+  )
+}
+
+/** Articulated 3D Gaussian-Splat mini-enemy (spider / woodland mushroom / shadow bat / Elite Mini-Boss)! */
 function BroodEnemyActor({ index, breed, simRef }: { index: number; breed: Exclude<Breed, 'boss'>; simRef: React.RefObject<SimState> }) {
   const root = useRef<Group>(null)
   const buffer = useLoader(FileLoader, raidSplatUrl, (loader) => loader.setResponseType('arraybuffer')) as ArrayBuffer
@@ -447,6 +561,8 @@ function BroodEnemyActor({ index, breed, simRef }: { index: number; breed: Exclu
     const lift = breed === 'bat' ? 0.55 + Math.sin(slot.phase * 2) * 0.14 : 0.06
     node.position.set(slot.x, lift, slot.z)
     node.rotation.y = slot.yaw
+    const eliteScale = slot.elite ? 1.52 : 1.0
+    node.scale.setScalar(eliteScale)
   })
 
   return (
@@ -470,7 +586,6 @@ function BroodEnemyActor({ index, breed, simRef }: { index: number; breed: Exclu
   )
 }
 
-/** Player's real 3D Gaussian Splat hero standing guard at the Campfire and fighting enemy waves! */
 function HideoutHeroDefender({
   draft,
   position,
@@ -515,7 +630,6 @@ function HideoutHeroDefender({
   return <PlayerGaussian slot={slot} reducedMotion={reduced} playback={playback} />
 }
 
-/** Tower & Hero projectiles + AoE blasts + Shockwave ring rendered cleanly in 3D. */
 function CombatFxPool({ simRef }: { simRef: React.RefObject<SimState> }) {
   const boltRefs = useRef<(Mesh | null)[]>([])
   const burstRefs = useRef<(Mesh | null)[]>([])
@@ -585,18 +699,17 @@ function CombatFxPool({ simRef }: { simRef: React.RefObject<SimState> }) {
   )
 }
 
-/** 2.5D Isometric-style orbit & zoom camera controller. */
 function HideoutCameraRig({ yaw, pitch, zoom }: { yaw: number; pitch: number; zoom: number }) {
   const { camera } = useThree()
-  const target = useMemo(() => new Vector3(0, 0.45, 0.35), [])
+  const target = useMemo(() => new Vector3(0, 0.5, 0.35), [])
   useFrame((_, dt) => {
-    const dist = 14.8 / Math.max(0.65, Math.min(1.6, zoom))
-    const p = MathUtils.degToRad(MathUtils.clamp(pitch, 26, 62))
+    const dist = 14.5 / Math.max(0.58, Math.min(1.9, zoom))
+    const p = MathUtils.degToRad(MathUtils.clamp(pitch, 24, 64))
     const y = MathUtils.degToRad(yaw)
     const ex = Math.sin(y) * Math.cos(p) * dist
     const ey = Math.sin(p) * dist
     const ez = Math.cos(y) * Math.cos(p) * dist + 0.35
-    const step = 1 - Math.exp(-dt * 8)
+    const step = 1 - Math.exp(-dt * 9)
     camera.position.x = MathUtils.lerp(camera.position.x, ex, step)
     camera.position.y = MathUtils.lerp(camera.position.y, ey, step)
     camera.position.z = MathUtils.lerp(camera.position.z, ez, step)
@@ -605,22 +718,25 @@ function HideoutCameraRig({ yaw, pitch, zoom }: { yaw: number; pitch: number; zo
   return null
 }
 
-/** Core simulation loop ticking Tower Defense enemies, towers, hero strikes & wave kills. */
+/** Core simulation: Campfire-scaled waves, Elite mini-bosses, Fortress HP damage, Tower wear & Auto-Repair Conduits! */
 function HideoutSimulation({
   hideout,
   heroPower,
   simRef,
-  onKillTick,
+  onSyncHud,
+  onAutoRepairPulse,
 }: {
   hideout: HideoutState
   heroPower: number
   simRef: React.RefObject<SimState>
-  onKillTick: (kills: number) => void
+  onSyncHud: (kills: number, coreHp: number, coreMaxHp: number, towerHp: number[]) => void
+  onAutoRepairPulse?: (shards: number) => void
 }) {
   const hideoutRef = useRef(hideout)
   hideoutRef.current = hideout
   const powerRef = useRef(heroPower)
   powerRef.current = heroPower
+  const hudTimerRef = useRef(0)
 
   useFrame(({ clock }, rawDt) => {
     const dt = Math.min(0.05, Math.max(0.001, rawDt))
@@ -629,34 +745,15 @@ function HideoutSimulation({
     const sim = simRef.current
     const h = hideoutRef.current
     const grid = powerGridStats(h)
+    const campLvl = h.buildings.campfire || 1
+    const maxCore = fortressMaxHp(campLvl, h)
+    if (sim.coreMaxHp !== maxCore) {
+      const ratio = sim.coreMaxHp > 0 ? sim.coreHp / sim.coreMaxHp : 1
+      sim.coreMaxHp = maxCore
+      sim.coreHp = Math.min(maxCore, Math.round(maxCore * ratio))
+    }
 
     if (sim.shockwaveAge < 1.2) sim.shockwaveAge += dt * 1.6
-
-    // Spawn Gaussian-Splat mini-enemies along the 3 forest lanes
-    sim.spawnTimer -= dt
-    if (sim.spawnTimer <= 0) {
-      const freeIdx = sim.enemies.findIndex((e) => !e.active)
-      if (freeIdx >= 0) {
-        const lane = Math.floor(Math.random() * ENEMY_LANES.length)
-        const start = ENEMY_LANES[lane][0]
-        const e = sim.enemies[freeIdx]
-        const maxHp = Math.round((34 + h.buildings.campfire * 10) * (e.breed === 'swarm' ? 1.15 : e.breed === 'bat' ? 0.85 : 1.0))
-        e.active = true
-        e.lane = lane
-        e.waypoint = 1
-        e.x = start[0]
-        e.z = start[2]
-        e.yaw = 0
-        e.hp = maxHp
-        e.maxHp = maxHp
-        e.slowUntil = 0
-        e.hitAt = 0
-        e.phase = 0
-        e.fold = 0
-        e.age = 0
-      }
-      sim.spawnTimer = 1.65 + Math.random() * 0.9
-    }
 
     const spawnBolt = (sx: number, sy: number, sz: number, tx: number, ty: number, tz: number, color: string, scale = 1) => {
       const b = sim.bolts.find((x) => !x.active)
@@ -679,19 +776,49 @@ function HideoutSimulation({
       bu.maxRadius = maxRadius
     }
 
+    // Campfire level scales enemy count, speed, HP, and Elite Mini-Bosses!
+    const maxConcurrent = Math.min(ENEMY_BREEDS.length, 2 + campLvl * 2)
+    const activeCount = sim.enemies.filter((e) => e.active).length
+    sim.spawnTimer -= dt
+    if (sim.spawnTimer <= 0 && activeCount < maxConcurrent) {
+      const freeIdx = sim.enemies.findIndex((e) => !e.active)
+      if (freeIdx >= 0) {
+        const lane = Math.floor(Math.random() * ENEMY_LANES.length)
+        const start = ENEMY_LANES[lane][0]
+        const e = sim.enemies[freeIdx]
+        const elite = campLvl >= 2 && (sim.kills > 0 && (sim.kills + freeIdx) % 7 === 0)
+        const baseHp = (34 + (campLvl - 1) * 18) * (e.breed === 'swarm' ? 1.15 : e.breed === 'bat' ? 0.85 : 1.0)
+        const maxHp = Math.round(baseHp * (elite ? 2.3 : 1.0))
+        e.active = true
+        e.elite = elite
+        e.lane = lane
+        e.waypoint = 1
+        e.x = start[0]
+        e.z = start[2]
+        e.yaw = 0
+        e.hp = maxHp
+        e.maxHp = maxHp
+        e.slowUntil = 0
+        e.hitAt = 0
+        e.phase = 0
+        e.fold = 0
+        e.age = 0
+      }
+      sim.spawnTimer = Math.max(0.65, 2.05 - campLvl * 0.25 + Math.random() * 0.65)
+    }
+
     const damageEnemy = (target: EnemySlot, dmg: number, color: string, slow = false) => {
       target.hp -= dmg
       target.hitAt = msNow
-      if (slow) target.slowUntil = msNow + 2400
+      if (slow) target.slowUntil = msNow + 2500
       if (target.hp <= 0) {
         target.active = false
         sim.kills += 1
-        spawnBurst(target.x, 0.32, target.z, color, 1.15)
-        onKillTick(sim.kills)
+        spawnBurst(target.x, 0.34, target.z, target.elite ? '#ffdf6b' : color, target.elite ? 1.85 : 1.15)
       }
     }
 
-    // Move enemies along their lane waypoints
+    // Move enemies along lanes; they wear down nearby towers & attack your Fortress Core if they reach the center!
     for (const e of sim.enemies) {
       if (!e.active) continue
       const lanePts = ENEMY_LANES[e.lane]
@@ -700,15 +827,27 @@ function HideoutSimulation({
       const dz = wp[2] - e.z
       const dist = Math.hypot(dx, dz)
       const slowed = msNow < e.slowUntil ? 0.55 : 1.0
-      const baseSpeed = e.breed === 'bat' ? 1.25 : e.breed === 'swarm' ? 0.95 : 0.78
+      const baseSpeed = (e.breed === 'bat' ? 1.2 : e.breed === 'swarm' ? 0.92 : 0.76) * (e.elite ? 0.8 : 1.0)
       e.age += dt
       e.phase += dt * 4.5 * slowed
-      if (dist < 0.14) {
+
+      // Passing enemies nibble nearby built towers (tower wear!)
+      for (let pIdx = 0; pIdx < TOWER_PAD_COORDS.length; pIdx++) {
+        if (!h.towers[pIdx] || sim.towerHp[pIdx] <= 0) continue
+        const [tx, , tz] = TOWER_PAD_COORDS[pIdx]
+        if (Math.hypot(e.x - tx, e.z - tz) < 2.25) {
+          sim.towerHp[pIdx] = Math.max(0, sim.towerHp[pIdx] - dt * (e.elite ? 6.5 : 2.8))
+        }
+      }
+
+      if (dist < 0.16) {
         if (e.waypoint < lanePts.length - 1) {
           e.waypoint += 1
         } else {
-          // Reached camp perimeter — bounces off altar ward and respawns after short zap
-          spawnBurst(e.x, 0.35, e.z, '#ff6870', 0.9)
+          // Enemy strikes the Central Campfire / Fortress Core!
+          const strikeDmg = e.elite ? 22 : 8 + campLvl * 2
+          sim.coreHp = Math.max(0, sim.coreHp - strikeDmg)
+          spawnBurst(0, 0.55, 0, '#ff4558', e.elite ? 1.9 : 1.25)
           e.active = false
         }
       } else {
@@ -719,10 +858,11 @@ function HideoutSimulation({
       }
     }
 
-    // Defense Towers fire at nearest enemies in range!
+    // Built Defense Towers fire (only while HP > 0!) and incur slight firing wear
+    const wardMul = 1 + (h.sectors?.buildings?.grove_ward ?? 0) * 0.18
     for (let padIdx = 0; padIdx < TOWER_PAD_COORDS.length; padIdx++) {
       const tower = h.towers[padIdx]
-      if (!tower) continue
+      if (!tower || (sim.towerHp[padIdx] ?? 100) <= 0) continue
       sim.towerCooldowns[padIdx] = Math.max(0, (sim.towerCooldowns[padIdx] ?? 0) - dt * grid.efficiency)
       if (sim.towerCooldowns[padIdx] > 0) continue
 
@@ -733,15 +873,13 @@ function HideoutSimulation({
       for (const e of sim.enemies) {
         if (!e.active) continue
         const d = Math.hypot(e.x - tx, e.z - tz)
-        if (d < bestDist) {
-          bestDist = d
-          target = e
-        }
+        if (d < bestDist) { bestDist = d; target = e }
       }
       if (!target) continue
 
-      const dmg = Math.round(def.baseDamage * (1 + (tower.level - 1) * 0.45))
+      const dmg = Math.round(def.baseDamage * (1 + (tower.level - 1) * 0.45) * wardMul)
       spawnBolt(tx, 1.7, tz, target.x, 0.45, target.z, def.color, tower.type === 'flame' ? 1.45 : 1.0)
+      sim.towerHp[padIdx] = Math.max(0, sim.towerHp[padIdx] - 1.4)
       if (def.splash > 0) {
         spawnBurst(target.x, 0.25, target.z, def.color, def.splash)
         for (const other of sim.enemies) {
@@ -754,6 +892,35 @@ function HideoutSimulation({
         damageEnemy(target, dmg, def.color, false)
       }
       sim.towerCooldowns[padIdx] = 1 / def.fireRate
+    }
+
+    // Automated Repair House + Repair Conduits send green repair pulses when towers < 75% HP AND player has shards!
+    const conduitLvl = h.factory.machines.repair_conduit ?? 0
+    const hubLvl = h.factory.machines.repair_hub ?? 0
+    if (hubLvl > 0 && conduitLvl > 0 && h.shards >= 1) {
+      sim.autoRepairTimer -= dt
+      if (sim.autoRepairTimer <= 0) {
+        let worstPad = -1
+        let lowestHp = 75
+        for (let i = 0; i < TOWER_PAD_COORDS.length; i++) {
+          if (h.towers[i] && sim.towerHp[i] < lowestHp) {
+            lowestHp = sim.towerHp[i]
+            worstPad = i
+          }
+        }
+        if (worstPad >= 0) {
+          const [hx, , hz] = FACTORY_COORDS.repair_hub
+          const [tx, , tz] = TOWER_PAD_COORDS[worstPad]
+          const heal = Math.round((18 * conduitLvl) * (1 + hubLvl * 0.25))
+          sim.towerHp[worstPad] = Math.min(100, sim.towerHp[worstPad] + heal)
+          spawnBolt(hx, 0.9, hz, tx, 0.9, tz, '#45ffb8', 1.35)
+          spawnBurst(tx, 0.5, tz, '#45ffb8', 1.1)
+          onAutoRepairPulse?.(1)
+          sim.autoRepairTimer = 4.6
+        } else {
+          sim.autoRepairTimer = 1.5
+        }
+      }
     }
 
     // Player's Gaussian Splat Hero auto-attacks nearest threat!
@@ -777,7 +944,6 @@ function HideoutSimulation({
       }
     }
 
-    // Advance bolts & bursts
     for (const b of sim.bolts) {
       if (!b.active) continue
       b.progress += dt * 4.4
@@ -788,60 +954,73 @@ function HideoutSimulation({
       bu.age += dt
       if (bu.age >= 0.45) bu.active = false
     }
+
+    // Sync HUD gently 3x per second (zero per-frame React overhead!)
+    hudTimerRef.current += dt
+    if (hudTimerRef.current >= 0.35) {
+      hudTimerRef.current = 0
+      onSyncHud(sim.kills, Math.round(sim.coreHp), sim.coreMaxHp, sim.towerHp.map((v) => Math.round(v)))
+    }
   })
 
   return null
 }
 
-/** Interactive invisible 3D click pads for selecting Tower Pads, Factory Machines, Buildings, or zapping enemies. */
 function InteractivePads({
   hideout,
   selection,
   onSelect,
   simRef,
-  onKillTick,
+  towerHpSnap,
+  onManualRepair,
 }: {
   hideout: HideoutState
   selection: HideoutSelection
   onSelect: (sel: HideoutSelection) => void
   simRef: React.RefObject<SimState>
-  onKillTick: (kills: number) => void
+  towerHpSnap: number[]
+  onManualRepair: (padIndex: number) => void
 }) {
   return (
     <group>
-      {/* 6 Tower Defense pads */}
+      {/* 6 Tower Defense pads — clicking a damaged tower immediately repairs it AND selects it! */}
       {TOWER_PAD_COORDS.map(([x, , z], idx) => {
         const built = hideout.towers[idx]
+        const hp = towerHpSnap[idx] ?? 100
+        const damaged = Boolean(built && hp < 85)
+        const broken = Boolean(built && hp <= 0)
         const selected = selection.kind === 'tower' && selection.padIndex === idx
+        const ringColor = broken ? '#ff4055' : damaged ? '#ffae38' : selected ? '#ffe066' : built ? TOWER_DEFS[built.type].color : '#5ef2d8'
         return (
           <group key={`pad-${idx}`} position={[x, 0.25, z]}>
             <mesh
               rotation={[-Math.PI / 2, 0, 0]}
-              onClick={(e) => { e.stopPropagation(); onSelect({ kind: 'tower', padIndex: idx }) }}
+              onClick={(e) => {
+                e.stopPropagation()
+                if (damaged) onManualRepair(idx)
+                onSelect({ kind: 'tower', padIndex: idx })
+              }}
             >
-              <ringGeometry args={[0.42, 0.58, 16]} />
-              <meshBasicMaterial
-                color={selected ? '#ffe066' : built ? TOWER_DEFS[built.type].color : '#5ef2d8'}
-                transparent
-                opacity={selected ? 0.95 : built ? 0.55 : 0.4}
-                depthWrite={false}
-                toneMapped={false}
-              />
+              <ringGeometry args={[0.42, 0.60, 16]} />
+              <meshBasicMaterial color={ringColor} transparent opacity={damaged || selected ? 0.95 : built ? 0.55 : 0.42} depthWrite={false} toneMapped={false} />
             </mesh>
             <mesh
               position={[0, 0.55, 0]}
-              onClick={(e) => { e.stopPropagation(); onSelect({ kind: 'tower', padIndex: idx }) }}
+              onClick={(e) => {
+                e.stopPropagation()
+                if (damaged) onManualRepair(idx)
+                onSelect({ kind: 'tower', padIndex: idx })
+              }}
             >
-              <cylinderGeometry args={[0.58, 0.58, 1.2, 8]} />
+              <cylinderGeometry args={[0.62, 0.62, 1.35, 8]} />
               <meshBasicMaterial transparent opacity={0} depthWrite={false} />
             </mesh>
           </group>
         )
       })}
 
-      {/* 5 Mini-Satisfactory Factory pads */}
-      {FACTORY_MACHINE_IDS.map((id) => {
-        const mid = id as FactoryMachineId
+      {/* Factory & Logistics machine pads */}
+      {VISUAL_FACTORY_IDS.map((mid) => {
         const [x, , z] = FACTORY_COORDS[mid]
         const built = (hideout.factory.machines[mid] ?? 0) > 0
         const selected = selection.kind === 'factory' && selection.id === mid
@@ -853,9 +1032,9 @@ function InteractivePads({
             >
               <ringGeometry args={[0.45, 0.62, 4]} />
               <meshBasicMaterial
-                color={selected ? '#ffe066' : built ? '#ffab4c' : '#58788a'}
+                color={selected ? '#ffe066' : mid === 'repair_hub' ? '#45ffb8' : built ? '#ffab4c' : '#58788a'}
                 transparent
-                opacity={selected ? 0.95 : built ? 0.45 : 0.35}
+                opacity={selected ? 0.95 : built ? 0.48 : 0.35}
                 depthWrite={false}
                 toneMapped={false}
               />
@@ -864,7 +1043,7 @@ function InteractivePads({
               position={[0, 0.55, 0]}
               onClick={(e) => { e.stopPropagation(); onSelect({ kind: 'factory', id: mid }) }}
             >
-              <boxGeometry args={[1.1, 1.2, 1.1]} />
+              <boxGeometry args={[1.15, 1.25, 1.15]} />
               <meshBasicMaterial transparent opacity={0} depthWrite={false} />
             </mesh>
           </group>
@@ -878,22 +1057,22 @@ function InteractivePads({
           <group key={`bld-${bid}`} position={[x, 0.22, z]}>
             {selected && (
               <mesh rotation={[-Math.PI / 2, 0, 0]}>
-                <ringGeometry args={[0.78, 0.96, 24]} />
-                <meshBasicMaterial color="#ffe066" transparent opacity={0.9} depthWrite={false} toneMapped={false} />
+                <ringGeometry args={[0.82, 1.02, 24]} />
+                <meshBasicMaterial color="#ffe066" transparent opacity={0.92} depthWrite={false} toneMapped={false} />
               </mesh>
             )}
             <mesh
-              position={[0, 0.75, 0]}
+              position={[0, 0.85, 0]}
               onClick={(e) => { e.stopPropagation(); onSelect({ kind: 'building', id: bid }) }}
             >
-              <cylinderGeometry args={[0.85, 0.85, 1.6, 10]} />
+              <cylinderGeometry args={[0.9, 0.9, 1.8, 10]} />
               <meshBasicMaterial transparent opacity={0} depthWrite={false} />
             </mesh>
           </group>
         )
       })}
 
-      {/* Clicking anywhere on the clearing ground zaps the closest enemy for manual tap damage! */}
+      {/* Clicking on the clearing ground zaps the closest enemy! */}
       <mesh
         position={[0, 0.05, 0]}
         rotation={[-Math.PI / 2, 0, 0]}
@@ -901,22 +1080,21 @@ function InteractivePads({
           const pt = e.point
           const sim = simRef.current
           let hit: EnemySlot | null = null
-          let best = 1.6
+          let best = 1.75
           for (const en of sim.enemies) {
             if (!en.active) continue
             const d = Math.hypot(en.x - pt.x, en.z - pt.z)
             if (d < best) { best = d; hit = en }
           }
           if (hit) {
-            hit.hp -= 20
+            hit.hp -= 22
             const bu = sim.bursts.find((x) => !x.active)
             if (bu) {
-              bu.active = true; bu.x = hit.x; bu.y = 0.4; bu.z = hit.z; bu.age = 0; bu.color = '#ffe272'; bu.maxRadius = 0.85
+              bu.active = true; bu.x = hit.x; bu.y = 0.4; bu.z = hit.z; bu.age = 0; bu.color = '#ffe272'; bu.maxRadius = 0.9
             }
             if (hit.hp <= 0) {
               hit.active = false
               sim.kills += 1
-              onKillTick(sim.kills)
             }
           }
         }}
@@ -937,32 +1115,27 @@ export function HideoutScene3D({
   selection,
   onSelect,
   onClaimWave,
+  onAutoRepairPulse,
+  onTowerHpSnapshot,
+  manualRepairPad,
   waveBusy,
   now,
 }: Props) {
+  const stageRef = useRef<HTMLDivElement | null>(null)
   const [kills, setKills] = useState(0)
+  const [coreHp, setCoreHp] = useState(() => fortressMaxHp(hideout.buildings.campfire, hideout))
+  const [coreMaxHp, setCoreMaxHp] = useState(() => fortressMaxHp(hideout.buildings.campfire, hideout))
+  const [towerHpSnap, setTowerHpSnap] = useState<number[]>(() => TOWER_PAD_COORDS.map(() => 100))
   const [yaw, setYaw] = useState(0)
-  const [pitch, setPitch] = useState(40)
-  const [zoom, setZoom] = useState(1.04)
+  const [pitch, setPitch] = useState(39)
+  const [zoom, setZoom] = useState(1.08)
   const [pixelMode, setPixelMode] = useState<'retro' | 'crisp' | 'hd'>('retro')
   const dragRef = useRef<{ active: boolean; x: number; y: number }>({ active: false, x: 0, y: 0 })
 
   const simRef = useRef<SimState>({
     enemies: ENEMY_BREEDS.map((breed) => ({
-      active: false,
-      breed,
-      lane: 0,
-      waypoint: 1,
-      x: 0,
-      z: -5,
-      yaw: 0,
-      hp: 40,
-      maxHp: 40,
-      slowUntil: 0,
-      hitAt: 0,
-      phase: 0,
-      fold: 0,
-      age: 0,
+      active: false, breed, elite: false, lane: 0, waypoint: 1, x: 0, z: -5, yaw: 0,
+      hp: 40, maxHp: 40, slowUntil: 0, hitAt: 0, phase: 0, fold: 0, age: 0,
     })),
     bolts: Array.from({ length: BOLT_POOL }, () => ({
       active: false, sx: 0, sy: 0, sz: 0, tx: 0, ty: 0, tz: 0, progress: 0, color: '#62ffe4', scale: 1,
@@ -971,6 +1144,10 @@ export function HideoutScene3D({
       active: false, x: 0, y: 0, z: 0, age: 0, color: '#ff9240', maxRadius: 1,
     })),
     towerCooldowns: TOWER_PAD_COORDS.map(() => 0),
+    towerHp: TOWER_PAD_COORDS.map(() => 100),
+    coreHp: fortressMaxHp(hideout.buildings.campfire, hideout),
+    coreMaxHp: fortressMaxHp(hideout.buildings.campfire, hideout),
+    autoRepairTimer: 2.0,
     heroCooldown: 0.4,
     spawnTimer: 0.8,
     shockwaveAge: 99,
@@ -980,18 +1157,52 @@ export function HideoutScene3D({
     heroYaw: Math.PI,
   })
 
+  // Mouse-wheel zoom directly on the 3D Hideout stage (non-passive so page doesn't scroll while zooming!)
+  useEffect(() => {
+    const el = stageRef.current
+    if (!el) return
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault()
+      const step = e.deltaY < 0 ? 0.1 : -0.1
+      setZoom((z) => MathUtils.clamp(z + step, 0.62, 1.85))
+    }
+    el.addEventListener('wheel', onWheel, { passive: false })
+    return () => el.removeEventListener('wheel', onWheel)
+  }, [])
+
+  // Handle manual repair triggered from UI panel
+  useEffect(() => {
+    if (!manualRepairPad) return
+    handleManualTowerRepair(manualRepairPad.padIndex)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [manualRepairPad?.seq])
+
+  function handleManualTowerRepair(padIndex: number) {
+    const sim = simRef.current
+    const hubLvl = hideout.factory.machines.repair_hub ?? 0
+    const heal = Math.round(35 * (1 + hubLvl * 0.25))
+    sim.towerHp[padIndex] = Math.min(100, (sim.towerHp[padIndex] ?? 100) + heal)
+    const [tx, , tz] = TOWER_PAD_COORDS[padIndex]
+    const bu = sim.bursts.find((x) => !x.active)
+    if (bu) {
+      bu.active = true; bu.x = tx; bu.y = 0.55; bu.z = tz; bu.age = 0; bu.color = '#45ffb8'; bu.maxRadius = 1.25
+    }
+    const nextSnap = sim.towerHp.map((v) => Math.round(v))
+    setTowerHpSnap(nextSnap)
+    onTowerHpSnapshot?.(nextSnap)
+  }
+
+  function handleRebuildCore() {
+    const sim = simRef.current
+    sim.coreHp = sim.coreMaxHp
+    sim.shockwaveAge = 0
+    for (const e of sim.enemies) e.active = false
+    setCoreHp(sim.coreMaxHp)
+  }
+
   const grid = useMemo(() => powerGridStats(hideout), [hideout])
-
-  // Select up to 2 real player Usvavala hero drafts (fallback to starterDraft guardian)
-  const primaryHero = useMemo(() => {
-    const found = heroes.find((r) => r.hero.id === activeHeroId) ?? heroes[0]
-    return found ?? null
-  }, [heroes, activeHeroId])
-  const secondaryHero = useMemo(() => {
-    if (heroes.length < 2) return null
-    return heroes.find((r) => r.hero.id !== primaryHero?.hero.id) ?? null
-  }, [heroes, primaryHero])
-
+  const primaryHero = useMemo(() => heroes.find((r) => r.hero.id === activeHeroId) ?? heroes[0] ?? null, [heroes, activeHeroId])
+  const secondaryHero = useMemo(() => (heroes.length < 2 ? null : heroes.find((r) => r.hero.id !== primaryHero?.hero.id) ?? null), [heroes, primaryHero])
   const heroPower = primaryHero ? heroExpeditionPower(primaryHero) : 16
   const waveCooldownLeftMs = Math.max(0, WAVE_CLAIM_COOLDOWN_MS - (now - (hideout.lastWaveClaimAt || 0)))
   const waveReady = waveCooldownLeftMs <= 0 && !waveBusy
@@ -1001,16 +1212,15 @@ export function HideoutScene3D({
     const sim = simRef.current
     sim.shockwaveAge = 0
     for (const e of sim.enemies) {
-      if (e.active) {
-        e.active = false
-        sim.kills += 1
-      }
+      if (e.active) { e.active = false; sim.kills += 1 }
     }
+    // Slight heal to core on wave surge
+    sim.coreHp = Math.min(sim.coreMaxHp, sim.coreHp + 15)
     setKills(sim.kills)
+    setCoreHp(Math.round(sim.coreHp))
     await onClaimWave()
   }
 
-  // Build list of visible 3D Gaussian-Splat gatherer workers (up to 9 walking around!)
   const visibleWorkers = useMemo<{ role: WorkerId; idx: number }[]>(() => {
     const out: { role: WorkerId; idx: number }[] = []
     for (let i = 0; i < Math.min(3, hideout.workers?.shard_miner ?? 0); i++) out.push({ role: 'shard_miner', idx: i })
@@ -1021,13 +1231,15 @@ export function HideoutScene3D({
 
   const isCamp = activeSector === 'camp'
   const sectorSlots = !isCamp ? SECTOR_BUILDING_SLOTS[activeSector] : []
+  const sectorBeltBuilt = !isCamp && (hideout.sectors?.buildings?.[`${activeSector}_belt`] ?? 0) > 0
   const bgColor = activeSector === 'quarry' ? '#161113' : activeSector === 'grove' ? '#081814' : activeSector === 'citadel' ? '#100c1a' : '#09141d'
-
-  // Pixelated canvas DPR scaling gives razor-sharp square retro pixelation matching Pirstale's arenas!
-  const canvasDpr = pixelMode === 'retro' ? 0.52 : pixelMode === 'crisp' ? 0.78 : 1.15
+  const damagedTowerCount = hideout.towers.filter((t, idx) => Boolean(t && (towerHpSnap[idx] ?? 100) < 75)).length
+  const coreBreached = coreHp <= 0
+  const canvasDpr = pixelMode === 'retro' ? 0.56 : pixelMode === 'crisp' ? 0.82 : 1.15
 
   return (
     <div
+      ref={stageRef}
       className="hideout-stage-wrap hideout-stage-3d"
       onPointerDown={(e) => {
         if ((e.target as HTMLElement).closest('button')) return
@@ -1038,8 +1250,8 @@ export function HideoutScene3D({
         const dx = e.clientX - dragRef.current.x
         const dy = e.clientY - dragRef.current.y
         dragRef.current = { active: true, x: e.clientX, y: e.clientY }
-        setYaw((v) => MathUtils.clamp(v - dx * 0.25, -45, 45))
-        setPitch((v) => MathUtils.clamp(v + dy * 0.18, 28, 60))
+        setYaw((v) => MathUtils.clamp(v - dx * 0.25, -52, 52))
+        setPitch((v) => MathUtils.clamp(v + dy * 0.18, 24, 62))
       }}
       onPointerUp={() => { dragRef.current.active = false }}
       onPointerLeave={() => { dragRef.current.active = false }}
@@ -1053,18 +1265,33 @@ export function HideoutScene3D({
           gl={{ antialias: false, powerPreference: 'high-performance' }}
         >
           <color attach="background" args={[bgColor]} />
-          <fog attach="fog" args={[bgColor, 18, 36]} />
-          <ambientLight intensity={1.1} />
-          <directionalLight position={[4, 10, 6]} intensity={1.7} color="#ffe7c4" />
-          <pointLight position={[0, 2.5, 0]} color={SECTOR_LIGHTS[activeSector][0].color} intensity={10} distance={11} />
+          <fog attach="fog" args={[bgColor, 18, 38]} />
+          <ambientLight intensity={1.12} />
+          <directionalLight position={[4, 10, 6]} intensity={1.72} color="#ffe7c4" />
+          <pointLight position={[0, 2.6, 0]} color={SECTOR_LIGHTS[activeSector][0].color} intensity={10} distance={12} />
           <pointLight position={[-2.9, 2.2, 1.5]} color={SECTOR_LIGHTS[activeSector][1].color} intensity={6} distance={9} />
 
           <HideoutCameraRig yaw={yaw} pitch={pitch} zoom={zoom} />
-          {isCamp && <HideoutSimulation hideout={hideout} heroPower={heroPower} simRef={simRef} onKillTick={setKills} />}
+          {isCamp && (
+            <HideoutSimulation
+              hideout={hideout}
+              heroPower={heroPower}
+              simRef={simRef}
+              onAutoRepairPulse={onAutoRepairPulse}
+              onSyncHud={(k, chp, cmax, thp) => {
+                setKills(k)
+                setCoreHp(chp)
+                setCoreMaxHp(cmax)
+                setTowerHpSnap(thp)
+                onTowerHpSnapshot?.(thp)
+              }}
+            />
+          )}
 
-          {/* World, Buildings, Factory, Defense Towers, Expansion Buildings & Walking Gatherers */}
+          {/* World, Evolving Castle/Campfire, Factory, Repair House, Towers & Workers */}
           <ArenaArtLayer kind="table" renderOrder={1} solidSurface>
             <StaticSplatWorld sector={activeSector} />
+            {isCamp && <SplatCampfireFortress level={hideout.buildings.campfire} damaged={coreHp < coreMaxHp * 0.4} />}
             {isCamp && TOWER_PAD_COORDS.map((pos, idx) => {
               const t = hideout.towers[idx]
               return t ? (
@@ -1074,21 +1301,20 @@ export function HideoutScene3D({
                   level={t.level}
                   position={[pos[0], 0.18, pos[2]]}
                   powered={!grid.overloaded}
+                  padIndex={idx}
+                  simRef={simRef}
                 />
               ) : null
             })}
-            {isCamp && FACTORY_MACHINE_IDS.map((id) => {
-              const mid = id as FactoryMachineId
-              return (
-                <SplatFactoryMachine
-                  key={`fm-${mid}`}
-                  id={mid}
-                  level={hideout.factory.machines[mid] ?? 0}
-                  position={FACTORY_COORDS[mid]}
-                  efficiency={grid.efficiency}
-                />
-              )
-            })}
+            {isCamp && VISUAL_FACTORY_IDS.map((mid) => (
+              <SplatFactoryMachine
+                key={`fm-${mid}`}
+                id={mid}
+                level={hideout.factory.machines[mid] ?? 0}
+                position={FACTORY_COORDS[mid]}
+                efficiency={grid.efficiency}
+              />
+            ))}
             {isCamp && <BeltCargoItems machines={hideout.factory.machines} efficiency={grid.efficiency} />}
             {!isCamp && sectorSlots.map((slot) => (
               <SplatSectorBuilding
@@ -1100,6 +1326,7 @@ export function HideoutScene3D({
                 efficiency={grid.efficiency}
               />
             ))}
+            {!isCamp && <SectorExportBelt active={sectorBeltBuilt} color={SECTOR_DEFS[activeSector].themeColor} />}
             {visibleWorkers.map((w) => (
               <SplatGathererWorker key={`wk-${w.role}-${w.idx}`} role={w.role} index={w.idx} sector={activeSector} />
             ))}
@@ -1111,14 +1338,14 @@ export function HideoutScene3D({
               <SplatErrorBoundary>
                 <HideoutHeroDefender
                   draft={primaryHero?.draft ?? starterDraft}
-                  position={isCamp ? [0.15, 0.12, 1.05] : [0, 0.14, 1.35]}
+                  position={isCamp ? [0.15, 0.12, 1.15] : [0, 0.14, 1.35]}
                   simRef={simRef}
                   isPrimary={isCamp}
                 />
                 {isCamp && secondaryHero && (
                   <HideoutHeroDefender
                     draft={secondaryHero.draft}
-                    position={[-1.05, 0.12, 0.85]}
+                    position={[-1.05, 0.12, 0.95]}
                     simRef={simRef}
                     isPrimary={false}
                   />
@@ -1136,6 +1363,7 @@ export function HideoutScene3D({
             )}
           </ArenaArtLayer>
 
+          {isCamp && <RepairConduitLines hideout={hideout} />}
           {isCamp && <CombatFxPool simRef={simRef} />}
           {isCamp ? (
             <InteractivePads
@@ -1143,7 +1371,8 @@ export function HideoutScene3D({
               selection={selection}
               onSelect={onSelect}
               simRef={simRef}
-              onKillTick={setKills}
+              towerHpSnap={towerHpSnap}
+              onManualRepair={handleManualTowerRepair}
             />
           ) : (
             <group>
@@ -1160,13 +1389,7 @@ export function HideoutScene3D({
                       }}
                     >
                       <ringGeometry args={[0.68, 0.88, 4]} />
-                      <meshBasicMaterial
-                        color={sel ? '#ffe066' : lvl > 0 ? '#6effdc' : '#7898ab'}
-                        transparent
-                        opacity={sel ? 0.95 : 0.55}
-                        depthWrite={false}
-                        toneMapped={false}
-                      />
+                      <meshBasicMaterial color={sel ? '#ffe066' : lvl > 0 ? '#6effdc' : '#7898ab'} transparent opacity={sel ? 0.95 : 0.55} depthWrite={false} toneMapped={false} />
                     </mesh>
                     <mesh
                       position={[0, 0.65, 0]}
@@ -1190,8 +1413,17 @@ export function HideoutScene3D({
         <span className="hideout-chip">
           {SECTOR_DEFS[activeSector].icon} Neliö {SECTOR_DEFS[activeSector].index}: {SECTOR_DEFS[activeSector].name}
         </span>
+        {isCamp && (
+          <span className={`hideout-chip ${coreHp < coreMaxHp * 0.45 ? 'is-warn' : ''}`}>
+            🏰 Linnoitus Lv.{hideout.buildings.campfire}: {coreHp}/{coreMaxHp} HP
+          </span>
+        )}
         {isCamp && <span className="hideout-chip">🛡️ Torjutut: {kills}</span>}
-        <span className="hideout-chip">👷 Keräilijät: {visibleWorkers.length}</span>
+        {isCamp && damagedTowerCount > 0 && (
+          <span className="hideout-chip is-warn">
+            🔧 {damagedTowerCount} torni vaatii korjausta! (Klikkaa 3D:ssä)
+          </span>
+        )}
         <span className={`hideout-chip ${grid.overloaded ? 'is-warn' : ''}`}>
           ⚡ {grid.usedMW}/{grid.capacityMW} MW
         </span>
@@ -1204,13 +1436,13 @@ export function HideoutScene3D({
           >
             Pix: {pixelMode === 'retro' ? 'Retro' : pixelMode === 'crisp' ? 'Terävä' : 'HD'}
           </button>
-          <button type="button" className="hideout-mini-btn" onClick={() => setZoom((z) => Math.min(1.5, z + 0.14))} aria-label="Lähennä">+</button>
-          <button type="button" className="hideout-mini-btn" onClick={() => setZoom((z) => Math.max(0.72, z - 0.14))} aria-label="Loitonna">−</button>
-          <button type="button" className="hideout-mini-btn" onClick={() => { setYaw(0); setPitch(40); setZoom(1.04) }} aria-label="Keskitä kamera">⟳</button>
+          <button type="button" className="hideout-mini-btn" onClick={() => setZoom((z) => Math.min(1.85, z + 0.14))} aria-label="Lähennä">+</button>
+          <button type="button" className="hideout-mini-btn" onClick={() => setZoom((z) => Math.max(0.62, z - 0.14))} aria-label="Loitonna">−</button>
+          <button type="button" className="hideout-mini-btn" onClick={() => { setYaw(0); setPitch(39); setZoom(1.08) }} aria-label="Keskitä kamera">⟳</button>
         </div>
       </div>
 
-      {/* 2x2 Neliökartta switcher overlaid cleanly on bottom-right */}
+      {/* 2x2 Neliökartta switcher */}
       <div className="hideout-sector-minimap" aria-label="Neliökartta">
         {SECTOR_IDS.map((sid) => {
           const id = sid as SectorId
@@ -1233,6 +1465,11 @@ export function HideoutScene3D({
       </div>
 
       <div className="hideout-stage-hud-bottom">
+        {coreBreached && isCamp && (
+          <button type="button" className="hideout-burst-btn is-danger" onClick={handleRebuildCore}>
+            ⚠️ Linnoitus murtui! 🛡️ Korjaa linnoitus
+          </button>
+        )}
         <button
           type="button"
           className={`hideout-burst-btn ${waveReady ? 'is-ready' : ''}`}

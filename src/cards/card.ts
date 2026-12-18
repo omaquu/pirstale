@@ -384,6 +384,7 @@ export type HideoutFactory = {
   crystals: number
   machines: {
     depot: number
+    shard_belt: number
     main_belt: number
     generator: number
     extractor: number

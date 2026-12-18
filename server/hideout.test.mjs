@@ -216,6 +216,9 @@ test('Usvakätkö Hideout: passive collect, daily coin cap, campfire gate, patro
   assert.equal(hireMiner.status, 200)
   assert.equal(hireMiner.body.hideout.workers.shard_miner, 1)
 
+  const buildDepot = await postHideout({ kind: 'upgrade_factory', machineId: 'depot' })
+  assert.equal(buildDepot.status, 200)
+
   const hireHauler = await postHideout({ kind: 'hire_worker', workerId: 'ore_hauler' })
   assert.equal(hireHauler.status, 200)
   assert.equal(hireHauler.body.hideout.workers.ore_hauler, 1)
@@ -239,7 +242,7 @@ test('Usvakätkö Hideout: passive collect, daily coin cap, campfire gate, patro
   assert.equal(buildHydro.body.hideout.sectors.buildings.hydro_turbine, 1)
 
   // Verify simultaneous passive yield after 2 hours:
-  // Mine Lv.2 (19/h) + 1 Shard Miner (14/h) + Quarry Crystal Drill Lv.1 (22/h) = 55 shards/h -> 110 shards in 2h (minus assembler consumption if any)!
+  // Mine Lv.2 (19/h) + 1 Shard Miner (14/h * 1.2 depot = 17/h) + Quarry Crystal Drill Lv.1 (22/h) = 58 shards/h -> 116 shards in 2h!
   const multi = readProfile(db, p1)
   multi.hideout.factory.machines.assembler = 0 // isolate raw shard yield
   multi.hideout.lastCollectedAt = Date.now() - 2 * 3600_000
@@ -247,7 +250,7 @@ test('Usvakätkö Hideout: passive collect, daily coin cap, campfire gate, patro
 
   const multiCollect = await postHideout({ kind: 'collect' })
   assert.equal(multiCollect.status, 200)
-  assert.equal(multiCollect.body.hideoutResult.shards, 110)
+  assert.equal(multiCollect.body.hideoutResult.shards, 116)
 
   // 10. Step-by-Step Quest claim, Repair House gate on Repair Conduit, & auto-repair conduit pulse
   const q1 = await postHideout({ kind: 'claim_quest', questId: 'q1_wave' })
@@ -308,4 +311,81 @@ test('Usvakätkö Hideout: passive collect, daily coin cap, campfire gate, patro
   assert.ok(collectAfk.body.hideoutResult.shards >= 40)
   assert.ok(collectAfk.body.hideoutResult.goldCents >= 1)
   assert.equal(collectAfk.body.hideout.worldMining, null)
+})
+
+test('Usvakätkö Hideout: fresh Lv.0 start, build center + houses, hire from houses, & build both separate conveyor lines', async () => {
+  const db = makeDb()
+  const engine = createRaidEngine({ DB: createSqliteD1(db) })
+  const p2 = '33333333-3333-4333-8333-333333333333'
+  seedProfile(db, p2, { player: 'Rakentaja', gold: 0, heroes: [] })
+
+  const postHideout = (input) => engine.handleRequest({
+    method: 'POST',
+    query: new URLSearchParams(`hideout=1&profile=${p2}`),
+    input: { ...input, profile: p2 },
+    actorProfile: p2,
+  })
+
+  // Fresh hideout starts completely unbuilt (Lv.0 center, Lv.0 houses, Lv.0 belts & machines!)
+  const fresh = readProfile(db, p2).hideout
+  assert.deepEqual(fresh.buildings, { campfire: 0, mine: 0, forge: 0, patrol: 0, vault: 0 })
+  assert.equal(fresh.factory.machines.shard_belt, 0)
+  assert.equal(fresh.factory.machines.main_belt, 0)
+  assert.equal(fresh.factory.machines.depot, 0)
+  assert.equal(fresh.factory.machines.extractor, 0)
+  assert.equal(fresh.factory.machines.smelter, 0)
+
+  // Cannot build Mine before Campfire Lv.1, cannot hire workers before their house is built!
+  const mineEarly = await postHideout({ kind: 'upgrade', buildingId: 'mine' })
+  assert.equal(mineEarly.status, 409)
+  const minerEarly = await postHideout({ kind: 'hire_worker', workerId: 'shard_miner' })
+  assert.equal(minerEarly.status, 409)
+  const haulerEarly = await postHideout({ kind: 'hire_worker', workerId: 'ore_hauler' })
+  assert.equal(haulerEarly.status, 409)
+
+  // Step 1: Wave 1 -> claim q1_wave -> enough shards to build Center Campfire Lv.1!
+  const w1 = await postHideout({ kind: 'wave_claim' })
+  assert.equal(w1.status, 200)
+  const q1 = await postHideout({ kind: 'claim_quest', questId: 'q1_wave' })
+  assert.equal(q1.status, 200)
+
+  // Step 2: Build Central Nuotioalttari Lv.1 -> claim q2_campfire!
+  const buildCamp = await postHideout({ kind: 'upgrade', buildingId: 'campfire' })
+  assert.equal(buildCamp.status, 200)
+  assert.equal(buildCamp.body.hideout.buildings.campfire, 1)
+  const q2 = await postHideout({ kind: 'claim_quest', questId: 'q2_campfire' })
+  assert.equal(q2.status, 200)
+
+  // Give resources to build Mine, hire Sirpalekaivaja, build Depot + Sirpalelinjasto, Extractor + Malminkantaja + Malmilinjasto
+  const p = readProfile(db, p2)
+  p.hideout.shards = 250
+  p.hideout.dust = 20
+  seedProfile(db, p2, p)
+
+  const buildMine = await postHideout({ kind: 'upgrade', buildingId: 'mine' })
+  assert.equal(buildMine.status, 200)
+  assert.equal(buildMine.body.hideout.buildings.mine, 1)
+
+  const hireMiner = await postHideout({ kind: 'hire_worker', workerId: 'shard_miner' })
+  assert.equal(hireMiner.status, 200)
+  assert.equal(hireMiner.body.hideout.workers.shard_miner, 1)
+
+  const buildDepot = await postHideout({ kind: 'upgrade_factory', machineId: 'depot' })
+  assert.equal(buildDepot.status, 200)
+  const buildShardBelt = await postHideout({ kind: 'upgrade_factory', machineId: 'shard_belt' })
+  assert.equal(buildShardBelt.status, 200)
+  assert.equal(buildShardBelt.body.hideout.factory.machines.shard_belt, 1)
+
+  const buildExtractor = await postHideout({ kind: 'upgrade_factory', machineId: 'extractor' })
+  assert.equal(buildExtractor.status, 200)
+  const hireHauler = await postHideout({ kind: 'hire_worker', workerId: 'ore_hauler' })
+  assert.equal(hireHauler.status, 200)
+  const buildMainBelt = await postHideout({ kind: 'upgrade_factory', machineId: 'main_belt' })
+  assert.equal(buildMainBelt.status, 200)
+  assert.equal(buildMainBelt.body.hideout.factory.machines.main_belt, 1)
+
+  // Quest steps q4_mine_worker, q5_shard_belt, q6_ore_line are all claimable!
+  assert.equal((await postHideout({ kind: 'claim_quest', questId: 'q4_mine_worker' })).status, 200)
+  assert.equal((await postHideout({ kind: 'claim_quest', questId: 'q5_shard_belt' })).status, 200)
+  assert.equal((await postHideout({ kind: 'claim_quest', questId: 'q6_ore_line' })).status, 200)
 })

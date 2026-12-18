@@ -11,6 +11,7 @@ import { KittSurface, TAU, mixColor, type KittDioramaCloud, type Vec3 } from '..
 export type HideoutBuildingId = 'campfire' | 'mine' | 'forge' | 'patrol' | 'vault'
 export type FactoryMachineId =
   | 'depot'
+  | 'shard_belt'
   | 'main_belt'
   | 'generator'
   | 'extractor'
@@ -38,6 +39,7 @@ export const BUILDING_COORDS: Record<HideoutBuildingId, Vec3> = {
 
 export const FACTORY_COORDS: Record<FactoryMachineId, Vec3> = {
   depot: [-3.75, 0, 2.25],
+  shard_belt: [-4.22, 0, -0.35],
   main_belt: [0, 0, 3.35],
   generator: [-2.75, 0, 1.45],
   extractor: [-2.55, 0, 3.35],
@@ -82,6 +84,8 @@ const RAMPS = {
 }
 
 let cachedWorld: KittDioramaCloud | undefined
+const cachedCoreBuildings: Partial<Record<Exclude<HideoutBuildingId, 'campfire'>, KittDioramaCloud>> = {}
+const cachedBelts: Partial<Record<'shard_belt' | 'main_belt', KittDioramaCloud>> = {}
 const cachedTowers: Partial<Record<TowerType, KittDioramaCloud>> = {}
 const cachedMachines: Partial<Record<FactoryMachineId, KittDioramaCloud>> = {}
 
@@ -127,77 +131,40 @@ export function getHideoutWorldCloud(): KittDioramaCloud {
   s.block([-6.95, -0.45, -0.3], [0.35, 0.9, 10.9], RAMPS.cliff, { step: 0.22 })
   s.block([6.95, -0.45, -0.3], [0.35, 0.9, 10.9], RAMPS.cliff, { step: 0.22 })
 
-  // 2. Central Fortress Foundation Pad (dynamic Lv.1..5 Campfire -> Castle renders on top!)
-  s.block([0, 0.12, 0], [1.65, 0.24, 1.65], RAMPS.stone, { step: 0.095 })
+  // 2. Central Fortress Foundation Pad (empty stone plot until Campfire Lv.1 is built!)
+  s.block([0, 0.11, 0], [1.65, 0.22, 1.65], RAMPS.stone, { step: 0.095 })
 
-  // 3. Sirpalekaivos (Shard Mine, back-left)
-  {
-    const [mx, , mz] = BUILDING_COORDS.mine
-    s.oval([mx, 0.65, mz], [1.25, 0.95, 1.05], RAMPS.cliff[1], { step: 0.11 })
-    s.block([mx + 0.1, 0.45, mz + 0.72], [0.78, 0.82, 0.42], [0x090e14], { step: 0.08 })
-    // Timber support arch
-    s.rod([mx - 0.34, 0, mz + 0.88], [mx - 0.34, 0.9, mz + 0.88], 0.07, 0x5c3f2a, { step: 0.05 })
-    s.rod([mx + 0.52, 0, mz + 0.88], [mx + 0.52, 0.9, mz + 0.88], 0.07, 0x5c3f2a, { step: 0.05 })
-    s.rod([mx - 0.4, 0.92, mz + 0.88], [mx + 0.58, 0.92, mz + 0.88], 0.08, 0x6b4a32, { step: 0.05 })
-    // Glowing cyan shard crystal clusters jutting from mine roof
-    for (const [cx, cy, cz, h] of [[-0.5, 1.2, -0.1, 0.72], [0.15, 1.35, -0.25, 0.92], [0.62, 1.05, 0.1, 0.65]]) {
-      s.rod([mx + cx, cy - 0.2, mz + cz], [mx + cx * 1.15, cy + h, mz + cz], 0.11, 0x4ef7dc, { step: 0.06, emissive: 1.25, group: JACKPOT_GROUPS.SIGN })
-    }
-    s.glow([mx, 1.25, mz], [0.95, 0.75, 0.95], 0x4ef7dc, 0.22, { group: JACKPOT_GROUPS.SIGN })
+  // 3. Empty Stone Foundation Plots for the 4 Corner Houses (rendered dynamically when built Lv.1+!)
+  for (const bid of ['mine', 'forge', 'patrol', 'vault'] as const) {
+    const [bx, , bz] = BUILDING_COORDS[bid]
+    s.block([bx, 0.09, bz], [1.62, 0.18, 1.48], RAMPS.stone, { step: 0.095 })
+    s.block([bx, 0.19, bz], [1.24, 0.05, 1.12], [0x22323c], { step: 0.09 })
   }
 
-  // 4. Kätköpaja (Forge, back-right)
+  // Natural raw resource outcrops near clearing edges so Gatherers physically mine & carry yellow loads back!
+  // a) Raw Shard Crystal Vein behind the Sirpalekaivos plot
   {
-    const [fx, , fz] = BUILDING_COORDS.forge
-    s.block([fx, 0.56, fz], [1.45, 1.12, 1.25], RAMPS.stone, { step: 0.095 })
-    // Pitched forge roof
-    s.block([fx, 1.28, fz], [1.72, 0.26, 1.48], RAMPS.forgeRoof, { step: 0.095 })
-    s.block([fx, 1.52, fz], [1.15, 0.24, 1.02], RAMPS.forgeRoof, { step: 0.09 })
-    // Chimney
-    s.block([fx + 0.48, 1.75, fz - 0.3], [0.34, 0.95, 0.34], RAMPS.cliff, { step: 0.08 })
-    // Blazing furnace doorway
-    s.block([fx - 0.15, 0.42, fz + 0.64], [0.55, 0.68, 0.14], RAMPS.flame, { step: 0.06, emissive: 1.35, group: JACKPOT_GROUPS.SIGN })
-    s.glow([fx - 0.15, 0.52, fz + 0.76], [0.65, 0.55, 0.55], 0xff7c2e, 0.24, { group: JACKPOT_GROUPS.SIGN })
+    const [rx, rz] = [-5.35, -3.9]
+    s.oval([rx, 0.42, rz], [0.68, 0.56, 0.62], RAMPS.cliff[1], { step: 0.095 })
+    s.rod([rx - 0.15, 0.45, rz], [rx - 0.25, 1.12, rz], 0.09, 0xffe248, { step: 0.055, emissive: 1.3, group: JACKPOT_GROUPS.SIGN })
+    s.rod([rx + 0.18, 0.4, rz + 0.12], [rx + 0.26, 0.98, rz + 0.15], 0.08, 0x56f7dc, { step: 0.055, emissive: 1.2, group: JACKPOT_GROUPS.SIGN })
+  }
+  // b) Golden-Amber Raw Ore Vein at front-left edge for Malminkantajat
+  {
+    const [ox, oz] = [-5.35, 3.85]
+    s.oval([ox, 0.44, oz], [0.76, 0.56, 0.66], RAMPS.cliff[2], { step: 0.095 })
+    s.oval([ox + 0.12, 0.68, oz - 0.05], [0.3, 0.26, 0.28], 0xffcf38, { step: 0.06, emissive: 1.25, group: JACKPOT_GROUPS.SIGN })
+    s.glow([ox + 0.1, 0.66, oz], [0.65, 0.55, 0.65], 0xffcf38, 0.22, { group: JACKPOT_GROUPS.SIGN })
   }
 
-  // 5. Partiokartta (Raven Watchtower, front-left)
-  {
-    const [px, , pz] = BUILDING_COORDS.patrol
-    s.block([px, 0.95, pz], [0.92, 1.9, 0.92], RAMPS.wood, { step: 0.09 })
-    s.block([px, 1.98, pz], [1.26, 0.22, 1.26], RAMPS.wood, { step: 0.085 })
-    s.block([px, 2.38, pz], [1.12, 0.28, 1.12], RAMPS.stone, { step: 0.09 })
-    s.oval([px, 2.2, pz], [0.22, 0.22, 0.22], 0x7ef5dc, { step: 0.055, emissive: 1.5, group: JACKPOT_GROUPS.BULBS })
-    s.glow([px, 2.25, pz], [0.65, 0.65, 0.65], 0x7ef5dc, 0.22, { group: JACKPOT_GROUPS.SIGN })
-  }
-
-  // 6. Aarrekomero (Treasury Vault, front-right)
-  {
-    const [vx, , vz] = BUILDING_COORDS.vault
-    s.block([vx, 0.58, vz], [1.38, 1.16, 1.18], RAMPS.stone, { step: 0.09 })
-    s.block([vx, 1.18, vz], [1.46, 0.16, 1.26], RAMPS.gold, { step: 0.085 })
-    s.oval([vx, 1.46, vz], [0.64, 0.42, 0.56], RAMPS.gold[1], { step: 0.085 })
-    // Vault gold lock door
-    s.oval([vx - 0.12, 0.52, vz + 0.62], [0.28, 0.28, 0.12], 0xf7cf60, { step: 0.055, emissive: 0.85, group: JACKPOT_GROUPS.SIGN })
-  }
-
-  // 7. 6 Stone Tower Defense Foundation Pads (clickable in 3D!)
+  // 4. 6 Stone Tower Defense Foundation Pads (clickable in 3D!)
   for (const [tx, , tz] of TOWER_PAD_COORDS) {
     s.block([tx, 0.09, tz], [1.05, 0.18, 1.05], RAMPS.stone, { step: 0.085 })
     s.block([tx, 0.19, tz], [0.76, 0.06, 0.76], [0x263a44], { step: 0.08 })
     s.dot([tx, 0.24, tz], [0, 1, 0], 0.07, 0x62ebd0, { emissive: 1.0, group: JACKPOT_GROUPS.BULBS })
   }
 
-  // 8. Mini-Satisfactory Conveyor Belt Spine connecting Extractor -> Smelter -> Assembler -> Packager
-  const beltZ = 3.35
-  s.block([0, 0.14, beltZ], [5.4, 0.16, 0.46], RAMPS.belt, { step: 0.085 })
-  s.rod([-2.7, 0.24, beltZ - 0.23], [2.7, 0.24, beltZ - 0.23], 0.035, 0xd8a83e, { step: 0.06 })
-  s.rod([-2.7, 0.24, beltZ + 0.23], [2.7, 0.24, beltZ + 0.23], 0.035, 0xd8a83e, { step: 0.06 })
-  for (let bx = -2.2; bx <= 2.2; bx += 0.55) {
-    s.dot([bx, 0.25, beltZ], [0, 1, 0], 0.055, 0x52f0ff, { emissive: 1.15, group: JACKPOT_GROUPS.BULBS })
-  }
-  // Power conduit line from Campfire -> Generator -> Factory
-  s.rod([0, 0.12, 0.8], [-2.9, 0.12, 1.55], 0.045, 0x56f5dc, { step: 0.08, emissive: 0.9, group: JACKPOT_GROUPS.SIGN })
-  s.rod([-2.9, 0.12, 1.55], [-2.55, 0.12, 3.35], 0.045, 0x56f5dc, { step: 0.08, emissive: 0.9, group: JACKPOT_GROUPS.SIGN })
+  // (Conveyor belts shard_belt & main_belt are NOT pre-built — they render dynamically via getConveyorBeltCloud once built!)
 
   // 9. Nordic Gaussian Splat Pine Forest perimeter & mist gate arches
   const trees: [number, number, number][] = [
@@ -216,6 +183,86 @@ export function getHideoutWorldCloud(): KittDioramaCloud {
 
   cachedWorld = s.finish(new Set([JACKPOT_GROUPS.BULBS, JACKPOT_GROUPS.SIGN]))
   return cachedWorld
+}
+
+/** Dynamic 3D Gaussian-Splat models for the 4 buildable Core Houses (rendered ONLY when level >= 1!). */
+export function getCoreBuildingCloud(id: Exclude<HideoutBuildingId, 'campfire'>): KittDioramaCloud {
+  if (cachedCoreBuildings[id]) return cachedCoreBuildings[id]!
+  const s = new KittSurface(id === 'mine' ? 7101 : id === 'forge' ? 7202 : id === 'patrol' ? 7303 : 7404)
+  s.defaultGroup = JACKPOT_GROUPS.STATIC
+
+  if (id === 'mine') {
+    s.oval([0, 0.65, 0], [1.25, 0.95, 1.05], RAMPS.cliff[1], { step: 0.105 })
+    s.block([0.1, 0.45, 0.72], [0.78, 0.82, 0.42], [0x090e14], { step: 0.08 })
+    s.rod([-0.34, 0, 0.88], [-0.34, 0.9, 0.88], 0.07, 0x5c3f2a, { step: 0.05 })
+    s.rod([0.52, 0, 0.88], [0.52, 0.9, 0.88], 0.07, 0x5c3f2a, { step: 0.05 })
+    s.rod([-0.4, 0.92, 0.88], [0.58, 0.92, 0.88], 0.08, 0x6b4a32, { step: 0.05 })
+    for (const [cx, cy, cz, h] of [[-0.5, 1.2, -0.1, 0.72], [0.15, 1.35, -0.25, 0.92], [0.62, 1.05, 0.1, 0.65]]) {
+      s.rod([cx, cy - 0.2, cz], [cx * 1.15, cy + h, cz], 0.11, 0x4ef7dc, { step: 0.06, emissive: 1.25, group: JACKPOT_GROUPS.SIGN })
+    }
+    s.glow([0, 1.25, 0], [0.95, 0.75, 0.95], 0x4ef7dc, 0.22, { group: JACKPOT_GROUPS.SIGN })
+  } else if (id === 'forge') {
+    s.block([0, 0.56, 0], [1.45, 1.12, 1.25], RAMPS.stone, { step: 0.095 })
+    s.block([0, 1.28, 0], [1.72, 0.26, 1.48], RAMPS.forgeRoof, { step: 0.095 })
+    s.block([0, 1.52, 0], [1.15, 0.24, 1.02], RAMPS.forgeRoof, { step: 0.09 })
+    s.block([0.48, 1.75, -0.3], [0.34, 0.95, 0.34], RAMPS.cliff, { step: 0.08 })
+    s.block([-0.15, 0.42, 0.64], [0.55, 0.68, 0.14], RAMPS.flame, { step: 0.06, emissive: 1.35, group: JACKPOT_GROUPS.SIGN })
+    s.glow([-0.15, 0.52, 0.76], [0.65, 0.55, 0.55], 0xff7c2e, 0.24, { group: JACKPOT_GROUPS.SIGN })
+  } else if (id === 'patrol') {
+    s.block([0, 0.95, 0], [0.92, 1.9, 0.92], RAMPS.wood, { step: 0.09 })
+    s.block([0, 1.98, 0], [1.26, 0.22, 1.26], RAMPS.wood, { step: 0.085 })
+    s.block([0, 2.38, 0], [1.12, 0.28, 1.12], RAMPS.stone, { step: 0.09 })
+    s.oval([0, 2.2, 0], [0.22, 0.22, 0.22], 0x7ef5dc, { step: 0.055, emissive: 1.5, group: JACKPOT_GROUPS.BULBS })
+    s.glow([0, 2.25, 0], [0.65, 0.65, 0.65], 0x7ef5dc, 0.22, { group: JACKPOT_GROUPS.SIGN })
+  } else {
+    s.block([0, 0.58, 0], [1.38, 1.16, 1.18], RAMPS.stone, { step: 0.09 })
+    s.block([0, 1.18, 0], [1.46, 0.16, 1.26], RAMPS.gold, { step: 0.085 })
+    s.oval([0, 1.46, 0], [0.64, 0.42, 0.56], RAMPS.gold[1], { step: 0.085 })
+    s.oval([-0.12, 0.52, 0.62], [0.28, 0.28, 0.12], 0xf7cf60, { step: 0.055, emissive: 0.85, group: JACKPOT_GROUPS.SIGN })
+  }
+
+  const built = s.finish(new Set([JACKPOT_GROUPS.BULBS, JACKPOT_GROUPS.SIGN]))
+  cachedCoreBuildings[id] = built
+  return built
+}
+
+/** Dynamic 3D Gaussian-Splat Conveyor Belts — BOTH lines are built separately by the player (Lv.1+)! */
+export function getConveyorBeltCloud(kind: 'shard_belt' | 'main_belt'): KittDioramaCloud {
+  if (cachedBelts[kind]) return cachedBelts[kind]!
+  const s = new KittSurface(kind === 'shard_belt' ? 8401 : 8402)
+  s.defaultGroup = JACKPOT_GROUPS.STATIC
+
+  if (kind === 'main_belt') {
+    const beltZ = 3.35
+    s.block([0, 0.14, beltZ], [5.4, 0.16, 0.46], RAMPS.belt, { step: 0.085 })
+    s.rod([-2.7, 0.24, beltZ - 0.23], [2.7, 0.24, beltZ - 0.23], 0.038, 0xe8b542, { step: 0.06 })
+    s.rod([-2.7, 0.24, beltZ + 0.23], [2.7, 0.24, beltZ + 0.23], 0.038, 0xe8b542, { step: 0.06 })
+    for (let bx = -2.3; bx <= 2.3; bx += 0.52) {
+      s.dot([bx, 0.25, beltZ], [0, 1, 0], 0.055, 0xffc84a, { emissive: 1.15, group: JACKPOT_GROUPS.BULBS })
+    }
+  } else {
+    // Dedicated Shard Conveyor Line running along left edge from Sirpalekaivos -> Keräysasema!
+    const ax = -4.45
+    const az = -2.45
+    const bx = -4.05
+    const bz = 1.85
+    const steps = 16
+    for (let i = 0; i <= steps; i++) {
+      const u = i / steps
+      const px = ax + (bx - ax) * u
+      const pz = az + (bz - az) * u
+      s.block([px, 0.14, pz], [0.44, 0.16, 0.34], RAMPS.belt, { step: 0.085 })
+      if (i % 2 === 0) {
+        s.dot([px, 0.25, pz], [0, 1, 0], 0.055, 0x52f7ff, { emissive: 1.2, group: JACKPOT_GROUPS.BULBS })
+      }
+    }
+    s.rod([ax - 0.22, 0.24, az], [bx - 0.22, 0.24, bz], 0.038, 0x52f7dc, { step: 0.065 })
+    s.rod([ax + 0.22, 0.24, az], [bx + 0.22, 0.24, bz], 0.038, 0x52f7dc, { step: 0.065 })
+  }
+
+  const built = s.finish(new Set([JACKPOT_GROUPS.BULBS, JACKPOT_GROUPS.SIGN]))
+  cachedBelts[kind] = built
+  return built
 }
 
 /** 3D Gaussian-Splat Defense Tower models (Rune Spire, Frost Obelisk, Flame Mortar). */
@@ -345,18 +392,20 @@ export function getGathererWorkerCloud(role: WorkerId): KittDioramaCloud {
     : role === 'ore_hauler'
       ? [0x593620, 0x7d4c2c, 0xa8683b]
       : [0x3d225c, 0x5d358a, 0x834ec2]
-  const cargoColor = role === 'shard_miner' ? 0x58ffe6 : role === 'ore_hauler' ? 0xffa642 : 0xd694ff
 
   // Cute hooded Nordic gatherer body & cloak
   s.oval([0, 0.24, 0], [0.22, 0.28, 0.20], cloakRamp[1], { step: 0.048 })
   s.oval([0, 0.56, 0], [0.16, 0.16, 0.16], cloakRamp[2], { step: 0.045 })
+  // Empty leather backpack frame strapped on back (visible while walking empty-handed to gather!)
+  s.block([0, 0.34, -0.17], [0.20, 0.22, 0.08], RAMPS.wood, { step: 0.045 })
   // Glowing eyes under hood
   s.dot([-0.05, 0.56, 0.14], [0, 0, 1], 0.032, 0xfff2a8, { emissive: 1.5, group: JACKPOT_GROUPS.BULBS })
   s.dot([0.05, 0.56, 0.14], [0, 0, 1], 0.032, 0xfff2a8, { emissive: 1.5, group: JACKPOT_GROUPS.BULBS })
-  // Glowing resource pack carried on back!
+  // Bright GOLDEN-YELLOW resource bundle carried on back during delivery trip (hidden when walking out empty!)
   s.defaultGroup = JACKPOT_GROUPS.REEL_0
-  s.oval([0, 0.40, -0.20], [0.16, 0.19, 0.14], cargoColor, { step: 0.042, emissive: 1.35 })
-  s.glow([0, 0.42, -0.22], [0.34, 0.34, 0.34], cargoColor, 0.26)
+  s.oval([0, 0.44, -0.24], [0.20, 0.23, 0.17], 0xffe248, { step: 0.042, emissive: 1.45 })
+  s.oval([0.05, 0.56, -0.23], [0.11, 0.12, 0.11], 0xfff59e, { step: 0.038, emissive: 1.65 })
+  s.glow([0, 0.46, -0.25], [0.42, 0.42, 0.42], 0xffd230, 0.30)
 
   const built = s.finish(new Set([JACKPOT_GROUPS.BULBS, JACKPOT_GROUPS.REEL_0]))
   cachedWorkers[role] = built

@@ -28,6 +28,8 @@ import {
   ENEMY_LANES,
   FACTORY_COORDS,
   getCampfireFortressCloud,
+  getConveyorBeltCloud,
+  getCoreBuildingCloud,
   getFactoryMachineCloud,
   getGathererWorkerCloud,
   getHideoutTowerCloud,
@@ -135,11 +137,13 @@ type SimState = {
 }
 
 const ENEMY_BREEDS: Exclude<Breed, 'boss'>[] = ['swarm', 'mite', 'bat', 'swarm', 'mite', 'bat', 'swarm', 'mite', 'bat']
+const CORE_HOUSE_IDS: Exclude<HideoutBuildingId, 'campfire'>[] = ['mine', 'forge', 'patrol', 'vault']
 const VISUAL_FACTORY_IDS: FactoryMachineId[] = ['depot', 'generator', 'extractor', 'smelter', 'assembler', 'packager', 'repair_hub']
 const BOLT_POOL = 22
 const BURST_POOL = 12
 const TMP_LIGHT = new Vector3()
 const TMP_MAT = new Matrix4()
+const HIDDEN_CARGO_MAT = new Matrix4().makeScale(0, 0, 0).setPosition(0, -10, 0)
 const UP_VEC = new Vector3(0, 1, 0)
 
 class SplatErrorBoundary extends Component<{ children: ReactNode; fallback?: ReactNode }, { failed: boolean }> {
@@ -214,9 +218,10 @@ function StaticSplatWorld({ sector }: { sector: SectorId }) {
   )
 }
 
-/** Evolving Central Campfire -> Stone Keep -> Gilded Fortress Castle (Lv.1..5)! */
+/** Evolving Central Campfire -> Stone Keep -> Gilded Fortress Castle (Lv.1..5, hidden at Lv.0)! */
 function SplatCampfireFortress({ level, damaged }: { level: number; damaged: boolean }) {
-  const cloud = useMemo(() => getCampfireFortressCloud(level), [level])
+  const safeLvl = Math.max(1, level)
+  const cloud = useMemo(() => getCampfireFortressCloud(safeLvl), [safeLvl])
   const objs = useMemo(() => createJackpotCloudObjects(cloud), [cloud])
   useEffect(() => () => objs.dispose(), [objs])
   useFrame(({ clock }) => {
@@ -228,8 +233,47 @@ function SplatCampfireFortress({ level, damaged }: { level: number; damaged: boo
       objs.soft.mat.uniforms.uGroupMat.value[JACKPOT_GROUPS.REEL_0].copy(TMP_MAT)
     }
   })
+  if (level <= 0) return null
   return (
     <group position={[0, 0.08, 0]}>
+      <primitive object={objs.table.mesh} />
+      <primitive object={objs.boss.mesh} />
+      <primitive object={objs.soft.mesh} />
+    </group>
+  )
+}
+
+/** Dynamic 3D Gaussian-Splat Core House (Mine, Forge, Patrol, Vault) — renders ONLY when built (Lv.1+)! */
+function SplatCoreBuilding({ id, level }: { id: Exclude<HideoutBuildingId, 'campfire'>; level: number }) {
+  const cloud = useMemo(() => getCoreBuildingCloud(id), [id])
+  const objs = useMemo(() => createJackpotCloudObjects(cloud), [cloud])
+  useEffect(() => () => objs.dispose(), [objs])
+  useFrame(({ clock }) => {
+    applyHideoutSplatLook(objs, clock.getElapsedTime(), 1.25, HIDEOUT_LIGHTS)
+  })
+  if (level <= 0) return null
+  const [x, y, z] = BUILDING_COORDS[id]
+  const scale = 0.92 + (level - 1) * 0.05
+  return (
+    <group position={[x, y, z]} scale={[scale, scale, scale]}>
+      <primitive object={objs.table.mesh} />
+      <primitive object={objs.boss.mesh} />
+      <primitive object={objs.soft.mesh} />
+    </group>
+  )
+}
+
+/** Dynamic 3D Gaussian-Splat Conveyor Belt (shard_belt or main_belt) — renders ONLY when built (Lv.1+)! */
+function SplatConveyorBelt({ kind, level, efficiency }: { kind: 'shard_belt' | 'main_belt'; level: number; efficiency: number }) {
+  const cloud = useMemo(() => getConveyorBeltCloud(kind), [kind])
+  const objs = useMemo(() => createJackpotCloudObjects(cloud), [cloud])
+  useEffect(() => () => objs.dispose(), [objs])
+  useFrame(({ clock }) => {
+    applyHideoutSplatLook(objs, clock.getElapsedTime(), 1.15 * efficiency, HIDEOUT_LIGHTS)
+  })
+  if (level <= 0) return null
+  return (
+    <group>
       <primitive object={objs.table.mesh} />
       <primitive object={objs.boss.mesh} />
       <primitive object={objs.soft.mesh} />
@@ -357,37 +401,114 @@ function SplatSectorBuilding({
   )
 }
 
-/** Animated 3D Gaussian-Splat Gatherer walking between Mine / Collector Depot / Belts! */
-function SplatGathererWorker({ role, index, sector }: { role: WorkerId; index: number; sector: SectorId }) {
+/**
+ * Animated 3D Gaussian-Splat Gatherer:
+ * 1) Walks EMPTY-BACKED from drop-off/belt -> resource vein/mine
+ * 2) Pauses briefly to mine/dig
+ * 3) Carries a BRIGHT YELLOW glowing bundle on their back -> delivers onto their dedicated conveyor belt / depot!
+ */
+function SplatGathererWorker({
+  role,
+  index,
+  sector,
+  shardBeltBuilt,
+  mainBeltBuilt,
+}: {
+  role: WorkerId
+  index: number
+  sector: SectorId
+  shardBeltBuilt: boolean
+  mainBeltBuilt: boolean
+}) {
   const groupRef = useRef<Group>(null)
   const cloud = useMemo(() => getGathererWorkerCloud(role), [role])
   const objs = useMemo(() => createJackpotCloudObjects(cloud), [cloud])
   useEffect(() => () => objs.dispose(), [objs])
   const lights = SECTOR_LIGHTS[sector]
 
+  // [dropX, dropZ, sourceX, sourceZ]: walks EMPTY from drop -> source, mines, walks FULL (yellow pack!) source -> drop!
   const route = useMemo<[number, number, number, number]>(() => {
-    const jitter = ((index % 3) - 1) * 0.45
-    if (role === 'shard_miner') return [-4.0 + jitter, -2.5, -3.5 + jitter * 0.3, 1.85]
-    if (role === 'ore_hauler') return [-3.6 + jitter * 0.4, 2.2, -1.0 + jitter * 0.4, 2.55]
-    return [3.6 + jitter, -2.5, 1.1 + jitter * 0.5, 0.9]
-  }, [role, index])
+    const jitter = ((index % 3) - 1) * 0.32
+    if (role === 'shard_miner') {
+      // Drop onto Sirpalelinjasto intake (if built) or carry all the way to Keräysasema / center!
+      const dropX = shardBeltBuilt ? -4.35 + jitter * 0.35 : -3.55 + jitter * 0.45
+      const dropZ = shardBeltBuilt ? -1.85 + jitter * 0.25 : 1.95 + jitter * 0.35
+      return [dropX, dropZ, -5.05 + jitter * 0.3, -3.55 + jitter * 0.25]
+    }
+    if (role === 'ore_hauler') {
+      // Fetches from front-left amber ore boulder -> delivers to Malmilinjasto / Malmikaivuri / Keräysasema!
+      const dropX = mainBeltBuilt ? -2.65 + jitter * 0.4 : -3.45 + jitter * 0.4
+      const dropZ = mainBeltBuilt ? 3.15 + jitter * 0.2 : 2.35 + jitter * 0.25
+      return [dropX, dropZ, -5.0 + jitter * 0.25, 3.65 + jitter * 0.25]
+    }
+    // Rune collector gathers from eastern clearing -> delivers to Kätköpaja / Aarrekomero!
+    return [4.0 + jitter * 0.3, -2.5 + jitter * 0.3, 1.45 + jitter * 0.5, -0.55 + jitter * 0.5]
+  }, [role, index, shardBeltBuilt, mainBeltBuilt])
 
   useFrame(({ clock }) => {
     const t = clock.getElapsedTime()
     applyHideoutSplatLook(objs, t, 1.25, lights)
     if (!groupRef.current) return
-    const speed = 0.22 + (index % 3) * 0.04
-    const phase = (t * speed + index * 0.37) % 2
-    const forward = phase < 1
-    const u = forward ? phase : 2 - phase
-    const [ax, az, bx, bz] = route
-    const x = MathUtils.lerp(ax, bx, u)
-    const z = MathUtils.lerp(az, bz, u)
-    const bob = Math.abs(Math.sin(t * 9 + index)) * 0.09
+
+    const speed = 0.26 + (index % 3) * 0.035
+    const cycle = (t * speed + index * 0.53) % 2.45
+    const [dx0, dz0, sx, sz] = route
+    let x = dx0
+    let z = dz0
+    let faceDx = sx - dx0
+    let faceDz = sz - dz0
+    let carrying = false
+    let mining = false
+
+    if (cycle < 1.0) {
+      // Stage 1: Heading OUT to mine/gather (EMPTY BACKPACK!)
+      const u = cycle
+      x = MathUtils.lerp(dx0, sx, u)
+      z = MathUtils.lerp(dz0, sz, u)
+      faceDx = sx - dx0
+      faceDz = sz - dz0
+      carrying = false
+    } else if (cycle < 1.3) {
+      // Stage 2: Mining / picking up resource at the vein!
+      x = sx
+      z = sz
+      faceDx = sx - dx0
+      faceDz = sz - dz0
+      mining = true
+      carrying = cycle > 1.18
+    } else if (cycle < 2.3) {
+      // Stage 3: Delivering back to belt / depot (BRIGHT YELLOW CARGO ON BACK!)
+      const u = cycle - 1.3
+      x = MathUtils.lerp(sx, dx0, u)
+      z = MathUtils.lerp(sz, dz0, u)
+      faceDx = dx0 - sx
+      faceDz = dz0 - sz
+      carrying = true
+    } else {
+      // Stage 4: Drop-off onto conveyor belt / depot!
+      x = dx0
+      z = dz0
+      faceDx = dx0 - sx
+      faceDz = dz0 - sz
+      carrying = cycle < 2.36
+    }
+
+    const bob = mining
+      ? Math.abs(Math.sin(t * 16 + index)) * 0.06
+      : Math.abs(Math.sin(t * 9 + index)) * 0.09
     groupRef.current.position.set(x, 0.08 + bob, z)
-    const dx = forward ? bx - ax : ax - bx
-    const dz = forward ? bz - az : az - bz
-    groupRef.current.rotation.y = Math.atan2(dx, dz)
+    groupRef.current.rotation.y = Math.atan2(faceDx, faceDz)
+    groupRef.current.rotation.x = mining ? Math.sin(t * 16 + index) * 0.22 : 0
+
+    // Toggle the bright yellow backpack cargo in REEL_0!
+    if (carrying) {
+      TMP_MAT.makeTranslation(0, bob * 0.25, 0)
+    } else {
+      TMP_MAT.copy(HIDDEN_CARGO_MAT)
+    }
+    objs.table.mat.uniforms.uGroupMat.value[JACKPOT_GROUPS.REEL_0].copy(TMP_MAT)
+    objs.boss.mat.uniforms.uGroupMat.value[JACKPOT_GROUPS.REEL_0].copy(TMP_MAT)
+    objs.soft.mat.uniforms.uGroupMat.value[JACKPOT_GROUPS.REEL_0].copy(TMP_MAT)
   })
 
   return (
@@ -399,74 +520,117 @@ function SplatGathererWorker({ role, index, sector }: { role: WorkerId; index: n
   )
 }
 
-/** Animated glowing cargo riding along the 3D Mini-Satisfactory conveyor belt (Depot -> Extractor -> Smelter -> Assembler -> Packager)! */
-function BeltCargoItems({ machines, efficiency }: { machines: HideoutState['factory']['machines']; efficiency: number }) {
+/**
+ * Animated glowing cargo riding along BOTH separate player-built conveyor belts:
+ * 1) Sirpalelinjasto (shard_belt): Sirpalekaivos -> Keräysasema (golden-yellow & cyan shard nuggets!)
+ * 2) Malmilinjasto (main_belt): Keräysasema & Malmikaivuri -> Sulatto -> Kokoaja -> Pakkaamo!
+ */
+function BeltCargoItems({ hideout, efficiency }: { hideout: HideoutState; efficiency: number }) {
+  const machines = hideout.factory.machines
+  const shardRefs = useRef<(Mesh | null)[]>([])
   const depotRefs = useRef<(Mesh | null)[]>([])
   const oreRefs = useRef<(Mesh | null)[]>([])
   const ingotRefs = useRef<(Mesh | null)[]>([])
   const crystalRefs = useRef<(Mesh | null)[]>([])
 
-  const beltBoost = 1 + (machines.main_belt ?? 0) * 0.25
+  const shardBeltLvl = machines.shard_belt ?? 0
+  const mainBeltLvl = machines.main_belt ?? 0
+  const shardBeltBoost = 1 + shardBeltLvl * 0.25
+  const mainBeltBoost = 1 + mainBeltLvl * 0.25
 
   useFrame(({ clock }) => {
-    const t = clock.getElapsedTime() * 0.42 * efficiency * beltBoost
+    const baseT = clock.getElapsedTime() * 0.42 * efficiency
+    const tShard = baseT * shardBeltBoost
+    const tMain = baseT * mainBeltBoost
     const beltZ = 3.35
-    // Depot -> Main Belt feed line
+
+    // Line 1: Sirpalelinjasto (Sirpalekaivos -> Keräysasema)
+    const shardActive = shardBeltLvl > 0 && ((hideout.buildings.mine ?? 0) > 0 || (hideout.workers?.shard_miner ?? 0) > 0)
+    for (let i = 0; i < 4; i++) {
+      const m = shardRefs.current[i]
+      if (!m) continue
+      m.visible = shardActive
+      if (!m.visible) continue
+      const p = (tShard + i * 0.25) % 1
+      m.position.set(MathUtils.lerp(-4.45, -4.05, p), 0.35, MathUtils.lerp(-2.35, 1.75, p))
+      m.rotation.y = tShard * 2.4 + i
+    }
+
+    // Line 2: Malmilinjasto (Depot feeder + Extractor -> Smelter -> Assembler -> Packager)
     for (let i = 0; i < 2; i++) {
       const m = depotRefs.current[i]
       if (!m) continue
-      m.visible = (machines.depot ?? 0) > 0 && (machines.main_belt ?? 0) > 0
+      m.visible = (machines.depot ?? 0) > 0 && mainBeltLvl > 0
       if (!m.visible) continue
-      const p = (t + i * 0.5) % 1
+      const p = (tMain + i * 0.5) % 1
       m.position.set(MathUtils.lerp(-3.75, -2.55, p), 0.34, MathUtils.lerp(2.25, beltZ, p))
     }
     for (let i = 0; i < 3; i++) {
       const m = oreRefs.current[i]
       if (!m) continue
-      m.visible = machines.extractor > 0
+      m.visible = mainBeltLvl > 0 && (machines.extractor > 0 || (hideout.workers?.ore_hauler ?? 0) > 0)
       if (!m.visible) continue
-      const p = (t + i / 3) % 1
+      const p = (tMain + i / 3) % 1
       m.position.set(-2.4 + p * 1.4, 0.34, beltZ)
-      m.rotation.y = t * 2 + i
+      m.rotation.y = tMain * 2 + i
     }
     for (let i = 0; i < 3; i++) {
       const m = ingotRefs.current[i]
       if (!m) continue
-      m.visible = machines.smelter > 0
+      m.visible = mainBeltLvl > 0 && machines.smelter > 0
       if (!m.visible) continue
-      const p = (t + i / 3) % 1
+      const p = (tMain + i / 3) % 1
       m.position.set(-0.7 + p * 1.4, 0.33, beltZ)
     }
     for (let i = 0; i < 3; i++) {
       const m = crystalRefs.current[i]
       if (!m) continue
-      m.visible = machines.assembler > 0
+      m.visible = mainBeltLvl > 0 && machines.assembler > 0
       if (!m.visible) continue
-      const p = (t + i / 3) % 1
-      m.position.set(1.0 + p * 1.4, 0.36 + Math.sin(t * 6 + i) * 0.04, beltZ)
-      m.rotation.y = t * 3 + i
+      const p = (tMain + i / 3) % 1
+      m.position.set(1.0 + p * 1.4, 0.36 + Math.sin(tMain * 6 + i) * 0.04, beltZ)
+      m.rotation.y = tMain * 3 + i
     }
   })
 
   return (
     <group>
-      {/* Glowing Depot -> Main Belt connector track when both are built */}
-      {(machines.depot ?? 0) > 0 && (machines.main_belt ?? 0) > 0 && (
+      {/* Glowing Depot -> Main Belt connector track ONLY when both Depot & Malmilinjasto are built */}
+      {(machines.depot ?? 0) > 0 && mainBeltLvl > 0 && (
         <mesh position={[-3.15, 0.2, 2.8]} rotation={[0, -0.74, 0]}>
           <boxGeometry args={[0.38, 0.09, 1.72]} />
-          <meshStandardMaterial color="#253542" emissive="#278c7d" emissiveIntensity={0.7} />
+          <meshStandardMaterial color="#253542" emissive="#d99a2b" emissiveIntensity={0.65} />
         </mesh>
       )}
+      {/* Glowing Power Conduit Campfire -> Generator -> Factory ONLY when Generator is built! */}
+      {(hideout.buildings.campfire ?? 0) > 0 && (machines.generator ?? 0) > 0 && (
+        <group>
+          <mesh position={[-1.4, 0.14, 1.15]} rotation={[0, -0.26, Math.PI / 2]}>
+            <cylinderGeometry args={[0.04, 0.04, 2.9, 6]} />
+            <meshBasicMaterial color="#56f5dc" transparent opacity={0.72} toneMapped={false} />
+          </mesh>
+          <mesh position={[-2.65, 0.14, 2.4]} rotation={[Math.PI / 2, 0, -0.1]}>
+            <cylinderGeometry args={[0.04, 0.04, 1.9, 6]} />
+            <meshBasicMaterial color="#56f5dc" transparent opacity={0.72} toneMapped={false} />
+          </mesh>
+        </group>
+      )}
+      {[0, 1, 2, 3].map((i) => (
+        <mesh key={`shd-${i}`} ref={(el) => { shardRefs.current[i] = el }} visible={false}>
+          <dodecahedronGeometry args={[0.11, 0]} />
+          <meshStandardMaterial color="#ffe248" emissive="#ffc424" emissiveIntensity={1.25} />
+        </mesh>
+      ))}
       {[0, 1].map((i) => (
         <mesh key={`dep-${i}`} ref={(el) => { depotRefs.current[i] = el }} visible={false}>
           <dodecahedronGeometry args={[0.1, 0]} />
-          <meshStandardMaterial color="#5efce0" emissive="#2be6c8" emissiveIntensity={1.2} />
+          <meshStandardMaterial color="#ffe248" emissive="#ffbe26" emissiveIntensity={1.2} />
         </mesh>
       ))}
       {[0, 1, 2].map((i) => (
         <mesh key={`ore-${i}`} ref={(el) => { oreRefs.current[i] = el }} visible={false}>
           <dodecahedronGeometry args={[0.11, 0]} />
-          <meshStandardMaterial color="#68d8c8" emissive="#1c5c56" emissiveIntensity={0.8} roughness={0.5} />
+          <meshStandardMaterial color="#ffe248" emissive="#d99b1c" emissiveIntensity={0.95} roughness={0.45} />
         </mesh>
       ))}
       {[0, 1, 2].map((i) => (
@@ -747,7 +911,7 @@ function HideoutSimulation({
     const sim = simRef.current
     const h = hideoutRef.current
     const grid = powerGridStats(h)
-    const campLvl = h.buildings.campfire || 1
+    const campLvl = h.buildings.campfire ?? 0
     const maxCore = fortressMaxHp(campLvl, h)
     if (sim.coreMaxHp !== maxCore) {
       const ratio = sim.coreMaxHp > 0 ? sim.coreHp / sim.coreMaxHp : 1
@@ -778,8 +942,8 @@ function HideoutSimulation({
       bu.maxRadius = maxRadius
     }
 
-    // Campfire level scales enemy count, speed, HP, and Elite Mini-Bosses!
-    const maxConcurrent = Math.min(ENEMY_BREEDS.length, 2 + campLvl * 2)
+    // Campfire level scales enemy count, speed, HP, and Elite Mini-Bosses (gentle on empty Lv.0 clearing!)
+    const maxConcurrent = Math.min(ENEMY_BREEDS.length, Math.max(2, 2 + campLvl * 2))
     const activeCount = sim.enemies.filter((e) => e.active).length
     sim.spawnTimer -= dt
     if (sim.spawnTimer <= 0 && activeCount < maxConcurrent) {
@@ -789,7 +953,7 @@ function HideoutSimulation({
         const start = ENEMY_LANES[lane][0]
         const e = sim.enemies[freeIdx]
         const elite = campLvl >= 2 && (sim.kills > 0 && (sim.kills + freeIdx) % 7 === 0)
-        const baseHp = (34 + (campLvl - 1) * 18) * (e.breed === 'swarm' ? 1.15 : e.breed === 'bat' ? 0.85 : 1.0)
+        const baseHp = (campLvl <= 0 ? 24 : 34 + (campLvl - 1) * 18) * (e.breed === 'swarm' ? 1.15 : e.breed === 'bat' ? 0.85 : 1.0)
         const maxHp = Math.round(baseHp * (elite ? 2.3 : 1.0))
         e.active = true
         e.elite = elite
@@ -1016,7 +1180,31 @@ function InteractivePads({
         )
       })}
 
-      {/* Clickable 3D Conveyor Belt track -> opens Liukuhihnasto upgrade/extend menu! */}
+      {/* Clickable 3D Conveyor Belt 1: Sirpalelinjasto (Sirpalekaivos -> Keräysasema) */}
+      <group position={[-4.25, 0.22, -0.3]} rotation={[0, -0.09, 0]}>
+        <mesh
+          onClick={(e) => {
+            e.stopPropagation()
+            onSelect({ kind: 'factory', id: 'shard_belt' }, getAnchor(e.clientX, e.clientY))
+          }}
+        >
+          <boxGeometry args={[0.68, 0.34, 4.5]} />
+          <meshBasicMaterial
+            color={selection.kind === 'factory' && selection.id === 'shard_belt' ? '#ffe066' : '#52f7dc'}
+            transparent
+            opacity={
+              selection.kind === 'factory' && selection.id === 'shard_belt'
+                ? 0.28
+                : (hideout.factory.machines.shard_belt ?? 0) <= 0
+                  ? 0.16
+                  : 0
+            }
+            depthWrite={false}
+          />
+        </mesh>
+      </group>
+
+      {/* Clickable 3D Conveyor Belt 2: Malmilinjasto (Extractor -> Smelter -> Assembler -> Packager) */}
       <mesh
         position={[0, 0.24, 3.35]}
         onClick={(e) => {
@@ -1026,9 +1214,15 @@ function InteractivePads({
       >
         <boxGeometry args={[5.6, 0.36, 0.72]} />
         <meshBasicMaterial
-          color="#ffe066"
+          color={selection.kind === 'factory' && selection.id === 'main_belt' ? '#ffe066' : '#ffc84a'}
           transparent
-          opacity={selection.kind === 'factory' && selection.id === 'main_belt' ? 0.22 : 0}
+          opacity={
+            selection.kind === 'factory' && selection.id === 'main_belt'
+              ? 0.26
+              : (hideout.factory.machines.main_belt ?? 0) <= 0
+                ? 0.14
+                : 0
+          }
           depthWrite={false}
         />
       </mesh>
@@ -1062,8 +1256,10 @@ function InteractivePads({
         )
       })}
 
-      {/* 5 Core Hideout building click zones */}
+      {/* 5 Core Hideout building click zones (show glowing build ring when Lv.0 so empty plots are clearly clickable!) */}
       {(Object.entries(BUILDING_COORDS) as [HideoutBuildingId, [number, number, number]][]).map(([bid, [x, , z]]) => {
+        const lvl = hideout.buildings[bid] ?? 0
+        const built = lvl > 0
         const selected = selection.kind === 'building' && selection.id === bid
         const handleBldClick = (e: { stopPropagation: () => void; clientX: number; clientY: number }) => {
           e.stopPropagation()
@@ -1071,14 +1267,20 @@ function InteractivePads({
         }
         return (
           <group key={`bld-${bid}`} position={[x, 0.22, z]}>
-            {selected && (
-              <mesh rotation={[-Math.PI / 2, 0, 0]}>
-                <ringGeometry args={[0.82, 1.02, 24]} />
-                <meshBasicMaterial color="#ffe066" transparent opacity={0.92} depthWrite={false} toneMapped={false} />
+            {(selected || !built) && (
+              <mesh rotation={[-Math.PI / 2, 0, 0]} onClick={handleBldClick}>
+                <ringGeometry args={[0.76, 0.98, 24]} />
+                <meshBasicMaterial
+                  color={selected ? '#ffe066' : bid === 'campfire' ? '#ff9d42' : '#58f2dc'}
+                  transparent
+                  opacity={selected ? 0.95 : bid === 'campfire' ? 0.72 : 0.48}
+                  depthWrite={false}
+                  toneMapped={false}
+                />
               </mesh>
             )}
-            <mesh position={[0, 0.85, 0]} onClick={handleBldClick}>
-              <cylinderGeometry args={[0.9, 0.9, 1.8, 10]} />
+            <mesh position={[0, built ? 0.85 : 0.45, 0]} onClick={handleBldClick}>
+              <cylinderGeometry args={[0.92, 0.92, built ? 1.8 : 0.95, 10]} />
               <meshBasicMaterial transparent opacity={0} depthWrite={false} />
             </mesh>
           </group>
@@ -1313,10 +1515,19 @@ export function HideoutScene3D({
             />
           )}
 
-          {/* World, Evolving Castle/Campfire, Factory, Repair House, Towers & Workers */}
+          {/* World, Evolving Castle/Campfire, Core Houses, Dual Belts, Factory, Repair House, Towers & Workers */}
           <ArenaArtLayer kind="table" renderOrder={1} solidSurface>
             <StaticSplatWorld sector={activeSector} />
             {isCamp && <SplatCampfireFortress level={hideout.buildings.campfire} damaged={coreHp < coreMaxHp * 0.4} />}
+            {isCamp && CORE_HOUSE_IDS.map((bid) => (
+              <SplatCoreBuilding key={`ch-${bid}`} id={bid} level={hideout.buildings[bid] ?? 0} />
+            ))}
+            {isCamp && (
+              <SplatConveyorBelt kind="shard_belt" level={hideout.factory.machines.shard_belt ?? 0} efficiency={grid.efficiency} />
+            )}
+            {isCamp && (
+              <SplatConveyorBelt kind="main_belt" level={hideout.factory.machines.main_belt ?? 0} efficiency={grid.efficiency} />
+            )}
             {isCamp && TOWER_PAD_COORDS.map((pos, idx) => {
               const t = hideout.towers[idx]
               return t ? (
@@ -1340,7 +1551,7 @@ export function HideoutScene3D({
                 efficiency={grid.efficiency}
               />
             ))}
-            {isCamp && <BeltCargoItems machines={hideout.factory.machines} efficiency={grid.efficiency} />}
+            {isCamp && <BeltCargoItems hideout={hideout} efficiency={grid.efficiency} />}
             {!isCamp && sectorSlots.map((slot) => (
               <SplatSectorBuilding
                 key={`sb-${slot.id}`}
@@ -1353,7 +1564,14 @@ export function HideoutScene3D({
             ))}
             {!isCamp && <SectorExportBelt active={sectorBeltBuilt} color={SECTOR_DEFS[activeSector].themeColor} />}
             {visibleWorkers.map((w) => (
-              <SplatGathererWorker key={`wk-${w.role}-${w.idx}`} role={w.role} index={w.idx} sector={activeSector} />
+              <SplatGathererWorker
+                key={`wk-${w.role}-${w.idx}`}
+                role={w.role}
+                index={w.idx}
+                sector={activeSector}
+                shardBeltBuilt={(hideout.factory.machines.shard_belt ?? 0) > 0}
+                mainBeltBuilt={(hideout.factory.machines.main_belt ?? 0) > 0}
+              />
             ))}
           </ArenaArtLayer>
 
@@ -1440,7 +1658,9 @@ export function HideoutScene3D({
         </span>
         {isCamp && (
           <span className={`hideout-chip ${coreHp < coreMaxHp * 0.45 ? 'is-warn' : ''}`}>
-            🏰 Linnoitus Lv.{hideout.buildings.campfire}: {coreHp}/{coreMaxHp} HP
+            {hideout.buildings.campfire <= 0
+              ? `🏗️ Keskustontti (Lv.0): ${coreHp}/${coreMaxHp} HP`
+              : `🏰 Linnoitus Lv.${hideout.buildings.campfire}: ${coreHp}/${coreMaxHp} HP`}
           </span>
         )}
         {isCamp && <span className="hideout-chip">🛡️ Torjutut: {kills}</span>}

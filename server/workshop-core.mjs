@@ -3677,13 +3677,20 @@ export function createWorkshopEngine({
         if (!HIDEOUT_BUILDING_IDS.includes(buildingId)) {
           return { status: 400, body: { error: 'Tuntematon rakennus.' } }
         }
-        const curLvl = hideout.buildings[buildingId] ?? 1
+        const curLvl = hideout.buildings[buildingId] ?? 0
         if (curLvl >= MAX_HIDEOUT_LEVEL) {
           return { status: 409, body: { error: 'Rakennus on jo enimmäistasolla.' } }
         }
         const nextLvl = curLvl + 1
         if (buildingId !== 'campfire' && nextLvl > hideout.buildings.campfire) {
-          return { status: 409, body: { error: `Päivitä ensin Nuotioalttari tasolle ${nextLvl}.` } }
+          return {
+            status: 409,
+            body: {
+              error: hideout.buildings.campfire <= 0
+                ? 'Rakenna ensin keskirakennus (🏰 Nuotioalttari Lv.1)!'
+                : `Päivitä ensin Nuotioalttari tasolle ${nextLvl}.`,
+            },
+          }
         }
         const cost = upgradeCost(buildingId, curLvl)
         if (!cost) return { status: 409, body: { error: 'Rakennusta ei voi päivittää.' } }
@@ -3710,6 +3717,9 @@ export function createWorkshopEngine({
       }
 
       if (actionKind === 'start_patrol') {
+        if ((hideout.buildings.patrol ?? 0) < 1) {
+          return { status: 409, body: { error: 'Rakenna ensin 🧭 Partiokartta (Lv.1) tukikohtaan!' } }
+        }
         if (hideout.patrol) return { status: 409, body: { error: 'Partioretki on jo käynnissä.' } }
         const mission = PATROL_MISSIONS.find((m) => m.id === input?.missionId)
         if (!mission) return { status: 400, body: { error: 'Tuntematon partioretki.' } }
@@ -3793,6 +3803,9 @@ export function createWorkshopEngine({
       }
 
       if (actionKind === 'craft_repair') {
+        if ((hideout.buildings.forge ?? 0) < 1) {
+          return { status: 409, body: { error: 'Rakenna ensin ⚒️ Kätköpaja (Lv.1) korjauskittejä varten!' } }
+        }
         const targetId = typeof input?.targetId === 'string' ? input.targetId : ''
         const target = profile.heroes.find((r) => r.hero.id === targetId)
         if (!target) return { status: 409, body: { error: 'Hahmokorttia ei löytynyt.' } }
@@ -3836,6 +3849,9 @@ export function createWorkshopEngine({
       }
 
       if (actionKind === 'craft_chest') {
+        if ((hideout.buildings.vault ?? 0) < 1) {
+          return { status: 409, body: { error: 'Rakenna ensin 🦉 Aarrekomero (Lv.1) arkkujen kokoamiseen!' } }
+        }
         if (hideout.chestFragments < CHEST_SHARDS_PER_CHEST) {
           return { status: 409, body: { error: `Tarvitset ${CHEST_SHARDS_PER_CHEST} arkun palasta.` } }
         }
@@ -3853,6 +3869,9 @@ export function createWorkshopEngine({
       }
 
       if (actionKind === 'refine_dust') {
+        if ((hideout.buildings.forge ?? 0) < 1) {
+          return { status: 409, body: { error: 'Rakenna ensin ⚒️ Kätköpaja (Lv.1) pölyn jalostamiseen!' } }
+        }
         if (hideout.shards < DUST_REFINE_SHARD_COST) {
           return { status: 409, body: { error: `Tarvitset ${DUST_REFINE_SHARD_COST} sirpaletta.` } }
         }
@@ -4033,6 +4052,15 @@ export function createWorkshopEngine({
       if (actionKind === 'hire_worker') {
         const workerId = typeof input?.workerId === 'string' ? input.workerId : ''
         if (!WORKER_IDS.includes(workerId)) return { status: 400, body: { error: 'Tuntematon keräilijä.' } }
+        if (workerId === 'shard_miner' && (hideout.buildings.mine ?? 0) < 1) {
+          return { status: 409, body: { error: 'Rakenna ensin ⛏️ Sirpalekaivos (Lv.1), jotta voit palkata Sirpalekaivajia!' } }
+        }
+        if (workerId === 'ore_hauler' && (hideout.factory.machines.depot ?? 0) < 1 && (hideout.factory.machines.extractor ?? 0) < 1) {
+          return { status: 409, body: { error: 'Rakenna ensin 📥 Keräysasema tai 🪨 Malmikaivuri, jotta voit palkata Malminkantajia!' } }
+        }
+        if (workerId === 'rune_collector' && (hideout.factory.machines.depot ?? 0) < 1 && (hideout.buildings.forge ?? 0) < 1) {
+          return { status: 409, body: { error: 'Rakenna ensin 📥 Keräysasema tai ⚒️ Kätköpaja, jotta voit palkata Riimunkerääjiä!' } }
+        }
         const def = WORKER_DEFS[workerId]
         const curCount = hideout.workers[workerId] ?? 0
         if (curCount >= def.maxCount) return { status: 409, body: { error: `${def.name} on jo maksimimäärässä (${def.maxCount}).` } }

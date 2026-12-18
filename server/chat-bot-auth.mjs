@@ -350,6 +350,9 @@ export function createChatBotManager({
   let kickPublicKey = null
   let kickKeyUpdated = 0
   let kickSubscriptionId = null
+  let kickSubError = null
+  let kickLastWebhookAt = null
+  let kickLastDropReason = null
   let kickRefreshPromise = null
   const kickSeen = new Map()
 
@@ -404,7 +407,9 @@ export function createChatBotManager({
     kickGrant = grant
     writeTokenFile(dir, 'kick', grant)
     // Best-effort webhook subscription (works if Kick app has webhook URL configured; sending works either way).
-    void ensureKickSubscription(grant.access_token, userId).catch(() => {})
+    await ensureKickSubscription(grant.access_token, kickChannelId()).catch((err) => {
+      kickSubError = err instanceof Error ? err.message : 'Kick-webhook-tilaus epäonnistui.'
+    })
     return grant
   }
 
@@ -423,22 +428,35 @@ export function createChatBotManager({
   }
 
   async function ensureKickSubscription(accessToken, broadcasterId) {
+    const targetId = Number(broadcasterId || kickChannelId())
+    if (!Number.isSafeInteger(targetId) || targetId <= 0) {
+      kickSubError = 'Kick-kanavan ID puuttuu.'
+      return null
+    }
+    kickSubError = null
     const existing = await kickRequest('events/subscriptions', accessToken)
     const match = Array.isArray(existing) ? existing.find(row =>
-      row.event === KICK_EVENT && row.version === 1 && row.method === 'webhook' && row.broadcaster_user_id === broadcasterId) : null
+      row.event === KICK_EVENT && Number(row.version) === 1 && row.method === 'webhook' && Number(row.broadcaster_user_id) === targetId) : null
     if (match?.id) {
       kickSubscriptionId = match.id
       return match.id
     }
     const created = await kickRequest('events/subscriptions', accessToken, {
+      broadcaster_user_id: targetId,
       events: [{ name: KICK_EVENT, version: 1 }],
       method: 'webhook',
     })
-    const row = Array.isArray(created) ? created.find(r => r.name === KICK_EVENT && r.version === 1) : null
+    const row = Array.isArray(created) ? created.find(r => r.name === KICK_EVENT && Number(r.version) === 1) : null
+    if (row?.error) {
+      kickSubscriptionId = null
+      kickSubError = String(row.error)
+      return null
+    }
     if (row?.subscription_id) {
       kickSubscriptionId = row.subscription_id
       return row.subscription_id
     }
+    kickSubError = 'Kick ei palauttanut webhook-tilauksen tunnusta (tarkista Kick-sovelluksen Webhook-asetus).'
     return null
   }
 
@@ -521,6 +539,9 @@ export function createChatBotManager({
         available: kickAvailable,
         connected: Boolean(kickAvailable && kickGrant?.access_token),
         listening: Boolean(kickSubscriptionId),
+        subscriptionError: kickSubError,
+        lastWebhookAt: kickLastWebhookAt,
+        lastDropReason: kickLastDropReason,
         messagesEnabled: kickMessagesEnabled,
         name: kickGrant?.name ?? null,
         channelId: kickChannelId() ?? null,
@@ -615,7 +636,26 @@ export function createChatBotManager({
       twitchChannelCache = null
       persistSettings()
       if (started && twitchAvailable && twitchGrant?.access_token) void connectTwitchSocket()
+      if (kickAvailable && kickGrant?.access_token) {
+        kickSubscriptionId = null
+        await kickAccessToken()
+          .then(token => ensureKickSubscription(token, kickChannelId()))
+          .catch((err) => { kickSubError = err instanceof Error ? err.message : 'Kick-webhook-tilaus epäonnistui.' })
+      }
       return new Response(JSON.stringify({ ok: true, status: statusPayload() }), { status: 200, headers })
+    }
+    if (action === 'resubscribe' && provider === 'kick') {
+      if (!kickAvailable || !kickGrant?.access_token) {
+        return new Response(JSON.stringify({ error: 'Kick ei ole yhdistetty.' }), { status: 400, headers })
+      }
+      kickSubscriptionId = null
+      try {
+        const token = await kickAccessToken()
+        await ensureKickSubscription(token, kickChannelId())
+      } catch (err) {
+        kickSubError = err instanceof Error ? err.message : 'Kick-webhook-tilaus epäonnistui.'
+      }
+      return new Response(JSON.stringify({ ok: Boolean(kickSubscriptionId), error: kickSubError, status: statusPayload() }), { status: 200, headers })
     }
     if (action === 'messages') {
       const enabled = body?.enabled !== false
@@ -637,6 +677,9 @@ export function createChatBotManager({
       } else if (provider === 'kick') {
         kickGrant = null
         kickSubscriptionId = null
+        kickSubError = null
+        kickLastWebhookAt = null
+        kickLastDropReason = null
         removeTokenFile(dir, 'kick')
       } else {
         return new Response(JSON.stringify({ error: 'Tuntematon palvelu.' }), { status: 400, headers })
@@ -686,17 +729,37 @@ export function createChatBotManager({
     } catch {
       return new Response(null, { status: 503 })
     }
-    if (header('Type') !== KICK_EVENT || header('Version') !== '1') return new Response(null, { status: 204 })
-    const data = JSON.parse(body.toString('utf8'))
-    const content = cleanChatText(data?.content)
+    if (header('Type') !== KICK_EVENT || Number(header('Version')) !== 1) return new Response(null, { status: 204 })
+    let data
+    try { data = JSON.parse(body.toString('utf8')) } catch {
+      return new Response(null, { status: 400 })
+    }
+    kickLastWebhookAt = curNow
+    const content = cleanChatText(data?.content ?? data?.message?.content)
     const sender = data?.sender
     const messageId = data?.message_id
-    const at = Date.parse(data?.created_at)
-    if (data?.broadcaster?.user_id !== kickChannelId() ||
-        sender?.is_anonymous !== false || !Number.isSafeInteger(sender?.user_id) || sender.user_id <= 0 ||
-        !nonempty(messageId) || !fresh(at)) {
+    const parsedAt = Date.parse(data?.created_at)
+    const headerAt = Date.parse(timestamp)
+    const at = Number.isFinite(parsedAt) ? parsedAt : headerAt
+    const broadcasterId = Number(data?.broadcaster?.user_id)
+    const expectedChannelId = Number(kickChannelId())
+    const senderId = Number(sender?.user_id)
+    if (broadcasterId !== expectedChannelId) {
+      kickLastDropReason = `Kanava-ID ei täsmää (saatiin ${broadcasterId || '?'}, odotettiin ${expectedChannelId || '?'})`
       return new Response(null, { status: 204 })
     }
+    if (sender?.is_anonymous === true || !Number.isSafeInteger(senderId) || senderId <= 0 ||
+        !nonempty(messageId) || !fresh(at)) {
+      kickLastDropReason = sender?.is_anonymous === true
+        ? 'Anonyymi lähettäjä'
+        : !Number.isSafeInteger(senderId) || senderId <= 0
+          ? 'Puuttuva lähettäjän user_id'
+          : !nonempty(messageId)
+            ? 'Puuttuva message_id'
+            : 'Vanhentunut aikaleima'
+      return new Response(null, { status: 204 })
+    }
+    kickLastDropReason = null
     for (const [k, until] of kickSeen) {
       if (until > curNow) break
       kickSeen.delete(k)
@@ -704,11 +767,11 @@ export function createChatBotManager({
     if (kickSeen.has(messageId)) return new Response(null, { status: 204 })
     kickSeen.set(messageId, curNow + 330000)
     try {
-      const name = typeof sender.username === 'string' ? sender.username : ''
+      const name = typeof sender.username === 'string' ? sender.username : (typeof sender.slug === 'string' ? sender.slug : '')
       const cmd = chatCommandToken(content)
-      if (cmd === '!join') await onJoin?.({ id: String(sender.user_id), name, messageId, at, provider: 'kick' })
-      else if (cmd === '!claim' || cmd === '!claim!') await onClaim?.({ id: String(sender.user_id), name, messageId, at, provider: 'kick' })
-      else await onMessage?.({ id: String(sender.user_id), name, text: content, messageId, at, provider: 'kick' })
+      if (cmd === '!join') await onJoin?.({ id: String(senderId), name, messageId, at, provider: 'kick' })
+      else if (cmd === '!claim' || cmd === '!claim!') await onClaim?.({ id: String(senderId), name, messageId, at, provider: 'kick' })
+      else await onMessage?.({ id: String(senderId), name, text: content, messageId, at, provider: 'kick' })
       return new Response(null, { status: 204 })
     } catch {
       kickSeen.delete(messageId)
@@ -722,7 +785,9 @@ export function createChatBotManager({
       started = true
       if (twitchAvailable && twitchGrant?.access_token) void connectTwitchSocket()
       if (kickAvailable && kickGrant?.access_token) {
-        void kickAccessToken().then(token => ensureKickSubscription(token, kickGrant.user_id)).catch(() => {})
+        void kickAccessToken()
+          .then(token => ensureKickSubscription(token, kickChannelId()))
+          .catch((err) => { kickSubError = err instanceof Error ? err.message : 'Kick-webhook-tilaus epäonnistui.' })
       }
     },
     stop() {

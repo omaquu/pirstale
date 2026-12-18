@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { generateKeyPairSync, sign } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -149,4 +150,113 @@ test('chat-bot-auth enforces admin token, persists Twitch and Kick grants, and s
   }), cors)
   assert.equal(discRes.status, 200)
   assert.deepEqual(reloaded.connectedProviders(), ['kick'])
+})
+
+test('Kick webhook delivers !join, !claim and chat commands even when optional fields are omitted', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'pirstale-kick-wh-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
+  const pubPem = publicKey.export({ type: 'spki', format: 'pem' })
+
+  const joins = []
+  const claims = []
+  const messages = []
+  const subPosts = []
+  const fakeFetch = async (url, opts) => {
+    const u = String(url)
+    if (u === 'https://id.kick.com/oauth/token') {
+      return Response.json({ access_token: 'kk-acc', refresh_token: 'kk-ref', expires_in: 3600 })
+    }
+    if (u === 'https://api.kick.com/public/v1/users') {
+      return Response.json({ data: [{ user_id: 777, name: 'omaquu' }] })
+    }
+    if (u === 'https://api.kick.com/public/v1/events/subscriptions') {
+      if (opts?.method === 'POST') {
+        subPosts.push(JSON.parse(opts.body))
+        return Response.json({ data: [{ name: 'chat.message.sent', version: 1, subscription_id: 'sub-777' }] })
+      }
+      return Response.json({ data: [] })
+    }
+    if (u === 'https://api.kick.com/public/v1/public-key') {
+      return Response.json({ data: { public_key: pubPem } })
+    }
+    throw new Error('Unexpected fetch: ' + u)
+  }
+
+  const env = {
+    PIRSTALE_ADMIN_TOKEN: 'admin-tok',
+    PIRSTALE_CHAT_BOT_DIR: dir,
+    KICK_CLIENT_ID: 'kk-client',
+    KICK_CLIENT_SECRET: 'kk-secret',
+  }
+  const mgr = createChatBotManager({
+    env,
+    fetchImpl: fakeFetch,
+    WebSocketImpl: null,
+    onJoin: e => joins.push(e),
+    onClaim: e => claims.push(e),
+    onMessage: e => messages.push(e),
+  })
+  const adminHeaders = { 'Content-Type': 'application/json', 'X-Pirstale-Admin': 'admin-tok' }
+  const connRes = await mgr.handleAdminRequest(new Request('http://127.0.0.1/api/workshop/table?chat_bot=1', {
+    method: 'POST', headers: adminHeaders,
+    body: JSON.stringify({ action: 'connect', provider: 'kick', code: 'kk-code', verifier: 'b'.repeat(64) }),
+  }), cors)
+  assert.equal(connRes.status, 200)
+  const connBody = await connRes.json()
+  assert.equal(connBody.status.kick.listening, true)
+  assert.equal(subPosts[0]?.broadcaster_user_id, 777)
+
+  const signedWebhook = (msgId, payload) => {
+    const ts = new Date().toISOString()
+    const bodyStr = JSON.stringify(payload)
+    const sig = sign('RSA-SHA256', Buffer.from(`${msgId}.${ts}.${bodyStr}`), privateKey).toString('base64')
+    return new Request('https://pirstale-api.omaquu.com/api/workshop/table?kick_webhook=1', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Kick-Event-Message-Id': msgId,
+        'Kick-Event-Message-Timestamp': ts,
+        'Kick-Event-Type': 'chat.message.sent',
+        'Kick-Event-Version': '1',
+        'Kick-Event-Signature': sig,
+      },
+      body: bodyStr,
+    })
+  }
+
+  // !join with omitted is_anonymous and omitted created_at (fallback to signed timestamp)
+  const r1 = await mgr.handleKickWebhook(signedWebhook('m-join-1', {
+    message_id: 'm-join-1',
+    broadcaster: { user_id: 777 },
+    sender: { user_id: 9001, username: 'KickSankari' },
+    content: '!join',
+  }))
+  assert.equal(r1.status, 204)
+  assert.equal(joins.length, 1)
+  assert.equal(joins[0].id, '9001')
+  assert.equal(joins[0].name, 'KickSankari')
+  assert.equal(joins[0].provider, 'kick')
+
+  // !claim
+  const r2 = await mgr.handleKickWebhook(signedWebhook('m-claim-1', {
+    message_id: 'm-claim-1',
+    broadcaster: { user_id: 777 },
+    sender: { user_id: 9001, username: 'KickSankari', is_anonymous: false },
+    content: '!CLAIM',
+    created_at: new Date().toISOString(),
+  }))
+  assert.equal(r2.status, 204)
+  assert.equal(claims.length, 1)
+
+  // !boss command routes to onMessage
+  const r3 = await mgr.handleKickWebhook(signedWebhook('m-boss-1', {
+    message_id: 'm-boss-1',
+    broadcaster: { user_id: 777 },
+    sender: { user_id: 9001, username: 'KickSankari', is_anonymous: false },
+    content: '!boss',
+  }))
+  assert.equal(r3.status, 204)
+  assert.equal(messages.length, 1)
+  assert.equal(messages[0].text, '!boss')
 })

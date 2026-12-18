@@ -85,7 +85,21 @@ type BotStatus = {
   redirect: string
   messagesEnabled?: boolean
   twitch: { available: boolean; connected: boolean; listening: boolean; messagesEnabled?: boolean; login: string | null; channel?: string | null; clientId: string | null; authorize: string; scope: string }
-  kick: { available: boolean; connected: boolean; listening: boolean; messagesEnabled?: boolean; name: string | null; channelSetting?: string; clientId: string | null; authorize: string; scope: string }
+  kick: {
+    available: boolean
+    connected: boolean
+    listening: boolean
+    subscriptionError?: string | null
+    lastWebhookAt?: number | null
+    lastDropReason?: string | null
+    messagesEnabled?: boolean
+    name: string | null
+    channelId?: number | null
+    channelSetting?: string
+    clientId: string | null
+    authorize: string
+    scope: string
+  }
 }
 const BOT_PENDING_KEY = 'pirstale.chatbot.pending'
 const BOT_ENDPOINT = '/api/workshop/table?chat_bot=1'
@@ -185,13 +199,15 @@ export function ChatBotCard() {
     setBusy(false)
   }
 
-  async function act(action: 'disconnect' | 'test', provider?: BotProvider) {
+  async function act(action: 'disconnect' | 'test' | 'resubscribe', provider?: BotProvider) {
     setBusy(true)
     const res = await botCall({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, provider: provider ?? 'both' }) })
     if (res.body?.status) setStatus(res.body.status)
     if (action === 'test') {
       const r = res.body?.results as Record<string, { ok: boolean; error?: string }> | undefined
       setMessage(r ? Object.entries(r).map(([k, v]) => `${k}: ${v.ok ? 'viesti lähti chattiin ✔' : v.error}`).join(' · ') : res.body?.error ?? '')
+    } else if (action === 'resubscribe') {
+      setMessage(res.body?.ok ? 'Kick-webhook-kuuntelu aktivoitu ✔ (!join, !claim, komennot).' : (res.body?.error ?? 'Kick-webhook-tilaus epäonnistui.'))
     } else setMessage(res.ok ? 'Chattibotti irrotettu.' : res.body?.error ?? '')
     setBusy(false)
   }
@@ -235,7 +251,10 @@ export function ChatBotCard() {
           return (
             <span key={provider} style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
               <b>{label}:</b>
-              {info.connected ? <span className="pill-active">Yhdistetty · {who}{provider === 'twitch' && status!.twitch.channel && status!.twitch.channel !== who ? ` → kanava ${status!.twitch.channel}` : ''}</span> : <span className="pill-subtle">{info.available ? 'Ei yhdistetty' : 'Avaimet puuttuvat'}</span>}
+              {info.connected ? <span className="pill-active">Yhdistetty · {who}{provider === 'twitch' && status!.twitch.channel && status!.twitch.channel !== who ? ` → kanava ${status!.twitch.channel}` : ''}{provider === 'kick' ? (info.listening ? ' · 🎧 kuuntelee' : ' · ⚠️ ei webhook-tilausta') : ''}</span> : <span className="pill-subtle">{info.available ? 'Ei yhdistetty' : 'Avaimet puuttuvat'}</span>}
+              {provider === 'kick' && info.connected && (
+                <button type="button" disabled={busy} onClick={() => void act('resubscribe', 'kick')}>Aktivoi kuuntelu</button>
+              )}
               <button type="button" className="primary" disabled={busy || !info.available} onClick={() => void connect(provider)}>
                 {info.connected ? 'Kirjaudu uudelleen' : `Kirjaudu ${label}illä`}
               </button>
@@ -258,7 +277,14 @@ export function ChatBotCard() {
           <button type="button" disabled={busy || (twLogin === null && kickId === null)} onClick={() => void saveChannel()}>Tallenna kanavat</button>
         </div>
       )}
-      {status && <small style={{ color: '#c8b4dc' }}>Kick: !claim-kuuntelu vaatii Kick-sovelluksen Webhook-osoitteeksi <code>https://pirstale-api.omaquu.com/api/workshop/table?kick_webhook=1</code>. Redirect-osoite molemmissa: <code>{status.redirect}</code></small>}
+      {status && <small style={{ color: '#c8b4dc' }}>Kick: chattikomennot (!join, !claim, !boss, !open) vaativat Kick-sovelluksen Webhook-osoitteeksi <code>https://pirstale-api.omaquu.com/api/workshop/table?kick_webhook=1</code> (myös <code>/api/chat/kick</code> toimii). Redirect-osoite molemmissa: <code>{status.redirect}</code></small>}
+      {status?.kick.connected && (status.kick.subscriptionError || status.kick.lastDropReason || status.kick.lastWebhookAt) && (
+        <small style={{ display: 'block', marginTop: 4, color: status.kick.subscriptionError || status.kick.lastDropReason ? '#ffb4b4' : '#9ee7c5' }}>
+          Kick-tila: {status.kick.subscriptionError ? `Webhook-tilausvirhe: ${status.kick.subscriptionError}` : status.kick.listening ? 'Webhook-tilaus aktiivinen' : 'Ei webhook-tilausta'}
+          {status.kick.lastWebhookAt ? ` · viimeisin viesti vastaanotettu ${new Date(status.kick.lastWebhookAt).toLocaleTimeString('fi-FI')}` : ''}
+          {status.kick.lastDropReason ? ` · ohitettu: ${status.kick.lastDropReason}` : ''}
+        </small>
+      )}
       {message && <p className="admin-notice" role="status">{message}</p>}
     </article>
   )

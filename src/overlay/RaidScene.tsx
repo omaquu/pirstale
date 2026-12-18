@@ -1682,6 +1682,9 @@ export function RaidScene({
         <Suspense fallback={null}>
           {slots.map((slot, index) => {
           const tf = cardTransform(index, count)
+          const cardPosition: [number, number, number] = casino
+            ? [tf.position[0], tf.position[1] + 0.075, tf.position[2]]
+            : tf.position
           return (
             <SeaFloatGroup key={slot.id} active={legacySea} index={slotIndexFor(index,count)}>
               <HologramCard
@@ -1689,7 +1692,7 @@ export function RaidScene({
                   card={slot.card}
                   weapon={slot.draft.weapon}
                   wear={slot.wear}
-                  position={tf.position}
+                  position={cardPosition}
                   rotation={tf.rotation}
                   scale={tf.scale}
                   faceDown={slot.faceDown}

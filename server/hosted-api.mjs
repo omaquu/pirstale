@@ -107,7 +107,9 @@ async function handleChatJoin(event, fallbackProvider) {
       return
     }
     await viewerChests?.handleMessage({ id: event.id, name: cleanName, text: '!boss', provider: src })
-  } catch {}
+  } catch (err) {
+    console.error('chat_join_failed', src, err instanceof Error ? err.message : err)
+  }
 }
 const chats = new Map()
 let chat, drops, dropTimer
@@ -469,7 +471,8 @@ const server = createServer({ requestTimeout: 15000, headersTimeout: 10000 }, as
     const isServerUpdate = url.pathname === '/api/admin/server-update'
       || (url.pathname === '/api/workshop/table' && url.searchParams.has('server_update'))
     const isChatBot = url.pathname === '/api/workshop/table' && url.searchParams.has('chat_bot')
-    const isKickWebhook = url.pathname === '/api/workshop/table' && url.searchParams.has('kick_webhook')
+    const isKickWebhook = (url.pathname === '/api/workshop/table' && url.searchParams.has('kick_webhook'))
+      || (url.pathname === '/api/chat/kick' && method === 'POST' && !chatHandler)
     const response = isServerUpdate
       ? await serverUpdater.handle(request, corsHeaders(request))
       : isChatBot

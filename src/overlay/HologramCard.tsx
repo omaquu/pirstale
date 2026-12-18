@@ -624,7 +624,7 @@ export const HologramCard = memo(function HologramCard({
   return (
     <group>
       {/* Diegetic tabletop drop-shadow & embedded status/HP/buff sockets mounted FLUSH on the tabletop surface! */}
-      <group position={[position[0], 0.025, position[2]]} rotation={rotation} scale={scale}>
+      <group position={[position[0], Math.max(0.025, position[1] - 0.011), position[2]]} rotation={rotation} scale={scale}>
         {showTableShadow && <mesh position-z={-0.002} renderOrder={4}>
           <planeGeometry args={[width * 1.07, height * 1.05]} />
           <meshBasicMaterial

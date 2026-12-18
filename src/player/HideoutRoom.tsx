@@ -237,6 +237,7 @@ export default function HideoutRoom({ profileId, state, onStateChange }: Props) 
   const [towerHpSnap, setTowerHpSnap] = useState<number[]>(() => Array(TOWER_PAD_COUNT).fill(100))
   const [manualRepairPad, setManualRepairPad] = useState<{ padIndex: number; seq: number } | null>(null)
   const [selection, setSelection] = useState<HideoutSelection>({ kind: 'tower', padIndex: 0 })
+  const [popoverAnchor, setPopoverAnchor] = useState<{ x: number; y: number } | null>(null)
   const [selectedHeroes, setSelectedHeroes] = useState<string[]>([])
   const [selectedMission, setSelectedMission] = useState<string>(PATROL_MISSIONS[0].id)
   const [busy, setBusy] = useState(false)
@@ -245,7 +246,9 @@ export default function HideoutRoom({ profileId, state, onStateChange }: Props) 
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000)
-    return () => window.clearInterval(timer)
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setPopoverAnchor(null) }
+    window.addEventListener('keydown', onKey)
+    return () => { window.clearInterval(timer); window.removeEventListener('keydown', onKey) }
   }, [])
 
   const hideout: HideoutState = useMemo(
@@ -308,8 +311,9 @@ export default function HideoutRoom({ profileId, state, onStateChange }: Props) 
     }
   }
 
-  function handleSceneSelect(sel: HideoutSelection) {
+  function handleSceneSelect(sel: HideoutSelection, anchor?: { x: number; y: number }) {
     setSelection(sel)
+    if (anchor) setPopoverAnchor(anchor)
     if (sel.kind === 'tower') setSubTab('towers')
     else if (sel.kind === 'factory') setSubTab('factory')
     else if (sel.kind === 'sector_building') setSubTab('sectors')
@@ -318,6 +322,7 @@ export default function HideoutRoom({ profileId, state, onStateChange }: Props) 
   }
 
   function handleSelectSector(sector: SectorId) {
+    setPopoverAnchor(null)
     if (unlockedSectors.includes(sector)) {
       setActiveSector(sector)
       if (sector !== 'camp') setSubTab('sectors')
@@ -325,6 +330,264 @@ export default function HideoutRoom({ profileId, state, onStateChange }: Props) 
       setSubTab('sectors')
       setFeedback(`🔒 ${SECTOR_DEFS[sector].name} on vielä lukittu — katso avaamisehdot Neliöt & Laajennus -välilehdeltä!`)
     }
+  }
+
+  function renderWorldPopover() {
+    if (!popoverAnchor) return null
+    const style = { left: `${popoverAnchor.x}px`, top: `${popoverAnchor.y}px` }
+
+    if (selection.kind === 'tower') {
+      const idx = selection.padIndex
+      const built = hideout.towers[idx]
+      const hp = towerHpSnap[idx] ?? 100
+      return (
+        <div className="hideout-world-popover" style={style} role="dialog" aria-label={`Tornipaikka ${idx + 1}`}>
+          <div className="hideout-popover-head">
+            <strong>
+              {built
+                ? `${TOWER_DEFS[built.type].icon} ${TOWER_DEFS[built.type].name} Lv.${built.level}`
+                : `🏰 Tornipaikka ${idx + 1} (${PAD_LABELS[idx]})`}
+            </strong>
+            <button type="button" className="hideout-popover-close" onClick={() => setPopoverAnchor(null)} aria-label="Sulje">✕</button>
+          </div>
+          {built ? (
+            <>
+              <div className="hideout-popover-meta">
+                <span>Kunto: <strong>{hp}% HP</strong></span>
+                <span>⚡ {TOWER_DEFS[built.type].mw * built.level} MW</span>
+              </div>
+              {(() => {
+                const upCost = towerBuildCost(built.type, built.level)
+                if (!upCost) return <div className="hideout-maxed">✦ Maksimitaso (Lv.{MAX_TOWER_LEVEL})</div>
+                const canUp = hideout.shards >= upCost.shards && hideout.factory.ingots >= upCost.ingots
+                return (
+                  <div className="hideout-popover-row">
+                    <div className="hideout-cost-row">
+                      <span className={hideout.shards >= upCost.shards ? 'ok' : 'low'}>💎 {upCost.shards}</span>
+                      <span className={hideout.factory.ingots >= upCost.ingots ? 'ok' : 'low'}>🧱 {upCost.ingots}</span>
+                    </div>
+                    <button
+                      type="button"
+                      className="hideout-action-btn is-highlight"
+                      disabled={busy || !canUp}
+                      onClick={() => void runHideoutAction({ kind: 'build_tower', padIndex: idx })}
+                    >
+                      ⬆️ Lv.{built.level + 1}
+                    </button>
+                  </div>
+                )
+              })()}
+              <div className="hideout-popover-actions">
+                <button
+                  type="button"
+                  className="hideout-action-btn"
+                  disabled={hp >= 100}
+                  onClick={() => setManualRepairPad({ padIndex: idx, seq: Date.now() })}
+                >
+                  🔧 Korjaa
+                </button>
+                <button
+                  type="button"
+                  className="hideout-action-btn"
+                  disabled={busy}
+                  onClick={() => void runHideoutAction({ kind: 'demolish_tower', padIndex: idx })}
+                >
+                  🏚️ Pura
+                </button>
+              </div>
+            </>
+          ) : (
+            <div className="hideout-popover-list">
+              {TOWER_TYPES.map((tId) => {
+                const tt = tId as TowerType
+                const def = TOWER_DEFS[tt]
+                const cost = towerBuildCost(tt, 0)!
+                const canBuild = hideout.shards >= cost.shards && hideout.factory.ingots >= cost.ingots
+                return (
+                  <div key={tt} className="hideout-popover-row">
+                    <div>
+                      <strong>{def.icon} {def.name}</strong>
+                      <div className="hideout-cost-row">
+                        <span className={hideout.shards >= cost.shards ? 'ok' : 'low'}>💎 {cost.shards}</span>
+                        {cost.ingots > 0 && <span className={hideout.factory.ingots >= cost.ingots ? 'ok' : 'low'}>🧱 {cost.ingots}</span>}
+                        <span>⚡ {def.mw}MW</span>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className="hideout-action-btn is-highlight"
+                      disabled={busy || !canBuild}
+                      onClick={() => void runHideoutAction({ kind: 'build_tower', padIndex: idx, type: tt })}
+                    >
+                      Rakenna
+                    </button>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </div>
+      )
+    }
+
+    if (selection.kind === 'factory') {
+      const mid = selection.id
+      const def = FACTORY_MACHINES[mid]
+      const lvl = hideout.factory.machines[mid] ?? 0
+      const cost = factoryUpgradeCost(mid, lvl)
+      const canAfford = Boolean(
+        cost &&
+        hideout.shards >= cost.shards &&
+        hideout.factory.ingots >= cost.ingots &&
+        hideout.dust >= cost.dust,
+      )
+      const conduitLvl = hideout.factory.machines.repair_conduit ?? 0
+      const conduitCost = mid === 'repair_hub' && lvl >= 1 ? factoryUpgradeCost('repair_conduit', conduitLvl) : null
+      const canConduit = Boolean(
+        conduitCost &&
+        hideout.shards >= conduitCost.shards &&
+        hideout.factory.ingots >= conduitCost.ingots &&
+        hideout.dust >= conduitCost.dust,
+      )
+      return (
+        <div className="hideout-world-popover" style={style} role="dialog" aria-label={def.name}>
+          <div className="hideout-popover-head">
+            <strong>{def.icon} {def.name} Lv.{lvl}/{MAX_HIDEOUT_LEVEL}</strong>
+            <button type="button" className="hideout-popover-close" onClick={() => setPopoverAnchor(null)} aria-label="Sulje">✕</button>
+          </div>
+          <p className="hideout-popover-desc">{def.summary}</p>
+          <p className="hideout-card-effect">{def.effectByLevel(lvl)}</p>
+          {cost ? (
+            <div className="hideout-popover-row">
+              <div className="hideout-cost-row">
+                <span className={hideout.shards >= cost.shards ? 'ok' : 'low'}>💎 {cost.shards}</span>
+                {cost.ingots > 0 && <span className={hideout.factory.ingots >= cost.ingots ? 'ok' : 'low'}>🧱 {cost.ingots}</span>}
+                {cost.dust > 0 && <span className={hideout.dust >= cost.dust ? 'ok' : 'low'}>✨ {cost.dust}</span>}
+              </div>
+              <button
+                type="button"
+                className="hideout-action-btn is-highlight"
+                disabled={busy || !canAfford}
+                onClick={() => void runHideoutAction({ kind: 'upgrade_factory', machineId: mid })}
+              >
+                {mid === 'main_belt' ? (lvl === 0 ? 'Rakenna hihna' : `Pidennä Lv.${lvl + 1}`) : lvl === 0 ? 'Rakenna Lv.1' : `⬆️ Lv.${lvl + 1}`}
+              </button>
+            </div>
+          ) : (
+            <div className="hideout-maxed">✦ Maksimitaso</div>
+          )}
+          {conduitCost && (
+            <div className="hideout-popover-row hideout-popover-extra">
+              <div>
+                <strong>🔌 Korjauslinjastot Lv.{conduitLvl}</strong>
+                <div className="hideout-cost-row">
+                  <span className={hideout.shards >= conduitCost.shards ? 'ok' : 'low'}>💎 {conduitCost.shards}</span>
+                  {conduitCost.ingots > 0 && <span className={hideout.factory.ingots >= conduitCost.ingots ? 'ok' : 'low'}>🧱 {conduitCost.ingots}</span>}
+                  {conduitCost.dust > 0 && <span className={hideout.dust >= conduitCost.dust ? 'ok' : 'low'}>✨ {conduitCost.dust}</span>}
+                </div>
+              </div>
+              <button
+                type="button"
+                className="hideout-action-btn is-highlight"
+                disabled={busy || !canConduit}
+                onClick={() => void runHideoutAction({ kind: 'upgrade_factory', machineId: 'repair_conduit' })}
+              >
+                {conduitLvl === 0 ? 'Kytke linjat' : `⬆️ Lv.${conduitLvl + 1}`}
+              </button>
+            </div>
+          )}
+        </div>
+      )
+    }
+
+    if (selection.kind === 'building') {
+      const bid = selection.id
+      const def = HIDEOUT_BUILDINGS[bid]
+      const lvl = hideout.buildings[bid] ?? 1
+      const cost = upgradeCost(bid, lvl)
+      const lockedByCamp = bid !== 'campfire' && lvl + 1 > hideout.buildings.campfire
+      const canAfford = Boolean(
+        cost && !lockedByCamp &&
+        hideout.shards >= cost.shards &&
+        hideout.dust >= cost.dust &&
+        goldCents >= cost.goldCents,
+      )
+      return (
+        <div className="hideout-world-popover" style={style} role="dialog" aria-label={def.name}>
+          <div className="hideout-popover-head">
+            <strong>{def.icon} {def.name} Lv.{lvl}/{MAX_HIDEOUT_LEVEL}</strong>
+            <button type="button" className="hideout-popover-close" onClick={() => setPopoverAnchor(null)} aria-label="Sulje">✕</button>
+          </div>
+          <p className="hideout-popover-desc">{def.summary}</p>
+          <p className="hideout-card-effect">{def.effectByLevel(lvl)}</p>
+          {cost ? (
+            <div className="hideout-popover-row">
+              <div className="hideout-cost-row">
+                <span className={hideout.shards >= cost.shards ? 'ok' : 'low'}>💎 {cost.shards}</span>
+                <span className={hideout.dust >= cost.dust ? 'ok' : 'low'}>✨ {cost.dust}</span>
+                {cost.goldCents > 0 && <span className={goldCents >= cost.goldCents ? 'ok' : 'low'}>🪙 {fmtCoins(cost.goldCents)}</span>}
+              </div>
+              <button
+                type="button"
+                className="hideout-action-btn is-highlight"
+                disabled={busy || !canAfford}
+                onClick={() => void runHideoutAction({ kind: 'upgrade', buildingId: bid })}
+              >
+                {lockedByCamp ? `Vaatii Linnoitus Lv.${lvl + 1}` : `⬆️ Päivitä Lv.${lvl + 1}`}
+              </button>
+            </div>
+          ) : (
+            <div className="hideout-maxed">✦ Maksimitaso</div>
+          )}
+        </div>
+      )
+    }
+
+    if (selection.kind === 'sector_building') {
+      const sec = SECTOR_DEFS[selection.sectorId]
+      const b = sec.buildings.find((x) => x.id === selection.id)
+      if (!b) return null
+      const lvl = hideout.sectors?.buildings?.[b.id] ?? 0
+      const cost = sectorBuildingUpgradeCost(selection.sectorId, lvl)
+      const canAfford = Boolean(
+        cost &&
+        hideout.shards >= cost.shards &&
+        hideout.factory.ingots >= cost.ingots &&
+        hideout.dust >= cost.dust &&
+        hideout.factory.crystals >= cost.crystals,
+      )
+      return (
+        <div className="hideout-world-popover" style={style} role="dialog" aria-label={b.name}>
+          <div className="hideout-popover-head">
+            <strong>{b.icon} {b.name} Lv.{lvl}/{MAX_HIDEOUT_LEVEL}</strong>
+            <button type="button" className="hideout-popover-close" onClick={() => setPopoverAnchor(null)} aria-label="Sulje">✕</button>
+          </div>
+          <p className="hideout-popover-desc">{b.summary}</p>
+          <p className="hideout-card-effect">{b.effectByLevel(lvl)}</p>
+          {cost ? (
+            <div className="hideout-popover-row">
+              <div className="hideout-cost-row">
+                <span className={hideout.shards >= cost.shards ? 'ok' : 'low'}>💎 {cost.shards}</span>
+                {cost.ingots > 0 && <span className={hideout.factory.ingots >= cost.ingots ? 'ok' : 'low'}>🧱 {cost.ingots}</span>}
+                {cost.dust > 0 && <span className={hideout.dust >= cost.dust ? 'ok' : 'low'}>✨ {cost.dust}</span>}
+                {cost.crystals > 0 && <span className={hideout.factory.crystals >= cost.crystals ? 'ok' : 'low'}>🔷 {cost.crystals}</span>}
+              </div>
+              <button
+                type="button"
+                className="hideout-action-btn is-highlight"
+                disabled={busy || !canAfford}
+                onClick={() => void runHideoutAction({ kind: 'upgrade_sector_building', buildingId: b.id })}
+              >
+                {lvl === 0 ? 'Rakenna Lv.1' : `⬆️ Päivitä Lv.${lvl + 1}`}
+              </button>
+            </div>
+          ) : (
+            <div className="hideout-maxed">✦ Maksimitaso</div>
+          )}
+        </div>
+      )
+    }
+    return null
   }
 
   function togglePatrolHero(id: string) {
@@ -470,6 +733,8 @@ export default function HideoutRoom({ profileId, state, onStateChange }: Props) 
         onSelectSector={handleSelectSector}
         selection={selection}
         onSelect={handleSceneSelect}
+        onDismissPopover={() => setPopoverAnchor(null)}
+        popover={renderWorldPopover()}
         onClaimWave={() => runHideoutAction({ kind: 'wave_claim' }, true)}
         onAutoRepairPulse={(shards) => {
           void workshopFetch('?hideout=1', {

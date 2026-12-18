@@ -64,7 +64,9 @@ type Props = {
   activeSector: SectorId
   onSelectSector: (sector: SectorId) => void
   selection: HideoutSelection
-  onSelect: (sel: HideoutSelection) => void
+  onSelect: (sel: HideoutSelection, anchor?: { x: number; y: number }) => void
+  onDismissPopover?: () => void
+  popover?: ReactNode
   onClaimWave: () => Promise<void> | void
   onAutoRepairPulse?: (shards: number) => void
   onTowerHpSnapshot?: (hp: number[]) => void
@@ -970,20 +972,24 @@ function InteractivePads({
   hideout,
   selection,
   onSelect,
+  onDismissPopover,
   simRef,
   towerHpSnap,
   onManualRepair,
+  getAnchor,
 }: {
   hideout: HideoutState
   selection: HideoutSelection
-  onSelect: (sel: HideoutSelection) => void
+  onSelect: (sel: HideoutSelection, anchor?: { x: number; y: number }) => void
+  onDismissPopover?: () => void
   simRef: React.RefObject<SimState>
   towerHpSnap: number[]
   onManualRepair: (padIndex: number) => void
+  getAnchor: (clientX: number, clientY: number) => { x: number; y: number }
 }) {
   return (
     <group>
-      {/* 6 Tower Defense pads — clicking a damaged tower immediately repairs it AND selects it! */}
+      {/* 6 Tower Defense pads — click to open build/upgrade/repair menu right on the pad! */}
       {TOWER_PAD_COORDS.map(([x, , z], idx) => {
         const built = hideout.towers[idx]
         const hp = towerHpSnap[idx] ?? 100
@@ -991,27 +997,18 @@ function InteractivePads({
         const broken = Boolean(built && hp <= 0)
         const selected = selection.kind === 'tower' && selection.padIndex === idx
         const ringColor = broken ? '#ff4055' : damaged ? '#ffae38' : selected ? '#ffe066' : built ? TOWER_DEFS[built.type].color : '#5ef2d8'
+        const handlePadClick = (e: { stopPropagation: () => void; clientX: number; clientY: number }) => {
+          e.stopPropagation()
+          if (damaged) onManualRepair(idx)
+          onSelect({ kind: 'tower', padIndex: idx }, getAnchor(e.clientX, e.clientY))
+        }
         return (
           <group key={`pad-${idx}`} position={[x, 0.25, z]}>
-            <mesh
-              rotation={[-Math.PI / 2, 0, 0]}
-              onClick={(e) => {
-                e.stopPropagation()
-                if (damaged) onManualRepair(idx)
-                onSelect({ kind: 'tower', padIndex: idx })
-              }}
-            >
+            <mesh rotation={[-Math.PI / 2, 0, 0]} onClick={handlePadClick}>
               <ringGeometry args={[0.42, 0.60, 16]} />
               <meshBasicMaterial color={ringColor} transparent opacity={damaged || selected ? 0.95 : built ? 0.55 : 0.42} depthWrite={false} toneMapped={false} />
             </mesh>
-            <mesh
-              position={[0, 0.55, 0]}
-              onClick={(e) => {
-                e.stopPropagation()
-                if (damaged) onManualRepair(idx)
-                onSelect({ kind: 'tower', padIndex: idx })
-              }}
-            >
+            <mesh position={[0, 0.55, 0]} onClick={handlePadClick}>
               <cylinderGeometry args={[0.62, 0.62, 1.35, 8]} />
               <meshBasicMaterial transparent opacity={0} depthWrite={false} />
             </mesh>
@@ -1019,17 +1016,35 @@ function InteractivePads({
         )
       })}
 
+      {/* Clickable 3D Conveyor Belt track -> opens Liukuhihnasto upgrade/extend menu! */}
+      <mesh
+        position={[0, 0.24, 3.35]}
+        onClick={(e) => {
+          e.stopPropagation()
+          onSelect({ kind: 'factory', id: 'main_belt' }, getAnchor(e.clientX, e.clientY))
+        }}
+      >
+        <boxGeometry args={[5.6, 0.36, 0.72]} />
+        <meshBasicMaterial
+          color="#ffe066"
+          transparent
+          opacity={selection.kind === 'factory' && selection.id === 'main_belt' ? 0.22 : 0}
+          depthWrite={false}
+        />
+      </mesh>
+
       {/* Factory & Logistics machine pads */}
       {VISUAL_FACTORY_IDS.map((mid) => {
         const [x, , z] = FACTORY_COORDS[mid]
         const built = (hideout.factory.machines[mid] ?? 0) > 0
         const selected = selection.kind === 'factory' && selection.id === mid
+        const handleFacClick = (e: { stopPropagation: () => void; clientX: number; clientY: number }) => {
+          e.stopPropagation()
+          onSelect({ kind: 'factory', id: mid }, getAnchor(e.clientX, e.clientY))
+        }
         return (
           <group key={`fac-${mid}`} position={[x, 0.24, z]}>
-            <mesh
-              rotation={[-Math.PI / 2, 0, 0]}
-              onClick={(e) => { e.stopPropagation(); onSelect({ kind: 'factory', id: mid }) }}
-            >
+            <mesh rotation={[-Math.PI / 2, 0, 0]} onClick={handleFacClick}>
               <ringGeometry args={[0.45, 0.62, 4]} />
               <meshBasicMaterial
                 color={selected ? '#ffe066' : mid === 'repair_hub' ? '#45ffb8' : built ? '#ffab4c' : '#58788a'}
@@ -1039,10 +1054,7 @@ function InteractivePads({
                 toneMapped={false}
               />
             </mesh>
-            <mesh
-              position={[0, 0.55, 0]}
-              onClick={(e) => { e.stopPropagation(); onSelect({ kind: 'factory', id: mid }) }}
-            >
+            <mesh position={[0, 0.55, 0]} onClick={handleFacClick}>
               <boxGeometry args={[1.15, 1.25, 1.15]} />
               <meshBasicMaterial transparent opacity={0} depthWrite={false} />
             </mesh>
@@ -1053,6 +1065,10 @@ function InteractivePads({
       {/* 5 Core Hideout building click zones */}
       {(Object.entries(BUILDING_COORDS) as [HideoutBuildingId, [number, number, number]][]).map(([bid, [x, , z]]) => {
         const selected = selection.kind === 'building' && selection.id === bid
+        const handleBldClick = (e: { stopPropagation: () => void; clientX: number; clientY: number }) => {
+          e.stopPropagation()
+          onSelect({ kind: 'building', id: bid }, getAnchor(e.clientX, e.clientY))
+        }
         return (
           <group key={`bld-${bid}`} position={[x, 0.22, z]}>
             {selected && (
@@ -1061,10 +1077,7 @@ function InteractivePads({
                 <meshBasicMaterial color="#ffe066" transparent opacity={0.92} depthWrite={false} toneMapped={false} />
               </mesh>
             )}
-            <mesh
-              position={[0, 0.85, 0]}
-              onClick={(e) => { e.stopPropagation(); onSelect({ kind: 'building', id: bid }) }}
-            >
+            <mesh position={[0, 0.85, 0]} onClick={handleBldClick}>
               <cylinderGeometry args={[0.9, 0.9, 1.8, 10]} />
               <meshBasicMaterial transparent opacity={0} depthWrite={false} />
             </mesh>
@@ -1072,11 +1085,12 @@ function InteractivePads({
         )
       })}
 
-      {/* Clicking on the clearing ground zaps the closest enemy! */}
+      {/* Clicking empty clearing ground zaps nearest enemy or dismisses popover */}
       <mesh
         position={[0, 0.05, 0]}
         rotation={[-Math.PI / 2, 0, 0]}
         onClick={(e) => {
+          onDismissPopover?.()
           const pt = e.point
           const sim = simRef.current
           let hit: EnemySlot | null = null
@@ -1114,6 +1128,8 @@ export function HideoutScene3D({
   onSelectSector,
   selection,
   onSelect,
+  onDismissPopover,
+  popover,
   onClaimWave,
   onAutoRepairPulse,
   onTowerHpSnapshot,
@@ -1237,12 +1253,21 @@ export function HideoutScene3D({
   const coreBreached = coreHp <= 0
   const canvasDpr = pixelMode === 'retro' ? 0.56 : pixelMode === 'crisp' ? 0.82 : 1.15
 
+  const getAnchor = (clientX: number, clientY: number) => {
+    const rect = stageRef.current?.getBoundingClientRect()
+    if (!rect) return { x: 240, y: 180 }
+    return {
+      x: MathUtils.clamp(clientX - rect.left, 175, Math.max(185, rect.width - 175)),
+      y: MathUtils.clamp(clientY - rect.top, 64, Math.max(80, rect.height - 235)),
+    }
+  }
+
   return (
     <div
       ref={stageRef}
       className="hideout-stage-wrap hideout-stage-3d"
       onPointerDown={(e) => {
-        if ((e.target as HTMLElement).closest('button')) return
+        if ((e.target as HTMLElement).closest('button, .hideout-world-popover')) return
         dragRef.current = { active: true, x: e.clientX, y: e.clientY }
       }}
       onPointerMove={(e) => {
@@ -1370,44 +1395,44 @@ export function HideoutScene3D({
               hideout={hideout}
               selection={selection}
               onSelect={onSelect}
+              onDismissPopover={onDismissPopover}
               simRef={simRef}
               towerHpSnap={towerHpSnap}
               onManualRepair={handleManualTowerRepair}
+              getAnchor={getAnchor}
             />
           ) : (
             <group>
               {sectorSlots.map((slot) => {
                 const lvl = hideout.sectors?.buildings?.[slot.id] ?? 0
                 const sel = selection.kind === 'sector_building' && selection.id === slot.id
+                const handleSlotClick = (e: { stopPropagation: () => void; clientX: number; clientY: number }) => {
+                  e.stopPropagation()
+                  onSelect({ kind: 'sector_building', sectorId: activeSector, id: slot.id }, getAnchor(e.clientX, e.clientY))
+                }
                 return (
                   <group key={`spad-${slot.id}`} position={[slot.pos[0], 0.26, slot.pos[2]]}>
-                    <mesh
-                      rotation={[-Math.PI / 2, 0, 0]}
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        onSelect({ kind: 'sector_building', sectorId: activeSector, id: slot.id })
-                      }}
-                    >
+                    <mesh rotation={[-Math.PI / 2, 0, 0]} onClick={handleSlotClick}>
                       <ringGeometry args={[0.68, 0.88, 4]} />
                       <meshBasicMaterial color={sel ? '#ffe066' : lvl > 0 ? '#6effdc' : '#7898ab'} transparent opacity={sel ? 0.95 : 0.55} depthWrite={false} toneMapped={false} />
                     </mesh>
-                    <mesh
-                      position={[0, 0.65, 0]}
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        onSelect({ kind: 'sector_building', sectorId: activeSector, id: slot.id })
-                      }}
-                    >
+                    <mesh position={[0, 0.65, 0]} onClick={handleSlotClick}>
                       <boxGeometry args={[1.6, 1.5, 1.6]} />
                       <meshBasicMaterial transparent opacity={0} depthWrite={false} />
                     </mesh>
                   </group>
                 )
               })}
+              <mesh position={[0, 0.05, 0]} rotation={[-Math.PI / 2, 0, 0]} onClick={() => onDismissPopover?.()}>
+                <planeGeometry args={[14, 11.5]} />
+                <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+              </mesh>
             </group>
           )}
         </Canvas>
       </SplatErrorBoundary>
+
+      {popover}
 
       <div className="hideout-stage-hud-top">
         <span className="hideout-chip">

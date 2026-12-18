@@ -212,11 +212,17 @@ function actionsForBoss(boss: BossKind): [TrialKind, string][] {
 
 const fxGroups = Array.from(new Set(patchCatalog.effects.map((e) => e.group)))
 
-class ViewErrorBoundary extends Component<{ children: ReactNode; fallback: ReactNode }, { failed: boolean }> {
+class ViewErrorBoundary extends Component<{ children: ReactNode; fallback: ReactNode; resetKey?: string }, { failed: boolean }> {
   state = { failed: false }
 
   static getDerivedStateFromError() {
     return { failed: true }
+  }
+
+  componentDidUpdate(prevProps: { resetKey?: string }) {
+    if (this.state.failed && prevProps.resetKey !== this.props.resetKey) {
+      this.setState({ failed: false })
+    }
   }
 
   componentDidCatch(error: Error) {
@@ -4632,7 +4638,7 @@ function Overlay() {
       } catch { /* ignore transient offline errors */ }
     }
     void check()
-    const timer = window.setInterval(check, 60000)
+    const timer = window.setInterval(check, 20000)
     return () => { stopped = true; clearInterval(timer) }
   }, [])
 
@@ -4641,7 +4647,7 @@ function Overlay() {
       style={preview && seaActive && backdrop ? { background: 'radial-gradient(ellipse at center, #101827, #090e17 75%)' } : undefined}>
       {showcase && <div style={{position:'absolute',top:14,left:16,zIndex:15,font:'bold 13px system-ui',letterSpacing:2,color:'#ffe3a2',background:'#071321df',padding:'6px 12px',borderRadius:5}}>NÄYTÖS · USVAVALA</div>}
       <div className="scene" data-boss-enter={!controls && !arenaEmbed && roundActive ? '1' : undefined} style={obsSceneStyle}>
-        <ViewErrorBoundary fallback={<p className="scene-error">3D-näkymä ei käynnistynyt. Tarkista WebGL 2 ja selaimen laitteistokiihdytys.</p>}>
+        <ViewErrorBoundary resetKey={`${bossId}:${round?.id ?? ''}:${round?.phase ?? ''}`} fallback={<p className="scene-error">3D-näkymä ei käynnistynyt. Tarkista WebGL 2 ja selaimen laitteistokiihdytys.</p>}>
           <Suspense fallback={null}>
             {myrskymeriActive ? (
               <MyrskymeriArena

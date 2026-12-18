@@ -321,6 +321,7 @@ export async function workshopFetch(query = '', init?: RequestInit): Promise<Res
 
 export function subscribeTable(onState: (table: PracticeTable) => void, onConnection: (connected: boolean) => void) {
   let revision = -1
+  let lastSig = ''
   let run = ''
   let active = true
   let streaming = false
@@ -339,9 +340,12 @@ export function subscribeTable(onState: (table: PracticeTable) => void, onConnec
     if (run !== value.run) {
       run = value.run
       revision = -1
+      lastSig = ''
     }
-    if (value.revision <= revision) return
-    revision = value.revision
+    const sig = `${value.revision}|${value.bossId ?? ''}|${value.round?.id ?? ''}|${value.round?.phase ?? ''}|${value.round?.slots?.length ?? 0}|${value.round?.bossHp ?? ''}|${value.queueLength ?? 0}|${value.rules?.revision ?? 0}|${value.lastRaidWinAt ?? 0}`
+    if (value.revision <= revision && sig === lastSig) return
+    revision = Math.max(revision, value.revision)
+    lastSig = sig
     receiveRules(value)
     onState(value)
   }
@@ -349,7 +353,7 @@ export function subscribeTable(onState: (table: PracticeTable) => void, onConnec
   async function snapshot() {
     let retryAfterMs = 0
     try {
-      const response = await fetch(`${tableUrl}?snapshot=1`, {
+      const response = await fetch(`${tableUrl}?snapshot=1&_t=${Date.now()}`, {
         cache: 'no-store',
         signal: AbortSignal.any([abort.signal, AbortSignal.timeout(8500)]),
       })
@@ -411,7 +415,7 @@ export function subscribeTable(onState: (table: PracticeTable) => void, onConnec
           if (!active) return
           const healthy = value?.version === 6
           backoff = healthy ? 1200 : Math.min(Math.round(backoff * 1.5), 10000)
-          const interval = healthy ? (value.round?.phase === 'IDLE' ? 10000 : 2500) : Math.max(backoff, retryAfterMs)
+          const interval = healthy ? (value.round?.phase === 'IDLE' ? 2200 : 1800) : Math.max(backoff, retryAfterMs)
           snapshotPoll = window.setTimeout(() => { void pollSnapshot() }, interval)
         } finally {
           pollingNow = false

@@ -12,7 +12,7 @@ import { HalfFloatType, MathUtils, Scene, Vector3, type Group, type Orthographic
 import type { BossKind, Card, ChestDrop, Draft, PackReveal, PracticeHit } from '../cards/card'
 import { DamageNumber } from '../cards/DamageNumber'
 import { BossFloorGauge } from './BossFloorGauge'
-import { getDevRenderSettings, useRenderSetting } from './devRenderSettings'
+import { getDevRenderSettings, isObsOverlayMode, useRenderSetting } from './devRenderSettings'
 import { FlyingGoldCoins, FlyingLootPacks, type GoldFlight } from './FlyingLootPacks'
 import { actorTransform, BOSS_POS, bossTargetPos, CAMERA_POS, CAMERA_TARGET, cardTransform, slotIndexFor } from './formation'
 import { HologramCard } from './HologramCard'
@@ -277,17 +277,20 @@ function StageCamera({
     smoothFocusZ.current = MathUtils.damp(smoothFocusZ.current, cfg.cinematicCamera ? focusZ : 0, 1.35, dt)
     smoothFocusInt.current = MathUtils.damp(smoothFocusInt.current, cfg.cinematicCamera ? focusIntensity : 0, 1.45, dt)
 
+    const obsUnified = isObsOverlayMode() && !previewFrame
     const cineYaw =
       cfg.cinematicCamera && !reducedMotion
-        ? Math.sin(cineClock.current * 0.095) * 0.30 + smoothFocusX.current * 0.085
+        ? Math.sin(cineClock.current * 0.095) * (obsUnified ? 0.22 : 0.30) + smoothFocusX.current * (obsUnified ? 0.05 : 0.085)
         : 0
     const cinePitch =
       cfg.cinematicCamera && !reducedMotion
-        ? Math.sin(cineClock.current * 0.072 + 0.6) * 0.048 - smoothFocusInt.current * 0.035
+        ? Math.sin(cineClock.current * 0.072 + 0.6) * (obsUnified ? 0.036 : 0.048) - smoothFocusInt.current * (obsUnified ? 0.02 : 0.035)
         : 0
     const cineZoom =
       cfg.cinematicCamera && !reducedMotion
-        ? 1.02 + Math.sin(cineClock.current * 0.11) * 0.03 + smoothFocusInt.current * 0.09
+        ? (obsUnified
+            ? 1.0 + Math.sin(cineClock.current * 0.11) * 0.02 + smoothFocusInt.current * 0.04
+            : 1.02 + Math.sin(cineClock.current * 0.11) * 0.03 + smoothFocusInt.current * 0.09)
         : 1.0
 
     const now = performance.now()
@@ -442,12 +445,20 @@ function StageCamera({
     }
 
     const yaw = MathUtils.lerp(sea ? -.16 : kela ? .18 : CAM_BASE_YAW, film?.yaw ?? 0, filmWeight)
-      + input.yaw * Math.PI / 180 + cineYaw + orbit.current.yaw + wormOrbitYaw
+      + (obsUnified ? 0 : input.yaw * Math.PI / 180) + cineYaw + orbit.current.yaw + wormOrbitYaw
     const basePitch = MathUtils.lerp(openSea ? .48 : sea ? .61 : kela ? .64 : CAM_BASE_PITCH, film ? film.elevation + .21 : 0, filmWeight)
-    const pitch = MathUtils.clamp(basePitch + (input.pitch - 40) * Math.PI / 180 + cinePitch + orbit.current.pitch + wormOrbitPitch, .24, 1.26)
-    const targetX = MathUtils.lerp(sea ? 0 : CAMERA_TARGET[0], filmTarget[0], filmWeight) + smoothFocusX.current * .34
-    const targetY = MathUtils.lerp(perspective ? MERIPOYTA_FOCUS_Y : sea ? .79 : kela && previewFrame ? 1.32 : CAMERA_TARGET[1], filmTarget[1], filmWeight)
-    const targetZ = MathUtils.lerp(sea ? 0 : CAMERA_TARGET[2], filmTarget[2], filmWeight) + smoothFocusZ.current * .38
+    const pitch = MathUtils.clamp(basePitch + (obsUnified ? 0 : (input.pitch - 40) * Math.PI / 180) + cinePitch + orbit.current.pitch + wormOrbitPitch, .24, 1.26)
+    // In OBS overlay mode, lock EVERY boss arena to the exact same center origin (0, y, 0) & footprint
+    // so moving/scaling the OBS table keeps ALL bosses identically aligned inside the frame!
+    const targetX = obsUnified
+      ? smoothFocusX.current * .18
+      : MathUtils.lerp(sea ? 0 : CAMERA_TARGET[0], filmTarget[0], filmWeight) + smoothFocusX.current * .34
+    const targetY = obsUnified
+      ? (perspective ? MERIPOYTA_FOCUS_Y : .95)
+      : MathUtils.lerp(perspective ? MERIPOYTA_FOCUS_Y : sea ? .79 : kela && previewFrame ? 1.32 : CAMERA_TARGET[1], filmTarget[1], filmWeight)
+    const targetZ = obsUnified
+      ? smoothFocusZ.current * .20
+      : MathUtils.lerp(sea ? 0 : CAMERA_TARGET[2], filmTarget[2], filmWeight) + smoothFocusZ.current * .38
 
     const radius = perspective ? MERIPOYTA_RADIUS : CAM_RADIUS
     const horiz = Math.cos(pitch) * radius
@@ -458,11 +469,11 @@ function StageCamera({
     const filmZoom = MathUtils.lerp(1, film ? 19 / film.distance : 1, filmWeight)
     const perspectiveDensity = height / (2 * radius * Math.tan(MathUtils.degToRad(MERIPOYTA_FOV / 2)))
     let baseZoom = perspective
-      ? Math.min(perspectiveDensity, width / 9.2)
+      ? (obsUnified ? Math.min(perspectiveDensity * .62, width / 15.6) : Math.min(perspectiveDensity, width / 9.2))
       : Math.min(width / (openSea ? 15.5 : 18.2), height / (openSea ? 8.7 : sea ? 9.9 : 11.6))
     if (perspective && previewFrame) baseZoom *= .81
     if (kela && previewFrame) baseZoom = Math.min(width / 10.1, height / 10.5)
-    baseZoom *= input.zoom * cineZoom * filmZoom * orbit.current.zoom
+    baseZoom *= (obsUnified ? 1.0 : input.zoom) * cineZoom * filmZoom * orbit.current.zoom
     if (film) {
       // Fit the elliptical table, the rim below it and the lighthouse above it in the ortho viewport.
       const boundsX = 3.75, boundsZ = 4.70

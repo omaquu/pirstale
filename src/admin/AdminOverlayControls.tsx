@@ -660,8 +660,8 @@ export function AdminOverlayControls({ saved, revision, busy, onSave }: {
     const dy = e.clientY - d.startY
     if (d.kind === 'table') {
       patch({
-        tableOffsetX: clampVal(d.initX + (dx / (d.boxW * 0.68)) * 100, -50, 50),
-        tableOffsetY: clampVal(d.initY + (dy / (d.boxH * 0.76)) * 100, -50, 50),
+        tableOffsetX: clampVal(d.initX + (dx / d.boxW) * 100, -50, 50),
+        tableOffsetY: clampVal(d.initY + (dy / d.boxH) * 100, -50, 50),
       })
     } else if (d.kind === 'drop') {
       patch({
@@ -998,7 +998,10 @@ export function AdminOverlayControls({ saved, revision, busy, onSave }: {
           onPointerCancel={endDrag}
           style={{
             position: 'absolute',
-            inset: '12% 16%',
+            left: `${50 + current.tableOffsetX}%`,
+            top: `${50 + current.tableOffsetY}%`,
+            width: '68%',
+            height: '76%',
             borderRadius: 10,
             border: draggingId === 'table' ? '2px solid #f0d6ff' : '2px dashed #c89bff',
             background: '#68449938',
@@ -1008,7 +1011,7 @@ export function AdminOverlayControls({ saved, revision, busy, onSave }: {
             fontSize: 13,
             fontWeight: 700,
             cursor: draggingId === 'table' ? 'grabbing' : 'grab',
-            transform: `translate(${current.tableOffsetX}%, ${current.tableOffsetY}%) scale(${current.tableScale})`,
+            transform: `translate(-50%, -50%) scale(${current.tableScale})`,
             transformOrigin: 'center center',
           }}
         >

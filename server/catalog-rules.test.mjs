@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { cardStats, collection, starterDraft } from '../src/cards/equipment.mjs'
 import { normalizeCatalogRules } from '../src/cards/catalogRules.mjs'
 import { readGameRules, updateGameRules } from '../src/cards/gameRules.mjs'
-import { activeSlotMultiplier, effectiveSlotOdds, resolveSlotSpin } from '../src/player/slotMachine.mjs'
+import { activeSlotMultiplier, effectiveSlotOdds, resolveHeldSpin, resolveSlotSpin } from '../src/player/slotMachine.mjs'
 import { usvaPack } from '../src/cards/usvavala.mjs'
 import { starterHero } from '../src/cards/heroes.mjs'
 import { heroPackChance, makePlayerWikiCatalog } from '../src/cards/playerWikiCatalog.mjs'
@@ -212,6 +212,12 @@ test('admin saves Onnenpotti slot odds and boosts without clobbering Casino rend
   assert.ok(boosted.hero > 2)
   const spin = resolveSlotSpin(boosted.hero - 0.1, true, true, true, boosted)
   assert.equal(spin.prize, 'hero')
+
+  const zeroHero = effectiveSlotOdds({ hero: 0, weapons: 2, equipment: 3, gold: 4, bell: 6, lemon: 10, cherry: 14, grape: 20 }, 1)
+  const heldZero = resolveHeldSpin(0, ['hero', 'hero', 'cherry'], [true, true, false], () => 0.5, true, true, true, 1, zeroHero)
+  assert.equal(heldZero.prize, 'loss')
+  const heldBoosted = resolveHeldSpin(15, ['hero', 'hero', 'cherry'], [true, true, false], () => 0.5, true, true, true, 1, boosted)
+  assert.equal(heldBoosted.prize, 'hero')
 })
 
 test('winning a boss raid announces the Onnenpotti boost window via onRaidNotice', async () => {

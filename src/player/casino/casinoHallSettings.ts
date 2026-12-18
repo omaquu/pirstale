@@ -98,11 +98,28 @@ export type CasinoSlotConfig = {
 
 import { DEFAULT_SLOT_BOOST, DEFAULT_SLOT_ODDS, normalizeSlotBoost, normalizeSlotOdds } from '../slotMachine.mjs'
 
-let slotConfig: CasinoSlotConfig = {
-  slotOdds: { ...DEFAULT_SLOT_ODDS },
-  slotBoost: { ...DEFAULT_SLOT_BOOST },
-  lastRaidWinAt: 0,
+const SLOT_STORAGE_KEY = 'pirstale-casino-slot-v1'
+
+function loadSlotConfig(): CasinoSlotConfig {
+  try {
+    const raw = typeof localStorage === 'undefined' ? null : localStorage.getItem(SLOT_STORAGE_KEY)
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<CasinoSlotConfig>
+      return {
+        slotOdds: normalizeSlotOdds(parsed.slotOdds),
+        slotBoost: normalizeSlotBoost(parsed.slotBoost),
+        lastRaidWinAt: Number.isFinite(parsed.lastRaidWinAt) ? Number(parsed.lastRaidWinAt) : 0,
+      }
+    }
+  } catch { /* ignore storage errors */ }
+  return {
+    slotOdds: { ...DEFAULT_SLOT_ODDS },
+    slotBoost: { ...DEFAULT_SLOT_BOOST },
+    lastRaidWinAt: 0,
+  }
 }
+
+let slotConfig: CasinoSlotConfig = loadSlotConfig()
 const slotListeners = new Set<() => void>()
 
 export const getCasinoSlotConfig = () => slotConfig
@@ -116,12 +133,24 @@ export function setSharedCasinoSlotConfig(rawOdds: unknown, rawBoost: unknown, l
     && nextWin === slotConfig.lastRaidWinAt
   if (same) return
   slotConfig = { slotOdds: nextOdds, slotBoost: nextBoost, lastRaidWinAt: nextWin }
+  try { localStorage.setItem(SLOT_STORAGE_KEY, JSON.stringify(slotConfig)) } catch { /* ignore storage errors */ }
   slotListeners.forEach(fn => fn())
 }
 
 function subscribeSlotConfig(listener: () => void) {
   slotListeners.add(listener)
-  return () => { slotListeners.delete(listener) }
+  const onStorage = (event: StorageEvent) => {
+    if (event.key !== SLOT_STORAGE_KEY && event.key !== null) return
+    const next = loadSlotConfig()
+    if (JSON.stringify(next) === JSON.stringify(slotConfig)) return
+    slotConfig = next
+    slotListeners.forEach(fn => fn())
+  }
+  window.addEventListener('storage', onStorage)
+  return () => {
+    slotListeners.delete(listener)
+    window.removeEventListener('storage', onStorage)
+  }
 }
 
 export function useCasinoSlotConfig() {

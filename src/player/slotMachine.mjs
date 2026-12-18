@@ -202,7 +202,14 @@ export function effectiveSlotOdds(rawOdds, multiplier = 1) {
   return scaled
 }
 
-/** A server-generated roll from 0 to 100 selects both the payout and the displayed symbols. */
+/**
+ * A server-generated roll from 0 to 100 selects both the payout and the displayed symbols.
+ * @param {number} roll
+ * @param {boolean} [hasHeroPacks]
+ * @param {boolean} [hasEquipmentPacks]
+ * @param {boolean} [hasWeaponPacks]
+ * @param {Partial<Record<SlotSymbol, number>>} [customOdds]
+ */
 export function resolveSlotSpin(roll, hasHeroPacks = true, hasEquipmentPacks = true, hasWeaponPacks = true, customOdds = undefined) {
   const odds = customOdds ? normalizeSlotOdds(customOdds) : DEFAULT_SLOT_ODDS
   if (roll < odds.hero) {
@@ -271,12 +278,18 @@ const reelKeys = /** @type {SlotSymbol[]} */ (Object.keys(slotSymbols))
 /**
  * Resolve a held spin. `roll` is 0..99 and `pick` returns 0..1 for the free reels' symbols.
  * @param {number} roll @param {SlotSymbol[]} previous @param {boolean[]} hold @param {() => number} pick
+ * @param {boolean} [hasHeroPacks] @param {boolean} [hasEquipmentPacks] @param {boolean} [hasWeaponPacks]
+ * @param {number} [multiplier] @param {Partial<Record<SlotSymbol, number>>} [customOdds]
  * @returns {SlotResult & {held: boolean[]}}
  */
-export function resolveHeldSpin(roll, previous, hold, pick, hasHeroPacks = true, hasEquipmentPacks = true, hasWeaponPacks = true, multiplier = 1) {
+export function resolveHeldSpin(roll, previous, hold, pick, hasHeroPacks = true, hasEquipmentPacks = true, hasWeaponPacks = true, multiplier = 1, customOdds = undefined) {
   const symbol = heldSymbol(previous, hold)
   const available = symbol && (symbol !== 'hero' || hasHeroPacks) && (symbol !== 'equipment' || hasEquipmentPacks) && (symbol !== 'weapons' || hasWeaponPacks)
-  const chance = Math.min(85, holdChance(previous, hold) * (multiplier > 1 ? Math.min(10, multiplier) : 1))
+  const baseChance = holdChance(previous, hold)
+  const scaled = symbol && customOdds
+    ? baseChance * (normalizeSlotOdds(customOdds)[symbol] / Math.max(0.1, DEFAULT_SLOT_ODDS[symbol]))
+    : baseChance * (multiplier > 1 ? Math.min(10, multiplier) : 1)
+  const chance = Math.min(85, Math.max(0, scaled))
   if (symbol && available && roll < chance) {
     const cents = goldMatches.find((match) => match.symbol === symbol)?.cents ?? 0
     return { ...matched(symbol, prizeOf[symbol], cents), held: [...hold] }

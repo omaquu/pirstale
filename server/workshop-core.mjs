@@ -3310,7 +3310,7 @@ export function createWorkshopEngine({
           const hold = readHold(input.hold)
           const previous = profile.slotHold?.symbols
           if (!hold || !Array.isArray(previous) || previous.length !== 3) return { status: 409 }
-          spin = resolveHeldSpin(roll, previous, hold, pick, packs.length > 0, hasEquipment, hasWeapons, boost.multiplier)
+          spin = resolveHeldSpin(roll, previous, hold, pick, packs.length > 0, hasEquipment, hasWeapons, boost.multiplier, activeOdds)
           next.slotHold = null
         } else {
           spin = resolveSlotSpin(roll, packs.length > 0, hasEquipment, hasWeapons, activeOdds)

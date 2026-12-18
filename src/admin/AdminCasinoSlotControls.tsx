@@ -25,7 +25,7 @@ const PRIZE_ROWS: { key: keyof SlotOddsRules; label: string; icon: string }[] = 
 export function AdminCasinoSlotControls({
   saved,
   lastRaidWinAt = 0,
-  revision,
+  revision: _revision,
   busy,
   onSave,
 }: {
@@ -41,6 +41,7 @@ export function AdminCasinoSlotControls({
   const baseClaw = normalizeClawRules(saved?.claw)
 
   const [oddsDraft, setOddsDraft] = useState<SlotOddsRules | null>(null)
+  const [oddsText, setOddsText] = useState<Partial<Record<keyof SlotOddsRules, string>>>({})
   const [boostDraft, setBoostDraft] = useState<SlotBoostRules | null>(null)
   const [dealerDraft, setDealerDraft] = useState<CasinoRules['dealer'] | null>(null)
   const [clawDraft, setClawDraft] = useState<ClawMachineRules | null>(null)
@@ -66,10 +67,27 @@ export function AdminCasinoSlotControls({
   const baseWinTotal = Math.round(Object.values(odds).reduce((a, b) => a + b, 0) * 10) / 10
   const effectiveWinTotal = Math.round(Object.values(effective).reduce((a, b) => a + b, 0) * 10) / 10
 
-  function patchOdd(key: keyof SlotOddsRules, value: number) {
+  function patchOddText(key: keyof SlotOddsRules, raw: string) {
     setNotice('')
-    const next = Math.round(Math.max(0, Math.min(80, Number.isFinite(value) ? value : 0)) * 10) / 10
+    setOddsText((prev) => ({ ...prev, [key]: raw }))
+    const cleaned = raw.trim().replace(',', '.')
+    if (cleaned === '' || cleaned === '.' || cleaned.endsWith('.')) {
+      if (cleaned === '') setOddsDraft({ ...odds, [key]: 0 })
+      return
+    }
+    const parsed = Number(cleaned)
+    if (!Number.isFinite(parsed)) return
+    const next = Math.round(Math.max(0, Math.min(80, parsed)) * 10) / 10
     setOddsDraft({ ...odds, [key]: next })
+  }
+
+  function blurOddText(key: keyof SlotOddsRules) {
+    setOddsText((prev) => {
+      if (!(key in prev)) return prev
+      const next = { ...prev }
+      delete next[key]
+      return next
+    })
   }
 
   function patchBoost(patch: Partial<SlotBoostRules>) {
@@ -88,10 +106,11 @@ export function AdminCasinoSlotControls({
           slotBoost: normalizeSlotBoost(nextBoost),
         },
       },
-      revision,
+      undefined,
     )
     if (ok) {
       setOddsDraft(null)
+      setOddsText({})
       setBoostDraft(null)
       setDealerDraft(null)
       setNotice(customMessage ?? 'Kasinon Onnenpotti-prosentit ja kertoimet tallennettu kaikille pelaajille (ja tauluun)!')
@@ -126,7 +145,7 @@ export function AdminCasinoSlotControls({
 
   async function saveClaw() {
     setArcadeNotice('')
-    const ok = await onSave({ casino: { claw: normalizeClawRules(claw) } }, revision)
+    const ok = await onSave({ casino: { claw: normalizeClawRules(claw) } }, undefined)
     if (ok) {
       setClawDraft(null)
       setArcadeNotice('Kourakoneen asetukset ja palkinnot tallennettu kaikille pelaajille!')
@@ -164,7 +183,7 @@ export function AdminCasinoSlotControls({
     <article className="boss-card" style={{ marginBottom: 14 }}>
       <div className="boss-card-head">
         <div>
-          <h2>🎰 Kasinon Onnenpotti — Prosentit &amp; Boost-kertoimet</h2>
+          <h2>🎰 Kasinon Onnenpotti (hedelmäpeli) — Voittoprosentit &amp; Boost-kertoimet</h2>
           <small>
             Muutokset päivittyvät suoraan pelipalvelimen todennäköisyyksiin sekä kasinon 3D-voittotauluun kaikille pelaajille.
           </small>
@@ -210,12 +229,11 @@ export function AdminCasinoSlotControls({
             </span>
             <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
               <input
-                type="number"
-                min={0}
-                max={80}
-                step={0.5}
-                value={odds[row.key]}
-                onChange={(e) => patchOdd(row.key, Number(e.currentTarget.value))}
+                type="text"
+                inputMode="decimal"
+                value={oddsText[row.key] ?? String(odds[row.key])}
+                onChange={(e) => patchOddText(row.key, e.currentTarget.value)}
+                onBlur={() => blurOddText(row.key)}
                 style={{ width: '100%' }}
               />
               <span style={{ opacity: 0.8 }}>%</span>
@@ -320,13 +338,14 @@ export function AdminCasinoSlotControls({
           onClick={() => {
             setNotice('')
             setOddsDraft({ ...DEFAULT_SLOT_ODDS })
+            setOddsText({})
             setBoostDraft({ ...DEFAULT_SLOT_BOOST })
           }}
         >
           Palauta oletukset
         </button>
         {dirty && (
-          <button type="button" disabled={busy} onClick={() => { setOddsDraft(null); setBoostDraft(null); setDealerDraft(null); setNotice('') }}>
+          <button type="button" disabled={busy} onClick={() => { setOddsDraft(null); setOddsText({}); setBoostDraft(null); setDealerDraft(null); setNotice('') }}>
             Peru muutokset
           </button>
         )}

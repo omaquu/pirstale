@@ -3,16 +3,16 @@
 // in a render profile of each hall's own. The hall, the dealer and the settings can be saved for every
 // player from here; the admin panel's demo table opens this same view.
 import { useEffect, useRef, useState } from 'react'
-import { setWorkshopAdminAccess, tableUrl, workshopFetch } from '../../cards/practice'
+import { setWorkshopAdminAccess, subscribeTable, tableUrl, workshopFetch } from '../../cards/practice'
 import { DevRenderPanel, DevSection } from '../../overlay/DevRenderPanel'
 import { readCasinoRenderProfileChanges, saveDevRenderSettings } from '../../overlay/devRenderSettings'
 import { RoomStage } from '../RoomStage'
 import type { CasinoGame, Station } from '../CasinoControls'
 import { rouletteWheelOrder } from '../roulette.mjs'
-import { canHoldAfter, doubleOfferAfter, holdChance, resolveDouble, initialSlotSymbols, randomLosingSymbols, resolveHeldSpin, resolveSlotSpin, type SlotSymbol } from '../slotMachine.mjs'
+import { activeSlotMultiplier, canHoldAfter, doubleOfferAfter, effectiveSlotOdds, holdChance, resolveDouble, initialSlotSymbols, randomLosingSymbols, resolveHeldSpin, resolveSlotSpin, type SlotSymbol } from '../slotMachine.mjs'
 import { rollClawAttempt, spinWheelOfFortune } from '../arcadeMachines.mjs'
 import type { ClawAttemptVisual, WheelSpinVisual } from './ArcadeSplats'
-import { updateCasinoHallSettings, useCasinoHallSettings, type CasinoDealerStyle, type CasinoHallStyle } from './casinoHallSettings'
+import { updateCasinoHallSettings, useCasinoHallSettings, useCasinoSlotConfig, type CasinoDealerStyle, type CasinoHallStyle } from './casinoHallSettings'
 import '../rooms.css'
 import './casino-preview.css'
 
@@ -152,15 +152,18 @@ function useDemoCasino(station: Station | null, select: (station: Station | null
     later(() => setWheelSpin(cur => cur?.id === id ? null : cur), 7800)
   }
 
+  const slotConfig = useCasinoSlotConfig()
   const holding = holdable && holds.some(Boolean)
   const spin = () => {
     if (spinning) return
     setSpinning(true)
     later(() => {
-      const roll = Math.floor(Math.random() * 100)
+      const boost = activeSlotMultiplier(slotConfig.slotBoost, Date.now(), slotConfig.lastRaidWinAt)
+      const activeOdds = effectiveSlotOdds(slotConfig.slotOdds, boost.multiplier)
+      const roll = Math.random() * 100
       const outcome = holding
-        ? resolveHeldSpin(roll, symbols, holds, Math.random)
-        : resolveSlotSpin(roll)
+        ? resolveHeldSpin(roll, symbols, holds, Math.random, true, true, true, boost.multiplier, activeOdds)
+        : resolveSlotSpin(roll, true, true, true, activeOdds)
       const shown = !holding && outcome.prize === 'loss' ? randomLosingSymbols(Math.random) : outcome.symbols
       setSymbols(shown)
       setHoldable(canHoldAfter(outcome))
@@ -217,6 +220,7 @@ function useDemoCasino(station: Station | null, select: (station: Station | null
 export default function CasinoHallPreview({ onClose, initialStation = null }: { onClose: () => void; initialStation?: Station | null }) {
   const [station, setStation] = useState<Station | null>(initialStation)
   const [dealerShot, setDealerShot] = useState(false)
+  useEffect(() => subscribeTable(() => {}, () => {}), [])
   const { game, number, holding, odds, triggerDemoClaw, triggerDemoWheel } = useDemoCasino(station, setStation)
   return <div className="casino-preview">
     <div className="casino-preview-stage">

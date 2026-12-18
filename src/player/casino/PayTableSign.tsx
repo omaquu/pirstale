@@ -1,6 +1,7 @@
 // Pay table beside the Onnenpotti machine: three of a kind on the payline and what each pays,
 // with the same painted glyphs as the splat reels and the odds from slotMachine.mjs.
 import { useEffect, useMemo, useState } from 'react'
+import { useThree } from '@react-three/fiber'
 import { useRenderSetting } from '../../overlay/devRenderSettings'
 import { sharpTexture } from './sharpTexture'
 import { REEL_GLYPHS } from '../../overlay/jackpot/jackpotSceneData'
@@ -105,6 +106,7 @@ function paytable(
 
 /** A brass-framed pay table on a stand, about 2.4 m tall in hall units. */
 export function PayTableSign({ position, rotation }: { position: [number, number, number]; rotation: [number, number, number] }) {
+  const { invalidate } = useThree()
   const pixelSize = useRenderSetting('feltLabelPixelSize')
   const config = useCasinoSlotConfig()
   const [nowMs, setNowMs] = useState(Date.now)
@@ -116,13 +118,17 @@ export function PayTableSign({ position, rotation }: { position: [number, number
   const odds = effectiveSlotOdds(config.slotOdds, boost.multiplier)
   const oddsKey = JSON.stringify([odds, boost.multiplier, boost.reason])
   const texture = useMemo(() => paytable(pixelSize, odds, boost), [pixelSize, oddsKey])
-  useEffect(() => () => texture.dispose(), [texture])
+  useEffect(() => {
+    texture.needsUpdate = true
+    invalidate()
+    return () => texture.dispose()
+  }, [texture, invalidate])
   const width = 0.98
   const height = width * H / W
   return <group position={position} rotation={rotation}>
     <mesh position={[0, 1.18 + height / 2, 0.012]}>
       <planeGeometry args={[width, height]} />
-      <meshBasicMaterial map={texture} toneMapped={false} />
+      <meshBasicMaterial key={`${pixelSize}|${oddsKey}`} map={texture} toneMapped={false} />
     </mesh>
     <mesh position={[0, 1.18 + height / 2, -0.012]}>
       <boxGeometry args={[width + 0.06, height + 0.06, 0.03]} />

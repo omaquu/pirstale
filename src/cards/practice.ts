@@ -63,18 +63,24 @@ const localSubscribers = new Set<(table: PracticeTable) => void>()
 const catalogSubscribers = new Set<() => void>()
 let catalogRevision = -1
 
-function receiveRules(value: { rules?: PracticeTable['rules']; lastRaidWinAt?: number } | null) {
-  if (value && Number.isFinite(value.lastRaidWinAt)) {
-    setSharedCasinoSlotConfig(undefined, undefined, value.lastRaidWinAt)
+function receiveRules(value: { rules?: PracticeTable['rules']; lastRaidWinAt?: number; table?: { rules?: PracticeTable['rules']; lastRaidWinAt?: number } } | null) {
+  const lastWin = Number.isFinite(value?.lastRaidWinAt)
+    ? value?.lastRaidWinAt
+    : Number.isFinite(value?.table?.lastRaidWinAt)
+      ? value?.table?.lastRaidWinAt
+      : undefined
+  const rules = value?.rules ?? value?.table?.rules
+  if (rules?.casino) {
+    setSharedCasinoSlotConfig(rules.casino.slotOdds, rules.casino.slotBoost, lastWin)
+  } else if (Number.isFinite(lastWin)) {
+    setSharedCasinoSlotConfig(undefined, undefined, lastWin)
   }
-  const rules = value?.rules
   if (!rules || rules.revision <= catalogRevision) return
   catalogRevision = rules.revision
   setCatalogRules(rules.catalog)
   if (rules.casino) {
     setSharedCasinoHallSettings(rules.casino)
     setCasinoRenderDefaults(rules.casino.render)
-    setSharedCasinoSlotConfig(rules.casino.slotOdds, rules.casino.slotBoost, value?.lastRaidWinAt)
   }
   if (rules.overlay?.render) {
     setRaidRenderDefaults(rules.overlay.render)
@@ -284,7 +290,7 @@ export async function workshopFetch(query = '', init?: RequestInit): Promise<Res
     if (token && !headers.has('Authorization')) {
       headers.set('Authorization', `Bearer ${token}`)
     }
-    const response = await fetch(`${tableUrl}${query}`, { ...init, headers })
+    const response = await fetch(`${tableUrl}${query}`, { cache: 'no-store', ...init, headers })
     if (response.ok && response.headers.get('content-type')?.includes('application/json')) {
       try { receiveRules(await response.clone().json()) } catch { /* Leave response handling to the caller. */ }
     }

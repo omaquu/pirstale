@@ -412,7 +412,7 @@ function Panel() {
                   </div>
                   </>}
                   {isJackpot && <details className="jackpot-card-settings">
-                    <summary>Onnenpotin asetukset · {bossConfig.seasons?.find(season => season.id === bossConfig.activeSeason)?.name ?? activeSeasonName}</summary>
+                    <summary>Onnenpotti-bossiraidin asetukset · {bossConfig.seasons?.find(season => season.id === bossConfig.activeSeason)?.name ?? activeSeasonName}</summary>
                     <form onSubmit={event => {
                       event.preventDefault()
                       void saveBossDraft()
@@ -420,7 +420,7 @@ function Panel() {
                       <fieldset disabled={busy || awaitingServer || !data?.rules?.bosses || bossEdit.stale}>
                         <JackpotFields settings={jackpotSettings} onChange={changeJackpot} />
                         <button type="submit" className="admin-edit-btn" disabled={!bossEdit.draft || Boolean(bossError)}>
-                          Tallenna Onnenpotin säädöt
+                          Tallenna bossiraidin säädöt
                         </button>
                       </fieldset>
                       {bossEdit.stale && <button type="button" className="admin-edit-btn" onClick={bossEdit.discard}>Lataa tallennetut arvot</button>}

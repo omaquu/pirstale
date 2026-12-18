@@ -29,7 +29,7 @@ import './rooms.css'
 
 type Tab = 'battle' | 'hideout' | 'duels' | 'workshop' | 'inventory' | 'market' | 'shop' | 'slots' | 'wiki'
 type EconomyResult = Action & Partial<SlotResult> & {
-  cardName?: string; holdable?: boolean; held?: boolean[]; won?: boolean; reel?: 'x2' | 'miss'; stake?: number; doubleCents?: number
+  cardName?: string; bidCoins?: number; holdable?: boolean; held?: boolean[]; won?: boolean; reel?: 'x2' | 'miss'; stake?: number; doubleCents?: number
   costCoins?: number; grabbed?: boolean; reward?: { kind: 'coin' | 'usvavala' | 'weapons' | 'equipment'; packId?: string; label?: string; coins?: number } | null
   targetX?: number; targetZ?: number
   sectorIndex?: number; multiplier?: number; label?: string; shortLabel?: string; jackpot?: boolean; payoutCents?: number; betCoins?: number; payoutCoins?: number
@@ -69,6 +69,7 @@ function resultText(result: EconomyResult) {
   if (result.kind === 'resale') return `${pack} lisättiin varastoosi.`
   if (result.kind === 'discount') return 'Alennus tallennettiin.'
   if (result.kind === 'shop' || result.kind === 'buy') return `${pack} lisättiin varastoosi.`
+  if (result.kind === 'bid') return `Tarjous tehty kohteesta ${pack} (${gold(result.bidCoins ?? 0)}).`
   if (result.kind === 'list') return `${pack} listattiin huutokauppaan.`
   if (result.kind === 'cancel') return `${pack} palautettiin varastoosi.`
   if (result.kind === 'double') return result.won
@@ -628,7 +629,7 @@ export default function PlayerHub() {
           unread={unreadLoot} connected={connected && !updating} onTableChange={(next) => setState((prev) => ({ ...(prev ?? {}), ...next, requestedProfile: save.profile }))} onSaveChange={setSave} />}
         {tab === 'shop' && <MerchantRoom stock={state?.shopStock} balance={balance} blocked={blocked} trade={trade} inventory={inventory} packs={state?.packs ?? 0}
           cards={state?.merchantCards ?? []} gearStock={state?.gearStock ?? {}} heroes={state?.heroes} />}
-        {tab === 'market' && <div className="auction-menu-reveal" data-open={auctionVisible} inert={!auctionVisible}><AuctionHouse onView={setAuctionShot} listings={state?.marketListings ?? []} heroes={state?.heroes} inventory={inventory} packs={state?.packs ?? 0}
+        {tab === 'market' && <div className="auction-menu-reveal" data-open={auctionVisible} inert={!auctionVisible}><AuctionHouse onView={setAuctionShot} listings={state?.marketListings ?? []} heroes={state?.heroes} gearStock={state?.gearStock ?? {}} inventory={inventory} packs={state?.packs ?? 0}
           active={state?.ownDraft?.hero?.id} balance={balance} blocked={blocked} trade={trade} /></div>}
 
       </div>}

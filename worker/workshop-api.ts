@@ -87,7 +87,7 @@ export async function verifyTwitchJwt(
   }
 }
 
-type PackListing = { id: string; seller: string; packId: string; priceCents: number; createdAt: number; expiresAt?: number; discount?: number; escrow?: unknown }
+type PackListing = { id: string; seller: string; packId: string; priceCents: number; createdAt: number; expiresAt?: number; discount?: number; escrow?: unknown; mode?: 'buy_now' | 'auction'; bidCents?: number; bidder?: string; bidderName?: string; bidCount?: number }
 type StoredPackListing = Omit<PackListing, 'expiresAt' | 'discount' | 'escrow'> & { details: string }
 const decodeListing = ({ details, ...listing }: StoredPackListing): PackListing => ({ ...listing, ...JSON.parse(details) })
 type EconomyWrite = {
@@ -121,6 +121,10 @@ function createD1Storage(db: WorkshopDatabase) {
       const rows = await db.prepare(`${listingSelect} WHERE seller = 'mirella'`).all<StoredPackListing>()
       return rows.results.map(decodeListing)
     },
+    async listExpiredAuctions(now: number) {
+      const rows = await db.prepare(`${listingSelect} WHERE seller != 'mirella' AND json_extract(details, '$.mode') = 'auction' AND json_extract(details, '$.expiresAt') IS NOT NULL AND json_extract(details, '$.expiresAt') <= ?1 LIMIT 25`).bind(now).all<StoredPackListing>()
+      return rows.results.map(decodeListing)
+    },
     async getPackListing(id: string) {
       const row = await db.prepare(`${listingSelect} WHERE id = ?1 AND ${sellerAvailable}`).bind(id).first<StoredPackListing>()
       return row ? decodeListing(row) : null
@@ -137,9 +141,9 @@ function createD1Storage(db: WorkshopDatabase) {
         ...profiles.flatMap(([key, value]) => [writeProfile(key,value), ...duels.profileWrite(key,value)]),
       ]
       if (listingToAdd) {
-        const { id, seller, packId, priceCents, createdAt, expiresAt, discount, escrow } = listingToAdd
+        const { id, seller, packId, priceCents, createdAt, ...details } = listingToAdd
         writes.push(db.prepare('INSERT INTO pack_listings (id, seller, pack_id, price_cents, created_at, details) VALUES (?1, ?2, ?3, ?4, ?5, ?6) ON CONFLICT(id) DO UPDATE SET details = excluded.details')
-          .bind(id, seller, packId, priceCents, createdAt, JSON.stringify({ expiresAt, discount, escrow })))
+          .bind(id, seller, packId, priceCents, createdAt, JSON.stringify(details)))
       }
       if (listingToRemove) writes.push(db.prepare('DELETE FROM pack_listings WHERE id = ?1').bind(listingToRemove))
       await db.batch(writes)

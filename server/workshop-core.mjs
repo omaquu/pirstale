@@ -44,7 +44,7 @@ import { minotaurCombat } from '../src/cards/minotaurCombat.mjs'
 import { MIMIC_DISGUISE_HP_FLOOR, mimicCombat, mimicPowerMax, mimicPowerPerSteal, mimicRotation, pickMimicTargets } from '../src/cards/mimicCombat.mjs'
 import { spiderArrival } from '../src/cards/varjolukkiCinematic.mjs'
 import { jackpotFinaleText, jackpotForcedRolls, jackpotLossSymbols, jackpotMixedPreview, jackpotOddsFor, jackpotRewardsFor, jackpotResultAfterSpinMs, jackpotResultText, jackpotTiming, resolveJackpotSpin } from '../src/cards/jackpotRaid.mjs'
-import { dayMs, equipmentPack, weaponPack, classicPack, betaPack, boosterPacks, findShopPack, merchantShelf, merchantValue, merchantSeller, listingPrice, listingTerms, marketDiscounts, marketTaxPercent, shopStock } from '../src/player/trading.mjs'
+import { auctionTerms, buyNowTerm, dayMs, equipmentPack, weaponPack, classicPack, betaPack, boosterPacks, findShopPack, merchantShelf, merchantValue, merchantSeller, listingPrice, listingTerms, marketDiscounts, marketTaxPercent, minBidCents, shopStock } from '../src/player/trading.mjs'
 import { activeHeroPacks, availableHeroPacks, findHeroPack, grantHeroPacks, heroPackHasCards, pickRewardHeroPack, rewardHeroPacks } from '../src/cards/heroPacks.mjs'
 import { activeSlotMultiplier, effectiveSlotOdds, randomLosingSymbols, readHold, resolveHeldSpin, readDouble, doubleOfferAfter, resolveDouble, resolveSlotSpin, spinCostCents } from '../src/player/slotMachine.mjs'
 import { drawRoulettePocket, parseRouletteWagers, rouletteColor, rouletteReturn } from '../src/player/roulette.mjs'
@@ -2834,7 +2834,62 @@ export function createWorkshopEngine({
     )
   }
 
+  const isGearItem = (packId) => allConsumables.some((entry) => entry.id === packId)
+
+  function deliverListingItem(targetProfile, listing, isSale) {
+    const nextTarget = { ...targetProfile, heroPackInventory: { ...targetProfile.heroPackInventory } }
+    if (listing.escrow) {
+      const card = listing.escrow
+      if (nextTarget.heroes.some(({ hero }) => hero.id === card.hero.id)) return null
+      Object.assign(nextTarget, replaceHeroes(targetProfile, [...nextTarget.heroes, isSale ? { ...card, draft: { ...card.draft, player: '' } } : card]))
+    } else if (isGearItem(listing.packId)) {
+      nextTarget.gearStock = addGear(targetProfile.gearStock, [listing.packId])
+    } else if (listing.packId === equipmentPack.id) {
+      nextTarget.packs = (nextTarget.packs ?? 0) + 1
+    } else {
+      nextTarget.heroPackInventory[listing.packId] = (nextTarget.heroPackInventory[listing.packId] ?? 0) + 1
+    }
+    return nextTarget
+  }
+
+  async function settleExpiredAuctions(now) {
+    if (!storage.listExpiredAuctions || !storage.commitEconomy) return
+    const expired = await storage.listExpiredAuctions(now)
+    for (const listing of expired) {
+      if (listing.mode !== 'auction' || !listing.expiresAt || listing.expiresAt > now) continue
+      if (listing.bidder && listing.bidCents > 0) {
+        const seller = await getProfile(listing.seller)
+        const bidder = await getProfile(listing.bidder)
+        const awardedBidder = deliverListingItem(bidder, listing, true)
+        const tax = Math.round(listing.bidCents * marketTaxPercent / 100)
+        const profiles = awardedBidder
+          ? [
+              [listing.seller, { ...seller, gold: roundGold(seller.gold + (listing.bidCents - tax) / 100) }],
+              [listing.bidder, awardedBidder],
+            ]
+          : [
+              [listing.seller, deliverListingItem(seller, listing, false) ?? seller],
+              [listing.bidder, { ...bidder, gold: roundGold(bidder.gold + listing.bidCents / 100) }],
+            ]
+        await storage.commitEconomy({
+          profiles,
+          listingToRemove: listing.id,
+          receipt: { key: listing.seller, action: `settle:${listing.id}`, result: { kind: 'auction_settled', listingId: listing.id, bidCents: listing.bidCents } },
+        })
+      } else {
+        const seller = await getProfile(listing.seller)
+        const returned = deliverListingItem(seller, listing, false) ?? seller
+        await storage.commitEconomy({
+          profiles: [[listing.seller, returned]],
+          listingToRemove: listing.id,
+          receipt: { key: listing.seller, action: `settle:${listing.id}`, result: { kind: 'auction_expired', listingId: listing.id } },
+        })
+      }
+    }
+  }
+
   async function reconcile(now = Date.now()) {
+    await settleExpiredAuctions(now)
     let state = await loadTable(now)
     const previousId = state.round.id
     const previousPhase = state.round.phase
@@ -3142,12 +3197,19 @@ export function createWorkshopEngine({
     if (method === 'GET') {
       const key = query.get('profile')
       if (query.has('market') && storage.listPackListings) {
+        await settleExpiredAuctions(now)
         const listings = await storage.listPackListings(isKey(key) ? key : null, now)
         const marketListings = listings
-          .filter(listing => listing.seller === key || listing.escrow || releasedPack(listing.packId))
+          .filter(listing => listing.seller === key || listing.escrow || isGearItem(listing.packId) || releasedPack(listing.packId))
           .filter((listing) => listing.seller !== merchantSeller && (listing.seller === key || !listing.expiresAt || listing.expiresAt > now))
-          .map(({ seller, escrow, ...listing }) => ({
-            ...listing, own: seller === key, currentPriceCents: listingPrice(listing),
+          .map(({ seller, escrow, bidder, ...listing }) => ({
+            ...listing,
+            mode: listing.mode === 'auction' ? 'auction' : 'buy_now',
+            own: seller === key,
+            ownBid: Boolean(key && bidder === key),
+            currentPriceCents: listing.mode === 'auction' ? (listing.bidCents || listing.priceCents) : listingPrice(listing),
+            ...(listing.mode === 'auction' ? { minNextBidCents: minBidCents(listing) } : {}),
+            itemKind: escrow ? 'card' : (isGearItem(listing.packId) ? 'gear' : 'pack'),
             card: escrow ? { name: escrow.hero.name, tier: escrow.hero.tier, draft: escrow.draft, condition: escrow.condition } : undefined,
           }))
         const merchantCards = merchantShelf(await storage.listMerchantCards(), now).map(({ id, packId, priceCents, escrow }) => ({ id, packId, priceCents, draft: escrow?.draft, condition: escrow?.condition }))
@@ -3326,21 +3388,31 @@ export function createWorkshopEngine({
         result.packId = offer.id
       } else if (input.kind === 'list' || input.kind === 'sell') {
         const direct = input.kind === 'sell'
-        const term = listingTerms.find((item) => item.days === (input.durationDays ?? 7))
+        const mode = !direct && input.mode === 'auction' ? 'auction' : 'buy_now'
+        const allowedTerms = mode === 'auction' ? auctionTerms : listingTerms
+        const defaultDays = mode === 'auction' ? 7 : (input.mode === 'buy_now' ? buyNowTerm.days : 7)
+        const term = allowedTerms.find((item) => item.days === (input.durationDays ?? defaultDays))
         const priceCents = direct ? 1 : input.priceCents
         if (!term || !Number.isInteger(priceCents) || priceCents < 1 || priceCents > 100000) return { status: 400 }
         if (!direct && cents < term.feeCents) return { status: 409 }
         const expiresAt = now + term.days * dayMs
-        const base = { id: nextId(), seller: key, priceCents, createdAt: now, expiresAt }
+        const base = {
+          id: nextId(),
+          seller: key,
+          priceCents,
+          createdAt: now,
+          expiresAt,
+          ...(mode === 'auction' ? { mode: 'auction', bidCount: 0 } : { mode: 'buy_now' }),
+        }
         if (input.heroId) {
           const card = profile.heroes.find(({ hero }) => hero.id === input.heroId)
           if (!card) return { status: 409 }
-          if (!direct && (['starter', 'lilith', profile.active].includes(card.hero.id) || card.condition?.repairingRounds > 0)) return { status: 409 }
+          if (!direct && (['starter', 'lilith'].includes(card.hero.id) || card.condition?.repairingRounds > 0)) return { status: 409 }
           if (state.round.phase !== 'REWARD' && state.round.slots.some((slot) => slot.profile === key && slot.draft.hero?.id === card.hero.id)) return { status: 409 }
           Object.assign(next, replaceHeroes(profile, profile.heroes.filter(({ hero }) => hero.id !== input.heroId)))
           listingToAdd = { ...base, packId: 'card', escrow: transferableStarter(card) }
           result.cardName = card.hero.name
-        } else if (direct) {
+        } else if (input.itemId) {
           const item = allConsumables.find((entry) => entry.id === input.itemId)
           if (!item || !(profile.gearStock?.[item.id] > 0)) return { status: 409 }
           next.gearStock = { ...profile.gearStock, [item.id]: profile.gearStock[item.id] - 1 }
@@ -3359,43 +3431,62 @@ export function createWorkshopEngine({
         if (direct) {
           const tier = listingToAdd.escrow?.hero.tier ?? itemTier(listingToAdd.packId).tier
           const paid = merchantValue(tier)
-          listingToAdd = { ...listingToAdd, seller: merchantSeller, expiresAt: undefined, priceCents: Math.ceil(paid * 1.5) }
+          listingToAdd = { ...listingToAdd, seller: merchantSeller, expiresAt: undefined, mode: 'buy_now', priceCents: Math.ceil(paid * 1.5) }
           next.gold = (cents + paid) / 100
           result.goldWon = paid / 100
         } else next.gold = (cents - term.feeCents) / 100
         result.packId = listingToAdd.packId
-      } else if (['buy', 'cancel', 'discount'].includes(input.kind)) {
+      } else if (['buy', 'bid', 'cancel', 'discount'].includes(input.kind)) {
         if (!isKey(input.listingId)) return { status: 400 }
+        await settleExpiredAuctions(now)
         const listing = await storage.getPackListing(input.listingId)
         if (!listing || listing.seller === merchantSeller) return { status: 409 }
-        if (input.kind !== 'cancel' && !listing.escrow && !releasedPack(listing.packId)) return { status: 409 }
+        const isAuction = listing.mode === 'auction'
+        if (input.kind !== 'cancel' && !listing.escrow && !isGearItem(listing.packId) && !releasedPack(listing.packId)) return { status: 409 }
         const own = listing.seller === key
-        if (input.kind === 'buy' ? own : !own) return { status: 403 }
+        if (input.kind === 'buy' || input.kind === 'bid' ? own : !own) return { status: 403 }
         const expired = listing.expiresAt && listing.expiresAt <= now
         if (expired && input.kind !== 'cancel') return { status: 409 }
-        if (input.kind === 'discount') {
+        if (input.kind === 'bid') {
+          if (!isAuction) return { status: 409 }
+          const minBid = minBidCents(listing)
+          const bidCents = Number(input.bidCents)
+          if (!Number.isInteger(bidCents) || bidCents < minBid || bidCents > 100000) return { status: 409 }
+          const alreadyLeading = listing.bidder === key
+          const extraCostCents = alreadyLeading ? bidCents - (listing.bidCents ?? 0) : bidCents
+          if (extraCostCents <= 0 || cents < extraCostCents) return { status: 409 }
+          next.gold = roundGold((cents - extraCostCents) / 100)
+          if (!alreadyLeading && listing.bidder && listing.bidCents > 0) {
+            const prevBidder = await getProfile(listing.bidder)
+            otherProfiles.push([listing.bidder, { ...prevBidder, gold: roundGold(prevBidder.gold + listing.bidCents / 100) }])
+          }
+          const bidderName = String(input.player || profile.player || 'Huutaja').trim().slice(0, 25) || 'Huutaja'
+          listingToAdd = { ...listing, bidCents, bidder: key, bidderName, bidCount: (listing.bidCount ?? 0) + 1 }
+          result.bidCoins = bidCents / 100
+        } else if (input.kind === 'discount') {
+          if (isAuction) return { status: 409 }
           const halfway = (listing.createdAt + listing.expiresAt) / 2
           if (!listing.expiresAt || now < halfway || !marketDiscounts.includes(input.discount) || input.discount <= (listing.discount ?? 0)) return { status: 409 }
           listingToAdd = { ...listing, discount: input.discount }
         } else {
           if (input.kind === 'buy') {
+            if (isAuction) return { status: 409 }
             const price = listingPrice(listing)
             if (cents < price || (input.expectedPriceCents !== undefined && input.expectedPriceCents !== price)) return { status: 409 }
             const seller = await getProfile(listing.seller)
             const tax = Math.round(price * marketTaxPercent / 100)
             otherProfiles.push([listing.seller, { ...seller, gold: roundGold(seller.gold + (price - tax) / 100) }])
             next.gold = (cents - price) / 100
+          } else if (isAuction && (listing.bidCount ?? 0) > 0) {
+            return { status: 409 }
           }
-          if (listing.escrow) {
-            const card = listing.escrow
-            if (next.heroes.some(({ hero }) => hero.id === card.hero.id)) return { status: 409 }
-            Object.assign(next, replaceHeroes(profile, [...next.heroes, input.kind === 'buy' ? { ...card, draft: { ...card.draft, player: '' } } : card]))
-          } else if (listing.packId === equipmentPack.id) next.packs = (next.packs ?? 0) + 1
-          else stock[listing.packId] = (stock[listing.packId] ?? 0) + 1
+          const updated = deliverListingItem(next, listing, input.kind === 'buy')
+          if (!updated) return { status: 409 }
+          Object.assign(next, updated)
           listingToRemove = listing.id
         }
         result.packId = listing.packId
-        result.cardName = listing.escrow?.hero.name
+        result.cardName = listing.escrow?.hero.name ?? allConsumables.find((entry) => entry.id === listing.packId)?.label
       } else {
         return { status: 400 }
       }

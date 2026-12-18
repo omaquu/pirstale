@@ -3,11 +3,16 @@ import { findHeroPack } from '../cards/heroPacks.mjs'
 import { packHasCards } from '../cards/packPools.mjs'
 
 export const dayMs = 86_400_000
-export const listingTerms = [
+export const buyNowTerm = { days: 365, feeCents: 25, label: '12 kk' }
+export const auctionTerms = [
   { days: 7, feeCents: 25 }, { days: 14, feeCents: 50 }, { days: 30, feeCents: 100 },
 ]
+export const listingTerms = [...auctionTerms, buyNowTerm]
 export const marketDiscounts = [20, 50]
 export const marketTaxPercent = 10
+export const minBidCents = (listing) => listing.bidCents > 0
+  ? listing.bidCents + Math.max(10, Math.round(listing.bidCents * 0.05))
+  : listing.priceCents
 export const equipmentPack = { id: 'equipment', name: 'Equipment', theme: 'Kolme varustetta', color: '#e8b960' }
 export const weaponPack = { id: 'weapons', name: 'Arsenal', theme: 'Kolme asetta', color: '#ec9d72' }
 export const classicPack = { id: 'classic', name: 'Classic-pakka', theme: 'Neljä satunnaista korttia', color: '#a892ec' }

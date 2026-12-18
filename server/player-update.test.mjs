@@ -397,3 +397,84 @@ test('tuplaus odds are even and the streak is capped', () => {
   assert.equal(readDouble({ cents: 100, rounds: doubleMaxRounds }), null)
   assert.equal(doubleOfferAfter({ prize: 'equipment', goldWon: 0, symbols: [] }), null)
 })
+
+test('auction house supports 12-month buy-now (heroes + gear), 7/14/30d timed bidding, outbid refunds, and auto settlement', async () => {
+  const seller = crypto.randomUUID()
+  const bidder1 = crypto.randomUUID()
+  const bidder2 = crypto.randomUUID()
+  const activeHero = { id: 'hero-a1', name: 'Sointu', tier: 1, prefix: 0, suffix: 0, skill: '', affinity: 'Taikuri', packId: 'usvavala' }
+  const secondHero = { id: 'hero-a2', name: 'Sointu', tier: 1, prefix: 1, suffix: 1, skill: '', affinity: 'Taikuri', packId: 'usvavala' }
+  const makeRow = (hero) => ({ hero, draft: { ...starterDraft, player: 'Myyja', hero }, condition: { ...freshCondition } })
+
+  let table = null
+  let ledger = new Map([
+    [seller, { player: 'Myyja', gold: 10, active: activeHero.id, heroes: [makeRow(activeHero), makeRow(secondHero)], gearStock: { hoodie: 3 } }],
+    [bidder1, { player: 'Huutaja1', gold: 10 }],
+    [bidder2, { player: 'Huutaja2', gold: 10 }],
+  ])
+  const engine = createWorkshopEngine({ storage: {
+    ...createEconomyLedger(() => ledger, (next) => { ledger = next }),
+    getTable: async () => table,
+    setTable: async (value) => { table = value },
+    getProfile: async (id) => ledger.get(id),
+    setProfile: async (id, value) => ledger.set(id, value),
+  } })
+  const req = (method, query, input) => engine.handleRequest({ method, query: new URLSearchParams(query), input })
+  const act = (profile, payload) => req('POST', 'economy=1', { profile, action: crypto.randomUUID(), ...payload })
+
+  // 1) Buy-now 12-month listing of a gear card (hoodie) + purchase
+  const gearList = await act(seller, { kind: 'list', itemId: 'hoodie', mode: 'buy_now', durationDays: 365, priceCents: 150 })
+  assert.equal(gearList.status, 200)
+  assert.equal(ledger.get(seller).gearStock.hoodie, 2)
+  const { marketListings: [gearListing] } = (await req('GET', 'market=1&profile=' + bidder1)).body
+  assert.equal(gearListing.mode, 'buy_now')
+  assert.equal(gearListing.itemKind, 'gear')
+  assert.ok(gearListing.expiresAt - gearListing.createdAt >= 364 * 86400000)
+  assert.equal((await act(bidder1, { kind: 'buy', listingId: gearListing.id, expectedPriceCents: 150 })).status, 200)
+  assert.equal(ledger.get(bidder1).gearStock.hoodie, 1)
+
+  // 2) Timed auction rejects 365d duration, accepts 14d, allows listing active hero card
+  assert.equal((await act(seller, { kind: 'list', heroId: activeHero.id, mode: 'auction', durationDays: 365, priceCents: 200 })).status, 400)
+  const aucList = await act(seller, { kind: 'list', heroId: activeHero.id, mode: 'auction', durationDays: 14, priceCents: 200 })
+  assert.equal(aucList.status, 200)
+  assert.equal(ledger.get(seller).heroes.length, 1)
+  assert.equal(ledger.get(seller).active, secondHero.id)
+
+  const { marketListings: [auc] } = (await req('GET', 'market=1&profile=' + bidder1)).body
+  assert.equal(auc.mode, 'auction')
+  assert.equal(auc.minNextBidCents, 200)
+  // Cannot buy_now an auction
+  assert.equal((await act(bidder1, { kind: 'buy', listingId: auc.id })).status, 409)
+  // Seller cannot bid on own auction
+  assert.equal((await act(seller, { kind: 'bid', listingId: auc.id, bidCents: 200 })).status, 403)
+
+  // Bidder 1 places opening bid of 2.00 gold
+  const b1Before = ledger.get(bidder1).gold
+  assert.equal((await act(bidder1, { kind: 'bid', listingId: auc.id, bidCents: 200 })).status, 200)
+  assert.equal(ledger.get(bidder1).gold, Math.round((b1Before - 2) * 100) / 100)
+  // Seller can no longer cancel once bids exist
+  assert.equal((await act(seller, { kind: 'cancel', listingId: auc.id })).status, 409)
+
+  // Bidder 2 outbids with 2.50 gold -> Bidder 1 is automatically refunded!
+  assert.equal((await act(bidder2, { kind: 'bid', listingId: auc.id, bidCents: 205 })).status, 409) // below min increment (210)
+  assert.equal((await act(bidder2, { kind: 'bid', listingId: auc.id, bidCents: 250 })).status, 200)
+  assert.equal(ledger.get(bidder1).gold, b1Before) // fully refunded!
+  assert.equal(ledger.get(bidder2).gold, 7.5)
+
+  // Expire the auction -> reconcile/market read automatically settles card to Bidder 2 & gold (-10% tax) to Seller
+  const storedAuc = ledger.get('economy:listing:' + auc.id)
+  ledger.set('economy:listing:' + auc.id, { ...storedAuc, expiresAt: Date.now() - 1000 })
+  const sellerBeforeSettle = ledger.get(seller).gold
+  const afterSettle = (await req('GET', 'market=1&profile=' + bidder2)).body
+  assert.equal(afterSettle.marketListings.length, 0)
+  assert.equal(ledger.get(bidder2).heroes.some((r) => r.hero.id === activeHero.id), true)
+  assert.equal(ledger.get(seller).gold, Math.round((sellerBeforeSettle + 2.25) * 100) / 100)
+
+  // 3) Unbid auction returns item to seller automatically upon expiry
+  assert.equal((await act(seller, { kind: 'list', heroId: secondHero.id, mode: 'auction', durationDays: 7, priceCents: 300 })).status, 200)
+  const { marketListings: [unbid] } = (await req('GET', 'market=1&profile=' + seller)).body
+  const storedUnbid = ledger.get('economy:listing:' + unbid.id)
+  ledger.set('economy:listing:' + unbid.id, { ...storedUnbid, expiresAt: Date.now() - 1000 })
+  await engine.reconcile(Date.now())
+  assert.equal(ledger.get(seller).heroes.some((r) => r.hero.id === secondHero.id), true)
+})

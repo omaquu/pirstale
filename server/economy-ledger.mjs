@@ -14,6 +14,12 @@ export function createEconomyLedger(read, write) {
     listMerchantCards() {
       return [...read()].filter(([id, row]) => id.startsWith(listingPrefix) && row.seller === 'mirella').map(([, row]) => row)
     },
+    listExpiredAuctions(now = Date.now()) {
+      return [...read()]
+        .filter(([id]) => id.startsWith(listingPrefix))
+        .map(([, row]) => row)
+        .filter((row) => row.seller !== 'mirella' && row.mode === 'auction' && row.expiresAt && row.expiresAt <= now)
+    },
     getPackListing(id) {
       return read().get(listingPrefix + id)
     },

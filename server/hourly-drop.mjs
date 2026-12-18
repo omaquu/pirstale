@@ -283,11 +283,30 @@ export function createDrops({ db, provider, chat, clock = Date.now, pick = rando
   // Called only by an authenticated chat transport (Twitch or Kick). Name is cosmetic, never the identity.
   async function claim({ id, name, at, messageId, provider: sourceProvider }) {
     if (!/^\d+$/.test(id) || !messageId || !Number.isSafeInteger(at) || muted.has(String(id))) return false
-    const key = await resolveProfileKey(id, sourceProvider), now = clock(), s = state(), d = s.drop
-    if (!active(d) || at < d.changedAt || at >= d.endsAt || now >= d.endsAt || at > now + 5000 || banned.get(key)) return false
+    const key = await resolveProfileKey(id, sourceProvider), now = clock()
     const label = display(name)
-    if (!label || muted.has(label.toLowerCase()) || Object.hasOwn(d.entries, key)) return false
-    d.entries[key] = label; write(s); return true
+    if (!label || muted.has(label.toLowerCase()) || banned.get(key)) return false
+    db.exec('BEGIN IMMEDIATE')
+    try {
+      const s = state(), d = s.drop
+      // Allow reasonable Twitch/Kick clock skew and Kick's whole-second created_at truncation!
+      if (!active(d) || now >= d.endsAt || at < d.changedAt - 15000 || at > Math.max(now, d.endsAt) + 30000) {
+        if (active(d)) console.warn('drop_claim_rejected', { provider: sourceProvider, id, label, at, now, changedAt: d.changedAt, endsAt: d.endsAt })
+        db.exec('ROLLBACK')
+        return false
+      }
+      if (Object.hasOwn(d.entries, key)) {
+        db.exec('ROLLBACK')
+        return false
+      }
+      d.entries[key] = label
+      write(s)
+      db.exec('COMMIT')
+      return true
+    } catch (error) {
+      try { db.exec('ROLLBACK') } catch {}
+      throw error
+    }
   }
 
   return { claim, tick, triggerNow, publicState, note }

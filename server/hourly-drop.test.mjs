@@ -174,6 +174,20 @@ test('scheduled lootbox defers until 5 minutes after an active boss raid or dung
   assert.equal(f.drops.publicState().drop.phase, 'open')
 })
 
+test('!claim tolerates Twitch/Kick clock skew and Kick second-truncated created_at timestamps', async t => {
+  const f = fixture(t, () => 50)
+  const triggered = await f.drops.triggerNow()
+  assert.equal(triggered.ok, true)
+  const openedAt = f.now()
+  // Kick created_at truncated 800ms before changedAt -> MUST succeed!
+  assert.equal(await f.claim('101', 'kick-trunc', openedAt - 800, 'kick'), true)
+  // Twitch clock 8s ahead of HP705 -> MUST succeed!
+  assert.equal(await f.claim('102', 'twitch-ahead', openedAt + 8000, 'twitch'), true)
+  // Stale replayed message 30s before drop opened -> STILL rejected!
+  assert.equal(await f.claim('103', 'stale-replay', openedAt - 30000, 'twitch'), false)
+  assert.equal(f.drops.publicState().drop.entries, 2)
+})
+
 test('configurable dropClaimSeconds sets !claim window duration for manual and scheduled lootboxes', async t => {
   const f = fixture(t, () => 50)
   f.db.prepare("INSERT INTO table_state(id,data,updated_at) VALUES('main',?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data")

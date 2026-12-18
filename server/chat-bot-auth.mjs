@@ -15,6 +15,12 @@ const KICK_EVENT = 'chat.message.sent'
 const DEFAULT_REDIRECT = 'https://omaquu.github.io/pirstale/play/'
 const validNumericId = id => typeof id === 'string' && /^[1-9]\d*$/.test(id)
 const nonempty = s => typeof s === 'string' && s.length > 0
+// Strip 7TV/BTTV/Chatterino invisible duplicate-bypass characters (U+E0000..E007F, U+034F, zero-width spaces)
+const cleanChatText = raw =>
+  String(raw ?? '')
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u206F\u034F\uFEFF\u{E0000}-\u{E007F}]/gu, '')
+    .trim()
+const chatCommandToken = cleaned => cleaned.split(/\s+/)[0]?.toLowerCase() ?? ''
 
 function tokensMatch(expected, supplied) {
   if (typeof expected !== 'string' || typeof supplied !== 'string' || !expected || !supplied) return false
@@ -247,9 +253,10 @@ export function createChatBotManager({
       if (type === 'notification') {
         const sub = payload?.subscription
         const event = payload?.event
-        const text = typeof event?.message?.text === 'string' ? event.message.text.trim() : ''
+        const text = cleanChatText(event?.message?.text)
         if (!conn.subscription || sub?.id !== conn.subscription || sub?.type !== 'channel.chat.message') return
-        if (event?.broadcaster_user_id !== conn.channelId || event?.source_broadcaster_user_id != null) return
+        if (event?.broadcaster_user_id !== conn.channelId ||
+            (event?.source_broadcaster_user_id != null && event.source_broadcaster_user_id !== conn.channelId)) return
         const id = event.chatter_user_id
         const name = event.chatter_user_name || event.chatter_user_login
         const messageId = event.message_id
@@ -257,10 +264,10 @@ export function createChatBotManager({
         if (!validNumericId(id) || !nonempty(name) || !nonempty(messageId) || twitchRecent.has(messageId) || !Number.isFinite(at)) return
         twitchRecent.add(messageId)
         if (twitchRecent.size > 10000) twitchRecent.delete(twitchRecent.values().next().value)
-        const low = text.toLowerCase()
+        const cmd = chatCommandToken(text)
         try {
-          if (low === '!join') await onJoin?.({ id, name, messageId, at, provider: 'twitch' })
-          else if (low === '!claim') await onClaim?.({ id, name, messageId, at, provider: 'twitch' })
+          if (cmd === '!join') await onJoin?.({ id, name, messageId, at, provider: 'twitch' })
+          else if (cmd === '!claim' || cmd === '!claim!') await onClaim?.({ id, name, messageId, at, provider: 'twitch' })
           else await onMessage?.({ id, name, text, messageId, at, provider: 'twitch' })
         } catch {
           console.warn('twitch_chatbot_command_failed')
@@ -649,7 +656,7 @@ export function createChatBotManager({
     }
     if (header('Type') !== KICK_EVENT || header('Version') !== '1') return new Response(null, { status: 204 })
     const data = JSON.parse(body.toString('utf8'))
-    const content = typeof data?.content === 'string' ? data.content.trim() : ''
+    const content = cleanChatText(data?.content)
     const sender = data?.sender
     const messageId = data?.message_id
     const at = Date.parse(data?.created_at)
@@ -666,9 +673,9 @@ export function createChatBotManager({
     kickSeen.set(messageId, curNow + 330000)
     try {
       const name = typeof sender.username === 'string' ? sender.username : ''
-      const low = content.toLowerCase()
-      if (low === '!join') await onJoin?.({ id: String(sender.user_id), name, messageId, at, provider: 'kick' })
-      else if (low === '!claim') await onClaim?.({ id: String(sender.user_id), name, messageId, at, provider: 'kick' })
+      const cmd = chatCommandToken(content)
+      if (cmd === '!join') await onJoin?.({ id: String(sender.user_id), name, messageId, at, provider: 'kick' })
+      else if (cmd === '!claim' || cmd === '!claim!') await onClaim?.({ id: String(sender.user_id), name, messageId, at, provider: 'kick' })
       else await onMessage?.({ id: String(sender.user_id), name, text: content, messageId, at, provider: 'kick' })
       return new Response(null, { status: 204 })
     } catch {

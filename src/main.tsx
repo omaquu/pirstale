@@ -4425,8 +4425,10 @@ function Overlay() {
   const obsRewardDone = Boolean(
     !arenaEmbed && !controls
     && round?.phase === 'REWARD'
-    && Number.isFinite(reportEndAt)
-    && roundClock >= reportEndAt + 400
+    && (
+      (Number.isFinite(reportEndAt) && roundClock >= reportEndAt + 400)
+      || (!Number.isFinite(reportEndAt) && roundClock >= (round.phaseEndsAt > 0 ? round.phaseEndsAt : round.startedAt + 15000))
+    )
   )
   const showCombatReport = Boolean(
     round
@@ -4437,7 +4439,8 @@ function Overlay() {
   const combatReportFading = Boolean(showCombatReport && !controls && roundClock >= reportEndAt - 500)
 
   const combinedLiveFx = roundView ? [...roundView.liveFx, ...localLiveFx].slice(-32) : localLiveFx
-  const obsIdleFade = !arenaEmbed && !controls && ((!roundActive && !Number.isFinite(chestOpenAt) && !hit && !opening && localLiveFx.length === 0) || obsRewardDone)
+  // Server keeps `round.defeatedAt` on IDLE after a victory; OBS must still fade out instead of popping the arena back in.
+  const obsIdleFade = !arenaEmbed && !controls && ((!roundActive && !Number.isFinite(localBossShatterAt) && !hit && !opening && localLiveFx.length === 0) || obsRewardDone)
   const activeBossName = kalmaActive ? 'Kalma' : kittActive ? 'K.I.T.T.' : sandwormActive ? 'Hiekkamato' : gunslingerActive ? 'Billy the Kid' : lilithActive ? 'Lilith' : godzillaActive ? 'Godzilla' : muumipappaActive ? 'Muumipappa' : wowPlayerActive ? 'WoW-pelaaja' : ikiActive ? 'Iki-Turso' : roundView ? roundView.bossName : bossId === 'mimic' && mimicPreview.revealAt === undefined ? 'Onnenpotti' : bossTitle(bossId)
   // Render pipeline is explicitly chosen in DevRenderPanel ('iki-react' = high-quality original Iki-Turso
   // in unified React ArenaArtLayer, 'iki-archive-html' = archived standalone Myrskymeri HTML iframe,

@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createEconomyLedger } from './economy-ledger.mjs'
 import { bossHourMs, bosses, createWorkshopEngine, makeInitialTableState, normalizeProfile, publicTableState, resolveBattle } from './workshop-core.mjs'
-import { collection, freshCondition, readDraft, starterDraft, weaponCards } from '../src/cards/equipment.mjs'
+import { merchantNextResetAt, merchantOfferPricing, merchantRotationMs, merchantSellPayout, merchantShelf, merchantValue } from '../src/player/trading.mjs'
+import { allConsumables, collection, freshCondition, itemTier, readDraft, starterDraft, weaponCards } from '../src/cards/equipment.mjs'
 import { heroPacks } from '../src/cards/heroPacks.mjs'
 import { drawHero, starterHero } from '../src/cards/heroes.mjs'
 import { canHoldAfter, holdChance, holdWinChances, randomLosingSymbols, resolveDouble, readDouble, doubleOfferAfter, doubleMaxRounds, readHold, resolveHeldSpin, resolveSlotSpin, slotChances } from '../src/player/slotMachine.mjs'
@@ -127,7 +128,10 @@ test('market purchases are exclusive, spin receipts are idempotent and raid IDs 
   const catalog = (await req('GET','market=1&profile='+seller)).body
   assert.equal(catalog.marketListings.length,0)
   const resale = catalog.merchantCards[0]
-  assert.equal(resale.priceCents,Math.ceil(sold.body.economyResult.goldWon*150))
+  assert.equal(resale.fromPlayer, true)
+  assert.equal(resale.originalPriceCents, Math.ceil(sold.body.economyResult.goldWon * 150))
+  assert.ok(resale.priceCents <= resale.originalPriceCents)
+  assert.ok(resale.priceCents > Math.round(sold.body.economyResult.goldWon * 100))
   assert.equal((await act(rival,{kind:'buy',listingId:resale.id})).status,409)
   ledger.set(seller,{...ledger.get(seller),gold:100})
   const buyBack = {kind:'resale',listingId:resale.id,expectedPriceCents:resale.priceCents}
@@ -559,4 +563,39 @@ test('bossStats tracks boss wins and party wins across raids and supports admin 
   const reset = await engine.handleRequest({ method: 'POST', query: new URLSearchParams('admin=1'), input: { action: 'reset_boss_stats', bossId: 'kalma' } })
   assert.equal(reset.status, 200)
   assert.equal(state.bossStats.kalma, undefined)
+})
+
+test('Mirella 3h rotation includes weapons/gear & occasional discounts and strictly prevents buy-then-sell arbitrage', () => {
+  const t0 = Date.UTC(2026, 11, 20, 0, 0, 0)
+  const tierOf = (id) => itemTier(id).tier
+  const shelfA = merchantShelf([], t0, { consumables: allConsumables, itemTierFn: tierOf })
+  const shelfB = merchantShelf([], t0 + merchantRotationMs, { consumables: allConsumables, itemTierFn: tierOf })
+  assert.equal(shelfA.length, 6)
+  assert.equal(shelfB.length, 6)
+  assert.notDeepEqual(shelfA.map((c) => c.packId), shelfB.map((c) => c.packId))
+  assert.equal(merchantNextResetAt(t0), t0 + merchantRotationMs)
+  // Includes both weapons and equipment cards
+  assert.ok(shelfA.some((c) => allConsumables.find((i) => i.id === c.packId)?.slot === 'weapon'))
+  assert.ok(shelfA.some((c) => allConsumables.find((i) => i.id === c.packId)?.slot !== 'weapon'))
+
+  // Across 100 3-hour slots, discounts occur AND sale price is ALWAYS strictly above buyback value
+  let sawDiscount = false
+  for (let slot = 0; slot < 100; slot++) {
+    const items = merchantShelf([], t0 + slot * merchantRotationMs, { consumables: allConsumables, itemTierFn: tierOf })
+    for (const item of items) {
+      const t = tierOf(item.packId)
+      const normalBuyback = merchantValue(t)
+      const repeatBuyback = merchantSellPayout(t, { resold: true, lastPaidCents: item.priceCents })
+      if (item.discount > 0) sawDiscount = true
+      assert.ok(item.priceCents > normalBuyback, `discounted price ${item.priceCents} must exceed normal buyback ${normalBuyback}`)
+      assert.ok(repeatBuyback < item.priceCents, `repeat buyback ${repeatBuyback} must be below paid price ${item.priceCents}`)
+    }
+  }
+  assert.equal(sawDiscount, true)
+  // Verify direct pricing guard on every rarity tier
+  for (let tier = 0; tier <= 5; tier++) {
+    const buyback = merchantValue(tier)
+    const pricing = merchantOfferPricing(Math.ceil(buyback * 1.5), buyback, `card-${tier}`, 42)
+    assert.ok(pricing.priceCents > buyback)
+  }
 })

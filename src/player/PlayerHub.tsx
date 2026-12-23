@@ -37,7 +37,19 @@ type EconomyResult = Action & Partial<SlotResult> & {
   targetX?: number; targetZ?: number
   sectorIndex?: number; multiplier?: number; label?: string; shortLabel?: string; jackpot?: boolean; payoutCents?: number; betCoins?: number; payoutCoins?: number
 }
-type PlayerState = PracticeTable & { requestedProfile?: string; marketListings?: Listing[]; marketLog?: MarketLogEntry[]; economyResult?: EconomyResult; shopStock?: ShopStock; merchantCards?: MerchantCard[]; slotHold?: { symbols: SlotSymbol[] } | null; slotDouble?: { cents: number; rounds: number } | null }
+type PlayerState = PracticeTable & {
+  requestedProfile?: string
+  marketListings?: Listing[]
+  marketLog?: MarketLogEntry[]
+  economyResult?: EconomyResult
+  shopStock?: ShopStock
+  merchantCards?: MerchantCard[]
+  merchantResetsAt?: number
+  merchantStockKeys?: string[]
+  merchantGearBought?: Record<string, number>
+  slotHold?: { symbols: SlotSymbol[] } | null
+  slotDouble?: { cents: number; rounds: number } | null
+}
 
 const tabs: Record<Tab, [string, string]> = {
   duels: ['Kaksintaistelut', '⚔'],
@@ -110,6 +122,7 @@ export default function PlayerHub() {
   )
   const [auctionVisible, setAuctionVisible] = useState(false)
   const [auctionShot, setAuctionShot] = useState<'browse' | 'sell' | 'own' | 'inspect'>('browse')
+  const [auctionHallView, setAuctionHallView] = useState(false)
   const [vaultShot, setVaultShot] = useState<VaultSection>('heroes')
   const [savingAppearance, setSavingAppearance] = useState(false)
   const appearanceWrite = useRef({ pending: false, version: 0 })
@@ -648,14 +661,34 @@ export default function PlayerHub() {
         {tab === 'duels' && <Suspense fallback={<p role="status">Avataan kaksintaistelupöytää.</p>}>
           <DuelRoom profile={save.profile} name={save.draft.player} heroes={state?.heroes} />
         </Suspense>}
-        {(tab === 'inventory' || tab === 'market' || tab === 'slots') && <div className={tab === 'slots' ? 'hall-panorama casino-panorama' : 'hall-panorama'}
+        {(tab === 'inventory' || tab === 'market' || tab === 'slots') && <div className={tab === 'slots' ? 'hall-panorama casino-panorama' : tab === 'market' ? 'hall-panorama auction-hall-3d' : 'hall-panorama'}
+          data-hall-view={tab === 'market' && auctionHallView ? '1' : undefined}
           style={stageFailed && tab !== 'slots' ? { backgroundImage: `url('${basePath}cards/market/hall-${tab}.webp')` } : undefined}>
           <RoomStage room={tab} shot={tab === 'market' ? auctionShot : tab === 'inventory' ? vaultShot : station ?? 'hall'} number={rouletteNumber} casino={tab === 'slots' ? casino : undefined}
           vault={tab === 'inventory' ? { table: state, copies: save.copies, draft: save.draft } : undefined}
           onReady={tab === 'slots' ? () => setCasinoReady(true) : undefined} hold={tab === 'slots' && !casinoLoaded}
           onFailure={() => { setStageFailed(true); if (tab === 'market') setAuctionVisible(true); if (tab === 'slots') setCasinoReady(false) }}
           onSettled={tab === 'market' ? () => setAuctionVisible(true) : undefined}/>
-          {tab !== 'slots' && <div className="hall-plaque"><h2>{tabs[tab][0]}</h2></div>}
+          {tab === 'inventory' && <div className="hall-plaque"><h2>{tabs[tab][0]}</h2></div>}
+          {tab === 'market' && (
+            <div className="auction-3d-overlay" data-open={auctionVisible} data-collapsed={auctionHallView ? '1' : undefined} inert={!auctionVisible}>
+              <AuctionHouse
+                onView={setAuctionShot}
+                listings={state?.marketListings ?? []}
+                marketLog={state?.marketLog ?? []}
+                heroes={state?.heroes}
+                gearStock={state?.gearStock ?? {}}
+                inventory={inventory}
+                packs={state?.packs ?? 0}
+                active={state?.ownDraft?.hero?.id}
+                balance={balance}
+                blocked={blocked}
+                trade={trade}
+                hallCollapsed={auctionHallView}
+                onToggleHall={() => setAuctionHallView((v) => !v)}
+              />
+            </div>
+          )}
           {tab === 'slots' && !stageFailed && <CasinoLoading ready={casinoReady} onLoaded={() => setCasinoLoaded(true)} />}
           {tab === 'slots' && stageFailed && <img className="casino-dealer-fallback" src={`${basePath}cards/market/casino-dealer.webp`} alt="Rulettijakaja" />}
           {tab === 'slots' && <nav className="casino-access" data-scene={casinoReady} aria-label="Kasinon pelit">
@@ -733,10 +766,22 @@ export default function PlayerHub() {
           clear={blocked ? undefined : () => setRouletteChips([])} />}
         {tab === 'inventory' && <PlayerInventory table={state} save={save} section={vaultShot} onSection={setVaultShot}
           unread={unreadLoot} connected={connected && !updating} onTableChange={(next) => setState((prev) => ({ ...(prev ?? {}), ...next, requestedProfile: save.profile }))} onSaveChange={setSave} />}
-        {tab === 'shop' && <MerchantRoom stock={state?.shopStock} balance={balance} blocked={blocked} trade={trade} inventory={inventory} packs={state?.packs ?? 0}
-          cards={state?.merchantCards ?? []} gearStock={state?.gearStock ?? {}} heroes={state?.heroes} />}
-        {tab === 'market' && <div className="auction-menu-reveal" data-open={auctionVisible} inert={!auctionVisible}><AuctionHouse onView={setAuctionShot} listings={state?.marketListings ?? []} marketLog={state?.marketLog ?? []} heroes={state?.heroes} gearStock={state?.gearStock ?? {}} inventory={inventory} packs={state?.packs ?? 0}
-          active={state?.ownDraft?.hero?.id} balance={balance} blocked={blocked} trade={trade} /></div>}
+        {tab === 'shop' && (
+          <MerchantRoom
+            stock={state?.shopStock}
+            balance={balance}
+            blocked={blocked}
+            trade={trade}
+            inventory={inventory}
+            packs={state?.packs ?? 0}
+            cards={state?.merchantCards ?? []}
+            merchantResetsAt={state?.merchantResetsAt}
+            merchantStockKeys={state?.merchantStockKeys ?? []}
+            merchantGearBought={state?.merchantGearBought ?? {}}
+            gearStock={state?.gearStock ?? {}}
+            heroes={state?.heroes}
+          />
+        )}
 
       </div>}
       {!extension && (

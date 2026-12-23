@@ -322,13 +322,6 @@ const PIPELINE_KEY = 'pirstale-render-pipeline-v1'
 const HUD_STORAGE_KEY = 'pirstale-raid-hud-v1'
 const HUD_ANCHORS = new Set<HudAnchor>(['bottom-center', 'top-center', 'top-left', 'top-right', 'bottom-left', 'bottom-right'])
 const GLOBAL_HUD_KEYS = [
-  'tableBossBarVisible',
-  'tableBossBarX',
-  'tableBossBarY',
-  'tableBossBarZ',
-  'tableBossBarPitch',
-  'tableBossBarYaw',
-  'tableBossBarScale',
   'overlayBossBarEnabled',
   'overlayBossBarAnchor',
   'overlayBossBarOffsetX',
@@ -815,6 +808,21 @@ export function applyCameraToAllBosses(camera: Pick<DevRenderSettings, 'cameraYa
     }
   } catch {}
   updateDevRenderSettings(camera)
+}
+
+export function applyTableBossBarToAllBosses(
+  bar: Pick<DevRenderSettings, 'tableBossBarVisible' | 'tableBossBarX' | 'tableBossBarY' | 'tableBossBarZ' | 'tableBossBarPitch' | 'tableBossBarYaw' | 'tableBossBarScale'>,
+) {
+  const bossProfiles: ArenaRenderProfile[] = ['myrskymeri', 'varjolukki', ...EXTRA_BOSS_PROFILES]
+  try {
+    for (const id of bossProfiles) {
+      const entry = PROFILES[id]
+      const raw = localStorage.getItem(entry.key)
+      const parsed = raw ? JSON.parse(raw) : {}
+      localStorage.setItem(entry.key, JSON.stringify({ ...parsed, ...bar }))
+    }
+  } catch {}
+  updateDevRenderSettings(bar)
 }
 
 export function subscribeDevRenderSettings(listener: () => void) {

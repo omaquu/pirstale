@@ -34,7 +34,13 @@ const shopEntrance: Tripod = { eye: [.24, 1.8, 4.05], look: [.62, 1.67, -1.25] }
 /** Where the Casino intro starts: inside the front entrance of the hall, gliding smoothly toward the tables without ever showing the outer box. */
 const casinoIntro: Tripod = { eye: [-1.1, 3.0, 5.35], look: [.12, 1.25, -1.55] }
 const shots = {
-  shop: { counter: { eye: [.60, 1.8, 4.05], look: shopEntrance.look } },
+  shop: {
+    counter: { eye: [.60, 1.8, 4.05], look: shopEntrance.look },
+    packs: { eye: [-1.15, 1.88, 3.65], look: [-.35, 1.55, -1.35] },
+    exchange: { eye: [1.45, 1.88, 3.35], look: [.85, 1.48, -1.45] },
+    sell: { eye: [.15, 1.72, 2.85], look: [.55, 1.58, -1.25] },
+    hall: { eye: [.10, 2.05, 5.15], look: [.20, 1.55, -1.35] },
+  },
   market: {
     browse: { eye: [-.65, 1.8, 4.8], look: [0, 1.38, -1.3] },
     sell: { eye: [-2.9, 1.91, 2.8], look: [-2.17, 1.18, -.82] },

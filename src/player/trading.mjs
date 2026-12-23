@@ -40,14 +40,93 @@ export function shopStock(now, purchases, rules) {
 }
 
 export const merchantSeller = 'mirella'
-export const merchantValue = (rank) => [50, 100, 200, 400, 800, 1600][typeof rank === 'number' ? rank : ['common','uncommon','rare','epic','legendary','unique'].indexOf(rank)] ?? 50
+export const merchantRotationMs = 3 * 60 * 60 * 1000
+export const merchantRotationSlot = (now) => Math.floor(now / merchantRotationMs)
+export const merchantNextResetAt = (now) => (merchantRotationSlot(now) + 1) * merchantRotationMs
+const TIER_NAMES = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'unique']
+const tierRank = (rank) => (typeof rank === 'number' ? rank : Math.max(0, TIER_NAMES.indexOf(String(rank ?? '').toLowerCase())))
+export const merchantValue = (rank) => [50, 100, 200, 400, 800, 1600][tierRank(rank)] ?? 50
 
-export function merchantShelf(cards, now) {
-  const day = Math.floor(now / dayMs)
-  const score = (id) => {
-    let hash = 2166136261
-    for (const char of day + id) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619)
-    return hash >>> 0
+export function merchantSellPayout(rank, { resold = false, duplicateInStock = false, lastPaidCents = 0 } = {}) {
+  const normal = merchantValue(rank)
+  if (!resold && !duplicateInStock) return normal
+  let reduced = Math.max(10, Math.round(normal * 0.6))
+  if (Number.isFinite(lastPaidCents) && lastPaidCents > 0) {
+    reduced = Math.min(reduced, Math.max(10, Math.floor(lastPaidCents * 0.65)))
   }
-  return [...cards].sort((a, b) => score(a.id) - score(b.id)).slice(0, 6)
+  return reduced
+}
+
+function merchantHash(text) {
+  let hash = 2166136261
+  for (const char of String(text)) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619)
+  return hash >>> 0
+}
+
+/** Compute Mirella's 3-hour shelf pricing with occasional discounts, strictly above buyback value to prevent arbitrage. */
+export function merchantOfferPricing(basePriceCents, buybackCents, id, slot) {
+  const roll = merchantHash(`disc:${slot}:${id}`) % 100
+  const rawDiscount = roll < 10 ? 25 : roll < 22 ? 20 : roll < 35 ? 15 : roll < 45 ? 10 : 0
+  const discounted = rawDiscount > 0 ? Math.round((basePriceCents * (100 - rawDiscount)) / 100) : basePriceCents
+  const safeFloor = buybackCents + Math.max(10, Math.round(buybackCents * 0.1))
+  const priceCents = Math.max(safeFloor, discounted)
+  const discount = priceCents < basePriceCents ? Math.round((1 - priceCents / basePriceCents) * 100) : 0
+  return { priceCents, originalPriceCents: basePriceCents, discount }
+}
+
+export function merchantShelf(cards, now, { consumables = [], itemTierFn = null, maxSlots = 6 } = {}) {
+  const slot = merchantRotationSlot(now)
+  const playerSold = [...cards]
+    .sort((a, b) => merchantHash(`${slot}:${a.id}`) - merchantHash(`${slot}:${b.id}`))
+    .slice(0, maxSlots)
+    .map((card) => {
+      const tier = card.escrow?.hero?.tier ?? (itemTierFn ? itemTierFn(card.packId) : 0)
+      const buyback = merchantValue(tier)
+      const basePrice = Math.max(Math.ceil(buyback * 1.5), Number(card.priceCents) || Math.ceil(buyback * 1.5))
+      const pricing = merchantOfferPricing(basePrice, buyback, card.id, slot)
+      return {
+        ...card,
+        ...pricing,
+        fromPlayer: true,
+        rotatingStock: false,
+      }
+    })
+
+  const remaining = Math.max(0, maxSlots - playerSold.length)
+  if (!remaining || !Array.isArray(consumables) || !consumables.length) return playerSold
+
+  // Fill remaining 3h slots with rotating weapons & equipment (excluding Unique tier so Uniques stay special).
+  const eligible = consumables.filter((item) => {
+    const tier = itemTierFn ? tierRank(itemTierFn(item.id)) : 0
+    return tier < 5
+  })
+  const weaponsPool = eligible.filter((item) => item.slot === 'weapon')
+    .sort((a, b) => merchantHash(`rot:${slot}:${a.id}`) - merchantHash(`rot:${slot}:${b.id}`))
+  const gearPool = eligible.filter((item) => item.slot !== 'weapon')
+    .sort((a, b) => merchantHash(`rot:${slot}:${a.id}`) - merchantHash(`rot:${slot}:${b.id}`))
+  const picked = []
+  let wi = 0
+  let gi = 0
+  while (picked.length < remaining && (wi < weaponsPool.length || gi < gearPool.length)) {
+    if (picked.length % 2 === 0 && wi < weaponsPool.length) picked.push(weaponsPool[wi++])
+    else if (gi < gearPool.length) picked.push(gearPool[gi++])
+    else if (wi < weaponsPool.length) picked.push(weaponsPool[wi++])
+  }
+  const rotating = picked.map((item) => {
+    const tier = itemTierFn ? itemTierFn(item.id) : 0
+    const buyback = merchantValue(tier)
+    const basePrice = Math.ceil(buyback * 1.6)
+    const id = `mirella-rot-${slot}-${item.id}`
+    const pricing = merchantOfferPricing(basePrice, buyback, id, slot)
+    return {
+      id,
+      seller: merchantSeller,
+      packId: item.id,
+      ...pricing,
+      fromPlayer: false,
+      rotatingStock: true,
+    }
+  })
+
+  return [...playerSold, ...rotating]
 }

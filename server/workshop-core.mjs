@@ -44,7 +44,7 @@ import { minotaurCombat } from '../src/cards/minotaurCombat.mjs'
 import { MIMIC_DISGUISE_HP_FLOOR, mimicCombat, mimicPowerMax, mimicPowerPerSteal, mimicRotation, pickMimicTargets } from '../src/cards/mimicCombat.mjs'
 import { spiderArrival } from '../src/cards/varjolukkiCinematic.mjs'
 import { jackpotFinaleText, jackpotForcedRolls, jackpotLossSymbols, jackpotMixedPreview, jackpotOddsFor, jackpotRewardsFor, jackpotResultAfterSpinMs, jackpotResultText, jackpotTiming, resolveJackpotSpin } from '../src/cards/jackpotRaid.mjs'
-import { auctionTerms, buyNowTerm, dayMs, equipmentPack, weaponPack, classicPack, betaPack, boosterPacks, findShopPack, merchantShelf, merchantValue, merchantSeller, listingPrice, listingTerms, marketDiscounts, marketTaxPercent, minBidCents, shopStock } from '../src/player/trading.mjs'
+import { auctionTerms, buyNowTerm, dayMs, equipmentPack, weaponPack, classicPack, betaPack, boosterPacks, findShopPack, merchantNextResetAt, merchantRotationSlot, merchantSellPayout, merchantShelf, merchantValue, merchantSeller, listingPrice, listingTerms, marketDiscounts, marketTaxPercent, minBidCents, shopStock } from '../src/player/trading.mjs'
 import { activeHeroPacks, availableHeroPacks, findHeroPack, grantHeroPacks, heroPackHasCards, pickRewardHeroPack, rewardHeroPacks } from '../src/cards/heroPacks.mjs'
 import { activeSlotMultiplier, effectiveSlotOdds, normalizeSlotBoost, randomLosingSymbols, readHold, resolveHeldSpin, readDouble, doubleOfferAfter, resolveDouble, resolveSlotSpin, spinCostCents } from '../src/player/slotMachine.mjs'
 import { drawRoulettePocket, parseRouletteWagers, rouletteColor, rouletteReturn } from '../src/player/roulette.mjs'
@@ -485,6 +485,7 @@ function profileData(profile, rules) {
     ownCondition: row?.condition,
     slotHold: profile.slotHold ?? null,
     slotDouble: readDouble(profile.slotDouble),
+    merchantGearBought: profile.merchantGearBought ?? {},
   }
 }
 
@@ -3331,6 +3332,7 @@ export function createWorkshopEngine({
           .filter((listing) => listing.seller !== merchantSeller && (listing.seller === key || !listing.expiresAt || listing.expiresAt > now))
           .map(({ seller, escrow, bidder, ...listing }) => ({
             ...listing,
+            sellerName: listing.sellerName || 'Pelaaja',
             mode: listing.mode === 'auction' ? 'auction' : 'buy_now',
             own: seller === key,
             ownBid: Boolean(key && bidder === key),
@@ -3339,9 +3341,39 @@ export function createWorkshopEngine({
             itemKind: escrow ? 'card' : (isGearItem(listing.packId) ? 'gear' : 'pack'),
             card: escrow ? { name: escrow.hero.name, tier: escrow.hero.tier, draft: escrow.draft, condition: escrow.condition } : undefined,
           }))
-        const merchantCards = merchantShelf(await storage.listMerchantCards(), now).map(({ id, packId, priceCents, escrow }) => ({ id, packId, priceCents, draft: escrow?.draft, condition: escrow?.condition }))
+        const profileObj = isKey(key) ? await getProfile(key) : null
+        const rotSlot = merchantRotationSlot(now)
+        const boughtInSlot = new Set(profileObj?.merchantBought?.slot === rotSlot ? (profileObj.merchantBought.ids ?? []) : [])
+        const storedMerchant = await storage.listMerchantCards()
+        const merchantStockKeys = [...new Set(storedMerchant.map((entry) => (
+          entry.escrow?.hero ? `hero:${entry.escrow.hero.name}:${entry.escrow.hero.tier}` : `item:${entry.packId}`
+        )))]
+        const merchantCards = merchantShelf(storedMerchant, now, {
+          consumables: allConsumables,
+          itemTierFn: (id) => itemTier(id).tier,
+        })
+          .filter((card) => !card.rotatingStock || !boughtInSlot.has(card.id))
+          .map(({ id, packId, priceCents, originalPriceCents, discount, fromPlayer, rotatingStock, escrow }) => ({
+            id,
+            packId,
+            priceCents,
+            originalPriceCents,
+            discount,
+            fromPlayer,
+            rotatingStock,
+            draft: escrow?.draft,
+            condition: escrow?.condition,
+          }))
+        const merchantResetsAt = merchantNextResetAt(now)
         const marketLog = storage.listMarketLog ? await storage.listMarketLog() : []
-        return respond({ marketListings, merchantCards, marketLog, ...(isKey(key) ? privateData(await getProfile(key)) : {}) })
+        return respond({
+          marketListings,
+          merchantCards,
+          merchantResetsAt,
+          merchantStockKeys,
+          marketLog,
+          ...(profileObj ? privateData(profileObj) : {}),
+        })
       }
       if (isKey(key)) {
         const profile = await getProfile(key)
@@ -3399,20 +3431,36 @@ export function createWorkshopEngine({
         next.gold = (cents - wager.wagerCents + returned) / 100
         Object.assign(result, { number, color: rouletteColor(number), goldWon: returned / 100, wager: wager.wagerCents / 100 })
       } else if (input.kind === 'resale') {
-        const listing = merchantShelf(await storage.listMerchantCards(), now).find((card) => card.id === input.listingId)
+        const rotSlot = merchantRotationSlot(now)
+        const boughtIds = profile.merchantBought?.slot === rotSlot ? [...(profile.merchantBought.ids ?? [])] : []
+        const listing = merchantShelf(await storage.listMerchantCards(), now, {
+          consumables: allConsumables,
+          itemTierFn: (id) => itemTier(id).tier,
+        }).find((card) => card.id === input.listingId)
         if (!listing
+          || (listing.rotatingStock && boughtIds.includes(listing.id))
           || cents < listing.priceCents || input.expectedPriceCents !== listing.priceCents) return { status: 409 }
         next.gold = (cents - listing.priceCents) / 100
         if (listing.escrow) {
           const card = listing.escrow
           if (profile.heroes.some(({ hero }) => hero.id === card.hero.id)) return { status: 409 }
-          Object.assign(next, replaceHeroes(profile, [...profile.heroes, { ...card, draft: { ...card.draft, player: '' } }]))
+          Object.assign(next, replaceHeroes(profile, [...profile.heroes, {
+            ...card,
+            merchantResold: true,
+            merchantPaidCents: listing.priceCents,
+            draft: { ...card.draft, player: '' },
+          }]))
           result.cardName = card.hero.name
         } else {
           next.gearStock = addGear(profile.gearStock, [listing.packId])
+          next.merchantGearBought = { ...(profile.merchantGearBought ?? {}), [listing.packId]: listing.priceCents }
           result.cardName = allConsumables.find((item) => item.id === listing.packId)?.label
         }
-        listingToRemove = listing.id
+        if (listing.rotatingStock) {
+          next.merchantBought = { slot: rotSlot, ids: [...boughtIds, listing.id] }
+        } else {
+          listingToRemove = listing.id
+        }
       } else if (input.kind === 'spin') {
         if (cents < spinCostCents) return { status: 409 }
         const casinoRules = state.rules?.casino
@@ -3561,10 +3609,23 @@ export function createWorkshopEngine({
         }
         if (direct) {
           const tier = listingToAdd.escrow?.hero.tier ?? itemTier(listingToAdd.packId).tier
-          const paid = merchantValue(tier)
-          listingToAdd = { ...listingToAdd, seller: merchantSeller, expiresAt: undefined, mode: 'buy_now', priceCents: Math.ceil(paid * 1.5) }
+          const existingMerchant = storage.listMerchantCards ? await storage.listMerchantCards() : []
+          const duplicateInStock = listingToAdd.escrow?.hero
+            ? existingMerchant.some((entry) => entry.escrow?.hero?.name === listingToAdd.escrow.hero.name && entry.escrow?.hero?.tier === tier)
+            : existingMerchant.some((entry) => entry.packId === listingToAdd.packId)
+          const resold = Boolean(listingToAdd.escrow?.merchantResold || (!listingToAdd.escrow && profile.merchantGearBought?.[listingToAdd.packId]))
+          const lastPaidCents = Number(listingToAdd.escrow?.merchantPaidCents ?? (!listingToAdd.escrow ? profile.merchantGearBought?.[listingToAdd.packId] : 0) ?? 0)
+          const paid = merchantSellPayout(tier, { resold, duplicateInStock, lastPaidCents })
+          listingToAdd = {
+            ...listingToAdd,
+            seller: merchantSeller,
+            expiresAt: undefined,
+            mode: 'buy_now',
+            priceCents: Math.ceil(merchantValue(tier) * 1.5),
+          }
           next.gold = (cents + paid) / 100
           result.goldWon = paid / 100
+          result.reducedPayout = resold || duplicateInStock
         } else {
           next.gold = (cents - term.feeCents) / 100
           marketLogEntry = {

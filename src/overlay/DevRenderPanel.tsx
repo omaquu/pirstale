@@ -5,6 +5,7 @@ import { isBrowserLocalTable, setWorkshopAdminAccess, tableUrl, workshopFetch } 
 import { getCasinoHallSettings } from '../player/casino/casinoHallSettings'
 import {
   applyCameraToAllBosses,
+  applyTableBossBarToAllBosses,
   CRT_TUNING,
   CRT_TUNING_KEYS,
   getArenaRenderProfile,
@@ -1238,8 +1239,11 @@ export function DevRenderPanel({ embedded = false, referenceWater = false, sea =
               </div>
 
               <strong style={{ fontSize: 11.5, display: 'block', margin: '6px 0 4px', opacity: 0.9 }}>
-                1. Pöydän 3D HP-palkki
+                1. Pöydän 3D HP-palkki (bossikohtainen: {getArenaRenderProfile() ?? 'default'})
               </strong>
+              <div className="dev-hint" style={{ fontSize: 10.5, opacity: 0.72, marginBottom: 4 }}>
+                Tallennetaan jokaiselle bossille erikseen, kun painat alta &ldquo;Tallenna asetukset kaikille pelaajille&rdquo;.
+              </div>
               <label className="dev-check">
                 <input
                   type="checkbox"
@@ -1303,6 +1307,25 @@ export function DevRenderPanel({ embedded = false, referenceWater = false, sea =
                     <input type="range" min={0.5} max={1.8} step={0.05} value={s.tableBossBarScale}
                       onChange={(e) => updateDevRenderSettings({ tableBossBarScale: Number(e.target.value) })} />
                   </label>
+                  <button
+                    type="button"
+                    className="dev-save-btn"
+                    style={{ marginTop: 4 }}
+                    onClick={() => {
+                      applyTableBossBarToAllBosses({
+                        tableBossBarVisible: s.tableBossBarVisible,
+                        tableBossBarX: s.tableBossBarX,
+                        tableBossBarY: s.tableBossBarY,
+                        tableBossBarZ: s.tableBossBarZ,
+                        tableBossBarPitch: s.tableBossBarPitch,
+                        tableBossBarYaw: s.tableBossBarYaw,
+                        tableBossBarScale: s.tableBossBarScale,
+                      })
+                      setSaved({ settings: s, message: '3D HP-palkin sijainti kopioitu kaikille bosseille!' })
+                    }}
+                  >
+                    📋 Kopioi HP-palkki kaikille bosseille
+                  </button>
                 </>
               )}
 

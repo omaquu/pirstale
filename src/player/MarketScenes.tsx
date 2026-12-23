@@ -6,7 +6,7 @@ import { allConsumables, itemTier } from '../cards/equipment.mjs'
 import { useEffect, useState } from 'react'
 import { heroPacks } from '../cards/heroPacks.mjs'
 import { assembleCard, type PracticeTable } from '../cards/card'
-import { auctionTerms, boosterPacks, buyNowTerm, equipmentPack, findShopPack, marketDiscounts, marketTaxPercent, merchantValue, minBidCents, packContents } from './trading.mjs'
+import { auctionTerms, boosterPacks, buyNowTerm, equipmentPack, findShopPack, marketDiscounts, marketTaxPercent, merchantSellPayout, minBidCents, packContents } from './trading.mjs'
 import { tiers } from '../cards/heroes.mjs'
 import type { RouletteWager } from './roulette.mjs'
 
@@ -35,6 +35,7 @@ export type MarketAction = {
 export type Listing = {
   id: string
   packId: string
+  sellerName?: string
   mode?: 'buy_now' | 'auction'
   itemKind?: 'card' | 'gear' | 'pack'
   priceCents: number
@@ -64,12 +65,46 @@ export type MarketLogEntry = {
   sellerName?: string
 }
 export type ShopStock = { resetsAt: number; offers: { id: string; priceCents: number; left: number }[] }
-export type MerchantCard = { id: string; packId: string; priceCents: number; draft?: PracticeTable['ownDraft']; condition?: PracticeTable['ownCondition'] }
+export type MerchantCard = {
+  id: string
+  packId: string
+  priceCents: number
+  originalPriceCents?: number
+  discount?: number
+  fromPlayer?: boolean
+  rotatingStock?: boolean
+  draft?: PracticeTable['ownDraft']
+  condition?: PracticeTable['ownCondition']
+}
 type Trade = (action: MarketAction) => Promise<void>
 
 const goldFormat = new Intl.NumberFormat('fi-FI', { maximumFractionDigits: 2 })
 export const gold = (value: number) => `${goldFormat.format(value)} kultaa`
 export const packName = (id?: string) => id ? (findShopPack(id)?.name ?? allConsumables.find((entry) => entry.id === id)?.label) : undefined
+
+function formatListedAge(ms: number) {
+  const mins = Math.max(0, Math.floor(ms / 60000))
+  if (mins < 1) return 'alle min'
+  if (mins < 60) return `${mins} min`
+  const hours = Math.floor(mins / 60)
+  const remMins = mins % 60
+  if (hours < 24) return remMins > 0 ? `${hours} t ${remMins} min` : `${hours} t`
+  const days = Math.floor(hours / 24)
+  const remHours = hours % 24
+  return remHours > 0 ? `${days} pv ${remHours} t` : `${days} pv`
+}
+
+function formatTimeLeft(ms: number) {
+  if (ms <= 0) return 'Päättyi'
+  const mins = Math.ceil(ms / 60000)
+  if (mins < 60) return `${mins} min`
+  const hours = Math.floor(mins / 60)
+  const remMins = mins % 60
+  if (hours < 24) return remMins > 0 ? `${hours} t ${remMins} min` : `${hours} t`
+  const days = Math.floor(hours / 24)
+  const remHours = hours % 24
+  return remHours > 0 ? `${days} pv ${remHours} t` : `${days} pv`
+}
 
 function heroEquippedCount(draft?: PracticeTable['ownDraft']) {
   if (!draft) return 0
@@ -118,51 +153,167 @@ export function MerchantShop({ stock, balance, blocked, trade, inventory, packs 
   </section>
 }
 
-export function MerchantExchange({ mode, cards, heroes, gearStock, blocked, trade, balance }: {
-  mode: 'buy' | 'sell'; cards: MerchantCard[]; heroes: PracticeTable['heroes']; gearStock: Record<string,number>; blocked: boolean; trade: Trade; balance: number
+export function MerchantExchange({
+  mode,
+  cards,
+  resetsAt,
+  merchantStockKeys = [],
+  merchantGearBought = {},
+  heroes,
+  gearStock,
+  blocked,
+  trade,
+  balance,
+}: {
+  mode: 'buy' | 'sell'
+  cards: MerchantCard[]
+  resetsAt?: number
+  merchantStockKeys?: string[]
+  merchantGearBought?: Record<string, number>
+  heroes: PracticeTable['heroes']
+  gearStock: Record<string, number>
+  blocked: boolean
+  trade: Trade
+  balance: number
 }) {
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [])
+  const resetSecs = resetsAt ? Math.max(0, Math.ceil((resetsAt - now) / 1000)) : 0
+  const resetClock = [Math.floor(resetSecs / 3600), Math.floor(resetSecs / 60) % 60, resetSecs % 60]
+    .map((n) => String(n).padStart(2, '0'))
+    .join(':')
+  const stockKeySet = new Set(merchantStockKeys)
   const heroCounts = buildHeroCopyCounts(heroes)
-  const offers = mode === 'buy' ? cards.map(card => ({...card, heroId: card.draft?.hero?.id, copyCount: 1, equippedCount: 0})) : [
-    ...(heroes ?? [])
-      .map(row => ({
-        ...row,
-        id: row.hero.id,
-        heroId: row.hero.id,
-        packId: 'card',
-        priceCents: merchantValue(row.hero.tier),
-        copyCount: heroCounts.get(`${row.hero.name}:${row.hero.tier}`) ?? 1,
-        equippedCount: heroEquippedCount(row.draft),
-      })),
-    ...allConsumables.filter(item => gearStock[item.id] > 0).map(item => ({
-      id: item.id,
-      packId: item.id,
-      heroId: undefined,
-      draft: undefined,
-      condition: undefined,
-      priceCents: merchantValue(itemTier(item.id).tier),
-      copyCount: gearStock[item.id] ?? 1,
+  const offers = mode === 'buy'
+    ? cards.map((card) => ({
+      ...card,
+      heroId: card.draft?.hero?.id,
+      copyCount: 1,
       equippedCount: 0,
-    })),
-  ]
-  return <section className="merchant-exchange"><h3>{mode === 'buy' ? 'Vaihtokortit' : 'Myy Mirellalle'}</h3>
-    {!offers.length && <p>{mode === 'buy' ? 'Kauppiaalle ei ole vielä myyty kortteja.' : 'Ei myytäviä kortteja.'}</p>}
-    <div className="exchange-grid">{offers.map(offer => {
-      const item = allConsumables.find(entry => entry.id === offer.packId)
-      return <article key={offer.id} className="exchange-item-card">
-        <div className="exchange-card-wrap">
-          {offer.draft ? <MiniHeroCard card={assembleCard(offer.draft,offer.condition)} active={false} disabled/>
-            : item && <div className="collectible item-card" {...equipmentCardPrint(item)}><EquipmentCardFace item={item} state={offer.copyCount > 1 ? `${offer.copyCount} kpl` : '1 kpl'}/></div>}
-          {mode === 'sell' && offer.copyCount > 1 && <span className="market-copy-badge" title={`Sinulla on ${offer.copyCount} kpl tätä korttia`}>×{offer.copyCount} kpl</span>}
-          {mode === 'sell' && offer.equippedCount > 0 && <span className="market-equip-badge">✦ +{offer.equippedCount}</span>}
-        </div>
-        <button className="coin-action" disabled={blocked || (mode === 'buy' && balance*100 < offer.priceCents)} onClick={() => void trade(mode === 'buy'
-          ? {kind:'resale', listingId:offer.id, expectedPriceCents:offer.priceCents}
-          : {kind:'sell', heroId:offer.heroId, itemId:item?.id})}>{mode === 'buy' ? 'Osta' : 'Myy'} · {gold(offer.priceCents/100)}</button>
-      </article>
-    })}</div></section>
+      reducedBuyback: false,
+    }))
+    : [
+      ...(heroes ?? []).map((row) => {
+        const extra = row as typeof row & { merchantResold?: boolean; merchantPaidCents?: number }
+        const duplicateInStock = stockKeySet.has(`hero:${row.hero.name}:${row.hero.tier}`)
+        const resold = Boolean(extra.merchantResold)
+        const payout = merchantSellPayout(row.hero.tier, {
+          resold,
+          duplicateInStock,
+          lastPaidCents: extra.merchantPaidCents ?? 0,
+        })
+        return {
+          ...row,
+          id: row.hero.id,
+          heroId: row.hero.id,
+          packId: 'card',
+          priceCents: payout,
+          originalPriceCents: undefined,
+          discount: 0,
+          fromPlayer: false,
+          rotatingStock: false,
+          copyCount: heroCounts.get(`${row.hero.name}:${row.hero.tier}`) ?? 1,
+          equippedCount: heroEquippedCount(row.draft),
+          reducedBuyback: resold || duplicateInStock,
+        }
+      }),
+      ...allConsumables.filter((item) => gearStock[item.id] > 0).map((item) => {
+        const tier = itemTier(item.id).tier
+        const duplicateInStock = stockKeySet.has(`item:${item.id}`)
+        const lastPaidCents = merchantGearBought[item.id] ?? 0
+        const resold = lastPaidCents > 0
+        const payout = merchantSellPayout(tier, { resold, duplicateInStock, lastPaidCents })
+        return {
+          id: item.id,
+          packId: item.id,
+          heroId: undefined,
+          draft: undefined,
+          condition: undefined,
+          priceCents: payout,
+          originalPriceCents: undefined,
+          discount: 0,
+          fromPlayer: false,
+          rotatingStock: false,
+          copyCount: gearStock[item.id] ?? 1,
+          equippedCount: 0,
+          reducedBuyback: resold || duplicateInStock,
+        }
+      }),
+    ]
+  return (
+    <section className="merchant-exchange">
+      <div className="merchant-exchange-head">
+        <h3>{mode === 'buy' ? 'Vaihtokortit (3h kierto)' : 'Myy Mirellalle'}</h3>
+        {mode === 'buy' && resetsAt && (
+          <span className="shelf-reset">Vaihtuu <strong role="timer">{resetClock}</strong></span>
+        )}
+      </div>
+      {mode === 'sell' && (
+        <p className="merchant-anti-arb-hint">
+          Mirella maksaa heti kullassa. Jo kertaalleen Mirellalle myydyistä tai puodin varastossa olevista tuotteista maksetaan alennettu kierrätyshinta.
+        </p>
+      )}
+      {!offers.length && (
+        <p>{mode === 'buy' ? 'Kauppiaan vaihtokortit päivittyvät pian.' : 'Ei myytäviä kortteja tai varusteita.'}</p>
+      )}
+      <div className="exchange-grid">
+        {offers.map((offer) => {
+          const item = allConsumables.find((entry) => entry.id === offer.packId)
+          const hasDiscount = mode === 'buy' && (offer.discount ?? 0) > 0 && offer.originalPriceCents && offer.originalPriceCents > offer.priceCents
+          return (
+            <article key={offer.id} className={`exchange-item-card${hasDiscount ? ' is-discounted' : ''}`}>
+              <div className="exchange-card-wrap">
+                {offer.draft
+                  ? <MiniHeroCard card={assembleCard(offer.draft, offer.condition)} active={false} disabled />
+                  : item && (
+                    <div className="collectible item-card" {...equipmentCardPrint(item)}>
+                      <EquipmentCardFace item={item} state={offer.copyCount > 1 ? `${offer.copyCount} kpl` : item.slot === 'weapon' ? 'Ase' : 'Varuste'} />
+                    </div>
+                  )}
+                {hasDiscount && <span className="market-discount-badge">ALE −{offer.discount} %</span>}
+                {mode === 'buy' && offer.fromPlayer && <span className="market-origin-badge">Pelaajan myymä</span>}
+                {mode === 'buy' && offer.rotatingStock && <span className="market-origin-badge is-mirella">3h valikoima</span>}
+                {mode === 'sell' && offer.copyCount > 1 && <span className="market-copy-badge" title={`Sinulla on ${offer.copyCount} kpl tätä korttia`}>×{offer.copyCount} kpl</span>}
+                {mode === 'sell' && offer.equippedCount > 0 && <span className="market-equip-badge">✦ +{offer.equippedCount}</span>}
+                {mode === 'sell' && offer.reducedBuyback && <span className="market-reduced-badge" title="Jo varastossa tai ostettu Mirellalta">−40 %</span>}
+              </div>
+              <button
+                type="button"
+                className="coin-action"
+                disabled={blocked || (mode === 'buy' && balance * 100 < offer.priceCents)}
+                onClick={() => void trade(mode === 'buy'
+                  ? { kind: 'resale', listingId: offer.id, expectedPriceCents: offer.priceCents }
+                  : { kind: 'sell', heroId: offer.heroId, itemId: item?.id })}
+              >
+                {mode === 'buy' ? 'Osta' : 'Myy'} · {gold(offer.priceCents / 100)}
+                {hasDiscount && offer.originalPriceCents ? <> <s className="merchant-old-price">{gold(offer.originalPriceCents / 100)}</s></> : null}
+              </button>
+            </article>
+          )
+        })}
+      </div>
+    </section>
+  )
 }
 
-export function AuctionHouse({ listings, marketLog = [], heroes, gearStock = {}, inventory, packs, active, balance, blocked, trade, onView }: {
+export function AuctionHouse({
+  listings,
+  marketLog = [],
+  heroes,
+  gearStock = {},
+  inventory,
+  packs,
+  active,
+  balance,
+  blocked,
+  trade,
+  onView,
+  hallCollapsed = false,
+  onToggleHall,
+}: {
   listings: Listing[]
   marketLog?: MarketLogEntry[]
   heroes: PracticeTable['heroes']
@@ -174,10 +325,16 @@ export function AuctionHouse({ listings, marketLog = [], heroes, gearStock = {},
   blocked: boolean
   trade: Trade
   onView: (view: 'browse' | 'sell' | 'own' | 'inspect') => void
+  hallCollapsed?: boolean
+  onToggleHall?: () => void
 }) {
   const [view, setView] = useState<'browse' | 'sell' | 'own' | 'log'>('browse')
-  const [filter, setFilter] = useState<'all' | 'card' | 'gear' | 'pack'>('all')
+  const [filter, setFilter] = useState<'all' | 'card' | 'weapon' | 'gear' | 'pack'>('all')
   const [saleFilter, setSaleFilter] = useState<'all' | 'auction' | 'buy_now'>('all')
+  const [rarityFilter, setRarityFilter] = useState<'all' | number>('all')
+  const [sortBy, setSortBy] = useState<'newest' | 'cheapest' | 'expensive' | 'ending'>('newest')
+  const [search, setSearch] = useState('')
+  const [showOwnInBrowse, setShowOwnInBrowse] = useState(true)
   const [logEventFilter, setLogEventFilter] = useState<'all' | 'sold' | 'listed' | 'bid'>('all')
   const [logSearch, setLogSearch] = useState('')
   const [sellCategory, setSellCategory] = useState<'all' | 'card' | 'gear' | 'pack'>('all')
@@ -187,6 +344,12 @@ export function AuctionHouse({ listings, marketLog = [], heroes, gearStock = {},
   const [price, setPrice] = useState('2')
   const [durationDays, setDuration] = useState(7)
   const [bidAmount, setBidAmount] = useState('')
+  const [now, setNow] = useState(Date.now)
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 30000)
+    return () => clearInterval(timer)
+  }, [])
 
   const term = saleMode === 'buy_now'
     ? buyNowTerm
@@ -197,15 +360,49 @@ export function AuctionHouse({ listings, marketLog = [], heroes, gearStock = {},
   const cards = (heroes ?? []).filter(({ hero, condition }) => !['starter', 'lilith'].includes(hero.id) && !condition?.repairingRounds)
   const sellableGear = allConsumables.filter((item) => (gearStock[item.id] ?? 0) > 0)
   const choices = [...boosterPacks, ...heroPacks].filter((pack) => releasedPack(pack.id) && (pack.id === equipmentPack.id ? packs : inventory[pack.id] ?? 0) > 0)
+  const ownCount = listings.filter((l) => l.own).length
 
-  const visible = listings.filter((listing) => {
-    if (view === 'own' ? !listing.own : listing.own) return false
-    const kind = listing.itemKind ?? (listing.card ? 'card' : allConsumables.some((e) => e.id === listing.packId) ? 'gear' : 'pack')
-    if (filter !== 'all' && kind !== filter) return false
-    const lMode = listing.mode === 'auction' ? 'auction' : 'buy_now'
-    if (saleFilter !== 'all' && lMode !== saleFilter) return false
-    return true
-  })
+  const listingMeta = (listing: Listing) => {
+    const gearItem = allConsumables.find((entry) => entry.id === listing.packId)
+    const kind: 'card' | 'weapon' | 'gear' | 'pack' = listing.card
+      ? 'card'
+      : gearItem
+        ? (gearItem.slot === 'weapon' ? 'weapon' : 'gear')
+        : 'pack'
+    const tierIndex = listing.card
+      ? listing.card.tier
+      : gearItem
+        ? tiers.findIndex((t) => t.id === itemTier(gearItem.id).tier)
+        : -1
+    const name = listing.card?.name ?? gearItem?.label ?? packName(listing.packId) ?? listing.packId
+    return { gearItem, kind, tierIndex, name }
+  }
+
+  const visible = listings
+    .filter((listing) => {
+      if (view === 'own') {
+        if (!listing.own) return false
+      } else if (!showOwnInBrowse && listing.own) {
+        return false
+      }
+      const meta = listingMeta(listing)
+      if (filter !== 'all' && meta.kind !== filter) return false
+      const lMode = listing.mode === 'auction' ? 'auction' : 'buy_now'
+      if (saleFilter !== 'all' && lMode !== saleFilter) return false
+      if (rarityFilter !== 'all' && meta.tierIndex !== rarityFilter) return false
+      const q = search.trim().toLowerCase()
+      if (q) {
+        const hay = `${meta.name} ${listing.sellerName ?? ''} ${listing.bidderName ?? ''}`.toLowerCase()
+        if (!hay.includes(q)) return false
+      }
+      return true
+    })
+    .sort((a, b) => {
+      if (sortBy === 'cheapest') return (a.currentPriceCents ?? a.priceCents) - (b.currentPriceCents ?? b.priceCents)
+      if (sortBy === 'expensive') return (b.currentPriceCents ?? b.priceCents) - (a.currentPriceCents ?? a.priceCents)
+      if (sortBy === 'ending') return (a.expiresAt ?? Infinity) - (b.expiresAt ?? Infinity)
+      return (b.createdAt ?? 0) - (a.createdAt ?? 0)
+    })
   const selected = visible.find((item) => item.id === selection) ?? visible[0]
 
   useEffect(() => {
@@ -238,15 +435,21 @@ export function AuctionHouse({ listings, marketLog = [], heroes, gearStock = {},
   })()
 
   const sections = [
-    ['browse', 'Osta & Huuda'],
-    ['sell', 'Myy varastosta'],
-    ['own', 'Omat ilmoitukset'],
-    ['log', `📜 Tapahtumaloki${marketLog.length ? ` (${marketLog.length})` : ''}`],
+    ['browse', `⚖️ Osta & Huuda (${listings.length})`],
+    ['sell', '🏷️ Myy varastosta'],
+    ['own', `★ Omat myynnit (${ownCount})`],
+    ['log', `📜 Loki${marketLog.length ? ` (${marketLog.length})` : ''}`],
   ] as const
 
   const filteredLog = marketLog.filter((entry) => {
     if (logEventFilter !== 'all' && entry.event !== logEventFilter) return false
-    if (filter !== 'all' && entry.itemKind !== filter) return false
+    if (filter !== 'all') {
+      if (filter === 'weapon' || filter === 'gear') {
+        if (entry.itemKind !== 'gear') return false
+      } else if (entry.itemKind !== filter) {
+        return false
+      }
+    }
     const q = logSearch.trim().toLowerCase()
     if (q) {
       const hay = `${entry.itemName} ${entry.actor} ${entry.sellerName ?? ''}`.toLowerCase()
@@ -255,21 +458,80 @@ export function AuctionHouse({ listings, marketLog = [], heroes, gearStock = {},
     return true
   })
 
-  return <section className="player-panel auction-house">
-    <nav className="auction-nav" aria-label="Huutokaupan osiot">
-      {sections.map(([id, label]) =>
-        <button type="button" key={id} className="player-button" aria-pressed={view === id} onClick={() => { setView(id); onView(id === 'log' ? 'browse' : id) }}>{label}</button>)}
-    </nav>
-    {view !== 'sell' && view !== 'log' && <div className="auction-filter-bars">
-      <nav className="auction-filters" aria-label="Tuoteryhmä">
-        {([['all', 'Kaikki'], ['card', 'Hahmokortit'], ['gear', 'Aseet & varusteet'], ['pack', 'Pakat']] as const).map(([id, name]) =>
-          <button type="button" key={id} aria-pressed={filter === id} onClick={() => setFilter(id)}>{name}</button>)}
+  return <section className={`player-panel auction-house${hallCollapsed ? ' is-collapsed' : ''}`}>
+    <div className="auction-topbar-row">
+      <nav className="auction-nav" aria-label="Huutokaupan osiot">
+        {sections.map(([id, label]) => (
+          <button
+            type="button"
+            key={id}
+            className="player-button"
+            aria-pressed={!hallCollapsed && view === id}
+            onClick={() => {
+              if (hallCollapsed && onToggleHall) onToggleHall()
+              setView(id)
+              onView(id === 'log' ? 'browse' : id)
+            }}
+          >
+            {label}
+          </button>
+        ))}
       </nav>
-      <nav className="auction-filters" aria-label="Kauppatapa">
-        {([['all', 'Kaikki tyypit'], ['auction', '🔨 Huutokaupat'], ['buy_now', '🏷️ Osta heti']] as const).map(([id, name]) =>
-          <button type="button" key={id} aria-pressed={saleFilter === id} onClick={() => setSaleFilter(id)}>{name}</button>)}
-      </nav>
-    </div>}
+      {onToggleHall && (
+        <button type="button" className="player-button auction-hall-toggle" aria-pressed={hallCollapsed} onClick={onToggleHall}>
+          {hallCollapsed ? '📋 Avaa huutokauppa' : '👁️ Katsele 3D-salia'}
+        </button>
+      )}
+    </div>
+
+    {!hallCollapsed && <>
+    {view !== 'sell' && view !== 'log' && (
+      <div className="auction-filter-bars">
+        <nav className="auction-filters" aria-label="Tuoteryhmä">
+          {([['all', 'Kaikki'], ['card', 'Hahmokortit'], ['weapon', 'Aseet'], ['gear', 'Varusteet'], ['pack', 'Pakat']] as const).map(([id, name]) =>
+            <button type="button" key={id} aria-pressed={filter === id} onClick={() => setFilter(id)}>{name}</button>)}
+        </nav>
+        <div className="auction-filter-extras">
+          <nav className="auction-filters" aria-label="Kauppatapa">
+            {([['all', 'Kaikki'], ['auction', '🔨 Huutokauppa'], ['buy_now', '🏷️ Osta heti']] as const).map(([id, name]) =>
+              <button type="button" key={id} aria-pressed={saleFilter === id} onClick={() => setSaleFilter(id)}>{name}</button>)}
+          </nav>
+          <select
+            className="auction-select"
+            aria-label="Harvinaisuus"
+            value={rarityFilter === 'all' ? 'all' : String(rarityFilter)}
+            onChange={(e) => setRarityFilter(e.target.value === 'all' ? 'all' : Number(e.target.value))}
+          >
+            <option value="all">Kaikki harvinaisuudet</option>
+            {tiers.map((t, idx) => <option key={t.id} value={idx}>{t.label}</option>)}
+          </select>
+          <select
+            className="auction-select"
+            aria-label="Järjestys"
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
+          >
+            <option value="newest">Uusimmat ensin</option>
+            <option value="cheapest">Halvin ensin</option>
+            <option value="expensive">Kallein ensin</option>
+            <option value="ending">Päättyy pian</option>
+          </select>
+          <input
+            type="search"
+            className="auction-log-search"
+            placeholder="Hae tuotetta tai myyjää…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          {view === 'browse' && ownCount > 0 && (
+            <label className="auction-own-toggle">
+              <input type="checkbox" checked={showOwnInBrowse} onChange={(e) => setShowOwnInBrowse(e.target.checked)} />
+              <span>Näytä omat ({ownCount})</span>
+            </label>
+          )}
+        </div>
+      </div>
+    )}
 
     {view === 'log' ? <div className="auction-log-panel">
       <div className="auction-log-controls">
@@ -462,16 +724,28 @@ export function AuctionHouse({ listings, marketLog = [], heroes, gearStock = {},
         </button>
       </form>
     </div> : visible.length ? <div className="auction-terminal"><div className="auction-tiles">{visible.map(listing => {
-      const gearItem = allConsumables.find((entry) => entry.id === listing.packId)
+      const meta = listingMeta(listing)
+      const gearItem = meta.gearItem
       const isAuction = listing.mode === 'auction'
-      return <button key={listing.id} aria-pressed={selected.id === listing.id} onClick={() => { setSelection(listing.id); onView('inspect') }}>
-        {listing.card?.draft
-          ? <img src={assembleCard(listing.card.draft, listing.card.condition).art.portrait} alt="" />
-          : gearItem
-            ? <div className="collectible item-card auction-tile-gear" {...equipmentCardPrint(gearItem)}><EquipmentCardFace item={gearItem} /></div>
-            : listing.card ? '✦' : <PackArt id={listing.packId} />}
-        <strong>{listing.card?.name ?? gearItem?.label ?? packName(listing.packId)}</strong>
-        <small>
+      const tierObj = meta.tierIndex >= 0 ? tiers[meta.tierIndex] : null
+      return <button type="button" key={listing.id} className={`auction-item-tile${listing.own ? ' is-own' : ''}`} aria-pressed={selected.id === listing.id} onClick={() => { setSelection(listing.id); onView('inspect') }}>
+        <div className="auction-tile-visual">
+          {listing.card?.draft
+            ? <MiniHeroCard card={assembleCard(listing.card.draft, listing.card.condition)} active={false} disabled />
+            : gearItem
+              ? <div className="collectible item-card auction-tile-gear" {...equipmentCardPrint(gearItem)}><EquipmentCardFace item={gearItem} /></div>
+              : listing.card ? <span className="auction-card-icon">✦</span> : <PackArt id={listing.packId} />}
+          {listing.own && <span className="market-active-badge">★ Oma</span>}
+          {tierObj && <span className="auction-rarity-pill" style={{ borderColor: tierObj.color, color: tierObj.color }}>{tierObj.label}</span>}
+        </div>
+        <strong className="auction-tile-name">{meta.name}</strong>
+        <span className="auction-tile-seller">
+          {listing.own ? 'Sinun myyntisi' : `Myyjä: ${listing.sellerName || 'Pelaaja'}`}
+        </span>
+        <span className="auction-tile-age">
+          ⏱ Myynnissä {formatListedAge(now - listing.createdAt)}
+        </span>
+        <small className="auction-tile-price">
           {isAuction ? '🔨 ' : '🏷️ '}
           {gold(listing.currentPriceCents / 100)}
           {isAuction && (listing.bidCount ?? 0) > 0 ? ` (${listing.bidCount})` : ''}
@@ -479,11 +753,12 @@ export function AuctionHouse({ listings, marketLog = [], heroes, gearStock = {},
       </button>
     })}</div><ul className="auction-list auction-inspector">
       {[selected].map((listing) => {
-        const gearItem = allConsumables.find((entry) => entry.id === listing.packId)
+        const meta = listingMeta(listing)
+        const gearItem = meta.gearItem
         const isAuction = listing.mode === 'auction'
         const expiresAt = listing.expiresAt ?? Infinity
-        const expired = Date.now() >= expiresAt
-        const discountOpen = !isAuction && Date.now() >= (listing.createdAt + expiresAt) / 2 && !expired
+        const expired = now >= expiresAt
+        const discountOpen = !isAuction && now >= (listing.createdAt + expiresAt) / 2 && !expired
         const cost = listing.currentPriceCents ?? listing.priceCents
         const minNextBid = listing.minNextBidCents ?? minBidCents(listing)
         const parsedBidCents = Math.round(Number(bidAmount.replace(',', '.')) * 100)
@@ -495,13 +770,20 @@ export function AuctionHouse({ listings, marketLog = [], heroes, gearStock = {},
               ? <div className="collectible item-card" {...equipmentCardPrint(gearItem)}><EquipmentCardFace item={gearItem} /></div>
               : listing.card ? <span className="auction-card-icon" aria-hidden="true">🃏</span> : <PackArt id={listing.packId} />}
           <div className="auction-details">
-            <strong>{listing.card?.name ?? gearItem?.label ?? packName(listing.packId)}</strong>
+            <strong>{meta.name}</strong>
             <span>
               {listing.card
                 ? `Hahmokortti · ${tiers[listing.card.tier]?.label ?? listing.card.tier}`
                 : gearItem
-                  ? `Varuste/Ase · ${itemTier(gearItem.id).label}`
+                  ? `${gearItem.slot === 'weapon' ? 'Ase' : 'Varuste'} · ${itemTier(gearItem.id).label}`
                   : 'Avaamaton pakka'}
+            </span>
+            <span className="auction-meta-line">
+              👤 Myyjä: <strong>{listing.own ? `${listing.sellerName || 'Sinä'} (oma)` : (listing.sellerName || 'Pelaaja')}</strong>
+            </span>
+            <span className="auction-meta-line">
+              ⏱ Myynnissä: <strong>{formatListedAge(now - listing.createdAt)}</strong>
+              {listing.expiresAt ? <> · {expired ? 'Myyntiaika päättyi' : `Jäljellä ${formatTimeLeft(expiresAt - now)}`}</> : null}
             </span>
             {isAuction ? (
               <>
@@ -521,7 +803,7 @@ export function AuctionHouse({ listings, marketLog = [], heroes, gearStock = {},
                 <span>{gold(cost / 100)} {listing.discount ? <s>{gold(listing.priceCents / 100)}</s> : null}</span>
               </>
             )}
-            {listing.expiresAt && <small>{expired ? 'Myyntiaika päättyi' : `Päättyy ${new Date(expiresAt).toLocaleDateString('fi-FI')}`}</small>}
+            {listing.expiresAt && <small>Listattu {new Date(listing.createdAt).toLocaleString('fi-FI', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · Päättyy {new Date(expiresAt).toLocaleDateString('fi-FI')}</small>}
           </div>
           <div className="auction-actions">
             {isAuction && !listing.own ? (
@@ -563,6 +845,7 @@ export function AuctionHouse({ listings, marketLog = [], heroes, gearStock = {},
           </div>
         </li>
       })}
-    </ul></div> : <p>{view === 'own' ? 'Sinulla ei ole ilmoituksia.' : 'Myynnissä ei ole tuotteita juuri nyt.'}</p>}
+    </ul></div> : <p>{view === 'own' ? 'Sinulla ei ole ilmoituksia.' : 'Hakuehdoilla ei löytynyt myytäviä tuotteita.'}</p>}
+    </>}
   </section>
 }

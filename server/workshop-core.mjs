@@ -10,6 +10,7 @@ import { castSkulls, remainingSkulls } from '../src/cards/kalmaOrbits.mjs'
 import { contribution, podiumStartsAt, showsGoldFlights } from '../src/cards/raidResults.mjs'
 import { handleDuels } from './duels.mjs'
 import { handleDungeonRequest, publicDungeonState, reconcileDungeon } from './dungeon-group.mjs'
+import { appendActivity, formatCentsFi, formatGoldFi, normalizeActivityLog } from './activity-log.mjs'
 import { addRainLoot, bossDamage, rollRaidWeather, weatherDropBonus, weatherMissChance } from '../src/cards/raidWeather.mjs'
 import {
   raidBosses as bosses,
@@ -306,6 +307,7 @@ export function makeIdleRound(bossId = defaultRaidBoss, balance) {
 }
 
 export const bossHourMs = 60 * 60 * 1000
+export const bossCooldownMs = 60 * 60 * 1000
 
 const recruitmentMs = 10 * 60 * 1000
 function jackpotRoundSettings(settings) {
@@ -372,22 +374,26 @@ export function publicTableState(state, now = Date.now()) {
   const { pendingOutcomes: _pending, repairShopProfiles: _shop, waitlist = [], ...pub } = state
   const { round } = pub
   const hour = Math.floor(now / bossHourMs)
-  const pending = (state.bossHour ?? Math.floor((round.startedAt || now) / bossHourMs)) < hour
-  const nextHour = pending ? hour : hour + 1
-  let arrivesAt = nextHour * bossHourMs
-  if (pending) {
-    const dungeonActive = Boolean(state.dungeon && ['recruiting', 'running', 'finished'].includes(state.dungeon.phase))
-    const dungeonUntil = dungeonActive
-      ? Math.max(now, Number(state.dungeon.endsAt || 0), Number(state.dungeon.expiresAt || 0)) + 300000
-      : (Number.isFinite(state.lastDungeonEndedAt) && now < state.lastDungeonEndedAt + 300000
-          ? state.lastDungeonEndedAt + 300000
-          : 0)
-    const roundUntil = round.phase !== 'IDLE' && round.phaseEndsAt > now ? round.phaseEndsAt : 0
-    arrivesAt = Math.max(arrivesAt, dungeonUntil, roundUntil, now)
-  }
+  const raidCooldownUntil = Number.isFinite(state.lastRaidEndedAt) ? state.lastRaidEndedAt + bossCooldownMs : 0
+  const inRaidCooldown = raidCooldownUntil > now || (round.phase === 'REWARD' && round.phaseEndsAt > now)
+  const overdue = (state.bossHour ?? Math.floor((round.startedAt || now) / bossHourMs)) < hour
+  const pending = !inRaidCooldown && overdue
+  const baseHour = overdue ? hour : hour + 1
+  const dungeonActive = Boolean(state.dungeon && ['recruiting', 'running', 'finished'].includes(state.dungeon.phase))
+  const dungeonUntil = dungeonActive
+    ? Math.max(now, Number(state.dungeon.endsAt || 0), Number(state.dungeon.expiresAt || 0)) + 300000
+    : (Number.isFinite(state.lastDungeonEndedAt) && now < state.lastDungeonEndedAt + 300000
+        ? state.lastDungeonEndedAt + 300000
+        : 0)
+  const roundUntil = round.phase !== 'IDLE' && round.phaseEndsAt > now
+    ? (round.phase === 'REWARD' ? round.phaseEndsAt + bossCooldownMs : round.phaseEndsAt)
+    : 0
+  let arrivesAt = Math.max(baseHour * bossHourMs, raidCooldownUntil, dungeonUntil, roundUntil)
+  if (pending) arrivesAt = Math.max(arrivesAt, now)
+  const arrivalHour = Math.floor(arrivesAt / bossHourMs)
   const upcomingBossId = isOfficialRaidBoss(state.nextBossId)
     ? state.nextBossId
-    : rotationBossForHour(state.rules?.bosses, state.scheduledBossId ?? state.bossId, state.run, nextHour, state.heldBossId)
+    : rotationBossForHour(state.rules?.bosses, state.scheduledBossId ?? state.bossId, state.run, arrivalHour, state.heldBossId)
   return {
     ...pub,
     bossStats: state.bossStats ?? {},
@@ -405,10 +411,30 @@ export function publicTableState(state, now = Date.now()) {
   }
 }
 
+function normalizeBinder(raw) {
+  const heroes = Array.isArray(raw?.heroes)
+    ? raw.heroes
+      .filter((row) => row?.hero && Boolean(fixedHero(row.hero.name)))
+      .map((row) => ({ ...row, condition: { ...freshCondition, ...(row.condition ?? {}) } }))
+    : []
+  const gear = {}
+  if (raw?.gear && typeof raw.gear === 'object') {
+    for (const [id, count] of Object.entries(raw.gear)) {
+      const n = Math.floor(Number(count))
+      if (allConsumables.some((item) => item.id === id) && Number.isFinite(n) && n > 0) {
+        gear[id] = n
+      }
+    }
+  }
+  return { heroes, gear }
+}
+
 // A former Unique is eligible again at Epic. Preserve historical copies of the promoted outfit.
-function migratedOutfitUniques(profile, heroes) {
+function migratedOutfitUniques(profile, heroes, binder) {
   const unique = new Set((Array.isArray(profile.unique) ? profile.unique : []).filter(id => id !== 'eclipse-regalia'))
-  if (profile.gearStock?.yobrokadi > 0 || heroes.some(row => row.draft?.parts?.clothing === 'yobrokadi')
+  if (profile.gearStock?.yobrokadi > 0 || binder?.gear?.yobrokadi > 0
+    || heroes.some(row => row.draft?.parts?.clothing === 'yobrokadi')
+    || (binder?.heroes ?? []).some(row => row.draft?.parts?.clothing === 'yobrokadi')
     || profile.lastPack?.loot?.includes('yobrokadi') || profile.lastHeroPack?.loot?.includes('yobrokadi')) {
     unique.add('yobrokadi')
   }
@@ -423,6 +449,7 @@ export function normalizeProfile(saved) {
       .filter((row) => row?.hero && Boolean(fixedHero(row.hero.name)))
       .map((row) => ({ ...row, condition: { ...freshCondition, ...(row.condition ?? {}) } }))
     : []
+  const binder = normalizeBinder(base.binder)
   const heroPackInventory = {}
   for (const [id, count] of Object.entries(base.heroPackInventory ?? {})) {
     if (releasedPack(id) && Number.isFinite(Number(count)) && Number(count) >= 0) heroPackInventory[id] = Number(count)
@@ -434,10 +461,12 @@ export function normalizeProfile(saved) {
     personalChests: Math.max(0, Math.min(3, Math.floor(Number(base.personalChests ?? 0)) || 0)),
     starterChestClaimed: Boolean(base.starterChestClaimed),
     hideout: normalizeHideout(base.hideout),
+    binder,
+    activityLog: normalizeActivityLog(base.activityLog),
     browserCardsImported: true,
     starterCollectionInitialized: true,
     gold: roundGold(base.gold ?? 0),
-    unique: migratedOutfitUniques(base, baseHeroes),
+    unique: migratedOutfitUniques(base, baseHeroes, binder),
     heroPackInventory,
     condition: baseCondition,
     heroes: baseHeroes,
@@ -486,6 +515,8 @@ function profileData(profile, rules) {
     slotHold: profile.slotHold ?? null,
     slotDouble: readDouble(profile.slotDouble),
     merchantGearBought: profile.merchantGearBought ?? {},
+    binder: normalizeBinder(profile.binder),
+    activityLog: normalizeActivityLog(profile.activityLog),
   }
 }
 
@@ -2807,17 +2838,35 @@ export function createWorkshopEngine({
       }
       const heroPackInventory = { ...profile.heroPackInventory }
       for (const id of outcome.heroPackIds ?? []) heroPackInventory[id] = (heroPackInventory[id] ?? 0) + 1
-      const nextProfile = {
+      const nextHeroPackInventory = outcome.heroPackIds ? heroPackInventory
+        : grantHeroPacks(heroPackInventory, outcome.heroPacksWon ?? 0, Math.random, round.catalogRules ?? defaultCatalogRules)
+      const rewardParts = []
+      if ((outcome.goldWon ?? 0) > 0) rewardParts.push(`+${formatGoldFi(outcome.goldWon)}`)
+      if ((outcome.equipPacksWon ?? 0) > 0) rewardParts.push(`+${outcome.equipPacksWon} varustepakka`)
+      const heroPacksCount = outcome.heroPackIds ? outcome.heroPackIds.length : (outcome.heroPacksWon ?? 0)
+      if (heroPacksCount > 0) rewardParts.push(`+${heroPacksCount} hahmopakka`)
+      if (outcome.gearWon?.length) rewardParts.push(`+${outcome.gearWon.length} varuste`)
+      const wonRaid = round.winner === 'party'
+      const nextProfile = appendActivity({
         ...profile,
         lastSettledRoundId: round.id,
         packs: profile.packs + (outcome.equipPacksWon ?? 0),
-        heroPackInventory: outcome.heroPackIds ? heroPackInventory
-          : grantHeroPacks(heroPackInventory, outcome.heroPacksWon ?? 0, Math.random, round.catalogRules ?? defaultCatalogRules),
+        heroPackInventory: nextHeroPackInventory,
         gold: roundGold((profile.gold ?? 0) + (outcome.goldWon ?? 0)),
         ...(outcome.gearWon?.length ? { gearStock: addGear(profile.gearStock ?? {}, outcome.gearWon) } : {}),
         condition: profile.active === heroId ? nextCondition : profile.condition,
         heroes: profile.heroes.map((r) => (r.hero.id === heroId ? { ...r, condition: nextCondition } : r)),
-      }
+      }, {
+        category: 'battle',
+        icon: round.bossId === 'jackpot' ? '🎰' : wonRaid ? '🏆' : '💀',
+        title: round.bossId === 'jackpot'
+          ? `Onnenpotti-raidi päättyi${rewardParts.length ? ` (${rewardParts.join(', ')})` : ''}`
+          : wonRaid
+            ? `Bossiraidi voitettu: ${round.bossName}`
+            : `Bossiraidi hävitty: ${round.bossName}`,
+        detail: `${row.hero.name}${rewardParts.length ? ` · ${rewardParts.join(', ')}` : ''}`,
+        offline: true,
+      }, now)
       await storage.setProfile(slot.profile, nextProfile)
       if (nextState.draft?.hero?.id === heroId || (heroId === 'starter' && !nextState.draft?.hero)) {
         nextState = { ...nextState, condition: nextCondition }
@@ -2852,12 +2901,25 @@ export function createWorkshopEngine({
         }
       })
       if (changed) {
+        const finishedNames = nextHeroes
+          .filter((r, i) => (profile.heroes[i]?.condition?.repairingRounds ?? 0) > 0 && (r.condition.repairingRounds ?? 0) === 0)
+          .map((r) => r.hero.name)
         const activeRow = nextHeroes.find((r) => r.hero.id === profile.active) ?? nextHeroes[0]
-        await storage.setProfile(profKey, {
+        let updatedRepairProfile = {
           ...profile,
           condition: activeRow.condition,
           heroes: nextHeroes,
-        })
+        }
+        if (finishedNames.length) {
+          updatedRepairProfile = appendActivity(updatedRepairProfile, {
+            category: 'battle',
+            icon: '🔧',
+            title: `Korjaamo valmis: ${finishedNames.join(', ')}`,
+            detail: 'Kortti on taas taistelukunnossa.',
+            offline: true,
+          }, now)
+        }
+        await storage.setProfile(profKey, updatedRepairProfile)
       }
       if (anyLeft) stillRepairing.push(profKey)
     }
@@ -2959,15 +3021,48 @@ export function createWorkshopEngine({
         const bidder = await getProfile(listing.bidder)
         const awardedBidder = deliverListingItem(bidder, listing, true)
         const tax = Math.round(listing.bidCents * marketTaxPercent / 100)
-        const profiles = awardedBidder
-          ? [
-              [listing.seller, { ...seller, gold: roundGold(seller.gold + (listing.bidCents - tax) / 100) }],
-              [listing.bidder, awardedBidder],
-            ]
-          : [
-              [listing.seller, deliverListingItem(seller, listing, false) ?? seller],
-              [listing.bidder, { ...bidder, gold: roundGold(bidder.gold + listing.bidCents / 100) }],
-            ]
+        const itemDesc = describeListingForLog(listing)
+        const sellerUpdated = awardedBidder
+          ? appendActivity(
+              { ...seller, gold: roundGold(seller.gold + (listing.bidCents - tax) / 100) },
+              {
+                category: 'market',
+                icon: '💰',
+                title: `Huutokauppa myyty: ${itemDesc.itemName}`,
+                detail: `+${formatCentsFi(listing.bidCents - tax)} (veron jälkeen) · Ostaja: ${cleanActorName(listing.bidderName || bidder.player || bidder.ownDraft?.player, 'Voittaja')}`,
+                offline: true,
+              },
+              now,
+            )
+          : appendActivity(deliverListingItem(seller, listing, false) ?? seller, {
+              category: 'market',
+              icon: '↩️',
+              title: `Huutokauppa palautui: ${itemDesc.itemName}`,
+              offline: true,
+            }, now)
+        const bidderUpdated = awardedBidder
+          ? appendActivity(awardedBidder, {
+              category: 'market',
+              icon: '🔨',
+              title: `Voitit huutokaupan: ${itemDesc.itemName}`,
+              detail: `Hinta ${formatCentsFi(listing.bidCents)} · Lisätty varastoon`,
+              offline: true,
+            }, now)
+          : appendActivity(
+              { ...bidder, gold: roundGold(bidder.gold + listing.bidCents / 100) },
+              {
+                category: 'market',
+                icon: '🪙',
+                title: `Huutokauppatarjous palautettiin: ${itemDesc.itemName}`,
+                detail: `+${formatCentsFi(listing.bidCents)}`,
+                offline: true,
+              },
+              now,
+            )
+        const profiles = [
+          [listing.seller, sellerUpdated],
+          [listing.bidder, bidderUpdated],
+        ]
         const marketLogEntry = awardedBidder
           ? {
               id: nextId(),
@@ -2989,7 +3084,14 @@ export function createWorkshopEngine({
         })
       } else {
         const seller = await getProfile(listing.seller)
-        const returned = deliverListingItem(seller, listing, false) ?? seller
+        const itemDesc = describeListingForLog(listing)
+        const returned = appendActivity(deliverListingItem(seller, listing, false) ?? seller, {
+          category: 'market',
+          icon: '⌛',
+          title: `Huutokauppa päättyi ilman tarjouksia: ${itemDesc.itemName}`,
+          detail: 'Kohde palautettiin varastoosi.',
+          offline: true,
+        }, now)
         await storage.commitEconomy({
           profiles: [[listing.seller, returned]],
           listingToRemove: listing.id,
@@ -3019,15 +3121,20 @@ export function createWorkshopEngine({
       const won = state.round.winner === 'party' && state.round.bossId === idle.bossId
       const raidVictory = state.round.winner === 'party' && state.round.bossId !== 'jackpot'
       state = await saveTable({
-        ...state, bossId: idle.bossId, pendingOutcomes: {}, lastRaidEndedAt: now,
+        ...state,
+        bossId: idle.bossId,
+        bossHour: Math.max(state.bossHour ?? -1, Math.floor(now / bossHourMs)),
+        pendingOutcomes: {},
+        lastRaidEndedAt: now,
         ...(raidVictory ? { lastRaidWinAt: now } : {}),
         round: won ? { ...idle, winner: 'party', bossHp: 0, defeatedAt: state.round.defeatedAt ?? state.round.startedAt } : idle,
       }, true)
     }
     const dungeonBusy = Boolean(state.dungeon && ['recruiting', 'running', 'finished'].includes(state.dungeon.phase))
       || (Number.isFinite(state.lastDungeonEndedAt) && now < state.lastDungeonEndedAt + 300000)
+    const raidCooldownActive = Number.isFinite(state.lastRaidEndedAt) && now < state.lastRaidEndedAt + bossCooldownMs
     const hour = Math.floor(now / bossHourMs)
-    if (!dungeonBusy && state.round.phase === 'IDLE' && (state.bossHour === undefined || state.bossHour < hour)) {
+    if (!dungeonBusy && !raidCooldownActive && state.round.phase === 'IDLE' && (state.bossHour === undefined || state.bossHour < hour)) {
       const queuedBoss = isOfficialRaidBoss(state.nextBossId) ? state.nextBossId : null
       const previousScheduled = state.scheduledBossId ?? state.bossId
       const nextRegularBoss = queuedBoss ?? rotationBossForHour(state.rules?.bosses, previousScheduled, state.run, hour, state.heldBossId)
@@ -3040,8 +3147,9 @@ export function createWorkshopEngine({
       const seasonPacks = seasonPacksFor(state.rules?.bosses)
       const weatherRules = weatherRulesFor(state.rules?.bosses)
       const boundary = hour * bossHourMs
-      const deferred = state.round.id !== previousId && previousPhase === 'REWARD' && now - boundary < playWindowMs
-      // Always grant a full recruitment window if an hourly boss arrived late (e.g. offline/restart/dungeon),
+      const delayedByCooldown = Number.isFinite(state.lastRaidEndedAt) && state.lastRaidEndedAt + bossCooldownMs > boundary
+      const deferred = (state.round.id !== previousId && previousPhase === 'REWARD' && now - boundary < playWindowMs) || delayedByCooldown
+      // Always grant a full recruitment window if an hourly boss arrived late (e.g. offline/restart/dungeon/cooldown),
       // so the boss never flashes in and disappears instantly!
       const starts = deferred || now >= boundary + playWindowMs ? now : boundary
       const round = recruitmentRound(bossId, starts, playWindowMs, balance, state.rules?.catalog, rewards, seasonPacks, true, weatherRules, state.rules?.bosses)
@@ -3461,6 +3569,12 @@ export function createWorkshopEngine({
         } else {
           listingToRemove = listing.id
         }
+        Object.assign(next, appendActivity(next, {
+          category: 'shop',
+          icon: '✦',
+          title: `Ostettu Mirellalta: ${result.cardName || listing.packId}`,
+          detail: `−${formatCentsFi(listing.priceCents)}${listing.discount ? ` (ALE −${listing.discount} %)` : ''}`,
+        }, now))
       } else if (input.kind === 'spin') {
         if (cents < spinCostCents) return { status: 409 }
         const casinoRules = state.rules?.casino
@@ -3563,6 +3677,12 @@ export function createWorkshopEngine({
         if (offer.id === equipmentPack.id) next.packs = (next.packs ?? 0) + 1
         else stock[offer.id] = (stock[offer.id] ?? 0) + 1
         result.packId = offer.id
+        Object.assign(next, appendActivity(next, {
+          category: 'shop',
+          icon: '📦',
+          title: `Kauppaostos: ${offer.name}`,
+          detail: `−${formatCentsFi(offer.priceCents)}`,
+        }, now))
       } else if (input.kind === 'list' || input.kind === 'sell') {
         const direct = input.kind === 'sell'
         const mode = !direct && input.mode === 'auction' ? 'auction' : 'buy_now'
@@ -3626,15 +3746,28 @@ export function createWorkshopEngine({
           next.gold = (cents + paid) / 100
           result.goldWon = paid / 100
           result.reducedPayout = resold || duplicateInStock
+          Object.assign(next, appendActivity(next, {
+            category: 'shop',
+            icon: '💰',
+            title: `Myyty Mirellalle: ${result.cardName || listingToAdd.packId}`,
+            detail: `+${formatCentsFi(paid)}${resold || duplicateInStock ? ' (alennettu takaisinosto)' : ''}`,
+          }, now))
         } else {
           next.gold = (cents - term.feeCents) / 100
+          const listedDesc = describeListingForLog(listingToAdd)
+          Object.assign(next, appendActivity(next, {
+            category: 'market',
+            icon: mode === 'auction' ? '🔨' : '🏷️',
+            title: `${mode === 'auction' ? 'Huutokaupattu' : 'Listattu myyntiin'}: ${listedDesc.itemName}`,
+            detail: `${mode === 'auction' ? 'Lähtöhinta' : 'Hinta'} ${formatCentsFi(priceCents)}`,
+          }, now))
           marketLogEntry = {
             id: nextId(),
             at: now,
             event: 'listed',
             mode,
             packId: listingToAdd.packId,
-            ...describeListingForLog(listingToAdd),
+            ...listedDesc,
             priceCents,
             actor: sellerDisplay,
           }
@@ -3660,20 +3793,37 @@ export function createWorkshopEngine({
           const extraCostCents = alreadyLeading ? bidCents - (listing.bidCents ?? 0) : bidCents
           if (extraCostCents <= 0 || cents < extraCostCents) return { status: 409 }
           next.gold = roundGold((cents - extraCostCents) / 100)
+          const bidDesc = describeListingForLog(listing)
           if (!alreadyLeading && listing.bidder && listing.bidCents > 0) {
             const prevBidder = await getProfile(listing.bidder)
-            otherProfiles.push([listing.bidder, { ...prevBidder, gold: roundGold(prevBidder.gold + listing.bidCents / 100) }])
+            otherProfiles.push([listing.bidder, appendActivity(
+              { ...prevBidder, gold: roundGold(prevBidder.gold + listing.bidCents / 100) },
+              {
+                category: 'market',
+                icon: '🪙',
+                title: `Ylitetty huutokaupassa: ${bidDesc.itemName}`,
+                detail: `Tarjouksesi +${formatCentsFi(listing.bidCents)} palautettiin.`,
+                offline: true,
+              },
+              now,
+            )])
           }
           const bidderName = cleanActorName(input.player || profile.player || profile.ownDraft?.player, 'Huutaja')
           listingToAdd = { ...listing, bidCents, bidder: key, bidderName, bidCount: (listing.bidCount ?? 0) + 1 }
           result.bidCoins = bidCents / 100
+          Object.assign(next, appendActivity(next, {
+            category: 'market',
+            icon: '🔨',
+            title: `Huutokauppatarjous: ${bidDesc.itemName}`,
+            detail: `Tarjottu ${formatCentsFi(bidCents)}`,
+          }, now))
           marketLogEntry = {
             id: nextId(),
             at: now,
             event: 'bid',
             mode: 'auction',
             packId: listing.packId,
-            ...describeListingForLog(listing),
+            ...bidDesc,
             priceCents: bidCents,
             actor: bidderName,
             sellerName: listing.sellerName,
@@ -3690,21 +3840,48 @@ export function createWorkshopEngine({
             if (cents < price || (input.expectedPriceCents !== undefined && input.expectedPriceCents !== price)) return { status: 409 }
             const seller = await getProfile(listing.seller)
             const tax = Math.round(price * marketTaxPercent / 100)
-            otherProfiles.push([listing.seller, { ...seller, gold: roundGold(seller.gold + (price - tax) / 100) }])
+            const soldDesc = describeListingForLog(listing)
+            const buyerActor = cleanActorName(input.player || profile.player || profile.ownDraft?.player, 'Ostaja')
+            const sellerActor = cleanActorName(listing.sellerName || seller.player || seller.ownDraft?.player, 'Myyjä')
+            otherProfiles.push([listing.seller, appendActivity(
+              { ...seller, gold: roundGold(seller.gold + (price - tax) / 100) },
+              {
+                category: 'market',
+                icon: '💰',
+                title: `Myyty huutokaupassa: ${soldDesc.itemName}`,
+                detail: `+${formatCentsFi(price - tax)} (veron jälkeen) · Ostaja: ${buyerActor}`,
+                offline: true,
+              },
+              now,
+            )])
             next.gold = (cents - price) / 100
+            Object.assign(next, appendActivity(next, {
+              category: 'market',
+              icon: '🛒',
+              title: `Ostettu huutokaupasta: ${soldDesc.itemName}`,
+              detail: `−${formatCentsFi(price)} · Myyjä: ${sellerActor}`,
+            }, now))
             marketLogEntry = {
               id: nextId(),
               at: now,
               event: 'sold',
               mode: 'buy_now',
               packId: listing.packId,
-              ...describeListingForLog(listing),
+              ...soldDesc,
               priceCents: price,
-              actor: cleanActorName(input.player || profile.player || profile.ownDraft?.player, 'Ostaja'),
-              sellerName: cleanActorName(listing.sellerName || seller.player || seller.ownDraft?.player, 'Myyjä'),
+              actor: buyerActor,
+              sellerName: sellerActor,
             }
           } else if (isAuction && (listing.bidCount ?? 0) > 0) {
             return { status: 409 }
+          } else {
+            const cancelDesc = describeListingForLog(listing)
+            Object.assign(next, appendActivity(next, {
+              category: 'market',
+              icon: '↩️',
+              title: `Myynti peruttu: ${cancelDesc.itemName}`,
+              detail: 'Palautettu varastoosi.',
+            }, now))
           }
           const updated = deliverListingItem(next, listing, input.kind === 'buy')
           if (!updated) return { status: 409 }
@@ -3836,6 +4013,103 @@ export function createWorkshopEngine({
       return respond(privateData(nextProfile))
     }
 
+    // Keräilykortit / Korttikansio: move hero or gear cards between active inventory and protected collector binder.
+    if (method === 'POST' && query.has('binder')) {
+      if (!isKey(key)) return { status: 400, body: { error: 'Pelaajaprofiili puuttuu.' } }
+      const profile = await getProfile(key)
+      const binder = normalizeBinder(profile.binder)
+      const kind = typeof input?.kind === 'string' ? input.kind : ''
+
+      if (kind === 'deposit_hero') {
+        const heroId = typeof input?.heroId === 'string' ? input.heroId : ''
+        const card = profile.heroes.find(({ hero }) => hero.id === heroId)
+        if (!card) return { status: 409, body: { error: 'Hahmokorttia ei löytynyt varastosta.' } }
+        if ((card.condition?.repairingRounds ?? 0) > 0) {
+          return { status: 409, body: { error: 'Korjaamolla olevaa korttia ei voi siirtää kansioon.' } }
+        }
+        if (state.round.phase !== 'REWARD' && state.round.slots.some((slot) => slot.profile === key && slot.draft.hero?.id === card.hero.id)) {
+          return { status: 409, body: { error: 'Taistelussa olevaa korttia ei voi siirtää kansioon kesken kierroksen.' } }
+        }
+        const remainingHeroes = profile.heroes.filter(({ hero }) => hero.id !== heroId)
+        const nextProfile = appendActivity({
+          ...profile,
+          ...replaceHeroes(profile, remainingHeroes),
+          binder: { ...binder, heroes: [...binder.heroes, card] },
+        }, {
+          category: 'binder',
+          icon: '📖',
+          title: `Siirretty kansioon: ${card.hero.name}`,
+          detail: `${tiers[card.hero.tier]?.label ?? ''} · Suojattu myynniltä`,
+        }, now)
+        await storage.setProfile(key, nextProfile)
+        return respond({ ...privateData(nextProfile), binderResult: { kind, heroId, name: card.hero.name } })
+      }
+
+      if (kind === 'withdraw_hero') {
+        const heroId = typeof input?.heroId === 'string' ? input.heroId : ''
+        const card = binder.heroes.find(({ hero }) => hero.id === heroId)
+        if (!card) return { status: 409, body: { error: 'Hahmokorttia ei löytynyt kansiosta.' } }
+        const nextBinderHeroes = binder.heroes.filter(({ hero }) => hero.id !== heroId)
+        const nextProfile = appendActivity({
+          ...profile,
+          ...replaceHeroes(profile, [...profile.heroes, card]),
+          binder: { ...binder, heroes: nextBinderHeroes },
+        }, {
+          category: 'binder',
+          icon: '📥',
+          title: `Palautettu varastoon: ${card.hero.name}`,
+          detail: `${tiers[card.hero.tier]?.label ?? ''} · Korttikansiosta`,
+        }, now)
+        await storage.setProfile(key, nextProfile)
+        return respond({ ...privateData(nextProfile), binderResult: { kind, heroId, name: card.hero.name } })
+      }
+
+      if (kind === 'deposit_gear') {
+        const itemId = typeof input?.itemId === 'string' ? input.itemId : ''
+        const item = allConsumables.find((entry) => entry.id === itemId)
+        const stockCount = profile.gearStock?.[itemId] ?? 0
+        if (!item || stockCount < 1) return { status: 409, body: { error: 'Korttia ei löytynyt vapaasta varastosta.' } }
+        const nextGearStock = { ...(profile.gearStock ?? {}), [itemId]: stockCount - 1 }
+        if (nextGearStock[itemId] <= 0) delete nextGearStock[itemId]
+        const nextBinderGear = { ...binder.gear, [itemId]: (binder.gear[itemId] ?? 0) + 1 }
+        const nextProfile = appendActivity({
+          ...profile,
+          gearStock: nextGearStock,
+          binder: { ...binder, gear: nextBinderGear },
+        }, {
+          category: 'binder',
+          icon: '📖',
+          title: `Siirretty kansioon: ${item.label}`,
+          detail: `${itemTier(item.id).label} · Suojattu myynniltä`,
+        }, now)
+        await storage.setProfile(key, nextProfile)
+        return respond({ ...privateData(nextProfile), binderResult: { kind, itemId, name: item.label } })
+      }
+
+      if (kind === 'withdraw_gear') {
+        const itemId = typeof input?.itemId === 'string' ? input.itemId : ''
+        const item = allConsumables.find((entry) => entry.id === itemId)
+        const binderCount = binder.gear[itemId] ?? 0
+        if (!item || binderCount < 1) return { status: 409, body: { error: 'Korttia ei löytynyt kansiosta.' } }
+        const nextBinderGear = { ...binder.gear, [itemId]: binderCount - 1 }
+        if (nextBinderGear[itemId] <= 0) delete nextBinderGear[itemId]
+        const nextProfile = appendActivity({
+          ...profile,
+          gearStock: addGear(profile.gearStock ?? {}, [itemId]),
+          binder: { ...binder, gear: nextBinderGear },
+        }, {
+          category: 'binder',
+          icon: '📥',
+          title: `Palautettu varastoon: ${item.label}`,
+          detail: `${itemTier(item.id).label} · Korttikansiosta`,
+        }, now)
+        await storage.setProfile(key, nextProfile)
+        return respond({ ...privateData(nextProfile), binderResult: { kind, itemId, name: item.label } })
+      }
+
+      return { status: 400, body: { error: 'Tuntematon kansiotoiminto.' } }
+    }
+
     // Usvakätkö (2.5D IdleRPG & Hideout): server-authoritative passive yield, upgrades, patrols, forge & wave claims.
     if (method === 'POST' && query.has('hideout')) {
       if (!isKey(key)) return { status: 400, body: { error: 'Pelaajaprofiili puuttuu.' } }
@@ -3873,7 +4147,20 @@ export function createWorkshopEngine({
           dailyGoldDay: today,
           dailyGoldCents: nextDailyCents,
         }
-        const nextProfile = { ...profile, gold: nextGold, hideout: nextHideout }
+        const collectParts = []
+        if (Math.max(0, pending.shards) > 0) collectParts.push(`+${pending.shards} sirpaletta`)
+        if (pending.dust > 0) collectParts.push(`+${pending.dust} riimupölyä`)
+        if (pending.extractedOre > 0) collectParts.push(`+${pending.extractedOre} malmia`)
+        if (pending.smeltedIngots > 0) collectParts.push(`+${pending.smeltedIngots} harkkoa`)
+        if (pending.assembledCrystals > 0) collectParts.push(`+${pending.assembledCrystals} voimakidettä`)
+        if (pending.chestFragments > 0) collectParts.push(`+${pending.chestFragments} arkun palasta`)
+        if (grantedCents > 0) collectParts.push(`+${formatCentsFi(grantedCents)}`)
+        const nextProfile = appendActivity({ ...profile, gold: nextGold, hideout: nextHideout }, {
+          category: 'hideout',
+          icon: '🏕',
+          title: 'Kätkön tuotto kerätty',
+          detail: collectParts.join(' · '),
+        }, now)
         await storage.setProfile(key, nextProfile)
         return respond({
           ...privateData(nextProfile),
@@ -3922,11 +4209,16 @@ export function createWorkshopEngine({
           dust: hideout.dust - cost.dust,
           buildings: { ...hideout.buildings, [buildingId]: nextLvl },
         }
-        const nextProfile = {
+        const nextProfile = appendActivity({
           ...profile,
           gold: roundGold((currentCents - cost.goldCents) / 100),
           hideout: nextHideout,
-        }
+        }, {
+          category: 'hideout',
+          icon: '🔨',
+          title: `Kätkön rakennus päivitetty: ${buildingId} → Lv.${nextLvl}`,
+          detail: cost.goldCents > 0 ? `Maksoi ${cost.shards} sirp., ${formatCentsFi(cost.goldCents)}` : `Maksoi ${cost.shards} sirp.`,
+        }, now)
         await storage.setProfile(key, nextProfile)
         return respond({
           ...privateData(nextProfile),
@@ -3959,7 +4251,12 @@ export function createWorkshopEngine({
           startedAt: now,
           endsAt: now + mission.durationMs,
         }
-        const nextProfile = { ...profile, hideout: { ...hideout, patrol } }
+        const nextProfile = appendActivity({ ...profile, hideout: { ...hideout, patrol } }, {
+          category: 'hideout',
+          icon: '🧭',
+          title: `Partioretki lähetetty: ${mission.name ?? mission.id}`,
+          detail: `Sankarit: ${patrol.heroNames.join(', ')}`,
+        }, now)
         await storage.setProfile(key, nextProfile)
         return respond({
           ...privateData(nextProfile),
@@ -3997,13 +4294,28 @@ export function createWorkshopEngine({
           dailyGoldCents: nextDailyCents,
           totalPatrols: (hideout.totalPatrols ?? 0) + 1,
         }
-        const nextProfile = {
+        const patrolParts = []
+        if (reward.shards > 0) patrolParts.push(`+${reward.shards} sirp.`)
+        if (reward.dust > 0) patrolParts.push(`+${reward.dust} pölyä`)
+        if ((reward.ore ?? 0) > 0) patrolParts.push(`+${reward.ore} malmia`)
+        if (reward.chestFragments > 0) patrolParts.push(`+${reward.chestFragments} arkun pal.`)
+        if (grantedCents > 0) patrolParts.push(`+${formatCentsFi(grantedCents)}`)
+        if (gearWon.length) {
+          const itemLabel = allConsumables.find((c) => c.id === gearWon[0])?.label ?? gearWon[0]
+          patrolParts.push(`+Varuste: ${itemLabel}`)
+        }
+        const nextProfile = appendActivity({
           ...profile,
           gold: nextGold,
           gearStock: nextGearStock,
           unique: nextUnique,
           hideout: nextHideout,
-        }
+        }, {
+          category: 'hideout',
+          icon: '🧭',
+          title: `Partioretki lunastettu (${patrol.heroNames?.join(', ') || patrol.missionId})`,
+          detail: patrolParts.join(' · '),
+        }, now)
         await storage.setProfile(key, nextProfile)
         return respond({
           ...privateData(nextProfile),
@@ -4050,12 +4362,17 @@ export function createWorkshopEngine({
           dust: hideout.dust - cost.dust,
           totalRepairs: (hideout.totalRepairs ?? 0) + 1,
         }
-        const nextProfile = {
+        const nextProfile = appendActivity({
           ...profile,
           condition: profile.active === targetId ? nextCond : profile.condition,
           heroes: nextHeroes,
           hideout: nextHideout,
-        }
+        }, {
+          category: 'hideout',
+          icon: '⚒️',
+          title: `Kätköpaja korjasi kortin: ${target.hero.name}`,
+          detail: `Kuluma −1 (jäljellä ${nextCond.spent})`,
+        }, now)
         await storage.setProfile(key, nextProfile)
         if (profile.active === targetId) {
           state = await saveTable({ ...state, condition: nextCond }, true)
@@ -4078,7 +4395,12 @@ export function createWorkshopEngine({
           return { status: 409, body: { error: `Sinulla on jo ${MAX_PERSONAL_CHESTS}/${MAX_PERSONAL_CHESTS} avaamatonta arkkua! Avaa ne ensin (!open tai Varasto).` } }
         }
         const nextHideout = { ...hideout, chestFragments: hideout.chestFragments - CHEST_SHARDS_PER_CHEST }
-        const nextProfile = { ...profile, personalChests: curChests + 1, hideout: nextHideout }
+        const nextProfile = appendActivity({ ...profile, personalChests: curChests + 1, hideout: nextHideout }, {
+          category: 'hideout',
+          icon: '📦',
+          title: 'Aarrearkku koottu Kätkössä',
+          detail: `Avaamattomia arkkuja nyt ${curChests + 1}/${MAX_PERSONAL_CHESTS}`,
+        }, now)
         await storage.setProfile(key, nextProfile)
         return respond({
           ...privateData(nextProfile),
@@ -4125,7 +4447,18 @@ export function createWorkshopEngine({
           lastWaveClaimAt: now,
           wavesCleared: (hideout.wavesCleared ?? 0) + 1,
         }
-        const nextProfile = { ...profile, gold: nextGold, hideout: nextHideout }
+        const waveParts = []
+        if (reward.shards > 0) waveParts.push(`+${reward.shards} sirp.`)
+        if (reward.dust > 0) waveParts.push(`+${reward.dust} pölyä`)
+        if ((reward.ore ?? 0) > 0) waveParts.push(`+${reward.ore} malmia`)
+        if (reward.chestFragments > 0) waveParts.push(`+${reward.chestFragments} arkun pal.`)
+        if (grantedCents > 0) waveParts.push(`+${formatCentsFi(grantedCents)}`)
+        const nextProfile = appendActivity({ ...profile, gold: nextGold, hideout: nextHideout }, {
+          category: 'hideout',
+          icon: '🛡️',
+          title: `Kätkön puolustusaalto #${nextHideout.wavesCleared} torjuttu`,
+          detail: waveParts.join(' · '),
+        }, now)
         await storage.setProfile(key, nextProfile)
         return respond({
           ...privateData(nextProfile),
@@ -4165,7 +4498,11 @@ export function createWorkshopEngine({
             machines: { ...hideout.factory.machines, [machineId]: nextLvl },
           },
         }
-        const nextProfile = { ...profile, hideout: nextHideout }
+        const nextProfile = appendActivity({ ...profile, hideout: nextHideout }, {
+          category: 'hideout',
+          icon: '⚙️',
+          title: `Tehdaskone päivitetty: ${machineId} → Lv.${nextLvl}`,
+        }, now)
         await storage.setProfile(key, nextProfile)
         return respond({
           ...privateData(nextProfile),
@@ -4208,7 +4545,12 @@ export function createWorkshopEngine({
             dailyGoldDay: today,
             dailyGoldCents: nextDailyCents,
           }
-          const nextProfile = { ...profile, gold: nextGold, hideout: nextHideout }
+          const nextProfile = appendActivity({ ...profile, gold: nextGold, hideout: nextHideout }, {
+            category: 'hideout',
+            icon: '💎',
+            title: `Voimakiteet lähetetty kullaksi (+${formatCentsFi(grantedCents)})`,
+            detail: `Käytetty ${cost} Voimakidettä`,
+          }, now)
           await storage.setProfile(key, nextProfile)
           return respond({
             ...privateData(nextProfile),
@@ -4220,7 +4562,12 @@ export function createWorkshopEngine({
           chestFragments: hideout.chestFragments + 1,
           factory: { ...hideout.factory, crystals: hideout.factory.crystals - cost },
         }
-        const nextProfile = { ...profile, hideout: nextHideout }
+        const nextProfile = appendActivity({ ...profile, hideout: nextHideout }, {
+          category: 'hideout',
+          icon: '💎',
+          title: 'Voimakiteet vaihdettu arkun palaseen (+1)',
+          detail: `Käytetty ${cost} Voimakidettä`,
+        }, now)
         await storage.setProfile(key, nextProfile)
         return respond({
           ...privateData(nextProfile),
@@ -4352,7 +4699,11 @@ export function createWorkshopEngine({
           },
           sectors: { ...hideout.sectors, unlocked: nextUnlocked },
         }
-        const nextProfile = { ...profile, hideout: nextHideout }
+        const nextProfile = appendActivity({ ...profile, hideout: nextHideout }, {
+          category: 'hideout',
+          icon: '🗺️',
+          title: `Uusi kätköneliö vallattu: ${def.name}`,
+        }, now)
         await storage.setProfile(key, nextProfile)
         return respond({
           ...privateData(nextProfile),
@@ -4424,7 +4775,12 @@ export function createWorkshopEngine({
           },
           completedQuests: [...hideout.completedQuests, quest.id],
         }
-        const nextProfile = { ...profile, hideout: nextHideout }
+        const nextProfile = appendActivity({ ...profile, hideout: nextHideout }, {
+          category: 'hideout',
+          icon: '📜',
+          title: `Kätkötehtävä suoritettu: ${quest.title}`,
+          detail: [r.shards ? `+${r.shards} sirp.` : '', r.ore ? `+${r.ore} malmia` : '', r.ingots ? `+${r.ingots} harkkoa` : '', r.dust ? `+${r.dust} pölyä` : ''].filter(Boolean).join(' · '),
+        }, now)
         await storage.setProfile(key, nextProfile)
         return respond({
           ...privateData(nextProfile),
@@ -4557,7 +4913,17 @@ export function createWorkshopEngine({
           dailyGoldCents: nextDailyCents,
           worldMining: stop ? null : { ...hideout.worldMining, startedAt: now },
         }
-        const nextProfile = { ...profile, gold: nextGold, hideout: nextHideout }
+        const afkParts = []
+        if (pending.shards > 0) afkParts.push(`+${pending.shards} sirp.`)
+        if (pending.ore > 0) afkParts.push(`+${pending.ore} malmia`)
+        if (pending.dust > 0) afkParts.push(`+${pending.dust} pölyä`)
+        if (grantedCents > 0) afkParts.push(`+${formatCentsFi(grantedCents)}`)
+        const nextProfile = appendActivity({ ...profile, gold: nextGold, hideout: nextHideout }, {
+          category: 'hideout',
+          icon: '⛏️',
+          title: `AFK-louhinnan saalis kerätty (${hideout.worldMining.nodeName ?? 'louhos'})`,
+          detail: afkParts.join(' · ') || 'Ei vielä uutta saalista',
+        }, now)
         await storage.setProfile(key, nextProfile)
         return respond({
           ...privateData(nextProfile),
@@ -4798,7 +5164,8 @@ export function createWorkshopEngine({
         if (!hero) return { status: 409 }
         const loot = drawPack(profile.unique, activeStats.rarityFind ?? 0, packCounts.themedGear, collection, drawRules)
         const row = heroRow(hero, requestedPack.background)
-        const next = {
+        const gearNames = loot.map((id) => allConsumables.find((c) => c.id === id)?.label ?? id)
+        const next = appendActivity({
           ...profile,
           unique: [...profile.unique, ...loot.filter((id) => rarity(id) === 'unique')],
           gearStock: addGear(profile.gearStock, loot),
@@ -4806,7 +5173,12 @@ export function createWorkshopEngine({
           heroPackInventory: { ...profile.heroPackInventory, [requestedPack.id]: Math.max(0, owned - 1) },
           lastHeroPack: { action: input.action, hero, loot },
           ...replaceHeroes(profile, [...profile.heroes, row]),
-        }
+        }, {
+          category: 'loot',
+          icon: '🎴',
+          title: `Avattu ${requestedPack.name}-pakka: ${hero.name} (${tiers[hero.tier]?.label ?? ''})`,
+          detail: gearNames.length ? `Lisäksi: ${gearNames.join(', ')}` : undefined,
+        }, now)
         await storage.setProfile(key, next)
         if (hero.tier >= 4) {
           state = await saveTable(
@@ -4884,7 +5256,12 @@ export function createWorkshopEngine({
       const { loot, heroes } = drawBooster(packId, profile, activeStats.rarityFind ?? 0, catalogRules)
       if (!loot.length && !heroes.length) return { status: 409, body: { error: 'Pakassa ei ole enää sinulle arvottavia kortteja.' } }
       const characterLoots = heroes.map(({ hero }) => hero)
-      const next = {
+      const packMeta = findShopPack(packId)
+      const openedItems = [
+        ...characterLoots.map((h) => `${h.name} (${tiers[h.tier]?.label ?? ''})`),
+        ...loot.map((id) => allConsumables.find((c) => c.id === id)?.label ?? id),
+      ]
+      const next = appendActivity({
         ...profile,
         packs: basePack ? count - 1 : profile.packs,
         heroPackInventory: basePack ? profile.heroPackInventory : { ...profile.heroPackInventory, [packId]: count - 1 },
@@ -4892,7 +5269,12 @@ export function createWorkshopEngine({
         unique: [...profile.unique, ...loot.filter((id) => rarity(id) === 'unique')],
         lastPack: { id: input.action, packId, loot, characterLoots },
         ...replaceHeroes(profile, [...profile.heroes, ...heroes]),
-      }
+      }, {
+        category: 'loot',
+        icon: '📦',
+        title: `Avattu ${packMeta?.name ?? packId}`,
+        detail: openedItems.join(', '),
+      }, now)
       if (storage.commitEconomy) {
         await storage.commitEconomy({
           profiles: [[key, next]],

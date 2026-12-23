@@ -1,5 +1,6 @@
 import { biomeId, biomes, dungeonMemberFromDraft, DUNGEON_TIER_RULES, simulateTieredRun } from '../src/dungeon/simulation.mjs'
 import { maxUsesForTier } from '../src/cards/equipment.mjs'
+import { appendActivity, formatCentsFi } from './activity-log.mjs'
 
 export const DUNGEON_ENTRY_CENTS = 100
 export const DUNGEON_COOLDOWN_MS = 24 * 60 * 60 * 1000
@@ -93,11 +94,20 @@ export function publicDungeonState(dungeon, now) {
   }
 }
 
-async function refundAllMembers(dungeon, getProfile, setProfile) {
+async function refundAllMembers(dungeon, getProfile, setProfile, reason = 'Luolastoryhmä peruutettiin') {
   for (const member of dungeon.members ?? []) {
     const profile = await getProfile(member.profileId)
-    profile.gold = roundGold(profile.gold + DUNGEON_ENTRY_CENTS / 100)
-    await setProfile(member.profileId, profile)
+    const updated = appendActivity(
+      { ...profile, gold: roundGold(profile.gold + DUNGEON_ENTRY_CENTS / 100) },
+      {
+        category: 'dungeon',
+        icon: '🪙',
+        title: `${reason} — 1,00 kultaa palautettiin`,
+        detail: `${biomes[biomeId(dungeon.biome)].name} (Tier 1–${dungeon.maxTier})`,
+        offline: true,
+      },
+    )
+    await setProfile(member.profileId, updated)
   }
 }
 
@@ -169,7 +179,16 @@ async function settleFinishedRun(dungeon, now, { getProfile, setProfile, pick = 
           }
         }
       }
-      await setProfile(member.profileId, profile)
+      const packTxt = packId ? ` + ${packLabel(packId)}` : ''
+      const bName = biomes[biomeId(run.biome)].name
+      const updated = appendActivity(profile, {
+        category: 'dungeon',
+        icon: '🏆',
+        title: `Luolasto Tier ${run.maxTier} voitettu (+${formatCentsFi(totalCents)}${packTxt})`,
+        detail: `${bName} · ${members.length} pelaajan ryhmä`,
+        offline: true,
+      }, now)
+      await setProfile(member.profileId, updated)
       rewards.push({
         profileId: member.profileId,
         name: member.name,
@@ -184,6 +203,18 @@ async function settleFinishedRun(dungeon, now, { getProfile, setProfile, pick = 
     void Promise.resolve(onNotice?.(baseText + packNote)).catch(() => {})
   } else if (!run?.won && !dungeon.rewardsGranted) {
     const reached = (run?.clearedTiers ?? 0) + 1
+    const bName = biomes[biomeId(run?.biome ?? dungeon.biome)].name
+    for (const member of members) {
+      const profile = await getProfile(member.profileId)
+      const updated = appendActivity(profile, {
+        category: 'dungeon',
+        icon: '💀',
+        title: `Luolasto päättyi tappioon (Tier ${reached}/${run?.maxTier ?? 1})`,
+        detail: `${bName} · ${members.length} pelaajan ryhmä`,
+        offline: true,
+      }, now)
+      await setProfile(member.profileId, updated)
+    }
     void Promise.resolve(onNotice?.(`💀 Luolastoryhmä kaatui Tierillä ${reached}/${run?.maxTier ?? 1}.`)).catch(() => {})
   }
   return {
@@ -204,7 +235,7 @@ export async function reconcileDungeon(dungeon, now, helpers) {
       return { dungeon: started, changed: true }
     }
     // Recruitment expired without a full party and leader didn't manually launch: refund 1 coin to everyone.
-    await refundAllMembers(dungeon, resolvedHelpers.getProfile, resolvedHelpers.setProfile)
+    await refundAllMembers(dungeon, resolvedHelpers.getProfile, resolvedHelpers.setProfile, 'Luolaston ryhmähaku umpeutui')
     void Promise.resolve(resolvedHelpers.onNotice?.('Luolastoryhmän haku päättyi vajaalla ryhmällä — 1 kolikko palautettiin kaikille osallistujille.')).catch(() => {})
     return { dungeon: null, changed: true }
   }

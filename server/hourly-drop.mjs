@@ -1,6 +1,7 @@
 import { randomInt, randomUUID } from 'node:crypto'
 import { normalizeProfile } from './workshop-core.mjs'
 import { availableHeroPacks } from '../src/cards/heroPacks.mjs'
+import { appendActivity, formatCentsFi } from './activity-log.mjs'
 import { packHasCards } from '../src/cards/packPools.mjs'
 import { normalizeOverlayRules } from '../src/cards/gameRules.mjs'
 
@@ -183,13 +184,20 @@ export function createDrops({ db, provider, chat, clock = Date.now, pick = rando
         } else {
           player.heroPackInventory[rolled.kind] = (player.heroPackInventory[rolled.kind] ?? 0) + 1
         }
-        upsert.run(dice.winnerKey, JSON.stringify(player), now)
-        winnerName = dice.winnerName
         const label = rolled.kind === 'usvavala'
           ? 'Usvavala-pakka'
           : rolled.kind === 'weapons'
             ? 'Arsenal-pakka'
             : 'Equipment-pakka'
+        const updatedPlayer = appendActivity(player, {
+          category: 'loot',
+          icon: '📦',
+          title: `Tuntilöytö-arkku: voitit ${label}n!`,
+          detail: `Noppa ${dice.winningRoll} (${dice.totalRollers} osallistujaa)`,
+          offline: true,
+        }, now)
+        upsert.run(dice.winnerKey, JSON.stringify(updatedPlayer), now)
+        winnerName = dice.winnerName
         reward = {
           kind: rolled.kind,
           packId: rolled.kind,
@@ -211,7 +219,14 @@ export function createDrops({ db, provider, chat, clock = Date.now, pick = rando
           if (share <= 0) continue
           const player = loadProfile(key)
           player.gold = Math.round(player.gold * 100 + share) / 100
-          upsert.run(key, JSON.stringify(player), now)
+          const updatedPlayer = appendActivity(player, {
+            category: 'loot',
+            icon: '🪙',
+            title: `Tuntilöytö-arkku: +${formatCentsFi(share)}`,
+            detail: count > 1 ? `Jaettu ${count} osallistujan kesken (!claim)` : 'Koko aarrearkun kolikkopotti (!claim)',
+            offline: true,
+          }, now)
+          upsert.run(key, JSON.stringify(updatedPlayer), now)
         }
         winnerName = count === 1 ? entries[0][1] : ''
         reward = { kind: 'coin', totalCents: COIN_CENTS, shareCents: baseCents, winners: count }

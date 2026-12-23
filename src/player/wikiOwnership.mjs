@@ -13,10 +13,11 @@ export function wikiOwnedCards(table, save) {
     }
   }
   for (const [id, count] of Object.entries(table.gearStock)) add(id, count)
+  for (const [id, count] of Object.entries(table.binder?.gear ?? {})) add(id, count)
   // Older accounts keep loose browser copies until the server confirms the import.
   const legacy = table.browserCardsImported === false
   if (legacy) for (const [id, count] of Object.entries(save.copies)) add(id, count)
-  for (const row of table.heroes) {
+  for (const row of [...table.heroes, ...(table.binder?.heroes ?? [])]) {
     add('hero:' + row.hero.name)
     const active = row.hero.id === table.active
     const savedActive = legacy && active && save.draft.hero?.id === row.hero.id

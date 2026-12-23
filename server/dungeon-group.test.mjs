@@ -224,7 +224,9 @@ test('reconcileDungeon works without explicit pick (auto-launch + settle) and pa
   assert.equal(cleared.dungeon, null)
 })
 
-test('workshop engine reconcile settles finished winning dungeon without breaking profile or snapshot fetches', async () => {
+test('workshop engine reconcile settles finished winning dungeon without breaking profile or snapshot fetches', async (t) => {
+  const fixedNow = Date.UTC(2026, 11, 20, 12, 30, 0)
+  t.mock.method(Date, 'now', () => fixedNow)
   const p1 = '11111111-1111-5111-8111-111111111111'
   const p2 = '22222222-2222-5222-8222-222222222222'
   const p3 = '33333333-3333-5333-8333-333333333333'

@@ -15,6 +15,7 @@ import { EquipmentCardFace, equipmentCardPrint, type EquipmentItem } from '../vi
 import { PackOpeningModal, type PackModalData } from '../viewer/PackOpeningModal'
 import { awardedHeroCards, awardedItems } from '../viewer/PackRewardCards'
 import BattleBackdrop from './BattleBackdrop'
+import { ArenaBattleFeed } from './BattleLog'
 import { persist, type Save } from '../viewer/playerProfile'
 import { boosterPacks, equipmentPack, findShopPack, packContents } from './trading.mjs'
 
@@ -23,8 +24,8 @@ const phases: Record<RaidRound['phase'], string> = {
   IDLE: 'Areena avoinna', PLAY_CARD: 'Kortit pöytään', REVEAL_AND_BATTLE: 'Taistelu käynnissä', REWARD: 'Palkintokierros',
 }
 
-export function Arena({ round, nextBoss, connected, extension }: {
-  round?: RaidRound; nextBoss?: PracticeTable['nextBoss']; connected: boolean; extension: boolean
+export function Arena({ round, nextBoss, connected, extension, ownSlotId }: {
+  round?: RaidRound; nextBoss?: PracticeTable['nextBoss']; connected: boolean; extension: boolean; ownSlotId?: string | null
 }) {
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
@@ -62,11 +63,12 @@ export function Arena({ round, nextBoss, connected, extension }: {
       <BattleBackdrop />
       <span hidden={present} className="arena-sigil" aria-hidden="true">✧</span>
       {present && <iframe className="player-board" src={`${base}overlay?obs=1&arena=1`} title="Pirstalen 3D-taisteluareena" />}
+      {present && round && <ArenaBattleFeed round={round} ownSlotId={ownSlotId} />}
     </div>}
     <div className="arena-footer">
       <span>{round?.slots.length ?? 0}/12 korttia pöydässä</span>
       {round?.weather && round.weather !== 'clear' && <span>{weatherDescription(round.weather, round.weatherRules)}</span>}
-      <span>{present ? '🖱️ Raahaa kuvakulmaa · Rullaa zoom · Tuplaklikkaus keskittää' : 'Bossit vaihtuvat tasatunnein'}</span>
+      <span>{present ? '🖱️ Raahaa kuvakulmaa · Rullaa zoom · Tuplaklikkaus keskittää' : 'Uusi bossi 60 min edellisen taistelun päättymisestä'}</span>
     </div>
   </section>
 }
@@ -124,6 +126,8 @@ export function PlayerInventory({
   const [chestBusy, setChestBusy] = useState(false)
   const [chestNotice, setChestNotice] = useState('')
   const [starterBusy, setStarterBusy] = useState(false)
+  const [binderBusy, setBinderBusy] = useState(false)
+  const [binderNotice, setBinderNotice] = useState('')
   const [inspectCard, setInspectCard] = useState<
     | { kind: 'hero'; row: HeroRow; count: number; active: boolean }
     | { kind: 'gear'; item: EquipmentItem; count: number }
@@ -386,12 +390,46 @@ export function PlayerInventory({
     }
   }
 
+  async function moveInspectToBinder(payload: { kind: 'deposit_hero'; heroId: string } | { kind: 'deposit_gear'; itemId: string }) {
+    if (binderBusy || !connected || requiresLogin) return
+    setBinderBusy(true)
+    setBinderNotice('')
+    try {
+      const response = await workshopFetch('?binder=1', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...payload, profile: save.profile }),
+        signal: AbortSignal.timeout(8000),
+      })
+      const body = await response.json().catch(() => null) as (PracticeTable & { error?: string; binderResult?: { name?: string } }) | null
+      if (!response.ok || !body) {
+        setBinderNotice(body?.error ?? 'Siirto korttikansioon epäonnistui.')
+      } else {
+        onTableChange?.(body)
+        setInspectCard(null)
+        setBinderNotice(`📖 ${body.binderResult?.name ?? 'Kortti'} siirrettiin keräilykansioon (suojattu myynniltä).`)
+        window.dispatchEvent(new Event('pirstale:inventory'))
+      }
+    } catch {
+      setBinderNotice('Yhteysvirhe siirrettäessä korttikansioon.')
+    } finally {
+      setBinderBusy(false)
+    }
+  }
+
   const showUpgraded = heroFilter === 'all' || heroFilter === 'upgraded'
   const showBase = heroFilter === 'all' || heroFilter === 'base'
   const splitHeroSubsections = heroFilter === 'all' && upgradedHeroes.length > 0 && baseHeroStacks.length > 0
 
   return <section className="player-panel inventory-vault" aria-label="Oma varasto">
-    <header className="vault-header"><h2>Oma varasto</h2><a className="player-button" href={isTwitchExtension() ? `${base}korttipaja/` : '#workshop'}>Avaa Korttipaja</a></header>
+    <header className="vault-header">
+      <h2>Oma varasto</h2>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <a className="player-button" href="#binder">📖 Keräilykortit</a>
+        <a className="player-button" href={isTwitchExtension() ? `${base}korttipaja/` : '#workshop'}>Avaa Korttipaja</a>
+      </div>
+    </header>
+    {binderNotice && <p className="player-feedback" role="status" style={{ marginBottom: 8 }}>{binderNotice}</p>}
     <nav className="game-subnav" aria-label="Varaston osastot">
       {tabs.map(([id, title]) => <button key={id} type="button" aria-pressed={section === id} onClick={() => onSection(id)}>
         {title}{unread.includes(id) && <span className="vault-notice" aria-label="Uutta saalista">!</span>}
@@ -607,6 +645,18 @@ export function PlayerInventory({
                   </p>
                 )}
                 {card.lore && <blockquote className="vault-dialog-lore">{card.lore}</blockquote>}
+                {!requiresLogin && (
+                  <div className="vault-dialog-actions">
+                    <button
+                      type="button"
+                      className="player-button"
+                      disabled={binderBusy || !connected || (row.condition.repairingRounds ?? 0) > 0}
+                      onClick={() => void moveInspectToBinder({ kind: 'deposit_hero', heroId: row.hero.id })}
+                    >
+                      {binderBusy ? 'Siirretään…' : '📖 Siirrä korttikansioon'}
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           )
@@ -659,6 +709,18 @@ export function PlayerInventory({
                 </div>
               )}
               {'lore' in item && item.lore && <blockquote className="vault-dialog-lore">{item.lore}</blockquote>}
+              {!requiresLogin && (table?.gearStock?.[item.id] ?? 0) > 0 && (
+                <div className="vault-dialog-actions">
+                  <button
+                    type="button"
+                    className="player-button"
+                    disabled={binderBusy || !connected}
+                    onClick={() => void moveInspectToBinder({ kind: 'deposit_gear', itemId: item.id })}
+                  >
+                    {binderBusy ? 'Siirretään…' : '📖 Siirrä 1 kpl korttikansioon'}
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         )

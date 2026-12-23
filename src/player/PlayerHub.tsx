@@ -30,7 +30,7 @@ import { rouletteChipCents, rouletteColor } from './roulette.mjs'
 import './player.css'
 import './rooms.css'
 
-type Tab = 'battle' | 'hideout' | 'duels' | 'workshop' | 'inventory' | 'market' | 'shop' | 'slots' | 'wiki'
+type Tab = 'battle' | 'hideout' | 'duels' | 'workshop' | 'inventory' | 'binder' | 'market' | 'shop' | 'slots' | 'log' | 'wiki'
 type EconomyResult = Action & Partial<SlotResult> & {
   cardName?: string; bidCoins?: number; holdable?: boolean; held?: boolean[]; won?: boolean; reel?: 'x2' | 'miss'; stake?: number; doubleCents?: number
   costCoins?: number; grabbed?: boolean; reward?: { kind: 'coin' | 'usvavala' | 'weapons' | 'equipment'; packId?: string; label?: string; coins?: number } | null
@@ -53,16 +53,18 @@ type PlayerState = PracticeTable & {
 
 const tabs: Record<Tab, [string, string]> = {
   duels: ['Kaksintaistelut', '⚔'],
-  battle: ['Taistelu', '⚔'], hideout: ['Kätkö', '🏕'], workshop: ['Korttipaja', '✎'], inventory: ['Varasto', '▤'], shop: ['Kauppa', '✦'],
-  market: ['Huutokauppa', '⚖'], slots: ['Kasino', '❖'], wiki: ['Peliwiki', '▤'],
+  battle: ['Taistelu', '⚔'], hideout: ['Kätkö', '🏕'], workshop: ['Korttipaja', '✎'], inventory: ['Varasto', '▤'], binder: ['Keräilykortit', '📖'], shop: ['Kauppa', '✦'],
+  market: ['Huutokauppa', '⚖'], slots: ['Kasino', '❖'], log: ['Loki', '📜'], wiki: ['Peliwiki', '▤'],
 }
 const basePath = import.meta.env.BASE_URL
 const streamDemo = import.meta.env.VITE_STREAM_DEMO === '1'
-const availableTab = (name:string) => (!streamDemo || ['battle','hideout','workshop','inventory','shop','wiki'].includes(name)) && (name !== 'workshop' || !isTwitchExtension())
+const availableTab = (name:string) => (!streamDemo || ['battle','hideout','workshop','inventory','binder','shop','log','wiki'].includes(name)) && (name !== 'workshop' || !isTwitchExtension())
 const GameWiki = lazy(() => import('./GameWiki'))
 const PlayerAvatarEditor = lazy(() => import('./PlayerAvatarEditor'))
 const DuelRoom = lazy(() => import('./DuelRoom'))
 const HideoutRoom = lazy(() => import('./HideoutRoom'))
+const CardBinder = lazy(() => import('./CardBinder'))
+const ActivityLog = lazy(() => import('./ActivityLog'))
 const Workshop = lazy(() => import('../viewer/Workshop'))
 
 function activeTab(): Tab {
@@ -137,6 +139,20 @@ export default function PlayerHub() {
   const [casinoLoaded, setCasinoLoaded] = useState(false)
   const [tab, setTab] = useState(activeTab)
   const unreadLoot = useVaultNotice(state, save, tab === 'inventory' ? vaultShot : undefined)
+  const activitySeenKey = `pirstale.activity.seen.${save.profile}`
+  const [activitySeenAt, setActivitySeenAt] = useState<number>(() => {
+    try { return Number(localStorage.getItem(`pirstale.activity.seen.${save.profile}`)) || 0 } catch { return 0 }
+  })
+  const [logOpenedPrevSeenAt, setLogOpenedPrevSeenAt] = useState<number>(activitySeenAt)
+  const unreadActivityCount = (state?.activityLog ?? []).filter((e) => e.offline && e.at > activitySeenAt).length
+  useEffect(() => {
+    const latest = state?.activityLog?.[0]?.at ?? 0
+    if (tab === 'log' && latest > activitySeenAt) {
+      setLogOpenedPrevSeenAt(activitySeenAt)
+      setActivitySeenAt(latest)
+      try { localStorage.setItem(activitySeenKey, String(latest)) } catch { /* ignore */ }
+    }
+  }, [tab, state?.activityLog, activitySeenAt, activitySeenKey])
   const trading = tab === 'market' || tab === 'shop'
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
@@ -164,7 +180,7 @@ export default function PlayerHub() {
 
   useEffect(() => {
     if (extension) return
-    if (tab !== 'slots') setCasinoMusic(tab)
+    if (tab !== 'slots') setCasinoMusic(tab === 'binder' ? 'inventory' : tab === 'log' ? 'wiki' : tab)
   }, [tab, extension])
   useEffect(() => () => {
     if (!extension) setCasinoMusic(undefined)
@@ -544,6 +560,7 @@ export default function PlayerHub() {
           <button type="button" key={id} aria-pressed={tab === id} onClick={() => goTo(id)}>
             <span aria-hidden="true">{icon}</span>{label}
             {id === 'inventory' && unreadLoot.length > 0 && <span className="vault-notice" aria-label="Uutta saalista">!</span>}
+            {id === 'log' && unreadActivityCount > 0 && <span className="vault-notice" aria-label={`${unreadActivityCount} uutta tapahtumaa`}>{unreadActivityCount > 9 ? '9+' : unreadActivityCount}</span>}
           </button>
         ))}
         </nav>
@@ -630,7 +647,7 @@ export default function PlayerHub() {
                   window.dispatchEvent(new Event('pirstale:inventory'))
                 }}
               />
-            ) : <Arena round={currentRound} nextBoss={table?.nextBoss ?? state?.nextBoss} connected={connected} extension={extension} />}
+            ) : <Arena round={currentRound} nextBoss={table?.nextBoss ?? state?.nextBoss} connected={connected} extension={extension} ownSlotId={state?.ownSlotId} />}
             {battleView === 'arena' && currentRound?.phase !== 'IDLE' && currentRound && <BattleLog round={currentRound} ownSlotId={state?.ownSlotId} />}
           </>}
         </div>
@@ -657,6 +674,21 @@ export default function PlayerHub() {
           />
         </Suspense>}
         {tab === 'workshop' && <Suspense fallback={<p role="status">Avataan korttipajaa.</p>}><Workshop embedded /></Suspense>}
+        {tab === 'binder' && <Suspense fallback={<p role="status">Avataan keräilykansiota…</p>}>
+          <CardBinder
+            profileId={save.profile}
+            table={state}
+            connected={connected && !updating}
+            onTableChange={(next) => setState((prev) => ({ ...(prev ?? {}), ...next, requestedProfile: save.profile }))}
+          />
+        </Suspense>}
+        {tab === 'log' && <Suspense fallback={<p role="status">Avataan tapahtumalokia…</p>}>
+          <ActivityLog
+            entries={state?.activityLog ?? []}
+            requiresLogin={connected && !playerSession() && !extension && !isBrowserLocalTable()}
+            previousSeenAt={logOpenedPrevSeenAt}
+          />
+        </Suspense>}
         {tab === 'wiki' && <Suspense fallback={<p role="status">Avataan peliwikiä.</p>}><GameWiki table={state?.requestedProfile === save.profile ? state : undefined} save={save} /></Suspense>}
         {tab === 'duels' && <Suspense fallback={<p role="status">Avataan kaksintaistelupöytää.</p>}>
           <DuelRoom profile={save.profile} name={save.draft.player} heroes={state?.heroes} />

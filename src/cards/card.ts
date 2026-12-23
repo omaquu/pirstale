@@ -440,6 +440,19 @@ export type HideoutState = {
   totalPatrols: number
   totalRepairs: number
 }
+export type CardBinder = {
+  heroes: { hero: typeof starterHero; draft: Draft; condition: typeof freshCondition }[]
+  gear: Record<string, number>
+}
+export type ActivityLogEntry = {
+  id: string
+  at: number
+  category: 'hideout' | 'battle' | 'dungeon' | 'market' | 'shop' | 'loot' | 'binder' | 'casino'
+  icon: string
+  title: string
+  detail?: string
+  offline?: boolean
+}
 export type BossOutcomeStat = {
   bossWins: number
   partyWins: number
@@ -478,6 +491,8 @@ export type PracticeTable = {
   personalChests?: number
   starterChestClaimed?: boolean
   hideout?: HideoutState
+  binder?: CardBinder
+  activityLog?: ActivityLogEntry[]
   lastRaidWinAt?: number
   gold?: number
   loot?: string[]

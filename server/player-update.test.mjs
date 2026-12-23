@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createEconomyLedger } from './economy-ledger.mjs'
-import { bossHourMs, bosses, createWorkshopEngine, makeInitialTableState, normalizeProfile, publicTableState, resolveBattle } from './workshop-core.mjs'
+import { bossCooldownMs, bossHourMs, bosses, createWorkshopEngine, makeInitialTableState, normalizeProfile, publicTableState, resolveBattle } from './workshop-core.mjs'
 import { merchantNextResetAt, merchantOfferPricing, merchantRotationMs, merchantSellPayout, merchantShelf, merchantValue } from '../src/player/trading.mjs'
 import { allConsumables, collection, freshCondition, itemTier, readDraft, starterDraft, weaponCards } from '../src/cards/equipment.mjs'
 import { heroPacks } from '../src/cards/heroPacks.mjs'
@@ -10,7 +10,7 @@ import { canHoldAfter, holdChance, holdWinChances, randomLosingSymbols, resolveD
 
 const parts = { clothing: 'hoodie', glasses: 'glasses', ears: 'cat', tail: 'tail', wings: 'bat' }
 
-test('hourly boss arrives once, deferring the rotation until an active raid settles', async () => {
+test('hourly boss enforces a full 60-minute cooldown after a boss raid finishes', async () => {
   const start = Date.UTC(2026, 11, 4, 12)
   const boundary = start + bossHourMs
   let state = makeInitialTableState(start + 600001)
@@ -26,13 +26,24 @@ test('hourly boss arrives once, deferring the rotation until an active raid sett
   state = { ...state, round: { ...state.round, phase: 'REWARD', phaseEndsAt: boundary + 500 } }
   const busy = await engine.reconcile(boundary)
   assert.equal(busy.bossId, originalBoss)
-  assert.equal(publicTableState(busy, boundary).nextBoss.pending, true)
-  const rotated = await engine.reconcile(boundary + 500)
+  assert.equal(publicTableState(busy, boundary).nextBoss.arrivesAt, boundary + 500 + bossCooldownMs)
+  // Once REWARD finishes, arena returns to IDLE and waits a full 60 minutes before spawning the next boss.
+  const settledIdle = await engine.reconcile(boundary + 500)
+  assert.equal(settledIdle.round.phase, 'IDLE')
+  assert.equal(settledIdle.lastRaidEndedAt, boundary + 500)
+  assert.equal(publicTableState(settledIdle, boundary + 500).nextBoss.arrivesAt, boundary + 500 + bossCooldownMs)
+  // 30 minutes later: still in cooldown, no boss spawned yet!
+  const midCooldown = await engine.reconcile(boundary + 500 + 30 * 60_000)
+  assert.equal(midCooldown.round.phase, 'IDLE')
+  // 59m59s later: still in cooldown!
+  const almostDone = await engine.reconcile(boundary + 500 + bossCooldownMs - 1000)
+  assert.equal(almostDone.round.phase, 'IDLE')
+  // Exactly 60 minutes after raid ended: new boss arrives with a full recruitment window!
+  const rotated = await engine.reconcile(boundary + 500 + bossCooldownMs)
   assert.ok(bosses[rotated.round.bossId])
   assert.equal(rotated.round.phase, 'PLAY_CARD')
-  assert.equal(rotated.round.phaseEndsAt, boundary + 500 + 600000)
-  assert.equal(publicTableState(rotated, boundary + 500).nextBoss.arrivesAt, boundary + bossHourMs)
-  assert.equal((await engine.reconcile(boundary + 1000)).round.id, rotated.round.id)
+  assert.equal(rotated.round.phaseEndsAt, boundary + 500 + bossCooldownMs + 600000)
+  assert.equal((await engine.reconcile(boundary + 500 + bossCooldownMs + 1000)).round.id, rotated.round.id)
 })
 
 test('equipment slots unlock in printed order with the canonical rarity', () => {
@@ -598,4 +609,74 @@ test('Mirella 3h rotation includes weapons/gear & occasional discounts and stric
     const pricing = merchantOfferPricing(Math.ceil(buyback * 1.5), buyback, `card-${tier}`, 42)
     assert.ok(pricing.priceCents > buyback)
   }
+})
+
+test('Card Binder protects cards from inventory/sale and Activity Log tracks binder, hideout, and offline market events', async () => {
+  const p1 = crypto.randomUUID()
+  const p2 = crypto.randomUUID()
+  const sumuHero = { id: 'usva-sumu-binder', name: 'Sumu', tier: 0, affinity: 'Taikuri', packId: 'usvavala' }
+  const pihkaHero = { id: 'usva-pihka-binder', name: 'Pihka', tier: 3, affinity: 'Taikuri', packId: 'usvavala' }
+  let table = makeInitialTableState()
+  let ledger = new Map([
+    [p1, normalizeProfile({
+      player: 'Keräilijä',
+      gold: 10,
+      active: pihkaHero.id,
+      heroes: [
+        { hero: sumuHero, draft: { ...starterDraft, player: 'Keräilijä', hero: sumuHero }, condition: { ...freshCondition } },
+        { hero: pihkaHero, draft: { ...starterDraft, player: 'Keräilijä', hero: pihkaHero }, condition: { ...freshCondition } },
+      ],
+      gearStock: { blade: 2 },
+      hideout: { shards: 200, dust: 50 },
+    })],
+    [p2, normalizeProfile({ player: 'Ostaja', gold: 20 })],
+  ])
+  const engine = createWorkshopEngine({ storage: {
+    ...createEconomyLedger(() => ledger, (next) => { ledger = next }),
+    getTable: async () => table,
+    setTable: async (value) => { table = value },
+    getProfile: async (id) => ledger.get(id),
+    setProfile: async (id, value) => ledger.set(id, value),
+  } })
+  const req = (method, query, input) => engine.handleRequest({ method, query: new URLSearchParams(query), input })
+
+  // 1) Deposit hero into binder -> removed from active heroes & cannot be sold to Mirella
+  const depH = await req('POST', 'binder=1', { profile: p1, kind: 'deposit_hero', heroId: sumuHero.id })
+  assert.equal(depH.status, 200)
+  assert.equal(depH.body.heroes.some((r) => r.hero.id === sumuHero.id), false)
+  assert.equal(depH.body.binder.heroes.some((r) => r.hero.id === sumuHero.id), true)
+  const blockedSell = await req('POST', 'economy=1', { profile: p1, action: crypto.randomUUID(), kind: 'sell', heroId: sumuHero.id })
+  assert.equal(blockedSell.status, 409)
+
+  // 2) Deposit gear into binder -> decrements gearStock, increments binder.gear
+  const depG = await req('POST', 'binder=1', { profile: p1, kind: 'deposit_gear', itemId: 'blade' })
+  assert.equal(depG.status, 200)
+  assert.equal(depG.body.gearStock.blade, 1)
+  assert.equal(depG.body.binder.gear.blade, 1)
+
+  // 3) Withdraw hero and gear back to active inventory
+  const wdH = await req('POST', 'binder=1', { profile: p1, kind: 'withdraw_hero', heroId: sumuHero.id })
+  assert.equal(wdH.status, 200)
+  assert.equal(wdH.body.heroes.some((r) => r.hero.id === sumuHero.id), true)
+  assert.equal(wdH.body.binder.heroes.length, 0)
+  const wdG = await req('POST', 'binder=1', { profile: p1, kind: 'withdraw_gear', itemId: 'blade' })
+  assert.equal(wdG.status, 200)
+  assert.equal(wdG.body.gearStock.blade, 2)
+  assert.equal(wdG.body.binder.gear.blade, undefined)
+
+  // 4) Hideout upgrade & offline auction sale both record into p1's activityLog
+  const hUp = await req('POST', 'hideout=1', { profile: p1, kind: 'upgrade', buildingId: 'campfire' })
+  assert.equal(hUp.status, 200)
+  const listed = await req('POST', 'economy=1', { profile: p1, action: crypto.randomUUID(), kind: 'list', itemId: 'blade', mode: 'buy_now', durationDays: 7, priceCents: 200 })
+  assert.equal(listed.status, 200)
+  const market = await req('GET', 'market=1&profile=' + p2)
+  const bought = await req('POST', 'economy=1', { profile: p2, action: crypto.randomUUID(), kind: 'buy', listingId: market.body.marketListings[0].id })
+  assert.equal(bought.status, 200)
+
+  const log = ledger.get(p1).activityLog
+  assert.ok(Array.isArray(log) && log.length >= 6)
+  assert.ok(log.some((e) => e.category === 'binder' && e.title.includes('Siirretty kansioon')))
+  assert.ok(log.some((e) => e.category === 'binder' && e.title.includes('Palautettu varastoon')))
+  assert.ok(log.some((e) => e.category === 'hideout' && e.title.includes('campfire')))
+  assert.ok(log.some((e) => e.category === 'market' && e.offline === true && e.title.includes('Myyty huutokaupassa')))
 })

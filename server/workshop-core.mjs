@@ -3027,6 +3027,7 @@ export function createWorkshopEngine({
       const rec = await reconcileDungeon(state.dungeon, now, {
         getProfile,
         setProfile: (key, profile) => storage.setProfile(key, profile),
+        pick: max => Math.floor(Math.random() * max),
         onNotice: onDungeonNotice,
       })
       if (rec.changed) {

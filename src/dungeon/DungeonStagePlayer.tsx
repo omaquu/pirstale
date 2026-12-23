@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BossCard25D, BossHpPlaque } from '../overlay/RaidOverlayHud'
 import { paintBottomHudPlate } from '../overlay/raidGaugePaint'
-import { biomeId, biomes, coins, eventAt, simulate, splitChest } from './simulation.mjs'
+import { biomeId, biomes, coins, DUNGEON_TIER_RULES, eventAt, simulate, splitChest } from './simulation.mjs'
 import { createPainter } from './draw'
 import { PartyLayer, type PartyBridge } from './PartyLayer'
 import type { Draft } from '../cards/equipment.mjs'
@@ -92,9 +92,11 @@ function stageIndexFor(stages: LiveDungeonStage[], ms: number) {
 export function DungeonStagePlayer({
   dungeon,
   compact = false,
+  clockOffsetMs = 0,
 }: {
   dungeon: LiveDungeonState
   compact?: boolean
+  clockOffsetMs?: number
 }) {
   const liveRun = dungeon.run!
   const roster = liveRun.roster
@@ -106,7 +108,7 @@ export function DungeonStagePlayer({
   )
 
   const [activeStageIndex, setActiveStageIndex] = useState(() =>
-    stageIndexFor(liveRun.stages, Math.max(0, Date.now() - dungeon.startedAt)),
+    stageIndexFor(liveRun.stages, Math.max(0, Date.now() + clockOffsetMs - dungeon.startedAt)),
   )
   const stageIdxRef = useRef(activeStageIndex)
   stageIdxRef.current = activeStageIndex
@@ -131,10 +133,10 @@ export function DungeonStagePlayer({
   const currentBeat = useRef(beat)
 
   const sampleNow = useCallback(() => {
-    const total = Math.max(0, Math.min(liveRun.totalDuration - 1, Date.now() - dungeon.startedAt))
+    const total = Math.max(0, Math.min(liveRun.totalDuration - 1, Date.now() + clockOffsetMs - dungeon.startedAt))
     const localMs = Math.max(0, Math.min(simRun.duration - 1, total - stage.startOffset))
     return { total, localMs }
-  }, [dungeon.startedAt, liveRun.totalDuration, simRun.duration, stage.startOffset])
+  }, [clockOffsetMs, dungeon.startedAt, liveRun.totalDuration, simRun.duration, stage.startOffset])
 
   const onReady = useCallback(() => {
     readyRef.current = true
@@ -165,7 +167,7 @@ export function DungeonStagePlayer({
     const tick = (nowPerf: number) => {
       if (nowPerf - last >= frameMs) {
         last = nowPerf
-        const total = Math.max(0, Math.min(liveRun.totalDuration - 1, Date.now() - dungeon.startedAt))
+        const total = Math.max(0, Math.min(liveRun.totalDuration - 1, Date.now() + clockOffsetMs - dungeon.startedAt))
         const nextStageIdx = stageIndexFor(liveRun.stages, total)
         if (nextStageIdx !== stageIdxRef.current) {
           stageIdxRef.current = nextStageIdx
@@ -184,11 +186,19 @@ export function DungeonStagePlayer({
     }
     raf = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(raf)
-  }, [compact, dungeon.startedAt, liveRun.stages, liveRun.totalDuration, simRun, stage.startOffset])
+  }, [clockOffsetMs, compact, dungeon.startedAt, liveRun.stages, liveRun.totalDuration, simRun, stage.startOffset])
 
   const living = beat.units.filter(Boolean).length
   const result = beat.kind === 'win' || beat.kind === 'loss'
-  const distribution = result ? beat.shares : beat.kind === 'loot' ? splitChest(roster.length, Math.max(0, beat.chests - 1)) : null
+  const finalVictory = beat.kind === 'win' && stage.tier === liveRun.maxTier
+  const tierRule = DUNGEON_TIER_RULES[liveRun.maxTier] ?? DUNGEON_TIER_RULES[1]
+  const distribution = finalVictory
+    ? roster.map((_, i) => dungeon.rewards?.[i]?.coinsCents ?? (tierRule.rewardCoinsCents + (liveRun.chestShares?.[i] ?? beat.shares[i] ?? 0)))
+    : result
+      ? beat.shares
+      : beat.kind === 'loot'
+        ? splitChest(roster.length, Math.max(0, beat.chests - 1))
+        : null
   const boss = beat.room === simRun.boss && beat.maxHp > 0
   const title = beat.kind === 'win' ? 'Voitto!' : beat.kind === 'loss' ? 'Ryhmä kaatui' : beat.kind === 'clear' ? 'Huone tyhjä' :
     beat.foe || (['open', 'loot'].includes(beat.kind) ? 'Aarrearkku' : beat.kind === 'heal' ? 'Parantava lähde' : region.name)

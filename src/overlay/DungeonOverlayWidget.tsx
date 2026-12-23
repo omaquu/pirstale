@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { tableUrl } from '../cards/practice'
 import { starterHero, tiers } from '../cards/heroes.mjs'
 import { starterDraft } from '../cards/equipment.mjs'
-import { dungeonMemberFromDraft, simulateTieredRun } from '../dungeon/simulation.mjs'
+import { coins, DUNGEON_TIER_RULES, dungeonMemberFromDraft, simulateTieredRun } from '../dungeon/simulation.mjs'
 import { DungeonStagePlayer, type LiveDungeonMember, type LiveDungeonState } from '../dungeon/DungeonStagePlayer'
 import './drop/PackDrop.css'
 import './DungeonOverlayWidget.css'
@@ -52,6 +52,7 @@ function DungeonRelic({ tier, won }: { tier: number; won?: boolean }) {
 export default function DungeonOverlayWidget() {
   const [dungeon, setDungeon] = useState<LiveDungeonState | null>(null)
   const [nowMs, setNowMs] = useState(Date.now)
+  const clockOffsetRef = useRef(0)
   const demoOrigin = useRef(Date.now())
 
   // Precompute demo run once so preview NEVER re-simulates or remounts WebGL actors on every tick!
@@ -148,8 +149,9 @@ export default function DungeonOverlayWidget() {
       try {
         const res = await fetch(endpoint.href, { method: 'GET', credentials: 'omit', cache: 'no-store' })
         if (!res.ok) return
-        const data = await res.json() as { dungeon?: LiveDungeonState | null }
+        const data = await res.json() as { now?: number; dungeon?: LiveDungeonState | null }
         if (!active) return
+        if (Number.isFinite(data.now)) clockOffsetRef.current = Number(data.now) - Date.now()
         const next = data.dungeon ?? null
         setDungeon(prev => {
           // Avoid triggering unnecessary re-renders during running phase if same run ID & phase.
@@ -161,15 +163,18 @@ export default function DungeonOverlayWidget() {
       } catch { /* retry next poll */ }
     }
     void poll()
-    const pollTimer = window.setInterval(() => void poll(), 3000)
-    const clockTimer = window.setInterval(() => setNowMs(Date.now()), 1000)
+    const pollTimer = window.setInterval(() => void poll(), 2000)
+    const clockTimer = window.setInterval(() => setNowMs(Date.now()), 250)
     return () => { active = false; clearInterval(pollTimer); clearInterval(clockTimer) }
   }, [demoBundle])
 
   if (!dungeon) return null
 
+  const serverNow = previewMode ? nowMs : nowMs + clockOffsetRef.current
+
   if (dungeon.phase === 'recruiting') {
-    const remaining = Math.max(0, dungeon.expiresAt - nowMs)
+    if (dungeon.expiresAt > 0 && serverNow >= dungeon.expiresAt + 1200) return null
+    const remaining = Math.max(0, dungeon.expiresAt - serverNow)
     const visibleChips = dungeon.members.slice(0, 3)
     const more = Math.max(0, dungeon.members.length - visibleChips.length)
     return (
@@ -205,18 +210,21 @@ export default function DungeonOverlayWidget() {
   }
 
   if (dungeon.phase === 'running' && dungeon.run) {
-    const runLeaving = dungeon.endsAt > 0 && dungeon.endsAt - nowMs <= 750
+    if (dungeon.endsAt > 0 && serverNow >= dungeon.endsAt + 1200) return null
+    const runLeaving = dungeon.endsAt > 0 && dungeon.endsAt - serverNow <= 750
     return (
       <aside className="dg-obs-mini-transparent" data-leaving={runLeaving ? 'true' : undefined} aria-label="Luolastoretki käynnissä">
         <div className="dg-obs-mini-stage">
-          <DungeonStagePlayer dungeon={dungeon} compact />
+          <DungeonStagePlayer dungeon={dungeon} compact clockOffsetMs={previewMode ? 0 : clockOffsetRef.current} />
         </div>
       </aside>
     )
   }
 
   if (dungeon.phase === 'finished' && dungeon.run) {
-    const doneLeaving = dungeon.endsAt > 0 && dungeon.endsAt - nowMs <= 750
+    if (dungeon.endsAt > 0 && serverNow >= dungeon.endsAt + 400) return null
+    const doneLeaving = dungeon.endsAt > 0 && dungeon.endsAt - serverNow <= 750
+    const tierRule = DUNGEON_TIER_RULES[dungeon.run.maxTier] ?? DUNGEON_TIER_RULES[1]
     return (
       <aside key={`${dungeon.id}-done`} className="pack-drop dg-obs-packdrop" data-phase="won" data-anchor="bottom-right" data-leaving={doneLeaving ? 'true' : undefined} aria-label="Luolaston tulos">
         <div className="pd-body">
@@ -228,7 +236,7 @@ export default function DungeonOverlayWidget() {
               <bdi className="pd-name">{dungeon.run.won ? 'Luolasto läpäisty!' : 'Ryhmä kaatui'}</bdi>
               <div className="pd-message">
                 {dungeon.run.won
-                  ? `Palkinnot jaettu ${dungeon.members.length} pelaajalle!`
+                  ? `Jokaiselle ${coins(tierRule.rewardCoinsCents)}+ 🪙 (${dungeon.members.length} pelaajaa)`
                   : `${dungeon.biomeName} · Tier ${Math.max(1, dungeon.run.clearedTiers)}/${dungeon.maxTier}`}
               </div>
             </div>

@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { DUNGEON_COOLDOWN_MS, DUNGEON_RECRUIT_MS, handleDungeonRequest } from './dungeon-group.mjs'
+import { DUNGEON_COOLDOWN_MS, DUNGEON_RECRUIT_MS, DUNGEON_RESULT_MS, handleDungeonRequest, reconcileDungeon } from './dungeon-group.mjs'
+import { createWorkshopEngine } from './workshop-core.mjs'
 import { dungeonMemberFromDraft, simulateTieredRun } from '../src/dungeon/simulation.mjs'
 import { starterDraft } from '../src/cards/equipment.mjs'
 import { starterHero } from '../src/cards/heroes.mjs'
@@ -173,4 +174,107 @@ test('dungeon cannot be created during an active boss raid or within 5 minutes a
   h.advance(3 * 60_000)
   const ok = await h.call('POST', { action: 'create', maxTier: 1 }, 'p1')
   assert.equal(ok.status, 200)
+})
+
+test('reconcileDungeon works without explicit pick (auto-launch + settle) and pays 1.75 gold per player on Tier 1 win', async () => {
+  const profiles = new Map()
+  for (let i = 1; i <= 6; i++) profiles.set(`p${i}`, makeProfile(String(i), { gold: 3, tier: 3, geared: true }))
+  let table = { dungeon: null }
+  let now = 1_700_000_000_000
+  const getProfile = async key => profiles.get(key)
+  const setProfile = async (key, value) => { profiles.set(key, value) }
+
+  // Fill 6-player Tier 1 party
+  await handleDungeonRequest({
+    method: 'POST', input: { action: 'create', maxTier: 1, biome: 'vault', route: 0 }, actorProfile: 'p1', requestingProfile: 'p1',
+    now, state: table, saveState: async next => { table = next; return next }, getProfile, setProfile, isBanned: async () => false,
+  })
+  for (let i = 2; i <= 6; i++) {
+    await handleDungeonRequest({
+      method: 'POST', input: { action: 'join' }, actorProfile: `p${i}`, requestingProfile: `p${i}`,
+      now, state: table, saveState: async next => { table = next; return next }, getProfile, setProfile, isBanned: async () => false,
+    })
+  }
+  for (let i = 1; i <= 6; i++) assert.equal(profiles.get(`p${i}`).gold, 2)
+
+  // Recruitment expires with full 6-player party: reconcileDungeon without `pick` must auto-launch cleanly
+  now += DUNGEON_RECRUIT_MS + 100
+  const launched = await reconcileDungeon(table.dungeon, now, { getProfile, setProfile })
+  assert.equal(launched.changed, true)
+  assert.equal(launched.dungeon.phase, 'running')
+  assert.equal(launched.dungeon.run.won, true)
+
+  // Run finishes: reconcileDungeon without `pick` must settle cleanly without throwing TypeError
+  now = launched.dungeon.endsAt + 100
+  const settled = await reconcileDungeon(launched.dungeon, now, { getProfile, setProfile })
+  assert.equal(settled.changed, true)
+  assert.equal(settled.dungeon.phase, 'finished')
+  assert.equal(settled.dungeon.endsAt, now + DUNGEON_RESULT_MS)
+  assert.equal(DUNGEON_RESULT_MS, 10_000)
+  // Every single participant gets the full 1.75 gold Tier 1 reward per person (2.00 + 1.75 = 3.75)
+  assert.equal(settled.dungeon.rewards.length, 6)
+  for (let i = 1; i <= 6; i++) {
+    assert.equal(profiles.get(`p${i}`).gold, 3.75)
+    assert.equal(settled.dungeon.rewards[i - 1].coinsCents, 175)
+  }
+
+  // Finished banner clears right after DUNGEON_RESULT_MS
+  const cleared = await reconcileDungeon(settled.dungeon, now + DUNGEON_RESULT_MS, { getProfile, setProfile })
+  assert.equal(cleared.changed, true)
+  assert.equal(cleared.dungeon, null)
+})
+
+test('workshop engine reconcile settles finished winning dungeon without breaking profile or snapshot fetches', async () => {
+  const p1 = '11111111-1111-5111-8111-111111111111'
+  const p2 = '22222222-2222-5222-8222-222222222222'
+  const p3 = '33333333-3333-5333-8333-333333333333'
+  const profiles = new Map([
+    [p1, makeProfile('1', { gold: 4, tier: 3, geared: true })],
+    [p2, makeProfile('2', { gold: 4, tier: 3, geared: true })],
+    [p3, makeProfile('3', { gold: 4, tier: 3, geared: true })],
+  ])
+  let savedTable = null
+  const engine = createWorkshopEngine({
+    storage: {
+      getTable: async () => savedTable,
+      setTable: async next => { savedTable = next },
+      getProfile: async key => profiles.get(key) ?? null,
+      setProfile: async (key, value) => { profiles.set(key, value) },
+    },
+  })
+
+  // Create, join, and start a Tier 1 dungeon with 3x Epic (guaranteed Tier 1 win)
+  const created = await engine.handleRequest({
+    method: 'POST', query: new URLSearchParams('dungeon=1'),
+    input: { action: 'create', maxTier: 1, biome: 'vault', route: 0, profile: p1 }, actorProfile: p1,
+  })
+  assert.equal(created.status, 200)
+  for (const pid of [p2, p3]) {
+    const joined = await engine.handleRequest({
+      method: 'POST', query: new URLSearchParams('dungeon=1'),
+      input: { action: 'join', profile: pid }, actorProfile: pid,
+    })
+    assert.equal(joined.status, 200)
+  }
+  const started = await engine.handleRequest({
+    method: 'POST', query: new URLSearchParams('dungeon=1'),
+    input: { action: 'start', profile: p1 }, actorProfile: p1,
+  })
+  assert.equal(started.status, 200)
+  assert.equal(started.body.dungeon.run.won, true)
+
+  // Reconcile past dungeon end (the exact path that crashed on HP705)
+  const afterEnd = started.body.dungeon.endsAt + 1000
+  const state = await engine.reconcile(afterEnd)
+  assert.equal(state.dungeon.phase, 'finished')
+  for (const pid of [p1, p2, p3]) {
+    assert.equal(profiles.get(pid).gold, 4.75) // 4 - 1 entry + 1.75 per person
+  }
+
+  // Snapshot and profile requests must succeed cleanly
+  const snap = await engine.handleRequest({ method: 'GET', query: new URLSearchParams('snapshot=1') })
+  assert.equal(snap.status, 200)
+  const prof = await engine.handleRequest({ method: 'GET', query: new URLSearchParams(`profile=${p1}`), actorProfile: p1 })
+  assert.equal(prof.status, 200)
+  assert.equal(prof.body.gold, 4.75)
 })

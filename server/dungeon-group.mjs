@@ -4,7 +4,7 @@ import { maxUsesForTier } from '../src/cards/equipment.mjs'
 export const DUNGEON_ENTRY_CENTS = 100
 export const DUNGEON_COOLDOWN_MS = 24 * 60 * 60 * 1000
 export const DUNGEON_RECRUIT_MS = 5 * 60 * 1000
-export const DUNGEON_RESULT_MS = 24 * 1000
+export const DUNGEON_RESULT_MS = 10 * 1000
 export const DUNGEON_MAX_PLAYERS = 6
 export const POST_ACTIVITY_BUFFER_MS = 5 * 60 * 1000
 
@@ -101,7 +101,7 @@ async function refundAllMembers(dungeon, getProfile, setProfile) {
   }
 }
 
-async function launchRun(dungeon, now, { getProfile, setProfile, pick, onNotice }) {
+async function launchRun(dungeon, now, { getProfile, setProfile, pick = defaultPick, onNotice }) {
   const members = dungeon.members ?? []
   const roster = members.map((m, i) => dungeonMemberFromDraft(m.draft, m.name, i))
   const seed = (pick(900000) + 1000) >>> 0
@@ -145,7 +145,7 @@ async function launchRun(dungeon, now, { getProfile, setProfile, pick, onNotice 
   return next
 }
 
-async function settleFinishedRun(dungeon, now, { getProfile, setProfile, pick, onNotice }) {
+async function settleFinishedRun(dungeon, now, { getProfile, setProfile, pick = defaultPick, onNotice }) {
   const run = dungeon.run
   const members = dungeon.members ?? []
   let rewards = []
@@ -197,18 +197,19 @@ async function settleFinishedRun(dungeon, now, { getProfile, setProfile, pick, o
 
 export async function reconcileDungeon(dungeon, now, helpers) {
   if (!dungeon) return { dungeon: null, changed: false }
+  const resolvedHelpers = { ...helpers, pick: helpers?.pick ?? defaultPick }
   if (dungeon.phase === 'recruiting' && now >= dungeon.expiresAt) {
     if ((dungeon.members?.length ?? 0) >= DUNGEON_MAX_PLAYERS) {
-      const started = await launchRun(dungeon, now, helpers)
+      const started = await launchRun(dungeon, now, resolvedHelpers)
       return { dungeon: started, changed: true }
     }
     // Recruitment expired without a full party and leader didn't manually launch: refund 1 coin to everyone.
-    await refundAllMembers(dungeon, helpers.getProfile, helpers.setProfile)
-    void Promise.resolve(helpers.onNotice?.('Luolastoryhmän haku päättyi vajaalla ryhmällä — 1 kolikko palautettiin kaikille osallistujille.')).catch(() => {})
+    await refundAllMembers(dungeon, resolvedHelpers.getProfile, resolvedHelpers.setProfile)
+    void Promise.resolve(resolvedHelpers.onNotice?.('Luolastoryhmän haku päättyi vajaalla ryhmällä — 1 kolikko palautettiin kaikille osallistujille.')).catch(() => {})
     return { dungeon: null, changed: true }
   }
   if (dungeon.phase === 'running' && now >= dungeon.endsAt) {
-    const finished = await settleFinishedRun(dungeon, now, helpers)
+    const finished = await settleFinishedRun(dungeon, now, resolvedHelpers)
     return { dungeon: finished, changed: true }
   }
   if (dungeon.phase === 'finished' && now >= dungeon.endsAt) {

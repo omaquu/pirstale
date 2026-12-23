@@ -22,17 +22,17 @@ const TIER_INFO: Record<1 | 2 | 3, { title: string; difficulty: string; reward: 
   1: {
     title: 'Tier 1 · Aloittelija',
     difficulty: 'Suositus 6 pelaajaa (tai vähintään 3× Epic-korttia)',
-    reward: '1,75 🪙 + arkut + 25 % Equipment/Arsenal-pakka',
+    reward: '1,75 🪙 / pelaaja + arkut + 25 % Equipment/Arsenal-pakka',
   },
   2: {
     title: 'Tier 2 · Haastava',
     difficulty: 'Common-kortilla ei pääse läpi · vaatii Rare+ ryhmän',
-    reward: '2,50 🪙 + arkut + varma Equipment/Arsenal-pakka',
+    reward: '2,50 🪙 / pelaaja + arkut + varma Equipment/Arsenal-pakka',
   },
   3: {
     title: 'Tier 3 · Äärimmäinen',
     difficulty: 'Vain jos kaikilla (6 pel.) on vähintään Epic-tason kortit!',
-    reward: '3,50 🪙 + arkut + varma Usvavala-hahmopakka',
+    reward: '3,50 🪙 / pelaaja + arkut + varma Usvavala-hahmopakka',
   },
 }
 

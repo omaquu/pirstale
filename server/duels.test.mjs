@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createWorkshopEngine, normalizeProfile } from './workshop-core.mjs'
-import { collectionMetrics, resolveDuel } from './duels.mjs'
+import { collectionMetrics, DUEL_HEAL_TARGET_COOLDOWN_TURNS, resolveDuel } from './duels.mjs'
 import { createDuelLedger } from './duel-ledger.mjs'
 import { cardStats, freshCondition, starterDraft } from '../src/cards/equipment.mjs'
 
@@ -90,4 +90,65 @@ test('collection counts loose and equipped copies exactly once and derives power
   assert.equal(collectionMetrics(p).collection,before.collection)
   const scores = p.heroes.map(row=>cardStats({...row.draft,hero:row.hero})).reduce((n,s)=>n+s.attack+s.shield+s.heal+s.vitality/5+s.speed,0)
   assert.equal(collectionMetrics(p).power,Math.round(scores*10)/10)
+})
+
+test('healed duel targets enter a 2-turn per-target heal cooldown in both 1v1 and multi-healer matches', () => {
+  assert.equal(DUEL_HEAL_TARGET_COOLDOWN_TURNS, 2)
+  const makeUnit = (stats) => ({
+    draft: starterDraft,
+    condition: { ...freshCondition },
+    hp: stats.vitality,
+    stats: {
+      attack: 10, shield: 0, vitality: 500, speed: 10,
+      critical: 0, heal: 0, doubleAttack: 0, dodge: 0,
+      ...stats,
+    },
+  })
+
+  // 1v1: opponent is faster (speed 30) and chips the healer every turn; healer (speed 10, heal 30) can only heal itself every 3rd turn
+  const duel1v1 = resolveDuel([
+    { name: 'Healer', cards: [makeUnit({ attack: 5, speed: 10, vitality: 500, heal: 30 })] },
+    { name: 'Striker', cards: [makeUnit({ attack: 12, speed: 30, vitality: 500, heal: 0 })] },
+  ], 42)
+  assert.equal(duel1v1.ruleVersion, 3)
+  const healerActs = duel1v1.events.filter((e) => e.actorSide === 0)
+  const hitCount = healerActs.filter((e) => e.kind === 'hit').length
+  const healEvents = healerActs.filter((e) => e.kind === 'heal')
+  // Across 30 turns (30 hits), a 2-turn cooldown allows at most ceil(30 / 3) = 10 heals, never 30!
+  assert.equal(hitCount, 30)
+  assert.equal(healEvents.length, 10)
+  // Verify exact 3-turn spacing between consecutive heals on the same target (2 turns skipped between each heal)
+  const healIndices = healerActs
+    .reduce((acc, e) => {
+      if (e.kind === 'hit') acc.turn++
+      if (e.kind === 'heal') acc.turns.push(acc.turn - 1)
+      return acc
+    }, { turn: 0, turns: [] }).turns
+  for (let i = 1; i < healIndices.length; i++) {
+    assert.equal(healIndices[i] - healIndices[i - 1], 3)
+  }
+
+  // 2v2 with double healers: two healers cannot both heal the same damaged tank on the same turn (or during cooldown)
+  const duel2v2 = resolveDuel([
+    {
+      name: 'DoubleHeal',
+      cards: [
+        makeUnit({ attack: 4, speed: 15, vitality: 800, heal: 40 }),
+        makeUnit({ attack: 4, speed: 12, vitality: 800, heal: 40 }),
+      ],
+    },
+    {
+      name: 'Bruisers',
+      cards: [
+        makeUnit({ attack: 15, speed: 30, vitality: 800, heal: 0 }),
+        makeUnit({ attack: 15, speed: 28, vitality: 800, heal: 0 }),
+      ],
+    },
+  ], 99)
+  // Neither target can receive more than ceil(30 / 3) = 10 heals total across 30 turns even with 2 healers!
+  const healsByTarget = [0, 0]
+  for (const e of duel2v2.events) {
+    if (e.actorSide === 0 && e.kind === 'heal') healsByTarget[e.targetIndex]++
+  }
+  assert.ok(healsByTarget[0] <= 10 && healsByTarget[1] <= 10, `expected <=10 heals per target, got ${healsByTarget}`)
 })

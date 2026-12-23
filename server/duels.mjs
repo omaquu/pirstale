@@ -41,13 +41,20 @@ function snapshot(profile, ids, rules) {
   return cards
 }
 
+export const DUEL_HEAL_TARGET_COOLDOWN_TURNS = 2
+
 export function resolveDuel(sides, seed, rules) {
   let bits = seed >>> 0
   function random() {
     bits = (Math.imul(bits, 1664525) + 1013904223) >>> 0
     return bits / 4294967296
   }
-  const teams = sides.map(side => side.cards.map(card => ({ hp: card.hp, max: card.hp, stats: card.stats ?? cardStats(card.draft, rules) })))
+  const teams = sides.map(side => side.cards.map(card => ({
+    hp: card.hp,
+    max: card.hp,
+    healReadyTurn: 0,
+    stats: card.stats ?? cardStats(card.draft, rules),
+  })))
   const events = []
   function emit(actorSide, actorIndex, targetIndex, kind, amount, hp, critical = false) {
     events.push({ atMs: 1100 + events.length * 620, actorSide, actorIndex, targetIndex, kind, amount, hp, critical })
@@ -73,17 +80,21 @@ export function resolveDuel(sides, seed, rules) {
       }
       if (!enemies.some(c => c.hp > 0)) break
       const team = teams[side]
-      const target = team.reduce((best,c,i) => c.hp > 0 && c.hp < c.max && (best < 0 || c.hp/c.max < team[best].hp/team[best].max) ? i : best,-1)
+      const target = team.reduce((best,c,i) => (
+        c.hp > 0 && c.hp < c.max && turn >= c.healReadyTurn
+        && (best < 0 || c.hp/c.max < team[best].hp/team[best].max)
+      ) ? i : best, -1)
       if (target >= 0 && source.stats.heal > 0) {
         const ally = team[target], amount = Math.min(ally.max-ally.hp,source.stats.heal)
         ally.hp += amount
+        ally.healReadyTurn = turn + 1 + DUEL_HEAL_TARGET_COOLDOWN_TURNS
         emit(side,index,target,'heal',amount,ally.hp)
       }
     }
   }
   const fraction = teams.map(team => team.reduce((n,c)=>n+c.hp,0) / team.reduce((n,c)=>n+c.max,0))
   const winner = fraction[0] === fraction[1] ? 'draw' : fraction[0] > fraction[1] ? 0 : 1
-  return { ruleVersion: 2, seed, events, durationMs: (events.at(-1)?.atMs ?? 0)+650, winner }
+  return { ruleVersion: 3, seed, events, durationMs: (events.at(-1)?.atMs ?? 0)+650, winner }
 }
 
 export async function handleDuels({ method, query, input }, storage, getProfile, now, rules) {

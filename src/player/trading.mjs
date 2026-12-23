@@ -50,6 +50,8 @@ export const merchantSalePrice = (rank) => [150, 350, 1000, 2800, 7500, 20000][t
 // Pack-equivalent rarity odds in basis points (out of 10,000):
 // Common 52%, Uncommon 24% (76% combined), Rare 15%, Epic 7%, Legendary 1.75%, Unique 0.25%.
 export const MERCHANT_RANDOM_SLOTS = 2
+export const MERCHANT_PLAYER_SLOTS = 8
+export const MERCHANT_MAX_SLOTS = MERCHANT_RANDOM_SLOTS + MERCHANT_PLAYER_SLOTS
 export const MERCHANT_TIER_BPS = [5200, 2400, 1500, 700, 175, 25]
 
 export function rollMerchantTier(rollBps) {
@@ -89,7 +91,7 @@ export function merchantOfferPricing(basePriceCents, buybackCents, id, slot) {
   return { priceCents, originalPriceCents: basePriceCents, discount }
 }
 
-export function merchantShelf(cards, now, { consumables = [], itemTierFn = null, maxPlayerSlots = 6, randomSlots = MERCHANT_RANDOM_SLOTS } = {}) {
+export function merchantShelf(cards, now, { consumables = [], itemTierFn = null, maxPlayerSlots = MERCHANT_PLAYER_SLOTS, randomSlots = MERCHANT_RANDOM_SLOTS } = {}) {
   const slot = merchantRotationSlot(now)
   const playerSold = [...cards]
     .sort((a, b) => merchantHash(`${slot}:${a.id}`) - merchantHash(`${slot}:${b.id}`))

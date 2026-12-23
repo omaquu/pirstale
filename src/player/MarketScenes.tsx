@@ -243,17 +243,18 @@ export function MerchantExchange({
         }
       }),
     ]
+  const playerSoldCount = mode === 'buy' ? offers.filter((o) => o.fromPlayer).length : 0
   return (
     <section className="merchant-exchange">
       <div className="merchant-exchange-head">
-        <h3>{mode === 'buy' ? 'Vaihtokortit (3h kierto)' : 'Myy Mirellalle'}</h3>
+        <h3>{mode === 'buy' ? `Vaihtokortit (3h kierto · ${offers.length}/10)` : 'Myy Mirellalle'}</h3>
         {mode === 'buy' && resetsAt && (
           <span className="shelf-reset">Vaihtuu <strong role="timer">{resetClock}</strong></span>
         )}
       </div>
       {mode === 'buy' && (
         <p className="merchant-anti-arb-hint">
-          Mirellalla on aina 2 vaihtuvaa korttia (pakkatodennäköisyydet · Unique 0,25 %) + pelaajien Mirellalle myymät kortit.
+          Yhteensä 10 myyntipaikkaa: 2 Mirellan 3h vaihtokorttia (ase + varuste, pakkatodennäköisyydet · Unique 0,25 %) + {playerSoldCount}/8 pelaajien Mirellalle myymää korttia (hahmot, aseet, varusteet &amp; tulevat monsterikortit).
         </p>
       )}
       {mode === 'sell' && (

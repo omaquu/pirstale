@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createEconomyLedger } from './economy-ledger.mjs'
 import { bossCooldownMs, bossHourMs, bosses, createWorkshopEngine, makeInitialTableState, normalizeProfile, publicTableState, resolveBattle } from './workshop-core.mjs'
-import { MERCHANT_RANDOM_SLOTS, merchantNextResetAt, merchantOfferPricing, merchantRotationMs, merchantSalePrice, merchantSellPayout, merchantShelf, merchantValue, rollMerchantTier } from '../src/player/trading.mjs'
+import { MERCHANT_MAX_SLOTS, MERCHANT_PLAYER_SLOTS, MERCHANT_RANDOM_SLOTS, merchantNextResetAt, merchantOfferPricing, merchantRotationMs, merchantSalePrice, merchantSellPayout, merchantShelf, merchantValue, rollMerchantTier } from '../src/player/trading.mjs'
 import { allConsumables, collection, freshCondition, itemTier, readDraft, starterDraft, weaponCards } from '../src/cards/equipment.mjs'
 import { heroPacks } from '../src/cards/heroPacks.mjs'
 import { drawHero, starterHero } from '../src/cards/heroes.mjs'
@@ -594,12 +594,15 @@ test('Mirella 3h rotation offers 2 pack-odds random slots (0.25% Unique) + playe
   for (let bps = 0; bps < 10000; bps++) tierCounts[rollMerchantTier(bps)]++
   assert.deepEqual(tierCounts, [5200, 2400, 1500, 700, 175, 25])
 
-  // Player-sold cards sit alongside the 2 random slots (player-sold first)
-  const fakePlayerSold = [{ id: 'ps-1', seller: 'mirella', packId: 'blade', priceCents: 150 }]
+  // Player-sold cards (up to 8) sit alongside the 2 random slots for a total shelf of 10 cards
+  assert.equal(MERCHANT_PLAYER_SLOTS, 8)
+  assert.equal(MERCHANT_MAX_SLOTS, 10)
+  const fakePlayerSold = Array.from({ length: 10 }, (_, idx) => ({ id: `ps-${idx}`, seller: 'mirella', packId: 'blade', priceCents: 150 }))
   const mixedShelf = merchantShelf(fakePlayerSold, t0, { consumables: allConsumables, itemTierFn: tierOf })
-  assert.equal(mixedShelf.length, 3)
-  assert.equal(mixedShelf[0].fromPlayer, true)
+  assert.equal(mixedShelf.length, 10)
+  assert.equal(mixedShelf.filter((c) => c.fromPlayer).length, 8)
   assert.equal(mixedShelf.filter((c) => c.rotatingStock).length, 2)
+  assert.equal(mixedShelf[0].fromPlayer, true)
 
   // Across 100 3-hour slots, discounts occur AND sale price is ALWAYS strictly above buyback value
   let sawDiscount = false

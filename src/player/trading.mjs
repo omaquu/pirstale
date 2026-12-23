@@ -47,7 +47,20 @@ const TIER_NAMES = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'unique']
 const tierRank = (rank) => (typeof rank === 'number' ? rank : Math.max(0, TIER_NAMES.indexOf(String(rank ?? '').toLowerCase())))
 export const merchantValue = (rank) => [50, 100, 200, 400, 800, 1600][tierRank(rank)] ?? 50
 export const merchantSalePrice = (rank) => [150, 350, 1000, 2800, 7500, 20000][tierRank(rank)] ?? 150
-const ROTATION_TIER_WEIGHTS = [40, 30, 18, 9, 3, 0]
+// Pack-equivalent rarity odds in basis points (out of 10,000):
+// Common 52%, Uncommon 24% (76% combined), Rare 15%, Epic 7%, Legendary 1.75%, Unique 0.25%.
+export const MERCHANT_RANDOM_SLOTS = 2
+export const MERCHANT_TIER_BPS = [5200, 2400, 1500, 700, 175, 25]
+
+export function rollMerchantTier(rollBps) {
+  let acc = 0
+  const clamped = ((Math.floor(rollBps) % 10000) + 10000) % 10000
+  for (let tier = 0; tier < MERCHANT_TIER_BPS.length; tier++) {
+    acc += MERCHANT_TIER_BPS[tier]
+    if (clamped < acc) return tier
+  }
+  return 0
+}
 
 export function merchantSellPayout(rank, { resold = false, duplicateInStock = false, lastPaidCents = 0 } = {}) {
   const normal = merchantValue(rank)
@@ -76,11 +89,11 @@ export function merchantOfferPricing(basePriceCents, buybackCents, id, slot) {
   return { priceCents, originalPriceCents: basePriceCents, discount }
 }
 
-export function merchantShelf(cards, now, { consumables = [], itemTierFn = null, maxSlots = 6 } = {}) {
+export function merchantShelf(cards, now, { consumables = [], itemTierFn = null, maxPlayerSlots = 6, randomSlots = MERCHANT_RANDOM_SLOTS } = {}) {
   const slot = merchantRotationSlot(now)
   const playerSold = [...cards]
     .sort((a, b) => merchantHash(`${slot}:${a.id}`) - merchantHash(`${slot}:${b.id}`))
-    .slice(0, maxSlots)
+    .slice(0, maxPlayerSlots)
     .map((card) => {
       const tier = card.escrow?.hero?.tier ?? (itemTierFn ? itemTierFn(card.packId) : 0)
       const buyback = merchantValue(tier)
@@ -94,34 +107,33 @@ export function merchantShelf(cards, now, { consumables = [], itemTierFn = null,
       }
     })
 
-  const remaining = Math.max(0, maxSlots - playerSold.length)
-  if (!remaining || !Array.isArray(consumables) || !consumables.length) return playerSold
+  if (!randomSlots || !Array.isArray(consumables) || !consumables.length) return playerSold
 
-  // Fill remaining 3h slots with rarity-weighted rotating weapons & equipment (excluding Unique tier so Uniques stay special).
-  const eligible = consumables.filter((item) => {
-    const tier = itemTierFn ? tierRank(itemTierFn(item.id)) : 0
-    return tier < 5
-  })
-  const weightedOrder = (pool, tag) => [...pool].sort((a, b) => {
-    const ta = itemTierFn ? tierRank(itemTierFn(a.id)) : 0
-    const tb = itemTierFn ? tierRank(itemTierFn(b.id)) : 0
-    const wa = ROTATION_TIER_WEIGHTS[ta] || 1
-    const wb = ROTATION_TIER_WEIGHTS[tb] || 1
-    // Exponential-key weighted deterministic shuffle: higher weight tiers float to the top more often.
-    const ua = Math.max(1e-6, (merchantHash(`rot:${tag}:${slot}:${a.id}`) % 1_000_000) / 1_000_000)
-    const ub = Math.max(1e-6, (merchantHash(`rot:${tag}:${slot}:${b.id}`) % 1_000_000) / 1_000_000)
-    return Math.pow(ub, 1 / wb) - Math.pow(ua, 1 / wa)
-  })
-  const weaponsPool = weightedOrder(eligible.filter((item) => item.slot === 'weapon'), 'w')
-  const gearPool = weightedOrder(eligible.filter((item) => item.slot !== 'weapon'), 'g')
+  // Mirella always offers exactly `randomSlots` (2) 3h rotating cards rolled with exact pack-like rarity odds (incl. 0.25% Unique).
+  const weaponsAll = consumables.filter((item) => item.slot === 'weapon')
+  const gearAll = consumables.filter((item) => item.slot !== 'weapon')
   const picked = []
-  let wi = 0
-  let gi = 0
-  while (picked.length < remaining && (wi < weaponsPool.length || gi < gearPool.length)) {
-    if (picked.length % 2 === 0 && wi < weaponsPool.length) picked.push(weaponsPool[wi++])
-    else if (gi < gearPool.length) picked.push(gearPool[gi++])
-    else if (wi < weaponsPool.length) picked.push(weaponsPool[wi++])
+  const pickedIds = new Set()
+
+  for (let i = 0; i < randomSlots; i++) {
+    const tierRoll = merchantHash(`tier:${slot}:${i}`) % 10000
+    const rolledTier = rollMerchantTier(tierRoll)
+    const preferredPool = i % 2 === 0 ? weaponsAll : gearAll
+    const filterByTier = (pool) => pool.filter((item) => {
+      if (pickedIds.has(item.id)) return false
+      const t = itemTierFn ? tierRank(itemTierFn(item.id)) : 0
+      return t === rolledTier
+    })
+    let candidates = filterByTier(preferredPool)
+    if (!candidates.length) candidates = filterByTier(consumables)
+    if (!candidates.length) candidates = preferredPool.filter((item) => !pickedIds.has(item.id))
+    if (!candidates.length) candidates = consumables.filter((item) => !pickedIds.has(item.id))
+    if (!candidates.length) break
+    const chosen = candidates[merchantHash(`pick:${slot}:${i}:${rolledTier}`) % candidates.length]
+    pickedIds.add(chosen.id)
+    picked.push(chosen)
   }
+
   const rotating = picked.map((item) => {
     const tier = itemTierFn ? itemTierFn(item.id) : 0
     const buyback = merchantValue(tier)

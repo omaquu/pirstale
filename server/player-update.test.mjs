@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createEconomyLedger } from './economy-ledger.mjs'
 import { bossCooldownMs, bossHourMs, bosses, createWorkshopEngine, makeInitialTableState, normalizeProfile, publicTableState, resolveBattle } from './workshop-core.mjs'
-import { merchantNextResetAt, merchantOfferPricing, merchantRotationMs, merchantSalePrice, merchantSellPayout, merchantShelf, merchantValue } from '../src/player/trading.mjs'
+import { MERCHANT_RANDOM_SLOTS, merchantNextResetAt, merchantOfferPricing, merchantRotationMs, merchantSalePrice, merchantSellPayout, merchantShelf, merchantValue, rollMerchantTier } from '../src/player/trading.mjs'
 import { allConsumables, collection, freshCondition, itemTier, readDraft, starterDraft, weaponCards } from '../src/cards/equipment.mjs'
 import { heroPacks } from '../src/cards/heroPacks.mjs'
 import { drawHero, starterHero } from '../src/cards/heroes.mjs'
@@ -576,23 +576,36 @@ test('bossStats tracks boss wins and party wins across raids and supports admin 
   assert.equal(state.bossStats.kalma, undefined)
 })
 
-test('Mirella 3h rotation includes weapons/gear & occasional discounts and strictly prevents buy-then-sell arbitrage', () => {
+test('Mirella 3h rotation offers 2 pack-odds random slots (0.25% Unique) + player-sold cards, occasional discounts, and prevents arbitrage', () => {
   const t0 = Date.UTC(2026, 11, 20, 0, 0, 0)
   const tierOf = (id) => itemTier(id).tier
   const shelfA = merchantShelf([], t0, { consumables: allConsumables, itemTierFn: tierOf })
   const shelfB = merchantShelf([], t0 + merchantRotationMs, { consumables: allConsumables, itemTierFn: tierOf })
-  assert.equal(shelfA.length, 6)
-  assert.equal(shelfB.length, 6)
-  assert.notDeepEqual(shelfA.map((c) => c.packId), shelfB.map((c) => c.packId))
+  assert.equal(MERCHANT_RANDOM_SLOTS, 2)
+  assert.equal(shelfA.length, 2)
+  assert.equal(shelfB.length, 2)
   assert.equal(merchantNextResetAt(t0), t0 + merchantRotationMs)
-  // Includes both weapons and equipment cards
+  // Includes both a weapon slot and an equipment slot
   assert.ok(shelfA.some((c) => allConsumables.find((i) => i.id === c.packId)?.slot === 'weapon'))
   assert.ok(shelfA.some((c) => allConsumables.find((i) => i.id === c.packId)?.slot !== 'weapon'))
+
+  // Exact pack-equivalent rarity odds across all 10,000 basis points: 0.25% Unique, 1.75% Legendary, 7% Epic, 15% Rare, 24% Uncommon, 52% Common
+  const tierCounts = [0, 0, 0, 0, 0, 0]
+  for (let bps = 0; bps < 10000; bps++) tierCounts[rollMerchantTier(bps)]++
+  assert.deepEqual(tierCounts, [5200, 2400, 1500, 700, 175, 25])
+
+  // Player-sold cards sit alongside the 2 random slots (player-sold first)
+  const fakePlayerSold = [{ id: 'ps-1', seller: 'mirella', packId: 'blade', priceCents: 150 }]
+  const mixedShelf = merchantShelf(fakePlayerSold, t0, { consumables: allConsumables, itemTierFn: tierOf })
+  assert.equal(mixedShelf.length, 3)
+  assert.equal(mixedShelf[0].fromPlayer, true)
+  assert.equal(mixedShelf.filter((c) => c.rotatingStock).length, 2)
 
   // Across 100 3-hour slots, discounts occur AND sale price is ALWAYS strictly above buyback value
   let sawDiscount = false
   for (let slot = 0; slot < 100; slot++) {
     const items = merchantShelf([], t0 + slot * merchantRotationMs, { consumables: allConsumables, itemTierFn: tierOf })
+    assert.equal(items.length, 2)
     for (const item of items) {
       const t = tierOf(item.packId)
       const normalBuyback = merchantValue(t)

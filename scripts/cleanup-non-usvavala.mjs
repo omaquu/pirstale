@@ -1,7 +1,10 @@
 import { DatabaseSync } from 'node:sqlite'
+import { allConsumables } from '../src/cards/equipment.mjs'
 import { releasedPack } from '../src/cards/packRelease.mjs'
 import { fixedHero } from '../src/cards/usvavala.mjs'
 import { normalizeProfile } from '../server/workshop-core.mjs'
+
+const gearItemIds = new Set(allConsumables.map((item) => item.id))
 
 const dbPath = process.argv[2]
 if (!dbPath) {
@@ -35,7 +38,7 @@ try {
         const details = listing.details ? JSON.parse(listing.details) : null
         const heroName = details?.escrow?.hero?.name ?? details?.escrow?.draft?.hero?.name
         if (!heroName || !fixedHero(heroName)) remove = true
-      } else if (!releasedPack(listing.pack_id)) {
+      } else if (!gearItemIds.has(listing.pack_id) && !releasedPack(listing.pack_id)) {
         remove = true
       }
       if (remove) {

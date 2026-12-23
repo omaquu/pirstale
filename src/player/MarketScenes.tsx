@@ -251,6 +251,11 @@ export function MerchantExchange({
           <span className="shelf-reset">Vaihtuu <strong role="timer">{resetClock}</strong></span>
         )}
       </div>
+      {mode === 'buy' && (
+        <p className="merchant-anti-arb-hint">
+          Mirellalla on aina 2 vaihtuvaa korttia (pakkatodennäköisyydet · Unique 0,25 %) + pelaajien Mirellalle myymät kortit.
+        </p>
+      )}
       {mode === 'sell' && (
         <p className="merchant-anti-arb-hint">
           Mirella maksaa heti kullassa. Jo kertaalleen Mirellalle myydyistä tai puodin varastossa olevista tuotteista maksetaan alennettu kierrätyshinta.
@@ -458,7 +463,7 @@ export function AuctionHouse({
     return true
   })
 
-  return <section className={`player-panel auction-house${hallCollapsed ? ' is-collapsed' : ''}`}>
+  return <section className={`auction-house auction-house-wings${hallCollapsed ? ' is-collapsed' : ''}`}>
     <div className="auction-topbar-row">
       <nav className="auction-nav" aria-label="Huutokaupan osiot">
         {sections.map(([id, label]) => (
@@ -484,368 +489,423 @@ export function AuctionHouse({
       )}
     </div>
 
-    {!hallCollapsed && <>
-    {view !== 'sell' && view !== 'log' && (
-      <div className="auction-filter-bars">
-        <nav className="auction-filters" aria-label="Tuoteryhmä">
-          {([['all', 'Kaikki'], ['card', 'Hahmokortit'], ['weapon', 'Aseet'], ['gear', 'Varusteet'], ['pack', 'Pakat']] as const).map(([id, name]) =>
-            <button type="button" key={id} aria-pressed={filter === id} onClick={() => setFilter(id)}>{name}</button>)}
-        </nav>
-        <div className="auction-filter-extras">
-          <nav className="auction-filters" aria-label="Kauppatapa">
-            {([['all', 'Kaikki'], ['auction', '🔨 Huutokauppa'], ['buy_now', '🏷️ Osta heti']] as const).map(([id, name]) =>
-              <button type="button" key={id} aria-pressed={saleFilter === id} onClick={() => setSaleFilter(id)}>{name}</button>)}
-          </nav>
-          <select
-            className="auction-select"
-            aria-label="Harvinaisuus"
-            value={rarityFilter === 'all' ? 'all' : String(rarityFilter)}
-            onChange={(e) => setRarityFilter(e.target.value === 'all' ? 'all' : Number(e.target.value))}
-          >
-            <option value="all">Kaikki harvinaisuudet</option>
-            {tiers.map((t, idx) => <option key={t.id} value={idx}>{t.label}</option>)}
-          </select>
-          <select
-            className="auction-select"
-            aria-label="Järjestys"
-            value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
-          >
-            <option value="newest">Uusimmat ensin</option>
-            <option value="cheapest">Halvin ensin</option>
-            <option value="expensive">Kallein ensin</option>
-            <option value="ending">Päättyy pian</option>
-          </select>
-          <input
-            type="search"
-            className="auction-log-search"
-            placeholder="Hae tuotetta tai myyjää…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-          {view === 'browse' && ownCount > 0 && (
-            <label className="auction-own-toggle">
-              <input type="checkbox" checked={showOwnInBrowse} onChange={(e) => setShowOwnInBrowse(e.target.checked)} />
-              <span>Näytä omat ({ownCount})</span>
-            </label>
-          )}
-        </div>
-      </div>
-    )}
-
-    {view === 'log' ? <div className="auction-log-panel">
-      <div className="auction-log-controls">
-        <nav className="auction-filters" aria-label="Tapahtumatyyppi">
-          {([['all', 'Kaikki'], ['sold', '💰 Myydyt'], ['listed', '🏷️ Listatut'], ['bid', '🔨 Tarjoukset']] as const).map(([id, label]) =>
-            <button type="button" key={id} aria-pressed={logEventFilter === id} onClick={() => setLogEventFilter(id)}>{label}</button>)}
-        </nav>
-        <nav className="auction-filters" aria-label="Tuoteryhmä lokissa">
-          {([['all', 'Kaikki'], ['card', 'Hahmokortit'], ['gear', 'Aseet & varusteet'], ['pack', 'Pakat']] as const).map(([id, name]) =>
-            <button type="button" key={id} aria-pressed={filter === id} onClick={() => setFilter(id)}>{name}</button>)}
-        </nav>
-        <input
-          type="search"
-          className="auction-log-search"
-          placeholder="Hae korttia, tuotetta tai pelaajaa…"
-          value={logSearch}
-          onChange={(e) => setLogSearch(e.target.value)}
-        />
-      </div>
-      {filteredLog.length === 0 ? (
-        <p>{marketLog.length === 0 ? 'Huutokaupassa ei ole vielä kirjattuja tapahtumia.' : 'Hakuehdoilla ei löytynyt tapahtumia.'}</p>
-      ) : (
-        <ul className="auction-log-list">
-          {filteredLog.map((entry) => {
-            const badge = entry.event === 'sold'
-              ? (entry.mode === 'auction' ? '🏆 Huutokauppa myyty' : '💰 Myyty')
-              : entry.event === 'bid'
-                ? '🔨 Tarjous'
-                : (entry.mode === 'auction' ? '🔨 Huutokauppa avattu' : '🏷️ Listattu')
-            const kindLabel = entry.itemKind === 'card'
-              ? `Hahmokortti${entry.tier !== undefined && tiers[entry.tier] ? ` · ${tiers[entry.tier].label}` : ''}`
-              : entry.itemKind === 'gear'
-                ? 'Varuste/Ase'
-                : 'Pakka'
-            const whoText = entry.event === 'sold'
-              ? `${entry.sellerName ? `${entry.sellerName} → ` : ''}${entry.actor}`
-              : entry.actor
-            return (
-              <li key={entry.id} className={`auction-log-row is-${entry.event}`}>
-                <span className={`auction-log-badge is-${entry.event}`}>{badge}</span>
-                <div className="auction-log-item">
-                  <strong>{entry.itemName}</strong>
-                  <small>{kindLabel} · {whoText}</small>
-                </div>
-                <strong className="auction-log-price">{gold(entry.priceCents / 100)}</strong>
-                <time className="auction-log-time" dateTime={new Date(entry.at).toISOString()}>
-                  {new Date(entry.at).toLocaleString('fi-FI', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
-                </time>
-              </li>
-            )
-          })}
-        </ul>
-      )}
-    </div> : view === 'sell' ? <div className="auction-sell-layout">
-      <nav className="auction-filters" aria-label="Myytävä kategoria">
-        {([
-          ['all', `Kaikki (${cards.length + sellableGear.length + choices.length})`],
-          ['card', `Hahmokortit (${cards.length})`],
-          ['gear', `Aseet & varusteet (${sellableGear.length})`],
-          ['pack', `Pakat (${choices.length})`],
-        ] as const).map(([id, label]) => (
-          <button type="button" key={id} aria-pressed={sellCategory === id} onClick={() => setSellCategory(id)}>{label}</button>
-        ))}
-      </nav>
-
-      {cards.length + sellableGear.length + choices.length === 0 ? (
-        <p>Varastossasi ei ole myytäviä kortteja tai pakkoja. Saat uusia kortteja Starter-arkusta, luuttibokseista (<code>!claim</code>) ja Kaupasta.</p>
-      ) : (
-        <div className="auction-sell-picker">
-          {(sellCategory === 'all' || sellCategory === 'card') && cards.map((row) => {
-            const val = `card:${row.hero.id}`
-            const copies = heroCounts.get(`${row.hero.name}:${row.hero.tier}`) ?? 1
-            const equipped = heroEquippedCount(row.draft)
-            const isActive = row.hero.id === active
-            return (
-              <button
-                type="button"
-                key={val}
-                className="auction-sell-tile"
-                aria-pressed={target === val}
-                onClick={() => setTarget(val)}
-              >
-                <div className="exchange-card-wrap">
-                  <MiniHeroCard card={assembleCard(row.draft, row.condition)} active={isActive} disabled />
-                  {copies > 1 && <span className="market-copy-badge" title={`Omistat ${copies} kpl tätä korttia`}>×{copies} kpl</span>}
-                  {isActive && <span className="market-active-badge">★ Aktiivinen</span>}
-                  {equipped > 0 && <span className="market-equip-badge">✦ +{equipped}</span>}
-                </div>
-                <small>{row.hero.name} · {tiers[row.hero.tier]?.label ?? row.hero.tier}</small>
-              </button>
-            )
-          })}
-          {(sellCategory === 'all' || sellCategory === 'gear') && sellableGear.map((item) => {
-            const val = `gear:${item.id}`
-            const count = gearStock[item.id] ?? 1
-            return (
-              <button
-                type="button"
-                key={val}
-                className="auction-sell-tile"
-                aria-pressed={target === val}
-                onClick={() => setTarget(val)}
-              >
-                <div className="exchange-card-wrap">
-                  <div className="collectible item-card" {...equipmentCardPrint(item)}>
-                    <EquipmentCardFace item={item} state={`${count} kpl`} />
-                  </div>
-                  {count > 1 && <span className="market-copy-badge">×{count} kpl</span>}
-                </div>
-                <small>{item.label}</small>
-              </button>
-            )
-          })}
-          {(sellCategory === 'all' || sellCategory === 'pack') && choices.map((pack) => {
-            const val = `pack:${pack.id}`
-            const count = pack.id === equipmentPack.id ? packs : (inventory[pack.id] ?? 0)
-            return (
-              <button
-                type="button"
-                key={val}
-                className="auction-sell-tile"
-                aria-pressed={target === val}
-                onClick={() => setTarget(val)}
-              >
-                <div className="exchange-card-wrap">
-                  <PackArt id={pack.id} />
-                  {count > 1 && <span className="market-copy-badge">×{count} kpl</span>}
-                </div>
-                <small>{pack.name} ({count} kpl)</small>
-              </button>
-            )
-          })}
-        </div>
-      )}
-
-      <form className="auction-form" onSubmit={(event) => {
-        event.preventDefault()
-        if (!target || blocked || !Number.isInteger(priceCents) || priceCents < 1) return
-        const itemPayload = target.startsWith('card:')
-          ? { heroId: target.slice(5) }
-          : target.startsWith('gear:')
-            ? { itemId: target.slice(5) }
-            : { packId: target.slice(5) }
-        void trade({
-          kind: 'list',
-          ...itemPayload,
-          mode: saleMode,
-          priceCents,
-          durationDays: term.days,
-        }).then(() => setTarget(''))
-      }}>
-        <div className="auction-mode-switch" role="group" aria-label="Myyntitapa">
-          <button type="button" className="player-button" aria-pressed={saleMode === 'buy_now'} onClick={() => setSaleMode('buy_now')}>
-            🏷️ Osta heti (12 kk)
-          </button>
-          <button type="button" className="player-button" aria-pressed={saleMode === 'auction'} onClick={() => setSaleMode('auction')}>
-            🔨 Huutokauppa (7 / 14 / 30 pv)
-          </button>
-        </div>
-
-        <p className="auction-selected-summary">
-          {selectedSellLabel ? <>Valittu: <strong>{selectedSellLabel}</strong></> : 'Valitse yltä myytävä kortti tai pakka.'}
-        </p>
-
-        <label>
-          {saleMode === 'auction' ? 'Lähtöhinta (kultaa)' : 'Osta heti -hinta (kultaa)'}
-          <input type="number" min="0.01" max="1000" required step="0.01" value={price} onChange={(event) => setPrice(event.target.value)} />
-        </label>
-
-        {saleMode === 'auction' ? (
-          <label>
-            Huutokaupan kesto
-            <select value={durationDays} onChange={(event) => setDuration(Number(event.target.value))}>
-              {auctionTerms.map((item) => <option value={item.days} key={item.days}>{item.days} päivää · maksu {gold(item.feeCents / 100)}</option>)}
-            </select>
-          </label>
-        ) : (
-          <label>
-            Myyntiaika
-            <input type="text" readOnly value={`12 kk (365 pv) · maksu ${gold(buyNowTerm.feeCents / 100)}`} />
-          </label>
-        )}
-
-        <p>
-          Listausmaksu {gold(term.feeCents / 100)}. Myydystä tuotteesta peritään {marketTaxPercent} % vero.
-          {saleMode === 'auction' ? ' Korkein tarjous voittaa huutokaupan päättyessä; ylitetyt tarjoukset palautetaan automaattisesti.' : ' Osta heti -ilmoitus pysyy myynnissä 12 kk kerrallaan.'}
-        </p>
-        <button className="player-button" disabled={blocked || !target || !Number.isInteger(priceCents) || priceCents < 1 || balance * 100 < term.feeCents}>
-          {saleMode === 'auction' ? '🔨 Käynnistä huutokauppa' : '🏷️ Laita Osta heti -myyntiin (12 kk)'}
-        </button>
-      </form>
-    </div> : visible.length ? <div className="auction-terminal"><div className="auction-tiles">{visible.map(listing => {
-      const meta = listingMeta(listing)
-      const gearItem = meta.gearItem
-      const isAuction = listing.mode === 'auction'
-      const tierObj = meta.tierIndex >= 0 ? tiers[meta.tierIndex] : null
-      return <button type="button" key={listing.id} className={`auction-item-tile${listing.own ? ' is-own' : ''}`} aria-pressed={selected.id === listing.id} onClick={() => { setSelection(listing.id); onView('inspect') }}>
-        <div className="auction-tile-visual">
-          {listing.card?.draft
-            ? <MiniHeroCard card={assembleCard(listing.card.draft, listing.card.condition)} active={false} disabled />
-            : gearItem
-              ? <div className="collectible item-card auction-tile-gear" {...equipmentCardPrint(gearItem)}><EquipmentCardFace item={gearItem} /></div>
-              : listing.card ? <span className="auction-card-icon">✦</span> : <PackArt id={listing.packId} />}
-          {listing.own && <span className="market-active-badge">★ Oma</span>}
-          {tierObj && <span className="auction-rarity-pill" style={{ borderColor: tierObj.color, color: tierObj.color }}>{tierObj.label}</span>}
-        </div>
-        <strong className="auction-tile-name">{meta.name}</strong>
-        <span className="auction-tile-seller">
-          {listing.own ? 'Sinun myyntisi' : `Myyjä: ${listing.sellerName || 'Pelaaja'}`}
-        </span>
-        <span className="auction-tile-age">
-          ⏱ Myynnissä {formatListedAge(now - listing.createdAt)}
-        </span>
-        <small className="auction-tile-price">
-          {isAuction ? '🔨 ' : '🏷️ '}
-          {gold(listing.currentPriceCents / 100)}
-          {isAuction && (listing.bidCount ?? 0) > 0 ? ` (${listing.bidCount})` : ''}
-        </small>
-      </button>
-    })}</div><ul className="auction-list auction-inspector">
-      {[selected].map((listing) => {
-        const meta = listingMeta(listing)
-        const gearItem = meta.gearItem
-        const isAuction = listing.mode === 'auction'
-        const expiresAt = listing.expiresAt ?? Infinity
-        const expired = now >= expiresAt
-        const discountOpen = !isAuction && now >= (listing.createdAt + expiresAt) / 2 && !expired
-        const cost = listing.currentPriceCents ?? listing.priceCents
-        const minNextBid = listing.minNextBidCents ?? minBidCents(listing)
-        const parsedBidCents = Math.round(Number(bidAmount.replace(',', '.')) * 100)
-        const extraBidCost = listing.ownBid ? parsedBidCents - (listing.bidCents ?? 0) : parsedBidCents
-        return <li key={listing.id}>
-          {listing.card?.draft
-            ? <MiniHeroCard card={assembleCard(listing.card.draft, listing.card.condition)} active={false} disabled />
-            : gearItem
-              ? <div className="collectible item-card" {...equipmentCardPrint(gearItem)}><EquipmentCardFace item={gearItem} /></div>
-              : listing.card ? <span className="auction-card-icon" aria-hidden="true">🃏</span> : <PackArt id={listing.packId} />}
-          <div className="auction-details">
-            <strong>{meta.name}</strong>
-            <span>
-              {listing.card
-                ? `Hahmokortti · ${tiers[listing.card.tier]?.label ?? listing.card.tier}`
-                : gearItem
-                  ? `${gearItem.slot === 'weapon' ? 'Ase' : 'Varuste'} · ${itemTier(gearItem.id).label}`
-                  : 'Avaamaton pakka'}
-            </span>
-            <span className="auction-meta-line">
-              👤 Myyjä: <strong>{listing.own ? `${listing.sellerName || 'Sinä'} (oma)` : (listing.sellerName || 'Pelaaja')}</strong>
-            </span>
-            <span className="auction-meta-line">
-              ⏱ Myynnissä: <strong>{formatListedAge(now - listing.createdAt)}</strong>
-              {listing.expiresAt ? <> · {expired ? 'Myyntiaika päättyi' : `Jäljellä ${formatTimeLeft(expiresAt - now)}`}</> : null}
-            </span>
-            {isAuction ? (
-              <>
-                <span className="auction-mode-tag">🔨 Huutokauppa</span>
-                <span>
-                  {(listing.bidCount ?? 0) > 0
-                    ? <>Korkein tarjous: <strong>{gold((listing.bidCents ?? cost) / 100)}</strong> ({listing.bidCount} tarjousta)</>
-                    : <>Lähtöhinta: <strong>{gold(listing.priceCents / 100)}</strong> (ei vielä tarjouksia)</>}
-                </span>
-                {listing.ownBid
-                  ? <small className="auction-leading-note">✅ Sinun tarjouksesi johtaa!</small>
-                  : listing.bidderName && <small>Johtava huutaja: {listing.bidderName}</small>}
-              </>
+    {!hallCollapsed && <div className="auction-wings">
+      {view === 'log' ? (
+        <>
+          <aside className="auction-wing auction-wing-left" aria-label="Lokin suodattimet">
+            <h3 className="auction-wing-title">📜 Lokin suodattimet</h3>
+            <div className="auction-log-controls">
+              <nav className="auction-filters" aria-label="Tapahtumatyyppi">
+                {([['all', 'Kaikki'], ['sold', '💰 Myydyt'], ['listed', '🏷️ Listatut'], ['bid', '🔨 Tarjoukset']] as const).map(([id, label]) =>
+                  <button type="button" key={id} aria-pressed={logEventFilter === id} onClick={() => setLogEventFilter(id)}>{label}</button>)}
+              </nav>
+              <nav className="auction-filters" aria-label="Tuoteryhmä lokissa">
+                {([['all', 'Kaikki'], ['card', 'Hahmokortit'], ['gear', 'Aseet & varusteet'], ['pack', 'Pakat']] as const).map(([id, name]) =>
+                  <button type="button" key={id} aria-pressed={filter === id} onClick={() => setFilter(id)}>{name}</button>)}
+              </nav>
+              <input
+                type="search"
+                className="auction-log-search"
+                placeholder="Hae korttia, tuotetta tai pelaajaa…"
+                value={logSearch}
+                onChange={(e) => setLogSearch(e.target.value)}
+              />
+            </div>
+            <p className="auction-wing-hint">
+              Näytetään {filteredLog.length} / {marketLog.length} tapahtumaa.
+            </p>
+          </aside>
+          <div className="auction-wing-center" aria-hidden="true" />
+          <aside className="auction-wing auction-wing-right" aria-label="Huutokauppaloki">
+            <h3 className="auction-wing-title">⚖️ Tapahtumahistoria</h3>
+            {filteredLog.length === 0 ? (
+              <p>{marketLog.length === 0 ? 'Huutokaupassa ei ole vielä kirjattuja tapahtumia.' : 'Hakuehdoilla ei löytynyt tapahtumia.'}</p>
             ) : (
-              <>
-                <span className="auction-mode-tag">🏷️ Osta heti</span>
-                <span>{gold(cost / 100)} {listing.discount ? <s>{gold(listing.priceCents / 100)}</s> : null}</span>
-              </>
+              <ul className="auction-log-list">
+                {filteredLog.map((entry) => {
+                  const badge = entry.event === 'sold'
+                    ? (entry.mode === 'auction' ? '🏆 Huutokauppa myyty' : '💰 Myyty')
+                    : entry.event === 'bid'
+                      ? '🔨 Tarjous'
+                      : (entry.mode === 'auction' ? '🔨 Huutokauppa avattu' : '🏷️ Listattu')
+                  const kindLabel = entry.itemKind === 'card'
+                    ? `Hahmokortti${entry.tier !== undefined && tiers[entry.tier] ? ` · ${tiers[entry.tier].label}` : ''}`
+                    : entry.itemKind === 'gear'
+                      ? 'Varuste/Ase'
+                      : 'Pakka'
+                  const whoText = entry.event === 'sold'
+                    ? `${entry.sellerName ? `${entry.sellerName} → ` : ''}${entry.actor}`
+                    : entry.actor
+                  return (
+                    <li key={entry.id} className={`auction-log-row is-${entry.event}`}>
+                      <span className={`auction-log-badge is-${entry.event}`}>{badge}</span>
+                      <div className="auction-log-item">
+                        <strong>{entry.itemName}</strong>
+                        <small>{kindLabel} · {whoText}</small>
+                      </div>
+                      <strong className="auction-log-price">{gold(entry.priceCents / 100)}</strong>
+                      <time className="auction-log-time" dateTime={new Date(entry.at).toISOString()}>
+                        {new Date(entry.at).toLocaleString('fi-FI', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                      </time>
+                    </li>
+                  )
+                })}
+              </ul>
             )}
-            {listing.expiresAt && <small>Listattu {new Date(listing.createdAt).toLocaleString('fi-FI', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · Päättyy {new Date(expiresAt).toLocaleDateString('fi-FI')}</small>}
-          </div>
-          <div className="auction-actions">
-            {isAuction && !listing.own ? (
-              <>
-                <label className="auction-bid-input">
-                  <span>Tarjous (min {gold(minNextBid / 100)})</span>
-                  <input
-                    type="number"
-                    min={(minNextBid / 100).toFixed(2)}
-                    max="1000"
-                    step="0.05"
-                    value={bidAmount}
-                    onChange={(e) => setBidAmount(e.target.value)}
-                  />
+          </aside>
+        </>
+      ) : view === 'sell' ? (
+        <>
+          <aside className="auction-wing auction-wing-left" aria-label="Valitse myytävä tuote">
+            <h3 className="auction-wing-title">🏷️ Valitse varastosta</h3>
+            <nav className="auction-filters" aria-label="Myytävä kategoria">
+              {([
+                ['all', `Kaikki (${cards.length + sellableGear.length + choices.length})`],
+                ['card', `Hahmot (${cards.length})`],
+                ['gear', `Aseet & varusteet (${sellableGear.length})`],
+                ['pack', `Pakat (${choices.length})`],
+              ] as const).map(([id, label]) => (
+                <button type="button" key={id} aria-pressed={sellCategory === id} onClick={() => setSellCategory(id)}>{label}</button>
+              ))}
+            </nav>
+
+            {cards.length + sellableGear.length + choices.length === 0 ? (
+              <p>Varastossasi ei ole myytäviä kortteja tai pakkoja. Saat uusia kortteja Starter-arkusta, luuttibokseista (<code>!claim</code>) ja Kaupasta.</p>
+            ) : (
+              <div className="auction-sell-picker">
+                {(sellCategory === 'all' || sellCategory === 'card') && cards.map((row) => {
+                  const val = `card:${row.hero.id}`
+                  const copies = heroCounts.get(`${row.hero.name}:${row.hero.tier}`) ?? 1
+                  const equipped = heroEquippedCount(row.draft)
+                  const isActive = row.hero.id === active
+                  return (
+                    <button
+                      type="button"
+                      key={val}
+                      className="auction-sell-tile"
+                      aria-pressed={target === val}
+                      onClick={() => setTarget(val)}
+                    >
+                      <div className="exchange-card-wrap">
+                        <MiniHeroCard card={assembleCard(row.draft, row.condition)} active={isActive} disabled />
+                        {copies > 1 && <span className="market-copy-badge" title={`Omistat ${copies} kpl tätä korttia`}>×{copies} kpl</span>}
+                        {isActive && <span className="market-active-badge">★ Aktiivinen</span>}
+                        {equipped > 0 && <span className="market-equip-badge">✦ +{equipped}</span>}
+                      </div>
+                      <small>{row.hero.name} · {tiers[row.hero.tier]?.label ?? row.hero.tier}</small>
+                    </button>
+                  )
+                })}
+                {(sellCategory === 'all' || sellCategory === 'gear') && sellableGear.map((item) => {
+                  const val = `gear:${item.id}`
+                  const count = gearStock[item.id] ?? 1
+                  return (
+                    <button
+                      type="button"
+                      key={val}
+                      className="auction-sell-tile"
+                      aria-pressed={target === val}
+                      onClick={() => setTarget(val)}
+                    >
+                      <div className="exchange-card-wrap">
+                        <div className="collectible item-card" {...equipmentCardPrint(item)}>
+                          <EquipmentCardFace item={item} state={`${count} kpl`} />
+                        </div>
+                        {count > 1 && <span className="market-copy-badge">×{count} kpl</span>}
+                      </div>
+                      <small>{item.label}</small>
+                    </button>
+                  )
+                })}
+                {(sellCategory === 'all' || sellCategory === 'pack') && choices.map((pack) => {
+                  const val = `pack:${pack.id}`
+                  const count = pack.id === equipmentPack.id ? packs : (inventory[pack.id] ?? 0)
+                  return (
+                    <button
+                      type="button"
+                      key={val}
+                      className="auction-sell-tile"
+                      aria-pressed={target === val}
+                      onClick={() => setTarget(val)}
+                    >
+                      <div className="exchange-card-wrap">
+                        <PackArt id={pack.id} />
+                        {count > 1 && <span className="market-copy-badge">×{count} kpl</span>}
+                      </div>
+                      <small>{pack.name} ({count} kpl)</small>
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+          </aside>
+          <div className="auction-wing-center" aria-hidden="true" />
+          <aside className="auction-wing auction-wing-right" aria-label="Myyntiasetukset">
+            <h3 className="auction-wing-title">💰 Myynti-ilmoitus</h3>
+            <form className="auction-form" onSubmit={(event) => {
+              event.preventDefault()
+              if (!target || blocked || !Number.isInteger(priceCents) || priceCents < 1) return
+              const itemPayload = target.startsWith('card:')
+                ? { heroId: target.slice(5) }
+                : target.startsWith('gear:')
+                  ? { itemId: target.slice(5) }
+                  : { packId: target.slice(5) }
+              void trade({
+                kind: 'list',
+                ...itemPayload,
+                mode: saleMode,
+                priceCents,
+                durationDays: term.days,
+              }).then(() => setTarget(''))
+            }}>
+              <div className="auction-mode-switch" role="group" aria-label="Myyntitapa">
+                <button type="button" className="player-button" aria-pressed={saleMode === 'buy_now'} onClick={() => setSaleMode('buy_now')}>
+                  🏷️ Osta heti (12 kk)
+                </button>
+                <button type="button" className="player-button" aria-pressed={saleMode === 'auction'} onClick={() => setSaleMode('auction')}>
+                  🔨 Huutokauppa (7 / 14 / 30 pv)
+                </button>
+              </div>
+
+              <p className="auction-selected-summary">
+                {selectedSellLabel ? <>Valittu: <strong>{selectedSellLabel}</strong></> : 'Valitse vasemmalta myytävä kortti tai pakka.'}
+              </p>
+
+              <label>
+                {saleMode === 'auction' ? 'Lähtöhinta (kultaa)' : 'Osta heti -hinta (kultaa)'}
+                <input type="number" min="0.01" max="1000" required step="0.01" value={price} onChange={(event) => setPrice(event.target.value)} />
+              </label>
+
+              {saleMode === 'auction' ? (
+                <label>
+                  Huutokaupan kesto
+                  <select value={durationDays} onChange={(event) => setDuration(Number(event.target.value))}>
+                    {auctionTerms.map((item) => <option value={item.days} key={item.days}>{item.days} päivää · maksu {gold(item.feeCents / 100)}</option>)}
+                  </select>
                 </label>
-                <button
-                  type="button"
-                  className="player-button"
-                  disabled={blocked || expired || !Number.isInteger(parsedBidCents) || parsedBidCents < minNextBid || balance * 100 < extraBidCost}
-                  onClick={() => void trade({ kind: 'bid', listingId: listing.id, bidCents: parsedBidCents })}
+              ) : (
+                <label>
+                  Myyntiaika
+                  <input type="text" readOnly value={`12 kk (365 pv) · maksu ${gold(buyNowTerm.feeCents / 100)}`} />
+                </label>
+              )}
+
+              <p className="auction-wing-hint">
+                Listausmaksu {gold(term.feeCents / 100)}. Myydystä tuotteesta peritään {marketTaxPercent} % vero.
+                {saleMode === 'auction' ? ' Korkein tarjous voittaa huutokaupan päättyessä; ylitetyt tarjoukset palautetaan automaattisesti.' : ' Osta heti -ilmoitus pysyy myynnissä 12 kk kerrallaan.'}
+              </p>
+              <button className="player-button" disabled={blocked || !target || !Number.isInteger(priceCents) || priceCents < 1 || balance * 100 < term.feeCents}>
+                {saleMode === 'auction' ? '🔨 Käynnistä huutokauppa' : '🏷️ Laita Osta heti -myyntiin (12 kk)'}
+              </button>
+            </form>
+          </aside>
+        </>
+      ) : (
+        <>
+          <aside className="auction-wing auction-wing-left" aria-label="Myytävät kohteet ja suodattimet">
+            <h3 className="auction-wing-title">
+              {view === 'own' ? `★ Omat myynnit (${visible.length})` : `⚖️ Myynnissä (${visible.length})`}
+            </h3>
+            <div className="auction-filter-bars">
+              <nav className="auction-filters" aria-label="Tuoteryhmä">
+                {([['all', 'Kaikki'], ['card', 'Hahmot'], ['weapon', 'Aseet'], ['gear', 'Varusteet'], ['pack', 'Pakat']] as const).map(([id, name]) =>
+                  <button type="button" key={id} aria-pressed={filter === id} onClick={() => setFilter(id)}>{name}</button>)}
+              </nav>
+              <div className="auction-filter-extras">
+                <nav className="auction-filters" aria-label="Kauppatapa">
+                  {([['all', 'Kaikki'], ['auction', '🔨 Huutokauppa'], ['buy_now', '🏷️ Osta heti']] as const).map(([id, name]) =>
+                    <button type="button" key={id} aria-pressed={saleFilter === id} onClick={() => setSaleFilter(id)}>{name}</button>)}
+                </nav>
+                <select
+                  className="auction-select"
+                  aria-label="Harvinaisuus"
+                  value={rarityFilter === 'all' ? 'all' : String(rarityFilter)}
+                  onChange={(e) => setRarityFilter(e.target.value === 'all' ? 'all' : Number(e.target.value))}
                 >
-                  🔨 Tee tarjous
+                  <option value="all">Kaikki harvinaisuudet</option>
+                  {tiers.map((t, idx) => <option key={t.id} value={idx}>{t.label}</option>)}
+                </select>
+                <select
+                  className="auction-select"
+                  aria-label="Järjestys"
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
+                >
+                  <option value="newest">Uusimmat ensin</option>
+                  <option value="cheapest">Halvin ensin</option>
+                  <option value="expensive">Kallein ensin</option>
+                  <option value="ending">Päättyy pian</option>
+                </select>
+                <input
+                  type="search"
+                  className="auction-log-search"
+                  placeholder="Hae tuotetta tai myyjää…"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+                {view === 'browse' && ownCount > 0 && (
+                  <label className="auction-own-toggle">
+                    <input type="checkbox" checked={showOwnInBrowse} onChange={(e) => setShowOwnInBrowse(e.target.checked)} />
+                    <span>Näytä omat ({ownCount})</span>
+                  </label>
+                )}
+              </div>
+            </div>
+
+            {visible.length > 0 ? (
+              <div className="auction-tiles">{visible.map((listing) => {
+                const meta = listingMeta(listing)
+                const gearItem = meta.gearItem
+                const isAuction = listing.mode === 'auction'
+                const tierObj = meta.tierIndex >= 0 ? tiers[meta.tierIndex] : null
+                return <button type="button" key={listing.id} className={`auction-item-tile${listing.own ? ' is-own' : ''}`} aria-pressed={selected.id === listing.id} onClick={() => { setSelection(listing.id); onView('inspect') }}>
+                  <div className="auction-tile-visual">
+                    {listing.card?.draft
+                      ? <MiniHeroCard card={assembleCard(listing.card.draft, listing.card.condition)} active={false} disabled />
+                      : gearItem
+                        ? <div className="collectible item-card auction-tile-gear" {...equipmentCardPrint(gearItem)}><EquipmentCardFace item={gearItem} /></div>
+                        : listing.card ? <span className="auction-card-icon">✦</span> : <PackArt id={listing.packId} />}
+                    {listing.own && <span className="market-active-badge">★ Oma</span>}
+                    {tierObj && <span className="auction-rarity-pill" style={{ borderColor: tierObj.color, color: tierObj.color }}>{tierObj.label}</span>}
+                  </div>
+                  <strong className="auction-tile-name">{meta.name}</strong>
+                  <span className="auction-tile-seller">
+                    {listing.own ? 'Sinun myyntisi' : `Myyjä: ${listing.sellerName || 'Pelaaja'}`}
+                  </span>
+                  <span className="auction-tile-age">
+                    ⏱ Myynnissä {formatListedAge(now - listing.createdAt)}
+                  </span>
+                  <small className="auction-tile-price">
+                    {isAuction ? '🔨 ' : '🏷️ '}
+                    {gold(listing.currentPriceCents / 100)}
+                    {isAuction && (listing.bidCount ?? 0) > 0 ? ` (${listing.bidCount})` : ''}
+                  </small>
+                </button>
+              })}</div>
+            ) : (
+              <p className="auction-wing-hint">
+                {view === 'own' ? 'Sinulla ei ole tällä hetkellä aktiivisia myynti-ilmoituksia.' : 'Hakuehdoilla ei löytynyt aktiivisia myyntikohteita.'}
+              </p>
+            )}
+          </aside>
+
+          <div className="auction-wing-center" aria-hidden="true" />
+
+          <aside className="auction-wing auction-wing-right" aria-label="Valitun kohteen tiedot">
+            {selected ? (() => {
+              const listing = selected
+              const meta = listingMeta(listing)
+              const gearItem = meta.gearItem
+              const isAuction = listing.mode === 'auction'
+              const expiresAt = listing.expiresAt ?? Infinity
+              const expired = now >= expiresAt
+              const discountOpen = !isAuction && now >= (listing.createdAt + expiresAt) / 2 && !expired
+              const cost = listing.currentPriceCents ?? listing.priceCents
+              const minNextBid = listing.minNextBidCents ?? minBidCents(listing)
+              const parsedBidCents = Math.round(Number(bidAmount.replace(',', '.')) * 100)
+              const extraBidCost = listing.ownBid ? parsedBidCents - (listing.bidCents ?? 0) : parsedBidCents
+              return (
+                <>
+                  <h3 className="auction-wing-title">🔍 Kohteen tiedot</h3>
+                  <ul className="auction-list auction-inspector">
+                    <li key={listing.id}>
+                      {listing.card?.draft
+                        ? <MiniHeroCard card={assembleCard(listing.card.draft, listing.card.condition)} active={false} disabled />
+                        : gearItem
+                          ? <div className="collectible item-card" {...equipmentCardPrint(gearItem)}><EquipmentCardFace item={gearItem} /></div>
+                          : listing.card ? <span className="auction-card-icon" aria-hidden="true">🃏</span> : <PackArt id={listing.packId} />}
+                      <div className="auction-details">
+                        <strong>{meta.name}</strong>
+                        <span>
+                          {listing.card
+                            ? `Hahmokortti · ${tiers[listing.card.tier]?.label ?? listing.card.tier}`
+                            : gearItem
+                              ? `${gearItem.slot === 'weapon' ? 'Ase' : 'Varuste'} · ${itemTier(gearItem.id).label}`
+                              : 'Avaamaton pakka'}
+                        </span>
+                        <span className="auction-meta-line">
+                          👤 Myyjä: <strong>{listing.own ? `${listing.sellerName || 'Sinä'} (oma)` : (listing.sellerName || 'Pelaaja')}</strong>
+                        </span>
+                        <span className="auction-meta-line">
+                          ⏱ Myynnissä: <strong>{formatListedAge(now - listing.createdAt)}</strong>
+                          {listing.expiresAt ? <> · {expired ? 'Myyntiaika päättyi' : `Jäljellä ${formatTimeLeft(expiresAt - now)}`}</> : null}
+                        </span>
+                        {isAuction ? (
+                          <>
+                            <span className="auction-mode-tag">🔨 Huutokauppa</span>
+                            <span>
+                              {(listing.bidCount ?? 0) > 0
+                                ? <>Korkein tarjous: <strong>{gold((listing.bidCents ?? cost) / 100)}</strong> ({listing.bidCount} tarjousta)</>
+                                : <>Lähtöhinta: <strong>{gold(listing.priceCents / 100)}</strong> (ei vielä tarjouksia)</>}
+                            </span>
+                            {listing.ownBid
+                              ? <small className="auction-leading-note">✅ Sinun tarjouksesi johtaa!</small>
+                              : listing.bidderName && <small>Johtava huutaja: {listing.bidderName}</small>}
+                          </>
+                        ) : (
+                          <>
+                            <span className="auction-mode-tag">🏷️ Osta heti</span>
+                            <span>{gold(cost / 100)} {listing.discount ? <s>{gold(listing.priceCents / 100)}</s> : null}</span>
+                          </>
+                        )}
+                        {listing.expiresAt && <small>Listattu {new Date(listing.createdAt).toLocaleString('fi-FI', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · Päättyy {new Date(expiresAt).toLocaleDateString('fi-FI')}</small>}
+                      </div>
+                      <div className="auction-actions">
+                        {isAuction && !listing.own ? (
+                          <>
+                            <label className="auction-bid-input">
+                              <span>Tarjous (min {gold(minNextBid / 100)})</span>
+                              <input
+                                type="number"
+                                min={(minNextBid / 100).toFixed(2)}
+                                max="1000"
+                                step="0.05"
+                                value={bidAmount}
+                                onChange={(e) => setBidAmount(e.target.value)}
+                              />
+                            </label>
+                            <button
+                              type="button"
+                              className="player-button"
+                              disabled={blocked || expired || !Number.isInteger(parsedBidCents) || parsedBidCents < minNextBid || balance * 100 < extraBidCost}
+                              onClick={() => void trade({ kind: 'bid', listingId: listing.id, bidCents: parsedBidCents })}
+                            >
+                              🔨 Tee tarjous
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            className="player-button"
+                            disabled={blocked || (listing.own && isAuction && (listing.bidCount ?? 0) > 0) || (!listing.own && balance * 100 < cost)}
+                            onClick={() => void trade({ kind: listing.own ? 'cancel' : 'buy', listingId: listing.id, expectedPriceCents: cost })}
+                          >
+                            {listing.own
+                              ? (isAuction && (listing.bidCount ?? 0) > 0 ? 'Tarjouksia tehty' : expired ? 'Palauta varastoon' : 'Peru myynti')
+                              : 'Osta heti'}
+                          </button>
+                        )}
+                        {listing.own && discountOpen && marketDiscounts.filter((amount) => amount > (listing.discount ?? 0)).map((amount) => <button key={amount} type="button" className="player-button" disabled={blocked} onClick={() => void trade({ kind: 'discount', listingId: listing.id, discount: amount })}>−{amount} %</button>)}
+                        {listing.own && !isAuction && !discountOpen && !expired && listing.expiresAt && <small>Alennus aukeaa myyntiajan puolivälissä.</small>}
+                      </div>
+                    </li>
+                  </ul>
+                </>
+              )
+            })() : (
+              <>
+                <h3 className="auction-wing-title">🏛️ Huutokauppasali</h3>
+                <p className="auction-wing-hint">
+                  Valitse vasemmalta kohde tarkastellaksesi tai huutaaksesi, tai laita omia korttejasi myyntiin ylävalikosta.
+                </p>
+                <button type="button" className="player-button" onClick={() => { setView('sell'); onView('sell') }}>
+                  🏷️ Laita kortti myyntiin
                 </button>
               </>
-            ) : (
-              <button
-                type="button"
-                className="player-button"
-                disabled={blocked || (listing.own && isAuction && (listing.bidCount ?? 0) > 0) || (!listing.own && balance * 100 < cost)}
-                onClick={() => void trade({ kind: listing.own ? 'cancel' : 'buy', listingId: listing.id, expectedPriceCents: cost })}
-              >
-                {listing.own
-                  ? (isAuction && (listing.bidCount ?? 0) > 0 ? 'Tarjouksia tehty' : expired ? 'Palauta varastoon' : 'Peru myynti')
-                  : 'Osta heti'}
-              </button>
             )}
-            {listing.own && discountOpen && marketDiscounts.filter((amount) => amount > (listing.discount ?? 0)).map((amount) => <button key={amount} type="button" className="player-button" disabled={blocked} onClick={() => void trade({ kind: 'discount', listingId: listing.id, discount: amount })}>−{amount} %</button>)}
-            {listing.own && !isAuction && !discountOpen && !expired && listing.expiresAt && <small>Alennus aukeaa myyntiajan puolivälissä.</small>}
-          </div>
-        </li>
-      })}
-    </ul></div> : <p>{view === 'own' ? 'Sinulla ei ole ilmoituksia.' : 'Hakuehdoilla ei löytynyt myytäviä tuotteita.'}</p>}
-    </>}
+          </aside>
+        </>
+      )}
+    </div>}
   </section>
 }

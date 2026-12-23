@@ -59,8 +59,8 @@
 .inventory-vault section[hidden] { display:none; }
 
 .hall-panorama.auction-hall-3d {
-  height: auto;
-  min-height: clamp(680px, 78vh, 940px);
+  height: clamp(660px, 80vh, 920px);
+  min-height: 620px;
   border-bottom: 1px solid #876746;
   border-radius: 12px;
   display: flex;
@@ -68,32 +68,34 @@
   justify-content: flex-start;
 }
 .auction-hall-3d:after {
-  background: linear-gradient(180deg, rgba(16, 10, 22, 0.45), transparent 22%, transparent 82%, rgba(16, 10, 22, 0.55));
+  background: linear-gradient(180deg, rgba(16, 10, 22, 0.35), transparent 20%, transparent 82%, rgba(16, 10, 22, 0.45));
 }
 .auction-3d-overlay {
   position: relative;
   z-index: 4;
-  padding: 12px 14px 16px;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 10px 12px 12px;
+  pointer-events: none;
   opacity: 0;
-  transform: translateY(8px);
-  transition: opacity .45s ease, transform .45s ease;
+  transition: opacity .45s ease;
 }
 .auction-3d-overlay[data-open='true'] {
   opacity: 1;
-  transform: none;
 }
-.auction-3d-overlay > .auction-house {
-  max-width: none;
-  margin: 0;
-  background: rgba(18, 13, 28, 0.82);
-  backdrop-filter: blur(10px);
-  border: 1px solid #b88c5d88;
-  border-radius: 12px;
-  box-shadow: 0 18px 46px rgba(6, 3, 14, 0.72);
-}
-.auction-3d-overlay[data-collapsed='1'] > .auction-house {
-  width: fit-content;
-  padding: 8px 10px;
+.auction-3d-overlay > .auction-house-wings {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+  pointer-events: none;
 }
 .auction-topbar-row {
   display: flex;
@@ -101,6 +103,98 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: rgba(18, 12, 28, 0.82);
+  backdrop-filter: blur(10px);
+  border: 1px solid #b88c5d88;
+  box-shadow: 0 8px 24px rgba(6, 3, 14, 0.6);
+  pointer-events: auto;
+}
+.auction-3d-overlay[data-collapsed='1'] .auction-topbar-row {
+  width: fit-content;
+}
+.auction-wings {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(300px, 410px) minmax(220px, 1fr) minmax(300px, 410px);
+  gap: 12px;
+  align-items: stretch;
+  pointer-events: none;
+}
+.auction-wing-center {
+  pointer-events: none;
+}
+.auction-wing {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  max-height: 100%;
+  overflow-y: auto;
+  padding: 12px;
+  border-radius: 12px;
+  background: rgba(18, 12, 28, 0.84);
+  backdrop-filter: blur(10px);
+  border: 1px solid #b88c5d88;
+  box-shadow: 0 14px 36px rgba(6, 3, 14, 0.7);
+  pointer-events: auto;
+  scrollbar-color: #a07064 #1b1224;
+  transition: transform .42s cubic-bezier(.16, 1, .3, 1), opacity .42s ease;
+}
+.auction-wing-left {
+  transform: translateX(-28px);
+}
+.auction-wing-right {
+  transform: translateX(28px);
+}
+.auction-3d-overlay[data-open='true'] .auction-wing-left,
+.auction-3d-overlay[data-open='true'] .auction-wing-right {
+  transform: translateX(0);
+}
+.auction-wing-title {
+  margin: 0;
+  font: 700 1.05rem Georgia, serif;
+  color: #ffe2b3;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(184, 140, 93, 0.35);
+}
+.auction-wing-hint {
+  margin: 0;
+  font-size: .82rem;
+  color: #d6c0df;
+  line-height: 1.4;
+}
+.auction-wing .auction-inspector {
+  background: transparent;
+  border: 0;
+  padding: 0;
+}
+.auction-wing .auction-form {
+  display: grid;
+  gap: 10px;
+}
+.auction-wing .auction-tiles {
+  grid-template-columns: repeat(auto-fill, minmax(min(138px, 100%), 1fr));
+  max-height: none;
+  overflow: visible;
+}
+@media (max-width: 980px) {
+  .hall-panorama.auction-hall-3d {
+    height: auto;
+    min-height: 680px;
+  }
+  .auction-wings {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .auction-wing-center {
+    min-height: 220px;
+  }
+  .auction-wing {
+    max-height: 520px;
+    transform: none !important;
+  }
 }
 .auction-filter-extras {
   display: flex;

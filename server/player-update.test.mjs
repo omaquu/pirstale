@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createEconomyLedger } from './economy-ledger.mjs'
 import { bossCooldownMs, bossHourMs, bosses, createWorkshopEngine, makeInitialTableState, normalizeProfile, publicTableState, resolveBattle } from './workshop-core.mjs'
-import { merchantNextResetAt, merchantOfferPricing, merchantRotationMs, merchantSellPayout, merchantShelf, merchantValue } from '../src/player/trading.mjs'
+import { merchantNextResetAt, merchantOfferPricing, merchantRotationMs, merchantSalePrice, merchantSellPayout, merchantShelf, merchantValue } from '../src/player/trading.mjs'
 import { allConsumables, collection, freshCondition, itemTier, readDraft, starterDraft, weaponCards } from '../src/cards/equipment.mjs'
 import { heroPacks } from '../src/cards/heroPacks.mjs'
 import { drawHero, starterHero } from '../src/cards/heroes.mjs'
@@ -140,11 +140,11 @@ test('market purchases are exclusive, spin receipts are idempotent and raid IDs 
   assert.equal(catalog.marketListings.length,0)
   const resale = catalog.merchantCards[0]
   assert.equal(resale.fromPlayer, true)
-  assert.equal(resale.originalPriceCents, Math.ceil(sold.body.economyResult.goldWon * 150))
+  assert.equal(resale.originalPriceCents, merchantSalePrice(open.body.characterLoot.tier))
   assert.ok(resale.priceCents <= resale.originalPriceCents)
   assert.ok(resale.priceCents > Math.round(sold.body.economyResult.goldWon * 100))
   assert.equal((await act(rival,{kind:'buy',listingId:resale.id})).status,409)
-  ledger.set(seller,{...ledger.get(seller),gold:100})
+  ledger.set(seller,{...ledger.get(seller),gold:300})
   const buyBack = {kind:'resale',listingId:resale.id,expectedPriceCents:resale.priceCents}
   assert.equal((await act(seller,buyBack)).status,200)
   assert.equal((await act(seller,buyBack)).status,409)
@@ -603,10 +603,14 @@ test('Mirella 3h rotation includes weapons/gear & occasional discounts and stric
     }
   }
   assert.equal(sawDiscount, true)
-  // Verify direct pricing guard on every rarity tier
+  // Verify direct pricing guard and realistic high prices on rarer tiers (Rare 10g, Epic 28g, Legendary 75g, Unique 200g)
+  assert.equal(merchantSalePrice('rare'), 1000)
+  assert.equal(merchantSalePrice('epic'), 2800)
+  assert.equal(merchantSalePrice('legendary'), 7500)
+  assert.equal(merchantSalePrice('unique'), 20000)
   for (let tier = 0; tier <= 5; tier++) {
     const buyback = merchantValue(tier)
-    const pricing = merchantOfferPricing(Math.ceil(buyback * 1.5), buyback, `card-${tier}`, 42)
+    const pricing = merchantOfferPricing(merchantSalePrice(tier), buyback, `card-${tier}`, 42)
     assert.ok(pricing.priceCents > buyback)
   }
 })

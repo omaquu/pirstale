@@ -52,7 +52,9 @@ export function Arena({ round, nextBoss, connected, extension }: {
       </div>
       <div className="raid-countdown">
         <span>{recruiting ? 'Osallistumisaikaa' : 'Seuraava bossi'}</span>
-        <strong role="timer" aria-label={recruiting ? 'Osallistumisaikaa' : 'Seuraava bossi'}>{deadline ? remaining : '–:––'}</strong>
+        <strong role="timer" aria-label={recruiting ? 'Osallistumisaikaa' : 'Seuraava bossi'}>
+          {!recruiting && nextBoss?.pending && seconds === 0 ? 'Saapuu pian' : deadline ? remaining : '–:––'}
+        </strong>
         <small>{recruiting ? 'Lähetä korttisi nyt' : 'Bossi paljastuu saapuessaan'}</small>
       </div>
     </div>

@@ -351,21 +351,50 @@ export function makeInitialTableState(now = Date.now()) {
   }
 }
 
+function recordBossOutcome(prevStats, round, now) {
+  if (!round?.bossId || !round.slots?.length || (round.winner !== 'boss' && round.winner !== 'party')) {
+    return prevStats ?? {}
+  }
+  const current = prevStats?.[round.bossId] ?? {}
+  return {
+    ...(prevStats ?? {}),
+    [round.bossId]: {
+      bossWins: (Number(current.bossWins) || 0) + (round.winner === 'boss' ? 1 : 0),
+      partyWins: (Number(current.partyWins) || 0) + (round.winner === 'party' ? 1 : 0),
+      totalPlayers: (Number(current.totalPlayers) || 0) + round.slots.length,
+      lastOutcome: round.winner,
+      lastAt: now,
+    },
+  }
+}
+
 export function publicTableState(state, now = Date.now()) {
   const { pendingOutcomes: _pending, repairShopProfiles: _shop, waitlist = [], ...pub } = state
   const { round } = pub
   const hour = Math.floor(now / bossHourMs)
   const pending = (state.bossHour ?? Math.floor((round.startedAt || now) / bossHourMs)) < hour
   const nextHour = pending ? hour : hour + 1
+  let arrivesAt = nextHour * bossHourMs
+  if (pending) {
+    const dungeonActive = Boolean(state.dungeon && ['recruiting', 'running', 'finished'].includes(state.dungeon.phase))
+    const dungeonUntil = dungeonActive
+      ? Math.max(now, Number(state.dungeon.endsAt || 0), Number(state.dungeon.expiresAt || 0)) + 300000
+      : (Number.isFinite(state.lastDungeonEndedAt) && now < state.lastDungeonEndedAt + 300000
+          ? state.lastDungeonEndedAt + 300000
+          : 0)
+    const roundUntil = round.phase !== 'IDLE' && round.phaseEndsAt > now ? round.phaseEndsAt : 0
+    arrivesAt = Math.max(arrivesAt, dungeonUntil, roundUntil, now)
+  }
   const upcomingBossId = isOfficialRaidBoss(state.nextBossId)
     ? state.nextBossId
     : rotationBossForHour(state.rules?.bosses, state.scheduledBossId ?? state.bossId, state.run, nextHour, state.heldBossId)
   return {
     ...pub,
+    bossStats: state.bossStats ?? {},
     dungeon: publicDungeonState(state.dungeon, now),
     rules: readGameRules(state.rules),
     queueLength: waitlist.length,
-    nextBoss: { bossId: upcomingBossId, arrivesAt: nextHour * bossHourMs, pending },
+    nextBoss: { bossId: upcomingBossId, arrivesAt, pending },
     round: {
       ...round,
       catalogRules: round.catalogRules ?? defaultCatalogRules,
@@ -2833,9 +2862,11 @@ export function createWorkshopEngine({
     }
 
     const raidVictory = round.winner === 'party' && round.bossId !== 'jackpot'
+    const bossStats = recordBossOutcome(nextState.bossStats, round, now)
     const saved = await saveTable(
       {
         ...nextState,
+        bossStats,
         ...(raidVictory ? { lastRaidWinAt: now } : {}),
         pendingOutcomes: {},
         repairShopProfiles: stillRepairing,
@@ -3128,6 +3159,7 @@ export function createWorkshopEngine({
             table: publicTableState(state),
             rules: readGameRules(state.rules),
             bosses: Object.values(officialRaidBosses),
+            bossStats: state.bossStats ?? {},
             weapons,
             equipment: collection,
             profiles,
@@ -3169,7 +3201,15 @@ export function createWorkshopEngine({
           const weatherRules = weatherRulesFor(state.rules?.bosses)
           const round = recruitmentRound(bossId, now, playWindowMs, balance, catalogRules, rewards, seasonPacks, false, weatherRules, state.rules?.bosses)
           const placed = state.waitlist.length ? await seatWaitingPlayers(round, state.waitlist) : { round, waitlist: state.waitlist }
-          state = await saveTable({ ...state, bossId, nextBossId: undefined, pendingOutcomes: {}, ...placed }, true)
+          const hour = Math.floor(now / bossHourMs)
+          state = await saveTable({
+            ...state,
+            bossHour: Math.max(state.bossHour ?? -1, hour),
+            bossId,
+            nextBossId: undefined,
+            pendingOutcomes: {},
+            ...placed,
+          }, true)
           if (placed.round.phase === 'PLAY_CARD' && onRaidNotice) {
             const secs = Math.max(1, Math.ceil((placed.round.phaseEndsAt - now) / 1000))
             void Promise.resolve(onRaidNotice(raidArrivalNotice(placed.round, secs))).catch(() => {})
@@ -3185,6 +3225,13 @@ export function createWorkshopEngine({
           const bossId = selectableBossId(input?.bossId ?? state.bossId)
           const round = makeIdleRound(bossId, bossBalanceFor(state.rules?.bosses, bossId))
           state = await saveTable({ ...state, bossId: round.bossId, pendingOutcomes: {}, round }, true)
+          return respond()
+        }
+        if (action === 'reset_boss_stats') {
+          const targetBossId = typeof input?.bossId === 'string' && input.bossId ? input.bossId : null
+          const nextStats = targetBossId ? { ...(state.bossStats ?? {}) } : {}
+          if (targetBossId) delete nextStats[targetBossId]
+          state = await saveTable({ ...state, bossStats: nextStats }, true)
           return respond()
         }
         if (action === 'grant_pack' && isKey(input?.targetProfile)) {

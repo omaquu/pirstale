@@ -440,6 +440,13 @@ export type HideoutState = {
   totalPatrols: number
   totalRepairs: number
 }
+export type BossOutcomeStat = {
+  bossWins: number
+  partyWins: number
+  totalPlayers: number
+  lastOutcome?: 'boss' | 'party'
+  lastAt?: number
+}
 export type PackReveal = { id: string; player: string; rare: string[]; items?: string[]; heroDrafts?: Draft[]; character?:string; characterTier?:string; kind?:string }
 export type PracticeTable = {
   rules?: ReturnType<typeof readGameRules>
@@ -450,6 +457,7 @@ export type PracticeTable = {
   revision: number
   bossId?: BossKind
   nextBoss?: { bossId?: BossKind; arrivesAt: number; pending: boolean }
+  bossStats?: Record<string, BossOutcomeStat>
   round?: RaidRound
   draft: Draft | null
   hit: PracticeHit | null

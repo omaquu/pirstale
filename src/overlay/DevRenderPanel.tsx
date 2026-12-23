@@ -1,4 +1,6 @@
-import { useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import type { BossOutcomeStat } from '../cards/card'
+import { bossRewardsFor, officialRaidBosses } from '../cards/raidBosses.mjs'
 import { isBrowserLocalTable, setWorkshopAdminAccess, tableUrl, workshopFetch } from '../cards/practice'
 import { getCasinoHallSettings } from '../player/casino/casinoHallSettings'
 import {
@@ -167,6 +169,24 @@ export function DevRenderPanel({ embedded = false, referenceWater = false, sea =
   }
 
   const toggleSection = (key: string) => setOpenSections((prev) => ({ ...prev, [key]: !prev[key] }))
+  const [bossStats, setBossStats] = useState<Record<string, BossOutcomeStat> | null>(null)
+  const [bossRulesSnap, setBossRulesSnap] = useState<unknown>(undefined)
+  const [statsLoading, setStatsLoading] = useState(false)
+  const loadBossStats = useCallback(async () => {
+    setStatsLoading(true)
+    try {
+      const res = await workshopFetch('?snapshot=1')
+      if (!res.ok) return
+      const json = await res.json() as { bossStats?: Record<string, BossOutcomeStat>; rules?: { bosses?: unknown } }
+      setBossStats(json.bossStats ?? {})
+      setBossRulesSnap(json.rules?.bosses)
+    } catch { /* ignore */ } finally {
+      setStatsLoading(false)
+    }
+  }, [])
+  useEffect(() => {
+    if (openSections.bossStats && bossStats === null) void loadBossStats()
+  }, [openSections.bossStats, bossStats, loadBossStats])
 
   return (
     <aside className={`dev-render-panel${embedded ? ' embedded' : ''}`} aria-label="Dev-grafiikkasäädöt">
@@ -1471,6 +1491,41 @@ export function DevRenderPanel({ embedded = false, referenceWater = false, sea =
                   </label>
                 </>
               )}
+            </DevSection>
+          )}
+
+          {!casino && (
+            <DevSection
+              title="📊 Bossitilastot (Voitot / Tappiot)"
+              open={Boolean(openSections.bossStats)}
+              onToggle={() => toggleSection('bossStats')}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                <span style={{ fontSize: 11, opacity: 0.78 }}>Bossi voitti / Pelaajat voitti · kultapalkinto</span>
+                <button type="button" className="dev-reset-btn" style={{ padding: '2px 8px', fontSize: 11, width: 'auto' }} disabled={statsLoading} onClick={() => void loadBossStats()}>
+                  {statsLoading ? '…' : '↻ Päivitä'}
+                </button>
+              </div>
+              <div style={{ display: 'grid', gap: 4, fontSize: 11.5 }}>
+                {Object.values(officialRaidBosses).filter((b) => b.id !== 'jackpot').map((boss) => {
+                  const st = bossStats?.[boss.id]
+                  const bw = st?.bossWins ?? 0
+                  const pw = st?.partyWins ?? 0
+                  const tot = bw + pw
+                  const pct = tot > 0 ? Math.round((bw / tot) * 100) : null
+                  const rew = bossRewardsFor(bossRulesSnap, boss.id)
+                  return (
+                    <div key={boss.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 6, borderBottom: '1px solid #ffffff14', paddingBottom: 3 }}>
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{boss.name}</span>
+                      <span style={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
+                        {tot > 0 ? <><b style={{ color: '#ff9ea8' }}>{bw}</b>/<b style={{ color: '#9ef2b8' }}>{pw}</b> ({pct}%)</> : <span style={{ opacity: 0.55 }}>0/0</span>}
+                        {' · '}
+                        <span style={{ color: '#ffe3a3' }}>{rew.goldReward}🪙</span>
+                      </span>
+                    </div>
+                  )
+                })}
+              </div>
             </DevSection>
           )}
 

@@ -487,3 +487,76 @@ test('auction house supports 12-month buy-now (heroes + gear), 7/14/30d timed bi
   await engine.reconcile(Date.now())
   assert.equal(ledger.get(seller).heroes.some((r) => r.hero.id === secondHero.id), true)
 })
+
+test('deferred nextBoss reports actual future arrival time and open_raid advances bossHour to avoid duplicate spawn', async (t) => {
+  const start = Date.UTC(2026, 11, 4, 12)
+  const boundary = start + bossHourMs
+  const afterBoundary = boundary + 20 * 60_000
+  let state = {
+    ...makeInitialTableState(start + 600001),
+    lastDungeonEndedAt: afterBoundary - 60_000, // dungeon ended 1 min ago -> 4 min left in 5-min buffer
+  }
+  const pubDeferred = publicTableState(state, afterBoundary)
+  assert.equal(pubDeferred.nextBoss.pending, true)
+  assert.equal(pubDeferred.nextBoss.arrivesAt, state.lastDungeonEndedAt + 300_000)
+
+  t.mock.method(Date, 'now', () => afterBoundary)
+  const engine = createWorkshopEngine({ storage: {
+    getTable: async () => state,
+    setTable: async (value) => { state = structuredClone(value) },
+  } })
+  const opened = await engine.handleRequest({
+    method: 'POST', query: new URLSearchParams('admin=1'), input: { action: 'open_raid', bossId: 'kalma' },
+  })
+  assert.equal(opened.status, 200)
+  assert.equal(state.bossHour, Math.floor(afterBoundary / bossHourMs))
+  assert.equal(opened.body.nextBoss.pending, false)
+  assert.equal(opened.body.nextBoss.arrivesAt, boundary + bossHourMs)
+})
+
+test('bossStats tracks boss wins and party wins across raids and supports admin reset', async (t) => {
+  const start = Date.UTC(2026, 11, 4, 14, 15)
+  t.mock.method(Date, 'now', () => start)
+  const p1 = '11111111-1111-5111-8111-111111111111'
+  const hero = { ...starterHero, id: 'h-test-1', name: 'Pihka', tier: 0, packId: 'usvavala' }
+  const profiles = new Map([[p1, normalizeProfile({
+    player: 'Testaaja',
+    gold: 5,
+    heroes: [{ hero, draft: { ...starterDraft, player: 'Testaaja', hero, weapon: null }, condition: { ...freshCondition } }],
+    active: hero.id,
+  })]])
+  let state = makeInitialTableState(start)
+  const engine = createWorkshopEngine({ storage: {
+    getTable: async () => state,
+    setTable: async (value) => { state = structuredClone(value) },
+    getProfile: async (key) => profiles.get(key) ?? null,
+    setProfile: async (key, value) => { profiles.set(key, value) },
+  } })
+
+  // Open a Kalma raid, join with 1 player, start battle, and reconcile past battle end
+  await engine.handleRequest({ method: 'POST', query: new URLSearchParams('admin=1'), input: { action: 'open_raid', bossId: 'kalma' } })
+  const joined = await engine.handleRequest({
+    method: 'POST', query: new URLSearchParams('join=1'),
+    input: { ...profiles.get(p1).heroes[0].draft, profile: p1, generation: 1 }, actorProfile: p1,
+  })
+  assert.equal(joined.status, 200)
+  const battle = await engine.handleRequest({ method: 'POST', query: new URLSearchParams('admin=1'), input: { action: 'start_battle' } })
+  assert.equal(battle.status, 200)
+  const expectedWinner = battle.body.round.winner
+  assert.ok(expectedWinner === 'boss' || expectedWinner === 'party')
+
+  const settled = await engine.reconcile(battle.body.round.phaseEndsAt + 100)
+  assert.equal(settled.round.phase, 'REWARD')
+  assert.equal(settled.bossStats.kalma.bossWins + settled.bossStats.kalma.partyWins, 1)
+  assert.equal(settled.bossStats.kalma[expectedWinner === 'boss' ? 'bossWins' : 'partyWins'], 1)
+  assert.equal(settled.bossStats.kalma.totalPlayers, 1)
+
+  const adminView = await engine.handleRequest({ method: 'GET', query: new URLSearchParams('admin=1') })
+  assert.equal(adminView.status, 200)
+  assert.equal(adminView.body.bossStats.kalma.totalPlayers, 1)
+
+  // Reset single boss stat
+  const reset = await engine.handleRequest({ method: 'POST', query: new URLSearchParams('admin=1'), input: { action: 'reset_boss_stats', bossId: 'kalma' } })
+  assert.equal(reset.status, 200)
+  assert.equal(state.bossStats.kalma, undefined)
+})

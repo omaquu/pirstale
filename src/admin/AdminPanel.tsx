@@ -1,7 +1,7 @@
 import { packRelease } from '../cards/packRelease.mjs'
 import { bossBalanceFor, bossRewardsFor, isOfficialRaidBoss, liveRaidBossId, officialRaidBosses, officialRaidBossId, validateBossRules } from '../cards/raidBosses.mjs'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { BossKind, PracticeTable } from '../cards/card'
+import type { BossKind, BossOutcomeStat, PracticeTable } from '../cards/card'
 import { setWorkshopAdminAccess, tableUrl, workshopFetch } from '../cards/practice'
 import { AdminCatalog } from './AdminCatalog'
 import { AdminOverlayControls, LootboxScheduleCard } from './AdminOverlayControls'
@@ -32,6 +32,7 @@ type BossSummary = {
 export type AdminPayload = {
   table: PracticeTable
   bosses: BossSummary[]
+  bossStats?: Record<string, BossOutcomeStat>
   profiles: AdminPlayerSummary[]
   playerModeration?: boolean
   rules?: GameRules
@@ -235,8 +236,11 @@ function Panel() {
   const timerLabel = round?.phase === 'PLAY_CARD' && round.phaseEndsAt > 0
     ? `Liittyminen auki · Taistelu alkaa ${formatCountdown(round.phaseEndsAt - nowMs)}`
     : nextBossInfo
-      ? `Seuraava bossi: ${bossNameOf(upcomingBossId)} · Ilmestyy ${formatCountdown(nextBossInfo.arrivesAt - nowMs)}`
+      ? nextBossInfo.pending && nextBossInfo.arrivesAt <= nowMs
+        ? `Seuraava bossi: ${bossNameOf(upcomingBossId)} · Saapuu pian`
+        : `Seuraava bossi: ${bossNameOf(upcomingBossId)} · Ilmestyy ${formatCountdown(nextBossInfo.arrivesAt - nowMs)}`
       : null
+  const bossStats = data?.bossStats ?? data?.table?.bossStats ?? {}
 
   const content = (
     <>
@@ -391,6 +395,17 @@ function Panel() {
                       <span>Kolikot / Rarity</span>
                       <b>{rew.goldReward} 🪙 · +{rew.rarityBonus}%</b>
                     </div>
+                    {(() => {
+                      const st = bossStats[boss.id]
+                      const total = (st?.bossWins ?? 0) + (st?.partyWins ?? 0)
+                      const bossPct = total > 0 ? Math.round(((st?.bossWins ?? 0) / total) * 100) : null
+                      return (
+                        <div>
+                          <span>Bossi / Pelaajat (voitto-%)</span>
+                          <b>{total > 0 ? `${st.bossWins} / ${st.partyWins} (${bossPct}% bossi)` : 'Ei vielä raideja'}</b>
+                        </div>
+                      )
+                    })()}
                   </div>
                   <div className="boss-el-row">
                     <div>
@@ -468,6 +483,81 @@ function Panel() {
 
       {tab === 'dev' && (
         <section className="admin-section admin-dev-wrap">
+          <div className="boss-card" style={{ padding: '14px 16px' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 10 }}>
+              <div>
+                <h2 style={{ margin: 0 }}>📊 Bossien voitto- ja tappiotilasto</h2>
+                <small style={{ color: '#cbb6e4' }}>
+                  Tallentuu automaattisesti jokaisesta päättyneestä raidista reward- ja vaikeustasotasapainotusta varten.
+                </small>
+              </div>
+              <button
+                type="button"
+                disabled={busy || Object.keys(bossStats).length === 0}
+                onClick={() => {
+                  if (window.confirm('Nollataanko kaikkien bossien voitto- ja tappiotilastot?')) {
+                    void runAction('Bossitilastot nollattu.', '?admin=1', { action: 'reset_boss_stats' })
+                  }
+                }}
+              >
+                ↺ Nollaa kaikki tilastot
+              </button>
+            </div>
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+                <thead>
+                  <tr style={{ borderBottom: '1px solid #513b6e', textAlign: 'left', color: '#e6d3ff' }}>
+                    <th style={{ padding: '6px 8px' }}>Bossi</th>
+                    <th style={{ padding: '6px 8px' }}>Raidit</th>
+                    <th style={{ padding: '6px 8px' }}>Bossi voitti</th>
+                    <th style={{ padding: '6px 8px' }}>Pelaajat voitti</th>
+                    <th style={{ padding: '6px 8px' }}>Bossin voitto-%</th>
+                    <th style={{ padding: '6px 8px' }}>Ø Pelaajia</th>
+                    <th style={{ padding: '6px 8px' }}>Rewardit (🪙 · varuste · hahmo)</th>
+                    <th style={{ padding: '6px 8px' }}></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {bosses.filter(b => b.id !== 'jackpot').map(boss => {
+                    const st = bossStats[boss.id]
+                    const bossWins = st?.bossWins ?? 0
+                    const partyWins = st?.partyWins ?? 0
+                    const total = bossWins + partyWins
+                    const bossPct = total > 0 ? Math.round((bossWins / total) * 100) : null
+                    const avgPlayers = total > 0 ? ((st?.totalPlayers ?? 0) / total).toFixed(1) : '–'
+                    const rew = bossRewardsFor(data?.rules?.bosses, boss.id)
+                    return (
+                      <tr key={boss.id} style={{ borderBottom: '1px solid #35254b' }}>
+                        <td style={{ padding: '6px 8px', fontWeight: 600 }}>{boss.name}</td>
+                        <td style={{ padding: '6px 8px' }}>{total}</td>
+                        <td style={{ padding: '6px 8px', color: '#ff9ea8' }}>{bossWins}</td>
+                        <td style={{ padding: '6px 8px', color: '#9ef2b8' }}>{partyWins}</td>
+                        <td style={{ padding: '6px 8px', fontWeight: 700, color: bossPct === null ? '#9987b3' : bossPct >= 60 ? '#ff9ea8' : bossPct <= 30 ? '#9ef2b8' : '#ffe3a3' }}>
+                          {bossPct !== null ? `${bossPct} %` : '–'}
+                        </td>
+                        <td style={{ padding: '6px 8px' }}>{avgPlayers}</td>
+                        <td style={{ padding: '6px 8px', color: '#d8c5ee' }}>
+                          {rew.goldReward} 🪙 · {rew.equipDropMult.toFixed(2)}× · {rew.heroDropMult.toFixed(2)}× (+{rew.rarityBonus}%)
+                        </td>
+                        <td style={{ padding: '6px 8px', textAlign: 'right' }}>
+                          {total > 0 && (
+                            <button
+                              type="button"
+                              disabled={busy}
+                              style={{ padding: '3px 8px', fontSize: 11.5 }}
+                              onClick={() => void runAction(`Tilasto nollattu: ${boss.name}`, '?admin=1', { action: 'reset_boss_stats', bossId: boss.id })}
+                            >
+                              Nollaa
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
           <div className="admin-dev-head">
             <h2>Dev-demopöytä</h2>
             <a href={devDemoUrl} target="_blank" rel="noopener noreferrer">Avaa omassa välilehdessä ↗</a>

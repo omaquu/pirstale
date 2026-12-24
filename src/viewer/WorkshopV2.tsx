@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { assembleCard, type PracticeTable } from '../cards/card'
 import {
   backgrounds,
@@ -80,6 +80,16 @@ export default function WorkshopV2({
   const [trashingTorn, setTrashingTorn] = useState(false)
   const heroRef = useRef<HTMLDivElement>(null)
   const previewRef = useRef<HTMLDivElement>(null)
+  const fusionStageRef = useRef<HTMLDivElement>(null)
+  const baseSlotRef = useRef<HTMLDivElement>(null)
+  const sacSlotRef = useRef<HTMLDivElement>(null)
+  const resultSlotRef = useRef<HTMLDivElement>(null)
+  const [arcGeom, setArcGeom] = useState<{
+    w: number; h: number
+    x1Top: number; y1Top: number
+    x1Bot: number; y1Bot: number
+    x2: number; y2Top: number; y2Bot: number
+  } | null>(null)
   const autoRefreshTriggeredRef = useRef<string | null>(null)
 
   const pendingUpgrade = state?.pendingUpgrade ?? null
@@ -117,6 +127,54 @@ export default function WorkshopV2({
     () => (activeDraft ? assembleCard(activeDraft, activeCondition) : null),
     [activeDraft, activeCondition],
   )
+
+  // Measure exact pixel anchor points from Base & Sacrifice right edges directly into Result card left edge!
+  useLayoutEffect(() => {
+    const stage = fusionStageRef.current
+    if (!stage) {
+      setArcGeom(null)
+      return
+    }
+    const measure = () => {
+      const s = fusionStageRef.current
+      const b = baseSlotRef.current
+      const sc = sacSlotRef.current
+      const r = resultSlotRef.current
+      if (!s || !b || !sc || !r) {
+        setArcGeom(null)
+        return
+      }
+      const sr = s.getBoundingClientRect()
+      const br = b.getBoundingClientRect()
+      const scr = sc.getBoundingClientRect()
+      const rr = r.getBoundingClientRect()
+      if (sr.width < 40 || sr.height < 40 || rr.width < 40) return
+      setArcGeom({
+        w: Math.round(sr.width),
+        h: Math.round(sr.height),
+        x1Top: br.right - sr.left - 2,
+        y1Top: br.top + br.height * 0.5 - sr.top,
+        x1Bot: scr.right - sr.left - 2,
+        y1Bot: scr.top + scr.height * 0.5 - sr.top,
+        x2: rr.left - sr.left + 2,
+        y2Top: rr.top + rr.height * 0.44 - sr.top,
+        y2Bot: rr.top + rr.height * 0.56 - sr.top,
+      })
+    }
+    measure()
+    const raf = window.requestAnimationFrame(measure)
+    const ro = new ResizeObserver(measure)
+    ro.observe(stage)
+    if (baseSlotRef.current) ro.observe(baseSlotRef.current)
+    if (sacSlotRef.current) ro.observe(sacSlotRef.current)
+    if (resultSlotRef.current) ro.observe(resultSlotRef.current)
+    window.addEventListener('resize', measure)
+    return () => {
+      window.cancelAnimationFrame(raf)
+      ro.disconnect()
+      window.removeEventListener('resize', measure)
+    }
+  }, [subTab, activeHeroId, sacrificeId, pendingUpgrade])
 
   const [favoriteIds, setFavoriteIds] = useState<string[]>(() => loadCollection().favorites ?? [])
   useEffect(() => {
@@ -840,14 +898,14 @@ export default function WorkshopV2({
               )
             })() : activeCard && activeRow ? (
               <>
-                <div className="wv2-fusion-stage">
+                <div className="wv2-fusion-stage" ref={fusionStageRef}>
                   {/* Left inputs: Pohjakortti (electric cyan aura) + Uhrikortti (ornate purple sacred-geometry card back) */}
                   <div className="wv2-fusion-inputs">
                     <div className="wv2-slot-block">
                       <span className="wv2-slot-caption">Pohjakortti</span>
                       <div className="wv2-slot-halo-wrap">
                         <div className="wv2-slot-runering is-cyan" aria-hidden="true" />
-                        <div className="wv2-input-card is-base">
+                        <div className="wv2-input-card is-base" ref={baseSlotRef}>
                           <MiniHeroCard card={activeCard} active={false} disabled />
                         </div>
                       </div>
@@ -861,6 +919,7 @@ export default function WorkshopV2({
                       <div className="wv2-slot-halo-wrap">
                         <div className="wv2-slot-runering is-violet" aria-hidden="true" />
                         <div
+                          ref={sacSlotRef}
                           className={`wv2-input-card is-sacrifice ${dragOverSac ? 'is-drop-hover' : ''} ${selectedSacrifice ? 'is-filled' : ''}`}
                           onDragOver={(e) => { e.preventDefault(); setDragOverSac(true) }}
                           onDragLeave={() => setDragOverSac(false)}
@@ -920,66 +979,98 @@ export default function WorkshopV2({
                     </div>
                   </div>
 
-                  {/* Electrified golden/cyan/violet SVG energy beams + crackling lightning bolts + glowing arrowheads */}
-                  <svg className={`wv2-fusion-arcs ${selectedSacrifice ? 'is-active' : ''}`} viewBox="0 0 104 320" aria-hidden="true">
-                    <defs>
-                      <linearGradient id="wv2CyanGoldArc" x1="0%" y1="0%" x2="100%" y2="0%">
-                        <stop offset="0%" stopColor="#6ce0ff" />
-                        <stop offset="45%" stopColor="#fff2be" />
-                        <stop offset="100%" stopColor="#f6c454" />
-                      </linearGradient>
-                      <linearGradient id="wv2VioletGoldArc" x1="0%" y1="0%" x2="100%" y2="0%">
-                        <stop offset="0%" stopColor="#d488ff" />
-                        <stop offset="50%" stopColor="#ffeab0" />
-                        <stop offset="100%" stopColor="#f6c454" />
-                      </linearGradient>
-                      <filter id="wv2ElectricGlow" x="-60%" y="-60%" width="220%" height="220%">
-                        <feGaussianBlur stdDeviation="3.8" result="blur" />
-                        <feMerge>
-                          <feMergeNode in="blur" />
-                          <feMergeNode in="SourceGraphic" />
-                        </feMerge>
-                      </filter>
-                    </defs>
+                  {/* Center spacer column for live-measured SVG energy beams */}
+                  <div className="wv2-fusion-arc-spacer" aria-hidden="true" />
 
-                    {/* Outer electric plasma bloom */}
-                    <path d="M 8 76 C 54 76, 46 144, 92 144" fill="none" stroke="#78dcff" strokeWidth={selectedSacrifice ? 8 : 5} opacity={selectedSacrifice ? 0.36 : 0.22} filter="url(#wv2ElectricGlow)" />
-                    <path d="M 8 244 C 54 244, 46 176, 92 176" fill="none" stroke="#d484ff" strokeWidth={selectedSacrifice ? 8 : 5} opacity={selectedSacrifice ? 0.36 : 0.22} filter="url(#wv2ElectricGlow)" />
+                  {/* Exact pixel-anchored electrified energy beams connecting directly from both left cards into the big Result card */}
+                  {arcGeom && (() => {
+                    const { w, h, x1Top, y1Top, x1Bot, y1Bot, x2, y2Top, y2Bot } = arcGeom
+                    const span = Math.max(24, x2 - Math.min(x1Top, x1Bot))
+                    const cx1 = x1Top + span * 0.56
+                    const cx2 = x2 - span * 0.44
+                    const cx1b = x1Bot + span * 0.56
+                    const tipX = x2 - 2
+                    const topPath = `M ${x1Top} ${y1Top} C ${cx1} ${y1Top}, ${cx2} ${y2Top}, ${tipX - 6} ${y2Top}`
+                    const botPath = `M ${x1Bot} ${y1Bot} C ${cx1b} ${y1Bot}, ${cx2} ${y2Bot}, ${tipX - 6} ${y2Bot}`
+                    const lerp = (a: number, b: number, t: number) => a + (b - a) * t
+                    const topBolt = `M ${x1Top} ${y1Top} L ${lerp(x1Top, tipX, 0.22)} ${lerp(y1Top, y2Top, 0.12) - 5} L ${lerp(x1Top, tipX, 0.42)} ${lerp(y1Top, y2Top, 0.36) + 7} L ${lerp(x1Top, tipX, 0.62)} ${lerp(y1Top, y2Top, 0.66) - 6} L ${lerp(x1Top, tipX, 0.82)} ${lerp(y1Top, y2Top, 0.9) + 4} L ${tipX - 6} ${y2Top}`
+                    const botBolt = `M ${x1Bot} ${y1Bot} L ${lerp(x1Bot, tipX, 0.22)} ${lerp(y1Bot, y2Bot, 0.12) + 5} L ${lerp(x1Bot, tipX, 0.42)} ${lerp(y1Bot, y2Bot, 0.36) - 7} L ${lerp(x1Bot, tipX, 0.62)} ${lerp(y1Bot, y2Bot, 0.66) + 6} L ${lerp(x1Bot, tipX, 0.82)} ${lerp(y1Bot, y2Bot, 0.9) - 4} L ${tipX - 6} ${y2Bot}`
+                    return (
+                      <svg
+                        className={`wv2-fusion-arcs is-measured ${selectedSacrifice ? 'is-active' : ''}`}
+                        viewBox={`0 0 ${w} ${h}`}
+                        width={w}
+                        height={h}
+                        aria-hidden="true"
+                      >
+                        <defs>
+                          <linearGradient id="wv2CyanGoldArc" x1="0%" y1="0%" x2="100%" y2="0%">
+                            <stop offset="0%" stopColor="#6ce0ff" />
+                            <stop offset="45%" stopColor="#fff2be" />
+                            <stop offset="100%" stopColor="#f6c454" />
+                          </linearGradient>
+                          <linearGradient id="wv2VioletGoldArc" x1="0%" y1="0%" x2="100%" y2="0%">
+                            <stop offset="0%" stopColor="#d488ff" />
+                            <stop offset="50%" stopColor="#ffeab0" />
+                            <stop offset="100%" stopColor="#f6c454" />
+                          </linearGradient>
+                          <filter id="wv2ElectricGlow" x="-60%" y="-60%" width="220%" height="220%">
+                            <feGaussianBlur stdDeviation="3.8" result="blur" />
+                            <feMerge>
+                              <feMergeNode in="blur" />
+                              <feMergeNode in="SourceGraphic" />
+                            </feMerge>
+                          </filter>
+                        </defs>
 
-                    {/* Core glowing energy streams */}
-                    <path d="M 8 76 C 54 76, 46 144, 92 144" fill="none" stroke="url(#wv2CyanGoldArc)" strokeWidth={selectedSacrifice ? 3 : 2.3} filter="url(#wv2ElectricGlow)" />
-                    <path d="M 8 244 C 54 244, 46 176, 92 176" fill="none" stroke="url(#wv2VioletGoldArc)" strokeWidth={selectedSacrifice ? 3 : 2.3} filter="url(#wv2ElectricGlow)" />
+                        {/* Outer electric plasma bloom */}
+                        <path d={topPath} fill="none" stroke="#78dcff" strokeWidth={selectedSacrifice ? 9 : 6} opacity={selectedSacrifice ? 0.38 : 0.24} filter="url(#wv2ElectricGlow)" />
+                        <path d={botPath} fill="none" stroke="#d484ff" strokeWidth={selectedSacrifice ? 9 : 6} opacity={selectedSacrifice ? 0.38 : 0.24} filter="url(#wv2ElectricGlow)" />
 
-                    {/* Crackling jagged lightning arcs flickering along both channels */}
-                    <path className="wv2-lightning-bolt" d="M 8 76 L 26 71 L 36 86 L 52 96 L 62 122 L 76 135 L 90 144" fill="none" stroke="#dff8ff" strokeWidth={selectedSacrifice ? 1.9 : 1.3} filter="url(#wv2ElectricGlow)" />
-                    <path className="wv2-lightning-bolt is-bot" d="M 8 244 L 25 236 L 38 220 L 50 208 L 64 190 L 78 182 L 90 176" fill="none" stroke="#f7dcff" strokeWidth={selectedSacrifice ? 1.9 : 1.3} filter="url(#wv2ElectricGlow)" />
+                        {/* Core glowing energy streams */}
+                        <path d={topPath} fill="none" stroke="url(#wv2CyanGoldArc)" strokeWidth={selectedSacrifice ? 3.2 : 2.5} filter="url(#wv2ElectricGlow)" />
+                        <path d={botPath} fill="none" stroke="url(#wv2VioletGoldArc)" strokeWidth={selectedSacrifice ? 3.2 : 2.5} filter="url(#wv2ElectricGlow)" />
 
-                    {/* Fast traveling surge streaks */}
-                    <path className="wv2-arc-pulse" d="M 8 76 C 54 76, 46 144, 92 144" fill="none" stroke="#ffffff" strokeWidth={selectedSacrifice ? 2.6 : 1.8} filter="url(#wv2ElectricGlow)" />
-                    <path className="wv2-arc-pulse is-bot" d="M 8 244 C 54 244, 46 176, 92 176" fill="none" stroke="#fff2c8" strokeWidth={selectedSacrifice ? 2.6 : 1.8} filter="url(#wv2ElectricGlow)" />
+                        {/* Crackling jagged lightning arcs */}
+                        <path className="wv2-lightning-bolt" d={topBolt} fill="none" stroke="#dff8ff" strokeWidth={selectedSacrifice ? 2 : 1.4} filter="url(#wv2ElectricGlow)" />
+                        <path className="wv2-lightning-bolt is-bot" d={botBolt} fill="none" stroke="#f7dcff" strokeWidth={selectedSacrifice ? 2 : 1.4} filter="url(#wv2ElectricGlow)" />
 
-                    {/* Origin socket orbs on left cards */}
-                    <circle cx="8" cy="76" r="5" fill="#9aeaff" filter="url(#wv2ElectricGlow)" />
-                    <circle cx="8" cy="244" r="5" fill="#e6a8ff" filter="url(#wv2ElectricGlow)" />
+                        {/* Fast traveling surge streaks */}
+                        <path className="wv2-arc-pulse" d={topPath} fill="none" stroke="#ffffff" strokeWidth={selectedSacrifice ? 2.8 : 2} filter="url(#wv2ElectricGlow)" />
+                        <path className="wv2-arc-pulse is-bot" d={botPath} fill="none" stroke="#fff2c8" strokeWidth={selectedSacrifice ? 2.8 : 2} filter="url(#wv2ElectricGlow)" />
 
-                    {/* Arrowheads pointing right into the Result card (just like Kuva 3!) */}
-                    <polygon points="84,136 99,144 84,152 88,144" fill="#ffe69c" filter="url(#wv2ElectricGlow)" />
-                    <polygon points="84,168 99,176 84,184 88,176" fill="#ffe69c" filter="url(#wv2ElectricGlow)" />
+                        {/* Origin socket orbs pinned to the exact right edge of both left cards */}
+                        <circle cx={x1Top} cy={y1Top} r="5.5" fill="#9aeaff" filter="url(#wv2ElectricGlow)" />
+                        <circle cx={x1Bot} cy={y1Bot} r="5.5" fill="#e6a8ff" filter="url(#wv2ElectricGlow)" />
 
-                    {/* Traveling luminous plasma sparks */}
-                    <circle r={selectedSacrifice ? 4.4 : 3.4} fill="#ffffff" filter="url(#wv2ElectricGlow)">
-                      <animateMotion dur={selectedSacrifice ? '1.35s' : '2.2s'} repeatCount="indefinite" path="M 8 76 C 54 76, 46 144, 92 144" />
-                    </circle>
-                    <circle r={selectedSacrifice ? 4.4 : 3.4} fill="#ffe49e" filter="url(#wv2ElectricGlow)">
-                      <animateMotion dur={selectedSacrifice ? '1.35s' : '2.2s'} begin="0.65s" repeatCount="indefinite" path="M 8 244 C 54 244, 46 176, 92 176" />
-                    </circle>
-                    <circle r="2.8" fill="#8ce8ff" filter="url(#wv2ElectricGlow)">
-                      <animateMotion dur={selectedSacrifice ? '1.35s' : '2.2s'} begin="0.35s" repeatCount="indefinite" path="M 8 76 C 54 76, 46 144, 92 144" />
-                    </circle>
-                    <circle r="2.8" fill="#ebb4ff" filter="url(#wv2ElectricGlow)">
-                      <animateMotion dur={selectedSacrifice ? '1.35s' : '2.2s'} begin="1.0s" repeatCount="indefinite" path="M 8 244 C 54 244, 46 176, 92 176" />
-                    </circle>
-                  </svg>
+                        {/* Glowing arrowheads touching the exact left border of the big Result card */}
+                        <polygon
+                          points={`${tipX - 15},${y2Top - 8} ${tipX + 2},${y2Top} ${tipX - 15},${y2Top + 8} ${tipX - 10},${y2Top}`}
+                          fill="#ffe8a2"
+                          filter="url(#wv2ElectricGlow)"
+                        />
+                        <polygon
+                          points={`${tipX - 15},${y2Bot - 8} ${tipX + 2},${y2Bot} ${tipX - 15},${y2Bot + 8} ${tipX - 10},${y2Bot}`}
+                          fill="#ffe8a2"
+                          filter="url(#wv2ElectricGlow)"
+                        />
+
+                        {/* Traveling luminous plasma sparks */}
+                        <circle r={selectedSacrifice ? 4.4 : 3.4} fill="#ffffff" filter="url(#wv2ElectricGlow)">
+                          <animateMotion dur={selectedSacrifice ? '1.35s' : '2.2s'} repeatCount="indefinite" path={topPath} />
+                        </circle>
+                        <circle r={selectedSacrifice ? 4.4 : 3.4} fill="#ffe49e" filter="url(#wv2ElectricGlow)">
+                          <animateMotion dur={selectedSacrifice ? '1.35s' : '2.2s'} begin="0.65s" repeatCount="indefinite" path={botPath} />
+                        </circle>
+                        <circle r="2.8" fill="#8ce8ff" filter="url(#wv2ElectricGlow)">
+                          <animateMotion dur={selectedSacrifice ? '1.35s' : '2.2s'} begin="0.35s" repeatCount="indefinite" path={topPath} />
+                        </circle>
+                        <circle r="2.8" fill="#ebb4ff" filter="url(#wv2ElectricGlow)">
+                          <animateMotion dur={selectedSacrifice ? '1.35s' : '2.2s'} begin="1.0s" repeatCount="indefinite" path={botPath} />
+                        </circle>
+                      </svg>
+                    )
+                  })()}
 
                   {/* Right output: Empty Golden Placeholder Card until sacrifice is placed, then electrified HeroCard preview! */}
                   <div className="wv2-fusion-result">
@@ -990,6 +1081,7 @@ export default function WorkshopV2({
                         </span>
                         <div className="wv2-result-halo-wrap">
                           <div className="wv2-result-gold-ring" aria-hidden="true" />
+                          <div ref={resultSlotRef} className="wv2-result-anchor">
                           {selectedSacrifice ? (
                             <div className={`wv2-result-card-wrap is-electrified ${lastUpgrade?.succeeded ? 'is-glow-win' : ''}`}>
                               <HeroCard card={upgradedPreviewCard} fusion={fusionTick} target={previewRef} />
@@ -1013,6 +1105,7 @@ export default function WorkshopV2({
                               </div>
                             </div>
                           )}
+                          </div>
                         </div>
 
                         {statRanges && (

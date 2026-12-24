@@ -17,7 +17,8 @@ type SeriesId = 'usvavala' | 'weapons' | 'equipment'
 type StatusFilter = 'all' | 'in_binder' | 'available' | 'missing'
 
 const tierIndexOf = (tierId: string) => Math.max(0, tiers.findIndex((t) => t.id === tierId))
-const CARDS_PER_SPREAD = 12 // 6 left page (3x2) + 6 right page (3x2)
+const PER_PAGE = 12 // 4x3 collector sleeves per page (double capacity!)
+const CARDS_PER_SPREAD = PER_PAGE * 2 // 24 cards per 2-page spread
 
 export default function CardBinderV2({
   profileId,
@@ -207,8 +208,24 @@ export default function CardBinderV2({
   const totalPages = Math.max(1, Math.ceil(filteredSlots.length / CARDS_PER_SPREAD))
   const safePage = Math.min(page, totalPages - 1)
   const spread = filteredSlots.slice(safePage * CARDS_PER_SPREAD, (safePage + 1) * CARDS_PER_SPREAD)
-  const leftPage = spread.slice(0, 6)
-  const rightPage = spread.slice(6, 12)
+  const leftPage = spread.slice(0, PER_PAGE)
+  const rightPage = spread.slice(PER_PAGE, CARDS_PER_SPREAD)
+  const leftEmpties = Math.max(0, PER_PAGE - leftPage.length)
+  const rightEmpties = Math.max(0, PER_PAGE - rightPage.length)
+
+  function renderEmptySleeve(key: string) {
+    return (
+      <div key={key} className="v2-binder-pocket is-empty-sleeve" aria-hidden="true">
+        <div className="v2-binder-sleeve-frame">
+          <span className="v2-binder-sleeve-slit" />
+          <div className="v2-binder-sleeve-empty-inner">
+            <span>✦</span>
+          </div>
+          <span className="v2-binder-sleeve-glare" />
+        </div>
+      </div>
+    )
+  }
 
   function renderSlot(slot: BinderSlotItem) {
     const collected = slot.inBinderCount > 0
@@ -221,24 +238,28 @@ export default function CardBinderV2({
         key={slot.id}
         className={`v2-binder-pocket ${collected ? 'is-collected' : available ? 'is-available' : 'is-missing'}`}
       >
-        <div className="v2-binder-pocket-status">
-          {collected ? (
-            <span className="v2-pocket-badge is-green">✓ Kansiossa{slot.inBinderCount > 1 ? ` ×${slot.inBinderCount}` : ''}</span>
-          ) : available ? (
-            <span className="v2-pocket-badge is-violet">Varastossa ×{slot.inInvCount}</span>
-          ) : (
-            <span className="v2-pocket-badge is-dim">Puuttuu</span>
-          )}
-        </div>
+        <div className="v2-binder-sleeve-frame">
+          <span className="v2-binder-sleeve-slit" aria-hidden="true" />
+          <div className="v2-binder-pocket-status">
+            {collected ? (
+              <span className="v2-pocket-badge is-green">✓ Kansiossa{slot.inBinderCount > 1 ? ` ×${slot.inBinderCount}` : ''}</span>
+            ) : available ? (
+              <span className="v2-pocket-badge is-violet">Varastossa ×{slot.inInvCount}</span>
+            ) : (
+              <span className="v2-pocket-badge is-dim">Puuttuu</span>
+            )}
+          </div>
 
-        <div className="v2-binder-pocket-card">
-          {slot.kind === 'hero' ? (
-            <MiniHeroCard card={slot.card} active={false} disabled />
-          ) : (
-            <div className="collectible item-card v2-binder-gear-face" {...equipmentCardPrint(slot.item)}>
-              <EquipmentCardFace item={slot.item} state={slotLabels[slot.item.slot]} />
-            </div>
-          )}
+          <div className="v2-binder-pocket-card">
+            {slot.kind === 'hero' ? (
+              <MiniHeroCard card={slot.card} active={false} disabled />
+            ) : (
+              <div className="collectible item-card v2-binder-gear-face" {...equipmentCardPrint(slot.item)}>
+                <EquipmentCardFace item={slot.item} state={slotLabels[slot.item.slot]} />
+              </div>
+            )}
+          </div>
+          <span className="v2-binder-sleeve-glare" aria-hidden="true" />
         </div>
 
         <div className="v2-binder-pocket-actions">
@@ -397,9 +418,14 @@ export default function CardBinderV2({
             onComplete={handleFlipComplete}
           />
 
-          {/* Left Page (3x2) */}
+          {/* Left Page (4x3 = 12 translucent card sleeves) */}
           <div className="v2-binder-page is-left">
-            {leftPage.length > 0 ? leftPage.map(renderSlot) : (
+            {leftPage.length > 0 ? (
+              <>
+                {leftPage.map(renderSlot)}
+                {Array.from({ length: leftEmpties }, (_, idx) => renderEmptySleeve(`le-${idx}`))}
+              </>
+            ) : (
               <p className="v2-vault-empty-shelf" style={{ gridColumn: '1 / -1' }}>Ei kortteja tällä suodattimella.</p>
             )}
           </div>
@@ -411,9 +437,10 @@ export default function CardBinderV2({
             <span className="v2-binder-ring" />
           </div>
 
-          {/* Right Page (3x2) */}
+          {/* Right Page (4x3 = 12 translucent card sleeves) */}
           <div className="v2-binder-page is-right">
             {rightPage.map(renderSlot)}
+            {Array.from({ length: rightEmpties }, (_, idx) => renderEmptySleeve(`re-${idx}`))}
           </div>
         </div>
 

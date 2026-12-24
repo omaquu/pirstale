@@ -182,44 +182,52 @@ export function BinderPageFlip3D({
         sctx.stroke()
       }
 
-      // 3x2 translucent stitched card-binder pocket sleeves with subtle plastic sheen
-      const padL = 86
-      const padR = 44
-      const padT = 62
-      const padB = 62
-      const gapX = 28
-      const gapY = 34
-      const cellW = (W - padL - padR - gapX * 2) / 3
-      const cellH = (H - padT - padB - gapY) / 2
-      for (let row = 0; row < 2; row++) {
-        for (let col = 0; col < 3; col++) {
+      // 4x3 translucent stitched card-binder pocket sleeves with subtle plastic sheen
+      const padL = 80
+      const padR = 38
+      const padT = 54
+      const padB = 54
+      const gapX = 20
+      const gapY = 24
+      const cellW = (W - padL - padR - gapX * 3) / 4
+      const cellH = (H - padT - padB - gapY * 2) / 3
+      for (let row = 0; row < 3; row++) {
+        for (let col = 0; col < 4; col++) {
           const x = padL + col * (cellW + gapX)
           const y = padT + row * (cellH + gapY)
           sctx.save()
           sctx.beginPath()
-          sctx.roundRect(x, y, cellW, cellH, 16)
-          sctx.fillStyle = 'rgba(18, 13, 22, 0.58)'
+          sctx.roundRect(x, y, cellW, cellH, 12)
+          sctx.fillStyle = 'rgba(18, 13, 22, 0.56)'
           sctx.fill()
-          sctx.lineWidth = 3
+          sctx.lineWidth = 2.5
           sctx.strokeStyle = 'rgba(230, 190, 114, 0.48)'
+          sctx.stroke()
+
+          // Top sleeve loading slit line
+          sctx.beginPath()
+          sctx.moveTo(x + 14, y + 10)
+          sctx.lineTo(x + cellW - 14, y + 10)
+          sctx.lineWidth = 2
+          sctx.strokeStyle = 'rgba(255, 240, 206, 0.28)'
           sctx.stroke()
 
           // Inner embossed card silhouette + diagonal plastic sleeve glare
           sctx.beginPath()
-          sctx.roundRect(x + 18, y + 36, cellW - 36, cellH - 102, 12)
+          sctx.roundRect(x + 12, y + 24, cellW - 24, cellH - 58, 9)
           const cardGrad = sctx.createLinearGradient(x, y, x + cellW, y + cellH)
           cardGrad.addColorStop(0, 'rgba(62, 46, 86, 0.78)')
           cardGrad.addColorStop(0.5, 'rgba(28, 22, 44, 0.88)')
           cardGrad.addColorStop(1, 'rgba(48, 34, 68, 0.76)')
           sctx.fillStyle = cardGrad
           sctx.fill()
-          sctx.lineWidth = 2
+          sctx.lineWidth = 1.8
           sctx.strokeStyle = 'rgba(240, 204, 126, 0.42)'
           sctx.stroke()
 
           // Glossy plastic pocket diagonal reflection
           const sheen = sctx.createLinearGradient(x, y, x + cellW * 0.7, y + cellH * 0.5)
-          sheen.addColorStop(0, 'rgba(255, 248, 228, 0.14)')
+          sheen.addColorStop(0, 'rgba(255, 248, 228, 0.16)')
           sheen.addColorStop(0.5, 'rgba(255, 248, 228, 0.03)')
           sheen.addColorStop(1, 'rgba(255, 248, 228, 0)')
           sctx.fillStyle = sheen

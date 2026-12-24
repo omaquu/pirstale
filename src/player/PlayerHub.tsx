@@ -763,7 +763,9 @@ export default function PlayerHub() {
     )
     const v2BackdropSrc = tab === 'binder'
       ? `${basePath}cards/ui-v2-binder-bg.jpg`
-      : `${basePath}cards/ui-v2-backdrop.jpg`
+      : tab === 'workshop'
+        ? `${basePath}cards/ui-v2-workshop-bg.jpg`
+        : `${basePath}cards/ui-v2-backdrop.jpg`
     const isFullBleed3dTab = tab === 'slots' || tab === 'market' || tab === 'shop' || tab === 'inventory' || tab === 'hideout'
     return (
       <>
@@ -775,12 +777,27 @@ export default function PlayerHub() {
           data-layout-edit={layoutEditMode ? '1' : undefined}
         >
           <img
-            className={`v2-backdrop-img ${tab === 'binder' ? 'is-desk' : ''}`}
+            className={`v2-backdrop-img ${tab === 'binder' ? 'is-desk' : tab === 'workshop' ? 'is-workshop' : ''}`}
             src={v2BackdropSrc}
             alt=""
             aria-hidden="true"
           />
-          <div className={`v2-backdrop-vignette ${tab === 'binder' ? 'is-soft' : ''}`} aria-hidden="true" />
+          <div className={`v2-backdrop-vignette ${tab === 'binder' || tab === 'workshop' ? 'is-soft' : ''}`} aria-hidden="true" />
+          {(tab === 'binder' || tab === 'workshop') && (
+            <div className={`v2-desk-fx ${tab === 'workshop' ? 'is-workshop' : 'is-binder'}`} aria-hidden="true">
+              <div className="v2-desk-candle-glow" />
+              <div className="v2-desk-candle-glow is-secondary" />
+              <div className="v2-desk-grain-shimmer" />
+              <span className="v2-desk-mote m1" />
+              <span className="v2-desk-mote m2" />
+              <span className="v2-desk-mote m3" />
+              <span className="v2-desk-mote m4" />
+              <span className="v2-desk-mote m5" />
+              <span className="v2-desk-mote m6" />
+              <span className="v2-desk-mote m7" />
+              <span className="v2-desk-mote m8" />
+            </div>
+          )}
 
           {layoutEditMode && (
             <div className="v2-layout-edit-bar" role="region" aria-label="Asettelun muokkaus">
@@ -912,7 +929,10 @@ export default function PlayerHub() {
                       : <>🎰 Kasinon Onnenpotissa nyt <b>{activeBoost.multiplier}×</b> voittomahdollisuudet{mmss ? <> (⏳ {mmss} jäljellä)</> : ''}!</>}
                   </span>
                   {tab !== 'slots' && availableTab('slots') && (
-                    <button type="button" className="player-button" onClick={() => goTo('slots')}>🎰 Siirry Kasinoon</button>
+                    <button type="button" className="player-button" onClick={() => { goTo('slots'); setStation('machine') }}>🎰 Siirry Onnenpottiin</button>
+                  )}
+                  {tab === 'slots' && station !== 'machine' && (
+                    <button type="button" className="player-button" onClick={() => setStation('machine')}>🎰 Avaa Onnenpotti ({activeBoost.multiplier}×)</button>
                   )}
                 </div>
               )
@@ -964,7 +984,7 @@ export default function PlayerHub() {
           )}
 
           {tab !== 'battle' && (
-            <div className={`v2-fullstage ${isFullBleed3dTab ? 'is-3d-bleed' : ''} ${tab === 'binder' ? 'is-binder-bleed' : ''}`}>
+            <div className={`v2-fullstage ${isFullBleed3dTab ? 'is-3d-bleed' : ''} ${tab === 'binder' ? 'is-binder-bleed' : ''} ${tab === 'workshop' ? 'is-workshop-bleed' : ''}`}>
               {nonBattleRoomContent}
             </div>
           )}

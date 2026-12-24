@@ -286,6 +286,108 @@
 .player-hub[data-ui="v2"] .v2-backdrop-img.is-desk {
   object-position: center center;
   opacity: 0.98;
+  transform-origin: center center;
+  animation: v2DeskBreathe 16s ease-in-out infinite;
+}
+
+.player-hub[data-ui="v2"] .v2-backdrop-img.is-workshop {
+  object-position: center center;
+  opacity: 0.96;
+  transform-origin: center center;
+  animation: v2DeskBreathe 18s ease-in-out infinite;
+}
+
+/* Animated flickering candlelight, warm wood shimmer & drifting dust motes for Binder & Crafting Table desks */
+.v2-desk-fx {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.v2-desk-candle-glow {
+  position: absolute;
+  top: -12%;
+  right: -4%;
+  width: 56vw;
+  height: 56vh;
+  background: radial-gradient(ellipse at 72% 24%, rgba(255, 198, 92, 0.34) 0%, rgba(244, 152, 54, 0.16) 36%, transparent 72%);
+  mix-blend-mode: screen;
+  animation: v2CandleFlicker 4.4s ease-in-out infinite;
+}
+
+.v2-desk-candle-glow.is-secondary {
+  top: auto;
+  right: auto;
+  bottom: -14%;
+  left: -8%;
+  width: 48vw;
+  height: 48vh;
+  background: radial-gradient(ellipse at 24% 78%, rgba(255, 178, 86, 0.22) 0%, rgba(164, 98, 240, 0.14) 42%, transparent 74%);
+  animation: v2CandleFlicker 5.8s ease-in-out infinite reverse;
+}
+
+.v2-desk-fx.is-workshop .v2-desk-candle-glow {
+  background: radial-gradient(ellipse at 74% 26%, rgba(255, 188, 84, 0.3) 0%, rgba(188, 108, 255, 0.18) 40%, transparent 72%);
+}
+
+.v2-desk-fx.is-workshop .v2-desk-candle-glow.is-secondary {
+  background: radial-gradient(ellipse at 22% 76%, rgba(88, 206, 255, 0.22) 0%, rgba(248, 186, 84, 0.14) 44%, transparent 74%);
+}
+
+.v2-desk-grain-shimmer {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(122deg, transparent 20%, rgba(255, 224, 156, 0.06) 46%, rgba(255, 210, 128, 0.09) 50%, transparent 66%);
+  background-size: 240% 240%;
+  mix-blend-mode: soft-light;
+  animation: v2WoodShimmer 14s ease-in-out infinite;
+}
+
+.v2-desk-mote {
+  position: absolute;
+  width: 4px;
+  height: 4px;
+  border-radius: 999px;
+  background: radial-gradient(circle, rgba(255, 242, 198, 0.95) 0%, rgba(244, 186, 88, 0.55) 55%, transparent 100%);
+  box-shadow: 0 0 10px rgba(255, 206, 110, 0.72);
+  opacity: 0;
+  animation: v2MoteDrift 11s ease-in-out infinite;
+}
+
+.v2-desk-mote.m1 { left: 8%; top: 76%; animation-delay: 0s; animation-duration: 12s; }
+.v2-desk-mote.m2 { left: 19%; top: 34%; animation-delay: 2.1s; animation-duration: 9.8s; width: 3px; height: 3px; }
+.v2-desk-mote.m3 { left: 34%; top: 82%; animation-delay: 4.3s; animation-duration: 13.4s; }
+.v2-desk-mote.m4 { left: 52%; top: 22%; animation-delay: 1.4s; animation-duration: 10.6s; width: 5px; height: 5px; }
+.v2-desk-mote.m5 { left: 68%; top: 70%; animation-delay: 3.2s; animation-duration: 11.4s; }
+.v2-desk-mote.m6 { left: 81%; top: 28%; animation-delay: 0.8s; animation-duration: 9.2s; width: 5px; height: 5px; }
+.v2-desk-mote.m7 { left: 90%; top: 58%; animation-delay: 5.1s; animation-duration: 12.6s; width: 3px; height: 3px; }
+.v2-desk-mote.m8 { left: 74%; top: 18%; animation-delay: 2.7s; animation-duration: 8.6s; }
+
+@keyframes v2DeskBreathe {
+  0%, 100% { transform: scale(1.01) translate3d(0, 0, 0); filter: brightness(0.98); }
+  50% { transform: scale(1.035) translate3d(-4px, -3px, 0); filter: brightness(1.05); }
+}
+
+@keyframes v2CandleFlicker {
+  0%, 100% { opacity: 0.76; transform: scale(1) translate3d(0, 0, 0); }
+  22% { opacity: 0.96; transform: scale(1.04) translate3d(-6px, 4px, 0); }
+  47% { opacity: 0.72; transform: scale(0.97) translate3d(4px, -3px, 0); }
+  68% { opacity: 1; transform: scale(1.06) translate3d(-3px, 2px, 0); }
+  84% { opacity: 0.84; transform: scale(0.99) translate3d(2px, 1px, 0); }
+}
+
+@keyframes v2WoodShimmer {
+  0%, 100% { background-position: 0% 50%; opacity: 0.55; }
+  50% { background-position: 100% 50%; opacity: 1; }
+}
+
+@keyframes v2MoteDrift {
+  0% { transform: translate3d(0, 18px, 0) scale(0.6); opacity: 0; }
+  22% { opacity: 0.85; }
+  75% { opacity: 0.6; }
+  100% { transform: translate3d(28px, -72px, 0) scale(1.15); opacity: 0; }
 }
 
 .player-hub[data-ui="v2"] .v2-backdrop-vignette {
@@ -825,21 +927,31 @@
   background: rgba(232, 184, 92, 0.14);
 }
 
-/* BOOST & FEEDBACK BANNERS IN V2 */
+/* BOOST & FEEDBACK BANNERS IN V2 — fixed cleanly below top bar & above 3D scenes/iframes! */
 .player-hub[data-ui="v2"] .v2-banners {
-  position: relative;
-  z-index: 35;
+  position: fixed;
+  top: 94px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 48;
+  width: min(840px, calc(100vw - 440px));
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 6px;
-  padding: 6px 18px 0;
+  padding: 0;
   pointer-events: none;
+}
+
+.player-hub[data-ui="v2"][data-v2-tab="battle"] .v2-banners {
+  top: auto;
+  bottom: 18px;
 }
 
 .player-hub[data-ui="v2"] .v2-banners > * {
   pointer-events: auto;
-  max-width: 780px;
+  max-width: 100%;
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.72);
 }
 
 /* ==========================================================================
@@ -2360,11 +2472,18 @@
 }
 
 .v2-fullstage.is-binder-bleed {
-  padding: 146px 26px 24px;
+  padding: 104px 26px 24px clamp(232px, 16vw, 286px);
   display: flex;
   flex-direction: column;
   align-items: stretch;
   justify-content: flex-start;
+}
+
+.v2-fullstage.is-workshop-bleed {
+  padding: 100px 24px 24px clamp(232px, 16vw, 286px);
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
 }
 
 .v2-fullstage.is-3d-bleed {
@@ -2422,10 +2541,56 @@
   max-height: none !important;
 }
 
-.player-hub[data-ui="v2"] .auction-3d-overlay,
-.player-hub[data-ui="v2"] .merchant-3d-overlay {
-  padding-top: 196px !important;
+.player-hub[data-ui="v2"] .auction-3d-overlay {
+  padding: 108px 28px 22px clamp(232px, 16vw, 286px) !important;
+  width: 100% !important;
+  max-width: none !important;
   box-sizing: border-box;
+}
+
+/* Kauppa (Sirpaleiden puoti) full-bleed V2 layout: topbar below top chrome + scrollable shop book clear of left nav! */
+.player-hub[data-ui="v2"] .merchant-room-3d {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: flex-start !important;
+  justify-content: flex-start !important;
+  padding: 104px 28px 22px clamp(232px, 16vw, 286px) !important;
+  box-sizing: border-box !important;
+}
+
+.player-hub[data-ui="v2"] .merchant-3d-topbar {
+  position: relative !important;
+  z-index: 6 !important;
+  width: min(980px, 100%) !important;
+  border-radius: 12px !important;
+  border: 1px solid rgba(226, 184, 104, 0.36) !important;
+  margin-bottom: 12px !important;
+  flex-shrink: 0;
+}
+
+.player-hub[data-ui="v2"] .merchant-book-3d {
+  position: relative !important;
+  z-index: 6 !important;
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  width: min(980px, 100%) !important;
+  max-height: calc(100dvh - 208px) !important;
+  margin: 0 !important;
+  padding: 18px 20px !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  overscroll-behavior: contain;
+  pointer-events: auto !important;
+}
+
+.player-hub[data-ui="v2"] .merchant-speech-3d {
+  position: fixed !important;
+  top: auto !important;
+  bottom: 24px !important;
+  right: 26px !important;
+  left: auto !important;
+  z-index: 7 !important;
+  max-width: min(360px, 34vw) !important;
 }
 
 .player-hub[data-ui="v2"] .roulette-controls {
@@ -2444,8 +2609,10 @@
 }
 
 .player-hub[data-ui="v2"] .wv2-root {
-  max-width: 1680px;
-  margin: 0 auto;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  flex: 1;
 }
 
 .v2-top-right {

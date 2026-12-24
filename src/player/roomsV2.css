@@ -12,12 +12,12 @@
 .v2-vault-room {
   position: relative;
   z-index: 16;
-  min-height: calc(100dvh - 38px);
+  min-height: 100dvh;
   width: 100%;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: 176px 34px 20px;
+  padding: 106px 28px 20px clamp(232px, 16vw, 286px);
   gap: 14px;
   box-sizing: border-box;
   background: transparent;
@@ -133,18 +133,66 @@
   transform-origin: right bottom;
 }
 
+.v2-vault-shelf-wrap {
+  position: relative;
+  width: 100%;
+  display: flex;
+  align-items: center;
+}
+
+.v2-vault-shelf-arrow {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-56%);
+  z-index: 18;
+  width: 38px;
+  height: 76px;
+  border-radius: 10px;
+  border: 1.5px solid rgba(242, 198, 108, 0.72);
+  background: linear-gradient(180deg, rgba(30, 20, 42, 0.92), rgba(14, 9, 22, 0.96));
+  color: #ffebb6;
+  font-size: 30px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.8), 0 0 16px rgba(242, 196, 102, 0.22);
+  transition: transform 0.16s ease, background 0.16s ease, color 0.16s ease;
+}
+
+.v2-vault-shelf-arrow:hover {
+  background: linear-gradient(180deg, #e7be6a, #ab7824);
+  color: #160f1e;
+  transform: translateY(-56%) scale(1.07);
+}
+
+.v2-vault-shelf-arrow.is-left { left: 6px; }
+.v2-vault-shelf-arrow.is-right { right: 6px; }
+
 .v2-vault-pedestals {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
+  flex-wrap: nowrap;
+  justify-content: flex-start;
   align-items: flex-end;
-  gap: 22px;
-  padding: 16px 14px 6px;
-  min-height: 268px;
+  gap: 20px;
+  width: 100%;
+  padding: 20px 52px 8px;
+  min-height: 278px;
+  overflow-x: auto;
+  overflow-y: visible;
+  scroll-behavior: smooth;
+  scrollbar-width: none;
+  perspective: 900px;
+}
+
+.v2-vault-pedestals::-webkit-scrollbar,
+.v2-vault-rack::-webkit-scrollbar {
+  display: none;
 }
 
 .v2-vault-pedestal {
   position: relative;
+  flex: 0 0 auto;
   border: 0;
   background: transparent;
   padding: 0;
@@ -153,11 +201,36 @@
   align-items: center;
   gap: 0;
   cursor: pointer;
-  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  perspective: 720px;
 }
 
 .v2-vault-pedestal:hover {
-  transform: translateY(-10px) scale(1.05);
+  transform: translateY(-10px) scale(1.04);
+  z-index: 12;
+}
+
+.v2-parallax-card {
+  position: relative;
+  overflow: hidden;
+  transform: rotateX(var(--px-rx, 0deg)) rotateY(var(--px-ry, 0deg));
+  transform-style: preserve-3d;
+  transition: transform 0.14s ease-out, box-shadow 0.2s ease;
+  will-change: transform;
+}
+
+.v2-parallax-glare {
+  position: absolute;
+  inset: 0;
+  z-index: 12;
+  pointer-events: none;
+  border-radius: inherit;
+  opacity: var(--px-go, 0);
+  transition: opacity 0.22s ease;
+  background:
+    radial-gradient(circle 130px at var(--px-gx, 50%) var(--px-gy, 50%), rgba(255, 246, 212, 0.42) 0%, rgba(188, 136, 255, 0.18) 38%, transparent 74%),
+    linear-gradient(125deg, transparent 22%, rgba(255, 232, 168, 0.2) 48%, rgba(144, 216, 255, 0.16) 56%, transparent 78%);
+  mix-blend-mode: screen;
 }
 
 .v2-vault-pedestal-card {
@@ -207,18 +280,25 @@
 
 .v2-vault-rack {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
+  flex-wrap: nowrap;
+  justify-content: flex-start;
   align-items: flex-end;
   gap: 14px;
-  padding: 20px 16px 10px;
-  min-height: 268px;
+  width: 100%;
+  padding: 24px 52px 10px;
+  min-height: 278px;
+  overflow-x: auto;
+  overflow-y: visible;
+  scroll-behavior: smooth;
+  scrollbar-width: none;
   background: linear-gradient(180deg, transparent 58%, rgba(42, 26, 14, 0.88) 76%, rgba(28, 17, 9, 0.96) 100%);
   border-radius: 10px 10px 0 0;
+  perspective: 900px;
 }
 
 .v2-vault-rack-slot {
   position: relative;
+  flex: 0 0 auto;
   border: 0;
   background: transparent;
   padding: 0;
@@ -227,14 +307,26 @@
   align-items: center;
   gap: 7px;
   cursor: pointer;
-  transform: rotateX(-11deg);
+  transform: rotateX(-9deg);
   transform-origin: center bottom;
   transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  perspective: 720px;
 }
 
 .v2-vault-rack-slot:hover {
-  transform: rotateX(0deg) translateY(-10px) scale(1.07);
-  z-index: 8;
+  transform: rotateX(0deg) translateY(-10px) scale(1.06);
+  z-index: 12;
+}
+
+.v2-vault-reset-btn {
+  border-radius: 8px;
+  border: 1px solid rgba(242, 134, 134, 0.55);
+  background: rgba(112, 28, 36, 0.75);
+  color: #ffdada;
+  padding: 5px 10px;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
 }
 
 .v2-vault-rack-card {
@@ -526,13 +618,13 @@
    ========================================================================== */
 .v2-binder-desk {
   position: relative;
-  width: min(1800px, calc(100vw - 64px));
-  min-height: calc(100dvh - 208px);
+  width: 100%;
+  max-width: 1840px;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 0 0 14px;
+  padding: 0 0 18px;
   border-radius: 0;
   background: transparent;
   border: 0;
@@ -623,13 +715,13 @@
 
 .v2-binder-cover {
   position: relative;
-  flex: 1;
+  flex: 0 0 auto;
   border-radius: 18px;
   border: 14px solid #2b1b12;
   outline: 2px solid rgba(226, 184, 104, 0.48);
   background:
     radial-gradient(ellipse 80% 70% at 50% 48%, #3c2618 0%, #24160e 74%, #180e09 100%);
-  padding: 16px 26px 22px;
+  padding: 14px 24px 18px;
   box-shadow:
     0 28px 72px rgba(0, 0, 0, 0.88),
     0 6px 0 #160d08,
@@ -637,7 +729,7 @@
     inset 0 0 42px rgba(0, 0, 0, 0.72);
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
 }
 
 /* Ornate antique brass corner brackets on the 4 corners of the leather cover */
@@ -734,9 +826,9 @@
 
 .v2-binder-spread {
   position: relative;
-  flex: 1;
+  flex: 0 0 auto;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 54px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) 48px minmax(0, 1fr);
   gap: 0;
   align-items: stretch;
   perspective: 2400px;
@@ -786,9 +878,11 @@
 
 .v2-binder-page {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
-  padding: 18px 20px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-content: start;
+  align-items: start;
+  gap: 10px 9px;
+  padding: 14px 16px;
   border-radius: 10px;
   border: 1px solid rgba(226, 184, 104, 0.42);
   background-color: #c9b796;
@@ -875,16 +969,85 @@
 .v2-binder-pocket {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  padding: 10px;
-  border-radius: 12px;
-  border: 1.5px solid rgba(226, 184, 104, 0.28);
-  background: linear-gradient(180deg, rgba(24, 17, 26, 0.8), rgba(14, 10, 16, 0.88));
-  box-shadow: inset 0 1px 0 rgba(255, 240, 210, 0.12), 0 6px 16px rgba(0, 0, 0, 0.38);
+  align-items: stretch;
+  gap: 5px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+/* Realistic heat-welded translucent PVC collector sleeve pocket tightly hugging the 512:720 card */
+.v2-binder-sleeve-frame {
+  position: relative;
+  width: 100%;
+  padding: 11px 6px 6px;
+  box-sizing: border-box;
+  border-radius: 10px;
+  border: 1.5px solid rgba(232, 198, 134, 0.34);
+  background:
+    linear-gradient(180deg, rgba(255, 250, 238, 0.12) 0%, rgba(16, 12, 22, 0.56) 14%, rgba(12, 9, 18, 0.72) 100%);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 244, 218, 0.08),
+    inset 0 1px 0 rgba(255, 252, 240, 0.28),
+    0 5px 14px rgba(0, 0, 0, 0.38);
+  overflow: hidden;
+}
+
+/* Stitched heat-weld dashed rim inside the plastic pocket */
+.v2-binder-sleeve-frame::before {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border-radius: 7px;
+  border: 1px dashed rgba(240, 214, 164, 0.22);
+  pointer-events: none;
+  z-index: 4;
+}
+
+/* Top card-insertion slit notch */
+.v2-binder-sleeve-slit {
+  position: absolute;
+  top: 4px;
+  left: 16%;
+  right: 16%;
+  height: 3px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent, rgba(255, 248, 226, 0.45) 22%, rgba(255, 248, 226, 0.62) 50%, rgba(255, 248, 226, 0.45) 78%, transparent);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
+  pointer-events: none;
+  z-index: 5;
+}
+
+/* Glossy diagonal plastic sleeve reflection */
+.v2-binder-sleeve-glare {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 6;
+  background:
+    linear-gradient(128deg, rgba(255, 252, 244, 0.16) 0%, rgba(255, 252, 244, 0.04) 28%, transparent 46%, rgba(255, 248, 232, 0.07) 68%, transparent 82%);
+}
+
+.v2-binder-pocket.is-empty-sleeve .v2-binder-sleeve-frame {
+  opacity: 0.52;
+  background: linear-gradient(180deg, rgba(255, 248, 232, 0.08), rgba(20, 14, 18, 0.3));
+}
+
+.v2-binder-sleeve-empty-inner {
+  width: 100%;
+  aspect-ratio: 512 / 720;
+  border-radius: 7px;
+  border: 1px dashed rgba(232, 198, 134, 0.24);
+  display: grid;
+  place-items: center;
+  color: rgba(232, 198, 134, 0.28);
+  font-size: 22px;
 }
 
 .v2-binder-pocket-card {
+  position: relative;
+  z-index: 2;
   width: 100%;
   display: flex;
   align-items: center;
@@ -894,7 +1057,7 @@
 /* Guarantee full crisp 512:720 card aspect ratio for MiniHeroCard & Equipment cards even before workshop.css loads! */
 .v2-binder-pocket-card .item-card-wrap {
   width: 100%;
-  max-width: 230px;
+  max-width: 185px;
   margin: 0 auto;
   display: block;
 }
@@ -978,32 +1141,37 @@
 
 .v2-binder-pocket-card .v2-binder-gear-face {
   width: 100% !important;
-  max-width: 230px !important;
+  max-width: 185px !important;
   aspect-ratio: 512 / 720;
   margin: 0 auto !important;
 }
 
 .v2-binder-pocket-status {
-  width: 100%;
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  z-index: 8;
   display: flex;
   justify-content: flex-end;
+  pointer-events: none;
 }
 
 .v2-binder-pocket-actions {
   width: 100%;
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
+  flex-wrap: wrap;
   gap: 4px;
-  margin-top: auto;
+  margin-top: 0;
 }
 
-.v2-binder-pocket.is-collected {
-  border-color: rgba(114, 224, 152, 0.42);
+.v2-binder-pocket.is-collected .v2-binder-sleeve-frame {
+  border-color: rgba(114, 224, 152, 0.55);
 }
 
-.v2-binder-pocket.is-available {
-  border-color: rgba(188, 124, 255, 0.68);
-  box-shadow: 0 0 18px rgba(168, 98, 255, 0.28);
+.v2-binder-pocket.is-available .v2-binder-sleeve-frame {
+  border-color: rgba(188, 124, 255, 0.78);
+  box-shadow: 0 0 16px rgba(168, 98, 255, 0.34);
 }
 
 .v2-binder-pocket.is-missing .v2-binder-pocket-card {
@@ -1011,44 +1179,37 @@
   opacity: 0.62;
 }
 
-.v2-binder-pocket-status {
-  display: flex;
-  justify-content: flex-end;
-}
-
 .v2-pocket-badge {
-  font-size: 9.5px;
+  font-size: 9px;
   font-weight: 800;
   padding: 2px 6px;
   border-radius: 999px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.72);
 }
 
-.v2-pocket-badge.is-green { background: rgba(42, 134, 78, 0.78); color: #dcffea; }
-.v2-pocket-badge.is-violet { background: rgba(114, 62, 184, 0.85); color: #f4e6ff; }
-.v2-pocket-badge.is-dim { background: rgba(255, 255, 255, 0.1); color: #a79c8e; }
+.v2-pocket-badge.is-green { background: rgba(34, 126, 68, 0.92); color: #dcffea; }
+.v2-pocket-badge.is-violet { background: rgba(114, 62, 184, 0.94); color: #f4e6ff; }
+.v2-pocket-badge.is-dim { background: rgba(20, 16, 26, 0.86); color: #b5a99b; }
 
 .v2-binder-gear-face {
   width: 100% !important;
   pointer-events: none;
 }
 
-.v2-binder-pocket-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin-top: auto;
-}
-
 .v2-pocket-btn {
-  width: 100%;
-  padding: 4px 6px;
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 4px 5px;
   border-radius: 6px;
   border: 1px solid rgba(255, 255, 255, 0.16);
-  background: rgba(34, 26, 44, 0.88);
+  background: rgba(24, 18, 34, 0.92);
   color: #ebe4f9;
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 700;
   cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .v2-pocket-btn.is-gold {
@@ -1081,6 +1242,28 @@
   overflow: hidden;
 }
 
+.player-hub[data-ui="v2"] .auction-3d-overlay > .auction-house-wings {
+  width: 100% !important;
+  max-width: none !important;
+  margin: 0 !important;
+}
+
+.player-hub[data-ui="v2"] .auction-topbar-row {
+  width: 100%;
+  box-sizing: border-box;
+  background: linear-gradient(180deg, rgba(18, 14, 30, 0.92), rgba(12, 9, 22, 0.88));
+  border: 1px solid rgba(226, 184, 104, 0.36);
+  padding: 9px 14px;
+  backdrop-filter: blur(10px);
+}
+
+.player-hub[data-ui="v2"] .auction-wings {
+  grid-template-columns: minmax(380px, 1.15fr) clamp(220px, 18vw, 340px) minmax(380px, 1.05fr) !important;
+  gap: 20px !important;
+  width: 100% !important;
+  align-items: stretch;
+}
+
 .player-hub[data-ui="v2"] .auction-topbar {
   background: linear-gradient(180deg, rgba(18, 14, 30, 0.94), rgba(12, 9, 22, 0.9));
   border-bottom: 1px solid rgba(226, 184, 104, 0.32);
@@ -1094,6 +1277,7 @@
   background: linear-gradient(180deg, rgba(20, 15, 34, 0.88), rgba(11, 8, 22, 0.94)) !important;
   backdrop-filter: blur(12px);
   box-shadow: 0 18px 46px rgba(0, 0, 0, 0.72);
+  padding: 16px 18px !important;
 }
 
 .player-hub[data-ui="v2"] .auction-wing-title {
@@ -1149,6 +1333,29 @@
   background: linear-gradient(180deg, rgba(20, 15, 32, 0.9), rgba(11, 8, 20, 0.95));
   backdrop-filter: blur(12px);
   box-shadow: 0 22px 54px rgba(0, 0, 0, 0.78);
+}
+
+.player-hub[data-ui="v2"] .merchant-room-3d .merchant-shelf {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fill, minmax(195px, 1fr)) !important;
+  gap: 14px !important;
+  align-items: stretch;
+}
+
+.player-hub[data-ui="v2"] .merchant-room-3d .exchange-grid {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)) !important;
+  gap: 14px !important;
+  align-items: start;
+}
+
+@media (max-width: 1360px) {
+  .v2-binder-page {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .player-hub[data-ui="v2"] .auction-wings {
+    grid-template-columns: minmax(300px, 1fr) clamp(160px, 14vw, 240px) minmax(300px, 1fr) !important;
+  }
 }
 
 @media (max-width: 1080px) {

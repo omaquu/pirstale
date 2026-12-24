@@ -1,7 +1,8 @@
-import { useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { packArt } from '../cards/artUrls'
 import { assembleCard, elements, type PracticeTable } from '../cards/card'
-import { allConsumables, heroUpgradeLevel, itemPerkText, itemTier, maxGearSlotsForTier, slotLabels, slots, starterDraft } from '../cards/equipment.mjs'
+import { allConsumables, cardStats, heroUpgradeLevel, itemPerkText, itemTier, maxGearSlotsForTier, slotLabels, slots, starterDraft } from '../cards/equipment.mjs'
+import { tiers } from '../cards/heroes.mjs'
 import { availableHeroPacks, findHeroPack, heroPacks } from '../cards/heroPacks.mjs'
 import { releasedPack } from '../cards/packRelease.mjs'
 import { isBrowserLocalTable, workshopFetch } from '../cards/practice'
@@ -17,7 +18,27 @@ import { boosterPacks, equipmentPack, findShopPack, packContents } from './tradi
 type HeroRow = NonNullable<PracticeTable['heroes']>[number]
 type VaultTab = 'heroes' | 'gear' | 'packs'
 type HeroFilter = 'all' | 'upgraded' | 'base'
-type SortMode = 'default' | 'rarity' | 'name'
+type SortMode = 'default' | 'rarity' | 'name' | 'hp' | 'attack'
+
+function onShelfCardParallaxMove(e: ReactPointerEvent<HTMLElement>) {
+  const el = e.currentTarget
+  const r = el.getBoundingClientRect()
+  if (r.width <= 0 || r.height <= 0) return
+  const nx = Math.max(-1, Math.min(1, ((e.clientX - r.left) / r.width) * 2 - 1))
+  const ny = Math.max(-1, Math.min(1, ((e.clientY - r.top) / r.height) * 2 - 1))
+  el.style.setProperty('--px-ry', `${(nx * 14).toFixed(2)}deg`)
+  el.style.setProperty('--px-rx', `${(-ny * 12).toFixed(2)}deg`)
+  el.style.setProperty('--px-gx', `${((nx + 1) * 50).toFixed(1)}%`)
+  el.style.setProperty('--px-gy', `${((ny + 1) * 50).toFixed(1)}%`)
+  el.style.setProperty('--px-go', '1')
+}
+
+function onShelfCardParallaxLeave(e: ReactPointerEvent<HTMLElement>) {
+  const el = e.currentTarget
+  el.style.setProperty('--px-ry', '0deg')
+  el.style.setProperty('--px-rx', '0deg')
+  el.style.setProperty('--px-go', '0')
+}
 
 type OwnedPackEntry = {
   key: string
@@ -60,6 +81,9 @@ export default function VaultV2({
     onSection?.(next)
   }
   const [heroFilter, setHeroFilter] = useState<HeroFilter>('all')
+  const [rarityFilter, setRarityFilter] = useState<string>('all')
+  const [elementFilter, setElementFilter] = useState<string>('all')
+  const [gearSlotFilter, setGearSlotFilter] = useState<string>('all')
   const [search, setSearch] = useState('')
   const [sortBy, setSortBy] = useState<SortMode>('default')
   const [openTarget, setOpenTarget] = useState<OwnedPackEntry | null>(null)
@@ -72,6 +96,24 @@ export default function VaultV2({
     | null
   >(null)
   const inspectHeroRef = useRef<HTMLDivElement>(null)
+  const equippedShelfRef = useRef<HTMLDivElement>(null)
+  const baseShelfRef = useRef<HTMLDivElement>(null)
+
+  const scrollShelf = (ref: React.RefObject<HTMLDivElement | null>, dir: -1 | 1) => {
+    const el = ref.current
+    if (!el) return
+    const delta = Math.max(240, Math.round(el.clientWidth * 0.72))
+    el.scrollBy({ left: dir * delta, behavior: 'smooth' })
+  }
+
+  const hasActiveFilters = Boolean(search.trim() || rarityFilter !== 'all' || elementFilter !== 'all' || gearSlotFilter !== 'all' || heroFilter !== 'all')
+  const clearFilters = () => {
+    setHeroFilter('all')
+    setRarityFilter('all')
+    setElementFilter('all')
+    setGearSlotFilter('all')
+    setSearch('')
+  }
 
   const requiresLogin = connected && !playerSession() && !isTwitchExtension() && !isBrowserLocalTable()
   const heroes = table?.heroes ?? []
@@ -79,7 +121,7 @@ export default function VaultV2({
   const personalChests = table?.personalChests ?? 0
   const showStarter = !requiresLogin && table && heroes.length === 0 && table.starterChestClaimed === false
 
-  // Split heroes into Equipped/Upgraded showcase vs Stacked Base cards
+  // Split heroes into Equipped/Upgraded showcase vs Stacked Base cards (with rarity, element & text filters)
   const { equippedHeroes, baseStacks } = useMemo(() => {
     const q = search.trim().toLowerCase()
     const equipped: { row: HeroRow; eqCount: number; upLvl: number; active: boolean }[] = []
@@ -87,6 +129,9 @@ export default function VaultV2({
 
     for (const row of heroes) {
       if (q && !row.hero.name.toLowerCase().includes(q)) continue
+      const rowTierId = tiers[row.hero.tier]?.id ?? 'common'
+      if (rarityFilter !== 'all' && rowTierId !== rarityFilter) continue
+      if (elementFilter !== 'all' && row.hero.affinity !== elementFilter) continue
       const eqCount = heroEquippedCount(row.draft)
       const upLvl = heroUpgradeLevel(row.hero)
       const active = row.hero.id === activeHeroId
@@ -107,21 +152,30 @@ export default function VaultV2({
     const sortHero = (a: HeroRow, b: HeroRow) => {
       if (sortBy === 'rarity') return b.hero.tier - a.hero.tier || a.hero.name.localeCompare(b.hero.name, 'fi')
       if (sortBy === 'name') return a.hero.name.localeCompare(b.hero.name, 'fi')
+      if (sortBy === 'hp') return cardStats(b.draft).vitality - cardStats(a.draft).vitality || b.hero.tier - a.hero.tier
+      if (sortBy === 'attack') return cardStats(b.draft).attack - cardStats(a.draft).attack || b.hero.tier - a.hero.tier
       return b.hero.tier - a.hero.tier || a.hero.name.localeCompare(b.hero.name, 'fi')
     }
     equipped.sort((a, b) => (b.active ? 1 : 0) - (a.active ? 1 : 0) || sortHero(a.row, b.row))
     const stacks = Array.from(baseMap.values()).sort((a, b) => (b.hasActive ? 1 : 0) - (a.hasActive ? 1 : 0) || sortHero(a.rep, b.rep))
     return { equippedHeroes: equipped, baseStacks: stacks }
-  }, [heroes, activeHeroId, search, sortBy])
+  }, [heroes, activeHeroId, search, rarityFilter, elementFilter, sortBy])
 
   const countGear = (id: string) => (table?.browserCardsImported ? 0 : save.copies[id] ?? 0) + (table?.gearStock?.[id] ?? 0)
   const gearList = useMemo(() => {
     const q = search.trim().toLowerCase()
-    const list = allConsumables.filter((item) => countGear(item.id) > 0 && (!q || item.label.toLowerCase().includes(q)))
+    const list = allConsumables.filter((item) => {
+      if (countGear(item.id) <= 0) return false
+      if (q && !item.label.toLowerCase().includes(q)) return false
+      if (rarityFilter !== 'all' && itemTier(item.id).tier !== rarityFilter) return false
+      if (elementFilter !== 'all' && item.element !== elementFilter) return false
+      if (gearSlotFilter !== 'all' && item.slot !== gearSlotFilter) return false
+      return true
+    })
     if (sortBy === 'name') list.sort((a, b) => a.label.localeCompare(b.label, 'fi'))
     else list.sort((a, b) => countGear(b.id) - countGear(a.id) || a.label.localeCompare(b.label, 'fi'))
     return list
-  }, [table?.gearStock, table?.browserCardsImported, save.copies, search, sortBy])
+  }, [table?.gearStock, table?.browserCardsImported, save.copies, search, rarityFilter, elementFilter, gearSlotFilter, sortBy])
 
   const ownedPacks = useMemo(() => {
     const packInv = table?.heroPackInventory ?? {}
@@ -309,29 +363,54 @@ export default function VaultV2({
           <div className="v2-vault-tables">
             {showEquipped && (
               <section className="v2-vault-table is-equipped">
-                <div className="v2-vault-pedestals">
-                  {equippedHeroes.length === 0 ? (
-                    <p className="v2-vault-empty-shelf">Ei vielä varustettuja tai päivitettyjä hahmokortteja. Varusta hahmo Korttipajassa!</p>
-                  ) : equippedHeroes.map(({ row, eqCount, upLvl, active }) => {
-                    const card = assembleCard(row.draft, row.condition)
-                    return (
-                      <button
-                        key={row.hero.id}
-                        type="button"
-                        className={`v2-vault-pedestal ${active ? 'is-active' : ''}`}
-                        onClick={() => setInspectCard({ kind: 'hero', row, count: 1, active })}
-                      >
-                        <div className="v2-vault-pedestal-card">
-                          <MiniHeroCard card={card} active={false} disabled />
-                        </div>
-                        <div className="v2-vault-pedestal-stand" aria-hidden="true" />
-                        <span className="v2-vault-plaque">
-                          {active ? '★ ' : ''}+ Varustettu · {eqCount}/{maxGearSlotsForTier(row.hero) + 1}
-                          {upLvl > 0 ? ` · +${upLvl}` : ''}
-                        </span>
-                      </button>
-                    )
-                  })}
+                <div className="v2-vault-shelf-wrap">
+                  {equippedHeroes.length > 1 && (
+                    <button
+                      type="button"
+                      className="v2-vault-shelf-arrow is-left"
+                      aria-label="Selaa varustettuja kortteja vasemmalle"
+                      onClick={() => scrollShelf(equippedShelfRef, -1)}
+                    >
+                      ‹
+                    </button>
+                  )}
+                  <div className="v2-vault-pedestals" ref={equippedShelfRef}>
+                    {equippedHeroes.length === 0 ? (
+                      <p className="v2-vault-empty-shelf">Ei varustettuja tai päivitettyjä hahmokortteja tällä suodattimella.</p>
+                    ) : equippedHeroes.map(({ row, eqCount, upLvl, active }) => {
+                      const card = assembleCard(row.draft, row.condition)
+                      return (
+                        <button
+                          key={row.hero.id}
+                          type="button"
+                          className={`v2-vault-pedestal ${active ? 'is-active' : ''}`}
+                          onPointerMove={onShelfCardParallaxMove}
+                          onPointerLeave={onShelfCardParallaxLeave}
+                          onClick={() => setInspectCard({ kind: 'hero', row, count: 1, active })}
+                        >
+                          <div className="v2-vault-pedestal-card v2-parallax-card">
+                            <MiniHeroCard card={card} active={false} disabled />
+                            <span className="v2-parallax-glare" aria-hidden="true" />
+                          </div>
+                          <div className="v2-vault-pedestal-stand" aria-hidden="true" />
+                          <span className="v2-vault-plaque">
+                            {active ? '★ ' : ''}+ Varustettu · {eqCount}/{maxGearSlotsForTier(row.hero) + 1}
+                            {upLvl > 0 ? ` · +${upLvl}` : ''}
+                          </span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                  {equippedHeroes.length > 1 && (
+                    <button
+                      type="button"
+                      className="v2-vault-shelf-arrow is-right"
+                      aria-label="Selaa varustettuja kortteja oikealle"
+                      onClick={() => scrollShelf(equippedShelfRef, 1)}
+                    >
+                      ›
+                    </button>
+                  )}
                 </div>
                 <div className="v2-vault-table-bar">VARUSTETUT HAHMOKORTIT ({equippedHeroes.length})</div>
               </section>
@@ -339,28 +418,53 @@ export default function VaultV2({
 
             {showBase && (
               <section className="v2-vault-table is-base">
-                <div className="v2-vault-rack">
-                  {baseStacks.length === 0 ? (
-                    <p className="v2-vault-empty-shelf">Ei peruskortteja tällä suodattimella.</p>
-                  ) : baseStacks.map((st) => {
-                    const card = assembleCard(st.rep.draft, st.rep.condition)
-                    return (
-                      <button
-                        key={st.key}
-                        type="button"
-                        className={`v2-vault-rack-slot ${st.hasActive ? 'is-active' : ''}`}
-                        onClick={() => setInspectCard({ kind: 'hero', row: st.rep, count: st.count, active: st.hasActive })}
-                      >
-                        {st.count > 1 && <span className="v2-vault-stack-count">×{st.count}</span>}
-                        <div className="v2-vault-rack-card">
-                          <MiniHeroCard card={card} active={false} disabled />
-                        </div>
-                        <span className="v2-vault-brass-name">
-                          {st.hasActive ? '★ ' : ''}{st.rep.hero.name}
-                        </span>
-                      </button>
-                    )
-                  })}
+                <div className="v2-vault-shelf-wrap">
+                  {baseStacks.length > 1 && (
+                    <button
+                      type="button"
+                      className="v2-vault-shelf-arrow is-left"
+                      aria-label="Selaa peruskortteja vasemmalle"
+                      onClick={() => scrollShelf(baseShelfRef, -1)}
+                    >
+                      ‹
+                    </button>
+                  )}
+                  <div className="v2-vault-rack" ref={baseShelfRef}>
+                    {baseStacks.length === 0 ? (
+                      <p className="v2-vault-empty-shelf">Ei peruskortteja tällä suodattimella.</p>
+                    ) : baseStacks.map((st) => {
+                      const card = assembleCard(st.rep.draft, st.rep.condition)
+                      return (
+                        <button
+                          key={st.key}
+                          type="button"
+                          className={`v2-vault-rack-slot ${st.hasActive ? 'is-active' : ''}`}
+                          onPointerMove={onShelfCardParallaxMove}
+                          onPointerLeave={onShelfCardParallaxLeave}
+                          onClick={() => setInspectCard({ kind: 'hero', row: st.rep, count: st.count, active: st.hasActive })}
+                        >
+                          {st.count > 1 && <span className="v2-vault-stack-count">×{st.count}</span>}
+                          <div className="v2-vault-rack-card v2-parallax-card">
+                            <MiniHeroCard card={card} active={false} disabled />
+                            <span className="v2-parallax-glare" aria-hidden="true" />
+                          </div>
+                          <span className="v2-vault-brass-name">
+                            {st.hasActive ? '★ ' : ''}{st.rep.hero.name}
+                          </span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                  {baseStacks.length > 1 && (
+                    <button
+                      type="button"
+                      className="v2-vault-shelf-arrow is-right"
+                      aria-label="Selaa peruskortteja oikealle"
+                      onClick={() => scrollShelf(baseShelfRef, 1)}
+                    >
+                      ›
+                    </button>
+                  )}
                 </div>
                 <div className="v2-vault-table-bar">PERUSKORTIT ({baseStacks.reduce((s, x) => s + x.count, 0)})</div>
               </section>
@@ -371,7 +475,7 @@ export default function VaultV2({
         {section === 'gear' && (
           <section className="v2-vault-glass-panel">
             {gearList.length === 0 ? (
-              <p className="v2-vault-empty-shelf">Ei vapaita aseita tai varusteita varastossa.</p>
+              <p className="v2-vault-empty-shelf">Ei aseita tai varusteita tällä suodattimella.</p>
             ) : (
               <div className="v2-vault-gear-grid">
                 {gearList.map((item) => {
@@ -380,11 +484,14 @@ export default function VaultV2({
                     <button
                       key={item.id}
                       type="button"
-                      className="collectible item-card v2-vault-gear-card"
+                      className="collectible item-card v2-vault-gear-card v2-parallax-card"
                       {...equipmentCardPrint(item)}
+                      onPointerMove={onShelfCardParallaxMove}
+                      onPointerLeave={onShelfCardParallaxLeave}
                       onClick={() => setInspectCard({ kind: 'gear', item, count })}
                     >
                       <EquipmentCardFace item={item} state={`${count} kpl`} />
+                      <span className="v2-parallax-glare" aria-hidden="true" />
                     </button>
                   )
                 })}
@@ -438,6 +545,31 @@ export default function VaultV2({
               <button type="button" className={heroFilter === 'base' ? 'is-active' : ''} onClick={() => setHeroFilter('base')}>Peruskortit</button>
             </div>
           )}
+          {section === 'gear' && (
+            <select className="v2-vault-sort" aria-label="Suodata paikan mukaan" value={gearSlotFilter} onChange={(e) => setGearSlotFilter(e.target.value)}>
+              <option value="all">Kaikki paikat</option>
+              <option value="weapon">Aseet</option>
+              {slots.map((s) => (
+                <option key={s} value={s}>{slotLabels[s]}</option>
+              ))}
+            </select>
+          )}
+          {section !== 'packs' && (
+            <>
+              <select className="v2-vault-sort" aria-label="Suodata harvinaisuuden mukaan" value={rarityFilter} onChange={(e) => setRarityFilter(e.target.value)}>
+                <option value="all">Kaikki harvinaisuudet</option>
+                {tiers.map((t) => (
+                  <option key={t.id} value={t.id}>{t.label}</option>
+                ))}
+              </select>
+              <select className="v2-vault-sort" aria-label="Suodata elementin mukaan" value={elementFilter} onChange={(e) => setElementFilter(e.target.value)}>
+                <option value="all">Kaikki elementit</option>
+                {Object.entries(elements).map(([id, el]) => (
+                  <option key={id} value={id}>{el.label}</option>
+                ))}
+              </select>
+            </>
+          )}
           <input
             type="search"
             className="v2-vault-search"
@@ -449,7 +581,14 @@ export default function VaultV2({
             <option value="default">Järjestä: Oletus</option>
             <option value="rarity">Harvinaisuus</option>
             <option value="name">Nimi</option>
+            {section === 'heroes' && <option value="hp">HP (korkein)</option>}
+            {section === 'heroes' && <option value="attack">Hyökkäys (korkein)</option>}
           </select>
+          {hasActiveFilters && (
+            <button type="button" className="v2-vault-reset-btn" onClick={clearFilters}>
+              ✕ Tyhjennä
+            </button>
+          )}
         </div>
       </footer>
 

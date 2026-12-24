@@ -37,19 +37,24 @@ export default function CardBinderV2({
   const [page, setPage] = useState(0)
   const [busyKey, setBusyKey] = useState<string | null>(null)
   const [notice, setNotice] = useState('')
-  const [flipState, setFlipState] = useState<{ key: number; direction: 'next' | 'prev' }>({ key: 0, direction: 'next' })
+  const [flipState, setFlipState] = useState<{ key: number; direction: 'next' | 'prev'; phase: 'idle' | 'out' | 'in' }>({
+    key: 0,
+    direction: 'next',
+    phase: 'idle',
+  })
   const pendingFlipActionRef = useRef<(() => void) | null>(null)
 
   const triggerPageFlip = useCallback((direction: 'next' | 'prev', applyChange: () => void) => {
     pendingFlipActionRef.current = applyChange
     playBinderPageFlipSound()
-    setFlipState((prev) => ({ key: prev.key + 1, direction }))
+    setFlipState((prev) => ({ key: prev.key + 1, direction, phase: 'out' }))
   }, [])
 
   const handleFlipMidpoint = useCallback(() => {
     const fn = pendingFlipActionRef.current
     pendingFlipActionRef.current = null
     fn?.()
+    setFlipState((prev) => (prev.key > 0 ? { ...prev, phase: 'in' } : prev))
   }, [])
 
   const handleFlipComplete = useCallback(() => {
@@ -58,7 +63,7 @@ export default function CardBinderV2({
       pendingFlipActionRef.current = null
       fn()
     }
-    setFlipState((prev) => ({ ...prev, key: 0 }))
+    setFlipState((prev) => ({ ...prev, key: 0, phase: 'idle' }))
   }, [])
 
   const switchSeries = useCallback((nextSeries: SeriesId) => {
@@ -312,8 +317,18 @@ export default function CardBinderV2({
         </button>
       </nav>
 
-      {/* Open leather 2-page ring binder */}
+      {/* Open mathematically crafted gothic leather 2-page ring binder filling the full desk */}
       <div className="v2-binder-cover">
+        {/* Ornate antique brass corner clasps */}
+        <span className="v2-binder-clasp is-tl" aria-hidden="true" />
+        <span className="v2-binder-clasp is-tr" aria-hidden="true" />
+        <span className="v2-binder-clasp is-bl" aria-hidden="true" />
+        <span className="v2-binder-clasp is-br" aria-hidden="true" />
+
+        {/* Stacked paper page edges along left & right outer margins */}
+        <div className="v2-binder-page-stack is-left" aria-hidden="true" />
+        <div className="v2-binder-page-stack is-right" aria-hidden="true" />
+
         <div className="v2-binder-toolbar">
           <div className="v2-binder-toolbar-title">
             <strong>
@@ -346,8 +361,34 @@ export default function CardBinderV2({
           </div>
         </div>
 
-        <div className={`v2-binder-spread ${flipState.key > 0 ? 'is-flipping' : ''}`}>
-          {/* Three.js curved 3D parchment page-turn overlay */}
+        <div className={`v2-binder-spread ${flipState.key > 0 ? `is-flipping is-dir-${flipState.direction} is-phase-${flipState.phase}` : ''}`}>
+          {/* Tactile left/right page-turn edge arrows directly on the open book */}
+          {totalPages > 1 && safePage > 0 && (
+            <button
+              type="button"
+              className="v2-binder-edge-turn is-prev"
+              disabled={flipState.key > 0}
+              aria-label="Edellinen aukeama"
+              title="Käännä edellinen sivu"
+              onClick={() => triggerPageFlip('prev', () => setPage((p) => Math.max(0, p - 1)))}
+            >
+              ‹
+            </button>
+          )}
+          {totalPages > 1 && safePage < totalPages - 1 && (
+            <button
+              type="button"
+              className="v2-binder-edge-turn is-next"
+              disabled={flipState.key > 0}
+              aria-label="Seuraava aukeama"
+              title="Käännä seuraava sivu"
+              onClick={() => triggerPageFlip('next', () => setPage((p) => Math.min(totalPages - 1, p + 1)))}
+            >
+              ›
+            </button>
+          )}
+
+          {/* Three.js curved 3D parchment + sleeves page-turn overlay */}
           <BinderPageFlip3D
             flipKey={flipState.key}
             direction={flipState.direction}

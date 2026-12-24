@@ -522,16 +522,17 @@
 }
 
 /* ==========================================================================
-   2. KORTTIKANSIO V2 (Full-Screen Candlelit Study Desk + Leather Ring Binder)
+   2. KORTTIKANSIO V2 (Full-Window Open Gothic Leather 3-Ring Binder)
    ========================================================================== */
 .v2-binder-desk {
   position: relative;
-  width: min(1360px, 100%);
+  width: min(1800px, calc(100vw - 64px));
+  min-height: calc(100dvh - 208px);
   margin: 0 auto;
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 4px 0 10px;
+  padding: 0 0 14px;
   border-radius: 0;
   background: transparent;
   border: 0;
@@ -622,16 +623,57 @@
 
 .v2-binder-cover {
   position: relative;
-  border-radius: 14px;
-  border: 3px solid #593d26;
-  outline: 1px solid rgba(232, 184, 92, 0.45);
-  background: linear-gradient(180deg, #271b13 0%, #1d140f 100%);
-  padding: 14px;
-  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.8);
+  flex: 1;
+  border-radius: 18px;
+  border: 14px solid #2b1b12;
+  outline: 2px solid rgba(226, 184, 104, 0.48);
+  background:
+    radial-gradient(ellipse 80% 70% at 50% 48%, #3c2618 0%, #24160e 74%, #180e09 100%);
+  padding: 16px 26px 22px;
+  box-shadow:
+    0 28px 72px rgba(0, 0, 0, 0.88),
+    0 6px 0 #160d08,
+    inset 0 0 0 2px rgba(232, 184, 92, 0.28),
+    inset 0 0 42px rgba(0, 0, 0, 0.72);
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
 }
+
+/* Ornate antique brass corner brackets on the 4 corners of the leather cover */
+.v2-binder-clasp {
+  position: absolute;
+  width: 36px;
+  height: 36px;
+  pointer-events: none;
+  z-index: 6;
+  border: 4px solid #cfa35a;
+  box-shadow: inset 0 0 8px rgba(255, 232, 168, 0.45), 0 2px 8px rgba(0, 0, 0, 0.7);
+}
+.v2-binder-clasp.is-tl { top: -12px; left: -12px; border-right: 0; border-bottom: 0; border-radius: 14px 0 0 0; }
+.v2-binder-clasp.is-tr { top: -12px; right: -12px; border-left: 0; border-bottom: 0; border-radius: 0 14px 0 0; }
+.v2-binder-clasp.is-bl { bottom: -12px; left: -12px; border-right: 0; border-top: 0; border-radius: 0 0 0 14px; }
+.v2-binder-clasp.is-br { bottom: -12px; right: -12px; border-left: 0; border-top: 0; border-radius: 0 0 14px 0; }
+
+/* Multi-layered stacked parchment page edges along the left & right outer edges */
+.v2-binder-page-stack {
+  position: absolute;
+  top: 76px;
+  bottom: 24px;
+  width: 14px;
+  z-index: 2;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    90deg,
+    #cfc0a0 0px,
+    #cfc0a0 2px,
+    #8c7a5c 2px,
+    #8c7a5c 3.5px
+  );
+  box-shadow: inset 0 0 8px rgba(18, 10, 6, 0.55);
+}
+.v2-binder-page-stack.is-left { left: 10px; border-radius: 4px 0 0 4px; }
+.v2-binder-page-stack.is-right { right: 10px; border-radius: 0 4px 4px 0; }
 
 .v2-binder-toolbar {
   display: flex;
@@ -692,16 +734,47 @@
 
 .v2-binder-spread {
   position: relative;
+  flex: 1;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 44px minmax(0, 1fr);
-  gap: 6px;
+  grid-template-columns: minmax(0, 1fr) 54px minmax(0, 1fr);
+  gap: 0;
   align-items: stretch;
+  perspective: 2400px;
+  perspective-origin: 50% 48%;
+  transform-style: preserve-3d;
 }
+
+.v2-binder-edge-turn {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 35;
+  width: 44px;
+  height: 92px;
+  border-radius: 12px;
+  border: 1.5px solid rgba(238, 196, 112, 0.65);
+  background: linear-gradient(180deg, rgba(32, 22, 14, 0.92), rgba(18, 12, 8, 0.96));
+  color: #ffe8b0;
+  font-size: 34px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.75);
+  transition: transform 0.16s ease, background 0.16s ease;
+}
+.v2-binder-edge-turn:hover:not(:disabled) {
+  background: linear-gradient(180deg, #dfb156, #a37222);
+  color: #160f1e;
+  transform: translateY(-50%) scale(1.06);
+}
+.v2-binder-edge-turn.is-prev { left: -18px; }
+.v2-binder-edge-turn.is-next { right: -18px; }
 
 .v2-binder-flip-overlay {
   position: absolute;
-  inset: -14px -12px;
-  z-index: 30;
+  inset: -18px -16px;
+  z-index: 32;
   pointer-events: none;
 }
 
@@ -714,55 +787,101 @@
 .v2-binder-page {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-  padding: 12px;
+  gap: 14px;
+  padding: 18px 20px;
   border-radius: 10px;
-  border: 1px solid rgba(226, 184, 104, 0.34);
-  background-color: #b7a483;
+  border: 1px solid rgba(226, 184, 104, 0.42);
+  background-color: #c9b796;
   background-image:
-    linear-gradient(180deg, rgba(28, 20, 16, 0.34), rgba(22, 15, 12, 0.48)),
+    linear-gradient(180deg, rgba(36, 25, 18, 0.18), rgba(24, 16, 12, 0.3)),
     var(--binder-page-bg, none);
   background-size: cover;
   background-position: center;
-  box-shadow: inset 0 0 28px rgba(18, 10, 6, 0.58), 0 4px 14px rgba(0, 0, 0, 0.45);
+  backface-visibility: hidden;
+  will-change: transform, filter;
 }
 
 .v2-binder-page.is-left {
-  box-shadow: inset -18px 0 26px rgba(10, 6, 4, 0.55), inset 0 0 22px rgba(18, 10, 6, 0.42);
+  transform-origin: right center;
+  border-radius: 10px 4px 4px 10px;
+  box-shadow:
+    inset -26px 0 36px rgba(14, 8, 4, 0.56),
+    inset 0 0 24px rgba(24, 14, 8, 0.35),
+    -4px 6px 14px rgba(0, 0, 0, 0.45);
 }
 
 .v2-binder-page.is-right {
-  box-shadow: inset 18px 0 26px rgba(10, 6, 4, 0.55), inset 0 0 22px rgba(18, 10, 6, 0.42);
+  transform-origin: left center;
+  border-radius: 4px 10px 10px 4px;
+  box-shadow:
+    inset 26px 0 36px rgba(14, 8, 4, 0.56),
+    inset 0 0 24px rgba(24, 14, 8, 0.35),
+    4px 6px 14px rgba(0, 0, 0, 0.45);
+}
+
+/* Real physical 3D DOM page motion synchronized with Three.js curved parchment page */
+.v2-binder-spread.is-flipping.is-dir-next.is-phase-out .v2-binder-page.is-right {
+  animation: v2DomPageSwingLeft 0.33s cubic-bezier(0.45, 0, 0.75, 0.55) forwards;
+}
+.v2-binder-spread.is-flipping.is-dir-next.is-phase-in .v2-binder-page.is-left {
+  animation: v2DomPageLandLeft 0.34s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.v2-binder-spread.is-flipping.is-dir-prev.is-phase-out .v2-binder-page.is-left {
+  animation: v2DomPageSwingRight 0.33s cubic-bezier(0.45, 0, 0.75, 0.55) forwards;
+}
+.v2-binder-spread.is-flipping.is-dir-prev.is-phase-in .v2-binder-page.is-right {
+  animation: v2DomPageLandRight 0.34s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes v2DomPageSwingLeft {
+  0% { transform: rotateY(0deg); filter: brightness(1); }
+  100% { transform: rotateY(-84deg); filter: brightness(0.68); }
+}
+@keyframes v2DomPageLandLeft {
+  0% { transform: rotateY(84deg); filter: brightness(0.72); }
+  100% { transform: rotateY(0deg); filter: brightness(1); }
+}
+@keyframes v2DomPageSwingRight {
+  0% { transform: rotateY(0deg); filter: brightness(1); }
+  100% { transform: rotateY(84deg); filter: brightness(0.68); }
+}
+@keyframes v2DomPageLandRight {
+  0% { transform: rotateY(-84deg); filter: brightness(0.72); }
+  100% { transform: rotateY(0deg); filter: brightness(1); }
 }
 
 .v2-binder-spine {
+  position: relative;
+  z-index: 8;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: space-evenly;
-  background: linear-gradient(90deg, rgba(0, 0, 0, 0.65), rgba(80, 56, 36, 0.45), rgba(0, 0, 0, 0.65));
-  border-radius: 6px;
+  background: linear-gradient(90deg, rgba(10, 6, 4, 0.85) 0%, #3d2819 35%, #563a24 50%, #3d2819 65%, rgba(10, 6, 4, 0.85) 100%);
+  box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.85);
 }
 
 .v2-binder-ring {
-  width: 36px;
-  height: 14px;
+  width: 62px;
+  height: 18px;
   border-radius: 999px;
-  border: 3px solid #c9a66b;
-  background: linear-gradient(180deg, #f6e0ae 0%, #8c6b3b 55%, #4a3519 100%);
-  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.8);
+  border: 3.5px solid #d9b472;
+  background: linear-gradient(180deg, #fff0c2 0%, #b88c48 42%, #5c3f1c 78%, #2e1e0c 100%);
+  box-shadow:
+    0 6px 12px rgba(0, 0, 0, 0.85),
+    inset 0 2px 3px rgba(255, 248, 224, 0.7);
 }
 
 .v2-binder-pocket {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
-  padding: 8px;
-  border-radius: 10px;
-  border: 1px solid rgba(226, 184, 104, 0.2);
-  background: linear-gradient(180deg, rgba(22, 16, 24, 0.78), rgba(14, 10, 16, 0.86));
-  box-shadow: inset 0 1px 0 rgba(255, 240, 210, 0.08);
+  gap: 8px;
+  padding: 10px;
+  border-radius: 12px;
+  border: 1.5px solid rgba(226, 184, 104, 0.28);
+  background: linear-gradient(180deg, rgba(24, 17, 26, 0.8), rgba(14, 10, 16, 0.88));
+  box-shadow: inset 0 1px 0 rgba(255, 240, 210, 0.12), 0 6px 16px rgba(0, 0, 0, 0.38);
 }
 
 .v2-binder-pocket-card {
@@ -772,14 +891,95 @@
   justify-content: center;
 }
 
-.v2-binder-pocket-card > * {
+/* Guarantee full crisp 512:720 card aspect ratio for MiniHeroCard & Equipment cards even before workshop.css loads! */
+.v2-binder-pocket-card .item-card-wrap {
+  width: 100%;
+  max-width: 230px;
+  margin: 0 auto;
+  display: block;
+}
+
+.v2-binder-pocket-card .mini-hero-full-btn {
+  position: relative;
+  display: block !important;
+  width: 100% !important;
+  max-width: none !important;
+  aspect-ratio: 512 / 720 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 10px;
+  background: transparent;
+  overflow: hidden;
   margin: 0 auto !important;
 }
 
-.v2-binder-pocket-card .mini-hero-card,
+.v2-binder-pocket-card .mini-hero-full-face {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.v2-binder-pocket-card .mini-hero-full-face canvas,
+.v2-vault-room .mini-hero-full-face canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+
+.v2-binder-pocket-card .mini-hero-full-face .printed-frame,
+.v2-vault-room .mini-hero-full-face .printed-frame {
+  z-index: 2;
+}
+
+.v2-binder-pocket-card .mini-hero-full-face .printed-wear,
+.v2-vault-room .mini-hero-full-face .printed-wear {
+  z-index: 3;
+}
+
+.v2-binder-pocket-card .mini-hero-full-face .art-aperture,
+.v2-vault-room .mini-hero-full-face .art-aperture {
+  position: absolute;
+  overflow: hidden;
+  z-index: 1;
+}
+
+.v2-binder-pocket-card .mini-hero-full-face img,
+.v2-vault-room .mini-hero-full-face img {
+  position: absolute;
+  pointer-events: none;
+  user-select: none;
+}
+
+.v2-vault-room .mini-hero-full-btn {
+  position: relative;
+  display: block;
+  width: 100%;
+  max-width: none;
+  aspect-ratio: 512 / 720;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  overflow: hidden;
+}
+
+.v2-vault-room .mini-hero-full-face {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 9px;
+  overflow: hidden;
+}
+
 .v2-binder-pocket-card .v2-binder-gear-face {
   width: 100% !important;
-  max-width: 152px;
+  max-width: 230px !important;
+  aspect-ratio: 512 / 720;
   margin: 0 auto !important;
 }
 

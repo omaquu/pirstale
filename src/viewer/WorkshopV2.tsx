@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { assembleCard, type PracticeTable } from '../cards/card'
 import {
+  allConsumables,
   backgrounds,
   canEquipSlot,
   cardStats,
@@ -18,6 +19,7 @@ import {
   rarity,
   readDraft,
   slotLabels,
+  slots,
   upgradeChanceRange,
   upgradeDurationMs,
   upgradeSlotCostCoins,
@@ -71,6 +73,7 @@ export default function WorkshopV2({
   const [repairSacId, setRepairSacId] = useState<string>('')
   const [repairAmount, setRepairAmount] = useState(1)
   const [pendingEquip, setPendingEquip] = useState<EquipmentItem | null>(null)
+  const [inspectHeroId, setInspectHeroId] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [fusionTick, setFusionTick] = useState(0)
   const [status, setStatus] = useState('')
@@ -80,6 +83,7 @@ export default function WorkshopV2({
   const [trashingTorn, setTrashingTorn] = useState(false)
   const heroRef = useRef<HTMLDivElement>(null)
   const previewRef = useRef<HTMLDivElement>(null)
+  const inspectRef = useRef<HTMLDivElement>(null)
   const fusionStageRef = useRef<HTMLDivElement>(null)
   const baseSlotRef = useRef<HTMLDivElement>(null)
   const sacSlotRef = useRef<HTMLDivElement>(null)
@@ -522,6 +526,14 @@ export default function WorkshopV2({
 
   const tierInfo = tiers[baseTier] ?? tiers[0]
   const activeIsFav = Boolean(activeHeroId && favoriteIds.includes(activeHeroId))
+  const favoriteHeroRows = useMemo(
+    () => favoriteIds.map((id) => heroes.find((h) => h.hero.id === id)).filter((r): r is NonNullable<typeof r> => Boolean(r)),
+    [favoriteIds, heroes],
+  )
+  const inspectedHeroRow = useMemo(
+    () => (inspectHeroId ? heroes.find((h) => h.hero.id === inspectHeroId) ?? null : null),
+    [inspectHeroId, heroes],
+  )
   const totalShownCount = (filter === 'all' ? sortedHeroes.length : filter === 'heroes' ? sortedHeroes.length : 0)
     + (filter === 'heroes' ? 0 : sortedItems.length)
 
@@ -532,18 +544,18 @@ export default function WorkshopV2({
         <div className="wv2-brand">
           <strong>Pirstale</strong>
           <span>·</span>
-          <em>Korttipaja</em>
+          <em>{subTab === 'fusion' ? 'Yhdistäminen' : subTab === 'collection' ? 'Kokoelma' : 'Korttipaja'}</em>
         </div>
 
         <nav className="wv2-subtabs" role="tablist" aria-label="Korttipajan näkymä">
           <button type="button" role="tab" aria-selected={subTab === 'workshop'} className={subTab === 'workshop' ? 'is-active' : ''} onClick={() => setSubTab('workshop')}>
-            Korttipaja
+            ⚔ Korttipaja
           </button>
           <button type="button" role="tab" aria-selected={subTab === 'fusion'} className={subTab === 'fusion' ? 'is-active' : ''} onClick={() => setSubTab('fusion')}>
-            Yhdistäminen
+            ✦ Yhdistäminen{pendingUpgrade ? (pendingReady ? ' ✨' : ' ⏳') : ''}
           </button>
           <button type="button" role="tab" aria-selected={subTab === 'collection'} className={subTab === 'collection' ? 'is-active' : ''} onClick={() => setSubTab('collection')}>
-            Kokoelma ({heroes.length})
+            ★ Kokoelma ({heroes.length})
           </button>
         </nav>
 
@@ -704,7 +716,136 @@ export default function WorkshopV2({
             )}
           </section>
 
-          {/* CENTER COLUMN: Korttien yhdistäminen & Craftaus (Animated Obsidian Arcane Altar) */}
+          {/* CENTER COLUMN: Korttipaja = Varusteet & Suosikit · Yhdistäminen = Craftaus & Yhdistäminen */}
+          {subTab === 'workshop' ? (
+            <section className="wv2-panel wv2-equip-station">
+              <header className="wv2-altar-head">
+                <span className="wv2-runes" aria-hidden="true">⚔ 🛡 ✦</span>
+                <h3>Varustepaikat & Suosikkikortit</h3>
+                <span className="wv2-runes" aria-hidden="true">✦ ★ ⚔</span>
+              </header>
+
+              {activeCard && activeRow ? (
+                <>
+                  {/* 6 Visual Equipment Slots on Selected Hero */}
+                  <div className="wv2-equip-section">
+                    <div className="wv2-section-bar">
+                      <div>
+                        <strong>Varustepaikat ({activeRow.hero.name}{curUpgradeLevel > 0 ? ` +${curUpgradeLevel}` : ''})</strong>
+                        <small>Klikkaa vapaata paikkaa suodattaaksesi sopivat kortit oikealta — klikkaa asetta tai varustetta kiinnittääksesi.</small>
+                      </div>
+                      {canUpgradeMore && (
+                        <button type="button" className="wv2-btn-gold" onClick={() => setSubTab('fusion')}>
+                          ✦ Avaa lisää paikkoja
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="wv2-slot-grid">
+                      {(['weapon', ...slots] as const).map((slotKey) => {
+                        const unlocked = canEquipSlot(slotKey, activeDraft?.hero)
+                        const equippedId = slotKey === 'weapon' ? activeDraft?.weapon : activeDraft?.parts?.[slotKey]
+                        const equippedItem = equippedId ? allConsumables.find((c) => c.id === equippedId) ?? null : null
+                        return (
+                          <div
+                            key={slotKey}
+                            className={`wv2-gear-socket ${equippedItem ? 'is-filled' : unlocked ? 'is-open' : 'is-locked'}`}
+                            onClick={() => {
+                              if (!unlocked) {
+                                setSubTab('fusion')
+                              } else {
+                                setFilter(slotKey === 'weapon' ? 'weapons' : 'gear')
+                              }
+                            }}
+                          >
+                            <div className="wv2-gear-socket-head">
+                              <span>{slotKey === 'weapon' ? '⚔ Ase' : slotLabels[slotKey]}</span>
+                              {equippedItem ? (
+                                <em className="is-ok">✓ Kiinnitetty</em>
+                              ) : unlocked ? (
+                                <em className="is-open">Avoin</em>
+                              ) : (
+                                <em className="is-lock">🔒 Lukittu</em>
+                              )}
+                            </div>
+
+                            {equippedItem ? (
+                              <div className="wv2-gear-socket-card">
+                                <div className="collectible item-card wv2-socket-mini-face" {...equipmentCardPrint(equippedItem)}>
+                                  <EquipmentCardFace item={equippedItem} state="Käytössä" />
+                                </div>
+                              </div>
+                            ) : unlocked ? (
+                              <div className="wv2-gear-socket-empty">
+                                <span className="wv2-socket-plus">+</span>
+                                <small>{slotKey === 'weapon' ? 'Valitse asekortti oikealta' : 'Valitse varustekortti oikealta'}</small>
+                              </div>
+                            ) : (
+                              <div className="wv2-gear-socket-empty is-locked">
+                                <span className="wv2-socket-lock">🔒</span>
+                                <small>Avaa yhdistämällä Yhdistäminen-välilehdellä</small>
+                              </div>
+                            )}
+                          </div>
+                        )
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Visual 6-Slot Favorite Cards Tray */}
+                  <div className="wv2-fav-tray-section">
+                    <div className="wv2-section-bar">
+                      <div>
+                        <strong>★ Suosikkikortit ({favoriteHeroRows.length}/{favoriteLimit})</strong>
+                        <small>Suosikit näkyvät Taistelussa Omat kortit -pakkana. Tähditä kortteja oikealta tai klikkaa vaihtaaksesi aktiiviseksi.</small>
+                      </div>
+                    </div>
+
+                    <div className="wv2-fav-slots-grid">
+                      {Array.from({ length: favoriteLimit }, (_, idx) => {
+                        const favRow = favoriteHeroRows[idx]
+                        if (!favRow) {
+                          return (
+                            <div key={`fav-empty-${idx}`} className="wv2-fav-slot is-empty" onClick={() => setFilter('heroes')}>
+                              <span className="wv2-fav-empty-star">☆</span>
+                              <small>Vapaa suosikkipaikka</small>
+                            </div>
+                          )
+                        }
+                        const isAct = favRow.hero.id === activeHeroId
+                        const printed = assembleCard(favRow.draft, favRow.condition)
+                        return (
+                          <div key={favRow.hero.id} className={`wv2-fav-slot is-filled ${isAct ? 'is-active' : ''}`}>
+                            <button
+                              type="button"
+                              className="wv2-fav-remove"
+                              title="Poista suosikeista"
+                              onClick={() => toggleFavorite(favRow.hero.id)}
+                            >
+                              ✕
+                            </button>
+                            <div className="wv2-fav-slot-card" onClick={() => setInspectHeroId(favRow.hero.id)}>
+                              <MiniHeroCard card={printed} active={false} disabled={false} />
+                            </div>
+                            <button
+                              type="button"
+                              className={`wv2-mini-btn ${isAct ? 'is-base-active' : ''}`}
+                              disabled={isAct || busy}
+                              onClick={() => void selectHero(favRow.hero.id)}
+                            >
+                              {isAct ? '★ Pohjakortti' : 'Valitse'}
+                            </button>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <p className="wv2-muted-note">Valitse hahmokortti oikealta aloittaaksesi varustamisen.</p>
+              )}
+            </section>
+          ) : (
           <section
             className={`wv2-panel wv2-center-altar ${selectedSacrifice || pendingUpgrade ? 'is-charged' : ''} ${lastUpgrade?.succeeded || (pendingReady && pendingUpgrade?.succeeded) ? 'is-fusion-surge' : ''}`}
           >
@@ -1135,47 +1276,162 @@ export default function WorkshopV2({
                   </div>
                 </div>
 
-                {/* Success probability bar + cost + CTA button */}
+                {/* Kuva 2 Ornate Procedural Crafting Footer: Emerald Rosette Gauge + Material Cards + Chamfered Gold Runic CTA */}
                 {canUpgradeMore && (
                   <div className="wv2-fusion-footer">
-                    <div className="wv2-chance-wrap">
-                      <div className="wv2-chance-head">
-                        <span>Arvio onnistumisesta: <b>~{chanceRange.base}%</b> <em>({chanceRange.min}–{chanceRange.max}%)</em></span>
-                        <small>{nextUpgradeStep}. uusi varustepaikka · Rarity pysyy ({tierInfo.label})</small>
+                    <div className="wv2-kuva2-chance">
+                      <div className="wv2-kuva2-chance-title">
+                        <span>Onnistuminen:</span>
+                        <strong className={upgradeChance >= 55 ? 'is-high' : upgradeChance >= 28 ? 'is-mid' : 'is-low'}>
+                          ~{chanceRange.base}%
+                        </strong>
+                        <em>({chanceRange.min}–{chanceRange.max}%)</em>
                       </div>
-                      <div className="wv2-chance-bar">
-                        <div
-                          className={`wv2-chance-fill ${upgradeChance >= 60 ? 'is-high' : upgradeChance >= 30 ? 'is-mid' : 'is-low'}`}
-                          style={{ width: `${upgradeChance}%` }}
-                        />
+
+                      <div className="wv2-kuva2-bar-row">
+                        <div className="wv2-kuva2-bar-track">
+                          <div
+                            className={`wv2-kuva2-bar-fill ${upgradeChance >= 55 ? 'is-high' : upgradeChance >= 28 ? 'is-mid' : 'is-low'}`}
+                            style={{ width: `${Math.max(6, upgradeChance)}%` }}
+                          />
+                        </div>
+                        {/* Procedural Ornate Glowing Arcane Sun-Seal Medallion (Kuva 2!) */}
+                        <svg
+                          className={`wv2-kuva2-seal ${upgradeChance >= 55 ? 'is-high' : upgradeChance >= 28 ? 'is-mid' : 'is-low'}`}
+                          viewBox="0 0 64 64"
+                          aria-hidden="true"
+                        >
+                          <defs>
+                            <radialGradient id="wv2SealCore" cx="50%" cy="50%" r="50%">
+                              <stop offset="0%" stopColor="#f2ffcf" />
+                              <stop offset="48%" stopColor="currentColor" />
+                              <stop offset="100%" stopColor="rgba(16,32,20,0.88)" />
+                            </radialGradient>
+                          </defs>
+                          <circle cx="32" cy="32" r="28" fill="none" stroke="currentColor" strokeOpacity="0.32" strokeWidth="1.4" strokeDasharray="3 3" />
+                          <polygon
+                            points="32,4 38,16 52,12 48,26 60,32 48,38 52,52 38,48 32,60 26,48 12,52 16,38 4,32 16,26 12,12 26,16"
+                            fill="rgba(16,26,22,0.86)"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                          />
+                          <circle cx="32" cy="32" r="15" fill="url(#wv2SealCore)" stroke="#f6ffe0" strokeWidth="1.4" />
+                          <polygon
+                            points="32,19 36,28 45,32 36,36 32,45 28,36 19,32 28,28"
+                            fill="#f8ffe6"
+                            opacity="0.92"
+                          />
+                        </svg>
+                      </div>
+                      <small className="wv2-kuva2-sub">
+                        {nextUpgradeStep}. uusi varustepaikka · Harvinaisuus pysyy ({tierInfo.label})
+                      </small>
+                    </div>
+
+                    <div className="wv2-kuva2-materials-block">
+                      <span className="wv2-kuva2-mat-heading">Tarvittavat materiaalit</span>
+                      <div className="wv2-kuva2-materials-grid">
+                        {/* Material 1: Duplicate Hero Crystal Shard */}
+                        <div className={`wv2-kuva2-mat-card ${selectedSacrifice ? 'is-ready' : 'is-missing'}`}>
+                          <div className="wv2-kuva2-mat-icon is-shard" aria-hidden="true">
+                            <svg viewBox="0 0 48 48">
+                              <defs>
+                                <linearGradient id="wv2ShardGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                                  <stop offset="0%" stopColor="#d8b6ff" />
+                                  <stop offset="50%" stopColor="#7a4ed8" />
+                                  <stop offset="100%" stopColor="#26184c" />
+                                </linearGradient>
+                              </defs>
+                              <polygon points="24,4 38,16 33,42 15,42 10,16" fill="url(#wv2ShardGrad)" stroke="#e4caff" strokeWidth="1.6" />
+                              <polygon points="24,4 30,22 24,42 18,22" fill="rgba(255,244,255,0.28)" />
+                              <polyline points="10,16 24,22 38,16" fill="none" stroke="rgba(255,244,255,0.5)" strokeWidth="1.2" />
+                            </svg>
+                          </div>
+                          <div className="wv2-kuva2-mat-info">
+                            <strong>{activeRow.hero.name} ({tierInfo.label})</strong>
+                            <span className={selectedSacrifice ? 'is-ok' : 'is-no'}>
+                              {selectedSacrifice ? '✓ 1/1 asetettu' : `✕ 0/1 (${upgradeCandidates.length} vapaana)`}
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Material 2: Gold Payment */}
+                        <div className={`wv2-kuva2-mat-card ${balance >= upgradeCost ? 'is-ready' : 'is-missing'}`}>
+                          <div className="wv2-kuva2-mat-icon is-gold" aria-hidden="true">
+                            <svg viewBox="0 0 48 48">
+                              <defs>
+                                <radialGradient id="wv2CoinGrad" cx="38%" cy="32%" r="65%">
+                                  <stop offset="0%" stopColor="#fff6c8" />
+                                  <stop offset="52%" stopColor="#eab952" />
+                                  <stop offset="100%" stopColor="#7e4f12" />
+                                </radialGradient>
+                              </defs>
+                              <circle cx="24" cy="24" r="18" fill="url(#wv2CoinGrad)" stroke="#ffe8a6" strokeWidth="1.8" />
+                              <circle cx="24" cy="24" r="13" fill="none" stroke="rgba(96,54,8,0.55)" strokeWidth="1.3" strokeDasharray="3 2" />
+                              <polygon points="24,14 28,22 35,24 28,26 24,34 20,26 13,24 20,22" fill="#fff4c4" />
+                            </svg>
+                          </div>
+                          <div className="wv2-kuva2-mat-info">
+                            <strong>Kulta ×{upgradeCost}</strong>
+                            <span className={balance >= upgradeCost ? 'is-ok' : 'is-no'}>
+                              {balance >= upgradeCost ? `✓ ${gold(balance)}` : `✕ ${gold(balance)} / ${upgradeCost}`}
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Material 3: Arcane Forge Duration */}
+                        <div className="wv2-kuva2-mat-card is-time">
+                          <div className="wv2-kuva2-mat-icon is-dust" aria-hidden="true">
+                            <svg viewBox="0 0 48 48">
+                              <defs>
+                                <linearGradient id="wv2GlassGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                                  <stop offset="0%" stopColor="#ffd8ff" />
+                                  <stop offset="55%" stopColor="#b86eff" />
+                                  <stop offset="100%" stopColor="#4c207a" />
+                                </linearGradient>
+                              </defs>
+                              <rect x="12" y="6" width="24" height="4" rx="2" fill="#e6be6c" />
+                              <rect x="12" y="38" width="24" height="4" rx="2" fill="#e6be6c" />
+                              <path d="M15 10 L33 10 L26 24 L33 38 L15 38 L22 24 Z" fill="rgba(22,14,42,0.82)" stroke="#d9b472" strokeWidth="1.4" />
+                              <polygon points="18,36 30,36 24,27" fill="url(#wv2GlassGrad)" />
+                              <polygon points="19,13 29,13 24,21" fill="url(#wv2GlassGrad)" opacity="0.72" />
+                            </svg>
+                          </div>
+                          <div className="wv2-kuva2-mat-info">
+                            <strong>Taonta-aika</strong>
+                            <span className="is-time-txt">⏳ {formatUpgradeDuration(upgradeDuration)}</span>
+                          </div>
+                        </div>
                       </div>
                     </div>
 
-                    <div className="wv2-materials-row">
-                      <div className={`wv2-mat-chip ${selectedSacrifice ? 'is-ready' : 'is-missing'}`}>
-                        <span>🃏 {activeRow.hero.name} ({tierInfo.label})</span>
-                        <b>{selectedSacrifice ? '1/1' : `0/1 (${upgradeCandidates.length} vapaana)`}</b>
+                    {/* Kuva 2 Ornate Chamfered Gold Button Flanked by Glowing Runic Rails */}
+                    <div className="wv2-kuva2-cta-rail">
+                      <div className="wv2-kuva2-rune-wing is-left" aria-hidden="true">
+                        <span>ᚦ ᚱ ᚲ ᚷ ᚹ ᚺ</span>
                       </div>
-                      <div className={`wv2-mat-chip ${balance >= upgradeCost ? 'is-ready' : 'is-missing'}`}>
-                        <span>🪙 Kultamaksu</span>
-                        <b>{upgradeCost} kultaa</b>
-                      </div>
-                      <div className="wv2-mat-chip is-time">
-                        <span>⏳ Taonta-aika</span>
-                        <b>{formatUpgradeDuration(upgradeDuration)}</b>
+                      <button
+                        type="button"
+                        className="wv2-kuva2-forge-btn"
+                        disabled={busy || !selectedSacrifice || balance < upgradeCost}
+                        onClick={() => void runUpgrade()}
+                      >
+                        <svg className="wv2-kuva2-btn-frame" viewBox="0 0 360 60" preserveAspectRatio="none" aria-hidden="true">
+                          <polygon points="20,2 340,2 358,30 340,58 20,58 2,30" fill="none" stroke="#fff0be" strokeWidth="2.2" />
+                          <polygon points="24,7 336,7 351,30 336,53 24,53 9,30" fill="none" stroke="rgba(104,64,14,0.55)" strokeWidth="1.2" />
+                          <polygon points="10,30 18,23 22,30 18,37" fill="#fff4cc" />
+                          <polygon points="350,30 342,23 338,30 342,37" fill="#fff4cc" />
+                        </svg>
+                        <span className="wv2-kuva2-btn-label">
+                          {busy
+                            ? 'Aloitetaan taontaa…'
+                            : `Yhdistä kortit (${upgradeCost.toFixed(2).replace('.', ',')} kultaa)`}
+                        </span>
+                      </button>
+                      <div className="wv2-kuva2-rune-wing is-right" aria-hidden="true">
+                        <span>ᚾ ᛁ ᛃ ᛇ ᛈ ᛉ</span>
                       </div>
                     </div>
-
-                    <button
-                      type="button"
-                      className="wv2-forge-cta"
-                      disabled={busy || !selectedSacrifice || balance < upgradeCost}
-                      onClick={() => void runUpgrade()}
-                    >
-                      {busy
-                        ? 'Aloitetaan taontaa…'
-                        : `✦ Yhdistä kortit (${upgradeCost} ${upgradeCost === 1 ? 'kulta' : 'kultaa'} · ${formatUpgradeDuration(upgradeDuration)})`}
-                    </button>
 
                     <p className="wv2-forge-hint">
                       Taonta kestää {formatUpgradeDuration(upgradeDuration)} (myös epäonnistuessa). Pohjakortti ja sen varusteet säilyvät aina ehjinä — lopputulos paljastuu kun palaat Korttipajaan!
@@ -1187,6 +1443,7 @@ export default function WorkshopV2({
               <p className="wv2-muted-note">Valitse hahmokortti oikealta aloittaaksesi yhdistämisen.</p>
             )}
           </section>
+          )}
 
           {/* RIGHT COLUMN: Korttikokoelma & Materiaalit */}
           <section className="wv2-panel wv2-right-col">
@@ -1256,11 +1513,15 @@ export default function WorkshopV2({
                           {isFav ? '★' : '☆'}
                         </button>
                         {upLvl > 0 && <span className="wv2-up-pill">+{upLvl}</span>}
-                        <div className="wv2-cat-hero-face" onClick={() => void selectHero(row.hero.id)}>
+                        <div
+                          className="wv2-cat-hero-face"
+                          title="Klikkaa katsoaksesi kortti isompana"
+                          onClick={() => setInspectHeroId(row.hero.id)}
+                        >
                           <MiniHeroCard card={printed} active={false} disabled={false} />
                         </div>
                         <div className="wv2-cat-hero-actions">
-                          {isCand ? (
+                          {subTab === 'fusion' && isCand ? (
                             <button
                               type="button"
                               className={`wv2-mini-btn ${isSac ? 'is-gold' : 'is-violet'}`}
@@ -1271,11 +1532,11 @@ export default function WorkshopV2({
                           ) : (
                             <button
                               type="button"
-                              className="wv2-mini-btn"
+                              className={`wv2-mini-btn ${isAct ? 'is-base-active' : ''}`}
                               disabled={isAct}
                               onClick={() => void selectHero(row.hero.id)}
                             >
-                              {isAct ? 'Pohjakortti' : 'Valitse'}
+                              {isAct ? '★ Pohjakortti' : 'Valitse'}
                             </button>
                           )}
                         </div>
@@ -1329,6 +1590,64 @@ export default function WorkshopV2({
           </section>
         </div>
       )}
+
+      {/* FULL-SIZE HERO CARD INSPECT MODAL (click any card in Korttikokoelma to enlarge & select!) */}
+      {inspectedHeroRow && (() => {
+        const isAct = inspectedHeroRow.hero.id === activeHeroId
+        const isCand = upgradeCandidates.some((c) => c.hero.id === inspectedHeroRow.hero.id)
+        const isSac = sacrificeId === inspectedHeroRow.hero.id
+        const isFav = favoriteIds.includes(inspectedHeroRow.hero.id)
+        const inspectedCard = assembleCard(inspectedHeroRow.draft, inspectedHeroRow.condition)
+        return (
+          <div
+            className="v2-inspect-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-label={inspectedHeroRow.hero.name}
+            onClick={(e) => { if (e.target === e.currentTarget) setInspectHeroId(null) }}
+          >
+            <div className="v2-inspect-shell">
+              <HeroCard card={inspectedCard} fusion={0} target={inspectRef} />
+              <div className="v2-inspect-actions">
+                <button
+                  type="button"
+                  className={isAct ? 'wv2-mini-btn is-base-active' : 'v2-btn-gold'}
+                  disabled={isAct || busy}
+                  onClick={() => {
+                    void selectHero(inspectedHeroRow.hero.id)
+                    setInspectHeroId(null)
+                  }}
+                >
+                  {isAct ? '★ Aktiivinen pohjakortti' : '✓ Valitse pohjakortiksi'}
+                </button>
+                {subTab === 'fusion' && isCand && (
+                  <button
+                    type="button"
+                    className="wv2-btn-indigo"
+                    onClick={() => {
+                      setSacrificeId(isSac ? '' : inspectedHeroRow.hero.id)
+                      setInspectHeroId(null)
+                    }}
+                  >
+                    {isSac ? '✕ Poista uhrikortista' : '✦ Valitse uhrikortiksi'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className={`wv2-pill-btn ${isFav ? 'is-fav' : ''}`}
+                  disabled={!isFav && favoriteIds.length >= favoriteLimit}
+                  onClick={() => toggleFavorite(inspectedHeroRow.hero.id)}
+                >
+                  {isFav ? '★ Suosikki' : '☆ Suosikiksi'}
+                </button>
+                <button type="button" className="v2-btn-obsidian" onClick={() => setInspectHeroId(null)}>
+                  Sulje
+                </button>
+              </div>
+            </div>
+          </div>
+        )
+      })()}
 
       {/* ONE-TIME EQUIPMENT CONFIRMATION MODAL */}
       {pendingEquip && (

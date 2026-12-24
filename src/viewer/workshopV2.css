@@ -1246,106 +1246,515 @@
   margin-bottom: 6px;
 }
 
-/* FUSION FOOTER: CHANCE BAR + MATERIALS + CTA */
+/* ==========================================================================
+   KORTTIPAJA CENTER STATION: 6 EQUIPMENT SLOTS + 6 FAVORITE CARD SLOTS
+   ========================================================================== */
+.wv2-equip-station {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.wv2-equip-section,
+.wv2-fav-tray-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.wv2-section-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.wv2-section-bar strong {
+  display: block;
+  font-size: 14px;
+  color: #f8de9d;
+}
+
+.wv2-section-bar small {
+  display: block;
+  font-size: 11.5px;
+  color: #b7acd0;
+}
+
+.wv2-slot-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(144px, 1fr));
+  gap: 10px;
+}
+
+.wv2-gear-socket {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 12px;
+  border: 1.5px solid rgba(226, 184, 104, 0.28);
+  background: linear-gradient(180deg, rgba(22, 16, 36, 0.84), rgba(12, 9, 22, 0.92));
+  cursor: pointer;
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.wv2-gear-socket:hover {
+  transform: translateY(-2px);
+  border-color: rgba(246, 206, 114, 0.72);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.55), 0 0 16px rgba(242, 198, 102, 0.22);
+}
+
+.wv2-gear-socket.is-filled {
+  border-color: rgba(114, 224, 152, 0.52);
+}
+
+.wv2-gear-socket.is-open {
+  border-style: dashed;
+  border-color: rgba(240, 198, 106, 0.52);
+}
+
+.wv2-gear-socket.is-locked {
+  opacity: 0.62;
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+.wv2-gear-socket-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #e7ddf9;
+}
+
+.wv2-gear-socket-head em {
+  font-style: normal;
+  font-size: 9.5px;
+  padding: 1px 6px;
+  border-radius: 999px;
+}
+
+.wv2-gear-socket-head em.is-ok { background: rgba(44, 140, 82, 0.55); color: #d6ffe6; }
+.wv2-gear-socket-head em.is-open { background: rgba(232, 184, 92, 0.22); color: #ffe7a8; }
+.wv2-gear-socket-head em.is-lock { background: rgba(255, 255, 255, 0.08); color: #a79bc0; }
+
+.wv2-gear-socket-card {
+  width: 100%;
+}
+
+.wv2-socket-mini-face {
+  width: 100% !important;
+  pointer-events: none;
+}
+
+.wv2-gear-socket-empty {
+  width: 100%;
+  aspect-ratio: 512 / 720;
+  border-radius: 8px;
+  border: 1px dashed rgba(238, 196, 112, 0.34);
+  background: rgba(10, 7, 18, 0.52);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px;
+  text-align: center;
+  box-sizing: border-box;
+}
+
+.wv2-socket-plus {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(244, 202, 108, 0.6);
+  display: grid;
+  place-items: center;
+  font-size: 20px;
+  color: #fce2a4;
+}
+
+.wv2-socket-lock {
+  font-size: 22px;
+  opacity: 0.72;
+}
+
+.wv2-gear-socket-empty small {
+  font-size: 10px;
+  line-height: 1.3;
+  color: #b4a7ce;
+}
+
+.wv2-fav-slots-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+  gap: 10px;
+}
+
+.wv2-fav-slot {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px;
+  border-radius: 11px;
+  border: 1.5px solid rgba(244, 200, 98, 0.36);
+  background: rgba(18, 13, 30, 0.84);
+}
+
+.wv2-fav-slot.is-active {
+  border-color: rgba(98, 214, 255, 0.88);
+  box-shadow: 0 0 18px rgba(84, 204, 255, 0.3);
+}
+
+.wv2-fav-slot.is-empty {
+  border-style: dashed;
+  border-color: rgba(244, 200, 98, 0.24);
+  align-items: center;
+  justify-content: center;
+  min-height: 182px;
+  cursor: pointer;
+  color: #9e91ba;
+  text-align: center;
+}
+
+.wv2-fav-empty-star {
+  font-size: 26px;
+  color: rgba(244, 202, 108, 0.45);
+}
+
+.wv2-fav-remove {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  z-index: 6;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(20, 12, 30, 0.92);
+  color: #ffd0d0;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.wv2-fav-slot-card {
+  cursor: pointer;
+  width: 100%;
+}
+
+/* ==========================================================================
+   KUVA 2 ORNATE CRAFTING FOOTER: EMERALD ROSETTE BAR + MATERIALS + GOLD RUNIC CTA
+   ========================================================================== */
 .wv2-fusion-footer {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
-  padding-top: 10px;
-  border-top: 1px solid rgba(232, 184, 92, 0.2);
+  gap: 14px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(232, 184, 92, 0.22);
 }
 
-.wv2-chance-wrap {
-  width: min(420px, 100%);
+.wv2-kuva2-chance {
+  width: min(460px, 100%);
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  align-items: center;
+  gap: 6px;
 }
 
-.wv2-chance-head {
+.wv2-kuva2-chance-title {
   display: flex;
-  justify-content: space-between;
   align-items: baseline;
-  font-size: 13px;
-  color: #f5e6bf;
+  gap: 6px;
+  font-size: 15px;
+  font-weight: 700;
+  color: #f4ead6;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.85);
 }
 
-.wv2-chance-head small {
-  font-size: 11px;
-  color: #ada1c8;
+.wv2-kuva2-chance-title strong.is-high { color: #78f2a4; text-shadow: 0 0 14px rgba(104, 240, 152, 0.55); }
+.wv2-kuva2-chance-title strong.is-mid { color: #fcd878; text-shadow: 0 0 14px rgba(248, 206, 98, 0.5); }
+.wv2-kuva2-chance-title strong.is-low { color: #ff9c7e; text-shadow: 0 0 14px rgba(242, 112, 86, 0.5); }
+
+.wv2-kuva2-chance-title em {
+  font-style: normal;
+  font-size: 12px;
+  color: #bdb0d8;
 }
 
-.wv2-chance-bar {
-  height: 11px;
+.wv2-kuva2-bar-row {
+  position: relative;
+  width: 100%;
+  display: flex;
+  align-items: center;
+}
+
+.wv2-kuva2-bar-track {
+  flex: 1;
+  height: 15px;
   border-radius: 999px;
-  background: rgba(8, 6, 15, 0.88);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  padding: 2px;
+  background: linear-gradient(180deg, #0b0814, #181226);
+  border: 1.5px solid rgba(226, 188, 114, 0.58);
+  box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.9), 0 0 18px rgba(84, 224, 134, 0.16);
   overflow: hidden;
 }
 
-.wv2-chance-fill {
+.wv2-kuva2-bar-fill {
   height: 100%;
   border-radius: 999px;
-  transition: width 0.28s ease;
+  position: relative;
+  transition: width 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+  overflow: hidden;
 }
 
-.wv2-chance-fill.is-high { background: linear-gradient(90deg, #3fb874, #84f2b0); }
-.wv2-chance-fill.is-mid { background: linear-gradient(90deg, #cf8f2a, #f4cc6e); }
-.wv2-chance-fill.is-low { background: linear-gradient(90deg, #c23b3b, #f07e4a); }
+.wv2-kuva2-bar-fill::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 20%, rgba(255, 255, 255, 0.45) 50%, transparent 80%);
+  background-size: 220% 100%;
+  animation: wv2BarSheen 2.6s linear infinite;
+}
 
-.wv2-materials-row {
+.wv2-kuva2-bar-fill.is-high {
+  background: linear-gradient(90deg, #1f8a52 0%, #52d67c 62%, #d8ff9e 100%);
+  box-shadow: 0 0 16px rgba(108, 240, 148, 0.65);
+}
+
+.wv2-kuva2-bar-fill.is-mid {
+  background: linear-gradient(90deg, #b8741e 0%, #eab448 64%, #fff0a8 100%);
+  box-shadow: 0 0 16px rgba(246, 200, 92, 0.55);
+}
+
+.wv2-kuva2-bar-fill.is-low {
+  background: linear-gradient(90deg, #a62b2b 0%, #e06a42 64%, #ffc488 100%);
+  box-shadow: 0 0 16px rgba(240, 108, 72, 0.55);
+}
+
+.wv2-kuva2-seal {
+  width: 44px;
+  height: 44px;
+  margin-left: -14px;
+  z-index: 3;
+  flex-shrink: 0;
+  animation: wv2RingSpinSlow 18s linear infinite;
+}
+
+.wv2-kuva2-seal.is-high { color: #7af4a4; filter: drop-shadow(0 0 12px rgba(108, 244, 152, 0.8)); }
+.wv2-kuva2-seal.is-mid { color: #f8ce6a; filter: drop-shadow(0 0 12px rgba(248, 206, 98, 0.8)); }
+.wv2-kuva2-seal.is-low { color: #ff8e72; filter: drop-shadow(0 0 12px rgba(246, 118, 86, 0.8)); }
+
+.wv2-kuva2-sub {
+  font-size: 11px;
+  color: #b4a7ce;
+}
+
+.wv2-kuva2-materials-block {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.wv2-kuva2-mat-heading {
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #dfd4f2;
+}
+
+.wv2-kuva2-materials-grid {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 8px;
+  gap: 10px;
 }
 
-.wv2-mat-chip {
+.wv2-kuva2-mat-card {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 12px;
-  border-radius: 9px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(16, 12, 28, 0.88);
-  font-size: 12px;
-}
-
-.wv2-mat-chip.is-ready {
-  border-color: rgba(112, 232, 162, 0.48);
-  color: #d6ffe8;
-}
-
-.wv2-mat-chip.is-missing {
-  border-color: rgba(242, 132, 132, 0.45);
-  color: #ffd0d0;
-}
-
-.wv2-forge-cta {
-  padding: 12px 30px;
+  gap: 10px;
+  padding: 8px 14px 8px 10px;
   border-radius: 12px;
-  border: 1.5px solid #fae098;
-  background: linear-gradient(180deg, #e7be6a 0%, #b07c24 100%);
-  color: #160f1e;
+  border: 1.5px solid rgba(206, 178, 240, 0.24);
+  background: linear-gradient(180deg, rgba(28, 22, 46, 0.9), rgba(14, 10, 26, 0.95));
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  min-width: 158px;
+}
+
+.wv2-kuva2-mat-card.is-ready {
+  border-color: rgba(114, 232, 160, 0.5);
+}
+
+.wv2-kuva2-mat-card.is-missing {
+  border-color: rgba(242, 128, 128, 0.45);
+}
+
+.wv2-kuva2-mat-card.is-time {
+  border-color: rgba(186, 138, 250, 0.45);
+}
+
+.wv2-kuva2-mat-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 9px;
+  border: 1px solid rgba(232, 194, 118, 0.34);
+  background: radial-gradient(circle at center, rgba(64, 44, 98, 0.72), rgba(14, 10, 26, 0.96));
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  padding: 3px;
+  box-sizing: border-box;
+}
+
+.wv2-kuva2-mat-icon svg {
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 0 8px rgba(196, 142, 255, 0.45));
+}
+
+.wv2-kuva2-mat-icon.is-gold svg {
+  filter: drop-shadow(0 0 8px rgba(248, 206, 98, 0.55));
+}
+
+.wv2-kuva2-mat-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: left;
+}
+
+.wv2-kuva2-mat-info strong {
+  font-size: 12.5px;
+  color: #f6ecff;
+}
+
+.wv2-kuva2-mat-info span {
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.wv2-kuva2-mat-info span.is-ok { color: #7ef2a8; }
+.wv2-kuva2-mat-info span.is-no { color: #ff9c9c; }
+.wv2-kuva2-mat-info span.is-time-txt { color: #d8bfff; }
+
+/* Kuva 2 Chamfered Gold Button Flanked by Runic Wings */
+.wv2-kuva2-cta-rail {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 2px;
+}
+
+.wv2-kuva2-rune-wing {
+  flex: 1;
+  max-width: 150px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  padding: 6px 0;
+}
+
+.wv2-kuva2-rune-wing::before,
+.wv2-kuva2-rune-wing::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 1px;
+}
+
+.wv2-kuva2-rune-wing::before { top: 0; }
+.wv2-kuva2-rune-wing::after { bottom: 0; }
+
+.wv2-kuva2-rune-wing.is-left::before,
+.wv2-kuva2-rune-wing.is-left::after {
+  background: linear-gradient(90deg, transparent, rgba(240, 198, 108, 0.58));
+}
+
+.wv2-kuva2-rune-wing.is-right::before,
+.wv2-kuva2-rune-wing.is-right::after {
+  background: linear-gradient(90deg, rgba(240, 198, 108, 0.58), transparent);
+}
+
+.wv2-kuva2-rune-wing span {
+  font-size: 12px;
+  letter-spacing: 4px;
+  color: rgba(240, 202, 120, 0.56);
+  text-shadow: 0 0 10px rgba(244, 196, 86, 0.35);
+  white-space: nowrap;
+}
+
+.wv2-kuva2-forge-btn {
+  position: relative;
+  min-width: min(330px, 92%);
+  height: 54px;
+  padding: 0 38px;
+  border: 0;
+  clip-path: polygon(18px 0%, calc(100% - 18px) 0%, 100% 50%, calc(100% - 18px) 100%, 18px 100%, 0% 50%);
+  background: linear-gradient(180deg, #f3d284 0%, #d4a146 46%, #9d6a1a 100%);
+  color: #1a1006;
   font-family: Georgia, 'Times New Roman', serif;
-  font-size: 16px;
+  font-size: 16.5px;
   font-weight: 800;
   letter-spacing: 0.03em;
-  box-shadow: 0 10px 30px rgba(232, 184, 92, 0.34);
   cursor: pointer;
-  transition: transform 0.14s ease, box-shadow 0.14s ease;
+  filter: drop-shadow(0 0 22px rgba(246, 198, 92, 0.45));
+  transition: transform 0.16s ease, filter 0.16s ease;
+  overflow: hidden;
 }
 
-.wv2-forge-cta:hover:not(:disabled) {
-  transform: translateY(-1px);
-  box-shadow: 0 14px 36px rgba(232, 184, 92, 0.5);
+.wv2-kuva2-forge-btn::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(112deg, transparent 24%, rgba(255, 250, 224, 0.5) 50%, transparent 74%);
+  transform: translateX(-120%);
+  transition: transform 0.55s ease;
+  pointer-events: none;
 }
 
-.wv2-forge-cta:disabled {
-  opacity: 0.42;
+.wv2-kuva2-forge-btn:hover:not(:disabled) {
+  transform: translateY(-2px) scale(1.02);
+  filter: drop-shadow(0 0 32px rgba(255, 214, 112, 0.78));
+}
+
+.wv2-kuva2-forge-btn:hover:not(:disabled)::after {
+  transform: translateX(120%);
+}
+
+.wv2-kuva2-forge-btn:disabled {
+  opacity: 0.44;
   cursor: not-allowed;
-  box-shadow: none;
+  filter: grayscale(0.35);
+}
+
+.wv2-kuva2-btn-frame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.wv2-kuva2-btn-label {
+  position: relative;
+  z-index: 2;
+  text-shadow: 0 1px 0 rgba(255, 245, 212, 0.55);
+}
+
+@keyframes wv2BarSheen {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
 }
 
 .wv2-forge-hint {
@@ -1406,7 +1815,7 @@
 }
 
 .wv2-catalog-scroll {
-  max-height: 670px;
+  max-height: 740px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -1416,8 +1825,9 @@
 
 .wv2-catalog-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
   gap: 10px;
+  align-items: start;
 }
 
 .wv2-cat-hero,
@@ -1425,11 +1835,19 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 6px;
   padding: 6px;
   border-radius: 10px;
   border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(16, 12, 28, 0.78);
+  background: rgba(16, 12, 28, 0.8);
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.wv2-cat-hero:hover,
+.wv2-col-hero:hover {
+  transform: translateY(-2px);
+  border-color: rgba(244, 202, 108, 0.52);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.55);
 }
 
 .wv2-cat-hero.is-candidate {
@@ -1444,12 +1862,31 @@
 
 .wv2-cat-hero.is-active,
 .wv2-col-hero.is-active {
-  border-color: rgba(114, 190, 255, 0.68);
+  border-color: rgba(98, 214, 255, 0.88);
+  box-shadow: 0 0 18px rgba(84, 206, 255, 0.34);
 }
 
 .wv2-cat-hero-face,
 .wv2-col-hero-card {
-  cursor: pointer;
+  cursor: zoom-in;
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+
+.wv2-cat-hero-face .item-card-wrap,
+.wv2-fav-slot-card .item-card-wrap,
+.wv2-col-hero-card .item-card-wrap {
+  width: 100%;
+  max-width: none;
+  margin: 0 auto;
+}
+
+.wv2-cat-hero-face .mini-hero-full-btn,
+.wv2-fav-slot-card .mini-hero-full-btn {
+  width: 100% !important;
+  max-width: none !important;
+  aspect-ratio: 512 / 720 !important;
 }
 
 .wv2-fav-btn {
@@ -1498,20 +1935,44 @@
 
 .wv2-mini-btn {
   width: 100%;
-  padding: 5px 6px;
-  border-radius: 6px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  background: rgba(32, 24, 52, 0.9);
+  padding: 6px 8px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: linear-gradient(180deg, rgba(36, 28, 58, 0.92), rgba(22, 16, 38, 0.96));
   color: #ebe4f9;
   font-size: 11px;
   font-weight: 700;
   cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, transform 0.12s ease;
+}
+
+.wv2-mini-btn:hover:not(:disabled) {
+  border-color: #f6ce74;
+  background: linear-gradient(180deg, #e8be66, #b07a22);
+  color: #160f1e;
+  box-shadow: 0 4px 16px rgba(242, 194, 88, 0.42);
+  transform: translateY(-1px);
+}
+
+.wv2-mini-btn.is-base-active {
+  border-color: rgba(102, 218, 255, 0.92);
+  background: linear-gradient(180deg, rgba(42, 128, 178, 0.88), rgba(24, 72, 114, 0.94));
+  color: #e4f8ff;
+  box-shadow: 0 0 16px rgba(84, 206, 255, 0.4);
+  cursor: default;
 }
 
 .wv2-mini-btn.is-violet {
   border-color: rgba(196, 128, 255, 0.72);
   background: linear-gradient(180deg, #7444b8, #4b2880);
   color: #f8eaff;
+}
+
+.wv2-mini-btn.is-violet:hover:not(:disabled) {
+  border-color: #eabaff;
+  background: linear-gradient(180deg, #9862e0, #6634aa);
+  color: #ffffff;
+  box-shadow: 0 4px 16px rgba(182, 110, 255, 0.5);
 }
 
 .wv2-mini-btn.is-gold {

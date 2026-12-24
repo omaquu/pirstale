@@ -1455,24 +1455,34 @@ export default function WorkshopV2({
                       <div className="wv2-kuva2-rune-wing is-left" aria-hidden="true">
                         <span>ᚦ ᚱ ᚲ ᚷ ᚹ ᚺ</span>
                       </div>
-                      <button
-                        type="button"
-                        className="wv2-kuva2-forge-btn"
-                        disabled={busy || !selectedSacrifice || balance < upgradeCost}
-                        onClick={() => void runUpgrade()}
-                      >
-                        <svg className="wv2-kuva2-btn-frame" viewBox="0 0 360 60" preserveAspectRatio="none" aria-hidden="true">
-                          <polygon points="20,2 340,2 358,30 340,58 20,58 2,30" fill="none" stroke="#fff0be" strokeWidth="2.2" />
-                          <polygon points="24,7 336,7 351,30 336,53 24,53 9,30" fill="none" stroke="rgba(104,64,14,0.55)" strokeWidth="1.2" />
-                          <polygon points="10,30 18,23 22,30 18,37" fill="#fff4cc" />
-                          <polygon points="350,30 342,23 338,30 342,37" fill="#fff4cc" />
+                      <div className="wv2-kuva2-forge-btn-wrap">
+                        <svg className="wv2-kuva2-crown is-top" viewBox="0 0 36 14" aria-hidden="true">
+                          <polygon points="18,1 32,13 4,13" fill="#2c1d10" stroke="#f6d88c" strokeWidth="1.6" />
+                          <polygon points="18,4 25,12 11,12" fill="#f2cc76" />
                         </svg>
-                        <span className="wv2-kuva2-btn-label">
-                          {busy
-                            ? 'Aloitetaan taontaa…'
-                            : `Yhdistä kortit (${upgradeCost.toFixed(2).replace('.', ',')} kultaa)`}
-                        </span>
-                      </button>
+                        <button
+                          type="button"
+                          className="wv2-kuva2-forge-btn"
+                          disabled={busy || !selectedSacrifice || balance < upgradeCost}
+                          onClick={() => void runUpgrade()}
+                        >
+                          <svg className="wv2-kuva2-btn-frame" viewBox="0 0 360 60" preserveAspectRatio="none" aria-hidden="true">
+                            <polygon points="20,2 340,2 358,30 340,58 20,58 2,30" fill="none" stroke="#fff0be" strokeWidth="2.2" />
+                            <polygon points="24,7 336,7 351,30 336,53 24,53 9,30" fill="none" stroke="rgba(104,64,14,0.55)" strokeWidth="1.2" />
+                            <polygon points="10,30 18,23 22,30 18,37" fill="#fff4cc" />
+                            <polygon points="350,30 342,23 338,30 342,37" fill="#fff4cc" />
+                          </svg>
+                          <span className="wv2-kuva2-btn-label">
+                            {busy
+                              ? 'Aloitetaan taontaa…'
+                              : `Yhdistä kortit (${upgradeCost.toFixed(2).replace('.', ',')} kultaa)`}
+                          </span>
+                        </button>
+                        <svg className="wv2-kuva2-crown is-bot" viewBox="0 0 36 14" aria-hidden="true">
+                          <polygon points="18,1 32,13 4,13" fill="#2c1d10" stroke="#f6d88c" strokeWidth="1.6" />
+                          <polygon points="18,4 25,12 11,12" fill="#f2cc76" />
+                        </svg>
+                      </div>
                       <div className="wv2-kuva2-rune-wing is-right" aria-hidden="true">
                         <span>ᚾ ᛁ ᛃ ᛇ ᛈ ᛉ</span>
                       </div>

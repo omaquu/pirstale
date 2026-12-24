@@ -73,6 +73,7 @@ const HideoutRoom = lazy(() => import('./HideoutRoom'))
 const CardBinder = lazy(() => import('./CardBinder'))
 const ActivityLog = lazy(() => import('./ActivityLog'))
 const Workshop = lazy(() => import('../viewer/Workshop'))
+const WorkshopV2 = lazy(() => import('../viewer/WorkshopV2'))
 
 function activeTab(): Tab {
   const name = location.hash.slice(1).split('/')[0]
@@ -569,7 +570,19 @@ export default function PlayerHub() {
           onStateChange={(next) => setState((prev) => ({ ...(prev ?? {}), ...next, requestedProfile: save.profile } as PlayerState))}
         />
       </Suspense>}
-      {tab === 'workshop' && <Suspense fallback={<p role="status">Avataan korttipajaa.</p>}><Workshop embedded /></Suspense>}
+      {tab === 'workshop' && <Suspense fallback={<p role="status">Avataan korttipajaa.</p>}>
+        {useV2Ui ? (
+          <WorkshopV2
+            state={state}
+            save={save}
+            connected={connected && !updating}
+            onStateChange={(next) => setState((prev) => ({ ...(prev ?? {}), ...next, requestedProfile: save.profile } as PlayerState))}
+            onSaveChange={setSave}
+          />
+        ) : (
+          <Workshop embedded />
+        )}
+      </Suspense>}
       {tab === 'binder' && <Suspense fallback={<p role="status">Avataan keräilykansiota…</p>}>
         <CardBinder
           profileId={save.profile}

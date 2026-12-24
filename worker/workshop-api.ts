@@ -393,7 +393,7 @@ export async function workshopRequest(
         status: 401, headers: { ...cors, 'Content-Type': 'application/json; charset=utf-8' },
       })
     }
-    if ((url.searchParams.has('chat') || url.searchParams.has('battle_action')) && request.method === 'POST' && !twitchAuth) {
+    if ((url.searchParams.has('chat') || url.searchParams.has('battle_action') || url.searchParams.has('upgrade_hero')) && request.method === 'POST' && !twitchAuth) {
       return new Response(JSON.stringify({ error: 'Kirjaudu sisään suorittaaksesi toiminnon.' }), {
         status: 401, headers: { ...cors, 'Content-Type': 'application/json; charset=utf-8' },
       })
@@ -421,7 +421,7 @@ export async function workshopRequest(
     }
 
     const query = new URLSearchParams(url.searchParams)
-    if ((query.has('duels') || query.has('dungeon') || query.has('hideout') || query.has('chat') || query.has('battle_action')) && twitchAuth) {
+    if ((query.has('duels') || query.has('dungeon') || query.has('hideout') || query.has('chat') || query.has('battle_action') || query.has('upgrade_hero')) && twitchAuth) {
       query.set('profile',twitchAuth.profileId)
       if (session?.name) query.set('name',session.name)
       if (input && typeof input === 'object' && !Array.isArray(input)) {

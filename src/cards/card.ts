@@ -11,6 +11,7 @@ import {
   finishes,
   freshCondition,
   hasUltimateForTier,
+  heroUpgradeLevel,
   itemTier,
   maxGearSlotsForTier,
   slots,
@@ -274,6 +275,7 @@ export type Card = {
   background: string
   condition: ReturnType<typeof conditionOf>
   name: string
+  upgradeLevel: number
   wearId: string
   player: string
   element: { label: string; color: string }
@@ -321,7 +323,8 @@ export function assembleCard(draft: Draft, condition = freshCondition, rules?: R
   const stats = cardStats(draft, rules)
   const grade = cardGrade(draft)
   const heroTier = hero.tier ?? 0
-  const maxGearSlots = maxGearSlotsForTier(heroTier)
+  const upgradeLevel = heroUpgradeLevel(hero)
+  const maxGearSlots = maxGearSlotsForTier(hero)
   const hasUltimate = hasUltimateForTier(heroTier)
   const tier = tiers[grade === 'unique' ? 5 : grade === 'legendary' ? 4 : heroTier] ?? tiers[0]
   const slotColors = [
@@ -332,6 +335,7 @@ export function assembleCard(draft: Draft, condition = freshCondition, rules?: R
   const rankPerks = rarityPerkText(heroRarityPerk(heroTier))
   return {
     name: hero.name,
+    upgradeLevel,
     wearId: hero.id || hero.name,
     tint: tier.color,
     tierId: tier.id,

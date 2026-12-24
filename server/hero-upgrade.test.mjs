@@ -1,0 +1,134 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { DatabaseSync } from 'node:sqlite'
+import { readFileSync, readdirSync } from 'node:fs'
+import { createSqliteD1 } from './sqlite-d1.mjs'
+import { createRaidEngine, workshopRequest } from '../worker/workshop-api.ts'
+import {
+  canEquipSlot,
+  cardStats,
+  maxGearSlotsForTier,
+  starterDraft,
+  upgradeSlotCostCoins,
+  upgradeSuccessChance,
+} from '../src/cards/equipment.mjs'
+
+const SECRET = 'test-upgrade-secret-123456'
+const b64u = (bytes) => Buffer.from(bytes).toString('base64').replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_')
+
+function makeEnv() {
+  const raw = new DatabaseSync(':memory:')
+  const migrations = new URL('../migrations/', import.meta.url)
+  for (const migration of readdirSync(migrations).sort()) {
+    raw.exec(readFileSync(new URL(migration, migrations), 'utf8'))
+  }
+  const DB = createSqliteD1(raw)
+  const env = { DB, PLAYER_SESSION_SECRET: SECRET }
+  const engine = createRaidEngine(env)
+  return { raw, env, engine }
+}
+
+async function authHeader(profileId, name) {
+  const enc = new TextEncoder()
+  const key = await crypto.subtle.importKey('raw', enc.encode(SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+  const data64 = b64u(enc.encode(JSON.stringify({ profileId, name, provider: 'twitch', exp: Date.now() + 60000 })))
+  const sig = b64u(new Uint8Array(await crypto.subtle.sign('HMAC', key, enc.encode(data64))))
+  return { Authorization: `Player ${data64}.${sig}`, 'Content-Type': 'application/json' }
+}
+
+test('upgrade chances scale down by tier & step, costs are 1/2/3/4 gold, and slots/stats unlock without changing rarity', () => {
+  assert.equal(upgradeSlotCostCoins(1), 1)
+  assert.equal(upgradeSlotCostCoins(2), 2)
+  assert.equal(upgradeSlotCostCoins(3), 3)
+  assert.equal(upgradeSlotCostCoins(4), 4)
+
+  // Common is harder than Uncommon, and gets much harder per slot
+  assert.ok(upgradeSuccessChance(0, 1) < upgradeSuccessChance(1, 1))
+  assert.ok(upgradeSuccessChance(0, 1) > upgradeSuccessChance(0, 2))
+  assert.ok(upgradeSuccessChance(0, 2) > upgradeSuccessChance(0, 3))
+  assert.ok(upgradeSuccessChance(0, 3) > upgradeSuccessChance(0, 4))
+
+  const baseHero = { id: 'c1', name: 'Kajo', tier: 0, affinity: 'Taikuri', skill: '', upgradeLevel: 0 }
+  const up1Hero = { ...baseHero, upgradeLevel: 1 }
+  const up4Hero = { ...baseHero, upgradeLevel: 4 }
+
+  assert.equal(maxGearSlotsForTier(baseHero), 1)
+  assert.equal(canEquipSlot('glasses', baseHero), false)
+  assert.equal(maxGearSlotsForTier(up1Hero), 2)
+  assert.equal(canEquipSlot('glasses', up1Hero), true)
+  assert.equal(canEquipSlot('wings', up4Hero), true)
+  assert.equal(up4Hero.tier, 0) // Rarity stays Common!
+
+  const baseStats = cardStats({ ...starterDraft, hero: baseHero })
+  const up1Stats = cardStats({ ...starterDraft, hero: up1Hero })
+  assert.ok(up1Stats.attack > baseStats.attack)
+  assert.ok(up1Stats.vitality > baseStats.vitality)
+  assert.ok(up1Stats.shield > baseStats.shield)
+})
+
+test('upgrade_hero enforces same hero & rarity, consumes sacrifice + gold, and unlocks slot on success', async () => {
+  const { raw, env, engine } = makeEnv()
+  const profileId = '44444444-4444-5444-8444-444444444444'
+  const headers = await authHeader(profileId, 'omaquu')
+
+  const h1 = { id: 'kajo-1', name: 'Kajo', tier: 0, affinity: 'Taikuri', skill: '', upgradeLevel: 0 }
+  const h2 = { id: 'kajo-2', name: 'Kajo', tier: 0, affinity: 'Taikuri', skill: '', upgradeLevel: 0 }
+  const hOther = { id: 'sara-1', name: 'Sara', tier: 0, affinity: 'Tankki', skill: '', upgradeLevel: 0 }
+  const cond = { generation: 1, spent: 0, wounds: 0, ult: 0, fallen: false, repairingRounds: 0 }
+
+  raw.prepare('INSERT INTO profiles (id, data, updated_at) VALUES (?, ?, ?)').run(
+    profileId,
+    JSON.stringify({
+      player: 'omaquu',
+      gold: 10,
+      active: h1.id,
+      starterChestClaimed: true,
+      heroes: [
+        { hero: h1, draft: { ...starterDraft, hero: h1, player: 'omaquu' }, condition: cond },
+        { hero: h2, draft: { ...starterDraft, hero: h2, player: 'omaquu' }, condition: cond },
+        { hero: hOther, draft: { ...starterDraft, hero: hOther, player: 'omaquu' }, condition: cond },
+      ],
+    }),
+    Date.now(),
+  )
+
+  // Different hero name rejected (409)
+  const wrong = await workshopRequest(
+    new Request('https://pirstale.test/api/workshop/table?upgrade_hero=1', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ profile: profileId, targetId: h1.id, sacrificeId: hOther.id }),
+    }),
+    env,
+    engine,
+  )
+  assert.equal(wrong.status, 409)
+
+  // Force deterministic success roll
+  const origRandom = Math.random
+  Math.random = () => 0.01
+  try {
+    const okRes = await workshopRequest(
+      new Request('https://pirstale.test/api/workshop/table?upgrade_hero=1', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ profile: profileId, targetId: h1.id, sacrificeId: h2.id }),
+      }),
+      env,
+      engine,
+    )
+    assert.equal(okRes.status, 200)
+    const body = await okRes.json()
+    assert.equal(body.upgradeResult.succeeded, true)
+    assert.equal(body.upgradeResult.newLevel, 1)
+    assert.equal(body.upgradeResult.cost, 1)
+    assert.equal(body.upgradeResult.unlockedSlot, 'glasses')
+    assert.equal(body.gold, 9)
+    assert.equal(body.heroes.length, 2)
+    const upgraded = body.heroes.find((r) => r.hero.id === h1.id)
+    assert.equal(upgraded.hero.tier, 0)
+    assert.equal(upgraded.hero.upgradeLevel, 1)
+  } finally {
+    Math.random = origRandom
+  }
+})

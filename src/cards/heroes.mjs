@@ -313,25 +313,40 @@ export function drawHero(id, random = Math.random, rarityFind = 0, pack, rules) 
 }
 export function heroBonuses(hero = starterHero) {
   const mods = { attack: 0, shield: 0, vitality: 0, heal: 0, critical: 0, speed: 0, doubleAttack: 0, lootLuck: 0, rarityFind: 0 }
-  const magnitude = (hero?.tier ?? 0) + 1
+  const baseTier = Number(hero?.tier ?? 0)
+  const upgradeLvl = Math.max(0, Math.min(Math.max(0, 4 - baseTier), Math.floor(Number(hero?.upgradeLevel ?? 0) || 0)))
+  const magnitude = baseTier + 1
   if (prefixes[hero?.prefix]) mods[prefixes[hero.prefix].stat] += magnitude
   if (suffixes[hero?.suffix]) mods[suffixes[hero.suffix].stat] += magnitude
-  if (hero?.skill === 'aura') mods.shield += 4 + (hero?.tier ?? 0)
+  if (upgradeLvl > 0) {
+    mods.attack += upgradeLvl * 3
+    mods.shield += upgradeLvl * 2
+    mods.vitality += upgradeLvl * 10
+    mods.critical += upgradeLvl * 3
+    mods.speed += Math.floor((upgradeLvl + 1) / 2)
+    if (heroAffinityOf(hero) === 'Parantaja') mods.heal += upgradeLvl * 2
+  }
+  if (hero?.skill === 'aura') mods.shield += 4 + baseTier
   // Epic (tier 3), Legendary (tier 4), Unique (tier 5) heroes naturally gain Double Attack chance!
-  if ((hero?.tier ?? 0) >= 3) {
-    mods.doubleAttack += hero.tier === 3 ? 10 : hero.tier === 4 ? 18 : 26
+  if (baseTier >= 3) {
+    mods.doubleAttack += baseTier === 3 ? 10 : baseTier === 4 ? 18 : 26
   }
   // Kira (Aarteenmetsästäjä) boosts party loot & rarity odds!
   if (hero?.name === 'Kira') {
-    mods.lootLuck += 18 + (hero?.tier ?? 0) * 3
-    mods.rarityFind += 16 + (hero?.tier ?? 0) * 3
+    mods.lootLuck += 18 + baseTier * 3
+    mods.rarityFind += 16 + baseTier * 3
   }
   return mods
 }
 export function heroTraits(hero = starterHero) {
-  const m = (hero?.tier ?? 0) + 1
+  const baseTier = Number(hero?.tier ?? 0)
+  const upgradeLvl = Math.max(0, Math.min(Math.max(0, 4 - baseTier), Math.floor(Number(hero?.upgradeLevel ?? 0) || 0)))
+  const m = baseTier + 1
   const labels = { attack: 'hyökkäys', shield: 'suoja', vitality: 'HP', heal: 'parannus', critical: 'kriittinen %', speed: 'nopeus' }
   const mods = [prefixes[hero?.prefix], suffixes[hero?.suffix]].filter(Boolean).map((p) => p.name + ' +' + m + ' ' + labels[p.stat])
+  if (upgradeLvl > 0) {
+    mods.push(`Päivitetty +${upgradeLvl} · +${upgradeLvl * 3} hyökk · +${upgradeLvl * 2} suoja · +${upgradeLvl * 10} HP · +${upgradeLvl * 3}% kritti · +${upgradeLvl} varustepaikka`)
+  }
   if (hero?.skill === 'nova') mods.push('Tähtinova · joka kolmas isku +' + (12 + hero.tier * 2) + ' vahinkoa')
   if (hero?.skill === 'aura') mods.push('Aamukehä · jatkuva suoja +' + (4 + hero.tier))
   if ((hero?.tier ?? 0) >= 3) {

@@ -1,0 +1,961 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { assembleCard, type PracticeTable } from '../cards/card'
+import {
+  backgrounds,
+  canEquipSlot,
+  cardStats,
+  collection,
+  GOLD_REPAIR_PER_USE,
+  GOLD_SHOP_PER_USE,
+  heroUpgradeLevel,
+  maxGearSlotsForTier,
+  maxUpgradeLevelForTier,
+  maxUsesForTier,
+  nextUnlockedSlotFor,
+  rarity,
+  readDraft,
+  slotLabels,
+  upgradeSlotCostCoins,
+  upgradeSuccessChance,
+  weaponCards,
+  type Draft,
+} from '../cards/equipment.mjs'
+import { tiers } from '../cards/heroes.mjs'
+import { isBrowserLocalTable, workshopFetch } from '../cards/practice'
+import { isTwitchExtension } from '../cards/twitch'
+import { playerSession } from '../player/account'
+import { gold } from '../player/MarketScenes'
+import { EquipmentCardFace, equipmentCardPrint, type EquipmentItem } from './EquipmentCardFace'
+import { HeroCard, MiniHeroCard } from './HeroCard'
+import { favoriteLimit, loadCollection, persist, type Save } from './playerProfile'
+import './workshopV2.css'
+
+type SubTab = 'workshop' | 'fusion' | 'collection'
+type CatalogFilter = 'all' | 'heroes' | 'weapons' | 'gear'
+type SortMode = 'default' | 'rarity' | 'name' | 'uses'
+
+type UpgradeOutcome = {
+  succeeded: boolean
+  heroName: string
+  prevLevel: number
+  newLevel: number
+  chance: number
+  cost: number
+  unlockedSlotLabel?: string | null
+}
+
+export default function WorkshopV2({
+  state,
+  save,
+  connected,
+  onStateChange,
+  onSaveChange,
+}: {
+  state?: PracticeTable
+  save: Save
+  connected: boolean
+  onStateChange: (next: PracticeTable) => void
+  onSaveChange: (updater: Save | ((current: Save) => Save)) => void
+}) {
+  const [subTab, setSubTab] = useState<SubTab>('workshop')
+  const [filter, setFilter] = useState<CatalogFilter>('all')
+  const [sortBy, setSortBy] = useState<SortMode>('default')
+  const [sacrificeId, setSacrificeId] = useState<string>('')
+  const [repairSacId, setRepairSacId] = useState<string>('')
+  const [repairAmount, setRepairAmount] = useState(1)
+  const [pendingEquip, setPendingEquip] = useState<EquipmentItem | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [fusionTick, setFusionTick] = useState(0)
+  const [status, setStatus] = useState('')
+  const [lastUpgrade, setLastUpgrade] = useState<UpgradeOutcome | null>(null)
+  const [dragOverSac, setDragOverSac] = useState(false)
+  const heroRef = useRef<HTMLDivElement>(null)
+  const previewRef = useRef<HTMLDivElement>(null)
+
+  const requiresLogin = connected && !playerSession() && !isTwitchExtension() && !isBrowserLocalTable()
+  const heroes = state?.heroes ?? []
+  const activeHeroId = state?.active ?? state?.ownDraft?.hero?.id ?? heroes[0]?.hero.id
+  const activeRow = heroes.find((h) => h.hero.id === activeHeroId) ?? heroes[0]
+  const activeDraft = activeRow?.draft ?? state?.ownDraft
+  const activeCondition = activeRow?.condition ?? state?.ownCondition
+  const activeCard = useMemo(
+    () => (activeDraft ? assembleCard(activeDraft, activeCondition) : null),
+    [activeDraft, activeCondition],
+  )
+
+  const [favoriteIds, setFavoriteIds] = useState<string[]>(() => loadCollection().favorites ?? [])
+  useEffect(() => {
+    const sync = () => setFavoriteIds(loadCollection().favorites ?? [])
+    window.addEventListener('pirstale:favorites', sync)
+    window.addEventListener('storage', sync)
+    return () => {
+      window.removeEventListener('pirstale:favorites', sync)
+      window.removeEventListener('storage', sync)
+    }
+  }, [])
+
+  // Matching duplicate heroes eligible as sacrifice for upgrading activeRow
+  const upgradeCandidates = useMemo(() => {
+    if (!activeRow) return []
+    return heroes.filter(
+      (h) =>
+        h.hero.id !== activeRow.hero.id
+        && h.hero.tier === activeRow.hero.tier
+        && h.hero.name === activeRow.hero.name,
+    )
+  }, [heroes, activeRow])
+
+  // Clear invalid sacrifice selection if active hero or candidates changed
+  useEffect(() => {
+    if (sacrificeId && !upgradeCandidates.some((c) => c.hero.id === sacrificeId)) {
+      setSacrificeId('')
+    }
+  }, [sacrificeId, upgradeCandidates])
+
+  const selectedSacrifice = upgradeCandidates.find((c) => c.hero.id === sacrificeId) ?? null
+
+  const baseTier = Number(activeRow?.hero.tier ?? 0)
+  const curUpgradeLevel = activeRow ? heroUpgradeLevel(activeRow.hero) : 0
+  const maxUpgradeLevel = maxUpgradeLevelForTier(baseTier)
+  const canUpgradeMore = Boolean(activeRow && curUpgradeLevel < maxUpgradeLevel)
+  const nextUpgradeStep = curUpgradeLevel + 1
+  const upgradeCost = upgradeSlotCostCoins(nextUpgradeStep)
+  const upgradeChance = canUpgradeMore ? upgradeSuccessChance(baseTier, nextUpgradeStep) : 0
+  const nextSlotKey = activeRow ? nextUnlockedSlotFor(activeRow.hero) : null
+  const nextSlotLabel = nextSlotKey ? slotLabels[nextSlotKey] : null
+
+  // Build live preview of upgraded result card (+1 level, same rarity!)
+  const upgradedPreviewDraft = useMemo<Draft | null>(() => {
+    if (!activeDraft || !activeRow || !canUpgradeMore) return null
+    const nextHero = { ...activeRow.hero, upgradeLevel: nextUpgradeStep }
+    return { ...activeDraft, hero: nextHero }
+  }, [activeDraft, activeRow, canUpgradeMore, nextUpgradeStep])
+
+  const upgradedPreviewCard = useMemo(
+    () => (upgradedPreviewDraft ? assembleCard(upgradedPreviewDraft, activeCondition) : null),
+    [upgradedPreviewDraft, activeCondition],
+  )
+
+  const curStats = activeCard?.stats
+  const nextStats = upgradedPreviewCard?.stats
+
+  const balance = state?.gold ?? 0
+  const tierMaxUses = activeRow ? maxUsesForTier(activeRow.hero.tier) : Infinity
+  const spent = activeCondition?.spent ?? 0
+  const inRepairShop = (activeCondition?.repairingRounds ?? 0) > 0
+  const needsRepair = Boolean(activeCard && !activeCard.condition.infinite && spent > 0 && !inRepairShop)
+  const clampedRepairAmt = Math.max(1, Math.min(spent || 1, repairAmount))
+  const instantGoldCost = +(clampedRepairAmt * GOLD_REPAIR_PER_USE).toFixed(2)
+  const shopGoldCost = +(clampedRepairAmt * GOLD_SHOP_PER_USE).toFixed(2)
+
+  const repairCandidates = useMemo(() => {
+    if (!activeRow) return []
+    return heroes.filter((h) => h.hero.id !== activeRow.hero.id && h.hero.tier === activeRow.hero.tier)
+  }, [heroes, activeRow])
+
+  // Only free (non-binder) inventory stock!
+  const gearStock = state?.gearStock ?? {}
+  const freeWeapons = useMemo(() => weaponCards.filter((w) => (gearStock[w.id] ?? 0) > 0), [gearStock])
+  const freeGear = useMemo(() => collection.filter((g) => (gearStock[g.id] ?? 0) > 0), [gearStock])
+
+  const sortedHeroes = useMemo(() => {
+    const list = [...heroes]
+    if (sortBy === 'rarity') list.sort((a, b) => b.hero.tier - a.hero.tier || a.hero.name.localeCompare(b.hero.name, 'fi'))
+    else if (sortBy === 'name') list.sort((a, b) => a.hero.name.localeCompare(b.hero.name, 'fi'))
+    else if (sortBy === 'uses') {
+      list.sort((a, b) => {
+        const au = maxUsesForTier(a.hero.tier) === Infinity ? 9999 : Math.max(0, maxUsesForTier(a.hero.tier) - (a.condition.spent ?? 0))
+        const bu = maxUsesForTier(b.hero.tier) === Infinity ? 9999 : Math.max(0, maxUsesForTier(b.hero.tier) - (b.condition.spent ?? 0))
+        return bu - au
+      })
+    } else {
+      // Default: matching upgrade candidates first so crafting feels effortless!
+      const candIds = new Set(upgradeCandidates.map((c) => c.hero.id))
+      list.sort((a, b) => {
+        const aC = candIds.has(a.hero.id) ? 1 : 0
+        const bC = candIds.has(b.hero.id) ? 1 : 0
+        if (aC !== bC) return bC - aC
+        const aAct = a.hero.id === activeHeroId ? 1 : 0
+        const bAct = b.hero.id === activeHeroId ? 1 : 0
+        if (aAct !== bAct) return bAct - aAct
+        return b.hero.tier - a.hero.tier || a.hero.name.localeCompare(b.hero.name, 'fi')
+      })
+    }
+    return list
+  }, [heroes, sortBy, upgradeCandidates, activeHeroId])
+
+  const rankOf = (id: string) => ['regular', 'rare', 'epic', 'legendary', 'unique'].indexOf(rarity(id))
+  const sortedItems = useMemo(() => {
+    const base: EquipmentItem[] = filter === 'weapons'
+      ? [...freeWeapons]
+      : filter === 'gear'
+        ? [...freeGear]
+        : [...freeWeapons, ...freeGear]
+    if (sortBy === 'rarity') base.sort((a, b) => rankOf(b.id) - rankOf(a.id) || a.label.localeCompare(b.label, 'fi'))
+    else if (sortBy === 'name') base.sort((a, b) => a.label.localeCompare(b.label, 'fi'))
+    else if (sortBy === 'uses') base.sort((a, b) => (gearStock[b.id] ?? 0) - (gearStock[a.id] ?? 0))
+    return base
+  }, [filter, freeWeapons, freeGear, sortBy, gearStock])
+
+  async function apiPost(query: string, payload: object): Promise<PracticeTable & { upgradeResult?: UpgradeOutcome; error?: string }> {
+    const res = await workshopFetch(query, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(8000),
+    })
+    const body = await res.json().catch(() => null) as (PracticeTable & { upgradeResult?: UpgradeOutcome; error?: string }) | null
+    if (!res.ok || !body) {
+      throw new Error(body?.error || `HTTP ${res.status}`)
+    }
+    return body
+  }
+
+  function toggleFavorite(heroId: string) {
+    onSaveChange((current) => {
+      const ownedFavs = (current.favorites ?? []).filter((id) => heroes.some((r) => r.hero.id === id))
+      const nextFavs = ownedFavs.includes(heroId)
+        ? ownedFavs.filter((id) => id !== heroId)
+        : [...ownedFavs, heroId].slice(0, favoriteLimit)
+      const nextSave = { ...current, favorites: nextFavs }
+      persist(nextSave)
+      setFavoriteIds(nextFavs)
+      window.setTimeout(() => window.dispatchEvent(new Event('pirstale:favorites')), 0)
+      return nextSave
+    })
+  }
+
+  async function selectHero(targetId: string) {
+    if (busy || !connected || !activeDraft || !activeCondition || targetId === activeHeroId) return
+    setBusy(true)
+    setStatus('')
+    try {
+      const next = await apiPost('?select=1', {
+        ...activeDraft,
+        profile: save.profile,
+        active: activeHeroId,
+        select: targetId,
+        generation: activeCondition.generation,
+      })
+      onStateChange(next)
+      if (next.ownDraft && next.ownCondition) {
+        onSaveChange((cur) => {
+          const updated = { ...cur, draft: { ...next.ownDraft!, player: cur.draft.player }, generation: next.ownCondition!.generation }
+          persist(updated)
+          return updated
+        })
+      }
+      setSacrificeId('')
+      setLastUpgrade(null)
+      window.dispatchEvent(new Event('pirstale:inventory'))
+    } catch (err) {
+      setStatus(err instanceof Error ? err.message : 'Kortin vaihto epäonnistui.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function runUpgrade() {
+    if (busy || !connected || !activeRow || !selectedSacrifice || !canUpgradeMore) return
+    if (balance < upgradeCost) {
+      setStatus(`Kultaa ei ole riittävästi (vaatii ${upgradeCost} kultaa).`)
+      return
+    }
+    setBusy(true)
+    setStatus('')
+    try {
+      const res = await apiPost('?upgrade_hero=1', {
+        profile: save.profile,
+        targetId: activeRow.hero.id,
+        sacrificeId: selectedSacrifice.hero.id,
+      })
+      onStateChange(res)
+      setSacrificeId('')
+      if (res.upgradeResult) {
+        setLastUpgrade(res.upgradeResult)
+        if (res.upgradeResult.succeeded) {
+          setFusionTick((v) => v + 1)
+          setStatus(
+            `✨ ONNISTUI! ${res.upgradeResult.heroName} +${res.upgradeResult.newLevel} — uusi varustepaikka (${res.upgradeResult.unlockedSlotLabel ?? 'slotti'}) avattu!`,
+          )
+        } else {
+          setStatus(
+            `💨 Yritys epäonnistui (${res.upgradeResult.chance}%). ${res.upgradeResult.heroName} säilyi ehjänä — uhrikortti ja ${res.upgradeResult.cost} kultaa kuluivat.`,
+          )
+        }
+      }
+      window.dispatchEvent(new Event('pirstale:inventory'))
+    } catch (err) {
+      setStatus(err instanceof Error ? err.message : 'Korttien yhdistäminen epäonnistui.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function repairHero(mode: 'gold_instant' | 'gold_shop' | 'sacrifice') {
+    if (busy || !connected || !activeRow || !needsRepair) return
+    const sacId = repairSacId || repairCandidates[0]?.hero.id || ''
+    if (mode === 'sacrifice' && !sacId) return
+    setBusy(true)
+    setStatus('')
+    try {
+      const payload = mode === 'sacrifice'
+        ? { profile: save.profile, mode, targetId: activeRow.hero.id, sacrificeId: sacId }
+        : { profile: save.profile, mode, targetId: activeRow.hero.id, amount: clampedRepairAmt }
+      const next = await apiPost('?repair=1', payload)
+      onStateChange(next)
+      setFusionTick((v) => v + 1)
+      setStatus(
+        mode === 'gold_instant'
+          ? `🪙 ${activeRow.hero.name} korjattiin heti (+${clampedRepairAmt} kestoa)!`
+          : mode === 'gold_shop'
+            ? `🔧 ${activeRow.hero.name} lähetettiin korjaamoon −50% (${clampedRepairAmt} raidi).`
+            : `✨ ${activeRow.hero.name} korjattiin täyteen uhraamalla samantasoinen kortti!`,
+      )
+      window.dispatchEvent(new Event('pirstale:inventory'))
+    } catch (err) {
+      setStatus(err instanceof Error ? err.message : 'Kortin korjaus epäonnistui.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function confirmEquip(item: EquipmentItem) {
+    if (busy || !connected || !activeDraft || !activeCondition) return
+    if (!canEquipSlot(item.slot, activeDraft.hero)) return
+    setBusy(true)
+    setStatus('')
+    try {
+      const eq = await apiPost('?equipStock=1', {
+        profile: save.profile,
+        active: activeHeroId,
+        generation: activeCondition.generation,
+        itemId: item.id,
+      })
+      onStateChange(eq)
+      const nextDraft: Draft = item.slot === 'weapon'
+        ? { ...activeDraft, weapon: item.id }
+        : { ...activeDraft, parts: { ...activeDraft.parts, [item.slot]: item.id } }
+      const putRes = await workshopFetch('', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...nextDraft, profile: save.profile, generation: activeCondition.generation, preserveAppearance: true }),
+      })
+      if (putRes.ok) {
+        const updated = await putRes.json().catch(() => null) as PracticeTable | null
+        if (updated) onStateChange(updated)
+      }
+      setPendingEquip(null)
+      setFusionTick((v) => v + 1)
+      setStatus(`✨ ${item.label} kiinnitetty korttiin ${activeCard?.name ?? ''}!`)
+      window.dispatchEvent(new Event('pirstale:inventory'))
+    } catch (err) {
+      setStatus(err instanceof Error ? err.message : 'Kortin kiinnitys epäonnistui.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function changeBackground(bgId: string) {
+    if (busy || !connected || !activeDraft || !activeCondition || activeDraft.background === bgId) return
+    const nextDraft = { ...activeDraft, background: bgId }
+    try {
+      const putRes = await workshopFetch('', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...nextDraft, profile: save.profile, generation: activeCondition.generation, preserveAppearance: true }),
+      })
+      if (putRes.ok) {
+        const updated = await putRes.json().catch(() => null) as PracticeTable | null
+        if (updated) onStateChange(updated)
+      }
+    } catch {}
+  }
+
+  async function joinRaid() {
+    if (busy || !connected || !activeDraft || !activeCondition) return
+    const payload = readDraft(activeDraft)
+    if (!payload) return
+    const nextBoss = state?.round?.phase !== 'PLAY_CARD'
+    setBusy(true)
+    try {
+      const next = await apiPost('?join=1', { ...payload, profile: save.profile, generation: activeCondition.generation, nextBoss })
+      onStateChange(next)
+      setStatus(next.ownQueuePosition ? `⏳ Jonossa seuraavaan bossiin (#${next.ownQueuePosition}).` : '⚔ Kortti päivitetty kierrokselle!')
+    } catch {
+      setStatus('Kierrokselle lähettäminen epäonnistui.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const pendingDiff = useMemo(() => {
+    if (!pendingEquip || !activeDraft) return []
+    const before = cardStats(activeDraft)
+    const nextDraft: Draft = pendingEquip.slot === 'weapon'
+      ? { ...activeDraft, weapon: pendingEquip.id }
+      : { ...activeDraft, parts: { ...activeDraft.parts, [pendingEquip.slot]: pendingEquip.id } }
+    const after = cardStats(nextDraft)
+    return [
+      { label: 'Hyökkäys', diff: after.attack - before.attack },
+      { label: 'Suoja', diff: after.shield - before.shield },
+      { label: 'HP', diff: after.vitality - before.vitality },
+      { label: 'Nopeus', diff: after.speed - before.speed },
+      { label: 'Kritti', diff: after.critical - before.critical, suffix: '%' },
+      { label: 'Parannus', diff: after.heal - before.heal },
+    ].filter((d) => d.diff !== 0)
+  }, [pendingEquip, activeDraft])
+
+  const tierInfo = tiers[baseTier] ?? tiers[0]
+  const activeIsFav = Boolean(activeHeroId && favoriteIds.includes(activeHeroId))
+  const totalShownCount = (filter === 'all' ? sortedHeroes.length : filter === 'heroes' ? sortedHeroes.length : 0)
+    + (filter === 'heroes' ? 0 : sortedItems.length)
+
+  return (
+    <div className="wv2-root">
+      {/* TOP HEADER BAR */}
+      <header className="wv2-topbar">
+        <div className="wv2-brand">
+          <strong>Pirstale</strong>
+          <span>·</span>
+          <em>Korttipaja</em>
+        </div>
+
+        <nav className="wv2-subtabs" role="tablist" aria-label="Korttipajan näkymä">
+          <button type="button" role="tab" aria-selected={subTab === 'workshop'} className={subTab === 'workshop' ? 'is-active' : ''} onClick={() => setSubTab('workshop')}>
+            Korttipaja
+          </button>
+          <button type="button" role="tab" aria-selected={subTab === 'fusion'} className={subTab === 'fusion' ? 'is-active' : ''} onClick={() => setSubTab('fusion')}>
+            Yhdistäminen
+          </button>
+          <button type="button" role="tab" aria-selected={subTab === 'collection'} className={subTab === 'collection' ? 'is-active' : ''} onClick={() => setSubTab('collection')}>
+            Kokoelma ({heroes.length})
+          </button>
+        </nav>
+
+        <div className="wv2-top-balance">
+          <span className="wv2-gold-badge">🪙 {gold(balance)}</span>
+        </div>
+      </header>
+
+      {status && (
+        <div className={`wv2-status-banner ${lastUpgrade ? (lastUpgrade.succeeded ? 'is-ok' : 'is-fail') : ''}`} role="status">
+          {status}
+        </div>
+      )}
+
+      {requiresLogin ? (
+        <div className="wv2-empty-state">
+          <h3>Kirjaudu sisään avataksesi Korttipajan</h3>
+          <p>Kirjaudu Twitch- tai Kick-tilillä oikeasta yläkulmasta päivittääksesi ja varustaaksesi korttejasi.</p>
+        </div>
+      ) : subTab === 'collection' ? (
+        /* FULL COLLECTION & FAVORITES VIEW */
+        <section className="wv2-collection-full">
+          <div className="wv2-col-head">
+            <h3>Hahmokorttisi ({heroes.length}) · ★ Suosikit ({favoriteIds.length}/{favoriteLimit})</h3>
+            <small>Suosikeiksi (★) merkityt kortit näkyvät taistelunäkymän Omat-korttiviuhkassa.</small>
+          </div>
+          <div className="wv2-collection-grid">
+            {sortedHeroes.map((row) => {
+              const isAct = row.hero.id === activeHeroId
+              const isFav = favoriteIds.includes(row.hero.id)
+              const printed = assembleCard(row.draft, row.condition)
+              const upLvl = heroUpgradeLevel(row.hero)
+              return (
+                <div key={row.hero.id} className={`wv2-col-hero ${isAct ? 'is-active' : ''}`}>
+                  <button
+                    type="button"
+                    className={`wv2-fav-btn ${isFav ? 'is-fav' : ''}`}
+                    disabled={!isFav && favoriteIds.length >= favoriteLimit}
+                    title={isFav ? 'Poista suosikeista' : `Lisää suosikkeihin (max ${favoriteLimit})`}
+                    onClick={() => toggleFavorite(row.hero.id)}
+                  >
+                    {isFav ? '★' : '☆'}
+                  </button>
+                  {upLvl > 0 && <span className="wv2-up-pill">+{upLvl}</span>}
+                  <div className="wv2-col-hero-card" onClick={() => { void selectHero(row.hero.id); setSubTab('workshop') }}>
+                    <MiniHeroCard card={printed} active={isAct} disabled={false} />
+                  </div>
+                  <div className="wv2-col-hero-foot">
+                    <span>{maxGearSlotsForTier(row.hero) + 1}/6 paikkaa</span>
+                    <button type="button" className="wv2-mini-btn" onClick={() => { void selectHero(row.hero.id); setSubTab('workshop') }}>
+                      {isAct ? 'Aktiivinen' : 'Valitse'}
+                    </button>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </section>
+      ) : (
+        /* MAIN 3-COLUMN OBSIDIAN FORGE (matches mockup!) */
+        <div className={`wv2-grid ${subTab === 'fusion' ? 'is-fusion-focus' : ''}`}>
+          {/* LEFT COLUMN: Valittu kortti + Korjaa & Päivitä */}
+          <section className="wv2-panel wv2-left-col">
+            <h3 className="wv2-panel-title">Valittu kortti</h3>
+
+            {activeCard && activeRow ? (
+              <>
+                <div className="wv2-selected-card-stage">
+                  <HeroCard card={activeCard} fusion={fusionTick} target={heroRef} />
+                </div>
+
+                <div className="wv2-selected-quick-row">
+                  <button
+                    type="button"
+                    className={`wv2-pill-btn ${activeIsFav ? 'is-fav' : ''}`}
+                    disabled={!activeIsFav && favoriteIds.length >= favoriteLimit}
+                    onClick={() => toggleFavorite(activeRow.hero.id)}
+                  >
+                    {activeIsFav ? `★ Suosikki (${favoriteIds.length}/${favoriteLimit})` : `☆ Lisää suosikiksi (${favoriteIds.length}/${favoriteLimit})`}
+                  </button>
+                  <button type="button" className="wv2-pill-btn is-primary" disabled={busy} onClick={() => void joinRaid()}>
+                    ⚔ Lähetä raidiin
+                  </button>
+                </div>
+
+                <div className="wv2-repair-box">
+                  <div className="wv2-repair-head">
+                    <strong>🔧 Korjaa & Päivitä ({Number.isFinite(tierMaxUses) ? `${tierMaxUses - spent}/${tierMaxUses}` : '∞'})</strong>
+                    <span>🪙 {gold(balance)}</span>
+                  </div>
+
+                  {needsRepair ? (
+                    <>
+                      <label className="wv2-repair-slider">
+                        <span>Korjattava kesto: <b>+{clampedRepairAmt}</b> ({tierMaxUses - spent} → {tierMaxUses - spent + clampedRepairAmt}/{tierMaxUses})</span>
+                        <input
+                          type="range"
+                          min={1}
+                          max={Math.max(1, spent)}
+                          value={clampedRepairAmt}
+                          onChange={(e) => setRepairAmount(Number(e.target.value))}
+                        />
+                      </label>
+                      <div className="wv2-repair-btns">
+                        <button
+                          type="button"
+                          className="wv2-btn-gold"
+                          disabled={busy || balance < instantGoldCost}
+                          onClick={() => void repairHero('gold_instant')}
+                        >
+                          Korjaa heti ({instantGoldCost.toFixed(2)})
+                        </button>
+                        <button
+                          type="button"
+                          className="wv2-btn-indigo"
+                          disabled={busy || balance < shopGoldCost}
+                          onClick={() => void repairHero('gold_shop')}
+                        >
+                          Korjaamo −50% ({shopGoldCost.toFixed(2)})
+                        </button>
+                      </div>
+                      {repairCandidates.length > 0 && (
+                        <div className="wv2-repair-sac-row">
+                          <select value={repairSacId || repairCandidates[0].hero.id} onChange={(e) => setRepairSacId(e.target.value)}>
+                            {repairCandidates.map((c) => (
+                              <option key={c.hero.id} value={c.hero.id}>Uhraa: {c.hero.name}</option>
+                            ))}
+                          </select>
+                          <button type="button" className="wv2-btn-ghost" disabled={busy} onClick={() => void repairHero('sacrifice')}>
+                            Ilmainen korjaus
+                          </button>
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <p className="wv2-muted-note">
+                      {inRepairShop
+                        ? `Kortti on korjaamossa (${activeCondition?.repairingRounds} taistelua jäljellä).`
+                        : 'Kortin kestävyys on täynnä.'}
+                    </p>
+                  )}
+
+                  <div className="wv2-bg-row">
+                    <span>Kortin tausta:</span>
+                    <select
+                      value={activeDraft?.background ?? 'moon'}
+                      onChange={(e) => void changeBackground(e.target.value)}
+                    >
+                      {backgrounds.map((bg) => (
+                        <option key={bg.id} value={bg.id}>{bg.label}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              </>
+            ) : (
+              <p className="wv2-muted-note">Ei valittua hahmokorttia.</p>
+            )}
+          </section>
+
+          {/* CENTER COLUMN: Korttien yhdistäminen & Craftaus (Runic Altar) */}
+          <section className="wv2-panel wv2-center-altar">
+            <header className="wv2-altar-head">
+              <span className="wv2-runes" aria-hidden="true">ᚦ ᚱ ᚲ ᚷ ᚹ ᚺ</span>
+              <h3>Korttien yhdistäminen & Craftaus</h3>
+              <span className="wv2-runes" aria-hidden="true">ᚾ ᛁ ᛃ ᛇ ᛈ ᛉ</span>
+            </header>
+
+            {activeCard && activeRow ? (
+              <>
+                <div className="wv2-fusion-stage">
+                  {/* Left inputs: Pohjakortti + Uhrikortti */}
+                  <div className="wv2-fusion-inputs">
+                    <div className="wv2-slot-block">
+                      <span className="wv2-slot-caption">Pohjakortti</span>
+                      <div className="wv2-input-card is-base">
+                        <MiniHeroCard card={activeCard} active={false} disabled />
+                      </div>
+                      <small className="wv2-slot-sub">
+                        {tierInfo.label} · {maxGearSlotsForTier(activeRow.hero) + 1}/6 paikkaa
+                      </small>
+                    </div>
+
+                    <div className="wv2-slot-block">
+                      <span className="wv2-slot-caption">Uhrikortti ({activeRow.hero.name} · {tierInfo.label})</span>
+                      <div
+                        className={`wv2-input-card is-sacrifice ${dragOverSac ? 'is-drop-hover' : ''} ${selectedSacrifice ? 'is-filled' : ''}`}
+                        onDragOver={(e) => { e.preventDefault(); setDragOverSac(true) }}
+                        onDragLeave={() => setDragOverSac(false)}
+                        onDrop={(e) => {
+                          e.preventDefault()
+                          setDragOverSac(false)
+                          const droppedId = e.dataTransfer.getData('text/pirstale-hero-id')
+                          if (droppedId && upgradeCandidates.some((c) => c.hero.id === droppedId)) {
+                            setSacrificeId(droppedId)
+                          }
+                        }}
+                      >
+                        {selectedSacrifice ? (
+                          <>
+                            <MiniHeroCard card={assembleCard(selectedSacrifice.draft, selectedSacrifice.condition)} active={false} disabled />
+                            <button
+                              type="button"
+                              className="wv2-clear-sac"
+                              title="Poista uhrikortti"
+                              onClick={() => setSacrificeId('')}
+                            >
+                              ✕
+                            </button>
+                          </>
+                        ) : (
+                          <div className="wv2-empty-sac-back">
+                            <span className="wv2-sigil-ring" aria-hidden="true">✧</span>
+                            <strong>{upgradeCandidates.length > 0 ? 'Valitse tai vedä tähän' : 'Ei tuplakorttia'}</strong>
+                            <small>
+                              {upgradeCandidates.length > 0
+                                ? `${upgradeCandidates.length} sopivaa oikealla`
+                                : `Tarvitset toisen ${tierInfo.label} ${activeRow.hero.name} -kortin`}
+                            </small>
+                            {upgradeCandidates.length > 0 && (
+                              <button
+                                type="button"
+                                className="wv2-quick-pick-btn"
+                                onClick={() => setSacrificeId(upgradeCandidates[0].hero.id)}
+                              >
+                                + Lisää automaattisesti
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Glowing SVG energy curves connecting inputs -> result */}
+                  <svg className="wv2-fusion-arcs" viewBox="0 0 90 300" aria-hidden="true">
+                    <defs>
+                      <linearGradient id="wv2GoldArc" x1="0%" y1="0%" x2="100%" y2="0%">
+                        <stop offset="0%" stopColor="#66b8ff" />
+                        <stop offset="100%" stopColor="#f4cb6e" />
+                      </linearGradient>
+                      <linearGradient id="wv2VioletArc" x1="0%" y1="0%" x2="100%" y2="0%">
+                        <stop offset="0%" stopColor="#c57bff" />
+                        <stop offset="100%" stopColor="#f4cb6e" />
+                      </linearGradient>
+                    </defs>
+                    <path d="M 4 72 C 48 72, 42 145, 86 145" fill="none" stroke="url(#wv2GoldArc)" strokeWidth="2.5" strokeDasharray={selectedSacrifice ? undefined : '4 4'} />
+                    <path d="M 4 228 C 48 228, 42 155, 86 155" fill="none" stroke="url(#wv2VioletArc)" strokeWidth="2.5" strokeDasharray={selectedSacrifice ? undefined : '4 4'} />
+                    <circle cx="84" cy="150" r="4" fill="#f7d682" />
+                  </svg>
+
+                  {/* Right output: Lopputulos preview */}
+                  <div className="wv2-fusion-result">
+                    {canUpgradeMore && upgradedPreviewCard ? (
+                      <>
+                        <span className="wv2-result-title">
+                          Lopputulos: <b>{activeRow.hero.name} +{nextUpgradeStep}</b> <em>({tierInfo.label})</em>
+                        </span>
+                        <div className={`wv2-result-card-wrap ${lastUpgrade?.succeeded ? 'is-glow-win' : ''}`}>
+                          <HeroCard card={upgradedPreviewCard} fusion={fusionTick} target={previewRef} />
+                        </div>
+
+                        {curStats && nextStats && (
+                          <div className="wv2-result-deltas">
+                            <span>HP <b>{curStats.vitality} → {nextStats.vitality}</b></span>
+                            <span>Hyökk <b>+{nextStats.attack - curStats.attack}</b></span>
+                            <span>Suoja <b>+{nextStats.shield - curStats.shield}</b></span>
+                            <span>Kritti <b>+{nextStats.critical - curStats.critical}%</b></span>
+                            {nextSlotLabel && (
+                              <span className="is-slot">🔓 Avaa varustepaikan: <b>{nextSlotLabel}</b></span>
+                            )}
+                          </div>
+                        )}
+                      </>
+                    ) : (
+                      <div className="wv2-maxed-card">
+                        <span className="wv2-maxed-star">✦</span>
+                        <strong>Kaikki 6 varustepaikkaa auki!</strong>
+                        <p>{activeRow.hero.name} ({tierInfo.label}{curUpgradeLevel > 0 ? ` +${curUpgradeLevel}` : ''}) on saavuttanut maksimimäärän varustepaikkoja.</p>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Success probability bar + cost + CTA button */}
+                {canUpgradeMore && (
+                  <div className="wv2-fusion-footer">
+                    <div className="wv2-chance-wrap">
+                      <div className="wv2-chance-head">
+                        <span>Onnistuminen: <b>{upgradeChance}%</b></span>
+                        <small>{nextUpgradeStep}. uusi varustepaikka · Rarity pysyy ({tierInfo.label})</small>
+                      </div>
+                      <div className="wv2-chance-bar">
+                        <div
+                          className={`wv2-chance-fill ${upgradeChance >= 60 ? 'is-high' : upgradeChance >= 30 ? 'is-mid' : 'is-low'}`}
+                          style={{ width: `${upgradeChance}%` }}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="wv2-materials-row">
+                      <div className={`wv2-mat-chip ${selectedSacrifice ? 'is-ready' : 'is-missing'}`}>
+                        <span>🃏 {activeRow.hero.name} ({tierInfo.label})</span>
+                        <b>{selectedSacrifice ? '1/1' : `0/1 (${upgradeCandidates.length} vapaana)`}</b>
+                      </div>
+                      <div className={`wv2-mat-chip ${balance >= upgradeCost ? 'is-ready' : 'is-missing'}`}>
+                        <span>🪙 Kultamaksu</span>
+                        <b>{upgradeCost} kultaa</b>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      className="wv2-forge-cta"
+                      disabled={busy || !selectedSacrifice || balance < upgradeCost}
+                      onClick={() => void runUpgrade()}
+                    >
+                      {busy
+                        ? 'Yhdistetään kortteja…'
+                        : `✦ Yhdistä kortit (${upgradeCost} ${upgradeCost === 1 ? 'kulta' : 'kultaa'})`}
+                    </button>
+
+                    <p className="wv2-forge-hint">
+                      Epäonnistuessa pohjakortti säilyy ehjänä nykyisellä tasollaan — vain uhrikortti ja kulta kuluvat.
+                    </p>
+                  </div>
+                )}
+              </>
+            ) : (
+              <p className="wv2-muted-note">Valitse hahmokortti oikealta aloittaaksesi yhdistämisen.</p>
+            )}
+          </section>
+
+          {/* RIGHT COLUMN: Korttikokoelma & Materiaalit */}
+          <section className="wv2-panel wv2-right-col">
+            <h3 className="wv2-panel-title">Korttikokoelma & Materiaalit</h3>
+
+            <div className="wv2-filter-tabs" role="tablist">
+              {([
+                ['all', 'Kaikki'],
+                ['heroes', 'Hahmot'],
+                ['weapons', 'Aseet'],
+                ['gear', 'Varusteet'],
+              ] as [CatalogFilter, string][]).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={filter === id}
+                  className={filter === id ? 'is-active' : ''}
+                  onClick={() => setFilter(id)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            <div className="wv2-sort-row">
+              <label>
+                <span>Järjestä:</span>
+                <select value={sortBy} onChange={(e) => setSortBy(e.target.value as SortMode)}>
+                  <option value="default">Oletus</option>
+                  <option value="rarity">Harvinaisuus</option>
+                  <option value="name">Nimi</option>
+                  <option value="uses">Kesto / Määrä</option>
+                </select>
+              </label>
+              <small>({totalShownCount} kpl)</small>
+            </div>
+
+            <div className="wv2-catalog-scroll">
+              {/* Heroes (when Kaikki or Hahmot) */}
+              {(filter === 'all' || filter === 'heroes') && sortedHeroes.length > 0 && (
+                <div className="wv2-catalog-grid">
+                  {sortedHeroes.map((row) => {
+                    const isAct = row.hero.id === activeHeroId
+                    const isCand = upgradeCandidates.some((c) => c.hero.id === row.hero.id)
+                    const isSac = sacrificeId === row.hero.id
+                    const isFav = favoriteIds.includes(row.hero.id)
+                    const upLvl = heroUpgradeLevel(row.hero)
+                    const printed = assembleCard(row.draft, row.condition)
+                    return (
+                      <div
+                        key={row.hero.id}
+                        className={`wv2-cat-hero ${isAct ? 'is-active' : ''} ${isCand ? 'is-candidate' : ''} ${isSac ? 'is-sacrifice' : ''}`}
+                        draggable={isCand}
+                        onDragStart={(e) => {
+                          if (!isCand) return
+                          e.dataTransfer.setData('text/pirstale-hero-id', row.hero.id)
+                        }}
+                      >
+                        <button
+                          type="button"
+                          className={`wv2-fav-btn ${isFav ? 'is-fav' : ''}`}
+                          disabled={!isFav && favoriteIds.length >= favoriteLimit}
+                          title={isFav ? 'Poista suosikeista' : `Lisää suosikkeihin (max ${favoriteLimit})`}
+                          onClick={() => toggleFavorite(row.hero.id)}
+                        >
+                          {isFav ? '★' : '☆'}
+                        </button>
+                        {upLvl > 0 && <span className="wv2-up-pill">+{upLvl}</span>}
+                        <div className="wv2-cat-hero-face" onClick={() => void selectHero(row.hero.id)}>
+                          <MiniHeroCard card={printed} active={false} disabled={false} />
+                        </div>
+                        <div className="wv2-cat-hero-actions">
+                          {isCand ? (
+                            <button
+                              type="button"
+                              className={`wv2-mini-btn ${isSac ? 'is-gold' : 'is-violet'}`}
+                              onClick={() => setSacrificeId(isSac ? '' : row.hero.id)}
+                            >
+                              {isSac ? '✓ Uhrikortti' : '✦ Uhriksi'}
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className="wv2-mini-btn"
+                              disabled={isAct}
+                              onClick={() => void selectHero(row.hero.id)}
+                            >
+                              {isAct ? 'Pohjakortti' : 'Valitse'}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+
+              {/* Free Weapons & Gear (never showing bindered cards!) */}
+              {filter !== 'heroes' && sortedItems.length > 0 && (
+                <div className="wv2-catalog-grid wv2-items-grid">
+                  {sortedItems.map((item) => {
+                    const equipped = item.slot === 'weapon'
+                      ? activeDraft?.weapon === item.id
+                      : activeDraft?.parts?.[item.slot] === item.id
+                    const locked = !canEquipSlot(item.slot, activeDraft?.hero)
+                    const count = gearStock[item.id] ?? 0
+                    const reqTier = tiers[item.slot === 'weapon' ? 0 : (item.slot === 'clothing' ? 0 : item.slot === 'glasses' ? 1 : item.slot === 'ears' ? 2 : item.slot === 'tail' ? 3 : 4)]
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        className={`collectible item-card wv2-equip-tile ${equipped ? 'is-equipped' : ''}`}
+                        {...equipmentCardPrint(item)}
+                        disabled={busy || equipped || locked}
+                        title={locked ? `Lukittu — vaatii paikan ${slotLabels[item.slot]} (${reqTier.label} tai päivitä korttia)` : `Katso & kiinnitä: ${item.label}`}
+                        onClick={() => setPendingEquip(item)}
+                      >
+                        <EquipmentCardFace
+                          item={item}
+                          state={
+                            <>
+                              {equipped ? 'Kiinnitetty' : locked ? `🔒 ${slotLabels[item.slot]}` : 'Katso & kiinnitä'}
+                              <span>{count} kpl</span>
+                            </>
+                          }
+                        />
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+
+              {totalShownCount === 0 && (
+                <p className="wv2-muted-note" style={{ textAlign: 'center', padding: 18 }}>
+                  Ei vapaita kortteja tässä suodattimessa (keräilykorttikansion kortit on suojattu ja piilotettu).
+                </p>
+              )}
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* ONE-TIME EQUIPMENT CONFIRMATION MODAL */}
+      {pendingEquip && (
+        <div
+          className="v2-inspect-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Kiinnitä ${pendingEquip.label}`}
+          onClick={(e) => { if (e.target === e.currentTarget) setPendingEquip(null) }}
+        >
+          <div className="v2-equip-confirm-card">
+            <div className="v2-equip-preview-wrap">
+              <div className="collectible item-card v2-equip-preview-face" {...equipmentCardPrint(pendingEquip)}>
+                <EquipmentCardFace
+                  item={pendingEquip}
+                  state={<>{pendingEquip.slot === 'weapon' ? 'Asekortti' : slotLabels[pendingEquip.slot]} <span>{gearStock[pendingEquip.id] ?? 0} kpl</span></>}
+                />
+              </div>
+            </div>
+            <div className="v2-equip-confirm-info">
+              <h3>{pendingEquip.label}</h3>
+              <p className="v2-equip-confirm-target">
+                Kiinnitetään korttiin: <b>{activeCard?.name ?? 'Aktiivinen hahmo'}</b>
+                {curUpgradeLevel > 0 ? ` +${curUpgradeLevel}` : ''}
+              </p>
+              {pendingDiff.length > 0 && (
+                <div className="v2-equip-diffs">
+                  {pendingDiff.map((d) => (
+                    <span key={d.label} className={d.diff > 0 ? 'is-pos' : 'is-neg'}>
+                      {d.label} {d.diff > 0 ? '+' : ''}{d.diff}{d.suffix ?? ''}
+                    </span>
+                  ))}
+                </div>
+              )}
+              <div className="v2-equip-warning" role="alert">
+                <strong>⚠ Kertakäyttöinen kortti</strong>
+                <span>
+                  Tämä kortti on kertakäyttöinen. Kiinnittäminen kuluttaa yhden kappaleen pysyvästi varastostasi eikä korttia voi irrottaa takaisin.
+                </span>
+              </div>
+              <div className="v2-inspect-actions">
+                <button type="button" className="v2-btn-gold" disabled={busy} onClick={() => void confirmEquip(pendingEquip)}>
+                  {busy ? 'Kiinnitetään…' : '✓ Kiinnitä korttiin'}
+                </button>
+                <button type="button" className="v2-btn-obsidian" disabled={busy} onClick={() => setPendingEquip(null)}>
+                  Peruuta
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

@@ -180,7 +180,8 @@ export function paintFace(
   ctx.font = 'bold 51px Georgia'
   ctx.textAlign = 'left'
   ctx.fillStyle = '#fff4e5'
-  ctx.fillText(card.name, 32, 102, 255)
+  const displayName = (card.upgradeLevel ?? 0) > 0 ? `${card.name} +${card.upgradeLevel}` : card.name
+  ctx.fillText(displayName, 32, 102, 255)
   const hpLabel = card.condition.hp + '/' + card.condition.maximum + ' HP'
   if (deltas?.hp) {
     const dStr = (deltas.hp > 0 ? '+' : '') + deltas.hp

@@ -107,17 +107,23 @@ import {
   GOLD_REPAIR_PER_USE,
   GOLD_SHOP_PER_USE,
   hasUltimateForTier,
+  heroUpgradeLevel,
   itemTier,
+  maxUpgradeLevelForTier,
   maxUses,
   maxUsesForTier,
+  nextUnlockedSlotFor,
   practiceMaxHealth,
   rarity,
   readDraft,
+  slotLabels,
   starterDraft,
   ultGainCrit,
   ultGainDamaged,
   ultGainHit,
   ultMax,
+  upgradeSlotCostCoins,
+  upgradeSuccessChance,
   weaponCards,
   weapons,
 } from '../src/cards/equipment.mjs'
@@ -4150,6 +4156,89 @@ export function createWorkshopEngine({
         state = await saveTable({ ...state, condition: restored }, true)
       }
       return respond(privateData(nextProfile))
+    }
+
+    if (method === 'POST' && query.has('upgrade_hero')) {
+      if (!isKey(key) || typeof input?.targetId !== 'string' || typeof input?.sacrificeId !== 'string') {
+        return { status: 400, body: { error: 'Virheellinen päivityspyyntö.' } }
+      }
+      if (input.targetId === input.sacrificeId) {
+        return { status: 409, body: { error: 'Korttia ei voi yhdistää itseensä.' } }
+      }
+      const profile = await getProfile(key)
+      const target = profile.heroes.find((r) => r.hero.id === input.targetId)
+      const sacrifice = profile.heroes.find((r) => r.hero.id === input.sacrificeId)
+      if (!target || !sacrifice) {
+        return { status: 409, body: { error: 'Valittua korttia tai uhrikorttia ei löytynyt.' } }
+      }
+      if (target.hero.tier !== sacrifice.hero.tier || target.hero.name !== sacrifice.hero.name) {
+        return { status: 409, body: { error: 'Päivitykseen tarvitaan sama hahmo ja sama harvinaisuustaso.' } }
+      }
+      const baseTier = Number(target.hero.tier ?? 0)
+      const prevLevel = heroUpgradeLevel(target.hero)
+      const maxLevel = maxUpgradeLevelForTier(baseTier)
+      if (prevLevel >= maxLevel) {
+        return { status: 409, body: { error: 'Kaikki varustepaikat ovat jo auki tällä kortilla.' } }
+      }
+      const nextStep = prevLevel + 1
+      const cost = upgradeSlotCostCoins(nextStep)
+      const chance = upgradeSuccessChance(baseTier, nextStep)
+      const unlockedSlot = nextUnlockedSlotFor(target.hero)
+      const currentGold = roundGold(profile.gold ?? 0)
+      if (currentGold + 0.0001 < cost) {
+        return { status: 409, body: { error: `Kultaa ei ole riittävästi (vaatii ${cost} kultaa).` } }
+      }
+      const nextGold = roundGold(Math.max(0, currentGold - cost))
+      const roll = Math.random() * 100
+      const succeeded = roll < chance
+      const newLevel = succeeded ? nextStep : prevLevel
+
+      const remainingHeroes = profile.heroes
+        .filter((r) => r.hero.id !== input.sacrificeId)
+        .map((r) => {
+          if (r.hero.id !== input.targetId || !succeeded) return r
+          const nextHero = { ...r.hero, upgradeLevel: newLevel }
+          return {
+            ...r,
+            hero: nextHero,
+            draft: { ...r.draft, hero: nextHero },
+          }
+        })
+      const nextActive = profile.active === input.sacrificeId ? input.targetId : profile.active
+      const activeRow = remainingHeroes.find((r) => r.hero.id === nextActive) ?? remainingHeroes[0]
+      const slotName = unlockedSlot ? slotLabels[unlockedSlot] : null
+      const nextProfile = appendActivity({
+        ...profile,
+        gold: nextGold,
+        active: activeRow?.hero.id ?? null,
+        condition: activeRow?.condition ?? profile.condition,
+        heroes: remainingHeroes,
+      }, {
+        category: 'workshop',
+        icon: succeeded ? '✨' : '💨',
+        title: succeeded
+          ? `${target.hero.name} päivitettiin tasolle +${newLevel}!`
+          : `${target.hero.name} +${nextStep} -päivitys epäonnistui (${chance}%)`,
+        detail: succeeded
+          ? `Avattu uusi varustepaikka${slotName ? ` (${slotName})` : ''} & stats-boost · −${cost} kultaa`
+          : `Pohjakortti säilyi ehjänä · uhrikortti ja ${cost} kultaa kuluivat.`,
+      }, now)
+      await storage.setProfile(key, nextProfile)
+      return respond({
+        ...privateData(nextProfile),
+        upgradeResult: {
+          succeeded,
+          targetId: input.targetId,
+          heroName: target.hero.name,
+          baseTier,
+          prevLevel,
+          newLevel,
+          chance,
+          cost,
+          unlockedSlot,
+          unlockedSlotLabel: slotName,
+        },
+      })
     }
 
     // Keräilykortit / Korttikansio: move hero or gear cards between active inventory and protected collector binder.

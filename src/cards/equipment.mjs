@@ -55,9 +55,72 @@ export const slots = ['clothing', 'glasses', 'ears', 'tail', 'wings']
 export const slotLabels = { weapon: 'Ase', clothing: 'Asu', glasses: 'Lasit', ears: 'Korvat', tail: 'Häntä', wings: 'Siivet' }
 export const slotRequirements = { weapon: 0, clothing: 0, glasses: 1, ears: 2, tail: 3, wings: 4 }
 
-/** @param {Slot | 'weapon'} slot */
-export function canEquipSlot(slot, tier = 0) {
-  return Number(tier ?? 0) >= slotRequirements[slot]
+/** Max upgrade levels (+1..+4) that unlock missing equipment slots without changing base rarity. */
+export function maxUpgradeLevelForTier(tier = 0) {
+  const t = Number(tier ?? 0)
+  return Math.max(0, Math.min(4, 4 - Math.max(0, t)))
+}
+
+/**
+ * @param {number | { tier?: number, upgradeLevel?: number } | null} [heroOrTier]
+ * @param {number} [explicitLevel]
+ */
+export function heroUpgradeLevel(heroOrTier = 0, explicitLevel = 0) {
+  const baseTier = typeof heroOrTier === 'object' && heroOrTier !== null ? Number(heroOrTier.tier ?? 0) : Number(heroOrTier ?? 0)
+  const raw = typeof heroOrTier === 'object' && heroOrTier !== null
+    ? Number(heroOrTier.upgradeLevel ?? explicitLevel ?? 0)
+    : Number(explicitLevel ?? 0)
+  return Math.max(0, Math.min(maxUpgradeLevelForTier(baseTier), Math.floor(Number.isFinite(raw) ? raw : 0)))
+}
+
+/**
+ * @param {number | { tier?: number, upgradeLevel?: number } | null} [heroOrTier]
+ * @param {number} [upgradeLevel]
+ */
+export function effectiveSlotTier(heroOrTier = 0, upgradeLevel = 0) {
+  const baseTier = typeof heroOrTier === 'object' && heroOrTier !== null ? Number(heroOrTier.tier ?? 0) : Number(heroOrTier ?? 0)
+  const lvl = heroUpgradeLevel(heroOrTier, upgradeLevel)
+  return Math.min(5, baseTier + lvl)
+}
+
+/** Gold cost depends on which new equipment slot is being unlocked (1st=1, 2nd=2, 3rd=3, 4th=4 gold), never on failed attempts. */
+export function upgradeSlotCostCoins(nextUpgradeStep) {
+  return Math.max(1, Math.min(4, Math.floor(Number(nextUpgradeStep) || 1)))
+}
+
+const UPGRADE_CHANCE_TABLE = {
+  0: [55, 32, 16, 7],   // Common: +1 (55%), +2 (32%), +3 (16%), +4 (7%)
+  1: [65, 38, 18],      // Uncommon: +1 (65%), +2 (38%), +3 (18%)
+  2: [72, 42],          // Rare: +1 (72%), +2 (42%)
+  3: [78],              // Epic: +1 (78%)
+}
+
+/** Success chance (%) scales down for lower base rarities and higher unlocked slot steps. */
+export function upgradeSuccessChance(baseTier = 0, nextUpgradeStep = 1) {
+  const row = UPGRADE_CHANCE_TABLE[Number(baseTier ?? 0)]
+  if (!row) return 0
+  return row[Math.max(0, Math.floor(Number(nextUpgradeStep) || 1) - 1)] ?? 0
+}
+
+/**
+ * Next equipment slot unlocked by upgrading this hero once more, or null if maxed.
+ * @param {{ tier?: number, upgradeLevel?: number } | null | undefined} hero
+ */
+export function nextUnlockedSlotFor(hero) {
+  const baseTier = Number(hero?.tier ?? 0)
+  const lvl = heroUpgradeLevel(hero)
+  if (lvl >= maxUpgradeLevelForTier(baseTier)) return null
+  const targetReq = baseTier + lvl + 1
+  return slots.find((s) => slotRequirements[s] === targetReq) ?? null
+}
+
+/**
+ * @param {Slot | 'weapon'} slot
+ * @param {number | { tier?: number, upgradeLevel?: number } | null} [tierOrHero]
+ * @param {number} [upgradeLevel]
+ */
+export function canEquipSlot(slot, tierOrHero = 0, upgradeLevel = 0) {
+  return effectiveSlotTier(tierOrHero, upgradeLevel) >= slotRequirements[slot]
 }
 
 /** @type {Draft} */
@@ -163,8 +226,12 @@ export function itemTier(id) {
  * Epic (3): 1 weapon + 4 equipment
  * Legendary (4) / Unique (5): 1 weapon + 5 equipment
  */
-export function maxGearSlotsForTier(tier = 0) {
-  const t = Number(tier ?? 0)
+/**
+ * @param {number | { tier?: number, upgradeLevel?: number } | null} [tierOrHero]
+ * @param {number} [upgradeLevel]
+ */
+export function maxGearSlotsForTier(tierOrHero = 0, upgradeLevel = 0) {
+  const t = effectiveSlotTier(tierOrHero, upgradeLevel)
   if (t <= 0) return 1
   if (t === 1) return 2
   if (t === 2) return 3
@@ -181,7 +248,7 @@ export function hasUltimateForTier(tier = 0) {
 export function enforceDraftLimits(draft) {
   const parts = { ...starterDraft.parts }
   for (const slot of slots) {
-    if (canEquipSlot(slot, draft.hero?.tier)) parts[slot] = draft.parts?.[slot] ?? null
+    if (canEquipSlot(slot, draft.hero)) parts[slot] = draft.parts?.[slot] ?? null
   }
   return { ...draft, parts }
 }
@@ -198,7 +265,7 @@ export function readDraft(value, hero = value?.hero ?? starterHero) {
     if (value.parts[slot] == null) continue
     const item = equipment[slot].find((item) => item.id === value.parts[slot])
     if (!item) return null
-    if (canEquipSlot(slot, hero.tier)) parts[slot] = item.id
+    if (canEquipSlot(slot, hero)) parts[slot] = item.id
   }
   const weapon = value.weapon ?? null
   if (weapon !== null && !weapons.some((item) => item.id === weapon)) return null

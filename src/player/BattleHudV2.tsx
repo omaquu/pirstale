@@ -621,7 +621,7 @@ export function BattleHudV2({
 
   async function confirmEquip(item: EquipmentItem) {
     if (busy || !connected || !activeDraft || !activeCondition) return
-    if (!canEquipSlot(item.slot, activeDraft.hero?.tier)) return
+    if (!canEquipSlot(item.slot, activeDraft.hero)) return
     const alreadyEquipped = item.slot === 'weapon' ? activeDraft.weapon === item.id : activeDraft.parts[item.slot] === item.id
     if (alreadyEquipped) return
     setBusy(true)
@@ -1003,7 +1003,7 @@ export function BattleHudV2({
                     <p className="v2-drawer-empty">Ei vapaita varustekortteja varastossa (keräilykorttikansion kortit on piilotettu).</p>
                   ) : availableGear.map((g) => {
                     const equipped = activeDraft?.parts?.[g.slot] === g.id
-                    const locked = !canEquipSlot(g.slot, activeDraft?.hero?.tier)
+                    const locked = !canEquipSlot(g.slot, activeDraft?.hero)
                     const tier = itemTier(g.id)
                     return (
                       <button

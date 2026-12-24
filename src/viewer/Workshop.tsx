@@ -52,7 +52,7 @@ type StatDelta = { key: string; label: string; value: number; diff: number; suff
 
 function draftWithItem(draft: Draft, item: Item): Draft {
   if (item.slot === 'weapon') return { ...draft, weapon: item.id }
-  if (!canEquipSlot(item.slot, draft.hero?.tier)) return draft
+  if (!canEquipSlot(item.slot, draft.hero)) return draft
   return { ...draft, parts: { ...draft.parts, [item.slot]: item.id } }
 }
 
@@ -100,7 +100,7 @@ function ItemCard({
     onHover(null)
   }
 
-  const locked = !canEquipSlot(item.slot, draft.hero?.tier)
+  const locked = !canEquipSlot(item.slot, draft.hero)
   return (
     <div className="item-card-wrap">
       <button
@@ -312,7 +312,7 @@ export default function Workshop({ embedded = false, sidebar = false, extensionM
     else if (sortBy === 'uses') list.sort((a, b) => (copies[b.id] ?? 0) - (copies[a.id] ?? 0) || a.label.localeCompare(b.label, 'fi'))
     return list
   }, [availableWeapons, sortBy, copies])
-  const maxGearSlots = maxGearSlotsForTier(heroInfo.tier)
+  const maxGearSlots = maxGearSlotsForTier(heroInfo)
   const equippedGearCount = slots.filter((s) => Boolean(draft.parts[s])).length
   const { attachedCards, slotCards } = useMemo(() => {
     const out: AttachedCardItem[] = []
@@ -683,7 +683,7 @@ export default function Workshop({ embedded = false, sidebar = false, extensionM
   }
 
   async function equip(event: MouseEvent<HTMLButtonElement>, item: Item) {
-    if (!hero.current || busy || isEquipped(item) || !(copies[item.id] > 0) || !canEquipSlot(item.slot, draft.hero?.tier)) return
+    if (!hero.current || busy || isEquipped(item) || !(copies[item.id] > 0) || !canEquipSlot(item.slot, draft.hero)) return
     const start = event.currentTarget.getBoundingClientRect()
     const printWidth = event.currentTarget.offsetWidth
     const end = hero.current.getBoundingClientRect()
@@ -714,7 +714,7 @@ export default function Workshop({ embedded = false, sidebar = false, extensionM
     afterAnimation(() => {
       hero.current?.scrollIntoView({ block: 'nearest', behavior: 'instant' })
       setSave((current) => {
-        if (!canEquipSlot(item.slot, current.draft.hero?.tier)) return current
+        if (!canEquipSlot(item.slot, current.draft.hero)) return current
         const nextCopies = fromStock ? current.copies : { ...current.copies, [item.id]: Math.max(0, (current.copies[item.id] ?? 0) - 1) }
         return { ...current, copies: nextCopies, draft: draftWithItem(current.draft, item) }
       })

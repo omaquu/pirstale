@@ -123,6 +123,7 @@ import {
   ultGainDamaged,
   ultGainHit,
   ultMax,
+  upgradeChanceRange,
   upgradeDurationMs,
   upgradeSlotCostCoins,
   upgradeSuccessChance,
@@ -4214,9 +4215,13 @@ export function createWorkshopEngine({
       }
       const nextStep = prevLevel + 1
       const cost = upgradeSlotCostCoins(nextStep)
+      const chanceRange = upgradeChanceRange(baseTier, nextStep)
       const chanceRoll = rollDynamicUpgradeChance(baseTier, nextStep)
-      const baseChance = chanceRoll.base
-      const chance = chanceRoll.effective
+      const baseChance = chanceRange.base
+      const requestedChance = Number(input?.lockedChance)
+      const chance = Number.isFinite(requestedChance)
+        ? Math.max(chanceRange.min, Math.min(chanceRange.max, Math.round(requestedChance)))
+        : chanceRoll.effective
       const durationMs = upgradeDurationMs(nextStep)
       const unlockedSlot = nextUnlockedSlotFor(target.hero)
       const currentGold = roundGold(profile.gold ?? 0)

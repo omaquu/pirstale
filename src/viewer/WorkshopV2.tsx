@@ -85,6 +85,7 @@ export default function WorkshopV2({
   const [forgeNow, setForgeNow] = useState(() => Date.now())
   const [trashingTorn, setTrashingTorn] = useState(false)
   const [liveGaugePct, setLiveGaugePct] = useState<number>(0)
+  const liveGaugeRef = useRef<number>(0)
   const [rollReveal, setRollReveal] = useState<{
     base: number
     locked: boolean
@@ -229,32 +230,85 @@ export default function WorkshopV2({
   const chanceRange = canUpgradeMore ? upgradeChanceRange(baseTier, nextUpgradeStep) : { base: 0, min: 0, max: 0, spread: 0 }
   const statRanges = activeRow && canUpgradeMore ? upgradeStatRangesFor(activeRow.hero) : null
 
-  // Dynamically breathe/oscillate the success bar between the hidden min/max bounds,
-  // then surge & lock onto the real rolled percentage when "Yhdistä kortit" is clicked!
+  // Variable-speed dynamic timing bar: shifts organically between slow 1%-by-1% creep, medium drift,
+  // and fast surges across [chanceRange.min, chanceRange.max]; clicking "Yhdistä kortit" locks on the EXACT percentage!
   useEffect(() => {
     if (subTab !== 'fusion' || !canUpgradeMore || pendingUpgrade) return
     if (rollReveal?.locked && rollReveal.finalChance !== null) {
+      liveGaugeRef.current = rollReveal.finalChance
       setLiveGaugePct(rollReveal.finalChance)
       return
     }
     const { base, min, max, spread } = chanceRange
-    if (spread <= 0) {
+    if (spread <= 0 || max <= min) {
+      liveGaugeRef.current = base
       setLiveGaugePct(base)
       return
     }
+
     let raf = 0
-    const start = performance.now()
+    let lastNow = performance.now()
+    let value = Math.max(min, Math.min(max, liveGaugeRef.current >= min && liveGaugeRef.current <= max ? liveGaugeRef.current : base))
+    let dir: 1 | -1 = Math.random() < 0.5 ? 1 : -1
+    let currentSpeed = 1.6 // percent per second
+    let targetSpeed = 1.6
+    let nextRegimeAt = lastNow + 1400
+    let lastInt = Math.round(value)
+
+    const pickRegime = () => {
+      const r = Math.random()
+      // ~38% slow 1%-at-a-time creep, ~32% medium drift, ~30% fast thrilling surge!
+      if (r < 0.38) {
+        targetSpeed = 0.45 + Math.random() * 0.75 // very slow, ~1% every 1-2s
+        return 1600 + Math.random() * 1600
+      }
+      if (r < 0.70) {
+        targetSpeed = 2.2 + Math.random() * 2.4 // medium drift
+        return 1100 + Math.random() * 1300
+      }
+      targetSpeed = 7.5 + Math.random() * 8.5 // fast zippy surge across the range!
+      if (Math.random() < 0.35) dir = dir === 1 ? -1 : 1
+      return 700 + Math.random() * 950
+    }
+
+    liveGaugeRef.current = value
+    setLiveGaugePct(lastInt)
+
     const tick = (now: number) => {
-      const t = (now - start) / 1000
-      const speed = rollReveal ? 9.5 : (selectedSacrifice ? 2.1 : 1.25)
-      const wave = Math.sin(t * speed) * 0.68 + Math.sin(t * speed * 1.93 + 1.1) * 0.32
-      const val = Math.max(min, Math.min(max, Math.round(base + wave * spread)))
-      setLiveGaugePct(val)
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastNow) / 1000))
+      lastNow = now
+
+      if (now >= nextRegimeAt) {
+        nextRegimeAt = now + pickRegime()
+      }
+      // Smooth acceleration / deceleration between slow creep & fast surge
+      currentSpeed += (targetSpeed - currentSpeed) * Math.min(1, dt * 4.5)
+      const rangeSpan = Math.max(2, max - min)
+      // Scale speed gently with rangeSpan so small ranges (e.g. 4..8%) stay readable too
+      const scaledRate = currentSpeed * (rangeSpan / 10)
+      value += dir * scaledRate * dt
+
+      if (value >= max) {
+        value = max - (value - max)
+        dir = -1
+      } else if (value <= min) {
+        value = min + (min - value)
+        dir = 1
+      }
+      value = Math.max(min, Math.min(max, value))
+      liveGaugeRef.current = value
+
+      const rounded = Math.round(value)
+      if (rounded !== lastInt) {
+        lastInt = rounded
+        setLiveGaugePct(rounded)
+      }
       raf = window.requestAnimationFrame(tick)
     }
+
     raf = window.requestAnimationFrame(tick)
     return () => window.cancelAnimationFrame(raf)
-  }, [subTab, canUpgradeMore, pendingUpgrade, chanceRange.base, chanceRange.min, chanceRange.max, chanceRange.spread, selectedSacrifice, rollReveal])
+  }, [subTab, canUpgradeMore, pendingUpgrade, chanceRange.base, chanceRange.min, chanceRange.max, chanceRange.spread, rollReveal])
   const upgradeDuration = upgradeDurationMs(nextUpgradeStep)
   const nextSlotKey = activeRow ? nextUnlockedSlotFor(activeRow.hero) : null
   const nextSlotLabel = nextSlotKey ? slotLabels[nextSlotKey] : null
@@ -412,26 +466,31 @@ export default function WorkshopV2({
       setStatus(`Kultaa ei ole riittävästi (vaatii ${upgradeCost} kultaa).`)
       return
     }
+    // Lock IMMEDIATELY on the exact percentage shown on the moving bar at click instant!
+    const clickedChance = Math.max(
+      chanceRange.min,
+      Math.min(chanceRange.max, Math.round(liveGaugeRef.current || chanceRange.base)),
+    )
     setBusy(true)
     setStatus('')
-    setRollReveal({ base: chanceRange.base, locked: false, finalChance: null })
+    setRollReveal({ base: chanceRange.base, locked: true, finalChance: clickedChance })
+    setLiveGaugePct(clickedChance)
     try {
       const res = await apiPost('?upgrade_hero=1', {
         profile: save.profile,
         targetId: activeRow.hero.id,
         sacrificeId: selectedSacrifice.hero.id,
+        lockedChance: clickedChance,
       })
-      const rolledChance = res.pendingUpgrade?.chance ?? chanceRange.base
-      // Let the gauge surge briefly, then lock smoothly onto the true dynamically rolled percentage!
-      await new Promise((r) => window.setTimeout(r, 420))
-      setRollReveal({ base: chanceRange.base, locked: true, finalChance: rolledChance })
-      setLiveGaugePct(rolledChance)
-      await new Promise((r) => window.setTimeout(r, 1150))
+      const confirmedChance = res.pendingUpgrade?.chance ?? clickedChance
+      setRollReveal({ base: chanceRange.base, locked: true, finalChance: confirmedChance })
+      setLiveGaugePct(confirmedChance)
+      await new Promise((r) => window.setTimeout(r, 950))
       setRollReveal(null)
       onStateChange(res)
       setSacrificeId('')
       setForgeNow(Date.now())
-      setStatus(`⏳ Taonta aloitettu (${rolledChance}%)! ${activeRow.hero.name} +${nextUpgradeStep} valmistuu ajassa ${formatUpgradeDuration(upgradeDuration)}.`)
+      setStatus(`⏳ Taonta aloitettu (${confirmedChance}%)! ${activeRow.hero.name} +${nextUpgradeStep} valmistuu ajassa ${formatUpgradeDuration(upgradeDuration)}.`)
       window.dispatchEvent(new Event('pirstale:inventory'))
     } catch (err) {
       setRollReveal(null)

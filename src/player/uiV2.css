@@ -1625,8 +1625,9 @@
   flex-direction: column;
   align-items: center;
   gap: 8px;
-  width: min(740px, calc((100vw - 48px) / 1.4));
-  min-width: 480px;
+  width: max-content;
+  max-width: calc((100vw - 32px) / 1.15);
+  min-width: 560px;
   pointer-events: none;
 }
 
@@ -1896,11 +1897,12 @@
 /* OPEN FREE-FLOATING CARD HAND & FILIGREE GOLD BUTTONS (zero opaque box enclosing the cards!) */
 .v2-dock-bar {
   position: relative;
-  width: 100%;
+  width: max-content;
+  max-width: 100%;
   display: grid;
-  grid-template-columns: 214px minmax(0, 1fr) 168px;
+  grid-template-columns: 286px auto 224px;
   align-items: end;
-  gap: 12px;
+  gap: 34px;
   padding: 6px 6px 8px;
   border-radius: 0;
   border: 0;
@@ -1914,36 +1916,36 @@
   z-index: 16;
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 9px;
 }
 
-.v2-dock-primary-row {
+.v2-dock-split-row {
   display: flex;
   align-items: stretch;
   width: 100%;
 }
 
-.v2-dock-primary-row > .v2-dock-btn.is-primary {
+.v2-dock-split-row > .v2-dock-btn {
   flex: 1 1 auto;
   min-width: 0;
-  padding-inline: 14px;
+  padding-inline: 16px;
 }
 
-/* Interlocking nested chevron companion button right beside the gold Jonossa/Liity CTA */
-.v2-dock-auto-wing {
+/* Interlocking nested chevron companion buttons (AUTO & VIUHKA/RIVI) */
+.v2-dock-wing {
   position: relative;
   isolation: isolate;
-  flex: 0 0 54px;
-  margin-left: -8px;
+  flex: 0 0 64px;
+  margin-left: -9px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 1px;
-  padding: 4px 10px 4px 15px;
+  padding: 5px 12px 5px 18px;
   border: 0;
   border-radius: 0;
-  clip-path: polygon(0% 0%, calc(100% - 11px) 0%, 100% 50%, calc(100% - 11px) 100%, 0% 100%, 11px 50%);
+  clip-path: polygon(0% 0%, calc(100% - 12px) 0%, 100% 50%, calc(100% - 12px) 100%, 0% 100%, 12px 50%);
   background: linear-gradient(180deg, #f3d58e 0%, #b88230 52%, #6d4714 100%);
   color: #e7d8b5;
   font-family: Georgia, 'Times New Roman', serif;
@@ -1954,36 +1956,37 @@
   transition: transform 0.15s ease, filter 0.15s ease, color 0.15s ease;
 }
 
-.v2-dock-auto-wing::before {
+.v2-dock-wing::before {
   content: '';
   position: absolute;
   inset: 0;
   z-index: -1;
-  clip-path: polygon(3px 2px, calc(100% - 12px) 2px, calc(100% - 2.5px) 50%, calc(100% - 12px) calc(100% - 2px), 3px calc(100% - 2px), 13.5px 50%);
+  clip-path: polygon(3.5px 2px, calc(100% - 13px) 2px, calc(100% - 2.5px) 50%, calc(100% - 13px) calc(100% - 2px), 3.5px calc(100% - 2px), 14.5px 50%);
   background: linear-gradient(180deg, #2d1f42 0%, #191128 54%, #110b1c 100%);
   transition: background 0.16s ease;
 }
 
-.v2-dock-auto-wing .v2-auto-wing-ico {
-  font-size: 13px;
+.v2-dock-wing .v2-wing-ico {
+  font-size: 15px;
   font-weight: 800;
   line-height: 1;
 }
 
-.v2-dock-auto-wing small {
+.v2-dock-wing small {
   font-family: system-ui, sans-serif;
-  font-size: 8px;
+  font-size: 8.5px;
   font-weight: 800;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
 }
 
-.v2-dock-auto-wing:hover:not(:disabled) {
+.v2-dock-wing:hover:not(:disabled) {
   transform: translateX(2px) scale(1.03);
   color: #1a1005;
   filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.82)) drop-shadow(0 0 16px rgba(246, 202, 98, 0.55));
 }
 
-.v2-dock-auto-wing:hover:not(:disabled)::before {
+.v2-dock-wing:hover:not(:disabled)::before {
   background: linear-gradient(180deg, #f3d284 0%, #d49f44 50%, #a26c1a 100%);
 }
 
@@ -2006,7 +2009,17 @@
   background: linear-gradient(180deg, #98f8c6 0%, #48cc86 52%, #248c56 100%);
 }
 
-.v2-dock-auto-wing:disabled {
+.v2-dock-layout-wing.is-row-on {
+  background: linear-gradient(180deg, #ffeec0 0%, #d8a244 50%, #8a5a14 100%);
+  color: #1a1005;
+  filter: drop-shadow(0 5px 14px rgba(0, 0, 0, 0.78)) drop-shadow(0 0 14px rgba(246, 202, 98, 0.44));
+}
+
+.v2-dock-layout-wing.is-row-on::before {
+  background: linear-gradient(180deg, #f3d284 0%, #d49f44 52%, #a26c1a 100%);
+}
+
+.v2-dock-wing:disabled {
   opacity: 0.44;
   cursor: not-allowed;
   filter: grayscale(0.35);
@@ -2022,23 +2035,24 @@
   flex-shrink: 0;
 }
 
-/* Kuva 1 Signature Chamfered Octagonal Filigree Gold Plaque Buttons */
+/* Kuva 1 Signature Chamfered Octagonal Filigree Gold Plaque Buttons (~135% default proportion vs 115% cards) */
 .v2-dock-btn {
   position: relative;
   isolation: isolate;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: 8px;
   width: 100%;
-  padding: 8px 16px;
+  min-height: 44px;
+  padding: 10px 18px;
   border: 0;
   border-radius: 0;
-  clip-path: polygon(11px 0%, calc(100% - 11px) 0%, 100% 50%, calc(100% - 11px) 100%, 11px 100%, 0% 50%);
+  clip-path: polygon(12px 0%, calc(100% - 12px) 0%, 100% 50%, calc(100% - 12px) 100%, 12px 100%, 0% 50%);
   background: linear-gradient(180deg, #fae2a0 0%, #c69038 52%, #7c5216 100%);
   color: #f8e8c2;
   font-family: Georgia, 'Times New Roman', serif;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 700;
   text-align: left;
   cursor: pointer;
@@ -2052,7 +2066,7 @@
   position: absolute;
   inset: 2px;
   z-index: -1;
-  clip-path: polygon(10px 0%, calc(100% - 10px) 0%, 100% 50%, calc(100% - 10px) 100%, 10px 100%, 0% 50%);
+  clip-path: polygon(11px 0%, calc(100% - 11px) 0%, 100% 50%, calc(100% - 11px) 100%, 11px 100%, 0% 50%);
   background: linear-gradient(180deg, #2d1f42 0%, #191128 54%, #110b1c 100%);
   box-shadow: inset 0 0 0 1px rgba(255, 224, 152, 0.2);
   transition: background 0.16s ease;
@@ -2111,23 +2125,38 @@
 }
 
 .v2-dock-btn.is-chest {
-  background: linear-gradient(180deg, #fff3c6 0%, #e0aa48 50%, #8e5c14 100%);
+  background: linear-gradient(180deg, #fff5cc 0%, #e6b24c 50%, #926014 100%);
   color: #1a1005;
-  filter: drop-shadow(0 0 20px rgba(248, 204, 98, 0.6));
+  animation: v2ChestGlow 2.4s ease-in-out infinite;
 }
 
 .v2-dock-btn.is-chest::before {
-  background: linear-gradient(180deg, #f7da92 0%, #daa648 52%, #a6701e 100%);
+  background: linear-gradient(180deg, #f9df96 0%, #dda84a 52%, #a8721e 100%);
+}
+
+.v2-dock-btn.is-chest-empty:disabled {
+  opacity: 0.74;
+  cursor: default;
+  filter: drop-shadow(0 5px 14px rgba(0, 0, 0, 0.78));
+}
+
+@keyframes v2ChestGlow {
+  0%, 100% {
+    filter: drop-shadow(0 5px 14px rgba(0, 0, 0, 0.78)) drop-shadow(0 0 14px rgba(255, 210, 96, 0.52));
+  }
+  50% {
+    filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.82)) drop-shadow(0 0 26px rgba(255, 224, 118, 0.92));
+  }
 }
 
 .v2-dock-btn em {
   font-style: normal;
-  padding: 1px 7px;
+  padding: 2px 8px;
   border-radius: 999px;
-  background: rgba(16, 10, 24, 0.55);
+  background: rgba(16, 10, 24, 0.58);
   color: #ffe8ab;
   font-family: system-ui, sans-serif;
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .v2-dock-auto {
@@ -2144,15 +2173,15 @@
   accent-color: #e8b85c;
 }
 
-/* CARD HAND (300% enlarged hero cards while keeping the dock buttons/frame compact!) */
+/* CARD HAND (cards proportioned ~115% while dock buttons stand ~135% clear to the sides!) */
 .v2-dock-hand {
   position: relative;
   z-index: 8;
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  min-height: 368px;
-  padding-top: 18px;
+  min-height: 320px;
+  padding-top: 16px;
   overflow: visible;
 }
 
@@ -2163,42 +2192,59 @@
   gap: 0;
   margin-top: 0;
   max-width: none;
-  padding: 12px 4px 2px;
+  padding: 12px 6px 2px;
   overflow: visible;
+}
+
+.v2-card-fan.is-row {
+  gap: 12px;
+  max-width: min(640px, calc(100vw - 620px));
+  justify-content: safe center;
+  overflow-x: auto;
+  overflow-y: visible;
+  padding: 20px 8px 6px;
 }
 
 .v2-fan-card {
   position: relative;
-  width: 264px;
+  width: 234px;
   flex-shrink: 0;
   cursor: pointer;
   transition: transform 0.2s ease, filter 0.2s ease;
   filter: drop-shadow(0 12px 24px rgba(0, 0, 0, 0.78));
 }
 
-.v2-card-fan[data-count="2"] .v2-fan-card + .v2-fan-card {
-  margin-left: -138px;
+.v2-card-fan.is-fan[data-count="2"] .v2-fan-card + .v2-fan-card {
+  margin-left: -102px;
 }
 
-.v2-card-fan[data-count="3"] .v2-fan-card + .v2-fan-card {
-  margin-left: -186px;
+.v2-card-fan.is-fan[data-count="3"] .v2-fan-card + .v2-fan-card {
+  margin-left: -146px;
 }
 
-.v2-card-fan[data-count="4"] .v2-fan-card + .v2-fan-card {
-  margin-left: -206px;
+.v2-card-fan.is-fan[data-count="4"] .v2-fan-card + .v2-fan-card {
+  margin-left: -168px;
 }
 
-.v2-card-fan[data-count="5"] .v2-fan-card,
-.v2-card-fan[data-count="6"] .v2-fan-card {
-  width: 238px;
+.v2-card-fan.is-fan[data-count="5"] .v2-fan-card,
+.v2-card-fan.is-fan[data-count="6"] .v2-fan-card {
+  width: 214px;
 }
 
-.v2-card-fan[data-count="5"] .v2-fan-card + .v2-fan-card {
-  margin-left: -194px;
+.v2-card-fan.is-fan[data-count="5"] .v2-fan-card + .v2-fan-card {
+  margin-left: -162px;
 }
 
-.v2-card-fan[data-count="6"] .v2-fan-card + .v2-fan-card {
-  margin-left: -198px;
+.v2-card-fan.is-fan[data-count="6"] .v2-fan-card + .v2-fan-card {
+  margin-left: -166px;
+}
+
+.v2-card-fan.is-row .v2-fan-card {
+  width: 196px;
+}
+
+.v2-card-fan.is-row .v2-fan-card.is-active {
+  width: 212px;
 }
 
 .v2-fan-card .item-card-wrap,
@@ -2216,15 +2262,15 @@
 }
 
 .v2-fan-card.is-active {
-  width: 286px;
+  width: 252px;
   z-index: 6;
   transform: translateY(-8px);
   filter: drop-shadow(0 14px 28px rgba(0, 0, 0, 0.88)) drop-shadow(0 0 20px rgba(176, 120, 255, 0.6));
 }
 
-.v2-card-fan[data-count="5"] .v2-fan-card.is-active,
-.v2-card-fan[data-count="6"] .v2-fan-card.is-active {
-  width: 260px;
+.v2-card-fan.is-fan[data-count="5"] .v2-fan-card.is-active,
+.v2-card-fan.is-fan[data-count="6"] .v2-fan-card.is-active {
+  width: 232px;
 }
 
 .v2-fan-card:hover {
@@ -2291,13 +2337,14 @@
 
 .v2-battle-strip.is-row {
   gap: 12px;
-  justify-content: flex-start;
+  max-width: min(640px, calc(100vw - 620px));
+  justify-content: safe center;
   overflow-x: auto;
 }
 
 .v2-battle-card {
   position: relative;
-  width: 226px;
+  width: 206px;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
@@ -2308,15 +2355,15 @@
 }
 
 .v2-battle-strip.is-fan .v2-battle-card + .v2-battle-card {
-  margin-left: -156px;
+  margin-left: -140px;
 }
 
 .v2-battle-strip.is-fan[data-count="2"] .v2-battle-card + .v2-battle-card {
-  margin-left: -108px;
+  margin-left: -92px;
 }
 
 .v2-battle-strip.is-fan[data-count="3"] .v2-battle-card + .v2-battle-card {
-  margin-left: -144px;
+  margin-left: -126px;
 }
 
 .v2-battle-strip.is-fan[data-count="7"] .v2-battle-card + .v2-battle-card,
@@ -2325,11 +2372,11 @@
 .v2-battle-strip.is-fan[data-count="10"] .v2-battle-card + .v2-battle-card,
 .v2-battle-strip.is-fan[data-count="11"] .v2-battle-card + .v2-battle-card,
 .v2-battle-strip.is-fan[data-count="12"] .v2-battle-card + .v2-battle-card {
-  margin-left: -176px;
+  margin-left: -158px;
 }
 
 .v2-battle-strip.is-row .v2-battle-card {
-  width: 204px;
+  width: 192px;
 }
 
 .v2-battle-card:hover {
@@ -2339,7 +2386,7 @@
 
 .v2-battle-card.is-turn,
 .v2-battle-card.is-next {
-  width: 252px;
+  width: 226px;
   transform: translateY(-10px);
   z-index: 8;
   filter: drop-shadow(0 12px 24px rgba(0, 0, 0, 0.85)) drop-shadow(0 0 18px rgba(242, 198, 96, 0.68));
@@ -2347,7 +2394,7 @@
 
 .v2-battle-strip.is-row .v2-battle-card.is-turn,
 .v2-battle-strip.is-row .v2-battle-card.is-next {
-  width: 224px;
+  width: 210px;
 }
 
 .v2-battle-card.is-ko {

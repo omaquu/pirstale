@@ -279,53 +279,54 @@ export function DraggablePanelV2({
       data-panel-id={id}
       data-orientation={isVertical ? 'vertical' : 'horizontal'}
     >
-      {/* Compact drag & zoom toolbar tucked neatly on the box edge (hidden when locked!) */}
+      {/* Integrated top chrome bar inside the box — never overlaps box contents! Left = drag handle, Right = - / + / reset */}
       {!locked && (
-        <div className="v2-drag-toolbar">
-          <button
-            type="button"
-            className="v2-drag-handle"
-            title={`Siirrä: ${label} (tuplaklikkaus palauttaa)`}
-            aria-label={`Siirrä ${label}`}
-            onPointerDown={beginDrag}
-            onPointerMove={moveDrag}
-            onPointerUp={endDrag}
-            onPointerCancel={endDrag}
-            onDoubleClick={resetThis}
-          >
-            ⋮⋮
-          </button>
-          <button
-            type="button"
-            className="v2-scale-step"
-            title={`Pienennä tekstiä/skaalaa: ${label}`}
-            aria-label={`Pienennä ${label}`}
-            disabled={savedScale <= MIN_PANEL_SCALE + 0.01}
-            onClick={(e) => nudgeScale(-0.1, e)}
-          >
-            −
-          </button>
-          <button
-            type="button"
-            className="v2-scale-step"
-            title={`Suurenna tekstiä/skaalaa: ${label}`}
-            aria-label={`Suurenna ${label}`}
-            disabled={savedScale >= MAX_PANEL_SCALE - 0.01}
-            onClick={(e) => nudgeScale(0.1, e)}
-          >
-            +
-          </button>
-          {hasCustom && (
+        <div
+          className="v2-box-chrome"
+          onPointerDown={beginDrag}
+          onPointerMove={moveDrag}
+          onPointerUp={endDrag}
+          onPointerCancel={endDrag}
+          onDoubleClick={resetThis}
+          title={`Siirrä: ${label} (tuplaklikkaus palauttaa)`}
+        >
+          <span className="v2-box-chrome-left">
+            <span className="v2-drag-grip" aria-hidden="true">⋮⋮</span>
+            <span className="v2-box-chrome-title">{label}</span>
+          </span>
+          <span className="v2-box-chrome-right" onPointerDown={(e) => e.stopPropagation()}>
             <button
               type="button"
               className="v2-scale-step"
-              title="Palauta oletuspaikka ja koko"
-              aria-label={`Palauta ${label}`}
-              onClick={resetThis}
+              title={`Pienennä: ${label}`}
+              aria-label={`Pienennä ${label}`}
+              disabled={savedScale <= MIN_PANEL_SCALE + 0.01}
+              onClick={(e) => nudgeScale(-0.1, e)}
             >
-              ↺
+              −
             </button>
-          )}
+            <button
+              type="button"
+              className="v2-scale-step"
+              title={`Suurenna: ${label}`}
+              aria-label={`Suurenna ${label}`}
+              disabled={savedScale >= MAX_PANEL_SCALE - 0.01}
+              onClick={(e) => nudgeScale(0.1, e)}
+            >
+              +
+            </button>
+            {hasCustom && (
+              <button
+                type="button"
+                className="v2-scale-step"
+                title="Palauta oletuspaikka ja koko"
+                aria-label={`Palauta ${label}`}
+                onClick={resetThis}
+              >
+                ↺
+              </button>
+            )}
+          </span>
         </div>
       )}
 

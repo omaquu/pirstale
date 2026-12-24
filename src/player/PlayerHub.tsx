@@ -35,6 +35,7 @@ import { resetPanelOffsets, updateUiSettings, useUiSettings } from './uiSettings
 import './player.css'
 import './rooms.css'
 import './uiV2.css'
+import './roomsV2.css'
 
 type Tab = 'battle' | 'hideout' | 'duels' | 'workshop' | 'inventory' | 'binder' | 'market' | 'shop' | 'slots' | 'log' | 'wiki'
 type EconomyResult = Action & Partial<SlotResult> & {
@@ -74,6 +75,8 @@ const CardBinder = lazy(() => import('./CardBinder'))
 const ActivityLog = lazy(() => import('./ActivityLog'))
 const Workshop = lazy(() => import('../viewer/Workshop'))
 const WorkshopV2 = lazy(() => import('../viewer/WorkshopV2'))
+const VaultV2 = lazy(() => import('./VaultV2'))
+const CardBinderV2 = lazy(() => import('./CardBinderV2'))
 
 function activeTab(): Tab {
   const name = location.hash.slice(1).split('/')[0]
@@ -584,12 +587,21 @@ export default function PlayerHub() {
         )}
       </Suspense>}
       {tab === 'binder' && <Suspense fallback={<p role="status">Avataan keräilykansiota…</p>}>
-        <CardBinder
-          profileId={save.profile}
-          table={state}
-          connected={connected && !updating}
-          onTableChange={(next) => setState((prev) => ({ ...(prev ?? {}), ...next, requestedProfile: save.profile }))}
-        />
+        {useV2Ui ? (
+          <CardBinderV2
+            profileId={save.profile}
+            table={state}
+            connected={connected && !updating}
+            onTableChange={(next) => setState((prev) => ({ ...(prev ?? {}), ...next, requestedProfile: save.profile }))}
+          />
+        ) : (
+          <CardBinder
+            profileId={save.profile}
+            table={state}
+            connected={connected && !updating}
+            onTableChange={(next) => setState((prev) => ({ ...(prev ?? {}), ...next, requestedProfile: save.profile }))}
+          />
+        )}
       </Suspense>}
       {tab === 'log' && <Suspense fallback={<p role="status">Avataan tapahtumalokia…</p>}>
         <ActivityLog
@@ -602,7 +614,7 @@ export default function PlayerHub() {
       {tab === 'duels' && <Suspense fallback={<p role="status">Avataan kaksintaistelupöytää.</p>}>
         <DuelRoom profile={save.profile} name={save.draft.player} heroes={state?.heroes} />
       </Suspense>}
-      {(tab === 'inventory' || tab === 'market' || tab === 'slots') && <div className={tab === 'slots' ? 'hall-panorama casino-panorama' : tab === 'market' ? 'hall-panorama auction-hall-3d' : 'hall-panorama'}
+      {((!useV2Ui && tab === 'inventory') || tab === 'market' || tab === 'slots') && <div className={tab === 'slots' ? 'hall-panorama casino-panorama' : tab === 'market' ? 'hall-panorama auction-hall-3d' : 'hall-panorama'}
         data-hall-view={tab === 'market' && auctionHallView ? '1' : undefined}
         style={stageFailed && tab !== 'slots' ? { backgroundImage: `url('${basePath}cards/market/hall-${tab}.webp')` } : undefined}>
         <RoomStage room={tab} shot={tab === 'market' ? auctionShot : tab === 'inventory' ? vaultShot : station ?? 'hall'} number={rouletteNumber} casino={tab === 'slots' ? casino : undefined}
@@ -705,8 +717,21 @@ export default function PlayerHub() {
       {tab === 'slots' && station === 'roulette' && <RouletteControls wagers={wagers} ready={casinoReady} rolling={rolling}
         place={placeRouletteBet} spin={spinRoulette} undo={blocked ? undefined : () => setRouletteChips(chips => chips.slice(0, -1))}
         clear={blocked ? undefined : () => setRouletteChips([])} />}
-      {tab === 'inventory' && <PlayerInventory table={state} save={save} section={vaultShot} onSection={setVaultShot}
-        unread={unreadLoot} connected={connected && !updating} onTableChange={(next) => setState((prev) => ({ ...(prev ?? {}), ...next, requestedProfile: save.profile }))} onSaveChange={setSave} />}
+      {tab === 'inventory' && (useV2Ui ? (
+        <Suspense fallback={<p role="status">Avataan varastoa…</p>}>
+          <VaultV2
+            table={state}
+            save={save}
+            connected={connected && !updating}
+            onTableChange={(next) => setState((prev) => ({ ...(prev ?? {}), ...next, requestedProfile: save.profile }))}
+            onSaveChange={setSave}
+            onGoTo={(dest) => goTo(dest)}
+          />
+        </Suspense>
+      ) : (
+        <PlayerInventory table={state} save={save} section={vaultShot} onSection={setVaultShot}
+          unread={unreadLoot} connected={connected && !updating} onTableChange={(next) => setState((prev) => ({ ...(prev ?? {}), ...next, requestedProfile: save.profile }))} onSaveChange={setSave} />
+      ))}
       {tab === 'shop' && (
         <MerchantRoom
           stock={state?.shopStock}
@@ -804,56 +829,58 @@ export default function PlayerHub() {
               minHeight={42}
               editMode={layoutEditMode}
             >
-              <span className="v2-gold-pill"><span aria-hidden="true">🪙</span> {state ? gold(balance) : '– kultaa'}</span>
-              {availableTab('log') && (
-                <button type="button" className="v2-util-btn" aria-pressed={tab === 'log'} onClick={() => goTo('log')}>
-                  <span>📜 Loki</span>
-                  {unreadActivityCount > 0 && <span className="v2-nav-badge" style={{ position: 'static' }}>{unreadActivityCount > 9 ? '9+' : unreadActivityCount}</span>}
+              <div className="v2-top-right-row">
+                <span className="v2-gold-pill"><span aria-hidden="true">🪙</span> {state ? gold(balance) : '– kultaa'}</span>
+                {availableTab('log') && (
+                  <button type="button" className="v2-util-btn" aria-pressed={tab === 'log'} onClick={() => goTo('log')}>
+                    <span>📜 Loki</span>
+                    {unreadActivityCount > 0 && <span className="v2-nav-badge" style={{ position: 'static' }}>{unreadActivityCount > 9 ? '9+' : unreadActivityCount}</span>}
+                  </button>
+                )}
+                {availableTab('wiki') && (
+                  <button type="button" className="v2-util-btn" aria-pressed={tab === 'wiki'} onClick={() => goTo('wiki')}>
+                    📖 Peliwiki
+                  </button>
+                )}
+                <AccountMenu isAdmin={isUserAdmin} adminHref={`${basePath}admin/`} />
+                <button
+                  type="button"
+                  className={`v2-util-gear ${uiSettings.layoutLocked ? 'is-locked-btn' : ''}`}
+                  title={uiSettings.layoutLocked ? 'Asettelu lukittu (klikkaa avataksesi)' : 'Lukitse ikkunat ettei niitä voi vahingossa siirtää'}
+                  aria-label={uiSettings.layoutLocked ? 'Avaa asettelun lukitus' : 'Lukitse asettelu'}
+                  aria-pressed={uiSettings.layoutLocked}
+                  onClick={() => {
+                    const nextLocked = !uiSettings.layoutLocked
+                    updateUiSettings({ layoutLocked: nextLocked })
+                    if (nextLocked) setLayoutEditMode(false)
+                  }}
+                >
+                  {uiSettings.layoutLocked ? '🔒' : '🔓'}
                 </button>
-              )}
-              {availableTab('wiki') && (
-                <button type="button" className="v2-util-btn" aria-pressed={tab === 'wiki'} onClick={() => goTo('wiki')}>
-                  📖 Peliwiki
+                <button
+                  type="button"
+                  className={`v2-util-gear ${layoutEditMode ? 'is-active' : ''}`}
+                  title="Siirrä ja muuta ikkunoiden kokoa"
+                  aria-label="Muokkaa asettelua"
+                  aria-pressed={layoutEditMode}
+                  onClick={() => {
+                    const next = !layoutEditMode
+                    if (next && uiSettings.layoutLocked) updateUiSettings({ layoutLocked: false })
+                    setLayoutEditMode(next)
+                  }}
+                >
+                  ✥
                 </button>
-              )}
-              <AccountMenu isAdmin={isUserAdmin} adminHref={`${basePath}admin/`} />
-              <button
-                type="button"
-                className={`v2-util-gear ${uiSettings.layoutLocked ? 'is-locked-btn' : ''}`}
-                title={uiSettings.layoutLocked ? 'Asettelu lukittu (klikkaa avataksesi)' : 'Lukitse ikkunat ettei niitä voi vahingossa siirtää'}
-                aria-label={uiSettings.layoutLocked ? 'Avaa asettelun lukitus' : 'Lukitse asettelu'}
-                aria-pressed={uiSettings.layoutLocked}
-                onClick={() => {
-                  const nextLocked = !uiSettings.layoutLocked
-                  updateUiSettings({ layoutLocked: nextLocked })
-                  if (nextLocked) setLayoutEditMode(false)
-                }}
-              >
-                {uiSettings.layoutLocked ? '🔒' : '🔓'}
-              </button>
-              <button
-                type="button"
-                className={`v2-util-gear ${layoutEditMode ? 'is-active' : ''}`}
-                title="Siirrä ja muuta ikkunoiden kokoa"
-                aria-label="Muokkaa asettelua"
-                aria-pressed={layoutEditMode}
-                onClick={() => {
-                  const next = !layoutEditMode
-                  if (next && uiSettings.layoutLocked) updateUiSettings({ layoutLocked: false })
-                  setLayoutEditMode(next)
-                }}
-              >
-                ✥
-              </button>
-              <button
-                type="button"
-                className="v2-util-gear"
-                title="Asetukset & UI-tyyli"
-                aria-label="Asetukset"
-                onClick={() => setSettingsOpen(true)}
-              >
-                ⚙
-              </button>
+                <button
+                  type="button"
+                  className="v2-util-gear"
+                  title="Asetukset & UI-tyyli"
+                  aria-label="Asetukset"
+                  onClick={() => setSettingsOpen(true)}
+                >
+                  ⚙
+                </button>
+              </div>
             </DraggablePanelV2>
           </header>
 
@@ -908,22 +935,42 @@ export default function PlayerHub() {
           )}
 
           {tab === 'battle' && v2BattleView === 'dungeon' && (
-            <div className="v2-room-shell">
-              <DungeonLobby
-                profileId={save.profile}
-                playerState={state}
-                onProfileChanged={() => {
-                  void refresh().catch(() => {})
-                  window.dispatchEvent(new Event('pirstale:inventory'))
-                }}
-              />
-            </div>
+            <DraggablePanelV2
+              id="roomWindow"
+              label="Luolasto"
+              className="v2-room-window"
+              origin="top center"
+              minWidth={480}
+              minHeight={360}
+              editMode={layoutEditMode}
+            >
+              <div className="v2-room-shell">
+                <DungeonLobby
+                  profileId={save.profile}
+                  playerState={state}
+                  onProfileChanged={() => {
+                    void refresh().catch(() => {})
+                    window.dispatchEvent(new Event('pirstale:inventory'))
+                  }}
+                />
+              </div>
+            </DraggablePanelV2>
           )}
 
           {tab !== 'battle' && (
-            <div className="v2-room-shell">
-              {nonBattleRoomContent}
-            </div>
+            <DraggablePanelV2
+              id="roomWindow"
+              label={tabs[tab][0]}
+              className="v2-room-window"
+              origin="top center"
+              minWidth={480}
+              minHeight={360}
+              editMode={layoutEditMode}
+            >
+              <div className="v2-room-shell">
+                {nonBattleRoomContent}
+              </div>
+            </DraggablePanelV2>
           )}
 
           {(tab !== 'battle' || v2BattleView !== 'arena') && (

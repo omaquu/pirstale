@@ -1,0 +1,345 @@
+import { useMemo, useState } from 'react'
+import { assembleCard, type PracticeTable } from '../cards/card'
+import { collection, freshCondition, itemTier, slotLabels, starterDraft, weaponCards } from '../cards/equipment.mjs'
+import { tiers } from '../cards/heroes.mjs'
+import { isBrowserLocalTable, workshopFetch } from '../cards/practice'
+import { isTwitchExtension } from '../cards/twitch'
+import { usvavala, usvaPack } from '../cards/usvavala.mjs'
+import { EquipmentCardFace, equipmentCardPrint, type EquipmentItem } from '../viewer/EquipmentCardFace'
+import { MiniHeroCard } from '../viewer/HeroCard'
+import { playerSession } from './account'
+
+type SeriesId = 'usvavala' | 'weapons' | 'equipment'
+type StatusFilter = 'all' | 'in_binder' | 'available' | 'missing'
+
+const tierIndexOf = (tierId: string) => Math.max(0, tiers.findIndex((t) => t.id === tierId))
+const CARDS_PER_SPREAD = 12 // 6 left page (3x2) + 6 right page (3x2)
+
+export default function CardBinderV2({
+  profileId,
+  table,
+  connected = true,
+  onTableChange,
+}: {
+  profileId: string
+  table?: PracticeTable
+  connected?: boolean
+  onTableChange?: (next: PracticeTable) => void
+}) {
+  const [series, setSeries] = useState<SeriesId>('usvavala')
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
+  const [rarityFilter, setRarityFilter] = useState('all')
+  const [search, setSearch] = useState('')
+  const [page, setPage] = useState(0)
+  const [busyKey, setBusyKey] = useState<string | null>(null)
+  const [notice, setNotice] = useState('')
+
+  const requiresLogin = connected && !playerSession() && !isTwitchExtension() && !isBrowserLocalTable()
+  const invHeroes = table?.heroes ?? []
+  const invGear = table?.gearStock ?? {}
+  const binderHeroes = table?.binder?.heroes ?? []
+  const binderGear = table?.binder?.gear ?? {}
+
+  const sortedWeapons = useMemo(
+    () => [...weaponCards].sort((a, b) => tierIndexOf(itemTier(a.id).tier) - tierIndexOf(itemTier(b.id).tier) || a.label.localeCompare(b.label, 'fi')),
+    [],
+  )
+  const sortedEquipment = useMemo(
+    () => [...collection].sort((a, b) => tierIndexOf(itemTier(a.id).tier) - tierIndexOf(itemTier(b.id).tier) || a.label.localeCompare(b.label, 'fi')),
+    [],
+  )
+
+  const usvaCollected = useMemo(() => usvavala.filter((h) => binderHeroes.some((r) => r.hero.name === h.name)).length, [binderHeroes])
+  const weaponsCollected = useMemo(() => sortedWeapons.filter((w) => (binderGear[w.id] ?? 0) > 0).length, [sortedWeapons, binderGear])
+  const equipCollected = useMemo(() => sortedEquipment.filter((e) => (binderGear[e.id] ?? 0) > 0).length, [sortedEquipment, binderGear])
+
+  const totalCatalog = usvavala.length + sortedWeapons.length + sortedEquipment.length
+  const totalCollected = usvaCollected + weaponsCollected + equipCollected
+  const totalPct = totalCatalog > 0 ? Math.round((totalCollected / totalCatalog) * 100) : 0
+
+  async function mutateBinder(
+    key: string,
+    payload:
+      | { kind: 'deposit_hero'; heroId: string }
+      | { kind: 'withdraw_hero'; heroId: string }
+      | { kind: 'deposit_gear'; itemId: string }
+      | { kind: 'withdraw_gear'; itemId: string },
+  ) {
+    if (busyKey || !connected || requiresLogin) return
+    setBusyKey(key)
+    setNotice('')
+    try {
+      const response = await workshopFetch('?binder=1', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...payload, profile: profileId }),
+        signal: AbortSignal.timeout(8000),
+      })
+      const body = await response.json().catch(() => null) as (PracticeTable & { error?: string; binderResult?: { name?: string } }) | null
+      if (!response.ok || !body) {
+        setNotice(body?.error ?? 'Kortin siirto epäonnistui.')
+      } else {
+        onTableChange?.(body)
+        const name = body.binderResult?.name ?? 'Kortti'
+        setNotice(payload.kind.startsWith('deposit') ? `📖 ${name} lisätty korttikansioon.` : `📥 ${name} palautettu varastoon.`)
+        window.dispatchEvent(new Event('pirstale:inventory'))
+      }
+    } catch {
+      setNotice('Yhteysvirhe korttikansion päivityksessä.')
+    } finally {
+      setBusyKey(null)
+    }
+  }
+
+  type BinderSlotItem =
+    | {
+        kind: 'hero'
+        id: string
+        name: string
+        tierId: string
+        inBinderCount: number
+        inInvCount: number
+        binderHeroId?: string
+        invHeroId?: string
+        card: ReturnType<typeof assembleCard>
+      }
+    | {
+        kind: 'gear'
+        id: string
+        name: string
+        tierId: string
+        inBinderCount: number
+        inInvCount: number
+        item: EquipmentItem
+      }
+
+  const filteredSlots = useMemo<BinderSlotItem[]>(() => {
+    const q = search.trim().toLowerCase()
+    const matchFilters = (name: string, tierId: string, inBinder: number, inInv: number) => {
+      if (q && !name.toLowerCase().includes(q)) return false
+      if (rarityFilter !== 'all' && tierId !== rarityFilter) return false
+      if (statusFilter === 'in_binder' && inBinder <= 0) return false
+      if (statusFilter === 'available' && inInv <= 0) return false
+      if (statusFilter === 'missing' && (inBinder > 0 || inInv > 0)) return false
+      return true
+    }
+
+    if (series === 'usvavala') {
+      const out: BinderSlotItem[] = []
+      for (const h of usvavala) {
+        const tierId = tiers[h.tier]?.id ?? 'common'
+        const bMatches = binderHeroes.filter((r) => r.hero.name === h.name)
+        const iMatches = invHeroes.filter((r) => r.hero.name === h.name && (r.condition.repairingRounds ?? 0) === 0)
+        if (!matchFilters(h.name, tierId, bMatches.length, iMatches.length)) continue
+        const repDraft = bMatches[0]?.draft ?? iMatches[0]?.draft ?? {
+          ...starterDraft,
+          hero: { id: h.id, name: h.name, tier: h.tier, affinity: h.affinity, skill: '', lore: h.lore, packId: usvaPack.id, prefix: -1, suffix: -1 },
+        }
+        const repCond = bMatches[0]?.condition ?? iMatches[0]?.condition ?? freshCondition
+        out.push({
+          kind: 'hero',
+          id: h.id,
+          name: h.name,
+          tierId,
+          inBinderCount: bMatches.length,
+          inInvCount: iMatches.length,
+          binderHeroId: bMatches[0]?.hero.id,
+          invHeroId: iMatches[0]?.hero.id,
+          card: assembleCard(repDraft, repCond),
+        })
+      }
+      return out
+    }
+
+    const list = series === 'weapons' ? sortedWeapons : sortedEquipment
+    const out: BinderSlotItem[] = []
+    for (const item of list) {
+      const tierId = itemTier(item.id).tier
+      const inB = binderGear[item.id] ?? 0
+      const inI = invGear[item.id] ?? 0
+      if (!matchFilters(item.label, tierId, inB, inI)) continue
+      out.push({ kind: 'gear', id: item.id, name: item.label, tierId, inBinderCount: inB, inInvCount: inI, item })
+    }
+    return out
+  }, [series, search, rarityFilter, statusFilter, binderHeroes, invHeroes, sortedWeapons, sortedEquipment, binderGear, invGear])
+
+  const totalPages = Math.max(1, Math.ceil(filteredSlots.length / CARDS_PER_SPREAD))
+  const safePage = Math.min(page, totalPages - 1)
+  const spread = filteredSlots.slice(safePage * CARDS_PER_SPREAD, (safePage + 1) * CARDS_PER_SPREAD)
+  const leftPage = spread.slice(0, 6)
+  const rightPage = spread.slice(6, 12)
+
+  function renderSlot(slot: BinderSlotItem) {
+    const collected = slot.inBinderCount > 0
+    const available = slot.inInvCount > 0
+    const missing = !collected && !available
+    const isBusy = busyKey === slot.id
+
+    return (
+      <div
+        key={slot.id}
+        className={`v2-binder-pocket ${collected ? 'is-collected' : available ? 'is-available' : 'is-missing'}`}
+      >
+        <div className="v2-binder-pocket-status">
+          {collected ? (
+            <span className="v2-pocket-badge is-green">✓ Kansiossa{slot.inBinderCount > 1 ? ` ×${slot.inBinderCount}` : ''}</span>
+          ) : available ? (
+            <span className="v2-pocket-badge is-violet">Varastossa ×{slot.inInvCount}</span>
+          ) : (
+            <span className="v2-pocket-badge is-dim">Puuttuu</span>
+          )}
+        </div>
+
+        <div className="v2-binder-pocket-card">
+          {slot.kind === 'hero' ? (
+            <MiniHeroCard card={slot.card} active={false} disabled />
+          ) : (
+            <div className="collectible item-card v2-binder-gear-face" {...equipmentCardPrint(slot.item)}>
+              <EquipmentCardFace item={slot.item} state={slotLabels[slot.item.slot]} />
+            </div>
+          )}
+        </div>
+
+        <div className="v2-binder-pocket-actions">
+          {missing ? (
+            <span className="v2-pocket-missing-txt">Puuttuu sarjasta</span>
+          ) : (
+            <>
+              {available && (
+                <button
+                  type="button"
+                  className={`v2-pocket-btn ${!collected ? 'is-gold' : ''}`}
+                  disabled={requiresLogin || isBusy || !connected}
+                  onClick={() => void mutateBinder(
+                    slot.id,
+                    slot.kind === 'hero'
+                      ? { kind: 'deposit_hero', heroId: slot.invHeroId! }
+                      : { kind: 'deposit_gear', itemId: slot.id },
+                  )}
+                >
+                  {collected ? `+ Lisää (${slot.inInvCount} var.)` : '📖 Lisää kansioon'}
+                </button>
+              )}
+              {collected && (
+                <button
+                  type="button"
+                  className="v2-pocket-btn"
+                  disabled={requiresLogin || isBusy || !connected}
+                  onClick={() => void mutateBinder(
+                    slot.id,
+                    slot.kind === 'hero'
+                      ? { kind: 'withdraw_hero', heroId: slot.binderHeroId! }
+                      : { kind: 'withdraw_gear', itemId: slot.id },
+                  )}
+                >
+                  → Varastoon
+                </button>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="v2-binder-desk">
+      <header className="v2-binder-top">
+        <div className="v2-binder-brand">
+          <span aria-hidden="true">📖</span>
+          <h2>Pirstale · Korttikansio</h2>
+        </div>
+        <div className="v2-binder-progress-plaque">
+          <small>KOKOELMA KANSIOSSA</small>
+          <strong>{totalCollected} / {totalCatalog} <em>({totalPct}%)</em></strong>
+        </div>
+      </header>
+
+      {notice && <div className="v2-vault-notice" role="status">{notice}</div>}
+
+      {/* Top bookmark tabs sticking out of the leather binder */}
+      <nav className="v2-binder-bookmarks" role="tablist" aria-label="Korttisarjat">
+        <button type="button" role="tab" aria-selected={series === 'usvavala'} className={series === 'usvavala' ? 'is-active' : ''} onClick={() => { setSeries('usvavala'); setPage(0) }}>
+          <strong>Usvavala (Hahmot)</strong>
+          <span>{usvaCollected}/{usvavala.length}</span>
+        </button>
+        <button type="button" role="tab" aria-selected={series === 'weapons'} className={series === 'weapons' ? 'is-active' : ''} onClick={() => { setSeries('weapons'); setPage(0) }}>
+          <strong>Asekortit (Arsenal)</strong>
+          <span>{weaponsCollected}/{sortedWeapons.length}</span>
+        </button>
+        <button type="button" role="tab" aria-selected={series === 'equipment'} className={series === 'equipment' ? 'is-active' : ''} onClick={() => { setSeries('equipment'); setPage(0) }}>
+          <strong>Varusteet</strong>
+          <span>{equipCollected}/{sortedEquipment.length}</span>
+        </button>
+      </nav>
+
+      {/* Open leather 2-page ring binder */}
+      <div className="v2-binder-cover">
+        <div className="v2-binder-toolbar">
+          <div className="v2-binder-toolbar-title">
+            <strong>
+              {series === 'usvavala' ? 'Usvavala (Hahmot)' : series === 'weapons' ? 'Asekortit (Arsenal)' : 'Varusteet'}
+            </strong>
+            <small>
+              {series === 'usvavala'
+                ? `Revontulten valtiattaret — ${usvaCollected}/${usvavala.length} kansiossa`
+                : series === 'weapons'
+                  ? `Kokoelman asekortit — ${weaponsCollected}/${sortedWeapons.length} kansiossa`
+                  : `Kokoelman varustekortit — ${equipCollected}/${sortedEquipment.length} kansiossa`}
+            </small>
+          </div>
+          <div className="v2-binder-filters">
+            {([
+              ['all', 'Kaikki'],
+              ['in_binder', 'Kansiossa'],
+              ['available', 'Varastossa'],
+              ['missing', 'Puuttuvat'],
+            ] as [StatusFilter, string][]).map(([id, label]) => (
+              <button key={id} type="button" className={statusFilter === id ? 'is-active' : ''} onClick={() => { setStatusFilter(id); setPage(0) }}>
+                {label}
+              </button>
+            ))}
+            <select value={rarityFilter} onChange={(e) => { setRarityFilter(e.target.value); setPage(0) }}>
+              <option value="all">Kaikki harvinaisuudet</option>
+              {tiers.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+            </select>
+            <input type="search" placeholder="Hae korttia…" value={search} onChange={(e) => { setSearch(e.target.value); setPage(0) }} />
+          </div>
+        </div>
+
+        <div className="v2-binder-spread">
+          {/* Left Page (3x2) */}
+          <div className="v2-binder-page is-left">
+            {leftPage.length > 0 ? leftPage.map(renderSlot) : (
+              <p className="v2-vault-empty-shelf" style={{ gridColumn: '1 / -1' }}>Ei kortteja tällä suodattimella.</p>
+            )}
+          </div>
+
+          {/* Center Metallic Binder Rings */}
+          <div className="v2-binder-spine" aria-hidden="true">
+            <span className="v2-binder-ring" />
+            <span className="v2-binder-ring" />
+            <span className="v2-binder-ring" />
+          </div>
+
+          {/* Right Page (3x2) */}
+          <div className="v2-binder-page is-right">
+            {rightPage.map(renderSlot)}
+          </div>
+        </div>
+
+        {totalPages > 1 && (
+          <div className="v2-binder-pager">
+            <button type="button" className="v2-btn-obsidian" disabled={safePage <= 0} onClick={() => setPage((p) => Math.max(0, p - 1))}>
+              ← Edellinen aukeama
+            </button>
+            <span>Sivu {safePage + 1} / {totalPages}</span>
+            <button type="button" className="v2-btn-obsidian" disabled={safePage >= totalPages - 1} onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}>
+              Seuraava aukeama →
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}

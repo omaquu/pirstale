@@ -43,7 +43,7 @@ export function HeroCard({
   card,
   deltas,
   attached = [],
-  slotCards = [null, null, null, null, null, null],
+  slotCards,
   fusion,
   target,
 }: {
@@ -54,6 +54,7 @@ export function HeroCard({
   fusion: number
   target: RefObject<HTMLDivElement | null>
 }) {
+  const resolvedSlotCards: (AttachedCardItem | null)[] = slotCards ?? card.attachedSlots ?? [null, null, null, null, null, null]
   const panel = useRef<HTMLCanvasElement>(null)
   const backPanel = useRef<HTMLCanvasElement>(null)
   const wearPanel = useRef<HTMLCanvasElement>(null)
@@ -67,7 +68,7 @@ export function HeroCard({
   }, [attached.length])
   const activeStackItem = SHOW_BACK_EQUIP_STACK && activeStackIdx !== null ? attached[activeStackIdx] ?? null : null
   const activePreviewItem =
-    hoveredSlot !== null ? slotCards[hoveredSlot] ?? null : activeStackItem
+    hoveredSlot !== null ? resolvedSlotCards[hoveredSlot] ?? null : activeStackItem
   const hoveredSlotType = hoveredSlot === null ? null : cardSlots[hoveredSlot]
   const hoveredSlotLocked = hoveredSlot !== null && hoveredSlot > (card.maxGearSlots ?? 5)
 
@@ -158,7 +159,7 @@ export function HeroCard({
     return <div ref={shape === 'curled' ? curledHotspots : undefined} className={`slot-square-hotspots ${shape}-slot-hotspots`} aria-label="Kiinnitetyt korttipaikat">
       {[0, 1, 2, 3, 4, 5].map((idx) => {
         const locked = idx > (card.maxGearSlots ?? 5)
-        const item = slotCards[idx] ?? null
+        const item = resolvedSlotCards[idx] ?? null
         const { x, y, size } = cardSlotRect(idx)
         const geometry = shape === 'torn' ? tornSlotPlacement(card, x, y, size) : placement({ x, y, width: size, height: size })
         return (

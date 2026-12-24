@@ -14,6 +14,8 @@ import {
   heroUpgradeLevel,
   itemTier,
   maxGearSlotsForTier,
+  rarity,
+  slotLabels,
   slots,
   starterDraft,
   weapons,
@@ -267,6 +269,21 @@ export type RaidRound = {
   combatReport?: CombatReportEntry[]
 }
 
+export type AttachedCardSlotInfo = {
+  id: string
+  label: string
+  slotLabel: string
+  elementLabel: string
+  image: string
+  color: string
+  grade: 'regular' | 'legendary' | 'unique'
+  tierLabel: string
+  attack: number
+  shield: number
+  summary: string
+  lore?: string
+}
+
 export type Card = {
   tint:string
   tierId:string
@@ -281,6 +298,7 @@ export type Card = {
   element: { label: string; color: string }
   stats: ReturnType<typeof cardStats>
   slotColors: (string | null)[]
+  attachedSlots?: (AttachedCardSlotInfo | null)[]
   maxGearSlots: number
   hasUltimate: boolean
   ultimateName: string
@@ -331,6 +349,59 @@ export function assembleCard(draft: Draft, condition = freshCondition, rules?: R
     draft.weapon ? itemTier(draft.weapon).color : null,
     ...slots.map((slot) => draft.parts[slot] ? itemTier(draft.parts[slot]).color : null),
   ]
+  const attachedSlots: (AttachedCardSlotInfo | null)[] = [
+    weapon ? (() => {
+      const t = itemTier(weapon.id)
+      const extras = [
+        `Hyökk. +${weapon.attack}`,
+        weapon.shield ? `Suoja +${weapon.shield}` : '',
+        weapon.vitality ? `HP +${weapon.vitality}` : '',
+        weapon.critical ? `Kritti +${weapon.critical}%` : '',
+        weapon.heal ? `Par. +${weapon.heal}` : '',
+      ].filter(Boolean)
+      return {
+        id: weapon.id,
+        label: weapon.label,
+        slotLabel: 'Asekortti',
+        elementLabel: elements[weapon.element]?.label ?? '',
+        image: weapon.image,
+        color: t.color,
+        grade: rarity(weapon.id) as 'regular' | 'legendary' | 'unique',
+        tierLabel: t.label,
+        attack: weapon.attack,
+        shield: weapon.shield,
+        summary: extras.join(' · '),
+        lore: weapon.lore,
+      }
+    })() : null,
+    ...slots.map((slot) => {
+      const id = draft.parts[slot]
+      const g = id ? equipment[slot].find((item) => item.id === id) : undefined
+      if (!g) return null
+      const t = itemTier(g.id)
+      const extras = [
+        g.attack ? `Hyökk. +${g.attack}` : '',
+        g.shield ? `Suoja +${g.shield}` : '',
+        g.doubleAttack ? `Tuplaisku +${g.doubleAttack}%` : '',
+        g.dodge ? `Väistö +${g.dodge}%` : '',
+        g.lootLuck ? `Luutti +${g.lootLuck}%` : '',
+      ].filter(Boolean)
+      return {
+        id: g.id,
+        label: g.label,
+        slotLabel: slotLabels[slot],
+        elementLabel: elements[g.element]?.label ?? '',
+        image: g.image,
+        color: t.color,
+        grade: rarity(g.id) as 'regular' | 'legendary' | 'unique',
+        tierLabel: t.label,
+        attack: g.attack,
+        shield: g.shield,
+        summary: extras.join(' · '),
+        lore: g.lore,
+      }
+    }),
+  ]
   const ultDef = heroUltimateOf(hero.name)
   const rankPerks = rarityPerkText(heroRarityPerk(heroTier))
   return {
@@ -346,6 +417,7 @@ export function assembleCard(draft: Draft, condition = freshCondition, rules?: R
     condition: conditionOf(draft, condition, rules),
     stats,
     slotColors,
+    attachedSlots,
     maxGearSlots,
     hasUltimate,
     ultimateName: hasUltimate ? ultDef.name : '',

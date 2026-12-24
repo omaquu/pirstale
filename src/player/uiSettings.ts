@@ -10,6 +10,7 @@ export type V2PanelId =
   | 'chat'
   | 'cardDock'
   | 'statusBar'
+  | 'roomWindow'
 
 export type PanelOffset = { x: number; y: number }
 export type PanelSize = { w?: number; h?: number }
@@ -42,7 +43,7 @@ const DEFAULT_SETTINGS: UiSettings = {
 export const MIN_PANEL_SCALE = 0.55
 export const MAX_PANEL_SCALE = 1.65
 
-const VALID_PANELS = new Set<string>(['topLeft', 'topRight', 'bossHud', 'combatLog', 'chat', 'cardDock', 'statusBar'])
+const VALID_PANELS = new Set<string>(['topLeft', 'topRight', 'bossHud', 'combatLog', 'chat', 'cardDock', 'statusBar', 'roomWindow'])
 const listeners = new Set<() => void>()
 let cached: UiSettings | null = null
 

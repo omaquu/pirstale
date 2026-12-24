@@ -26,6 +26,15 @@ export type CardStatDeltas = {
   heal?: number
   role?: string
   element?: string
+  ranges?: {
+    hp?: string
+    attack?: string
+    shield?: string
+    speed?: string
+    critical?: string
+    heal?: string
+  }
+  unlockingSlotIndex?: number
 }
 
 function panel(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number, color: string) {
@@ -138,11 +147,35 @@ export function paintFace(
   for (let i = 0; i < slotCount; i++) {
     const { x: sx, y: sy, size } = cardSlotRect(i)
     const col = slotColors[i]
-    const locked = i > maxGear
+    const isUnlockPreview = deltas?.unlockingSlotIndex === i
+    const locked = !isUnlockPreview && i > maxGear
     ctx.save()
     ctx.beginPath()
     ctx.roundRect(sx, sy, size, size, 4)
-    if (col && !locked) {
+    if (isUnlockPreview) {
+      // Radiant golden glow for the next equipment slot that unlocks on a successful fusion!
+      ctx.shadowColor = '#ffd85e'
+      ctx.shadowBlur = 16
+      const grad = ctx.createLinearGradient(sx, sy, sx, sy + size)
+      grad.addColorStop(0, '#fff7cc')
+      grad.addColorStop(0.5, '#f6c24a')
+      grad.addColorStop(1, '#b87616')
+      ctx.fillStyle = grad
+      ctx.fill()
+      ctx.strokeStyle = '#fff9df'
+      ctx.lineWidth = 2
+      ctx.stroke()
+      ctx.shadowBlur = 0
+      // Crisp inner sparkle "+" emblem
+      ctx.beginPath()
+      ctx.moveTo(sx + size / 2, sy + 4)
+      ctx.lineTo(sx + size / 2, sy + size - 4)
+      ctx.moveTo(sx + 4, sy + size / 2)
+      ctx.lineTo(sx + size - 4, sy + size / 2)
+      ctx.strokeStyle = '#2d1804'
+      ctx.lineWidth = 2
+      ctx.stroke()
+    } else if (col && !locked) {
       ctx.shadowColor = col
       ctx.shadowBlur = 10
       ctx.fillStyle = col
@@ -183,7 +216,13 @@ export function paintFace(
   const displayName = (card.upgradeLevel ?? 0) > 0 ? `${card.name} +${card.upgradeLevel}` : card.name
   ctx.fillText(displayName, 32, 102, 255)
   const hpLabel = card.condition.hp + '/' + card.condition.maximum + ' HP'
-  if (deltas?.hp) {
+  if (deltas?.ranges?.hp) {
+    const rStr = deltas.ranges.hp
+    ctx.font = 'bold 19px sans-serif'
+    const rWidth = Math.min(92, ctx.measureText(rStr).width)
+    drawDelta(rStr, 475, 87, true, 'bold 19px sans-serif', 'right', 92)
+    text(hpLabel, 475 - rWidth - 6, 88, 'bold 23px Georgia', '#ffd2cd', 'right')
+  } else if (deltas?.hp) {
     const dStr = (deltas.hp > 0 ? '+' : '') + deltas.hp
     ctx.font = 'bold 23px sans-serif'
     const dWidth = ctx.measureText(dStr).width
@@ -207,26 +246,33 @@ export function paintFace(
   } else {
     text(roleLine, 32, 454, 'bold 24px Georgia', '#fff1db')
   }
-  const stats: [string, string, number, string][] = [
-    ['HYÖKK.', String(card.stats.attack), deltas?.attack ?? 0, ''],
-    ['SUOJA', String(card.stats.shield), deltas?.shield ?? 0, ''],
-    ['NOP.', String(card.stats.speed), deltas?.speed ?? 0, ''],
-    ['KRIT.', (card.stats.guaranteedCritical ? 100 : card.stats.critical) + '%', card.stats.guaranteedCritical ? 0 : deltas?.critical ?? 0, '%'],
-    ['PAR.', String(card.stats.heal), deltas?.heal ?? 0, ''],
+  const stats: [string, string, number, string, string | undefined][] = [
+    ['HYÖKK.', String(card.stats.attack), deltas?.attack ?? 0, '', deltas?.ranges?.attack],
+    ['SUOJA', String(card.stats.shield), deltas?.shield ?? 0, '', deltas?.ranges?.shield],
+    ['NOP.', String(card.stats.speed), deltas?.speed ?? 0, '', deltas?.ranges?.speed],
+    ['KRIT.', (card.stats.guaranteedCritical ? 100 : card.stats.critical) + '%', card.stats.guaranteedCritical ? 0 : deltas?.critical ?? 0, '%', deltas?.ranges?.critical],
+    ['PAR.', String(card.stats.heal), deltas?.heal ?? 0, '', deltas?.ranges?.heal],
   ]
-  stats.forEach(([label, value, diff, suffix], i) => {
+  stats.forEach(([label, value, diff, suffix, rangeStr], i) => {
     const colX = 33 + i * 91
-    text(label, colX, 483, 'bold 16px sans-serif', '#d2becd')
-    if (diff !== 0) {
-      const valFont = i === 3 && value.length >= 3 ? 'bold 20px Georgia' : 'bold 23px Georgia'
-      text(value, colX, 511, valFont, '#fff6e8')
-      ctx.font = valFont
-      const valW = ctx.measureText(value).width
-      const dStr = (diff > 0 ? '+' : '') + diff + suffix
-      const dFont = suffix ? 'bold 16px sans-serif' : 'bold 19px sans-serif'
-      drawDelta(dStr, colX + valW + 3, 510, diff > 0, dFont, 'left', Math.max(24, 86 - valW))
+    if (rangeStr) {
+      text(label, colX, 479, 'bold 15px sans-serif', '#d2becd')
+      const valFont = i === 3 && value.length >= 4 ? 'bold 19px Georgia' : 'bold 22px Georgia'
+      text(value, colX, 501, valFont, '#fff6e8')
+      drawDelta(rangeStr, colX, 519, true, 'bold 15.5px sans-serif', 'left', 86)
     } else {
-      text(value, colX, 511, 'bold 28px Georgia', '#fff6e8')
+      text(label, colX, 483, 'bold 16px sans-serif', '#d2becd')
+      if (diff !== 0) {
+        const valFont = i === 3 && value.length >= 3 ? 'bold 20px Georgia' : 'bold 23px Georgia'
+        text(value, colX, 511, valFont, '#fff6e8')
+        ctx.font = valFont
+        const valW = ctx.measureText(value).width
+        const dStr = (diff > 0 ? '+' : '') + diff + suffix
+        const dFont = suffix ? 'bold 16px sans-serif' : 'bold 19px sans-serif'
+        drawDelta(dStr, colX + valW + 3, 510, diff > 0, dFont, 'left', Math.max(24, 86 - valW))
+      } else {
+        text(value, colX, 511, 'bold 28px Georgia', '#fff6e8')
+      }
     }
   })
 

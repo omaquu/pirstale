@@ -159,7 +159,8 @@ export function HeroCard({
     if (showBack) return null
     return <div ref={shape === 'curled' ? curledHotspots : undefined} className={`slot-square-hotspots ${shape}-slot-hotspots`} aria-label="Kiinnitetyt korttipaikat">
       {[0, 1, 2, 3, 4, 5].map((idx) => {
-        const locked = idx > (card.maxGearSlots ?? 5)
+        const isUnlockPreview = deltas?.unlockingSlotIndex === idx
+        const locked = !isUnlockPreview && idx > (card.maxGearSlots ?? 5)
         const item = resolvedSlotCards[idx] ?? null
         const { x, y, size } = cardSlotRect(idx)
         const geometry = shape === 'torn' ? tornSlotPlacement(card, x, y, size) : placement({ x, y, width: size, height: size })
@@ -167,11 +168,13 @@ export function HeroCard({
           <button
             key={idx}
             type="button"
-            className={`slot-hotspot${hoveredSlot === idx ? ' active' : ''}${locked ? ' locked' : ''}`}
+            className={`slot-hotspot${hoveredSlot === idx ? ' active' : ''}${locked ? ' locked' : ''}${isUnlockPreview ? ' is-unlocking-preview' : ''}`}
             style={geometry}
-            aria-label={item
-              ? `${item.slotLabel}: ${item.label}`
-              : `${slotLabels[cardSlots[idx]]}: ${locked ? `vaatii ${tiers[slotRequirements[cardSlots[idx]]].label}` : 'tyhjä'}`}
+            aria-label={isUnlockPreview
+              ? `${slotLabels[cardSlots[idx]]}: avautuu onnistuneessa yhdistämisessä`
+              : item
+                ? `${item.slotLabel}: ${item.label}`
+                : `${slotLabels[cardSlots[idx]]}: ${locked ? `vaatii ${tiers[slotRequirements[cardSlots[idx]]].label}` : 'tyhjä'}`}
             onPointerEnter={() => {
               setHoveredSlot(idx)
             }}
@@ -269,6 +272,11 @@ export function HeroCard({
               </div>
               <div className="scp-stats">{activePreviewItem.summary}</div>
               {activePreviewItem.lore && <p className="scp-lore">{activePreviewItem.lore}</p>}
+            </div>
+          ) : hoveredSlot !== null && deltas?.unlockingSlotIndex === hoveredSlot ? (
+            <div className="single-slot-empty">
+              <strong>🔓 {hoveredSlotType && slotLabels[hoveredSlotType]} · Avautuu!</strong>
+              <span>Tämä varustepaikka avautuu, kun yhdistäminen onnistuu.</span>
             </div>
           ) : hoveredSlotLocked ? (
             <div className="single-slot-empty locked">

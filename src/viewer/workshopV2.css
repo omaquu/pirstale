@@ -605,8 +605,9 @@
   animation: wv2UpgradedCardArrive 1.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
-.wv2-merge-result-front .hero-card-shell {
-  width: 224px;
+.wv2-merge-result-front .card-stage {
+  width: 264px !important;
+  max-width: none !important;
   filter: drop-shadow(0 0 28px rgba(246, 206, 112, 0.55));
 }
 
@@ -792,13 +793,13 @@
 }
 
 @keyframes wv2RingSpinSlow {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
+  from { transform: rotateX(48deg) rotate(0deg); }
+  to { transform: rotateX(48deg) rotate(360deg); }
 }
 
 @keyframes wv2RingSpinRev {
-  from { transform: rotate(360deg); }
-  to { transform: rotate(0deg); }
+  from { transform: rotateX(48deg) rotate(360deg); }
+  to { transform: rotateX(48deg) rotate(0deg); }
 }
 
 @keyframes wv2SacrificeHalo {
@@ -899,11 +900,20 @@
 
 .wv2-fusion-stage {
   position: relative;
+  width: 100%;
+  max-width: 1080px;
+  margin: 0 auto;
   display: grid;
-  grid-template-columns: minmax(156px, 0.78fr) minmax(88px, 0.55fr) minmax(240px, 1.18fr);
+  grid-template-columns: minmax(176px, 212px) minmax(72px, 1fr) minmax(260px, 316px);
   align-items: center;
   gap: 0;
-  padding: 12px 6px;
+  padding: 18px 12px 14px;
+  perspective: 1200px;
+  box-sizing: border-box;
+}
+
+.wv2-fusion-stage .card-flip-btn {
+  display: none !important;
 }
 
 .wv2-fusion-arc-spacer {
@@ -915,23 +925,24 @@
 .wv2-result-anchor {
   position: relative;
   z-index: 2;
-  display: inline-flex;
+  display: flex;
   align-items: center;
   justify-content: center;
-  transform: rotateX(10deg) rotateY(-5deg) rotateZ(1deg);
-  filter: drop-shadow(-6px 24px 22px rgba(0, 0, 0, 0.88));
+  width: min(292px, 100%);
+  transform: perspective(1000px) rotateX(13deg) rotateY(-5deg) rotateZ(1.2deg);
+  filter: drop-shadow(-8px 24px 20px rgba(0, 0, 0, 0.9));
   transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), filter 0.28s ease;
 }
 
 .wv2-result-anchor:hover {
-  transform: rotateX(1deg) rotateY(0deg) rotateZ(0deg) translateY(-8px) scale(1.03);
-  filter: drop-shadow(0 30px 28px rgba(0, 0, 0, 0.84));
+  transform: perspective(1000px) rotateX(1deg) rotateY(0deg) rotateZ(0deg) translateY(-8px) scale(1.03);
+  filter: drop-shadow(0 30px 28px rgba(0, 0, 0, 0.86));
 }
 
 .wv2-fusion-inputs {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 20px;
   align-items: center;
 }
 
@@ -939,20 +950,22 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   width: 100%;
 }
 
 .wv2-slot-caption {
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 700;
-  color: #ded4f2;
+  color: #eee4ff;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.92);
   text-align: center;
 }
 
 .wv2-slot-sub {
   font-size: 11px;
-  color: #a89dc2;
+  color: #cbbfe6;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9);
 }
 
 .wv2-slot-halo-wrap,
@@ -965,8 +978,8 @@
 
 .wv2-slot-runering {
   position: absolute;
-  width: 178px;
-  height: 178px;
+  width: 230px;
+  height: 230px;
   border-radius: 999px;
   pointer-events: none;
   z-index: 0;
@@ -986,11 +999,11 @@
 
 .wv2-result-gold-ring {
   position: absolute;
-  width: 288px;
-  height: 288px;
+  width: 348px;
+  height: 348px;
   border-radius: 999px;
-  border: 1.5px dashed rgba(250, 212, 114, 0.52);
-  box-shadow: 0 0 48px rgba(246, 196, 86, 0.28), inset 0 0 38px rgba(246, 196, 86, 0.16);
+  border: 1.5px dashed rgba(250, 212, 114, 0.55);
+  box-shadow: 0 0 54px rgba(246, 196, 86, 0.32), inset 0 0 42px rgba(246, 196, 86, 0.18);
   animation: wv2RingSpinSlow 30s linear infinite;
   pointer-events: none;
   z-index: 0;
@@ -999,54 +1012,76 @@
 .wv2-input-card {
   position: relative;
   z-index: 2;
-  width: 146px;
+  width: 196px;
   border-radius: 12px;
-  padding: 4px;
+  padding: 0;
   transition: box-shadow 0.22s ease, border-color 0.22s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), filter 0.28s ease;
 }
 
+.wv2-input-card > .item-card-wrap {
+  width: 100%;
+  display: block;
+}
+
+.wv2-input-card .mini-hero-full-btn {
+  width: 100% !important;
+  max-width: none !important;
+  aspect-ratio: 512 / 720 !important;
+}
+
 .wv2-input-card.is-base {
-  border: 2px solid rgba(108, 218, 255, 0.92);
-  background: radial-gradient(circle at center, rgba(78, 196, 255, 0.2), rgba(14, 12, 32, 0.88));
-  transform: rotateX(13deg) rotateY(7deg) rotateZ(-2.4deg);
-  filter: drop-shadow(8px 18px 16px rgba(0, 0, 0, 0.86));
-  box-shadow:
-    0 0 24px rgba(84, 208, 255, 0.58),
-    0 0 54px rgba(64, 172, 255, 0.26),
-    inset 0 0 18px rgba(164, 236, 255, 0.24);
-  animation: wv2CyanElectric 2.6s ease-in-out infinite;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  transform: perspective(900px) rotateX(14deg) rotateY(7deg) rotateZ(-2.2deg);
+  filter:
+    drop-shadow(8px 20px 16px rgba(0, 0, 0, 0.9))
+    drop-shadow(0 0 22px rgba(96, 214, 255, 0.56));
 }
 
 .wv2-input-card.is-base:hover {
-  transform: rotateX(2deg) rotateY(0deg) rotateZ(0deg) translateY(-6px) scale(1.04);
+  transform: perspective(900px) rotateX(2deg) rotateY(0deg) rotateZ(0deg) translateY(-6px) scale(1.04);
+  filter:
+    drop-shadow(0 26px 22px rgba(0, 0, 0, 0.88))
+    drop-shadow(0 0 30px rgba(114, 226, 255, 0.78));
 }
 
 .wv2-input-card.is-sacrifice {
-  min-height: 204px;
-  border: 2px solid rgba(204, 128, 255, 0.88);
-  background: radial-gradient(circle at center, rgba(146, 68, 224, 0.28), rgba(18, 11, 34, 0.92));
-  transform: rotateX(13deg) rotateY(7deg) rotateZ(2.2deg);
-  filter: drop-shadow(8px 18px 16px rgba(0, 0, 0, 0.86));
+  min-height: 276px;
+  border: 2px solid rgba(204, 128, 255, 0.78);
+  background: radial-gradient(circle at center, rgba(146, 68, 224, 0.24), rgba(18, 11, 34, 0.88));
+  transform: perspective(900px) rotateX(14deg) rotateY(7deg) rotateZ(2deg);
+  filter: drop-shadow(8px 20px 16px rgba(0, 0, 0, 0.9));
   box-shadow:
-    0 0 26px rgba(196, 112, 255, 0.52),
-    0 0 52px rgba(162, 76, 240, 0.26),
-    inset 0 0 22px rgba(212, 142, 255, 0.2);
+    0 0 26px rgba(196, 112, 255, 0.48),
+    0 0 52px rgba(162, 76, 240, 0.22),
+    inset 0 0 22px rgba(212, 142, 255, 0.18);
   display: flex;
-  align-items: center;
+  align-items: stretch;
   justify-content: center;
   animation: wv2SacrificeHalo 2.9s ease-in-out infinite;
 }
 
 .wv2-input-card.is-sacrifice:hover {
-  transform: rotateX(2deg) rotateY(0deg) rotateZ(0deg) translateY(-6px) scale(1.04);
+  transform: perspective(900px) rotateX(2deg) rotateY(0deg) rotateZ(0deg) translateY(-6px) scale(1.04);
 }
 
 .wv2-input-card.is-sacrifice.is-filled {
-  border-color: rgba(248, 206, 114, 0.92);
-  box-shadow:
-    0 0 32px rgba(216, 132, 255, 0.62),
-    0 0 56px rgba(246, 202, 102, 0.4),
-    inset 0 0 22px rgba(255, 228, 152, 0.26);
+  display: block;
+  min-height: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  animation: none;
+  filter:
+    drop-shadow(8px 20px 16px rgba(0, 0, 0, 0.9))
+    drop-shadow(0 0 24px rgba(216, 132, 255, 0.62));
+}
+
+.wv2-input-card.is-sacrifice.is-filled:hover {
+  filter:
+    drop-shadow(0 26px 22px rgba(0, 0, 0, 0.88))
+    drop-shadow(0 0 32px rgba(248, 204, 104, 0.72));
 }
 
 .wv2-input-card.is-sacrifice.is-drop-hover {
@@ -1059,13 +1094,13 @@
 .wv2-sacred-empty-card {
   position: relative;
   width: 100%;
-  min-height: 186px;
-  border-radius: 9px;
+  min-height: 272px;
+  border-radius: 10px;
   display: flex;
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  background: linear-gradient(180deg, rgba(28, 18, 52, 0.94), rgba(15, 10, 30, 0.97));
+  background: linear-gradient(180deg, rgba(28, 18, 52, 0.92), rgba(15, 10, 30, 0.96));
 }
 
 .wv2-sacred-empty-card.is-gold-result {
@@ -1143,34 +1178,60 @@
   font-weight: 700;
 }
 
-.wv2-result-card-wrap.is-electrified {
+.wv2-result-card-wrap {
   position: relative;
   z-index: 2;
-  border-radius: 14px;
-  box-shadow:
-    0 0 34px rgba(250, 210, 106, 0.65),
-    0 0 64px rgba(176, 112, 255, 0.32);
-  animation: wv2GoldHalo 2.6s ease-in-out infinite;
+  width: min(292px, 100%);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.wv2-result-card-wrap .card-stage {
+  width: 100% !important;
+  max-width: none !important;
+}
+
+.wv2-result-card-wrap.is-electrified {
+  filter:
+    drop-shadow(0 0 24px rgba(250, 210, 106, 0.68))
+    drop-shadow(0 0 46px rgba(176, 112, 255, 0.36));
+}
+
+.wv2-result-card-wrap.is-preview-awaiting {
+  opacity: 0.9;
+  filter:
+    drop-shadow(0 0 18px rgba(246, 204, 112, 0.36))
+    saturate(0.95);
+}
+
+.wv2-result-await-hint {
+  font-size: 11.5px;
+  color: #e4d8f8;
+  text-align: center;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.92);
 }
 
 .wv2-roll-ranges-panel {
   width: 100%;
-  margin-top: 6px;
-  padding: 8px 10px;
-  border-radius: 10px;
-  border: 1px solid rgba(246, 204, 112, 0.34);
-  background: rgba(14, 10, 26, 0.78);
+  margin-top: 4px;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 6px;
+  transform: perspective(900px) rotateX(10deg);
 }
 
 .wv2-roll-ranges-label {
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 800;
   color: #fae19e;
   letter-spacing: 0.02em;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.95);
 }
 
 .wv2-lightning-bolt {
@@ -1279,20 +1340,8 @@
   color: #b4a6d2;
 }
 
-.wv2-result-card-wrap {
-  padding: 6px;
-  border-radius: 16px;
-  border: 1.5px solid rgba(242, 198, 98, 0.58);
-  box-shadow: 0 0 32px rgba(232, 184, 92, 0.25);
-}
-
-.wv2-result-card-wrap .hero-card-shell {
-  width: 240px;
-}
-
 .wv2-result-card-wrap.is-glow-win {
-  box-shadow: 0 0 44px rgba(124, 240, 174, 0.55);
-  border-color: #7cf0ae;
+  filter: drop-shadow(0 0 36px rgba(124, 240, 174, 0.72));
 }
 
 .wv2-result-deltas {
@@ -1304,17 +1353,25 @@
 }
 
 .wv2-result-deltas span {
-  padding: 3px 8px;
+  padding: 3px 9px;
   border-radius: 999px;
-  background: rgba(54, 152, 96, 0.22);
-  border: 1px solid rgba(112, 232, 162, 0.45);
-  color: #c2f9da;
+  background: rgba(14, 28, 22, 0.46);
+  border: 1px solid rgba(124, 240, 174, 0.42);
+  color: #d0ffe4;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.95);
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.55);
 }
 
 .wv2-result-deltas span.is-slot {
-  background: rgba(232, 184, 92, 0.2);
-  border-color: rgba(244, 202, 108, 0.6);
-  color: #ffe9b4;
+  background: rgba(46, 32, 12, 0.52);
+  border-color: rgba(246, 206, 112, 0.68);
+  color: #ffefc2;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.6), 0 0 14px rgba(246, 200, 92, 0.28);
+}
+
+.wv2-craft-portal-btn.is-workshop-return {
+  max-width: 720px;
+  margin: 10px auto 0;
 }
 
 .wv2-maxed-card {

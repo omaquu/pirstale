@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { assembleCard, type PracticeTable } from '../cards/card'
+import type { CardStatDeltas } from '../cards/face'
 import {
   allConsumables,
   backgrounds,
@@ -324,6 +325,22 @@ export default function WorkshopV2({
     () => (upgradedPreviewDraft ? assembleCard(upgradedPreviewDraft, activeCondition) : null),
     [upgradedPreviewDraft, activeCondition],
   )
+
+  const upgradedPreviewDeltas = useMemo<CardStatDeltas | undefined>(() => {
+    if (!statRanges) return undefined
+    const unlockIdx = nextSlotKey ? 1 + slots.indexOf(nextSlotKey) : undefined
+    return {
+      ranges: {
+        hp: `(+${statRanges.vitality[0]}–${statRanges.vitality[1]})`,
+        attack: `(+${statRanges.attack[0]}–${statRanges.attack[1]})`,
+        shield: `(+${statRanges.shield[0]}–${statRanges.shield[1]})`,
+        speed: `(+${statRanges.speed[0]}–${statRanges.speed[1]})`,
+        critical: `(+${statRanges.critical[0]}–${statRanges.critical[1]}%)`,
+        heal: `(+${statRanges.heal[0]}–${statRanges.heal[1]})`,
+      },
+      unlockingSlotIndex: unlockIdx && unlockIdx > 0 ? unlockIdx : undefined,
+    }
+  }, [statRanges, nextSlotKey])
 
   const balance = state?.gold ?? 0
   const tierMaxUses = activeRow ? maxUsesForTier(activeRow.hero.tier) : Infinity
@@ -1405,7 +1422,7 @@ export default function WorkshopV2({
                     )
                   })()}
 
-                  {/* Right output: Empty Golden Placeholder Card until sacrifice is placed, then electrified HeroCard preview! */}
+                  {/* Right output: Full upgraded HeroCard preview directly on the tabletop with parenthesized stat roll ranges & glowing unlocking slot! */}
                   <div className="wv2-fusion-result">
                     {canUpgradeMore && upgradedPreviewCard ? (
                       <>
@@ -1415,31 +1432,23 @@ export default function WorkshopV2({
                         <div className="wv2-result-halo-wrap">
                           <div className="wv2-result-gold-ring" aria-hidden="true" />
                           <div ref={resultSlotRef} className="wv2-result-anchor">
-                          {selectedSacrifice ? (
-                            <div className={`wv2-result-card-wrap is-electrified ${lastUpgrade?.succeeded ? 'is-glow-win' : ''}`}>
-                              <HeroCard card={upgradedPreviewCard} fusion={fusionTick} target={previewRef} />
+                            <div
+                              className={`wv2-result-card-wrap ${selectedSacrifice ? 'is-electrified' : 'is-preview-awaiting'} ${lastUpgrade?.succeeded ? 'is-glow-win' : ''}`}
+                            >
+                              <HeroCard
+                                card={upgradedPreviewCard}
+                                deltas={upgradedPreviewDeltas}
+                                fusion={fusionTick}
+                                target={previewRef}
+                              />
                             </div>
-                          ) : (
-                            <div className="wv2-sacred-empty-card is-gold-result">
-                              <svg className="wv2-sacred-svg" viewBox="0 0 180 256" aria-hidden="true">
-                                <rect x="8" y="8" width="164" height="240" rx="11" fill="none" stroke="rgba(248,208,114,0.58)" strokeWidth="1.5" />
-                                <rect x="16" y="16" width="148" height="224" rx="7" fill="none" stroke="rgba(248,208,114,0.24)" strokeWidth="1" />
-                                <circle cx="90" cy="128" r="60" fill="none" stroke="rgba(248,208,114,0.48)" strokeWidth="1.4" />
-                                <circle cx="90" cy="128" r="44" fill="none" stroke="rgba(130,216,255,0.34)" strokeWidth="1" strokeDasharray="4 4" />
-                                <polygon points="90,46 112,106 168,128 112,150 90,210 68,150 12,128 68,106" fill="none" stroke="rgba(250,214,120,0.42)" strokeWidth="1.2" />
-                                <polygon points="90,68 140,160 40,160" fill="none" stroke="rgba(202,146,255,0.28)" strokeWidth="1" />
-                                <polygon points="90,188 40,96 140,96" fill="none" stroke="rgba(202,146,255,0.28)" strokeWidth="1" />
-                              </svg>
-                              <div className="wv2-sacred-empty-content is-result">
-                                <span className="wv2-result-placeholder-badge">+{nextUpgradeStep} · {tierInfo.label}</span>
-                                <strong>{activeRow.hero.name} +{nextUpgradeStep}</strong>
-                                <small>Aseta uhrikortti vasemmalle käynnistääksesi sähköisen yhdistämisen</small>
-                                {nextSlotLabel && <span className="wv2-placeholder-slot">🔓 {nextSlotLabel}</span>}
-                              </div>
-                            </div>
-                          )}
                           </div>
                         </div>
+                        {!selectedSacrifice && (
+                          <small className="wv2-result-await-hint">
+                            Aseta uhrikortti vasemmalle käynnistääksesi sähköisen yhdistämisen
+                          </small>
+                        )}
 
                         {statRanges && (
                           <div className="wv2-roll-ranges-panel">
@@ -1657,6 +1666,24 @@ export default function WorkshopV2({
             ) : (
               <p className="wv2-muted-note">Valitse hahmokortti oikealta aloittaaksesi yhdistämisen.</p>
             )}
+
+            {/* Matching Tabletop Portal Plaque Button back to Korttipaja */}
+            <button
+              type="button"
+              className="wv2-craft-portal-btn is-workshop-return"
+              onClick={() => setSubTab('workshop')}
+            >
+              <img
+                className="wv2-craft-portal-img"
+                src={`${basePath}cards/ui-v2-workshop-portal.jpg`}
+                alt=""
+                aria-hidden="true"
+              />
+              <span className="wv2-craft-portal-overlay">
+                <strong>⚔ Siirry Korttipajaan</strong>
+                <small>Kiinnitä ase- ja varustekortteja, korjaa kortteja ja järjestä suosikit →</small>
+              </span>
+            </button>
           </section>
           )}
 

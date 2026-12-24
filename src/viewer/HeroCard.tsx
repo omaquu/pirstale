@@ -9,7 +9,8 @@ import { LegendaryFoil } from './LegendaryFoil'
 import { paintWearOverlay, raggedCardClipPath, raggedCardPolygon, cardWearLevels, cardWearSeed } from '../cards/wear'
 import { paintCardBack } from '../overlay/textures'
 import { WornHeroFace, tornSlotPlacement } from './TornHeroFace'
-import { finishes, slotLabels, slotRequirements, slots } from '../cards/equipment.mjs'
+import { allConsumables, finishes, slotLabels, slotRequirements, slots } from '../cards/equipment.mjs'
+import { EquipmentCardFace, equipmentCardPrint } from './EquipmentCardFace'
 
 import { tiers } from '../cards/heroes.mjs'
 
@@ -240,10 +241,16 @@ export function HeroCard({
         </div>
       )}
 
-      {/* Single-Card Tooltip shown when hovering one of the 6 top-right squares OR cycling through back-stack cards on click */}
-      {(activePreviewItem || hoveredSlot !== null) && (
+      {/* Single-Card Tooltip shown when hovering one of the 6 top-right squares — renders the REAL collectible EquipmentCardFace! */}
+      {(activePreviewItem || hoveredSlot !== null) && (() => {
+        const realEquipItem = activePreviewItem ? allConsumables.find((c) => c.id === activePreviewItem.id) ?? null : null
+        return (
         <div className="single-slot-popover" role="tooltip">
-          {activePreviewItem ? (
+          {realEquipItem && activePreviewItem ? (
+            <div className="collectible item-card single-real-equip-card" {...equipmentCardPrint(realEquipItem)}>
+              <EquipmentCardFace item={realEquipItem} state={activePreviewItem.slotLabel} />
+            </div>
+          ) : activePreviewItem ? (
             <div
               className="single-card-preview"
               data-grade={activePreviewItem.grade}
@@ -262,16 +269,11 @@ export function HeroCard({
               </div>
               <div className="scp-stats">{activePreviewItem.summary}</div>
               {activePreviewItem.lore && <p className="scp-lore">{activePreviewItem.lore}</p>}
-              {activeStackIdx !== null && hoveredSlot === null && attached.length > 1 && (
-                <div className="scp-cycle-hint">
-                  Kortti {activeStackIdx + 1}/{attached.length} · klikkaa taustakorttia seuraavaan
-                </div>
-              )}
             </div>
           ) : hoveredSlotLocked ? (
             <div className="single-slot-empty locked">
               <strong>{hoveredSlotType && slotLabels[hoveredSlotType]} · Lukittu</strong>
-              <span>{hoveredSlotType && `Vaatii ${tiers[slotRequirements[hoveredSlotType]].label}-hahmon.`}</span>
+              <span>{hoveredSlotType && `Vaatii ${tiers[slotRequirements[hoveredSlotType]].label}-hahmon tai päivityksen.`}</span>
             </div>
           ) : (
             <div className="single-slot-empty">
@@ -284,7 +286,8 @@ export function HeroCard({
             </div>
           )}
         </div>
-      )}
+        )
+      })()}
 
       <div className="hero-face-3d" data-worn={!isBroken && curlWear > 0.04 ? '1' : undefined} style={{ '--wear': curlWear.toFixed(3) } as CSSProperties}>
         {isBroken && card.condition.repairingRounds === 0 ? (

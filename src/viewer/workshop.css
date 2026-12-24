@@ -641,9 +641,14 @@
   top: 46px;
   right: 8px;
   z-index: 98;
-  width: 196px;
+  width: 210px;
   pointer-events: none;
   animation: pop-in-card 140ms ease-out both;
+}
+.single-real-equip-card {
+  width: 100% !important;
+  aspect-ratio: 512 / 720;
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.88), 0 0 22px rgba(244, 202, 108, 0.35);
 }
 @keyframes pop-in-card {
   from { opacity: 0; transform: translateY(-6px) scale(0.94); }

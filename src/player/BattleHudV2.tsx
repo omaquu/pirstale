@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { assembleCard, type BattleQueuedAction, type PracticeTable, type RaidRound, type RoundSlot } from '../cards/card'
 import {
+  allConsumables,
   canEquipSlot,
   cardStats,
   collection,
@@ -1103,6 +1104,7 @@ export function BattleHudV2({
                     </p>
                   ) : filteredDrawerWeapons.map((w) => {
                     const equipped = activeDraft?.weapon === w.id
+                    const willReplace = Boolean(activeDraft?.weapon && !equipped)
                     return (
                       <button
                         key={w.id}
@@ -1110,14 +1112,14 @@ export function BattleHudV2({
                         className={`collectible item-card v2-drawer-real-card ${equipped ? 'is-equipped' : ''}`}
                         {...equipmentCardPrint(w)}
                         disabled={busy || equipped}
-                        title={`Katso & kiinnitä: ${w.label}`}
+                        title={willReplace ? `🔄 Korvaa nykyinen ase (tuhoaa aiemman)` : `Katso & kiinnitä: ${w.label}`}
                         onClick={() => setPendingEquip(w)}
                       >
                         <EquipmentCardFace
                           item={w}
                           state={
                             <>
-                              {equipped ? '✓ Käytössä' : 'Katso & kiinnitä'}
+                              {equipped ? '✓ Käytössä' : willReplace ? '🔄 Korvaa' : 'Katso & kiinnitä'}
                               <span>{gearStock[w.id]} kpl</span>
                             </>
                           }
@@ -1137,7 +1139,9 @@ export function BattleHudV2({
                         : 'Ei hakuehtoja vastaavia varustekortteja.'}
                     </p>
                   ) : filteredDrawerGear.map((g) => {
-                    const equipped = activeDraft?.parts?.[g.slot] === g.id
+                    const existingSlotId = activeDraft?.parts?.[g.slot]
+                    const equipped = existingSlotId === g.id
+                    const willReplace = Boolean(existingSlotId && !equipped)
                     const locked = !canEquipSlot(g.slot, activeDraft?.hero)
                     return (
                       <button
@@ -1146,14 +1150,14 @@ export function BattleHudV2({
                         className={`collectible item-card v2-drawer-real-card ${equipped ? 'is-equipped' : ''} ${locked ? 'is-locked' : ''}`}
                         {...equipmentCardPrint(g)}
                         disabled={busy || equipped || locked}
-                        title={locked ? `🔒 Paikka ${slotLabels[g.slot]} on lukittu tällä hahmolla` : `Katso & kiinnitä: ${g.label}`}
+                        title={locked ? `🔒 Paikka ${slotLabels[g.slot]} on lukittu tällä hahmolla` : willReplace ? `🔄 Korvaa nykyinen ${slotLabels[g.slot]}-kortti (tuhoaa aiemman)` : `Katso & kiinnitä: ${g.label}`}
                         onClick={() => setPendingEquip(g)}
                       >
                         <EquipmentCardFace
                           item={g}
                           state={
                             <>
-                              {equipped ? '✓ Käytössä' : locked ? `🔒 ${slotLabels[g.slot]}` : 'Katso & kiinnitä'}
+                              {equipped ? '✓ Käytössä' : locked ? `🔒 ${slotLabels[g.slot]}` : willReplace ? '🔄 Korvaa' : 'Katso & kiinnitä'}
                               <span>{gearStock[g.id]} kpl</span>
                             </>
                           }
@@ -1624,8 +1628,13 @@ export function BattleHudV2({
         </div>
       </DraggablePanelV2>
 
-      {/* EQUIPMENT / WEAPON PREVIEW & ONE-TIME USE CONFIRMATION MODAL */}
-      {pendingEquip && (
+      {/* EQUIPMENT / WEAPON PREVIEW & ONE-TIME USE / REPLACE CONFIRMATION MODAL */}
+      {pendingEquip && (() => {
+        const prevSlotId = pendingEquip.slot === 'weapon' ? activeDraft?.weapon : activeDraft?.parts?.[pendingEquip.slot]
+        const replacingItem = prevSlotId && prevSlotId !== pendingEquip.id
+          ? allConsumables.find((c) => c.id === prevSlotId) ?? null
+          : null
+        return (
         <div
           className="v2-inspect-backdrop"
           role="dialog"
@@ -1659,21 +1668,30 @@ export function BattleHudV2({
                 </div>
               )}
 
-              <div className="v2-equip-warning" role="alert">
-                <strong>⚠ Kertakäyttöinen kortti</strong>
-                <span>
-                  Tämä kortti on kertakäyttöinen. Kiinnittäminen kuluttaa yhden kappaleen pysyvästi varastostasi eikä korttia voi irrottaa takaisin.
-                </span>
-              </div>
+              {replacingItem ? (
+                <div className="v2-equip-warning is-destroy" role="alert">
+                  <strong>🔥 Korvaa kortin: {replacingItem.label}</strong>
+                  <span>
+                    <b>Tämä tuhoaa aiemman kortin ({replacingItem.label}) pysyvästi</b> eikä sitä voi palauttaa varastoon. Myös uusi kortti on kertakäyttöinen.
+                  </span>
+                </div>
+              ) : (
+                <div className="v2-equip-warning" role="alert">
+                  <strong>⚠ Kertakäyttöinen kortti</strong>
+                  <span>
+                    Tämä kortti on kertakäyttöinen. Kiinnittäminen kuluttaa yhden kappaleen pysyvästi varastostasi eikä korttia voi irrottaa takaisin.
+                  </span>
+                </div>
+              )}
 
               <div className="v2-inspect-actions">
                 <button
                   type="button"
-                  className="v2-btn-gold"
+                  className={replacingItem ? 'v2-btn-crimson' : 'v2-btn-gold'}
                   disabled={busy}
                   onClick={() => void confirmEquip(pendingEquip)}
                 >
-                  {busy ? 'Kiinnitetään…' : '✓ Kiinnitä korttiin'}
+                  {busy ? 'Kiinnitetään…' : replacingItem ? '🔄 Korvaa & kiinnitä' : '✓ Kiinnitä korttiin'}
                 </button>
                 <button
                   type="button"
@@ -1687,7 +1705,8 @@ export function BattleHudV2({
             </div>
           </div>
         </div>
-      )}
+        )
+      })()}
 
       {/* BOSS CARD FULL-SIZE INSPECT MODAL */}
       {inspectBossCard && round && showBossCard && (

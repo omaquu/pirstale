@@ -2696,6 +2696,16 @@
 }
 
 /* CARD INSPECT LIGHTBOX */
+.v2-equip-warning.is-destroy {
+  border-color: rgba(246, 98, 98, 0.72);
+  background: linear-gradient(180deg, rgba(132, 24, 34, 0.58), rgba(72, 14, 22, 0.72));
+  color: #ffe0de;
+}
+
+.v2-equip-warning.is-destroy strong {
+  color: #ffb4a8;
+}
+
 .v2-inspect-backdrop {
   position: fixed;
   inset: 0;
@@ -2751,7 +2761,7 @@
 }
 
 .v2-fullstage.is-workshop-bleed {
-  padding: 100px 24px 24px clamp(232px, 16vw, 286px);
+  padding: 132px 24px 28px clamp(232px, 16vw, 286px);
   min-height: 100dvh;
   display: flex;
   flex-direction: column;

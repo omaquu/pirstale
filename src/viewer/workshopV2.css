@@ -90,16 +90,17 @@
 /* 3-COLUMN PHYSICAL TABLETOP WORKSPACE (Cards rest directly on the oak/slate crafting table!) */
 .wv2-grid {
   display: grid;
-  grid-template-columns: minmax(276px, 0.82fr) minmax(560px, 1.85fr) minmax(320px, 1fr);
-  gap: clamp(14px, 1.4vw, 24px);
-  align-items: stretch;
+  grid-template-columns: minmax(292px, 0.86fr) minmax(600px, 1.88fr) minmax(336px, 1fr);
+  gap: clamp(16px, 1.5vw, 26px);
+  align-items: start;
   flex: 1;
+  margin-top: 22px;
   perspective: 1650px;
-  perspective-origin: 46% 42%;
+  perspective-origin: 46% 40%;
 }
 
 .wv2-grid.is-fusion-focus {
-  grid-template-columns: minmax(256px, 0.72fr) minmax(600px, 2.05fr) minmax(300px, 0.92fr);
+  grid-template-columns: minmax(276px, 0.76fr) minmax(620px, 2.02fr) minmax(320px, 0.96fr);
 }
 
 /* Open tabletop zones (left card, center equip station, center fusion altar): NO opaque box! */
@@ -112,15 +113,20 @@
   box-shadow: none;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
 }
 
-/* Keep the right-side card ledger as a sleek semi-translucent dark folio for crisp scrolling */
+/* Right-side card ledger styled as a recessed dark-oak/leather folio resting directly on the crafting table */
 .wv2-panel.wv2-right-col {
-  border: 1px solid rgba(226, 184, 104, 0.34);
-  background: linear-gradient(180deg, rgba(16, 11, 22, 0.72), rgba(9, 6, 14, 0.84));
-  backdrop-filter: blur(8px);
-  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.62);
+  border: 1.5px solid rgba(212, 166, 86, 0.34);
+  background:
+    radial-gradient(ellipse 90% 40% at 50% 0%, rgba(255, 200, 108, 0.08), transparent 70%),
+    linear-gradient(180deg, rgba(24, 15, 11, 0.62), rgba(14, 9, 8, 0.76));
+  backdrop-filter: blur(5px);
+  box-shadow:
+    inset 0 2px 18px rgba(0, 0, 0, 0.62),
+    inset 0 0 0 1px rgba(246, 206, 122, 0.14),
+    0 16px 38px rgba(0, 0, 0, 0.68);
 }
 
 .wv2-panel-title {
@@ -133,30 +139,32 @@
   text-shadow: 0 2px 12px rgba(0, 0, 0, 0.95), 0 0 18px rgba(0, 0, 0, 0.85);
 }
 
-/* LEFT COLUMN: Hero card physically resting angled on the left edge of the wooden workbench */
+/* LEFT COLUMN: Hero card physically resting in clear tabletop perspective on the wooden workbench */
 .wv2-selected-card-stage {
   display: flex;
   justify-content: center;
-  padding: 6px 0 14px;
-  perspective: 1200px;
+  padding: 14px 0 22px;
+  perspective: 1100px;
 }
 
 .wv2-selected-card-stage .hero-card-shell {
-  width: 248px;
-  transform: rotateX(13deg) rotateY(8deg) rotateZ(-2.2deg);
+  width: 266px;
+  transform: rotateX(22deg) rotateY(10deg) rotateZ(-3deg);
   transform-origin: center center;
-  filter: drop-shadow(10px 22px 18px rgba(0, 0, 0, 0.86));
-  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), filter 0.28s ease;
+  filter: drop-shadow(14px 28px 20px rgba(0, 0, 0, 0.88));
+  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), filter 0.3s ease;
 }
 
 .wv2-selected-card-stage .hero-card-shell:hover {
-  transform: rotateX(2deg) rotateY(0deg) rotateZ(0deg) translateY(-8px) scale(1.03);
-  filter: drop-shadow(0 28px 28px rgba(0, 0, 0, 0.82));
+  transform: rotateX(4deg) rotateY(0deg) rotateZ(0deg) translateY(-10px) scale(1.03);
+  filter: drop-shadow(0 30px 30px rgba(0, 0, 0, 0.84));
 }
 
 .wv2-selected-quick-row {
   display: flex;
-  gap: 6px;
+  gap: 8px;
+  transform: perspective(900px) rotateX(8deg);
+  transform-origin: center top;
 }
 
 .wv2-pill-btn {
@@ -208,11 +216,15 @@
   background: linear-gradient(180deg, #f3d284 0%, #d4a146 50%, #9f6a1a 100%);
 }
 
+/* Repair plaque carved into the oak tabletop */
 .wv2-repair-box {
-  padding: 12px;
-  border-radius: 11px;
-  border: 1px solid rgba(226, 184, 104, 0.22);
-  background: rgba(12, 9, 22, 0.72);
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1.5px solid rgba(212, 168, 86, 0.36);
+  background: linear-gradient(180deg, rgba(28, 18, 12, 0.62), rgba(14, 9, 7, 0.78));
+  box-shadow: inset 0 2px 14px rgba(0, 0, 0, 0.65), 0 12px 24px rgba(0, 0, 0, 0.62);
+  transform: perspective(900px) rotateX(7deg);
+  transform-origin: center top;
   display: flex;
   flex-direction: column;
   gap: 9px;
@@ -1358,14 +1370,15 @@
 
 .wv2-slot-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(144px, 1fr));
-  gap: 14px;
-  padding: 6px 2px 10px;
+  grid-template-columns: repeat(auto-fill, minmax(166px, 1fr));
+  gap: 16px;
+  padding: 8px 2px 12px;
   perspective: 1100px;
 }
 
 /* Engraved tabletop card spots directly on the oak/slate crafting table — zero opaque box */
 .wv2-gear-socket {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -1374,21 +1387,185 @@
   border: 1.5px solid rgba(226, 184, 104, 0.32);
   background: rgba(14, 9, 16, 0.24);
   cursor: pointer;
-  transform: rotateX(11deg) rotateZ(-0.6deg);
-  filter: drop-shadow(5px 14px 12px rgba(0, 0, 0, 0.78));
+  transform: rotateX(13deg) rotateZ(-0.8deg);
+  filter: drop-shadow(6px 16px 14px rgba(0, 0, 0, 0.82));
   transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.16s ease, box-shadow 0.16s ease, filter 0.22s ease;
 }
 
 .wv2-gear-socket:nth-child(even) {
-  transform: rotateX(11deg) rotateZ(0.8deg);
+  transform: rotateX(13deg) rotateZ(0.9deg);
+}
+
+.wv2-gear-socket.is-slot-selected {
+  filter: drop-shadow(6px 16px 14px rgba(0, 0, 0, 0.85)) drop-shadow(0 0 22px rgba(255, 214, 102, 0.72));
 }
 
 .wv2-gear-socket:hover {
-  transform: rotateX(0deg) rotateZ(0deg) translateY(-8px) scale(1.04);
+  transform: rotateX(0deg) rotateZ(0deg) translateY(-10px) scale(1.06);
   border-color: rgba(246, 206, 114, 0.82);
   box-shadow: 0 0 22px rgba(242, 198, 102, 0.34);
-  filter: drop-shadow(0 22px 18px rgba(0, 0, 0, 0.82));
-  z-index: 6;
+  filter: drop-shadow(0 24px 20px rgba(0, 0, 0, 0.84));
+  z-index: 8;
+}
+
+.wv2-gear-socket-card {
+  position: relative;
+  width: 100%;
+}
+
+.wv2-socket-replace-overlay {
+  position: absolute;
+  left: 50%;
+  bottom: 10px;
+  transform: translateX(-50%) translateY(4px);
+  z-index: 8;
+  padding: 4px 11px;
+  clip-path: polygon(8px 0%, calc(100% - 8px) 0%, 100% 50%, calc(100% - 8px) 100%, 8px 100%, 0% 50%);
+  background: linear-gradient(180deg, #f5d68c, #b47a1e);
+  color: #1a1005;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+  opacity: 0;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.8);
+  transition: opacity 0.16s ease, transform 0.16s ease;
+  pointer-events: none;
+}
+
+.wv2-gear-socket:hover .wv2-socket-replace-overlay {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+/* Generated Tabletop Craftaaminen Portal Medallion Button */
+.wv2-craft-portal-btn {
+  position: relative;
+  width: 100%;
+  height: 92px;
+  padding: 0;
+  border: 2px solid rgba(238, 192, 98, 0.65);
+  border-radius: 14px;
+  overflow: hidden;
+  cursor: pointer;
+  background: #140d0c;
+  transform: perspective(1000px) rotateX(9deg);
+  box-shadow:
+    0 16px 32px rgba(0, 0, 0, 0.8),
+    0 0 26px rgba(242, 194, 92, 0.25),
+    inset 0 0 0 1px rgba(255, 232, 168, 0.25);
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease, border-color 0.22s ease;
+}
+
+.wv2-craft-portal-btn:hover {
+  transform: perspective(1000px) rotateX(2deg) translateY(-4px) scale(1.015);
+  border-color: #ffe294;
+  box-shadow:
+    0 22px 42px rgba(0, 0, 0, 0.85),
+    0 0 36px rgba(248, 202, 96, 0.55),
+    0 0 24px rgba(154, 98, 255, 0.38);
+}
+
+.wv2-craft-portal-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 48%;
+  filter: brightness(0.76) saturate(1.18);
+  transition: transform 0.35s ease, filter 0.35s ease;
+}
+
+.wv2-craft-portal-btn:hover .wv2-craft-portal-img {
+  transform: scale(1.05);
+  filter: brightness(0.92) saturate(1.28);
+}
+
+.wv2-craft-portal-overlay {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 8px 18px;
+  box-sizing: border-box;
+  background: radial-gradient(ellipse 75% 90% at 50% 50%, rgba(12, 8, 20, 0.62) 0%, rgba(12, 8, 20, 0.25) 75%, transparent 100%);
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.95);
+}
+
+.wv2-craft-portal-overlay strong {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 17px;
+  letter-spacing: 0.04em;
+  color: #ffe8a8;
+}
+
+.wv2-craft-portal-overlay small {
+  font-size: 12px;
+  color: #e6dcf7;
+}
+
+.wv2-active-slot-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  border: 1px solid rgba(246, 204, 108, 0.62);
+  background: rgba(232, 184, 92, 0.16);
+  color: #ffefc4;
+  font-size: 12px;
+}
+
+.wv2-active-slot-chip button {
+  border: 1px solid rgba(246, 204, 108, 0.55);
+  background: rgba(22, 14, 10, 0.8);
+  color: #ffe7a8;
+  border-radius: 6px;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.wv2-fav-order-controls {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.wv2-fav-shift {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  border: 1px solid rgba(244, 202, 108, 0.65);
+  background: rgba(20, 12, 28, 0.92);
+  color: #ffe8ad;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+
+.wv2-fav-shift:hover {
+  background: #e2b254;
+  color: #160f1e;
+}
+
+.wv2-fav-slot.is-drag-target {
+  transform: rotateX(0deg) scale(1.06) !important;
+  filter: drop-shadow(0 0 22px rgba(255, 220, 108, 0.85)) !important;
 }
 
 .wv2-gear-socket.is-filled {
@@ -1477,9 +1654,9 @@
 
 .wv2-fav-slots-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
-  gap: 14px;
-  padding: 8px 2px 12px;
+  grid-template-columns: repeat(auto-fill, minmax(154px, 1fr));
+  gap: 16px;
+  padding: 10px 2px 14px;
   perspective: 1100px;
 }
 
@@ -1539,10 +1716,7 @@
 }
 
 .wv2-fav-remove {
-  position: absolute;
-  top: 4px;
-  right: 4px;
-  z-index: 6;
+  position: static;
   width: 22px;
   height: 22px;
   border-radius: 999px;
@@ -2153,14 +2327,15 @@
 }
 
 .wv2-mini-btn.is-base-active {
-  background: linear-gradient(180deg, #b8f0ff 0%, #44b2e6 52%, #1e628c 100%);
-  color: #e8faff;
-  filter: drop-shadow(0 0 14px rgba(84, 206, 255, 0.52));
+  background: linear-gradient(180deg, #fff6c2 0%, #f0c246 52%, #a67212 100%);
+  color: #1b1003;
+  font-weight: 900;
+  filter: drop-shadow(0 0 16px rgba(255, 214, 84, 0.65));
   cursor: default;
 }
 
 .wv2-mini-btn.is-base-active::before {
-  background: linear-gradient(180deg, #2c7ca8 0%, #184a6e 60%, #10324c 100%);
+  background: linear-gradient(180deg, #ffe88a 0%, #e5b338 56%, #b47c18 100%);
 }
 
 .wv2-mini-btn.is-violet {

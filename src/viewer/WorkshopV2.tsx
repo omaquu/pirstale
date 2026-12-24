@@ -36,8 +36,11 @@ import { HeroCard, MiniHeroCard } from './HeroCard'
 import { favoriteLimit, loadCollection, persist, type Save } from './playerProfile'
 import './workshopV2.css'
 
+const basePath = import.meta.env.BASE_URL
+
 type SubTab = 'workshop' | 'fusion' | 'collection'
 type CatalogFilter = 'all' | 'heroes' | 'weapons' | 'gear'
+type SlotFilter = 'all' | 'weapon' | (typeof slots)[number]
 type SortMode = 'default' | 'rarity' | 'name' | 'uses'
 
 type UpgradeOutcome = {
@@ -65,12 +68,15 @@ export default function WorkshopV2({
 }) {
   const [subTab, setSubTab] = useState<SubTab>('workshop')
   const [filter, setFilter] = useState<CatalogFilter>('all')
+  const [slotFilter, setSlotFilter] = useState<SlotFilter>('all')
   const [sortBy, setSortBy] = useState<SortMode>('default')
   const [sacrificeId, setSacrificeId] = useState<string>('')
   const [repairSacId, setRepairSacId] = useState<string>('')
   const [repairAmount, setRepairAmount] = useState(1)
   const [pendingEquip, setPendingEquip] = useState<EquipmentItem | null>(null)
   const [inspectHeroId, setInspectHeroId] = useState<string | null>(null)
+  const [dragFavIndex, setDragFavIndex] = useState<number | null>(null)
+  const [dragOverFavIndex, setDragOverFavIndex] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
   const [fusionTick, setFusionTick] = useState(0)
   const [status, setStatus] = useState('')
@@ -312,16 +318,19 @@ export default function WorkshopV2({
 
   const rankOf = (id: string) => ['regular', 'rare', 'epic', 'legendary', 'unique'].indexOf(rarity(id))
   const sortedItems = useMemo(() => {
-    const base: EquipmentItem[] = filter === 'weapons'
+    let base: EquipmentItem[] = filter === 'weapons'
       ? [...freeWeapons]
       : filter === 'gear'
         ? [...freeGear]
         : [...freeWeapons, ...freeGear]
+    if (slotFilter !== 'all') {
+      base = base.filter((item) => item.slot === slotFilter)
+    }
     if (sortBy === 'rarity') base.sort((a, b) => rankOf(b.id) - rankOf(a.id) || a.label.localeCompare(b.label, 'fi'))
     else if (sortBy === 'name') base.sort((a, b) => a.label.localeCompare(b.label, 'fi'))
     else if (sortBy === 'uses') base.sort((a, b) => (gearStock[b.id] ?? 0) - (gearStock[a.id] ?? 0))
     return base
-  }, [filter, freeWeapons, freeGear, sortBy, gearStock])
+  }, [filter, slotFilter, freeWeapons, freeGear, sortBy, gearStock])
 
   async function apiPost(query: string, payload: object): Promise<PracticeTable & { upgradeResult?: UpgradeOutcome; error?: string }> {
     const res = await workshopFetch(query, {
@@ -343,6 +352,22 @@ export default function WorkshopV2({
       const nextFavs = ownedFavs.includes(heroId)
         ? ownedFavs.filter((id) => id !== heroId)
         : [...ownedFavs, heroId].slice(0, favoriteLimit)
+      const nextSave = { ...current, favorites: nextFavs }
+      persist(nextSave)
+      setFavoriteIds(nextFavs)
+      window.setTimeout(() => window.dispatchEvent(new Event('pirstale:favorites')), 0)
+      return nextSave
+    })
+  }
+
+  function reorderFavorites(fromIdx: number, toIdx: number) {
+    if (fromIdx === toIdx || fromIdx < 0 || toIdx < 0) return
+    onSaveChange((current) => {
+      const ownedFavs = (current.favorites ?? []).filter((id) => heroes.some((r) => r.hero.id === id))
+      if (fromIdx >= ownedFavs.length || toIdx >= ownedFavs.length) return current
+      const nextFavs = [...ownedFavs]
+      const [moved] = nextFavs.splice(fromIdx, 1)
+      nextFavs.splice(toIdx, 0, moved)
       const nextSave = { ...current, favorites: nextFavs }
       persist(nextSave)
       setFavoriteIds(nextFavs)
@@ -572,8 +597,14 @@ export default function WorkshopV2({
     () => (inspectHeroId ? heroes.find((h) => h.hero.id === inspectHeroId) ?? null : null),
     [inspectHeroId, heroes],
   )
-  const totalShownCount = (filter === 'all' ? sortedHeroes.length : filter === 'heroes' ? sortedHeroes.length : 0)
-    + (filter === 'heroes' ? 0 : sortedItems.length)
+  const replacingEquipItem = useMemo(() => {
+    if (!pendingEquip || !activeDraft) return null
+    const existingId = pendingEquip.slot === 'weapon' ? activeDraft.weapon : activeDraft.parts?.[pendingEquip.slot]
+    if (!existingId || existingId === pendingEquip.id) return null
+    return allConsumables.find((c) => c.id === existingId) ?? null
+  }, [pendingEquip, activeDraft])
+  const totalShownCount = (slotFilter === 'all' && (filter === 'all' || filter === 'heroes') ? sortedHeroes.length : 0)
+    + (filter === 'heroes' && slotFilter === 'all' ? 0 : sortedItems.length)
 
   return (
     <div className="wv2-root">
@@ -784,14 +815,18 @@ export default function WorkshopV2({
                         const unlocked = canEquipSlot(slotKey, activeDraft?.hero)
                         const equippedId = slotKey === 'weapon' ? activeDraft?.weapon : activeDraft?.parts?.[slotKey]
                         const equippedItem = equippedId ? allConsumables.find((c) => c.id === equippedId) ?? null : null
+                        const isFilteredHere = slotFilter === slotKey
                         return (
                           <div
                             key={slotKey}
-                            className={`wv2-gear-socket ${equippedItem ? 'is-filled' : unlocked ? 'is-open' : 'is-locked'}`}
+                            className={`wv2-gear-socket ${equippedItem ? 'is-filled' : unlocked ? 'is-open' : 'is-locked'} ${isFilteredHere ? 'is-slot-selected' : ''}`}
                             onClick={() => {
                               if (!unlocked) {
                                 setSubTab('fusion')
+                              } else if (isFilteredHere) {
+                                setSlotFilter('all')
                               } else {
+                                setSlotFilter(slotKey)
                                 setFilter(slotKey === 'weapon' ? 'weapons' : 'gear')
                               }
                             }}
@@ -801,7 +836,7 @@ export default function WorkshopV2({
                               {equippedItem ? (
                                 <em className="is-ok">✓ Kiinnitetty</em>
                               ) : unlocked ? (
-                                <em className="is-open">Avoin</em>
+                                <em className="is-open">{isFilteredHere ? 'Valittu' : 'Avoin'}</em>
                               ) : (
                                 <em className="is-lock">🔒 Lukittu</em>
                               )}
@@ -812,16 +847,17 @@ export default function WorkshopV2({
                                 <div className="collectible item-card wv2-socket-mini-face" {...equipmentCardPrint(equippedItem)}>
                                   <EquipmentCardFace item={equippedItem} state="Käytössä" />
                                 </div>
+                                <span className="wv2-socket-replace-overlay">🔄 Vaihda / Korvaa</span>
                               </div>
                             ) : unlocked ? (
                               <div className="wv2-gear-socket-empty">
                                 <span className="wv2-socket-plus">+</span>
-                                <small>{slotKey === 'weapon' ? 'Valitse asekortti oikealta' : 'Valitse varustekortti oikealta'}</small>
+                                <small>{slotKey === 'weapon' ? 'Näytä asekortit oikealla' : `Näytä ${slotLabels[slotKey]}-kortit`}</small>
                               </div>
                             ) : (
                               <div className="wv2-gear-socket-empty is-locked">
                                 <span className="wv2-socket-lock">🔒</span>
-                                <small>Avaa yhdistämällä Yhdistäminen-välilehdellä</small>
+                                <small>Avaa yhdistämällä Craftauksessa</small>
                               </div>
                             )}
                           </div>
@@ -830,12 +866,36 @@ export default function WorkshopV2({
                     </div>
                   </div>
 
-                  {/* Visual 6-Slot Favorite Cards Tray */}
+                  {/* Generated Tabletop Craftaaminen / Yhdistäminen Portal Plaque Button */}
+                  <button
+                    type="button"
+                    className="wv2-craft-portal-btn"
+                    onClick={() => setSubTab('fusion')}
+                  >
+                    <img
+                      className="wv2-craft-portal-img"
+                      src={`${basePath}cards/ui-v2-craft-portal.jpg`}
+                      alt=""
+                      aria-hidden="true"
+                    />
+                    <span className="wv2-craft-portal-overlay">
+                      <strong>✦ Siirry Craftaamiseen & Yhdistämiseen</strong>
+                      <small>
+                        {pendingUpgrade
+                          ? (pendingReady ? '✨ Taonta valmis! Lunasta lopputulos →' : `⏳ Taonta käynnissä · ${formatUpgradeCountdown(pendingRemainingMs)}`)
+                          : canUpgradeMore
+                            ? `Avaa seuraava varustepaikka (${nextSlotLabel ?? 'uusi paikka'}) ja vahvista korttiasi →`
+                            : 'Yhdistä ja päivitä muiden hahmojesi varustepaikkoja →'}
+                      </small>
+                    </span>
+                  </button>
+
+                  {/* Visual 6-Slot Reorderable Favorite Cards Tray */}
                   <div className="wv2-fav-tray-section">
                     <div className="wv2-section-bar">
                       <div>
                         <strong>★ Suosikkikortit ({favoriteHeroRows.length}/{favoriteLimit})</strong>
-                        <small>Suosikit näkyvät Taistelussa Omat kortit -pakkana. Tähditä kortteja oikealta tai klikkaa vaihtaaksesi aktiiviseksi.</small>
+                        <small>Raahaa suosikkikortteja tai käytä ‹ › nuolia vaihtaaksesi järjestystä. Näkyvät Taistelussa tässä järjestyksessä.</small>
                       </div>
                     </div>
 
@@ -844,7 +904,7 @@ export default function WorkshopV2({
                         const favRow = favoriteHeroRows[idx]
                         if (!favRow) {
                           return (
-                            <div key={`fav-empty-${idx}`} className="wv2-fav-slot is-empty" onClick={() => setFilter('heroes')}>
+                            <div key={`fav-empty-${idx}`} className="wv2-fav-slot is-empty" onClick={() => { setSlotFilter('all'); setFilter('heroes') }}>
                               <span className="wv2-fav-empty-star">☆</span>
                               <small>Vapaa suosikkipaikka</small>
                             </div>
@@ -853,15 +913,53 @@ export default function WorkshopV2({
                         const isAct = favRow.hero.id === activeHeroId
                         const printed = assembleCard(favRow.draft, favRow.condition)
                         return (
-                          <div key={favRow.hero.id} className={`wv2-fav-slot is-filled ${isAct ? 'is-active' : ''}`}>
-                            <button
-                              type="button"
-                              className="wv2-fav-remove"
-                              title="Poista suosikeista"
-                              onClick={() => toggleFavorite(favRow.hero.id)}
-                            >
-                              ✕
-                            </button>
+                          <div
+                            key={favRow.hero.id}
+                            className={`wv2-fav-slot is-filled ${isAct ? 'is-active' : ''} ${dragOverFavIndex === idx ? 'is-drag-target' : ''}`}
+                            draggable
+                            onDragStart={(e) => {
+                              setDragFavIndex(idx)
+                              e.dataTransfer.effectAllowed = 'move'
+                              e.dataTransfer.setData('text/pirstale-fav-idx', String(idx))
+                            }}
+                            onDragOver={(e) => {
+                              e.preventDefault()
+                              if (dragFavIndex !== null && dragFavIndex !== idx) setDragOverFavIndex(idx)
+                            }}
+                            onDragLeave={() => {
+                              if (dragOverFavIndex === idx) setDragOverFavIndex(null)
+                            }}
+                            onDrop={(e) => {
+                              e.preventDefault()
+                              const raw = e.dataTransfer.getData('text/pirstale-fav-idx')
+                              const from = raw ? Number(raw) : dragFavIndex
+                              if (typeof from === 'number' && Number.isFinite(from) && from !== idx) {
+                                reorderFavorites(from, idx)
+                              }
+                              setDragFavIndex(null)
+                              setDragOverFavIndex(null)
+                            }}
+                            onDragEnd={() => {
+                              setDragFavIndex(null)
+                              setDragOverFavIndex(null)
+                            }}
+                          >
+                            <div className="wv2-fav-order-controls">
+                              {idx > 0 && (
+                                <button type="button" className="wv2-fav-shift" title="Siirrä vasemmalle" onClick={() => reorderFavorites(idx, idx - 1)}>‹</button>
+                              )}
+                              {idx < favoriteHeroRows.length - 1 && (
+                                <button type="button" className="wv2-fav-shift" title="Siirrä oikealle" onClick={() => reorderFavorites(idx, idx + 1)}>›</button>
+                              )}
+                              <button
+                                type="button"
+                                className="wv2-fav-remove"
+                                title="Poista suosikeista"
+                                onClick={() => toggleFavorite(favRow.hero.id)}
+                              >
+                                ✕
+                              </button>
+                            </div>
                             <div className="wv2-fav-slot-card" onClick={() => setInspectHeroId(favRow.hero.id)}>
                               <MiniHeroCard card={printed} active={false} disabled={false} />
                             </div>
@@ -871,7 +969,7 @@ export default function WorkshopV2({
                               disabled={isAct || busy}
                               onClick={() => void selectHero(favRow.hero.id)}
                             >
-                              {isAct ? '★ Pohjakortti' : 'Valitse'}
+                              {isAct ? '★ Valittuna' : 'Valitse'}
                             </button>
                           </div>
                         )
@@ -1518,12 +1616,22 @@ export default function WorkshopV2({
                   role="tab"
                   aria-selected={filter === id}
                   className={filter === id ? 'is-active' : ''}
-                  onClick={() => setFilter(id)}
+                  onClick={() => {
+                    setFilter(id)
+                    setSlotFilter('all')
+                  }}
                 >
                   {label}
                 </button>
               ))}
             </div>
+
+            {slotFilter !== 'all' && (
+              <div className="wv2-active-slot-chip">
+                <span>🎯 Paikka: <b>{slotFilter === 'weapon' ? 'Ase' : slotLabels[slotFilter]}</b></span>
+                <button type="button" onClick={() => setSlotFilter('all')}>✕ Näytä kaikki</button>
+              </div>
+            )}
 
             <div className="wv2-sort-row">
               <label>
@@ -1539,8 +1647,8 @@ export default function WorkshopV2({
             </div>
 
             <div className="wv2-catalog-scroll">
-              {/* Heroes (when Kaikki or Hahmot) */}
-              {(filter === 'all' || filter === 'heroes') && sortedHeroes.length > 0 && (
+              {/* Heroes (when Kaikki or Hahmot and no specific equipment slot filter active) */}
+              {slotFilter === 'all' && (filter === 'all' || filter === 'heroes') && sortedHeroes.length > 0 && (
                 <div className="wv2-catalog-grid">
                   {sortedHeroes.map((row) => {
                     const isAct = row.hero.id === activeHeroId
@@ -1592,7 +1700,7 @@ export default function WorkshopV2({
                               disabled={isAct}
                               onClick={() => void selectHero(row.hero.id)}
                             >
-                              {isAct ? '★ Pohjakortti' : 'Valitse'}
+                              {isAct ? '★ Valittuna' : 'Valitse'}
                             </button>
                           )}
                         </div>
@@ -1603,12 +1711,14 @@ export default function WorkshopV2({
               )}
 
               {/* Free Weapons & Gear (never showing bindered cards!) */}
-              {filter !== 'heroes' && sortedItems.length > 0 && (
+              {(filter !== 'heroes' || slotFilter !== 'all') && sortedItems.length > 0 && (
                 <div className="wv2-catalog-grid wv2-items-grid">
                   {sortedItems.map((item) => {
-                    const equipped = item.slot === 'weapon'
-                      ? activeDraft?.weapon === item.id
-                      : activeDraft?.parts?.[item.slot] === item.id
+                    const existingSlotId = item.slot === 'weapon'
+                      ? activeDraft?.weapon
+                      : activeDraft?.parts?.[item.slot]
+                    const equipped = existingSlotId === item.id
+                    const willReplace = Boolean(existingSlotId && !equipped)
                     const locked = !canEquipSlot(item.slot, activeDraft?.hero)
                     const count = gearStock[item.id] ?? 0
                     const reqTier = tiers[item.slot === 'weapon' ? 0 : (item.slot === 'clothing' ? 0 : item.slot === 'glasses' ? 1 : item.slot === 'ears' ? 2 : item.slot === 'tail' ? 3 : 4)]
@@ -1616,17 +1726,23 @@ export default function WorkshopV2({
                       <button
                         key={item.id}
                         type="button"
-                        className={`collectible item-card wv2-equip-tile ${equipped ? 'is-equipped' : ''}`}
+                        className={`collectible item-card wv2-equip-tile ${equipped ? 'is-equipped' : ''} ${willReplace ? 'is-replace' : ''}`}
                         {...equipmentCardPrint(item)}
                         disabled={busy || equipped || locked}
-                        title={locked ? `Lukittu — vaatii paikan ${slotLabels[item.slot]} (${reqTier.label} tai päivitä korttia)` : `Katso & kiinnitä: ${item.label}`}
+                        title={
+                          locked
+                            ? `Lukittu — vaatii paikan ${slotLabels[item.slot]} (${reqTier.label} tai päivitä korttia)`
+                            : willReplace
+                              ? `🔄 Korvaa nykyinen ${slotLabels[item.slot]}-kortti (tuhoaa aiemman)`
+                              : `Katso & kiinnitä: ${item.label}`
+                        }
                         onClick={() => setPendingEquip(item)}
                       >
                         <EquipmentCardFace
                           item={item}
                           state={
                             <>
-                              {equipped ? 'Kiinnitetty' : locked ? `🔒 ${slotLabels[item.slot]}` : 'Katso & kiinnitä'}
+                              {equipped ? '✓ Kiinnitetty' : locked ? `🔒 ${slotLabels[item.slot]}` : willReplace ? '🔄 Korvaa' : 'Katso & kiinnitä'}
                               <span>{count} kpl</span>
                             </>
                           }
@@ -1674,7 +1790,7 @@ export default function WorkshopV2({
                     setInspectHeroId(null)
                   }}
                 >
-                  {isAct ? '★ Aktiivinen pohjakortti' : '✓ Valitse pohjakortiksi'}
+                  {isAct ? '★ Valittuna' : '✓ Valitse kortti'}
                 </button>
                 {subTab === 'fusion' && isCand && (
                   <button
@@ -1738,15 +1854,24 @@ export default function WorkshopV2({
                   ))}
                 </div>
               )}
-              <div className="v2-equip-warning" role="alert">
-                <strong>⚠ Kertakäyttöinen kortti</strong>
-                <span>
-                  Tämä kortti on kertakäyttöinen. Kiinnittäminen kuluttaa yhden kappaleen pysyvästi varastostasi eikä korttia voi irrottaa takaisin.
-                </span>
-              </div>
+              {replacingEquipItem ? (
+                <div className="v2-equip-warning is-destroy" role="alert">
+                  <strong>🔥 Korvaa kortin: {replacingEquipItem.label}</strong>
+                  <span>
+                    <b>Tämä tuhoaa aiemman kortin ({replacingEquipItem.label}) pysyvästi</b> eikä sitä voi palauttaa varastoon. Myös uusi kortti on kertakäyttöinen.
+                  </span>
+                </div>
+              ) : (
+                <div className="v2-equip-warning" role="alert">
+                  <strong>⚠ Kertakäyttöinen kortti</strong>
+                  <span>
+                    Tämä kortti on kertakäyttöinen. Kiinnittäminen kuluttaa yhden kappaleen pysyvästi varastostasi eikä korttia voi irrottaa takaisin.
+                  </span>
+                </div>
+              )}
               <div className="v2-inspect-actions">
-                <button type="button" className="v2-btn-gold" disabled={busy} onClick={() => void confirmEquip(pendingEquip)}>
-                  {busy ? 'Kiinnitetään…' : '✓ Kiinnitä korttiin'}
+                <button type="button" className={replacingEquipItem ? 'v2-btn-crimson' : 'v2-btn-gold'} disabled={busy} onClick={() => void confirmEquip(pendingEquip)}>
+                  {busy ? 'Kiinnitetään…' : replacingEquipItem ? '🔄 Korvaa & kiinnitä' : '✓ Kiinnitä korttiin'}
                 </button>
                 <button type="button" className="v2-btn-obsidian" disabled={busy} onClick={() => setPendingEquip(null)}>
                   Peruuta

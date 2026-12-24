@@ -4,7 +4,6 @@ import { faceSize, type CardStatDeltas } from '../cards/face'
 import { paintCardBack } from '../overlay/textures'
 import {
   allConsumables,
-  backgrounds,
   canEquipSlot,
   cardStats,
   collection,
@@ -12,7 +11,6 @@ import {
   formatUpgradeDuration,
   freshCondition,
   GOLD_REPAIR_PER_USE,
-  GOLD_SHOP_PER_USE,
   heroPowerScore,
   heroUpgradeLevel,
   itemTier,
@@ -118,8 +116,6 @@ export default function WorkshopV2({
   const [groupModal, setGroupModal] = useState<{ name: string; tier: number } | null>(null)
   const [groupSortBy, setGroupSortBy] = useState<GroupSortMode>('power')
   const [sacrificeId, setSacrificeId] = useState<string>('')
-  const [repairSacId, setRepairSacId] = useState<string>('')
-  const [repairAmount, setRepairAmount] = useState(1)
   const [pendingEquip, setPendingEquip] = useState<EquipmentItem | null>(null)
   const [inspectHeroId, setInspectHeroId] = useState<string | null>(null)
   const [dragFavIndex, setDragFavIndex] = useState<number | null>(null)
@@ -438,18 +434,10 @@ export default function WorkshopV2({
   }, [selectedSacrifice, statRanges, nextSlotKey])
 
   const balance = state?.gold ?? 0
-  const tierMaxUses = activeRow ? maxUsesForTier(activeRow.hero.tier) : Infinity
   const spent = activeCondition?.spent ?? 0
   const inRepairShop = (activeCondition?.repairingRounds ?? 0) > 0
   const needsRepair = Boolean(activeCard && !activeCard.condition.infinite && spent > 0 && !inRepairShop)
-  const clampedRepairAmt = Math.max(1, Math.min(spent || 1, repairAmount))
-  const instantGoldCost = +(clampedRepairAmt * GOLD_REPAIR_PER_USE).toFixed(2)
-  const shopGoldCost = +(clampedRepairAmt * GOLD_SHOP_PER_USE).toFixed(2)
-
-  const repairCandidates = useMemo(() => {
-    if (!activeRow) return []
-    return heroes.filter((h) => h.hero.id !== activeRow.hero.id && h.hero.tier === activeRow.hero.tier)
-  }, [heroes, activeRow])
+  const fullRepairCost = +(spent * GOLD_REPAIR_PER_USE).toFixed(2)
 
   // Only free (non-binder) inventory stock!
   const gearStock = state?.gearStock ?? {}
@@ -799,29 +787,59 @@ export default function WorkshopV2({
     }
   }
 
-  async function repairHero(mode: 'gold_instant' | 'gold_shop' | 'sacrifice') {
-    if (busy || !connected || !activeRow || !needsRepair) return
-    const sacId = repairSacId || repairCandidates[0]?.hero.id || ''
-    if (mode === 'sacrifice' && !sacId) return
+  async function repairActiveCard() {
+    if (busy || !connected || !activeRow || !needsRepair || spent <= 0) return
     setBusy(true)
     setStatus('')
     try {
-      const payload = mode === 'sacrifice'
-        ? { profile: save.profile, mode, targetId: activeRow.hero.id, sacrificeId: sacId }
-        : { profile: save.profile, mode, targetId: activeRow.hero.id, amount: clampedRepairAmt }
-      const next = await apiPost('?repair=1', payload)
+      const next = await apiPost('?repair=1', {
+        profile: save.profile,
+        mode: 'gold_instant',
+        targetId: activeRow.hero.id,
+        amount: spent,
+      })
       onStateChange(next)
       setFusionTick((v) => v + 1)
-      setStatus(
-        mode === 'gold_instant'
-          ? `🪙 ${activeRow.hero.name} korjattiin heti (+${clampedRepairAmt} kestoa)!`
-          : mode === 'gold_shop'
-            ? `🔧 ${activeRow.hero.name} lähetettiin korjaamoon −50% (${clampedRepairAmt} raidi).`
-            : `✨ ${activeRow.hero.name} korjattiin täyteen uhraamalla samantasoinen kortti!`,
-      )
+      setStatus(`🔧 ${activeRow.hero.name} korjattu täyteen (+${spent} kestoa · ${fullRepairCost.toFixed(2)} 🪙)!`)
       window.dispatchEvent(new Event('pirstale:inventory'))
     } catch (err) {
       setStatus(err instanceof Error ? err.message : 'Kortin korjaus epäonnistui.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function repairAllFavorites() {
+    if (busy || !connected || damagedFavorites.length === 0) return
+    setBusy(true)
+    setStatus('')
+    let repairedCount = 0
+    let latestState: PracticeTable | null = null
+    try {
+      for (const row of damagedFavorites) {
+        const amt = row.condition.spent ?? 0
+        if (amt <= 0) continue
+        latestState = await apiPost('?repair=1', {
+          profile: save.profile,
+          mode: 'gold_instant',
+          targetId: row.hero.id,
+          amount: amt,
+        })
+        repairedCount++
+      }
+      if (latestState) onStateChange(latestState)
+      if (repairedCount > 0) {
+        setFusionTick((v) => v + 1)
+        setStatus(`✨ Korjattiin ${repairedCount} suosikkikorttia täyteen!`)
+        window.dispatchEvent(new Event('pirstale:inventory'))
+      }
+    } catch (err) {
+      if (latestState) onStateChange(latestState)
+      setStatus(
+        repairedCount > 0
+          ? `Korjattiin ${repairedCount}/${damagedFavorites.length} suosikkia: ${err instanceof Error ? err.message : 'Kulta loppui kesken.'}`
+          : (err instanceof Error ? err.message : 'Suosikkikorttien korjaus epäonnistui.'),
+      )
     } finally {
       setBusy(false)
     }
@@ -863,22 +881,6 @@ export default function WorkshopV2({
     }
   }
 
-  async function changeBackground(bgId: string) {
-    if (busy || !connected || !activeDraft || !activeCondition || activeDraft.background === bgId) return
-    const nextDraft = { ...activeDraft, background: bgId }
-    try {
-      const putRes = await workshopFetch('', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...nextDraft, profile: save.profile, generation: activeCondition.generation, preserveAppearance: true }),
-      })
-      if (putRes.ok) {
-        const updated = await putRes.json().catch(() => null) as PracticeTable | null
-        if (updated) onStateChange(updated)
-      }
-    } catch {}
-  }
-
   async function joinRaid() {
     if (busy || !connected || !activeDraft || !activeCondition) return
     const payload = readDraft(activeDraft)
@@ -918,6 +920,14 @@ export default function WorkshopV2({
   const favoriteHeroRows = useMemo(
     () => favoriteIds.map((id) => heroes.find((h) => h.hero.id === id)).filter((r): r is NonNullable<typeof r> => Boolean(r)),
     [favoriteIds, heroes],
+  )
+  const damagedFavorites = useMemo(
+    () => favoriteHeroRows.filter((r) => maxUsesForTier(r.hero.tier) !== Infinity && (r.condition.spent ?? 0) > 0 && (r.condition.repairingRounds ?? 0) === 0),
+    [favoriteHeroRows],
+  )
+  const favoritesRepairCost = useMemo(
+    () => +(damagedFavorites.reduce((sum, r) => sum + (r.condition.spent ?? 0) * GOLD_REPAIR_PER_USE, 0)).toFixed(2),
+    [damagedFavorites],
   )
   const inspectedHeroRow = useMemo(
     () => (inspectHeroId ? heroes.find((h) => h.hero.id === inspectHeroId) ?? null : null),
@@ -1037,76 +1047,30 @@ export default function WorkshopV2({
                   <button type="button" className="wv2-pill-btn is-primary" disabled={busy} onClick={() => void joinRaid()}>
                     ⚔ Lähetä raidiin
                   </button>
-                </div>
-
-                <div className="wv2-repair-box">
-                  <div className="wv2-repair-head">
-                    <strong>🔧 Korjaa & Päivitä ({Number.isFinite(tierMaxUses) ? `${tierMaxUses - spent}/${tierMaxUses}` : '∞'})</strong>
-                    <span>🪙 {gold(balance)}</span>
-                  </div>
-
-                  {needsRepair ? (
-                    <>
-                      <label className="wv2-repair-slider">
-                        <span>Korjattava kesto: <b>+{clampedRepairAmt}</b> ({tierMaxUses - spent} → {tierMaxUses - spent + clampedRepairAmt}/{tierMaxUses})</span>
-                        <input
-                          type="range"
-                          min={1}
-                          max={Math.max(1, spent)}
-                          value={clampedRepairAmt}
-                          onChange={(e) => setRepairAmount(Number(e.target.value))}
-                        />
-                      </label>
-                      <div className="wv2-repair-btns">
-                        <button
-                          type="button"
-                          className="wv2-btn-gold"
-                          disabled={busy || balance < instantGoldCost}
-                          onClick={() => void repairHero('gold_instant')}
-                        >
-                          Korjaa heti ({instantGoldCost.toFixed(2)})
-                        </button>
-                        <button
-                          type="button"
-                          className="wv2-btn-indigo"
-                          disabled={busy || balance < shopGoldCost}
-                          onClick={() => void repairHero('gold_shop')}
-                        >
-                          Korjaamo −50% ({shopGoldCost.toFixed(2)})
-                        </button>
-                      </div>
-                      {repairCandidates.length > 0 && (
-                        <div className="wv2-repair-sac-row">
-                          <select value={repairSacId || repairCandidates[0].hero.id} onChange={(e) => setRepairSacId(e.target.value)}>
-                            {repairCandidates.map((c) => (
-                              <option key={c.hero.id} value={c.hero.id}>Uhraa: {c.hero.name}</option>
-                            ))}
-                          </select>
-                          <button type="button" className="wv2-btn-ghost" disabled={busy} onClick={() => void repairHero('sacrifice')}>
-                            Ilmainen korjaus
-                          </button>
-                        </div>
-                      )}
-                    </>
-                  ) : (
-                    <p className="wv2-muted-note">
-                      {inRepairShop
-                        ? `Kortti on korjaamossa (${activeCondition?.repairingRounds} taistelua jäljellä).`
-                        : 'Kortin kestävyys on täynnä.'}
-                    </p>
-                  )}
-
-                  <div className="wv2-bg-row">
-                    <span>Kortin tausta:</span>
-                    <select
-                      value={activeDraft?.background ?? 'moon'}
-                      onChange={(e) => void changeBackground(e.target.value)}
-                    >
-                      {backgrounds.map((bg) => (
-                        <option key={bg.id} value={bg.id}>{bg.label}</option>
-                      ))}
-                    </select>
-                  </div>
+                  <button
+                    type="button"
+                    className={`wv2-pill-btn ${needsRepair ? 'is-primary' : ''}`}
+                    disabled={busy || !needsRepair || balance < fullRepairCost}
+                    title={needsRepair ? `Korjaa ${activeRow.hero.name} täyteen (+${spent} kestoa)` : inRepairShop ? `Korjaamossa (${activeCondition?.repairingRounds} taistelua)` : 'Kortin kestävyys on täynnä'}
+                    onClick={() => void repairActiveCard()}
+                  >
+                    {needsRepair
+                      ? `🔧 Korjaa kortti (${fullRepairCost.toFixed(2)} 🪙)`
+                      : inRepairShop
+                        ? `🔧 Korjaamossa (${activeCondition?.repairingRounds}k)`
+                        : '✓ Kesto täynnä'}
+                  </button>
+                  <button
+                    type="button"
+                    className={`wv2-pill-btn ${damagedFavorites.length > 0 ? 'is-primary' : ''}`}
+                    disabled={busy || damagedFavorites.length === 0 || balance < favoritesRepairCost}
+                    title={damagedFavorites.length > 0 ? `Korjaa kaikki ${damagedFavorites.length} kulunutta suosikkikorttia kullalla` : 'Kaikki suosikkikortit ovat kunnossa'}
+                    onClick={() => void repairAllFavorites()}
+                  >
+                    {damagedFavorites.length > 0
+                      ? `✨ Korjaa suosikit (${damagedFavorites.length} · ${favoritesRepairCost.toFixed(2)} 🪙)`
+                      : '✓ Suosikit kunnossa'}
+                  </button>
                 </div>
               </>
             ) : (

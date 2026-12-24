@@ -367,16 +367,16 @@ export function computeUpgradeBias(hero = starterHero, sacrificeHero = null) {
     if (sacrificeHero.skill === 'nova') addShift('attack', 0.14)
 
     const sacUp = heroUpgradeBonus(sacrificeHero)
-    if (sacUp.heal > 0) addShift('heal', Math.min(0.55, sacUp.heal * 0.28))
-    if (sacUp.shield > 0) addShift('shield', Math.min(0.38, sacUp.shield * 0.12))
-    if (sacUp.attack > 0) addShift('attack', Math.min(0.38, sacUp.attack * 0.10))
-    if (sacUp.vitality > 0) addShift('vitality', Math.min(0.34, sacUp.vitality * 0.032))
-    if (sacUp.critical > 0) addShift('critical', Math.min(0.38, sacUp.critical * 0.10))
-    if (sacUp.speed > 0) addShift('speed', Math.min(0.38, sacUp.speed * 0.22))
+    if (sacUp.heal > 0) addShift('heal', Math.min(0.45, sacUp.heal * 0.22))
+    if (sacUp.shield > 0) addShift('shield', Math.min(0.30, sacUp.shield * 0.10))
+    if (sacUp.attack > 0) addShift('attack', Math.min(0.30, sacUp.attack * 0.09))
+    if (sacUp.vitality > 0) addShift('vitality', Math.min(0.28, sacUp.vitality * 0.025))
+    if (sacUp.critical > 0) addShift('critical', Math.min(0.30, sacUp.critical * 0.09))
+    if (sacUp.speed > 0) addShift('speed', Math.min(0.30, sacUp.speed * 0.18))
 
     for (const k of Object.keys(weights)) {
       if (sacrificeShifts[k] > 0) {
-        weights[k] = Math.max(0.08, Math.min(0.94, weights[k] + sacrificeShifts[k]))
+        weights[k] = Math.max(0.10, Math.min(0.82, weights[k] + sacrificeShifts[k]))
       }
     }
   }
@@ -410,7 +410,7 @@ export function upgradeStatRangesFor(hero = starterHero, sacrificeHero = null) {
 
 function biasedRandInt(min, max, bias, random) {
   if (max <= min) return min
-  const b = Math.max(0.08, Math.min(0.94, Number(bias) || 0.5))
+  const b = Math.max(0.10, Math.min(0.82, Number(bias) || 0.5))
   const exp = (1 - b) / b
   const r = Math.max(0, Math.min(0.9999999, random()))
   const u = Math.pow(r, exp)

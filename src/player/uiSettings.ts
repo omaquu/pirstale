@@ -19,6 +19,7 @@ export type UiSettings = {
   showCombatLog: boolean
   showChat: boolean
   panelOffsets: Partial<Record<V2PanelId, PanelOffset>>
+  panelScales: Partial<Record<V2PanelId, number>>
 }
 
 const STORAGE_KEY = 'pirstale:ui-settings:v1'
@@ -28,7 +29,11 @@ const DEFAULT_SETTINGS: UiSettings = {
   showCombatLog: true,
   showChat: true,
   panelOffsets: {},
+  panelScales: {},
 }
+
+export const MIN_PANEL_SCALE = 0.55
+export const MAX_PANEL_SCALE = 1.65
 
 const VALID_PANELS = new Set<string>(['topLeft', 'topRight', 'bossHud', 'combatLog', 'chat', 'cardDock', 'statusBar'])
 const listeners = new Set<() => void>()
@@ -51,6 +56,21 @@ function sanitizeOffsets(raw: unknown): Partial<Record<V2PanelId, PanelOffset>> 
   return out
 }
 
+function clampScale(raw: number): number {
+  return Math.round(Math.max(MIN_PANEL_SCALE, Math.min(MAX_PANEL_SCALE, raw)) * 100) / 100
+}
+
+function sanitizeScales(raw: unknown): Partial<Record<V2PanelId, number>> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {}
+  const out: Partial<Record<V2PanelId, number>> = {}
+  for (const [key, val] of Object.entries(raw as Record<string, unknown>)) {
+    if (!VALID_PANELS.has(key)) continue
+    const n = Number(val)
+    if (Number.isFinite(n)) out[key as V2PanelId] = clampScale(n)
+  }
+  return out
+}
+
 function readStorage(): UiSettings {
   if (cached) return cached
   try {
@@ -63,11 +83,12 @@ function readStorage(): UiSettings {
         showCombatLog: typeof parsed.showCombatLog === 'boolean' ? parsed.showCombatLog : true,
         showChat: typeof parsed.showChat === 'boolean' ? parsed.showChat : true,
         panelOffsets: sanitizeOffsets(parsed.panelOffsets),
+        panelScales: sanitizeScales(parsed.panelScales),
       }
       return cached
     }
   } catch {}
-  cached = { ...DEFAULT_SETTINGS, panelOffsets: {} }
+  cached = { ...DEFAULT_SETTINGS, panelOffsets: {}, panelScales: {} }
   return cached
 }
 
@@ -86,12 +107,13 @@ export function getUiSettings(): UiSettings {
 export function updateUiSettings(patch: Partial<UiSettings>) {
   const cur = readStorage()
   let nextOffsets = patch.panelOffsets ? sanitizeOffsets(patch.panelOffsets) : cur.panelOffsets
+  const nextScales = patch.panelScales ? sanitizeScales(patch.panelScales) : cur.panelScales
   // When user switches chat left <-> right, reset any manual chat drag offset so it snaps cleanly to the chosen side.
   if (patch.chatPosition && patch.chatPosition !== cur.chatPosition && nextOffsets.chat) {
     const { chat: _removed, ...rest } = nextOffsets
     nextOffsets = rest
   }
-  commit({ ...cur, ...patch, panelOffsets: nextOffsets })
+  commit({ ...cur, ...patch, panelOffsets: nextOffsets, panelScales: nextScales })
 }
 
 export function setPanelOffset(id: V2PanelId, offset: PanelOffset) {
@@ -108,9 +130,20 @@ export function setPanelOffset(id: V2PanelId, offset: PanelOffset) {
   })
 }
 
+export function setPanelScale(id: V2PanelId, scale: number) {
+  const cur = readStorage()
+  commit({
+    ...cur,
+    panelScales: {
+      ...cur.panelScales,
+      [id]: clampScale(scale),
+    },
+  })
+}
+
 export function resetPanelOffsets() {
   const cur = readStorage()
-  commit({ ...cur, panelOffsets: {} })
+  commit({ ...cur, panelOffsets: {}, panelScales: {} })
 }
 
 function subscribe(listener: () => void) {

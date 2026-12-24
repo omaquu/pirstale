@@ -723,7 +723,7 @@ export default function PlayerHub() {
 
           {layoutEditMode && (
             <div className="v2-layout-edit-bar" role="region" aria-label="Asettelun muokkaus">
-              <span>✥ Raahaa mitä tahansa paneelia tai valikkoa · Tuplaklikkaus palauttaa</span>
+              <span>✥ Raahaa siirtääksesi · Vedä kulmasta (⤢) tai paina − / + muuttaaksesi kokoa</span>
               <button type="button" className="v2-btn-obsidian" onClick={() => resetPanelOffsets()}>
                 ↺ Palauta oletukset
               </button>
@@ -734,7 +734,7 @@ export default function PlayerHub() {
           )}
 
           <header className="v2-top-chrome">
-            <DraggablePanelV2 id="topLeft" label="Päävalikko" className="v2-top-left" editMode={layoutEditMode}>
+            <DraggablePanelV2 id="topLeft" label="Päävalikko" className="v2-top-left" origin="top left" editMode={layoutEditMode}>
               <div className="v2-brand-logo">
                 <img src={pirstaleLogo} alt="Pirstale" />
               </div>
@@ -764,7 +764,7 @@ export default function PlayerHub() {
               )}
             </DraggablePanelV2>
 
-            <DraggablePanelV2 id="topRight" label="Yläpalkki" className="v2-top-right" editMode={layoutEditMode}>
+            <DraggablePanelV2 id="topRight" label="Yläpalkki" className="v2-top-right" origin="top right" editMode={layoutEditMode}>
               <span className="v2-gold-pill"><span aria-hidden="true">🪙</span> {state ? gold(balance) : '– kultaa'}</span>
               {availableTab('log') && (
                 <button type="button" className="v2-util-btn" aria-pressed={tab === 'log'} onClick={() => goTo('log')}>

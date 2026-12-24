@@ -17,7 +17,9 @@ export function UiSettingsModal({
   onToggleLayoutEdit?: () => void
 }) {
   const settings = useUiSettings()
-  const hasCustomLayout = Object.values(settings.panelOffsets).some((o) => o && (o.x !== 0 || o.y !== 0))
+  const hasCustomLayout =
+    Object.values(settings.panelOffsets).some((o) => o && (o.x !== 0 || o.y !== 0))
+    || Object.values(settings.panelScales).some((s) => typeof s === 'number' && Math.abs(s - 1) > 0.005)
 
   useEffect(() => {
     if (!open) return
@@ -121,7 +123,7 @@ export function UiSettingsModal({
                     onClose()
                   }}
                 >
-                  {layoutEditMode ? '✓ Lopeta asettelun muokkaus' : '✥ Siirrä paneeleja & valikoita'}
+                  {layoutEditMode ? '✓ Lopeta asettelun muokkaus' : '✥ Siirrä & skaalaa paneeleja'}
                 </button>
               )}
               <button
@@ -130,7 +132,7 @@ export function UiSettingsModal({
                 disabled={!hasCustomLayout}
                 onClick={() => resetPanelOffsets()}
               >
-                ↺ Palauta oletuspaikat
+                ↺ Palauta paikat & koot
               </button>
             </div>
           </section>

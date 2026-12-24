@@ -521,6 +521,7 @@ export function BattleHudV2({
         label="Boss-HUD"
         className="v2-boss-hud"
         baseTransform="translateX(-50%)"
+        origin="top center"
         editMode={layoutEditMode}
       >
         <section aria-label="Bossin tila" style={{ width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
@@ -615,6 +616,7 @@ export function BattleHudV2({
           id="combatLog"
           label="Taisteluloki"
           className="v2-combat-log-anchor"
+          origin="bottom left"
           editMode={layoutEditMode}
         >
           <aside className="v2-combat-log" aria-label="Taisteluloki">
@@ -680,6 +682,7 @@ export function BattleHudV2({
           id="chat"
           label="Live-chat"
           className={`v2-chat-anchor ${settings.chatPosition === 'left' ? 'is-left' : 'is-right'}`}
+          origin={settings.chatPosition === 'left' ? 'bottom left' : 'bottom right'}
           editMode={layoutEditMode}
         >
           <PlayerChatBox
@@ -699,6 +702,7 @@ export function BattleHudV2({
         label="Korttipöytä"
         className="v2-bottom-dock-wrap"
         baseTransform="translateX(-50%)"
+        origin="bottom center"
         editMode={layoutEditMode}
       >
         <section aria-label="Korttipöytä ja toiminnot" style={{ width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
@@ -1064,6 +1068,7 @@ export function BattleHudV2({
         id="statusBar"
         label="Tilapalkki"
         className="v2-status-anchor"
+        origin="bottom right"
         editMode={layoutEditMode}
       >
         <div className="v2-status-pill" role="status">

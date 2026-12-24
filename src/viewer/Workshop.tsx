@@ -934,6 +934,7 @@ export default function Workshop({ embedded = false, sidebar = false, extensionM
       const favorites = ownedFavorites.includes(id)
         ? ownedFavorites.filter((entry) => entry !== id)
         : [...ownedFavorites, id].slice(0, favoriteLimit)
+      window.setTimeout(() => window.dispatchEvent(new Event('pirstale:favorites')), 0)
       return { ...current, favorites }
     })
   }
@@ -1340,7 +1341,7 @@ export default function Workshop({ embedded = false, sidebar = false, extensionM
                   />
                   <button type="button" className="favorite-toggle" aria-pressed={favorite} disabled={!favorite && favoriteHeroes.length >= favoriteLimit}
                     aria-label={`${favorite ? 'Poista suosikeista' : 'Lisää suosikkeihin'} · ${row.hero.name}`}
-                    title={favorite ? 'Poista suosikeista' : favoriteHeroes.length >= favoriteLimit ? 'Suosikkeja voi olla enintään viisi' : 'Lisää suosikkeihin'}
+                    title={favorite ? 'Poista suosikeista' : favoriteHeroes.length >= favoriteLimit ? 'Suosikkeja voi olla enintään kuusi' : 'Lisää suosikkeihin'}
                     onClick={() => toggleFavorite(row.hero.id)}>{favorite ? '★' : '☆'}</button>
                 </div>
               })

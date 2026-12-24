@@ -2,7 +2,7 @@ import { playerSession } from '../player/account'
 import { readDraft, starterDraft, type Draft } from '../cards/equipment.mjs'
 
 const storageKey = (profile = playerSession()?.profileId) => 'card-raid.workshop.v3' + (profile?.[14] === '5' ? '.' + profile : '')
-export const favoriteLimit = 5
+export const favoriteLimit = 6
 export type Save = { draft: Draft; copies: Record<string, number>; profile: string; favorites?: string[]; pendingHero?: string; pendingHeroPack?: string; pendingPack?: string; pendingPackId?: string; generation?: number }
 
 export function persist(save: Save) {

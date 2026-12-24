@@ -2351,9 +2351,14 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
         continue
       }
 
-      const useUlt = actor.canUlt && actor.ult >= ultMax
+      const queuedAct = !actor.consumedQueuedAction && actor.slot.queuedAction && actor.slot.queuedAction !== 'auto'
+        ? actor.slot.queuedAction
+        : null
+      if (queuedAct) actor.consumedQueuedAction = true
+
+      const useUlt = actor.canUlt && actor.ult >= ultMax && queuedAct !== 'attack' && queuedAct !== 'heal' && queuedAct !== 'guard' && queuedAct !== 'buff'
       const isTankWeapon = actor.slot.draft.weapon === 'shield'
-      const useShieldBash = !useUlt && isTankWeapon && actor.tauntCd === 0
+      const useShieldBash = !useUlt && queuedAct !== 'heal' && queuedAct !== 'buff' && isTankWeapon && (actor.tauntCd === 0 || queuedAct === 'guard')
       if (isTankWeapon && !useUlt) {
         if (useShieldBash) {
           actor.tauntActive = true
@@ -2379,7 +2384,77 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
 
       const elMod = elementMod(actor.stats.element)
 
-      if (useUlt) {
+      if (!useUlt && queuedAct === 'heal') {
+        const patient = [...sim].filter((s) => s.hp > 0).sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0] ?? actor
+        const healPower = Math.max(Math.round((actor.stats.heal || 0) * 1.45), Math.round(actor.maxHp * 0.16), 8)
+        const healed = Math.min(healPower, Math.max(0, patient.maxHp - patient.hp))
+        patient.hp += healed
+        actor.report.healingDone += healed
+        const ultGain = addUlt(actor, 20)
+        timeline.push({
+          id: nextId(),
+          atMs: cursor,
+          kind: 'heal',
+          slotId: actor.slot.id,
+          targetId: patient.slot.id,
+          healed: healed || healPower,
+          ultGain,
+          ultAfter: actor.ult,
+          slotHp: patient.hp,
+          shieldAfter: patient.shieldHp,
+          bossHp,
+          ticker: `💚 ${labelOf(actor)} paransi (valittu taito): ${labelOf(patient)} +${healed} HP`,
+        })
+      } else if (!useUlt && queuedAct === 'guard') {
+        const shieldGrant = Math.max(10, Math.round((actor.stats.shield || 6) * 1.45 + 8))
+        actor.shieldHp += shieldGrant
+        if (isTankWeapon) actor.tauntActive = true
+        const ultGain = addUlt(actor, 20)
+        timeline.push({
+          id: nextId(),
+          atMs: cursor,
+          kind: 'buff_ultimate',
+          slotId: actor.slot.id,
+          weapon: actor.slot.draft.weapon,
+          ultName: 'Puolustusasento',
+          buffShield: shieldGrant,
+          shieldGrant,
+          ultGain,
+          ultAfter: actor.ult,
+          slotHp: actor.hp,
+          shieldAfter: actor.shieldHp,
+          bossHp,
+          hits: [{ targetId: actor.slot.id, damage: 0, slotHp: actor.hp, shieldAfter: actor.shieldHp, ultAfter: actor.ult }],
+          ticker: `🛡 ${labelOf(actor)} nosti puolustuksen (+${shieldGrant} Kilpi)!`,
+        })
+      } else if (!useUlt && queuedAct === 'buff') {
+        const livingAllies = sim.filter((s) => s.hp > 0)
+        const allyHits = []
+        for (const ally of livingAllies) {
+          ally.buffAtk += 4
+          ally.buffCrit += 6
+          ally.atkBuffSources.push({ providerId: actor.slot.id, atk: 4, crit: 6 })
+          allyHits.push({ targetId: ally.slot.id, damage: 0, slotHp: ally.hp, shieldAfter: ally.shieldHp, ultAfter: ally.ult })
+        }
+        const ultGain = addUlt(actor, 15)
+        timeline.push({
+          id: nextId(),
+          atMs: cursor,
+          kind: 'buff_ultimate',
+          slotId: actor.slot.id,
+          weapon: actor.slot.draft.weapon,
+          ultName: 'Taisteluhuuto',
+          buffAtk: 4,
+          buffCrit: 6,
+          ultGain,
+          ultAfter: actor.ult,
+          slotHp: actor.hp,
+          shieldAfter: actor.shieldHp,
+          bossHp,
+          hits: allyHits,
+          ticker: `✨ ${labelOf(actor)} käytti Taisteluhuudon (+4 Hyökk, +6% Kritti ryhmälle)!`,
+        })
+      } else if (useUlt) {
         const ultBefore = actor.ult
         actor.ult = 0
         const ultDef = heroUltimateOf(actor.hero.name)
@@ -5113,6 +5188,107 @@ export function createWorkshopEngine({
     }
 
     // Immediately start battle for current PLAY_CARD round
+    if (method === 'POST' && query.has('battle_action')) {
+      const VALID_BATTLE_ACTIONS = new Set(['auto', 'attack', 'ultimate', 'heal', 'guard', 'buff'])
+      const senderKey = actorProfile ?? key
+      if (!isKey(senderKey)) return { status: 401, body: { error: 'Kirjaudu sisään valitaksesi taidon.' } }
+      const chosen = typeof input?.action === 'string' && VALID_BATTLE_ACTIONS.has(input.action) ? input.action : 'auto'
+      const round = state.round
+      if (!round || (round.phase !== 'PLAY_CARD' && round.phase !== 'REVEAL_AND_BATTLE')) {
+        return { status: 409, body: { error: 'Kierros ei ole käynnissä.' } }
+      }
+      const slotIndex = round.slots.findIndex((s) => s.profile === senderKey)
+      if (slotIndex < 0) {
+        return { status: 409, body: { error: 'Korttisi ei ole tällä kierroksella.' } }
+      }
+      const slot = round.slots[slotIndex]
+      const updatedSlots = round.slots.map((s, idx) => (idx === slotIndex ? { ...s, queuedAction: chosen } : s))
+
+      if (round.phase === 'PLAY_CARD') {
+        state = await saveTable({ ...state, round: { ...round, slots: updatedSlots } }, true)
+        const profile = await getProfile(senderKey)
+        return respond({ ...privateData(profile), battleAction: chosen })
+      }
+
+      // REVEAL_AND_BATTLE: patch the player's next upcoming turn (atMs > elapsed + 350) cleanly
+      const elapsed = Math.max(0, now - round.startedAt)
+      const nextChargeIdx = round.timeline.findIndex(
+        (ev) => ev.kind === 'charge' && ev.slotId === slot.id && ev.atMs > elapsed + 350,
+      )
+      if (nextChargeIdx < 0) {
+        state = await saveTable({ ...state, round: { ...round, slots: updatedSlots } }, true)
+        const profile = await getProfile(senderKey)
+        return respond({ ...privateData(profile), battleAction: chosen, battleActionNote: 'Vuorosi on jo käynnissä tai ohi.' })
+      }
+
+      const timeline = round.timeline.map((ev) => ({ ...ev }))
+      // Find the action event immediately following this charge for the same slot
+      let actionIdx = -1
+      for (let i = nextChargeIdx + 1; i < timeline.length; i++) {
+        if (timeline[i].slotId === slot.id && (timeline[i].kind === 'attack' || timeline[i].kind === 'ultimate' || timeline[i].kind === 'buff_ultimate' || timeline[i].kind === 'heal')) {
+          actionIdx = i
+          break
+        }
+        if (timeline[i].atMs - timeline[nextChargeIdx].atMs > 3000) break
+      }
+
+      if (actionIdx >= 0 && chosen !== 'auto') {
+        const ev = timeline[actionIdx]
+        const stats = cardStats(slot.draft, round.catalogRules ?? defaultCatalogRules)
+        const actorName = (slot.draft.player ?? '').trim() || slot.draft.hero?.name || 'Sankari'
+        if (chosen === 'heal') {
+          const healAmt = Math.max(Math.round((stats.heal || 0) * 1.45), Math.round(slot.maxHp * 0.16), 8)
+          const curHp = ev.slotHp ?? slot.startHp
+          const nextHp = Math.min(slot.maxHp, curHp + healAmt)
+          timeline[nextChargeIdx].ultimate = false
+          timeline[actionIdx] = {
+            ...ev,
+            kind: 'heal',
+            targetId: slot.id,
+            healed: Math.max(1, nextHp - curHp) || healAmt,
+            slotHp: nextHp,
+            damage: undefined,
+            missed: undefined,
+            ticker: `💚 ${actorName} paransi (valittu taito): +${healAmt} HP`,
+          }
+        } else if (chosen === 'guard') {
+          const shieldGrant = Math.max(10, Math.round((stats.shield || 6) * 1.45 + 8))
+          const nextShield = (ev.shieldAfter ?? 0) + shieldGrant
+          timeline[nextChargeIdx].ultimate = false
+          timeline[nextChargeIdx].shieldBash = true
+          timeline[actionIdx] = {
+            ...ev,
+            kind: 'buff_ultimate',
+            ultName: 'Puolustusasento',
+            buffShield: shieldGrant,
+            shieldGrant,
+            shieldAfter: nextShield,
+            damage: undefined,
+            missed: undefined,
+            hits: [{ targetId: slot.id, damage: 0, slotHp: ev.slotHp ?? slot.startHp, shieldAfter: nextShield, ultAfter: ev.ultAfter ?? slot.startUlt }],
+            ticker: `🛡 ${actorName} nosti puolustuksen (+${shieldGrant} Kilpi)!`,
+          }
+        } else if (chosen === 'buff') {
+          timeline[nextChargeIdx].ultimate = false
+          timeline[actionIdx] = {
+            ...ev,
+            kind: 'buff_ultimate',
+            ultName: 'Taisteluhuuto',
+            buffAtk: 4,
+            buffCrit: 6,
+            damage: undefined,
+            missed: undefined,
+            hits: round.slots.map((s) => ({ targetId: s.id, damage: 0, slotHp: s.startHp, shieldAfter: 0, ultAfter: s.startUlt })),
+            ticker: `✨ ${actorName} käytti Taisteluhuudon (+4 Hyökk, +6% Kritti ryhmälle)!`,
+          }
+        }
+      }
+
+      state = await saveTable({ ...state, round: { ...round, slots: updatedSlots, timeline } }, true)
+      const profile = await getProfile(senderKey)
+      return respond({ ...privateData(profile), battleAction: chosen })
+    }
+
     if (method === 'POST' && query.has('start')) {
       if (state.round.scheduled || state.round.phase !== 'PLAY_CARD' || !state.round.slots.length) {
         return { status: 409 }

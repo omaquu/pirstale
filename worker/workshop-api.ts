@@ -393,8 +393,8 @@ export async function workshopRequest(
         status: 401, headers: { ...cors, 'Content-Type': 'application/json; charset=utf-8' },
       })
     }
-    if (url.searchParams.has('chat') && request.method === 'POST' && !twitchAuth) {
-      return new Response(JSON.stringify({ error: 'Kirjaudu sisään lähettääksesi viestejä.' }), {
+    if ((url.searchParams.has('chat') || url.searchParams.has('battle_action')) && request.method === 'POST' && !twitchAuth) {
+      return new Response(JSON.stringify({ error: 'Kirjaudu sisään suorittaaksesi toiminnon.' }), {
         status: 401, headers: { ...cors, 'Content-Type': 'application/json; charset=utf-8' },
       })
     }
@@ -413,7 +413,7 @@ export async function workshopRequest(
     }
 
     const query = new URLSearchParams(url.searchParams)
-    if ((query.has('duels') || query.has('dungeon') || query.has('hideout') || query.has('chat')) && twitchAuth) {
+    if ((query.has('duels') || query.has('dungeon') || query.has('hideout') || query.has('chat') || query.has('battle_action')) && twitchAuth) {
       query.set('profile',twitchAuth.profileId)
       if (session?.name) query.set('name',session.name)
       if (input && typeof input === 'object' && !Array.isArray(input)) {

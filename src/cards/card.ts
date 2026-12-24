@@ -59,6 +59,8 @@ export type CombatReportEntry = {
   survived: boolean
 }
 
+export type BattleQueuedAction = 'auto' | 'attack' | 'ultimate' | 'heal' | 'guard' | 'buff'
+
 export type RoundSlot = {
   id: string
   profile?: string
@@ -68,6 +70,7 @@ export type RoundSlot = {
   maxHp: number
   startHp: number
   startUlt: number
+  queuedAction?: BattleQueuedAction
 }
 
 export type BattleEvent = {

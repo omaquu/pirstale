@@ -974,7 +974,13 @@ export default function PlayerHub() {
           )}
 
           {(tab !== 'battle' || v2BattleView !== 'arena') && (
-            <div className={`v2-floating-chat-anchor ${uiSettings.chatPosition === 'left' ? 'is-left' : 'is-right'}`}>
+            <DraggablePanelV2
+              id="chat"
+              label="Live-chat"
+              className={`v2-floating-chat-anchor ${uiSettings.chatPosition === 'left' ? 'is-left' : 'is-right'}`}
+              origin={uiSettings.chatPosition === 'left' ? 'bottom left' : 'bottom right'}
+              editMode={layoutEditMode}
+            >
               {v2RoomChatOpen && (
                 <PlayerChatBox
                   profileId={save.profile}
@@ -992,7 +998,7 @@ export default function PlayerHub() {
               >
                 💬 {v2RoomChatOpen ? 'Piilota chat' : 'Avaa chat'}
               </button>
-            </div>
+            </DraggablePanelV2>
           )}
         </main>
         <UiSettingsModal

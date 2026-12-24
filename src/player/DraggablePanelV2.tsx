@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
 import {
+  DEFAULT_PANEL_SCALE,
   MAX_PANEL_SCALE,
   MIN_PANEL_SCALE,
   setPanelOffset,
@@ -50,8 +51,9 @@ export function DraggablePanelV2({
   const settings = useUiSettings()
   const vp = useViewport()
   const locked = settings.layoutLocked && !editMode
+  const showControls = editMode || (settings.showPanelHandles && !settings.layoutLocked)
   const saved = settings.panelOffsets[id] ?? { x: 0, y: 0 }
-  const savedScale = settings.panelScales[id] ?? 1
+  const savedScale = settings.panelScales[id] ?? DEFAULT_PANEL_SCALE
   const savedSize = settings.panelSizes[id]
 
   const [liveOffset, setLiveOffset] = useState<{ x: number; y: number } | null>(null)
@@ -84,13 +86,13 @@ export function DraggablePanelV2({
 
   const boxRef = useRef<HTMLDivElement>(null)
 
-  // Automatic responsive scaling when the browser window shrinks or grows relative to base viewport
-  const baseVp = settings.layoutBaseViewport ?? { w: 1440, h: 900 }
+  // Automatic responsive scaling when the browser window shrinks or grows relative to base viewport (1920x1080 default = 140% exact!)
+  const baseVp = settings.layoutBaseViewport ?? { w: 1920, h: 1080 }
   const vpScaleX = vp.w / Math.max(640, baseVp.w)
   const vpScaleY = vp.h / Math.max(480, baseVp.h)
   const autoVpScale = vp.w <= 1024
-    ? 1
-    : Math.max(0.62, Math.min(1.25, Math.min(vpScaleX, vpScaleY)))
+    ? 0.72
+    : Math.max(0.62, Math.min(1.06, Math.min(vpScaleX, vpScaleY)))
 
   const currentOffset = liveOffset ?? saved
   const scaledOffX = Math.round(currentOffset.x * (vp.w <= 1024 ? 1 : vpScaleX))
@@ -101,7 +103,7 @@ export function DraggablePanelV2({
   const hasOffset = scaledOffX !== 0 || scaledOffY !== 0
   const hasScale = Math.abs(effectiveScale - 1) > 0.005
   const hasSize = Boolean(activeSize && (activeSize.w !== undefined || activeSize.h !== undefined))
-  const hasCustom = (saved.x !== 0 || saved.y !== 0) || Math.abs(savedScale - 1) > 0.005 || Boolean(savedSize)
+  const hasCustom = (saved.x !== 0 || saved.y !== 0) || Math.abs(savedScale - DEFAULT_PANEL_SCALE) > 0.005 || Boolean(savedSize)
 
   // Detect vertical orientation when user drags box tall/narrow (especially for nav menu!)
   const isVertical = Boolean(
@@ -251,7 +253,7 @@ export function DraggablePanelV2({
   function resetThis(e: PointerEvent<HTMLElement> | MouseEvent<HTMLElement>) {
     e.stopPropagation()
     setPanelOffset(id, { x: 0, y: 0 })
-    setPanelScale(id, 1)
+    setPanelScale(id, DEFAULT_PANEL_SCALE)
     setPanelSize(id, null)
   }
 
@@ -279,8 +281,8 @@ export function DraggablePanelV2({
       data-panel-id={id}
       data-orientation={isVertical ? 'vertical' : 'horizontal'}
     >
-      {/* Integrated top chrome bar inside the box — never overlaps box contents! Left = drag handle, Right = - / + / reset */}
-      {!locked && (
+      {/* Integrated top chrome bar: shown in editMode (✥) or when advanced 'showPanelHandles' is enabled */}
+      {showControls && (
         <div
           className="v2-box-chrome"
           onPointerDown={beginDrag}
@@ -293,7 +295,7 @@ export function DraggablePanelV2({
           <span className="v2-box-chrome-left">
             <span className="v2-drag-grip" aria-hidden="true">⋮⋮</span>
             <span className="v2-box-chrome-title">
-              {label}{Math.abs(savedScale - 1) > 0.005 ? ` · ${Math.round(savedScale * 100)}%` : ''}
+              {label} · {Math.round(savedScale * 100)}%
             </span>
           </span>
           <span className="v2-box-chrome-right" onPointerDown={(e) => e.stopPropagation()}>
@@ -333,7 +335,7 @@ export function DraggablePanelV2({
       )}
 
       {/* Windows-style 8-direction border & corner resize handles tightly hugging the box */}
-      {!locked && edges.map((edge) => (
+      {showControls && edges.map((edge) => (
         <div
           key={edge}
           className={`v2-win-edge is-${edge}`}

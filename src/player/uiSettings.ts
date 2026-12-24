@@ -21,6 +21,7 @@ export type UiSettings = {
   showCombatLog: boolean
   showChat: boolean
   layoutLocked: boolean
+  showPanelHandles: boolean
   panelOffsets: Partial<Record<V2PanelId, PanelOffset>>
   panelScales: Partial<Record<V2PanelId, number>>
   panelSizes: Partial<Record<V2PanelId, PanelSize>>
@@ -28,20 +29,22 @@ export type UiSettings = {
 }
 
 const STORAGE_KEY = 'pirstale:ui-settings:v1'
+export const DEFAULT_PANEL_SCALE = 1.4
+export const MIN_PANEL_SCALE = 0.6
+export const MAX_PANEL_SCALE = 2.0
+
 const DEFAULT_SETTINGS: UiSettings = {
   uiMode: 'classic',
   chatPosition: 'right',
   showCombatLog: true,
   showChat: true,
   layoutLocked: false,
+  showPanelHandles: false,
   panelOffsets: {},
   panelScales: {},
   panelSizes: {},
   layoutBaseViewport: null,
 }
-
-export const MIN_PANEL_SCALE = 0.55
-export const MAX_PANEL_SCALE = 1.65
 
 const VALID_PANELS = new Set<string>(['topLeft', 'topRight', 'bossHud', 'combatLog', 'chat', 'cardDock', 'statusBar', 'roomWindow'])
 const listeners = new Set<() => void>()
@@ -119,6 +122,7 @@ function readStorage(): UiSettings {
         showCombatLog: typeof parsed.showCombatLog === 'boolean' ? parsed.showCombatLog : true,
         showChat: typeof parsed.showChat === 'boolean' ? parsed.showChat : true,
         layoutLocked: typeof parsed.layoutLocked === 'boolean' ? parsed.layoutLocked : false,
+        showPanelHandles: typeof parsed.showPanelHandles === 'boolean' ? parsed.showPanelHandles : false,
         panelOffsets: sanitizeOffsets(parsed.panelOffsets),
         panelScales: sanitizeScales(parsed.panelScales),
         panelSizes: sanitizeSizes(parsed.panelSizes),
@@ -176,7 +180,7 @@ export function setPanelScale(id: V2PanelId, scale: number) {
   const cur = readStorage()
   const clamped = clampScale(scale)
   const nextScales = { ...cur.panelScales }
-  if (Math.abs(clamped - 1) <= 0.005) delete nextScales[id]
+  if (Math.abs(clamped - DEFAULT_PANEL_SCALE) <= 0.005) delete nextScales[id]
   else nextScales[id] = clamped
   commit({
     ...cur,

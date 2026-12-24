@@ -64,6 +64,15 @@ test('upgrade chances scale down by tier & step, costs are 1/2/3/4 gold, and slo
   assert.ok(up1Stats.attack > baseStats.attack)
   assert.ok(up1Stats.vitality > baseStats.vitality)
   assert.ok(up1Stats.shield > baseStats.shield)
+
+  // Maxed Common (+4) must NEVER overtake maxed Rare (+2) or Epic (+1)!
+  const vaskiMax = cardStats({ ...starterDraft, hero: { id: 'v', name: 'Vaski', tier: 0, affinity: 'Taikuri', skill: '', prefix: 0, suffix: -1, upgradeLevel: 4 } })
+  const sointuMax = cardStats({ ...starterDraft, hero: { id: 's', name: 'Sointu', tier: 2, affinity: 'Taikuri', skill: '', prefix: 0, suffix: 1, upgradeLevel: 2 } })
+  const kaikuMax = cardStats({ ...starterDraft, hero: { id: 'k', name: 'Kaiku', tier: 3, affinity: 'Taikuri', skill: '', prefix: 0, suffix: 1, upgradeLevel: 1 } })
+  assert.ok(vaskiMax.attack < sointuMax.attack && sointuMax.attack < kaikuMax.attack)
+  assert.ok(vaskiMax.vitality < sointuMax.vitality && sointuMax.vitality < kaikuMax.vitality)
+  assert.ok(vaskiMax.critical < sointuMax.critical && sointuMax.critical < kaikuMax.critical)
+  assert.ok(kaikuMax.doubleAttack > sointuMax.doubleAttack)
 })
 
 test('upgrade_hero enforces same hero & rarity, consumes sacrifice + gold, and unlocks slot on success', async () => {

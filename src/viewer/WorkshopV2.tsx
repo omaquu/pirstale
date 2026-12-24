@@ -30,6 +30,8 @@ import { HeroCard, MiniHeroCard } from './HeroCard'
 import { favoriteLimit, loadCollection, persist, type Save } from './playerProfile'
 import './workshopV2.css'
 
+const basePath = import.meta.env.BASE_URL
+
 type SubTab = 'workshop' | 'fusion' | 'collection'
 type CatalogFilter = 'all' | 'heroes' | 'weapons' | 'gear'
 type SortMode = 'default' | 'rarity' | 'name' | 'uses'
@@ -590,8 +592,40 @@ export default function WorkshopV2({
             )}
           </section>
 
-          {/* CENTER COLUMN: Korttien yhdistäminen & Craftaus (Runic Altar) */}
-          <section className="wv2-panel wv2-center-altar">
+          {/* CENTER COLUMN: Korttien yhdistäminen & Craftaus (Animated Obsidian Arcane Altar) */}
+          <section
+            className={`wv2-panel wv2-center-altar ${selectedSacrifice ? 'is-charged' : ''} ${lastUpgrade?.succeeded ? 'is-fusion-surge' : ''}`}
+          >
+            {/* Layered arcane backdrop plate + animated rotating runic sigil + floating embers */}
+            <div className="wv2-altar-fx" aria-hidden="true">
+              <img
+                className="wv2-altar-bg-img"
+                src={`${basePath}cards/ui-v2-fusion-bg.jpg`}
+                alt=""
+              />
+              <div className="wv2-altar-aura" />
+              <svg className="wv2-altar-sigil-ring is-outer" viewBox="0 0 320 320">
+                <circle cx="160" cy="160" r="146" fill="none" stroke="rgba(244,202,110,0.28)" strokeWidth="1.2" strokeDasharray="8 6" />
+                <circle cx="160" cy="160" r="126" fill="none" stroke="rgba(188,128,255,0.26)" strokeWidth="1" />
+                <polygon points="160,22 280,228 40,228" fill="none" stroke="rgba(244,202,110,0.18)" strokeWidth="1" />
+                <polygon points="160,298 40,92 280,92" fill="none" stroke="rgba(198,142,255,0.18)" strokeWidth="1" />
+              </svg>
+              <svg className="wv2-altar-sigil-ring is-inner" viewBox="0 0 240 240">
+                <circle cx="120" cy="120" r="96" fill="none" stroke="rgba(244,202,110,0.34)" strokeWidth="1.2" strokeDasharray="3 7" />
+                <circle cx="120" cy="120" r="72" fill="none" stroke="rgba(160,196,255,0.24)" strokeWidth="1" />
+              </svg>
+              <div className="wv2-altar-embers">
+                <span className="wv2-ember e1" />
+                <span className="wv2-ember e2" />
+                <span className="wv2-ember e3" />
+                <span className="wv2-ember e4" />
+                <span className="wv2-ember e5" />
+                <span className="wv2-ember e6" />
+                <span className="wv2-ember e7" />
+                <span className="wv2-ember e8" />
+              </div>
+            </div>
+
             <header className="wv2-altar-head">
               <span className="wv2-runes" aria-hidden="true">ᚦ ᚱ ᚲ ᚷ ᚹ ᚺ</span>
               <h3>Korttien yhdistäminen & Craftaus</h3>
@@ -664,8 +698,8 @@ export default function WorkshopV2({
                     </div>
                   </div>
 
-                  {/* Glowing SVG energy curves connecting inputs -> result */}
-                  <svg className="wv2-fusion-arcs" viewBox="0 0 90 300" aria-hidden="true">
+                  {/* Animated glowing SVG energy curves + traveling light orbs connecting inputs -> result */}
+                  <svg className={`wv2-fusion-arcs ${selectedSacrifice ? 'is-active' : ''}`} viewBox="0 0 90 300" aria-hidden="true">
                     <defs>
                       <linearGradient id="wv2GoldArc" x1="0%" y1="0%" x2="100%" y2="0%">
                         <stop offset="0%" stopColor="#66b8ff" />
@@ -675,10 +709,29 @@ export default function WorkshopV2({
                         <stop offset="0%" stopColor="#c57bff" />
                         <stop offset="100%" stopColor="#f4cb6e" />
                       </linearGradient>
+                      <filter id="wv2Glow" x="-40%" y="-40%" width="180%" height="180%">
+                        <feGaussianBlur stdDeviation="3" result="blur" />
+                        <feMerge>
+                          <feMergeNode in="blur" />
+                          <feMergeNode in="SourceGraphic" />
+                        </feMerge>
+                      </filter>
                     </defs>
-                    <path d="M 4 72 C 48 72, 42 145, 86 145" fill="none" stroke="url(#wv2GoldArc)" strokeWidth="2.5" strokeDasharray={selectedSacrifice ? undefined : '4 4'} />
-                    <path d="M 4 228 C 48 228, 42 155, 86 155" fill="none" stroke="url(#wv2VioletArc)" strokeWidth="2.5" strokeDasharray={selectedSacrifice ? undefined : '4 4'} />
-                    <circle cx="84" cy="150" r="4" fill="#f7d682" />
+                    <path id="wv2TopCurve" d="M 4 72 C 48 72, 42 145, 86 145" fill="none" stroke="url(#wv2GoldArc)" strokeWidth="2.5" strokeDasharray={selectedSacrifice ? undefined : '4 4'} opacity={selectedSacrifice ? 0.92 : 0.48} />
+                    <path id="wv2BotCurve" d="M 4 228 C 48 228, 42 155, 86 155" fill="none" stroke="url(#wv2VioletArc)" strokeWidth="2.5" strokeDasharray={selectedSacrifice ? undefined : '4 4'} opacity={selectedSacrifice ? 0.92 : 0.48} />
+                    {selectedSacrifice && (
+                      <>
+                        <path className="wv2-arc-pulse" d="M 4 72 C 48 72, 42 145, 86 145" fill="none" stroke="#fff0be" strokeWidth="2.5" filter="url(#wv2Glow)" />
+                        <path className="wv2-arc-pulse is-bot" d="M 4 228 C 48 228, 42 155, 86 155" fill="none" stroke="#f0c8ff" strokeWidth="2.5" filter="url(#wv2Glow)" />
+                        <circle r="4.2" fill="#fff2bf" filter="url(#wv2Glow)">
+                          <animateMotion dur="2.1s" repeatCount="indefinite" path="M 4 72 C 48 72, 42 145, 86 145" />
+                        </circle>
+                        <circle r="4.2" fill="#e5b3ff" filter="url(#wv2Glow)">
+                          <animateMotion dur="2.1s" begin="0.8s" repeatCount="indefinite" path="M 4 228 C 48 228, 42 155, 86 155" />
+                        </circle>
+                      </>
+                    )}
+                    <circle className="wv2-arc-node" cx="84" cy="150" r={selectedSacrifice ? 5.5 : 4} fill="#f7d682" filter="url(#wv2Glow)" />
                   </svg>
 
                   {/* Right output: Lopputulos preview */}

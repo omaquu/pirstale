@@ -346,11 +346,11 @@
   display: flex;
   flex-wrap: nowrap;
   width: max-content;
-  max-width: calc(100vw - 36px);
+  max-width: calc((100vw - 36px) / 1.4);
   overflow-x: auto;
-  gap: 6px;
-  padding: 9px 12px;
-  border-radius: 15px;
+  gap: 4px;
+  padding: 6px 8px;
+  border-radius: 12px;
   border: 1px solid rgba(226, 184, 104, 0.28);
   background: linear-gradient(180deg, rgba(22, 16, 35, 0.84), rgba(12, 9, 22, 0.9));
   backdrop-filter: blur(10px);
@@ -380,10 +380,10 @@
 .v2-nav-panel[data-orientation="vertical"] .v2-nav-btn {
   flex-direction: row;
   justify-content: flex-start;
-  gap: 12px;
+  gap: 9px;
   width: 100%;
-  padding: 11px 16px;
-  font-size: 16px;
+  padding: 8px 12px;
+  font-size: 13px;
 }
 
 .v2-nav-panel[data-orientation="vertical"] .v2-subnav-pills {
@@ -398,14 +398,14 @@
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  gap: 5px;
-  min-width: 84px;
-  padding: 10px 12px;
-  border-radius: 10px;
+  gap: 3px;
+  min-width: 62px;
+  padding: 6px 8px;
+  border-radius: 8px;
   border: 1px solid transparent;
   background: transparent;
   color: #c8bedc;
-  font-size: 15px;
+  font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
@@ -413,7 +413,7 @@
 }
 
 .v2-nav-btn .v2-nav-ico {
-  font-size: 26px;
+  font-size: 19px;
   line-height: 1.05;
   color: #e8c474;
 }
@@ -432,15 +432,15 @@
 
 .v2-nav-badge {
   position: absolute;
-  top: 4px;
-  right: 6px;
-  min-width: 20px;
-  height: 20px;
-  padding: 0 5px;
+  top: 2px;
+  right: 4px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
   border-radius: 999px;
   background: #e2554f;
   color: #fff;
-  font-size: 11.5px;
+  font-size: 10px;
   font-weight: 800;
   display: grid;
   place-items: center;
@@ -448,9 +448,9 @@
 
 .v2-subnav-pills {
   display: inline-flex;
-  gap: 6px;
-  padding: 5px;
-  border-radius: 11px;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 9px;
   border: 1px solid rgba(226, 184, 104, 0.22);
   background: rgba(14, 10, 24, 0.82);
   backdrop-filter: blur(8px);
@@ -460,9 +460,9 @@
   border: 1px solid transparent;
   background: transparent;
   color: #bfb5d6;
-  padding: 8px 18px;
-  border-radius: 8px;
-  font-size: 15px;
+  padding: 5px 13px;
+  border-radius: 7px;
+  font-size: 12.5px;
   font-weight: 600;
   cursor: pointer;
 }
@@ -473,16 +473,16 @@
   color: #ffe9b8;
 }
 
-/* TOP-RIGHT UTILITY BAR */
+/* TOP-RIGHT UTILITY BAR (scales cleanly at 140% default!) */
 .v2-top-right {
   position: relative;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 8px;
-  padding: 10px 14px;
-  border-radius: 15px;
+  gap: 6px;
+  padding: 7px 11px;
+  border-radius: 13px;
   border: 1px solid rgba(226, 184, 104, 0.32);
   background: linear-gradient(180deg, rgba(24, 18, 38, 0.86), rgba(13, 10, 23, 0.92));
   backdrop-filter: blur(10px);
@@ -493,27 +493,27 @@
 .v2-gold-pill {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 7px 15px;
+  gap: 6px;
+  padding: 5px 11px;
   border-radius: 999px;
   background: rgba(232, 184, 92, 0.14);
   border: 1px solid rgba(232, 184, 92, 0.38);
   color: #f9d988;
   font-weight: 700;
-  font-size: 17px;
+  font-size: 13.5px;
   white-space: nowrap;
 }
 
 .v2-util-btn {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 8px 13px;
-  border-radius: 10px;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 8px;
   border: 1px solid transparent;
   background: transparent;
   color: #d6cde8;
-  font-size: 16px;
+  font-size: 13px;
   font-weight: 600;
   text-decoration: none;
   cursor: pointer;
@@ -527,24 +527,24 @@
 }
 
 .v2-util-gear {
-  padding: 8px 12px;
-  border-radius: 10px;
+  padding: 5px 9px;
+  border-radius: 8px;
   border: 1px solid rgba(232, 184, 92, 0.36);
   background: rgba(232, 184, 92, 0.12);
   color: #f5d384;
-  font-size: 18px;
+  font-size: 14.5px;
   cursor: pointer;
 }
 
 .player-hub[data-ui="v2"] .v2-top-right .account-menu {
-  font-size: 15.5px;
-  gap: 9px;
+  font-size: 13px;
+  gap: 7px;
 }
 
 .player-hub[data-ui="v2"] .v2-top-right .account-menu button {
-  padding: 8px 13px;
-  font-size: 15px;
-  border-radius: 10px;
+  padding: 5px 10px;
+  font-size: 12.5px;
+  border-radius: 8px;
 }
 .v2-util-gear:hover {
   background: rgba(232, 184, 92, 0.25);
@@ -749,14 +749,17 @@
 
 /* Allow resized Chat & Combat Log windows to grow/shrink smoothly to full custom height */
 .v2-combat-log-anchor.has-custom-size .v2-combat-log,
-.v2-chat-anchor.has-custom-size .v2-chat-box {
+.v2-chat-anchor.has-custom-size .v2-chat-box,
+.v2-floating-chat-anchor.has-custom-size .v2-chat-box {
   height: 100%;
+  width: 100%;
   display: flex;
   flex-direction: column;
 }
 
 .v2-combat-log-anchor.has-custom-size .v2-combat-log-body,
-.v2-chat-anchor.has-custom-size .v2-chat-messages {
+.v2-chat-anchor.has-custom-size .v2-chat-messages,
+.v2-floating-chat-anchor.has-custom-size .v2-chat-messages {
   flex: 1;
   height: auto;
   max-height: none;
@@ -786,6 +789,10 @@
   outline-offset: 2px;
   border-radius: 14px;
   box-shadow: 0 0 22px rgba(232, 184, 92, 0.24);
+}
+
+.v2-draggable.is-edit-mode:hover {
+  z-index: 85 !important;
 }
 
 .v2-draggable.is-edit-mode > .v2-box-chrome {
@@ -1154,7 +1161,7 @@
 
 .v2-chat-anchor {
   position: absolute;
-  z-index: 27;
+  z-index: 32;
   width: 316px;
   max-width: calc(100vw - 32px);
   pointer-events: auto;
@@ -1162,12 +1169,12 @@
 
 .v2-chat-anchor.is-right {
   right: 16px;
-  bottom: 92px;
+  bottom: 128px;
 }
 
 .v2-chat-anchor.is-left {
   left: 16px;
-  bottom: 264px;
+  bottom: 340px;
 }
 
 .v2-status-anchor {
@@ -1480,8 +1487,8 @@
   flex-direction: column;
   align-items: center;
   gap: 8px;
-  width: min(860px, calc(100vw - 660px));
-  min-width: 560px;
+  width: min(620px, calc((100vw - 48px) / 1.4));
+  min-width: 460px;
   pointer-events: none;
 }
 
@@ -2329,8 +2336,8 @@
 .v2-room-window {
   position: relative;
   z-index: 20;
-  width: min(1440px, calc(100vw - 36px));
-  margin: 232px auto 28px;
+  width: min(1260px, calc((100vw - 44px) / 1.4));
+  margin: 222px auto 120px;
   display: flex;
   flex-direction: column;
   pointer-events: auto;
@@ -2367,12 +2374,12 @@
   gap: 9px;
 }
 
-/* Floating chat toggle on non-arena rooms so chat is reachable everywhere in V2! */
+/* Floating chat toggle on non-arena rooms (now freely draggable & resizable in edit mode!) */
 .v2-floating-chat-anchor {
   position: fixed;
   right: 16px;
   bottom: 16px;
-  z-index: 50;
+  z-index: 60;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -2395,30 +2402,9 @@
    RESPONSIVE BREAKPOINTS FOR SMALLER DESKTOP / TABLET / MOBILE
    ========================================================================== */
 @media (max-width: 1560px) {
-  .v2-nav-btn {
-    min-width: 70px;
-    padding: 8px 9px;
-    font-size: 13px;
-  }
-  .v2-nav-btn .v2-nav-ico {
-    font-size: 22px;
-  }
-  .v2-gold-pill {
-    padding: 6px 12px;
-    font-size: 15px;
-  }
-  .v2-util-btn,
-  .player-hub[data-ui="v2"] .v2-top-right .account-menu,
-  .player-hub[data-ui="v2"] .v2-top-right .account-menu button {
-    padding: 6px 10px;
-    font-size: 14px;
-  }
-  .v2-util-gear {
-    padding: 6px 10px;
-    font-size: 16px;
-  }
   .v2-room-window {
-    margin-top: 210px;
+    width: min(1200px, calc(100vw - 36px));
+    margin-top: 204px;
   }
 }
 

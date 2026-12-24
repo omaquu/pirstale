@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { resetPanelOffsets, updateUiSettings, useUiSettings } from './uiSettings'
+import { DEFAULT_PANEL_SCALE, resetPanelOffsets, updateUiSettings, useUiSettings } from './uiSettings'
 
 export function UiSettingsModal({
   open,
@@ -19,7 +19,7 @@ export function UiSettingsModal({
   const settings = useUiSettings()
   const hasCustomLayout =
     Object.values(settings.panelOffsets).some((o) => o && (o.x !== 0 || o.y !== 0))
-    || Object.values(settings.panelScales).some((s) => typeof s === 'number' && Math.abs(s - 1) > 0.005)
+    || Object.values(settings.panelScales).some((s) => typeof s === 'number' && Math.abs(s - DEFAULT_PANEL_SCALE) > 0.005)
     || Object.values(settings.panelSizes).some((sz) => sz && (sz.w !== undefined || sz.h !== undefined))
 
   useEffect(() => {
@@ -120,6 +120,14 @@ export function UiSettingsModal({
                 type="checkbox"
                 checked={settings.layoutLocked}
                 onChange={(e) => updateUiSettings({ layoutLocked: e.target.checked })}
+              />
+            </label>
+            <label className="ui-settings-toggle">
+              <span>🔧 Näytä ikkunoiden siirtopalkit aina (erikoissäädöt)</span>
+              <input
+                type="checkbox"
+                checked={settings.showPanelHandles}
+                onChange={(e) => updateUiSettings({ showPanelHandles: e.target.checked })}
               />
             </label>
             <div className="ui-layout-actions">

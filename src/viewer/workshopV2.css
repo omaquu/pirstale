@@ -2292,14 +2292,14 @@
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding-right: 4px;
+  gap: 16px;
+  padding: 18px 14px 18px 18px;
 }
 
 .wv2-catalog-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
-  gap: 10px;
+  gap: 18px 16px;
   align-items: start;
 }
 
@@ -2333,7 +2333,18 @@
 
 .wv2-cat-hero.is-active,
 .wv2-col-hero.is-active {
-  filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.78)) drop-shadow(0 0 16px rgba(84, 206, 255, 0.62));
+  filter:
+    drop-shadow(0 8px 14px rgba(0, 0, 0, 0.82))
+    drop-shadow(0 0 14px rgba(248, 206, 98, 0.72))
+    drop-shadow(0 0 24px rgba(84, 206, 255, 0.45));
+}
+
+.wv2-cat-hero.is-active:hover,
+.wv2-col-hero.is-active:hover {
+  filter:
+    drop-shadow(0 14px 20px rgba(0, 0, 0, 0.85))
+    drop-shadow(0 0 18px rgba(255, 218, 114, 0.86))
+    drop-shadow(0 0 28px rgba(84, 206, 255, 0.56));
 }
 
 .wv2-cat-hero-face,
@@ -2556,17 +2567,23 @@
 }
 
 .wv2-cat-gear.is-stacked .wv2-cat-gear-face::before {
-  border: 1px solid rgba(232, 184, 92, 0.36);
-  background: linear-gradient(180deg, #271b3c 0%, #140d22 100%);
-  transform: translate(-3px, -2px) rotate(-4deg);
-  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.65);
+  border: 1px solid rgba(236, 194, 106, 0.62);
+  background-color: #140d22;
+  background-image: var(--wv2-card-back-url);
+  background-size: cover;
+  background-position: center;
+  transform: translate(-8px, -6px) rotate(-5.5deg);
+  box-shadow: 0 5px 12px rgba(0, 0, 0, 0.78);
 }
 
 .wv2-cat-gear.is-stacked .wv2-cat-gear-face::after {
-  border: 1px solid rgba(236, 194, 106, 0.44);
-  background: linear-gradient(180deg, #32224d 0%, #19102b 100%);
-  transform: translate(4px, -2px) rotate(4.2deg);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.72);
+  border: 1px solid rgba(236, 194, 106, 0.48);
+  background-color: #19102b;
+  background-image: var(--wv2-card-back-url);
+  background-size: cover;
+  background-position: center;
+  transform: translate(5px, -2px) rotate(4.2deg);
+  box-shadow: 0 5px 12px rgba(0, 0, 0, 0.74);
 }
 
 .wv2-cat-gear.is-stacked .wv2-cat-gear-face > * {
@@ -2575,8 +2592,9 @@
 }
 
 .wv2-stack-badge.is-gear-count {
-  top: 6px;
-  left: 6px;
+  top: -11px;
+  left: -11px;
+  transform: rotate(-5deg);
   pointer-events: none;
 }
 
@@ -2716,17 +2734,23 @@
 }
 
 .wv2-cat-hero.is-stacked .wv2-cat-hero-face::before {
-  border: 1px solid rgba(232, 184, 92, 0.36);
-  background: linear-gradient(180deg, #271b3c 0%, #140d22 100%);
-  transform: translate(-3px, -2px) rotate(-4.2deg);
-  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.65);
+  border: 1px solid rgba(236, 194, 106, 0.62);
+  background-color: #140d22;
+  background-image: var(--wv2-card-back-url);
+  background-size: cover;
+  background-position: center;
+  transform: translate(-8px, -6px) rotate(-5.5deg);
+  box-shadow: 0 5px 12px rgba(0, 0, 0, 0.78);
 }
 
 .wv2-cat-hero.is-stacked .wv2-cat-hero-face::after {
-  border: 1px solid rgba(236, 194, 106, 0.44);
-  background: linear-gradient(180deg, #32224d 0%, #19102b 100%);
-  transform: translate(4px, -2px) rotate(4.6deg);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.72);
+  border: 1px solid rgba(236, 194, 106, 0.48);
+  background-color: #19102b;
+  background-image: var(--wv2-card-back-url);
+  background-size: cover;
+  background-position: center;
+  transform: translate(5px, -2px) rotate(4.2deg);
+  box-shadow: 0 5px 12px rgba(0, 0, 0, 0.74);
 }
 
 .wv2-cat-hero.is-stacked .wv2-cat-hero-face > * {
@@ -2737,9 +2761,9 @@
 .wv2-stack-badge,
 .wv2-group-peek-pill {
   position: absolute;
-  top: 26px;
-  left: 5px;
-  z-index: 8;
+  top: -11px;
+  left: -11px;
+  z-index: 10;
   padding: 2px 8px;
   border-radius: 999px;
   border: 1px solid #f8d47c;
@@ -2748,12 +2772,16 @@
   font-size: 11px;
   font-weight: 900;
   cursor: pointer;
-  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.8);
+  transform: rotate(-5deg);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.85);
 }
 
 .wv2-group-peek-pill {
-  top: 48px;
-  background: rgba(22, 14, 38, 0.92);
+  top: -10px;
+  left: auto;
+  right: 30px;
+  transform: none;
+  background: rgba(22, 14, 38, 0.94);
   color: #ffe8a8;
   border-color: rgba(246, 206, 112, 0.62);
   font-size: 10px;
@@ -2762,18 +2790,22 @@
 
 .wv2-power-tag {
   position: absolute;
-  top: 5px;
-  left: 5px;
-  z-index: 8;
+  top: -9px;
+  left: 4px;
+  z-index: 9;
   padding: 2px 7px;
   border-radius: 999px;
-  background: rgba(12, 8, 22, 0.92);
+  background: rgba(12, 8, 22, 0.94);
   border: 1px solid rgba(246, 206, 112, 0.68);
   color: #ffe8a8;
   font-size: 10.5px;
   font-weight: 800;
   pointer-events: none;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.85);
+}
+
+.wv2-cat-hero.is-stacked .wv2-power-tag {
+  left: 30px;
 }
 
 /* HERO STACK / GROUP POWER COMPARISON MODAL */

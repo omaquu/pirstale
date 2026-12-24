@@ -933,7 +933,10 @@ export default function WorkshopV2({
     + (filter === 'heroes' && slotFilter === 'all' ? 0 : sortedItems.length)
 
   return (
-    <div className="wv2-root">
+    <div
+      className="wv2-root"
+      style={{ ['--wv2-card-back-url' as string]: `url("${basePath}cards/nyx/usvavala/reverse.webp")` }}
+    >
       {/* TOP HEADER BAR */}
       <header className="wv2-topbar">
         <div className="wv2-brand">

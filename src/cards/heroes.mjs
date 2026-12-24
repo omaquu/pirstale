@@ -232,7 +232,8 @@ export function heroUltimateOf(name) {
   if (ult) return { ...heroUltimates[ult.template], ...ult }
   return heroUltimates[name] ?? heroUltimates.Nyx
 }
-/** @type {{ id: string, name: string, tier: number, prefix: number, suffix: number, skill: string, affinity: string, lore?: string, packId?: string, upgradeLevel?: number }} */
+/** @typedef {{ attack: number, shield: number, vitality: number, critical: number, speed: number, heal: number }} UpgradeStatTotals */
+/** @type {{ id: string, name: string, tier: number, prefix: number, suffix: number, skill: string, affinity: string, lore?: string, packId?: string, upgradeLevel?: number, upgradeStats?: Partial<UpgradeStatTotals> }} */
 export const starterHero = {
   id: 'starter',
   name: 'Nyx',
@@ -311,32 +312,110 @@ export function drawHero(id, random = Math.random, rarityFind = 0, pack, rules) 
     skill: tier >= 4 ? (random() < 0.5 ? 'nova' : 'aura') : '',
   }
 }
-// Tier-scaled upgrade bonuses per step so higher rarities always keep the edge when maxed:
-// Common (+4 max): +4 atk, +4 shd, +12 HP, +4% crit, +1 spd
-// Uncommon (+3 max): +6 atk, +3 shd, +15 HP, +6% crit, +1 spd
-// Rare (+2 max): +6 atk, +4 shd, +18 HP, +6% crit, +1 spd
-// Epic (+1 max): +7 atk, +5 shd, +20 HP, +7% crit, +2 spd
-const UPGRADE_STEP_BONUSES = {
-  0: { attack: 1, shield: 1, vitality: 3, critical: 1, heal: 1 },
-  1: { attack: 2, shield: 1, vitality: 5, critical: 2, heal: 2 },
-  2: { attack: 3, shield: 2, vitality: 9, critical: 3, heal: 2 },
-  3: { attack: 7, shield: 5, vitality: 20, critical: 7, heal: 3 },
+// Fallback averages for legacy upgraded cards without rolled hero.upgradeStats
+const UPGRADE_STEP_FALLBACK = {
+  0: { attack: 1.5, shield: 1, vitality: 4.5, critical: 1, heal: 1 },
+  1: { attack: 2.5, shield: 1.5, vitality: 7, critical: 1.5, heal: 2 },
+  2: { attack: 4, shield: 2, vitality: 11, critical: 2.5, heal: 2.5 },
+  3: { attack: 8, shield: 5, vitality: 25, critical: 6, heal: 4 },
+}
+
+// Dynamic per-upgrade roll ranges — higher rarities have fewer upgrade chances so their roll range & ceiling are much bigger!
+export const UPGRADE_STAT_RANGES = {
+  0: { vitality: [2, 7], attack: [0, 3], shield: [0, 2], critical: [0, 2], speed: [0, 1], speedChance: 0.35, heal: [0, 2], nonHealerHealChance: 0.15 },
+  1: { vitality: [4, 10], attack: [0, 4], shield: [0, 3], critical: [0, 3], speed: [0, 1], speedChance: 0.5, heal: [0, 3], nonHealerHealChance: 0.2 },
+  2: { vitality: [7, 16], attack: [1, 6], shield: [0, 5], critical: [0, 5], speed: [0, 2], speedChance: 0.65, heal: [1, 4], nonHealerHealChance: 0.25 },
+  3: { vitality: [15, 32], attack: [3, 11], shield: [1, 7], critical: [2, 9], speed: [1, 3], speedChance: 1.0, heal: [2, 6], nonHealerHealChance: 0.35 },
+}
+
+// Native apex bonuses for Legendary (tier 4) & Unique (tier 5) so they are NEVER outscaled by upgraded Common/Rare/Epic!
+const APEX_TIER_BONUSES = {
+  4: { attack: 11, shield: 7, vitality: 32, critical: 9, speed: 2, heal: 4 },
+  5: { attack: 16, shield: 10, vitality: 44, critical: 13, speed: 3, heal: 6 },
+}
+
+export function upgradeStatRangesFor(hero = starterHero) {
+  const baseTier = Number(hero?.tier ?? 0)
+  const cfg = UPGRADE_STAT_RANGES[baseTier]
+  if (!cfg) return null
+  const isHealer = heroAffinityOf(hero) === 'Parantaja'
+  return {
+    vitality: cfg.vitality,
+    attack: cfg.attack,
+    shield: cfg.shield,
+    critical: cfg.critical,
+    speed: cfg.speed,
+    heal: isHealer ? cfg.heal : [0, 1],
+  }
+}
+
+function randInt(min, max, random) {
+  return min + Math.floor(random() * (max - min + 1))
+}
+
+/** Roll dynamic RPG stat gains for a single successful upgrade step (allowing e.g. +3 atk, +0 shield, +0% crit, +6 HP). */
+export function rollUpgradeStatGain(hero = starterHero, random = Math.random) {
+  const baseTier = Number(hero?.tier ?? 0)
+  const cfg = UPGRADE_STAT_RANGES[baseTier]
+  if (!cfg) return { attack: 0, shield: 0, vitality: 0, critical: 0, speed: 0, heal: 0 }
+  const isHealer = heroAffinityOf(hero) === 'Parantaja'
+
+  const vitality = randInt(cfg.vitality[0], cfg.vitality[1], random)
+  let attack = randInt(cfg.attack[0], cfg.attack[1], random)
+  const shield = randInt(cfg.shield[0], cfg.shield[1], random)
+  const critical = randInt(cfg.critical[0], cfg.critical[1], random)
+  const speed = random() < cfg.speedChance ? randInt(Math.max(1, cfg.speed[0]), cfg.speed[1], random) : 0
+  const heal = isHealer
+    ? randInt(cfg.heal[0], cfg.heal[1], random)
+    : (random() < cfg.nonHealerHealChance ? 1 : 0)
+
+  // Guarantee at least one non-HP combat stat rolls > 0 so a successful forge never feels empty
+  if (attack === 0 && shield === 0 && critical === 0 && speed === 0 && heal === 0) {
+    attack = Math.max(1, Math.min(cfg.attack[1], 1))
+  }
+  return { attack, shield, vitality, critical, speed, heal }
+}
+
+export function addUpgradeStats(prev, gain) {
+  const a = prev ?? {}
+  const b = gain ?? {}
+  return {
+    attack: Math.max(0, Math.round(Number(a.attack ?? 0) + Number(b.attack ?? 0))),
+    shield: Math.max(0, Math.round(Number(a.shield ?? 0) + Number(b.shield ?? 0))),
+    vitality: Math.max(0, Math.round(Number(a.vitality ?? 0) + Number(b.vitality ?? 0))),
+    critical: Math.max(0, Math.round(Number(a.critical ?? 0) + Number(b.critical ?? 0))),
+    speed: Math.max(0, Math.round(Number(a.speed ?? 0) + Number(b.speed ?? 0))),
+    heal: Math.max(0, Math.round(Number(a.heal ?? 0) + Number(b.heal ?? 0))),
+  }
 }
 
 export function heroUpgradeBonus(hero = starterHero) {
   const baseTier = Number(hero?.tier ?? 0)
   const upgradeLvl = Math.max(0, Math.min(Math.max(0, 4 - baseTier), Math.floor(Number(hero?.upgradeLevel ?? 0) || 0)))
-  const step = UPGRADE_STEP_BONUSES[baseTier]
-  if (!upgradeLvl || !step) return { level: 0, attack: 0, shield: 0, vitality: 0, critical: 0, speed: 0, heal: 0 }
+  if (!upgradeLvl) return { level: 0, attack: 0, shield: 0, vitality: 0, critical: 0, speed: 0, heal: 0 }
+  const custom = hero?.upgradeStats
+  if (custom && typeof custom === 'object') {
+    return {
+      level: upgradeLvl,
+      attack: Math.max(0, Number(custom.attack ?? 0) || 0),
+      shield: Math.max(0, Number(custom.shield ?? 0) || 0),
+      vitality: Math.max(0, Number(custom.vitality ?? 0) || 0),
+      critical: Math.max(0, Number(custom.critical ?? 0) || 0),
+      speed: Math.max(0, Number(custom.speed ?? 0) || 0),
+      heal: Math.max(0, Number(custom.heal ?? 0) || 0),
+    }
+  }
+  const step = UPGRADE_STEP_FALLBACK[baseTier]
+  if (!step) return { level: upgradeLvl, attack: 0, shield: 0, vitality: 0, critical: 0, speed: 0, heal: 0 }
   const speed = baseTier === 3 ? 2 : (upgradeLvl >= 2 ? 1 : 0)
   return {
     level: upgradeLvl,
-    attack: upgradeLvl * step.attack,
-    shield: upgradeLvl * step.shield,
-    vitality: upgradeLvl * step.vitality,
-    critical: upgradeLvl * step.critical,
+    attack: Math.round(upgradeLvl * step.attack),
+    shield: Math.round(upgradeLvl * step.shield),
+    vitality: Math.round(upgradeLvl * step.vitality),
+    critical: Math.round(upgradeLvl * step.critical),
     speed,
-    heal: heroAffinityOf(hero) === 'Parantaja' ? upgradeLvl * step.heal : 0,
+    heal: heroAffinityOf(hero) === 'Parantaja' ? Math.round(upgradeLvl * step.heal) : 0,
   }
 }
 
@@ -346,6 +425,15 @@ export function heroBonuses(hero = starterHero) {
   const magnitude = baseTier + 1
   if (prefixes[hero?.prefix]) mods[prefixes[hero.prefix].stat] += magnitude
   if (suffixes[hero?.suffix]) mods[suffixes[hero.suffix].stat] += magnitude
+  const apex = APEX_TIER_BONUSES[baseTier]
+  if (apex) {
+    mods.attack += apex.attack
+    mods.shield += apex.shield
+    mods.vitality += apex.vitality
+    mods.critical += apex.critical
+    mods.speed += apex.speed
+    if (heroAffinityOf(hero) === 'Parantaja') mods.heal += apex.heal
+  }
   const up = heroUpgradeBonus(hero)
   if (up.level > 0) {
     mods.attack += up.attack
@@ -374,7 +462,15 @@ export function heroTraits(hero = starterHero) {
   const labels = { attack: 'hyökkäys', shield: 'suoja', vitality: 'HP', heal: 'parannus', critical: 'kriittinen %', speed: 'nopeus' }
   const mods = [prefixes[hero?.prefix], suffixes[hero?.suffix]].filter(Boolean).map((p) => p.name + ' +' + m + ' ' + labels[p.stat])
   if (up.level > 0) {
-    mods.push(`Päivitetty +${up.level} · +${up.attack} hyökk · +${up.shield} suoja · +${up.vitality} HP · +${up.critical}% kritti · +${up.level} varustepaikka`)
+    const parts = []
+    if (up.vitality > 0) parts.push(`+${up.vitality} HP`)
+    if (up.attack > 0) parts.push(`+${up.attack} hyökk`)
+    if (up.shield > 0) parts.push(`+${up.shield} suoja`)
+    if (up.critical > 0) parts.push(`+${up.critical}% kritti`)
+    if (up.speed > 0) parts.push(`+${up.speed} nop`)
+    if (up.heal > 0) parts.push(`+${up.heal} par`)
+    parts.push(`+${up.level} varustepaikka`)
+    mods.push(`Päivitetty +${up.level} · ${parts.join(' · ')}`)
   }
   if (hero?.skill === 'nova') mods.push('Tähtinova · joka kolmas isku +' + (12 + hero.tier * 2) + ' vahinkoa')
   if (hero?.skill === 'aura') mods.push('Aamukehä · jatkuva suoja +' + (4 + hero.tier))

@@ -127,6 +127,30 @@ export function upgradeSuccessChance(baseTier = 0, nextUpgradeStep = 1) {
   return row[Math.max(0, Math.floor(Number(nextUpgradeStep) || 1) - 1)] ?? 0
 }
 
+/** Dynamic estimate range around base chance: up to ±5% on higher chances, proportional ±2% on low chances (e.g. 6% -> 4–8%). */
+export function upgradeChanceRange(baseTier = 0, nextUpgradeStep = 1) {
+  const base = upgradeSuccessChance(baseTier, nextUpgradeStep)
+  if (base <= 0) return { base: 0, min: 0, max: 0, spread: 0 }
+  const spread = Math.max(2, Math.min(5, Math.round(base * 0.28)))
+  return {
+    base,
+    spread,
+    min: Math.max(2, base - spread),
+    max: Math.min(95, base + spread),
+  }
+}
+
+/** Secret hidden dice roll adding dynamic variance (-spread..+spread) when the player clicks forge. */
+export function rollDynamicUpgradeChance(baseTier = 0, nextUpgradeStep = 1, random = Math.random) {
+  const { base, min, max, spread } = upgradeChanceRange(baseTier, nextUpgradeStep)
+  if (base <= 0) return { base: 0, effective: 0, delta: 0 }
+  // Two-die triangular distribution so mid shifts are common and ±spread high/low rolls feel exciting
+  const u = (random() + random()) / 2
+  const delta = Math.round((u * 2 - 1) * spread)
+  const effective = Math.max(min, Math.min(max, base + delta))
+  return { base, effective, delta: effective - base }
+}
+
 /**
  * Next equipment slot unlocked by upgrading this hero once more, or null if maxed.
  * @param {{ tier?: number, upgradeLevel?: number } | null | undefined} hero

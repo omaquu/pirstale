@@ -539,6 +539,14 @@ export type BossOutcomeStat = {
   lastOutcome?: 'boss' | 'party'
   lastAt?: number
 }
+export type UpgradeStatGain = {
+  attack: number
+  shield: number
+  vitality: number
+  critical: number
+  speed: number
+  heal: number
+}
 export type PendingUpgrade = {
   id: string
   targetId: string
@@ -546,6 +554,7 @@ export type PendingUpgrade = {
   baseTier: number
   prevLevel: number
   nextStep: number
+  baseChance?: number
   chance: number
   cost: number
   unlockedSlot: string | null
@@ -555,6 +564,7 @@ export type PendingUpgrade = {
   durationMs: number
   ready: boolean
   succeeded?: boolean
+  rolledStats?: UpgradeStatGain | null
   sacrificeSnapshot?: {
     hero: typeof starterHero
     draft: Draft

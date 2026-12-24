@@ -94,7 +94,7 @@ import {
   WORLD_MINE_COOLDOWN_MS,
   WORLD_NODE_KINDS,
 } from '../src/player/hideout.mjs'
-import { drawHero, heroUltimateOf, lilithHero, starterHero, tiers } from '../src/cards/heroes.mjs'
+import { addUpgradeStats, drawHero, heroUltimateOf, lilithHero, rollUpgradeStatGain, starterHero, tiers } from '../src/cards/heroes.mjs'
 import { fixedHero, usvavala, usvaPack } from '../src/cards/usvavala.mjs'
 import { readAppearance, sameAppearance } from '../src/cards/appearance.mjs'
 import {
@@ -116,6 +116,7 @@ import {
   practiceMaxHealth,
   rarity,
   readDraft,
+  rollDynamicUpgradeChance,
   slotLabels,
   starterDraft,
   ultGainCrit,
@@ -493,6 +494,7 @@ function sanitizePendingUpgrade(raw, now = Date.now()) {
     baseTier: Number(raw.baseTier ?? 0),
     prevLevel: Number(raw.prevLevel ?? 0),
     nextStep: Number(raw.nextStep ?? 1),
+    baseChance: Number(raw.baseChance ?? raw.chance ?? 0),
     chance: Number(raw.chance ?? 0),
     cost: Number(raw.cost ?? 1),
     unlockedSlot: raw.unlockedSlot ?? null,
@@ -501,7 +503,7 @@ function sanitizePendingUpgrade(raw, now = Date.now()) {
     completesAt,
     durationMs: Number(raw.durationMs ?? 0),
     ready,
-    ...(ready ? { succeeded: Boolean(raw.succeeded) } : {}),
+    ...(ready ? { succeeded: Boolean(raw.succeeded), rolledStats: raw.rolledStats ?? null } : {}),
     sacrificeSnapshot: raw.sacrificeSnapshot ?? null,
   }
 }
@@ -4212,7 +4214,9 @@ export function createWorkshopEngine({
       }
       const nextStep = prevLevel + 1
       const cost = upgradeSlotCostCoins(nextStep)
-      const chance = upgradeSuccessChance(baseTier, nextStep)
+      const chanceRoll = rollDynamicUpgradeChance(baseTier, nextStep)
+      const baseChance = chanceRoll.base
+      const chance = chanceRoll.effective
       const durationMs = upgradeDurationMs(nextStep)
       const unlockedSlot = nextUnlockedSlotFor(target.hero)
       const currentGold = roundGold(profile.gold ?? 0)
@@ -4222,6 +4226,7 @@ export function createWorkshopEngine({
       const nextGold = roundGold(Math.max(0, currentGold - cost))
       const roll = Math.random() * 100
       const succeeded = roll < chance
+      const rolledStats = succeeded ? rollUpgradeStatGain(target.hero) : null
       const slotName = unlockedSlot ? slotLabels[unlockedSlot] : null
       const remainingHeroes = profile.heroes.filter((r) => r.hero.id !== input.sacrificeId)
       const nextActive = profile.active === input.sacrificeId ? input.targetId : profile.active
@@ -4234,6 +4239,7 @@ export function createWorkshopEngine({
         baseTier,
         prevLevel,
         nextStep,
+        baseChance,
         chance,
         cost,
         unlockedSlot,
@@ -4242,6 +4248,7 @@ export function createWorkshopEngine({
         completesAt: now + durationMs,
         durationMs,
         succeeded,
+        rolledStats,
         sacrificeSnapshot: {
           hero: sacrifice.hero,
           draft: sacrifice.draft,
@@ -4285,9 +4292,14 @@ export function createWorkshopEngine({
       const newLevel = succeeded ? nextStep : prevLevel
       const slotName = pending.unlockedSlotLabel ?? (pending.unlockedSlot ? slotLabels[pending.unlockedSlot] : null)
 
+      const rolledStats = succeeded ? (pending.rolledStats ?? rollUpgradeStatGain({ tier: pending.baseTier, affinity: 'Taikuri' })) : null
       const updatedHeroes = profile.heroes.map((r) => {
         if (r.hero.id !== pending.targetId || !succeeded) return r
-        const nextHero = { ...r.hero, upgradeLevel: newLevel }
+        const nextHero = {
+          ...r.hero,
+          upgradeLevel: newLevel,
+          upgradeStats: addUpgradeStats(r.hero.upgradeStats, rolledStats),
+        }
         return {
           ...r,
           hero: nextHero,
@@ -4325,6 +4337,7 @@ export function createWorkshopEngine({
           cost: Number(pending.cost ?? 1),
           unlockedSlot: pending.unlockedSlot ?? null,
           unlockedSlotLabel: slotName,
+          rolledStats,
         },
       })
     }

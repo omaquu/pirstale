@@ -8,11 +8,14 @@ import {
   canEquipSlot,
   cardStats,
   maxGearSlotsForTier,
+  rollDynamicUpgradeChance,
   starterDraft,
+  upgradeChanceRange,
   upgradeDurationMs,
   upgradeSlotCostCoins,
   upgradeSuccessChance,
 } from '../src/cards/equipment.mjs'
+import { rollUpgradeStatGain } from '../src/cards/heroes.mjs'
 
 const SECRET = 'test-upgrade-secret-123456'
 const b64u = (bytes) => Buffer.from(bytes).toString('base64').replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_')
@@ -70,14 +73,31 @@ test('upgrade chances scale down by tier & step, costs are 1/2/3/4 gold, duratio
   assert.ok(up1Stats.vitality > baseStats.vitality)
   assert.ok(up1Stats.shield > baseStats.shield)
 
-  // Maxed Common (+4) must NEVER overtake maxed Rare (+2) or Epic (+1)!
+  // Dynamic chance range varies ±5% on 50% and ±2% on 6%
+  assert.deepEqual(upgradeChanceRange(0, 1), { base: 50, spread: 5, min: 45, max: 55 })
+  assert.deepEqual(upgradeChanceRange(0, 4), { base: 6, spread: 2, min: 4, max: 8 })
+  const lowRoll = rollDynamicUpgradeChance(0, 1, () => 0.0)
+  const highRoll = rollDynamicUpgradeChance(0, 1, () => 0.999)
+  assert.equal(lowRoll.effective, 45)
+  assert.equal(highRoll.effective, 55)
+
+  // Dynamic stat rolls vary (e.g. can hit 0 shield/crit on low roll, much bigger ceiling on Rare/Epic!)
+  const commonLow = rollUpgradeStatGain({ id: 'v', name: 'Vaski', tier: 0, affinity: 'Taikuri', skill: '' }, () => 0.0)
+  const epicHigh = rollUpgradeStatGain({ id: 'k', name: 'Kaiku', tier: 3, affinity: 'Taikuri', skill: '' }, () => 0.999)
+  assert.equal(commonLow.shield, 0)
+  assert.ok(commonLow.vitality >= 2)
+  assert.ok(epicHigh.vitality >= 25 && epicHigh.attack >= 10)
+
+  // Maxed Common (+4) < Rare (+2) < Epic (+1) < Legendary (native) < Unique (native)!
   const vaskiMax = cardStats({ ...starterDraft, hero: { id: 'v', name: 'Vaski', tier: 0, affinity: 'Taikuri', skill: '', prefix: 0, suffix: -1, upgradeLevel: 4 } })
   const sointuMax = cardStats({ ...starterDraft, hero: { id: 's', name: 'Sointu', tier: 2, affinity: 'Taikuri', skill: '', prefix: 0, suffix: 1, upgradeLevel: 2 } })
   const kaikuMax = cardStats({ ...starterDraft, hero: { id: 'k', name: 'Kaiku', tier: 3, affinity: 'Taikuri', skill: '', prefix: 0, suffix: 1, upgradeLevel: 1 } })
-  assert.ok(vaskiMax.attack < sointuMax.attack && sointuMax.attack < kaikuMax.attack)
-  assert.ok(vaskiMax.vitality < sointuMax.vitality && sointuMax.vitality < kaikuMax.vitality)
-  assert.ok(vaskiMax.critical < sointuMax.critical && sointuMax.critical < kaikuMax.critical)
-  assert.ok(kaikuMax.doubleAttack > sointuMax.doubleAttack)
+  const otavaLeg = cardStats({ ...starterDraft, hero: { id: 'o', name: 'Otava', tier: 4, affinity: 'Parantaja', skill: 'aura', prefix: 0, suffix: 1 } })
+  const hallaUnq = cardStats({ ...starterDraft, hero: { id: 'h', name: 'Halla', tier: 5, affinity: 'Taikuri', skill: 'nova', prefix: 0, suffix: 1 } })
+  assert.ok(vaskiMax.attack < sointuMax.attack && sointuMax.attack < kaikuMax.attack && kaikuMax.attack < otavaLeg.attack && otavaLeg.attack < hallaUnq.attack)
+  assert.ok(vaskiMax.vitality < sointuMax.vitality && sointuMax.vitality < kaikuMax.vitality && kaikuMax.vitality < otavaLeg.vitality)
+  assert.ok(vaskiMax.critical < sointuMax.critical && sointuMax.critical < kaikuMax.critical && kaikuMax.critical < otavaLeg.critical && otavaLeg.critical < hallaUnq.critical)
+  assert.ok(kaikuMax.doubleAttack < otavaLeg.doubleAttack && otavaLeg.doubleAttack < hallaUnq.doubleAttack)
 })
 
 test('upgrade_hero enforces same hero & rarity, consumes sacrifice + gold, and unlocks slot on success', async () => {
@@ -187,6 +207,7 @@ test('upgrade_hero enforces same hero & rarity, consumes sacrifice + gold, and u
     const upgraded = body.heroes.find((r) => r.hero.id === h1.id)
     assert.equal(upgraded.hero.tier, 0)
     assert.equal(upgraded.hero.upgradeLevel, 1)
+    assert.ok(upgraded.hero.upgradeStats && upgraded.hero.upgradeStats.vitality >= 2)
     // Previously attached weapon & gear MUST be preserved!
     assert.equal(upgraded.draft.weapon, 'wand')
     assert.equal(upgraded.draft.parts.clothing, 'hoodie')

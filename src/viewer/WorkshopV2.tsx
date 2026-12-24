@@ -18,13 +18,14 @@ import {
   rarity,
   readDraft,
   slotLabels,
+  upgradeChanceRange,
   upgradeDurationMs,
   upgradeSlotCostCoins,
   upgradeSuccessChance,
   weaponCards,
   type Draft,
 } from '../cards/equipment.mjs'
-import { tiers } from '../cards/heroes.mjs'
+import { addUpgradeStats, tiers, upgradeStatRangesFor } from '../cards/heroes.mjs'
 import { isBrowserLocalTable, workshopFetch } from '../cards/practice'
 import { isTwitchExtension } from '../cards/twitch'
 import { playerSession } from '../player/account'
@@ -155,6 +156,8 @@ export default function WorkshopV2({
   const nextUpgradeStep = curUpgradeLevel + 1
   const upgradeCost = upgradeSlotCostCoins(nextUpgradeStep)
   const upgradeChance = canUpgradeMore ? upgradeSuccessChance(baseTier, nextUpgradeStep) : 0
+  const chanceRange = canUpgradeMore ? upgradeChanceRange(baseTier, nextUpgradeStep) : { base: 0, min: 0, max: 0, spread: 0 }
+  const statRanges = activeRow && canUpgradeMore ? upgradeStatRangesFor(activeRow.hero) : null
   const upgradeDuration = upgradeDurationMs(nextUpgradeStep)
   const nextSlotKey = activeRow ? nextUnlockedSlotFor(activeRow.hero) : null
   const nextSlotLabel = nextSlotKey ? slotLabels[nextSlotKey] : null
@@ -170,9 +173,6 @@ export default function WorkshopV2({
     () => (upgradedPreviewDraft ? assembleCard(upgradedPreviewDraft, activeCondition) : null),
     [upgradedPreviewDraft, activeCondition],
   )
-
-  const curStats = activeCard?.stats
-  const nextStats = upgradedPreviewCard?.stats
 
   const balance = state?.gold ?? 0
   const tierMaxUses = activeRow ? maxUsesForTier(activeRow.hero.tier) : Infinity
@@ -693,7 +693,19 @@ export default function WorkshopV2({
                 : null
               const targetBaseCard = targetRow ? assembleCard(targetRow.draft, targetRow.condition) : null
               const targetUpgradedCard = targetRow
-                ? assembleCard({ ...targetRow.draft, hero: { ...targetRow.hero, upgradeLevel: pendingUpgrade.nextStep } }, targetRow.condition)
+                ? assembleCard(
+                  {
+                    ...targetRow.draft,
+                    hero: {
+                      ...targetRow.hero,
+                      upgradeLevel: pendingUpgrade.nextStep,
+                      ...(pendingUpgrade.rolledStats
+                        ? { upgradeStats: addUpgradeStats(targetRow.hero.upgradeStats, pendingUpgrade.rolledStats) }
+                        : {}),
+                    },
+                  },
+                  targetRow.condition,
+                )
                 : null
               const pctDone = pendingUpgrade.durationMs > 0
                 ? Math.max(0, Math.min(100, Math.round(((pendingUpgrade.durationMs - pendingRemainingMs) / pendingUpgrade.durationMs) * 100)))
@@ -730,7 +742,12 @@ export default function WorkshopV2({
                       <div className="wv2-forge-progress-fill" style={{ width: `${pctDone}%` }} />
                     </div>
                     <p className="wv2-forge-hint">
-                      Onnistumismahdollisuus <b>{pendingUpgrade.chance}%</b> · Avaa paikan <b>{pendingUpgrade.unlockedSlotLabel ?? 'uusi slotti'}</b>.<br />
+                      Onnistumismahdollisuus:{' '}
+                      <b className={pendingUpgrade.baseChance && pendingUpgrade.chance > pendingUpgrade.baseChance ? 'wv2-lucky-chance' : ''}>
+                        {pendingUpgrade.baseChance && pendingUpgrade.chance > pendingUpgrade.baseChance ? '✨ ' : ''}
+                        {pendingUpgrade.chance}%
+                      </b>
+                      {' '}· Avaa paikan <b>{pendingUpgrade.unlockedSlotLabel ?? 'uusi slotti'}</b>.<br />
                       Taonta jatkuu taustalla — lopputulos paljastuu animaationa kun palaat Korttipajaan ajan päätyttyä!
                     </p>
                   </div>
@@ -754,6 +771,16 @@ export default function WorkshopV2({
                         </div>
                       )}
                     </div>
+                    {pendingUpgrade.rolledStats && (
+                      <div className="wv2-result-deltas is-rolled">
+                        <span>HP <b>+{pendingUpgrade.rolledStats.vitality}</b></span>
+                        <span>Hyökk <b>+{pendingUpgrade.rolledStats.attack}</b></span>
+                        <span>Suoja <b>+{pendingUpgrade.rolledStats.shield}</b></span>
+                        <span>Kritti <b>+{pendingUpgrade.rolledStats.critical}%</b></span>
+                        {pendingUpgrade.rolledStats.speed > 0 && <span>Nop <b>+{pendingUpgrade.rolledStats.speed}</b></span>}
+                        {pendingUpgrade.rolledStats.heal > 0 && <span>Par <b>+{pendingUpgrade.rolledStats.heal}</b></span>}
+                      </div>
+                    )}
                     <p className="wv2-reveal-summary is-win">
                       <b>{pendingUpgrade.heroName} +{pendingUpgrade.nextStep}</b> on valmis!
                       {pendingUpgrade.unlockedSlotLabel && <> Avattu uusi varustepaikka: <b>{pendingUpgrade.unlockedSlotLabel}</b>.</>}
@@ -877,40 +904,49 @@ export default function WorkshopV2({
                     </div>
                   </div>
 
-                  {/* Animated glowing SVG energy curves + traveling light orbs connecting inputs -> result */}
+                  {/* Always-glowing animated golden/violet SVG energy curves + traveling light orbs */}
                   <svg className={`wv2-fusion-arcs ${selectedSacrifice ? 'is-active' : ''}`} viewBox="0 0 90 300" aria-hidden="true">
                     <defs>
                       <linearGradient id="wv2GoldArc" x1="0%" y1="0%" x2="100%" y2="0%">
-                        <stop offset="0%" stopColor="#66b8ff" />
-                        <stop offset="100%" stopColor="#f4cb6e" />
+                        <stop offset="0%" stopColor="#f6cc6c" />
+                        <stop offset="55%" stopColor="#ffeaa6" />
+                        <stop offset="100%" stopColor="#f4b84a" />
                       </linearGradient>
                       <linearGradient id="wv2VioletArc" x1="0%" y1="0%" x2="100%" y2="0%">
-                        <stop offset="0%" stopColor="#c57bff" />
-                        <stop offset="100%" stopColor="#f4cb6e" />
+                        <stop offset="0%" stopColor="#d088ff" />
+                        <stop offset="55%" stopColor="#f3c4ff" />
+                        <stop offset="100%" stopColor="#f6cc6c" />
                       </linearGradient>
-                      <filter id="wv2Glow" x="-40%" y="-40%" width="180%" height="180%">
-                        <feGaussianBlur stdDeviation="3" result="blur" />
+                      <filter id="wv2Glow" x="-60%" y="-60%" width="220%" height="220%">
+                        <feGaussianBlur stdDeviation="3.4" result="blur" />
                         <feMerge>
                           <feMergeNode in="blur" />
                           <feMergeNode in="SourceGraphic" />
                         </feMerge>
                       </filter>
                     </defs>
-                    <path id="wv2TopCurve" d="M 4 72 C 48 72, 42 145, 86 145" fill="none" stroke="url(#wv2GoldArc)" strokeWidth="2.5" strokeDasharray={selectedSacrifice ? undefined : '4 4'} opacity={selectedSacrifice ? 0.92 : 0.48} />
-                    <path id="wv2BotCurve" d="M 4 228 C 48 228, 42 155, 86 155" fill="none" stroke="url(#wv2VioletArc)" strokeWidth="2.5" strokeDasharray={selectedSacrifice ? undefined : '4 4'} opacity={selectedSacrifice ? 0.92 : 0.48} />
+                    {/* Soft outer aura glow strokes */}
+                    <path d="M 4 72 C 48 72, 42 145, 86 145" fill="none" stroke="#f6c85e" strokeWidth={selectedSacrifice ? 6 : 4} opacity={selectedSacrifice ? 0.34 : 0.18} filter="url(#wv2Glow)" />
+                    <path d="M 4 228 C 48 228, 42 155, 86 155" fill="none" stroke="#c87eff" strokeWidth={selectedSacrifice ? 6 : 4} opacity={selectedSacrifice ? 0.34 : 0.18} filter="url(#wv2Glow)" />
+                    {/* Core luminous golden & violet energy lines */}
+                    <path id="wv2TopCurve" d="M 4 72 C 48 72, 42 145, 86 145" fill="none" stroke="url(#wv2GoldArc)" strokeWidth={selectedSacrifice ? 2.8 : 2.2} opacity={selectedSacrifice ? 0.96 : 0.72} filter="url(#wv2Glow)" />
+                    <path id="wv2BotCurve" d="M 4 228 C 48 228, 42 155, 86 155" fill="none" stroke="url(#wv2VioletArc)" strokeWidth={selectedSacrifice ? 2.8 : 2.2} opacity={selectedSacrifice ? 0.96 : 0.72} filter="url(#wv2Glow)" />
+                    {/* Continuous animated light pulses + traveling spark motes */}
+                    <path className="wv2-arc-pulse" d="M 4 72 C 48 72, 42 145, 86 145" fill="none" stroke="#fff6d2" strokeWidth={selectedSacrifice ? 2.8 : 1.8} filter="url(#wv2Glow)" />
+                    <path className="wv2-arc-pulse is-bot" d="M 4 228 C 48 228, 42 155, 86 155" fill="none" stroke="#f5d5ff" strokeWidth={selectedSacrifice ? 2.8 : 1.8} filter="url(#wv2Glow)" />
+                    <circle r={selectedSacrifice ? 4.4 : 3.2} fill="#fff4c4" filter="url(#wv2Glow)">
+                      <animateMotion dur={selectedSacrifice ? '1.8s' : '2.8s'} repeatCount="indefinite" path="M 4 72 C 48 72, 42 145, 86 145" />
+                    </circle>
+                    <circle r={selectedSacrifice ? 4.4 : 3.2} fill="#f0c8ff" filter="url(#wv2Glow)">
+                      <animateMotion dur={selectedSacrifice ? '1.8s' : '2.8s'} begin="0.9s" repeatCount="indefinite" path="M 4 228 C 48 228, 42 155, 86 155" />
+                    </circle>
                     {selectedSacrifice && (
-                      <>
-                        <path className="wv2-arc-pulse" d="M 4 72 C 48 72, 42 145, 86 145" fill="none" stroke="#fff0be" strokeWidth="2.5" filter="url(#wv2Glow)" />
-                        <path className="wv2-arc-pulse is-bot" d="M 4 228 C 48 228, 42 155, 86 155" fill="none" stroke="#f0c8ff" strokeWidth="2.5" filter="url(#wv2Glow)" />
-                        <circle r="4.2" fill="#fff2bf" filter="url(#wv2Glow)">
-                          <animateMotion dur="2.1s" repeatCount="indefinite" path="M 4 72 C 48 72, 42 145, 86 145" />
-                        </circle>
-                        <circle r="4.2" fill="#e5b3ff" filter="url(#wv2Glow)">
-                          <animateMotion dur="2.1s" begin="0.8s" repeatCount="indefinite" path="M 4 228 C 48 228, 42 155, 86 155" />
-                        </circle>
-                      </>
+                      <circle r="3" fill="#ffe188" filter="url(#wv2Glow)">
+                        <animateMotion dur="1.8s" begin="0.45s" repeatCount="indefinite" path="M 4 72 C 48 72, 42 145, 86 145" />
+                      </circle>
                     )}
-                    <circle className="wv2-arc-node" cx="84" cy="150" r={selectedSacrifice ? 5.5 : 4} fill="#f7d682" filter="url(#wv2Glow)" />
+                    <circle className="wv2-arc-node" cx="84" cy="150" r={selectedSacrifice ? 8.5 : 6.5} fill="rgba(250,210,108,0.28)" filter="url(#wv2Glow)" />
+                    <circle className="wv2-arc-node" cx="84" cy="150" r={selectedSacrifice ? 5 : 4} fill="#fff1bd" filter="url(#wv2Glow)" />
                   </svg>
 
                   {/* Right output: Lopputulos preview */}
@@ -924,12 +960,14 @@ export default function WorkshopV2({
                           <HeroCard card={upgradedPreviewCard} fusion={fusionTick} target={previewRef} />
                         </div>
 
-                        {curStats && nextStats && (
+                        {statRanges && (
                           <div className="wv2-result-deltas">
-                            <span>HP <b>{curStats.vitality} → {nextStats.vitality}</b></span>
-                            <span>Hyökk <b>+{nextStats.attack - curStats.attack}</b></span>
-                            <span>Suoja <b>+{nextStats.shield - curStats.shield}</b></span>
-                            <span>Kritti <b>+{nextStats.critical - curStats.critical}%</b></span>
+                            <span>HP <b>+{statRanges.vitality[0]}–{statRanges.vitality[1]}</b></span>
+                            <span>Hyökk <b>+{statRanges.attack[0]}–{statRanges.attack[1]}</b></span>
+                            <span>Suoja <b>+{statRanges.shield[0]}–{statRanges.shield[1]}</b></span>
+                            <span>Kritti <b>+{statRanges.critical[0]}–{statRanges.critical[1]}%</b></span>
+                            <span>Nop <b>+{statRanges.speed[0]}–{statRanges.speed[1]}</b></span>
+                            <span>Par <b>+{statRanges.heal[0]}–{statRanges.heal[1]}</b></span>
                             {nextSlotLabel && (
                               <span className="is-slot">🔓 Avaa varustepaikan: <b>{nextSlotLabel}</b></span>
                             )}
@@ -951,7 +989,7 @@ export default function WorkshopV2({
                   <div className="wv2-fusion-footer">
                     <div className="wv2-chance-wrap">
                       <div className="wv2-chance-head">
-                        <span>Onnistuminen: <b>{upgradeChance}%</b></span>
+                        <span>Arvio onnistumisesta: <b>~{chanceRange.base}%</b> <em>({chanceRange.min}–{chanceRange.max}%)</em></span>
                         <small>{nextUpgradeStep}. uusi varustepaikka · Rarity pysyy ({tierInfo.label})</small>
                       </div>
                       <div className="wv2-chance-bar">

@@ -1,0 +1,142 @@
+.card-provenance-box {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(226, 186, 106, 0.34);
+  background: linear-gradient(180deg, rgba(24, 16, 40, 0.92), rgba(14, 9, 25, 0.95));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  text-align: left;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.card-provenance-box.is-compact {
+  margin-top: 6px;
+  padding: 8px 10px;
+  gap: 6px;
+  max-width: 340px;
+}
+
+.card-provenance-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.card-provenance-head strong {
+  font-size: 12.5px;
+  color: #ffe6ab;
+  letter-spacing: 0.02em;
+}
+
+.card-provenance-count {
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(236, 193, 107, 0.45);
+  background: rgba(236, 193, 107, 0.14);
+  color: #ffe9b5;
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.card-provenance-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  border: 1px solid rgba(132, 104, 178, 0.28);
+  background: rgba(12, 8, 22, 0.65);
+}
+
+.card-provenance-summary > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.card-provenance-summary span {
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #a995c9;
+}
+
+.card-provenance-summary b {
+  font-size: 12.5px;
+  color: #fff4da;
+  word-break: break-word;
+}
+
+.card-provenance-summary b small {
+  font-weight: 500;
+  color: #cbb8e6;
+}
+
+.card-provenance-summary time {
+  font-size: 10.5px;
+  color: #9e8cb9;
+}
+
+.card-provenance-timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 150px;
+  overflow-y: auto;
+}
+
+.card-provenance-timeline li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  border: 1px solid rgba(124, 96, 168, 0.26);
+  background: rgba(28, 19, 46, 0.62);
+  font-size: 11.5px;
+  color: #dfd0f5;
+}
+
+.card-prov-event {
+  font-weight: 700;
+  color: #ffe3a3;
+}
+
+.card-prov-route {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.card-prov-route b {
+  color: #fff6e2;
+}
+
+.card-prov-price {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(236, 193, 107, 0.16);
+  color: #ffe59e;
+  font-weight: 700;
+  font-size: 11px;
+}
+
+.card-prov-time {
+  font-size: 10.5px;
+  color: #9f8dbb;
+  margin-left: auto;
+}
+
+.card-provenance-original {
+  margin: 0;
+  font-size: 11.5px;
+  color: #b7a4d6;
+}

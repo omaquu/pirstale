@@ -233,7 +233,9 @@ export function heroUltimateOf(name) {
   return heroUltimates[name] ?? heroUltimates.Nyx
 }
 /** @typedef {{ attack: number, shield: number, vitality: number, critical: number, speed: number, heal: number }} UpgradeStatTotals */
-/** @type {{ id: string, name: string, tier: number, prefix: number, suffix: number, skill: string, affinity: string, lore?: string, packId?: string, upgradeLevel?: number, upgradeStats?: Partial<UpgradeStatTotals> }} */
+/** @typedef {{ at: number, event: 'found' | 'buy_now' | 'auction' | 'merchant_sell' | 'merchant_buy', owner: string, from?: string, priceCents?: number, source?: string }} CardProvenanceEntry */
+/** @typedef {{ foundBy: string, foundAt: number, source?: string, currentOwner: string, transfers: number, history: CardProvenanceEntry[] }} CardProvenance */
+/** @type {{ id: string, name: string, tier: number, prefix: number, suffix: number, skill: string, affinity: string, lore?: string, packId?: string, upgradeLevel?: number, upgradeStats?: Partial<UpgradeStatTotals>, provenance?: CardProvenance }} */
 export const starterHero = {
   id: 'starter',
   name: 'Nyx',
@@ -560,4 +562,97 @@ export function heroTraits(hero = starterHero) {
     mods.push(`Aarteenmetsästäjä · +${18 + (hero.tier ?? 0) * 3}% Luuttionni · +${16 + (hero.tier ?? 0) * 3}% Harvinaisuus`)
   }
   return mods
+}
+
+const MAX_PROVENANCE_HISTORY = 40
+
+/**
+ * Clean a player display name for card provenance records.
+ * @param {unknown} raw
+ * @param {string} [fallback]
+ */
+function cleanProvenanceName(raw, fallback = 'Seikkailija') {
+  const cleaned = String(raw ?? '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, 25)
+  return cleaned || fallback
+}
+
+/**
+ * Create initial provenance metadata when a hero card is first found/pulled.
+ * @param {string} finderName
+ * @param {number} [now]
+ * @param {string} [source]
+ * @returns {CardProvenance}
+ */
+export function createCardProvenance(finderName, now = Date.now(), source = 'Korttipakka') {
+  const owner = cleanProvenanceName(finderName)
+  const at = Number.isFinite(Number(now)) && Number(now) > 0 ? Math.floor(Number(now)) : Date.now()
+  return {
+    foundBy: owner,
+    foundAt: at,
+    source,
+    currentOwner: owner,
+    transfers: 0,
+    history: [{ at, event: 'found', owner, source }],
+  }
+}
+
+/**
+ * Ensure a hero card has provenance (used when listing legacy cards that predate provenance).
+ * @template {typeof starterHero} T
+ * @param {T} hero
+ * @param {string} ownerName
+ * @param {number} [now]
+ * @param {string} [source]
+ * @returns {T}
+ */
+export function ensureCardProvenance(hero, ownerName, now = Date.now(), source = 'Kokoelma') {
+  if (!hero) return hero
+  if (hero.provenance && typeof hero.provenance === 'object' && hero.provenance.foundBy) return hero
+  return {
+    ...hero,
+    provenance: createCardProvenance(ownerName, now, source),
+  }
+}
+
+/**
+ * Record an ownership transfer on a hero card (buy-now, auction win, Mirella sell/buy).
+ * Original finder (foundBy / foundAt) is preserved forever.
+ * @template {typeof starterHero} T
+ * @param {T} hero
+ * @param {{ toOwner: string, fromOwner?: string, event: 'buy_now' | 'auction' | 'merchant_sell' | 'merchant_buy', at?: number, priceCents?: number, source?: string }} transfer
+ * @returns {T}
+ */
+export function appendCardTransfer(hero, transfer) {
+  if (!hero) return hero
+  const at = Number.isFinite(Number(transfer.at)) && Number(transfer.at) > 0 ? Math.floor(Number(transfer.at)) : Date.now()
+  const toOwner = cleanProvenanceName(transfer.toOwner)
+  const fromOwner = transfer.fromOwner ? cleanProvenanceName(transfer.fromOwner) : undefined
+  const existing = hero.provenance && typeof hero.provenance === 'object' && hero.provenance.foundBy
+    ? hero.provenance
+    : createCardProvenance(fromOwner || 'Tuntematon', at, 'Kokoelma')
+  const prevHistory = Array.isArray(existing.history) ? existing.history : []
+  /** @type {CardProvenanceEntry} */
+  const entry = {
+    at,
+    event: transfer.event,
+    owner: toOwner,
+    ...(fromOwner ? { from: fromOwner } : {}),
+    ...(Number.isFinite(Number(transfer.priceCents)) && Number(transfer.priceCents) > 0 ? { priceCents: Math.round(Number(transfer.priceCents)) } : {}),
+    ...(transfer.source ? { source: transfer.source } : {}),
+  }
+  const nextHistory = [...prevHistory, entry]
+  const trimmed = nextHistory.length > MAX_PROVENANCE_HISTORY
+    ? [nextHistory[0], ...nextHistory.slice(-(MAX_PROVENANCE_HISTORY - 1))]
+    : nextHistory
+  return {
+    ...hero,
+    provenance: {
+      foundBy: existing.foundBy,
+      foundAt: existing.foundAt,
+      ...(existing.source ? { source: existing.source } : {}),
+      currentOwner: toOwner,
+      transfers: (Number(existing.transfers) || 0) + 1,
+      history: trimmed,
+    },
+  }
 }

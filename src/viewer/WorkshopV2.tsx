@@ -37,6 +37,7 @@ import { playerSession } from '../player/account'
 import { gold } from '../player/MarketScenes'
 import { EquipmentCardFace, equipmentCardPrint, type EquipmentItem } from './EquipmentCardFace'
 import { HeroCard, MiniHeroCard } from './HeroCard'
+import { CardProvenancePanel } from './CardProvenancePanel'
 import { favoriteLimit, loadCollection, persist, type Save } from './playerProfile'
 import './workshopV2.css'
 
@@ -1282,12 +1283,6 @@ export default function WorkshopV2({
               </span>
             </button>
 
-            <header className="wv2-altar-head">
-              <span className="wv2-runes" aria-hidden="true">ᚦ ᚱ ᚲ ᚷ ᚹ ᚺ</span>
-              <h3>Korttien yhdistäminen & Craftaus</h3>
-              <span className="wv2-runes" aria-hidden="true">ᚾ ᛁ ᛃ ᛇ ᛈ ᛉ</span>
-            </header>
-
             {pendingUpgrade ? (() => {
               const targetRow = heroes.find((r) => r.hero.id === pendingUpgrade.targetId) ?? activeRow
               const sacCard = pendingUpgrade.sacrificeSnapshot
@@ -1515,10 +1510,7 @@ export default function WorkshopV2({
                     </div>
                   </div>
 
-                  {/* Center spacer column for live-measured SVG energy beams */}
-                  <div className="wv2-fusion-arc-spacer" aria-hidden="true" />
-
-                  {/* Exact pixel-anchored electrified energy beams connecting directly from both left cards into the big Result card */}
+                  {/* Exact pixel-anchored electrified energy beams connecting directly from both left cards into the centered big Result card */}
                   {arcGeom && (() => {
                     const { w, h, x1Top, y1Top, x1Bot, y1Bot, x2, y2Top, y2Bot } = arcGeom
                     const span = Math.max(24, x2 - Math.min(x1Top, x1Bot))
@@ -1686,6 +1678,9 @@ export default function WorkshopV2({
                       </div>
                     )}
                   </div>
+
+                  {/* Right symmetry spacer so the Result Card sits mathematically dead-center over the arcane circle */}
+                  <div className="wv2-fusion-right-balance" aria-hidden="true" />
                 </div>
 
                 {/* Kuva 2 Ornate Procedural Crafting Footer: Live-Moving Chance Gauge + Riding Star + Material Cards + Chamfered Gold Runic CTA */}
@@ -2315,6 +2310,7 @@ export default function WorkshopV2({
           >
             <div className="v2-inspect-shell">
               <HeroCard card={inspectedCard} fusion={0} target={inspectRef} />
+              <CardProvenancePanel hero={inspectedHeroRow.hero} currentOwnerFallback={inspectedHeroRow.draft.player || save.draft.player} compact />
               <div className="v2-inspect-actions">
                 <button
                   type="button"

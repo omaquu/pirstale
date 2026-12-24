@@ -902,13 +902,13 @@
 .wv2-fusion-stage {
   position: relative;
   width: 100%;
-  max-width: 1060px;
+  max-width: 1180px;
   margin: 0 auto;
   display: grid;
-  grid-template-columns: 204px minmax(90px, 1fr) 316px;
+  grid-template-columns: minmax(210px, 1fr) 368px minmax(210px, 1fr);
   align-items: center;
   gap: 0;
-  padding: 26px 12px 14px;
+  padding: 14px 12px 14px;
   perspective: 1200px;
   box-sizing: border-box;
 }
@@ -917,7 +917,7 @@
   display: none !important;
 }
 
-.wv2-fusion-arc-spacer {
+.wv2-fusion-right-balance {
   width: 100%;
   height: 1px;
   pointer-events: none;
@@ -927,10 +927,10 @@
   position: relative;
   z-index: 2;
   display: block;
-  width: 288px;
-  flex: 0 0 288px;
-  transform: perspective(1000px) rotateX(12deg) rotateY(-5deg) rotateZ(1.1deg);
-  filter: drop-shadow(-8px 24px 20px rgba(0, 0, 0, 0.9));
+  width: 336px;
+  flex: 0 0 336px;
+  transform: perspective(1000px) rotateX(10deg) rotateY(-3deg) rotateZ(0.8deg);
+  filter: drop-shadow(-8px 26px 22px rgba(0, 0, 0, 0.92));
   transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), filter 0.28s ease;
 }
 
@@ -940,6 +940,8 @@
 }
 
 .wv2-fusion-inputs {
+  width: 204px;
+  justify-self: start;
   display: flex;
   flex-direction: column;
   gap: 20px;
@@ -1000,8 +1002,8 @@
 
 .wv2-result-gold-ring {
   position: absolute;
-  width: 348px;
-  height: 348px;
+  width: 416px;
+  height: 416px;
   border-radius: 999px;
   border: 1.5px dashed rgba(250, 212, 114, 0.55);
   box-shadow: 0 0 54px rgba(246, 196, 86, 0.32), inset 0 0 42px rgba(246, 196, 86, 0.18);
@@ -1204,7 +1206,7 @@
   position: relative;
   z-index: 2;
   display: block;
-  width: 288px;
+  width: 336px;
   padding: 0;
   border: 0;
   background: transparent;
@@ -1213,13 +1215,13 @@
 
 .wv2-result-card-wrap .card-stage {
   display: block !important;
-  width: 288px !important;
+  width: 336px !important;
   max-width: none !important;
   margin: 0 !important;
 }
 
 .wv2-result-card-wrap .hero-face {
-  width: 288px;
+  width: 336px;
   height: auto;
   aspect-ratio: 512 / 720;
 }
@@ -2875,10 +2877,15 @@
     grid-template-columns: 1fr;
     justify-items: center;
   }
+  .wv2-fusion-right-balance {
+    display: none;
+  }
   .wv2-fusion-arcs {
     display: none;
   }
   .wv2-fusion-inputs {
+    width: auto;
+    justify-self: center;
     flex-direction: row;
     justify-content: center;
   }

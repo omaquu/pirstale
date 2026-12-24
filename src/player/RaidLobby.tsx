@@ -11,6 +11,7 @@ import { assembleCard, elements, type PracticeTable, type RaidRound } from '../c
 import { allConsumables, itemPerkText, itemTier, slotLabels, slots, starterDraft } from '../cards/equipment.mjs'
 import type { VaultSection } from './vaultNotice'
 import { HeroCard, MiniHeroCard } from '../viewer/HeroCard'
+import { CardProvenancePanel } from '../viewer/CardProvenancePanel'
 import { EquipmentCardFace, equipmentCardPrint, type EquipmentItem } from '../viewer/EquipmentCardFace'
 import { PackOpeningModal, type PackModalData } from '../viewer/PackOpeningModal'
 import { awardedHeroCards, awardedItems } from '../viewer/PackRewardCards'
@@ -645,6 +646,7 @@ export function PlayerInventory({
                   </p>
                 )}
                 {card.lore && <blockquote className="vault-dialog-lore">{card.lore}</blockquote>}
+                <CardProvenancePanel hero={row.hero} currentOwnerFallback={row.draft.player || save.draft.player || playerSession()?.name} />
                 {!requiresLogin && (
                   <div className="vault-dialog-actions">
                     <button

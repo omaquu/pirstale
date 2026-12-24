@@ -9,6 +9,7 @@ import { isBrowserLocalTable, workshopFetch } from '../cards/practice'
 import { isTwitchExtension } from '../cards/twitch'
 import { fixedHero } from '../cards/usvavala.mjs'
 import { EquipmentCardFace, equipmentCardPrint, type EquipmentItem } from '../viewer/EquipmentCardFace'
+import { CardProvenancePanel } from '../viewer/CardProvenancePanel'
 import { HeroCard, MiniHeroCard } from '../viewer/HeroCard'
 import { PackOpeningModal, type PackModalData } from '../viewer/PackOpeningModal'
 import { awardedHeroCards, awardedItems } from '../viewer/PackRewardCards'
@@ -1172,6 +1173,7 @@ export default function VaultV2({
                     </p>
                   )}
                   {card.lore && <blockquote className="v2-vault-lore">{card.lore}</blockquote>}
+                  <CardProvenancePanel hero={row.hero} currentOwnerFallback={row.draft.player || save.draft.player || playerSession()?.name} />
                   {!requiresLogin && (
                     <div className="v2-inspect-actions">
                       <button

@@ -1,6 +1,7 @@
 import { releasedPack } from '../cards/packRelease.mjs'
 import { packArt } from '../cards/artUrls'
 import { MiniHeroCard } from '../viewer/HeroCard'
+import { CardProvenancePanel } from '../viewer/CardProvenancePanel'
 import { EquipmentCardFace, equipmentCardPrint } from '../viewer/EquipmentCardFace'
 import { allConsumables, itemTier } from '../cards/equipment.mjs'
 import { useEffect, useState } from 'react'
@@ -850,6 +851,13 @@ export function AuctionHouse({
                           </>
                         )}
                         {listing.expiresAt && <small>Listattu {new Date(listing.createdAt).toLocaleString('fi-FI', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · Päättyy {new Date(expiresAt).toLocaleDateString('fi-FI')}</small>}
+                        {listing.card?.draft?.hero && (
+                          <CardProvenancePanel
+                            hero={listing.card.draft.hero}
+                            currentOwnerFallback={listing.sellerName || 'Myyjä'}
+                            compact
+                          />
+                        )}
                       </div>
                       <div className="auction-actions">
                         {isAuction && !listing.own ? (

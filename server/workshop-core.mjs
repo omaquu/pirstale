@@ -94,7 +94,7 @@ import {
   WORLD_MINE_COOLDOWN_MS,
   WORLD_NODE_KINDS,
 } from '../src/player/hideout.mjs'
-import { addUpgradeStats, drawHero, heroUltimateOf, lilithHero, rollUpgradeStatGain, starterHero, tiers } from '../src/cards/heroes.mjs'
+import { addUpgradeStats, appendCardTransfer, createCardProvenance, drawHero, ensureCardProvenance, heroUltimateOf, lilithHero, rollUpgradeStatGain, starterHero, tiers } from '../src/cards/heroes.mjs'
 import { fixedHero, usvavala, usvaPack } from '../src/cards/usvavala.mjs'
 import { readAppearance, sameAppearance } from '../src/cards/appearance.mjs'
 import {
@@ -252,11 +252,12 @@ function heroRow(hero, background) {
 }
 
 
-function drawBooster(packId, profile, rarityFind, rules) {
+function drawBooster(packId, profile, rarityFind, rules, finderName = 'Seikkailija', now = Date.now()) {
   rules = forPack(rules, packId)
   if (packId === betaPack.id) {
-    const hero = drawHero(nextId(), Math.random, rarityFind, { id: betaPack.id, heroes: betaCardSet.heroes }, rules)
-    if (!hero) return { loot: [], heroes: [] }
+    const rawHero = drawHero(nextId(), Math.random, rarityFind, { id: betaPack.id, heroes: betaCardSet.heroes }, rules)
+    if (!rawHero) return { loot: [], heroes: [] }
+    const hero = { ...rawHero, provenance: createCardProvenance(finderName, now, betaPack.name) }
     const themedPack = activeHeroPacks.find(({ heroes }) => heroes.includes(hero.name))
     return {
       loot: [
@@ -279,8 +280,11 @@ function drawBooster(packId, profile, rarityFind, rules) {
     if (!selectedCategory) break
     if (selectedCategory.key === 'hero') {
       const pack = selectedCategory.pool[Math.floor(Math.random() * selectedCategory.pool.length)]
-      const hero = drawHero(nextId(), Math.random, rarityFind, pack, rules)
-      if (hero) heroes.push(heroRow(hero, pack.background))
+      const rawHero = drawHero(nextId(), Math.random, rarityFind, pack, rules)
+      if (rawHero) {
+        const hero = { ...rawHero, provenance: createCardProvenance(finderName, now, `${classicPack.name} (${pack.name})`) }
+        heroes.push(heroRow(hero, pack.background))
+      }
     } else {
       const [id] = drawPack(unique, rarityFind, 1, selectedCategory.pool, rules)
       if (!id) continue
@@ -3078,12 +3082,17 @@ export function createWorkshopEngine({
 
   const isGearItem = (packId) => allConsumables.some((entry) => entry.id === packId)
 
-  function deliverListingItem(targetProfile, listing, isSale) {
+  function deliverListingItem(targetProfile, listing, isSale, transferMeta = null) {
     const nextTarget = { ...targetProfile, heroPackInventory: { ...targetProfile.heroPackInventory } }
     if (listing.escrow) {
       const card = listing.escrow
       if (nextTarget.heroes.some(({ hero }) => hero.id === card.hero.id)) return null
-      Object.assign(nextTarget, replaceHeroes(targetProfile, [...nextTarget.heroes, isSale ? { ...card, draft: { ...card.draft, player: '' } } : card]))
+      let nextCard = card
+      if (isSale) {
+        const nextHero = transferMeta ? appendCardTransfer(card.hero, transferMeta) : card.hero
+        nextCard = { ...card, hero: nextHero, draft: { ...card.draft, hero: nextHero, player: '' } }
+      }
+      Object.assign(nextTarget, replaceHeroes(targetProfile, [...nextTarget.heroes, nextCard]))
     } else if (isGearItem(listing.packId)) {
       nextTarget.gearStock = addGear(targetProfile.gearStock, [listing.packId])
     } else if (listing.packId === equipmentPack.id) {
@@ -3130,7 +3139,15 @@ export function createWorkshopEngine({
       if (listing.bidder && listing.bidCents > 0) {
         const seller = await getProfile(listing.seller)
         const bidder = await getProfile(listing.bidder)
-        const awardedBidder = deliverListingItem(bidder, listing, true)
+        const bidderDisplay = cleanActorName(listing.bidderName || bidder.player || bidder.ownDraft?.player, 'Voittaja')
+        const sellerDisplay = cleanActorName(listing.sellerName || seller.player || seller.ownDraft?.player, 'Myyjä')
+        const awardedBidder = deliverListingItem(bidder, listing, true, {
+          toOwner: bidderDisplay,
+          fromOwner: sellerDisplay,
+          event: 'auction',
+          at: now,
+          priceCents: listing.bidCents,
+        })
         const tax = Math.round(listing.bidCents * marketTaxPercent / 100)
         const itemDesc = describeListingForLog(listing)
         const sellerUpdated = awardedBidder
@@ -3757,13 +3774,22 @@ export function createWorkshopEngine({
         if (listing.escrow) {
           const card = listing.escrow
           if (profile.heroes.some(({ hero }) => hero.id === card.hero.id)) return { status: 409 }
+          const buyerDisplay = cleanActorName(input.player || profile.player || profile.ownDraft?.player, 'Ostaja')
+          const nextHero = appendCardTransfer(card.hero, {
+            toOwner: buyerDisplay,
+            fromOwner: 'Mirella (Kauppias)',
+            event: 'merchant_buy',
+            at: now,
+            priceCents: listing.priceCents,
+          })
           Object.assign(next, replaceHeroes(profile, [...profile.heroes, {
             ...card,
+            hero: nextHero,
             merchantResold: true,
             merchantPaidCents: listing.priceCents,
-            draft: { ...card.draft, player: '' },
+            draft: { ...card.draft, hero: nextHero, player: '' },
           }]))
-          result.cardName = card.hero.name
+          result.cardName = nextHero.name
         } else {
           next.gearStock = addGear(profile.gearStock, [listing.packId])
           next.merchantGearBought = { ...(profile.merchantGearBought ?? {}), [listing.packId]: listing.priceCents }
@@ -3914,7 +3940,13 @@ export function createWorkshopEngine({
           if (!direct && (['starter', 'lilith'].includes(card.hero.id) || card.condition?.repairingRounds > 0)) return { status: 409 }
           if (state.round.phase !== 'REWARD' && state.round.slots.some((slot) => slot.profile === key && slot.draft.hero?.id === card.hero.id)) return { status: 409 }
           Object.assign(next, replaceHeroes(profile, profile.heroes.filter(({ hero }) => hero.id !== input.heroId)))
-          listingToAdd = { ...base, packId: 'card', escrow: transferableStarter(card) }
+          const escrowed = transferableStarter(card)
+          const escrowedHero = ensureCardProvenance(escrowed.hero, sellerDisplay, now, 'Kokoelma')
+          listingToAdd = {
+            ...base,
+            packId: 'card',
+            escrow: { ...escrowed, hero: escrowedHero, draft: { ...escrowed.draft, hero: escrowedHero } },
+          }
           result.cardName = card.hero.name
         } else if (input.itemId) {
           const item = allConsumables.find((entry) => entry.id === input.itemId)
@@ -3941,8 +3973,21 @@ export function createWorkshopEngine({
           const resold = Boolean(listingToAdd.escrow?.merchantResold || (!listingToAdd.escrow && profile.merchantGearBought?.[listingToAdd.packId]))
           const lastPaidCents = Number(listingToAdd.escrow?.merchantPaidCents ?? (!listingToAdd.escrow ? profile.merchantGearBought?.[listingToAdd.packId] : 0) ?? 0)
           const paid = merchantSellPayout(tier, { resold, duplicateInStock, lastPaidCents })
+          const merchantEscrow = listingToAdd.escrow
+            ? (() => {
+                const soldHero = appendCardTransfer(listingToAdd.escrow.hero, {
+                  toOwner: 'Mirella (Kauppias)',
+                  fromOwner: sellerDisplay,
+                  event: 'merchant_sell',
+                  at: now,
+                  priceCents: paid,
+                })
+                return { ...listingToAdd.escrow, hero: soldHero, draft: { ...listingToAdd.escrow.draft, hero: soldHero } }
+              })()
+            : undefined
           listingToAdd = {
             ...listingToAdd,
+            ...(merchantEscrow ? { escrow: merchantEscrow } : {}),
             seller: merchantSeller,
             expiresAt: undefined,
             mode: 'buy_now',
@@ -4039,6 +4084,7 @@ export function createWorkshopEngine({
           if (!listing.expiresAt || now < halfway || !marketDiscounts.includes(input.discount) || input.discount <= (listing.discount ?? 0)) return { status: 409 }
           listingToAdd = { ...listing, discount: input.discount }
         } else {
+          let buyTransferMeta = null
           if (input.kind === 'buy') {
             if (isAuction) return { status: 409 }
             const price = listingPrice(listing)
@@ -4048,6 +4094,13 @@ export function createWorkshopEngine({
             const soldDesc = describeListingForLog(listing)
             const buyerActor = cleanActorName(input.player || profile.player || profile.ownDraft?.player, 'Ostaja')
             const sellerActor = cleanActorName(listing.sellerName || seller.player || seller.ownDraft?.player, 'Myyjä')
+            buyTransferMeta = {
+              toOwner: buyerActor,
+              fromOwner: sellerActor,
+              event: 'buy_now',
+              at: now,
+              priceCents: price,
+            }
             otherProfiles.push([listing.seller, appendActivity(
               { ...seller, gold: roundGold(seller.gold + (price - tax) / 100) },
               {
@@ -4088,7 +4141,7 @@ export function createWorkshopEngine({
               detail: 'Palautettu varastoosi.',
             }, now))
           }
-          const updated = deliverListingItem(next, listing, input.kind === 'buy')
+          const updated = deliverListingItem(next, listing, input.kind === 'buy', buyTransferMeta)
           if (!updated) return { status: 409 }
           Object.assign(next, updated)
           listingToRemove = listing.id
@@ -5626,8 +5679,10 @@ export function createWorkshopEngine({
         const activeDraft = selected(profile)?.draft ?? starterDraft
         const activeStats = cardStats(activeDraft, catalogRules)
         const drawRules = forPack(catalogRules, requestedPack.id)
-        const hero = drawHero(nextId(), Math.random, activeStats.rarityFind ?? 0, requestedPack, drawRules)
-        if (!hero) return { status: 409 }
+        const rawHero = drawHero(nextId(), Math.random, activeStats.rarityFind ?? 0, requestedPack, drawRules)
+        if (!rawHero) return { status: 409 }
+        const finderName = cleanActorName(input.player || profile.player || activeDraft.player, 'Seikkailija')
+        const hero = { ...rawHero, provenance: createCardProvenance(finderName, now, requestedPack.name) }
         const loot = drawPack(profile.unique, activeStats.rarityFind ?? 0, packCounts.themedGear, collection, drawRules)
         const row = heroRow(hero, requestedPack.background)
         const gearNames = loot.map((id) => allConsumables.find((c) => c.id === id)?.label ?? id)
@@ -5719,7 +5774,8 @@ export function createWorkshopEngine({
       if (!(count > 0)) return { status: 409 }
       if (!packHasCards(packId, catalogRules)) return { status: 409, body: { error: 'Pakka ei ole tällä hetkellä avattavissa.' } }
       const activeStats = cardStats(selected(profile)?.draft ?? starterDraft, catalogRules)
-      const { loot, heroes } = drawBooster(packId, profile, activeStats.rarityFind ?? 0, catalogRules)
+      const finderName = cleanActorName(input.player || profile.player || profile.ownDraft?.player, 'Seikkailija')
+      const { loot, heroes } = drawBooster(packId, profile, activeStats.rarityFind ?? 0, catalogRules, finderName, now)
       if (!loot.length && !heroes.length) return { status: 409, body: { error: 'Pakassa ei ole enää sinulle arvottavia kortteja.' } }
       const characterLoots = heroes.map(({ hero }) => hero)
       const packMeta = findShopPack(packId)

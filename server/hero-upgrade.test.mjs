@@ -15,7 +15,7 @@ import {
   upgradeSlotCostCoins,
   upgradeSuccessChance,
 } from '../src/cards/equipment.mjs'
-import { rollUpgradeStatGain } from '../src/cards/heroes.mjs'
+import { appendCardTransfer, createCardProvenance, rollUpgradeStatGain } from '../src/cards/heroes.mjs'
 import { readGameRules, updateGameRules } from '../src/cards/gameRules.mjs'
 
 const SECRET = 'test-upgrade-secret-123456'
@@ -264,4 +264,48 @@ test('admin crafting rules override chances, spread, costs, and forge duration, 
   assert.ok(row)
   assert.equal(row.activeHero?.hero?.name, 'Kajo')
   assert.equal(row.gearTotal, 2)
+})
+
+test('card provenance preserves original finder and tracks buy-now, auction, and merchant ownership transfers', () => {
+  const t0 = 1700000000000
+  const base = {
+    id: 'prov-1',
+    name: 'Kaiku',
+    tier: 3,
+    prefix: 0,
+    suffix: 0,
+    skill: '',
+    affinity: 'Taikuri',
+    provenance: createCardProvenance('Omaquu', t0, 'Usvavala'),
+  }
+  assert.equal(base.provenance.foundBy, 'Omaquu')
+  assert.equal(base.provenance.currentOwner, 'Omaquu')
+  assert.equal(base.provenance.transfers, 0)
+
+  const sold = appendCardTransfer(base, {
+    toOwner: 'Kalle',
+    fromOwner: 'Omaquu',
+    event: 'buy_now',
+    at: t0 + 3600_000,
+    priceCents: 450,
+  })
+  assert.equal(sold.provenance.foundBy, 'Omaquu')
+  assert.equal(sold.provenance.foundAt, t0)
+  assert.equal(sold.provenance.currentOwner, 'Kalle')
+  assert.equal(sold.provenance.transfers, 1)
+
+  const auctioned = appendCardTransfer(sold, {
+    toOwner: 'Matti',
+    fromOwner: 'Kalle',
+    event: 'auction',
+    at: t0 + 7200_000,
+    priceCents: 800,
+  })
+  assert.equal(auctioned.provenance.foundBy, 'Omaquu')
+  assert.equal(auctioned.provenance.currentOwner, 'Matti')
+  assert.equal(auctioned.provenance.transfers, 2)
+  assert.equal(auctioned.provenance.history.length, 3)
+  assert.equal(auctioned.provenance.history[0].event, 'found')
+  assert.equal(auctioned.provenance.history[2].event, 'auction')
+  assert.equal(auctioned.provenance.history[2].priceCents, 800)
 })

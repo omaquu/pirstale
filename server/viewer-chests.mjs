@@ -6,7 +6,7 @@ import { packHasCards } from '../src/cards/packPools.mjs'
 import { raidBosses } from '../src/cards/raidBosses.mjs'
 import { shopStock } from '../src/player/trading.mjs'
 import { allConsumables, freshCondition, starterDraft } from '../src/cards/equipment.mjs'
-import { tiers } from '../src/cards/heroes.mjs'
+import { createCardProvenance, tiers } from '../src/cards/heroes.mjs'
 import { usvavala, usvaPack } from '../src/cards/usvavala.mjs'
 
 export const MAX_PERSONAL_CHESTS = 3
@@ -372,6 +372,7 @@ export function createViewerChests({
         skill: '',
         affinity: chosen.affinity,
         packId: 'usvavala',
+        provenance: createCardProvenance(clean, now, 'Starter-arkku'),
       }
       const cond = { ...freshCondition }
       grantedRow = {

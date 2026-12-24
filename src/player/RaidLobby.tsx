@@ -63,7 +63,7 @@ export function Arena({ round, nextBoss, connected, extension, ownSlotId }: {
     {!extension && <div className="arena-viewport">
       <BattleBackdrop />
       <span hidden={present} className="arena-sigil" aria-hidden="true">✧</span>
-      {present && <iframe className="player-board" src={`${base}overlay?obs=1&arena=1`} title="Pirstalen 3D-taisteluareena" />}
+      {present && <iframe className="player-board" src={`${base}overlay/?obs=1&arena=1`} title="Pirstalen 3D-taisteluareena" />}
       {present && round && <ArenaBattleFeed round={round} ownSlotId={ownSlotId} />}
     </div>}
     <div className="arena-footer">

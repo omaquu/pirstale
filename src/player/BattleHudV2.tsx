@@ -825,7 +825,7 @@ export function BattleHudV2({
         {present && (
           <iframe
             className="v2-arena-iframe"
-            src={`${basePath}overlay?obs=1&arena=1&v2=1`}
+            src={`${basePath}overlay/?obs=1&arena=1&v2=1`}
             title="Pirstalen 3D-taisteluareena"
           />
         )}

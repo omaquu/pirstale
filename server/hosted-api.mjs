@@ -304,11 +304,14 @@ const server = createServer({ requestTimeout: 15000, headersTimeout: 10000 }, as
     const isDropsRead = url.pathname === '/api/drops'
       || (url.pathname === '/api/workshop/table' && url.searchParams.has('drops'))
     if (isDropsRead) {
-      const cors = {'Cache-Control':'no-store','Access-Control-Allow-Origin':origin || '*',Vary:'Origin'}
-      if (method !== 'GET') return outgoing.writeHead(405, {...cors,Allow:'GET'}).end()
+      const reqHeaders = new Headers()
+      for (const [name, values] of Object.entries(incoming.headersDistinct)) for (const value of values) reqHeaders.append(name, value)
+      const cors = { ...corsHeaders(new Request(url, { method, headers: reqHeaders })), 'Cache-Control': 'no-store' }
+      if (method === 'OPTIONS') return outgoing.writeHead(204, cors).end()
+      if (method !== 'GET') return outgoing.writeHead(405, { ...cors, Allow: 'GET, OPTIONS' }).end()
       const basePayload = (drops ?? manualDrops)?.publicState() ?? { now: Date.now(), drop: null, overlay: readOverlayLayout() }
       const payload = { ...basePayload, chestAlert: viewerChests.publicAlert(), ...arcadeEvents.publicState() }
-      return outgoing.writeHead(200,{...cors,'Content-Type':'application/json'}).end(JSON.stringify(payload))
+      return outgoing.writeHead(200, { ...cors, 'Content-Type': 'application/json' }).end(JSON.stringify(payload))
     }
     const isAdminClaw = url.pathname === '/api/workshop/table' && url.searchParams.has('admin_claw')
     if (isAdminClaw) {

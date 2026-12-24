@@ -1386,7 +1386,7 @@ export function RaidScene({
 
   return (
     <Canvas
-      shadows="soft"
+      shadows
       dpr={[1, 1.25]}
       // Measure unscaled layout size so OBS .scene CSS translate/scale never double-scales or shifts the 3D arena off-center.
       resize={{ offsetSize: true }}

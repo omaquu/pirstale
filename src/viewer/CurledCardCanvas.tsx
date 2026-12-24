@@ -289,6 +289,15 @@ function CurledMesh({
   )
 }
 
+function ReleaseCurledWebGL() {
+  const { gl } = useThree()
+  useEffect(() => () => {
+    gl.dispose()
+    gl.forceContextLoss()
+  }, [gl])
+  return null
+}
+
 export default function CurledCardCanvas({
   card,
   deltas,
@@ -319,6 +328,7 @@ export default function CurledCardCanvas({
         }}
       >
         <FittedOrthoCamera aspect={aspect} />
+        <ReleaseCurledWebGL />
         <CurledMesh
           card={card}
           deltas={deltas}

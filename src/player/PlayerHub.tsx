@@ -5,7 +5,7 @@ import { CasinoLoading } from './casino/CasinoLoading'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { PracticeTable } from '../cards/card'
 import { sameAppearance, type Appearance } from '../cards/appearance.mjs'
-import { hasWorkshopAdminAccess, isBrowserLocalTable, subscribeTable, workshopFetch } from '../cards/practice'
+import { hasWorkshopAdminAccess, isBrowserLocalTable, subscribeTable, tableUrl, workshopFetch } from '../cards/practice'
 import { playerSession } from './account'
 import { getTwitchAuth, isTwitchExtension, subscribeTwitchAuth } from '../cards/twitch'
 import { loadCollection, persist } from '../viewer/playerProfile'
@@ -328,7 +328,7 @@ export default function PlayerHub() {
     let alive = true
     const pollDrop = async () => {
       try {
-        const res = await workshopFetch('?drops=1', { cache: 'no-store' })
+        const res = await fetch(`${tableUrl}?drops=1`, { cache: 'no-store' })
         if (!res.ok || !alive) return
         const data = await res.json()
         if (!alive) return

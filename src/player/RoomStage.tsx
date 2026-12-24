@@ -1,4 +1,4 @@
-import { Component, Suspense, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Component, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { EffectComposer } from '@react-three/postprocessing'
 import { HalfFloatType, MathUtils, Spherical, Vector3 } from 'three'
@@ -205,6 +205,15 @@ function Interior({ room, destination, casino, number, vault, onReady, onSettled
   </>
 }
 
+function ReleaseWebGLOnUnmount() {
+  const { gl } = useThree()
+  useEffect(() => () => {
+    gl.dispose()
+    gl.forceContextLoss()
+  }, [gl])
+  return null
+}
+
 export function RoomStage({ room, shot, casino, number, vault, onReady, onFailure, onSettled, hold }: {
   room: Room; shot?: string; casino?: CasinoGame; number?: number; vault?: VaultContents;
   onReady?: () => void; onFailure?: () => void; onSettled?: () => void
@@ -222,7 +231,8 @@ export function RoomStage({ room, shot, casino, number, vault, onReady, onFailur
   const hasRoomShadows = room !== 'slots'
   return <div className={'room-stage room-stage-'+room} data-rendered={rendered} aria-hidden="true">
     <SceneBoundary onFailure={onFailure}><Canvas frameloop={!reduced ? 'always' : 'demand'}
-      camera={camera} shadows={hasRoomShadows || room === 'slots' ? 'soft' : false} dpr={[1, 1.5]} fallback={null}>
+      camera={camera} shadows={hasRoomShadows || room === 'slots'} dpr={[1, 1.5]} fallback={null}>
+      <ReleaseWebGLOnUnmount />
       <>
         <ambientLight intensity={hasRoomShadows ? .81 : 1.3} />
         <directionalLight color={hasRoomShadows ? '#ffe4c1' : '#ffffff'} position={hasRoomShadows ? [-3.6, 6, 3] : [2, 4, 5]}

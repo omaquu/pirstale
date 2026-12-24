@@ -9,6 +9,16 @@ let context: AudioContext | undefined
 let master: GainNode | undefined
 let musicBus: GainNode | undefined
 let noise: AudioBuffer | undefined
+let userGestured = false
+
+if (typeof window !== 'undefined') {
+  const markGestured = () => {
+    userGestured = true
+    if (context?.state === 'suspended') void context.resume()
+  }
+  window.addEventListener('pointerdown', markGestured, { passive: true })
+  window.addEventListener('keydown', markGestured, { passive: true })
+}
 
 const MUSIC_MUTE_KEY = 'pirstale.music.muted'
 let musicMuted = (() => {
@@ -44,6 +54,7 @@ function applyVolumes() {
 function audio() {
   if (typeof window === 'undefined' || typeof AudioContext === 'undefined') return undefined
   if (!context) {
+    if (!userGestured) return undefined
     context = new AudioContext()
     // A gentle limiter keeps the louder jingles from clipping over the music.
     const limiter = context.createDynamicsCompressor()
@@ -59,12 +70,11 @@ function audio() {
     noise = context.createBuffer(1, context.sampleRate, context.sampleRate)
     const data = noise.getChannelData(0)
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
-    // Browsers start audio only after a click or key press.
-    const unlock = () => { if (context?.state === 'suspended') void context.resume() }
-    window.addEventListener('pointerdown', unlock)
-    window.addEventListener('keydown', unlock)
   }
-  if (context.state === 'suspended') void context.resume()
+  if (context.state === 'suspended') {
+    if (!userGestured) return undefined
+    void context.resume()
+  }
   return { ctx: context, out: master!, music: musicBus! }
 }
 

@@ -33,9 +33,16 @@ async function finish(params: URLSearchParams) {
   storeSession(await response.json())
   location.reload()
 }
-export function AccountMenu() {
+export function AccountMenu({ isAdmin = false, adminHref }: { isAdmin?: boolean; adminHref?: string } = {}) {
   const session = playerSession()
   const [message,setMessage] = useState('')
+  const [adminMenuOpen, setAdminMenuOpen] = useState(false)
+  useEffect(() => {
+    if (!adminMenuOpen) return
+    const close = () => setAdminMenuOpen(false)
+    window.addEventListener('click', close)
+    return () => window.removeEventListener('click', close)
+  }, [adminMenuOpen])
   useEffect(() => {
     const params = new URLSearchParams(location.search)
     const state = params.get('state') ?? ''
@@ -54,7 +61,26 @@ export function AccountMenu() {
   },[])
   if (isTwitchExtension()) return <div className="account-menu">Twitch-laajennus</div>
   return <div className="account-menu">
-    {session ? <><strong>{session.name}</strong><button onClick={() => {storeSession();location.reload()}}>Kirjaudu ulos</button></> :
+    {session ? <>
+      {isAdmin && adminHref ? (
+        <span className="account-admin-wrap" onClick={(e) => e.stopPropagation()}>
+          <button
+            type="button"
+            className="account-admin-trigger"
+            aria-expanded={adminMenuOpen}
+            onClick={() => setAdminMenuOpen((v) => !v)}
+          >
+            <strong>{session.name}</strong>
+          </button>
+          {adminMenuOpen && (
+            <div className="account-admin-popover" role="menu">
+              <a className="account-admin-link" href={adminHref} role="menuitem">⚙ Admin-paneeli</a>
+            </div>
+          )}
+        </span>
+      ) : <strong>{session.name}</strong>}
+      <button onClick={() => {storeSession();location.reload()}}>Kirjaudu ulos</button>
+    </> :
     (['twitch','kick'] as const).map(provider => <button key={provider} data-provider={provider} onClick={() => {
       void begin(provider).catch(() => setMessage('Kirjautumispalvelu ei ole käytettävissä. Voit jatkaa vieraana.'))
     }}>{provider === 'twitch' ? 'Kirjaudu Twitchillä' : 'Kirjaudu Kickillä'}</button>)}

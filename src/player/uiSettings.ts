@@ -12,14 +12,18 @@ export type V2PanelId =
   | 'statusBar'
 
 export type PanelOffset = { x: number; y: number }
+export type PanelSize = { w?: number; h?: number }
 
 export type UiSettings = {
   uiMode: UiMode
   chatPosition: ChatPosition
   showCombatLog: boolean
   showChat: boolean
+  layoutLocked: boolean
   panelOffsets: Partial<Record<V2PanelId, PanelOffset>>
   panelScales: Partial<Record<V2PanelId, number>>
+  panelSizes: Partial<Record<V2PanelId, PanelSize>>
+  layoutBaseViewport: { w: number; h: number } | null
 }
 
 const STORAGE_KEY = 'pirstale:ui-settings:v1'
@@ -28,8 +32,11 @@ const DEFAULT_SETTINGS: UiSettings = {
   chatPosition: 'right',
   showCombatLog: true,
   showChat: true,
+  layoutLocked: false,
   panelOffsets: {},
   panelScales: {},
+  panelSizes: {},
+  layoutBaseViewport: null,
 }
 
 export const MIN_PANEL_SCALE = 0.55
@@ -71,6 +78,34 @@ function sanitizeScales(raw: unknown): Partial<Record<V2PanelId, number>> {
   return out
 }
 
+function sanitizeSizes(raw: unknown): Partial<Record<V2PanelId, PanelSize>> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {}
+  const out: Partial<Record<V2PanelId, PanelSize>> = {}
+  for (const [key, val] of Object.entries(raw as Record<string, unknown>)) {
+    if (!VALID_PANELS.has(key) || !val || typeof val !== 'object') continue
+    const w = Number((val as { w?: unknown }).w)
+    const h = Number((val as { h?: unknown }).h)
+    const entry: PanelSize = {}
+    if (Number.isFinite(w) && w >= 60) entry.w = Math.round(Math.max(60, Math.min(2400, w)))
+    if (Number.isFinite(h) && h >= 40) entry.h = Math.round(Math.max(40, Math.min(1600, h)))
+    if (entry.w !== undefined || entry.h !== undefined) out[key as V2PanelId] = entry
+  }
+  return out
+}
+
+function sanitizeViewport(raw: unknown): { w: number; h: number } | null {
+  if (!raw || typeof raw !== 'object') return null
+  const w = Number((raw as { w?: unknown }).w)
+  const h = Number((raw as { h?: unknown }).h)
+  if (!Number.isFinite(w) || !Number.isFinite(h) || w < 300 || h < 300) return null
+  return { w: Math.round(w), h: Math.round(h) }
+}
+
+function currentViewport(): { w: number; h: number } | null {
+  if (typeof window === 'undefined') return null
+  return { w: Math.max(320, Math.round(window.innerWidth)), h: Math.max(320, Math.round(window.innerHeight)) }
+}
+
 function readStorage(): UiSettings {
   if (cached) return cached
   try {
@@ -82,13 +117,16 @@ function readStorage(): UiSettings {
         chatPosition: parsed.chatPosition === 'left' ? 'left' : 'right',
         showCombatLog: typeof parsed.showCombatLog === 'boolean' ? parsed.showCombatLog : true,
         showChat: typeof parsed.showChat === 'boolean' ? parsed.showChat : true,
+        layoutLocked: typeof parsed.layoutLocked === 'boolean' ? parsed.layoutLocked : false,
         panelOffsets: sanitizeOffsets(parsed.panelOffsets),
         panelScales: sanitizeScales(parsed.panelScales),
+        panelSizes: sanitizeSizes(parsed.panelSizes),
+        layoutBaseViewport: sanitizeViewport(parsed.layoutBaseViewport),
       }
       return cached
     }
   } catch {}
-  cached = { ...DEFAULT_SETTINGS, panelOffsets: {}, panelScales: {} }
+  cached = { ...DEFAULT_SETTINGS, panelOffsets: {}, panelScales: {}, panelSizes: {} }
   return cached
 }
 
@@ -108,42 +146,65 @@ export function updateUiSettings(patch: Partial<UiSettings>) {
   const cur = readStorage()
   let nextOffsets = patch.panelOffsets ? sanitizeOffsets(patch.panelOffsets) : cur.panelOffsets
   const nextScales = patch.panelScales ? sanitizeScales(patch.panelScales) : cur.panelScales
-  // When user switches chat left <-> right, reset any manual chat drag offset so it snaps cleanly to the chosen side.
+  const nextSizes = patch.panelSizes ? sanitizeSizes(patch.panelSizes) : cur.panelSizes
   if (patch.chatPosition && patch.chatPosition !== cur.chatPosition && nextOffsets.chat) {
     const { chat: _removed, ...rest } = nextOffsets
     nextOffsets = rest
   }
-  commit({ ...cur, ...patch, panelOffsets: nextOffsets, panelScales: nextScales })
+  commit({ ...cur, ...patch, panelOffsets: nextOffsets, panelScales: nextScales, panelSizes: nextSizes })
 }
 
 export function setPanelOffset(id: V2PanelId, offset: PanelOffset) {
   const cur = readStorage()
+  const nextOffsets = { ...cur.panelOffsets }
+  if (offset.x === 0 && offset.y === 0) delete nextOffsets[id]
+  else {
+    nextOffsets[id] = {
+      x: Math.round(Math.max(-2400, Math.min(2400, offset.x))),
+      y: Math.round(Math.max(-1600, Math.min(1600, offset.y))),
+    }
+  }
   commit({
     ...cur,
-    panelOffsets: {
-      ...cur.panelOffsets,
-      [id]: {
-        x: Math.round(Math.max(-2400, Math.min(2400, offset.x))),
-        y: Math.round(Math.max(-1600, Math.min(1600, offset.y))),
-      },
-    },
+    panelOffsets: nextOffsets,
+    layoutBaseViewport: cur.layoutBaseViewport ?? currentViewport(),
   })
 }
 
 export function setPanelScale(id: V2PanelId, scale: number) {
   const cur = readStorage()
+  const clamped = clampScale(scale)
+  const nextScales = { ...cur.panelScales }
+  if (Math.abs(clamped - 1) <= 0.005) delete nextScales[id]
+  else nextScales[id] = clamped
   commit({
     ...cur,
-    panelScales: {
-      ...cur.panelScales,
-      [id]: clampScale(scale),
-    },
+    panelScales: nextScales,
+    layoutBaseViewport: cur.layoutBaseViewport ?? currentViewport(),
+  })
+}
+
+export function setPanelSize(id: V2PanelId, size: PanelSize | null) {
+  const cur = readStorage()
+  const nextSizes = { ...cur.panelSizes }
+  if (!size || (size.w === undefined && size.h === undefined)) {
+    delete nextSizes[id]
+  } else {
+    const entry: PanelSize = {}
+    if (size.w !== undefined && Number.isFinite(size.w)) entry.w = Math.round(Math.max(60, Math.min(2400, size.w)))
+    if (size.h !== undefined && Number.isFinite(size.h)) entry.h = Math.round(Math.max(40, Math.min(1600, size.h)))
+    nextSizes[id] = entry
+  }
+  commit({
+    ...cur,
+    panelSizes: nextSizes,
+    layoutBaseViewport: cur.layoutBaseViewport ?? currentViewport(),
   })
 }
 
 export function resetPanelOffsets() {
   const cur = readStorage()
-  commit({ ...cur, panelOffsets: {}, panelScales: {} })
+  commit({ ...cur, panelOffsets: {}, panelScales: {}, panelSizes: {}, layoutBaseViewport: null })
 }
 
 function subscribe(listener: () => void) {

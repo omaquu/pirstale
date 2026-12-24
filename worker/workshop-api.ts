@@ -401,6 +401,14 @@ export async function workshopRequest(
     const isAdminRoute = ['admin', 'admin_rules', 'boss', 'demoRaid'].some((key) => url.searchParams.has(key))
     const adminSecret = request.headers.get('X-Pirstale-Admin')
     const hasAdminKey = Boolean(env.PIRSTALE_ADMIN_TOKEN && adminSecret === env.PIRSTALE_ADMIN_TOKEN)
+    const broadcasterLogin = (env as Record<string, unknown>).TWITCH_CHAT_BROADCASTER_LOGIN
+    const adminLoginMatch = Boolean(
+      session?.name && (
+        session.name.toLowerCase() === 'omaquu'
+        || (typeof broadcasterLogin === 'string' && broadcasterLogin.trim() && session.name.toLowerCase() === broadcasterLogin.trim().toLowerCase())
+      ),
+    )
+    const isAdminUser = hasAdminKey || twitchAuth?.role === 'broadcaster' || twitchAuth?.role === 'moderator' || adminLoginMatch
     const isAdmin = hasAdminKey || twitchAuth?.role === 'broadcaster' || twitchAuth?.role === 'moderator'
     const action = (input as { action?: string } | null)?.action
     const playerManagement = url.searchParams.has('admin') && (url.searchParams.has('targetProfile') ||
@@ -469,7 +477,10 @@ export async function workshopRequest(
     const extraHeaders = 'headers' in result && result.headers ? result.headers : {}
 
     if ('body' in result && result.body !== undefined) {
-      return new Response(JSON.stringify(result.body), {
+      const payload = isAdminUser && query.has('profile') && result.body && typeof result.body === 'object' && !Array.isArray(result.body)
+        ? { ...(result.body as Record<string, unknown>), isAdmin: true }
+        : result.body
+      return new Response(JSON.stringify(payload), {
         status: result.status,
         headers: {
           ...cors,

@@ -268,6 +268,14 @@ export function setWorkshopAdminAccess(token: string) {
   sessionStorage.setItem(adminAccessStorageKey(), token.trim())
 }
 
+export function hasWorkshopAdminAccess(): boolean {
+  try {
+    return Boolean(sessionStorage.getItem(adminAccessStorageKey()))
+  } catch {
+    return false
+  }
+}
+
 export async function adminEndpointFetch(path: string, init?: RequestInit): Promise<Response> {
   const endpoint = new URL(path, new URL(tableUrl, window.location.href))
   const headers = new Headers(init?.headers)

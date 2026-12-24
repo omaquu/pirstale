@@ -5,7 +5,7 @@ import { CasinoLoading } from './casino/CasinoLoading'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { PracticeTable } from '../cards/card'
 import { sameAppearance, type Appearance } from '../cards/appearance.mjs'
-import { isBrowserLocalTable, subscribeTable, workshopFetch } from '../cards/practice'
+import { hasWorkshopAdminAccess, isBrowserLocalTable, subscribeTable, workshopFetch } from '../cards/practice'
 import { playerSession } from './account'
 import { getTwitchAuth, isTwitchExtension, subscribeTwitchAuth } from '../cards/twitch'
 import { loadCollection, persist } from '../viewer/playerProfile'
@@ -55,6 +55,7 @@ type PlayerState = PracticeTable & {
   merchantGearBought?: Record<string, number>
   slotHold?: { symbols: SlotSymbol[] } | null
   slotDouble?: { cents: number; rounds: number } | null
+  isAdmin?: boolean
 }
 
 const tabs: Record<Tab, [string, string]> = {
@@ -714,6 +715,12 @@ export default function PlayerHub() {
 
   if (useV2Ui) {
     const v2BattleView = battleView === 'dungeon' ? 'dungeon' : 'arena'
+    const isUserAdmin = Boolean(
+      state?.isAdmin
+      || hasWorkshopAdminAccess()
+      || playerSession()?.name?.toLowerCase() === 'omaquu'
+      || isBrowserLocalTable(),
+    )
     return (
       <>
         <StudioTopBar />
@@ -723,7 +730,7 @@ export default function PlayerHub() {
 
           {layoutEditMode && (
             <div className="v2-layout-edit-bar" role="region" aria-label="Asettelun muokkaus">
-              <span>✥ Raahaa siirtääksesi · Vedä kulmasta (⤢) tai paina − / + muuttaaksesi kokoa</span>
+              <span>✥ Raahaa siirtääksesi · Vedä reunoista/kulmista muuttaaksesi kokoa & muotoa (vaaka/pysty)</span>
               <button type="button" className="v2-btn-obsidian" onClick={() => resetPanelOffsets()}>
                 ↺ Palauta oletukset
               </button>
@@ -734,37 +741,56 @@ export default function PlayerHub() {
           )}
 
           <header className="v2-top-chrome">
-            <DraggablePanelV2 id="topLeft" label="Päävalikko" className="v2-top-left" origin="top left" editMode={layoutEditMode}>
+            <div className="v2-top-left-col">
               <div className="v2-brand-logo">
                 <img src={pirstaleLogo} alt="Pirstale" />
               </div>
-              <nav className="v2-nav-dock" aria-label="Pelaajasivu">
-                {v2PrimaryTabs.filter(availableTab).map((id) => {
-                  const [label, icon] = tabs[id]
-                  return (
-                    <button
-                      type="button"
-                      key={id}
-                      className="v2-nav-btn"
-                      aria-pressed={tab === id}
-                      onClick={() => goTo(id)}
-                    >
-                      <span className="v2-nav-ico" aria-hidden="true">{icon}</span>
-                      <span>{label}</span>
-                      {id === 'inventory' && unreadLoot.length > 0 && <span className="v2-nav-badge" aria-label="Uutta saalista">!</span>}
-                    </button>
-                  )
-                })}
-              </nav>
-              {tab === 'battle' && (
-                <nav className="v2-subnav-pills" aria-label="Taistelun näkymä">
-                  <button type="button" aria-pressed={v2BattleView === 'arena'} onClick={() => goTo('battle')}>Areena</button>
-                  <button type="button" aria-pressed={v2BattleView === 'dungeon'} onClick={() => { location.hash = 'battle/luolasto' }}>Luolasto</button>
-                </nav>
-              )}
-            </DraggablePanelV2>
 
-            <DraggablePanelV2 id="topRight" label="Yläpalkki" className="v2-top-right" origin="top right" editMode={layoutEditMode}>
+              <DraggablePanelV2
+                id="topLeft"
+                label="Päävalikko"
+                className="v2-nav-panel"
+                origin="top left"
+                minWidth={84}
+                minHeight={54}
+                editMode={layoutEditMode}
+              >
+                <nav className="v2-nav-dock" aria-label="Pelaajasivu">
+                  {v2PrimaryTabs.filter(availableTab).map((id) => {
+                    const [label, icon] = tabs[id]
+                    return (
+                      <button
+                        type="button"
+                        key={id}
+                        className="v2-nav-btn"
+                        aria-pressed={tab === id}
+                        onClick={() => goTo(id)}
+                      >
+                        <span className="v2-nav-ico" aria-hidden="true">{icon}</span>
+                        <span>{label}</span>
+                        {id === 'inventory' && unreadLoot.length > 0 && <span className="v2-nav-badge" aria-label="Uutta saalista">!</span>}
+                      </button>
+                    )
+                  })}
+                </nav>
+                {tab === 'battle' && (
+                  <nav className="v2-subnav-pills" aria-label="Taistelun näkymä">
+                    <button type="button" aria-pressed={v2BattleView === 'arena'} onClick={() => goTo('battle')}>Areena</button>
+                    <button type="button" aria-pressed={v2BattleView === 'dungeon'} onClick={() => { location.hash = 'battle/luolasto' }}>Luolasto</button>
+                  </nav>
+                )}
+              </DraggablePanelV2>
+            </div>
+
+            <DraggablePanelV2
+              id="topRight"
+              label="Yläpalkki"
+              className="v2-top-right"
+              origin="top right"
+              minWidth={220}
+              minHeight={42}
+              editMode={layoutEditMode}
+            >
               <span className="v2-gold-pill"><span aria-hidden="true">🪙</span> {state ? gold(balance) : '– kultaa'}</span>
               {availableTab('log') && (
                 <button type="button" className="v2-util-btn" aria-pressed={tab === 'log'} onClick={() => goTo('log')}>
@@ -777,15 +803,32 @@ export default function PlayerHub() {
                   📖 Peliwiki
                 </button>
               )}
-              <a className="v2-util-btn" href={`${basePath}admin/`}>Admin</a>
-              <AccountMenu />
+              <AccountMenu isAdmin={isUserAdmin} adminHref={`${basePath}admin/`} />
+              <button
+                type="button"
+                className={`v2-util-gear ${uiSettings.layoutLocked ? 'is-locked-btn' : ''}`}
+                title={uiSettings.layoutLocked ? 'Asettelu lukittu (klikkaa avataksesi)' : 'Lukitse ikkunat ettei niitä voi vahingossa siirtää'}
+                aria-label={uiSettings.layoutLocked ? 'Avaa asettelun lukitus' : 'Lukitse asettelu'}
+                aria-pressed={uiSettings.layoutLocked}
+                onClick={() => {
+                  const nextLocked = !uiSettings.layoutLocked
+                  updateUiSettings({ layoutLocked: nextLocked })
+                  if (nextLocked) setLayoutEditMode(false)
+                }}
+              >
+                {uiSettings.layoutLocked ? '🔒' : '🔓'}
+              </button>
               <button
                 type="button"
                 className={`v2-util-gear ${layoutEditMode ? 'is-active' : ''}`}
-                title="Siirrä paneeleja ja valikoita"
+                title="Siirrä ja muuta ikkunoiden kokoa"
                 aria-label="Muokkaa asettelua"
                 aria-pressed={layoutEditMode}
-                onClick={() => setLayoutEditMode((v) => !v)}
+                onClick={() => {
+                  const next = !layoutEditMode
+                  if (next && uiSettings.layoutLocked) updateUiSettings({ layoutLocked: false })
+                  setLayoutEditMode(next)
+                }}
               >
                 ✥
               </button>

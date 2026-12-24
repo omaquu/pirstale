@@ -20,6 +20,7 @@ export function UiSettingsModal({
   const hasCustomLayout =
     Object.values(settings.panelOffsets).some((o) => o && (o.x !== 0 || o.y !== 0))
     || Object.values(settings.panelScales).some((s) => typeof s === 'number' && Math.abs(s - 1) > 0.005)
+    || Object.values(settings.panelSizes).some((sz) => sz && (sz.w !== undefined || sz.h !== undefined))
 
   useEffect(() => {
     if (!open) return
@@ -111,6 +112,14 @@ export function UiSettingsModal({
                 type="checkbox"
                 checked={settings.showCombatLog}
                 onChange={(e) => updateUiSettings({ showCombatLog: e.target.checked })}
+              />
+            </label>
+            <label className="ui-settings-toggle">
+              <span>{settings.layoutLocked ? '🔒' : '🔓'} Lukitse ikkunoiden paikat ja koot</span>
+              <input
+                type="checkbox"
+                checked={settings.layoutLocked}
+                onChange={(e) => updateUiSettings({ layoutLocked: e.target.checked })}
               />
             </label>
             <div className="ui-layout-actions">

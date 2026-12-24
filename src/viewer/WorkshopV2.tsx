@@ -23,7 +23,6 @@ import {
   upgradeChanceRange,
   upgradeDurationMs,
   upgradeSlotCostCoins,
-  upgradeSuccessChance,
   weaponCards,
   type Draft,
 } from '../cards/equipment.mjs'
@@ -36,8 +35,6 @@ import { EquipmentCardFace, equipmentCardPrint, type EquipmentItem } from './Equ
 import { HeroCard, MiniHeroCard } from './HeroCard'
 import { favoriteLimit, loadCollection, persist, type Save } from './playerProfile'
 import './workshopV2.css'
-
-const basePath = import.meta.env.BASE_URL
 
 type SubTab = 'workshop' | 'fusion' | 'collection'
 type CatalogFilter = 'all' | 'heroes' | 'weapons' | 'gear'
@@ -81,6 +78,12 @@ export default function WorkshopV2({
   const [dragOverSac, setDragOverSac] = useState(false)
   const [forgeNow, setForgeNow] = useState(() => Date.now())
   const [trashingTorn, setTrashingTorn] = useState(false)
+  const [liveGaugePct, setLiveGaugePct] = useState<number>(0)
+  const [rollReveal, setRollReveal] = useState<{
+    base: number
+    locked: boolean
+    finalChance: number | null
+  } | null>(null)
   const heroRef = useRef<HTMLDivElement>(null)
   const previewRef = useRef<HTMLDivElement>(null)
   const inspectRef = useRef<HTMLDivElement>(null)
@@ -217,9 +220,35 @@ export default function WorkshopV2({
   const canUpgradeMore = Boolean(activeRow && curUpgradeLevel < maxUpgradeLevel)
   const nextUpgradeStep = curUpgradeLevel + 1
   const upgradeCost = upgradeSlotCostCoins(nextUpgradeStep)
-  const upgradeChance = canUpgradeMore ? upgradeSuccessChance(baseTier, nextUpgradeStep) : 0
   const chanceRange = canUpgradeMore ? upgradeChanceRange(baseTier, nextUpgradeStep) : { base: 0, min: 0, max: 0, spread: 0 }
   const statRanges = activeRow && canUpgradeMore ? upgradeStatRangesFor(activeRow.hero) : null
+
+  // Dynamically breathe/oscillate the success bar between the hidden min/max bounds,
+  // then surge & lock onto the real rolled percentage when "Yhdistä kortit" is clicked!
+  useEffect(() => {
+    if (subTab !== 'fusion' || !canUpgradeMore || pendingUpgrade) return
+    if (rollReveal?.locked && rollReveal.finalChance !== null) {
+      setLiveGaugePct(rollReveal.finalChance)
+      return
+    }
+    const { base, min, max, spread } = chanceRange
+    if (spread <= 0) {
+      setLiveGaugePct(base)
+      return
+    }
+    let raf = 0
+    const start = performance.now()
+    const tick = (now: number) => {
+      const t = (now - start) / 1000
+      const speed = rollReveal ? 9.5 : (selectedSacrifice ? 2.1 : 1.25)
+      const wave = Math.sin(t * speed) * 0.68 + Math.sin(t * speed * 1.93 + 1.1) * 0.32
+      const val = Math.max(min, Math.min(max, Math.round(base + wave * spread)))
+      setLiveGaugePct(val)
+      raf = window.requestAnimationFrame(tick)
+    }
+    raf = window.requestAnimationFrame(tick)
+    return () => window.cancelAnimationFrame(raf)
+  }, [subTab, canUpgradeMore, pendingUpgrade, chanceRange.base, chanceRange.min, chanceRange.max, chanceRange.spread, selectedSacrifice, rollReveal])
   const upgradeDuration = upgradeDurationMs(nextUpgradeStep)
   const nextSlotKey = activeRow ? nextUnlockedSlotFor(activeRow.hero) : null
   const nextSlotLabel = nextSlotKey ? slotLabels[nextSlotKey] : null
@@ -360,18 +389,27 @@ export default function WorkshopV2({
     }
     setBusy(true)
     setStatus('')
+    setRollReveal({ base: chanceRange.base, locked: false, finalChance: null })
     try {
       const res = await apiPost('?upgrade_hero=1', {
         profile: save.profile,
         targetId: activeRow.hero.id,
         sacrificeId: selectedSacrifice.hero.id,
       })
+      const rolledChance = res.pendingUpgrade?.chance ?? chanceRange.base
+      // Let the gauge surge briefly, then lock smoothly onto the true dynamically rolled percentage!
+      await new Promise((r) => window.setTimeout(r, 420))
+      setRollReveal({ base: chanceRange.base, locked: true, finalChance: rolledChance })
+      setLiveGaugePct(rolledChance)
+      await new Promise((r) => window.setTimeout(r, 1150))
+      setRollReveal(null)
       onStateChange(res)
       setSacrificeId('')
       setForgeNow(Date.now())
-      setStatus(`⏳ Taonta aloitettu! ${activeRow.hero.name} +${nextUpgradeStep} valmistuu ajassa ${formatUpgradeDuration(upgradeDuration)}.`)
+      setStatus(`⏳ Taonta aloitettu (${rolledChance}%)! ${activeRow.hero.name} +${nextUpgradeStep} valmistuu ajassa ${formatUpgradeDuration(upgradeDuration)}.`)
       window.dispatchEvent(new Event('pirstale:inventory'))
     } catch (err) {
+      setRollReveal(null)
       setStatus(err instanceof Error ? err.message : 'Korttien yhdistäminen epäonnistui.')
     } finally {
       setBusy(false)
@@ -849,13 +887,8 @@ export default function WorkshopV2({
           <section
             className={`wv2-panel wv2-center-altar ${selectedSacrifice || pendingUpgrade ? 'is-charged' : ''} ${lastUpgrade?.succeeded || (pendingReady && pendingUpgrade?.succeeded) ? 'is-fusion-surge' : ''}`}
           >
-            {/* Layered arcane backdrop plate + animated rotating runic sigil + floating embers */}
+            {/* Subtle glowing brass runic sigil & rising sparks projected directly onto the open oak/slate tabletop */}
             <div className="wv2-altar-fx" aria-hidden="true">
-              <img
-                className="wv2-altar-bg-img"
-                src={`${basePath}cards/ui-v2-fusion-bg.jpg`}
-                alt=""
-              />
               <div className="wv2-altar-aura" />
               <svg className="wv2-altar-sigil-ring is-outer" viewBox="0 0 320 320">
                 <circle cx="160" cy="160" r="146" fill="none" stroke="rgba(244,202,110,0.28)" strokeWidth="1.2" strokeDasharray="8 6" />
@@ -1276,28 +1309,40 @@ export default function WorkshopV2({
                   </div>
                 </div>
 
-                {/* Kuva 2 Ornate Procedural Crafting Footer: Emerald Rosette Gauge + Material Cards + Chamfered Gold Runic CTA */}
-                {canUpgradeMore && (
+                {/* Kuva 2 Ornate Procedural Crafting Footer: Live-Moving Chance Gauge + Material Cards + Chamfered Gold Runic CTA */}
+                {canUpgradeMore && (() => {
+                  const shownPct = rollReveal?.locked && rollReveal.finalChance !== null
+                    ? rollReveal.finalChance
+                    : (liveGaugePct || chanceRange.base)
+                  const toneClass = shownPct >= 55 ? 'is-high' : shownPct >= 28 ? 'is-mid' : 'is-low'
+                  const lockDelta = rollReveal?.locked && rollReveal.finalChance !== null
+                    ? rollReveal.finalChance - rollReveal.base
+                    : 0
+                  return (
                   <div className="wv2-fusion-footer">
-                    <div className="wv2-kuva2-chance">
+                    <div className={`wv2-kuva2-chance ${rollReveal?.locked ? 'is-locked-in' : rollReveal ? 'is-rolling' : ''}`}>
                       <div className="wv2-kuva2-chance-title">
-                        <span>Onnistuminen:</span>
-                        <strong className={upgradeChance >= 55 ? 'is-high' : upgradeChance >= 28 ? 'is-mid' : 'is-low'}>
-                          ~{chanceRange.base}%
+                        <span>{rollReveal?.locked ? 'Lukittu onnistuminen:' : 'Onnistuminen:'}</span>
+                        <strong className={toneClass}>
+                          {shownPct}%
                         </strong>
-                        <em>({chanceRange.min}–{chanceRange.max}%)</em>
+                        {rollReveal?.locked && lockDelta !== 0 && (
+                          <span className={`wv2-roll-delta-pop ${lockDelta > 0 ? 'is-up' : 'is-down'}`}>
+                            {lockDelta > 0 ? `+${lockDelta}% ✨` : `${lockDelta}%`}
+                          </span>
+                        )}
                       </div>
 
                       <div className="wv2-kuva2-bar-row">
                         <div className="wv2-kuva2-bar-track">
                           <div
-                            className={`wv2-kuva2-bar-fill ${upgradeChance >= 55 ? 'is-high' : upgradeChance >= 28 ? 'is-mid' : 'is-low'}`}
-                            style={{ width: `${Math.max(6, upgradeChance)}%` }}
+                            className={`wv2-kuva2-bar-fill ${toneClass} ${rollReveal?.locked ? 'is-locked-flash' : ''}`}
+                            style={{ width: `${Math.max(6, shownPct)}%` }}
                           />
                         </div>
                         {/* Procedural Ornate Glowing Arcane Sun-Seal Medallion (Kuva 2!) */}
                         <svg
-                          className={`wv2-kuva2-seal ${upgradeChance >= 55 ? 'is-high' : upgradeChance >= 28 ? 'is-mid' : 'is-low'}`}
+                          className={`wv2-kuva2-seal ${toneClass} ${rollReveal?.locked ? 'is-burst' : ''}`}
                           viewBox="0 0 64 64"
                           aria-hidden="true"
                         >
@@ -1437,7 +1482,8 @@ export default function WorkshopV2({
                       Taonta kestää {formatUpgradeDuration(upgradeDuration)} (myös epäonnistuessa). Pohjakortti ja sen varusteet säilyvät aina ehjinä — lopputulos paljastuu kun palaat Korttipajaan!
                     </p>
                   </div>
-                )}
+                  )
+                })()}
               </>
             ) : (
               <p className="wv2-muted-note">Valitse hahmokortti oikealta aloittaaksesi yhdistämisen.</p>

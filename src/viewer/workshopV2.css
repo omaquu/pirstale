@@ -87,48 +87,71 @@
   color: #ffd5d5;
 }
 
-/* 3-COLUMN FLUID FULL-SCREEN CRAFTING TABLE GRID */
+/* 3-COLUMN PHYSICAL TABLETOP WORKSPACE (Cards rest directly on the oak/slate crafting table!) */
 .wv2-grid {
   display: grid;
   grid-template-columns: minmax(276px, 0.82fr) minmax(560px, 1.85fr) minmax(320px, 1fr);
   gap: clamp(14px, 1.4vw, 24px);
   align-items: stretch;
   flex: 1;
+  perspective: 1650px;
+  perspective-origin: 46% 42%;
 }
 
 .wv2-grid.is-fusion-focus {
   grid-template-columns: minmax(256px, 0.72fr) minmax(600px, 2.05fr) minmax(300px, 0.92fr);
 }
 
+/* Open tabletop zones (left card, center equip station, center fusion altar): NO opaque box! */
 .wv2-panel {
   border-radius: 14px;
-  border: 1px solid rgba(226, 184, 104, 0.3);
-  background: linear-gradient(180deg, rgba(20, 14, 30, 0.74), rgba(11, 8, 18, 0.84));
-  backdrop-filter: blur(8px);
-  padding: clamp(14px, 1.2vw, 20px);
-  box-shadow: 0 14px 38px rgba(0, 0, 0, 0.56);
+  border: 0;
+  background: transparent;
+  backdrop-filter: none;
+  padding: clamp(10px, 1vw, 16px);
+  box-shadow: none;
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+
+/* Keep the right-side card ledger as a sleek semi-translucent dark folio for crisp scrolling */
+.wv2-panel.wv2-right-col {
+  border: 1px solid rgba(226, 184, 104, 0.34);
+  background: linear-gradient(180deg, rgba(16, 11, 22, 0.72), rgba(9, 6, 14, 0.84));
+  backdrop-filter: blur(8px);
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.62);
 }
 
 .wv2-panel-title {
   margin: 0;
   text-align: center;
   font-family: Georgia, 'Times New Roman', serif;
-  font-size: 16px;
-  color: #f3d696;
-  letter-spacing: 0.03em;
+  font-size: 17px;
+  color: #f8de9d;
+  letter-spacing: 0.04em;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.95), 0 0 18px rgba(0, 0, 0, 0.85);
 }
 
-/* LEFT COLUMN */
+/* LEFT COLUMN: Hero card physically resting angled on the left edge of the wooden workbench */
 .wv2-selected-card-stage {
   display: flex;
   justify-content: center;
+  padding: 6px 0 14px;
+  perspective: 1200px;
 }
 
 .wv2-selected-card-stage .hero-card-shell {
   width: 248px;
+  transform: rotateX(13deg) rotateY(8deg) rotateZ(-2.2deg);
+  transform-origin: center center;
+  filter: drop-shadow(10px 22px 18px rgba(0, 0, 0, 0.86));
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), filter 0.28s ease;
+}
+
+.wv2-selected-card-stage .hero-card-shell:hover {
+  transform: rotateX(2deg) rotateY(0deg) rotateZ(0deg) translateY(-8px) scale(1.03);
+  filter: drop-shadow(0 28px 28px rgba(0, 0, 0, 0.82));
 }
 
 .wv2-selected-quick-row {
@@ -256,13 +279,13 @@
   color: #9f94ba;
 }
 
-/* CENTER ALTAR (Animated Obsidian Arcane Fusion Panel) */
+/* CENTER ALTAR (Open Tabletop Arcane Surface — cards rest physically on the wood/slate crafting table!) */
 .wv2-center-altar {
   position: relative;
-  overflow: hidden;
-  border-color: rgba(232, 184, 92, 0.45);
-  background: linear-gradient(180deg, rgba(16, 11, 28, 0.94), rgba(9, 6, 18, 0.98));
-  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.65), inset 0 0 0 1px rgba(242, 200, 108, 0.14);
+  overflow: visible;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
 .wv2-center-altar > *:not(.wv2-altar-fx) {
@@ -280,40 +303,18 @@
   inset: 0;
   z-index: 0;
   pointer-events: none;
-  overflow: hidden;
-}
-
-.wv2-altar-bg-img {
-  position: absolute;
-  inset: -4%;
-  width: 108%;
-  height: 108%;
-  object-fit: cover;
-  object-position: 56% 52%;
-  opacity: 0.62;
-  filter: saturate(1.12) contrast(1.06);
-  animation: wv2AltarBreathe 11s ease-in-out infinite;
-  transition: opacity 0.4s ease, filter 0.4s ease;
-}
-
-.wv2-center-altar.is-charged .wv2-altar-bg-img {
-  opacity: 0.82;
-  filter: saturate(1.26) brightness(1.08);
+  overflow: visible;
 }
 
 .wv2-altar-aura {
   position: absolute;
   inset: 0;
-  background:
-    radial-gradient(circle 280px at 66% 48%, rgba(244, 198, 96, 0.18), rgba(148, 86, 232, 0.14) 44%, rgba(10, 7, 20, 0.78) 82%),
-    linear-gradient(180deg, rgba(11, 8, 22, 0.56) 0%, rgba(11, 8, 22, 0.14) 35%, rgba(11, 8, 22, 0.66) 100%);
+  background: radial-gradient(circle 340px at 60% 44%, rgba(244, 198, 96, 0.16), rgba(148, 86, 232, 0.1) 46%, transparent 78%);
   animation: wv2AuraPulse 5.4s ease-in-out infinite;
 }
 
 .wv2-center-altar.is-charged .wv2-altar-aura {
-  background:
-    radial-gradient(circle 310px at 66% 48%, rgba(250, 208, 104, 0.28), rgba(168, 96, 248, 0.2) 45%, rgba(10, 7, 20, 0.7) 84%),
-    linear-gradient(180deg, rgba(11, 8, 22, 0.48) 0%, rgba(11, 8, 22, 0.08) 35%, rgba(11, 8, 22, 0.6) 100%);
+  background: radial-gradient(circle 380px at 60% 44%, rgba(250, 208, 104, 0.26), rgba(168, 96, 248, 0.18) 48%, transparent 80%);
 }
 
 .wv2-altar-sigil-ring {
@@ -852,6 +853,14 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  transform: rotateX(10deg) rotateY(-5deg) rotateZ(1deg);
+  filter: drop-shadow(-6px 24px 22px rgba(0, 0, 0, 0.88));
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), filter 0.28s ease;
+}
+
+.wv2-result-anchor:hover {
+  transform: rotateX(1deg) rotateY(0deg) rotateZ(0deg) translateY(-8px) scale(1.03);
+  filter: drop-shadow(0 30px 28px rgba(0, 0, 0, 0.84));
 }
 
 .wv2-fusion-inputs {
@@ -925,15 +934,17 @@
 .wv2-input-card {
   position: relative;
   z-index: 2;
-  width: 140px;
+  width: 146px;
   border-radius: 12px;
   padding: 4px;
-  transition: box-shadow 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
+  transition: box-shadow 0.22s ease, border-color 0.22s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), filter 0.28s ease;
 }
 
 .wv2-input-card.is-base {
   border: 2px solid rgba(108, 218, 255, 0.92);
   background: radial-gradient(circle at center, rgba(78, 196, 255, 0.2), rgba(14, 12, 32, 0.88));
+  transform: rotateX(13deg) rotateY(7deg) rotateZ(-2.4deg);
+  filter: drop-shadow(8px 18px 16px rgba(0, 0, 0, 0.86));
   box-shadow:
     0 0 24px rgba(84, 208, 255, 0.58),
     0 0 54px rgba(64, 172, 255, 0.26),
@@ -941,10 +952,16 @@
   animation: wv2CyanElectric 2.6s ease-in-out infinite;
 }
 
+.wv2-input-card.is-base:hover {
+  transform: rotateX(2deg) rotateY(0deg) rotateZ(0deg) translateY(-6px) scale(1.04);
+}
+
 .wv2-input-card.is-sacrifice {
-  min-height: 196px;
+  min-height: 204px;
   border: 2px solid rgba(204, 128, 255, 0.88);
   background: radial-gradient(circle at center, rgba(146, 68, 224, 0.28), rgba(18, 11, 34, 0.92));
+  transform: rotateX(13deg) rotateY(7deg) rotateZ(2.2deg);
+  filter: drop-shadow(8px 18px 16px rgba(0, 0, 0, 0.86));
   box-shadow:
     0 0 26px rgba(196, 112, 255, 0.52),
     0 0 52px rgba(162, 76, 240, 0.26),
@@ -953,6 +970,10 @@
   align-items: center;
   justify-content: center;
   animation: wv2SacrificeHalo 2.9s ease-in-out infinite;
+}
+
+.wv2-input-card.is-sacrifice:hover {
+  transform: rotateX(2deg) rotateY(0deg) rotateZ(0deg) translateY(-6px) scale(1.04);
 }
 
 .wv2-input-card.is-sacrifice.is-filled {
@@ -1285,25 +1306,36 @@
 .wv2-slot-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(144px, 1fr));
-  gap: 10px;
+  gap: 14px;
+  padding: 6px 2px 10px;
+  perspective: 1100px;
 }
 
+/* Engraved tabletop card spots directly on the oak/slate crafting table — zero opaque box */
 .wv2-gear-socket {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 8px;
-  border-radius: 12px;
-  border: 1.5px solid rgba(226, 184, 104, 0.28);
-  background: linear-gradient(180deg, rgba(22, 16, 36, 0.84), rgba(12, 9, 22, 0.92));
+  padding: 6px;
+  border-radius: 11px;
+  border: 1.5px solid rgba(226, 184, 104, 0.32);
+  background: rgba(14, 9, 16, 0.24);
   cursor: pointer;
-  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+  transform: rotateX(11deg) rotateZ(-0.6deg);
+  filter: drop-shadow(5px 14px 12px rgba(0, 0, 0, 0.78));
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.16s ease, box-shadow 0.16s ease, filter 0.22s ease;
+}
+
+.wv2-gear-socket:nth-child(even) {
+  transform: rotateX(11deg) rotateZ(0.8deg);
 }
 
 .wv2-gear-socket:hover {
-  transform: translateY(-2px);
-  border-color: rgba(246, 206, 114, 0.72);
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.55), 0 0 16px rgba(242, 198, 102, 0.22);
+  transform: rotateX(0deg) rotateZ(0deg) translateY(-8px) scale(1.04);
+  border-color: rgba(246, 206, 114, 0.82);
+  box-shadow: 0 0 22px rgba(242, 198, 102, 0.34);
+  filter: drop-shadow(0 22px 18px rgba(0, 0, 0, 0.82));
+  z-index: 6;
 }
 
 .wv2-gear-socket.is-filled {
@@ -1391,18 +1423,33 @@
 .wv2-fav-slots-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
-  gap: 10px;
+  gap: 14px;
+  padding: 8px 2px 12px;
+  perspective: 1100px;
 }
 
+/* Favorite cards hand-dealt directly along the front of the crafting table */
 .wv2-fav-slot {
   position: relative;
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 6px;
+  padding: 5px;
   border-radius: 11px;
   border: 1.5px solid rgba(244, 200, 98, 0.36);
-  background: rgba(18, 13, 30, 0.84);
+  background: rgba(14, 9, 16, 0.26);
+  transform: rotateX(13deg) rotateZ(-1.6deg);
+  filter: drop-shadow(6px 16px 14px rgba(0, 0, 0, 0.82));
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), filter 0.24s ease, border-color 0.18s ease;
+}
+
+.wv2-fav-slot:nth-child(2n) { transform: rotateX(13deg) rotateZ(1.1deg); }
+.wv2-fav-slot:nth-child(3n) { transform: rotateX(13deg) rotateZ(-0.6deg); }
+
+.wv2-fav-slot:hover {
+  transform: rotateX(0deg) rotateZ(0deg) translateY(-10px) scale(1.05);
+  filter: drop-shadow(0 24px 20px rgba(0, 0, 0, 0.84));
+  z-index: 8;
 }
 
 .wv2-fav-slot.is-active {
@@ -1504,12 +1551,63 @@
   overflow: hidden;
 }
 
+.wv2-kuva2-chance-title strong {
+  font-size: 19px;
+  font-variant-numeric: tabular-nums;
+  transition: color 0.18s ease, transform 0.18s ease;
+}
+
+.wv2-kuva2-chance.is-locked-in .wv2-kuva2-chance-title strong {
+  transform: scale(1.16);
+}
+
+.wv2-roll-delta-pop {
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  animation: wv2DeltaPop 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.wv2-roll-delta-pop.is-up {
+  background: rgba(48, 168, 92, 0.34);
+  border: 1px solid rgba(124, 248, 168, 0.72);
+  color: #b8ffd2;
+  box-shadow: 0 0 16px rgba(102, 244, 152, 0.45);
+}
+
+.wv2-roll-delta-pop.is-down {
+  background: rgba(168, 72, 48, 0.34);
+  border: 1px solid rgba(248, 156, 124, 0.62);
+  color: #ffd0be;
+}
+
 .wv2-kuva2-bar-fill {
   height: 100%;
   border-radius: 999px;
   position: relative;
-  transition: width 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: width 0.16s ease-out;
   overflow: hidden;
+}
+
+.wv2-kuva2-bar-fill.is-locked-flash {
+  transition: width 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+  filter: brightness(1.32);
+}
+
+.wv2-kuva2-seal.is-burst {
+  animation: wv2SealBurst 0.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes wv2DeltaPop {
+  0% { transform: scale(0.5) translateY(6px); opacity: 0; }
+  100% { transform: scale(1) translateY(0); opacity: 1; }
+}
+
+@keyframes wv2SealBurst {
+  0% { transform: scale(1) rotate(0deg); filter: brightness(1); }
+  45% { transform: scale(1.38) rotate(90deg); filter: brightness(1.6); }
+  100% { transform: scale(1.12) rotate(180deg); filter: brightness(1.25); }
 }
 
 .wv2-kuva2-bar-fill::after {

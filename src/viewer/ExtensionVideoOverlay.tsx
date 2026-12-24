@@ -518,7 +518,7 @@ export default function ExtensionVideoOverlay() {
             <span>Kirjoita chatissa <code>!claim</code> tai avaa pakka sivustolla.</span>
             <a
               className="ext-overlay-link"
-              href="https://omaquu.github.io/pirstale/play/#shop"
+              href="https://pirstale.omaquu.com/play/#shop"
               target="_blank"
               rel="noreferrer"
             >

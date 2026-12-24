@@ -28,7 +28,7 @@ export function createArcadeEvents({
   clock = Date.now,
   rand = () => randomInt(1_000_000) / 1_000_000,
   exclude = [],
-  homepageUrl = 'https://omaquu.github.io/pirstale/',
+  homepageUrl = 'https://pirstale.omaquu.com/',
   chatAnnounceDelayMs = CHAT_ANNOUNCE_DELAY_MS,
   isDropActive = () => false,
 } = {}) {

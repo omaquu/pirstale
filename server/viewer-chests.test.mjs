@@ -92,13 +92,13 @@ test('!gold, !kortit, !boss, !pirstale commands and periodic promo message work'
 
   f.advance(4000)
   await f.vc.handleMessage({ id: '202', name: 'Kajo', text: '!pirstale', provider: 'twitch' })
-  assert.match(f.sent.at(-1), /https:\/\/omaquu\.github\.io\/pirstale\//)
+  assert.match(f.sent.at(-1), /https:\/\/pirstale\.omaquu\.com\//)
 
   // Periodic promo fires after default 150 minutes while live
   await f.vc.tick()
   f.advance(151 * 60 * 1000)
   await f.vc.tick()
-  assert.ok(f.sent.some(m => m.includes('https://omaquu.github.io/pirstale/') && m.includes('!open')))
+  assert.ok(f.sent.some(m => m.includes('https://pirstale.omaquu.com/') && m.includes('!open')))
 })
 
 test('!daily, !top, !shop, !repair, and !duel / !accept work atomically', async t => {

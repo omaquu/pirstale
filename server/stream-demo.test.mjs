@@ -3,10 +3,10 @@ import assert from 'node:assert/strict'
 import { playerLoginRequest, workshopRequest } from '../worker/workshop-api.ts'
 import { checkStreamDemo } from '../scripts/check-stream-demo.mjs'
 
-const origin = 'https://omaquu.github.io'
-const base = origin + '/pirstale/'
+const origin = 'https://pirstale.omaquu.com'
+const base = origin + '/'
 const api = 'https://pirstale-api.omaquu.com'
-const html = '<div id="root"></div><script type="module" crossorigin src="/pirstale/assets/index-Test.js"></script>'
+const html = '<div id="root"></div><script type="module" crossorigin src="/assets/index-Test.js"></script>'
 const moduleResponse = text => new Response(text, { headers: { 'Content-Type': 'text/javascript' } })
 const page = text => new Response(text, { headers: { 'Content-Type': 'text/html' } })
 const config = {
@@ -94,7 +94,7 @@ test('CORS must work for both JSON callback and authenticated player profile', a
 })
 
 test('fail closed on untrusted script paths, unexpected bundles, external redirects and network errors', async () => {
-  for (const invalid of [() => page(html.replace('/pirstale/', 'https://fixture.invalid/pirstale/')), () => Response.redirect('https://fixture.invalid'), () => { throw Error('fixture') }]) {
+  for (const invalid of [() => page(html.replace('/assets/', 'https://fixture.invalid/assets/')), () => Response.redirect('https://fixture.invalid'), () => { throw Error('fixture') }]) {
     const failed = await failures((req, res) => req.url === base + 'play/' ? invalid() : res)
     assert.match(failed[0].label, /play/)
   }

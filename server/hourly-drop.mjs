@@ -119,11 +119,11 @@ export function createDrops({ db, provider, chat, clock = Date.now, pick = rando
       text = `📦 Aarrearkku ilmestyi! Kirjoita chattiin !claim ${seconds} sekunnin kuluessa (1 kolikko jaettuna, tai noppa-arvonnalla Equipment-, Arsenal- tai Usvavala-korttipakka). Yksi osallistuminen per tili.`
     } else if (d.phase === 'won') {
       if (d.reward?.kind === 'usvavala') {
-        text = `🎲 ${d.reward.winningRoll} · ✨ @${d.name} heitti korkeimman nopan ja voitti Usvavala-hahmokorttipakan! Avaa Varasto samalla tilillä: https://omaquu.github.io/pirstale/play/#inventory`
+        text = `🎲 ${d.reward.winningRoll} · ✨ @${d.name} heitti korkeimman nopan ja voitti Usvavala-hahmokorttipakan! Avaa Varasto samalla tilillä: https://pirstale.omaquu.com/play/#inventory`
       } else if (d.reward?.kind === 'weapons') {
-        text = `🎲 ${d.reward.winningRoll} · ⚔️ @${d.name} heitti korkeimman nopan ja voitti Arsenal-korttipakan! Avaa Varasto samalla tilillä: https://omaquu.github.io/pirstale/play/#inventory`
+        text = `🎲 ${d.reward.winningRoll} · ⚔️ @${d.name} heitti korkeimman nopan ja voitti Arsenal-korttipakan! Avaa Varasto samalla tilillä: https://pirstale.omaquu.com/play/#inventory`
       } else if (d.reward?.kind === 'equipment') {
-        text = `🎲 ${d.reward.winningRoll} · 🛡️ @${d.name} heitti korkeimman nopan ja voitti Equipment-korttipakan! Avaa Varasto samalla tilillä: https://omaquu.github.io/pirstale/play/#inventory`
+        text = `🎲 ${d.reward.winningRoll} · 🛡️ @${d.name} heitti korkeimman nopan ja voitti Equipment-korttipakan! Avaa Varasto samalla tilillä: https://pirstale.omaquu.com/play/#inventory`
       } else if ((d.reward?.winners ?? 1) === 1) {
         text = `🪙 @${d.name} avasi aarrearkun ja sai 1 kolikon!`
       } else {

@@ -38,7 +38,7 @@ export function createViewerChests({
   clock = Date.now,
   pick = randomInt,
   exclude = [],
-  homepageUrl = 'https://omaquu.github.io/pirstale/',
+  homepageUrl = 'https://pirstale.omaquu.com/',
   isDropActive = () => false,
   openPack = null,
 } = {}) {

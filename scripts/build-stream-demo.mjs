@@ -8,7 +8,7 @@ const endpoint = new URL(raw)
 if (endpoint.protocol !== 'https:' || endpoint.username || endpoint.password || endpoint.search || endpoint.hash || endpoint.pathname !== '/') {
   throw new Error('VITE_API_BASE must be an HTTPS origin without a path, query, credentials or hash')
 }
-const env = { ...process.env, VITE_API_BASE:endpoint.origin, VITE_BASE:process.env.VITE_BASE || '/pirstale/', VITE_STREAM_DEMO:'1' }
+const env = { ...process.env, VITE_API_BASE:endpoint.origin, VITE_BASE:process.env.VITE_BASE || '/', VITE_STREAM_DEMO:'1' }
 for (const args of [['node_modules/typescript/bin/tsc','--noEmit'],['node_modules/vite/bin/vite.js','build'],['scripts/prepare-pages.mjs']]) {
   execFileSync(process.execPath,args,{stdio:'inherit',env})
 }

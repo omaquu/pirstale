@@ -2833,9 +2833,9 @@ export function createWorkshopEngine({
   function raidArrivalNotice(round, secs) {
     // Disguise Mimic as Onnenpotti on arrival so chatters cannot tell them apart before reveal.
     if (round.bossId === 'mimic' || round.bossId === 'jackpot') {
-      return `🎰 ONNENPOTTI SAAPUI! Kirjoita !join chattiin (${secs}s aikaa) tai valitse korttisi: https://omaquu.github.io/pirstale/play/#battle`
+      return `🎰 ONNENPOTTI SAAPUI! Kirjoita !join chattiin (${secs}s aikaa) tai valitse korttisi: https://pirstale.omaquu.com/play/#battle`
     }
-    return `⚔️ BOSSI SAAPUI: ${round.bossName}! Kirjoita !join chattiin (${secs}s aikaa) tai valitse korttisi: https://omaquu.github.io/pirstale/play/#battle`
+    return `⚔️ BOSSI SAAPUI: ${round.bossName}! Kirjoita !join chattiin (${secs}s aikaa) tai valitse korttisi: https://pirstale.omaquu.com/play/#battle`
   }
   function rewardPhase(previous, now) {
     const round = { ...previous, phase: 'REWARD', startedAt: now }
@@ -3062,18 +3062,18 @@ export function createWorkshopEngine({
         const boost = normalizeSlotBoost(nextState.rules?.casino?.slotBoost)
         if (boost.bossWinMultiplier > 1 && boost.bossWinMinutes > 0) {
           void Promise.resolve(onRaidNotice(
-            `🏆 BOSSI ${round.bossName} VOITETTU! 🎰 Kasinon Onnenpotissa nyt ${boost.bossWinMultiplier}× voittomahdollisuudet seuraavat ${boost.bossWinMinutes} min! Pyöräytä nyt: https://omaquu.github.io/pirstale/play/#slots`,
+            `🏆 BOSSI ${round.bossName} VOITETTU! 🎰 Kasinon Onnenpotissa nyt ${boost.bossWinMultiplier}× voittomahdollisuudet seuraavat ${boost.bossWinMinutes} min! Pyöräytä nyt: https://pirstale.omaquu.com/play/#slots`,
           )).catch(() => {})
         } else {
           void Promise.resolve(onRaidNotice(
-            `🏆 BOSSI ${round.bossName} VOITETTU! Palkinnot jaettu ${round.slots.length} sankarille! https://omaquu.github.io/pirstale/play/#battle`,
+            `🏆 BOSSI ${round.bossName} VOITETTU! Palkinnot jaettu ${round.slots.length} sankarille! https://pirstale.omaquu.com/play/#battle`,
           )).catch(() => {})
         }
       } else {
         const hpLeft = Math.max(1, Math.round(round.bossHp ?? 0))
         const hpMax = Math.max(1, Math.round(round.bossMaxHp ?? 1))
         void Promise.resolve(onRaidNotice(
-          `💀 TAPPIO! ${round.bossName} kukisti kaikki ${round.slots.length} sankaria (bossille jäi ${hpLeft}/${hpMax} HP). Korjaa korttisi ja kokeile seuraavassa raidissa: https://omaquu.github.io/pirstale/play/#battle`,
+          `💀 TAPPIO! ${round.bossName} kukisti kaikki ${round.slots.length} sankaria (bossille jäi ${hpLeft}/${hpMax} HP). Korjaa korttisi ja kokeile seuraavassa raidissa: https://pirstale.omaquu.com/play/#battle`,
         )).catch(() => {})
       }
     }

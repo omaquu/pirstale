@@ -881,7 +881,7 @@ export function AdminOverlayControls({ saved, revision, busy, onSave }: {
         <div className="boss-card-head">
           <div>
             <h2>🎁 Katsoja-arkut (!open / !chests) & chattimainos</h2>
-            <small>Yksi OBS-osoite (<code>https://omaquu.github.io/pirstale/overlay/?obs=1</code>) näyttää kaikki: bossiraidit, 2D-HUD, luolastot, !claim-arkut ja katsoja-arkut (max 3/3 varastossa). Päivittyy automaattisesti ilman OBS-cachen tyhjennystä.</small>
+            <small>Yksi OBS-osoite (<code>https://pirstale.omaquu.com/overlay/?obs=1</code>) näyttää kaikki: bossiraidit, 2D-HUD, luolastot, !claim-arkut ja katsoja-arkut (max 3/3 varastossa). Päivittyy automaattisesti ilman OBS-cachen tyhjennystä.</small>
           </div>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12, marginTop: 10 }}>

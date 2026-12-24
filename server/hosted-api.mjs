@@ -60,7 +60,7 @@ async function handleChatJoin(event, fallbackProvider) {
           activeRow = starter.row
           starterGranted = starter.hero
         } else {
-          await bridgeChat.send(`🃏 @${cleanName}: Sinulla ei ole vielä hahmokorttia! Nappaa arkku (!claim) tai käy kaupassa: https://omaquu.github.io/pirstale/play/#shop`).catch(() => {})
+          await bridgeChat.send(`🃏 @${cleanName}: Sinulla ei ole vielä hahmokorttia! Nappaa arkku (!claim) tai käy kaupassa: https://pirstale.omaquu.com/play/#shop`).catch(() => {})
           return
         }
       }
@@ -83,14 +83,14 @@ async function handleChatJoin(event, fallbackProvider) {
       })
       if (res?.status === 200) {
         if (starterGranted) {
-          await bridgeChat.send(`🎁⚔️ @${cleanName} sai Starter-arkun (✨ ${starterGranted.name} · Common) ja liittyi heti bossiraidiin! Muokkaa korttiasi: https://omaquu.github.io/pirstale/play/#workshop`).catch(() => {})
+          await bridgeChat.send(`🎁⚔️ @${cleanName} sai Starter-arkun (✨ ${starterGranted.name} · Common) ja liittyi heti bossiraidiin! Muokkaa korttiasi: https://pirstale.omaquu.com/play/#workshop`).catch(() => {})
         } else {
           await bridgeChat.send(`⚔️ @${cleanName} liittyi bossiraidiin (${activeRow.hero.name})!`).catch(() => {})
         }
       } else if (starterGranted) {
-        await bridgeChat.send(`🎁 @${cleanName} sai Starter-arkun (✨ ${starterGranted.name} · Common)! Valitse kortti taisteluun: https://omaquu.github.io/pirstale/play/#battle`).catch(() => {})
+        await bridgeChat.send(`🎁 @${cleanName} sai Starter-arkun (✨ ${starterGranted.name} · Common)! Valitse kortti taisteluun: https://pirstale.omaquu.com/play/#battle`).catch(() => {})
       } else {
-        await bridgeChat.send(`⚔️ @${cleanName}: Liittyminen epäonnistui — valitse kortti selaimessa: https://omaquu.github.io/pirstale/play/#battle`).catch(() => {})
+        await bridgeChat.send(`⚔️ @${cleanName}: Liittyminen epäonnistui — valitse kortti selaimessa: https://pirstale.omaquu.com/play/#battle`).catch(() => {})
       }
       return
     }

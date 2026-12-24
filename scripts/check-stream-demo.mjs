@@ -1,7 +1,7 @@
 import { pathToFileURL } from 'node:url'
 
-const origin = 'https://omaquu.github.io'
-const base = origin + '/pirstale/'
+const origin = 'https://pirstale.omaquu.com'
+const base = origin + '/'
 const api = 'https://pirstale-api.omaquu.com'
 const redirect = base + 'play/'
 const providers = {
@@ -52,7 +52,7 @@ export async function checkStreamDemo(request = fetch) {
   async function entry(url) {
     const response = await read(url)
     const html = await response.text()
-    const script = html.match(/<script\b[^>]*\btype="module"[^>]*\bsrc="\/pirstale\/assets\/(index-[\w-]+\.js)"/)
+    const script = html.match(/<script\b[^>]*\btype="module"[^>]*\bsrc="\/assets\/(index-[\w-]+\.js)"/)
     expect(response.headers.get('content-type')?.startsWith('text/html') && html.includes('id="root"') && script, 'Pages: sovellus puuttuu')
     return script[1]
   }

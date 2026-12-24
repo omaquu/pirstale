@@ -1009,7 +1009,7 @@ export default function Workshop({ embedded = false, sidebar = false, extensionM
           {!embedded && (
             <a
               className="workshop-play-link"
-              href={isExtNarrow || isTwitchExtension() ? 'https://omaquu.github.io/pirstale/play/' : `${import.meta.env.BASE_URL}play`}
+              href={isExtNarrow || isTwitchExtension() ? 'https://pirstale.omaquu.com/play/' : `${import.meta.env.BASE_URL}play`}
               target={isExtNarrow || isTwitchExtension() ? '_blank' : undefined}
               rel={isExtNarrow || isTwitchExtension() ? 'noopener noreferrer' : undefined}
             >

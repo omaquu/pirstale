@@ -24,7 +24,7 @@ export async function verifySession(token: string, secret?: string): Promise<Ses
 
 export async function loginRequest(request: Request, env: LoginEnv, profileId: (raw: string) => Promise<string>, isBanned?: (id: string) => Promise<boolean>) {
   const url = new URL(request.url)
-  const redirect = env.PLAYER_REDIRECT_URI ?? 'https://omaquu.github.io/pirstale/play/'
+  const redirect = env.PLAYER_REDIRECT_URI ?? 'https://pirstale.omaquu.com/play/'
   const headers = { 'Access-Control-Allow-Origin': new URL(redirect).origin, 'Access-Control-Allow-Headers': 'Content-Type',
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Cache-Control': 'no-store', Vary: 'Origin' }
   const reply = (value: unknown, status = 200) => Response.json(value, { status, headers })

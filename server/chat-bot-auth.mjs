@@ -12,7 +12,7 @@ const KICK_OAUTH = 'https://id.kick.com/oauth/'
 const KICK_SCOPES = ['user:read', 'channel:read', 'chat:write', 'events:subscribe']
 const KICK_EVENT = 'chat.message.sent'
 
-const DEFAULT_REDIRECT = 'https://omaquu.github.io/pirstale/play/'
+const DEFAULT_REDIRECT = 'https://pirstale.omaquu.com/play/'
 const validNumericId = id => typeof id === 'string' && /^[1-9]\d*$/.test(id)
 const nonempty = s => typeof s === 'string' && s.length > 0
 // Strip 7TV/BTTV/Chatterino invisible duplicate-bypass characters (U+E0000..E007F, U+034F, zero-width spaces)

@@ -439,7 +439,7 @@
 }
 
 .v2-brand-logo img {
-  height: clamp(64px, 5.4vw, 92px);
+  height: 76px;
   width: auto;
   filter: drop-shadow(0 6px 20px rgba(0, 0, 0, 0.88));
 }

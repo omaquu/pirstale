@@ -101,8 +101,8 @@ export function DraggablePanelV2({
     : Math.max(0.62, Math.min(1.06, Math.min(vpScaleX, vpScaleY)))
 
   const currentOffset = liveOffset ?? saved
-  const scaledOffX = Math.round(currentOffset.x * (vp.w <= 1024 ? 1 : vpScaleX))
-  const scaledOffY = Math.round(currentOffset.y * (vp.w <= 1024 ? 1 : vpScaleY))
+  const scaledOffX = Math.round(currentOffset.x)
+  const scaledOffY = Math.round(currentOffset.y)
   const activeSize = liveSize ?? savedSize
   const effectiveScale = Math.round(savedScale * autoVpScale * 1000) / 1000
 
@@ -136,8 +136,8 @@ export function DraggablePanelV2({
   function moveDrag(e: PointerEvent<HTMLElement>) {
     const d = dragRef.current
     if (!d || d.pointerId !== e.pointerId) return
-    const nextX = d.originX + (e.clientX - d.startX) / (vp.w <= 1024 ? 1 : vpScaleX)
-    const nextY = d.originY + (e.clientY - d.startY) / (vp.w <= 1024 ? 1 : vpScaleY)
+    const nextX = d.originX + (e.clientX - d.startX)
+    const nextY = d.originY + (e.clientY - d.startY)
     d.curX = nextX
     d.curY = nextY
     setLiveOffset({ x: nextX, y: nextY })

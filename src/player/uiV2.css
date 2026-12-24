@@ -1625,8 +1625,8 @@
   flex-direction: column;
   align-items: center;
   gap: 8px;
-  width: min(620px, calc((100vw - 48px) / 1.4));
-  min-width: 460px;
+  width: min(740px, calc((100vw - 48px) / 1.4));
+  min-width: 480px;
   pointer-events: none;
 }
 
@@ -1701,8 +1701,14 @@
 }
 
 .v2-spotlight-mini {
-  width: 92px;
+  width: 132px;
   flex-shrink: 0;
+}
+
+.v2-spotlight-mini .item-card-wrap,
+.v2-spotlight-mini .mini-hero-full-btn {
+  width: 100% !important;
+  max-width: none !important;
 }
 
 .v2-spotlight-info {
@@ -1892,7 +1898,7 @@
   position: relative;
   width: 100%;
   display: grid;
-  grid-template-columns: 174px minmax(0, 1fr) 168px;
+  grid-template-columns: 214px minmax(0, 1fr) 168px;
   align-items: end;
   gap: 12px;
   padding: 6px 6px 8px;
@@ -1904,9 +1910,116 @@
 }
 
 .v2-dock-col {
+  position: relative;
+  z-index: 16;
   display: flex;
   flex-direction: column;
   gap: 7px;
+}
+
+.v2-dock-primary-row {
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+}
+
+.v2-dock-primary-row > .v2-dock-btn.is-primary {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-inline: 14px;
+}
+
+/* Interlocking nested chevron companion button right beside the gold Jonossa/Liity CTA */
+.v2-dock-auto-wing {
+  position: relative;
+  isolation: isolate;
+  flex: 0 0 54px;
+  margin-left: -8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  padding: 4px 10px 4px 15px;
+  border: 0;
+  border-radius: 0;
+  clip-path: polygon(0% 0%, calc(100% - 11px) 0%, 100% 50%, calc(100% - 11px) 100%, 0% 100%, 11px 50%);
+  background: linear-gradient(180deg, #f3d58e 0%, #b88230 52%, #6d4714 100%);
+  color: #e7d8b5;
+  font-family: Georgia, 'Times New Roman', serif;
+  line-height: 1;
+  cursor: pointer;
+  overflow: hidden;
+  filter: drop-shadow(0 5px 12px rgba(0, 0, 0, 0.78));
+  transition: transform 0.15s ease, filter 0.15s ease, color 0.15s ease;
+}
+
+.v2-dock-auto-wing::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  clip-path: polygon(3px 2px, calc(100% - 12px) 2px, calc(100% - 2.5px) 50%, calc(100% - 12px) calc(100% - 2px), 3px calc(100% - 2px), 13.5px 50%);
+  background: linear-gradient(180deg, #2d1f42 0%, #191128 54%, #110b1c 100%);
+  transition: background 0.16s ease;
+}
+
+.v2-dock-auto-wing .v2-auto-wing-ico {
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.v2-dock-auto-wing small {
+  font-family: system-ui, sans-serif;
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+}
+
+.v2-dock-auto-wing:hover:not(:disabled) {
+  transform: translateX(2px) scale(1.03);
+  color: #1a1005;
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.82)) drop-shadow(0 0 16px rgba(246, 202, 98, 0.55));
+}
+
+.v2-dock-auto-wing:hover:not(:disabled)::before {
+  background: linear-gradient(180deg, #f3d284 0%, #d49f44 50%, #a26c1a 100%);
+}
+
+.v2-dock-auto-wing.is-on {
+  background: linear-gradient(180deg, #c6ffe2 0%, #44d48c 50%, #166e42 100%);
+  color: #062113;
+  filter: drop-shadow(0 5px 14px rgba(0, 0, 0, 0.78)) drop-shadow(0 0 16px rgba(72, 232, 148, 0.62));
+}
+
+.v2-dock-auto-wing.is-on::before {
+  background: linear-gradient(180deg, #7ef2b5 0%, #37b874 52%, #1d7a4a 100%);
+}
+
+.v2-dock-auto-wing.is-on:hover:not(:disabled) {
+  color: #04190e;
+  filter: drop-shadow(0 6px 16px rgba(0, 0, 0, 0.82)) drop-shadow(0 0 22px rgba(96, 250, 168, 0.78));
+}
+
+.v2-dock-auto-wing.is-on:hover:not(:disabled)::before {
+  background: linear-gradient(180deg, #98f8c6 0%, #48cc86 52%, #248c56 100%);
+}
+
+.v2-dock-auto-wing:disabled {
+  opacity: 0.44;
+  cursor: not-allowed;
+  filter: grayscale(0.35);
+}
+
+.v2-dock-mode-btn span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.v2-dock-mode-btn em {
+  flex-shrink: 0;
 }
 
 /* Kuva 1 Signature Chamfered Octagonal Filigree Gold Plaque Buttons */
@@ -2031,37 +2144,69 @@
   accent-color: #e8b85c;
 }
 
-/* CARD HAND (cleanly contained — zero overlap with drawers or Omat/Battle pills!) */
+/* CARD HAND (300% enlarged hero cards while keeping the dock buttons/frame compact!) */
 .v2-dock-hand {
+  position: relative;
+  z-index: 8;
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  min-height: 152px;
-  padding-top: 16px;
+  min-height: 368px;
+  padding-top: 18px;
+  overflow: visible;
 }
 
 .v2-card-fan {
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  gap: 6px;
+  gap: 0;
   margin-top: 0;
-  max-width: 100%;
-  padding: 8px 4px 2px;
+  max-width: none;
+  padding: 12px 4px 2px;
+  overflow: visible;
 }
 
 .v2-fan-card {
   position: relative;
-  width: 96px;
+  width: 264px;
   flex-shrink: 0;
   cursor: pointer;
   transition: transform 0.2s ease, filter 0.2s ease;
-  filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.72));
+  filter: drop-shadow(0 12px 24px rgba(0, 0, 0, 0.78));
+}
+
+.v2-card-fan[data-count="2"] .v2-fan-card + .v2-fan-card {
+  margin-left: -138px;
+}
+
+.v2-card-fan[data-count="3"] .v2-fan-card + .v2-fan-card {
+  margin-left: -186px;
+}
+
+.v2-card-fan[data-count="4"] .v2-fan-card + .v2-fan-card {
+  margin-left: -206px;
 }
 
 .v2-card-fan[data-count="5"] .v2-fan-card,
 .v2-card-fan[data-count="6"] .v2-fan-card {
-  width: 82px;
+  width: 238px;
+}
+
+.v2-card-fan[data-count="5"] .v2-fan-card + .v2-fan-card {
+  margin-left: -194px;
+}
+
+.v2-card-fan[data-count="6"] .v2-fan-card + .v2-fan-card {
+  margin-left: -198px;
+}
+
+.v2-fan-card .item-card-wrap,
+.v2-fan-card .mini-hero-full-btn,
+.v2-battle-card .item-card-wrap,
+.v2-battle-card .mini-hero-full-btn {
+  width: 100% !important;
+  max-width: none !important;
 }
 
 .v2-fan-card .mini-hero-card,
@@ -2071,46 +2216,52 @@
 }
 
 .v2-fan-card.is-active {
-  width: 108px;
-  z-index: 4;
-  transform: translateY(-6px);
-  filter: drop-shadow(0 12px 24px rgba(0, 0, 0, 0.85)) drop-shadow(0 0 16px rgba(176, 120, 255, 0.55));
+  width: 286px;
+  z-index: 6;
+  transform: translateY(-8px);
+  filter: drop-shadow(0 14px 28px rgba(0, 0, 0, 0.88)) drop-shadow(0 0 20px rgba(176, 120, 255, 0.6));
+}
+
+.v2-card-fan[data-count="5"] .v2-fan-card.is-active,
+.v2-card-fan[data-count="6"] .v2-fan-card.is-active {
+  width: 260px;
 }
 
 .v2-fan-card:hover {
-  z-index: 6;
-  transform: translateY(-12px) scale(1.06) !important;
+  z-index: 28;
+  transform: translateY(-18px) scale(1.05) !important;
   opacity: 1;
 }
 
 .v2-edge-active-tag {
   position: absolute;
-  bottom: -6px;
-  right: -4px;
+  bottom: 8px;
+  right: 8px;
   z-index: 7;
-  padding: 1px 6px;
+  padding: 2px 9px;
   border-radius: 999px;
   border: 1px solid #f7d98e;
   background: rgba(24, 16, 38, 0.96);
   color: #ffe8ad;
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.04em;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.75);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.82);
+  pointer-events: none;
 }
 
 .v2-card-badge,
 .v2-turn-badge {
   position: absolute;
-  top: -13px;
+  top: -15px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 7;
-  padding: 2px 8px;
+  padding: 3px 10px;
   border-radius: 999px;
   background: linear-gradient(180deg, #f6cf78, #c48e2c);
   color: #160f1e;
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 900;
   letter-spacing: 0.06em;
   white-space: nowrap;
@@ -2122,39 +2273,81 @@
   color: #0b1426;
 }
 
-/* BATTLE STRIP (Fan or Row + player names underneath) */
+/* BATTLE STRIP (Fan or Row + player names underneath, 300% enlarged cards) */
 .v2-battle-strip {
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  gap: 8px;
+  gap: 0;
   margin-top: 0;
   max-width: 100%;
-  overflow-x: auto;
-  padding: 18px 6px 4px;
+  padding: 20px 6px 4px;
+}
+
+.v2-battle-strip.is-fan {
+  max-width: none;
+  overflow: visible;
 }
 
 .v2-battle-strip.is-row {
-  gap: 10px;
+  gap: 12px;
+  justify-content: flex-start;
+  overflow-x: auto;
 }
 
 .v2-battle-card {
   position: relative;
-  width: 86px;
+  width: 226px;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 3px;
-  transition: transform 0.2s ease;
+  gap: 4px;
+  transition: transform 0.2s ease, filter 0.2s ease;
+  filter: drop-shadow(0 10px 22px rgba(0, 0, 0, 0.78));
+}
+
+.v2-battle-strip.is-fan .v2-battle-card + .v2-battle-card {
+  margin-left: -156px;
+}
+
+.v2-battle-strip.is-fan[data-count="2"] .v2-battle-card + .v2-battle-card {
+  margin-left: -108px;
+}
+
+.v2-battle-strip.is-fan[data-count="3"] .v2-battle-card + .v2-battle-card {
+  margin-left: -144px;
+}
+
+.v2-battle-strip.is-fan[data-count="7"] .v2-battle-card + .v2-battle-card,
+.v2-battle-strip.is-fan[data-count="8"] .v2-battle-card + .v2-battle-card,
+.v2-battle-strip.is-fan[data-count="9"] .v2-battle-card + .v2-battle-card,
+.v2-battle-strip.is-fan[data-count="10"] .v2-battle-card + .v2-battle-card,
+.v2-battle-strip.is-fan[data-count="11"] .v2-battle-card + .v2-battle-card,
+.v2-battle-strip.is-fan[data-count="12"] .v2-battle-card + .v2-battle-card {
+  margin-left: -176px;
+}
+
+.v2-battle-strip.is-row .v2-battle-card {
+  width: 204px;
+}
+
+.v2-battle-card:hover {
+  z-index: 28;
+  transform: translateY(-16px) scale(1.05) !important;
 }
 
 .v2-battle-card.is-turn,
 .v2-battle-card.is-next {
-  width: 102px;
-  transform: translateY(-8px);
-  z-index: 4;
-  filter: drop-shadow(0 0 16px rgba(242, 198, 96, 0.65));
+  width: 252px;
+  transform: translateY(-10px);
+  z-index: 8;
+  filter: drop-shadow(0 12px 24px rgba(0, 0, 0, 0.85)) drop-shadow(0 0 18px rgba(242, 198, 96, 0.68));
+}
+
+.v2-battle-strip.is-row .v2-battle-card.is-turn,
+.v2-battle-strip.is-row .v2-battle-card.is-next {
+  width: 224px;
 }
 
 .v2-battle-card.is-ko {
@@ -2994,6 +3187,18 @@
   }
   .v2-dock-bar {
     grid-template-columns: 1fr;
+  }
+  .v2-dock-hand {
+    min-height: 240px;
+  }
+  .v2-fan-card,
+  .v2-battle-card {
+    width: min(190px, 46vw);
+  }
+  .v2-fan-card.is-active,
+  .v2-battle-card.is-turn,
+  .v2-battle-card.is-next {
+    width: min(210px, 52vw);
   }
   .v2-combat-log-anchor,
   .v2-chat-anchor,

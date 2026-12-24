@@ -1340,30 +1340,9 @@ export function BattleHudV2({
             </div>
           )}
 
-          {/* Omat / Battle Pill Toggle + Fan/Row switch */}
-          <div className="v2-deck-controls-row">
-            <div className="v2-deck-mode-pills" role="tablist" aria-label="Korttinäkymä">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={deckMode === 'own'}
-                className={deckMode === 'own' ? 'is-active' : ''}
-                onClick={() => setDeckMode('own')}
-              >
-                ★ Omat ({favoriteHeroes.length}/{favoriteLimit})
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={deckMode === 'battle'}
-                className={deckMode === 'battle' ? 'is-active' : ''}
-                onClick={() => setDeckMode('battle')}
-              >
-                Battle {round?.slots.length ? `(${round.slots.length})` : ''}
-              </button>
-            </div>
-
-            {deckMode === 'battle' && (
+          {/* Battle Fan/Row switch (Omat/Battle button is now in left column below Korjaa kortti) */}
+          {deckMode === 'battle' && (
+            <div className="v2-deck-controls-row">
               <div className="v2-view-mode-pills" role="group" aria-label="Battle-korttien asettelu">
                 <button
                   type="button"
@@ -1382,33 +1361,52 @@ export function BattleHudV2({
                   ▦ Rivi
                 </button>
               </div>
-            )}
-          </div>
+            </div>
+          )}
 
           {/* Main Ornate Gold-Bordered Dock */}
           <div className="v2-dock-bar">
             {/* Left Actions */}
             <div className="v2-dock-col is-left">
-              {state?.ownQueuePosition ? (
-                <button type="button" className="v2-dock-btn is-primary" disabled={busy} onClick={() => void cancelQueue()}>
-                  <span>⏳ Jonossa (#{state.ownQueuePosition}) · Peru</span>
-                </button>
-              ) : (
+              <div className="v2-dock-primary-row">
+                {state?.ownQueuePosition ? (
+                  <button type="button" className="v2-dock-btn is-primary" disabled={busy} onClick={() => void cancelQueue()}>
+                    <span>⏳ Jonossa (#{state.ownQueuePosition}) · Peru</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="v2-dock-btn is-primary"
+                    disabled={busy || !connected || requiresLogin || !activeDraft || retired || inRepairShop}
+                    onClick={() => void joinRound(false)}
+                  >
+                    <span>
+                      {ownInRound && recruiting
+                        ? 'Päivitä kortti kierrokselle'
+                        : recruiting
+                          ? 'Lähetä kortti raidiin'
+                          : 'Jonota seuraavaan bossiin'}
+                    </span>
+                  </button>
+                )}
+
                 <button
                   type="button"
-                  className="v2-dock-btn is-primary"
-                  disabled={busy || !connected || requiresLogin || !activeDraft || retired || inRepairShop}
-                  onClick={() => void joinRound(false)}
+                  className={`v2-dock-auto-wing ${autoSend ? 'is-on' : ''}`}
+                  aria-pressed={autoSend}
+                  aria-label={autoSend ? 'Autoliittyminen päällä' : 'Autoliittyminen pois päältä'}
+                  title={autoSend ? 'Autoliittyminen PÄÄLLÄ — klikkaa sammuttaaksesi' : 'Autoliittyminen POIS — klikkaa kytkeäksesi päälle'}
+                  disabled={requiresLogin || !activeDraft}
+                  onClick={() => {
+                    const next = !autoSend
+                    setAutoSend(next)
+                    setNotice(next ? '⟳ Autoliittyminen kytketty päälle.' : 'Autoliittyminen pois päältä.')
+                  }}
                 >
-                  <span>
-                    {ownInRound && recruiting
-                      ? 'Päivitä kortti kierrokselle'
-                      : recruiting
-                        ? 'Lähetä kortti raidiin'
-                        : 'Jonota seuraavaan bossiin'}
-                  </span>
+                  <span className="v2-auto-wing-ico" aria-hidden="true">⟳</span>
+                  <small>AUTO</small>
                 </button>
-              )}
+              </div>
 
               <button
                 type="button"
@@ -1419,15 +1417,16 @@ export function BattleHudV2({
                 <span>🔧 Korjaa kortti {needsRepair ? `(${spent})` : ''}</span>
               </button>
 
-              <label className="v2-dock-auto">
-                <input
-                  type="checkbox"
-                  checked={autoSend}
-                  disabled={requiresLogin || !activeDraft}
-                  onChange={(e) => setAutoSend(e.target.checked)}
-                />
-                <span>Auto-liittyminen</span>
-              </label>
+              <button
+                type="button"
+                className={`v2-dock-btn v2-dock-mode-btn ${deckMode === 'battle' ? 'is-selected' : ''}`}
+                aria-pressed={deckMode === 'battle'}
+                title={deckMode === 'own' ? 'Vaihda Battle-näkymään' : 'Vaihda Omat-näkymään'}
+                onClick={() => setDeckMode((m) => (m === 'own' ? 'battle' : 'own'))}
+              >
+                <span>{deckMode === 'own' ? `★ Omat (${favoriteHeroes.length}/${favoriteLimit})` : `⚔ Battle (${round?.slots.length ?? 0})`}</span>
+                <em>{deckMode === 'own' ? `⇄ Battle${round?.slots.length ? ` ${round.slots.length}` : ''}` : '⇄ Omat'}</em>
+              </button>
             </div>
 
             {/* Center Card Hand (Omat = Favorites max 6 / Battle = Party Fan or Row) */}
@@ -1490,7 +1489,7 @@ export function BattleHudV2({
               ) : (
                 /* Battle Party Cards: Fan OR Row view + Player Name + Buffs/Debuffs */
                 round && round.slots.length > 0 ? (
-                  <div className={`v2-battle-strip ${battleLayout === 'fan' ? 'is-fan' : 'is-row'}`}>
+                  <div className={`v2-battle-strip ${battleLayout === 'fan' ? 'is-fan' : 'is-row'}`} data-count={round.slots.length}>
                     {round.slots.map((slot, idx) => {
                       const lv = liveBattle?.slotViews.get(slot.id)
                       const liveHp = lv?.hp ?? slot.startHp

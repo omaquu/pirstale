@@ -232,7 +232,7 @@ export function heroUltimateOf(name) {
   if (ult) return { ...heroUltimates[ult.template], ...ult }
   return heroUltimates[name] ?? heroUltimates.Nyx
 }
-/** @type {{ id: string, name: string, tier: number, prefix: number, suffix: number, skill: string, affinity: string, lore?: string, packId?: string }} */
+/** @type {{ id: string, name: string, tier: number, prefix: number, suffix: number, skill: string, affinity: string, lore?: string, packId?: string, upgradeLevel?: number }} */
 export const starterHero = {
   id: 'starter',
   name: 'Nyx',

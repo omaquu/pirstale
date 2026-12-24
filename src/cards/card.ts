@@ -539,6 +539,28 @@ export type BossOutcomeStat = {
   lastOutcome?: 'boss' | 'party'
   lastAt?: number
 }
+export type PendingUpgrade = {
+  id: string
+  targetId: string
+  heroName: string
+  baseTier: number
+  prevLevel: number
+  nextStep: number
+  chance: number
+  cost: number
+  unlockedSlot: string | null
+  unlockedSlotLabel: string | null
+  startedAt: number
+  completesAt: number
+  durationMs: number
+  ready: boolean
+  succeeded?: boolean
+  sacrificeSnapshot?: {
+    hero: typeof starterHero
+    draft: Draft
+    condition: typeof freshCondition
+  } | null
+}
 export type PackReveal = { id: string; player: string; rare: string[]; items?: string[]; heroDrafts?: Draft[]; character?:string; characterTier?:string; kind?:string }
 export type PracticeTable = {
   rules?: ReturnType<typeof readGameRules>
@@ -571,6 +593,7 @@ export type PracticeTable = {
   starterChestClaimed?: boolean
   hideout?: HideoutState
   binder?: CardBinder
+  pendingUpgrade?: PendingUpgrade | null
   activityLog?: ActivityLogEntry[]
   lastRaidWinAt?: number
   gold?: number

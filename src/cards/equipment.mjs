@@ -88,6 +88,31 @@ export function upgradeSlotCostCoins(nextUpgradeStep) {
   return Math.max(1, Math.min(4, Math.floor(Number(nextUpgradeStep) || 1)))
 }
 
+/** Forging duration per unlocked slot step: 1st = 1h, 2nd = 4h, 3rd = 12h, 4th = 24h (1 day). */
+const UPGRADE_DURATION_HOURS = [1, 4, 12, 24]
+export function upgradeDurationMs(nextUpgradeStep = 1) {
+  const idx = Math.max(0, Math.min(UPGRADE_DURATION_HOURS.length - 1, Math.floor(Number(nextUpgradeStep) || 1) - 1))
+  return UPGRADE_DURATION_HOURS[idx] * 3600 * 1000
+}
+
+export function formatUpgradeDuration(ms = 0) {
+  const totalSec = Math.max(0, Math.ceil(Number(ms || 0) / 1000))
+  const hours = Math.floor(totalSec / 3600)
+  const mins = Math.floor((totalSec % 3600) / 60)
+  if (hours >= 24 && mins === 0) return `${hours} t (1 vrk)`
+  if (hours > 0 && mins === 0) return `${hours} t`
+  if (hours > 0) return `${hours} t ${mins} min`
+  return `${Math.max(1, mins)} min`
+}
+
+export function formatUpgradeCountdown(ms = 0) {
+  const totalSec = Math.max(0, Math.ceil(Number(ms || 0) / 1000))
+  const h = Math.floor(totalSec / 3600)
+  const m = Math.floor((totalSec % 3600) / 60)
+  const s = totalSec % 60
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
+}
+
 const UPGRADE_CHANCE_TABLE = {
   0: [50, 28, 14, 6],   // Common: +1 (50%), +2 (28%), +3 (14%), +4 (6%)
   1: [58, 34, 15],      // Uncommon: +1 (58%), +2 (34%), +3 (15%)

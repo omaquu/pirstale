@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { assembleCard, type PracticeTable } from '../cards/card'
 import { collection, freshCondition, itemTier, slotLabels, starterDraft, weaponCards } from '../cards/equipment.mjs'
 import { tiers } from '../cards/heroes.mjs'
@@ -8,6 +8,10 @@ import { usvavala, usvaPack } from '../cards/usvavala.mjs'
 import { EquipmentCardFace, equipmentCardPrint, type EquipmentItem } from '../viewer/EquipmentCardFace'
 import { MiniHeroCard } from '../viewer/HeroCard'
 import { playerSession } from './account'
+import { BinderPageFlip3D, playBinderPageFlipSound } from './BinderPageFlip3D'
+
+const basePath = import.meta.env.BASE_URL
+const SERIES_ORDER: SeriesId[] = ['usvavala', 'weapons', 'equipment']
 
 type SeriesId = 'usvavala' | 'weapons' | 'equipment'
 type StatusFilter = 'all' | 'in_binder' | 'available' | 'missing'
@@ -33,6 +37,38 @@ export default function CardBinderV2({
   const [page, setPage] = useState(0)
   const [busyKey, setBusyKey] = useState<string | null>(null)
   const [notice, setNotice] = useState('')
+  const [flipState, setFlipState] = useState<{ key: number; direction: 'next' | 'prev' }>({ key: 0, direction: 'next' })
+  const pendingFlipActionRef = useRef<(() => void) | null>(null)
+
+  const triggerPageFlip = useCallback((direction: 'next' | 'prev', applyChange: () => void) => {
+    pendingFlipActionRef.current = applyChange
+    playBinderPageFlipSound()
+    setFlipState((prev) => ({ key: prev.key + 1, direction }))
+  }, [])
+
+  const handleFlipMidpoint = useCallback(() => {
+    const fn = pendingFlipActionRef.current
+    pendingFlipActionRef.current = null
+    fn?.()
+  }, [])
+
+  const handleFlipComplete = useCallback(() => {
+    if (pendingFlipActionRef.current) {
+      const fn = pendingFlipActionRef.current
+      pendingFlipActionRef.current = null
+      fn()
+    }
+    setFlipState((prev) => ({ ...prev, key: 0 }))
+  }, [])
+
+  const switchSeries = useCallback((nextSeries: SeriesId) => {
+    if (nextSeries === series) return
+    const dir = SERIES_ORDER.indexOf(nextSeries) >= SERIES_ORDER.indexOf(series) ? 'next' : 'prev'
+    triggerPageFlip(dir, () => {
+      setSeries(nextSeries)
+      setPage(0)
+    })
+  }, [series, triggerPageFlip])
 
   const requiresLogin = connected && !playerSession() && !isTwitchExtension() && !isBrowserLocalTable()
   const invHeroes = table?.heroes ?? []
@@ -243,7 +279,10 @@ export default function CardBinderV2({
   }
 
   return (
-    <div className="v2-binder-desk">
+    <div
+      className="v2-binder-desk"
+      style={{ ['--binder-desk-bg' as string]: `url("${basePath}cards/ui-v2-binder-bg.jpg")`, ['--binder-page-bg' as string]: `url("${basePath}cards/ui-v2-binder-parchment.jpg")` }}
+    >
       <header className="v2-binder-top">
         <div className="v2-binder-brand">
           <span aria-hidden="true">📖</span>
@@ -259,15 +298,15 @@ export default function CardBinderV2({
 
       {/* Top bookmark tabs sticking out of the leather binder */}
       <nav className="v2-binder-bookmarks" role="tablist" aria-label="Korttisarjat">
-        <button type="button" role="tab" aria-selected={series === 'usvavala'} className={series === 'usvavala' ? 'is-active' : ''} onClick={() => { setSeries('usvavala'); setPage(0) }}>
+        <button type="button" role="tab" aria-selected={series === 'usvavala'} className={series === 'usvavala' ? 'is-active' : ''} onClick={() => switchSeries('usvavala')}>
           <strong>Usvavala (Hahmot)</strong>
           <span>{usvaCollected}/{usvavala.length}</span>
         </button>
-        <button type="button" role="tab" aria-selected={series === 'weapons'} className={series === 'weapons' ? 'is-active' : ''} onClick={() => { setSeries('weapons'); setPage(0) }}>
+        <button type="button" role="tab" aria-selected={series === 'weapons'} className={series === 'weapons' ? 'is-active' : ''} onClick={() => switchSeries('weapons')}>
           <strong>Asekortit (Arsenal)</strong>
           <span>{weaponsCollected}/{sortedWeapons.length}</span>
         </button>
-        <button type="button" role="tab" aria-selected={series === 'equipment'} className={series === 'equipment' ? 'is-active' : ''} onClick={() => { setSeries('equipment'); setPage(0) }}>
+        <button type="button" role="tab" aria-selected={series === 'equipment'} className={series === 'equipment' ? 'is-active' : ''} onClick={() => switchSeries('equipment')}>
           <strong>Varusteet</strong>
           <span>{equipCollected}/{sortedEquipment.length}</span>
         </button>
@@ -307,7 +346,16 @@ export default function CardBinderV2({
           </div>
         </div>
 
-        <div className="v2-binder-spread">
+        <div className={`v2-binder-spread ${flipState.key > 0 ? 'is-flipping' : ''}`}>
+          {/* Three.js curved 3D parchment page-turn overlay */}
+          <BinderPageFlip3D
+            flipKey={flipState.key}
+            direction={flipState.direction}
+            textureUrl={`${basePath}cards/ui-v2-binder-parchment.jpg`}
+            onMidpoint={handleFlipMidpoint}
+            onComplete={handleFlipComplete}
+          />
+
           {/* Left Page (3x2) */}
           <div className="v2-binder-page is-left">
             {leftPage.length > 0 ? leftPage.map(renderSlot) : (
@@ -330,11 +378,21 @@ export default function CardBinderV2({
 
         {totalPages > 1 && (
           <div className="v2-binder-pager">
-            <button type="button" className="v2-btn-obsidian" disabled={safePage <= 0} onClick={() => setPage((p) => Math.max(0, p - 1))}>
+            <button
+              type="button"
+              className="v2-btn-obsidian"
+              disabled={safePage <= 0 || flipState.key > 0}
+              onClick={() => triggerPageFlip('prev', () => setPage((p) => Math.max(0, p - 1)))}
+            >
               ← Edellinen aukeama
             </button>
             <span>Sivu {safePage + 1} / {totalPages}</span>
-            <button type="button" className="v2-btn-obsidian" disabled={safePage >= totalPages - 1} onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}>
+            <button
+              type="button"
+              className="v2-btn-obsidian"
+              disabled={safePage >= totalPages - 1 || flipState.key > 0}
+              onClick={() => triggerPageFlip('next', () => setPage((p) => Math.min(totalPages - 1, p + 1)))}
+            >
               Seuraava aukeama →
             </button>
           </div>

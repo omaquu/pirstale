@@ -9,6 +9,7 @@ import {
   cardStats,
   maxGearSlotsForTier,
   starterDraft,
+  upgradeDurationMs,
   upgradeSlotCostCoins,
   upgradeSuccessChance,
 } from '../src/cards/equipment.mjs'
@@ -36,11 +37,15 @@ async function authHeader(profileId, name) {
   return { Authorization: `Player ${data64}.${sig}`, 'Content-Type': 'application/json' }
 }
 
-test('upgrade chances scale down by tier & step, costs are 1/2/3/4 gold, and slots/stats unlock without changing rarity', () => {
+test('upgrade chances scale down by tier & step, costs are 1/2/3/4 gold, durations grow 1h->24h, and slots/stats unlock without changing rarity', () => {
   assert.equal(upgradeSlotCostCoins(1), 1)
   assert.equal(upgradeSlotCostCoins(2), 2)
   assert.equal(upgradeSlotCostCoins(3), 3)
   assert.equal(upgradeSlotCostCoins(4), 4)
+  assert.equal(upgradeDurationMs(1), 1 * 3600 * 1000)
+  assert.equal(upgradeDurationMs(2), 4 * 3600 * 1000)
+  assert.equal(upgradeDurationMs(3), 12 * 3600 * 1000)
+  assert.equal(upgradeDurationMs(4), 24 * 3600 * 1000)
 
   // Common is harder than Uncommon, and gets much harder per slot
   assert.ok(upgradeSuccessChance(0, 1) < upgradeSuccessChance(1, 1))
@@ -121,11 +126,11 @@ test('upgrade_hero enforces same hero & rarity, consumes sacrifice + gold, and u
   )
   assert.equal(wrong.status, 409)
 
-  // Force deterministic success roll
+  // Force deterministic success roll — starts timed forge, hides outcome until completesAt, then claims cleanly!
   const origRandom = Math.random
   Math.random = () => 0.01
   try {
-    const okRes = await workshopRequest(
+    const startRes = await workshopRequest(
       new Request('https://pirstale.test/api/workshop/table?upgrade_hero=1', {
         method: 'POST',
         headers,
@@ -134,14 +139,51 @@ test('upgrade_hero enforces same hero & rarity, consumes sacrifice + gold, and u
       env,
       engine,
     )
-    assert.equal(okRes.status, 200)
-    const body = await okRes.json()
+    assert.equal(startRes.status, 200)
+    const startBody = await startRes.json()
+    assert.equal(startBody.gold, 9)
+    assert.equal(startBody.heroes.length, 2)
+    assert.ok(startBody.pendingUpgrade)
+    assert.equal(startBody.pendingUpgrade.ready, false)
+    assert.equal(startBody.pendingUpgrade.succeeded, undefined) // never leaked early!
+    assert.equal(startBody.pendingUpgrade.durationMs, 3600 * 1000)
+    assert.ok(startBody.pendingUpgrade.sacrificeSnapshot)
+
+    // Early claim is rejected (409)
+    const earlyClaim = await workshopRequest(
+      new Request('https://pirstale.test/api/workshop/table?claim_upgrade=1', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ profile: profileId }),
+      }),
+      env,
+      engine,
+    )
+    assert.equal(earlyClaim.status, 409)
+
+    // Fast-forward completesAt in DB to simulate timer finishing
+    const rowDb = raw.prepare('SELECT data FROM profiles WHERE id = ?').get(profileId)
+    const parsedDb = JSON.parse(rowDb.data)
+    parsedDb.pendingUpgrade.completesAt = Date.now() - 1000
+    raw.prepare('UPDATE profiles SET data = ? WHERE id = ?').run(JSON.stringify(parsedDb), profileId)
+
+    // Claim finished upgrade -> applies +1 & preserves previously attached weapon & gear!
+    const claimRes = await workshopRequest(
+      new Request('https://pirstale.test/api/workshop/table?claim_upgrade=1', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ profile: profileId }),
+      }),
+      env,
+      engine,
+    )
+    assert.equal(claimRes.status, 200)
+    const body = await claimRes.json()
+    assert.equal(body.pendingUpgrade, null)
     assert.equal(body.upgradeResult.succeeded, true)
     assert.equal(body.upgradeResult.newLevel, 1)
     assert.equal(body.upgradeResult.cost, 1)
     assert.equal(body.upgradeResult.unlockedSlot, 'glasses')
-    assert.equal(body.gold, 9)
-    assert.equal(body.heroes.length, 2)
     const upgraded = body.heroes.find((r) => r.hero.id === h1.id)
     assert.equal(upgraded.hero.tier, 0)
     assert.equal(upgraded.hero.upgradeLevel, 1)

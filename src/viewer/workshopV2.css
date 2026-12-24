@@ -387,6 +387,300 @@
   animation: wv2ForgeSurge 1.25s ease-out;
 }
 
+/* TIMED FORGING & DRAMATIC REVEAL STAGES (In-progress timer, Success Merge-Behind, Failed Torn Card) */
+.wv2-mat-chip.is-time {
+  border-color: rgba(164, 134, 248, 0.45);
+  background: rgba(68, 42, 118, 0.34);
+}
+
+.wv2-pending-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 10px 6px;
+  text-align: center;
+}
+
+.wv2-pending-badge {
+  padding: 5px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(232, 184, 92, 0.58);
+  background: rgba(34, 22, 56, 0.88);
+  color: #fce4a8;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+
+.wv2-pending-badge.is-win {
+  border-color: rgba(124, 240, 174, 0.72);
+  background: linear-gradient(180deg, rgba(28, 86, 56, 0.9), rgba(16, 48, 34, 0.94));
+  color: #d8ffea;
+  box-shadow: 0 0 24px rgba(108, 232, 160, 0.35);
+}
+
+.wv2-pending-badge.is-fail {
+  border-color: rgba(242, 118, 118, 0.72);
+  background: linear-gradient(180deg, rgba(96, 26, 36, 0.9), rgba(52, 14, 22, 0.94));
+  color: #ffd9d9;
+  box-shadow: 0 0 22px rgba(232, 86, 86, 0.35);
+}
+
+.wv2-pending-cards-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+
+.wv2-pending-card-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.wv2-input-card.is-pulsing {
+  animation: wv2CardChannel 2.4s ease-in-out infinite;
+}
+
+.wv2-forging-core {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 144px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid rgba(244, 202, 108, 0.45);
+  background: radial-gradient(circle at center, rgba(122, 68, 206, 0.36), rgba(16, 11, 28, 0.9));
+  box-shadow: 0 0 32px rgba(176, 112, 248, 0.35);
+}
+
+.wv2-forging-orb {
+  font-size: 28px;
+  color: #f9d988;
+  text-shadow: 0 0 18px rgba(249, 217, 136, 0.9);
+  animation: wv2OrbPulse 2s ease-in-out infinite;
+}
+
+.wv2-countdown-clock {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 22px;
+  color: #fff3d2;
+  letter-spacing: 0.06em;
+}
+
+.wv2-forging-core small {
+  font-size: 11.5px;
+  color: #cbbfe6;
+}
+
+.wv2-forge-progress-track {
+  width: min(420px, 100%);
+  height: 10px;
+  border-radius: 999px;
+  background: rgba(12, 9, 22, 0.88);
+  border: 1px solid rgba(232, 184, 92, 0.34);
+  overflow: hidden;
+}
+
+.wv2-forge-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #7c58dc, #e8b85c, #fff0be);
+  box-shadow: 0 0 16px rgba(232, 184, 92, 0.7);
+  transition: width 0.6s ease;
+}
+
+/* SUCCESS REVEAL: SACRIFICED CARD GLIDES BEHIND NEW UPGRADED CARD */
+.wv2-merge-reveal-scene {
+  position: relative;
+  width: 340px;
+  min-height: 336px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 4px auto;
+}
+
+.wv2-merge-burst-ring {
+  position: absolute;
+  width: 280px;
+  height: 280px;
+  border-radius: 999px;
+  border: 2px solid rgba(250, 214, 118, 0.78);
+  background: radial-gradient(circle, rgba(250, 214, 118, 0.36) 0%, rgba(164, 96, 248, 0.16) 48%, transparent 72%);
+  animation: wv2SuccessBurst 1.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  pointer-events: none;
+}
+
+.wv2-merge-sac-behind {
+  position: absolute;
+  z-index: 1;
+  width: 152px;
+  filter: drop-shadow(0 0 22px rgba(200, 128, 255, 0.85));
+  animation: wv2SacrificeMergeBehind 1.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  pointer-events: none;
+}
+
+.wv2-merge-result-front {
+  position: relative;
+  z-index: 3;
+  animation: wv2UpgradedCardArrive 1.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.wv2-merge-result-front .hero-card-shell {
+  width: 224px;
+  filter: drop-shadow(0 0 28px rgba(246, 206, 112, 0.55));
+}
+
+/* FAILED REVEAL: TORN SACRIFICED CARD SPLIT IN TWO HALVES + ROSKIIN BUTTON */
+.wv2-fail-reveal-scene {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 28px;
+  flex-wrap: wrap;
+  padding: 6px 0;
+}
+
+.wv2-torn-card-wrap,
+.wv2-fail-safe-base {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.wv2-torn-card {
+  position: relative;
+  width: 168px;
+  height: 236px;
+}
+
+.wv2-torn-crack-glow {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: radial-gradient(ellipse 36% 72% at 50% 50%, rgba(240, 74, 82, 0.58), transparent 72%);
+  filter: blur(8px);
+  animation: wv2CrackFlicker 1.8s ease-in-out infinite;
+}
+
+.wv2-torn-half {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  filter: saturate(0.55) contrast(1.08);
+  pointer-events: none;
+}
+
+.wv2-torn-half.is-left {
+  clip-path: polygon(0% 0%, 54% 0%, 45% 14%, 56% 28%, 44% 43%, 55% 58%, 43% 74%, 53% 88%, 46% 100%, 0% 100%);
+  transform-origin: 48% 85%;
+  animation: wv2TearLeft 1.05s cubic-bezier(0.2, 0.85, 0.3, 1) forwards;
+}
+
+.wv2-torn-half.is-right {
+  clip-path: polygon(54% 0%, 100% 0%, 100% 100%, 46% 100%, 53% 88%, 43% 74%, 55% 58%, 44% 43%, 56% 28%, 45% 14%);
+  transform-origin: 52% 85%;
+  animation: wv2TearRight 1.05s cubic-bezier(0.2, 0.85, 0.3, 1) forwards;
+}
+
+.wv2-pending-stage.is-trashing .wv2-torn-card {
+  transition: transform 0.32s ease-in, opacity 0.32s ease-in;
+  transform: translateY(48px) scale(0.45) rotate(16deg);
+  opacity: 0;
+}
+
+.wv2-reveal-summary {
+  margin: 0;
+  max-width: 440px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #e6dcf7;
+}
+
+.wv2-reveal-summary.is-win b {
+  color: #fce39f;
+}
+
+.wv2-reveal-summary.is-fail b {
+  color: #ffb8b8;
+}
+
+.wv2-trash-btn {
+  padding: 11px 28px;
+  border-radius: 10px;
+  border: 1.5px solid rgba(244, 118, 118, 0.78);
+  background: linear-gradient(180deg, #982b38, #5e1822);
+  color: #fff0f0;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  box-shadow: 0 10px 24px rgba(120, 22, 34, 0.5);
+  transition: transform 0.14s ease, filter 0.14s ease;
+}
+
+.wv2-trash-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  filter: brightness(1.12);
+}
+
+.wv2-trash-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+@keyframes wv2CardChannel {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+
+@keyframes wv2OrbPulse {
+  0%, 100% { transform: scale(0.92) rotate(0deg); opacity: 0.82; }
+  50% { transform: scale(1.16) rotate(180deg); opacity: 1; }
+}
+
+@keyframes wv2SacrificeMergeBehind {
+  0% { transform: translate(-115px, 24px) scale(0.95) rotate(-14deg); opacity: 0.98; }
+  45% { transform: translate(-24px, 4px) scale(1.04) rotate(-5deg); opacity: 0.95; }
+  100% { transform: translate(0px, -2px) scale(0.84) rotate(0deg); opacity: 0.22; }
+}
+
+@keyframes wv2UpgradedCardArrive {
+  0% { transform: scale(0.88); filter: brightness(1.4); }
+  45% { transform: scale(1.06); filter: brightness(1.3); }
+  100% { transform: scale(1); filter: brightness(1); }
+}
+
+@keyframes wv2SuccessBurst {
+  0% { transform: scale(0.35); opacity: 0; }
+  40% { transform: scale(1.12); opacity: 0.95; }
+  100% { transform: scale(1.35); opacity: 0.18; }
+}
+
+@keyframes wv2TearLeft {
+  0% { transform: translate(0, 0) rotate(0deg); }
+  35% { transform: translate(-2px, 0) rotate(-1deg); }
+  100% { transform: translate(-16px, 5px) rotate(-10deg); }
+}
+
+@keyframes wv2TearRight {
+  0% { transform: translate(0, 0) rotate(0deg); }
+  35% { transform: translate(2px, 0) rotate(1deg); }
+  100% { transform: translate(16px, 9px) rotate(11deg); }
+}
+
+@keyframes wv2CrackFlicker {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 0.95; }
+}
+
 @keyframes wv2AltarBreathe {
   0%, 100% { transform: scale(1) translate3d(0, 0, 0); }
   50% { transform: scale(1.045) translate3d(0, -4px, 0); }

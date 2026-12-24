@@ -5,6 +5,9 @@ import {
   canEquipSlot,
   cardStats,
   collection,
+  formatUpgradeCountdown,
+  formatUpgradeDuration,
+  freshCondition,
   GOLD_REPAIR_PER_USE,
   GOLD_SHOP_PER_USE,
   heroUpgradeLevel,
@@ -15,6 +18,7 @@ import {
   rarity,
   readDraft,
   slotLabels,
+  upgradeDurationMs,
   upgradeSlotCostCoins,
   upgradeSuccessChance,
   weaponCards,
@@ -71,8 +75,36 @@ export default function WorkshopV2({
   const [status, setStatus] = useState('')
   const [lastUpgrade, setLastUpgrade] = useState<UpgradeOutcome | null>(null)
   const [dragOverSac, setDragOverSac] = useState(false)
+  const [forgeNow, setForgeNow] = useState(() => Date.now())
+  const [trashingTorn, setTrashingTorn] = useState(false)
   const heroRef = useRef<HTMLDivElement>(null)
   const previewRef = useRef<HTMLDivElement>(null)
+  const autoRefreshTriggeredRef = useRef<string | null>(null)
+
+  const pendingUpgrade = state?.pendingUpgrade ?? null
+  const pendingRemainingMs = pendingUpgrade ? Math.max(0, pendingUpgrade.completesAt - forgeNow) : 0
+  const pendingReady = Boolean(pendingUpgrade && (pendingUpgrade.ready || pendingRemainingMs <= 0))
+
+  useEffect(() => {
+    if (!pendingUpgrade || pendingUpgrade.ready) return
+    const id = window.setInterval(() => setForgeNow(Date.now()), 1000)
+    return () => window.clearInterval(id)
+  }, [pendingUpgrade])
+
+  useEffect(() => {
+    if (!pendingUpgrade || pendingUpgrade.ready || pendingRemainingMs > 0) return
+    if (autoRefreshTriggeredRef.current === pendingUpgrade.id) return
+    autoRefreshTriggeredRef.current = pendingUpgrade.id
+    void (async () => {
+      try {
+        const res = await workshopFetch(`?profile=${encodeURIComponent(save.profile)}`, { cache: 'no-store' })
+        if (res.ok) {
+          const fresh = await res.json().catch(() => null) as PracticeTable | null
+          if (fresh) onStateChange(fresh)
+        }
+      } catch {}
+    })()
+  }, [pendingUpgrade, pendingRemainingMs, save.profile, onStateChange])
 
   const requiresLogin = connected && !playerSession() && !isTwitchExtension() && !isBrowserLocalTable()
   const heroes = state?.heroes ?? []
@@ -123,6 +155,7 @@ export default function WorkshopV2({
   const nextUpgradeStep = curUpgradeLevel + 1
   const upgradeCost = upgradeSlotCostCoins(nextUpgradeStep)
   const upgradeChance = canUpgradeMore ? upgradeSuccessChance(baseTier, nextUpgradeStep) : 0
+  const upgradeDuration = upgradeDurationMs(nextUpgradeStep)
   const nextSlotKey = activeRow ? nextUnlockedSlotFor(activeRow.hero) : null
   const nextSlotLabel = nextSlotKey ? slotLabels[nextSlotKey] : null
 
@@ -258,7 +291,7 @@ export default function WorkshopV2({
   }
 
   async function runUpgrade() {
-    if (busy || !connected || !activeRow || !selectedSacrifice || !canUpgradeMore) return
+    if (busy || !connected || !activeRow || !selectedSacrifice || !canUpgradeMore || pendingUpgrade) return
     if (balance < upgradeCost) {
       setStatus(`Kultaa ei ole riittävästi (vaatii ${upgradeCost} kultaa).`)
       return
@@ -273,23 +306,44 @@ export default function WorkshopV2({
       })
       onStateChange(res)
       setSacrificeId('')
+      setForgeNow(Date.now())
+      setStatus(`⏳ Taonta aloitettu! ${activeRow.hero.name} +${nextUpgradeStep} valmistuu ajassa ${formatUpgradeDuration(upgradeDuration)}.`)
+      window.dispatchEvent(new Event('pirstale:inventory'))
+    } catch (err) {
+      setStatus(err instanceof Error ? err.message : 'Korttien yhdistäminen epäonnistui.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function claimPendingUpgrade() {
+    if (busy || !connected || !pendingUpgrade || !pendingReady) return
+    const isFail = pendingUpgrade.succeeded === false
+    if (isFail) setTrashingTorn(true)
+    setBusy(true)
+    setStatus('')
+    try {
+      if (isFail) await new Promise((r) => window.setTimeout(r, 340))
+      const res = await apiPost('?claim_upgrade=1', { profile: save.profile })
+      onStateChange(res)
       if (res.upgradeResult) {
         setLastUpgrade(res.upgradeResult)
         if (res.upgradeResult.succeeded) {
           setFusionTick((v) => v + 1)
           setStatus(
-            `✨ ONNISTUI! ${res.upgradeResult.heroName} +${res.upgradeResult.newLevel} — uusi varustepaikka (${res.upgradeResult.unlockedSlotLabel ?? 'slotti'}) avattu!`,
+            `✨ ONNISTUI! ${res.upgradeResult.heroName} +${res.upgradeResult.newLevel} — uusi varustepaikka (${res.upgradeResult.unlockedSlotLabel ?? 'slotti'}) avattu ja vanhat varusteet säilyivät!`,
           )
         } else {
           setStatus(
-            `💨 Yritys epäonnistui (${res.upgradeResult.chance}%). ${res.upgradeResult.heroName} säilyi ehjänä — uhrikortti ja ${res.upgradeResult.cost} kultaa kuluivat.`,
+            `🗑 Revitty uhrikortti heitetty roskiin. ${res.upgradeResult.heroName} ja sen varusteet säilyivät ehjinä — voit yrittää uudelleen!`,
           )
         }
       }
       window.dispatchEvent(new Event('pirstale:inventory'))
     } catch (err) {
-      setStatus(err instanceof Error ? err.message : 'Korttien yhdistäminen epäonnistui.')
+      setStatus(err instanceof Error ? err.message : 'Tuloksen lunastus epäonnistui.')
     } finally {
+      setTrashingTorn(false)
       setBusy(false)
     }
   }
@@ -594,7 +648,7 @@ export default function WorkshopV2({
 
           {/* CENTER COLUMN: Korttien yhdistäminen & Craftaus (Animated Obsidian Arcane Altar) */}
           <section
-            className={`wv2-panel wv2-center-altar ${selectedSacrifice ? 'is-charged' : ''} ${lastUpgrade?.succeeded ? 'is-fusion-surge' : ''}`}
+            className={`wv2-panel wv2-center-altar ${selectedSacrifice || pendingUpgrade ? 'is-charged' : ''} ${lastUpgrade?.succeeded || (pendingReady && pendingUpgrade?.succeeded) ? 'is-fusion-surge' : ''}`}
           >
             {/* Layered arcane backdrop plate + animated rotating runic sigil + floating embers */}
             <div className="wv2-altar-fx" aria-hidden="true">
@@ -632,7 +686,132 @@ export default function WorkshopV2({
               <span className="wv2-runes" aria-hidden="true">ᚾ ᛁ ᛃ ᛇ ᛈ ᛉ</span>
             </header>
 
-            {activeCard && activeRow ? (
+            {pendingUpgrade ? (() => {
+              const targetRow = heroes.find((r) => r.hero.id === pendingUpgrade.targetId) ?? activeRow
+              const sacCard = pendingUpgrade.sacrificeSnapshot
+                ? assembleCard(pendingUpgrade.sacrificeSnapshot.draft, pendingUpgrade.sacrificeSnapshot.condition ?? freshCondition)
+                : null
+              const targetBaseCard = targetRow ? assembleCard(targetRow.draft, targetRow.condition) : null
+              const targetUpgradedCard = targetRow
+                ? assembleCard({ ...targetRow.draft, hero: { ...targetRow.hero, upgradeLevel: pendingUpgrade.nextStep } }, targetRow.condition)
+                : null
+              const pctDone = pendingUpgrade.durationMs > 0
+                ? Math.max(0, Math.min(100, Math.round(((pendingUpgrade.durationMs - pendingRemainingMs) / pendingUpgrade.durationMs) * 100)))
+                : 100
+
+              if (!pendingReady || pendingUpgrade.succeeded === undefined) {
+                return (
+                  <div className="wv2-pending-stage is-forging">
+                    <div className="wv2-pending-badge">⏳ TAONTA KÄYNNISSÄ · {pendingUpgrade.heroName} +{pendingUpgrade.nextStep}</div>
+                    <div className="wv2-pending-cards-row">
+                      {targetBaseCard && (
+                        <div className="wv2-pending-card-col">
+                          <span className="wv2-slot-caption">Pohjakortti</span>
+                          <div className="wv2-input-card is-base is-pulsing">
+                            <MiniHeroCard card={targetBaseCard} active={false} disabled />
+                          </div>
+                        </div>
+                      )}
+                      <div className="wv2-forging-core">
+                        <div className="wv2-forging-orb" aria-hidden="true">✦</div>
+                        <strong className="wv2-countdown-clock">{formatUpgradeCountdown(pendingRemainingMs)}</strong>
+                        <small>{pctDone}% valmis</small>
+                      </div>
+                      {sacCard && (
+                        <div className="wv2-pending-card-col">
+                          <span className="wv2-slot-caption">Uhrikortti</span>
+                          <div className="wv2-input-card is-sacrifice is-filled is-pulsing">
+                            <MiniHeroCard card={sacCard} active={false} disabled />
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                    <div className="wv2-forge-progress-track">
+                      <div className="wv2-forge-progress-fill" style={{ width: `${pctDone}%` }} />
+                    </div>
+                    <p className="wv2-forge-hint">
+                      Onnistumismahdollisuus <b>{pendingUpgrade.chance}%</b> · Avaa paikan <b>{pendingUpgrade.unlockedSlotLabel ?? 'uusi slotti'}</b>.<br />
+                      Taonta jatkuu taustalla — lopputulos paljastuu animaationa kun palaat Korttipajaan ajan päätyttyä!
+                    </p>
+                  </div>
+                )
+              }
+
+              if (pendingUpgrade.succeeded) {
+                return (
+                  <div className="wv2-pending-stage is-win" key={`win-${pendingUpgrade.id}`}>
+                    <div className="wv2-pending-badge is-win">✨ YHDISTÄMINEN ONNISTUI!</div>
+                    <div className="wv2-merge-reveal-scene">
+                      <div className="wv2-merge-burst-ring" aria-hidden="true" />
+                      {sacCard && (
+                        <div className="wv2-merge-sac-behind" aria-hidden="true">
+                          <MiniHeroCard card={sacCard} active={false} disabled />
+                        </div>
+                      )}
+                      {targetUpgradedCard && (
+                        <div className="wv2-merge-result-front">
+                          <HeroCard card={targetUpgradedCard} fusion={fusionTick + 1} target={previewRef} />
+                        </div>
+                      )}
+                    </div>
+                    <p className="wv2-reveal-summary is-win">
+                      <b>{pendingUpgrade.heroName} +{pendingUpgrade.nextStep}</b> on valmis!
+                      {pendingUpgrade.unlockedSlotLabel && <> Avattu uusi varustepaikka: <b>{pendingUpgrade.unlockedSlotLabel}</b>.</>}
+                      {' '}Kaikki aiemmat varusteet säilyivät mukana.
+                    </p>
+                    <button
+                      type="button"
+                      className="wv2-forge-cta"
+                      disabled={busy}
+                      onClick={() => void claimPendingUpgrade()}
+                    >
+                      {busy ? 'Lunastetaan…' : `✨ Lunasta ${pendingUpgrade.heroName} +${pendingUpgrade.nextStep}`}
+                    </button>
+                  </div>
+                )
+              }
+
+              return (
+                <div className={`wv2-pending-stage is-fail ${trashingTorn ? 'is-trashing' : ''}`} key={`fail-${pendingUpgrade.id}`}>
+                  <div className="wv2-pending-badge is-fail">💔 YHDISTÄMINEN EPÄONNISTUI ({pendingUpgrade.chance}%)</div>
+                  <div className="wv2-fail-reveal-scene">
+                    {sacCard && (
+                      <div className="wv2-torn-card-wrap">
+                        <span className="wv2-slot-caption">Revitty uhrikortti</span>
+                        <div className="wv2-torn-card">
+                          <div className="wv2-torn-crack-glow" aria-hidden="true" />
+                          <div className="wv2-torn-half is-left">
+                            <MiniHeroCard card={sacCard} active={false} disabled />
+                          </div>
+                          <div className="wv2-torn-half is-right">
+                            <MiniHeroCard card={sacCard} active={false} disabled />
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                    {targetBaseCard && (
+                      <div className="wv2-fail-safe-base">
+                        <span className="wv2-slot-caption">✓ Pohjakortti säilyi ehjänä</span>
+                        <div className="wv2-input-card is-base">
+                          <MiniHeroCard card={targetBaseCard} active={false} disabled />
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                  <p className="wv2-reveal-summary is-fail">
+                    Uhrikortti repeytyi taonnassa, mutta <b>{pendingUpgrade.heroName}</b> ja sen varusteet säilyivät täysin ehjinä. Heitä revitty kortti roskiin yrittääksesi uudelleen.
+                  </p>
+                  <button
+                    type="button"
+                    className="wv2-trash-btn"
+                    disabled={busy}
+                    onClick={() => void claimPendingUpgrade()}
+                  >
+                    {busy ? 'Heitetään roskiin…' : '🗑 Roskiin'}
+                  </button>
+                </div>
+              )
+            })() : activeCard && activeRow ? (
               <>
                 <div className="wv2-fusion-stage">
                   {/* Left inputs: Pohjakortti + Uhrikortti */}
@@ -792,6 +971,10 @@ export default function WorkshopV2({
                         <span>🪙 Kultamaksu</span>
                         <b>{upgradeCost} kultaa</b>
                       </div>
+                      <div className="wv2-mat-chip is-time">
+                        <span>⏳ Taonta-aika</span>
+                        <b>{formatUpgradeDuration(upgradeDuration)}</b>
+                      </div>
                     </div>
 
                     <button
@@ -801,12 +984,12 @@ export default function WorkshopV2({
                       onClick={() => void runUpgrade()}
                     >
                       {busy
-                        ? 'Yhdistetään kortteja…'
-                        : `✦ Yhdistä kortit (${upgradeCost} ${upgradeCost === 1 ? 'kulta' : 'kultaa'})`}
+                        ? 'Aloitetaan taontaa…'
+                        : `✦ Yhdistä kortit (${upgradeCost} ${upgradeCost === 1 ? 'kulta' : 'kultaa'} · ${formatUpgradeDuration(upgradeDuration)})`}
                     </button>
 
                     <p className="wv2-forge-hint">
-                      Epäonnistuessa pohjakortti säilyy ehjänä nykyisellä tasollaan — vain uhrikortti ja kulta kuluvat.
+                      Taonta kestää {formatUpgradeDuration(upgradeDuration)} (myös epäonnistuessa). Pohjakortti ja sen varusteet säilyvät aina ehjinä — lopputulos paljastuu kun palaat Korttipajaan!
                     </p>
                   </div>
                 )}

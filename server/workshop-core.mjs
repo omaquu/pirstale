@@ -122,6 +122,7 @@ import {
   ultGainDamaged,
   ultGainHit,
   ultMax,
+  upgradeDurationMs,
   upgradeSlotCostCoins,
   upgradeSuccessChance,
   weaponCards,
@@ -476,7 +477,32 @@ export function normalizeProfile(saved) {
     heroPackInventory,
     condition: baseCondition,
     heroes: baseHeroes,
+    pendingUpgrade: base.pendingUpgrade && typeof base.pendingUpgrade === 'object' ? base.pendingUpgrade : null,
     active: baseHeroes.find((row) => row.hero.id === base.active)?.hero.id ?? baseHeroes[0]?.hero.id ?? null,
+  }
+}
+
+function sanitizePendingUpgrade(raw, now = Date.now()) {
+  if (!raw || typeof raw !== 'object' || typeof raw.targetId !== 'string') return null
+  const completesAt = Number(raw.completesAt ?? 0)
+  const ready = now >= completesAt
+  return {
+    id: String(raw.id ?? ''),
+    targetId: raw.targetId,
+    heroName: String(raw.heroName ?? ''),
+    baseTier: Number(raw.baseTier ?? 0),
+    prevLevel: Number(raw.prevLevel ?? 0),
+    nextStep: Number(raw.nextStep ?? 1),
+    chance: Number(raw.chance ?? 0),
+    cost: Number(raw.cost ?? 1),
+    unlockedSlot: raw.unlockedSlot ?? null,
+    unlockedSlotLabel: raw.unlockedSlotLabel ?? null,
+    startedAt: Number(raw.startedAt ?? 0),
+    completesAt,
+    durationMs: Number(raw.durationMs ?? 0),
+    ready,
+    ...(ready ? { succeeded: Boolean(raw.succeeded) } : {}),
+    sacrificeSnapshot: raw.sacrificeSnapshot ?? null,
   }
 }
 
@@ -522,6 +548,7 @@ function profileData(profile, rules) {
     slotDouble: readDouble(profile.slotDouble),
     merchantGearBought: profile.merchantGearBought ?? {},
     binder: normalizeBinder(profile.binder),
+    pendingUpgrade: sanitizePendingUpgrade(profile.pendingUpgrade, Date.now()),
     activityLog: normalizeActivityLog(profile.activityLog),
   }
 }
@@ -4166,6 +4193,9 @@ export function createWorkshopEngine({
         return { status: 409, body: { error: 'Korttia ei voi yhdistää itseensä.' } }
       }
       const profile = await getProfile(key)
+      if (profile.pendingUpgrade) {
+        return { status: 409, body: { error: 'Korttipajassa on jo käynnissä tai lunastamaton yhdistäminen.' } }
+      }
       const target = profile.heroes.find((r) => r.hero.id === input.targetId)
       const sacrifice = profile.heroes.find((r) => r.hero.id === input.sacrificeId)
       if (!target || !sacrifice) {
@@ -4183,6 +4213,7 @@ export function createWorkshopEngine({
       const nextStep = prevLevel + 1
       const cost = upgradeSlotCostCoins(nextStep)
       const chance = upgradeSuccessChance(baseTier, nextStep)
+      const durationMs = upgradeDurationMs(nextStep)
       const unlockedSlot = nextUnlockedSlotFor(target.hero)
       const currentGold = roundGold(profile.gold ?? 0)
       if (currentGold + 0.0001 < cost) {
@@ -4191,51 +4222,108 @@ export function createWorkshopEngine({
       const nextGold = roundGold(Math.max(0, currentGold - cost))
       const roll = Math.random() * 100
       const succeeded = roll < chance
-      const newLevel = succeeded ? nextStep : prevLevel
-
-      const remainingHeroes = profile.heroes
-        .filter((r) => r.hero.id !== input.sacrificeId)
-        .map((r) => {
-          if (r.hero.id !== input.targetId || !succeeded) return r
-          const nextHero = { ...r.hero, upgradeLevel: newLevel }
-          return {
-            ...r,
-            hero: nextHero,
-            draft: { ...r.draft, hero: nextHero },
-          }
-        })
+      const slotName = unlockedSlot ? slotLabels[unlockedSlot] : null
+      const remainingHeroes = profile.heroes.filter((r) => r.hero.id !== input.sacrificeId)
       const nextActive = profile.active === input.sacrificeId ? input.targetId : profile.active
       const activeRow = remainingHeroes.find((r) => r.hero.id === nextActive) ?? remainingHeroes[0]
-      const slotName = unlockedSlot ? slotLabels[unlockedSlot] : null
+
+      const pendingUpgrade = {
+        id: nextId(),
+        targetId: input.targetId,
+        heroName: target.hero.name,
+        baseTier,
+        prevLevel,
+        nextStep,
+        chance,
+        cost,
+        unlockedSlot,
+        unlockedSlotLabel: slotName,
+        startedAt: now,
+        completesAt: now + durationMs,
+        durationMs,
+        succeeded,
+        sacrificeSnapshot: {
+          hero: sacrifice.hero,
+          draft: sacrifice.draft,
+          condition: sacrifice.condition,
+        },
+      }
+
       const nextProfile = appendActivity({
         ...profile,
         gold: nextGold,
         active: activeRow?.hero.id ?? null,
         condition: activeRow?.condition ?? profile.condition,
         heroes: remainingHeroes,
+        pendingUpgrade,
       }, {
         category: 'workshop',
-        icon: succeeded ? '✨' : '💨',
+        icon: '⏳',
+        title: `${target.hero.name} +${nextStep} -yhdistäminen aloitettu`,
+        detail: `Taonta kestää ${Math.round(durationMs / 3600000)} t · ${chance}% onnistuminen · −${cost} kultaa`,
+      }, now)
+      await storage.setProfile(key, nextProfile)
+      return respond({
+        ...privateData(nextProfile),
+        upgradeStarted: sanitizePendingUpgrade(pendingUpgrade, now),
+      })
+    }
+
+    if (method === 'POST' && query.has('claim_upgrade')) {
+      if (!isKey(key)) return { status: 400, body: { error: 'Pelaajaprofiili puuttuu.' } }
+      const profile = await getProfile(key)
+      const pending = profile.pendingUpgrade
+      if (!pending || typeof pending !== 'object') {
+        return { status: 409, body: { error: 'Ei valmista yhdistämistä lunastettavaksi.' } }
+      }
+      if (now < Number(pending.completesAt ?? 0)) {
+        return { status: 409, body: { error: 'Korttien yhdistäminen on vielä kesken.' } }
+      }
+      const succeeded = Boolean(pending.succeeded)
+      const nextStep = Number(pending.nextStep ?? 1)
+      const prevLevel = Number(pending.prevLevel ?? 0)
+      const newLevel = succeeded ? nextStep : prevLevel
+      const slotName = pending.unlockedSlotLabel ?? (pending.unlockedSlot ? slotLabels[pending.unlockedSlot] : null)
+
+      const updatedHeroes = profile.heroes.map((r) => {
+        if (r.hero.id !== pending.targetId || !succeeded) return r
+        const nextHero = { ...r.hero, upgradeLevel: newLevel }
+        return {
+          ...r,
+          hero: nextHero,
+          draft: { ...r.draft, hero: nextHero },
+        }
+      })
+      const activeRow = updatedHeroes.find((r) => r.hero.id === profile.active) ?? updatedHeroes[0]
+      const nextProfile = appendActivity({
+        ...profile,
+        active: activeRow?.hero.id ?? null,
+        condition: activeRow?.condition ?? profile.condition,
+        heroes: updatedHeroes,
+        pendingUpgrade: null,
+      }, {
+        category: 'workshop',
+        icon: succeeded ? '✨' : '🗑',
         title: succeeded
-          ? `${target.hero.name} päivitettiin tasolle +${newLevel}!`
-          : `${target.hero.name} +${nextStep} -päivitys epäonnistui (${chance}%)`,
+          ? `${pending.heroName} päivitettiin tasolle +${newLevel}!`
+          : `${pending.heroName} +${nextStep} -yhdistäminen epäonnistui (${pending.chance}%)`,
         detail: succeeded
-          ? `Avattu uusi varustepaikka${slotName ? ` (${slotName})` : ''} & stats-boost · −${cost} kultaa`
-          : `Pohjakortti säilyi ehjänä · uhrikortti ja ${cost} kultaa kuluivat.`,
+          ? `Avattu uusi varustepaikka${slotName ? ` (${slotName})` : ''} & stats-boost`
+          : 'Pohjakortti ja sen varusteet säilyivät ehjinä · revitty uhrikortti heitettiin roskiin.',
       }, now)
       await storage.setProfile(key, nextProfile)
       return respond({
         ...privateData(nextProfile),
         upgradeResult: {
           succeeded,
-          targetId: input.targetId,
-          heroName: target.hero.name,
-          baseTier,
+          targetId: pending.targetId,
+          heroName: pending.heroName,
+          baseTier: Number(pending.baseTier ?? 0),
           prevLevel,
           newLevel,
-          chance,
-          cost,
-          unlockedSlot,
+          chance: Number(pending.chance ?? 0),
+          cost: Number(pending.cost ?? 1),
+          unlockedSlot: pending.unlockedSlot ?? null,
           unlockedSlotLabel: slotName,
         },
       })

@@ -92,6 +92,7 @@ const relativePath = (() => {
 const preview = relativePath === '/' || new URLSearchParams(location.search).get('preview') === '1'
 const controls = new URLSearchParams(location.search).get('obs') !== '1'
 const arenaEmbed = new URLSearchParams(location.search).get('arena') === '1'
+const v2ArenaEmbed = arenaEmbed && new URLSearchParams(location.search).get('v2') === '1'
 const meripoytaPage = relativePath === '/overlay/Iki-Turso-Meripoyta.html'
 const localPreview = preview && controls && !arenaEmbed
 const showcase = relativePath === '/overlay' && !controls && new URLSearchParams(location.search).get('mode') === 'showcase'
@@ -4764,7 +4765,7 @@ function Overlay() {
         </div>
       )}
 
-      {roundActive && !obsRewardDone && !showCombatReport && (
+      {roundActive && !obsRewardDone && !showCombatReport && !v2ArenaEmbed && (
         <div className="round-banner" role="status">
           {round.weather && round.weather !== 'clear' && <small className="raid-rain-label">{weatherDescription(round.weather, round.weatherRules)}</small>}
           {round.phase === 'PLAY_CARD' && (
@@ -4785,7 +4786,7 @@ function Overlay() {
         <Suspense fallback={null}><JackpotHud show={roundView.jackpotShow} /></Suspense>
       ) : null}
 
-      {(devHud.overlayBossBarEnabled || devHud.overlayDeckEnabled || devHud.overlayBossCardEnabled) && !obsIdleFade && !showCombatReport && !casinoHallPreview && !auctionHallPreview && (roundView ? roundView.bossId : bossId) !== 'jackpot' && !(roundView?.bossId === 'mimic' && roundView.mimicShow?.revealAt === undefined) && (!round || (round.phase !== 'PLAY_CARD' && round.phase !== 'IDLE')) && (() => {
+      {!v2ArenaEmbed && (devHud.overlayBossBarEnabled || devHud.overlayDeckEnabled || devHud.overlayBossCardEnabled) && !obsIdleFade && !showCombatReport && !casinoHallPreview && !auctionHallPreview && (roundView ? roundView.bossId : bossId) !== 'jackpot' && !(roundView?.bossId === 'mimic' && roundView.mimicShow?.revealAt === undefined) && (!round || (round.phase !== 'PLAY_CARD' && round.phase !== 'IDLE')) && (() => {
         const hudBossId = roundView ? roundView.bossId : bossId
         const activeTrial =
           kela ? roundView?.kelaTrial ?? kelaIntro

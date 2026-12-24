@@ -157,7 +157,7 @@ export function createWorkshopHandler() {
     if (pathname !== '/api/workshop/table') return next()
     const query = new URLSearchParams(req.url.split('?')[1])
 
-    if (req.method === 'GET' && !query.has('profile') && !query.has('snapshot') && !query.has('admin') && !query.has('admin_rules') && !query.has('market') && !query.has('duels')) {
+    if (req.method === 'GET' && !query.has('profile') && !query.has('snapshot') && !query.has('admin') && !query.has('admin_rules') && !query.has('market') && !query.has('duels') && !query.has('chat') && !query.has('dungeon') && !query.has('hideout')) {
       const pub = await engine.getPublicState()
       res.writeHead(200, {
         'Content-Type': 'text/event-stream',

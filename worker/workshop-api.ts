@@ -16,6 +16,8 @@ export type RaidEnvironment = LoginEnv & {
 const TABLE_ROW_ID = 'main'
 const MARKET_LOG_ROW_ID = 'market_log'
 const MAX_MARKET_LOG = 300
+const PLAYER_CHAT_ROW_ID = 'player_chat'
+const MAX_CHAT_MESSAGES = 180
 const MAX_BODY_BYTES = 4096
 /** Admin saves can include up to twelve seasons, full boss settings and hall render profiles. */
 export const MAX_RULES_BODY_BYTES = 64 * 1024
@@ -153,6 +155,37 @@ function createD1Storage(db: WorkshopDatabase) {
       } catch {
         return []
       }
+    },
+    async listChatMessages() {
+      const row = await db
+        .prepare('SELECT data FROM table_state WHERE id = ?1')
+        .bind(PLAYER_CHAT_ROW_ID)
+        .first<{ data: string }>()
+      if (!row?.data) return []
+      try {
+        const parsed = JSON.parse(row.data)
+        return Array.isArray(parsed) ? parsed : []
+      } catch {
+        return []
+      }
+    },
+    async appendChatMessage(entry: unknown) {
+      const existingRow = await db
+        .prepare('SELECT data FROM table_state WHERE id = ?1')
+        .bind(PLAYER_CHAT_ROW_ID)
+        .first<{ data: string }>()
+      let prev: unknown[] = []
+      if (existingRow?.data) {
+        try {
+          const parsed = JSON.parse(existingRow.data)
+          if (Array.isArray(parsed)) prev = parsed
+        } catch {}
+      }
+      const nextMessages = [...prev, entry].slice(-MAX_CHAT_MESSAGES)
+      await db.prepare(
+        'INSERT INTO table_state (id, data, updated_at) VALUES (?1, ?2, ?3) ON CONFLICT(id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at',
+      ).bind(PLAYER_CHAT_ROW_ID, JSON.stringify(nextMessages), Date.now()).run()
+      return nextMessages
     },
     async getPackListing(id: string) {
       const row = await db.prepare(`${listingSelect} WHERE id = ?1 AND ${sellerAvailable}`).bind(id).first<StoredPackListing>()
@@ -360,6 +393,11 @@ export async function workshopRequest(
         status: 401, headers: { ...cors, 'Content-Type': 'application/json; charset=utf-8' },
       })
     }
+    if (url.searchParams.has('chat') && request.method === 'POST' && !twitchAuth) {
+      return new Response(JSON.stringify({ error: 'Kirjaudu sisään lähettääksesi viestejä.' }), {
+        status: 401, headers: { ...cors, 'Content-Type': 'application/json; charset=utf-8' },
+      })
+    }
     const isAdminRoute = ['admin', 'admin_rules', 'boss', 'demoRaid'].some((key) => url.searchParams.has(key))
     const adminSecret = request.headers.get('X-Pirstale-Admin')
     const hasAdminKey = Boolean(env.PIRSTALE_ADMIN_TOKEN && adminSecret === env.PIRSTALE_ADMIN_TOKEN)
@@ -375,7 +413,7 @@ export async function workshopRequest(
     }
 
     const query = new URLSearchParams(url.searchParams)
-    if ((query.has('duels') || query.has('dungeon') || query.has('hideout')) && twitchAuth) {
+    if ((query.has('duels') || query.has('dungeon') || query.has('hideout') || query.has('chat')) && twitchAuth) {
       query.set('profile',twitchAuth.profileId)
       if (session?.name) query.set('name',session.name)
       if (input && typeof input === 'object' && !Array.isArray(input)) {
@@ -397,7 +435,7 @@ export async function workshopRequest(
 
     // For EventSource requests without ?snapshot=1, ?profile=, or ?admin=1, emit a valid single-event SSE payload
     // with a short retry so browsers cleanly stay in sync without holding open Worker isolates.
-    if (request.method === 'GET' && !isAdminRoute && !query.has('profile') && !query.has('snapshot') && !query.has('market') && !query.has('duels') && !query.has('dungeon') && !query.has('hideout')) {
+    if (request.method === 'GET' && !isAdminRoute && !query.has('profile') && !query.has('snapshot') && !query.has('market') && !query.has('duels') && !query.has('dungeon') && !query.has('hideout') && !query.has('chat')) {
       const pub = await engine.getPublicState()
       const body = `retry: 1200\ndata: ${JSON.stringify(pub)}\n\n`
       return new Response(body, {

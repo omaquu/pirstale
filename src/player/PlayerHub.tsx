@@ -27,8 +27,13 @@ import { AuctionHouse, gold, packName, type Listing, type MarketAction as Action
 import MerchantRoom from './MerchantRoom'
 import { RouletteControls } from './RouletteControls'
 import { rouletteChipCents, rouletteColor } from './roulette.mjs'
+import { BattleHudV2 } from './BattleHudV2'
+import { PlayerChatBox } from './PlayerChatBox'
+import { UiSettingsModal } from './UiSettingsModal'
+import { useUiSettings } from './uiSettings'
 import './player.css'
 import './rooms.css'
+import './uiV2.css'
 
 type Tab = 'battle' | 'hideout' | 'duels' | 'workshop' | 'inventory' | 'binder' | 'market' | 'shop' | 'slots' | 'log' | 'wiki'
 type EconomyResult = Action & Partial<SlotResult> & {
@@ -113,7 +118,11 @@ export default function PlayerHub() {
     persist(profile)
     return profile
   })
+  const uiSettings = useUiSettings()
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [v2RoomChatOpen, setV2RoomChatOpen] = useState(false)
   const extension = isTwitchExtension()
+  const useV2Ui = !extension && uiSettings.uiMode === 'v2'
   const [ready, setReady] = useState(() => !extension || !!getTwitchAuth())
   const [state, setState] = useState<PlayerState>()
   const [table, setTable] = useState<PracticeTable>()
@@ -546,6 +555,335 @@ export default function PlayerHub() {
     clawAttempt, playClaw, wheelSpin, spinWheel,
   }
 
+  const v2PrimaryTabs: Tab[] = ['duels', 'battle', 'hideout', 'workshop', 'inventory', 'binder', 'shop', 'market', 'slots']
+
+  const nonBattleRoomContent = tab !== 'battle' ? (
+    <div className="lobby-room" data-hideout={tab === 'hideout' ? '1' : undefined} key={tab}>
+      {tab === 'hideout' && <Suspense fallback={<p role="status">Avataan Usvakätköä…</p>}>
+        <HideoutRoom
+          profileId={save.profile}
+          state={state}
+          onStateChange={(next) => setState((prev) => ({ ...(prev ?? {}), ...next, requestedProfile: save.profile } as PlayerState))}
+        />
+      </Suspense>}
+      {tab === 'workshop' && <Suspense fallback={<p role="status">Avataan korttipajaa.</p>}><Workshop embedded /></Suspense>}
+      {tab === 'binder' && <Suspense fallback={<p role="status">Avataan keräilykansiota…</p>}>
+        <CardBinder
+          profileId={save.profile}
+          table={state}
+          connected={connected && !updating}
+          onTableChange={(next) => setState((prev) => ({ ...(prev ?? {}), ...next, requestedProfile: save.profile }))}
+        />
+      </Suspense>}
+      {tab === 'log' && <Suspense fallback={<p role="status">Avataan tapahtumalokia…</p>}>
+        <ActivityLog
+          entries={state?.activityLog ?? []}
+          requiresLogin={connected && !playerSession() && !extension && !isBrowserLocalTable()}
+          previousSeenAt={logOpenedPrevSeenAt}
+        />
+      </Suspense>}
+      {tab === 'wiki' && <Suspense fallback={<p role="status">Avataan peliwikiä.</p>}><GameWiki table={state?.requestedProfile === save.profile ? state : undefined} save={save} /></Suspense>}
+      {tab === 'duels' && <Suspense fallback={<p role="status">Avataan kaksintaistelupöytää.</p>}>
+        <DuelRoom profile={save.profile} name={save.draft.player} heroes={state?.heroes} />
+      </Suspense>}
+      {(tab === 'inventory' || tab === 'market' || tab === 'slots') && <div className={tab === 'slots' ? 'hall-panorama casino-panorama' : tab === 'market' ? 'hall-panorama auction-hall-3d' : 'hall-panorama'}
+        data-hall-view={tab === 'market' && auctionHallView ? '1' : undefined}
+        style={stageFailed && tab !== 'slots' ? { backgroundImage: `url('${basePath}cards/market/hall-${tab}.webp')` } : undefined}>
+        <RoomStage room={tab} shot={tab === 'market' ? auctionShot : tab === 'inventory' ? vaultShot : station ?? 'hall'} number={rouletteNumber} casino={tab === 'slots' ? casino : undefined}
+        vault={tab === 'inventory' ? { table: state, copies: save.copies, draft: save.draft } : undefined}
+        onReady={tab === 'slots' ? () => setCasinoReady(true) : undefined} hold={tab === 'slots' && !casinoLoaded}
+        onFailure={() => { setStageFailed(true); if (tab === 'market') setAuctionVisible(true); if (tab === 'slots') setCasinoReady(false) }}
+        onSettled={tab === 'market' ? () => setAuctionVisible(true) : undefined}/>
+        {tab === 'inventory' && <div className="hall-plaque"><h2>{tabs[tab][0]}</h2></div>}
+        {tab === 'market' && (
+          <div className="auction-3d-overlay" data-open={auctionVisible} data-collapsed={auctionHallView ? '1' : undefined} inert={!auctionVisible}>
+            <AuctionHouse
+              onView={setAuctionShot}
+              listings={state?.marketListings ?? []}
+              marketLog={state?.marketLog ?? []}
+              heroes={state?.heroes}
+              gearStock={state?.gearStock ?? {}}
+              inventory={inventory}
+              packs={state?.packs ?? 0}
+              active={state?.ownDraft?.hero?.id}
+              balance={balance}
+              blocked={blocked}
+              trade={trade}
+              hallCollapsed={auctionHallView}
+              onToggleHall={() => setAuctionHallView((v) => !v)}
+            />
+          </div>
+        )}
+        {tab === 'slots' && !stageFailed && <CasinoLoading ready={casinoReady} onLoaded={() => setCasinoLoaded(true)} />}
+        {tab === 'slots' && stageFailed && <img className="casino-dealer-fallback" src={`${basePath}cards/market/casino-dealer.webp`} alt="Rulettijakaja" />}
+        {tab === 'slots' && <nav className="casino-access" data-scene={casinoReady} aria-label="Kasinon pelit">
+          {!station && <>
+            <button type="button" className="player-button" onClick={() => setStation('claw')}>🦾 Kourakone</button>
+            <button type="button" className="player-button" onClick={() => setStation('machine')}>Hedelmäpeli</button>
+            <button type="button" className="player-button" onClick={() => setStation('roulette')}>Ruletti</button>
+            <button type="button" className="player-button" onClick={() => setStation('wheel')}>🎡 Onnenpyörä</button>
+          </>}
+          {station === 'machine' && <button type="button" className="player-button" disabled={casino.disabled} onClick={casino.spin}>{holding ? 'Pyöräytä lukituin keloin · 1 kulta' : 'Pyöräytä · 1 kulta'}</button>}
+        </nav>}
+        {tab === 'slots' && casinoLoaded && station === 'claw' && (
+          <div className="casino-arcade-bar">
+            <button
+              type="button"
+              className="casino-arrow"
+              disabled={!playClaw}
+              onClick={playClaw}
+            >
+              {clawAttempt ? '🦾 Koura nostaa…' : `🦾 Nosta tästä · ${gold(clawRules.costCoins)}`}
+            </button>
+          </div>
+        )}
+        {tab === 'slots' && casinoLoaded && station === 'wheel' && (
+          <div className="casino-arcade-bar">
+            {[0.5, 1, 2, 5].map((amt) => (
+              <button
+                key={amt}
+                type="button"
+                className={`casino-bet-pill ${wheelBetCoins === amt ? 'is-active' : ''}`}
+                disabled={blocked || Boolean(wheelSpin)}
+                onClick={() => setWheelBetCoins(amt)}
+              >
+                {amt} 🪙
+              </button>
+            ))}
+            <button
+              type="button"
+              className="casino-arrow"
+              disabled={!spinWheel}
+              onClick={spinWheel}
+            >
+              {wheelSpin ? '🎡 Pyörii…' : `🎡 Pyöräytä tästä (${gold(wheelBetCoins)})`}
+            </button>
+            <button
+              type="button"
+              className="casino-arrow"
+              disabled={blocked || Boolean(wheelSpin) || balance < 0.01}
+              onClick={() => void trade({ kind: 'wheel', all: true })}
+            >
+              🔥 All-in ({gold(balance)})
+            </button>
+          </div>
+        )}
+        {tab === 'slots' && casinoLoaded && <nav className="casino-arrows" aria-label="Kasinossa liikkuminen">
+          {!station ? <>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button type="button" className="casino-arrow casino-arrow-left" onClick={() => setStation('claw')}>
+                <span aria-hidden="true">↖</span> Kourakone</button>
+              <button type="button" className="casino-arrow casino-arrow-left" onClick={() => setStation('machine')}>
+                <span aria-hidden="true">↙</span> Onnenpotti</button>
+            </div>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button type="button" className="casino-arrow casino-arrow-right" onClick={() => setStation('roulette')}>
+                Ruletti <span aria-hidden="true">↘</span></button>
+              <button type="button" className="casino-arrow casino-arrow-right" onClick={() => setStation('wheel')}>
+                Onnenpyörä <span aria-hidden="true">↗</span></button>
+            </div>
+          </> : <button type="button" className="casino-arrow casino-arrow-down" onClick={() => setStation(null)} aria-label="Takaisin saliin">
+            <span aria-hidden="true">↓</span></button>}
+        </nav>}
+      </div>}
+      {tab === 'slots' && station === 'roulette' && <RouletteControls wagers={wagers} ready={casinoReady} rolling={rolling}
+        place={placeRouletteBet} spin={spinRoulette} undo={blocked ? undefined : () => setRouletteChips(chips => chips.slice(0, -1))}
+        clear={blocked ? undefined : () => setRouletteChips([])} />}
+      {tab === 'inventory' && <PlayerInventory table={state} save={save} section={vaultShot} onSection={setVaultShot}
+        unread={unreadLoot} connected={connected && !updating} onTableChange={(next) => setState((prev) => ({ ...(prev ?? {}), ...next, requestedProfile: save.profile }))} onSaveChange={setSave} />}
+      {tab === 'shop' && (
+        <MerchantRoom
+          stock={state?.shopStock}
+          balance={balance}
+          blocked={blocked}
+          trade={trade}
+          inventory={inventory}
+          packs={state?.packs ?? 0}
+          cards={state?.merchantCards ?? []}
+          merchantResetsAt={state?.merchantResetsAt}
+          merchantStockKeys={state?.merchantStockKeys ?? []}
+          merchantGearBought={state?.merchantGearBought ?? {}}
+          gearStock={state?.gearStock ?? {}}
+          heroes={state?.heroes}
+        />
+      )}
+    </div>
+  ) : null
+
+  if (useV2Ui) {
+    return (
+      <>
+        <StudioTopBar />
+        <main className="player-hub" data-ui="v2">
+          <img className="v2-backdrop-img" src={`${basePath}cards/ui-v2-backdrop.jpg`} alt="" aria-hidden="true" />
+          <div className="v2-backdrop-vignette" aria-hidden="true" />
+
+          <header className="v2-top-chrome">
+            <div className="v2-top-left">
+              <div className="v2-brand-logo">
+                <img src={pirstaleLogo} alt="Pirstale" />
+              </div>
+              <nav className="v2-nav-dock" aria-label="Pelaajasivu">
+                {v2PrimaryTabs.filter(availableTab).map((id) => {
+                  const [label, icon] = tabs[id]
+                  return (
+                    <button
+                      type="button"
+                      key={id}
+                      className="v2-nav-btn"
+                      aria-pressed={tab === id}
+                      onClick={() => goTo(id)}
+                    >
+                      <span className="v2-nav-ico" aria-hidden="true">{icon}</span>
+                      <span>{label}</span>
+                      {id === 'inventory' && unreadLoot.length > 0 && <span className="v2-nav-badge" aria-label="Uutta saalista">!</span>}
+                    </button>
+                  )
+                })}
+              </nav>
+              {tab === 'battle' && (
+                <nav className="v2-subnav-pills" aria-label="Taistelun näkymä">
+                  <button type="button" aria-pressed={battleView === 'arena'} onClick={() => goTo('battle')}>Areena</button>
+                  <button type="button" aria-pressed={battleView === 'dungeon'} onClick={() => { location.hash = 'battle/luolasto' }}>Luolasto</button>
+                  <button type="button" aria-pressed={battleView === 'avatar'} onClick={() => { location.hash = 'battle/hahmo' }}>Hahmo 3D</button>
+                </nav>
+              )}
+            </div>
+
+            <div className="v2-top-right">
+              <span className="v2-gold-pill"><span aria-hidden="true">🪙</span> {state ? gold(balance) : '– kultaa'}</span>
+              {availableTab('log') && (
+                <button type="button" className="v2-util-btn" aria-pressed={tab === 'log'} onClick={() => goTo('log')}>
+                  <span>📜 Loki</span>
+                  {unreadActivityCount > 0 && <span className="v2-nav-badge" style={{ position: 'static' }}>{unreadActivityCount > 9 ? '9+' : unreadActivityCount}</span>}
+                </button>
+              )}
+              {availableTab('wiki') && (
+                <button type="button" className="v2-util-btn" aria-pressed={tab === 'wiki'} onClick={() => goTo('wiki')}>
+                  📖 Peliwiki
+                </button>
+              )}
+              <a className="v2-util-btn" href={`${basePath}admin/`}>Admin</a>
+              <AccountMenu />
+              <button
+                type="button"
+                className="v2-util-gear"
+                title="Asetukset & UI-tyyli"
+                aria-label="Asetukset"
+                onClick={() => setSettingsOpen(true)}
+              >
+                ⚙
+              </button>
+            </div>
+          </header>
+
+          <div className="v2-banners">
+            {activeBoost.multiplier > 1 && (() => {
+              const secs = activeBoost.endsAt > boostNow ? Math.ceil((activeBoost.endsAt - boostNow) / 1000) : 0
+              const mmss = secs > 0 ? `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}` : ''
+              return (
+                <div className="player-boost-banner" role="status">
+                  <span>
+                    {activeBoost.reason === 'boss_win'
+                      ? <>🏆 Bossiraidi voitettu! 🎰 Kasinon Onnenpotissa nyt <b>{activeBoost.multiplier}×</b> voittomahdollisuudet{mmss ? <> (⏳ {mmss} jäljellä)</> : ''}!</>
+                      : <>🎰 Kasinon Onnenpotissa nyt <b>{activeBoost.multiplier}×</b> voittomahdollisuudet{mmss ? <> (⏳ {mmss} jäljellä)</> : ''}!</>}
+                  </span>
+                  {tab !== 'slots' && availableTab('slots') && (
+                    <button type="button" className="player-button" onClick={() => goTo('slots')}>🎰 Siirry Kasinoon</button>
+                  )}
+                </div>
+              )
+            })()}
+            {(message || !state) && (
+              <div className="player-feedback" role="status" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+                <span>{message || 'Haetaan pelaajaprofiilia…'}</span>
+                {(!state || message === CONNECTION_ERROR_MSG) && (
+                  <button type="button" className="player-button" onClick={() => void refresh().catch(() => {})}>Yritä uudelleen</button>
+                )}
+              </div>
+            )}
+            {updating && (tab === 'shop' || tab === 'inventory') && <div className="player-feedback" role="status">Korttipakkoja päivitetään. Ostot ja pakkojen avaaminen jatkuvat palvelinpäivityksen jälkeen.</div>}
+            {retry && <button className="player-button lobby-retry" disabled={busy} onClick={() => void trade(retry)}>Tarkista tulos</button>}
+          </div>
+
+          {tab === 'battle' && battleView === 'arena' && (
+            <BattleHudV2
+              round={currentRound}
+              nextBoss={table?.nextBoss ?? state?.nextBoss}
+              state={state}
+              save={save}
+              connected={connected}
+              liveDrop={liveDrop}
+              dropNow={dropNow}
+              dropSkewMs={dropSkewMs}
+              claimedDropId={claimedDropId}
+              claimingDrop={claimingDrop}
+              onClaimDrop={() => void claimLiveDrop()}
+              onStateChange={(next) => setState((prev) => ({ ...(prev ?? {}), ...next, requestedProfile: save.profile } as PlayerState))}
+              onSaveChange={setSave}
+              onOpenSettings={() => setSettingsOpen(true)}
+              onGoTo={(dest) => goTo(dest)}
+            />
+          )}
+
+          {tab === 'battle' && battleView !== 'arena' && (
+            <div className="v2-room-shell">
+              {battleView === 'avatar' ? (
+                !playerSession() && !isBrowserLocalTable() ? (
+                  <p>Kirjaudu Twitch- tai Kick-tilillä muokataksesi 3D-hahmoa.</p>
+                ) : state?.ownDraft && state.ownCondition ? <Suspense fallback={<p role="status">Hahmo latautuu.</p>}>
+                  <PlayerAvatarEditor key={`${state.active}:${state.ownCondition.generation}`} draft={state.ownDraft}
+                    saving={savingAppearance} disabled={!connected} onSave={saveAppearance} />
+                </Suspense> : <p>{state ? 'Valitse hahmokortti Korttipajassa.' : 'Hahmo latautuu.'}</p>
+              ) : (
+                <DungeonLobby
+                  profileId={save.profile}
+                  playerState={state}
+                  onProfileChanged={() => {
+                    void refresh().catch(() => {})
+                    window.dispatchEvent(new Event('pirstale:inventory'))
+                  }}
+                />
+              )}
+            </div>
+          )}
+
+          {tab !== 'battle' && (
+            <div className="v2-room-shell">
+              {nonBattleRoomContent}
+            </div>
+          )}
+
+          {(tab !== 'battle' || battleView !== 'arena') && (
+            <div className="v2-floating-chat-anchor">
+              {v2RoomChatOpen && (
+                <PlayerChatBox
+                  profileId={save.profile}
+                  playerName={save.draft.player}
+                  onOpenSettings={() => setSettingsOpen(true)}
+                  onClose={() => setV2RoomChatOpen(false)}
+                />
+              )}
+              <button
+                type="button"
+                className={`v2-qpill ${v2RoomChatOpen ? 'is-on' : ''}`}
+                onClick={() => setV2RoomChatOpen((v) => !v)}
+              >
+                💬 {v2RoomChatOpen ? 'Piilota chat' : 'Avaa chat'}
+              </button>
+            </div>
+          )}
+        </main>
+        <UiSettingsModal
+          open={settingsOpen}
+          onClose={() => setSettingsOpen(false)}
+          musicMuted={musicMuted}
+          onToggleMusic={toggleMusicMuted}
+        />
+      </>
+    )
+  }
+
   return (
     <>
       {!extension && <StudioTopBar />}
@@ -567,6 +905,16 @@ export default function PlayerHub() {
         <div className="player-menu-account">
           <span className="player-gold"><span aria-hidden="true">◈</span> {state ? gold(balance) : '– kultaa'}</span>
           {!extension && <a className="player-admin-link" href={`${basePath}admin/`}>Admin</a>}
+          {!extension && (
+            <button
+              type="button"
+              className="hub-settings-btn"
+              title="Asetukset (vaihda uuteen UI:hin)"
+              onClick={() => setSettingsOpen(true)}
+            >
+              ⚙ Asetukset
+            </button>
+          )}
           <AccountMenu />
         </div>
       </div>
@@ -665,157 +1013,7 @@ export default function PlayerHub() {
           )}
         </div>
       </div>
-      {tab !== 'battle' && <div className="lobby-room" data-hideout={tab === 'hideout' ? '1' : undefined} key={tab}>
-        {tab === 'hideout' && <Suspense fallback={<p role="status">Avataan Usvakätköä…</p>}>
-          <HideoutRoom
-            profileId={save.profile}
-            state={state}
-            onStateChange={(next) => setState((prev) => ({ ...(prev ?? {}), ...next, requestedProfile: save.profile } as PlayerState))}
-          />
-        </Suspense>}
-        {tab === 'workshop' && <Suspense fallback={<p role="status">Avataan korttipajaa.</p>}><Workshop embedded /></Suspense>}
-        {tab === 'binder' && <Suspense fallback={<p role="status">Avataan keräilykansiota…</p>}>
-          <CardBinder
-            profileId={save.profile}
-            table={state}
-            connected={connected && !updating}
-            onTableChange={(next) => setState((prev) => ({ ...(prev ?? {}), ...next, requestedProfile: save.profile }))}
-          />
-        </Suspense>}
-        {tab === 'log' && <Suspense fallback={<p role="status">Avataan tapahtumalokia…</p>}>
-          <ActivityLog
-            entries={state?.activityLog ?? []}
-            requiresLogin={connected && !playerSession() && !extension && !isBrowserLocalTable()}
-            previousSeenAt={logOpenedPrevSeenAt}
-          />
-        </Suspense>}
-        {tab === 'wiki' && <Suspense fallback={<p role="status">Avataan peliwikiä.</p>}><GameWiki table={state?.requestedProfile === save.profile ? state : undefined} save={save} /></Suspense>}
-        {tab === 'duels' && <Suspense fallback={<p role="status">Avataan kaksintaistelupöytää.</p>}>
-          <DuelRoom profile={save.profile} name={save.draft.player} heroes={state?.heroes} />
-        </Suspense>}
-        {(tab === 'inventory' || tab === 'market' || tab === 'slots') && <div className={tab === 'slots' ? 'hall-panorama casino-panorama' : tab === 'market' ? 'hall-panorama auction-hall-3d' : 'hall-panorama'}
-          data-hall-view={tab === 'market' && auctionHallView ? '1' : undefined}
-          style={stageFailed && tab !== 'slots' ? { backgroundImage: `url('${basePath}cards/market/hall-${tab}.webp')` } : undefined}>
-          <RoomStage room={tab} shot={tab === 'market' ? auctionShot : tab === 'inventory' ? vaultShot : station ?? 'hall'} number={rouletteNumber} casino={tab === 'slots' ? casino : undefined}
-          vault={tab === 'inventory' ? { table: state, copies: save.copies, draft: save.draft } : undefined}
-          onReady={tab === 'slots' ? () => setCasinoReady(true) : undefined} hold={tab === 'slots' && !casinoLoaded}
-          onFailure={() => { setStageFailed(true); if (tab === 'market') setAuctionVisible(true); if (tab === 'slots') setCasinoReady(false) }}
-          onSettled={tab === 'market' ? () => setAuctionVisible(true) : undefined}/>
-          {tab === 'inventory' && <div className="hall-plaque"><h2>{tabs[tab][0]}</h2></div>}
-          {tab === 'market' && (
-            <div className="auction-3d-overlay" data-open={auctionVisible} data-collapsed={auctionHallView ? '1' : undefined} inert={!auctionVisible}>
-              <AuctionHouse
-                onView={setAuctionShot}
-                listings={state?.marketListings ?? []}
-                marketLog={state?.marketLog ?? []}
-                heroes={state?.heroes}
-                gearStock={state?.gearStock ?? {}}
-                inventory={inventory}
-                packs={state?.packs ?? 0}
-                active={state?.ownDraft?.hero?.id}
-                balance={balance}
-                blocked={blocked}
-                trade={trade}
-                hallCollapsed={auctionHallView}
-                onToggleHall={() => setAuctionHallView((v) => !v)}
-              />
-            </div>
-          )}
-          {tab === 'slots' && !stageFailed && <CasinoLoading ready={casinoReady} onLoaded={() => setCasinoLoaded(true)} />}
-          {tab === 'slots' && stageFailed && <img className="casino-dealer-fallback" src={`${basePath}cards/market/casino-dealer.webp`} alt="Rulettijakaja" />}
-          {tab === 'slots' && <nav className="casino-access" data-scene={casinoReady} aria-label="Kasinon pelit">
-            {!station && <>
-              <button type="button" className="player-button" onClick={() => setStation('claw')}>🦾 Kourakone</button>
-              <button type="button" className="player-button" onClick={() => setStation('machine')}>Hedelmäpeli</button>
-              <button type="button" className="player-button" onClick={() => setStation('roulette')}>Ruletti</button>
-              <button type="button" className="player-button" onClick={() => setStation('wheel')}>🎡 Onnenpyörä</button>
-            </>}
-            {station === 'machine' && <button type="button" className="player-button" disabled={casino.disabled} onClick={casino.spin}>{holding ? 'Pyöräytä lukituin keloin · 1 kulta' : 'Pyöräytä · 1 kulta'}</button>}
-          </nav>}
-          {tab === 'slots' && casinoLoaded && station === 'claw' && (
-            <div className="casino-arcade-bar">
-              <button
-                type="button"
-                className="casino-arrow"
-                disabled={!playClaw}
-                onClick={playClaw}
-              >
-                {clawAttempt ? '🦾 Koura nostaa…' : `🦾 Nosta tästä · ${gold(clawRules.costCoins)}`}
-              </button>
-            </div>
-          )}
-          {tab === 'slots' && casinoLoaded && station === 'wheel' && (
-            <div className="casino-arcade-bar">
-              {[0.5, 1, 2, 5].map((amt) => (
-                <button
-                  key={amt}
-                  type="button"
-                  className={`casino-bet-pill ${wheelBetCoins === amt ? 'is-active' : ''}`}
-                  disabled={blocked || Boolean(wheelSpin)}
-                  onClick={() => setWheelBetCoins(amt)}
-                >
-                  {amt} 🪙
-                </button>
-              ))}
-              <button
-                type="button"
-                className="casino-arrow"
-                disabled={!spinWheel}
-                onClick={spinWheel}
-              >
-                {wheelSpin ? '🎡 Pyörii…' : `🎡 Pyöräytä tästä (${gold(wheelBetCoins)})`}
-              </button>
-              <button
-                type="button"
-                className="casino-arrow"
-                disabled={blocked || Boolean(wheelSpin) || balance < 0.01}
-                onClick={() => void trade({ kind: 'wheel', all: true })}
-              >
-                🔥 All-in ({gold(balance)})
-              </button>
-            </div>
-          )}
-          {tab === 'slots' && casinoLoaded && <nav className="casino-arrows" aria-label="Kasinossa liikkuminen">
-            {!station ? <>
-              <div style={{ display: 'flex', gap: 8 }}>
-                <button type="button" className="casino-arrow casino-arrow-left" onClick={() => setStation('claw')}>
-                  <span aria-hidden="true">↖</span> Kourakone</button>
-                <button type="button" className="casino-arrow casino-arrow-left" onClick={() => setStation('machine')}>
-                  <span aria-hidden="true">↙</span> Onnenpotti</button>
-              </div>
-              <div style={{ display: 'flex', gap: 8 }}>
-                <button type="button" className="casino-arrow casino-arrow-right" onClick={() => setStation('roulette')}>
-                  Ruletti <span aria-hidden="true">↘</span></button>
-                <button type="button" className="casino-arrow casino-arrow-right" onClick={() => setStation('wheel')}>
-                  Onnenpyörä <span aria-hidden="true">↗</span></button>
-              </div>
-            </> : <button type="button" className="casino-arrow casino-arrow-down" onClick={() => setStation(null)} aria-label="Takaisin saliin">
-              <span aria-hidden="true">↓</span></button>}
-          </nav>}
-        </div>}
-        {tab === 'slots' && station === 'roulette' && <RouletteControls wagers={wagers} ready={casinoReady} rolling={rolling}
-          place={placeRouletteBet} spin={spinRoulette} undo={blocked ? undefined : () => setRouletteChips(chips => chips.slice(0, -1))}
-          clear={blocked ? undefined : () => setRouletteChips([])} />}
-        {tab === 'inventory' && <PlayerInventory table={state} save={save} section={vaultShot} onSection={setVaultShot}
-          unread={unreadLoot} connected={connected && !updating} onTableChange={(next) => setState((prev) => ({ ...(prev ?? {}), ...next, requestedProfile: save.profile }))} onSaveChange={setSave} />}
-        {tab === 'shop' && (
-          <MerchantRoom
-            stock={state?.shopStock}
-            balance={balance}
-            blocked={blocked}
-            trade={trade}
-            inventory={inventory}
-            packs={state?.packs ?? 0}
-            cards={state?.merchantCards ?? []}
-            merchantResetsAt={state?.merchantResetsAt}
-            merchantStockKeys={state?.merchantStockKeys ?? []}
-            merchantGearBought={state?.merchantGearBought ?? {}}
-            gearStock={state?.gearStock ?? {}}
-            heroes={state?.heroes}
-          />
-        )}
-
-      </div>}
+      {nonBattleRoomContent}
       {!extension && (
         <button
           type="button"
@@ -829,6 +1027,14 @@ export default function PlayerHub() {
         </button>
       )}
     </main>
+    {!extension && (
+      <UiSettingsModal
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        musicMuted={musicMuted}
+        onToggleMusic={toggleMusicMuted}
+      />
+    )}
     </>
   )
 }

@@ -2,9 +2,23 @@ const listingPrefix = 'economy:listing:'
 const receiptKey = (key, action) => `economy:receipt:${key}:${action}`
 const marketLogKey = 'economy:market_log'
 const MAX_MARKET_LOG = 300
+const playerChatKey = 'economy:player_chat'
+const MAX_CHAT_MESSAGES = 180
 
 export function createEconomyLedger(read, write) {
   return {
+    listChatMessages() {
+      const rows = read().get(playerChatKey)
+      return Array.isArray(rows) ? rows : []
+    },
+    appendChatMessage(entry) {
+      const next = new Map(read())
+      const prev = Array.isArray(next.get(playerChatKey)) ? next.get(playerChatKey) : []
+      const updated = [...prev, entry].slice(-MAX_CHAT_MESSAGES)
+      next.set(playerChatKey, updated)
+      write(next)
+      return updated
+    },
     listPackListings(owner, now = Date.now()) {
       const listings = [...read()]
         .filter(([id]) => id.startsWith(listingPrefix))

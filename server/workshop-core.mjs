@@ -3182,6 +3182,30 @@ export function createWorkshopEngine({
     return state
   }
 
+  const chatRateLimit = new Map()
+  let memoryChatMessages = []
+  const CHAT_CHANNELS = new Set(['general', 'guild', 'party'])
+  const CHAT_NAME_COLORS = ['#e8b85c', '#e07b6b', '#b388ff', '#67d59b', '#6bc4f5', '#e882b4', '#f2a65a', '#7ce0d3']
+  const CHAT_COOLDOWN_MS = 1200
+  const CHAT_MAX_LEN = 240
+  const CHAT_MAX_KEEP = 180
+
+  function chatColorFor(key) {
+    let hash = 0
+    for (let i = 0; i < key.length; i++) hash = ((hash * 31) + key.charCodeAt(i)) >>> 0
+    return CHAT_NAME_COLORS[hash % CHAT_NAME_COLORS.length]
+  }
+
+  function sanitizeChatText(raw) {
+    if (typeof raw !== 'string') return ''
+    return raw.replace(/[\x00-\x1f\x7f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, CHAT_MAX_LEN)
+  }
+
+  function sanitizeChatName(raw) {
+    if (typeof raw !== 'string') return ''
+    return raw.replace(/[\x00-\x1f\x7f]/g, '').trim().slice(0, 24)
+  }
+
   async function handleRequest({ method, query, input, actorProfile = undefined, canModeratePlayers = false }) {
     const now = Date.now()
     if (storage.getPlayerBan && (query.has('duels') || (!query.has('admin') && !query.has('admin_rules')))) {
@@ -3193,6 +3217,46 @@ export function createWorkshopEngine({
     if (query.has('duels')) {
       const saved = await storage.getTable?.()
       return handleDuels({method,query,input}, storage, getProfile, now, saved?.rules?.catalog)
+    }
+    if (query.has('chat')) {
+      if (method === 'GET') {
+        const all = storage.listChatMessages ? await storage.listChatMessages() : memoryChatMessages
+        const channel = query.get('channel')
+        const messages = channel && CHAT_CHANNELS.has(channel)
+          ? all.filter((m) => m && m.channel === channel)
+          : all
+        return { status: 200, body: { messages, now } }
+      }
+      if (method === 'POST') {
+        const senderKey = actorProfile ?? input?.profile
+        if (!isKey(senderKey)) return { status: 401, body: { error: 'Kirjaudu sisään lähettääksesi viestejä.' } }
+        const text = sanitizeChatText(input?.text)
+        if (!text) return { status: 400, body: { error: 'Viesti ei voi olla tyhjä.' } }
+        const rawChannel = typeof input?.channel === 'string' ? input.channel : 'general'
+        const channel = CHAT_CHANNELS.has(rawChannel) ? rawChannel : 'general'
+        const lastAt = chatRateLimit.get(senderKey) ?? 0
+        if (now - lastAt < CHAT_COOLDOWN_MS) {
+          return { status: 429, body: { error: 'Odota hetki ennen seuraavaa viestiä.' } }
+        }
+        chatRateLimit.set(senderKey, now)
+        const profile = await getProfile(senderKey)
+        const fallbackHeroName = profile?.heroes?.find((h) => h?.draft?.player)?.draft?.player
+        const name = sanitizeChatName(input?.name) || sanitizeChatName(profile?.player) || sanitizeChatName(fallbackHeroName) || 'Pelaaja'
+        const entry = {
+          id: crypto.randomUUID(),
+          channel,
+          profile: senderKey,
+          name,
+          color: chatColorFor(senderKey),
+          text,
+          at: now,
+        }
+        const messages = storage.appendChatMessage
+          ? await storage.appendChatMessage(entry)
+          : (memoryChatMessages = [...memoryChatMessages, entry].slice(-CHAT_MAX_KEEP))
+        return { status: 200, body: { ok: true, message: entry, messages, now } }
+      }
+      return { status: 405, headers: { Allow: 'GET, POST' } }
     }
     let state = await reconcile(now)
     if (query.has('dungeon')) {

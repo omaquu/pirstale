@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { assembleCard, elements, type PracticeTable } from '../cards/card'
-import type { CardStatDeltas } from '../cards/face'
+import { assembleCard, elements, type Card, type PracticeTable } from '../cards/card'
+import { faceSize, type CardStatDeltas } from '../cards/face'
+import { paintCardBack } from '../overlay/textures'
 import {
   allConsumables,
   backgrounds,
@@ -40,6 +41,27 @@ import { favoriteLimit, loadCollection, persist, type Save } from './playerProfi
 import './workshopV2.css'
 
 const basePath = import.meta.env.BASE_URL
+
+function SacrificeCardBack({ card }: { card: Card }) {
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  useLayoutEffect(() => {
+    const ctx = canvasRef.current?.getContext('2d')
+    if (!ctx) return
+    paintCardBack(ctx, card, 0, 1, () => {
+      const retry = canvasRef.current?.getContext('2d')
+      if (retry) paintCardBack(retry, card, 0, 1)
+    })
+  }, [card])
+  return (
+    <canvas
+      ref={canvasRef}
+      width={faceSize.width}
+      height={faceSize.height}
+      className="wv2-sac-cardback-canvas"
+      aria-hidden="true"
+    />
+  )
+}
 
 type SubTab = 'workshop' | 'fusion' | 'collection'
 type CatalogFilter = 'all' | 'heroes' | 'weapons' | 'gear'
@@ -95,7 +117,10 @@ export default function WorkshopV2({
   const [forgeNow, setForgeNow] = useState(() => Date.now())
   const [trashingTorn, setTrashingTorn] = useState(false)
   const [liveGaugePct, setLiveGaugePct] = useState<number>(0)
+  const [liveGaugeNorm, setLiveGaugeNorm] = useState<number>(0.5)
   const liveGaugeRef = useRef<number>(0)
+  const gaugeBarFillRef = useRef<HTMLDivElement>(null)
+  const gaugeStarRef = useRef<SVGSVGElement>(null)
   const [rollReveal, setRollReveal] = useState<{
     base: number
     locked: boolean
@@ -240,19 +265,31 @@ export default function WorkshopV2({
   const chanceRange = canUpgradeMore ? upgradeChanceRange(baseTier, nextUpgradeStep) : { base: 0, min: 0, max: 0, spread: 0 }
   const statRanges = activeRow && canUpgradeMore ? upgradeStatRangesFor(activeRow.hero, selectedSacrifice?.hero ?? null) : null
 
-  // Variable-speed dynamic timing bar: shifts organically between slow 1%-by-1% creep, medium drift,
-  // and fast surges across [chanceRange.min, chanceRange.max]; clicking "Yhdistä kortit" locks on the EXACT percentage!
+  // Variable-speed dynamic timing bar with elastic edge-snap:
+  // Drifts organically across the gold middle zone; darts briskly into BOTH the best green max AND worst red min
+  // (making both perfect max and terrible min harder to catch!), while moving the glowing star smoothly at 60fps!
   useEffect(() => {
     if (subTab !== 'fusion' || !canUpgradeMore || pendingUpgrade) return
+    const { base, min, max, spread } = chanceRange
+    const applyBarDom = (norm: number) => {
+      const clamped = Math.max(0, Math.min(1, norm))
+      const posPct = 8 + clamped * 84
+      if (gaugeBarFillRef.current) gaugeBarFillRef.current.style.width = `${posPct.toFixed(2)}%`
+      if (gaugeStarRef.current) gaugeStarRef.current.style.left = `${posPct.toFixed(2)}%`
+    }
     if (rollReveal?.locked && rollReveal.finalChance !== null) {
       liveGaugeRef.current = rollReveal.finalChance
       setLiveGaugePct(rollReveal.finalChance)
+      const n = max > min ? (rollReveal.finalChance - min) / (max - min) : 0.5
+      setLiveGaugeNorm(n)
+      applyBarDom(n)
       return
     }
-    const { base, min, max, spread } = chanceRange
     if (spread <= 0 || max <= min) {
       liveGaugeRef.current = base
       setLiveGaugePct(base)
+      setLiveGaugeNorm(0.5)
+      applyBarDom(0.5)
       return
     }
 
@@ -264,25 +301,29 @@ export default function WorkshopV2({
     let targetSpeed = 1.6
     let nextRegimeAt = lastNow + 1400
     let lastInt = Math.round(value)
+    let lastTone: 'high' | 'mid' | 'low' = 'mid'
 
     const pickRegime = () => {
       const r = Math.random()
       // ~38% slow 1%-at-a-time creep, ~32% medium drift, ~30% fast thrilling surge!
       if (r < 0.38) {
-        targetSpeed = 0.45 + Math.random() * 0.75 // very slow, ~1% every 1-2s
-        return 1600 + Math.random() * 1600
+        targetSpeed = 0.5 + Math.random() * 0.8
+        return 1400 + Math.random() * 1400
       }
       if (r < 0.70) {
-        targetSpeed = 2.2 + Math.random() * 2.4 // medium drift
-        return 1100 + Math.random() * 1300
+        targetSpeed = 2.4 + Math.random() * 2.4
+        return 1000 + Math.random() * 1200
       }
-      targetSpeed = 7.5 + Math.random() * 8.5 // fast zippy surge across the range!
+      targetSpeed = 6.8 + Math.random() * 7.2
       if (Math.random() < 0.35) dir = dir === 1 ? -1 : 1
-      return 700 + Math.random() * 950
+      return 650 + Math.random() * 900
     }
 
+    const initNorm = (value - min) / (max - min)
     liveGaugeRef.current = value
     setLiveGaugePct(lastInt)
+    setLiveGaugeNorm(initNorm)
+    applyBarDom(initNorm)
 
     const tick = (now: number) => {
       const dt = Math.min(0.05, Math.max(0.001, (now - lastNow) / 1000))
@@ -291,27 +332,46 @@ export default function WorkshopV2({
       if (now >= nextRegimeAt) {
         nextRegimeAt = now + pickRegime()
       }
-      // Smooth acceleration / deceleration between slow creep & fast surge
       currentSpeed += (targetSpeed - currentSpeed) * Math.min(1, dt * 4.5)
       const rangeSpan = Math.max(2, max - min)
-      // Scale speed gently with rangeSpan so small ranges (e.g. 4..8%) stay readable too
-      const scaledRate = currentSpeed * (rangeSpan / 10)
+      const normBefore = (value - min) / rangeSpan
+      const distFromMid = Math.abs(normBefore - 0.5) * 2 // 0 at center -> 1 at either extreme
+
+      // Elastic acceleration near BOTH extremes (green max & red min) so perfect max AND terrible min are harder/briefer to catch!
+      const edgeBoost = distFromMid > 0.48
+        ? 1 + Math.pow((distFromMid - 0.48) / 0.52, 2) * 3.5
+        : 1
+      // Soft early turn-back probability when heading outward past 64% toward either extreme
+      const headingOutward = (dir > 0 && normBefore > 0.5) || (dir < 0 && normBefore < 0.5)
+      if (headingOutward && distFromMid > 0.64 && Math.random() < dt * (1.1 + distFromMid * 1.4)) {
+        dir = dir === 1 ? -1 : 1
+      }
+
+      const scaledRate = currentSpeed * edgeBoost * (rangeSpan / 10)
       value += dir * scaledRate * dt
 
       if (value >= max) {
         value = max - (value - max)
         dir = -1
+        currentSpeed = Math.max(currentSpeed, 5.4)
       } else if (value <= min) {
         value = min + (min - value)
         dir = 1
+        currentSpeed = Math.max(currentSpeed, 5.4)
       }
       value = Math.max(min, Math.min(max, value))
       liveGaugeRef.current = value
 
+      const norm = (value - min) / rangeSpan
+      applyBarDom(norm)
+
       const rounded = Math.round(value)
-      if (rounded !== lastInt) {
+      const tone: 'high' | 'mid' | 'low' = norm >= 0.78 ? 'high' : norm <= 0.22 ? 'low' : 'mid'
+      if (rounded !== lastInt || tone !== lastTone) {
         lastInt = rounded
+        lastTone = tone
         setLiveGaugePct(rounded)
+        setLiveGaugeNorm(norm)
       }
       raf = window.requestAnimationFrame(tick)
     }
@@ -1203,6 +1263,24 @@ export default function WorkshopV2({
               </div>
             </div>
 
+            {/* Matching Tabletop Portal Plaque Button back to Korttipaja — placed cleanly at the TOP */}
+            <button
+              type="button"
+              className="wv2-craft-portal-btn is-workshop-return"
+              onClick={() => setSubTab('workshop')}
+            >
+              <img
+                className="wv2-craft-portal-img"
+                src={`${basePath}cards/ui-v2-workshop-portal.jpg`}
+                alt=""
+                aria-hidden="true"
+              />
+              <span className="wv2-craft-portal-overlay">
+                <strong>⚔ Siirry Korttipajaan</strong>
+                <small>Kiinnitä ase- ja varustekortteja, korjaa kortteja ja järjestä suosikit →</small>
+              </span>
+            </button>
+
             <header className="wv2-altar-head">
               <span className="wv2-runes" aria-hidden="true">ᚦ ᚱ ᚲ ᚷ ᚹ ᚺ</span>
               <h3>Korttien yhdistäminen & Craftaus</h3>
@@ -1410,17 +1488,9 @@ export default function WorkshopV2({
                               </button>
                             </>
                           ) : (
-                            <div className="wv2-sacred-empty-card is-violet">
-                              <svg className="wv2-sacred-svg" viewBox="0 0 140 196" aria-hidden="true">
-                                <rect x="6" y="6" width="128" height="184" rx="8" fill="none" stroke="rgba(210,152,255,0.45)" strokeWidth="1.2" />
-                                <rect x="12" y="12" width="116" height="172" rx="5" fill="none" stroke="rgba(210,152,255,0.22)" strokeWidth="0.9" />
-                                <circle cx="70" cy="98" r="46" fill="none" stroke="rgba(210,152,255,0.42)" strokeWidth="1.2" />
-                                <circle cx="70" cy="98" r="34" fill="none" stroke="rgba(244,202,110,0.26)" strokeWidth="0.9" strokeDasharray="3 3" />
-                                <polygon points="70,34 86,82 130,98 86,114 70,162 54,114 10,98 54,82" fill="none" stroke="rgba(216,162,255,0.36)" strokeWidth="1.1" />
-                                <polygon points="70,50 108,122 32,122" fill="none" stroke="rgba(244,202,110,0.22)" strokeWidth="0.9" />
-                                <polygon points="70,146 32,74 108,74" fill="none" stroke="rgba(244,202,110,0.22)" strokeWidth="0.9" />
-                              </svg>
-                              <div className="wv2-sacred-empty-content">
+                            <div className="wv2-sacred-empty-card is-cardback">
+                              <SacrificeCardBack card={activeCard} />
+                              <div className="wv2-sacred-empty-content is-cardback-overlay">
                                 <strong>{upgradeCandidates.length > 0 ? 'Laita kortti tähän' : 'Ei tuplakorttia'}</strong>
                                 <small>
                                   {upgradeCandidates.length > 0
@@ -1617,12 +1687,16 @@ export default function WorkshopV2({
                   </div>
                 </div>
 
-                {/* Kuva 2 Ornate Procedural Crafting Footer: Live-Moving Chance Gauge + Material Cards + Chamfered Gold Runic CTA */}
+                {/* Kuva 2 Ornate Procedural Crafting Footer: Live-Moving Chance Gauge + Riding Star + Material Cards + Chamfered Gold Runic CTA */}
                 {canUpgradeMore && (() => {
                   const shownPct = rollReveal?.locked && rollReveal.finalChance !== null
                     ? rollReveal.finalChance
                     : (liveGaugePct || chanceRange.base)
-                  const toneClass = shownPct >= 55 ? 'is-high' : shownPct >= 28 ? 'is-mid' : 'is-low'
+                  const norm = rollReveal?.locked && rollReveal.finalChance !== null
+                    ? (chanceRange.max > chanceRange.min ? (rollReveal.finalChance - chanceRange.min) / (chanceRange.max - chanceRange.min) : 0.5)
+                    : liveGaugeNorm
+                  const barPosPct = 8 + Math.max(0, Math.min(1, norm)) * 84
+                  const toneClass = norm >= 0.78 ? 'is-high' : norm <= 0.22 ? 'is-low' : 'is-mid'
                   const lockDelta = rollReveal?.locked && rollReveal.finalChance !== null
                     ? rollReveal.finalChance - rollReveal.base
                     : 0
@@ -1644,13 +1718,16 @@ export default function WorkshopV2({
                       <div className="wv2-kuva2-bar-row">
                         <div className="wv2-kuva2-bar-track">
                           <div
+                            ref={gaugeBarFillRef}
                             className={`wv2-kuva2-bar-fill ${toneClass} ${rollReveal?.locked ? 'is-locked-flash' : ''}`}
-                            style={{ width: `${Math.max(6, shownPct)}%` }}
+                            style={{ width: `${barPosPct.toFixed(2)}%` }}
                           />
                         </div>
-                        {/* Procedural Ornate Glowing Arcane Sun-Seal Medallion (Kuva 2!) */}
+                        {/* Procedural Ornate Glowing Arcane Sun-Seal Star riding right on the moving bar tip! */}
                         <svg
+                          ref={gaugeStarRef}
                           className={`wv2-kuva2-seal ${toneClass} ${rollReveal?.locked ? 'is-burst' : ''}`}
+                          style={{ left: `${barPosPct.toFixed(2)}%` }}
                           viewBox="0 0 64 64"
                           aria-hidden="true"
                         >
@@ -1806,24 +1883,6 @@ export default function WorkshopV2({
             ) : (
               <p className="wv2-muted-note">Valitse hahmokortti oikealta aloittaaksesi yhdistämisen.</p>
             )}
-
-            {/* Matching Tabletop Portal Plaque Button back to Korttipaja */}
-            <button
-              type="button"
-              className="wv2-craft-portal-btn is-workshop-return"
-              onClick={() => setSubTab('workshop')}
-            >
-              <img
-                className="wv2-craft-portal-img"
-                src={`${basePath}cards/ui-v2-workshop-portal.jpg`}
-                alt=""
-                aria-hidden="true"
-              />
-              <span className="wv2-craft-portal-overlay">
-                <strong>⚔ Siirry Korttipajaan</strong>
-                <small>Kiinnitä ase- ja varustekortteja, korjaa kortteja ja järjestä suosikit →</small>
-              </span>
-            </button>
           </section>
           )}
 

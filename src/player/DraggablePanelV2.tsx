@@ -292,7 +292,9 @@ export function DraggablePanelV2({
         >
           <span className="v2-box-chrome-left">
             <span className="v2-drag-grip" aria-hidden="true">⋮⋮</span>
-            <span className="v2-box-chrome-title">{label}</span>
+            <span className="v2-box-chrome-title">
+              {label}{Math.abs(savedScale - 1) > 0.005 ? ` · ${Math.round(savedScale * 100)}%` : ''}
+            </span>
           </span>
           <span className="v2-box-chrome-right" onPointerDown={(e) => e.stopPropagation()}>
             <button
@@ -360,41 +362,7 @@ export function DraggablePanelV2({
           onPointerCancel={endDrag}
           onDoubleClick={resetThis}
           title={`Raahaa siirtääksesi: ${label} · Vedä reunoista muuttaaksesi kokoa`}
-        >
-          <span className="v2-drag-label">
-            ✥ {label} · {Math.round(savedScale * 100)}%
-          </span>
-          <div className="v2-drag-shield-btns" onPointerDown={(e) => e.stopPropagation()}>
-            <button
-              type="button"
-              className="v2-drag-reset-one"
-              disabled={savedScale <= MIN_PANEL_SCALE + 0.01}
-              onClick={(e) => nudgeScale(-0.1, e)}
-              title="Pienennä skaalaa"
-            >
-              −
-            </button>
-            <button
-              type="button"
-              className="v2-drag-reset-one"
-              disabled={savedScale >= MAX_PANEL_SCALE - 0.01}
-              onClick={(e) => nudgeScale(0.1, e)}
-              title="Suurenna skaalaa"
-            >
-              +
-            </button>
-            {hasCustom && (
-              <button
-                type="button"
-                className="v2-drag-reset-one"
-                onClick={resetThis}
-                title="Palauta oletuspaikka ja koko"
-              >
-                ↺
-              </button>
-            )}
-          </div>
-        </div>
+        />
       )}
 
       {children}

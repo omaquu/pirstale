@@ -1078,9 +1078,6 @@
    3. HUUTOKAUPPA V2 (Obsidian Split-Pane Over 3D Hall — Kuva 3)
    ========================================================================== */
 .player-hub[data-ui="v2"] .auction-hall-3d {
-  min-height: 680px;
-  border-radius: 14px;
-  border: 1px solid rgba(226, 184, 104, 0.36);
   overflow: hidden;
 }
 
@@ -1120,9 +1117,6 @@
    4. SIRPALEIDEN PUOTI V2 (Obsidian Shop Panel + Mirella — Kuva 5)
    ========================================================================== */
 .player-hub[data-ui="v2"] .merchant-room-3d {
-  min-height: 680px;
-  border-radius: 14px;
-  border: 1px solid rgba(226, 184, 104, 0.38);
   overflow: hidden;
 }
 

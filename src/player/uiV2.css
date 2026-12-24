@@ -2372,39 +2372,59 @@
   min-height: calc(100dvh - 38px);
 }
 
-/* Full-screen 3D Casino, Auction Hall, Vault Hall, Merchant Shop, Hideout in V2 */
+/* Critical: disable Classic .lobby-room animation (translate: 0 0 traps position:fixed!) and 1920px max-width cap */
+.player-hub[data-ui="v2"] .lobby-room,
+.player-hub[data-ui="v2"] .lobby-room[data-hideout="1"] {
+  animation: none !important;
+  translate: none !important;
+  transform: none !important;
+  width: 100% !important;
+  max-width: none !important;
+  margin: 0 !important;
+  margin-inline: 0 !important;
+  padding: 0 !important;
+}
+
+/* Full-screen 3D Casino, Auction Hall, Vault Hall, Merchant Shop in V2 (true 0,0 -> 100vw x 100dvh behind menus!) */
 .player-hub[data-ui="v2"] .casino-panorama,
 .player-hub[data-ui="v2"] .auction-hall-3d,
 .player-hub[data-ui="v2"] .vault-hall-3d,
 .player-hub[data-ui="v2"] .merchant-room-3d {
   position: fixed !important;
-  top: 38px;
-  left: 0;
-  right: 0;
-  bottom: 0;
+  inset: 0 !important;
+  top: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
   width: 100vw !important;
-  height: calc(100dvh - 38px) !important;
+  height: 100dvh !important;
   max-width: none !important;
   max-height: none !important;
   min-height: 0 !important;
   aspect-ratio: auto !important;
   margin: 0 !important;
+  margin-inline: 0 !important;
   border-radius: 0 !important;
   border: 0 !important;
   z-index: 6;
 }
 
-.player-hub[data-ui="v2"][data-extension="true"] .casino-panorama,
-.player-hub[data-ui="v2"][data-extension="true"] .auction-hall-3d,
-.player-hub[data-ui="v2"][data-extension="true"] .vault-hall-3d,
-.player-hub[data-ui="v2"][data-extension="true"] .merchant-room-3d {
-  top: 0;
-  height: 100dvh !important;
+.player-hub[data-ui="v2"] .casino-panorama .room-stage,
+.player-hub[data-ui="v2"] .auction-hall-3d .room-stage,
+.player-hub[data-ui="v2"] .vault-hall-3d .room-stage,
+.player-hub[data-ui="v2"] .merchant-room-3d .merchant-3d-backdrop,
+.player-hub[data-ui="v2"] .merchant-room-3d .room-stage {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none !important;
+  max-height: none !important;
 }
 
 .player-hub[data-ui="v2"] .auction-3d-overlay,
 .player-hub[data-ui="v2"] .merchant-3d-overlay {
-  padding-top: 174px !important;
+  padding-top: 196px !important;
   box-sizing: border-box;
 }
 

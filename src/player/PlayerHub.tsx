@@ -614,7 +614,7 @@ export default function PlayerHub() {
       {tab === 'duels' && <Suspense fallback={<p role="status">Avataan kaksintaistelupöytää.</p>}>
         <DuelRoom profile={save.profile} name={save.draft.player} heroes={state?.heroes} />
       </Suspense>}
-      {((!useV2Ui && tab === 'inventory') || tab === 'market' || tab === 'slots') && <div className={tab === 'slots' ? 'hall-panorama casino-panorama' : tab === 'market' ? 'hall-panorama auction-hall-3d' : 'hall-panorama'}
+      {(tab === 'inventory' || tab === 'market' || tab === 'slots') && <div className={tab === 'slots' ? 'hall-panorama casino-panorama' : tab === 'market' ? 'hall-panorama auction-hall-3d' : tab === 'inventory' ? 'hall-panorama vault-hall-3d' : 'hall-panorama'}
         data-hall-view={tab === 'market' && auctionHallView ? '1' : undefined}
         style={stageFailed && tab !== 'slots' ? { backgroundImage: `url('${basePath}cards/market/hall-${tab}.webp')` } : undefined}>
         <RoomStage room={tab} shot={tab === 'market' ? auctionShot : tab === 'inventory' ? vaultShot : station ?? 'hall'} number={rouletteNumber} casino={tab === 'slots' ? casino : undefined}
@@ -622,7 +622,7 @@ export default function PlayerHub() {
         onReady={tab === 'slots' ? () => setCasinoReady(true) : undefined} hold={tab === 'slots' && !casinoLoaded}
         onFailure={() => { setStageFailed(true); if (tab === 'market') setAuctionVisible(true); if (tab === 'slots') setCasinoReady(false) }}
         onSettled={tab === 'market' ? () => setAuctionVisible(true) : undefined}/>
-        {tab === 'inventory' && <div className="hall-plaque"><h2>{tabs[tab][0]}</h2></div>}
+        {tab === 'inventory' && !useV2Ui && <div className="hall-plaque"><h2>{tabs[tab][0]}</h2></div>}
         {tab === 'market' && (
           <div className="auction-3d-overlay" data-open={auctionVisible} data-collapsed={auctionHallView ? '1' : undefined} inert={!auctionVisible}>
             <AuctionHouse
@@ -722,6 +722,8 @@ export default function PlayerHub() {
           <VaultV2
             table={state}
             save={save}
+            section={vaultShot}
+            onSection={setVaultShot}
             connected={connected && !updating}
             onTableChange={(next) => setState((prev) => ({ ...(prev ?? {}), ...next, requestedProfile: save.profile }))}
             onSaveChange={setSave}
@@ -759,12 +761,26 @@ export default function PlayerHub() {
       || playerSession()?.name?.toLowerCase() === 'omaquu'
       || isBrowserLocalTable(),
     )
+    const v2BackdropSrc = tab === 'binder'
+      ? `${basePath}cards/ui-v2-binder-bg.jpg`
+      : `${basePath}cards/ui-v2-backdrop.jpg`
+    const isFullBleed3dTab = tab === 'slots' || tab === 'market' || tab === 'shop' || tab === 'inventory' || tab === 'hideout'
     return (
       <>
         <StudioTopBar />
-        <main className="player-hub" data-ui="v2" data-layout-edit={layoutEditMode ? '1' : undefined}>
-          <img className="v2-backdrop-img" src={`${basePath}cards/ui-v2-backdrop.jpg`} alt="" aria-hidden="true" />
-          <div className="v2-backdrop-vignette" aria-hidden="true" />
+        <main
+          className="player-hub"
+          data-ui="v2"
+          data-v2-tab={tab}
+          data-layout-edit={layoutEditMode ? '1' : undefined}
+        >
+          <img
+            className={`v2-backdrop-img ${tab === 'binder' ? 'is-desk' : ''}`}
+            src={v2BackdropSrc}
+            alt=""
+            aria-hidden="true"
+          />
+          <div className={`v2-backdrop-vignette ${tab === 'binder' ? 'is-soft' : ''}`} aria-hidden="true" />
 
           {layoutEditMode && (
             <div className="v2-layout-edit-bar" role="region" aria-label="Asettelun muokkaus">
@@ -935,42 +951,22 @@ export default function PlayerHub() {
           )}
 
           {tab === 'battle' && v2BattleView === 'dungeon' && (
-            <DraggablePanelV2
-              id="roomWindow"
-              label="Luolasto"
-              className="v2-room-window"
-              origin="top center"
-              minWidth={480}
-              minHeight={360}
-              editMode={layoutEditMode}
-            >
-              <div className="v2-room-shell">
-                <DungeonLobby
-                  profileId={save.profile}
-                  playerState={state}
-                  onProfileChanged={() => {
-                    void refresh().catch(() => {})
-                    window.dispatchEvent(new Event('pirstale:inventory'))
-                  }}
-                />
-              </div>
-            </DraggablePanelV2>
+            <div className="v2-fullstage">
+              <DungeonLobby
+                profileId={save.profile}
+                playerState={state}
+                onProfileChanged={() => {
+                  void refresh().catch(() => {})
+                  window.dispatchEvent(new Event('pirstale:inventory'))
+                }}
+              />
+            </div>
           )}
 
           {tab !== 'battle' && (
-            <DraggablePanelV2
-              id="roomWindow"
-              label={tabs[tab][0]}
-              className="v2-room-window"
-              origin="top center"
-              minWidth={480}
-              minHeight={360}
-              editMode={layoutEditMode}
-            >
-              <div className="v2-room-shell">
-                {nonBattleRoomContent}
-              </div>
-            </DraggablePanelV2>
+            <div className={`v2-fullstage ${isFullBleed3dTab ? 'is-3d-bleed' : ''} ${tab === 'binder' ? 'is-binder-bleed' : ''}`}>
+              {nonBattleRoomContent}
+            </div>
           )}
 
           {(tab !== 'battle' || v2BattleView !== 'arena') && (

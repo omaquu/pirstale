@@ -281,7 +281,7 @@ export default function CardBinderV2({
   return (
     <div
       className="v2-binder-desk"
-      style={{ ['--binder-desk-bg' as string]: `url("${basePath}cards/ui-v2-binder-bg.jpg")`, ['--binder-page-bg' as string]: `url("${basePath}cards/ui-v2-binder-parchment.jpg")` }}
+      style={{ ['--binder-page-bg' as string]: `url("${basePath}cards/ui-v2-binder-parchment.jpg")` }}
     >
       <header className="v2-binder-top">
         <div className="v2-binder-brand">

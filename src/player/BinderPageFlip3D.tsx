@@ -145,20 +145,111 @@ export function BinderPageFlip3D({
 
     const basePos = Float32Array.from(geom.attributes.position.array as Float32Array)
 
-    // Subtle procedural dark pocket grid blended onto parchment for realistic binder sheet feel
-    const loader = new THREE.TextureLoader()
-    const parchmentTex = loader.load(textureUrl)
+    // Composite 1024x1280 collector album page canvas: parchment + ring holes + 3x2 stitched card pockets!
+    const sheetCanvas = document.createElement('canvas')
+    sheetCanvas.width = 1024
+    sheetCanvas.height = 1280
+    const sctx = sheetCanvas.getContext('2d')!
+
+    const paintBinderSheet = (img?: HTMLImageElement) => {
+      const W = sheetCanvas.width
+      const H = sheetCanvas.height
+      if (img && img.naturalWidth > 0) {
+        sctx.drawImage(img, 0, 0, W, H)
+      } else {
+        const bg = sctx.createLinearGradient(0, 0, W, H)
+        bg.addColorStop(0, '#d8c8aa')
+        bg.addColorStop(1, '#b8a27e')
+        sctx.fillStyle = bg
+        sctx.fillRect(0, 0, W, H)
+      }
+      // Warm archival tint + subtle crease shadow near the left spine rings
+      const spineShade = sctx.createLinearGradient(0, 0, 120, 0)
+      spineShade.addColorStop(0, 'rgba(18, 10, 6, 0.52)')
+      spineShade.addColorStop(1, 'rgba(18, 10, 6, 0)')
+      sctx.fillStyle = spineShade
+      sctx.fillRect(0, 0, 120, H)
+
+      // 3 brass-rimmed binder ring punch holes along the spine edge
+      for (const frac of [0.22, 0.5, 0.78]) {
+        const hy = H * frac
+        sctx.beginPath()
+        sctx.arc(38, hy, 18, 0, Math.PI * 2)
+        sctx.fillStyle = 'rgba(20, 12, 8, 0.82)'
+        sctx.fill()
+        sctx.lineWidth = 5
+        sctx.strokeStyle = 'rgba(218, 180, 106, 0.78)'
+        sctx.stroke()
+      }
+
+      // 3x2 translucent stitched card-binder pocket sleeves with subtle plastic sheen
+      const padL = 86
+      const padR = 44
+      const padT = 62
+      const padB = 62
+      const gapX = 28
+      const gapY = 34
+      const cellW = (W - padL - padR - gapX * 2) / 3
+      const cellH = (H - padT - padB - gapY) / 2
+      for (let row = 0; row < 2; row++) {
+        for (let col = 0; col < 3; col++) {
+          const x = padL + col * (cellW + gapX)
+          const y = padT + row * (cellH + gapY)
+          sctx.save()
+          sctx.beginPath()
+          sctx.roundRect(x, y, cellW, cellH, 16)
+          sctx.fillStyle = 'rgba(18, 13, 22, 0.58)'
+          sctx.fill()
+          sctx.lineWidth = 3
+          sctx.strokeStyle = 'rgba(230, 190, 114, 0.48)'
+          sctx.stroke()
+
+          // Inner embossed card silhouette + diagonal plastic sleeve glare
+          sctx.beginPath()
+          sctx.roundRect(x + 18, y + 36, cellW - 36, cellH - 102, 12)
+          const cardGrad = sctx.createLinearGradient(x, y, x + cellW, y + cellH)
+          cardGrad.addColorStop(0, 'rgba(62, 46, 86, 0.78)')
+          cardGrad.addColorStop(0.5, 'rgba(28, 22, 44, 0.88)')
+          cardGrad.addColorStop(1, 'rgba(48, 34, 68, 0.76)')
+          sctx.fillStyle = cardGrad
+          sctx.fill()
+          sctx.lineWidth = 2
+          sctx.strokeStyle = 'rgba(240, 204, 126, 0.42)'
+          sctx.stroke()
+
+          // Glossy plastic pocket diagonal reflection
+          const sheen = sctx.createLinearGradient(x, y, x + cellW * 0.7, y + cellH * 0.5)
+          sheen.addColorStop(0, 'rgba(255, 248, 228, 0.14)')
+          sheen.addColorStop(0.5, 'rgba(255, 248, 228, 0.03)')
+          sheen.addColorStop(1, 'rgba(255, 248, 228, 0)')
+          sctx.fillStyle = sheen
+          sctx.fillRect(x + 4, y + 4, cellW - 8, cellH - 8)
+          sctx.restore()
+        }
+      }
+    }
+
+    paintBinderSheet()
+    const parchmentTex = new THREE.CanvasTexture(sheetCanvas)
     parchmentTex.colorSpace = THREE.SRGBColorSpace
     parchmentTex.anisotropy = 4
 
+    const pageImg = new Image()
+    pageImg.crossOrigin = 'anonymous'
+    pageImg.onload = () => {
+      paintBinderSheet(pageImg)
+      parchmentTex.needsUpdate = true
+    }
+    pageImg.src = textureUrl
+
     const mat = new THREE.MeshStandardMaterial({
-      color: 0xe6d6b8,
+      color: 0xf4ead6,
       map: parchmentTex,
-      roughness: 0.86,
-      metalness: 0.04,
+      roughness: 0.72,
+      metalness: 0.08,
       side: THREE.DoubleSide,
       transparent: true,
-      opacity: 0.97,
+      opacity: 0.98,
     })
 
     const sheet = new THREE.Mesh(geom, mat)

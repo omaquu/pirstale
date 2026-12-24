@@ -14,8 +14,6 @@ import { persist, type Save } from '../viewer/playerProfile'
 import { playerSession } from './account'
 import { boosterPacks, equipmentPack, findShopPack, packContents } from './trading.mjs'
 
-const basePath = import.meta.env.BASE_URL
-
 type HeroRow = NonNullable<PracticeTable['heroes']>[number]
 type VaultTab = 'heroes' | 'gear' | 'packs'
 type HeroFilter = 'all' | 'upgraded' | 'base'
@@ -39,6 +37,8 @@ function heroEquippedCount(draft: HeroRow['draft']) {
 export default function VaultV2({
   table,
   save,
+  section: controlledSection,
+  onSection,
   connected = true,
   onTableChange,
   onSaveChange,
@@ -46,12 +46,19 @@ export default function VaultV2({
 }: {
   table?: PracticeTable
   save: Save
+  section?: VaultTab
+  onSection?: (next: VaultTab) => void
   connected?: boolean
   onTableChange?: (next: PracticeTable) => void
   onSaveChange?: (updater: Save | ((current: Save) => Save)) => void
   onGoTo: (tab: 'workshop' | 'binder') => void
 }) {
-  const [section, setSection] = useState<VaultTab>('heroes')
+  const [localSection, setLocalSection] = useState<VaultTab>(controlledSection ?? 'heroes')
+  const section = controlledSection ?? localSection
+  const setSection = (next: VaultTab) => {
+    setLocalSection(next)
+    onSection?.(next)
+  }
   const [heroFilter, setHeroFilter] = useState<HeroFilter>('all')
   const [search, setSearch] = useState('')
   const [sortBy, setSortBy] = useState<SortMode>('default')
@@ -270,12 +277,7 @@ export default function VaultV2({
   const showBase = heroFilter === 'all' || heroFilter === 'base'
 
   return (
-    <div
-      className="v2-vault-room"
-      style={{ backgroundImage: `url('${basePath}cards/ui-v2-vault-bg.jpg'), url('${basePath}cards/market/hall-inventory.webp')` }}
-    >
-      <div className="v2-vault-scrim" aria-hidden="true" />
-
+    <div className="v2-vault-room">
       <header className="v2-vault-topbar">
         <div className="v2-vault-title">
           <span className="v2-vault-emblem" aria-hidden="true">🏛</span>
@@ -322,6 +324,7 @@ export default function VaultV2({
                         <div className="v2-vault-pedestal-card">
                           <MiniHeroCard card={card} active={false} disabled />
                         </div>
+                        <div className="v2-vault-pedestal-stand" aria-hidden="true" />
                         <span className="v2-vault-plaque">
                           {active ? '★ ' : ''}+ Varustettu · {eqCount}/{maxGearSlotsForTier(row.hero) + 1}
                           {upLvl > 0 ? ` · +${upLvl}` : ''}

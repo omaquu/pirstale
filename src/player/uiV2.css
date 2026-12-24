@@ -283,6 +283,11 @@
   pointer-events: none;
 }
 
+.player-hub[data-ui="v2"] .v2-backdrop-img.is-desk {
+  object-position: center center;
+  opacity: 0.98;
+}
+
 .player-hub[data-ui="v2"] .v2-backdrop-vignette {
   position: fixed;
   inset: 0;
@@ -291,6 +296,10 @@
     radial-gradient(ellipse 75% 65% at 50% 44%, rgba(12, 8, 22, 0.08) 0%, rgba(8, 5, 16, 0.62) 72%, rgba(5, 3, 10, 0.92) 100%),
     linear-gradient(180deg, rgba(7, 5, 14, 0.66) 0%, rgba(7, 5, 14, 0.05) 22%, rgba(7, 5, 14, 0.1) 74%, rgba(6, 4, 12, 0.85) 100%);
   pointer-events: none;
+}
+
+.player-hub[data-ui="v2"] .v2-backdrop-vignette.is-soft {
+  background: radial-gradient(ellipse 84% 78% at 50% 50%, rgba(10, 6, 4, 0.04) 0%, rgba(10, 6, 4, 0.42) 84%, rgba(6, 4, 3, 0.72) 100%);
 }
 
 /* TOP CHROME BAR (fixed overlay so resizing/moving nav NEVER shifts room windows!) */
@@ -2331,33 +2340,95 @@
 }
 
 /* ==========================================================================
-   NON-ARENA ROOMS IN V2 (Movable & Resizable roomWindow!)
+   FULL-BLEED V2 ROOM STAGES (Every room fills 100% viewport — zero boxed windows!)
    ========================================================================== */
-.v2-room-window {
+.v2-fullstage {
   position: relative;
-  z-index: 20;
-  width: min(1260px, calc((100vw - 44px) / 1.4));
-  margin: 222px auto 120px;
-  display: flex;
-  flex-direction: column;
+  z-index: 15;
+  width: 100%;
+  min-height: calc(100dvh - 38px);
+  padding: 182px 28px 34px;
+  box-sizing: border-box;
   pointer-events: auto;
 }
 
-.v2-room-shell {
+.v2-fullstage > .player-section {
   width: 100%;
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  padding: 14px;
-  border-radius: 16px;
-  border: 1px solid rgba(226, 184, 104, 0.28);
-  background: linear-gradient(180deg, rgba(16, 12, 28, 0.88), rgba(10, 7, 19, 0.95));
-  backdrop-filter: blur(12px);
-  box-shadow: 0 20px 56px rgba(0, 0, 0, 0.65);
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
 }
 
-.v2-room-window.has-custom-size .v2-room-shell {
-  height: 100%;
+.v2-fullstage.is-binder-bleed {
+  padding: 174px 28px 28px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.v2-fullstage.is-3d-bleed {
+  padding: 0;
+  min-height: calc(100dvh - 38px);
+}
+
+/* Full-screen 3D Casino, Auction Hall, Vault Hall, Merchant Shop, Hideout in V2 */
+.player-hub[data-ui="v2"] .casino-panorama,
+.player-hub[data-ui="v2"] .auction-hall-3d,
+.player-hub[data-ui="v2"] .vault-hall-3d,
+.player-hub[data-ui="v2"] .merchant-room-3d {
+  position: fixed !important;
+  top: 38px;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100vw !important;
+  height: calc(100dvh - 38px) !important;
+  max-width: none !important;
+  max-height: none !important;
+  min-height: 0 !important;
+  aspect-ratio: auto !important;
+  margin: 0 !important;
+  border-radius: 0 !important;
+  border: 0 !important;
+  z-index: 6;
+}
+
+.player-hub[data-ui="v2"][data-extension="true"] .casino-panorama,
+.player-hub[data-ui="v2"][data-extension="true"] .auction-hall-3d,
+.player-hub[data-ui="v2"][data-extension="true"] .vault-hall-3d,
+.player-hub[data-ui="v2"][data-extension="true"] .merchant-room-3d {
+  top: 0;
+  height: 100dvh !important;
+}
+
+.player-hub[data-ui="v2"] .auction-3d-overlay,
+.player-hub[data-ui="v2"] .merchant-3d-overlay {
+  padding-top: 174px !important;
+  box-sizing: border-box;
+}
+
+.player-hub[data-ui="v2"] .roulette-controls {
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  z-index: 25;
+  width: min(920px, calc(100vw - 36px));
+}
+
+.player-hub[data-ui="v2"] .hideout-room {
+  min-height: calc(100dvh - 38px);
+  padding-top: 168px;
+  box-sizing: border-box;
+}
+
+.player-hub[data-ui="v2"] .wv2-root {
+  max-width: 1680px;
+  margin: 0 auto;
 }
 
 .v2-top-right {

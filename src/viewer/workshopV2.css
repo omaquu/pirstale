@@ -901,10 +901,10 @@
 .wv2-fusion-stage {
   position: relative;
   width: 100%;
-  max-width: 1080px;
+  max-width: 1060px;
   margin: 0 auto;
   display: grid;
-  grid-template-columns: minmax(176px, 212px) minmax(72px, 1fr) minmax(260px, 316px);
+  grid-template-columns: 204px minmax(90px, 1fr) 316px;
   align-items: center;
   gap: 0;
   padding: 18px 12px 14px;
@@ -925,11 +925,10 @@
 .wv2-result-anchor {
   position: relative;
   z-index: 2;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: min(292px, 100%);
-  transform: perspective(1000px) rotateX(13deg) rotateY(-5deg) rotateZ(1.2deg);
+  display: block;
+  width: 288px;
+  flex: 0 0 288px;
+  transform: perspective(1000px) rotateX(12deg) rotateY(-5deg) rotateZ(1.1deg);
   filter: drop-shadow(-8px 24px 20px rgba(0, 0, 0, 0.9));
   transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), filter 0.28s ease;
 }
@@ -971,6 +970,7 @@
 .wv2-slot-halo-wrap,
 .wv2-result-halo-wrap {
   position: relative;
+  width: 100%;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1181,7 +1181,8 @@
 .wv2-result-card-wrap {
   position: relative;
   z-index: 2;
-  width: min(292px, 100%);
+  display: block;
+  width: 288px;
   padding: 0;
   border: 0;
   background: transparent;
@@ -1189,21 +1190,29 @@
 }
 
 .wv2-result-card-wrap .card-stage {
-  width: 100% !important;
+  display: block !important;
+  width: 288px !important;
   max-width: none !important;
+  margin: 0 !important;
+}
+
+.wv2-result-card-wrap .hero-face {
+  width: 288px;
+  height: auto;
+  aspect-ratio: 512 / 720;
 }
 
 .wv2-result-card-wrap.is-electrified {
   filter:
-    drop-shadow(0 0 24px rgba(250, 210, 106, 0.68))
-    drop-shadow(0 0 46px rgba(176, 112, 255, 0.36));
+    drop-shadow(0 0 24px rgba(250, 210, 106, 0.72))
+    drop-shadow(0 0 46px rgba(176, 112, 255, 0.38));
 }
 
 .wv2-result-card-wrap.is-preview-awaiting {
-  opacity: 0.9;
+  opacity: 0.96;
   filter:
-    drop-shadow(0 0 18px rgba(246, 204, 112, 0.36))
-    saturate(0.95);
+    drop-shadow(0 0 22px rgba(248, 206, 106, 0.52))
+    drop-shadow(0 0 40px rgba(172, 112, 248, 0.24));
 }
 
 .wv2-result-await-hint {
@@ -1320,6 +1329,7 @@
 }
 
 .wv2-fusion-result {
+  width: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;

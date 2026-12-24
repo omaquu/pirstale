@@ -336,8 +336,11 @@ export default function WorkshopV2({
   )
 
   const upgradedPreviewDeltas = useMemo<CardStatDeltas | undefined>(() => {
-    if (!statRanges) return undefined
     const unlockIdx = nextSlotKey ? 1 + slots.indexOf(nextSlotKey) : undefined
+    const unlockSlot = unlockIdx && unlockIdx > 0 ? unlockIdx : undefined
+    if (!selectedSacrifice || !statRanges) {
+      return unlockSlot !== undefined ? { unlockingSlotIndex: unlockSlot } : undefined
+    }
     return {
       ranges: {
         hp: `(+${statRanges.vitality[0]}–${statRanges.vitality[1]})`,
@@ -347,9 +350,9 @@ export default function WorkshopV2({
         critical: `(+${statRanges.critical[0]}–${statRanges.critical[1]}%)`,
         heal: `(+${statRanges.heal[0]}–${statRanges.heal[1]})`,
       },
-      unlockingSlotIndex: unlockIdx && unlockIdx > 0 ? unlockIdx : undefined,
+      unlockingSlotIndex: unlockSlot,
     }
-  }, [statRanges, nextSlotKey])
+  }, [selectedSacrifice, statRanges, nextSlotKey])
 
   const balance = state?.gold ?? 0
   const tierMaxUses = activeRow ? maxUsesForTier(activeRow.hero.tier) : Infinity
@@ -1558,11 +1561,11 @@ export default function WorkshopV2({
                         </div>
                         {!selectedSacrifice && (
                           <small className="wv2-result-await-hint">
-                            Aseta uhrikortti vasemmalle käynnistääksesi sähköisen yhdistämisen
+                            Aseta uhrikortti vasemmalle nähdäksesi mahdolliset lisästatsit ja käynnistääksesi yhdistämisen
                           </small>
                         )}
 
-                        {statRanges && (() => {
+                        {selectedSacrifice && statRanges && (() => {
                           const statLabelsMap: Record<string, string> = {
                             vitality: 'HP',
                             attack: 'Hyökk',

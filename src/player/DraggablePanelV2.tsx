@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode, type WheelEvent } from 'react'
 import {
   DEFAULT_PANEL_SCALE,
   MAX_PANEL_SCALE,
@@ -51,13 +51,19 @@ export function DraggablePanelV2({
   const settings = useUiSettings()
   const vp = useViewport()
   const locked = settings.layoutLocked && !editMode
-  const showControls = editMode || (settings.showPanelHandles && !settings.layoutLocked)
+  const showControls = editMode
   const saved = settings.panelOffsets[id] ?? { x: 0, y: 0 }
   const savedScale = settings.panelScales[id] ?? DEFAULT_PANEL_SCALE
   const savedSize = settings.panelSizes[id]
 
   const [liveOffset, setLiveOffset] = useState<{ x: number; y: number } | null>(null)
   const [liveSize, setLiveSize] = useState<{ w?: number; h?: number } | null>(null)
+  const [wheelBadge, setWheelBadge] = useState<string | null>(null)
+  const wheelTimerRef = useRef<number | null>(null)
+
+  useEffect(() => () => {
+    if (wheelTimerRef.current !== null) window.clearTimeout(wheelTimerRef.current)
+  }, [])
 
   const dragRef = useRef<{
     pointerId: number
@@ -103,7 +109,6 @@ export function DraggablePanelV2({
   const hasOffset = scaledOffX !== 0 || scaledOffY !== 0
   const hasScale = Math.abs(effectiveScale - 1) > 0.005
   const hasSize = Boolean(activeSize && (activeSize.w !== undefined || activeSize.h !== undefined))
-  const hasCustom = (saved.x !== 0 || saved.y !== 0) || Math.abs(savedScale - DEFAULT_PANEL_SCALE) > 0.005 || Boolean(savedSize)
 
   // Detect vertical orientation when user drags box tall/narrow (especially for nav menu!)
   const isVertical = Boolean(
@@ -245,9 +250,16 @@ export function DraggablePanelV2({
     }
   }
 
-  function nudgeScale(delta: number, e: MouseEvent<HTMLElement>) {
+  function handleWheelZoom(e: WheelEvent<HTMLElement>) {
+    if (!editMode) return
+    e.preventDefault()
     e.stopPropagation()
-    setPanelScale(id, savedScale + delta)
+    const step = e.deltaY < 0 ? 0.05 : -0.05
+    const next = Math.round(Math.max(MIN_PANEL_SCALE, Math.min(MAX_PANEL_SCALE, savedScale + step)) * 100) / 100
+    setPanelScale(id, next)
+    setWheelBadge(`${label} · ${Math.round(next * 100)}%`)
+    if (wheelTimerRef.current !== null) window.clearTimeout(wheelTimerRef.current)
+    wheelTimerRef.current = window.setTimeout(() => setWheelBadge(null), 950)
   }
 
   function resetThis(e: PointerEvent<HTMLElement> | MouseEvent<HTMLElement>) {
@@ -280,61 +292,9 @@ export function DraggablePanelV2({
       style={style}
       data-panel-id={id}
       data-orientation={isVertical ? 'vertical' : 'horizontal'}
+      onWheel={handleWheelZoom}
     >
-      {/* Integrated top chrome bar: shown in editMode (✥) or when advanced 'showPanelHandles' is enabled */}
-      {showControls && (
-        <div
-          className="v2-box-chrome"
-          onPointerDown={beginDrag}
-          onPointerMove={moveDrag}
-          onPointerUp={endDrag}
-          onPointerCancel={endDrag}
-          onDoubleClick={resetThis}
-          title={`Siirrä: ${label} (tuplaklikkaus palauttaa)`}
-        >
-          <span className="v2-box-chrome-left">
-            <span className="v2-drag-grip" aria-hidden="true">⋮⋮</span>
-            <span className="v2-box-chrome-title">
-              {label} · {Math.round(savedScale * 100)}%
-            </span>
-          </span>
-          <span className="v2-box-chrome-right" onPointerDown={(e) => e.stopPropagation()}>
-            <button
-              type="button"
-              className="v2-scale-step"
-              title={`Pienennä: ${label}`}
-              aria-label={`Pienennä ${label}`}
-              disabled={savedScale <= MIN_PANEL_SCALE + 0.01}
-              onClick={(e) => nudgeScale(-0.1, e)}
-            >
-              −
-            </button>
-            <button
-              type="button"
-              className="v2-scale-step"
-              title={`Suurenna: ${label}`}
-              aria-label={`Suurenna ${label}`}
-              disabled={savedScale >= MAX_PANEL_SCALE - 0.01}
-              onClick={(e) => nudgeScale(0.1, e)}
-            >
-              +
-            </button>
-            {hasCustom && (
-              <button
-                type="button"
-                className="v2-scale-step"
-                title="Palauta oletuspaikka ja koko"
-                aria-label={`Palauta ${label}`}
-                onClick={resetThis}
-              >
-                ↺
-              </button>
-            )}
-          </span>
-        </div>
-      )}
-
-      {/* Windows-style 8-direction border & corner resize handles tightly hugging the box */}
+      {/* Windows-style 8-direction border & corner resize handles tightly hugging the box (only in ✥ edit mode) */}
       {showControls && edges.map((edge) => (
         <div
           key={edge}
@@ -348,10 +308,14 @@ export function DraggablePanelV2({
         />
       ))}
 
-      {isResizingNow && (
+      {(isResizingNow || wheelBadge) && (
         <span className="v2-scale-live-badge">
-          {activeSize?.w ? `${Math.round(activeSize.w)}px` : 'auto'} × {activeSize?.h ? `${Math.round(activeSize.h)}px` : 'auto'}
-          {isVertical ? ' · Pysty' : ''}
+          {wheelBadge ?? (
+            <>
+              {activeSize?.w ? `${Math.round(activeSize.w)}px` : 'auto'} × {activeSize?.h ? `${Math.round(activeSize.h)}px` : 'auto'}
+              {isVertical ? ' · Pysty' : ''}
+            </>
+          )}
         </span>
       )}
 
@@ -363,7 +327,7 @@ export function DraggablePanelV2({
           onPointerUp={endDrag}
           onPointerCancel={endDrag}
           onDoubleClick={resetThis}
-          title={`Raahaa siirtääksesi: ${label} · Vedä reunoista muuttaaksesi kokoa`}
+          title={`Raahaa: ${label} · Rullaa hiirellä zoomataksesi (${Math.round(savedScale * 100)}%) · Tuplaklikkaus palauttaa`}
         />
       )}
 

@@ -812,12 +812,9 @@
 
 .v2-drag-shield {
   position: absolute;
-  top: 28px;
-  left: 0;
-  right: 0;
-  bottom: 0;
+  inset: 0;
   z-index: 45;
-  border-radius: 0 0 12px 12px;
+  border-radius: 12px;
   background: rgba(24, 16, 44, 0.14);
   cursor: grab;
   pointer-events: auto;

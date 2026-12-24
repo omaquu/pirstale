@@ -841,12 +841,15 @@ export default function WorkshopV2({
             })() : activeCard && activeRow ? (
               <>
                 <div className="wv2-fusion-stage">
-                  {/* Left inputs: Pohjakortti + Uhrikortti */}
+                  {/* Left inputs: Pohjakortti (electric cyan aura) + Uhrikortti (ornate purple sacred-geometry card back) */}
                   <div className="wv2-fusion-inputs">
                     <div className="wv2-slot-block">
                       <span className="wv2-slot-caption">Pohjakortti</span>
-                      <div className="wv2-input-card is-base">
-                        <MiniHeroCard card={activeCard} active={false} disabled />
+                      <div className="wv2-slot-halo-wrap">
+                        <div className="wv2-slot-runering is-cyan" aria-hidden="true" />
+                        <div className="wv2-input-card is-base">
+                          <MiniHeroCard card={activeCard} active={false} disabled />
+                        </div>
                       </div>
                       <small className="wv2-slot-sub">
                         {tierInfo.label} · {maxGearSlotsForTier(activeRow.hero) + 1}/6 paikkaa
@@ -854,123 +857,178 @@ export default function WorkshopV2({
                     </div>
 
                     <div className="wv2-slot-block">
-                      <span className="wv2-slot-caption">Uhrikortti ({activeRow.hero.name} · {tierInfo.label})</span>
-                      <div
-                        className={`wv2-input-card is-sacrifice ${dragOverSac ? 'is-drop-hover' : ''} ${selectedSacrifice ? 'is-filled' : ''}`}
-                        onDragOver={(e) => { e.preventDefault(); setDragOverSac(true) }}
-                        onDragLeave={() => setDragOverSac(false)}
-                        onDrop={(e) => {
-                          e.preventDefault()
-                          setDragOverSac(false)
-                          const droppedId = e.dataTransfer.getData('text/pirstale-hero-id')
-                          if (droppedId && upgradeCandidates.some((c) => c.hero.id === droppedId)) {
-                            setSacrificeId(droppedId)
-                          }
-                        }}
-                      >
-                        {selectedSacrifice ? (
-                          <>
-                            <MiniHeroCard card={assembleCard(selectedSacrifice.draft, selectedSacrifice.condition)} active={false} disabled />
-                            <button
-                              type="button"
-                              className="wv2-clear-sac"
-                              title="Poista uhrikortti"
-                              onClick={() => setSacrificeId('')}
-                            >
-                              ✕
-                            </button>
-                          </>
-                        ) : (
-                          <div className="wv2-empty-sac-back">
-                            <span className="wv2-sigil-ring" aria-hidden="true">✧</span>
-                            <strong>{upgradeCandidates.length > 0 ? 'Valitse tai vedä tähän' : 'Ei tuplakorttia'}</strong>
-                            <small>
-                              {upgradeCandidates.length > 0
-                                ? `${upgradeCandidates.length} sopivaa oikealla`
-                                : `Tarvitset toisen ${tierInfo.label} ${activeRow.hero.name} -kortin`}
-                            </small>
-                            {upgradeCandidates.length > 0 && (
+                      <span className="wv2-slot-caption">Uhrikortti / Materiaali</span>
+                      <div className="wv2-slot-halo-wrap">
+                        <div className="wv2-slot-runering is-violet" aria-hidden="true" />
+                        <div
+                          className={`wv2-input-card is-sacrifice ${dragOverSac ? 'is-drop-hover' : ''} ${selectedSacrifice ? 'is-filled' : ''}`}
+                          onDragOver={(e) => { e.preventDefault(); setDragOverSac(true) }}
+                          onDragLeave={() => setDragOverSac(false)}
+                          onDrop={(e) => {
+                            e.preventDefault()
+                            setDragOverSac(false)
+                            const droppedId = e.dataTransfer.getData('text/pirstale-hero-id')
+                            if (droppedId && upgradeCandidates.some((c) => c.hero.id === droppedId)) {
+                              setSacrificeId(droppedId)
+                            }
+                          }}
+                        >
+                          {selectedSacrifice ? (
+                            <>
+                              <MiniHeroCard card={assembleCard(selectedSacrifice.draft, selectedSacrifice.condition)} active={false} disabled />
                               <button
                                 type="button"
-                                className="wv2-quick-pick-btn"
-                                onClick={() => setSacrificeId(upgradeCandidates[0].hero.id)}
+                                className="wv2-clear-sac"
+                                title="Poista uhrikortti"
+                                onClick={() => setSacrificeId('')}
                               >
-                                + Lisää automaattisesti
+                                ✕
                               </button>
-                            )}
-                          </div>
-                        )}
+                            </>
+                          ) : (
+                            <div className="wv2-sacred-empty-card is-violet">
+                              <svg className="wv2-sacred-svg" viewBox="0 0 140 196" aria-hidden="true">
+                                <rect x="6" y="6" width="128" height="184" rx="8" fill="none" stroke="rgba(210,152,255,0.45)" strokeWidth="1.2" />
+                                <rect x="12" y="12" width="116" height="172" rx="5" fill="none" stroke="rgba(210,152,255,0.22)" strokeWidth="0.9" />
+                                <circle cx="70" cy="98" r="46" fill="none" stroke="rgba(210,152,255,0.42)" strokeWidth="1.2" />
+                                <circle cx="70" cy="98" r="34" fill="none" stroke="rgba(244,202,110,0.26)" strokeWidth="0.9" strokeDasharray="3 3" />
+                                <polygon points="70,34 86,82 130,98 86,114 70,162 54,114 10,98 54,82" fill="none" stroke="rgba(216,162,255,0.36)" strokeWidth="1.1" />
+                                <polygon points="70,50 108,122 32,122" fill="none" stroke="rgba(244,202,110,0.22)" strokeWidth="0.9" />
+                                <polygon points="70,146 32,74 108,74" fill="none" stroke="rgba(244,202,110,0.22)" strokeWidth="0.9" />
+                              </svg>
+                              <div className="wv2-sacred-empty-content">
+                                <strong>{upgradeCandidates.length > 0 ? 'Laita kortti tähän' : 'Ei tuplakorttia'}</strong>
+                                <small>
+                                  {upgradeCandidates.length > 0
+                                    ? `${activeRow.hero.name} (${tierInfo.label}) · ${upgradeCandidates.length} vapaana`
+                                    : `Tarvitset toisen ${tierInfo.label} ${activeRow.hero.name} -kortin`}
+                                </small>
+                                {upgradeCandidates.length > 0 && (
+                                  <button
+                                    type="button"
+                                    className="wv2-quick-pick-btn"
+                                    onClick={() => setSacrificeId(upgradeCandidates[0].hero.id)}
+                                  >
+                                    + Lisää kortti
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          )}
+                        </div>
                       </div>
                     </div>
                   </div>
 
-                  {/* Always-glowing animated golden/violet SVG energy curves + traveling light orbs */}
-                  <svg className={`wv2-fusion-arcs ${selectedSacrifice ? 'is-active' : ''}`} viewBox="0 0 90 300" aria-hidden="true">
+                  {/* Electrified golden/cyan/violet SVG energy beams + crackling lightning bolts + glowing arrowheads */}
+                  <svg className={`wv2-fusion-arcs ${selectedSacrifice ? 'is-active' : ''}`} viewBox="0 0 104 320" aria-hidden="true">
                     <defs>
-                      <linearGradient id="wv2GoldArc" x1="0%" y1="0%" x2="100%" y2="0%">
-                        <stop offset="0%" stopColor="#f6cc6c" />
-                        <stop offset="55%" stopColor="#ffeaa6" />
-                        <stop offset="100%" stopColor="#f4b84a" />
+                      <linearGradient id="wv2CyanGoldArc" x1="0%" y1="0%" x2="100%" y2="0%">
+                        <stop offset="0%" stopColor="#6ce0ff" />
+                        <stop offset="45%" stopColor="#fff2be" />
+                        <stop offset="100%" stopColor="#f6c454" />
                       </linearGradient>
-                      <linearGradient id="wv2VioletArc" x1="0%" y1="0%" x2="100%" y2="0%">
-                        <stop offset="0%" stopColor="#d088ff" />
-                        <stop offset="55%" stopColor="#f3c4ff" />
-                        <stop offset="100%" stopColor="#f6cc6c" />
+                      <linearGradient id="wv2VioletGoldArc" x1="0%" y1="0%" x2="100%" y2="0%">
+                        <stop offset="0%" stopColor="#d488ff" />
+                        <stop offset="50%" stopColor="#ffeab0" />
+                        <stop offset="100%" stopColor="#f6c454" />
                       </linearGradient>
-                      <filter id="wv2Glow" x="-60%" y="-60%" width="220%" height="220%">
-                        <feGaussianBlur stdDeviation="3.4" result="blur" />
+                      <filter id="wv2ElectricGlow" x="-60%" y="-60%" width="220%" height="220%">
+                        <feGaussianBlur stdDeviation="3.8" result="blur" />
                         <feMerge>
                           <feMergeNode in="blur" />
                           <feMergeNode in="SourceGraphic" />
                         </feMerge>
                       </filter>
                     </defs>
-                    {/* Soft outer aura glow strokes */}
-                    <path d="M 4 72 C 48 72, 42 145, 86 145" fill="none" stroke="#f6c85e" strokeWidth={selectedSacrifice ? 6 : 4} opacity={selectedSacrifice ? 0.34 : 0.18} filter="url(#wv2Glow)" />
-                    <path d="M 4 228 C 48 228, 42 155, 86 155" fill="none" stroke="#c87eff" strokeWidth={selectedSacrifice ? 6 : 4} opacity={selectedSacrifice ? 0.34 : 0.18} filter="url(#wv2Glow)" />
-                    {/* Core luminous golden & violet energy lines */}
-                    <path id="wv2TopCurve" d="M 4 72 C 48 72, 42 145, 86 145" fill="none" stroke="url(#wv2GoldArc)" strokeWidth={selectedSacrifice ? 2.8 : 2.2} opacity={selectedSacrifice ? 0.96 : 0.72} filter="url(#wv2Glow)" />
-                    <path id="wv2BotCurve" d="M 4 228 C 48 228, 42 155, 86 155" fill="none" stroke="url(#wv2VioletArc)" strokeWidth={selectedSacrifice ? 2.8 : 2.2} opacity={selectedSacrifice ? 0.96 : 0.72} filter="url(#wv2Glow)" />
-                    {/* Continuous animated light pulses + traveling spark motes */}
-                    <path className="wv2-arc-pulse" d="M 4 72 C 48 72, 42 145, 86 145" fill="none" stroke="#fff6d2" strokeWidth={selectedSacrifice ? 2.8 : 1.8} filter="url(#wv2Glow)" />
-                    <path className="wv2-arc-pulse is-bot" d="M 4 228 C 48 228, 42 155, 86 155" fill="none" stroke="#f5d5ff" strokeWidth={selectedSacrifice ? 2.8 : 1.8} filter="url(#wv2Glow)" />
-                    <circle r={selectedSacrifice ? 4.4 : 3.2} fill="#fff4c4" filter="url(#wv2Glow)">
-                      <animateMotion dur={selectedSacrifice ? '1.8s' : '2.8s'} repeatCount="indefinite" path="M 4 72 C 48 72, 42 145, 86 145" />
+
+                    {/* Outer electric plasma bloom */}
+                    <path d="M 8 76 C 54 76, 46 144, 92 144" fill="none" stroke="#78dcff" strokeWidth={selectedSacrifice ? 8 : 5} opacity={selectedSacrifice ? 0.36 : 0.22} filter="url(#wv2ElectricGlow)" />
+                    <path d="M 8 244 C 54 244, 46 176, 92 176" fill="none" stroke="#d484ff" strokeWidth={selectedSacrifice ? 8 : 5} opacity={selectedSacrifice ? 0.36 : 0.22} filter="url(#wv2ElectricGlow)" />
+
+                    {/* Core glowing energy streams */}
+                    <path d="M 8 76 C 54 76, 46 144, 92 144" fill="none" stroke="url(#wv2CyanGoldArc)" strokeWidth={selectedSacrifice ? 3 : 2.3} filter="url(#wv2ElectricGlow)" />
+                    <path d="M 8 244 C 54 244, 46 176, 92 176" fill="none" stroke="url(#wv2VioletGoldArc)" strokeWidth={selectedSacrifice ? 3 : 2.3} filter="url(#wv2ElectricGlow)" />
+
+                    {/* Crackling jagged lightning arcs flickering along both channels */}
+                    <path className="wv2-lightning-bolt" d="M 8 76 L 26 71 L 36 86 L 52 96 L 62 122 L 76 135 L 90 144" fill="none" stroke="#dff8ff" strokeWidth={selectedSacrifice ? 1.9 : 1.3} filter="url(#wv2ElectricGlow)" />
+                    <path className="wv2-lightning-bolt is-bot" d="M 8 244 L 25 236 L 38 220 L 50 208 L 64 190 L 78 182 L 90 176" fill="none" stroke="#f7dcff" strokeWidth={selectedSacrifice ? 1.9 : 1.3} filter="url(#wv2ElectricGlow)" />
+
+                    {/* Fast traveling surge streaks */}
+                    <path className="wv2-arc-pulse" d="M 8 76 C 54 76, 46 144, 92 144" fill="none" stroke="#ffffff" strokeWidth={selectedSacrifice ? 2.6 : 1.8} filter="url(#wv2ElectricGlow)" />
+                    <path className="wv2-arc-pulse is-bot" d="M 8 244 C 54 244, 46 176, 92 176" fill="none" stroke="#fff2c8" strokeWidth={selectedSacrifice ? 2.6 : 1.8} filter="url(#wv2ElectricGlow)" />
+
+                    {/* Origin socket orbs on left cards */}
+                    <circle cx="8" cy="76" r="5" fill="#9aeaff" filter="url(#wv2ElectricGlow)" />
+                    <circle cx="8" cy="244" r="5" fill="#e6a8ff" filter="url(#wv2ElectricGlow)" />
+
+                    {/* Arrowheads pointing right into the Result card (just like Kuva 3!) */}
+                    <polygon points="84,136 99,144 84,152 88,144" fill="#ffe69c" filter="url(#wv2ElectricGlow)" />
+                    <polygon points="84,168 99,176 84,184 88,176" fill="#ffe69c" filter="url(#wv2ElectricGlow)" />
+
+                    {/* Traveling luminous plasma sparks */}
+                    <circle r={selectedSacrifice ? 4.4 : 3.4} fill="#ffffff" filter="url(#wv2ElectricGlow)">
+                      <animateMotion dur={selectedSacrifice ? '1.35s' : '2.2s'} repeatCount="indefinite" path="M 8 76 C 54 76, 46 144, 92 144" />
                     </circle>
-                    <circle r={selectedSacrifice ? 4.4 : 3.2} fill="#f0c8ff" filter="url(#wv2Glow)">
-                      <animateMotion dur={selectedSacrifice ? '1.8s' : '2.8s'} begin="0.9s" repeatCount="indefinite" path="M 4 228 C 48 228, 42 155, 86 155" />
+                    <circle r={selectedSacrifice ? 4.4 : 3.4} fill="#ffe49e" filter="url(#wv2ElectricGlow)">
+                      <animateMotion dur={selectedSacrifice ? '1.35s' : '2.2s'} begin="0.65s" repeatCount="indefinite" path="M 8 244 C 54 244, 46 176, 92 176" />
                     </circle>
-                    {selectedSacrifice && (
-                      <circle r="3" fill="#ffe188" filter="url(#wv2Glow)">
-                        <animateMotion dur="1.8s" begin="0.45s" repeatCount="indefinite" path="M 4 72 C 48 72, 42 145, 86 145" />
-                      </circle>
-                    )}
-                    <circle className="wv2-arc-node" cx="84" cy="150" r={selectedSacrifice ? 8.5 : 6.5} fill="rgba(250,210,108,0.28)" filter="url(#wv2Glow)" />
-                    <circle className="wv2-arc-node" cx="84" cy="150" r={selectedSacrifice ? 5 : 4} fill="#fff1bd" filter="url(#wv2Glow)" />
+                    <circle r="2.8" fill="#8ce8ff" filter="url(#wv2ElectricGlow)">
+                      <animateMotion dur={selectedSacrifice ? '1.35s' : '2.2s'} begin="0.35s" repeatCount="indefinite" path="M 8 76 C 54 76, 46 144, 92 144" />
+                    </circle>
+                    <circle r="2.8" fill="#ebb4ff" filter="url(#wv2ElectricGlow)">
+                      <animateMotion dur={selectedSacrifice ? '1.35s' : '2.2s'} begin="1.0s" repeatCount="indefinite" path="M 8 244 C 54 244, 46 176, 92 176" />
+                    </circle>
                   </svg>
 
-                  {/* Right output: Lopputulos preview */}
+                  {/* Right output: Empty Golden Placeholder Card until sacrifice is placed, then electrified HeroCard preview! */}
                   <div className="wv2-fusion-result">
                     {canUpgradeMore && upgradedPreviewCard ? (
                       <>
                         <span className="wv2-result-title">
                           Lopputulos: <b>{activeRow.hero.name} +{nextUpgradeStep}</b> <em>({tierInfo.label})</em>
                         </span>
-                        <div className={`wv2-result-card-wrap ${lastUpgrade?.succeeded ? 'is-glow-win' : ''}`}>
-                          <HeroCard card={upgradedPreviewCard} fusion={fusionTick} target={previewRef} />
+                        <div className="wv2-result-halo-wrap">
+                          <div className="wv2-result-gold-ring" aria-hidden="true" />
+                          {selectedSacrifice ? (
+                            <div className={`wv2-result-card-wrap is-electrified ${lastUpgrade?.succeeded ? 'is-glow-win' : ''}`}>
+                              <HeroCard card={upgradedPreviewCard} fusion={fusionTick} target={previewRef} />
+                            </div>
+                          ) : (
+                            <div className="wv2-sacred-empty-card is-gold-result">
+                              <svg className="wv2-sacred-svg" viewBox="0 0 180 256" aria-hidden="true">
+                                <rect x="8" y="8" width="164" height="240" rx="11" fill="none" stroke="rgba(248,208,114,0.58)" strokeWidth="1.5" />
+                                <rect x="16" y="16" width="148" height="224" rx="7" fill="none" stroke="rgba(248,208,114,0.24)" strokeWidth="1" />
+                                <circle cx="90" cy="128" r="60" fill="none" stroke="rgba(248,208,114,0.48)" strokeWidth="1.4" />
+                                <circle cx="90" cy="128" r="44" fill="none" stroke="rgba(130,216,255,0.34)" strokeWidth="1" strokeDasharray="4 4" />
+                                <polygon points="90,46 112,106 168,128 112,150 90,210 68,150 12,128 68,106" fill="none" stroke="rgba(250,214,120,0.42)" strokeWidth="1.2" />
+                                <polygon points="90,68 140,160 40,160" fill="none" stroke="rgba(202,146,255,0.28)" strokeWidth="1" />
+                                <polygon points="90,188 40,96 140,96" fill="none" stroke="rgba(202,146,255,0.28)" strokeWidth="1" />
+                              </svg>
+                              <div className="wv2-sacred-empty-content is-result">
+                                <span className="wv2-result-placeholder-badge">+{nextUpgradeStep} · {tierInfo.label}</span>
+                                <strong>{activeRow.hero.name} +{nextUpgradeStep}</strong>
+                                <small>Aseta uhrikortti vasemmalle käynnistääksesi sähköisen yhdistämisen</small>
+                                {nextSlotLabel && <span className="wv2-placeholder-slot">🔓 {nextSlotLabel}</span>}
+                              </div>
+                            </div>
+                          )}
                         </div>
 
                         {statRanges && (
-                          <div className="wv2-result-deltas">
-                            <span>HP <b>+{statRanges.vitality[0]}–{statRanges.vitality[1]}</b></span>
-                            <span>Hyökk <b>+{statRanges.attack[0]}–{statRanges.attack[1]}</b></span>
-                            <span>Suoja <b>+{statRanges.shield[0]}–{statRanges.shield[1]}</b></span>
-                            <span>Kritti <b>+{statRanges.critical[0]}–{statRanges.critical[1]}%</b></span>
-                            <span>Nop <b>+{statRanges.speed[0]}–{statRanges.speed[1]}</b></span>
-                            <span>Par <b>+{statRanges.heal[0]}–{statRanges.heal[1]}</b></span>
-                            {nextSlotLabel && (
-                              <span className="is-slot">🔓 Avaa varustepaikan: <b>{nextSlotLabel}</b></span>
-                            )}
+                          <div className="wv2-roll-ranges-panel">
+                            <span className="wv2-roll-ranges-label">⚡ Mahdolliset lisästatsit (dynaaminen heitto):</span>
+                            <div className="wv2-result-deltas">
+                              <span>HP <b>+{statRanges.vitality[0]}–{statRanges.vitality[1]}</b></span>
+                              <span>Hyökk <b>+{statRanges.attack[0]}–{statRanges.attack[1]}</b></span>
+                              <span>Suoja <b>+{statRanges.shield[0]}–{statRanges.shield[1]}</b></span>
+                              <span>Kritti <b>+{statRanges.critical[0]}–{statRanges.critical[1]}%</b></span>
+                              <span>Nop <b>+{statRanges.speed[0]}–{statRanges.speed[1]}</b></span>
+                              <span>Par <b>+{statRanges.heal[0]}–{statRanges.heal[1]}</b></span>
+                              {nextSlotLabel && (
+                                <span className="is-slot">🔓 Avaa varustepaikan: <b>{nextSlotLabel}</b></span>
+                              )}
+                            </div>
                           </div>
                         )}
                       </>

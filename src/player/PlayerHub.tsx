@@ -784,7 +784,7 @@ export default function PlayerHub() {
 
           {layoutEditMode && (
             <div className="v2-layout-edit-bar" role="region" aria-label="Asettelun muokkaus">
-              <span>✥ Raahaa siirtääksesi · Vedä reunoista/kulmista muuttaaksesi kokoa & muotoa (vaaka/pysty)</span>
+              <span>✥ Raahaa siirtääksesi · Vedä reunoista muotoa · Rullaa hiirellä zoomataksesi · Tuplaklikkaus palauttaa</span>
               <button type="button" className="v2-btn-obsidian" onClick={() => resetPanelOffsets()}>
                 ↺ Palauta oletukset
               </button>

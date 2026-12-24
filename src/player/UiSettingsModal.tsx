@@ -122,14 +122,6 @@ export function UiSettingsModal({
                 onChange={(e) => updateUiSettings({ layoutLocked: e.target.checked })}
               />
             </label>
-            <label className="ui-settings-toggle">
-              <span>🔧 Näytä ikkunoiden siirtopalkit aina (erikoissäädöt)</span>
-              <input
-                type="checkbox"
-                checked={settings.showPanelHandles}
-                onChange={(e) => updateUiSettings({ showPanelHandles: e.target.checked })}
-              />
-            </label>
             <div className="ui-layout-actions">
               {onToggleLayoutEdit && (
                 <button

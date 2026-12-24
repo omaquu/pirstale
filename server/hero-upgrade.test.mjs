@@ -76,6 +76,14 @@ test('upgrade_hero enforces same hero & rarity, consumes sacrifice + gold, and u
   const hOther = { id: 'sara-1', name: 'Sara', tier: 0, affinity: 'Tankki', skill: '', upgradeLevel: 0 }
   const cond = { generation: 1, spent: 0, wounds: 0, ult: 0, fallen: false, repairingRounds: 0 }
 
+  const equippedDraft = {
+    ...starterDraft,
+    hero: h1,
+    player: 'omaquu',
+    weapon: 'wand',
+    parts: { ...starterDraft.parts, clothing: 'hoodie' },
+  }
+
   raw.prepare('INSERT INTO profiles (id, data, updated_at) VALUES (?, ?, ?)').run(
     profileId,
     JSON.stringify({
@@ -84,7 +92,7 @@ test('upgrade_hero enforces same hero & rarity, consumes sacrifice + gold, and u
       active: h1.id,
       starterChestClaimed: true,
       heroes: [
-        { hero: h1, draft: { ...starterDraft, hero: h1, player: 'omaquu' }, condition: cond },
+        { hero: h1, draft: equippedDraft, condition: cond },
         { hero: h2, draft: { ...starterDraft, hero: h2, player: 'omaquu' }, condition: cond },
         { hero: hOther, draft: { ...starterDraft, hero: hOther, player: 'omaquu' }, condition: cond },
       ],
@@ -128,6 +136,9 @@ test('upgrade_hero enforces same hero & rarity, consumes sacrifice + gold, and u
     const upgraded = body.heroes.find((r) => r.hero.id === h1.id)
     assert.equal(upgraded.hero.tier, 0)
     assert.equal(upgraded.hero.upgradeLevel, 1)
+    // Previously attached weapon & gear MUST be preserved!
+    assert.equal(upgraded.draft.weapon, 'wand')
+    assert.equal(upgraded.draft.parts.clothing, 'hoodie')
   } finally {
     Math.random = origRandom
   }

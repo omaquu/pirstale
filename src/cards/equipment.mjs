@@ -89,10 +89,10 @@ export function upgradeSlotCostCoins(nextUpgradeStep) {
 }
 
 const UPGRADE_CHANCE_TABLE = {
-  0: [55, 32, 16, 7],   // Common: +1 (55%), +2 (32%), +3 (16%), +4 (7%)
-  1: [65, 38, 18],      // Uncommon: +1 (65%), +2 (38%), +3 (18%)
-  2: [72, 42],          // Rare: +1 (72%), +2 (42%)
-  3: [78],              // Epic: +1 (78%)
+  0: [50, 28, 14, 6],   // Common: +1 (50%), +2 (28%), +3 (14%), +4 (6%)
+  1: [58, 34, 15],      // Uncommon: +1 (58%), +2 (34%), +3 (15%)
+  2: [64, 36],          // Rare: +1 (64%), +2 (36%)
+  3: [68],              // Epic: +1 (68%)
 }
 
 /** Success chance (%) scales down for lower base rarities and higher unlocked slot steps. */

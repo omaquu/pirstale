@@ -2293,7 +2293,7 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
-  padding: 18px 14px 18px 18px;
+  padding: 18px 14px 18px 22px;
 }
 
 .wv2-catalog-grid {
@@ -2572,7 +2572,7 @@
   background-image: var(--wv2-card-back-url);
   background-size: cover;
   background-position: center;
-  transform: translate(-8px, -6px) rotate(-5.5deg);
+  transform: translate(-4px, -3px) rotate(-2.8deg);
   box-shadow: 0 5px 12px rgba(0, 0, 0, 0.78);
 }
 
@@ -2582,9 +2582,9 @@
 }
 
 .wv2-stack-badge.is-gear-count {
-  top: -11px;
-  left: -11px;
-  transform: rotate(-5deg);
+  top: -10px;
+  left: -6px;
+  transform: rotate(-3deg);
   pointer-events: none;
 }
 
@@ -2725,7 +2725,7 @@
   background-image: var(--wv2-card-back-url);
   background-size: cover;
   background-position: center;
-  transform: translate(-8px, -6px) rotate(-5.5deg);
+  transform: translate(-4px, -3px) rotate(-2.8deg);
   box-shadow: 0 5px 12px rgba(0, 0, 0, 0.78);
 }
 
@@ -2737,8 +2737,8 @@
 .wv2-stack-badge,
 .wv2-group-peek-pill {
   position: absolute;
-  top: -11px;
-  left: -11px;
+  top: -10px;
+  left: -6px;
   z-index: 10;
   padding: 2px 8px;
   border-radius: 999px;
@@ -2748,7 +2748,7 @@
   font-size: 11px;
   font-weight: 900;
   cursor: pointer;
-  transform: rotate(-5deg);
+  transform: rotate(-3deg);
   box-shadow: 0 3px 10px rgba(0, 0, 0, 0.85);
 }
 

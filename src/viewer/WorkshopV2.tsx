@@ -902,12 +902,14 @@ export default function WorkshopV2({
                             </div>
 
                             {equippedItem ? (
-                              <div className="wv2-gear-socket-card">
-                                <div className="collectible item-card wv2-socket-mini-face" {...equipmentCardPrint(equippedItem)}>
-                                  <EquipmentCardFace item={equippedItem} state="Käytössä" />
+                              <>
+                                <div className="wv2-gear-socket-card">
+                                  <div className="collectible item-card wv2-socket-mini-face" {...equipmentCardPrint(equippedItem)}>
+                                    <EquipmentCardFace item={equippedItem} state="Käytössä" />
+                                  </div>
                                 </div>
-                                <span className="wv2-socket-replace-overlay">🔄 Vaihda / Korvaa</span>
-                              </div>
+                                <span className="wv2-mini-btn wv2-socket-replace-btn">Korvaa</span>
+                              </>
                             ) : unlocked ? (
                               <div className="wv2-gear-socket-empty">
                                 <span className="wv2-socket-plus">+</span>

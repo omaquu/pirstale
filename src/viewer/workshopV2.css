@@ -1413,29 +1413,12 @@
   width: 100%;
 }
 
-.wv2-socket-replace-overlay {
-  position: absolute;
-  left: 50%;
-  bottom: 10px;
-  transform: translateX(-50%) translateY(4px);
-  z-index: 8;
-  padding: 4px 11px;
-  clip-path: polygon(8px 0%, calc(100% - 8px) 0%, 100% 50%, calc(100% - 8px) 100%, 8px 100%, 0% 50%);
-  background: linear-gradient(180deg, #f5d68c, #b47a1e);
-  color: #1a1005;
-  font-family: Georgia, 'Times New Roman', serif;
-  font-size: 11px;
-  font-weight: 800;
-  white-space: nowrap;
-  opacity: 0;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.8);
-  transition: opacity 0.16s ease, transform 0.16s ease;
-  pointer-events: none;
-}
-
-.wv2-gear-socket:hover .wv2-socket-replace-overlay {
-  opacity: 1;
-  transform: translateX(-50%) translateY(0);
+.wv2-socket-replace-btn {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  text-align: center;
+  margin-top: 2px;
 }
 
 /* Generated Tabletop Craftaaminen Portal Medallion Button */
@@ -1568,10 +1551,12 @@
   filter: drop-shadow(0 0 22px rgba(255, 220, 108, 0.85)) !important;
 }
 
-.wv2-gear-socket.is-filled {
-  border: 0;
-  background: transparent;
-  padding: 2px;
+.wv2-gear-socket.is-filled,
+.wv2-gear-socket.is-filled:hover {
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 0 !important;
 }
 
 .wv2-gear-socket.is-open {
@@ -1607,10 +1592,15 @@
 
 .wv2-gear-socket-card {
   width: 100%;
+  display: block;
 }
 
 .wv2-socket-mini-face {
   width: 100% !important;
+  max-width: none !important;
+  min-width: 0 !important;
+  box-sizing: border-box !important;
+  margin: 0 !important;
   pointer-events: none;
 }
 

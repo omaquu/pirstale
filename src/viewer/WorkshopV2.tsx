@@ -261,8 +261,9 @@ export default function WorkshopV2({
   const maxUpgradeLevel = maxUpgradeLevelForTier(baseTier)
   const canUpgradeMore = Boolean(activeRow && curUpgradeLevel < maxUpgradeLevel)
   const nextUpgradeStep = curUpgradeLevel + 1
-  const upgradeCost = upgradeSlotCostCoins(nextUpgradeStep)
-  const chanceRange = canUpgradeMore ? upgradeChanceRange(baseTier, nextUpgradeStep) : { base: 0, min: 0, max: 0, spread: 0 }
+  const craftingRules = state?.rules?.crafting ?? null
+  const upgradeCost = upgradeSlotCostCoins(nextUpgradeStep, craftingRules)
+  const chanceRange = canUpgradeMore ? upgradeChanceRange(baseTier, nextUpgradeStep, craftingRules) : { base: 0, min: 0, max: 0, spread: 0 }
   const statRanges = activeRow && canUpgradeMore ? upgradeStatRangesFor(activeRow.hero, selectedSacrifice?.hero ?? null) : null
 
   // Variable-speed dynamic timing bar with elastic edge-snap:
@@ -379,7 +380,7 @@ export default function WorkshopV2({
     raf = window.requestAnimationFrame(tick)
     return () => window.cancelAnimationFrame(raf)
   }, [subTab, canUpgradeMore, pendingUpgrade, chanceRange.base, chanceRange.min, chanceRange.max, chanceRange.spread, rollReveal])
-  const upgradeDuration = upgradeDurationMs(nextUpgradeStep)
+  const upgradeDuration = upgradeDurationMs(nextUpgradeStep, craftingRules)
   const nextSlotKey = activeRow ? nextUnlockedSlotFor(activeRow.hero) : null
   const nextSlotLabel = nextSlotKey ? slotLabels[nextSlotKey] : null
 

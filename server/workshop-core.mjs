@@ -3436,7 +3436,37 @@ export function createWorkshopEngine({
             player: profile.player,
           } }
         }
-        const profiles = storage.listProfiles ? await storage.listProfiles() : []
+        const rawProfiles = storage.listProfiles ? await storage.listProfiles() : []
+        const inRaidIds = new Set((state.round?.slots ?? []).map((s) => s?.profile).filter(Boolean))
+        const profiles = rawProfiles.map((p) => {
+          if (!p || typeof p !== 'object') return p
+          let activeHero = p.activeHero ?? null
+          if (!activeHero && Array.isArray(p.heroes) && p.heroes.length > 0) {
+            const chosen = p.heroes.find((r) => r?.hero?.id === p.active) ?? p.heroes[0]
+            if (chosen?.hero && chosen?.draft) {
+              activeHero = { hero: chosen.hero, draft: chosen.draft, condition: chosen.condition ?? freshCondition }
+            }
+          }
+          const gearTotal = typeof p.gearTotal === 'number'
+            ? p.gearTotal
+            : Object.values(p.gearStock ?? {}).reduce((sum, v) => sum + Math.max(0, Number(v) || 0), 0)
+          return {
+            id: p.id,
+            player: p.player,
+            heroCount: p.heroCount ?? (Array.isArray(p.heroes) ? p.heroes.length : 0),
+            packs: p.packs ?? 0,
+            characterPacks: p.characterPacks ?? 0,
+            personalChests: p.personalChests ?? 0,
+            gearTotal,
+            gold: p.gold ?? 0,
+            updatedAt: p.updatedAt ?? p.lastSeenAt ?? null,
+            lastSeenAt: p.lastSeenAt ?? p.updatedAt ?? null,
+            bannedAt: p.bannedAt ?? null,
+            deleted: Boolean(p.deleted),
+            inRaid: inRaidIds.has(p.id),
+            activeHero,
+          }
+        })
         return {
           status: 200,
           body: {
@@ -4214,15 +4244,16 @@ export function createWorkshopEngine({
         return { status: 409, body: { error: 'Kaikki varustepaikat ovat jo auki tällä kortilla.' } }
       }
       const nextStep = prevLevel + 1
-      const cost = upgradeSlotCostCoins(nextStep)
-      const chanceRange = upgradeChanceRange(baseTier, nextStep)
-      const chanceRoll = rollDynamicUpgradeChance(baseTier, nextStep)
+      const craftingRules = readGameRules(state.rules).crafting
+      const cost = upgradeSlotCostCoins(nextStep, craftingRules)
+      const chanceRange = upgradeChanceRange(baseTier, nextStep, craftingRules)
+      const chanceRoll = rollDynamicUpgradeChance(baseTier, nextStep, Math.random, craftingRules)
       const baseChance = chanceRange.base
       const requestedChance = Number(input?.lockedChance)
       const chance = Number.isFinite(requestedChance)
         ? Math.max(chanceRange.min, Math.min(chanceRange.max, Math.round(requestedChance)))
         : chanceRoll.effective
-      const durationMs = upgradeDurationMs(nextStep)
+      const durationMs = upgradeDurationMs(nextStep, craftingRules)
       const unlockedSlot = nextUnlockedSlotFor(target.hero)
       const currentGold = roundGold(profile.gold ?? 0)
       if (currentGold + 0.0001 < cost) {

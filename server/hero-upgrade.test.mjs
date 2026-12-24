@@ -16,6 +16,7 @@ import {
   upgradeSuccessChance,
 } from '../src/cards/equipment.mjs'
 import { rollUpgradeStatGain } from '../src/cards/heroes.mjs'
+import { readGameRules, updateGameRules } from '../src/cards/gameRules.mjs'
 
 const SECRET = 'test-upgrade-secret-123456'
 const b64u = (bytes) => Buffer.from(bytes).toString('base64').replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_')
@@ -214,4 +215,53 @@ test('upgrade_hero enforces same hero & rarity, consumes sacrifice + gold, and u
   } finally {
     Math.random = origRandom
   }
+})
+
+test('admin crafting rules override chances, spread, costs, and forge duration, and ?admin=1 includes activeHero', async () => {
+  const updated = updateGameRules(readGameRules(), {
+    crafting: {
+      chances: { common: [70, 45, 25, 12], uncommon: [75, 50, 30], rare: [60, 35], epic: [40] },
+      chanceMultiplier: 1.25,
+      maxSpreadPercent: 8,
+      stepCosts: [0.5, 1.5, 2.5, 5],
+      stepDurationHours: [0, 2, 6, 12],
+    },
+  })
+  assert.equal(updated.crafting.chanceMultiplier, 1.25)
+  assert.equal(upgradeSlotCostCoins(1, updated.crafting), 0.5)
+  assert.equal(upgradeDurationMs(1, updated.crafting), 0)
+  const range = upgradeChanceRange(0, 1, updated.crafting)
+  assert.equal(range.base, 88)
+  assert.equal(range.min, 80)
+  assert.equal(range.max, 95)
+
+  const { raw, env, engine } = makeEnv()
+  env.PIRSTALE_ADMIN_TOKEN = 'test-admin-token'
+  const profileId = '55555555-5555-5555-8555-555555555555'
+  const h1 = { id: 'kajo-main', name: 'Kajo', tier: 2, affinity: 'Taikuri', skill: '', upgradeLevel: 1 }
+  const cond = { generation: 1, spent: 0, wounds: 0, ult: 0, fallen: false, repairingRounds: 0 }
+  raw.prepare('INSERT INTO profiles (id, data, updated_at) VALUES (?, ?, ?)').run(
+    profileId,
+    JSON.stringify({
+      player: 'TestPelaaja',
+      gold: 42,
+      active: h1.id,
+      gearStock: { wand: 2 },
+      heroes: [{ hero: h1, draft: { ...starterDraft, hero: h1, player: 'TestPelaaja' }, condition: cond }],
+    }),
+    Date.now(),
+  )
+  const adminRes = await workshopRequest(
+    new Request('https://pirstale.test/api/workshop/table?admin=1', {
+      headers: { 'X-Pirstale-Admin': 'test-admin-token' },
+    }),
+    env,
+    engine,
+  )
+  assert.equal(adminRes.status, 200)
+  const adminJson = await adminRes.json()
+  const row = adminJson.profiles.find((p) => p.id === profileId)
+  assert.ok(row)
+  assert.equal(row.activeHero?.hero?.name, 'Kajo')
+  assert.equal(row.gearTotal, 2)
 })

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { BossKind, BossOutcomeStat, PracticeTable } from '../cards/card'
 import { setWorkshopAdminAccess, tableUrl, workshopFetch } from '../cards/practice'
 import { AdminCatalog } from './AdminCatalog'
+import { AdminCraftingControls } from './AdminCraftingControls'
 import { AdminOverlayControls, LootboxScheduleCard } from './AdminOverlayControls'
 import { AdminCasinoSlotControls } from './AdminCasinoSlotControls'
 import { AdminPlayers, type AdminPlayerSummary } from './AdminPlayers'
@@ -52,16 +53,18 @@ const releasedBosses = Object.values(officialRaidBosses) as BossSummary[]
 const basePath = import.meta.env.BASE_URL
 const devDemoUrl = `${basePath}overlay/?preview=1&boss=iki-turso&dev=1`
 const tabs = [
-  ['bosses', 'Bossit ja raidit'],
-  ['catalog', 'Kortit ja korttipakat'],
-  ['players', 'Pelaajat'],
-  ['overlay', 'OBS & Luuttiboksi'],
-  ['server', 'Palvelin (HP705)'],
-  ['dev', 'Dev-demopöytä'],
+  { key: 'bosses', icon: '⚔', label: 'Raidit & Bossit', group: 'Peli' },
+  { key: 'crafting', icon: '⚒', label: 'Craftaus & Päivitys', group: 'Peli' },
+  { key: 'casino', icon: '🎰', label: 'Kasino & Luuttiboksi', group: 'Peli' },
+  { key: 'catalog', icon: '🃏', label: 'Kortit & Pakat', group: 'Peli' },
+  { key: 'players', icon: '👥', label: 'Pelaajat', group: 'Peli' },
+  { key: 'overlay', icon: '📺', label: 'OBS & Overlay', group: 'Lähetys & Järjestelmä' },
+  { key: 'dev', icon: '📊', label: 'Tilastot & Dev', group: 'Lähetys & Järjestelmä' },
+  { key: 'server', icon: '🖥', label: 'Palvelin (HP705)', group: 'Lähetys & Järjestelmä' },
 ] as const
 const studio = new URLSearchParams(location.search).get('studio') === '1'
-type PanelTab = StudioTab | 'server' | 'overlay'
-const getTab = (): PanelTab => studio ? studioTab() : tabs.find(([key]) => location.hash === '#' + key)?.[0] ?? 'bosses'
+type PanelTab = StudioTab | 'server' | 'overlay' | 'crafting' | 'casino'
+const getTab = (): PanelTab => studio ? studioTab() : tabs.find((t) => location.hash === '#' + t.key)?.key ?? 'bosses'
 
 function formatCountdown(ms: number) {
   const totalSec = Math.max(0, Math.ceil(ms / 1000))
@@ -242,36 +245,16 @@ function Panel() {
       : null
   const bossStats = data?.bossStats ?? data?.table?.bossStats ?? {}
 
-  const content = (
-    <>
-      {!studio && <header className="admin-topbar">
-        <div className="admin-brand">
-          <h1>Pirstale · Admin-paneeli</h1>
-          <span>
-            Aktiivinen: <b>{bossNameOf(liveBossId)}</b> · Tila: <b>{round?.phase ?? 'IDLE'}</b> ({round?.slots?.length ?? 0}/12 korttia) ·{' '}
-            <b>{activeSeasonName}</b>
-          </span>
-          {timerLabel && (
-            <span className="admin-boss-timer" role="timer">
-              ⏱ {timerLabel}
-            </span>
-          )}
-        </div>
-        <nav className="admin-links">
-          <a href="#dev">Dev-demopöytä</a>
-          <a href={`${basePath}play/#workshop`}>Korttipaja</a>
-          <a href={`${basePath}overlay?obs=1`}>OBS-näkymä ↗</a>
-          <button type="button" onClick={refresh} disabled={busy}>
-            Päivitä
-          </button>
-        </nav>
-      </header>}
+  const phaseTone = round?.phase === 'PLAY_CARD' ? 'is-join' : round?.phase === 'REVEAL_AND_BATTLE' ? 'is-battle' : 'is-idle'
+  const currentTabMeta = tabs.find((t) => t.key === tab)
 
+  const mainContent = (
+    <>
       {studio && tab === 'players' && data && !needsAccess && !data.playerModeration && (
         <p className="st-access">Moderointi ei ole käytössä. Profiilin tarkastelu, pelikiellot ja poistot vaativat palvelimen tuen ja ylläpito-oikeudet.</p>
       )}
       {(needsAccess || (tab === 'players' && Boolean(data) && !data?.playerModeration)) && (
-        <form className="admin-topbar" onSubmit={(event) => {
+        <form className="admin-auth-bar" onSubmit={(event) => {
           event.preventDefault()
           const token = new FormData(event.currentTarget).get('access')
           if (typeof token !== 'string' || !token.trim()) return
@@ -279,77 +262,66 @@ function Panel() {
           event.currentTarget.reset()
           void refresh()
         }}>
-          <label>Ylläpitoavain <input type="password" name="access" autoComplete="current-password" required /></label>
-          <button type="submit">Avaa ylläpito</button>
+          <label>🔑 Ylläpitoavain <input type="password" name="access" autoComplete="current-password" required placeholder="Syötä PIRSTALE_ADMIN_TOKEN" /></label>
+          <button type="submit" className="primary">Avaa ylläpito</button>
           <small>{new URL(tableUrl, location.origin).host} · <code>PIRSTALE_ADMIN_TOKEN</code></small>
         </form>
       )}
-      {!studio && <nav className="admin-tabs" aria-label="Admin-osiot">
-        {tabs.map(([key, label]) => (
-          <a key={key} href={`#${key}`} aria-current={tab === key ? 'page' : undefined}>
-            {label}{key === 'players' ? ` (${profiles.length})` : ''}
-          </a>
-        ))}
-      </nav>}
 
       {notice && (
         <div className="admin-notice" role="status">
           {notice}
         </div>
       )}
-      {data && !data.rules && (tab === 'bosses' || tab === 'catalog' || tab === 'season') && (
-        <p className="admin-notice" role="status">Bossikierron ja korttien asetusten tallennus edellyttää pelipalvelimen API-päivitystä.</p>
+      {data && !data.rules && (tab === 'bosses' || tab === 'catalog' || tab === 'season' || tab === 'crafting' || tab === 'casino') && (
+        <p className="admin-notice" role="status">Sääntöjen tallennus edellyttää pelipalvelimen API-päivitystä.</p>
       )}
 
       {(!studio || (data && !needsAccess)) && <>
       {(tab === 'season' || tab === 'bosses') && (
         <section className="admin-section">
           {outdated && <p className="admin-notice" role="status">{bossError}</p>}
-          {(!studio || tab === 'season') && <BossRotation bosses={seasonBosses} saved={outdated ? undefined : data?.rules?.bosses} config={bossConfig} edit={bossEdit} error={bossError} busy={busy} onSave={saveBossDraft} />}
-          {!studio && <div className="admin-quick-bar">
-            <button
-              type="button"
-              className="primary"
-              disabled={busy}
-              onClick={() => runAction(`${bossNameOf(upcomingBossId)} — raidi avattu, odotetaan pelaajia (1–12 pel.)!`, '?admin=1', { action: 'open_raid', bossId: upcomingBossId })}
-            >
-              ⚔ Käynnistä raidi (avaa liittyminen · {bossNameOf(upcomingBossId)})
-            </button>
-            <button
-              type="button"
-              className="primary"
-              disabled={busy || round?.phase !== 'PLAY_CARD' || !(round?.slots?.length > 0)}
-              onClick={() => runAction('Taistelu aloitettu!', '?admin=1', { action: 'start_battle' })}
-            >
-              ▶ Aloita taistelu nyt ({round?.slots?.length ?? 0}/12)
-            </button>
-            <button
-              type="button"
-              className="danger"
-              disabled={busy}
-              onClick={() => runAction('Pelipöytä nollattu.', '?admin=1', { action: 'reset_round', bossId: activeBossId })}
-            >
-              ↺ Nollaa pelipöytä
-            </button>
-          </div>}
 
-          {tab === 'bosses' && (
-            <>
-              <LootboxScheduleCard
-                saved={data?.rules?.overlay}
-                revision={data?.rules?.revision}
-                busy={busy}
-                onSave={saveRules}
-              />
-              <AdminCasinoSlotControls
-                saved={data?.rules?.casino}
-                lastRaidWinAt={data?.table?.lastRaidWinAt}
-                revision={data?.rules?.revision}
-                busy={busy}
-                onSave={saveRules}
-              />
-            </>
+          {!studio && (
+            <div className="admin-card admin-live-raid-card">
+              <div className="admin-card-header">
+                <div>
+                  <h2>⚔ Live-raidin pikahallinta</h2>
+                  <p className="admin-card-sub">
+                    Pöydällä: <b>{bossNameOf(liveBossId)}</b> · Tila: <b>{round?.phase ?? 'IDLE'}</b> ({round?.slots?.length ?? 0}/12 pelaajaa) · Seuraava: <b>{bossNameOf(upcomingBossId)}</b>
+                  </p>
+                </div>
+                <div className="admin-quick-bar">
+                  <button
+                    type="button"
+                    className="primary"
+                    disabled={busy}
+                    onClick={() => runAction(`${bossNameOf(upcomingBossId)} — raidi avattu, odotetaan pelaajia (1–12 pel.)!`, '?admin=1', { action: 'open_raid', bossId: upcomingBossId })}
+                  >
+                    ⚔ Käynnistä raidi ({bossNameOf(upcomingBossId)})
+                  </button>
+                  <button
+                    type="button"
+                    className="primary"
+                    disabled={busy || round?.phase !== 'PLAY_CARD' || !(round?.slots?.length > 0)}
+                    onClick={() => runAction('Taistelu aloitettu!', '?admin=1', { action: 'start_battle' })}
+                  >
+                    ▶ Aloita taistelu nyt ({round?.slots?.length ?? 0}/12)
+                  </button>
+                  <button
+                    type="button"
+                    className="danger"
+                    disabled={busy}
+                    onClick={() => runAction('Pelipöytä nollattu.', '?admin=1', { action: 'reset_round', bossId: activeBossId })}
+                  >
+                    ↺ Nollaa pelipöytä
+                  </button>
+                </div>
+              </div>
+            </div>
           )}
+
+          {(!studio || tab === 'season') && <BossRotation bosses={seasonBosses} saved={outdated ? undefined : data?.rules?.bosses} config={bossConfig} edit={bossEdit} error={bossError} busy={busy} onSave={saveBossDraft} />}
 
           {tab === 'bosses' && <div className="boss-grid">
             {bosses.map((boss) => {
@@ -472,6 +444,33 @@ function Panel() {
         </section>
       )}
 
+      {tab === 'crafting' && (
+        <AdminCraftingControls
+          saved={data?.rules?.crafting}
+          revision={data?.rules?.revision}
+          busy={busy}
+          onSave={saveRules}
+        />
+      )}
+
+      {tab === 'casino' && (
+        <section className="admin-section">
+          <AdminCasinoSlotControls
+            saved={data?.rules?.casino}
+            lastRaidWinAt={data?.table?.lastRaidWinAt}
+            revision={data?.rules?.revision}
+            busy={busy}
+            onSave={saveRules}
+          />
+          <LootboxScheduleCard
+            saved={data?.rules?.overlay}
+            revision={data?.rules?.revision}
+            busy={busy}
+            onSave={saveRules}
+          />
+        </section>
+      )}
+
       {tab === 'catalog' && <AdminCatalog saved={data?.rules?.catalog} revision={data?.rules?.revision} busy={busy} onSave={saveRules} />}
 
       {tab === 'players' && <AdminPlayers profiles={profiles} playerModeration={Boolean(data?.playerModeration)}
@@ -568,8 +567,93 @@ function Panel() {
       </>}
     </>
   )
-  return studio ? (
-    <AdminStudio tab={tab === 'server' || tab === 'overlay' ? 'raid' : tab} data={data} busy={pending} denied={needsAccess} stale={stale} updated={updated}
-      now={nowMs} refresh={refresh} act={runAction} countdown={formatCountdown}>{content}</AdminStudio>
-  ) : <main className="admin-shell">{content}</main>
+  if (studio) {
+    return (
+      <AdminStudio
+        tab={tab === 'server' || tab === 'overlay' || tab === 'crafting' || tab === 'casino' ? 'raid' : tab}
+        data={data}
+        busy={pending}
+        denied={needsAccess}
+        stale={stale}
+        updated={updated}
+        now={nowMs}
+        refresh={refresh}
+        act={runAction}
+        countdown={formatCountdown}
+      >
+        {mainContent}
+      </AdminStudio>
+    )
+  }
+
+  return (
+    <div className="admin-shell">
+      <div className="admin-dashboard">
+        {/* LEFT NAVIGATION SIDEBAR */}
+        <aside className="admin-sidebar" aria-label="Admin-navigaatio">
+          <div className="admin-sidebar-brand">
+            <span className="admin-logo-mark" aria-hidden="true">✦</span>
+            <div>
+              <h1>PIRSTALE</h1>
+              <small>Ylläpitopaneeli · {activeSeasonName}</small>
+            </div>
+          </div>
+
+          <div className="admin-sidebar-status">
+            <span className={`admin-status-dot ${phaseTone}`} />
+            <div>
+              <strong>{bossNameOf(liveBossId)}</strong>
+              <small>{round?.phase ?? 'IDLE'} · {round?.slots?.length ?? 0}/12 pelaajaa</small>
+            </div>
+          </div>
+          {timerLabel && (
+            <div className="admin-sidebar-timer" role="timer">
+              ⏱ {timerLabel}
+            </div>
+          )}
+
+          {(['Peli', 'Lähetys & Järjestelmä'] as const).map((groupName) => (
+            <div key={groupName} className="admin-nav-group">
+              <span className="admin-nav-group-label">{groupName}</span>
+              <nav className="admin-sidebar-nav">
+                {tabs.filter((t) => t.group === groupName).map((item) => (
+                  <a
+                    key={item.key}
+                    href={`#${item.key}`}
+                    className={`admin-nav-item ${tab === item.key ? 'is-active' : ''}`}
+                    aria-current={tab === item.key ? 'page' : undefined}
+                  >
+                    <span className="admin-nav-ico" aria-hidden="true">{item.icon}</span>
+                    <span className="admin-nav-label">{item.label}</span>
+                    {item.key === 'players' && <span className="admin-nav-count">{profiles.length}</span>}
+                  </a>
+                ))}
+              </nav>
+            </div>
+          ))}
+
+          <div className="admin-sidebar-links">
+            <a href={`${basePath}play/#workshop`}>⚔ Pelaajanäkymä ↗</a>
+            <a href={`${basePath}overlay?obs=1`}>📺 OBS-overlay ↗</a>
+          </div>
+        </aside>
+
+        {/* MAIN CONTENT AREA */}
+        <main className="admin-main">
+          <header className="admin-main-header">
+            <div>
+              <span className="admin-breadcrumb">{currentTabMeta?.group ?? 'Hallinta'}</span>
+              <h2>{currentTabMeta ? `${currentTabMeta.icon} ${currentTabMeta.label}` : 'Pirstale Admin'}</h2>
+            </div>
+            <div className="admin-links">
+              <button type="button" onClick={refresh} disabled={busy}>
+                ↻ Päivitä tiedot
+              </button>
+            </div>
+          </header>
+          {mainContent}
+        </main>
+      </div>
+    </div>
+  )
 }

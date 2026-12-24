@@ -4,6 +4,7 @@ import { normalizeBossRules, validateBossRules } from './raidBosses.mjs'
 import { isKnownCatalogCard, packContainsCard } from './packPools.mjs'
 import { normalizeSlotBoost, normalizeSlotOdds } from '../player/slotMachine.mjs'
 import { normalizeClawRules } from '../player/arcadeMachines.mjs'
+import { DEFAULT_CRAFTING_RULES } from './equipment.mjs'
 
 function isRecord(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -148,6 +149,30 @@ export function normalizeOverlayRules(raw) {
   }
 }
 
+function normalizeCraftingRules(raw) {
+  const source = isRecord(raw) ? raw : {}
+  const ch = isRecord(source.chances) ? source.chances : {}
+  const normRow = (arr, def) =>
+    def.map((fallback, idx) => Math.round(clampNumber(Array.isArray(arr) ? arr[idx] : undefined, 1, 99, fallback)))
+  const normArr = (arr, def, min, max, roundInt = false) =>
+    def.map((fallback, idx) => {
+      const v = clampNumber(Array.isArray(arr) ? arr[idx] : undefined, min, max, fallback)
+      return roundInt ? Math.round(v) : Math.round(v * 100) / 100
+    })
+  return {
+    chances: {
+      common: /** @type {[number, number, number, number]} */ (normRow(ch.common, DEFAULT_CRAFTING_RULES.chances.common)),
+      uncommon: /** @type {[number, number, number]} */ (normRow(ch.uncommon, DEFAULT_CRAFTING_RULES.chances.uncommon)),
+      rare: /** @type {[number, number]} */ (normRow(ch.rare, DEFAULT_CRAFTING_RULES.chances.rare)),
+      epic: /** @type {[number]} */ (normRow(ch.epic, DEFAULT_CRAFTING_RULES.chances.epic)),
+    },
+    chanceMultiplier: Math.round(clampNumber(source.chanceMultiplier, 0.25, 3, DEFAULT_CRAFTING_RULES.chanceMultiplier) * 100) / 100,
+    maxSpreadPercent: Math.round(clampNumber(source.maxSpreadPercent, 0, 20, DEFAULT_CRAFTING_RULES.maxSpreadPercent)),
+    stepCosts: /** @type {[number, number, number, number]} */ (normArr(source.stepCosts, DEFAULT_CRAFTING_RULES.stepCosts, 0, 500, false)),
+    stepDurationHours: /** @type {[number, number, number, number]} */ (normArr(source.stepDurationHours, DEFAULT_CRAFTING_RULES.stepDurationHours, 0, 72, false)),
+  }
+}
+
 export function readGameRules(raw) {
   const bosses = normalizeBossRules(raw?.bosses)
   // Old installations could not select this edition. Never undo a subsequent admin removal.
@@ -163,6 +188,7 @@ export function readGameRules(raw) {
     catalog: normalizeCatalogRules(raw?.catalog),
     casino: normalizeCasinoRules(raw?.casino),
     overlay: normalizeOverlayRules(raw?.overlay),
+    crafting: normalizeCraftingRules(raw?.crafting),
   }
 }
 
@@ -177,11 +203,18 @@ function mergeDefinitions(current, patch) {
 }
 
 export function updateGameRules(current, input) {
-  if (!isRecord(input) || Object.keys(input).some(key => !['bosses', 'catalog', 'casino', 'overlay', 'expectedRevision'].includes(key))
-    || (!Object.hasOwn(input, 'bosses') && !Object.hasOwn(input, 'catalog') && !Object.hasOwn(input, 'casino') && !Object.hasOwn(input, 'overlay'))) {
+  if (!isRecord(input) || Object.keys(input).some(key => !['bosses', 'catalog', 'casino', 'overlay', 'crafting', 'expectedRevision'].includes(key))
+    || (!Object.hasOwn(input, 'bosses') && !Object.hasOwn(input, 'catalog') && !Object.hasOwn(input, 'casino') && !Object.hasOwn(input, 'overlay') && !Object.hasOwn(input, 'crafting'))) {
     throw new Error('Valitse tallennettavat pelisäännöt.')
   }
   const next = { ...current, revision: current.revision + 1 }
+  if (Object.hasOwn(input, 'crafting')) {
+    if (!isRecord(input.crafting)) throw new Error('Craftausasetukset ovat virheelliset.')
+    const mergedChances = isRecord(input.crafting.chances)
+      ? { ...(current.crafting?.chances ?? DEFAULT_CRAFTING_RULES.chances), ...input.crafting.chances }
+      : current.crafting?.chances
+    next.crafting = normalizeCraftingRules({ ...current.crafting, ...input.crafting, chances: mergedChances })
+  }
   if (Object.hasOwn(input, 'overlay')) {
     if (!isRecord(input.overlay)) throw new Error('OBS-asetukset ovat virheelliset.')
     const mergedHud = isRecord(input.overlay.hud)

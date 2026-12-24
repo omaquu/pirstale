@@ -84,19 +84,51 @@ export function effectiveSlotTier(heroOrTier = 0, upgradeLevel = 0) {
 }
 
 /** Gold cost depends on which new equipment slot is being unlocked (1st=1, 2nd=2, 3rd=3, 4th=4 gold), never on failed attempts. */
-export function upgradeSlotCostCoins(nextUpgradeStep) {
-  return Math.max(1, Math.min(4, Math.floor(Number(nextUpgradeStep) || 1)))
+/** Default admin-tunable crafting & upgrade rules. */
+export const DEFAULT_CRAFTING_RULES = {
+  chances: {
+    common: [50, 28, 14, 6],
+    uncommon: [58, 34, 15],
+    rare: [64, 36],
+    epic: [68],
+  },
+  chanceMultiplier: 1,
+  maxSpreadPercent: 5,
+  stepCosts: [1, 2, 3, 4],
+  stepDurationHours: [1, 4, 12, 24],
 }
 
-/** Forging duration per unlocked slot step: 1st = 1h, 2nd = 4h, 3rd = 12h, 4th = 24h (1 day). */
-const UPGRADE_DURATION_HOURS = [1, 4, 12, 24]
-export function upgradeDurationMs(nextUpgradeStep = 1) {
-  const idx = Math.max(0, Math.min(UPGRADE_DURATION_HOURS.length - 1, Math.floor(Number(nextUpgradeStep) || 1) - 1))
-  return UPGRADE_DURATION_HOURS[idx] * 3600 * 1000
+const TIER_CHANCE_KEYS = ['common', 'uncommon', 'rare', 'epic']
+
+/**
+ * Gold cost scales with which equipment slot is being unlocked (default 1st=1g, 2nd=2g, 3rd=3g, 4th=4g).
+ * @param {number} nextUpgradeStep
+ * @param {Partial<typeof DEFAULT_CRAFTING_RULES> | null} [craftingRules]
+ */
+export function upgradeSlotCostCoins(nextUpgradeStep, craftingRules = null) {
+  const idx = Math.max(0, Math.min(3, Math.floor(Number(nextUpgradeStep) || 1) - 1))
+  const costs = Array.isArray(craftingRules?.stepCosts) ? craftingRules.stepCosts : DEFAULT_CRAFTING_RULES.stepCosts
+  const raw = Number(costs[idx])
+  if (Number.isFinite(raw) && raw >= 0) return Math.round(raw * 100) / 100
+  return DEFAULT_CRAFTING_RULES.stepCosts[idx]
+}
+
+/**
+ * Forging duration per unlocked slot step (default 1h, 4h, 12h, 24h; 0 = instant).
+ * @param {number} [nextUpgradeStep]
+ * @param {Partial<typeof DEFAULT_CRAFTING_RULES> | null} [craftingRules]
+ */
+export function upgradeDurationMs(nextUpgradeStep = 1, craftingRules = null) {
+  const idx = Math.max(0, Math.min(3, Math.floor(Number(nextUpgradeStep) || 1) - 1))
+  const hoursArr = Array.isArray(craftingRules?.stepDurationHours) ? craftingRules.stepDurationHours : DEFAULT_CRAFTING_RULES.stepDurationHours
+  const rawHours = Number(hoursArr[idx])
+  const hours = Number.isFinite(rawHours) && rawHours >= 0 ? rawHours : DEFAULT_CRAFTING_RULES.stepDurationHours[idx]
+  return Math.round(hours * 3600 * 1000)
 }
 
 export function formatUpgradeDuration(ms = 0) {
   const totalSec = Math.max(0, Math.ceil(Number(ms || 0) / 1000))
+  if (totalSec === 0) return 'Välitön'
   const hours = Math.floor(totalSec / 3600)
   const mins = Math.floor((totalSec % 3600) / 60)
   if (hours >= 24 && mins === 0) return `${hours} t (1 vrk)`
@@ -113,36 +145,58 @@ export function formatUpgradeCountdown(ms = 0) {
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
 }
 
-const UPGRADE_CHANCE_TABLE = {
-  0: [50, 28, 14, 6],   // Common: +1 (50%), +2 (28%), +3 (14%), +4 (6%)
-  1: [58, 34, 15],      // Uncommon: +1 (58%), +2 (34%), +3 (15%)
-  2: [64, 36],          // Rare: +1 (64%), +2 (36%)
-  3: [68],              // Epic: +1 (68%)
+/**
+ * Success chance (%) scales down for lower base rarities and higher unlocked slot steps,
+ * honoring optional admin crafting overrides & global multiplier.
+ * @param {number} [baseTier]
+ * @param {number} [nextUpgradeStep]
+ * @param {Partial<typeof DEFAULT_CRAFTING_RULES> | null} [craftingRules]
+ */
+export function upgradeSuccessChance(baseTier = 0, nextUpgradeStep = 1, craftingRules = null) {
+  const tierKey = TIER_CHANCE_KEYS[Number(baseTier ?? 0)]
+  if (!tierKey) return 0
+  const defaults = DEFAULT_CRAFTING_RULES.chances[tierKey]
+  const overrideRow = craftingRules?.chances?.[tierKey]
+  const stepIdx = Math.max(0, Math.floor(Number(nextUpgradeStep) || 1) - 1)
+  if (stepIdx >= defaults.length) return 0
+  const rawBase = Array.isArray(overrideRow) && Number.isFinite(Number(overrideRow[stepIdx]))
+    ? Number(overrideRow[stepIdx])
+    : defaults[stepIdx]
+  const multRaw = Number(craftingRules?.chanceMultiplier)
+  const mult = Number.isFinite(multRaw) && multRaw > 0 ? multRaw : 1
+  return Math.max(1, Math.min(99, Math.round(rawBase * mult)))
 }
 
-/** Success chance (%) scales down for lower base rarities and higher unlocked slot steps. */
-export function upgradeSuccessChance(baseTier = 0, nextUpgradeStep = 1) {
-  const row = UPGRADE_CHANCE_TABLE[Number(baseTier ?? 0)]
-  if (!row) return 0
-  return row[Math.max(0, Math.floor(Number(nextUpgradeStep) || 1) - 1)] ?? 0
-}
-
-/** Dynamic estimate range around base chance: up to ±5% on higher chances, proportional ±2% on low chances (e.g. 6% -> 4–8%). */
-export function upgradeChanceRange(baseTier = 0, nextUpgradeStep = 1) {
-  const base = upgradeSuccessChance(baseTier, nextUpgradeStep)
+/**
+ * Dynamic estimate range around base chance: up to ±maxSpreadPercent on higher chances, proportional on low chances.
+ * @param {number} [baseTier]
+ * @param {number} [nextUpgradeStep]
+ * @param {Partial<typeof DEFAULT_CRAFTING_RULES> | null} [craftingRules]
+ */
+export function upgradeChanceRange(baseTier = 0, nextUpgradeStep = 1, craftingRules = null) {
+  const base = upgradeSuccessChance(baseTier, nextUpgradeStep, craftingRules)
   if (base <= 0) return { base: 0, min: 0, max: 0, spread: 0 }
-  const spread = Math.max(2, Math.min(5, Math.round(base * 0.28)))
+  const maxSpreadRaw = Number(craftingRules?.maxSpreadPercent)
+  const maxSpread = Number.isFinite(maxSpreadRaw) && maxSpreadRaw >= 0 ? Math.round(maxSpreadRaw) : DEFAULT_CRAFTING_RULES.maxSpreadPercent
+  if (maxSpread === 0) return { base, spread: 0, min: base, max: base }
+  const spread = Math.max(Math.min(2, maxSpread), Math.min(maxSpread, Math.round(base * 0.28)))
   return {
     base,
     spread,
-    min: Math.max(2, base - spread),
-    max: Math.min(95, base + spread),
+    min: Math.max(1, Math.min(base, Math.max(2, base - spread))),
+    max: Math.min(99, Math.max(base, Math.min(95, base + spread))),
   }
 }
 
-/** Secret hidden dice roll adding dynamic variance (-spread..+spread) when the player clicks forge. */
-export function rollDynamicUpgradeChance(baseTier = 0, nextUpgradeStep = 1, random = Math.random) {
-  const { base, min, max, spread } = upgradeChanceRange(baseTier, nextUpgradeStep)
+/**
+ * Secret hidden dice roll adding dynamic variance (-spread..+spread) when the player clicks forge.
+ * @param {number} [baseTier]
+ * @param {number} [nextUpgradeStep]
+ * @param {() => number} [random]
+ * @param {Partial<typeof DEFAULT_CRAFTING_RULES> | null} [craftingRules]
+ */
+export function rollDynamicUpgradeChance(baseTier = 0, nextUpgradeStep = 1, random = Math.random, craftingRules = null) {
+  const { base, min, max, spread } = upgradeChanceRange(baseTier, nextUpgradeStep, craftingRules)
   if (base <= 0) return { base: 0, effective: 0, delta: 0 }
   // Two-die triangular distribution so mid shifts are common and ±spread high/low rolls feel exciting
   const u = (random() + random()) / 2

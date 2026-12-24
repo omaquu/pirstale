@@ -147,11 +147,24 @@ export type CasinoRules = {
   slotBoost?: SlotBoostRules
   claw?: ClawMachineRules
 }
-export type GameRules = { revision?: number; packRelease?: string; bosses: BossRules; catalog: CatalogRules; casino?: CasinoRules; overlay?: OverlayRules }
+export type CraftingRules = {
+  chances: {
+    common: [number, number, number, number]
+    uncommon: [number, number, number]
+    rare: [number, number]
+    epic: [number]
+  }
+  chanceMultiplier: number
+  maxSpreadPercent: number
+  stepCosts: [number, number, number, number]
+  stepDurationHours: [number, number, number, number]
+}
+export type GameRules = { revision?: number; packRelease?: string; bosses: BossRules; catalog: CatalogRules; casino?: CasinoRules; overlay?: OverlayRules; crafting?: CraftingRules }
 export type RulePatch = {
   bosses?: BossRules
   casino?: Partial<CasinoRules>
   overlay?: Partial<OverlayRules>
+  crafting?: Partial<CraftingRules>
   catalog?: {
     cards?: Record<string, CardRule | null>
     packs?: Record<string, PackRule | null>

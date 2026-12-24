@@ -286,17 +286,37 @@ function createD1Storage(db: WorkshopDatabase) {
     },
     async listProfiles() {
       const rows = await db
-        .prepare(`SELECT p.id, p.data, p.updated_at AS updatedAt, b.name AS banName, b.banned_at AS bannedAt
-          FROM profiles p LEFT JOIN player_bans b ON b.profile_id = p.id
-          UNION ALL SELECT b.profile_id, NULL, NULL, b.name, b.banned_at
+        .prepare(`SELECT p.id, p.data, p.updated_at AS updatedAt, a.last_seen_at AS lastSeenAt, b.name AS banName, b.banned_at AS bannedAt, COALESCE(a.last_seen_at, p.updated_at, 0) AS sortTs
+          FROM profiles p
+          LEFT JOIN attendance a ON a.profile_id = p.id
+          LEFT JOIN player_bans b ON b.profile_id = p.id
+          UNION ALL SELECT b.profile_id, NULL, NULL, NULL, b.name, b.banned_at, 0
           FROM player_bans b WHERE NOT EXISTS (SELECT 1 FROM profiles p WHERE p.id = b.profile_id)
-          ORDER BY updatedAt DESC`)
-        .all<{ id: string; data: string | null; updatedAt: number | null; banName: string | null; bannedAt: number | null }>()
+          ORDER BY sortTs DESC`)
+        .all<{ id: string; data: string | null; updatedAt: number | null; lastSeenAt: number | null; banName: string | null; bannedAt: number | null; sortTs: number }>()
       return rows.results.map(row => {
         const profile = row.data && JSON.parse(row.data)
-        return { id: row.id, player: profile?.player || row.banName, heroCount: Array.isArray(profile?.heroes) ? profile.heroes.length : Number(Boolean(profile)),
-          packs: profile?.packs ?? 0, characterPacks: profile?.characterPacks ?? 0,
-          gold: profile?.gold ?? 0, updatedAt: row.updatedAt, bannedAt: row.bannedAt, deleted: !profile }
+        const heroes = Array.isArray(profile?.heroes) ? profile.heroes : []
+        const chosen = heroes.find((r: { hero?: { id?: string } }) => r?.hero?.id === profile?.active) ?? heroes[0] ?? null
+        const activeHero = chosen?.hero && chosen?.draft
+          ? { hero: chosen.hero, draft: chosen.draft, condition: chosen.condition }
+          : null
+        const gearTotal = Object.values((profile?.gearStock ?? {}) as Record<string, number>).reduce((s, v) => s + Math.max(0, Number(v) || 0), 0)
+        return {
+          id: row.id,
+          player: profile?.player || row.banName,
+          heroCount: heroes.length || Number(Boolean(profile)),
+          packs: profile?.packs ?? 0,
+          characterPacks: profile?.characterPacks ?? 0,
+          personalChests: profile?.personalChests ?? 0,
+          gearTotal,
+          gold: profile?.gold ?? 0,
+          updatedAt: row.updatedAt,
+          lastSeenAt: row.lastSeenAt ?? row.updatedAt,
+          bannedAt: row.bannedAt,
+          deleted: !profile,
+          activeHero,
+        }
       })
     },
   }

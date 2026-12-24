@@ -16,6 +16,15 @@ import { awardedHeroCards, awardedItems } from '../viewer/PackRewardCards'
 import { persist, type Save } from '../viewer/playerProfile'
 import { playerSession } from './account'
 import { boosterPacks, equipmentPack, findShopPack, packContents } from './trading.mjs'
+import {
+  WORKSHOP_TRAY_EVENT,
+  addGearToWorkshop,
+  addHeroesToWorkshop,
+  loadWorkshopTray,
+  removeGearFromWorkshop,
+  removeHeroesFromWorkshop,
+  type WorkshopTray,
+} from './workshopTray'
 
 type HeroRow = NonNullable<PracticeTable['heroes']>[number]
 type VaultTab = 'heroes' | 'gear' | 'packs'
@@ -141,6 +150,7 @@ export default function VaultV2({
   const [page, setPage] = useState(1)
   const [shelfPage, setShelfPage] = useState(1)
   const [showcaseEntries, setShowcaseEntries] = useState<ShowcaseEntry[]>(() => loadShowcaseEntries())
+  const [workshopTray, setWorkshopTray] = useState<WorkshopTray>(() => loadWorkshopTray(save.profile))
   const [showcasePickerOpen, setShowcasePickerOpen] = useState(false)
   const [showcasePickerTab, setShowcasePickerTab] = useState<VaultTab>('heroes')
   const [openTarget, setOpenTarget] = useState<OwnedPackEntry | null>(null)
@@ -188,6 +198,39 @@ export default function VaultV2({
     setPage(1)
     setShelfPage(1)
   }, [section, viewMode, heroFilter, packFilter, rarityFilter, roleFilter, elementFilter, gearSlotFilter, search, sortBy])
+
+  useEffect(() => {
+    const syncTray = () => setWorkshopTray(loadWorkshopTray(save.profile))
+    syncTray()
+    window.addEventListener(WORKSHOP_TRAY_EVENT, syncTray)
+    return () => window.removeEventListener(WORKSHOP_TRAY_EVENT, syncTray)
+  }, [save.profile])
+
+  const heroInWorkshop = (heroId: string) => workshopTray.heroes.includes(heroId)
+  const gearInWorkshop = (itemId: string) => workshopTray.gear.includes(itemId)
+  const toggleHeroWorkshop = (row: HeroRow) => {
+    const inTray = heroInWorkshop(row.hero.id)
+    const next = inTray
+      ? removeHeroesFromWorkshop(save.profile, [row.hero.id])
+      : addHeroesToWorkshop(save.profile, [row.hero.id])
+    setWorkshopTray(next)
+    setNotice(inTray ? `📦 ${row.hero.name} poistettu Korttipajasta (säilyy varastossa).` : `⚒ ${row.hero.name} lähetetty Korttipajaan!`)
+  }
+  const sendGroupToWorkshop = (name: string, tier: number) => {
+    const ids = heroes.filter((r) => r.hero.name === name && r.hero.tier === tier).map((r) => r.hero.id)
+    if (!ids.length) return
+    const next = addHeroesToWorkshop(save.profile, ids)
+    setWorkshopTray(next)
+    setNotice(`⚒ Kaikki ${name} (${ids.length} kpl) lähetetty Korttipajaan!`)
+  }
+  const toggleGearWorkshop = (item: EquipmentItem) => {
+    const inTray = gearInWorkshop(item.id)
+    const next = inTray
+      ? removeGearFromWorkshop(save.profile, item.id)
+      : addGearToWorkshop(save.profile, item.id)
+    setWorkshopTray(next)
+    setNotice(inTray ? `📦 ${item.label} poistettu Korttipajasta (säilyy varastossa).` : `⚒ ${item.label} lähetetty Korttipajaan!`)
+  }
 
   const hasActiveFilters = Boolean(search.trim() || packFilter !== 'all' || rarityFilter !== 'all' || roleFilter !== 'all' || elementFilter !== 'all' || gearSlotFilter !== 'all' || heroFilter !== 'all')
   const clearFilters = () => {
@@ -813,6 +856,7 @@ export default function VaultV2({
                   ) : pagedGearShelf.map((item) => {
                     const count = countGear(item.id)
                     const inShowcase = hasShowcaseEntry('gear', item.id)
+                    const inWorkshop = gearInWorkshop(item.id)
                     return (
                       <button
                         key={item.id}
@@ -823,10 +867,14 @@ export default function VaultV2({
                         onClick={() => setInspectCard({ kind: 'gear', item, count })}
                       >
                         {count > 1 && <span className="v2-vault-stack-count">×{count}</span>}
-                        {inShowcase && <span className="v2-vault-power-top-left" title="Lasivitriinissä">🏛</span>}
+                        {(inShowcase || inWorkshop) && (
+                          <span className="v2-vault-power-top-left" title={inWorkshop ? 'Korttipajassa' : 'Lasivitriinissä'}>
+                            {inWorkshop ? '⚒' : ''}{inShowcase ? '🏛' : ''}
+                          </span>
+                        )}
                         <div className="v2-vault-rack-card is-gear-rack v2-parallax-card">
                           <div className="collectible item-card v2-vault-shelf-gear-face" {...equipmentCardPrint(item)}>
-                            <EquipmentCardFace item={item} state={`${count} kpl`} />
+                            <EquipmentCardFace item={item} state={slotLabels[item.slot]} />
                           </div>
                           <span className="v2-parallax-glare" aria-hidden="true" />
                         </div>
@@ -889,6 +937,7 @@ export default function VaultV2({
                 {pagedGear.map((item) => {
                   const count = countGear(item.id)
                   const inShowcase = hasShowcaseEntry('gear', item.id)
+                  const inWorkshop = gearInWorkshop(item.id)
                   return (
                     <button
                       key={item.id}
@@ -899,8 +948,13 @@ export default function VaultV2({
                       onPointerLeave={onShelfCardParallaxLeave}
                       onClick={() => setInspectCard({ kind: 'gear', item, count })}
                     >
-                      {inShowcase && <span className="v2-vault-power-top-left" title="Lasivitriinissä">🏛</span>}
-                      <EquipmentCardFace item={item} state={`${count} kpl`} />
+                      {count > 1 && <span className="v2-vault-stack-count">×{count}</span>}
+                      {(inShowcase || inWorkshop) && (
+                        <span className="v2-vault-power-top-left" title={inWorkshop ? 'Korttipajassa' : 'Lasivitriinissä'}>
+                          {inWorkshop ? '⚒' : ''}{inShowcase ? '🏛' : ''}
+                        </span>
+                      )}
+                      <EquipmentCardFace item={item} state={slotLabels[item.slot]} />
                       <span className="v2-parallax-glare" aria-hidden="true" />
                     </button>
                   )
@@ -1178,6 +1232,22 @@ export default function VaultV2({
                     <div className="v2-inspect-actions">
                       <button
                         type="button"
+                        className={heroInWorkshop(row.hero.id) ? 'v2-btn-gold' : 'v2-btn-obsidian'}
+                        onClick={() => toggleHeroWorkshop(row)}
+                      >
+                        {heroInWorkshop(row.hero.id) ? '✓ Korttipajassa (Poista)' : '⚒ Lähetä Korttipajaan'}
+                      </button>
+                      {count > 1 && (
+                        <button
+                          type="button"
+                          className="v2-btn-obsidian"
+                          onClick={() => sendGroupToWorkshop(row.hero.name, row.hero.tier)}
+                        >
+                          ⚒ Lähetä kaikki ×{count}
+                        </button>
+                      )}
+                      <button
+                        type="button"
                         className={hasShowcaseEntry('hero', row.hero.id) ? 'v2-btn-gold' : 'v2-btn-obsidian'}
                         disabled={!hasShowcaseEntry('hero', row.hero.id) && showcaseEntries.length >= SHOWCASE_LIMIT}
                         onClick={() => toggleShowcaseEntry({ kind: 'hero', id: row.hero.id })}
@@ -1209,7 +1279,8 @@ export default function VaultV2({
                 <button type="button" className="v2-inspect-x" onClick={() => setInspectCard(null)}>✕</button>
                 <div className="v2-vault-inspect-card">
                   <div className="collectible item-card v2-equip-preview-face" {...equipmentCardPrint(item)}>
-                    <EquipmentCardFace item={item} state={`${count} kpl`} />
+                    {count > 1 && <span className="v2-vault-stack-count">×{count}</span>}
+                    <EquipmentCardFace item={item} state={slotLabels[item.slot]} />
                   </div>
                 </div>
                 <div className="v2-vault-inspect-info">
@@ -1227,6 +1298,13 @@ export default function VaultV2({
                     <div className="v2-inspect-actions">
                       <button
                         type="button"
+                        className={gearInWorkshop(item.id) ? 'v2-btn-gold' : 'v2-btn-obsidian'}
+                        onClick={() => toggleGearWorkshop(item)}
+                      >
+                        {gearInWorkshop(item.id) ? '✓ Korttipajassa (Poista)' : '⚒ Lähetä Korttipajaan'}
+                      </button>
+                      <button
+                        type="button"
                         className={hasShowcaseEntry('gear', item.id) ? 'v2-btn-gold' : 'v2-btn-obsidian'}
                         disabled={!hasShowcaseEntry('gear', item.id) && showcaseEntries.length >= SHOWCASE_LIMIT}
                         onClick={() => toggleShowcaseEntry({ kind: 'gear', id: item.id })}
@@ -1238,6 +1316,9 @@ export default function VaultV2({
                           📖 Siirrä 1 kpl korttikansioon
                         </button>
                       )}
+                      <button type="button" className="v2-btn-obsidian" onClick={() => { setInspectCard(null); onGoTo('workshop') }}>
+                        ⚔ Avaa Korttipajassa
+                      </button>
                     </div>
                   )}
                 </div>

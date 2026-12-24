@@ -34,6 +34,15 @@ import { addUpgradeStats, heroAffinityOf, heroRoles, heroTraits, tiers, upgradeS
 import { isBrowserLocalTable, workshopFetch } from '../cards/practice'
 import { isTwitchExtension } from '../cards/twitch'
 import { playerSession } from '../player/account'
+import {
+  WORKSHOP_TRAY_EVENT,
+  addGearToWorkshop,
+  addHeroesToWorkshop,
+  loadWorkshopTray,
+  removeGearFromWorkshop,
+  removeHeroesFromWorkshop,
+  type WorkshopTray,
+} from '../player/workshopTray'
 import { gold } from '../player/MarketScenes'
 import { EquipmentCardFace, equipmentCardPrint, type EquipmentItem } from './EquipmentCardFace'
 import { HeroCard, MiniHeroCard } from './HeroCard'
@@ -94,6 +103,11 @@ export default function WorkshopV2({
   onSaveChange: (updater: Save | ((current: Save) => Save)) => void
 }) {
   const [subTab, setSubTab] = useState<SubTab>('workshop')
+  const [workshopTray, setWorkshopTray] = useState<WorkshopTray>(() => loadWorkshopTray(save.profile))
+  const [catalogSource, setCatalogSource] = useState<'workbench' | 'vault'>(() => {
+    const initial = loadWorkshopTray(save.profile)
+    return initial.heroes.length > 0 || initial.gear.length > 0 ? 'workbench' : 'vault'
+  })
   const [filter, setFilter] = useState<CatalogFilter>('all')
   const [slotFilter, setSlotFilter] = useState<SlotFilter>('all')
   const [searchQuery, setSearchQuery] = useState<string>('')
@@ -166,6 +180,13 @@ export default function WorkshopV2({
       } catch {}
     })()
   }, [pendingUpgrade, pendingRemainingMs, save.profile, onStateChange])
+
+  useEffect(() => {
+    const syncTray = () => setWorkshopTray(loadWorkshopTray(save.profile))
+    syncTray()
+    window.addEventListener(WORKSHOP_TRAY_EVENT, syncTray)
+    return () => window.removeEventListener(WORKSHOP_TRAY_EVENT, syncTray)
+  }, [save.profile])
 
   const requiresLogin = connected && !playerSession() && !isTwitchExtension() && !isBrowserLocalTable()
   const heroes = state?.heroes ?? []
@@ -435,6 +456,17 @@ export default function WorkshopV2({
   const freeWeapons = useMemo(() => weaponCards.filter((w) => (gearStock[w.id] ?? 0) > 0), [gearStock])
   const freeGear = useMemo(() => collection.filter((g) => (gearStock[g.id] ?? 0) > 0), [gearStock])
 
+  const trayHeroSet = useMemo(() => new Set(workshopTray.heroes), [workshopTray.heroes])
+  const trayGearSet = useMemo(() => new Set(workshopTray.gear), [workshopTray.gear])
+  const workbenchHeroes = useMemo(() => heroes.filter((r) => trayHeroSet.has(r.hero.id)), [heroes, trayHeroSet])
+  const workbenchWeapons = useMemo(() => freeWeapons.filter((w) => trayGearSet.has(w.id)), [freeWeapons, trayGearSet])
+  const workbenchGear = useMemo(() => freeGear.filter((g) => trayGearSet.has(g.id)), [freeGear, trayGearSet])
+  const workbenchTotalCount = workbenchHeroes.length + workbenchWeapons.length + workbenchGear.length
+  const vaultTotalCount = heroes.length + freeWeapons.length + freeGear.length
+  const sourceHeroes = catalogSource === 'workbench' ? workbenchHeroes : heroes
+  const sourceWeapons = catalogSource === 'workbench' ? workbenchWeapons : freeWeapons
+  const sourceGear = catalogSource === 'workbench' ? workbenchGear : freeGear
+
   const hasCatalogFilters = Boolean(searchQuery.trim() || rarityFilter !== 'all' || roleFilter !== 'all' || elementFilter !== 'all' || slotFilter !== 'all')
   const clearCatalogFilters = () => {
     setSearchQuery('')
@@ -448,7 +480,7 @@ export default function WorkshopV2({
 
   const sortedHeroes = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
-    const list = heroes.filter((row) => {
+    const list = sourceHeroes.filter((row) => {
       const aff = heroAffinityOf(row.hero)
       const tierObj = tiers[row.hero.tier] ?? tiers[0]
       if (rarityFilter !== 'all' && tierObj.id !== rarityFilter) return false
@@ -486,7 +518,7 @@ export default function WorkshopV2({
       })
     }
     return list
-  }, [heroes, sortBy, upgradeCandidates, activeHeroId, searchQuery, rarityFilter, roleFilter, elementFilter])
+  }, [sourceHeroes, sortBy, upgradeCandidates, activeHeroId, searchQuery, rarityFilter, roleFilter, elementFilter])
 
   // Stack identical un-upgraded (+0) base cards together while keeping every upgraded (+1..+4) card separate!
   type HeroCatalogEntry = {
@@ -554,10 +586,10 @@ export default function WorkshopV2({
   const sortedItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
     let base: EquipmentItem[] = filter === 'weapons'
-      ? [...freeWeapons]
+      ? [...sourceWeapons]
       : filter === 'gear'
-        ? [...freeGear]
-        : [...freeWeapons, ...freeGear]
+        ? [...sourceGear]
+        : [...sourceWeapons, ...sourceGear]
     if (slotFilter !== 'all') {
       base = base.filter((item) => item.slot === slotFilter)
     }
@@ -578,7 +610,48 @@ export default function WorkshopV2({
     else if (sortBy === 'uses') base.sort((a, b) => (gearStock[b.id] ?? 0) - (gearStock[a.id] ?? 0))
     else if (sortBy === 'power') base.sort((a, b) => (b.attack + b.shield) - (a.attack + a.shield) || rankOf(b.id) - rankOf(a.id))
     return base
-  }, [filter, slotFilter, freeWeapons, freeGear, sortBy, gearStock, searchQuery, rarityFilter, elementFilter])
+  }, [filter, slotFilter, sourceWeapons, sourceGear, sortBy, gearStock, searchQuery, rarityFilter, elementFilter])
+
+  function toggleHeroesInWorkbench(ids: string[], label: string) {
+    const allIn = ids.length > 0 && ids.every((id) => trayHeroSet.has(id))
+    const next = allIn
+      ? removeHeroesFromWorkshop(save.profile, ids)
+      : addHeroesToWorkshop(save.profile, ids)
+    setWorkshopTray(next)
+    setStatus(allIn ? `📦 ${label} siirretty takaisin Varastoon.` : `⚒ ${label} lähetetty Korttipajaan!`)
+  }
+
+  function toggleGearInWorkbench(item: EquipmentItem) {
+    const inTray = trayGearSet.has(item.id)
+    const next = inTray
+      ? removeGearFromWorkshop(save.profile, item.id)
+      : addGearToWorkshop(save.profile, item.id)
+    setWorkshopTray(next)
+    setStatus(inTray ? `📦 ${item.label} siirretty takaisin Varastoon.` : `⚒ ${item.label} lähetetty Korttipajaan!`)
+  }
+
+  async function moveCardToBinder(payload: { kind: 'deposit_hero'; heroId: string } | { kind: 'deposit_gear'; itemId: string }, label: string) {
+    if (busy || !connected || requiresLogin) return
+    setBusy(true)
+    setStatus('')
+    try {
+      const next = await apiPost('?binder=1', { ...payload, profile: save.profile })
+      onStateChange(next)
+      if (payload.kind === 'deposit_hero') {
+        setWorkshopTray(removeHeroesFromWorkshop(save.profile, [payload.heroId]))
+        if (inspectHeroId === payload.heroId) setInspectHeroId(null)
+      } else if ((next.gearStock?.[payload.itemId] ?? 0) <= 0) {
+        setWorkshopTray(removeGearFromWorkshop(save.profile, payload.itemId))
+        if (pendingEquip?.id === payload.itemId) setPendingEquip(null)
+      }
+      setStatus(`📖 ${label} siirretty keräilykorttikansioon!`)
+      window.dispatchEvent(new Event('pirstale:inventory'))
+    } catch (err) {
+      setStatus(err instanceof Error ? err.message : 'Siirto keräilykorttikansioon epäonnistui.')
+    } finally {
+      setBusy(false)
+    }
+  }
 
   async function apiPost(query: string, payload: object): Promise<PracticeTable & { upgradeResult?: UpgradeOutcome; error?: string }> {
     const res = await workshopFetch(query, {
@@ -1882,9 +1955,28 @@ export default function WorkshopV2({
           </section>
           )}
 
-          {/* RIGHT COLUMN: Korttikokoelma & Materiaalit */}
+          {/* RIGHT COLUMN: Korttipajan työpöytä & Varasto */}
           <section className="wv2-panel wv2-right-col">
-            <h3 className="wv2-panel-title">Korttikokoelma & Materiaalit</h3>
+            <div className="wv2-source-tabs" role="tablist" aria-label="Korttilähde">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={catalogSource === 'workbench'}
+                className={catalogSource === 'workbench' ? 'is-active' : ''}
+                onClick={() => setCatalogSource('workbench')}
+              >
+                ⚒ Korttipaja <span>{workbenchTotalCount}</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={catalogSource === 'vault'}
+                className={catalogSource === 'vault' ? 'is-active' : ''}
+                onClick={() => setCatalogSource('vault')}
+              >
+                📦 Varasto <span>{vaultTotalCount}</span>
+              </button>
+            </div>
 
             <div className="wv2-filter-tabs" role="tablist">
               {([
@@ -2086,6 +2178,29 @@ export default function WorkshopV2({
                               {isAct ? '★ Valittuna' : 'Valitse'}
                             </button>
                           )}
+                          {(() => {
+                            const entryIds = entry.rows.map((r) => r.hero.id)
+                            const inWb = entryIds.every((id) => trayHeroSet.has(id))
+                            return (
+                              <button
+                                type="button"
+                                className={`wv2-tray-move-btn ${inWb ? 'is-in-tray' : ''}`}
+                                title={
+                                  catalogSource === 'workbench'
+                                    ? `Siirrä ${row.hero.name}${entryIds.length > 1 ? ` (×${entryIds.length})` : ''} takaisin Varastoon`
+                                    : inWb
+                                      ? `${row.hero.name} on jo Korttipajassa — klikkaa poistaaksesi`
+                                      : `Lähetä ${row.hero.name}${entryIds.length > 1 ? ` (×${entryIds.length})` : ''} Korttipajaan`
+                                }
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  toggleHeroesInWorkbench(entryIds, `${row.hero.name}${entryIds.length > 1 ? ` ×${entryIds.length}` : ''}`)
+                                }}
+                              >
+                                {catalogSource === 'workbench' ? '📦' : inWb ? '✓⚒' : '⚒'}
+                              </button>
+                            )
+                          })()}
                         </div>
                       </div>
                     )
@@ -2093,7 +2208,7 @@ export default function WorkshopV2({
                 </div>
               )}
 
-              {/* Free Weapons & Gear (never showing bindered cards!) */}
+              {/* Free Weapons & Gear (unified ×N badge + stack fan matching Hero cards!) */}
               {(filter !== 'heroes' || slotFilter !== 'all') && sortedItems.length > 0 && (
                 <div className="wv2-catalog-grid wv2-items-grid">
                   {sortedItems.map((item) => {
@@ -2104,42 +2219,99 @@ export default function WorkshopV2({
                     const willReplace = Boolean(existingSlotId && !equipped)
                     const locked = !canEquipSlot(item.slot, activeDraft?.hero)
                     const count = gearStock[item.id] ?? 0
+                    const inWb = trayGearSet.has(item.id)
                     const reqTier = tiers[item.slot === 'weapon' ? 0 : (item.slot === 'clothing' ? 0 : item.slot === 'glasses' ? 1 : item.slot === 'ears' ? 2 : item.slot === 'tail' ? 3 : 4)]
                     return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        className={`collectible item-card wv2-equip-tile ${equipped ? 'is-equipped' : ''} ${willReplace ? 'is-replace' : ''}`}
-                        {...equipmentCardPrint(item)}
-                        disabled={busy || equipped || locked}
-                        title={
-                          locked
-                            ? `Lukittu — vaatii paikan ${slotLabels[item.slot]} (${reqTier.label} tai päivitä korttia)`
-                            : willReplace
-                              ? `🔄 Korvaa nykyinen ${slotLabels[item.slot]}-kortti (tuhoaa aiemman)`
-                              : `Katso & kiinnitä: ${item.label}`
-                        }
-                        onClick={() => setPendingEquip(item)}
-                      >
-                        <EquipmentCardFace
-                          item={item}
-                          state={
-                            <>
-                              {equipped ? '✓ Kiinnitetty' : locked ? `🔒 ${slotLabels[item.slot]}` : willReplace ? '🔄 Korvaa' : 'Katso & kiinnitä'}
-                              <span>{count} kpl</span>
-                            </>
-                          }
-                        />
-                      </button>
+                      <div key={item.id} className={`wv2-cat-gear ${count > 1 ? 'is-stacked' : ''} ${equipped ? 'is-equipped' : ''}`}>
+                        {count > 1 && (
+                          <span className="wv2-stack-badge is-gear-count" title={`${item.label} · ${count} kpl vapaana`}>
+                            ×{count}
+                          </span>
+                        )}
+                        <div className="wv2-cat-gear-face">
+                          <button
+                            type="button"
+                            className={`collectible item-card wv2-equip-tile ${equipped ? 'is-equipped' : ''} ${willReplace ? 'is-replace' : ''}`}
+                            {...equipmentCardPrint(item)}
+                            title={
+                              locked
+                                ? `Lukittu — vaatii paikan ${slotLabels[item.slot]} (${reqTier.label} tai päivitä korttia)`
+                                : willReplace
+                                  ? `🔄 Korvaa nykyinen ${slotLabels[item.slot]}-kortti (tuhoaa aiemman)`
+                                  : `Katso & kiinnitä: ${item.label}`
+                            }
+                            onClick={() => setPendingEquip(item)}
+                          >
+                            <EquipmentCardFace
+                              item={item}
+                              state={
+                                equipped
+                                  ? '✓ Kiinnitetty'
+                                  : locked
+                                    ? `🔒 ${slotLabels[item.slot]}`
+                                    : willReplace
+                                      ? '🔄 Korvaa'
+                                      : 'Kiinnitä'
+                              }
+                            />
+                          </button>
+                        </div>
+                        <div className="wv2-cat-hero-actions">
+                          <button
+                            type="button"
+                            className={`wv2-mini-btn ${equipped ? 'is-base-active' : ''}`}
+                            disabled={busy}
+                            onClick={() => setPendingEquip(item)}
+                          >
+                            {equipped ? '✓ Kiinnitetty' : locked ? '👁 Tiedot' : willReplace ? 'Korvaa' : 'Kiinnitä'}
+                          </button>
+                          <button
+                            type="button"
+                            className={`wv2-tray-move-btn ${inWb ? 'is-in-tray' : ''}`}
+                            title={
+                              catalogSource === 'workbench'
+                                ? `Siirrä ${item.label} takaisin Varastoon`
+                                : inWb
+                                  ? `${item.label} on jo Korttipajassa — klikkaa poistaaksesi`
+                                  : `Lähetä ${item.label} (×${count}) Korttipajaan`
+                            }
+                            onClick={() => toggleGearInWorkbench(item)}
+                          >
+                            {catalogSource === 'workbench' ? '📦' : inWb ? '✓⚒' : '⚒'}
+                          </button>
+                        </div>
+                      </div>
                     )
                   })}
                 </div>
               )}
 
               {totalShownCount === 0 && (
-                <p className="wv2-muted-note" style={{ textAlign: 'center', padding: 18 }}>
-                  Ei vapaita kortteja tässä suodattimessa (keräilykorttikansion kortit on suojattu ja piilotettu).
-                </p>
+                <div className="wv2-empty-tray-note">
+                  {catalogSource === 'workbench' && workbenchTotalCount === 0 ? (
+                    <>
+                      <p className="wv2-muted-note">
+                        Korttipajan työpöytä on vielä tyhjä. Lähetä tänne haluamasi hahmot, aseet ja varusteet (esim. Riimukilpi), niin näet craftauksessa vain valitsemasi kortit!
+                      </p>
+                      <button type="button" className="v2-btn-gold" onClick={() => setCatalogSource('vault')}>
+                        📦 Avaa Varasto ja valitse kortit →
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <p className="wv2-muted-note">
+                        {catalogSource === 'workbench'
+                          ? 'Korttipajan työpöydällä ei ole tätä suodatinta vastaavia kortteja.'
+                          : 'Ei vapaita kortteja tässä suodattimessa (keräilykorttikansion kortit on suojattu ja piilotettu).'}
+                      </p>
+                      {catalogSource === 'workbench' && (
+                        <button type="button" className="v2-btn-obsidian" onClick={() => setCatalogSource('vault')}>
+                          📦 Selaa kaikkia Varasto-välilehdellä →
+                        </button>
+                      )}
+                    </>
+                  )}
+                </div>
               )}
             </div>
           </section>
@@ -2337,6 +2509,21 @@ export default function WorkshopV2({
                 )}
                 <button
                   type="button"
+                  className={trayHeroSet.has(inspectedHeroRow.hero.id) ? 'v2-btn-gold' : 'v2-btn-obsidian'}
+                  onClick={() => toggleHeroesInWorkbench([inspectedHeroRow.hero.id], inspectedHeroRow.hero.name)}
+                >
+                  {trayHeroSet.has(inspectedHeroRow.hero.id) ? '📦 Poista Korttipajasta' : '⚒ Lähetä Korttipajaan'}
+                </button>
+                <button
+                  type="button"
+                  className="v2-btn-obsidian"
+                  disabled={busy || !connected || (inspectedHeroRow.condition.repairingRounds ?? 0) > 0}
+                  onClick={() => void moveCardToBinder({ kind: 'deposit_hero', heroId: inspectedHeroRow.hero.id }, inspectedHeroRow.hero.name)}
+                >
+                  📖 Siirrä kansioon
+                </button>
+                <button
+                  type="button"
                   className={`wv2-pill-btn ${isFav ? 'is-fav' : ''}`}
                   disabled={!isFav && favoriteIds.length >= favoriteLimit}
                   onClick={() => toggleFavorite(inspectedHeroRow.hero.id)}
@@ -2352,8 +2539,14 @@ export default function WorkshopV2({
         )
       })()}
 
-      {/* ONE-TIME EQUIPMENT CONFIRMATION MODAL */}
-      {pendingEquip && (
+      {/* ONE-TIME EQUIPMENT CONFIRMATION & TRANSFER MODAL */}
+      {pendingEquip && (() => {
+        const eqCount = gearStock[pendingEquip.id] ?? 0
+        const eqExistingId = pendingEquip.slot === 'weapon' ? activeDraft?.weapon : activeDraft?.parts?.[pendingEquip.slot]
+        const eqAlreadyEquipped = eqExistingId === pendingEquip.id
+        const eqLocked = !canEquipSlot(pendingEquip.slot, activeDraft?.hero)
+        const eqInTray = trayGearSet.has(pendingEquip.id)
+        return (
         <div
           className="v2-inspect-backdrop"
           role="dialog"
@@ -2364,14 +2557,15 @@ export default function WorkshopV2({
           <div className="v2-equip-confirm-card">
             <div className="v2-equip-preview-wrap">
               <div className="collectible item-card v2-equip-preview-face" {...equipmentCardPrint(pendingEquip)}>
+                {eqCount > 1 && <span className="wv2-stack-badge is-gear-count">×{eqCount}</span>}
                 <EquipmentCardFace
                   item={pendingEquip}
-                  state={<>{pendingEquip.slot === 'weapon' ? 'Asekortti' : slotLabels[pendingEquip.slot]} <span>{gearStock[pendingEquip.id] ?? 0} kpl</span></>}
+                  state={pendingEquip.slot === 'weapon' ? 'Asekortti' : slotLabels[pendingEquip.slot]}
                 />
               </div>
             </div>
             <div className="v2-equip-confirm-info">
-              <h3>{pendingEquip.label}</h3>
+              <h3>{pendingEquip.label} {eqCount > 1 ? <small>(×{eqCount})</small> : null}</h3>
               <p className="v2-equip-confirm-target">
                 Kiinnitetään korttiin: <b>{activeCard?.name ?? 'Aktiivinen hahmo'}</b>
                 {curUpgradeLevel > 0 ? ` +${curUpgradeLevel}` : ''}
@@ -2385,7 +2579,17 @@ export default function WorkshopV2({
                   ))}
                 </div>
               )}
-              {replacingEquipItem ? (
+              {eqLocked ? (
+                <div className="v2-equip-warning" role="alert">
+                  <strong>🔒 Varustepaikka lukittu ({slotLabels[pendingEquip.slot]})</strong>
+                  <span>Päivitä hahmokorttia tai valitse korkeamman harvinaisuuden kortti kiinnittääksesi tämän.</span>
+                </div>
+              ) : eqAlreadyEquipped ? (
+                <div className="v2-equip-warning" role="status">
+                  <strong>✓ Jo kiinnitetty aktiiviseen korttiin</strong>
+                  <span>Voit silti hallita kortin sijaintia Korttipajan, Varaston ja Korttikansion välillä.</span>
+                </div>
+              ) : replacingEquipItem ? (
                 <div className="v2-equip-warning is-destroy" role="alert">
                   <strong>🔥 Korvaa kortin: {replacingEquipItem.label}</strong>
                   <span>
@@ -2401,9 +2605,19 @@ export default function WorkshopV2({
                 </div>
               )}
               <div className="v2-inspect-actions">
-                <button type="button" className={replacingEquipItem ? 'v2-btn-crimson' : 'v2-btn-gold'} disabled={busy} onClick={() => void confirmEquip(pendingEquip)}>
-                  {busy ? 'Kiinnitetään…' : replacingEquipItem ? '🔄 Korvaa & kiinnitä' : '✓ Kiinnitä korttiin'}
+                {!eqLocked && !eqAlreadyEquipped && (
+                  <button type="button" className={replacingEquipItem ? 'v2-btn-crimson' : 'v2-btn-gold'} disabled={busy} onClick={() => void confirmEquip(pendingEquip)}>
+                    {busy ? 'Kiinnitetään…' : replacingEquipItem ? '🔄 Korvaa & kiinnitä' : '✓ Kiinnitä korttiin'}
+                  </button>
+                )}
+                <button type="button" className={eqInTray ? 'v2-btn-gold' : 'v2-btn-obsidian'} onClick={() => toggleGearInWorkbench(pendingEquip)}>
+                  {eqInTray ? '📦 Poista Korttipajasta' : '⚒ Lähetä Korttipajaan'}
                 </button>
+                {eqCount > 0 && (
+                  <button type="button" className="v2-btn-obsidian" disabled={busy || !connected} onClick={() => void moveCardToBinder({ kind: 'deposit_gear', itemId: pendingEquip.id }, pendingEquip.label)}>
+                    📖 1 kpl kansioon
+                  </button>
+                )}
                 <button type="button" className="v2-btn-obsidian" disabled={busy} onClick={() => setPendingEquip(null)}>
                   Peruuta
                 </button>
@@ -2411,7 +2625,8 @@ export default function WorkshopV2({
             </div>
           </div>
         </div>
-      )}
+        )
+      })()}
     </div>
   )
 }

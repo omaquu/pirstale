@@ -1626,8 +1626,36 @@
 .v2-pocket-badge.is-dim { background: rgba(20, 16, 26, 0.86); color: #b5a99b; }
 
 .v2-binder-gear-face {
+  position: relative;
   width: 100% !important;
+  pointer-events: auto;
+  cursor: pointer;
+  transform-style: preserve-3d;
+  transform: perspective(600px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg));
+  transition: transform 0.14s ease-out, box-shadow 0.16s ease;
+  will-change: transform;
+}
+
+.v2-binder-gear-face[data-tilted="1"] {
+  transition: transform 0.04s linear;
+  box-shadow: 0 12px 24px rgba(0, 0, 0, 0.72), 0 0 18px rgba(246, 206, 112, 0.35);
+  z-index: 5;
+}
+
+.v2-binder-gear-face::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
   pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(circle at var(--mx, 50%) var(--my, 50%), rgba(255, 248, 220, 0.38) 0%, rgba(164, 128, 255, 0.14) 34%, transparent 66%);
+  transition: opacity 0.16s ease;
+  z-index: 4;
+}
+
+.v2-binder-gear-face[data-tilted="1"]::after {
+  opacity: 1;
 }
 
 .v2-pocket-btn {

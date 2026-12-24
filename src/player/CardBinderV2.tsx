@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { assembleCard, type PracticeTable } from '../cards/card'
 import { collection, freshCondition, itemTier, slotLabels, starterDraft, weaponCards } from '../cards/equipment.mjs'
 import { tiers } from '../cards/heroes.mjs'
@@ -9,6 +9,7 @@ import { EquipmentCardFace, equipmentCardPrint, type EquipmentItem } from '../vi
 import { MiniHeroCard } from '../viewer/HeroCard'
 import { playerSession } from './account'
 import { BinderPageFlip3D, playBinderPageFlipSound } from './BinderPageFlip3D'
+import { addGearToWorkshop, addHeroesToWorkshop } from './workshopTray'
 
 const basePath = import.meta.env.BASE_URL
 const SERIES_ORDER: SeriesId[] = ['usvavala', 'weapons', 'equipment']
@@ -19,6 +20,28 @@ type StatusFilter = 'all' | 'in_binder' | 'available' | 'missing'
 const tierIndexOf = (tierId: string) => Math.max(0, tiers.findIndex((t) => t.id === tierId))
 const PER_PAGE = 12 // 4x3 collector sleeves per page (double capacity!)
 const CARDS_PER_SPREAD = PER_PAGE * 2 // 24 cards per 2-page spread
+
+function onGearTiltMove(event: ReactPointerEvent<HTMLDivElement>) {
+  const el = event.currentTarget
+  const r = el.getBoundingClientRect()
+  if (r.width <= 0 || r.height <= 0) return
+  const x = (event.clientX - r.left) / r.width
+  const y = (event.clientY - r.top) / r.height
+  const dx = Math.max(-0.5, Math.min(0.5, x - 0.5))
+  const dy = Math.max(-0.5, Math.min(0.5, y - 0.5))
+  el.style.setProperty('--tilt-x', `${(-dy * 16).toFixed(2)}deg`)
+  el.style.setProperty('--tilt-y', `${(dx * 22).toFixed(2)}deg`)
+  el.style.setProperty('--mx', `${(x * 100).toFixed(1)}%`)
+  el.style.setProperty('--my', `${(y * 100).toFixed(1)}%`)
+  el.dataset.tilted = '1'
+}
+
+function onGearTiltReset(event: ReactPointerEvent<HTMLDivElement>) {
+  const el = event.currentTarget
+  el.style.setProperty('--tilt-x', '0deg')
+  el.style.setProperty('--tilt-y', '0deg')
+  delete el.dataset.tilted
+}
 
 export default function CardBinderV2({
   profileId,
@@ -106,6 +129,7 @@ export default function CardBinderV2({
       | { kind: 'withdraw_hero'; heroId: string }
       | { kind: 'deposit_gear'; itemId: string }
       | { kind: 'withdraw_gear'; itemId: string },
+    sendToWorkshop = false,
   ) {
     if (busyKey || !connected || requiresLogin) return
     setBusyKey(key)
@@ -122,8 +146,18 @@ export default function CardBinderV2({
         setNotice(body?.error ?? 'Kortin siirto epäonnistui.')
       } else {
         onTableChange?.(body)
+        if (sendToWorkshop) {
+          if (payload.kind === 'withdraw_hero') addHeroesToWorkshop(profileId, [payload.heroId])
+          else if (payload.kind === 'withdraw_gear') addGearToWorkshop(profileId, payload.itemId)
+        }
         const name = body.binderResult?.name ?? 'Kortti'
-        setNotice(payload.kind.startsWith('deposit') ? `📖 ${name} lisätty korttikansioon.` : `📥 ${name} palautettu varastoon.`)
+        setNotice(
+          payload.kind.startsWith('deposit')
+            ? `📖 ${name} lisätty korttikansioon.`
+            : sendToWorkshop
+              ? `⚒ ${name} siirretty Korttipajaan.`
+              : `📥 ${name} palautettu varastoon.`,
+        )
         window.dispatchEvent(new Event('pirstale:inventory'))
       }
     } catch {
@@ -254,7 +288,13 @@ export default function CardBinderV2({
             {slot.kind === 'hero' ? (
               <MiniHeroCard card={slot.card} active={false} disabled />
             ) : (
-              <div className="collectible item-card v2-binder-gear-face" {...equipmentCardPrint(slot.item)}>
+              <div
+                className="collectible item-card v2-binder-gear-face"
+                {...equipmentCardPrint(slot.item)}
+                onPointerMove={onGearTiltMove}
+                onPointerLeave={onGearTiltReset}
+                onPointerCancel={onGearTiltReset}
+              >
                 <EquipmentCardFace item={slot.item} state={slotLabels[slot.item.slot]} />
               </div>
             )}
@@ -283,19 +323,36 @@ export default function CardBinderV2({
                 </button>
               )}
               {collected && (
-                <button
-                  type="button"
-                  className="v2-pocket-btn"
-                  disabled={requiresLogin || isBusy || !connected}
-                  onClick={() => void mutateBinder(
-                    slot.id,
-                    slot.kind === 'hero'
-                      ? { kind: 'withdraw_hero', heroId: slot.binderHeroId! }
-                      : { kind: 'withdraw_gear', itemId: slot.id },
-                  )}
-                >
-                  → Varastoon
-                </button>
+                <>
+                  <button
+                    type="button"
+                    className="v2-pocket-btn"
+                    disabled={requiresLogin || isBusy || !connected}
+                    onClick={() => void mutateBinder(
+                      slot.id,
+                      slot.kind === 'hero'
+                        ? { kind: 'withdraw_hero', heroId: slot.binderHeroId! }
+                        : { kind: 'withdraw_gear', itemId: slot.id },
+                      false,
+                    )}
+                  >
+                    📦 Varastoon
+                  </button>
+                  <button
+                    type="button"
+                    className="v2-pocket-btn is-gold"
+                    disabled={requiresLogin || isBusy || !connected}
+                    onClick={() => void mutateBinder(
+                      slot.id,
+                      slot.kind === 'hero'
+                        ? { kind: 'withdraw_hero', heroId: slot.binderHeroId! }
+                        : { kind: 'withdraw_gear', itemId: slot.id },
+                      true,
+                    )}
+                  >
+                    ⚒ Korttipajaan
+                  </button>
+                </>
               )}
             </>
           )}

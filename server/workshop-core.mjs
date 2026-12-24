@@ -4231,7 +4231,7 @@ export function createWorkshopEngine({
       const nextGold = roundGold(Math.max(0, currentGold - cost))
       const roll = Math.random() * 100
       const succeeded = roll < chance
-      const rolledStats = succeeded ? rollUpgradeStatGain(target.hero) : null
+      const rolledStats = succeeded ? rollUpgradeStatGain(target.hero, Math.random, sacrifice.hero) : null
       const slotName = unlockedSlot ? slotLabels[unlockedSlot] : null
       const remainingHeroes = profile.heroes.filter((r) => r.hero.id !== input.sacrificeId)
       const nextActive = profile.active === input.sacrificeId ? input.targetId : profile.active
@@ -4297,7 +4297,7 @@ export function createWorkshopEngine({
       const newLevel = succeeded ? nextStep : prevLevel
       const slotName = pending.unlockedSlotLabel ?? (pending.unlockedSlot ? slotLabels[pending.unlockedSlot] : null)
 
-      const rolledStats = succeeded ? (pending.rolledStats ?? rollUpgradeStatGain({ tier: pending.baseTier, affinity: 'Taikuri' })) : null
+      const rolledStats = succeeded ? (pending.rolledStats ?? rollUpgradeStatGain({ tier: pending.baseTier, affinity: 'Taikuri' }, Math.random, pending.sacrificeSnapshot?.hero)) : null
       const updatedHeroes = profile.heroes.map((r) => {
         if (r.hero.id !== pending.targetId || !succeeded) return r
         const nextHero = {

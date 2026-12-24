@@ -1,8 +1,8 @@
 import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { packArt } from '../cards/artUrls'
 import { assembleCard, elements, type PracticeTable } from '../cards/card'
-import { allConsumables, cardStats, heroUpgradeLevel, itemPerkText, itemTier, maxGearSlotsForTier, slotLabels, slots, starterDraft } from '../cards/equipment.mjs'
-import { tiers } from '../cards/heroes.mjs'
+import { allConsumables, cardStats, heroPowerScore, heroUpgradeLevel, itemPerkText, itemTier, maxGearSlotsForTier, slotLabels, slots, starterDraft } from '../cards/equipment.mjs'
+import { heroAffinityOf, heroRoles, tiers } from '../cards/heroes.mjs'
 import { availableHeroPacks, findHeroPack, heroPacks } from '../cards/heroPacks.mjs'
 import { releasedPack } from '../cards/packRelease.mjs'
 import { isBrowserLocalTable, workshopFetch } from '../cards/practice'
@@ -17,8 +17,9 @@ import { boosterPacks, equipmentPack, findShopPack, packContents } from './tradi
 
 type HeroRow = NonNullable<PracticeTable['heroes']>[number]
 type VaultTab = 'heroes' | 'gear' | 'packs'
+type VaultViewMode = 'tables' | 'grid'
 type HeroFilter = 'all' | 'upgraded' | 'base'
-type SortMode = 'default' | 'rarity' | 'name' | 'hp' | 'attack'
+type SortMode = 'default' | 'power' | 'rarity' | 'name' | 'hp' | 'attack' | 'shield'
 
 function onShelfCardParallaxMove(e: ReactPointerEvent<HTMLElement>) {
   const el = e.currentTarget
@@ -80,12 +81,14 @@ export default function VaultV2({
     setLocalSection(next)
     onSection?.(next)
   }
+  const [viewMode, setViewMode] = useState<VaultViewMode>('tables')
   const [heroFilter, setHeroFilter] = useState<HeroFilter>('all')
   const [rarityFilter, setRarityFilter] = useState<string>('all')
+  const [roleFilter, setRoleFilter] = useState<string>('all')
   const [elementFilter, setElementFilter] = useState<string>('all')
   const [gearSlotFilter, setGearSlotFilter] = useState<string>('all')
   const [search, setSearch] = useState('')
-  const [sortBy, setSortBy] = useState<SortMode>('default')
+  const [sortBy, setSortBy] = useState<SortMode>('power')
   const [openTarget, setOpenTarget] = useState<OwnedPackEntry | null>(null)
   const [opening, setOpening] = useState(false)
   const [notice, setNotice] = useState('')
@@ -106,10 +109,11 @@ export default function VaultV2({
     el.scrollBy({ left: dir * delta, behavior: 'smooth' })
   }
 
-  const hasActiveFilters = Boolean(search.trim() || rarityFilter !== 'all' || elementFilter !== 'all' || gearSlotFilter !== 'all' || heroFilter !== 'all')
+  const hasActiveFilters = Boolean(search.trim() || rarityFilter !== 'all' || roleFilter !== 'all' || elementFilter !== 'all' || gearSlotFilter !== 'all' || heroFilter !== 'all')
   const clearFilters = () => {
     setHeroFilter('all')
     setRarityFilter('all')
+    setRoleFilter('all')
     setElementFilter('all')
     setGearSlotFilter('all')
     setSearch('')
@@ -121,45 +125,65 @@ export default function VaultV2({
   const personalChests = table?.personalChests ?? 0
   const showStarter = !requiresLogin && table && heroes.length === 0 && table.starterChestClaimed === false
 
-  // Split heroes into Equipped/Upgraded showcase vs Stacked Base cards (with rarity, element & text filters)
-  const { equippedHeroes, baseStacks } = useMemo(() => {
+  // Split heroes into Equipped/Upgraded showcase vs Stacked Base cards + flat sorted list for All-Cards Grid view
+  const { equippedHeroes, baseStacks, allFilteredHeroes } = useMemo(() => {
     const q = search.trim().toLowerCase()
-    const equipped: { row: HeroRow; eqCount: number; upLvl: number; active: boolean }[] = []
-    const baseMap = new Map<string, { key: string; rep: HeroRow; count: number; hasActive: boolean }>()
+    const equipped: { row: HeroRow; eqCount: number; upLvl: number; active: boolean; power: number }[] = []
+    const baseMap = new Map<string, { key: string; rep: HeroRow; count: number; hasActive: boolean; power: number }>()
+    const allRows: { row: HeroRow; eqCount: number; upLvl: number; active: boolean; power: number }[] = []
 
     for (const row of heroes) {
-      if (q && !row.hero.name.toLowerCase().includes(q)) continue
+      const affinity = heroAffinityOf(row.hero)
       const rowTierId = tiers[row.hero.tier]?.id ?? 'common'
+      const tierLabel = tiers[row.hero.tier]?.label ?? ''
+      if (q && !row.hero.name.toLowerCase().includes(q) && !affinity.toLowerCase().includes(q) && !tierLabel.toLowerCase().includes(q)) continue
       if (rarityFilter !== 'all' && rowTierId !== rarityFilter) continue
-      if (elementFilter !== 'all' && row.hero.affinity !== elementFilter) continue
+      if (roleFilter !== 'all' && affinity !== roleFilter) continue
+      if (elementFilter !== 'all') {
+        const cardEl = cardStats(row.draft).element
+        if (cardEl !== elementFilter) continue
+      }
       const eqCount = heroEquippedCount(row.draft)
       const upLvl = heroUpgradeLevel(row.hero)
       const active = row.hero.id === activeHeroId
-      if (eqCount > 0 || upLvl > 0) {
-        equipped.push({ row, eqCount, upLvl, active })
+      const power = heroPowerScore(row.draft)
+      const isUpOrEq = eqCount > 0 || upLvl > 0
+
+      if (heroFilter === 'all' || (heroFilter === 'upgraded' && isUpOrEq) || (heroFilter === 'base' && !isUpOrEq)) {
+        allRows.push({ row, eqCount, upLvl, active, power })
+      }
+      if (isUpOrEq) {
+        equipped.push({ row, eqCount, upLvl, active, power })
       } else {
-        const key = `${row.hero.name}|${row.hero.tier}|${row.hero.affinity}|${row.hero.packId ?? ''}`
+        const key = `${row.hero.name}|${row.hero.tier}|${affinity}|${row.hero.packId ?? ''}`
         const ex = baseMap.get(key)
         if (ex) {
           ex.count += 1
-          if (active) { ex.hasActive = true; ex.rep = row }
+          if (active || (!ex.hasActive && power > ex.power)) {
+            if (active) ex.hasActive = true
+            ex.rep = row
+            ex.power = power
+          }
         } else {
-          baseMap.set(key, { key, rep: row, count: 1, hasActive: active })
+          baseMap.set(key, { key, rep: row, count: 1, hasActive: active, power })
         }
       }
     }
 
     const sortHero = (a: HeroRow, b: HeroRow) => {
-      if (sortBy === 'rarity') return b.hero.tier - a.hero.tier || a.hero.name.localeCompare(b.hero.name, 'fi')
+      if (sortBy === 'power') return heroPowerScore(b.draft) - heroPowerScore(a.draft) || b.hero.tier - a.hero.tier
+      if (sortBy === 'rarity') return b.hero.tier - a.hero.tier || heroPowerScore(b.draft) - heroPowerScore(a.draft) || a.hero.name.localeCompare(b.hero.name, 'fi')
       if (sortBy === 'name') return a.hero.name.localeCompare(b.hero.name, 'fi')
       if (sortBy === 'hp') return cardStats(b.draft).vitality - cardStats(a.draft).vitality || b.hero.tier - a.hero.tier
       if (sortBy === 'attack') return cardStats(b.draft).attack - cardStats(a.draft).attack || b.hero.tier - a.hero.tier
-      return b.hero.tier - a.hero.tier || a.hero.name.localeCompare(b.hero.name, 'fi')
+      if (sortBy === 'shield') return cardStats(b.draft).shield - cardStats(a.draft).shield || b.hero.tier - a.hero.tier
+      return b.hero.tier - a.hero.tier || heroPowerScore(b.draft) - heroPowerScore(a.draft) || a.hero.name.localeCompare(b.hero.name, 'fi')
     }
     equipped.sort((a, b) => (b.active ? 1 : 0) - (a.active ? 1 : 0) || sortHero(a.row, b.row))
     const stacks = Array.from(baseMap.values()).sort((a, b) => (b.hasActive ? 1 : 0) - (a.hasActive ? 1 : 0) || sortHero(a.rep, b.rep))
-    return { equippedHeroes: equipped, baseStacks: stacks }
-  }, [heroes, activeHeroId, search, rarityFilter, elementFilter, sortBy])
+    allRows.sort((a, b) => sortHero(a.row, b.row))
+    return { equippedHeroes: equipped, baseStacks: stacks, allFilteredHeroes: allRows }
+  }, [heroes, activeHeroId, search, rarityFilter, roleFilter, elementFilter, heroFilter, sortBy])
 
   const countGear = (id: string) => (table?.browserCardsImported ? 0 : save.copies[id] ?? 0) + (table?.gearStock?.[id] ?? 0)
   const gearList = useMemo(() => {
@@ -359,7 +383,48 @@ export default function VaultV2({
       {notice && <div className="v2-vault-notice" role="status">{notice}</div>}
 
       <div className="v2-vault-stage">
-        {section === 'heroes' && (
+        {section === 'heroes' && viewMode === 'grid' && (
+          <section className="v2-vault-glass-panel is-all-heroes">
+            <div className="v2-vault-all-head">
+              <strong>Kaikki hahmokortit ({allFilteredHeroes.length})</strong>
+              <small>Järjestetty valitun lajittelun mukaan · Klikkaa korttia tarkastellaksesi tai siirtääksesi kansioon</small>
+            </div>
+            {allFilteredHeroes.length === 0 ? (
+              <p className="v2-vault-empty-shelf">Ei hahmokortteja tällä suodattimella.</p>
+            ) : (
+              <div className="v2-vault-all-grid">
+                {allFilteredHeroes.map(({ row, eqCount, upLvl, active, power }) => {
+                  const card = assembleCard(row.draft, row.condition)
+                  return (
+                    <button
+                      key={row.hero.id}
+                      type="button"
+                      className={`v2-vault-all-card ${active ? 'is-active' : ''}`}
+                      onPointerMove={onShelfCardParallaxMove}
+                      onPointerLeave={onShelfCardParallaxLeave}
+                      onClick={() => setInspectCard({ kind: 'hero', row, count: 1, active })}
+                    >
+                      <div className="v2-vault-all-badges">
+                        <span className="v2-vault-power-pill">⚡ {power}</span>
+                        {upLvl > 0 && <span className="v2-vault-up-pill">+{upLvl}</span>}
+                        {eqCount > 0 && <span className="v2-vault-eq-pill">⚔ {eqCount}</span>}
+                      </div>
+                      <div className="v2-vault-all-face v2-parallax-card">
+                        <MiniHeroCard card={card} active={false} disabled />
+                        <span className="v2-parallax-glare" aria-hidden="true" />
+                      </div>
+                      <span className="v2-vault-brass-name">
+                        {active ? '★ ' : ''}{row.hero.name}{upLvl > 0 ? ` +${upLvl}` : ''}
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+          </section>
+        )}
+
+        {section === 'heroes' && viewMode === 'tables' && (
           <div className="v2-vault-tables">
             {showEquipped && (
               <section className="v2-vault-table is-equipped">
@@ -539,11 +604,23 @@ export default function VaultV2({
 
         <div className="v2-vault-dock-filters">
           {section === 'heroes' && (
-            <div className="v2-vault-subfilters">
-              <button type="button" className={heroFilter === 'all' ? 'is-active' : ''} onClick={() => setHeroFilter('all')}>Kaikki</button>
-              <button type="button" className={heroFilter === 'upgraded' ? 'is-active' : ''} onClick={() => setHeroFilter('upgraded')}>Varustetut</button>
-              <button type="button" className={heroFilter === 'base' ? 'is-active' : ''} onClick={() => setHeroFilter('base')}>Peruskortit</button>
-            </div>
+            <>
+              <div className="v2-vault-subfilters" role="group" aria-label="Näkymä">
+                <button type="button" className={viewMode === 'tables' ? 'is-active' : ''} onClick={() => setViewMode('tables')}>🏛 Pöydät</button>
+                <button type="button" className={viewMode === 'grid' ? 'is-active' : ''} onClick={() => setViewMode('grid')}>📋 Kaikki kortit</button>
+              </div>
+              <div className="v2-vault-subfilters">
+                <button type="button" className={heroFilter === 'all' ? 'is-active' : ''} onClick={() => setHeroFilter('all')}>Kaikki</button>
+                <button type="button" className={heroFilter === 'upgraded' ? 'is-active' : ''} onClick={() => setHeroFilter('upgraded')}>Varustetut</button>
+                <button type="button" className={heroFilter === 'base' ? 'is-active' : ''} onClick={() => setHeroFilter('base')}>Peruskortit</button>
+              </div>
+              <select className="v2-vault-sort" aria-label="Suodata roolin mukaan" value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)}>
+                <option value="all">Kaikki roolit</option>
+                {heroRoles.map((r) => (
+                  <option key={r} value={r}>{r}</option>
+                ))}
+              </select>
+            </>
           )}
           {section === 'gear' && (
             <select className="v2-vault-sort" aria-label="Suodata paikan mukaan" value={gearSlotFilter} onChange={(e) => setGearSlotFilter(e.target.value)}>
@@ -573,16 +650,18 @@ export default function VaultV2({
           <input
             type="search"
             className="v2-vault-search"
-            placeholder="🔍 Hae..."
+            placeholder="🔍 Hae korttia..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
           <select className="v2-vault-sort" value={sortBy} onChange={(e) => setSortBy(e.target.value as SortMode)}>
-            <option value="default">Järjestä: Oletus</option>
+            {section === 'heroes' && <option value="power">Järjestä: Voima (korkein)</option>}
             <option value="rarity">Harvinaisuus</option>
             <option value="name">Nimi</option>
             {section === 'heroes' && <option value="hp">HP (korkein)</option>}
             {section === 'heroes' && <option value="attack">Hyökkäys (korkein)</option>}
+            {section === 'heroes' && <option value="shield">Suoja (korkein)</option>}
+            <option value="default">Oletus</option>
           </select>
           {hasActiveFilters && (
             <button type="button" className="v2-vault-reset-btn" onClick={clearFilters}>

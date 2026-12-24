@@ -479,4 +479,18 @@ export function cardStats(draft, rules = getCatalogRules()) {
   return stats
 }
 
+/** Composite combat power rating for sorting & comparing hero cards in Korttipaja and Varasto. */
+export function heroPowerScore(draft, rules = getCatalogRules()) {
+  const s = cardStats(draft, rules)
+  return Math.round(
+    (s.vitality ?? 0) * 0.65
+    + (s.attack ?? 0) * 3.2
+    + (s.shield ?? 0) * 2.8
+    + (s.speed ?? 0) * 2.2
+    + (s.guaranteedCritical ? 95 : (s.critical ?? 0)) * 1.15
+    + (s.heal ?? 0) * 2.4
+    + (s.doubleAttack ?? 0) * 1.2
+  )
+}
+
 export const practiceMaxHealth = 100

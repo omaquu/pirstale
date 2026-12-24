@@ -334,46 +334,124 @@ const APEX_TIER_BONUSES = {
   5: { attack: 16, shield: 10, vitality: 44, critical: 13, speed: 3, heal: 6 },
 }
 
-export function upgradeStatRangesFor(hero = starterHero) {
+// Role-based stat roll weights (0.5 = uniform; >0.5 favors higher rolls, <0.5 favors lower rolls).
+// Sacrificing a card with strong rolled stats / prefix / suffix shifts these probabilities toward the sacrificed card's stats!
+const ROLE_UPGRADE_WEIGHTS = {
+  Tankki: { vitality: 0.74, shield: 0.80, attack: 0.42, critical: 0.34, speed: 0.36, heal: 0.14 },
+  'Lähitaistelija': { vitality: 0.62, shield: 0.54, attack: 0.76, critical: 0.56, speed: 0.52, heal: 0.14 },
+  Jousiampuja: { vitality: 0.44, shield: 0.34, attack: 0.64, critical: 0.80, speed: 0.76, heal: 0.14 },
+  Taikuri: { vitality: 0.46, shield: 0.36, attack: 0.78, critical: 0.68, speed: 0.56, heal: 0.22 },
+  Parantaja: { vitality: 0.62, shield: 0.58, attack: 0.36, critical: 0.34, speed: 0.52, heal: 0.82 },
+}
+
+/**
+ * @param {typeof starterHero} [hero]
+ * @param {typeof starterHero | null} [sacrificeHero]
+ */
+export function computeUpgradeBias(hero = starterHero, sacrificeHero = null) {
+  const role = heroAffinityOf(hero)
+  const baseWeights = ROLE_UPGRADE_WEIGHTS[role] ?? ROLE_UPGRADE_WEIGHTS.Taikuri
+  const weights = { ...baseWeights }
+  const sacrificeShifts = { vitality: 0, attack: 0, shield: 0, critical: 0, speed: 0, heal: 0 }
+
+  if (sacrificeHero && typeof sacrificeHero === 'object') {
+    const addShift = (stat, delta) => {
+      if (!stat || !(stat in sacrificeShifts) || delta <= 0) return
+      sacrificeShifts[stat] += delta
+    }
+    const pref = prefixes[sacrificeHero.prefix]
+    if (pref?.stat) addShift(pref.stat, pref.stat === 'heal' ? 0.24 : 0.16)
+    const suff = suffixes[sacrificeHero.suffix]
+    if (suff?.stat) addShift(suff.stat, suff.stat === 'heal' ? 0.30 : 0.16)
+    if (sacrificeHero.skill === 'aura') addShift('shield', 0.14)
+    if (sacrificeHero.skill === 'nova') addShift('attack', 0.14)
+
+    const sacUp = heroUpgradeBonus(sacrificeHero)
+    if (sacUp.heal > 0) addShift('heal', Math.min(0.55, sacUp.heal * 0.28))
+    if (sacUp.shield > 0) addShift('shield', Math.min(0.38, sacUp.shield * 0.12))
+    if (sacUp.attack > 0) addShift('attack', Math.min(0.38, sacUp.attack * 0.10))
+    if (sacUp.vitality > 0) addShift('vitality', Math.min(0.34, sacUp.vitality * 0.032))
+    if (sacUp.critical > 0) addShift('critical', Math.min(0.38, sacUp.critical * 0.10))
+    if (sacUp.speed > 0) addShift('speed', Math.min(0.38, sacUp.speed * 0.22))
+
+    for (const k of Object.keys(weights)) {
+      if (sacrificeShifts[k] > 0) {
+        weights[k] = Math.max(0.08, Math.min(0.94, weights[k] + sacrificeShifts[k]))
+      }
+    }
+  }
+
+  return { role, weights, baseWeights, sacrificeShifts }
+}
+
+/**
+ * @param {typeof starterHero} [hero]
+ * @param {typeof starterHero | null} [sacrificeHero]
+ */
+export function upgradeStatRangesFor(hero = starterHero, sacrificeHero = null) {
   const baseTier = Number(hero?.tier ?? 0)
   const cfg = UPGRADE_STAT_RANGES[baseTier]
   if (!cfg) return null
   const isHealer = heroAffinityOf(hero) === 'Parantaja'
+  const bias = computeUpgradeBias(hero, sacrificeHero)
+  const expandedHeal = isHealer || bias.weights.heal >= 0.34
   return {
     vitality: cfg.vitality,
     attack: cfg.attack,
     shield: cfg.shield,
     critical: cfg.critical,
     speed: cfg.speed,
-    heal: isHealer ? cfg.heal : [0, 1],
+    heal: expandedHeal ? [0, Math.max(2, cfg.heal[1])] : [0, 1],
+    role: bias.role,
+    weights: bias.weights,
+    sacrificeShifts: bias.sacrificeShifts,
   }
 }
 
-function randInt(min, max, random) {
-  return min + Math.floor(random() * (max - min + 1))
+function biasedRandInt(min, max, bias, random) {
+  if (max <= min) return min
+  const b = Math.max(0.08, Math.min(0.94, Number(bias) || 0.5))
+  const exp = (1 - b) / b
+  const r = Math.max(0, Math.min(0.9999999, random()))
+  const u = Math.pow(r, exp)
+  return min + Math.floor(u * (max - min + 1))
 }
 
-/** Roll dynamic RPG stat gains for a single successful upgrade step (allowing e.g. +3 atk, +0 shield, +0% crit, +6 HP). */
-export function rollUpgradeStatGain(hero = starterHero, random = Math.random) {
+/**
+ * Roll dynamic RPG stat gains for a single successful upgrade step — role-weighted and influenced by the sacrificed card's stats!
+ * @param {typeof starterHero} [hero]
+ * @param {() => number} [random]
+ * @param {typeof starterHero | null} [sacrificeHero]
+ */
+export function rollUpgradeStatGain(hero = starterHero, random = Math.random, sacrificeHero = null) {
   const baseTier = Number(hero?.tier ?? 0)
   const cfg = UPGRADE_STAT_RANGES[baseTier]
   if (!cfg) return { attack: 0, shield: 0, vitality: 0, critical: 0, speed: 0, heal: 0 }
   const isHealer = heroAffinityOf(hero) === 'Parantaja'
+  const { weights } = computeUpgradeBias(hero, sacrificeHero)
 
-  const vitality = randInt(cfg.vitality[0], cfg.vitality[1], random)
-  let attack = randInt(cfg.attack[0], cfg.attack[1], random)
-  const shield = randInt(cfg.shield[0], cfg.shield[1], random)
-  const critical = randInt(cfg.critical[0], cfg.critical[1], random)
-  const speed = random() < cfg.speedChance ? randInt(Math.max(1, cfg.speed[0]), cfg.speed[1], random) : 0
-  const heal = isHealer
-    ? randInt(cfg.heal[0], cfg.heal[1], random)
-    : (random() < cfg.nonHealerHealChance ? 1 : 0)
+  const vitality = biasedRandInt(cfg.vitality[0], cfg.vitality[1], weights.vitality, random)
+  const attack = biasedRandInt(cfg.attack[0], cfg.attack[1], weights.attack, random)
+  const shield = biasedRandInt(cfg.shield[0], cfg.shield[1], weights.shield, random)
+  const critical = biasedRandInt(cfg.critical[0], cfg.critical[1], weights.critical, random)
+  const speedChance = Math.max(0.15, Math.min(0.96, cfg.speedChance * (weights.speed / 0.5)))
+  const speed = random() < speedChance
+    ? biasedRandInt(Math.max(1, cfg.speed[0]), cfg.speed[1], weights.speed, random)
+    : 0
+  const expandedHeal = isHealer || weights.heal >= 0.34
+  const heal = expandedHeal
+    ? biasedRandInt(isHealer ? cfg.heal[0] : 0, Math.max(2, cfg.heal[1]), weights.heal, random)
+    : (random() < Math.max(cfg.nonHealerHealChance, weights.heal) ? 1 : 0)
 
-  // Guarantee at least one non-HP combat stat rolls > 0 so a successful forge never feels empty
-  if (attack === 0 && shield === 0 && critical === 0 && speed === 0 && heal === 0) {
-    attack = Math.max(1, Math.min(cfg.attack[1], 1))
+  const out = { attack, shield, vitality, critical, speed, heal }
+  // Guarantee at least one non-HP combat stat rolls > 0, favoring the hero's strongest weighted stat
+  if (out.attack === 0 && out.shield === 0 && out.critical === 0 && out.speed === 0 && out.heal === 0) {
+    const combatKeys = ['shield', 'attack', 'critical', 'heal', 'speed']
+    combatKeys.sort((a, b) => weights[b] - weights[a])
+    const topKey = combatKeys[0]
+    out[topKey] = 1
   }
-  return { attack, shield, vitality, critical, speed, heal }
+  return out
 }
 
 export function addUpgradeStats(prev, gain) {

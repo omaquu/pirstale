@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { assembleCard, type PracticeTable } from '../cards/card'
+import { assembleCard, elements, type PracticeTable } from '../cards/card'
 import type { CardStatDeltas } from '../cards/face'
 import {
   allConsumables,
@@ -12,7 +12,9 @@ import {
   freshCondition,
   GOLD_REPAIR_PER_USE,
   GOLD_SHOP_PER_USE,
+  heroPowerScore,
   heroUpgradeLevel,
+  itemTier,
   maxGearSlotsForTier,
   maxUpgradeLevelForTier,
   maxUsesForTier,
@@ -27,7 +29,7 @@ import {
   weaponCards,
   type Draft,
 } from '../cards/equipment.mjs'
-import { addUpgradeStats, tiers, upgradeStatRangesFor } from '../cards/heroes.mjs'
+import { addUpgradeStats, heroAffinityOf, heroRoles, heroTraits, tiers, upgradeStatRangesFor } from '../cards/heroes.mjs'
 import { isBrowserLocalTable, workshopFetch } from '../cards/practice'
 import { isTwitchExtension } from '../cards/twitch'
 import { playerSession } from '../player/account'
@@ -42,7 +44,8 @@ const basePath = import.meta.env.BASE_URL
 type SubTab = 'workshop' | 'fusion' | 'collection'
 type CatalogFilter = 'all' | 'heroes' | 'weapons' | 'gear'
 type SlotFilter = 'all' | 'weapon' | (typeof slots)[number]
-type SortMode = 'default' | 'rarity' | 'name' | 'uses'
+type SortMode = 'default' | 'power' | 'rarity' | 'name' | 'uses'
+type GroupSortMode = 'power' | 'upgrade' | 'hp' | 'attack' | 'shield' | 'heal'
 
 type UpgradeOutcome = {
   succeeded: boolean
@@ -70,7 +73,13 @@ export default function WorkshopV2({
   const [subTab, setSubTab] = useState<SubTab>('workshop')
   const [filter, setFilter] = useState<CatalogFilter>('all')
   const [slotFilter, setSlotFilter] = useState<SlotFilter>('all')
+  const [searchQuery, setSearchQuery] = useState<string>('')
+  const [rarityFilter, setRarityFilter] = useState<string>('all')
+  const [roleFilter, setRoleFilter] = useState<string>('all')
+  const [elementFilter, setElementFilter] = useState<string>('all')
   const [sortBy, setSortBy] = useState<SortMode>('default')
+  const [groupModal, setGroupModal] = useState<{ name: string; tier: number } | null>(null)
+  const [groupSortBy, setGroupSortBy] = useState<GroupSortMode>('power')
   const [sacrificeId, setSacrificeId] = useState<string>('')
   const [repairSacId, setRepairSacId] = useState<string>('')
   const [repairAmount, setRepairAmount] = useState(1)
@@ -229,7 +238,7 @@ export default function WorkshopV2({
   const nextUpgradeStep = curUpgradeLevel + 1
   const upgradeCost = upgradeSlotCostCoins(nextUpgradeStep)
   const chanceRange = canUpgradeMore ? upgradeChanceRange(baseTier, nextUpgradeStep) : { base: 0, min: 0, max: 0, spread: 0 }
-  const statRanges = activeRow && canUpgradeMore ? upgradeStatRangesFor(activeRow.hero) : null
+  const statRanges = activeRow && canUpgradeMore ? upgradeStatRangesFor(activeRow.hero, selectedSacrifice?.hero ?? null) : null
 
   // Variable-speed dynamic timing bar: shifts organically between slow 1%-by-1% creep, medium drift,
   // and fast surges across [chanceRange.min, chanceRange.max]; clicking "Yhdistä kortit" locks on the EXACT percentage!
@@ -361,9 +370,36 @@ export default function WorkshopV2({
   const freeWeapons = useMemo(() => weaponCards.filter((w) => (gearStock[w.id] ?? 0) > 0), [gearStock])
   const freeGear = useMemo(() => collection.filter((g) => (gearStock[g.id] ?? 0) > 0), [gearStock])
 
+  const hasCatalogFilters = Boolean(searchQuery.trim() || rarityFilter !== 'all' || roleFilter !== 'all' || elementFilter !== 'all' || slotFilter !== 'all')
+  const clearCatalogFilters = () => {
+    setSearchQuery('')
+    setRarityFilter('all')
+    setRoleFilter('all')
+    setElementFilter('all')
+    setSlotFilter('all')
+  }
+
+  const heroEquippedCount = (draft: Draft) => (draft.weapon ? 1 : 0) + Object.values(draft.parts ?? {}).filter(Boolean).length
+
   const sortedHeroes = useMemo(() => {
-    const list = [...heroes]
-    if (sortBy === 'rarity') list.sort((a, b) => b.hero.tier - a.hero.tier || a.hero.name.localeCompare(b.hero.name, 'fi'))
+    const q = searchQuery.trim().toLowerCase()
+    const list = heroes.filter((row) => {
+      const aff = heroAffinityOf(row.hero)
+      const tierObj = tiers[row.hero.tier] ?? tiers[0]
+      if (rarityFilter !== 'all' && tierObj.id !== rarityFilter) return false
+      if (roleFilter !== 'all' && aff !== roleFilter) return false
+      if (elementFilter !== 'all') {
+        const elId = cardStats(row.draft).element
+        if (elId !== elementFilter) return false
+      }
+      if (q) {
+        const hay = `${row.hero.name} ${tierObj.label} ${aff} ${heroTraits(row.hero).join(' ')}`.toLowerCase()
+        if (!hay.includes(q)) return false
+      }
+      return true
+    })
+    if (sortBy === 'power') list.sort((a, b) => heroPowerScore(b.draft) - heroPowerScore(a.draft) || b.hero.tier - a.hero.tier)
+    else if (sortBy === 'rarity') list.sort((a, b) => b.hero.tier - a.hero.tier || heroPowerScore(b.draft) - heroPowerScore(a.draft) || a.hero.name.localeCompare(b.hero.name, 'fi'))
     else if (sortBy === 'name') list.sort((a, b) => a.hero.name.localeCompare(b.hero.name, 'fi'))
     else if (sortBy === 'uses') {
       list.sort((a, b) => {
@@ -372,7 +408,7 @@ export default function WorkshopV2({
         return bu - au
       })
     } else {
-      // Default: matching upgrade candidates first so crafting feels effortless!
+      // Default: matching upgrade candidates first, then active, then highest tier & power!
       const candIds = new Set(upgradeCandidates.map((c) => c.hero.id))
       list.sort((a, b) => {
         const aC = candIds.has(a.hero.id) ? 1 : 0
@@ -381,14 +417,77 @@ export default function WorkshopV2({
         const aAct = a.hero.id === activeHeroId ? 1 : 0
         const bAct = b.hero.id === activeHeroId ? 1 : 0
         if (aAct !== bAct) return bAct - aAct
-        return b.hero.tier - a.hero.tier || a.hero.name.localeCompare(b.hero.name, 'fi')
+        return b.hero.tier - a.hero.tier || heroPowerScore(b.draft) - heroPowerScore(a.draft) || a.hero.name.localeCompare(b.hero.name, 'fi')
       })
     }
     return list
-  }, [heroes, sortBy, upgradeCandidates, activeHeroId])
+  }, [heroes, sortBy, upgradeCandidates, activeHeroId, searchQuery, rarityFilter, roleFilter, elementFilter])
+
+  // Stack identical un-upgraded (+0) base cards together while keeping every upgraded (+1..+4) card separate!
+  type HeroCatalogEntry = {
+    key: string
+    kind: 'single' | 'stack'
+    rep: (typeof heroes)[number]
+    rows: (typeof heroes)[number][]
+    totalSameGroup: number
+  }
+  const catalogHeroEntries = useMemo<HeroCatalogEntry[]>(() => {
+    const groupTotals = new Map<string, number>()
+    for (const r of heroes) {
+      const gk = `${r.hero.name}|${r.hero.tier}`
+      groupTotals.set(gk, (groupTotals.get(gk) ?? 0) + 1)
+    }
+
+    const singles: HeroCatalogEntry[] = []
+    const baseStacks = new Map<string, (typeof heroes)[number][]>()
+    const orderKeys: { type: 'single' | 'stack'; id: string }[] = []
+
+    for (const row of sortedHeroes) {
+      const upLvl = heroUpgradeLevel(row.hero)
+      const gk = `${row.hero.name}|${row.hero.tier}`
+      if (upLvl > 0) {
+        const key = `single:${row.hero.id}`
+        singles.push({ key, kind: 'single', rep: row, rows: [row], totalSameGroup: groupTotals.get(gk) ?? 1 })
+        orderKeys.push({ type: 'single', id: key })
+      } else {
+        const existing = baseStacks.get(gk)
+        if (existing) {
+          existing.push(row)
+        } else {
+          baseStacks.set(gk, [row])
+          orderKeys.push({ type: 'stack', id: gk })
+        }
+      }
+    }
+
+    const singleMap = new Map(singles.map((s) => [s.key, s]))
+    const out: HeroCatalogEntry[] = []
+    for (const ref of orderKeys) {
+      if (ref.type === 'single') {
+        const entry = singleMap.get(ref.id)
+        if (entry) out.push(entry)
+      } else {
+        const rows = baseStacks.get(ref.id)
+        if (!rows || rows.length === 0) continue
+        const byPower = [...rows].sort((a, b) => heroPowerScore(b.draft) - heroPowerScore(a.draft))
+        const activeInStack = byPower.find((r) => r.hero.id === activeHeroId)
+        const sacInStack = byPower.find((r) => r.hero.id === sacrificeId)
+        const rep = activeInStack ?? sacInStack ?? byPower[0]
+        out.push({
+          key: `stack:${ref.id}`,
+          kind: rows.length > 1 ? 'stack' : 'single',
+          rep,
+          rows: byPower,
+          totalSameGroup: groupTotals.get(ref.id) ?? rows.length,
+        })
+      }
+    }
+    return out
+  }, [sortedHeroes, heroes, activeHeroId, sacrificeId])
 
   const rankOf = (id: string) => ['regular', 'rare', 'epic', 'legendary', 'unique'].indexOf(rarity(id))
   const sortedItems = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase()
     let base: EquipmentItem[] = filter === 'weapons'
       ? [...freeWeapons]
       : filter === 'gear'
@@ -397,11 +496,24 @@ export default function WorkshopV2({
     if (slotFilter !== 'all') {
       base = base.filter((item) => item.slot === slotFilter)
     }
+    if (rarityFilter !== 'all') {
+      base = base.filter((item) => itemTier(item.id).tier === rarityFilter)
+    }
+    if (elementFilter !== 'all') {
+      base = base.filter((item) => item.element === elementFilter)
+    }
+    if (q) {
+      base = base.filter((item) => {
+        const sLabel = item.slot === 'weapon' ? 'ase' : slotLabels[item.slot]
+        return item.label.toLowerCase().includes(q) || sLabel.toLowerCase().includes(q)
+      })
+    }
     if (sortBy === 'rarity') base.sort((a, b) => rankOf(b.id) - rankOf(a.id) || a.label.localeCompare(b.label, 'fi'))
     else if (sortBy === 'name') base.sort((a, b) => a.label.localeCompare(b.label, 'fi'))
     else if (sortBy === 'uses') base.sort((a, b) => (gearStock[b.id] ?? 0) - (gearStock[a.id] ?? 0))
+    else if (sortBy === 'power') base.sort((a, b) => (b.attack + b.shield) - (a.attack + a.shield) || rankOf(b.id) - rankOf(a.id))
     return base
-  }, [filter, slotFilter, freeWeapons, freeGear, sortBy, gearStock])
+  }, [filter, slotFilter, freeWeapons, freeGear, sortBy, gearStock, searchQuery, rarityFilter, elementFilter])
 
   async function apiPost(query: string, payload: object): Promise<PracticeTable & { upgradeResult?: UpgradeOutcome; error?: string }> {
     const res = await workshopFetch(query, {
@@ -1450,22 +1562,47 @@ export default function WorkshopV2({
                           </small>
                         )}
 
-                        {statRanges && (
+                        {statRanges && (() => {
+                          const statLabelsMap: Record<string, string> = {
+                            vitality: 'HP',
+                            attack: 'Hyökk',
+                            shield: 'Suoja',
+                            critical: 'Kritti',
+                            speed: 'Nop',
+                            heal: 'Parannus',
+                          }
+                          const w = statRanges.weights
+                          const sh = statRanges.sacrificeShifts
+                          const sacBoosted = Object.entries(sh)
+                            .filter(([, v]) => v >= 0.08)
+                            .sort((a, b) => b[1] - a[1])
+                            .map(([k]) => statLabelsMap[k])
+                          const chipCls = (k: 'vitality' | 'attack' | 'shield' | 'critical' | 'speed' | 'heal') =>
+                            sh[k] >= 0.08 ? 'is-sac-boost' : w[k] >= 0.62 ? 'is-role-focus' : ''
+                          return (
                           <div className="wv2-roll-ranges-panel">
-                            <span className="wv2-roll-ranges-label">⚡ Mahdolliset lisästatsit (dynaaminen heitto):</span>
+                            <span className="wv2-roll-ranges-label">
+                              ⚡ Mahdolliset lisästatsit · Roolipainotus: <b>{statRanges.role}</b>
+                            </span>
                             <div className="wv2-result-deltas">
-                              <span>HP <b>+{statRanges.vitality[0]}–{statRanges.vitality[1]}</b></span>
-                              <span>Hyökk <b>+{statRanges.attack[0]}–{statRanges.attack[1]}</b></span>
-                              <span>Suoja <b>+{statRanges.shield[0]}–{statRanges.shield[1]}</b></span>
-                              <span>Kritti <b>+{statRanges.critical[0]}–{statRanges.critical[1]}%</b></span>
-                              <span>Nop <b>+{statRanges.speed[0]}–{statRanges.speed[1]}</b></span>
-                              <span>Par <b>+{statRanges.heal[0]}–{statRanges.heal[1]}</b></span>
+                              <span className={chipCls('vitality')}>HP <b>+{statRanges.vitality[0]}–{statRanges.vitality[1]}</b>{w.vitality >= 0.62 ? ' ▲' : ''}</span>
+                              <span className={chipCls('attack')}>Hyökk <b>+{statRanges.attack[0]}–{statRanges.attack[1]}</b>{w.attack >= 0.62 ? ' ▲' : ''}</span>
+                              <span className={chipCls('shield')}>Suoja <b>+{statRanges.shield[0]}–{statRanges.shield[1]}</b>{w.shield >= 0.62 ? ' ▲' : ''}</span>
+                              <span className={chipCls('critical')}>Kritti <b>+{statRanges.critical[0]}–{statRanges.critical[1]}%</b>{w.critical >= 0.62 ? ' ▲' : ''}</span>
+                              <span className={chipCls('speed')}>Nop <b>+{statRanges.speed[0]}–{statRanges.speed[1]}</b>{w.speed >= 0.62 ? ' ▲' : ''}</span>
+                              <span className={chipCls('heal')}>Par <b>+{statRanges.heal[0]}–{statRanges.heal[1]}</b>{w.heal >= 0.34 ? ' ▲' : ''}</span>
                               {nextSlotLabel && (
                                 <span className="is-slot">🔓 Avaa varustepaikan: <b>{nextSlotLabel}</b></span>
                               )}
                             </div>
+                            {sacBoosted.length > 0 && (
+                              <span className="wv2-sac-influence-note">
+                                ✦ Uhrikortin vaikutus: <b>{sacBoosted.join(' · ')} ▲</b>
+                              </span>
+                            )}
                           </div>
-                        )}
+                          )
+                        })()}
                       </>
                     ) : (
                       <div className="wv2-maxed-card">
@@ -1714,6 +1851,56 @@ export default function WorkshopV2({
               ))}
             </div>
 
+            <div className="wv2-catalog-search-row">
+              <input
+                type="search"
+                className="wv2-catalog-search"
+                placeholder="🔍 Hae korttia, roolia tai ominaisuutta..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+              />
+              {hasCatalogFilters && (
+                <button type="button" className="wv2-filter-clear-btn" title="Tyhjennä suodattimet" onClick={clearCatalogFilters}>
+                  ✕
+                </button>
+              )}
+            </div>
+
+            <div className="wv2-catalog-filters-row">
+              <select
+                aria-label="Suodata harvinaisuuden mukaan"
+                value={rarityFilter}
+                onChange={(e) => setRarityFilter(e.target.value)}
+              >
+                <option value="all">Kaikki harvinaisuudet</option>
+                {tiers.map((t) => (
+                  <option key={t.id} value={t.id}>{t.label}</option>
+                ))}
+              </select>
+              {(filter === 'all' || filter === 'heroes') && slotFilter === 'all' && (
+                <select
+                  aria-label="Suodata roolin mukaan"
+                  value={roleFilter}
+                  onChange={(e) => setRoleFilter(e.target.value)}
+                >
+                  <option value="all">Kaikki roolit</option>
+                  {heroRoles.map((r) => (
+                    <option key={r} value={r}>{r}</option>
+                  ))}
+                </select>
+              )}
+              <select
+                aria-label="Suodata elementin mukaan"
+                value={elementFilter}
+                onChange={(e) => setElementFilter(e.target.value)}
+              >
+                <option value="all">Kaikki elementit</option>
+                {Object.entries(elements).map(([id, el]) => (
+                  <option key={id} value={id}>{el.label}</option>
+                ))}
+              </select>
+            </div>
+
             {slotFilter !== 'all' && (
               <div className="wv2-active-slot-chip">
                 <span>🎯 Paikka: <b>{slotFilter === 'weapon' ? 'Ase' : slotLabels[slotFilter]}</b></span>
@@ -1726,6 +1913,7 @@ export default function WorkshopV2({
                 <span>Järjestä:</span>
                 <select value={sortBy} onChange={(e) => setSortBy(e.target.value as SortMode)}>
                   <option value="default">Oletus</option>
+                  <option value="power">Voima (korkein)</option>
                   <option value="rarity">Harvinaisuus</option>
                   <option value="name">Nimi</option>
                   <option value="uses">Kesto / Määrä</option>
@@ -1735,24 +1923,31 @@ export default function WorkshopV2({
             </div>
 
             <div className="wv2-catalog-scroll">
-              {/* Heroes (when Kaikki or Hahmot and no specific equipment slot filter active) */}
-              {slotFilter === 'all' && (filter === 'all' || filter === 'heroes') && sortedHeroes.length > 0 && (
+              {/* Heroes: identical base (+0) cards stacked with ×N badge, upgraded (+1+) cards always separate! */}
+              {slotFilter === 'all' && (filter === 'all' || filter === 'heroes') && catalogHeroEntries.length > 0 && (
                 <div className="wv2-catalog-grid">
-                  {sortedHeroes.map((row) => {
-                    const isAct = row.hero.id === activeHeroId
-                    const isCand = upgradeCandidates.some((c) => c.hero.id === row.hero.id)
-                    const isSac = sacrificeId === row.hero.id
+                  {catalogHeroEntries.map((entry) => {
+                    const row = entry.rep
+                    const isStack = entry.kind === 'stack'
+                    const isAct = entry.rows.some((r) => r.hero.id === activeHeroId)
+                    const eligibleSacRows = entry.rows.filter((r) => upgradeCandidates.some((c) => c.hero.id === r.hero.id))
+                    const isCand = eligibleSacRows.length > 0
+                    const quickSacTarget = eligibleSacRows.length > 0
+                      ? [...eligibleSacRows].sort((a, b) => heroEquippedCount(a.draft) - heroEquippedCount(b.draft) || heroPowerScore(a.draft) - heroPowerScore(b.draft))[0]
+                      : null
+                    const isSac = entry.rows.some((r) => r.hero.id === sacrificeId)
                     const isFav = favoriteIds.includes(row.hero.id)
                     const upLvl = heroUpgradeLevel(row.hero)
                     const printed = assembleCard(row.draft, row.condition)
+                    const power = heroPowerScore(row.draft)
                     return (
                       <div
-                        key={row.hero.id}
-                        className={`wv2-cat-hero ${isAct ? 'is-active' : ''} ${isCand ? 'is-candidate' : ''} ${isSac ? 'is-sacrifice' : ''}`}
-                        draggable={isCand}
+                        key={entry.key}
+                        className={`wv2-cat-hero ${isStack ? 'is-stacked' : ''} ${isAct ? 'is-active' : ''} ${isCand ? 'is-candidate' : ''} ${isSac ? 'is-sacrifice' : ''}`}
+                        draggable={Boolean(quickSacTarget)}
                         onDragStart={(e) => {
-                          if (!isCand) return
-                          e.dataTransfer.setData('text/pirstale-hero-id', row.hero.id)
+                          if (!quickSacTarget) return
+                          e.dataTransfer.setData('text/pirstale-hero-id', quickSacTarget.hero.id)
                         }}
                       >
                         <button
@@ -1765,21 +1960,63 @@ export default function WorkshopV2({
                           {isFav ? '★' : '☆'}
                         </button>
                         {upLvl > 0 && <span className="wv2-up-pill">+{upLvl}</span>}
+                        {isStack ? (
+                          <button
+                            type="button"
+                            className="wv2-stack-badge"
+                            title={`Näytä kaikki ${tiers[row.hero.tier]?.label ?? ''} ${row.hero.name} -kortit (${entry.totalSameGroup} kpl) voiman mukaan`}
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              setGroupModal({ name: row.hero.name, tier: row.hero.tier })
+                            }}
+                          >
+                            ×{entry.rows.length}
+                          </button>
+                        ) : entry.totalSameGroup > 1 ? (
+                          <button
+                            type="button"
+                            className="wv2-group-peek-pill"
+                            title={`Vertaa kaikkia ${tiers[row.hero.tier]?.label ?? ''} ${row.hero.name} -kortteja (${entry.totalSameGroup} kpl)`}
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              setGroupModal({ name: row.hero.name, tier: row.hero.tier })
+                            }}
+                          >
+                            ☰ {entry.totalSameGroup}
+                          </button>
+                        ) : null}
+                        <span className="wv2-power-tag" title="Kortin kokonaisvoima">⚡{power}</span>
                         <div
                           className="wv2-cat-hero-face"
-                          title="Klikkaa katsoaksesi kortti isompana"
-                          onClick={() => setInspectHeroId(row.hero.id)}
+                          title={isStack
+                            ? `Klikkaa avataksesi kaikki ${tiers[row.hero.tier]?.label ?? ''} ${row.hero.name} -kortit (järjestetty voiman mukaan)`
+                            : 'Klikkaa katsoaksesi kortti isompana'}
+                          onClick={() => {
+                            if (isStack) {
+                              setGroupModal({ name: row.hero.name, tier: row.hero.tier })
+                            } else {
+                              setInspectHeroId(row.hero.id)
+                            }
+                          }}
                         >
                           <MiniHeroCard card={printed} active={false} disabled={false} />
                         </div>
                         <div className="wv2-cat-hero-actions">
-                          {subTab === 'fusion' && isCand ? (
+                          {subTab === 'fusion' && quickSacTarget ? (
                             <button
                               type="button"
                               className={`wv2-mini-btn ${isSac ? 'is-gold' : 'is-violet'}`}
-                              onClick={() => setSacrificeId(isSac ? '' : row.hero.id)}
+                              onClick={() => setSacrificeId(isSac ? '' : quickSacTarget.hero.id)}
                             >
-                              {isSac ? '✓ Uhrikortti' : '✦ Uhriksi'}
+                              {isSac ? '✓ Uhrikortti' : isStack ? `✦ Uhriksi (×${eligibleSacRows.length})` : '✦ Uhriksi'}
+                            </button>
+                          ) : isStack ? (
+                            <button
+                              type="button"
+                              className={`wv2-mini-btn ${isAct ? 'is-base-active' : ''}`}
+                              onClick={() => setGroupModal({ name: row.hero.name, tier: row.hero.tier })}
+                            >
+                              {isAct ? `★ Valittuna (×${entry.rows.length})` : `Näytä ×${entry.rows.length}`}
                             </button>
                           ) : (
                             <button
@@ -1852,6 +2089,153 @@ export default function WorkshopV2({
       )}
 
       {/* FULL-SIZE HERO CARD INSPECT MODAL (click any card in Korttikokoelma to enlarge & select!) */}
+      {/* HERO STACK / GROUP POWER COMPARISON MODAL (click any stacked hero e.g. Common Sara ×5!) */}
+      {groupModal && (() => {
+        const groupRows = heroes
+          .filter((r) => r.hero.name === groupModal.name && r.hero.tier === groupModal.tier)
+          .map((r) => ({
+            row: r,
+            stats: cardStats(r.draft),
+            power: heroPowerScore(r.draft),
+            upLvl: heroUpgradeLevel(r.hero),
+            eqCount: heroEquippedCount(r.draft),
+            traits: heroTraits(r.hero),
+          }))
+        const maxPower = groupRows.reduce((m, x) => Math.max(m, x.power), 0)
+        groupRows.sort((a, b) => {
+          if (groupSortBy === 'upgrade') return b.upLvl - a.upLvl || b.power - a.power
+          if (groupSortBy === 'hp') return b.stats.vitality - a.stats.vitality || b.power - a.power
+          if (groupSortBy === 'attack') return b.stats.attack - a.stats.attack || b.power - a.power
+          if (groupSortBy === 'shield') return b.stats.shield - a.stats.shield || b.power - a.power
+          if (groupSortBy === 'heal') return b.stats.heal - a.stats.heal || b.power - a.power
+          return b.power - a.power || b.upLvl - a.upLvl
+        })
+        const groupTier = tiers[groupModal.tier] ?? tiers[0]
+        return (
+          <div
+            className="v2-inspect-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`${groupTier.label} ${groupModal.name}`}
+            onClick={(e) => { if (e.target === e.currentTarget) setGroupModal(null) }}
+          >
+            <div className="wv2-group-modal">
+              <div className="wv2-group-modal-head">
+                <div>
+                  <span className="wv2-group-eyebrow" style={{ color: groupTier.color }}>
+                    {groupTier.label} · {groupRows.length} kpl · {heroAffinityOf(groupRows[0]?.row.hero)}
+                  </span>
+                  <h3>{groupModal.name} — kaikki kortit</h3>
+                  <small>Järjestä voiman tai statin mukaan: näet heti parhaan kortin ja mitkä sopivat uhrikorteiksi (uhrikortin statsit vaikuttavat taonnan tulokseen!)</small>
+                </div>
+                <button type="button" className="wv2-group-close" onClick={() => setGroupModal(null)}>✕</button>
+              </div>
+
+              <div className="wv2-group-sort-tabs">
+                {([
+                  ['power', '⚡ Voima'],
+                  ['upgrade', '⬆ Päivitys'],
+                  ['hp', '❤ HP'],
+                  ['attack', '⚔ Hyökk'],
+                  ['shield', '🛡 Suoja'],
+                  ['heal', '💚 Parannus'],
+                ] as [GroupSortMode, string][]).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    className={groupSortBy === id ? 'is-active' : ''}
+                    onClick={() => setGroupSortBy(id)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="wv2-group-list">
+                {groupRows.map(({ row, stats, power, upLvl, eqCount, traits }, idx) => {
+                  const isAct = row.hero.id === activeHeroId
+                  const isBest = power === maxPower && idx === 0
+                  const isCand = upgradeCandidates.some((c) => c.hero.id === row.hero.id)
+                  const isSac = sacrificeId === row.hero.id
+                  const isFav = favoriteIds.includes(row.hero.id)
+                  const isFodder = !isAct && !isBest && eqCount === 0 && upLvl === 0 && !isFav
+                  const printed = assembleCard(row.draft, row.condition)
+                  return (
+                    <div key={row.hero.id} className={`wv2-group-row ${isAct ? 'is-active' : ''} ${isSac ? 'is-sacrifice' : ''}`}>
+                      <div
+                        className="wv2-group-thumb"
+                        title="Klikkaa katsoaksesi kortti isompana"
+                        onClick={() => setInspectHeroId(row.hero.id)}
+                      >
+                        <MiniHeroCard card={printed} active={false} disabled={false} />
+                      </div>
+                      <div className="wv2-group-info">
+                        <div className="wv2-group-row-top">
+                          <strong>
+                            #{idx + 1} {row.hero.name}{upLvl > 0 ? ` +${upLvl}` : ''}
+                          </strong>
+                          <span className="wv2-group-power">⚡ Voima {power}</span>
+                          {isBest && <span className="wv2-group-badge is-best">★ Paras</span>}
+                          {isAct && <span className="wv2-group-badge is-active">Käytössä</span>}
+                          {eqCount > 0 && <span className="wv2-group-badge is-eq">⚔ {eqCount} varustetta</span>}
+                          {isFodder && <span className="wv2-group-badge is-fodder">Uhrattavissa</span>}
+                        </div>
+                        <div className="wv2-group-stats">
+                          <span>HP <b>{stats.vitality}</b></span>
+                          <span>Hyökk <b>{stats.attack}</b></span>
+                          <span>Suoja <b>{stats.shield}</b></span>
+                          <span>Nop <b>{stats.speed}</b></span>
+                          <span>Krit <b>{stats.guaranteedCritical ? 100 : stats.critical}%</b></span>
+                          <span>Par <b>{stats.heal}</b></span>
+                        </div>
+                        {traits.length > 0 && (
+                          <div className="wv2-group-traits">{traits.join(' · ')}</div>
+                        )}
+                      </div>
+                      <div className="wv2-group-actions">
+                        <button
+                          type="button"
+                          className={`wv2-mini-btn ${isAct ? 'is-base-active' : ''}`}
+                          disabled={isAct}
+                          onClick={() => {
+                            void selectHero(row.hero.id)
+                            setGroupModal(null)
+                          }}
+                        >
+                          {isAct ? '★ Valittuna' : 'Valitse'}
+                        </button>
+                        {isCand && (
+                          <button
+                            type="button"
+                            className={`wv2-mini-btn ${isSac ? 'is-gold' : 'is-violet'}`}
+                            onClick={() => {
+                              setSacrificeId(isSac ? '' : row.hero.id)
+                              if (!isSac) setSubTab('fusion')
+                              setGroupModal(null)
+                            }}
+                          >
+                            {isSac ? '✓ Uhrikortti' : '✦ Uhriksi'}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className={`wv2-group-fav ${isFav ? 'is-fav' : ''}`}
+                          disabled={!isFav && favoriteIds.length >= favoriteLimit}
+                          title={isFav ? 'Poista suosikeista' : 'Lisää suosikkeihin'}
+                          onClick={() => toggleFavorite(row.hero.id)}
+                        >
+                          {isFav ? '★' : '☆'}
+                        </button>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+          </div>
+        )
+      })()}
+
       {inspectedHeroRow && (() => {
         const isAct = inspectedHeroRow.hero.id === activeHeroId
         const isCand = upgradeCandidates.some((c) => c.hero.id === inspectedHeroRow.hero.id)

@@ -33,11 +33,15 @@ function formatTime(ts: number): string {
 export function PlayerChatBox({
   profileId,
   playerName,
+  chatPosition,
+  onFlipPosition,
   onOpenSettings,
   onClose,
 }: {
   profileId: string
   playerName?: string
+  chatPosition?: 'left' | 'right'
+  onFlipPosition?: () => void
   onOpenSettings?: () => void
   onClose?: () => void
 }) {
@@ -163,6 +167,16 @@ export function PlayerChatBox({
           })}
         </div>
         <div className="v2-chat-tools">
+          {onFlipPosition && (
+            <button
+              type="button"
+              className="v2-icon-btn"
+              title={chatPosition === 'left' ? 'Siirrä chat oikealle' : 'Siirrä chat vasemmalle'}
+              onClick={onFlipPosition}
+            >
+              {chatPosition === 'left' ? '⇥' : '⇤'}
+            </button>
+          )}
           {onOpenSettings && (
             <button type="button" className="v2-icon-btn" title="Chat- ja UI-asetukset" onClick={onOpenSettings}>⚙</button>
           )}

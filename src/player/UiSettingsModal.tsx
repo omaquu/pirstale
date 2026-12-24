@@ -1,18 +1,23 @@
 import { useEffect } from 'react'
-import { updateUiSettings, useUiSettings } from './uiSettings'
+import { resetPanelOffsets, updateUiSettings, useUiSettings } from './uiSettings'
 
 export function UiSettingsModal({
   open,
   onClose,
   musicMuted,
   onToggleMusic,
+  layoutEditMode = false,
+  onToggleLayoutEdit,
 }: {
   open: boolean
   onClose: () => void
   musicMuted: boolean
   onToggleMusic: () => void
+  layoutEditMode?: boolean
+  onToggleLayoutEdit?: () => void
 }) {
   const settings = useUiSettings()
+  const hasCustomLayout = Object.values(settings.panelOffsets).some((o) => o && (o.x !== 0 || o.y !== 0))
 
   useEffect(() => {
     if (!open) return
@@ -106,6 +111,28 @@ export function UiSettingsModal({
                 onChange={(e) => updateUiSettings({ showCombatLog: e.target.checked })}
               />
             </label>
+            <div className="ui-layout-actions">
+              {onToggleLayoutEdit && (
+                <button
+                  type="button"
+                  className="ui-layout-btn is-gold"
+                  onClick={() => {
+                    onToggleLayoutEdit()
+                    onClose()
+                  }}
+                >
+                  {layoutEditMode ? '✓ Lopeta asettelun muokkaus' : '✥ Siirrä paneeleja & valikoita'}
+                </button>
+              )}
+              <button
+                type="button"
+                className="ui-layout-btn"
+                disabled={!hasCustomLayout}
+                onClick={() => resetPanelOffsets()}
+              >
+                ↺ Palauta oletuspaikat
+              </button>
+            </div>
           </section>
         )}
 

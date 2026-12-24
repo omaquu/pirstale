@@ -18,6 +18,7 @@ import { HeroCard, MiniHeroCard } from '../viewer/HeroCard'
 import { persist, type Save } from '../viewer/playerProfile'
 import { playerSession } from './account'
 import { formatPartyBattleEvents } from './BattleLog'
+import { DraggablePanelV2 } from './DraggablePanelV2'
 import { PlayerChatBox } from './PlayerChatBox'
 import { updateUiSettings, useUiSettings } from './uiSettings'
 
@@ -97,6 +98,7 @@ export function BattleHudV2({
   onSaveChange,
   onOpenSettings,
   onGoTo,
+  layoutEditMode = false,
 }: {
   round?: RaidRound
   nextBoss?: PracticeTable['nextBoss']
@@ -113,6 +115,7 @@ export function BattleHudV2({
   onSaveChange: (updater: Save | ((current: Save) => Save)) => void
   onOpenSettings: () => void
   onGoTo: (tab: 'workshop' | 'inventory' | 'shop') => void
+  layoutEditMode?: boolean
 }) {
   const settings = useUiSettings()
   const [now, setNow] = useState(Date.now)
@@ -490,14 +493,9 @@ export function BattleHudV2({
   const showStarterCta = !requiresLogin && state && heroes.length === 0 && state.starterChestClaimed === false
   const ownLogCount = useMemo(() => allLogEntries.filter((e) => e.isOwn).length, [allLogEntries])
 
-  const chatWidget = settings.showChat ? (
-    <PlayerChatBox
-      profileId={save.profile}
-      playerName={save.draft.player}
-      onOpenSettings={onOpenSettings}
-      onClose={() => updateUiSettings({ showChat: false })}
-    />
-  ) : null
+  const flipChatPosition = () => {
+    updateUiSettings({ chatPosition: settings.chatPosition === 'left' ? 'right' : 'left' })
+  }
 
   return (
     <div className="v2-arena-stage">
@@ -518,7 +516,14 @@ export function BattleHudV2({
       </div>
 
       {/* TOP-CENTER BOSS HUD */}
-      <section className="v2-boss-hud" aria-label="Bossin tila">
+      <DraggablePanelV2
+        id="bossHud"
+        label="Boss-HUD"
+        className="v2-boss-hud"
+        baseTransform="translateX(-50%)"
+        editMode={layoutEditMode}
+      >
+        <section aria-label="Bossin tila" style={{ width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
         <div className="v2-boss-hud-row">
           <div className="v2-boss-core">
             <h2 className="v2-boss-title">{displayBossName}</h2>
@@ -601,13 +606,17 @@ export function BattleHudV2({
         )}
 
         {notice && <div className="v2-toast" role="status">{notice}</div>}
-      </section>
+        </section>
+      </DraggablePanelV2>
 
-      {/* LEFT SIDEBAR: Optional Chat (if chatPosition === 'left') + Combat Log */}
-      <div className="v2-left-stack">
-        {settings.chatPosition === 'left' && chatWidget}
-
-        {settings.showCombatLog && (
+      {/* FLOATING TAISTELULOKI (draggable) */}
+      {settings.showCombatLog && (
+        <DraggablePanelV2
+          id="combatLog"
+          label="Taisteluloki"
+          className="v2-combat-log-anchor"
+          editMode={layoutEditMode}
+        >
           <aside className="v2-combat-log" aria-label="Taisteluloki">
             <header className="v2-combat-log-head">
               <h3>TAISTELULOKI</h3>
@@ -662,11 +671,37 @@ export function BattleHudV2({
               )}
             </div>
           </aside>
-        )}
-      </div>
+        </DraggablePanelV2>
+      )}
+
+      {/* FLOATING LIVE CHAT (left or right anchor + freely draggable) */}
+      {settings.showChat && (
+        <DraggablePanelV2
+          id="chat"
+          label="Live-chat"
+          className={`v2-chat-anchor ${settings.chatPosition === 'left' ? 'is-left' : 'is-right'}`}
+          editMode={layoutEditMode}
+        >
+          <PlayerChatBox
+            profileId={save.profile}
+            playerName={save.draft.player}
+            chatPosition={settings.chatPosition}
+            onFlipPosition={flipChatPosition}
+            onOpenSettings={onOpenSettings}
+            onClose={() => updateUiSettings({ showChat: false })}
+          />
+        </DraggablePanelV2>
+      )}
 
       {/* BOTTOM-CENTER FLOATING CARD HAND & ACTION DOCK */}
-      <section className="v2-bottom-dock-wrap" aria-label="Korttipöytä ja toiminnot">
+      <DraggablePanelV2
+        id="cardDock"
+        label="Korttipöytä"
+        className="v2-bottom-dock-wrap"
+        baseTransform="translateX(-50%)"
+        editMode={layoutEditMode}
+      >
+        <section aria-label="Korttipöytä ja toiminnot" style={{ width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
         {/* Omat / Battle Pill Toggle */}
         <div className="v2-deck-mode-pills" role="tablist" aria-label="Korttinäkymä">
           <button
@@ -1021,10 +1056,16 @@ export function BattleHudV2({
             )}
           </div>
         </div>
-      </section>
+        </section>
+      </DraggablePanelV2>
 
-      {/* BOTTOM-RIGHT STATUS PILL + OPTIONAL CHAT + QUICK TOGGLES */}
-      <div className="v2-right-stack">
+      {/* BOTTOM-RIGHT STATUS PILL + QUICK TOGGLES (draggable) */}
+      <DraggablePanelV2
+        id="statusBar"
+        label="Tilapalkki"
+        className="v2-status-anchor"
+        editMode={layoutEditMode}
+      >
         <div className="v2-status-pill" role="status">
           {recruiting && round
             ? `VALITSE KORTTI · ${seconds}s · ${round.slots.length} korttia pöydällä`
@@ -1034,8 +1075,6 @@ export function BattleHudV2({
                 ? (round.winner === 'party' ? '🏆 VOITTO · Palkinnot jaettu' : `☠ ${displayBossName} selvisi`)
                 : `✧ HILJAINEN AREENA · ${deadline ? remaining : '–:––'}`}
         </div>
-
-        {settings.chatPosition === 'right' && chatWidget}
 
         <div className="v2-quick-pills">
           <button
@@ -1069,7 +1108,7 @@ export function BattleHudV2({
             🛡 Oma hahmo ({ownLogCount})
           </button>
         </div>
-      </div>
+      </DraggablePanelV2>
 
       {/* FULL CARD INSPECT LIGHTBOX */}
       {inspectedRow && (

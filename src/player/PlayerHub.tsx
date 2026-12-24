@@ -28,9 +28,10 @@ import MerchantRoom from './MerchantRoom'
 import { RouletteControls } from './RouletteControls'
 import { rouletteChipCents, rouletteColor } from './roulette.mjs'
 import { BattleHudV2 } from './BattleHudV2'
+import { DraggablePanelV2 } from './DraggablePanelV2'
 import { PlayerChatBox } from './PlayerChatBox'
 import { UiSettingsModal } from './UiSettingsModal'
-import { useUiSettings } from './uiSettings'
+import { resetPanelOffsets, updateUiSettings, useUiSettings } from './uiSettings'
 import './player.css'
 import './rooms.css'
 import './uiV2.css'
@@ -120,6 +121,7 @@ export default function PlayerHub() {
   })
   const uiSettings = useUiSettings()
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [layoutEditMode, setLayoutEditMode] = useState(false)
   const [v2RoomChatOpen, setV2RoomChatOpen] = useState(false)
   const extension = isTwitchExtension()
   const useV2Ui = !extension && uiSettings.uiMode === 'v2'
@@ -711,15 +713,28 @@ export default function PlayerHub() {
   ) : null
 
   if (useV2Ui) {
+    const v2BattleView = battleView === 'dungeon' ? 'dungeon' : 'arena'
     return (
       <>
         <StudioTopBar />
-        <main className="player-hub" data-ui="v2">
+        <main className="player-hub" data-ui="v2" data-layout-edit={layoutEditMode ? '1' : undefined}>
           <img className="v2-backdrop-img" src={`${basePath}cards/ui-v2-backdrop.jpg`} alt="" aria-hidden="true" />
           <div className="v2-backdrop-vignette" aria-hidden="true" />
 
+          {layoutEditMode && (
+            <div className="v2-layout-edit-bar" role="region" aria-label="Asettelun muokkaus">
+              <span>✥ Raahaa mitä tahansa paneelia tai valikkoa · Tuplaklikkaus palauttaa</span>
+              <button type="button" className="v2-btn-obsidian" onClick={() => resetPanelOffsets()}>
+                ↺ Palauta oletukset
+              </button>
+              <button type="button" className="v2-btn-gold" onClick={() => setLayoutEditMode(false)}>
+                ✓ Valmis
+              </button>
+            </div>
+          )}
+
           <header className="v2-top-chrome">
-            <div className="v2-top-left">
+            <DraggablePanelV2 id="topLeft" label="Päävalikko" className="v2-top-left" editMode={layoutEditMode}>
               <div className="v2-brand-logo">
                 <img src={pirstaleLogo} alt="Pirstale" />
               </div>
@@ -743,14 +758,13 @@ export default function PlayerHub() {
               </nav>
               {tab === 'battle' && (
                 <nav className="v2-subnav-pills" aria-label="Taistelun näkymä">
-                  <button type="button" aria-pressed={battleView === 'arena'} onClick={() => goTo('battle')}>Areena</button>
-                  <button type="button" aria-pressed={battleView === 'dungeon'} onClick={() => { location.hash = 'battle/luolasto' }}>Luolasto</button>
-                  <button type="button" aria-pressed={battleView === 'avatar'} onClick={() => { location.hash = 'battle/hahmo' }}>Hahmo 3D</button>
+                  <button type="button" aria-pressed={v2BattleView === 'arena'} onClick={() => goTo('battle')}>Areena</button>
+                  <button type="button" aria-pressed={v2BattleView === 'dungeon'} onClick={() => { location.hash = 'battle/luolasto' }}>Luolasto</button>
                 </nav>
               )}
-            </div>
+            </DraggablePanelV2>
 
-            <div className="v2-top-right">
+            <DraggablePanelV2 id="topRight" label="Yläpalkki" className="v2-top-right" editMode={layoutEditMode}>
               <span className="v2-gold-pill"><span aria-hidden="true">🪙</span> {state ? gold(balance) : '– kultaa'}</span>
               {availableTab('log') && (
                 <button type="button" className="v2-util-btn" aria-pressed={tab === 'log'} onClick={() => goTo('log')}>
@@ -767,6 +781,16 @@ export default function PlayerHub() {
               <AccountMenu />
               <button
                 type="button"
+                className={`v2-util-gear ${layoutEditMode ? 'is-active' : ''}`}
+                title="Siirrä paneeleja ja valikoita"
+                aria-label="Muokkaa asettelua"
+                aria-pressed={layoutEditMode}
+                onClick={() => setLayoutEditMode((v) => !v)}
+              >
+                ✥
+              </button>
+              <button
+                type="button"
                 className="v2-util-gear"
                 title="Asetukset & UI-tyyli"
                 aria-label="Asetukset"
@@ -774,7 +798,7 @@ export default function PlayerHub() {
               >
                 ⚙
               </button>
-            </div>
+            </DraggablePanelV2>
           </header>
 
           <div className="v2-banners">
@@ -806,7 +830,7 @@ export default function PlayerHub() {
             {retry && <button className="player-button lobby-retry" disabled={busy} onClick={() => void trade(retry)}>Tarkista tulos</button>}
           </div>
 
-          {tab === 'battle' && battleView === 'arena' && (
+          {tab === 'battle' && v2BattleView === 'arena' && (
             <BattleHudV2
               round={currentRound}
               nextBoss={table?.nextBoss ?? state?.nextBoss}
@@ -823,28 +847,20 @@ export default function PlayerHub() {
               onSaveChange={setSave}
               onOpenSettings={() => setSettingsOpen(true)}
               onGoTo={(dest) => goTo(dest)}
+              layoutEditMode={layoutEditMode}
             />
           )}
 
-          {tab === 'battle' && battleView !== 'arena' && (
+          {tab === 'battle' && v2BattleView === 'dungeon' && (
             <div className="v2-room-shell">
-              {battleView === 'avatar' ? (
-                !playerSession() && !isBrowserLocalTable() ? (
-                  <p>Kirjaudu Twitch- tai Kick-tilillä muokataksesi 3D-hahmoa.</p>
-                ) : state?.ownDraft && state.ownCondition ? <Suspense fallback={<p role="status">Hahmo latautuu.</p>}>
-                  <PlayerAvatarEditor key={`${state.active}:${state.ownCondition.generation}`} draft={state.ownDraft}
-                    saving={savingAppearance} disabled={!connected} onSave={saveAppearance} />
-                </Suspense> : <p>{state ? 'Valitse hahmokortti Korttipajassa.' : 'Hahmo latautuu.'}</p>
-              ) : (
-                <DungeonLobby
-                  profileId={save.profile}
-                  playerState={state}
-                  onProfileChanged={() => {
-                    void refresh().catch(() => {})
-                    window.dispatchEvent(new Event('pirstale:inventory'))
-                  }}
-                />
-              )}
+              <DungeonLobby
+                profileId={save.profile}
+                playerState={state}
+                onProfileChanged={() => {
+                  void refresh().catch(() => {})
+                  window.dispatchEvent(new Event('pirstale:inventory'))
+                }}
+              />
             </div>
           )}
 
@@ -854,12 +870,14 @@ export default function PlayerHub() {
             </div>
           )}
 
-          {(tab !== 'battle' || battleView !== 'arena') && (
-            <div className="v2-floating-chat-anchor">
+          {(tab !== 'battle' || v2BattleView !== 'arena') && (
+            <div className={`v2-floating-chat-anchor ${uiSettings.chatPosition === 'left' ? 'is-left' : 'is-right'}`}>
               {v2RoomChatOpen && (
                 <PlayerChatBox
                   profileId={save.profile}
                   playerName={save.draft.player}
+                  chatPosition={uiSettings.chatPosition}
+                  onFlipPosition={() => updateUiSettings({ chatPosition: uiSettings.chatPosition === 'left' ? 'right' : 'left' })}
                   onOpenSettings={() => setSettingsOpen(true)}
                   onClose={() => setV2RoomChatOpen(false)}
                 />
@@ -879,6 +897,8 @@ export default function PlayerHub() {
           onClose={() => setSettingsOpen(false)}
           musicMuted={musicMuted}
           onToggleMusic={toggleMusicMuted}
+          layoutEditMode={layoutEditMode}
+          onToggleLayoutEdit={() => setLayoutEditMode((v) => !v)}
         />
       </>
     )

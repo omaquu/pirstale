@@ -2333,18 +2333,22 @@
 
 .wv2-cat-hero.is-active,
 .wv2-col-hero.is-active {
-  filter:
-    drop-shadow(0 8px 14px rgba(0, 0, 0, 0.82))
-    drop-shadow(0 0 14px rgba(248, 206, 98, 0.72))
-    drop-shadow(0 0 24px rgba(84, 206, 255, 0.45));
+  filter: none;
+}
+
+.wv2-cat-hero.is-active .mini-hero-full-btn,
+.wv2-col-hero.is-active .mini-hero-full-btn {
+  box-shadow: 0 0 0 2px rgba(248, 206, 98, 0.92), 0 0 11px rgba(248, 206, 98, 0.55);
 }
 
 .wv2-cat-hero.is-active:hover,
 .wv2-col-hero.is-active:hover {
-  filter:
-    drop-shadow(0 14px 20px rgba(0, 0, 0, 0.85))
-    drop-shadow(0 0 18px rgba(255, 218, 114, 0.86))
-    drop-shadow(0 0 28px rgba(84, 206, 255, 0.56));
+  filter: none;
+}
+
+.wv2-cat-hero.is-active:hover .mini-hero-full-btn,
+.wv2-col-hero.is-active:hover .mini-hero-full-btn {
+  box-shadow: 0 0 0 2px rgba(255, 222, 122, 0.98), 0 0 14px rgba(255, 218, 114, 0.72);
 }
 
 .wv2-cat-hero-face,
@@ -2555,8 +2559,7 @@
   width: 100%;
 }
 
-.wv2-cat-gear.is-stacked .wv2-cat-gear-face::before,
-.wv2-cat-gear.is-stacked .wv2-cat-gear-face::after {
+.wv2-cat-gear.is-stacked .wv2-cat-gear-face::before {
   content: '';
   position: absolute;
   inset: 0;
@@ -2564,9 +2567,6 @@
   pointer-events: none;
   z-index: 0;
   transform-origin: 50% 92%;
-}
-
-.wv2-cat-gear.is-stacked .wv2-cat-gear-face::before {
   border: 1px solid rgba(236, 194, 106, 0.62);
   background-color: #140d22;
   background-image: var(--wv2-card-back-url);
@@ -2574,16 +2574,6 @@
   background-position: center;
   transform: translate(-8px, -6px) rotate(-5.5deg);
   box-shadow: 0 5px 12px rgba(0, 0, 0, 0.78);
-}
-
-.wv2-cat-gear.is-stacked .wv2-cat-gear-face::after {
-  border: 1px solid rgba(236, 194, 106, 0.48);
-  background-color: #19102b;
-  background-image: var(--wv2-card-back-url);
-  background-size: cover;
-  background-position: center;
-  transform: translate(5px, -2px) rotate(4.2deg);
-  box-shadow: 0 5px 12px rgba(0, 0, 0, 0.74);
 }
 
 .wv2-cat-gear.is-stacked .wv2-cat-gear-face > * {
@@ -2722,8 +2712,7 @@
   position: relative;
 }
 
-.wv2-cat-hero.is-stacked .wv2-cat-hero-face::before,
-.wv2-cat-hero.is-stacked .wv2-cat-hero-face::after {
+.wv2-cat-hero.is-stacked .wv2-cat-hero-face::before {
   content: '';
   position: absolute;
   inset: 0;
@@ -2731,9 +2720,6 @@
   pointer-events: none;
   z-index: 0;
   transform-origin: 50% 92%;
-}
-
-.wv2-cat-hero.is-stacked .wv2-cat-hero-face::before {
   border: 1px solid rgba(236, 194, 106, 0.62);
   background-color: #140d22;
   background-image: var(--wv2-card-back-url);
@@ -2741,16 +2727,6 @@
   background-position: center;
   transform: translate(-8px, -6px) rotate(-5.5deg);
   box-shadow: 0 5px 12px rgba(0, 0, 0, 0.78);
-}
-
-.wv2-cat-hero.is-stacked .wv2-cat-hero-face::after {
-  border: 1px solid rgba(236, 194, 106, 0.48);
-  background-color: #19102b;
-  background-image: var(--wv2-card-back-url);
-  background-size: cover;
-  background-position: center;
-  transform: translate(5px, -2px) rotate(4.2deg);
-  box-shadow: 0 5px 12px rgba(0, 0, 0, 0.74);
 }
 
 .wv2-cat-hero.is-stacked .wv2-cat-hero-face > * {

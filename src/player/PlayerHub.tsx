@@ -17,7 +17,6 @@ import { maxUsesForTier } from '../cards/equipment.mjs'
 import { packRelease } from '../cards/packRelease.mjs'
 import { Arena, PlayerInventory } from './RaidLobby'
 import { StudioTopBar } from '../shared/StudioTopBar'
-import { DungeonLobby } from './DungeonLobby'
 import { activeSlotMultiplier, initialSlotSymbols, type SlotResult, type SlotSymbol } from './slotMachine.mjs'
 import { useCasinoSlotConfig } from './casino/casinoHallSettings'
 import { isMusicMuted, setCasinoMusic, subscribeMusicMuted, toggleMusicMuted } from './casino/casinoSounds'
@@ -135,8 +134,8 @@ export default function PlayerHub() {
   const [table, setTable] = useState<PracticeTable>()
   const [connected, setConnected] = useState(false)
   const round = table?.round
-  const [battleView, setBattleView] = useState<'arena' | 'dungeon' | 'avatar'>(() =>
-    location.hash === '#battle/hahmo' ? 'avatar' : location.hash === '#battle/luolasto' ? 'dungeon' : 'arena',
+  const [battleView, setBattleView] = useState<'arena' | 'avatar'>(() =>
+    location.hash === '#battle/hahmo' ? 'avatar' : 'arena',
   )
   const [auctionVisible, setAuctionVisible] = useState(false)
   const [auctionShot, setAuctionShot] = useState<'browse' | 'sell' | 'own' | 'inspect'>('browse')
@@ -218,7 +217,7 @@ export default function PlayerHub() {
   useEffect(() => {
     const changed = () => {
       setTab(activeTab())
-      setBattleView(location.hash === '#battle/hahmo' ? 'avatar' : location.hash === '#battle/luolasto' ? 'dungeon' : 'arena')
+      setBattleView(location.hash === '#battle/hahmo' ? 'avatar' : 'arena')
       setStation(null)
       setCasinoReady(false)
       setCasinoLoaded(false)
@@ -754,7 +753,6 @@ export default function PlayerHub() {
   ) : null
 
   if (useV2Ui) {
-    const v2BattleView = battleView === 'dungeon' ? 'dungeon' : 'arena'
     const isUserAdmin = Boolean(
       state?.isAdmin
       || hasWorkshopAdminAccess()
@@ -844,12 +842,6 @@ export default function PlayerHub() {
                     )
                   })}
                 </nav>
-                {tab === 'battle' && (
-                  <nav className="v2-subnav-pills" aria-label="Taistelun näkymä">
-                    <button type="button" aria-pressed={v2BattleView === 'arena'} onClick={() => goTo('battle')}>Areena</button>
-                    <button type="button" aria-pressed={v2BattleView === 'dungeon'} onClick={() => { location.hash = 'battle/luolasto' }}>Luolasto</button>
-                  </nav>
-                )}
               </DraggablePanelV2>
             </div>
 
@@ -949,7 +941,7 @@ export default function PlayerHub() {
             {retry && <button className="player-button lobby-retry" disabled={busy} onClick={() => void trade(retry)}>Tarkista tulos</button>}
           </div>
 
-          {tab === 'battle' && v2BattleView === 'arena' && (
+          {tab === 'battle' && (
             <BattleHudV2
               round={currentRound}
               nextBoss={table?.nextBoss ?? state?.nextBoss}
@@ -970,26 +962,13 @@ export default function PlayerHub() {
             />
           )}
 
-          {tab === 'battle' && v2BattleView === 'dungeon' && (
-            <div className="v2-fullstage">
-              <DungeonLobby
-                profileId={save.profile}
-                playerState={state}
-                onProfileChanged={() => {
-                  void refresh().catch(() => {})
-                  window.dispatchEvent(new Event('pirstale:inventory'))
-                }}
-              />
-            </div>
-          )}
-
           {tab !== 'battle' && (
             <div className={`v2-fullstage ${isFullBleed3dTab ? 'is-3d-bleed' : ''} ${tab === 'binder' ? 'is-binder-bleed' : ''} ${tab === 'workshop' ? 'is-workshop-bleed' : ''}`}>
               {nonBattleRoomContent}
             </div>
           )}
 
-          {(tab !== 'battle' || v2BattleView !== 'arena') && (
+          {tab !== 'battle' && (
             <DraggablePanelV2
               id="chat"
               label="Live-chat"
@@ -1099,7 +1078,6 @@ export default function PlayerHub() {
           {tab === 'battle' && <>
             <nav className="game-subnav" aria-label="Taistelun näkymä">
               <button type="button" aria-pressed={battleView === 'arena'} onClick={() => goTo('battle')}>Areena</button>
-              {!extension && <button type="button" aria-pressed={battleView === 'dungeon'} onClick={() => { location.hash = 'battle/luolasto' }}>Luolasto</button>}
               <button type="button" aria-pressed={battleView === 'avatar'} onClick={() => { location.hash = 'battle/hahmo' }}>Hahmo 3D</button>
             </nav>
             {liveDrop && liveDrop.phase === 'open' && liveDrop.endsAt > dropNow + dropSkewMs && (
@@ -1131,15 +1109,6 @@ export default function PlayerHub() {
                 <PlayerAvatarEditor key={`${state.active}:${state.ownCondition.generation}`} draft={state.ownDraft}
                   saving={savingAppearance} disabled={!connected} onSave={saveAppearance} />
               </Suspense> : <p>{state ? 'Valitse hahmokortti Korttipajassa.' : 'Hahmo latautuu.'}</p>
-            ) : battleView === 'dungeon' && !extension ? (
-              <DungeonLobby
-                profileId={save.profile}
-                playerState={state}
-                onProfileChanged={() => {
-                  void refresh().catch(() => {})
-                  window.dispatchEvent(new Event('pirstale:inventory'))
-                }}
-              />
             ) : <Arena round={currentRound} nextBoss={table?.nextBoss ?? state?.nextBoss} connected={connected} extension={extension} ownSlotId={state?.ownSlotId} />}
             {battleView === 'arena' && currentRound?.phase !== 'IDLE' && currentRound && <BattleLog round={currentRound} ownSlotId={state?.ownSlotId} />}
           </>}

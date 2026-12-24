@@ -19,6 +19,7 @@ import { skillLabelFor } from '../cards/skillEffects'
 import { isTwitchExtension } from '../cards/twitch'
 import { EquipmentCardFace, equipmentCardPrint, type EquipmentItem } from '../viewer/EquipmentCardFace'
 import { HeroCard, MiniHeroCard } from '../viewer/HeroCard'
+import { BossCard25D } from '../overlay/RaidOverlayHud'
 import { favoriteLimit, loadCollection, persist, type Save } from '../viewer/playerProfile'
 import { playerSession } from './account'
 import { formatPartyBattleEvents } from './BattleLog'
@@ -302,6 +303,7 @@ export function BattleHudV2({
   const [drawer, setDrawer] = useState<null | 'weapons' | 'gear' | 'repair'>(null)
   const [pendingEquip, setPendingEquip] = useState<EquipmentItem | null>(null)
   const [inspectHeroId, setInspectHeroId] = useState<string | null>(null)
+  const [inspectBossCard, setInspectBossCard] = useState(false)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
   const [repairAmount, setRepairAmount] = useState(1)
@@ -412,7 +414,7 @@ export function BattleHudV2({
   const bossMaxHp = round?.bossMaxHp ?? 1
   const bossHpPct = Math.max(0, Math.min(100, (bossHp / Math.max(1, bossMaxHp)) * 100))
   const showBossBar = Boolean(present && round && round.bossId !== 'jackpot' && !mimicDisguised)
-  const showBossCard = Boolean(showBossBar && (battling || rewarding))
+  const showBossCard = showBossBar
 
   const deadline = recruiting ? round?.phaseEndsAt : nextBoss?.arrivesAt
   const seconds = deadline ? Math.max(0, Math.ceil((deadline - now) / 1000)) : 0
@@ -422,6 +424,29 @@ export function BattleHudV2({
     () => (!round || recruiting ? [] : round.timeline.filter((e) => e.atMs <= elapsed)),
     [round, recruiting, elapsed],
   )
+  const activeBossAction = useMemo(() => {
+    for (let i = visibleEvents.length - 1; i >= 0; i--) {
+      const ev = visibleEvents[i]
+      if (elapsed - ev.atMs > 3600) break
+      const moveHint = ev.kittMove ?? ev.kelaMove ?? ev.kalmaMove ?? ev.minotaurMove ?? ev.sandwormMove
+        ?? ev.gunslingerMove ?? ev.lilithMove ?? ev.godzillaMove ?? ev.muumipappaMove ?? ev.wowPlayerMove
+      const isBossEvent = Boolean(
+        moveHint
+        || ev.kind.startsWith('boss_')
+        || ev.kind.endsWith('_move')
+        || ev.kind.endsWith('_hit')
+        || ev.kind === 'frost_breath'
+        || ev.kind.startsWith('spider_')
+        || ev.kind.startsWith('ember_')
+        || ev.kind.startsWith('angler_')
+        || ev.kind.startsWith('wasp_'),
+      )
+      if (isBossEvent) {
+        return { skill: ev.ticker || moveHint || ev.kind, at: performance.now() - Math.max(0, elapsed - ev.atMs) }
+      }
+    }
+    return null
+  }, [visibleEvents, elapsed])
   const allLogEntries = useMemo(
     () => (round ? formatPartyBattleEvents(round, visibleEvents, state?.ownSlotId) : []),
     [round, visibleEvents, state?.ownSlotId],
@@ -817,17 +842,24 @@ export function BattleHudV2({
             </div>
 
             {showBossCard && round && (
-              <div className="v2-boss-mini-card" title={round.bossName}>
-                <img
-                  src={`${basePath}cards/boss-art/${round.bossId}.webp`}
-                  alt={round.bossName}
-                  onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none' }}
+              <button
+                type="button"
+                className="v2-boss-real-card"
+                title={`Avaa bossikortti: ${round.bossName}`}
+                onClick={() => setInspectBossCard(true)}
+              >
+                <BossCard25D
+                  bossId={round.bossId}
+                  bossName={round.bossName}
+                  bossHp={bossHp}
+                  bossMaxHp={bossMaxHp}
+                  bossResistances={round.bossResistances ?? []}
+                  bossWeaknesses={round.bossWeaknesses ?? []}
+                  chestMode={Boolean(rewarding && round.winner === 'party')}
+                  activeBossSkill={activeBossAction?.skill}
+                  activeBossSkillAt={activeBossAction?.at}
                 />
-                <div className="v2-boss-mini-card-foot">
-                  <strong>{round.bossName}</strong>
-                  <span>{bossHp} / {bossMaxHp} HP</span>
-                </div>
-              </div>
+              </button>
             )}
           </div>
 
@@ -1545,6 +1577,36 @@ export function BattleHudV2({
                   Peruuta
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* BOSS CARD FULL-SIZE INSPECT MODAL */}
+      {inspectBossCard && round && showBossCard && (
+        <div
+          className="v2-inspect-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label={round.bossName}
+          onClick={(e) => { if (e.target === e.currentTarget) setInspectBossCard(false) }}
+        >
+          <div className="v2-inspect-shell v2-boss-inspect-shell">
+            <BossCard25D
+              bossId={round.bossId}
+              bossName={round.bossName}
+              bossHp={bossHp}
+              bossMaxHp={bossMaxHp}
+              bossResistances={round.bossResistances ?? []}
+              bossWeaknesses={round.bossWeaknesses ?? []}
+              chestMode={Boolean(rewarding && round.winner === 'party')}
+              activeBossSkill={activeBossAction?.skill}
+              activeBossSkillAt={activeBossAction?.at}
+            />
+            <div className="v2-inspect-actions">
+              <button type="button" className="v2-btn-obsidian" onClick={() => setInspectBossCard(false)}>
+                Sulje
+              </button>
             </div>
           </div>
         </div>

@@ -944,8 +944,12 @@
 }
 
 .player-hub[data-ui="v2"][data-v2-tab="battle"] .v2-banners {
-  top: auto;
-  bottom: 18px;
+  top: 94px;
+  right: 20px;
+  left: auto;
+  transform: none;
+  width: min(560px, calc(100vw - 40px));
+  align-items: flex-end;
 }
 
 .player-hub[data-ui="v2"] .v2-banners > * {
@@ -1160,42 +1164,35 @@
   color: #a79bc0;
 }
 
-.v2-boss-mini-card {
-  width: 134px;
-  border-radius: 12px;
-  overflow: hidden;
-  border: 2px solid rgba(226, 72, 72, 0.82);
-  background: #140914;
-  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.78), 0 0 22px rgba(214, 48, 48, 0.4);
+.v2-boss-real-card {
+  position: relative;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
   flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), filter 0.18s ease;
 }
 
-.v2-boss-mini-card img {
-  width: 100%;
-  height: 126px;
-  object-fit: cover;
-  display: block;
+.v2-boss-real-card:hover {
+  transform: translateY(-4px) scale(1.06);
+  filter: drop-shadow(0 0 18px rgba(240, 74, 74, 0.55));
 }
 
-.v2-boss-mini-card-foot {
-  padding: 6px 8px;
-  text-align: center;
-  background: rgba(16, 8, 18, 0.96);
+.v2-boss-real-card .raid-gallery-card {
+  position: relative;
+  transform: none;
 }
 
-.v2-boss-mini-card-foot strong {
-  display: block;
-  font-size: 12.5px;
-  color: #ffd7c4;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.v2-boss-real-card .raid-boss-card25d {
+  width: 158px;
 }
 
-.v2-boss-mini-card-foot span {
-  font-size: 11.5px;
-  color: #ff9c92;
-  font-weight: 700;
+.v2-boss-inspect-shell .raid-boss-card25d {
+  width: min(360px, 78vw);
 }
 
 .v2-mimic-banner {

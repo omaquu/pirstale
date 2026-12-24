@@ -6,13 +6,16 @@ import {
   collection,
   GOLD_REPAIR_PER_USE,
   GOLD_SHOP_PER_USE,
+  itemPerkText,
   itemTier,
   maxUsesForTier,
   readDraft,
   slotLabels,
+  slots,
   weaponCards,
   type Draft,
 } from '../cards/equipment.mjs'
+import { tiers } from '../cards/heroes.mjs'
 import { partyAuras } from '../cards/partyAuras.mjs'
 import { isBrowserLocalTable, workshopFetch } from '../cards/practice'
 import { skillLabelFor } from '../cards/skillEffects'
@@ -301,6 +304,11 @@ export function BattleHudV2({
   const [battleLayout, setBattleLayout] = useState<'fan' | 'row'>('fan')
   const [logFilter, setLogFilter] = useState<'all' | 'own' | 'damage'>('all')
   const [drawer, setDrawer] = useState<null | 'weapons' | 'gear' | 'repair'>(null)
+  const [drawerSearch, setDrawerSearch] = useState('')
+  const [drawerRarity, setDrawerRarity] = useState('all')
+  const [drawerElement, setDrawerElement] = useState('all')
+  const [drawerSlot, setDrawerSlot] = useState('all')
+  const [drawerOnlyOpen, setDrawerOnlyOpen] = useState(false)
   const [pendingEquip, setPendingEquip] = useState<EquipmentItem | null>(null)
   const [inspectHeroId, setInspectHeroId] = useState<string | null>(null)
   const [inspectBossCard, setInspectBossCard] = useState(false)
@@ -767,6 +775,43 @@ export function BattleHudV2({
     ].filter((d) => d.diff !== 0)
   }, [pendingEquip, activeDraft])
 
+  const filteredDrawerWeapons = useMemo(() => {
+    const q = drawerSearch.trim().toLowerCase()
+    return availableWeapons.filter((w) => {
+      if (drawerRarity !== 'all' && itemTier(w.id).tier !== drawerRarity) return false
+      if (drawerElement !== 'all' && w.element !== drawerElement) return false
+      if (q) {
+        const hay = `${w.label} ${itemPerkText(w.id).bonuses.join(' ')} ${'lore' in w && w.lore ? w.lore : ''}`.toLowerCase()
+        if (!hay.includes(q)) return false
+      }
+      return true
+    })
+  }, [availableWeapons, drawerSearch, drawerRarity, drawerElement])
+
+  const filteredDrawerGear = useMemo(() => {
+    const q = drawerSearch.trim().toLowerCase()
+    return availableGear.filter((g) => {
+      if (drawerSlot !== 'all' && g.slot !== drawerSlot) return false
+      if (drawerRarity !== 'all' && itemTier(g.id).tier !== drawerRarity) return false
+      if (drawerElement !== 'all' && g.element !== drawerElement) return false
+      if (drawerOnlyOpen && !canEquipSlot(g.slot, activeDraft?.hero)) return false
+      if (q) {
+        const hay = `${g.label} ${slotLabels[g.slot]} ${itemPerkText(g.id).bonuses.join(' ')} ${'lore' in g && g.lore ? g.lore : ''}`.toLowerCase()
+        if (!hay.includes(q)) return false
+      }
+      return true
+    })
+  }, [availableGear, drawerSlot, drawerRarity, drawerElement, drawerOnlyOpen, drawerSearch, activeDraft?.hero])
+
+  const hasDrawerFilters = Boolean(drawerSearch.trim() || drawerRarity !== 'all' || drawerElement !== 'all' || drawerSlot !== 'all' || drawerOnlyOpen)
+  const resetDrawerFilters = () => {
+    setDrawerSearch('')
+    setDrawerRarity('all')
+    setDrawerElement('all')
+    setDrawerSlot('all')
+    setDrawerOnlyOpen(false)
+  }
+
   return (
     <div className="v2-arena-stage">
       {/* Full-bleed live 3D arena iframe */}
@@ -983,13 +1028,13 @@ export function BattleHudV2({
         editMode={layoutEditMode}
       >
         <section aria-label="Korttipöytä ja toiminnot" className="v2-dock-stack">
-          {/* Quick Drawers (cleanly ABOVE pills & cards — zero overlap!) */}
+          {/* Quick Drawers (floating ABOVE the bottom card dock — NEVER pushes hero cards down!) */}
           {drawer && (
             <div className="v2-dock-drawer" role="region" aria-label="Pikavalikko">
               <header className="v2-drawer-head">
                 <strong>
-                  {drawer === 'weapons' && `⚔ Asekortit (${availableWeapons.length} vapaana)`}
-                  {drawer === 'gear' && `🛡 Varustekortit (${availableGear.length} vapaana)`}
+                  {drawer === 'weapons' && `⚔ Asekortit (${filteredDrawerWeapons.length}/${availableWeapons.length} vapaana)`}
+                  {drawer === 'gear' && `🛡 Varustekortit (${filteredDrawerGear.length}/${availableGear.length} vapaana)`}
                   {drawer === 'repair' && `🔧 Korjaa kortti · ${activeCard?.name ?? ''}`}
                 </strong>
                 <div className="v2-drawer-head-actions">
@@ -1002,27 +1047,81 @@ export function BattleHudV2({
                 </div>
               </header>
 
+              {(drawer === 'weapons' || drawer === 'gear') && (
+                <div className="v2-drawer-filters">
+                  <input
+                    type="search"
+                    className="v2-drawer-search"
+                    placeholder="🔍 Hae korttia tai efektiä…"
+                    value={drawerSearch}
+                    onChange={(e) => setDrawerSearch(e.target.value)}
+                  />
+                  {drawer === 'gear' && (
+                    <select className="v2-drawer-select" aria-label="Suodata paikan mukaan" value={drawerSlot} onChange={(e) => setDrawerSlot(e.target.value)}>
+                      <option value="all">Kaikki paikat</option>
+                      {slots.map((s) => (
+                        <option key={s} value={s}>{slotLabels[s]}</option>
+                      ))}
+                    </select>
+                  )}
+                  <select className="v2-drawer-select" aria-label="Suodata harvinaisuuden mukaan" value={drawerRarity} onChange={(e) => setDrawerRarity(e.target.value)}>
+                    <option value="all">Kaikki harvinaisuudet</option>
+                    {tiers.map((t) => (
+                      <option key={t.id} value={t.id}>{t.label}</option>
+                    ))}
+                  </select>
+                  <select className="v2-drawer-select" aria-label="Suodata elementin mukaan" value={drawerElement} onChange={(e) => setDrawerElement(e.target.value)}>
+                    <option value="all">Kaikki elementit</option>
+                    {Object.entries(ELEMENT_META).map(([id, meta]) => (
+                      <option key={id} value={id}>{meta.icon} {meta.label}</option>
+                    ))}
+                  </select>
+                  {drawer === 'gear' && (
+                    <button
+                      type="button"
+                      className={`v2-drawer-pill-toggle ${drawerOnlyOpen ? 'is-on' : ''}`}
+                      onClick={() => setDrawerOnlyOpen((v) => !v)}
+                    >
+                      🔓 Vain avoimet
+                    </button>
+                  )}
+                  {hasDrawerFilters && (
+                    <button type="button" className="v2-drawer-reset" onClick={resetDrawerFilters}>
+                      ✕ Tyhjennä
+                    </button>
+                  )}
+                </div>
+              )}
+
               {drawer === 'weapons' && (
-                <div className="v2-drawer-grid">
-                  {availableWeapons.length === 0 ? (
-                    <p className="v2-drawer-empty">Ei vapaita asekortteja varastossa (keräilykorttikansion kortit on piilotettu).</p>
-                  ) : availableWeapons.map((w) => {
+                <div className="v2-drawer-card-grid">
+                  {filteredDrawerWeapons.length === 0 ? (
+                    <p className="v2-drawer-empty">
+                      {availableWeapons.length === 0
+                        ? 'Ei vapaita asekortteja varastossa (keräilykorttikansion kortit on piilotettu).'
+                        : 'Ei hakuehtoja vastaavia asekortteja.'}
+                    </p>
+                  ) : filteredDrawerWeapons.map((w) => {
                     const equipped = activeDraft?.weapon === w.id
-                    const tier = itemTier(w.id)
                     return (
                       <button
                         key={w.id}
                         type="button"
-                        className={`v2-drawer-item ${equipped ? 'is-equipped' : ''}`}
+                        className={`collectible item-card v2-drawer-real-card ${equipped ? 'is-equipped' : ''}`}
+                        {...equipmentCardPrint(w)}
                         disabled={busy || equipped}
+                        title={`Katso & kiinnitä: ${w.label}`}
                         onClick={() => setPendingEquip(w)}
                       >
-                        <span className="v2-drawer-dot" style={{ background: tier.color }} />
-                        <div>
-                          <strong>{w.label}</strong>
-                          <small>Hyökk +{w.attack}{w.critical ? ` · Kritti +${w.critical}%` : ''}{w.heal ? ` · Par +${w.heal}` : ''} · {gearStock[w.id]} kpl</small>
-                        </div>
-                        <em>{equipped ? 'Käytössä' : 'Katso'}</em>
+                        <EquipmentCardFace
+                          item={w}
+                          state={
+                            <>
+                              {equipped ? '✓ Käytössä' : 'Katso & kiinnitä'}
+                              <span>{gearStock[w.id]} kpl</span>
+                            </>
+                          }
+                        />
                       </button>
                     )
                   })}
@@ -1030,27 +1129,35 @@ export function BattleHudV2({
               )}
 
               {drawer === 'gear' && (
-                <div className="v2-drawer-grid">
-                  {availableGear.length === 0 ? (
-                    <p className="v2-drawer-empty">Ei vapaita varustekortteja varastossa (keräilykorttikansion kortit on piilotettu).</p>
-                  ) : availableGear.map((g) => {
+                <div className="v2-drawer-card-grid">
+                  {filteredDrawerGear.length === 0 ? (
+                    <p className="v2-drawer-empty">
+                      {availableGear.length === 0
+                        ? 'Ei vapaita varustekortteja varastossa (keräilykorttikansion kortit on piilotettu).'
+                        : 'Ei hakuehtoja vastaavia varustekortteja.'}
+                    </p>
+                  ) : filteredDrawerGear.map((g) => {
                     const equipped = activeDraft?.parts?.[g.slot] === g.id
                     const locked = !canEquipSlot(g.slot, activeDraft?.hero)
-                    const tier = itemTier(g.id)
                     return (
                       <button
                         key={g.id}
                         type="button"
-                        className={`v2-drawer-item ${equipped ? 'is-equipped' : ''}`}
+                        className={`collectible item-card v2-drawer-real-card ${equipped ? 'is-equipped' : ''} ${locked ? 'is-locked' : ''}`}
+                        {...equipmentCardPrint(g)}
                         disabled={busy || equipped || locked}
+                        title={locked ? `🔒 Paikka ${slotLabels[g.slot]} on lukittu tällä hahmolla` : `Katso & kiinnitä: ${g.label}`}
                         onClick={() => setPendingEquip(g)}
                       >
-                        <span className="v2-drawer-dot" style={{ background: tier.color }} />
-                        <div>
-                          <strong>{g.label}</strong>
-                          <small>{slotLabels[g.slot]} · Hyökk +{g.attack} · Suoja +{g.shield} · {gearStock[g.id]} kpl</small>
-                        </div>
-                        <em>{equipped ? 'Käytössä' : locked ? 'Lukittu' : 'Katso'}</em>
+                        <EquipmentCardFace
+                          item={g}
+                          state={
+                            <>
+                              {equipped ? '✓ Käytössä' : locked ? `🔒 ${slotLabels[g.slot]}` : 'Katso & kiinnitä'}
+                              <span>{gearStock[g.id]} kpl</span>
+                            </>
+                          }
+                        />
                       </button>
                     )
                   })}

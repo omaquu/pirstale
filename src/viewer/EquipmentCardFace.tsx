@@ -121,17 +121,23 @@ export function EquipmentCardFace({ item: rawItem, state, awakenedStats, useRawS
             {drawbacks.map(text => <span className="item-drawback" key={text}>Haitta: {text}</span>)}
           </span>
         )}
-        {hiddenSpecs.length > 0 && (
-          activeHiddenEntries.length > 0 ? (
-            <span className="item-hidden-stats is-awakened">
-              ✨ {activeHiddenEntries.map((e) => `${e.label} +${e.val}${e.suffix}`).join(' · ')}
-            </span>
-          ) : (
-            <span className="item-hidden-stats is-locked">
-              🔒 {hiddenSpecs.length > 1 ? `${hiddenSpecs.length} lukittua ominaisuutta` : 'Lukittu ominaisuus'} · Päivitä Yhdistämisessä
+        {hiddenSpecs.length > 0 && (() => {
+          const lockedCount = Math.max(0, hiddenSpecs.length - activeHiddenEntries.length)
+          return (
+            <span className={`item-hidden-stats ${activeHiddenEntries.length > 0 ? 'is-awakened' : 'is-locked-icons'}`}>
+              {activeHiddenEntries.length > 0 && (
+                <span>✨ {activeHiddenEntries.map((e) => `${e.label} +${e.val}${e.suffix}`).join(' · ')}</span>
+              )}
+              {lockedCount > 0 && (
+                <span className="item-lock-icons" aria-label={`${lockedCount} lukittua ominaisuutta`}>
+                  {Array.from({ length: lockedCount }, (_, idx) => (
+                    <span key={idx} className="item-lock-pip" aria-hidden="true">🔒</span>
+                  ))}
+                </span>
+              )}
             </span>
           )
-        )}
+        })()}
         {'lore' in item && item.lore && <span className="item-lore">{item.lore}</span>}
         {state && <span className="item-state">{state}</span>}
       </span>

@@ -1350,6 +1350,14 @@ export default function VaultV2({
                     {'heal' in item && item.heal ? <div><span>Parannus</span><b>+{item.heal}</b></div> : null}
                     {hiddenSpecs.map((spec) => {
                       const val = Number(awCard.hiddenStats[spec.key as keyof typeof awCard.hiddenStats] ?? 0)
+                      if (val <= 0) {
+                        return (
+                          <div key={spec.key} style={{ borderStyle: 'dashed', borderColor: 'rgba(196, 166, 240, 0.35)' }}>
+                            <span>🔒</span>
+                            <b style={{ color: '#cbbbe8' }}>🔒</b>
+                          </div>
+                        )
+                      }
                       return (
                         <div key={spec.key} style={{ borderColor: 'rgba(246, 204, 108, 0.55)', background: 'rgba(232, 184, 92, 0.12)' }}>
                           <span>✨ {spec.label}</span>

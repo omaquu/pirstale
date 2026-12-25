@@ -2468,54 +2468,76 @@ export default function WorkshopV2({
                           </div>
                         </div>
 
-                        {gearBaseAw ? (
-                          <div className="wv2-roll-ranges-panel wv2-gear-specs-panel">
-                            <span className="wv2-roll-ranges-label">
-                              ✨ Avatut ominaisuudet · Laatu <b>{gearBaseAw.qualityPct} %</b>{gearBaseAw.isMaxed ? ' · ★ MAKSIMI!' : ''}
-                            </span>
-                            <div className="wv2-result-deltas">
-                              {gearHiddenSpecs.map((spec) => {
-                                const curVal = Number(gearBaseAw.hiddenStats[spec.key as keyof HiddenStatValues] ?? 0)
-                                return (
-                                  <span key={spec.key} className={curVal >= spec.max ? 'is-slot' : 'is-role-focus'}>
-                                    {spec.label} <b>+{curVal}{spec.suffix}</b> <em>({spec.min}–{spec.max}{spec.suffix})</em>
-                                  </span>
-                                )
-                              })}
-                            </div>
-                            {!gearBaseAw.isMaxed && gearRules && (
-                              <span className="wv2-sac-influence-note">
-                                ✨ Päivitetyn kortin etu: <b>+{gearRules.rerollBonus} % suurempi onnistuminen</b> · Uudelleenheitto arpoo arvot uudelleen (voivat nousta tai laskea).
+                        {gearBaseAw ? (() => {
+                          const unlockedSpecs = gearHiddenSpecs.filter(
+                            (spec) => Number(gearBaseAw.hiddenStats[spec.key as keyof HiddenStatValues] ?? 0) > 0,
+                          )
+                          const lockedCount = Math.max(0, gearHiddenSpecs.length - unlockedSpecs.length)
+                          return (
+                            <div className="wv2-roll-ranges-panel wv2-gear-specs-panel">
+                              <span className="wv2-roll-ranges-label">
+                                ✨ Avatut ominaisuudet ({unlockedSpecs.length}/{gearHiddenSpecs.length}) · Laatu <b>{gearBaseAw.qualityPct} %</b>{gearBaseAw.isMaxed ? ' · ★ MAKSIMI!' : ''}
                               </span>
-                            )}
-                          </div>
-                        ) : (
+                              <div className="wv2-result-deltas">
+                                {unlockedSpecs.map((spec) => {
+                                  const curVal = Number(gearBaseAw.hiddenStats[spec.key as keyof HiddenStatValues] ?? 0)
+                                  return (
+                                    <span key={spec.key} className={curVal >= spec.max ? 'is-slot' : 'is-role-focus'}>
+                                      {spec.label} <b>+{curVal}{spec.suffix}</b> <em>({spec.min}–{spec.max}{spec.suffix})</em>
+                                    </span>
+                                  )
+                                })}
+                                {Array.from({ length: lockedCount }, (_, idx) => (
+                                  <span key={`lock-${idx}`} aria-label="Lukittu ominaisuus">🔒</span>
+                                ))}
+                              </div>
+                              {!gearBaseAw.isMaxed && gearRules && (
+                                <span className="wv2-sac-influence-note">
+                                  {lockedCount > 0
+                                    ? <>✨ Päivitetyn kortin etu: <b>+{gearRules.rerollBonus} % suurempi onnistuminen</b> · Seuraava valmistus avaa <b>yhden lukitun ominaisuuden</b> säilyttäen jo avatut!</>
+                                    : <>✨ Päivitetyn kortin etu: <b>+{gearRules.rerollBonus} % suurempi onnistuminen</b> · Uudelleenheitto arpoo kaikki avatut ominaisuudet yhdessä (voivat nousta tai laskea).</>}
+                                </span>
+                              )}
+                            </div>
+                          )
+                        })() : (
                           <div className="wv2-roll-ranges-panel wv2-gear-specs-panel">
                             <span className="wv2-roll-ranges-label">
-                              🔒 {gearHiddenSpecs.length > 1 ? `${gearHiddenSpecs.length} lukittua ominaisuutta` : '1 lukittu ominaisuus'} · Paljastuu päivityksessä
+                              {Array.from({ length: gearHiddenSpecs.length }, () => '🔒').join(' ')}
                             </span>
                             {'lore' in gearBaseItem && gearBaseItem.lore && (
                               <blockquote className="wv2-gear-lore-clue">{gearBaseItem.lore}</blockquote>
                             )}
                             <span className="wv2-sac-influence-note">
-                              Kortin kuvaus vihjaa avattavasta ominaisuudesta. Päivitetty kortti jää vapaaksi varastoosi (ei kiinnity hahmoihin automaattisesti).
+                              {gearHiddenSpecs.length > 1
+                                ? 'Jokainen lukittu ominaisuus avataan erikseen yksi kerrallaan. Päivitetty kortti jää vapaaksi varastoosi.'
+                                : 'Päivitetty kortti jää vapaaksi varastoosi (ei kiinnity hahmoihin automaattisesti).'}
                             </span>
                           </div>
                         )}
 
                         {gearOutcome && (() => {
                           const prevQuality = gearOutcome.prevStats
-                            ? gearHiddenQuality(gearOutcome.itemId, gearOutcome.prevStats).qualityPct
+                            ? gearHiddenQuality(gearOutcome.itemId, gearOutcome.prevStats)
                             : null
-                          const rerollDelta = gearOutcome.kind === 'reroll' && gearOutcome.card && prevQuality !== null
-                            ? gearOutcome.card.qualityPct - prevQuality
+                          const nextQuality = gearOutcome.card
+                            ? gearHiddenQuality(gearOutcome.itemId, gearOutcome.card.hiddenStats)
+                            : null
+                          const unlockedMore = Boolean(
+                            gearOutcome.succeeded
+                            && nextQuality
+                            && (gearOutcome.kind === 'awaken' || (prevQuality && nextQuality.unlockedCount > prevQuality.unlockedCount)),
+                          )
+                          const rerollDelta = gearOutcome.kind === 'reroll' && !unlockedMore && nextQuality && prevQuality
+                            ? nextQuality.qualityPct - prevQuality.qualityPct
                             : 0
+                          const remainingLocks = nextQuality ? Math.max(0, nextQuality.totalCount - nextQuality.unlockedCount) : 0
                           return (
                             <div className={`wv2-gear-outcome ${gearOutcome.succeeded ? (rerollDelta < 0 ? 'is-down' : 'is-win') : 'is-fail'}`} role="status">
                               <strong>
                                 {gearOutcome.succeeded
-                                  ? (gearOutcome.kind === 'awaken'
-                                    ? `✨ PÄIVITETTY (${gearOutcome.chance} %)! ${gearOutcome.itemLabel} on nyt varastossasi.`
+                                  ? (unlockedMore
+                                    ? `✨ OMINAISUUS AVATTU (${gearOutcome.chance} %)! ${gearOutcome.itemLabel} on varastossasi.`
                                     : rerollDelta > 0
                                       ? `🌟 PARANNETTU (${gearOutcome.chance} %)! ${gearOutcome.itemLabel} vahvistui!`
                                       : rerollDelta < 0
@@ -2525,13 +2547,16 @@ export default function WorkshopV2({
                               </strong>
                               {gearOutcome.succeeded && gearOutcome.card && (
                                 <small>
-                                  {itemHiddenStatSpec(gearOutcome.itemId).map((s) => {
-                                    const nv = Number(gearOutcome.card?.hiddenStats[s.key as keyof HiddenStatValues] ?? 0)
-                                    const pv = gearOutcome.prevStats ? Number(gearOutcome.prevStats[s.key as keyof HiddenStatValues] ?? 0) : null
-                                    return pv !== null && pv !== nv
-                                      ? `${s.label}: +${pv}${s.suffix} → +${nv}${s.suffix}`
-                                      : `${s.label}: +${nv}${s.suffix} (${s.min}–${s.max}${s.suffix})`
-                                  }).join(' · ')}
+                                  {itemHiddenStatSpec(gearOutcome.itemId)
+                                    .filter((s) => Number(gearOutcome.card?.hiddenStats[s.key as keyof HiddenStatValues] ?? 0) > 0)
+                                    .map((s) => {
+                                      const nv = Number(gearOutcome.card?.hiddenStats[s.key as keyof HiddenStatValues] ?? 0)
+                                      const pv = gearOutcome.prevStats ? Number(gearOutcome.prevStats[s.key as keyof HiddenStatValues] ?? 0) : 0
+                                      return pv > 0 && pv !== nv
+                                        ? `${s.label}: +${pv}${s.suffix} → +${nv}${s.suffix}`
+                                        : `${s.label}: +${nv}${s.suffix} (${s.min}–${s.max}${s.suffix})`
+                                    }).join(' · ')}
+                                  {remainingLocks > 0 ? ` · ${Array.from({ length: remainingLocks }, () => '🔒').join(' ')}` : ''}
                                   {' · '}Laatu {gearOutcome.card.qualityPct} %
                                 </small>
                               )}
@@ -2620,9 +2645,19 @@ export default function WorkshopV2({
                       </div>
                       <small className="wv2-kuva2-sub">
                         {isGearMode && gearRules && gearTierInfo
-                          ? (isGearReroll
-                            ? `Paranna korttia · ${gearTierInfo.label} · Päivitetyn kortin etu +${gearRules.rerollBonus} %`
-                            : `Päivitä kortti · ${gearTierInfo.label} · Avaa kortin lukitun ominaisuuden`)
+                          ? (() => {
+                            const unlockedCnt = gearBaseAw
+                              ? gearHiddenSpecs.filter((s) => Number(gearBaseAw.hiddenStats[s.key as keyof HiddenStatValues] ?? 0) > 0).length
+                              : 0
+                            const lockedCnt = Math.max(0, gearHiddenSpecs.length - unlockedCnt)
+                            if (isGearReroll && lockedCnt > 0) {
+                              return `Avaa seuraava ominaisuus (${unlockedCnt}/${gearHiddenSpecs.length}) · ${gearTierInfo.label} · Etu +${gearRules.rerollBonus} %`
+                            }
+                            if (isGearReroll) {
+                              return `Paranna kaikkia ominaisuuksia · ${gearTierInfo.label} · Päivitetyn kortin etu +${gearRules.rerollBonus} %`
+                            }
+                            return `Avaa 1 lukittu ominaisuus · ${gearTierInfo.label}`
+                          })()
                           : `${nextUpgradeStep}. uusi varustepaikka · Harvinaisuus pysyy (${fusionTierInfo.label})`}
                       </small>
                     </div>

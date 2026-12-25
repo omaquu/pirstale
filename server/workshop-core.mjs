@@ -5852,6 +5852,7 @@ export function createWorkshopEngine({
         }
         const statSummary = mintedCard
           ? itemHiddenStatSpec(item, catalogRules)
+            .filter((s) => Number(mintedCard.hiddenStats[s.key] ?? 0) > 0)
             .map((s) => `${s.label} +${mintedCard.hiddenStats[s.key]}${s.suffix}`)
             .join(', ')
           : ''
@@ -5928,10 +5929,14 @@ export function createWorkshopEngine({
         }
       }
       const nextAwakened = existingAw.map((entry) => (entry.id === target.id ? updatedCard : entry))
+      const prevUnlockedCount = Object.keys(prevStats).filter((k) => Number(prevStats[k] ?? 0) > 0).length
+      const nextUnlockedCount = Object.keys(updatedCard.hiddenStats ?? {}).filter((k) => Number(updatedCard.hiddenStats[k] ?? 0) > 0).length
+      const didUnlockAnother = succeeded && nextUnlockedCount > prevUnlockedCount
       const statSummary = itemHiddenStatSpec(item, catalogRules)
+        .filter((s) => Number(updatedCard.hiddenStats[s.key] ?? 0) > 0)
         .map((s) => `${s.label} +${updatedCard.hiddenStats[s.key]}${s.suffix}`)
         .join(', ')
-      const didImprove = succeeded && updatedCard.qualityPct > target.qualityPct
+      const didImprove = succeeded && !didUnlockAnother && updatedCard.qualityPct > target.qualityPct
       const nextProfile = appendActivity({
         ...profile,
         gold: roundGold((cents - costCents) / 100),
@@ -5939,12 +5944,14 @@ export function createWorkshopEngine({
         awakenedGear: nextAwakened,
       }, {
         category: 'shop',
-        icon: didImprove ? '🌟' : succeeded ? '🎲' : '💨',
-        title: didImprove
-          ? `Korttia parannettu: ${item.label}`
-          : succeeded
-            ? `Kortti heitetty uudelleen: ${item.label}`
-            : `Kortin parannus epäonnistui: ${item.label}`,
+        icon: didUnlockAnother ? '✨' : didImprove ? '🌟' : succeeded ? '🎲' : '💨',
+        title: didUnlockAnother
+          ? `Uusi ominaisuus avattu: ${item.label}`
+          : didImprove
+            ? `Korttia parannettu: ${item.label}`
+            : succeeded
+              ? `Kortti heitetty uudelleen: ${item.label}`
+              : `Kortin parannus epäonnistui: ${item.label}`,
         detail: succeeded
           ? `${statSummary} (${updatedCard.qualityPct} % · ${chance} % mahd.)`
           : `Kortti säilyi ennallaan, ${rules.sacrificeCopies} uhrattua kopiota ja ${formatCentsFi(costCents)} kuluivat.`,

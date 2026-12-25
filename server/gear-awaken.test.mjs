@@ -53,7 +53,18 @@ test('hidden stats are locked (0%) when unawakened and roll within [min, max] ra
   assert.ok(rCommonReroll.baseChance >= rCommon.baseChance + 12, 'Common reroll must have meaningfully higher chance than fresh awaken')
   assert.ok(rRareReroll.baseChance >= rRare.baseChance + 10, 'Rare reroll must have meaningfully higher chance than fresh awaken')
 
-  // Reroll rolls freshly within [min, max]: stats CAN worsen or improve
+  // Multi-stat items unlock ONE hidden stat at a time; once ALL are unlocked, a single reroll rolls ALL of them (can worsen or improve)!
+  const firstUnlock = rollGearHiddenStats(sapphire, null, () => 0)
+  const firstKeys = Object.keys(firstUnlock.hiddenStats)
+  assert.equal(firstKeys.length, 1, 'First unlock must open ONLY 1 hidden stat on a 2-stat card')
+  assert.equal(firstUnlock.isMaxed, false)
+
+  const secondUnlock = rollGearHiddenStats(sapphire, firstUnlock.hiddenStats, () => 0)
+  const secondKeys = Object.keys(secondUnlock.hiddenStats)
+  assert.equal(secondKeys.length, 2, 'Second unlock must open the remaining 2nd hidden stat while preserving the 1st')
+  assert.equal(secondUnlock.hiddenStats[firstKeys[0]], firstUnlock.hiddenStats[firstKeys[0]], 'First unlocked stat must stay preserved when unlocking the 2nd')
+
+  // Once BOTH stats are unlocked, reroll rolls BOTH together and stats CAN worsen or improve
   const highRoll = { rarityFind: 14, dodge: 3 }
   const worsened = rollGearHiddenStats(sapphire, highRoll, () => 0)
   assert.equal(worsened.hiddenStats.rarityFind, 5)
@@ -77,7 +88,7 @@ test('server ?awaken_gear=1 awakens, improves, equips, sells to Mirella, and auc
       gold: 50,
       active: hero.id,
       heroes: [{ hero, draft: { ...starterDraft, player: 'Seppä', hero }, condition: { ...freshCondition } }],
-      gearStock: { [sapphire.id]: 6 },
+      gearStock: { [sapphire.id]: 8 },
     })],
     [p2, normalizeProfile({ player: 'Ostaja', gold: 50 })],
   ])
@@ -92,7 +103,7 @@ test('server ?awaken_gear=1 awakens, improves, equips, sells to Mirella, and auc
   })
   const req = (method, query, input) => engine.handleRequest({ method, query: new URLSearchParams(query), input })
 
-  // 1) Awaken Sinivalolasit (Rare: requires 1 base + 1 sacrifice = 2 copies) with low roll (min values)
+  // 1) First unlock on Sinivalolasit (Rare: 2 hidden stats -> unlocks ONLY 1 stat first!)
   let randomVal = 0.0
   t.mock.method(Math, 'random', () => randomVal)
 
@@ -101,23 +112,31 @@ test('server ?awaken_gear=1 awakens, improves, equips, sells to Mirella, and auc
   assert.equal(awRes.body.awakenResult.succeeded, true)
   const minted = awRes.body.awakenResult.card
   assert.ok(minted && minted.id.startsWith('ag_'))
-  assert.equal(awRes.body.gearStock[sapphire.id], 4)
+  assert.equal(awRes.body.gearStock[sapphire.id], 6)
   assert.equal(awRes.body.awakenedGear.length, 1)
-  assert.equal(minted.hiddenStats.rarityFind, 5)
+  assert.equal(Object.keys(minted.hiddenStats).length, 1, 'First unlock must open only 1 of the 2 hidden stats')
   assert.equal(minted.hiddenStats.dodge, 1)
+  assert.equal(minted.hiddenStats.rarityFind, undefined)
 
-  // 2) Improve (reroll) that awakened card toward max (consumes 1 sacrifice copy -> 3 left)
-  // First call checks chance (< 0.82), next two roll dodge & rarityFind to max (0.99)
+  // 2a) Second craft unlocks the 2nd hidden stat (rarityFind) while keeping dodge=1
+  const rrUnlock2 = await req('POST', 'awaken_gear=1', { profile: p1, kind: 'reroll', awakenedId: minted.id, lockedChance: 88 })
+  assert.equal(rrUnlock2.status, 200)
+  assert.equal(rrUnlock2.body.awakenResult.succeeded, true)
+  assert.equal(rrUnlock2.body.awakenResult.card.hiddenStats.dodge, 1)
+  assert.equal(rrUnlock2.body.awakenResult.card.hiddenStats.rarityFind, 5)
+  assert.equal(rrUnlock2.body.gearStock[sapphire.id], 5)
+
+  // 2b) Third craft (both stats open!) rerolls BOTH stats together to max with a single craft
   let rerollCall = 0
   t.mock.method(Math, 'random', () => (rerollCall++ === 0 ? 0.01 : 0.99))
-  const rrRes = await req('POST', 'awaken_gear=1', { profile: p1, kind: 'reroll', awakenedId: minted.id, lockedChance: 82 })
+  const rrRes = await req('POST', 'awaken_gear=1', { profile: p1, kind: 'reroll', awakenedId: minted.id, lockedChance: 92 })
   assert.equal(rrRes.status, 200)
   assert.equal(rrRes.body.awakenResult.succeeded, true)
   const improved = rrRes.body.awakenResult.card
   assert.equal(improved.hiddenStats.rarityFind, 15)
   assert.equal(improved.hiddenStats.dodge, 3)
   assert.equal(improved.isMaxed, true)
-  assert.equal(rrRes.body.gearStock[sapphire.id], 3)
+  assert.equal(rrRes.body.gearStock[sapphire.id], 4)
 
   // 3) Equip the awakened card onto the hero via ?equipStock=1 with awakenedId
   const eqRes = await req('POST', 'equipStock=1', {

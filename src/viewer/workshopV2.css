@@ -3269,14 +3269,16 @@
 }
 
 .wv2-forge-gear-card {
-  width: 100%;
-  height: 100%;
+  width: 100% !important;
+  max-width: none !important;
+  aspect-ratio: 512 / 720;
   display: block;
 }
 
 .wv2-forge-gear-result-face {
-  width: clamp(230px, 20vw, 290px);
-  aspect-ratio: 3 / 4.25;
+  width: 336px !important;
+  max-width: none !important;
+  aspect-ratio: 512 / 720;
   display: block;
 }
 

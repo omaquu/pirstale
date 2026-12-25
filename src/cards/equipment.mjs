@@ -453,44 +453,83 @@ export function gearAwakenRules(tierOrItem, isReroll = false) {
 }
 
 /**
- * Compute quality % (0–100) and whether all hidden stats on an item are at max.
+ * Compute quality % (0–100), unlocked count, and whether all hidden stats on an item are unlocked & at max.
  * @param {string | Record<string, any>} itemOrId
  * @param {Record<string, number> | null | undefined} stats
  * @param {ReturnType<typeof getCatalogRules>} [rules]
  */
 export function gearHiddenQuality(itemOrId, stats, rules = getCatalogRules()) {
   const specs = itemHiddenStatSpec(itemOrId, rules)
-  if (!specs.length || !stats || typeof stats !== 'object') return { qualityPct: 0, isMaxed: false }
+  if (!specs.length || !stats || typeof stats !== 'object') {
+    return { qualityPct: 0, isMaxed: false, unlockedCount: 0, totalCount: specs.length }
+  }
   let sumNorm = 0
   let maxed = true
+  let unlockedCount = 0
   for (const spec of specs) {
-    const val = Math.max(spec.min, Math.min(spec.max, Math.round(Number(stats[spec.key] ?? spec.min))))
+    const raw = Number(stats[spec.key])
+    if (!Number.isFinite(raw) || raw <= 0) {
+      maxed = false
+      continue
+    }
+    unlockedCount++
+    const val = Math.max(spec.min, Math.min(spec.max, Math.round(raw)))
     if (val < spec.max) maxed = false
     const span = Math.max(1, spec.max - spec.min)
     sumNorm += spec.max === spec.min ? 1 : (val - spec.min) / span
   }
-  return { qualityPct: Math.round((sumNorm / specs.length) * 100), isMaxed: maxed }
+  return {
+    qualityPct: unlockedCount > 0 ? Math.round((sumNorm / specs.length) * 100) : 0,
+    isMaxed: unlockedCount === specs.length && maxed,
+    unlockedCount,
+    totalCount: specs.length,
+  }
 }
 
 /**
- * Roll hidden stat values freshly within each stat's [min, max] range.
- * On rerolls, values can either improve or worsen (compensated by the higher reroll success chance).
+ * Roll hidden stat values for a weapon/equipment card:
+ * - While any hidden stat is still locked, unlocks ONLY ONE randomly chosen locked stat at a time
+ *   (preserving any already-unlocked stats untouched).
+ * - Once ALL hidden stats on the card are unlocked, rerolls ALL of them together in one roll
+ *   (values can either improve or worsen, compensated by the higher reroll success chance).
  * @param {string | Record<string, any>} itemOrId
- * @param {Record<string, number> | null} [_prevStats]
+ * @param {Record<string, number> | null} [prevStats]
  * @param {() => number} [rng]
  * @param {ReturnType<typeof getCatalogRules>} [rules]
  */
-export function rollGearHiddenStats(itemOrId, _prevStats = null, rng = Math.random, rules = getCatalogRules()) {
+export function rollGearHiddenStats(itemOrId, prevStats = null, rng = Math.random, rules = getCatalogRules()) {
   const specs = itemHiddenStatSpec(itemOrId, rules)
   /** @type {Record<string, number>} */
   const next = {}
+  if (!specs.length) return { hiddenStats: next, qualityPct: 0, isMaxed: false, unlockedKey: null }
+
+  const lockedSpecs = []
+  for (const spec of specs) {
+    const prev = prevStats && Number.isFinite(Number(prevStats[spec.key])) ? Math.round(Number(prevStats[spec.key])) : 0
+    if (prev > 0) {
+      next[spec.key] = Math.max(spec.min, Math.min(spec.max, prev))
+    } else {
+      lockedSpecs.push(spec)
+    }
+  }
+
+  if (lockedSpecs.length > 0) {
+    const pickIdx = Math.floor(Math.max(0, Math.min(0.999999, rng())) * lockedSpecs.length)
+    const picked = lockedSpecs[pickIdx]
+    const span = picked.max - picked.min + 1
+    const rolled = picked.min + Math.floor(Math.max(0, Math.min(0.999999, rng())) * span)
+    next[picked.key] = Math.max(picked.min, Math.min(picked.max, rolled))
+    const { qualityPct, isMaxed } = gearHiddenQuality(itemOrId, next, rules)
+    return { hiddenStats: next, qualityPct, isMaxed, unlockedKey: picked.key }
+  }
+
   for (const spec of specs) {
     const span = spec.max - spec.min + 1
     const rolled = spec.min + Math.floor(Math.max(0, Math.min(0.999999, rng())) * span)
     next[spec.key] = Math.max(spec.min, Math.min(spec.max, rolled))
   }
   const { qualityPct, isMaxed } = gearHiddenQuality(itemOrId, next, rules)
-  return { hiddenStats: next, qualityPct, isMaxed }
+  return { hiddenStats: next, qualityPct, isMaxed, unlockedKey: null }
 }
 
 /**

@@ -553,6 +553,12 @@
   color: #f0d8ff;
 }
 
+.mirella-q-pill.is-monthly {
+  background: linear-gradient(135deg, rgba(162, 42, 72, 0.45), rgba(186, 128, 34, 0.45));
+  border: 1px solid rgba(255, 206, 108, 0.78);
+  color: #fff1c2;
+}
+
 .mirella-q-pill.is-special {
   background: linear-gradient(135deg, #27a79a, #7b4ce0);
   color: #f2fffe;

@@ -8,6 +8,9 @@ import { useEffect, useState } from 'react'
 import { heroPacks } from '../cards/heroPacks.mjs'
 import { assembleCard, type AwakenedGearCard, type PracticeTable } from '../cards/card'
 import { auctionTerms, boosterPacks, buyNowTerm, equipmentPack, findShopPack, marketDiscounts, marketTaxPercent, merchantSellPayout, minBidCents, packContents } from './trading.mjs'
+import { isBrowserLocalTable } from '../cards/practice'
+import { isTwitchExtension } from '../cards/twitch'
+import { playerSession } from './account'
 import { tiers } from '../cards/heroes.mjs'
 import type { RouletteWager } from './roulette.mjs'
 
@@ -27,7 +30,7 @@ export type MarketAction = {
   listingId?: string
   packId?: string
   heroId?: string
-  slot?: 'daily' | 'weekly'
+  slot?: 'daily' | 'weekly' | 'monthly'
   questId?: string
   mode?: 'buy_now' | 'auction'
   priceCents?: number
@@ -106,7 +109,7 @@ export type MirellaQuestRequirement = {
 }
 export type MirellaQuestOffer = {
   id: string
-  slot: 'daily' | 'weekly'
+  slot: 'daily' | 'weekly' | 'monthly'
   period: number
   isMirellaSpecial: boolean
   title: string
@@ -124,8 +127,10 @@ export type MirellaQuestBoard = {
   specialUnlocked: boolean
   specialUnlockTarget: number
   specialChancePercent: number
+  monthlySpecialChancePercent?: number
   daily: MirellaQuestOffer
   weekly: MirellaQuestOffer
+  monthly?: MirellaQuestOffer
 }
 type Trade = (action: MarketAction) => Promise<void>
 
@@ -482,9 +487,14 @@ export function MerchantQuests({
   }, [])
 
   if (!quests) {
+    const loggedIn = Boolean(playerSession() || isTwitchExtension() || isBrowserLocalTable())
     return (
       <section className="merchant-quests">
-        <p className="merchant-anti-arb-hint">Kirjaudu sisään nähdäksesi Mirellan päivittäiset ja viikoittaiset tehtävät.</p>
+        <p className="merchant-anti-arb-hint">
+          {loggedIn
+            ? 'Mirellan tehtäviä ei vielä saatu API-palvelimelta — päivitä ja käynnistä API-palvelin uudelleen nähdäksesi päivittäiset, viikoittaiset ja kuukausittaiset tehtävät.'
+            : 'Kirjaudu sisään Twitch- tai Kick-tilillä nähdäksesi Mirellan päivittäiset, viikoittaiset ja kuukausittaiset tehtävät.'}
+        </p>
       </section>
     )
   }
@@ -512,8 +522,8 @@ export function MerchantQuests({
       >
         <div className="mirella-quest-head">
           <div className="mirella-quest-badges">
-            <span className={`mirella-q-pill ${quest.slot === 'weekly' ? 'is-weekly' : 'is-daily'}`}>
-              {quest.slot === 'daily' ? '☀ Päivittäinen' : '★ Viikkotehtävä'}
+            <span className={`mirella-q-pill ${quest.slot === 'monthly' ? 'is-monthly' : quest.slot === 'weekly' ? 'is-weekly' : 'is-daily'}`}>
+              {quest.slot === 'daily' ? '☀ Päivittäinen' : quest.slot === 'weekly' ? '★ Viikkotehtävä' : '👑 Kuukausitehtävä'}
             </span>
             {quest.isMirellaSpecial && (
               <span className="mirella-q-pill is-special">✦ Mirellan erikoiskortti</span>
@@ -601,6 +611,7 @@ export function MerchantQuests({
       <div className="mirella-quests-grid">
         {renderQuestCard(quests.daily)}
         {renderQuestCard(quests.weekly)}
+        {quests.monthly && renderQuestCard(quests.monthly)}
       </div>
     </section>
   )

@@ -185,3 +185,45 @@ test('Mirella Unique crown grants extra 15% discount in Mirella shop ONLY when e
   })
   assert.equal(buyCard.status, 200)
 })
+
+test('monthly quest burns delivered cards permanently, grants reward, and prevents double-claim within same month', async () => {
+  const key = crypto.randomUUID()
+  const now = Date.UTC(2026, 11, 25, 12, 0, 0)
+  const preview = buildMirellaQuests(key, now, {}, {})
+  assert.ok(preview.monthly)
+  assert.equal(preview.monthly.slot, 'monthly')
+  assert.equal(preview.monthly.claimed, false)
+  assert.equal(preview.monthly.canClaim, false)
+
+  const seedStock = {}
+  for (const req of preview.monthly.requirements) {
+    seedStock[req.itemId] = req.count
+  }
+
+  const { engine, getProfile } = makeTestEngine(key, {
+    gold: 10,
+    gearStock: seedStock,
+  })
+
+  const res = await engine.handleRequest({
+    method: 'POST',
+    query: new URLSearchParams('economy=1'),
+    input: { profile: key, action: crypto.randomUUID(), kind: 'merchant_quest', slot: 'monthly', questId: preview.monthly.id },
+    now,
+  })
+  assert.equal(res.status, 200)
+  assert.equal(res.body.merchantQuests.monthly.claimed, true)
+  assert.equal(res.body.merchantQuests.monthly.canClaim, false)
+
+  for (const req of preview.monthly.requirements) {
+    assert.equal(getProfile().gearStock[req.itemId] ?? 0, 0)
+  }
+
+  const second = await engine.handleRequest({
+    method: 'POST',
+    query: new URLSearchParams('economy=1'),
+    input: { profile: key, action: crypto.randomUUID(), kind: 'merchant_quest', slot: 'monthly' },
+    now,
+  })
+  assert.equal(second.status, 409)
+})

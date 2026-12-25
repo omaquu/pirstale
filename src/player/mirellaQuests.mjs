@@ -6,6 +6,7 @@ export const MIRELLA_UNIQUE_DISCOUNT_ITEM_ID = 'ax_mirella_head'
 export const MIRELLA_UNIQUE_DISCOUNT_PERCENT = 15
 export const MIRELLA_SPECIAL_UNLOCK_COUNT = 3
 export const MIRELLA_SPECIAL_CHANCE_PERCENT = 10
+export const MIRELLA_MONTHLY_SPECIAL_CHANCE_PERCENT = 25
 export const MIRELLA_SET_IDS = [
   'ax_mirella_glasses',
   'ax_mirella_tail',
@@ -22,6 +23,14 @@ export const questDayIndex = (now) => Math.floor(now / dayMs)
 export const questNextDayAt = (now) => (questDayIndex(now) + 1) * dayMs
 export const questWeekIndex = (now) => Math.floor((now + WEEK_OFFSET_MS) / WEEK_MS)
 export const questNextWeekAt = (now) => (questWeekIndex(now) + 1) * WEEK_MS - WEEK_OFFSET_MS
+export const questMonthIndex = (now) => {
+  const d = new Date(now)
+  return d.getUTCFullYear() * 12 + d.getUTCMonth()
+}
+export const questNextMonthAt = (now) => {
+  const d = new Date(now)
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1)
+}
 
 function qHash(text) {
   let hash = 2166136261
@@ -76,6 +85,7 @@ export function normalizeMerchantQuestsState(raw) {
     completedCount: Math.max(0, Math.floor(Number(obj.completedCount) || 0)),
     dailyClaimedDay: Number.isInteger(obj.dailyClaimedDay) ? obj.dailyClaimedDay : -1,
     weeklyClaimedWeek: Number.isInteger(obj.weeklyClaimedWeek) ? obj.weeklyClaimedWeek : -1,
+    monthlyClaimedMonth: Number.isInteger(obj.monthlyClaimedMonth) ? obj.monthlyClaimedMonth : -1,
     specialClaimedIds: Array.isArray(obj.specialClaimedIds)
       ? obj.specialClaimedIds.filter((id) => typeof id === 'string' && MIRELLA_SET_IDS.includes(id))
       : [],
@@ -305,29 +315,98 @@ function buildWeeklyQuest(week, seed, pools) {
   }
 }
 
+function buildMonthlyQuest(month, seed, pools) {
+  const variant = qHash(`${seed}:monthly-v`) % 2
+
+  if (variant === 0) {
+    const commons = pickDistinct(pools.common, 2, `${seed}:mleg-c`)
+    const uncommons = pickDistinct(pools.uncommon, 2, `${seed}:mleg-u`)
+    const rare = pickDistinct(pools.rare, 1, `${seed}:mleg-r`)[0]
+    const rewardItem = pickDistinct(pools.legendary, 1, `${seed}:mleg`)[0]
+    return {
+      id: `mirella-monthly-${month}-legendary`,
+      slot: 'monthly',
+      period: month,
+      isMirellaSpecial: false,
+      title: 'Kuukauden aarreholvi (Legendary)',
+      description: 'Mirellan kuukauden suurtavoite: kerää mittava erä perus- ja harvinaiskortteja ja lunasta Legendary-tason huippukortti!',
+      requirements: [
+        { itemId: commons[0].id, count: 6 },
+        { itemId: commons[1].id, count: 5 },
+        { itemId: uncommons[0].id, count: 4 },
+        { itemId: uncommons[1].id, count: 4 },
+        { itemId: rare.id, count: 2 },
+      ],
+      reward: {
+        kind: 'item',
+        itemId: rewardItem.id,
+        tier: 'legendary',
+        label: rewardItem.label,
+      },
+    }
+  }
+
+  const commons = pickDistinct(pools.common, 2, `${seed}:mpack-c`)
+  const uncommons = pickDistinct(pools.uncommon, 2, `${seed}:mpack-u`)
+  const rare = pickDistinct(pools.rare, 1, `${seed}:mpack-r`)[0]
+  return {
+    id: `mirella-monthly-${month}-packs`,
+    slot: 'monthly',
+    period: month,
+    isMirellaSpecial: false,
+    title: 'Kuukauden suurpaketti (4× Pakka)',
+    description: 'Toimita Mirellalle kuukauden keräilyerä ja nappaa palkkioksi peräti neljä Usvavala-korttipakkaa!',
+    requirements: [
+      { itemId: commons[0].id, count: 5 },
+      { itemId: commons[1].id, count: 5 },
+      { itemId: uncommons[0].id, count: 4 },
+      { itemId: uncommons[1].id, count: 3 },
+      { itemId: rare.id, count: 1 },
+    ],
+    reward: {
+      kind: 'pack',
+      packId: 'usvavala',
+      count: 4,
+      label: '4× Usvavala-korttipakka',
+    },
+  }
+}
+
 /**
- * Builds the player's current Daily and Weekly Mirella quests with live stock progress & claim status.
+ * Builds the player's current Daily, Weekly, and Monthly Mirella quests with live stock progress & claim status.
  */
 export function buildMirellaQuests(profileKey, now, rawQuestState, gearStock = {}, ownedItemIds = new Set()) {
   const state = normalizeMerchantQuestsState(rawQuestState)
   const day = questDayIndex(now)
   const week = questWeekIndex(now)
+  const month = questMonthIndex(now)
   const pools = poolsByTier()
   const specialUnlocked = state.completedCount >= MIRELLA_SPECIAL_UNLOCK_COUNT
 
   const makeSlot = (slot) => {
-    const period = slot === 'daily' ? day : week
-    const claimed = slot === 'daily' ? state.dailyClaimedDay === day : state.weeklyClaimedWeek === week
-    const resetsAt = slot === 'daily' ? questNextDayAt(now) : questNextWeekAt(now)
+    const period = slot === 'daily' ? day : slot === 'weekly' ? week : month
+    const claimed = slot === 'daily'
+      ? state.dailyClaimedDay === day
+      : slot === 'weekly'
+        ? state.weeklyClaimedWeek === week
+        : state.monthlyClaimedMonth === month
+    const resetsAt = slot === 'daily'
+      ? questNextDayAt(now)
+      : slot === 'weekly'
+        ? questNextWeekAt(now)
+        : questNextMonthAt(now)
     const seed = `${profileKey}:${slot}:${period}`
     // Freeze the special roll on period + unlocked threshold so completing one quest doesn't retroactively rewrite an already-shown unclaimed slot
     const specialSeed = `${profileKey}:special:${slot}:${period}`
-    const rolledSpecial = specialUnlocked && (qHash(specialSeed) % 100) < MIRELLA_SPECIAL_CHANCE_PERCENT
+    const specialChance = slot === 'monthly' ? MIRELLA_MONTHLY_SPECIAL_CHANCE_PERCENT : MIRELLA_SPECIAL_CHANCE_PERCENT
+    const rolledSpecial = specialUnlocked && (qHash(specialSeed) % 100) < specialChance
     const base = rolledSpecial
       ? buildMirellaSpecialQuest(slot, period, seed, pools, ownedItemIds)
       : slot === 'daily'
         ? buildDailyQuest(day, seed, pools)
-        : buildWeeklyQuest(week, seed, pools)
+        : slot === 'weekly'
+          ? buildWeeklyQuest(week, seed, pools)
+          : buildMonthlyQuest(month, seed, pools)
 
     const enrichedRequirements = base.requirements.map((req) => {
       const meta = allConsumables.find((c) => c.id === req.itemId)
@@ -357,7 +436,9 @@ export function buildMirellaQuests(profileKey, now, rawQuestState, gearStock = {
     specialUnlocked,
     specialUnlockTarget: MIRELLA_SPECIAL_UNLOCK_COUNT,
     specialChancePercent: MIRELLA_SPECIAL_CHANCE_PERCENT,
+    monthlySpecialChancePercent: MIRELLA_MONTHLY_SPECIAL_CHANCE_PERCENT,
     daily: makeSlot('daily'),
     weekly: makeSlot('weekly'),
+    monthly: makeSlot('monthly'),
   }
 }

@@ -4014,7 +4014,7 @@ export function createWorkshopEngine({
           detail: `−${formatCentsFi(finalPriceCents)}${mirellaDiscount > 0 ? ` (Mirella −${mirellaDiscount} %)` : ''}`,
         }, now))
       } else if (input.kind === 'merchant_quest') {
-        const slot = input.slot === 'weekly' ? 'weekly' : input.slot === 'daily' ? 'daily' : null
+        const slot = input.slot === 'monthly' ? 'monthly' : input.slot === 'weekly' ? 'weekly' : input.slot === 'daily' ? 'daily' : null
         if (!slot) return { status: 400 }
         const questBoard = buildMirellaQuests(
           key,
@@ -4060,6 +4060,7 @@ export function createWorkshopEngine({
           completedCount: prevQ.completedCount + 1,
           dailyClaimedDay: slot === 'daily' ? quest.period : prevQ.dailyClaimedDay,
           weeklyClaimedWeek: slot === 'weekly' ? quest.period : prevQ.weeklyClaimedWeek,
+          monthlyClaimedMonth: slot === 'monthly' ? quest.period : prevQ.monthlyClaimedMonth,
           specialClaimedIds: nextSpecialIds,
         }
         result.slot = slot

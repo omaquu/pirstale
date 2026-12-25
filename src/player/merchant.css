@@ -652,6 +652,24 @@
   box-shadow: 0 12px 28px rgba(0, 0, 0, 0.6), 0 0 18px rgba(96, 214, 255, 0.18);
 }
 
+.mirella-quest-card.is-flash.is-flash-cooldown {
+  border-color: rgba(110, 224, 255, 0.32);
+  opacity: 0.86;
+}
+
+.mirella-mystery-card.is-mystery-pack {
+  border-color: rgba(242, 198, 108, 0.85);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.78), 0 0 22px rgba(242, 192, 92, 0.36);
+}
+
+.mirella-mystery-card.is-mystery-pack .mirella-mystery-caption strong {
+  color: #ffe8a8;
+}
+
+.mirella-mystery-card.is-mystery-pack .mirella-mystery-caption small {
+  color: #b8f2e6;
+}
+
 .mirella-q-pill.is-flash {
   background: linear-gradient(135deg, rgba(28, 128, 168, 0.52), rgba(74, 58, 166, 0.52));
   border: 1px solid rgba(126, 232, 255, 0.78);

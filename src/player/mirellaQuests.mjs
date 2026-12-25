@@ -15,7 +15,8 @@ export const MIRELLA_SET_IDS = [
   'ax_mirella_head',
 ]
 
-const HOUR_MS = 60 * 60 * 1000
+const MINUTE_MS = 60 * 1000
+const HOUR_MS = 60 * MINUTE_MS
 const WEEK_MS = 7 * dayMs
 export const GLOBAL_QUEST_MAX_AGE_MS = 30 * dayMs
 // Epoch offset so weekly reset lands on Monday 00:00 UTC (1970-01-01 was Thursday = +3 days)
@@ -23,6 +24,20 @@ const WEEK_OFFSET_MS = 3 * dayMs
 
 export const questHourIndex = (now) => Math.floor(now / HOUR_MS)
 export const questNextHourAt = (now) => (questHourIndex(now) + 1) * HOUR_MS
+
+/**
+ * Deterministic hourly flash-quest active window: spawns once every hour
+ * with a 15–25 minute completion window.
+ */
+export function flashQuestWindow(profileKey, hour) {
+  const seed = `${profileKey}:flash:${hour}`
+  const durationMinutes = 15 + (qHash(`${seed}:dur`) % 11) // 15..25 min
+  const maxOffset = 60 - durationMinutes
+  const startOffsetMinutes = qHash(`${seed}:start`) % (maxOffset + 1)
+  const startAt = hour * HOUR_MS + startOffsetMinutes * MINUTE_MS
+  const endAt = startAt + durationMinutes * MINUTE_MS
+  return { startAt, endAt, durationMinutes }
+}
 export const questDayIndex = (now) => Math.floor(now / dayMs)
 export const questNextDayAt = (now) => (questDayIndex(now) + 1) * dayMs
 export const questWeekIndex = (now) => Math.floor((now + WEEK_OFFSET_MS) / WEEK_MS)
@@ -63,7 +78,7 @@ const QUESTLINE_NAMES = {
     'Hätäapu: Sumun reunalla',
     'Pikatoimitus: Rikkoutunut varuste',
     'Kultavaakan pikapyyntö',
-    'Tunnin takaraja: Kadonnut kappale',
+    'Pikahälytys: Kadonnut kappale',
   ],
   daily: [
     'Usvasataman täydennys',
@@ -106,11 +121,11 @@ function buildDynamicLore(slot, seed, firstItemLabel, secondItemLabel) {
 
   if (slot === 'flash') {
     const lines = [
-      `Kiire! ${hero} rikkoi korttinsa (${item1}) juuri ennen bossiraidia ja tarvitsee korvaavan kappaleen tunnin sisällä!`,
-      `${hero} juoksi äsken ovesta sisään paniikissa — ${item1} katosi sumuun! Jos tuot pyydetyt kortit ajoissa, kaivan sinulle mysteerikortin.`,
+      `Kiire! ${hero} rikkoi korttinsa (${item1}) juuri ennen bossiraidia ja tarvitsee korvaavan kappaleen heti!`,
+      `${hero} juoksi äsken ovesta sisään paniikissa — ${item1} katosi sumuun! Jos tuot pyydetyt kortit ajoissa, kaivan sinulle mysteeripalkinnon.`,
       `Sain äsken hätäviestin areenalta: ${hero} ja ${hero2} jäivät pulaan ilman ${item1} -korttia. Ehditkö toimittaa nämä ennen kuin aika loppuu?`,
-      `Tunnin pikahaaste! Yksi vakiokävijä jätti ${item1} -tilauksen tiskille ja lupasi vaihtaa sen takahuoneen mysteerikorttiin.`,
-      `${hero} hajotti varusteensa viime kierroksella ja tarvitsee heti apua (${item1} & ${item2}). Aikaa on vain tunti!`,
+      `Pikahaaste! Yksi vakiokävijä jätti ${item1} -tilauksen tiskille ja lupasi vaihtaa sen takahuoneen mysteeriyllätykseen.`,
+      `${hero} hajotti varusteensa viime kierroksella ja tarvitsee heti apua (${item1} & ${item2}). Aikaa on vain hetki!`,
     ]
     return pickOne(lines, `${seed}:lore-flash`)
   }
@@ -196,6 +211,8 @@ export function normalizeMerchantQuestsState(raw) {
     flashClaimedHour: Number.isInteger(obj.flashClaimedHour) ? obj.flashClaimedHour : -1,
     flashRevealedHour: Number.isInteger(obj.flashRevealedHour) ? obj.flashRevealedHour : -1,
     flashRevealedItemId: typeof obj.flashRevealedItemId === 'string' ? obj.flashRevealedItemId : null,
+    flashRevealedPackId: typeof obj.flashRevealedPackId === 'string' ? obj.flashRevealedPackId : null,
+    flashRevealedPackCount: Math.max(0, Math.floor(Number(obj.flashRevealedPackCount) || 0)),
     dailyClaimedDay: Number.isInteger(obj.dailyClaimedDay) ? obj.dailyClaimedDay : -1,
     weeklyClaimedWeek: Number.isInteger(obj.weeklyClaimedWeek) ? obj.weeklyClaimedWeek : -1,
     monthlyClaimedMonth: Number.isInteger(obj.monthlyClaimedMonth) ? obj.monthlyClaimedMonth : -1,
@@ -228,12 +245,12 @@ const FULL_COMMON_UNCOMMON_SETS = [
 
 /**
  * Rolls the real reward item for a Pikaquest Mysteerikortti upon delivery.
- * Guaranteed Rare or better (56% Rare, 31% Epic, 11% Legendary, 2% Mirella special/Legendary).
+ * Tightened odds: 74% Rare, 22% Epic, 3% Legendary, 1% Mirella special (falls back to Epic if not unlocked).
  */
 export function rollMysteryQuestReward(seed, specialUnlocked = false, ownedItemIds = new Set()) {
   const pools = poolsByTier()
   const roll = qHash(`${seed}:mystery-roll`) % 100
-  if (roll >= 98 && specialUnlocked) {
+  if (roll >= 99 && specialUnlocked) {
     const mirellaItems = MIRELLA_SET_IDS
       .map((id) => allConsumables.find((c) => c.id === id))
       .filter(Boolean)
@@ -242,16 +259,34 @@ export function rollMysteryQuestReward(seed, specialUnlocked = false, ownedItemI
     const item = pickOne(pool, `${seed}:mys-mir`)
     return { itemId: item.id, label: item.label, tier: itemTier(item.id).tier, isMirellaSpecial: true }
   }
-  if (roll >= 87) {
+  if (roll >= 96 && roll < 99) {
     const item = pickOne(pools.legendary, `${seed}:mys-leg`)
     return { itemId: item.id, label: item.label, tier: 'legendary', isMirellaSpecial: false }
   }
-  if (roll >= 56) {
+  if (roll >= 74) {
     const item = pickOne(pools.epic, `${seed}:mys-epic`)
     return { itemId: item.id, label: item.label, tier: 'epic', isMirellaSpecial: false }
   }
   const item = pickOne(pools.rare, `${seed}:mys-rare`)
   return { itemId: item.id, label: item.label, tier: 'rare', isMirellaSpecial: false }
+}
+
+/**
+ * Rolls the real reward pack for a Pikaquest Mysteerikorttipakka upon delivery.
+ * 40% Equipment-pakka | 35% Arsenal-pakka | 20% Usvavala-korttipakka | 5% 2x Usvavala-korttipakka.
+ */
+export function rollMysteryPackReward(seed) {
+  const roll = qHash(`${seed}:mystery-pack-roll`) % 100
+  if (roll >= 95) {
+    return { packId: 'usvavala', count: 2, label: '2× Usvavala-korttipakka' }
+  }
+  if (roll >= 75) {
+    return { packId: 'usvavala', count: 1, label: 'Usvavala-korttipakka' }
+  }
+  if (roll >= 40) {
+    return { packId: weaponPack.id, count: 1, label: 'Arsenal-pakka' }
+  }
+  return { packId: equipmentPack.id, count: 1, label: 'Equipment-pakka' }
 }
 
 function buildMirellaSpecialQuest(slot, period, seed, pools, ownedItemIds) {
@@ -316,8 +351,9 @@ function buildMirellaSpecialQuest(slot, period, seed, pools, ownedItemIds) {
   }
 }
 
-function buildFlashQuest(hour, seed, pools, revealedItemId) {
+function buildFlashQuest(hour, seed, pools, revealed = {}) {
   const pattern = qHash(`${seed}:flash-pat`) % 3
+  const isMysteryPack = (qHash(`${seed}:flash-kind`) % 100) < 45
   const commons = pickDistinct(pools.common, 2, `${seed}:fc`)
   const uncommons = pickDistinct(pools.uncommon, 2, `${seed}:fu`)
   const rare = pickDistinct(pools.rare, 1, `${seed}:fr`)[0]
@@ -345,7 +381,17 @@ function buildFlashQuest(hour, seed, pools, revealedItemId) {
   const firstMeta = allConsumables.find((c) => c.id === requirements[0].itemId)
   const secondMeta = allConsumables.find((c) => c.id === requirements[1]?.itemId)
 
-  const revealedMeta = revealedItemId ? allConsumables.find((c) => c.id === revealedItemId) : null
+  const revealedMeta = revealed?.itemId ? allConsumables.find((c) => c.id === revealed.itemId) : null
+  const revealedPackId = revealed?.packId || null
+  const revealedPackCount = Math.max(1, Number(revealed?.packCount) || 1)
+  const revealedPackLabel = revealedPackId === 'usvavala'
+    ? (revealedPackCount > 1 ? `${revealedPackCount}× Usvavala-korttipakka` : 'Usvavala-korttipakka')
+    : revealedPackId === weaponPack.id
+      ? (revealedPackCount > 1 ? `${revealedPackCount}× Arsenal-pakka` : 'Arsenal-pakka')
+      : revealedPackId === equipmentPack.id
+        ? (revealedPackCount > 1 ? `${revealedPackCount}× Equipment-pakka` : 'Equipment-pakka')
+        : null
+
   const reward = revealedMeta
     ? {
         kind: 'item',
@@ -354,15 +400,28 @@ function buildFlashQuest(hour, seed, pools, revealedItemId) {
         label: revealedMeta.label,
         fromMystery: true,
       }
-    : {
-        kind: 'mystery',
-        minTier: 'rare',
-        maxTier: 'legendary',
-        label: 'Mysteerikortti (Rare–Legendary)',
-      }
+    : revealedPackId && revealedPackLabel
+      ? {
+          kind: 'pack',
+          packId: revealedPackId,
+          count: revealedPackCount,
+          label: revealedPackLabel,
+          fromMystery: true,
+        }
+      : isMysteryPack
+        ? {
+            kind: 'mystery_pack',
+            label: 'Mysteerikorttipakka',
+          }
+        : {
+            kind: 'mystery',
+            minTier: 'rare',
+            maxTier: 'legendary',
+            label: 'Mysteerikortti (Rare–Legendary)',
+          }
 
   return {
-    id: `mirella-flash-${hour}-mystery`,
+    id: isMysteryPack ? `mirella-flash-${hour}-mystery-pack` : `mirella-flash-${hour}-mystery`,
     slot: 'flash',
     period: hour,
     isMirellaSpecial: false,
@@ -849,30 +908,78 @@ export function buildMirellaQuests(profileKey, now, rawQuestState, gearStock = {
         : slot === 'weekly'
           ? state.weeklyClaimedWeek === week
           : state.monthlyClaimedMonth === month
-    const resetsAt = slot === 'flash'
-      ? questNextHourAt(now)
-      : slot === 'daily'
-        ? questNextDayAt(now)
-        : slot === 'weekly'
-          ? questNextWeekAt(now)
-          : questNextMonthAt(now)
+
+    if (slot === 'flash') {
+      const win = flashQuestWindow(profileKey, hour)
+      const nextWin = flashQuestWindow(profileKey, hour + 1)
+      const activeNow = now >= win.startAt && now < win.endAt
+      if (!claimed && !activeNow) {
+        const upcoming = now < win.startAt ? win : nextWin
+        return {
+          id: `mirella-flash-${hour}-cooldown`,
+          slot: 'flash',
+          period: hour,
+          status: 'cooldown',
+          isMirellaSpecial: false,
+          title: 'Seuraava pikaquest tulossa',
+          description: `Mirella valmistelee seuraavaa pikapyyntöä. Kun tilaus aukeaa, sinulla on ${upcoming.durationMinutes} min aikaa toimittaa kortit ja lunastaa mysteeripalkinto!`,
+          claimed: false,
+          canClaim: false,
+          resetsAt: upcoming.startAt,
+          durationMinutes: upcoming.durationMinutes,
+          requirements: [],
+        }
+      }
+      const seed = `${profileKey}:flash:${hour}`
+      const revealed = claimed && state.flashRevealedHour === hour
+        ? {
+            itemId: state.flashRevealedItemId,
+            packId: state.flashRevealedPackId,
+            packCount: state.flashRevealedPackCount,
+          }
+        : {}
+      const base = buildFlashQuest(hour, seed, pools, revealed)
+      const enrichedRequirements = base.requirements.map((req) => {
+        const meta = allConsumables.find((c) => c.id === req.itemId)
+        const owned = Math.max(0, Math.floor(Number(gearStock?.[req.itemId] ?? 0)))
+        return {
+          itemId: req.itemId,
+          label: meta?.label ?? req.itemId,
+          tier: itemTier(req.itemId).tier,
+          count: req.count,
+          owned,
+          satisfied: owned >= req.count,
+        }
+      })
+      const canClaim = !claimed && activeNow && enrichedRequirements.every((r) => r.satisfied)
+      return {
+        ...base,
+        status: 'active',
+        claimed,
+        canClaim,
+        resetsAt: claimed ? nextWin.startAt : win.endAt,
+        durationMinutes: win.durationMinutes,
+        requirements: enrichedRequirements,
+      }
+    }
+
+    const resetsAt = slot === 'daily'
+      ? questNextDayAt(now)
+      : slot === 'weekly'
+        ? questNextWeekAt(now)
+        : questNextMonthAt(now)
     const seed = `${profileKey}:${slot}:${period}`
     // Freeze the special roll on period + unlocked threshold so completing one quest doesn't retroactively rewrite an already-shown unclaimed slot
     const specialSeed = `${profileKey}:special:${slot}:${period}`
     const specialChance = slot === 'monthly' ? MIRELLA_MONTHLY_SPECIAL_CHANCE_PERCENT : MIRELLA_SPECIAL_CHANCE_PERCENT
-    const rolledSpecial = slot !== 'flash' && specialUnlocked && (qHash(specialSeed) % 100) < specialChance
-    const flashRevealedId = slot === 'flash' && claimed && state.flashRevealedHour === hour
-      ? state.flashRevealedItemId
-      : null
+    const rolledSpecial = specialUnlocked && (qHash(specialSeed) % 100) < specialChance
     const base = rolledSpecial
       ? buildMirellaSpecialQuest(slot, period, seed, pools, ownedItemIds)
-      : slot === 'flash'
-        ? buildFlashQuest(hour, seed, pools, flashRevealedId)
-        : slot === 'daily'
-          ? buildDailyQuest(day, seed, pools)
-          : slot === 'weekly'
-            ? buildWeeklyQuest(week, seed, pools)
-            : buildMonthlyQuest(month, seed, pools)
+      : slot === 'daily'
+        ? buildDailyQuest(day, seed, pools)
+        : slot === 'weekly'
+          ? buildWeeklyQuest(week, seed, pools)
+          : buildMonthlyQuest(month, seed, pools)
 
     const enrichedRequirements = base.requirements.map((req) => {
       const meta = allConsumables.find((c) => c.id === req.itemId)

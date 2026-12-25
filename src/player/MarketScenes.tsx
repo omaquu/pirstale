@@ -117,12 +117,14 @@ export type MirellaQuestOffer = {
   description: string
   requirements: MirellaQuestRequirement[]
   reward?:
-    | { kind: 'pack'; packId: string; count: number; label: string }
+    | { kind: 'pack'; packId: string; count: number; label: string; fromMystery?: boolean }
     | { kind: 'item'; itemId: string; tier: string; label: string; fromMystery?: boolean }
     | { kind: 'mystery'; minTier: string; maxTier: string; label: string }
+    | { kind: 'mystery_pack'; label: string }
   claimed: boolean
   canClaim: boolean
   resetsAt: number
+  durationMinutes?: number
   lastWinnerName?: string
   lastWinnerAt?: number
   lastRewardLabel?: string
@@ -160,6 +162,7 @@ function formatListedAge(ms: number) {
 
 function formatTimeLeft(ms: number) {
   if (ms <= 0) return 'Päättyi'
+  if (ms < 60_000) return `${Math.ceil(ms / 1000)} s`
   const mins = Math.ceil(ms / 60000)
   if (mins < 60) return `${mins} min`
   const hours = Math.floor(mins / 60)
@@ -543,6 +546,22 @@ export function MerchantQuests({
       )
     }
 
+    if (quest.slot === 'flash' && quest.status === 'cooldown') {
+      return (
+        <article key={quest.id} className="mirella-quest-card is-flash is-flash-cooldown">
+          <div className="mirella-quest-head">
+            <div className="mirella-quest-badges">
+              <span className="mirella-q-pill is-flash">⚡ Pikaquest</span>
+              <span className="mirella-q-pill is-mystery">⏳ Tauolla</span>
+            </div>
+            <span className="mirella-q-timer">Alkaa {leftText}</span>
+          </div>
+          <h4 className="mirella-quest-title">⚡ {quest.title}</h4>
+          <p className="mirella-quest-desc">{quest.description}</p>
+        </article>
+      )
+    }
+
     return (
       <article
         key={quest.id}
@@ -567,13 +586,18 @@ export function MerchantQuests({
             {reward?.kind === 'mystery' && (
               <span className="mirella-q-pill is-mystery">🔮 Mysteerikortti</span>
             )}
+            {reward?.kind === 'mystery_pack' && (
+              <span className="mirella-q-pill is-mystery">🎁 Mysteeripakka</span>
+            )}
             {quest.claimed && <span className="mirella-q-pill is-done">✓ Suoritettu</span>}
           </div>
           <span className="mirella-q-timer">
             {quest.slot === 'global'
               ? `Vaihtuu jos ei suoriteta: ${leftText}`
               : quest.slot === 'flash'
-                ? `⏳ Aikaa ${leftText}`
+                ? quest.claimed
+                  ? `Seuraava ${leftText}`
+                  : `⏳ Aikaa ${leftText}`
                 : `Uusiutuu ${leftText}`}
           </span>
         </div>
@@ -621,10 +645,23 @@ export function MerchantQuests({
                   <small>Rare – Legendary</small>
                 </div>
               </div>
+            ) : reward?.kind === 'mystery_pack' ? (
+              <div className="mirella-mystery-card is-mystery-pack" aria-label={reward.label}>
+                <img
+                  src={`${import.meta.env.BASE_URL}cards/nyx/usvavala/reverse.webp`}
+                  alt=""
+                  className="mirella-mystery-back"
+                />
+                <span className="mirella-mystery-q" aria-hidden="true">?</span>
+                <div className="mirella-mystery-caption">
+                  <strong>Mysteeripakka</strong>
+                  <small>1–2× korttipakka</small>
+                </div>
+              </div>
             ) : reward?.kind === 'pack' ? (
               <div className="mirella-q-reward-pack">
                 <PackArt id={reward.packId} />
-                <strong>{reward.label}</strong>
+                <strong>{reward.fromMystery ? `🔮 ${reward.label}` : reward.label}</strong>
                 <small>{packContents(reward.packId)}</small>
               </div>
             ) : null}

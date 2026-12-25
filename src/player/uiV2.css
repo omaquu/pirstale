@@ -3822,12 +3822,12 @@
 
 .player-hub[data-ui="v2"] .merchant-speech-3d {
   position: fixed !important;
-  top: 94px !important;
+  top: 92px !important;
   bottom: auto !important;
-  right: 28px !important;
-  left: auto !important;
+  left: clamp(480px, 56vw, calc(100vw - 430px)) !important;
+  right: auto !important;
   z-index: 8 !important;
-  max-width: min(440px, 38vw) !important;
+  max-width: min(410px, 34vw) !important;
   padding: 15px 22px 17px !important;
   border-radius: 22px 22px 22px 6px !important;
   border: 1.5px solid rgba(240, 196, 108, 0.72) !important;

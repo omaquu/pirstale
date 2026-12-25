@@ -53,7 +53,7 @@ export default function MerchantRoom({
   const [failed, setFailed] = useState(false)
   const discountCount = cards.filter((c) => (c.discount ?? 0) > 0).length
   const readyQuestCount = (merchantQuests?.global?.status === 'active' && merchantQuests.global.canClaim ? 1 : 0)
-    + (merchantQuests?.flash?.canClaim ? 1 : 0)
+    + (merchantQuests?.flash?.status === 'active' && merchantQuests.flash.canClaim ? 1 : 0)
     + (merchantQuests?.daily.canClaim ? 1 : 0)
     + (merchantQuests?.weekly.canClaim ? 1 : 0)
     + (merchantQuests?.monthly?.canClaim ? 1 : 0)

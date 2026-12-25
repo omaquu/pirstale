@@ -46,7 +46,7 @@ import { MIMIC_DISGUISE_HP_FLOOR, mimicCombat, mimicPowerMax, mimicPowerPerSteal
 import { spiderArrival } from '../src/cards/varjolukkiCinematic.mjs'
 import { jackpotFinaleText, jackpotForcedRolls, jackpotLossSymbols, jackpotMixedPreview, jackpotOddsFor, jackpotRewardsFor, jackpotResultAfterSpinMs, jackpotResultText, jackpotTiming, resolveJackpotSpin } from '../src/cards/jackpotRaid.mjs'
 import { auctionTerms, buyNowTerm, dayMs, equipmentPack, weaponPack, classicPack, betaPack, boosterPacks, findShopPack, merchantCardBonusValues, merchantNextResetAt, merchantRotationSlot, merchantSalePrice, merchantSellPayout, merchantShelf, merchantStockKey, merchantValue, merchantSeller, listingPrice, listingTerms, marketDiscounts, marketTaxPercent, minBidCents, shopStock } from '../src/player/trading.mjs'
-import { activeMirellaShopDiscount, applyMirellaDiscountCents, buildMirellaQuests, completeGlobalMirellaQuest, ensureGlobalMirellaQuest, normalizeMerchantQuestsState, rollMysteryQuestReward } from '../src/player/mirellaQuests.mjs'
+import { activeMirellaShopDiscount, applyMirellaDiscountCents, buildMirellaQuests, completeGlobalMirellaQuest, ensureGlobalMirellaQuest, normalizeMerchantQuestsState, rollMysteryPackReward, rollMysteryQuestReward } from '../src/player/mirellaQuests.mjs'
 import { activeHeroPacks, availableHeroPacks, findHeroPack, grantHeroPacks, heroPackHasCards, pickRewardHeroPack, rewardHeroPacks } from '../src/cards/heroPacks.mjs'
 import { activeSlotMultiplier, canHoldAfter, effectiveSlotOdds, normalizeSlotBoost, randomLosingSymbols, readHold, resolveHeldSpin, readDouble, doubleOfferAfter, resolveDouble, resolveSlotSpin, spinCostCents } from '../src/player/slotMachine.mjs'
 import { drawRoulettePocket, parseRouletteWagers, rouletteColor, rouletteReturn } from '../src/player/roulette.mjs'
@@ -4041,7 +4041,7 @@ export function createWorkshopEngine({
           state.globalMirellaQuest,
         )
         const quest = questBoard[slot]
-        if (!quest || quest.claimed || !quest.canClaim || (slot === 'global' && quest.status !== 'active') || (input.questId && input.questId !== quest.id)) {
+        if (!quest || quest.claimed || !quest.canClaim || ((slot === 'global' || slot === 'flash') && quest.status !== 'active') || (input.questId && input.questId !== quest.id)) {
           return { status: 409 }
         }
         // Permanently burn delivered cards out of the game (never added to Mirella's resale stock).
@@ -4057,6 +4057,8 @@ export function createWorkshopEngine({
 
         let grantedSpecialId = null
         let mysteryRevealedId = null
+        let mysteryRevealedPackId = null
+        let mysteryRevealedPackCount = 0
         if (quest.reward.kind === 'pack') {
           const cnt = Math.max(1, quest.reward.count ?? 1)
           if (quest.reward.packId === equipmentPack.id) next.packs = (next.packs ?? 0) + cnt
@@ -4064,6 +4066,17 @@ export function createWorkshopEngine({
           result.packId = quest.reward.packId
           result.packCount = cnt
           result.rewardLabel = quest.reward.label
+        } else if (quest.reward.kind === 'mystery_pack') {
+          const rolledPack = rollMysteryPackReward(`${key}:${quest.id}:${input.action ?? now}`)
+          if (rolledPack.packId === equipmentPack.id) next.packs = (next.packs ?? 0) + rolledPack.count
+          else stock[rolledPack.packId] = (stock[rolledPack.packId] ?? 0) + rolledPack.count
+          mysteryRevealedPackId = rolledPack.packId
+          mysteryRevealedPackCount = rolledPack.count
+          result.packId = rolledPack.packId
+          result.packCount = rolledPack.count
+          result.rewardLabel = rolledPack.label
+          result.mysteryReveal = true
+          result.mysteryPackReveal = true
         } else if (quest.reward.kind === 'mystery') {
           const rolled = rollMysteryQuestReward(
             `${key}:${quest.id}:${input.action ?? now}`,
@@ -4090,11 +4103,14 @@ export function createWorkshopEngine({
         const nextSpecialIds = grantedSpecialId
           ? [...new Set([...prevQ.specialClaimedIds, grantedSpecialId])]
           : prevQ.specialClaimedIds
+        const flashRevealedNow = slot === 'flash' && (mysteryRevealedId || mysteryRevealedPackId)
         next.merchantQuests = {
           completedCount: prevQ.completedCount + 1,
           flashClaimedHour: slot === 'flash' ? quest.period : prevQ.flashClaimedHour,
-          flashRevealedHour: slot === 'flash' && mysteryRevealedId ? quest.period : prevQ.flashRevealedHour,
-          flashRevealedItemId: slot === 'flash' && mysteryRevealedId ? mysteryRevealedId : prevQ.flashRevealedItemId,
+          flashRevealedHour: flashRevealedNow ? quest.period : prevQ.flashRevealedHour,
+          flashRevealedItemId: flashRevealedNow ? (mysteryRevealedId ?? null) : prevQ.flashRevealedItemId,
+          flashRevealedPackId: flashRevealedNow ? (mysteryRevealedPackId ?? null) : prevQ.flashRevealedPackId,
+          flashRevealedPackCount: flashRevealedNow ? mysteryRevealedPackCount : prevQ.flashRevealedPackCount,
           dailyClaimedDay: slot === 'daily' ? quest.period : prevQ.dailyClaimedDay,
           weeklyClaimedWeek: slot === 'weekly' ? quest.period : prevQ.weeklyClaimedWeek,
           monthlyClaimedMonth: slot === 'monthly' ? quest.period : prevQ.monthlyClaimedMonth,
@@ -4114,9 +4130,11 @@ export function createWorkshopEngine({
           category: 'shop',
           icon: slot === 'global' ? '🌍' : result.mysteryReveal ? '🔮' : result.isMirellaSpecial ? '✦' : '📜',
           title: slot === 'global' ? `Globaali Mirellan haaste voitettu: ${quest.title}` : `Mirellan tehtävä: ${quest.title}`,
-          detail: result.mysteryReveal
-            ? `Mysteerikortista paljastui: ${result.rewardLabel}`
-            : `Palkinto: ${result.rewardLabel}`,
+          detail: result.mysteryPackReveal
+            ? `Mysteerikorttipakasta paljastui: ${result.rewardLabel}`
+            : result.mysteryReveal
+              ? `Mysteerikortista paljastui: ${result.rewardLabel}`
+              : `Palkinto: ${result.rewardLabel}`,
         }, now))
       } else if (input.kind === 'list' || input.kind === 'sell') {
         const direct = input.kind === 'sell'

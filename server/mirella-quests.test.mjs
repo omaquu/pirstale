@@ -7,9 +7,12 @@ import {
   activeMirellaShopDiscount,
   buildMirellaQuests,
   ensureGlobalMirellaQuest,
+  flashQuestWindow,
   GLOBAL_QUEST_MAX_AGE_MS,
   MIRELLA_SET_IDS,
   MIRELLA_UNIQUE_DISCOUNT_ITEM_ID,
+  questHourIndex,
+  rollMysteryQuestReward,
 } from '../src/player/mirellaQuests.mjs'
 import { merchantShelf } from '../src/player/trading.mjs'
 import { createWorkshopEngine, makeInitialTableState, normalizeProfile } from './workshop-core.mjs'
@@ -230,40 +233,94 @@ test('monthly quest burns delivered cards permanently, grants reward, and preven
   assert.equal(second.status, 409)
 })
 
-test('flash 1-hour Pikaquest rewards a Mysteerikortti (Rare-Legendary) and reveals the granted card on claim', async () => {
-  const key = crypto.randomUUID()
+test('flash hourly Pikaquest has a 15-25 min active window, supports both Mysteerikortti and Mysteerikorttipakka, and rejects out-of-window claims', async () => {
   const now = Date.now()
-  const preview = buildMirellaQuests(key, now, {}, {})
-  assert.ok(preview.flash)
-  assert.equal(preview.flash.slot, 'flash')
-  assert.equal(preview.flash.reward.kind, 'mystery')
-  assert.ok(preview.flash.resetsAt > now && preview.flash.resetsAt <= now + 3_600_000)
+  const hour = questHourIndex(now)
 
-  const seedStock = {}
-  for (const req of preview.flash.requirements) {
-    seedStock[req.itemId] = req.count
+  // Verify window duration is always 15..25 min and both mystery card & mystery pack variants occur
+  let cardKey = null
+  let packKey = null
+  let inactiveKey = null
+  for (let i = 0; i < 400 && (!cardKey || !packKey || !inactiveKey); i++) {
+    const candidate = crypto.randomUUID()
+    const win = flashQuestWindow(candidate, hour)
+    assert.ok(win.durationMinutes >= 15 && win.durationMinutes <= 25)
+    assert.equal(win.endAt - win.startAt, win.durationMinutes * 60_000)
+    const preview = buildMirellaQuests(candidate, now, {}, {})
+    if (preview.flash.status === 'cooldown' && !inactiveKey) {
+      inactiveKey = candidate
+    } else if (preview.flash.status === 'active') {
+      if (preview.flash.reward.kind === 'mystery' && !cardKey) cardKey = candidate
+      if (preview.flash.reward.kind === 'mystery_pack' && !packKey) packKey = candidate
+    }
   }
+  assert.ok(cardKey, 'Expected an active Mysteerikortti flash quest')
+  assert.ok(packKey, 'Expected an active Mysteerikorttipakka flash quest')
+  assert.ok(inactiveKey, 'Expected a cooldown flash quest outside its 15-25 min window')
 
-  const { engine, getProfile } = makeTestEngine(key, {
-    gold: 10,
-    gearStock: seedStock,
-  })
-
-  const res = await engine.handleRequest({
+  // Out-of-window flash claim must be rejected (409)
+  const { engine: cdEngine } = makeTestEngine(inactiveKey, { gold: 10 })
+  const cdRes = await cdEngine.handleRequest({
     method: 'POST',
     query: new URLSearchParams('economy=1'),
-    input: { profile: key, action: crypto.randomUUID(), kind: 'merchant_quest', slot: 'flash', questId: preview.flash.id },
+    input: { profile: inactiveKey, action: crypto.randomUUID(), kind: 'merchant_quest', slot: 'flash' },
     now,
   })
-  assert.equal(res.status, 200)
-  assert.equal(res.body.economyResult.mysteryReveal, true)
-  const revealedId = res.body.economyResult.itemId
+  assert.equal(cdRes.status, 409)
+
+  // Active Mysteerikortti claim reveals and grants a Rare-Legendary card
+  const cardPreview = buildMirellaQuests(cardKey, now, {}, {})
+  const cardSeed = Object.fromEntries(cardPreview.flash.requirements.map((r) => [r.itemId, r.count]))
+  const { engine: cardEngine, getProfile: getCardProfile } = makeTestEngine(cardKey, { gold: 10, gearStock: cardSeed })
+  const cardRes = await cardEngine.handleRequest({
+    method: 'POST',
+    query: new URLSearchParams('economy=1'),
+    input: { profile: cardKey, action: crypto.randomUUID(), kind: 'merchant_quest', slot: 'flash', questId: cardPreview.flash.id },
+    now,
+  })
+  assert.equal(cardRes.status, 200)
+  assert.equal(cardRes.body.economyResult.mysteryReveal, true)
+  const revealedId = cardRes.body.economyResult.itemId
   assert.ok(revealedId)
   assert.ok(['rare', 'epic', 'legendary', 'unique'].includes(itemTier(revealedId).tier))
-  assert.ok((getProfile().gearStock[revealedId] ?? 0) >= 1)
-  assert.equal(res.body.merchantQuests.flash.claimed, true)
-  assert.equal(res.body.merchantQuests.flash.reward.kind, 'item')
-  assert.equal(res.body.merchantQuests.flash.reward.itemId, revealedId)
+  assert.ok((getCardProfile().gearStock[revealedId] ?? 0) >= 1)
+  assert.equal(cardRes.body.merchantQuests.flash.claimed, true)
+  assert.equal(cardRes.body.merchantQuests.flash.reward.kind, 'item')
+  assert.equal(cardRes.body.merchantQuests.flash.reward.itemId, revealedId)
+
+  // Active Mysteerikorttipakka claim reveals and grants 1-2 card packs
+  const packPreview = buildMirellaQuests(packKey, now, {}, {})
+  const packSeed = Object.fromEntries(packPreview.flash.requirements.map((r) => [r.itemId, r.count]))
+  const { engine: packEngine, getProfile: getPackProfile } = makeTestEngine(packKey, { gold: 10, gearStock: packSeed })
+  const packRes = await packEngine.handleRequest({
+    method: 'POST',
+    query: new URLSearchParams('economy=1'),
+    input: { profile: packKey, action: crypto.randomUUID(), kind: 'merchant_quest', slot: 'flash', questId: packPreview.flash.id },
+    now,
+  })
+  assert.equal(packRes.status, 200)
+  assert.equal(packRes.body.economyResult.mysteryPackReveal, true)
+  const revealedPackId = packRes.body.economyResult.packId
+  const revealedPackCount = packRes.body.economyResult.packCount
+  assert.ok(revealedPackId && revealedPackCount >= 1)
+  const prof = getPackProfile()
+  if (revealedPackId === 'equipment') {
+    assert.ok((prof.packs ?? 0) >= revealedPackCount)
+  } else {
+    assert.ok((prof.heroPackInventory?.[revealedPackId] ?? 0) >= revealedPackCount)
+  }
+  assert.equal(packRes.body.merchantQuests.flash.claimed, true)
+  assert.equal(packRes.body.merchantQuests.flash.reward.kind, 'pack')
+  assert.equal(packRes.body.merchantQuests.flash.reward.packId, revealedPackId)
+
+  // Verify tightened Mystery Card odds (~3% Legendary, not 11-13%)
+  let legCount = 0
+  const N = 1000
+  for (let i = 0; i < N; i++) {
+    const r = rollMysteryQuestReward(`odds-${i}`, true, new Set())
+    if (r.tier === 'legendary' && !r.isMirellaSpecial) legCount++
+  }
+  assert.ok(legCount >= 10 && legCount <= 60, `Expected ~3% Legendary from mystery card, got ${legCount}/${N}`)
 })
 
 test('daily/weekly/monthly quests mix card packs with rare/epic/legendary chances instead of always Legendary', () => {

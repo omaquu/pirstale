@@ -141,6 +141,8 @@ function labelTexture(text: string) {
   return texture
 }
 
+const passThrough = () => {}
+
 export type RouletteWin = { gold: number; at: number }
 
 export function CasinoCoins({ balance, win }: { balance?: number; win?: RouletteWin }) {
@@ -238,18 +240,18 @@ export function CasinoCoins({ balance, win }: { balance?: number; win?: Roulette
   })
 
   return <group>
-    <mesh position={[TRAY.x, TRAY.y, TRAY.z]}>
+    <mesh position={[TRAY.x, TRAY.y, TRAY.z]} raycast={passThrough}>
       <boxGeometry args={[TRAY.width, TRAY.height, TRAY.depth]} />
       <meshBasicMaterial color="#3a1219" toneMapped={false} />
     </mesh>
-    <mesh position={[TRAY.x, TRAY.y + TRAY.height / 2 + 0.001, TRAY.z]} rotation={[-Math.PI / 2, 0, 0]}>
+    <mesh position={[TRAY.x, TRAY.y + TRAY.height / 2 + 0.001, TRAY.z]} rotation={[-Math.PI / 2, 0, 0]} raycast={passThrough}>
       <planeGeometry args={[TRAY.width - 0.03, TRAY.depth - 0.03]} />
       <meshBasicMaterial color="#173a2c" toneMapped={false} />
     </mesh>
-    <instancedMesh ref={stacks} args={[geometry, materials, MAX_COINS]} frustumCulled={false} />
-    <instancedMesh ref={flying} args={[geometry, materials, MAX_FLYING]} frustumCulled={false} />
+    <instancedMesh ref={stacks} args={[geometry, materials, MAX_COINS]} frustumCulled={false} raycast={passThrough} />
+    <instancedMesh ref={flying} args={[geometry, materials, MAX_FLYING]} frustumCulled={false} raycast={passThrough} />
     {/* The total lies flat on the tray beside the stacks. */}
-    <mesh ref={label} position={[TRAY.x + TRAY.width / 2 - 0.15, TRAY.y + TRAY.height / 2 + 0.002, TRAY.z]} rotation={[-Math.PI / 2, 0, 0]}>
+    <mesh ref={label} position={[TRAY.x + TRAY.width / 2 - 0.15, TRAY.y + TRAY.height / 2 + 0.002, TRAY.z]} rotation={[-Math.PI / 2, 0, 0]} raycast={passThrough}>
       <planeGeometry args={[0.27, 0.081]} />
       <meshBasicMaterial toneMapped={false} />
     </mesh>

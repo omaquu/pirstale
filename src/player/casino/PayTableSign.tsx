@@ -83,23 +83,38 @@ function paytable(
       chance: odds[match.symbol],
     })),
   ]
-  const top = 186
-  const step = 92
+  const top = 176
+  const step = 84
   rows.forEach((row, index) => {
     const y = top + index * step + step / 2
     if (index % 2 === 0) {
       ctx.fillStyle = '#ffffff10'
       ctx.fillRect(40, y - step / 2 + 4, W - 80, step - 8)
     }
-    for (let k = 0; k < 3; k++) drawGlyph(ctx, row.symbol, 92 + k * 76, y, 66)
+    for (let k = 0; k < 3; k++) drawGlyph(ctx, row.symbol, 90 + k * 72, y, 60)
     ctx.textAlign = 'left'
     ctx.fillStyle = '#fff2d5'
-    ctx.font = 'bold 34px Georgia, serif'
-    ctx.fillText(row.prize, 330, y - 12)
-    ctx.font = boost.multiplier > 1 ? 'bold 25px Georgia, serif' : '24px Georgia, serif'
+    ctx.font = 'bold 32px Georgia, serif'
+    ctx.fillText(row.prize, 322, y - 11)
+    ctx.font = boost.multiplier > 1 ? 'bold 23px Georgia, serif' : '22px Georgia, serif'
     ctx.fillStyle = boost.multiplier > 1 ? '#7effdb' : '#d2a14a'
-    ctx.fillText(formatPct(row.chance) + ' % kierroksista', 330, y + 22)
+    ctx.fillText(formatPct(row.chance) + ' % kierroksista', 322, y + 20)
   })
+
+  // Mixed combos (Erikombot) footer strip
+  const footY = top + rows.length * step + 12
+  ctx.fillStyle = '#ffd9781f'
+  ctx.fillRect(40, footY, W - 80, 74)
+  ctx.strokeStyle = '#d2a14a88'
+  ctx.lineWidth = 2
+  ctx.strokeRect(40, footY, W - 80, 74)
+  ctx.textAlign = 'center'
+  ctx.fillStyle = '#ffe6a3'
+  ctx.font = 'bold 22px Georgia, serif'
+  ctx.fillText('ERIKOMBOT (myös Lukitse toimii!)', W / 2, footY + 23)
+  ctx.fillStyle = '#f5dcba'
+  ctx.font = '21px Georgia, serif'
+  ctx.fillText('2×🪙 0,60  ·  2×🔔 0,40  ·  🍒🍋🍇 0,30', W / 2, footY + 53)
 
   return sharpTexture(canvas, pixelSize, 0.5)
 }

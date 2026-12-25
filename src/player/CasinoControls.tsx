@@ -24,7 +24,7 @@ export type CasinoGame = {
   canHold?: boolean
   toggleHold?: (reel: number) => void
   /** Latest slot result and when it arrived (performance.now()). */
-  result?: { prize: string; at: number }
+  result?: { prize: string; goldWon?: number; at: number }
   /** Tuplaus: stake the last gold win on the fourth reel. Casino only. */
   canDouble?: boolean
   doubleStake?: number
@@ -43,6 +43,8 @@ export type CasinoGame = {
   wheelSpin?: WheelSpinVisual | null
   /** Click handler to spin Onnenpyörä directly from the 3D wheel. */
   spinWheel?: () => void
+  /** Active casino boost multiplier (applies to Onnenpotti, Onnenpyörä, Kourakone — never Roulette). */
+  boostMultiplier?: number
 }
 
 export function CasinoStation({ position, rotation, active, onPick, children, hit }: {

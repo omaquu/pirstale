@@ -30,6 +30,7 @@ import { BattleHudV2 } from './BattleHudV2'
 import { DraggablePanelV2 } from './DraggablePanelV2'
 import { PlayerChatBox } from './PlayerChatBox'
 import { UiSettingsModal } from './UiSettingsModal'
+import { PirstaleCoinIcon } from './PirstaleCoinIcon'
 import { resetPanelOffsets, updateUiSettings, useUiSettings } from './uiSettings'
 import './player.css'
 import './rooms.css'
@@ -40,7 +41,7 @@ type Tab = 'battle' | 'hideout' | 'duels' | 'workshop' | 'inventory' | 'binder' 
 type EconomyResult = Action & Partial<SlotResult> & {
   cardName?: string; bidCoins?: number; holdable?: boolean; held?: boolean[]; won?: boolean; reel?: 'x2' | 'miss'; stake?: number; doubleCents?: number
   costCoins?: number; grabbed?: boolean; reward?: { kind: 'coin' | 'usvavala' | 'weapons' | 'equipment'; packId?: string; label?: string; coins?: number } | null
-  targetX?: number; targetZ?: number
+  targetX?: number; targetZ?: number; boostMultiplier?: number; grabChancePercent?: number
   sectorIndex?: number; multiplier?: number; label?: string; shortLabel?: string; jackpot?: boolean; payoutCents?: number; betCoins?: number; payoutCoins?: number
 }
 type PlayerState = PracticeTable & {
@@ -110,7 +111,7 @@ function resultText(result: EconomyResult) {
     : result.multiplier === 1
       ? `🎡 Onnenpyörä osui sektoriin 1× — sait omat takaisin (${gold(result.payoutCoins ?? 0)})!`
       : `🎡 Onnenpyörä osui sektoriin 0× — menetit ${gold(result.betCoins ?? 0)}.`
-  if (result.prize === 'gold') return `Voitit ${gold(result.goldWon ?? 0)}.${result.doubleCents ? ' Voit tuplata voiton.' : ''}`
+  if (result.prize === 'gold') return `${result.comboLabel ? `Erikombo (${result.comboLabel})! ` : ''}Voitit ${gold(result.goldWon ?? 0)}.${result.doubleCents ? ' Voit tuplata voiton.' : ''}${result.holdable ? ' Voit myös lukita keloja!' : ''}`
   if (result.prize === 'equipment') return 'Voitit varustepakan.'
   if (result.prize === 'weapons') return 'Voitit asepakan.'
   if (result.prize === 'hero') return `Voitit pakan ${pack}.`
@@ -178,10 +179,16 @@ export default function PlayerHub() {
   const [holds, setHolds] = useState([false, false, false])
   // The reels locked for the pull in progress: they stay still and lit while the others spin.
   const [spinHolds, setSpinHolds] = useState<boolean[]>()
-  const [spinResult, setSpinResult] = useState<{ prize: string; at: number }>()
+  const [spinResult, setSpinResult] = useState<{ prize: string; goldWon?: number; at: number }>()
   const [doubling, setDoubling] = useState(false)
   const [doubleReel, setDoubleReel] = useState<'x2' | 'miss'>()
   const [clawAttempt, setClawAttempt] = useState<ClawAttemptVisual | null>(null)
+  const [clawReveal, setClawReveal] = useState<{
+    id: string
+    grabbed: boolean
+    reward?: EconomyResult['reward']
+    boostMultiplier?: number
+  } | null>(null)
   const [wheelSpin, setWheelSpin] = useState<WheelSpinVisual | null>(null)
   const [wheelBetCoins, setWheelBetCoins] = useState(1)
   const [liveDrop, setLiveDrop] = useState<{ id: string; phase: string; name?: string; endsAt: number; entries?: number; reward?: { kind?: string; label?: string; winners?: number; shareCents?: number } | null } | null>(null)
@@ -453,9 +460,19 @@ export default function PlayerHub() {
             targetX: next.economyResult.targetX ?? 0.12,
             targetZ: next.economyResult.targetZ ?? 0.05,
           }
+          setClawReveal(null)
           setClawAttempt(attempt)
-          window.setTimeout(() => setMessage(resultText(next.economyResult!)), 4200)
+          window.setTimeout(() => {
+            setMessage(resultText(next.economyResult!))
+            setClawReveal({
+              id: attempt.id,
+              grabbed: attempt.grabbed,
+              reward: attempt.reward,
+              boostMultiplier: next.economyResult?.boostMultiplier,
+            })
+          }, 4200)
           window.setTimeout(() => setClawAttempt(cur => cur?.id === attempt.id ? null : cur), 7200)
+          window.setTimeout(() => setClawReveal(cur => cur?.id === attempt.id ? null : cur), 8800)
         } else if (action.kind === 'wheel') {
           const startedAt = Date.now()
           const spinVis: WheelSpinVisual = {
@@ -480,7 +497,7 @@ export default function PlayerHub() {
         if (action.kind === 'spin') {
           setSpin(next.economyResult)
           setHolds([false, false, false])
-          setSpinResult({ prize: next.economyResult.prize ?? 'loss', at: performance.now() })
+          setSpinResult({ prize: next.economyResult.prize ?? 'loss', goldWon: next.economyResult.goldWon, at: performance.now() })
           setDoubleReel(undefined)
         }
         if (isDouble) {
@@ -559,6 +576,7 @@ export default function PlayerHub() {
     double: () => { void trade({ kind: 'double' }) },
     balance: state ? balance : undefined, rouletteWin,
     clawAttempt, playClaw, wheelSpin, spinWheel,
+    boostMultiplier: activeBoost.multiplier,
   }
 
   const v2PrimaryTabs: Tab[] = ['duels', 'battle', 'hideout', 'workshop', 'inventory', 'binder', 'shop', 'market', 'slots']
@@ -652,8 +670,45 @@ export default function PlayerHub() {
           </>}
           {station === 'machine' && <button type="button" className="player-button" disabled={casino.disabled} onClick={casino.spin}>{holding ? 'Pyöräytä lukituin keloin · 1 kulta' : 'Pyöräytä · 1 kulta'}</button>}
         </nav>}
+        {tab === 'slots' && casinoLoaded && station === 'claw' && clawReveal && (
+          <div className={`casino-claw-reveal ${clawReveal.grabbed ? 'is-win' : 'is-miss'}`} role="status">
+            <div className="casino-claw-bulbs" aria-hidden="true">
+              {Array.from({ length: 12 }, (_, i) => <span key={i} className="casino-claw-bulb" />)}
+            </div>
+            <div className="casino-claw-reveal-ico" aria-hidden="true">
+              {!clawReveal.grabbed ? '💨'
+                : clawReveal.reward?.kind === 'coin' ? <PirstaleCoinIcon size={44} />
+                : clawReveal.reward?.kind === 'usvavala' ? '🃏'
+                : clawReveal.reward?.kind === 'weapons' ? '⚔️'
+                : '🛡️'}
+            </div>
+            <div className="casino-claw-reveal-body">
+              <strong>
+                {clawReveal.grabbed
+                  ? ((clawReveal.boostMultiplier ?? 1) > 1 ? `⚡ ${clawReveal.boostMultiplier}× BOOST VOITTO!` : '🎉 VOITTO KOURAKONEESTA!')
+                  : 'Koura lipsahti!'}
+              </strong>
+              <div className="casino-claw-reveal-prize">
+                {clawReveal.grabbed && clawReveal.reward
+                  ? (clawReveal.reward.kind === 'coin'
+                    ? gold(clawReveal.reward.coins ?? 1)
+                    : (clawReveal.reward.label ?? 'Palkinto'))
+                  : 'Ei palkintoa tällä nostolla — yritä uudelleen!'}
+              </div>
+              {clawReveal.grabbed && clawReveal.reward && (
+                <small>{clawReveal.reward.kind === 'coin' ? 'Lisätty saldoosi!' : 'Lisätty varastoosi!'}</small>
+              )}
+            </div>
+            <button type="button" className="casino-claw-reveal-close" aria-label="Sulje" onClick={() => setClawReveal(null)}>✕</button>
+          </div>
+        )}
         {tab === 'slots' && casinoLoaded && station === 'claw' && (
           <div className="casino-arcade-bar">
+            {activeBoost.multiplier > 1 && (
+              <span className="casino-boost-chip">
+                ⚡ {activeBoost.multiplier}× BOOST ({Math.min(88, Math.round(clawRules.grabChancePercent * activeBoost.multiplier))}% nosto &amp; {activeBoost.multiplier}× kolikot)
+              </span>
+            )}
             <button
               type="button"
               className="casino-arrow"
@@ -666,6 +721,11 @@ export default function PlayerHub() {
         )}
         {tab === 'slots' && casinoLoaded && station === 'wheel' && (
           <div className="casino-arcade-bar">
+            {activeBoost.multiplier > 1 && (
+              <span className="casino-boost-chip">
+                ⚡ {activeBoost.multiplier}× KERTOIMET VOITOISSA!
+              </span>
+            )}
             {[0.5, 1, 2, 5].map((amt) => (
               <button
                 key={amt}
@@ -674,7 +734,7 @@ export default function PlayerHub() {
                 disabled={blocked || Boolean(wheelSpin)}
                 onClick={() => setWheelBetCoins(amt)}
               >
-                {amt} 🪙
+                {amt} <PirstaleCoinIcon size={14} />
               </button>
             ))}
             <button
@@ -836,7 +896,7 @@ export default function PlayerHub() {
                         key={id}
                         className={`v2-nav-btn ${hasCasinoBoost ? 'is-casino-boost' : ''}`}
                         aria-pressed={tab === id}
-                        title={hasCasinoBoost ? `Kasinon Onnenpotissa nyt ${activeBoost.multiplier}× voittomahdollisuus${boostMmss ? ` (${boostMmss} jäljellä)` : ''}` : undefined}
+                        title={hasCasinoBoost ? `Kasinon peleissä (Onnenpotti, Onnenpyörä, Kourakone) nyt ${activeBoost.multiplier}× boost${boostMmss ? ` (${boostMmss} jäljellä)` : ''}` : undefined}
                         onClick={() => goTo(id)}
                       >
                         <span className="v2-nav-ico" aria-hidden="true">{icon}</span>
@@ -864,7 +924,7 @@ export default function PlayerHub() {
               editMode={layoutEditMode}
             >
               <div className="v2-top-right-row">
-                <span className="v2-gold-pill"><span aria-hidden="true">🪙</span> {state ? gold(balance) : '– kultaa'}</span>
+                <span className="v2-gold-pill"><PirstaleCoinIcon size={19} /> {state ? gold(balance) : '– kultaa'}</span>
                 {availableTab('log') && (
                   <button type="button" className="v2-util-btn" aria-pressed={tab === 'log'} onClick={() => goTo('log')}>
                     <span>📜 Loki</span>
@@ -1019,7 +1079,7 @@ export default function PlayerHub() {
         ))}
         </nav>
         <div className="player-menu-account">
-          <span className="player-gold"><span aria-hidden="true">◈</span> {state ? gold(balance) : '– kultaa'}</span>
+          <span className="player-gold"><PirstaleCoinIcon size={17} /> {state ? gold(balance) : '– kultaa'}</span>
           {!extension && <a className="player-admin-link" href={`${basePath}admin/`}>Admin</a>}
           {!extension && (
             <button

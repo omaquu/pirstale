@@ -47,7 +47,7 @@ import { spiderArrival } from '../src/cards/varjolukkiCinematic.mjs'
 import { jackpotFinaleText, jackpotForcedRolls, jackpotLossSymbols, jackpotMixedPreview, jackpotOddsFor, jackpotRewardsFor, jackpotResultAfterSpinMs, jackpotResultText, jackpotTiming, resolveJackpotSpin } from '../src/cards/jackpotRaid.mjs'
 import { auctionTerms, buyNowTerm, dayMs, equipmentPack, weaponPack, classicPack, betaPack, boosterPacks, findShopPack, merchantNextResetAt, merchantRotationSlot, merchantSalePrice, merchantSellPayout, merchantShelf, merchantValue, merchantSeller, listingPrice, listingTerms, marketDiscounts, marketTaxPercent, minBidCents, shopStock } from '../src/player/trading.mjs'
 import { activeHeroPacks, availableHeroPacks, findHeroPack, grantHeroPacks, heroPackHasCards, pickRewardHeroPack, rewardHeroPacks } from '../src/cards/heroPacks.mjs'
-import { activeSlotMultiplier, effectiveSlotOdds, normalizeSlotBoost, randomLosingSymbols, readHold, resolveHeldSpin, readDouble, doubleOfferAfter, resolveDouble, resolveSlotSpin, spinCostCents } from '../src/player/slotMachine.mjs'
+import { activeSlotMultiplier, canHoldAfter, effectiveSlotOdds, normalizeSlotBoost, randomLosingSymbols, readHold, resolveHeldSpin, readDouble, doubleOfferAfter, resolveDouble, resolveSlotSpin, spinCostCents } from '../src/player/slotMachine.mjs'
 import { drawRoulettePocket, parseRouletteWagers, rouletteColor, rouletteReturn } from '../src/player/roulette.mjs'
 import { normalizeClawRules, rollClawAttempt, spinWheelOfFortune } from '../src/player/arcadeMachines.mjs'
 import {
@@ -3827,7 +3827,7 @@ export function createWorkshopEngine({
         } else {
           spin = resolveSlotSpin(roll, packs.length > 0, hasEquipment, hasWeapons, activeOdds)
           if (spin.prize === 'loss') spin = { ...spin, symbols: randomLosingSymbols(pick) }
-          next.slotHold = spin.prize === 'loss' ? { symbols: spin.symbols } : null
+          next.slotHold = canHoldAfter(spin) ? { symbols: spin.symbols } : null
         }
         if (spin.prize === 'hero') {
           const pack = pickRewardHeroPack(packs, catalogRules)
@@ -3860,11 +3860,12 @@ export function createWorkshopEngine({
         const costCents = Math.max(10, Math.round(clawRules.costCoins * 100))
         if (cents < costCents) return { status: 409 }
         const pick = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32
+        const boost = activeSlotMultiplier(state.rules?.casino?.slotBoost, now, state.lastRaidWinAt)
         const outcome = rollClawAttempt(clawRules, {
           usvavala: availableHeroPacks(catalogRules).some(p => p.id === 'usvavala'),
           weapons: packHasCards(weaponPack.id, catalogRules),
           equipment: packHasCards(equipmentPack.id, catalogRules),
-        }, pick)
+        }, pick, boost.multiplier)
         let nextCents = cents - costCents
         if (outcome.grabbed && outcome.reward) {
           if (outcome.reward.kind === 'usvavala' || outcome.reward.kind === 'weapons') {
@@ -3881,6 +3882,8 @@ export function createWorkshopEngine({
           costCoins: costCents / 100,
           grabbed: outcome.grabbed,
           reward: outcome.reward,
+          boostMultiplier: outcome.boostMultiplier ?? boost.multiplier,
+          grabChancePercent: outcome.grabChancePercent,
           targetX: Math.round(((pick() - 0.5) * 0.68) * 100) / 100,
           targetZ: Math.round(((pick() - 0.5) * 0.44) * 100) / 100,
         })
@@ -3889,7 +3892,8 @@ export function createWorkshopEngine({
         if (!Number.isFinite(stakeCents) || stakeCents < (input.all === true ? 1 : 10)) return { status: 400 }
         if (stakeCents > cents) return { status: 409 }
         const pick = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32
-        const spin = spinWheelOfFortune(stakeCents, pick)
+        const boost = activeSlotMultiplier(state.rules?.casino?.slotBoost, now, state.lastRaidWinAt)
+        const spin = spinWheelOfFortune(stakeCents, pick, boost.multiplier)
         next.gold = roundGold((cents - stakeCents + spin.payoutCents) / 100)
         next.slotHold = null
         Object.assign(result, {

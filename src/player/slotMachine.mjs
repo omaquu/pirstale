@@ -12,35 +12,90 @@ export const slotSymbols = {
 export const spinCostCents = 100
 
 /** @typedef {keyof typeof slotSymbols} SlotSymbol */
-/** @typedef {{ prize: keyof typeof slotChances, goldWon: number, symbols: SlotSymbol[] }} SlotResult */
+/** @typedef {{ prize: keyof typeof slotChances, goldWon: number, symbols: SlotSymbol[], comboId?: string, comboLabel?: string }} SlotResult */
 
 /** @type {{ symbol: SlotSymbol, cents: number, chance: number }[]} */
 export const goldMatches = [
-  { symbol: 'grape', cents: 20, chance: 20 },
-  { symbol: 'cherry', cents: 40, chance: 14 },
-  { symbol: 'lemon', cents: 80, chance: 10 },
+  { symbol: 'grape', cents: 20, chance: 8 },
+  { symbol: 'cherry', cents: 40, chance: 7 },
+  { symbol: 'lemon', cents: 80, chance: 6 },
   { symbol: 'bell', cents: 200, chance: 6 },
   { symbol: 'gold', cents: 300, chance: 4 },
 ]
 
-/** Rarest first: hero pack, weapon pack, equipment pack, then the gold prizes. About 0.57 gold back per spin. */
+/** Mixed (non-3-of-a-kind) winning combos so Onnenpotti produces varied reels and lock opportunities. */
+export const mixedCombos = [
+  { id: 'pair_gold', label: '2× Kultakolikko', cents: 60, chance: 4, pair: /** @type {SlotSymbol | null} */ ('gold') },
+  { id: 'pair_bell', label: '2× Kello', cents: 40, chance: 5, pair: /** @type {SlotSymbol | null} */ ('bell') },
+  { id: 'fruit_salad', label: 'Hedelmäkombo (🍒🍋🍇)', cents: 30, chance: 9, pair: /** @type {SlotSymbol | null} */ (null) },
+]
+
+const mixedComboTotalChance = mixedCombos.reduce((total, combo) => total + combo.chance, 0)
+
+/** Rarest first: hero pack, weapon pack, equipment pack, then 3-of-a-kind & mixed gold combos. */
 export const slotChances = {
-  gold: goldMatches.reduce((total, match) => total + match.chance, 0),
+  gold: goldMatches.reduce((total, match) => total + match.chance, 0) + mixedComboTotalChance,
   equipment: 3,
   weapons: 2,
   hero: 1,
-  loss: 40,
+  loss: 45,
 }
 
 /** @type {SlotSymbol[]} */
 export const initialSlotSymbols = ['lemon', 'grape', 'cherry']
 
 /** @type {SlotSymbol[][]} */
-const losingSequences = [initialSlotSymbols, ['cherry', 'cherry', 'bell'], ['gold', 'lemon', 'gold'], ['grape', 'bell', 'lemon']]
+const losingSequences = [
+  ['cherry', 'cherry', 'bell'],
+  ['lemon', 'lemon', 'grape'],
+  ['hero', 'cherry', 'hero'],
+  ['weapons', 'grape', 'weapons'],
+  ['equipment', 'equipment', 'lemon'],
+  ['grape', 'bell', 'lemon'],
+]
+
+/** @type {SlotSymbol[][]} */
+const fruitSaladPermutations = [
+  ['cherry', 'lemon', 'grape'],
+  ['lemon', 'grape', 'cherry'],
+  ['grape', 'cherry', 'lemon'],
+  ['cherry', 'grape', 'lemon'],
+  ['lemon', 'cherry', 'grape'],
+  ['grape', 'lemon', 'cherry'],
+]
+
+/** @type {SlotSymbol[]} */
+const pairFillers = ['cherry', 'lemon', 'grape', 'equipment', 'weapons']
 
 /** @param {SlotSymbol} symbol @param {SlotResult['prize']} prize @returns {SlotResult} */
 function matched(symbol, prize, cents = 0) {
   return { prize, goldWon: cents / 100, symbols: [symbol, symbol, symbol] }
+}
+
+/** Build a non-identical 3-reel combination for a mixed combo. @param {(typeof mixedCombos)[number]} combo @param {number} seed @returns {SlotResult} */
+function mixedResult(combo, seed) {
+  const idx = Math.abs(Math.floor(seed * 7))
+  if (!combo.pair) {
+    return {
+      prize: 'gold',
+      goldWon: combo.cents / 100,
+      symbols: [...fruitSaladPermutations[idx % fruitSaladPermutations.length]],
+      comboId: combo.id,
+      comboLabel: combo.label,
+    }
+  }
+  const filler = pairFillers[idx % pairFillers.length]
+  const pos = idx % 3
+  /** @type {SlotSymbol[]} */
+  const symbols = [combo.pair, combo.pair, combo.pair]
+  symbols[pos] = filler
+  return {
+    prize: 'gold',
+    goldWon: combo.cents / 100,
+    symbols,
+    comboId: combo.id,
+    comboLabel: combo.label,
+  }
 }
 
 /** @type {Record<SlotSymbol, number>} */
@@ -50,9 +105,9 @@ export const DEFAULT_SLOT_ODDS = {
   equipment: 3,
   gold: 4,
   bell: 6,
-  lemon: 10,
-  cherry: 14,
-  grape: 20,
+  lemon: 6,
+  cherry: 7,
+  grape: 8,
 }
 
 export const DEFAULT_SLOT_BOOST = {
@@ -176,11 +231,15 @@ export function activeSlotMultiplier(rawBoost, now = Date.now(), lastRaidWinAt =
   return { multiplier, reason, endsAt }
 }
 
-/** Multiply base odds by active boost multiplier, capping total win probability at 98%. */
+/** Multiply base odds by active boost multiplier, prioritizing packs/high prizes while preserving room for mixed combos & holds. */
 export function effectiveSlotOdds(rawOdds, multiplier = 1) {
   const base = normalizeSlotOdds(rawOdds)
   const mult = Number.isFinite(multiplier) && multiplier > 1 ? Math.min(10, multiplier) : 1
   if (mult === 1) return base
+  /** @type {SlotSymbol[]} */
+  const highKeys = ['hero', 'weapons', 'equipment', 'gold', 'bell']
+  /** @type {SlotSymbol[]} */
+  const lowKeys = ['lemon', 'cherry', 'grape']
   /** @type {Record<SlotSymbol, number>} */
   const scaled = {
     hero: Math.round(base.hero * mult * 10) / 10,
@@ -188,15 +247,22 @@ export function effectiveSlotOdds(rawOdds, multiplier = 1) {
     equipment: Math.round(base.equipment * mult * 10) / 10,
     gold: Math.round(base.gold * mult * 10) / 10,
     bell: Math.round(base.bell * mult * 10) / 10,
-    lemon: Math.round(base.lemon * mult * 10) / 10,
-    cherry: Math.round(base.cherry * mult * 10) / 10,
-    grape: Math.round(base.grape * mult * 10) / 10,
+    lemon: Math.round(base.lemon * (1 + (mult - 1) * 0.35) * 10) / 10,
+    cherry: Math.round(base.cherry * (1 + (mult - 1) * 0.35) * 10) / 10,
+    grape: Math.round(base.grape * (1 + (mult - 1) * 0.35) * 10) / 10,
   }
-  const sum = Object.values(scaled).reduce((a, b) => a + b, 0)
-  if (sum > 98) {
-    const k = 98 / sum
-    for (const key of /** @type {SlotSymbol[]} */ (Object.keys(scaled))) {
-      scaled[key] = Math.round(scaled[key] * k * 10) / 10
+  const baseSum = Object.values(base).reduce((a, b) => a + b, 0)
+  const cap = Math.min(72, Math.max(58, baseSum))
+  const highSum = highKeys.reduce((a, k) => a + scaled[k], 0)
+  const lowSum = lowKeys.reduce((a, k) => a + scaled[k], 0)
+  if (highSum + lowSum > cap) {
+    if (highSum >= cap) {
+      const kh = cap / highSum
+      for (const k of highKeys) scaled[k] = Math.round(scaled[k] * kh * 10) / 10
+      for (const k of lowKeys) scaled[k] = 0
+    } else if (lowSum > 0) {
+      const kl = (cap - highSum) / lowSum
+      for (const k of lowKeys) scaled[k] = Math.round(scaled[k] * kl * 10) / 10
     }
   }
   return scaled
@@ -225,7 +291,17 @@ export function resolveSlotSpin(roll, hasHeroPacks = true, hasEquipmentPacks = t
     threshold += chance
     if (roll >= threshold - chance && roll < threshold) return matched(match.symbol, 'gold', match.cents)
   }
-  return { prize: /** @type {const} */ ('loss'), goldWon: 0, symbols: losingSequences[Math.floor(roll) % losingSequences.length] }
+  // Mixed (non-identical) winning combos share up to 18% of the remaining roll space (leaving >= 15% misses).
+  const mixedBudget = Math.max(0, Math.min(mixedComboTotalChance, 85 - threshold))
+  if (mixedBudget > 0) {
+    const scale = mixedBudget / mixedComboTotalChance
+    for (const combo of mixedCombos) {
+      const chance = combo.chance * scale
+      threshold += chance
+      if (roll >= threshold - chance && roll < threshold) return mixedResult(combo, roll)
+    }
+  }
+  return { prize: /** @type {const} */ ('loss'), goldWon: 0, symbols: [...losingSequences[Math.floor(roll) % losingSequences.length]] }
 }
 
 /**
@@ -250,8 +326,12 @@ export const holdWinChances = {
 /** @type {Record<SlotSymbol, SlotResult['prize']>} */
 const prizeOf = { cherry: 'gold', lemon: 'gold', bell: 'gold', gold: 'gold', equipment: 'equipment', hero: 'hero', grape: 'gold', weapons: 'weapons' }
 
-/** Which reels may be locked after a spin: only after a normal spin that lost. @param {{prize?: string, held?: boolean[]} | undefined} spin */
-export const canHoldAfter = (spin) => spin?.prize === 'loss' && !spin.held?.some(Boolean)
+/** Which reels may be locked after a spin: after any normal spin whose 3 reels are not all identical (loss or mixed combo). @param {{prize?: string, held?: boolean[], symbols?: SlotSymbol[]} | undefined} spin */
+export const canHoldAfter = (spin) => Boolean(
+  spin && !spin.held?.some(Boolean) && (
+    spin.prize === 'loss' || (Array.isArray(spin.symbols) && new Set(spin.symbols).size > 1)
+  ),
+)
 
 /** Validated hold mask with one or two locked reels, or undefined. @param {unknown} hold */
 export function readHold(hold) {
@@ -303,11 +383,36 @@ export function resolveHeldSpin(roll, previous, hold, pick, hasHeroPacks = true,
   return { prize: 'loss', goldWon: 0, symbols, held: [...hold] }
 }
 
-/** Losing symbols for a normal spin drawn from `pick`, so holds start from varied reels. @param {() => number} pick */
+/** @param {SlotSymbol[]} syms */
+function isAccidentalMixedCombo(syms) {
+  if (syms[0] === syms[1] && syms[1] === syms[2]) return true
+  const goldCount = syms.filter((s) => s === 'gold').length
+  const bellCount = syms.filter((s) => s === 'bell').length
+  if (goldCount >= 2 || bellCount >= 2) return true
+  const uniq = new Set(syms)
+  return uniq.size === 3 && uniq.has('cherry') && uniq.has('lemon') && uniq.has('grape')
+}
+
+/** @type {SlotSymbol[]} */
+const teaserPairPool = ['cherry', 'lemon', 'grape', 'equipment', 'weapons', 'hero']
+
+/** Losing symbols for a normal spin drawn from `pick`, frequently showing 2 matching symbols to make Lukitse rewarding. @param {() => number} pick @returns {SlotSymbol[]} */
 export function randomLosingSymbols(pick) {
-  const symbols = /** @type {SlotSymbol[]} */ ([0, 1, 2].map(() => reelKeys[Math.floor(pick() * reelKeys.length) % reelKeys.length]))
-  if (symbols[0] === symbols[1] && symbols[1] === symbols[2]) symbols[2] = reelKeys[(reelKeys.indexOf(symbols[2]) + 1) % reelKeys.length]
-  return symbols
+  if (pick() < 0.58) {
+    const pairSym = teaserPairPool[Math.floor(pick() * teaserPairPool.length) % teaserPairPool.length]
+    let other = reelKeys[Math.floor(pick() * reelKeys.length) % reelKeys.length]
+    if (other === pairSym) other = reelKeys[(reelKeys.indexOf(other) + 1) % reelKeys.length]
+    const oddSlot = Math.floor(pick() * 3) % 3
+    /** @type {SlotSymbol[]} */
+    const syms = [pairSym, pairSym, pairSym]
+    syms[oddSlot] = other
+    if (!isAccidentalMixedCombo(syms)) return syms
+  }
+  for (let tries = 0; tries < 8; tries++) {
+    const symbols = /** @type {SlotSymbol[]} */ ([0, 1, 2].map(() => reelKeys[Math.floor(pick() * reelKeys.length) % reelKeys.length]))
+    if (!isAccidentalMixedCombo(symbols)) return symbols
+  }
+  return /** @type {SlotSymbol[]} */ (['cherry', 'cherry', 'bell'])
 }
 
 /**

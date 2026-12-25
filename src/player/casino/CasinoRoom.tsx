@@ -74,10 +74,10 @@ function CasinoGames({ game, number }: { game: CasinoGame; number?: number }) {
       <RouletteFeltBase />
     </CasinoStation>
     <CasinoStation {...CASINO_STATIONS.claw} active={atClaw} onPick={() => select('claw')}>
-      <SplatClawMachine attempt={game.clawAttempt} shape={shape} onGrab={atClaw ? game.playClaw : undefined} />
+      <SplatClawMachine attempt={game.clawAttempt} shape={shape} boostMultiplier={game.boostMultiplier} onGrab={atClaw ? game.playClaw : undefined} />
     </CasinoStation>
     <CasinoStation {...CASINO_STATIONS.wheel} active={atWheel} onPick={() => select('wheel')}>
-      <SplatWheelOfFortune spin={game.wheelSpin} shape={shape} onSpin={atWheel ? game.spinWheel : undefined} />
+      <SplatWheelOfFortune spin={game.wheelSpin} shape={shape} boostMultiplier={game.boostMultiplier} onSpin={atWheel ? game.spinWheel : undefined} />
     </CasinoStation>
   </>
 }

@@ -266,7 +266,9 @@ test('each of the six character packs draws from its own pool', () => {
 
 test('slot reels identify the payout and preserve aggregate prize odds', () => {
   const expectedGold = { grape: 0.2, cherry: 0.4, lemon: 0.8, bell: 2, gold: 3 }
+  const expectedComboGold = { pair_gold: 0.6, pair_bell: 0.4, fruit_salad: 0.3 }
   const observedGold = new Set()
+  const observedCombos = new Set()
   const observedChances = { gold: 0, equipment: 0, weapons: 0, hero: 0, loss: 0 }
   for (let roll = 0; roll < 100; roll++) {
     const outcome = resolveSlotSpin(roll)
@@ -274,18 +276,24 @@ test('slot reels identify the payout and preserve aggregate prize odds', () => {
     observedChances[outcome.prize]++
     if (outcome.prize === 'loss') {
       assert.ok(new Set(outcome.symbols).size > 1)
+    } else if (outcome.comboId) {
+      assert.ok(new Set(outcome.symbols).size > 1)
+      observedCombos.add(outcome.comboId)
+      assert.equal(outcome.goldWon, expectedComboGold[outcome.comboId])
     } else {
       assert.deepEqual(outcome.symbols, [symbol, symbol, symbol])
+      if (outcome.prize === 'gold') {
+        observedGold.add(outcome.goldWon)
+        assert.equal(outcome.goldWon, expectedGold[symbol])
+      }
     }
-    if (outcome.prize === 'gold') {
-      observedGold.add(outcome.goldWon)
-      assert.equal(outcome.goldWon, expectedGold[symbol])
-    } else {
+    if (outcome.prize !== 'gold') {
       assert.equal(outcome.goldWon, 0)
     }
   }
   assert.deepEqual(observedChances, slotChances)
   assert.deepEqual(observedGold, new Set(Object.values(expectedGold)))
+  assert.deepEqual(observedCombos, new Set(Object.keys(expectedComboGold)))
   assert.equal(resolveSlotSpin(0, false).prize, 'equipment')
 })
 
@@ -335,20 +343,21 @@ test('the server only accepts a reel hold straight after a losing spin', async (
   const spin = (hold) => engine.handleRequest({ method: 'POST', query: new URLSearchParams('economy=1'),
     input: { profile: player, action: crypto.randomUUID(), kind: 'spin', ...(hold ? { hold } : {}) } })
   assert.equal((await spin([true, false, false])).status, 409)
-  let loss
-  for (let i = 0; i < 40 && !loss; i++) {
+  let holdableSpin
+  for (let i = 0; i < 40 && !holdableSpin; i++) {
     const result = (await spin()).body.economyResult
-    assert.equal(result.holdable, result.prize === 'loss')
-    if (result.prize === 'loss') loss = result
+    const nonIdentical = new Set(result.symbols).size > 1
+    assert.equal(result.holdable, nonIdentical)
+    if (result.holdable) holdableSpin = result
   }
-  assert.ok(loss)
-  assert.deepEqual(ledger.get(player).slotHold.symbols, loss.symbols)
+  assert.ok(holdableSpin)
+  assert.deepEqual(ledger.get(player).slotHold.symbols, holdableSpin.symbols)
   assert.equal((await spin([true, true, true])).status, 409)
   const before = ledger.get(player).gold
   const held = await spin([true, false, true])
   assert.equal(held.status, 200)
-  assert.equal(held.body.economyResult.symbols[0], loss.symbols[0])
-  assert.equal(held.body.economyResult.symbols[2], loss.symbols[2])
+  assert.equal(held.body.economyResult.symbols[0], holdableSpin.symbols[0])
+  assert.equal(held.body.economyResult.symbols[2], holdableSpin.symbols[2])
   assert.equal(held.body.economyResult.holdable, false)
   assert.equal(held.body.slotHold, null)
   assert.equal(ledger.get(player).gold, Math.round((before - 1 + held.body.economyResult.goldWon) * 100) / 100)

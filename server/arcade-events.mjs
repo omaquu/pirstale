@@ -3,6 +3,7 @@ import { normalizeProfile } from './workshop-core.mjs'
 import { availableHeroPacks } from '../src/cards/heroPacks.mjs'
 import { packHasCards } from '../src/cards/packPools.mjs'
 import { normalizeClawRules, rollClawAttempt, spinWheelOfFortune } from '../src/player/arcadeMachines.mjs'
+import { activeSlotMultiplier } from '../src/player/slotMachine.mjs'
 
 const WHEEL_SPIN_MS = 7600
 const WHEEL_REVEAL_MS = 5100
@@ -84,6 +85,12 @@ export function createArcadeEvents({
 
   function readClawRules() {
     return normalizeClawRules(readTable()?.rules?.casino?.claw)
+  }
+
+  function readCasinoBoost(now = clock()) {
+    const tbl = readTable()
+    if (!tbl) return 1
+    return activeSlotMultiplier(tbl.rules?.casino?.slotBoost, now, tbl.lastRaidWinAt).multiplier
   }
 
   function availablePacks() {
@@ -189,7 +196,7 @@ export function createArcadeEvents({
       if (now < clawSession.endsAt && clawSession.queue.length > 0) {
         const nextEntry = clawSession.queue.shift()
         const rules = readClawRules()
-        const outcome = rollClawAttempt(rules, availablePacks(), rand)
+        const outcome = rollClawAttempt(rules, availablePacks(), rand, readCasinoBoost(now))
         if (outcome.grabbed && outcome.reward) {
           grantRewardAtomic(nextEntry.key, nextEntry.name, outcome.reward, now)
         }
@@ -392,7 +399,7 @@ export function createArcadeEvents({
           db.exec('ROLLBACK')
           errorMsg = `🎡 @${clean}: Saldosi (${formatCoins(goldCents / 100)}🪙) ei riitä ${formatCoins(betCents / 100)}🪙 panokseen. Kokeile !gamble all.`
         } else {
-          spin = spinWheelOfFortune(betCents, rand)
+          spin = spinWheelOfFortune(betCents, rand, readCasinoBoost(now))
           const nextCents = goldCents - betCents + spin.payoutCents
           const next = { ...profile, player: profile.player || clean, gold: roundGold(nextCents / 100) }
           upsertProfile.run(key, JSON.stringify(next), now)

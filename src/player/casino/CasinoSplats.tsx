@@ -18,6 +18,7 @@ import { playDoubleResult, playPrize, playReelStop, playWin, setDoubleRunning, s
 import { getCasinoHallCloud, getRouletteTableCloud, HALL_LIGHTS, ROULETTE_GROUPS, ROULETTE_WHEEL } from './casinoHallSceneData'
 
 type CloudObjects = ReturnType<typeof createJackpotCloudObjects>
+const passThrough = () => {}
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
 function useCloud(cloud: () => KittDioramaCloud) {
@@ -147,7 +148,7 @@ export type SlotMachineProps = {
   /** The tuplaus reel spins while a gamble is resolved, then shows its face. */
   doubling?: boolean
   doubleReel?: DoubleReelFace
-  result?: { prize: string; at: number }
+  result?: { prize: string; goldWon?: number; at: number }
   shape: SplatShapeMode
 }
 
@@ -216,7 +217,7 @@ export function SplatSlotMachine({ symbols, spinning, holds, doubling = false, d
     const heard = sound.current
     if (result && result.at !== heard.resultAt && !fruitMoving && !spinning) {
       heard.resultAt = result.at
-      if (!doubleReel && result.prize === 'gold') playWin((goldMatches.find(match => match.symbol === symbols[0])?.cents ?? 100) / 100)
+      if (!doubleReel && result.prize === 'gold') playWin(result.goldWon ?? (goldMatches.find(match => match.symbol === symbols[0])?.cents ?? 100) / 100)
       else if (!doubleReel && result.prize !== 'loss') playPrize()
     }
 
@@ -357,7 +358,7 @@ export function SplatRouletteTable({ number, rolling, onSpin, felt, shape }: {
   return <group>
     {/* The pocket numbers are drawn in the main scene, outside the pixel layer, so they stay sharp. The wheel splats write a coarse depth, so the ring skips the depth test; nothing stands between the player camera and the wheel. */}
     {createPortal(<group ref={sharp} matrixAutoUpdate={false}>
-      <mesh position={[0, 0.045, 0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={10}>
+      <mesh position={[0, 0.045, 0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={10} raycast={passThrough}>
         <planeGeometry args={[ROULETTE_WHEEL.bowl * 2.04, ROULETTE_WHEEL.bowl * 2.04]} />
         <meshBasicMaterial map={labels} transparent depthWrite={false} depthTest={false} toneMapped={false} />
       </mesh>

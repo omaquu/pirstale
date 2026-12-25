@@ -41,14 +41,17 @@ export function normalizeClawRules(raw) {
 
 /**
  * Roll a single Kourakone grab attempt.
- * First rolls `grabChancePercent` (default 40% grab / 60% slip), then picks from the configured
- * prize pool (defaults match the loot chest: 5% Usvavala, 5% Arsenal, 5% Equipment, 85% Coins).
+ * First rolls `grabChancePercent` (default 40% grab / 60% slip, scaled by active casino boost),
+ * then picks from the configured prize pool (5% Usvavala, 5% Arsenal, 5% Equipment, 85% Coins).
  */
-export function rollClawAttempt(rawRules, available = {}, rand = Math.random) {
+export function rollClawAttempt(rawRules, available = {}, rand = Math.random, boostMultiplier = 1) {
   const rules = normalizeClawRules(rawRules)
+  const boost = Number.isFinite(boostMultiplier) && boostMultiplier > 1 ? Math.min(10, boostMultiplier) : 1
+  const effectiveGrabChance = Math.min(88, Math.round(rules.grabChancePercent * boost * 10) / 10)
+  const effectiveCoinAmount = Math.round(rules.coinAmount * boost * 100) / 100
   const grabRoll = rand() * 100
-  if (grabRoll >= rules.grabChancePercent) {
-    return { grabbed: false, reward: null }
+  if (grabRoll >= effectiveGrabChance) {
+    return { grabbed: false, reward: null, boostMultiplier: boost, grabChancePercent: effectiveGrabChance }
   }
   const pool = []
   if (rules.usvavalaWeight > 0 && available.usvavala !== false) {
@@ -61,15 +64,17 @@ export function rollClawAttempt(rawRules, available = {}, rand = Math.random) {
     pool.push({ kind: 'equipment', packId: 'equipment', label: 'Equipment-pakka', weight: rules.equipmentWeight })
   }
   if (rules.coinWeight > 0) {
-    const cents = Math.max(1, Math.round(rules.coinAmount * 100))
-    const label = rules.coinAmount === 1 ? '1 kolikko' : `${rules.coinAmount} kolikkoa`
+    const cents = Math.max(1, Math.round(effectiveCoinAmount * 100))
+    const label = effectiveCoinAmount === 1 ? '1 kolikko' : `${effectiveCoinAmount} kolikkoa`
     pool.push({ kind: 'coin', cents, coins: cents / 100, label, weight: rules.coinWeight })
   }
   if (!pool.length) {
-    const cents = Math.max(1, Math.round(rules.coinAmount * 100))
+    const cents = Math.max(1, Math.round(effectiveCoinAmount * 100))
     return {
       grabbed: true,
-      reward: { kind: 'coin', cents, coins: cents / 100, label: rules.coinAmount === 1 ? '1 kolikko' : `${rules.coinAmount} kolikkoa` },
+      boostMultiplier: boost,
+      grabChancePercent: effectiveGrabChance,
+      reward: { kind: 'coin', cents, coins: cents / 100, label: effectiveCoinAmount === 1 ? '1 kolikko' : `${effectiveCoinAmount} kolikkoa` },
     }
   }
   const totalWeight = pool.reduce((sum, item) => sum + item.weight, 0)
@@ -78,11 +83,11 @@ export function rollClawAttempt(rawRules, available = {}, rand = Math.random) {
     cursor -= item.weight
     if (cursor <= 0) {
       const { weight: _w, ...reward } = item
-      return { grabbed: true, reward }
+      return { grabbed: true, boostMultiplier: boost, grabChancePercent: effectiveGrabChance, reward }
     }
   }
   const { weight: _w, ...fallback } = pool[pool.length - 1]
-  return { grabbed: true, reward: fallback }
+  return { grabbed: true, boostMultiplier: boost, grabChancePercent: effectiveGrabChance, reward: fallback }
 }
 
 /**
@@ -107,8 +112,9 @@ export const WHEEL_SECTORS = Object.freeze([
 
 const TOTAL_WHEEL_WEIGHT = WHEEL_SECTORS.reduce((sum, s) => sum + s.weight, 0)
 
-export function spinWheelOfFortune(betCents, rand = Math.random) {
+export function spinWheelOfFortune(betCents, rand = Math.random, boostMultiplier = 1) {
   const stake = Math.max(0, Math.round(Number(betCents) || 0))
+  const boost = Number.isFinite(boostMultiplier) && boostMultiplier > 1 ? Math.min(10, boostMultiplier) : 1
   let cursor = rand() * TOTAL_WHEEL_WEIGHT
   let chosen = WHEEL_SECTORS[0]
   for (const sector of WHEEL_SECTORS) {
@@ -118,13 +124,23 @@ export function spinWheelOfFortune(betCents, rand = Math.random) {
       break
     }
   }
-  const payoutCents = stake * chosen.multiplier
+  const effectiveMultiplier = chosen.multiplier > 0
+    ? Math.round(chosen.multiplier * boost * 10) / 10
+    : 0
+  const payoutCents = Math.round(stake * effectiveMultiplier)
+  const fmtMult = Number.isInteger(effectiveMultiplier) ? `${effectiveMultiplier}×` : `${effectiveMultiplier.toLocaleString('fi-FI')}×`
+  const label = effectiveMultiplier > 0 ? fmtMult : '0×'
+  const shortLabel = boost > 1 && effectiveMultiplier > 0
+    ? (chosen.jackpot ? `JÄTTI ${fmtMult}` : fmtMult)
+    : chosen.shortLabel
   return {
     sectorIndex: chosen.index,
     sectorId: chosen.id,
-    multiplier: chosen.multiplier,
-    label: chosen.label,
-    shortLabel: chosen.shortLabel,
+    multiplier: effectiveMultiplier,
+    baseMultiplier: chosen.multiplier,
+    boostMultiplier: boost,
+    label,
+    shortLabel,
     jackpot: chosen.jackpot,
     betCents: stake,
     payoutCents,

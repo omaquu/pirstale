@@ -55,7 +55,7 @@ const shots = {
   slots: {
     hall: { eye: [.1, 2.38, 5.55], look: [.12, 1.05, -.85] },
     machine: { eye: [-2.5, 1.8, 3.15], look: [-2.95, 1.35, -.8] },
-    roulette: { eye: [1.14, 3.3, 3.25], look: [1.12, 1.22, -.4] },
+    roulette: { eye: [1.10, 3.55, 3.35], look: [1.08, 1.02, -.22] },
     claw: { eye: [-4.45, 1.74, 0.35], look: [-7.65, 1.48, 0.35] },
     wheel: { eye: [4.45, 1.74, 0.35], look: [7.65, 1.56, 0.35] },
     // Close-up of the roulette dealer for the test table's hall preview.

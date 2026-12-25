@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useCursor } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
-import { CanvasTexture, MathUtils, Matrix4, SRGBColorSpace, Vector3, type Group, type Mesh } from 'three'
+import { CanvasTexture, MathUtils, Matrix4, SRGBColorSpace, Vector3, type Group, type Mesh, type MeshBasicMaterial, type PointLight } from 'three'
 import { getDevRenderSettings, SHAPE_INDEX, type SplatShapeMode } from '../../overlay/devRenderSettings'
 import { createJackpotCloudObjects } from '../../overlay/jackpot/jackpotSplatMaterial'
 import { TAU } from '../../overlay/kitt/kittSurface'
@@ -91,8 +91,16 @@ function applyArcadeLook(
 
 /* ================================================================ KOURAKONE */
 
-/** Celebratory 3D sparkle burst around the claw machine when a grab succeeds! */
-function WinSparkBurst({ active }: { active: boolean }) {
+/** Celebratory 3D sparkle burst around the machine when a win reveals! */
+function WinSparkBurst({
+  active = false,
+  revealAt,
+  clockOffsetMs = 0,
+}: {
+  active?: boolean
+  revealAt?: number
+  clockOffsetMs?: number
+}) {
   const group = useRef<Group>(null)
   const seeds = useMemo(() => Array.from({ length: 18 }, (_, i) => ({
     angle: (i / 18) * TAU,
@@ -104,10 +112,11 @@ function WinSparkBurst({ active }: { active: boolean }) {
 
   useFrame((_, delta) => {
     if (!group.current) return
-    if (active) age.current = Math.min(3.5, age.current + Math.min(delta, 0.05))
+    const live = active && (revealAt === undefined || (Date.now() + clockOffsetMs) >= revealAt)
+    if (live) age.current = Math.min(3.5, age.current + Math.min(delta, 0.05))
     else age.current = 0
-    group.current.visible = active && age.current > 0
-    if (!active) return
+    group.current.visible = live && age.current > 0
+    if (!live) return
     const t = age.current
     group.current.children.forEach((child, i) => {
       const s = seeds[i]
@@ -129,6 +138,83 @@ function WinSparkBurst({ active }: { active: boolean }) {
         <mesh key={i}>
           <octahedronGeometry args={[0.048, 0]} />
           <meshBasicMaterial color={s.color} toneMapped={false} />
+        </mesh>
+      ))}
+    </group>
+  )
+}
+
+const CLAW_FLASH_PALETTE = ['#ffe45e', '#3ef2ff', '#ff5cc8', '#7cff8a']
+const CLAW_BULB_SPOTS: [number, number, number][] = [
+  [-0.56, 2.34, 0.58], [-0.34, 2.34, 0.58], [-0.11, 2.34, 0.58], [0.11, 2.34, 0.58], [0.34, 2.34, 0.58], [0.56, 2.34, 0.58],
+  [-0.58, 1.98, 0.58], [0.58, 1.98, 0.58],
+  [-0.58, 1.56, 0.58], [0.58, 1.56, 0.58],
+  [-0.58, 1.16, 0.58], [0.58, 1.16, 0.58],
+]
+
+/** Vivid flashing arcade marquee lights + strobe point lights when Kourakone wins! */
+function ClawWinLightShow({
+  won,
+  revealAt,
+  clockOffsetMs = 0,
+  boosted = false,
+}: {
+  won: boolean
+  revealAt?: number
+  clockOffsetMs?: number
+  boosted?: boolean
+}) {
+  const lightLeft = useRef<PointLight>(null)
+  const lightRight = useRef<PointLight>(null)
+  const bulbMats = useRef<(MeshBasicMaterial | null)[]>([])
+  const bulbMeshes = useRef<(Mesh | null)[]>([])
+
+  useFrame(({ clock, invalidate }) => {
+    const t = clock.getElapsedTime()
+    const celebrating = won && (revealAt === undefined || (Date.now() + clockOffsetMs) >= revealAt)
+    if (celebrating) {
+      const step = Math.floor(t * 14)
+      const pulse = 0.5 + 0.5 * Math.sin(t * 28)
+      if (lightLeft.current) {
+        lightLeft.current.intensity = 14 + pulse * 24
+        lightLeft.current.color.set(CLAW_FLASH_PALETTE[step % CLAW_FLASH_PALETTE.length])
+      }
+      if (lightRight.current) {
+        lightRight.current.intensity = 14 + (1 - pulse) * 24
+        lightRight.current.color.set(CLAW_FLASH_PALETTE[(step + 2) % CLAW_FLASH_PALETTE.length])
+      }
+      bulbMats.current.forEach((mat, i) => {
+        if (!mat) return
+        const lit = (step + i) % 2 === 0
+        mat.color.set(lit ? CLAW_FLASH_PALETTE[(step + i) % CLAW_FLASH_PALETTE.length] : '#fff4c8')
+        mat.opacity = lit ? 1 : 0.22
+        const mesh = bulbMeshes.current[i]
+        if (mesh) mesh.scale.setScalar(lit ? 1.48 : 0.85)
+      })
+      invalidate()
+    } else {
+      if (lightLeft.current) lightLeft.current.intensity = boosted ? 4 + 2 * Math.sin(t * 5) : 0
+      if (lightRight.current) lightRight.current.intensity = boosted ? 4 + 2 * Math.cos(t * 5) : 0
+      const chaseIdx = Math.floor(t * (boosted ? 8 : 3.5)) % CLAW_BULB_SPOTS.length
+      bulbMats.current.forEach((mat, i) => {
+        if (!mat) return
+        const warm = boosted ? (i + chaseIdx) % 3 === 0 : i === chaseIdx
+        mat.color.set(boosted ? '#ffe26b' : '#ffd898')
+        mat.opacity = warm ? 0.92 : 0.25
+        const mesh = bulbMeshes.current[i]
+        if (mesh) mesh.scale.setScalar(warm ? 1.1 : 0.72)
+      })
+    }
+  })
+
+  return (
+    <group>
+      <pointLight ref={lightLeft} position={[-0.75, 2.05, 0.95]} distance={4.5} intensity={0} color="#ffe45e" />
+      <pointLight ref={lightRight} position={[0.75, 2.05, 0.95]} distance={4.5} intensity={0} color="#3ef2ff" />
+      {CLAW_BULB_SPOTS.map((pos, i) => (
+        <mesh key={i} ref={el => { bulbMeshes.current[i] = el }} position={pos}>
+          <sphereGeometry args={[0.032, 10, 8]} />
+          <meshBasicMaterial ref={el => { bulbMats.current[i] = el }} color="#ffe45e" transparent opacity={0.3} toneMapped={false} />
         </mesh>
       ))}
     </group>
@@ -201,6 +287,7 @@ export function SplatClawMachine({
   shape = 'auto',
   standalone = false,
   clockOffsetMs = 0,
+  boostMultiplier = 1,
   onGrab,
 }: {
   attempt?: ClawAttemptVisual | null
@@ -208,6 +295,7 @@ export function SplatClawMachine({
   standalone?: boolean
   /** Server-vs-local Date.now() offset in ms (nowServer - Date.now()). */
   clockOffsetMs?: number
+  boostMultiplier?: number
   onGrab?: () => void
 }) {
   const objs = useMemo(() => createJackpotCloudObjects(getClawMachineCloud()), [])
@@ -350,7 +438,8 @@ export function SplatClawMachine({
     }
 
     winBurstRef.current = win > 0.5
-    applyArcadeLook(objs, t, shape, { chase, rainbow, win, sad, standalone })
+    const strobeSign = win > 0.5 ? 1.45 + 0.7 * Math.sin(t * 28) : (boostMultiplier > 1 ? 1.28 + 0.14 * Math.sin(t * 6) : 1.15)
+    applyArcadeLook(objs, t, shape, { chase: win > 0.5 ? 34 : chase, rainbow, win, sad, sign: strobeSign, standalone })
   })
 
   return (
@@ -358,9 +447,21 @@ export function SplatClawMachine({
       <primitive object={objs.table.mesh} />
       <primitive object={objs.boss.mesh} />
       <primitive object={objs.soft.mesh} />
-      <WinSparkBurst active={Boolean(attempt?.grabbed && (Date.now() + clockOffsetMs) >= attempt.revealAt)} />
+      <ClawWinLightShow
+        won={Boolean(attempt?.grabbed)}
+        revealAt={attempt?.revealAt}
+        clockOffsetMs={clockOffsetMs}
+        boosted={boostMultiplier > 1}
+      />
+      <WinSparkBurst active={Boolean(attempt?.grabbed)} revealAt={attempt?.revealAt} clockOffsetMs={clockOffsetMs} />
       {!standalone && onGrab && (
-        <ArcadeActionButton3D label="🦾 NOSTA TÄSTÄ!" accent="#45ebff" position={[0.16, 0.72, 0.78]} rotation={[-0.22, 0, 0]} onPress={onGrab} />
+        <ArcadeActionButton3D
+          label={boostMultiplier > 1 ? `⚡ ${boostMultiplier}× NOSTA TÄSTÄ!` : '🦾 NOSTA TÄSTÄ!'}
+          accent={boostMultiplier > 1 ? '#ffe066' : '#45ebff'}
+          position={[0.16, 0.72, 0.78]}
+          rotation={[-0.22, 0, 0]}
+          onPress={onGrab}
+        />
       )}
     </group>
   )
@@ -368,7 +469,8 @@ export function SplatClawMachine({
 
 /* =============================================================== ONNENPYÖRÄ */
 
-function createWheelFaceTexture(): CanvasTexture {
+function createWheelFaceTexture(boostMultiplier = 1): CanvasTexture {
+  const boost = Number.isFinite(boostMultiplier) && boostMultiplier > 1 ? Math.min(10, boostMultiplier) : 1
   const size = 1024
   const canvas = document.createElement('canvas')
   canvas.width = size
@@ -384,10 +486,8 @@ function createWheelFaceTexture(): CanvasTexture {
   // Draw high-contrast sector labels & outer accents (semi-transparent body so Gaussian splats shine right through!)
   for (let i = 0; i < count; i++) {
     const sec = WHEEL_SECTORS[i]
-    // Canvas angle 0 is 3 o'clock; -PI/2 is 12 o'clock; clockwise = positive angle in Canvas 2D!
-    // Wait: Three.js PlaneGeometry +Y is Canvas -Y, and positive Z rotation rotates counterclockwise in Three.js!
-    // In arcadeSplatData.ts, sector i is at mathAngle = PI/2 - i * arc (clockwise from 12 o'clock).
-    // On Canvas, 12 o'clock is -PI/2, and clockwise is +i * arc!
+    const effMult = sec.multiplier > 0 ? Math.round(sec.multiplier * boost * 10) / 10 : 0
+    const effLabel = effMult > 0 ? `${Number.isInteger(effMult) ? effMult : effMult.toLocaleString('fi-FI')}×` : '0×'
     const mid = -Math.PI / 2 + i * arc
     const a0 = mid - arc * 0.5
     const a1 = mid + arc * 0.5
@@ -399,8 +499,8 @@ function createWheelFaceTexture(): CanvasTexture {
     ctx.closePath()
     ctx.fillStyle = sec.jackpot ? `${sec.color}aa` : `${sec.color}55`
     ctx.fill()
-    ctx.strokeStyle = sec.jackpot ? '#ffe87c' : '#d8b25a99'
-    ctx.lineWidth = sec.jackpot ? 6 : 3
+    ctx.strokeStyle = sec.jackpot || (boost > 1 && effMult > 0) ? '#ffe87c' : '#d8b25a99'
+    ctx.lineWidth = sec.jackpot ? 6 : boost > 1 && effMult > 0 ? 5 : 3
     ctx.stroke()
 
     // Crisp radial text
@@ -415,11 +515,11 @@ function createWheelFaceTexture(): CanvasTexture {
       ctx.fillStyle = '#fff3b8'
       ctx.shadowColor = sec.accent
       ctx.shadowBlur = 18
-      ctx.fillText(sec.label, 0, -r * 0.72)
+      ctx.fillText(effLabel, 0, -r * 0.72)
       ctx.font = '800 22px system-ui, sans-serif'
-      ctx.fillStyle = sec.accent
-      ctx.fillText('★ JÄTTI ★', 0, -r * 0.52)
-    } else if (sec.multiplier === 1) {
+      ctx.fillStyle = boost > 1 ? '#ffe47a' : sec.accent
+      ctx.fillText(boost > 1 ? '⚡ JÄTTI ⚡' : '★ JÄTTI ★', 0, -r * 0.52)
+    } else if (sec.multiplier === 1 && boost === 1) {
       ctx.font = '900 42px "Cinzel", Georgia, serif'
       ctx.fillStyle = '#fff0bc'
       ctx.shadowColor = sec.accent
@@ -428,12 +528,17 @@ function createWheelFaceTexture(): CanvasTexture {
       ctx.font = '800 20px system-ui, sans-serif'
       ctx.fillStyle = sec.accent
       ctx.fillText('OMAT', 0, -r * 0.53)
-    } else if (sec.multiplier > 1) {
+    } else if (effMult > 0) {
       ctx.font = '900 46px "Cinzel", Georgia, serif'
-      ctx.fillStyle = '#f6fff9'
-      ctx.shadowColor = sec.accent
-      ctx.shadowBlur = 12
-      ctx.fillText(sec.label, 0, -r * 0.68)
+      ctx.fillStyle = boost > 1 ? '#fff4b8' : '#f6fff9'
+      ctx.shadowColor = boost > 1 ? '#ffd858' : sec.accent
+      ctx.shadowBlur = boost > 1 ? 16 : 12
+      ctx.fillText(effLabel, 0, -r * 0.70)
+      if (boost > 1) {
+        ctx.font = '800 18px system-ui, sans-serif'
+        ctx.fillStyle = '#7effdb'
+        ctx.fillText(`⚡ ${boost}×`, 0, -r * 0.52)
+      }
     } else {
       ctx.font = '800 32px system-ui, sans-serif'
       ctx.fillStyle = '#d48aa6'
@@ -455,12 +560,14 @@ export function SplatWheelOfFortune({
   shape = 'auto',
   standalone = false,
   clockOffsetMs = 0,
+  boostMultiplier = 1,
   onSpin,
 }: {
   spin?: WheelSpinVisual | null
   shape?: SplatShapeMode
   standalone?: boolean
   clockOffsetMs?: number
+  boostMultiplier?: number
   onSpin?: () => void
 }) {
   const [wheelHover, setWheelHover] = useState(false)
@@ -468,7 +575,7 @@ export function SplatWheelOfFortune({
   const objs = useMemo(() => createJackpotCloudObjects(getWheelOfFortuneCloud()), [])
   useEffect(() => () => objs.dispose(), [objs])
 
-  const labelTex = useMemo(() => createWheelFaceTexture(), [])
+  const labelTex = useMemo(() => createWheelFaceTexture(boostMultiplier), [boostMultiplier])
   useEffect(() => () => labelTex.dispose(), [labelTex])
 
   const faceMesh = useRef<Mesh>(null)
@@ -557,7 +664,6 @@ export function SplatWheelOfFortune({
 
   const [cx, cy, cz] = WHEEL_PIVOTS.CENTER
   const faceDiameter = WHEEL_PIVOTS.RADIUS * 1.98
-  const showBurst = Boolean(spin && spin.multiplier > 0 && (Date.now() + clockOffsetMs) >= spin.revealAt)
 
   return (
     <group>
@@ -574,9 +680,15 @@ export function SplatWheelOfFortune({
         <planeGeometry args={[faceDiameter, faceDiameter]} />
         <meshBasicMaterial map={labelTex} transparent depthWrite={false} toneMapped={false} />
       </mesh>
-      <WinSparkBurst active={showBurst} />
+      <WinSparkBurst active={Boolean(spin && spin.multiplier > 0)} revealAt={spin?.revealAt} clockOffsetMs={clockOffsetMs} />
       {!standalone && onSpin && (
-        <ArcadeActionButton3D label="🎡 PYÖRÄYTÄ TÄSTÄ!" accent="#ffd95e" position={[0, 0.52, 0.42]} rotation={[-0.18, 0, 0]} onPress={onSpin} />
+        <ArcadeActionButton3D
+          label={boostMultiplier > 1 ? `⚡ ${boostMultiplier}× PYÖRÄYTÄ!` : '🎡 PYÖRÄYTÄ TÄSTÄ!'}
+          accent="#ffd95e"
+          position={[0, 0.52, 0.42]}
+          rotation={[-0.18, 0, 0]}
+          onPress={onSpin}
+        />
       )}
     </group>
   )

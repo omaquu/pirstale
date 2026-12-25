@@ -11,14 +11,14 @@ import { heroRarityPerk, itemRarityPerk, rarityPerkText } from './rarityPerks.mj
 /** @type {Record<Slot,Gear[]>} */
 export const equipment = {
   wings: [
-    { id: 'bat', label: 'Lepakonsiivet', image: 'wings', element: 'shadow', attack: 4, shield: 1, dodge: 4,
+    { id: 'bat', label: 'Yönoidan lepakonsiivet', image: 'wings', element: 'shadow', attack: 4, shield: 1, dodge: 4,
       lore: '”Yön kerhon siivet liitävät iskujen ohi suoraan varjojen ytimeen.”' },
     { id: 'angel', label: 'Enkelinsiivet', image: 'angel-wings', element: 'ice', attack: 1, shield: 5, doubleAttack: 14, rarityFind: 14, dodge: 5,
       lore: '”Höyhenet kantavat lupausta: liitävät iskujen ohi, iskevät kahdesti ja johdattavat harvinaisuuksien luo.”' },
     ...accessories.wings,
   ],
   clothing: [
-    { id: 'hoodie', label: 'Huppari', image: 'clothing', element: 'shadow', attack: 3, shield: 4, doubleAttack: 8, dodge: 4,
+    { id: 'hoodie', label: 'Yönoidan huppari', image: 'clothing', element: 'shadow', attack: 3, shield: 4, doubleAttack: 8, dodge: 4,
       lore: '”Hopealankojen riimut auttavat väistämään varjoissa ja vastaamaan toisella iskulla.”' },
     { id: 'college', label: 'Collegehupparimekko', image: 'college', element: 'shadow', attack: 2, shield: 3, dodge: 6,
       lore: 'Pehmeän collegen helmassa pääsee väistämään äänettömästi.' },
@@ -29,15 +29,15 @@ export const equipment = {
     ...clothing,
   ],
   ears: [
-    { id: 'cat', label: 'Kissankorvat', image: 'ears', element: 'shadow', attack: 4, shield: 1, dodge: 6,
+    { id: 'cat', label: 'Yönoidan kissankorvat', image: 'ears', element: 'shadow', attack: 4, shield: 1, dodge: 6,
       lore: '”Kuuvalossa niistä kuuluu kuiskaus, joka auttaa väistämään vastustajan seuraavan iskun.”' },
     { id: 'horns', label: 'Sarvet', image: 'horns', element: 'fire', attack: 7, shield: 0, doubleAttack: 12,
       lore: '”Tuhkakruunun sirpaleista taotut sarvet lietsovat raivon, joka iskee kahdesti peräkkäin.”' },
-    { id: 'fox', label: 'Ketunkorvat', image: 'fox-ears', element: 'fire', attack: 3, shield: 4, lootLuck: 12, rarityFind: 10, dodge: 7,
+    { id: 'fox', label: 'Palatsiketunkorvat', image: 'fox-ears', element: 'fire', attack: 3, shield: 4, lootLuck: 12, rarityFind: 10, dodge: 7,
       lore: '”Kitsunen oveluus väistää iskut lumenkin alta ja haistaa kätketyn saaliin sekä harvinaisuudet.”' },
     ...accessories.ears,
   ],
-  tail: [{ id: 'tail', label: 'Ketunhäntä', image: 'tail', element: 'fire', attack: 2, shield: 2, lootLuck: 16, rarityFind: 8, dodge: 6,
+  tail: [{ id: 'tail', label: 'Palatsiketunhäntä', image: 'tail', element: 'fire', attack: 2, shield: 2, lootLuck: 16, rarityFind: 8, dodge: 6,
     lore: '"Kultasoljella sidottu onnenkipinä tuo ketteryyttä väistöön ja houkuttelee runsaan saaliin sekä harvinaisia pakkoja."' }, ...accessories.tail],
   glasses: [
     { id: 'glasses', label: 'Sinivalolasit', image: 'glasses', element: 'water', attack: 3, shield: 3, rarityFind: 15, dodge: 3,

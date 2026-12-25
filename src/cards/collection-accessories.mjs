@@ -68,7 +68,7 @@ export const accessories = {
   wings: cardsFor('wings'),
   ears: [...cardsFor('ears'),
     { id: 'ax_fox_tailor', image: 'ax_fox_tailor', tier: 'uncommon', element: 'fire',
-      label: 'Kettuturkkikorvat', lore: 'Pehmeän karvan alta kuulee jokaisen askeleen ja väistää ketterästi.', attack: 2, shield: 1, dodge: 4 },
+      label: 'Metsän kettukorvat', lore: 'Pehmeän karvan alta kuulee jokaisen askeleen ja väistää ketterästi.', attack: 2, shield: 1, dodge: 4 },
     { id: 'ax_velvet_cat', image: 'ax_velvet_cat', tier: 'epic', element: 'shadow',
       label: 'Samettiset kissankorvat', lore: 'Musta sametti kätkee liikkeet ja auttaa väistämään äänettömästi.', attack: 4, shield: 2, dodge: 5 }],
   glasses: cardsFor('glasses'),

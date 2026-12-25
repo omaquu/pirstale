@@ -6,7 +6,7 @@ import { attachEquipmentDepth } from './equipmentDepth'
 import { LegendaryFoil } from './LegendaryFoil'
 import { elements } from '../cards/card'
 import { faceSize, imageWindow, paintCardSurface } from '../cards/face'
-import { equipmentArt, equipmentBackdrop, equipmentBackdropDepth, equipmentDepthArt, hasGeneratedEquipmentArt, usesWideEquipmentArt } from '../cards/artUrls'
+import { equipmentArt, equipmentBackdrop, equipmentBackdropDepth, equipmentDepthArt, hasGeneratedEquipmentArt, usesContainedEquipmentArt, usesWideEquipmentArt } from '../cards/artUrls'
 import { itemTier, rarity, slotLabels, type collection, type weaponCards } from '../cards/equipment.mjs'
 
 export type EquipmentItem = (typeof collection)[number] | (typeof weaponCards)[number]
@@ -40,10 +40,13 @@ export function EquipmentCardFace({ item: rawItem, state, awakenedStats, useRawS
       .filter((entry) => entry.val > 0)
     : []
   const illustrated = hasGeneratedEquipmentArt(item.image, item.id)
-  const bgUrl = illustrated ? undefined : equipmentBackdrop(item.element)
-  const bgDepthUrl = illustrated || tierId === 'common' || tierId === 'uncommon' ? undefined : equipmentBackdropDepth(item.element)
-  const scenicBackground = illustrated || bgDepthUrl ? undefined
-    : `linear-gradient(#100e191f, #100e1959), url("${bgUrl}")`
+  const contained = usesContainedEquipmentArt(item.image, item.id)
+  const bgUrl = illustrated ? undefined : equipmentBackdrop(item.element, item.id)
+  const bgDepthUrl = illustrated || tierId === 'common' || tierId === 'uncommon' ? undefined : equipmentBackdropDepth(item.element, item.id)
+  const scenicBackground = contained
+    ? 'radial-gradient(circle at 50% 44%, #1e3148 0%, #0e1828 65%, #090f1a 100%)'
+    : illustrated || bgDepthUrl ? undefined
+      : `linear-gradient(#100e191f, #100e1959), url("${bgUrl}")`
   const stock = useRef<HTMLCanvasElement>(null)
   const art = useRef<HTMLImageElement>(null)
   const depthArt = useRef<HTMLCanvasElement>(null)
@@ -107,7 +110,8 @@ export function EquipmentCardFace({ item: rawItem, state, awakenedStats, useRawS
         <strong className="item-name">{item.label}</strong>
       </span>
       <span className="item-art" data-illustrated={illustrated || undefined}
-        data-wide={usesWideEquipmentArt(item.image, item.id) || undefined} style={{ backgroundImage: scenicBackground }}>
+        data-wide={usesWideEquipmentArt(item.image, item.id) || undefined}
+        data-contain={contained || undefined} style={{ backgroundImage: scenicBackground }}>
         {bgUrl && bgDepthUrl && (
           <>
             <img ref={bgArt} className="item-bg-art" src={bgUrl} alt="" draggable={false} loading="lazy" />

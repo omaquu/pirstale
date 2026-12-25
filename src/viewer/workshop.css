@@ -356,6 +356,10 @@
   filter: none;
 }
 .item-art[data-wide] :is(img, .item-art-depth) { transform: scale(1.02); }
+.item-art[data-contain] :is(img, .item-art-depth) {
+  object-fit: contain;
+  transform: scale(1.01);
+}
 .item-hover-tip {
   position: absolute;
   left: 50%;

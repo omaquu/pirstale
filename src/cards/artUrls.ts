@@ -23,9 +23,12 @@ const generatedEquipmentArt = new Set([
   'jaaruusu',
 ])
 
+const containedEquipmentArt = new Set(['jaaruusu'])
+
 const artKey = (image: string, id?: string) => id === 'trident' || id === 'tidecaller' ? id : image
 export const hasGeneratedEquipmentArt = (image: string, id?: string) => generatedEquipmentArt.has(artKey(image, id))
 export const usesWideEquipmentArt = (image: string, id?: string) => wideEquipmentArt.has(artKey(image, id))
+export const usesContainedEquipmentArt = (image: string, id?: string) => containedEquipmentArt.has(artKey(image, id))
 export const equipmentArt = (image: string, id?: string) =>
   `${cardsRoot}nyx/collectibles/${artKey(image, id)}${usesWideEquipmentArt(image, id) ? '-wide' : ''}.${hasGeneratedEquipmentArt(image, id) ? 'webp' : 'png'}`
 
@@ -34,10 +37,15 @@ export const equipmentDepthArt = (art: string) => art.replace(/\/([^/]+)\.(?:png
 const equipmentLandscapes: Record<string, string> = {
   shadow: 'goth', fire: 'sun', gold: 'sun', ice: 'moon', water: 'moon', lightning: 'moon', poison: 'forest',
 }
+const equipmentBackdropOverrides: Record<string, string> = {
+  bow: 'sun',
+}
 const backdropDepthAvailable = new Set(['goth', 'sun'])
-export const equipmentBackdrop = (element: string) => `${cardsRoot}nyx/bg-${equipmentLandscapes[element] ?? 'forest'}.png`
-export const equipmentBackdropDepth = (element: string) => {
-  const scene = equipmentLandscapes[element] ?? 'forest'
+const backdropSceneFor = (element: string, id?: string) =>
+  (id && equipmentBackdropOverrides[id]) || equipmentLandscapes[element] || 'forest'
+export const equipmentBackdrop = (element: string, id?: string) => `${cardsRoot}nyx/bg-${backdropSceneFor(element, id)}.png`
+export const equipmentBackdropDepth = (element: string, id?: string) => {
+  const scene = backdropSceneFor(element, id)
   return backdropDepthAvailable.has(scene) ? `${cardsRoot}nyx/depth/bg-${scene}.webp` : undefined
 }
 

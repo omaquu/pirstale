@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
-import { equipmentArt, equipmentBackdrop, hasGeneratedEquipmentArt, usesWideEquipmentArt } from '../cards/artUrls'
+import { equipmentArt, equipmentBackdrop, hasGeneratedEquipmentArt, usesContainedEquipmentArt, usesWideEquipmentArt } from '../cards/artUrls'
 import { elements, type Card } from '../cards/card'
 import { effectiveItemStats, itemPerkText, itemTier, rarity, slotLabels } from '../cards/equipment.mjs'
 import { faceSize, imageWindow, paintCardSurface, paintFace } from '../cards/face'
@@ -312,6 +312,7 @@ function renderGearSlotCanvas(rawItem: EquipmentItem, onImageReady: () => void):
   const artUrl = equipmentArt(item.image, item.id)
   const illustrated = hasGeneratedEquipmentArt(item.image, item.id)
   const wide = usesWideEquipmentArt(item.image, item.id)
+  const contained = usesContainedEquipmentArt(item.image, item.id)
 
   cctx.clearRect(0, 0, W, H)
   cctx.save()
@@ -328,7 +329,7 @@ function renderGearSlotCanvas(rawItem: EquipmentItem, onImageReady: () => void):
   cctx.fillRect(imageWindow.x, imageWindow.y, imageWindow.width, imageWindow.height)
 
   if (!illustrated) {
-    const bgImg = getOrLoadImage(equipmentBackdrop(item.element), onImageReady)
+    const bgImg = getOrLoadImage(equipmentBackdrop(item.element, item.id), onImageReady)
     if (bgImg) {
       drawCoverImage(cctx, bgImg, imageWindow.x, imageWindow.y, imageWindow.width, imageWindow.height, 1)
       cctx.fillStyle = 'rgba(16, 14, 25, 0.28)'
@@ -338,7 +339,9 @@ function renderGearSlotCanvas(rawItem: EquipmentItem, onImageReady: () => void):
 
   const artImg = getOrLoadImage(artUrl, onImageReady)
   if (artImg) {
-    if (illustrated) {
+    if (contained) {
+      drawContainImage(cctx, artImg, imageWindow.x, imageWindow.y, imageWindow.width, imageWindow.height, 0)
+    } else if (illustrated) {
       drawCoverImage(cctx, artImg, imageWindow.x, imageWindow.y, imageWindow.width, imageWindow.height, wide ? 1.02 : 1.12)
     } else {
       drawContainImage(cctx, artImg, imageWindow.x, imageWindow.y, imageWindow.width, imageWindow.height, 14)

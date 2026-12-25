@@ -257,6 +257,7 @@ export default function CardBinderV2({
           </div>
           <span className="v2-binder-sleeve-glare" />
         </div>
+        <div className="v2-binder-pocket-actions" aria-hidden="true" />
       </div>
     )
   }

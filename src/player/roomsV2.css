@@ -1309,6 +1309,7 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 12px;
+  min-height: 44px;
   padding: 2px 14px 4px;
   border: 0;
   border-radius: 0;
@@ -1569,6 +1570,7 @@
 .v2-binder-sleeve-empty-inner {
   width: 100%;
   aspect-ratio: 512 / 720;
+  box-sizing: border-box;
   border-radius: 7px;
   border: 1px dashed rgba(232, 198, 134, 0.24);
   display: grid;
@@ -1608,6 +1610,7 @@
   width: 100% !important;
   max-width: none !important;
   aspect-ratio: 512 / 720 !important;
+  box-sizing: border-box !important;
   padding: 0 !important;
   border: 0 !important;
   border-radius: 10px;
@@ -1683,6 +1686,8 @@
   width: 100% !important;
   max-width: none !important;
   aspect-ratio: 512 / 720;
+  box-sizing: border-box !important;
+  padding: 0 !important;
   margin: 0 auto !important;
 }
 
@@ -1698,9 +1703,13 @@
 
 .v2-binder-pocket-actions {
   width: 100%;
+  height: 50px;
+  min-height: 50px;
   display: flex;
   flex-direction: row;
   flex-wrap: wrap;
+  align-content: flex-start;
+  align-items: flex-start;
   gap: 4px;
   margin-top: 0;
 }
@@ -1818,6 +1827,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
+  min-height: 36px;
   padding: 2px 14px 0;
   margin-top: 2px;
   font-family: Georgia, 'Times New Roman', serif;

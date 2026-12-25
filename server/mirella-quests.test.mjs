@@ -5,12 +5,16 @@ import { eligibleGear } from '../src/cards/packPools.mjs'
 import { starterHero } from '../src/cards/heroes.mjs'
 import {
   activeMirellaShopDiscount,
+  applyMirellaFavorDelta,
   buildMirellaQuests,
+  computeMirellaFavor,
   ensureGlobalMirellaQuest,
   flashQuestWindow,
   GLOBAL_QUEST_MAX_AGE_MS,
+  MIRELLA_FAVOR_DECAY_GRACE_MS,
   MIRELLA_SET_IDS,
   MIRELLA_UNIQUE_DISCOUNT_ITEM_ID,
+  pickWeightedMirellaItem,
   questHourIndex,
   rollMysteryQuestReward,
 } from '../src/player/mirellaQuests.mjs'
@@ -117,24 +121,82 @@ test('daily quest burns delivered cards permanently (not added to Mirella resale
   assert.equal(second.status, 409)
 })
 
-test('Mirella special quest unlocks after >= 3 completed quests at ~10% chance and rewards a Mirella exclusive set card', () => {
-  const locked = buildMirellaQuests('p1', Date.UTC(2026, 11, 25), { completedCount: 2 }, {})
-  assert.equal(locked.specialUnlocked, false)
-  assert.equal(locked.daily.isMirellaSpecial, false)
-  assert.equal(locked.weekly.isMirellaSpecial, false)
+test('Mirella favor meter scales special quest chances up to 10%/25% max, rises on quests/buys/sells, decays without quests, and keeps Unique truly rare', async () => {
+  const t0 = Date.UTC(2026, 11, 25, 12, 0, 0)
+  const zero = buildMirellaQuests('p1', t0, { completedCount: 0, favor: 0, favorUpdatedAt: t0 }, {})
+  assert.equal(zero.favor, 0)
+  assert.equal(zero.specialChancePercent, 0)
+  assert.equal(zero.monthlySpecialChancePercent, 0)
+  assert.equal(zero.daily.isMirellaSpecial, false)
 
+  const mid = buildMirellaQuests('p1', t0, { completedCount: 2, favor: 50, favorUpdatedAt: t0, lastQuestAt: t0 }, {})
+  assert.equal(mid.favor, 50)
+  assert.equal(mid.specialChancePercent, 5)
+  assert.equal(mid.monthlySpecialChancePercent, 12.5)
+
+  // Decay kicks in after 24h without a quest (-6 favor/day)
+  const after3Days = computeMirellaFavor({ favor: 50, favorUpdatedAt: t0, lastQuestAt: t0 }, t0 + 3 * 86_400_000)
+  assert.equal(after3Days.isDecaying, true)
+  assert.equal(after3Days.favor, 38) // 2 days past 24h grace * -6/day = -12
+
+  // Buying/selling lifts favor, but doesn't reset quest decay anchor; doing a quest DOES reset grace
+  const afterBuy = applyMirellaFavorDelta({ favor: 50, favorUpdatedAt: t0, lastQuestAt: t0 }, 4, t0 + 3 * 86_400_000, { isQuest: false })
+  assert.equal(afterBuy.favor, 42)
+  assert.equal(afterBuy.lastQuestAt, t0)
+  const afterQuest = applyMirellaFavorDelta(afterBuy, 14, t0 + 3 * 86_400_000, { isQuest: true })
+  assert.equal(afterQuest.favor, 56)
+  assert.equal(afterQuest.lastQuestAt, t0 + 3 * 86_400_000)
+  assert.equal(computeMirellaFavor(afterQuest, t0 + 3 * 86_400_000 + MIRELLA_FAVOR_DECAY_GRACE_MS - 1000).isDecaying, false)
+
+  // At max 100 favor, daily special chance hits the 10% cap
   let specialHits = 0
   const totalRolls = 400
   for (let d = 0; d < totalRolls; d++) {
-    const q = buildMirellaQuests(`player-${d}`, Date.UTC(2026, 0, 1) + d * 86_400_000, { completedCount: 5 }, {})
+    const dayTs = Date.UTC(2026, 0, 1) + d * 86_400_000
+    const q = buildMirellaQuests(`player-${d}`, dayTs, { completedCount: 5, favor: 100, favorUpdatedAt: dayTs, lastQuestAt: dayTs }, {})
     if (q.daily.isMirellaSpecial) {
       specialHits++
       assert.equal(q.daily.reward.kind, 'item')
       assert.ok(MIRELLA_SET_IDS.includes(q.daily.reward.itemId))
     }
   }
-  // Expected ~40 out of 400 (10%)
-  assert.ok(specialHits >= 18 && specialHits <= 68, `Expected ~10% special quests, got ${specialHits}/${totalRolls}`)
+  assert.ok(specialHits >= 18 && specialHits <= 68, `Expected ~10% special quests at 100 favor, got ${specialHits}/${totalRolls}`)
+
+  // Even if player owns all 4 non-Unique Mirella items, Unique crown must STILL stay ~1% rare (never 100%)
+  const allNonUnique = new Set(MIRELLA_SET_IDS.filter((id) => id !== MIRELLA_UNIQUE_DISCOUNT_ITEM_ID))
+  let uniqueHits = 0
+  const U = 1000
+  for (let i = 0; i < U; i++) {
+    const picked = pickWeightedMirellaItem(`u-test-${i}`, allNonUnique, { minTier: 'rare' })
+    if (picked.id === MIRELLA_UNIQUE_DISCOUNT_ITEM_ID) uniqueHits++
+  }
+  assert.ok(uniqueHits >= 2 && uniqueHits <= 28, `Expected ~1% Unique inside Mirella set, got ${uniqueHits}/${U}`)
+
+  // Buying a pack & selling a card to Mirella raise favor via API
+  const key = crypto.randomUUID()
+  const { engine, getProfile } = makeTestEngine(key, {
+    gold: 100,
+    gearStock: { ax_soot_wings: 1 },
+  })
+  const market = await engine.handleRequest({ method: 'GET', query: new URLSearchParams(`market=1&profile=${key}`), now: t0 })
+  const packId = market.body.shopStock.offers[0].id
+  const buyRes = await engine.handleRequest({
+    method: 'POST',
+    query: new URLSearchParams('economy=1'),
+    input: { profile: key, action: crypto.randomUUID(), kind: 'shop', packId },
+    now: t0,
+  })
+  assert.equal(buyRes.status, 200)
+  assert.equal(getProfile().merchantQuests.favor, 4)
+
+  const sellRes = await engine.handleRequest({
+    method: 'POST',
+    query: new URLSearchParams('economy=1'),
+    input: { profile: key, action: crypto.randomUUID(), kind: 'sell', itemId: 'ax_soot_wings' },
+    now: t0,
+  })
+  assert.equal(sellRes.status, 200)
+  assert.ok(getProfile().merchantQuests.favor > 4)
 })
 
 test('Mirella Unique crown grants extra 15% discount in Mirella shop ONLY when equipped on the active selected hero', async () => {

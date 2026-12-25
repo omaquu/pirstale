@@ -46,7 +46,7 @@ import { MIMIC_DISGUISE_HP_FLOOR, mimicCombat, mimicPowerMax, mimicPowerPerSteal
 import { spiderArrival } from '../src/cards/varjolukkiCinematic.mjs'
 import { jackpotFinaleText, jackpotForcedRolls, jackpotLossSymbols, jackpotMixedPreview, jackpotOddsFor, jackpotRewardsFor, jackpotResultAfterSpinMs, jackpotResultText, jackpotTiming, resolveJackpotSpin } from '../src/cards/jackpotRaid.mjs'
 import { auctionTerms, buyNowTerm, dayMs, equipmentPack, weaponPack, classicPack, betaPack, boosterPacks, findShopPack, merchantCardBonusValues, merchantNextResetAt, merchantRotationSlot, merchantSalePrice, merchantSellPayout, merchantShelf, merchantStockKey, merchantValue, merchantSeller, listingPrice, listingTerms, marketDiscounts, marketTaxPercent, minBidCents, shopStock } from '../src/player/trading.mjs'
-import { activeMirellaShopDiscount, applyMirellaDiscountCents, buildMirellaQuests, completeGlobalMirellaQuest, ensureGlobalMirellaQuest, normalizeMerchantQuestsState, rollMysteryPackReward, rollMysteryQuestReward } from '../src/player/mirellaQuests.mjs'
+import { activeMirellaShopDiscount, applyMirellaDiscountCents, applyMirellaFavorDelta, buildMirellaQuests, completeGlobalMirellaQuest, ensureGlobalMirellaQuest, MIRELLA_FAVOR_QUEST_GAIN, normalizeMerchantQuestsState, rollMysteryPackReward, rollMysteryQuestReward } from '../src/player/mirellaQuests.mjs'
 import { activeHeroPacks, availableHeroPacks, findHeroPack, grantHeroPacks, heroPackHasCards, pickRewardHeroPack, rewardHeroPacks } from '../src/cards/heroPacks.mjs'
 import { activeSlotMultiplier, canHoldAfter, effectiveSlotOdds, normalizeSlotBoost, randomLosingSymbols, readHold, resolveHeldSpin, readDouble, doubleOfferAfter, resolveDouble, resolveSlotSpin, spinCostCents } from '../src/player/slotMachine.mjs'
 import { drawRoulettePocket, parseRouletteWagers, rouletteColor, rouletteReturn } from '../src/player/roulette.mjs'
@@ -3897,6 +3897,8 @@ export function createWorkshopEngine({
         } else {
           listingToRemove = listing.id
         }
+        const resaleFavorGain = Math.min(8, Math.max(2, Math.round(listing.priceCents / 400)))
+        next.merchantQuests = applyMirellaFavorDelta(profile.merchantQuests, resaleFavorGain, now, { isQuest: false })
         Object.assign(next, appendActivity(next, {
           category: 'shop',
           icon: '✦',
@@ -4011,6 +4013,7 @@ export function createWorkshopEngine({
         if (offer.id === equipmentPack.id) next.packs = (next.packs ?? 0) + 1
         else stock[offer.id] = (stock[offer.id] ?? 0) + 1
         result.packId = offer.id
+        next.merchantQuests = applyMirellaFavorDelta(profile.merchantQuests, 4, now, { isQuest: false })
         const packMeta = findShopPack(offer.id)
         Object.assign(next, appendActivity(next, {
           category: 'shop',
@@ -4080,7 +4083,7 @@ export function createWorkshopEngine({
         } else if (quest.reward.kind === 'mystery') {
           const rolled = rollMysteryQuestReward(
             `${key}:${quest.id}:${input.action ?? now}`,
-            questBoard.specialUnlocked,
+            questBoard.favor,
             ownedBefore,
           )
           next.gearStock = addGear(next.gearStock, [rolled.itemId])
@@ -4104,7 +4107,10 @@ export function createWorkshopEngine({
           ? [...new Set([...prevQ.specialClaimedIds, grantedSpecialId])]
           : prevQ.specialClaimedIds
         const flashRevealedNow = slot === 'flash' && (mysteryRevealedId || mysteryRevealedPackId)
+        const questFavorGain = MIRELLA_FAVOR_QUEST_GAIN[slot] ?? 10
+        const withFavor = applyMirellaFavorDelta(prevQ, questFavorGain, now, { isQuest: true })
         next.merchantQuests = {
+          ...withFavor,
           completedCount: prevQ.completedCount + 1,
           flashClaimedHour: slot === 'flash' ? quest.period : prevQ.flashClaimedHour,
           flashRevealedHour: flashRevealedNow ? quest.period : prevQ.flashRevealedHour,
@@ -4242,6 +4248,11 @@ export function createWorkshopEngine({
             priceCents: merchantSalePrice(tier) + cardBonus.saleBonusCents,
           }
           next.gold = (cents + paid) / 100
+          if (!resold) {
+            const sellTierIdx = typeof tier === 'number' ? tier : ['common', 'uncommon', 'rare', 'epic', 'legendary', 'unique'].indexOf(String(tier).toLowerCase())
+            const sellFavorGain = [2, 2, 3, 4, 5, 6][Math.max(0, sellTierIdx)] ?? 2
+            next.merchantQuests = applyMirellaFavorDelta(profile.merchantQuests, sellFavorGain, now, { isQuest: false })
+          }
           result.goldWon = paid / 100
           result.reducedPayout = resold || duplicateInStock
           Object.assign(next, appendActivity(next, {

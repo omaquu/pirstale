@@ -7,6 +7,15 @@ export const MIRELLA_UNIQUE_DISCOUNT_PERCENT = 15
 export const MIRELLA_SPECIAL_UNLOCK_COUNT = 3
 export const MIRELLA_SPECIAL_CHANCE_PERCENT = 10
 export const MIRELLA_MONTHLY_SPECIAL_CHANCE_PERCENT = 25
+export const MIRELLA_FAVOR_MAX = 100
+export const MIRELLA_FAVOR_DECAY_PER_DAY = 6
+export const MIRELLA_FAVOR_QUEST_GAIN = {
+  flash: 8,
+  daily: 14,
+  weekly: 22,
+  monthly: 32,
+  global: 35,
+}
 export const MIRELLA_SET_IDS = [
   'ax_mirella_glasses',
   'ax_mirella_tail',
@@ -18,6 +27,7 @@ export const MIRELLA_SET_IDS = [
 const MINUTE_MS = 60 * 1000
 const HOUR_MS = 60 * MINUTE_MS
 const WEEK_MS = 7 * dayMs
+export const MIRELLA_FAVOR_DECAY_GRACE_MS = 24 * HOUR_MS
 export const GLOBAL_QUEST_MAX_AGE_MS = 30 * dayMs
 // Epoch offset so weekly reset lands on Monday 00:00 UTC (1970-01-01 was Thursday = +3 days)
 const WEEK_OFFSET_MS = 3 * dayMs
@@ -206,8 +216,15 @@ export function applyMirellaDiscountCents(priceCents, discountPercent, minFloorC
 
 export function normalizeMerchantQuestsState(raw) {
   const obj = raw && typeof raw === 'object' ? raw : {}
+  const rawFavor = obj.favor
+  const favor = rawFavor !== undefined && rawFavor !== null && Number.isFinite(Number(rawFavor))
+    ? Math.max(0, Math.min(MIRELLA_FAVOR_MAX, Math.round(Number(rawFavor))))
+    : null
   return {
     completedCount: Math.max(0, Math.floor(Number(obj.completedCount) || 0)),
+    favor,
+    favorUpdatedAt: Number.isFinite(Number(obj.favorUpdatedAt)) ? Math.max(0, Math.floor(Number(obj.favorUpdatedAt))) : 0,
+    lastQuestAt: Number.isFinite(Number(obj.lastQuestAt)) ? Math.max(0, Math.floor(Number(obj.lastQuestAt))) : 0,
     flashClaimedHour: Number.isInteger(obj.flashClaimedHour) ? obj.flashClaimedHour : -1,
     flashRevealedHour: Number.isInteger(obj.flashRevealedHour) ? obj.flashRevealedHour : -1,
     flashRevealedItemId: typeof obj.flashRevealedItemId === 'string' ? obj.flashRevealedItemId : null,
@@ -220,6 +237,93 @@ export function normalizeMerchantQuestsState(raw) {
       ? obj.specialClaimedIds.filter((id) => typeof id === 'string' && MIRELLA_SET_IDS.includes(id))
       : [],
   }
+}
+
+/**
+ * Computes live Mirella Favor (0–100) accounting for inactivity decay when the player skips quests.
+ * Completing quests resets the 24h grace period; buying/selling boosts favor without stopping quest-inactivity decay.
+ */
+export function computeMirellaFavor(rawQuestState, now = Date.now()) {
+  const state = normalizeMerchantQuestsState(rawQuestState)
+  const stored = state.favor === null
+    ? Math.min(MIRELLA_FAVOR_MAX, state.completedCount * 20)
+    : state.favor
+  const decayClockStart = state.lastQuestAt > 0
+    ? state.lastQuestAt
+    : (state.favorUpdatedAt > 0 ? state.favorUpdatedAt : now)
+  const graceEnd = decayClockStart + MIRELLA_FAVOR_DECAY_GRACE_MS
+  const decayWindowStart = Math.max(state.favorUpdatedAt || decayClockStart, graceEnd)
+  const decayMs = Math.max(0, now - decayWindowStart)
+  const decayStepMs = Math.round(dayMs / MIRELLA_FAVOR_DECAY_PER_DAY) // 4h per -1 favor
+  const decayedPoints = Math.floor(decayMs / decayStepMs)
+  const favor = Math.max(0, Math.min(MIRELLA_FAVOR_MAX, stored - decayedPoints))
+  const isDecaying = favor > 0 && now >= graceEnd
+  return {
+    favor,
+    maxFavor: MIRELLA_FAVOR_MAX,
+    isDecaying,
+    decayPerDay: MIRELLA_FAVOR_DECAY_PER_DAY,
+    graceEndsAt: graceEnd,
+  }
+}
+
+/**
+ * Applies a Mirella Favor change (+delta from quests, buying, or selling) on top of the live decayed value.
+ */
+export function applyMirellaFavorDelta(rawQuestState, delta, now = Date.now(), { isQuest = false } = {}) {
+  const state = normalizeMerchantQuestsState(rawQuestState)
+  const current = computeMirellaFavor(state, now)
+  const nextFavor = Math.max(0, Math.min(MIRELLA_FAVOR_MAX, current.favor + Math.round(Number(delta) || 0)))
+  return {
+    ...state,
+    favor: nextFavor,
+    favorUpdatedAt: now,
+    lastQuestAt: isQuest ? now : state.lastQuestAt,
+  }
+}
+
+/**
+ * Scales Mirella special collection chances smoothly from 0% up to the max caps (10% daily/weekly, 25% monthly, 1% flash)
+ * based on current Mirella Favor (0–100).
+ */
+export function mirellaSpecialChancesForFavor(favor) {
+  const ratio = Math.max(0, Math.min(MIRELLA_FAVOR_MAX, Number(favor) || 0)) / MIRELLA_FAVOR_MAX
+  return {
+    dailyPercent: Number((ratio * MIRELLA_SPECIAL_CHANCE_PERCENT).toFixed(1)),
+    weeklyPercent: Number((ratio * MIRELLA_SPECIAL_CHANCE_PERCENT).toFixed(1)),
+    monthlyPercent: Number((ratio * MIRELLA_MONTHLY_SPECIAL_CHANCE_PERCENT).toFixed(1)),
+    flashPercent: Number((ratio * 1.0).toFixed(2)),
+  }
+}
+
+/**
+ * Picks a Mirella exclusive set item using true rarity weights so Unique (Mirellan kauppiaankruunu)
+ * remains genuinely Unique-rare (~1.0% of special rolls, never guaranteed just by owning other set items).
+ */
+export function pickWeightedMirellaItem(seed, ownedItemIds = new Set(), { minTier = 'rare' } = {}) {
+  const mirellaItems = MIRELLA_SET_IDS
+    .map((id) => allConsumables.find((c) => c.id === id))
+    .filter(Boolean)
+  const byTier = { rare: [], epic: [], legendary: [], unique: [] }
+  for (const item of mirellaItems) {
+    const t = itemTier(item.id).tier
+    if (t in byTier) byTier[t].push(item)
+  }
+
+  const roll = qHash(`${seed}:mirella-tier`) % 10000
+  let chosenTier = 'rare'
+  if (minTier === 'epic') {
+    // Global Mirella exclusive roll: 78.0% Epic | 20.5% Legendary | 1.5% Unique
+    chosenTier = roll < 7800 ? 'epic' : roll < 9850 ? 'legendary' : 'unique'
+  } else {
+    // Standard Mirella special roll: 62.5% Rare | 29.0% Epic | 7.5% Legendary | 1.0% Unique
+    chosenTier = roll < 6250 ? 'rare' : roll < 9150 ? 'epic' : roll < 9900 ? 'legendary' : 'unique'
+  }
+
+  const tierPool = byTier[chosenTier]?.length ? byTier[chosenTier] : mirellaItems
+  const unownedInTier = tierPool.filter((i) => !ownedItemIds.has(i.id))
+  const finalPool = unownedInTier.length ? unownedInTier : tierPool
+  return pickOne(finalPool, `${seed}:mirella-item`)
 }
 
 const poolsByTier = () => {
@@ -245,25 +349,24 @@ const FULL_COMMON_UNCOMMON_SETS = [
 
 /**
  * Rolls the real reward item for a Pikaquest Mysteerikortti upon delivery.
- * Tightened odds: 74% Rare, 22% Epic, 3% Legendary, 1% Mirella special (falls back to Epic if not unlocked).
+ * Tightened odds: 74% Rare, 22% Epic, 3% Legendary, up to 1% Mirella special (scaled by Mirella Favor 0–100).
  */
-export function rollMysteryQuestReward(seed, specialUnlocked = false, ownedItemIds = new Set()) {
+export function rollMysteryQuestReward(seed, favorOrUnlocked = 0, ownedItemIds = new Set()) {
   const pools = poolsByTier()
-  const roll = qHash(`${seed}:mystery-roll`) % 100
-  if (roll >= 99 && specialUnlocked) {
-    const mirellaItems = MIRELLA_SET_IDS
-      .map((id) => allConsumables.find((c) => c.id === id))
-      .filter(Boolean)
-    const unowned = mirellaItems.filter((i) => !ownedItemIds.has(i.id))
-    const pool = unowned.length ? unowned : mirellaItems
-    const item = pickOne(pool, `${seed}:mys-mir`)
+  const favor = typeof favorOrUnlocked === 'boolean'
+    ? (favorOrUnlocked ? MIRELLA_FAVOR_MAX : 0)
+    : Math.max(0, Math.min(MIRELLA_FAVOR_MAX, Number(favorOrUnlocked) || 0))
+  const mirellaBps = Math.round((favor / MIRELLA_FAVOR_MAX) * 100) // 0..100 bps (0%..1%)
+  const roll = qHash(`${seed}:mystery-roll`) % 10000
+  if (mirellaBps > 0 && roll >= 10000 - mirellaBps) {
+    const item = pickWeightedMirellaItem(`${seed}:mys-mir`, ownedItemIds, { minTier: 'rare' })
     return { itemId: item.id, label: item.label, tier: itemTier(item.id).tier, isMirellaSpecial: true }
   }
-  if (roll >= 96 && roll < 99) {
+  if (roll >= 9600 && roll < 9900) {
     const item = pickOne(pools.legendary, `${seed}:mys-leg`)
     return { itemId: item.id, label: item.label, tier: 'legendary', isMirellaSpecial: false }
   }
-  if (roll >= 74) {
+  if (roll >= 7400) {
     const item = pickOne(pools.epic, `${seed}:mys-epic`)
     return { itemId: item.id, label: item.label, tier: 'epic', isMirellaSpecial: false }
   }
@@ -290,12 +393,7 @@ export function rollMysteryPackReward(seed) {
 }
 
 function buildMirellaSpecialQuest(slot, period, seed, pools, ownedItemIds) {
-  const mirellaItems = MIRELLA_SET_IDS
-    .map((id) => allConsumables.find((c) => c.id === id))
-    .filter(Boolean)
-  const unowned = mirellaItems.filter((item) => !ownedItemIds.has(item.id))
-  const candidates = unowned.length > 0 ? unowned : mirellaItems
-  const rewardItem = candidates[qHash(`${seed}:mirella-item`) % candidates.length]
+  const rewardItem = pickWeightedMirellaItem(`${seed}:sp-pick`, ownedItemIds, { minTier: 'rare' })
   const tier = itemTier(rewardItem.id).tier
 
   const commons = pickDistinct(pools.common, 3, `${seed}:mc`)
@@ -766,9 +864,9 @@ export function buildGlobalMirellaQuest(seq, now, seedOverride = '') {
   const hero = pickOne(QUEST_HEROES, `${seed}:ghero`)
   const hero2 = pickOne(QUEST_HEROES.filter((h) => h !== hero), `${seed}:ghero2`)
   const loreLines = [
-    `Koko Pirstalen puoti on hälytystilassa! ${hero} ja ${hero2} avaavat muinaisen aarreholvin — nopein pelaaja, joka toimittaa tämän valtavan tilauksen, vie koko palkinnon!`,
-    `Harvinainen maailmanlaajuinen kilpajuoksu: keräsin holviini yhden ainoan huippupalkinnon. Ensimmäinen seikkailija, joka tuo pyydetyt kortit tiskille, saa sen omakseen!`,
-    `Usvasataman suurin huutokuulutus on julki! Vain yksi nopein keräilijä ehtii toimittaa nämä kortit ennen muita ja lunastaa Mirellan pääpalkinnon.`,
+    `Koko Pirstalen puoti on hälytystilassa! ${hero} ja ${hero2} avaavat muinaisen aarreholvin — nopein, joka toimittaa tämän valtavan tilauksen, vie koko palkinnon!`,
+    `Harvinainen maailmanlaajuinen kilpajuoksu: keräsin holviini yhden ainoan huippupalkinnon. Nopein, joka tuo pyydetyt kortit tiskille, saa sen omakseen!`,
+    `Usvasataman suurin huutokuulutus on julki! Vain nopein keräilijä ehtii toimittaa nämä kortit ennen muita ja lunastaa Mirellan pääpalkinnon.`,
   ]
 
   let reward
@@ -800,11 +898,8 @@ export function buildGlobalMirellaQuest(seq, now, seedOverride = '') {
       label: `${packCount}× Usvavala-korttipakka`,
     }
   } else {
-    // 30% Mirella exclusive treasure (Epic, Legendary, or Unique!)
-    const highMirella = MIRELLA_SET_IDS
-      .map((id) => allConsumables.find((c) => c.id === id))
-      .filter((item) => item && ['epic', 'legendary', 'unique'].includes(itemTier(item.id).tier))
-    const rewardItem = pickOne(highMirella, `${seed}:gmir`)
+    // 30% Mirella exclusive treasure (weighted so Unique stays genuinely rare!)
+    const rewardItem = pickWeightedMirellaItem(`${seed}:gmir`, new Set(), { minTier: 'epic' })
     isMirellaSpecial = true
     reward = {
       kind: 'item',
@@ -897,7 +992,10 @@ export function buildMirellaQuests(profileKey, now, rawQuestState, gearStock = {
   const week = questWeekIndex(now)
   const month = questMonthIndex(now)
   const pools = poolsByTier()
-  const specialUnlocked = state.completedCount >= MIRELLA_SPECIAL_UNLOCK_COUNT
+  const favorInfo = computeMirellaFavor(state, now)
+  const favor = favorInfo.favor
+  const specialChances = mirellaSpecialChancesForFavor(favor)
+  const specialUnlocked = favor > 0
 
   const makeSlot = (slot) => {
     const period = slot === 'flash' ? hour : slot === 'daily' ? day : slot === 'weekly' ? week : month
@@ -971,8 +1069,9 @@ export function buildMirellaQuests(profileKey, now, rawQuestState, gearStock = {
     const seed = `${profileKey}:${slot}:${period}`
     // Freeze the special roll on period + unlocked threshold so completing one quest doesn't retroactively rewrite an already-shown unclaimed slot
     const specialSeed = `${profileKey}:special:${slot}:${period}`
-    const specialChance = slot === 'monthly' ? MIRELLA_MONTHLY_SPECIAL_CHANCE_PERCENT : MIRELLA_SPECIAL_CHANCE_PERCENT
-    const rolledSpecial = specialUnlocked && (qHash(specialSeed) % 100) < specialChance
+    const specialChancePct = slot === 'monthly' ? specialChances.monthlyPercent : specialChances.dailyPercent
+    const specialBps = Math.round(specialChancePct * 100)
+    const rolledSpecial = specialBps > 0 && (qHash(specialSeed) % 10000) < specialBps
     const base = rolledSpecial
       ? buildMirellaSpecialQuest(slot, period, seed, pools, ownedItemIds)
       : slot === 'daily'
@@ -1038,10 +1137,16 @@ export function buildMirellaQuests(profileKey, now, rawQuestState, gearStock = {
 
   return {
     completedCount: state.completedCount,
+    favor,
+    maxFavor: MIRELLA_FAVOR_MAX,
+    favorDecaying: favorInfo.isDecaying,
+    favorDecayPerDay: favorInfo.decayPerDay,
     specialUnlocked,
     specialUnlockTarget: MIRELLA_SPECIAL_UNLOCK_COUNT,
-    specialChancePercent: MIRELLA_SPECIAL_CHANCE_PERCENT,
-    monthlySpecialChancePercent: MIRELLA_MONTHLY_SPECIAL_CHANCE_PERCENT,
+    specialChancePercent: specialChances.dailyPercent,
+    monthlySpecialChancePercent: specialChances.monthlyPercent,
+    maxSpecialChancePercent: MIRELLA_SPECIAL_CHANCE_PERCENT,
+    maxMonthlySpecialChancePercent: MIRELLA_MONTHLY_SPECIAL_CHANCE_PERCENT,
     global: enrichGlobal(),
     flash: makeSlot('flash'),
     daily: makeSlot('daily'),

@@ -132,10 +132,16 @@ export type MirellaQuestOffer = {
 }
 export type MirellaQuestBoard = {
   completedCount: number
+  favor?: number
+  maxFavor?: number
+  favorDecaying?: boolean
+  favorDecayPerDay?: number
   specialUnlocked: boolean
   specialUnlockTarget: number
   specialChancePercent: number
   monthlySpecialChancePercent?: number
+  maxSpecialChancePercent?: number
+  maxMonthlySpecialChancePercent?: number
   global?: MirellaQuestOffer
   flash?: MirellaQuestOffer
   daily: MirellaQuestOffer
@@ -680,24 +686,53 @@ export function MerchantQuests({
     )
   }
 
+  const favor = Math.max(0, Math.min(quests.maxFavor ?? 100, quests.favor ?? Math.min(100, quests.completedCount * 20)))
+  const maxFavor = quests.maxFavor ?? 100
+  const favorPct = Math.round((favor / maxFavor) * 100)
+  const favorRankLabel = favor >= 85
+    ? 'Mirellan suosikki'
+    : favor >= 55
+      ? 'Luottoasiakas'
+      : favor >= 25
+        ? 'Vakiokävijä'
+        : 'Uusi tuttavuus'
+  const dailyChance = quests.specialChancePercent ?? 0
+  const monthlyChance = quests.monthlySpecialChancePercent ?? 0
+  const maxDailyChance = quests.maxSpecialChancePercent ?? 10
+  const maxMonthlyChance = quests.maxMonthlySpecialChancePercent ?? 25
+
   return (
     <section className="merchant-quests">
       <div className="mirella-quests-wings">
         <div className="mirella-quests-left-wing">
-          <div className="mirella-loyalty-bar">
-            <div>
-              <strong>Mirellan suosio</strong>
-              <small>
-                {quests.specialUnlocked
-                  ? 'Olet ansainnut Mirellan suosion — sinulla on mahdollisuus päästä käsiksi Mirellan erikoiskokoelmaan (Rare–Unique)!'
-                  : `Suorita ${Math.max(0, quests.specialUnlockTarget - quests.completedCount)} tehtävää lisää ansaitaksesi Mirellan suosion ja mahdollisuuden päästä käsiksi Mirellan erikoiskokoelmaan!`}
-              </small>
+          <div className={`mirella-loyalty-bar${quests.favorDecaying ? ' is-decaying' : ''}`}>
+            <div className="mirella-favor-top">
+              <div>
+                <strong>Mirellan suosio · {favorRankLabel}</strong>
+                <small>
+                  Tehtävät, ostot ja myynnit nostavat suosiota — tauko tehtävistä laskee mittaria.
+                </small>
+              </div>
+              <span className={`mirella-loyalty-pill${favor >= 55 ? ' is-unlocked' : ''}${quests.favorDecaying ? ' is-decaying' : ''}`}>
+                {quests.favorDecaying ? '▼ ' : favor > 0 ? '▲ ' : ''}{favor} / {maxFavor}
+              </span>
             </div>
-            <span className={`mirella-loyalty-pill${quests.specialUnlocked ? ' is-unlocked' : ''}`}>
-              {quests.specialUnlocked
-                ? `✦ Mirellan suosio · ${quests.completedCount} tehtävää`
-                : `Mirellan suosio: ${quests.completedCount} / ${quests.specialUnlockTarget}`}
-            </span>
+
+            <div className="mirella-favor-meter" role="progressbar" aria-label="Mirellan suosio" aria-valuenow={favor} aria-valuemin={0} aria-valuemax={maxFavor}>
+              <div className="mirella-favor-fill" style={{ width: `${favorPct}%` }} />
+              <span className="mirella-favor-tick" style={{ left: '25%' }} />
+              <span className="mirella-favor-tick" style={{ left: '50%' }} />
+              <span className="mirella-favor-tick" style={{ left: '75%' }} />
+            </div>
+
+            <div className="mirella-favor-meta">
+              <span>
+                ✦ Erikoiskokoelma: <strong>{dailyChance.toFixed(1).replace('.', ',')} %</strong> (päivä/viikko, max {maxDailyChance} %) · <strong>{monthlyChance.toFixed(1).replace('.', ',')} %</strong> (kk, max {maxMonthlyChance} %)
+              </span>
+              {quests.favorDecaying && (
+                <span className="mirella-favor-warn">▼ Laskee (−{quests.favorDecayPerDay ?? 6}/pv) — suorita tehtävä pysäyttääksesi!</span>
+              )}
+            </div>
           </div>
 
           <div className="mirella-quests-grid">

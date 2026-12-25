@@ -311,6 +311,7 @@ export default function CardBinderV2({
                 <button
                   type="button"
                   className={`v2-pocket-btn ${!collected ? 'is-gold' : ''}`}
+                  title={collected ? `Lisää vielä 1 kpl kansioon (${slot.inInvCount} varastossa)` : 'Lisää kortti kansioon'}
                   disabled={requiresLogin || isBusy || !connected}
                   onClick={() => void mutateBinder(
                     slot.id,
@@ -319,7 +320,7 @@ export default function CardBinderV2({
                       : { kind: 'deposit_gear', itemId: slot.id },
                   )}
                 >
-                  {collected ? `+ Lisää (${slot.inInvCount} var.)` : '📖 Lisää kansioon'}
+                  {collected ? `+ Lisää (${slot.inInvCount})` : '+ Kansioon'}
                 </button>
               )}
               {collected && (
@@ -327,6 +328,7 @@ export default function CardBinderV2({
                   <button
                     type="button"
                     className="v2-pocket-btn"
+                    title="Palauta 1 kpl varastoon"
                     disabled={requiresLogin || isBusy || !connected}
                     onClick={() => void mutateBinder(
                       slot.id,
@@ -336,11 +338,12 @@ export default function CardBinderV2({
                       false,
                     )}
                   >
-                    📦 Varastoon
+                    Varastoon
                   </button>
                   <button
                     type="button"
                     className="v2-pocket-btn is-gold"
+                    title="Siirrä 1 kpl Korttipajaan"
                     disabled={requiresLogin || isBusy || !connected}
                     onClick={() => void mutateBinder(
                       slot.id,
@@ -350,7 +353,7 @@ export default function CardBinderV2({
                       true,
                     )}
                   >
-                    ⚒ Korttipajaan
+                    Korttipajaan
                   </button>
                 </>
               )}
@@ -369,34 +372,30 @@ export default function CardBinderV2({
         ['--binder-book-bg' as string]: `url("${basePath}cards/ui-v2-binder-book.jpg")`,
       }}
     >
-      <header className="v2-binder-top">
-        <div className="v2-binder-brand">
-          <span aria-hidden="true">📖</span>
-          <h2>Pirstale · Korttikansio</h2>
-        </div>
+      {notice && <div className="v2-vault-notice" role="status">{notice}</div>}
+
+      {/* Top row: leather bookmark divider tabs sticking out of the binder + brass progress plaque */}
+      <div className="v2-binder-top-row">
+        <nav className="v2-binder-bookmarks" role="tablist" aria-label="Korttisarjat">
+          <button type="button" role="tab" aria-selected={series === 'usvavala'} className={series === 'usvavala' ? 'is-active' : ''} onClick={() => switchSeries('usvavala')}>
+            <strong>Usvavala (Hahmot)</strong>
+            <span>{usvaCollected}/{usvavala.length}</span>
+          </button>
+          <button type="button" role="tab" aria-selected={series === 'weapons'} className={series === 'weapons' ? 'is-active' : ''} onClick={() => switchSeries('weapons')}>
+            <strong>Asekortit (Arsenal)</strong>
+            <span>{weaponsCollected}/{sortedWeapons.length}</span>
+          </button>
+          <button type="button" role="tab" aria-selected={series === 'equipment'} className={series === 'equipment' ? 'is-active' : ''} onClick={() => switchSeries('equipment')}>
+            <strong>Varusteet</strong>
+            <span>{equipCollected}/{sortedEquipment.length}</span>
+          </button>
+        </nav>
+
         <div className="v2-binder-progress-plaque">
           <small>KOKOELMA KANSIOSSA</small>
           <strong>{totalCollected} / {totalCatalog} <em>({totalPct}%)</em></strong>
         </div>
-      </header>
-
-      {notice && <div className="v2-vault-notice" role="status">{notice}</div>}
-
-      {/* Top bookmark tabs sticking out of the leather binder */}
-      <nav className="v2-binder-bookmarks" role="tablist" aria-label="Korttisarjat">
-        <button type="button" role="tab" aria-selected={series === 'usvavala'} className={series === 'usvavala' ? 'is-active' : ''} onClick={() => switchSeries('usvavala')}>
-          <strong>Usvavala (Hahmot)</strong>
-          <span>{usvaCollected}/{usvavala.length}</span>
-        </button>
-        <button type="button" role="tab" aria-selected={series === 'weapons'} className={series === 'weapons' ? 'is-active' : ''} onClick={() => switchSeries('weapons')}>
-          <strong>Asekortit (Arsenal)</strong>
-          <span>{weaponsCollected}/{sortedWeapons.length}</span>
-        </button>
-        <button type="button" role="tab" aria-selected={series === 'equipment'} className={series === 'equipment' ? 'is-active' : ''} onClick={() => switchSeries('equipment')}>
-          <strong>Varusteet</strong>
-          <span>{equipCollected}/{sortedEquipment.length}</span>
-        </button>
-      </nav>
+      </div>
 
       {/* Open photorealistic leather collector's book filling the centered desk */}
       <div className="v2-binder-cover">
@@ -459,11 +458,11 @@ export default function CardBinderV2({
             </button>
           )}
 
-          {/* Three.js curved 3D parchment + sleeves page-turn overlay */}
+          {/* Three.js curved 3D binder page-turn overlay using the EXACT same binder book page texture */}
           <BinderPageFlip3D
             flipKey={flipState.key}
             direction={flipState.direction}
-            textureUrl={`${basePath}cards/ui-v2-binder-parchment.jpg`}
+            textureUrl={`${basePath}cards/ui-v2-binder-book.jpg`}
             onMidpoint={handleFlipMidpoint}
             onComplete={handleFlipComplete}
           />
@@ -494,7 +493,7 @@ export default function CardBinderV2({
           <div className="v2-binder-pager">
             <button
               type="button"
-              className="v2-btn-obsidian"
+              className="v2-binder-folio-btn"
               disabled={safePage <= 0 || flipState.key > 0}
               onClick={() => triggerPageFlip('prev', () => setPage((p) => Math.max(0, p - 1)))}
             >
@@ -503,7 +502,7 @@ export default function CardBinderV2({
             <span>Sivu {safePage + 1} / {totalPages}</span>
             <button
               type="button"
-              className="v2-btn-obsidian"
+              className="v2-binder-folio-btn"
               disabled={safePage >= totalPages - 1 || flipState.key > 0}
               onClick={() => triggerPageFlip('next', () => setPage((p) => Math.min(totalPages - 1, p + 1)))}
             >

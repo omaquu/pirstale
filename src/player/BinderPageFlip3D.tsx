@@ -155,40 +155,47 @@ export function BinderPageFlip3D({
       const W = sheetCanvas.width
       const H = sheetCanvas.height
       if (img && img.naturalWidth > 0) {
-        sctx.drawImage(img, 0, 0, W, H)
+        // Crop the EXACT open binder page texture directly from ui-v2-binder-book.jpg
+        const iw = img.naturalWidth
+        const ih = img.naturalHeight
+        const srcX = direction === 'next' ? iw * 0.525 : iw * 0.042
+        const srcW = iw * 0.433
+        const srcY = ih * 0.055
+        const srcH = ih * 0.89
+        sctx.drawImage(img, srcX, srcY, srcW, srcH, 0, 0, W, H)
       } else {
         const bg = sctx.createLinearGradient(0, 0, W, H)
-        bg.addColorStop(0, '#d8c8aa')
-        bg.addColorStop(1, '#b8a27e')
+        bg.addColorStop(0, '#1d1614')
+        bg.addColorStop(1, '#120e0d')
         sctx.fillStyle = bg
         sctx.fillRect(0, 0, W, H)
       }
-      // Warm archival tint + subtle crease shadow near the left spine rings
+      // Subtle crease shadow near the spine rings
       const spineShade = sctx.createLinearGradient(0, 0, 120, 0)
-      spineShade.addColorStop(0, 'rgba(18, 10, 6, 0.52)')
-      spineShade.addColorStop(1, 'rgba(18, 10, 6, 0)')
+      spineShade.addColorStop(0, 'rgba(10, 6, 4, 0.58)')
+      spineShade.addColorStop(1, 'rgba(10, 6, 4, 0)')
       sctx.fillStyle = spineShade
       sctx.fillRect(0, 0, 120, H)
 
-      // 3 brass-rimmed binder ring punch holes along the spine edge
-      for (const frac of [0.22, 0.5, 0.78]) {
+      // 6 brass-rimmed binder ring punch holes along the spine edge matching the open leather binder
+      for (const frac of [0.16, 0.295, 0.43, 0.57, 0.705, 0.84]) {
         const hy = H * frac
         sctx.beginPath()
-        sctx.arc(38, hy, 18, 0, Math.PI * 2)
-        sctx.fillStyle = 'rgba(20, 12, 8, 0.82)'
+        sctx.arc(34, hy, 14, 0, Math.PI * 2)
+        sctx.fillStyle = 'rgba(14, 9, 6, 0.86)'
         sctx.fill()
-        sctx.lineWidth = 5
-        sctx.strokeStyle = 'rgba(218, 180, 106, 0.78)'
+        sctx.lineWidth = 4
+        sctx.strokeStyle = 'rgba(218, 178, 102, 0.74)'
         sctx.stroke()
       }
 
-      // 4x3 translucent stitched card-binder pocket sleeves with subtle plastic sheen
-      const padL = 80
-      const padR = 38
-      const padT = 54
-      const padB = 54
-      const gapX = 20
-      const gapY = 24
+      // 4x3 translucent stitched card-binder pocket sleeves matching the dark gothic binder spread
+      const padL = 74
+      const padR = 36
+      const padT = 56
+      const padB = 56
+      const gapX = 18
+      const gapY = 22
       const cellW = (W - padL - padR - gapX * 3) / 4
       const cellH = (H - padT - padB - gapY * 2) / 3
       for (let row = 0; row < 3; row++) {
@@ -197,38 +204,25 @@ export function BinderPageFlip3D({
           const y = padT + row * (cellH + gapY)
           sctx.save()
           sctx.beginPath()
-          sctx.roundRect(x, y, cellW, cellH, 12)
-          sctx.fillStyle = 'rgba(18, 13, 22, 0.56)'
+          sctx.roundRect(x, y, cellW, cellH, 11)
+          sctx.fillStyle = 'rgba(14, 10, 14, 0.48)'
           sctx.fill()
-          sctx.lineWidth = 2.5
-          sctx.strokeStyle = 'rgba(230, 190, 114, 0.48)'
+          sctx.lineWidth = 2
+          sctx.strokeStyle = 'rgba(222, 184, 112, 0.38)'
           sctx.stroke()
 
           // Top sleeve loading slit line
           sctx.beginPath()
           sctx.moveTo(x + 14, y + 10)
           sctx.lineTo(x + cellW - 14, y + 10)
-          sctx.lineWidth = 2
-          sctx.strokeStyle = 'rgba(255, 240, 206, 0.28)'
-          sctx.stroke()
-
-          // Inner embossed card silhouette + diagonal plastic sleeve glare
-          sctx.beginPath()
-          sctx.roundRect(x + 12, y + 24, cellW - 24, cellH - 58, 9)
-          const cardGrad = sctx.createLinearGradient(x, y, x + cellW, y + cellH)
-          cardGrad.addColorStop(0, 'rgba(62, 46, 86, 0.78)')
-          cardGrad.addColorStop(0.5, 'rgba(28, 22, 44, 0.88)')
-          cardGrad.addColorStop(1, 'rgba(48, 34, 68, 0.76)')
-          sctx.fillStyle = cardGrad
-          sctx.fill()
           sctx.lineWidth = 1.8
-          sctx.strokeStyle = 'rgba(240, 204, 126, 0.42)'
+          sctx.strokeStyle = 'rgba(255, 240, 206, 0.24)'
           sctx.stroke()
 
           // Glossy plastic pocket diagonal reflection
           const sheen = sctx.createLinearGradient(x, y, x + cellW * 0.7, y + cellH * 0.5)
-          sheen.addColorStop(0, 'rgba(255, 248, 228, 0.16)')
-          sheen.addColorStop(0.5, 'rgba(255, 248, 228, 0.03)')
+          sheen.addColorStop(0, 'rgba(255, 248, 228, 0.12)')
+          sheen.addColorStop(0.5, 'rgba(255, 248, 228, 0.02)')
           sheen.addColorStop(1, 'rgba(255, 248, 228, 0)')
           sctx.fillStyle = sheen
           sctx.fillRect(x + 4, y + 4, cellW - 8, cellH - 8)
@@ -251,10 +245,10 @@ export function BinderPageFlip3D({
     pageImg.src = textureUrl
 
     const mat = new THREE.MeshStandardMaterial({
-      color: 0xf4ead6,
+      color: 0xffffff,
       map: parchmentTex,
-      roughness: 0.72,
-      metalness: 0.08,
+      roughness: 0.76,
+      metalness: 0.06,
       side: THREE.DoubleSide,
       transparent: true,
       opacity: 0.98,

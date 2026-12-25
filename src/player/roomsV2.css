@@ -1144,101 +1144,107 @@
    ========================================================================== */
 .v2-binder-desk {
   position: relative;
-  width: min(1760px, 100%);
-  max-width: 1760px;
-  min-height: calc(100dvh - 150px);
+  width: min(2160px, 98%);
+  max-width: 2160px;
+  min-height: calc(100dvh - 130px);
   margin: auto;
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 10px;
-  padding: 0 0 22px;
+  gap: 0;
+  padding: 4px 0 22px;
   border-radius: 0;
   background: transparent;
   border: 0;
   box-shadow: none;
 }
 
-.v2-binder-top {
+.v2-binder-top-row {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 10px;
-}
-
-.v2-binder-brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 20px;
-}
-
-.v2-binder-brand h2 {
-  margin: 0;
-  font-family: Georgia, 'Times New Roman', serif;
-  font-size: 22px;
-  color: #f6dc9b;
+  gap: 12px;
+  padding: 0 28px;
+  margin-bottom: -4px;
+  position: relative;
+  z-index: 4;
 }
 
 .v2-binder-progress-plaque {
-  padding: 6px 14px;
-  border-radius: 10px;
-  border: 1px solid rgba(232, 184, 92, 0.55);
-  background: linear-gradient(180deg, rgba(38, 24, 14, 0.94), rgba(22, 14, 8, 0.98));
+  padding: 6px 16px;
+  margin-bottom: 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(214, 172, 96, 0.52);
+  background: linear-gradient(180deg, rgba(36, 23, 14, 0.92), rgba(20, 12, 8, 0.96));
+  box-shadow: inset 0 1px 0 rgba(255, 232, 174, 0.2), 0 6px 18px rgba(0, 0, 0, 0.6);
   text-align: right;
+  font-family: Georgia, 'Times New Roman', serif;
 }
 
 .v2-binder-progress-plaque small {
   display: block;
   font-size: 9.5px;
-  letter-spacing: 0.1em;
-  color: #d4b982;
+  letter-spacing: 0.12em;
+  color: #cbb07a;
 }
 
 .v2-binder-progress-plaque strong {
   font-size: 16px;
-  color: #ffe8ad;
+  color: #f6dc9c;
 }
 
 .v2-binder-progress-plaque em {
   font-style: normal;
   font-size: 13px;
-  color: #c9b58a;
+  color: #bfa574;
 }
 
+/* Stitched antique leather & gold-embossed divider tabs tucked directly into the binder */
 .v2-binder-bookmarks {
   display: flex;
-  gap: 8px;
+  gap: 6px;
   padding-left: 18px;
-  margin-bottom: -11px;
-  z-index: 3;
+  z-index: 4;
 }
 
 .v2-binder-bookmarks button {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 1px;
-  padding: 7px 16px 10px;
-  border-radius: 10px 10px 0 0;
-  border: 1px solid rgba(226, 184, 104, 0.4);
+  padding: 8px 20px 12px;
+  border-radius: 9px 9px 0 0;
+  border: 1.5px solid rgba(206, 164, 92, 0.45);
   border-bottom: 0;
-  background: linear-gradient(180deg, #5d4630, #3d2c1d);
-  color: #e6d3b3;
-  font-size: 12px;
+  background: linear-gradient(180deg, #3a2719 0%, #24170f 75%, #1a100a 100%);
+  color: #d9c29a;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 12.5px;
   cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 228, 168, 0.18), 0 -4px 12px rgba(0, 0, 0, 0.45);
+  transition: transform 0.14s ease, border-color 0.14s ease, color 0.14s ease, background 0.14s ease;
+}
+
+.v2-binder-bookmarks button:hover {
+  transform: translateY(-2px);
+  border-color: rgba(238, 198, 114, 0.72);
+  color: #fff0cc;
 }
 
 .v2-binder-bookmarks button.is-active {
-  background: linear-gradient(180deg, #5a3880, #352052);
-  border-color: #e8b85c;
-  color: #fff2d4;
+  background: linear-gradient(180deg, #4b311c 0%, #2c1b10 70%, #1c120b 100%);
+  border-color: #e8be6c;
+  color: #ffeab6;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 236, 182, 0.34),
+    0 -4px 18px rgba(232, 184, 92, 0.25);
 }
 
 .v2-binder-bookmarks span {
   font-size: 10.5px;
-  opacity: 0.85;
+  color: #bda374;
 }
 
 .v2-binder-cover {
@@ -1252,7 +1258,7 @@
   background-size: 100% 100%;
   background-position: center;
   background-repeat: no-repeat;
-  padding: 28px 66px 34px;
+  padding: 46px 96px 52px;
   box-shadow:
     0 34px 84px rgba(0, 0, 0, 0.9),
     0 10px 26px rgba(0, 0, 0, 0.78);
@@ -1296,68 +1302,87 @@
 .v2-binder-page-stack.is-left { left: 10px; border-radius: 4px 0 0 4px; }
 .v2-binder-page-stack.is-right { right: 10px; border-radius: 0 4px 4px 0; }
 
+/* Boxless embossed folio toolbar resting directly on the open binder pages */
 .v2-binder-toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 10px;
-  padding: 8px 12px;
-  border-radius: 10px;
-  border: 1px solid rgba(226, 184, 104, 0.25);
-  background: rgba(16, 11, 14, 0.72);
+  gap: 12px;
+  padding: 2px 14px 4px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
 .v2-binder-toolbar-title strong {
   display: block;
-  font-size: 14px;
-  color: #f6dc9b;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 16px;
+  letter-spacing: 0.03em;
+  color: #f4d692;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.9);
 }
 
 .v2-binder-toolbar-title small {
-  font-size: 11.5px;
-  color: #bfa98c;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-style: italic;
+  font-size: 12px;
+  color: #c2aa84;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9);
 }
 
 .v2-binder-filters {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 5px;
+  gap: 7px;
 }
 
 .v2-binder-filters button {
-  padding: 4px 10px;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(255, 255, 255, 0.04);
-  color: #d6c8b6;
-  font-size: 11.5px;
+  padding: 5px 13px;
+  border-radius: 4px;
+  border: 1px solid rgba(210, 170, 98, 0.42);
+  background: linear-gradient(180deg, rgba(38, 25, 16, 0.82), rgba(20, 13, 9, 0.9));
+  color: #dbc6a2;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 12px;
   font-weight: 700;
   cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 232, 174, 0.14), 0 2px 6px rgba(0, 0, 0, 0.5);
+  transition: border-color 0.14s ease, color 0.14s ease, background 0.14s ease;
+}
+
+.v2-binder-filters button:hover {
+  border-color: rgba(242, 202, 118, 0.78);
+  color: #fff0cc;
 }
 
 .v2-binder-filters button.is-active {
-  border-color: #e8b85c;
-  background: rgba(232, 184, 92, 0.24);
-  color: #ffefc7;
+  border-color: #ebc26e;
+  background: linear-gradient(180deg, rgba(196, 146, 58, 0.42), rgba(92, 62, 22, 0.72));
+  color: #fff4d6;
+  box-shadow: inset 0 1px 0 rgba(255, 240, 192, 0.34), 0 0 12px rgba(232, 184, 92, 0.28);
 }
 
 .v2-binder-filters select,
 .v2-binder-filters input {
-  border-radius: 7px;
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  background: rgba(14, 10, 16, 0.9);
-  color: #f2e8da;
-  padding: 4px 8px;
-  font-size: 11.5px;
+  border-radius: 4px;
+  border: 1px solid rgba(210, 170, 98, 0.4);
+  background: rgba(18, 12, 9, 0.86);
+  color: #f0e2c6;
+  font-family: Georgia, 'Times New Roman', serif;
+  padding: 5px 10px;
+  font-size: 12px;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.65);
 }
 
 .v2-binder-spread {
   position: relative;
   flex: 0 0 auto;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 96px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) clamp(92px, 6.2vw, 138px) minmax(0, 1fr);
   gap: 0;
   align-items: stretch;
   perspective: 2400px;
@@ -1564,7 +1589,7 @@
 /* Guarantee full crisp 512:720 card aspect ratio for MiniHeroCard & Equipment cards even before workshop.css loads! */
 .v2-binder-pocket-card .item-card-wrap {
   width: 100%;
-  max-width: 208px;
+  max-width: none;
   margin: 0 auto;
   display: block;
 }
@@ -1656,7 +1681,7 @@
 
 .v2-binder-pocket-card .v2-binder-gear-face {
   width: 100% !important;
-  max-width: 185px !important;
+  max-width: none !important;
   aspect-ratio: 512 / 720;
   margin: 0 auto !important;
 }
@@ -1739,32 +1764,52 @@
   opacity: 1;
 }
 
+/* Embossed antique leather & brass folio action tags tucked cleanly under each binder sleeve */
 .v2-pocket-btn {
-  flex: 1 1 0;
+  flex: 1 1 auto;
   min-width: 0;
-  padding: 4px 5px;
-  border-radius: 6px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  background: rgba(24, 18, 34, 0.92);
-  color: #ebe4f9;
-  font-size: 10px;
+  padding: 4px 6px;
+  border-radius: 3px;
+  border: 1px solid rgba(206, 168, 96, 0.44);
+  background: linear-gradient(180deg, rgba(42, 28, 18, 0.9), rgba(22, 14, 9, 0.95));
+  color: #e8d5b2;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 10.5px;
   font-weight: 700;
+  letter-spacing: 0.01em;
   cursor: pointer;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  box-shadow: inset 0 1px 0 rgba(255, 232, 174, 0.14), 0 2px 5px rgba(0, 0, 0, 0.55);
+  transition: border-color 0.14s ease, color 0.14s ease, background 0.14s ease, transform 0.12s ease;
+}
+
+.v2-pocket-btn:hover:not(:disabled) {
+  border-color: #f0ca74;
+  color: #fff5dc;
+  background: linear-gradient(180deg, rgba(66, 44, 24, 0.94), rgba(34, 22, 12, 0.96));
+  transform: translateY(-1px);
 }
 
 .v2-pocket-btn.is-gold {
-  border-color: #f4cc6e;
-  background: linear-gradient(180deg, #dfb156, #a37222);
-  color: #160f1e;
+  border-color: rgba(240, 200, 108, 0.78);
+  background: linear-gradient(180deg, #c69642 0%, #8a5e1c 100%);
+  color: #191007;
+  box-shadow: inset 0 1px 0 rgba(255, 244, 204, 0.42), 0 2px 6px rgba(0, 0, 0, 0.55);
+}
+
+.v2-pocket-btn.is-gold:hover:not(:disabled) {
+  background: linear-gradient(180deg, #deb158 0%, #a07024 100%);
+  color: #140b03;
 }
 
 .v2-pocket-missing-txt {
   text-align: center;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-style: italic;
   font-size: 10.5px;
-  color: #8c8075;
+  color: #8f7c66;
   padding: 4px 0;
 }
 
@@ -1772,10 +1817,39 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 14px;
-  font-size: 13px;
+  gap: 16px;
+  margin-top: 2px;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 13.5px;
   font-weight: 700;
-  color: #f5db9c;
+  color: #ebd096;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.85);
+}
+
+.v2-binder-folio-btn {
+  padding: 7px 18px;
+  border-radius: 5px;
+  border: 1.5px solid rgba(214, 174, 98, 0.56);
+  background: linear-gradient(180deg, rgba(44, 29, 18, 0.94), rgba(22, 14, 9, 0.98));
+  color: #f2dcb0;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 234, 178, 0.2), 0 4px 12px rgba(0, 0, 0, 0.6);
+  transition: border-color 0.14s ease, background 0.14s ease, color 0.14s ease, transform 0.12s ease;
+}
+
+.v2-binder-folio-btn:hover:not(:disabled) {
+  border-color: #f4ce78;
+  background: linear-gradient(180deg, #c69642, #8a5e1c);
+  color: #191007;
+  transform: translateY(-1px);
+}
+
+.v2-binder-folio-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
 }
 
 /* ==========================================================================

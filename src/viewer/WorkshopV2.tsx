@@ -2752,10 +2752,8 @@ export default function WorkshopV2({
                           </svg>
                           <span className="wv2-kuva2-btn-label">
                             {busy
-                              ? (isGearMode ? 'Päivitetään…' : 'Aloitetaan taontaa…')
-                              : isGearMode
-                                ? `${isGearReroll ? 'Paranna korttia' : 'Päivitä kortti'} (${activeCost.toFixed(2).replace('.', ',')} kultaa)`
-                                : `Yhdistä kortit (${activeCost.toFixed(2).replace('.', ',')} kultaa)`}
+                              ? 'Valmistetaan…'
+                              : `Valmista (${activeCost.toFixed(2).replace('.', ',')} kultaa)`}
                           </span>
                         </button>
                         <svg className="wv2-kuva2-crown is-bot" viewBox="0 0 36 14" aria-hidden="true">

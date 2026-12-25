@@ -15,16 +15,15 @@ const wideEquipmentArt = new Set([
   'ax_soot_wings', 'ax_soot_head', 'ax_soot_glasses', 'ax_soot_tail',
   'ax_eclipse_wings', 'ax_eclipse_head', 'ax_eclipse_glasses', 'ax_eclipse_tail',
   'aurinkovalli', 'trident', 'tidecaller',
-  'blade', 'shield', 'relic',
+  'blade', 'shield', 'relic', 'jaaruusu',
 ])
 
 const generatedEquipmentArt = new Set([
   ...wideEquipmentArt,
   'ax_dawn_glasses', 'ax_dusk_glasses', 'ax_frost_glasses',
-  'jaaruusu',
 ])
 
-const containedEquipmentArt = new Set(['jaaruusu'])
+const containedEquipmentArt = new Set<string>()
 
 const artKey = (image: string, id?: string) => id === 'trident' || id === 'tidecaller' ? id : image
 export const hasGeneratedEquipmentArt = (image: string, id?: string) => generatedEquipmentArt.has(artKey(image, id))

@@ -2169,10 +2169,26 @@
   transform: translateX(130%);
 }
 
-.v2-dock-btn:disabled {
-  opacity: 0.44;
+.v2-dock-btn:disabled,
+.v2-dock-btn.is-chest-empty:disabled {
+  background: linear-gradient(180deg, #6e6d74 0%, #4b4a52 52%, #2e2d34 100%);
+  color: #8f8e97;
+  opacity: 0.72;
   cursor: not-allowed;
-  filter: grayscale(0.35);
+  filter: grayscale(1) drop-shadow(0 4px 10px rgba(0, 0, 0, 0.6));
+  animation: none;
+}
+
+.v2-dock-btn:disabled::before,
+.v2-dock-btn.is-chest-empty:disabled::before {
+  background: linear-gradient(180deg, #27272c 0%, #1c1c21 54%, #151519 100%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+.v2-dock-btn:disabled em,
+.v2-dock-btn.is-chest-empty:disabled em {
+  background: rgba(18, 18, 22, 0.7);
+  color: #8d8c94;
 }
 
 .v2-dock-btn.is-primary {
@@ -2206,13 +2222,7 @@
   background: linear-gradient(180deg, #f9df96 0%, #dda84a 52%, #a8721e 100%);
 }
 
-.v2-dock-btn.is-chest-empty:disabled {
-  opacity: 0.74;
-  cursor: default;
-  filter: drop-shadow(0 5px 14px rgba(0, 0, 0, 0.78));
-}
-
-.v2-dock-btn.is-ult-ready-btn:not(.is-selected) {
+.v2-dock-btn.is-ult-ready-btn:not(.is-selected):not(:disabled) {
   background: linear-gradient(180deg, #f3ccff 0%, #9b52e8 52%, #521d8a 100%);
   filter: drop-shadow(0 5px 14px rgba(0, 0, 0, 0.78)) drop-shadow(0 0 18px rgba(182, 108, 255, 0.68));
 }
@@ -2326,8 +2336,42 @@
   width: 234px;
   flex-shrink: 0;
   cursor: pointer;
-  transition: transform 0.2s ease, filter 0.2s ease;
+  z-index: 2;
+  transform-origin: center bottom;
+  transition:
+    transform 420ms cubic-bezier(0.22, 1, 0.36, 1),
+    margin-left 420ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 360ms cubic-bezier(0.22, 1, 0.36, 1),
+    filter 260ms ease;
   filter: drop-shadow(0 12px 24px rgba(0, 0, 0, 0.78));
+}
+
+.v2-fan-card.is-prev-active {
+  z-index: 6;
+}
+
+/* Physical behind-to-front outward arc when picking a card from behind the active card */
+.v2-fan-card.is-picking-arc {
+  animation: v2CardPickArc 580ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes v2CardPickArc {
+  0% {
+    transform: translate3d(0, var(--rest-y, 0px), 0) rotate(var(--rest-rot, 0deg)) scale(0.95);
+    z-index: 1;
+  }
+  36% {
+    transform: translate3d(calc(var(--pick-dir, 1) * 132px), 10px, 0) rotate(calc(var(--pick-dir, 1) * 15deg)) scale(0.98);
+    z-index: 1;
+  }
+  52% {
+    transform: translate3d(calc(var(--pick-dir, 1) * 96px), -28px, 0) rotate(calc(var(--pick-dir, 1) * 9deg)) scale(1.06);
+    z-index: 22;
+  }
+  100% {
+    transform: translate3d(0, -8px, 0) rotate(0deg) scale(1);
+    z-index: 22;
+  }
 }
 
 .v2-card-fan.is-fan[data-count="2"] .v2-fan-card + .v2-fan-card,
@@ -2453,12 +2497,52 @@
   z-index: 14;
   display: flex;
   justify-content: center;
+  perspective: 960px;
   pointer-events: auto;
 }
 
 .v2-battle-card.is-turn-stage {
+  position: relative;
   width: 214px;
   cursor: pointer;
+  transform-origin: center center;
+}
+
+.v2-battle-card.is-turn-stage.is-table-slam {
+  animation: v2BattleTableSlam 580ms cubic-bezier(0.16, 0.92, 0.24, 1) both;
+}
+
+.v2-battle-card.is-turn-stage.is-initial-slam {
+  animation: v2BattleInitialSlam 500ms cubic-bezier(0.16, 0.92, 0.24, 1) both;
+}
+
+.v2-slam-shockwave {
+  position: absolute;
+  inset: -12px;
+  border-radius: 18px;
+  border: 2.5px solid rgba(255, 224, 120, 0.92);
+  box-shadow: 0 0 24px rgba(255, 198, 72, 0.8), inset 0 0 16px rgba(255, 232, 148, 0.45);
+  pointer-events: none;
+  z-index: 2;
+  opacity: 0;
+  animation: v2SlamShockwave 520ms ease-out 160ms forwards;
+}
+
+/* Outgoing played card physically arcs up and left to the tail of the turn queue! */
+.v2-battle-outgoing-fly {
+  position: absolute;
+  inset: 0;
+  width: 214px;
+  z-index: 24;
+  pointer-events: none;
+  transform-origin: center center;
+  animation: v2BattleFlyToTail 640ms cubic-bezier(0.28, 0.08, 0.22, 1) forwards;
+}
+
+.v2-battle-outgoing-fly .item-card-wrap,
+.v2-battle-outgoing-fly .mini-hero-full-btn {
+  width: 100% !important;
+  max-width: none !important;
 }
 
 .v2-battle-card.is-turn-stage:hover {
@@ -2473,6 +2557,7 @@
   z-index: 12;
   display: flex;
   align-items: flex-end;
+  perspective: 1000px;
   pointer-events: auto;
 }
 
@@ -2493,8 +2578,130 @@
   align-items: center;
   gap: 3px;
   cursor: pointer;
-  transition: transform 0.2s ease, filter 0.2s ease;
+  transform-origin: center bottom;
+  transition:
+    transform 420ms cubic-bezier(0.22, 1, 0.36, 1),
+    margin-left 420ms cubic-bezier(0.22, 1, 0.36, 1),
+    filter 260ms ease;
   filter: drop-shadow(0 10px 20px rgba(0, 0, 0, 0.8));
+}
+
+.v2-battle-queue-strip.is-dealing-in .v2-battle-queue-card {
+  animation: v2QueueDealIn 460ms cubic-bezier(0.2, 0.9, 0.25, 1) var(--deal-delay, 0ms) both;
+}
+
+.v2-battle-queue-strip.is-pushing-row .v2-battle-queue-card:not(.is-arriving-tail) {
+  animation: v2QueueRowPush 440ms cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+
+.v2-battle-queue-strip.is-fan-shifting .v2-battle-queue-card:not(.is-arriving-tail) {
+  animation: v2QueueFanShift 440ms cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+
+.v2-battle-queue-card.is-arriving-tail {
+  animation: v2QueueTailArrive 620ms cubic-bezier(0.2, 0.9, 0.25, 1) both;
+}
+
+@keyframes v2BattleTableSlam {
+  0% {
+    transform: translate3d(-170px, 52px, 0) rotate(-11deg) scale(0.76);
+    opacity: 0.65;
+  }
+  34% {
+    transform: translate3d(0, -52px, 60px) rotateX(18deg) rotate(-3deg) scale(1.16);
+    opacity: 1;
+  }
+  58% {
+    transform: translate3d(0, 6px, 0) rotateX(-5deg) rotate(0deg) scale(0.96);
+    opacity: 1;
+  }
+  78% {
+    transform: translate3d(0, -4px, 0) rotateX(2deg) scale(1.02);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) rotateX(0deg) rotate(0deg) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes v2BattleInitialSlam {
+  0% {
+    transform: translate3d(0, -68px, 60px) rotateX(20deg) scale(1.18);
+    opacity: 0;
+  }
+  46% {
+    transform: translate3d(0, 6px, 0) rotateX(-5deg) scale(0.96);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) rotateX(0deg) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes v2SlamShockwave {
+  0% { transform: scale(0.88); opacity: 0.95; }
+  100% { transform: scale(1.24); opacity: 0; }
+}
+
+@keyframes v2BattleFlyToTail {
+  0% {
+    transform: translate3d(0, 0, 12px) rotate(0deg) scale(1);
+    opacity: 1;
+  }
+  32% {
+    transform: translate3d(-140px, -74px, 40px) rotate(-14deg) scale(0.9);
+    opacity: 1;
+  }
+  76% {
+    transform: translate3d(-265px, 44px, -12px) rotate(-8deg) scale(0.76);
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate3d(-300px, 66px, -24px) rotate(-4deg) scale(0.72);
+    opacity: 0;
+  }
+}
+
+@keyframes v2QueueDealIn {
+  0% {
+    transform: translate3d(-44px, 28px, 0) rotate(calc(var(--q-rot, 0deg) - 7deg)) scale(0.86);
+    opacity: 0;
+  }
+  100% {
+    transform: rotate(var(--q-rot, 0deg)) translateY(var(--q-drop, 0px)) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes v2QueueRowPush {
+  0% { transform: translate3d(-58px, 0, 0); }
+  70% { transform: translate3d(6px, -4px, 0); }
+  100% { transform: translate3d(0, 0, 0); }
+}
+
+@keyframes v2QueueFanShift {
+  0% {
+    transform: translate3d(-42px, calc(var(--q-drop, 0px) + 8px), 0) rotate(calc(var(--q-rot, 0deg) - 5deg)) scale(0.95);
+  }
+  65% {
+    transform: translate3d(4px, calc(var(--q-drop, 0px) - 5px), 0) rotate(calc(var(--q-rot, 0deg) + 1deg)) scale(1.02);
+  }
+  100% {
+    transform: rotate(var(--q-rot, 0deg)) translateY(var(--q-drop, 0px)) scale(1);
+  }
+}
+
+@keyframes v2QueueTailArrive {
+  0%, 58% {
+    transform: translate3d(18px, -26px, 0) rotate(var(--q-rot, 0deg)) scale(0.86);
+    opacity: 0;
+  }
+  100% {
+    transform: rotate(var(--q-rot, 0deg)) translateY(var(--q-drop, 0px)) scale(1);
+    opacity: 1;
+  }
 }
 
 .v2-battle-queue-strip .v2-battle-queue-card + .v2-battle-queue-card {
@@ -4244,7 +4451,283 @@
   .v2-own-fx-sparks,
   .v2-own-fx-sparks::before,
   .v2-own-fx-popup,
-  .v2-combat-report-backdrop .raid-results {
+  .v2-combat-report-backdrop .raid-results,
+  .v2-fan-card.is-picking-arc,
+  .v2-battle-card.is-turn-stage.is-table-slam,
+  .v2-battle-card.is-turn-stage.is-initial-slam,
+  .v2-slam-shockwave,
+  .v2-battle-outgoing-fly,
+  .v2-battle-queue-strip.is-dealing-in .v2-battle-queue-card,
+  .v2-battle-queue-strip.is-pushing-row .v2-battle-queue-card,
+  .v2-battle-queue-strip.is-fan-shifting .v2-battle-queue-card,
+  .v2-battle-queue-card.is-arriving-tail,
+  .v2-chest-drop-stage,
+  .v2-chest-impact-ring {
     animation: none !important;
   }
+}
+
+/* ==========================================================================
+   BATTLE PACK PICKER DRAWER & 3D TREASURE CHEST DROP MODAL
+   ========================================================================== */
+.v2-battle-pack-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(154px, 1fr));
+  gap: 12px;
+  padding: 6px 2px 4px;
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+.v2-battle-pack-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 10px 10px;
+  border-radius: 14px;
+  border: 1px solid rgba(236, 194, 108, 0.34);
+  background: linear-gradient(180deg, rgba(36, 25, 56, 0.9), rgba(16, 11, 28, 0.95));
+  color: #f4ead6;
+  text-align: center;
+  cursor: pointer;
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.v2-battle-pack-tile:hover:not(:disabled) {
+  transform: translateY(-4px) scale(1.02);
+  border-color: rgba(255, 222, 134, 0.86);
+  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.65), 0 0 22px rgba(244, 198, 92, 0.36);
+}
+
+.v2-battle-pack-count {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #ffe49c, #c88a28);
+  color: #1b1104;
+  font-size: 11px;
+  font-weight: 800;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
+}
+
+.v2-battle-pack-art {
+  width: 96px;
+  height: auto;
+  aspect-ratio: 532 / 780;
+  object-fit: contain;
+  border-radius: 8px;
+  filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.78));
+}
+
+.v2-battle-pack-tile strong {
+  font-size: 13px;
+  color: #ffe8b0;
+  line-height: 1.2;
+}
+
+.v2-battle-pack-tile small {
+  font-size: 11px;
+  color: #b7abc9;
+  line-height: 1.25;
+}
+
+.v2-battle-pack-cta {
+  margin-top: auto;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(242, 196, 98, 0.16);
+  border: 1px solid rgba(242, 196, 98, 0.45);
+  color: #ffe39a;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+/* 3D Treasure Chest Drop & Open Modal */
+.v2-chest-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1700;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: radial-gradient(circle at 50% 45%, rgba(44, 24, 62, 0.78), rgba(7, 5, 13, 0.88));
+  backdrop-filter: blur(8px);
+}
+
+.v2-chest-modal-shell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  width: min(600px, 94vw);
+  text-align: center;
+}
+
+.v2-chest-drop-stage {
+  position: relative;
+  width: min(360px, 82vw);
+  height: min(310px, 44vh);
+  display: grid;
+  place-items: center;
+  animation: v2ChestDropIn 660ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.v2-chest-drop-stage .pd-chest-wrap {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  container-type: inline-size;
+}
+
+.v2-chest-drop-stage .pd-chest-wrap > div:first-child,
+.v2-chest-drop-stage .pd-chest-wrap canvas {
+  width: 100% !important;
+  height: 100% !important;
+  display: block;
+}
+
+.v2-chest-drop-stage .pd-prize-fly {
+  position: absolute;
+  z-index: 6;
+  top: 42%;
+  left: 50%;
+  width: 36%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  animation: v2ChestPrizeRise 780ms cubic-bezier(0.18, 0.94, 0.32, 1.1) both;
+  filter: drop-shadow(0 12px 24px rgba(0, 0, 0, 0.85)) drop-shadow(0 0 22px rgba(255, 214, 112, 0.65));
+}
+
+.v2-chest-drop-stage .pd-prize-fly img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 532 / 780;
+  object-fit: contain;
+  border-radius: 8px;
+}
+
+.v2-chest-loading {
+  font-size: 72px;
+  filter: drop-shadow(0 10px 24px rgba(0, 0, 0, 0.8));
+}
+
+.v2-chest-impact-ring {
+  position: absolute;
+  bottom: 22px;
+  left: 50%;
+  width: 240px;
+  height: 54px;
+  transform: translateX(-50%) scale(0.3);
+  border-radius: 50%;
+  border: 3px solid rgba(255, 222, 128, 0.9);
+  box-shadow: 0 0 36px rgba(255, 198, 72, 0.85), inset 0 0 20px rgba(255, 232, 148, 0.5);
+  pointer-events: none;
+  opacity: 0;
+  animation: v2ChestImpactWave 720ms ease-out 360ms forwards;
+}
+
+.v2-chest-loot-reveal {
+  width: 100%;
+  padding: 16px 20px 18px;
+  border-radius: 18px;
+  border: 1px solid rgba(242, 200, 110, 0.5);
+  background: linear-gradient(180deg, rgba(28, 19, 44, 0.95), rgba(14, 9, 24, 0.98));
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.8), 0 0 32px rgba(244, 196, 88, 0.22);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  animation: v2ReportModalIn 320ms cubic-bezier(0.18, 0.9, 0.25, 1) both;
+}
+
+.v2-chest-loot-reveal h3 {
+  margin: 0;
+  font: 700 22px/1.15 Georgia, serif;
+  color: #ffe6a2;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.85);
+}
+
+.v2-chest-loot-cards {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+}
+
+.v2-chest-loot-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 132px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(244, 202, 114, 0.42);
+  background: linear-gradient(180deg, rgba(46, 32, 68, 0.82), rgba(20, 14, 34, 0.92));
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.55);
+}
+
+.v2-chest-loot-item strong {
+  font-size: 13px;
+  color: #fff2ce;
+}
+
+.v2-chest-pack-img {
+  width: 78px;
+  height: auto;
+  aspect-ratio: 532 / 780;
+  object-fit: contain;
+  border-radius: 6px;
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.78));
+}
+
+.v2-chest-coin-medallion {
+  display: inline-grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  font-size: 38px;
+  background: radial-gradient(circle at 35% 30%, #fff0a8, #d8962a 65%, #7a4b0a);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.65), 0 0 22px rgba(255, 206, 86, 0.5);
+}
+
+@keyframes v2ChestDropIn {
+  0% {
+    transform: translateY(-62vh) scale(0.76) rotate(-6deg);
+    opacity: 0;
+  }
+  52% {
+    transform: translateY(14px) scale(1.06, 0.92) rotate(1.5deg);
+    opacity: 1;
+  }
+  72% {
+    transform: translateY(-16px) scale(0.97, 1.04) rotate(-1deg);
+    opacity: 1;
+  }
+  88% {
+    transform: translateY(4px) scale(1.02, 0.98) rotate(0deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(0) scale(1) rotate(0deg);
+    opacity: 1;
+  }
+}
+
+@keyframes v2ChestImpactWave {
+  0% { transform: translateX(-50%) scale(0.32); opacity: 0.95; }
+  100% { transform: translateX(-50%) scale(1.55); opacity: 0; }
+}
+
+@keyframes v2ChestPrizeRise {
+  0% { transform: translate(-50%, 10%) scale(0.35); opacity: 0; }
+  58% { transform: translate(-50%, -62%) scale(1.08); opacity: 1; }
+  100% { transform: translate(-50%, -52%) scale(1); opacity: 1; }
 }

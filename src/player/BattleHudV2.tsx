@@ -1,39 +1,54 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { packArt } from '../cards/artUrls'
 import { assembleCard, type BattleEvent, type BattleQueuedAction, type Card, type PracticeTable, type RaidRound, type RoundSlot } from '../cards/card'
 import {
-  allConsumables,
-  canEquipSlot,
   cardStats,
-  collection,
   GOLD_REPAIR_PER_USE,
   GOLD_SHOP_PER_USE,
-  itemPerkText,
-  itemTier,
   maxUsesForTier,
   readDraft,
-  slotLabels,
-  slots,
-  weaponCards,
-  type Draft,
+  starterDraft,
 } from '../cards/equipment.mjs'
-import { tiers } from '../cards/heroes.mjs'
+import { availableHeroPacks, findHeroPack, heroPacks } from '../cards/heroPacks.mjs'
+import { releasedPack } from '../cards/packRelease.mjs'
 import { partyAuras } from '../cards/partyAuras.mjs'
 import { podiumStartsAt } from '../cards/raidResults.mjs'
 import { isBrowserLocalTable, workshopFetch } from '../cards/practice'
 import { skillLabelFor } from '../cards/skillEffects'
 import { isTwitchExtension } from '../cards/twitch'
-import { EquipmentCardFace, equipmentCardPrint, type EquipmentItem } from '../viewer/EquipmentCardFace'
 import { HeroCard, MiniHeroCard } from '../viewer/HeroCard'
+import { PackOpeningModal, type PackModalData } from '../viewer/PackOpeningModal'
+import { awardedHeroCards, awardedItems } from '../viewer/PackRewardCards'
 import { BossCard25D } from '../overlay/RaidOverlayHud'
+import type { DropRewardVisual } from '../overlay/drop/LootChestVisual'
 import { favoriteLimit, loadCollection, persist, type Save } from '../viewer/playerProfile'
 import { playerSession } from './account'
 import { formatPartyBattleEvents } from './BattleLog'
 import { DraggablePanelV2 } from './DraggablePanelV2'
 import { PlayerChatBox } from './PlayerChatBox'
+import { boosterPacks, equipmentPack, findShopPack, packContents } from './trading.mjs'
 import { updateUiSettings, useUiSettings } from './uiSettings'
 
 const basePath = import.meta.env.BASE_URL
 const CombatReportModal = lazy(() => import('../overlay/CombatReportModal').then((mod) => ({ default: mod.CombatReportModal })))
+const LootChestVisual = lazy(() => import('../overlay/drop/LootChestVisual').then((mod) => ({ default: mod.LootChestVisual })))
+
+type OwnedPackEntry = {
+  key: string
+  packId: string
+  artId: string
+  name: string
+  subtitle: string
+  kind: 'booster' | 'hero'
+  count: number
+  color?: string
+}
+
+type ChestLootEntry = {
+  kind: 'coin' | 'usvavala' | 'weapons' | 'equipment'
+  cents?: number
+  label: string
+}
 
 type LiveDropInfo = {
   id: string
@@ -531,13 +546,26 @@ export function BattleHudV2({
   const [battleLayout, setBattleLayout] = useState<'fan' | 'row'>('fan')
   const [centerCollapsed, setCenterCollapsed] = useState(false)
   const [logFilter, setLogFilter] = useState<'all' | 'own' | 'damage'>('all')
-  const [drawer, setDrawer] = useState<null | 'weapons' | 'gear' | 'repair'>(null)
-  const [drawerSearch, setDrawerSearch] = useState('')
-  const [drawerRarity, setDrawerRarity] = useState('all')
-  const [drawerElement, setDrawerElement] = useState('all')
-  const [drawerSlot, setDrawerSlot] = useState('all')
-  const [drawerOnlyOpen, setDrawerOnlyOpen] = useState(false)
-  const [pendingEquip, setPendingEquip] = useState<EquipmentItem | null>(null)
+  const [drawer, setDrawer] = useState<null | 'repair' | 'packs'>(null)
+  const [openingPack, setOpeningPack] = useState(false)
+  const [openPackTarget, setOpenPackTarget] = useState<OwnedPackEntry | null>(null)
+  const [chestModal, setChestModal] = useState<{
+    stage: 'dropping' | 'open'
+    count: number
+    items: ChestLootEntry[]
+  } | null>(null)
+  const [optimisticHeroId, setOptimisticHeroId] = useState<string | null>(null)
+  const [heroPickAnim, setHeroPickAnim] = useState<{
+    id: string
+    prevId: string | null
+    dir: -1 | 1
+    key: number
+  } | null>(null)
+  const [battleTurnCycle, setBattleTurnCycle] = useState<{
+    key: number
+    outgoingSlot: RoundSlot | null
+    arrivingId: string | null
+  }>({ key: 0, outgoingSlot: null, arrivingId: null })
   const [inspectedCard, setInspectedCard] = useState<{ card: Card; isOwn: boolean; ownerName?: string } | null>(null)
   const [inspectBossCard, setInspectBossCard] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -739,16 +767,44 @@ export function BattleHudV2({
     void joinRound(wantQueueOnly)
   }, [autoSend, connected, requiresLogin, activeDraft, activeCondition, retired, inRepairShop, recruiting, round?.id, round?.bossId, round?.slots.length, ownInRound, state?.ownQueuePosition, activeHeroId])
 
-  // ONLY free (non-binder) stock items! Cards placed in Keräilykortit (binder) are excluded from gearStock.
-  const gearStock = state?.gearStock ?? {}
-  const availableWeapons = useMemo(
-    () => weaponCards.filter((w) => (gearStock[w.id] ?? 0) > 0),
-    [gearStock],
-  )
-  const availableGear = useMemo(
-    () => collection.filter((g) => (gearStock[g.id] ?? 0) > 0),
-    [gearStock],
-  )
+  // Owned unopened card packs (matching VaultV2 so players can open packs straight from Battle!)
+  const ownedPacks = useMemo(() => {
+    const packInv = state?.heroPackInventory ?? {}
+    const boosterIds = new Set(boosterPacks.map((p) => p.id))
+    const seen = new Set<string>()
+    const out: OwnedPackEntry[] = []
+    for (const pack of boosterPacks) {
+      if (!releasedPack(pack.id)) continue
+      seen.add(pack.id)
+      const count = pack.id === equipmentPack.id ? (state?.packs ?? 0) : (packInv[pack.id] ?? 0)
+      if (count > 0) {
+        out.push({ key: `b:${pack.id}`, packId: pack.id, artId: pack.id, name: pack.name, subtitle: packContents(pack.id), kind: 'booster', count, color: pack.color })
+      }
+    }
+    for (const pack of heroPacks) {
+      if (!releasedPack(pack.id)) continue
+      seen.add(pack.id)
+      const count = packInv[pack.id] ?? 0
+      if (count > 0) {
+        out.push({ key: `h:${pack.id}`, packId: pack.id, artId: pack.id, name: pack.name, subtitle: pack.theme, kind: 'hero', count, color: pack.color })
+      }
+    }
+    for (const [id, rawCount] of Object.entries(packInv)) {
+      const count = Number(rawCount ?? 0)
+      if (!releasedPack(id) || count <= 0 || seen.has(id)) continue
+      seen.add(id)
+      const meta = findShopPack(id) ?? findHeroPack(id)
+      out.push({ key: `x:${id}`, packId: id, artId: id, name: meta?.name ?? id, subtitle: meta?.theme ?? packContents(id), kind: boosterIds.has(id) ? 'booster' : 'hero', count, color: meta?.color })
+    }
+    if ((state?.characterPacks ?? 0) > 0) {
+      const freeTheme = availableHeroPacks(state?.rules?.catalog)[0]
+      if (freeTheme) {
+        out.push({ key: 'voucher', packId: freeTheme.id, artId: freeTheme.id, name: 'Hahmopaketti', subtitle: `Avaa ${freeTheme.name}-teemapakka`, kind: 'hero', count: state!.characterPacks!, color: freeTheme.color })
+      }
+    }
+    return out
+  }, [state?.heroPackInventory, state?.packs, state?.characterPacks, state?.rules?.catalog])
+  const totalOwnedPacks = useMemo(() => ownedPacks.reduce((sum, p) => sum + p.count, 0), [ownedPacks])
 
   // Omat tab shows ONLY Favourite heroes marked in Korttipaja (max 6)
   const favoriteHeroes = useMemo(() => {
@@ -758,6 +814,22 @@ export function BattleHudV2({
       .filter((row): row is NonNullable<typeof row> => Boolean(row))
       .slice(0, favoriteLimit)
   }, [heroes, favoriteIds])
+
+  const displayActiveHeroId = optimisticHeroId ?? activeHeroId
+
+  // Clear optimistic override once server catches up
+  useEffect(() => {
+    if (optimisticHeroId && activeHeroId === optimisticHeroId) {
+      setOptimisticHeroId(null)
+    }
+  }, [activeHeroId, optimisticHeroId])
+
+  // Auto-clear Omat behind-to-front pick animation state after arc finishes
+  useEffect(() => {
+    if (!heroPickAnim) return
+    const t = window.setTimeout(() => setHeroPickAnim(null), 620)
+    return () => clearTimeout(t)
+  }, [heroPickAnim?.key])
 
   async function apiPost(query: string, payload: object): Promise<PracticeTable> {
     const res = await workshopFetch(query, {
@@ -773,8 +845,16 @@ export function BattleHudV2({
     return await res.json() as PracticeTable
   }
 
-  async function selectHero(targetId: string) {
-    if (busy || !connected || !activeDraft || !activeCondition || targetId === activeHeroId) return
+  async function selectHero(targetId: string, clickedIdx?: number) {
+    if (busy || !connected || !activeDraft || !activeCondition || targetId === displayActiveHeroId) return
+    const prevId = displayActiveHeroId ?? null
+    const prevIdx = favoriteHeroes.findIndex((h) => h.hero.id === prevId)
+    const nextIdx = clickedIdx ?? favoriteHeroes.findIndex((h) => h.hero.id === targetId)
+    const dir: -1 | 1 = (prevIdx >= 0 && nextIdx >= 0 && nextIdx !== prevIdx)
+      ? (nextIdx < prevIdx ? -1 : 1)
+      : (nextIdx < (favoriteHeroes.length - 1) / 2 ? -1 : 1)
+    setOptimisticHeroId(targetId)
+    setHeroPickAnim((cur) => ({ id: targetId, prevId, dir, key: (cur?.key ?? 0) + 1 }))
     setBusy(true)
     try {
       const next = await apiPost('?select=1', {
@@ -795,6 +875,7 @@ export function BattleHudV2({
       setNotice('Aktiivinen hahmokortti vaihdettu.')
       window.dispatchEvent(new Event('pirstale:inventory'))
     } catch {
+      setOptimisticHeroId(null)
       setNotice('Kortin vaihto epäonnistui.')
     } finally {
       setBusy(false)
@@ -894,39 +975,79 @@ export function BattleHudV2({
     }
   }
 
-  async function confirmEquip(item: EquipmentItem) {
-    if (busy || !connected || !activeDraft || !activeCondition) return
-    if (!canEquipSlot(item.slot, activeDraft.hero)) return
-    const alreadyEquipped = item.slot === 'weapon' ? activeDraft.weapon === item.id : activeDraft.parts[item.slot] === item.id
-    if (alreadyEquipped) return
-    setBusy(true)
+  async function cutBattlePack(entry: OwnedPackEntry): Promise<PackModalData | null> {
+    if (openingPack || !connected) return null
+    setOpeningPack(true)
+    setNotice('')
+    const draft = state?.ownDraft ?? save.draft ?? starterDraft
     try {
-      const eq = await apiPost('?equipStock=1', {
-        profile: save.profile,
-        active: activeHeroId,
-        generation: activeCondition.generation,
-        itemId: item.id,
-      })
-      onStateChange(eq)
-      const nextDraft: Draft = item.slot === 'weapon'
-        ? { ...activeDraft, weapon: item.id }
-        : { ...activeDraft, parts: { ...activeDraft.parts, [item.slot]: item.id } }
-      const putRes = await workshopFetch('', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...nextDraft, profile: save.profile, generation: activeCondition.generation, preserveAppearance: true }),
-      })
-      if (putRes.ok) {
-        const updated = await putRes.json().catch(() => null) as PracticeTable | null
-        if (updated) onStateChange(updated)
+      if (entry.kind === 'booster') {
+        const action = (save.pendingPack && (save.pendingPackId ?? equipmentPack.id) === entry.packId)
+          ? save.pendingPack
+          : crypto.randomUUID()
+        onSaveChange((cur) => {
+          const nextSave = { ...cur, pendingPack: action, pendingPackId: entry.packId }
+          persist(nextSave)
+          return nextSave
+        })
+        const next = await apiPost('?open=1', { ...draft, profile: save.profile, action, packId: entry.packId })
+        if (!next.loot) throw new Error('Missing loot')
+        const drawn = awardedItems(next.loot)
+        onSaveChange((cur) => {
+          const nextCopies = { ...cur.copies }
+          if (!next.gearStock) for (const { id } of drawn) nextCopies[id] = (nextCopies[id] ?? 0) + 1
+          const nextSave = { ...cur, pendingPack: undefined, pendingPackId: undefined, copies: nextCopies }
+          persist(nextSave)
+          return nextSave
+        })
+        onStateChange(next)
+        window.dispatchEvent(new Event('pirstale:inventory'))
+        return { items: drawn, heroes: awardedHeroCards(next.characterLoots ?? [], next.heroes) }
+      } else {
+        const action = (save.pendingHero && save.pendingHeroPack === entry.packId)
+          ? save.pendingHero
+          : crypto.randomUUID()
+        onSaveChange((cur) => {
+          const nextSave = { ...cur, pendingHero: action, pendingHeroPack: entry.packId }
+          persist(nextSave)
+          return nextSave
+        })
+        const next = await apiPost('?character=1', {
+          ...draft,
+          profile: save.profile,
+          action,
+          active: activeHeroId ?? heroes[0]?.hero.id,
+          packId: entry.packId,
+          generation: state?.ownCondition?.generation,
+        })
+        if (!next.characterLoot || !next.heroes) throw new Error('Missing character')
+        onSaveChange((cur) => {
+          const nextSave = { ...cur, pendingHero: undefined, pendingHeroPack: undefined }
+          persist(nextSave)
+          return nextSave
+        })
+        onStateChange(next)
+        window.dispatchEvent(new Event('pirstale:inventory'))
+        return { heroes: awardedHeroCards([next.characterLoot], next.heroes), items: awardedItems(next.loot ?? []) }
       }
-      setPendingEquip(null)
-      setNotice(`✨ ${item.label} kiinnitetty korttiin ${activeCard?.name ?? ''}!`)
-      window.dispatchEvent(new Event('pirstale:inventory'))
-    } catch {
-      setNotice('Kortin kiinnitys epäonnistui.')
+    } catch (error) {
+      if (error instanceof Error && error.message === 'No packs') {
+        onSaveChange((cur) => {
+          const nextSave = {
+            ...cur,
+            pendingPack: undefined,
+            pendingPackId: undefined,
+            pendingHero: undefined,
+            pendingHeroPack: undefined,
+          }
+          persist(nextSave)
+          return nextSave
+        })
+      }
+      setNotice('Korttipakan avaus epäonnistui.')
+      return null
     } finally {
-      setBusy(false)
+      setOpeningPack(false)
     }
   }
 
@@ -954,12 +1075,17 @@ export function BattleHudV2({
     setBusy(true)
     try {
       const res = await workshopFetch('?open_personal_chests=1', { method: 'POST', signal: AbortSignal.timeout(8000) })
-      const body = await res.json().catch(() => null) as { ok?: boolean; count?: number; items?: { label: string }[]; error?: string } | null
+      const body = await res.json().catch(() => null) as {
+        ok?: boolean
+        count?: number
+        items?: ChestLootEntry[]
+        error?: string
+      } | null
       if (!res.ok || !body?.ok) {
         setNotice(body?.error ?? 'Arkkujen avaus epäonnistui.')
       } else {
-        const list = (body.items ?? []).map((i) => i.label).join(' + ')
-        setNotice(`🎁 Avasit ${body.count ?? 1} arkkua: ${list}!`)
+        const items = (body.items ?? []).filter(Boolean)
+        setChestModal({ stage: 'dropping', count: body.count ?? Math.max(1, items.length), items })
         window.dispatchEvent(new Event('pirstale:inventory'))
       }
     } catch {
@@ -968,6 +1094,15 @@ export function BattleHudV2({
       setBusy(false)
     }
   }
+
+  // Transition 3D chest drop -> burst open after landing impact
+  useEffect(() => {
+    if (!chestModal || chestModal.stage !== 'dropping') return
+    const t = window.setTimeout(() => {
+      setChestModal((cur) => (cur ? { ...cur, stage: 'open' } : null))
+    }, 680)
+    return () => clearTimeout(t)
+  }, [chestModal?.stage])
 
   // Ordered OTHER participants for Battle mode:
   // [0] -> currently acting / next up other player (displayed right above left buttons)
@@ -1016,6 +1151,32 @@ export function BattleHudV2({
 
   const otherTurnSlot = orderedOtherSlots[0] ?? null
   const upcomingQueueSlots = orderedOtherSlots.slice(1)
+
+  // Physical tabletop fly-in & queue-cycle animation whenever active other participant changes in Battle mode
+  const prevOtherSlotRef = useRef<RoundSlot | null>(null)
+  useEffect(() => {
+    if (deckMode !== 'battle') {
+      prevOtherSlotRef.current = otherTurnSlot
+      return
+    }
+    const prev = prevOtherSlotRef.current
+    prevOtherSlotRef.current = otherTurnSlot
+    if (prev && otherTurnSlot && prev.id !== otherTurnSlot.id) {
+      setBattleTurnCycle((cur) => ({
+        key: cur.key + 1,
+        outgoingSlot: prev,
+        arrivingId: prev.id,
+      }))
+    }
+  }, [deckMode, otherTurnSlot?.id])
+
+  useEffect(() => {
+    if (!battleTurnCycle.outgoingSlot) return
+    const t = window.setTimeout(() => {
+      setBattleTurnCycle((cur) => ({ ...cur, outgoingSlot: null, arrivingId: null }))
+    }, 660)
+    return () => clearTimeout(t)
+  }, [battleTurnCycle.key])
 
   const ownBattleView = ownSlot ? liveBattle?.slotViews.get(ownSlot.id) : undefined
   const ownBattleCard = useMemo(() => {
@@ -1147,61 +1308,6 @@ export function BattleHudV2({
 
   const flipChatPosition = () => {
     updateUiSettings({ chatPosition: settings.chatPosition === 'left' ? 'right' : 'left' })
-  }
-
-  // Compute stat preview diff for pendingEquip confirmation modal
-  const pendingDiff = useMemo(() => {
-    if (!pendingEquip || !activeDraft) return []
-    const before = cardStats(activeDraft)
-    const nextDraft: Draft = pendingEquip.slot === 'weapon'
-      ? { ...activeDraft, weapon: pendingEquip.id }
-      : { ...activeDraft, parts: { ...activeDraft.parts, [pendingEquip.slot]: pendingEquip.id } }
-    const after = cardStats(nextDraft)
-    return [
-      { label: 'Hyökkäys', diff: after.attack - before.attack },
-      { label: 'Suoja', diff: after.shield - before.shield },
-      { label: 'HP', diff: after.vitality - before.vitality },
-      { label: 'Nopeus', diff: after.speed - before.speed },
-      { label: 'Kritti', diff: after.critical - before.critical, suffix: '%' },
-      { label: 'Parannus', diff: after.heal - before.heal },
-    ].filter((d) => d.diff !== 0)
-  }, [pendingEquip, activeDraft])
-
-  const filteredDrawerWeapons = useMemo(() => {
-    const q = drawerSearch.trim().toLowerCase()
-    return availableWeapons.filter((w) => {
-      if (drawerRarity !== 'all' && itemTier(w.id).tier !== drawerRarity) return false
-      if (drawerElement !== 'all' && w.element !== drawerElement) return false
-      if (q) {
-        const hay = `${w.label} ${itemPerkText(w.id).bonuses.join(' ')} ${'lore' in w && w.lore ? w.lore : ''}`.toLowerCase()
-        if (!hay.includes(q)) return false
-      }
-      return true
-    })
-  }, [availableWeapons, drawerSearch, drawerRarity, drawerElement])
-
-  const filteredDrawerGear = useMemo(() => {
-    const q = drawerSearch.trim().toLowerCase()
-    return availableGear.filter((g) => {
-      if (drawerSlot !== 'all' && g.slot !== drawerSlot) return false
-      if (drawerRarity !== 'all' && itemTier(g.id).tier !== drawerRarity) return false
-      if (drawerElement !== 'all' && g.element !== drawerElement) return false
-      if (drawerOnlyOpen && !canEquipSlot(g.slot, activeDraft?.hero)) return false
-      if (q) {
-        const hay = `${g.label} ${slotLabels[g.slot]} ${itemPerkText(g.id).bonuses.join(' ')} ${'lore' in g && g.lore ? g.lore : ''}`.toLowerCase()
-        if (!hay.includes(q)) return false
-      }
-      return true
-    })
-  }, [availableGear, drawerSlot, drawerRarity, drawerElement, drawerOnlyOpen, drawerSearch, activeDraft?.hero])
-
-  const hasDrawerFilters = Boolean(drawerSearch.trim() || drawerRarity !== 'all' || drawerElement !== 'all' || drawerSlot !== 'all' || drawerOnlyOpen)
-  const resetDrawerFilters = () => {
-    setDrawerSearch('')
-    setDrawerRarity('all')
-    setDrawerElement('all')
-    setDrawerSlot('all')
-    setDrawerOnlyOpen(false)
   }
 
   return (
@@ -1439,137 +1545,41 @@ export function BattleHudV2({
             <div className="v2-dock-drawer" role="region" aria-label="Pikavalikko">
               <header className="v2-drawer-head">
                 <strong>
-                  {drawer === 'weapons' && `⚔ Asekortit (${filteredDrawerWeapons.length}/${availableWeapons.length} vapaana)`}
-                  {drawer === 'gear' && `🛡 Varustekortit (${filteredDrawerGear.length}/${availableGear.length} vapaana)`}
+                  {drawer === 'packs' && `🃏 Avaa korttipakka (${totalOwnedPacks} kpl)`}
                   {drawer === 'repair' && `🔧 Korjaa kortti · ${activeCard?.name ?? ''}`}
                 </strong>
                 <div className="v2-drawer-head-actions">
-                  {drawer !== 'repair' && (
-                    <button type="button" className="v2-drawer-link" onClick={() => { setDrawer(null); onGoTo('workshop') }}>
-                      Avaa Korttipaja →
+                  {drawer === 'packs' && (
+                    <button type="button" className="v2-drawer-link" onClick={() => { setDrawer(null); onGoTo('inventory') }}>
+                      Avaa Varasto →
                     </button>
                   )}
                   <button type="button" className="v2-icon-btn" onClick={() => setDrawer(null)}>✕</button>
                 </div>
               </header>
 
-              {(drawer === 'weapons' || drawer === 'gear') && (
-                <div className="v2-drawer-filters">
-                  <input
-                    type="search"
-                    className="v2-drawer-search"
-                    placeholder="🔍 Hae korttia tai efektiä…"
-                    value={drawerSearch}
-                    onChange={(e) => setDrawerSearch(e.target.value)}
-                  />
-                  {drawer === 'gear' && (
-                    <select className="v2-drawer-select" aria-label="Suodata paikan mukaan" value={drawerSlot} onChange={(e) => setDrawerSlot(e.target.value)}>
-                      <option value="all">Kaikki paikat</option>
-                      {slots.map((s) => (
-                        <option key={s} value={s}>{slotLabels[s]}</option>
-                      ))}
-                    </select>
-                  )}
-                  <select className="v2-drawer-select" aria-label="Suodata harvinaisuuden mukaan" value={drawerRarity} onChange={(e) => setDrawerRarity(e.target.value)}>
-                    <option value="all">Kaikki harvinaisuudet</option>
-                    {tiers.map((t) => (
-                      <option key={t.id} value={t.id}>{t.label}</option>
-                    ))}
-                  </select>
-                  <select className="v2-drawer-select" aria-label="Suodata elementin mukaan" value={drawerElement} onChange={(e) => setDrawerElement(e.target.value)}>
-                    <option value="all">Kaikki elementit</option>
-                    {Object.entries(ELEMENT_META).map(([id, meta]) => (
-                      <option key={id} value={id}>{meta.icon} {meta.label}</option>
-                    ))}
-                  </select>
-                  {drawer === 'gear' && (
+              {drawer === 'packs' && (
+                <div className="v2-battle-pack-grid">
+                  {ownedPacks.length === 0 ? (
+                    <p className="v2-drawer-empty">Sinulla ei ole avaamattomia korttipakkoja.</p>
+                  ) : ownedPacks.map((pack) => (
                     <button
+                      key={pack.key}
                       type="button"
-                      className={`v2-drawer-pill-toggle ${drawerOnlyOpen ? 'is-on' : ''}`}
-                      onClick={() => setDrawerOnlyOpen((v) => !v)}
+                      className="v2-battle-pack-tile"
+                      disabled={openingPack}
+                      onClick={() => {
+                        setDrawer(null)
+                        setOpenPackTarget(pack)
+                      }}
                     >
-                      🔓 Vain avoimet
+                      <span className="v2-battle-pack-count">×{pack.count}</span>
+                      <img src={packArt(pack.artId)} alt={pack.name} className="v2-battle-pack-art" />
+                      <strong>{pack.name}</strong>
+                      <small>{pack.subtitle}</small>
+                      <span className="v2-battle-pack-cta">✨ Avaa pakka</span>
                     </button>
-                  )}
-                  {hasDrawerFilters && (
-                    <button type="button" className="v2-drawer-reset" onClick={resetDrawerFilters}>
-                      ✕ Tyhjennä
-                    </button>
-                  )}
-                </div>
-              )}
-
-              {drawer === 'weapons' && (
-                <div className="v2-drawer-card-grid">
-                  {filteredDrawerWeapons.length === 0 ? (
-                    <p className="v2-drawer-empty">
-                      {availableWeapons.length === 0
-                        ? 'Ei vapaita asekortteja varastossa (keräilykorttikansion kortit on piilotettu).'
-                        : 'Ei hakuehtoja vastaavia asekortteja.'}
-                    </p>
-                  ) : filteredDrawerWeapons.map((w) => {
-                    const equipped = activeDraft?.weapon === w.id
-                    const willReplace = Boolean(activeDraft?.weapon && !equipped)
-                    return (
-                      <button
-                        key={w.id}
-                        type="button"
-                        className={`collectible item-card v2-drawer-real-card ${equipped ? 'is-equipped' : ''}`}
-                        {...equipmentCardPrint(w)}
-                        disabled={busy || equipped}
-                        title={willReplace ? `🔄 Korvaa nykyinen ase (tuhoaa aiemman)` : `Katso & kiinnitä: ${w.label}`}
-                        onClick={() => setPendingEquip(w)}
-                      >
-                        <EquipmentCardFace
-                          item={w}
-                          state={
-                            <>
-                              {equipped ? '✓ Käytössä' : willReplace ? '🔄 Korvaa' : 'Katso & kiinnitä'}
-                              <span>{gearStock[w.id]} kpl</span>
-                            </>
-                          }
-                        />
-                      </button>
-                    )
-                  })}
-                </div>
-              )}
-
-              {drawer === 'gear' && (
-                <div className="v2-drawer-card-grid">
-                  {filteredDrawerGear.length === 0 ? (
-                    <p className="v2-drawer-empty">
-                      {availableGear.length === 0
-                        ? 'Ei vapaita varustekortteja varastossa (keräilykorttikansion kortit on piilotettu).'
-                        : 'Ei hakuehtoja vastaavia varustekortteja.'}
-                    </p>
-                  ) : filteredDrawerGear.map((g) => {
-                    const existingSlotId = activeDraft?.parts?.[g.slot]
-                    const equipped = existingSlotId === g.id
-                    const willReplace = Boolean(existingSlotId && !equipped)
-                    const locked = !canEquipSlot(g.slot, activeDraft?.hero)
-                    return (
-                      <button
-                        key={g.id}
-                        type="button"
-                        className={`collectible item-card v2-drawer-real-card ${equipped ? 'is-equipped' : ''} ${locked ? 'is-locked' : ''}`}
-                        {...equipmentCardPrint(g)}
-                        disabled={busy || equipped || locked}
-                        title={locked ? `🔒 Paikka ${slotLabels[g.slot]} on lukittu tällä hahmolla` : willReplace ? `🔄 Korvaa nykyinen ${slotLabels[g.slot]}-kortti (tuhoaa aiemman)` : `Katso & kiinnitä: ${g.label}`}
-                        onClick={() => setPendingEquip(g)}
-                      >
-                        <EquipmentCardFace
-                          item={g}
-                          state={
-                            <>
-                              {equipped ? '✓ Käytössä' : locked ? `🔒 ${slotLabels[g.slot]}` : willReplace ? '🔄 Korvaa' : 'Katso & kiinnitä'}
-                              <span>{gearStock[g.id]} kpl</span>
-                            </>
-                          }
-                        />
-                      </button>
-                    )
-                  })}
+                  ))}
                 </div>
               )}
 
@@ -1657,10 +1667,18 @@ export function BattleHudV2({
                   condition: { ...basePrint.condition, hp: liveHp, maximum: otherTurnSlot.maxHp, ult: liveUlt },
                 }
                 const owner = slotPlayerName(otherTurnSlot)
+                const outgoingSlot = battleTurnCycle.outgoingSlot
+                const outgoingCard = outgoingSlot ? assembleCard(outgoingSlot.draft, outgoingSlot.condition) : null
                 return (
                   <div className="v2-battle-left-turn-stage">
+                    {outgoingSlot && outgoingCard && (
+                      <div key={`out-${battleTurnCycle.key}`} className="v2-battle-outgoing-fly" aria-hidden="true">
+                        <MiniHeroCard card={outgoingCard} active={false} disabled />
+                      </div>
+                    )}
                     <div
-                      className={`v2-battle-card is-turn-stage ${isTurn ? 'is-turn' : ''} ${isNext ? 'is-next' : ''} ${liveHp <= 0 ? 'is-ko' : ''}`}
+                      key={`turn-${otherTurnSlot.id}-${battleTurnCycle.key}`}
+                      className={`v2-battle-card is-turn-stage ${battleTurnCycle.key > 0 ? 'is-table-slam' : 'is-initial-slam'} ${isTurn ? 'is-turn' : ''} ${isNext ? 'is-next' : ''} ${liveHp <= 0 ? 'is-ko' : ''}`}
                       role="button"
                       tabIndex={0}
                       title={`Klikkaa tarkastellaksesi: ${slotDisplayName(otherTurnSlot)}`}
@@ -1672,6 +1690,7 @@ export function BattleHudV2({
                         }
                       }}
                     >
+                      {battleTurnCycle.key > 0 && <span className="v2-slam-shockwave" aria-hidden="true" />}
                       <span className={`v2-turn-badge ${isTurn ? '' : 'is-next'}`}>
                         {isTurn ? '⚡ VUOROSSA' : isNext ? '⏭ SEURAAVA' : '🎴 LIITTOLAINEN'}
                       </span>
@@ -1695,7 +1714,8 @@ export function BattleHudV2({
               {deckMode === 'battle' && upcomingQueueSlots.length > 0 && (
                 <div className="v2-battle-queue-side" aria-label="Seuraavana vuorossa olevat kortit">
                   <div
-                    className={`v2-battle-queue-strip ${battleLayout === 'fan' ? 'is-fan' : 'is-row'}`}
+                    key={`qstrip-${battleTurnCycle.key > 0 ? battleTurnCycle.key : 'init'}`}
+                    className={`v2-battle-queue-strip ${battleLayout === 'fan' ? 'is-fan' : 'is-row'} ${battleTurnCycle.key > 0 ? (battleLayout === 'row' ? 'is-pushing-row' : 'is-fan-shifting') : 'is-dealing-in'}`}
                     data-count={upcomingQueueSlots.length}
                   >
                     {upcomingQueueSlots.map((slot, idx) => {
@@ -1703,6 +1723,7 @@ export function BattleHudV2({
                       const liveHp = lv?.hp ?? slot.startHp
                       const liveUlt = lv?.ult ?? slot.startUlt
                       const isNext = liveBattle?.nextActorId === slot.id && battling
+                      const isArrivingTail = battleTurnCycle.arrivingId === slot.id
                       const basePrint = assembleCard(slot.draft, slot.condition)
                       const liveCard: Card = {
                         ...basePrint,
@@ -1710,13 +1731,19 @@ export function BattleHudV2({
                       }
                       const owner = slotPlayerName(slot)
                       const mid = (upcomingQueueSlots.length - 1) / 2
-                      const fanTilt = battleLayout === 'fan' ? (idx - mid) * 3.4 : 0
-                      const fanDrop = battleLayout === 'fan' ? Math.abs(idx - mid) * 4 : 0
+                      const fanTilt = battleLayout === 'fan' ? (idx - mid) * 3.8 : 0
+                      const fanDrop = battleLayout === 'fan' ? Math.abs(idx - mid) * 5 : 0
+                      const queueStyle = {
+                        '--q-rot': `${fanTilt.toFixed(1)}deg`,
+                        '--q-drop': `${fanDrop.toFixed(0)}px`,
+                        '--deal-delay': `${idx * 48}ms`,
+                        transform: `rotate(${fanTilt.toFixed(1)}deg) translateY(${fanDrop.toFixed(0)}px)`,
+                      } as CSSProperties
                       return (
                         <div
                           key={slot.id}
-                          className={`v2-battle-queue-card ${isNext ? 'is-next' : ''} ${liveHp <= 0 ? 'is-ko' : ''}`}
-                          style={battleLayout === 'fan' ? { transform: `rotate(${fanTilt.toFixed(1)}deg) translateY(${fanDrop.toFixed(0)}px)` } : undefined}
+                          className={`v2-battle-queue-card ${isNext ? 'is-next' : ''} ${liveHp <= 0 ? 'is-ko' : ''} ${isArrivingTail ? 'is-arriving-tail' : ''}`}
+                          style={queueStyle}
                           role="button"
                           tabIndex={0}
                           title={`Klikkaa tarkastellaksesi: ${slotDisplayName(slot)}`}
@@ -1903,19 +1930,27 @@ export function BattleHudV2({
                     ) : (
                       <div className={`v2-card-fan ${battleLayout === 'row' ? 'is-row' : 'is-fan'}`} data-count={favoriteHeroes.length}>
                         {favoriteHeroes.map((row, idx) => {
-                          const isActive = row.hero.id === activeHeroId
+                          const isActive = row.hero.id === displayActiveHeroId
+                          const isPicking = heroPickAnim?.id === row.hero.id
+                          const isPrevActive = Boolean(heroPickAnim && heroPickAnim.prevId === row.hero.id && !isActive)
                           const printed = assembleCard(row.draft, row.condition)
                           const mid = (favoriteHeroes.length - 1) / 2
-                          const tilt = battleLayout === 'fan' ? (idx - mid) * 3.2 : 0
-                          const drop = battleLayout === 'fan' ? Math.abs(idx - mid) * 4 : 0
+                          const tilt = battleLayout === 'fan' ? (idx - mid) * 3.6 : 0
+                          const drop = battleLayout === 'fan' ? Math.abs(idx - mid) * 5 : 0
+                          const cardStyle = {
+                            '--rest-rot': `${tilt.toFixed(1)}deg`,
+                            '--rest-y': `${drop.toFixed(0)}px`,
+                            '--pick-dir': isPicking ? heroPickAnim.dir : 1,
+                            transform: isActive ? undefined : `rotate(${tilt.toFixed(1)}deg) translateY(${drop.toFixed(0)}px)`,
+                          } as CSSProperties
                           return (
                             <div
                               key={row.hero.id}
-                              className={`v2-fan-card ${isActive ? 'is-active' : ''}`}
-                              style={battleLayout === 'fan' && !isActive ? { transform: `rotate(${tilt.toFixed(1)}deg) translateY(${drop.toFixed(0)}px)` } : undefined}
+                              className={`v2-fan-card ${isActive ? 'is-active' : ''} ${isPicking ? 'is-picking-arc' : ''} ${isPrevActive ? 'is-prev-active' : ''}`}
+                              style={cardStyle}
                               onClick={() => {
                                 if (isActive) setInspectedCard({ card: printed, isOwn: true })
-                                else void selectHero(row.hero.id)
+                                else void selectHero(row.hero.id, idx)
                               }}
                               role="button"
                               tabIndex={0}
@@ -1923,7 +1958,7 @@ export function BattleHudV2({
                                 if (e.key === 'Enter' || e.key === ' ') {
                                   e.preventDefault()
                                   if (isActive) setInspectedCard({ card: printed, isOwn: true })
-                                  else void selectHero(row.hero.id)
+                                  else void selectHero(row.hero.id, idx)
                                 }
                               }}
                               title={isActive ? 'Klikkaa tarkastellaksesi korttia' : `Valitse aktiiviseksi: ${row.hero.name}`}
@@ -2077,21 +2112,21 @@ export function BattleHudV2({
                 <>
                   <button
                     type="button"
-                    className={`v2-dock-btn ${drawer === 'weapons' ? 'is-selected' : ''}`}
-                    disabled={requiresLogin || !activeDraft}
-                    onClick={() => setDrawer((d) => (d === 'weapons' ? null : 'weapons'))}
+                    className={`v2-dock-btn ${drawer === 'packs' ? 'is-selected' : totalOwnedPacks > 0 ? 'is-chest' : 'is-chest-empty'}`}
+                    disabled={requiresLogin || totalOwnedPacks <= 0 || openingPack}
+                    title={totalOwnedPacks > 0 ? `Valitse ja avaa korttipakka (${totalOwnedPacks} kpl)` : 'Ei avaamattomia korttipakkoja'}
+                    onClick={() => setDrawer((d) => (d === 'packs' ? null : 'packs'))}
                   >
-                    <span>⚔ Asekortit</span>
-                    {availableWeapons.length > 0 && <em>{availableWeapons.length}</em>}
+                    <span>🃏 Avaa Korttipakka</span>
+                    <em>{totalOwnedPacks}</em>
                   </button>
                   <button
                     type="button"
-                    className={`v2-dock-btn ${drawer === 'gear' ? 'is-selected' : ''}`}
-                    disabled={requiresLogin || !activeDraft}
-                    onClick={() => setDrawer((d) => (d === 'gear' ? null : 'gear'))}
+                    className="v2-dock-btn"
+                    onClick={() => { setDrawer(null); onGoTo('workshop') }}
+                    title="Siirry Korttipajaan varustelemaan ja valmistamaan kortteja"
                   >
-                    <span>🛡 Varustekortit</span>
-                    {availableGear.length > 0 && <em>{availableGear.length}</em>}
+                    <span>⚒ Korttipaja</span>
                   </button>
                   <button
                     type="button"
@@ -2193,85 +2228,86 @@ export function BattleHudV2({
         </div>
       </DraggablePanelV2>
 
-      {/* EQUIPMENT / WEAPON PREVIEW & ONE-TIME USE / REPLACE CONFIRMATION MODAL */}
-      {pendingEquip && (() => {
-        const prevSlotId = pendingEquip.slot === 'weapon' ? activeDraft?.weapon : activeDraft?.parts?.[pendingEquip.slot]
-        const replacingItem = prevSlotId && prevSlotId !== pendingEquip.id
-          ? allConsumables.find((c) => c.id === prevSlotId) ?? null
-          : null
+      {/* 3D TREASURE CHEST DROP & OPENING MODAL */}
+      {chestModal && (() => {
+        const first = chestModal.items[0]
+        const primaryReward: DropRewardVisual = first
+          ? { kind: first.kind, label: first.label }
+          : { kind: 'coin', label: 'Aarre' }
+        const wonPackEntry = chestModal.items.find((it) => it.kind !== 'coin')
+        const matchingOwnedPack = wonPackEntry
+          ? ownedPacks.find((p) => p.packId === wonPackEntry.kind || p.artId === wonPackEntry.kind)
+          : undefined
         return (
-        <div
-          className="v2-inspect-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-label={`Kiinnitä ${pendingEquip.label}`}
-          onClick={(e) => { if (e.target === e.currentTarget) setPendingEquip(null) }}
-        >
-          <div className="v2-equip-confirm-card">
-            <div className="v2-equip-preview-wrap">
-              <div className="collectible item-card v2-equip-preview-face" {...equipmentCardPrint(pendingEquip)}>
-                <EquipmentCardFace
-                  item={pendingEquip}
-                  state={<>{pendingEquip.slot === 'weapon' ? 'Asekortti' : slotLabels[pendingEquip.slot]} <span>{gearStock[pendingEquip.id] ?? 0} kpl</span></>}
-                />
+          <div
+            className="v2-chest-modal-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Arkun avaus"
+            onClick={(e) => {
+              if (e.target === e.currentTarget && chestModal.stage === 'open') setChestModal(null)
+            }}
+          >
+            <div className={`v2-chest-modal-shell is-${chestModal.stage}`}>
+              <div className="v2-chest-drop-stage">
+                <div className="v2-chest-impact-ring" aria-hidden="true" />
+                <Suspense fallback={<div className="v2-chest-loading">🎁</div>}>
+                  <LootChestVisual
+                    open={chestModal.stage === 'open'}
+                    reward={chestModal.stage === 'open' ? primaryReward : null}
+                  />
+                </Suspense>
               </div>
-            </div>
 
-            <div className="v2-equip-confirm-info">
-              <h3>{pendingEquip.label}</h3>
-              <p className="v2-equip-confirm-target">
-                Kiinnitetään korttiin: <b>{activeCard?.name ?? 'Aktiivinen hahmo'}</b>
-              </p>
-
-              {pendingDiff.length > 0 && (
-                <div className="v2-equip-diffs">
-                  {pendingDiff.map((d) => (
-                    <span key={d.label} className={d.diff > 0 ? 'is-pos' : 'is-neg'}>
-                      {d.label} {d.diff > 0 ? '+' : ''}{d.diff}{d.suffix ?? ''}
-                    </span>
-                  ))}
+              {chestModal.stage === 'open' && (
+                <div className="v2-chest-loot-reveal">
+                  <h3>{chestModal.count > 1 ? `✨ Avasit ${chestModal.count} arkkua!` : '✨ Arkku avattu!'}</h3>
+                  <div className="v2-chest-loot-cards">
+                    {chestModal.items.map((item, idx) => (
+                      <div key={`${item.kind}-${idx}`} className={`v2-chest-loot-item is-${item.kind}`}>
+                        {item.kind === 'coin' ? (
+                          <span className="v2-chest-coin-medallion" aria-hidden="true">🪙</span>
+                        ) : (
+                          <img src={packArt(item.kind)} alt={item.label} className="v2-chest-pack-img" />
+                        )}
+                        <strong>{item.label}</strong>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="v2-inspect-actions">
+                    {matchingOwnedPack && (
+                      <button
+                        type="button"
+                        className="v2-btn-gold"
+                        onClick={() => {
+                          setChestModal(null)
+                          setOpenPackTarget(matchingOwnedPack)
+                        }}
+                      >
+                        🃏 Avaa {matchingOwnedPack.name} heti
+                      </button>
+                    )}
+                    <button type="button" className="v2-btn-obsidian" onClick={() => setChestModal(null)}>
+                      Sulje
+                    </button>
+                  </div>
                 </div>
               )}
-
-              {replacingItem ? (
-                <div className="v2-equip-warning is-destroy" role="alert">
-                  <strong>🔥 Korvaa kortin: {replacingItem.label}</strong>
-                  <span>
-                    <b>Tämä tuhoaa aiemman kortin ({replacingItem.label}) pysyvästi</b> eikä sitä voi palauttaa varastoon. Myös uusi kortti on kertakäyttöinen.
-                  </span>
-                </div>
-              ) : (
-                <div className="v2-equip-warning" role="alert">
-                  <strong>⚠ Kertakäyttöinen kortti</strong>
-                  <span>
-                    Tämä kortti on kertakäyttöinen. Kiinnittäminen kuluttaa yhden kappaleen pysyvästi varastostasi eikä korttia voi irrottaa takaisin.
-                  </span>
-                </div>
-              )}
-
-              <div className="v2-inspect-actions">
-                <button
-                  type="button"
-                  className={replacingItem ? 'v2-btn-crimson' : 'v2-btn-gold'}
-                  disabled={busy}
-                  onClick={() => void confirmEquip(pendingEquip)}
-                >
-                  {busy ? 'Kiinnitetään…' : replacingItem ? '🔄 Korvaa & kiinnitä' : '✓ Kiinnitä korttiin'}
-                </button>
-                <button
-                  type="button"
-                  className="v2-btn-obsidian"
-                  disabled={busy}
-                  onClick={() => setPendingEquip(null)}
-                >
-                  Peruuta
-                </button>
-              </div>
             </div>
           </div>
-        </div>
         )
       })()}
+
+      {/* CARD PACK OPENING MODAL (exact same flip-and-slide animation as Varasto!) */}
+      {openPackTarget && (
+        <PackOpeningModal
+          packId={openPackTarget.artId}
+          name={openPackTarget.name}
+          onCut={() => cutBattlePack(openPackTarget)}
+          onClose={() => { if (!openingPack) setOpenPackTarget(null) }}
+          onCollect={() => setOpenPackTarget(null)}
+        />
+      )}
 
       {/* POST-BATTLE END SUMMARY MODAL (Top 3 Podium + Participant Damage & Loot Table) */}
       {showCombatReport && reportRound && (

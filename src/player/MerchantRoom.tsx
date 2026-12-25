@@ -52,12 +52,14 @@ export default function MerchantRoom({
   const [station, setStation] = useState<ShopStation>('packs')
   const [failed, setFailed] = useState(false)
   const discountCount = cards.filter((c) => (c.discount ?? 0) > 0).length
-  const readyQuestCount = (merchantQuests?.flash?.canClaim ? 1 : 0)
+  const readyQuestCount = (merchantQuests?.global?.status === 'active' && merchantQuests.global.canClaim ? 1 : 0)
+    + (merchantQuests?.flash?.canClaim ? 1 : 0)
     + (merchantQuests?.daily.canClaim ? 1 : 0)
     + (merchantQuests?.weekly.canClaim ? 1 : 0)
     + (merchantQuests?.monthly?.canClaim ? 1 : 0)
   const hasSpecialQuest = Boolean(
-    (merchantQuests?.daily.isMirellaSpecial && !merchantQuests.daily.claimed)
+    (merchantQuests?.global?.status === 'active' && merchantQuests.global.isMirellaSpecial)
+    || (merchantQuests?.daily.isMirellaSpecial && !merchantQuests.daily.claimed)
     || (merchantQuests?.weekly.isMirellaSpecial && !merchantQuests.weekly.claimed)
     || (merchantQuests?.monthly?.isMirellaSpecial && !merchantQuests.monthly.claimed),
   )

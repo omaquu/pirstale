@@ -1867,7 +1867,50 @@
   border: 0 !important;
   box-shadow: none !important;
   backdrop-filter: none !important;
-  padding: 4px 2px !important;
+  padding: 6px 2px !important;
+  gap: 12px !important;
+}
+
+.player-hub[data-ui="v2"] .auction-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px !important;
+}
+
+.player-hub[data-ui="v2"] .auction-topbar-row .player-button,
+.player-hub[data-ui="v2"] .auction-nav > .player-button {
+  min-height: 48px !important;
+  padding: 11px 22px !important;
+  font-size: 15px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.015em;
+}
+
+.player-hub[data-ui="v2"] .auction-filters {
+  gap: 8px !important;
+}
+
+.player-hub[data-ui="v2"] .auction-filters > button {
+  min-height: 38px !important;
+  padding: 7px 14px !important;
+  font-size: 13.5px !important;
+  font-weight: 700 !important;
+  border-radius: 8px !important;
+}
+
+.player-hub[data-ui="v2"] .auction-select,
+.player-hub[data-ui="v2"] .auction-log-search {
+  min-height: 38px !important;
+  padding: 7px 12px !important;
+  font-size: 13.5px !important;
+}
+
+.player-hub[data-ui="v2"] .auction-actions .player-button,
+.player-hub[data-ui="v2"] .auction-form .player-button {
+  min-height: 46px !important;
+  padding: 10px 20px !important;
+  font-size: 15px !important;
+  font-weight: 800 !important;
 }
 
 .player-hub[data-ui="v2"] .auction-wings {

@@ -46,7 +46,7 @@ import { MIMIC_DISGUISE_HP_FLOOR, mimicCombat, mimicPowerMax, mimicPowerPerSteal
 import { spiderArrival } from '../src/cards/varjolukkiCinematic.mjs'
 import { jackpotFinaleText, jackpotForcedRolls, jackpotLossSymbols, jackpotMixedPreview, jackpotOddsFor, jackpotRewardsFor, jackpotResultAfterSpinMs, jackpotResultText, jackpotTiming, resolveJackpotSpin } from '../src/cards/jackpotRaid.mjs'
 import { auctionTerms, buyNowTerm, dayMs, equipmentPack, weaponPack, classicPack, betaPack, boosterPacks, findShopPack, merchantCardBonusValues, merchantNextResetAt, merchantRotationSlot, merchantSalePrice, merchantSellPayout, merchantShelf, merchantStockKey, merchantValue, merchantSeller, listingPrice, listingTerms, marketDiscounts, marketTaxPercent, minBidCents, shopStock } from '../src/player/trading.mjs'
-import { activeMirellaShopDiscount, applyMirellaDiscountCents, buildMirellaQuests, normalizeMerchantQuestsState, rollMysteryQuestReward } from '../src/player/mirellaQuests.mjs'
+import { activeMirellaShopDiscount, applyMirellaDiscountCents, buildMirellaQuests, completeGlobalMirellaQuest, ensureGlobalMirellaQuest, normalizeMerchantQuestsState, rollMysteryQuestReward } from '../src/player/mirellaQuests.mjs'
 import { activeHeroPacks, availableHeroPacks, findHeroPack, grantHeroPacks, heroPackHasCards, pickRewardHeroPack, rewardHeroPacks } from '../src/cards/heroPacks.mjs'
 import { activeSlotMultiplier, canHoldAfter, effectiveSlotOdds, normalizeSlotBoost, randomLosingSymbols, readHold, resolveHeldSpin, readDouble, doubleOfferAfter, resolveDouble, resolveSlotSpin, spinCostCents } from '../src/player/slotMachine.mjs'
 import { drawRoulettePocket, parseRouletteWagers, rouletteColor, rouletteReturn } from '../src/player/roulette.mjs'
@@ -575,7 +575,7 @@ function applyMirellaDiscountToCard(card, mirellaDiscountPercent) {
   }
 }
 
-function profileData(profile, rules, profileKey = '', now = Date.now()) {
+function profileData(profile, rules, profileKey = '', now = Date.now(), globalQuest = null) {
   const row = selected(profile)
   const mirellaDiscountPercent = activeMirellaShopDiscount(row?.draft)
   const rawStock = shopStock(now, profile.shopPurchases, rules)
@@ -611,6 +611,7 @@ function profileData(profile, rules, profileKey = '', now = Date.now()) {
       profile.merchantQuests,
       profile.gearStock ?? {},
       ownedGearIdsForProfile(profile),
+      globalQuest,
     ),
     gold: roundGold(profile.gold ?? 0),
     active: profile.active,
@@ -3475,7 +3476,11 @@ export function createWorkshopEngine({
     }
     const catalogRules = state.rules?.catalog ?? defaultCatalogRules
     const requestingProfile = input?.profile ?? query.get('profile')
-    const privateData = profile => profileData(profile, catalogRules, requestingProfile, now)
+    const ensuredGlobal = ensureGlobalMirellaQuest(state.globalMirellaQuest, now)
+    if (ensuredGlobal.changed) {
+      state = await saveTable({ ...state, globalMirellaQuest: ensuredGlobal.state }, false)
+    }
+    const privateData = profile => profileData(profile, catalogRules, requestingProfile, now, state.globalMirellaQuest)
     const respond = (privateState = {}) => ({
       status: 200,
       body: {
@@ -4014,15 +4019,17 @@ export function createWorkshopEngine({
           detail: `−${formatCentsFi(finalPriceCents)}${mirellaDiscount > 0 ? ` (Mirella −${mirellaDiscount} %)` : ''}`,
         }, now))
       } else if (input.kind === 'merchant_quest') {
-        const slot = input.slot === 'flash'
-          ? 'flash'
-          : input.slot === 'monthly'
-            ? 'monthly'
-            : input.slot === 'weekly'
-              ? 'weekly'
-              : input.slot === 'daily'
-                ? 'daily'
-                : null
+        const slot = input.slot === 'global'
+          ? 'global'
+          : input.slot === 'flash'
+            ? 'flash'
+            : input.slot === 'monthly'
+              ? 'monthly'
+              : input.slot === 'weekly'
+                ? 'weekly'
+                : input.slot === 'daily'
+                  ? 'daily'
+                  : null
         if (!slot) return { status: 400 }
         const ownedBefore = ownedGearIdsForProfile(profile)
         const questBoard = buildMirellaQuests(
@@ -4031,9 +4038,10 @@ export function createWorkshopEngine({
           profile.merchantQuests,
           profile.gearStock ?? {},
           ownedBefore,
+          state.globalMirellaQuest,
         )
         const quest = questBoard[slot]
-        if (!quest || quest.claimed || !quest.canClaim || (input.questId && input.questId !== quest.id)) {
+        if (!quest || quest.claimed || !quest.canClaim || (slot === 'global' && quest.status !== 'active') || (input.questId && input.questId !== quest.id)) {
           return { status: 409 }
         }
         // Permanently burn delivered cards out of the game (never added to Mirella's resale stock).
@@ -4092,13 +4100,20 @@ export function createWorkshopEngine({
           monthlyClaimedMonth: slot === 'monthly' ? quest.period : prevQ.monthlyClaimedMonth,
           specialClaimedIds: nextSpecialIds,
         }
+        if (slot === 'global') {
+          const winnerName = cleanActorName(input.player || profile.player || profile.ownDraft?.player, 'Seikkailija')
+          const nextGlobal = completeGlobalMirellaQuest(state.globalMirellaQuest, winnerName, now, input.action ?? key)
+          state = await saveTable({ ...state, globalMirellaQuest: nextGlobal }, true)
+          result.globalWin = true
+          result.winnerName = winnerName
+        }
         result.slot = slot
         result.questTitle = quest.title
         result.isMirellaSpecial = Boolean(result.isMirellaSpecial || quest.isMirellaSpecial)
         Object.assign(next, appendActivity(next, {
           category: 'shop',
-          icon: result.mysteryReveal ? '🔮' : result.isMirellaSpecial ? '✦' : '📜',
-          title: `Mirellan tehtävä: ${quest.title}`,
+          icon: slot === 'global' ? '🌍' : result.mysteryReveal ? '🔮' : result.isMirellaSpecial ? '✦' : '📜',
+          title: slot === 'global' ? `Globaali Mirellan haaste voitettu: ${quest.title}` : `Mirellan tehtävä: ${quest.title}`,
           detail: result.mysteryReveal
             ? `Mysteerikortista paljastui: ${result.rewardLabel}`
             : `Palkinto: ${result.rewardLabel}`,
@@ -4349,12 +4364,23 @@ export function createWorkshopEngine({
             return { status: 409 }
           } else {
             const cancelDesc = describeListingForLog(listing)
+            const cancelActor = cleanActorName(input.player || listing.sellerName || profile.player || profile.ownDraft?.player, 'Myyjä')
             Object.assign(next, appendActivity(next, {
               category: 'market',
               icon: '↩️',
               title: `Myynti peruttu: ${cancelDesc.itemName}`,
               detail: 'Palautettu varastoosi.',
             }, now))
+            marketLogEntry = {
+              id: nextId(),
+              at: now,
+              event: 'cancelled',
+              mode: isAuction ? 'auction' : 'buy_now',
+              packId: listing.packId,
+              ...cancelDesc,
+              priceCents: listing.priceCents,
+              actor: cancelActor,
+            }
           }
           const updated = deliverListingItem(next, listing, input.kind === 'buy', buyTransferMeta)
           if (!updated) return { status: 409 }

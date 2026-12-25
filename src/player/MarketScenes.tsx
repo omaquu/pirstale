@@ -30,7 +30,7 @@ export type MarketAction = {
   listingId?: string
   packId?: string
   heroId?: string
-  slot?: 'flash' | 'daily' | 'weekly' | 'monthly'
+  slot?: 'global' | 'flash' | 'daily' | 'weekly' | 'monthly'
   questId?: string
   mode?: 'buy_now' | 'auction'
   priceCents?: number
@@ -62,7 +62,7 @@ export type Listing = {
 export type MarketLogEntry = {
   id: string
   at: number
-  event: 'listed' | 'bid' | 'sold'
+  event: 'listed' | 'bid' | 'sold' | 'cancelled'
   mode: 'buy_now' | 'auction'
   itemKind: 'card' | 'gear' | 'pack'
   packId: string
@@ -109,19 +109,24 @@ export type MirellaQuestRequirement = {
 }
 export type MirellaQuestOffer = {
   id: string
-  slot: 'flash' | 'daily' | 'weekly' | 'monthly'
-  period: number
+  slot: 'global' | 'flash' | 'daily' | 'weekly' | 'monthly'
+  period?: number
+  status?: 'active' | 'cooldown'
   isMirellaSpecial: boolean
   title: string
   description: string
   requirements: MirellaQuestRequirement[]
-  reward:
+  reward?:
     | { kind: 'pack'; packId: string; count: number; label: string }
     | { kind: 'item'; itemId: string; tier: string; label: string; fromMystery?: boolean }
     | { kind: 'mystery'; minTier: string; maxTier: string; label: string }
   claimed: boolean
   canClaim: boolean
   resetsAt: number
+  lastWinnerName?: string
+  lastWinnerAt?: number
+  lastRewardLabel?: string
+  lastQuestTitle?: string
 }
 export type MirellaQuestBoard = {
   completedCount: number
@@ -129,6 +134,7 @@ export type MirellaQuestBoard = {
   specialUnlockTarget: number
   specialChancePercent: number
   monthlySpecialChancePercent?: number
+  global?: MirellaQuestOffer
   flash?: MirellaQuestOffer
   daily: MirellaQuestOffer
   weekly: MirellaQuestOffer
@@ -512,37 +518,63 @@ export function MerchantQuests({
 
   const renderQuestCard = (quest: MirellaQuestOffer) => {
     const reward = quest.reward
-    const rewardItem = reward.kind === 'item'
+    const rewardItem = reward?.kind === 'item'
       ? allConsumables.find((c) => c.id === reward.itemId)
       : undefined
     const leftText = formatTimeLeft(quest.resetsAt - now)
 
+    if (quest.slot === 'global' && quest.status === 'cooldown') {
+      return (
+        <article key={quest.id} className="mirella-quest-card is-global is-global-cooldown">
+          <div className="mirella-quest-head">
+            <div className="mirella-quest-badges">
+              <span className="mirella-q-pill is-global">🌍 Globaali haaste</span>
+              <span className="mirella-q-pill is-done">🏆 Voitettu</span>
+            </div>
+            <span className="mirella-q-timer">Seuraava haaste {leftText}</span>
+          </div>
+          <h4 className="mirella-quest-title">
+            🏆 {quest.lastWinnerName || 'Seikkailija'} oli nopein!
+          </h4>
+          <p className="mirella-quest-desc">
+            Edellisen globaalin haasteen ({quest.lastQuestTitle || 'Suurhaaste'}) lunasti <strong>{quest.lastWinnerName || 'Seikkailija'}</strong> ja vei palkinnon: <strong>{quest.lastRewardLabel || 'Erikoispalkinto'}</strong>. Mirella valmistelee seuraavaa maailmanlaajuista haastetta!
+          </p>
+        </article>
+      )
+    }
+
     return (
       <article
         key={quest.id}
-        className={`mirella-quest-card${quest.slot === 'flash' ? ' is-flash' : ''}${quest.isMirellaSpecial ? ' is-special' : ''}${quest.claimed ? ' is-claimed' : ''}${quest.canClaim ? ' is-ready' : ''}`}
+        className={`mirella-quest-card${quest.slot === 'global' ? ' is-global' : ''}${quest.slot === 'flash' ? ' is-flash' : ''}${quest.isMirellaSpecial ? ' is-special' : ''}${quest.claimed ? ' is-claimed' : ''}${quest.canClaim ? ' is-ready' : ''}`}
       >
         <div className="mirella-quest-head">
           <div className="mirella-quest-badges">
             <span className={`mirella-q-pill is-${quest.slot}`}>
-              {quest.slot === 'flash'
-                ? '⚡ Pikaquest'
-                : quest.slot === 'daily'
-                  ? '☀ Päivittäinen'
-                  : quest.slot === 'weekly'
-                    ? '★ Viikkotehtävä'
-                    : '👑 Kuukausitehtävä'}
+              {quest.slot === 'global'
+                ? '🌍 Globaali · Nopein voittaa!'
+                : quest.slot === 'flash'
+                  ? '⚡ Pikaquest'
+                  : quest.slot === 'daily'
+                    ? '☀ Päivittäinen'
+                    : quest.slot === 'weekly'
+                      ? '★ Viikkotehtävä'
+                      : '👑 Kuukausitehtävä'}
             </span>
             {quest.isMirellaSpecial && (
-              <span className="mirella-q-pill is-special">✦ Mirellan erikoiskortti</span>
+              <span className="mirella-q-pill is-special">✦ Mirellan erikoiskokoelma</span>
             )}
-            {quest.reward.kind === 'mystery' && (
+            {reward?.kind === 'mystery' && (
               <span className="mirella-q-pill is-mystery">🔮 Mysteerikortti</span>
             )}
             {quest.claimed && <span className="mirella-q-pill is-done">✓ Suoritettu</span>}
           </div>
           <span className="mirella-q-timer">
-            {quest.slot === 'flash' ? `⏳ Aikaa ${leftText}` : `Uusiutuu ${leftText}`}
+            {quest.slot === 'global'
+              ? `Vaihtuu jos ei suoriteta: ${leftText}`
+              : quest.slot === 'flash'
+                ? `⏳ Aikaa ${leftText}`
+                : `Uusiutuu ${leftText}`}
           </span>
         </div>
 
@@ -567,17 +599,17 @@ export function MerchantQuests({
 
           <div className="mirella-quest-reward">
             <span className="mirella-q-section-label">Palkinto:</span>
-            {quest.reward.kind === 'item' && rewardItem ? (
+            {reward?.kind === 'item' && rewardItem ? (
               <div className="mirella-q-reward-card-wrap">
                 <div className="collectible item-card" {...equipmentCardPrint(rewardItem)}>
                   <EquipmentCardFace
                     item={rewardItem}
-                    state={quest.reward.fromMystery ? '🔮 Paljastui!' : quest.isMirellaSpecial ? '✦ Mirella' : rewardItem.slot === 'weapon' ? 'Ase' : 'Varuste'}
+                    state={reward.fromMystery ? '🔮 Paljastui!' : quest.isMirellaSpecial ? '✦ Mirella' : rewardItem.slot === 'weapon' ? 'Ase' : 'Varuste'}
                   />
                 </div>
               </div>
-            ) : quest.reward.kind === 'mystery' ? (
-              <div className="mirella-mystery-card" aria-label={quest.reward.label}>
+            ) : reward?.kind === 'mystery' ? (
+              <div className="mirella-mystery-card" aria-label={reward.label}>
                 <img
                   src={`${import.meta.env.BASE_URL}cards/nyx/usvavala/reverse.webp`}
                   alt=""
@@ -589,11 +621,11 @@ export function MerchantQuests({
                   <small>Rare – Legendary</small>
                 </div>
               </div>
-            ) : quest.reward.kind === 'pack' ? (
+            ) : reward?.kind === 'pack' ? (
               <div className="mirella-q-reward-pack">
-                <PackArt id={quest.reward.packId} />
-                <strong>{quest.reward.label}</strong>
-                <small>{packContents(quest.reward.packId)}</small>
+                <PackArt id={reward.packId} />
+                <strong>{reward.label}</strong>
+                <small>{packContents(reward.packId)}</small>
               </div>
             ) : null}
           </div>
@@ -615,19 +647,25 @@ export function MerchantQuests({
     <section className="merchant-quests">
       <div className="mirella-loyalty-bar">
         <div>
-          <strong>Mirellan tehtäväkirja</strong>
+          <strong>Mirellan suosio</strong>
           <small>
             {quests.specialUnlocked
-              ? `Mirellan luottamus ansaittu! Tehtävistä voi nyt ilmestyä Mirellan oman sarjan erikoiskortteja (Rare–Unique).`
-              : `Suorita ${Math.max(0, quests.specialUnlockTarget - quests.completedCount)} tehtävää lisää avataksesi mahdollisuuden Mirellan omiin erikoiskortteihin!`}
+              ? 'Olet ansainnut Mirellan suosion — sinulla on mahdollisuus päästä käsiksi Mirellan erikoiskokoelmaan (Rare–Unique)!'
+              : `Suorita ${Math.max(0, quests.specialUnlockTarget - quests.completedCount)} tehtävää lisää ansaitaksesi Mirellan suosion ja mahdollisuuden päästä käsiksi Mirellan erikoiskokoelmaan!`}
           </small>
         </div>
         <span className={`mirella-loyalty-pill${quests.specialUnlocked ? ' is-unlocked' : ''}`}>
           {quests.specialUnlocked
-            ? `✦ Luottamus auki · ${quests.completedCount} tehtävää`
-            : `Tehtäviä: ${quests.completedCount} / ${quests.specialUnlockTarget}`}
+            ? `✦ Mirellan suosio · ${quests.completedCount} tehtävää`
+            : `Mirellan suosio: ${quests.completedCount} / ${quests.specialUnlockTarget}`}
         </span>
       </div>
+
+      {quests.global && (
+        <div className="mirella-global-slot">
+          {renderQuestCard(quests.global)}
+        </div>
+      )}
 
       <div className="mirella-quests-grid">
         {quests.flash && renderQuestCard(quests.flash)}
@@ -677,7 +715,7 @@ export function AuctionHouse({
   const [sortBy, setSortBy] = useState<'newest' | 'cheapest' | 'expensive' | 'ending'>('newest')
   const [search, setSearch] = useState('')
   const [showOwnInBrowse, setShowOwnInBrowse] = useState(true)
-  const [logEventFilter, setLogEventFilter] = useState<'all' | 'sold' | 'listed' | 'bid'>('all')
+  const [logEventFilter, setLogEventFilter] = useState<'all' | 'sold' | 'listed' | 'bid' | 'cancelled'>('all')
   const [logSearch, setLogSearch] = useState('')
   const [sellCategory, setSellCategory] = useState<'all' | 'card' | 'gear' | 'pack'>('all')
   const [selection, setSelection] = useState('')
@@ -839,7 +877,7 @@ export function AuctionHouse({
             <h3 className="auction-wing-title">📜 Lokin suodattimet</h3>
             <div className="auction-log-controls">
               <nav className="auction-filters" aria-label="Tapahtumatyyppi">
-                {([['all', 'Kaikki'], ['sold', '💰 Myydyt'], ['listed', '🏷️ Listatut'], ['bid', '🔨 Tarjoukset']] as const).map(([id, label]) =>
+                {([['all', 'Kaikki'], ['sold', '💰 Myydyt'], ['listed', '🏷️ Listatut'], ['bid', '🔨 Tarjoukset'], ['cancelled', '↩️ Perutut']] as const).map(([id, label]) =>
                   <button type="button" key={id} aria-pressed={logEventFilter === id} onClick={() => setLogEventFilter(id)}>{label}</button>)}
               </nav>
               <nav className="auction-filters" aria-label="Tuoteryhmä lokissa">
@@ -870,7 +908,9 @@ export function AuctionHouse({
                     ? (entry.mode === 'auction' ? '🏆 Huutokauppa myyty' : '💰 Myyty')
                     : entry.event === 'bid'
                       ? '🔨 Tarjous'
-                      : (entry.mode === 'auction' ? '🔨 Huutokauppa avattu' : '🏷️ Listattu')
+                      : entry.event === 'cancelled'
+                        ? '↩️ Peruttu'
+                        : (entry.mode === 'auction' ? '🔨 Huutokauppa avattu' : '🏷️ Listattu')
                   const kindLabel = entry.itemKind === 'card'
                     ? `Hahmokortti${entry.tier !== undefined && tiers[entry.tier] ? ` · ${tiers[entry.tier].label}` : ''}`
                     : entry.itemKind === 'gear'
@@ -1151,7 +1191,11 @@ export function AuctionHouse({
               })}</div>
             ) : (
               <p className="auction-wing-hint">
-                {view === 'own' ? 'Sinulla ei ole tällä hetkellä aktiivisia myynti-ilmoituksia.' : 'Hakuehdoilla ei löytynyt aktiivisia myyntikohteita.'}
+                {view === 'own'
+                  ? 'Sinulla ei ole tällä hetkellä aktiivisia myynti-ilmoituksia.'
+                  : listings.length === 0
+                    ? 'Huutokaupassa ei ole tällä hetkellä aktiivisia myynti-ilmoituksia. (Lokissa näkyvät aiemmat listaukset on jo myyty tai peruttu.)'
+                    : 'Hakuehdoilla ei löytynyt aktiivisia myyntikohteita.'}
               </p>
             )}
           </aside>

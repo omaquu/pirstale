@@ -43,7 +43,7 @@ type EconomyResult = Action & Partial<SlotResult> & {
   costCoins?: number; grabbed?: boolean; reward?: { kind: 'coin' | 'usvavala' | 'weapons' | 'equipment'; packId?: string; label?: string; coins?: number } | null
   targetX?: number; targetZ?: number; boostMultiplier?: number; grabChancePercent?: number
   sectorIndex?: number; multiplier?: number; label?: string; shortLabel?: string; jackpot?: boolean; payoutCents?: number; betCoins?: number; payoutCoins?: number
-  rewardLabel?: string; questTitle?: string; isMirellaSpecial?: boolean; mysteryReveal?: boolean
+  rewardLabel?: string; questTitle?: string; isMirellaSpecial?: boolean; mysteryReveal?: boolean; globalWin?: boolean
 }
 type PlayerState = PracticeTable & {
   requestedProfile?: string
@@ -98,6 +98,7 @@ function resultText(result: EconomyResult) {
   if (result.kind === 'sell') return `Mirella osti kortin ${pack}. Sait ${gold(result.goldWon ?? 0)}.`
   if (result.kind === 'resale') return `${pack} lisättiin varastoosi.`
   if (result.kind === 'merchant_quest') {
+    if (result.globalWin) return `🌍 Voitit globaalin Mirellan haasteen nopeimpana! Palkinto (${result.rewardLabel ?? pack}) lisättiin varastoosi!`
     return result.mysteryReveal
       ? `🔮 Mysteerikortista paljastui: ${result.rewardLabel ?? pack}! Kortti lisättiin varastoosi.`
       : `Mirellan tehtävä suoritettu! Palkinto (${result.rewardLabel ?? pack}) lisättiin varastoosi.`
@@ -161,6 +162,11 @@ export default function PlayerHub() {
   // The loading screen stays until the scene has drawn and every file is in; then the intro glides in.
   const [casinoLoaded, setCasinoLoaded] = useState(false)
   const [tab, setTab] = useState(activeTab)
+  useEffect(() => {
+    if (tab !== 'market' || auctionVisible) return
+    const timer = window.setTimeout(() => setAuctionVisible(true), 650)
+    return () => clearTimeout(timer)
+  }, [tab, auctionVisible])
   const unreadLoot = useVaultNotice(state, save, tab === 'inventory' ? vaultShot : undefined)
   const activitySeenKey = `pirstale.activity.seen.${save.profile}`
   const [activitySeenAt, setActivitySeenAt] = useState<number>(() => {

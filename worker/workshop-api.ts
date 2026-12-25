@@ -95,7 +95,7 @@ type PackListing = { id: string; seller: string; sellerName?: string; packId: st
 type MarketLogEntry = {
   id: string
   at: number
-  event: 'listed' | 'bid' | 'sold'
+  event: 'listed' | 'bid' | 'sold' | 'cancelled'
   mode: 'buy_now' | 'auction'
   itemKind: 'card' | 'gear' | 'pack'
   packId: string

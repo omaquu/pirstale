@@ -541,6 +541,28 @@
   font-weight: 800;
 }
 
+.mirella-global-slot {
+  margin-bottom: 14px;
+}
+
+.mirella-quest-card.is-global {
+  border: 2px solid rgba(255, 198, 92, 0.85);
+  background: linear-gradient(155deg, rgba(64, 18, 36, 0.94), rgba(32, 16, 44, 0.96) 52%, rgba(18, 12, 26, 0.98));
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.68), 0 0 28px rgba(255, 178, 72, 0.26);
+}
+
+.mirella-quest-card.is-global.is-global-cooldown {
+  border-color: rgba(232, 188, 102, 0.45);
+  opacity: 0.92;
+}
+
+.mirella-q-pill.is-global {
+  background: linear-gradient(135deg, #c8324c, #d48c24);
+  border: 1px solid rgba(255, 228, 154, 0.9);
+  color: #fff9e6;
+  box-shadow: 0 0 12px rgba(242, 168, 66, 0.42);
+}
+
 .mirella-quest-card.is-flash {
   border-color: rgba(110, 224, 255, 0.62);
   background: linear-gradient(165deg, rgba(18, 34, 48, 0.94), rgba(22, 16, 36, 0.96) 58%, rgba(14, 11, 22, 0.98));

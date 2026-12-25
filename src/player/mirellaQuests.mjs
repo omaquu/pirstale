@@ -17,6 +17,7 @@ export const MIRELLA_SET_IDS = [
 
 const HOUR_MS = 60 * 60 * 1000
 const WEEK_MS = 7 * dayMs
+export const GLOBAL_QUEST_MAX_AGE_MS = 30 * dayMs
 // Epoch offset so weekly reset lands on Monday 00:00 UTC (1970-01-01 was Thursday = +3 days)
 const WEEK_OFFSET_MS = 3 * dayMs
 
@@ -88,6 +89,12 @@ const QUESTLINE_NAMES = {
     'Mirellan salainen vaihtokauppa',
     'Takahuoneen kultainen sopimus',
     'Luottoasiakkaan erikoispyyntö',
+  ],
+  global: [
+    'Pirstalen Suuri Kilpajuoksu',
+    'Mirellan Maailmanlaajuinen Kutsu',
+    'Aarreholvin Ensimmäinen Lunastaja',
+    'Usvavalan Suuri Varustekeräys',
   ],
 }
 
@@ -684,10 +691,147 @@ function buildMonthlyQuest(month, seed, pools) {
 }
 
 /**
- * Builds the player's current Flash (1h), Daily, Weekly, and Monthly Mirella quests
+ * Builds a single high-difficulty Global Race Quest (first player across the server to deliver wins!).
+ * Requires heavy Common/Uncommon/Rare/Epic card sink; rewards Legendary, 3-4x Usvavala packs, or Mirella exclusive.
+ */
+export function buildGlobalMirellaQuest(seq, now, seedOverride = '') {
+  const pools = poolsByTier()
+  const seed = seedOverride || `global:${seq}:${Math.floor(now / dayMs)}`
+  const roll = qHash(`${seed}:g-roll`) % 100
+
+  const commons = pickDistinct(pools.common, 2, `${seed}:gc`)
+  const uncommons = pickDistinct(pools.uncommon, 2, `${seed}:gu`)
+  const rares = pickDistinct(pools.rare, 2, `${seed}:gr`)
+  const epicReq = pickDistinct(pools.epic, 1, `${seed}:ge`)[0]
+
+  const hero = pickOne(QUEST_HEROES, `${seed}:ghero`)
+  const hero2 = pickOne(QUEST_HEROES.filter((h) => h !== hero), `${seed}:ghero2`)
+  const loreLines = [
+    `Koko Pirstalen puoti on hälytystilassa! ${hero} ja ${hero2} avaavat muinaisen aarreholvin — nopein pelaaja, joka toimittaa tämän valtavan tilauksen, vie koko palkinnon!`,
+    `Harvinainen maailmanlaajuinen kilpajuoksu: keräsin holviini yhden ainoan huippupalkinnon. Ensimmäinen seikkailija, joka tuo pyydetyt kortit tiskille, saa sen omakseen!`,
+    `Usvasataman suurin huutokuulutus on julki! Vain yksi nopein keräilijä ehtii toimittaa nämä kortit ennen muita ja lunastaa Mirellan pääpalkinnon.`,
+  ]
+
+  let reward
+  let isMirellaSpecial = false
+  let requirements = [
+    { itemId: commons[0].id, count: 10 },
+    { itemId: commons[1].id, count: 8 },
+    { itemId: uncommons[0].id, count: 6 },
+    { itemId: uncommons[1].id, count: 5 },
+    { itemId: rares[0].id, count: 3 },
+    { itemId: rares[1].id, count: 2 },
+    ...(epicReq ? [{ itemId: epicReq.id, count: 1 }] : []),
+  ]
+
+  if (roll < 35) {
+    const rewardItem = pickDistinct(pools.legendary, 1, `${seed}:gleg`)[0]
+    reward = {
+      kind: 'item',
+      itemId: rewardItem.id,
+      tier: 'legendary',
+      label: rewardItem.label,
+    }
+  } else if (roll < 70) {
+    const packCount = 3 + (qHash(`${seed}:gpackcnt`) % 2) // 3 or 4 Usvavala packs
+    reward = {
+      kind: 'pack',
+      packId: 'usvavala',
+      count: packCount,
+      label: `${packCount}× Usvavala-korttipakka`,
+    }
+  } else {
+    // 30% Mirella exclusive treasure (Epic, Legendary, or Unique!)
+    const highMirella = MIRELLA_SET_IDS
+      .map((id) => allConsumables.find((c) => c.id === id))
+      .filter((item) => item && ['epic', 'legendary', 'unique'].includes(itemTier(item.id).tier))
+    const rewardItem = pickOne(highMirella, `${seed}:gmir`)
+    isMirellaSpecial = true
+    reward = {
+      kind: 'item',
+      itemId: rewardItem.id,
+      tier: itemTier(rewardItem.id).tier,
+      label: rewardItem.label,
+    }
+    if (itemTier(rewardItem.id).tier === 'unique' && epicReq) {
+      requirements = requirements.map((r) => (r.itemId === epicReq.id ? { ...r, count: 2 } : r))
+    }
+  }
+
+  return {
+    id: `mirella-global-${seq}-${qHash(seed).toString(36).slice(0, 6)}`,
+    seq,
+    slot: 'global',
+    status: 'active',
+    isMirellaSpecial,
+    title: pickOne(QUESTLINE_NAMES.global, `${seed}:gtitle`),
+    description: pickOne(loreLines, `${seed}:glore`),
+    createdAt: now,
+    expiresAt: now + GLOBAL_QUEST_MAX_AGE_MS,
+    requirements,
+    reward,
+  }
+}
+
+/**
+ * Picks a dynamic cooldown (1 day, 3 days, 7 days, 14 days, or 30 days) until the next global quest spawns.
+ */
+export function pickGlobalQuestCooldownMs(seed) {
+  const r = qHash(`${seed}:g-cd`) % 100
+  if (r < 25) return 1 * dayMs
+  if (r < 45) return 3 * dayMs
+  if (r < 70) return 7 * dayMs
+  if (r < 85) return 14 * dayMs
+  return 30 * dayMs
+}
+
+/**
+ * Ensures the shared table-level Global Mirella Quest is initialized, auto-rotated if unclaimed for 30 days,
+ * or respawned once its dynamic cooldown has elapsed.
+ */
+export function ensureGlobalMirellaQuest(raw, now = Date.now()) {
+  if (!raw || typeof raw !== 'object') {
+    return { state: buildGlobalMirellaQuest(1, now), changed: true }
+  }
+  const seq = Math.max(1, Math.floor(Number(raw.seq) || 1))
+  if (raw.status === 'active') {
+    const expiresAt = Number(raw.expiresAt) || ((Number(raw.createdAt) || now) + GLOBAL_QUEST_MAX_AGE_MS)
+    if (now >= expiresAt) {
+      return { state: buildGlobalMirellaQuest(seq + 1, now), changed: true }
+    }
+    return { state: { ...raw, seq, expiresAt }, changed: false }
+  }
+  if (raw.status === 'cooldown') {
+    const nextAt = Number(raw.nextAt) || now
+    if (now >= nextAt) {
+      return { state: buildGlobalMirellaQuest(seq + 1, now), changed: true }
+    }
+    return { state: raw, changed: false }
+  }
+  return { state: buildGlobalMirellaQuest(seq + 1, now), changed: true }
+}
+
+export function completeGlobalMirellaQuest(activeQuest, winnerName, now = Date.now(), seedSuffix = '') {
+  const cooldownMs = pickGlobalQuestCooldownMs(`${activeQuest.id}:${now}:${seedSuffix}`)
+  return {
+    id: activeQuest.id,
+    seq: activeQuest.seq,
+    slot: 'global',
+    status: 'cooldown',
+    nextAt: now + cooldownMs,
+    cooldownDays: Math.round(cooldownMs / dayMs),
+    lastWinnerName: winnerName || 'Seikkailija',
+    lastWinnerAt: now,
+    lastRewardLabel: activeQuest.reward?.label ?? 'Palkinto',
+    lastQuestTitle: activeQuest.title ?? 'Globaali haaste',
+  }
+}
+
+/**
+ * Builds the player's current Flash (1h), Daily, Weekly, Monthly, and shared Global Mirella quests
  * with live stock progress, dynamic lore, and claim status.
  */
-export function buildMirellaQuests(profileKey, now, rawQuestState, gearStock = {}, ownedItemIds = new Set()) {
+export function buildMirellaQuests(profileKey, now, rawQuestState, gearStock = {}, ownedItemIds = new Set(), rawGlobalQuest = null) {
   const state = normalizeMerchantQuestsState(rawQuestState)
   const hour = questHourIndex(now)
   const day = questDayIndex(now)
@@ -753,12 +897,45 @@ export function buildMirellaQuests(profileKey, now, rawQuestState, gearStock = {
     }
   }
 
+  const enrichGlobal = () => {
+    const { state: g } = ensureGlobalMirellaQuest(rawGlobalQuest, now)
+    if (g.status !== 'active') {
+      return {
+        ...g,
+        claimed: true,
+        canClaim: false,
+        resetsAt: g.nextAt,
+        requirements: [],
+      }
+    }
+    const enrichedReqs = (g.requirements ?? []).map((req) => {
+      const meta = allConsumables.find((c) => c.id === req.itemId)
+      const owned = Math.max(0, Math.floor(Number(gearStock?.[req.itemId] ?? 0)))
+      return {
+        itemId: req.itemId,
+        label: meta?.label ?? req.itemId,
+        tier: itemTier(req.itemId).tier,
+        count: req.count,
+        owned,
+        satisfied: owned >= req.count,
+      }
+    })
+    return {
+      ...g,
+      claimed: false,
+      canClaim: enrichedReqs.every((r) => r.satisfied),
+      resetsAt: g.expiresAt,
+      requirements: enrichedReqs,
+    }
+  }
+
   return {
     completedCount: state.completedCount,
     specialUnlocked,
     specialUnlockTarget: MIRELLA_SPECIAL_UNLOCK_COUNT,
     specialChancePercent: MIRELLA_SPECIAL_CHANCE_PERCENT,
     monthlySpecialChancePercent: MIRELLA_MONTHLY_SPECIAL_CHANCE_PERCENT,
+    global: enrichGlobal(),
     flash: makeSlot('flash'),
     daily: makeSlot('daily'),
     weekly: makeSlot('weekly'),

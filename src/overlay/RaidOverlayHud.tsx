@@ -1,5 +1,5 @@
 import { reconcileHudOrder } from './raidHudOrder.mjs'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
 import { artPath, type BossKind, type Card } from '../cards/card'
 import {
   faceSize,
@@ -803,11 +803,17 @@ export function BossCard25D({
   config?: Pick<RaidOverlayHudConfig, 'bossCardAnchor' | 'bossCardOffsetX' | 'bossCardOffsetY' | 'bossCardScale'>
 }) {
   const frameRef = useRef<HTMLCanvasElement>(null)
+  const cardRef = useRef<HTMLDivElement>(null)
+  const motionRef = useRef({ x: 0, y: 0, frame: 0 })
+  const lastAngleRef = useRef(0.22)
   const spec = useMemo(() => ({ ...getBossCardSpec(bossId, bossName), name: bossName || getBossCardSpec(bossId).name }), [bossId, bossName])
   const [portraitFailed, setPortraitFailed] = useState<string | null>(null)
   const [slamPhase, setSlamPhase] = useState<'waiting' | 'slamming' | 'settled'>('slamming')
   const [slamKey, setSlamKey] = useState(1)
   const [timedSkillActive, setTimedSkillActive] = useState(true)
+  const [pointerActive, setPointerActive] = useState(false)
+
+  useEffect(() => () => cancelAnimationFrame(motionRef.current.frame), [])
 
   useEffect(() => {
     if (!activeBossSkill) {
@@ -835,6 +841,58 @@ export function BossCard25D({
     () => (isDead || !timedSkillActive ? -1 : matchActiveBossSkillIndex(spec, activeBossSkill)),
     [spec, activeBossSkill, isDead, timedSkillActive],
   )
+
+  function paintBossTilt(dx: number, dy: number) {
+    motionRef.current.x = dx
+    motionRef.current.y = dy
+    const el = cardRef.current
+    if (!el) return
+    el.style.setProperty('--boss-tilt-x', `${(-dy * 18).toFixed(2)}deg`)
+    el.style.setProperty('--boss-tilt-y', `${(dx * 22).toFixed(2)}deg`)
+    el.style.setProperty('--boss-pan-x', `${(dx * 12).toFixed(2)}px`)
+    el.style.setProperty('--boss-pan-y', `${(dy * 9).toFixed(2)}px`)
+    el.style.setProperty('--card-light-x', `${(50 + dx * 92).toFixed(1)}%`)
+    el.style.setProperty('--card-light-y', `${(40 + dy * 72).toFixed(1)}%`)
+    el.style.setProperty('--holo-pos-x', `${(50 + dx * 85).toFixed(1)}%`)
+    el.style.setProperty('--holo-pos-y', `${(50 + dy * 85).toFixed(1)}%`)
+    el.style.setProperty('--holo-angle', `${(118 + dx * 68 - dy * 36).toFixed(1)}deg`)
+    const nextAngle = Math.round((0.22 + dx * 1.4 - dy * 0.6) * 12) / 12
+    if (!isDead && lastAngleRef.current !== nextAngle) {
+      lastAngleRef.current = nextAngle
+      const ctx = frameRef.current?.getContext('2d')
+      if (ctx) {
+        paintBossCardFace(ctx, spec, bossHp, bossMaxHp, bossResistances, bossWeaknesses, activeSkillIndex, nextAngle)
+      }
+    }
+  }
+
+  function handleBossPointerMove(e: ReactPointerEvent<HTMLDivElement>) {
+    if (isDead || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    cancelAnimationFrame(motionRef.current.frame)
+    if (!pointerActive) setPointerActive(true)
+    const rect = e.currentTarget.getBoundingClientRect()
+    if (rect.width <= 0 || rect.height <= 0) return
+    paintBossTilt((e.clientX - rect.left) / rect.width - 0.5, (e.clientY - rect.top) / rect.height - 0.5)
+  }
+
+  function handleBossPointerLeave() {
+    const m = motionRef.current
+    cancelAnimationFrame(m.frame)
+    const { x, y } = m
+    const start = performance.now()
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+    function step(now: number) {
+      const t = reduced ? 1 : Math.min(1, (now - start) / 620)
+      const w = (1 - t) ** 3
+      paintBossTilt(x * w, y * w)
+      if (t < 1) {
+        m.frame = requestAnimationFrame(step)
+      } else {
+        setPointerActive(false)
+      }
+    }
+    m.frame = requestAnimationFrame(step)
+  }
 
   // Sync Boss Card arrival to the exact end of the boss's 3D entrance animation!
   useEffect(() => {
@@ -893,7 +951,6 @@ export function BossCard25D({
 
   const hpVal = isDead ? 0 : Math.max(0, Math.round(bossHp))
   const maxVal = Math.max(1, Math.round(bossMaxHp))
-  const hpPct = Math.max(0, Math.min(100, (hpVal / maxVal) * 100))
   const hasPortrait = Boolean(spec.portraitUrl && portraitFailed !== spec.portraitUrl)
 
   const cardVars = {
@@ -908,18 +965,22 @@ export function BossCard25D({
     <div className={config ? 'raid-hud-anchor' : 'raid-gallery-card'} style={posStyle}>
       <div
         key={`boss-slam-${slamKey}`}
-        className={`raid-boss-card-shell${slamPhase === 'slamming' ? ' is-boss-slamming' : ''}`}
+        className={`raid-boss-card-shell${slamPhase === 'slamming' ? ' is-boss-slamming' : ''}${!config ? ' is-interactive-pbr' : ''}`}
         role="region"
         aria-label={`${spec.name}: ${hpVal}/${maxVal} HP`}
       >
         {slamPhase === 'slamming' && <div className="raid-slam-shockwave is-red" aria-hidden="true" />}
         <div
+          ref={cardRef}
           data-skill={spec.skills[activeSkillIndex]?.name}
           data-boss={spec.id}
           className={`raid-card25d raid-boss-card25d${isDead ? ' is-torn' : ''}${
             activeSkillIndex >= 0 ? ' is-boss-acting' : ''
-          }`}
+          }${pointerActive ? ' is-pointer-tilting' : ''}`}
           style={cardVars}
+          onPointerMove={!config ? handleBossPointerMove : undefined}
+          onPointerLeave={!config ? handleBossPointerLeave : undefined}
+          onPointerCancel={!config ? handleBossPointerLeave : undefined}
         >
           <div className="raid-card25d-tilt">
             {!isDead && <div className="raid-card25d-edge is-red-edge" aria-hidden="true" />}
@@ -968,6 +1029,10 @@ export function BossCard25D({
                   aria-hidden="true"
                 />
 
+                {/* PBR holographic foil + specular Fresnel metallic sheen */}
+                <LegendaryFoil />
+                <div className="raid-boss-holo-pbr" aria-hidden="true" />
+                <div className="raid-boss-pbr-specular" aria-hidden="true" />
 
                 <svg className="raid-crimson-trace" viewBox="0 0 512 720" aria-hidden="true">
                   <rect x="8" y="8" width="496" height="704" rx="19" pathLength="100" />
@@ -979,17 +1044,6 @@ export function BossCard25D({
                     {spec.skills[activeSkillIndex].name}
                   </span>
                 )}
-
-                <div className="raid-real-live-strip">
-                  <div className="raid-mini-hp-bar raid-boss-mini-hp">
-                    <div className="raid-card-hp-track">
-                      <div className="raid-boss-mini-hp-fill" style={{ width: `${hpPct}%` }} />
-                    </div>
-                    <span className="raid-mini-hp-text">
-                      {hpVal}/{maxVal} HP
-                    </span>
-                  </div>
-                </div>
               </div>
             )}
           </div>

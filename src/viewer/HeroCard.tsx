@@ -405,21 +405,28 @@ export function MiniHeroCard({
   disabled,
   onSelect,
   illustration,
+  showSlotHotspots = false,
 }: {
   card: Card
   active: boolean
   disabled: boolean
   onSelect?: () => void
   illustration?: string
+  showSlotHotspots?: boolean
 }) {
   const panelRef = useRef<HTMLCanvasElement>(null)
   const wearRef = useRef<HTMLCanvasElement>(null)
   const btnRef = useRef<HTMLButtonElement>(null)
   const lastAngle = useRef(0)
   const motion = useRef({ x: 0, y: 0, frame: 0 })
+  const [hoveredSlot, setHoveredSlot] = useState<number | null>(null)
   const { scratchWear, curlWear, isBroken } = cardWearLevels(card.condition)
   const wearSeed = cardWearSeed(card.wearId)
   const wornPrint = card.condition.repairingRounds === 0 && (isBroken || curlWear > .04)
+  const resolvedSlotCards: (AttachedCardItem | null)[] = card.attachedSlots ?? [null, null, null, null, null, null]
+  const activePreviewItem = hoveredSlot !== null ? resolvedSlotCards[hoveredSlot] ?? null : null
+  const hoveredSlotType = hoveredSlot === null ? null : cardSlots[hoveredSlot]
+  const hoveredSlotLocked = hoveredSlot !== null && hoveredSlot > (card.maxGearSlots ?? 5)
 
   useEffect(() => () => cancelAnimationFrame(motion.current.frame), [])
 
@@ -457,7 +464,7 @@ export function MiniHeroCard({
     }
   }
 
-  function handleMove(event: PointerEvent<HTMLButtonElement>) {
+  function handleMove(event: PointerEvent<HTMLElement>) {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
     cancelAnimationFrame(motion.current.frame)
     const rect = event.currentTarget.getBoundingClientRect()
@@ -465,6 +472,7 @@ export function MiniHeroCard({
   }
 
   function handleLeave() {
+    setHoveredSlot(null)
     const m = motion.current
     cancelAnimationFrame(m.frame)
     const { x, y } = m
@@ -479,8 +487,14 @@ export function MiniHeroCard({
     m.frame = requestAnimationFrame(step)
   }
 
+  const realEquipItem = activePreviewItem ? allConsumables.find((c) => c.id === activePreviewItem.id) ?? null : null
+
   return (
-    <div className="item-card-wrap">
+    <div
+      className={`item-card-wrap${showSlotHotspots ? ' has-mini-hotspots' : ''}`}
+      onPointerMove={showSlotHotspots ? handleMove : undefined}
+      onPointerLeave={showSlotHotspots ? handleLeave : undefined}
+    >
       <button
         ref={btnRef}
         type="button"
@@ -490,8 +504,8 @@ export function MiniHeroCard({
         aria-pressed={active}
         title={`${card.name} · ${card.tierLabel}${active ? ' (Käytössä)' : disabled ? '' : ' - klikkaa valitaksesi'}`}
         aria-label={`${card.name} · ${card.tierLabel}${isBroken ? card.condition.hp === 0 ? ' · Kaatunut' : ' · Hajonnut' : ''}`}
-        onPointerMove={handleMove}
-        onPointerLeave={handleLeave}
+        onPointerMove={!showSlotHotspots ? handleMove : undefined}
+        onPointerLeave={!showSlotHotspots ? handleLeave : undefined}
         onBlur={handleLeave}
         onClick={onSelect}
       >
@@ -521,6 +535,73 @@ export function MiniHeroCard({
         </div>
         {active && <span className="mini-hero-active-pill">Käytössä</span>}
       </button>
+
+      {showSlotHotspots && (
+        <div className="slot-square-hotspots mini-slot-hotspots" aria-label="Kiinnitetyt varustepaikat">
+          {[0, 1, 2, 3, 4, 5].map((idx) => {
+            const locked = idx > (card.maxGearSlots ?? 5)
+            const item = resolvedSlotCards[idx] ?? null
+            const { x, y, size } = cardSlotRect(idx)
+            const geometry = placement({ x, y, width: size, height: size })
+            return (
+              <span
+                key={idx}
+                className={`slot-hotspot${hoveredSlot === idx ? ' active' : ''}${locked ? ' locked' : ''}`}
+                style={geometry}
+                aria-label={item
+                  ? `${item.slotLabel}: ${item.label}`
+                  : `${slotLabels[cardSlots[idx]]}: ${locked ? `vaatii ${tiers[slotRequirements[cardSlots[idx]]].label}` : 'tyhjä'}`}
+                onPointerEnter={() => setHoveredSlot(idx)}
+                onPointerLeave={() => setHoveredSlot((cur) => (cur === idx ? null : cur))}
+              />
+            )
+          })}
+        </div>
+      )}
+
+      {showSlotHotspots && hoveredSlot !== null && (
+        <div className="single-slot-popover mini-slot-popover" role="tooltip">
+          {realEquipItem && activePreviewItem ? (
+            <div className="collectible item-card single-real-equip-card" {...equipmentCardPrint(realEquipItem)}>
+              <EquipmentCardFace item={realEquipItem} state={activePreviewItem.slotLabel} />
+            </div>
+          ) : activePreviewItem ? (
+            <div
+              className="single-card-preview"
+              data-grade={activePreviewItem.grade}
+              style={{
+                '--slice-col': activePreviewItem.color,
+                '--stock': stockBackground(activePreviewItem.grade, 0, activePreviewItem.tierLabel.toLowerCase()),
+              } as CSSProperties}
+            >
+              <div className="scp-top">
+                <span>{activePreviewItem.slotLabel}</span>
+                <em style={{ color: activePreviewItem.color }}>{activePreviewItem.tierLabel}</em>
+              </div>
+              <strong className="scp-name">{activePreviewItem.label}</strong>
+              <div className="scp-art">
+                <img src={equipmentArt(activePreviewItem.image, activePreviewItem.id)} alt="" />
+              </div>
+              <div className="scp-stats">{activePreviewItem.summary}</div>
+              {activePreviewItem.lore && <p className="scp-lore">{activePreviewItem.lore}</p>}
+            </div>
+          ) : hoveredSlotLocked ? (
+            <div className="single-slot-empty locked">
+              <strong>{hoveredSlotType && slotLabels[hoveredSlotType]} · Lukittu</strong>
+              <span>{hoveredSlotType && `Vaatii ${tiers[slotRequirements[hoveredSlotType]].label}-hahmon tai päivityksen.`}</span>
+            </div>
+          ) : (
+            <div className="single-slot-empty">
+              <strong>{hoveredSlotType && slotLabels[hoveredSlotType]} · Tyhjä</strong>
+              <span>
+                {hoveredSlot === 0
+                  ? 'Ei asekorttia kiinnitettynä.'
+                  : 'Ei varustekorttia kiinnitettynä.'}
+              </span>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   )
 }

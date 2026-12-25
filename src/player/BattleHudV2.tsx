@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { assembleCard, type BattleQueuedAction, type PracticeTable, type RaidRound, type RoundSlot } from '../cards/card'
+import { assembleCard, type BattleQueuedAction, type Card, type PracticeTable, type RaidRound, type RoundSlot } from '../cards/card'
 import {
   allConsumables,
   canEquipSlot,
@@ -311,7 +311,7 @@ export function BattleHudV2({
   const [drawerSlot, setDrawerSlot] = useState('all')
   const [drawerOnlyOpen, setDrawerOnlyOpen] = useState(false)
   const [pendingEquip, setPendingEquip] = useState<EquipmentItem | null>(null)
-  const [inspectHeroId, setInspectHeroId] = useState<string | null>(null)
+  const [inspectedCard, setInspectedCard] = useState<{ card: Card; isOwn: boolean; ownerName?: string } | null>(null)
   const [inspectBossCard, setInspectBossCard] = useState(false)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
@@ -728,28 +728,77 @@ export function BattleHudV2({
     }
   }
 
-  // Spotlight slot for Battle mode: prefer next upcoming actor, else currently acting, else first living slot
-  const spotlightSlot = useMemo(() => {
-    if (!round || !round.slots.length) return null
-    const id = liveBattle?.nextActorId ?? liveBattle?.activeActorId ?? round.slots[0]?.id
-    return round.slots.find((s) => s.id === id) ?? round.slots[0] ?? null
-  }, [round, liveBattle?.nextActorId, liveBattle?.activeActorId])
+  // Ordered OTHER participants for Battle mode:
+  // [0] -> currently acting / next up other player (displayed right above left buttons)
+  // [1..] -> upcoming queue cards (displayed in Viuhka or overlapping Rivi to the left of left buttons)
+  const orderedOtherSlots = useMemo(() => {
+    if (!round || !round.slots.length) return [] as RoundSlot[]
+    const others = round.slots.filter((s) => s.id !== state?.ownSlotId)
+    if (others.length <= 1) return others
+    const byId = new Map(others.map((s) => [s.id, s]))
+    const result: RoundSlot[] = []
+    const seen = new Set<string>()
+    const pushIf = (id: string | null | undefined) => {
+      if (!id || seen.has(id)) return
+      const s = byId.get(id)
+      if (!s) return
+      seen.add(id)
+      result.push(s)
+    }
+    const isAlive = (s: RoundSlot) => (liveBattle?.slotViews.get(s.id)?.hp ?? s.startHp) > 0
 
-  const spotlightIsNext = Boolean(spotlightSlot && liveBattle?.nextActorId === spotlightSlot.id && battling)
-  const spotlightIsCurrent = Boolean(spotlightSlot && !spotlightIsNext && liveBattle?.activeActorId === spotlightSlot.id && battling)
+    if (battling && liveBattle?.activeActorId) {
+      const act = byId.get(liveBattle.activeActorId)
+      if (act && isAlive(act)) pushIf(act.id)
+    }
+    if (battling && liveBattle?.nextActorId) {
+      const nxt = byId.get(liveBattle.nextActorId)
+      if (nxt && isAlive(nxt)) pushIf(nxt.id)
+    }
+    if (battling) {
+      for (const ev of round.timeline) {
+        if (ev.atMs <= elapsed) continue
+        if (ev.kind === 'charge' && ev.slotId && byId.has(ev.slotId)) {
+          const s = byId.get(ev.slotId)!
+          if (isAlive(s)) pushIf(s.id)
+        }
+      }
+    }
+    for (const s of others) {
+      if (isAlive(s)) pushIf(s.id)
+    }
+    for (const s of others) {
+      pushIf(s.id)
+    }
+    return result
+  }, [round, state?.ownSlotId, battling, liveBattle, elapsed])
+
+  const otherTurnSlot = orderedOtherSlots[0] ?? null
+  const upcomingQueueSlots = orderedOtherSlots.slice(1)
 
   const ownBattleView = ownSlot ? liveBattle?.slotViews.get(ownSlot.id) : undefined
-  const ownBattleCard = useMemo(
-    () => (ownSlot ? assembleCard(ownSlot.draft, ownSlot.condition) : activeCard),
-    [ownSlot, activeCard],
-  )
+  const ownBattleCard = useMemo(() => {
+    if (ownSlot) {
+      const base = assembleCard(ownSlot.draft, ownSlot.condition)
+      return {
+        ...base,
+        condition: {
+          ...base.condition,
+          hp: ownBattleView?.hp ?? ownSlot.startHp,
+          maximum: ownSlot.maxHp,
+          ult: ownBattleView?.ult ?? ownSlot.startUlt,
+        },
+      }
+    }
+    return activeCard
+  }, [ownSlot, ownBattleView?.hp, ownBattleView?.ult, activeCard])
   const ownBasicSkill = ownBattleCard
     ? skillLabelFor(ownSlot?.draft.weapon ?? activeDraft?.weapon, ownBattleCard.stats.element, false, ownBattleCard.name, true)
     : 'Perusisku'
   const ownHasHeal = Boolean(ownBattleCard && (ownBattleCard.stats.heal > 0 || ownBattleCard.ultimateSummary.toLowerCase().includes('parant')))
   const ownLiveUlt = ownBattleView?.ult ?? ownSlot?.startUlt ?? activeCondition?.ult ?? 0
+  const canPickBattleAction = Boolean(ownInRound && (recruiting || battling) && !actionBusy)
 
-  const inspectedRow = inspectHeroId ? heroes.find((h) => h.hero.id === inspectHeroId) : null
   const personalChests = state?.personalChests ?? 0
   const showStarterCta = !requiresLogin && state && heroes.length === 0 && state.starterChestClaimed === false
   const ownLogCount = useMemo(() => allLogEntries.filter((e) => e.isOwn).length, [allLogEntries])
@@ -1235,171 +1284,215 @@ export function BattleHudV2({
             </div>
           )}
 
-          {/* Next-Turn Spotlight & Browser Skill Selector (Battle Mode) */}
-          {deckMode === 'battle' && round && round.slots.length > 0 && (
-            <div className="v2-battle-top-bar">
-              {spotlightSlot && (() => {
-                const lv = liveBattle?.slotViews.get(spotlightSlot.id)
-                const spHp = lv?.hp ?? spotlightSlot.startHp
-                const spUlt = lv?.ult ?? spotlightSlot.startUlt
-                const spPrint = assembleCard(spotlightSlot.draft, spotlightSlot.condition)
-                const spSkill = skillLabelFor(spotlightSlot.draft.weapon, spPrint.stats.element, false, spPrint.name, true)
+          {/* Main Ornate Gold-Bordered Dock (fixed column widths -> zero button shift between Omat & Battle!) */}
+          <div className={`v2-dock-bar ${deckMode === 'battle' ? 'is-battle-mode' : 'is-own-mode'}`}>
+            {/* Left Actions + Battle Mode Side Cards (Active Other Turn Above + Upcoming Queue to Left) */}
+            <div className="v2-dock-col is-left">
+              {/* Battle Mode: Active/Next Other Participant Card right ABOVE the left buttons */}
+              {deckMode === 'battle' && otherTurnSlot && (() => {
+                const lv = liveBattle?.slotViews.get(otherTurnSlot.id)
+                const liveHp = lv?.hp ?? otherTurnSlot.startHp
+                const liveUlt = lv?.ult ?? otherTurnSlot.startUlt
+                const isTurn = liveBattle?.activeActorId === otherTurnSlot.id && battling
+                const isNext = liveBattle?.nextActorId === otherTurnSlot.id && battling
+                const basePrint = assembleCard(otherTurnSlot.draft, otherTurnSlot.condition)
+                const liveCard: Card = {
+                  ...basePrint,
+                  condition: { ...basePrint.condition, hp: liveHp, maximum: otherTurnSlot.maxHp, ult: liveUlt },
+                }
+                const owner = slotPlayerName(otherTurnSlot)
                 return (
-                  <div className="v2-spotlight-card">
-                    <div className="v2-spotlight-mini">
-                      <MiniHeroCard
-                        card={{ ...spPrint, condition: { ...spPrint.condition, hp: spHp, maximum: spotlightSlot.maxHp, ult: spUlt } }}
-                        active={false}
-                        disabled
-                      />
-                    </div>
-                    <div className="v2-spotlight-info">
-                      <div className="v2-spotlight-head">
-                        <span className={`v2-spotlight-tag ${spotlightIsNext ? 'is-next' : 'is-now'}`}>
-                          {spotlightIsNext ? '⏭ SEURAAVANA VUOROSSA' : spotlightIsCurrent ? '⚡ VUOROSSA NYT' : '🎴 PÖYDÄLLÄ'}
-                        </span>
-                        <strong>{spPrint.name}</strong>
-                        <span className="v2-spotlight-owner">👤 {slotPlayerName(spotlightSlot)}</span>
-                      </div>
-                      <div className="v2-spotlight-skills">
-                        <span>⚔ <b>{spSkill}</b> ({spPrint.stats.attack} hyökk)</span>
-                        {spPrint.hasUltimate && (
-                          <span>⚡ <b>{spPrint.ultimateName}</b> · {spUlt}% — {spPrint.ultimateSummary}</span>
+                  <div className="v2-battle-left-turn-stage">
+                    <div
+                      className={`v2-battle-card is-turn-stage ${isTurn ? 'is-turn' : ''} ${isNext ? 'is-next' : ''} ${liveHp <= 0 ? 'is-ko' : ''}`}
+                      role="button"
+                      tabIndex={0}
+                      title={`Klikkaa tarkastellaksesi: ${slotDisplayName(otherTurnSlot)}`}
+                      onClick={() => setInspectedCard({ card: liveCard, isOwn: false, ownerName: owner })}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault()
+                          setInspectedCard({ card: liveCard, isOwn: false, ownerName: owner })
+                        }
+                      }}
+                    >
+                      <span className={`v2-turn-badge ${isTurn ? '' : 'is-next'}`}>
+                        {isTurn ? '⚡ VUOROSSA' : isNext ? '⏭ SEURAAVA' : '🎴 LIITTOLAINEN'}
+                      </span>
+                      <StatusBadgesRow statuses={lv?.statuses ?? []} />
+                      <MiniHeroCard card={liveCard} active={false} disabled showSlotHotspots />
+                      <div className="v2-battle-card-bars">
+                        <div className="v2-mini-hp"><i style={{ width: `${Math.max(0, Math.min(100, (liveHp / Math.max(1, otherTurnSlot.maxHp)) * 100))}%` }} /></div>
+                        {liveCard.hasUltimate && (
+                          <div className="v2-mini-ult"><i style={{ width: `${Math.max(0, Math.min(100, liveUlt))}%` }} /></div>
                         )}
                       </div>
-                      <StatusBadgesRow statuses={lv?.statuses ?? []} />
+                      <span className="v2-battle-player-name" title={slotDisplayName(otherTurnSlot)}>
+                        👤 {owner}
+                      </span>
                     </div>
                   </div>
                 )
               })()}
 
-              {/* Browser player next-turn action choice */}
-              {ownInRound && (recruiting || battling) && (
-                <div className="v2-skill-chooser" role="group" aria-label="Valitse seuraava toimintosi">
-                  <span className="v2-skill-chooser-label">Seuraava vuorosi:</span>
-                  <button
-                    type="button"
-                    className={`v2-skill-btn ${selectedAction === 'auto' ? 'is-chosen' : ''}`}
-                    disabled={actionBusy}
-                    onClick={() => void chooseBattleAction('auto')}
-                    title="Pelaa automaattisesti jos et valitse"
+              {/* Battle Mode: Upcoming Turn Queue Cards to the LEFT of the left buttons (Viuhka or Overlapping Rivi) */}
+              {deckMode === 'battle' && upcomingQueueSlots.length > 0 && (
+                <div className="v2-battle-queue-side" aria-label="Seuraavana vuorossa olevat kortit">
+                  <div
+                    className={`v2-battle-queue-strip ${battleLayout === 'fan' ? 'is-fan' : 'is-row'}`}
+                    data-count={upcomingQueueSlots.length}
                   >
-                    🤖 Auto
-                  </button>
+                    {upcomingQueueSlots.map((slot, idx) => {
+                      const lv = liveBattle?.slotViews.get(slot.id)
+                      const liveHp = lv?.hp ?? slot.startHp
+                      const liveUlt = lv?.ult ?? slot.startUlt
+                      const isNext = liveBattle?.nextActorId === slot.id && battling
+                      const basePrint = assembleCard(slot.draft, slot.condition)
+                      const liveCard: Card = {
+                        ...basePrint,
+                        condition: { ...basePrint.condition, hp: liveHp, maximum: slot.maxHp, ult: liveUlt },
+                      }
+                      const owner = slotPlayerName(slot)
+                      const mid = (upcomingQueueSlots.length - 1) / 2
+                      const fanTilt = battleLayout === 'fan' ? (idx - mid) * 3.4 : 0
+                      const fanDrop = battleLayout === 'fan' ? Math.abs(idx - mid) * 4 : 0
+                      return (
+                        <div
+                          key={slot.id}
+                          className={`v2-battle-queue-card ${isNext ? 'is-next' : ''} ${liveHp <= 0 ? 'is-ko' : ''}`}
+                          style={battleLayout === 'fan' ? { transform: `rotate(${fanTilt.toFixed(1)}deg) translateY(${fanDrop.toFixed(0)}px)` } : undefined}
+                          role="button"
+                          tabIndex={0}
+                          title={`Klikkaa tarkastellaksesi: ${slotDisplayName(slot)}`}
+                          onClick={() => setInspectedCard({ card: liveCard, isOwn: false, ownerName: owner })}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault()
+                              setInspectedCard({ card: liveCard, isOwn: false, ownerName: owner })
+                            }
+                          }}
+                        >
+                          {isNext && <span className="v2-turn-badge is-next">SEURAAVA</span>}
+                          <StatusBadgesRow statuses={lv?.statuses ?? []} />
+                          <MiniHeroCard card={liveCard} active={false} disabled showSlotHotspots />
+                          <div className="v2-battle-card-bars">
+                            <div className="v2-mini-hp"><i style={{ width: `${Math.max(0, Math.min(100, (liveHp / Math.max(1, slot.maxHp)) * 100))}%` }} /></div>
+                            {liveCard.hasUltimate && (
+                              <div className="v2-mini-ult"><i style={{ width: `${Math.max(0, Math.min(100, liveUlt))}%` }} /></div>
+                            )}
+                          </div>
+                          <span className="v2-battle-player-name" title={slotDisplayName(slot)}>
+                            {owner}
+                          </span>
+                        </div>
+                      )
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Row 1 Left: Omat = Jonota/Liity + AUTO wing | Battle = Perusisku + AUTO Action wing */}
+              {deckMode === 'own' ? (
+                <div className="v2-dock-split-row">
+                  {state?.ownQueuePosition ? (
+                    <button type="button" className="v2-dock-btn is-primary" disabled={busy} onClick={() => void cancelQueue()}>
+                      <span>⏳ Jonossa (#{state.ownQueuePosition}) · Peru</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="v2-dock-btn is-primary"
+                      disabled={busy || !connected || requiresLogin || !activeDraft || retired || inRepairShop}
+                      onClick={() => void joinRound(false)}
+                    >
+                      <span>
+                        {ownInRound && recruiting
+                          ? 'Päivitä kortti kierrokselle'
+                          : recruiting
+                            ? 'Lähetä kortti raidiin'
+                            : 'Jonota seuraavaan bossiin'}
+                      </span>
+                    </button>
+                  )}
+
                   <button
                     type="button"
-                    className={`v2-skill-btn ${selectedAction === 'attack' ? 'is-chosen' : ''}`}
-                    disabled={actionBusy}
+                    className={`v2-dock-wing v2-dock-auto-wing ${autoSend ? 'is-on' : ''}`}
+                    aria-pressed={autoSend}
+                    aria-label={autoSend ? 'Autoliittyminen päällä' : 'Autoliittyminen pois päältä'}
+                    title={autoSend ? 'Autoliittyminen PÄÄLLÄ — klikkaa sammuttaaksesi' : 'Autoliittyminen POIS — klikkaa kytkeäksesi päälle'}
+                    disabled={requiresLogin || !activeDraft}
+                    onClick={() => {
+                      const next = !autoSend
+                      setAutoSend(next)
+                      setNotice(next ? '⟳ Autoliittyminen kytketty päälle.' : 'Autoliittyminen pois päältä.')
+                    }}
+                  >
+                    <span className="v2-wing-ico" aria-hidden="true">⟳</span>
+                    <small>AUTO</small>
+                  </button>
+                </div>
+              ) : (
+                <div className="v2-dock-split-row">
+                  <button
+                    type="button"
+                    className={`v2-dock-btn ${selectedAction === 'attack' ? 'is-selected' : ''}`}
+                    disabled={!canPickBattleAction}
+                    title={ownInRound ? `Tee perusisku (${ownBasicSkill}) ja säästä Ultimate` : 'Liity raidiin valitaksesi taistelutoimintoja'}
                     onClick={() => void chooseBattleAction('attack')}
-                    title={`Tee perusisku (${ownBasicSkill}) ja säästä Ultimate`}
                   >
-                    ⚔ {ownBasicSkill}
+                    <span>⚔ {ownBasicSkill}</span>
                   </button>
-                  {ownBattleCard?.hasUltimate && (
-                    <button
-                      type="button"
-                      className={`v2-skill-btn ${selectedAction === 'ultimate' ? 'is-chosen' : ''} ${ownLiveUlt >= 100 ? 'is-ult-ready' : ''}`}
-                      disabled={actionBusy}
-                      onClick={() => void chooseBattleAction('ultimate')}
-                      title={`${ownBattleCard.ultimateName}: ${ownBattleCard.ultimateSummary}`}
-                    >
-                      ⚡ {ownBattleCard.ultimateName} ({ownLiveUlt}%)
-                    </button>
-                  )}
-                  {ownHasHeal && (
-                    <button
-                      type="button"
-                      className={`v2-skill-btn ${selectedAction === 'heal' ? 'is-chosen' : ''}`}
-                      disabled={actionBusy}
-                      onClick={() => void chooseBattleAction('heal')}
-                      title="Paranna heikoimmassa kunnossa olevaa liittolaista"
-                    >
-                      💚 Parannus
-                    </button>
-                  )}
+
                   <button
                     type="button"
-                    className={`v2-skill-btn ${selectedAction === 'guard' ? 'is-chosen' : ''}`}
-                    disabled={actionBusy}
-                    onClick={() => void chooseBattleAction('guard')}
-                    title="Nosta kilpeä ja puolustusta seuraavaksi vuoroksi"
+                    className={`v2-dock-wing v2-dock-auto-wing ${selectedAction === 'auto' ? 'is-on' : ''}`}
+                    aria-pressed={selectedAction === 'auto'}
+                    aria-label="Automaattinen vuoro"
+                    title="🤖 Pelaa seuraava vuoro automaattisesti"
+                    disabled={!canPickBattleAction}
+                    onClick={() => void chooseBattleAction('auto')}
                   >
-                    🛡 Puolustus
-                  </button>
-                  <button
-                    type="button"
-                    className={`v2-skill-btn ${selectedAction === 'buff' ? 'is-chosen' : ''}`}
-                    disabled={actionBusy}
-                    onClick={() => void chooseBattleAction('buff')}
-                    title="Anna koko ryhmälle +4 Hyökkäys ja +6% Kritti"
-                  >
-                    ✨ Buffi
+                    <span className="v2-wing-ico" aria-hidden="true">🤖</span>
+                    <small>AUTO</small>
                   </button>
                 </div>
               )}
-            </div>
-          )}
 
-          {/* Main Ornate Gold-Bordered Dock */}
-          <div className="v2-dock-bar">
-            {/* Left Actions */}
-            <div className="v2-dock-col is-left">
-              <div className="v2-dock-split-row">
-                {state?.ownQueuePosition ? (
-                  <button type="button" className="v2-dock-btn is-primary" disabled={busy} onClick={() => void cancelQueue()}>
-                    <span>⏳ Jonossa (#{state.ownQueuePosition}) · Peru</span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    className="v2-dock-btn is-primary"
-                    disabled={busy || !connected || requiresLogin || !activeDraft || retired || inRepairShop}
-                    onClick={() => void joinRound(false)}
-                  >
-                    <span>
-                      {ownInRound && recruiting
-                        ? 'Päivitä kortti kierrokselle'
-                        : recruiting
-                          ? 'Lähetä kortti raidiin'
-                          : 'Jonota seuraavaan bossiin'}
-                    </span>
-                  </button>
-                )}
-
+              {/* Row 2 Left: Omat = Korjaa kortti | Battle = Ultimate */}
+              {deckMode === 'own' ? (
                 <button
                   type="button"
-                  className={`v2-dock-wing v2-dock-auto-wing ${autoSend ? 'is-on' : ''}`}
-                  aria-pressed={autoSend}
-                  aria-label={autoSend ? 'Autoliittyminen päällä' : 'Autoliittyminen pois päältä'}
-                  title={autoSend ? 'Autoliittyminen PÄÄLLÄ — klikkaa sammuttaaksesi' : 'Autoliittyminen POIS — klikkaa kytkeäksesi päälle'}
-                  disabled={requiresLogin || !activeDraft}
-                  onClick={() => {
-                    const next = !autoSend
-                    setAutoSend(next)
-                    setNotice(next ? '⟳ Autoliittyminen kytketty päälle.' : 'Autoliittyminen pois päältä.')
-                  }}
+                  className={`v2-dock-btn ${drawer === 'repair' ? 'is-selected' : ''}`}
+                  disabled={!activeHeroRow || requiresLogin}
+                  onClick={() => setDrawer((d) => (d === 'repair' ? null : 'repair'))}
                 >
-                  <span className="v2-wing-ico" aria-hidden="true">⟳</span>
-                  <small>AUTO</small>
+                  <span>🔧 Korjaa kortti {needsRepair ? `(${spent})` : ''}</span>
                 </button>
-              </div>
+              ) : (
+                <button
+                  type="button"
+                  className={`v2-dock-btn ${selectedAction === 'ultimate' ? 'is-selected' : ''} ${ownBattleCard?.hasUltimate && ownLiveUlt >= 100 ? 'is-ult-ready-btn' : ''}`}
+                  disabled={!canPickBattleAction || !ownBattleCard?.hasUltimate}
+                  title={ownBattleCard?.hasUltimate ? `${ownBattleCard.ultimateName}: ${ownBattleCard.ultimateSummary}` : 'Tällä kortilla ei ole Ultimatea'}
+                  onClick={() => void chooseBattleAction('ultimate')}
+                >
+                  <span>⚡ {ownBattleCard?.hasUltimate ? ownBattleCard.ultimateName : 'Ei Ultimatea'}</span>
+                  {ownBattleCard?.hasUltimate && <em>{ownLiveUlt}%</em>}
+                </button>
+              )}
 
-              <button
-                type="button"
-                className={`v2-dock-btn ${drawer === 'repair' ? 'is-selected' : ''}`}
-                disabled={!activeHeroRow || requiresLogin}
-                onClick={() => setDrawer((d) => (d === 'repair' ? null : 'repair'))}
-              >
-                <span>🔧 Korjaa kortti {needsRepair ? `(${spent})` : ''}</span>
-              </button>
-
+              {/* Row 3 Left (FIXED IN PLACE across Omat & Battle!): Omat/Battle + VIUHKA/RIVI wing */}
               <div className="v2-dock-split-row">
                 <button
                   type="button"
                   className={`v2-dock-btn v2-dock-mode-btn ${deckMode === 'battle' ? 'is-selected' : ''}`}
                   aria-pressed={deckMode === 'battle'}
                   title={deckMode === 'own' ? 'Vaihda Battle-näkymään' : 'Vaihda Omat-näkymään'}
-                  onClick={() => setDeckMode((m) => (m === 'own' ? 'battle' : 'own'))}
+                  onClick={() => {
+                    setDrawer(null)
+                    setDeckMode((m) => (m === 'own' ? 'battle' : 'own'))
+                  }}
                 >
                   <span>{deckMode === 'own' ? `★ Omat (${favoriteHeroes.length}/${favoriteLimit})` : `⚔ Battle (${round?.slots.length ?? 0})`}</span>
                   <em>{deckMode === 'own' ? `⇄ Battle${round?.slots.length ? ` ${round.slots.length}` : ''}` : '⇄ Omat'}</em>
@@ -1419,7 +1512,7 @@ export function BattleHudV2({
               </div>
             </div>
 
-            {/* Center Card Hand (Omat = Favorites max 6 / Battle = Party Fan or Row) */}
+            {/* Center Card Hand (Omat = Favorites max 6 / Battle = YOUR OWN CARD LARGE IN CENTER!) */}
             <div className="v2-dock-hand">
               {deckMode === 'own' ? (
                 showStarterCta ? (
@@ -1454,7 +1547,7 @@ export function BattleHudV2({
                           className={`v2-fan-card ${isActive ? 'is-active' : ''}`}
                           style={battleLayout === 'fan' && !isActive ? { transform: `rotate(${tilt.toFixed(1)}deg) translateY(${drop.toFixed(0)}px)` } : undefined}
                           onClick={() => {
-                            if (isActive) setInspectHeroId(row.hero.id)
+                            if (isActive) setInspectedCard({ card: printed, isOwn: true })
                             else void selectHero(row.hero.id)
                           }}
                           role="button"
@@ -1462,7 +1555,7 @@ export function BattleHudV2({
                           onKeyDown={(e) => {
                             if (e.key === 'Enter' || e.key === ' ') {
                               e.preventDefault()
-                              if (isActive) setInspectHeroId(row.hero.id)
+                              if (isActive) setInspectedCard({ card: printed, isOwn: true })
                               else void selectHero(row.hero.id)
                             }
                           }}
@@ -1470,96 +1563,159 @@ export function BattleHudV2({
                         >
                           {isActive && ownInRound && <span className="v2-card-badge">PÖYDÄLLÄ</span>}
                           {isActive && <span className="v2-edge-active-tag">Käytössä</span>}
-                          <MiniHeroCard card={printed} active={false} disabled={false} />
+                          <MiniHeroCard card={printed} active={false} disabled={false} showSlotHotspots />
                         </div>
                       )
                     })}
                   </div>
                 )
               ) : (
-                /* Battle Party Cards: Fan OR Row view + Player Name + Buffs/Debuffs */
-                round && round.slots.length > 0 ? (
-                  <div className={`v2-battle-strip ${battleLayout === 'fan' ? 'is-fan' : 'is-row'}`} data-count={round.slots.length}>
-                    {round.slots.map((slot, idx) => {
-                      const lv = liveBattle?.slotViews.get(slot.id)
-                      const liveHp = lv?.hp ?? slot.startHp
-                      const liveUlt = lv?.ult ?? slot.startUlt
-                      const isTurn = liveBattle?.activeActorId === slot.id && battling
-                      const isNext = liveBattle?.nextActorId === slot.id && battling
-                      const isOwn = slot.id === state?.ownSlotId
-                      const basePrint = assembleCard(slot.draft, slot.condition)
-                      const liveCard = {
-                        ...basePrint,
-                        condition: { ...basePrint.condition, hp: liveHp, maximum: slot.maxHp, ult: liveUlt },
-                      }
-                      const mid = (round.slots.length - 1) / 2
-                      const fanTilt = battleLayout === 'fan' ? (idx - mid) * 2.8 : 0
-                      const fanDrop = battleLayout === 'fan' ? Math.abs(idx - mid) * 4 : 0
-                      return (
-                        <div
-                          key={slot.id}
-                          className={`v2-battle-card ${isNext ? 'is-next' : ''} ${isTurn ? 'is-turn' : ''} ${isOwn ? 'is-own' : ''} ${liveHp <= 0 ? 'is-ko' : ''}`}
-                          style={battleLayout === 'fan' && !isNext && !isTurn ? { transform: `rotate(${fanTilt.toFixed(1)}deg) translateY(${fanDrop.toFixed(0)}px)` } : undefined}
-                        >
-                          {isNext ? (
-                            <span className="v2-turn-badge is-next">SEURAAVA</span>
-                          ) : isTurn ? (
-                            <span className="v2-turn-badge">VUOROSSA</span>
-                          ) : null}
-                          <StatusBadgesRow statuses={lv?.statuses ?? []} />
-                          <MiniHeroCard card={liveCard} active={false} disabled />
-                          <div className="v2-battle-card-bars">
-                            <div className="v2-mini-hp"><i style={{ width: `${Math.max(0, Math.min(100, (liveHp / Math.max(1, slot.maxHp)) * 100))}%` }} /></div>
-                            {liveCard.hasUltimate && (
-                              <div className="v2-mini-ult"><i style={{ width: `${Math.max(0, Math.min(100, liveUlt))}%` }} /></div>
-                            )}
-                          </div>
-                          <span className="v2-battle-player-name" title={slotDisplayName(slot)}>
-                            {slotPlayerName(slot)}
-                          </span>
+                /* Battle Mode Center: YOUR OWN CARD LARGE IN THE CENTER */
+                ownBattleCard ? (() => {
+                  const ownIsTurn = Boolean(ownSlot && liveBattle?.activeActorId === ownSlot.id && battling)
+                  const ownIsNext = Boolean(ownSlot && liveBattle?.nextActorId === ownSlot.id && battling)
+                  const ownHp = ownBattleView?.hp ?? ownSlot?.startHp ?? ownBattleCard.condition.hp
+                  const ownMaxHp = ownSlot?.maxHp ?? ownBattleCard.condition.maximum
+                  const ownKo = ownSlot ? ownHp <= 0 : false
+                  return (
+                    <div
+                      className={`v2-battle-own-center ${ownIsTurn ? 'is-turn' : ''} ${ownIsNext ? 'is-next' : ''} ${ownKo ? 'is-ko' : ''}`}
+                      role="button"
+                      tabIndex={0}
+                      title={`Klikkaa tarkastellaksesi omaa korttiasi: ${ownBattleCard.name}`}
+                      onClick={() => setInspectedCard({ card: ownBattleCard, isOwn: true })}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault()
+                          setInspectedCard({ card: ownBattleCard, isOwn: true })
+                        }
+                      }}
+                    >
+                      {ownIsTurn ? (
+                        <span className="v2-turn-badge">⚡ SINUN VUOROSI</span>
+                      ) : ownIsNext ? (
+                        <span className="v2-turn-badge is-next">⏭ SEURAAVANA VUOROSSA</span>
+                      ) : ownInRound ? (
+                        <span className="v2-card-badge">OMA KORTTI · PÖYDÄLLÄ</span>
+                      ) : (
+                        <span className="v2-card-badge">OMA KORTTI</span>
+                      )}
+                      <StatusBadgesRow statuses={ownBattleView?.statuses ?? []} />
+                      <MiniHeroCard card={ownBattleCard} active={false} disabled={false} showSlotHotspots />
+                      {ownSlot && (
+                        <div className="v2-battle-card-bars">
+                          <div className="v2-mini-hp"><i style={{ width: `${Math.max(0, Math.min(100, (ownHp / Math.max(1, ownMaxHp)) * 100))}%` }} /></div>
+                          {ownBattleCard.hasUltimate && (
+                            <div className="v2-mini-ult"><i style={{ width: `${Math.max(0, Math.min(100, ownLiveUlt))}%` }} /></div>
+                          )}
                         </div>
-                      )
-                    })}
-                  </div>
-                ) : (
+                      )}
+                    </div>
+                  )
+                })() : (
                   <div className="v2-hand-empty">
-                    <strong>Pöytä on tyhjä</strong>
-                    <small>Liity taisteluun Omat-välilehdeltä</small>
+                    <strong>Ei omaa korttia taistelussa</strong>
+                    <small>Valitse kortti Omat-tilasta ja liity raidiin</small>
                   </div>
                 )
               )}
             </div>
 
-            {/* Right Actions */}
+            {/* Right Actions + Battle Mode Boss Card Directly Above Right Buttons */}
             <div className="v2-dock-col is-right">
-              <button
-                type="button"
-                className={`v2-dock-btn ${drawer === 'weapons' ? 'is-selected' : ''}`}
-                disabled={requiresLogin || !activeDraft}
-                onClick={() => setDrawer((d) => (d === 'weapons' ? null : 'weapons'))}
-              >
-                <span>⚔ Asekortit</span>
-                {availableWeapons.length > 0 && <em>{availableWeapons.length}</em>}
-              </button>
-              <button
-                type="button"
-                className={`v2-dock-btn ${drawer === 'gear' ? 'is-selected' : ''}`}
-                disabled={requiresLogin || !activeDraft}
-                onClick={() => setDrawer((d) => (d === 'gear' ? null : 'gear'))}
-              >
-                <span>🛡 Varustekortit</span>
-                {availableGear.length > 0 && <em>{availableGear.length}</em>}
-              </button>
-              <button
-                type="button"
-                className={`v2-dock-btn ${personalChests > 0 ? 'is-chest' : 'is-chest-empty'}`}
-                disabled={busy || requiresLogin || personalChests <= 0}
-                title={personalChests > 0 ? `Avaa ${personalChests} henkilökohtaista arkkua` : 'Ei avaamattomia arkkuja (0/3)'}
-                onClick={() => void openChests()}
-              >
-                <span>🎁 {personalChests > 1 ? 'Avaa arkut' : 'Avaa arkku'}</span>
-                <em>{personalChests}/3</em>
-              </button>
+              {deckMode === 'battle' && showBossCard && round && (
+                <div className="v2-battle-right-boss-stage">
+                  <div
+                    className="v2-battle-boss-slot"
+                    role="button"
+                    tabIndex={0}
+                    title={`Klikkaa avataksesi bossikortti isona: ${round.bossName}`}
+                    onClick={() => setInspectBossCard(true)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault()
+                        setInspectBossCard(true)
+                      }
+                    }}
+                  >
+                    <BossCard25D
+                      bossId={round.bossId}
+                      bossName={round.bossName}
+                      bossHp={bossHp}
+                      bossMaxHp={bossMaxHp}
+                      bossResistances={round.bossResistances ?? []}
+                      bossWeaknesses={round.bossWeaknesses ?? []}
+                      chestMode={Boolean(rewarding && round.winner === 'party')}
+                      activeBossSkill={activeBossAction?.skill}
+                      activeBossSkillAt={activeBossAction?.at}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {deckMode === 'own' ? (
+                <>
+                  <button
+                    type="button"
+                    className={`v2-dock-btn ${drawer === 'weapons' ? 'is-selected' : ''}`}
+                    disabled={requiresLogin || !activeDraft}
+                    onClick={() => setDrawer((d) => (d === 'weapons' ? null : 'weapons'))}
+                  >
+                    <span>⚔ Asekortit</span>
+                    {availableWeapons.length > 0 && <em>{availableWeapons.length}</em>}
+                  </button>
+                  <button
+                    type="button"
+                    className={`v2-dock-btn ${drawer === 'gear' ? 'is-selected' : ''}`}
+                    disabled={requiresLogin || !activeDraft}
+                    onClick={() => setDrawer((d) => (d === 'gear' ? null : 'gear'))}
+                  >
+                    <span>🛡 Varustekortit</span>
+                    {availableGear.length > 0 && <em>{availableGear.length}</em>}
+                  </button>
+                  <button
+                    type="button"
+                    className={`v2-dock-btn ${personalChests > 0 ? 'is-chest' : 'is-chest-empty'}`}
+                    disabled={busy || requiresLogin || personalChests <= 0}
+                    title={personalChests > 0 ? `Avaa ${personalChests} henkilökohtaista arkkua` : 'Ei avaamattomia arkkuja (0/3)'}
+                    onClick={() => void openChests()}
+                  >
+                    <span>🎁 {personalChests > 1 ? 'Avaa arkut' : 'Avaa arkku'}</span>
+                    <em>{personalChests}/3</em>
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className={`v2-dock-btn ${selectedAction === 'guard' ? 'is-selected' : ''}`}
+                    disabled={!canPickBattleAction}
+                    title="Nosta kilpeä ja puolustusta seuraavaksi vuoroksi"
+                    onClick={() => void chooseBattleAction('guard')}
+                  >
+                    <span>🛡 Puolustus</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`v2-dock-btn ${selectedAction === 'buff' ? 'is-selected' : ''}`}
+                    disabled={!canPickBattleAction}
+                    title="Anna koko ryhmälle +4 Hyökkäys ja +6% Kritti"
+                    onClick={() => void chooseBattleAction('buff')}
+                  >
+                    <span>✨ Buffi</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`v2-dock-btn ${selectedAction === 'heal' ? 'is-selected' : ''} ${!ownHasHeal ? 'is-chest-empty' : ''}`}
+                    disabled={!canPickBattleAction || !ownHasHeal}
+                    title={ownHasHeal ? 'Paranna heikoimmassa kunnossa olevaa liittolaista' : 'Tällä kortilla ei ole parannustaitoa'}
+                    onClick={() => void chooseBattleAction('heal')}
+                  >
+                    <span>💚 Parannus</span>
+                    {!ownHasHeal && <em>—</em>}
+                  </button>
+                </>
+              )}
             </div>
           </div>
         </section>
@@ -1727,22 +1883,27 @@ export function BattleHudV2({
         </div>
       )}
 
-      {/* FULL HERO CARD INSPECT LIGHTBOX */}
-      {inspectedRow && (
+      {/* FULL HERO CARD INSPECT LIGHTBOX (Own & Other Players' Cards — Extra Large!) */}
+      {inspectedCard && (
         <div
           className="v2-inspect-backdrop"
           role="dialog"
           aria-modal="true"
-          aria-label={inspectedRow.hero.name}
-          onClick={(e) => { if (e.target === e.currentTarget) setInspectHeroId(null) }}
+          aria-label={inspectedCard.card.name}
+          onClick={(e) => { if (e.target === e.currentTarget) setInspectedCard(null) }}
         >
           <div className="v2-inspect-shell">
-            <HeroCard card={assembleCard(inspectedRow.draft, inspectedRow.condition)} fusion={0} target={inspectRef} />
+            {inspectedCard.ownerName && (
+              <div className="v2-inspect-owner-pill">👤 {inspectedCard.ownerName}</div>
+            )}
+            <HeroCard card={inspectedCard.card} fusion={0} target={inspectRef} />
             <div className="v2-inspect-actions">
-              <button type="button" className="v2-btn-gold" onClick={() => { setInspectHeroId(null); onGoTo('workshop') }}>
-                ✎ Muokkaa Korttipajassa
-              </button>
-              <button type="button" className="v2-btn-obsidian" onClick={() => setInspectHeroId(null)}>
+              {inspectedCard.isOwn && (
+                <button type="button" className="v2-btn-gold" onClick={() => { setInspectedCard(null); onGoTo('workshop') }}>
+                  ✎ Muokkaa Korttipajassa
+                </button>
+              )}
+              <button type="button" className="v2-btn-obsidian" onClick={() => setInspectedCard(null)}>
                 Sulje
               </button>
             </div>

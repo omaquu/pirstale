@@ -17,8 +17,6 @@ export type ChatMessage = {
 
 const CHANNELS: { id: ChatChannel; label: string }[] = [
   { id: 'general', label: 'Yleinen' },
-  { id: 'guild', label: 'Kilta' },
-  { id: 'party', label: 'Ryhmä' },
 ]
 
 function formatTime(ts: number): string {

@@ -33,6 +33,7 @@ export type BossCardSpec = {
 
   emblem: string
   artAccent: [string, string, string]
+  lore: string
   skills: BossSkillEntry[]
 }
 
@@ -77,6 +78,7 @@ export const BOSS_CARD_SPECS: Record<string, BossCardSpec> = {
     ],
     gold: raidBosses.kela.goldReward, dropMult: raidBosses.kela.equipDropMult, difficultyStars: 4,
     background: 'cyber', emblem: '✕', artAccent: ['#0c182f', '#224571', '#ff5964'],
+    lore: 'Loputon jono, puuttuva liite ja punainen leimasin — yksikään sankari ei selviä ilman kolmea selvityspyyntöä.',
     skills: [
       { name: kelaCombat.hylkays.label, summary: `Yksi kohde · ${kelaCombat.hylkays.baseDamage} perusvahinkoa`, matchKeys: ['hylkays', 'hylätty'] },
       { name: kelaCombat.hakemusrumba.label, summary: `Kaikki · seuraavan vuoron vahinko −${Math.round(100 * (1 - kelaCombat.hakemusrumba.damageFactor))} %`, matchKeys: ['hakemusrumba', 'liite puuttuu'] },
@@ -100,6 +102,7 @@ export const BOSS_CARD_SPECS: Record<string, BossCardSpec> = {
 
     emblem: '🐙',
     artAccent: ['#2b070e', '#6d1222', '#ff5964'],
+    lore: 'Muinaisten myrskyjen meripeto, joka nousee syvyyksistä vasta kun laivat ovat unohtaneet pelätä pimeää vettä.',
     skills: [
       { name: 'Vesisuihku', summary: 'Suuntautunut painesuihku kohteeseen', matchKeys: ['attack', 'vesisuihku', 'suihku'] },
       { name: 'Purema', summary: 'Raskas lähihyökkäys eturivin pelaajaan', matchKeys: ['bite', 'purema'] },
@@ -124,6 +127,7 @@ export const BOSS_CARD_SPECS: Record<string, BossCardSpec> = {
 
     emblem: '🕷',
     artAccent: ['#2b070e', '#681122', '#ff5964'],
+    lore: 'Kehrää varjoista seittiä, josta ei kuulu huutoa — vain hiljainen rapina ennen myrkkypuremaa.',
     skills: [
       { name: 'Seittilaukaus', summary: 'Sitoo seittiin · iskuvahinko −40% (2k)', matchKeys: ['shot', 'spider_web', 'seittilaukaus', 'seitti'] },
       { name: 'Myrkkypurema', summary: 'Raskas purema + myrkky (2k)', matchKeys: ['bite', 'spider_bite', 'myrkkypurema', 'purema'] },
@@ -147,6 +151,7 @@ export const BOSS_CARD_SPECS: Record<string, BossCardSpec> = {
 
     emblem: '💀',
     artAccent: ['#28070d', '#5c101e', '#ff5964'],
+    lore: 'Unohdetun valtakunnan luurankokuningas, joka kantaa kaatuneiden sotureiden kilpiä omana haarniskanaan.',
     skills: [
       { name: 'Kiertävät pääkallot', summary: 'Kallot kiertävät kohteita ja osuvat', matchKeys: ['skulls', 'pääkallot', 'kallo'] },
       { name: 'Kilpiluusto', summary: 'Saa 33% max-HP imukilven', matchKeys: ['shield', 'kilpiluusto'] },
@@ -170,6 +175,7 @@ export const BOSS_CARD_SPECS: Record<string, BossCardSpec> = {
     background: 'cyber',
     emblem: '🏎',
     artAccent: ['#2d0610', '#780e24', '#ff3b5c'],
+    lore: 'Punainen skanneri vilkkuu pimeässä, renkaat ulvovat asvaltilla ja tekoäly on laskenut tappiosi jo kolme kierrosta etukäteen.',
     skills: [
       { name: 'Kaksoisrynnäkkö', summary: 'Osuu 2 vierekkäiseen + tainnutus', matchKeys: ['ram', 'rynnäkkö', 'kaksois'] },
       { name: 'Droonin savupommi', summary: 'Sokeuttaa 3 hahmoa (30% huti)', matchKeys: ['smoke', 'savupommi', 'drooni'] },
@@ -193,6 +199,7 @@ export const BOSS_CARD_SPECS: Record<string, BossCardSpec> = {
     background: 'sunset',
     emblem: '🪱',
     artAccent: ['#2f090b', '#7a1919', '#ff5952'],
+    lore: 'Dyynien alla liukuva muinainen kolossi. Jos maa alkaa täristä jalkojesi alla, on jo liian myöhäistä juosta.',
     skills: [
       { name: 'Maanjäristys (3× AoE)', summary: 'Sukeltaa ja tärisyttää 3× koko ryhmää', matchKeys: ['burrow_quake', 'maanjäristys', 'järistys'] },
       { name: 'Ilmasyöksy (4 kohd.)', summary: 'Pidentyy ja lässähtää 4 pelaajan päälle', matchKeys: ['sky_dive', 'dive', 'ilmasyöksy', 'syöksy'] },
@@ -215,6 +222,7 @@ export const BOSS_CARD_SPECS: Record<string, BossCardSpec> = {
     background: 'sunset',
     emblem: '🤠',
     artAccent: ['#2c080b', '#75151c', '#ff5959'],
+    lore: 'Hattu silmillä, sormi liipaisimella — legenda kertoo, että varjo kaatuu vasta sen jälkeen kun kuusi laukausta on jo ammuttu.',
     skills: [
       { name: 'Pikaveto (3 laukausta)', summary: 'Ampuu nopeasti 3 pelaajaa peräkkäin', matchKeys: ['quick_draw', 'pikaveto'] },
       { name: 'Tuplalaukaus (2 · Stun)', summary: 'Kaksi revolveria + stun 2 kierrosta', matchKeys: ['twin_stun', 'tuplalaukaus'] },
@@ -239,6 +247,7 @@ export const BOSS_CARD_SPECS: Record<string, BossCardSpec> = {
 
     emblem: '🦇',
     artAccent: ['#290509', '#6e0d19', '#ff4757'],
+    lore: 'Karmiininpunaisen yön valtiatar, jonka terälehdet lupaavat ikuista voimaa mutta sitovat jokaisen uhrin verikahleisiin.',
     skills: [
       { name: 'Veriterälehdet (AoE)', summary: 'Veriset terälehdet satavat kaikille', matchKeys: ['petals', 'veriterälehdet', 'terälehd'] },
       { name: 'Verikahleet (Linkki)', summary: '2 pelaajaa jakavat 50% vahingosta', matchKeys: ['chains', 'verikahleet', 'kahle'] },
@@ -262,6 +271,7 @@ export const BOSS_CARD_SPECS: Record<string, BossCardSpec> = {
     background: 'cyber',
     emblem: '🦖',
     artAccent: ['#2b070e', '#6d1220', '#ff5464'],
+    lore: 'Sinisen atomihehkun ympäröimä hirviöiden kuningas — sen karjaisu repii taivaan auki ennen kuin yksikään sankari ehtii väistää.',
     skills: [
       { name: 'Atomisäde (4 kohd.)', summary: 'Sininen atomilaser 4 pelaajan yli', matchKeys: ['atomic_breath', 'laser', 'atomisäde'] },
       { name: 'Jättitallaus (3 · Stun)', summary: 'Asfalttiaalto tainnuttaa 3 pelaajaa', matchKeys: ['stomp', 'tallaus', 'jättitallaus'] },
@@ -285,6 +295,7 @@ export const BOSS_CARD_SPECS: Record<string, BossCardSpec> = {
     background: 'forest',
     emblem: '🎩',
     artAccent: ['#2b080e', '#6f1322', '#ff5964'],
+    lore: 'Silinteri vinossa, piippu sauhuten ja haulikko olalla — seikkailunhaluinen laakson isä ei peräänny edes Mörön edessä.',
     skills: [
       { name: 'Haulikon Laukaus (3)', summary: 'Leveä hauliparvi enintään 3 pelaajaan', matchKeys: ['shotgun', 'haulikko', 'haulikon'] },
       { name: 'Mörön Tulo (AoE · Jää)', summary: 'Mörkö liukuu pöydän halki jäädyttäen', matchKeys: ['groke', 'mörkö', 'mörön'] },
@@ -308,6 +319,7 @@ export const BOSS_CARD_SPECS: Record<string, BossCardSpec> = {
     background: 'cyber',
     emblem: '⌨',
     artAccent: ['#2a070d', '#6e121f', '#ff5464'],
+    lore: 'Kolme päivää unta vailla, energiajuomatölkit pinossa ja raidijohtajan mikrofoni punaisella — älä koskaan seiso tulessa.',
     skills: [
       { name: 'Näppäimistömurska (3)', summary: 'RGB-näppäimistö tainnuttaa 3 pelaajaa', matchKeys: ['keyboard', 'näppäimistö', 'smash'] },
       { name: 'Energiajuomalätäkkö', summary: 'AoE-lätäkkö · vahinko −25% (2k)', matchKeys: ['energy_spill', 'energia', 'lätäkkö'] },
@@ -332,6 +344,7 @@ export const BOSS_CARD_SPECS: Record<string, BossCardSpec> = {
 
     emblem: '🐂',
     artAccent: ['#2c080c', '#6e141c', '#ff5959'],
+    lore: 'Kivisen labyrintin ikuinen vartija, joka ei tunne armoa — vain raskaan kaviotöminän ja sarvien murskaavan voiman.',
     skills: [
       { name: 'Sarvirynnäkkö', summary: 'Ryntää kohteeseen sarvet edellä', matchKeys: ['gore', 'sarvi', 'rynnäkkö'] },
       { name: 'Raskas Nyrkinisku', summary: 'Syöksyy eteen ja murskaa kohteen', matchKeys: ['strike', 'nyrkki', 'isku'] },
@@ -353,6 +366,7 @@ export const BOSS_CARD_SPECS: Record<string, BossCardSpec> = {
     background: 'goth',
     emblem: '🎰',
     artAccent: ['#2d0711', '#751128', '#ff4764'],
+    lore: 'Kiiltävä kulta houkuttelee ahneimmat lähelle, kunnes kansi napsahtaa auki ja paljastaa terävät hampaat — kukaan ei voita ilmaiseksi.',
     skills: [
       { name: 'Paljastus & Peilikosto', summary: 'Palauttaa jokaisen pelaajan 1. iskun', matchKeys: ['reveal', 'mirror', 'kukaan ei voita', 'ota omasi', 'paljastus', 'peilikosto'] },
       { name: 'Kielenisku (Stun)', summary: 'Pitkä kieli tainnuttaa 1 kierrokseksi', matchKeys: ['tongue', 'tule lähemmäs', 'kielenisku', 'kieli'] },
@@ -385,6 +399,7 @@ export function getBossCardSpec(bossId: BossKind, fallbackName?: string): BossCa
     background: 'goth',
     emblem: '👑',
     artAccent: ['#2a070d', '#6e121f', '#ff5464'],
+    lore: 'Pirstalen areenan pelätty vartija, joka testaa jokaisen korttiryhmän kestävyyden loppuun saakka.',
     skills: [
       { name: 'Pääisku', summary: 'Raskas kohdehyökkäys eturiviin', matchKeys: ['attack', 'isku', 'counter'] },
       { name: 'Alueisku', summary: 'Vahingoittaa koko ryhmää', matchKeys: ['sweep', 'aoe', 'nova', 'breath'] },
@@ -603,54 +618,111 @@ export function paintBossCardFace(
   ctx.fillRect(33, 520, 446, 1.4)
   ctx.globalAlpha = 1
 
-  // Printed Boss Skills list — active skill glows brightly!
+  // Word-wrap helper for compact skill tiles & lore prose
+  const wrapLines = (str: string, maxW: number, font: string, maxLines: number): string[] => {
+    ctx.font = font
+    const words = str.split(/\s+/).filter(Boolean)
+    const lines: string[] = []
+    let cur = ''
+    for (const word of words) {
+      const test = cur ? `${cur} ${word}` : word
+      if (ctx.measureText(test).width <= maxW || !cur) {
+        cur = test
+      } else {
+        lines.push(cur)
+        cur = word
+        if (lines.length >= maxLines - 1) break
+      }
+    }
+    if (cur && lines.length < maxLines) lines.push(cur)
+    if (lines.length === maxLines) {
+      let last = lines[maxLines - 1]
+      while (last.length > 3 && ctx.measureText(last).width > maxW) last = last.slice(0, -2) + '…'
+      lines[maxLines - 1] = last
+    }
+    return lines
+  }
+
+  // Printed Boss Skills in a clean horizontal side-by-side row — active skill glows brightly!
   const maxSkills = spec.skills.slice(0, 4)
-  const rowStep = maxSkills.length <= 3 ? 42 : 34
+  const skillCount = Math.max(1, maxSkills.length)
+  const rowX = 30
+  const rowW = 452
+  const gap = 7
+  const tileW = (rowW - gap * (skillCount - 1)) / skillCount
+  const tileY = 528
+  const tileH = 88
+  const titleFont = skillCount >= 4 ? 'bold 12.5px Georgia' : 'bold 13.5px Georgia'
+  const summaryFont = skillCount >= 4 ? '11px Georgia' : '12px Georgia'
+
   maxSkills.forEach((skill, idx) => {
-    const y = 542 + idx * rowStep
+    const x = rowX + idx * (tileW + gap)
     const isActiveSkill = idx === activeSkillIndex
 
+    ctx.save()
+    ctx.beginPath()
+    ctx.roundRect(x, tileY, tileW, tileH, 7)
     if (isActiveSkill) {
-      ctx.save()
-      const pillH = rowStep - 2
-      const grad = ctx.createLinearGradient(26, y - 16, 486, y - 16 + pillH)
-      grad.addColorStop(0, 'rgba(255, 86, 56, 0.42)')
-      grad.addColorStop(0.5, 'rgba(255, 198, 72, 0.34)')
-      grad.addColorStop(1, 'rgba(255, 86, 56, 0.38)')
-      ctx.beginPath()
-      ctx.roundRect(26, y - 15, 460, pillH, 7)
+      const grad = ctx.createLinearGradient(x, tileY, x + tileW, tileY + tileH)
+      grad.addColorStop(0, 'rgba(255, 92, 52, 0.56)')
+      grad.addColorStop(0.5, 'rgba(255, 206, 78, 0.42)')
+      grad.addColorStop(1, 'rgba(255, 76, 56, 0.52)')
       ctx.fillStyle = grad
-      ctx.shadowColor = '#ff8b38'
-      ctx.shadowBlur = 18
+      ctx.shadowColor = '#ff9438'
+      ctx.shadowBlur = 16
       ctx.fill()
+      ctx.shadowBlur = 0
       ctx.lineWidth = 1.8
-      ctx.strokeStyle = '#ffe58c'
+      ctx.strokeStyle = '#ffeb9c'
       ctx.stroke()
-
-      ctx.shadowColor = '#ffcf54'
-      ctx.shadowBlur = 14
-      text(`✦ ${skill.name}`, 33, y, 'bold 16.5px Georgia', '#fffbe0', 'left', 444)
-      ctx.shadowColor = '#ff6b3d'
-      ctx.shadowBlur = 8
-      text(skill.summary, 46, y + 16, 'bold 13.5px Georgia', '#fff2c4', 'left', 432)
-      ctx.restore()
     } else {
-      text(`✦ ${skill.name}`, 33, y, 'bold 15.5px Georgia', '#ffd8b0', 'left', 444)
-      text(skill.summary, 46, y + 16, '13.5px Georgia', '#f0ced4', 'left', 432)
+      ctx.fillStyle = 'rgba(24, 5, 10, 0.58)'
+      ctx.fill()
+      ctx.lineWidth = 1
+      ctx.strokeStyle = 'rgba(255, 118, 130, 0.32)'
+      ctx.stroke()
     }
+
+    const innerW = tileW - 10
+    const titleLines = wrapLines(`✦ ${skill.name}`, innerW, titleFont, 2)
+    titleLines.forEach((line, li) => {
+      if (isActiveSkill) {
+        ctx.shadowColor = '#ffcf54'
+        ctx.shadowBlur = 10
+      }
+      text(line, x + 5, tileY + 17 + li * 14, titleFont, isActiveSkill ? '#fffbe0' : '#ffd8b0', 'left', innerW)
+    })
+    ctx.shadowBlur = 0
+
+    const sumStartY = tileY + 17 + titleLines.length * 14 + 4
+    const maxSumLines = titleLines.length > 1 ? 2 : 3
+    const sumLines = wrapLines(skill.summary, innerW, summaryFont, maxSumLines)
+    sumLines.forEach((line, li) => {
+      text(line, x + 5, sumStartY + li * 13, summaryFont, isActiveSkill ? '#fff3cc' : '#efd0d6', 'left', innerW)
+    })
+    ctx.restore()
   })
 
-  // The live HP meter occupies the footer. Only print it on the torn sheet.
-  if (alive) {
-    ctx.restore()
-    return
-  }
+  // Crimson divider + Boss Lore (Tarinateksti) cleanly below the skills row!
   ctx.fillStyle = '#ff6b78'
-  ctx.globalAlpha = 0.38
-  ctx.fillRect(33, 680, 446, 1)
+  ctx.globalAlpha = 0.42
+  ctx.fillRect(33, 624, 446, 1)
   ctx.globalAlpha = 1
-  text(`RAIDIBOSSI · ${spec.gold} KULTAA`, 33, 699, 'bold 14px sans-serif', '#f0bec6', 'left', 230)
-  text(`VASTUS −40% · HEIKKOUS +30%`, 477, 699, 'bold 13px sans-serif', '#ffd9b0', 'right', 240)
+
+  const loreText = spec.lore || 'Pirstalen areenan pelätty vartija.'
+  const loreFont = 'italic 13.5px Georgia'
+  const loreLines = wrapLines(loreText, 446, loreFont, 3)
+  loreLines.forEach((line, li) => {
+    text(line, 33, 642 + li * 16, loreFont, '#f4d5da', 'left', 446)
+  })
+
+  // Footer (always visible since the bottom HP slider bar has been removed!)
+  ctx.fillStyle = '#ff6b78'
+  ctx.globalAlpha = 0.36
+  ctx.fillRect(33, 684, 446, 1)
+  ctx.globalAlpha = 1
+  text(`RAIDIBOSSI · ${spec.gold} KULTAA`, 33, 701, 'bold 13.5px sans-serif', '#f0bec6', 'left', 230)
+  text(`VASTUS −40% · HEIKKOUS +30%`, 477, 701, 'bold 12.5px sans-serif', '#ffd9b0', 'right', 240)
 
   ctx.restore()
 }

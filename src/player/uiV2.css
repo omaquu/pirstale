@@ -1894,15 +1894,15 @@
   display: flex;
 }
 
-/* OPEN FREE-FLOATING CARD HAND & FILIGREE GOLD BUTTONS (zero opaque box enclosing the cards!) */
+/* OPEN FREE-FLOATING CARD HAND & FILIGREE GOLD BUTTONS (fixed columns -> zero button movement on Omat/Battle toggle!) */
 .v2-dock-bar {
   position: relative;
   width: max-content;
   max-width: 100%;
   display: grid;
-  grid-template-columns: 286px auto 224px;
+  grid-template-columns: 286px 420px 224px;
   align-items: end;
-  gap: 34px;
+  gap: 30px;
   padding: 6px 6px 8px;
   border-radius: 0;
   border: 0;
@@ -2140,6 +2140,11 @@
   filter: drop-shadow(0 5px 14px rgba(0, 0, 0, 0.78));
 }
 
+.v2-dock-btn.is-ult-ready-btn:not(.is-selected) {
+  background: linear-gradient(180deg, #f3ccff 0%, #9b52e8 52%, #521d8a 100%);
+  filter: drop-shadow(0 5px 14px rgba(0, 0, 0, 0.78)) drop-shadow(0 0 18px rgba(182, 108, 255, 0.68));
+}
+
 @keyframes v2ChestGlow {
   0%, 100% {
     filter: drop-shadow(0 5px 14px rgba(0, 0, 0, 0.78)) drop-shadow(0 0 14px rgba(255, 210, 96, 0.52));
@@ -2197,12 +2202,11 @@
 }
 
 .v2-card-fan.is-row {
-  gap: 12px;
-  max-width: min(640px, calc(100vw - 620px));
-  justify-content: safe center;
-  overflow-x: auto;
-  overflow-y: visible;
-  padding: 20px 8px 6px;
+  gap: 0;
+  max-width: none;
+  justify-content: center;
+  overflow: visible;
+  padding: 12px 6px 2px;
 }
 
 .v2-fan-card {
@@ -2214,43 +2218,46 @@
   filter: drop-shadow(0 12px 24px rgba(0, 0, 0, 0.78));
 }
 
-.v2-card-fan.is-fan[data-count="2"] .v2-fan-card + .v2-fan-card {
+.v2-card-fan.is-fan[data-count="2"] .v2-fan-card + .v2-fan-card,
+.v2-card-fan.is-row[data-count="2"] .v2-fan-card + .v2-fan-card {
   margin-left: -102px;
 }
 
-.v2-card-fan.is-fan[data-count="3"] .v2-fan-card + .v2-fan-card {
+.v2-card-fan.is-fan[data-count="3"] .v2-fan-card + .v2-fan-card,
+.v2-card-fan.is-row[data-count="3"] .v2-fan-card + .v2-fan-card {
   margin-left: -146px;
 }
 
-.v2-card-fan.is-fan[data-count="4"] .v2-fan-card + .v2-fan-card {
-  margin-left: -168px;
+.v2-card-fan.is-fan[data-count="4"] .v2-fan-card + .v2-fan-card,
+.v2-card-fan.is-row[data-count="4"] .v2-fan-card + .v2-fan-card {
+  margin-left: -172px;
 }
 
 .v2-card-fan.is-fan[data-count="5"] .v2-fan-card,
-.v2-card-fan.is-fan[data-count="6"] .v2-fan-card {
+.v2-card-fan.is-fan[data-count="6"] .v2-fan-card,
+.v2-card-fan.is-row[data-count="5"] .v2-fan-card,
+.v2-card-fan.is-row[data-count="6"] .v2-fan-card {
   width: 214px;
 }
 
-.v2-card-fan.is-fan[data-count="5"] .v2-fan-card + .v2-fan-card {
-  margin-left: -162px;
+.v2-card-fan.is-fan[data-count="5"] .v2-fan-card + .v2-fan-card,
+.v2-card-fan.is-row[data-count="5"] .v2-fan-card + .v2-fan-card {
+  margin-left: -164px;
 }
 
-.v2-card-fan.is-fan[data-count="6"] .v2-fan-card + .v2-fan-card {
-  margin-left: -166px;
-}
-
-.v2-card-fan.is-row .v2-fan-card {
-  width: 196px;
-}
-
-.v2-card-fan.is-row .v2-fan-card.is-active {
-  width: 212px;
+.v2-card-fan.is-fan[data-count="6"] .v2-fan-card + .v2-fan-card,
+.v2-card-fan.is-row[data-count="6"] .v2-fan-card + .v2-fan-card {
+  margin-left: -172px;
 }
 
 .v2-fan-card .item-card-wrap,
 .v2-fan-card .mini-hero-full-btn,
 .v2-battle-card .item-card-wrap,
-.v2-battle-card .mini-hero-full-btn {
+.v2-battle-card .mini-hero-full-btn,
+.v2-battle-own-center .item-card-wrap,
+.v2-battle-own-center .mini-hero-full-btn,
+.v2-battle-queue-card .item-card-wrap,
+.v2-battle-queue-card .mini-hero-full-btn {
   width: 100% !important;
   max-width: none !important;
 }
@@ -2269,8 +2276,165 @@
 }
 
 .v2-card-fan.is-fan[data-count="5"] .v2-fan-card.is-active,
-.v2-card-fan.is-fan[data-count="6"] .v2-fan-card.is-active {
+.v2-card-fan.is-fan[data-count="6"] .v2-fan-card.is-active,
+.v2-card-fan.is-row[data-count="5"] .v2-fan-card.is-active,
+.v2-card-fan.is-row[data-count="6"] .v2-fan-card.is-active {
   width: 232px;
+}
+
+/* Equipment slot hover hotspots & popover on MiniHeroCard inside Battle dock */
+.item-card-wrap.has-mini-hotspots .mini-slot-hotspots {
+  position: absolute;
+  inset: 0;
+  z-index: 12;
+  pointer-events: none;
+}
+
+.item-card-wrap.has-mini-hotspots .mini-slot-popover {
+  top: auto;
+  bottom: calc(100% + 10px);
+  right: 0;
+  z-index: 160;
+  width: 204px;
+}
+
+/* BATTLE MODE SPATIAL CARD STAGE:
+   - Center: Own Battle Card LARGE
+   - Above Left Buttons: Active/Next Other Participant Card
+   - Left of Left Buttons: Upcoming Turn Queue (Viuhka or Overlapping Rivi)
+   - Above Right Buttons: Live PBR Holo & Parallax Boss Card */
+.v2-battle-own-center {
+  position: relative;
+  width: 262px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  transition: transform 0.2s ease, filter 0.2s ease;
+  filter: drop-shadow(0 16px 32px rgba(0, 0, 0, 0.88)) drop-shadow(0 0 20px rgba(176, 120, 255, 0.45));
+}
+
+.v2-battle-own-center:hover {
+  z-index: 28;
+  transform: translateY(-10px) scale(1.03);
+}
+
+.v2-battle-own-center.is-turn,
+.v2-battle-own-center.is-next {
+  filter: drop-shadow(0 16px 32px rgba(0, 0, 0, 0.9)) drop-shadow(0 0 24px rgba(246, 202, 98, 0.72));
+}
+
+.v2-battle-own-center.is-ko {
+  opacity: 0.52;
+  filter: grayscale(0.75);
+}
+
+.v2-battle-left-turn-stage {
+  position: absolute;
+  bottom: calc(100% + 16px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 14;
+  display: flex;
+  justify-content: center;
+  pointer-events: auto;
+}
+
+.v2-battle-card.is-turn-stage {
+  width: 214px;
+  cursor: pointer;
+}
+
+.v2-battle-card.is-turn-stage:hover {
+  z-index: 30;
+  transform: translateY(-10px) scale(1.04) !important;
+}
+
+.v2-battle-queue-side {
+  position: absolute;
+  right: calc(100% + 22px);
+  bottom: 0;
+  z-index: 12;
+  display: flex;
+  align-items: flex-end;
+  pointer-events: auto;
+}
+
+.v2-battle-queue-strip {
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  padding: 16px 4px 2px;
+  overflow: visible;
+}
+
+.v2-battle-queue-card {
+  position: relative;
+  width: 172px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  cursor: pointer;
+  transition: transform 0.2s ease, filter 0.2s ease;
+  filter: drop-shadow(0 10px 20px rgba(0, 0, 0, 0.8));
+}
+
+.v2-battle-queue-strip .v2-battle-queue-card + .v2-battle-queue-card {
+  margin-left: -116px;
+}
+
+.v2-battle-queue-strip[data-count="2"] .v2-battle-queue-card + .v2-battle-queue-card {
+  margin-left: -82px;
+}
+
+.v2-battle-queue-strip[data-count="3"] .v2-battle-queue-card + .v2-battle-queue-card {
+  margin-left: -104px;
+}
+
+.v2-battle-queue-strip[data-count="6"] .v2-battle-queue-card + .v2-battle-queue-card,
+.v2-battle-queue-strip[data-count="7"] .v2-battle-queue-card + .v2-battle-queue-card,
+.v2-battle-queue-strip[data-count="8"] .v2-battle-queue-card + .v2-battle-queue-card,
+.v2-battle-queue-strip[data-count="9"] .v2-battle-queue-card + .v2-battle-queue-card,
+.v2-battle-queue-strip[data-count="10"] .v2-battle-queue-card + .v2-battle-queue-card,
+.v2-battle-queue-strip[data-count="11"] .v2-battle-queue-card + .v2-battle-queue-card {
+  margin-left: -134px;
+}
+
+.v2-battle-queue-card:hover {
+  z-index: 32;
+  transform: translateY(-16px) scale(1.06) !important;
+}
+
+.v2-battle-queue-card.is-ko {
+  opacity: 0.45;
+  filter: grayscale(0.8);
+}
+
+.v2-battle-right-boss-stage {
+  position: absolute;
+  bottom: calc(100% + 16px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 14;
+  display: flex;
+  justify-content: center;
+  pointer-events: auto;
+}
+
+.v2-battle-boss-slot {
+  cursor: zoom-in;
+  transition: transform 0.2s ease, filter 0.2s ease;
+}
+
+.v2-battle-boss-slot:hover {
+  transform: translateY(-8px) scale(1.03);
+}
+
+.v2-battle-boss-slot .raid-boss-card25d {
+  width: 218px;
 }
 
 .v2-fan-card:hover {
@@ -2964,6 +3128,25 @@
   gap: 14px;
 }
 
+.v2-inspect-shell .card-stage {
+  width: min(468px, 86vw, 60vh);
+}
+
+.v2-boss-inspect-shell .raid-boss-card25d {
+  width: min(468px, 86vw, 60vh);
+}
+
+.v2-inspect-owner-pill {
+  padding: 5px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(232, 184, 92, 0.5);
+  background: rgba(20, 14, 34, 0.92);
+  color: #f9df9d;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
 .v2-inspect-actions {
   display: flex;
   gap: 10px;
@@ -3234,6 +3417,13 @@
   }
   .v2-dock-bar {
     grid-template-columns: 1fr;
+  }
+  .v2-battle-left-turn-stage,
+  .v2-battle-queue-side,
+  .v2-battle-right-boss-stage {
+    position: static;
+    transform: none;
+    margin-bottom: 10px;
   }
   .v2-dock-hand {
     min-height: 240px;

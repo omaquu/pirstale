@@ -16,29 +16,29 @@ export const spinCostCents = 100
 
 /** @type {{ symbol: SlotSymbol, cents: number, chance: number }[]} */
 export const goldMatches = [
-  { symbol: 'grape', cents: 20, chance: 8 },
-  { symbol: 'cherry', cents: 40, chance: 7 },
-  { symbol: 'lemon', cents: 80, chance: 6 },
-  { symbol: 'bell', cents: 200, chance: 6 },
+  { symbol: 'grape', cents: 20, chance: 4 },
+  { symbol: 'cherry', cents: 40, chance: 4 },
+  { symbol: 'lemon', cents: 80, chance: 5 },
+  { symbol: 'bell', cents: 200, chance: 5 },
   { symbol: 'gold', cents: 300, chance: 4 },
 ]
 
-/** Mixed (non-3-of-a-kind) winning combos so Onnenpotti produces varied reels and lock opportunities. */
+/** Mixed (non-3-of-a-kind) winning combos so Onnenpotti produces varied reels and lock opportunities without winning every spin. */
 export const mixedCombos = [
-  { id: 'pair_gold', label: '2× Kultakolikko', cents: 60, chance: 4, pair: /** @type {SlotSymbol | null} */ ('gold') },
-  { id: 'pair_bell', label: '2× Kello', cents: 40, chance: 5, pair: /** @type {SlotSymbol | null} */ ('bell') },
-  { id: 'fruit_salad', label: 'Hedelmäkombo (🍒🍋🍇)', cents: 30, chance: 9, pair: /** @type {SlotSymbol | null} */ (null) },
+  { id: 'pair_gold', label: '2× Kultakolikko', cents: 60, chance: 2, pair: /** @type {SlotSymbol | null} */ ('gold') },
+  { id: 'pair_bell', label: '2× Kello', cents: 40, chance: 3, pair: /** @type {SlotSymbol | null} */ ('bell') },
+  { id: 'fruit_salad', label: 'Hedelmäkombo (🍒🍋🍇)', cents: 30, chance: 4, pair: /** @type {SlotSymbol | null} */ (null) },
 ]
 
 const mixedComboTotalChance = mixedCombos.reduce((total, combo) => total + combo.chance, 0)
 
-/** Rarest first: hero pack, weapon pack, equipment pack, then 3-of-a-kind & mixed gold combos. */
+/** Rarest first: hero pack, weapon pack, equipment pack, then 3-of-a-kind & mixed gold combos (~37% win / 63% loss). */
 export const slotChances = {
   gold: goldMatches.reduce((total, match) => total + match.chance, 0) + mixedComboTotalChance,
   equipment: 3,
   weapons: 2,
   hero: 1,
-  loss: 45,
+  loss: 63,
 }
 
 /** @type {SlotSymbol[]} */
@@ -104,10 +104,10 @@ export const DEFAULT_SLOT_ODDS = {
   weapons: 2,
   equipment: 3,
   gold: 4,
-  bell: 6,
-  lemon: 6,
-  cherry: 7,
-  grape: 8,
+  bell: 5,
+  lemon: 5,
+  cherry: 4,
+  grape: 4,
 }
 
 export const DEFAULT_SLOT_BOOST = {
@@ -252,7 +252,7 @@ export function effectiveSlotOdds(rawOdds, multiplier = 1) {
     grape: Math.round(base.grape * (1 + (mult - 1) * 0.35) * 10) / 10,
   }
   const baseSum = Object.values(base).reduce((a, b) => a + b, 0)
-  const cap = Math.min(72, Math.max(58, baseSum))
+  const cap = Math.min(48, Math.max(42, Math.round(baseSum * 0.78)))
   const highSum = highKeys.reduce((a, k) => a + scaled[k], 0)
   const lowSum = lowKeys.reduce((a, k) => a + scaled[k], 0)
   if (highSum + lowSum > cap) {
@@ -291,8 +291,8 @@ export function resolveSlotSpin(roll, hasHeroPacks = true, hasEquipmentPacks = t
     threshold += chance
     if (roll >= threshold - chance && roll < threshold) return matched(match.symbol, 'gold', match.cents)
   }
-  // Mixed (non-identical) winning combos share up to 18% of the remaining roll space (leaving >= 15% misses).
-  const mixedBudget = Math.max(0, Math.min(mixedComboTotalChance, 85 - threshold))
+  // Mixed (non-identical) winning combos share up to 9% of roll space (capped so >= 42% of spins stay losses).
+  const mixedBudget = Math.max(0, Math.min(mixedComboTotalChance, 58 - threshold))
   if (mixedBudget > 0) {
     const scale = mixedBudget / mixedComboTotalChance
     for (const combo of mixedCombos) {

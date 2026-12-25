@@ -20,7 +20,7 @@ import { StudioTopBar } from '../shared/StudioTopBar'
 import { activeSlotMultiplier, initialSlotSymbols, type SlotResult, type SlotSymbol } from './slotMachine.mjs'
 import { useCasinoSlotConfig } from './casino/casinoHallSettings'
 import { isMusicMuted, setCasinoMusic, subscribeMusicMuted, toggleMusicMuted } from './casino/casinoSounds'
-import { normalizeClawRules } from './arcadeMachines.mjs'
+import { effectiveClawGrabChance, normalizeClawRules } from './arcadeMachines.mjs'
 import type { ClawAttemptVisual, WheelSpinVisual } from './casino/ArcadeSplats'
 import { AuctionHouse, gold, packName, type Listing, type MarketAction as Action, type MarketLogEntry, type ShopStock, type MerchantCard } from './MarketScenes'
 import MerchantRoom from './MerchantRoom'
@@ -706,7 +706,7 @@ export default function PlayerHub() {
           <div className="casino-arcade-bar">
             {activeBoost.multiplier > 1 && (
               <span className="casino-boost-chip">
-                ⚡ {activeBoost.multiplier}× BOOST ({Math.min(88, Math.round(clawRules.grabChancePercent * activeBoost.multiplier))}% nosto &amp; {activeBoost.multiplier}× kolikot)
+                ⚡ {activeBoost.multiplier}× BOOST ({effectiveClawGrabChance(clawRules.grabChancePercent, activeBoost.multiplier)}% nosto &amp; {activeBoost.multiplier}× kolikot)
               </span>
             )}
             <button

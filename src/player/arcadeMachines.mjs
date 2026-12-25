@@ -40,14 +40,27 @@ export function normalizeClawRules(raw) {
 }
 
 /**
+ * Compute boosted Kourakone grab chance with diminishing returns (+15% at 2×, max 60% unless base is higher)
+ * so boost feels rewarding without turning every grab into a guaranteed win.
+ */
+export function effectiveClawGrabChance(basePercent, boostMultiplier = 1) {
+  const base = clampNum(basePercent, 1, 100, DEFAULT_CLAW_RULES.grabChancePercent, 1)
+  const boost = Number.isFinite(boostMultiplier) && boostMultiplier > 1 ? Math.min(10, boostMultiplier) : 1
+  if (boost <= 1) return base
+  const cap = Math.max(base, 60)
+  const bonus = Math.round(Math.min(20, 15 * Math.sqrt(boost - 1)) * 10) / 10
+  return Math.min(cap, Math.round((base + bonus) * 10) / 10)
+}
+
+/**
  * Roll a single Kourakone grab attempt.
- * First rolls `grabChancePercent` (default 40% grab / 60% slip, scaled by active casino boost),
+ * First rolls `grabChancePercent` (default 40% grab / 60% slip, gently boosted during casino boost up to 60%),
  * then picks from the configured prize pool (5% Usvavala, 5% Arsenal, 5% Equipment, 85% Coins).
  */
 export function rollClawAttempt(rawRules, available = {}, rand = Math.random, boostMultiplier = 1) {
   const rules = normalizeClawRules(rawRules)
   const boost = Number.isFinite(boostMultiplier) && boostMultiplier > 1 ? Math.min(10, boostMultiplier) : 1
-  const effectiveGrabChance = Math.min(88, Math.round(rules.grabChancePercent * boost * 10) / 10)
+  const effectiveGrabChance = effectiveClawGrabChance(rules.grabChancePercent, boost)
   const effectiveCoinAmount = Math.round(rules.coinAmount * boost * 100) / 100
   const grabRoll = rand() * 100
   if (grabRoll >= effectiveGrabChance) {

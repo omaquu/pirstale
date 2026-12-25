@@ -47,7 +47,7 @@ export function rarityPerkText(perk) {
     if (amount < 0) drawbacks.push(text)
   }
   if (perk?.guaranteedCritical) bonuses.push('Jokainen osuva perusisku on kriittinen')
-  if (perk?.shopDiscountPercent) bonuses.push(`−${perk.shopDiscountPercent} % lisäalennus Mirellan kaupasta (valitulla hahmolla)`)
+  if (perk?.shopDiscountPercent) bonuses.push(`−${perk.shopDiscountPercent} % lisäalennus kauppaan`)
   if (perk?.missChance) drawbacks.push(`${perk.missChance} % mahdollisuus hutilyöntiin`)
   if (perk?.healthPercent) drawbacks.push(`−${Math.abs(perk.healthPercent)} % maksimi-HP`)
   return { bonuses, drawbacks }

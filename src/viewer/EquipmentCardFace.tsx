@@ -130,18 +130,21 @@ export function EquipmentCardFace({ item: rawItem, state, awakenedStats, useRawS
             {item.heal > 0 ? ` · Par. +${item.heal}` : item.vitality > 0 ? ` · HP +${item.vitality}` : item.critical > 0 ? ` · Kritti +${item.critical}%` : ''}
           </span>
         ) : grade !== 'regular' && <span className="item-role">{grade === 'unique' ? 'Uniikki' : 'Legendaarinen'}</span>}
-        {(bonuses.length > 0 || drawbacks.length > 0) && (
-          <span className="item-perks">
-            {bonuses.map(text => (
-              <span className="party-aura" key={text}>
-                {text.startsWith('Ryhmä') || text.startsWith('Passiivinen') || text.startsWith('Jokainen')
-                  ? text
-                  : `Passiivinen buffi: ${text}`}
-              </span>
-            ))}
-            {drawbacks.map(text => <span className="item-drawback" key={text}>Haitta: {text}</span>)}
-          </span>
-        )}
+        {(bonuses.length > 0 || drawbacks.length > 0) && (() => {
+          const standalone = bonuses.filter(text => text.startsWith('Ryhmä') || text.startsWith('Passiivinen') || text.startsWith('Jokainen'))
+          const passiveList = bonuses.filter(text => !standalone.includes(text))
+          return (
+            <span className="item-perks">
+              {standalone.map(text => <span className="party-aura" key={text}>{text}</span>)}
+              {passiveList.length > 0 && (
+                <span className="party-aura">Passiivinen buffi: {passiveList.join(', ')}</span>
+              )}
+              {drawbacks.length > 0 && (
+                <span className="item-drawback">Haitta: {drawbacks.join(', ')}</span>
+              )}
+            </span>
+          )
+        })()}
         {hiddenSpecs.length > 0 && (() => {
           const lockedCount = Math.max(0, hiddenSpecs.length - activeHiddenEntries.length)
           return (

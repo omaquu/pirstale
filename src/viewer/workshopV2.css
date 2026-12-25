@@ -88,27 +88,31 @@
 }
 
 /* 3-COLUMN PHYSICAL TABLETOP WORKSPACE:
-   Same right-side catalog width in BOTH Korttipaja and Valmistus, with Valmistus dead-centered on screen! */
+   Bigger cards in Korttipaja, 4-column right catalog, and close balanced spacing in BOTH Korttipaja & Valmistus! */
 .wv2-grid {
   display: grid;
-  grid-template-columns: minmax(280px, 340px) minmax(560px, 1fr) minmax(360px, 440px);
-  gap: clamp(16px, 1.5vw, 26px);
+  grid-template-columns: minmax(300px, 360px) minmax(620px, 1fr) minmax(560px, 740px);
+  gap: clamp(16px, 1.8vw, 30px);
   align-items: start;
   flex: 1;
-  margin-top: 22px;
+  width: 100%;
+  max-width: 2360px;
+  margin: 22px auto 0;
   perspective: 1650px;
-  perspective-origin: 46% 40%;
+  perspective-origin: 48% 40%;
 }
 
 .wv2-grid.is-fusion-focus {
-  grid-template-columns: minmax(0, 440px) minmax(660px, 1fr) minmax(360px, 440px);
-  gap: clamp(16px, 1.5vw, 26px);
+  max-width: 1620px;
+  grid-template-columns: minmax(680px, 820px) minmax(560px, 740px);
+  justify-content: center;
+  gap: clamp(22px, 2.6vw, 44px);
 }
 
 .wv2-grid.is-fusion-focus .wv2-center-altar {
-  grid-column: 2;
+  grid-column: 1;
   width: 100%;
-  max-width: 780px;
+  max-width: 820px;
   margin: 0 auto;
   align-items: center;
   padding: 12px 16px 16px;
@@ -119,7 +123,7 @@
 }
 
 .wv2-grid.is-fusion-focus .wv2-right-col {
-  grid-column: 3;
+  grid-column: 2;
 }
 
 /* Open tabletop zones (left card, center equip station, center fusion altar): NO opaque box! */
@@ -167,7 +171,7 @@
 }
 
 .wv2-selected-card-stage .hero-card-shell {
-  width: 266px;
+  width: 312px;
   transform: rotateX(22deg) rotateY(10deg) rotateZ(-3deg);
   transform-origin: center center;
   filter: drop-shadow(14px 28px 20px rgba(0, 0, 0, 0.88));
@@ -1756,8 +1760,8 @@
 
 .wv2-slot-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(166px, 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 14px;
   padding: 8px 2px 12px;
   perspective: 1100px;
 }
@@ -2033,8 +2037,8 @@
 
 .wv2-fav-slots-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(154px, 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 14px;
   padding: 10px 2px 14px;
   perspective: 1100px;
 }
@@ -2630,8 +2634,8 @@
 
 .wv2-catalog-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(144px, 1fr));
-  gap: 18px 16px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px 14px;
   align-items: start;
 }
 
@@ -3607,6 +3611,19 @@
   color: inherit;
   opacity: 0.92;
   font-size: 12px;
+}
+
+@media (max-width: 1580px) {
+  .wv2-slot-grid,
+  .wv2-fav-slots-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 1380px) {
+  .wv2-catalog-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 1200px) {

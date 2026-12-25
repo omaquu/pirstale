@@ -345,6 +345,90 @@
   color: #9f94ba;
 }
 
+/* Selected hero card special stats & buffs readout (Väistö, Tuplaisku, Saalisonni, Aloituskilpi, yms.) */
+.wv2-hero-specials {
+  width: 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(232, 184, 92, 0.34);
+  background: linear-gradient(180deg, rgba(18, 13, 30, 0.82), rgba(11, 8, 20, 0.88));
+  backdrop-filter: blur(6px);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.52);
+}
+
+.wv2-hero-specials-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  color: #d7c39c;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  font-weight: 800;
+}
+
+.wv2-hero-specials-head strong {
+  color: #ffe08a;
+  font-size: 12px;
+  text-transform: none;
+}
+
+.wv2-hero-specials-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 6px;
+}
+
+.wv2-hero-specials-grid span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.wv2-hero-specials-grid span.is-zero {
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.03);
+  color: #9e93b8;
+}
+
+.wv2-hero-specials-grid span.is-lit {
+  border: 1px solid rgba(116, 232, 168, 0.45);
+  background: rgba(34, 98, 66, 0.32);
+  color: #d6ffe6;
+}
+
+.wv2-hero-specials-grid span.is-lit b {
+  color: #9af8c4;
+}
+
+.wv2-hero-specials-grid span.is-aura {
+  border: 1px solid rgba(246, 204, 108, 0.58);
+  background: rgba(116, 78, 22, 0.36);
+  color: #fff0c2;
+}
+
+.wv2-hero-specials-grid span.is-synergy {
+  border: 1px solid rgba(186, 134, 252, 0.54);
+  background: rgba(78, 40, 128, 0.38);
+  color: #f0dbff;
+}
+
+.wv2-hero-specials-grid span.is-warn {
+  border: 1px solid rgba(244, 114, 114, 0.55);
+  background: rgba(126, 28, 38, 0.38);
+  color: #ffc8c8;
+}
+
 /* CENTER ALTAR (Open Tabletop Arcane Surface — cards rest physically on the wood/slate crafting table!) */
 .wv2-center-altar {
   position: relative;

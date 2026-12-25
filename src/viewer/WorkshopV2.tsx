@@ -7,6 +7,7 @@ import {
   canEquipSlot,
   cardStats,
   collection,
+  equipment,
   formatUpgradeCountdown,
   formatUpgradeDuration,
   freshCondition,
@@ -29,6 +30,7 @@ import {
   type Draft,
 } from '../cards/equipment.mjs'
 import { addUpgradeStats, heroAffinityOf, heroRoles, heroTraits, tiers, upgradeStatRangesFor } from '../cards/heroes.mjs'
+import { itemRarityPerk, rarityPerkText } from '../cards/rarityPerks.mjs'
 import { isBrowserLocalTable, workshopFetch } from '../cards/practice'
 import { isTwitchExtension } from '../cards/twitch'
 import { playerSession } from '../player/account'
@@ -898,21 +900,74 @@ export default function WorkshopV2({
     }
   }
 
-  const pendingDiff = useMemo(() => {
-    if (!pendingEquip || !activeDraft) return []
+  const draftPartyAuras = (draft?: Draft | null) => {
+    const clothId = draft?.parts?.clothing
+    const cloth = clothId ? equipment.clothing.find((c) => c.id === clothId) : undefined
+    return {
+      partyShield: (cloth as { partyShield?: number } | undefined)?.partyShield ?? 0,
+      partyLootQuantity: (cloth as { partyLootQuantity?: number } | undefined)?.partyLootQuantity ?? 0,
+    }
+  }
+
+  const itemSpecialLines = (item: EquipmentItem | null) => {
+    if (!item) return { bonuses: [] as string[], drawbacks: [] as string[] }
+    const { bonuses, drawbacks } = rarityPerkText(itemRarityPerk(item.id))
+    const raw = item as EquipmentItem & { partyShield?: number; partyLootQuantity?: number }
+    if (raw.partyShield) bonuses.push(`Ryhmän aloituskilpi +${raw.partyShield}`)
+    if (raw.partyLootQuantity) bonuses.push(`Ryhmän saalisbonus +${raw.partyLootQuantity}%`)
+    if (item.id === 'armor') drawbacks.push('Raskas haarniska: −2 Nopeus, −4 % Väistö')
+    if (item.id === 'visor') bonuses.push('Visiiri: +5 % Kritti')
+    return { bonuses, drawbacks }
+  }
+
+  const activeStatsSummary = useMemo(() => {
+    if (!activeDraft) return null
+    const stats = cardStats(activeDraft)
+    const power = heroPowerScore(activeDraft)
+    const auras = draftPartyAuras(activeDraft)
+    return { stats, power, ...auras }
+  }, [activeDraft])
+
+  const pendingComparison = useMemo(() => {
+    if (!pendingEquip || !activeDraft) return null
     const before = cardStats(activeDraft)
+    const beforePower = heroPowerScore(activeDraft)
+    const beforeAuras = draftPartyAuras(activeDraft)
     const nextDraft: Draft = pendingEquip.slot === 'weapon'
       ? { ...activeDraft, weapon: pendingEquip.id }
       : { ...activeDraft, parts: { ...activeDraft.parts, [pendingEquip.slot]: pendingEquip.id } }
     const after = cardStats(nextDraft)
-    return [
-      { label: 'Hyökkäys', diff: after.attack - before.attack },
-      { label: 'Suoja', diff: after.shield - before.shield },
-      { label: 'HP', diff: after.vitality - before.vitality },
-      { label: 'Nopeus', diff: after.speed - before.speed },
-      { label: 'Kritti', diff: after.critical - before.critical, suffix: '%' },
-      { label: 'Parannus', diff: after.heal - before.heal },
-    ].filter((d) => d.diff !== 0)
+    const afterPower = heroPowerScore(nextDraft)
+    const afterAuras = draftPartyAuras(nextDraft)
+
+    type StatRow = { label: string; before: number; after: number; diff: number; suffix?: string; lowerIsBetter?: boolean; alwaysShow?: boolean }
+    const coreRows: StatRow[] = [
+      { label: '⚡ Voima', before: beforePower, after: afterPower, diff: afterPower - beforePower, alwaysShow: true },
+      { label: '❤ HP', before: before.vitality, after: after.vitality, diff: after.vitality - before.vitality, alwaysShow: true },
+      { label: '⚔ Hyökkäys', before: before.attack, after: after.attack, diff: after.attack - before.attack, alwaysShow: true },
+      { label: '🛡 Suoja', before: before.shield, after: after.shield, diff: after.shield - before.shield, alwaysShow: true },
+      { label: '💨 Nopeus', before: before.speed, after: after.speed, diff: after.speed - before.speed, alwaysShow: true },
+      { label: '🎯 Kritti', before: before.guaranteedCritical ? 100 : before.critical, after: after.guaranteedCritical ? 100 : after.critical, diff: (after.guaranteedCritical ? 100 : after.critical) - (before.guaranteedCritical ? 100 : before.critical), suffix: '%', alwaysShow: true },
+      { label: '💚 Parannus', before: before.heal, after: after.heal, diff: after.heal - before.heal, alwaysShow: true },
+    ]
+    const specialRows: StatRow[] = [
+      { label: '🌀 Väistö', before: before.dodge, after: after.dodge, diff: after.dodge - before.dodge, suffix: '%', alwaysShow: true },
+      { label: '⚔⚔ Tuplaisku', before: before.doubleAttack, after: after.doubleAttack, diff: after.doubleAttack - before.doubleAttack, suffix: '%' },
+      { label: '🍀 Saalisonni', before: before.lootLuck, after: after.lootLuck, diff: after.lootLuck - before.lootLuck, suffix: '%' },
+      { label: '💎 Harvinaisuus', before: before.rarityFind, after: after.rarityFind, diff: after.rarityFind - before.rarityFind, suffix: '%' },
+      { label: '🛡 Aloituskilpi', before: before.startShield, after: after.startShield, diff: after.startShield - before.startShield },
+      { label: '🔰 Ryhmäkilpi', before: beforeAuras.partyShield, after: afterAuras.partyShield, diff: afterAuras.partyShield - beforeAuras.partyShield },
+      { label: '🎁 Ryhmäsaalis', before: beforeAuras.partyLootQuantity, after: afterAuras.partyLootQuantity, diff: afterAuras.partyLootQuantity - beforeAuras.partyLootQuantity, suffix: '%' },
+      { label: '⚠ Hutiriski', before: before.missChance, after: after.missChance, diff: after.missChance - before.missChance, suffix: '%', lowerIsBetter: true },
+    ].filter((r) => r.alwaysShow || r.before !== 0 || r.after !== 0)
+
+    const roleChanged = before.role !== after.role ? { before: before.role, after: after.role } : null
+    const synergyChanged = before.synergy !== after.synergy ? { before: before.synergy, after: after.synergy } : null
+    const guaranteedCritChange = before.guaranteedCritical !== after.guaranteedCritical
+      ? (after.guaranteedCritical ? 'gain' : 'loss')
+      : null
+
+    return { coreRows, specialRows, roleChanged, synergyChanged, guaranteedCritChange }
   }, [pendingEquip, activeDraft])
 
   const tierInfo = tiers[baseTier] ?? tiers[0]
@@ -1034,6 +1089,57 @@ export default function WorkshopV2({
                 <div className="wv2-selected-card-stage">
                   <HeroCard card={activeCard} fusion={fusionTick} target={heroRef} />
                 </div>
+
+                {activeStatsSummary && (
+                  <div className="wv2-hero-specials" aria-label="Valitun kortin erikoisstatsit ja buffit">
+                    <div className="wv2-hero-specials-head">
+                      <span>✦ Erikoisstatsit &amp; buffit</span>
+                      <strong>⚡ Voima {activeStatsSummary.power}</strong>
+                    </div>
+                    <div className="wv2-hero-specials-grid">
+                      <span className={activeStatsSummary.stats.dodge > 0 ? 'is-lit' : 'is-zero'}>
+                        🌀 Väistö <b>{activeStatsSummary.stats.dodge}%</b>
+                      </span>
+                      <span className={activeStatsSummary.stats.doubleAttack > 0 ? 'is-lit' : 'is-zero'}>
+                        ⚔⚔ Tuplaisku <b>{activeStatsSummary.stats.doubleAttack}%</b>
+                      </span>
+                      <span className={activeStatsSummary.stats.lootLuck > 0 ? 'is-lit' : 'is-zero'}>
+                        🍀 Saalisonni <b>+{activeStatsSummary.stats.lootLuck}%</b>
+                      </span>
+                      <span className={activeStatsSummary.stats.rarityFind > 0 ? 'is-lit' : 'is-zero'}>
+                        💎 Harvinaisuus <b>+{activeStatsSummary.stats.rarityFind}%</b>
+                      </span>
+                      <span className={activeStatsSummary.stats.startShield > 0 ? 'is-lit' : 'is-zero'}>
+                        🛡 Aloituskilpi <b>+{activeStatsSummary.stats.startShield}</b>
+                      </span>
+                      {activeStatsSummary.partyShield > 0 && (
+                        <span className="is-aura">
+                          🔰 Ryhmäkilpi <b>+{activeStatsSummary.partyShield}</b>
+                        </span>
+                      )}
+                      {activeStatsSummary.partyLootQuantity > 0 && (
+                        <span className="is-aura">
+                          🎁 Ryhmäsaalis <b>+{activeStatsSummary.partyLootQuantity}%</b>
+                        </span>
+                      )}
+                      {activeStatsSummary.stats.guaranteedCritical && (
+                        <span className="is-aura">
+                          🎯 <b>Varma kritti</b>
+                        </span>
+                      )}
+                      {activeStatsSummary.stats.missChance > 0 && (
+                        <span className="is-warn">
+                          ⚠ Hutiriski <b>{activeStatsSummary.stats.missChance}%</b>
+                        </span>
+                      )}
+                      {activeStatsSummary.stats.synergy && (
+                        <span className="is-synergy">
+                          ✦ {activeStatsSummary.stats.synergy}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                )}
 
                 <div className="wv2-selected-quick-row">
                   <button
@@ -2439,6 +2545,9 @@ export default function WorkshopV2({
         const isSac = sacrificeId === inspectedHeroRow.hero.id
         const isFav = favoriteIds.includes(inspectedHeroRow.hero.id)
         const inspectedCard = assembleCard(inspectedHeroRow.draft, inspectedHeroRow.condition)
+        const insStats = cardStats(inspectedHeroRow.draft)
+        const insPower = heroPowerScore(inspectedHeroRow.draft)
+        const insAuras = draftPartyAuras(inspectedHeroRow.draft)
         return (
           <div
             className="v2-inspect-backdrop"
@@ -2449,6 +2558,24 @@ export default function WorkshopV2({
           >
             <div className="v2-inspect-shell">
               <HeroCard card={inspectedCard} fusion={0} target={inspectRef} />
+              <div className="wv2-hero-specials" style={{ maxWidth: 468 }}>
+                <div className="wv2-hero-specials-head">
+                  <span>✦ Erikoisstatsit &amp; buffit</span>
+                  <strong>⚡ Voima {insPower}</strong>
+                </div>
+                <div className="wv2-hero-specials-grid">
+                  <span className={insStats.dodge > 0 ? 'is-lit' : 'is-zero'}>🌀 Väistö <b>{insStats.dodge}%</b></span>
+                  <span className={insStats.doubleAttack > 0 ? 'is-lit' : 'is-zero'}>⚔⚔ Tuplaisku <b>{insStats.doubleAttack}%</b></span>
+                  <span className={insStats.lootLuck > 0 ? 'is-lit' : 'is-zero'}>🍀 Saalisonni <b>+{insStats.lootLuck}%</b></span>
+                  <span className={insStats.rarityFind > 0 ? 'is-lit' : 'is-zero'}>💎 Harvinaisuus <b>+{insStats.rarityFind}%</b></span>
+                  <span className={insStats.startShield > 0 ? 'is-lit' : 'is-zero'}>🛡 Aloituskilpi <b>+{insStats.startShield}</b></span>
+                  {insAuras.partyShield > 0 && <span className="is-aura">🔰 Ryhmäkilpi <b>+{insAuras.partyShield}</b></span>}
+                  {insAuras.partyLootQuantity > 0 && <span className="is-aura">🎁 Ryhmäsaalis <b>+{insAuras.partyLootQuantity}%</b></span>}
+                  {insStats.guaranteedCritical && <span className="is-aura">🎯 <b>Varma kritti</b></span>}
+                  {insStats.missChance > 0 && <span className="is-warn">⚠ Hutiriski <b>{insStats.missChance}%</b></span>}
+                  {insStats.synergy && <span className="is-synergy">✦ {insStats.synergy}</span>}
+                </div>
+              </div>
               <CardProvenancePanel hero={inspectedHeroRow.hero} currentOwnerFallback={inspectedHeroRow.draft.player || save.draft.player} compact />
               <div className="v2-inspect-actions">
                 <button
@@ -2513,6 +2640,8 @@ export default function WorkshopV2({
         const eqAlreadyEquipped = eqExistingId === pendingEquip.id
         const eqLocked = !canEquipSlot(pendingEquip.slot, activeDraft?.hero)
         const eqInTray = trayGearSet.has(pendingEquip.id)
+        const newFx = itemSpecialLines(pendingEquip)
+        const oldFx = itemSpecialLines(replacingEquipItem)
         return (
         <div
           className="v2-inspect-backdrop"
@@ -2532,20 +2661,83 @@ export default function WorkshopV2({
               </div>
             </div>
             <div className="v2-equip-confirm-info">
-              <h3>{pendingEquip.label} {eqCount > 1 ? <small>(×{eqCount})</small> : null}</h3>
+              <div className="v2-equip-confirm-head">
+                <h3>{pendingEquip.label} {eqCount > 1 ? <small>(×{eqCount})</small> : null}</h3>
+                <span className="v2-equip-slot-pill">
+                  {pendingEquip.slot === 'weapon' ? '⚔ Ase' : slotLabels[pendingEquip.slot]}
+                </span>
+              </div>
               <p className="v2-equip-confirm-target">
-                Kiinnitetään korttiin: <b>{activeCard?.name ?? 'Aktiivinen hahmo'}</b>
+                Vaikutus pääkorttiin: <b>{activeCard?.name ?? 'Aktiivinen hahmo'}</b>
                 {curUpgradeLevel > 0 ? ` +${curUpgradeLevel}` : ''}
+                {replacingEquipItem && (
+                  <> · Korvataan: <b className="is-old">{replacingEquipItem.label}</b> → <b className="is-new">{pendingEquip.label}</b></>
+                )}
               </p>
-              {pendingDiff.length > 0 && (
-                <div className="v2-equip-diffs">
-                  {pendingDiff.map((d) => (
-                    <span key={d.label} className={d.diff > 0 ? 'is-pos' : 'is-neg'}>
-                      {d.label} {d.diff > 0 ? '+' : ''}{d.diff}{d.suffix ?? ''}
-                    </span>
-                  ))}
+
+              {pendingComparison && !eqAlreadyEquipped && (
+                <div className="v2-equip-impact-box">
+                  <div className="v2-equip-impact-title">Pääkortin statsit (ennen → jälkeen)</div>
+                  <div className="v2-equip-impact-grid">
+                    {[...pendingComparison.coreRows, ...pendingComparison.specialRows].map((row) => {
+                      const suffix = row.suffix ?? ''
+                      const isPos = row.lowerIsBetter ? row.diff < 0 : row.diff > 0
+                      const isNeg = row.lowerIsBetter ? row.diff > 0 : row.diff < 0
+                      const cls = row.diff === 0 ? 'is-same' : isPos ? 'is-pos' : isNeg ? 'is-neg' : 'is-same'
+                      return (
+                        <div key={row.label} className={`v2-equip-impact-row ${cls}`}>
+                          <span className="v2-ei-label">{row.label}</span>
+                          <span className="v2-ei-vals">
+                            <em>{row.before}{suffix}</em>
+                            <i aria-hidden="true">→</i>
+                            <b>{row.after}{suffix}</b>
+                          </span>
+                          {row.diff !== 0 && (
+                            <span className={`v2-ei-delta ${cls}`}>
+                              {row.diff > 0 ? '+' : ''}{row.diff}{suffix}
+                            </span>
+                          )}
+                        </div>
+                      )
+                    })}
+                  </div>
+                  {(pendingComparison.roleChanged || pendingComparison.synergyChanged || pendingComparison.guaranteedCritChange || newFx.bonuses.length > 0 || newFx.drawbacks.length > 0 || oldFx.bonuses.length > 0 || oldFx.drawbacks.length > 0) && (
+                    <div className="v2-equip-perk-changes">
+                      {pendingComparison.roleChanged && (
+                        <span className="v2-epc-chip is-info">
+                          Rooli: {pendingComparison.roleChanged.before} → <b>{pendingComparison.roleChanged.after}</b>
+                        </span>
+                      )}
+                      {pendingComparison.synergyChanged && (
+                        <span className={`v2-epc-chip ${pendingComparison.synergyChanged.after ? 'is-gain' : 'is-loss'}`}>
+                          {pendingComparison.synergyChanged.after
+                            ? `✦ Synergia: ${pendingComparison.synergyChanged.after}`
+                            : `− Menetät synergian (${pendingComparison.synergyChanged.before})`}
+                        </span>
+                      )}
+                      {pendingComparison.guaranteedCritChange === 'gain' && (
+                        <span className="v2-epc-chip is-gain">+ 🎯 Jokainen osuva perusisku on kriittinen</span>
+                      )}
+                      {pendingComparison.guaranteedCritChange === 'loss' && (
+                        <span className="v2-epc-chip is-loss">− Menetät varman kriittisen</span>
+                      )}
+                      {newFx.bonuses.map((b) => (
+                        <span key={`nb-${b}`} className="v2-epc-chip is-gain">+ {b}</span>
+                      ))}
+                      {newFx.drawbacks.map((d) => (
+                        <span key={`nd-${d}`} className="v2-epc-chip is-loss">⚠ {d}</span>
+                      ))}
+                      {replacingEquipItem && oldFx.bonuses.map((b) => (
+                        <span key={`ob-${b}`} className="v2-epc-chip is-loss">− Poistuu ({replacingEquipItem.label}): {b}</span>
+                      ))}
+                      {replacingEquipItem && oldFx.drawbacks.map((d) => (
+                        <span key={`od-${d}`} className="v2-epc-chip is-gain">✓ Haitta poistuu: {d}</span>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
+
               {eqLocked ? (
                 <div className="v2-equip-warning" role="alert">
                   <strong>🔒 Varustepaikka lukittu ({slotLabels[pendingEquip.slot]})</strong>

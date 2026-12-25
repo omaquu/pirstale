@@ -191,7 +191,7 @@ export default function PlayerHub() {
   } | null>(null)
   const [wheelSpin, setWheelSpin] = useState<WheelSpinVisual | null>(null)
   const [wheelBetCoins, setWheelBetCoins] = useState(1)
-  const [liveDrop, setLiveDrop] = useState<{ id: string; phase: string; name?: string; endsAt: number; entries?: number; reward?: { kind?: string; label?: string; winners?: number; shareCents?: number } | null } | null>(null)
+  const [liveDrop, setLiveDrop] = useState<{ id: string; phase: string; name?: string; endsAt: number; entries?: number; packKind?: 'usvavala' | 'weapons' | 'equipment'; packLabel?: string; topRolls?: { name: string; roll: number }[]; reward?: { kind?: string; label?: string; winners?: number; shareCents?: number } | null } | null>(null)
   const [dropSkewMs, setDropSkewMs] = useState(0)
   const [dropNow, setDropNow] = useState(() => Date.now())
   const [claimedDropId, setClaimedDropId] = useState<string | null>(null)
@@ -356,14 +356,19 @@ export default function PlayerHub() {
       const res = await workshopFetch('?claim_drop=1', { method: 'POST' })
       const data = await res.json().catch(() => null)
       if (!res.ok) {
-        setMessage(data?.error || 'Kirjaudu sisään osallistuaksesi arkkuun.')
+        setMessage(data?.error || 'Kirjaudu sisään heittääksesi noppaa (!roll).')
         return
       }
       setClaimedDropId(liveDrop.id)
       if (data?.drop) setLiveDrop(data.drop)
-      setMessage(data?.alreadyClaimed ? 'Olet jo mukana tässä aarrearkussa!' : '🎁 Osallistuit aarrearkkuun!')
+      const rolledNum = typeof data?.roll === 'number' ? data.roll : null
+      setMessage(
+        data?.alreadyClaimed
+          ? (rolledNum ? `Olet jo heittänyt nopan (🎲 ${rolledNum})!` : 'Olet jo mukana tässä nopanheitossa!')
+          : (rolledNum ? `🎲 Heitit nopan: ${rolledNum}!` : '🎲 Osallistuit korttipakan nopanheittoon!'),
+      )
     } catch {
-      setMessage('Yhteysvirhe arkun lunastuksessa.')
+      setMessage('Yhteysvirhe nopanheitossa.')
     } finally {
       setClaimingDrop(false)
     }

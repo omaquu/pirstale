@@ -285,7 +285,7 @@ export function createChatBotManager({
         const cmd = chatCommandToken(text)
         try {
           if (cmd === '!join') await onJoin?.({ id, name, messageId, at, provider: 'twitch' })
-          else if (cmd === '!claim' || cmd === '!claim!') await onClaim?.({ id, name, messageId, at, provider: 'twitch' })
+          else if (cmd === '!roll' || cmd === '!roll!' || cmd === '!claim' || cmd === '!claim!') await onClaim?.({ id, name, messageId, at, provider: 'twitch' })
           else await onMessage?.({ id, name, text, messageId, at, provider: 'twitch' })
         } catch {
           console.warn('twitch_chatbot_command_failed')
@@ -717,7 +717,7 @@ export function createChatBotManager({
       if (!targets.length) {
         return new Response(JSON.stringify({ error: 'Yhdistä ensin Twitch- tai Kick-chattibotti.' }), { status: 400, headers })
       }
-      const msg = '📦 Pirstale-chattibotti yhdistetty! (!claim ja !join valmiina)'
+      const msg = '🎲 Pirstale-chattibotti yhdistetty! (!roll ja !join valmiina)'
       const results = {}
       let anyOk = false
       for (const t of targets) {
@@ -830,7 +830,7 @@ export function createChatBotManager({
       const cmd = chatCommandToken(content)
       kickLastCommand = `${cmd || content.slice(0, 24) || '(tyhjä)'} · ${name || senderId}`
       if (cmd === '!join') await onJoin?.({ id: String(senderId), name, messageId, at, provider: 'kick' })
-      else if (cmd === '!claim' || cmd === '!claim!') await onClaim?.({ id: String(senderId), name, messageId, at, provider: 'kick' })
+      else if (cmd === '!roll' || cmd === '!roll!' || cmd === '!claim' || cmd === '!claim!') await onClaim?.({ id: String(senderId), name, messageId, at, provider: 'kick' })
       else await onMessage?.({ id: String(senderId), name, text: content, messageId, at, provider: 'kick' })
       return new Response(null, { status: 204 })
     } catch (err) {

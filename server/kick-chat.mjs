@@ -132,7 +132,7 @@ export function createKickChat({ env, onClaim, onJoin }) {
     const messageId = data?.message_id
     const at = Date.parse(data?.created_at)
     const content = data?.content
-    if ((content !== '!claim' && content !== '!join') || data.broadcaster?.user_id !== broadcaster ||
+    if ((content !== '!roll' && content !== '!claim' && content !== '!join') || data.broadcaster?.user_id !== broadcaster ||
         sender?.is_anonymous !== false || !Number.isSafeInteger(sender.user_id) || sender.user_id <= 0 ||
         typeof messageId !== 'string' || !messageId || !fresh(at)) return reply(204)
 

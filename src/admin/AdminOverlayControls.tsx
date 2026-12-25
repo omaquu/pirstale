@@ -71,7 +71,7 @@ async function requestTriggerLootbox(): Promise<{ ok: boolean; message: string; 
     const durLabel = secs % 60 === 0 ? `${secs / 60} min` : `${secs} s`
     return {
       ok: true,
-      message: `Aarrearkku aktivoitu! Osallistumisaika !claim (${durLabel}) käynnistyi OBS-overlayssa${chats}.`,
+      message: `Korttipakkajako aktivoitu! Nopanheittoaika !roll (${durLabel}) käynnistyi OBS-overlayssa${chats}.`,
       drop: body?.drop ?? null,
     }
   } catch (err) {
@@ -408,19 +408,19 @@ export function LootboxScheduleCard({ saved, revision, busy, onSave }: {
     <article className="boss-card" style={{ marginBottom: 14 }}>
       <div className="boss-card-head">
         <div>
-          <h2>📦 Luuttiboksi (!claim)</h2>
+          <h2>🎲 Korttipakkajako (!roll)</h2>
           <small>
-            {coinPercent} % 1 kolikko jaettuna · {parsedArsenal} % Arsenal-pakka · {parsedEquip} % Equipment-pakka · {parsedUsva} % Usvavala-pakka ({parsedClaim} s !claim)
+            Painotukset: ⚔️ Arsenal ({parsedArsenal}) · 🛡️ Equipment ({parsedEquip}) · ✨ Usvavala ({parsedUsva}) · {parsedClaim} s !roll — korkein noppa (1–100) voittaa paketin!
           </small>
         </div>
         <div className="boss-card-pills">
           {activeNow ? (
             <span className="pill-active">
-              Käynnissä · {secsLeft}s · {liveDrop.entries} mukana
+              Käynnissä · {secsLeft}s · {liveDrop.entries} heittoa
             </span>
           ) : (
             <span className="pill-subtle">
-              Ajastus: {parsedInterval} min · {parsedChance} % · !claim {parsedClaim} s
+              Ajastus: {parsedInterval} min · {parsedChance} % · !roll {parsedClaim} s
             </span>
           )}
         </div>
@@ -428,10 +428,10 @@ export function LootboxScheduleCard({ saved, revision, busy, onSave }: {
 
       <div className="admin-quick-bar" style={{ marginTop: 10 }}>
         <button type="button" className="primary" disabled={dropBusy || Boolean(activeNow)} onClick={() => void trigger()}>
-          {dropBusy ? 'Aktivoidaan…' : activeNow ? `📦 Arkku auki (${secsLeft}s)` : '📦 Aktivoi luuttiboksi nyt (!claim)'}
+          {dropBusy ? 'Aktivoidaan…' : activeNow ? `🎲 !roll auki (${secsLeft}s)` : '🎲 Aktivoi korttipakkajako nyt (!roll)'}
         </button>
         <a className="button-link" href={`${basePath}overlay/?preview=1&mode=drop`} target="_blank" rel="noopener noreferrer">
-          Esikatsele arkku ↗
+          Esikatsele !roll-jako ↗
         </a>
         <a className="button-link" href={`${basePath}overlay/?obs=1&drops=1`} target="_blank" rel="noopener noreferrer">
           Avaa live OBS-lähde ↗

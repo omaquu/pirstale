@@ -8,7 +8,7 @@ import { activeSlotMultiplier } from '../src/player/slotMachine.mjs'
 const WHEEL_SPIN_MS = 7600
 const WHEEL_REVEAL_MS = 5100
 const CLAW_CLOSE_NOTICE_MS = 9000
-const CHAT_ANNOUNCE_DELAY_MS = 10_000
+const CHAT_ANNOUNCE_DELAY_MS = 4_500
 const ACTIVITY_BUFFER_MS = 5 * 60 * 1000
 const COMMAND_COOLDOWN_MS = 2000
 

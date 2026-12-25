@@ -38,6 +38,9 @@ type LiveDropInfo = {
   phase: string
   endsAt: number
   entries?: number
+  packKind?: 'usvavala' | 'weapons' | 'equipment'
+  packLabel?: string
+  topRolls?: { name: string; roll: number }[]
 }
 
 const ELEMENT_META: Record<string, { icon: string; label: string; color: string }> = {
@@ -1024,18 +1027,26 @@ export function BattleHudV2({
             </div>
           )}
 
-          {liveDrop && liveDrop.phase === 'open' && liveDrop.endsAt > dropNow + dropSkewMs && (
-            <div className="v2-drop-pill" role="region" aria-label="Aktiivinen aarrearkku">
-              <span>📦 Aarrearkku ilmestyi! · ⏳ {Math.max(1, Math.ceil((liveDrop.endsAt - (dropNow + dropSkewMs)) / 1000))}s · 👥 {liveDrop.entries ?? 0}</span>
-              <button
-                type="button"
-                disabled={claimingDrop || claimedDropId === liveDrop.id}
-                onClick={onClaimDrop}
-              >
-                {claimedDropId === liveDrop.id ? '✅ Mukana!' : claimingDrop ? 'Lunastetaan…' : '🎁 Claimaa arkku!'}
-              </button>
-            </div>
-          )}
+          {liveDrop && liveDrop.phase === 'open' && liveDrop.endsAt > dropNow + dropSkewMs && (() => {
+            const pIcon = liveDrop.packKind === 'usvavala' ? '✨' : liveDrop.packKind === 'weapons' ? '⚔️' : '🛡️'
+            const pName = liveDrop.packLabel ?? 'Korttipakka'
+            const leader = liveDrop.topRolls?.[0]
+            return (
+              <div className="v2-drop-pill" role="region" aria-label="Aktiivinen korttipakkajako">
+                <span>
+                  🎲 {pIcon} {pName} · ⏳ {Math.max(1, Math.ceil((liveDrop.endsAt - (dropNow + dropSkewMs)) / 1000))}s · 👥 {liveDrop.entries ?? 0}
+                  {leader ? ` · 👑 ${leader.roll} (${leader.name})` : ''}
+                </span>
+                <button
+                  type="button"
+                  disabled={claimingDrop || claimedDropId === liveDrop.id}
+                  onClick={onClaimDrop}
+                >
+                  {claimedDropId === liveDrop.id ? '✅ Heitetty!' : claimingDrop ? 'Heitetään…' : '🎲 Heitä noppa (!roll)'}
+                </button>
+              </div>
+            )
+          })()}
 
           {notice && <div className="v2-toast" role="status">{notice}</div>}
         </section>

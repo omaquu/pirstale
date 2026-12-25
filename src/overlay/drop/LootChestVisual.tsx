@@ -114,7 +114,7 @@ function getGaussianDieModel(): GaussianModel {
   return cachedDieModel
 }
 
-function GaussianSpinningDie({ activeDice }: { activeDice: ActiveDiceVisual }) {
+function GaussianSpinningDie({ activeDice, idle = false }: { activeDice: ActiveDiceVisual; idle?: boolean }) {
   const model = useMemo(() => getGaussianDieModel(), [])
   const mat = useMemo(() => new Matrix4(), [])
   const euler = useMemo(() => new Euler(), [])
@@ -122,12 +122,23 @@ function GaussianSpinningDie({ activeDice }: { activeDice: ActiveDiceVisual }) {
   const pos = useMemo(() => new Vector3(), [])
   const scl = useMemo(() => new Vector3(), [])
   const liveRef = useRef<ActiveDiceVisual>(activeDice)
+  const idleRef = useRef<boolean>(idle)
   liveRef.current = activeDice
+  idleRef.current = idle
 
-  const sample = (pose: Float32Array, _time: number) => {
+  const sample = (pose: Float32Array, time: number) => {
     const cur = liveRef.current
     if (!cur) {
-      mat.makeScale(0.0001, 0.0001, 0.0001).toArray(pose, 0)
+      if (!idleRef.current) {
+        mat.makeScale(0.0001, 0.0001, 0.0001).toArray(pose, 0)
+        return
+      }
+      // Gentle floating 3D RPG die beside the card pack while !roll is open!
+      euler.set(time * 0.85, time * 1.15, Math.sin(time * 0.9) * 0.25, 'YXZ')
+      quat.setFromEuler(euler)
+      pos.set(0.56, -0.34 + Math.sin(time * 2.4) * 0.05, 0.55)
+      scl.setScalar(0.72)
+      mat.compose(pos, quat, scl).toArray(pose, 0)
       return
     }
     const p = Math.max(0, Math.min(1, cur.stepProgress))
@@ -352,7 +363,19 @@ function ChestInteriorBeam({ lidRef }: { lidRef: { current: number } }) {
   )
 }
 
-function AnimatedBossChest({ open, showCoin, activeDice }: { open: boolean; showCoin: boolean; activeDice: ActiveDiceVisual }) {
+function AnimatedBossChest({
+  open,
+  showCoin,
+  activeDice,
+  packOnly = false,
+  idleDice = false,
+}: {
+  open: boolean
+  showCoin: boolean
+  activeDice: ActiveDiceVisual
+  packOnly?: boolean
+  idleDice?: boolean
+}) {
   const group = useRef<Group>(null)
   const lid = useRef(0)
   const chestScale = 0.66
@@ -370,26 +393,43 @@ function AnimatedBossChest({ open, showCoin, activeDice }: { open: boolean; show
   })
   return (
     <>
-      <group ref={group} position={[0, -0.34, 0]}>
-        <IkiTreasureChest
-          position={[0, -1.132 * chestScale, -0.18 * chestScale]}
-          scale={chestScale}
-          lidAngle={() => lid.current}
-        />
-        <ChestInteriorBeam lidRef={lid} />
-      </group>
-      {showCoin && <GaussianRisingCoin open={chestOpen} />}
-      <GaussianSpinningDie activeDice={activeDice} />
+      {!packOnly && (
+        <group ref={group} position={[0, -0.34, 0]}>
+          <IkiTreasureChest
+            position={[0, -1.132 * chestScale, -0.18 * chestScale]}
+            scale={chestScale}
+            lidAngle={() => lid.current}
+          />
+          <ChestInteriorBeam lidRef={lid} />
+        </group>
+      )}
+      {!packOnly && showCoin && <GaussianRisingCoin open={chestOpen} />}
+      <GaussianSpinningDie activeDice={activeDice} idle={idleDice} />
     </>
   )
 }
 
-export function LootChestVisual({ open, reward, activeDice = null }: { open: boolean; reward?: DropRewardVisual; activeDice?: ActiveDiceVisual }) {
-  const showCoin = Boolean(open && !activeDice && reward?.kind === 'coin')
-  const packId = reward?.kind === 'weapons' || reward?.kind === 'equipment' || reward?.kind === 'usvavala'
-    ? reward.kind
-    : (!reward ? 'usvavala' : null)
-  const showPack = Boolean(open && !activeDice && packId)
+export function LootChestVisual({
+  open,
+  reward,
+  activeDice = null,
+  packOnly = false,
+  packKind,
+  idleDice = false,
+}: {
+  open: boolean
+  reward?: DropRewardVisual
+  activeDice?: ActiveDiceVisual
+  packOnly?: boolean
+  packKind?: 'usvavala' | 'weapons' | 'equipment'
+  idleDice?: boolean
+}) {
+  const showCoin = Boolean(!packOnly && open && !activeDice && reward?.kind === 'coin')
+  const resolvedPackId = packKind
+    ?? (reward?.kind === 'weapons' || reward?.kind === 'equipment' || reward?.kind === 'usvavala'
+      ? reward.kind
+      : (!reward ? 'usvavala' : null))
+  const showPack = Boolean(resolvedPackId && (packOnly || (open && !activeDice)))
 
   const dieReadout = (() => {
     if (!activeDice) return null
@@ -418,7 +458,7 @@ export function LootChestVisual({ open, reward, activeDice = null }: { open: boo
   })()
 
   return (
-    <div className="pd-chest-wrap" data-open={(open && !activeDice) || undefined}>
+    <div className="pd-chest-wrap" data-open={(open && !activeDice) || undefined} data-pack-only={packOnly || undefined}>
       <ChestErrorBoundary>
         <Canvas
           dpr={[2, 3]}
@@ -430,16 +470,16 @@ export function LootChestVisual({ open, reward, activeDice = null }: { open: boo
           <ambientLight intensity={1.7} color="#fff7e6" />
           <directionalLight position={[1.5, 3, 2.5]} intensity={2.4} color="#ffe9b8" />
           <Suspense fallback={null}>
-            <AnimatedBossChest open={open} showCoin={showCoin} activeDice={activeDice} />
+            <AnimatedBossChest open={open} showCoin={showCoin} activeDice={activeDice} packOnly={packOnly} idleDice={idleDice} />
           </Suspense>
         </Canvas>
       </ChestErrorBoundary>
-      {dieReadout}
-      {showPack && packId && (
-        <div className="pd-prize-fly" data-kind={packId}>
-          <img alt={reward?.label ?? `${packId}-pakka`} src={packArt(packId)} />
+      {showPack && resolvedPackId && (
+        <div className={packOnly ? 'pd-pack-showcase' : 'pd-prize-fly'} data-kind={resolvedPackId} data-rolling={Boolean(activeDice) || undefined}>
+          <img alt={reward?.label ?? `${resolvedPackId}-pakka`} src={packArt(resolvedPackId)} />
         </div>
       )}
+      {dieReadout}
     </div>
   )
 }

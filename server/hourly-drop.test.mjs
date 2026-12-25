@@ -23,31 +23,43 @@ function fixture(t, pickFn) {
   return { db, engine, drops, create, chat, messages, claim, profile, advance: n => { now += n }, setLive: v => { live = v }, now: () => now }
 }
 
-test('hourly lootbox splits 1 coin among !claim participants (85% outcome) and deduplicates/rechecks bans', async t => {
-  const picks = [50, 0] // roll=50 (>=15 => coin), remainder offset=0
+test('hourly !roll pack drop rolls dice immediately per participant, rechecks bans, and awards pack to highest roller', async t => {
+  // packKind roll=0 (usvavala, 0<5), player100 rolls 42, player200 rolls 95 (banned!), player300 rolls 71
+  const picks = [0, 41, 94, 70]
   const f = fixture(t, n => picks.length ? picks.shift() % n : 0)
   await f.drops.tick(); assert.equal(f.drops.publicState().drop, null)
   f.advance(3600000); await f.drops.tick()
   const event = f.drops.publicState().drop
-  assert.equal(event.phase, 'open'); assert.match(f.messages[0], /!claim/)
+  assert.equal(event.phase, 'open')
+  assert.equal(event.packKind, 'usvavala')
+  assert.match(f.messages[0], /!roll/)
   assert.ok(await f.claim('100', 'm1'))
   assert.equal(await f.claim('100', 'm2'), false)
   assert.ok(await f.claim('200', 'm3'))
   assert.ok(await f.claim('300', 'm4'))
-  assert.equal(f.drops.publicState().drop.entries, 3)
+  const live = f.drops.publicState().drop
+  assert.equal(live.entries, 3)
+  assert.equal(live.latestRoll.name, 'player300')
+  assert.equal(live.latestRoll.roll, 71)
+  assert.equal(live.topRolls[0].roll, 95)
+  // Ban player200 before deadline -> player300 (71) beats player100 (42)!
   f.db.prepare('INSERT INTO player_bans VALUES (?,?,?)').run(await twitchIdToUuid('200'), 'Test', f.now())
   f.advance(120000); await f.create('twitch', n => picks.length ? picks.shift() % n : 0).tick()
-  assert.equal((await f.profile('100')).gold, 0.5)
-  assert.equal((await f.profile('300')).gold, 0.5)
-  assert.equal((await f.profile('200')).gold ?? 0, 0)
+  assert.equal((await f.profile('300')).heroPackInventory?.usvavala ?? 0, 1)
+  assert.equal((await f.profile('100')).heroPackInventory?.usvavala ?? 0, 0)
+  assert.equal((await f.profile('200')).heroPackInventory?.usvavala ?? 0, 0)
   const won = f.drops.publicState().drop
-  assert.equal(won.phase, 'won'); assert.equal(won.reward.kind, 'coin'); assert.equal(won.reward.winners, 2); assert.equal(won.reward.shareCents, 50)
+  assert.equal(won.phase, 'won')
+  assert.equal(won.reward.kind, 'usvavala')
+  assert.equal(won.reward.winningRoll, 71)
+  assert.equal(won.name, 'player300')
   assert.equal(await f.claim('400', 'late'), false)
-  f.advance(15001); await f.drops.tick(); assert.equal(f.drops.publicState().drop, null)
+  f.advance(30001); await f.drops.tick(); assert.equal(f.drops.publicState().drop, null)
 })
 
-test('hourly lootbox awards an Usvavala hero pack on low roll (<5) to highest dice roller', async t => {
-  const rolls = [3, 41, 88] // roll=3 (<5 => usvavala), player100 rolls 42, player200 rolls 89 => player200 wins
+test('hourly !roll pack drop awards Usvavala hero pack to highest dice roller and pack opens cleanly', async t => {
+  // packKind roll=2 (<5 => usvavala), player100 rolls 42, player200 rolls 89 => player200 wins
+  const rolls = [2, 41, 88]
   const f = fixture(t, n => rolls.shift() % n)
   await f.drops.tick(); f.advance(3600000); await f.drops.tick()
   await f.claim('100', 'a'); await f.claim('200', 'b')
@@ -63,13 +75,15 @@ test('hourly lootbox awards an Usvavala hero pack on low roll (<5) to highest di
   assert.equal(pack.status, 200); assert.equal(pack.body.characterLoot.packId, 'usvavala')
 })
 
-test('hourly lootbox awards Arsenal (5..9) and Equipment (10..14) card packs to highest dice roller and supports manual trigger', async t => {
-  // Arsenal pack (roll=7)
-  const arsenalRolls = [7, 77, 12] // roll=7 => weapons (Arsenal), player100 rolls 78, player200 rolls 13 => player100 wins
+test('hourly !roll drop awards Arsenal (weapons) and Equipment card packs to highest dice roller and supports manual trigger', async t => {
+  // Default weights: usvavala 5 (0..4), weapons 5 (5..9), equipment 5 (10..14)
+  // Arsenal pack (roll=7), player100 rolls 78, player200 rolls 13 => player100 wins
+  const arsenalRolls = [7, 77, 12]
   const f = fixture(t, n => arsenalRolls.shift() % n)
   const triggered = await f.drops.triggerNow()
   assert.equal(triggered.ok, true)
   assert.equal(f.drops.publicState().drop.phase, 'open')
+  assert.equal(f.drops.publicState().drop.packKind, 'weapons')
   assert.equal((await f.drops.triggerNow()).status, 409)
   await f.claim('100', 'a'); await f.claim('200', 'b')
   f.advance(120000); await f.drops.tick()
@@ -82,11 +96,12 @@ test('hourly lootbox awards Arsenal (5..9) and Equipment (10..14) card packs to 
   assert.equal(openArsenal.status, 200)
   assert.equal(openArsenal.body.loot.length, 3)
 
-  // Equipment pack (roll=12)
-  f.advance(20000); await f.drops.tick()
-  const equipRolls = [12, 19, 85] // roll=12 => equipment, player100 rolls 20, player200 rolls 86 => player200 wins
+  // Equipment pack (roll=12), player100 rolls 20, player200 rolls 86 => player200 wins
+  f.advance(30000); await f.drops.tick()
+  const equipRolls = [12, 19, 85]
   const dEquip = f.create('twitch', n => equipRolls.shift() % n)
   assert.equal((await dEquip.triggerNow()).ok, true)
+  assert.equal(dEquip.publicState().drop.packKind, 'equipment')
   await dEquip.claim({ id: '100', messageId: 'e1', at: f.now(), name: 'player100' })
   await dEquip.claim({ id: '200', messageId: 'e2', at: f.now(), name: 'player200' })
   f.advance(120000); await dEquip.tick()
@@ -115,8 +130,9 @@ test('offline, empty claims and long outages do not grant rewards or backfill', 
   assert.equal(f.drops.publicState().drop, null)
 })
 
-test('Kick claims use isolated kick: profile IDs and share the same lootbox round in both mode', async t => {
-  const picks = [50, 0]
+test('Kick rolls use isolated kick: profile IDs and share the same pack roll round in both mode', async t => {
+  // packKind=12 (equipment), Twitch rolls 35, Kick rolls 91 -> Kick wins equipment pack!
+  const picks = [12, 34, 90]
   const f = fixture(t, n => picks.length ? picks.shift() % n : 0)
   const d = f.create('both', n => picks.length ? picks.shift() % n : 0)
   await d.tick(); f.advance(3600000); await d.tick()
@@ -125,8 +141,8 @@ test('Kick claims use isolated kick: profile IDs and share the same lootbox roun
   assert.equal(d.publicState().drop.entries, 2)
   assert.equal(d.publicState().drop.provider, 'both')
   f.advance(120000); await d.tick()
-  assert.equal((await f.profile('100')).gold, 0.5)
-  assert.equal((await f.profile('kick:100')).gold, 0.5)
+  assert.equal((await f.profile('100')).packs ?? 0, 0)
+  assert.equal((await f.profile('kick:100')).packs ?? 0, 1)
 })
 
 test('when claim mode is configured, attendance does not also grant an unattended pack', async t => {
@@ -215,16 +231,17 @@ test('configurable dropClaimSeconds sets !claim window duration for manual and s
   assert.equal(f.drops.publicState().drop.phase, 'expired')
 })
 
-test('configurable admin lootbox drop rates control Usvavala, Arsenal, Equipment, and Coin probabilities', async t => {
-  // Set 40% Usvavala, 30% Arsenal, 20% Equipment => 10% Coin
-  const picks = [35, 70, 65, 80, 85, 90, 95, 0]
+test('configurable admin pack drop weights control Usvavala, Arsenal, and Equipment pack ratios', async t => {
+  // Set weights: 40 Usvavala (0..39), 30 Arsenal (40..69), 20 Equipment (70..89), total=90
+  const picks = [35, 70, 65, 80, 85, 90]
   const f = fixture(t, n => picks.length ? picks.shift() % n : 0)
   f.db.prepare("INSERT INTO table_state(id,data,updated_at) VALUES('main',?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data")
     .run(JSON.stringify({ rules: { overlay: { dropUsvavalaPercent: 40, dropArsenalPercent: 30, dropEquipmentPercent: 20 } } }), f.now())
 
-  const expected = ['usvavala', 'weapons', 'equipment', 'coin']
+  const expected = ['usvavala', 'weapons', 'equipment']
   for (let i = 0; i < expected.length; i++) {
     assert.equal((await f.drops.triggerNow()).ok, true)
+    assert.equal(f.drops.publicState().drop.packKind, expected[i])
     assert.equal(await f.claim('100', `rate-${i}`), true)
     f.advance(120000); await f.drops.tick()
     assert.equal(f.drops.publicState().drop.reward.kind, expected[i])

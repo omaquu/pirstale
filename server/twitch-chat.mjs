@@ -192,7 +192,7 @@ export function createTwitchChat({ env, onClaim, onJoin, fetch = globalThis.fetc
         metadata.subscription_type !== sub.type || metadata.subscription_version !== sub.version ||
         sub.condition?.broadcaster_user_id !== c.id || sub.condition.user_id !== c.id ||
         event?.broadcaster_user_id !== c.id || event.source_broadcaster_user_id != null ||
-        (text !== '!claim' && text !== '!join')) return
+        (text !== '!roll' && text !== '!claim' && text !== '!join')) return
     const id = event.chatter_user_id
     const name = event.chatter_user_name || event.chatter_user_login
     const messageId = event.message_id

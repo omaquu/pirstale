@@ -185,12 +185,32 @@
   animation: pd-fly-to-front .85s cubic-bezier(.18,.94,.32,1.12) both, pd-center-hover 2.6s ease-in-out .85s infinite;
   filter: drop-shadow(0 .7cqw 1.3cqw #000d);
 }
-.pd-prize-fly img {
+.pd-prize-fly img,
+.pd-pack-showcase img {
   display: block;
   width: 100%;
   aspect-ratio: 532/780;
   object-fit: contain;
   border-radius: 1cqw;
+}
+.pd-pack-showcase {
+  position: absolute;
+  z-index: 0;
+  top: 50%;
+  left: 48%;
+  width: 62%;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  animation: pd-center-hover 3.1s ease-in-out infinite;
+  filter: drop-shadow(0 .9cqw 1.6cqw #000d) drop-shadow(0 0 2cqw #ffdf8877);
+  transition: filter .25s ease, opacity .25s ease;
+}
+.pd-pack-showcase[data-rolling='true'] {
+  filter: drop-shadow(0 .9cqw 1.6cqw #000d) brightness(.86);
+}
+.pd-chest-wrap[data-pack-only='true'] > div:first-child {
+  z-index: 3;
 }
 .pd-die-readout {
   position: absolute;

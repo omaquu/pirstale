@@ -21,6 +21,10 @@ type DropReward = {
 type Drop = {
   id: string; phase: 'reserved' | 'open' | 'won' | 'expired'; name: string
   endsAt: number; changedAt: number; entries: number; provider: 'twitch' | 'kick' | 'both'
+  packKind?: 'usvavala' | 'weapons' | 'equipment'
+  packLabel?: string
+  topRolls?: DiceEntry[]
+  latestRoll?: { name: string; roll: number; rolledAt: number } | null
   reward?: DropReward | null
 }
 type ChestLootItem = { kind: 'coin' | 'usvavala' | 'weapons' | 'equipment'; cents?: number; packId?: string; label: string }
@@ -79,31 +83,45 @@ const DEMO_FEED_USVAVALA: DiceEntry[] = [
 
 function preview(ms: number): Drop {
   const period = 24000
-  const openDuration = 7500
+  const openDuration = 8500
   const start = Math.floor(ms / period) * period
   const cycle = demoRewardParam === 'usvavala' ? 0
-    : demoRewardParam === 'coin' ? 1
-    : demoRewardParam === 'weapons' || demoRewardParam === 'arsenal' ? 2
-    : demoRewardParam === 'equipment' ? 3
-    : Math.floor(ms / period) % 4
+    : demoRewardParam === 'weapons' || demoRewardParam === 'arsenal' ? 1
+    : demoRewardParam === 'equipment' ? 2
+    : Math.floor(ms / period) % 3
+  const packKind = cycle === 0 ? 'usvavala' : cycle === 1 ? 'weapons' : 'equipment'
+  const packLabel = cycle === 0 ? 'Usvavala-hahmopakka' : cycle === 1 ? 'Arsenal-korttipakka' : 'Equipment-korttipakka'
+  const feed = cycle === 0 ? DEMO_FEED_USVAVALA : DEMO_FEED_PACK
+  const rolls = cycle === 0 ? DEMO_ROLLS_USVAVALA : DEMO_ROLLS_PACK
   const t = ms - start
-  const base = { id: `preview-${start}`, provider: 'both' as const }
+  const base = { id: `preview-${start}`, provider: 'both' as const, packKind: packKind as 'usvavala' | 'weapons' | 'equipment', packLabel }
   if (t < openDuration) {
-    return { ...base, phase: 'open', name: '', entries: Math.floor(t / 900) + 1, changedAt: start, endsAt: start + openDuration, reward: null }
+    const shownCount = Math.min(feed.length, Math.floor(t / 1300) + 1)
+    const soFar = feed.slice(0, shownCount)
+    const latest = soFar[soFar.length - 1]
+    const topRolls = [...soFar].sort((a, b) => b.roll - a.roll).slice(0, 3)
+    return {
+      ...base,
+      phase: 'open',
+      name: '',
+      entries: shownCount,
+      changedAt: start,
+      endsAt: start + openDuration,
+      topRolls,
+      latestRoll: latest ? { name: latest.name, roll: latest.roll, rolledAt: start + (shownCount - 1) * 1300 } : null,
+      reward: null,
+    }
   }
-  if (cycle === 0) {
-    return { ...base, phase: 'won', name: 'Kuunvarjo', entries: 24, changedAt: start + openDuration, endsAt: start + period,
-      reward: { kind: 'usvavala', packId: 'usvavala', label: 'Usvavala-pakka', winners: 1, winningRoll: 98, totalRollers: 24, rolls: DEMO_ROLLS_USVAVALA, feed: DEMO_FEED_USVAVALA } }
+  const winner = rolls[0]
+  return {
+    ...base,
+    phase: 'won',
+    name: winner.name,
+    entries: 18,
+    changedAt: start + openDuration,
+    endsAt: start + period,
+    reward: { kind: packKind, packId: packKind, label: packLabel, winners: 1, winningRoll: winner.roll, totalRollers: 18, rolls, feed },
   }
-  if (cycle === 1) {
-    return { ...base, phase: 'won', name: '', entries: 12, changedAt: start + openDuration, endsAt: start + period, reward: { kind: 'coin', totalCents: 100, shareCents: 8, winners: 12 } }
-  }
-  if (cycle === 2) {
-    return { ...base, phase: 'won', name: 'Revontuli', entries: 18, changedAt: start + openDuration, endsAt: start + period,
-      reward: { kind: 'weapons', packId: 'weapons', label: 'Arsenal-pakka', winners: 1, winningRoll: 94, totalRollers: 18, rolls: DEMO_ROLLS_PACK, feed: DEMO_FEED_PACK } }
-  }
-  return { ...base, phase: 'won', name: 'Revontuli', entries: 18, changedAt: start + openDuration, endsAt: start + period,
-    reward: { kind: 'equipment', packId: 'equipment', label: 'Equipment-pakka', winners: 1, winningRoll: 94, totalRollers: 18, rolls: DEMO_ROLLS_PACK, feed: DEMO_FEED_PACK } }
 }
 
 /** Play heroic brassy fanfare for hero card pack (Usvavala). */
@@ -307,10 +325,24 @@ function useDrop() {
   return snapshot
 }
 
-function Relic({ open, reward, activeDice = null }: { open: boolean; reward?: DropReward | null; activeDice?: ActiveDiceVisual }) {
+function Relic({
+  open,
+  reward,
+  activeDice = null,
+  packOnly = false,
+  packKind,
+  idleDice = false,
+}: {
+  open: boolean
+  reward?: DropReward | null
+  activeDice?: ActiveDiceVisual
+  packOnly?: boolean
+  packKind?: 'usvavala' | 'weapons' | 'equipment'
+  idleDice?: boolean
+}) {
   return <div className="pd-relic" aria-hidden="true">
     <div className="pd-orbit" />
-    <LootChestVisual open={open} reward={reward} activeDice={activeDice} />
+    <LootChestVisual open={open} reward={reward} activeDice={activeDice} packOnly={packOnly} packKind={packKind} idleDice={idleDice} />
     {Array.from({ length: 18 }, (_, i) => <i key={i} style={{ left: `${(i * 43) % 98}%`, top: `${(i * 19) % 93}%`, animationDelay: `${-i * .27}s` }} />)}
   </div>
 }
@@ -468,16 +500,51 @@ export default function PackDrop() {
     </aside>
   }
 
+  const lastLiveRollKey = useRef('')
+  const liveRollAnimRef = useRef<{ name: string; roll: number; startedAt: number; seq: number } | null>(null)
+  const latestRollKey = drop?.phase === 'open' && drop.latestRoll
+    ? `${drop.id}:${drop.latestRoll.name}:${drop.latestRoll.roll}:${drop.latestRoll.rolledAt}`
+    : ''
+  if (latestRollKey && latestRollKey !== lastLiveRollKey.current && drop?.latestRoll) {
+    lastLiveRollKey.current = latestRollKey
+    liveRollAnimRef.current = {
+      name: drop.latestRoll.name,
+      roll: drop.latestRoll.roll,
+      startedAt: now,
+      seq: (liveRollAnimRef.current?.seq ?? 0) + 1,
+    }
+  } else if (drop?.phase !== 'open') {
+    liveRollAnimRef.current = null
+  }
+
   if (!drop || !state) return null
   const { phase, provider, name, entries, reward } = drop
   const open = phase === 'open', won = phase === 'won', expired = phase === 'expired'
+  const packKind: 'usvavala' | 'weapons' | 'equipment' = drop.packKind
+    ?? (reward?.kind === 'usvavala' || reward?.kind === 'weapons' || reward?.kind === 'equipment' ? reward.kind : 'equipment')
+  const packLabel = drop.packLabel
+    ?? (packKind === 'usvavala' ? 'Usvavala-hahmopakka' : packKind === 'weapons' ? 'Arsenal-korttipakka' : 'Equipment-korttipakka')
   const wonAge = won ? Math.max(0, now - drop.changedAt) : 0
   const isPackWin = Boolean(reward && (reward.kind === 'usvavala' || reward.kind === 'weapons' || reward.kind === 'equipment'))
   const diceFeed = reward?.feed?.length ? reward.feed : (reward?.rolls ? reward.rolls.slice().reverse() : [])
   const hasDiceRace = Boolean(won && isPackWin && diceFeed.length > 0)
   const totalRollMs = diceFeed.length * DICE_STEP_MS
   const raceSettled = !hasDiceRace || wonAge >= totalRollMs
+  const LIVE_ROLL_MS = 2200
   const activeDice: ActiveDiceVisual = (() => {
+    if (open && liveRollAnimRef.current) {
+      const elapsed = Math.max(0, now - liveRollAnimRef.current.startedAt)
+      if (elapsed < LIVE_ROLL_MS) {
+        const leader = drop.topRolls?.[0]
+        return {
+          name: liveRollAnimRef.current.name,
+          roll: liveRollAnimRef.current.roll,
+          stepIndex: liveRollAnimRef.current.seq,
+          stepProgress: elapsed / LIVE_ROLL_MS,
+          isWinner: Boolean(leader && leader.name === liveRollAnimRef.current.name && leader.roll === liveRollAnimRef.current.roll),
+        }
+      }
+    }
     if (!hasDiceRace || raceSettled) return null
     const stepIndex = Math.min(diceFeed.length - 1, Math.floor(wonAge / DICE_STEP_MS))
     const entry = diceFeed[stepIndex]
@@ -491,16 +558,17 @@ export default function PackDrop() {
     }
   })()
 
-  let title = name || 'Aarrearkku'
-  let message = 'Kirjoita chattiin !claim'
+  const liveLeader = drop.topRolls?.[0]
+  let title = name || packLabel
+  let message = 'Kirjoita chattiin !roll'
   if (open) {
-    title = 'Aarrearkku'
-    message = entries > 0
-      ? `Mukana ${entries} ${entries === 1 ? 'osallistuja' : 'osallistujaa'}`
-      : 'Kirjoita chattiin !claim'
+    title = packLabel
+    message = liveLeader
+      ? `👑 Johdossa ${liveLeader.roll} (${liveLeader.name}) · ${entries} ${entries === 1 ? 'heitto' : 'heittoa'}`
+      : 'Heitä noppaa (1–100) korttipakasta!'
   } else if (expired) {
     title = 'Aika päättyi'
-    message = 'Aarrearkku jäi lunastamatta'
+    message = `${packLabel} jäi lunastamatta`
   } else if (won) {
     if (reward?.kind === 'coin') {
       if ((reward.winners ?? 1) === 1) {
@@ -527,15 +595,15 @@ export default function PackDrop() {
   return <aside key={drop.id} className="pack-drop" data-phase={phase} data-leaving={state.leaving} data-anchor={anchor} style={dropPositionStyle(overlay)}>
     <div className="pd-body">
       <div className="pd-plate" />
-      <Relic open={won} reward={reward} activeDice={activeDice} />
+      <Relic open={won} reward={reward} activeDice={activeDice} packOnly packKind={packKind} idleDice={open && !activeDice} />
       <div className="pd-text" key={phase}>
-        <div className="pd-label">{providerLabel}</div>
+        <div className="pd-label">🎲 Korttipakkajako <span /> {providerLabel}</div>
         <div role="status">
           <Title text={title} />
           <div className="pd-message">{message}</div>
         </div>
         {state.seconds > 0 ? <div className="pd-action">
-          <span>Chattiin <strong>!claim</strong></span>
+          <span>Chattiin <strong>!roll</strong></span>
           <time data-urgent={state.seconds <= 5}>{clock}</time>
         </div> : hasDiceRace && reward ? <DiceRaceBar reward={reward} elapsedMs={wonAge} /> : <div className="pd-seal" />}
       </div>

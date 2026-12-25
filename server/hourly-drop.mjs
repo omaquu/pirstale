@@ -6,16 +6,36 @@ import { packHasCards } from '../src/cards/packPools.mjs'
 import { normalizeOverlayRules } from '../src/cards/gameRules.mjs'
 
 const HOUR = 3600000, OPEN = 120000, NOTICE = 15000, ACTIVITY_BUFFER_MS = 5 * 60 * 1000
-const COIN_CENTS = 100
-const USVAVALA_CHANCE = 5
-const ARSENAL_CHANCE = 5
-const EQUIPMENT_CHANCE = 5
+const USVAVALA_WEIGHT = 5
+const ARSENAL_WEIGHT = 5
+const EQUIPMENT_WEIGHT = 5
 const display = value => String(value ?? '').replace(/[^\p{L}\p{M}\p{N}_ -]/gu, '').trim().slice(0, 25)
 const active = d => d?.phase === 'open' || d?.phase === 'reserved'
-const formatCoins = value => new Intl.NumberFormat('fi-FI', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value)
 
-function rollWinnerByDice(entries, pick) {
-  const rolled = entries.map(([key, name]) => ({ key, name, roll: pick(100) + 1 }))
+const PACK_META = {
+  usvavala: { kind: 'usvavala', label: 'Usvavala-hahmopakka', genitive: 'Usvavala-hahmokorttipakan', icon: '✨' },
+  weapons: { kind: 'weapons', label: 'Arsenal-korttipakka', genitive: 'Arsenal-korttipakan', icon: '⚔️' },
+  equipment: { kind: 'equipment', label: 'Equipment-korttipakka', genitive: 'Equipment-korttipakan', icon: '🛡️' },
+}
+const packMeta = kind => PACK_META[kind] ?? PACK_META.equipment
+
+function normalizeEntry(key, raw) {
+  if (raw && typeof raw === 'object') {
+    return {
+      key,
+      name: String(raw.name || 'Seikkailija'),
+      roll: Number.isFinite(raw.roll) ? Math.max(1, Math.min(100, Math.round(raw.roll))) : 0,
+      rolledAt: Number.isFinite(raw.rolledAt) ? raw.rolledAt : 0,
+    }
+  }
+  return { key, name: String(raw || 'Seikkailija'), roll: 0, rolledAt: 0 }
+}
+
+function resolveDiceWinner(rawEntries, pick) {
+  const rolled = rawEntries.map(([key, raw]) => {
+    const e = normalizeEntry(key, raw)
+    return { key: e.key, name: e.name, roll: e.roll >= 1 ? e.roll : (pick(100) + 1) }
+  })
   // Break any tie at the top cleanly so one highest dice roll wins.
   let maxRoll = Math.max(...rolled.map(r => r.roll))
   let tied = rolled.filter(r => r.roll === maxRoll)
@@ -30,7 +50,7 @@ function rollWinnerByDice(entries, pick) {
   rolled.sort((a, b) => b.roll - a.roll)
   const winner = rolled[0]
   const topRolls = rolled.slice(0, 3).map(({ name, roll }) => ({ name, roll }))
-  // Build a compact roll-in feed (up to 6 rolls ending with top 3) so the UI can animate live rolls even with 100+ participants.
+  // Build a compact roll-in feed (up to 6 rolls ending with top 3) so the UI can animate live finale rolls.
   const rest = rolled.slice(3)
   const step = Math.max(1, Math.floor(rest.length / 3))
   const samples = rest.filter((_, i) => i % step === 0).slice(0, 3).map(({ name, roll }) => ({ name, roll }))
@@ -103,34 +123,73 @@ export function createDrops({ db, provider, chat, clock = Date.now, pick = rando
     // Open hourly lootbox accepts any authenticated Twitch or Kick chat !claim without pre-selecting a viewer.
   }
 
+  function pickPackKind() {
+    const o = overlayRules()
+    const pool = []
+    const wUsva = Math.max(0, Number(o.dropUsvavalaPercent ?? USVAVALA_WEIGHT))
+    const wArs = Math.max(0, Number(o.dropArsenalPercent ?? ARSENAL_WEIGHT))
+    const wEq = Math.max(0, Number(o.dropEquipmentPercent ?? EQUIPMENT_WEIGHT))
+    if (usvavalaAvailable() && wUsva > 0) pool.push({ kind: 'usvavala', weight: wUsva })
+    if (packAvailable('weapons') && wArs > 0) pool.push({ kind: 'weapons', weight: wArs })
+    if (packAvailable('equipment') && wEq > 0) pool.push({ kind: 'equipment', weight: wEq })
+    if (!pool.length) {
+      if (usvavalaAvailable()) pool.push({ kind: 'usvavala', weight: 1 })
+      if (packAvailable('weapons')) pool.push({ kind: 'weapons', weight: 1 })
+      if (packAvailable('equipment')) pool.push({ kind: 'equipment', weight: 1 })
+    }
+    if (!pool.length) return 'equipment'
+    const total = pool.reduce((sum, p) => sum + p.weight, 0)
+    let cursor = pick(Math.max(1, Math.round(total)))
+    for (const p of pool) {
+      cursor -= p.weight
+      if (cursor < 0) return p.kind
+    }
+    return pool[pool.length - 1].kind
+  }
+
   function publicState() {
     const now = clock(), d = state().drop
     const overlay = overlayRules()
     if (!d || d.endsAt <= now) return { now, drop: null, overlay }
     const { id, phase, name, endsAt, changedAt, reward } = d
-    return { now, overlay, drop: { provider, id, phase, name, endsAt, changedAt, entries: Object.keys(d.entries).length, reward: reward ?? null } }
+    const kind = d.packKind || reward?.kind || 'equipment'
+    const meta = packMeta(kind)
+    const entryList = Object.entries(d.entries ?? {}).map(([k, v]) => normalizeEntry(k, v))
+    const validRolls = entryList.filter(e => e.roll >= 1)
+    const topRolls = [...validRolls].sort((a, b) => b.roll - a.roll).slice(0, 3).map(({ name: n, roll }) => ({ name: n, roll }))
+    const latest = d.latestRoll ?? [...validRolls].reverse().sort((a, b) => b.rolledAt - a.rolledAt)[0]
+    const latestRoll = latest ? { name: latest.name, roll: latest.roll, rolledAt: latest.rolledAt } : null
+    return {
+      now,
+      overlay,
+      drop: {
+        provider,
+        id,
+        phase,
+        name,
+        endsAt,
+        changedAt,
+        entries: entryList.length,
+        packKind: meta.kind,
+        packLabel: meta.label,
+        topRolls,
+        latestRoll,
+        reward: reward ?? null,
+      },
+    }
   }
 
   async function announce(s, keepOnFailure = false) {
     const d = s.drop
     const seconds = Math.ceil((d.endsAt - clock()) / 1000)
+    const meta = packMeta(d.packKind || d.reward?.kind)
     let text = ''
     if (d.phase === 'open') {
-      text = `📦 Aarrearkku ilmestyi! Kirjoita chattiin !claim ${seconds} sekunnin kuluessa (1 kolikko jaettuna, tai noppa-arvonnalla Equipment-, Arsenal- tai Usvavala-korttipakka). Yksi osallistuminen per tili.`
+      text = `🎲 ${meta.icon} ${meta.label} ilmestyi! Kirjoita chattiin !roll ${seconds} sekunnin kuluessa — korkein noppa (1–100) voittaa paketin! Yksi heitto per tili.`
     } else if (d.phase === 'won') {
-      if (d.reward?.kind === 'usvavala') {
-        text = `🎲 ${d.reward.winningRoll} · ✨ @${d.name} heitti korkeimman nopan ja voitti Usvavala-hahmokorttipakan! Avaa Varasto samalla tilillä: https://pirstale.omaquu.com/play/#inventory`
-      } else if (d.reward?.kind === 'weapons') {
-        text = `🎲 ${d.reward.winningRoll} · ⚔️ @${d.name} heitti korkeimman nopan ja voitti Arsenal-korttipakan! Avaa Varasto samalla tilillä: https://pirstale.omaquu.com/play/#inventory`
-      } else if (d.reward?.kind === 'equipment') {
-        text = `🎲 ${d.reward.winningRoll} · 🛡️ @${d.name} heitti korkeimman nopan ja voitti Equipment-korttipakan! Avaa Varasto samalla tilillä: https://pirstale.omaquu.com/play/#inventory`
-      } else if ((d.reward?.winners ?? 1) === 1) {
-        text = `🪙 @${d.name} avasi aarrearkun ja sai 1 kolikon!`
-      } else {
-        text = `🪙 Aarrearkusta tuli 1 kolikko, joka jaettiin ${d.reward.winners} pelaajan kesken (${formatCoins(d.reward.shareCents / 100)} kultaa/hlö)!`
-      }
+      text = `🎲 ${d.reward?.winningRoll ?? 100} · ${meta.icon} @${d.name} heitti korkeimman nopan ja voitti ${meta.genitive}! Avaa Varasto samalla tilillä: https://pirstale.omaquu.com/play/#inventory`
     } else {
-      text = 'Aarrearkku katosi ilman lunastajia.'
+      text = `${meta.icon} ${meta.label} katosi ilman nopanheittäjiä.`
     }
     try { await chat.send(text) }
     catch {
@@ -144,20 +203,10 @@ export function createDrops({ db, provider, chat, clock = Date.now, pick = rando
     }
   }
 
-  function rollReward() {
-    const o = overlayRules()
-    const usvavalaChance = o.dropUsvavalaPercent ?? USVAVALA_CHANCE
-    const arsenalChance = o.dropArsenalPercent ?? ARSENAL_CHANCE
-    const equipmentChance = o.dropEquipmentPercent ?? EQUIPMENT_CHANCE
-    const roll = pick(100)
-    if (roll < usvavalaChance && usvavalaAvailable()) return { kind: 'usvavala' }
-    if (roll < usvavalaChance + arsenalChance && packAvailable('weapons')) return { kind: 'weapons' }
-    if (roll < usvavalaChance + arsenalChance + equipmentChance && packAvailable('equipment')) return { kind: 'equipment' }
-    return { kind: 'coin', totalCents: COIN_CENTS }
-  }
-
   async function resolve(s, entries) {
     const now = clock(), d = s.drop
+    const packKind = d.packKind || pickPackKind()
+    const meta = packMeta(packKind)
     const upsert = db.prepare('INSERT INTO profiles(id,data,updated_at) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data,updated_at=excluded.updated_at')
     const loadProfile = key => {
       const row = db.prepare('SELECT data FROM profiles WHERE id=?').get(key)
@@ -168,71 +217,39 @@ export function createDrops({ db, provider, chat, clock = Date.now, pick = rando
       const current = state().drop
       if (current?.id !== d.id || !active(current)) { db.exec('ROLLBACK'); return false }
       if (!entries.length) {
-        s.drop = { id: d.id, name: '', phase: 'expired', endsAt: now + NOTICE, changedAt: now, entries: {}, reward: null }
+        s.drop = { id: d.id, name: '', phase: 'expired', packKind, endsAt: now + NOTICE, changedAt: now, entries: {}, reward: null }
         write(s); db.exec('COMMIT')
         await announce(s, Boolean(d.manual))
         return false
       }
-      const rolled = rollReward()
-      let winnerName = ''
-      let reward = null
-      if (rolled.kind === 'usvavala' || rolled.kind === 'weapons' || rolled.kind === 'equipment') {
-        const dice = rollWinnerByDice(entries, pick)
-        const player = loadProfile(dice.winnerKey)
-        if (rolled.kind === 'equipment') {
-          player.packs = (player.packs ?? 0) + 1
-        } else {
-          player.heroPackInventory[rolled.kind] = (player.heroPackInventory[rolled.kind] ?? 0) + 1
-        }
-        const label = rolled.kind === 'usvavala'
-          ? 'Usvavala-pakka'
-          : rolled.kind === 'weapons'
-            ? 'Arsenal-pakka'
-            : 'Equipment-pakka'
-        const updatedPlayer = appendActivity(player, {
-          category: 'loot',
-          icon: '📦',
-          title: `Tuntilöytö-arkku: voitit ${label}n!`,
-          detail: `Noppa ${dice.winningRoll} (${dice.totalRollers} osallistujaa)`,
-          offline: true,
-        }, now)
-        upsert.run(dice.winnerKey, JSON.stringify(updatedPlayer), now)
-        winnerName = dice.winnerName
-        reward = {
-          kind: rolled.kind,
-          packId: rolled.kind,
-          label,
-          winners: 1,
-          winningRoll: dice.winningRoll,
-          totalRollers: dice.totalRollers,
-          rolls: dice.topRolls,
-          feed: dice.feed,
-        }
+      const dice = resolveDiceWinner(entries, pick)
+      const player = loadProfile(dice.winnerKey)
+      if (packKind === 'equipment') {
+        player.packs = (player.packs ?? 0) + 1
       } else {
-        const count = entries.length
-        const baseCents = Math.floor(COIN_CENTS / count)
-        const remainder = COIN_CENTS % count
-        const offset = remainder > 0 ? pick(count) : 0
-        for (let i = 0; i < count; i++) {
-          const [key] = entries[(offset + i) % count]
-          const share = baseCents + (i < remainder ? 1 : 0)
-          if (share <= 0) continue
-          const player = loadProfile(key)
-          player.gold = Math.round(player.gold * 100 + share) / 100
-          const updatedPlayer = appendActivity(player, {
-            category: 'loot',
-            icon: '🪙',
-            title: `Tuntilöytö-arkku: +${formatCentsFi(share)}`,
-            detail: count > 1 ? `Jaettu ${count} osallistujan kesken (!claim)` : 'Koko aarrearkun kolikkopotti (!claim)',
-            offline: true,
-          }, now)
-          upsert.run(key, JSON.stringify(updatedPlayer), now)
-        }
-        winnerName = count === 1 ? entries[0][1] : ''
-        reward = { kind: 'coin', totalCents: COIN_CENTS, shareCents: baseCents, winners: count }
+        player.heroPackInventory[packKind] = (player.heroPackInventory[packKind] ?? 0) + 1
       }
-      const winNoticeMs = reward?.feed?.length ? Math.max(NOTICE, reward.feed.length * 1650 + 6000) : NOTICE
-      s.drop = { id: d.id, name: winnerName, phase: 'won', endsAt: now + winNoticeMs, changedAt: now, entries: {}, reward }
+      const updatedPlayer = appendActivity(player, {
+        category: 'loot',
+        icon: '🎲',
+        title: `Korttipakkajako (!roll): voitit ${meta.genitive}!`,
+        detail: `Noppa ${dice.winningRoll} (${dice.totalRollers} heittäjää)`,
+        offline: true,
+      }, now)
+      upsert.run(dice.winnerKey, JSON.stringify(updatedPlayer), now)
+      const winnerName = dice.winnerName
+      const reward = {
+        kind: packKind,
+        packId: packKind,
+        label: meta.label,
+        winners: 1,
+        winningRoll: dice.winningRoll,
+        totalRollers: dice.totalRollers,
+        rolls: dice.topRolls,
+        feed: dice.feed,
+      }
+      const winNoticeMs = reward.feed.length ? Math.max(NOTICE, reward.feed.length * 1650 + 6000) : NOTICE
+      s.drop = { id: d.id, name: winnerName, phase: 'won', packKind, endsAt: now + winNoticeMs, changedAt: now, entries: {}, reward }
       write(s); db.exec('COMMIT')
     } catch (error) { db.exec('ROLLBACK'); throw error }
     await announce(s, Boolean(d.manual))
@@ -253,10 +270,11 @@ export function createDrops({ db, provider, chat, clock = Date.now, pick = rando
   async function triggerNow() {
     const s = state(), at = clock()
     if (active(s.drop) && s.drop.endsAt > at) {
-      return { ok: false, status: 409, error: 'Luuttiboksi on jo käynnissä.' }
+      return { ok: false, status: 409, error: 'Korttipakkajako (!roll) on jo käynnissä.' }
     }
+    const packKind = pickPackKind()
     s.due = at + intervalMs()
-    s.drop = { id: randomUUID(), phase: 'open', name: '', changedAt: at, endsAt: at + openMs(), entries: {}, reward: null, manual: true }
+    s.drop = { id: randomUUID(), phase: 'open', name: '', packKind, changedAt: at, endsAt: at + openMs(), entries: {}, reward: null, manual: true }
     write(s)
     await announce(s, true)
     return { ok: true, status: 200, drop: publicState().drop }
@@ -295,7 +313,8 @@ export function createDrops({ db, provider, chat, clock = Date.now, pick = rando
         write(s)
         return
       }
-      s.drop = { id: randomUUID(), phase: 'open', name: '', changedAt: at, endsAt: at + openMs(), entries: {}, reward: null }
+      const packKind = pickPackKind()
+      s.drop = { id: randomUUID(), phase: 'open', name: '', packKind, changedAt: at, endsAt: at + openMs(), entries: {}, reward: null }
       write(s); await announce(s)
     } finally { checking = false }
   }
@@ -319,7 +338,9 @@ export function createDrops({ db, provider, chat, clock = Date.now, pick = rando
         db.exec('ROLLBACK')
         return false
       }
-      d.entries[key] = label
+      const roll = pick(100) + 1
+      d.entries[key] = { name: label, roll, rolledAt: now }
+      d.latestRoll = { name: label, roll, rolledAt: now }
       write(s)
       db.exec('COMMIT')
       return true
@@ -329,7 +350,7 @@ export function createDrops({ db, provider, chat, clock = Date.now, pick = rando
     }
   }
 
-  /** Direct claim from an authenticated web/extension player session (same profile UUID as chat !claim -> 1 entry per account). */
+  /** Direct roll from an authenticated web/extension player session (same profile UUID as chat !roll -> 1 roll per account). */
   function claimByProfileKey({ key, name }) {
     if (typeof key !== 'string' || !/^[0-9a-f-]{36}$/i.test(key)) {
       return { ok: false, status: 400, error: 'Virheellinen pelaajaprofiili.' }
@@ -344,16 +365,19 @@ export function createDrops({ db, provider, chat, clock = Date.now, pick = rando
       const s = state(), d = s.drop
       if (!active(d) || now >= d.endsAt) {
         db.exec('ROLLBACK')
-        return { ok: false, status: 409, error: 'Aarrearkkua ei ole juuri nyt auki.' }
+        return { ok: false, status: 409, error: 'Korttipakkajakoa ei ole juuri nyt käynnissä.' }
       }
       if (Object.hasOwn(d.entries, key)) {
+        const existing = normalizeEntry(key, d.entries[key])
         db.exec('ROLLBACK')
-        return { ok: true, status: 200, alreadyClaimed: true, entries: Object.keys(d.entries).length, drop: publicState().drop }
+        return { ok: true, status: 200, alreadyClaimed: true, roll: existing.roll, entries: Object.keys(d.entries).length, drop: publicState().drop }
       }
-      d.entries[key] = label
+      const roll = pick(100) + 1
+      d.entries[key] = { name: label, roll, rolledAt: now }
+      d.latestRoll = { name: label, roll, rolledAt: now }
       write(s)
       db.exec('COMMIT')
-      return { ok: true, status: 200, alreadyClaimed: false, entries: Object.keys(d.entries).length, drop: publicState().drop }
+      return { ok: true, status: 200, alreadyClaimed: false, roll, entries: Object.keys(d.entries).length, drop: publicState().drop }
     } catch (error) {
       try { db.exec('ROLLBACK') } catch {}
       throw error

@@ -30,10 +30,11 @@ import {
   upgradeDurationMs,
   upgradeSlotCostCoins,
   weaponCards,
+  weapons,
   type Draft,
 } from '../cards/equipment.mjs'
-import { addUpgradeStats, heroAffinityOf, heroRoles, heroTraits, tiers, upgradeStatRangesFor } from '../cards/heroes.mjs'
-import { itemRarityPerk, rarityPerkText } from '../cards/rarityPerks.mjs'
+import { addUpgradeStats, heroAffinityOf, heroBonuses, heroRoles, heroTraits, tiers, upgradeStatRangesFor } from '../cards/heroes.mjs'
+import { heroRarityPerk, itemRarityPerk, rarityPerkText } from '../cards/rarityPerks.mjs'
 import { isBrowserLocalTable, workshopFetch } from '../cards/practice'
 import { isTwitchExtension } from '../cards/twitch'
 import { playerSession } from '../player/account'
@@ -73,6 +74,372 @@ function SacrificeCardBack({ card }: { card: Card }) {
       className="wv2-sac-cardback-canvas"
       aria-hidden="true"
     />
+  )
+}
+
+type SpecialBadge = {
+  key: string
+  tone: 'lit' | 'aura' | 'synergy' | 'debuff'
+  icon: string
+  label: string
+  value: string
+  description: string
+  sources: string[]
+}
+
+function buildSpecialBadges(draft: Draft): { badges: SpecialBadge[]; power: number } {
+  const stats = cardStats(draft)
+  const power = heroPowerScore(draft)
+  const hero = draft.hero
+  const baseTier = Number(hero?.tier ?? 0)
+  const tierLabel = tiers[baseTier]?.label ?? 'Common'
+  const mods = heroBonuses(hero)
+  const weapon = weapons.find((w) => w.id === draft.weapon) ?? null
+  const awMods = (draft as Draft & { awakenedMods?: Record<string, Record<string, number>> }).awakenedMods ?? {}
+  const equippedParts = slots
+    .map((slot) => {
+      const id = draft.parts?.[slot]
+      const item = id ? equipment[slot].find((e) => e.id === id) ?? null : null
+      return item ? { slot, item } : null
+    })
+    .filter((entry): entry is { slot: (typeof slots)[number]; item: (typeof equipment)[(typeof slots)[number]][number] } => Boolean(entry))
+
+  const cloth = equippedParts.find((e) => e.slot === 'clothing')?.item as (EquipmentItem & { partyShield?: number; partyLootQuantity?: number }) | undefined
+  const partyShield = cloth?.partyShield ?? 0
+  const partyLootQuantity = cloth?.partyLootQuantity ?? 0
+
+  const badges: SpecialBadge[] = []
+
+  // Collect positive stat sources and debuff sources across hero, weapon & equipment
+  const dodgeSources: string[] = ['Perusväistö +4 %']
+  if (stats.speed > 6) {
+    const spdBonus = ((stats.speed - 6) * 1.5).toFixed(1).replace('.0', '').replace('.', ',')
+    dodgeSources.push(`Nopeus (${stats.speed}) +${spdBonus} %`)
+  }
+  const doubleSources: string[] = []
+  if (mods.doubleAttack > 0) doubleSources.push(`${tierLabel}-hahmon perusbonus +${mods.doubleAttack} %`)
+  const lootSources: string[] = []
+  if (mods.lootLuck > 0) lootSources.push(`${hero?.name ?? 'Hahmo'} (Aarteenmetsästäjä) +${mods.lootLuck} %`)
+  const raritySources: string[] = []
+  if (mods.rarityFind > 0) raritySources.push(`${hero?.name ?? 'Hahmo'} (Aarteenmetsästäjä) +${mods.rarityFind} %`)
+  const startShieldSources: string[] = []
+  const guaranteedCritSources: string[] = []
+  const missSources: string[] = []
+
+  let speedDebuffTotal = 0
+  const speedDebuffSources: string[] = []
+  let dodgeDebuffTotal = 0
+  const dodgeDebuffSources: string[] = []
+  let critDebuffTotal = 0
+  const critDebuffSources: string[] = []
+  let hpDebuffMult = 1
+  const hpDebuffSources: string[] = []
+
+  // Hero rarity perk
+  const hPerk = heroRarityPerk(baseTier)
+  if (hPerk?.stats?.startShield) startShieldSources.push(`${tierLabel}-hahmo +${hPerk.stats.startShield}`)
+  if (hPerk?.healthPercent && hPerk.healthPercent < 0) {
+    hpDebuffMult *= 1 + hPerk.healthPercent / 100
+    hpDebuffSources.push(`${tierLabel}-hahmo ${hPerk.healthPercent} %`)
+  }
+
+  // Weapon awakened stats & perks
+  if (weapon) {
+    const awW = awMods.weapon
+    if (awW?.dodge) dodgeSources.push(`Herätetty ${weapon.label} +${awW.dodge} %`)
+    if (awW?.doubleAttack) doubleSources.push(`Herätetty ${weapon.label} +${awW.doubleAttack} %`)
+    if (awW?.lootLuck) lootSources.push(`Herätetty ${weapon.label} +${awW.lootLuck} %`)
+    if (awW?.rarityFind) raritySources.push(`Herätetty ${weapon.label} +${awW.rarityFind} %`)
+    if (awW?.shieldGrant) startShieldSources.push(`Herätetty ${weapon.label} +${awW.shieldGrant}`)
+    if (weapon.speed < 0) {
+      speedDebuffTotal += weapon.speed
+      speedDebuffSources.push(`${weapon.label} ${weapon.speed}`)
+    }
+    const wPerk = itemRarityPerk(weapon.id)
+    if (wPerk?.stats?.dodge) {
+      if (wPerk.stats.dodge > 0) dodgeSources.push(`${weapon.label} +${wPerk.stats.dodge} %`)
+      else {
+        dodgeSources.push(`${weapon.label} −${Math.abs(wPerk.stats.dodge)} %`)
+        dodgeDebuffTotal += wPerk.stats.dodge
+        dodgeDebuffSources.push(`${weapon.label} −${Math.abs(wPerk.stats.dodge)} %`)
+      }
+    }
+    if (wPerk?.stats?.doubleAttack && wPerk.stats.doubleAttack > 0) doubleSources.push(`${weapon.label} +${wPerk.stats.doubleAttack} %`)
+    if (wPerk?.stats?.lootLuck && wPerk.stats.lootLuck > 0) lootSources.push(`${weapon.label} +${wPerk.stats.lootLuck} %`)
+    if (wPerk?.stats?.rarityFind && wPerk.stats.rarityFind > 0) raritySources.push(`${weapon.label} +${wPerk.stats.rarityFind} %`)
+    if (wPerk?.stats?.startShield && wPerk.stats.startShield > 0) startShieldSources.push(`${weapon.label} +${wPerk.stats.startShield}`)
+    if (wPerk?.stats?.speed && wPerk.stats.speed < 0) {
+      speedDebuffTotal += wPerk.stats.speed
+      speedDebuffSources.push(`${weapon.label} −${Math.abs(wPerk.stats.speed)}`)
+    }
+    if (wPerk?.stats?.critical && wPerk.stats.critical < 0) {
+      critDebuffTotal += wPerk.stats.critical
+      critDebuffSources.push(`${weapon.label} −${Math.abs(wPerk.stats.critical)} %`)
+    }
+    if (wPerk?.guaranteedCritical) guaranteedCritSources.push(weapon.label)
+    if (wPerk?.missChance) missSources.push(`${weapon.label} (${wPerk.missChance} %)`)
+    if (wPerk?.healthPercent && wPerk.healthPercent < 0) {
+      hpDebuffMult *= 1 + wPerk.healthPercent / 100
+      hpDebuffSources.push(`${weapon.label} ${wPerk.healthPercent} %`)
+    }
+  }
+
+  // Equipment awakened stats, built-in heavy armor penalties & rarity perks
+  for (const { slot, item } of equippedParts) {
+    const awS = awMods[slot]
+    if (awS?.dodge) dodgeSources.push(`Herätetty ${item.label} +${awS.dodge} %`)
+    if (awS?.doubleAttack) doubleSources.push(`Herätetty ${item.label} +${awS.doubleAttack} %`)
+    if (awS?.lootLuck) lootSources.push(`Herätetty ${item.label} +${awS.lootLuck} %`)
+    if (awS?.rarityFind) raritySources.push(`Herätetty ${item.label} +${awS.rarityFind} %`)
+    if (awS?.shieldGrant) startShieldSources.push(`Herätetty ${item.label} +${awS.shieldGrant}`)
+    if (slot === 'clothing' && item.id === 'armor') {
+      speedDebuffTotal -= 2
+      speedDebuffSources.push(`${item.label} −2`)
+      dodgeDebuffTotal -= 4
+      dodgeDebuffSources.push(`${item.label} −4 %`)
+      dodgeSources.push(`${item.label} −4 %`)
+    }
+    const p = itemRarityPerk(item.id)
+    if (!p) continue
+    if (p.stats?.dodge) {
+      if (p.stats.dodge > 0) dodgeSources.push(`${item.label} +${p.stats.dodge} %`)
+      else {
+        dodgeSources.push(`${item.label} −${Math.abs(p.stats.dodge)} %`)
+        dodgeDebuffTotal += p.stats.dodge
+        dodgeDebuffSources.push(`${item.label} −${Math.abs(p.stats.dodge)} %`)
+      }
+    }
+    if (p.stats?.doubleAttack && p.stats.doubleAttack > 0) doubleSources.push(`${item.label} +${p.stats.doubleAttack} %`)
+    if (p.stats?.lootLuck && p.stats.lootLuck > 0) lootSources.push(`${item.label} +${p.stats.lootLuck} %`)
+    if (p.stats?.rarityFind && p.stats.rarityFind > 0) raritySources.push(`${item.label} +${p.stats.rarityFind} %`)
+    if (p.stats?.startShield && p.stats.startShield > 0) startShieldSources.push(`${item.label} +${p.stats.startShield}`)
+    if (p.stats?.speed && p.stats.speed < 0) {
+      speedDebuffTotal += p.stats.speed
+      speedDebuffSources.push(`${item.label} −${Math.abs(p.stats.speed)}`)
+    }
+    if (p.stats?.critical && p.stats.critical < 0) {
+      critDebuffTotal += p.stats.critical
+      critDebuffSources.push(`${item.label} −${Math.abs(p.stats.critical)} %`)
+    }
+    if (p.guaranteedCritical) guaranteedCritSources.push(item.label)
+    if (p.missChance) missSources.push(`${item.label} (${p.missChance} %)`)
+    if (p.healthPercent && p.healthPercent < 0) {
+      hpDebuffMult *= 1 + p.healthPercent / 100
+      hpDebuffSources.push(`${item.label} ${p.healthPercent} %`)
+    }
+  }
+
+  // Only include active (> 0) positive special stats
+  if (stats.dodge > 0) {
+    badges.push({
+      key: 'dodge',
+      tone: 'lit',
+      icon: '🌀',
+      label: 'Väistö',
+      value: `${stats.dodge}%`,
+      description: 'Mahdollisuus väistää bossin isku kokonaan ilman vahinkoa (maksimi 45 %). Nopeus yli 6 kasvattaa väistöä automaattisesti (+1,5 % / piste).',
+      sources: dodgeSources,
+    })
+  }
+  if (stats.doubleAttack > 0) {
+    badges.push({
+      key: 'doubleAttack',
+      tone: 'lit',
+      icon: '⚔⚔',
+      label: 'Tuplaisku',
+      value: `${stats.doubleAttack}%`,
+      description: 'Mahdollisuus lyödä kahdesti samalla vuorolla perusiskulla (maksimi 75 %).',
+      sources: doubleSources,
+    })
+  }
+  if (stats.lootLuck > 0) {
+    badges.push({
+      key: 'lootLuck',
+      tone: 'lit',
+      icon: '🍀',
+      label: 'Saalisonni',
+      value: `+${stats.lootLuck}%`,
+      description: 'Kasvattaa bossiraideista saatavan saaliin ja palkintojen määrää.',
+      sources: lootSources,
+    })
+  }
+  if (stats.rarityFind > 0) {
+    badges.push({
+      key: 'rarityFind',
+      tone: 'lit',
+      icon: '💎',
+      label: 'Harvinaisuus',
+      value: `+${stats.rarityFind}%`,
+      description: 'Parantaa mahdollisuutta löytää harvinaisempia kortteja (Rare, Epic, Legendary, Unique) palkinnoista ja korttipakoista.',
+      sources: raritySources,
+    })
+  }
+  if (stats.startShield > 0) {
+    badges.push({
+      key: 'startShield',
+      tone: 'lit',
+      icon: '🛡',
+      label: 'Aloituskilpi',
+      value: `+${stats.startShield}`,
+      description: 'Antaa hahmolle ylimääräisen suojakilven heti bossiraidin alussa ennen ensimmäistä hyökkäystä.',
+      sources: startShieldSources,
+    })
+  }
+  if (partyShield > 0) {
+    badges.push({
+      key: 'partyShield',
+      tone: 'aura',
+      icon: '🔰',
+      label: 'Ryhmäkilpi',
+      value: `+${partyShield}`,
+      description: 'Antaa koko raidijoukkueelle lisäkilpeä taistelun alussa — suojaa myös muita pelaajia.',
+      sources: cloth ? [cloth.label] : [],
+    })
+  }
+  if (partyLootQuantity > 0) {
+    badges.push({
+      key: 'partyLoot',
+      tone: 'aura',
+      icon: '🎁',
+      label: 'Ryhmäsaalis',
+      value: `+${partyLootQuantity}%`,
+      description: 'Kasvattaa koko raidijoukkueen saalismäärää voitetun bossiraidin palkinnoissa.',
+      sources: cloth ? [cloth.label] : [],
+    })
+  }
+  if (stats.guaranteedCritical) {
+    badges.push({
+      key: 'guaranteedCrit',
+      tone: 'aura',
+      icon: '🎯',
+      label: 'Varma kritti',
+      value: '',
+      description: 'Jokainen osuva perusisku tekee automaattisesti kriittisen osuman.',
+      sources: guaranteedCritSources,
+    })
+  }
+  if (stats.synergy) {
+    badges.push({
+      key: 'synergy',
+      tone: 'synergy',
+      icon: '✦',
+      label: stats.synergy,
+      value: '',
+      description: 'Aseen rooli vastaa hahmon luontaista roolia — antaa pysyvän lisäbonuksen kortin päästatseihin.',
+      sources: weapon ? [`${weapon.label} (${weapon.role})`] : [],
+    })
+  }
+
+  // Active debuffs / drawbacks (always shown when present)
+  if (stats.missChance > 0) {
+    badges.push({
+      key: 'missChance',
+      tone: 'debuff',
+      icon: '⚠',
+      label: 'Hutiriski',
+      value: `${stats.missChance}%`,
+      description: 'Mahdollisuus, että perusisku menee ohi bossista eikä tee lainkaan vahinkoa.',
+      sources: missSources,
+    })
+  }
+  if (hpDebuffMult < 1) {
+    const pctLoss = Math.round((1 - hpDebuffMult) * 100)
+    badges.push({
+      key: 'hpDebuff',
+      tone: 'debuff',
+      icon: '💔',
+      label: 'Maksimi-HP',
+      value: `−${pctLoss}%`,
+      description: 'Pienentää kortin maksimi-HP:ta prosentuaalisesti vastapainona harvinaisen kortin vahvoille bonuksille.',
+      sources: hpDebuffSources,
+    })
+  }
+  if (speedDebuffTotal < 0) {
+    badges.push({
+      key: 'speedDebuff',
+      tone: 'debuff',
+      icon: '🐢',
+      label: 'Nopeus',
+      value: `−${Math.abs(speedDebuffTotal)}`,
+      description: 'Hidastaa kortin vuorojärjestystä raidissa ja voi pienentää nopeudesta saatavaa väistöbonusta.',
+      sources: speedDebuffSources,
+    })
+  }
+  if (dodgeDebuffTotal < 0) {
+    badges.push({
+      key: 'dodgeDebuff',
+      tone: 'debuff',
+      icon: '⬇',
+      label: 'Väistö',
+      value: `−${Math.abs(dodgeDebuffTotal)}%`,
+      description: 'Raskas tai erikoisvaruste heikentää kortin väistömahdollisuutta (laskettu jo mukaan kokonaisväistöön).',
+      sources: dodgeDebuffSources,
+    })
+  }
+  if (critDebuffTotal < 0) {
+    badges.push({
+      key: 'critDebuff',
+      tone: 'debuff',
+      icon: '⬇',
+      label: 'Kritti',
+      value: `−${Math.abs(critDebuffTotal)}%`,
+      description: 'Heikentää kriittisen osuman todennäköisyyttä (laskettu jo mukaan kortin krittiin).',
+      sources: critDebuffSources,
+    })
+  }
+
+  return { badges, power }
+}
+
+function HeroSpecialsBar({ draft, maxWidth }: { draft: Draft; maxWidth?: number }) {
+  const { badges, power } = useMemo(() => buildSpecialBadges(draft), [draft])
+  const [hoveredKey, setHoveredKey] = useState<string | null>(null)
+  const hovered = hoveredKey ? badges.find((b) => b.key === hoveredKey) ?? null : null
+
+  return (
+    <div
+      className="wv2-hero-specials"
+      style={maxWidth ? { maxWidth } : undefined}
+      aria-label="Valitun kortin erikoisstatsit, buffit ja debuffit"
+      onMouseLeave={() => setHoveredKey(null)}
+    >
+      {hovered && (
+        <div className={`wv2-special-tooltip is-${hovered.tone}`} role="tooltip">
+          <div className="wv2-special-tooltip-head">
+            <span>{hovered.icon} {hovered.label}{hovered.value ? ` ${hovered.value}` : ''}</span>
+            <small>{hovered.tone === 'debuff' ? 'Debuff' : 'Aktiivinen etu'}</small>
+          </div>
+          <p>{hovered.description}</p>
+          {hovered.sources.length > 0 && (
+            <div className="wv2-special-tooltip-src">
+              <strong>Lähteet:</strong> {hovered.sources.join(' · ')}
+            </div>
+          )}
+        </div>
+      )}
+      <div className="wv2-hero-specials-head">
+        <span>✦ Erikoisstatsit &amp; buffit <em className="wv2-specials-hint">(vie hiiri päälle)</em></span>
+        <strong>⚡ Voima {power}</strong>
+      </div>
+      <div className="wv2-hero-specials-grid">
+        {badges.length === 0 ? (
+          <span className="wv2-special-empty">Ei aktiivisia erikoisstatseja tai debuffeja</span>
+        ) : badges.map((b) => (
+          <button
+            key={b.key}
+            type="button"
+            className={`wv2-special-chip is-${b.tone} ${hoveredKey === b.key ? 'is-hovered' : ''}`}
+            onMouseEnter={() => setHoveredKey(b.key)}
+            onFocus={() => setHoveredKey(b.key)}
+            onBlur={() => setHoveredKey((cur) => (cur === b.key ? null : cur))}
+          >
+            <span className="wv2-special-chip-ico" aria-hidden="true">{b.icon}</span>
+            <span>{b.label}</span>
+            {b.value && <b>{b.value}</b>}
+          </button>
+        ))}
+      </div>
+    </div>
   )
 }
 
@@ -930,14 +1297,6 @@ export default function WorkshopV2({
     return { bonuses, drawbacks }
   }
 
-  const activeStatsSummary = useMemo(() => {
-    if (!activeDraft) return null
-    const stats = cardStats(activeDraft)
-    const power = heroPowerScore(activeDraft)
-    const auras = draftPartyAuras(activeDraft)
-    return { stats, power, ...auras }
-  }, [activeDraft])
-
   const pendingComparison = useMemo(() => {
     if (!pendingEquip || !activeDraft) return null
     const before = cardStats(activeDraft)
@@ -1121,56 +1480,7 @@ export default function WorkshopV2({
                   <HeroCard card={activeCard} fusion={fusionTick} target={heroRef} />
                 </div>
 
-                {activeStatsSummary && (
-                  <div className="wv2-hero-specials" aria-label="Valitun kortin erikoisstatsit ja buffit">
-                    <div className="wv2-hero-specials-head">
-                      <span>✦ Erikoisstatsit &amp; buffit</span>
-                      <strong>⚡ Voima {activeStatsSummary.power}</strong>
-                    </div>
-                    <div className="wv2-hero-specials-grid">
-                      <span className={activeStatsSummary.stats.dodge > 0 ? 'is-lit' : 'is-zero'}>
-                        🌀 Väistö <b>{activeStatsSummary.stats.dodge}%</b>
-                      </span>
-                      <span className={activeStatsSummary.stats.doubleAttack > 0 ? 'is-lit' : 'is-zero'}>
-                        ⚔⚔ Tuplaisku <b>{activeStatsSummary.stats.doubleAttack}%</b>
-                      </span>
-                      <span className={activeStatsSummary.stats.lootLuck > 0 ? 'is-lit' : 'is-zero'}>
-                        🍀 Saalisonni <b>+{activeStatsSummary.stats.lootLuck}%</b>
-                      </span>
-                      <span className={activeStatsSummary.stats.rarityFind > 0 ? 'is-lit' : 'is-zero'}>
-                        💎 Harvinaisuus <b>+{activeStatsSummary.stats.rarityFind}%</b>
-                      </span>
-                      <span className={activeStatsSummary.stats.startShield > 0 ? 'is-lit' : 'is-zero'}>
-                        🛡 Aloituskilpi <b>+{activeStatsSummary.stats.startShield}</b>
-                      </span>
-                      {activeStatsSummary.partyShield > 0 && (
-                        <span className="is-aura">
-                          🔰 Ryhmäkilpi <b>+{activeStatsSummary.partyShield}</b>
-                        </span>
-                      )}
-                      {activeStatsSummary.partyLootQuantity > 0 && (
-                        <span className="is-aura">
-                          🎁 Ryhmäsaalis <b>+{activeStatsSummary.partyLootQuantity}%</b>
-                        </span>
-                      )}
-                      {activeStatsSummary.stats.guaranteedCritical && (
-                        <span className="is-aura">
-                          🎯 <b>Varma kritti</b>
-                        </span>
-                      )}
-                      {activeStatsSummary.stats.missChance > 0 && (
-                        <span className="is-warn">
-                          ⚠ Hutiriski <b>{activeStatsSummary.stats.missChance}%</b>
-                        </span>
-                      )}
-                      {activeStatsSummary.stats.synergy && (
-                        <span className="is-synergy">
-                          ✦ {activeStatsSummary.stats.synergy}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                )}
+                {activeDraft && <HeroSpecialsBar draft={activeDraft} />}
 
                 <div className="wv2-selected-quick-row">
                   <button
@@ -2634,9 +2944,6 @@ export default function WorkshopV2({
         const isSac = sacrificeId === inspectedHeroRow.hero.id
         const isFav = favoriteIds.includes(inspectedHeroRow.hero.id)
         const inspectedCard = assembleCard(inspectedHeroRow.draft, inspectedHeroRow.condition)
-        const insStats = cardStats(inspectedHeroRow.draft)
-        const insPower = heroPowerScore(inspectedHeroRow.draft)
-        const insAuras = draftPartyAuras(inspectedHeroRow.draft)
         return (
           <div
             className="v2-inspect-backdrop"
@@ -2647,24 +2954,7 @@ export default function WorkshopV2({
           >
             <div className="v2-inspect-shell">
               <HeroCard card={inspectedCard} fusion={0} target={inspectRef} />
-              <div className="wv2-hero-specials" style={{ maxWidth: 468 }}>
-                <div className="wv2-hero-specials-head">
-                  <span>✦ Erikoisstatsit &amp; buffit</span>
-                  <strong>⚡ Voima {insPower}</strong>
-                </div>
-                <div className="wv2-hero-specials-grid">
-                  <span className={insStats.dodge > 0 ? 'is-lit' : 'is-zero'}>🌀 Väistö <b>{insStats.dodge}%</b></span>
-                  <span className={insStats.doubleAttack > 0 ? 'is-lit' : 'is-zero'}>⚔⚔ Tuplaisku <b>{insStats.doubleAttack}%</b></span>
-                  <span className={insStats.lootLuck > 0 ? 'is-lit' : 'is-zero'}>🍀 Saalisonni <b>+{insStats.lootLuck}%</b></span>
-                  <span className={insStats.rarityFind > 0 ? 'is-lit' : 'is-zero'}>💎 Harvinaisuus <b>+{insStats.rarityFind}%</b></span>
-                  <span className={insStats.startShield > 0 ? 'is-lit' : 'is-zero'}>🛡 Aloituskilpi <b>+{insStats.startShield}</b></span>
-                  {insAuras.partyShield > 0 && <span className="is-aura">🔰 Ryhmäkilpi <b>+{insAuras.partyShield}</b></span>}
-                  {insAuras.partyLootQuantity > 0 && <span className="is-aura">🎁 Ryhmäsaalis <b>+{insAuras.partyLootQuantity}%</b></span>}
-                  {insStats.guaranteedCritical && <span className="is-aura">🎯 <b>Varma kritti</b></span>}
-                  {insStats.missChance > 0 && <span className="is-warn">⚠ Hutiriski <b>{insStats.missChance}%</b></span>}
-                  {insStats.synergy && <span className="is-synergy">✦ {insStats.synergy}</span>}
-                </div>
-              </div>
+              <HeroSpecialsBar draft={inspectedHeroRow.draft} maxWidth={468} />
               <CardProvenancePanel hero={inspectedHeroRow.hero} currentOwnerFallback={inspectedHeroRow.draft.player || save.draft.player} compact />
               <div className="v2-inspect-actions">
                 <button

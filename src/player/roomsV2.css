@@ -1809,17 +1809,57 @@
   padding: 6px 4px !important;
 }
 
+.player-hub[data-ui="v2"] .merchant-3d-stations > .player-button {
+  min-height: 52px !important;
+  padding: 12px 28px !important;
+  font-size: 16px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.02em !important;
+}
+
+.player-hub[data-ui="v2"] .merchant-room-3d .exchange-action-btn {
+  min-height: 48px !important;
+  padding: 10px 22px !important;
+  font-size: 15px !important;
+  font-weight: 800 !important;
+}
+
 .player-hub[data-ui="v2"] .merchant-room-3d .merchant-shelf {
   display: grid !important;
-  grid-template-columns: repeat(auto-fill, minmax(195px, 1fr)) !important;
-  gap: 14px !important;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)) !important;
+  gap: 18px !important;
   align-items: stretch;
+}
+
+.player-hub[data-ui="v2"] .merchant-room-3d .shelf-offer {
+  padding: 16px !important;
+  gap: 8px !important;
+}
+
+.player-hub[data-ui="v2"] .merchant-room-3d .shelf-offer .market-foil-pack {
+  height: clamp(160px, 15vw, 215px) !important;
+}
+
+.player-hub[data-ui="v2"] .merchant-room-3d .shelf-offer h3 {
+  font-size: 1.22rem !important;
+}
+
+.player-hub[data-ui="v2"] .merchant-room-3d .shelf-offer small,
+.player-hub[data-ui="v2"] .merchant-room-3d .shelf-offer > span {
+  font-size: 0.88rem !important;
+}
+
+.player-hub[data-ui="v2"] .merchant-room-3d .shelf-offer .player-button {
+  min-height: 48px !important;
+  padding: 10px 22px !important;
+  font-size: 15px !important;
+  font-weight: 800 !important;
 }
 
 .player-hub[data-ui="v2"] .merchant-room-3d .exchange-grid {
   display: grid !important;
-  grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)) !important;
-  gap: 14px !important;
+  grid-template-columns: repeat(auto-fill, minmax(236px, 1fr)) !important;
+  gap: 20px 18px !important;
   align-items: start;
 }
 

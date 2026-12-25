@@ -45,7 +45,7 @@ import { minotaurCombat } from '../src/cards/minotaurCombat.mjs'
 import { MIMIC_DISGUISE_HP_FLOOR, mimicCombat, mimicPowerMax, mimicPowerPerSteal, mimicRotation, pickMimicTargets } from '../src/cards/mimicCombat.mjs'
 import { spiderArrival } from '../src/cards/varjolukkiCinematic.mjs'
 import { jackpotFinaleText, jackpotForcedRolls, jackpotLossSymbols, jackpotMixedPreview, jackpotOddsFor, jackpotRewardsFor, jackpotResultAfterSpinMs, jackpotResultText, jackpotTiming, resolveJackpotSpin } from '../src/cards/jackpotRaid.mjs'
-import { auctionTerms, buyNowTerm, dayMs, equipmentPack, weaponPack, classicPack, betaPack, boosterPacks, findShopPack, merchantNextResetAt, merchantRotationSlot, merchantSalePrice, merchantSellPayout, merchantShelf, merchantValue, merchantSeller, listingPrice, listingTerms, marketDiscounts, marketTaxPercent, minBidCents, shopStock } from '../src/player/trading.mjs'
+import { auctionTerms, buyNowTerm, dayMs, equipmentPack, weaponPack, classicPack, betaPack, boosterPacks, findShopPack, merchantCardBonusValues, merchantNextResetAt, merchantRotationSlot, merchantSalePrice, merchantSellPayout, merchantShelf, merchantStockKey, merchantValue, merchantSeller, listingPrice, listingTerms, marketDiscounts, marketTaxPercent, minBidCents, shopStock } from '../src/player/trading.mjs'
 import { activeHeroPacks, availableHeroPacks, findHeroPack, grantHeroPacks, heroPackHasCards, pickRewardHeroPack, rewardHeroPacks } from '../src/cards/heroPacks.mjs'
 import { activeSlotMultiplier, canHoldAfter, effectiveSlotOdds, normalizeSlotBoost, randomLosingSymbols, readHold, resolveHeldSpin, readDouble, doubleOfferAfter, resolveDouble, resolveSlotSpin, spinCostCents } from '../src/player/slotMachine.mjs'
 import { drawRoulettePocket, parseRouletteWagers, rouletteColor, rouletteReturn } from '../src/player/roulette.mjs'
@@ -3675,20 +3675,27 @@ export function createWorkshopEngine({
         const rotSlot = merchantRotationSlot(now)
         const boughtInSlot = new Set(profileObj?.merchantBought?.slot === rotSlot ? (profileObj.merchantBought.ids ?? []) : [])
         const storedMerchant = await storage.listMerchantCards()
-        const merchantStockKeys = [...new Set(storedMerchant.map((entry) => (
-          entry.escrow?.hero ? `hero:${entry.escrow.hero.name}:${entry.escrow.hero.tier}` : `item:${entry.packId}`
-        )))]
+        const merchantStockCounts = {}
+        for (const entry of storedMerchant) {
+          const sk = merchantStockKey(entry)
+          if (sk) merchantStockCounts[sk] = (merchantStockCounts[sk] ?? 0) + 1
+        }
+        const merchantStockKeys = Object.keys(merchantStockCounts)
         const merchantCards = merchantShelf(storedMerchant, now, {
           consumables: allConsumables,
           itemTierFn: (id) => itemTier(id).tier,
         })
           .filter((card) => !card.rotatingStock || !boughtInSlot.has(card.id))
-          .map(({ id, packId, priceCents, originalPriceCents, discount, fromPlayer, rotatingStock, escrow }) => ({
+          .map(({ id, packId, priceCents, originalPriceCents, discount, stockCount, supplyMultiplier, upgradeLevel, equippedCount, fromPlayer, rotatingStock, escrow }) => ({
             id,
             packId,
             priceCents,
             originalPriceCents,
             discount,
+            stockCount,
+            supplyMultiplier,
+            upgradeLevel,
+            equippedCount,
             fromPlayer,
             rotatingStock,
             draft: escrow?.draft,
@@ -3701,6 +3708,7 @@ export function createWorkshopEngine({
           merchantCards,
           merchantResetsAt,
           merchantStockKeys,
+          merchantStockCounts,
           marketLog,
           ...(profileObj ? privateData(profileObj) : {}),
         })
@@ -3971,12 +3979,28 @@ export function createWorkshopEngine({
         if (direct) {
           const tier = listingToAdd.escrow?.hero.tier ?? itemTier(listingToAdd.packId).tier
           const existingMerchant = storage.listMerchantCards ? await storage.listMerchantCards() : []
-          const duplicateInStock = listingToAdd.escrow?.hero
-            ? existingMerchant.some((entry) => entry.escrow?.hero?.name === listingToAdd.escrow.hero.name && entry.escrow?.hero?.tier === tier)
-            : existingMerchant.some((entry) => entry.packId === listingToAdd.packId)
+          const sellKey = merchantStockKey(listingToAdd)
+          const stockCount = sellKey
+            ? existingMerchant.filter((entry) => merchantStockKey(entry) === sellKey).length
+            : 0
+          const duplicateInStock = stockCount > 0
           const resold = Boolean(listingToAdd.escrow?.merchantResold || (!listingToAdd.escrow && profile.merchantGearBought?.[listingToAdd.packId]))
           const lastPaidCents = Number(listingToAdd.escrow?.merchantPaidCents ?? (!listingToAdd.escrow ? profile.merchantGearBought?.[listingToAdd.packId] : 0) ?? 0)
-          const paid = merchantSellPayout(tier, { resold, duplicateInStock, lastPaidCents })
+          const itemTierOf = (id) => itemTier(id).tier
+          const paid = merchantSellPayout(tier, {
+            resold,
+            duplicateInStock,
+            stockCount,
+            lastPaidCents,
+            hero: listingToAdd.escrow?.hero,
+            draft: listingToAdd.escrow?.draft,
+            itemTierFn: itemTierOf,
+          })
+          const cardBonus = merchantCardBonusValues({
+            hero: listingToAdd.escrow?.hero,
+            draft: listingToAdd.escrow?.draft,
+            itemTierFn: itemTierOf,
+          })
           const merchantEscrow = listingToAdd.escrow
             ? (() => {
                 const soldHero = appendCardTransfer(listingToAdd.escrow.hero, {
@@ -3995,7 +4019,7 @@ export function createWorkshopEngine({
             seller: merchantSeller,
             expiresAt: undefined,
             mode: 'buy_now',
-            priceCents: merchantSalePrice(tier),
+            priceCents: merchantSalePrice(tier) + cardBonus.saleBonusCents,
           }
           next.gold = (cents + paid) / 100
           result.goldWon = paid / 100

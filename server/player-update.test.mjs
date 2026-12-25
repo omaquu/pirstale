@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createEconomyLedger } from './economy-ledger.mjs'
 import { bossCooldownMs, bossHourMs, bosses, createWorkshopEngine, makeInitialTableState, normalizeProfile, publicTableState, resolveBattle } from './workshop-core.mjs'
-import { MERCHANT_MAX_SLOTS, MERCHANT_PLAYER_SLOTS, MERCHANT_RANDOM_SLOTS, merchantNextResetAt, merchantOfferPricing, merchantRotationMs, merchantSalePrice, merchantSellPayout, merchantShelf, merchantValue, rollMerchantTier } from '../src/player/trading.mjs'
+import { MERCHANT_MAX_SLOTS, MERCHANT_PLAYER_SLOTS, MERCHANT_RANDOM_SLOTS, merchantCardBonusValues, merchantNextResetAt, merchantOfferPricing, merchantRotationMs, merchantSalePrice, merchantSellPayout, merchantShelf, merchantSupplyMultiplier, merchantValue, rollMerchantTier } from '../src/player/trading.mjs'
 import { allConsumables, collection, freshCondition, itemTier, readDraft, starterDraft, weaponCards } from '../src/cards/equipment.mjs'
 import { heroPacks } from '../src/cards/heroPacks.mjs'
 import { drawHero, starterHero } from '../src/cards/heroes.mjs'
@@ -140,7 +140,7 @@ test('market purchases are exclusive, spin receipts are idempotent and raid IDs 
   assert.equal(catalog.marketListings.length,0)
   const resale = catalog.merchantCards[0]
   assert.equal(resale.fromPlayer, true)
-  assert.equal(resale.originalPriceCents, merchantSalePrice(open.body.characterLoot.tier))
+  assert.equal(resale.originalPriceCents, Math.max(25, Math.round((merchantSalePrice(open.body.characterLoot.tier) * merchantSupplyMultiplier(1)) / 5) * 5))
   assert.ok(resale.priceCents <= resale.originalPriceCents)
   assert.ok(resale.priceCents > Math.round(sold.body.economyResult.goldWon * 100))
   assert.equal((await act(rival,{kind:'buy',listingId:resale.id})).status,409)
@@ -628,11 +628,55 @@ test('Mirella 3h rotation offers 2 pack-odds random slots (0.25% Unique) + playe
     }
   }
   assert.equal(sawDiscount, true)
-  // Verify direct pricing guard and realistic high prices on rarer tiers (Rare 10g, Epic 28g, Legendary 75g, Unique 200g)
-  assert.equal(merchantSalePrice('rare'), 1000)
-  assert.equal(merchantSalePrice('epic'), 2800)
-  assert.equal(merchantSalePrice('legendary'), 7500)
-  assert.equal(merchantSalePrice('unique'), 20000)
+  // Verify balanced base pricing on rarer tiers (Rare 8g, Epic 18g, Legendary 45g, Unique 80g) and improved Epic buyback (8g)
+  assert.equal(merchantSalePrice('rare'), 800)
+  assert.equal(merchantSalePrice('epic'), 1800)
+  assert.equal(merchantSalePrice('legendary'), 4500)
+  assert.equal(merchantSalePrice('unique'), 8000)
+  assert.equal(merchantValue('epic'), 800)
+  assert.equal(merchantValue('legendary'), 2200)
+  assert.equal(merchantValue('unique'), 4200)
+
+  // Dynamic supply: scarce cards cost more & discount rarely; abundant cards drop in price & discount much more often
+  assert.ok(merchantSupplyMultiplier(1) > merchantSupplyMultiplier(2))
+  assert.ok(merchantSupplyMultiplier(2) > merchantSupplyMultiplier(4))
+  assert.ok(merchantSupplyMultiplier(4) > merchantSupplyMultiplier(6))
+
+  let scarceDiscounts = 0
+  let abundantDiscounts = 0
+  for (let s = 0; s < 200; s++) {
+    const scarce = merchantOfferPricing(4500, 2200, `leg-card`, s, { stockCount: 1 })
+    const abundant = merchantOfferPricing(Math.round(4500 * merchantSupplyMultiplier(5)), 2200, `leg-card`, s, { stockCount: 5 })
+    if (scarce.discount > 0) scarceDiscounts++
+    if (abundant.discount > 0) abundantDiscounts++
+    assert.ok(scarce.priceCents > 2200)
+    assert.ok(abundant.priceCents > 2200)
+  }
+  assert.ok(abundantDiscounts > scarceDiscounts * 2, `abundant (${abundantDiscounts}) should discount far more often than scarce (${scarceDiscounts})`)
+
+  // Upgraded & equipped heroes pay significantly more when sold and sell for more on Mirella's shelf (while staying arbitrage-proof)
+  const plainCommonHero = { id: 'h-plain', name: 'Sara', tier: 0, upgradeLevel: 0 }
+  const upgradedGearedHero = { id: 'h-up', name: 'Sara', tier: 0, upgradeLevel: 2 }
+  const epicWeapon = allConsumables.find((c) => c.slot === 'weapon' && itemTier(c.id).tier === 'epic') ?? allConsumables[0]
+  const plainDraft = { ...starterDraft, hero: plainCommonHero }
+  const gearedDraft = { ...starterDraft, hero: upgradedGearedHero, weapon: epicWeapon.id }
+  const plainPayout = merchantSellPayout(0, { hero: plainCommonHero, draft: plainDraft, itemTierFn: tierOf })
+  const gearedPayout = merchantSellPayout(0, { hero: upgradedGearedHero, draft: gearedDraft, itemTierFn: tierOf })
+  assert.ok(gearedPayout > plainPayout * 3, `upgraded+geared common payout (${gearedPayout}) must exceed plain common (${plainPayout})`)
+  const bonus = merchantCardBonusValues({ hero: upgradedGearedHero, draft: gearedDraft, itemTierFn: tierOf })
+  assert.equal(bonus.upgradeLevel, 2)
+  assert.equal(bonus.equippedCount, 1)
+  assert.ok(bonus.saleBonusCents > bonus.buybackBonusCents)
+
+  const heroShelf = merchantShelf([
+    { id: 'ms-plain', seller: 'mirella', packId: 'card', priceCents: 150, escrow: { hero: plainCommonHero, draft: plainDraft } },
+    { id: 'ms-geared', seller: 'mirella', packId: 'card', priceCents: 150, escrow: { hero: upgradedGearedHero, draft: gearedDraft } },
+  ], t0, { consumables: allConsumables, itemTierFn: tierOf, randomSlots: 0 })
+  const plainOffer = heroShelf.find((c) => c.id === 'ms-plain')
+  const gearedOffer = heroShelf.find((c) => c.id === 'ms-geared')
+  assert.ok(gearedOffer.priceCents > plainOffer.priceCents * 3, `geared retail (${gearedOffer.priceCents}) must far exceed plain retail (${plainOffer.priceCents})`)
+  assert.ok(gearedOffer.priceCents > gearedPayout, 'upgraded+geared retail must stay strictly above buyback')
+
   for (let tier = 0; tier <= 5; tier++) {
     const buyback = merchantValue(tier)
     const pricing = merchantOfferPricing(merchantSalePrice(tier), buyback, `card-${tier}`, 42)

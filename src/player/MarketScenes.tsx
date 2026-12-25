@@ -3,7 +3,7 @@ import { packArt } from '../cards/artUrls'
 import { MiniHeroCard } from '../viewer/HeroCard'
 import { CardProvenancePanel } from '../viewer/CardProvenancePanel'
 import { EquipmentCardFace, equipmentCardPrint } from '../viewer/EquipmentCardFace'
-import { allConsumables, itemTier } from '../cards/equipment.mjs'
+import { allConsumables, heroUpgradeLevel, itemTier } from '../cards/equipment.mjs'
 import { useEffect, useState } from 'react'
 import { heroPacks } from '../cards/heroPacks.mjs'
 import { assembleCard, type PracticeTable } from '../cards/card'
@@ -72,6 +72,10 @@ export type MerchantCard = {
   priceCents: number
   originalPriceCents?: number
   discount?: number
+  stockCount?: number
+  supplyMultiplier?: number
+  upgradeLevel?: number
+  equippedCount?: number
   fromPlayer?: boolean
   rotatingStock?: boolean
   draft?: PracticeTable['ownDraft']
@@ -159,6 +163,7 @@ export function MerchantExchange({
   cards,
   resetsAt,
   merchantStockKeys = [],
+  merchantStockCounts = {},
   merchantGearBought = {},
   heroes,
   gearStock,
@@ -170,6 +175,7 @@ export function MerchantExchange({
   cards: MerchantCard[]
   resetsAt?: number
   merchantStockKeys?: string[]
+  merchantStockCounts?: Record<string, number>
   merchantGearBought?: Record<string, number>
   heroes: PracticeTable['heroes']
   gearStock: Record<string, number>
@@ -187,24 +193,36 @@ export function MerchantExchange({
     .map((n) => String(n).padStart(2, '0'))
     .join(':')
   const stockKeySet = new Set(merchantStockKeys)
+  const stockCountOf = (stockKey: string) => (
+    merchantStockCounts[stockKey] ?? (stockKeySet.has(stockKey) ? 1 : 0)
+  )
+  const itemTierOf = (id: string) => itemTier(id).tier
   const heroCounts = buildHeroCopyCounts(heroes)
   const offers = mode === 'buy'
     ? cards.map((card) => ({
       ...card,
       heroId: card.draft?.hero?.id,
       copyCount: 1,
-      equippedCount: 0,
+      upgradeLevel: card.upgradeLevel ?? (card.draft?.hero ? heroUpgradeLevel(card.draft.hero) : 0),
+      equippedCount: card.equippedCount ?? heroEquippedCount(card.draft),
+      stockCount: card.stockCount ?? (card.fromPlayer ? 1 : 0),
       reducedBuyback: false,
     }))
     : [
       ...(heroes ?? []).map((row) => {
         const extra = row as typeof row & { merchantResold?: boolean; merchantPaidCents?: number }
-        const duplicateInStock = stockKeySet.has(`hero:${row.hero.name}:${row.hero.tier}`)
+        const stockKey = `hero:${row.hero.name}:${row.hero.tier}`
+        const stockCount = stockCountOf(stockKey)
+        const duplicateInStock = stockCount > 0
         const resold = Boolean(extra.merchantResold)
         const payout = merchantSellPayout(row.hero.tier, {
           resold,
           duplicateInStock,
+          stockCount,
           lastPaidCents: extra.merchantPaidCents ?? 0,
+          hero: row.hero,
+          draft: row.draft,
+          itemTierFn: itemTierOf,
         })
         return {
           ...row,
@@ -217,16 +235,20 @@ export function MerchantExchange({
           fromPlayer: false,
           rotatingStock: false,
           copyCount: heroCounts.get(`${row.hero.name}:${row.hero.tier}`) ?? 1,
+          upgradeLevel: heroUpgradeLevel(row.hero),
           equippedCount: heroEquippedCount(row.draft),
+          stockCount,
           reducedBuyback: resold || duplicateInStock,
         }
       }),
       ...allConsumables.filter((item) => gearStock[item.id] > 0).map((item) => {
         const tier = itemTier(item.id).tier
-        const duplicateInStock = stockKeySet.has(`item:${item.id}`)
+        const stockKey = `item:${item.id}`
+        const stockCount = stockCountOf(stockKey)
+        const duplicateInStock = stockCount > 0
         const lastPaidCents = merchantGearBought[item.id] ?? 0
         const resold = lastPaidCents > 0
-        const payout = merchantSellPayout(tier, { resold, duplicateInStock, lastPaidCents })
+        const payout = merchantSellPayout(tier, { resold, duplicateInStock, stockCount, lastPaidCents })
         return {
           id: item.id,
           packId: item.id,
@@ -239,7 +261,9 @@ export function MerchantExchange({
           fromPlayer: false,
           rotatingStock: false,
           copyCount: gearStock[item.id] ?? 1,
+          upgradeLevel: 0,
           equippedCount: 0,
+          stockCount,
           reducedBuyback: resold || duplicateInStock,
         }
       }),
@@ -255,12 +279,12 @@ export function MerchantExchange({
       </div>
       {mode === 'buy' && (
         <p className="merchant-anti-arb-hint">
-          Yhteensä 10 myyntipaikkaa: 2 Mirellan 3h vaihtokorttia (ase + varuste, pakkatodennäköisyydet · Unique 0,25 %) + {playerSoldCount}/8 pelaajien Mirellalle myymää korttia (hahmot, aseet, varusteet &amp; tulevat monsterikortit).
+          2 Mirellan 3h vaihtokorttia + {playerSoldCount}/8 pelaajien myymää korttia. Hinnat ja alennukset elävät varastotilanteen mukaan — päivitykset ja kiinnitetyt varusteet nostavat kortin arvoa.
         </p>
       )}
       {mode === 'sell' && (
         <p className="merchant-anti-arb-hint">
-          Mirella maksaa heti kullassa. Jo kertaalleen Mirellalle myydyistä tai puodin varastossa olevista tuotteista maksetaan alennettu kierrätyshinta.
+          Mirella maksaa heti kullassa ja huomioi korttien päivitykset sekä kiinnitetyt aseet ja varusteet. Hinta joustaa sen mukaan, kuinka paljon vastaavaa korttia puodissa jo on.
         </p>
       )}
       {!offers.length && (
@@ -270,33 +294,55 @@ export function MerchantExchange({
         {offers.map((offer) => {
           const item = allConsumables.find((entry) => entry.id === offer.packId)
           const hasDiscount = mode === 'buy' && (offer.discount ?? 0) > 0 && offer.originalPriceCents && offer.originalPriceCents > offer.priceCents
+          const upLvl = offer.upgradeLevel ?? 0
+          const eqCount = offer.equippedCount ?? 0
+          const supply = offer.stockCount ?? 0
           return (
             <article key={offer.id} className={`exchange-item-card${hasDiscount ? ' is-discounted' : ''}`}>
+              <div className="exchange-card-badges">
+                {hasDiscount && <span className="exchange-pill is-discount">ALE −{offer.discount} %</span>}
+                {mode === 'buy' && offer.fromPlayer && <span className="exchange-pill is-player">Pelaajan myymä</span>}
+                {mode === 'buy' && offer.rotatingStock && <span className="exchange-pill is-mirella">3h valikoima</span>}
+                {mode === 'buy' && supply >= 3 && (
+                  <span className="exchange-pill is-abundant" title={`Mirellalla ${supply} kpl varastossa — hinta laskenut`}>
+                    Varastossa ×{supply}
+                  </span>
+                )}
+                {mode === 'buy' && supply <= 1 && (
+                  <span className="exchange-pill is-scarce" title="Harvinainen Mirellan varastossa">
+                    Harvinainen
+                  </span>
+                )}
+                {upLvl > 0 && <span className="exchange-pill is-upgrade" title="Päivitetty kortti — nostaa hintaa">⬆ +{upLvl}</span>}
+                {eqCount > 0 && <span className="exchange-pill is-gear" title={`${eqCount} kiinnitettyä varustetta — nostaa hintaa`}>⚔ {eqCount}</span>}
+                {mode === 'sell' && offer.copyCount > 1 && <span className="exchange-pill is-copy" title={`Sinulla on ${offer.copyCount} kpl`}>×{offer.copyCount} kpl</span>}
+                {mode === 'sell' && offer.reducedBuyback && (
+                  <span className="exchange-pill is-reduced" title={supply > 0 ? `Mirellalla on jo ${supply} kpl varastossa` : 'Aiemmin Mirellalta ostettu kortti'}>
+                    {supply > 0 ? `Puodissa ×${supply}` : 'Kierrätys'}
+                  </span>
+                )}
+              </div>
               <div className="exchange-card-wrap">
                 {offer.draft
-                  ? <MiniHeroCard card={assembleCard(offer.draft, offer.condition)} active={false} disabled />
+                  ? <MiniHeroCard card={assembleCard(offer.draft, offer.condition)} active={false} disabled={false} />
                   : item && (
                     <div className="collectible item-card" {...equipmentCardPrint(item)}>
                       <EquipmentCardFace item={item} state={offer.copyCount > 1 ? `${offer.copyCount} kpl` : item.slot === 'weapon' ? 'Ase' : 'Varuste'} />
                     </div>
                   )}
-                {hasDiscount && <span className="market-discount-badge">ALE −{offer.discount} %</span>}
-                {mode === 'buy' && offer.fromPlayer && <span className="market-origin-badge">Pelaajan myymä</span>}
-                {mode === 'buy' && offer.rotatingStock && <span className="market-origin-badge is-mirella">3h valikoima</span>}
-                {mode === 'sell' && offer.copyCount > 1 && <span className="market-copy-badge" title={`Sinulla on ${offer.copyCount} kpl tätä korttia`}>×{offer.copyCount} kpl</span>}
-                {mode === 'sell' && offer.equippedCount > 0 && <span className="market-equip-badge">✦ +{offer.equippedCount}</span>}
-                {mode === 'sell' && offer.reducedBuyback && <span className="market-reduced-badge" title="Jo varastossa tai ostettu Mirellalta">−40 %</span>}
               </div>
               <button
                 type="button"
-                className="coin-action"
+                className="coin-action exchange-action-btn"
                 disabled={blocked || (mode === 'buy' && balance * 100 < offer.priceCents)}
                 onClick={() => void trade(mode === 'buy'
                   ? { kind: 'resale', listingId: offer.id, expectedPriceCents: offer.priceCents }
                   : { kind: 'sell', heroId: offer.heroId, itemId: item?.id })}
               >
-                {mode === 'buy' ? 'Osta' : 'Myy'} · {gold(offer.priceCents / 100)}
-                {hasDiscount && offer.originalPriceCents ? <> <s className="merchant-old-price">{gold(offer.originalPriceCents / 100)}</s></> : null}
+                <span className="exchange-btn-main">{mode === 'buy' ? 'Osta' : 'Myy'} · {gold(offer.priceCents / 100)}</span>
+                {hasDiscount && offer.originalPriceCents ? (
+                  <s className="merchant-old-price">{gold(offer.originalPriceCents / 100)}</s>
+                ) : null}
               </button>
             </article>
           )

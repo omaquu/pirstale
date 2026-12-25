@@ -53,6 +53,7 @@ type PlayerState = PracticeTable & {
   merchantCards?: MerchantCard[]
   merchantResetsAt?: number
   merchantStockKeys?: string[]
+  merchantStockCounts?: Record<string, number>
   merchantGearBought?: Record<string, number>
   slotHold?: { symbols: SlotSymbol[] } | null
   slotDouble?: { cents: number; rounds: number } | null
@@ -809,6 +810,7 @@ export default function PlayerHub() {
           cards={state?.merchantCards ?? []}
           merchantResetsAt={state?.merchantResetsAt}
           merchantStockKeys={state?.merchantStockKeys ?? []}
+          merchantStockCounts={state?.merchantStockCounts ?? {}}
           merchantGearBought={state?.merchantGearBought ?? {}}
           gearStock={state?.gearStock ?? {}}
           heroes={state?.heroes}

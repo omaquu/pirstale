@@ -221,23 +221,30 @@
 .merchant-3d-stations {
   display: flex;
   flex-wrap: wrap;
-  gap: 7px;
+  gap: 12px;
 }
 .merchant-3d-stations > button {
-  min-height: 36px;
-  padding: 6px 12px;
-  border: 1px solid #8a6458;
-  border-radius: 8px;
-  background: rgba(34, 19, 40, 0.86);
-  color: #f0dcf2;
-  font-weight: 700;
-  font-size: .86rem;
+  min-height: 50px;
+  padding: 12px 24px;
+  border: 1.5px solid #9c7260;
+  border-radius: 10px;
+  background: rgba(34, 19, 40, 0.9);
+  color: #f4e4f7;
+  font-weight: 800;
+  font-size: 1.04rem;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  transition: transform 140ms ease, border-color 150ms ease, box-shadow 150ms ease;
+}
+.merchant-3d-stations > button:hover {
+  transform: translateY(-1px);
+  border-color: #f0c272;
 }
 .merchant-3d-stations > button[aria-pressed='true'] {
-  border-color: #f3c474;
-  background: linear-gradient(#693a54, #3b203a);
-  color: #fff3d2;
-  box-shadow: 0 0 14px rgba(243, 196, 116, 0.3);
+  border-color: #f6ca78;
+  background: linear-gradient(180deg, #74415c, #3d213d);
+  color: #fff6dc;
+  box-shadow: 0 0 18px rgba(243, 196, 116, 0.38);
 }
 .merchant-speech-3d {
   top: 72px;
@@ -274,15 +281,118 @@
   color: #d9bfaa;
 }
 .merchant-old-price {
-  opacity: .72;
-  font-weight: 500;
-  font-size: .78em;
+  opacity: .76;
+  font-weight: 600;
+  font-size: .82em;
+  margin-left: 6px;
+}
+.exchange-item-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  min-width: 0;
+  padding: 12px;
+  box-sizing: border-box;
+  border-radius: 14px;
+  border: 1px solid rgba(226, 184, 104, 0.26);
+  background: linear-gradient(180deg, rgba(24, 15, 36, 0.78), rgba(14, 9, 24, 0.86));
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.52);
 }
 .exchange-item-card.is-discounted {
-  padding: 4px;
-  border-radius: 8px;
-  background: linear-gradient(180deg, rgba(130, 56, 36, 0.28), rgba(32, 16, 28, 0.25));
-  box-shadow: inset 0 0 0 1px rgba(255, 196, 98, 0.45);
+  border-color: rgba(255, 196, 98, 0.62);
+  background: linear-gradient(180deg, rgba(128, 52, 34, 0.34), rgba(26, 14, 28, 0.86));
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.58), 0 0 18px rgba(255, 182, 78, 0.2);
+}
+.exchange-card-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  min-height: 24px;
+}
+.exchange-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font: 800 0.73rem/1.15 system-ui, sans-serif;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+.exchange-pill.is-discount {
+  background: linear-gradient(135deg, #e0422d, #b8241c);
+  border: 1px solid #ffbc96;
+  color: #fff6ed;
+  box-shadow: 0 2px 10px rgba(224, 66, 45, 0.45);
+}
+.exchange-pill.is-player {
+  background: rgba(24, 56, 86, 0.92);
+  border: 1px solid rgba(126, 198, 255, 0.58);
+  color: #dff3ff;
+}
+.exchange-pill.is-mirella {
+  background: rgba(68, 28, 86, 0.92);
+  border: 1px solid rgba(214, 150, 242, 0.62);
+  color: #f7e3ff;
+}
+.exchange-pill.is-abundant {
+  background: rgba(24, 72, 48, 0.9);
+  border: 1px solid rgba(132, 224, 168, 0.55);
+  color: #d6ffe6;
+}
+.exchange-pill.is-scarce {
+  background: rgba(88, 56, 18, 0.9);
+  border: 1px solid rgba(246, 202, 108, 0.55);
+  color: #ffefc4;
+}
+.exchange-pill.is-upgrade {
+  background: linear-gradient(135deg, #f3c460, #c48422);
+  color: #1c1006;
+}
+.exchange-pill.is-gear {
+  background: rgba(54, 28, 84, 0.94);
+  border: 1px solid rgba(213, 155, 255, 0.65);
+  color: #f6e4ff;
+}
+.exchange-pill.is-copy {
+  background: linear-gradient(135deg, #ffd966, #e69b28);
+  color: #221208;
+}
+.exchange-pill.is-reduced {
+  background: rgba(74, 42, 34, 0.9);
+  border: 1px solid rgba(242, 166, 128, 0.5);
+  color: #ffdcd0;
+}
+.exchange-card-wrap {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+}
+/* Remove 146px thumbnail cap so shop cards render large, sharp, and readable inside their slots! */
+.exchange-card-wrap .item-card-wrap,
+.exchange-card-wrap .mini-hero-full-btn,
+.exchange-card-wrap .item-card {
+  width: 100% !important;
+  max-width: none !important;
+  box-sizing: border-box !important;
+}
+.exchange-action-btn {
+  display: flex !important;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 2px 6px;
+  width: 100% !important;
+  min-height: 46px !important;
+  padding: 10px 14px !important;
+  box-sizing: border-box !important;
+  font-size: 0.98rem !important;
+  line-height: 1.2 !important;
+  text-align: center;
+}
+.exchange-btn-main {
+  white-space: nowrap;
 }
 
 @media (max-width: 760px) {

@@ -87,20 +87,28 @@
   color: #ffd5d5;
 }
 
-/* 3-COLUMN PHYSICAL TABLETOP WORKSPACE (Cards rest directly on the oak/slate crafting table!) */
+/* 3-COLUMN PHYSICAL TABLETOP WORKSPACE (Centered comfortably on the crafting table — not hugged to screen edges!) */
 .wv2-grid {
   display: grid;
-  grid-template-columns: minmax(292px, 0.86fr) minmax(600px, 1.88fr) minmax(336px, 1fr);
-  gap: clamp(16px, 1.5vw, 26px);
+  grid-template-columns: minmax(260px, 310px) minmax(500px, 680px) minmax(300px, 380px);
+  justify-content: center;
+  gap: clamp(18px, 2vw, 32px);
   align-items: start;
   flex: 1;
-  margin-top: 22px;
+  width: 100%;
+  max-width: 1460px;
+  margin: 22px auto 0;
+  padding: 0 clamp(14px, 2.4vw, 36px);
+  box-sizing: border-box;
   perspective: 1650px;
-  perspective-origin: 46% 40%;
+  perspective-origin: 50% 42%;
 }
 
 .wv2-grid.is-fusion-focus {
-  grid-template-columns: minmax(0, 1fr) minmax(350px, 430px);
+  max-width: 1260px;
+  grid-template-columns: minmax(600px, 750px) minmax(320px, 400px);
+  justify-content: center;
+  gap: clamp(22px, 2.6vw, 42px);
 }
 
 .wv2-grid.is-fusion-focus .wv2-center-altar {
@@ -1238,6 +1246,16 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  transform: perspective(1200px) rotateX(9deg);
+  transform-origin: center center;
+}
+
+.wv2-slot-halo-wrap {
+  transform: perspective(1150px) rotateX(11deg) rotateY(4deg);
+}
+
+.wv2-result-halo-wrap {
+  transform: perspective(1250px) rotateX(9deg) rotateY(-2.5deg);
 }
 
 .wv2-slot-runering {
@@ -1690,9 +1708,12 @@
   color: #f6ceff;
 }
 
-.wv2-craft-portal-btn.is-workshop-return {
-  max-width: 720px;
-  margin: 0 auto 12px;
+.wv2-craft-portal-btn.is-workshop-return,
+.wv2-craft-portal-btn.is-workshop-top {
+  width: min(520px, 100%);
+  max-width: 520px;
+  margin: 0 auto 10px;
+  display: block;
 }
 
 .wv2-maxed-card {
@@ -1799,11 +1820,14 @@
   margin-top: 2px;
 }
 
-/* Generated Tabletop Craftaaminen Portal Medallion Button */
+/* Generated Tabletop Valmistus / Korttipaja Portal Medallion Button (identical width on both views) */
 .wv2-craft-portal-btn {
   position: relative;
-  width: 100%;
+  width: min(520px, 100%);
+  max-width: 520px;
   height: 92px;
+  margin: 0 auto;
+  display: block;
   padding: 0;
   border: 2px solid rgba(238, 192, 98, 0.65);
   border-radius: 14px;
@@ -2575,8 +2599,9 @@
 .wv2-catalog-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
-  gap: 18px 16px;
+  gap: 20px 18px;
   align-items: start;
+  perspective: 1100px;
 }
 
 .wv2-cat-hero,
@@ -2589,14 +2614,22 @@
   border-radius: 10px;
   border: 0;
   background: transparent;
-  filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.72));
-  transition: transform 0.16s ease, filter 0.16s ease;
+  transform: rotateX(14deg) rotateY(-5deg) rotateZ(-0.9deg);
+  transform-origin: center center;
+  filter: drop-shadow(6px 14px 12px rgba(0, 0, 0, 0.82));
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), filter 0.22s ease;
+}
+
+.wv2-cat-hero:nth-child(even),
+.wv2-col-hero:nth-child(even) {
+  transform: rotateX(14deg) rotateY(-5deg) rotateZ(0.8deg);
 }
 
 .wv2-cat-hero:hover,
 .wv2-col-hero:hover {
-  transform: translateY(-4px) scale(1.03);
-  filter: drop-shadow(0 14px 20px rgba(0, 0, 0, 0.8)) drop-shadow(0 0 14px rgba(244, 202, 108, 0.35));
+  transform: rotateX(0deg) rotateY(0deg) rotateZ(0deg) translateY(-8px) scale(1.045);
+  filter: drop-shadow(0 20px 22px rgba(0, 0, 0, 0.84)) drop-shadow(0 0 14px rgba(244, 202, 108, 0.38));
+  z-index: 8;
 }
 
 .wv2-cat-hero.is-candidate {
@@ -2828,6 +2861,20 @@
   padding: 0;
   border: 0;
   background: transparent;
+  transform: rotateX(14deg) rotateY(-5deg) rotateZ(-0.9deg);
+  transform-origin: center center;
+  filter: drop-shadow(6px 14px 12px rgba(0, 0, 0, 0.82));
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), filter 0.22s ease;
+}
+
+.wv2-cat-gear:nth-child(even) {
+  transform: rotateX(14deg) rotateY(-5deg) rotateZ(0.8deg);
+}
+
+.wv2-cat-gear:hover {
+  transform: rotateX(0deg) rotateY(0deg) rotateZ(0deg) translateY(-8px) scale(1.045);
+  filter: drop-shadow(0 20px 22px rgba(0, 0, 0, 0.84)) drop-shadow(0 0 14px rgba(244, 202, 108, 0.38));
+  z-index: 8;
 }
 
 .wv2-cat-gear-face {

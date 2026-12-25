@@ -1636,7 +1636,7 @@ export default function WorkshopV2({
                   aria-hidden="true"
                 />
                 <span className="wv2-craft-portal-overlay">
-                  <strong>✦ Siirry Craftaamiseen &amp; Yhdistämiseen{pendingUpgrade ? (pendingReady ? ' ✨ Valmis!' : ' ⏳') : ''}</strong>
+                  <strong>✦ Siirry Valmistukseen{pendingUpgrade ? (pendingReady ? ' ✨ Valmis!' : ' ⏳') : ''}</strong>
                   <small>
                     {pendingUpgrade
                       ? (pendingReady ? '✨ Taonta valmis! Lunasta lopputulos →' : `⏳ Taonta käynnissä · ${formatUpgradeCountdown(pendingRemainingMs)}`)

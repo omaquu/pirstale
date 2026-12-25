@@ -43,10 +43,29 @@ export function CombatReportModal({ round, onClose, fadingOut = false }: { round
   useEffect(() => { if (selected && !dialog.current?.open) dialog.current?.showModal() }, [selected])
   if (!report.ranked.length) return null
   return (
-    <section className={`raid-results${fadingOut ? ' is-fading-out' : ''}`} aria-labelledby="raid-result-title">
+    <section
+      className={`raid-results${fadingOut ? ' is-fading-out' : ''}`}
+      aria-labelledby="raid-result-title"
+      onPointerDown={(e) => e.stopPropagation()}
+      onMouseDown={(e) => e.stopPropagation()}
+    >
       <header className="raid-results-head">
         <h2 id="raid-result-title">{round.bossName} <span>·</span> {round.bossId === 'jackpot' ? round.winner === 'party' ? 'Voitto!' : 'Ei voittoa' : round.winner === 'party' ? 'Voitto' : 'Tappio'}</h2>
-        {onClose && <button type="button" className="raid-results-close" aria-label="Sulje raidin tulokset" onClick={onClose}>×</button>}
+        {onClose && (
+          <button
+            type="button"
+            className="raid-results-close"
+            aria-label="Sulje raidin tulokset"
+            onPointerDown={(e) => e.stopPropagation()}
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation()
+              onClose()
+            }}
+          >
+            ×
+          </button>
+        )}
       </header>
       {showCasinoBoostNotice && (
         <div className="raid-casino-boost-banner" role="status">

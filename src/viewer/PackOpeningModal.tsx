@@ -130,8 +130,8 @@ function playRevealSound(tier: RarityTier) {
   }
 }
 
-export function PackOpeningModal({ packId, name, onCut, onClose, onCollect, collectLabel = 'Kerää korttivarastoon' }: {
-  packId: string; name: string; onCut: () => Promise<PackModalData | null>; onClose: () => void;
+export function PackOpeningModal({ packId, name, remainingCount = 0, onCut, onClose, onCollect, collectLabel = 'Kerää korttivarastoon' }: {
+  packId: string; name: string; remainingCount?: number; onCut: () => Promise<PackModalData | null>; onClose: () => void;
   onCollect: (pack: PackModalData) => void; collectLabel?: string
 }) {
   const [cutting, setCutting] = useState(false)
@@ -195,8 +195,8 @@ export function PackOpeningModal({ packId, name, onCut, onClose, onCollect, coll
     else if (!pack && !cutting) cut.current?.focus()
   }, [pack, cutting, allRevealed])
 
-  async function cutPack() {
-    if (opening.current || pack) return
+  async function cutPack(force = false) {
+    if (opening.current || (!force && pack)) return
     opening.current = true
     setFailed(false)
     setCutting(true)
@@ -213,6 +213,16 @@ export function PackOpeningModal({ packId, name, onCut, onClose, onCollect, coll
     setFailed(!reward)
     setCutting(false)
     opening.current = false
+  }
+
+  function openNextPack() {
+    if (opening.current || remainingCount <= 0) return
+    setPack(null)
+    setRevealedCount(0)
+    setZoomIdx(null)
+    setFlashTier(null)
+    setFailed(false)
+    void cutPack(true)
   }
 
   function flipNextCard() {
@@ -476,10 +486,19 @@ export function PackOpeningModal({ packId, name, onCut, onClose, onCollect, coll
                   ✨ Paljasta kaikki ({totalCards - revealedCount})
                 </button>
               )}
+              {allRevealed && remainingCount > 0 && (
+                <button
+                  type="button"
+                  className="pack-collect-btn pack-next-btn"
+                  onClick={openNextPack}
+                >
+                  🃏 Avaa seuraava paketti ({remainingCount} jäljellä)
+                </button>
+              )}
               <button
                 type="button"
                 ref={collect}
-                className={`pack-collect-btn ${!allRevealed ? 'is-secondary' : ''}`}
+                className={`pack-collect-btn ${!allRevealed || remainingCount > 0 ? 'is-secondary' : ''}`}
                 onClick={() => onCollect(pack)}
               >
                 {allRevealed ? `✓ ${collectLabel}` : collectLabel}

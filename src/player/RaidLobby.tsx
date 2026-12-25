@@ -733,6 +733,7 @@ export function PlayerInventory({
       <PackOpeningModal
         packId={openTarget.artId}
         name={openTarget.name}
+        remainingCount={ownedPacks.find((p) => p.key === openTarget.key)?.count ?? 0}
         onCut={() => cutVaultPack(openTarget)}
         onClose={() => { if (!opening) setOpenTarget(null) }}
         onCollect={() => setOpenTarget(null)}

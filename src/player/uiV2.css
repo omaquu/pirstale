@@ -4421,58 +4421,63 @@
   display: grid;
   place-items: center;
   padding: clamp(12px, 2.5vh, 28px);
-  background: rgba(7, 5, 14, 0.72);
-  backdrop-filter: blur(7px);
+  background: transparent;
+  backdrop-filter: none;
+  pointer-events: none;
 }
 
 .v2-combat-report-backdrop .raid-results {
   position: relative;
   inset: auto;
   transform: none;
-  z-index: 1;
-  width: min(760px, 94vw);
-  max-height: 86dvh;
-  padding: 18px 20px 16px;
-  border-radius: 18px;
-  border: 1px solid rgba(234, 192, 108, 0.48);
-  background: linear-gradient(180deg, rgba(24, 17, 38, 0.96), rgba(13, 9, 22, 0.98));
-  box-shadow:
-    0 28px 80px rgba(0, 0, 0, 0.84),
-    0 0 36px rgba(176, 122, 255, 0.18),
-    inset 0 1px 0 rgba(255, 226, 160, 0.18);
-  filter: none;
+  z-index: 2;
+  pointer-events: auto !important;
+  width: min(740px, 92vw);
+  max-height: 84dvh;
+  padding: 8px 12px 10px;
+  border-radius: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
   animation: v2ReportModalIn 0.28s cubic-bezier(0.18, 0.9, 0.25, 1) both;
 }
 
 .v2-combat-report-backdrop .raid-results-head {
-  padding: 4px 40px 8px;
+  padding: 4px 42px 8px;
 }
 
 .v2-combat-report-backdrop .raid-results-close {
-  top: 4px;
+  position: absolute;
+  z-index: 20;
+  pointer-events: auto !important;
+  top: 2px;
   right: 4px;
-  width: 32px;
-  height: 32px;
-  font-size: 20px;
-  background: rgba(255, 255, 255, 0.08);
-  border-color: rgba(242, 204, 124, 0.35);
+  width: 34px;
+  height: 34px;
+  font-size: 22px;
+  line-height: 1;
+  color: #fff2d4;
+  background: rgba(16, 10, 26, 0.72);
+  border: 1.5px solid rgba(242, 204, 124, 0.72);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.72);
 }
 
 .v2-combat-report-backdrop .raid-results-close:hover {
-  background: rgba(242, 204, 124, 0.22);
+  background: rgba(242, 204, 124, 0.28);
+  border-color: #ffe39e;
 }
 
 .v2-combat-report-backdrop .raid-podium {
   width: min(560px, 96%);
-  margin: 8px auto 12px;
+  margin: 6px auto 10px;
 }
 
 .v2-combat-report-backdrop .raid-results-table {
   margin: 8px 0 0;
-  border-radius: 12px;
-  border: 1px solid rgba(232, 192, 114, 0.2);
-  background: rgba(9, 6, 16, 0.55);
-  padding: 8px 10px 6px;
+  border-radius: 0;
+  border: 0;
+  background: transparent;
+  padding: 0;
 }
 
 .v2-combat-report-backdrop .raid-results th,
@@ -4597,6 +4602,7 @@
   padding: 20px;
   background: radial-gradient(circle at 50% 45%, rgba(44, 24, 62, 0.78), rgba(7, 5, 13, 0.88));
   backdrop-filter: blur(8px);
+  pointer-events: auto;
 }
 
 .v2-chest-modal-shell {

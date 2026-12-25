@@ -323,6 +323,9 @@
 
 .pack-card-mover.is-revealed .pack-card-back {
   pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0ms 190ms, visibility 0ms 190ms;
 }
 
 /* Override workshop.css 146px cap so revealed cards render FULL LARGE SIZE! */

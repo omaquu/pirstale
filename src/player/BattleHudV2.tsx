@@ -2303,6 +2303,7 @@ export function BattleHudV2({
         <PackOpeningModal
           packId={openPackTarget.artId}
           name={openPackTarget.name}
+          remainingCount={ownedPacks.find((p) => p.key === openPackTarget.key)?.count ?? 0}
           onCut={() => cutBattlePack(openPackTarget)}
           onClose={() => { if (!openingPack) setOpenPackTarget(null) }}
           onCollect={() => setOpenPackTarget(null)}
@@ -2314,9 +2315,8 @@ export function BattleHudV2({
         <div
           className="v2-combat-report-backdrop"
           role="dialog"
-          aria-modal="true"
+          aria-modal="false"
           aria-label="Taistelun lopputulokset"
-          onClick={(e) => { if (e.target === e.currentTarget) closeCombatReport() }}
         >
           <Suspense fallback={null}>
             <CombatReportModal round={reportRound} onClose={closeCombatReport} />

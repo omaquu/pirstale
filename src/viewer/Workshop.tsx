@@ -1385,6 +1385,7 @@ export default function Workshop({ embedded = false, sidebar = false, extensionM
         <PackOpeningModal
           packId={packModal.id}
           name={packModal.name}
+          remainingCount={packModal.id === equipmentPack.id ? (packs ?? 0) : (packInventory[packModal.id] ?? 0)}
           onClose={() => setPackModal(null)}
           onCut={() => boosterPacks.some(({ id }) => id === packModal.id) ? openPack(packModal.id) : openHeroPack(packModal.id)}
           onCollect={(reward) => {

@@ -415,6 +415,7 @@ export function MiniHeroCard({
   illustration?: string
   showSlotHotspots?: boolean
 }) {
+  const wrapRef = useRef<HTMLDivElement>(null)
   const panelRef = useRef<HTMLCanvasElement>(null)
   const wearRef = useRef<HTMLCanvasElement>(null)
   const btnRef = useRef<HTMLButtonElement>(null)
@@ -441,15 +442,18 @@ export function MiniHeroCard({
   function paintTilt(dx: number, dy: number) {
     motion.current.x = dx
     motion.current.y = dy
-    const el = btnRef.current
-    if (!el) return
-    el.style.setProperty('--tilt-x', `${-dy * 15}deg`)
-    el.style.setProperty('--tilt-y', `${dx * 20}deg`)
-    el.style.setProperty('--pan-x', `${dx * 10}px`)
-    el.style.setProperty('--pan-y', `${dy * 8}px`)
-    if (card.grade === 'legendary') {
-      el.style.setProperty('--card-light-x', `${43 + dx * 84}%`)
-      el.style.setProperty('--card-light-y', `${36 + dy * 62}%`)
+    const targets: (HTMLElement | null)[] = [wrapRef.current, btnRef.current]
+    if (!targets[0] && !targets[1]) return
+    for (const el of targets) {
+      if (!el) continue
+      el.style.setProperty('--tilt-x', `${-dy * 15}deg`)
+      el.style.setProperty('--tilt-y', `${dx * 20}deg`)
+      el.style.setProperty('--pan-x', `${dx * 10}px`)
+      el.style.setProperty('--pan-y', `${dy * 8}px`)
+      if (card.grade === 'legendary') {
+        el.style.setProperty('--card-light-x', `${43 + dx * 84}%`)
+        el.style.setProperty('--card-light-y', `${36 + dy * 62}%`)
+      }
     }
     const nextAngle = Math.round((dx * 1.4 - dy * 0.6) * 12) / 12
     if (lastAngle.current !== nextAngle) {
@@ -492,6 +496,7 @@ export function MiniHeroCard({
 
   return (
     <div
+      ref={wrapRef}
       className={`item-card-wrap${showSlotHotspots ? ' has-mini-hotspots' : ''}`}
       onPointerMove={showSlotHotspots ? handleMove : undefined}
       onPointerLeave={showSlotHotspots ? handleLeave : undefined}

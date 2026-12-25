@@ -640,11 +640,12 @@
 }
 .slot-hotspot {
   position: absolute;
+  box-sizing: border-box;
   pointer-events: auto;
   padding: 0;
   margin: 0;
   border: 1.5px solid transparent;
-  border-radius: 5px;
+  border-radius: 21%;
   background: transparent;
   cursor: pointer;
   transition: border-color 120ms ease, box-shadow 120ms ease, transform 120ms ease;

@@ -2312,10 +2312,14 @@ export default function WorkshopV2({
                           <div className="wv2-result-gold-ring" aria-hidden="true" />
                           <div ref={resultSlotRef} className="wv2-result-anchor">
                             <div className="wv2-result-empty-card" aria-label="Ei valittua pohjakorttia">
+                              <SacrificeCardBack card={cardBackRef} />
                               <span className="wv2-result-empty-q" aria-hidden="true">?</span>
                             </div>
                           </div>
                         </div>
+                        <p className="wv2-result-empty-tip">
+                          Valitse tai raahaa pohjakortti oikealta listasta — hahmokortit avaavat lisävarustepaikkoja, ja ase- tai varustekortit avaavat ja parantavat lukittuja ominaisuuksia.
+                        </p>
                       </>
                     ) : fusionHeroRow ? (
                       fusionCanUpgradeMore && upgradedPreviewCard ? (

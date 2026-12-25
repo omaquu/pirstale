@@ -189,21 +189,21 @@ void main() {
   float core2 = exp(-distArc2 * 1.05) * gate2;
   float bloom2 = exp(-distArc2 * 0.22) * gate2;
 
-  // Arc 3: Subtle tight inner border plasma rim right along d = 0..4px
-  float borderRim = exp(-abs(d - 1.5) * 0.38) * (0.48 + 0.32 * n1 + 0.25 * uIntensity);
-  float softHalo = exp(-outD * 0.052) * (0.20 + 0.16 * uIntensity) * rimBand;
+  // Arc 3: Tight electric border rim (no foggy haze wash-out — crisp vivid contrast like Valmista button!)
+  float borderRim = exp(-abs(d - 1.5) * 0.58) * (0.58 + 0.36 * n1 + 0.28 * uIntensity);
+  float softHalo = exp(-outD * 0.075) * (0.11 + 0.09 * uIntensity) * rimBand;
 
-  float elecGain = 0.72 + uIntensity * 0.55;
-  vec3 elecPrimary = mix(uPrimary, vec3(1.0), 0.18);
-  vec3 elecSecondary = mix(uSecondary, uPrimary, 0.35);
+  float elecGain = 0.88 + uIntensity * 0.58;
+  vec3 elecPrimary = mix(uPrimary, vec3(1.0), 0.14);
+  vec3 elecSecondary = mix(uSecondary, uPrimary, 0.32);
 
   vec3 glowRgb = vec3(0.0);
   glowRgb += mistGlow;
-  glowRgb += elecPrimary * (softHalo + borderRim * 0.65);
-  glowRgb += elecPrimary * bloom1 * 0.85 * elecGain;
-  glowRgb += elecSecondary * bloom2 * 0.72 * elecGain;
+  glowRgb += elecPrimary * (softHalo + borderRim * 0.72);
+  glowRgb += elecPrimary * bloom1 * 1.02 * elecGain;
+  glowRgb += elecSecondary * bloom2 * 0.86 * elecGain;
   // White-hot incandescent electric filament core
-  glowRgb += vec3(1.0, 0.98, 0.96) * (core1 * 1.25 + core2 * 1.05 + borderRim * 0.35) * elecGain;
+  glowRgb += vec3(1.0, 0.99, 0.96) * (core1 * 1.45 + core2 * 1.22 + borderRim * 0.42) * elecGain;
 
   // ==============================================================
   // 3) UPGRADE BURST SHOCKWAVE & OVERLOAD SURGE (when upgrading!)
@@ -347,7 +347,7 @@ export function FusionLightningVfx({
 
       const t = (now - startTs) * 0.001
       const m = modeRef.current
-      const targetIntensity = m === 'casting' ? 1.65 : m === 'charged' ? 1.0 : m === 'ready' ? 0.55 : 0.25
+      const targetIntensity = m === 'casting' ? 1.7 : m === 'charged' ? 1.15 : m === 'ready' ? 0.92 : 0.62
       smoothIntensity += (targetIntensity - smoothIntensity) * 0.08
 
       const pal = PALETTES[paletteRef.current]

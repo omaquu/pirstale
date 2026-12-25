@@ -87,10 +87,11 @@
   color: #ffd5d5;
 }
 
-/* 3-COLUMN PHYSICAL TABLETOP WORKSPACE (Right Korttipaja/Varasto tray stays to the side with larger catalog & full table room!) */
+/* 3-COLUMN PHYSICAL TABLETOP WORKSPACE:
+   Same right-side catalog width in BOTH Korttipaja and Valmistus, with Valmistus dead-centered on screen! */
 .wv2-grid {
   display: grid;
-  grid-template-columns: minmax(280px, 0.82fr) minmax(580px, 1.72fr) minmax(390px, 1.18fr);
+  grid-template-columns: minmax(280px, 340px) minmax(560px, 1fr) minmax(360px, 440px);
   gap: clamp(16px, 1.5vw, 26px);
   align-items: start;
   flex: 1;
@@ -100,11 +101,12 @@
 }
 
 .wv2-grid.is-fusion-focus {
-  grid-template-columns: minmax(660px, 1.28fr) minmax(440px, 0.92fr);
-  gap: clamp(18px, 2vw, 32px);
+  grid-template-columns: minmax(0, 440px) minmax(660px, 1fr) minmax(360px, 440px);
+  gap: clamp(16px, 1.5vw, 26px);
 }
 
 .wv2-grid.is-fusion-focus .wv2-center-altar {
+  grid-column: 2;
   width: 100%;
   max-width: 780px;
   margin: 0 auto;
@@ -114,6 +116,10 @@
   background: transparent;
   backdrop-filter: none;
   box-shadow: none;
+}
+
+.wv2-grid.is-fusion-focus .wv2-right-col {
+  grid-column: 3;
 }
 
 /* Open tabletop zones (left card, center equip station, center fusion altar): NO opaque box! */
@@ -1192,13 +1198,13 @@
   width: 336px;
   flex: 0 0 336px;
   transform: none;
-  filter: drop-shadow(0 18px 28px rgba(0, 0, 0, 0.82)) drop-shadow(0 0 24px rgba(248, 206, 108, 0.45));
+  filter: drop-shadow(0 12px 18px rgba(0, 0, 0, 0.68));
   transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), filter 0.22s ease;
 }
 
 .wv2-result-anchor:hover {
   transform: translateY(-4px) scale(1.015);
-  filter: drop-shadow(0 24px 32px rgba(0, 0, 0, 0.85)) drop-shadow(0 0 32px rgba(252, 214, 118, 0.65));
+  filter: drop-shadow(0 18px 24px rgba(0, 0, 0, 0.74));
 }
 
 .wv2-fusion-inputs {
@@ -1493,16 +1499,12 @@
 }
 
 .wv2-result-card-wrap.is-electrified {
-  filter:
-    drop-shadow(0 0 24px rgba(250, 210, 106, 0.72))
-    drop-shadow(0 0 46px rgba(176, 112, 255, 0.38));
+  filter: none;
 }
 
 .wv2-result-card-wrap.is-preview-awaiting {
-  opacity: 0.96;
-  filter:
-    drop-shadow(0 0 22px rgba(248, 206, 106, 0.52))
-    drop-shadow(0 0 40px rgba(172, 112, 248, 0.24));
+  opacity: 1;
+  filter: none;
 }
 
 .wv2-result-await-hint {
@@ -3399,13 +3401,19 @@
   height: 168px;
 }
 
-/* WebGL GLSL Flowing Fluid-Energy Glow Shader along Pohjakortti & Uhrikortti -> Lopputulos arrows */
+/* WebGL GLSL Flowing Converging Funnel Glow Shader along Pohjakortti & Uhrikortti -> Lopputulos */
 .wv2-arrow-flow-canvas {
   position: absolute;
   inset: 0;
   pointer-events: none;
   mix-blend-mode: screen;
-  z-index: 3;
+  z-index: 1;
+}
+
+.wv2-fusion-inputs,
+.wv2-fusion-result {
+  position: relative;
+  z-index: 2;
 }
 
 .wv2-forging-core,
@@ -3529,6 +3537,10 @@
   .wv2-grid,
   .wv2-grid.is-fusion-focus {
     grid-template-columns: 1fr;
+  }
+  .wv2-grid.is-fusion-focus .wv2-center-altar,
+  .wv2-grid.is-fusion-focus .wv2-right-col {
+    grid-column: auto;
   }
   .wv2-fusion-stage {
     grid-template-columns: 1fr;

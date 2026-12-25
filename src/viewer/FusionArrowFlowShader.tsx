@@ -5,8 +5,10 @@ export type ArrowFlowGeom = {
   h: number
   x1Top: number
   y1Top: number
+  topHalfH: number
   x1Bot: number
   y1Bot: number
+  botHalfH: number
   x2: number
   y2Top: number
   y2Bot: number
@@ -28,8 +30,9 @@ void main() {
 }
 `
 
-// WebGL GLSL Flowing Fluid-Energy / Water-Plasma Glow Shader following the exact cubic Bezier arrows
-// from Pohjakortti (top) and Uhrikortti (bottom) directly into the Lopputulos main card!
+// WebGL GLSL Converging Funnel Fluid-Energy Glow Shader:
+// Starts WIDE across the entire right edge of Pohjakortti (top) and Uhrikortti (bottom)
+// and funnels/focuses smoothly down into a tight glowing energy stream entering Lopputulos!
 const FRAG_SRC = `
 precision highp float;
 
@@ -37,20 +40,16 @@ varying vec2 vUv;
 
 uniform vec2 uRes;
 uniform float uTime;
-uniform float uActive;    // 0.0 idle -> 1.0 charged -> 1.8 casting
+uniform float uActive;    // 0.35 idle -> 1.0 charged -> 1.75 casting
 uniform float uSurge;     // 0..1 burst boost
 
-// Top stream (Pohjakortti -> Lopputulos) cubic bezier control points
-uniform vec2 uT0;
-uniform vec2 uT1;
-uniform vec2 uT2;
-uniform vec2 uT3;
+// Top funnel: (x1, y1, startHalfH) -> (x2, y2)
+uniform vec3 uTopStart;
+uniform vec2 uTopEnd;
 
-// Bottom stream (Uhrikortti -> Lopputulos) cubic bezier control points
-uniform vec2 uB0;
-uniform vec2 uB1;
-uniform vec2 uB2;
-uniform vec2 uB3;
+// Bottom funnel: (x1, y1, startHalfH) -> (x2, y2)
+uniform vec3 uBotStart;
+uniform vec2 uBotEnd;
 
 float hash(vec2 p) {
   p = fract(p * vec2(127.1, 311.7));
@@ -71,147 +70,131 @@ float noise(vec2 p) {
 
 float fbm(vec2 p) {
   float v = 0.0;
-  float a = 0.5;
+  float a = 0.52;
+  mat2 rot = mat2(0.8, -0.6, 0.6, 0.8);
   for (int i = 0; i < 4; i++) {
     v += a * noise(p);
-    p = mat2(0.8, -0.6, 0.6, 0.8) * p * 2.02 + vec2(11.3, 27.1);
+    p = rot * p * 2.03 + vec2(11.3, 27.1);
     a *= 0.5;
   }
   return v;
 }
 
-vec2 cubicPt(vec2 p0, vec2 p1, vec2 p2, vec2 p3, float t) {
-  float u = 1.0 - t;
-  return u * u * u * p0 + 3.0 * u * u * t * p1 + 3.0 * u * t * t * p2 + t * t * t * p3;
-}
-
-// Returns vec3(absDist, signedNormalOffset, curveParamS)
-vec3 bezierCoords(vec2 px, vec2 p0, vec2 p1, vec2 p2, vec2 p3) {
-  float bestD2 = 1e9;
-  float bestSigned = 0.0;
-  float bestS = 0.0;
-  vec2 prev = p0;
-  const int STEPS = 20;
-  for (int i = 1; i <= STEPS; i++) {
-    float s1 = float(i) / float(STEPS);
-    float s0 = float(i - 1) / float(STEPS);
-    vec2 cur = cubicPt(p0, p1, p2, p3, s1);
-    vec2 ab = cur - prev;
-    float ab2 = max(1e-4, dot(ab, ab));
-    float h = clamp(dot(px - prev, ab) / ab2, 0.0, 1.0);
-    vec2 proj = prev + ab * h;
-    vec2 diff = px - proj;
-    float d2 = dot(diff, diff);
-    if (d2 < bestD2) {
-      bestD2 = d2;
-      float len = sqrt(ab2);
-      vec2 n = vec2(-ab.y, ab.x) / len;
-      bestSigned = dot(diff, n);
-      bestS = mix(s0, s1, h);
-    }
-    prev = cur;
-  }
-  return vec3(sqrt(bestD2), bestSigned, bestS);
-}
-
-vec3 renderFluidStream(
+vec3 renderFunnelStream(
   vec2 px,
-  vec2 p0, vec2 p1, vec2 p2, vec2 p3,
-  vec3 startCol, vec3 endCol,
+  vec3 startInfo,   // x1, y1, halfH
+  vec2 endPos,      // x2, y2
+  vec3 startCol,
+  vec3 endCol,
   float timeOffset
 ) {
-  vec3 bc = bezierCoords(px, p0, p1, p2, p3);
-  float dist = bc.x;
-  float nOff = bc.y;
-  float s = bc.z;
+  float x1 = startInfo.x;
+  float y1 = startInfo.y;
+  float startHalfH = max(24.0, startInfo.z * 0.96);
+  float x2 = endPos.x;
+  float y2 = endPos.y;
+  float span = max(16.0, x2 - x1);
 
-  // Quick early-out outside max bloom radius
-  if (dist > 64.0) return vec3(0.0);
+  // Horizontal progress s in [0, 1] from source card edge -> Lopputulos card edge
+  float rawS = (px.x - x1) / span;
+  if (rawS < -0.18 || rawS > 1.24) return vec3(0.0);
+  float s = clamp(rawS, 0.0, 1.0);
 
-  float flowSpeed = 1.35 + uActive * 1.15 + uSurge * 1.4;
+  // Smooth S-curve taper for top & bottom funnel boundaries (wide at card -> narrow focal point at Lopputulos)
+  float taper = smoothstep(0.0, 1.0, pow(s, 0.82));
+  float endHalfH = 10.0 + uActive * 2.5 + uSurge * 4.0;
+  float yTop = mix(y1 - startHalfH, y2 - endHalfH, taper);
+  float yBot = mix(y1 + startHalfH, y2 + endHalfH, taper);
+
+  float cy = 0.5 * (yTop + yBot);
+  float halfW = max(6.0, 0.5 * (yBot - yTop));
+  float dy = px.y - cy;
+  float absDy = abs(dy);
+
+  // Quick early-out far outside funnel bloom
+  if (absDy > halfW + 46.0) return vec3(0.0);
+
+  // Normalized lateral coordinate inside the converging funnel: v in [-1, 1]
+  float v = dy / halfW;
+  float absV = abs(v);
+  float outPx = max(0.0, absDy - halfW);
+
+  // Smooth horizontal entry from behind source card edge & clean entry into Lopputulos card
+  float xMask = smoothstep(-10.0, 10.0, px.x - x1) * smoothstep(14.0, -3.0, px.x - x2);
+
+  float flowSpeed = 1.15 + uActive * 0.95 + uSurge * 1.4;
   float t = uTime * flowSpeed + timeOffset;
 
-  // Taper width slightly thicker in the middle & into the impact point
-  float endFade = smoothstep(0.0, 0.05, s) * smoothstep(1.0, 0.96, s);
-  float streamWidth = 7.5 + uActive * 4.0 + uSurge * 5.0;
+  // Domain-warped fluid / water-energy currents flowing & compressing from s=0 -> s=1
+  vec2 fluidUv = vec2(s * 3.8 - t * 1.2, v * 2.4);
+  float w1 = fbm(fluidUv + vec2(0.0, sin(s * 6.283 - t * 1.9) * 0.28));
+  float w2 = fbm(fluidUv * 1.85 + vec2(-t * 0.85, (w1 - 0.5) * 1.8));
 
-  // Liquid/water-energy domain warp flowing strictly from s=0 (left card) -> s=1 (Lopputulos)
-  vec2 fluidUv = vec2(s * 4.8 - t * 1.35, nOff * 0.085);
-  float w1 = fbm(fluidUv + vec2(0.0, sin(s * 6.283 - t * 2.2) * 0.35));
-  float w2 = fbm(fluidUv * 1.9 + vec2(-t * 0.85, w1 * 1.6));
+  // Funnel interior mask (soft luminous veil across the whole wide-to-narrow shape)
+  float insideMask = smoothstep(1.06, 0.72, absV) * exp(-outPx * 0.085);
+  float outerBloom = exp(-outPx * 0.055) * (0.22 + 0.14 * uActive);
 
-  // Rippling fluid ribbon & caustic highlights moving into the main card
-  float ribbonWave = sin(s * 11.0 - t * 3.8 + w1 * 4.5) * (3.2 + uActive * 1.6);
-  float dFluid = abs(nOff - ribbonWave * 0.65);
-  float dFluid2 = abs(nOff + ribbonWave * 0.55 - (w2 - 0.5) * 9.0);
+  // Converging fluid/caustic ribbons compressed toward the focal point
+  float waveCenter = sin(s * 9.0 - t * 3.4 + w1 * 4.2) * 0.14;
+  float coreRibbon = exp(-abs(v - waveCenter) * 4.2) * (0.58 + 0.6 * w2);
+  float sideRibbonA = exp(-abs(v - (0.52 + (w1 - 0.5) * 0.24)) * 6.5) * (0.45 + 0.55 * w2);
+  float sideRibbonB = exp(-abs(v + (0.52 + (w2 - 0.5) * 0.24)) * 6.5) * (0.45 + 0.55 * w1);
 
-  // Caustic watery shimmer bands travelling left -> right
-  float caustic = smoothstep(0.32, 0.82, w2) * (0.65 + 0.35 * sin(s * 16.0 - t * 5.2 + w1 * 5.0));
+  // Crisp glowing top & bottom funnel edge ribbons tracing the converging cone silhouette!
+  float rimDist = abs(absV - 0.94);
+  float funnelRim = exp(-rimDist * (7.5 + s * 4.0)) * (0.42 + 0.48 * w1);
 
-  // Travelling luminous droplets / energy surges pouring into the main card
-  float pulsePhase = fract(s * 1.65 - t * 0.62);
-  float surgePulse = exp(-pow((pulsePhase - 0.5) * 4.6, 2.0));
-  float pulsePhase2 = fract(s * 1.65 - t * 0.62 + 0.5);
-  float surgePulse2 = exp(-pow((pulsePhase2 - 0.5) * 5.5, 2.0)) * 0.72;
+  // Travelling luminous liquid-energy pulses accelerating into Lopputulos
+  float pulse1 = exp(-pow((fract(s * 1.45 - t * 0.55) - 0.5) * 4.2, 2.0));
+  float pulse2 = exp(-pow((fract(s * 1.45 - t * 0.55 + 0.5) - 0.5) * 4.8, 2.0)) * 0.7;
 
-  // HDR Glow Shader exponential layers
-  float bodyGlow = exp(-dist / (streamWidth * 0.95)) * (0.42 + 0.55 * caustic) * (0.75 + 0.55 * surgePulse + 0.35 * surgePulse2);
-  float fluidRibbon1 = exp(-dFluid / (2.4 + uActive * 0.8)) * (0.62 + 0.55 * w1);
-  float fluidRibbon2 = exp(-dFluid2 / (2.0 + uActive * 0.7)) * (0.45 + 0.55 * w2);
-  float hotCore = exp(-dFluid * 0.78) * (0.7 + 0.75 * surgePulse + 0.4 * surgePulse2);
-  float wideBloom = exp(-dist * 0.052) * (0.24 + uActive * 0.14 + uSurge * 0.25);
+  // Energy conservation: gentle translucent veil near wide card edge -> blazing concentrated beam at Lopputulos!
+  float focusBoost = mix(0.36, 1.55, pow(s, 1.25));
+  float causticVeil = insideMask * (0.24 + 0.58 * smoothstep(0.24, 0.84, w2)) * (0.72 + 0.55 * pulse1 + 0.35 * pulse2);
 
-  // Color smoothly transitions from left card color (cyan or violet) into warm golden-white at Lopputulos
-  vec3 streamCol = mix(startCol, endCol, smoothstep(0.15, 0.95, s));
-  vec3 causticCol = mix(streamCol, vec3(0.88, 0.98, 1.0), 0.45);
+  // Color smoothly transitions from card aura color into radiant golden-white as it concentrates into Lopputulos
+  vec3 streamCol = mix(startCol, endCol, smoothstep(0.18, 0.94, s));
+  vec3 causticCol = mix(streamCol, vec3(0.92, 0.98, 1.0), 0.42);
 
-  float gain = (0.68 + uActive * 0.42 + uSurge * 0.65) * (0.35 + 0.65 * endFade);
+  float gain = (0.72 + uActive * 0.38 + uSurge * 0.7) * focusBoost * xMask;
   vec3 col = vec3(0.0);
-  col += streamCol * (wideBloom + bodyGlow * 0.95);
-  col += causticCol * (fluidRibbon1 * 0.85 + fluidRibbon2 * 0.65);
-  col += vec3(1.0, 0.98, 0.94) * hotCore * 1.15;
+  col += streamCol * (outerBloom * 0.45 + causticVeil * 1.05 + funnelRim * 0.72);
+  col += causticCol * (coreRibbon * 0.82 + (sideRibbonA + sideRibbonB) * 0.55);
+  col += vec3(1.0, 0.98, 0.93) * (coreRibbon * (0.42 + 0.75 * pow(s, 1.4)) + funnelRim * 0.25 * s);
   col *= gain;
 
-  // Glowing origin socket orb on Pohjakortti / Uhrikortti right border
-  float dStart = length(px - p0);
-  float startOrb = exp(-dStart * 0.16) * (0.85 + uActive * 0.35) + exp(-dStart * 0.065) * 0.38;
-  col += mix(startCol, vec3(1.0), 0.45) * startOrb;
+  // Subtle vertical luminous glow line hugging the source card's right edge where the funnel begins
+  float dStartX = abs(px.x - x1);
+  float startEdgeGlow = exp(-dStartX * 0.16) * smoothstep(startHalfH + 14.0, startHalfH * 0.55, absDy) * (0.28 + uActive * 0.18);
+  col += startCol * startEdgeGlow;
 
-  // Luminous fluid impact flare + glowing chevron where stream pours INTO Lopputulos card
-  vec2 tipDiff = px - p3;
-  float dEnd = length(tipDiff);
-  float endFlare = exp(-dEnd * 0.12) * (1.05 + uActive * 0.55 + uSurge * 0.8) + exp(-dEnd * 0.048) * 0.45;
-  // Crisp glowing arrowhead pointing right into Lopputulos (tipDiff.x <= 2)
-  float arrowX = -tipDiff.x;
-  float inArrow = step(-2.0, arrowX) * step(arrowX, 18.0);
-  float arrowEdge = abs(abs(tipDiff.y) - arrowX * 0.52);
-  float arrowGlow = inArrow * exp(-arrowEdge * 0.65) * smoothstep(18.0, 2.0, arrowX) * (0.95 + uActive * 0.35);
+  // Concentrated radiant impact flare where the narrowed funnel pours INTO Lopputulos
+  float dEnd = length(px - endPos);
+  float endFlare = exp(-dEnd * 0.085) * (0.95 + uActive * 0.5 + uSurge * 0.9) + exp(-dEnd * 0.036) * 0.38;
+  col += mix(endCol, vec3(1.0, 0.97, 0.88), 0.52) * endFlare * smoothstep(22.0, -4.0, px.x - x2);
 
-  col += mix(endCol, vec3(1.0, 0.97, 0.86), 0.52) * (endFlare + arrowGlow * 1.1);
   return col;
 }
 
 void main() {
-  // Screen-space pixels matching DOM top-left origin (y flipped vs WebGL)
   vec2 px = vec2(vUv.x * uRes.x, (1.0 - vUv.y) * uRes.y);
 
-  vec3 topStream = renderFluidStream(
-    px, uT0, uT1, uT2, uT3,
-    vec3(0.28, 0.84, 1.0),   // Liquid aqua-cyan from Pohjakortti
-    vec3(1.0, 0.84, 0.42),   // Golden-white pouring into Lopputulos
+  vec3 topStream = renderFunnelStream(
+    px, uTopStart, uTopEnd,
+    vec3(0.28, 0.84, 1.0),   // Liquid aqua-cyan funnel from Pohjakortti
+    vec3(1.0, 0.86, 0.46),   // Golden-white concentrated into Lopputulos
     0.0
   );
 
-  vec3 botStream = renderFluidStream(
-    px, uB0, uB1, uB2, uB3,
-    vec3(0.76, 0.42, 1.0),   // Arcane violet-liquid from Uhrikortti
-    vec3(1.0, 0.84, 0.42),   // Golden-white pouring into Lopputulos
-    2.3
+  vec3 botStream = renderFunnelStream(
+    px, uBotStart, uBotEnd,
+    vec3(0.76, 0.42, 1.0),   // Arcane violet funnel from Uhrikortti
+    vec3(1.0, 0.86, 0.46),   // Golden-white concentrated into Lopputulos
+    2.4
   );
 
   vec3 total = topStream + botStream;
-  // Soft HDR rolloff
-  total = total / (1.0 + max(vec3(0.0), total - vec3(0.9)) * 0.38);
+  total = total / (1.0 + max(vec3(0.0), total - vec3(0.88)) * 0.36);
   float alpha = clamp(max(total.r, max(total.g, total.b)), 0.0, 1.0);
   gl_FragColor = vec4(clamp(total, 0.0, 1.0), alpha);
 }
@@ -283,17 +266,13 @@ export function FusionArrowFlowShader({ geom, active, casting, surgeSeq }: Props
     const uTime = gl.getUniformLocation(prog, 'uTime')
     const uActive = gl.getUniformLocation(prog, 'uActive')
     const uSurge = gl.getUniformLocation(prog, 'uSurge')
-    const uT0 = gl.getUniformLocation(prog, 'uT0')
-    const uT1 = gl.getUniformLocation(prog, 'uT1')
-    const uT2 = gl.getUniformLocation(prog, 'uT2')
-    const uT3 = gl.getUniformLocation(prog, 'uT3')
-    const uB0 = gl.getUniformLocation(prog, 'uB0')
-    const uB1 = gl.getUniformLocation(prog, 'uB1')
-    const uB2 = gl.getUniformLocation(prog, 'uB2')
-    const uB3 = gl.getUniformLocation(prog, 'uB3')
+    const uTopStart = gl.getUniformLocation(prog, 'uTopStart')
+    const uTopEnd = gl.getUniformLocation(prog, 'uTopEnd')
+    const uBotStart = gl.getUniformLocation(prog, 'uBotStart')
+    const uBotEnd = gl.getUniformLocation(prog, 'uBotEnd')
 
     const startTs = performance.now()
-    let smoothActive = activeRef.current ? 1.0 : 0.25
+    let smoothActive = activeRef.current ? 1.0 : 0.42
     let rafId = 0
 
     const render = (now: number) => {
@@ -311,17 +290,11 @@ export function FusionArrowFlowShader({ geom, active, casting, surgeSeq }: Props
         canvas.height = ph
       }
 
-      const targetAct = castingRef.current ? 1.75 : activeRef.current ? 1.0 : 0.28
+      const targetAct = castingRef.current ? 1.75 : activeRef.current ? 1.0 : 0.42
       smoothActive += (targetAct - smoothActive) * 0.08
 
       const surgeAge = (now - surgeStartRef.current) / 950
       const surge = surgeAge >= 0 && surgeAge <= 1 ? Math.pow(1 - surgeAge, 1.6) : 0
-
-      const span = Math.max(24, g.x2 - Math.min(g.x1Top, g.x1Bot))
-      const cx1 = g.x1Top + span * 0.56
-      const cx2 = g.x2 - span * 0.44
-      const cx1b = g.x1Bot + span * 0.56
-      const tipX = g.x2 - 2
 
       gl.viewport(0, 0, pw, ph)
       gl.clearColor(0, 0, 0, 0)
@@ -337,15 +310,10 @@ export function FusionArrowFlowShader({ geom, active, casting, surgeSeq }: Props
       gl.uniform1f(uActive, smoothActive)
       gl.uniform1f(uSurge, surge)
 
-      gl.uniform2f(uT0, g.x1Top, g.y1Top)
-      gl.uniform2f(uT1, cx1, g.y1Top)
-      gl.uniform2f(uT2, cx2, g.y2Top)
-      gl.uniform2f(uT3, tipX, g.y2Top)
-
-      gl.uniform2f(uB0, g.x1Bot, g.y1Bot)
-      gl.uniform2f(uB1, cx1b, g.y1Bot)
-      gl.uniform2f(uB2, cx2, g.y2Bot)
-      gl.uniform2f(uB3, tipX, g.y2Bot)
+      gl.uniform3f(uTopStart, g.x1Top, g.y1Top, g.topHalfH)
+      gl.uniform2f(uTopEnd, g.x2, g.y2Top)
+      gl.uniform3f(uBotStart, g.x1Bot, g.y1Bot, g.botHalfH)
+      gl.uniform2f(uBotEnd, g.x2, g.y2Bot)
 
       gl.drawArrays(gl.TRIANGLES, 0, 6)
     }

@@ -569,8 +569,8 @@ export default function WorkshopV2({
   const resultSlotRef = useRef<HTMLDivElement>(null)
   const [arcGeom, setArcGeom] = useState<{
     w: number; h: number
-    x1Top: number; y1Top: number
-    x1Bot: number; y1Bot: number
+    x1Top: number; y1Top: number; topHalfH: number
+    x1Bot: number; y1Bot: number; botHalfH: number
     x2: number; y2Top: number; y2Bot: number
   } | null>(null)
   const autoRefreshTriggeredRef = useRef<string | null>(null)
@@ -662,8 +662,10 @@ export default function WorkshopV2({
         h: Math.round(sr.height),
         x1Top: br.right - sr.left - 2,
         y1Top: br.top + br.height * 0.5 - sr.top,
+        topHalfH: br.height * 0.5,
         x1Bot: scr.right - sr.left - 2,
         y1Bot: scr.top + scr.height * 0.5 - sr.top,
+        botHalfH: scr.height * 0.5,
         x2: rr.left - sr.left + 2,
         y2Top: rr.top + rr.height * 0.44 - sr.top,
         y2Bot: rr.top + rr.height * 0.56 - sr.top,

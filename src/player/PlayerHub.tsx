@@ -827,16 +827,25 @@ export default function PlayerHub() {
                 <nav className="v2-nav-dock" aria-label="Pelaajasivu">
                   {v2PrimaryTabs.filter(availableTab).map((id) => {
                     const [label, icon] = tabs[id]
+                    const hasCasinoBoost = id === 'slots' && activeBoost.multiplier > 1
+                    const boostSecs = hasCasinoBoost && activeBoost.endsAt > boostNow ? Math.ceil((activeBoost.endsAt - boostNow) / 1000) : 0
+                    const boostMmss = boostSecs > 0 ? `${Math.floor(boostSecs / 60)}:${String(boostSecs % 60).padStart(2, '0')}` : ''
                     return (
                       <button
                         type="button"
                         key={id}
-                        className="v2-nav-btn"
+                        className={`v2-nav-btn ${hasCasinoBoost ? 'is-casino-boost' : ''}`}
                         aria-pressed={tab === id}
+                        title={hasCasinoBoost ? `Kasinon Onnenpotissa nyt ${activeBoost.multiplier}× voittomahdollisuus${boostMmss ? ` (${boostMmss} jäljellä)` : ''}` : undefined}
                         onClick={() => goTo(id)}
                       >
                         <span className="v2-nav-ico" aria-hidden="true">{icon}</span>
                         <span>{label}</span>
+                        {hasCasinoBoost && (
+                          <span className="v2-nav-boost-badge" aria-label={`${activeBoost.multiplier}x voittomahdollisuus`}>
+                            {activeBoost.multiplier}×
+                          </span>
+                        )}
                         {id === 'inventory' && unreadLoot.length > 0 && <span className="v2-nav-badge" aria-label="Uutta saalista">!</span>}
                       </button>
                     )
@@ -910,25 +919,6 @@ export default function PlayerHub() {
           </header>
 
           <div className="v2-banners">
-            {activeBoost.multiplier > 1 && (() => {
-              const secs = activeBoost.endsAt > boostNow ? Math.ceil((activeBoost.endsAt - boostNow) / 1000) : 0
-              const mmss = secs > 0 ? `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}` : ''
-              return (
-                <div className="player-boost-banner" role="status">
-                  <span>
-                    {activeBoost.reason === 'boss_win'
-                      ? <>🏆 Bossiraidi voitettu! 🎰 Kasinon Onnenpotissa nyt <b>{activeBoost.multiplier}×</b> voittomahdollisuudet{mmss ? <> (⏳ {mmss} jäljellä)</> : ''}!</>
-                      : <>🎰 Kasinon Onnenpotissa nyt <b>{activeBoost.multiplier}×</b> voittomahdollisuudet{mmss ? <> (⏳ {mmss} jäljellä)</> : ''}!</>}
-                  </span>
-                  {tab !== 'slots' && availableTab('slots') && (
-                    <button type="button" className="player-button" onClick={() => { goTo('slots'); setStation('machine') }}>🎰 Siirry Onnenpottiin</button>
-                  )}
-                  {tab === 'slots' && station !== 'machine' && (
-                    <button type="button" className="player-button" onClick={() => setStation('machine')}>🎰 Avaa Onnenpotti ({activeBoost.multiplier}×)</button>
-                  )}
-                </div>
-              )
-            })()}
             {(message || !state) && (
               <div className="player-feedback" role="status" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
                 <span>{message || 'Haetaan pelaajaprofiilia…'}</span>
@@ -958,6 +948,8 @@ export default function PlayerHub() {
               onSaveChange={setSave}
               onOpenSettings={() => setSettingsOpen(true)}
               onGoTo={(dest) => goTo(dest)}
+              casinoBoost={activeBoost.multiplier > 1 ? activeBoost : null}
+              onOpenCasino={availableTab('slots') ? () => { goTo('slots'); setStation('machine') } : undefined}
               layoutEditMode={layoutEditMode}
             />
           )}

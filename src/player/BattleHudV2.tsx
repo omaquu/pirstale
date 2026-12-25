@@ -334,6 +334,8 @@ export function BattleHudV2({
   onSaveChange,
   onOpenSettings,
   onGoTo,
+  casinoBoost = null,
+  onOpenCasino,
   layoutEditMode = false,
 }: {
   round?: RaidRound
@@ -351,6 +353,8 @@ export function BattleHudV2({
   onSaveChange: (updater: Save | ((current: Save) => Save)) => void
   onOpenSettings: () => void
   onGoTo: (tab: 'workshop' | 'inventory' | 'shop') => void
+  casinoBoost?: { multiplier: number; endsAt: number; reason?: string | null } | null
+  onOpenCasino?: () => void
   layoutEditMode?: boolean
 }) {
   const settings = useUiSettings()
@@ -1070,6 +1074,24 @@ export function BattleHudV2({
               </div>
             </header>
             <div className="v2-combat-log-body">
+              {casinoBoost && casinoBoost.multiplier > 1 && (() => {
+                const secs = casinoBoost.endsAt > now ? Math.ceil((casinoBoost.endsAt - now) / 1000) : 0
+                const mmss = secs > 0 ? `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}` : ''
+                return (
+                  <div className="v2-log-boost-row" role="status">
+                    <span>
+                      {casinoBoost.reason === 'boss_win'
+                        ? <>🏆 <b>Bossiraidi voitettu!</b> 🎰 Kasinon Onnenpotissa <b>{casinoBoost.multiplier}×</b> voittomahd.{mmss ? ` (${mmss})` : ''}</>
+                        : <>🎰 Kasinon Onnenpotissa <b>{casinoBoost.multiplier}×</b> voittomahd.{mmss ? ` (${mmss})` : ''}</>}
+                    </span>
+                    {onOpenCasino && (
+                      <button type="button" className="v2-log-boost-link" onClick={onOpenCasino}>
+                        Kasino →
+                      </button>
+                    )}
+                  </div>
+                )
+              })()}
               {recruiting && round ? (
                 round.slots.length > 0 ? (
                   <ol className="v2-log-list">

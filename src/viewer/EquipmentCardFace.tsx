@@ -6,7 +6,7 @@ import { attachEquipmentDepth } from './equipmentDepth'
 import { LegendaryFoil } from './LegendaryFoil'
 import { elements } from '../cards/card'
 import { faceSize, imageWindow, paintCardSurface } from '../cards/face'
-import { equipmentArt, equipmentBackdrop, equipmentDepthArt, hasGeneratedEquipmentArt, usesWideEquipmentArt } from '../cards/artUrls'
+import { equipmentArt, equipmentBackdrop, equipmentBackdropDepth, equipmentDepthArt, hasGeneratedEquipmentArt, usesWideEquipmentArt } from '../cards/artUrls'
 import { itemTier, rarity, slotLabels, type collection, type weaponCards } from '../cards/equipment.mjs'
 
 export type EquipmentItem = (typeof collection)[number] | (typeof weaponCards)[number]
@@ -40,11 +40,15 @@ export function EquipmentCardFace({ item: rawItem, state, awakenedStats, useRawS
       .filter((entry) => entry.val > 0)
     : []
   const illustrated = hasGeneratedEquipmentArt(item.image, item.id)
-  const scenicBackground = illustrated ? undefined
-    : `linear-gradient(#100e191f, #100e1959), url("${equipmentBackdrop(item.element)}")`
+  const bgUrl = illustrated ? undefined : equipmentBackdrop(item.element)
+  const bgDepthUrl = illustrated || tierId === 'common' || tierId === 'uncommon' ? undefined : equipmentBackdropDepth(item.element)
+  const scenicBackground = illustrated || bgDepthUrl ? undefined
+    : `linear-gradient(#100e191f, #100e1959), url("${bgUrl}")`
   const stock = useRef<HTMLCanvasElement>(null)
   const art = useRef<HTMLImageElement>(null)
   const depthArt = useRef<HTMLCanvasElement>(null)
+  const bgArt = useRef<HTMLImageElement>(null)
+  const bgDepthArt = useRef<HTMLCanvasElement>(null)
   useLayoutEffect(() => {
     const ctx = stock.current?.getContext('2d')
     if (!ctx) return
@@ -54,6 +58,9 @@ export function EquipmentCardFace({ item: rawItem, state, awakenedStats, useRawS
     if (!card) return
     const depth = depthUrl && art.current && depthArt.current
       ? attachEquipmentDepth(art.current, depthArt.current, depthUrl)
+      : undefined
+    const bgDepth = bgDepthUrl && bgArt.current && bgDepthArt.current
+      ? attachEquipmentDepth(bgArt.current, bgDepthArt.current, bgDepthUrl)
       : undefined
     const angleCoating = grade === 'unique' || tierId === 'epic'
     let lastStep = 0
@@ -71,11 +78,13 @@ export function EquipmentCardFace({ item: rawItem, state, awakenedStats, useRawS
       }
       repaint(position.x * .7 - position.y * .3)
       depth?.move(position.x, position.y)
+      bgDepth?.move(position.x, position.y)
     }
     const reset = () => {
       resetCardParallax(card)
       repaint(0)
       depth?.reset()
+      bgDepth?.reset()
     }
     card.addEventListener('pointermove', move)
     card.addEventListener('pointerleave', reset)
@@ -86,8 +95,9 @@ export function EquipmentCardFace({ item: rawItem, state, awakenedStats, useRawS
       card.removeEventListener('pointercancel', reset)
       resetCardParallax(card)
       depth?.dispose()
+      bgDepth?.dispose()
     }
-  }, [artUrl, depthUrl, grade, tierId])
+  }, [artUrl, depthUrl, bgDepthUrl, grade, tierId])
   return <>
     {grade === 'legendary' && <LegendaryFoil />}
     <span className="item-print" style={printLayout}>
@@ -98,6 +108,13 @@ export function EquipmentCardFace({ item: rawItem, state, awakenedStats, useRawS
       </span>
       <span className="item-art" data-illustrated={illustrated || undefined}
         data-wide={usesWideEquipmentArt(item.image, item.id) || undefined} style={{ backgroundImage: scenicBackground }}>
+        {bgUrl && bgDepthUrl && (
+          <>
+            <img ref={bgArt} className="item-bg-art" src={bgUrl} alt="" draggable={false} loading="lazy" />
+            <canvas ref={bgDepthArt} className="item-bg-depth" aria-hidden="true" hidden />
+            <span className="item-bg-tint" aria-hidden="true" />
+          </>
+        )}
         <img ref={art} src={artUrl} alt="" draggable={false} loading="lazy" />
         {depthUrl && <canvas ref={depthArt} className="item-art-depth" aria-hidden="true" hidden />}
       </span>

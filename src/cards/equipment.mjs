@@ -24,7 +24,7 @@ export const equipment = {
       lore: 'Pehmeän collegen helmassa pääsee väistämään äänettömästi.' },
     { id: 'goth', label: 'Goottiasu', image: 'goth', element: 'shadow', attack: 4, shield: 5, dodge: 5,
       lore: '"Luumunvärinen brokadi ja puolenyön varjot saavat vastustajan iskut sujahtamaan ohi."' },
-    { id: 'armor', label: 'Haarniska', image: 'armor', element: 'gold', attack: 1, shield: 7, shieldGrant: 16,
+    { id: 'armor', label: 'Palatsiketunhaarniska', image: 'armor', element: 'gold', attack: 1, shield: 7, shieldGrant: 16,
       lore: '”Valkyyrioiden teräs nostaa taistelun alussa murtumattoman aloituskilven.”' },
     ...clothing,
   ],

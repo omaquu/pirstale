@@ -34,7 +34,12 @@ export const equipmentDepthArt = (art: string) => art.replace(/\/([^/]+)\.(?:png
 const equipmentLandscapes: Record<string, string> = {
   shadow: 'goth', fire: 'sun', gold: 'sun', ice: 'moon', water: 'moon', lightning: 'moon', poison: 'forest',
 }
+const backdropDepthAvailable = new Set(['goth', 'sun'])
 export const equipmentBackdrop = (element: string) => `${cardsRoot}nyx/bg-${equipmentLandscapes[element] ?? 'forest'}.png`
+export const equipmentBackdropDepth = (element: string) => {
+  const scene = equipmentLandscapes[element] ?? 'forest'
+  return backdropDepthAvailable.has(scene) ? `${cardsRoot}nyx/depth/bg-${scene}.webp` : undefined
+}
 
 const wikiHeroPortraits = new Set(['Astra', 'Iris', 'Kira', 'Lilith', 'Lyra', 'Mira', 'Nyx', 'Selene', 'Vesper'])
 export const wikiHeroArt = (name: string) => wikiHeroPortraits.has(name)

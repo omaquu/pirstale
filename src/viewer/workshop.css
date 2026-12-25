@@ -317,7 +317,7 @@
   padding-block: 1.6cqw 2cqw;
   overflow: hidden;
 }
-.item-art :is(img, .item-art-depth) {
+.item-art :is(img:not(.item-bg-art), .item-art-depth) {
   position: absolute;
   inset: 4px;
   width: calc(100% - 8px);
@@ -326,6 +326,25 @@
   transform: scale(1.03);
   filter: drop-shadow(0 3px 3px #140b20);
   pointer-events: none;
+  z-index: 1;
+}
+.item-art :is(.item-bg-art, .item-bg-depth) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scale(1.06);
+  filter: none;
+  pointer-events: none;
+  z-index: 0;
+}
+.item-art .item-bg-tint {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(#100e191f, #100e1959);
+  pointer-events: none;
+  z-index: 0;
 }
 .item-art img[data-depth-hidden] { visibility: hidden; }
 .item-art[data-illustrated] :is(img, .item-art-depth) {

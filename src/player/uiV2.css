@@ -3459,6 +3459,7 @@
 
 .v2-inspect-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
 }
 

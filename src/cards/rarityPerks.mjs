@@ -1,5 +1,5 @@
 /** @typedef {'attack'|'heal'|'speed'|'critical'|'dodge'|'doubleAttack'|'lootLuck'|'rarityFind'|'startShield'} PerkStat */
-/** @typedef {{ stats?: Partial<Record<PerkStat, number>>, healthPercent?: number, guaranteedCritical?: boolean, missChance?: number }} Perk */
+/** @typedef {{ stats?: Partial<Record<PerkStat, number>>, healthPercent?: number, guaranteedCritical?: boolean, missChance?: number, shopDiscountPercent?: number }} Perk */
 
 /** @type {Record<string, Perk>} */
 const itemPerks = {
@@ -20,6 +20,8 @@ const itemPerks = {
   ax_eclipse_wings: { stats: { dodge: 18 }, healthPercent: -25 },
   tidecaller: { stats: { doubleAttack: 28 }, healthPercent: -15 },
   ajanhaaroittaja: { guaranteedCritical: true, missChance: 30 },
+  mirella_coat: { stats: { lootLuck: 14, startShield: 6 } },
+  ax_mirella_head: { stats: { rarityFind: 22, lootLuck: 18 }, healthPercent: -12, shopDiscountPercent: 15 },
 }
 
 /** @type {Perk} */
@@ -45,6 +47,7 @@ export function rarityPerkText(perk) {
     if (amount < 0) drawbacks.push(text)
   }
   if (perk?.guaranteedCritical) bonuses.push('Jokainen osuva perusisku on kriittinen')
+  if (perk?.shopDiscountPercent) bonuses.push(`−${perk.shopDiscountPercent} % lisäalennus Mirellan kaupasta (valitulla hahmolla)`)
   if (perk?.missChance) drawbacks.push(`${perk.missChance} % mahdollisuus hutilyöntiin`)
   if (perk?.healthPercent) drawbacks.push(`−${Math.abs(perk.healthPercent)} % maksimi-HP`)
   return { bonuses, drawbacks }

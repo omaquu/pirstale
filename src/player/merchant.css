@@ -395,7 +395,305 @@
   white-space: nowrap;
 }
 
+.merchant-3d-right-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.merchant-vip-chip {
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(126, 242, 222, 0.72);
+  background: linear-gradient(135deg, rgba(16, 62, 68, 0.92), rgba(24, 38, 62, 0.95));
+  color: #b7fff3;
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  box-shadow: 0 0 14px rgba(126, 242, 222, 0.28);
+}
+
+.mirella-vip-banner {
+  margin: 0 0 10px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(126, 242, 222, 0.55);
+  background: linear-gradient(90deg, rgba(16, 56, 62, 0.85), rgba(34, 24, 48, 0.82));
+  color: #dcfff8;
+  font-size: 0.86rem;
+}
+
+.exchange-pill.is-vip {
+  background: linear-gradient(135deg, #27a79a, #176c74);
+  border: 1px solid rgba(160, 255, 242, 0.75);
+  color: #e9fffb;
+}
+
+.merchant-3d-stations button.is-quest-special {
+  border-color: rgba(126, 242, 222, 0.8) !important;
+  box-shadow: 0 0 16px rgba(126, 242, 222, 0.35);
+}
+
+/* ==========================================================================
+   MIRELLA QUESTLINE (Daily & Weekly Card-Sink Quests + Special Set Offers)
+   ========================================================================== */
+.merchant-quests {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.mirella-loyalty-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(232, 184, 92, 0.42);
+  background: linear-gradient(180deg, rgba(36, 24, 22, 0.88), rgba(20, 14, 18, 0.94));
+}
+
+.mirella-loyalty-bar strong {
+  display: block;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 1.05rem;
+  color: #f8de9d;
+}
+
+.mirella-loyalty-bar small {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.82rem;
+  color: #d7c7ae;
+  line-height: 1.35;
+}
+
+.mirella-loyalty-pill {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(232, 184, 92, 0.52);
+  background: rgba(24, 16, 14, 0.9);
+  color: #f6dc9c;
+  font-size: 0.8rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.mirella-loyalty-pill.is-unlocked {
+  border-color: rgba(126, 242, 222, 0.78);
+  background: linear-gradient(135deg, rgba(20, 74, 78, 0.92), rgba(46, 30, 68, 0.94));
+  color: #c8fff6;
+  box-shadow: 0 0 14px rgba(126, 242, 222, 0.25);
+}
+
+.mirella-quests-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(330px, 1fr));
+  gap: 14px;
+}
+
+.mirella-quest-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 14px;
+  border: 1.5px solid rgba(226, 184, 104, 0.36);
+  background: linear-gradient(180deg, rgba(30, 21, 24, 0.92), rgba(16, 12, 18, 0.96));
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.55);
+}
+
+.mirella-quest-card.is-ready {
+  border-color: rgba(114, 224, 152, 0.72);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.55), 0 0 18px rgba(92, 224, 141, 0.18);
+}
+
+.mirella-quest-card.is-special {
+  border-color: rgba(126, 242, 222, 0.82);
+  background: linear-gradient(165deg, rgba(20, 42, 48, 0.94), rgba(26, 17, 36, 0.96) 55%, rgba(16, 12, 22, 0.98));
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.65), 0 0 22px rgba(126, 242, 222, 0.24);
+}
+
+.mirella-quest-card.is-claimed {
+  opacity: 0.72;
+}
+
+.mirella-quest-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.mirella-quest-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.mirella-q-pill {
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 800;
+}
+
+.mirella-q-pill.is-daily {
+  background: rgba(176, 122, 36, 0.32);
+  border: 1px solid rgba(242, 198, 108, 0.6);
+  color: #ffeab6;
+}
+
+.mirella-q-pill.is-weekly {
+  background: rgba(116, 56, 178, 0.36);
+  border: 1px solid rgba(199, 125, 255, 0.65);
+  color: #f0d8ff;
+}
+
+.mirella-q-pill.is-special {
+  background: linear-gradient(135deg, #27a79a, #7b4ce0);
+  color: #f2fffe;
+}
+
+.mirella-q-pill.is-done {
+  background: rgba(34, 126, 68, 0.88);
+  color: #dcffea;
+}
+
+.mirella-q-timer {
+  font-size: 0.76rem;
+  color: #cbb89d;
+}
+
+.mirella-quest-title {
+  margin: 0;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 1.12rem;
+  color: #fff0cc;
+}
+
+.mirella-quest-desc {
+  margin: 0;
+  font-size: 0.83rem;
+  color: #d6c8b8;
+  line-height: 1.38;
+}
+
+.mirella-quest-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 156px;
+  gap: 12px;
+  align-items: start;
+  flex: 1;
+}
+
+.mirella-q-section-label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #d2b480;
+}
+
+.mirella-q-req-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mirella-q-req-list li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(12, 9, 16, 0.72);
+  font-size: 0.82rem;
+}
+
+.mirella-q-req-list li.is-ok {
+  border-color: rgba(92, 224, 141, 0.48);
+  background: rgba(18, 48, 30, 0.52);
+}
+
+.mirella-q-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+}
+
+.mirella-q-req-name {
+  flex: 1;
+  min-width: 0;
+  color: #f3e8d8;
+}
+
+.mirella-q-req-count {
+  font-size: 0.8rem;
+  white-space: nowrap;
+  color: #f8d88a;
+}
+
+.mirella-q-req-list li.is-ok .mirella-q-req-count {
+  color: #88f5b0;
+}
+
+.mirella-q-reward-card-wrap .item-card {
+  width: 100% !important;
+  max-width: 156px !important;
+  box-sizing: border-box !important;
+}
+
+.mirella-q-reward-pack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 4px;
+  padding: 10px 8px;
+  border-radius: 10px;
+  border: 1px solid rgba(232, 184, 92, 0.35);
+  background: rgba(16, 12, 22, 0.76);
+}
+
+.mirella-q-reward-pack .market-foil-pack {
+  height: 124px;
+  width: auto;
+  object-fit: contain;
+}
+
+.mirella-q-reward-pack strong {
+  font-size: 0.84rem;
+  color: #ffe8ad;
+}
+
+.mirella-q-reward-pack small {
+  font-size: 0.72rem;
+  color: #c8b8d6;
+}
+
+.mirella-quest-claim-btn {
+  width: 100%;
+  min-height: 44px;
+  padding: 9px 14px !important;
+  font-size: 0.9rem !important;
+  font-weight: 800;
+}
+
 @media (max-width: 760px) {
+  .mirella-quest-body {
+    grid-template-columns: 1fr;
+  }
   .merchant-room { grid-template-columns: 1fr; min-height: 0; background-position: right top; }
   .merchant-room-3d { min-height: 620px; }
   .merchant-book { grid-row: 2; border-top: 1px solid #c9946a54; border-right: 0; }

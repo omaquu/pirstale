@@ -20,4 +20,7 @@ export const clothing = [
   { id: 'yobrokadi', label: 'Yöbrokadi', image: 'yobrokadi', tier: 'unique', partyLootQuantity: 10,
     element: 'shadow', attack: 4, shield: 4, dodge: 6,
     lore: 'Kevyt luumunvärinen yöbrokadi tekee askeleesta liukkaan ja vaikean osua.' },
+  { id: 'mirella_coat', label: 'Mirellan samettikaapu', image: 'mirella_coat', tier: 'legendary', questOnly: true,
+    element: 'gold', attack: 4, shield: 7, shieldGrant: 12, lootLuck: 10,
+    lore: 'Kultakirjaillun samettikaavun taskuista löytyy aina oikea talismaani taisteluun.' },
 ]

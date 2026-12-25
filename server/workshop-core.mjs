@@ -46,6 +46,7 @@ import { MIMIC_DISGUISE_HP_FLOOR, mimicCombat, mimicPowerMax, mimicPowerPerSteal
 import { spiderArrival } from '../src/cards/varjolukkiCinematic.mjs'
 import { jackpotFinaleText, jackpotForcedRolls, jackpotLossSymbols, jackpotMixedPreview, jackpotOddsFor, jackpotRewardsFor, jackpotResultAfterSpinMs, jackpotResultText, jackpotTiming, resolveJackpotSpin } from '../src/cards/jackpotRaid.mjs'
 import { auctionTerms, buyNowTerm, dayMs, equipmentPack, weaponPack, classicPack, betaPack, boosterPacks, findShopPack, merchantCardBonusValues, merchantNextResetAt, merchantRotationSlot, merchantSalePrice, merchantSellPayout, merchantShelf, merchantStockKey, merchantValue, merchantSeller, listingPrice, listingTerms, marketDiscounts, marketTaxPercent, minBidCents, shopStock } from '../src/player/trading.mjs'
+import { activeMirellaShopDiscount, applyMirellaDiscountCents, buildMirellaQuests, normalizeMerchantQuestsState } from '../src/player/mirellaQuests.mjs'
 import { activeHeroPacks, availableHeroPacks, findHeroPack, grantHeroPacks, heroPackHasCards, pickRewardHeroPack, rewardHeroPacks } from '../src/cards/heroPacks.mjs'
 import { activeSlotMultiplier, canHoldAfter, effectiveSlotOdds, normalizeSlotBoost, randomLosingSymbols, readHold, resolveHeldSpin, readDouble, doubleOfferAfter, resolveDouble, resolveSlotSpin, spinCostCents } from '../src/player/slotMachine.mjs'
 import { drawRoulettePocket, parseRouletteWagers, rouletteColor, rouletteReturn } from '../src/player/roulette.mjs'
@@ -540,8 +541,58 @@ function transferableStarter(card) {
   return { ...card, hero, draft: { ...card.draft, hero } }
 }
 
-function profileData(profile, rules) {
+function ownedGearIdsForProfile(profile) {
+  const owned = new Set()
+  for (const [id, count] of Object.entries(profile?.gearStock ?? {})) {
+    if (Number(count) > 0) owned.add(id)
+  }
+  for (const [id, count] of Object.entries(profile?.binder?.gear ?? {})) {
+    if (Number(count) > 0) owned.add(id)
+  }
+  for (const entry of profile?.awakenedGear ?? []) {
+    if (entry?.itemId) owned.add(entry.itemId)
+  }
+  for (const row of profile?.heroes ?? []) {
+    if (row?.draft?.weapon) owned.add(row.draft.weapon)
+    for (const partId of Object.values(row?.draft?.parts ?? {})) {
+      if (partId) owned.add(partId)
+    }
+  }
+  return owned
+}
+
+function applyMirellaDiscountToCard(card, mirellaDiscountPercent) {
+  if (!mirellaDiscountPercent || mirellaDiscountPercent <= 0) return card
+  const basePrice = card.originalPriceCents ?? card.priceCents
+  const nextPrice = applyMirellaDiscountCents(card.priceCents, mirellaDiscountPercent, 25)
+  const totalDiscount = basePrice > nextPrice ? Math.round((1 - nextPrice / basePrice) * 100) : (card.discount ?? 0)
+  return {
+    ...card,
+    priceCents: nextPrice,
+    originalPriceCents: basePrice,
+    discount: totalDiscount,
+    mirellaDiscountApplied: nextPrice < card.priceCents,
+  }
+}
+
+function profileData(profile, rules, profileKey = '', now = Date.now()) {
   const row = selected(profile)
+  const mirellaDiscountPercent = activeMirellaShopDiscount(row?.draft)
+  const rawStock = shopStock(now, profile.shopPurchases, rules)
+  const discountedStock = mirellaDiscountPercent > 0
+    ? {
+        ...rawStock,
+        offers: rawStock.offers.map((offer) => {
+          const nextPrice = applyMirellaDiscountCents(offer.priceCents, mirellaDiscountPercent, 50)
+          return {
+            ...offer,
+            originalPriceCents: offer.priceCents,
+            priceCents: nextPrice,
+            mirellaDiscountPercent,
+          }
+        }),
+      }
+    : rawStock
   return {
     browserCardsImported: profile.browserCardsImported === true,
     gearStock: profile.gearStock ?? {},
@@ -552,7 +603,15 @@ function profileData(profile, rules) {
     hideout: normalizeHideout(profile.hideout),
     characterPacks: profile.characterPacks,
     heroPackInventory: profile.heroPackInventory,
-    shopStock: shopStock(Date.now(), profile.shopPurchases, rules),
+    shopStock: discountedStock,
+    mirellaDiscountPercent,
+    merchantQuests: buildMirellaQuests(
+      profileKey || 'guest',
+      now,
+      profile.merchantQuests,
+      profile.gearStock ?? {},
+      ownedGearIdsForProfile(profile),
+    ),
     gold: roundGold(profile.gold ?? 0),
     active: profile.active,
     heroes: profile.heroes,
@@ -562,7 +621,7 @@ function profileData(profile, rules) {
     slotDouble: readDouble(profile.slotDouble),
     merchantGearBought: profile.merchantGearBought ?? {},
     binder: normalizeBinder(profile.binder),
-    pendingUpgrade: sanitizePendingUpgrade(profile.pendingUpgrade, Date.now()),
+    pendingUpgrade: sanitizePendingUpgrade(profile.pendingUpgrade, now),
     activityLog: normalizeActivityLog(profile.activityLog),
   }
 }
@@ -3415,8 +3474,8 @@ export function createWorkshopEngine({
       })
     }
     const catalogRules = state.rules?.catalog ?? defaultCatalogRules
-    const privateData = profile => profileData(profile, catalogRules)
     const requestingProfile = input?.profile ?? query.get('profile')
+    const privateData = profile => profileData(profile, catalogRules, requestingProfile, now)
     const respond = (privateState = {}) => ({
       status: 200,
       body: {
@@ -3685,6 +3744,7 @@ export function createWorkshopEngine({
             awakenedGear: listing.awakenedGear ?? undefined,
           }))
         const profileObj = isKey(key) ? await getProfile(key) : null
+        const mirellaDiscount = profileObj ? activeMirellaShopDiscount(selected(profileObj)?.draft) : 0
         const rotSlot = merchantRotationSlot(now)
         const boughtInSlot = new Set(profileObj?.merchantBought?.slot === rotSlot ? (profileObj.merchantBought.ids ?? []) : [])
         const storedMerchant = await storage.listMerchantCards()
@@ -3699,12 +3759,14 @@ export function createWorkshopEngine({
           itemTierFn: (id) => itemTier(id).tier,
         })
           .filter((card) => !card.rotatingStock || !boughtInSlot.has(card.id))
-          .map(({ id, packId, priceCents, originalPriceCents, discount, stockCount, supplyMultiplier, upgradeLevel, equippedCount, fromPlayer, rotatingStock, escrow, awakenedGear }) => ({
+          .map((card) => applyMirellaDiscountToCard(card, mirellaDiscount))
+          .map(({ id, packId, priceCents, originalPriceCents, discount, mirellaDiscountApplied, stockCount, supplyMultiplier, upgradeLevel, equippedCount, fromPlayer, rotatingStock, escrow, awakenedGear }) => ({
             id,
             packId,
             priceCents,
             originalPriceCents,
             discount,
+            mirellaDiscountApplied,
             stockCount,
             supplyMultiplier,
             upgradeLevel,
@@ -3784,11 +3846,13 @@ export function createWorkshopEngine({
         Object.assign(result, { number, color: rouletteColor(number), goldWon: returned / 100, wager: wager.wagerCents / 100 })
       } else if (input.kind === 'resale') {
         const rotSlot = merchantRotationSlot(now)
+        const mirellaDiscount = activeMirellaShopDiscount(selected(profile)?.draft)
         const boughtIds = profile.merchantBought?.slot === rotSlot ? [...(profile.merchantBought.ids ?? [])] : []
-        const listing = merchantShelf(await storage.listMerchantCards(), now, {
+        const rawListing = merchantShelf(await storage.listMerchantCards(), now, {
           consumables: allConsumables,
           itemTierFn: (id) => itemTier(id).tier,
         }).find((card) => card.id === input.listingId)
+        const listing = rawListing ? applyMirellaDiscountToCard(rawListing, mirellaDiscount) : null
         if (!listing
           || (listing.rotatingStock && boughtIds.includes(listing.id))
           || cents < listing.priceCents || input.expectedPriceCents !== listing.priceCents) return { status: 409 }
@@ -3932,19 +3996,80 @@ export function createWorkshopEngine({
       } else if (input.kind === 'shop') {
         const rotation = shopStock(now, profile.shopPurchases, catalogRules)
         const offer = rotation.offers.find((item) => item.id === input.packId)
-        if (!offer || offer.left < 1 || cents < offer.priceCents) return { status: 409 }
+        const mirellaDiscount = activeMirellaShopDiscount(selected(profile)?.draft)
+        const finalPriceCents = offer ? applyMirellaDiscountCents(offer.priceCents, mirellaDiscount, 50) : 0
+        if (!offer || offer.left < 1 || cents < finalPriceCents) return { status: 409 }
         const counts = rotation.day === profile.shopPurchases?.day ? { ...profile.shopPurchases.counts } : {}
         counts[offer.id] = (counts[offer.id] ?? 0) + 1
         next.shopPurchases = { day: rotation.day, counts }
-        next.gold = (cents - offer.priceCents) / 100
+        next.gold = (cents - finalPriceCents) / 100
         if (offer.id === equipmentPack.id) next.packs = (next.packs ?? 0) + 1
         else stock[offer.id] = (stock[offer.id] ?? 0) + 1
         result.packId = offer.id
+        const packMeta = findShopPack(offer.id)
         Object.assign(next, appendActivity(next, {
           category: 'shop',
           icon: '📦',
-          title: `Kauppaostos: ${offer.name}`,
-          detail: `−${formatCentsFi(offer.priceCents)}`,
+          title: `Kauppaostos: ${packMeta?.name ?? offer.id}`,
+          detail: `−${formatCentsFi(finalPriceCents)}${mirellaDiscount > 0 ? ` (Mirella −${mirellaDiscount} %)` : ''}`,
+        }, now))
+      } else if (input.kind === 'merchant_quest') {
+        const slot = input.slot === 'weekly' ? 'weekly' : input.slot === 'daily' ? 'daily' : null
+        if (!slot) return { status: 400 }
+        const questBoard = buildMirellaQuests(
+          key,
+          now,
+          profile.merchantQuests,
+          profile.gearStock ?? {},
+          ownedGearIdsForProfile(profile),
+        )
+        const quest = questBoard[slot]
+        if (!quest || quest.claimed || !quest.canClaim || (input.questId && input.questId !== quest.id)) {
+          return { status: 409 }
+        }
+        // Permanently burn delivered cards out of the game (never added to Mirella's resale stock).
+        const nextGearStock = { ...(profile.gearStock ?? {}) }
+        for (const req of quest.requirements) {
+          const have = Math.max(0, Math.floor(Number(nextGearStock[req.itemId] ?? 0)))
+          if (have < req.count) return { status: 409 }
+          const left = have - req.count
+          if (left > 0) nextGearStock[req.itemId] = left
+          else delete nextGearStock[req.itemId]
+        }
+        next.gearStock = nextGearStock
+
+        if (quest.reward.kind === 'pack') {
+          const cnt = Math.max(1, quest.reward.count ?? 1)
+          if (quest.reward.packId === equipmentPack.id) next.packs = (next.packs ?? 0) + cnt
+          else stock[quest.reward.packId] = (stock[quest.reward.packId] ?? 0) + cnt
+          result.packId = quest.reward.packId
+          result.packCount = cnt
+          result.rewardLabel = quest.reward.label
+        } else {
+          next.gearStock = addGear(next.gearStock, [quest.reward.itemId])
+          result.itemId = quest.reward.itemId
+          result.cardName = quest.reward.label
+          result.rewardLabel = quest.reward.label
+        }
+
+        const prevQ = normalizeMerchantQuestsState(profile.merchantQuests)
+        const nextSpecialIds = quest.isMirellaSpecial && quest.reward.kind === 'item'
+          ? [...new Set([...prevQ.specialClaimedIds, quest.reward.itemId])]
+          : prevQ.specialClaimedIds
+        next.merchantQuests = {
+          completedCount: prevQ.completedCount + 1,
+          dailyClaimedDay: slot === 'daily' ? quest.period : prevQ.dailyClaimedDay,
+          weeklyClaimedWeek: slot === 'weekly' ? quest.period : prevQ.weeklyClaimedWeek,
+          specialClaimedIds: nextSpecialIds,
+        }
+        result.slot = slot
+        result.questTitle = quest.title
+        result.isMirellaSpecial = Boolean(quest.isMirellaSpecial)
+        Object.assign(next, appendActivity(next, {
+          category: 'shop',
+          icon: quest.isMirellaSpecial ? '✦' : '📜',
+          title: `Mirellan tehtävä: ${quest.title}`,
+          detail: `Palkinto: ${quest.reward.label}`,
         }, now))
       } else if (input.kind === 'list' || input.kind === 'sell') {
         const direct = input.kind === 'sell'

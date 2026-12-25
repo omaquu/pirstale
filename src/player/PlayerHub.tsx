@@ -22,7 +22,7 @@ import { useCasinoSlotConfig } from './casino/casinoHallSettings'
 import { isMusicMuted, setCasinoMusic, subscribeMusicMuted, toggleMusicMuted } from './casino/casinoSounds'
 import { effectiveClawGrabChance, normalizeClawRules } from './arcadeMachines.mjs'
 import type { ClawAttemptVisual, WheelSpinVisual } from './casino/ArcadeSplats'
-import { AuctionHouse, gold, packName, type Listing, type MarketAction as Action, type MarketLogEntry, type ShopStock, type MerchantCard } from './MarketScenes'
+import { AuctionHouse, gold, packName, type Listing, type MarketAction as Action, type MarketLogEntry, type MirellaQuestBoard, type ShopStock, type MerchantCard } from './MarketScenes'
 import MerchantRoom from './MerchantRoom'
 import { RouletteControls } from './RouletteControls'
 import { rouletteChipCents, rouletteColor } from './roulette.mjs'
@@ -43,6 +43,7 @@ type EconomyResult = Action & Partial<SlotResult> & {
   costCoins?: number; grabbed?: boolean; reward?: { kind: 'coin' | 'usvavala' | 'weapons' | 'equipment'; packId?: string; label?: string; coins?: number } | null
   targetX?: number; targetZ?: number; boostMultiplier?: number; grabChancePercent?: number
   sectorIndex?: number; multiplier?: number; label?: string; shortLabel?: string; jackpot?: boolean; payoutCents?: number; betCoins?: number; payoutCoins?: number
+  rewardLabel?: string; questTitle?: string; isMirellaSpecial?: boolean
 }
 type PlayerState = PracticeTable & {
   requestedProfile?: string
@@ -55,6 +56,8 @@ type PlayerState = PracticeTable & {
   merchantStockKeys?: string[]
   merchantStockCounts?: Record<string, number>
   merchantGearBought?: Record<string, number>
+  merchantQuests?: MirellaQuestBoard
+  mirellaDiscountPercent?: number
   slotHold?: { symbols: SlotSymbol[] } | null
   slotDouble?: { cents: number; rounds: number } | null
   isAdmin?: boolean
@@ -96,6 +99,7 @@ function resultText(result: EconomyResult) {
   }
   if (result.kind === 'sell') return `Mirella osti kortin ${pack}. Sait ${gold(result.goldWon ?? 0)}.`
   if (result.kind === 'resale') return `${pack} lisättiin varastoosi.`
+  if (result.kind === 'merchant_quest') return `Mirellan tehtävä suoritettu! Palkinto (${result.rewardLabel ?? pack}) lisättiin varastoosi.`
   if (result.kind === 'discount') return 'Alennus tallennettiin.'
   if (result.kind === 'shop' || result.kind === 'buy') return `${pack} lisättiin varastoosi.`
   if (result.kind === 'bid') return `Tarjous tehty kohteesta ${pack} (${gold(result.bidCoins ?? 0)}).`
@@ -813,6 +817,8 @@ export default function PlayerHub() {
           merchantStockKeys={state?.merchantStockKeys ?? []}
           merchantStockCounts={state?.merchantStockCounts ?? {}}
           merchantGearBought={state?.merchantGearBought ?? {}}
+          merchantQuests={state?.merchantQuests}
+          mirellaDiscountPercent={state?.mirellaDiscountPercent ?? 0}
           gearStock={state?.gearStock ?? {}}
           awakenedGear={state?.awakenedGear ?? []}
           heroes={state?.heroes}

@@ -65,12 +65,26 @@ function cardsFor(slot) {
 }
 
 export const accessories = {
-  wings: cardsFor('wings'),
+  wings: [
+    ...cardsFor('wings'),
+    { id: 'ax_mirella_wings', image: 'ax_mirella_wings', tier: 'epic', element: 'shadow', questOnly: true,
+      label: 'Mirellan lyhtysiivet', lore: 'Lämpimän lyhtyvalon reunustamat siivet liitävät ohi iskujen hämärässä puodissa.', attack: 5, shield: 4, dodge: 8, rarityFind: 10 },
+  ],
   ears: [...cardsFor('ears'),
     { id: 'ax_fox_tailor', image: 'ax_fox_tailor', tier: 'uncommon', element: 'fire',
       label: 'Metsän kettukorvat', lore: 'Pehmeän karvan alta kuulee jokaisen askeleen ja väistää ketterästi.', attack: 2, shield: 1, dodge: 4 },
     { id: 'ax_velvet_cat', image: 'ax_velvet_cat', tier: 'epic', element: 'shadow',
-      label: 'Samettiset kissankorvat', lore: 'Musta sametti kätkee liikkeet ja auttaa väistämään äänettömästi.', attack: 4, shield: 2, dodge: 5 }],
-  glasses: cardsFor('glasses'),
-  tail: cardsFor('tail'),
+      label: 'Samettiset kissankorvat', lore: 'Musta sametti kätkee liikkeet ja auttaa väistämään äänettömästi.', attack: 4, shield: 2, dodge: 5 },
+    { id: 'ax_mirella_head', image: 'ax_mirella_head', tier: 'unique', element: 'gold', questOnly: true,
+      label: 'Mirellan kauppiaankruunu', lore: 'Puodin mestarikruunu avaa Mirellan kanta-asiakasalennukset ja paljastaa arvokkaimman saaliin.', attack: 5, shield: 5, lootLuck: 14, rarityFind: 12 }],
+  glasses: [
+    ...cardsFor('glasses'),
+    { id: 'ax_mirella_glasses', image: 'ax_mirella_glasses', tier: 'rare', element: 'gold', questOnly: true,
+      label: 'Mirellan arviointilasit', lore: 'Kultakehyksiset suurennuslasit paljastavat korttien kätketyt aarteet ja harvinaisuudet.', attack: 3, shield: 3, rarityFind: 10, lootLuck: 6 },
+  ],
+  tail: [
+    ...cardsFor('tail'),
+    { id: 'ax_mirella_tail', image: 'ax_mirella_tail', tier: 'rare', element: 'gold', questOnly: true,
+      label: 'Mirellan onnenkulkushäntä', lore: 'Puodin pikkukellojen helinä houkuttelee onnea ja runsaampaa saalista.', attack: 2, shield: 4, lootLuck: 12, dodge: 4 },
+  ],
 }

@@ -16,6 +16,7 @@ const wideEquipmentArt = new Set([
   'ax_eclipse_wings', 'ax_eclipse_head', 'ax_eclipse_glasses', 'ax_eclipse_tail',
   'aurinkovalli', 'trident', 'tidecaller',
   'blade', 'shield', 'relic', 'jaaruusu',
+  'ax_mirella_glasses', 'ax_mirella_tail', 'ax_mirella_wings', 'mirella_coat', 'ax_mirella_head',
 ])
 
 const generatedEquipmentArt = new Set([

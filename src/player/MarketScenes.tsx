@@ -12,7 +12,7 @@ import { tiers } from '../cards/heroes.mjs'
 import type { RouletteWager } from './roulette.mjs'
 
 export type MarketAction = {
-  kind: 'shop' | 'spin' | 'list' | 'buy' | 'bid' | 'cancel' | 'discount' | 'sell' | 'resale' | 'roulette' | 'double' | 'claw' | 'wheel'
+  kind: 'shop' | 'spin' | 'list' | 'buy' | 'bid' | 'cancel' | 'discount' | 'sell' | 'resale' | 'roulette' | 'double' | 'claw' | 'wheel' | 'merchant_quest'
   /** A spin from the Casino, which offers tuplaus after a gold win. */
   casino?: boolean
   betCents?: number
@@ -27,6 +27,8 @@ export type MarketAction = {
   listingId?: string
   packId?: string
   heroId?: string
+  slot?: 'daily' | 'weekly'
+  questId?: string
   mode?: 'buy_now' | 'auction'
   priceCents?: number
   bidCents?: number
@@ -67,13 +69,23 @@ export type MarketLogEntry = {
   actor: string
   sellerName?: string
 }
-export type ShopStock = { resetsAt: number; offers: { id: string; priceCents: number; left: number }[] }
+export type ShopStock = {
+  resetsAt: number
+  offers: {
+    id: string
+    priceCents: number
+    originalPriceCents?: number
+    mirellaDiscountPercent?: number
+    left: number
+  }[]
+}
 export type MerchantCard = {
   id: string
   packId: string
   priceCents: number
   originalPriceCents?: number
   discount?: number
+  mirellaDiscountApplied?: boolean
   stockCount?: number
   supplyMultiplier?: number
   upgradeLevel?: number
@@ -83,6 +95,37 @@ export type MerchantCard = {
   draft?: PracticeTable['ownDraft']
   condition?: PracticeTable['ownCondition']
   awakenedGear?: AwakenedGearCard
+}
+export type MirellaQuestRequirement = {
+  itemId: string
+  label: string
+  tier: string
+  count: number
+  owned: number
+  satisfied: boolean
+}
+export type MirellaQuestOffer = {
+  id: string
+  slot: 'daily' | 'weekly'
+  period: number
+  isMirellaSpecial: boolean
+  title: string
+  description: string
+  requirements: MirellaQuestRequirement[]
+  reward:
+    | { kind: 'pack'; packId: string; count: number; label: string }
+    | { kind: 'item'; itemId: string; tier: string; label: string }
+  claimed: boolean
+  canClaim: boolean
+  resetsAt: number
+}
+export type MirellaQuestBoard = {
+  completedCount: number
+  specialUnlocked: boolean
+  specialUnlockTarget: number
+  specialChancePercent: number
+  daily: MirellaQuestOffer
+  weekly: MirellaQuestOffer
 }
 type Trade = (action: MarketAction) => Promise<void>
 
@@ -132,28 +175,38 @@ function PackArt({ id }: { id: string }) {
   return <img className="market-foil-pack" alt="" src={packArt(id)} />
 }
 
-export function MerchantShop({ stock, balance, blocked, trade, inventory, packs }: {
-  stock?: ShopStock; balance: number; blocked: boolean; trade: Trade; inventory: Record<string, number>; packs: number
+export function MerchantShop({ stock, balance, blocked, trade, inventory, packs, mirellaDiscountPercent = 0 }: {
+  stock?: ShopStock; balance: number; blocked: boolean; trade: Trade; inventory: Record<string, number>; packs: number; mirellaDiscountPercent?: number
 }) {
   const [now,setNow] = useState(Date.now)
   useEffect(() => { const timer = setInterval(() => setNow(Date.now()),1000); return () => clearInterval(timer) },[])
   const seconds = Math.max(0, Math.ceil(((stock?.resetsAt ?? now) - now)/1000))
   const countdown = [Math.floor(seconds/3600), Math.floor(seconds/60)%60, seconds%60].map(n => String(n).padStart(2,'0')).join(':')
   return <section className="merchant-shop player-panel">
+    {mirellaDiscountPercent > 0 && (
+      <p className="mirella-vip-banner">👑 Mirellan kauppiaankruunu aktiivinen valitulla hahmolla — saat <strong>−{mirellaDiscountPercent} %</strong> lisäalennuksen kaikista puodin tuotteista!</p>
+    )}
     {stock && <p className="shelf-reset">Ostokiintiö uusiutuu <strong role="timer">{countdown}</strong></p>}
     <div className="merchant-shelf">
       {stock?.offers.filter(offer => releasedPack(offer.id)).map((offer) => {
         const pack = findShopPack(offer.id)
         if (!pack) return null
-        return <article key={offer.id} className="shelf-offer" onPointerMove={(e) => {
+        const hasVipDisc = Boolean(offer.originalPriceCents && offer.originalPriceCents > offer.priceCents)
+        return <article key={offer.id} className={`shelf-offer${hasVipDisc ? ' is-vip-discounted' : ''}`} onPointerMove={(e) => {
           const box = e.currentTarget.getBoundingClientRect()
           e.currentTarget.style.setProperty('--tilt', ((e.clientX-box.left)/box.width-.5)*18+'deg')
           e.currentTarget.style.setProperty('--pitch', (.5-(e.clientY-box.top)/box.height)*12+'deg')
         }} onPointerLeave={e => { e.currentTarget.style.removeProperty('--tilt'); e.currentTarget.style.removeProperty('--pitch') }}>
+          {hasVipDisc && <span className="exchange-pill is-vip">👑 −{offer.mirellaDiscountPercent ?? mirellaDiscountPercent} %</span>}
           <PackArt id={offer.id} />
           <h3>{pack.name}</h3><small>{packContents(offer.id)}</small><span>{offer.left} jäljellä · Omistat {offer.id === equipmentPack.id ? packs : inventory[offer.id] ?? 0}</span>
           <button type="button" className="player-button" disabled={blocked || !offer.left || balance * 100 < offer.priceCents} onClick={() => void trade({ kind: 'shop', packId: offer.id })}>
-            {offer.left > 0 ? `Osta · ${gold(offer.priceCents / 100)}` : 'Loppuunmyyty'}
+            {offer.left > 0 ? (
+              <>
+                Osta · {gold(offer.priceCents / 100)}
+                {hasVipDisc && offer.originalPriceCents ? <s className="merchant-old-price"> {gold(offer.originalPriceCents / 100)}</s> : null}
+              </>
+            ) : 'Loppuunmyyty'}
           </button>
         </article>
       })}
@@ -319,14 +372,14 @@ export function MerchantExchange({
   return (
     <section className="merchant-exchange">
       <div className="merchant-exchange-head">
-        <h3>{mode === 'buy' ? `Vaihtokortit (3h kierto · ${offers.length}/10)` : 'Myy Mirellalle'}</h3>
+        <h3>{mode === 'buy' ? `Osta (3h kierto · ${offers.length}/10)` : 'Myy'}</h3>
         {mode === 'buy' && resetsAt && (
           <span className="shelf-reset">Vaihtuu <strong role="timer">{resetClock}</strong></span>
         )}
       </div>
       {mode === 'buy' && (
         <p className="merchant-anti-arb-hint">
-          2 Mirellan 3h vaihtokorttia + {playerSoldCount}/8 pelaajien myymää korttia. Hinnat ja alennukset elävät varastotilanteen mukaan — päivitykset ja kiinnitetyt varusteet nostavat kortin arvoa.
+          2 Mirellan 3h vaihtokorttia + {playerSoldCount}/8 pelaajien myymää korttia. Hinnat ja alennukset elävät varastotilanteen mukaan — myös yleiset kortit kannattaa napata talteen Mirellan tehtäviin!
         </p>
       )}
       {mode === 'sell' && (
@@ -335,7 +388,7 @@ export function MerchantExchange({
         </p>
       )}
       {!offers.length && (
-        <p>{mode === 'buy' ? 'Kauppiaan vaihtokortit päivittyvät pian.' : 'Ei myytäviä kortteja tai varusteita.'}</p>
+        <p>{mode === 'buy' ? 'Kauppiaan korttivalikoima päivittyy pian.' : 'Ei myytäviä kortteja tai varusteita.'}</p>
       )}
       <div className="exchange-grid">
         {offers.map((offer) => {
@@ -347,6 +400,9 @@ export function MerchantExchange({
           return (
             <article key={offer.id} className={`exchange-item-card${hasDiscount ? ' is-discounted' : ''}`}>
               <div className="exchange-card-badges">
+                {mode === 'buy' && 'mirellaDiscountApplied' in offer && offer.mirellaDiscountApplied && (
+                  <span className="exchange-pill is-vip" title="Mirellan kauppiaankruunu antaa −15 % lisäalennuksen">👑 Kruunu −15 %</span>
+                )}
                 {hasDiscount && <span className="exchange-pill is-discount">ALE −{offer.discount} %</span>}
                 {mode === 'buy' && offer.fromPlayer && <span className="exchange-pill is-player">Pelaajan myymä</span>}
                 {mode === 'buy' && offer.rotatingStock && <span className="exchange-pill is-mirella">3h valikoima</span>}
@@ -405,6 +461,146 @@ export function MerchantExchange({
             </article>
           )
         })}
+      </div>
+    </section>
+  )
+}
+
+export function MerchantQuests({
+  quests,
+  blocked,
+  trade,
+}: {
+  quests?: MirellaQuestBoard
+  blocked: boolean
+  trade: Trade
+}) {
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [])
+
+  if (!quests) {
+    return (
+      <section className="merchant-quests">
+        <p className="merchant-anti-arb-hint">Kirjaudu sisään nähdäksesi Mirellan päivittäiset ja viikoittaiset tehtävät.</p>
+      </section>
+    )
+  }
+
+  const tierColorMap: Record<string, string> = {
+    common: '#b2bdc7',
+    uncommon: '#5ce08d',
+    rare: '#66b2ff',
+    epic: '#c77dff',
+    legendary: '#f2c15a',
+    unique: '#7ef2de',
+  }
+
+  const renderQuestCard = (quest: MirellaQuestOffer) => {
+    const reward = quest.reward
+    const rewardItem = reward.kind === 'item'
+      ? allConsumables.find((c) => c.id === reward.itemId)
+      : undefined
+    const leftText = formatTimeLeft(quest.resetsAt - now)
+
+    return (
+      <article
+        key={quest.id}
+        className={`mirella-quest-card${quest.isMirellaSpecial ? ' is-special' : ''}${quest.claimed ? ' is-claimed' : ''}${quest.canClaim ? ' is-ready' : ''}`}
+      >
+        <div className="mirella-quest-head">
+          <div className="mirella-quest-badges">
+            <span className={`mirella-q-pill ${quest.slot === 'weekly' ? 'is-weekly' : 'is-daily'}`}>
+              {quest.slot === 'daily' ? '☀ Päivittäinen' : '★ Viikkotehtävä'}
+            </span>
+            {quest.isMirellaSpecial && (
+              <span className="mirella-q-pill is-special">✦ Mirellan erikoiskortti</span>
+            )}
+            {quest.claimed && <span className="mirella-q-pill is-done">✓ Suoritettu</span>}
+          </div>
+          <span className="mirella-q-timer">Uusiutuu {leftText}</span>
+        </div>
+
+        <h4 className="mirella-quest-title">{quest.title}</h4>
+        <p className="mirella-quest-desc">{quest.description}</p>
+
+        <div className="mirella-quest-body">
+          <div className="mirella-quest-reqs">
+            <span className="mirella-q-section-label">Toimitettavat kortit (poistuvat pelistä):</span>
+            <ul className="mirella-q-req-list">
+              {quest.requirements.map((req) => (
+                <li key={req.itemId} className={req.satisfied ? 'is-ok' : 'is-missing'}>
+                  <span className="mirella-q-dot" style={{ background: tierColorMap[req.tier] ?? '#b2bdc7' }} />
+                  <span className="mirella-q-req-name">{req.label}</span>
+                  <strong className="mirella-q-req-count">
+                    {req.owned} / {req.count}
+                  </strong>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <div className="mirella-quest-reward">
+            <span className="mirella-q-section-label">Palkinto:</span>
+            {quest.reward.kind === 'item' && rewardItem ? (
+              <div className="mirella-q-reward-card-wrap">
+                <div className="collectible item-card" {...equipmentCardPrint(rewardItem)}>
+                  <EquipmentCardFace
+                    item={rewardItem}
+                    state={quest.isMirellaSpecial ? '✦ Mirella' : rewardItem.slot === 'weapon' ? 'Ase' : 'Varuste'}
+                  />
+                </div>
+              </div>
+            ) : quest.reward.kind === 'pack' ? (
+              <div className="mirella-q-reward-pack">
+                <PackArt id={quest.reward.packId} />
+                <strong>{quest.reward.label}</strong>
+                <small>{packContents(quest.reward.packId)}</small>
+              </div>
+            ) : null}
+          </div>
+        </div>
+
+        <button
+          type="button"
+          className="coin-action mirella-quest-claim-btn"
+          disabled={blocked || quest.claimed || !quest.canClaim}
+          onClick={() => void trade({ kind: 'merchant_quest', slot: quest.slot, questId: quest.id })}
+        >
+          {quest.claimed
+            ? `✓ Tehtävä suoritettu · Uusiutuu ${leftText}`
+            : quest.canClaim
+              ? `📜 Toimita kortit & lunasta: ${quest.reward.label}`
+              : 'Kerää puuttuvat kortit varastoon (esim. Osta-hyllyltä)'}
+        </button>
+      </article>
+    )
+  }
+
+  return (
+    <section className="merchant-quests">
+      <div className="mirella-loyalty-bar">
+        <div>
+          <strong>Mirellan tehtäväkirja</strong>
+          <small>
+            Toimitetut kortit katoavat kierrosta pysyvästi.{' '}
+            {quests.specialUnlocked
+              ? `Mirellan luottamus ansaittu! Jokaisella tehtävällä on ${quests.specialChancePercent} % mahdollisuus tarjota Mirellan oman sarjan erikoiskortti (Rare–Unique).`
+              : `Suorita ${Math.max(0, quests.specialUnlockTarget - quests.completedCount)} tehtävää lisää avataksesi ${quests.specialChancePercent} % mahdollisuuden Mirellan omiin erikoiskortteihin!`}
+          </small>
+        </div>
+        <span className={`mirella-loyalty-pill${quests.specialUnlocked ? ' is-unlocked' : ''}`}>
+          {quests.specialUnlocked
+            ? `✦ Luottamus auki · ${quests.completedCount} tehtävää`
+            : `Tehtäviä: ${quests.completedCount} / ${quests.specialUnlockTarget}`}
+        </span>
+      </div>
+
+      <div className="mirella-quests-grid">
+        {renderQuestCard(quests.daily)}
+        {renderQuestCard(quests.weekly)}
       </div>
     </section>
   )

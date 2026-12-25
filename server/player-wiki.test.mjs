@@ -13,18 +13,21 @@ const heroIds = names => names.map(name => 'hero:'+name)
 const groups = id => wikiPacks.find(pack => pack.id===id).groups.map(group => group.itemIds)
 const close = (actual,expected) => assert.ok(Math.abs(actual-expected)<1e-10, actual+' vs '+expected)
 
+// Mirella's quest-only set never drops from packs, so pack pools list only droppable gear.
+const droppable = collection.filter(item => !item.questOnly)
+
 test('each pack lists its actual pools, including themed accessories, without unreleased editions', () => {
-  assert.deepEqual(groups('equipment'),[ids(collection)])
+  assert.deepEqual(groups('equipment'),[ids(droppable)])
   assert.deepEqual(groups('weapons'),[ids(weaponCards)])
   assert.deepEqual(ids(wikiPacks),releasedPackIds)
-  for (const p of activeHeroPacks.filter(p=>releasedPack(p.id))) assert.deepEqual(groups(p.id),[heroIds(p.heroes),ids(collection)])
+  for (const p of activeHeroPacks.filter(p=>releasedPack(p.id))) assert.deepEqual(groups(p.id),[heroIds(p.heroes),ids(droppable)])
   for (const {id,groups: contents} of wikiPacks) for (const group of contents) {
     for (const itemId of group.itemIds) {
       const item=byId.get(itemId)
       assert.ok(item.packIds.includes(id) && item.packChances[id]>0 && item.packChances[id]<=1)
     }
   }
-  for(const item of [...collection,...weaponCards]) {
+  for(const item of [...droppable,...weaponCards]) {
     const rank = tiers[slotRequirements[item.slot]].label
     assert.ok(byId.get(item.id).prerequisite.includes(rank))
   }

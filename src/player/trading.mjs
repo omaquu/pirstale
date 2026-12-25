@@ -293,8 +293,10 @@ export function merchantShelf(cards, now, { consumables = [], itemTierFn = null,
   if (!randomSlots || !Array.isArray(consumables) || !consumables.length) return playerSold
 
   // Mirella always offers exactly `randomSlots` (2) 3h rotating cards rolled with exact pack-like rarity odds (incl. 0.25% Unique).
-  const weaponsAll = consumables.filter((item) => item.slot === 'weapon')
-  const gearAll = consumables.filter((item) => item.slot !== 'weapon')
+  // Quest-only exclusive cards (Mirella's own set) never appear in the random rotating pool.
+  const droppableConsumables = consumables.filter((item) => !item.questOnly)
+  const weaponsAll = droppableConsumables.filter((item) => item.slot === 'weapon')
+  const gearAll = droppableConsumables.filter((item) => item.slot !== 'weapon')
   const picked = []
   const pickedIds = new Set()
 
@@ -308,9 +310,9 @@ export function merchantShelf(cards, now, { consumables = [], itemTierFn = null,
       return t === rolledTier
     })
     let candidates = filterByTier(preferredPool)
-    if (!candidates.length) candidates = filterByTier(consumables)
+    if (!candidates.length) candidates = filterByTier(droppableConsumables)
     if (!candidates.length) candidates = preferredPool.filter((item) => !pickedIds.has(item.id))
-    if (!candidates.length) candidates = consumables.filter((item) => !pickedIds.has(item.id))
+    if (!candidates.length) candidates = droppableConsumables.filter((item) => !pickedIds.has(item.id))
     if (!candidates.length) break
     const chosen = candidates[merchantHash(`pick:${slot}:${i}:${rolledTier}`) % candidates.length]
     pickedIds.add(chosen.id)

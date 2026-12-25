@@ -1,16 +1,17 @@
 import { RoomStage } from './RoomStage'
 import { useState } from 'react'
 import type { AwakenedGearCard, PracticeTable } from '../cards/card'
-import { MerchantExchange, MerchantShop, gold, type MerchantCard, type MarketAction, type ShopStock } from './MarketScenes'
+import { MerchantExchange, MerchantQuests, MerchantShop, gold, type MerchantCard, type MarketAction, type MirellaQuestBoard, type ShopStock } from './MarketScenes'
 import './merchant.css'
 
 const art = `${import.meta.env.BASE_URL}cards/market/`
-type ShopStation = 'packs' | 'exchange' | 'sell'
+type ShopStation = 'packs' | 'exchange' | 'sell' | 'quests'
 
 const SPEECH: Record<ShopStation, string> = {
   packs: 'Tule lähemmäs. Nämä pakat ovat tämän päivän parhaat.',
-  exchange: 'Vaihtokorttini vaihtuvat 3 tunnin välein — hinnat elävät varastoni määrän mukaan ja huomioin myös päivitykset sekä varusteet!',
+  exchange: 'Valikoimani vaihtuu 3 tunnin välein — hinnat elävät varastoni mukaan, ja yleisillä korteilla suoritat myös tehtäviäni!',
   sell: 'Näytä korttisi tai varusteesi. Maksan kullassa heti — päivitetyt ja varustetut kortit ovat arvokkaampia.',
+  quests: 'Tuo minulle puuttuvia kortteja, niin vaihdan ne pakkoihin ja harvinaisuuksiin. Uskollisille asiakkaille avaan myös oman kassakaappini.',
 }
 
 export default function MerchantRoom({
@@ -20,6 +21,8 @@ export default function MerchantRoom({
   merchantStockKeys = [],
   merchantStockCounts = {},
   merchantGearBought = {},
+  merchantQuests,
+  mirellaDiscountPercent = 0,
   gearStock,
   awakenedGear = [],
   balance,
@@ -35,6 +38,8 @@ export default function MerchantRoom({
   merchantStockKeys?: string[]
   merchantStockCounts?: Record<string, number>
   merchantGearBought?: Record<string, number>
+  merchantQuests?: MirellaQuestBoard
+  mirellaDiscountPercent?: number
   gearStock: Record<string, number>
   awakenedGear?: AwakenedGearCard[]
   balance: number
@@ -47,6 +52,11 @@ export default function MerchantRoom({
   const [station, setStation] = useState<ShopStation>('packs')
   const [failed, setFailed] = useState(false)
   const discountCount = cards.filter((c) => (c.discount ?? 0) > 0).length
+  const readyQuestCount = (merchantQuests?.daily.canClaim ? 1 : 0) + (merchantQuests?.weekly.canClaim ? 1 : 0)
+  const hasSpecialQuest = Boolean(
+    (merchantQuests?.daily.isMirellaSpecial && !merchantQuests.daily.claimed)
+    || (merchantQuests?.weekly.isMirellaSpecial && !merchantQuests.weekly.claimed),
+  )
 
   return (
     <section
@@ -55,7 +65,7 @@ export default function MerchantRoom({
       style={failed ? { backgroundImage: `url('${art}merchant-interior.webp')` } : undefined}
     >
       <div className="merchant-3d-backdrop" aria-hidden="true">
-        <RoomStage room="shop" shot={station} onFailure={() => setFailed(true)} />
+        <RoomStage room="shop" shot={station === 'quests' ? 'sell' : station} onFailure={() => setFailed(true)} />
         {failed && (
           <>
             <div className="merchant-stage-glow" />
@@ -83,7 +93,7 @@ export default function MerchantRoom({
             aria-pressed={station === 'exchange'}
             onClick={() => setStation('exchange')}
           >
-            🔄 Vaihtokortit ({cards.length}){discountCount > 0 ? ` · ALE!` : ''}
+            🛒 Osta ({cards.length}){discountCount > 0 ? ` · ALE!` : ''}
           </button>
           <button
             type="button"
@@ -91,10 +101,25 @@ export default function MerchantRoom({
             aria-pressed={station === 'sell'}
             onClick={() => setStation('sell')}
           >
-            💰 Myy Mirellalle
+            💰 Myy
+          </button>
+          <button
+            type="button"
+            className={`player-button${hasSpecialQuest ? ' is-quest-special' : ''}`}
+            aria-pressed={station === 'quests'}
+            onClick={() => setStation('quests')}
+          >
+            📜 Tehtävät{readyQuestCount > 0 ? ` (${readyQuestCount} valmis!)` : hasSpecialQuest ? ' · ✦' : ''}
           </button>
         </nav>
-        <span className="merchant-3d-gold">◈ {gold(balance)}</span>
+        <div className="merchant-3d-right-status">
+          {mirellaDiscountPercent > 0 && (
+            <span className="merchant-vip-chip" title="Mirellan kauppiaankruunu aktiivinen valitulla hahmolla">
+              👑 −{mirellaDiscountPercent} % ALE
+            </span>
+          )}
+          <span className="merchant-3d-gold">◈ {gold(balance)}</span>
+        </div>
       </header>
 
       <div className="merchant-speech merchant-speech-3d" key={station}>
@@ -105,7 +130,15 @@ export default function MerchantRoom({
       <div className="merchant-book merchant-book-3d" key={`book-${station}`}>
         <div className="merchant-book-content">
           {station === 'packs' && (
-            <MerchantShop stock={stock} balance={balance} blocked={blocked} trade={trade} inventory={inventory} packs={packs} />
+            <MerchantShop
+              stock={stock}
+              balance={balance}
+              blocked={blocked}
+              trade={trade}
+              inventory={inventory}
+              packs={packs}
+              mirellaDiscountPercent={mirellaDiscountPercent}
+            />
           )}
           {station === 'exchange' && (
             <MerchantExchange
@@ -138,6 +171,9 @@ export default function MerchantRoom({
               blocked={blocked}
               trade={trade}
             />
+          )}
+          {station === 'quests' && (
+            <MerchantQuests quests={merchantQuests} blocked={blocked} trade={trade} />
           )}
         </div>
       </div>

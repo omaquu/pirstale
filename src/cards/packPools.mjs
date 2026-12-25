@@ -40,7 +40,7 @@ export function packContainsCard(packId, cardId) {
 }
 
 export function eligibleGear(cards, rules, unique = []) {
-  return cards.filter(({ id }) => !unique.includes(id) && cardAllowed(id, rules))
+  return cards.filter((item) => !item.questOnly && !unique.includes(item.id) && cardAllowed(item.id, rules))
 }
 
 export function drawPack(unique, rarityFind = 0, count = 3, cards = collection, rules) {

@@ -997,27 +997,6 @@ export function BattleHudV2({
                 {!present && <small className="v2-boss-timer-sub">Bossi paljastuu saapuessaan</small>}
               </div>
             </div>
-
-            {showBossCard && round && (
-              <button
-                type="button"
-                className="v2-boss-real-card"
-                title={`Avaa bossikortti: ${round.bossName}`}
-                onClick={() => setInspectBossCard(true)}
-              >
-                <BossCard25D
-                  bossId={round.bossId}
-                  bossName={round.bossName}
-                  bossHp={bossHp}
-                  bossMaxHp={bossMaxHp}
-                  bossResistances={round.bossResistances ?? []}
-                  bossWeaknesses={round.bossWeaknesses ?? []}
-                  chestMode={Boolean(rewarding && round.winner === 'party')}
-                  activeBossSkill={activeBossAction?.skill}
-                  activeBossSkillAt={activeBossAction?.at}
-                />
-              </button>
-            )}
           </div>
 
           {mimicJustRevealed && (

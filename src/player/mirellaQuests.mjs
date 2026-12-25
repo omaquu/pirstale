@@ -1,5 +1,6 @@
-import { allConsumables, itemTier } from '../cards/equipment.mjs'
+import { allConsumables, heroUpgradeLevel, itemTier } from '../cards/equipment.mjs'
 import { itemRarityPerk } from '../cards/rarityPerks.mjs'
+import { usvavala } from '../cards/usvavala.mjs'
 import { dayMs, equipmentPack, weaponPack } from './trading.mjs'
 
 export const MIRELLA_UNIQUE_DISCOUNT_ITEM_ID = 'ax_mirella_head'
@@ -326,14 +327,67 @@ export function pickWeightedMirellaItem(seed, ownedItemIds = new Set(), { minTie
   return pickOne(finalPool, `${seed}:mirella-item`)
 }
 
+const HERO_TIER_KEYS = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'unique']
+
 const poolsByTier = () => {
   const regular = allConsumables.filter((item) => !item.questOnly)
   const byTier = { common: [], uncommon: [], rare: [], epic: [], legendary: [] }
+  const gear = { common: [], uncommon: [], rare: [], epic: [], legendary: [] }
+  const weapons = { common: [], uncommon: [], rare: [], epic: [], legendary: [] }
   for (const item of regular) {
     const t = itemTier(item.id).tier
-    if (t in byTier) byTier[t].push(item)
+    if (t in byTier) {
+      byTier[t].push(item)
+      if (item.slot === 'weapon') weapons[t].push(item)
+      else gear[t].push(item)
+    }
   }
-  return byTier
+  const heroes = {
+    common: usvavala.filter((h) => h.tier === 0),
+    rare: usvavala.filter((h) => h.tier === 2),
+    epic: usvavala.filter((h) => h.tier === 3),
+  }
+  return { ...byTier, gear, weapons, heroes }
+}
+
+const heroReq = (h, count = 1) => ({
+  kind: 'hero',
+  itemId: `hero:${h.name}:${h.tier}`,
+  heroName: h.name,
+  heroTier: h.tier,
+  count,
+})
+
+const itemReq = (item, count = 1) => ({
+  kind: item?.slot === 'weapon' ? 'weapon' : 'gear',
+  itemId: item.id,
+  count,
+})
+
+function requirementLabel(req) {
+  if (req?.kind === 'hero') return `${req.heroName} (Hahmo)`
+  return allConsumables.find((c) => c.id === req?.itemId)?.label ?? req?.itemId ?? 'kortti'
+}
+
+/**
+ * Returns spare hero cards eligible for delivery to Mirella.
+ * Strictly protects the player's active hero, upgraded (+1/+2) heroes, geared heroes,
+ * repairing/in-raid heroes, starter heroes, and always keeps at least 1 hero on the profile.
+ */
+export function eligibleQuestHeroes(heroes = [], heroName, heroTier, { activeId = null, lockedIds = new Set() } = {}) {
+  if (!Array.isArray(heroes) || heroes.length <= 1) return []
+  return heroes.filter((row) => {
+    const h = row?.hero
+    if (!h || h.name !== heroName || Number(h.tier ?? 0) !== Number(heroTier)) return false
+    if (['starter', 'lilith'].includes(h.id)) return false
+    if (activeId && h.id === activeId) return false
+    if (lockedIds.has(h.id)) return false
+    if (heroUpgradeLevel(h) > 0) return false
+    if (row.condition?.repairingRounds > 0) return false
+    if (row.draft?.weapon) return false
+    if (row.draft?.parts && Object.values(row.draft.parts).some(Boolean)) return false
+    return true
+  })
 }
 
 const FULL_COMMON_UNCOMMON_SETS = [
@@ -396,39 +450,48 @@ function buildMirellaSpecialQuest(slot, period, seed, pools, ownedItemIds) {
   const rewardItem = pickWeightedMirellaItem(`${seed}:sp-pick`, ownedItemIds, { minTier: 'rare' })
   const tier = itemTier(rewardItem.id).tier
 
-  const commons = pickDistinct(pools.common, 3, `${seed}:mc`)
-  const uncommons = pickDistinct(pools.uncommon, 3, `${seed}:mu`)
-  const rares = pickDistinct(pools.rare, 2, `${seed}:mr`)
+  const commons = pickDistinct(pools.gear.common, 3, `${seed}:mc`)
+  const uncommons = pickDistinct(pools.gear.uncommon, 3, `${seed}:mu`)
+  const rares = pickDistinct(pools.gear.rare, 2, `${seed}:mr`)
+  const wCommon = pools.weapons.common[0]
+  const wUncommon = pools.weapons.uncommon[0]
+  const wRare = pickDistinct(pools.weapons.rare, 1, `${seed}:mwr`)[0]
+  const hCommon = pickDistinct(pools.heroes.common, 2, `${seed}:mhc`)
+  const hRare = pickDistinct(pools.heroes.rare, 1, `${seed}:mhr`)[0]
 
-  /** @type {{ itemId: string, count: number }[]} */
+  /** @type {any[]} */
   let requirements = []
   if (tier === 'rare') {
     requirements = [
-      { itemId: commons[0].id, count: 2 + (qHash(`${seed}:mr1`) % 2) },
-      { itemId: commons[1].id, count: 1 + (qHash(`${seed}:mr2`) % 2) },
-      { itemId: uncommons[0].id, count: 2 },
+      heroReq(hCommon[0], 1),
+      ...(wCommon ? [itemReq(wCommon, 1)] : []),
+      itemReq(commons[0], 2),
+      itemReq(uncommons[0], 1),
     ]
   } else if (tier === 'epic') {
     requirements = [
-      { itemId: commons[0].id, count: 4 },
-      { itemId: uncommons[0].id, count: 3 },
-      { itemId: rares[0].id, count: 1 },
+      heroReq(hCommon[0], 1),
+      ...(wUncommon ? [itemReq(wUncommon, 1)] : []),
+      itemReq(commons[0], 3),
+      itemReq(uncommons[0], 2),
     ]
   } else if (tier === 'legendary') {
     requirements = [
-      { itemId: commons[0].id, count: 5 },
-      { itemId: commons[1].id, count: 4 },
-      { itemId: uncommons[0].id, count: 3 },
-      { itemId: rares[0].id, count: 2 },
+      heroReq(hRare, 1),
+      ...(wRare ? [itemReq(wRare, 1)] : []),
+      itemReq(commons[0], 4),
+      itemReq(uncommons[0], 3),
     ]
   } else {
     // Unique (Mirellan kauppiaankruunu)
     requirements = [
-      { itemId: commons[0].id, count: 6 },
-      { itemId: uncommons[0].id, count: 4 },
-      { itemId: uncommons[1].id, count: 3 },
-      { itemId: rares[0].id, count: 2 },
-      { itemId: rares[1].id, count: 1 },
+      heroReq(hRare, 1),
+      heroReq(hCommon[0], 2),
+      ...(wRare ? [itemReq(wRare, 1)] : []),
+      ...(wUncommon ? [itemReq(wUncommon, 2)] : []),
+      itemReq(commons[0], 5),
+      itemReq(uncommons[0], 3),
+      itemReq(rares[0], 1),
     ]
   }
 
@@ -438,7 +501,7 @@ function buildMirellaSpecialQuest(slot, period, seed, pools, ownedItemIds) {
     period,
     isMirellaSpecial: true,
     title: `✦ ${pickOne(QUESTLINE_NAMES.special, `${seed}:sp-title`)}`,
-    description: buildDynamicLore('special', seed, commons[0]?.label, uncommons[0]?.label),
+    description: buildDynamicLore('special', seed, requirementLabel(requirements[0]), requirementLabel(requirements[1])),
     requirements,
     reward: {
       kind: 'item',
@@ -450,34 +513,43 @@ function buildMirellaSpecialQuest(slot, period, seed, pools, ownedItemIds) {
 }
 
 function buildFlashQuest(hour, seed, pools, revealed = {}) {
-  const pattern = qHash(`${seed}:flash-pat`) % 3
+  const pattern = qHash(`${seed}:flash-pat`) % 4
   const isMysteryPack = (qHash(`${seed}:flash-kind`) % 100) < 45
-  const commons = pickDistinct(pools.common, 2, `${seed}:fc`)
-  const uncommons = pickDistinct(pools.uncommon, 2, `${seed}:fu`)
-  const rare = pickDistinct(pools.rare, 1, `${seed}:fr`)[0]
+  const commons = pickDistinct(pools.gear.common, 2, `${seed}:fc`)
+  const uncommons = pickDistinct(pools.gear.uncommon, 2, `${seed}:fu`)
+  const wCommon = pools.weapons.common[0]
+  const wUncommon = pools.weapons.uncommon[0]
+  const wRare = pickDistinct(pools.weapons.rare, 1, `${seed}:fwr`)[0]
+  const hCommon = pickDistinct(pools.heroes.common, 1, `${seed}:fhc`)[0]
 
-  /** @type {{ itemId: string, count: number }[]} */
+  /** @type {any[]} */
   let requirements = []
   if (pattern === 0) {
     requirements = [
-      { itemId: commons[0].id, count: 2 },
-      { itemId: uncommons[0].id, count: 1 },
+      itemReq(commons[0], 2),
+      itemReq(uncommons[0], 1),
     ]
-  } else if (pattern === 1) {
+  } else if (pattern === 1 && hCommon) {
+    // Drop-rate friendly hero flash: 1x Common hero + 1x Common gear
     requirements = [
-      { itemId: commons[0].id, count: 1 },
-      { itemId: commons[1].id, count: 2 },
-      { itemId: uncommons[0].id, count: 1 },
+      heroReq(hCommon, 1),
+      itemReq(commons[0], 1),
     ]
+  } else if (pattern === 2 && wCommon && wUncommon) {
+    // Weapon flash: 1x Havurauta + 1x Uncommon gear (or 1x Suokaarijousi + 1x Common gear)
+    const useUncommonWeapon = qHash(`${seed}:fw-u`) % 2 === 0
+    requirements = useUncommonWeapon
+      ? [itemReq(wUncommon, 1), itemReq(commons[0], 1)]
+      : [itemReq(wCommon, 1), itemReq(uncommons[0], 1)]
   } else {
     requirements = [
-      { itemId: commons[0].id, count: 2 },
-      { itemId: rare.id, count: 1 },
+      itemReq(commons[0], 2),
+      itemReq(wRare ?? uncommons[0], 1),
     ]
   }
 
-  const firstMeta = allConsumables.find((c) => c.id === requirements[0].itemId)
-  const secondMeta = allConsumables.find((c) => c.id === requirements[1]?.itemId)
+  const firstLabel = requirementLabel(requirements[0])
+  const secondLabel = requirementLabel(requirements[1])
 
   const revealedMeta = revealed?.itemId ? allConsumables.find((c) => c.id === revealed.itemId) : null
   const revealedPackId = revealed?.packId || null
@@ -524,7 +596,7 @@ function buildFlashQuest(hour, seed, pools, revealed = {}) {
     period: hour,
     isMirellaSpecial: false,
     title: pickOne(QUESTLINE_NAMES.flash, `${seed}:fl-title`),
-    description: buildDynamicLore('flash', seed, firstMeta?.label, secondMeta?.label),
+    description: buildDynamicLore('flash', seed, firstLabel, secondLabel),
     requirements,
     reward,
   }
@@ -533,24 +605,31 @@ function buildFlashQuest(hour, seed, pools, revealed = {}) {
 function buildDailyQuest(day, seed, pools) {
   // 72% Card Packs | 23% Rare card | 5% Epic card (very rare!)
   const roll = qHash(`${seed}:daily-roll`) % 100
-  const commons = pickDistinct(pools.common, 3, `${seed}:dc`)
-  const uncommons = pickDistinct(pools.uncommon, 2, `${seed}:du`)
+  const commons = pickDistinct(pools.gear.common, 3, `${seed}:dc`)
+  const uncommons = pickDistinct(pools.gear.uncommon, 2, `${seed}:du`)
+  const wCommon = pools.weapons.common[0]
+  const wUncommon = pools.weapons.uncommon[0]
+  const hCommon = pickDistinct(pools.heroes.common, 1, `${seed}:dhc`)[0]
 
   if (roll < 42) {
-    const reqCount = 2 + (qHash(`${seed}:dcnt`) % 2) // 2 or 3 distinct commons
-    const picked = commons.slice(0, reqCount)
     const packId = qHash(`${seed}:dpack`) % 2 === 0 ? equipmentPack.id : weaponPack.id
-    const requirements = picked.map((item, idx) => ({
-      itemId: item.id,
-      count: idx === 0 && reqCount === 2 ? 2 : 1,
-    }))
+    const mix = qHash(`${seed}:dmix`) % 3
+    let requirements
+    if (mix === 0 && hCommon) {
+      requirements = [heroReq(hCommon, 1), itemReq(commons[0], 1)]
+    } else if (mix === 1 && wCommon) {
+      requirements = [itemReq(wCommon, 1), itemReq(commons[0], 1), itemReq(commons[1], 1)]
+    } else {
+      const reqCount = 2 + (qHash(`${seed}:dcnt`) % 2)
+      requirements = commons.slice(0, reqCount).map((item, idx) => itemReq(item, idx === 0 && reqCount === 2 ? 2 : 1))
+    }
     return {
       id: `mirella-daily-${day}-pack`,
       slot: 'daily',
       period: day,
       isMirellaSpecial: false,
       title: pickOne(QUESTLINE_NAMES.daily, `${seed}:dt1`),
-      description: buildDynamicLore('daily', seed, picked[0]?.label, picked[1]?.label),
+      description: buildDynamicLore('daily', seed, requirementLabel(requirements[0]), requirementLabel(requirements[1])),
       requirements,
       reward: {
         kind: 'pack',
@@ -562,8 +641,8 @@ function buildDailyQuest(day, seed, pools) {
   }
 
   if (roll < 72) {
-    const useSet = qHash(`${seed}:dset-flag`) % 2 === 0
-    if (useSet) {
+    const variant = qHash(`${seed}:dset-flag`) % 3
+    if (variant === 0) {
       const set = FULL_COMMON_UNCOMMON_SETS[qHash(`${seed}:dset`) % FULL_COMMON_UNCOMMON_SETS.length]
       const firstMeta = allConsumables.find((c) => c.id === set.ids[0])
       return {
@@ -573,7 +652,7 @@ function buildDailyQuest(day, seed, pools) {
         isMirellaSpecial: false,
         title: `Kokoelmatilaus: ${set.name}`,
         description: buildDynamicLore('daily', seed, firstMeta?.label ?? set.name, set.name),
-        requirements: set.ids.map((itemId) => ({ itemId, count: 1 })),
+        requirements: set.ids.map((itemId) => ({ kind: 'gear', itemId, count: 1 })),
         reward: {
           kind: 'pack',
           packId: 'usvavala',
@@ -582,18 +661,16 @@ function buildDailyQuest(day, seed, pools) {
         },
       }
     }
-    const requirements = [
-      { itemId: commons[0].id, count: 2 },
-      { itemId: commons[1].id, count: 1 },
-      { itemId: uncommons[0].id, count: 1 },
-    ]
+    const requirements = variant === 1 && hCommon && wCommon
+      ? [heroReq(hCommon, 1), itemReq(wCommon, 1), itemReq(commons[0], 1)]
+      : [itemReq(commons[0], 2), ...(wUncommon ? [itemReq(wUncommon, 1)] : [itemReq(uncommons[0], 1)]), itemReq(commons[1], 1)]
     return {
       id: `mirella-daily-${day}-usvapack`,
       slot: 'daily',
       period: day,
       isMirellaSpecial: false,
       title: pickOne(QUESTLINE_NAMES.daily, `${seed}:dt2`),
-      description: buildDynamicLore('daily', seed, commons[0]?.label, uncommons[0]?.label),
+      description: buildDynamicLore('daily', seed, requirementLabel(requirements[0]), requirementLabel(requirements[1])),
       requirements,
       reward: {
         kind: 'pack',
@@ -606,18 +683,17 @@ function buildDailyQuest(day, seed, pools) {
 
   if (roll < 95) {
     const rewardItem = pickDistinct(pools.rare, 1, `${seed}:drare`)[0]
-    const requirements = [
-      { itemId: commons[0].id, count: 2 },
-      { itemId: commons[1].id, count: 1 + (qHash(`${seed}:dr2`) % 2) },
-      { itemId: uncommons[0].id, count: 1 },
-    ]
+    const useHero = hCommon && qHash(`${seed}:dr-hero`) % 2 === 0
+    const requirements = useHero
+      ? [heroReq(hCommon, 1), ...(wUncommon ? [itemReq(wUncommon, 1)] : [itemReq(uncommons[0], 1)]), itemReq(commons[0], 1)]
+      : [itemReq(commons[0], 2), ...(wCommon ? [itemReq(wCommon, 1)] : [itemReq(commons[1], 1)]), itemReq(uncommons[0], 1)]
     return {
       id: `mirella-daily-${day}-rare`,
       slot: 'daily',
       period: day,
       isMirellaSpecial: false,
       title: pickOne(QUESTLINE_NAMES.daily, `${seed}:dt3`),
-      description: buildDynamicLore('daily', seed, commons[0]?.label, uncommons[0]?.label),
+      description: buildDynamicLore('daily', seed, requirementLabel(requirements[0]), requirementLabel(requirements[1])),
       requirements,
       reward: {
         kind: 'item',
@@ -631,9 +707,10 @@ function buildDailyQuest(day, seed, pools) {
   // 5% very rare Epic daily!
   const rewardItem = pickDistinct(pools.epic, 1, `${seed}:depic`)[0]
   const requirements = [
-    { itemId: commons[0].id, count: 3 },
-    { itemId: uncommons[0].id, count: 2 },
-    { itemId: uncommons[1].id, count: 1 },
+    ...(hCommon ? [heroReq(hCommon, 1)] : []),
+    ...(wUncommon ? [itemReq(wUncommon, 1)] : []),
+    itemReq(commons[0], 2),
+    itemReq(uncommons[0], 1),
   ]
   return {
     id: `mirella-daily-${day}-epic`,
@@ -641,7 +718,7 @@ function buildDailyQuest(day, seed, pools) {
     period: day,
     isMirellaSpecial: false,
     title: `✦ ${pickOne(QUESTLINE_NAMES.daily, `${seed}:dt4`)}`,
-    description: buildDynamicLore('daily', seed, commons[0]?.label, uncommons[0]?.label),
+    description: buildDynamicLore('daily', seed, requirementLabel(requirements[0]), requirementLabel(requirements[1])),
     requirements,
     reward: {
       kind: 'item',
@@ -655,15 +732,22 @@ function buildDailyQuest(day, seed, pools) {
 function buildWeeklyQuest(week, seed, pools) {
   // 62% Card Packs (mostly packs!) | 28% Epic card | 10% Legendary card (rare!)
   const roll = qHash(`${seed}:weekly-roll`) % 100
-  const commons = pickDistinct(pools.common, 3, `${seed}:wc`)
-  const uncommons = pickDistinct(pools.uncommon, 2, `${seed}:wu`)
-  const rare = pickDistinct(pools.rare, 1, `${seed}:wr`)[0]
+  const commons = pickDistinct(pools.gear.common, 3, `${seed}:wc`)
+  const uncommons = pickDistinct(pools.gear.uncommon, 2, `${seed}:wu`)
+  const rare = pickDistinct(pools.gear.rare, 1, `${seed}:wr`)[0]
+  const wCommon = pools.weapons.common[0]
+  const wUncommon = pools.weapons.uncommon[0]
+  const wRare = pickDistinct(pools.weapons.rare, 1, `${seed}:wwr`)[0]
+  const hCommon = pickDistinct(pools.heroes.common, 2, `${seed}:whc`)
+  const hRare = pickDistinct(pools.heroes.rare, 1, `${seed}:whr`)[0]
 
   if (roll < 36) {
     const requirements = [
-      { itemId: commons[0].id, count: 3 + (qHash(`${seed}:wp1`) % 2) },
-      { itemId: commons[1].id, count: 3 },
-      { itemId: uncommons[0].id, count: 2 },
+      ...(hCommon[0] ? [heroReq(hCommon[0], 1)] : []),
+      ...(hCommon[1] ? [heroReq(hCommon[1], 1)] : []),
+      ...(wCommon ? [itemReq(wCommon, 2)] : []),
+      itemReq(commons[0], 3),
+      itemReq(uncommons[0], 1),
     ]
     return {
       id: `mirella-weekly-${week}-usva2`,
@@ -671,7 +755,7 @@ function buildWeeklyQuest(week, seed, pools) {
       period: week,
       isMirellaSpecial: false,
       title: pickOne(QUESTLINE_NAMES.weekly, `${seed}:wt1`),
-      description: buildDynamicLore('weekly', seed, commons[0]?.label, uncommons[0]?.label),
+      description: buildDynamicLore('weekly', seed, requirementLabel(requirements[0]), requirementLabel(requirements[2] ?? requirements[1])),
       requirements,
       reward: {
         kind: 'pack',
@@ -685,9 +769,10 @@ function buildWeeklyQuest(week, seed, pools) {
   if (roll < 62) {
     const packId = qHash(`${seed}:wpack-kind`) % 2 === 0 ? equipmentPack.id : weaponPack.id
     const requirements = [
-      { itemId: commons[0].id, count: 4 },
-      { itemId: commons[1].id, count: 2 },
-      { itemId: uncommons[0].id, count: 2 + (qHash(`${seed}:wp2`) % 2) },
+      ...(wCommon ? [itemReq(wCommon, 2)] : []),
+      ...(wUncommon ? [itemReq(wUncommon, 1)] : []),
+      itemReq(commons[0], 3),
+      itemReq(uncommons[0], 2),
     ]
     return {
       id: `mirella-weekly-${week}-boost3`,
@@ -695,7 +780,7 @@ function buildWeeklyQuest(week, seed, pools) {
       period: week,
       isMirellaSpecial: false,
       title: pickOne(QUESTLINE_NAMES.weekly, `${seed}:wt2`),
-      description: buildDynamicLore('weekly', seed, commons[0]?.label, uncommons[0]?.label),
+      description: buildDynamicLore('weekly', seed, requirementLabel(requirements[0]), requirementLabel(requirements[1])),
       requirements,
       reward: {
         kind: 'pack',
@@ -709,9 +794,10 @@ function buildWeeklyQuest(week, seed, pools) {
   if (roll < 90) {
     const rewardItem = pickDistinct(pools.epic, 1, `${seed}:wepic`)[0]
     const requirements = [
-      { itemId: commons[0].id, count: 4 },
-      { itemId: uncommons[0].id, count: 3 },
-      { itemId: uncommons[1].id, count: 1 + (qHash(`${seed}:we2`) % 2) },
+      ...(hCommon[0] ? [heroReq(hCommon[0], 1)] : []),
+      ...(wRare ? [itemReq(wRare, 1)] : []),
+      itemReq(commons[0], 3),
+      itemReq(uncommons[0], 2),
     ]
     return {
       id: `mirella-weekly-${week}-epic`,
@@ -719,7 +805,7 @@ function buildWeeklyQuest(week, seed, pools) {
       period: week,
       isMirellaSpecial: false,
       title: pickOne(QUESTLINE_NAMES.weekly, `${seed}:wt3`),
-      description: buildDynamicLore('weekly', seed, commons[0]?.label, uncommons[0]?.label),
+      description: buildDynamicLore('weekly', seed, requirementLabel(requirements[0]), requirementLabel(requirements[1])),
       requirements,
       reward: {
         kind: 'item',
@@ -733,10 +819,11 @@ function buildWeeklyQuest(week, seed, pools) {
   // 10% rare Legendary weekly!
   const rewardItem = pickDistinct(pools.legendary, 1, `${seed}:wleg`)[0]
   const requirements = [
-    { itemId: commons[0].id, count: 5 },
-    { itemId: commons[1].id, count: 4 },
-    { itemId: uncommons[0].id, count: 4 },
-    { itemId: rare.id, count: 2 },
+    ...(hRare ? [heroReq(hRare, 1)] : []),
+    ...(wRare ? [itemReq(wRare, 1)] : []),
+    itemReq(commons[0], 4),
+    itemReq(uncommons[0], 3),
+    itemReq(rare, 1),
   ]
   return {
     id: `mirella-weekly-${week}-legendary`,
@@ -744,7 +831,7 @@ function buildWeeklyQuest(week, seed, pools) {
     period: week,
     isMirellaSpecial: false,
     title: pickOne(QUESTLINE_NAMES.weekly, `${seed}:wt4`),
-    description: buildDynamicLore('weekly', seed, commons[0]?.label, rare?.label),
+    description: buildDynamicLore('weekly', seed, requirementLabel(requirements[0]), requirementLabel(requirements[1])),
     requirements,
     reward: {
       kind: 'item',
@@ -756,12 +843,16 @@ function buildWeeklyQuest(week, seed, pools) {
 }
 
 function buildMonthlyQuest(month, seed, pools) {
-  // Genuinely hard month-long challenges!
-  // 50% Huge pack haul (4x Usvavala or 5x Booster) | 22% Epic + heavy haul (3x Usvavala) | 28% Legendary (very tough!)
+  // Genuinely hard month-long challenges mixing heroes, weapons & gear proportionally to drop rates!
   const roll = qHash(`${seed}:monthly-roll`) % 100
-  const commons = pickDistinct(pools.common, 3, `${seed}:mc-m`)
-  const uncommons = pickDistinct(pools.uncommon, 3, `${seed}:mu-m`)
-  const rares = pickDistinct(pools.rare, 2, `${seed}:mr-m`)
+  const commons = pickDistinct(pools.gear.common, 3, `${seed}:mc-m`)
+  const uncommons = pickDistinct(pools.gear.uncommon, 3, `${seed}:mu-m`)
+  const rares = pickDistinct(pools.gear.rare, 2, `${seed}:mr-m`)
+  const wCommon = pools.weapons.common[0]
+  const wUncommon = pools.weapons.uncommon[0]
+  const wRare = pickDistinct(pools.weapons.rare, 1, `${seed}:mwr-m`)[0]
+  const hCommon = pickDistinct(pools.heroes.common, 2, `${seed}:mhc-m`)
+  const hRare = pickDistinct(pools.heroes.rare, 1, `${seed}:mhr-m`)[0]
 
   if (roll < 50) {
     const isUsva = qHash(`${seed}:mpack-t`) % 2 === 0
@@ -771,11 +862,12 @@ function buildMonthlyQuest(month, seed, pools) {
       ? '4× Usvavala-korttipakka'
       : packId === equipmentPack.id ? '5× Equipment-pakka' : '5× Arsenal-pakka'
     const requirements = [
-      { itemId: commons[0].id, count: 7 },
-      { itemId: commons[1].id, count: 6 },
-      { itemId: uncommons[0].id, count: 5 },
-      { itemId: uncommons[1].id, count: 4 },
-      { itemId: rares[0].id, count: 2 },
+      ...(hCommon[0] ? [heroReq(hCommon[0], 2)] : []),
+      ...(wCommon ? [itemReq(wCommon, 2)] : []),
+      ...(wUncommon ? [itemReq(wUncommon, 1)] : []),
+      itemReq(commons[0], 5),
+      itemReq(uncommons[0], 4),
+      itemReq(rares[0], 1),
     ]
     return {
       id: `mirella-monthly-${month}-packs`,
@@ -783,7 +875,7 @@ function buildMonthlyQuest(month, seed, pools) {
       period: month,
       isMirellaSpecial: false,
       title: pickOne(QUESTLINE_NAMES.monthly, `${seed}:mt1`),
-      description: buildDynamicLore('monthly', seed, commons[0]?.label, rares[0]?.label),
+      description: buildDynamicLore('monthly', seed, requirementLabel(requirements[0]), requirementLabel(requirements[1])),
       requirements,
       reward: {
         kind: 'pack',
@@ -797,11 +889,11 @@ function buildMonthlyQuest(month, seed, pools) {
   if (roll < 72) {
     const rewardItem = pickDistinct(pools.epic, 1, `${seed}:mepic`)[0]
     const requirements = [
-      { itemId: commons[0].id, count: 6 },
-      { itemId: commons[1].id, count: 5 },
-      { itemId: uncommons[0].id, count: 4 },
-      { itemId: uncommons[1].id, count: 4 },
-      { itemId: rares[0].id, count: 2 },
+      ...(hCommon[0] ? [heroReq(hCommon[0], 2)] : []),
+      ...(wRare ? [itemReq(wRare, 1)] : []),
+      itemReq(commons[0], 5),
+      itemReq(uncommons[0], 4),
+      itemReq(rares[0], 1),
     ]
     return {
       id: `mirella-monthly-${month}-epic`,
@@ -809,7 +901,7 @@ function buildMonthlyQuest(month, seed, pools) {
       period: month,
       isMirellaSpecial: false,
       title: pickOne(QUESTLINE_NAMES.monthly, `${seed}:mt2`),
-      description: buildDynamicLore('monthly', seed, commons[0]?.label, uncommons[0]?.label),
+      description: buildDynamicLore('monthly', seed, requirementLabel(requirements[0]), requirementLabel(requirements[1])),
       requirements,
       reward: {
         kind: 'item',
@@ -820,15 +912,16 @@ function buildMonthlyQuest(month, seed, pools) {
     }
   }
 
-  // 28% Legendary monthly — genuinely demanding multi-tier card sink!
+  // 28% Legendary monthly — genuinely demanding multi-category card sink!
   const rewardItem = pickDistinct(pools.legendary, 1, `${seed}:mleg`)[0]
   const requirements = [
-    { itemId: commons[0].id, count: 8 },
-    { itemId: commons[1].id, count: 7 },
-    { itemId: uncommons[0].id, count: 6 },
-    { itemId: uncommons[1].id, count: 5 },
-    { itemId: rares[0].id, count: 3 },
-    { itemId: rares[1].id, count: 2 },
+    ...(hCommon[0] ? [heroReq(hCommon[0], 2)] : []),
+    ...(hRare ? [heroReq(hRare, 1)] : []),
+    ...(wUncommon ? [itemReq(wUncommon, 2)] : []),
+    ...(wRare ? [itemReq(wRare, 1)] : []),
+    itemReq(commons[0], 6),
+    itemReq(uncommons[0], 4),
+    itemReq(rares[0], 2),
   ]
   return {
     id: `mirella-monthly-${month}-legendary`,
@@ -836,7 +929,7 @@ function buildMonthlyQuest(month, seed, pools) {
     period: month,
     isMirellaSpecial: false,
     title: pickOne(QUESTLINE_NAMES.monthly, `${seed}:mt3`),
-    description: buildDynamicLore('monthly', seed, commons[0]?.label, rares[0]?.label),
+    description: buildDynamicLore('monthly', seed, requirementLabel(requirements[0]), requirementLabel(requirements[1])),
     requirements,
     reward: {
       kind: 'item',
@@ -856,10 +949,16 @@ export function buildGlobalMirellaQuest(seq, now, seedOverride = '') {
   const seed = seedOverride || `global:${seq}:${Math.floor(now / dayMs)}`
   const roll = qHash(`${seed}:g-roll`) % 100
 
-  const commons = pickDistinct(pools.common, 2, `${seed}:gc`)
-  const uncommons = pickDistinct(pools.uncommon, 2, `${seed}:gu`)
-  const rares = pickDistinct(pools.rare, 2, `${seed}:gr`)
+  const commons = pickDistinct(pools.gear.common, 2, `${seed}:gc`)
+  const uncommons = pickDistinct(pools.gear.uncommon, 2, `${seed}:gu`)
+  const rares = pickDistinct(pools.gear.rare, 2, `${seed}:gr`)
   const epicReq = pickDistinct(pools.epic, 1, `${seed}:ge`)[0]
+  const wCommon = pools.weapons.common[0]
+  const wUncommon = pools.weapons.uncommon[0]
+  const wRare = pickDistinct(pools.weapons.rare, 1, `${seed}:gwr`)[0]
+  const hCommon = pickDistinct(pools.heroes.common, 2, `${seed}:ghc`)
+  const hRare = pickDistinct(pools.heroes.rare, 1, `${seed}:ghr`)[0]
+  const hEpic = pickDistinct(pools.heroes.epic, 1, `${seed}:ghe`)[0]
 
   const hero = pickOne(QUEST_HEROES, `${seed}:ghero`)
   const hero2 = pickOne(QUEST_HEROES.filter((h) => h !== hero), `${seed}:ghero2`)
@@ -872,13 +971,15 @@ export function buildGlobalMirellaQuest(seq, now, seedOverride = '') {
   let reward
   let isMirellaSpecial = false
   let requirements = [
-    { itemId: commons[0].id, count: 10 },
-    { itemId: commons[1].id, count: 8 },
-    { itemId: uncommons[0].id, count: 6 },
-    { itemId: uncommons[1].id, count: 5 },
-    { itemId: rares[0].id, count: 3 },
-    { itemId: rares[1].id, count: 2 },
-    ...(epicReq ? [{ itemId: epicReq.id, count: 1 }] : []),
+    ...(hCommon[0] ? [heroReq(hCommon[0], 2)] : []),
+    ...(hRare ? [heroReq(hRare, 1)] : []),
+    ...(wCommon ? [itemReq(wCommon, 3)] : []),
+    ...(wUncommon ? [itemReq(wUncommon, 2)] : []),
+    ...(wRare ? [itemReq(wRare, 1)] : []),
+    itemReq(commons[0], 6),
+    itemReq(uncommons[0], 4),
+    itemReq(rares[0], 2),
+    ...(epicReq ? [itemReq(epicReq, 1)] : []),
   ]
 
   if (roll < 35) {
@@ -907,8 +1008,8 @@ export function buildGlobalMirellaQuest(seq, now, seedOverride = '') {
       tier: itemTier(rewardItem.id).tier,
       label: rewardItem.label,
     }
-    if (itemTier(rewardItem.id).tier === 'unique' && epicReq) {
-      requirements = requirements.map((r) => (r.itemId === epicReq.id ? { ...r, count: 2 } : r))
+    if (itemTier(rewardItem.id).tier === 'unique' && hEpic) {
+      requirements = [heroReq(hEpic, 1), ...requirements]
     }
   }
 
@@ -985,7 +1086,7 @@ export function completeGlobalMirellaQuest(activeQuest, winnerName, now = Date.n
  * Builds the player's current Flash (1h), Daily, Weekly, Monthly, and shared Global Mirella quests
  * with live stock progress, dynamic lore, and claim status.
  */
-export function buildMirellaQuests(profileKey, now, rawQuestState, gearStock = {}, ownedItemIds = new Set(), rawGlobalQuest = null) {
+export function buildMirellaQuests(profileKey, now, rawQuestState, gearStock = {}, ownedItemIds = new Set(), rawGlobalQuest = null, heroContext = null) {
   const state = normalizeMerchantQuestsState(rawQuestState)
   const hour = questHourIndex(now)
   const day = questDayIndex(now)
@@ -996,6 +1097,39 @@ export function buildMirellaQuests(profileKey, now, rawQuestState, gearStock = {
   const favor = favorInfo.favor
   const specialChances = mirellaSpecialChancesForFavor(favor)
   const specialUnlocked = favor > 0
+
+  const heroesList = Array.isArray(heroContext?.heroes) ? heroContext.heroes : []
+  const activeId = heroContext?.activeId ?? null
+  const lockedIds = heroContext?.lockedIds instanceof Set ? heroContext.lockedIds : new Set()
+
+  const enrichReq = (req) => {
+    if (req.kind === 'hero') {
+      const eligible = eligibleQuestHeroes(heroesList, req.heroName, req.heroTier, { activeId, lockedIds })
+      const owned = eligible.length
+      return {
+        kind: 'hero',
+        itemId: req.itemId,
+        heroName: req.heroName,
+        heroTier: req.heroTier,
+        label: req.heroName,
+        tier: HERO_TIER_KEYS[Number(req.heroTier ?? 0)] ?? 'common',
+        count: req.count,
+        owned,
+        satisfied: owned >= req.count,
+      }
+    }
+    const meta = allConsumables.find((c) => c.id === req.itemId)
+    const owned = Math.max(0, Math.floor(Number(gearStock?.[req.itemId] ?? 0)))
+    return {
+      kind: meta?.slot === 'weapon' ? 'weapon' : 'gear',
+      itemId: req.itemId,
+      label: meta?.label ?? req.itemId,
+      tier: itemTier(req.itemId).tier,
+      count: req.count,
+      owned,
+      satisfied: owned >= req.count,
+    }
+  }
 
   const makeSlot = (slot) => {
     const period = slot === 'flash' ? hour : slot === 'daily' ? day : slot === 'weekly' ? week : month
@@ -1037,18 +1171,7 @@ export function buildMirellaQuests(profileKey, now, rawQuestState, gearStock = {
           }
         : {}
       const base = buildFlashQuest(hour, seed, pools, revealed)
-      const enrichedRequirements = base.requirements.map((req) => {
-        const meta = allConsumables.find((c) => c.id === req.itemId)
-        const owned = Math.max(0, Math.floor(Number(gearStock?.[req.itemId] ?? 0)))
-        return {
-          itemId: req.itemId,
-          label: meta?.label ?? req.itemId,
-          tier: itemTier(req.itemId).tier,
-          count: req.count,
-          owned,
-          satisfied: owned >= req.count,
-        }
-      })
+      const enrichedRequirements = base.requirements.map(enrichReq)
       const canClaim = !claimed && activeNow && enrichedRequirements.every((r) => r.satisfied)
       return {
         ...base,
@@ -1080,18 +1203,7 @@ export function buildMirellaQuests(profileKey, now, rawQuestState, gearStock = {
           ? buildWeeklyQuest(week, seed, pools)
           : buildMonthlyQuest(month, seed, pools)
 
-    const enrichedRequirements = base.requirements.map((req) => {
-      const meta = allConsumables.find((c) => c.id === req.itemId)
-      const owned = Math.max(0, Math.floor(Number(gearStock?.[req.itemId] ?? 0)))
-      return {
-        itemId: req.itemId,
-        label: meta?.label ?? req.itemId,
-        tier: itemTier(req.itemId).tier,
-        count: req.count,
-        owned,
-        satisfied: owned >= req.count,
-      }
-    })
+    const enrichedRequirements = base.requirements.map(enrichReq)
     const canClaim = !claimed && enrichedRequirements.every((r) => r.satisfied)
 
     return {
@@ -1114,18 +1226,7 @@ export function buildMirellaQuests(profileKey, now, rawQuestState, gearStock = {
         requirements: [],
       }
     }
-    const enrichedReqs = (g.requirements ?? []).map((req) => {
-      const meta = allConsumables.find((c) => c.id === req.itemId)
-      const owned = Math.max(0, Math.floor(Number(gearStock?.[req.itemId] ?? 0)))
-      return {
-        itemId: req.itemId,
-        label: meta?.label ?? req.itemId,
-        tier: itemTier(req.itemId).tier,
-        count: req.count,
-        owned,
-        satisfied: owned >= req.count,
-      }
-    })
+    const enrichedReqs = (g.requirements ?? []).map(enrichReq)
     return {
       ...g,
       claimed: false,

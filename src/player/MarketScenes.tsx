@@ -100,7 +100,10 @@ export type MerchantCard = {
   awakenedGear?: AwakenedGearCard
 }
 export type MirellaQuestRequirement = {
+  kind?: 'hero' | 'weapon' | 'gear'
   itemId: string
+  heroName?: string
+  heroTier?: number
   label: string
   tier: string
   count: number
@@ -616,9 +619,17 @@ export function MerchantQuests({
             <span className="mirella-q-section-label">Toimitettavat kortit:</span>
             <ul className="mirella-q-req-list">
               {quest.requirements.map((req) => (
-                <li key={req.itemId} className={req.satisfied ? 'is-ok' : 'is-missing'}>
+                <li
+                  key={req.itemId}
+                  className={req.satisfied ? 'is-ok' : 'is-missing'}
+                  title={req.kind === 'hero' ? 'Vain päivittämättömät, varustamattomat ja ei-aktiiviset ylimääräiset hahmokortit kelpaavat' : undefined}
+                >
                   <span className="mirella-q-dot" style={{ background: tierColorMap[req.tier] ?? '#b2bdc7' }} />
-                  <span className="mirella-q-req-name">{req.label}</span>
+                  <span className="mirella-q-req-name">
+                    {req.label}
+                    {req.kind === 'hero' && <em className="mirella-q-kind is-hero">Hahmo</em>}
+                    {req.kind === 'weapon' && <em className="mirella-q-kind is-weapon">Ase</em>}
+                  </span>
                   <strong className="mirella-q-req-count">
                     {req.owned} / {req.count}
                   </strong>

@@ -8,6 +8,7 @@ import {
   applyMirellaFavorDelta,
   buildMirellaQuests,
   computeMirellaFavor,
+  eligibleQuestHeroes,
   ensureGlobalMirellaQuest,
   flashQuestWindow,
   GLOBAL_QUEST_MAX_AGE_MS,
@@ -20,6 +21,28 @@ import {
 } from '../src/player/mirellaQuests.mjs'
 import { merchantShelf } from '../src/player/trading.mjs'
 import { createWorkshopEngine, makeInitialTableState, normalizeProfile } from './workshop-core.mjs'
+
+function makePlainHeroRow(name, tier, id = crypto.randomUUID(), overrides = {}) {
+  const hero = { id, name, tier, affinity: 'Taikuri', packId: 'usvavala', ...(overrides.hero ?? {}) }
+  const draft = { ...starterDraft, hero, parts: { ...starterDraft.parts, ...(overrides.parts ?? {}) }, ...(overrides.weapon ? { weapon: overrides.weapon } : {}) }
+  return { hero, draft, condition: { ...freshCondition, ...(overrides.condition ?? {}) } }
+}
+
+function seedProfileForRequirements(requirements, extra = 0) {
+  const gearStock = {}
+  const activeHero = makePlainHeroRow('Halla', 5, 'active-halla')
+  const heroes = [activeHero]
+  for (const req of requirements) {
+    if (req.kind === 'hero') {
+      for (let i = 0; i < req.count + extra; i++) {
+        heroes.push(makePlainHeroRow(req.heroName, req.heroTier))
+      }
+    } else {
+      gearStock[req.itemId] = (gearStock[req.itemId] ?? 0) + req.count + extra
+    }
+  }
+  return { gearStock, heroes, active: activeHero.hero.id }
+}
 
 function makeTestEngine(profileKey, initialProfile, initialMerchant = []) {
   let state = makeInitialTableState()
@@ -83,14 +106,11 @@ test('daily quest burns delivered cards permanently (not added to Mirella resale
   assert.equal(preview.daily.claimed, false)
   assert.equal(preview.daily.canClaim, false)
 
-  const seedStock = {}
-  for (const req of preview.daily.requirements) {
-    seedStock[req.itemId] = req.count + 1
-  }
+  const seeded = seedProfileForRequirements(preview.daily.requirements, 1)
 
   const { engine, getProfile, getMerchantListings } = makeTestEngine(key, {
     gold: 10,
-    gearStock: seedStock,
+    ...seeded,
   })
 
   const res = await engine.handleRequest({
@@ -104,10 +124,14 @@ test('daily quest burns delivered cards permanently (not added to Mirella resale
   assert.equal(res.body.merchantQuests.daily.claimed, true)
   assert.equal(res.body.merchantQuests.daily.canClaim, false)
 
-  // Every required card was burned from gearStock and NONE entered Mirella's resale stock
+  // Every required card (gear, weapon, or spare hero) was burned and NONE entered Mirella's resale stock
   const updated = getProfile()
   for (const req of preview.daily.requirements) {
-    assert.equal(updated.gearStock[req.itemId], 1)
+    if (req.kind === 'hero') {
+      assert.equal(eligibleQuestHeroes(updated.heroes, req.heroName, req.heroTier, { activeId: updated.active }).length, 1)
+    } else {
+      assert.equal(updated.gearStock[req.itemId], 1)
+    }
   }
   assert.equal(getMerchantListings().length, 0)
 
@@ -262,14 +286,11 @@ test('monthly quest burns delivered cards permanently, grants reward, and preven
   assert.equal(preview.monthly.claimed, false)
   assert.equal(preview.monthly.canClaim, false)
 
-  const seedStock = {}
-  for (const req of preview.monthly.requirements) {
-    seedStock[req.itemId] = req.count
-  }
+  const seeded = seedProfileForRequirements(preview.monthly.requirements, 0)
 
   const { engine, getProfile } = makeTestEngine(key, {
     gold: 10,
-    gearStock: seedStock,
+    ...seeded,
   })
 
   const res = await engine.handleRequest({
@@ -283,7 +304,11 @@ test('monthly quest burns delivered cards permanently, grants reward, and preven
   assert.equal(res.body.merchantQuests.monthly.canClaim, false)
 
   for (const req of preview.monthly.requirements) {
-    assert.equal(getProfile().gearStock[req.itemId] ?? 0, 0)
+    if (req.kind === 'hero') {
+      assert.equal(eligibleQuestHeroes(getProfile().heroes, req.heroName, req.heroTier, { activeId: getProfile().active }).length, 0)
+    } else {
+      assert.equal(getProfile().gearStock[req.itemId] ?? 0, 0)
+    }
   }
 
   const second = await engine.handleRequest({
@@ -332,8 +357,8 @@ test('flash hourly Pikaquest has a 15-25 min active window, supports both Mystee
 
   // Active Mysteerikortti claim reveals and grants a Rare-Legendary card
   const cardPreview = buildMirellaQuests(cardKey, now, {}, {})
-  const cardSeed = Object.fromEntries(cardPreview.flash.requirements.map((r) => [r.itemId, r.count]))
-  const { engine: cardEngine, getProfile: getCardProfile } = makeTestEngine(cardKey, { gold: 10, gearStock: cardSeed })
+  const cardSeeded = seedProfileForRequirements(cardPreview.flash.requirements, 0)
+  const { engine: cardEngine, getProfile: getCardProfile } = makeTestEngine(cardKey, { gold: 10, ...cardSeeded })
   const cardRes = await cardEngine.handleRequest({
     method: 'POST',
     query: new URLSearchParams('economy=1'),
@@ -352,8 +377,8 @@ test('flash hourly Pikaquest has a 15-25 min active window, supports both Mystee
 
   // Active Mysteerikorttipakka claim reveals and grants 1-2 card packs
   const packPreview = buildMirellaQuests(packKey, now, {}, {})
-  const packSeed = Object.fromEntries(packPreview.flash.requirements.map((r) => [r.itemId, r.count]))
-  const { engine: packEngine, getProfile: getPackProfile } = makeTestEngine(packKey, { gold: 10, gearStock: packSeed })
+  const packSeeded = seedProfileForRequirements(packPreview.flash.requirements, 0)
+  const { engine: packEngine, getProfile: getPackProfile } = makeTestEngine(packKey, { gold: 10, ...packSeeded })
   const packRes = await packEngine.handleRequest({
     method: 'POST',
     query: new URLSearchParams('economy=1'),
@@ -442,11 +467,11 @@ test('global race quest awards only the fastest player, enters dynamic cooldown 
   assert.equal(globalQuest.status, 'active')
   assert.ok(globalQuest.requirements.length >= 6)
 
-  // Seed BOTH players with all required cards
-  const stock = {}
-  for (const req of globalQuest.requirements) stock[req.itemId] = req.count
-  profiles.set(p1, normalizeProfile({ player: 'NopeinPelaaja', gold: 10, gearStock: { ...stock } }))
-  profiles.set(p2, normalizeProfile({ player: 'ToinenPelaaja', gold: 10, gearStock: { ...stock } }))
+  // Seed BOTH players with all required gear, weapon, and spare hero cards
+  const seed1 = seedProfileForRequirements(globalQuest.requirements, 0)
+  const seed2 = seedProfileForRequirements(globalQuest.requirements, 0)
+  profiles.set(p1, normalizeProfile({ player: 'NopeinPelaaja', gold: 10, ...seed1 }))
+  profiles.set(p2, normalizeProfile({ player: 'ToinenPelaaja', gold: 10, ...seed2 }))
 
   // Player 1 delivers first -> wins!
   const winRes = await engine.handleRequest({
@@ -475,4 +500,34 @@ test('global race quest awards only the fastest player, enters dynamic cooldown 
   assert.equal(rotated.state.status, 'active')
   assert.equal(rotated.state.seq, fresh.seq + 1)
   assert.notEqual(rotated.state.id, fresh.id)
+})
+
+test('Mirella quests include hero and weapon requirements with drop-rate-logical counts and strictly protect active/upgraded/geared heroes', () => {
+  let heroQuestCount = 0
+  let weaponQuestCount = 0
+  for (let i = 0; i < 120; i++) {
+    const q = buildMirellaQuests(`mix-${i}`, Date.UTC(2026, 2, 1) + i * 86_400_000, { completedCount: 0 }, {})
+    for (const slot of ['daily', 'weekly', 'monthly']) {
+      for (const req of q[slot].requirements) {
+        if (req.kind === 'hero') {
+          heroQuestCount++
+          // Drop-rate sanity: Common heroes <= 2, Rare heroes <= 1, never Legendary/Unique heroes!
+          assert.ok(req.heroTier <= 2, `Unexpected high-tier hero requirement ${req.heroName} (tier ${req.heroTier})`)
+          assert.ok(req.count <= (req.heroTier === 0 ? 2 : 1), `Hero count too large for drop rate: ${req.heroName} x${req.count}`)
+        }
+        if (req.kind === 'weapon') weaponQuestCount++
+      }
+    }
+  }
+  assert.ok(heroQuestCount >= 40, `Expected frequent hero requirements, got ${heroQuestCount}`)
+  assert.ok(weaponQuestCount >= 40, `Expected frequent weapon requirements, got ${weaponQuestCount}`)
+
+  // Hero eligibility protection check
+  const activeSara = makePlainHeroRow('Sara', 0, 'sara-active')
+  const upgradedSara = makePlainHeroRow('Sara', 0, 'sara-upg', { hero: { upgradeLevel: 1 } })
+  const gearedSara = makePlainHeroRow('Sara', 0, 'sara-gear', { weapon: 'havurauta' })
+  const spareSara = makePlainHeroRow('Sara', 0, 'sara-spare')
+  const heroes = [activeSara, upgradedSara, gearedSara, spareSara]
+  const eligible = eligibleQuestHeroes(heroes, 'Sara', 0, { activeId: 'sara-active' })
+  assert.deepEqual(eligible.map((r) => r.hero.id), ['sara-spare'])
 })

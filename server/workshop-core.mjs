@@ -46,7 +46,7 @@ import { MIMIC_DISGUISE_HP_FLOOR, mimicCombat, mimicPowerMax, mimicPowerPerSteal
 import { spiderArrival } from '../src/cards/varjolukkiCinematic.mjs'
 import { jackpotFinaleText, jackpotForcedRolls, jackpotLossSymbols, jackpotMixedPreview, jackpotOddsFor, jackpotRewardsFor, jackpotResultAfterSpinMs, jackpotResultText, jackpotTiming, resolveJackpotSpin } from '../src/cards/jackpotRaid.mjs'
 import { auctionTerms, buyNowTerm, dayMs, equipmentPack, weaponPack, classicPack, betaPack, boosterPacks, findShopPack, merchantCardBonusValues, merchantNextResetAt, merchantRotationSlot, merchantSalePrice, merchantSellPayout, merchantShelf, merchantStockKey, merchantValue, merchantSeller, listingPrice, listingTerms, marketDiscounts, marketTaxPercent, minBidCents, shopStock } from '../src/player/trading.mjs'
-import { activeMirellaShopDiscount, applyMirellaDiscountCents, applyMirellaFavorDelta, buildMirellaQuests, completeGlobalMirellaQuest, ensureGlobalMirellaQuest, MIRELLA_FAVOR_QUEST_GAIN, normalizeMerchantQuestsState, rollMysteryPackReward, rollMysteryQuestReward } from '../src/player/mirellaQuests.mjs'
+import { activeMirellaShopDiscount, applyMirellaDiscountCents, applyMirellaFavorDelta, buildMirellaQuests, completeGlobalMirellaQuest, eligibleQuestHeroes, ensureGlobalMirellaQuest, MIRELLA_FAVOR_QUEST_GAIN, normalizeMerchantQuestsState, rollMysteryPackReward, rollMysteryQuestReward } from '../src/player/mirellaQuests.mjs'
 import { activeHeroPacks, availableHeroPacks, findHeroPack, grantHeroPacks, heroPackHasCards, pickRewardHeroPack, rewardHeroPacks } from '../src/cards/heroPacks.mjs'
 import { activeSlotMultiplier, canHoldAfter, effectiveSlotOdds, normalizeSlotBoost, randomLosingSymbols, readHold, resolveHeldSpin, readDouble, doubleOfferAfter, resolveDouble, resolveSlotSpin, spinCostCents } from '../src/player/slotMachine.mjs'
 import { drawRoulettePocket, parseRouletteWagers, rouletteColor, rouletteReturn } from '../src/player/roulette.mjs'
@@ -612,6 +612,13 @@ function profileData(profile, rules, profileKey = '', now = Date.now(), globalQu
       profile.gearStock ?? {},
       ownedGearIdsForProfile(profile),
       globalQuest,
+      {
+        heroes: profile.heroes ?? [],
+        activeId: profile.active ?? null,
+        lockedIds: new Set([
+          ...(profile.pendingUpgrade?.targetId ? [profile.pendingUpgrade.targetId] : []),
+        ]),
+      },
     ),
     gold: roundGold(profile.gold ?? 0),
     active: profile.active,
@@ -4035,6 +4042,19 @@ export function createWorkshopEngine({
                   : null
         if (!slot) return { status: 400 }
         const ownedBefore = ownedGearIdsForProfile(profile)
+        const lockedHeroIds = new Set([
+          ...(profile.pendingUpgrade?.targetId ? [profile.pendingUpgrade.targetId] : []),
+          ...(state.round.phase !== 'REWARD'
+            ? state.round.slots
+              .filter((s) => s.profile === key && s.draft?.hero?.id)
+              .map((s) => s.draft.hero.id)
+            : []),
+        ])
+        const questHeroContext = {
+          heroes: profile.heroes ?? [],
+          activeId: profile.active ?? null,
+          lockedIds: lockedHeroIds,
+        }
         const questBoard = buildMirellaQuests(
           key,
           now,
@@ -4042,21 +4062,39 @@ export function createWorkshopEngine({
           profile.gearStock ?? {},
           ownedBefore,
           state.globalMirellaQuest,
+          questHeroContext,
         )
         const quest = questBoard[slot]
         if (!quest || quest.claimed || !quest.canClaim || ((slot === 'global' || slot === 'flash') && quest.status !== 'active') || (input.questId && input.questId !== quest.id)) {
           return { status: 409 }
         }
-        // Permanently burn delivered cards out of the game (never added to Mirella's resale stock).
+        // Permanently burn delivered cards (gear, weapons & spare heroes) out of the game (never added to Mirella's resale stock).
         const nextGearStock = { ...(profile.gearStock ?? {}) }
+        let remainingHeroes = [...(profile.heroes ?? [])]
+        const burnedHeroIds = new Set()
         for (const req of quest.requirements) {
-          const have = Math.max(0, Math.floor(Number(nextGearStock[req.itemId] ?? 0)))
-          if (have < req.count) return { status: 409 }
-          const left = have - req.count
-          if (left > 0) nextGearStock[req.itemId] = left
-          else delete nextGearStock[req.itemId]
+          if (req.kind === 'hero') {
+            const eligible = eligibleQuestHeroes(remainingHeroes, req.heroName, req.heroTier, {
+              activeId: profile.active ?? null,
+              lockedIds: new Set([...lockedHeroIds, ...burnedHeroIds]),
+            })
+            if (eligible.length < req.count) return { status: 409 }
+            const toBurn = eligible.slice(0, req.count).map((r) => r.hero.id)
+            for (const id of toBurn) burnedHeroIds.add(id)
+            remainingHeroes = remainingHeroes.filter((r) => !burnedHeroIds.has(r.hero.id))
+            if (remainingHeroes.length < 1) return { status: 409 }
+          } else {
+            const have = Math.max(0, Math.floor(Number(nextGearStock[req.itemId] ?? 0)))
+            if (have < req.count) return { status: 409 }
+            const left = have - req.count
+            if (left > 0) nextGearStock[req.itemId] = left
+            else delete nextGearStock[req.itemId]
+          }
         }
         next.gearStock = nextGearStock
+        if (burnedHeroIds.size > 0) {
+          Object.assign(next, replaceHeroes(profile, remainingHeroes))
+        }
 
         let grantedSpecialId = null
         let mysteryRevealedId = null

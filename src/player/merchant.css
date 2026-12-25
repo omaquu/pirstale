@@ -916,6 +916,32 @@
   flex: 1;
   min-width: 0;
   color: #f3e8d8;
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.mirella-q-kind {
+  font-style: normal;
+  font-size: 0.64rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+
+.mirella-q-kind.is-hero {
+  background: rgba(126, 200, 255, 0.22);
+  border: 1px solid rgba(126, 200, 255, 0.45);
+  color: #bfe6ff;
+}
+
+.mirella-q-kind.is-weapon {
+  background: rgba(242, 168, 92, 0.22);
+  border: 1px solid rgba(242, 168, 92, 0.48);
+  color: #ffd7a6;
 }
 
 .mirella-q-req-count {

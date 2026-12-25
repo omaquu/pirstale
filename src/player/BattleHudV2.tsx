@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { assembleCard, type BattleQueuedAction, type Card, type PracticeTable, type RaidRound, type RoundSlot } from '../cards/card'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { assembleCard, type BattleEvent, type BattleQueuedAction, type Card, type PracticeTable, type RaidRound, type RoundSlot } from '../cards/card'
 import {
   allConsumables,
   canEquipSlot,
@@ -18,6 +18,7 @@ import {
 } from '../cards/equipment.mjs'
 import { tiers } from '../cards/heroes.mjs'
 import { partyAuras } from '../cards/partyAuras.mjs'
+import { podiumStartsAt } from '../cards/raidResults.mjs'
 import { isBrowserLocalTable, workshopFetch } from '../cards/practice'
 import { skillLabelFor } from '../cards/skillEffects'
 import { isTwitchExtension } from '../cards/twitch'
@@ -32,6 +33,7 @@ import { PlayerChatBox } from './PlayerChatBox'
 import { updateUiSettings, useUiSettings } from './uiSettings'
 
 const basePath = import.meta.env.BASE_URL
+const CombatReportModal = lazy(() => import('../overlay/CombatReportModal').then((mod) => ({ default: mod.CombatReportModal })))
 
 type LiveDropInfo = {
   id: string
@@ -285,6 +287,169 @@ function liveBattleSnapshot(round: RaidRound, elapsed: number) {
   return { slotViews, activeActorId, nextActorId, bossHp }
 }
 
+type OwnCardFxKind =
+  | 'hit'
+  | 'burn'
+  | 'poison'
+  | 'freeze'
+  | 'web'
+  | 'stun'
+  | 'debuff'
+  | 'dodge'
+  | 'shield'
+  | 'heal'
+  | 'buff'
+  | 'attack'
+  | 'crit'
+  | 'ultimate'
+  | 'charge'
+  | 'ko'
+
+type OwnCardFxBurst = {
+  key: string
+  kind: OwnCardFxKind
+  element: string
+  atMs: number
+}
+
+type OwnCardFxPopup = {
+  id: string
+  label: string
+  tone: 'hit' | 'crit' | 'ult' | 'attack' | 'heal' | 'buff' | 'shield' | 'dodge' | 'debuff' | 'ko'
+}
+
+function classifyBossHitFx(ev: BattleEvent, hit?: NonNullable<BattleEvent['hits']>[number]): OwnCardFxKind {
+  if (hit?.dodged || ev.dodged) return 'dodge'
+  const dmg = hit?.damage ?? ev.damage ?? 0
+  if (dmg <= 0 && (hit?.guarded || ev.guarded || (ev.shieldBlocked ?? 0) > 0)) return 'shield'
+  if (ev.frozen || ev.kind === 'frost_breath' || ev.muumipappaMove === 'groke_freeze') return 'freeze'
+  if (hit?.webbed || ev.webbed || ev.kind === 'spider_web' || ev.kind === 'web_rain') return 'web'
+  if (hit?.burning || ev.burning || ev.kind === 'ember_burn' || ev.kind === 'ember_nova' || ev.kind === 'ember_cleave') return 'burn'
+  if (hit?.poisoned || ev.poisoned || ev.kind === 'spider_bite' || ev.kind === 'wasp_sting' || ev.kind === 'wasp_swarm') return 'poison'
+  if (ev.stunned || ev.empWeakened || ev.blinded || ev.feared || ev.linked || ev.paperwork) return 'stun'
+  return 'hit'
+}
+
+function extractOwnCardFx(
+  events: BattleEvent[],
+  ownSlotId: string | undefined,
+  elapsed: number,
+  element: string,
+): { burst: OwnCardFxBurst | null; popups: OwnCardFxPopup[] } {
+  if (!ownSlotId || !events.length) return { burst: null, popups: [] }
+  let burst: OwnCardFxBurst | null = null
+  const popups: OwnCardFxPopup[] = []
+  const BURST_WINDOW_MS = 1450
+  const POPUP_WINDOW_MS = 1650
+
+  for (let i = events.length - 1; i >= 0; i--) {
+    const ev = events[i]
+    const age = elapsed - ev.atMs
+    if (age < 0) continue
+    if (age > POPUP_WINDOW_MS) break
+
+    const hit = ev.hits?.find((h) => h.targetId === ownSlotId)
+    const isActor = ev.slotId === ownSlotId
+    const isTarget = ev.targetId === ownSlotId || Boolean(hit)
+    const partyEmp = (ev.kind === 'kitt_move' && ev.kittMove === 'emp_pulse')
+      || (ev.kind === 'wow_player_move' && ev.wowPlayerMove === 'energy_spill')
+    if (!isActor && !isTarget && !partyEmp) continue
+
+    let fxKind: OwnCardFxKind | null = null
+    let popup: OwnCardFxPopup | null = null
+
+    if (partyEmp) {
+      fxKind = 'stun'
+      popup = { id: `${ev.id}-emp`, label: '⚡ EMP −15%', tone: 'debuff' }
+    } else if (ev.kind === 'card_down' && (isActor || isTarget)) {
+      fxKind = 'ko'
+      popup = { id: `${ev.id}-ko`, label: '💀 KAATUI', tone: 'ko' }
+    } else if (ev.kind === 'charge' && isActor) {
+      fxKind = 'charge'
+      if (ev.taunted) popup = { id: `${ev.id}-taunt`, label: '◎ AGGRO', tone: 'buff' }
+    } else if ((ev.kind === 'attack' || ev.kind === 'ultimate') && isActor) {
+      const isUlt = ev.kind === 'ultimate'
+      if (ev.missed) {
+        fxKind = 'debuff'
+        popup = { id: `${ev.id}-miss`, label: 'HUTI', tone: 'debuff' }
+      } else {
+        fxKind = isUlt ? 'ultimate' : ev.critical ? 'crit' : 'attack'
+        const dmg = ev.damage ?? 0
+        const tag = isUlt
+          ? `✨ ${ev.ultName ? `${ev.ultName} · ` : ''}${dmg}`
+          : `⚔ ${dmg}${ev.critical ? ' KRITTI!' : ''}${ev.doubleAttack ? ' ×2' : ''}`
+        popup = { id: `${ev.id}-atk`, label: tag, tone: isUlt ? 'ult' : ev.critical ? 'crit' : 'attack' }
+      }
+    } else if (ev.kind === 'buff_ultimate' && (isActor || isTarget)) {
+      const healedAmt = hit && hit.damage < 0 ? -hit.damage : 0
+      fxKind = healedAmt > 0 ? 'heal' : ev.buffShield ? 'shield' : 'buff'
+      const bits: string[] = []
+      if (healedAmt > 0) bits.push(`+${healedAmt} HP`)
+      if (ev.buffAtk) bits.push(`+${ev.buffAtk} HYÖKK`)
+      if (ev.buffShield) bits.push(`+${ev.buffShield} KILPI`)
+      if (ev.buffCrit) bits.push(`+${ev.buffCrit}% KRITTI`)
+      if (ev.cleanse) bits.push('PUHDISTUS')
+      popup = {
+        id: `${ev.id}-buff`,
+        label: bits.length ? `🌟 ${bits.slice(0, 2).join(' · ')}` : `🌟 ${ev.ultName ?? 'BUFFI'}`,
+        tone: healedAmt > 0 ? 'heal' : ev.buffShield ? 'shield' : 'buff',
+      }
+    } else if (ev.kind === 'heal' && (isTarget || (isActor && !ev.targetId))) {
+      fxKind = 'heal'
+      popup = { id: `${ev.id}-heal`, label: `💚 +${ev.healed ?? 0} HP`, tone: 'heal' }
+    } else if (ev.kind === 'burn_tick' && (isActor || isTarget)) {
+      fxKind = 'burn'
+      popup = { id: `${ev.id}-burn`, label: `🔥 −${ev.damage ?? 0} HP`, tone: 'hit' }
+    } else if (ev.kind === 'poison_tick' && (isActor || isTarget)) {
+      fxKind = 'poison'
+      popup = { id: `${ev.id}-psn`, label: `☠ −${ev.damage ?? 0} HP`, tone: 'hit' }
+    } else if (ev.kind === 'frozen_skip' && isActor) {
+      fxKind = 'freeze'
+      popup = { id: `${ev.id}-frz`, label: '❄ JÄÄSSÄ', tone: 'debuff' }
+    } else if (ev.kind === 'stun_skip' && isActor) {
+      fxKind = 'stun'
+      popup = { id: `${ev.id}-stn`, label: ev.blinded ? '🌫 SOKEUTETTU' : '💫 TAINNUTETTU', tone: 'debuff' }
+    } else if (ev.kind === 'mimic_steal' && isTarget) {
+      fxKind = 'debuff'
+      popup = { id: `${ev.id}-stl`, label: '😈 BUFFI VARASTETTU', tone: 'debuff' }
+    } else if (BOSS_HIT_KINDS.has(ev.kind) && isTarget) {
+      fxKind = classifyBossHitFx(ev, hit)
+      const dmg = hit?.damage ?? ev.damage ?? 0
+      const dodged = Boolean(hit?.dodged || ev.dodged)
+      const guarded = Boolean(hit?.guarded || ev.guarded)
+      if (dodged) {
+        popup = { id: `${ev.id}-dodge`, label: '💨 VÄISTÖ!', tone: 'dodge' }
+      } else if (dmg <= 0 && (guarded || (ev.shieldBlocked ?? 0) > 0)) {
+        popup = { id: `${ev.id}-blk`, label: '🛡 TORJUTTU!', tone: 'shield' }
+      } else {
+        const extra = hit?.webbed || ev.webbed
+          ? ' · 🕸'
+          : hit?.burning || ev.burning
+            ? ' · 🔥'
+            : hit?.poisoned || ev.poisoned
+              ? ' · ☠'
+              : ev.frozen
+                ? ' · ❄'
+                : ev.stunned
+                  ? ' · 💫'
+                  : guarded
+                    ? ' · 🛡'
+                    : ''
+        popup = { id: `${ev.id}-hit`, label: `−${dmg} HP${extra}`, tone: 'hit' }
+      }
+    }
+
+    if (fxKind && !burst && age <= BURST_WINDOW_MS) {
+      burst = { key: `${ev.id}:${fxKind}`, kind: fxKind, element, atMs: ev.atMs }
+    }
+    if (popup && popups.length < 3) {
+      popups.push(popup)
+    }
+  }
+
+  return { burst, popups: popups.reverse() }
+}
+
 function slotPlayerName(slot: RoundSlot): string {
   return (slot.draft.player ?? '').trim() || slot.draft.hero?.name || 'Pelaaja'
 }
@@ -382,7 +547,11 @@ export function BattleHudV2({
   const [favoriteIds, setFavoriteIds] = useState<string[]>(() => loadCollection().favorites ?? [])
   const [selectedAction, setSelectedAction] = useState<BattleQueuedAction>('auto')
   const [actionBusy, setActionBusy] = useState(false)
+  const [lastReportRound, setLastReportRound] = useState<RaidRound | null>(null)
+  const [dismissedReportId, setDismissedReportId] = useState<string | null>(null)
+  const [manualReportOpen, setManualReportOpen] = useState(false)
   const inspectRef = useRef<HTMLDivElement>(null)
+  const ownCardStageRef = useRef<HTMLDivElement>(null)
 
   const autoSendKey = `pirstale:autoSend:${save.profile}`
   const [autoSend, setAutoSendState] = useState(() => {
@@ -415,7 +584,7 @@ export function BattleHudV2({
   }
 
   useEffect(() => {
-    const interval = round?.phase === 'REVEAL_AND_BATTLE' ? 220 : 1000
+    const interval = round?.phase === 'REVEAL_AND_BATTLE' ? 120 : round?.phase === 'REWARD' ? 250 : 1000
     setNow(Date.now())
     const timer = window.setInterval(() => setNow(Date.now()), interval)
     return () => clearInterval(timer)
@@ -426,12 +595,22 @@ export function BattleHudV2({
   useEffect(() => {
     if (round?.phase === 'REVEAL_AND_BATTLE' && prevPhaseRef.current !== 'REVEAL_AND_BATTLE') {
       setDeckMode('battle')
+      setManualReportOpen(false)
+      setLastReportRound(null)
     } else if (round?.phase === 'PLAY_CARD' && prevPhaseRef.current !== 'PLAY_CARD') {
       setDeckMode('own')
       setSelectedAction('auto')
+      setManualReportOpen(false)
     }
     prevPhaseRef.current = round?.phase
   }, [round?.phase])
+
+  // Preserve the finished battle's combat report so it stays readable after REWARD -> IDLE
+  useEffect(() => {
+    if (round && round.phase === 'REWARD' && (round.combatReport?.length ?? 0) > 0) {
+      setLastReportRound(round)
+    }
+  }, [round])
 
   // Sync own slot's queuedAction from server round state
   const ownSlot = round?.slots.find((s) => s.id === state?.ownSlotId)
@@ -861,6 +1040,107 @@ export function BattleHudV2({
   const ownLiveUlt = ownBattleView?.ult ?? ownSlot?.startUlt ?? activeCondition?.ult ?? 0
   const canPickBattleAction = Boolean(ownInRound && (recruiting || battling) && !actionBusy)
 
+  // Live combat VFX mirrored onto the player's own card in Battle mode
+  const ownCardFx = useMemo(
+    () => (
+      battling && deckMode === 'battle' && ownSlot
+        ? extractOwnCardFx(visibleEvents, ownSlot.id, elapsed, ownBattleCard?.stats.element ?? 'shadow')
+        : { burst: null, popups: [] }
+    ),
+    [battling, deckMode, ownSlot, visibleEvents, elapsed, ownBattleCard?.stats.element],
+  )
+
+  // Non-remounting recoil/lunge/slip motion on the player's own card when a combat event fires
+  useEffect(() => {
+    const el = ownCardStageRef.current
+    const burst = ownCardFx.burst
+    if (!el || !burst) return
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+    let keyframes: Keyframe[] | null = null
+    let duration = 420
+    if (burst.kind === 'hit' || burst.kind === 'burn' || burst.kind === 'poison' || burst.kind === 'ko') {
+      keyframes = [
+        { transform: 'translate3d(0, 0, 0) rotate(0deg)' },
+        { transform: 'translate3d(-7px, 3px, 0) rotate(-2.2deg)' },
+        { transform: 'translate3d(6px, -2px, 0) rotate(1.8deg)' },
+        { transform: 'translate3d(-4px, 1px, 0) rotate(-1deg)' },
+        { transform: 'translate3d(0, 0, 0) rotate(0deg)' },
+      ]
+      duration = 380
+    } else if (burst.kind === 'attack' || burst.kind === 'crit') {
+      keyframes = [
+        { transform: 'translate3d(0, 0, 0) scale(1)' },
+        { transform: `translate3d(0, ${burst.kind === 'crit' ? '-14px' : '-9px'}, 0) scale(${burst.kind === 'crit' ? 1.055 : 1.03})` },
+        { transform: 'translate3d(0, 0, 0) scale(1)' },
+      ]
+      duration = burst.kind === 'crit' ? 460 : 360
+    } else if (burst.kind === 'ultimate') {
+      keyframes = [
+        { transform: 'translate3d(0, 0, 0) scale(1)' },
+        { transform: 'translate3d(0, -16px, 0) scale(1.07)' },
+        { transform: 'translate3d(0, -10px, 0) scale(1.04)' },
+        { transform: 'translate3d(0, 0, 0) scale(1)' },
+      ]
+      duration = 620
+    } else if (burst.kind === 'dodge') {
+      keyframes = [
+        { transform: 'translate3d(0, 0, 0) rotate(0deg)' },
+        { transform: 'translate3d(-15px, -4px, 0) rotate(-4deg)' },
+        { transform: 'translate3d(0, 0, 0) rotate(0deg)' },
+      ]
+      duration = 380
+    } else if (burst.kind === 'heal' || burst.kind === 'buff' || burst.kind === 'shield') {
+      keyframes = [
+        { transform: 'scale(1)' },
+        { transform: 'scale(1.032)' },
+        { transform: 'scale(1)' },
+      ]
+      duration = 440
+    }
+    if (keyframes) {
+      el.animate(keyframes, { duration, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' })
+    }
+  }, [ownCardFx.burst?.key])
+
+  // Post-battle end summary (Top 3 podium + participant damage/loot table)
+  const reportRound = useMemo(() => {
+    if (round && round.phase === 'REWARD' && (round.combatReport?.length ?? 0) > 0) return round
+    if ((!round || round.phase === 'IDLE') && lastReportRound && (lastReportRound.combatReport?.length ?? 0) > 0) {
+      return lastReportRound
+    }
+    return null
+  }, [round, lastReportRound])
+
+  const reportStartAt = useMemo(
+    () => (reportRound
+      ? podiumStartsAt(reportRound) + (reportRound.winner !== 'party' && reportRound.bossId !== 'jackpot' ? 2800 : 0)
+      : Infinity),
+    [reportRound],
+  )
+  const reportReady = Boolean(
+    reportRound && (
+      !round
+      || round.phase === 'IDLE'
+      || now >= reportStartAt
+    ),
+  )
+  const showCombatReport = Boolean(
+    reportRound && (manualReportOpen || (reportReady && dismissedReportId !== reportRound.id)),
+  )
+  const closeCombatReport = () => {
+    setManualReportOpen(false)
+    if (reportRound) setDismissedReportId(reportRound.id)
+  }
+
+  useEffect(() => {
+    if (!showCombatReport) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closeCombatReport()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [showCombatReport, reportRound?.id])
+
   const personalChests = state?.personalChests ?? 0
   const showStarterCta = !requiresLogin && state && heroes.length === 0 && state.starterChestClaimed === false
   const ownLogCount = useMemo(() => allLogEntries.filter((e) => e.isOwn).length, [allLogEntries])
@@ -995,6 +1275,15 @@ export function BattleHudV2({
                   </strong>
                 )}
                 {!present && <small className="v2-boss-timer-sub">Bossi paljastuu saapuessaan</small>}
+                {reportRound && !showCombatReport && (
+                  <button
+                    type="button"
+                    className="v2-report-reopen-btn"
+                    onClick={() => setManualReportOpen(true)}
+                  >
+                    🏆 Taisteluraportti
+                  </button>
+                )}
               </div>
             </div>
           </div>
@@ -1655,9 +1944,24 @@ export function BattleHudV2({
                       const ownHp = ownBattleView?.hp ?? ownSlot?.startHp ?? ownBattleCard.condition.hp
                       const ownMaxHp = ownSlot?.maxHp ?? ownBattleCard.condition.maximum
                       const ownKo = ownSlot ? ownHp <= 0 : false
+                      const activeStatuses = ownBattleView?.statuses ?? []
+                      const statusKinds = new Set(activeStatuses.map((s) => s.kind))
+                      const positiveAuraClass =
+                        statusKinds.has('taunt') ? 'is-aura-taunt'
+                          : statusKinds.has('shield') || statusKinds.has('defense') || statusKinds.has('partyShield') ? 'is-aura-shield'
+                            : statusKinds.has('attack') || statusKinds.has('critical') || statusKinds.has('loot') || statusKinds.has('partyLoot') ? 'is-aura-buff'
+                              : ''
+                      const debuffAuraClass =
+                        statusKinds.has('burn') ? 'is-aura-burn'
+                          : statusKinds.has('poison') ? 'is-aura-poison'
+                            : statusKinds.has('freeze') ? 'is-aura-freeze'
+                              : statusKinds.has('web') ? 'is-aura-web'
+                                : (statusKinds.has('stun') || statusKinds.has('blind') || statusKinds.has('fear') || statusKinds.has('emp') || statusKinds.has('link') || statusKinds.has('critDown') || statusKinds.has('paperwork')) ? 'is-aura-debuff'
+                                  : ''
+                      const burst = ownCardFx.burst
                       return (
                         <div
-                          className={`v2-battle-own-center ${ownIsTurn ? 'is-turn' : ''} ${ownIsNext ? 'is-next' : ''} ${ownKo ? 'is-ko' : ''}`}
+                          className={`v2-battle-own-center ${ownIsTurn ? 'is-turn' : ''} ${ownIsNext ? 'is-next' : ''} ${ownKo ? 'is-ko' : ''} ${burst ? `has-fx-${burst.kind}` : ''}`}
                           role="button"
                           tabIndex={0}
                           title={`Klikkaa tarkastellaksesi omaa korttiasi: ${ownBattleCard.name}`}
@@ -1678,8 +1982,36 @@ export function BattleHudV2({
                           ) : (
                             <span className="v2-card-badge">OMA KORTTI</span>
                           )}
-                          <StatusBadgesRow statuses={ownBattleView?.statuses ?? []} />
-                          <MiniHeroCard card={ownBattleCard} active={false} disabled={false} showSlotHotspots />
+                          <StatusBadgesRow statuses={activeStatuses} />
+                          <div ref={ownCardStageRef} className="v2-own-card-fx-stage">
+                            {battling && !ownKo && positiveAuraClass && (
+                              <div className={`v2-own-fx-aura ${positiveAuraClass}`} aria-hidden="true" />
+                            )}
+                            {battling && !ownKo && debuffAuraClass && (
+                              <div className={`v2-own-fx-debuff-aura ${debuffAuraClass}`} aria-hidden="true" />
+                            )}
+                            {burst && (
+                              <div
+                                key={burst.key}
+                                className={`v2-own-fx-burst is-${burst.kind}`}
+                                data-element={burst.element}
+                                aria-hidden="true"
+                              >
+                                <span className="v2-own-fx-ring" />
+                                <span className="v2-own-fx-sparks" />
+                              </div>
+                            )}
+                            {ownCardFx.popups.length > 0 && (
+                              <div className="v2-own-fx-popups" aria-hidden="true">
+                                {ownCardFx.popups.map((p) => (
+                                  <span key={p.id} className={`v2-own-fx-popup is-${p.tone}`}>
+                                    {p.label}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                            <MiniHeroCard card={ownBattleCard} active={false} disabled={false} showSlotHotspots />
+                          </div>
                           {ownSlot && (
                             <div className="v2-battle-card-bars">
                               <div className="v2-mini-hp"><i style={{ width: `${Math.max(0, Math.min(100, (ownHp / Math.max(1, ownMaxHp)) * 100))}%` }} /></div>
@@ -1940,6 +2272,21 @@ export function BattleHudV2({
         </div>
         )
       })()}
+
+      {/* POST-BATTLE END SUMMARY MODAL (Top 3 Podium + Participant Damage & Loot Table) */}
+      {showCombatReport && reportRound && (
+        <div
+          className="v2-combat-report-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Taistelun lopputulokset"
+          onClick={(e) => { if (e.target === e.currentTarget) closeCombatReport() }}
+        >
+          <Suspense fallback={null}>
+            <CombatReportModal round={reportRound} onClose={closeCombatReport} />
+          </Suspense>
+        </div>
+      )}
 
       {/* BOSS CARD FULL-SIZE INSPECT MODAL */}
       {inspectBossCard && round && showBossCard && (

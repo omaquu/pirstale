@@ -3794,3 +3794,457 @@
     align-items: stretch;
   }
 }
+
+/* ==========================================================================
+   BATTLE MODE — LIVE TABLE VFX MIRRORED AROUND OWN HERO CARD
+   ========================================================================== */
+.v2-own-card-fx-stage {
+  position: relative;
+  width: 100%;
+  overflow: visible;
+  will-change: transform;
+}
+
+/* Persistent status auras hugging the card border (never cover card art) */
+.v2-own-fx-aura,
+.v2-own-fx-debuff-aura {
+  position: absolute;
+  inset: -6px;
+  border-radius: 16px;
+  pointer-events: none;
+  z-index: 6;
+}
+
+.v2-own-fx-debuff-aura {
+  inset: -9px;
+  border-radius: 18px;
+  z-index: 7;
+}
+
+.v2-own-fx-aura.is-aura-shield {
+  border: 2px solid rgba(110, 224, 255, 0.78);
+  box-shadow:
+    0 0 14px rgba(84, 212, 255, 0.55),
+    inset 0 0 12px rgba(120, 232, 255, 0.24);
+  animation: v2OwnAuraPulse 2.1s ease-in-out infinite;
+}
+
+.v2-own-fx-aura.is-aura-buff {
+  border: 2px solid rgba(250, 206, 98, 0.78);
+  box-shadow:
+    0 0 16px rgba(246, 192, 74, 0.52),
+    inset 0 0 12px rgba(255, 220, 128, 0.22);
+  animation: v2OwnAuraPulse 1.9s ease-in-out infinite;
+}
+
+.v2-own-fx-aura.is-aura-taunt {
+  border: 2px solid rgba(255, 174, 66, 0.9);
+  box-shadow:
+    0 0 18px rgba(255, 146, 42, 0.65),
+    inset 0 0 14px rgba(255, 188, 88, 0.26);
+  animation: v2OwnAuraPulse 1.25s ease-in-out infinite;
+}
+
+.v2-own-fx-debuff-aura.is-aura-burn {
+  border: 2px solid rgba(255, 108, 46, 0.85);
+  box-shadow:
+    0 0 18px rgba(255, 88, 24, 0.65),
+    0 0 32px rgba(255, 134, 46, 0.32);
+  animation: v2OwnBurnFlicker 0.85s ease-in-out infinite;
+}
+
+.v2-own-fx-debuff-aura.is-aura-poison {
+  border: 2px solid rgba(94, 234, 118, 0.82);
+  box-shadow:
+    0 0 18px rgba(56, 214, 92, 0.6),
+    0 0 30px rgba(34, 168, 72, 0.34);
+  animation: v2OwnAuraPulse 1.5s ease-in-out infinite;
+}
+
+.v2-own-fx-debuff-aura.is-aura-freeze {
+  border: 2px solid rgba(154, 230, 255, 0.92);
+  box-shadow:
+    0 0 18px rgba(104, 212, 255, 0.72),
+    inset 0 0 18px rgba(188, 242, 255, 0.32);
+  animation: v2OwnAuraPulse 2.2s ease-in-out infinite;
+}
+
+.v2-own-fx-debuff-aura.is-aura-web {
+  border: 2px dashed rgba(196, 148, 255, 0.82);
+  box-shadow:
+    0 0 16px rgba(156, 98, 242, 0.56),
+    inset 0 0 14px rgba(196, 152, 255, 0.22);
+  animation: v2OwnAuraPulse 2s ease-in-out infinite;
+}
+
+.v2-own-fx-debuff-aura.is-aura-debuff {
+  border: 2px solid rgba(242, 92, 136, 0.78);
+  box-shadow:
+    0 0 16px rgba(226, 62, 118, 0.52);
+  animation: v2OwnAuraPulse 1.4s ease-in-out infinite;
+}
+
+/* Reactive combat burst overlay around the card perimeter */
+.v2-own-fx-burst {
+  --fx-c1: #f5cb79;
+  --fx-c2: #b578ff;
+  position: absolute;
+  inset: -12px;
+  border-radius: 20px;
+  pointer-events: none;
+  z-index: 15;
+  overflow: visible;
+}
+
+.v2-own-fx-burst[data-element="fire"] { --fx-c1: #ff9c54; --fx-c2: #ff4524; }
+.v2-own-fx-burst[data-element="ice"] { --fx-c1: #a8ecff; --fx-c2: #4cb4ff; }
+.v2-own-fx-burst[data-element="water"] { --fx-c1: #7ae2ff; --fx-c2: #2486ff; }
+.v2-own-fx-burst[data-element="lightning"] { --fx-c1: #f8ff8c; --fx-c2: #98d8ff; }
+.v2-own-fx-burst[data-element="gold"] { --fx-c1: #ffe89e; --fx-c2: #f2a83b; }
+.v2-own-fx-burst[data-element="shadow"] { --fx-c1: #d498ff; --fx-c2: #7e3ef2; }
+
+.v2-own-fx-burst.is-hit,
+.v2-own-fx-burst.is-ko { --fx-c1: #ff5864; --fx-c2: #b81428; }
+.v2-own-fx-burst.is-burn { --fx-c1: #ffb454; --fx-c2: #ff3e1a; }
+.v2-own-fx-burst.is-poison { --fx-c1: #82ff8e; --fx-c2: #22b84c; }
+.v2-own-fx-burst.is-freeze { --fx-c1: #c8f4ff; --fx-c2: #4ab4ff; }
+.v2-own-fx-burst.is-web { --fx-c1: #dfb8ff; --fx-c2: #7e44d8; }
+.v2-own-fx-burst.is-stun,
+.v2-own-fx-burst.is-debuff { --fx-c1: #ffd46a; --fx-c2: #d84a94; }
+.v2-own-fx-burst.is-dodge { --fx-c1: #9af4ff; --fx-c2: #48c8e8; }
+.v2-own-fx-burst.is-shield { --fx-c1: #a4ecff; --fx-c2: #ffd978; }
+.v2-own-fx-burst.is-heal { --fx-c1: #86ffc2; --fx-c2: #2ad47c; }
+.v2-own-fx-burst.is-buff { --fx-c1: #ffe88e; --fx-c2: #f4a438; }
+.v2-own-fx-burst.is-crit { --fx-c1: #fff0a8; --fx-c2: #ff9c38; }
+.v2-own-fx-burst.is-ultimate { --fx-c1: #fff0b4; --fx-c2: #c87aff; }
+
+.v2-own-fx-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 18px;
+  border: 2.5px solid var(--fx-c1);
+  box-shadow:
+    0 0 22px var(--fx-c1),
+    0 0 42px var(--fx-c2),
+    inset 0 0 18px color-mix(in srgb, var(--fx-c1) 45%, transparent);
+  animation: v2OwnFxRingPulse 1.15s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.v2-own-fx-sparks {
+  position: absolute;
+  inset: -4px;
+  border-radius: 20px;
+  padding: 3.5px;
+  overflow: hidden;
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  filter: drop-shadow(0 0 10px var(--fx-c1));
+  animation: v2OwnFxSparksFade 1.25s ease-out forwards;
+}
+
+.v2-own-fx-sparks::before {
+  content: '';
+  position: absolute;
+  left: -45%;
+  top: -30%;
+  width: 190%;
+  height: 160%;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    var(--fx-c1) 42deg,
+    var(--fx-c2) 86deg,
+    transparent 130deg,
+    transparent 180deg,
+    var(--fx-c1) 222deg,
+    var(--fx-c2) 266deg,
+    transparent 310deg
+  );
+  animation: v2OwnFxSpinSweep 1.25s linear forwards;
+}
+
+.v2-own-fx-burst.is-hit .v2-own-fx-ring,
+.v2-own-fx-burst.is-ko .v2-own-fx-ring {
+  animation: v2OwnFxImpactShock 0.9s cubic-bezier(0.12, 0.9, 0.25, 1) forwards;
+}
+
+.v2-own-fx-burst.is-ultimate .v2-own-fx-ring {
+  border-width: 3px;
+  box-shadow:
+    0 0 28px var(--fx-c1),
+    0 0 56px var(--fx-c2),
+    inset 0 0 24px color-mix(in srgb, var(--fx-c1) 55%, transparent);
+  animation: v2OwnFxUltRing 1.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.v2-own-fx-burst.is-heal .v2-own-fx-ring {
+  animation: v2OwnFxHealRise 1.25s ease-out forwards;
+}
+
+.v2-own-fx-burst.is-dodge .v2-own-fx-ring {
+  border-style: dashed;
+  animation: v2OwnFxDodgeSlip 0.85s ease-out forwards;
+}
+
+/* Floating combat feedback badges over own card */
+.v2-own-fx-popups {
+  position: absolute;
+  left: 50%;
+  top: -12px;
+  transform: translateX(-50%);
+  z-index: 26;
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  gap: 4px;
+  pointer-events: none;
+  width: max-content;
+  max-width: 280px;
+}
+
+.v2-own-fx-popup {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  color: #fff8eb;
+  background: rgba(16, 11, 26, 0.92);
+  border: 1px solid rgba(255, 224, 152, 0.55);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.72), 0 0 14px rgba(242, 198, 104, 0.38);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.92);
+  animation: v2OwnFxPopupFloat 1.55s cubic-bezier(0.18, 0.9, 0.25, 1) forwards;
+}
+
+.v2-own-fx-popup.is-hit,
+.v2-own-fx-popup.is-ko {
+  color: #ffe3e6;
+  background: rgba(58, 12, 22, 0.94);
+  border-color: rgba(255, 96, 112, 0.82);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.75), 0 0 16px rgba(255, 68, 88, 0.55);
+}
+
+.v2-own-fx-popup.is-crit {
+  color: #fff6cf;
+  background: linear-gradient(135deg, rgba(94, 42, 12, 0.95), rgba(64, 22, 54, 0.95));
+  border-color: rgba(255, 214, 102, 0.92);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.78), 0 0 20px rgba(255, 186, 66, 0.65);
+  font-size: 13px;
+}
+
+.v2-own-fx-popup.is-ult {
+  color: #fff7dc;
+  background: linear-gradient(135deg, rgba(84, 28, 128, 0.96), rgba(146, 76, 22, 0.95));
+  border-color: rgba(255, 226, 134, 0.95);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.8), 0 0 22px rgba(202, 122, 255, 0.68);
+  font-size: 13px;
+}
+
+.v2-own-fx-popup.is-heal {
+  color: #dcffec;
+  background: rgba(12, 52, 34, 0.94);
+  border-color: rgba(98, 246, 162, 0.82);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.72), 0 0 16px rgba(58, 228, 132, 0.52);
+}
+
+.v2-own-fx-popup.is-shield,
+.v2-own-fx-popup.is-dodge {
+  color: #ddf8ff;
+  background: rgba(12, 42, 58, 0.94);
+  border-color: rgba(120, 232, 255, 0.85);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.72), 0 0 16px rgba(84, 212, 255, 0.52);
+}
+
+.v2-own-fx-popup.is-buff {
+  color: #fff3cb;
+  background: rgba(58, 42, 14, 0.94);
+  border-color: rgba(248, 206, 98, 0.86);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.72), 0 0 16px rgba(246, 194, 72, 0.5);
+}
+
+.v2-own-fx-popup.is-debuff {
+  color: #f4dcff;
+  background: rgba(48, 18, 66, 0.94);
+  border-color: rgba(196, 132, 255, 0.82);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.72), 0 0 16px rgba(172, 98, 246, 0.48);
+}
+
+@keyframes v2OwnAuraPulse {
+  0%, 100% { opacity: 0.62; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.015); }
+}
+
+@keyframes v2OwnBurnFlicker {
+  0%, 100% { opacity: 0.72; transform: scale(1); }
+  35% { opacity: 1; transform: scale(1.022); }
+  70% { opacity: 0.84; transform: scale(1.008); }
+}
+
+@keyframes v2OwnFxRingPulse {
+  0% { opacity: 0; transform: scale(0.92); }
+  18% { opacity: 1; transform: scale(1.03); }
+  65% { opacity: 0.85; transform: scale(1.055); }
+  100% { opacity: 0; transform: scale(1.09); }
+}
+
+@keyframes v2OwnFxImpactShock {
+  0% { opacity: 0; transform: scale(0.95); }
+  14% { opacity: 1; transform: scale(1.045); }
+  55% { opacity: 0.75; transform: scale(1.08); }
+  100% { opacity: 0; transform: scale(1.13); }
+}
+
+@keyframes v2OwnFxUltRing {
+  0% { opacity: 0; transform: scale(0.9); }
+  18% { opacity: 1; transform: scale(1.05); }
+  72% { opacity: 0.9; transform: scale(1.085); }
+  100% { opacity: 0; transform: scale(1.14); }
+}
+
+@keyframes v2OwnFxHealRise {
+  0% { opacity: 0; transform: translateY(8px) scale(0.96); }
+  24% { opacity: 1; transform: translateY(0) scale(1.025); }
+  100% { opacity: 0; transform: translateY(-10px) scale(1.06); }
+}
+
+@keyframes v2OwnFxDodgeSlip {
+  0% { opacity: 0; transform: translateX(10px) scale(0.96); }
+  25% { opacity: 1; transform: translateX(-8px) scale(1.03); }
+  100% { opacity: 0; transform: translateX(-18px) scale(1.05); }
+}
+
+@keyframes v2OwnFxSparksFade {
+  0% { opacity: 0; transform: scale(0.97); }
+  14% { opacity: 1; transform: scale(1.015); }
+  74% { opacity: 0.85; transform: scale(1.03); }
+  100% { opacity: 0; transform: scale(1.05); }
+}
+
+@keyframes v2OwnFxSpinSweep {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(300deg); }
+}
+
+@keyframes v2OwnFxPopupFloat {
+  0% { opacity: 0; transform: translateY(10px) scale(0.86); }
+  16% { opacity: 1; transform: translateY(-2px) scale(1.04); }
+  72% { opacity: 1; transform: translateY(-16px) scale(1); }
+  100% { opacity: 0; transform: translateY(-28px) scale(0.96); }
+}
+
+/* ==========================================================================
+   POST-BATTLE COMBAT REPORT MODAL IN V2 WEB BATTLE VIEW
+   ========================================================================== */
+.v2-report-reopen-btn {
+  margin-top: 6px;
+  padding: 5px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(244, 204, 114, 0.72);
+  background: linear-gradient(135deg, rgba(64, 42, 16, 0.88), rgba(32, 20, 48, 0.9));
+  color: #ffe8ad;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.52), 0 0 14px rgba(244, 198, 92, 0.28);
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.v2-report-reopen-btn:hover {
+  transform: translateY(-1px);
+  border-color: rgba(255, 224, 142, 0.96);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.62), 0 0 20px rgba(248, 206, 98, 0.48);
+}
+
+.v2-combat-report-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1650;
+  display: grid;
+  place-items: center;
+  padding: clamp(12px, 2.5vh, 28px);
+  background: rgba(7, 5, 14, 0.72);
+  backdrop-filter: blur(7px);
+}
+
+.v2-combat-report-backdrop .raid-results {
+  position: relative;
+  inset: auto;
+  transform: none;
+  z-index: 1;
+  width: min(760px, 94vw);
+  max-height: 86dvh;
+  padding: 18px 20px 16px;
+  border-radius: 18px;
+  border: 1px solid rgba(234, 192, 108, 0.48);
+  background: linear-gradient(180deg, rgba(24, 17, 38, 0.96), rgba(13, 9, 22, 0.98));
+  box-shadow:
+    0 28px 80px rgba(0, 0, 0, 0.84),
+    0 0 36px rgba(176, 122, 255, 0.18),
+    inset 0 1px 0 rgba(255, 226, 160, 0.18);
+  filter: none;
+  animation: v2ReportModalIn 0.28s cubic-bezier(0.18, 0.9, 0.25, 1) both;
+}
+
+.v2-combat-report-backdrop .raid-results-head {
+  padding: 4px 40px 8px;
+}
+
+.v2-combat-report-backdrop .raid-results-close {
+  top: 4px;
+  right: 4px;
+  width: 32px;
+  height: 32px;
+  font-size: 20px;
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(242, 204, 124, 0.35);
+}
+
+.v2-combat-report-backdrop .raid-results-close:hover {
+  background: rgba(242, 204, 124, 0.22);
+}
+
+.v2-combat-report-backdrop .raid-podium {
+  width: min(560px, 96%);
+  margin: 8px auto 12px;
+}
+
+.v2-combat-report-backdrop .raid-results-table {
+  margin: 8px 0 0;
+  border-radius: 12px;
+  border: 1px solid rgba(232, 192, 114, 0.2);
+  background: rgba(9, 6, 16, 0.55);
+  padding: 8px 10px 6px;
+}
+
+.v2-combat-report-backdrop .raid-results th,
+.v2-combat-report-backdrop .raid-results td {
+  padding: 6px 8px;
+}
+
+@keyframes v2ReportModalIn {
+  from { opacity: 0; transform: translateY(14px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .v2-own-fx-aura,
+  .v2-own-fx-debuff-aura,
+  .v2-own-fx-ring,
+  .v2-own-fx-sparks,
+  .v2-own-fx-sparks::before,
+  .v2-own-fx-popup,
+  .v2-combat-report-backdrop .raid-results {
+    animation: none !important;
+  }
+}

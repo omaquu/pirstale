@@ -4874,7 +4874,7 @@ function Overlay() {
         )
       })()}
 
-      {showCombatReport && round && (
+      {!v2ArenaEmbed && showCombatReport && round && (
         <Suspense fallback={null}>
           <CombatReportModal
             round={round}

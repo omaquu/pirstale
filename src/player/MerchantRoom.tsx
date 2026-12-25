@@ -1,6 +1,6 @@
 import { RoomStage } from './RoomStage'
 import { useState } from 'react'
-import type { PracticeTable } from '../cards/card'
+import type { AwakenedGearCard, PracticeTable } from '../cards/card'
 import { MerchantExchange, MerchantShop, gold, type MerchantCard, type MarketAction, type ShopStock } from './MarketScenes'
 import './merchant.css'
 
@@ -21,6 +21,7 @@ export default function MerchantRoom({
   merchantStockCounts = {},
   merchantGearBought = {},
   gearStock,
+  awakenedGear = [],
   balance,
   blocked,
   trade,
@@ -35,6 +36,7 @@ export default function MerchantRoom({
   merchantStockCounts?: Record<string, number>
   merchantGearBought?: Record<string, number>
   gearStock: Record<string, number>
+  awakenedGear?: AwakenedGearCard[]
   balance: number
   blocked: boolean
   trade: (action: MarketAction) => Promise<void>
@@ -114,6 +116,7 @@ export default function MerchantRoom({
               merchantStockCounts={merchantStockCounts}
               merchantGearBought={merchantGearBought}
               gearStock={gearStock}
+              awakenedGear={awakenedGear}
               heroes={heroes}
               balance={balance}
               blocked={blocked}
@@ -129,6 +132,7 @@ export default function MerchantRoom({
               merchantStockCounts={merchantStockCounts}
               merchantGearBought={merchantGearBought}
               gearStock={gearStock}
+              awakenedGear={awakenedGear}
               heroes={heroes}
               balance={balance}
               blocked={blocked}

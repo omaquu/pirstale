@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { packArt } from '../cards/artUrls'
-import { assembleCard, elements, type PracticeTable } from '../cards/card'
-import { allConsumables, cardStats, heroPowerScore, heroUpgradeLevel, itemPerkText, itemTier, maxGearSlotsForTier, slotLabels, slots, starterDraft } from '../cards/equipment.mjs'
+import { assembleCard, elements, type AwakenedGearCard, type PracticeTable } from '../cards/card'
+import { allConsumables, cardStats, heroPowerScore, heroUpgradeLevel, itemHiddenStatSpec, itemPerkText, itemTier, maxGearSlotsForTier, slotLabels, slots, starterDraft } from '../cards/equipment.mjs'
 import { heroAffinityOf, heroRoles, tiers } from '../cards/heroes.mjs'
 import { availableHeroPacks, findHeroPack, heroPacks } from '../cards/heroPacks.mjs'
 import { releasedPack } from '../cards/packRelease.mjs'
@@ -160,6 +160,7 @@ export default function VaultV2({
   const [inspectCard, setInspectCard] = useState<
     | { kind: 'hero'; row: HeroRow; count: number; active: boolean }
     | { kind: 'gear'; item: EquipmentItem; count: number }
+    | { kind: 'awakened'; card: AwakenedGearCard; item: EquipmentItem }
     | null
   >(null)
   const inspectHeroRef = useRef<HTMLDivElement>(null)
@@ -337,6 +338,20 @@ export default function VaultV2({
   }, [heroes, activeHeroId, search, packFilter, rarityFilter, roleFilter, elementFilter, heroFilter, sortBy])
 
   const countGear = (id: string) => (table?.browserCardsImported ? 0 : save.copies[id] ?? 0) + (table?.gearStock?.[id] ?? 0)
+  const awakenedGearList = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    const raw = table?.awakenedGear ?? []
+    return raw
+      .map((card) => ({ card, item: allConsumables.find((c) => c.id === card.itemId) }))
+      .filter((x): x is { card: AwakenedGearCard; item: EquipmentItem } => {
+        if (!x.item) return false
+        if (q && !x.item.label.toLowerCase().includes(q)) return false
+        if (rarityFilter !== 'all' && itemTier(x.item.id).tier !== rarityFilter) return false
+        if (elementFilter !== 'all' && x.item.element !== elementFilter) return false
+        if (gearSlotFilter !== 'all' && x.item.slot !== gearSlotFilter) return false
+        return true
+      })
+  }, [table?.awakenedGear, search, rarityFilter, elementFilter, gearSlotFilter])
   const allOwnedGear = useMemo(
     () => allConsumables.filter((item) => countGear(item.id) > 0),
     [table?.gearStock, table?.browserCardsImported, save.copies],
@@ -388,7 +403,7 @@ export default function VaultV2({
   }, [table?.heroPackInventory, table?.packs, table?.characterPacks, table?.rules?.catalog])
 
   const totalPacks = ownedPacks.reduce((s, p) => s + p.count, 0)
-  const totalGearCount = gearList.reduce((s, item) => s + countGear(item.id), 0)
+  const totalGearCount = gearList.reduce((s, item) => s + countGear(item.id), 0) + awakenedGearList.length
 
   // Resolved Lasivitriini display items: supports ANY mix of Heroes, Weapons, Gear, AND Card Packs!
   type ResolvedShowcaseItem =
@@ -935,6 +950,32 @@ export default function VaultV2({
           const pagedGear = gearList.slice((safeGearPage - 1) * GRID_PAGE_SIZE, safeGearPage * GRID_PAGE_SIZE)
           return (
           <section className="v2-vault-glass-panel">
+            {awakenedGearList.length > 0 && (
+              <div style={{ marginBottom: 18 }}>
+                <div className="v2-vault-all-head">
+                  <strong>✨ Herätetyt aseet ja varusteet ({awakenedGearList.length} kpl)</strong>
+                </div>
+                <div className="v2-vault-gear-grid">
+                  {awakenedGearList.map(({ card: awCard, item }) => (
+                    <button
+                      key={awCard.id}
+                      type="button"
+                      className="collectible item-card v2-vault-gear-card v2-parallax-card"
+                      {...equipmentCardPrint(item)}
+                      onPointerMove={onShelfCardParallaxMove}
+                      onPointerLeave={onShelfCardParallaxLeave}
+                      onClick={() => setInspectCard({ kind: 'awakened', card: awCard, item })}
+                    >
+                      <span className="v2-vault-stack-count" title="Piilostatsin laatu">
+                        {awCard.isMaxed ? '★ MAX' : `✨ ${awCard.qualityPct}%`}
+                      </span>
+                      <EquipmentCardFace item={item} state={slotLabels[item.slot]} awakenedStats={awCard.hiddenStats} />
+                      <span className="v2-parallax-glare" aria-hidden="true" />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
             <div className="v2-vault-all-head">
               <strong>Aseet ja varusteet ({totalGearCount} kpl)</strong>
               {totalGearPages > 1 && (
@@ -1285,10 +1326,53 @@ export default function VaultV2({
                 </div>
               </div>
             )
+          })() : inspectCard.kind === 'awakened' ? (() => {
+            const { card: awCard, item } = inspectCard
+            const tier = itemTier(item.id)
+            const { bonuses } = itemPerkText(item.id)
+            const hiddenSpecs = itemHiddenStatSpec(item)
+            return (
+              <div className="v2-vault-inspect-box">
+                <button type="button" className="v2-inspect-x" onClick={() => setInspectCard(null)}>✕</button>
+                <div className="v2-vault-inspect-card">
+                  <div className="collectible item-card v2-equip-preview-face" {...equipmentCardPrint(item)}>
+                    <span className="v2-vault-stack-count">{awCard.isMaxed ? '★ MAX' : `✨ ${awCard.qualityPct}%`}</span>
+                    <EquipmentCardFace item={item} state={slotLabels[item.slot]} awakenedStats={awCard.hiddenStats} />
+                  </div>
+                </div>
+                <div className="v2-vault-inspect-info">
+                  <span className="v2-vault-eyebrow">✨ HERÄTETTY · {slotLabels[item.slot]} · {tier.label} · {elements[item.element].label}</span>
+                  <h3>{item.label}</h3>
+                  <div className="v2-vault-stat-grid">
+                    <div><span>Hyökkäys</span><b>+{item.attack}</b></div>
+                    <div><span>Suoja</span><b>+{item.shield}</b></div>
+                    {'critical' in item && item.critical ? <div><span>Kritti</span><b>+{item.critical}%</b></div> : null}
+                    {'heal' in item && item.heal ? <div><span>Parannus</span><b>+{item.heal}</b></div> : null}
+                    {hiddenSpecs.map((spec) => {
+                      const val = Number(awCard.hiddenStats[spec.key as keyof typeof awCard.hiddenStats] ?? 0)
+                      return (
+                        <div key={spec.key} style={{ borderColor: 'rgba(246, 204, 108, 0.55)', background: 'rgba(232, 184, 92, 0.12)' }}>
+                          <span>✨ {spec.label}</span>
+                          <b>+{val}{spec.suffix} <small style={{ opacity: 0.72, fontWeight: 600 }}>({spec.min}–{spec.max}{spec.suffix})</small></b>
+                        </div>
+                      )
+                    })}
+                  </div>
+                  {bonuses.length > 0 && <p className="v2-vault-eq-list">{bonuses.join(' · ')}</p>}
+                  {'lore' in item && item.lore && <blockquote className="v2-vault-lore">{item.lore}</blockquote>}
+                  <div className="v2-inspect-actions">
+                    <button type="button" className="v2-btn-gold" onClick={() => { setInspectCard(null); onGoTo('workshop') }}>
+                      {awCard.isMaxed ? '⚔ Kiinnitä Korttipajassa' : '🌟 Paranna / Kiinnitä Korttipajassa'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )
           })() : (() => {
             const { item, count } = inspectCard
             const tier = itemTier(item.id)
             const { bonuses } = itemPerkText(item.id)
+            const hiddenSpecs = itemHiddenStatSpec(item)
             return (
               <div className="v2-vault-inspect-box">
                 <button type="button" className="v2-inspect-x" onClick={() => setInspectCard(null)}>✕</button>
@@ -1306,7 +1390,18 @@ export default function VaultV2({
                     <div><span>Suoja</span><b>+{item.shield}</b></div>
                     {'critical' in item && item.critical ? <div><span>Kritti</span><b>+{item.critical}%</b></div> : null}
                     {'heal' in item && item.heal ? <div><span>Parannus</span><b>+{item.heal}</b></div> : null}
+                    {hiddenSpecs.map((spec) => (
+                      <div key={spec.key} style={{ borderStyle: 'dashed', borderColor: 'rgba(196, 166, 240, 0.35)' }}>
+                        <span>🔒 {spec.label}</span>
+                        <b style={{ color: '#cbbbe8', fontSize: 12.5 }}>{spec.min}–{spec.max}{spec.suffix} (lukittu)</b>
+                      </div>
+                    ))}
                   </div>
+                  {hiddenSpecs.length > 0 && (
+                    <p className="v2-vault-eq-list" style={{ color: '#f4d99a' }}>
+                      🔒 Piilostatsit ovat lukittuina (0 %) kunnes herätät kortin Korttipajassa!
+                    </p>
+                  )}
                   {bonuses.length > 0 && <p className="v2-vault-eq-list">{bonuses.join(' · ')}</p>}
                   {'lore' in item && item.lore && <blockquote className="v2-vault-lore">{item.lore}</blockquote>}
                   {!requiresLogin && (

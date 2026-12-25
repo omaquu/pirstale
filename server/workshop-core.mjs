@@ -106,8 +106,11 @@ import {
   freshCondition,
   GOLD_REPAIR_PER_USE,
   GOLD_SHOP_PER_USE,
+  gearAwakenRules,
+  hasHiddenStats,
   hasUltimateForTier,
   heroUpgradeLevel,
+  itemHiddenStatSpec,
   itemTier,
   maxUpgradeLevelForTier,
   maxUses,
@@ -117,6 +120,8 @@ import {
   rarity,
   readDraft,
   rollDynamicUpgradeChance,
+  rollGearHiddenStats,
+  sanitizeAwakenedGearList,
   slotLabels,
   starterDraft,
   ultGainCrit,
@@ -483,6 +488,7 @@ export function normalizeProfile(saved) {
     heroPackInventory,
     condition: baseCondition,
     heroes: baseHeroes,
+    awakenedGear: sanitizeAwakenedGearList(base.awakenedGear),
     pendingUpgrade: base.pendingUpgrade && typeof base.pendingUpgrade === 'object' ? base.pendingUpgrade : null,
     active: baseHeroes.find((row) => row.hero.id === base.active)?.hero.id ?? baseHeroes[0]?.hero.id ?? null,
   }
@@ -539,6 +545,7 @@ function profileData(profile, rules) {
   return {
     browserCardsImported: profile.browserCardsImported === true,
     gearStock: profile.gearStock ?? {},
+    awakenedGear: sanitizeAwakenedGearList(profile.awakenedGear),
     packs: profile.packs,
     personalChests: profile.personalChests ?? 0,
     starterChestClaimed: Boolean(profile.starterChestClaimed),
@@ -3093,6 +3100,11 @@ export function createWorkshopEngine({
         nextCard = { ...card, hero: nextHero, draft: { ...card.draft, hero: nextHero, player: '' } }
       }
       Object.assign(nextTarget, replaceHeroes(targetProfile, [...nextTarget.heroes, nextCard]))
+    } else if (listing.awakenedGear) {
+      const aw = listing.awakenedGear
+      const existing = sanitizeAwakenedGearList(targetProfile.awakenedGear)
+      if (existing.some((entry) => entry.id === aw.id)) return null
+      nextTarget.awakenedGear = [...existing, aw]
     } else if (isGearItem(listing.packId)) {
       nextTarget.gearStock = addGear(targetProfile.gearStock, [listing.packId])
     } else if (listing.packId === equipmentPack.id) {
@@ -3670,6 +3682,7 @@ export function createWorkshopEngine({
             ...(listing.mode === 'auction' ? { minNextBidCents: minBidCents(listing) } : {}),
             itemKind: escrow ? 'card' : (isGearItem(listing.packId) ? 'gear' : 'pack'),
             card: escrow ? { name: escrow.hero.name, tier: escrow.hero.tier, draft: escrow.draft, condition: escrow.condition } : undefined,
+            awakenedGear: listing.awakenedGear ?? undefined,
           }))
         const profileObj = isKey(key) ? await getProfile(key) : null
         const rotSlot = merchantRotationSlot(now)
@@ -3686,7 +3699,7 @@ export function createWorkshopEngine({
           itemTierFn: (id) => itemTier(id).tier,
         })
           .filter((card) => !card.rotatingStock || !boughtInSlot.has(card.id))
-          .map(({ id, packId, priceCents, originalPriceCents, discount, stockCount, supplyMultiplier, upgradeLevel, equippedCount, fromPlayer, rotatingStock, escrow }) => ({
+          .map(({ id, packId, priceCents, originalPriceCents, discount, stockCount, supplyMultiplier, upgradeLevel, equippedCount, fromPlayer, rotatingStock, escrow, awakenedGear }) => ({
             id,
             packId,
             priceCents,
@@ -3700,6 +3713,7 @@ export function createWorkshopEngine({
             rotatingStock,
             draft: escrow?.draft,
             condition: escrow?.condition,
+            awakenedGear: awakenedGear ?? undefined,
           }))
         const merchantResetsAt = merchantNextResetAt(now)
         const marketLog = storage.listMarketLog ? await storage.listMarketLog() : []
@@ -3798,6 +3812,12 @@ export function createWorkshopEngine({
             draft: { ...card.draft, hero: nextHero, player: '' },
           }]))
           result.cardName = nextHero.name
+        } else if (listing.awakenedGear) {
+          const aw = listing.awakenedGear
+          const existing = sanitizeAwakenedGearList(profile.awakenedGear)
+          if (existing.some((entry) => entry.id === aw.id)) return { status: 409 }
+          next.awakenedGear = [...existing, { ...aw, merchantResold: true, merchantPaidCents: listing.priceCents }]
+          result.cardName = allConsumables.find((item) => item.id === aw.itemId)?.label
         } else {
           next.gearStock = addGear(profile.gearStock, [listing.packId])
           next.merchantGearBought = { ...(profile.merchantGearBought ?? {}), [listing.packId]: listing.priceCents }
@@ -3960,6 +3980,14 @@ export function createWorkshopEngine({
             escrow: { ...escrowed, hero: escrowedHero, draft: { ...escrowed.draft, hero: escrowedHero } },
           }
           result.cardName = card.hero.name
+        } else if (input.awakenedId) {
+          const existingAw = sanitizeAwakenedGearList(profile.awakenedGear)
+          const awCard = existingAw.find((entry) => entry.id === input.awakenedId)
+          const item = awCard ? allConsumables.find((entry) => entry.id === awCard.itemId) : null
+          if (!awCard || !item) return { status: 409 }
+          next.awakenedGear = existingAw.filter((entry) => entry.id !== awCard.id)
+          listingToAdd = { ...base, packId: item.id, awakenedGear: awCard }
+          result.cardName = `✨ ${item.label}`
         } else if (input.itemId) {
           const item = allConsumables.find((entry) => entry.id === input.itemId)
           if (!item || !(profile.gearStock?.[item.id] > 0)) return { status: 409 }
@@ -3994,11 +4022,13 @@ export function createWorkshopEngine({
             lastPaidCents,
             hero: listingToAdd.escrow?.hero,
             draft: listingToAdd.escrow?.draft,
+            awakenedGear: listingToAdd.awakenedGear,
             itemTierFn: itemTierOf,
           })
           const cardBonus = merchantCardBonusValues({
             hero: listingToAdd.escrow?.hero,
             draft: listingToAdd.escrow?.draft,
+            awakenedGear: listingToAdd.awakenedGear,
             itemTierFn: itemTierOf,
           })
           const merchantEscrow = listingToAdd.escrow
@@ -5767,17 +5797,213 @@ export function createWorkshopEngine({
       return respond(privateData(next))
     }
 
+    if (method === 'POST' && query.has('awaken_gear')) {
+      if (!isKey(key)) return { status: 400, body: { error: 'Virheellinen profiili.' } }
+      const kind = input?.kind === 'reroll' ? 'reroll' : 'awaken'
+      const profile = await getProfile(key)
+      const existingAw = sanitizeAwakenedGearList(profile.awakenedGear)
+      const cents = Math.round((profile.gold ?? 0) * 100)
+
+      if (kind === 'awaken') {
+        const item = allConsumables.find((entry) => entry.id === input?.itemId)
+        if (!item || !hasHiddenStats(item)) {
+          return { status: 400, body: { error: 'Tällä kortilla ei ole herätettäviä piilostatseja.' } }
+        }
+        const rules = gearAwakenRules(item, false)
+        const owned = Number(profile.gearStock?.[item.id] ?? 0)
+        if (owned < rules.totalRequiredOnAwaken) {
+          return {
+            status: 409,
+            body: {
+              error: `Tarvitset vähintään ${rules.totalRequiredOnAwaken} kpl korttia ${item.label} (1 pohjakortti + ${rules.sacrificeCopies} uhrattavaa).`,
+            },
+          }
+        }
+        const costCents = Math.round(rules.costCoins * 100)
+        if (cents < costCents) {
+          return { status: 409, body: { error: `Ei tarpeeksi kultaa (vaatii ${rules.costCoins.toFixed(2).replace('.', ',')} kultaa).` } }
+        }
+        const submittedChance = Number(input?.lockedChance)
+        const chance = Number.isFinite(submittedChance)
+          ? Math.max(rules.minChance, Math.min(rules.maxChance, Math.round(submittedChance)))
+          : rules.baseChance
+        const succeeded = Math.random() * 100 < chance
+
+        // Consume gold + sacrifice copies; on success also consume the base copy to mint the individual awakened gear card!
+        const copiesConsumed = succeeded ? rules.totalRequiredOnAwaken : rules.sacrificeCopies
+        const nextGearStock = {
+          ...(profile.gearStock ?? {}),
+          [item.id]: Math.max(0, owned - copiesConsumed),
+        }
+        let mintedCard = null
+        let nextAwakened = existingAw
+        if (succeeded) {
+          const rolled = rollGearHiddenStats(item, null)
+          mintedCard = {
+            id: `ag_${nextId()}`,
+            itemId: item.id,
+            hiddenStats: rolled.hiddenStats,
+            qualityPct: rolled.qualityPct,
+            isMaxed: rolled.isMaxed,
+            rerolls: 0,
+            createdAt: now,
+          }
+          nextAwakened = [mintedCard, ...existingAw]
+        }
+        const statSummary = mintedCard
+          ? itemHiddenStatSpec(item)
+            .map((s) => `${s.label} +${mintedCard.hiddenStats[s.key]}${s.suffix}`)
+            .join(', ')
+          : ''
+        const nextProfile = appendActivity({
+          ...profile,
+          gold: roundGold((cents - costCents) / 100),
+          gearStock: nextGearStock,
+          awakenedGear: nextAwakened,
+        }, {
+          category: 'shop',
+          icon: succeeded ? '✨' : '💨',
+          title: succeeded ? `Piilostatsi herätetty: ${item.label}` : `Piilostatsin herätys epäonnistui: ${item.label}`,
+          detail: succeeded
+            ? `${statSummary} (${mintedCard.qualityPct} % · ${chance} % mahd.)`
+            : `Uhrikortit (${rules.sacrificeCopies} kpl) ja ${formatCentsFi(costCents)} kuluivat (${chance} % mahd.)`,
+        }, now)
+        await storage.setProfile(key, nextProfile)
+        return respond({
+          ...privateData(nextProfile),
+          awakenResult: {
+            kind: 'awaken',
+            succeeded,
+            itemId: item.id,
+            itemLabel: item.label,
+            chance,
+            cost: rules.costCoins,
+            copiesConsumed,
+            card: mintedCard,
+          },
+        })
+      }
+
+      // kind === 'reroll': improve an existing awakened gear card toward max!
+      const target = existingAw.find((entry) => entry.id === input?.awakenedId)
+      const item = target ? allConsumables.find((entry) => entry.id === target.itemId) : null
+      if (!target || !item) {
+        return { status: 409, body: { error: 'Herätettyä korttia ei löytynyt.' } }
+      }
+      if (target.isMaxed) {
+        return { status: 409, body: { error: 'Tämän kortin kaikki piilostatsit ovat jo maksimissa!' } }
+      }
+      const rules = gearAwakenRules(item, true)
+      const owned = Number(profile.gearStock?.[item.id] ?? 0)
+      if (owned < rules.sacrificeCopies) {
+        return {
+          status: 409,
+          body: { error: `Parantamiseen tarvitaan ${rules.sacrificeCopies} kpl peruskorttia ${item.label} varastosta.` },
+        }
+      }
+      const costCents = Math.round(rules.costCoins * 100)
+      if (cents < costCents) {
+        return { status: 409, body: { error: `Ei tarpeeksi kultaa (vaatii ${rules.costCoins.toFixed(2).replace('.', ',')} kultaa).` } }
+      }
+      const submittedChance = Number(input?.lockedChance)
+      const chance = Number.isFinite(submittedChance)
+        ? Math.max(rules.minChance, Math.min(rules.maxChance, Math.round(submittedChance)))
+        : rules.baseChance
+      const succeeded = Math.random() * 100 < chance
+
+      const nextGearStock = {
+        ...(profile.gearStock ?? {}),
+        [item.id]: Math.max(0, owned - rules.sacrificeCopies),
+      }
+      const prevStats = { ...target.hiddenStats }
+      let updatedCard = target
+      if (succeeded) {
+        const rolled = rollGearHiddenStats(item, target.hiddenStats)
+        updatedCard = {
+          ...target,
+          hiddenStats: rolled.hiddenStats,
+          qualityPct: rolled.qualityPct,
+          isMaxed: rolled.isMaxed,
+          rerolls: (target.rerolls ?? 0) + 1,
+        }
+      }
+      const nextAwakened = existingAw.map((entry) => (entry.id === target.id ? updatedCard : entry))
+      const statSummary = itemHiddenStatSpec(item)
+        .map((s) => `${s.label} +${updatedCard.hiddenStats[s.key]}${s.suffix}`)
+        .join(', ')
+      const nextProfile = appendActivity({
+        ...profile,
+        gold: roundGold((cents - costCents) / 100),
+        gearStock: nextGearStock,
+        awakenedGear: nextAwakened,
+      }, {
+        category: 'shop',
+        icon: succeeded ? '🌟' : '💨',
+        title: succeeded ? `Piilostatsia parannettu: ${item.label}` : `Piilostatsin parannus epäonnistui: ${item.label}`,
+        detail: succeeded
+          ? `${statSummary} (${updatedCard.qualityPct} % · ${chance} % mahd.)`
+          : `Kortti säilyi ennallaan, ${rules.sacrificeCopies} uhrattua kopiota ja ${formatCentsFi(costCents)} kuluivat.`,
+      }, now)
+      await storage.setProfile(key, nextProfile)
+      return respond({
+        ...privateData(nextProfile),
+        awakenResult: {
+          kind: 'reroll',
+          succeeded,
+          itemId: item.id,
+          itemLabel: item.label,
+          chance,
+          cost: rules.costCoins,
+          copiesConsumed: rules.sacrificeCopies,
+          prevStats,
+          card: updatedCard,
+        },
+      })
+    }
+
     if (method === 'POST' && query.has('equipStock')) {
       if (!isKey(key)) return { status: 400 }
       const profile = await getProfile(key)
       const row = selected(profile)
+      if (!row || row.hero.id !== input.active || row.condition.generation !== input.generation) return { status: 409 }
+
+      // Equip an individual awakened gear instance (attaching its rolled hiddenStats to the hero slot!)
+      if (typeof input.awakenedId === 'string' && input.awakenedId) {
+        const existingAw = sanitizeAwakenedGearList(profile.awakenedGear)
+        const awCard = existingAw.find((entry) => entry.id === input.awakenedId)
+        const item = awCard ? allConsumables.find((entry) => entry.id === awCard.itemId) : null
+        if (!awCard || !item) return { status: 409 }
+        const slotKey = item.slot === 'weapon' ? 'weapon' : item.slot
+        const nextAwMods = { ...(row.draft.awakenedMods ?? {}), [slotKey]: { ...awCard.hiddenStats } }
+        const draft = readDraft({
+          ...row.draft,
+          ...(item.slot === 'weapon' ? { weapon: item.id } : { parts: { ...row.draft.parts, [item.slot]: item.id } }),
+          awakenedMods: nextAwMods,
+        }, row.hero)
+        if (!draft || (item.slot === 'weapon' ? draft.weapon : draft.parts[item.slot]) !== item.id) return { status: 409 }
+        const next = {
+          ...withCard(profile, draft, row.condition),
+          awakenedGear: existingAw.filter((entry) => entry.id !== awCard.id),
+        }
+        await storage.setProfile(key, next)
+        return respond(privateData(next))
+      }
+
       const item = allConsumables.find((entry) => entry.id === input.itemId)
-      if (!item || !row || row.hero.id !== input.active || row.condition.generation !== input.generation) return { status: 409 }
+      if (!item) return { status: 409 }
+      const slotKey = item.slot === 'weapon' ? 'weapon' : item.slot
       const current = item.slot === 'weapon' ? row.draft.weapon : row.draft.parts[item.slot]
-      if (current === item.id) return respond(privateData(profile))
+      const currentHasAwakened = Boolean(row.draft.awakenedMods?.[slotKey])
+      if (current === item.id && !currentHasAwakened) return respond(privateData(profile))
       if (!(profile.gearStock?.[item.id] > 0)) return { status: 409 }
-      const draft = readDraft({ ...row.draft, ...(item.slot === 'weapon' ? { weapon: item.id } : { parts: { ...row.draft.parts, [item.slot]: item.id } }) }, row.hero)
-      if ((item.slot === 'weapon' ? draft.weapon : draft.parts[item.slot]) !== item.id) return { status: 409 }
+      const nextAwMods = { ...(row.draft.awakenedMods ?? {}) }
+      delete nextAwMods[slotKey]
+      const draft = readDraft({
+        ...row.draft,
+        ...(item.slot === 'weapon' ? { weapon: item.id } : { parts: { ...row.draft.parts, [item.slot]: item.id } }),
+        awakenedMods: nextAwMods,
+      }, row.hero)
+      if (!draft || (item.slot === 'weapon' ? draft.weapon : draft.parts[item.slot]) !== item.id) return { status: 409 }
       const next = { ...withCard(profile, draft, row.condition), gearStock: { ...profile.gearStock, [item.id]: profile.gearStock[item.id] - 1 } }
       await storage.setProfile(key, next)
       return respond(privateData(next))

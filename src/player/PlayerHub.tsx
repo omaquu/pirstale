@@ -654,6 +654,7 @@ export default function PlayerHub() {
               marketLog={state?.marketLog ?? []}
               heroes={state?.heroes}
               gearStock={state?.gearStock ?? {}}
+              awakenedGear={state?.awakenedGear ?? []}
               inventory={inventory}
               packs={state?.packs ?? 0}
               active={state?.ownDraft?.hero?.id}
@@ -813,6 +814,7 @@ export default function PlayerHub() {
           merchantStockCounts={state?.merchantStockCounts ?? {}}
           merchantGearBought={state?.merchantGearBought ?? {}}
           gearStock={state?.gearStock ?? {}}
+          awakenedGear={state?.awakenedGear ?? []}
           heroes={state?.heroes}
         />
       )}

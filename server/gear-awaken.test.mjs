@@ -1,0 +1,168 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import crypto from 'node:crypto'
+import {
+  allConsumables,
+  cardStats,
+  freshCondition,
+  gearAwakenRules,
+  itemHiddenStatSpec,
+  itemTier,
+  rollGearHiddenStats,
+  starterDraft,
+} from '../src/cards/equipment.mjs'
+import { createWorkshopEngine, makeInitialTableState, normalizeProfile } from './workshop-core.mjs'
+import { createEconomyLedger } from './economy-ledger.mjs'
+
+test('hidden stats are locked (0%) when unawakened and roll within [min, max] ranges (e.g. 5–15% for 15% max)', () => {
+  const sapphire = allConsumables.find((c) => c.label === 'Sinivalolasit')
+  assert.ok(sapphire, 'Sinivalolasit must exist')
+  const specs = itemHiddenStatSpec(sapphire)
+  const rf = specs.find((s) => s.key === 'rarityFind')
+  const dg = specs.find((s) => s.key === 'dodge')
+  assert.ok(rf && rf.min === 5 && rf.max === 15, `Sinivalolasit rarityFind should be 5–15%, got ${rf?.min}–${rf?.max}`)
+  assert.ok(dg && dg.min === 1 && dg.max === 3, `Sinivalolasit dodge should be 1–3%, got ${dg?.min}–${dg?.max}`)
+
+  const baseHero = { id: 'h-test', name: 'Sointu', tier: 2, affinity: 'Taikuri', packId: 'usvavala' }
+  const bareStats = cardStats({ ...starterDraft, hero: baseHero })
+  const unawakenedStats = cardStats({ ...starterDraft, hero: baseHero, parts: { ...starterDraft.parts, glasses: sapphire.id } })
+  assert.equal(unawakenedStats.rarityFind, bareStats.rarityFind, 'Unawakened glasses must NOT grant rarityFind')
+  assert.equal(unawakenedStats.dodge, bareStats.dodge, 'Unawakened glasses must NOT grant dodge')
+
+  const awakenedStats = cardStats({
+    ...starterDraft,
+    hero: baseHero,
+    parts: { ...starterDraft.parts, glasses: sapphire.id },
+    awakenedMods: { glasses: { rarityFind: 12, dodge: 2 } },
+  })
+  assert.equal(awakenedStats.rarityFind, bareStats.rarityFind + 12)
+  assert.equal(awakenedStats.dodge, bareStats.dodge + 2)
+
+  // Rarity-scaled sacrifice counts and chances: Common needs more copies & lower chance than Rare/Epic/Unique
+  const rCommon = gearAwakenRules('common')
+  const rUncommon = gearAwakenRules('uncommon')
+  const rRare = gearAwakenRules('rare')
+  const rUnique = gearAwakenRules('unique')
+  assert.ok(rCommon.sacrificeCopies > rUncommon.sacrificeCopies)
+  assert.ok(rUncommon.sacrificeCopies > rRare.sacrificeCopies)
+  assert.equal(rUnique.sacrificeCopies, 0)
+  assert.ok(rCommon.baseChance < rRare.baseChance && rRare.baseChance < rUnique.baseChance)
+
+  // Reroll never downgrades and always improves at least one non-maxed stat
+  const lowRoll = { rarityFind: 5, dodge: 1 }
+  const improved = rollGearHiddenStats(sapphire, lowRoll, () => 0)
+  assert.ok(improved.hiddenStats.rarityFind >= 5 && improved.hiddenStats.dodge >= 1)
+  assert.ok(improved.hiddenStats.rarityFind > 5 || improved.hiddenStats.dodge > 1, 'Reroll must improve at least one stat')
+})
+
+test('server ?awaken_gear=1 awakens, improves, equips, sells to Mirella, and auctions individual awakened gear cards', async (t) => {
+  const sapphire = allConsumables.find((c) => c.label === 'Sinivalolasit')
+  assert.ok(sapphire)
+  const p1 = crypto.randomUUID()
+  const p2 = crypto.randomUUID()
+  const hero = { id: 'usva-sointu', name: 'Sointu', tier: 2, affinity: 'Taikuri', packId: 'usvavala' }
+  let table = makeInitialTableState()
+  let ledger = new Map([
+    [p1, normalizeProfile({
+      player: 'Seppä',
+      gold: 50,
+      active: hero.id,
+      heroes: [{ hero, draft: { ...starterDraft, player: 'Seppä', hero }, condition: { ...freshCondition } }],
+      gearStock: { [sapphire.id]: 6 },
+    })],
+    [p2, normalizeProfile({ player: 'Ostaja', gold: 50 })],
+  ])
+  const engine = createWorkshopEngine({
+    storage: {
+      ...createEconomyLedger(() => ledger, (next) => { ledger = next }),
+      getTable: async () => table,
+      setTable: async (v) => { table = v },
+      getProfile: async (id) => ledger.get(id),
+      setProfile: async (id, v) => { ledger.set(id, v) },
+    },
+  })
+  const req = (method, query, input) => engine.handleRequest({ method, query: new URLSearchParams(query), input })
+
+  // 1) Awaken Sinivalolasit (Rare: requires 1 base + 1 sacrifice = 2 copies) with low roll (min values)
+  let randomVal = 0.0
+  t.mock.method(Math, 'random', () => randomVal)
+
+  const awRes = await req('POST', 'awaken_gear=1', { profile: p1, kind: 'awaken', itemId: sapphire.id, lockedChance: 78 })
+  assert.equal(awRes.status, 200)
+  assert.equal(awRes.body.awakenResult.succeeded, true)
+  const minted = awRes.body.awakenResult.card
+  assert.ok(minted && minted.id.startsWith('ag_'))
+  assert.equal(awRes.body.gearStock[sapphire.id], 4)
+  assert.equal(awRes.body.awakenedGear.length, 1)
+  assert.equal(minted.hiddenStats.rarityFind, 5)
+  assert.equal(minted.hiddenStats.dodge, 1)
+
+  // 2) Improve (reroll) that awakened card toward max (consumes 1 sacrifice copy -> 3 left)
+  // First call checks chance (< 0.82), next two roll dodge & rarityFind to max (0.99)
+  let rerollCall = 0
+  t.mock.method(Math, 'random', () => (rerollCall++ === 0 ? 0.01 : 0.99))
+  const rrRes = await req('POST', 'awaken_gear=1', { profile: p1, kind: 'reroll', awakenedId: minted.id, lockedChance: 82 })
+  assert.equal(rrRes.status, 200)
+  assert.equal(rrRes.body.awakenResult.succeeded, true)
+  const improved = rrRes.body.awakenResult.card
+  assert.equal(improved.hiddenStats.rarityFind, 15)
+  assert.equal(improved.hiddenStats.dodge, 3)
+  assert.equal(improved.isMaxed, true)
+  assert.equal(rrRes.body.gearStock[sapphire.id], 3)
+
+  // 3) Equip the awakened card onto the hero via ?equipStock=1 with awakenedId
+  const eqRes = await req('POST', 'equipStock=1', {
+    profile: p1,
+    active: hero.id,
+    generation: freshCondition.generation,
+    awakenedId: minted.id,
+  })
+  assert.equal(eqRes.status, 200)
+  assert.equal(eqRes.body.awakenedGear.length, 0)
+  assert.equal(eqRes.body.ownDraft.parts.glasses, sapphire.id)
+  assert.deepEqual(eqRes.body.ownDraft.awakenedMods.glasses, { rarityFind: 15, dodge: 3 })
+  const eqStats = cardStats(eqRes.body.ownDraft)
+  assert.equal(eqStats.rarityFind, 15)
+
+  // 4) Awaken a second copy and list it on the Auction House -> p2 buys it and receives exact awakened card!
+  randomVal = 0.5
+  t.mock.method(Math, 'random', () => randomVal)
+  const aw2 = await req('POST', 'awaken_gear=1', { profile: p1, kind: 'awaken', itemId: sapphire.id, lockedChance: 78 })
+  assert.equal(aw2.status, 200)
+  const minted2 = aw2.body.awakenResult.card
+  assert.ok(minted2)
+  const listRes = await req('POST', 'economy=1', {
+    profile: p1,
+    action: crypto.randomUUID(),
+    kind: 'list',
+    awakenedId: minted2.id,
+    mode: 'buy_now',
+    priceCents: 1200,
+    durationDays: 365,
+  })
+  assert.equal(listRes.status, 200)
+  const market = (await req('GET', `market=1&profile=${p2}`)).body
+  const listing = market.marketListings.find((l) => l.awakenedGear?.id === minted2.id)
+  assert.ok(listing, 'Awakened gear listing must appear on Auction House with awakenedGear data')
+  const buyRes = await req('POST', 'economy=1', {
+    profile: p2,
+    action: crypto.randomUUID(),
+    kind: 'buy',
+    listingId: listing.id,
+    expectedPriceCents: listing.priceCents,
+  })
+  assert.equal(buyRes.status, 200)
+  assert.equal(buyRes.body.awakenedGear.length, 1)
+  assert.deepEqual(buyRes.body.awakenedGear[0].hiddenStats, minted2.hiddenStats)
+
+  // 5) Selling awakened gear to Mirella pays significantly more than unawakened same-tier gear
+  const sellAw = await req('POST', 'economy=1', {
+    profile: p2,
+    action: crypto.randomUUID(),
+    kind: 'sell',
+    awakenedId: minted2.id,
+  })
+  assert.equal(sellAw.status, 200)
+  assert.ok(sellAw.body.economyResult.goldWon > 3.2, `Awakened rare sell payout (${sellAw.body.economyResult.goldWon}) should exceed unawakened rare (3.2g)`)
+  assert.equal(itemTier(sapphire.id).tier, 'rare')
+})

@@ -48,7 +48,7 @@ export const equipment = {
   ],
 }
 
-/** @typedef {{ player: string, parts: Record<Slot, string | null>, weapon: string | null, background: string, hero?:typeof starterHero, appearance?:import('./appearance.mjs').Appearance }} Draft */
+/** @typedef {{ player: string, parts: Record<Slot, string | null>, weapon: string | null, background: string, hero?:typeof starterHero, appearance?:import('./appearance.mjs').Appearance, awakenedMods?: Record<string, Record<string, number>> }} Draft */
 /** @type {Slot[]} */
 export const slots = ['clothing', 'glasses', 'ears', 'tail', 'wings']
 
@@ -347,13 +347,225 @@ export function hasUltimateForTier(tier = 0) {
   return Number(tier ?? 0) >= 3
 }
 
+export const HIDDEN_STAT_META = [
+  { key: 'dodge', label: 'Väistö', suffix: '%' },
+  { key: 'rarityFind', label: 'Harvinaisuuslöytö', suffix: '%' },
+  { key: 'lootLuck', label: 'Saalisonni', suffix: '%' },
+  { key: 'doubleAttack', label: 'Tuplaisku', suffix: '%' },
+  { key: 'shieldGrant', label: 'Aloituskilpi', suffix: '' },
+]
+
+/**
+ * Returns the hidden-stat roll specifications ({ key, label, suffix, min, max }) for a weapon/equipment card.
+ * Example: max 15% -> range 5–15%; max 3% -> range 1–3%.
+ * @param {string | Record<string, any> | null | undefined} itemOrId
+ */
+export function itemHiddenStatSpec(itemOrId) {
+  const item = typeof itemOrId === 'string'
+    ? allConsumables.find((c) => c.id === itemOrId)
+    : itemOrId
+  if (!item || typeof item !== 'object') return []
+  const out = []
+  for (const meta of HIDDEN_STAT_META) {
+    const rawMax = Math.round(Number(item[meta.key] ?? 0))
+    if (rawMax > 0) {
+      const min = Math.max(1, Math.round(rawMax * 0.35))
+      out.push({ ...meta, min, max: rawMax })
+    }
+  }
+  return out
+}
+
+/** @param {string | Record<string, any> | null | undefined} itemOrId */
+export function hasHiddenStats(itemOrId) {
+  return itemHiddenStatSpec(itemOrId).length > 0
+}
+
+/**
+ * Rarity-scaled awakening / reroll rules:
+ * - Common requires 3 duplicate sacrifice copies and has lower base chance (30–54%).
+ * - Uncommon requires 2 copies (42–66%).
+ * - Rare / Epic / Legendary require 1 copy with progressively higher chance.
+ * - Unique requires 0 duplicate copies (since only 1 Unique exists!) and costs gold only (82–98%).
+ * @param {string | number | Record<string, any>} tierOrItem
+ * @param {boolean} [isReroll]
+ */
+export function gearAwakenRules(tierOrItem, isReroll = false) {
+  let rank = 0
+  if (typeof tierOrItem === 'number') {
+    rank = Math.max(0, Math.min(5, Math.floor(tierOrItem)))
+  } else {
+    const id = typeof tierOrItem === 'string'
+      ? (tiers.some((t) => t.id === tierOrItem) ? tierOrItem : itemTier(tierOrItem).tier)
+      : (tierOrItem?.id ? itemTier(tierOrItem.id).tier : 'common')
+    rank = Math.max(0, tiers.findIndex((t) => t.id === id))
+  }
+  const table = [
+    { sacrificeCopies: 3, costCoins: 0.5, baseChance: 42, spread: 12 }, // Common
+    { sacrificeCopies: 2, costCoins: 1.0, baseChance: 54, spread: 12 }, // Uncommon
+    { sacrificeCopies: 1, costCoins: 1.5, baseChance: 66, spread: 12 }, // Rare
+    { sacrificeCopies: 1, costCoins: 2.0, baseChance: 76, spread: 10 }, // Epic
+    { sacrificeCopies: 1, costCoins: 3.0, baseChance: 84, spread: 8 },  // Legendary
+    { sacrificeCopies: 0, costCoins: 5.0, baseChance: 90, spread: 8 },  // Unique
+  ]
+  const row = table[rank] ?? table[0]
+  const baseChance = isReroll ? Math.min(94, row.baseChance + 4) : row.baseChance
+  const minChance = Math.max(10, baseChance - row.spread)
+  const maxChance = Math.min(98, baseChance + row.spread)
+  return {
+    rank,
+    sacrificeCopies: row.sacrificeCopies,
+    totalRequiredOnAwaken: 1 + row.sacrificeCopies,
+    costCoins: row.costCoins,
+    baseChance,
+    minChance,
+    maxChance,
+    spread: row.spread,
+  }
+}
+
+/**
+ * Compute quality % (0–100) and whether all hidden stats on an item are at max.
+ * @param {string | Record<string, any>} itemOrId
+ * @param {Record<string, number> | null | undefined} stats
+ */
+export function gearHiddenQuality(itemOrId, stats) {
+  const specs = itemHiddenStatSpec(itemOrId)
+  if (!specs.length || !stats || typeof stats !== 'object') return { qualityPct: 0, isMaxed: false }
+  let sumNorm = 0
+  let maxed = true
+  for (const spec of specs) {
+    const val = Math.max(spec.min, Math.min(spec.max, Math.round(Number(stats[spec.key] ?? spec.min))))
+    if (val < spec.max) maxed = false
+    const span = Math.max(1, spec.max - spec.min)
+    sumNorm += spec.max === spec.min ? 1 : (val - spec.min) / span
+  }
+  return { qualityPct: Math.round((sumNorm / specs.length) * 100), isMaxed: maxed }
+}
+
+/**
+ * Roll hidden stat values within each stat's [min, max] range.
+ * When `prevStats` is provided (reroll/improve), keeps Math.max(prev, rolled) per stat
+ * and guarantees at least +1 improvement on one non-maxed stat so every successful improvement feels rewarding!
+ * @param {string | Record<string, any>} itemOrId
+ * @param {Record<string, number> | null} [prevStats]
+ * @param {() => number} [rng]
+ */
+export function rollGearHiddenStats(itemOrId, prevStats = null, rng = Math.random) {
+  const specs = itemHiddenStatSpec(itemOrId)
+  /** @type {Record<string, number>} */
+  const next = {}
+  let improved = false
+  for (const spec of specs) {
+    const span = spec.max - spec.min + 1
+    const rolled = spec.min + Math.floor(Math.max(0, Math.min(0.999999, rng())) * span)
+    const prev = prevStats && Number.isFinite(Number(prevStats[spec.key])) ? Math.round(Number(prevStats[spec.key])) : 0
+    const val = prevStats ? Math.max(prev, rolled) : rolled
+    if (prevStats && val > prev) improved = true
+    next[spec.key] = Math.max(spec.min, Math.min(spec.max, val))
+  }
+  if (prevStats && !improved) {
+    const upgradable = specs.filter((spec) => (next[spec.key] ?? spec.min) < spec.max)
+    if (upgradable.length > 0) {
+      const pick = upgradable[Math.floor(Math.max(0, Math.min(0.999999, rng())) * upgradable.length)]
+      next[pick.key] = Math.min(pick.max, (next[pick.key] ?? pick.min) + 1)
+    }
+  }
+  const { qualityPct, isMaxed } = gearHiddenQuality(itemOrId, next)
+  return { hiddenStats: next, qualityPct, isMaxed }
+}
+
+/**
+ * Sanitize hidden stat values against an item's canonical [min, max] specification.
+ * @param {string} itemId
+ * @param {any} raw
+ */
+export function sanitizeItemHiddenStats(itemId, raw) {
+  if (!raw || typeof raw !== 'object') return null
+  const specs = itemHiddenStatSpec(itemId)
+  if (!specs.length) return null
+  /** @type {Record<string, number>} */
+  const out = {}
+  let count = 0
+  for (const spec of specs) {
+    const n = Math.round(Number(raw[spec.key]))
+    if (Number.isFinite(n) && n > 0) {
+      out[spec.key] = Math.max(spec.min, Math.min(spec.max, n))
+      count++
+    }
+  }
+  return count > 0 ? out : null
+}
+
+/**
+ * Sanitize per-slot awakenedMods attached to a hero Draft.
+ * @param {any} raw
+ * @param {string | null} weaponId
+ * @param {Record<string, string | null>} parts
+ */
+export function sanitizeDraftAwakenedMods(raw, weaponId, parts) {
+  if (!raw || typeof raw !== 'object') return undefined
+  /** @type {Record<string, Record<string, number>>} */
+  const out = {}
+  let count = 0
+  if (weaponId && raw.weapon) {
+    const clean = sanitizeItemHiddenStats(weaponId, raw.weapon)
+    if (clean) {
+      out.weapon = clean
+      count++
+    }
+  }
+  for (const slot of slots) {
+    const id = parts?.[slot]
+    if (id && raw[slot]) {
+      const clean = sanitizeItemHiddenStats(id, raw[slot])
+      if (clean) {
+        out[slot] = clean
+        count++
+      }
+    }
+  }
+  return count > 0 ? out : undefined
+}
+
+/**
+ * Sanitize a player's loose awakened gear card instances.
+ * @param {any} rawList
+ */
+export function sanitizeAwakenedGearList(rawList) {
+  if (!Array.isArray(rawList)) return []
+  const out = []
+  const seen = new Set()
+  for (const entry of rawList) {
+    if (!entry || typeof entry !== 'object') continue
+    const id = typeof entry.id === 'string' && entry.id.trim() ? entry.id.trim() : ''
+    const itemId = typeof entry.itemId === 'string' ? entry.itemId : ''
+    if (!id || !itemId || seen.has(id)) continue
+    const cleanStats = sanitizeItemHiddenStats(itemId, entry.hiddenStats)
+    if (!cleanStats) continue
+    seen.add(id)
+    const { qualityPct, isMaxed } = gearHiddenQuality(itemId, cleanStats)
+    out.push({
+      id,
+      itemId,
+      hiddenStats: cleanStats,
+      qualityPct,
+      isMaxed,
+      rerolls: Math.max(0, Math.floor(Number(entry.rerolls ?? 0) || 0)),
+      createdAt: Number(entry.createdAt ?? 0) || 0,
+    })
+  }
+  return out
+}
+
 /** @param {Draft} draft */
 export function enforceDraftLimits(draft) {
   const parts = { ...starterDraft.parts }
   for (const slot of slots) {
     if (canEquipSlot(slot, draft.hero)) parts[slot] = draft.parts?.[slot] ?? null
   }
-  return { ...draft, parts }
+  const awakenedMods = sanitizeDraftAwakenedMods(draft.awakenedMods, draft.weapon ?? null, parts)
+  return { ...draft, parts, ...(awakenedMods ? { awakenedMods } : { awakenedMods: undefined }) }
 }
 
 /** Return a fresh draft containing only the player's name and valid equipment IDs.
@@ -375,7 +587,16 @@ export function readDraft(value, hero = value?.hero ?? starterHero) {
   const background = value.background ?? starterDraft.background
   if (!backgrounds.some((entry) => entry.id === background)) return null
   const appearance = readAppearance(value.appearance)
-  return { player, parts, weapon, background, hero, ...(appearance ? { appearance } : {}) }
+  const awakenedMods = sanitizeDraftAwakenedMods(value.awakenedMods, weapon, parts)
+  return {
+    player,
+    parts,
+    weapon,
+    background,
+    hero,
+    ...(appearance ? { appearance } : {}),
+    ...(awakenedMods ? { awakenedMods } : {}),
+  }
 }
 
 export const backgrounds = [
@@ -452,23 +673,27 @@ export function cardStats(draft, rules = getCatalogRules()) {
   const affinity = new Map(weapon ? [[weapon.element, 2]] : [])
   const mods = heroBonuses(draft.hero)
   const syn = roleSynergyBonus(draft.hero, weapon?.role ?? '')
+  const awWeapon = draft.awakenedMods?.weapon ?? null
   let attack = 10 + mods.attack + syn.attack + (weapon?.attack ?? 0)
   let shield = 3 + mods.shield + syn.shield + (weapon?.shield ?? 0)
-  let doubleAttack = (mods.doubleAttack ?? 0) + (weapon?.doubleAttack ?? 0)
-  let lootLuck = (mods.lootLuck ?? 0) + (weapon?.lootLuck ?? 0)
-  let rarityFind = (mods.rarityFind ?? 0) + (weapon?.rarityFind ?? 0)
-  let startShield = weapon?.shieldGrant ?? 0
-  let dodge = 4 + (weapon?.dodge ?? 0)
+  // Hidden stats (dodge, rarityFind, lootLuck, doubleAttack, shieldGrant) on weapons & equipment
+  // stay LOCKED (0%) until awakened in Korttipaja, after which their exact rolled values apply!
+  let doubleAttack = (mods.doubleAttack ?? 0) + (awWeapon?.doubleAttack ?? 0)
+  let lootLuck = (mods.lootLuck ?? 0) + (awWeapon?.lootLuck ?? 0)
+  let rarityFind = (mods.rarityFind ?? 0) + (awWeapon?.rarityFind ?? 0)
+  let startShield = awWeapon?.shieldGrant ?? 0
+  let dodge = 4 + (awWeapon?.dodge ?? 0)
   for (const slot of slots) {
     const item = equipment[slot].find((item) => item.id === draft.parts[slot])
     if (!item) continue
+    const awSlot = draft.awakenedMods?.[slot] ?? null
     attack += item.attack
     shield += item.shield
-    doubleAttack += item.doubleAttack ?? 0
-    lootLuck += item.lootLuck ?? 0
-    rarityFind += item.rarityFind ?? 0
-    startShield += item.shieldGrant ?? 0
-    dodge += item.dodge ?? 0
+    doubleAttack += awSlot?.doubleAttack ?? 0
+    lootLuck += awSlot?.lootLuck ?? 0
+    rarityFind += awSlot?.rarityFind ?? 0
+    startShield += awSlot?.shieldGrant ?? 0
+    dodge += awSlot?.dodge ?? 0
     const strength = item.element === 'shadow' ? 1 : 4
     affinity.set(item.element, (affinity.get(item.element) ?? 0) + strength)
   }

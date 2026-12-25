@@ -33,6 +33,7 @@ export type AttachedCardItem = {
   shield: number
   summary: string
   lore?: string
+  awakenedStats?: Partial<Record<'dodge' | 'rarityFind' | 'lootLuck' | 'doubleAttack' | 'shieldGrant', number>> | null
 }
 
 function placement(rect: typeof imageWindow, bounds = { x: 0, y: 0, ...faceSize }): CSSProperties {
@@ -251,7 +252,7 @@ export function HeroCard({
         <div className="single-slot-popover" role="tooltip">
           {realEquipItem && activePreviewItem ? (
             <div className="collectible item-card single-real-equip-card" {...equipmentCardPrint(realEquipItem)}>
-              <EquipmentCardFace item={realEquipItem} state={activePreviewItem.slotLabel} />
+              <EquipmentCardFace item={realEquipItem} state={activePreviewItem.slotLabel} awakenedStats={activePreviewItem.awakenedStats} />
             </div>
           ) : activePreviewItem ? (
             <div
@@ -563,7 +564,7 @@ export function MiniHeroCard({
         <div className="single-slot-popover mini-slot-popover" role="tooltip">
           {realEquipItem && activePreviewItem ? (
             <div className="collectible item-card single-real-equip-card" {...equipmentCardPrint(realEquipItem)}>
-              <EquipmentCardFace item={realEquipItem} state={activePreviewItem.slotLabel} />
+              <EquipmentCardFace item={realEquipItem} state={activePreviewItem.slotLabel} awakenedStats={activePreviewItem.awakenedStats} />
             </div>
           ) : activePreviewItem ? (
             <div

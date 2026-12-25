@@ -1,4 +1,5 @@
-import { itemPerkText } from '../cards/equipment.mjs'
+import { itemHiddenStatSpec, itemPerkText } from '../cards/equipment.mjs'
+import type { HiddenStatValues } from '../cards/card'
 import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react'
 import { moveCardParallax, resetCardParallax } from './cardMotion'
 import { attachEquipmentDepth } from './equipmentDepth'
@@ -25,12 +26,18 @@ export function equipmentCardPrint(item: EquipmentItem) {
   }
 }
 
-export function EquipmentCardFace({ item, state }: { item: EquipmentItem; state?: ReactNode }) {
+export function EquipmentCardFace({ item, state, awakenedStats }: { item: EquipmentItem; state?: ReactNode; awakenedStats?: HiddenStatValues | null }) {
   const grade = rarity(item.id)
   const tierId = itemTier(item.id).tier
   const artUrl = equipmentArt(item.image, item.id)
   const depthUrl = tierId === 'common' || tierId === 'uncommon' ? undefined : equipmentDepthArt(artUrl)
   const { bonuses, drawbacks } = itemPerkText(item.id)
+  const hiddenSpecs = itemHiddenStatSpec(item)
+  const activeHiddenEntries = awakenedStats
+    ? hiddenSpecs
+      .map((spec) => ({ ...spec, val: Number(awakenedStats[spec.key as keyof HiddenStatValues] ?? 0) }))
+      .filter((entry) => entry.val > 0)
+    : []
   const illustrated = hasGeneratedEquipmentArt(item.image, item.id)
   const scenicBackground = illustrated ? undefined
     : `linear-gradient(#100e191f, #100e1959), url("${equipmentBackdrop(item.element)}")`
@@ -112,6 +119,17 @@ export function EquipmentCardFace({ item, state }: { item: EquipmentItem; state?
             ))}
             {drawbacks.map(text => <span className="item-drawback" key={text}>Haitta: {text}</span>)}
           </span>
+        )}
+        {hiddenSpecs.length > 0 && (
+          activeHiddenEntries.length > 0 ? (
+            <span className="item-hidden-stats is-awakened">
+              ✨ {activeHiddenEntries.map((e) => `${e.label} +${e.val}${e.suffix}`).join(' · ')}
+            </span>
+          ) : (
+            <span className="item-hidden-stats is-locked">
+              🔒 Piilostatsi (herätä Korttipajassa)
+            </span>
+          )
         )}
         {'lore' in item && item.lore && <span className="item-lore">{item.lore}</span>}
         {state && <span className="item-state">{state}</span>}

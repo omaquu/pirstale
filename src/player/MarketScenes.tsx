@@ -6,7 +6,7 @@ import { EquipmentCardFace, equipmentCardPrint } from '../viewer/EquipmentCardFa
 import { allConsumables, heroUpgradeLevel, itemTier } from '../cards/equipment.mjs'
 import { useEffect, useState } from 'react'
 import { heroPacks } from '../cards/heroPacks.mjs'
-import { assembleCard, type PracticeTable } from '../cards/card'
+import { assembleCard, type AwakenedGearCard, type PracticeTable } from '../cards/card'
 import { auctionTerms, boosterPacks, buyNowTerm, equipmentPack, findShopPack, marketDiscounts, marketTaxPercent, merchantSellPayout, minBidCents, packContents } from './trading.mjs'
 import { tiers } from '../cards/heroes.mjs'
 import type { RouletteWager } from './roulette.mjs'
@@ -23,6 +23,7 @@ export type MarketAction = {
   /** Slot reels locked for this spin (reel hold). */
   hold?: boolean[]
   itemId?: string
+  awakenedId?: string
   listingId?: string
   packId?: string
   heroId?: string
@@ -51,6 +52,7 @@ export type Listing = {
   expiresAt?: number
   discount?: number
   card?: { name: string; tier: number; draft?: PracticeTable['ownDraft']; condition?: PracticeTable['ownCondition'] }
+  awakenedGear?: AwakenedGearCard
 }
 export type MarketLogEntry = {
   id: string
@@ -80,6 +82,7 @@ export type MerchantCard = {
   rotatingStock?: boolean
   draft?: PracticeTable['ownDraft']
   condition?: PracticeTable['ownCondition']
+  awakenedGear?: AwakenedGearCard
 }
 type Trade = (action: MarketAction) => Promise<void>
 
@@ -167,6 +170,7 @@ export function MerchantExchange({
   merchantGearBought = {},
   heroes,
   gearStock,
+  awakenedGear = [],
   blocked,
   trade,
   balance,
@@ -179,6 +183,7 @@ export function MerchantExchange({
   merchantGearBought?: Record<string, number>
   heroes: PracticeTable['heroes']
   gearStock: Record<string, number>
+  awakenedGear?: AwakenedGearCard[]
   blocked: boolean
   trade: Trade
   balance: number
@@ -202,6 +207,7 @@ export function MerchantExchange({
     ? cards.map((card) => ({
       ...card,
       heroId: card.draft?.hero?.id,
+      awakenedId: undefined as string | undefined,
       copyCount: 1,
       upgradeLevel: card.upgradeLevel ?? (card.draft?.hero ? heroUpgradeLevel(card.draft.hero) : 0),
       equippedCount: card.equippedCount ?? heroEquippedCount(card.draft),
@@ -228,6 +234,8 @@ export function MerchantExchange({
           ...row,
           id: row.hero.id,
           heroId: row.hero.id,
+          awakenedId: undefined as string | undefined,
+          awakenedGear: undefined as AwakenedGearCard | undefined,
           packId: 'card',
           priceCents: payout,
           originalPriceCents: undefined,
@@ -241,6 +249,43 @@ export function MerchantExchange({
           reducedBuyback: resold || duplicateInStock,
         }
       }),
+      ...awakenedGear.flatMap((aw) => {
+        const item = allConsumables.find((c) => c.id === aw.itemId)
+        if (!item) return []
+        const tier = itemTier(item.id).tier
+        const stockKey = `item:${item.id}`
+        const stockCount = stockCountOf(stockKey)
+        const duplicateInStock = stockCount > 0
+        const extra = aw as AwakenedGearCard & { merchantResold?: boolean; merchantPaidCents?: number }
+        const resold = Boolean(extra.merchantResold)
+        const payout = merchantSellPayout(tier, {
+          resold,
+          duplicateInStock,
+          stockCount,
+          lastPaidCents: extra.merchantPaidCents ?? 0,
+          awakenedGear: aw,
+          itemTierFn: itemTierOf,
+        })
+        return [{
+          id: aw.id,
+          packId: item.id,
+          heroId: undefined,
+          awakenedId: aw.id,
+          awakenedGear: aw,
+          draft: undefined,
+          condition: undefined,
+          priceCents: payout,
+          originalPriceCents: undefined,
+          discount: 0,
+          fromPlayer: false,
+          rotatingStock: false,
+          copyCount: 1,
+          upgradeLevel: 0,
+          equippedCount: 0,
+          stockCount,
+          reducedBuyback: resold || duplicateInStock,
+        }]
+      }),
       ...allConsumables.filter((item) => gearStock[item.id] > 0).map((item) => {
         const tier = itemTier(item.id).tier
         const stockKey = `item:${item.id}`
@@ -253,6 +298,8 @@ export function MerchantExchange({
           id: item.id,
           packId: item.id,
           heroId: undefined,
+          awakenedId: undefined as string | undefined,
+          awakenedGear: undefined as AwakenedGearCard | undefined,
           draft: undefined,
           condition: undefined,
           priceCents: payout,
@@ -315,6 +362,11 @@ export function MerchantExchange({
                 )}
                 {upLvl > 0 && <span className="exchange-pill is-upgrade" title="Päivitetty kortti — nostaa hintaa">⬆ +{upLvl}</span>}
                 {eqCount > 0 && <span className="exchange-pill is-gear" title={`${eqCount} kiinnitettyä varustetta — nostaa hintaa`}>⚔ {eqCount}</span>}
+                {offer.awakenedGear && (
+                  <span className="exchange-pill is-upgrade" title="Herätetty piilostatsi — nostaa hintaa">
+                    {offer.awakenedGear.isMaxed ? '★ MAX' : `✨ ${offer.awakenedGear.qualityPct}%`}
+                  </span>
+                )}
                 {mode === 'sell' && offer.copyCount > 1 && <span className="exchange-pill is-copy" title={`Sinulla on ${offer.copyCount} kpl`}>×{offer.copyCount} kpl</span>}
                 {mode === 'sell' && offer.reducedBuyback && (
                   <span className="exchange-pill is-reduced" title={supply > 0 ? `Mirellalla on jo ${supply} kpl varastossa` : 'Aiemmin Mirellalta ostettu kortti'}>
@@ -327,7 +379,11 @@ export function MerchantExchange({
                   ? <MiniHeroCard card={assembleCard(offer.draft, offer.condition)} active={false} disabled={false} />
                   : item && (
                     <div className="collectible item-card" {...equipmentCardPrint(item)}>
-                      <EquipmentCardFace item={item} state={offer.copyCount > 1 ? `${offer.copyCount} kpl` : item.slot === 'weapon' ? 'Ase' : 'Varuste'} />
+                      <EquipmentCardFace
+                        item={item}
+                        state={offer.awakenedGear ? '✨ Herätetty' : offer.copyCount > 1 ? `${offer.copyCount} kpl` : item.slot === 'weapon' ? 'Ase' : 'Varuste'}
+                        awakenedStats={offer.awakenedGear?.hiddenStats ?? null}
+                      />
                     </div>
                   )}
               </div>
@@ -337,7 +393,9 @@ export function MerchantExchange({
                 disabled={blocked || (mode === 'buy' && balance * 100 < offer.priceCents)}
                 onClick={() => void trade(mode === 'buy'
                   ? { kind: 'resale', listingId: offer.id, expectedPriceCents: offer.priceCents }
-                  : { kind: 'sell', heroId: offer.heroId, itemId: item?.id })}
+                  : offer.awakenedId
+                    ? { kind: 'sell', awakenedId: offer.awakenedId }
+                    : { kind: 'sell', heroId: offer.heroId, itemId: item?.id })}
               >
                 <span className="exchange-btn-main">{mode === 'buy' ? 'Osta' : 'Myy'} · {gold(offer.priceCents / 100)}</span>
                 {hasDiscount && offer.originalPriceCents ? (
@@ -357,6 +415,7 @@ export function AuctionHouse({
   marketLog = [],
   heroes,
   gearStock = {},
+  awakenedGear = [],
   inventory,
   packs,
   active,
@@ -371,6 +430,7 @@ export function AuctionHouse({
   marketLog?: MarketLogEntry[]
   heroes: PracticeTable['heroes']
   gearStock?: Record<string, number>
+  awakenedGear?: AwakenedGearCard[]
   inventory: Record<string, number>
   packs: number
   active?: string | null
@@ -471,6 +531,12 @@ export function AuctionHouse({
       if (!row) return ''
       const copies = heroCounts.get(`${row.hero.name}:${row.hero.tier}`) ?? 1
       return `${row.hero.name} · ${tiers[row.hero.tier]?.label ?? row.hero.tier}${copies > 1 ? ` (sinulla ${copies} kpl)` : ''}`
+    }
+    if (target.startsWith('aw:')) {
+      const aw = awakenedGear.find((e) => e.id === target.slice(3))
+      const item = aw ? allConsumables.find((c) => c.id === aw.itemId) : null
+      if (!aw || !item) return ''
+      return `✨ ${item.label} (${aw.isMaxed ? 'MAX' : `${aw.qualityPct}%`})`
     }
     if (target.startsWith('gear:')) {
       const item = sellableGear.find((e) => e.id === target.slice(5))
@@ -608,16 +674,16 @@ export function AuctionHouse({
             <h3 className="auction-wing-title">🏷️ Valitse varastosta</h3>
             <nav className="auction-filters" aria-label="Myytävä kategoria">
               {([
-                ['all', `Kaikki (${cards.length + sellableGear.length + choices.length})`],
+                ['all', `Kaikki (${cards.length + awakenedGear.length + sellableGear.length + choices.length})`],
                 ['card', `Hahmot (${cards.length})`],
-                ['gear', `Aseet & varusteet (${sellableGear.length})`],
+                ['gear', `Aseet & varusteet (${awakenedGear.length + sellableGear.length})`],
                 ['pack', `Pakat (${choices.length})`],
               ] as const).map(([id, label]) => (
                 <button type="button" key={id} aria-pressed={sellCategory === id} onClick={() => setSellCategory(id)}>{label}</button>
               ))}
             </nav>
 
-            {cards.length + sellableGear.length + choices.length === 0 ? (
+            {cards.length + awakenedGear.length + sellableGear.length + choices.length === 0 ? (
               <p>Varastossasi ei ole myytäviä kortteja tai pakkoja. Saat uusia kortteja Starter-arkusta, luuttibokseista (<code>!claim</code>) ja Kaupasta.</p>
             ) : (
               <div className="auction-sell-picker">
@@ -641,6 +707,28 @@ export function AuctionHouse({
                         {equipped > 0 && <span className="market-equip-badge">✦ +{equipped}</span>}
                       </div>
                       <small>{row.hero.name} · {tiers[row.hero.tier]?.label ?? row.hero.tier}</small>
+                    </button>
+                  )
+                })}
+                {(sellCategory === 'all' || sellCategory === 'gear') && awakenedGear.map((aw) => {
+                  const item = allConsumables.find((c) => c.id === aw.itemId)
+                  if (!item) return null
+                  const val = `aw:${aw.id}`
+                  return (
+                    <button
+                      type="button"
+                      key={val}
+                      className="auction-sell-tile"
+                      aria-pressed={target === val}
+                      onClick={() => setTarget(val)}
+                    >
+                      <div className="exchange-card-wrap">
+                        <div className="collectible item-card" {...equipmentCardPrint(item)}>
+                          <EquipmentCardFace item={item} state={aw.isMaxed ? '★ MAX' : `✨ ${aw.qualityPct}%`} awakenedStats={aw.hiddenStats} />
+                        </div>
+                        <span className="market-copy-badge">{aw.isMaxed ? '★ MAX' : `✨ ${aw.qualityPct}%`}</span>
+                      </div>
+                      <small>✨ {item.label}</small>
                     </button>
                   )
                 })}
@@ -695,9 +783,11 @@ export function AuctionHouse({
               if (!target || blocked || !Number.isInteger(priceCents) || priceCents < 1) return
               const itemPayload = target.startsWith('card:')
                 ? { heroId: target.slice(5) }
-                : target.startsWith('gear:')
-                  ? { itemId: target.slice(5) }
-                  : { packId: target.slice(5) }
+                : target.startsWith('aw:')
+                  ? { awakenedId: target.slice(3) }
+                  : target.startsWith('gear:')
+                    ? { itemId: target.slice(5) }
+                    : { packId: target.slice(5) }
               void trade({
                 kind: 'list',
                 ...itemPayload,
@@ -811,7 +901,7 @@ export function AuctionHouse({
                     {listing.card?.draft
                       ? <MiniHeroCard card={assembleCard(listing.card.draft, listing.card.condition)} active={false} disabled />
                       : gearItem
-                        ? <div className="collectible item-card auction-tile-gear" {...equipmentCardPrint(gearItem)}><EquipmentCardFace item={gearItem} /></div>
+                        ? <div className="collectible item-card auction-tile-gear" {...equipmentCardPrint(gearItem)}><EquipmentCardFace item={gearItem} awakenedStats={listing.awakenedGear?.hiddenStats ?? null} /></div>
                         : listing.card ? <span className="auction-card-icon">✦</span> : <PackArt id={listing.packId} />}
                     {listing.own && <span className="market-active-badge">★ Oma</span>}
                     {tierObj && <span className="auction-rarity-pill" style={{ borderColor: tierObj.color, color: tierObj.color }}>{tierObj.label}</span>}
@@ -860,7 +950,7 @@ export function AuctionHouse({
                       {listing.card?.draft
                         ? <MiniHeroCard card={assembleCard(listing.card.draft, listing.card.condition)} active={false} disabled />
                         : gearItem
-                          ? <div className="collectible item-card" {...equipmentCardPrint(gearItem)}><EquipmentCardFace item={gearItem} /></div>
+                          ? <div className="collectible item-card" {...equipmentCardPrint(gearItem)}><EquipmentCardFace item={gearItem} awakenedStats={listing.awakenedGear?.hiddenStats ?? null} /></div>
                           : listing.card ? <span className="auction-card-icon" aria-hidden="true">🃏</span> : <PackArt id={listing.packId} />}
                       <div className="auction-details">
                         <strong>{meta.name}</strong>

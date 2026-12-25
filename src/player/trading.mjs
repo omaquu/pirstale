@@ -97,11 +97,35 @@ export function merchantSupplyMultiplier(stockCount = 1) {
 }
 
 /**
- * Extra value (both buyback & retail) contributed by a hero card's upgrade level
- * and all attached weapon/equipment cards so Mirella properly values upgraded & geared cards!
- * @param {{ hero?: any, draft?: any, itemTierFn?: ((id: string) => any) | null }} [options]
+ * Extra value (both buyback & retail) for an awakened loose gear card based on its rarity & roll quality (0–100%).
+ * @param {number | string} rank
+ * @param {number} [qualityPct]
  */
-export function merchantCardBonusValues({ hero = null, draft = null, itemTierFn = null } = {}) {
+export function merchantAwakenedGearBonus(rank, qualityPct = 50) {
+  const q = Math.max(0, Math.min(100, Number(qualityPct) || 0)) / 100
+  const mult = 0.45 + q * 0.65 // +45% at min roll up to +110% at perfect max roll!
+  return {
+    buybackBonusCents: Math.round(merchantValue(rank) * mult) + 35,
+    saleBonusCents: Math.round(merchantSalePrice(rank) * mult) + 75,
+  }
+}
+
+/**
+ * Extra value (both buyback & retail) contributed by a hero card's upgrade level
+ * and all attached weapon/equipment cards (plus awakened hidden stats!) so Mirella properly values upgraded & geared cards!
+ * @param {{ hero?: any, draft?: any, awakenedGear?: any, itemTierFn?: ((id: string) => any) | null }} [options]
+ */
+export function merchantCardBonusValues({ hero = null, draft = null, awakenedGear = null, itemTierFn = null } = {}) {
+  if (awakenedGear && awakenedGear.itemId) {
+    const itemT = itemTierFn ? itemTierFn(awakenedGear.itemId) : 0
+    const aw = merchantAwakenedGearBonus(itemT, awakenedGear.qualityPct ?? 50)
+    return {
+      upgradeLevel: 0,
+      equippedCount: 0,
+      buybackBonusCents: aw.buybackBonusCents,
+      saleBonusCents: aw.saleBonusCents,
+    }
+  }
   const rank = tierRank(hero?.tier ?? draft?.hero?.tier ?? 0)
   const upgradeLevel = Math.max(0, Math.floor(Number(hero?.upgradeLevel ?? draft?.hero?.upgradeLevel ?? 0) || 0))
   let upgradeBuybackCents = 0
@@ -111,25 +135,27 @@ export function merchantCardBonusValues({ hero = null, draft = null, itemTierFn 
     upgradeSaleCents += Math.round(merchantSalePrice(rank) * (0.40 + 0.15 * (lvl - 1))) + lvl * 100
   }
 
-  const attachedIds = []
-  if (draft?.weapon && typeof draft.weapon === 'string') attachedIds.push(draft.weapon)
+  const attachedSlots = []
+  if (draft?.weapon && typeof draft.weapon === 'string') attachedSlots.push(['weapon', draft.weapon])
   if (draft?.parts && typeof draft.parts === 'object') {
-    for (const partId of Object.values(draft.parts)) {
-      if (typeof partId === 'string' && partId) attachedIds.push(partId)
+    for (const [slotKey, partId] of Object.entries(draft.parts)) {
+      if (typeof partId === 'string' && partId) attachedSlots.push([slotKey, partId])
     }
   }
 
   let gearBuybackCents = 0
   let gearSaleCents = 0
-  for (const itemId of attachedIds) {
+  for (const [slotKey, itemId] of attachedSlots) {
     const itemT = itemTierFn ? itemTierFn(itemId) : 0
-    gearBuybackCents += Math.round(merchantValue(itemT) * 0.65)
-    gearSaleCents += Math.round(merchantSalePrice(itemT) * 0.65)
+    const hasAwakened = Boolean(draft?.awakenedMods?.[slotKey] && Object.keys(draft.awakenedMods[slotKey]).length > 0)
+    const share = hasAwakened ? 0.95 : 0.65
+    gearBuybackCents += Math.round(merchantValue(itemT) * share)
+    gearSaleCents += Math.round(merchantSalePrice(itemT) * share)
   }
 
   return {
     upgradeLevel,
-    equippedCount: attachedIds.length,
+    equippedCount: attachedSlots.length,
     buybackBonusCents: upgradeBuybackCents + gearBuybackCents,
     saleBonusCents: upgradeSaleCents + gearSaleCents,
   }
@@ -144,6 +170,7 @@ export function merchantCardBonusValues({ hero = null, draft = null, itemTierFn 
  *   lastPaidCents?: number,
  *   hero?: any,
  *   draft?: any,
+ *   awakenedGear?: any,
  *   itemTierFn?: ((id: string) => any) | null,
  * }} [options]
  */
@@ -156,10 +183,11 @@ export function merchantSellPayout(
     lastPaidCents = 0,
     hero = null,
     draft = null,
+    awakenedGear = null,
     itemTierFn = null,
   } = {},
 ) {
-  const bonus = merchantCardBonusValues({ hero, draft, itemTierFn })
+  const bonus = merchantCardBonusValues({ hero, draft, awakenedGear, itemTierFn })
   const baseTotal = merchantValue(rank) + bonus.buybackBonusCents
   const effectiveStock = stockCount !== undefined
     ? Math.max(0, Math.floor(Number(stockCount) || 0))
@@ -241,11 +269,12 @@ export function merchantShelf(cards, now, { consumables = [], itemTierFn = null,
     .map((card) => {
       const hero = card.escrow?.hero ?? null
       const draft = card.escrow?.draft ?? null
+      const awakenedGear = card.awakenedGear ?? null
       const tier = hero?.tier ?? (itemTierFn ? itemTierFn(card.packId) : 0)
       const stockKey = merchantStockKey(card)
       const stockCount = Math.max(1, stockCounts.get(stockKey) ?? 1)
       const supplyMult = merchantSupplyMultiplier(stockCount)
-      const bonus = merchantCardBonusValues({ hero, draft, itemTierFn })
+      const bonus = merchantCardBonusValues({ hero, draft, awakenedGear, itemTierFn })
       const baseBuyback = merchantValue(tier) + bonus.buybackBonusCents
       const dynamicBasePrice = roundCleanCents((merchantSalePrice(tier) + bonus.saleBonusCents) * supplyMult)
       const pricing = merchantOfferPricing(dynamicBasePrice, baseBuyback, card.id, slot, { stockCount })

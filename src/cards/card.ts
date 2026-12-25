@@ -10,8 +10,10 @@ import {
   enforceDraftLimits,
   finishes,
   freshCondition,
+  hasHiddenStats,
   hasUltimateForTier,
   heroUpgradeLevel,
+  HIDDEN_STAT_META,
   itemTier,
   maxGearSlotsForTier,
   rarity,
@@ -21,6 +23,24 @@ import {
   weapons,
   type Draft,
 } from './equipment.mjs'
+
+export type HiddenStatValues = {
+  dodge?: number
+  rarityFind?: number
+  lootLuck?: number
+  doubleAttack?: number
+  shieldGrant?: number
+}
+
+export type AwakenedGearCard = {
+  id: string
+  itemId: string
+  hiddenStats: HiddenStatValues
+  qualityPct: number
+  isMaxed: boolean
+  rerolls: number
+  createdAt: number
+}
 
 export type { Draft }
 export type JackpotPrize = 'hero' | 'gear' | 'gold' | 'coinRain' | 'loss'
@@ -282,6 +302,7 @@ export type AttachedCardSlotInfo = {
   shield: number
   summary: string
   lore?: string
+  awakenedStats?: HiddenStatValues | null
 }
 
 export type Card = {
@@ -352,12 +373,18 @@ export function assembleCard(draft: Draft, condition = freshCondition, rules?: R
   const attachedSlots: (AttachedCardSlotInfo | null)[] = [
     weapon ? (() => {
       const t = itemTier(weapon.id)
+      const awW = (draft as Draft & { awakenedMods?: Record<string, HiddenStatValues> }).awakenedMods?.weapon ?? null
+      const awExtras = awW
+        ? HIDDEN_STAT_META.filter((m) => Number(awW[m.key as keyof HiddenStatValues] ?? 0) > 0)
+          .map((m) => `✨ ${m.label} +${awW[m.key as keyof HiddenStatValues]}${m.suffix}`)
+        : hasHiddenStats(weapon) ? ['🔒 Piilostatsi'] : []
       const extras = [
         `Hyökk. +${weapon.attack}`,
         weapon.shield ? `Suoja +${weapon.shield}` : '',
         weapon.vitality ? `HP +${weapon.vitality}` : '',
         weapon.critical ? `Kritti +${weapon.critical}%` : '',
         weapon.heal ? `Par. +${weapon.heal}` : '',
+        ...awExtras,
       ].filter(Boolean)
       return {
         id: weapon.id,
@@ -372,6 +399,7 @@ export function assembleCard(draft: Draft, condition = freshCondition, rules?: R
         shield: weapon.shield,
         summary: extras.join(' · '),
         lore: weapon.lore,
+        awakenedStats: awW,
       }
     })() : null,
     ...slots.map((slot) => {
@@ -379,12 +407,15 @@ export function assembleCard(draft: Draft, condition = freshCondition, rules?: R
       const g = id ? equipment[slot].find((item) => item.id === id) : undefined
       if (!g) return null
       const t = itemTier(g.id)
+      const awS = (draft as Draft & { awakenedMods?: Record<string, HiddenStatValues> }).awakenedMods?.[slot] ?? null
+      const awExtras = awS
+        ? HIDDEN_STAT_META.filter((m) => Number(awS[m.key as keyof HiddenStatValues] ?? 0) > 0)
+          .map((m) => `✨ ${m.label} +${awS[m.key as keyof HiddenStatValues]}${m.suffix}`)
+        : hasHiddenStats(g) ? ['🔒 Piilostatsi'] : []
       const extras = [
         g.attack ? `Hyökk. +${g.attack}` : '',
         g.shield ? `Suoja +${g.shield}` : '',
-        g.doubleAttack ? `Tuplaisku +${g.doubleAttack}%` : '',
-        g.dodge ? `Väistö +${g.dodge}%` : '',
-        g.lootLuck ? `Luutti +${g.lootLuck}%` : '',
+        ...awExtras,
       ].filter(Boolean)
       return {
         id: g.id,
@@ -399,6 +430,7 @@ export function assembleCard(draft: Draft, condition = freshCondition, rules?: R
         shield: g.shield,
         summary: extras.join(' · '),
         lore: g.lore,
+        awakenedStats: awS,
       }
     }),
   ]
@@ -596,6 +628,7 @@ export type PracticeTable = {
   ownDraft?:Draft
   browserCardsImported?: boolean
   gearStock?: Record<string, number>
+  awakenedGear?: AwakenedGearCard[]
   characterLoot?:typeof starterHero
   characterLoots?:typeof starterHero[]
   packs?: number

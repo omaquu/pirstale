@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { assembleCard, elements, type Card, type PracticeTable } from '../cards/card'
+import { assembleCard, elements, type AwakenedGearCard, type Card, type PracticeTable } from '../cards/card'
+import { GearAwakeningForge } from './GearAwakeningForge'
 import { faceSize, type CardStatDeltas } from '../cards/face'
 import { paintCardBack } from '../overlay/textures'
 import {
@@ -12,8 +13,10 @@ import {
   formatUpgradeDuration,
   freshCondition,
   GOLD_REPAIR_PER_USE,
+  hasHiddenStats,
   heroPowerScore,
   heroUpgradeLevel,
+  itemHiddenStatSpec,
   itemTier,
   maxGearSlotsForTier,
   maxUpgradeLevelForTier,
@@ -73,7 +76,7 @@ function SacrificeCardBack({ card }: { card: Card }) {
   )
 }
 
-type SubTab = 'workshop' | 'fusion' | 'collection'
+type SubTab = 'workshop' | 'fusion' | 'awaken' | 'collection'
 type CatalogFilter = 'all' | 'heroes' | 'weapons' | 'gear'
 type SlotFilter = 'all' | 'weapon' | (typeof slots)[number]
 type SortMode = 'default' | 'power' | 'rarity' | 'name' | 'uses'
@@ -119,6 +122,8 @@ export default function WorkshopV2({
   const [groupSortBy, setGroupSortBy] = useState<GroupSortMode>('power')
   const [sacrificeId, setSacrificeId] = useState<string>('')
   const [pendingEquip, setPendingEquip] = useState<EquipmentItem | null>(null)
+  const [pendingAwakened, setPendingAwakened] = useState<AwakenedGearCard | null>(null)
+  const [awakenInitialItemId, setAwakenInitialItemId] = useState<string | null>(null)
   const [inspectHeroId, setInspectHeroId] = useState<string | null>(null)
   const [dragFavIndex, setDragFavIndex] = useState<number | null>(null)
   const [dragOverFavIndex, setDragOverFavIndex] = useState<number | null>(null)
@@ -847,7 +852,7 @@ export default function WorkshopV2({
     }
   }
 
-  async function confirmEquip(item: EquipmentItem) {
+  async function confirmEquip(item: EquipmentItem, awakenedCard: AwakenedGearCard | null = null) {
     if (busy || !connected || !activeDraft || !activeCondition) return
     if (!canEquipSlot(item.slot, activeDraft.hero)) return
     setBusy(true)
@@ -857,12 +862,16 @@ export default function WorkshopV2({
         profile: save.profile,
         active: activeHeroId,
         generation: activeCondition.generation,
-        itemId: item.id,
+        ...(awakenedCard ? { awakenedId: awakenedCard.id } : { itemId: item.id }),
       })
       onStateChange(eq)
+      const slotKey = item.slot === 'weapon' ? 'weapon' : item.slot
+      const nextAwMods = { ...((activeDraft as Draft & { awakenedMods?: Record<string, Record<string, number>> }).awakenedMods ?? {}) }
+      if (awakenedCard) nextAwMods[slotKey] = { ...(awakenedCard.hiddenStats as Record<string, number>) }
+      else delete nextAwMods[slotKey]
       const nextDraft: Draft = item.slot === 'weapon'
-        ? { ...activeDraft, weapon: item.id }
-        : { ...activeDraft, parts: { ...activeDraft.parts, [item.slot]: item.id } }
+        ? { ...activeDraft, weapon: item.id, awakenedMods: nextAwMods }
+        : { ...activeDraft, parts: { ...activeDraft.parts, [item.slot]: item.id }, awakenedMods: nextAwMods }
       const putRes = await workshopFetch('', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
@@ -873,8 +882,9 @@ export default function WorkshopV2({
         if (updated) onStateChange(updated)
       }
       setPendingEquip(null)
+      setPendingAwakened(null)
       setFusionTick((v) => v + 1)
-      setStatus(`✨ ${item.label} kiinnitetty korttiin ${activeCard?.name ?? ''}!`)
+      setStatus(`✨ ${awakenedCard ? `Herätetty ${item.label}` : item.label} kiinnitetty korttiin ${activeCard?.name ?? ''}!`)
       window.dispatchEvent(new Event('pirstale:inventory'))
     } catch (err) {
       setStatus(err instanceof Error ? err.message : 'Kortin kiinnitys epäonnistui.')
@@ -933,9 +943,13 @@ export default function WorkshopV2({
     const before = cardStats(activeDraft)
     const beforePower = heroPowerScore(activeDraft)
     const beforeAuras = draftPartyAuras(activeDraft)
+    const slotKey = pendingEquip.slot === 'weapon' ? 'weapon' : pendingEquip.slot
+    const nextAwMods = { ...((activeDraft as Draft & { awakenedMods?: Record<string, Record<string, number>> }).awakenedMods ?? {}) }
+    if (pendingAwakened) nextAwMods[slotKey] = { ...(pendingAwakened.hiddenStats as Record<string, number>) }
+    else delete nextAwMods[slotKey]
     const nextDraft: Draft = pendingEquip.slot === 'weapon'
-      ? { ...activeDraft, weapon: pendingEquip.id }
-      : { ...activeDraft, parts: { ...activeDraft.parts, [pendingEquip.slot]: pendingEquip.id } }
+      ? { ...activeDraft, weapon: pendingEquip.id, awakenedMods: nextAwMods }
+      : { ...activeDraft, parts: { ...activeDraft.parts, [pendingEquip.slot]: pendingEquip.id }, awakenedMods: nextAwMods }
     const after = cardStats(nextDraft)
     const afterPower = heroPowerScore(nextDraft)
     const afterAuras = draftPartyAuras(nextDraft)
@@ -968,7 +982,7 @@ export default function WorkshopV2({
       : null
 
     return { coreRows, specialRows, roleChanged, synergyChanged, guaranteedCritChange }
-  }, [pendingEquip, activeDraft])
+  }, [pendingEquip, pendingAwakened, activeDraft])
 
   const tierInfo = tiers[baseTier] ?? tiers[0]
   const activeIsFav = Boolean(activeHeroId && favoriteIds.includes(activeHeroId))
@@ -991,9 +1005,10 @@ export default function WorkshopV2({
   const replacingEquipItem = useMemo(() => {
     if (!pendingEquip || !activeDraft) return null
     const existingId = pendingEquip.slot === 'weapon' ? activeDraft.weapon : activeDraft.parts?.[pendingEquip.slot]
-    if (!existingId || existingId === pendingEquip.id) return null
+    if (!existingId) return null
+    if (existingId === pendingEquip.id && !pendingAwakened) return null
     return allConsumables.find((c) => c.id === existingId) ?? null
-  }, [pendingEquip, activeDraft])
+  }, [pendingEquip, pendingAwakened, activeDraft])
   const totalShownCount = (slotFilter === 'all' && (filter === 'all' || filter === 'heroes') ? sortedHeroes.length : 0)
     + (filter === 'heroes' && slotFilter === 'all' ? 0 : sortedItems.length)
 
@@ -1007,7 +1022,7 @@ export default function WorkshopV2({
         <div className="wv2-brand">
           <strong>Pirstale</strong>
           <span>·</span>
-          <em>{subTab === 'fusion' ? 'Yhdistäminen' : subTab === 'collection' ? 'Kokoelma' : 'Korttipaja'}</em>
+          <em>{subTab === 'fusion' ? 'Yhdistäminen' : subTab === 'awaken' ? 'Piilostatsit' : subTab === 'collection' ? 'Kokoelma' : 'Korttipaja'}</em>
         </div>
 
         <nav className="wv2-subtabs" role="tablist" aria-label="Korttipajan näkymä">
@@ -1016,6 +1031,9 @@ export default function WorkshopV2({
           </button>
           <button type="button" role="tab" aria-selected={subTab === 'fusion'} className={subTab === 'fusion' ? 'is-active' : ''} onClick={() => setSubTab('fusion')}>
             ✦ Yhdistäminen{pendingUpgrade ? (pendingReady ? ' ✨' : ' ⏳') : ''}
+          </button>
+          <button type="button" role="tab" aria-selected={subTab === 'awaken'} className={subTab === 'awaken' ? 'is-active' : ''} onClick={() => setSubTab('awaken')}>
+            ✨ Piilostatsit{(state?.awakenedGear?.length ?? 0) > 0 ? ` (${state?.awakenedGear?.length})` : ''}
           </button>
           <button type="button" role="tab" aria-selected={subTab === 'collection'} className={subTab === 'collection' ? 'is-active' : ''} onClick={() => setSubTab('collection')}>
             ★ Kokoelma ({heroes.length})
@@ -1038,6 +1056,19 @@ export default function WorkshopV2({
           <h3>Kirjaudu sisään avataksesi Korttipajan</h3>
           <p>Kirjaudu Twitch- tai Kick-tilillä oikeasta yläkulmasta päivittääksesi ja varustaaksesi korttejasi.</p>
         </div>
+      ) : subTab === 'awaken' ? (
+        <GearAwakeningForge
+          state={state}
+          profileId={save.profile}
+          connected={connected}
+          initialItemId={awakenInitialItemId}
+          onStateChange={onStateChange}
+          onEquipAwakened={(awCard, item) => {
+            setPendingAwakened(awCard)
+            setPendingEquip(item)
+            setSubTab('workshop')
+          }}
+        />
       ) : subTab === 'collection' ? (
         /* FULL COLLECTION & FAVORITES VIEW */
         <section className="wv2-collection-full">
@@ -2281,6 +2312,64 @@ export default function WorkshopV2({
                 </div>
               )}
 
+              {/* Awakened individual Weapons & Gear cards (show right above regular loose copies!) */}
+              {(filter !== 'heroes' || slotFilter !== 'all') && (() => {
+                const q = searchQuery.trim().toLowerCase()
+                const matchingAw = (state?.awakenedGear ?? [])
+                  .map((aw) => ({ aw, item: allConsumables.find((c) => c.id === aw.itemId) }))
+                  .filter((x): x is { aw: AwakenedGearCard; item: EquipmentItem } => {
+                    if (!x.item) return false
+                    if (slotFilter !== 'all' && x.item.slot !== slotFilter) return false
+                    if (slotFilter === 'all' && filter === 'weapons' && x.item.slot !== 'weapon') return false
+                    if (slotFilter === 'all' && filter === 'gear' && x.item.slot === 'weapon') return false
+                    if (rarityFilter !== 'all' && itemTier(x.item.id).tier !== rarityFilter) return false
+                    if (elementFilter !== 'all' && x.item.element !== elementFilter) return false
+                    if (q && !x.item.label.toLowerCase().includes(q)) return false
+                    return true
+                  })
+                if (matchingAw.length === 0) return null
+                return (
+                  <div className="wv2-catalog-grid wv2-items-grid" style={{ marginBottom: 14 }}>
+                    {matchingAw.map(({ aw, item }) => {
+                      const locked = !canEquipSlot(item.slot, activeDraft?.hero)
+                      const existingSlotId = item.slot === 'weapon' ? activeDraft?.weapon : activeDraft?.parts?.[item.slot]
+                      const willReplace = Boolean(existingSlotId)
+                      return (
+                        <div key={aw.id} className="wv2-cat-gear">
+                          <span className="wv2-stack-badge is-gear-count" title="Herätetyn piilostatsin laatu">
+                            {aw.isMaxed ? '★ MAX' : `✨ ${aw.qualityPct}%`}
+                          </span>
+                          <div className="wv2-cat-gear-face">
+                            <button
+                              type="button"
+                              className={`collectible item-card wv2-equip-tile ${willReplace ? 'is-replace' : ''}`}
+                              {...equipmentCardPrint(item)}
+                              onClick={() => { setPendingAwakened(aw); setPendingEquip(item) }}
+                            >
+                              <EquipmentCardFace
+                                item={item}
+                                state={locked ? `🔒 ${slotLabels[item.slot]}` : '✨ Herätetty'}
+                                awakenedStats={aw.hiddenStats}
+                              />
+                            </button>
+                          </div>
+                          <div className="wv2-cat-hero-actions">
+                            <button
+                              type="button"
+                              className="wv2-mini-btn is-gold"
+                              disabled={busy}
+                              onClick={() => { setPendingAwakened(aw); setPendingEquip(item) }}
+                            >
+                              {locked ? '👁 Tiedot' : willReplace ? '🔄 Korvaa' : '✨ Kiinnitä'}
+                            </button>
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                )
+              })()}
+
               {/* Free Weapons & Gear (unified ×N badge + stack fan matching Hero cards!) */}
               {(filter !== 'heroes' || slotFilter !== 'all') && sortedItems.length > 0 && (
                 <div className="wv2-catalog-grid wv2-items-grid">
@@ -2635,38 +2724,49 @@ export default function WorkshopV2({
 
       {/* ONE-TIME EQUIPMENT CONFIRMATION & TRANSFER MODAL */}
       {pendingEquip && (() => {
-        const eqCount = gearStock[pendingEquip.id] ?? 0
+        const eqCount = pendingAwakened ? 1 : (gearStock[pendingEquip.id] ?? 0)
         const eqExistingId = pendingEquip.slot === 'weapon' ? activeDraft?.weapon : activeDraft?.parts?.[pendingEquip.slot]
-        const eqAlreadyEquipped = eqExistingId === pendingEquip.id
+        const eqAlreadyEquipped = !pendingAwakened && eqExistingId === pendingEquip.id
         const eqLocked = !canEquipSlot(pendingEquip.slot, activeDraft?.hero)
         const eqInTray = trayGearSet.has(pendingEquip.id)
         const newFx = itemSpecialLines(pendingEquip)
         const oldFx = itemSpecialLines(replacingEquipItem)
+        const eqHiddenSpecs = itemHiddenStatSpec(pendingEquip)
         return (
         <div
           className="v2-inspect-backdrop"
           role="dialog"
           aria-modal="true"
           aria-label={`Kiinnitä ${pendingEquip.label}`}
-          onClick={(e) => { if (e.target === e.currentTarget) setPendingEquip(null) }}
+          onClick={(e) => { if (e.target === e.currentTarget) { setPendingEquip(null); setPendingAwakened(null) } }}
         >
           <div className="v2-equip-confirm-card">
             <div className="v2-equip-preview-wrap">
               <div className="collectible item-card v2-equip-preview-face" {...equipmentCardPrint(pendingEquip)}>
-                {eqCount > 1 && <span className="wv2-stack-badge is-gear-count">×{eqCount}</span>}
+                {pendingAwakened ? (
+                  <span className="wv2-stack-badge is-gear-count">{pendingAwakened.isMaxed ? '★ MAX' : `✨ ${pendingAwakened.qualityPct}%`}</span>
+                ) : eqCount > 1 ? (
+                  <span className="wv2-stack-badge is-gear-count">×{eqCount}</span>
+                ) : null}
                 <EquipmentCardFace
                   item={pendingEquip}
-                  state={pendingEquip.slot === 'weapon' ? 'Asekortti' : slotLabels[pendingEquip.slot]}
+                  state={pendingAwakened ? '✨ Herätetty' : pendingEquip.slot === 'weapon' ? 'Asekortti' : slotLabels[pendingEquip.slot]}
+                  awakenedStats={pendingAwakened?.hiddenStats ?? null}
                 />
               </div>
             </div>
             <div className="v2-equip-confirm-info">
               <div className="v2-equip-confirm-head">
-                <h3>{pendingEquip.label} {eqCount > 1 ? <small>(×{eqCount})</small> : null}</h3>
+                <h3>{pendingAwakened ? `✨ ${pendingEquip.label}` : pendingEquip.label} {!pendingAwakened && eqCount > 1 ? <small>(×{eqCount})</small> : null}</h3>
                 <span className="v2-equip-slot-pill">
                   {pendingEquip.slot === 'weapon' ? '⚔ Ase' : slotLabels[pendingEquip.slot]}
                 </span>
               </div>
+              {!pendingAwakened && eqHiddenSpecs.length > 0 && (
+                <p style={{ margin: '0 0 8px', fontSize: 12.5, color: '#f4d99a' }}>
+                  🔒 Piilostatsit ({eqHiddenSpecs.map((s) => `${s.label} ${s.min}–${s.max}${s.suffix}`).join(', ')}) ovat lukittuina — voit herättää ne ensin Piilostatsit-välilehdellä!
+                </p>
+              )}
               <p className="v2-equip-confirm-target">
                 Vaikutus pääkorttiin: <b>{activeCard?.name ?? 'Aktiivinen hahmo'}</b>
                 {curUpgradeLevel > 0 ? ` +${curUpgradeLevel}` : ''}
@@ -2765,19 +2865,36 @@ export default function WorkshopV2({
               )}
               <div className="v2-inspect-actions">
                 {!eqLocked && !eqAlreadyEquipped && (
-                  <button type="button" className={replacingEquipItem ? 'v2-btn-crimson' : 'v2-btn-gold'} disabled={busy} onClick={() => void confirmEquip(pendingEquip)}>
+                  <button type="button" className={replacingEquipItem ? 'v2-btn-crimson' : 'v2-btn-gold'} disabled={busy} onClick={() => void confirmEquip(pendingEquip, pendingAwakened)}>
                     {busy ? 'Kiinnitetään…' : replacingEquipItem ? '🔄 Korvaa & kiinnitä' : '✓ Kiinnitä korttiin'}
                   </button>
                 )}
-                <button type="button" className={eqInTray ? 'v2-btn-gold' : 'v2-btn-obsidian'} onClick={() => toggleGearInWorkbench(pendingEquip)}>
-                  {eqInTray ? '📦 Poista Korttipajasta' : '⚒ Lähetä Korttipajaan'}
-                </button>
-                {eqCount > 0 && (
+                {!pendingAwakened && hasHiddenStats(pendingEquip) && (
+                  <button
+                    type="button"
+                    className="v2-btn-gold"
+                    onClick={() => {
+                      const id = pendingEquip.id
+                      setPendingEquip(null)
+                      setPendingAwakened(null)
+                      setAwakenInitialItemId(id)
+                      setSubTab('awaken')
+                    }}
+                  >
+                    ✨ Herätä piilostatsi
+                  </button>
+                )}
+                {!pendingAwakened && (
+                  <button type="button" className={eqInTray ? 'v2-btn-gold' : 'v2-btn-obsidian'} onClick={() => toggleGearInWorkbench(pendingEquip)}>
+                    {eqInTray ? '📦 Poista Korttipajasta' : '⚒ Lähetä Korttipajaan'}
+                  </button>
+                )}
+                {!pendingAwakened && eqCount > 0 && (
                   <button type="button" className="v2-btn-obsidian" disabled={busy || !connected} onClick={() => void moveCardToBinder({ kind: 'deposit_gear', itemId: pendingEquip.id }, pendingEquip.label)}>
                     📖 1 kpl kansioon
                   </button>
                 )}
-                <button type="button" className="v2-btn-obsidian" disabled={busy} onClick={() => setPendingEquip(null)}>
+                <button type="button" className="v2-btn-obsidian" disabled={busy} onClick={() => { setPendingEquip(null); setPendingAwakened(null) }}>
                   Peruuta
                 </button>
               </div>

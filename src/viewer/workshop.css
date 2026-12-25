@@ -1317,6 +1317,26 @@
 .item-perks { display: grid; gap: .8cqw; font-size: clamp(.49rem, 5.2cqw, .7rem); line-height: 1.16; }
 .item-perks .party-aura { font: inherit; font-weight: 650; }
 .item-drawback { color: #ffadaa; }
+.item-hidden-stats {
+  display: block;
+  padding: 2px 5px;
+  border-radius: 4px;
+  font-size: clamp(.46rem, 4.9cqw, .68rem);
+  line-height: 1.18;
+  font-weight: 700;
+  text-wrap: balance;
+}
+.item-hidden-stats.is-locked {
+  color: #cab9e8;
+  background: rgba(16, 10, 30, 0.56);
+  border: 1px dashed rgba(190, 162, 238, 0.42);
+}
+.item-hidden-stats.is-awakened {
+  color: #fff2b8;
+  background: linear-gradient(90deg, rgba(168, 114, 24, 0.42), rgba(114, 54, 164, 0.36));
+  border: 1px solid rgba(250, 212, 112, 0.72);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+}
 
 /* Dedicated horizontally narrow Twitch Extension Korttipaja (Component, Panel, Mobile & Fullscreen Video Overlay) */
 .workshop[data-extension-mode] {

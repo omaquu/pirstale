@@ -12,38 +12,38 @@ import { heroRarityPerk, itemRarityPerk, rarityPerkText } from './rarityPerks.mj
 export const equipment = {
   wings: [
     { id: 'bat', label: 'Lepakonsiivet', image: 'wings', element: 'shadow', attack: 4, shield: 1, dodge: 4,
-      lore: '”Yön kerhon siivet eivät kanna kohti aurinkoa, vaan suoraan varjojen ytimeen.”' },
+      lore: '”Yön kerhon siivet liitävät iskujen ohi suoraan varjojen ytimeen.”' },
     { id: 'angel', label: 'Enkelinsiivet', image: 'angel-wings', element: 'ice', attack: 1, shield: 5, doubleAttack: 14, rarityFind: 14, dodge: 5,
-      lore: '”Jokainen höyhen muistaa lupauksen, joka vannottiin ennen tornien sortumista.”' },
+      lore: '”Höyhenet kantavat lupausta: liitävät iskujen ohi, iskevät kahdesti ja johdattavat harvinaisuuksien luo.”' },
     ...accessories.wings,
   ],
   clothing: [
     { id: 'hoodie', label: 'Huppari', image: 'clothing', element: 'shadow', attack: 3, shield: 4, doubleAttack: 8, dodge: 4,
-      lore: '”Hopealangoilla ommellut riimut kätkevät kantajansa katseilta — mutta eivät kohtalolta.”' },
+      lore: '”Hopealankojen riimut auttavat väistämään varjoissa ja vastaamaan toisella iskulla.”' },
     { id: 'college', label: 'Collegehupparimekko', image: 'college', element: 'shadow', attack: 2, shield: 3, dodge: 6,
       lore: 'Pehmeän collegen helmassa pääsee väistämään äänettömästi.' },
     { id: 'goth', label: 'Goottiasu', image: 'goth', element: 'shadow', attack: 4, shield: 5, dodge: 5,
-      lore: '"Luumunvärinen brokadi peittää hopeasoljet. Helmassa häilyvät puolenyön varjot."' },
+      lore: '"Luumunvärinen brokadi ja puolenyön varjot saavat vastustajan iskut sujahtamaan ohi."' },
     { id: 'armor', label: 'Haarniska', image: 'armor', element: 'gold', attack: 1, shield: 7, shieldGrant: 16,
-      lore: '”Valkyyrioiden teräs ei koskaan ruostu; se vain kerää taistelujen arpia kuin mitaleita.”' },
+      lore: '”Valkyyrioiden teräs nostaa taistelun alussa murtumattoman aloituskilven.”' },
     ...clothing,
   ],
   ears: [
     { id: 'cat', label: 'Kissankorvat', image: 'ears', element: 'shadow', attack: 4, shield: 1, dodge: 6,
-      lore: '”Kuuvalossa niistä kuuluu kuiskaus, joka paljastaa vastustajan seuraavan siirron.”' },
+      lore: '”Kuuvalossa niistä kuuluu kuiskaus, joka auttaa väistämään vastustajan seuraavan iskun.”' },
     { id: 'horns', label: 'Sarvet', image: 'horns', element: 'fire', attack: 7, shield: 0, doubleAttack: 12,
-      lore: '”Tuhkakruunun sirpaleista taotut sarvet hehkuvat sitä kuumempina, mitä lähempänä peto on.”' },
+      lore: '”Tuhkakruunun sirpaleista taotut sarvet lietsovat raivon, joka iskee kahdesti peräkkäin.”' },
     { id: 'fox', label: 'Ketunkorvat', image: 'fox-ears', element: 'fire', attack: 3, shield: 4, lootLuck: 12, rarityFind: 10, dodge: 7,
-      lore: '”Kitsunen vanha oveluus kuulee askeleet lumenkin alta — ja haistaa kätketyt aarteet.”' },
+      lore: '”Kitsunen oveluus väistää iskut lumenkin alta ja haistaa kätketyn saaliin sekä harvinaisuudet.”' },
     ...accessories.ears,
   ],
   tail: [{ id: 'tail', label: 'Ketunhäntä', image: 'tail', element: 'fire', attack: 2, shield: 2, lootLuck: 16, rarityFind: 8, dodge: 6,
-    lore: '"Kultasoljella sidottu onnenkipinä, joka houkuttelee harvinaisia korttipakkoja."' }, ...accessories.tail],
+    lore: '"Kultasoljella sidottu onnenkipinä tuo ketteryyttä väistöön ja houkuttelee runsaan saaliin sekä harvinaisia pakkoja."' }, ...accessories.tail],
   glasses: [
     { id: 'glasses', label: 'Sinivalolasit', image: 'glasses', element: 'water', attack: 3, shield: 3, rarityFind: 15, dodge: 3,
-      lore: '”Safiirilinssien läpi näkee syvyyden virtaukset ja piilotetut harvinaisuudet.”' },
+      lore: '”Safiirilinssien läpi näkee syvyyden virtaukset, väistää iskut ja erottaa piilotetut harvinaisuudet.”' },
     { id: 'visor', label: 'Salamavisiiri', image: 'visor', element: 'lightning', attack: 6, shield: 1, doubleAttack: 24, lootLuck: 16, rarityFind: 22, dodge: 8,
-      lore: '”Yksi salamanisku vangittuna kristalliin — tuplaa iskut ja vetää puoleensa parhaan luutin.”' },
+      lore: '”Salamanisku kristallissa — väistää salamannopeasti, tuplaa iskut ja vetää puoleensa harvinaisimman saaliin.”' },
     ...accessories.glasses,
   ],
 }
@@ -240,22 +240,22 @@ export const weapons = [
     lore: '”Rubiinisirppi jättää ilmaan punaisen kaaren, joka sammuu vasta taistelun päätyttyä.”' },
   { id: 'shield', label: 'Riimukilpi', image: 'shield', role: 'Tankki', element: 'gold',
     attack: 4, shield: 11, vitality: 34, speed: -1, critical: 0, heal: 0, shieldGrant: 14,
-    lore: '”Se, joka nostaa tämän kilven ja miekan, vetää petojen vihan puoleensa ja suojaa joukkuetta.”' },
+    lore: '”Riimujen voima nostaa taistelun alussa vahvan suojakilven ja suojaa koko joukkuetta.”' },
   { id: 'bow', label: 'Ketunjousi', image: 'bow', role: 'Jousiampuja', element: 'lightning',
     attack: 5, shield: 0, vitality: 0, speed: 5, critical: 20, heal: 0, doubleAttack: 10, dodge: 7,
-    lore: '”Jänne laulaa vain kerran — se riittää löytämään raon paksummankin haarniskan välistä.”' },
+    lore: '”Jänne laulaa kahdesti silmänräpäyksessä, ja ampuja väistää ketterästi iskujen alta.”' },
   { id: 'wand', label: 'Varjosauva', image: 'wand', role: 'Taikuri', element: 'shadow',
     attack: 9, shield: 0, vitality: 0, speed: 2, critical: 5, heal: 0, doubleAttack: 12,
-    lore: '”Kärjen ametisti sykkii samaa tahtia kiellettyjen loitsujen kanssa.”' },
+    lore: '”Kärjen ametisti kaiuttaa kielletyn loitsun heti toisella iskulla.”' },
   { id: 'relic', label: 'Aamunkajo', image: 'relic', role: 'Parantaja', element: 'gold',
     attack: 2, shield: 3, vitality: 8, speed: 0, critical: 0, heal: 14, lootLuck: 12, rarityFind: 10,
-    lore: '”Yksi säde tästä reliikistä kääntää varman tappion uudeksi aluksi.”' },
+    lore: '”Aamunkajon säde kääntää tappion voitoksi ja siunaa rikkaalla saaliilla sekä harvinaisilla löydöillä.”' },
   { id: 'trident', label: 'Aaltokeihäs', image: 'blade', role: 'Lähitaistelija', element: 'water',
     attack: 8, shield: 3, vitality: 12, speed: 2, critical: 6, heal: 0, doubleAttack: 15,
     lore: '”Syvyyden aalloista taottu kolmikärki — sammuttaa liekit ja iskee tuplavoimalla.”' },
   { id: 'tidecaller', label: 'Merenkutsuja', image: 'blade', role: 'Lähitaistelija', element: 'water',
     attack: 11, shield: 4, vitality: 14, speed: 2, critical: 8, heal: 0, doubleAttack: 18,
-    lore: '"Kolmikärjen ympärillä kiertää vuorovesi, joka ei koskaan laannu."' },
+    lore: '"Kolmikärjen vuorovesi palaa aina toisena aaltona ja lyö kahteen kertaan."' },
   ...collectionWeapons,
 ]
 
@@ -348,22 +348,46 @@ export function hasUltimateForTier(tier = 0) {
 }
 
 export const HIDDEN_STAT_META = [
-  { key: 'dodge', label: 'Väistö', suffix: '%' },
-  { key: 'rarityFind', label: 'Harvinaisuuslöytö', suffix: '%' },
-  { key: 'lootLuck', label: 'Saalisonni', suffix: '%' },
-  { key: 'doubleAttack', label: 'Tuplaisku', suffix: '%' },
-  { key: 'shieldGrant', label: 'Aloituskilpi', suffix: '' },
+  { key: 'dodge', catalogKey: 'dodge', label: 'Väistö', suffix: '%' },
+  { key: 'rarityFind', catalogKey: 'rarityFind', label: 'Harvinaisuuslöytö', suffix: '%' },
+  { key: 'lootLuck', catalogKey: 'lootLuck', label: 'Saalisonni', suffix: '%' },
+  { key: 'doubleAttack', catalogKey: 'doubleAttack', label: 'Tuplaisku', suffix: '%' },
+  { key: 'shieldGrant', catalogKey: 'startShield', label: 'Aloituskilpi', suffix: '' },
 ]
 
 /**
- * Returns the hidden-stat roll specifications ({ key, label, suffix, min, max }) for a weapon/equipment card.
- * Example: max 15% -> range 5–15%; max 3% -> range 1–3%.
- * @param {string | Record<string, any> | null | undefined} itemOrId
+ * Returns a weapon/equipment item with any Admin catalog default stat overrides applied.
+ * @template {Record<string, any>} T
+ * @param {T | string | null | undefined} itemOrId
+ * @param {ReturnType<typeof getCatalogRules>} [rules]
+ * @returns {T | null}
  */
-export function itemHiddenStatSpec(itemOrId) {
-  const item = typeof itemOrId === 'string'
+export function effectiveItemStats(itemOrId, rules = getCatalogRules()) {
+  const base = typeof itemOrId === 'string'
     ? allConsumables.find((c) => c.id === itemOrId)
     : itemOrId
+  if (!base || typeof base !== 'object') return null
+  const ruleStats = base.id ? catalogCardRule(base.id, rules)?.stats : null
+  if (!ruleStats) return /** @type {T} */ (base)
+  const next = { ...base }
+  for (const [field, delta] of Object.entries(ruleStats)) {
+    if (!Number.isFinite(Number(delta))) continue
+    const targetKey = field === 'startShield' ? 'shieldGrant' : field
+    const cur = Number(base[targetKey] ?? 0)
+    const raw = cur + Number(delta)
+    next[targetKey] = targetKey === 'speed' ? Math.max(-5, Math.round(raw)) : Math.max(0, Math.round(raw))
+  }
+  return /** @type {T} */ (next)
+}
+
+/**
+ * Returns the hidden-stat roll specifications ({ key, label, suffix, min, max }) for a weapon/equipment card,
+ * honoring Admin catalog overrides so updated defaults automatically update hidden stat caps everywhere!
+ * @param {string | Record<string, any> | null | undefined} itemOrId
+ * @param {ReturnType<typeof getCatalogRules>} [rules]
+ */
+export function itemHiddenStatSpec(itemOrId, rules = getCatalogRules()) {
+  const item = effectiveItemStats(itemOrId, rules)
   if (!item || typeof item !== 'object') return []
   const out = []
   for (const meta of HIDDEN_STAT_META) {
@@ -377,8 +401,8 @@ export function itemHiddenStatSpec(itemOrId) {
 }
 
 /** @param {string | Record<string, any> | null | undefined} itemOrId */
-export function hasHiddenStats(itemOrId) {
-  return itemHiddenStatSpec(itemOrId).length > 0
+export function hasHiddenStats(itemOrId, rules = getCatalogRules()) {
+  return itemHiddenStatSpec(itemOrId, rules).length > 0
 }
 
 /**
@@ -428,9 +452,10 @@ export function gearAwakenRules(tierOrItem, isReroll = false) {
  * Compute quality % (0–100) and whether all hidden stats on an item are at max.
  * @param {string | Record<string, any>} itemOrId
  * @param {Record<string, number> | null | undefined} stats
+ * @param {ReturnType<typeof getCatalogRules>} [rules]
  */
-export function gearHiddenQuality(itemOrId, stats) {
-  const specs = itemHiddenStatSpec(itemOrId)
+export function gearHiddenQuality(itemOrId, stats, rules = getCatalogRules()) {
+  const specs = itemHiddenStatSpec(itemOrId, rules)
   if (!specs.length || !stats || typeof stats !== 'object') return { qualityPct: 0, isMaxed: false }
   let sumNorm = 0
   let maxed = true
@@ -450,9 +475,10 @@ export function gearHiddenQuality(itemOrId, stats) {
  * @param {string | Record<string, any>} itemOrId
  * @param {Record<string, number> | null} [prevStats]
  * @param {() => number} [rng]
+ * @param {ReturnType<typeof getCatalogRules>} [rules]
  */
-export function rollGearHiddenStats(itemOrId, prevStats = null, rng = Math.random) {
-  const specs = itemHiddenStatSpec(itemOrId)
+export function rollGearHiddenStats(itemOrId, prevStats = null, rng = Math.random, rules = getCatalogRules()) {
+  const specs = itemHiddenStatSpec(itemOrId, rules)
   /** @type {Record<string, number>} */
   const next = {}
   let improved = false
@@ -471,7 +497,7 @@ export function rollGearHiddenStats(itemOrId, prevStats = null, rng = Math.rando
       next[pick.key] = Math.min(pick.max, (next[pick.key] ?? pick.min) + 1)
     }
   }
-  const { qualityPct, isMaxed } = gearHiddenQuality(itemOrId, next)
+  const { qualityPct, isMaxed } = gearHiddenQuality(itemOrId, next, rules)
   return { hiddenStats: next, qualityPct, isMaxed }
 }
 
@@ -479,10 +505,11 @@ export function rollGearHiddenStats(itemOrId, prevStats = null, rng = Math.rando
  * Sanitize hidden stat values against an item's canonical [min, max] specification.
  * @param {string} itemId
  * @param {any} raw
+ * @param {ReturnType<typeof getCatalogRules>} [rules]
  */
-export function sanitizeItemHiddenStats(itemId, raw) {
+export function sanitizeItemHiddenStats(itemId, raw, rules = getCatalogRules()) {
   if (!raw || typeof raw !== 'object') return null
-  const specs = itemHiddenStatSpec(itemId)
+  const specs = itemHiddenStatSpec(itemId, rules)
   if (!specs.length) return null
   /** @type {Record<string, number>} */
   const out = {}
@@ -531,8 +558,9 @@ export function sanitizeDraftAwakenedMods(raw, weaponId, parts) {
 /**
  * Sanitize a player's loose awakened gear card instances.
  * @param {any} rawList
+ * @param {ReturnType<typeof getCatalogRules>} [rules]
  */
-export function sanitizeAwakenedGearList(rawList) {
+export function sanitizeAwakenedGearList(rawList, rules = getCatalogRules()) {
   if (!Array.isArray(rawList)) return []
   const out = []
   const seen = new Set()
@@ -541,10 +569,10 @@ export function sanitizeAwakenedGearList(rawList) {
     const id = typeof entry.id === 'string' && entry.id.trim() ? entry.id.trim() : ''
     const itemId = typeof entry.itemId === 'string' ? entry.itemId : ''
     if (!id || !itemId || seen.has(id)) continue
-    const cleanStats = sanitizeItemHiddenStats(itemId, entry.hiddenStats)
+    const cleanStats = sanitizeItemHiddenStats(itemId, entry.hiddenStats, rules)
     if (!cleanStats) continue
     seen.add(id)
-    const { qualityPct, isMaxed } = gearHiddenQuality(itemId, cleanStats)
+    const { qualityPct, isMaxed } = gearHiddenQuality(itemId, cleanStats, rules)
     out.push({
       id,
       itemId,
@@ -721,14 +749,21 @@ export function cardStats(draft, rules = getCatalogRules()) {
     missChance: 0,
   }
   const hero = draft.hero ?? starterHero
-  const sources = [heroCatalogId(hero.name, hero.tier), draft.weapon, ...Object.values(draft.parts)]
+  const hiddenFieldSet = new Set(['dodge', 'doubleAttack', 'lootLuck', 'rarityFind', 'startShield'])
+  const sources = [
+    { id: heroCatalogId(hero.name, hero.tier), isHero: true },
+    { id: draft.weapon, isHero: false },
+    ...Object.values(draft.parts).map((id) => ({ id, isHero: false })),
+  ]
   const edited = new Set()
-  for (const id of sources) {
+  for (const { id, isHero } of sources) {
     if (!id) continue
     const rule = catalogCardRule(id, rules)
     if (!rule.stats) continue
     for (const field of catalogCardFields) {
       if (rule.stats[field] === undefined) continue
+      // Weapon/equipment hidden-stat catalog overrides define the awakenable max cap, never unawakened free stats!
+      if (!isHero && hiddenFieldSet.has(field)) continue
       stats[field] += rule.stats[field]
       edited.add(field)
     }

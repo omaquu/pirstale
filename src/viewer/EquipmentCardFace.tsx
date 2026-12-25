@@ -1,4 +1,4 @@
-import { itemHiddenStatSpec, itemPerkText } from '../cards/equipment.mjs'
+import { effectiveItemStats, itemHiddenStatSpec, itemPerkText } from '../cards/equipment.mjs'
 import type { HiddenStatValues } from '../cards/card'
 import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react'
 import { moveCardParallax, resetCardParallax } from './cardMotion'
@@ -26,7 +26,8 @@ export function equipmentCardPrint(item: EquipmentItem) {
   }
 }
 
-export function EquipmentCardFace({ item, state, awakenedStats }: { item: EquipmentItem; state?: ReactNode; awakenedStats?: HiddenStatValues | null }) {
+export function EquipmentCardFace({ item: rawItem, state, awakenedStats, useRawStats = false }: { item: EquipmentItem; state?: ReactNode; awakenedStats?: HiddenStatValues | null; useRawStats?: boolean }) {
+  const item = (useRawStats ? rawItem : (effectiveItemStats(rawItem) ?? rawItem)) as EquipmentItem
   const grade = rarity(item.id)
   const tierId = itemTier(item.id).tier
   const artUrl = equipmentArt(item.image, item.id)
@@ -127,7 +128,7 @@ export function EquipmentCardFace({ item, state, awakenedStats }: { item: Equipm
             </span>
           ) : (
             <span className="item-hidden-stats is-locked">
-              🔒 Piilostatsi (herätä Korttipajassa)
+              🔒 {hiddenSpecs.length > 1 ? `${hiddenSpecs.length} piilostatsia` : 'Piilostatsi'} · Herätä Korttipajassa
             </span>
           )
         )}

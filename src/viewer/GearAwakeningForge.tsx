@@ -354,35 +354,44 @@ export function GearAwakeningForge({
                 <div className="gaf-specs-title">
                   {selectedAwEntry
                     ? `Herätetyt piilostatsit (Laatu ${selectedAwEntry.card.qualityPct}%${selectedAwEntry.card.isMaxed ? ' · MAKSIMI!' : ''})`
-                    : 'Mahdolliset piilostatsit (vaihteluväli herätyksessä)'}
+                    : `Lukitut piilostatsit (${hiddenSpecs.length} kpl)`}
                 </div>
-                {hiddenSpecs.map((spec) => {
-                  const curVal = selectedAwEntry ? Number(selectedAwEntry.card.hiddenStats[spec.key as keyof HiddenStatValues] ?? 0) : 0
-                  const pctFill = selectedAwEntry
-                    ? Math.round(((curVal - spec.min) / Math.max(1, spec.max - spec.min)) * 100)
-                    : 0
-                  const isMax = selectedAwEntry && curVal >= spec.max
+                {selectedAwEntry ? hiddenSpecs.map((spec) => {
+                  const curVal = Number(selectedAwEntry.card.hiddenStats[spec.key as keyof HiddenStatValues] ?? 0)
+                  const pctFill = Math.round(((curVal - spec.min) / Math.max(1, spec.max - spec.min)) * 100)
+                  const isMax = curVal >= spec.max
                   return (
                     <div key={spec.key} className="gaf-spec-row">
                       <div className="gaf-spec-row-top">
-                        <strong>{selectedAwEntry ? `✨ ${spec.label}` : `🔒 ${spec.label}`}</strong>
+                        <strong>✨ {spec.label}</strong>
                         <span className="gaf-spec-range">
-                          {selectedAwEntry
-                            ? `+${curVal}${spec.suffix} / ${spec.max}${spec.suffix} (${spec.min}–${spec.max}${spec.suffix})`
-                            : `${spec.min}–${spec.max}${spec.suffix}`}
+                          +{curVal}{spec.suffix} / {spec.max}{spec.suffix} ({spec.min}–{spec.max}{spec.suffix})
                         </span>
                       </div>
-                      {selectedAwEntry && (
-                        <div className="gaf-spec-bar">
-                          <div
-                            className={`gaf-spec-bar-fill ${isMax ? 'is-max' : ''}`}
-                            style={{ width: `${Math.max(10, spec.max === spec.min ? 100 : pctFill)}%` }}
-                          />
-                        </div>
-                      )}
+                      <div className="gaf-spec-bar">
+                        <div
+                          className={`gaf-spec-bar-fill ${isMax ? 'is-max' : ''}`}
+                          style={{ width: `${Math.max(10, spec.max === spec.min ? 100 : pctFill)}%` }}
+                        />
+                      </div>
                     </div>
                   )
-                })}
+                }) : (
+                  <div className="gaf-spec-row">
+                    {'lore' in selectedItem && selectedItem.lore && (
+                      <blockquote style={{ margin: '2px 0 4px', paddingLeft: 10, borderLeft: '2px solid rgba(246, 204, 108, 0.55)', fontStyle: 'italic', color: '#f2e2be', fontSize: '0.9rem' }}>
+                        {selectedItem.lore}
+                      </blockquote>
+                    )}
+                    <div className="gaf-spec-row-top">
+                      <strong>🔒 {hiddenSpecs.length > 1 ? `${hiddenSpecs.length} piilotettua ominaisuutta` : '1 piilotettu ominaisuus'}</strong>
+                      <span className="gaf-spec-range">Paljastuu herätyksessä</span>
+                    </div>
+                    <small style={{ color: '#bfb0dc', fontSize: '0.8rem' }}>
+                      Kortin kuvaus vihjaa avattavasta piilostatsista. Herättämällä kortin saat satunnaisen arvon vaihteluväliltä ja voit parantaa sitä lisää!
+                    </small>
+                  </div>
+                )}
               </div>
 
               {(!selectedAwEntry || !selectedAwEntry.card.isMaxed) ? (

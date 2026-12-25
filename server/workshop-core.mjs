@@ -545,7 +545,7 @@ function profileData(profile, rules) {
   return {
     browserCardsImported: profile.browserCardsImported === true,
     gearStock: profile.gearStock ?? {},
-    awakenedGear: sanitizeAwakenedGearList(profile.awakenedGear),
+    awakenedGear: sanitizeAwakenedGearList(profile.awakenedGear, rules),
     packs: profile.packs,
     personalChests: profile.personalChests ?? 0,
     starterChestClaimed: Boolean(profile.starterChestClaimed),
@@ -5801,12 +5801,12 @@ export function createWorkshopEngine({
       if (!isKey(key)) return { status: 400, body: { error: 'Virheellinen profiili.' } }
       const kind = input?.kind === 'reroll' ? 'reroll' : 'awaken'
       const profile = await getProfile(key)
-      const existingAw = sanitizeAwakenedGearList(profile.awakenedGear)
+      const existingAw = sanitizeAwakenedGearList(profile.awakenedGear, catalogRules)
       const cents = Math.round((profile.gold ?? 0) * 100)
 
       if (kind === 'awaken') {
         const item = allConsumables.find((entry) => entry.id === input?.itemId)
-        if (!item || !hasHiddenStats(item)) {
+        if (!item || !hasHiddenStats(item, catalogRules)) {
           return { status: 400, body: { error: 'Tällä kortilla ei ole herätettäviä piilostatseja.' } }
         }
         const rules = gearAwakenRules(item, false)
@@ -5838,7 +5838,7 @@ export function createWorkshopEngine({
         let mintedCard = null
         let nextAwakened = existingAw
         if (succeeded) {
-          const rolled = rollGearHiddenStats(item, null)
+          const rolled = rollGearHiddenStats(item, null, Math.random, catalogRules)
           mintedCard = {
             id: `ag_${nextId()}`,
             itemId: item.id,
@@ -5851,7 +5851,7 @@ export function createWorkshopEngine({
           nextAwakened = [mintedCard, ...existingAw]
         }
         const statSummary = mintedCard
-          ? itemHiddenStatSpec(item)
+          ? itemHiddenStatSpec(item, catalogRules)
             .map((s) => `${s.label} +${mintedCard.hiddenStats[s.key]}${s.suffix}`)
             .join(', ')
           : ''
@@ -5918,7 +5918,7 @@ export function createWorkshopEngine({
       const prevStats = { ...target.hiddenStats }
       let updatedCard = target
       if (succeeded) {
-        const rolled = rollGearHiddenStats(item, target.hiddenStats)
+        const rolled = rollGearHiddenStats(item, target.hiddenStats, Math.random, catalogRules)
         updatedCard = {
           ...target,
           hiddenStats: rolled.hiddenStats,
@@ -5928,7 +5928,7 @@ export function createWorkshopEngine({
         }
       }
       const nextAwakened = existingAw.map((entry) => (entry.id === target.id ? updatedCard : entry))
-      const statSummary = itemHiddenStatSpec(item)
+      const statSummary = itemHiddenStatSpec(item, catalogRules)
         .map((s) => `${s.label} +${updatedCard.hiddenStats[s.key]}${s.suffix}`)
         .join(', ')
       const nextProfile = appendActivity({

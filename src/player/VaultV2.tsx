@@ -1390,16 +1390,16 @@ export default function VaultV2({
                     <div><span>Suoja</span><b>+{item.shield}</b></div>
                     {'critical' in item && item.critical ? <div><span>Kritti</span><b>+{item.critical}%</b></div> : null}
                     {'heal' in item && item.heal ? <div><span>Parannus</span><b>+{item.heal}</b></div> : null}
-                    {hiddenSpecs.map((spec) => (
-                      <div key={spec.key} style={{ borderStyle: 'dashed', borderColor: 'rgba(196, 166, 240, 0.35)' }}>
-                        <span>🔒 {spec.label}</span>
-                        <b style={{ color: '#cbbbe8', fontSize: 12.5 }}>{spec.min}–{spec.max}{spec.suffix} (lukittu)</b>
+                    {hiddenSpecs.length > 0 && (
+                      <div style={{ borderStyle: 'dashed', borderColor: 'rgba(196, 166, 240, 0.35)' }}>
+                        <span>🔒 Piilostatsi</span>
+                        <b style={{ color: '#cbbbe8', fontSize: 12.5 }}>{hiddenSpecs.length} kpl · ??? (lukittu)</b>
                       </div>
-                    ))}
+                    )}
                   </div>
                   {hiddenSpecs.length > 0 && (
                     <p className="v2-vault-eq-list" style={{ color: '#f4d99a' }}>
-                      🔒 Piilostatsit ovat lukittuina (0 %) kunnes herätät kortin Korttipajassa!
+                      🔒 Lue kortin kuvaus vihjeeksi! Herätä kortti Korttipajassa paljastaaksesi piilostatsit.
                     </p>
                   )}
                   {bonuses.length > 0 && <p className="v2-vault-eq-list">{bonuses.join(' · ')}</p>}

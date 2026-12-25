@@ -2764,7 +2764,7 @@ export default function WorkshopV2({
               </div>
               {!pendingAwakened && eqHiddenSpecs.length > 0 && (
                 <p style={{ margin: '0 0 8px', fontSize: 12.5, color: '#f4d99a' }}>
-                  🔒 Piilostatsit ({eqHiddenSpecs.map((s) => `${s.label} ${s.min}–${s.max}${s.suffix}`).join(', ')}) ovat lukittuina — voit herättää ne ensin Piilostatsit-välilehdellä!
+                  🔒 Kortissa on {eqHiddenSpecs.length} lukittua piilostatsia (lue kortin kuvaus vihjeeksi) — voit herättää ne Piilostatsit-välilehdellä!
                 </p>
               )}
               <p className="v2-equip-confirm-target">

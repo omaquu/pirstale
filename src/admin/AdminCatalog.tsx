@@ -2,7 +2,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { packArt, wikiHeroArt } from '../cards/artUrls'
 import { assembleCard } from '../cards/card'
 import { catalogCardFields, catalogCardRule, catalogPackWeight, heroCatalogId } from '../cards/catalogRules.mjs'
-import { allConsumables, cardStats, itemTier, starterDraft } from '../cards/equipment.mjs'
+import { allConsumables, cardStats, effectiveItemStats, itemTier, starterDraft } from '../cards/equipment.mjs'
 import { supportsTier } from '../cards/usvavala.mjs'
 import { heroAffinityOf, lilithHero, starterHero, tiers } from '../cards/heroes.mjs'
 import { activeHeroPacks, rewardHeroPacks } from '../cards/heroPacks.mjs'
@@ -65,6 +65,43 @@ function WeightField({ weight, onChange, label = 'Nostopainon kerroin' }: {
   </label>
 }
 
+/** Factory default stats for any hero, weapon, or equipment card (before Admin overrides). */
+function factoryBaseStatsFor(entry: Entry): Record<string, number> {
+  if (entry.item.kind === 'hero') {
+    const preset = [starterHero, lilithHero].find(value => value.name === entry.item.label)
+    const character = { ...starterHero, id: entry.id, name: entry.item.label, tier: entry.tier, affinity: preset?.affinity ?? '', lore: preset?.lore }
+    const draft = { ...starterDraft, hero: { ...character, affinity: heroAffinityOf(character) } }
+    const s = cardStats(draft, defaultRules)
+    return {
+      attack: s.attack ?? 0,
+      shield: s.shield ?? 0,
+      vitality: s.vitality ?? 0,
+      speed: s.speed ?? 0,
+      critical: s.critical ?? 0,
+      heal: s.heal ?? 0,
+      dodge: s.dodge ?? 0,
+      doubleAttack: s.doubleAttack ?? 0,
+      lootLuck: s.lootLuck ?? 0,
+      rarityFind: s.rarityFind ?? 0,
+      startShield: s.startShield ?? 0,
+    }
+  }
+  const baseItem = equipmentById.get(entry.id) as Record<string, unknown> | undefined
+  return {
+    attack: Number(baseItem?.attack ?? 0),
+    shield: Number(baseItem?.shield ?? 0),
+    vitality: Number(baseItem?.vitality ?? 0),
+    speed: Number(baseItem?.speed ?? 0),
+    critical: Number(baseItem?.critical ?? 0),
+    heal: Number(baseItem?.heal ?? 0),
+    dodge: Number(baseItem?.dodge ?? 0),
+    doubleAttack: Number(baseItem?.doubleAttack ?? 0),
+    lootLuck: Number(baseItem?.lootLuck ?? 0),
+    rarityFind: Number(baseItem?.rarityFind ?? 0),
+    startShield: Number(baseItem?.shieldGrant ?? 0),
+  }
+}
+
 function CardPreview({ entry, rules, active, onSelect }: {
   entry: Entry; rules: CatalogRules; active: boolean; onSelect: () => void
 }) {
@@ -81,14 +118,9 @@ function CardPreview({ entry, rules, active, onSelect }: {
 
   const baseItem = equipmentById.get(entry.id)
   if (!baseItem) return null
-  const { stats } = cardRule(entry.id, rules)
-  const card = { ...baseItem }
-  for (const [field, delta] of Object.entries(stats ?? {})) {
-    if (field === 'startShield') continue
-    Object.assign(card, { [field]: (Number(baseItem[field as keyof typeof baseItem]) || 0) + delta })
-  }
+  const effective = effectiveItemStats(baseItem, rules) ?? baseItem
   return <button type="button" className="collectible item-card" {...equipmentCardPrint(baseItem)}
-    aria-label={item.label} aria-pressed={active} onClick={onSelect}><EquipmentCardFace item={card} /></button>
+    aria-label={item.label} aria-pressed={active} onClick={onSelect}><EquipmentCardFace item={effective} useRawStats /></button>
 }
 
 function RuleConflict({ onDiscard }: { onDiscard: () => void }) {
@@ -109,6 +141,7 @@ function CardEditor({ entry, rules, revision, canEdit, busy, onSave }: {
   const stored = rules.cards[id]
   const value = draft ?? stored ?? {}
   const previewRules = useMemo(() => draft ? { ...rules, cards: { ...rules.cards, [id]: draft } } : rules, [rules, draft, id])
+  const baseStats = useMemo(() => factoryBaseStatsFor(entry), [entry])
   const odds = useMemo(() => {
     const lootItem = entry.item.kind === 'hero' ? undefined : makePlayerWikiCatalog({ rules: previewRules }).items.find(item => item.id === entry.id)
     return entry.item.packIds.map(packId => ({
@@ -161,22 +194,51 @@ function CardEditor({ entry, rules, revision, canEdit, busy, onSave }: {
           <p>Mahdollisuus saada valittu {entry.item.kind === 'hero' ? `${tiers[entry.tier]?.label}-kortti` : 'kortti'} vähintään kerran yhdestä pakasta ilman pelaajabonuksia.</p>
         </> : <p>Kortti ei kuulu yhteenkään pakkaan.</p>}
         <fieldset disabled={disabled}>
-          <legend>Tehon muutokset</legend>
-          <p>Muutos lisätään kortin perusarvoon myös aiemmin saatuihin kortteihin.</p>
+          <legend>Kortin statsit (oletusarvot)</legend>
+          <p>
+            Kentissä näkyvät kortin oikeat nykyiset arvot. Tallennetut muutokset päivittyvät suoraan oletukseksi kaikkiin kortteihin
+            {entry.item.kind !== 'hero' ? ' (piilostatsien maksimit päivittyvät samalla Korttipajan herätykseen).' : '.'}
+          </p>
           <div className="admin-rule-fields admin-stat-inputs">
-            {catalogCardFields.map(field => (
-              <label key={field} className="admin-field">
-                <span>{statLabels[field] ?? field}</span>
-                <input type="number" min={-250} max={250} step="any" value={value.stats?.[field] ?? ''}
-                  placeholder={String(inherited.stats?.[field] ?? 0)}
-                  onChange={event => {
-                    const stats = { ...value.stats }
-                    if (event.currentTarget.value) stats[field] = event.currentTarget.valueAsNumber
-                    else delete stats[field]
-                    edit.change({ ...value, stats })
-                  }} />
-              </label>
-            ))}
+            {catalogCardFields.map(field => {
+              const baseVal = baseStats[field] ?? 0
+              const inheritedDelta = inherited.stats?.[field] ?? 0
+              const effectiveDelta = value.stats?.[field] ?? inheritedDelta
+              const currentTotal = Math.round((baseVal + effectiveDelta) * 100) / 100
+              const isModified = effectiveDelta !== 0
+              return (
+                <label key={field} className="admin-field">
+                  <span>
+                    {statLabels[field] ?? field}
+                    {isModified && (
+                      <small style={{ marginLeft: 6, color: '#f6ce74', fontWeight: 700 }}>
+                        (alkup. {baseVal})
+                      </small>
+                    )}
+                  </span>
+                  <input
+                    type="number"
+                    min={field === 'speed' ? -5 : 0}
+                    max={500}
+                    step="any"
+                    value={Number.isFinite(currentTotal) ? currentTotal : baseVal}
+                    onChange={event => {
+                      const stats = { ...value.stats }
+                      const raw = event.currentTarget.value
+                      if (raw === '' || !Number.isFinite(event.currentTarget.valueAsNumber)) {
+                        delete stats[field]
+                      } else {
+                        const nextTotal = event.currentTarget.valueAsNumber
+                        const nextDelta = Math.max(-250, Math.min(250, Math.round((nextTotal - baseVal) * 100) / 100))
+                        if (nextDelta === inheritedDelta) delete stats[field]
+                        else stats[field] = nextDelta
+                      }
+                      edit.change({ ...value, stats })
+                    }}
+                  />
+                </label>
+              )
+            })}
           </div>
         </fieldset>
         <div className="admin-editor-actions">

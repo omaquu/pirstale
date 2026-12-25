@@ -2674,6 +2674,12 @@ export default function WorkshopV2({
                         <span>ᚦ ᚱ ᚲ ᚷ ᚹ ᚺ</span>
                       </div>
                       <div className="wv2-kuva2-forge-btn-wrap">
+                        <FusionLightningVfx
+                          shape="button"
+                          mode={rollReveal?.locked ? 'casting' : ctaReady ? 'charged' : 'idle'}
+                          palette={ctaReady ? 'gold' : resultVfxPalette}
+                          burst={vfxBurst}
+                        />
                         <svg className="wv2-kuva2-crown is-top" viewBox="0 0 36 14" aria-hidden="true">
                           <polygon points="18,1 32,13 4,13" fill="#2c1d10" stroke="#f6d88c" strokeWidth="1.6" />
                           <polygon points="18,4 25,12 11,12" fill="#f2cc76" />

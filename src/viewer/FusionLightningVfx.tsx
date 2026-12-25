@@ -14,6 +14,7 @@ type Props = {
   palette?: FusionVfxPalette
   burst?: FusionVfxBurst | null
   compact?: boolean
+  shape?: 'card' | 'button'
 }
 
 type Rgb = [number, number, number]
@@ -51,6 +52,7 @@ varying vec2 vUv;
 uniform vec2 uResolution;
 uniform vec2 uCardHalf;
 uniform float uCornerR;
+uniform float uShape;       // 0 = rounded card, 1 = pointed hex button
 uniform float uTime;
 uniform float uIntensity;   // 0.0 idle .. 1.0 charged .. 1.8 casting
 uniform vec3 uPrimary;
@@ -93,10 +95,32 @@ float sdRoundedBox(vec2 p, vec2 b, float r) {
   return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;
 }
 
+// Exact SDF for the pointed hexagonal Valmista CTA button (chamfered ends)
+float sdPointedButton(vec2 p, vec2 b, float tipW) {
+  vec2 ap = abs(p);
+  // Top/bottom horizontal edges
+  float dY = ap.y - b.y;
+  // Slanted tip edges connecting (b.x - tipW, b.y) -> (b.x, 0)
+  vec2 seg = vec2(tipW, -b.y);
+  vec2 n = normalize(vec2(b.y, tipW));
+  float dSlope = dot(ap - vec2(b.x, 0.0), n);
+  float dMax = max(dY, dSlope);
+  if (dMax <= 0.0) return dMax;
+  // Exact Euclidean corner rounding outside
+  vec2 cTop = vec2(b.x - tipW, b.y);
+  vec2 cTip = vec2(b.x, 0.0);
+  if (ap.x <= cTop.x) return max(0.0, dY);
+  vec2 ab = cTip - cTop;
+  float t = clamp(dot(ap - cTop, ab) / max(1e-4, dot(ab, ab)), 0.0, 1.0);
+  return length(ap - (cTop + ab * t));
+}
+
 void main() {
-  // Pixel-accurate coordinates centered on card
+  // Pixel-accurate coordinates centered on card or button
   vec2 px = (vUv - 0.5) * uResolution;
-  float d = sdRoundedBox(px, uCardHalf, uCornerR);
+  float d = uShape > 0.5
+    ? sdPointedButton(px, uCardHalf, uCornerR)
+    : sdRoundedBox(px, uCardHalf, uCornerR);
 
   // Smooth fade near canvas edge so nothing ever hard-clips
   vec2 edgeDist = min(vUv, 1.0 - vUv);
@@ -123,10 +147,12 @@ void main() {
   float smoke = fbm(shadowUv * 1.45 + (warp - 0.5) * 1.75 + vec2(0.0, -tShadow * 1.15));
   float tendrils = smoothstep(0.24, 0.78, smoke);
 
-  // Dark shadow hugs tightly behind the card edge and wisps outward ~78px
-  float shadowReach = 68.0 + uIntensity * 22.0 + tendrils * 36.0;
-  float shadowFalloff = exp(-outD / max(18.0, shadowReach * 0.44)) * smoothstep(shadowReach + 24.0, 6.0, outD);
-  float baseShadow = exp(-outD * 0.042) * 0.72;
+  // Scale shadow/arc reach slightly tighter for compact CTA button
+  float isBtn = step(0.5, uShape);
+  float reachScale = mix(1.0, 0.52, isBtn);
+  float shadowReach = (68.0 + uIntensity * 22.0 + tendrils * 36.0) * reachScale;
+  float shadowFalloff = exp(-outD / max(12.0, shadowReach * 0.44)) * smoothstep(shadowReach + 18.0, 4.0, outD);
+  float baseShadow = exp(-outD * mix(0.042, 0.072, isBtn)) * 0.72;
   float shadowAlpha = clamp((baseShadow + shadowFalloff * tendrils * 0.92) * rimBand * canvasMask, 0.0, 0.92);
 
   // Subtle arcane shadow rim tint (deep obsidian-violet/indigo wisps)
@@ -145,8 +171,8 @@ void main() {
   // Arc 1: Primary razor-sharp electric filament hugging the card border
   vec2 eCoord1 = dir * 2.8 + vec2(cos(tElec * 0.65), sin(tElec * 0.55)) * 1.4;
   float n1 = fbm(eCoord1 * 2.2 + vec2(tSnap, -tElec * 1.6));
-  float jitter1 = (n1 - 0.5) * (20.0 + uIntensity * 12.0);
-  float arcOffset1 = 5.5 + uIntensity * 4.5 + jitter1;
+  float jitter1 = (n1 - 0.5) * (20.0 + uIntensity * 12.0) * mix(1.0, 0.62, isBtn);
+  float arcOffset1 = (5.5 + uIntensity * 4.5) * mix(1.0, 0.65, isBtn) + jitter1;
   float distArc1 = abs(d - arcOffset1);
   // Traveling crackle pulse so arc breathes and dances around the perimeter
   float gate1 = smoothstep(0.18, 0.72, sin(ang * 2.0 - tElec * 1.45) * 0.5 + 0.5 + n1 * 0.45);
@@ -156,8 +182,8 @@ void main() {
   // Arc 2: Secondary counter-traveling crackling arc with finer jagged forks
   vec2 eCoord2 = dir * 4.4 + vec2(sin(-tElec * 0.8), cos(tElec * 0.7)) * 1.7;
   float n2 = fbm(eCoord2 * 2.6 + vec2(-tSnap * 1.3, tElec * 2.1));
-  float jitter2 = (n2 - 0.5) * (26.0 + uIntensity * 14.0);
-  float arcOffset2 = 10.5 + uIntensity * 6.0 + jitter2;
+  float jitter2 = (n2 - 0.5) * (26.0 + uIntensity * 14.0) * mix(1.0, 0.62, isBtn);
+  float arcOffset2 = (10.5 + uIntensity * 6.0) * mix(1.0, 0.62, isBtn) + jitter2;
   float distArc2 = abs(d - arcOffset2);
   float gate2 = smoothstep(0.28, 0.82, sin(ang * 3.0 + tElec * 2.1 + 1.4) * 0.5 + 0.5 + n2 * 0.38);
   float core2 = exp(-distArc2 * 1.05) * gate2;
@@ -240,6 +266,7 @@ export function FusionLightningVfx({
   palette = 'arcane',
   burst = null,
   compact = false,
+  shape = 'card',
 }: Props) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const modeRef = useRef<FusionVfxMode>(mode)
@@ -261,11 +288,12 @@ export function FusionLightningVfx({
     const canvas = canvasRef.current
     if (!canvas) return
 
-    const W = compact ? 430 : 520
-    const H = compact ? 520 : 656
-    const cardHW = compact ? 132 : 168
-    const cardHH = compact ? 186 : 236
-    const cornerR = compact ? 13 : 16
+    const isButton = shape === 'button'
+    const W = isButton ? 470 : compact ? 430 : 520
+    const H = isButton ? 168 : compact ? 520 : 656
+    const cardHW = isButton ? 166 : compact ? 132 : 168
+    const cardHH = isButton ? 27 : compact ? 186 : 236
+    const cornerR = isButton ? 18 : compact ? 13 : 16
     const dpr = Math.min(2, window.devicePixelRatio || 1)
     canvas.width = Math.round(W * dpr)
     canvas.height = Math.round(H * dpr)
@@ -300,6 +328,7 @@ export function FusionLightningVfx({
     const uResolution = gl.getUniformLocation(prog, 'uResolution')
     const uCardHalf = gl.getUniformLocation(prog, 'uCardHalf')
     const uCornerR = gl.getUniformLocation(prog, 'uCornerR')
+    const uShape = gl.getUniformLocation(prog, 'uShape')
     const uTime = gl.getUniformLocation(prog, 'uTime')
     const uIntensity = gl.getUniformLocation(prog, 'uIntensity')
     const uPrimary = gl.getUniformLocation(prog, 'uPrimary')
@@ -349,6 +378,7 @@ export function FusionLightningVfx({
       gl.uniform2f(uResolution, W, H)
       gl.uniform2f(uCardHalf, cardHW, cardHH)
       gl.uniform1f(uCornerR, cornerR)
+      gl.uniform1f(uShape, isButton ? 1.0 : 0.0)
       gl.uniform1f(uTime, t)
       gl.uniform1f(uIntensity, smoothIntensity)
       gl.uniform3f(uPrimary, pal.primary[0], pal.primary[1], pal.primary[2])
@@ -373,12 +403,12 @@ export function FusionLightningVfx({
         // ignore
       }
     }
-  }, [compact])
+  }, [compact, shape])
 
   return (
     <canvas
       ref={canvasRef}
-      className={`wv2-border-shader ${compact ? 'is-compact' : ''}`}
+      className={`wv2-border-shader ${shape === 'button' ? 'is-button' : compact ? 'is-compact' : ''}`}
       aria-hidden="true"
     />
   )

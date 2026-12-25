@@ -46,7 +46,7 @@ import { MIMIC_DISGUISE_HP_FLOOR, mimicCombat, mimicPowerMax, mimicPowerPerSteal
 import { spiderArrival } from '../src/cards/varjolukkiCinematic.mjs'
 import { jackpotFinaleText, jackpotForcedRolls, jackpotLossSymbols, jackpotMixedPreview, jackpotOddsFor, jackpotRewardsFor, jackpotResultAfterSpinMs, jackpotResultText, jackpotTiming, resolveJackpotSpin } from '../src/cards/jackpotRaid.mjs'
 import { auctionTerms, buyNowTerm, dayMs, equipmentPack, weaponPack, classicPack, betaPack, boosterPacks, findShopPack, merchantCardBonusValues, merchantNextResetAt, merchantRotationSlot, merchantSalePrice, merchantSellPayout, merchantShelf, merchantStockKey, merchantValue, merchantSeller, listingPrice, listingTerms, marketDiscounts, marketTaxPercent, minBidCents, shopStock } from '../src/player/trading.mjs'
-import { activeMirellaShopDiscount, applyMirellaDiscountCents, buildMirellaQuests, normalizeMerchantQuestsState } from '../src/player/mirellaQuests.mjs'
+import { activeMirellaShopDiscount, applyMirellaDiscountCents, buildMirellaQuests, normalizeMerchantQuestsState, rollMysteryQuestReward } from '../src/player/mirellaQuests.mjs'
 import { activeHeroPacks, availableHeroPacks, findHeroPack, grantHeroPacks, heroPackHasCards, pickRewardHeroPack, rewardHeroPacks } from '../src/cards/heroPacks.mjs'
 import { activeSlotMultiplier, canHoldAfter, effectiveSlotOdds, normalizeSlotBoost, randomLosingSymbols, readHold, resolveHeldSpin, readDouble, doubleOfferAfter, resolveDouble, resolveSlotSpin, spinCostCents } from '../src/player/slotMachine.mjs'
 import { drawRoulettePocket, parseRouletteWagers, rouletteColor, rouletteReturn } from '../src/player/roulette.mjs'
@@ -4014,14 +4014,23 @@ export function createWorkshopEngine({
           detail: `−${formatCentsFi(finalPriceCents)}${mirellaDiscount > 0 ? ` (Mirella −${mirellaDiscount} %)` : ''}`,
         }, now))
       } else if (input.kind === 'merchant_quest') {
-        const slot = input.slot === 'monthly' ? 'monthly' : input.slot === 'weekly' ? 'weekly' : input.slot === 'daily' ? 'daily' : null
+        const slot = input.slot === 'flash'
+          ? 'flash'
+          : input.slot === 'monthly'
+            ? 'monthly'
+            : input.slot === 'weekly'
+              ? 'weekly'
+              : input.slot === 'daily'
+                ? 'daily'
+                : null
         if (!slot) return { status: 400 }
+        const ownedBefore = ownedGearIdsForProfile(profile)
         const questBoard = buildMirellaQuests(
           key,
           now,
           profile.merchantQuests,
           profile.gearStock ?? {},
-          ownedGearIdsForProfile(profile),
+          ownedBefore,
         )
         const quest = questBoard[slot]
         if (!quest || quest.claimed || !quest.canClaim || (input.questId && input.questId !== quest.id)) {
@@ -4038,6 +4047,8 @@ export function createWorkshopEngine({
         }
         next.gearStock = nextGearStock
 
+        let grantedSpecialId = null
+        let mysteryRevealedId = null
         if (quest.reward.kind === 'pack') {
           const cnt = Math.max(1, quest.reward.count ?? 1)
           if (quest.reward.packId === equipmentPack.id) next.packs = (next.packs ?? 0) + cnt
@@ -4045,19 +4056,37 @@ export function createWorkshopEngine({
           result.packId = quest.reward.packId
           result.packCount = cnt
           result.rewardLabel = quest.reward.label
+        } else if (quest.reward.kind === 'mystery') {
+          const rolled = rollMysteryQuestReward(
+            `${key}:${quest.id}:${input.action ?? now}`,
+            questBoard.specialUnlocked,
+            ownedBefore,
+          )
+          next.gearStock = addGear(next.gearStock, [rolled.itemId])
+          mysteryRevealedId = rolled.itemId
+          if (rolled.isMirellaSpecial) grantedSpecialId = rolled.itemId
+          result.itemId = rolled.itemId
+          result.cardName = rolled.label
+          result.rewardLabel = rolled.label
+          result.mysteryReveal = true
+          result.isMirellaSpecial = Boolean(rolled.isMirellaSpecial)
         } else {
           next.gearStock = addGear(next.gearStock, [quest.reward.itemId])
+          if (quest.isMirellaSpecial) grantedSpecialId = quest.reward.itemId
           result.itemId = quest.reward.itemId
           result.cardName = quest.reward.label
           result.rewardLabel = quest.reward.label
         }
 
         const prevQ = normalizeMerchantQuestsState(profile.merchantQuests)
-        const nextSpecialIds = quest.isMirellaSpecial && quest.reward.kind === 'item'
-          ? [...new Set([...prevQ.specialClaimedIds, quest.reward.itemId])]
+        const nextSpecialIds = grantedSpecialId
+          ? [...new Set([...prevQ.specialClaimedIds, grantedSpecialId])]
           : prevQ.specialClaimedIds
         next.merchantQuests = {
           completedCount: prevQ.completedCount + 1,
+          flashClaimedHour: slot === 'flash' ? quest.period : prevQ.flashClaimedHour,
+          flashRevealedHour: slot === 'flash' && mysteryRevealedId ? quest.period : prevQ.flashRevealedHour,
+          flashRevealedItemId: slot === 'flash' && mysteryRevealedId ? mysteryRevealedId : prevQ.flashRevealedItemId,
           dailyClaimedDay: slot === 'daily' ? quest.period : prevQ.dailyClaimedDay,
           weeklyClaimedWeek: slot === 'weekly' ? quest.period : prevQ.weeklyClaimedWeek,
           monthlyClaimedMonth: slot === 'monthly' ? quest.period : prevQ.monthlyClaimedMonth,
@@ -4065,12 +4094,14 @@ export function createWorkshopEngine({
         }
         result.slot = slot
         result.questTitle = quest.title
-        result.isMirellaSpecial = Boolean(quest.isMirellaSpecial)
+        result.isMirellaSpecial = Boolean(result.isMirellaSpecial || quest.isMirellaSpecial)
         Object.assign(next, appendActivity(next, {
           category: 'shop',
-          icon: quest.isMirellaSpecial ? '✦' : '📜',
+          icon: result.mysteryReveal ? '🔮' : result.isMirellaSpecial ? '✦' : '📜',
           title: `Mirellan tehtävä: ${quest.title}`,
-          detail: `Palkinto: ${quest.reward.label}`,
+          detail: result.mysteryReveal
+            ? `Mysteerikortista paljastui: ${result.rewardLabel}`
+            : `Palkinto: ${result.rewardLabel}`,
         }, now))
       } else if (input.kind === 'list' || input.kind === 'sell') {
         const direct = input.kind === 'sell'

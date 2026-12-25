@@ -43,7 +43,7 @@ type EconomyResult = Action & Partial<SlotResult> & {
   costCoins?: number; grabbed?: boolean; reward?: { kind: 'coin' | 'usvavala' | 'weapons' | 'equipment'; packId?: string; label?: string; coins?: number } | null
   targetX?: number; targetZ?: number; boostMultiplier?: number; grabChancePercent?: number
   sectorIndex?: number; multiplier?: number; label?: string; shortLabel?: string; jackpot?: boolean; payoutCents?: number; betCoins?: number; payoutCoins?: number
-  rewardLabel?: string; questTitle?: string; isMirellaSpecial?: boolean
+  rewardLabel?: string; questTitle?: string; isMirellaSpecial?: boolean; mysteryReveal?: boolean
 }
 type PlayerState = PracticeTable & {
   requestedProfile?: string
@@ -97,7 +97,11 @@ function resultText(result: EconomyResult) {
   }
   if (result.kind === 'sell') return `Mirella osti kortin ${pack}. Sait ${gold(result.goldWon ?? 0)}.`
   if (result.kind === 'resale') return `${pack} lisättiin varastoosi.`
-  if (result.kind === 'merchant_quest') return `Mirellan tehtävä suoritettu! Palkinto (${result.rewardLabel ?? pack}) lisättiin varastoosi.`
+  if (result.kind === 'merchant_quest') {
+    return result.mysteryReveal
+      ? `🔮 Mysteerikortista paljastui: ${result.rewardLabel ?? pack}! Kortti lisättiin varastoosi.`
+      : `Mirellan tehtävä suoritettu! Palkinto (${result.rewardLabel ?? pack}) lisättiin varastoosi.`
+  }
   if (result.kind === 'discount') return 'Alennus tallennettiin.'
   if (result.kind === 'shop' || result.kind === 'buy') return `${pack} lisättiin varastoosi.`
   if (result.kind === 'bid') return `Tarjous tehty kohteesta ${pack} (${gold(result.bidCoins ?? 0)}).`

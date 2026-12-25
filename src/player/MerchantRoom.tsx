@@ -11,7 +11,7 @@ const SPEECH: Record<ShopStation, string> = {
   packs: 'Tule lähemmäs. Nämä pakat ovat tämän päivän parhaat.',
   exchange: 'Valikoimani vaihtuu 3 tunnin välein — hinnat elävät varastoni mukaan, ja yleisillä korteilla suoritat myös tehtäviäni!',
   sell: 'Näytä korttisi tai varusteesi. Maksan kullassa heti — päivitetyt ja varustetut kortit ovat arvokkaampia.',
-  quests: 'Tuo minulle puuttuvia kortteja, niin vaihdan ne pakkoihin ja harvinaisuuksiin. Uskollisille asiakkaille avaan myös oman kassakaappini.',
+  quests: 'Jos sinulta löytyy pyytämiäni kortteja, toimita ne tiskille — palkitsen hyvin, ja luottoasiakkaille avaan oman kassakaappini!',
 }
 
 export default function MerchantRoom({
@@ -52,7 +52,8 @@ export default function MerchantRoom({
   const [station, setStation] = useState<ShopStation>('packs')
   const [failed, setFailed] = useState(false)
   const discountCount = cards.filter((c) => (c.discount ?? 0) > 0).length
-  const readyQuestCount = (merchantQuests?.daily.canClaim ? 1 : 0)
+  const readyQuestCount = (merchantQuests?.flash?.canClaim ? 1 : 0)
+    + (merchantQuests?.daily.canClaim ? 1 : 0)
     + (merchantQuests?.weekly.canClaim ? 1 : 0)
     + (merchantQuests?.monthly?.canClaim ? 1 : 0)
   const hasSpecialQuest = Boolean(

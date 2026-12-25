@@ -15,10 +15,13 @@ export const MIRELLA_SET_IDS = [
   'ax_mirella_head',
 ]
 
+const HOUR_MS = 60 * 60 * 1000
 const WEEK_MS = 7 * dayMs
 // Epoch offset so weekly reset lands on Monday 00:00 UTC (1970-01-01 was Thursday = +3 days)
 const WEEK_OFFSET_MS = 3 * dayMs
 
+export const questHourIndex = (now) => Math.floor(now / HOUR_MS)
+export const questNextHourAt = (now) => (questHourIndex(now) + 1) * HOUR_MS
 export const questDayIndex = (now) => Math.floor(now / dayMs)
 export const questNextDayAt = (now) => (questDayIndex(now) + 1) * dayMs
 export const questWeekIndex = (now) => Math.floor((now + WEEK_OFFSET_MS) / WEEK_MS)
@@ -42,6 +45,106 @@ function pickDistinct(pool, count, seed) {
   if (!pool.length) return []
   const ranked = [...pool].sort((a, b) => qHash(`${seed}:${a.id}`) - qHash(`${seed}:${b.id}`))
   return ranked.slice(0, Math.min(count, ranked.length))
+}
+
+function pickOne(list, seed) {
+  return list[qHash(seed) % list.length]
+}
+
+const QUEST_HEROES = [
+  'Tiivi', 'Kaiku', 'Sointu', 'Halla', 'Kajo', 'Vaski',
+  'Saraste', 'Lumo', 'Talo', 'Aava', 'Sara', 'Raita',
+]
+
+const QUESTLINE_NAMES = {
+  flash: [
+    'Kiiretilaus: Areenahuolto',
+    'Hätäapu: Sumun reunalla',
+    'Pikatoimitus: Rikkoutunut varuste',
+    'Kultavaakan pikapyyntö',
+    'Tunnin takaraja: Kadonnut kappale',
+  ],
+  daily: [
+    'Usvasataman täydennys',
+    'Puodin aamuinventaario',
+    'Varustehuollon arki',
+    'Kätkön tarvikekuljetus',
+    'Mirellan vaihtopöytä',
+  ],
+  weekly: [
+    'Kultavaakan suurtilaus',
+    'Usvavalan varustekarnevaali',
+    'Myrskymeren huoltolinja',
+    'Harvinaisuuksien metsästys',
+    'Kilta-arkiston täydennys',
+  ],
+  monthly: [
+    'Kuunvalon mestariurakka',
+    'Mirellan aarreholvin kutsu',
+    'Suurkauppiaan kunniatehtävä',
+    'Pirstalen legendaarinen keräily',
+  ],
+  special: [
+    'Mirellan salainen vaihtokauppa',
+    'Takahuoneen kultainen sopimus',
+    'Luottoasiakkaan erikoispyyntö',
+  ],
+}
+
+function buildDynamicLore(slot, seed, firstItemLabel, secondItemLabel) {
+  const hero = pickOne(QUEST_HEROES, `${seed}:lore-hero`)
+  const hero2 = pickOne(QUEST_HEROES.filter((h) => h !== hero), `${seed}:lore-hero2`)
+  const item1 = firstItemLabel || 'varuste'
+  const item2 = secondItemLabel || 'lisäkortti'
+
+  if (slot === 'flash') {
+    const lines = [
+      `Kiire! ${hero} rikkoi korttinsa (${item1}) juuri ennen bossiraidia ja tarvitsee korvaavan kappaleen tunnin sisällä!`,
+      `${hero} juoksi äsken ovesta sisään paniikissa — ${item1} katosi sumuun! Jos tuot pyydetyt kortit ajoissa, kaivan sinulle mysteerikortin.`,
+      `Sain äsken hätäviestin areenalta: ${hero} ja ${hero2} jäivät pulaan ilman ${item1} -korttia. Ehditkö toimittaa nämä ennen kuin aika loppuu?`,
+      `Tunnin pikahaaste! Yksi vakiokävijä jätti ${item1} -tilauksen tiskille ja lupasi vaihtaa sen takahuoneen mysteerikorttiin.`,
+      `${hero} hajotti varusteensa viime kierroksella ja tarvitsee heti apua (${item1} & ${item2}). Aikaa on vain tunti!`,
+    ]
+    return pickOne(lines, `${seed}:lore-flash`)
+  }
+
+  if (slot === 'daily') {
+    const lines = [
+      `${hero} kävi aamulla puodilla kyselemässä ${item1} -korttia — hyllyni on täysin tyhjä, autatko täydentämään?`,
+      `Viime bossitaistelu kulutti ryhmän varusteet loppuun. ${hero} pyysi varaamaan ${item1} -kortteja seuraavaa kierrosta varten.`,
+      `${hero} pudotti varusteensa Myrskymeren laiturilta, ja nyt minulla on tilaus päällä (${item1}). Vastineeksi saat kunnon palkinnon!`,
+      `Puodin takahuone kaipaa tuoreita kortteja vaihtoon — varsinkin ${item1} on ollut tänään kovassa kysynnässä.`,
+      `${hero} ja ${hero2} valmistautuvat illan raidiin ja tarvitsevat nämä kortit pikaisesti matkaan.`,
+    ]
+    return pickOne(lines, `${seed}:lore-daily`)
+  }
+
+  if (slot === 'weekly') {
+    const lines = [
+      `Tällä viikolla Usvasataman seikkailijat haalivat varusteita urakalla — ${hero} varasi jo koko erän (${item1}), jos saan nämä kasaan.`,
+      `Kuulin huhua, että seuraava bossi on tavallista kovempi. ${hero} kokoaa ryhmälle varustepinoa ja pyysi minua hankkimaan nämä kortit.`,
+      `Keräilijäkilta teki viikkotilauksen, jossa korostuu erityisesti ${item1} sekä ${item2}. Korvaan vaivan avokätisesti!`,
+      `${hero} rikkoi puolet varusteistaan kokeillessaan uutta strategiaa — nyt tarvitaan isompi viikkotäydennys kätköön.`,
+    ]
+    return pickOne(lines, `${seed}:lore-weekly`)
+  }
+
+  if (slot === 'monthly') {
+    const lines = [
+      `Kuukauden suurin haaste: ${hero} ja koko Usvavalan joukko rakentavat uutta aarrevarastoa. Vain sitkeimmät keräilijät saavat tämän kasaan!`,
+      `Olen kerännyt koko kuukauden ajan harvinaisinta palkintoa holviini — tuo tämä massiivinen tilaus (${item1} ym.), niin se on sinun.`,
+      `Koko Pirstalen puoti kohisee tästä kuukausitilauksesta. ${hero} lupasi tarjota nimikkokierroksen sille, joka saa erän täyteen.`,
+    ]
+    return pickOne(lines, `${seed}:lore-monthly`)
+  }
+
+  // special
+  const lines = [
+    `Olet osoittanut luotettavuutesi, ja avaan nyt oman yksityiskokoelmani lukot. ${hero} ei edes tiedä näiden olemassaolosta.`,
+    `Tämä kortti kuuluu henkilökohtaiseen sarjaani — pidän siitä kiinni kynsin hampain, mutta juuri sinun kanssasi teen poikkeuksen.`,
+    `Kuiskaan tämän hiljaa: takahuoneen samettirasiassa odottaa oma erikoiskorttini. Tuo nämä minulle, niin vaihdamme.`,
+  ]
+  return pickOne(lines, `${seed}:lore-special`)
 }
 
 /**
@@ -83,6 +186,9 @@ export function normalizeMerchantQuestsState(raw) {
   const obj = raw && typeof raw === 'object' ? raw : {}
   return {
     completedCount: Math.max(0, Math.floor(Number(obj.completedCount) || 0)),
+    flashClaimedHour: Number.isInteger(obj.flashClaimedHour) ? obj.flashClaimedHour : -1,
+    flashRevealedHour: Number.isInteger(obj.flashRevealedHour) ? obj.flashRevealedHour : -1,
+    flashRevealedItemId: typeof obj.flashRevealedItemId === 'string' ? obj.flashRevealedItemId : null,
     dailyClaimedDay: Number.isInteger(obj.dailyClaimedDay) ? obj.dailyClaimedDay : -1,
     weeklyClaimedWeek: Number.isInteger(obj.weeklyClaimedWeek) ? obj.weeklyClaimedWeek : -1,
     monthlyClaimedMonth: Number.isInteger(obj.monthlyClaimedMonth) ? obj.monthlyClaimedMonth : -1,
@@ -113,6 +219,34 @@ const FULL_COMMON_UNCOMMON_SETS = [
   },
 ]
 
+/**
+ * Rolls the real reward item for a Pikaquest Mysteerikortti upon delivery.
+ * Guaranteed Rare or better (56% Rare, 31% Epic, 11% Legendary, 2% Mirella special/Legendary).
+ */
+export function rollMysteryQuestReward(seed, specialUnlocked = false, ownedItemIds = new Set()) {
+  const pools = poolsByTier()
+  const roll = qHash(`${seed}:mystery-roll`) % 100
+  if (roll >= 98 && specialUnlocked) {
+    const mirellaItems = MIRELLA_SET_IDS
+      .map((id) => allConsumables.find((c) => c.id === id))
+      .filter(Boolean)
+    const unowned = mirellaItems.filter((i) => !ownedItemIds.has(i.id))
+    const pool = unowned.length ? unowned : mirellaItems
+    const item = pickOne(pool, `${seed}:mys-mir`)
+    return { itemId: item.id, label: item.label, tier: itemTier(item.id).tier, isMirellaSpecial: true }
+  }
+  if (roll >= 87) {
+    const item = pickOne(pools.legendary, `${seed}:mys-leg`)
+    return { itemId: item.id, label: item.label, tier: 'legendary', isMirellaSpecial: false }
+  }
+  if (roll >= 56) {
+    const item = pickOne(pools.epic, `${seed}:mys-epic`)
+    return { itemId: item.id, label: item.label, tier: 'epic', isMirellaSpecial: false }
+  }
+  const item = pickOne(pools.rare, `${seed}:mys-rare`)
+  return { itemId: item.id, label: item.label, tier: 'rare', isMirellaSpecial: false }
+}
+
 function buildMirellaSpecialQuest(slot, period, seed, pools, ownedItemIds) {
   const mirellaItems = MIRELLA_SET_IDS
     .map((id) => allConsumables.find((c) => c.id === id))
@@ -130,29 +264,31 @@ function buildMirellaSpecialQuest(slot, period, seed, pools, ownedItemIds) {
   let requirements = []
   if (tier === 'rare') {
     requirements = [
-      { itemId: commons[0].id, count: 2 },
-      { itemId: commons[1].id, count: 1 },
+      { itemId: commons[0].id, count: 2 + (qHash(`${seed}:mr1`) % 2) },
+      { itemId: commons[1].id, count: 1 + (qHash(`${seed}:mr2`) % 2) },
       { itemId: uncommons[0].id, count: 2 },
     ]
   } else if (tier === 'epic') {
     requirements = [
       { itemId: commons[0].id, count: 4 },
       { itemId: uncommons[0].id, count: 3 },
+      { itemId: rares[0].id, count: 1 },
     ]
   } else if (tier === 'legendary') {
     requirements = [
-      { itemId: commons[0].id, count: 4 },
-      { itemId: commons[1].id, count: 3 },
+      { itemId: commons[0].id, count: 5 },
+      { itemId: commons[1].id, count: 4 },
       { itemId: uncommons[0].id, count: 3 },
-      { itemId: rares[0].id, count: 1 },
+      { itemId: rares[0].id, count: 2 },
     ]
   } else {
     // Unique (Mirellan kauppiaankruunu)
     requirements = [
-      { itemId: commons[0].id, count: 5 },
+      { itemId: commons[0].id, count: 6 },
       { itemId: uncommons[0].id, count: 4 },
       { itemId: uncommons[1].id, count: 3 },
       { itemId: rares[0].id, count: 2 },
+      { itemId: rares[1].id, count: 1 },
     ]
   }
 
@@ -161,8 +297,8 @@ function buildMirellaSpecialQuest(slot, period, seed, pools, ownedItemIds) {
     slot,
     period,
     isMirellaSpecial: true,
-    title: '✦ Mirellan salainen vaihtokauppa',
-    description: `Mirella luottaa sinuun ja avaa takahuoneen kassakaapin. Toimita pyydetyt kortit saadaksesi harvinaisen ${rewardItem.label} -kortin.`,
+    title: `✦ ${pickOne(QUESTLINE_NAMES.special, `${seed}:sp-title`)}`,
+    description: buildDynamicLore('special', seed, commons[0]?.label, uncommons[0]?.label),
     requirements,
     reward: {
       kind: 'item',
@@ -173,20 +309,85 @@ function buildMirellaSpecialQuest(slot, period, seed, pools, ownedItemIds) {
   }
 }
 
-function buildDailyQuest(day, seed, pools) {
-  const variant = qHash(`${seed}:daily-v`) % 3
+function buildFlashQuest(hour, seed, pools, revealedItemId) {
+  const pattern = qHash(`${seed}:flash-pat`) % 3
+  const commons = pickDistinct(pools.common, 2, `${seed}:fc`)
+  const uncommons = pickDistinct(pools.uncommon, 2, `${seed}:fu`)
+  const rare = pickDistinct(pools.rare, 1, `${seed}:fr`)[0]
 
-  if (variant === 0) {
-    const reqItems = pickDistinct(pools.common, 3, `${seed}:d3c`)
+  /** @type {{ itemId: string, count: number }[]} */
+  let requirements = []
+  if (pattern === 0) {
+    requirements = [
+      { itemId: commons[0].id, count: 2 },
+      { itemId: uncommons[0].id, count: 1 },
+    ]
+  } else if (pattern === 1) {
+    requirements = [
+      { itemId: commons[0].id, count: 1 },
+      { itemId: commons[1].id, count: 2 },
+      { itemId: uncommons[0].id, count: 1 },
+    ]
+  } else {
+    requirements = [
+      { itemId: commons[0].id, count: 2 },
+      { itemId: rare.id, count: 1 },
+    ]
+  }
+
+  const firstMeta = allConsumables.find((c) => c.id === requirements[0].itemId)
+  const secondMeta = allConsumables.find((c) => c.id === requirements[1]?.itemId)
+
+  const revealedMeta = revealedItemId ? allConsumables.find((c) => c.id === revealedItemId) : null
+  const reward = revealedMeta
+    ? {
+        kind: 'item',
+        itemId: revealedMeta.id,
+        tier: itemTier(revealedMeta.id).tier,
+        label: revealedMeta.label,
+        fromMystery: true,
+      }
+    : {
+        kind: 'mystery',
+        minTier: 'rare',
+        maxTier: 'legendary',
+        label: 'Mysteerikortti (Rare–Legendary)',
+      }
+
+  return {
+    id: `mirella-flash-${hour}-mystery`,
+    slot: 'flash',
+    period: hour,
+    isMirellaSpecial: false,
+    title: pickOne(QUESTLINE_NAMES.flash, `${seed}:fl-title`),
+    description: buildDynamicLore('flash', seed, firstMeta?.label, secondMeta?.label),
+    requirements,
+    reward,
+  }
+}
+
+function buildDailyQuest(day, seed, pools) {
+  // 72% Card Packs | 23% Rare card | 5% Epic card (very rare!)
+  const roll = qHash(`${seed}:daily-roll`) % 100
+  const commons = pickDistinct(pools.common, 3, `${seed}:dc`)
+  const uncommons = pickDistinct(pools.uncommon, 2, `${seed}:du`)
+
+  if (roll < 42) {
+    const reqCount = 2 + (qHash(`${seed}:dcnt`) % 2) // 2 or 3 distinct commons
+    const picked = commons.slice(0, reqCount)
     const packId = qHash(`${seed}:dpack`) % 2 === 0 ? equipmentPack.id : weaponPack.id
+    const requirements = picked.map((item, idx) => ({
+      itemId: item.id,
+      count: idx === 0 && reqCount === 2 ? 2 : 1,
+    }))
     return {
-      id: `mirella-daily-${day}-3common`,
+      id: `mirella-daily-${day}-pack`,
       slot: 'daily',
       period: day,
       isMirellaSpecial: false,
-      title: 'Päivän kolmen kortin toimitus',
-      description: 'Toimita Mirellalle kolme eri Common-korttia. Vastineeksi saat täyden korttipakan!',
-      requirements: reqItems.map((item) => ({ itemId: item.id, count: 1 })),
+      title: pickOne(QUESTLINE_NAMES.daily, `${seed}:dt1`),
+      description: buildDynamicLore('daily', seed, picked[0]?.label, picked[1]?.label),
+      requirements,
       reward: {
         kind: 'pack',
         packId,
@@ -196,16 +397,40 @@ function buildDailyQuest(day, seed, pools) {
     }
   }
 
-  if (variant === 1) {
-    const set = FULL_COMMON_UNCOMMON_SETS[qHash(`${seed}:dset`) % FULL_COMMON_UNCOMMON_SETS.length]
+  if (roll < 72) {
+    const useSet = qHash(`${seed}:dset-flag`) % 2 === 0
+    if (useSet) {
+      const set = FULL_COMMON_UNCOMMON_SETS[qHash(`${seed}:dset`) % FULL_COMMON_UNCOMMON_SETS.length]
+      const firstMeta = allConsumables.find((c) => c.id === set.ids[0])
+      return {
+        id: `mirella-daily-${day}-set`,
+        slot: 'daily',
+        period: day,
+        isMirellaSpecial: false,
+        title: `Kokoelmatilaus: ${set.name}`,
+        description: buildDynamicLore('daily', seed, firstMeta?.label ?? set.name, set.name),
+        requirements: set.ids.map((itemId) => ({ itemId, count: 1 })),
+        reward: {
+          kind: 'pack',
+          packId: 'usvavala',
+          count: 1,
+          label: 'Usvavala-korttipakka',
+        },
+      }
+    }
+    const requirements = [
+      { itemId: commons[0].id, count: 2 },
+      { itemId: commons[1].id, count: 1 },
+      { itemId: uncommons[0].id, count: 1 },
+    ]
     return {
-      id: `mirella-daily-${day}-set`,
+      id: `mirella-daily-${day}-usvapack`,
       slot: 'daily',
       period: day,
       isMirellaSpecial: false,
-      title: `Kokoelmatilaus: ${set.name}`,
-      description: `Mirella etsii täyttä ${set.name} -settiä. Toimita kaikki neljä korttia ja saat Usvavala-korttipakan!`,
-      requirements: set.ids.map((itemId) => ({ itemId, count: 1 })),
+      title: pickOne(QUESTLINE_NAMES.daily, `${seed}:dt2`),
+      description: buildDynamicLore('daily', seed, commons[0]?.label, uncommons[0]?.label),
+      requirements,
       reward: {
         kind: 'pack',
         packId: 'usvavala',
@@ -215,72 +440,75 @@ function buildDailyQuest(day, seed, pools) {
     }
   }
 
-  const commons = pickDistinct(pools.common, 2, `${seed}:d2c`)
-  const uncommons = pickDistinct(pools.uncommon, 1, `${seed}:d1u`)
-  const rewardItem = pickDistinct(pools.rare, 1, `${seed}:drare`)[0]
+  if (roll < 95) {
+    const rewardItem = pickDistinct(pools.rare, 1, `${seed}:drare`)[0]
+    const requirements = [
+      { itemId: commons[0].id, count: 2 },
+      { itemId: commons[1].id, count: 1 + (qHash(`${seed}:dr2`) % 2) },
+      { itemId: uncommons[0].id, count: 1 },
+    ]
+    return {
+      id: `mirella-daily-${day}-rare`,
+      slot: 'daily',
+      period: day,
+      isMirellaSpecial: false,
+      title: pickOne(QUESTLINE_NAMES.daily, `${seed}:dt3`),
+      description: buildDynamicLore('daily', seed, commons[0]?.label, uncommons[0]?.label),
+      requirements,
+      reward: {
+        kind: 'item',
+        itemId: rewardItem.id,
+        tier: 'rare',
+        label: rewardItem.label,
+      },
+    }
+  }
+
+  // 5% very rare Epic daily!
+  const rewardItem = pickDistinct(pools.epic, 1, `${seed}:depic`)[0]
+  const requirements = [
+    { itemId: commons[0].id, count: 3 },
+    { itemId: uncommons[0].id, count: 2 },
+    { itemId: uncommons[1].id, count: 1 },
+  ]
   return {
-    id: `mirella-daily-${day}-rare`,
+    id: `mirella-daily-${day}-epic`,
     slot: 'daily',
     period: day,
     isMirellaSpecial: false,
-    title: 'Puodin harvinaisuusvaihto',
-    description: 'Tyhjennä varastostasi tavallisia kortteja ja vaihda ne suoraan Rare-tason korttiin.',
-    requirements: [
-      { itemId: commons[0].id, count: 2 },
-      { itemId: commons[1].id, count: 1 },
-      { itemId: uncommons[0].id, count: 1 },
-    ],
+    title: `✦ ${pickOne(QUESTLINE_NAMES.daily, `${seed}:dt4`)}`,
+    description: buildDynamicLore('daily', seed, commons[0]?.label, uncommons[0]?.label),
+    requirements,
     reward: {
       kind: 'item',
       itemId: rewardItem.id,
-      tier: 'rare',
+      tier: 'epic',
       label: rewardItem.label,
     },
   }
 }
 
 function buildWeeklyQuest(week, seed, pools) {
-  const variant = qHash(`${seed}:weekly-v`) % 3
+  // 62% Card Packs (mostly packs!) | 28% Epic card | 10% Legendary card (rare!)
+  const roll = qHash(`${seed}:weekly-roll`) % 100
+  const commons = pickDistinct(pools.common, 3, `${seed}:wc`)
+  const uncommons = pickDistinct(pools.uncommon, 2, `${seed}:wu`)
+  const rare = pickDistinct(pools.rare, 1, `${seed}:wr`)[0]
 
-  if (variant === 0) {
-    const common = pickDistinct(pools.common, 1, `${seed}:w4c`)[0]
-    const uncommon = pickDistinct(pools.uncommon, 1, `${seed}:w3u`)[0]
-    const rewardItem = pickDistinct(pools.epic, 1, `${seed}:wepic`)[0]
+  if (roll < 36) {
+    const requirements = [
+      { itemId: commons[0].id, count: 3 + (qHash(`${seed}:wp1`) % 2) },
+      { itemId: commons[1].id, count: 3 },
+      { itemId: uncommons[0].id, count: 2 },
+    ]
     return {
-      id: `mirella-weekly-${week}-epic`,
+      id: `mirella-weekly-${week}-usva2`,
       slot: 'weekly',
       period: week,
       isMirellaSpecial: false,
-      title: 'Viikon suurtilaus (Epic)',
-      description: 'Mirella tarvitsee ison erän peruskortteja. Toimita vaaditut kappaleet ja ansaitse Epic-tason kortti!',
-      requirements: [
-        { itemId: common.id, count: 4 },
-        { itemId: uncommon.id, count: 3 },
-      ],
-      reward: {
-        kind: 'item',
-        itemId: rewardItem.id,
-        tier: 'epic',
-        label: rewardItem.label,
-      },
-    }
-  }
-
-  if (variant === 1) {
-    const commons = pickDistinct(pools.common, 2, `${seed}:w2c`)
-    const uncommon = pickDistinct(pools.uncommon, 1, `${seed}:w2u`)[0]
-    return {
-      id: `mirella-weekly-${week}-packs`,
-      slot: 'weekly',
-      period: week,
-      isMirellaSpecial: false,
-      title: 'Viikon keräilijäerä (2× Pakka)',
-      description: 'Kerää Mirellalle suurempi korttierä ja lunasta palkkioksi kaksi Usvavala-korttipakkaa!',
-      requirements: [
-        { itemId: commons[0].id, count: 3 },
-        { itemId: commons[1].id, count: 3 },
-        { itemId: uncommon.id, count: 2 },
-      ],
+      title: pickOne(QUESTLINE_NAMES.weekly, `${seed}:wt1`),
+      description: buildDynamicLore('weekly', seed, commons[0]?.label, uncommons[0]?.label),
+      requirements,
       reward: {
         kind: 'pack',
         packId: 'usvavala',
@@ -290,22 +518,70 @@ function buildWeeklyQuest(week, seed, pools) {
     }
   }
 
-  const commons = pickDistinct(pools.common, 2, `${seed}:wleg-c`)
-  const uncommons = pickDistinct(pools.uncommon, 2, `${seed}:wleg-u`)
+  if (roll < 62) {
+    const packId = qHash(`${seed}:wpack-kind`) % 2 === 0 ? equipmentPack.id : weaponPack.id
+    const requirements = [
+      { itemId: commons[0].id, count: 4 },
+      { itemId: commons[1].id, count: 2 },
+      { itemId: uncommons[0].id, count: 2 + (qHash(`${seed}:wp2`) % 2) },
+    ]
+    return {
+      id: `mirella-weekly-${week}-boost3`,
+      slot: 'weekly',
+      period: week,
+      isMirellaSpecial: false,
+      title: pickOne(QUESTLINE_NAMES.weekly, `${seed}:wt2`),
+      description: buildDynamicLore('weekly', seed, commons[0]?.label, uncommons[0]?.label),
+      requirements,
+      reward: {
+        kind: 'pack',
+        packId,
+        count: 3,
+        label: packId === equipmentPack.id ? '3× Equipment-pakka' : '3× Arsenal-pakka',
+      },
+    }
+  }
+
+  if (roll < 90) {
+    const rewardItem = pickDistinct(pools.epic, 1, `${seed}:wepic`)[0]
+    const requirements = [
+      { itemId: commons[0].id, count: 4 },
+      { itemId: uncommons[0].id, count: 3 },
+      { itemId: uncommons[1].id, count: 1 + (qHash(`${seed}:we2`) % 2) },
+    ]
+    return {
+      id: `mirella-weekly-${week}-epic`,
+      slot: 'weekly',
+      period: week,
+      isMirellaSpecial: false,
+      title: pickOne(QUESTLINE_NAMES.weekly, `${seed}:wt3`),
+      description: buildDynamicLore('weekly', seed, commons[0]?.label, uncommons[0]?.label),
+      requirements,
+      reward: {
+        kind: 'item',
+        itemId: rewardItem.id,
+        tier: 'epic',
+        label: rewardItem.label,
+      },
+    }
+  }
+
+  // 10% rare Legendary weekly!
   const rewardItem = pickDistinct(pools.legendary, 1, `${seed}:wleg`)[0]
+  const requirements = [
+    { itemId: commons[0].id, count: 5 },
+    { itemId: commons[1].id, count: 4 },
+    { itemId: uncommons[0].id, count: 4 },
+    { itemId: rare.id, count: 2 },
+  ]
   return {
     id: `mirella-weekly-${week}-legendary`,
     slot: 'weekly',
     period: week,
     isMirellaSpecial: false,
-    title: 'Viikon mestarihaaste (Legendary)',
-    description: 'Mirellan harvinaisin viikkotilaus: kerää runsas erä yleisiä kortteja ja vaihda ne Legendary-korttiin!',
-    requirements: [
-      { itemId: commons[0].id, count: 4 },
-      { itemId: commons[1].id, count: 4 },
-      { itemId: uncommons[0].id, count: 3 },
-      { itemId: uncommons[1].id, count: 2 },
-    ],
+    title: pickOne(QUESTLINE_NAMES.weekly, `${seed}:wt4`),
+    description: buildDynamicLore('weekly', seed, commons[0]?.label, rare?.label),
+    requirements,
     reward: {
       kind: 'item',
       itemId: rewardItem.id,
@@ -316,67 +592,104 @@ function buildWeeklyQuest(week, seed, pools) {
 }
 
 function buildMonthlyQuest(month, seed, pools) {
-  const variant = qHash(`${seed}:monthly-v`) % 2
+  // Genuinely hard month-long challenges!
+  // 50% Huge pack haul (4x Usvavala or 5x Booster) | 22% Epic + heavy haul (3x Usvavala) | 28% Legendary (very tough!)
+  const roll = qHash(`${seed}:monthly-roll`) % 100
+  const commons = pickDistinct(pools.common, 3, `${seed}:mc-m`)
+  const uncommons = pickDistinct(pools.uncommon, 3, `${seed}:mu-m`)
+  const rares = pickDistinct(pools.rare, 2, `${seed}:mr-m`)
 
-  if (variant === 0) {
-    const commons = pickDistinct(pools.common, 2, `${seed}:mleg-c`)
-    const uncommons = pickDistinct(pools.uncommon, 2, `${seed}:mleg-u`)
-    const rare = pickDistinct(pools.rare, 1, `${seed}:mleg-r`)[0]
-    const rewardItem = pickDistinct(pools.legendary, 1, `${seed}:mleg`)[0]
+  if (roll < 50) {
+    const isUsva = qHash(`${seed}:mpack-t`) % 2 === 0
+    const packId = isUsva ? 'usvavala' : (qHash(`${seed}:mpack-b`) % 2 === 0 ? equipmentPack.id : weaponPack.id)
+    const packCount = isUsva ? 4 : 5
+    const packLabel = isUsva
+      ? '4× Usvavala-korttipakka'
+      : packId === equipmentPack.id ? '5× Equipment-pakka' : '5× Arsenal-pakka'
+    const requirements = [
+      { itemId: commons[0].id, count: 7 },
+      { itemId: commons[1].id, count: 6 },
+      { itemId: uncommons[0].id, count: 5 },
+      { itemId: uncommons[1].id, count: 4 },
+      { itemId: rares[0].id, count: 2 },
+    ]
     return {
-      id: `mirella-monthly-${month}-legendary`,
+      id: `mirella-monthly-${month}-packs`,
       slot: 'monthly',
       period: month,
       isMirellaSpecial: false,
-      title: 'Kuukauden aarreholvi (Legendary)',
-      description: 'Mirellan kuukauden suurtavoite: kerää mittava erä perus- ja harvinaiskortteja ja lunasta Legendary-tason huippukortti!',
-      requirements: [
-        { itemId: commons[0].id, count: 6 },
-        { itemId: commons[1].id, count: 5 },
-        { itemId: uncommons[0].id, count: 4 },
-        { itemId: uncommons[1].id, count: 4 },
-        { itemId: rare.id, count: 2 },
-      ],
+      title: pickOne(QUESTLINE_NAMES.monthly, `${seed}:mt1`),
+      description: buildDynamicLore('monthly', seed, commons[0]?.label, rares[0]?.label),
+      requirements,
+      reward: {
+        kind: 'pack',
+        packId,
+        count: packCount,
+        label: packLabel,
+      },
+    }
+  }
+
+  if (roll < 72) {
+    const rewardItem = pickDistinct(pools.epic, 1, `${seed}:mepic`)[0]
+    const requirements = [
+      { itemId: commons[0].id, count: 6 },
+      { itemId: commons[1].id, count: 5 },
+      { itemId: uncommons[0].id, count: 4 },
+      { itemId: uncommons[1].id, count: 4 },
+      { itemId: rares[0].id, count: 2 },
+    ]
+    return {
+      id: `mirella-monthly-${month}-epic`,
+      slot: 'monthly',
+      period: month,
+      isMirellaSpecial: false,
+      title: pickOne(QUESTLINE_NAMES.monthly, `${seed}:mt2`),
+      description: buildDynamicLore('monthly', seed, commons[0]?.label, uncommons[0]?.label),
+      requirements,
       reward: {
         kind: 'item',
         itemId: rewardItem.id,
-        tier: 'legendary',
+        tier: 'epic',
         label: rewardItem.label,
       },
     }
   }
 
-  const commons = pickDistinct(pools.common, 2, `${seed}:mpack-c`)
-  const uncommons = pickDistinct(pools.uncommon, 2, `${seed}:mpack-u`)
-  const rare = pickDistinct(pools.rare, 1, `${seed}:mpack-r`)[0]
+  // 28% Legendary monthly — genuinely demanding multi-tier card sink!
+  const rewardItem = pickDistinct(pools.legendary, 1, `${seed}:mleg`)[0]
+  const requirements = [
+    { itemId: commons[0].id, count: 8 },
+    { itemId: commons[1].id, count: 7 },
+    { itemId: uncommons[0].id, count: 6 },
+    { itemId: uncommons[1].id, count: 5 },
+    { itemId: rares[0].id, count: 3 },
+    { itemId: rares[1].id, count: 2 },
+  ]
   return {
-    id: `mirella-monthly-${month}-packs`,
+    id: `mirella-monthly-${month}-legendary`,
     slot: 'monthly',
     period: month,
     isMirellaSpecial: false,
-    title: 'Kuukauden suurpaketti (4× Pakka)',
-    description: 'Toimita Mirellalle kuukauden keräilyerä ja nappaa palkkioksi peräti neljä Usvavala-korttipakkaa!',
-    requirements: [
-      { itemId: commons[0].id, count: 5 },
-      { itemId: commons[1].id, count: 5 },
-      { itemId: uncommons[0].id, count: 4 },
-      { itemId: uncommons[1].id, count: 3 },
-      { itemId: rare.id, count: 1 },
-    ],
+    title: pickOne(QUESTLINE_NAMES.monthly, `${seed}:mt3`),
+    description: buildDynamicLore('monthly', seed, commons[0]?.label, rares[0]?.label),
+    requirements,
     reward: {
-      kind: 'pack',
-      packId: 'usvavala',
-      count: 4,
-      label: '4× Usvavala-korttipakka',
+      kind: 'item',
+      itemId: rewardItem.id,
+      tier: 'legendary',
+      label: rewardItem.label,
     },
   }
 }
 
 /**
- * Builds the player's current Daily, Weekly, and Monthly Mirella quests with live stock progress & claim status.
+ * Builds the player's current Flash (1h), Daily, Weekly, and Monthly Mirella quests
+ * with live stock progress, dynamic lore, and claim status.
  */
 export function buildMirellaQuests(profileKey, now, rawQuestState, gearStock = {}, ownedItemIds = new Set()) {
   const state = normalizeMerchantQuestsState(rawQuestState)
+  const hour = questHourIndex(now)
   const day = questDayIndex(now)
   const week = questWeekIndex(now)
   const month = questMonthIndex(now)
@@ -384,29 +697,38 @@ export function buildMirellaQuests(profileKey, now, rawQuestState, gearStock = {
   const specialUnlocked = state.completedCount >= MIRELLA_SPECIAL_UNLOCK_COUNT
 
   const makeSlot = (slot) => {
-    const period = slot === 'daily' ? day : slot === 'weekly' ? week : month
-    const claimed = slot === 'daily'
-      ? state.dailyClaimedDay === day
-      : slot === 'weekly'
-        ? state.weeklyClaimedWeek === week
-        : state.monthlyClaimedMonth === month
-    const resetsAt = slot === 'daily'
-      ? questNextDayAt(now)
-      : slot === 'weekly'
-        ? questNextWeekAt(now)
-        : questNextMonthAt(now)
+    const period = slot === 'flash' ? hour : slot === 'daily' ? day : slot === 'weekly' ? week : month
+    const claimed = slot === 'flash'
+      ? state.flashClaimedHour === hour
+      : slot === 'daily'
+        ? state.dailyClaimedDay === day
+        : slot === 'weekly'
+          ? state.weeklyClaimedWeek === week
+          : state.monthlyClaimedMonth === month
+    const resetsAt = slot === 'flash'
+      ? questNextHourAt(now)
+      : slot === 'daily'
+        ? questNextDayAt(now)
+        : slot === 'weekly'
+          ? questNextWeekAt(now)
+          : questNextMonthAt(now)
     const seed = `${profileKey}:${slot}:${period}`
     // Freeze the special roll on period + unlocked threshold so completing one quest doesn't retroactively rewrite an already-shown unclaimed slot
     const specialSeed = `${profileKey}:special:${slot}:${period}`
     const specialChance = slot === 'monthly' ? MIRELLA_MONTHLY_SPECIAL_CHANCE_PERCENT : MIRELLA_SPECIAL_CHANCE_PERCENT
-    const rolledSpecial = specialUnlocked && (qHash(specialSeed) % 100) < specialChance
+    const rolledSpecial = slot !== 'flash' && specialUnlocked && (qHash(specialSeed) % 100) < specialChance
+    const flashRevealedId = slot === 'flash' && claimed && state.flashRevealedHour === hour
+      ? state.flashRevealedItemId
+      : null
     const base = rolledSpecial
       ? buildMirellaSpecialQuest(slot, period, seed, pools, ownedItemIds)
-      : slot === 'daily'
-        ? buildDailyQuest(day, seed, pools)
-        : slot === 'weekly'
-          ? buildWeeklyQuest(week, seed, pools)
-          : buildMonthlyQuest(month, seed, pools)
+      : slot === 'flash'
+        ? buildFlashQuest(hour, seed, pools, flashRevealedId)
+        : slot === 'daily'
+          ? buildDailyQuest(day, seed, pools)
+          : slot === 'weekly'
+            ? buildWeeklyQuest(week, seed, pools)
+            : buildMonthlyQuest(month, seed, pools)
 
     const enrichedRequirements = base.requirements.map((req) => {
       const meta = allConsumables.find((c) => c.id === req.itemId)
@@ -437,6 +759,7 @@ export function buildMirellaQuests(profileKey, now, rawQuestState, gearStock = {
     specialUnlockTarget: MIRELLA_SPECIAL_UNLOCK_COUNT,
     specialChancePercent: MIRELLA_SPECIAL_CHANCE_PERCENT,
     monthlySpecialChancePercent: MIRELLA_MONTHLY_SPECIAL_CHANCE_PERCENT,
+    flash: makeSlot('flash'),
     daily: makeSlot('daily'),
     weekly: makeSlot('weekly'),
     monthly: makeSlot('monthly'),

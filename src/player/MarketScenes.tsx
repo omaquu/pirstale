@@ -30,7 +30,7 @@ export type MarketAction = {
   listingId?: string
   packId?: string
   heroId?: string
-  slot?: 'daily' | 'weekly' | 'monthly'
+  slot?: 'flash' | 'daily' | 'weekly' | 'monthly'
   questId?: string
   mode?: 'buy_now' | 'auction'
   priceCents?: number
@@ -109,7 +109,7 @@ export type MirellaQuestRequirement = {
 }
 export type MirellaQuestOffer = {
   id: string
-  slot: 'daily' | 'weekly' | 'monthly'
+  slot: 'flash' | 'daily' | 'weekly' | 'monthly'
   period: number
   isMirellaSpecial: boolean
   title: string
@@ -117,7 +117,8 @@ export type MirellaQuestOffer = {
   requirements: MirellaQuestRequirement[]
   reward:
     | { kind: 'pack'; packId: string; count: number; label: string }
-    | { kind: 'item'; itemId: string; tier: string; label: string }
+    | { kind: 'item'; itemId: string; tier: string; label: string; fromMystery?: boolean }
+    | { kind: 'mystery'; minTier: string; maxTier: string; label: string }
   claimed: boolean
   canClaim: boolean
   resetsAt: number
@@ -128,6 +129,7 @@ export type MirellaQuestBoard = {
   specialUnlockTarget: number
   specialChancePercent: number
   monthlySpecialChancePercent?: number
+  flash?: MirellaQuestOffer
   daily: MirellaQuestOffer
   weekly: MirellaQuestOffer
   monthly?: MirellaQuestOffer
@@ -518,27 +520,38 @@ export function MerchantQuests({
     return (
       <article
         key={quest.id}
-        className={`mirella-quest-card${quest.isMirellaSpecial ? ' is-special' : ''}${quest.claimed ? ' is-claimed' : ''}${quest.canClaim ? ' is-ready' : ''}`}
+        className={`mirella-quest-card${quest.slot === 'flash' ? ' is-flash' : ''}${quest.isMirellaSpecial ? ' is-special' : ''}${quest.claimed ? ' is-claimed' : ''}${quest.canClaim ? ' is-ready' : ''}`}
       >
         <div className="mirella-quest-head">
           <div className="mirella-quest-badges">
-            <span className={`mirella-q-pill ${quest.slot === 'monthly' ? 'is-monthly' : quest.slot === 'weekly' ? 'is-weekly' : 'is-daily'}`}>
-              {quest.slot === 'daily' ? '☀ Päivittäinen' : quest.slot === 'weekly' ? '★ Viikkotehtävä' : '👑 Kuukausitehtävä'}
+            <span className={`mirella-q-pill is-${quest.slot}`}>
+              {quest.slot === 'flash'
+                ? '⚡ Pikaquest'
+                : quest.slot === 'daily'
+                  ? '☀ Päivittäinen'
+                  : quest.slot === 'weekly'
+                    ? '★ Viikkotehtävä'
+                    : '👑 Kuukausitehtävä'}
             </span>
             {quest.isMirellaSpecial && (
               <span className="mirella-q-pill is-special">✦ Mirellan erikoiskortti</span>
             )}
+            {quest.reward.kind === 'mystery' && (
+              <span className="mirella-q-pill is-mystery">🔮 Mysteerikortti</span>
+            )}
             {quest.claimed && <span className="mirella-q-pill is-done">✓ Suoritettu</span>}
           </div>
-          <span className="mirella-q-timer">Uusiutuu {leftText}</span>
+          <span className="mirella-q-timer">
+            {quest.slot === 'flash' ? `⏳ Aikaa ${leftText}` : `Uusiutuu ${leftText}`}
+          </span>
         </div>
 
         <h4 className="mirella-quest-title">{quest.title}</h4>
-        <p className="mirella-quest-desc">{quest.description}</p>
+        <p className="mirella-quest-desc">”{quest.description}”</p>
 
         <div className="mirella-quest-body">
           <div className="mirella-quest-reqs">
-            <span className="mirella-q-section-label">Toimitettavat kortit (poistuvat pelistä):</span>
+            <span className="mirella-q-section-label">Toimitettavat kortit:</span>
             <ul className="mirella-q-req-list">
               {quest.requirements.map((req) => (
                 <li key={req.itemId} className={req.satisfied ? 'is-ok' : 'is-missing'}>
@@ -559,8 +572,21 @@ export function MerchantQuests({
                 <div className="collectible item-card" {...equipmentCardPrint(rewardItem)}>
                   <EquipmentCardFace
                     item={rewardItem}
-                    state={quest.isMirellaSpecial ? '✦ Mirella' : rewardItem.slot === 'weapon' ? 'Ase' : 'Varuste'}
+                    state={quest.reward.fromMystery ? '🔮 Paljastui!' : quest.isMirellaSpecial ? '✦ Mirella' : rewardItem.slot === 'weapon' ? 'Ase' : 'Varuste'}
                   />
+                </div>
+              </div>
+            ) : quest.reward.kind === 'mystery' ? (
+              <div className="mirella-mystery-card" aria-label={quest.reward.label}>
+                <img
+                  src={`${import.meta.env.BASE_URL}cards/nyx/usvavala/reverse.webp`}
+                  alt=""
+                  className="mirella-mystery-back"
+                />
+                <span className="mirella-mystery-q" aria-hidden="true">?</span>
+                <div className="mirella-mystery-caption">
+                  <strong>Mysteerikortti</strong>
+                  <small>Rare – Legendary</small>
                 </div>
               </div>
             ) : quest.reward.kind === 'pack' ? (
@@ -579,11 +605,7 @@ export function MerchantQuests({
           disabled={blocked || quest.claimed || !quest.canClaim}
           onClick={() => void trade({ kind: 'merchant_quest', slot: quest.slot, questId: quest.id })}
         >
-          {quest.claimed
-            ? `✓ Tehtävä suoritettu · Uusiutuu ${leftText}`
-            : quest.canClaim
-              ? `📜 Toimita kortit & lunasta: ${quest.reward.label}`
-              : 'Kerää puuttuvat kortit varastoon (esim. Osta-hyllyltä)'}
+          {quest.claimed ? '✓ Toimitettu' : 'Toimita'}
         </button>
       </article>
     )
@@ -595,10 +617,9 @@ export function MerchantQuests({
         <div>
           <strong>Mirellan tehtäväkirja</strong>
           <small>
-            Toimitetut kortit katoavat kierrosta pysyvästi.{' '}
             {quests.specialUnlocked
-              ? `Mirellan luottamus ansaittu! Jokaisella tehtävällä on ${quests.specialChancePercent} % mahdollisuus tarjota Mirellan oman sarjan erikoiskortti (Rare–Unique).`
-              : `Suorita ${Math.max(0, quests.specialUnlockTarget - quests.completedCount)} tehtävää lisää avataksesi ${quests.specialChancePercent} % mahdollisuuden Mirellan omiin erikoiskortteihin!`}
+              ? `Mirellan luottamus ansaittu! Tehtävistä voi nyt ilmestyä Mirellan oman sarjan erikoiskortteja (Rare–Unique).`
+              : `Suorita ${Math.max(0, quests.specialUnlockTarget - quests.completedCount)} tehtävää lisää avataksesi mahdollisuuden Mirellan omiin erikoiskortteihin!`}
           </small>
         </div>
         <span className={`mirella-loyalty-pill${quests.specialUnlocked ? ' is-unlocked' : ''}`}>
@@ -609,6 +630,7 @@ export function MerchantQuests({
       </div>
 
       <div className="mirella-quests-grid">
+        {quests.flash && renderQuestCard(quests.flash)}
         {renderQuestCard(quests.daily)}
         {renderQuestCard(quests.weekly)}
         {quests.monthly && renderQuestCard(quests.monthly)}

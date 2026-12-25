@@ -227,3 +227,61 @@ test('monthly quest burns delivered cards permanently, grants reward, and preven
   })
   assert.equal(second.status, 409)
 })
+
+test('flash 1-hour Pikaquest rewards a Mysteerikortti (Rare-Legendary) and reveals the granted card on claim', async () => {
+  const key = crypto.randomUUID()
+  const now = Date.now()
+  const preview = buildMirellaQuests(key, now, {}, {})
+  assert.ok(preview.flash)
+  assert.equal(preview.flash.slot, 'flash')
+  assert.equal(preview.flash.reward.kind, 'mystery')
+  assert.ok(preview.flash.resetsAt > now && preview.flash.resetsAt <= now + 3_600_000)
+
+  const seedStock = {}
+  for (const req of preview.flash.requirements) {
+    seedStock[req.itemId] = req.count
+  }
+
+  const { engine, getProfile } = makeTestEngine(key, {
+    gold: 10,
+    gearStock: seedStock,
+  })
+
+  const res = await engine.handleRequest({
+    method: 'POST',
+    query: new URLSearchParams('economy=1'),
+    input: { profile: key, action: crypto.randomUUID(), kind: 'merchant_quest', slot: 'flash', questId: preview.flash.id },
+    now,
+  })
+  assert.equal(res.status, 200)
+  assert.equal(res.body.economyResult.mysteryReveal, true)
+  const revealedId = res.body.economyResult.itemId
+  assert.ok(revealedId)
+  assert.ok(['rare', 'epic', 'legendary', 'unique'].includes(itemTier(revealedId).tier))
+  assert.ok((getProfile().gearStock[revealedId] ?? 0) >= 1)
+  assert.equal(res.body.merchantQuests.flash.claimed, true)
+  assert.equal(res.body.merchantQuests.flash.reward.kind, 'item')
+  assert.equal(res.body.merchantQuests.flash.reward.itemId, revealedId)
+})
+
+test('daily/weekly/monthly quests mix card packs with rare/epic/legendary chances instead of always Legendary', () => {
+  let dailyPacks = 0
+  let weeklyPacks = 0
+  let weeklyLeg = 0
+  let monthlyPacks = 0
+  let monthlyLeg = 0
+  const N = 200
+  for (let i = 0; i < N; i++) {
+    const q = buildMirellaQuests(`p-${i}`, Date.UTC(2026, 0, 1) + i * 86_400_000, { completedCount: 0 }, {})
+    if (q.daily.reward.kind === 'pack') dailyPacks++
+    if (q.weekly.reward.kind === 'pack') weeklyPacks++
+    if (q.weekly.reward.kind === 'item' && q.weekly.reward.tier === 'legendary') weeklyLeg++
+    if (q.monthly.reward.kind === 'pack') monthlyPacks++
+    if (q.monthly.reward.kind === 'item' && q.monthly.reward.tier === 'legendary') monthlyLeg++
+  }
+  assert.ok(dailyPacks > 100, `Expected majority daily packs, got ${dailyPacks}/${N}`)
+  assert.ok(weeklyPacks > 90, `Expected majority weekly packs, got ${weeklyPacks}/${N}`)
+  assert.ok(weeklyLeg > 0 && weeklyLeg < 45, `Expected rare weekly legendary, got ${weeklyLeg}/${N}`)
+  assert.ok(monthlyPacks > 60, `Expected substantial monthly packs, got ${monthlyPacks}/${N}`)
+  assert.ok(monthlyLeg > weeklyLeg, `Expected higher monthly legendary chance than weekly (${monthlyLeg} vs ${weeklyLeg})`)
+})

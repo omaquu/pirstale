@@ -145,18 +145,19 @@ test('daily quest burns delivered cards permanently (not added to Mirella resale
   assert.equal(second.status, 409)
 })
 
-test('Mirella favor meter scales special quest chances up to 10%/25% max, rises on quests/buys/sells, decays without quests, and keeps Unique truly rare', async () => {
+test('Mirella favor meter boosts rare special quest chances (1%-5% daily/weekly, 2%-10% monthly), rises on quests/buys/sells, decays without quests, and keeps Unique truly rare', async () => {
   const t0 = Date.UTC(2026, 11, 25, 12, 0, 0)
   const zero = buildMirellaQuests('p1', t0, { completedCount: 0, favor: 0, favorUpdatedAt: t0 }, {})
   assert.equal(zero.favor, 0)
-  assert.equal(zero.specialChancePercent, 0)
-  assert.equal(zero.monthlySpecialChancePercent, 0)
-  assert.equal(zero.daily.isMirellaSpecial, false)
+  assert.equal(zero.favorBoostMultiplier, 1)
+  assert.equal(zero.specialChancePercent, 1)
+  assert.equal(zero.monthlySpecialChancePercent, 2)
 
   const mid = buildMirellaQuests('p1', t0, { completedCount: 2, favor: 50, favorUpdatedAt: t0, lastQuestAt: t0 }, {})
   assert.equal(mid.favor, 50)
-  assert.equal(mid.specialChancePercent, 5)
-  assert.equal(mid.monthlySpecialChancePercent, 12.5)
+  assert.equal(mid.favorBoostMultiplier, 3)
+  assert.equal(mid.specialChancePercent, 3)
+  assert.equal(mid.monthlySpecialChancePercent, 6)
 
   // Decay kicks in after 24h without a quest (-6 favor/day)
   const after3Days = computeMirellaFavor({ favor: 50, favorUpdatedAt: t0, lastQuestAt: t0 }, t0 + 3 * 86_400_000)
@@ -172,9 +173,9 @@ test('Mirella favor meter scales special quest chances up to 10%/25% max, rises 
   assert.equal(afterQuest.lastQuestAt, t0 + 3 * 86_400_000)
   assert.equal(computeMirellaFavor(afterQuest, t0 + 3 * 86_400_000 + MIRELLA_FAVOR_DECAY_GRACE_MS - 1000).isDecaying, false)
 
-  // At max 100 favor, daily special chance hits the 10% cap
+  // At max 100 favor, daily special chance hits the rare 5% cap (still rare!)
   let specialHits = 0
-  const totalRolls = 400
+  const totalRolls = 600
   for (let d = 0; d < totalRolls; d++) {
     const dayTs = Date.UTC(2026, 0, 1) + d * 86_400_000
     const q = buildMirellaQuests(`player-${d}`, dayTs, { completedCount: 5, favor: 100, favorUpdatedAt: dayTs, lastQuestAt: dayTs }, {})
@@ -184,7 +185,7 @@ test('Mirella favor meter scales special quest chances up to 10%/25% max, rises 
       assert.ok(MIRELLA_SET_IDS.includes(q.daily.reward.itemId))
     }
   }
-  assert.ok(specialHits >= 18 && specialHits <= 68, `Expected ~10% special quests at 100 favor, got ${specialHits}/${totalRolls}`)
+  assert.ok(specialHits >= 12 && specialHits <= 54, `Expected ~5% special quests at 100 favor, got ${specialHits}/${totalRolls}`)
 
   // Even if player owns all 4 non-Unique Mirella items, Unique crown must STILL stay ~1% rare (never 100%)
   const allNonUnique = new Set(MIRELLA_SET_IDS.filter((id) => id !== MIRELLA_UNIQUE_DISCOUNT_ITEM_ID))

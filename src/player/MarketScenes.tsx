@@ -137,6 +137,7 @@ export type MirellaQuestBoard = {
   completedCount: number
   favor?: number
   maxFavor?: number
+  favorBoostMultiplier?: number
   favorDecaying?: boolean
   favorDecayPerDay?: number
   specialUnlocked: boolean
@@ -719,10 +720,11 @@ export function MerchantQuests({
       : favor >= 25
         ? 'Vakiokävijä'
         : 'Uusi tuttavuus'
-  const dailyChance = quests.specialChancePercent ?? 0
-  const monthlyChance = quests.monthlySpecialChancePercent ?? 0
-  const maxDailyChance = quests.maxSpecialChancePercent ?? 10
-  const maxMonthlyChance = quests.maxMonthlySpecialChancePercent ?? 25
+  const dailyChance = quests.specialChancePercent ?? 1
+  const monthlyChance = quests.monthlySpecialChancePercent ?? 2
+  const maxDailyChance = quests.maxSpecialChancePercent ?? 5
+  const maxMonthlyChance = quests.maxMonthlySpecialChancePercent ?? 10
+  const boostMult = quests.favorBoostMultiplier ?? Number((1 + (favor / maxFavor) * 4).toFixed(2))
 
   return (
     <section className="merchant-quests">
@@ -750,7 +752,7 @@ export function MerchantQuests({
 
             <div className="mirella-favor-meta">
               <span>
-                ✦ Erikoiskokoelma: <strong>{dailyChance.toFixed(1).replace('.', ',')} %</strong> (päivä/viikko, max {maxDailyChance} %) · <strong>{monthlyChance.toFixed(1).replace('.', ',')} %</strong> (kk, max {maxMonthlyChance} %)
+                ✦ Mirellan erikoiskortit (<strong>{boostMult.toFixed(1).replace('.', ',')}×</strong> boosti): <strong>{dailyChance.toFixed(1).replace('.', ',')} %</strong> (päivä/viikko, max {maxDailyChance} %) · <strong>{monthlyChance.toFixed(1).replace('.', ',')} %</strong> (kk, max {maxMonthlyChance} %)
               </span>
               {quests.favorDecaying && (
                 <span className="mirella-favor-warn">▼ Laskee (−{quests.favorDecayPerDay ?? 6}/pv) — suorita tehtävä pysäyttääksesi!</span>

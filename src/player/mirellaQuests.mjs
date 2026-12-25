@@ -6,8 +6,12 @@ import { dayMs, equipmentPack, weaponPack } from './trading.mjs'
 export const MIRELLA_UNIQUE_DISCOUNT_ITEM_ID = 'ax_mirella_head'
 export const MIRELLA_UNIQUE_DISCOUNT_PERCENT = 15
 export const MIRELLA_SPECIAL_UNLOCK_COUNT = 3
-export const MIRELLA_SPECIAL_CHANCE_PERCENT = 10
-export const MIRELLA_MONTHLY_SPECIAL_CHANCE_PERCENT = 25
+export const MIRELLA_SPECIAL_BASE_PERCENT = 1.0
+export const MIRELLA_SPECIAL_CHANCE_PERCENT = 5.0
+export const MIRELLA_MONTHLY_SPECIAL_BASE_PERCENT = 2.0
+export const MIRELLA_MONTHLY_SPECIAL_CHANCE_PERCENT = 10.0
+export const MIRELLA_FLASH_SPECIAL_BASE_PERCENT = 0.1
+export const MIRELLA_FLASH_SPECIAL_MAX_PERCENT = 0.5
 export const MIRELLA_FAVOR_MAX = 100
 export const MIRELLA_FAVOR_DECAY_PER_DAY = 6
 export const MIRELLA_FAVOR_QUEST_GAIN = {
@@ -299,16 +303,18 @@ export function applyMirellaFavorDelta(rawQuestState, delta, now = Date.now(), {
 }
 
 /**
- * Scales Mirella special collection chances smoothly from 0% up to the max caps (10% daily/weekly, 25% monthly, 1% flash)
- * based on current Mirella Favor (0–100).
+ * Scales Mirella special collection chances smoothly from a rare base chance (1% daily/weekly, 2% monthly, 0.1% flash)
+ * up to 5× boosted max caps (5% daily/weekly, 10% monthly, 0.5% flash) at 100 Mirella Favor.
  */
 export function mirellaSpecialChancesForFavor(favor) {
   const ratio = Math.max(0, Math.min(MIRELLA_FAVOR_MAX, Number(favor) || 0)) / MIRELLA_FAVOR_MAX
+  const boostMultiplier = Number((1 + ratio * 4).toFixed(2))
   return {
-    dailyPercent: Number((ratio * MIRELLA_SPECIAL_CHANCE_PERCENT).toFixed(1)),
-    weeklyPercent: Number((ratio * MIRELLA_SPECIAL_CHANCE_PERCENT).toFixed(1)),
-    monthlyPercent: Number((ratio * MIRELLA_MONTHLY_SPECIAL_CHANCE_PERCENT).toFixed(1)),
-    flashPercent: Number((ratio * 1.0).toFixed(2)),
+    boostMultiplier,
+    dailyPercent: Number((MIRELLA_SPECIAL_BASE_PERCENT + ratio * (MIRELLA_SPECIAL_CHANCE_PERCENT - MIRELLA_SPECIAL_BASE_PERCENT)).toFixed(1)),
+    weeklyPercent: Number((MIRELLA_SPECIAL_BASE_PERCENT + ratio * (MIRELLA_SPECIAL_CHANCE_PERCENT - MIRELLA_SPECIAL_BASE_PERCENT)).toFixed(1)),
+    monthlyPercent: Number((MIRELLA_MONTHLY_SPECIAL_BASE_PERCENT + ratio * (MIRELLA_MONTHLY_SPECIAL_CHANCE_PERCENT - MIRELLA_MONTHLY_SPECIAL_BASE_PERCENT)).toFixed(1)),
+    flashPercent: Number((MIRELLA_FLASH_SPECIAL_BASE_PERCENT + ratio * (MIRELLA_FLASH_SPECIAL_MAX_PERCENT - MIRELLA_FLASH_SPECIAL_BASE_PERCENT)).toFixed(2)),
   }
 }
 
@@ -418,20 +424,21 @@ const FULL_COMMON_UNCOMMON_SETS = [
 
 /**
  * Rolls the real reward item for a Pikaquest Mysteerikortti upon delivery.
- * Tightened odds: 74% Rare, 22% Epic, 3% Legendary, up to 1% Mirella special (scaled by Mirella Favor 0–100).
+ * Tightened odds: 74% Rare, 22.5% Epic, 3% Legendary, 0.1%–0.5% Mirella special (boosted by Mirella Favor 0–100).
  */
 export function rollMysteryQuestReward(seed, favorOrUnlocked = 0, ownedItemIds = new Set()) {
   const pools = poolsByTier()
   const favor = typeof favorOrUnlocked === 'boolean'
     ? (favorOrUnlocked ? MIRELLA_FAVOR_MAX : 0)
     : Math.max(0, Math.min(MIRELLA_FAVOR_MAX, Number(favorOrUnlocked) || 0))
-  const mirellaBps = Math.round((favor / MIRELLA_FAVOR_MAX) * 100) // 0..100 bps (0%..1%)
+  const flashPct = mirellaSpecialChancesForFavor(favor).flashPercent
+  const mirellaBps = Math.round(flashPct * 100) // 10..50 bps (0.1%..0.5%)
   const roll = qHash(`${seed}:mystery-roll`) % 10000
   if (mirellaBps > 0 && roll >= 10000 - mirellaBps) {
     const item = pickWeightedMirellaItem(`${seed}:mys-mir`, ownedItemIds, { minTier: 'rare' })
     return { itemId: item.id, label: item.label, tier: itemTier(item.id).tier, isMirellaSpecial: true }
   }
-  if (roll >= 9600 && roll < 9900) {
+  if (roll >= 9650 && roll < 9950) {
     const item = pickOne(pools.legendary, `${seed}:mys-leg`)
     return { itemId: item.id, label: item.label, tier: 'legendary', isMirellaSpecial: false }
   }
@@ -997,7 +1004,7 @@ export function buildGlobalMirellaQuest(seq, now, seedOverride = '') {
     ...(epicReq ? [itemReq(epicReq, 1)] : []),
   ]
 
-  if (roll < 35) {
+  if (roll < 44) {
     const rewardItem = pickDistinct(pools.legendary, 1, `${seed}:gleg`)[0]
     reward = {
       kind: 'item',
@@ -1005,7 +1012,7 @@ export function buildGlobalMirellaQuest(seq, now, seedOverride = '') {
       tier: 'legendary',
       label: rewardItem.label,
     }
-  } else if (roll < 70) {
+  } else if (roll < 88) {
     const packCount = 3 + (qHash(`${seed}:gpackcnt`) % 2) // 3 or 4 Usvavala packs
     reward = {
       kind: 'pack',
@@ -1014,7 +1021,7 @@ export function buildGlobalMirellaQuest(seq, now, seedOverride = '') {
       label: `${packCount}× Usvavala-korttipakka`,
     }
   } else {
-    // 30% Mirella exclusive treasure (weighted so Unique stays genuinely rare!)
+    // 12% rare Mirella exclusive treasure (weighted so Unique stays genuinely rare!)
     const rewardItem = pickWeightedMirellaItem(`${seed}:gmir`, new Set(), { minTier: 'epic' })
     isMirellaSpecial = true
     reward = {
@@ -1270,6 +1277,7 @@ export function buildMirellaQuests(profileKey, now, rawQuestState, gearStock = {
     completedCount: state.completedCount,
     favor,
     maxFavor: MIRELLA_FAVOR_MAX,
+    favorBoostMultiplier: specialChances.boostMultiplier,
     favorDecaying: favorInfo.isDecaying,
     favorDecayPerDay: favorInfo.decayPerDay,
     specialUnlocked,

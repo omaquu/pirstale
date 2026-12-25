@@ -645,33 +645,41 @@ export function MerchantQuests({
 
   return (
     <section className="merchant-quests">
-      <div className="mirella-loyalty-bar">
-        <div>
-          <strong>Mirellan suosio</strong>
-          <small>
-            {quests.specialUnlocked
-              ? 'Olet ansainnut Mirellan suosion — sinulla on mahdollisuus päästä käsiksi Mirellan erikoiskokoelmaan (Rare–Unique)!'
-              : `Suorita ${Math.max(0, quests.specialUnlockTarget - quests.completedCount)} tehtävää lisää ansaitaksesi Mirellan suosion ja mahdollisuuden päästä käsiksi Mirellan erikoiskokoelmaan!`}
-          </small>
-        </div>
-        <span className={`mirella-loyalty-pill${quests.specialUnlocked ? ' is-unlocked' : ''}`}>
-          {quests.specialUnlocked
-            ? `✦ Mirellan suosio · ${quests.completedCount} tehtävää`
-            : `Mirellan suosio: ${quests.completedCount} / ${quests.specialUnlockTarget}`}
-        </span>
-      </div>
+      <div className="mirella-quests-wings">
+        <div className="mirella-quests-left-wing">
+          <div className="mirella-loyalty-bar">
+            <div>
+              <strong>Mirellan suosio</strong>
+              <small>
+                {quests.specialUnlocked
+                  ? 'Olet ansainnut Mirellan suosion — sinulla on mahdollisuus päästä käsiksi Mirellan erikoiskokoelmaan (Rare–Unique)!'
+                  : `Suorita ${Math.max(0, quests.specialUnlockTarget - quests.completedCount)} tehtävää lisää ansaitaksesi Mirellan suosion ja mahdollisuuden päästä käsiksi Mirellan erikoiskokoelmaan!`}
+              </small>
+            </div>
+            <span className={`mirella-loyalty-pill${quests.specialUnlocked ? ' is-unlocked' : ''}`}>
+              {quests.specialUnlocked
+                ? `✦ Mirellan suosio · ${quests.completedCount} tehtävää`
+                : `Mirellan suosio: ${quests.completedCount} / ${quests.specialUnlockTarget}`}
+            </span>
+          </div>
 
-      {quests.global && (
-        <div className="mirella-global-slot">
-          {renderQuestCard(quests.global)}
+          <div className="mirella-quests-grid">
+            {quests.flash && renderQuestCard(quests.flash)}
+            {renderQuestCard(quests.daily)}
+            {renderQuestCard(quests.weekly)}
+            {quests.monthly && renderQuestCard(quests.monthly)}
+          </div>
         </div>
-      )}
 
-      <div className="mirella-quests-grid">
-        {quests.flash && renderQuestCard(quests.flash)}
-        {renderQuestCard(quests.daily)}
-        {renderQuestCard(quests.weekly)}
-        {quests.monthly && renderQuestCard(quests.monthly)}
+        <div className="mirella-quests-center-gap" aria-hidden="true" />
+
+        <div className="mirella-quests-right-wing">
+          {quests.global && (
+            <div className="mirella-global-slot">
+              {renderQuestCard(quests.global)}
+            </div>
+          )}
+        </div>
       </div>
     </section>
   )

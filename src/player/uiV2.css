@@ -3812,6 +3812,14 @@
   pointer-events: auto !important;
 }
 
+.player-hub[data-ui="v2"] .merchant-book-3d[data-station="quests"] {
+  width: calc(100vw - 48px) !important;
+  max-width: 1880px !important;
+  max-height: calc(100dvh - 252px) !important;
+  padding: 4px 2px 18px !important;
+  pointer-events: none !important;
+}
+
 .player-hub[data-ui="v2"] .merchant-speech-3d {
   position: fixed !important;
   top: 94px !important;

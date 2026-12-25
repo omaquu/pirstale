@@ -133,7 +133,7 @@ export default function MerchantRoom({
         <p>{SPEECH[station]}</p>
       </div>
 
-      <div className="merchant-book merchant-book-3d" key={`book-${station}`}>
+      <div className="merchant-book merchant-book-3d" data-station={station} key={`book-${station}`}>
         <div className="merchant-book-content">
           {station === 'packs' && (
             <MerchantShop

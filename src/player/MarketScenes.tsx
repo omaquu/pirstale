@@ -615,31 +615,43 @@ export function MerchantQuests({
         <p className="mirella-quest-desc">”{quest.description}”</p>
 
         <div className="mirella-quest-body">
-          <div className="mirella-quest-reqs">
-            <span className="mirella-q-section-label">Toimitettavat kortit:</span>
-            <ul className="mirella-q-req-list">
-              {quest.requirements.map((req) => (
-                <li
-                  key={req.itemId}
-                  className={req.satisfied ? 'is-ok' : 'is-missing'}
-                  title={req.kind === 'hero' ? 'Vain päivittämättömät, varustamattomat ja ei-aktiiviset ylimääräiset hahmokortit kelpaavat' : undefined}
-                >
-                  <span className="mirella-q-dot" style={{ background: tierColorMap[req.tier] ?? '#b2bdc7' }} />
-                  <span className="mirella-q-req-name">
-                    {req.label}
-                    {req.kind === 'hero' && <em className="mirella-q-kind is-hero">Hahmo</em>}
-                    {req.kind === 'weapon' && <em className="mirella-q-kind is-weapon">Ase</em>}
-                  </span>
-                  <strong className="mirella-q-req-count">
-                    {req.owned} / {req.count}
-                  </strong>
-                </li>
-              ))}
-            </ul>
-          </div>
+          {quest.claimed ? (
+            <div className="mirella-quest-done-overlay">
+              <span className="mirella-quest-done-seal">✓ SUORITETTU</span>
+              <p className="mirella-quest-done-sub">
+                Lunastettu palkinto: <strong>{reward?.label ?? 'Palkinto'}</strong>
+              </p>
+              <span className="mirella-quest-done-next">
+                Seuraava tehtävä {leftText} päästä
+              </span>
+            </div>
+          ) : (
+            <div className="mirella-quest-reqs">
+              <span className="mirella-q-section-label">Toimitettavat kortit:</span>
+              <ul className="mirella-q-req-list">
+                {quest.requirements.map((req) => (
+                  <li
+                    key={req.itemId}
+                    className={req.satisfied ? 'is-ok' : 'is-missing'}
+                    title={req.kind === 'hero' ? 'Vain päivittämättömät, varustamattomat ja ei-aktiiviset ylimääräiset hahmokortit kelpaavat' : undefined}
+                  >
+                    <span className="mirella-q-dot" style={{ background: tierColorMap[req.tier] ?? '#b2bdc7' }} />
+                    <span className="mirella-q-req-name">
+                      {req.label}
+                      {req.kind === 'hero' && <em className="mirella-q-kind is-hero">Hahmo</em>}
+                      {req.kind === 'weapon' && <em className="mirella-q-kind is-weapon">Ase</em>}
+                    </span>
+                    <strong className="mirella-q-req-count">
+                      {req.owned} / {req.count}
+                    </strong>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           <div className="mirella-quest-reward">
-            <span className="mirella-q-section-label">Palkinto:</span>
+            <span className="mirella-q-section-label">{quest.claimed ? 'Saatu palkinto:' : 'Palkinto:'}</span>
             {reward?.kind === 'item' && rewardItem ? (
               <div className="mirella-q-reward-card-wrap">
                 <div className="collectible item-card" {...equipmentCardPrint(rewardItem)}>
@@ -691,7 +703,7 @@ export function MerchantQuests({
           disabled={blocked || quest.claimed || !quest.canClaim}
           onClick={() => void trade({ kind: 'merchant_quest', slot: quest.slot, questId: quest.id })}
         >
-          {quest.claimed ? '✓ Toimitettu' : 'Toimita'}
+          {quest.claimed ? `✓ Suoritettu · Seuraava ${leftText}` : 'Toimita'}
         </button>
       </article>
     )

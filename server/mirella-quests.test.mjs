@@ -531,3 +531,35 @@ test('Mirella quests include hero and weapon requirements with drop-rate-logical
   const eligible = eligibleQuestHeroes(heroes, 'Sara', 0, { activeId: 'sara-active' })
   assert.deepEqual(eligible.map((r) => r.hero.id), ['sara-spare'])
 })
+
+test('claimed Mirella special quest freezes its exact claimed reward and never morphs into another item after inventory updates', async () => {
+  const now = Date.UTC(2026, 11, 25, 12, 0, 0)
+  let specialKey = null
+  let preview = null
+  for (let i = 0; i < 400 && !specialKey; i++) {
+    const candidate = crypto.randomUUID()
+    const board = buildMirellaQuests(candidate, now, { completedCount: 5, favor: 100, favorUpdatedAt: now, lastQuestAt: now }, {})
+    if (board.monthly.isMirellaSpecial && board.monthly.reward.kind === 'item') {
+      specialKey = candidate
+      preview = board.monthly
+    }
+  }
+  assert.ok(specialKey && preview, 'Expected a Mirella special monthly quest')
+
+  const seeded = seedProfileForRequirements(preview.requirements, 0)
+  const { engine } = makeTestEngine(specialKey, {
+    gold: 10,
+    ...seeded,
+    merchantQuests: { completedCount: 5, favor: 100, favorUpdatedAt: now, lastQuestAt: now },
+  })
+  const res = await engine.handleRequest({
+    method: 'POST',
+    query: new URLSearchParams('economy=1'),
+    input: { profile: specialKey, action: crypto.randomUUID(), kind: 'merchant_quest', slot: 'monthly', questId: preview.id },
+    now,
+  })
+  assert.equal(res.status, 200)
+  assert.equal(res.body.merchantQuests.monthly.claimed, true)
+  assert.equal(res.body.merchantQuests.monthly.reward.itemId, preview.reward.itemId)
+  assert.equal(res.body.merchantQuests.monthly.requirements.length, 0)
+})

@@ -221,6 +221,20 @@ export function normalizeMerchantQuestsState(raw) {
   const favor = rawFavor !== undefined && rawFavor !== null && Number.isFinite(Number(rawFavor))
     ? Math.max(0, Math.min(MIRELLA_FAVOR_MAX, Math.round(Number(rawFavor))))
     : null
+  const rawSnaps = obj.claimedSnapshots && typeof obj.claimedSnapshots === 'object' ? obj.claimedSnapshots : {}
+  const claimedSnapshots = {}
+  for (const s of ['daily', 'weekly', 'monthly']) {
+    const snap = rawSnaps[s]
+    if (snap && typeof snap === 'object' && Number.isInteger(snap.period) && snap.reward && typeof snap.reward === 'object') {
+      claimedSnapshots[s] = {
+        period: snap.period,
+        title: typeof snap.title === 'string' ? snap.title : '',
+        description: typeof snap.description === 'string' ? snap.description : '',
+        isMirellaSpecial: Boolean(snap.isMirellaSpecial),
+        reward: snap.reward,
+      }
+    }
+  }
   return {
     completedCount: Math.max(0, Math.floor(Number(obj.completedCount) || 0)),
     favor,
@@ -234,6 +248,7 @@ export function normalizeMerchantQuestsState(raw) {
     dailyClaimedDay: Number.isInteger(obj.dailyClaimedDay) ? obj.dailyClaimedDay : -1,
     weeklyClaimedWeek: Number.isInteger(obj.weeklyClaimedWeek) ? obj.weeklyClaimedWeek : -1,
     monthlyClaimedMonth: Number.isInteger(obj.monthlyClaimedMonth) ? obj.monthlyClaimedMonth : -1,
+    claimedSnapshots,
     specialClaimedIds: Array.isArray(obj.specialClaimedIds)
       ? obj.specialClaimedIds.filter((id) => typeof id === 'string' && MIRELLA_SET_IDS.includes(id))
       : [],
@@ -1190,20 +1205,35 @@ export function buildMirellaQuests(profileKey, now, rawQuestState, gearStock = {
         ? questNextWeekAt(now)
         : questNextMonthAt(now)
     const seed = `${profileKey}:${slot}:${period}`
-    // Freeze the special roll on period + unlocked threshold so completing one quest doesn't retroactively rewrite an already-shown unclaimed slot
+    const claimedSnap = claimed && state.claimedSnapshots?.[slot]?.period === period
+      ? state.claimedSnapshots[slot]
+      : null
     const specialSeed = `${profileKey}:special:${slot}:${period}`
     const specialChancePct = slot === 'monthly' ? specialChances.monthlyPercent : specialChances.dailyPercent
     const specialBps = Math.round(specialChancePct * 100)
-    const rolledSpecial = specialBps > 0 && (qHash(specialSeed) % 10000) < specialBps
-    const base = rolledSpecial
-      ? buildMirellaSpecialQuest(slot, period, seed, pools, ownedItemIds)
-      : slot === 'daily'
-        ? buildDailyQuest(day, seed, pools)
-        : slot === 'weekly'
-          ? buildWeeklyQuest(week, seed, pools)
-          : buildMonthlyQuest(month, seed, pools)
+    const rolledSpecial = claimedSnap
+      ? claimedSnap.isMirellaSpecial
+      : (specialBps > 0 && (qHash(specialSeed) % 10000) < specialBps)
+    const base = claimedSnap
+      ? {
+          id: `mirella-${slot}-${period}-claimed`,
+          slot,
+          period,
+          isMirellaSpecial: claimedSnap.isMirellaSpecial,
+          title: claimedSnap.title,
+          description: claimedSnap.description,
+          requirements: [],
+          reward: claimedSnap.reward,
+        }
+      : rolledSpecial
+        ? buildMirellaSpecialQuest(slot, period, seed, pools, claimed ? new Set() : ownedItemIds)
+        : slot === 'daily'
+          ? buildDailyQuest(day, seed, pools)
+          : slot === 'weekly'
+            ? buildWeeklyQuest(week, seed, pools)
+            : buildMonthlyQuest(month, seed, pools)
 
-    const enrichedRequirements = base.requirements.map(enrichReq)
+    const enrichedRequirements = claimed ? [] : base.requirements.map(enrichReq)
     const canClaim = !claimed && enrichedRequirements.every((r) => r.satisfied)
 
     return {

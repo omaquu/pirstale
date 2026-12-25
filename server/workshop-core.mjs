@@ -4147,6 +4147,16 @@ export function createWorkshopEngine({
         const flashRevealedNow = slot === 'flash' && (mysteryRevealedId || mysteryRevealedPackId)
         const questFavorGain = MIRELLA_FAVOR_QUEST_GAIN[slot] ?? 10
         const withFavor = applyMirellaFavorDelta(prevQ, questFavorGain, now, { isQuest: true })
+        const nextClaimedSnapshots = { ...(prevQ.claimedSnapshots ?? {}) }
+        if (slot === 'daily' || slot === 'weekly' || slot === 'monthly') {
+          nextClaimedSnapshots[slot] = {
+            period: quest.period,
+            title: quest.title,
+            description: quest.description,
+            isMirellaSpecial: Boolean(quest.isMirellaSpecial),
+            reward: quest.reward,
+          }
+        }
         next.merchantQuests = {
           ...withFavor,
           completedCount: prevQ.completedCount + 1,
@@ -4158,6 +4168,7 @@ export function createWorkshopEngine({
           dailyClaimedDay: slot === 'daily' ? quest.period : prevQ.dailyClaimedDay,
           weeklyClaimedWeek: slot === 'weekly' ? quest.period : prevQ.weeklyClaimedWeek,
           monthlyClaimedMonth: slot === 'monthly' ? quest.period : prevQ.monthlyClaimedMonth,
+          claimedSnapshots: nextClaimedSnapshots,
           specialClaimedIds: nextSpecialIds,
         }
         if (slot === 'global') {

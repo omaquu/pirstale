@@ -1328,18 +1328,19 @@
 }
 .item-hidden-stats.is-locked-icons {
   width: fit-content;
-  padding: 0.5cqw 1.6cqw;
-  background: rgba(16, 10, 30, 0.45);
-  border: 1px solid rgba(190, 162, 238, 0.34);
+  padding: 0;
+  background: transparent;
+  border: 0;
 }
 .item-lock-icons {
   display: inline-flex;
   align-items: center;
-  gap: 1.2cqw;
+  gap: 1.4cqw;
 }
 .item-lock-pip {
-  font-size: clamp(6px, 5cqw, .82rem);
+  font-size: clamp(7px, 5.4cqw, .9rem);
   line-height: 1;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.9));
 }
 .item-hidden-stats.is-awakened {
   color: #fff2b8;

@@ -100,14 +100,24 @@
 }
 
 .wv2-grid.is-fusion-focus {
-  grid-template-columns: minmax(0, 1fr) minmax(340px, 420px);
+  grid-template-columns: minmax(0, 1fr) minmax(350px, 430px);
 }
 
 .wv2-grid.is-fusion-focus .wv2-center-altar {
   width: 100%;
-  max-width: 820px;
+  max-width: 780px;
   margin: 0 auto;
   align-items: center;
+  padding: 20px 26px 22px;
+  border-radius: 18px;
+  border: 1.5px solid rgba(232, 186, 98, 0.32);
+  background:
+    radial-gradient(ellipse 80% 55% at 62% 38%, rgba(114, 78, 178, 0.16), transparent 72%),
+    linear-gradient(180deg, rgba(22, 18, 42, 0.84), rgba(14, 12, 28, 0.9));
+  backdrop-filter: blur(8px);
+  box-shadow:
+    inset 0 0 0 1px rgba(246, 206, 122, 0.12),
+    0 22px 54px rgba(0, 0, 0, 0.68);
 }
 
 /* Open tabletop zones (left card, center equip station, center fusion altar): NO opaque box! */
@@ -1149,15 +1159,14 @@
 .wv2-fusion-stage {
   position: relative;
   width: 100%;
-  max-width: 740px;
+  max-width: 720px;
   margin: 0 auto;
   display: grid;
-  grid-template-columns: 204px minmax(340px, 420px);
+  grid-template-columns: 204px minmax(340px, 430px);
   justify-content: center;
   align-items: start;
-  column-gap: clamp(54px, 5.5vw, 96px);
-  padding: 12px 8px 8px;
-  perspective: 1200px;
+  column-gap: clamp(46px, 5vw, 82px);
+  padding: 10px 6px 6px;
   box-sizing: border-box;
 }
 
@@ -1166,8 +1175,8 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 12px;
-  margin-top: 8px;
+  gap: 10px;
+  margin-top: 10px;
 }
 
 .wv2-fusion-stage .card-flip-btn {
@@ -1186,14 +1195,14 @@
   display: block;
   width: 336px;
   flex: 0 0 336px;
-  transform: perspective(1000px) rotateX(10deg) rotateY(-3deg) rotateZ(0.8deg);
-  filter: drop-shadow(-8px 26px 22px rgba(0, 0, 0, 0.92));
-  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), filter 0.28s ease;
+  transform: none;
+  filter: drop-shadow(0 18px 28px rgba(0, 0, 0, 0.82)) drop-shadow(0 0 24px rgba(248, 206, 108, 0.45));
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), filter 0.22s ease;
 }
 
 .wv2-result-anchor:hover {
-  transform: perspective(1000px) rotateX(1deg) rotateY(0deg) rotateZ(0deg) translateY(-8px) scale(1.03);
-  filter: drop-shadow(0 30px 28px rgba(0, 0, 0, 0.86));
+  transform: translateY(-4px) scale(1.015);
+  filter: drop-shadow(0 24px 32px rgba(0, 0, 0, 0.85)) drop-shadow(0 0 32px rgba(252, 214, 118, 0.65));
 }
 
 .wv2-fusion-inputs {
@@ -1293,37 +1302,38 @@
   border: 0;
   background: transparent;
   box-shadow: none;
-  transform: perspective(900px) rotateX(14deg) rotateY(7deg) rotateZ(-2.2deg);
+  transform: none;
   filter:
-    drop-shadow(8px 20px 16px rgba(0, 0, 0, 0.9))
-    drop-shadow(0 0 22px rgba(96, 214, 255, 0.56));
+    drop-shadow(0 14px 20px rgba(0, 0, 0, 0.85))
+    drop-shadow(0 0 22px rgba(96, 214, 255, 0.58));
 }
 
 .wv2-input-card.is-base:hover {
-  transform: perspective(900px) rotateX(2deg) rotateY(0deg) rotateZ(0deg) translateY(-6px) scale(1.04);
+  transform: translateY(-4px) scale(1.025);
   filter:
-    drop-shadow(0 26px 22px rgba(0, 0, 0, 0.88))
-    drop-shadow(0 0 30px rgba(114, 226, 255, 0.78));
+    drop-shadow(0 20px 24px rgba(0, 0, 0, 0.88))
+    drop-shadow(0 0 30px rgba(114, 226, 255, 0.8));
 }
 
 .wv2-input-card.is-sacrifice {
   min-height: 276px;
-  border: 2px solid rgba(204, 128, 255, 0.78);
-  background: radial-gradient(circle at center, rgba(146, 68, 224, 0.24), rgba(18, 11, 34, 0.88));
-  transform: perspective(900px) rotateX(14deg) rotateY(7deg) rotateZ(2deg);
-  filter: drop-shadow(8px 20px 16px rgba(0, 0, 0, 0.9));
-  box-shadow:
-    0 0 26px rgba(196, 112, 255, 0.48),
-    0 0 52px rgba(162, 76, 240, 0.22),
-    inset 0 0 22px rgba(212, 142, 255, 0.18);
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  transform: none;
+  filter:
+    drop-shadow(0 14px 20px rgba(0, 0, 0, 0.85))
+    drop-shadow(0 0 24px rgba(196, 118, 255, 0.56));
   display: flex;
   align-items: stretch;
   justify-content: center;
-  animation: wv2SacrificeHalo 2.9s ease-in-out infinite;
 }
 
 .wv2-input-card.is-sacrifice:hover {
-  transform: perspective(900px) rotateX(2deg) rotateY(0deg) rotateZ(0deg) translateY(-6px) scale(1.04);
+  transform: translateY(-4px) scale(1.025);
+  filter:
+    drop-shadow(0 20px 24px rgba(0, 0, 0, 0.88))
+    drop-shadow(0 0 30px rgba(216, 138, 255, 0.78));
 }
 
 .wv2-input-card.is-sacrifice.is-filled {
@@ -1334,20 +1344,21 @@
   box-shadow: none;
   animation: none;
   filter:
-    drop-shadow(8px 20px 16px rgba(0, 0, 0, 0.9))
-    drop-shadow(0 0 24px rgba(216, 132, 255, 0.62));
+    drop-shadow(0 14px 20px rgba(0, 0, 0, 0.85))
+    drop-shadow(0 0 24px rgba(216, 132, 255, 0.65));
 }
 
 .wv2-input-card.is-sacrifice.is-filled:hover {
   filter:
-    drop-shadow(0 26px 22px rgba(0, 0, 0, 0.88))
-    drop-shadow(0 0 32px rgba(248, 204, 104, 0.72));
+    drop-shadow(0 20px 24px rgba(0, 0, 0, 0.88))
+    drop-shadow(0 0 32px rgba(248, 204, 104, 0.74));
 }
 
 .wv2-input-card.is-sacrifice.is-drop-hover {
-  border-color: #ffe28e;
   transform: scale(1.04);
-  box-shadow: 0 0 42px rgba(250, 212, 116, 0.85);
+  filter:
+    drop-shadow(0 18px 24px rgba(0, 0, 0, 0.88))
+    drop-shadow(0 0 34px rgba(250, 212, 116, 0.88));
 }
 
 /* Official Pirstale Card Back in empty Sacrifice slot */
@@ -2283,21 +2294,23 @@
 
 .wv2-kuva2-materials-grid {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   justify-content: center;
-  gap: 10px;
+  gap: 8px;
+  width: 100%;
 }
 
 .wv2-kuva2-mat-card {
+  flex: 1 1 0;
+  min-width: 0;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 8px 14px 8px 10px;
-  border-radius: 12px;
+  gap: 7px;
+  padding: 6px 8px 6px 7px;
+  border-radius: 10px;
   border: 1.5px solid rgba(206, 178, 240, 0.24);
   background: linear-gradient(180deg, rgba(28, 22, 46, 0.9), rgba(14, 10, 26, 0.95));
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-  min-width: 158px;
 }
 
 .wv2-kuva2-mat-card.is-ready {
@@ -2313,15 +2326,15 @@
 }
 
 .wv2-kuva2-mat-icon {
-  width: 38px;
-  height: 38px;
-  border-radius: 9px;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
   border: 1px solid rgba(232, 194, 118, 0.34);
   background: radial-gradient(circle at center, rgba(64, 44, 98, 0.72), rgba(14, 10, 26, 0.96));
   display: grid;
   place-items: center;
   flex-shrink: 0;
-  padding: 3px;
+  padding: 2px;
   box-sizing: border-box;
 }
 
@@ -2340,6 +2353,14 @@
   flex-direction: column;
   gap: 2px;
   text-align: left;
+  min-width: 0;
+}
+
+.wv2-kuva2-mat-info strong,
+.wv2-kuva2-mat-info span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .wv2-kuva2-mat-info strong {
@@ -3276,16 +3297,16 @@
   text-align: center;
 }
 
-/* Unified Fusion Altar: empty Pohjakortti, gear cards inside forge slots, lore clue & outcome banner */
+/* Unified Fusion Altar: empty Pohjakortti, gear cards inside forge slots, card-shaped empty Lopputulos */
 .wv2-input-card.is-base.is-empty-base {
-  border-style: dashed;
-  border-color: rgba(126, 224, 255, 0.52);
+  border: 0;
 }
 
 .wv2-input-card.is-base.is-drop-hover {
-  border-color: #9beeff;
-  box-shadow: 0 0 28px rgba(108, 224, 255, 0.55);
-  transform: scale(1.03);
+  transform: scale(1.04);
+  filter:
+    drop-shadow(0 18px 24px rgba(0, 0, 0, 0.88))
+    drop-shadow(0 0 34px rgba(108, 224, 255, 0.85));
 }
 
 .wv2-forge-gear-card {
@@ -3302,48 +3323,33 @@
   display: block;
 }
 
-.wv2-result-empty-placeholder {
-  width: clamp(240px, 21vw, 300px);
-  min-height: 350px;
-  padding: 26px 22px;
-  box-sizing: border-box;
+.wv2-result-empty-card {
+  width: 336px;
+  aspect-ratio: 512 / 720;
   border-radius: 18px;
-  border: 1.5px dashed rgba(244, 202, 108, 0.45);
-  background: radial-gradient(ellipse 90% 80% at 50% 30%, rgba(36, 24, 58, 0.72), rgba(14, 10, 24, 0.86));
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  text-align: center;
-  color: #e9dcf8;
-  box-shadow: inset 0 0 28px rgba(244, 202, 108, 0.08), 0 18px 40px rgba(0, 0, 0, 0.65);
+  border: 2px solid rgba(246, 206, 114, 0.56);
+  background:
+    radial-gradient(ellipse 75% 65% at 50% 48%, rgba(72, 48, 124, 0.52), rgba(16, 12, 30, 0.94) 72%);
+  box-shadow:
+    inset 0 0 0 6px rgba(246, 206, 114, 0.08),
+    inset 0 0 38px rgba(246, 204, 108, 0.14),
+    0 18px 42px rgba(0, 0, 0, 0.76);
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
 }
 
-.wv2-result-empty-sigil {
-  font-size: 34px;
-  color: #f6ce74;
-  text-shadow: 0 0 18px rgba(246, 206, 116, 0.55);
-}
-
-.wv2-result-empty-placeholder strong {
+.wv2-result-empty-q {
   font-family: Georgia, 'Times New Roman', serif;
-  font-size: 17px;
-  color: #ffe6a6;
-}
-
-.wv2-result-empty-placeholder p {
-  margin: 0;
-  font-size: 13px;
-  line-height: 1.48;
-  color: #d8caee;
-}
-
-.wv2-result-empty-placeholder small {
-  font-size: 11.5px;
-  line-height: 1.4;
-  color: #bfb0d8;
-  opacity: 0.88;
+  font-size: 132px;
+  font-weight: 800;
+  line-height: 1;
+  color: #fce29a;
+  text-shadow:
+    0 0 28px rgba(248, 206, 102, 0.65),
+    0 0 56px rgba(180, 122, 255, 0.42),
+    0 8px 18px rgba(0, 0, 0, 0.82);
+  user-select: none;
 }
 
 .wv2-gear-specs-panel {

@@ -1588,28 +1588,34 @@ export default function WorkshopV2({
           {/* CENTER COLUMN: Korttipaja = Varusteet & Suosikit · Yhdistäminen = Craftaus & Yhdistäminen */}
           {subTab === 'workshop' ? (
             <section className="wv2-panel wv2-equip-station">
-              <header className="wv2-altar-head">
-                <span className="wv2-runes" aria-hidden="true">⚔ 🛡 ✦</span>
-                <h3>Varustepaikat & Suosikkikortit</h3>
-                <span className="wv2-runes" aria-hidden="true">✦ ★ ⚔</span>
-              </header>
+              {/* Generated Tabletop Craftaaminen / Yhdistäminen Portal Plaque Button — right at the TOP! */}
+              <button
+                type="button"
+                className="wv2-craft-portal-btn is-workshop-top"
+                onClick={openFusionEmpty}
+              >
+                <img
+                  className="wv2-craft-portal-img"
+                  src={`${basePath}cards/ui-v2-craft-portal.jpg`}
+                  alt=""
+                  aria-hidden="true"
+                />
+                <span className="wv2-craft-portal-overlay">
+                  <strong>✦ Siirry Craftaamiseen &amp; Yhdistämiseen{pendingUpgrade ? (pendingReady ? ' ✨ Valmis!' : ' ⏳') : ''}</strong>
+                  <small>
+                    {pendingUpgrade
+                      ? (pendingReady ? '✨ Taonta valmis! Lunasta lopputulos →' : `⏳ Taonta käynnissä · ${formatUpgradeCountdown(pendingRemainingMs)}`)
+                      : canUpgradeMore
+                        ? `Avaa seuraava varustepaikka (${nextSlotLabel ?? 'uusi paikka'}) ja päivitä kortteja →`
+                        : 'Yhdistä ja päivitä hahmoja, aseita ja varusteita →'}
+                  </small>
+                </span>
+              </button>
 
               {activeCard && activeRow ? (
                 <>
                   {/* 6 Visual Equipment Slots on Selected Hero */}
                   <div className="wv2-equip-section">
-                    <div className="wv2-section-bar">
-                      <div>
-                        <strong>Varustepaikat ({activeRow.hero.name}{curUpgradeLevel > 0 ? ` +${curUpgradeLevel}` : ''})</strong>
-                        <small>Klikkaa vapaata paikkaa suodattaaksesi sopivat kortit oikealta — klikkaa asetta tai varustetta kiinnittääksesi.</small>
-                      </div>
-                      {canUpgradeMore && (
-                        <button type="button" className="wv2-btn-gold" onClick={openFusionEmpty}>
-                          ✦ Avaa lisää paikkoja
-                        </button>
-                      )}
-                    </div>
-
                     <div className="wv2-slot-grid">
                       {(['weapon', ...slots] as const).map((slotKey) => {
                         const unlocked = canEquipSlot(slotKey, activeDraft?.hero)
@@ -1671,30 +1677,6 @@ export default function WorkshopV2({
                       })}
                     </div>
                   </div>
-
-                  {/* Generated Tabletop Craftaaminen / Yhdistäminen Portal Plaque Button */}
-                  <button
-                    type="button"
-                    className="wv2-craft-portal-btn"
-                    onClick={openFusionEmpty}
-                  >
-                    <img
-                      className="wv2-craft-portal-img"
-                      src={`${basePath}cards/ui-v2-craft-portal.jpg`}
-                      alt=""
-                      aria-hidden="true"
-                    />
-                    <span className="wv2-craft-portal-overlay">
-                      <strong>✦ Siirry Craftaamiseen &amp; Yhdistämiseen{pendingUpgrade ? (pendingReady ? ' ✨ Valmis!' : ' ⏳') : ''}</strong>
-                      <small>
-                        {pendingUpgrade
-                          ? (pendingReady ? '✨ Taonta valmis! Lunasta lopputulos →' : `⏳ Taonta käynnissä · ${formatUpgradeCountdown(pendingRemainingMs)}`)
-                          : canUpgradeMore
-                            ? `Avaa seuraava varustepaikka (${nextSlotLabel ?? 'uusi paikka'}) ja vahvista korttiasi →`
-                            : 'Yhdistä ja päivitä muiden hahmojesi varustepaikkoja →'}
-                      </small>
-                    </span>
-                  </button>
 
                   {/* Visual 6-Slot Reorderable Favorite Cards Tray */}
                   <div className="wv2-fav-tray-section">
@@ -1993,6 +1975,16 @@ export default function WorkshopV2({
               const handleDropOnBase = (e: React.DragEvent) => {
                 e.preventDefault()
                 setDragOverBase(false)
+                // Swap Uhrikortti -> Pohjakortti when dragging sacrifice hero onto base hero
+                const swapFromSac = e.dataTransfer.getData('text/pirstale-swap-sac')
+                if (swapFromSac && fusionHeroRow && selectedSacrifice && swapFromSac === selectedSacrifice.hero.id) {
+                  const oldBaseId = fusionHeroRow.hero.id
+                  setFusionBase({ kind: 'hero', heroId: selectedSacrifice.hero.id })
+                  setSacrificeId(oldBaseId)
+                  setGearOutcome(null)
+                  setLastUpgrade(null)
+                  return
+                }
                 const droppedAwId = e.dataTransfer.getData('text/pirstale-awakened-id')
                 if (droppedAwId && awakenedGearList.some((a) => a.id === droppedAwId)) {
                   placeFusionBase({ kind: 'gear_awakened', awakenedId: droppedAwId })
@@ -2011,6 +2003,16 @@ export default function WorkshopV2({
               const handleDropOnSac = (e: React.DragEvent) => {
                 e.preventDefault()
                 setDragOverSac(false)
+                // Swap Pohjakortti -> Uhrikortti when dragging base hero onto sacrifice hero
+                const swapFromBase = e.dataTransfer.getData('text/pirstale-swap-base')
+                if (swapFromBase && fusionHeroRow && selectedSacrifice && swapFromBase === fusionHeroRow.hero.id) {
+                  const oldSacId = selectedSacrifice.hero.id
+                  setFusionBase({ kind: 'hero', heroId: oldSacId })
+                  setSacrificeId(fusionHeroRow.hero.id)
+                  setGearOutcome(null)
+                  setLastUpgrade(null)
+                  return
+                }
                 if (fusionHeroRow) {
                   const droppedId = e.dataTransfer.getData('text/pirstale-hero-id')
                   if (droppedId && upgradeCandidates.some((c) => c.hero.id === droppedId)) {
@@ -2030,14 +2032,22 @@ export default function WorkshopV2({
                   <div className="wv2-fusion-inputs">
                     <div className="wv2-slot-block">
                       <span className="wv2-slot-caption">Pohjakortti</span>
-                      <div className="wv2-slot-halo-wrap">
+                      <div
+                        className="wv2-slot-halo-wrap"
+                        onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; setDragOverBase(true) }}
+                        onDragLeave={() => setDragOverBase(false)}
+                        onDrop={handleDropOnBase}
+                      >
                         <div className="wv2-slot-runering is-cyan" aria-hidden="true" />
                         <div
                           ref={baseSlotRef}
                           className={`wv2-input-card is-base ${!fusionBase ? 'is-empty-base' : ''} ${dragOverBase ? 'is-drop-hover' : ''}`}
-                          onDragOver={(e) => { e.preventDefault(); setDragOverBase(true) }}
-                          onDragLeave={() => setDragOverBase(false)}
-                          onDrop={handleDropOnBase}
+                          draggable={Boolean(fusionHeroRow)}
+                          onDragStart={(e) => {
+                            if (!fusionHeroRow) return
+                            e.dataTransfer.setData('text/pirstale-swap-base', fusionHeroRow.hero.id)
+                            e.dataTransfer.setData('text/pirstale-hero-id', fusionHeroRow.hero.id)
+                          }}
                         >
                           {fusionHeroCard && fusionHeroRow ? (
                             <>
@@ -2091,14 +2101,22 @@ export default function WorkshopV2({
 
                     <div className="wv2-slot-block">
                       <span className="wv2-slot-caption">Uhrikortti / Materiaali</span>
-                      <div className="wv2-slot-halo-wrap">
+                      <div
+                        className="wv2-slot-halo-wrap"
+                        onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; setDragOverSac(true) }}
+                        onDragLeave={() => setDragOverSac(false)}
+                        onDrop={handleDropOnSac}
+                      >
                         <div className="wv2-slot-runering is-violet" aria-hidden="true" />
                         <div
                           ref={sacSlotRef}
                           className={`wv2-input-card is-sacrifice ${dragOverSac ? 'is-drop-hover' : ''} ${altarCharged ? 'is-filled' : ''}`}
-                          onDragOver={(e) => { e.preventDefault(); setDragOverSac(true) }}
-                          onDragLeave={() => setDragOverSac(false)}
-                          onDrop={handleDropOnSac}
+                          draggable={Boolean(selectedSacrifice)}
+                          onDragStart={(e) => {
+                            if (!selectedSacrifice) return
+                            e.dataTransfer.setData('text/pirstale-swap-sac', selectedSacrifice.hero.id)
+                            e.dataTransfer.setData('text/pirstale-hero-id', selectedSacrifice.hero.id)
+                          }}
                         >
                           {fusionHeroRow ? (
                             selectedSacrifice ? (
@@ -2293,13 +2311,8 @@ export default function WorkshopV2({
                         <div className="wv2-result-halo-wrap">
                           <div className="wv2-result-gold-ring" aria-hidden="true" />
                           <div ref={resultSlotRef} className="wv2-result-anchor">
-                            <div className="wv2-result-empty-placeholder">
-                              <span className="wv2-result-empty-sigil" aria-hidden="true">✦</span>
-                              <strong>Valitse pohjakortti oikealta</strong>
-                              <p>
-                                Aseta <b>hahmokortti</b> avataksesi uuden varustepaikan ja lisästatseja, tai aseta <b>ase- tai varustekortti</b> päivittääksesi ja parantaaksesi sen ominaisuuksia.
-                              </p>
-                              <small>Päivitetyt aseet ja varusteet jäävät vapaiksi varastoosi — ne eivät kiinnity automaattisesti millekään hahmolle.</small>
+                            <div className="wv2-result-empty-card" aria-label="Ei valittua pohjakorttia">
+                              <span className="wv2-result-empty-q" aria-hidden="true">?</span>
                             </div>
                           </div>
                         </div>

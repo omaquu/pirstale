@@ -34,7 +34,7 @@ export const MIN_PANEL_SCALE = 0.6
 export const MAX_PANEL_SCALE = 2.0
 
 const DEFAULT_SETTINGS: UiSettings = {
-  uiMode: 'classic',
+  uiMode: 'v2',
   chatPosition: 'right',
   showCombatLog: true,
   showChat: true,
@@ -117,7 +117,7 @@ function readStorage(): UiSettings {
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<UiSettings>
       cached = {
-        uiMode: parsed.uiMode === 'v2' ? 'v2' : 'classic',
+        uiMode: 'v2',
         chatPosition: parsed.chatPosition === 'left' ? 'left' : 'right',
         showCombatLog: typeof parsed.showCombatLog === 'boolean' ? parsed.showCombatLog : true,
         showChat: typeof parsed.showChat === 'boolean' ? parsed.showChat : true,

@@ -37,7 +37,7 @@ import './rooms.css'
 import './uiV2.css'
 import './roomsV2.css'
 
-type Tab = 'battle' | 'hideout' | 'duels' | 'workshop' | 'inventory' | 'binder' | 'market' | 'shop' | 'slots' | 'log' | 'wiki'
+type Tab = 'battle' | 'hideout' | 'workshop' | 'inventory' | 'binder' | 'market' | 'shop' | 'slots' | 'log' | 'wiki'
 type EconomyResult = Action & Partial<SlotResult> & {
   cardName?: string; bidCoins?: number; holdable?: boolean; held?: boolean[]; won?: boolean; reel?: 'x2' | 'miss'; stake?: number; doubleCents?: number
   costCoins?: number; grabbed?: boolean; reward?: { kind: 'coin' | 'usvavala' | 'weapons' | 'equipment'; packId?: string; label?: string; coins?: number } | null
@@ -64,7 +64,6 @@ type PlayerState = PracticeTable & {
 }
 
 const tabs: Record<Tab, [string, string]> = {
-  duels: ['Kaksintaistelut', '⚔'],
   battle: ['Taistelu', '⚔'], hideout: ['Kätkö', '🏕'], workshop: ['Korttipaja', '✎'], inventory: ['Varasto', '▤'], binder: ['Keräilykortit', '📖'], shop: ['Kauppa', '✦'],
   market: ['Huutokauppa', '⚖'], slots: ['Kasino', '❖'], log: ['Loki', '📜'], wiki: ['Peliwiki', '▤'],
 }
@@ -73,7 +72,6 @@ const streamDemo = import.meta.env.VITE_STREAM_DEMO === '1'
 const availableTab = (name:string) => (!streamDemo || ['battle','hideout','workshop','inventory','binder','shop','log','wiki'].includes(name)) && (name !== 'workshop' || !isTwitchExtension())
 const GameWiki = lazy(() => import('./GameWiki'))
 const PlayerAvatarEditor = lazy(() => import('./PlayerAvatarEditor'))
-const DuelRoom = lazy(() => import('./DuelRoom'))
 const HideoutRoom = lazy(() => import('./HideoutRoom'))
 const CardBinder = lazy(() => import('./CardBinder'))
 const ActivityLog = lazy(() => import('./ActivityLog'))
@@ -134,7 +132,7 @@ export default function PlayerHub() {
   const [layoutEditMode, setLayoutEditMode] = useState(false)
   const [v2RoomChatOpen, setV2RoomChatOpen] = useState(false)
   const extension = isTwitchExtension()
-  const useV2Ui = !extension && uiSettings.uiMode === 'v2'
+  const useV2Ui = !extension
   const [ready, setReady] = useState(() => !extension || !!getTwitchAuth())
   const [state, setState] = useState<PlayerState>()
   const [table, setTable] = useState<PracticeTable>()
@@ -589,7 +587,7 @@ export default function PlayerHub() {
     boostMultiplier: activeBoost.multiplier,
   }
 
-  const v2PrimaryTabs: Tab[] = ['duels', 'battle', 'hideout', 'workshop', 'inventory', 'binder', 'shop', 'market', 'slots']
+  const v2PrimaryTabs: Tab[] = ['battle', 'hideout', 'workshop', 'inventory', 'binder', 'shop', 'market', 'slots']
 
   const nonBattleRoomContent = tab !== 'battle' ? (
     <div className="lobby-room" data-hideout={tab === 'hideout' ? '1' : undefined} key={tab}>
@@ -638,9 +636,6 @@ export default function PlayerHub() {
         />
       </Suspense>}
       {tab === 'wiki' && <Suspense fallback={<p role="status">Avataan peliwikiä.</p>}><GameWiki table={state?.requestedProfile === save.profile ? state : undefined} save={save} /></Suspense>}
-      {tab === 'duels' && <Suspense fallback={<p role="status">Avataan kaksintaistelupöytää.</p>}>
-        <DuelRoom profile={save.profile} name={save.draft.player} heroes={state?.heroes} />
-      </Suspense>}
       {(tab === 'inventory' || tab === 'market' || tab === 'slots') && <div className={tab === 'slots' ? 'hall-panorama casino-panorama' : tab === 'market' ? 'hall-panorama auction-hall-3d' : tab === 'inventory' ? 'hall-panorama vault-hall-3d' : 'hall-panorama'}
         data-hall-view={tab === 'market' && auctionHallView ? '1' : undefined}
         style={stageFailed && tab !== 'slots' ? { backgroundImage: `url('${basePath}cards/market/hall-${tab}.webp')` } : undefined}>

@@ -36,7 +36,7 @@ const collection = [
 ] as const
 const guideIds = Object.keys(guideTitles) as GuideId[]
 const aliases: Record<string, string> = {
-  'game-wiki/README': '', 'game-wiki/kaksintaistelu': 'kaksintaistelut',
+  'game-wiki/README': '',
   'game-wiki/varustekortit': 'varusteet', 'areenat-ja-bossit': 'raid-saannot', 'iki-turso-motion': 'raid-saannot',
   minotaurus: 'raid-saannot', 'aseanimaatiot': 'aseet', 'pelaajapaivitys': 'peliohje',
   perusasu: 'peliohje', 'korttien-ulkoasu': 'peliohje', 'combat-effects': 'raid-saannot', 'pixel-effects-catalog': 'raid-saannot',

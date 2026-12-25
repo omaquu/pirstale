@@ -112,7 +112,6 @@ export const guideTitles = {
   peliohje: 'Näin pelaat',
   'raid-saannot': 'Raidit ja bossit',
   'raid-tulokset': 'Palkinnot ja tulostaulu',
-  kaksintaistelut: 'Kaksintaistelut',
 }
 
 export type GuideId = keyof typeof guideTitles
@@ -131,13 +130,6 @@ export function WikiGuide({ page, jackpotOdds, jackpotRewards }: { page: GuideId
     <h3>Mistä osallistumispanos tulee?</h3>
     <p>Kaikki osallistujat näkyvät palkintopallin alla, myös taistelussa kaatuneet. Panoksessa huomioidaan sinulle hyvitetty vahinko, parantamasi elämä sekä kilvellä torjumasi vahinko. Parantaja voi siis auttaa ryhmää voittoon pienelläkin vahinkoluvulla.</p>
     <p><a href="#wiki/pakat">Katso, mitä voitetuista pakoista voi löytyä</a></p>
-  </>
-  if (page === 'kaksintaistelut') return <>
-    <h2>{guideTitles[page]}</h2>
-    <ol><li>Avaa <a href="#duels">Kaksintaistelut</a> ja valitse 1–3 omaa hahmokorttia. Niiden aseet ja varusteet tulevat mukaan.</li>
-    <li>Valitse vastustaja ja lähetä haaste. Voit poistua pelistä sen jälkeen.</li>
-    <li>Vastustaja hyväksyy haasteen valitsemalla saman määrän kortteja. Voit seurata matsia paikan päällä tai avata sen myöhemmin otteluhistoriasta.</li></ol>
-    <p>Kaksintaistelujen tulostaulusta näet pelaajien voitot sekä kokoelmien koon ja voiman.</p>
   </>
   if (page === 'raid-saannot') return <>
     <h2>{guideTitles[page]}</h2>
@@ -168,6 +160,6 @@ export function WikiGuide({ page, jackpotOdds, jackpotRewards }: { page: GuideId
     <div className="wiki-table-scroll"><table><thead><tr><th>Harvinaisuus</th><th>Avautuva paikka</th><th>Käyttöikä</th></tr></thead><tbody>
       {tiers.map((tier, i) => <tr key={tier.id}><th scope="row">{tier.label}</th><td>{[...(i === 0 ? ['Ase'] : []), ...slots.filter(slot => slotRequirements[slot] === i).map(slot => slotLabels[slot])].join(', ') || 'Kaikki paikat avoinna'}</td><td>{Number.isFinite(maxUsesForTier(i)) ? maxUsesForTier(i) + ' taistelua' : 'Rajaton'}</td></tr>)}
     </tbody></table></div>
-    <p><a href="#wiki/raid-saannot">Tutustu bosseihin</a> · <a href="#wiki/kaksintaistelut">Haasta toinen pelaaja</a></p>
+    <p><a href="#wiki/raid-saannot">Tutustu bosseihin</a></p>
   </>
 }

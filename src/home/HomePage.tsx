@@ -21,7 +21,6 @@ const COMMANDS: [string, string][] = [
   ['!gold', 'Tarkista oma kolikkosaldosi'],
   ['!daily', 'Lunasta päivittäinen kolikkobonus (+0,25 kolikkoa / 24 h)'],
   ['!top', 'Näytä Top 5 rikkaimmat pelaajat'],
-  ['!duel @nimi 1', 'Haasta katsoja kaksintaisteluun (!accept hyväksyy)'],
   ['!shop', 'Katso päivän korttipakat, hinnat ja kiintiöt'],
   ['!repair', 'Korjaa aktiivinen kulunut hahmokorttisi kullalla'],
   ['!kortit', 'Näytä hahmokorttien, pakkojen ja arkkujen määrä'],

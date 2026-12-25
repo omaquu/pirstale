@@ -63,6 +63,12 @@ const STATUS_EFFECT_INFO = {
   web: ['🕸', 'Seitissä', 'Heikentää iskujen vahinkoa (-40%).', true],
   burn: ['🔥', 'Palaa', 'Tekee palovahinkoa vuoron alussa.', true],
   poison: ['☠', 'Myrkytetty', 'Tekee myrkkyvahinkoa vuoron alussa.', true],
+  blind: ['🌫', 'Sokeutettu', 'Osa hyökkäyksistä voi mennä ohi.', true],
+  fear: ['👁', 'Kauhu', 'Heikentää hyökkäysvahinkoa.', true],
+  emp: ['⚡', 'EMP-heikennys', 'Heikentää hyökkäysvahinkoa (-15%).', true],
+  link: ['⛓', 'Verikahleet', 'Jakaa 50% saadusta vahingosta linkitetyn parin kanssa.', true],
+  critDown: ['🩸', 'Verenvuoto', 'Puolittaa kriittisen iskun mahdollisuuden.', true],
+  paperwork: ['📄', 'Hakemusrumba', 'Seuraavan vuoron vahinko −30%.', true],
 } as const
 
 type StatusEffectKind = keyof typeof STATUS_EFFECT_INFO
@@ -95,10 +101,16 @@ function liveBattleSnapshot(round: RaidRound, elapsed: number) {
     buffLoot: number
     taunt: boolean
     freeze: boolean
-    stun: boolean
+    stun: number
     web: number
     burn: number
     poison: number
+    blind: number
+    fear: number
+    emp: boolean
+    link: boolean
+    critDown: number
+    paperwork: boolean
   }>()
 
   for (const s of round.slots) {
@@ -113,16 +125,41 @@ function liveBattleSnapshot(round: RaidRound, elapsed: number) {
       buffLoot: 0,
       taunt: false,
       freeze: false,
-      stun: false,
+      stun: 0,
       web: 0,
       burn: 0,
       poison: 0,
+      blind: 0,
+      fear: 0,
+      emp: false,
+      link: false,
+      critDown: 0,
+      paperwork: false,
     })
   }
 
   let activeActorId: string | null = null
   let nextActorId: string | null = null
   let bossHp = round.bossMaxHp
+
+  const applyDebuffsFromEvent = (
+    target: NonNullable<ReturnType<typeof states.get>>,
+    ev: RaidRound['timeline'][number],
+    hit?: NonNullable<RaidRound['timeline'][number]['hits']>[number],
+  ) => {
+    if (ev.frozen) target.freeze = true
+    if (ev.stunned) target.stun = Math.max(target.stun, ev.stunTurns ?? 1)
+    if (hit?.webbed || ev.webbed) target.web = ev.webbedTurns ?? Math.max(target.web, 2)
+    if (hit?.burning || ev.burning) target.burn = ev.burningTurns ?? Math.max(target.burn, 2)
+    if (hit?.poisoned || ev.poisoned) target.poison = ev.poisonTurns ?? Math.max(target.poison, 2)
+    if (ev.blinded) target.blind = Math.max(target.blind, 2)
+    if (ev.feared) target.fear = Math.max(target.fear, 3)
+    if (ev.empWeakened) target.emp = true
+    if (ev.linked) target.link = true
+    if (ev.critReduced) target.critDown = Math.max(target.critDown, 2)
+    if (ev.paperwork) target.paperwork = true
+    if (ev.taunted) target.taunt = false
+  }
 
   for (const ev of round.timeline) {
     if (ev.atMs > elapsed) {
@@ -137,6 +174,13 @@ function liveBattleSnapshot(round: RaidRound, elapsed: number) {
       activeActorId = ev.slotId
     }
 
+    // Party-wide debuffs emitted on boss move events
+    if (ev.kind === 'kitt_move' && ev.kittMove === 'emp_pulse') {
+      for (const st of states.values()) if (st.hp > 0) st.emp = true
+    } else if (ev.kind === 'wow_player_move' && ev.wowPlayerMove === 'energy_spill') {
+      for (const st of states.values()) if (st.hp > 0) st.emp = true
+    }
+
     const actor = ev.slotId ? states.get(ev.slotId) : undefined
     if (actor) {
       if (ev.slotHp !== undefined && (ev.kind !== 'heal' || !ev.targetId || ev.targetId === ev.slotId)) actor.hp = ev.slotHp
@@ -145,17 +189,25 @@ function liveBattleSnapshot(round: RaidRound, elapsed: number) {
       if ((ev.kind === 'charge' || ev.kind === 'attack') && ev.taunted) actor.taunt = true
       if (ev.kind === 'attack' || ev.kind === 'ultimate') {
         if (ev.webbedTurns !== undefined) actor.web = ev.webbedTurns
+        if (ev.paperwork) actor.paperwork = false
+        if (ev.empWeakened) actor.emp = false
+        if (ev.blindMiss || actor.blind > 0) actor.blind = Math.max(0, actor.blind - 1)
+        if (actor.fear > 0) actor.fear = Math.max(0, actor.fear - 1)
+        if (actor.critDown > 0) actor.critDown = Math.max(0, actor.critDown - 1)
       }
       if (ev.kind === 'frozen_skip') actor.freeze = false
-      if (ev.kind === 'stun_skip') actor.stun = false
-      if (ev.kind === 'burn_tick' && ev.burningTurns !== undefined) actor.burn = ev.burningTurns
-      if (ev.kind === 'poison_tick' && ev.poisonTurns !== undefined) actor.poison = ev.poisonTurns
+      if (ev.kind === 'stun_skip') {
+        if (ev.blinded) actor.blind = Math.max(0, ev.stunTurnsLeft ?? actor.blind - 1)
+        else actor.stun = Math.max(0, ev.stunTurnsLeft ?? actor.stun - 1)
+      }
+      if (ev.kind === 'burn_tick') actor.burn = ev.burningTurns ?? Math.max(0, actor.burn - 1)
+      if (ev.kind === 'poison_tick') actor.poison = ev.poisonTurns ?? Math.max(0, actor.poison - 1)
       if (ev.kind === 'card_down') {
         actor.hp = 0
         actor.shield = 0
         actor.buffAtk = actor.buffCrit = actor.buffDef = actor.buffLoot = 0
-        actor.taunt = actor.freeze = actor.stun = false
-        actor.web = actor.burn = actor.poison = 0
+        actor.taunt = actor.freeze = actor.emp = actor.link = actor.paperwork = false
+        actor.stun = actor.web = actor.burn = actor.poison = actor.blind = actor.fear = actor.critDown = 0
       }
     }
 
@@ -167,11 +219,12 @@ function liveBattleSnapshot(round: RaidRound, elapsed: number) {
         if (ev.kind === 'card_down') {
           target.hp = 0
           target.shield = 0
+          target.buffAtk = target.buffCrit = target.buffDef = target.buffLoot = 0
+          target.taunt = target.freeze = target.emp = target.link = target.paperwork = false
+          target.stun = target.web = target.burn = target.poison = target.blind = target.fear = target.critDown = 0
         }
-        if (BOSS_HIT_KINDS.has(ev.kind)) {
-          if (ev.frozen) target.freeze = true
-          if (ev.stunned) target.stun = true
-          if (ev.taunted) target.taunt = false
+        if (BOSS_HIT_KINDS.has(ev.kind) && target.hp > 0) {
+          applyDebuffsFromEvent(target, ev)
         }
       }
     }
@@ -189,16 +242,11 @@ function liveBattleSnapshot(round: RaidRound, elapsed: number) {
           t.buffDef += ev.buffShield ?? 0
           t.buffLoot += ev.buffLoot ?? 0
           if (ev.cleanse) {
-            t.freeze = t.stun = false
-            t.web = t.burn = t.poison = 0
+            t.freeze = t.emp = t.link = t.paperwork = false
+            t.stun = t.web = t.burn = t.poison = t.blind = t.fear = t.critDown = 0
           }
-        } else if (BOSS_HIT_KINDS.has(ev.kind)) {
-          if (ev.frozen) t.freeze = true
-          if (ev.stunned) t.stun = true
-          if (h.webbed) t.web = ev.webbedTurns ?? Math.max(t.web, 1)
-          if (h.burning) t.burn = ev.burningTurns ?? Math.max(t.burn, 1)
-          if (h.poisoned) t.poison = ev.poisonTurns ?? Math.max(t.poison, 1)
-          if (ev.taunted) t.taunt = false
+        } else if (BOSS_HIT_KINDS.has(ev.kind) && t.hp > 0) {
+          applyDebuffsFromEvent(t, ev, h)
         }
       }
     }
@@ -217,10 +265,16 @@ function liveBattleSnapshot(round: RaidRound, elapsed: number) {
       if (st.buffLoot > 0) statuses.push({ kind: 'loot', value: `+${st.buffLoot}%`, negative: false })
       if (st.taunt) statuses.push({ kind: 'taunt', negative: false })
       if (st.freeze) statuses.push({ kind: 'freeze', negative: true })
-      if (st.stun) statuses.push({ kind: 'stun', negative: true })
+      if (st.stun > 0) statuses.push({ kind: 'stun', value: st.stun > 1 ? `${st.stun}v` : undefined, negative: true })
       if (st.web > 0) statuses.push({ kind: 'web', value: `${st.web}v`, negative: true })
       if (st.burn > 0) statuses.push({ kind: 'burn', value: `${st.burn}v`, negative: true })
       if (st.poison > 0) statuses.push({ kind: 'poison', value: `${st.poison}v`, negative: true })
+      if (st.blind > 0) statuses.push({ kind: 'blind', negative: true })
+      if (st.fear > 0) statuses.push({ kind: 'fear', negative: true })
+      if (st.emp) statuses.push({ kind: 'emp', value: '−15%', negative: true })
+      if (st.link) statuses.push({ kind: 'link', negative: true })
+      if (st.critDown > 0) statuses.push({ kind: 'critDown', value: '−50%', negative: true })
+      if (st.paperwork) statuses.push({ kind: 'paperwork', value: '−30%', negative: true })
     }
     slotViews.set(id, { hp: st.hp, ult: st.ult, shield: st.shield, statuses })
   }
@@ -303,6 +357,7 @@ export function BattleHudV2({
   const [now, setNow] = useState(Date.now)
   const [deckMode, setDeckMode] = useState<'own' | 'battle'>('own')
   const [battleLayout, setBattleLayout] = useState<'fan' | 'row'>('fan')
+  const [centerCollapsed, setCenterCollapsed] = useState(false)
   const [logFilter, setLogFilter] = useState<'all' | 'own' | 'damage'>('all')
   const [drawer, setDrawer] = useState<null | 'weapons' | 'gear' | 'repair'>(null)
   const [drawerSearch, setDrawerSearch] = useState('')
@@ -1512,112 +1567,133 @@ export function BattleHudV2({
               </div>
             </div>
 
-            {/* Center Card Hand (Omat = Favorites max 6 / Battle = YOUR OWN CARD LARGE IN CENTER!) */}
-            <div className="v2-dock-hand">
-              {deckMode === 'own' ? (
-                showStarterCta ? (
-                  <button type="button" className="v2-starter-cta" disabled={busy} onClick={() => void claimStarter()}>
-                    <strong>🎁 Avaa Starter-arkku</strong>
-                    <small>Saat ilmaisen Usvavala-hahmokortin</small>
-                  </button>
-                ) : requiresLogin ? (
-                  <div className="v2-hand-empty">
-                    <strong>Kirjaudu pelataksesi</strong>
-                    <small>Valitse Twitch tai Kick oikeasta yläkulmasta</small>
-                  </div>
-                ) : favoriteHeroes.length === 0 ? (
-                  <div className="v2-hand-empty">
-                    <strong>Ei suosikkikortteja valittuna (0/{favoriteLimit})</strong>
-                    <small>Merkitse jopa {favoriteLimit} suosikkia ★ Korttipajassa nähdäksesi ne täällä.</small>
-                    <button type="button" className="v2-btn-gold" onClick={() => onGoTo('workshop')}>
-                      ★ Valitse suosikit Korttipajassa
-                    </button>
-                  </div>
-                ) : (
-                  <div className={`v2-card-fan ${battleLayout === 'row' ? 'is-row' : 'is-fan'}`} data-count={favoriteHeroes.length}>
-                    {favoriteHeroes.map((row, idx) => {
-                      const isActive = row.hero.id === activeHeroId
-                      const printed = assembleCard(row.draft, row.condition)
-                      const mid = (favoriteHeroes.length - 1) / 2
-                      const tilt = battleLayout === 'fan' ? (idx - mid) * 3.2 : 0
-                      const drop = battleLayout === 'fan' ? Math.abs(idx - mid) * 4 : 0
+            {/* Center Card Hand (Omat = Favorites max 6 / Battle = YOUR OWN CARD LARGE IN CENTER! Collapsible!) */}
+            <div className={`v2-dock-hand ${centerCollapsed ? 'is-collapsed' : ''}`}>
+              {centerCollapsed ? (
+                <button
+                  type="button"
+                  className="v2-center-collapse-btn is-restore"
+                  onClick={() => setCenterCollapsed(false)}
+                  title="Palauta kortit näkyviin"
+                >
+                  <span>▴ {deckMode === 'battle' ? `Näytä oma kortti (${ownBattleCard?.name ?? 'Kortti'})` : `Näytä omat kortit (${favoriteHeroes.length})`}</span>
+                </button>
+              ) : (
+                <>
+                  {deckMode === 'own' ? (
+                    showStarterCta ? (
+                      <button type="button" className="v2-starter-cta" disabled={busy} onClick={() => void claimStarter()}>
+                        <strong>🎁 Avaa Starter-arkku</strong>
+                        <small>Saat ilmaisen Usvavala-hahmokortin</small>
+                      </button>
+                    ) : requiresLogin ? (
+                      <div className="v2-hand-empty">
+                        <strong>Kirjaudu pelataksesi</strong>
+                        <small>Valitse Twitch tai Kick oikeasta yläkulmasta</small>
+                      </div>
+                    ) : favoriteHeroes.length === 0 ? (
+                      <div className="v2-hand-empty">
+                        <strong>Ei suosikkikortteja valittuna (0/{favoriteLimit})</strong>
+                        <small>Merkitse jopa {favoriteLimit} suosikkia ★ Korttipajassa nähdäksesi ne täällä.</small>
+                        <button type="button" className="v2-btn-gold" onClick={() => onGoTo('workshop')}>
+                          ★ Valitse suosikit Korttipajassa
+                        </button>
+                      </div>
+                    ) : (
+                      <div className={`v2-card-fan ${battleLayout === 'row' ? 'is-row' : 'is-fan'}`} data-count={favoriteHeroes.length}>
+                        {favoriteHeroes.map((row, idx) => {
+                          const isActive = row.hero.id === activeHeroId
+                          const printed = assembleCard(row.draft, row.condition)
+                          const mid = (favoriteHeroes.length - 1) / 2
+                          const tilt = battleLayout === 'fan' ? (idx - mid) * 3.2 : 0
+                          const drop = battleLayout === 'fan' ? Math.abs(idx - mid) * 4 : 0
+                          return (
+                            <div
+                              key={row.hero.id}
+                              className={`v2-fan-card ${isActive ? 'is-active' : ''}`}
+                              style={battleLayout === 'fan' && !isActive ? { transform: `rotate(${tilt.toFixed(1)}deg) translateY(${drop.toFixed(0)}px)` } : undefined}
+                              onClick={() => {
+                                if (isActive) setInspectedCard({ card: printed, isOwn: true })
+                                else void selectHero(row.hero.id)
+                              }}
+                              role="button"
+                              tabIndex={0}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault()
+                                  if (isActive) setInspectedCard({ card: printed, isOwn: true })
+                                  else void selectHero(row.hero.id)
+                                }
+                              }}
+                              title={isActive ? 'Klikkaa tarkastellaksesi korttia' : `Valitse aktiiviseksi: ${row.hero.name}`}
+                            >
+                              {isActive && ownInRound && <span className="v2-card-badge">PÖYDÄLLÄ</span>}
+                              {isActive && <span className="v2-edge-active-tag">Käytössä</span>}
+                              <MiniHeroCard card={printed} active={false} disabled={false} showSlotHotspots />
+                            </div>
+                          )
+                        })}
+                      </div>
+                    )
+                  ) : (
+                    /* Battle Mode Center: YOUR OWN CARD LARGE IN THE CENTER */
+                    ownBattleCard ? (() => {
+                      const ownIsTurn = Boolean(ownSlot && liveBattle?.activeActorId === ownSlot.id && battling)
+                      const ownIsNext = Boolean(ownSlot && liveBattle?.nextActorId === ownSlot.id && battling)
+                      const ownHp = ownBattleView?.hp ?? ownSlot?.startHp ?? ownBattleCard.condition.hp
+                      const ownMaxHp = ownSlot?.maxHp ?? ownBattleCard.condition.maximum
+                      const ownKo = ownSlot ? ownHp <= 0 : false
                       return (
                         <div
-                          key={row.hero.id}
-                          className={`v2-fan-card ${isActive ? 'is-active' : ''}`}
-                          style={battleLayout === 'fan' && !isActive ? { transform: `rotate(${tilt.toFixed(1)}deg) translateY(${drop.toFixed(0)}px)` } : undefined}
-                          onClick={() => {
-                            if (isActive) setInspectedCard({ card: printed, isOwn: true })
-                            else void selectHero(row.hero.id)
-                          }}
+                          className={`v2-battle-own-center ${ownIsTurn ? 'is-turn' : ''} ${ownIsNext ? 'is-next' : ''} ${ownKo ? 'is-ko' : ''}`}
                           role="button"
                           tabIndex={0}
+                          title={`Klikkaa tarkastellaksesi omaa korttiasi: ${ownBattleCard.name}`}
+                          onClick={() => setInspectedCard({ card: ownBattleCard, isOwn: true })}
                           onKeyDown={(e) => {
                             if (e.key === 'Enter' || e.key === ' ') {
                               e.preventDefault()
-                              if (isActive) setInspectedCard({ card: printed, isOwn: true })
-                              else void selectHero(row.hero.id)
+                              setInspectedCard({ card: ownBattleCard, isOwn: true })
                             }
                           }}
-                          title={isActive ? 'Klikkaa tarkastellaksesi korttia' : `Valitse aktiiviseksi: ${row.hero.name}`}
                         >
-                          {isActive && ownInRound && <span className="v2-card-badge">PÖYDÄLLÄ</span>}
-                          {isActive && <span className="v2-edge-active-tag">Käytössä</span>}
-                          <MiniHeroCard card={printed} active={false} disabled={false} showSlotHotspots />
-                        </div>
-                      )
-                    })}
-                  </div>
-                )
-              ) : (
-                /* Battle Mode Center: YOUR OWN CARD LARGE IN THE CENTER */
-                ownBattleCard ? (() => {
-                  const ownIsTurn = Boolean(ownSlot && liveBattle?.activeActorId === ownSlot.id && battling)
-                  const ownIsNext = Boolean(ownSlot && liveBattle?.nextActorId === ownSlot.id && battling)
-                  const ownHp = ownBattleView?.hp ?? ownSlot?.startHp ?? ownBattleCard.condition.hp
-                  const ownMaxHp = ownSlot?.maxHp ?? ownBattleCard.condition.maximum
-                  const ownKo = ownSlot ? ownHp <= 0 : false
-                  return (
-                    <div
-                      className={`v2-battle-own-center ${ownIsTurn ? 'is-turn' : ''} ${ownIsNext ? 'is-next' : ''} ${ownKo ? 'is-ko' : ''}`}
-                      role="button"
-                      tabIndex={0}
-                      title={`Klikkaa tarkastellaksesi omaa korttiasi: ${ownBattleCard.name}`}
-                      onClick={() => setInspectedCard({ card: ownBattleCard, isOwn: true })}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault()
-                          setInspectedCard({ card: ownBattleCard, isOwn: true })
-                        }
-                      }}
-                    >
-                      {ownIsTurn ? (
-                        <span className="v2-turn-badge">⚡ SINUN VUOROSI</span>
-                      ) : ownIsNext ? (
-                        <span className="v2-turn-badge is-next">⏭ SEURAAVANA VUOROSSA</span>
-                      ) : ownInRound ? (
-                        <span className="v2-card-badge">OMA KORTTI · PÖYDÄLLÄ</span>
-                      ) : (
-                        <span className="v2-card-badge">OMA KORTTI</span>
-                      )}
-                      <StatusBadgesRow statuses={ownBattleView?.statuses ?? []} />
-                      <MiniHeroCard card={ownBattleCard} active={false} disabled={false} showSlotHotspots />
-                      {ownSlot && (
-                        <div className="v2-battle-card-bars">
-                          <div className="v2-mini-hp"><i style={{ width: `${Math.max(0, Math.min(100, (ownHp / Math.max(1, ownMaxHp)) * 100))}%` }} /></div>
-                          {ownBattleCard.hasUltimate && (
-                            <div className="v2-mini-ult"><i style={{ width: `${Math.max(0, Math.min(100, ownLiveUlt))}%` }} /></div>
+                          {ownIsTurn ? (
+                            <span className="v2-turn-badge">⚡ SINUN VUOROSI</span>
+                          ) : ownIsNext ? (
+                            <span className="v2-turn-badge is-next">⏭ SEURAAVANA VUOROSSA</span>
+                          ) : ownInRound ? (
+                            <span className="v2-card-badge">OMA KORTTI · PÖYDÄLLÄ</span>
+                          ) : (
+                            <span className="v2-card-badge">OMA KORTTI</span>
+                          )}
+                          <StatusBadgesRow statuses={ownBattleView?.statuses ?? []} />
+                          <MiniHeroCard card={ownBattleCard} active={false} disabled={false} showSlotHotspots />
+                          {ownSlot && (
+                            <div className="v2-battle-card-bars">
+                              <div className="v2-mini-hp"><i style={{ width: `${Math.max(0, Math.min(100, (ownHp / Math.max(1, ownMaxHp)) * 100))}%` }} /></div>
+                              {ownBattleCard.hasUltimate && (
+                                <div className="v2-mini-ult"><i style={{ width: `${Math.max(0, Math.min(100, ownLiveUlt))}%` }} /></div>
+                              )}
+                            </div>
                           )}
                         </div>
-                      )}
-                    </div>
-                  )
-                })() : (
-                  <div className="v2-hand-empty">
-                    <strong>Ei omaa korttia taistelussa</strong>
-                    <small>Valitse kortti Omat-tilasta ja liity raidiin</small>
-                  </div>
-                )
+                      )
+                    })() : (
+                      <div className="v2-hand-empty">
+                        <strong>Ei omaa korttia taistelussa</strong>
+                        <small>Valitse kortti Omat-tilasta ja liity raidiin</small>
+                      </div>
+                    )
+                  )}
+                  <button
+                    type="button"
+                    className="v2-center-collapse-btn"
+                    onClick={() => setCenterCollapsed(true)}
+                    title="Kutista kortit pois tieltä taistelun ajaksi"
+                  >
+                    ▾ Kutista kortit
+                  </button>
+                </>
               )}
             </div>
 

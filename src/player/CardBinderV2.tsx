@@ -286,7 +286,7 @@ export default function CardBinderV2({
 
           <div className="v2-binder-pocket-card">
             {slot.kind === 'hero' ? (
-              <MiniHeroCard card={slot.card} active={false} disabled />
+              <MiniHeroCard card={slot.card} active={false} disabled showSlotHotspots />
             ) : (
               <div
                 className="collectible item-card v2-binder-gear-face"
@@ -364,7 +364,10 @@ export default function CardBinderV2({
   return (
     <div
       className="v2-binder-desk"
-      style={{ ['--binder-page-bg' as string]: `url("${basePath}cards/ui-v2-binder-parchment.jpg")` }}
+      style={{
+        ['--binder-page-bg' as string]: `url("${basePath}cards/ui-v2-binder-parchment.jpg")`,
+        ['--binder-book-bg' as string]: `url("${basePath}cards/ui-v2-binder-book.jpg")`,
+      }}
     >
       <header className="v2-binder-top">
         <div className="v2-binder-brand">
@@ -395,18 +398,8 @@ export default function CardBinderV2({
         </button>
       </nav>
 
-      {/* Open mathematically crafted gothic leather 2-page ring binder filling the full desk */}
+      {/* Open photorealistic leather collector's book filling the centered desk */}
       <div className="v2-binder-cover">
-        {/* Ornate antique brass corner clasps */}
-        <span className="v2-binder-clasp is-tl" aria-hidden="true" />
-        <span className="v2-binder-clasp is-tr" aria-hidden="true" />
-        <span className="v2-binder-clasp is-bl" aria-hidden="true" />
-        <span className="v2-binder-clasp is-br" aria-hidden="true" />
-
-        {/* Stacked paper page edges along left & right outer margins */}
-        <div className="v2-binder-page-stack is-left" aria-hidden="true" />
-        <div className="v2-binder-page-stack is-right" aria-hidden="true" />
-
         <div className="v2-binder-toolbar">
           <div className="v2-binder-toolbar-title">
             <strong>
@@ -487,12 +480,8 @@ export default function CardBinderV2({
             )}
           </div>
 
-          {/* Center Metallic Binder Rings */}
-          <div className="v2-binder-spine" aria-hidden="true">
-            <span className="v2-binder-ring" />
-            <span className="v2-binder-ring" />
-            <span className="v2-binder-ring" />
-          </div>
+          {/* Center Spine Gutter (aligned over the generated book's stitched leather spine & brass rings) */}
+          <div className="v2-binder-spine" aria-hidden="true" />
 
           {/* Right Page (4x3 = 12 translucent card sleeves) */}
           <div className="v2-binder-page is-right">

@@ -1052,13 +1052,15 @@
    ========================================================================== */
 .v2-binder-desk {
   position: relative;
-  width: 100%;
-  max-width: 1840px;
-  margin: 0 auto;
+  width: min(1760px, 100%);
+  max-width: 1760px;
+  min-height: calc(100dvh - 150px);
+  margin: auto;
   display: flex;
   flex-direction: column;
+  justify-content: center;
   gap: 10px;
-  padding: 0 0 18px;
+  padding: 0 0 22px;
   border-radius: 0;
   background: transparent;
   border: 0;
@@ -1150,20 +1152,21 @@
 .v2-binder-cover {
   position: relative;
   flex: 0 0 auto;
-  border-radius: 18px;
-  border: 14px solid #2b1b12;
-  outline: 2px solid rgba(226, 184, 104, 0.48);
-  background:
-    radial-gradient(ellipse 80% 70% at 50% 48%, #3c2618 0%, #24160e 74%, #180e09 100%);
-  padding: 14px 24px 18px;
+  border-radius: 16px;
+  border: 0;
+  outline: 0;
+  background-color: #21150e;
+  background-image: var(--binder-book-bg, none);
+  background-size: 100% 100%;
+  background-position: center;
+  background-repeat: no-repeat;
+  padding: 28px 66px 34px;
   box-shadow:
-    0 28px 72px rgba(0, 0, 0, 0.88),
-    0 6px 0 #160d08,
-    inset 0 0 0 2px rgba(232, 184, 92, 0.28),
-    inset 0 0 42px rgba(0, 0, 0, 0.72);
+    0 34px 84px rgba(0, 0, 0, 0.9),
+    0 10px 26px rgba(0, 0, 0, 0.78);
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
 }
 
 /* Ornate antique brass corner brackets on the 4 corners of the leather cover */
@@ -1262,7 +1265,7 @@
   position: relative;
   flex: 0 0 auto;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 48px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) 96px minmax(0, 1fr);
   gap: 0;
   align-items: stretch;
   perspective: 2400px;
@@ -1315,36 +1318,21 @@
   grid-template-columns: repeat(4, minmax(0, 1fr));
   align-content: start;
   align-items: start;
-  gap: 10px 9px;
-  padding: 14px 16px;
-  border-radius: 10px;
-  border: 1px solid rgba(226, 184, 104, 0.42);
-  background-color: #c9b796;
-  background-image:
-    linear-gradient(180deg, rgba(36, 25, 18, 0.18), rgba(24, 16, 12, 0.3)),
-    var(--binder-page-bg, none);
-  background-size: cover;
-  background-position: center;
+  gap: 12px 10px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  border: 0;
+  background: transparent;
   backface-visibility: hidden;
   will-change: transform, filter;
 }
 
 .v2-binder-page.is-left {
   transform-origin: right center;
-  border-radius: 10px 4px 4px 10px;
-  box-shadow:
-    inset -26px 0 36px rgba(14, 8, 4, 0.56),
-    inset 0 0 24px rgba(24, 14, 8, 0.35),
-    -4px 6px 14px rgba(0, 0, 0, 0.45);
 }
 
 .v2-binder-page.is-right {
   transform-origin: left center;
-  border-radius: 4px 10px 10px 4px;
-  box-shadow:
-    inset 26px 0 36px rgba(14, 8, 4, 0.56),
-    inset 0 0 24px rgba(24, 14, 8, 0.35),
-    4px 6px 14px rgba(0, 0, 0, 0.45);
 }
 
 /* Real physical 3D DOM page motion synchronized with Three.js curved parchment page */
@@ -1380,27 +1368,14 @@
 
 .v2-binder-spine {
   position: relative;
-  z-index: 8;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: space-evenly;
-  background: linear-gradient(90deg, rgba(10, 6, 4, 0.85) 0%, #3d2819 35%, #563a24 50%, #3d2819 65%, rgba(10, 6, 4, 0.85) 100%);
-  box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.85);
-}
-
-.v2-binder-ring {
-  width: 62px;
-  height: 18px;
-  border-radius: 999px;
-  border: 3.5px solid #d9b472;
-  background: linear-gradient(180deg, #fff0c2 0%, #b88c48 42%, #5c3f1c 78%, #2e1e0c 100%);
-  box-shadow:
-    0 6px 12px rgba(0, 0, 0, 0.85),
-    inset 0 2px 3px rgba(255, 248, 224, 0.7);
+  z-index: 4;
+  pointer-events: none;
+  background: transparent;
+  box-shadow: none;
 }
 
 .v2-binder-pocket {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -1411,6 +1386,10 @@
   box-shadow: none;
 }
 
+.v2-binder-pocket:hover {
+  z-index: 40;
+}
+
 /* Realistic heat-welded translucent PVC collector sleeve pocket tightly hugging the 512:720 card */
 .v2-binder-sleeve-frame {
   position: relative;
@@ -1418,14 +1397,14 @@
   padding: 11px 6px 6px;
   box-sizing: border-box;
   border-radius: 10px;
-  border: 1.5px solid rgba(232, 198, 134, 0.34);
+  border: 1.5px solid rgba(232, 198, 134, 0.32);
   background:
-    linear-gradient(180deg, rgba(255, 250, 238, 0.12) 0%, rgba(16, 12, 22, 0.56) 14%, rgba(12, 9, 18, 0.72) 100%);
+    linear-gradient(180deg, rgba(255, 250, 238, 0.1) 0%, rgba(14, 10, 18, 0.48) 14%, rgba(10, 8, 14, 0.62) 100%);
   box-shadow:
     inset 0 0 0 1px rgba(255, 244, 218, 0.08),
-    inset 0 1px 0 rgba(255, 252, 240, 0.28),
+    inset 0 1px 0 rgba(255, 252, 240, 0.24),
     0 5px 14px rgba(0, 0, 0, 0.38);
-  overflow: hidden;
+  overflow: visible;
 }
 
 /* Stitched heat-weld dashed rim inside the plastic pocket */
@@ -1457,6 +1436,8 @@
 .v2-binder-sleeve-glare {
   position: absolute;
   inset: 0;
+  border-radius: 10px;
+  overflow: hidden;
   pointer-events: none;
   z-index: 6;
   background:
@@ -1491,9 +1472,17 @@
 /* Guarantee full crisp 512:720 card aspect ratio for MiniHeroCard & Equipment cards even before workshop.css loads! */
 .v2-binder-pocket-card .item-card-wrap {
   width: 100%;
-  max-width: 185px;
+  max-width: 208px;
   margin: 0 auto;
   display: block;
+}
+
+.v2-binder-pocket-card .mini-slot-popover {
+  top: calc(100% + 6px);
+  bottom: auto;
+  right: -6px;
+  z-index: 160;
+  width: 204px;
 }
 
 .v2-binder-pocket-card .mini-hero-full-btn {

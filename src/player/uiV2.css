@@ -2183,11 +2183,51 @@
   position: relative;
   z-index: 8;
   display: flex;
-  align-items: flex-end;
-  justify-content: center;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
   min-height: 320px;
   padding-top: 16px;
   overflow: visible;
+}
+
+.v2-dock-hand.is-collapsed {
+  min-height: 0;
+  padding-top: 0;
+}
+
+.v2-center-collapse-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 4px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(232, 184, 92, 0.44);
+  background: linear-gradient(180deg, rgba(30, 21, 46, 0.9), rgba(14, 10, 24, 0.94));
+  color: #ebd6a2;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.72);
+  transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease, color 0.14s ease;
+}
+
+.v2-center-collapse-btn:hover {
+  transform: translateY(-1px);
+  border-color: rgba(255, 218, 126, 0.85);
+  background: linear-gradient(180deg, rgba(64, 44, 92, 0.94), rgba(28, 18, 46, 0.96));
+  color: #fff3d2;
+}
+
+.v2-center-collapse-btn.is-restore {
+  padding: 7px 18px;
+  font-size: 12px;
+  border-color: rgba(242, 198, 102, 0.72);
+  background: linear-gradient(180deg, rgba(48, 34, 72, 0.94), rgba(20, 14, 34, 0.96));
+  color: #ffe8ad;
 }
 
 .v2-card-fan {
@@ -2481,6 +2521,28 @@
 .v2-turn-badge.is-next {
   background: linear-gradient(180deg, #86b7ff, #3e74d6);
   color: #0b1426;
+}
+
+/* Keep VUOROSSA / SEURAAVA / OMA KORTTI badges cleanly ABOVE status buffs & debuffs in battle cards (zero overlap!) */
+.v2-battle-card > .v2-turn-badge,
+.v2-battle-card > .v2-card-badge,
+.v2-battle-own-center > .v2-turn-badge,
+.v2-battle-own-center > .v2-card-badge,
+.v2-battle-queue-card > .v2-turn-badge,
+.v2-battle-queue-card > .v2-card-badge {
+  position: static;
+  top: auto;
+  left: auto;
+  transform: none;
+  margin-bottom: 2px;
+}
+
+.v2-battle-card > .v2-status-badges,
+.v2-battle-own-center > .v2-status-badges,
+.v2-battle-queue-card > .v2-status-badges {
+  position: relative;
+  z-index: 9;
+  margin-bottom: 2px;
 }
 
 /* BATTLE STRIP (Fan or Row + player names underneath, 300% enlarged cards) */
@@ -3176,11 +3238,11 @@
 }
 
 .v2-fullstage.is-binder-bleed {
-  padding: 100px 24px 24px;
+  padding: 112px 24px 28px;
   display: flex;
   flex-direction: column;
-  align-items: stretch;
-  justify-content: flex-start;
+  align-items: center;
+  justify-content: center;
 }
 
 .v2-fullstage.is-workshop-bleed {

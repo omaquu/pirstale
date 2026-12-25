@@ -40,10 +40,8 @@ void main() {
 `
 
 // Bespoke WebGL GLSL Glow Shader:
-// 1) Exact rounded-rectangle SDF hugging the Lopputulos card border
-// 2) Swirling mystical dark shadow tendrils framing the card edges
-// 3) Tight crackling high-voltage electricity crawling around the card perimeter
-// 4) Clean upgrade shockwave & electric overload burst along the card contour
+// 1) Calm, silky wide fluid-energy ribbon orbiting smoothly around the card border + mystical dark shadow
+// 2) Electric lightning bolts & erratic discharges ignite ONLY while crafting (Valmista pressed / burst)!
 const FRAG_SRC = `
 precision highp float;
 
@@ -54,8 +52,8 @@ uniform vec2 uCardHalf;
 uniform float uCornerR;
 uniform float uShape;       // 0 = rounded card, 1 = pointed hex button
 uniform float uTime;
-uniform float uIntensity;   // 0.0 idle .. 1.0 charged .. 1.8 casting
-uniform float uUnstable;    // 0.0 steady .. 1.0 erratic shooting lightning (when Valmista pressed!)
+uniform float uIntensity;   // 0.14 idle .. 0.85 ready .. 1.05 charged .. 1.6 casting
+uniform float uElectric;    // 0.0 calm orbiting fluid-aura -> 1.0 active crackling electricity (during crafting!)
 uniform vec3 uPrimary;
 uniform vec3 uSecondary;
 uniform vec3 uShadowTint;
@@ -96,18 +94,13 @@ float sdRoundedBox(vec2 p, vec2 b, float r) {
   return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;
 }
 
-// Exact SDF for the pointed hexagonal Valmista CTA button (chamfered ends)
 float sdPointedButton(vec2 p, vec2 b, float tipW) {
   vec2 ap = abs(p);
-  // Top/bottom horizontal edges
   float dY = ap.y - b.y;
-  // Slanted tip edges connecting (b.x - tipW, b.y) -> (b.x, 0)
-  vec2 seg = vec2(tipW, -b.y);
   vec2 n = normalize(vec2(b.y, tipW));
   float dSlope = dot(ap - vec2(b.x, 0.0), n);
   float dMax = max(dY, dSlope);
   if (dMax <= 0.0) return dMax;
-  // Exact Euclidean corner rounding outside
   vec2 cTop = vec2(b.x - tipW, b.y);
   vec2 cTip = vec2(b.x, 0.0);
   if (ap.x <= cTop.x) return max(0.0, dY);
@@ -117,114 +110,115 @@ float sdPointedButton(vec2 p, vec2 b, float tipW) {
 }
 
 void main() {
-  // Pixel-accurate coordinates centered on card or button
   vec2 px = (vUv - 0.5) * uResolution;
   float d = uShape > 0.5
     ? sdPointedButton(px, uCardHalf, uCornerR)
     : sdRoundedBox(px, uCardHalf, uCornerR);
 
-  // Smooth fade near canvas edge so nothing ever hard-clips
   vec2 edgeDist = min(vUv, 1.0 - vUv);
   float canvasMask = smoothstep(0.0, 0.11, min(edgeDist.x, edgeDist.y));
 
-  // Perimeter coordinate (0..2pi) with continuous trig wrap so no seam appears on left edge
   float ang = atan(px.y * (uCardHalf.x / max(1.0, uCardHalf.y)), px.x);
   vec2 dir = vec2(cos(ang), sin(ang));
 
-  // Normalized distance outside card edge (in pixels)
   float outD = max(0.0, d);
   float rimBand = smoothstep(-6.0, 2.0, d);
-
-  // ==============================================================
-  // 1) MYSTICAL DARK SHADOW AURA (swirling dark arcane wisps)
-  // ==============================================================
-  float tShadow = uTime * (0.42 + uIntensity * 0.24);
-  vec2 shadowUv = px * 0.0115;
-  // Swirling upward & tangential domain warp
-  vec2 warp = vec2(
-    fbm(shadowUv + vec2(0.0, -tShadow * 0.75) + dir * 0.8),
-    fbm(shadowUv + vec2(4.2, -tShadow * 0.55) - dir * 0.6)
-  );
-  float smoke = fbm(shadowUv * 1.45 + (warp - 0.5) * 1.75 + vec2(0.0, -tShadow * 1.15));
-  float tendrils = smoothstep(0.24, 0.78, smoke);
-
-  // Scale shadow/arc reach slightly tighter for compact CTA button
   float isBtn = step(0.5, uShape);
   float reachScale = mix(1.0, 0.52, isBtn);
-  float shadowReach = (68.0 + uIntensity * 22.0 + tendrils * 36.0) * reachScale;
-  float shadowFalloff = exp(-outD / max(12.0, shadowReach * 0.44)) * smoothstep(shadowReach + 18.0, 4.0, outD);
-  float baseShadow = exp(-outD * mix(0.042, 0.072, isBtn)) * 0.72;
-  float shadowAlpha = clamp((baseShadow + shadowFalloff * tendrils * 0.92) * rimBand * canvasMask, 0.0, 0.92);
-
-  // Subtle arcane shadow rim tint (deep obsidian-violet/indigo wisps)
-  vec3 shadowRgb = mix(vec3(0.015, 0.008, 0.035), uShadowTint * 2.1, tendrils * 0.65);
-  // Ethereal dark-violet mist outline right at wisp ridges
-  float mistRidge = smoothstep(0.54, 0.76, smoke) * exp(-outD * 0.038) * rimBand;
-  vec3 mistGlow = mix(uSecondary, uPrimary, 0.28) * mistRidge * (0.24 + uIntensity * 0.14);
 
   // ==============================================================
-  // 2) TIGHT CRACKLING ELECTRICITY ALONG CARD EDGES (GLOW SHADER)
+  // 1) CALM MYSTICAL DARK SHADOW AURA (soft dark wisps framing border)
   // ==============================================================
-  float tElec = uTime * (2.6 + uIntensity * 2.4 + uUnstable * 5.2);
-  // Quantized micro-step time gives authentic high-voltage snap/crackle (much more erratic when uUnstable > 0)
-  float tSnap = floor(tElec * (6.5 + uUnstable * 10.5)) * 0.37;
+  float tShadow = uTime * (0.28 + uIntensity * 0.14);
+  vec2 shadowUv = px * 0.011;
+  vec2 warp = vec2(
+    fbm(shadowUv + vec2(0.0, -tShadow * 0.65) + dir * 0.6),
+    fbm(shadowUv + vec2(4.2, -tShadow * 0.45) - dir * 0.5)
+  );
+  float smoke = fbm(shadowUv * 1.35 + (warp - 0.5) * 1.45 + vec2(0.0, -tShadow * 0.9));
+  float tendrils = smoothstep(0.24, 0.78, smoke);
 
-  // Arc 1: Primary razor-sharp electric filament hugging the card border
-  vec2 eCoord1 = dir * 2.8 + vec2(cos(tElec * 0.65), sin(tElec * 0.55)) * 1.4;
-  float n1 = fbm(eCoord1 * 2.2 + vec2(tSnap, -tElec * 1.6));
-  float jitter1 = (n1 - 0.5) * (20.0 + uIntensity * 12.0 + uUnstable * 24.0) * mix(1.0, 0.62, isBtn);
-  float arcOffset1 = (5.5 + uIntensity * 4.5 + uUnstable * 5.0) * mix(1.0, 0.65, isBtn) + jitter1;
-  float distArc1 = abs(d - arcOffset1);
-  // Traveling crackle pulse so arc breathes and dances around the perimeter
-  float gate1 = smoothstep(0.18 - uUnstable * 0.12, 0.72, sin(ang * 2.0 - tElec * 1.45) * 0.5 + 0.5 + n1 * 0.45);
-  float core1 = exp(-distArc1 * 0.92) * gate1;
-  float bloom1 = exp(-distArc1 * 0.19) * gate1;
+  float shadowReach = (58.0 + uIntensity * 16.0 + tendrils * 28.0) * reachScale;
+  float shadowFalloff = exp(-outD / max(12.0, shadowReach * 0.44)) * smoothstep(shadowReach + 16.0, 4.0, outD);
+  float baseShadow = exp(-outD * mix(0.048, 0.075, isBtn)) * 0.68;
+  float shadowAlpha = clamp((baseShadow + shadowFalloff * tendrils * 0.85) * rimBand * canvasMask, 0.0, 0.88);
+  vec3 shadowRgb = mix(vec3(0.015, 0.008, 0.035), uShadowTint * 1.9, tendrils * 0.58);
 
-  // Arc 2: Secondary counter-traveling crackling arc with finer jagged forks
-  vec2 eCoord2 = dir * 4.4 + vec2(sin(-tElec * 0.8), cos(tElec * 0.7)) * 1.7;
-  float n2 = fbm(eCoord2 * 2.6 + vec2(-tSnap * 1.3, tElec * 2.1));
-  float jitter2 = (n2 - 0.5) * (26.0 + uIntensity * 14.0 + uUnstable * 30.0) * mix(1.0, 0.62, isBtn);
-  float arcOffset2 = (10.5 + uIntensity * 6.0 + uUnstable * 7.5) * mix(1.0, 0.62, isBtn) + jitter2;
-  float distArc2 = abs(d - arcOffset2);
-  float gate2 = smoothstep(0.28 - uUnstable * 0.16, 0.82, sin(ang * 3.0 + tElec * 2.1 + 1.4) * 0.5 + 0.5 + n2 * 0.38);
-  float core2 = exp(-distArc2 * 1.05) * gate2;
-  float bloom2 = exp(-distArc2 * 0.22) * gate2;
+  // ==============================================================
+  // 2) CALM WIDE ORBITING FLUID-ENERGY VEIL (same silky fluid feel as streams!)
+  // ==============================================================
+  float tOrbit = uTime * (0.58 + uIntensity * 0.28);
+  // Seamless orbiting fluid coordinates wrapping smoothly around the card border
+  vec2 orbUv = vec2(dir.x * 1.9 + cos(tOrbit * 0.6) * 0.7, dir.y * 1.9 + sin(tOrbit * 0.6) * 0.7);
+  float fw1 = fbm(orbUv * 1.65 + vec2(outD * 0.022 - tOrbit * 0.45, -tOrbit * 0.35));
+  float fw2 = fbm(orbUv * 2.4 + vec2(-tOrbit * 0.55, (fw1 - 0.5) * 1.55));
 
-  // Arc 3: Tight electric border rim (no foggy haze wash-out — crisp vivid contrast like Valmista button!)
-  float borderRim = exp(-abs(d - 1.5) * 0.58) * (0.58 + 0.36 * n1 + 0.28 * uIntensity);
-  float softHalo = exp(-outD * 0.075) * (0.11 + 0.09 * uIntensity) * rimBand;
+  // Wide silky band wrapping around the card perimeter (~0..40px on card, ~0..22px on button)
+  float bandW = (26.0 + uIntensity * 8.0) * reachScale;
+  float fluidBand = smoothstep(bandW + 22.0, 2.0, outD) * rimBand;
+  float causticSilk = smoothstep(0.26, 0.82, fw2) * (0.52 + 0.48 * fw1);
 
-  // Unstable erratic shooting lightning whips firing outward off the card edges when Valmista is pressed!
-  float shootCore = 0.0;
-  float shootBloom = 0.0;
-  if (uUnstable > 0.03) {
-    float snapFast = floor(uTime * 19.0);
-    // 7 angular sectors shooting jagged bolts outward from d=0..105px
+  // Two gentle luminous ribbons orbiting slowly around the card contour
+  float waveA = sin(ang * 2.0 - tOrbit * 1.35 + fw1 * 3.0) * (5.5 * reachScale);
+  float waveB = sin(ang * 3.0 + tOrbit * 1.05 + fw2 * 2.6) * (7.0 * reachScale);
+  float dRibbonA = abs(d - (6.5 * reachScale + waveA));
+  float dRibbonB = abs(d - (12.5 * reachScale + waveB));
+
+  float silkRibbonA = exp(-dRibbonA / (3.8 * reachScale + 1.0)) * (0.55 + 0.45 * fw1);
+  float silkRibbonB = exp(-dRibbonB / (5.0 * reachScale + 1.2)) * (0.42 + 0.48 * fw2);
+  float softRim = exp(-abs(d - 1.5) * 0.48) * (0.42 + 0.25 * fw1);
+
+  float calmGain = mix(0.24, 0.78, smoothstep(0.14, 0.75, uIntensity)) + max(0.0, uIntensity - 0.75) * 0.26;
+  vec3 fluidPrimary = mix(uPrimary, vec3(1.0, 0.94, 0.78), 0.16);
+  vec3 fluidSecondary = mix(uSecondary, uPrimary, 0.35);
+
+  vec3 glowRgb = vec3(0.0);
+  glowRgb += fluidPrimary * (fluidBand * causticSilk * 0.58 + softRim * 0.52) * calmGain;
+  glowRgb += mix(fluidPrimary, vec3(0.95, 0.98, 1.0), 0.32) * silkRibbonA * 0.62 * calmGain;
+  glowRgb += fluidSecondary * silkRibbonB * 0.52 * calmGain;
+  glowRgb += vec3(1.0, 0.98, 0.94) * (exp(-dRibbonA * 0.72) * 0.36 + softRim * 0.22) * calmGain;
+
+  // ==============================================================
+  // 3) CRACKLING ELECTRICITY — ACTIVATES ONLY WHILE CRAFTING (uElectric > 0)!
+  // ==============================================================
+  if (uElectric > 0.015) {
+    float tElec = uTime * (6.2 + uElectric * 3.8);
+    float tSnap = floor(tElec * 12.0) * 0.37;
+
+    vec2 eCoord1 = dir * 3.0 + vec2(cos(tElec * 0.7), sin(tElec * 0.6)) * 1.4;
+    float n1 = fbm(eCoord1 * 2.3 + vec2(tSnap, -tElec * 1.8));
+    float jitter1 = (n1 - 0.5) * 34.0 * reachScale;
+    float distArc1 = abs(d - (8.0 * reachScale + jitter1));
+    float gate1 = smoothstep(0.08, 0.65, sin(ang * 2.0 - tElec * 1.7) * 0.5 + 0.5 + n1 * 0.45);
+    float core1 = exp(-distArc1 * 0.95) * gate1;
+    float bloom1 = exp(-distArc1 * 0.2) * gate1;
+
+    vec2 eCoord2 = dir * 4.6 + vec2(sin(-tElec * 0.9), cos(tElec * 0.8)) * 1.7;
+    float n2 = fbm(eCoord2 * 2.7 + vec2(-tSnap * 1.3, tElec * 2.2));
+    float jitter2 = (n2 - 0.5) * 42.0 * reachScale;
+    float distArc2 = abs(d - (14.0 * reachScale + jitter2));
+    float gate2 = smoothstep(0.14, 0.75, sin(ang * 3.0 + tElec * 2.3 + 1.4) * 0.5 + 0.5 + n2 * 0.38);
+    float core2 = exp(-distArc2 * 1.05) * gate2;
+    float bloom2 = exp(-distArc2 * 0.22) * gate2;
+
+    // Erratic shooting radial lightning whips firing outward off the card edges during crafting!
+    float snapFast = floor(uTime * 18.0);
     float radialWarp = (fbm(vec2(outD * 0.055 - uTime * 8.0, ang * 3.4 + snapFast * 0.91)) - 0.5) * 0.42;
     float sector = sin((ang + radialWarp) * 7.0 + snapFast * 2.37);
     float boltRay = exp(-abs(sector) * (14.0 + outD * 0.08));
-    // Flicker individual bolts on/off chaotically per snap step
     float sectorId = floor(((ang + 3.14159) / 6.28318) * 7.0);
     float rayFlicker = step(0.36, hash(vec2(sectorId, snapFast)));
-    float reachMask = smoothstep(-2.0, 4.0, d) * smoothstep(108.0 * reachScale, 12.0, outD);
-    shootCore = boltRay * rayFlicker * reachMask * uUnstable * 1.55;
-    shootBloom = exp(-abs(sector) * 4.5) * rayFlicker * reachMask * uUnstable * 0.85;
+    float reachMask = smoothstep(-2.0, 4.0, d) * smoothstep(104.0 * reachScale, 12.0, outD);
+    float shootCore = boltRay * rayFlicker * reachMask * 1.5;
+    float shootBloom = exp(-abs(sector) * 4.5) * rayFlicker * reachMask * 0.85;
+
+    glowRgb += uPrimary * (bloom1 * 1.1 + shootBloom * 1.15) * uElectric;
+    glowRgb += uSecondary * (bloom2 * 0.95 + shootBloom * 0.65) * uElectric;
+    glowRgb += vec3(1.0, 0.99, 0.96) * (core1 * 1.5 + core2 * 1.25 + shootCore * 1.55) * uElectric;
   }
 
-  float elecGain = mix(0.22, 0.92, smoothstep(0.14, 0.65, uIntensity)) + max(0.0, uIntensity - 0.65) * 0.58 + uUnstable * 0.45;
-  vec3 elecPrimary = mix(uPrimary, vec3(1.0), 0.14);
-  vec3 elecSecondary = mix(uSecondary, uPrimary, 0.32);
-
-  vec3 glowRgb = vec3(0.0);
-  glowRgb += mistGlow;
-  glowRgb += elecPrimary * (softHalo + borderRim * 0.72 + shootBloom * 1.15);
-  glowRgb += elecPrimary * bloom1 * 1.02 * elecGain;
-  glowRgb += elecSecondary * (bloom2 * 0.86 * elecGain + shootBloom * 0.65);
-  // White-hot incandescent electric filament core
-  glowRgb += vec3(1.0, 0.99, 0.96) * ((core1 * 1.45 + core2 * 1.22 + borderRim * 0.42) * elecGain + shootCore * 1.55);
-
   // ==============================================================
-  // 3) UPGRADE BURST SHOCKWAVE & OVERLOAD SURGE (when upgrading!)
+  // 4) UPGRADE BURST SHOCKWAVE (when craft completes!)
   // ==============================================================
   if (uBurstAge >= 0.0 && uBurstAge <= 1.0) {
     float bp = uBurstAge;
@@ -234,34 +228,28 @@ void main() {
       ? vec3(1.0, 0.28, 0.36)
       : (uBurstType > 0.5 ? uPrimary : vec3(1.0, 0.86, 0.38));
 
-    // Rounded-rectangle electric shockwave expanding cleanly off the card border
-    float waveR = 4.0 + ease * 110.0;
-    float waveJitter = (fbm(dir * 5.0 + vec2(bp * 8.0, tSnap)) - 0.5) * 18.0;
+    float waveR = 4.0 + ease * 108.0 * reachScale;
+    float waveJitter = (fbm(dir * 5.0 + vec2(bp * 8.0, floor(uTime * 16.0))) - 0.5) * 16.0 * reachScale;
     float dWave = abs(d - (waveR + waveJitter));
     float waveCore = exp(-dWave * 0.42) * fade;
     float waveGlow = exp(-dWave * 0.11) * fade;
+    float rimFlash = exp(-outD * 0.065) * fade * 1.3 * rimBand;
 
-    // Intense rim flash right on the card edge
-    float rimFlash = exp(-outD * 0.065) * fade * 1.35 * rimBand;
-
-    glowRgb += burstCol * (waveGlow * 1.45 + rimFlash);
-    glowRgb += vec3(1.0, 0.98, 0.92) * (waveCore * 1.8 + rimFlash * 0.55);
+    glowRgb += burstCol * (waveGlow * 1.4 + rimFlash);
+    glowRgb += vec3(1.0, 0.98, 0.92) * (waveCore * 1.75 + rimFlash * 0.5);
 
     if (uBurstType > 1.5) {
       shadowAlpha = clamp(shadowAlpha + fade * 0.32 * exp(-outD * 0.025) * rimBand, 0.0, 0.95);
     }
   }
 
-  // Mask cleanly inside the opaque card interior (leave a 4px inner feather so glow hugs border seamlessly)
   float outerMask = smoothstep(-6.0, 1.0, d) * canvasMask;
   glowRgb *= outerMask;
 
-  // Premultiplied compositing: dark shadow darkens tabletop, bright electric glow blooms additively!
   float glowPeak = max(glowRgb.r, max(glowRgb.g, glowRgb.b));
   vec3 finalRgb = shadowRgb * shadowAlpha + glowRgb;
-  // Soft HDR tone compression so core stays pure radiant white without harsh clipping
   finalRgb = finalRgb / (1.0 + max(vec3(0.0), finalRgb - vec3(0.85)) * 0.35);
-  float finalAlpha = clamp(shadowAlpha + clamp(glowPeak * 0.24, 0.0, 0.62), 0.0, 0.96);
+  float finalAlpha = clamp(shadowAlpha + clamp(glowPeak * 0.24, 0.0, 0.6), 0.0, 0.95);
 
   gl_FragColor = vec4(clamp(finalRgb, 0.0, 1.0), finalAlpha);
 }
@@ -352,7 +340,7 @@ export function FusionLightningVfx({
     const uShape = gl.getUniformLocation(prog, 'uShape')
     const uTime = gl.getUniformLocation(prog, 'uTime')
     const uIntensity = gl.getUniformLocation(prog, 'uIntensity')
-    const uUnstable = gl.getUniformLocation(prog, 'uUnstable')
+    const uElectric = gl.getUniformLocation(prog, 'uElectric')
     const uPrimary = gl.getUniformLocation(prog, 'uPrimary')
     const uSecondary = gl.getUniformLocation(prog, 'uSecondary')
     const uShadowTint = gl.getUniformLocation(prog, 'uShadowTint')
@@ -360,9 +348,9 @@ export function FusionLightningVfx({
     const uBurstType = gl.getUniformLocation(prog, 'uBurstType')
 
     let rafId = 0
-    let startTs = performance.now()
-    let smoothIntensity = 0.2
-    let smoothUnstable = 0.0
+    const startTs = performance.now()
+    let smoothIntensity = 0.14
+    let smoothElectric = 0.0
 
     const render = (now: number) => {
       rafId = window.requestAnimationFrame(render)
@@ -370,12 +358,12 @@ export function FusionLightningVfx({
 
       const t = (now - startTs) * 0.001
       const m = modeRef.current
-      const targetIntensity = m === 'casting' ? 1.7 : m === 'charged' ? 1.18 : m === 'ready' ? 0.92 : 0.14
+      const targetIntensity = m === 'casting' ? 1.55 : m === 'charged' ? 1.05 : m === 'ready' ? 0.82 : 0.14
       smoothIntensity += (targetIntensity - smoothIntensity) * 0.08
 
-      // When idle (no card placed yet), keep a faint pale misty-white/silver rim; once a card is placed, activate full palette!
+      // When idle (no card placed yet), keep a faint pale misty-white/silver rim; once a card is placed, activate palette!
       const rawPal = PALETTES[paletteRef.current]
-      const actMix = Math.min(1, Math.max(0, (smoothIntensity - 0.14) / 0.6))
+      const actMix = Math.min(1, Math.max(0, (smoothIntensity - 0.14) / 0.58))
       const mixC = (a: number, b: number) => a + (b - a) * actMix
       const pal = {
         primary: [mixC(0.76, rawPal.primary[0]), mixC(0.8, rawPal.primary[1]), mixC(0.88, rawPal.primary[2])] as Rgb,
@@ -397,8 +385,9 @@ export function FusionLightningVfx({
         }
       }
 
-      const targetUnstable = m === 'casting' ? 1.0 : (burstAge >= 0 && burstAge < 0.7 ? (1 - burstAge / 0.7) * 0.95 : 0.0)
-      smoothUnstable += (targetUnstable - smoothUnstable) * (targetUnstable > smoothUnstable ? 0.28 : 0.1)
+      // Electricity ONLY fires during active crafting (Valmista pressed -> casting) & craft completion bursts!
+      const targetElectric = m === 'casting' ? 1.0 : (burstAge >= 0 && burstAge < 0.78 ? (1 - burstAge / 0.78) * 1.0 : 0.0)
+      smoothElectric += (targetElectric - smoothElectric) * (targetElectric > smoothElectric ? 0.28 : 0.08)
 
       gl.viewport(0, 0, canvas.width, canvas.height)
       gl.clearColor(0, 0, 0, 0)
@@ -415,7 +404,7 @@ export function FusionLightningVfx({
       gl.uniform1f(uShape, isButton ? 1.0 : 0.0)
       gl.uniform1f(uTime, t)
       gl.uniform1f(uIntensity, smoothIntensity)
-      gl.uniform1f(uUnstable, smoothUnstable)
+      gl.uniform1f(uElectric, smoothElectric)
       gl.uniform3f(uPrimary, pal.primary[0], pal.primary[1], pal.primary[2])
       gl.uniform3f(uSecondary, pal.secondary[0], pal.secondary[1], pal.secondary[2])
       gl.uniform3f(uShadowTint, pal.shadow[0], pal.shadow[1], pal.shadow[2])
@@ -440,7 +429,7 @@ export function FusionLightningVfx({
     }
   }, [compact, shape])
 
-  // Crisp additive sparks & erratic mini-bolts shooting off the card edges (intensifies dramatically on Valmista!)
+  // Sparks & erratic electric whips fire ONLY while crafting (casting) and on craft completion bursts!
   useEffect(() => {
     if (shape !== 'card') return
     const canvas = sparkCanvasRef.current
@@ -474,7 +463,7 @@ export function FusionLightningVfx({
     const sparks: Spark[] = []
     const whips: WhipBolt[] = []
     let sparkAcc = 0
-    let whipCd = 0.08
+    let whipCd = 0.06
     let lastTs = performance.now()
     let rafId = 0
 
@@ -546,9 +535,7 @@ export function FusionLightningVfx({
       const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000))
       lastTs = now
 
-      const m = modeRef.current
-      const isCasting = m === 'casting'
-      const isCharged = m === 'charged' || isCasting
+      const isCasting = modeRef.current === 'casting'
 
       if (sparkBurstQueueRef.current) {
         const kind = sparkBurstQueueRef.current
@@ -567,20 +554,26 @@ export function FusionLightningVfx({
         }
       }
 
-      const rate = isCasting ? 76 : isCharged ? 18 : m === 'ready' ? 8 : 0
-      sparkAcc += dt * rate
-      while (sparkAcc >= 1) {
-        sparkAcc -= 1
-        if (sparks.length < 180) spawnSpark(isCasting ? 1.55 : 0.85)
-      }
-
       if (isCasting) {
+        sparkAcc += dt * 76
+        while (sparkAcc >= 1) {
+          sparkAcc -= 1
+          if (sparks.length < 180) spawnSpark(1.55)
+        }
         whipCd -= dt
         if (whipCd <= 0) {
           spawnWhip()
           if (Math.random() < 0.55) spawnWhip()
           whipCd = 0.045 + Math.random() * 0.055
         }
+      } else {
+        sparkAcc = 0
+      }
+
+      if (sparks.length === 0 && whips.length === 0) {
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+        ctx.clearRect(0, 0, W, H)
+        return
       }
 
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
@@ -589,7 +582,6 @@ export function FusionLightningVfx({
       ctx.lineCap = 'round'
       ctx.lineJoin = 'round'
 
-      // Draw erratic shooting electric whips
       for (let i = whips.length - 1; i >= 0; i--) {
         const w = whips[i]
         w.age += dt
@@ -612,7 +604,6 @@ export function FusionLightningVfx({
         trace()
       }
 
-      // Draw velocity-stretched flying sparks
       for (let i = sparks.length - 1; i >= 0; i--) {
         const s = sparks[i]
         s.age += dt

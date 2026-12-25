@@ -138,8 +138,12 @@ vec3 renderFunnelStream(
   float mistWisps = smoothstep(0.22, 0.86, m2) * (0.55 + 0.45 * m1);
   // Subtle pale misty-white silhouette along funnel edges so player clearly sees the dormant path
   float mistRim = exp(-abs(absV - 0.92) * 5.2) * (0.28 + 0.32 * m1);
+  float smDorm = s * s * (3.0 - 2.0 * s);
+  float dormSlope = (y2 - y1) * 6.0 * s * (1.0 - s) / span;
+  float dormLineDist = abs(px.y - mix(y1, y2, smDorm)) * inversesqrt(1.0 + dormSlope * dormSlope);
+  float mistCenterLine = exp(-dormLineDist * 0.35) * 0.24;
   float mistFocus = mix(0.45, 0.85, pow(s, 0.9));
-  vec3 dormantMist = vec3(0.82, 0.86, 0.94) * (mistMask * mistWisps * 0.36 + mistRim * 0.18) * mistFocus * xMask;
+  vec3 dormantMist = vec3(0.82, 0.86, 0.94) * (mistMask * mistWisps * 0.36 + mistRim * 0.18 + mistCenterLine) * mistFocus * xMask;
 
   // =========================================================================
   // 2) ACTIVATED LUMINOUS FLUID-ENERGY GLOW STREAM (when card is placed!)
@@ -183,22 +187,55 @@ vec3 renderFunnelStream(
       igniteFlash = exp(-waveDist * 10.0) * (1.0 - igniteAge * 0.65) * insideMask * 1.45;
     }
 
-    float gain = (1.05 + over * 0.55 + uSurge * 0.7) * focusBoost * xMask * act * igniteFront;
-    activeCol += streamCol * (outerBloom * 0.45 + causticVeil * 1.05 + funnelRim * 0.72);
-    activeCol += causticCol * (coreRibbon * 0.82 + (sideRibbonA + sideRibbonB) * 0.55);
-    activeCol += vec3(1.0, 0.98, 0.93) * (coreRibbon * (0.42 + 0.75 * pow(s, 1.4)) + funnelRim * 0.25 * s);
+    float gain = (0.85 + over * 0.5 + uSurge * 0.65) * focusBoost * xMask * act * igniteFront;
+    activeCol += streamCol * (outerBloom * 0.42 + causticVeil * 0.9 + funnelRim * 0.65);
+    activeCol += causticCol * (coreRibbon * 0.62 + (sideRibbonA + sideRibbonB) * 0.48);
     activeCol *= gain;
+
+    // =========================================================================
+    // 2B) CRISP CURVED ENERGY LINE BEAM LAYERED RIGHT ON TOP OF THE WIDE FUNNEL!
+    // =========================================================================
+    float smCurve = s * s * (3.0 - 2.0 * s);
+    float curveY = mix(y1, y2, smCurve);
+    float slope = (y2 - y1) * 6.0 * s * (1.0 - s) / span;
+    float invSlopeLen = inversesqrt(1.0 + slope * slope);
+    float linePerp = (px.y - curveY) * invSlopeLen;
+    float lineWave = sin(s * 12.0 - t * 3.8 + w1 * 3.8) * (2.6 + over * 1.4);
+    float dLine = abs(linePerp - lineWave * 0.65);
+    float dLine2 = abs(linePerp + lineWave * 0.55 - (w2 - 0.5) * 6.5);
+    float lineEndFade = smoothstep(0.0, 0.04, s) * smoothstep(1.0, 0.96, s);
+
+    float lineCore = exp(-dLine * 0.85) * (0.78 + 0.72 * pulse1 + 0.42 * pulse2);
+    float lineMid = exp(-dLine * 0.26) * (0.62 + 0.48 * w1);
+    float lineTwin = exp(-dLine2 * 0.44) * (0.44 + 0.48 * w2);
+    float lineBloom = exp(-abs(linePerp) * 0.075) * (0.34 + over * 0.18 + uSurge * 0.25);
+
+    vec3 beamCol = vec3(0.0);
+    beamCol += streamCol * (lineBloom + lineMid * 0.95);
+    beamCol += causticCol * lineTwin * 0.75;
+    beamCol += vec3(1.0, 0.98, 0.94) * lineCore * 1.28;
+    activeCol += beamCol * (0.85 + over * 0.45 + uSurge * 0.65) * (0.3 + 0.7 * lineEndFade) * xMask * act * igniteFront;
+
+    // Glowing origin orb on source card centerline
+    float dOrigin = length(px - vec2(x1, y1));
+    activeCol += mix(startCol, vec3(1.0), 0.45) * (exp(-dOrigin * 0.16) * 0.85 + exp(-dOrigin * 0.065) * 0.34) * act;
+
     activeCol += mix(streamCol, vec3(1.0), 0.65) * igniteFlash * xMask;
 
     // Subtle vertical luminous glow line hugging the source card's right edge
     float dStartX = abs(px.x - x1);
-    float startEdgeGlow = exp(-dStartX * 0.16) * smoothstep(startHalfH + 14.0, startHalfH * 0.55, absDy) * (0.42 + over * 0.2) * act;
+    float startEdgeGlow = exp(-dStartX * 0.16) * smoothstep(startHalfH + 14.0, startHalfH * 0.55, absDy) * (0.38 + over * 0.18) * act;
     activeCol += startCol * startEdgeGlow;
 
-    // Concentrated radiant impact flare where the narrowed funnel pours INTO Lopputulos
-    float dEnd = length(px - endPos);
-    float endFlare = exp(-dEnd * 0.085) * (1.15 + over * 0.6 + uSurge * 0.9) + exp(-dEnd * 0.036) * 0.42;
-    activeCol += mix(endCol, vec3(1.0, 0.97, 0.88), 0.52) * endFlare * smoothstep(22.0, -4.0, px.x - x2) * act * igniteFront;
+    // Concentrated radiant impact flare + crisp arrowhead where stream pours INTO Lopputulos
+    vec2 tipDiff = px - endPos;
+    float dEnd = length(tipDiff);
+    float endFlare = exp(-dEnd * 0.09) * (1.1 + over * 0.55 + uSurge * 0.85) + exp(-dEnd * 0.038) * 0.4;
+    float arrowX = -tipDiff.x;
+    float inArrow = step(-2.0, arrowX) * step(arrowX, 17.0);
+    float arrowEdge = abs(abs(tipDiff.y) - arrowX * 0.52);
+    float arrowGlow = inArrow * exp(-arrowEdge * 0.65) * smoothstep(17.0, 2.0, arrowX) * 0.95;
+    activeCol += mix(endCol, vec3(1.0, 0.97, 0.88), 0.52) * (endFlare + arrowGlow) * smoothstep(22.0, -4.0, px.x - x2) * act * igniteFront;
   }
 
   // Blend smoothly from faint misty white fog -> full vivid active glow stream

@@ -575,7 +575,11 @@ export default function VaultV2({
         const next = await postPack('?open=1', { ...draft, profile: save.profile, action, packId: entry.packId })
         if (!next.loot) throw new Error('Missing loot')
         const drawn = awardedItems(next.loot)
-        updateSaveState((cur) => ({ ...cur, pendingPack: undefined, pendingPackId: undefined }))
+        updateSaveState((cur) => {
+          const nextCopies = { ...cur.copies }
+          if (!next.gearStock) for (const { id } of drawn) nextCopies[id] = (nextCopies[id] ?? 0) + 1
+          return { ...cur, pendingPack: undefined, pendingPackId: undefined, copies: nextCopies }
+        })
         onTableChange?.(next)
         window.dispatchEvent(new Event('pirstale:inventory'))
         return { items: drawn, heroes: awardedHeroCards(next.characterLoots ?? [], next.heroes) }
@@ -596,8 +600,19 @@ export default function VaultV2({
         window.dispatchEvent(new Event('pirstale:inventory'))
         return { heroes: awardedHeroCards([next.characterLoot], next.heroes), items: awardedItems(next.loot ?? []) }
       }
-    } catch {
-      setNotice('Pakan avaus keskeytyi. Päivitetään varasto.')
+    } catch (error) {
+      if (error instanceof Error && error.message === 'No packs') {
+        updateSaveState((cur) => ({
+          ...cur,
+          pendingPack: undefined,
+          pendingPackId: undefined,
+          pendingHero: undefined,
+          pendingHeroPack: undefined,
+        }))
+        setNotice('Pakka oli jo avattu tai saldo päivittyi. Päivitetään varasto.')
+      } else {
+        setNotice('Pakan avaus keskeytyi. Päivitetään varasto.')
+      }
       window.dispatchEvent(new Event('pirstale:inventory'))
       return null
     } finally {

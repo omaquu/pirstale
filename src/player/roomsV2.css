@@ -27,7 +27,8 @@
 .v2-vault-topbar,
 .v2-vault-notice,
 .v2-vault-stage,
-.v2-vault-dock {
+.v2-vault-dock,
+.v2-vault-room > dialog {
   position: relative;
   z-index: 2;
   pointer-events: auto;

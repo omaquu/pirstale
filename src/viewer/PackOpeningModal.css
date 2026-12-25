@@ -1,0 +1,709 @@
+/* ==========================================================================
+   PIRSTALE BOOSTER PACK OPENING MODAL
+   - Self-contained CSS (always imported by PackOpeningModal.tsx)
+   - Explicit pointer-events: auto so parent overlays with pointer-events: none
+     (such as VaultV2) NEVER block cutting or flipping cards!
+   - Enlarged cards + tactile center stack -> click-to-flip & slide-left spread
+   - Tiered Rare / Epic / Legendary / Unique celebration bursts, rays & sparks
+   ========================================================================== */
+
+.pack-modal-backdrop,
+.pack-dialog {
+  pointer-events: auto !important;
+  position: fixed;
+  inset: 0;
+  z-index: 260;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  padding: clamp(14px, 2.4vw, 28px);
+  box-sizing: border-box;
+  overflow-x: hidden;
+  overflow-y: auto;
+  color: #f4e6fa;
+  background: radial-gradient(ellipse at 50% 42%, rgba(44, 22, 72, 0.86), rgba(6, 3, 14, 0.96) 72%);
+  backdrop-filter: blur(10px);
+}
+
+.pack-dialog:not([open]) {
+  display: none;
+}
+
+.pack-dialog::backdrop {
+  background: rgba(8, 4, 16, 0.78);
+}
+
+.pack-dialog .pack-modal-inner {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: min(1540px, 96vw);
+  min-height: min(640px, 86dvh);
+  max-height: none;
+}
+
+/* ---- Stage 1: Bigger Pack Cut Stage ---- */
+.pack-dialog .booster-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+  perspective: 960px;
+}
+
+.pack-dialog .booster-stage h2 {
+  margin: 0;
+  font: 700 clamp(1.35rem, 2.3vw, 1.85rem)/1.2 Georgia, serif;
+  color: #ffeaaf;
+  text-shadow: 0 3px 18px rgba(246, 198, 92, 0.45), 0 2px 8px rgba(0, 0, 0, 0.9);
+  letter-spacing: 0.02em;
+}
+
+.pack-dialog .pack-cut-wrapper {
+  width: clamp(245px, min(42svh, 66vw), 336px);
+  perspective: 800px;
+}
+
+.pack-dialog .pack-cut-cover {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 266 / 390;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+  touch-action: pan-y;
+  filter: drop-shadow(0 22px 34px rgba(0, 0, 0, 0.82)) drop-shadow(0 0 24px rgba(242, 192, 92, 0.24));
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), filter 200ms ease;
+}
+
+.pack-dialog .pack-cut-cover:hover:enabled {
+  transform: translateY(-6px) scale(1.03);
+  filter: drop-shadow(0 26px 40px rgba(0, 0, 0, 0.88)) drop-shadow(0 0 34px rgba(255, 214, 118, 0.52));
+}
+
+/* ---- Stage 2: Interactive Stacked Flip & Slide Reveal ---- */
+.pack-reveal-stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(14px, 2svh, 24px);
+  width: 100%;
+  padding: 8px 0 12px;
+}
+
+.pack-reveal-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+  z-index: 4;
+}
+
+.pack-reveal-title {
+  margin: 0;
+  font: 700 clamp(1.35rem, 2.3vw, 1.9rem)/1.2 Georgia, serif;
+  color: #fff2d6;
+  text-shadow: 0 2px 18px rgba(240, 190, 101, 0.55), 0 2px 8px rgba(0, 0, 0, 0.9);
+}
+
+.pack-reveal-hint {
+  margin: 0;
+  font: 700 clamp(0.88rem, 1.3vw, 1.02rem)/1.3 system-ui, sans-serif;
+  color: #f4d898;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.9);
+  letter-spacing: 0.02em;
+}
+
+/* Ambient radial flash when an Epic / Legendary / Unique card flips */
+.pack-stage-flash {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  animation: pack-stage-flash-pop 950ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.pack-stage-flash.is-rare {
+  background: radial-gradient(circle at 50% 48%, rgba(112, 192, 255, 0.28), transparent 62%);
+}
+
+.pack-stage-flash.is-epic {
+  background: radial-gradient(circle at 50% 48%, rgba(202, 114, 255, 0.36), rgba(110, 42, 196, 0.14) 44%, transparent 70%);
+}
+
+.pack-stage-flash.is-legendary {
+  background: radial-gradient(circle at 50% 48%, rgba(255, 220, 112, 0.48), rgba(244, 152, 42, 0.2) 44%, transparent 72%);
+}
+
+.pack-stage-flash.is-unique {
+  background: radial-gradient(circle at 50% 48%, rgba(128, 248, 224, 0.46), rgba(196, 128, 255, 0.22) 42%, rgba(255, 214, 114, 0.12) 60%, transparent 76%);
+}
+
+@keyframes pack-stage-flash-pop {
+  0% { opacity: 0; transform: scale(0.82); }
+  18% { opacity: 1; transform: scale(1.04); }
+  100% { opacity: 0; transform: scale(1.18); }
+}
+
+/* ---- Card Arena & Dynamic Large Sizing ---- */
+.pack-stack-arena {
+  --pack-count: 3;
+  --card-gap: clamp(14px, 2vw, 30px);
+  /* Big readable cards that ALWAYS fit all N cards side-by-side in viewport! */
+  --card-w: clamp(
+    180px,
+    min(
+      340px,
+      46svh,
+      calc((92vw - (var(--pack-count) - 1) * var(--card-gap)) / var(--pack-count))
+    ),
+    350px
+  );
+  --card-h: calc(var(--card-w) * 720 / 512);
+  --slot-step: calc(var(--card-w) + var(--card-gap));
+  position: relative;
+  width: 100%;
+  height: calc(var(--card-h) + 84px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  perspective: 1600px;
+  z-index: 2;
+  user-select: none;
+}
+
+/* Each card wrapper moves smoothly from center stack -> its left-to-right spread slot */
+.pack-card-mover {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--card-w);
+  height: var(--card-h);
+  margin-left: calc(var(--card-w) * -0.5);
+  margin-top: calc(var(--card-h) * -0.5 + 10px);
+  transform-style: preserve-3d;
+  transform:
+    translate3d(var(--tx, 0px), var(--ty, 0px), 0)
+    rotateZ(var(--rz, 0deg))
+    scale(var(--sc, 1));
+  transition:
+    transform 640ms cubic-bezier(0.22, 1, 0.36, 1),
+    filter 320ms ease;
+  will-change: transform;
+}
+
+.pack-card-mover.is-next-top {
+  cursor: pointer;
+}
+
+.pack-card-mover.is-next-top:hover {
+  transform:
+    translate3d(var(--tx, 0px), calc(var(--ty, 0px) - 12px), 0)
+    rotateZ(0deg)
+    scale(1.045);
+}
+
+.pack-card-mover.is-revealed.is-burst-pop {
+  animation: pack-good-pop 680ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes pack-good-pop {
+  0% { filter: brightness(1); }
+  35% { filter: brightness(1.36) saturate(1.22); }
+  100% { filter: brightness(1); }
+}
+
+/* 3D Flipper Inner */
+.pack-card-flipper {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transform: rotateY(0deg);
+  transition: transform 680ms cubic-bezier(0.2, 0.85, 0.25, 1.06);
+}
+
+.pack-card-mover.is-revealed .pack-card-flipper {
+  transform: rotateY(180deg);
+}
+
+.pack-card-face {
+  position: absolute;
+  inset: 0;
+  border-radius: 14px;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+/* ---- Card Back (Face-Down in Stack) ---- */
+.pack-card-back {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: #140c22;
+  border: 2px solid rgba(236, 192, 102, 0.52);
+  box-shadow:
+    0 18px 38px rgba(0, 0, 0, 0.82),
+    inset 0 0 18px rgba(255, 220, 140, 0.14);
+}
+
+.pack-card-back-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  pointer-events: none;
+}
+
+.pack-card-mover.is-next-top .pack-card-back {
+  border-color: rgba(255, 224, 134, 0.92);
+  box-shadow:
+    0 20px 44px rgba(0, 0, 0, 0.86),
+    0 0 28px rgba(248, 202, 98, 0.45),
+    inset 0 0 22px rgba(255, 232, 168, 0.22);
+}
+
+.pack-card-back-prompt {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 224, 136, 0.85);
+  background: rgba(16, 10, 28, 0.9);
+  color: #fff0c4;
+  font: 800 0.82rem/1.1 system-ui, sans-serif;
+  white-space: nowrap;
+  letter-spacing: 0.03em;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.8), 0 0 16px rgba(246, 200, 96, 0.35);
+  animation: pack-prompt-pulse 1.6s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes pack-prompt-pulse {
+  0%, 100% { transform: translateX(-50%) scale(1); opacity: 0.92; }
+  50% { transform: translateX(-50%) scale(1.06); opacity: 1; }
+}
+
+/* ---- Card Front (Face-Up Big Crisp Card) ---- */
+.pack-card-front {
+  transform: rotateY(180deg);
+  display: flex;
+  align-items: stretch;
+  justify-content: stretch;
+  border-radius: 14px;
+  box-shadow: 0 20px 46px rgba(0, 0, 0, 0.82);
+}
+
+/* Guarantee zero bleed-through from nested preserve-3d children (EquipmentCardFace) in all browsers */
+.pack-card-mover.is-facedown .pack-card-front {
+  pointer-events: none;
+  opacity: 0;
+}
+
+.pack-card-mover.is-revealed .pack-card-front {
+  pointer-events: auto;
+  opacity: 1;
+  transition: opacity 0ms 190ms;
+}
+
+.pack-card-mover.is-revealed .pack-card-back {
+  pointer-events: none;
+}
+
+/* Override workshop.css 146px cap so revealed cards render FULL LARGE SIZE! */
+.pack-card-front .item-card-wrap {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+}
+
+.pack-card-front .mini-hero-full-btn {
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none !important;
+  border-radius: 14px;
+}
+
+.pack-card-front .mini-hero-full-face {
+  border-radius: 14px;
+}
+
+.pack-card-front .item-card {
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none !important;
+  box-sizing: border-box;
+  border-radius: 14px;
+  cursor: pointer;
+}
+
+/* ---- Rarity Banner Above Good Pulls ---- */
+.pack-rarity-banner {
+  position: absolute;
+  top: -36px;
+  left: 50%;
+  transform: translateX(-50%) scale(0.7);
+  padding: 5px 14px;
+  border-radius: 999px;
+  font: 900 0.78rem/1.15 system-ui, sans-serif;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 12;
+  opacity: 0;
+  animation: pack-banner-in 480ms 180ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes pack-banner-in {
+  0% { opacity: 0; transform: translateX(-50%) translateY(10px) scale(0.7); }
+  70% { opacity: 1; transform: translateX(-50%) translateY(-3px) scale(1.06); }
+  100% { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
+}
+
+.pack-rarity-banner.tier-uncommon {
+  background: linear-gradient(135deg, rgba(28, 78, 48, 0.94), rgba(16, 48, 30, 0.96));
+  border: 1px solid #8bc595;
+  color: #d4ffe0;
+  box-shadow: 0 4px 14px rgba(100, 210, 130, 0.3);
+}
+
+.pack-rarity-banner.tier-rare {
+  background: linear-gradient(135deg, rgba(22, 64, 128, 0.96), rgba(14, 38, 86, 0.98));
+  border: 1px solid #88c6ff;
+  color: #e4f4ff;
+  box-shadow: 0 4px 20px rgba(96, 184, 255, 0.55);
+}
+
+.pack-rarity-banner.tier-epic {
+  background: linear-gradient(135deg, #6b22a8, #3d126e);
+  border: 1.5px solid #dfadff;
+  color: #f8e8ff;
+  box-shadow: 0 4px 24px rgba(196, 114, 255, 0.7);
+}
+
+.pack-rarity-banner.tier-legendary {
+  background: linear-gradient(135deg, #ffe394, #df942a 55%, #b86614);
+  border: 1.5px solid #fff5cf;
+  color: #211004;
+  box-shadow: 0 4px 28px rgba(255, 206, 86, 0.85), 0 0 14px rgba(255, 240, 180, 0.6);
+}
+
+.pack-rarity-banner.tier-unique {
+  background: linear-gradient(135deg, #98fff0, #b894ff 52%, #ffe28c);
+  border: 1.5px solid #ffffff;
+  color: #120822;
+  box-shadow: 0 4px 32px rgba(128, 246, 224, 0.9), 0 0 22px rgba(196, 134, 255, 0.75);
+}
+
+/* ---- Persistent Good-Pull Glow Auras Around Revealed Cards ---- */
+.pack-card-mover.is-revealed.tier-uncommon .pack-card-front {
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.82), 0 0 22px rgba(139, 197, 149, 0.36);
+}
+
+.pack-card-mover.is-revealed.tier-rare .pack-card-front {
+  box-shadow:
+    0 20px 46px rgba(0, 0, 0, 0.85),
+    0 0 34px rgba(102, 186, 255, 0.62),
+    0 0 68px rgba(72, 152, 255, 0.28);
+}
+
+.pack-card-mover.is-revealed.tier-epic .pack-card-front {
+  box-shadow:
+    0 22px 50px rgba(0, 0, 0, 0.88),
+    0 0 42px rgba(202, 128, 255, 0.78),
+    0 0 88px rgba(164, 72, 245, 0.42);
+}
+
+.pack-card-mover.is-revealed.tier-legendary .pack-card-front {
+  box-shadow:
+    0 24px 56px rgba(0, 0, 0, 0.9),
+    0 0 48px rgba(255, 208, 92, 0.9),
+    0 0 105px rgba(244, 156, 40, 0.56);
+}
+
+.pack-card-mover.is-revealed.tier-unique .pack-card-front {
+  box-shadow:
+    0 24px 58px rgba(0, 0, 0, 0.92),
+    0 0 50px rgba(128, 246, 226, 0.92),
+    0 0 112px rgba(196, 134, 255, 0.62);
+}
+
+/* ---- Dramatic Rarity Celebration FX Layer (Rays, Shockwaves, Sparks) ---- */
+.pack-fx-layer {
+  position: absolute;
+  inset: -44%;
+  pointer-events: none;
+  z-index: -1;
+}
+
+.pack-fx-rays {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  opacity: 0.72;
+  filter: blur(4px);
+  animation: pack-rays-spin 16s linear infinite, pack-rays-fade-in 520ms ease-out both;
+}
+
+.pack-fx-layer.tier-rare .pack-fx-rays {
+  opacity: 0.42;
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgba(120, 196, 255, 0.42) 0deg 12deg,
+    transparent 12deg 36deg
+  );
+  mask-image: radial-gradient(circle, #000 18%, transparent 66%);
+}
+
+.pack-fx-layer.tier-epic .pack-fx-rays {
+  opacity: 0.62;
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgba(208, 128, 255, 0.58) 0deg 10deg,
+    transparent 10deg 28deg
+  );
+  mask-image: radial-gradient(circle, #000 20%, transparent 68%);
+}
+
+.pack-fx-layer.tier-legendary .pack-fx-rays {
+  opacity: 0.82;
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgba(255, 222, 112, 0.72) 0deg 8deg,
+    rgba(255, 166, 48, 0.28) 8deg 14deg,
+    transparent 14deg 26deg
+  );
+  mask-image: radial-gradient(circle, #000 22%, transparent 70%);
+}
+
+.pack-fx-layer.tier-unique .pack-fx-rays {
+  opacity: 0.9;
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgba(128, 255, 232, 0.75) 0deg 7deg,
+    rgba(204, 134, 255, 0.52) 7deg 14deg,
+    rgba(255, 224, 122, 0.48) 14deg 20deg,
+    transparent 20deg 30deg
+  );
+  mask-image: radial-gradient(circle, #000 24%, transparent 72%);
+}
+
+@keyframes pack-rays-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes pack-rays-fade-in {
+  from { opacity: 0; transform: scale(0.5); }
+  to { transform: scale(1); }
+}
+
+/* Shockwave rings on flip */
+.pack-fx-ring {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 64%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 3px solid var(--fx-color, #ffe08a);
+  box-shadow: 0 0 24px var(--fx-color, #ffe08a), inset 0 0 18px var(--fx-color, #ffe08a);
+  transform: translate(-50%, -50%) scale(0.25);
+  opacity: 0;
+  animation: pack-ring-expand 780ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.pack-fx-ring.is-second {
+  animation-delay: 140ms;
+  border-width: 2px;
+}
+
+@keyframes pack-ring-expand {
+  0% { transform: translate(-50%, -50%) scale(0.25); opacity: 0.95; }
+  100% { transform: translate(-50%, -50%) scale(1.42); opacity: 0; }
+}
+
+/* Radial burst sparks flying out from the revealed card */
+.pack-fx-sparks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 14;
+}
+
+.pack-fx-spark {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--sp-size, 8px);
+  height: var(--sp-size, 8px);
+  border-radius: 50%;
+  background: var(--sp-col, #ffe89e);
+  box-shadow: 0 0 12px var(--sp-col, #ffe89e), 0 0 4px #ffffff;
+  opacity: 0;
+  animation: pack-spark-fly var(--sp-dur, 860ms) var(--sp-delay, 0ms) cubic-bezier(0.16, 0.88, 0.28, 1) forwards;
+}
+
+@keyframes pack-spark-fly {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) rotate(var(--sp-ang, 0deg)) translateY(0) scale(0.3);
+  }
+  16% {
+    opacity: 1;
+    transform: translate(-50%, -50%) rotate(var(--sp-ang, 0deg)) translateY(calc(var(--sp-dist, 160px) * -0.25)) scale(1.25);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) rotate(var(--sp-ang, 0deg)) translateY(calc(var(--sp-dist, 160px) * -1)) scale(0.2);
+  }
+}
+
+/* ---- Bottom Controls Row ---- */
+.pack-reveal-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  z-index: 5;
+  min-height: 48px;
+}
+
+.pack-reveal-all-btn {
+  padding: 10px 20px;
+  border-radius: 10px;
+  border: 1px solid rgba(236, 196, 114, 0.52);
+  background: rgba(28, 18, 44, 0.88);
+  color: #fce5b2;
+  font: 700 0.9rem/1.2 system-ui, sans-serif;
+  cursor: pointer;
+  transition: transform 120ms ease, border-color 140ms ease, background 140ms ease;
+}
+
+.pack-reveal-all-btn:hover {
+  transform: translateY(-1px);
+  border-color: rgba(255, 224, 134, 0.9);
+  background: rgba(46, 28, 68, 0.94);
+}
+
+.pack-dialog .pack-collect-btn {
+  padding: 12px 30px;
+  border-radius: 11px;
+  border: 1.5px solid #ffebb2;
+  background: linear-gradient(135deg, #fae09a, #da9240);
+  color: #21101d;
+  font: 800 0.98rem/1.2 system-ui, sans-serif;
+  cursor: pointer;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65), 0 0 22px rgba(248, 214, 136, 0.48);
+  transition: transform 140ms ease, filter 140ms ease;
+}
+
+.pack-dialog .pack-collect-btn:hover:enabled {
+  transform: translateY(-2px);
+  filter: brightness(1.08);
+}
+
+.pack-dialog .pack-collect-btn.is-secondary {
+  border-color: rgba(232, 184, 104, 0.45);
+  background: rgba(28, 18, 42, 0.85);
+  color: #ead7f5;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+}
+
+/* ---- Card Zoom Lightbox (Click Any Revealed Card to Inspect Fullscreen!) ---- */
+.pack-zoom-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(6, 3, 14, 0.82);
+  backdrop-filter: blur(8px);
+  cursor: zoom-out;
+  animation: modal-fade-in 180ms ease-out both;
+}
+
+.pack-zoom-card {
+  position: relative;
+  width: clamp(280px, min(46svh, 84vw), 430px);
+  aspect-ratio: 512 / 720;
+  cursor: default;
+  filter: drop-shadow(0 28px 60px rgba(0, 0, 0, 0.92));
+}
+
+.pack-zoom-card .item-card-wrap,
+.pack-zoom-card .mini-hero-full-btn,
+.pack-zoom-card .item-card {
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none !important;
+}
+
+.pack-zoom-close {
+  position: absolute;
+  top: -14px;
+  right: -14px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 224, 136, 0.72);
+  background: rgba(18, 12, 30, 0.96);
+  color: #ffeec2;
+  font-size: 16px;
+  font-weight: 800;
+  cursor: pointer;
+  z-index: 6;
+}
+
+@media (max-width: 760px) {
+  .pack-stack-arena {
+    --card-gap: 10px;
+    --card-w: clamp(
+      128px,
+      calc((94vw - (var(--pack-count) - 1) * var(--card-gap)) / var(--pack-count)),
+      260px
+    );
+  }
+  .pack-rarity-banner {
+    top: -30px;
+    font-size: 0.66rem;
+    padding: 4px 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pack-card-mover,
+  .pack-card-flipper {
+    transition-duration: 1ms;
+  }
+  .pack-fx-rays,
+  .pack-fx-ring,
+  .pack-fx-spark,
+  .pack-stage-flash,
+  .pack-card-back-prompt,
+  .pack-rarity-banner {
+    animation: none !important;
+  }
+  .pack-rarity-banner {
+    opacity: 1;
+    transform: translateX(-50%) scale(1);
+  }
+}

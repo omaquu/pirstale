@@ -445,7 +445,7 @@ function HeroSpecialsBar({ draft, maxWidth }: { draft: Draft; maxWidth?: number 
   )
 }
 
-type SubTab = 'workshop' | 'fusion' | 'collection'
+type SubTab = 'workshop' | 'fusion'
 type CatalogFilter = 'all' | 'heroes' | 'weapons' | 'gear'
 type SlotFilter = 'all' | 'weapon' | (typeof slots)[number]
 type SortMode = 'default' | 'power' | 'rarity' | 'name' | 'uses'
@@ -1514,31 +1514,6 @@ export default function WorkshopV2({
       className="wv2-root"
       style={{ ['--wv2-card-back-url' as string]: `url("${basePath}cards/nyx/usvavala/reverse.webp")` }}
     >
-      {/* TOP HEADER BAR */}
-      <header className="wv2-topbar">
-        <div className="wv2-brand">
-          <strong>Pirstale</strong>
-          <span>·</span>
-          <em>{subTab === 'fusion' ? 'Yhdistäminen' : subTab === 'collection' ? 'Kokoelma' : 'Korttipaja'}</em>
-        </div>
-
-        <nav className="wv2-subtabs" role="tablist" aria-label="Korttipajan näkymä">
-          <button type="button" role="tab" aria-selected={subTab === 'workshop'} className={subTab === 'workshop' ? 'is-active' : ''} onClick={() => setSubTab('workshop')}>
-            ⚔ Korttipaja
-          </button>
-          <button type="button" role="tab" aria-selected={subTab === 'fusion'} className={subTab === 'fusion' ? 'is-active' : ''} onClick={openFusionEmpty}>
-            ✦ Yhdistäminen{pendingUpgrade ? (pendingReady ? ' ✨' : ' ⏳') : ''}
-          </button>
-          <button type="button" role="tab" aria-selected={subTab === 'collection'} className={subTab === 'collection' ? 'is-active' : ''} onClick={() => setSubTab('collection')}>
-            ★ Kokoelma ({heroes.length})
-          </button>
-        </nav>
-
-        <div className="wv2-top-balance">
-          <span className="wv2-gold-badge">🪙 {gold(balance)}</span>
-        </div>
-      </header>
-
       {status && (
         <div className={`wv2-status-banner ${lastUpgrade ? (lastUpgrade.succeeded ? 'is-ok' : 'is-fail') : ''}`} role="status">
           {status}
@@ -1550,45 +1525,6 @@ export default function WorkshopV2({
           <h3>Kirjaudu sisään avataksesi Korttipajan</h3>
           <p>Kirjaudu Twitch- tai Kick-tilillä oikeasta yläkulmasta päivittääksesi ja varustaaksesi korttejasi.</p>
         </div>
-      ) : subTab === 'collection' ? (
-        /* FULL COLLECTION & FAVORITES VIEW */
-        <section className="wv2-collection-full">
-          <div className="wv2-col-head">
-            <h3>Hahmokorttisi ({heroes.length}) · ★ Suosikit ({favoriteIds.length}/{favoriteLimit})</h3>
-            <small>Suosikeiksi (★) merkityt kortit näkyvät taistelunäkymän Omat-korttiviuhkassa.</small>
-          </div>
-          <div className="wv2-collection-grid">
-            {sortedHeroes.map((row) => {
-              const isAct = row.hero.id === activeHeroId
-              const isFav = favoriteIds.includes(row.hero.id)
-              const printed = assembleCard(row.draft, row.condition)
-              const upLvl = heroUpgradeLevel(row.hero)
-              return (
-                <div key={row.hero.id} className={`wv2-col-hero ${isAct ? 'is-active' : ''}`}>
-                  <button
-                    type="button"
-                    className={`wv2-fav-btn ${isFav ? 'is-fav' : ''}`}
-                    disabled={!isFav && favoriteIds.length >= favoriteLimit}
-                    title={isFav ? 'Poista suosikeista' : `Lisää suosikkeihin (max ${favoriteLimit})`}
-                    onClick={() => toggleFavorite(row.hero.id)}
-                  >
-                    {isFav ? '★' : '☆'}
-                  </button>
-                  {upLvl > 0 && <span className="wv2-up-pill">+{upLvl}</span>}
-                  <div className="wv2-col-hero-card" onClick={() => { void selectHero(row.hero.id); setSubTab('workshop') }}>
-                    <MiniHeroCard card={printed} active={isAct} disabled={false} />
-                  </div>
-                  <div className="wv2-col-hero-foot">
-                    <span>{maxGearSlotsForTier(row.hero) + 1}/6 paikkaa</span>
-                    <button type="button" className="wv2-mini-btn" onClick={() => { void selectHero(row.hero.id); setSubTab('workshop') }}>
-                      {isAct ? 'Aktiivinen' : 'Valitse'}
-                    </button>
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-        </section>
       ) : (
         /* MAIN 3-COLUMN OBSIDIAN FORGE (matches mockup!) */
         <div className={`wv2-grid ${subTab === 'fusion' ? 'is-fusion-focus' : ''}`}>
@@ -1749,7 +1685,7 @@ export default function WorkshopV2({
                       aria-hidden="true"
                     />
                     <span className="wv2-craft-portal-overlay">
-                      <strong>✦ Siirry Craftaamiseen & Yhdistämiseen</strong>
+                      <strong>✦ Siirry Craftaamiseen &amp; Yhdistämiseen{pendingUpgrade ? (pendingReady ? ' ✨ Valmis!' : ' ⏳') : ''}</strong>
                       <small>
                         {pendingUpgrade
                           ? (pendingReady ? '✨ Taonta valmis! Lunasta lopputulos →' : `⏳ Taonta käynnissä · ${formatUpgradeCountdown(pendingRemainingMs)}`)

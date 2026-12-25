@@ -13,7 +13,7 @@ import { CardProvenancePanel } from '../viewer/CardProvenancePanel'
 import { HeroCard, MiniHeroCard } from '../viewer/HeroCard'
 import { PackOpeningModal, type PackModalData } from '../viewer/PackOpeningModal'
 import { awardedHeroCards, awardedItems } from '../viewer/PackRewardCards'
-import { persist, type Save } from '../viewer/playerProfile'
+import { favoriteLimit, loadCollection, persist, type Save } from '../viewer/playerProfile'
 import { playerSession } from './account'
 import { boosterPacks, equipmentPack, findShopPack, packContents } from './trading.mjs'
 import {
@@ -29,7 +29,7 @@ import {
 type HeroRow = NonNullable<PracticeTable['heroes']>[number]
 type VaultTab = 'heroes' | 'gear' | 'packs'
 type VaultViewMode = 'tables' | 'grid'
-type HeroFilter = 'all' | 'upgraded' | 'base'
+type HeroFilter = 'all' | 'favorites' | 'upgraded' | 'base'
 type SortMode = 'default' | 'power' | 'rarity' | 'name' | 'hp' | 'attack' | 'shield'
 
 function onShelfCardParallaxMove(e: ReactPointerEvent<HTMLElement>) {
@@ -66,7 +66,7 @@ type OwnedPackEntry = {
 const SHOWCASE_STORAGE_KEY = 'pirstale:vault-showcase-v2'
 const LEGACY_SHOWCASE_KEY = 'pirstale:vault-showcase'
 const SHOWCASE_LIMIT = 6
-const GRID_PAGE_SIZE = 12
+const GRID_PAGE_SIZE = 24
 const SHELF_PAGE_SIZE = 4
 
 type ShowcaseEntry =
@@ -138,7 +138,8 @@ export default function VaultV2({
     setLocalSection(next)
     onSection?.(next)
   }
-  const [viewMode, setViewMode] = useState<VaultViewMode>('tables')
+  const [viewMode, setViewMode] = useState<VaultViewMode>('grid')
+  const [favoriteIds, setFavoriteIds] = useState<string[]>(() => loadCollection().favorites ?? [])
   const [heroFilter, setHeroFilter] = useState<HeroFilter>('all')
   const [packFilter, setPackFilter] = useState<string>('all')
   const [rarityFilter, setRarityFilter] = useState<string>('all')
@@ -206,6 +207,69 @@ export default function VaultV2({
     window.addEventListener(WORKSHOP_TRAY_EVENT, syncTray)
     return () => window.removeEventListener(WORKSHOP_TRAY_EVENT, syncTray)
   }, [save.profile])
+
+  useEffect(() => {
+    const syncFav = () => setFavoriteIds(loadCollection().favorites ?? [])
+    window.addEventListener('pirstale:favorites', syncFav)
+    window.addEventListener('storage', syncFav)
+    return () => {
+      window.removeEventListener('pirstale:favorites', syncFav)
+      window.removeEventListener('storage', syncFav)
+    }
+  }, [])
+
+  function toggleFavorite(heroId: string) {
+    updateSaveState((current) => {
+      const ownedSet = new Set(heroes.map((h) => h.hero.id))
+      const curFavs = (current.favorites ?? loadCollection().favorites ?? []).filter((id) => ownedSet.has(id))
+      const isFav = curFavs.includes(heroId)
+      if (!isFav && curFavs.length >= favoriteLimit) return current
+      const nextFavs = isFav ? curFavs.filter((id) => id !== heroId) : [...curFavs, heroId]
+      setFavoriteIds(nextFavs)
+      window.setTimeout(() => window.dispatchEvent(new Event('pirstale:favorites')), 0)
+      return { ...current, favorites: nextFavs }
+    })
+  }
+
+  async function selectHero(targetId: string) {
+    if (busy || !connected || requiresLogin || targetId === activeHeroId) return
+    const activeDraft = table?.ownDraft ?? save.draft ?? starterDraft
+    const gen = table?.ownCondition?.generation ?? save.generation
+    setBusy(true)
+    setNotice('')
+    try {
+      const res = await workshopFetch('?select=1', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...activeDraft,
+          profile: save.profile,
+          active: activeHeroId,
+          select: targetId,
+          generation: gen,
+        }),
+        signal: AbortSignal.timeout(8000),
+      })
+      const next = await res.json().catch(() => null) as PracticeTable | null
+      if (!res.ok || !next) {
+        setNotice('Kortin valinta epäonnistui.')
+      } else {
+        onTableChange?.(next)
+        if (next.ownDraft && next.ownCondition) {
+          updateSaveState((cur) => ({
+            ...cur,
+            draft: { ...next.ownDraft!, player: cur.draft.player },
+            generation: next.ownCondition!.generation,
+          }))
+        }
+        window.dispatchEvent(new Event('pirstale:inventory'))
+      }
+    } catch {
+      setNotice('Yhteysvirhe kortin valinnassa.')
+    } finally {
+      setBusy(false)
+    }
+  }
 
   const heroInWorkshop = (heroId: string) => workshopTray.heroes.includes(heroId)
   const gearInWorkshop = (itemId: string) => workshopTray.gear.includes(itemId)
@@ -305,8 +369,14 @@ export default function VaultV2({
       const active = row.hero.id === activeHeroId
       const power = heroPowerScore(row.draft)
       const isUpOrEq = eqCount > 0 || upLvl > 0
+      const isFav = favoriteIds.includes(row.hero.id)
 
-      if (heroFilter === 'all' || (heroFilter === 'upgraded' && isUpOrEq) || (heroFilter === 'base' && !isUpOrEq)) {
+      if (
+        heroFilter === 'all'
+        || (heroFilter === 'favorites' && isFav)
+        || (heroFilter === 'upgraded' && isUpOrEq)
+        || (heroFilter === 'base' && !isUpOrEq)
+      ) {
         allRows.push({ row, eqCount, upLvl, active, power })
       }
       if (isUpOrEq) {
@@ -335,7 +405,7 @@ export default function VaultV2({
       baseStacks: stacks,
       allFilteredHeroes: allRows,
     }
-  }, [heroes, activeHeroId, search, packFilter, rarityFilter, roleFilter, elementFilter, heroFilter, sortBy])
+  }, [heroes, activeHeroId, favoriteIds, search, packFilter, rarityFilter, roleFilter, elementFilter, heroFilter, sortBy])
 
   const countGear = (id: string) => (table?.browserCardsImported ? 0 : save.copies[id] ?? 0) + (table?.gearStock?.[id] ?? 0)
   const awakenedGearList = useMemo(() => {
@@ -720,6 +790,110 @@ export default function VaultV2({
 
       {notice && <div className="v2-vault-notice" role="status">{notice}</div>}
 
+      {/* TOP COLLECTION FILTER & NAVIGATION BAR (Kokoelma-style controls + all Varasto filters!) */}
+      <nav className="v2-vault-dock is-top-bar" aria-label="Varaston suodattimet">
+        <div className="v2-vault-dock-row">
+          <div className="v2-vault-dock-tabs" role="tablist">
+            <button type="button" role="tab" aria-selected={section === 'heroes'} className={section === 'heroes' ? 'is-active' : ''} onClick={() => setSection('heroes')}>
+              🎴 Hahmokortit ({heroes.length})
+            </button>
+            <button type="button" role="tab" aria-selected={section === 'gear'} className={section === 'gear' ? 'is-active' : ''} onClick={() => setSection('gear')}>
+              ⚔ Aseet ja varusteet ({totalGearCount + awakenedGearList.length})
+            </button>
+            <button type="button" role="tab" aria-selected={section === 'packs'} className={section === 'packs' ? 'is-active' : ''} onClick={() => setSection('packs')}>
+              🃏 Pakat ({totalPacks})
+            </button>
+          </div>
+
+          <div className="v2-vault-dock-right">
+            <div className="v2-vault-subfilters" role="group" aria-label="Näkymä">
+              <button type="button" className={viewMode === 'grid' ? 'is-active' : ''} onClick={() => setViewMode('grid')}>★ Kokoelma</button>
+              <button type="button" className={viewMode === 'tables' ? 'is-active' : ''} onClick={() => setViewMode('tables')}>🏛 Vitriini</button>
+            </div>
+            <input
+              type="search"
+              className="v2-vault-search"
+              placeholder="🔍 Hae korttia..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+            <select className="v2-vault-sort" value={sortBy} onChange={(e) => setSortBy(e.target.value as SortMode)}>
+              {section === 'heroes' && <option value="power">Järjestä: Voima (korkein)</option>}
+              <option value="rarity">Harvinaisuus</option>
+              <option value="name">Nimi</option>
+              {section === 'heroes' && <option value="hp">HP (korkein)</option>}
+              {section === 'heroes' && <option value="attack">Hyökkäys (korkein)</option>}
+              {section === 'heroes' && <option value="shield">Suoja (korkein)</option>}
+              <option value="default">Oletus</option>
+            </select>
+            {hasActiveFilters && (
+              <button type="button" className="v2-vault-reset-btn" onClick={clearFilters}>
+                ✕ Tyhjennä
+              </button>
+            )}
+          </div>
+        </div>
+
+        {section !== 'packs' && (
+          <div className="v2-vault-dock-row is-filters">
+            {section === 'heroes' && (
+              <>
+                {availablePackTabs.length > 0 && (
+                  <div className="v2-vault-subfilters is-pack-row" role="group" aria-label="Korttipakka">
+                    <button type="button" className={packFilter === 'all' ? 'is-active' : ''} onClick={() => setPackFilter('all')}>Kaikki pakat</button>
+                    {availablePackTabs.map((pk) => (
+                      <button
+                        key={pk.id}
+                        type="button"
+                        className={packFilter === pk.id ? 'is-active' : ''}
+                        onClick={() => setPackFilter(pk.id)}
+                      >
+                        {pk.label} ({pk.count})
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <div className="v2-vault-subfilters">
+                  <button type="button" className={heroFilter === 'all' ? 'is-active' : ''} onClick={() => setHeroFilter('all')}>Kaikki</button>
+                  <button type="button" className={heroFilter === 'favorites' ? 'is-active' : ''} onClick={() => setHeroFilter('favorites')}>★ Suosikit ({favoriteIds.length}/{favoriteLimit})</button>
+                  <button type="button" className={heroFilter === 'upgraded' ? 'is-active' : ''} onClick={() => setHeroFilter('upgraded')}>Varustetut</button>
+                  <button type="button" className={heroFilter === 'base' ? 'is-active' : ''} onClick={() => setHeroFilter('base')}>Peruskortit</button>
+                </div>
+                <select className="v2-vault-sort" aria-label="Suodata roolin mukaan" value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)}>
+                  <option value="all">Kaikki roolit</option>
+                  {heroRoles.map((r) => (
+                    <option key={r} value={r}>{r}</option>
+                  ))}
+                </select>
+              </>
+            )}
+            {section === 'gear' && (
+              <div className="v2-vault-subfilters" role="group" aria-label="Varustepaikka">
+                <button type="button" className={gearSlotFilter === 'all' ? 'is-active' : ''} onClick={() => setGearSlotFilter('all')}>Kaikki paikat</button>
+                <button type="button" className={gearSlotFilter === 'weapon' ? 'is-active' : ''} onClick={() => setGearSlotFilter('weapon')}>⚔ Aseet</button>
+                {slots.map((s) => (
+                  <button key={s} type="button" className={gearSlotFilter === s ? 'is-active' : ''} onClick={() => setGearSlotFilter(s)}>
+                    {slotLabels[s]}
+                  </button>
+                ))}
+              </div>
+            )}
+            <select className="v2-vault-sort" aria-label="Suodata harvinaisuuden mukaan" value={rarityFilter} onChange={(e) => setRarityFilter(e.target.value)}>
+              <option value="all">Kaikki harvinaisuudet</option>
+              {tiers.map((t) => (
+                <option key={t.id} value={t.id}>{t.label}</option>
+              ))}
+            </select>
+            <select className="v2-vault-sort" aria-label="Suodata elementin mukaan" value={elementFilter} onChange={(e) => setElementFilter(e.target.value)}>
+              <option value="all">Kaikki elementit</option>
+              {Object.entries(elements).map(([id, el]) => (
+                <option key={id} value={id}>{el.label}</option>
+              ))}
+            </select>
+          </div>
+        )}
+      </nav>
+
       <div className="v2-vault-stage">
         {section === 'heroes' && viewMode === 'grid' && (() => {
           const totalPages = Math.max(1, Math.ceil(allFilteredHeroes.length / GRID_PAGE_SIZE))
@@ -728,10 +902,13 @@ export default function VaultV2({
           return (
           <section className="v2-vault-glass-panel is-all-heroes">
             <div className="v2-vault-all-head">
-              <strong>
-                Kaikki hahmokortit ({allFilteredHeroes.length})
-                {packFilter !== 'all' && ` · ${availablePackTabs.find((p) => p.id === packFilter)?.label ?? packFilter}`}
-              </strong>
+              <div>
+                <strong>
+                  Hahmokorttisi ({allFilteredHeroes.length}) · ★ Suosikit ({favoriteIds.length}/{favoriteLimit})
+                  {packFilter !== 'all' && ` · ${availablePackTabs.find((p) => p.id === packFilter)?.label ?? packFilter}`}
+                </strong>
+                <small className="v2-vault-col-sub">Suosikeiksi (★) merkityt kortit näkyvät taistelunäkymän Omat-korttiviuhkassa.</small>
+              </div>
               {totalPages > 1 && (
                 <div className="v2-vault-pager">
                   <button type="button" disabled={safePage <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>‹ Edellinen</button>
@@ -747,29 +924,52 @@ export default function VaultV2({
                 {pagedHeroes.map(({ row, eqCount, upLvl, active, power }) => {
                   const card = assembleCard(row.draft, row.condition)
                   const inShowcase = hasShowcaseEntry('hero', row.hero.id)
+                  const isFav = favoriteIds.includes(row.hero.id)
                   return (
-                    <button
+                    <div
                       key={row.hero.id}
-                      type="button"
-                      className={`v2-vault-all-card ${active ? 'is-active' : ''}`}
-                      onPointerMove={onShelfCardParallaxMove}
-                      onPointerLeave={onShelfCardParallaxLeave}
-                      onClick={() => setInspectCard({ kind: 'hero', row, count: 1, active })}
+                      className={`v2-vault-all-card is-col-tile ${active ? 'is-active' : ''}`}
                     >
                       <span className="v2-vault-power-top-left" title="Kortin kokonaisvoima">⚡{power}</span>
-                      <div className="v2-vault-all-right-badges">
+                      <button
+                        type="button"
+                        className={`v2-vault-fav-btn ${isFav ? 'is-fav' : ''}`}
+                        disabled={!isFav && favoriteIds.length >= favoriteLimit}
+                        title={isFav ? 'Poista suosikeista' : `Lisää suosikkeihin (max ${favoriteLimit})`}
+                        onClick={() => toggleFavorite(row.hero.id)}
+                      >
+                        {isFav ? '★' : '☆'}
+                      </button>
+                      <div className="v2-vault-all-right-badges is-below-fav">
                         {upLvl > 0 && <span className="v2-vault-up-pill">+{upLvl}</span>}
                         {eqCount > 0 && <span className="v2-vault-eq-pill">⚔ {eqCount}</span>}
                         {inShowcase && <span className="v2-vault-vitriini-pill" title="Lasivitriinissä">🏛</span>}
                       </div>
-                      <div className="v2-vault-all-face v2-parallax-card">
-                        <MiniHeroCard card={card} active={false} disabled />
+                      <div
+                        className="v2-vault-all-face v2-parallax-card"
+                        role="button"
+                        tabIndex={0}
+                        title="Klikkaa katsoaksesi kortin tiedot isompana"
+                        onPointerMove={onShelfCardParallaxMove}
+                        onPointerLeave={onShelfCardParallaxLeave}
+                        onClick={() => setInspectCard({ kind: 'hero', row, count: 1, active })}
+                        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setInspectCard({ kind: 'hero', row, count: 1, active }) } }}
+                      >
+                        <MiniHeroCard card={card} active={active} disabled={false} />
                         <span className="v2-parallax-glare" aria-hidden="true" />
                       </div>
-                      <span className="v2-vault-brass-name">
-                        {active ? '★ ' : ''}{row.hero.name}{upLvl > 0 ? ` +${upLvl}` : ''}
-                      </span>
-                    </button>
+                      <div className="v2-vault-col-foot">
+                        <span>{maxGearSlotsForTier(row.hero) + 1}/6 paikkaa</span>
+                        <button
+                          type="button"
+                          className={`v2-vault-col-select ${active ? 'is-active' : ''}`}
+                          disabled={active || busy || requiresLogin}
+                          onClick={() => void selectHero(row.hero.id)}
+                        >
+                          {active ? '★ Aktiivinen' : 'Valitse'}
+                        </button>
+                      </div>
+                    </div>
                   )
                 })}
               </div>
@@ -1142,109 +1342,6 @@ export default function VaultV2({
           </section>
         )}
       </div>
-
-      {/* BOTTOM GLASS DOCK — clean 2-row layout so EVERY button fits cleanly inside the viewport! */}
-      <footer className="v2-vault-dock">
-        <div className="v2-vault-dock-row">
-          <div className="v2-vault-dock-tabs" role="tablist">
-            <button type="button" role="tab" aria-selected={section === 'heroes'} className={section === 'heroes' ? 'is-active' : ''} onClick={() => setSection('heroes')}>
-              🎴 Hahmokortit ({heroes.length})
-            </button>
-            <button type="button" role="tab" aria-selected={section === 'gear'} className={section === 'gear' ? 'is-active' : ''} onClick={() => setSection('gear')}>
-              ⚔ Aseet ja varusteet ({totalGearCount})
-            </button>
-            <button type="button" role="tab" aria-selected={section === 'packs'} className={section === 'packs' ? 'is-active' : ''} onClick={() => setSection('packs')}>
-              🃏 Pakat ({totalPacks})
-            </button>
-          </div>
-
-          <div className="v2-vault-dock-right">
-            <div className="v2-vault-subfilters" role="group" aria-label="Näkymä">
-              <button type="button" className={viewMode === 'tables' ? 'is-active' : ''} onClick={() => setViewMode('tables')}>🏛 Pöydät</button>
-              <button type="button" className={viewMode === 'grid' ? 'is-active' : ''} onClick={() => setViewMode('grid')}>📋 Kaikki kortit</button>
-            </div>
-            <input
-              type="search"
-              className="v2-vault-search"
-              placeholder="🔍 Hae korttia..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-            <select className="v2-vault-sort" value={sortBy} onChange={(e) => setSortBy(e.target.value as SortMode)}>
-              {section === 'heroes' && <option value="power">Järjestä: Voima (korkein)</option>}
-              <option value="rarity">Harvinaisuus</option>
-              <option value="name">Nimi</option>
-              {section === 'heroes' && <option value="hp">HP (korkein)</option>}
-              {section === 'heroes' && <option value="attack">Hyökkäys (korkein)</option>}
-              {section === 'heroes' && <option value="shield">Suoja (korkein)</option>}
-              <option value="default">Oletus</option>
-            </select>
-            {hasActiveFilters && (
-              <button type="button" className="v2-vault-reset-btn" onClick={clearFilters}>
-                ✕ Tyhjennä
-              </button>
-            )}
-          </div>
-        </div>
-
-        {section !== 'packs' && (
-          <div className="v2-vault-dock-row is-filters">
-            {section === 'heroes' && (
-              <>
-                {availablePackTabs.length > 0 && (
-                  <div className="v2-vault-subfilters is-pack-row" role="group" aria-label="Korttipakka">
-                    <button type="button" className={packFilter === 'all' ? 'is-active' : ''} onClick={() => setPackFilter('all')}>Kaikki pakat</button>
-                    {availablePackTabs.map((pk) => (
-                      <button
-                        key={pk.id}
-                        type="button"
-                        className={packFilter === pk.id ? 'is-active' : ''}
-                        onClick={() => setPackFilter(pk.id)}
-                      >
-                        {pk.label} ({pk.count})
-                      </button>
-                    ))}
-                  </div>
-                )}
-                <div className="v2-vault-subfilters">
-                  <button type="button" className={heroFilter === 'all' ? 'is-active' : ''} onClick={() => setHeroFilter('all')}>Kaikki</button>
-                  <button type="button" className={heroFilter === 'upgraded' ? 'is-active' : ''} onClick={() => setHeroFilter('upgraded')}>Varustetut</button>
-                  <button type="button" className={heroFilter === 'base' ? 'is-active' : ''} onClick={() => setHeroFilter('base')}>Peruskortit</button>
-                </div>
-                <select className="v2-vault-sort" aria-label="Suodata roolin mukaan" value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)}>
-                  <option value="all">Kaikki roolit</option>
-                  {heroRoles.map((r) => (
-                    <option key={r} value={r}>{r}</option>
-                  ))}
-                </select>
-              </>
-            )}
-            {section === 'gear' && (
-              <div className="v2-vault-subfilters" role="group" aria-label="Varustepaikka">
-                <button type="button" className={gearSlotFilter === 'all' ? 'is-active' : ''} onClick={() => setGearSlotFilter('all')}>Kaikki paikat</button>
-                <button type="button" className={gearSlotFilter === 'weapon' ? 'is-active' : ''} onClick={() => setGearSlotFilter('weapon')}>⚔ Aseet</button>
-                {slots.map((s) => (
-                  <button key={s} type="button" className={gearSlotFilter === s ? 'is-active' : ''} onClick={() => setGearSlotFilter(s)}>
-                    {slotLabels[s]}
-                  </button>
-                ))}
-              </div>
-            )}
-            <select className="v2-vault-sort" aria-label="Suodata harvinaisuuden mukaan" value={rarityFilter} onChange={(e) => setRarityFilter(e.target.value)}>
-              <option value="all">Kaikki harvinaisuudet</option>
-              {tiers.map((t) => (
-                <option key={t.id} value={t.id}>{t.label}</option>
-              ))}
-            </select>
-            <select className="v2-vault-sort" aria-label="Suodata elementin mukaan" value={elementFilter} onChange={(e) => setElementFilter(e.target.value)}>
-              <option value="all">Kaikki elementit</option>
-              {Object.entries(elements).map(([id, el]) => (
-                <option key={id} value={id}>{el.label}</option>
-              ))}
-            </select>
-          </div>
-        )}
-      </footer>
 
       {/* INSPECT MODAL (with fixed attachedSlots in HeroCard!) */}
       {inspectCard && (

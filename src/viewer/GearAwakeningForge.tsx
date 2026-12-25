@@ -3,6 +3,7 @@ import type { AwakenedGearCard, HiddenStatValues, PracticeTable } from '../cards
 import {
   allConsumables,
   gearAwakenRules,
+  gearHiddenQuality,
   hasHiddenStats,
   itemHiddenStatSpec,
   itemTier,
@@ -409,7 +410,17 @@ export function GearAwakeningForge({
                     <span className={`gaf-cost-chip ${!hasEnoughGold ? 'is-missing' : ''}`}>
                       🪙 Hinta: {goldFmt.format(rules.costCoins)} kultaa
                     </span>
+                    {mode === 'reroll' && rules.rerollBonus > 0 && (
+                      <span className="gaf-cost-chip" style={{ borderColor: 'rgba(92, 224, 141, 0.55)', color: '#aef5c8' }}>
+                        ✨ Herätetyn kortin etu: +{rules.rerollBonus} % mahd.
+                      </span>
+                    )}
                   </div>
+                  {mode === 'reroll' && (
+                    <small style={{ color: '#cbbde6', fontSize: '0.78rem', display: 'block', marginTop: -4 }}>
+                      🎲 Uudelleenheitto arpoo piilostatsit uudelleen vaihteluväliltä — arvot voivat nousta tai laskea, mutta onnistumismahdollisuus on selvästi suurempi kuin uuden kortin herätyksessä.
+                    </small>
+                  )}
 
                   <div className="gaf-slider-box">
                     <div className="gaf-slider-head">
@@ -458,13 +469,24 @@ export function GearAwakeningForge({
 
               {error && <div className="gaf-outcome is-fail" role="alert">{error}</div>}
 
-              {outcome && (
+              {outcome && (() => {
+                const prevQuality = outcome.prevStats
+                  ? gearHiddenQuality(outcome.itemId, outcome.prevStats).qualityPct
+                  : null
+                const rerollDelta = outcome.kind === 'reroll' && outcome.card && prevQuality !== null
+                  ? outcome.card.qualityPct - prevQuality
+                  : 0
+                return (
                 <div className={`gaf-outcome ${outcome.succeeded ? '' : 'is-fail'}`} role="status">
                   <strong>
                     {outcome.succeeded
                       ? (outcome.kind === 'awaken'
                         ? `✨ ONNISTUI (${outcome.chance} %)! ${outcome.itemLabel} herätettiin!`
-                        : `🌟 PARANNETTU (${outcome.chance} %)! ${outcome.itemLabel} vahvistui!`)
+                        : rerollDelta > 0
+                          ? `🌟 PARANNETTU (${outcome.chance} %)! ${outcome.itemLabel} vahvistui!`
+                          : rerollDelta < 0
+                            ? `🎲 UUDELLEENHEITTO (${outcome.chance} %)! ${outcome.itemLabel} sai heikommat arvot.`
+                            : `🎲 UUDELLEENHEITTO (${outcome.chance} %)! ${outcome.itemLabel} sai uudet arvot.`)
                       : `💨 Epäonnistui (${outcome.chance} %). ${outcome.kind === 'awaken' ? 'Pohjakorttisi säilyi varastossa.' : 'Herätetty korttisi säilyi ennallaan.'}`}
                   </strong>
                   {outcome.succeeded && outcome.card && (
@@ -505,7 +527,8 @@ export function GearAwakeningForge({
                     </>
                   )}
                 </div>
-              )}
+                )
+              })()}
             </div>
           </div>
         )}

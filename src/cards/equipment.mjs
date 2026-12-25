@@ -411,6 +411,8 @@ export function hasHiddenStats(itemOrId, rules = getCatalogRules()) {
  * - Uncommon requires 2 copies (42–66%).
  * - Rare / Epic / Legendary require 1 copy with progressively higher chance.
  * - Unique requires 0 duplicate copies (since only 1 Unique exists!) and costs gold only (82–98%).
+ * - Rerolling an already-awakened card gets a substantial chance bonus (+6..+16%) so re-rolling an
+ *   existing card is clearly more rewarding than starting from scratch, while stats can roll either up or down.
  * @param {string | number | Record<string, any>} tierOrItem
  * @param {boolean} [isReroll]
  */
@@ -425,22 +427,24 @@ export function gearAwakenRules(tierOrItem, isReroll = false) {
     rank = Math.max(0, tiers.findIndex((t) => t.id === id))
   }
   const table = [
-    { sacrificeCopies: 3, costCoins: 0.5, baseChance: 42, spread: 12 }, // Common
-    { sacrificeCopies: 2, costCoins: 1.0, baseChance: 54, spread: 12 }, // Uncommon
-    { sacrificeCopies: 1, costCoins: 1.5, baseChance: 66, spread: 12 }, // Rare
-    { sacrificeCopies: 1, costCoins: 2.0, baseChance: 76, spread: 10 }, // Epic
-    { sacrificeCopies: 1, costCoins: 3.0, baseChance: 84, spread: 8 },  // Legendary
-    { sacrificeCopies: 0, costCoins: 5.0, baseChance: 90, spread: 8 },  // Unique
+    { sacrificeCopies: 3, costCoins: 0.5, baseChance: 42, rerollBonus: 16, spread: 12 }, // Common
+    { sacrificeCopies: 2, costCoins: 1.0, baseChance: 54, rerollBonus: 15, spread: 12 }, // Uncommon
+    { sacrificeCopies: 1, costCoins: 1.5, baseChance: 66, rerollBonus: 14, spread: 12 }, // Rare
+    { sacrificeCopies: 1, costCoins: 2.0, baseChance: 76, rerollBonus: 12, spread: 10 }, // Epic
+    { sacrificeCopies: 1, costCoins: 3.0, baseChance: 84, rerollBonus: 8,  spread: 8 },  // Legendary
+    { sacrificeCopies: 0, costCoins: 5.0, baseChance: 90, rerollBonus: 6,  spread: 8 },  // Unique
   ]
   const row = table[rank] ?? table[0]
-  const baseChance = isReroll ? Math.min(94, row.baseChance + 4) : row.baseChance
+  const rerollBonus = isReroll ? row.rerollBonus : 0
+  const baseChance = Math.min(96, row.baseChance + rerollBonus)
   const minChance = Math.max(10, baseChance - row.spread)
-  const maxChance = Math.min(98, baseChance + row.spread)
+  const maxChance = Math.min(99, baseChance + row.spread)
   return {
     rank,
     sacrificeCopies: row.sacrificeCopies,
     totalRequiredOnAwaken: 1 + row.sacrificeCopies,
     costCoins: row.costCoins,
+    rerollBonus,
     baseChance,
     minChance,
     maxChance,
@@ -469,33 +473,21 @@ export function gearHiddenQuality(itemOrId, stats, rules = getCatalogRules()) {
 }
 
 /**
- * Roll hidden stat values within each stat's [min, max] range.
- * When `prevStats` is provided (reroll/improve), keeps Math.max(prev, rolled) per stat
- * and guarantees at least +1 improvement on one non-maxed stat so every successful improvement feels rewarding!
+ * Roll hidden stat values freshly within each stat's [min, max] range.
+ * On rerolls, values can either improve or worsen (compensated by the higher reroll success chance).
  * @param {string | Record<string, any>} itemOrId
- * @param {Record<string, number> | null} [prevStats]
+ * @param {Record<string, number> | null} [_prevStats]
  * @param {() => number} [rng]
  * @param {ReturnType<typeof getCatalogRules>} [rules]
  */
-export function rollGearHiddenStats(itemOrId, prevStats = null, rng = Math.random, rules = getCatalogRules()) {
+export function rollGearHiddenStats(itemOrId, _prevStats = null, rng = Math.random, rules = getCatalogRules()) {
   const specs = itemHiddenStatSpec(itemOrId, rules)
   /** @type {Record<string, number>} */
   const next = {}
-  let improved = false
   for (const spec of specs) {
     const span = spec.max - spec.min + 1
     const rolled = spec.min + Math.floor(Math.max(0, Math.min(0.999999, rng())) * span)
-    const prev = prevStats && Number.isFinite(Number(prevStats[spec.key])) ? Math.round(Number(prevStats[spec.key])) : 0
-    const val = prevStats ? Math.max(prev, rolled) : rolled
-    if (prevStats && val > prev) improved = true
-    next[spec.key] = Math.max(spec.min, Math.min(spec.max, val))
-  }
-  if (prevStats && !improved) {
-    const upgradable = specs.filter((spec) => (next[spec.key] ?? spec.min) < spec.max)
-    if (upgradable.length > 0) {
-      const pick = upgradable[Math.floor(Math.max(0, Math.min(0.999999, rng())) * upgradable.length)]
-      next[pick.key] = Math.min(pick.max, (next[pick.key] ?? pick.min) + 1)
-    }
+    next[spec.key] = Math.max(spec.min, Math.min(spec.max, rolled))
   }
   const { qualityPct, isMaxed } = gearHiddenQuality(itemOrId, next, rules)
   return { hiddenStats: next, qualityPct, isMaxed }

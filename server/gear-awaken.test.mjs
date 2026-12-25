@@ -39,20 +39,29 @@ test('hidden stats are locked (0%) when unawakened and roll within [min, max] ra
   assert.equal(awakenedStats.dodge, bareStats.dodge + 2)
 
   // Rarity-scaled sacrifice counts and chances: Common needs more copies & lower chance than Rare/Epic/Unique
-  const rCommon = gearAwakenRules('common')
-  const rUncommon = gearAwakenRules('uncommon')
-  const rRare = gearAwakenRules('rare')
-  const rUnique = gearAwakenRules('unique')
+  const rCommon = gearAwakenRules('common', false)
+  const rCommonReroll = gearAwakenRules('common', true)
+  const rUncommon = gearAwakenRules('uncommon', false)
+  const rRare = gearAwakenRules('rare', false)
+  const rRareReroll = gearAwakenRules('rare', true)
+  const rUnique = gearAwakenRules('unique', false)
   assert.ok(rCommon.sacrificeCopies > rUncommon.sacrificeCopies)
   assert.ok(rUncommon.sacrificeCopies > rRare.sacrificeCopies)
   assert.equal(rUnique.sacrificeCopies, 0)
   assert.ok(rCommon.baseChance < rRare.baseChance && rRare.baseChance < rUnique.baseChance)
+  // Already-awakened cards get a significantly higher success chance on reroll
+  assert.ok(rCommonReroll.baseChance >= rCommon.baseChance + 12, 'Common reroll must have meaningfully higher chance than fresh awaken')
+  assert.ok(rRareReroll.baseChance >= rRare.baseChance + 10, 'Rare reroll must have meaningfully higher chance than fresh awaken')
 
-  // Reroll never downgrades and always improves at least one non-maxed stat
+  // Reroll rolls freshly within [min, max]: stats CAN worsen or improve
+  const highRoll = { rarityFind: 14, dodge: 3 }
+  const worsened = rollGearHiddenStats(sapphire, highRoll, () => 0)
+  assert.equal(worsened.hiddenStats.rarityFind, 5)
+  assert.equal(worsened.hiddenStats.dodge, 1)
   const lowRoll = { rarityFind: 5, dodge: 1 }
-  const improved = rollGearHiddenStats(sapphire, lowRoll, () => 0)
-  assert.ok(improved.hiddenStats.rarityFind >= 5 && improved.hiddenStats.dodge >= 1)
-  assert.ok(improved.hiddenStats.rarityFind > 5 || improved.hiddenStats.dodge > 1, 'Reroll must improve at least one stat')
+  const improved = rollGearHiddenStats(sapphire, lowRoll, () => 0.99)
+  assert.equal(improved.hiddenStats.rarityFind, 15)
+  assert.equal(improved.hiddenStats.dodge, 3)
 })
 
 test('server ?awaken_gear=1 awakens, improves, equips, sells to Mirella, and auctions individual awakened gear cards', async (t) => {

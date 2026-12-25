@@ -5931,6 +5931,7 @@ export function createWorkshopEngine({
       const statSummary = itemHiddenStatSpec(item, catalogRules)
         .map((s) => `${s.label} +${updatedCard.hiddenStats[s.key]}${s.suffix}`)
         .join(', ')
+      const didImprove = succeeded && updatedCard.qualityPct > target.qualityPct
       const nextProfile = appendActivity({
         ...profile,
         gold: roundGold((cents - costCents) / 100),
@@ -5938,8 +5939,12 @@ export function createWorkshopEngine({
         awakenedGear: nextAwakened,
       }, {
         category: 'shop',
-        icon: succeeded ? '🌟' : '💨',
-        title: succeeded ? `Piilostatsia parannettu: ${item.label}` : `Piilostatsin parannus epäonnistui: ${item.label}`,
+        icon: didImprove ? '🌟' : succeeded ? '🎲' : '💨',
+        title: didImprove
+          ? `Piilostatsia parannettu: ${item.label}`
+          : succeeded
+            ? `Piilostatsi heitetty uudelleen: ${item.label}`
+            : `Piilostatsin uudelleenheitto epäonnistui: ${item.label}`,
         detail: succeeded
           ? `${statSummary} (${updatedCard.qualityPct} % · ${chance} % mahd.)`
           : `Kortti säilyi ennallaan, ${rules.sacrificeCopies} uhrattua kopiota ja ${formatCentsFi(costCents)} kuluivat.`,

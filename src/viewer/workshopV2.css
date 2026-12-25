@@ -3360,6 +3360,98 @@
   box-shadow: 0 8px 22px rgba(0, 0, 0, 0.48);
 }
 
+/* EffekseerForWebGL (WebGL + WASM) lightning, sparkle & upgrade detonation canvases behind/around Lopputulos */
+.wv2-effekseer-vfx {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 640px;
+  height: 700px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  mix-blend-mode: screen;
+}
+
+.wv2-effekseer-vfx.is-compact {
+  width: 520px;
+  height: 560px;
+}
+
+.wv2-effekseer-vfx.is-back {
+  z-index: 1;
+}
+
+.wv2-effekseer-vfx.is-front {
+  z-index: 5;
+}
+
+.wv2-forging-core,
+.wv2-merge-reveal-scene,
+.wv2-fail-reveal-scene {
+  position: relative;
+}
+
+.wv2-merge-result-front,
+.wv2-forging-orb,
+.wv2-countdown-clock {
+  position: relative;
+  z-index: 2;
+}
+
+.wv2-result-anchor.is-vfx-impact-win {
+  animation: wv2VfxImpactWin 0.85s cubic-bezier(0.18, 0.89, 0.32, 1.24);
+}
+
+.wv2-result-anchor.is-vfx-impact-ignite,
+.wv2-result-anchor.is-vfx-impact-reroll {
+  animation: wv2VfxImpactIgnite 0.72s cubic-bezier(0.2, 0.85, 0.3, 1.15);
+}
+
+.wv2-result-anchor.is-vfx-impact-fail {
+  animation: wv2VfxImpactFail 0.56s ease-out;
+}
+
+@keyframes wv2VfxImpactWin {
+  0% {
+    transform: scale(0.94);
+    filter: drop-shadow(0 0 18px rgba(255, 255, 255, 0.95)) brightness(1.55);
+  }
+  26% {
+    transform: scale(1.065) translateY(-6px);
+    filter:
+      drop-shadow(0 0 42px rgba(255, 224, 114, 0.98))
+      drop-shadow(0 0 82px rgba(122, 232, 255, 0.75))
+      brightness(1.25);
+  }
+  100% {
+    transform: scale(1);
+    filter: drop-shadow(0 18px 28px rgba(0, 0, 0, 0.82)) drop-shadow(0 0 24px rgba(248, 206, 108, 0.45));
+  }
+}
+
+@keyframes wv2VfxImpactIgnite {
+  0% {
+    transform: scale(0.96);
+    filter: drop-shadow(0 0 34px rgba(178, 232, 255, 0.95)) brightness(1.38);
+  }
+  35% {
+    transform: scale(1.04) translateY(-3px);
+    filter: drop-shadow(0 0 48px rgba(250, 210, 108, 0.9)) brightness(1.16);
+  }
+  100% {
+    transform: scale(1);
+    filter: drop-shadow(0 18px 28px rgba(0, 0, 0, 0.82)) drop-shadow(0 0 24px rgba(248, 206, 108, 0.45));
+  }
+}
+
+@keyframes wv2VfxImpactFail {
+  0%, 100% { transform: translateX(0); }
+  15% { transform: translateX(-8px) rotate(-1.2deg); filter: drop-shadow(0 0 32px rgba(255, 86, 108, 0.85)); }
+  35% { transform: translateX(7px) rotate(1.1deg); }
+  55% { transform: translateX(-5px) rotate(-0.6deg); }
+  75% { transform: translateX(4px) rotate(0.4deg); }
+}
+
 .wv2-gear-specs-panel {
   max-width: 440px;
 }

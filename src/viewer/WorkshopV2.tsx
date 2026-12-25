@@ -53,8 +53,18 @@ import { gold } from '../player/MarketScenes'
 import { EquipmentCardFace, equipmentCardPrint, type EquipmentItem } from './EquipmentCardFace'
 import { HeroCard, MiniHeroCard } from './HeroCard'
 import { CardProvenancePanel } from './CardProvenancePanel'
+import { FusionLightningVfx, type FusionVfxBurst, type FusionVfxBurstKind, type FusionVfxMode, type FusionVfxPalette } from './FusionLightningVfx'
 import { favoriteLimit, loadCollection, persist, type Save } from './playerProfile'
 import './workshopV2.css'
+
+function tierToVfxPalette(tier?: number | string | null): FusionVfxPalette {
+  if (tier === 5 || tier === 'unique') return 'unique'
+  if (tier === 4 || tier === 'legendary') return 'legendary'
+  if (tier === 3 || tier === 'epic') return 'epic'
+  if (tier === 2 || tier === 'rare') return 'rare'
+  if (tier === 1 || tier === 0 || tier === 'common' || tier === 'uncommon') return 'common'
+  return 'arcane'
+}
 
 const basePath = import.meta.env.BASE_URL
 
@@ -534,6 +544,21 @@ export default function WorkshopV2({
     locked: boolean
     finalChance: number | null
   } | null>(null)
+  const [vfxBurst, setVfxBurst] = useState<FusionVfxBurst | null>(null)
+  const [vfxImpact, setVfxImpact] = useState<FusionVfxBurstKind | null>(null)
+  const vfxImpactTimerRef = useRef<number | null>(null)
+  const triggerVfxBurst = (kind: FusionVfxBurstKind) => {
+    setVfxBurst({ kind, seq: Date.now() + Math.random() })
+    setVfxImpact(kind)
+    if (vfxImpactTimerRef.current) window.clearTimeout(vfxImpactTimerRef.current)
+    vfxImpactTimerRef.current = window.setTimeout(() => {
+      setVfxImpact(null)
+      vfxImpactTimerRef.current = null
+    }, 900)
+  }
+  useEffect(() => () => {
+    if (vfxImpactTimerRef.current) window.clearTimeout(vfxImpactTimerRef.current)
+  }, [])
   const heroRef = useRef<HTMLDivElement>(null)
   const previewRef = useRef<HTMLDivElement>(null)
   const inspectRef = useRef<HTMLDivElement>(null)
@@ -1211,6 +1236,7 @@ export default function WorkshopV2({
       const confirmedChance = res.pendingUpgrade?.chance ?? clickedChance
       setRollReveal({ base: chanceRange.base, locked: true, finalChance: confirmedChance })
       setLiveGaugePct(confirmedChance)
+      triggerVfxBurst('ignite')
       await new Promise((r) => window.setTimeout(r, 950))
       setRollReveal(null)
       onStateChange(res)
@@ -1256,6 +1282,13 @@ export default function WorkshopV2({
           // Keep the newly upgraded/improved loose gear card in Pohjakortti — NEVER auto-equip onto any hero!
           setFusionBase({ kind: 'gear_awakened', awakenedId: res.awakenResult.card.id })
           setFusionTick((v) => v + 1)
+          const prevQ = res.awakenResult.prevStats ? gearHiddenQuality(res.awakenResult.itemId, res.awakenResult.prevStats) : null
+          const nextQ = gearHiddenQuality(res.awakenResult.itemId, res.awakenResult.card.hiddenStats)
+          const unlockedMore = res.awakenResult.kind === 'awaken' || Boolean(prevQ && nextQ.unlockedCount > prevQ.unlockedCount)
+          const improved = unlockedMore || !prevQ || nextQ.qualityPct >= prevQ.qualityPct
+          triggerVfxBurst(improved ? 'win' : 'reroll')
+        } else {
+          triggerVfxBurst('fail')
         }
       }
       window.dispatchEvent(new Event('pirstale:inventory'))
@@ -1281,6 +1314,7 @@ export default function WorkshopV2({
         setLastUpgrade(res.upgradeResult)
         if (res.upgradeResult.succeeded) {
           setFusionTick((v) => v + 1)
+          triggerVfxBurst('win')
           setStatus(
             `✨ ONNISTUI! ${res.upgradeResult.heroName} +${res.upgradeResult.newLevel} — uusi varustepaikka (${res.upgradeResult.unlockedSlotLabel ?? 'slotti'}) avattu ja vanhat varusteet säilyivät!`,
           )
@@ -1855,6 +1889,7 @@ export default function WorkshopV2({
                         </div>
                       )}
                       <div className="wv2-forging-core">
+                        <FusionLightningVfx mode="charged" palette="arcane" compact />
                         <div className="wv2-forging-orb" aria-hidden="true">✦</div>
                         <strong className="wv2-countdown-clock">{formatUpgradeCountdown(pendingRemainingMs)}</strong>
                         <small>{pctDone}% valmis</small>
@@ -1889,6 +1924,11 @@ export default function WorkshopV2({
                   <div className="wv2-pending-stage is-win" key={`win-${pendingUpgrade.id}`}>
                     <div className="wv2-pending-badge is-win">✨ YHDISTÄMINEN ONNISTUI!</div>
                     <div className="wv2-merge-reveal-scene">
+                      <FusionLightningVfx
+                        mode="charged"
+                        palette="gold"
+                        burst={{ kind: 'win', seq: pendingUpgrade.nextStep * 1000 + pendingUpgrade.id.length }}
+                      />
                       <div className="wv2-merge-burst-ring" aria-hidden="true" />
                       {sacCard && (
                         <div className="wv2-merge-sac-behind" aria-hidden="true">
@@ -1932,6 +1972,12 @@ export default function WorkshopV2({
                 <div className={`wv2-pending-stage is-fail ${trashingTorn ? 'is-trashing' : ''}`} key={`fail-${pendingUpgrade.id}`}>
                   <div className="wv2-pending-badge is-fail">💔 YHDISTÄMINEN EPÄONNISTUI ({pendingUpgrade.chance}%)</div>
                   <div className="wv2-fail-reveal-scene">
+                    <FusionLightningVfx
+                      mode="idle"
+                      palette="crimson"
+                      burst={{ kind: 'fail', seq: pendingUpgrade.nextStep * 1000 + pendingUpgrade.id.length + 50 }}
+                      compact
+                    />
                     {sacCard && (
                       <div className="wv2-torn-card-wrap">
                         <span className="wv2-slot-caption">Revitty uhrikortti</span>
@@ -1972,6 +2018,18 @@ export default function WorkshopV2({
               const altarCharged = Boolean(selectedSacrifice || gearSacFilled)
               const gearTierInfo = gearBaseItem ? itemTier(gearBaseItem.id) : null
               const cardBackRef = fusionHeroCard ?? activeCard ?? fallbackBackCard
+              const resultVfxMode: FusionVfxMode = rollReveal?.locked
+                ? 'casting'
+                : altarCharged
+                  ? 'charged'
+                  : fusionBase
+                    ? 'ready'
+                    : 'idle'
+              const resultVfxPalette: FusionVfxPalette = fusionHeroRow
+                ? tierToVfxPalette(fusionHeroRow.hero.tier)
+                : gearTierInfo
+                  ? tierToVfxPalette(gearTierInfo.tier)
+                  : 'arcane'
               const handleDropOnBase = (e: React.DragEvent) => {
                 e.preventDefault()
                 setDragOverBase(false)
@@ -2310,7 +2368,8 @@ export default function WorkshopV2({
                         <span className="wv2-result-title">Lopputulos</span>
                         <div className="wv2-result-halo-wrap">
                           <div className="wv2-result-gold-ring" aria-hidden="true" />
-                          <div ref={resultSlotRef} className="wv2-result-anchor">
+                          <FusionLightningVfx mode={resultVfxMode} palette={resultVfxPalette} burst={vfxBurst} />
+                          <div ref={resultSlotRef} className={`wv2-result-anchor ${vfxImpact ? `is-vfx-impact-${vfxImpact}` : ''}`}>
                             <div className="wv2-result-empty-card" aria-label="Ei valittua pohjakorttia">
                               <SacrificeCardBack card={cardBackRef} />
                               <span className="wv2-result-empty-q" aria-hidden="true">?</span>
@@ -2329,7 +2388,8 @@ export default function WorkshopV2({
                           </span>
                           <div className="wv2-result-halo-wrap">
                             <div className="wv2-result-gold-ring" aria-hidden="true" />
-                            <div ref={resultSlotRef} className="wv2-result-anchor">
+                            <FusionLightningVfx mode={resultVfxMode} palette={resultVfxPalette} burst={vfxBurst} />
+                            <div ref={resultSlotRef} className={`wv2-result-anchor ${vfxImpact ? `is-vfx-impact-${vfxImpact}` : ''}`}>
                               <div
                                 className={`wv2-result-card-wrap ${selectedSacrifice ? 'is-electrified' : 'is-preview-awaiting'} ${lastUpgrade?.succeeded ? 'is-glow-win' : ''}`}
                               >
@@ -2408,7 +2468,8 @@ export default function WorkshopV2({
                         </span>
                         <div className="wv2-result-halo-wrap">
                           <div className="wv2-result-gold-ring" aria-hidden="true" />
-                          <div ref={resultSlotRef} className="wv2-result-anchor">
+                          <FusionLightningVfx mode={resultVfxMode} palette={resultVfxPalette} burst={vfxBurst} />
+                          <div ref={resultSlotRef} className={`wv2-result-anchor ${vfxImpact ? `is-vfx-impact-${vfxImpact}` : ''}`}>
                             <div
                               className={`wv2-result-card-wrap is-gear-result ${gearSacFilled ? 'is-electrified' : 'is-preview-awaiting'} ${gearOutcome?.succeeded ? 'is-glow-win' : ''}`}
                             >

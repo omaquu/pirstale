@@ -345,19 +345,26 @@
   color: #9f94ba;
 }
 
-/* Selected hero card special stats & buffs readout (Väistö, Tuplaisku, Saalisonni, Aloituskilpi, yms.) */
+/* Selected hero card special stats, buffs & debuffs readout with rich hover tooltips */
 .wv2-hero-specials {
+  position: relative;
   width: 100%;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  padding: 10px 12px;
-  border-radius: 12px;
-  border: 1px solid rgba(232, 184, 92, 0.34);
-  background: linear-gradient(180deg, rgba(18, 13, 30, 0.82), rgba(11, 8, 20, 0.88));
-  backdrop-filter: blur(6px);
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.52);
+  gap: 8px;
+  padding: 11px 14px;
+  border-radius: 13px;
+  border: 1px solid rgba(244, 198, 108, 0.42);
+  background:
+    radial-gradient(ellipse 90% 55% at 50% 0%, rgba(246, 200, 108, 0.11), transparent 72%),
+    linear-gradient(180deg, rgba(20, 14, 34, 0.88), rgba(11, 8, 22, 0.93));
+  backdrop-filter: blur(8px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 228, 166, 0.16),
+    0 10px 26px rgba(0, 0, 0, 0.56);
+  overflow: visible;
+  z-index: 5;
 }
 
 .wv2-hero-specials-head {
@@ -365,68 +372,216 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  font-size: 11.5px;
-  color: #d7c39c;
+  font-size: 12px;
+  color: #ead3a4;
   letter-spacing: 0.03em;
   text-transform: uppercase;
   font-weight: 800;
 }
 
-.wv2-hero-specials-head strong {
-  color: #ffe08a;
-  font-size: 12px;
+.wv2-specials-hint {
+  font-style: normal;
+  font-weight: 500;
   text-transform: none;
+  letter-spacing: 0;
+  font-size: 11px;
+  color: rgba(226, 210, 245, 0.62);
+  margin-left: 4px;
+}
+
+.wv2-hero-specials-head strong {
+  color: #ffe38f;
+  font-size: 13px;
+  text-transform: none;
+  text-shadow: 0 0 10px rgba(255, 210, 96, 0.35);
 }
 
 .wv2-hero-specials-grid {
   display: flex;
   flex-wrap: wrap;
-  gap: 5px 6px;
+  gap: 6px 7px;
+  overflow: visible;
 }
 
-.wv2-hero-specials-grid span {
+.wv2-special-empty {
+  font-size: 12px;
+  color: rgba(212, 200, 234, 0.68);
+  font-style: italic;
+}
+
+.wv2-special-chip {
+  appearance: none;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 3px 8px;
+  gap: 5px;
+  padding: 5px 10px;
   border-radius: 999px;
-  font-size: 11.5px;
+  font-family: inherit;
+  font-size: 12.5px;
+  line-height: 1.15;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+  cursor: help;
+  transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease, background 0.14s ease;
 }
 
-.wv2-hero-specials-grid span.is-zero {
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background: rgba(255, 255, 255, 0.03);
-  color: #9e93b8;
+.wv2-special-chip:hover,
+.wv2-special-chip:focus-visible,
+.wv2-special-chip.is-hovered {
+  transform: translateY(-1px);
+  outline: none;
 }
 
-.wv2-hero-specials-grid span.is-lit {
-  border: 1px solid rgba(116, 232, 168, 0.45);
-  background: rgba(34, 98, 66, 0.32);
-  color: #d6ffe6;
+.wv2-special-chip-ico {
+  font-size: 13px;
+  line-height: 1;
 }
 
-.wv2-hero-specials-grid span.is-lit b {
-  color: #9af8c4;
+.wv2-special-chip.is-lit {
+  border: 1px solid rgba(116, 232, 168, 0.52);
+  background: linear-gradient(180deg, rgba(32, 102, 68, 0.48), rgba(18, 66, 44, 0.56));
+  color: #e4ffee;
+  box-shadow: 0 2px 10px rgba(20, 90, 56, 0.25);
 }
 
-.wv2-hero-specials-grid span.is-aura {
-  border: 1px solid rgba(246, 204, 108, 0.58);
-  background: rgba(116, 78, 22, 0.36);
-  color: #fff0c2;
+.wv2-special-chip.is-lit b {
+  color: #8cfac0;
+  font-weight: 800;
 }
 
-.wv2-hero-specials-grid span.is-synergy {
-  border: 1px solid rgba(186, 134, 252, 0.54);
-  background: rgba(78, 40, 128, 0.38);
-  color: #f0dbff;
+.wv2-special-chip.is-lit:hover,
+.wv2-special-chip.is-lit.is-hovered {
+  border-color: rgba(146, 248, 194, 0.88);
+  box-shadow: 0 4px 14px rgba(56, 196, 124, 0.34);
 }
 
-.wv2-hero-specials-grid span.is-warn {
-  border: 1px solid rgba(244, 114, 114, 0.55);
-  background: rgba(126, 28, 38, 0.38);
-  color: #ffc8c8;
+.wv2-special-chip.is-aura {
+  border: 1px solid rgba(246, 204, 108, 0.64);
+  background: linear-gradient(180deg, rgba(132, 88, 22, 0.48), rgba(84, 54, 12, 0.56));
+  color: #fff3cb;
+}
+
+.wv2-special-chip.is-aura b {
+  color: #ffe284;
+  font-weight: 800;
+}
+
+.wv2-special-chip.is-aura:hover,
+.wv2-special-chip.is-aura.is-hovered {
+  border-color: rgba(255, 224, 140, 0.92);
+  box-shadow: 0 4px 14px rgba(246, 194, 82, 0.34);
+}
+
+.wv2-special-chip.is-synergy {
+  border: 1px solid rgba(196, 148, 255, 0.58);
+  background: linear-gradient(180deg, rgba(88, 44, 146, 0.48), rgba(54, 24, 96, 0.56));
+  color: #f4e4ff;
+}
+
+.wv2-special-chip.is-synergy:hover,
+.wv2-special-chip.is-synergy.is-hovered {
+  border-color: rgba(220, 184, 255, 0.9);
+  box-shadow: 0 4px 14px rgba(176, 112, 255, 0.34);
+}
+
+.wv2-special-chip.is-debuff {
+  border: 1px solid rgba(248, 113, 113, 0.65);
+  background: linear-gradient(180deg, rgba(142, 28, 42, 0.56), rgba(92, 16, 26, 0.64));
+  color: #ffd6d6;
+}
+
+.wv2-special-chip.is-debuff b {
+  color: #ff9a9a;
+  font-weight: 800;
+}
+
+.wv2-special-chip.is-debuff:hover,
+.wv2-special-chip.is-debuff.is-hovered {
+  border-color: rgba(255, 148, 148, 0.95);
+  box-shadow: 0 4px 14px rgba(244, 84, 96, 0.36);
+}
+
+/* Floating tooltip anchored above the specials bar so it never clips outside the viewport */
+.wv2-special-tooltip {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 10px);
+  z-index: 80;
+  pointer-events: none;
+  padding: 11px 13px;
+  border-radius: 12px;
+  border: 1px solid rgba(246, 204, 108, 0.62);
+  background: linear-gradient(180deg, rgba(22, 16, 38, 0.97), rgba(11, 8, 22, 0.98));
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.78), 0 0 0 1px rgba(255, 224, 140, 0.14);
+  color: #f3ecff;
+  font-size: 12.5px;
+  line-height: 1.42;
+  animation: wv2TipFade 0.12s ease-out;
+}
+
+.wv2-special-tooltip.is-debuff {
+  border-color: rgba(248, 113, 113, 0.72);
+  background: linear-gradient(180deg, rgba(38, 14, 22, 0.97), rgba(18, 8, 14, 0.98));
+}
+
+.wv2-special-tooltip-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 5px;
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #ffe59c;
+}
+
+.wv2-special-tooltip.is-debuff .wv2-special-tooltip-head {
+  color: #ffaaaa;
+}
+
+.wv2-special-tooltip-head small {
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #d9c8f4;
+  font-weight: 700;
+}
+
+.wv2-special-tooltip.is-debuff .wv2-special-tooltip-head small {
+  background: rgba(248, 113, 113, 0.2);
+  color: #ffc2c2;
+}
+
+.wv2-special-tooltip p {
+  margin: 0;
+  color: #ebe2fa;
+}
+
+.wv2-special-tooltip-src {
+  margin-top: 7px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: 11.5px;
+  color: #c8b8e6;
+}
+
+.wv2-special-tooltip-src strong {
+  color: #f6d58e;
+}
+
+@keyframes wv2TipFade {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 /* CENTER ALTAR (Open Tabletop Arcane Surface — cards rest physically on the wood/slate crafting table!) */

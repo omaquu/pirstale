@@ -2257,7 +2257,7 @@ export default function WorkshopV2({
                         <span className="wv2-result-title">Lopputulos</span>
                         <div className="wv2-result-halo-wrap">
                           <FusionLightningVfx mode={resultVfxMode} palette={resultVfxPalette} burst={vfxBurst} />
-                          <div ref={resultSlotRef} className={`wv2-result-anchor ${vfxImpact ? `is-vfx-impact-${vfxImpact}` : ''}`}>
+                          <div ref={resultSlotRef} className={`wv2-result-anchor ${rollReveal?.locked ? 'is-casting-tremor' : ''} ${vfxImpact ? `is-vfx-impact-${vfxImpact}` : ''}`}>
                             <div className="wv2-result-empty-card" aria-label="Ei valittua pohjakorttia">
                               <SacrificeCardBack card={cardBackRef} />
                               <span className="wv2-result-empty-q" aria-hidden="true">?</span>
@@ -2276,7 +2276,7 @@ export default function WorkshopV2({
                           </span>
                           <div className="wv2-result-halo-wrap">
                             <FusionLightningVfx mode={resultVfxMode} palette={resultVfxPalette} burst={vfxBurst} />
-                            <div ref={resultSlotRef} className={`wv2-result-anchor ${vfxImpact ? `is-vfx-impact-${vfxImpact}` : ''}`}>
+                            <div ref={resultSlotRef} className={`wv2-result-anchor ${rollReveal?.locked ? 'is-casting-tremor' : ''} ${vfxImpact ? `is-vfx-impact-${vfxImpact}` : ''}`}>
                               <div
                                 className={`wv2-result-card-wrap ${selectedSacrifice ? 'is-electrified' : 'is-preview-awaiting'} ${lastUpgrade?.succeeded ? 'is-glow-win' : ''}`}
                               >
@@ -2355,7 +2355,7 @@ export default function WorkshopV2({
                         </span>
                         <div className="wv2-result-halo-wrap">
                           <FusionLightningVfx mode={resultVfxMode} palette={resultVfxPalette} burst={vfxBurst} />
-                          <div ref={resultSlotRef} className={`wv2-result-anchor ${vfxImpact ? `is-vfx-impact-${vfxImpact}` : ''}`}>
+                          <div ref={resultSlotRef} className={`wv2-result-anchor ${rollReveal?.locked ? 'is-casting-tremor' : ''} ${vfxImpact ? `is-vfx-impact-${vfxImpact}` : ''}`}>
                             <div
                               className={`wv2-result-card-wrap is-gear-result ${gearSacFilled ? 'is-electrified' : 'is-preview-awaiting'} ${gearOutcome?.succeeded ? 'is-glow-win' : ''}`}
                             >
@@ -2499,7 +2499,7 @@ export default function WorkshopV2({
                               )}
                             </div>
 
-                            <div className="wv2-kuva2-bar-row">
+                            <div className={`wv2-kuva2-bar-row ${toneClass} ${rollReveal?.locked ? 'is-locked-tremor' : ''}`}>
                               <div className="wv2-kuva2-bar-track">
                                 <div
                                   ref={gaugeBarFillRef}

@@ -2160,6 +2160,39 @@
   height: 36px;
   display: flex;
   align-items: center;
+  animation: wv2SliderTremor 0.24s linear infinite;
+}
+
+.wv2-kuva2-bar-row.is-high {
+  animation: wv2SliderTremorHot 0.14s linear infinite;
+}
+
+.wv2-kuva2-bar-row.is-low {
+  animation: wv2SliderTremorHot 0.12s linear infinite;
+}
+
+.wv2-kuva2-bar-row.is-locked-tremor {
+  animation: wv2SliderLockVibe 0.08s linear infinite;
+}
+
+@keyframes wv2SliderTremor {
+  0%, 100% { transform: translate(0, 0); }
+  25% { transform: translate(0.45px, -0.35px); }
+  50% { transform: translate(-0.4px, 0.4px); }
+  75% { transform: translate(0.35px, 0.25px); }
+}
+
+@keyframes wv2SliderTremorHot {
+  0%, 100% { transform: translate(0, 0); filter: brightness(1.04); }
+  25% { transform: translate(0.9px, -0.65px); filter: brightness(1.16); }
+  50% { transform: translate(-0.85px, 0.7px); filter: brightness(1.02); }
+  75% { transform: translate(0.75px, 0.45px); filter: brightness(1.14); }
+}
+
+@keyframes wv2SliderLockVibe {
+  0%, 100% { transform: translate(0, 0) scale(1.015); filter: brightness(1.26); }
+  33% { transform: translate(-1.4px, 0.8px) scale(1.02); }
+  66% { transform: translate(1.4px, -0.8px) scale(1.018); }
 }
 
 .wv2-kuva2-bar-track {
@@ -2170,8 +2203,19 @@
   padding: 2px;
   background: linear-gradient(180deg, #0b0814, #181226);
   border: 1.5px solid rgba(226, 188, 114, 0.58);
-  box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.9), 0 0 18px rgba(84, 224, 134, 0.16);
+  box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.9), 0 0 18px rgba(246, 200, 92, 0.22);
   overflow: hidden;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.wv2-kuva2-bar-row.is-high .wv2-kuva2-bar-track {
+  border-color: rgba(110, 247, 158, 0.85);
+  box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.9), 0 0 22px rgba(88, 245, 144, 0.45);
+}
+
+.wv2-kuva2-bar-row.is-low .wv2-kuva2-bar-track {
+  border-color: rgba(255, 92, 92, 0.85);
+  box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.9), 0 0 22px rgba(255, 68, 68, 0.45);
 }
 
 .wv2-kuva2-chance-title strong {
@@ -3399,6 +3443,38 @@
 .wv2-border-shader.is-button {
   width: 470px;
   height: 168px;
+}
+
+/* Additive electric sparks & shooting unstable lightning whips around Lopputulos card */
+.wv2-spark-canvas {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 520px;
+  height: 656px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  mix-blend-mode: screen;
+  z-index: 4;
+}
+
+.wv2-spark-canvas.is-compact {
+  width: 430px;
+  height: 520px;
+}
+
+/* High-voltage micro-tremble on Lopputulos card right after clicking Valmista */
+.wv2-result-anchor.is-casting-tremor {
+  animation: wv2CardCastTremor 0.095s linear infinite;
+}
+
+@keyframes wv2CardCastTremor {
+  0% { transform: translate(0, 0) rotate(0deg); filter: drop-shadow(0 12px 18px rgba(0, 0, 0, 0.72)) brightness(1.06); }
+  20% { transform: translate(-2.6px, 1.4px) rotate(-0.55deg); filter: drop-shadow(0 12px 20px rgba(0, 0, 0, 0.72)) brightness(1.16); }
+  40% { transform: translate(2.4px, -1.8px) rotate(0.6deg); filter: drop-shadow(0 12px 18px rgba(0, 0, 0, 0.72)) brightness(1.04); }
+  60% { transform: translate(-1.8px, -1.6px) rotate(-0.45deg); filter: drop-shadow(0 12px 20px rgba(0, 0, 0, 0.72)) brightness(1.18); }
+  80% { transform: translate(2.2px, 1.7px) rotate(0.5deg); filter: drop-shadow(0 12px 18px rgba(0, 0, 0, 0.72)) brightness(1.08); }
+  100% { transform: translate(0, 0) rotate(0deg); }
 }
 
 /* WebGL GLSL Flowing Converging Funnel Glow Shader along Pohjakortti & Uhrikortti -> Lopputulos */

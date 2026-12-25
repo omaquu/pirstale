@@ -211,7 +211,7 @@ void main() {
     shootBloom = exp(-abs(sector) * 4.5) * rayFlicker * reachMask * uUnstable * 0.85;
   }
 
-  float elecGain = 0.88 + uIntensity * 0.58 + uUnstable * 0.45;
+  float elecGain = mix(0.22, 0.92, smoothstep(0.14, 0.65, uIntensity)) + max(0.0, uIntensity - 0.65) * 0.58 + uUnstable * 0.45;
   vec3 elecPrimary = mix(uPrimary, vec3(1.0), 0.14);
   vec3 elecSecondary = mix(uSecondary, uPrimary, 0.32);
 
@@ -370,10 +370,18 @@ export function FusionLightningVfx({
 
       const t = (now - startTs) * 0.001
       const m = modeRef.current
-      const targetIntensity = m === 'casting' ? 1.7 : m === 'charged' ? 1.15 : m === 'ready' ? 0.92 : 0.62
+      const targetIntensity = m === 'casting' ? 1.7 : m === 'charged' ? 1.18 : m === 'ready' ? 0.92 : 0.14
       smoothIntensity += (targetIntensity - smoothIntensity) * 0.08
 
-      const pal = PALETTES[paletteRef.current]
+      // When idle (no card placed yet), keep a faint pale misty-white/silver rim; once a card is placed, activate full palette!
+      const rawPal = PALETTES[paletteRef.current]
+      const actMix = Math.min(1, Math.max(0, (smoothIntensity - 0.14) / 0.6))
+      const mixC = (a: number, b: number) => a + (b - a) * actMix
+      const pal = {
+        primary: [mixC(0.76, rawPal.primary[0]), mixC(0.8, rawPal.primary[1]), mixC(0.88, rawPal.primary[2])] as Rgb,
+        secondary: [mixC(0.66, rawPal.secondary[0]), mixC(0.7, rawPal.secondary[1]), mixC(0.8, rawPal.secondary[2])] as Rgb,
+        shadow: rawPal.shadow,
+      }
 
       let burstAge = -1.0
       let burstType = 0.0
@@ -559,7 +567,7 @@ export function FusionLightningVfx({
         }
       }
 
-      const rate = isCasting ? 76 : isCharged ? 18 : 7
+      const rate = isCasting ? 76 : isCharged ? 18 : m === 'ready' ? 8 : 0
       sparkAcc += dt * rate
       while (sparkAcc >= 1) {
         sparkAcc -= 1

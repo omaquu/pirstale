@@ -2244,7 +2244,8 @@ export default function WorkshopV2({
                   {arcGeom && (
                     <FusionArrowFlowShader
                       geom={arcGeom}
-                      active={altarCharged}
+                      baseActive={Boolean(fusionBase)}
+                      sacActive={altarCharged}
                       casting={Boolean(rollReveal?.locked)}
                       surgeSeq={vfxBurst?.seq ?? 0}
                     />

@@ -100,7 +100,7 @@
 }
 
 .wv2-grid.is-fusion-focus {
-  grid-template-columns: minmax(276px, 0.76fr) minmax(620px, 2.02fr) minmax(320px, 0.96fr);
+  grid-template-columns: minmax(660px, 2.2fr) minmax(340px, 1fr);
 }
 
 /* Open tabletop zones (left card, center equip station, center fusion altar): NO opaque box! */

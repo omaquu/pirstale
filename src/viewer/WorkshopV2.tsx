@@ -1592,7 +1592,8 @@ export default function WorkshopV2({
       ) : (
         /* MAIN 3-COLUMN OBSIDIAN FORGE (matches mockup!) */
         <div className={`wv2-grid ${subTab === 'fusion' ? 'is-fusion-focus' : ''}`}>
-          {/* LEFT COLUMN: Valittu kortti + Korjaa & Päivitä */}
+          {/* LEFT COLUMN: Valittu kortti — only shown in Korttipaja, hidden during Crafting/Yhdistäminen! */}
+          {subTab === 'workshop' && (
           <section className="wv2-panel wv2-left-col">
             <h3 className="wv2-panel-title">Valittu kortti</h3>
 
@@ -1646,6 +1647,7 @@ export default function WorkshopV2({
               <p className="wv2-muted-note">Ei valittua hahmokorttia.</p>
             )}
           </section>
+          )}
 
           {/* CENTER COLUMN: Korttipaja = Varusteet & Suosikit · Yhdistäminen = Craftaus & Yhdistäminen */}
           {subTab === 'workshop' ? (

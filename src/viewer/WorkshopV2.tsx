@@ -54,6 +54,7 @@ import { EquipmentCardFace, equipmentCardPrint, type EquipmentItem } from './Equ
 import { HeroCard, MiniHeroCard } from './HeroCard'
 import { CardProvenancePanel } from './CardProvenancePanel'
 import { FusionLightningVfx, type FusionVfxBurst, type FusionVfxBurstKind, type FusionVfxMode, type FusionVfxPalette } from './FusionLightningVfx'
+import { FusionArrowFlowShader } from './FusionArrowFlowShader'
 import { favoriteLimit, loadCollection, persist, type Save } from './playerProfile'
 import './workshopV2.css'
 
@@ -1807,31 +1808,6 @@ export default function WorkshopV2({
           <section
             className={`wv2-panel wv2-center-altar ${selectedSacrifice || gearSacFilled || pendingUpgrade ? 'is-charged' : ''} ${lastUpgrade?.succeeded || gearOutcome?.succeeded || (pendingReady && pendingUpgrade?.succeeded) ? 'is-fusion-surge' : ''}`}
           >
-            {/* Subtle glowing brass runic sigil & rising sparks projected directly onto the open oak/slate tabletop */}
-            <div className="wv2-altar-fx" aria-hidden="true">
-              <div className="wv2-altar-aura" />
-              <svg className="wv2-altar-sigil-ring is-outer" viewBox="0 0 320 320">
-                <circle cx="160" cy="160" r="146" fill="none" stroke="rgba(244,202,110,0.28)" strokeWidth="1.2" strokeDasharray="8 6" />
-                <circle cx="160" cy="160" r="126" fill="none" stroke="rgba(188,128,255,0.26)" strokeWidth="1" />
-                <polygon points="160,22 280,228 40,228" fill="none" stroke="rgba(244,202,110,0.18)" strokeWidth="1" />
-                <polygon points="160,298 40,92 280,92" fill="none" stroke="rgba(198,142,255,0.18)" strokeWidth="1" />
-              </svg>
-              <svg className="wv2-altar-sigil-ring is-inner" viewBox="0 0 240 240">
-                <circle cx="120" cy="120" r="96" fill="none" stroke="rgba(244,202,110,0.34)" strokeWidth="1.2" strokeDasharray="3 7" />
-                <circle cx="120" cy="120" r="72" fill="none" stroke="rgba(160,196,255,0.24)" strokeWidth="1" />
-              </svg>
-              <div className="wv2-altar-embers">
-                <span className="wv2-ember e1" />
-                <span className="wv2-ember e2" />
-                <span className="wv2-ember e3" />
-                <span className="wv2-ember e4" />
-                <span className="wv2-ember e5" />
-                <span className="wv2-ember e6" />
-                <span className="wv2-ember e7" />
-                <span className="wv2-ember e8" />
-              </div>
-            </div>
-
             {/* Matching Tabletop Portal Plaque Button back to Korttipaja — placed cleanly at the TOP */}
             <button
               type="button"
@@ -1889,7 +1865,6 @@ export default function WorkshopV2({
                         </div>
                       )}
                       <div className="wv2-forging-core">
-                        <FusionLightningVfx mode="charged" palette="arcane" compact />
                         <div className="wv2-forging-orb" aria-hidden="true">✦</div>
                         <strong className="wv2-countdown-clock">{formatUpgradeCountdown(pendingRemainingMs)}</strong>
                         <small>{pctDone}% valmis</small>
@@ -1972,12 +1947,6 @@ export default function WorkshopV2({
                 <div className={`wv2-pending-stage is-fail ${trashingTorn ? 'is-trashing' : ''}`} key={`fail-${pendingUpgrade.id}`}>
                   <div className="wv2-pending-badge is-fail">💔 YHDISTÄMINEN EPÄONNISTUI ({pendingUpgrade.chance}%)</div>
                   <div className="wv2-fail-reveal-scene">
-                    <FusionLightningVfx
-                      mode="idle"
-                      palette="crimson"
-                      burst={{ kind: 'fail', seq: pendingUpgrade.nextStep * 1000 + pendingUpgrade.id.length + 50 }}
-                      compact
-                    />
                     {sacCard && (
                       <div className="wv2-torn-card-wrap">
                         <span className="wv2-slot-caption">Revitty uhrikortti</span>
@@ -2096,7 +2065,6 @@ export default function WorkshopV2({
                         onDragLeave={() => setDragOverBase(false)}
                         onDrop={handleDropOnBase}
                       >
-                        <div className="wv2-slot-runering is-cyan" aria-hidden="true" />
                         <div
                           ref={baseSlotRef}
                           className={`wv2-input-card is-base ${!fusionBase ? 'is-empty-base' : ''} ${dragOverBase ? 'is-drop-hover' : ''}`}
@@ -2165,7 +2133,6 @@ export default function WorkshopV2({
                         onDragLeave={() => setDragOverSac(false)}
                         onDrop={handleDropOnSac}
                       >
-                        <div className="wv2-slot-runering is-violet" aria-hidden="true" />
                         <div
                           ref={sacSlotRef}
                           className={`wv2-input-card is-sacrifice ${dragOverSac ? 'is-drop-hover' : ''} ${altarCharged ? 'is-filled' : ''}`}
@@ -2271,95 +2238,15 @@ export default function WorkshopV2({
                     </div>
                   </div>
 
-                  {/* Exact pixel-anchored electrified energy beams connecting directly from both left cards into the centered big Result card */}
-                  {arcGeom && (() => {
-                    const { w, h, x1Top, y1Top, x1Bot, y1Bot, x2, y2Top, y2Bot } = arcGeom
-                    const span = Math.max(24, x2 - Math.min(x1Top, x1Bot))
-                    const cx1 = x1Top + span * 0.56
-                    const cx2 = x2 - span * 0.44
-                    const cx1b = x1Bot + span * 0.56
-                    const tipX = x2 - 2
-                    const topPath = `M ${x1Top} ${y1Top} C ${cx1} ${y1Top}, ${cx2} ${y2Top}, ${tipX - 6} ${y2Top}`
-                    const botPath = `M ${x1Bot} ${y1Bot} C ${cx1b} ${y1Bot}, ${cx2} ${y2Bot}, ${tipX - 6} ${y2Bot}`
-                    const lerp = (a: number, b: number, t: number) => a + (b - a) * t
-                    const topBolt = `M ${x1Top} ${y1Top} L ${lerp(x1Top, tipX, 0.22)} ${lerp(y1Top, y2Top, 0.12) - 5} L ${lerp(x1Top, tipX, 0.42)} ${lerp(y1Top, y2Top, 0.36) + 7} L ${lerp(x1Top, tipX, 0.62)} ${lerp(y1Top, y2Top, 0.66) - 6} L ${lerp(x1Top, tipX, 0.82)} ${lerp(y1Top, y2Top, 0.9) + 4} L ${tipX - 6} ${y2Top}`
-                    const botBolt = `M ${x1Bot} ${y1Bot} L ${lerp(x1Bot, tipX, 0.22)} ${lerp(y1Bot, y2Bot, 0.12) + 5} L ${lerp(x1Bot, tipX, 0.42)} ${lerp(y1Bot, y2Bot, 0.36) - 7} L ${lerp(x1Bot, tipX, 0.62)} ${lerp(y1Bot, y2Bot, 0.66) + 6} L ${lerp(x1Bot, tipX, 0.82)} ${lerp(y1Bot, y2Bot, 0.9) - 4} L ${tipX - 6} ${y2Bot}`
-                    return (
-                      <svg
-                        className={`wv2-fusion-arcs is-measured ${altarCharged ? 'is-active' : ''}`}
-                        viewBox={`0 0 ${w} ${h}`}
-                        width={w}
-                        height={h}
-                        aria-hidden="true"
-                      >
-                        <defs>
-                          <linearGradient id="wv2CyanGoldArc" x1="0%" y1="0%" x2="100%" y2="0%">
-                            <stop offset="0%" stopColor="#6ce0ff" />
-                            <stop offset="45%" stopColor="#fff2be" />
-                            <stop offset="100%" stopColor="#f6c454" />
-                          </linearGradient>
-                          <linearGradient id="wv2VioletGoldArc" x1="0%" y1="0%" x2="100%" y2="0%">
-                            <stop offset="0%" stopColor="#d488ff" />
-                            <stop offset="50%" stopColor="#ffeab0" />
-                            <stop offset="100%" stopColor="#f6c454" />
-                          </linearGradient>
-                          <filter id="wv2ElectricGlow" x="-60%" y="-60%" width="220%" height="220%">
-                            <feGaussianBlur stdDeviation="3.8" result="blur" />
-                            <feMerge>
-                              <feMergeNode in="blur" />
-                              <feMergeNode in="SourceGraphic" />
-                            </feMerge>
-                          </filter>
-                        </defs>
-
-                        {/* Outer electric plasma bloom */}
-                        <path d={topPath} fill="none" stroke="#78dcff" strokeWidth={altarCharged ? 9 : 6} opacity={altarCharged ? 0.38 : 0.24} filter="url(#wv2ElectricGlow)" />
-                        <path d={botPath} fill="none" stroke="#d484ff" strokeWidth={altarCharged ? 9 : 6} opacity={altarCharged ? 0.38 : 0.24} filter="url(#wv2ElectricGlow)" />
-
-                        {/* Core glowing energy streams */}
-                        <path d={topPath} fill="none" stroke="url(#wv2CyanGoldArc)" strokeWidth={altarCharged ? 3.2 : 2.5} filter="url(#wv2ElectricGlow)" />
-                        <path d={botPath} fill="none" stroke="url(#wv2VioletGoldArc)" strokeWidth={altarCharged ? 3.2 : 2.5} filter="url(#wv2ElectricGlow)" />
-
-                        {/* Crackling jagged lightning arcs */}
-                        <path className="wv2-lightning-bolt" d={topBolt} fill="none" stroke="#dff8ff" strokeWidth={altarCharged ? 2 : 1.4} filter="url(#wv2ElectricGlow)" />
-                        <path className="wv2-lightning-bolt is-bot" d={botBolt} fill="none" stroke="#f7dcff" strokeWidth={altarCharged ? 2 : 1.4} filter="url(#wv2ElectricGlow)" />
-
-                        {/* Fast traveling surge streaks */}
-                        <path className="wv2-arc-pulse" d={topPath} fill="none" stroke="#ffffff" strokeWidth={altarCharged ? 2.8 : 2} filter="url(#wv2ElectricGlow)" />
-                        <path className="wv2-arc-pulse is-bot" d={botPath} fill="none" stroke="#fff2c8" strokeWidth={altarCharged ? 2.8 : 2} filter="url(#wv2ElectricGlow)" />
-
-                        {/* Origin socket orbs pinned to the exact right edge of both left cards */}
-                        <circle cx={x1Top} cy={y1Top} r="5.5" fill="#9aeaff" filter="url(#wv2ElectricGlow)" />
-                        <circle cx={x1Bot} cy={y1Bot} r="5.5" fill="#e6a8ff" filter="url(#wv2ElectricGlow)" />
-
-                        {/* Glowing arrowheads touching the exact left border of the big Result card */}
-                        <polygon
-                          points={`${tipX - 15},${y2Top - 8} ${tipX + 2},${y2Top} ${tipX - 15},${y2Top + 8} ${tipX - 10},${y2Top}`}
-                          fill="#ffe8a2"
-                          filter="url(#wv2ElectricGlow)"
-                        />
-                        <polygon
-                          points={`${tipX - 15},${y2Bot - 8} ${tipX + 2},${y2Bot} ${tipX - 15},${y2Bot + 8} ${tipX - 10},${y2Bot}`}
-                          fill="#ffe8a2"
-                          filter="url(#wv2ElectricGlow)"
-                        />
-
-                        {/* Traveling luminous plasma sparks */}
-                        <circle r={altarCharged ? 4.4 : 3.4} fill="#ffffff" filter="url(#wv2ElectricGlow)">
-                          <animateMotion dur={altarCharged ? '1.35s' : '2.2s'} repeatCount="indefinite" path={topPath} />
-                        </circle>
-                        <circle r={altarCharged ? 4.4 : 3.4} fill="#ffe49e" filter="url(#wv2ElectricGlow)">
-                          <animateMotion dur={altarCharged ? '1.35s' : '2.2s'} begin="0.65s" repeatCount="indefinite" path={botPath} />
-                        </circle>
-                        <circle r="2.8" fill="#8ce8ff" filter="url(#wv2ElectricGlow)">
-                          <animateMotion dur={altarCharged ? '1.35s' : '2.2s'} begin="0.35s" repeatCount="indefinite" path={topPath} />
-                        </circle>
-                        <circle r="2.8" fill="#ebb4ff" filter="url(#wv2ElectricGlow)">
-                          <animateMotion dur={altarCharged ? '1.35s' : '2.2s'} begin="1.0s" repeatCount="indefinite" path={botPath} />
-                        </circle>
-                      </svg>
-                    )
-                  })()}
+                  {/* WebGL GLSL fluid/water-energy glow streams flowing along exact arrows from Pohjakortti & Uhrikortti into Lopputulos */}
+                  {arcGeom && (
+                    <FusionArrowFlowShader
+                      geom={arcGeom}
+                      active={altarCharged}
+                      casting={Boolean(rollReveal?.locked)}
+                      surgeSeq={vfxBurst?.seq ?? 0}
+                    />
+                  )}
 
                   {/* Right output: Hero upgrade preview, Gear Päivitä/Paranna preview, OR clean empty awaiting slot */}
                   <div className="wv2-fusion-result">
@@ -2367,7 +2254,6 @@ export default function WorkshopV2({
                       <>
                         <span className="wv2-result-title">Lopputulos</span>
                         <div className="wv2-result-halo-wrap">
-                          <div className="wv2-result-gold-ring" aria-hidden="true" />
                           <FusionLightningVfx mode={resultVfxMode} palette={resultVfxPalette} burst={vfxBurst} />
                           <div ref={resultSlotRef} className={`wv2-result-anchor ${vfxImpact ? `is-vfx-impact-${vfxImpact}` : ''}`}>
                             <div className="wv2-result-empty-card" aria-label="Ei valittua pohjakorttia">
@@ -2387,7 +2273,6 @@ export default function WorkshopV2({
                             Lopputulos: <b>{fusionHeroRow.hero.name} +{nextUpgradeStep}</b> <em>({fusionTierInfo.label})</em>
                           </span>
                           <div className="wv2-result-halo-wrap">
-                            <div className="wv2-result-gold-ring" aria-hidden="true" />
                             <FusionLightningVfx mode={resultVfxMode} palette={resultVfxPalette} burst={vfxBurst} />
                             <div ref={resultSlotRef} className={`wv2-result-anchor ${vfxImpact ? `is-vfx-impact-${vfxImpact}` : ''}`}>
                               <div
@@ -2467,7 +2352,6 @@ export default function WorkshopV2({
                               : <>Lopputulos: <b>Päivitetty {gearBaseItem.label}</b> <em>({gearTierInfo.label})</em></>}
                         </span>
                         <div className="wv2-result-halo-wrap">
-                          <div className="wv2-result-gold-ring" aria-hidden="true" />
                           <FusionLightningVfx mode={resultVfxMode} palette={resultVfxPalette} burst={vfxBurst} />
                           <div ref={resultSlotRef} className={`wv2-result-anchor ${vfxImpact ? `is-vfx-impact-${vfxImpact}` : ''}`}>
                             <div

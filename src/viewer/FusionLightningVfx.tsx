@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 
 export type FusionVfxMode = 'idle' | 'ready' | 'charged' | 'casting'
 export type FusionVfxBurstKind = 'win' | 'reroll' | 'fail' | 'ignite'
@@ -18,162 +18,221 @@ type Props = {
 
 type Rgb = [number, number, number]
 
-const PALETTE_RGB: Record<FusionVfxPalette, { main: Rgb; alt: Rgb }> = {
-  arcane: { main: [255, 214, 118], alt: [176, 128, 255] },
-  common: { main: [128, 228, 255], alt: [255, 220, 130] },
-  rare: { main: [110, 196, 255], alt: [255, 222, 122] },
-  epic: { main: [212, 138, 255], alt: [255, 216, 118] },
-  legendary: { main: [255, 212, 92], alt: [255, 162, 86] },
-  unique: { main: [255, 134, 192], alt: [255, 216, 118] },
-  gold: { main: [255, 224, 118], alt: [134, 236, 255] },
-  crimson: { main: [255, 98, 118], alt: [198, 96, 255] },
+const PALETTES: Record<FusionVfxPalette, { primary: Rgb; secondary: Rgb; shadow: Rgb }> = {
+  arcane: { primary: [0.46, 0.86, 1.0], secondary: [0.76, 0.44, 1.0], shadow: [0.05, 0.02, 0.11] },
+  common: { primary: [0.42, 0.88, 1.0], secondary: [0.98, 0.82, 0.42], shadow: [0.02, 0.05, 0.1] },
+  rare: { primary: [0.34, 0.74, 1.0], secondary: [0.98, 0.82, 0.42], shadow: [0.02, 0.04, 0.12] },
+  epic: { primary: [0.78, 0.44, 1.0], secondary: [0.46, 0.86, 1.0], shadow: [0.06, 0.02, 0.12] },
+  legendary: { primary: [1.0, 0.82, 0.34], secondary: [0.98, 0.56, 0.24], shadow: [0.08, 0.04, 0.02] },
+  unique: { primary: [1.0, 0.44, 0.72], secondary: [0.98, 0.82, 0.42], shadow: [0.1, 0.02, 0.08] },
+  gold: { primary: [1.0, 0.86, 0.4], secondary: [0.46, 0.9, 1.0], shadow: [0.07, 0.04, 0.02] },
+  crimson: { primary: [1.0, 0.3, 0.38], secondary: [0.76, 0.32, 1.0], shadow: [0.11, 0.015, 0.04] },
 }
 
-// Minimal typed surface for official EffekseerForWebGL (1.70e) global `window.effekseer`
-interface EffekseerHandleApi {
-  readonly exists: boolean
-  stop(): void
-  stopRoot(): void
-  setLocation(x: number, y: number, z: number): void
-  setRotation(x: number, y: number, z: number): void
-  setScale(x: number, y: number, z: number): void
-  setAllColor(r: number, g: number, b: number, a: number): void
-  setSpeed(speed: number): void
+const VERT_SRC = `
+attribute vec2 aPos;
+varying vec2 vUv;
+void main() {
+  vUv = aPos * 0.5 + 0.5;
+  gl_Position = vec4(aPos, 0.0, 1.0);
+}
+`
+
+// Bespoke WebGL GLSL Glow Shader:
+// 1) Exact rounded-rectangle SDF hugging the Lopputulos card border
+// 2) Swirling mystical dark shadow tendrils framing the card edges
+// 3) Tight crackling high-voltage electricity crawling around the card perimeter
+// 4) Clean upgrade shockwave & electric overload burst along the card contour
+const FRAG_SRC = `
+precision highp float;
+
+varying vec2 vUv;
+
+uniform vec2 uResolution;
+uniform vec2 uCardHalf;
+uniform float uCornerR;
+uniform float uTime;
+uniform float uIntensity;   // 0.0 idle .. 1.0 charged .. 1.8 casting
+uniform vec3 uPrimary;
+uniform vec3 uSecondary;
+uniform vec3 uShadowTint;
+uniform float uBurstAge;    // < 0 inactive, 0..1 active
+uniform float uBurstType;   // 0 win, 1 ignite/reroll, 2 fail
+
+float hash(vec2 p) {
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
 }
 
-interface EffekseerEffectApi {
-  readonly isLoaded?: boolean
+float noise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
+    mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x),
+    u.y
+  );
 }
 
-interface EffekseerContextApi {
-  init(gl: WebGLRenderingContext | WebGL2RenderingContext, settings?: Record<string, unknown>): void
-  update(deltaFrames?: number): void
-  draw(): void
-  setProjectionPerspective(fov: number, aspect: number, near: number, far: number): void
-  setCameraLookAt(
-    px: number, py: number, pz: number,
-    tx: number, ty: number, tz: number,
-    ux: number, uy: number, uz: number,
-  ): void
-  loadEffect(
-    path: string,
-    scale?: number,
-    onload?: () => void,
-    onerror?: (reason: string, path: string) => void,
-  ): EffekseerEffectApi
-  releaseEffect(effect: EffekseerEffectApi): void
-  play(effect: EffekseerEffectApi, x: number, y: number, z: number): EffekseerHandleApi | null
-  stopAll(): void
-  setRestorationOfStatesFlag(flag: boolean): void
-}
-
-interface EffekseerGlobalApi {
-  initRuntime(wasmPath: string, onload: () => void, onerror?: () => void): void
-  createContext(): EffekseerContextApi
-  releaseContext(ctx: EffekseerContextApi): void
-  setSetLogEnabled?(flag: boolean): void
-}
-
-declare global {
-  interface Window {
-    effekseer?: EffekseerGlobalApi
+float fbm(vec2 p) {
+  float v = 0.0;
+  float a = 0.52;
+  mat2 rot = mat2(0.80, -0.60, 0.60, 0.80);
+  for (int i = 0; i < 4; i++) {
+    v += a * noise(p);
+    p = rot * p * 2.04 + vec2(17.1, 31.7);
+    a *= 0.5;
   }
+  return v;
 }
 
-const basePath = import.meta.env.BASE_URL
-
-let effekseerReadyPromise: Promise<EffekseerGlobalApi> | null = null
-
-function loadEffekseerForWebGL(): Promise<EffekseerGlobalApi> {
-  if (effekseerReadyPromise) return effekseerReadyPromise
-  effekseerReadyPromise = new Promise<EffekseerGlobalApi>((resolve, reject) => {
-    const initWasm = () => {
-      const api = window.effekseer
-      if (!api) {
-        reject(new Error('EffekseerForWebGL global not found'))
-        return
-      }
-      try {
-        api.setSetLogEnabled?.(false)
-      } catch {
-        // ignore optional log flag
-      }
-      api.initRuntime(
-        `${basePath}effekseer/effekseer.wasm`,
-        () => resolve(api),
-        () => reject(new Error('EffekseerForWebGL WASM init failed')),
-      )
-    }
-
-    if (window.effekseer) {
-      initWasm()
-      return
-    }
-
-    const existing = document.querySelector<HTMLScriptElement>('script[data-effekseer-webgl="1"]')
-    if (existing) {
-      existing.addEventListener('load', initWasm, { once: true })
-      existing.addEventListener('error', () => reject(new Error('Failed to load effekseer.min.js')), { once: true })
-      return
-    }
-
-    const script = document.createElement('script')
-    script.src = `${basePath}effekseer/effekseer.min.js`
-    script.async = true
-    script.dataset.effekseerWebgl = '1'
-    script.onload = initWasm
-    script.onerror = () => reject(new Error('Failed to load effekseer.min.js'))
-    document.head.appendChild(script)
-  }).catch((err) => {
-    effekseerReadyPromise = null
-    throw err
-  })
-  return effekseerReadyPromise
+float sdRoundedBox(vec2 p, vec2 b, float r) {
+  vec2 q = abs(p) - b + vec2(r);
+  return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;
 }
 
-// Lightweight perimeter spark/lightning accent (also acts as clean fallback if WebGL is unavailable)
-type Vec2 = { x: number; y: number }
-type AccentBolt = {
-  pts: Vec2[]
-  fork: Vec2[] | null
-  age: number
-  life: number
-  color: Rgb
-  width: number
-}
+void main() {
+  // Pixel-accurate coordinates centered on card
+  vec2 px = (vUv - 0.5) * uResolution;
+  float d = sdRoundedBox(px, uCardHalf, uCornerR);
 
-function jaggedPath(a: Vec2, b: Vec2, amp: number, depth = 4): Vec2[] {
-  let pts: Vec2[] = [a, b]
-  let curAmp = amp
-  for (let d = 0; d < depth; d++) {
-    const next: Vec2[] = [pts[0]]
-    for (let i = 0; i < pts.length - 1; i++) {
-      const p0 = pts[i]
-      const p1 = pts[i + 1]
-      const dx = p1.x - p0.x
-      const dy = p1.y - p0.y
-      const len = Math.hypot(dx, dy) || 1
-      const off = (Math.random() - 0.5) * 2 * curAmp
-      next.push({ x: (p0.x + p1.x) * 0.5 - (dy / len) * off, y: (p0.y + p1.y) * 0.5 + (dx / len) * off })
-      next.push(p1)
+  // Smooth fade near canvas edge so nothing ever hard-clips
+  vec2 edgeDist = min(vUv, 1.0 - vUv);
+  float canvasMask = smoothstep(0.0, 0.11, min(edgeDist.x, edgeDist.y));
+
+  // Perimeter coordinate (0..2pi) with continuous trig wrap so no seam appears on left edge
+  float ang = atan(px.y * (uCardHalf.x / max(1.0, uCardHalf.y)), px.x);
+  vec2 dir = vec2(cos(ang), sin(ang));
+
+  // Normalized distance outside card edge (in pixels)
+  float outD = max(0.0, d);
+  float rimBand = smoothstep(-6.0, 2.0, d);
+
+  // ==============================================================
+  // 1) MYSTICAL DARK SHADOW AURA (swirling dark arcane wisps)
+  // ==============================================================
+  float tShadow = uTime * (0.42 + uIntensity * 0.24);
+  vec2 shadowUv = px * 0.0115;
+  // Swirling upward & tangential domain warp
+  vec2 warp = vec2(
+    fbm(shadowUv + vec2(0.0, -tShadow * 0.75) + dir * 0.8),
+    fbm(shadowUv + vec2(4.2, -tShadow * 0.55) - dir * 0.6)
+  );
+  float smoke = fbm(shadowUv * 1.45 + (warp - 0.5) * 1.75 + vec2(0.0, -tShadow * 1.15));
+  float tendrils = smoothstep(0.24, 0.78, smoke);
+
+  // Dark shadow hugs tightly behind the card edge and wisps outward ~78px
+  float shadowReach = 68.0 + uIntensity * 22.0 + tendrils * 36.0;
+  float shadowFalloff = exp(-outD / max(18.0, shadowReach * 0.44)) * smoothstep(shadowReach + 24.0, 6.0, outD);
+  float baseShadow = exp(-outD * 0.042) * 0.72;
+  float shadowAlpha = clamp((baseShadow + shadowFalloff * tendrils * 0.92) * rimBand * canvasMask, 0.0, 0.92);
+
+  // Subtle arcane shadow rim tint (deep obsidian-violet/indigo wisps)
+  vec3 shadowRgb = mix(vec3(0.015, 0.008, 0.035), uShadowTint * 2.1, tendrils * 0.65);
+  // Ethereal dark-violet mist outline right at wisp ridges
+  float mistRidge = smoothstep(0.54, 0.76, smoke) * exp(-outD * 0.038) * rimBand;
+  vec3 mistGlow = mix(uSecondary, uPrimary, 0.28) * mistRidge * (0.24 + uIntensity * 0.14);
+
+  // ==============================================================
+  // 2) TIGHT CRACKLING ELECTRICITY ALONG CARD EDGES (GLOW SHADER)
+  // ==============================================================
+  float tElec = uTime * (2.6 + uIntensity * 2.4);
+  // Quantized micro-step time gives authentic high-voltage snap/crackle
+  float tSnap = floor(tElec * 6.5) * 0.37;
+
+  // Arc 1: Primary razor-sharp electric filament hugging the card border
+  vec2 eCoord1 = dir * 2.8 + vec2(cos(tElec * 0.65), sin(tElec * 0.55)) * 1.4;
+  float n1 = fbm(eCoord1 * 2.2 + vec2(tSnap, -tElec * 1.6));
+  float jitter1 = (n1 - 0.5) * (20.0 + uIntensity * 12.0);
+  float arcOffset1 = 5.5 + uIntensity * 4.5 + jitter1;
+  float distArc1 = abs(d - arcOffset1);
+  // Traveling crackle pulse so arc breathes and dances around the perimeter
+  float gate1 = smoothstep(0.18, 0.72, sin(ang * 2.0 - tElec * 1.45) * 0.5 + 0.5 + n1 * 0.45);
+  float core1 = exp(-distArc1 * 0.92) * gate1;
+  float bloom1 = exp(-distArc1 * 0.19) * gate1;
+
+  // Arc 2: Secondary counter-traveling crackling arc with finer jagged forks
+  vec2 eCoord2 = dir * 4.4 + vec2(sin(-tElec * 0.8), cos(tElec * 0.7)) * 1.7;
+  float n2 = fbm(eCoord2 * 2.6 + vec2(-tSnap * 1.3, tElec * 2.1));
+  float jitter2 = (n2 - 0.5) * (26.0 + uIntensity * 14.0);
+  float arcOffset2 = 10.5 + uIntensity * 6.0 + jitter2;
+  float distArc2 = abs(d - arcOffset2);
+  float gate2 = smoothstep(0.28, 0.82, sin(ang * 3.0 + tElec * 2.1 + 1.4) * 0.5 + 0.5 + n2 * 0.38);
+  float core2 = exp(-distArc2 * 1.05) * gate2;
+  float bloom2 = exp(-distArc2 * 0.22) * gate2;
+
+  // Arc 3: Subtle tight inner border plasma rim right along d = 0..4px
+  float borderRim = exp(-abs(d - 1.5) * 0.38) * (0.48 + 0.32 * n1 + 0.25 * uIntensity);
+  float softHalo = exp(-outD * 0.052) * (0.20 + 0.16 * uIntensity) * rimBand;
+
+  float elecGain = 0.72 + uIntensity * 0.55;
+  vec3 elecPrimary = mix(uPrimary, vec3(1.0), 0.18);
+  vec3 elecSecondary = mix(uSecondary, uPrimary, 0.35);
+
+  vec3 glowRgb = vec3(0.0);
+  glowRgb += mistGlow;
+  glowRgb += elecPrimary * (softHalo + borderRim * 0.65);
+  glowRgb += elecPrimary * bloom1 * 0.85 * elecGain;
+  glowRgb += elecSecondary * bloom2 * 0.72 * elecGain;
+  // White-hot incandescent electric filament core
+  glowRgb += vec3(1.0, 0.98, 0.96) * (core1 * 1.25 + core2 * 1.05 + borderRim * 0.35) * elecGain;
+
+  // ==============================================================
+  // 3) UPGRADE BURST SHOCKWAVE & OVERLOAD SURGE (when upgrading!)
+  // ==============================================================
+  if (uBurstAge >= 0.0 && uBurstAge <= 1.0) {
+    float bp = uBurstAge;
+    float ease = 1.0 - pow(1.0 - bp, 3.0);
+    float fade = pow(1.0 - bp, 1.45);
+    vec3 burstCol = uBurstType > 1.5
+      ? vec3(1.0, 0.28, 0.36)
+      : (uBurstType > 0.5 ? uPrimary : vec3(1.0, 0.86, 0.38));
+
+    // Rounded-rectangle electric shockwave expanding cleanly off the card border
+    float waveR = 4.0 + ease * 110.0;
+    float waveJitter = (fbm(dir * 5.0 + vec2(bp * 8.0, tSnap)) - 0.5) * 18.0;
+    float dWave = abs(d - (waveR + waveJitter));
+    float waveCore = exp(-dWave * 0.42) * fade;
+    float waveGlow = exp(-dWave * 0.11) * fade;
+
+    // Intense rim flash right on the card edge
+    float rimFlash = exp(-outD * 0.065) * fade * 1.35 * rimBand;
+
+    glowRgb += burstCol * (waveGlow * 1.45 + rimFlash);
+    glowRgb += vec3(1.0, 0.98, 0.92) * (waveCore * 1.8 + rimFlash * 0.55);
+
+    if (uBurstType > 1.5) {
+      shadowAlpha = clamp(shadowAlpha + fade * 0.32 * exp(-outD * 0.025) * rimBand, 0.0, 0.95);
     }
-    pts = next
-    curAmp *= 0.54
   }
-  return pts
-}
 
-function samplePerimeter(cx: number, cy: number, hw: number, hh: number, t: number, pad: number): Vec2 {
-  const w = hw + pad
-  const h = hh + pad
-  let d = (((t % 1) + 1) % 1) * 4 * (w + h)
-  if (d < 2 * w) return { x: cx - w + d, y: cy - h }
-  d -= 2 * w
-  if (d < 2 * h) return { x: cx + w, y: cy - h + d }
-  d -= 2 * h
-  if (d < 2 * w) return { x: cx + w - d, y: cy + h }
-  d -= 2 * w
-  return { x: cx - w, y: cy + h - d }
+  // Mask cleanly inside the opaque card interior (leave a 4px inner feather so glow hugs border seamlessly)
+  float outerMask = smoothstep(-6.0, 1.0, d) * canvasMask;
+  glowRgb *= outerMask;
+
+  // Premultiplied compositing: dark shadow darkens tabletop, bright electric glow blooms additively!
+  float glowPeak = max(glowRgb.r, max(glowRgb.g, glowRgb.b));
+  vec3 finalRgb = shadowRgb * shadowAlpha + glowRgb;
+  // Soft HDR tone compression so core stays pure radiant white without harsh clipping
+  finalRgb = finalRgb / (1.0 + max(vec3(0.0), finalRgb - vec3(0.85)) * 0.35);
+  float finalAlpha = clamp(shadowAlpha + clamp(glowPeak * 0.24, 0.0, 0.62), 0.0, 0.96);
+
+  gl_FragColor = vec4(clamp(finalRgb, 0.0, 1.0), finalAlpha);
+}
+`
+
+function compileShader(gl: WebGLRenderingContext, type: number, src: string): WebGLShader | null {
+  const s = gl.createShader(type)
+  if (!s) return null
+  gl.shaderSource(s, src)
+  gl.compileShader(s)
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+    gl.deleteShader(s)
+    return null
+  }
+  return s
 }
 
 export function FusionLightningVfx({
@@ -182,15 +241,11 @@ export function FusionLightningVfx({
   burst = null,
   compact = false,
 }: Props) {
-  const webglCanvasRef = useRef<HTMLCanvasElement | null>(null)
-  const accentCanvasRef = useRef<HTMLCanvasElement | null>(null)
-  const [burstElevated, setBurstElevated] = useState(false)
-
+  const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const modeRef = useRef<FusionVfxMode>(mode)
   const paletteRef = useRef<FusionVfxPalette>(palette)
   const lastBurstSeqRef = useRef<number>(0)
-  const queuedBurstRef = useRef<FusionVfxBurst | null>(null)
-  const burstTimerRef = useRef<number | null>(null)
+  const burstStateRef = useRef<{ startMs: number; kind: FusionVfxBurstKind } | null>(null)
 
   modeRef.current = mode
   paletteRef.current = palette
@@ -198,231 +253,120 @@ export function FusionLightningVfx({
   useEffect(() => {
     if (burst && burst.seq !== lastBurstSeqRef.current) {
       lastBurstSeqRef.current = burst.seq
-      queuedBurstRef.current = burst
-      setBurstElevated(true)
-      if (burstTimerRef.current) window.clearTimeout(burstTimerRef.current)
-      burstTimerRef.current = window.setTimeout(() => {
-        setBurstElevated(false)
-        burstTimerRef.current = null
-      }, 1550)
+      burstStateRef.current = { startMs: performance.now(), kind: burst.kind }
     }
   }, [burst])
 
-  useEffect(() => () => {
-    if (burstTimerRef.current) window.clearTimeout(burstTimerRef.current)
-  }, [])
-
-  // 1) REAL EffekseerForWebGL (WebGL + WASM) GPU Particle Runtime
   useEffect(() => {
-    const canvas = webglCanvasRef.current
+    const canvas = canvasRef.current
     if (!canvas) return
 
-    const W = compact ? 520 : 640
-    const H = compact ? 560 : 700
+    const W = compact ? 430 : 520
+    const H = compact ? 520 : 656
+    const cardHW = compact ? 132 : 168
+    const cardHH = compact ? 186 : 236
+    const cornerR = compact ? 13 : 16
     const dpr = Math.min(2, window.devicePixelRatio || 1)
     canvas.width = Math.round(W * dpr)
     canvas.height = Math.round(H * dpr)
 
-    const glOpts: WebGLContextAttributes = {
+    const gl = canvas.getContext('webgl', {
       alpha: true,
       antialias: true,
-      depth: true,
-      premultipliedAlpha: false,
+      depth: false,
+      premultipliedAlpha: true,
       powerPreference: 'high-performance',
-    }
-    const gl = (canvas.getContext('webgl2', glOpts) || canvas.getContext('webgl', glOpts)) as
-      | WebGL2RenderingContext
-      | WebGLRenderingContext
-      | null
+    })
     if (!gl) return
 
-    let disposed = false
-    let rafId = 0
-    let apiRef: EffekseerGlobalApi | null = null
-    let efkCtx: EffekseerContextApi | null = null
-    let loadedEffects: Record<string, EffekseerEffectApi> = {}
-    const loadedFlags: Record<string, boolean> = {}
-
-    const start = async () => {
-      let api: EffekseerGlobalApi
-      try {
-        api = await loadEffekseerForWebGL()
-      } catch {
-        return
-      }
-      if (disposed) return
-
-      apiRef = api
-      const ctx = api.createContext()
-      efkCtx = ctx
-      ctx.init(gl, { instanceMaxCount: 2400, squareMaxCount: 4800 })
-      ctx.setRestorationOfStatesFlag(false)
-      ctx.setProjectionPerspective(38, W / H, 0.5, 200)
-      ctx.setCameraLookAt(0, 0.8, compact ? 17.5 : 15.8, 0, 0.2, 0, 0, 1, 0)
-
-      const fxBase = `${basePath}effekseer/effects/`
-      const loadOne = (key: string, file: string, scale: number) => {
-        loadedEffects[key] = ctx.loadEffect(
-          `${fxBase}${file}`,
-          scale,
-          () => { loadedFlags[key] = true },
-          () => { loadedFlags[key] = false },
-        )
-      }
-
-      loadOne('thunder', 'MagicThunder.efk', compact ? 1.05 : 1.28)
-      loadOne('sparks', 'Simple_Turbulence_Particles.efkefc', compact ? 1.05 : 1.32)
-      loadOne('powerup', 'PowerUp.efk', compact ? 1.25 : 1.55)
-      loadOne('light', 'Light.efkefc', compact ? 1.0 : 1.25)
-      loadOne('magicLight', 'MagicLight.efk', compact ? 1.05 : 1.3)
-      loadOne('magicDark', 'MagicDark.efk', compact ? 1.05 : 1.25)
-
-      let sparksHandle: EffekseerHandleApi | null = null
-      let thunderTimer = 0.2
-      let ambientAuraTimer = 0.9
-      let lastTs = performance.now()
-      let burstSideToggle = 1
-
-      const playColored = (
-        key: string,
-        x: number,
-        y: number,
-        z: number,
-        rgb: Rgb,
-        opts?: { scale?: number; speed?: number; rotZ?: number; rotY?: number },
-      ): EffekseerHandleApi | null => {
-        if (!loadedFlags[key] || !loadedEffects[key]) return null
-        const h = ctx.play(loadedEffects[key], x, y, z)
-        if (!h) return null
-        h.setAllColor(rgb[0], rgb[1], rgb[2], 255)
-        if (opts?.scale !== undefined) h.setScale(opts.scale, opts.scale, opts.scale)
-        if (opts?.speed !== undefined) h.setSpeed(opts.speed)
-        if (opts?.rotZ !== undefined || opts?.rotY !== undefined) {
-          h.setRotation(0, opts?.rotY ?? 0, opts?.rotZ ?? 0)
-        }
-        return h
-      }
-
-      const fireUpgradeBurst = (kind: FusionVfxBurstKind) => {
-        const pal = PALETTE_RGB[paletteRef.current]
-        if (kind === 'win') {
-          // Massive AAA EffekseerForWebGL Upgrade Detonation!
-          playColored('light', 0, -0.4, 0.5, [255, 226, 128], { scale: 1.35, speed: 1.1 })
-          playColored('powerup', 0, -2.4, 0.3, [255, 218, 108], { scale: 1.45, speed: 1.15 })
-          playColored('magicLight', 0, -1.2, 0.4, [150, 238, 255], { scale: 1.25, speed: 1.2 })
-          playColored('thunder', -2.6, -1.2, 0.2, [255, 226, 128], { scale: 1.15, speed: 1.3, rotZ: 0.25 })
-          playColored('thunder', 2.6, -1.0, 0.2, [132, 236, 255], { scale: 1.15, speed: 1.35, rotZ: -0.25 })
-          playColored('thunder', 0, -0.8, 0.6, [255, 248, 210], { scale: 1.35, speed: 1.2 })
-        } else if (kind === 'ignite' || kind === 'reroll') {
-          playColored('powerup', 0, -2.2, 0.3, pal.main, { scale: 1.32, speed: 1.25 })
-          playColored('magicLight', 0, -1.0, 0.2, pal.alt, { scale: 1.1, speed: 1.2 })
-          playColored('thunder', -2.2, -1.0, 0.2, pal.main, { scale: 1.05, speed: 1.35, rotZ: 0.2 })
-          playColored('thunder', 2.2, -1.0, 0.2, pal.alt, { scale: 1.05, speed: 1.35, rotZ: -0.2 })
-        } else {
-          // Fail discharge
-          playColored('magicDark', 0, -1.0, 0.4, [255, 92, 114], { scale: 1.35, speed: 1.15 })
-          playColored('thunder', -2.0, -0.8, 0.3, [255, 86, 108], { scale: 1.1, speed: 1.4, rotZ: 0.32 })
-          playColored('thunder', 2.0, -0.8, 0.3, [196, 86, 255], { scale: 1.1, speed: 1.4, rotZ: -0.32 })
-        }
-      }
-
-      const tick = (now: number) => {
-        if (disposed) return
-        rafId = window.requestAnimationFrame(tick)
-        if (document.hidden) {
-          lastTs = now
-          return
-        }
-
-        const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000))
-        lastTs = now
-
-        const curMode = modeRef.current
-        const pal = PALETTE_RGB[paletteRef.current]
-        const isCasting = curMode === 'casting'
-        const isCharged = curMode === 'charged' || isCasting
-        const isReady = curMode === 'ready' || isCharged
-
-        // Fire queued upgrade burst once effects are ready
-        if (queuedBurstRef.current && (loadedFlags.thunder || loadedFlags.powerup || loadedFlags.light)) {
-          const b = queuedBurstRef.current
-          queuedBurstRef.current = null
-          fireUpgradeBurst(b.kind)
-        }
-
-        // Continuous sparkling particle vortex behind the Lopputulos card
-        if (loadedFlags.sparks) {
-          if (!sparksHandle || !sparksHandle.exists) {
-            sparksHandle = playColored('sparks', 0, 0, -0.6, pal.main, {
-              scale: isCharged ? 1.18 : 0.96,
-              speed: isCasting ? 2.1 : isCharged ? 1.35 : 0.9,
-            })
-          } else {
-            sparksHandle.setAllColor(pal.main[0], pal.main[1], pal.main[2], 255)
-            sparksHandle.setSpeed(isCasting ? 2.2 : isCharged ? 1.35 : isReady ? 1.05 : 0.82)
-          }
-        }
-
-        // Periodic crackling Effekseer MagicThunder lightning strikes framing the Lopputulos card
-        thunderTimer -= dt
-        if (thunderTimer <= 0 && loadedFlags.thunder) {
-          burstSideToggle *= -1
-          const xOff = burstSideToggle * (2.3 + Math.random() * 1.45)
-          const yOff = -2.2 + Math.random() * 1.8
-          const rotZ = burstSideToggle * (0.12 + Math.random() * 0.28)
-          const col = Math.random() < 0.55 ? pal.main : pal.alt
-          playColored('thunder', xOff, yOff, -0.3, col, {
-            scale: isCasting ? 1.05 : isCharged ? 0.88 : 0.72,
-            speed: isCasting ? 1.85 : isCharged ? 1.45 : 1.18,
-            rotZ,
-            rotY: Math.random() * Math.PI * 2,
-          })
-          thunderTimer = isCasting
-            ? 0.2 + Math.random() * 0.16
-            : isCharged
-              ? 0.55 + Math.random() * 0.45
-              : isReady
-                ? 0.95 + Math.random() * 0.65
-                : 1.35 + Math.random() * 0.85
-        }
-
-        // Subtle periodic sparkling energy ring surge when charged or casting
-        ambientAuraTimer -= dt
-        if (ambientAuraTimer <= 0 && loadedFlags.powerup && isCharged) {
-          playColored('powerup', 0, -2.5, -0.8, pal.alt, {
-            scale: isCasting ? 1.15 : 0.95,
-            speed: isCasting ? 1.5 : 0.92,
-          })
-          ambientAuraTimer = isCasting ? 0.55 : 2.4
-        }
-
-        ctx.update(dt * 60.0)
-        gl.viewport(0, 0, canvas.width, canvas.height)
-        gl.clearColor(0, 0, 0, 0)
-        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
-        ctx.draw()
-      }
-
-      rafId = window.requestAnimationFrame(tick)
+    const vs = compileShader(gl, gl.VERTEX_SHADER, VERT_SRC)
+    const fs = compileShader(gl, gl.FRAGMENT_SHADER, FRAG_SRC)
+    if (!vs || !fs) return
+    const prog = gl.createProgram()
+    if (!prog) return
+    gl.attachShader(prog, vs)
+    gl.attachShader(prog, fs)
+    gl.linkProgram(prog)
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+      gl.deleteProgram(prog)
+      return
     }
 
-    void start()
+    const buf = gl.createBuffer()
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf)
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]), gl.STATIC_DRAW)
 
-    return () => {
-      disposed = true
-      if (rafId) window.cancelAnimationFrame(rafId)
-      if (efkCtx) {
-        try {
-          efkCtx.stopAll()
-          for (const ef of Object.values(loadedEffects)) {
-            efkCtx.releaseEffect(ef)
-          }
-          apiRef?.releaseContext(efkCtx)
-        } catch {
-          // ignore cleanup race
+    const aPos = gl.getAttribLocation(prog, 'aPos')
+    const uResolution = gl.getUniformLocation(prog, 'uResolution')
+    const uCardHalf = gl.getUniformLocation(prog, 'uCardHalf')
+    const uCornerR = gl.getUniformLocation(prog, 'uCornerR')
+    const uTime = gl.getUniformLocation(prog, 'uTime')
+    const uIntensity = gl.getUniformLocation(prog, 'uIntensity')
+    const uPrimary = gl.getUniformLocation(prog, 'uPrimary')
+    const uSecondary = gl.getUniformLocation(prog, 'uSecondary')
+    const uShadowTint = gl.getUniformLocation(prog, 'uShadowTint')
+    const uBurstAge = gl.getUniformLocation(prog, 'uBurstAge')
+    const uBurstType = gl.getUniformLocation(prog, 'uBurstType')
+
+    let rafId = 0
+    let startTs = performance.now()
+    let smoothIntensity = 0.2
+
+    const render = (now: number) => {
+      rafId = window.requestAnimationFrame(render)
+      if (document.hidden) return
+
+      const t = (now - startTs) * 0.001
+      const m = modeRef.current
+      const targetIntensity = m === 'casting' ? 1.65 : m === 'charged' ? 1.0 : m === 'ready' ? 0.55 : 0.25
+      smoothIntensity += (targetIntensity - smoothIntensity) * 0.08
+
+      const pal = PALETTES[paletteRef.current]
+
+      let burstAge = -1.0
+      let burstType = 0.0
+      const b = burstStateRef.current
+      if (b) {
+        const dur = b.kind === 'win' ? 1150 : 880
+        const age = (now - b.startMs) / dur
+        if (age >= 0 && age <= 1) {
+          burstAge = age
+          burstType = b.kind === 'fail' ? 2.0 : b.kind === 'win' ? 0.0 : 1.0
+        } else if (age > 1) {
+          burstStateRef.current = null
         }
       }
-      loadedEffects = {}
+
+      gl.viewport(0, 0, canvas.width, canvas.height)
+      gl.clearColor(0, 0, 0, 0)
+      gl.clear(gl.COLOR_BUFFER_BIT)
+
+      gl.useProgram(prog)
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf)
+      gl.enableVertexAttribArray(aPos)
+      gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0)
+
+      gl.uniform2f(uResolution, W, H)
+      gl.uniform2f(uCardHalf, cardHW, cardHH)
+      gl.uniform1f(uCornerR, cornerR)
+      gl.uniform1f(uTime, t)
+      gl.uniform1f(uIntensity, smoothIntensity)
+      gl.uniform3f(uPrimary, pal.primary[0], pal.primary[1], pal.primary[2])
+      gl.uniform3f(uSecondary, pal.secondary[0], pal.secondary[1], pal.secondary[2])
+      gl.uniform3f(uShadowTint, pal.shadow[0], pal.shadow[1], pal.shadow[2])
+      gl.uniform1f(uBurstAge, burstAge)
+      gl.uniform1f(uBurstType, burstType)
+
+      gl.drawArrays(gl.TRIANGLES, 0, 6)
+    }
+
+    rafId = window.requestAnimationFrame(render)
+    return () => {
+      window.cancelAnimationFrame(rafId)
+      gl.deleteBuffer(buf)
+      gl.deleteProgram(prog)
+      gl.deleteShader(vs)
+      gl.deleteShader(fs)
       try {
         gl.getExtension('WEBGL_lose_context')?.loseContext()
       } catch {
@@ -431,122 +375,11 @@ export function FusionLightningVfx({
     }
   }, [compact])
 
-  // 2) Crisp perimeter micro-lightning contour hugging the card border (enhances EffekseerForWebGL & acts as fallback)
-  useEffect(() => {
-    const canvas = accentCanvasRef.current
-    if (!canvas) return
-    const ctx = canvas.getContext('2d')
-    if (!ctx) return
-
-    const W = compact ? 520 : 640
-    const H = compact ? 560 : 700
-    const cx = W / 2
-    const cy = H / 2
-    const cardHW = compact ? 132 : 168
-    const cardHH = compact ? 186 : 236
-    const dpr = Math.min(2, window.devicePixelRatio || 1)
-    canvas.width = Math.round(W * dpr)
-    canvas.height = Math.round(H * dpr)
-
-    const bolts: AccentBolt[] = []
-    let cd = 0.14
-    let lastTs = performance.now()
-    let rafId = 0
-
-    const step = (now: number) => {
-      rafId = window.requestAnimationFrame(step)
-      if (document.hidden) {
-        lastTs = now
-        return
-      }
-      const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000))
-      lastTs = now
-
-      const curMode = modeRef.current
-      const pal = PALETTE_RGB[paletteRef.current]
-      const isCasting = curMode === 'casting'
-      const isCharged = curMode === 'charged' || isCasting
-
-      cd -= dt
-      if (cd <= 0) {
-        const t = Math.random()
-        const span = 0.1 + Math.random() * (isCharged ? 0.2 : 0.14)
-        const dir = Math.random() < 0.5 ? 1 : -1
-        const a = samplePerimeter(cx, cy, cardHW, cardHH, t, 3 + Math.random() * 12)
-        const b = samplePerimeter(cx, cy, cardHW, cardHH, t + span * dir, 5 + Math.random() * 16)
-        const pts = jaggedPath(a, b, isCharged ? 22 : 15, 4)
-        let fork: Vec2[] | null = null
-        if (Math.random() < (isCharged ? 0.65 : 0.35) && pts.length > 4) {
-          const mid = pts[Math.floor(pts.length * 0.5)]
-          const ang = Math.atan2(mid.y - cy, mid.x - cx) + (Math.random() - 0.5) * 0.9
-          const len = 34 + Math.random() * 48
-          fork = jaggedPath(mid, { x: mid.x + Math.cos(ang) * len, y: mid.y + Math.sin(ang) * len }, 11, 3)
-        }
-        bolts.push({
-          pts,
-          fork,
-          age: 0,
-          life: 0.16 + Math.random() * 0.16,
-          color: Math.random() < 0.55 ? pal.main : pal.alt,
-          width: isCharged ? 1.8 : 1.3,
-        })
-        cd = isCasting ? 0.06 : isCharged ? 0.14 + Math.random() * 0.12 : 0.26 + Math.random() * 0.22
-      }
-
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-      ctx.clearRect(0, 0, W, H)
-      ctx.globalCompositeOperation = 'lighter'
-      ctx.lineCap = 'round'
-      ctx.lineJoin = 'round'
-
-      const drawSeg = (pts: Vec2[], col: Rgb, w: number, a: number) => {
-        if (pts.length < 2) return
-        const trace = () => {
-          ctx.beginPath()
-          ctx.moveTo(pts[0].x, pts[0].y)
-          for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y)
-          ctx.stroke()
-        }
-        ctx.strokeStyle = `rgba(${col[0]},${col[1]},${col[2]},${(a * 0.28).toFixed(3)})`
-        ctx.lineWidth = w * 4.8
-        trace()
-        ctx.strokeStyle = `rgba(${col[0]},${col[1]},${col[2]},${(a * 0.68).toFixed(3)})`
-        ctx.lineWidth = w * 1.9
-        trace()
-        ctx.strokeStyle = `rgba(255,255,255,${Math.min(1, a * 0.95).toFixed(3)})`
-        ctx.lineWidth = Math.max(0.7, w * 0.7)
-        trace()
-      }
-
-      for (let i = bolts.length - 1; i >= 0; i--) {
-        const b = bolts[i]
-        b.age += dt
-        if (b.age >= b.life) {
-          bolts.splice(i, 1)
-          continue
-        }
-        const a = Math.pow(1 - b.age / b.life, 1.35)
-        drawSeg(b.pts, b.color, b.width, a)
-        if (b.fork) drawSeg(b.fork, b.color, b.width * 0.65, a * 0.8)
-      }
-    }
-
-    rafId = window.requestAnimationFrame(step)
-    return () => window.cancelAnimationFrame(rafId)
-  }, [compact])
-
   return (
-    <>
-      <canvas
-        ref={accentCanvasRef}
-        className={`wv2-effekseer-vfx is-back ${compact ? 'is-compact' : ''}`}
-        aria-hidden="true"
-      />
-      <canvas
-        ref={webglCanvasRef}
-        className={`wv2-effekseer-vfx wv2-effekseer-webgl ${burstElevated ? 'is-front' : 'is-back'} ${compact ? 'is-compact' : ''}`}
-        aria-hidden="true"
-      />
-    </>
+    <canvas
+      ref={canvasRef}
+      className={`wv2-border-shader ${compact ? 'is-compact' : ''}`}
+      aria-hidden="true"
+    />
   )
 }

@@ -3360,29 +3360,30 @@
   box-shadow: 0 8px 22px rgba(0, 0, 0, 0.48);
 }
 
-/* EffekseerForWebGL (WebGL + WASM) lightning, sparkle & upgrade detonation canvases behind/around Lopputulos */
-.wv2-effekseer-vfx {
+/* WebGL GLSL Card-Edge Electricity + Mystical Shadow Shader around Lopputulos */
+.wv2-border-shader {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 640px;
-  height: 700px;
+  width: 520px;
+  height: 656px;
   transform: translate(-50%, -50%);
   pointer-events: none;
-  mix-blend-mode: screen;
-}
-
-.wv2-effekseer-vfx.is-compact {
-  width: 520px;
-  height: 560px;
-}
-
-.wv2-effekseer-vfx.is-back {
   z-index: 1;
 }
 
-.wv2-effekseer-vfx.is-front {
-  z-index: 5;
+.wv2-border-shader.is-compact {
+  width: 430px;
+  height: 520px;
+}
+
+/* WebGL GLSL Flowing Fluid-Energy Glow Shader along Pohjakortti & Uhrikortti -> Lopputulos arrows */
+.wv2-arrow-flow-canvas {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  mix-blend-mode: screen;
+  z-index: 3;
 }
 
 .wv2-forging-core,

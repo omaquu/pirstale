@@ -5807,7 +5807,7 @@ export function createWorkshopEngine({
       if (kind === 'awaken') {
         const item = allConsumables.find((entry) => entry.id === input?.itemId)
         if (!item || !hasHiddenStats(item, catalogRules)) {
-          return { status: 400, body: { error: 'Tällä kortilla ei ole herätettäviä piilostatseja.' } }
+          return { status: 400, body: { error: 'Tätä korttia ei voi päivittää.' } }
         }
         const rules = gearAwakenRules(item, false)
         const owned = Number(profile.gearStock?.[item.id] ?? 0)
@@ -5863,7 +5863,7 @@ export function createWorkshopEngine({
         }, {
           category: 'shop',
           icon: succeeded ? '✨' : '💨',
-          title: succeeded ? `Piilostatsi herätetty: ${item.label}` : `Piilostatsin herätys epäonnistui: ${item.label}`,
+          title: succeeded ? `Kortti päivitetty: ${item.label}` : `Kortin päivitys epäonnistui: ${item.label}`,
           detail: succeeded
             ? `${statSummary} (${mintedCard.qualityPct} % · ${chance} % mahd.)`
             : `Uhrikortit (${rules.sacrificeCopies} kpl) ja ${formatCentsFi(costCents)} kuluivat (${chance} % mahd.)`,
@@ -5888,10 +5888,10 @@ export function createWorkshopEngine({
       const target = existingAw.find((entry) => entry.id === input?.awakenedId)
       const item = target ? allConsumables.find((entry) => entry.id === target.itemId) : null
       if (!target || !item) {
-        return { status: 409, body: { error: 'Herätettyä korttia ei löytynyt.' } }
+        return { status: 409, body: { error: 'Päivitettyä korttia ei löytynyt.' } }
       }
       if (target.isMaxed) {
-        return { status: 409, body: { error: 'Tämän kortin kaikki piilostatsit ovat jo maksimissa!' } }
+        return { status: 409, body: { error: 'Tämän kortin kaikki ominaisuudet ovat jo maksimissa!' } }
       }
       const rules = gearAwakenRules(item, true)
       const owned = Number(profile.gearStock?.[item.id] ?? 0)
@@ -5941,10 +5941,10 @@ export function createWorkshopEngine({
         category: 'shop',
         icon: didImprove ? '🌟' : succeeded ? '🎲' : '💨',
         title: didImprove
-          ? `Piilostatsia parannettu: ${item.label}`
+          ? `Korttia parannettu: ${item.label}`
           : succeeded
-            ? `Piilostatsi heitetty uudelleen: ${item.label}`
-            : `Piilostatsin uudelleenheitto epäonnistui: ${item.label}`,
+            ? `Kortti heitetty uudelleen: ${item.label}`
+            : `Kortin parannus epäonnistui: ${item.label}`,
         detail: succeeded
           ? `${statSummary} (${updatedCard.qualityPct} % · ${chance} % mahd.)`
           : `Kortti säilyi ennallaan, ${rules.sacrificeCopies} uhrattua kopiota ja ${formatCentsFi(costCents)} kuluivat.`,

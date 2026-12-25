@@ -3256,6 +3256,124 @@
   text-align: center;
 }
 
+/* Unified Fusion Altar: empty Pohjakortti, gear cards inside forge slots, lore clue & outcome banner */
+.wv2-input-card.is-base.is-empty-base {
+  border-style: dashed;
+  border-color: rgba(126, 224, 255, 0.52);
+}
+
+.wv2-input-card.is-base.is-drop-hover {
+  border-color: #9beeff;
+  box-shadow: 0 0 28px rgba(108, 224, 255, 0.55);
+  transform: scale(1.03);
+}
+
+.wv2-forge-gear-card {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.wv2-forge-gear-result-face {
+  width: clamp(230px, 20vw, 290px);
+  aspect-ratio: 3 / 4.25;
+  display: block;
+}
+
+.wv2-result-empty-placeholder {
+  width: clamp(240px, 21vw, 300px);
+  min-height: 350px;
+  padding: 26px 22px;
+  box-sizing: border-box;
+  border-radius: 18px;
+  border: 1.5px dashed rgba(244, 202, 108, 0.45);
+  background: radial-gradient(ellipse 90% 80% at 50% 30%, rgba(36, 24, 58, 0.72), rgba(14, 10, 24, 0.86));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  text-align: center;
+  color: #e9dcf8;
+  box-shadow: inset 0 0 28px rgba(244, 202, 108, 0.08), 0 18px 40px rgba(0, 0, 0, 0.65);
+}
+
+.wv2-result-empty-sigil {
+  font-size: 34px;
+  color: #f6ce74;
+  text-shadow: 0 0 18px rgba(246, 206, 116, 0.55);
+}
+
+.wv2-result-empty-placeholder strong {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 17px;
+  color: #ffe6a6;
+}
+
+.wv2-result-empty-placeholder p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.48;
+  color: #d8caee;
+}
+
+.wv2-result-empty-placeholder small {
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: #bfb0d8;
+  opacity: 0.88;
+}
+
+.wv2-gear-specs-panel {
+  max-width: 440px;
+}
+
+.wv2-gear-lore-clue {
+  margin: 4px 0 2px;
+  padding: 6px 10px;
+  border-left: 2.5px solid rgba(246, 204, 108, 0.65);
+  background: rgba(255, 224, 148, 0.06);
+  border-radius: 0 8px 8px 0;
+  font-style: italic;
+  font-size: 12.5px;
+  color: #f4e4bf;
+  text-align: left;
+}
+
+.wv2-gear-outcome {
+  width: 100%;
+  max-width: 440px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(116, 232, 168, 0.58);
+  background: rgba(24, 78, 52, 0.45);
+  color: #e4ffee;
+  text-align: center;
+  font-size: 12.5px;
+}
+
+.wv2-gear-outcome.is-down {
+  border-color: rgba(246, 204, 108, 0.58);
+  background: rgba(92, 62, 18, 0.48);
+  color: #fff2cc;
+}
+
+.wv2-gear-outcome.is-fail {
+  border-color: rgba(244, 114, 114, 0.6);
+  background: rgba(112, 24, 34, 0.48);
+  color: #ffd6d6;
+}
+
+.wv2-gear-outcome small {
+  color: inherit;
+  opacity: 0.92;
+  font-size: 12px;
+}
+
 @media (max-width: 1200px) {
   .wv2-grid,
   .wv2-grid.is-fusion-focus {

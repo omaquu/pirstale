@@ -197,7 +197,7 @@ function CardEditor({ entry, rules, revision, canEdit, busy, onSave }: {
           <legend>Kortin statsit (oletusarvot)</legend>
           <p>
             Kentissä näkyvät kortin oikeat nykyiset arvot. Tallennetut muutokset päivittyvät suoraan oletukseksi kaikkiin kortteihin
-            {entry.item.kind !== 'hero' ? ' (piilostatsien maksimit päivittyvät samalla Korttipajan herätykseen).' : '.'}
+            {entry.item.kind !== 'hero' ? ' (lukittujen ominaisuuksien maksimit päivittyvät samalla Korttipajan päivitykseen).' : '.'}
           </p>
           <div className="admin-rule-fields admin-stat-inputs">
             {catalogCardFields.map(field => {

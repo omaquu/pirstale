@@ -1,6 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { assembleCard, elements, type AwakenedGearCard, type Card, type PracticeTable } from '../cards/card'
-import { GearAwakeningForge } from './GearAwakeningForge'
+import { assembleCard, elements, type AwakenedGearCard, type Card, type HiddenStatValues, type PracticeTable } from '../cards/card'
 import { faceSize, type CardStatDeltas } from '../cards/face'
 import { paintCardBack } from '../overlay/textures'
 import {
@@ -12,6 +11,8 @@ import {
   formatUpgradeCountdown,
   formatUpgradeDuration,
   freshCondition,
+  gearAwakenRules,
+  gearHiddenQuality,
   GOLD_REPAIR_PER_USE,
   hasHiddenStats,
   heroPowerScore,
@@ -26,6 +27,7 @@ import {
   readDraft,
   slotLabels,
   slots,
+  starterDraft,
   upgradeChanceRange,
   upgradeDurationMs,
   upgradeSlotCostCoins,
@@ -146,11 +148,11 @@ function buildSpecialBadges(draft: Draft): { badges: SpecialBadge[]; power: numb
   // Weapon awakened stats & perks
   if (weapon) {
     const awW = awMods.weapon
-    if (awW?.dodge) dodgeSources.push(`Herätetty ${weapon.label} +${awW.dodge} %`)
-    if (awW?.doubleAttack) doubleSources.push(`Herätetty ${weapon.label} +${awW.doubleAttack} %`)
-    if (awW?.lootLuck) lootSources.push(`Herätetty ${weapon.label} +${awW.lootLuck} %`)
-    if (awW?.rarityFind) raritySources.push(`Herätetty ${weapon.label} +${awW.rarityFind} %`)
-    if (awW?.shieldGrant) startShieldSources.push(`Herätetty ${weapon.label} +${awW.shieldGrant}`)
+    if (awW?.dodge) dodgeSources.push(`Päivitetty ${weapon.label} +${awW.dodge} %`)
+    if (awW?.doubleAttack) doubleSources.push(`Päivitetty ${weapon.label} +${awW.doubleAttack} %`)
+    if (awW?.lootLuck) lootSources.push(`Päivitetty ${weapon.label} +${awW.lootLuck} %`)
+    if (awW?.rarityFind) raritySources.push(`Päivitetty ${weapon.label} +${awW.rarityFind} %`)
+    if (awW?.shieldGrant) startShieldSources.push(`Päivitetty ${weapon.label} +${awW.shieldGrant}`)
     if (weapon.speed < 0) {
       speedDebuffTotal += weapon.speed
       speedDebuffSources.push(`${weapon.label} ${weapon.speed}`)
@@ -187,11 +189,11 @@ function buildSpecialBadges(draft: Draft): { badges: SpecialBadge[]; power: numb
   // Equipment awakened stats, built-in heavy armor penalties & rarity perks
   for (const { slot, item } of equippedParts) {
     const awS = awMods[slot]
-    if (awS?.dodge) dodgeSources.push(`Herätetty ${item.label} +${awS.dodge} %`)
-    if (awS?.doubleAttack) doubleSources.push(`Herätetty ${item.label} +${awS.doubleAttack} %`)
-    if (awS?.lootLuck) lootSources.push(`Herätetty ${item.label} +${awS.lootLuck} %`)
-    if (awS?.rarityFind) raritySources.push(`Herätetty ${item.label} +${awS.rarityFind} %`)
-    if (awS?.shieldGrant) startShieldSources.push(`Herätetty ${item.label} +${awS.shieldGrant}`)
+    if (awS?.dodge) dodgeSources.push(`Päivitetty ${item.label} +${awS.dodge} %`)
+    if (awS?.doubleAttack) doubleSources.push(`Päivitetty ${item.label} +${awS.doubleAttack} %`)
+    if (awS?.lootLuck) lootSources.push(`Päivitetty ${item.label} +${awS.lootLuck} %`)
+    if (awS?.rarityFind) raritySources.push(`Päivitetty ${item.label} +${awS.rarityFind} %`)
+    if (awS?.shieldGrant) startShieldSources.push(`Päivitetty ${item.label} +${awS.shieldGrant}`)
     if (slot === 'clothing' && item.id === 'armor') {
       speedDebuffTotal -= 2
       speedDebuffSources.push(`${item.label} −2`)
@@ -443,11 +445,29 @@ function HeroSpecialsBar({ draft, maxWidth }: { draft: Draft; maxWidth?: number 
   )
 }
 
-type SubTab = 'workshop' | 'fusion' | 'awaken' | 'collection'
+type SubTab = 'workshop' | 'fusion' | 'collection'
 type CatalogFilter = 'all' | 'heroes' | 'weapons' | 'gear'
 type SlotFilter = 'all' | 'weapon' | (typeof slots)[number]
 type SortMode = 'default' | 'power' | 'rarity' | 'name' | 'uses'
 type GroupSortMode = 'power' | 'upgrade' | 'hp' | 'attack' | 'shield' | 'heal'
+
+type FusionBase =
+  | { kind: 'hero'; heroId: string }
+  | { kind: 'gear_raw'; itemId: string }
+  | { kind: 'gear_awakened'; awakenedId: string }
+  | null
+
+type GearForgeOutcome = {
+  kind: 'awaken' | 'reroll'
+  succeeded: boolean
+  itemId: string
+  itemLabel: string
+  chance: number
+  cost: number
+  copiesConsumed: number
+  prevStats?: HiddenStatValues
+  card: AwakenedGearCard | null
+}
 
 type UpgradeOutcome = {
   succeeded: boolean
@@ -487,10 +507,12 @@ export default function WorkshopV2({
   const [sortBy, setSortBy] = useState<SortMode>('default')
   const [groupModal, setGroupModal] = useState<{ name: string; tier: number } | null>(null)
   const [groupSortBy, setGroupSortBy] = useState<GroupSortMode>('power')
+  const [fusionBase, setFusionBase] = useState<FusionBase>(null)
   const [sacrificeId, setSacrificeId] = useState<string>('')
+  const [gearSacrificeReady, setGearSacrificeReady] = useState<boolean>(false)
+  const [gearOutcome, setGearOutcome] = useState<GearForgeOutcome | null>(null)
   const [pendingEquip, setPendingEquip] = useState<EquipmentItem | null>(null)
   const [pendingAwakened, setPendingAwakened] = useState<AwakenedGearCard | null>(null)
-  const [awakenInitialItemId, setAwakenInitialItemId] = useState<string | null>(null)
   const [inspectHeroId, setInspectHeroId] = useState<string | null>(null)
   const [dragFavIndex, setDragFavIndex] = useState<number | null>(null)
   const [dragOverFavIndex, setDragOverFavIndex] = useState<number | null>(null)
@@ -498,6 +520,7 @@ export default function WorkshopV2({
   const [fusionTick, setFusionTick] = useState(0)
   const [status, setStatus] = useState('')
   const [lastUpgrade, setLastUpgrade] = useState<UpgradeOutcome | null>(null)
+  const [dragOverBase, setDragOverBase] = useState(false)
   const [dragOverSac, setDragOverSac] = useState(false)
   const [forgeNow, setForgeNow] = useState(() => Date.now())
   const [trashingTorn, setTrashingTorn] = useState(false)
@@ -568,6 +591,24 @@ export default function WorkshopV2({
     () => (activeDraft ? assembleCard(activeDraft, activeCondition) : null),
     [activeDraft, activeCondition],
   )
+  const fallbackBackCard = useMemo(() => assembleCard(starterDraft, freshCondition), [])
+
+  const openFusionEmpty = () => {
+    setFusionBase(null)
+    setSacrificeId('')
+    setGearSacrificeReady(false)
+    setGearOutcome(null)
+    setLastUpgrade(null)
+    setSubTab('fusion')
+  }
+
+  const placeFusionBase = (next: FusionBase) => {
+    setFusionBase(next)
+    setSacrificeId('')
+    setGearSacrificeReady(false)
+    setGearOutcome(null)
+    setLastUpgrade(null)
+  }
 
   // Measure exact pixel anchor points from Base & Sacrifice right edges directly into Result card left edge!
   useLayoutEffect(() => {
@@ -615,7 +656,7 @@ export default function WorkshopV2({
       ro.disconnect()
       window.removeEventListener('resize', measure)
     }
-  }, [subTab, activeHeroId, sacrificeId, pendingUpgrade])
+  }, [subTab, fusionBase, sacrificeId, gearSacrificeReady, pendingUpgrade])
 
   const [favoriteIds, setFavoriteIds] = useState<string[]>(() => loadCollection().favorites ?? [])
   useEffect(() => {
@@ -628,18 +669,67 @@ export default function WorkshopV2({
     }
   }, [])
 
-  // Matching duplicate heroes eligible as sacrifice for upgrading activeRow
+  // Only free (non-binder) inventory stock!
+  const gearStock = state?.gearStock ?? {}
+  const awakenedGearList = state?.awakenedGear ?? []
+
+  // Hero fusion state — driven strictly by what the player placed in Pohjakortti (fusionBase), NEVER auto-filled!
+  const fusionHeroRow = fusionBase?.kind === 'hero'
+    ? heroes.find((h) => h.hero.id === fusionBase.heroId) ?? null
+    : null
+  const fusionHeroDraft = fusionHeroRow?.draft ?? null
+  const fusionHeroCondition = fusionHeroRow?.condition ?? freshCondition
+  const fusionHeroCard = useMemo(
+    () => (fusionHeroDraft ? assembleCard(fusionHeroDraft, fusionHeroCondition) : null),
+    [fusionHeroDraft, fusionHeroCondition],
+  )
+
+  // Gear fusion state — driven strictly by what the player placed in Pohjakortti (gear_raw or gear_awakened)
+  const isGearReroll = fusionBase?.kind === 'gear_awakened'
+  const gearBaseAw = fusionBase?.kind === 'gear_awakened'
+    ? awakenedGearList.find((a) => a.id === fusionBase.awakenedId) ?? null
+    : null
+  const gearBaseItem = fusionBase?.kind === 'gear_raw'
+    ? allConsumables.find((c) => c.id === fusionBase.itemId) ?? null
+    : gearBaseAw
+      ? allConsumables.find((c) => c.id === gearBaseAw.itemId) ?? null
+      : null
+  const gearRules = gearBaseItem ? gearAwakenRules(gearBaseItem, isGearReroll) : null
+  const gearHiddenSpecs = gearBaseItem ? itemHiddenStatSpec(gearBaseItem) : []
+  const gearOwned = gearBaseItem ? (gearStock[gearBaseItem.id] ?? 0) : 0
+  const gearSacNeeded = gearRules ? gearRules.sacrificeCopies : 0
+  const gearAvailableSac = isGearReroll ? gearOwned : Math.max(0, gearOwned - 1)
+  const gearHasEnoughCopies = gearAvailableSac >= gearSacNeeded
+  const gearSacFilled = Boolean(gearBaseItem && gearRules && (gearSacNeeded === 0 || (gearSacrificeReady && gearHasEnoughCopies)))
+  const gearCanForge = Boolean(gearBaseItem && gearRules && !(gearBaseAw?.isMaxed))
+
+  // Clear fusionBase if the placed card no longer exists in inventory
+  useEffect(() => {
+    if (!fusionBase) return
+    if (fusionBase.kind === 'hero' && !heroes.some((h) => h.hero.id === fusionBase.heroId)) {
+      setFusionBase(null)
+      setSacrificeId('')
+    } else if (fusionBase.kind === 'gear_raw' && (gearStock[fusionBase.itemId] ?? 0) <= 0) {
+      setFusionBase(null)
+      setGearSacrificeReady(false)
+    } else if (fusionBase.kind === 'gear_awakened' && !awakenedGearList.some((a) => a.id === fusionBase.awakenedId)) {
+      setFusionBase(null)
+      setGearSacrificeReady(false)
+    }
+  }, [fusionBase, heroes, gearStock, awakenedGearList])
+
+  // Matching duplicate heroes eligible as sacrifice for upgrading fusionHeroRow
   const upgradeCandidates = useMemo(() => {
-    if (!activeRow) return []
+    if (!fusionHeroRow) return []
     return heroes.filter(
       (h) =>
-        h.hero.id !== activeRow.hero.id
-        && h.hero.tier === activeRow.hero.tier
-        && h.hero.name === activeRow.hero.name,
+        h.hero.id !== fusionHeroRow.hero.id
+        && h.hero.tier === fusionHeroRow.hero.tier
+        && h.hero.name === fusionHeroRow.hero.name,
     )
-  }, [heroes, activeRow])
+  }, [heroes, fusionHeroRow])
 
-  // Clear invalid sacrifice selection if active hero or candidates changed
+  // Clear invalid sacrifice selection if base hero or candidates changed
   useEffect(() => {
     if (sacrificeId && !upgradeCandidates.some((c) => c.hero.id === sacrificeId)) {
       setSacrificeId('')
@@ -648,21 +738,30 @@ export default function WorkshopV2({
 
   const selectedSacrifice = upgradeCandidates.find((c) => c.hero.id === sacrificeId) ?? null
 
+  // Active hero upgrade metadata (used in Korttipaja tab)
   const baseTier = Number(activeRow?.hero.tier ?? 0)
   const curUpgradeLevel = activeRow ? heroUpgradeLevel(activeRow.hero) : 0
   const maxUpgradeLevel = maxUpgradeLevelForTier(baseTier)
   const canUpgradeMore = Boolean(activeRow && curUpgradeLevel < maxUpgradeLevel)
-  const nextUpgradeStep = curUpgradeLevel + 1
+
+  // Fusion altar hero upgrade metadata (used in Yhdistäminen tab)
+  const fusionBaseTier = Number(fusionHeroRow?.hero.tier ?? 0)
+  const fusionCurUpgradeLevel = fusionHeroRow ? heroUpgradeLevel(fusionHeroRow.hero) : 0
+  const fusionMaxUpgradeLevel = maxUpgradeLevelForTier(fusionBaseTier)
+  const fusionCanUpgradeMore = Boolean(fusionHeroRow && fusionCurUpgradeLevel < fusionMaxUpgradeLevel)
+  const nextUpgradeStep = fusionCurUpgradeLevel + 1
   const craftingRules = state?.rules?.crafting ?? null
   const upgradeCost = upgradeSlotCostCoins(nextUpgradeStep, craftingRules)
-  const chanceRange = canUpgradeMore ? upgradeChanceRange(baseTier, nextUpgradeStep, craftingRules) : { base: 0, min: 0, max: 0, spread: 0 }
-  const statRanges = activeRow && canUpgradeMore ? upgradeStatRangesFor(activeRow.hero, selectedSacrifice?.hero ?? null) : null
+  const heroChanceRange = fusionCanUpgradeMore ? upgradeChanceRange(fusionBaseTier, nextUpgradeStep, craftingRules) : { base: 0, min: 0, max: 0, spread: 0 }
+  const chanceRange = gearCanForge && gearRules
+    ? { base: gearRules.baseChance, min: gearRules.minChance, max: gearRules.maxChance, spread: gearRules.spread }
+    : heroChanceRange
+  const hasActiveForgeGauge = Boolean(!pendingUpgrade && (fusionCanUpgradeMore || gearCanForge))
+  const statRanges = fusionHeroRow && fusionCanUpgradeMore ? upgradeStatRangesFor(fusionHeroRow.hero, selectedSacrifice?.hero ?? null) : null
 
-  // Variable-speed dynamic timing bar with elastic edge-snap:
-  // Drifts organically across the gold middle zone; darts briskly into BOTH the best green max AND worst red min
-  // (making both perfect max and terrible min harder to catch!), while moving the glowing star smoothly at 60fps!
+  // Variable-speed dynamic timing bar with elastic edge-snap (shared for BOTH hero fusion & gear Päivitä/Paranna!)
   useEffect(() => {
-    if (subTab !== 'fusion' || !canUpgradeMore || pendingUpgrade) return
+    if (subTab !== 'fusion' || !hasActiveForgeGauge || pendingUpgrade) return
     const { base, min, max, spread } = chanceRange
     const applyBarDom = (norm: number) => {
       const clamped = Math.max(0, Math.min(1, norm))
@@ -771,21 +870,21 @@ export default function WorkshopV2({
 
     raf = window.requestAnimationFrame(tick)
     return () => window.cancelAnimationFrame(raf)
-  }, [subTab, canUpgradeMore, pendingUpgrade, chanceRange.base, chanceRange.min, chanceRange.max, chanceRange.spread, rollReveal])
+  }, [subTab, hasActiveForgeGauge, pendingUpgrade, chanceRange.base, chanceRange.min, chanceRange.max, chanceRange.spread, rollReveal])
   const upgradeDuration = upgradeDurationMs(nextUpgradeStep, craftingRules)
-  const nextSlotKey = activeRow ? nextUnlockedSlotFor(activeRow.hero) : null
+  const nextSlotKey = fusionHeroRow ? nextUnlockedSlotFor(fusionHeroRow.hero) : null
   const nextSlotLabel = nextSlotKey ? slotLabels[nextSlotKey] : null
 
   // Build live preview of upgraded result card (+1 level, same rarity!)
   const upgradedPreviewDraft = useMemo<Draft | null>(() => {
-    if (!activeDraft || !activeRow || !canUpgradeMore) return null
-    const nextHero = { ...activeRow.hero, upgradeLevel: nextUpgradeStep }
-    return { ...activeDraft, hero: nextHero }
-  }, [activeDraft, activeRow, canUpgradeMore, nextUpgradeStep])
+    if (!fusionHeroDraft || !fusionHeroRow || !fusionCanUpgradeMore) return null
+    const nextHero = { ...fusionHeroRow.hero, upgradeLevel: nextUpgradeStep }
+    return { ...fusionHeroDraft, hero: nextHero }
+  }, [fusionHeroDraft, fusionHeroRow, fusionCanUpgradeMore, nextUpgradeStep])
 
   const upgradedPreviewCard = useMemo(
-    () => (upgradedPreviewDraft ? assembleCard(upgradedPreviewDraft, activeCondition) : null),
-    [upgradedPreviewDraft, activeCondition],
+    () => (upgradedPreviewDraft ? assembleCard(upgradedPreviewDraft, fusionHeroCondition) : null),
+    [upgradedPreviewDraft, fusionHeroCondition],
   )
 
   const upgradedPreviewDeltas = useMemo<CardStatDeltas | undefined>(() => {
@@ -813,8 +912,6 @@ export default function WorkshopV2({
   const needsRepair = Boolean(activeCard && !activeCard.condition.infinite && spent > 0 && !inRepairShop)
   const fullRepairCost = +(spent * GOLD_REPAIR_PER_USE).toFixed(2)
 
-  // Only free (non-binder) inventory stock!
-  const gearStock = state?.gearStock ?? {}
   const freeWeapons = useMemo(() => weaponCards.filter((w) => (gearStock[w.id] ?? 0) > 0), [gearStock])
   const freeGear = useMemo(() => collection.filter((g) => (gearStock[g.id] ?? 0) > 0), [gearStock])
 
@@ -1090,7 +1187,7 @@ export default function WorkshopV2({
   }
 
   async function runUpgrade() {
-    if (busy || !connected || !activeRow || !selectedSacrifice || !canUpgradeMore || pendingUpgrade) return
+    if (busy || !connected || !fusionHeroRow || !selectedSacrifice || !fusionCanUpgradeMore || pendingUpgrade) return
     if (balance < upgradeCost) {
       setStatus(`Kultaa ei ole riittävästi (vaatii ${upgradeCost} kultaa).`)
       return
@@ -1107,7 +1204,7 @@ export default function WorkshopV2({
     try {
       const res = await apiPost('?upgrade_hero=1', {
         profile: save.profile,
-        targetId: activeRow.hero.id,
+        targetId: fusionHeroRow.hero.id,
         sacrificeId: selectedSacrifice.hero.id,
         lockedChance: clickedChance,
       })
@@ -1119,11 +1216,52 @@ export default function WorkshopV2({
       onStateChange(res)
       setSacrificeId('')
       setForgeNow(Date.now())
-      setStatus(`⏳ Taonta aloitettu (${confirmedChance}%)! ${activeRow.hero.name} +${nextUpgradeStep} valmistuu ajassa ${formatUpgradeDuration(upgradeDuration)}.`)
+      setStatus(`⏳ Taonta aloitettu (${confirmedChance}%)! ${fusionHeroRow.hero.name} +${nextUpgradeStep} valmistuu ajassa ${formatUpgradeDuration(upgradeDuration)}.`)
       window.dispatchEvent(new Event('pirstale:inventory'))
     } catch (err) {
       setRollReveal(null)
       setStatus(err instanceof Error ? err.message : 'Korttien yhdistäminen epäonnistui.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function runGearForge() {
+    if (busy || !connected || !gearBaseItem || !gearRules || !gearCanForge || !gearSacFilled) return
+    if (balance + 1e-6 < gearRules.costCoins) {
+      setStatus(`Kultaa ei ole riittävästi (vaatii ${gearRules.costCoins.toFixed(2).replace('.', ',')} kultaa).`)
+      return
+    }
+    const clickedChance = Math.max(
+      gearRules.minChance,
+      Math.min(gearRules.maxChance, Math.round(liveGaugeRef.current || gearRules.baseChance)),
+    )
+    setBusy(true)
+    setStatus('')
+    setGearOutcome(null)
+    setRollReveal({ base: gearRules.baseChance, locked: true, finalChance: clickedChance })
+    setLiveGaugePct(clickedChance)
+    try {
+      const payload = isGearReroll
+        ? { profile: save.profile, kind: 'reroll', awakenedId: gearBaseAw?.id, lockedChance: clickedChance }
+        : { profile: save.profile, kind: 'awaken', itemId: gearBaseItem.id, lockedChance: clickedChance }
+      const res = await apiPost('?awaken_gear=1', payload) as PracticeTable & { awakenResult?: GearForgeOutcome }
+      await new Promise((r) => window.setTimeout(r, 750))
+      setRollReveal(null)
+      onStateChange(res)
+      setGearSacrificeReady(false)
+      if (res.awakenResult) {
+        setGearOutcome(res.awakenResult)
+        if (res.awakenResult.succeeded && res.awakenResult.card) {
+          // Keep the newly upgraded/improved loose gear card in Pohjakortti — NEVER auto-equip onto any hero!
+          setFusionBase({ kind: 'gear_awakened', awakenedId: res.awakenResult.card.id })
+          setFusionTick((v) => v + 1)
+        }
+      }
+      window.dispatchEvent(new Event('pirstale:inventory'))
+    } catch (err) {
+      setRollReveal(null)
+      setStatus(err instanceof Error ? err.message : 'Kortin päivitys epäonnistui.')
     } finally {
       setBusy(false)
     }
@@ -1251,7 +1389,7 @@ export default function WorkshopV2({
       setPendingEquip(null)
       setPendingAwakened(null)
       setFusionTick((v) => v + 1)
-      setStatus(`✨ ${awakenedCard ? `Herätetty ${item.label}` : item.label} kiinnitetty korttiin ${activeCard?.name ?? ''}!`)
+      setStatus(`✨ ${awakenedCard ? `Päivitetty ${item.label}` : item.label} kiinnitetty korttiin ${activeCard?.name ?? ''}!`)
       window.dispatchEvent(new Event('pirstale:inventory'))
     } catch (err) {
       setStatus(err instanceof Error ? err.message : 'Kortin kiinnitys epäonnistui.')
@@ -1343,7 +1481,7 @@ export default function WorkshopV2({
     return { coreRows, specialRows, roleChanged, synergyChanged, guaranteedCritChange }
   }, [pendingEquip, pendingAwakened, activeDraft])
 
-  const tierInfo = tiers[baseTier] ?? tiers[0]
+  const fusionTierInfo = tiers[fusionBaseTier] ?? tiers[0]
   const activeIsFav = Boolean(activeHeroId && favoriteIds.includes(activeHeroId))
   const favoriteHeroRows = useMemo(
     () => favoriteIds.map((id) => heroes.find((h) => h.hero.id === id)).filter((r): r is NonNullable<typeof r> => Boolean(r)),
@@ -1381,18 +1519,15 @@ export default function WorkshopV2({
         <div className="wv2-brand">
           <strong>Pirstale</strong>
           <span>·</span>
-          <em>{subTab === 'fusion' ? 'Yhdistäminen' : subTab === 'awaken' ? 'Piilostatsit' : subTab === 'collection' ? 'Kokoelma' : 'Korttipaja'}</em>
+          <em>{subTab === 'fusion' ? 'Yhdistäminen' : subTab === 'collection' ? 'Kokoelma' : 'Korttipaja'}</em>
         </div>
 
         <nav className="wv2-subtabs" role="tablist" aria-label="Korttipajan näkymä">
           <button type="button" role="tab" aria-selected={subTab === 'workshop'} className={subTab === 'workshop' ? 'is-active' : ''} onClick={() => setSubTab('workshop')}>
             ⚔ Korttipaja
           </button>
-          <button type="button" role="tab" aria-selected={subTab === 'fusion'} className={subTab === 'fusion' ? 'is-active' : ''} onClick={() => setSubTab('fusion')}>
+          <button type="button" role="tab" aria-selected={subTab === 'fusion'} className={subTab === 'fusion' ? 'is-active' : ''} onClick={openFusionEmpty}>
             ✦ Yhdistäminen{pendingUpgrade ? (pendingReady ? ' ✨' : ' ⏳') : ''}
-          </button>
-          <button type="button" role="tab" aria-selected={subTab === 'awaken'} className={subTab === 'awaken' ? 'is-active' : ''} onClick={() => setSubTab('awaken')}>
-            ✨ Piilostatsit{(state?.awakenedGear?.length ?? 0) > 0 ? ` (${state?.awakenedGear?.length})` : ''}
           </button>
           <button type="button" role="tab" aria-selected={subTab === 'collection'} className={subTab === 'collection' ? 'is-active' : ''} onClick={() => setSubTab('collection')}>
             ★ Kokoelma ({heroes.length})
@@ -1415,19 +1550,6 @@ export default function WorkshopV2({
           <h3>Kirjaudu sisään avataksesi Korttipajan</h3>
           <p>Kirjaudu Twitch- tai Kick-tilillä oikeasta yläkulmasta päivittääksesi ja varustaaksesi korttejasi.</p>
         </div>
-      ) : subTab === 'awaken' ? (
-        <GearAwakeningForge
-          state={state}
-          profileId={save.profile}
-          connected={connected}
-          initialItemId={awakenInitialItemId}
-          onStateChange={onStateChange}
-          onEquipAwakened={(awCard, item) => {
-            setPendingAwakened(awCard)
-            setPendingEquip(item)
-            setSubTab('workshop')
-          }}
-        />
       ) : subTab === 'collection' ? (
         /* FULL COLLECTION & FAVORITES VIEW */
         <section className="wv2-collection-full">
@@ -1544,7 +1666,7 @@ export default function WorkshopV2({
                         <small>Klikkaa vapaata paikkaa suodattaaksesi sopivat kortit oikealta — klikkaa asetta tai varustetta kiinnittääksesi.</small>
                       </div>
                       {canUpgradeMore && (
-                        <button type="button" className="wv2-btn-gold" onClick={() => setSubTab('fusion')}>
+                        <button type="button" className="wv2-btn-gold" onClick={openFusionEmpty}>
                           ✦ Avaa lisää paikkoja
                         </button>
                       )}
@@ -1562,7 +1684,7 @@ export default function WorkshopV2({
                             className={`wv2-gear-socket ${equippedItem ? 'is-filled' : unlocked ? 'is-open' : 'is-locked'} ${isFilteredHere ? 'is-slot-selected' : ''}`}
                             onClick={() => {
                               if (!unlocked) {
-                                setSubTab('fusion')
+                                openFusionEmpty()
                               } else if (isFilteredHere) {
                                 setSlotFilter('all')
                               } else {
@@ -1586,7 +1708,11 @@ export default function WorkshopV2({
                               <>
                                 <div className="wv2-gear-socket-card">
                                   <div className="collectible item-card wv2-socket-mini-face" {...equipmentCardPrint(equippedItem)}>
-                                    <EquipmentCardFace item={equippedItem} state="Käytössä" />
+                                    <EquipmentCardFace
+                                      item={equippedItem}
+                                      state="Käytössä"
+                                      awakenedStats={(activeDraft as Draft & { awakenedMods?: Record<string, HiddenStatValues> })?.awakenedMods?.[slotKey] ?? null}
+                                    />
                                   </div>
                                 </div>
                                 <span className="wv2-mini-btn wv2-socket-replace-btn">Korvaa</span>
@@ -1612,7 +1738,7 @@ export default function WorkshopV2({
                   <button
                     type="button"
                     className="wv2-craft-portal-btn"
-                    onClick={() => setSubTab('fusion')}
+                    onClick={openFusionEmpty}
                   >
                     <img
                       className="wv2-craft-portal-img"
@@ -1725,7 +1851,7 @@ export default function WorkshopV2({
             </section>
           ) : (
           <section
-            className={`wv2-panel wv2-center-altar ${selectedSacrifice || pendingUpgrade ? 'is-charged' : ''} ${lastUpgrade?.succeeded || (pendingReady && pendingUpgrade?.succeeded) ? 'is-fusion-surge' : ''}`}
+            className={`wv2-panel wv2-center-altar ${selectedSacrifice || gearSacFilled || pendingUpgrade ? 'is-charged' : ''} ${lastUpgrade?.succeeded || gearOutcome?.succeeded || (pendingReady && pendingUpgrade?.succeeded) ? 'is-fusion-surge' : ''}`}
           >
             {/* Subtle glowing brass runic sigil & rising sparks projected directly onto the open oak/slate tabletop */}
             <div className="wv2-altar-fx" aria-hidden="true">
@@ -1922,21 +2048,106 @@ export default function WorkshopV2({
                   </button>
                 </div>
               )
-            })() : activeCard && activeRow ? (
+            })() : (() => {
+              const altarCharged = Boolean(selectedSacrifice || gearSacFilled)
+              const gearTierInfo = gearBaseItem ? itemTier(gearBaseItem.id) : null
+              const cardBackRef = fusionHeroCard ?? activeCard ?? fallbackBackCard
+              const handleDropOnBase = (e: React.DragEvent) => {
+                e.preventDefault()
+                setDragOverBase(false)
+                const droppedAwId = e.dataTransfer.getData('text/pirstale-awakened-id')
+                if (droppedAwId && awakenedGearList.some((a) => a.id === droppedAwId)) {
+                  placeFusionBase({ kind: 'gear_awakened', awakenedId: droppedAwId })
+                  return
+                }
+                const droppedGearId = e.dataTransfer.getData('text/pirstale-gear-id')
+                if (droppedGearId && (gearStock[droppedGearId] ?? 0) > 0 && hasHiddenStats(droppedGearId)) {
+                  placeFusionBase({ kind: 'gear_raw', itemId: droppedGearId })
+                  return
+                }
+                const droppedHeroId = e.dataTransfer.getData('text/pirstale-hero-id')
+                if (droppedHeroId && heroes.some((h) => h.hero.id === droppedHeroId)) {
+                  placeFusionBase({ kind: 'hero', heroId: droppedHeroId })
+                }
+              }
+              const handleDropOnSac = (e: React.DragEvent) => {
+                e.preventDefault()
+                setDragOverSac(false)
+                if (fusionHeroRow) {
+                  const droppedId = e.dataTransfer.getData('text/pirstale-hero-id')
+                  if (droppedId && upgradeCandidates.some((c) => c.hero.id === droppedId)) {
+                    setSacrificeId(droppedId)
+                  }
+                } else if (gearBaseItem && gearHasEnoughCopies && gearSacNeeded > 0) {
+                  const droppedGearId = e.dataTransfer.getData('text/pirstale-gear-id')
+                  if (droppedGearId === gearBaseItem.id) {
+                    setGearSacrificeReady(true)
+                  }
+                }
+              }
+              return (
               <>
                 <div className="wv2-fusion-stage" ref={fusionStageRef}>
-                  {/* Left inputs: Pohjakortti (electric cyan aura) + Uhrikortti (ornate purple sacred-geometry card back) */}
+                  {/* Left inputs: Pohjakortti (starts EMPTY until player places a hero, weapon, or gear!) + Uhrikortti / Materiaali */}
                   <div className="wv2-fusion-inputs">
                     <div className="wv2-slot-block">
                       <span className="wv2-slot-caption">Pohjakortti</span>
                       <div className="wv2-slot-halo-wrap">
                         <div className="wv2-slot-runering is-cyan" aria-hidden="true" />
-                        <div className="wv2-input-card is-base" ref={baseSlotRef}>
-                          <MiniHeroCard card={activeCard} active={false} disabled />
+                        <div
+                          ref={baseSlotRef}
+                          className={`wv2-input-card is-base ${!fusionBase ? 'is-empty-base' : ''} ${dragOverBase ? 'is-drop-hover' : ''}`}
+                          onDragOver={(e) => { e.preventDefault(); setDragOverBase(true) }}
+                          onDragLeave={() => setDragOverBase(false)}
+                          onDrop={handleDropOnBase}
+                        >
+                          {fusionHeroCard && fusionHeroRow ? (
+                            <>
+                              <MiniHeroCard card={fusionHeroCard} active={false} disabled />
+                              <button
+                                type="button"
+                                className="wv2-clear-sac"
+                                title="Tyhjennä pohjakortti"
+                                onClick={() => placeFusionBase(null)}
+                              >
+                                ✕
+                              </button>
+                            </>
+                          ) : gearBaseItem ? (
+                            <>
+                              <div className="collectible item-card wv2-forge-gear-card" {...equipmentCardPrint(gearBaseItem)}>
+                                <EquipmentCardFace
+                                  item={gearBaseItem}
+                                  state={gearBaseAw ? (gearBaseAw.isMaxed ? '★ MAX' : `✨ ${gearBaseAw.qualityPct}%`) : `${gearOwned} kpl`}
+                                  awakenedStats={gearBaseAw?.hiddenStats ?? null}
+                                />
+                              </div>
+                              <button
+                                type="button"
+                                className="wv2-clear-sac"
+                                title="Tyhjennä pohjakortti"
+                                onClick={() => placeFusionBase(null)}
+                              >
+                                ✕
+                              </button>
+                            </>
+                          ) : (
+                            <div className="wv2-sacred-empty-card is-cardback">
+                              <SacrificeCardBack card={cardBackRef} />
+                              <div className="wv2-sacred-empty-content is-cardback-overlay">
+                                <strong>Valitse pohjakortti</strong>
+                                <small>Klikkaa <b>✦ Pohjaksi</b> tai vedä hahmo, ase tai varuste oikealta</small>
+                              </div>
+                            </div>
+                          )}
                         </div>
                       </div>
                       <small className="wv2-slot-sub">
-                        {tierInfo.label} · {maxGearSlotsForTier(activeRow.hero) + 1}/6 paikkaa
+                        {fusionHeroRow
+                          ? `${fusionTierInfo.label} · ${maxGearSlotsForTier(fusionHeroRow.hero) + 1}/6 paikkaa`
+                          : gearBaseItem && gearTierInfo
+                            ? `${gearTierInfo.label} · ${slotLabels[gearBaseItem.slot]}${gearBaseAw ? ` · Laatu ${gearBaseAw.qualityPct}%` : ''}`
+                            : 'Tyhjä paikka — valitse kortti oikealta'}
                       </small>
                     </div>
 
@@ -1946,49 +2157,98 @@ export default function WorkshopV2({
                         <div className="wv2-slot-runering is-violet" aria-hidden="true" />
                         <div
                           ref={sacSlotRef}
-                          className={`wv2-input-card is-sacrifice ${dragOverSac ? 'is-drop-hover' : ''} ${selectedSacrifice ? 'is-filled' : ''}`}
+                          className={`wv2-input-card is-sacrifice ${dragOverSac ? 'is-drop-hover' : ''} ${altarCharged ? 'is-filled' : ''}`}
                           onDragOver={(e) => { e.preventDefault(); setDragOverSac(true) }}
                           onDragLeave={() => setDragOverSac(false)}
-                          onDrop={(e) => {
-                            e.preventDefault()
-                            setDragOverSac(false)
-                            const droppedId = e.dataTransfer.getData('text/pirstale-hero-id')
-                            if (droppedId && upgradeCandidates.some((c) => c.hero.id === droppedId)) {
-                              setSacrificeId(droppedId)
-                            }
-                          }}
+                          onDrop={handleDropOnSac}
                         >
-                          {selectedSacrifice ? (
-                            <>
-                              <MiniHeroCard card={assembleCard(selectedSacrifice.draft, selectedSacrifice.condition)} active={false} disabled />
-                              <button
-                                type="button"
-                                className="wv2-clear-sac"
-                                title="Poista uhrikortti"
-                                onClick={() => setSacrificeId('')}
-                              >
-                                ✕
-                              </button>
-                            </>
+                          {fusionHeroRow ? (
+                            selectedSacrifice ? (
+                              <>
+                                <MiniHeroCard card={assembleCard(selectedSacrifice.draft, selectedSacrifice.condition)} active={false} disabled />
+                                <button
+                                  type="button"
+                                  className="wv2-clear-sac"
+                                  title="Poista uhrikortti"
+                                  onClick={() => setSacrificeId('')}
+                                >
+                                  ✕
+                                </button>
+                              </>
+                            ) : (
+                              <div className="wv2-sacred-empty-card is-cardback">
+                                <SacrificeCardBack card={cardBackRef} />
+                                <div className="wv2-sacred-empty-content is-cardback-overlay">
+                                  <strong>{upgradeCandidates.length > 0 ? 'Laita uhrikortti tähän' : 'Ei tuplakorttia'}</strong>
+                                  <small>
+                                    {upgradeCandidates.length > 0
+                                      ? `${fusionHeroRow.hero.name} (${fusionTierInfo.label}) · ${upgradeCandidates.length} vapaana`
+                                      : `Tarvitset toisen ${fusionTierInfo.label} ${fusionHeroRow.hero.name} -kortin`}
+                                  </small>
+                                  {upgradeCandidates.length > 0 && (
+                                    <button
+                                      type="button"
+                                      className="wv2-quick-pick-btn"
+                                      onClick={() => setSacrificeId(upgradeCandidates[0].hero.id)}
+                                    >
+                                      + Lisää kortti
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            )
+                          ) : gearBaseItem && gearRules ? (
+                            gearSacNeeded === 0 ? (
+                              <div className="wv2-sacred-empty-card is-cardback">
+                                <SacrificeCardBack card={cardBackRef} />
+                                <div className="wv2-sacred-empty-content is-cardback-overlay">
+                                  <strong>✨ Unique</strong>
+                                  <small>Ei vaadi uhrikorttia — vain kultamaksu!</small>
+                                </div>
+                              </div>
+                            ) : gearSacFilled ? (
+                              <>
+                                <div className="collectible item-card wv2-forge-gear-card" {...equipmentCardPrint(gearBaseItem)}>
+                                  <EquipmentCardFace
+                                    item={gearBaseItem}
+                                    state={`×${gearSacNeeded} uhrataan`}
+                                  />
+                                </div>
+                                <button
+                                  type="button"
+                                  className="wv2-clear-sac"
+                                  title="Poista uhrikortit"
+                                  onClick={() => setGearSacrificeReady(false)}
+                                >
+                                  ✕
+                                </button>
+                              </>
+                            ) : (
+                              <div className="wv2-sacred-empty-card is-cardback">
+                                <SacrificeCardBack card={cardBackRef} />
+                                <div className="wv2-sacred-empty-content is-cardback-overlay">
+                                  <strong>{gearHasEnoughCopies ? 'Laita uhrikortti tähän' : 'Ei tarpeeksi kopioita'}</strong>
+                                  <small>
+                                    Vaatii ×{gearSacNeeded} kpl korttia {gearBaseItem.label} ({gearAvailableSac} vapaana)
+                                  </small>
+                                  {gearHasEnoughCopies && (
+                                    <button
+                                      type="button"
+                                      className="wv2-quick-pick-btn"
+                                      onClick={() => setGearSacrificeReady(true)}
+                                    >
+                                      + Lisää ×{gearSacNeeded}
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            )
                           ) : (
                             <div className="wv2-sacred-empty-card is-cardback">
-                              <SacrificeCardBack card={activeCard} />
+                              <SacrificeCardBack card={cardBackRef} />
                               <div className="wv2-sacred-empty-content is-cardback-overlay">
-                                <strong>{upgradeCandidates.length > 0 ? 'Laita kortti tähän' : 'Ei tuplakorttia'}</strong>
-                                <small>
-                                  {upgradeCandidates.length > 0
-                                    ? `${activeRow.hero.name} (${tierInfo.label}) · ${upgradeCandidates.length} vapaana`
-                                    : `Tarvitset toisen ${tierInfo.label} ${activeRow.hero.name} -kortin`}
-                                </small>
-                                {upgradeCandidates.length > 0 && (
-                                  <button
-                                    type="button"
-                                    className="wv2-quick-pick-btn"
-                                    onClick={() => setSacrificeId(upgradeCandidates[0].hero.id)}
-                                  >
-                                    + Lisää kortti
-                                  </button>
-                                )}
+                                <strong>Uhrikortti</strong>
+                                <small>Aseta ensin pohjakortti yläpaikkaan</small>
                               </div>
                             </div>
                           )}
@@ -2012,7 +2272,7 @@ export default function WorkshopV2({
                     const botBolt = `M ${x1Bot} ${y1Bot} L ${lerp(x1Bot, tipX, 0.22)} ${lerp(y1Bot, y2Bot, 0.12) + 5} L ${lerp(x1Bot, tipX, 0.42)} ${lerp(y1Bot, y2Bot, 0.36) - 7} L ${lerp(x1Bot, tipX, 0.62)} ${lerp(y1Bot, y2Bot, 0.66) + 6} L ${lerp(x1Bot, tipX, 0.82)} ${lerp(y1Bot, y2Bot, 0.9) - 4} L ${tipX - 6} ${y2Bot}`
                     return (
                       <svg
-                        className={`wv2-fusion-arcs is-measured ${selectedSacrifice ? 'is-active' : ''}`}
+                        className={`wv2-fusion-arcs is-measured ${altarCharged ? 'is-active' : ''}`}
                         viewBox={`0 0 ${w} ${h}`}
                         width={w}
                         height={h}
@@ -2039,20 +2299,20 @@ export default function WorkshopV2({
                         </defs>
 
                         {/* Outer electric plasma bloom */}
-                        <path d={topPath} fill="none" stroke="#78dcff" strokeWidth={selectedSacrifice ? 9 : 6} opacity={selectedSacrifice ? 0.38 : 0.24} filter="url(#wv2ElectricGlow)" />
-                        <path d={botPath} fill="none" stroke="#d484ff" strokeWidth={selectedSacrifice ? 9 : 6} opacity={selectedSacrifice ? 0.38 : 0.24} filter="url(#wv2ElectricGlow)" />
+                        <path d={topPath} fill="none" stroke="#78dcff" strokeWidth={altarCharged ? 9 : 6} opacity={altarCharged ? 0.38 : 0.24} filter="url(#wv2ElectricGlow)" />
+                        <path d={botPath} fill="none" stroke="#d484ff" strokeWidth={altarCharged ? 9 : 6} opacity={altarCharged ? 0.38 : 0.24} filter="url(#wv2ElectricGlow)" />
 
                         {/* Core glowing energy streams */}
-                        <path d={topPath} fill="none" stroke="url(#wv2CyanGoldArc)" strokeWidth={selectedSacrifice ? 3.2 : 2.5} filter="url(#wv2ElectricGlow)" />
-                        <path d={botPath} fill="none" stroke="url(#wv2VioletGoldArc)" strokeWidth={selectedSacrifice ? 3.2 : 2.5} filter="url(#wv2ElectricGlow)" />
+                        <path d={topPath} fill="none" stroke="url(#wv2CyanGoldArc)" strokeWidth={altarCharged ? 3.2 : 2.5} filter="url(#wv2ElectricGlow)" />
+                        <path d={botPath} fill="none" stroke="url(#wv2VioletGoldArc)" strokeWidth={altarCharged ? 3.2 : 2.5} filter="url(#wv2ElectricGlow)" />
 
                         {/* Crackling jagged lightning arcs */}
-                        <path className="wv2-lightning-bolt" d={topBolt} fill="none" stroke="#dff8ff" strokeWidth={selectedSacrifice ? 2 : 1.4} filter="url(#wv2ElectricGlow)" />
-                        <path className="wv2-lightning-bolt is-bot" d={botBolt} fill="none" stroke="#f7dcff" strokeWidth={selectedSacrifice ? 2 : 1.4} filter="url(#wv2ElectricGlow)" />
+                        <path className="wv2-lightning-bolt" d={topBolt} fill="none" stroke="#dff8ff" strokeWidth={altarCharged ? 2 : 1.4} filter="url(#wv2ElectricGlow)" />
+                        <path className="wv2-lightning-bolt is-bot" d={botBolt} fill="none" stroke="#f7dcff" strokeWidth={altarCharged ? 2 : 1.4} filter="url(#wv2ElectricGlow)" />
 
                         {/* Fast traveling surge streaks */}
-                        <path className="wv2-arc-pulse" d={topPath} fill="none" stroke="#ffffff" strokeWidth={selectedSacrifice ? 2.8 : 2} filter="url(#wv2ElectricGlow)" />
-                        <path className="wv2-arc-pulse is-bot" d={botPath} fill="none" stroke="#fff2c8" strokeWidth={selectedSacrifice ? 2.8 : 2} filter="url(#wv2ElectricGlow)" />
+                        <path className="wv2-arc-pulse" d={topPath} fill="none" stroke="#ffffff" strokeWidth={altarCharged ? 2.8 : 2} filter="url(#wv2ElectricGlow)" />
+                        <path className="wv2-arc-pulse is-bot" d={botPath} fill="none" stroke="#fff2c8" strokeWidth={altarCharged ? 2.8 : 2} filter="url(#wv2ElectricGlow)" />
 
                         {/* Origin socket orbs pinned to the exact right edge of both left cards */}
                         <circle cx={x1Top} cy={y1Top} r="5.5" fill="#9aeaff" filter="url(#wv2ElectricGlow)" />
@@ -2071,107 +2331,223 @@ export default function WorkshopV2({
                         />
 
                         {/* Traveling luminous plasma sparks */}
-                        <circle r={selectedSacrifice ? 4.4 : 3.4} fill="#ffffff" filter="url(#wv2ElectricGlow)">
-                          <animateMotion dur={selectedSacrifice ? '1.35s' : '2.2s'} repeatCount="indefinite" path={topPath} />
+                        <circle r={altarCharged ? 4.4 : 3.4} fill="#ffffff" filter="url(#wv2ElectricGlow)">
+                          <animateMotion dur={altarCharged ? '1.35s' : '2.2s'} repeatCount="indefinite" path={topPath} />
                         </circle>
-                        <circle r={selectedSacrifice ? 4.4 : 3.4} fill="#ffe49e" filter="url(#wv2ElectricGlow)">
-                          <animateMotion dur={selectedSacrifice ? '1.35s' : '2.2s'} begin="0.65s" repeatCount="indefinite" path={botPath} />
+                        <circle r={altarCharged ? 4.4 : 3.4} fill="#ffe49e" filter="url(#wv2ElectricGlow)">
+                          <animateMotion dur={altarCharged ? '1.35s' : '2.2s'} begin="0.65s" repeatCount="indefinite" path={botPath} />
                         </circle>
                         <circle r="2.8" fill="#8ce8ff" filter="url(#wv2ElectricGlow)">
-                          <animateMotion dur={selectedSacrifice ? '1.35s' : '2.2s'} begin="0.35s" repeatCount="indefinite" path={topPath} />
+                          <animateMotion dur={altarCharged ? '1.35s' : '2.2s'} begin="0.35s" repeatCount="indefinite" path={topPath} />
                         </circle>
                         <circle r="2.8" fill="#ebb4ff" filter="url(#wv2ElectricGlow)">
-                          <animateMotion dur={selectedSacrifice ? '1.35s' : '2.2s'} begin="1.0s" repeatCount="indefinite" path={botPath} />
+                          <animateMotion dur={altarCharged ? '1.35s' : '2.2s'} begin="1.0s" repeatCount="indefinite" path={botPath} />
                         </circle>
                       </svg>
                     )
                   })()}
 
-                  {/* Right output: Full upgraded HeroCard preview directly on the tabletop with parenthesized stat roll ranges & glowing unlocking slot! */}
+                  {/* Right output: Hero upgrade preview, Gear Päivitä/Paranna preview, OR clean empty awaiting slot */}
                   <div className="wv2-fusion-result">
-                    {canUpgradeMore && upgradedPreviewCard ? (
+                    {!fusionBase ? (
+                      <>
+                        <span className="wv2-result-title">Lopputulos</span>
+                        <div className="wv2-result-halo-wrap">
+                          <div className="wv2-result-gold-ring" aria-hidden="true" />
+                          <div ref={resultSlotRef} className="wv2-result-anchor">
+                            <div className="wv2-result-empty-placeholder">
+                              <span className="wv2-result-empty-sigil" aria-hidden="true">✦</span>
+                              <strong>Valitse pohjakortti oikealta</strong>
+                              <p>
+                                Aseta <b>hahmokortti</b> avataksesi uuden varustepaikan ja lisästatseja, tai aseta <b>ase- tai varustekortti</b> päivittääksesi ja parantaaksesi sen ominaisuuksia.
+                              </p>
+                              <small>Päivitetyt aseet ja varusteet jäävät vapaiksi varastoosi — ne eivät kiinnity automaattisesti millekään hahmolle.</small>
+                            </div>
+                          </div>
+                        </div>
+                      </>
+                    ) : fusionHeroRow ? (
+                      fusionCanUpgradeMore && upgradedPreviewCard ? (
+                        <>
+                          <span className="wv2-result-title">
+                            Lopputulos: <b>{fusionHeroRow.hero.name} +{nextUpgradeStep}</b> <em>({fusionTierInfo.label})</em>
+                          </span>
+                          <div className="wv2-result-halo-wrap">
+                            <div className="wv2-result-gold-ring" aria-hidden="true" />
+                            <div ref={resultSlotRef} className="wv2-result-anchor">
+                              <div
+                                className={`wv2-result-card-wrap ${selectedSacrifice ? 'is-electrified' : 'is-preview-awaiting'} ${lastUpgrade?.succeeded ? 'is-glow-win' : ''}`}
+                              >
+                                <HeroCard
+                                  card={upgradedPreviewCard}
+                                  deltas={upgradedPreviewDeltas}
+                                  fusion={fusionTick}
+                                  target={previewRef}
+                                />
+                              </div>
+                            </div>
+                          </div>
+                          {!selectedSacrifice && (
+                            <small className="wv2-result-await-hint">
+                              Aseta uhrikortti vasemmalle nähdäksesi mahdolliset lisästatsit ja käynnistääksesi yhdistämisen
+                            </small>
+                          )}
+
+                          {selectedSacrifice && statRanges && (() => {
+                            const statLabelsMap: Record<string, string> = {
+                              vitality: 'HP',
+                              attack: 'Hyökk',
+                              shield: 'Suoja',
+                              critical: 'Kritti',
+                              speed: 'Nop',
+                              heal: 'Parannus',
+                            }
+                            const w = statRanges.weights
+                            const sh = statRanges.sacrificeShifts
+                            const sacBoosted = Object.entries(sh)
+                              .filter(([, v]) => v >= 0.08)
+                              .sort((a, b) => b[1] - a[1])
+                              .map(([k]) => statLabelsMap[k])
+                            const chipCls = (k: 'vitality' | 'attack' | 'shield' | 'critical' | 'speed' | 'heal') =>
+                              sh[k] >= 0.08 ? 'is-sac-boost' : w[k] >= 0.62 ? 'is-role-focus' : ''
+                            return (
+                            <div className="wv2-roll-ranges-panel">
+                              <span className="wv2-roll-ranges-label">
+                                ⚡ Mahdolliset lisästatsit · Roolipainotus: <b>{statRanges.role}</b>
+                              </span>
+                              <div className="wv2-result-deltas">
+                                <span className={chipCls('vitality')}>HP <b>+{statRanges.vitality[0]}–{statRanges.vitality[1]}</b>{w.vitality >= 0.62 ? ' ▲' : ''}</span>
+                                <span className={chipCls('attack')}>Hyökk <b>+{statRanges.attack[0]}–{statRanges.attack[1]}</b>{w.attack >= 0.62 ? ' ▲' : ''}</span>
+                                <span className={chipCls('shield')}>Suoja <b>+{statRanges.shield[0]}–{statRanges.shield[1]}</b>{w.shield >= 0.62 ? ' ▲' : ''}</span>
+                                <span className={chipCls('critical')}>Kritti <b>+{statRanges.critical[0]}–{statRanges.critical[1]}%</b>{w.critical >= 0.62 ? ' ▲' : ''}</span>
+                                <span className={chipCls('speed')}>Nop <b>+{statRanges.speed[0]}–{statRanges.speed[1]}</b>{w.speed >= 0.62 ? ' ▲' : ''}</span>
+                                <span className={chipCls('heal')}>Par <b>+{statRanges.heal[0]}–{statRanges.heal[1]}</b>{w.heal >= 0.34 ? ' ▲' : ''}</span>
+                                {nextSlotLabel && (
+                                  <span className="is-slot">🔓 Avaa varustepaikan: <b>{nextSlotLabel}</b></span>
+                                )}
+                              </div>
+                              {sacBoosted.length > 0 && (
+                                <span className="wv2-sac-influence-note">
+                                  ✦ Uhrikortin vaikutus: <b>{sacBoosted.join(' · ')} ▲</b>
+                                </span>
+                              )}
+                            </div>
+                            )
+                          })()}
+                        </>
+                      ) : (
+                        <div ref={resultSlotRef} className="wv2-maxed-card">
+                          <span className="wv2-maxed-star">✦</span>
+                          <strong>Kaikki 6 varustepaikkaa auki!</strong>
+                          <p>{fusionHeroRow.hero.name} ({fusionTierInfo.label}{fusionCurUpgradeLevel > 0 ? ` +${fusionCurUpgradeLevel}` : ''}) on saavuttanut maksimimäärän varustepaikkoja.</p>
+                        </div>
+                      )
+                    ) : gearBaseItem && gearTierInfo ? (
                       <>
                         <span className="wv2-result-title">
-                          Lopputulos: <b>{activeRow.hero.name} +{nextUpgradeStep}</b> <em>({tierInfo.label})</em>
+                          {gearBaseAw?.isMaxed
+                            ? <>★ Maksimitaso: <b>{gearBaseItem.label}</b></>
+                            : isGearReroll
+                              ? <>Parannettava kortti: <b>✨ {gearBaseItem.label}</b> <em>({gearTierInfo.label})</em></>
+                              : <>Lopputulos: <b>Päivitetty {gearBaseItem.label}</b> <em>({gearTierInfo.label})</em></>}
                         </span>
                         <div className="wv2-result-halo-wrap">
                           <div className="wv2-result-gold-ring" aria-hidden="true" />
                           <div ref={resultSlotRef} className="wv2-result-anchor">
                             <div
-                              className={`wv2-result-card-wrap ${selectedSacrifice ? 'is-electrified' : 'is-preview-awaiting'} ${lastUpgrade?.succeeded ? 'is-glow-win' : ''}`}
+                              className={`wv2-result-card-wrap is-gear-result ${gearSacFilled ? 'is-electrified' : 'is-preview-awaiting'} ${gearOutcome?.succeeded ? 'is-glow-win' : ''}`}
                             >
-                              <HeroCard
-                                card={upgradedPreviewCard}
-                                deltas={upgradedPreviewDeltas}
-                                fusion={fusionTick}
-                                target={previewRef}
-                              />
+                              <div className="collectible item-card wv2-forge-gear-result-face" {...equipmentCardPrint(gearBaseItem)}>
+                                <EquipmentCardFace
+                                  item={gearBaseItem}
+                                  state={gearBaseAw ? (gearBaseAw.isMaxed ? '★ MAX' : `✨ Päivitetty · ${gearBaseAw.qualityPct}%`) : '✨ Päivitettävissä'}
+                                  awakenedStats={gearBaseAw?.hiddenStats ?? null}
+                                />
+                              </div>
                             </div>
                           </div>
                         </div>
-                        {!selectedSacrifice && (
-                          <small className="wv2-result-await-hint">
-                            Aseta uhrikortti vasemmalle nähdäksesi mahdolliset lisästatsit ja käynnistääksesi yhdistämisen
-                          </small>
-                        )}
 
-                        {selectedSacrifice && statRanges && (() => {
-                          const statLabelsMap: Record<string, string> = {
-                            vitality: 'HP',
-                            attack: 'Hyökk',
-                            shield: 'Suoja',
-                            critical: 'Kritti',
-                            speed: 'Nop',
-                            heal: 'Parannus',
-                          }
-                          const w = statRanges.weights
-                          const sh = statRanges.sacrificeShifts
-                          const sacBoosted = Object.entries(sh)
-                            .filter(([, v]) => v >= 0.08)
-                            .sort((a, b) => b[1] - a[1])
-                            .map(([k]) => statLabelsMap[k])
-                          const chipCls = (k: 'vitality' | 'attack' | 'shield' | 'critical' | 'speed' | 'heal') =>
-                            sh[k] >= 0.08 ? 'is-sac-boost' : w[k] >= 0.62 ? 'is-role-focus' : ''
-                          return (
-                          <div className="wv2-roll-ranges-panel">
+                        {gearBaseAw ? (
+                          <div className="wv2-roll-ranges-panel wv2-gear-specs-panel">
                             <span className="wv2-roll-ranges-label">
-                              ⚡ Mahdolliset lisästatsit · Roolipainotus: <b>{statRanges.role}</b>
+                              ✨ Avatut ominaisuudet · Laatu <b>{gearBaseAw.qualityPct} %</b>{gearBaseAw.isMaxed ? ' · ★ MAKSIMI!' : ''}
                             </span>
                             <div className="wv2-result-deltas">
-                              <span className={chipCls('vitality')}>HP <b>+{statRanges.vitality[0]}–{statRanges.vitality[1]}</b>{w.vitality >= 0.62 ? ' ▲' : ''}</span>
-                              <span className={chipCls('attack')}>Hyökk <b>+{statRanges.attack[0]}–{statRanges.attack[1]}</b>{w.attack >= 0.62 ? ' ▲' : ''}</span>
-                              <span className={chipCls('shield')}>Suoja <b>+{statRanges.shield[0]}–{statRanges.shield[1]}</b>{w.shield >= 0.62 ? ' ▲' : ''}</span>
-                              <span className={chipCls('critical')}>Kritti <b>+{statRanges.critical[0]}–{statRanges.critical[1]}%</b>{w.critical >= 0.62 ? ' ▲' : ''}</span>
-                              <span className={chipCls('speed')}>Nop <b>+{statRanges.speed[0]}–{statRanges.speed[1]}</b>{w.speed >= 0.62 ? ' ▲' : ''}</span>
-                              <span className={chipCls('heal')}>Par <b>+{statRanges.heal[0]}–{statRanges.heal[1]}</b>{w.heal >= 0.34 ? ' ▲' : ''}</span>
-                              {nextSlotLabel && (
-                                <span className="is-slot">🔓 Avaa varustepaikan: <b>{nextSlotLabel}</b></span>
-                              )}
+                              {gearHiddenSpecs.map((spec) => {
+                                const curVal = Number(gearBaseAw.hiddenStats[spec.key as keyof HiddenStatValues] ?? 0)
+                                return (
+                                  <span key={spec.key} className={curVal >= spec.max ? 'is-slot' : 'is-role-focus'}>
+                                    {spec.label} <b>+{curVal}{spec.suffix}</b> <em>({spec.min}–{spec.max}{spec.suffix})</em>
+                                  </span>
+                                )
+                              })}
                             </div>
-                            {sacBoosted.length > 0 && (
+                            {!gearBaseAw.isMaxed && gearRules && (
                               <span className="wv2-sac-influence-note">
-                                ✦ Uhrikortin vaikutus: <b>{sacBoosted.join(' · ')} ▲</b>
+                                ✨ Päivitetyn kortin etu: <b>+{gearRules.rerollBonus} % suurempi onnistuminen</b> · Uudelleenheitto arpoo arvot uudelleen (voivat nousta tai laskea).
                               </span>
                             )}
                           </div>
+                        ) : (
+                          <div className="wv2-roll-ranges-panel wv2-gear-specs-panel">
+                            <span className="wv2-roll-ranges-label">
+                              🔒 {gearHiddenSpecs.length > 1 ? `${gearHiddenSpecs.length} lukittua ominaisuutta` : '1 lukittu ominaisuus'} · Paljastuu päivityksessä
+                            </span>
+                            {'lore' in gearBaseItem && gearBaseItem.lore && (
+                              <blockquote className="wv2-gear-lore-clue">{gearBaseItem.lore}</blockquote>
+                            )}
+                            <span className="wv2-sac-influence-note">
+                              Kortin kuvaus vihjaa avattavasta ominaisuudesta. Päivitetty kortti jää vapaaksi varastoosi (ei kiinnity hahmoihin automaattisesti).
+                            </span>
+                          </div>
+                        )}
+
+                        {gearOutcome && (() => {
+                          const prevQuality = gearOutcome.prevStats
+                            ? gearHiddenQuality(gearOutcome.itemId, gearOutcome.prevStats).qualityPct
+                            : null
+                          const rerollDelta = gearOutcome.kind === 'reroll' && gearOutcome.card && prevQuality !== null
+                            ? gearOutcome.card.qualityPct - prevQuality
+                            : 0
+                          return (
+                            <div className={`wv2-gear-outcome ${gearOutcome.succeeded ? (rerollDelta < 0 ? 'is-down' : 'is-win') : 'is-fail'}`} role="status">
+                              <strong>
+                                {gearOutcome.succeeded
+                                  ? (gearOutcome.kind === 'awaken'
+                                    ? `✨ PÄIVITETTY (${gearOutcome.chance} %)! ${gearOutcome.itemLabel} on nyt varastossasi.`
+                                    : rerollDelta > 0
+                                      ? `🌟 PARANNETTU (${gearOutcome.chance} %)! ${gearOutcome.itemLabel} vahvistui!`
+                                      : rerollDelta < 0
+                                        ? `🎲 UUDELLEENHEITTO (${gearOutcome.chance} %)! ${gearOutcome.itemLabel} sai heikommat arvot.`
+                                        : `🎲 UUDELLEENHEITTO (${gearOutcome.chance} %)! ${gearOutcome.itemLabel} sai uudet arvot.`)
+                                  : `💨 Epäonnistui (${gearOutcome.chance} %). ${gearOutcome.kind === 'awaken' ? 'Pohjakortti säilyi varastossa.' : 'Päivitetty kortti säilyi ennallaan.'}`}
+                              </strong>
+                              {gearOutcome.succeeded && gearOutcome.card && (
+                                <small>
+                                  {itemHiddenStatSpec(gearOutcome.itemId).map((s) => {
+                                    const nv = Number(gearOutcome.card?.hiddenStats[s.key as keyof HiddenStatValues] ?? 0)
+                                    const pv = gearOutcome.prevStats ? Number(gearOutcome.prevStats[s.key as keyof HiddenStatValues] ?? 0) : null
+                                    return pv !== null && pv !== nv
+                                      ? `${s.label}: +${pv}${s.suffix} → +${nv}${s.suffix}`
+                                      : `${s.label}: +${nv}${s.suffix} (${s.min}–${s.max}${s.suffix})`
+                                  }).join(' · ')}
+                                  {' · '}Laatu {gearOutcome.card.qualityPct} %
+                                </small>
+                              )}
+                            </div>
                           )
                         })()}
                       </>
-                    ) : (
-                      <div className="wv2-maxed-card">
-                        <span className="wv2-maxed-star">✦</span>
-                        <strong>Kaikki 6 varustepaikkaa auki!</strong>
-                        <p>{activeRow.hero.name} ({tierInfo.label}{curUpgradeLevel > 0 ? ` +${curUpgradeLevel}` : ''}) on saavuttanut maksimimäärän varustepaikkoja.</p>
-                      </div>
-                    )}
+                    ) : null}
                   </div>
 
                   {/* Right symmetry spacer so the Result Card sits mathematically dead-center over the arcane circle */}
                   <div className="wv2-fusion-right-balance" aria-hidden="true" />
                 </div>
 
-                {/* Kuva 2 Ornate Procedural Crafting Footer: Live-Moving Chance Gauge + Riding Star + Material Cards + Chamfered Gold Runic CTA */}
-                {canUpgradeMore && (() => {
+                {/* Kuva 2 Ornate Procedural Crafting Footer: Shared Live-Moving Chance Gauge + Riding Star + Material Cards + Gold Runic CTA */}
+                {hasActiveForgeGauge && (() => {
                   const shownPct = rollReveal?.locked && rollReveal.finalChance !== null
                     ? rollReveal.finalChance
                     : (liveGaugePct || chanceRange.base)
@@ -2183,6 +2559,12 @@ export default function WorkshopV2({
                   const lockDelta = rollReveal?.locked && rollReveal.finalChance !== null
                     ? rollReveal.finalChance - rollReveal.base
                     : 0
+                  const isGearMode = Boolean(gearCanForge && gearBaseItem && gearRules)
+                  const activeCost = isGearMode && gearRules ? gearRules.costCoins : upgradeCost
+                  const canAfford = balance + 1e-6 >= activeCost
+                  const ctaReady = isGearMode
+                    ? Boolean(!busy && gearSacFilled && canAfford)
+                    : Boolean(!busy && selectedSacrifice && canAfford)
                   return (
                   <div className="wv2-fusion-footer">
                     <div className={`wv2-kuva2-chance ${rollReveal?.locked ? 'is-locked-in' : rollReveal ? 'is-rolling' : ''}`}>
@@ -2237,15 +2619,19 @@ export default function WorkshopV2({
                         </svg>
                       </div>
                       <small className="wv2-kuva2-sub">
-                        {nextUpgradeStep}. uusi varustepaikka · Harvinaisuus pysyy ({tierInfo.label})
+                        {isGearMode && gearRules && gearTierInfo
+                          ? (isGearReroll
+                            ? `Paranna korttia · ${gearTierInfo.label} · Päivitetyn kortin etu +${gearRules.rerollBonus} %`
+                            : `Päivitä kortti · ${gearTierInfo.label} · Avaa kortin lukitun ominaisuuden`)
+                          : `${nextUpgradeStep}. uusi varustepaikka · Harvinaisuus pysyy (${fusionTierInfo.label})`}
                       </small>
                     </div>
 
                     <div className="wv2-kuva2-materials-block">
                       <span className="wv2-kuva2-mat-heading">Tarvittavat materiaalit</span>
                       <div className="wv2-kuva2-materials-grid">
-                        {/* Material 1: Duplicate Hero Crystal Shard */}
-                        <div className={`wv2-kuva2-mat-card ${selectedSacrifice ? 'is-ready' : 'is-missing'}`}>
+                        {/* Material 1: Duplicate Card(s) */}
+                        <div className={`wv2-kuva2-mat-card ${(isGearMode ? gearSacFilled : Boolean(selectedSacrifice)) ? 'is-ready' : 'is-missing'}`}>
                           <div className="wv2-kuva2-mat-icon is-shard" aria-hidden="true">
                             <svg viewBox="0 0 48 48">
                               <defs>
@@ -2261,15 +2647,30 @@ export default function WorkshopV2({
                             </svg>
                           </div>
                           <div className="wv2-kuva2-mat-info">
-                            <strong>{activeRow.hero.name} ({tierInfo.label})</strong>
-                            <span className={selectedSacrifice ? 'is-ok' : 'is-no'}>
-                              {selectedSacrifice ? '✓ 1/1 asetettu' : `✕ 0/1 (${upgradeCandidates.length} vapaana)`}
-                            </span>
+                            {isGearMode && gearBaseItem ? (
+                              <>
+                                <strong>{gearBaseItem.label} {gearSacNeeded > 0 ? `×${gearSacNeeded}` : '(Unique)'}</strong>
+                                <span className={gearSacFilled ? 'is-ok' : 'is-no'}>
+                                  {gearSacNeeded === 0
+                                    ? '✓ Ei uhrikorttia'
+                                    : gearSacFilled
+                                      ? `✓ ${gearSacNeeded}/${gearSacNeeded} asetettu`
+                                      : `✕ 0/${gearSacNeeded} (${gearAvailableSac} vapaana)`}
+                                </span>
+                              </>
+                            ) : fusionHeroRow ? (
+                              <>
+                                <strong>{fusionHeroRow.hero.name} ({fusionTierInfo.label})</strong>
+                                <span className={selectedSacrifice ? 'is-ok' : 'is-no'}>
+                                  {selectedSacrifice ? '✓ 1/1 asetettu' : `✕ 0/1 (${upgradeCandidates.length} vapaana)`}
+                                </span>
+                              </>
+                            ) : null}
                           </div>
                         </div>
 
                         {/* Material 2: Gold Payment */}
-                        <div className={`wv2-kuva2-mat-card ${balance >= upgradeCost ? 'is-ready' : 'is-missing'}`}>
+                        <div className={`wv2-kuva2-mat-card ${canAfford ? 'is-ready' : 'is-missing'}`}>
                           <div className="wv2-kuva2-mat-icon is-gold" aria-hidden="true">
                             <svg viewBox="0 0 48 48">
                               <defs>
@@ -2285,14 +2686,14 @@ export default function WorkshopV2({
                             </svg>
                           </div>
                           <div className="wv2-kuva2-mat-info">
-                            <strong>Kulta ×{upgradeCost}</strong>
-                            <span className={balance >= upgradeCost ? 'is-ok' : 'is-no'}>
-                              {balance >= upgradeCost ? `✓ ${gold(balance)}` : `✕ ${gold(balance)} / ${upgradeCost}`}
+                            <strong>Kulta ×{activeCost.toFixed(2).replace(/\.00$/, '').replace('.', ',')}</strong>
+                            <span className={canAfford ? 'is-ok' : 'is-no'}>
+                              {canAfford ? `✓ ${gold(balance)}` : `✕ ${gold(balance)} / ${activeCost}`}
                             </span>
                           </div>
                         </div>
 
-                        {/* Material 3: Arcane Forge Duration */}
+                        {/* Material 3: Forge Time (heroes) or Instant Update (gear) */}
                         <div className="wv2-kuva2-mat-card is-time">
                           <div className="wv2-kuva2-mat-icon is-dust" aria-hidden="true">
                             <svg viewBox="0 0 48 48">
@@ -2311,8 +2712,17 @@ export default function WorkshopV2({
                             </svg>
                           </div>
                           <div className="wv2-kuva2-mat-info">
-                            <strong>Taonta-aika</strong>
-                            <span className="is-time-txt">⏳ {formatUpgradeDuration(upgradeDuration)}</span>
+                            {isGearMode ? (
+                              <>
+                                <strong>{isGearReroll ? 'Parannusetu' : 'Välitön päivitys'}</strong>
+                                <span className="is-time-txt">{isGearReroll && gearRules ? `✨ +${gearRules.rerollBonus} % mahd.` : '⚡ Valmis heti'}</span>
+                              </>
+                            ) : (
+                              <>
+                                <strong>Taonta-aika</strong>
+                                <span className="is-time-txt">⏳ {formatUpgradeDuration(upgradeDuration)}</span>
+                              </>
+                            )}
                           </div>
                         </div>
                       </div>
@@ -2331,8 +2741,8 @@ export default function WorkshopV2({
                         <button
                           type="button"
                           className="wv2-kuva2-forge-btn"
-                          disabled={busy || !selectedSacrifice || balance < upgradeCost}
-                          onClick={() => void runUpgrade()}
+                          disabled={!ctaReady}
+                          onClick={() => void (isGearMode ? runGearForge() : runUpgrade())}
                         >
                           <svg className="wv2-kuva2-btn-frame" viewBox="0 0 360 60" preserveAspectRatio="none" aria-hidden="true">
                             <polygon points="20,2 340,2 358,30 340,58 20,58 2,30" fill="none" stroke="#fff0be" strokeWidth="2.2" />
@@ -2342,8 +2752,10 @@ export default function WorkshopV2({
                           </svg>
                           <span className="wv2-kuva2-btn-label">
                             {busy
-                              ? 'Aloitetaan taontaa…'
-                              : `Yhdistä kortit (${upgradeCost.toFixed(2).replace('.', ',')} kultaa)`}
+                              ? (isGearMode ? 'Päivitetään…' : 'Aloitetaan taontaa…')
+                              : isGearMode
+                                ? `${isGearReroll ? 'Paranna korttia' : 'Päivitä kortti'} (${activeCost.toFixed(2).replace('.', ',')} kultaa)`
+                                : `Yhdistä kortit (${activeCost.toFixed(2).replace('.', ',')} kultaa)`}
                           </span>
                         </button>
                         <svg className="wv2-kuva2-crown is-bot" viewBox="0 0 36 14" aria-hidden="true">
@@ -2357,15 +2769,16 @@ export default function WorkshopV2({
                     </div>
 
                     <p className="wv2-forge-hint">
-                      Taonta kestää {formatUpgradeDuration(upgradeDuration)} (myös epäonnistuessa). Pohjakortti ja sen varusteet säilyvät aina ehjinä — lopputulos paljastuu kun palaat Korttipajaan!
+                      {isGearMode
+                        ? 'Ajoita klikkaus parhaaseen prosenttiin! Pohjakortti säilyy aina ehjänä epäonnistuessakin, ja päivitetty kortti jää vapaaksi varastoosi — voit kiinnittää sen haluamallesi hahmolle Korttipajassa.'
+                        : `Taonta kestää ${formatUpgradeDuration(upgradeDuration)} (myös epäonnistuessa). Pohjakortti ja sen varusteet säilyvät aina ehjinä — lopputulos paljastuu kun palaat Korttipajaan!`}
                     </p>
                   </div>
                   )
                 })()}
               </>
-            ) : (
-              <p className="wv2-muted-note">Valitse hahmokortti oikealta aloittaaksesi yhdistämisen.</p>
-            )}
+              )
+            })()}
           </section>
           )}
 
@@ -2494,6 +2907,7 @@ export default function WorkshopV2({
                     const row = entry.rep
                     const isStack = entry.kind === 'stack'
                     const isAct = entry.rows.some((r) => r.hero.id === activeHeroId)
+                    const isBaseHero = fusionBase?.kind === 'hero' && entry.rows.some((r) => r.hero.id === fusionBase.heroId)
                     const eligibleSacRows = entry.rows.filter((r) => upgradeCandidates.some((c) => c.hero.id === r.hero.id))
                     const isCand = eligibleSacRows.length > 0
                     const quickSacTarget = eligibleSacRows.length > 0
@@ -2507,11 +2921,11 @@ export default function WorkshopV2({
                     return (
                       <div
                         key={entry.key}
-                        className={`wv2-cat-hero ${isStack ? 'is-stacked' : ''} ${isAct ? 'is-active' : ''} ${isCand ? 'is-candidate' : ''} ${isSac ? 'is-sacrifice' : ''}`}
-                        draggable={Boolean(quickSacTarget)}
+                        className={`wv2-cat-hero ${isStack ? 'is-stacked' : ''} ${subTab === 'fusion' ? (isBaseHero ? 'is-active' : '') : (isAct ? 'is-active' : '')} ${isCand ? 'is-candidate' : ''} ${isSac ? 'is-sacrifice' : ''}`}
+                        draggable={subTab === 'fusion' || Boolean(quickSacTarget)}
                         onDragStart={(e) => {
-                          if (!quickSacTarget) return
-                          e.dataTransfer.setData('text/pirstale-hero-id', quickSacTarget.hero.id)
+                          const dragTargetId = quickSacTarget?.hero.id ?? row.hero.id
+                          e.dataTransfer.setData('text/pirstale-hero-id', dragTargetId)
                         }}
                       >
                         <button
@@ -2566,14 +2980,32 @@ export default function WorkshopV2({
                           <MiniHeroCard card={printed} active={false} disabled={false} />
                         </div>
                         <div className="wv2-cat-hero-actions">
-                          {subTab === 'fusion' && quickSacTarget ? (
-                            <button
-                              type="button"
-                              className={`wv2-mini-btn ${isSac ? 'is-gold' : 'is-violet'}`}
-                              onClick={() => setSacrificeId(isSac ? '' : quickSacTarget.hero.id)}
-                            >
-                              {isSac ? '✓ Uhrikortti' : isStack ? `✦ Uhriksi (×${eligibleSacRows.length})` : '✦ Uhriksi'}
-                            </button>
+                          {subTab === 'fusion' ? (
+                            quickSacTarget ? (
+                              <button
+                                type="button"
+                                className={`wv2-mini-btn ${isSac ? 'is-gold' : 'is-violet'}`}
+                                onClick={() => setSacrificeId(isSac ? '' : quickSacTarget.hero.id)}
+                              >
+                                {isSac ? '✓ Uhrikortti' : isStack ? `✦ Uhriksi (×${eligibleSacRows.length})` : '✦ Uhriksi'}
+                              </button>
+                            ) : isStack ? (
+                              <button
+                                type="button"
+                                className={`wv2-mini-btn ${isBaseHero ? 'is-base-active' : ''}`}
+                                onClick={() => setGroupModal({ name: row.hero.name, tier: row.hero.tier })}
+                              >
+                                {isBaseHero ? `★ Pohjassa (×${entry.rows.length})` : `Valitse ×${entry.rows.length}`}
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                className={`wv2-mini-btn ${isBaseHero ? 'is-base-active' : ''}`}
+                                onClick={() => placeFusionBase(isBaseHero ? null : { kind: 'hero', heroId: row.hero.id })}
+                              >
+                                {isBaseHero ? '★ Pohjakortti' : '✦ Pohjaksi'}
+                              </button>
+                            )
                           ) : isStack ? (
                             <button
                               type="button"
@@ -2622,10 +3054,10 @@ export default function WorkshopV2({
                 </div>
               )}
 
-              {/* Awakened individual Weapons & Gear cards (show right above regular loose copies!) */}
+              {/* Upgraded individual Weapons & Gear cards (show right above regular loose copies!) */}
               {(filter !== 'heroes' || slotFilter !== 'all') && (() => {
                 const q = searchQuery.trim().toLowerCase()
-                const matchingAw = (state?.awakenedGear ?? [])
+                const matchingAw = awakenedGearList
                   .map((aw) => ({ aw, item: allConsumables.find((c) => c.id === aw.itemId) }))
                   .filter((x): x is { aw: AwakenedGearCard; item: EquipmentItem } => {
                     if (!x.item) return false
@@ -2644,21 +3076,38 @@ export default function WorkshopV2({
                       const locked = !canEquipSlot(item.slot, activeDraft?.hero)
                       const existingSlotId = item.slot === 'weapon' ? activeDraft?.weapon : activeDraft?.parts?.[item.slot]
                       const willReplace = Boolean(existingSlotId)
+                      const isBaseAw = fusionBase?.kind === 'gear_awakened' && fusionBase.awakenedId === aw.id
+                      const handleClickAw = () => {
+                        if (subTab === 'fusion') {
+                          placeFusionBase(isBaseAw ? null : { kind: 'gear_awakened', awakenedId: aw.id })
+                        } else {
+                          setPendingAwakened(aw)
+                          setPendingEquip(item)
+                        }
+                      }
                       return (
-                        <div key={aw.id} className="wv2-cat-gear">
-                          <span className="wv2-stack-badge is-gear-count" title="Herätetyn piilostatsin laatu">
+                        <div
+                          key={aw.id}
+                          className={`wv2-cat-gear ${isBaseAw ? 'is-equipped' : ''}`}
+                          draggable={subTab === 'fusion'}
+                          onDragStart={(e) => {
+                            if (subTab !== 'fusion') return
+                            e.dataTransfer.setData('text/pirstale-awakened-id', aw.id)
+                          }}
+                        >
+                          <span className="wv2-stack-badge is-gear-count" title="Päivityksen laatu">
                             {aw.isMaxed ? '★ MAX' : `✨ ${aw.qualityPct}%`}
                           </span>
                           <div className="wv2-cat-gear-face">
                             <button
                               type="button"
-                              className={`collectible item-card wv2-equip-tile ${willReplace ? 'is-replace' : ''}`}
+                              className={`collectible item-card wv2-equip-tile ${subTab === 'workshop' && willReplace ? 'is-replace' : ''}`}
                               {...equipmentCardPrint(item)}
-                              onClick={() => { setPendingAwakened(aw); setPendingEquip(item) }}
+                              onClick={handleClickAw}
                             >
                               <EquipmentCardFace
                                 item={item}
-                                state={locked ? `🔒 ${slotLabels[item.slot]}` : '✨ Herätetty'}
+                                state={subTab === 'fusion' ? '✨ Päivitetty' : locked ? `🔒 ${slotLabels[item.slot]}` : '✨ Päivitetty'}
                                 awakenedStats={aw.hiddenStats}
                               />
                             </button>
@@ -2666,11 +3115,13 @@ export default function WorkshopV2({
                           <div className="wv2-cat-hero-actions">
                             <button
                               type="button"
-                              className="wv2-mini-btn is-gold"
+                              className={`wv2-mini-btn ${isBaseAw ? 'is-base-active' : 'is-gold'}`}
                               disabled={busy}
-                              onClick={() => { setPendingAwakened(aw); setPendingEquip(item) }}
+                              onClick={handleClickAw}
                             >
-                              {locked ? '👁 Tiedot' : willReplace ? '🔄 Korvaa' : '✨ Kiinnitä'}
+                              {subTab === 'fusion'
+                                ? (isBaseAw ? '★ Pohjakortti' : aw.isMaxed ? '★ MAX' : '✦ Pohjaksi')
+                                : (locked ? '👁 Tiedot' : willReplace ? '🔄 Korvaa' : '✨ Kiinnitä')}
                             </button>
                           </div>
                         </div>
@@ -2692,9 +3143,35 @@ export default function WorkshopV2({
                     const locked = !canEquipSlot(item.slot, activeDraft?.hero)
                     const count = gearStock[item.id] ?? 0
                     const inWb = trayGearSet.has(item.id)
+                    const canUpgradeGear = hasHiddenStats(item)
+                    const isBaseGear = fusionBase?.kind === 'gear_raw' && fusionBase.itemId === item.id
+                    const isMatchingGearSac = Boolean(gearBaseItem && gearBaseItem.id === item.id && gearSacNeeded > 0)
                     const reqTier = tiers[item.slot === 'weapon' ? 0 : (item.slot === 'clothing' ? 0 : item.slot === 'glasses' ? 1 : item.slot === 'ears' ? 2 : item.slot === 'tail' ? 3 : 4)]
+                    const handleClickGear = () => {
+                      if (subTab === 'fusion') {
+                        if (isMatchingGearSac) {
+                          if (gearHasEnoughCopies) setGearSacrificeReady((v) => !v)
+                        } else if (canUpgradeGear) {
+                          placeFusionBase(isBaseGear ? null : { kind: 'gear_raw', itemId: item.id })
+                        } else {
+                          setPendingAwakened(null)
+                          setPendingEquip(item)
+                        }
+                      } else {
+                        setPendingAwakened(null)
+                        setPendingEquip(item)
+                      }
+                    }
                     return (
-                      <div key={item.id} className={`wv2-cat-gear ${count > 1 ? 'is-stacked' : ''} ${equipped ? 'is-equipped' : ''}`}>
+                      <div
+                        key={item.id}
+                        className={`wv2-cat-gear ${count > 1 ? 'is-stacked' : ''} ${subTab === 'fusion' ? (isBaseGear ? 'is-equipped' : '') : (equipped ? 'is-equipped' : '')}`}
+                        draggable={subTab === 'fusion' && canUpgradeGear}
+                        onDragStart={(e) => {
+                          if (subTab !== 'fusion' || !canUpgradeGear) return
+                          e.dataTransfer.setData('text/pirstale-gear-id', item.id)
+                        }}
+                      >
                         {count > 1 && (
                           <span className="wv2-stack-badge is-gear-count" title={`${item.label} · ${count} kpl vapaana`}>
                             ×{count}
@@ -2703,40 +3180,70 @@ export default function WorkshopV2({
                         <div className="wv2-cat-gear-face">
                           <button
                             type="button"
-                            className={`collectible item-card wv2-equip-tile ${equipped ? 'is-equipped' : ''} ${willReplace ? 'is-replace' : ''}`}
+                            className={`collectible item-card wv2-equip-tile ${subTab === 'workshop' && equipped ? 'is-equipped' : ''} ${subTab === 'workshop' && willReplace ? 'is-replace' : ''}`}
                             {...equipmentCardPrint(item)}
                             title={
-                              locked
-                                ? `Lukittu — vaatii paikan ${slotLabels[item.slot]} (${reqTier.label} tai päivitä korttia)`
-                                : willReplace
-                                  ? `🔄 Korvaa nykyinen ${slotLabels[item.slot]}-kortti (tuhoaa aiemman)`
-                                  : `Katso & kiinnitä: ${item.label}`
+                              subTab === 'fusion'
+                                ? (isMatchingGearSac
+                                  ? `Aseta ×${gearSacNeeded} kpl uhrikortiksi`
+                                  : canUpgradeGear
+                                    ? `Aseta ${item.label} pohjakortiksi päivitykseen`
+                                    : 'Tällä kortilla ei ole päivitettävää lukittua ominaisuutta')
+                                : locked
+                                  ? `Lukittu — vaatii paikan ${slotLabels[item.slot]} (${reqTier.label} tai päivitä korttia)`
+                                  : willReplace
+                                    ? `🔄 Korvaa nykyinen ${slotLabels[item.slot]}-kortti (tuhoaa aiemman)`
+                                    : `Katso & kiinnitä: ${item.label}`
                             }
-                            onClick={() => setPendingEquip(item)}
+                            onClick={handleClickGear}
                           >
                             <EquipmentCardFace
                               item={item}
                               state={
-                                equipped
-                                  ? '✓ Kiinnitetty'
-                                  : locked
-                                    ? `🔒 ${slotLabels[item.slot]}`
-                                    : willReplace
-                                      ? '🔄 Korvaa'
-                                      : 'Kiinnitä'
+                                subTab === 'fusion'
+                                  ? (isBaseGear ? '★ Pohjassa' : isMatchingGearSac ? `Uhri ×${gearSacNeeded}` : canUpgradeGear ? 'Päivitettävissä' : slotLabels[item.slot])
+                                  : equipped
+                                    ? '✓ Kiinnitetty'
+                                    : locked
+                                      ? `🔒 ${slotLabels[item.slot]}`
+                                      : willReplace
+                                        ? '🔄 Korvaa'
+                                        : 'Kiinnitä'
                               }
                             />
                           </button>
                         </div>
                         <div className="wv2-cat-hero-actions">
-                          <button
-                            type="button"
-                            className={`wv2-mini-btn ${equipped ? 'is-base-active' : ''}`}
-                            disabled={busy}
-                            onClick={() => setPendingEquip(item)}
-                          >
-                            {equipped ? '✓ Kiinnitetty' : locked ? '👁 Tiedot' : willReplace ? 'Korvaa' : 'Kiinnitä'}
-                          </button>
+                          {subTab === 'fusion' ? (
+                            isMatchingGearSac ? (
+                              <button
+                                type="button"
+                                className={`wv2-mini-btn ${gearSacFilled ? 'is-gold' : 'is-violet'}`}
+                                disabled={busy || !gearHasEnoughCopies}
+                                onClick={handleClickGear}
+                              >
+                                {gearSacFilled ? '✓ Uhrikortti' : gearHasEnoughCopies ? `✦ Uhriksi (×${gearSacNeeded})` : `Vaatii ×${gearSacNeeded}`}
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                className={`wv2-mini-btn ${isBaseGear ? 'is-base-active' : ''}`}
+                                disabled={busy || !canUpgradeGear}
+                                onClick={handleClickGear}
+                              >
+                                {isBaseGear ? '★ Pohjakortti' : canUpgradeGear ? '✦ Pohjaksi' : 'Ei päivitettävä'}
+                              </button>
+                            )
+                          ) : (
+                            <button
+                              type="button"
+                              className={`wv2-mini-btn ${equipped ? 'is-base-active' : ''}`}
+                              disabled={busy}
+                              onClick={handleClickGear}
+                            >
+                              {equipped ? '✓ Kiinnitetty' : locked ? '👁 Tiedot' : willReplace ? 'Korvaa' : 'Kiinnitä'}
+                            </button>
+                          )}
                           <button
                             type="button"
                             className={`wv2-tray-move-btn ${inWb ? 'is-in-tray' : ''}`}
@@ -2895,17 +3402,30 @@ export default function WorkshopV2({
                         )}
                       </div>
                       <div className="wv2-group-actions">
-                        <button
-                          type="button"
-                          className={`wv2-mini-btn ${isAct ? 'is-base-active' : ''}`}
-                          disabled={isAct}
-                          onClick={() => {
-                            void selectHero(row.hero.id)
-                            setGroupModal(null)
-                          }}
-                        >
-                          {isAct ? '★ Valittuna' : 'Valitse'}
-                        </button>
+                        {subTab === 'fusion' ? (
+                          <button
+                            type="button"
+                            className={`wv2-mini-btn ${fusionBase?.kind === 'hero' && fusionBase.heroId === row.hero.id ? 'is-base-active' : ''}`}
+                            onClick={() => {
+                              placeFusionBase({ kind: 'hero', heroId: row.hero.id })
+                              setGroupModal(null)
+                            }}
+                          >
+                            {fusionBase?.kind === 'hero' && fusionBase.heroId === row.hero.id ? '★ Pohjakortti' : '✦ Pohjaksi'}
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className={`wv2-mini-btn ${isAct ? 'is-base-active' : ''}`}
+                            disabled={isAct}
+                            onClick={() => {
+                              void selectHero(row.hero.id)
+                              setGroupModal(null)
+                            }}
+                          >
+                            {isAct ? '★ Valittuna' : 'Valitse'}
+                          </button>
+                        )}
                         {isCand && (
                           <button
                             type="button"
@@ -2957,17 +3477,30 @@ export default function WorkshopV2({
               <HeroSpecialsBar draft={inspectedHeroRow.draft} maxWidth={468} />
               <CardProvenancePanel hero={inspectedHeroRow.hero} currentOwnerFallback={inspectedHeroRow.draft.player || save.draft.player} compact />
               <div className="v2-inspect-actions">
-                <button
-                  type="button"
-                  className={isAct ? 'wv2-mini-btn is-base-active' : 'v2-btn-gold'}
-                  disabled={isAct || busy}
-                  onClick={() => {
-                    void selectHero(inspectedHeroRow.hero.id)
-                    setInspectHeroId(null)
-                  }}
-                >
-                  {isAct ? '★ Valittuna' : '✓ Valitse kortti'}
-                </button>
+                {subTab === 'fusion' ? (
+                  <button
+                    type="button"
+                    className={fusionBase?.kind === 'hero' && fusionBase.heroId === inspectedHeroRow.hero.id ? 'wv2-mini-btn is-base-active' : 'v2-btn-gold'}
+                    onClick={() => {
+                      placeFusionBase({ kind: 'hero', heroId: inspectedHeroRow.hero.id })
+                      setInspectHeroId(null)
+                    }}
+                  >
+                    {fusionBase?.kind === 'hero' && fusionBase.heroId === inspectedHeroRow.hero.id ? '★ Pohjakortti' : '✦ Aseta pohjakortiksi'}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className={isAct ? 'wv2-mini-btn is-base-active' : 'v2-btn-gold'}
+                    disabled={isAct || busy}
+                    onClick={() => {
+                      void selectHero(inspectedHeroRow.hero.id)
+                      setInspectHeroId(null)
+                    }}
+                  >
+                    {isAct ? '★ Valittuna' : '✓ Valitse kortti'}
+                  </button>
+                )}
                 {subTab === 'fusion' && isCand && (
                   <button
                     type="button"
@@ -3040,7 +3573,7 @@ export default function WorkshopV2({
                 ) : null}
                 <EquipmentCardFace
                   item={pendingEquip}
-                  state={pendingAwakened ? '✨ Herätetty' : pendingEquip.slot === 'weapon' ? 'Asekortti' : slotLabels[pendingEquip.slot]}
+                  state={pendingAwakened ? '✨ Päivitetty' : pendingEquip.slot === 'weapon' ? 'Asekortti' : slotLabels[pendingEquip.slot]}
                   awakenedStats={pendingAwakened?.hiddenStats ?? null}
                 />
               </div>
@@ -3054,7 +3587,7 @@ export default function WorkshopV2({
               </div>
               {!pendingAwakened && eqHiddenSpecs.length > 0 && (
                 <p style={{ margin: '0 0 8px', fontSize: 12.5, color: '#f4d99a' }}>
-                  🔒 Kortissa on {eqHiddenSpecs.length} lukittua piilostatsia (lue kortin kuvaus vihjeeksi) — voit herättää ne Piilostatsit-välilehdellä!
+                  🔒 Kortissa on {eqHiddenSpecs.length} lukittua ominaisuutta (lue kortin kuvaus vihjeeksi) — voit päivittää sen Yhdistäminen-välilehdellä!
                 </p>
               )}
               <p className="v2-equip-confirm-target">
@@ -3167,11 +3700,26 @@ export default function WorkshopV2({
                       const id = pendingEquip.id
                       setPendingEquip(null)
                       setPendingAwakened(null)
-                      setAwakenInitialItemId(id)
-                      setSubTab('awaken')
+                      placeFusionBase({ kind: 'gear_raw', itemId: id })
+                      setSubTab('fusion')
                     }}
                   >
-                    ✨ Herätä piilostatsi
+                    ✦ Päivitä Yhdistämisessä
+                  </button>
+                )}
+                {pendingAwakened && !pendingAwakened.isMaxed && (
+                  <button
+                    type="button"
+                    className="v2-btn-gold"
+                    onClick={() => {
+                      const awId = pendingAwakened.id
+                      setPendingEquip(null)
+                      setPendingAwakened(null)
+                      placeFusionBase({ kind: 'gear_awakened', awakenedId: awId })
+                      setSubTab('fusion')
+                    }}
+                  >
+                    🌟 Paranna Yhdistämisessä
                   </button>
                 )}
                 {!pendingAwakened && (

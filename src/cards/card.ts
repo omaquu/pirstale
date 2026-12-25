@@ -377,7 +377,7 @@ export function assembleCard(draft: Draft, condition = freshCondition, rules?: R
       const awExtras = awW
         ? HIDDEN_STAT_META.filter((m) => Number(awW[m.key as keyof HiddenStatValues] ?? 0) > 0)
           .map((m) => `✨ ${m.label} +${awW[m.key as keyof HiddenStatValues]}${m.suffix}`)
-        : hasHiddenStats(weapon) ? ['🔒 Piilostatsi'] : []
+        : hasHiddenStats(weapon) ? ['🔒 Päivitettävissä'] : []
       const extras = [
         `Hyökk. +${weapon.attack}`,
         weapon.shield ? `Suoja +${weapon.shield}` : '',
@@ -411,7 +411,7 @@ export function assembleCard(draft: Draft, condition = freshCondition, rules?: R
       const awExtras = awS
         ? HIDDEN_STAT_META.filter((m) => Number(awS[m.key as keyof HiddenStatValues] ?? 0) > 0)
           .map((m) => `✨ ${m.label} +${awS[m.key as keyof HiddenStatValues]}${m.suffix}`)
-        : hasHiddenStats(g) ? ['🔒 Piilostatsi'] : []
+        : hasHiddenStats(g) ? ['🔒 Päivitettävissä'] : []
       const extras = [
         g.attack ? `Hyökk. +${g.attack}` : '',
         g.shield ? `Suoja +${g.shield}` : '',

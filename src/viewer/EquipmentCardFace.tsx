@@ -128,7 +128,7 @@ export function EquipmentCardFace({ item: rawItem, state, awakenedStats, useRawS
             </span>
           ) : (
             <span className="item-hidden-stats is-locked">
-              🔒 {hiddenSpecs.length > 1 ? `${hiddenSpecs.length} piilostatsia` : 'Piilostatsi'} · Herätä Korttipajassa
+              🔒 {hiddenSpecs.length > 1 ? `${hiddenSpecs.length} lukittua ominaisuutta` : 'Lukittu ominaisuus'} · Päivitä Yhdistämisessä
             </span>
           )
         )}

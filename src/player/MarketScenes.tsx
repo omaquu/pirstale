@@ -363,7 +363,7 @@ export function MerchantExchange({
                 {upLvl > 0 && <span className="exchange-pill is-upgrade" title="Päivitetty kortti — nostaa hintaa">⬆ +{upLvl}</span>}
                 {eqCount > 0 && <span className="exchange-pill is-gear" title={`${eqCount} kiinnitettyä varustetta — nostaa hintaa`}>⚔ {eqCount}</span>}
                 {offer.awakenedGear && (
-                  <span className="exchange-pill is-upgrade" title="Herätetty piilostatsi — nostaa hintaa">
+                  <span className="exchange-pill is-upgrade" title="Päivitetty erikoisominaisuus — nostaa hintaa">
                     {offer.awakenedGear.isMaxed ? '★ MAX' : `✨ ${offer.awakenedGear.qualityPct}%`}
                   </span>
                 )}
@@ -381,7 +381,7 @@ export function MerchantExchange({
                     <div className="collectible item-card" {...equipmentCardPrint(item)}>
                       <EquipmentCardFace
                         item={item}
-                        state={offer.awakenedGear ? '✨ Herätetty' : offer.copyCount > 1 ? `${offer.copyCount} kpl` : item.slot === 'weapon' ? 'Ase' : 'Varuste'}
+                        state={offer.awakenedGear ? '✨ Päivitetty' : offer.copyCount > 1 ? `${offer.copyCount} kpl` : item.slot === 'weapon' ? 'Ase' : 'Varuste'}
                         awakenedStats={offer.awakenedGear?.hiddenStats ?? null}
                       />
                     </div>

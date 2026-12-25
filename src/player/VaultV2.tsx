@@ -953,7 +953,7 @@ export default function VaultV2({
             {awakenedGearList.length > 0 && (
               <div style={{ marginBottom: 18 }}>
                 <div className="v2-vault-all-head">
-                  <strong>✨ Herätetyt aseet ja varusteet ({awakenedGearList.length} kpl)</strong>
+                  <strong>✨ Päivitetyt aseet ja varusteet ({awakenedGearList.length} kpl)</strong>
                 </div>
                 <div className="v2-vault-gear-grid">
                   {awakenedGearList.map(({ card: awCard, item }) => (
@@ -966,7 +966,7 @@ export default function VaultV2({
                       onPointerLeave={onShelfCardParallaxLeave}
                       onClick={() => setInspectCard({ kind: 'awakened', card: awCard, item })}
                     >
-                      <span className="v2-vault-stack-count" title="Piilostatsin laatu">
+                      <span className="v2-vault-stack-count" title="Päivityksen laatu">
                         {awCard.isMaxed ? '★ MAX' : `✨ ${awCard.qualityPct}%`}
                       </span>
                       <EquipmentCardFace item={item} state={slotLabels[item.slot]} awakenedStats={awCard.hiddenStats} />
@@ -1341,7 +1341,7 @@ export default function VaultV2({
                   </div>
                 </div>
                 <div className="v2-vault-inspect-info">
-                  <span className="v2-vault-eyebrow">✨ HERÄTETTY · {slotLabels[item.slot]} · {tier.label} · {elements[item.element].label}</span>
+                  <span className="v2-vault-eyebrow">✨ PÄIVITETTY · {slotLabels[item.slot]} · {tier.label} · {elements[item.element].label}</span>
                   <h3>{item.label}</h3>
                   <div className="v2-vault-stat-grid">
                     <div><span>Hyökkäys</span><b>+{item.attack}</b></div>
@@ -1392,14 +1392,14 @@ export default function VaultV2({
                     {'heal' in item && item.heal ? <div><span>Parannus</span><b>+{item.heal}</b></div> : null}
                     {hiddenSpecs.length > 0 && (
                       <div style={{ borderStyle: 'dashed', borderColor: 'rgba(196, 166, 240, 0.35)' }}>
-                        <span>🔒 Piilostatsi</span>
+                        <span>🔒 Lukittu ominaisuus</span>
                         <b style={{ color: '#cbbbe8', fontSize: 12.5 }}>{hiddenSpecs.length} kpl · ??? (lukittu)</b>
                       </div>
                     )}
                   </div>
                   {hiddenSpecs.length > 0 && (
                     <p className="v2-vault-eq-list" style={{ color: '#f4d99a' }}>
-                      🔒 Lue kortin kuvaus vihjeeksi! Herätä kortti Korttipajassa paljastaaksesi piilostatsit.
+                      🔒 Lue kortin kuvaus vihjeeksi! Päivitä kortti Korttipajan Yhdistämisessä avataksesi ominaisuuden.
                     </p>
                   )}
                   {bonuses.length > 0 && <p className="v2-vault-eq-list">{bonuses.join(' · ')}</p>}

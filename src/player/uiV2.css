@@ -3814,17 +3814,18 @@
 
 .player-hub[data-ui="v2"] .merchant-book-3d[data-station="quests"] {
   width: calc(100vw - 48px) !important;
-  max-width: 1880px !important;
+  max-width: none !important;
   max-height: calc(100dvh - 252px) !important;
+  margin: 0 auto !important;
   padding: 4px 2px 18px !important;
   pointer-events: none !important;
 }
 
 .player-hub[data-ui="v2"] .merchant-speech-3d {
   position: fixed !important;
-  top: 92px !important;
+  top: 86px !important;
   bottom: auto !important;
-  left: clamp(480px, 56vw, calc(100vw - 430px)) !important;
+  left: clamp(540px, 62vw, calc(100vw - 430px)) !important;
   right: auto !important;
   z-index: 8 !important;
   max-width: min(410px, 34vw) !important;

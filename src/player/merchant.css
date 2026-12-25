@@ -490,7 +490,7 @@
 
 .mirella-quests-wings {
   display: grid;
-  grid-template-columns: minmax(520px, 1.48fr) clamp(230px, 19vw, 390px) minmax(320px, 0.88fr);
+  grid-template-columns: minmax(500px, 1.18fr) clamp(340px, 28vw, 660px) minmax(340px, 0.86fr);
   gap: 16px;
   align-items: start;
   width: 100%;
@@ -502,8 +502,19 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
+  width: 100%;
   min-width: 0;
   pointer-events: auto;
+}
+
+.mirella-quests-left-wing {
+  max-width: 780px;
+  justify-self: end;
+}
+
+.mirella-quests-right-wing {
+  max-width: 480px;
+  justify-self: start;
 }
 
 .mirella-quests-center-gap {
@@ -896,6 +907,11 @@
   }
   .mirella-quests-center-gap {
     display: none;
+  }
+  .mirella-quests-left-wing,
+  .mirella-quests-right-wing {
+    max-width: none;
+    justify-self: stretch;
   }
 }
 

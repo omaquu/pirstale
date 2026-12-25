@@ -2567,25 +2567,202 @@ export default function WorkshopV2({
                         })()}
                       </>
                     ) : null}
-                  </div>
 
-                  {/* Right symmetry spacer so the Result Card sits mathematically dead-center over the arcane circle */}
-                  <div className="wv2-fusion-right-balance" aria-hidden="true" />
+                    {/* Mockup layout: Onnistuminen bar + Tarvittavat materiaalit sit directly beneath the Lopputulos card! */}
+                    {hasActiveForgeGauge && (() => {
+                      const shownPct = rollReveal?.locked && rollReveal.finalChance !== null
+                        ? rollReveal.finalChance
+                        : (liveGaugePct || chanceRange.base)
+                      const norm = rollReveal?.locked && rollReveal.finalChance !== null
+                        ? (chanceRange.max > chanceRange.min ? (rollReveal.finalChance - chanceRange.min) / (chanceRange.max - chanceRange.min) : 0.5)
+                        : liveGaugeNorm
+                      const barPosPct = 8 + Math.max(0, Math.min(1, norm)) * 84
+                      const toneClass = norm >= 0.78 ? 'is-high' : norm <= 0.22 ? 'is-low' : 'is-mid'
+                      const lockDelta = rollReveal?.locked && rollReveal.finalChance !== null
+                        ? rollReveal.finalChance - rollReveal.base
+                        : 0
+                      const isGearMode = Boolean(gearCanForge && gearBaseItem && gearRules)
+                      const activeCost = isGearMode && gearRules ? gearRules.costCoins : upgradeCost
+                      const canAfford = balance + 1e-6 >= activeCost
+                      return (
+                        <div className="wv2-result-controls-stack">
+                          <div className={`wv2-kuva2-chance ${rollReveal?.locked ? 'is-locked-in' : rollReveal ? 'is-rolling' : ''}`}>
+                            <div className="wv2-kuva2-chance-title">
+                              <span>{rollReveal?.locked ? 'Lukittu onnistuminen:' : 'Onnistuminen:'}</span>
+                              <strong className={toneClass}>
+                                {shownPct}%
+                              </strong>
+                              {rollReveal?.locked && lockDelta !== 0 && (
+                                <span className={`wv2-roll-delta-pop ${lockDelta > 0 ? 'is-up' : 'is-down'}`}>
+                                  {lockDelta > 0 ? `+${lockDelta}% ✨` : `${lockDelta}%`}
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="wv2-kuva2-bar-row">
+                              <div className="wv2-kuva2-bar-track">
+                                <div
+                                  ref={gaugeBarFillRef}
+                                  className={`wv2-kuva2-bar-fill ${toneClass} ${rollReveal?.locked ? 'is-locked-flash' : ''}`}
+                                  style={{ width: `${barPosPct.toFixed(2)}%` }}
+                                />
+                              </div>
+                              <svg
+                                ref={gaugeStarRef}
+                                className={`wv2-kuva2-seal ${toneClass} ${rollReveal?.locked ? 'is-burst' : ''}`}
+                                style={{ left: `${barPosPct.toFixed(2)}%` }}
+                                viewBox="0 0 64 64"
+                                aria-hidden="true"
+                              >
+                                <defs>
+                                  <radialGradient id="wv2SealCore" cx="50%" cy="50%" r="50%">
+                                    <stop offset="0%" stopColor="#f2ffcf" />
+                                    <stop offset="48%" stopColor="currentColor" />
+                                    <stop offset="100%" stopColor="rgba(16,32,20,0.88)" />
+                                  </radialGradient>
+                                </defs>
+                                <circle cx="32" cy="32" r="28" fill="none" stroke="currentColor" strokeOpacity="0.32" strokeWidth="1.4" strokeDasharray="3 3" />
+                                <polygon
+                                  points="32,4 38,16 52,12 48,26 60,32 48,38 52,52 38,48 32,60 26,48 12,52 16,38 4,32 16,26 12,12 26,16"
+                                  fill="rgba(16,26,22,0.86)"
+                                  stroke="currentColor"
+                                  strokeWidth="2"
+                                />
+                                <circle cx="32" cy="32" r="15" fill="url(#wv2SealCore)" stroke="#f6ffe0" strokeWidth="1.4" />
+                                <polygon
+                                  points="32,19 36,28 45,32 36,36 32,45 28,36 19,32 28,28"
+                                  fill="#f8ffe6"
+                                  opacity="0.92"
+                                />
+                              </svg>
+                            </div>
+                            <small className="wv2-kuva2-sub">
+                              {isGearMode && gearRules && gearTierInfo
+                                ? (() => {
+                                  const unlockedCnt = gearBaseAw
+                                    ? gearHiddenSpecs.filter((s) => Number(gearBaseAw.hiddenStats[s.key as keyof HiddenStatValues] ?? 0) > 0).length
+                                    : 0
+                                  const lockedCnt = Math.max(0, gearHiddenSpecs.length - unlockedCnt)
+                                  if (isGearReroll && lockedCnt > 0) {
+                                    return `Avaa seuraava ominaisuus (${unlockedCnt}/${gearHiddenSpecs.length}) · ${gearTierInfo.label} · Etu +${gearRules.rerollBonus} %`
+                                  }
+                                  if (isGearReroll) {
+                                    return `Paranna kaikkia ominaisuuksia · ${gearTierInfo.label} · Päivitetyn kortin etu +${gearRules.rerollBonus} %`
+                                  }
+                                  return `Avaa 1 lukittu ominaisuus · ${gearTierInfo.label}`
+                                })()
+                                : `${nextUpgradeStep}. uusi varustepaikka · Harvinaisuus pysyy (${fusionTierInfo.label})`}
+                            </small>
+                          </div>
+
+                          <div className="wv2-kuva2-materials-block">
+                            <span className="wv2-kuva2-mat-heading">Tarvittavat materiaalit</span>
+                            <div className="wv2-kuva2-materials-grid">
+                              {/* Material 1: Duplicate Card(s) */}
+                              <div className={`wv2-kuva2-mat-card ${(isGearMode ? gearSacFilled : Boolean(selectedSacrifice)) ? 'is-ready' : 'is-missing'}`}>
+                                <div className="wv2-kuva2-mat-icon is-shard" aria-hidden="true">
+                                  <svg viewBox="0 0 48 48">
+                                    <defs>
+                                      <linearGradient id="wv2ShardGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                                        <stop offset="0%" stopColor="#d8b6ff" />
+                                        <stop offset="50%" stopColor="#7a4ed8" />
+                                        <stop offset="100%" stopColor="#26184c" />
+                                      </linearGradient>
+                                    </defs>
+                                    <polygon points="24,4 38,16 33,42 15,42 10,16" fill="url(#wv2ShardGrad)" stroke="#e4caff" strokeWidth="1.6" />
+                                    <polygon points="24,4 30,22 24,42 18,22" fill="rgba(255,244,255,0.28)" />
+                                    <polyline points="10,16 24,22 38,16" fill="none" stroke="rgba(255,244,255,0.5)" strokeWidth="1.2" />
+                                  </svg>
+                                </div>
+                                <div className="wv2-kuva2-mat-info">
+                                  {isGearMode && gearBaseItem ? (
+                                    <>
+                                      <strong>{gearBaseItem.label} {gearSacNeeded > 0 ? `×${gearSacNeeded}` : '(Unique)'}</strong>
+                                      <span className={gearSacFilled ? 'is-ok' : 'is-no'}>
+                                        {gearSacNeeded === 0
+                                          ? '✓ Ei uhrikorttia'
+                                          : gearSacFilled
+                                            ? `✓ ${gearSacNeeded}/${gearSacNeeded} asetettu`
+                                            : `✕ 0/${gearSacNeeded} (${gearAvailableSac} vapaana)`}
+                                      </span>
+                                    </>
+                                  ) : fusionHeroRow ? (
+                                    <>
+                                      <strong>{fusionHeroRow.hero.name} ({fusionTierInfo.label})</strong>
+                                      <span className={selectedSacrifice ? 'is-ok' : 'is-no'}>
+                                        {selectedSacrifice ? '✓ 1/1 asetettu' : `✕ 0/1 (${upgradeCandidates.length} vapaana)`}
+                                      </span>
+                                    </>
+                                  ) : null}
+                                </div>
+                              </div>
+
+                              {/* Material 2: Gold Payment */}
+                              <div className={`wv2-kuva2-mat-card ${canAfford ? 'is-ready' : 'is-missing'}`}>
+                                <div className="wv2-kuva2-mat-icon is-gold" aria-hidden="true">
+                                  <svg viewBox="0 0 48 48">
+                                    <defs>
+                                      <radialGradient id="wv2CoinGrad" cx="38%" cy="32%" r="65%">
+                                        <stop offset="0%" stopColor="#fff6c8" />
+                                        <stop offset="52%" stopColor="#eab952" />
+                                        <stop offset="100%" stopColor="#7e4f12" />
+                                      </radialGradient>
+                                    </defs>
+                                    <circle cx="24" cy="24" r="18" fill="url(#wv2CoinGrad)" stroke="#ffe8a6" strokeWidth="1.8" />
+                                    <circle cx="24" cy="24" r="13" fill="none" stroke="rgba(96,54,8,0.55)" strokeWidth="1.3" strokeDasharray="3 2" />
+                                    <polygon points="24,14 28,22 35,24 28,26 24,34 20,26 13,24 20,22" fill="#fff4c4" />
+                                  </svg>
+                                </div>
+                                <div className="wv2-kuva2-mat-info">
+                                  <strong>Kulta ×{activeCost.toFixed(2).replace(/\.00$/, '').replace('.', ',')}</strong>
+                                  <span className={canAfford ? 'is-ok' : 'is-no'}>
+                                    {canAfford ? `✓ ${gold(balance)}` : `✕ ${gold(balance)} / ${activeCost}`}
+                                  </span>
+                                </div>
+                              </div>
+
+                              {/* Material 3: Forge Time (heroes) or Instant Update (gear) */}
+                              <div className="wv2-kuva2-mat-card is-time">
+                                <div className="wv2-kuva2-mat-icon is-dust" aria-hidden="true">
+                                  <svg viewBox="0 0 48 48">
+                                    <defs>
+                                      <linearGradient id="wv2GlassGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                                        <stop offset="0%" stopColor="#ffd8ff" />
+                                        <stop offset="55%" stopColor="#b86eff" />
+                                        <stop offset="100%" stopColor="#4c207a" />
+                                      </linearGradient>
+                                    </defs>
+                                    <rect x="12" y="6" width="24" height="4" rx="2" fill="#e6be6c" />
+                                    <rect x="12" y="38" width="24" height="4" rx="2" fill="#e6be6c" />
+                                    <path d="M15 10 L33 10 L26 24 L33 38 L15 38 L22 24 Z" fill="rgba(22,14,42,0.82)" stroke="#d9b472" strokeWidth="1.4" />
+                                    <polygon points="18,36 30,36 24,27" fill="url(#wv2GlassGrad)" />
+                                    <polygon points="19,13 29,13 24,21" fill="url(#wv2GlassGrad)" opacity="0.72" />
+                                  </svg>
+                                </div>
+                                <div className="wv2-kuva2-mat-info">
+                                  {isGearMode ? (
+                                    <>
+                                      <strong>{isGearReroll ? 'Parannusetu' : 'Välitön päivitys'}</strong>
+                                      <span className="is-time-txt">{isGearReroll && gearRules ? `✨ +${gearRules.rerollBonus} % mahd.` : '⚡ Valmis heti'}</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <strong>Taonta-aika</strong>
+                                      <span className="is-time-txt">⏳ {formatUpgradeDuration(upgradeDuration)}</span>
+                                    </>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      )
+                    })()}
+                  </div>
                 </div>
 
-                {/* Kuva 2 Ornate Procedural Crafting Footer: Shared Live-Moving Chance Gauge + Riding Star + Material Cards + Gold Runic CTA */}
+                {/* Full-width Centered Ornate Gold Runic CTA Button */}
                 {hasActiveForgeGauge && (() => {
-                  const shownPct = rollReveal?.locked && rollReveal.finalChance !== null
-                    ? rollReveal.finalChance
-                    : (liveGaugePct || chanceRange.base)
-                  const norm = rollReveal?.locked && rollReveal.finalChance !== null
-                    ? (chanceRange.max > chanceRange.min ? (rollReveal.finalChance - chanceRange.min) / (chanceRange.max - chanceRange.min) : 0.5)
-                    : liveGaugeNorm
-                  const barPosPct = 8 + Math.max(0, Math.min(1, norm)) * 84
-                  const toneClass = norm >= 0.78 ? 'is-high' : norm <= 0.22 ? 'is-low' : 'is-mid'
-                  const lockDelta = rollReveal?.locked && rollReveal.finalChance !== null
-                    ? rollReveal.finalChance - rollReveal.base
-                    : 0
                   const isGearMode = Boolean(gearCanForge && gearBaseItem && gearRules)
                   const activeCost = isGearMode && gearRules ? gearRules.costCoins : upgradeCost
                   const canAfford = balance + 1e-6 >= activeCost
@@ -2594,178 +2771,6 @@ export default function WorkshopV2({
                     : Boolean(!busy && selectedSacrifice && canAfford)
                   return (
                   <div className="wv2-fusion-footer">
-                    <div className={`wv2-kuva2-chance ${rollReveal?.locked ? 'is-locked-in' : rollReveal ? 'is-rolling' : ''}`}>
-                      <div className="wv2-kuva2-chance-title">
-                        <span>{rollReveal?.locked ? 'Lukittu onnistuminen:' : 'Onnistuminen:'}</span>
-                        <strong className={toneClass}>
-                          {shownPct}%
-                        </strong>
-                        {rollReveal?.locked && lockDelta !== 0 && (
-                          <span className={`wv2-roll-delta-pop ${lockDelta > 0 ? 'is-up' : 'is-down'}`}>
-                            {lockDelta > 0 ? `+${lockDelta}% ✨` : `${lockDelta}%`}
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="wv2-kuva2-bar-row">
-                        <div className="wv2-kuva2-bar-track">
-                          <div
-                            ref={gaugeBarFillRef}
-                            className={`wv2-kuva2-bar-fill ${toneClass} ${rollReveal?.locked ? 'is-locked-flash' : ''}`}
-                            style={{ width: `${barPosPct.toFixed(2)}%` }}
-                          />
-                        </div>
-                        {/* Procedural Ornate Glowing Arcane Sun-Seal Star riding right on the moving bar tip! */}
-                        <svg
-                          ref={gaugeStarRef}
-                          className={`wv2-kuva2-seal ${toneClass} ${rollReveal?.locked ? 'is-burst' : ''}`}
-                          style={{ left: `${barPosPct.toFixed(2)}%` }}
-                          viewBox="0 0 64 64"
-                          aria-hidden="true"
-                        >
-                          <defs>
-                            <radialGradient id="wv2SealCore" cx="50%" cy="50%" r="50%">
-                              <stop offset="0%" stopColor="#f2ffcf" />
-                              <stop offset="48%" stopColor="currentColor" />
-                              <stop offset="100%" stopColor="rgba(16,32,20,0.88)" />
-                            </radialGradient>
-                          </defs>
-                          <circle cx="32" cy="32" r="28" fill="none" stroke="currentColor" strokeOpacity="0.32" strokeWidth="1.4" strokeDasharray="3 3" />
-                          <polygon
-                            points="32,4 38,16 52,12 48,26 60,32 48,38 52,52 38,48 32,60 26,48 12,52 16,38 4,32 16,26 12,12 26,16"
-                            fill="rgba(16,26,22,0.86)"
-                            stroke="currentColor"
-                            strokeWidth="2"
-                          />
-                          <circle cx="32" cy="32" r="15" fill="url(#wv2SealCore)" stroke="#f6ffe0" strokeWidth="1.4" />
-                          <polygon
-                            points="32,19 36,28 45,32 36,36 32,45 28,36 19,32 28,28"
-                            fill="#f8ffe6"
-                            opacity="0.92"
-                          />
-                        </svg>
-                      </div>
-                      <small className="wv2-kuva2-sub">
-                        {isGearMode && gearRules && gearTierInfo
-                          ? (() => {
-                            const unlockedCnt = gearBaseAw
-                              ? gearHiddenSpecs.filter((s) => Number(gearBaseAw.hiddenStats[s.key as keyof HiddenStatValues] ?? 0) > 0).length
-                              : 0
-                            const lockedCnt = Math.max(0, gearHiddenSpecs.length - unlockedCnt)
-                            if (isGearReroll && lockedCnt > 0) {
-                              return `Avaa seuraava ominaisuus (${unlockedCnt}/${gearHiddenSpecs.length}) · ${gearTierInfo.label} · Etu +${gearRules.rerollBonus} %`
-                            }
-                            if (isGearReroll) {
-                              return `Paranna kaikkia ominaisuuksia · ${gearTierInfo.label} · Päivitetyn kortin etu +${gearRules.rerollBonus} %`
-                            }
-                            return `Avaa 1 lukittu ominaisuus · ${gearTierInfo.label}`
-                          })()
-                          : `${nextUpgradeStep}. uusi varustepaikka · Harvinaisuus pysyy (${fusionTierInfo.label})`}
-                      </small>
-                    </div>
-
-                    <div className="wv2-kuva2-materials-block">
-                      <span className="wv2-kuva2-mat-heading">Tarvittavat materiaalit</span>
-                      <div className="wv2-kuva2-materials-grid">
-                        {/* Material 1: Duplicate Card(s) */}
-                        <div className={`wv2-kuva2-mat-card ${(isGearMode ? gearSacFilled : Boolean(selectedSacrifice)) ? 'is-ready' : 'is-missing'}`}>
-                          <div className="wv2-kuva2-mat-icon is-shard" aria-hidden="true">
-                            <svg viewBox="0 0 48 48">
-                              <defs>
-                                <linearGradient id="wv2ShardGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                                  <stop offset="0%" stopColor="#d8b6ff" />
-                                  <stop offset="50%" stopColor="#7a4ed8" />
-                                  <stop offset="100%" stopColor="#26184c" />
-                                </linearGradient>
-                              </defs>
-                              <polygon points="24,4 38,16 33,42 15,42 10,16" fill="url(#wv2ShardGrad)" stroke="#e4caff" strokeWidth="1.6" />
-                              <polygon points="24,4 30,22 24,42 18,22" fill="rgba(255,244,255,0.28)" />
-                              <polyline points="10,16 24,22 38,16" fill="none" stroke="rgba(255,244,255,0.5)" strokeWidth="1.2" />
-                            </svg>
-                          </div>
-                          <div className="wv2-kuva2-mat-info">
-                            {isGearMode && gearBaseItem ? (
-                              <>
-                                <strong>{gearBaseItem.label} {gearSacNeeded > 0 ? `×${gearSacNeeded}` : '(Unique)'}</strong>
-                                <span className={gearSacFilled ? 'is-ok' : 'is-no'}>
-                                  {gearSacNeeded === 0
-                                    ? '✓ Ei uhrikorttia'
-                                    : gearSacFilled
-                                      ? `✓ ${gearSacNeeded}/${gearSacNeeded} asetettu`
-                                      : `✕ 0/${gearSacNeeded} (${gearAvailableSac} vapaana)`}
-                                </span>
-                              </>
-                            ) : fusionHeroRow ? (
-                              <>
-                                <strong>{fusionHeroRow.hero.name} ({fusionTierInfo.label})</strong>
-                                <span className={selectedSacrifice ? 'is-ok' : 'is-no'}>
-                                  {selectedSacrifice ? '✓ 1/1 asetettu' : `✕ 0/1 (${upgradeCandidates.length} vapaana)`}
-                                </span>
-                              </>
-                            ) : null}
-                          </div>
-                        </div>
-
-                        {/* Material 2: Gold Payment */}
-                        <div className={`wv2-kuva2-mat-card ${canAfford ? 'is-ready' : 'is-missing'}`}>
-                          <div className="wv2-kuva2-mat-icon is-gold" aria-hidden="true">
-                            <svg viewBox="0 0 48 48">
-                              <defs>
-                                <radialGradient id="wv2CoinGrad" cx="38%" cy="32%" r="65%">
-                                  <stop offset="0%" stopColor="#fff6c8" />
-                                  <stop offset="52%" stopColor="#eab952" />
-                                  <stop offset="100%" stopColor="#7e4f12" />
-                                </radialGradient>
-                              </defs>
-                              <circle cx="24" cy="24" r="18" fill="url(#wv2CoinGrad)" stroke="#ffe8a6" strokeWidth="1.8" />
-                              <circle cx="24" cy="24" r="13" fill="none" stroke="rgba(96,54,8,0.55)" strokeWidth="1.3" strokeDasharray="3 2" />
-                              <polygon points="24,14 28,22 35,24 28,26 24,34 20,26 13,24 20,22" fill="#fff4c4" />
-                            </svg>
-                          </div>
-                          <div className="wv2-kuva2-mat-info">
-                            <strong>Kulta ×{activeCost.toFixed(2).replace(/\.00$/, '').replace('.', ',')}</strong>
-                            <span className={canAfford ? 'is-ok' : 'is-no'}>
-                              {canAfford ? `✓ ${gold(balance)}` : `✕ ${gold(balance)} / ${activeCost}`}
-                            </span>
-                          </div>
-                        </div>
-
-                        {/* Material 3: Forge Time (heroes) or Instant Update (gear) */}
-                        <div className="wv2-kuva2-mat-card is-time">
-                          <div className="wv2-kuva2-mat-icon is-dust" aria-hidden="true">
-                            <svg viewBox="0 0 48 48">
-                              <defs>
-                                <linearGradient id="wv2GlassGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                                  <stop offset="0%" stopColor="#ffd8ff" />
-                                  <stop offset="55%" stopColor="#b86eff" />
-                                  <stop offset="100%" stopColor="#4c207a" />
-                                </linearGradient>
-                              </defs>
-                              <rect x="12" y="6" width="24" height="4" rx="2" fill="#e6be6c" />
-                              <rect x="12" y="38" width="24" height="4" rx="2" fill="#e6be6c" />
-                              <path d="M15 10 L33 10 L26 24 L33 38 L15 38 L22 24 Z" fill="rgba(22,14,42,0.82)" stroke="#d9b472" strokeWidth="1.4" />
-                              <polygon points="18,36 30,36 24,27" fill="url(#wv2GlassGrad)" />
-                              <polygon points="19,13 29,13 24,21" fill="url(#wv2GlassGrad)" opacity="0.72" />
-                            </svg>
-                          </div>
-                          <div className="wv2-kuva2-mat-info">
-                            {isGearMode ? (
-                              <>
-                                <strong>{isGearReroll ? 'Parannusetu' : 'Välitön päivitys'}</strong>
-                                <span className="is-time-txt">{isGearReroll && gearRules ? `✨ +${gearRules.rerollBonus} % mahd.` : '⚡ Valmis heti'}</span>
-                              </>
-                            ) : (
-                              <>
-                                <strong>Taonta-aika</strong>
-                                <span className="is-time-txt">⏳ {formatUpgradeDuration(upgradeDuration)}</span>
-                              </>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Kuva 2 Ornate Chamfered Gold Button Flanked by Glowing Runic Rails */}
                     <div className="wv2-kuva2-cta-rail">
                       <div className="wv2-kuva2-rune-wing is-left" aria-hidden="true">
                         <span>ᚦ ᚱ ᚲ ᚷ ᚹ ᚺ</span>

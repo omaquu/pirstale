@@ -100,7 +100,14 @@
 }
 
 .wv2-grid.is-fusion-focus {
-  grid-template-columns: minmax(660px, 2.2fr) minmax(340px, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(340px, 420px);
+}
+
+.wv2-grid.is-fusion-focus .wv2-center-altar {
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
+  align-items: center;
 }
 
 /* Open tabletop zones (left card, center equip station, center fusion altar): NO opaque box! */
@@ -1142,15 +1149,25 @@
 .wv2-fusion-stage {
   position: relative;
   width: 100%;
-  max-width: 1180px;
+  max-width: 740px;
   margin: 0 auto;
   display: grid;
-  grid-template-columns: minmax(210px, 1fr) 368px minmax(210px, 1fr);
-  align-items: center;
-  gap: 0;
-  padding: 14px 12px 14px;
+  grid-template-columns: 204px minmax(340px, 420px);
+  justify-content: center;
+  align-items: start;
+  column-gap: clamp(54px, 5.5vw, 96px);
+  padding: 12px 8px 8px;
   perspective: 1200px;
   box-sizing: border-box;
+}
+
+.wv2-result-controls-stack {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
 }
 
 .wv2-fusion-stage .card-flip-btn {
@@ -2081,11 +2098,14 @@
    KUVA 2 ORNATE CRAFTING FOOTER: EMERALD ROSETTE BAR + MATERIALS + GOLD RUNIC CTA
    ========================================================================== */
 .wv2-fusion-footer {
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 14px;
-  padding-top: 12px;
+  gap: 12px;
+  padding-top: 10px;
   border-top: 1px solid rgba(232, 184, 92, 0.22);
 }
 

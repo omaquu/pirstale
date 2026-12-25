@@ -399,6 +399,15 @@ export default function CardBinderV2({
 
       {/* Open photorealistic leather collector's book filling the centered desk */}
       <div className="v2-binder-cover">
+        {/* Full-page Three.js curved 3D binder page-turn overlay covering 100% of the physical book page */}
+        <BinderPageFlip3D
+          flipKey={flipState.key}
+          direction={flipState.direction}
+          textureUrl={`${basePath}cards/ui-v2-binder-book.jpg`}
+          onMidpoint={handleFlipMidpoint}
+          onComplete={handleFlipComplete}
+        />
+
         <div className="v2-binder-toolbar">
           <div className="v2-binder-toolbar-title">
             <strong>
@@ -458,15 +467,6 @@ export default function CardBinderV2({
             </button>
           )}
 
-          {/* Three.js curved 3D binder page-turn overlay using the EXACT same binder book page texture */}
-          <BinderPageFlip3D
-            flipKey={flipState.key}
-            direction={flipState.direction}
-            textureUrl={`${basePath}cards/ui-v2-binder-book.jpg`}
-            onMidpoint={handleFlipMidpoint}
-            onComplete={handleFlipComplete}
-          />
-
           {/* Left Page (4x3 = 12 translucent card sleeves) */}
           <div className="v2-binder-page is-left">
             {leftPage.length > 0 ? (
@@ -489,27 +489,34 @@ export default function CardBinderV2({
           </div>
         </div>
 
-        {totalPages > 1 && (
-          <div className="v2-binder-pager">
-            <button
-              type="button"
-              className="v2-binder-folio-btn"
-              disabled={safePage <= 0 || flipState.key > 0}
-              onClick={() => triggerPageFlip('prev', () => setPage((p) => Math.max(0, p - 1)))}
-            >
-              ← Edellinen aukeama
-            </button>
-            <span>Sivu {safePage + 1} / {totalPages}</span>
-            <button
-              type="button"
-              className="v2-binder-folio-btn"
-              disabled={safePage >= totalPages - 1 || flipState.key > 0}
-              onClick={() => triggerPageFlip('next', () => setPage((p) => Math.min(totalPages - 1, p + 1)))}
-            >
-              Seuraava aukeama →
-            </button>
+        <div className="v2-binder-pager">
+          <div className="v2-binder-pager-side is-left">
+            <span className="v2-binder-page-num">Sivu {safePage * 2 + 1} / {totalPages * 2}</span>
+            {totalPages > 1 && (
+              <button
+                type="button"
+                className="v2-binder-folio-btn"
+                disabled={safePage <= 0 || flipState.key > 0}
+                onClick={() => triggerPageFlip('prev', () => setPage((p) => Math.max(0, p - 1)))}
+              >
+                ← Edellinen aukeama
+              </button>
+            )}
           </div>
-        )}
+          <div className="v2-binder-pager-side is-right">
+            {totalPages > 1 && (
+              <button
+                type="button"
+                className="v2-binder-folio-btn"
+                disabled={safePage >= totalPages - 1 || flipState.key > 0}
+                onClick={() => triggerPageFlip('next', () => setPage((p) => Math.min(totalPages - 1, p + 1)))}
+              >
+                Seuraava aukeama →
+              </button>
+            )}
+            <span className="v2-binder-page-num">Sivu {safePage * 2 + 2} / {totalPages * 2}</span>
+          </div>
+        </div>
       </div>
     </div>
   )

@@ -1419,8 +1419,8 @@
 
 .v2-binder-flip-overlay {
   position: absolute;
-  inset: -18px -16px;
-  z-index: 32;
+  inset: 2.6% 2.6%;
+  z-index: 45;
   pointer-events: none;
 }
 
@@ -1816,14 +1816,30 @@
 .v2-binder-pager {
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: space-between;
   gap: 16px;
+  padding: 2px 14px 0;
   margin-top: 2px;
   font-family: Georgia, 'Times New Roman', serif;
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 700;
   color: #ebd096;
   text-shadow: 0 2px 6px rgba(0, 0, 0, 0.85);
+}
+
+.v2-binder-pager-side {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.v2-binder-page-num {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #d9be88;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9);
 }
 
 .v2-binder-folio-btn {

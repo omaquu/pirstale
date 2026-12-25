@@ -116,14 +116,14 @@ export function BinderPageFlip3D({
     const aspect = width / height
     const camera = new THREE.PerspectiveCamera(34, aspect, 0.1, 60)
     const camZ = 6.2
-    camera.position.set(0, -0.15, camZ)
+    camera.position.set(0, 0, camZ)
     camera.lookAt(0, 0, 0)
 
-    // Match visible viewport plane at z = 0
+    // Match 100% of the full physical half-page height & width at z = 0
     const visibleH = 2 * Math.tan((camera.fov * Math.PI) / 360) * camZ
     const visibleW = visibleH * aspect
-    const pageW = visibleW * 0.465
-    const pageH = visibleH * 0.94
+    const pageW = visibleW * 0.498
+    const pageH = visibleH * 0.996
 
     // Warm candlelight + studio fill lighting
     const ambient = new THREE.AmbientLight(0xffebd0, 1.35)
@@ -155,13 +155,13 @@ export function BinderPageFlip3D({
       const W = sheetCanvas.width
       const H = sheetCanvas.height
       if (img && img.naturalWidth > 0) {
-        // Crop the EXACT open binder page texture directly from ui-v2-binder-book.jpg
+        // Crop 100% of the full open binder page texture directly from ui-v2-binder-book.jpg
         const iw = img.naturalWidth
         const ih = img.naturalHeight
-        const srcX = direction === 'next' ? iw * 0.525 : iw * 0.042
-        const srcW = iw * 0.433
-        const srcY = ih * 0.055
-        const srcH = ih * 0.89
+        const srcX = direction === 'next' ? iw * 0.504 : iw * 0.024
+        const srcW = iw * 0.472
+        const srcY = ih * 0.028
+        const srcH = ih * 0.944
         sctx.drawImage(img, srcX, srcY, srcW, srcH, 0, 0, W, H)
       } else {
         const bg = sctx.createLinearGradient(0, 0, W, H)

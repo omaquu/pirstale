@@ -1453,37 +1453,6 @@
   transform-origin: left center;
 }
 
-/* Real physical 3D DOM page motion synchronized with Three.js curved parchment page */
-.v2-binder-spread.is-flipping.is-dir-next.is-phase-out .v2-binder-page.is-right {
-  animation: v2DomPageSwingLeft 0.33s cubic-bezier(0.45, 0, 0.75, 0.55) forwards;
-}
-.v2-binder-spread.is-flipping.is-dir-next.is-phase-in .v2-binder-page.is-left {
-  animation: v2DomPageLandLeft 0.34s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-}
-.v2-binder-spread.is-flipping.is-dir-prev.is-phase-out .v2-binder-page.is-left {
-  animation: v2DomPageSwingRight 0.33s cubic-bezier(0.45, 0, 0.75, 0.55) forwards;
-}
-.v2-binder-spread.is-flipping.is-dir-prev.is-phase-in .v2-binder-page.is-right {
-  animation: v2DomPageLandRight 0.34s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-}
-
-@keyframes v2DomPageSwingLeft {
-  0% { transform: rotateY(0deg); filter: brightness(1); }
-  100% { transform: rotateY(-84deg); filter: brightness(0.68); }
-}
-@keyframes v2DomPageLandLeft {
-  0% { transform: rotateY(84deg); filter: brightness(0.72); }
-  100% { transform: rotateY(0deg); filter: brightness(1); }
-}
-@keyframes v2DomPageSwingRight {
-  0% { transform: rotateY(0deg); filter: brightness(1); }
-  100% { transform: rotateY(84deg); filter: brightness(0.68); }
-}
-@keyframes v2DomPageLandRight {
-  0% { transform: rotateY(-84deg); filter: brightness(0.72); }
-  100% { transform: rotateY(0deg); filter: brightness(1); }
-}
-
 .v2-binder-spine {
   position: relative;
   z-index: 4;

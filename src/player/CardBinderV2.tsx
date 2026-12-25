@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { assembleCard, type PracticeTable } from '../cards/card'
 import { collection, freshCondition, itemTier, slotLabels, starterDraft, weaponCards } from '../cards/equipment.mjs'
 import { tiers } from '../cards/heroes.mjs'
@@ -8,7 +8,14 @@ import { usvavala, usvaPack } from '../cards/usvavala.mjs'
 import { EquipmentCardFace, equipmentCardPrint, type EquipmentItem } from '../viewer/EquipmentCardFace'
 import { MiniHeroCard } from '../viewer/HeroCard'
 import { playerSession } from './account'
-import { BinderPageFlip3D, playBinderPageFlipSound } from './BinderPageFlip3D'
+import {
+  BinderPageFlip3D,
+  playBinderPageFlipSound,
+  preloadBinderFlipImage,
+  type BinderFlipLayout,
+  type BinderFlipPageData,
+  type BinderPocketRect,
+} from './BinderPageFlip3D'
 import { addGearToWorkshop, addHeroesToWorkshop } from './workshopTray'
 
 const basePath = import.meta.env.BASE_URL
@@ -61,43 +68,56 @@ export default function CardBinderV2({
   const [page, setPage] = useState(0)
   const [busyKey, setBusyKey] = useState<string | null>(null)
   const [notice, setNotice] = useState('')
-  const [flipState, setFlipState] = useState<{ key: number; direction: 'next' | 'prev'; phase: 'idle' | 'out' | 'in' }>({
-    key: 0,
-    direction: 'next',
-    phase: 'idle',
-  })
-  const pendingFlipActionRef = useRef<(() => void) | null>(null)
+  const coverRef = useRef<HTMLDivElement>(null)
+  const leftPageRef = useRef<HTMLDivElement>(null)
+  const rightPageRef = useRef<HTMLDivElement>(null)
+  const flipSeqRef = useRef(0)
 
-  const triggerPageFlip = useCallback((direction: 'next' | 'prev', applyChange: () => void) => {
-    pendingFlipActionRef.current = applyChange
-    playBinderPageFlipSound()
-    setFlipState((prev) => ({ key: prev.key + 1, direction, phase: 'out' }))
+  type BinderSlotItem =
+    | {
+        kind: 'hero'
+        id: string
+        name: string
+        tierId: string
+        inBinderCount: number
+        inInvCount: number
+        binderHeroId?: string
+        invHeroId?: string
+        card: ReturnType<typeof assembleCard>
+      }
+    | {
+        kind: 'gear'
+        id: string
+        name: string
+        tierId: string
+        inBinderCount: number
+        inInvCount: number
+        item: EquipmentItem
+      }
+
+  type FlipSnapshot = {
+    key: number
+    direction: 'next' | 'prev'
+    nextSeries: SeriesId
+    nextPage: number
+    underLeft: BinderSlotItem[]
+    underRight: BinderSlotItem[]
+    frontPage: BinderFlipPageData
+    backPage: BinderFlipPageData
+    layout?: BinderFlipLayout
+    leftHeaderTitle: string
+    leftHeaderSubtitle: string
+    leftPageNum: string
+    rightPageNum: string
+    leftShowBtn: boolean
+    rightShowBtn: boolean
+  }
+
+  const [flipSnap, setFlipSnap] = useState<FlipSnapshot | null>(null)
+
+  useEffect(() => {
+    preloadBinderFlipImage(`${basePath}cards/ui-v2-binder-book.jpg`)
   }, [])
-
-  const handleFlipMidpoint = useCallback(() => {
-    const fn = pendingFlipActionRef.current
-    pendingFlipActionRef.current = null
-    fn?.()
-    setFlipState((prev) => (prev.key > 0 ? { ...prev, phase: 'in' } : prev))
-  }, [])
-
-  const handleFlipComplete = useCallback(() => {
-    if (pendingFlipActionRef.current) {
-      const fn = pendingFlipActionRef.current
-      pendingFlipActionRef.current = null
-      fn()
-    }
-    setFlipState((prev) => ({ ...prev, key: 0, phase: 'idle' }))
-  }, [])
-
-  const switchSeries = useCallback((nextSeries: SeriesId) => {
-    if (nextSeries === series) return
-    const dir = SERIES_ORDER.indexOf(nextSeries) >= SERIES_ORDER.indexOf(series) ? 'next' : 'prev'
-    triggerPageFlip(dir, () => {
-      setSeries(nextSeries)
-      setPage(0)
-    })
-  }, [series, triggerPageFlip])
 
   const requiresLogin = connected && !playerSession() && !isTwitchExtension() && !isBrowserLocalTable()
   const invHeroes = table?.heroes ?? []
@@ -117,6 +137,244 @@ export default function CardBinderV2({
   const usvaCollected = useMemo(() => usvavala.filter((h) => binderHeroes.some((r) => r.hero.name === h.name)).length, [binderHeroes])
   const weaponsCollected = useMemo(() => sortedWeapons.filter((w) => (binderGear[w.id] ?? 0) > 0).length, [sortedWeapons, binderGear])
   const equipCollected = useMemo(() => sortedEquipment.filter((e) => (binderGear[e.id] ?? 0) > 0).length, [sortedEquipment, binderGear])
+
+  const seriesMeta = useCallback((s: SeriesId) => {
+    if (s === 'usvavala') {
+      return {
+        title: 'Usvavala (Hahmot)',
+        subtitle: `Revontulten valtiattaret — ${usvaCollected}/${usvavala.length} kansiossa`,
+      }
+    }
+    if (s === 'weapons') {
+      return {
+        title: 'Asekortit (Arsenal)',
+        subtitle: `Kokoelman asekortit — ${weaponsCollected}/${sortedWeapons.length} kansiossa`,
+      }
+    }
+    return {
+      title: 'Varusteet',
+      subtitle: `Kokoelman varustekortit — ${equipCollected}/${sortedEquipment.length} kansiossa`,
+    }
+  }, [usvaCollected, weaponsCollected, sortedWeapons.length, equipCollected, sortedEquipment.length])
+
+  const buildSlotsForSeries = useCallback((targetSeries: SeriesId): BinderSlotItem[] => {
+    const q = search.trim().toLowerCase()
+    const matchFilters = (name: string, tierId: string, inBinder: number, inInv: number) => {
+      if (q && !name.toLowerCase().includes(q)) return false
+      if (rarityFilter !== 'all' && tierId !== rarityFilter) return false
+      if (statusFilter === 'in_binder' && inBinder <= 0) return false
+      if (statusFilter === 'available' && inInv <= 0) return false
+      if (statusFilter === 'missing' && (inBinder > 0 || inInv > 0)) return false
+      return true
+    }
+
+    if (targetSeries === 'usvavala') {
+      const out: BinderSlotItem[] = []
+      for (const h of usvavala) {
+        const tierId = tiers[h.tier]?.id ?? 'common'
+        const bMatches = binderHeroes.filter((r) => r.hero.name === h.name)
+        const iMatches = invHeroes.filter((r) => r.hero.name === h.name && (r.condition.repairingRounds ?? 0) === 0)
+        if (!matchFilters(h.name, tierId, bMatches.length, iMatches.length)) continue
+        const repDraft = bMatches[0]?.draft ?? iMatches[0]?.draft ?? {
+          ...starterDraft,
+          hero: { id: h.id, name: h.name, tier: h.tier, affinity: h.affinity, skill: '', lore: h.lore, packId: usvaPack.id, prefix: -1, suffix: -1 },
+        }
+        const repCond = bMatches[0]?.condition ?? iMatches[0]?.condition ?? freshCondition
+        out.push({
+          kind: 'hero',
+          id: h.id,
+          name: h.name,
+          tierId,
+          inBinderCount: bMatches.length,
+          inInvCount: iMatches.length,
+          binderHeroId: bMatches[0]?.hero.id,
+          invHeroId: iMatches[0]?.hero.id,
+          card: assembleCard(repDraft, repCond),
+        })
+      }
+      return out
+    }
+
+    const list = targetSeries === 'weapons' ? sortedWeapons : sortedEquipment
+    const out: BinderSlotItem[] = []
+    for (const item of list) {
+      const tierId = itemTier(item.id).tier
+      const inB = binderGear[item.id] ?? 0
+      const inI = invGear[item.id] ?? 0
+      if (!matchFilters(item.label, tierId, inB, inI)) continue
+      out.push({ kind: 'gear', id: item.id, name: item.label, tierId, inBinderCount: inB, inInvCount: inI, item })
+    }
+    return out
+  }, [search, rarityFilter, statusFilter, binderHeroes, invHeroes, sortedWeapons, sortedEquipment, binderGear, invGear])
+
+  const measureFlipLayout = useCallback((): BinderFlipLayout | undefined => {
+    const coverEl = coverRef.current
+    const leftEl = leftPageRef.current
+    const rightEl = rightPageRef.current
+    if (!coverEl || !leftEl || !rightEl) return undefined
+    const cr = coverEl.getBoundingClientRect()
+    if (cr.width <= 0 || cr.height <= 0) return undefined
+    // Matches .v2-binder-flip-overlay { inset: 2.6% 2.6%; }
+    const ovLeft = cr.left + cr.width * 0.026
+    const ovTop = cr.top + cr.height * 0.026
+    const ovW = cr.width * 0.948
+    const ovH = cr.height * 0.948
+    const halfW = ovW / 2
+
+    const measureHalf = (pageEl: HTMLElement, originX: number): BinderPocketRect[] => {
+      const pockets = Array.from(pageEl.querySelectorAll<HTMLElement>(':scope > .v2-binder-pocket'))
+      if (pockets.length !== 12) return []
+      return pockets.map((pocket) => {
+        const sleeveEl = pocket.querySelector<HTMLElement>('.v2-binder-sleeve-frame') ?? pocket
+        const cardEl =
+          pocket.querySelector<HTMLElement>('.v2-binder-pocket-card')
+          ?? pocket.querySelector<HTMLElement>('.v2-binder-sleeve-empty-inner')
+          ?? sleeveEl
+        const sr = sleeveEl.getBoundingClientRect()
+        const kcr = cardEl.getBoundingClientRect()
+        return {
+          sleeve: {
+            x: (sr.left - originX) / halfW,
+            y: (sr.top - ovTop) / ovH,
+            w: sr.width / halfW,
+            h: sr.height / ovH,
+          },
+          card: {
+            x: (kcr.left - originX) / halfW,
+            y: (kcr.top - ovTop) / ovH,
+            w: kcr.width / halfW,
+            h: kcr.height / ovH,
+          },
+        }
+      })
+    }
+
+    const leftPockets = measureHalf(leftEl, ovLeft)
+    const rightPockets = measureHalf(rightEl, ovLeft + halfW)
+    if (leftPockets.length !== 12 || rightPockets.length !== 12) return undefined
+    return { leftPockets, rightPockets }
+  }, [])
+
+  const filteredSlots = useMemo<BinderSlotItem[]>(() => buildSlotsForSeries(series), [buildSlotsForSeries, series])
+  const totalPages = Math.max(1, Math.ceil(filteredSlots.length / CARDS_PER_SPREAD))
+  const safePage = Math.min(page, totalPages - 1)
+  const spread = filteredSlots.slice(safePage * CARDS_PER_SPREAD, (safePage + 1) * CARDS_PER_SPREAD)
+  const currentLeftPage = spread.slice(0, PER_PAGE)
+  const currentRightPage = spread.slice(PER_PAGE, CARDS_PER_SPREAD)
+
+  const startPhysicalFlip = useCallback((direction: 'next' | 'prev', nextSeries: SeriesId, rawNextPage: number) => {
+    if (flipSnap) return
+    const nextAllSlots = nextSeries === series ? filteredSlots : buildSlotsForSeries(nextSeries)
+    const nextTotalPages = Math.max(1, Math.ceil(nextAllSlots.length / CARDS_PER_SPREAD))
+    const nextPage = Math.max(0, Math.min(rawNextPage, nextTotalPages - 1))
+    const nextSpread = nextAllSlots.slice(nextPage * CARDS_PER_SPREAD, (nextPage + 1) * CARDS_PER_SPREAD)
+    const toLeft = nextSpread.slice(0, PER_PAGE)
+    const toRight = nextSpread.slice(PER_PAGE, CARDS_PER_SPREAD)
+
+    const fromMeta = seriesMeta(series)
+    const toMeta = seriesMeta(nextSeries)
+    const fromLeftNum = `Sivu ${safePage * 2 + 1} / ${totalPages * 2}`
+    const fromRightNum = `Sivu ${safePage * 2 + 2} / ${totalPages * 2}`
+    const toLeftNum = `Sivu ${nextPage * 2 + 1} / ${nextTotalPages * 2}`
+    const toRightNum = `Sivu ${nextPage * 2 + 2} / ${nextTotalPages * 2}`
+
+    const layout = measureFlipLayout()
+    flipSeqRef.current += 1
+    playBinderPageFlipSound()
+
+    if (direction === 'next') {
+      setFlipSnap({
+        key: flipSeqRef.current,
+        direction: 'next',
+        nextSeries,
+        nextPage,
+        underLeft: currentLeftPage,
+        underRight: toRight,
+        frontPage: {
+          slots: currentRightPage,
+          title: fromMeta.title,
+          subtitle: fromMeta.subtitle,
+          pageLabel: fromRightNum,
+          actionLabel: totalPages > 1 ? 'Seuraava aukeama →' : undefined,
+          actionDisabled: safePage >= totalPages - 1,
+        },
+        backPage: {
+          slots: toLeft,
+          title: toMeta.title,
+          subtitle: toMeta.subtitle,
+          pageLabel: toLeftNum,
+          actionLabel: nextTotalPages > 1 ? '← Edellinen aukeama' : undefined,
+          actionDisabled: nextPage <= 0,
+        },
+        layout,
+        leftHeaderTitle: fromMeta.title,
+        leftHeaderSubtitle: fromMeta.subtitle,
+        leftPageNum: fromLeftNum,
+        rightPageNum: toRightNum,
+        leftShowBtn: totalPages > 1,
+        rightShowBtn: nextTotalPages > 1,
+      })
+    } else {
+      setFlipSnap({
+        key: flipSeqRef.current,
+        direction: 'prev',
+        nextSeries,
+        nextPage,
+        underLeft: toLeft,
+        underRight: currentRightPage,
+        frontPage: {
+          slots: toRight,
+          title: toMeta.title,
+          subtitle: toMeta.subtitle,
+          pageLabel: toRightNum,
+          actionLabel: nextTotalPages > 1 ? 'Seuraava aukeama →' : undefined,
+          actionDisabled: nextPage >= nextTotalPages - 1,
+        },
+        backPage: {
+          slots: currentLeftPage,
+          title: fromMeta.title,
+          subtitle: fromMeta.subtitle,
+          pageLabel: fromLeftNum,
+          actionLabel: totalPages > 1 ? '← Edellinen aukeama' : undefined,
+          actionDisabled: safePage <= 0,
+        },
+        layout,
+        leftHeaderTitle: toMeta.title,
+        leftHeaderSubtitle: toMeta.subtitle,
+        leftPageNum: toLeftNum,
+        rightPageNum: fromRightNum,
+        leftShowBtn: nextTotalPages > 1,
+        rightShowBtn: totalPages > 1,
+      })
+    }
+  }, [
+    flipSnap,
+    series,
+    filteredSlots,
+    buildSlotsForSeries,
+    seriesMeta,
+    safePage,
+    totalPages,
+    measureFlipLayout,
+    currentLeftPage,
+    currentRightPage,
+  ])
+
+  const handleFlipComplete = useCallback(() => {
+    setFlipSnap((snap) => {
+      if (snap) {
+        setSeries(snap.nextSeries)
+        setPage(snap.nextPage)
+      }
+      return null
+    })
+  }, [])
+
+  const switchSeries = useCallback((nextSeries: SeriesId) => {
+    if (nextSeries === series || flipSnap) return
+    const dir = SERIES_ORDER.indexOf(nextSeries) >= SERIES_ORDER.indexOf(series) ? 'next' : 'prev'
+    startPhysicalFlip(dir, nextSeries, 0)
+  }, [series, flipSnap, startPhysicalFlip])
 
   const totalCatalog = usvavala.length + sortedWeapons.length + sortedEquipment.length
   const totalCollected = usvaCollected + weaponsCollected + equipCollected
@@ -167,85 +425,16 @@ export default function CardBinderV2({
     }
   }
 
-  type BinderSlotItem =
-    | {
-        kind: 'hero'
-        id: string
-        name: string
-        tierId: string
-        inBinderCount: number
-        inInvCount: number
-        binderHeroId?: string
-        invHeroId?: string
-        card: ReturnType<typeof assembleCard>
-      }
-    | {
-        kind: 'gear'
-        id: string
-        name: string
-        tierId: string
-        inBinderCount: number
-        inInvCount: number
-        item: EquipmentItem
-      }
-
-  const filteredSlots = useMemo<BinderSlotItem[]>(() => {
-    const q = search.trim().toLowerCase()
-    const matchFilters = (name: string, tierId: string, inBinder: number, inInv: number) => {
-      if (q && !name.toLowerCase().includes(q)) return false
-      if (rarityFilter !== 'all' && tierId !== rarityFilter) return false
-      if (statusFilter === 'in_binder' && inBinder <= 0) return false
-      if (statusFilter === 'available' && inInv <= 0) return false
-      if (statusFilter === 'missing' && (inBinder > 0 || inInv > 0)) return false
-      return true
-    }
-
-    if (series === 'usvavala') {
-      const out: BinderSlotItem[] = []
-      for (const h of usvavala) {
-        const tierId = tiers[h.tier]?.id ?? 'common'
-        const bMatches = binderHeroes.filter((r) => r.hero.name === h.name)
-        const iMatches = invHeroes.filter((r) => r.hero.name === h.name && (r.condition.repairingRounds ?? 0) === 0)
-        if (!matchFilters(h.name, tierId, bMatches.length, iMatches.length)) continue
-        const repDraft = bMatches[0]?.draft ?? iMatches[0]?.draft ?? {
-          ...starterDraft,
-          hero: { id: h.id, name: h.name, tier: h.tier, affinity: h.affinity, skill: '', lore: h.lore, packId: usvaPack.id, prefix: -1, suffix: -1 },
-        }
-        const repCond = bMatches[0]?.condition ?? iMatches[0]?.condition ?? freshCondition
-        out.push({
-          kind: 'hero',
-          id: h.id,
-          name: h.name,
-          tierId,
-          inBinderCount: bMatches.length,
-          inInvCount: iMatches.length,
-          binderHeroId: bMatches[0]?.hero.id,
-          invHeroId: iMatches[0]?.hero.id,
-          card: assembleCard(repDraft, repCond),
-        })
-      }
-      return out
-    }
-
-    const list = series === 'weapons' ? sortedWeapons : sortedEquipment
-    const out: BinderSlotItem[] = []
-    for (const item of list) {
-      const tierId = itemTier(item.id).tier
-      const inB = binderGear[item.id] ?? 0
-      const inI = invGear[item.id] ?? 0
-      if (!matchFilters(item.label, tierId, inB, inI)) continue
-      out.push({ kind: 'gear', id: item.id, name: item.label, tierId, inBinderCount: inB, inInvCount: inI, item })
-    }
-    return out
-  }, [series, search, rarityFilter, statusFilter, binderHeroes, invHeroes, sortedWeapons, sortedEquipment, binderGear, invGear])
-
-  const totalPages = Math.max(1, Math.ceil(filteredSlots.length / CARDS_PER_SPREAD))
-  const safePage = Math.min(page, totalPages - 1)
-  const spread = filteredSlots.slice(safePage * CARDS_PER_SPREAD, (safePage + 1) * CARDS_PER_SPREAD)
-  const leftPage = spread.slice(0, PER_PAGE)
-  const rightPage = spread.slice(PER_PAGE, CARDS_PER_SPREAD)
+  const leftPage = flipSnap ? flipSnap.underLeft : currentLeftPage
+  const rightPage = flipSnap ? flipSnap.underRight : currentRightPage
   const leftEmpties = Math.max(0, PER_PAGE - leftPage.length)
   const rightEmpties = Math.max(0, PER_PAGE - rightPage.length)
+  const activeMeta = seriesMeta(series)
+  const shownTitle = flipSnap ? flipSnap.leftHeaderTitle : activeMeta.title
+  const shownSubtitle = flipSnap ? flipSnap.leftHeaderSubtitle : activeMeta.subtitle
+  const shownLeftPageNum = flipSnap ? flipSnap.leftPageNum : `Sivu ${safePage * 2 + 1} / ${totalPages * 2}`
+  const shownRightPageNum = flipSnap ? flipSnap.rightPageNum : `Sivu ${safePage * 2 + 2} / ${totalPages * 2}`
+  const isFlipping = Boolean(flipSnap)
 
   function renderEmptySleeve(key: string) {
     return (
@@ -399,28 +588,24 @@ export default function CardBinderV2({
       </div>
 
       {/* Open photorealistic leather collector's book filling the centered desk */}
-      <div className="v2-binder-cover">
-        {/* Full-page Three.js curved 3D binder page-turn overlay covering 100% of the physical book page */}
-        <BinderPageFlip3D
-          flipKey={flipState.key}
-          direction={flipState.direction}
-          textureUrl={`${basePath}cards/ui-v2-binder-book.jpg`}
-          onMidpoint={handleFlipMidpoint}
-          onComplete={handleFlipComplete}
-        />
+      <div className="v2-binder-cover" ref={coverRef}>
+        {/* Full-page Three.js curved 3D binder page-turn overlay rendering the REAL current & incoming card pages */}
+        {flipSnap && (
+          <BinderPageFlip3D
+            flipKey={flipSnap.key}
+            direction={flipSnap.direction}
+            textureUrl={`${basePath}cards/ui-v2-binder-book.jpg`}
+            frontPage={flipSnap.frontPage}
+            backPage={flipSnap.backPage}
+            layout={flipSnap.layout}
+            onComplete={handleFlipComplete}
+          />
+        )}
 
         <div className="v2-binder-toolbar">
           <div className="v2-binder-toolbar-title">
-            <strong>
-              {series === 'usvavala' ? 'Usvavala (Hahmot)' : series === 'weapons' ? 'Asekortit (Arsenal)' : 'Varusteet'}
-            </strong>
-            <small>
-              {series === 'usvavala'
-                ? `Revontulten valtiattaret — ${usvaCollected}/${usvavala.length} kansiossa`
-                : series === 'weapons'
-                  ? `Kokoelman asekortit — ${weaponsCollected}/${sortedWeapons.length} kansiossa`
-                  : `Kokoelman varustekortit — ${equipCollected}/${sortedEquipment.length} kansiossa`}
-            </small>
+            <strong>{shownTitle}</strong>
+            <small>{shownSubtitle}</small>
           </div>
           <div className="v2-binder-filters">
             {([
@@ -441,16 +626,16 @@ export default function CardBinderV2({
           </div>
         </div>
 
-        <div className={`v2-binder-spread ${flipState.key > 0 ? `is-flipping is-dir-${flipState.direction} is-phase-${flipState.phase}` : ''}`}>
+        <div className="v2-binder-spread">
           {/* Tactile left/right page-turn edge arrows directly on the open book */}
           {totalPages > 1 && safePage > 0 && (
             <button
               type="button"
               className="v2-binder-edge-turn is-prev"
-              disabled={flipState.key > 0}
+              disabled={isFlipping}
               aria-label="Edellinen aukeama"
               title="Käännä edellinen sivu"
-              onClick={() => triggerPageFlip('prev', () => setPage((p) => Math.max(0, p - 1)))}
+              onClick={() => startPhysicalFlip('prev', series, Math.max(0, safePage - 1))}
             >
               ‹
             </button>
@@ -459,17 +644,17 @@ export default function CardBinderV2({
             <button
               type="button"
               className="v2-binder-edge-turn is-next"
-              disabled={flipState.key > 0}
+              disabled={isFlipping}
               aria-label="Seuraava aukeama"
               title="Käännä seuraava sivu"
-              onClick={() => triggerPageFlip('next', () => setPage((p) => Math.min(totalPages - 1, p + 1)))}
+              onClick={() => startPhysicalFlip('next', series, Math.min(totalPages - 1, safePage + 1))}
             >
               ›
             </button>
           )}
 
           {/* Left Page (4x3 = 12 translucent card sleeves) */}
-          <div className="v2-binder-page is-left">
+          <div className="v2-binder-page is-left" ref={leftPageRef}>
             {leftPage.length > 0 ? (
               <>
                 {leftPage.map(renderSlot)}
@@ -484,7 +669,7 @@ export default function CardBinderV2({
           <div className="v2-binder-spine" aria-hidden="true" />
 
           {/* Right Page (4x3 = 12 translucent card sleeves) */}
-          <div className="v2-binder-page is-right">
+          <div className="v2-binder-page is-right" ref={rightPageRef}>
             {rightPage.map(renderSlot)}
             {Array.from({ length: rightEmpties }, (_, idx) => renderEmptySleeve(`re-${idx}`))}
           </div>
@@ -492,30 +677,30 @@ export default function CardBinderV2({
 
         <div className="v2-binder-pager">
           <div className="v2-binder-pager-side is-left">
-            <span className="v2-binder-page-num">Sivu {safePage * 2 + 1} / {totalPages * 2}</span>
-            {totalPages > 1 && (
+            <span className="v2-binder-page-num">{shownLeftPageNum}</span>
+            {(flipSnap ? flipSnap.leftShowBtn : totalPages > 1) && (
               <button
                 type="button"
                 className="v2-binder-folio-btn"
-                disabled={safePage <= 0 || flipState.key > 0}
-                onClick={() => triggerPageFlip('prev', () => setPage((p) => Math.max(0, p - 1)))}
+                disabled={safePage <= 0 || isFlipping}
+                onClick={() => startPhysicalFlip('prev', series, Math.max(0, safePage - 1))}
               >
                 ← Edellinen aukeama
               </button>
             )}
           </div>
           <div className="v2-binder-pager-side is-right">
-            {totalPages > 1 && (
+            {(flipSnap ? flipSnap.rightShowBtn : totalPages > 1) && (
               <button
                 type="button"
                 className="v2-binder-folio-btn"
-                disabled={safePage >= totalPages - 1 || flipState.key > 0}
-                onClick={() => triggerPageFlip('next', () => setPage((p) => Math.min(totalPages - 1, p + 1)))}
+                disabled={safePage >= totalPages - 1 || isFlipping}
+                onClick={() => startPhysicalFlip('next', series, Math.min(totalPages - 1, safePage + 1))}
               >
                 Seuraava aukeama →
               </button>
             )}
-            <span className="v2-binder-page-num">Sivu {safePage * 2 + 2} / {totalPages * 2}</span>
+            <span className="v2-binder-page-num">{shownRightPageNum}</span>
           </div>
         </div>
       </div>

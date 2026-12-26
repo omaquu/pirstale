@@ -844,11 +844,11 @@ export default function PlayerHub() {
       || isBrowserLocalTable(),
     )
     const v2DepthBackdrop = tab === 'inventory'
-      ? { image: `${basePath}cards/ui-v2-vault-bg.jpg`, depth: `${basePath}cards/ui-v2-vault-bg-depth.webp`, cls: 'is-vault-table', strength: 0.018 }
+      ? { image: `${basePath}cards/ui-v2-vault-bg.jpg`, depth: `${basePath}cards/ui-v2-vault-bg-depth.webp`, scene: 'vault' as const, cls: 'is-vault-table', strength: 1.0 }
       : tab === 'binder'
-        ? { image: `${basePath}cards/ui-v2-binder-bg.jpg`, depth: `${basePath}cards/ui-v2-binder-bg-depth.webp`, cls: 'is-desk', strength: 0.016 }
+        ? { image: `${basePath}cards/ui-v2-binder-bg.jpg`, depth: `${basePath}cards/ui-v2-binder-bg-depth.webp`, scene: 'binder' as const, cls: 'is-desk', strength: 1.0 }
         : tab === 'workshop'
-          ? { image: `${basePath}cards/ui-v2-workshop-bg.jpg`, depth: `${basePath}cards/ui-v2-workshop-bg-depth.webp`, cls: 'is-workshop', strength: 0.016 }
+          ? { image: `${basePath}cards/ui-v2-workshop-bg.jpg`, depth: `${basePath}cards/ui-v2-workshop-bg-depth.webp`, scene: 'workshop' as const, cls: 'is-workshop', strength: 1.0 }
           : null
     const isFullBleed3dTab = tab === 'slots' || tab === 'market' || tab === 'shop' || tab === 'hideout'
     return (
@@ -865,6 +865,7 @@ export default function PlayerHub() {
               key={v2DepthBackdrop.image}
               imageSrc={v2DepthBackdrop.image}
               depthSrc={v2DepthBackdrop.depth}
+              scene={v2DepthBackdrop.scene}
               className={v2DepthBackdrop.cls}
               strength={v2DepthBackdrop.strength}
             />
@@ -879,9 +880,6 @@ export default function PlayerHub() {
           <div className={`v2-backdrop-vignette ${v2DepthBackdrop ? 'is-soft' : ''}`} aria-hidden="true" />
           {v2DepthBackdrop && (
             <div className={`v2-desk-fx ${tab === 'workshop' ? 'is-workshop' : tab === 'inventory' ? 'is-vault' : 'is-binder'}`} aria-hidden="true">
-              <div className="v2-desk-candle-glow" />
-              <div className="v2-desk-candle-glow is-secondary" />
-              <div className="v2-desk-grain-shimmer" />
               <span className="v2-desk-mote m1" />
               <span className="v2-desk-mote m2" />
               <span className="v2-desk-mote m3" />

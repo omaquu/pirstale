@@ -707,15 +707,12 @@ export default function CardBinderV2({
             </button>
           )}
 
-          {/* Left Page (4x3 = 12 translucent card sleeves) */}
+          {/* Left Page (4x3 = 12 translucent card sleeves — always keep full 12-sleeve grid so binder never shrinks) */}
           <div className="v2-binder-page is-left" ref={leftPageRef}>
-            {leftPage.length > 0 ? (
-              <>
-                {leftPage.map(renderSlot)}
-                {Array.from({ length: leftEmpties }, (_, idx) => renderEmptySleeve(`le-${idx}`))}
-              </>
-            ) : (
-              <p className="v2-vault-empty-shelf" style={{ gridColumn: '1 / -1' }}>Ei kortteja tällä suodattimella.</p>
+            {leftPage.map(renderSlot)}
+            {Array.from({ length: leftEmpties }, (_, idx) => renderEmptySleeve(`le-${idx}`))}
+            {leftPage.length === 0 && (
+              <p className="v2-binder-empty-overlay">Ei kortteja tällä suodattimella.</p>
             )}
           </div>
 

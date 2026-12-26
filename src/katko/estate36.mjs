@@ -1,3 +1,5 @@
+import { buildList45 } from './buildList45.mjs';
+import { building45 } from './building45.mjs';
 import { plans } from './plant.mjs';
 import { remaining, autoCost } from './depot.mjs';
 import { items, lines } from './data.mjs';
@@ -40,53 +42,6 @@ function landscape(u, g, key, level, x, y, w, h, marked, inset = 0) {
   houseArt36(c, g.people, key, level, x + 5, y + 2 + inset, w - 10, h - 6 - inset);
   c.restore();
   bevel(c, x, y, w, h, marked);
-}
-function worklist(s, u, rows, panel) {
-  const { g, m } = s,
-    { x, y, w, h } = panel,
-    { txt, hit, button } = u;
-  const keys = Object.keys(plans).filter((k) => !(k in g.plots)),
-    cols = keys.length === 1 ? 1 : 2,
-    from = y + 58,
-    usable = h - 67;
-  const perRow = Math.max(1, Math.floor((usable - 36) / 95)),
-    max = Math.min(8, perRow * cols),
-    pages = Math.ceil(keys.length / max);
-  s.pages = pages;
-  m.page = Math.min(m.page, Math.max(0, pages - 1));
-  if (!keys.length) {
-    txt('Kaikki rakennukset ovat jo kaupungissa.', x + w * 0.5, y + h / 2, 14, mute, 'center', w - 34);
-    return;
-  }
-  const part = keys.slice(m.page * max, (m.page + 1) * max),
-    dx = (w - 20) / cols,
-    dy = Math.min(cols === 1 ? 238 : 166, (usable - (pages > 1 ? 40 : 0)) / Math.ceil(part.length / cols));
-  part.forEach((key, i) => {
-    const a = x + 12 + (i % cols) * dx,
-      b = from + Math.floor(i / cols) * dy,
-      width = dx - 4,
-      level = docket(g, key, m.plot).next,
-      ref = rows.find((o) => o.title === plans[key][0]);
-    silk(u, a, b, width, dy - 5, level.reason ? 0 : 1);
-    bevel(u.c, a, b, width, dy - 5, !level.reason);
-    landscape(u, g, key, 1, a + 4, b + 4, width - 8, dy - 51, false);
-    txt(ref.title, a + width / 2, b + dy - 33, 14, gold, 'center', width - 12, true);
-    txt(
-      level.reason || ref.desc,
-      a + width / 2,
-      b + dy - 16,
-      11,
-      level.reason ? '#e4b79f' : light,
-      'center',
-      width - 12,
-    );
-    hit(a, b, width, dy - 6, ref.title, ref.fn);
-  });
-  if (pages > 1) {
-    button(x + 13, y + h - 45, 76, 34, '‹ Edellinen', m.page ? () => m.page-- : null);
-    txt(`${m.page + 1} / ${pages}`, x + w / 2, y + h - 28, 12, gold, 'center');
-    button(x + w - 89, y + h - 45, 76, 34, 'Lisää ›', m.page < pages - 1 ? () => m.page++ : null);
-  }
 }
 const symbols = {
   'Kerää erät': 'crate', 'Käynnistä': 'gear', 'Pysäytä': 'gear', 'Automaattikeruu': 'crate',
@@ -177,14 +132,14 @@ function price(s, u, next, x, y, w, h, confirm) {
 export function estate(s, u, rows) {
   const { g, m } = s, { W, H, c, txt, hit } = u, { tab, key } = m;
   const point = s.plots.find(o => o.plot === m.plot) || { x: W / 2, y: H / 2 };
-  const bounds = panelBounds(W, H, point), build = tab === 'build', confirm = tab === 'confirm';
-  const d = build ? null : docket(g, key, m.plot), job = d?.site;
+  if (tab === 'build') return buildList45(s,u,rows,landscape,point);
+  const bounds = panelBounds(W, H, point), confirm = tab === 'confirm';
+  const d = docket(g, key, m.plot), job = d?.site;
   const w = bounds.portrait ? bounds.w : Math.min(W - 16, 466, Math.max(298, W / 2 - 14), Math.max(324, W * .35));
   const x = bounds.portrait ? bounds.x : point.x > W / 2 ? 8 : W - w - 8;
   // On a short portrait screen, prefer the larger side of the door.
   const bottom = point.y <= H / 2;
   let h = bounds.portrait ? Math.min(H - 16, 460, Math.floor(Math.max(point.y, H - point.y)) - 16) : Math.min(H - 16, 728);
-  if (build && rows.length <= 6) h = Math.min(h, rows.length === 1 ? (rows[0].fn ? 302 : 142) : 68 + Math.ceil(rows.length / 2) * 166);
   const y = bounds.portrait ? (bottom ? H - h - 8 : 8) : Math.floor((H - h) / 2);
   const left = x + 11, tw = w - 22, mid = x + w / 2, now = now42(s);
   s.areas.length = 0;
@@ -192,11 +147,10 @@ export function estate(s, u, rows) {
   frame(u, x, y, w, h);
   walnut(u, x + 5, y + 5, w - 10, h - 10, '#150b1859');
   silk(u, x + 6, y + 6, w - 12, 48, 2);
-  icon(c, build ? 'mine' : key === 'castle' ? 'castle' : d.shipment ? 'forge' : 'shield', x + 30, y + 30, 25);
-  txt(build ? 'Rakennukset' : d.name, x + 49, y + 30, 21, gold, 'left', w - (s.stack.length ? 154 : 109), true);
+  icon(c, key === 'castle' ? 'castle' : d.shipment ? 'forge' : 'shield', x + 30, y + 30, 25);
+  txt(d.name, x + 49, y + 30, 21, gold, 'left', w - (s.stack.length ? 154 : 109), true);
   if (s.stack.length) command(s, u, x + w - 99, y + 8, 44, 44, '‹', s.back, { size: 23 });
   command(s, u, x + w - 52, y + 8, 44, 44, '×', s.close, { size: 21 });
-  if (build) return worklist(s, u, rows, { x, y, w, h });
   const { current, next } = d, actions = confirm ? [] : actionsFor(s, rows, d);
   const actionH = h >= 580 ? 59 : 48, statusH = !current || confirm || h < 352 ? 0 : h >= 500 ? 56 : 33;
   const upgradeH = job ? 43 : next ? (h >= 500 ? 110 : 98) : 27;
@@ -212,6 +166,11 @@ export function estate(s, u, rows) {
   const toggle = current && next && !job && !paired;
   const selected = confirm ? !!m.before : !m.next;
   let top = y + 58;
+  if (confirm && !current && available > 115) {
+    const info=building45(g,key,m.plot);
+    txt(info.benefit,mid,top+14,14,light,'center',tw-10);
+    top+=30; available-=30;
+  }
   function tier(level, currentView, a, width, b, height) {
     const label = currentView ? 'Nyt' : current ? 'Kehitys' : 'Rakennussuunnitelma';
     const marked = !paired || currentView === selected;

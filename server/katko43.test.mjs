@@ -543,6 +543,22 @@ test('Vanha puutteellinen kansio ei estä tilin normalisointia tai korttipakan a
   assert.equal(p.stored().heroPackInventory.retired,2)
 })
 
+test('Uusi kylä saa vain aloitusvaraston; arkisto ja pelattu varasto säilyvät',async t=>{
+  const {db,player,connect}=setup(t)
+  const p=await owners(player,2,{hideout:{buildings:{campfire:3},shards:75000,
+    factory:{ore:110000,ingots:10000,crystals:200}}})
+  const original=p.stored()
+  const {g}=await p.enlist(...p.ids)
+  const archived=JSON.parse(db.prepare('SELECT original FROM katko42_transfer WHERE owner=?').get(p.id).original)
+  assert.deepEqual(archived,original)
+  assert.equal(archived.hideout.factory.ore,110000)
+  const amounts=s=>[s.ore,s.ingots,s.shards,s.crystal]
+  assert.deepEqual(amounts(g.stock),[8,4,7,3])
+  db.prepare("UPDATE katko42_seasons SET game=json_set(game,'$.stock.ore',110000,'$.stock.ingots',10000,'$.stock.shards',75000) WHERE owner=?").run(p.id)
+  connect()
+  assert.deepEqual(amounts((await p.call('sync')).g.stock),[110000,10000,75000,3])
+})
+
 test('AFK-lopputilitys ja arkisto ovat atomisia; kausiraja vapauttaa kortit, ei uutta aloituslahjaa',async t=>{
   const {db,player,connect,setTime}=setup(t)
   const p=await owners(player,2,{hideout:{buildings:{campfire:3},dust:99,shards:51,
@@ -562,7 +578,8 @@ test('AFK-lopputilitys ja arkisto ovat atomisia; kausiraja vapauttaa kortit, ei 
   assert.deepEqual(JSON.parse(row.original),original)
   assert.equal(JSON.parse(row.settled).receipts.at(-1).stopped,true)
   assert.equal(p.stored().hideout.worldMining,null)
-  assert.ok(s.g.stock.shards>=51)
+  assert.ok(JSON.parse(row.settled).hideout.shards>=51)
+  assert.equal(s.g.stock.shards,7)
   assert.equal(s.g.legacyCampfire43,3)
   assert.equal(s.g.level.castle,1)
   assert.equal(s.g.chronicle.done.keep,undefined)

@@ -191,6 +191,7 @@ export function losePost42(g,id){
   if(vacant && h){
     // Rebase the duty only. The party and any separate pursuit stay in place.
     vacant.scout=p.scout;
+    vacant.scoutSlots45=p.scoutSlots45;
     h.anchor=vacant.id;
     return;
   }

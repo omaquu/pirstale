@@ -1,7 +1,7 @@
-import {village44} from './village44.mjs';
+import {village44,stockade45,townScale45} from './village44.mjs';
 import {registerGlass41} from './windows41.mjs';
 import {heavens41} from './lighting41.mjs';
-import {camera,sites,townLayout,townArt,elevation,imageRect,registerMask} from './town35layout.mjs';
+import {camera,sites,townLayout as surveyLayout,townArt,elevation,imageRect,registerMask} from './town35layout.mjs';
 import {art,ready,surface,halo} from './relief.mjs';
 import {traffic} from './rail36.mjs';
 import {canvasMiners} from './miners.mjs';
@@ -15,7 +15,23 @@ import {foundation40} from './town40yards.mjs';
 import {vergeReady41} from './town41Verge.mjs';
 import {ridgeFoot42} from './ground42.mjs';
 import {panorama40,homes40} from './town40river.mjs';
-export {townLayout,townArt};
+export {townArt};
+
+// The original rectangle and its hit closure share a survey. Scale about
+// the entrance (not the image centre), including the worksite and dusk pass.
+export function townLayout(width,height,g,preview=null,pan=0){
+ const boxes=surveyLayout(width,height,g,preview,pan);
+ const plot=preview?.key==='castle'?preview.plot:g.plots.castle;
+ const box=boxes[plot];
+ if(!box||(preview?.plot===plot&&preview.key!=='castle'))return boxes;
+ const level=preview?.key==='castle'?preview.level:g.level?.castle;
+ const scale=townScale45[(level||1)-1]??1;
+ if(scale===1)return boxes;
+ const {x,y,w,h,contains}=box;
+ const fitted=boxes[plot]={...box,w:w*scale,h:h*scale};
+ if(contains)Object.defineProperty(fitted,'contains',{value:(u,v)=>contains(x+(u-x)/scale,y+(v-y)/scale)});
+ return boxes;
+}
 
 // This module owns no frame loop, events or game state. Atlas decoding can run
 // in parallel with the host's original material library.
@@ -24,11 +40,15 @@ export const townPlate40 = race => plates[race || 'vale'];
 const towerKey=key=>key==='flame'||key==='rune'||key==='frost';
 // Only the colour plate is enlarged. Keep masks, roof and door coordinates
 // on their original survey; both the courtyard and inspector use this path.
-function drawPlate(c,race,key,frame,x,y,w,h){
- if(frame===townArt[race].castle[0]){
+function drawPlate(c,race,key,stage,frame,x,y,w,h){
+ if(key==='castle'&&stage<=2){
   const {cell}=village44[race];
   c.imageSmoothingQuality='high';
-  c.drawImage(imgs.villages,512*(cell%2),512*(cell>>1),512,512,x,y,w,h);
+  const size=stage===1?512:640;
+  // Inset the empty sky without moving the sill. The smaller inspector
+  // otherwise samples the previous row's apron on high quality filtering.
+  const height=stage===1?510:634,sky=8*h/height;
+  c.drawImage(stage===1?imgs.villages:imgs.timber,size*(cell%2),size*(cell>>1)+8,size,height-8,x,y+sky,w,h-sky);
   return;
  }
  const keep=key==='castle'&&keeps[race];
@@ -40,17 +60,17 @@ const shadows=new WeakMap();
 function prepare(race,main){
  // Read back only at decode time, never in the pointer or animation path.
  const c=surface(420,430).getContext('2d',{willReadFrequently:true});
- for(const [key,series] of Object.entries(townArt[race]))for(const frame of series){
+ for(const [key,series] of Object.entries(townArt[race]))for(const [i,frame] of series.entries()){
   const im=towerKey(key)?imgs.Towers:main;
   const [x,y,w,h]=frame;
   c.clearRect(0,0,w,h);
-  const village=frame===townArt[race].castle[0];
-  if(village)drawPlate(c,race,key,frame,0,0,w,h);
+  const village=key==='castle'&&i<2;
+  if(village)drawPlate(c,race,key,i+1,frame,0,0,w,h);
   else c.drawImage(im,x,y,w,h,0,0,w,h);
   const {data}=c.getImageData(0,0,w,h),mask=new Uint8Array(w*h);
   for(let i=0;i<mask.length;i++)mask[i]=data[i*4+3];
   registerMask(frame,mask);
-  registerGlass41(frame,village?'village':key,data);
+  registerGlass41(frame,village?(i?'stockade':'village'):key,data,race);
   const s=surface(Math.ceil(w/3),Math.ceil(h/3)).getContext('2d');
   s.filter='blur(1px)';s.drawImage(c.canvas,0,0,w,h,0,0,s.canvas.width,s.canvas.height);
   s.filter='none';s.globalCompositeOperation='source-in';s.fillStyle='#160f20';s.fillRect(0,0,w,h);
@@ -70,7 +90,10 @@ async function decode(name){
  const im=new Image();im.src=ART[name];await im.decode();return im;
 }
 const crownReady43=ART.crown43?decode('crown43').then(im=>imgs.crown43=im):null;
-const villages=decode('village44').then(im=>imgs.villages=im);
+const villages=Promise.all([
+ decode('village44').then(im=>imgs.villages=im),
+ decode('village45').then(im=>imgs.timber=im),
+]);
 const towers=decode('town40Towers').then(im=>imgs.Towers=im);
 export const townReady=Promise.all([ready,stoneReady,vergeReady41,crownReady43,
  ...Object.keys(townArt).flatMap(race=>[
@@ -183,9 +206,9 @@ export function houseArt36(ctx,race,key,level,x,y,w,h){
  const im=imgs[race+'Art'],stage=Math.max(1,Math.min(5,level||1));
  const frame=townArt[race]?.[key]?.[stage-1];
  if(!im||!frame||!(w>0&&h>0))return;
- const [width,height]=elevation(key,stage),s=Math.min(w/width,h/height);
+ const [width,height]=elevation(key,stage),s=Math.min(w/width,h/height)*(key==='castle'?townScale45[stage-1]:1);
  ctx.save();
- drawPlate(ctx,race,key,frame,x+(w-width*s)/2,y+h-height*s,width*s,height*s);
+ drawPlate(ctx,race,key,stage,frame,x+(w-width*s)/2,y+h-height*s,width*s,height*s);
  ctx.restore();
 }
 // Second socket on a lower guard tower. The central staff stays on the
@@ -225,11 +248,11 @@ function house(c,box,site,race,t,g,preview,sky){
   c.drawImage(imgs.Market,4*232,row*232,232,232,cx-w*.54,y-w*.458,w*1.08,w*.49);
  }
  (ridge?shadeMap.ridge:shadeMap.base)(c,left,top,w,h);
- drawPlate(c,race,key,frame,left,top,w,h);
+ drawPlate(c,race,key,stage,frame,left,top,w,h);
  if(castle){
   const owner=g.owners?.[g.home]||g.owner||'player';
-  if(stage===1){
-   const {townX,townY}=village44[race];
+  if(stage<=2){
+   const {townX,townY}=(stage===1?village44:stockade45)[race];
    drawBanner39(c,left+w*townX,top+h*townY+z,w*.146,t,g.wind??1,owner,race);
   }else{
    drawBanner39(c,px,py+z,Math.min(w*.146,py+z-(g.realm40?8:2)),t,g.wind??1,owner,race);

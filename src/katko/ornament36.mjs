@@ -103,7 +103,6 @@ export function strip(s, u, width, border=u.plate) {
     icons = W >= 730,
     short = H < 510;
   const edge = W < 650 ? 5 : 13,
-    logo = fit ? 0 : Math.min(149, W * 0.116),
     gap = 8;
   const actions = [
     ['compass', 'Retkikartta', s.swap],
@@ -113,7 +112,7 @@ export function strip(s, u, width, border=u.plate) {
     [s.map ? 'time' : 'crate', s.map ? 'Kohteet' : 'Tuotanto', () => s.open(s.map ? 'places' : 'production')],
     ['gear', 'Valikko', () => s.open('realm')],
   ];
-  const start = edge + (logo ? logo + gap : 0),
+  const start = edge,
     navY = fit ? (short ? 41 : 55) : 12,
     unit = Math.min(W < 650 ? (W - edge * 2) / actions.length : W * 0.065, 84),
     navH = short ? 38 : fit ? 48 : 60,
@@ -123,12 +122,6 @@ export function strip(s, u, width, border=u.plate) {
     barH = short ? 32 : fit ? 44 : 54,
     barW = Math.min(W - barX - edge, 840),
     dx = (barW - 8) / 9;
-  c.save();
-  c.shadowBlur=6; c.shadowColor='#080310'; c.shadowOffsetY=2;
-  if(logo){const vignette=c.createRadialGradient(logo*.5,22,10,logo*.5,22,logo*.86);vignette.addColorStop(0,'#090618b0');vignette.addColorStop(1,'#09061800');u.rect(0,0,start+15,navH+58,vignette)}
-  if (logo) u.sprite('logo', edge, 10, logo, logo * 0.416);
-  else if (fit && W >= 650 && !short) u.sprite('logo', start + navW + 13, navY, 112, 46);
-  c.restore();
   border(start, navY, navW, navH);
   hit(start, navY, navW, navH, '', () => {});
   actions.forEach(([symbol, title, fn], i) => {

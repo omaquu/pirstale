@@ -8,6 +8,9 @@ for(const dir of ['art','art/depth'])for(const name of fs.readdirSync(`${out}/${
 }
 for(let i=0;i<30;i++){
   if(images[art42(i)])images[i]=images[art42(i)]
+  const album=`cards/katko43/${i}.webp`
+  if(!images[i] || !fs.existsSync(`public/${album}`))throw Error(`Missing unit print: ${i}`)
+  images['album'+i]=`../${album}`
   if(images[depth42(i)])images['d'+i]=images[depth42(i)]
 }
 const seriesTitle = {

@@ -75,7 +75,7 @@ function number(u,p,v){
 function badge(p){
  const {r}=p,h=Math.min(34,r.h*.2,r.w*.56);
  const w=Math.min(r.w*.91,Math.max(h*1.35,String(p.n).length*h*.62+6));
- return {x:center(r)-w/2,y:r.y+r.h*.96-h,w,h,title:'Tiedot · '+cards[p.id].name,fn:p.detail};
+ return {x:center(r)-w/2,y:r.y+r.h*.96-h,w,h,title:'Tiedot · '+cards[p.id].name,fn:p.detail,drag40:p.drag};
 }
 function count(u,p,b){
  plate(u.c,b,p.selected?'#165248':p.from===1?'#711d21':'#261831',p.selected?mint:'#efbe74',4);
@@ -109,9 +109,16 @@ function print(s,u,p,v){
      const contains=(mx,my)=>{
        if(s.reserveOpen43&&p.from!==-1&&my<v.y)return false;
        if(hero&&mx>=v.swap.x&&mx<=v.swap.x+v.swap.w&&my>=v.swap.y&&my<=v.swap.y+v.swap.h)return false;
-       if(!hero&&p.from===1&&v.phone&&my<r.y-v.rows[1].header.h)return false;
+       // A lifted print never steals the other fan, its numbered lanes, the
+       // reserve button or a Hero. Keep just the overhang above its own lane.
+       if(!hero&&p.from>=0){
+         const head=v.rows[p.from].header;
+         if(my>=head.y&&my<head.y+head.h)return false;
+         if(v.phone&&my<head.y)return false;
+       }
+       if(hero&&v.phone&&my<p.hit.y)return false;
        if(!hero&&p.from<0&&my<v.reserveArea.y)return false;
-       if(!hero&&(s.exchange40||my>=mid(r)-r.h*.16)&&my>=r.y&&(mx<p.hit.x||mx>=p.hit.x+p.hit.w))return false;
+       if(mx<p.hit.x||mx>=p.hit.x+p.hit.w)return false;
        return true;
      };
      s.overCard41={...raised,key:p.key,pin:p.pin,contains};
@@ -176,6 +183,7 @@ export function hand41(s,u,v,table){
      p.pin=over(s,b)&&(held?.key!==p.key||held.pin);
      bind(u,b,b.title,b.fn);
      p.infoHit=s.areas.at(-1);
+     p.infoHit.drag40=p.drag;
    }
    alive.add(p.key);p.z=lift41(memory,p.key,p.hot,now,s.reduce||!!s.drag40||!!s.m);
    if(p.z!==Number(p.hot))s.lifting41=true;
@@ -198,12 +206,12 @@ export function hand41(s,u,v,table){
  }
  swapSeal(u,v.swap,swapHot);
  const inspect=focus&&!focus.empty?focus:prints.find(p=>p.selected||!p.empty&&(p.hit&&p.hit===s.areas[s.focus]||p.infoHit&&p.infoHit===s.areas[s.focus]));
- if(inspect&&!s.drag40&&!s.m&&(inspect.z>.4||inspect!==focus)){
+ if(inspect&&!s.drag40&&!s.m&&!(s.notice40?.until>now)&&(inspect.z>.4||inspect!==focus)){
    // Touch and keyboard previews get the same protection from old receipts
    // as a hovered print, notably alongside the drawer on a short screen.
    s.hover37=presentation(inspect);
    const side=s.reserveOpen43&&v.sideNote;
-   const top=(s.reserveOpen43&&!side?v.drawer.y:v.y)-(s.exchange40?34:0);
+   const top=(s.reserveOpen43&&!side?v.drawer.y:Math.min(v.y,v.rows[0].header.y))-(s.exchange40?34:0);
    ledger(s,u,inspect===focus?inspect:{...inspect,z:1},{...inspect.raised,y:side?top:Math.min(inspect.raised.y,top)});
  }
  s.cardLifts41=prints.filter(p=>p.z>0).map(p=>[p.key,p.z]);

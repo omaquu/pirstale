@@ -28,7 +28,7 @@ function level(c,f,owner){
  f.jobs.forEach(({key,progress},i)=>{
   const y=14+24*i;
   plaque(c,y,96);c.fillStyle='#ffedc5';c.font='bold 12px Georgia';
-  c.fillText((key==='castle'?'Linna':'Muuri')+' '+Math.floor(progress*100)+' %',48,y+9);
+  c.fillText((key==='castle'?(f.level===1?'Puulinna':'Linna'):'Muuri')+' '+Math.floor(progress*100)+' %',48,y+9,90);
   c.fillStyle='#936c43';c.fillRect(4,y+16,88,3);c.fillStyle='#ffd770';c.fillRect(4,y+16,88*progress,3);
  });
 }
@@ -38,8 +38,20 @@ export function siteMarks(c,g,q,t,wind){
  if(!owner&&!f)return;
  const staff=f?dim(w*.255,31,116):dim(h*.46,28,95);
  drawBanner39(c,x+w*(im.peakX??.05),y-h*(1-(im.peakY??.12)),staff,t,wind,owner,owner==='player'?g.people:f?.people??q.people);
- c.save();c.translate(x-w*(f?.355:.33),y-h*(im.village ? .86 : f ? .74 : .8));
- const scale=f?dim(w/223,.8,1.32):dim(w/145,.72,1.18);c.scale(scale,scale);
+ const scale=f?dim(w/223,.8,1.32):dim(w/145,.72,1.18);
+ // Keep stacked construction labels clear of the lower timber roofline.
+ let left=x-w*(f?.355:.33),top=y-h*(im.timber ? .91 : f ? .74 : .8);
+ if(f){
+  const width=c.canvas.width/c.getTransform().a,gate=x+w*im.gate;
+  if(gate>=0&&gate<=width){
+   // The west wing may be out of view on a phone. Keep its ownership
+   // shield and level in view as long as the bridge is still on screen.
+   left=dim(left,24*scale,width-(f.jobs.length?99:66)*scale);
+   top=Math.max(16*scale,top-(im.timber?f.jobs.length*24*scale:0));
+  }
+ }
+ c.save();c.translate(left,top);
+ c.scale(scale,scale);
  if(f)level(c,f,owner);else shield(c,owner);
  c.restore();
 }

@@ -27,6 +27,7 @@ import MerchantRoom from './MerchantRoom'
 import { RouletteControls } from './RouletteControls'
 import { rouletteChipCents, rouletteColor } from './roulette.mjs'
 import { BattleHudV2 } from './BattleHudV2'
+import { useKatkoNavigation } from './katko-frame'
 import { DraggablePanelV2 } from './DraggablePanelV2'
 import { PlayerChatBox } from './PlayerChatBox'
 import { UiSettingsModal } from './UiSettingsModal'
@@ -163,6 +164,7 @@ export default function PlayerHub() {
   // The loading screen stays until the scene has drawn and every file is in; then the intro glides in.
   const [casinoLoaded, setCasinoLoaded] = useState(false)
   const [tab, setTab] = useState(activeTab)
+  const navRef = useKatkoNavigation(tab === 'hideout' && useV2Ui, uiSettings)
   useEffect(() => {
     if (tab !== 'market' || auctionVisible) return
     const timer = window.setTimeout(() => setAuctionVisible(true), 650)
@@ -899,7 +901,8 @@ export default function PlayerHub() {
             </div>
           )}
 
-          <header className="v2-top-chrome">
+          <header ref={navRef} className="v2-top-chrome">
+            {tab === 'hideout' && <canvas className="katko43-sky" aria-hidden="true" />}
             <div className="v2-top-left-col">
               <div className="v2-brand-logo">
                 <img src={pirstaleLogo} alt="Pirstale" />
@@ -907,6 +910,7 @@ export default function PlayerHub() {
 
               <DraggablePanelV2
                 id="topLeft"
+                responsiveNav={tab === 'hideout'}
                 label="Päävalikko"
                 className="v2-nav-panel"
                 origin="top left"
@@ -946,6 +950,7 @@ export default function PlayerHub() {
 
             <DraggablePanelV2
               id="topRight"
+              responsiveNav={tab === 'hideout'}
               label="Yläpalkki"
               className="v2-top-right"
               origin="top right"

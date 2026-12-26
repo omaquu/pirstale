@@ -12,7 +12,7 @@ import { wallLevels39 } from './fort39.mjs';
 import { terms } from './economy42.mjs';
 
 const stories = {
-  castle: 'Kylän kello särkyi sinä yönä, kun sumu peitti rajatien. Seppä Aino ripusti sen portille ja pyysi sinua rakentamaan kellotornin.',
+  castle: 'Kylän kello särkyi sinä yönä, kun sumu peitti rajatien. Seppä Aino ripusti sen portille ja pyysi sinua vahvistamaan kylän paalulinnakkeeksi.',
   keep: 'Hirsi hirreltä torni kohoaa. Aino sitoo narun kellon kieleen ja vetää. Portilta asti kuuluu vain vaimea kolahdus.',
   dock: 'Aino tarvitsee uutta rautaa. Joen penkasta pilkistää vanha kisko, ja sen päässä odottaa vaunu, jonka viimeinen kuorma on yhä kyydissä.',
   smelt: 'Vaunun pohjalta löytyy malmia ja nokinen nahkaesiliina. Aino tunnistaa isänsä paikanneen sen hihnan kuparilangalla.',
@@ -184,7 +184,7 @@ export function chapter44(g, q, base, now) {
     case 'frontier':
       p.steps = [
         'Varaa vapaa sankari puolustajaksi. Valitse vieras linna → Valloita. Murra portti ja voita puolustajat.',
-        `Tai valitse Muurit → Rakenna muuri. ${wall.name}: ${wall.cost.ore} malmia, ${wall.cost.ingots} harkkoa ja ${wall.minutes} min. Odota valmistumista.`,
+        `Tai valitse Muurit → Rakenna muuri. ${wall.name}: ${wall.cost.ore} malmia, ${wall.cost.ingots} harkkoa ja ${remaining(wall.minutes*60000)}. Odota valmistumista.`,
         'Hälytyksen tullen valitse Puolusta ja käynnistä taistelu itse. Nimetty puolustaja johtaa Linna-riviä.',
       ];
       break;

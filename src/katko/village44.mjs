@@ -10,6 +10,21 @@ export const village44={
  ember:{cell:3,townX:.489,townY:.226,mapX:.591,mapY:.136},
 };
 
+// Scale after lot fitting: on the castle ridge, all five unscaled frames
+// otherwise reach the same eave limit. Keep the final skyline unchanged.
+export const townScale45=[.51,.67,.78,.89,1];
+export const mapScale45=[.55,.68,.79,.89,1];
+
+// village45 + map45: timber stockades painted from village44 with ImageGen.
+// Town cells: 640 × 640, cropped at row 634 so the dirt apron meets the sill.
+// The separately projected map row uses the same stone bridge as map44.
+export const stockade45={
+ vale: {townX:316/640,townY:114/634,mapX:307/512,mapY:60/512},
+ elf:  {townX:315/640,townY:114/634,mapX:309/512,mapY:60/512},
+ iron: {townX:320/640,townY:96/634, mapX:315/512,mapY:47/512},
+ ember:{townX:320/640,townY:103/634,mapX:315/512,mapY:53/512},
+};
+
 // Add temporary props only to the GPU stream. Keep projection.items (the
 // picking, banner and path list) immutable even when two jobs overlap.
 export function workItems44(g,items,materials,t){

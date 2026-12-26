@@ -3,21 +3,10 @@ import {role} from './idle.mjs';
 import {gold,light,mint,mute} from './ink35.mjs';
 import {icon,rule} from './ornament36.mjs';
 import {surface42,plate,over,bind,center,mid,emboss,gradient,metal} from './table42.mjs';
+import {tools45} from './tools45.mjs';
 export {hand41} from './hand41.mjs';
-const actions=[['Rakenna','build'],['Muurit','walls'],['Kidepaja','craft'],['Puolustus','defense'],['Kasarmi','cards'],['Värvää','train41'],['Tuotanto','production'],['Päälinna','keep']];
-// Hand-cut brass symbols, styled as a single set at a 32-unit design scale.
-const signs=[
- 'M1 10L16 2L31 10V12H1ZM4 14H8V25H4ZM11 14H15V25H11ZM18 14H22V25H18ZM25 14H29V25H25ZM2 27H30V30H2Z',
- 'M1 5H10V11H1ZM12 5H20V11H12ZM22 5H31V11H22ZM1 13H5V19H1ZM7 13H15V19H7ZM17 13H25V19H17ZM27 13H31V19H27ZM1 21H10V27H1ZM12 21H20V27H12ZM22 21H31V27H22Z',
- 'M2 27L21 8L19 6L23 2L31 10L27 14L24 11L5 30ZM1 9L9 1L13 5L10 8L15 13L12 16L7 11L5 13ZM17 20L20 17L31 28L28 31Z',
- 'M16 1L30 6L28 18Q27 25 16 31Q5 25 4 18L2 6ZM16 5L6 9L8 18Q9 23 16 27L16 5ZM16 9L23 11L21 17L16 22Z',
- 'M1 1L7 4L24 22L20 24L3 7ZM17 26L26 17L28 19L25 22L30 27L27 30L22 25L19 28ZM31 1L28 7L20 15L17 12L25 4ZM12 18L15 21L9 26L5 30L2 27ZM4 19L6 17L15 26L13 28Z',
- 'M16 3A5 5 0 1 1 15.99 3ZM6 7A4 4 0 1 1 5.99 7ZM26 7A4 4 0 1 1 25.99 7ZM8 29V22Q8 15 16 15Q24 15 24 22V29ZM1 25V20Q1 15 8 17Q6 19 6 25ZM26 25Q26 19 24 17Q31 15 31 20V25Z',
- 'M16 2L23 6L16 10L9 6ZM9 8L15 12V18L9 14ZM17 12L23 8V14L17 18ZM8 16L15 20L8 24L1 20ZM1 22L7 26V31L1 27ZM9 26L15 22V27L9 31ZM24 16L31 20L24 24L17 20ZM17 22L23 26V31L17 27ZM25 26L31 22V27L25 31Z',
- 'M1 29V15H7V22H10V9H13V5L16 1L19 5V9H22V22H25V15H31V29H19V23Q16 18 13 23V29ZM1 13L4 5L7 13ZM25 13L28 5L31 13ZM15 11H17V16H15Z'];
-let glyphs;
 function commands(s,u,v){
- const {nav,tools,log,phone}=v,{c,txt}=u;
+ const {log}=v,{c,txt}=u;
  const q=[...new Set([...(s.log||[]),...(s.g.news||[])])];
  if(!q.length)q.push(`Päivä ${s.g.day}   ·   ${s.g.mines.length} kaivosta`);
  const f=Math.min(18,Math.max(12,log.w*.054)),line=f*1.35;
@@ -33,28 +22,7 @@ function commands(s,u,v){
    txt('·  '+(msg.length>max?msg.slice(0,max-1)+'…':msg),log.x+9,titleY+line*(i+1.23),f,i?mute:light,'left',log.w-18);
  }
  bind(u,log,'Retkiloki',()=>{s.exchange40=null;s.reserveOpen43=false;s.cityLog40=true});
- glyphs??=signs.map(p=>new Path2D(p));
- [0,1,2,6,5,4,3,7].forEach((i,j)=>{
-  const [label,tab]=actions[i],main=tab==='train41';
-  const name=tab==='keep' && s.g.level.castle===1?'Kylä':label;
-  const r=j<4?nav:tools,cols=j<4||phone?4:2,w=r.w/cols,h=r.h*cols/4;
-  const hit={x:r.x+j%cols*w,y:r.y+Math.floor((j%4)/cols)*h,w,h},hot=over(s,hit);
-  const a={x:hit.x+2,y:hit.y+2,w:w-4,h:h-4};
-  if(main){c.save();c.shadowColor='#ffad39';c.shadowBlur=hot?17:9}
-  emboss(c,a,hot,main);
-  if(main)c.restore();
-  const font=Math.max(9,Math.min(17,a.h*.253,a.w*.234)),sz=Math.min(a.w*.57,(a.h-font-3)*.84,46);
-  c.save();c.translate(center(a)-sz/2,mid(a)-sz/2-font*.51);c.scale(sz/32,sz/32);
-  c.fillStyle=gradient(c,0,32,'#fffada',main?'#fff0a1':'#ebc17e',main?'#ffbf43':'#a37143');
-  c.strokeStyle='#120c12';c.lineWidth=2;c.stroke(glyphs[i]);c.fill(glyphs[i],'evenodd');c.restore();
-  txt(name,center(a),a.y+a.h-font*.72-2,font,main?'#fff8bb':hot?gold:light,'center',a.w-4,true);
-  bind(u,hit,name,()=>{
-    s.exchange40=null;s.reserveOpen43=false;
-    if(tab==='build')s.build40();
-    else if(tab==='keep')s.open('house','castle',s.g.plots.castle);
-    else s.open(tab);
-  });
- });
+ tools45(s,u,v);
 }
 function captains(s,u,v,list){
  const {c,txt}=u,{heroes,swap,fold,phone,short,reserve}=v;

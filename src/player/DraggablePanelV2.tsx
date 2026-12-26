@@ -30,6 +30,7 @@ export function DraggablePanelV2({
   label,
   className = '',
   editMode = false,
+  responsiveNav = false,
   baseTransform = '',
   origin = 'center center',
   minWidth = 88,
@@ -42,6 +43,8 @@ export function DraggablePanelV2({
   editMode?: boolean
   /** Optional base CSS transform (e.g. 'translateX(-50%)') preserved alongside user drag offset & scale */
   baseTransform?: string
+  /** A CSS-sized navigation dock participates in layout at its user-selected zoom. */
+  responsiveNav?: boolean
   /** Scale anchor point so panels grow naturally away from screen edges */
   origin?: string
   minWidth?: number
@@ -104,7 +107,8 @@ export function DraggablePanelV2({
   const scaledOffX = Math.round(currentOffset.x)
   const scaledOffY = Math.round(currentOffset.y)
   const activeSize = liveSize ?? savedSize
-  const effectiveScale = Math.round(savedScale * autoVpScale * 1000) / 1000
+  const effectiveScale = responsiveNav ? savedScale / DEFAULT_PANEL_SCALE : Math.round(savedScale * autoVpScale * 1000) / 1000
+  const zoom = responsiveNav ? effectiveScale : 1
 
   const hasOffset = scaledOffX !== 0 || scaledOffY !== 0
   const hasScale = Math.abs(effectiveScale - 1) > 0.005
@@ -156,6 +160,13 @@ export function DraggablePanelV2({
     let finalY = d.curY
     if (el) {
       const rect = el.getBoundingClientRect()
+      // A shared position may have been fitted to a smaller Kätkö viewport.
+      // Commit the drag from its visible origin, not from an off-screen anchor.
+      if (responsiveNav && el.style.translate) {
+        const [dx, dy] = el.style.translate.split(' ').map(parseFloat)
+        if (d.curX !== d.originX) finalX += (dx || 0) * zoom
+        if (d.curY !== d.originY) finalY += (dy || 0) * zoom
+      }
       const pad = 44
       if (rect.right < pad) finalX += (pad - rect.right)
       if (rect.left > vp.w - pad) finalX -= (rect.left - (vp.w - pad))
@@ -271,12 +282,13 @@ export function DraggablePanelV2({
 
   const transformParts = [
     baseTransform,
-    hasOffset ? `translate3d(${scaledOffX}px, ${scaledOffY}px, 0)` : '',
-    hasScale ? `scale(${effectiveScale})` : '',
+    hasOffset ? `translate3d(${scaledOffX / zoom}px, ${scaledOffY / zoom}px, 0)` : '',
+    hasScale && !responsiveNav ? `scale(${effectiveScale})` : '',
   ].filter(Boolean)
 
   const style: CSSProperties = {
     transformOrigin: origin,
+    ...(responsiveNav ? { zoom } : {}),
     ...(transformParts.length ? { transform: transformParts.join(' ') } : {}),
     ...(activeSize?.w !== undefined ? { width: `${activeSize.w}px`, minWidth: `${minWidth}px`, maxWidth: 'calc(100vw - 24px)' } : {}),
     ...(activeSize?.h !== undefined ? { height: `${activeSize.h}px`, minHeight: `${minHeight}px`, maxHeight: 'calc(100dvh - 24px)' } : {}),

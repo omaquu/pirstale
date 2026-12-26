@@ -63,11 +63,7 @@ function pendingDuels(db,owner,now) {
 function migrate(now,g,raw) {
   const old = normalizeHideout(raw,now);
   check(!raw?.patrol && !raw?.worldMining,'Lunasta vanha partio ja lopeta AFK-louhinta ennen siirtoa.');
-  const stock = {ore:old.factory.ore,ingots:old.factory.ingots,crystal:old.factory.crystals,shards:old.shards};
-  for (const [k,v] of Object.entries(stock)) {
-    check(Number.isSafeInteger(v),'Tarkista vanhan varaston määrät.');
-    g.stock[k] = Math.max(v,g.stock[k]);
-  }
+  // Legacy balances remain archived, not spendable in a fresh campaign.
   // Record the old campfire without bypassing the first timed castle upgrade.
   g.legacyCampfire43 = old.buildings.campfire;
 }

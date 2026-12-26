@@ -38,6 +38,9 @@ with tempfile.TemporaryDirectory() as tmp:
             b=pw.chromium.launch(channel='chrome',headless=True);q=b.new_page(viewport={'width':1440,'height':900});errors=[];issues=[]
             q.add_init_script("""{const orig=Image.prototype.decode;Image.prototype.decode=function(){const t=Error().stack;return orig.call(this).catch(e=>{console.warn('DECODE',this.src.slice(0,120),t.slice(0,360));throw e})}}""")
             q.on('console',lambda m:print(m.text[:510]) if m.text.startswith('DECODE') else None)
+            if os.environ.get('KATKO_QA_BUILD')=='1':
+                from build45 import watch_portrait, check_buildings
+                watch_portrait(q)
             q.on('pageerror' ,lambda e: errors.append(str(e)[:180]+str(e.stack)[:170]))
             q.on('response',lambda r:issues.append((r.status,r.url.split('?')[0][-80:])) if r.status>=400 else None)
             # A release bundle pins its API base. Forward only those requests to
@@ -112,6 +115,8 @@ with tempfile.TemporaryDirectory() as tmp:
                 heroes=[n for n in labels() if n.startswith('Hero ·')];assert len(heroes)==3,labels()
                 click(heroes[0]);click(heroes[2]);click('Vahvista');frame.wait_for_function('read35().g && read35().menu');print('Hero & tutorial',frame.evaluate('read35().seats42'))
                 assert frame.evaluate('!read35().g.bag.some(Boolean) && !read35().g.ready.some(Boolean) && !read35().g.packs && !read35().g.soldierPacks')
+                if os.environ.get('KATKO_QA_BUILD')=='1':
+                    check_buildings(q,frame,click,labels,shots)
                 q.evaluate("location.hash='shop'")
                 soldier=q.locator('article[aria-label="Soldier-pakka"] button')
                 beast=q.locator('article[aria-label="Beast-pakka"] button')
@@ -131,7 +136,7 @@ with tempfile.TemporaryDirectory() as tmp:
                     if frame.evaluate('!!read35().menu'):q.keyboard.press('Escape');q.wait_for_timeout(130)
                 click('Tehtäväopas');click('Lunasta palkinto');assert frame.evaluate('read35().g.chronicle.next===1');q.keyboard.press('Escape');q.wait_for_timeout(300)
                 click('Retkikartta');frame.wait_for_function('!!read35().stats',timeout=12000);q.wait_for_timeout(1800);q.screenshot(path=str(shots/'hub43-map.jpg'));print('Castle timer, reward & map: PASS');click('Kaupunki');click('Kasarmi');click('Pakkakammio');click('Avaa Soldier');q.locator('dialog.pack-dialog[open]').wait_for(timeout=7500);q.wait_for_timeout(1800);q.screenshot(path=str(shots/'hub43-open.jpg'));print('Main pack animation: PASS')
-                q.reload(wait_until='domcontentloaded');frame=enter();assert frame.evaluate('read35().g.chronicle.next===1 && read35().g.construction[0].to===2');q.keyboard.press('Escape');q.wait_for_timeout(250);q.locator('.v2-nav-btn').filter(has_text='Taistelu').click();q.wait_for_function("location.hash==='#battle' && !document.querySelector('iframe[title]')");print('Reload & return: PASS')
+                q.reload(wait_until='domcontentloaded');frame=enter();assert frame.evaluate('read35().g.chronicle.next===1 && read35().g.construction[0].to===2');q.keyboard.press('Escape');q.wait_for_timeout(250);q.locator('.v2-nav-btn').filter(has_text='Taistelu').click();q.wait_for_function("location.hash==='#battle' && !document.querySelector('iframe[title=\"Kätkö 0.43\"]')");print('Reload & return: PASS')
                 q.evaluate("location.hash='inventory'");q.get_by_text('Joukot · Bossiraidi',exact=True).first.click(timeout=12000);q.locator('.unit-roster43 section button').first.click(timeout=5000);q.screenshot(path=str(shots/'hub43-vault.jpg'));print('Unit roster: PASS')
                 chosen=q.locator('.unit-roster43 section button').first.inner_text().split(' · ')[0].strip()
                 q.locator('.unit-roster43 footer').get_by_text('Lähetä Kätköön').click();frame=enter()

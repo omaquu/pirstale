@@ -7,7 +7,7 @@ import { plotCount40 } from './plant.mjs';
 import { challenge39 } from './challenge39.mjs';
 import { siteLabel39 } from './fort39.mjs';
 import { gold, mint, mute, light } from './ink35.mjs';
-import { plans, lvl, activeSite } from './plant.mjs';
+import { keepName45, plans, lvl, activeSite } from './plant.mjs';
 import { lots } from './depot.mjs';
 import { byPlot, inspect } from './menus35.mjs';
 import { budget, trail } from './travel35.mjs';
@@ -79,9 +79,10 @@ export function town(s, u, t, tray, walkers) {
       k = byPlot(g, p);
     if (k) {
       const stage = Math.min(5, lvl(g, k) || 1);
+      const title = k==='castle' ? keepName45(stage) : plans[k][0];
       const [left, top] = imageRect(a, (townArt[g.people] || townArt.iron)[k][stage - 1]);
-      if (a.contains) hit(left, top, w, h, plans[k][0], () => inspect(s, p), a.contains);
-      else hit(x - 36, y - 58, 72, 65, plans[k][0], () => inspect(s, p));
+      if (a.contains) hit(left, top, w, h, title, () => inspect(s, p), a.contains);
+      else hit(x - 36, y - 58, 72, 65, title, () => inspect(s, p));
       if (m?.plot === p) {
         c.save();
         c.shadowColor = '#502913';
@@ -105,7 +106,7 @@ export function town(s, u, t, tray, walkers) {
         s.my < y + 6 &&
         !m
       ) {
-        s.tip = plans[k][0] + '  ·  T' + lvl(g, k);
+        s.tip = title + '  ·  T' + lvl(g, k);
       }
     } else if (x >= -25 && x < W + 25) {
       if (m?.tab === 'move') button(x - 19, y - 27, 38, 38, String(p + 1), null);

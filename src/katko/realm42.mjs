@@ -100,6 +100,7 @@ function dispatch(g,cmd,time,exchange){
    // detachments follow their respective leaders, including attached runes.
    assign42(g,a,'guard',post.scout);
    for(const key of ['army','troops42','runes'])[post[key],g[key]]=[g[key],post[key]];
+   [post.slots45,post.scoutSlots45]=[post.scoutSlots45,post.slots45];
    out.reply='Sankarit ja joukot vaihtoivat paikkoja.';
   }
   else if(k==='meal42'||k==='care42')out.reply=provisionOrder42(g,k);

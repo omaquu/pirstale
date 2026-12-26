@@ -1,4 +1,4 @@
-import { plans, activeSite, lvl, lacking } from './plant.mjs';
+import { keepName45, plans, activeSite, lvl, lacking } from './plant.mjs';
 import { lines, items, towers } from './data.mjs';
 import { proposal } from './intent35.mjs';
 import { buildTime, full, capacity, lots } from './depot.mjs';
@@ -53,7 +53,7 @@ export function docket(g, key, plot) {
     return { level, effect, capacity: line ? cap : null };
   };
   const next = n >= 5 ? null : { ...detail(n + 1), ...proposal(g, plot, key), ms: buildTime(key, n + 1) };
-  return { key, plot, name: base[0], current: n ? detail(n) : null, next, site, shipment: shipment(g, key) };
+  return { key, plot, name: key==='castle' ? keepName45(n) : base[0], current: n ? detail(n) : null, next, site, shipment: shipment(g, key) };
 }
 export function panelBounds(W, H, point) {
   const pad = 8,

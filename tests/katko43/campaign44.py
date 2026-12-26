@@ -50,6 +50,10 @@ def training_reset(q, db, owner, post, enter, shots, siege=False):
     assert frame.evaluate('read35().menu.role43===3')
     press('×')
     if not siege:
+        import os
+        if os.environ.get('KATKO_QA_BUILD')=='1':
+            from build45 import check_slots
+            frame=check_slots(q,frame,db,owner,enter,post,shots)
         press('Valikko');press('Luovuta ja aloita');q.screenshot(path=str(shots/'confirm44.jpg'));press('Peruuta')
         assert frame.evaluate('read35().g.seed')==g['seed']
         press('Luovuta ja aloita');press('Vahvista luovutus')

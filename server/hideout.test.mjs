@@ -413,7 +413,9 @@ test('Hideout daily coin cap scales with campfire/fortress level (0.75 / 1 / 2 /
   assert.equal(remainingDailyCoinCents(lv5, now), 350)
 })
 
-test('Kultalinjasto (mint) produces coins from ingots, halts at daily cap without stacking across days, and shows dynamic cap errors', async () => {
+test('Kultalinjasto (mint) produces coins from ingots, halts at daily cap without stacking across days, and shows dynamic cap errors', async t => {
+  // Keep the three-hour same-day probe inside the original UTC day, even on evening runs.
+  t.mock.method(Date, 'now', () => Date.UTC(2026, 6, 1, 12))
   const db = makeDb()
   const engine = createRaidEngine({ DB: createSqliteD1(db) })
   const p3 = '44444444-4444-4444-8444-444444444444'

@@ -48,7 +48,9 @@ export function deckPlan41(W,H,folded=false) {
     heroes.push(rect(x+(heroLeft?0:width-hw),Y+head,hw,height-head));
     // Leave room for tilted corners on both ends of each fan.
     const cardW=Math.min((height-head+bleed)*.632,header.w*.433);
-    const lip=Math.min((header.w-7*19)/2,cardW*.51);
+    // A negative lip used to shift the edge badges over the Hero on short,
+    // narrow screens. Keep the centre of every badge inside its hit lane.
+    const lip=Math.max(cardW*.36,Math.min((header.w-7*19)/2,cardW*.51));
     const area=rect(header.x+lip,Y+head,header.w-2*lip,height-head);
     return {header,area,cardW,bleed,slots:slots(area)};
   });
@@ -71,11 +73,12 @@ export function fan42(view,j,i,z){
   const r=j<0?view.reserveSlots[i]:view.rows[j].slots[i],aspect=720/512;
   const t=(i-3)/3,tilt=t*.146+(i%2?.005:-.005),angle=tilt*(1-z);
   const base=j<0?Math.min(r.w*1.04,r.h*.95/aspect):view.rows[j].cardW;
-  const peak=Math.max(base,Math.min(base*1.38,view.H*.29));
-  const w=base+z*(peak-base),h=w*aspect;
-  const x=clamp(r.x+(r.w-w)/2,2,view.W-w-2);
   const arch=j<0?0:Math.min(.068*r.h,Math.max(0,.94*(r.h+view.rows[j].bleed)-base*aspect));
   const bottom=r.y+r.h*.945-arch*(1-t*t)-Math.abs(tilt)*base/2-Math.min(11,r.h*(j<0?.04:.085))*z;
+  const top=j<0?view.reserveArea.y:view.phone||view.drawerOpen?view.rows[j].header.y+2:0;
+  const peak=Math.max(base,Math.min(base*1.38,view.H*.29,(bottom-top)/aspect));
+  const w=base+z*(peak-base),h=w*aspect;
+  const x=clamp(r.x+(r.w-w)/2,2,view.W-w-2);
   return {x,y:bottom-h,w,h,angle};
 }
 export function lift41(memory,id,on,now,reduce){

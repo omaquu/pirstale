@@ -2,9 +2,9 @@ import {surface} from './relief.mjs';
 
 // Keep the instanced array at 0.38's original layer size; the full-size
 // paintings share a second close-up sheet and are also the picking masters.
-export const sites={},walls=[null],fineSites=surface(2048,1664);
+export const sites={},walls=[null],fineSites=surface(2048,2176);
 export const works44=[];
-// Shared 2x sheet: the original mine row followed by village and timber rows.
+// Shared 2x sheet: the original mine row followed by village, worksite and wooden fort rows.
 // A separate native copy supplies the same silhouette for magnified picking.
 export function detail44(key,x,y,w=512,h=512){
  const fine=surface(w,h),im=surface(w/2,h/2),c=im.getContext('2d');
@@ -13,8 +13,8 @@ export function detail44(key,x,y,w=512,h=512){
  return Object.assign(im,{key,fine,sheetX:x/2,sheetY:y/2});
 }
 export async function prepareSites(closeSheet){
- const sharp=fineSites.getContext('2d'),village=new Image();
- village.src=ART.map44;
+ const sharp=fineSites.getContext('2d'),village=new Image(),timber=new Image();
+ village.src=ART.map44;timber.src=ART.map45;
  await Promise.all(['Ore','Shards','Cave'].map(async(name,i)=>{
   const fine=new Image();fine.src=ART['map39'+name];await fine.decode();
   const h=Math.round(fine.height/2),im=surface(312,h),c=im.getContext('2d');
@@ -25,8 +25,9 @@ export async function prepareSites(closeSheet){
   ][i];
   sites[name.toLowerCase()]=Object.assign(im,{key:name,fine,sheetX:i*312,peakX,peakY,glowX,glowY,glow});
  }));
- await Promise.all([closeSheet.decode(),village.decode()]);
+ await Promise.all([closeSheet.decode(),village.decode(),timber.decode()]);
  sharp.drawImage(village,0,640);
+ sharp.drawImage(timber,0,1664);
  for(const x of [0,512,1024])works44.push(detail44('deck'+x,x,1152));
  works44.push(detail44('rope',1650,1152,12,22),detail44('load',1536,1152,92,128));
  for(let n=1;n<=3;n++)walls[n]=curtain(n,closeSheet);
@@ -76,13 +77,13 @@ function curtain(level,sheet){
   c.save();c.translate(x,base(x));c.transform(1,s,0,1,0,0);
   if(level===1){
    for(let j=0;j<w;j+=10){
-    const h=35+rand()*12;
+    const h=27+rand()*8;
     rect(j,-h,9,h,rand()>.5?'#86502d':'#754128','#e8af6a');
     c.fillStyle='#f0bd74';c.beginPath();c.moveTo(j,-h);c.lineTo(j+4,-h-12);c.lineTo(j+9,-h);c.fill();
     c.fillStyle='#32161688';c.fillRect(j+5,-h,4,h);
    }
-   for(const v of [-10,-28])rect(0,v,w,5,'#5e3a23','#cd9453');
-  }else masonry(0,w,level===3?55:41);
+   for(const v of [-9,-23])rect(0,v,w,5,'#5e3a23','#cd9453');
+  }else masonry(0,w,level===3?55:46);
   const shade=c.createLinearGradient(0,-40,0,2);shade.addColorStop(0,'#170c1400');shade.addColorStop(1,'#1b141bd8');
   c.fillStyle=shade;c.fillRect(0,-40,w,42);c.restore();
  }

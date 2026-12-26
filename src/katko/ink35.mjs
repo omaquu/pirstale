@@ -8,6 +8,11 @@ export const surface = (w, h) => Object.assign(document.createElement('canvas'),
 export function image(k) {
   if (!images.has(k) && ART[k]) {
     const m = new Image();
+    const alt = ART['album'+k];
+    if (alt) m.onerror = () => {
+      m.onerror = null;
+      m.src = alt;
+    };
     m.src = ART[k];
     images.set(k, m);
   }

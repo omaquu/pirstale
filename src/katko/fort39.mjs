@@ -1,3 +1,4 @@
+import { keepName45 } from './plant.mjs';
 import { hash, yield39 } from './land.mjs';
 
 // One source for the town, the map, the assault prompt and the battle snapshot.
@@ -25,9 +26,9 @@ export function fort39(g, p) {
   };
 }
 export const wallLevels39 = [
-  { name: 'Paalumuuri', minutes: 10, cost: { ore: 6, ingots: 2 } },
-  { name: 'Kivimuuri', minutes: 45, cost: { ore: 18, ingots: 6, shards: 4 } },
-  { name: 'Tornimuuri', minutes: 120, cost: { ore: 30, ingots: 12, crystal: 3 } },
+  { name: 'Paalumuuri', minutes: 120, cost: { ore: 6, ingots: 2 } },
+  { name: 'Kivimuuri', minutes: 360, cost: { ore: 18, ingots: 6, shards: 4 } },
+  { name: 'Tornimuuri', minutes: 720, cost: { ore: 30, ingots: 12, crystal: 3 } },
 ];
 export function wallPlan39(g) {
   const level = g.walls ?? 0,
@@ -58,7 +59,7 @@ export function siteLabel39(g, p) {
 export function fortLabel39(g, p) {
   const f = fort39(g, p);
   return (
-    `Linna T${f.level}/5 · Muuri ${f.walls}/3` +
+    `${f.level<=2?keepName45(f.level):'Linna'} T${f.level}/5 · Muuri ${f.walls}/3` +
     f.jobs.map((j) => ` · ${j.key === 'castle' ? 'Linna' : 'Muuri'} ${Math.floor(j.progress * 100)} %`).join('')
   );
 }

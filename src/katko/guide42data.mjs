@@ -264,7 +264,7 @@ export function lesson42(g, q, now = g.last) {
         'shield',
         [
           `Varaa ${wall.cost.ore} malmia ja ${wall.cost.ingots} harkkoa. Osta puuttuvat tarvikkeet torilta.`,
-          `Valitse Muurit ja Rakenna muuri. Odota ${wall.minutes} minuuttia. Pelivuoro ei nopeuta rakentamista.`,
+          `Valitse Muurit ja Rakenna muuri. Odota ${remaining(wall.minutes*60000)}. Pelivuoro ei nopeuta rakentamista.`,
           'Muuri antaa puolustajille alkukilven. Hoida puolustukset ennen uutta vuoroa.',
         ],
         job

@@ -77,7 +77,9 @@ export function openPack(g) {
   return picks;
 }
 // Keep cell 40 last for replay indices. Mines omit it before initiative is set.
-const allyCells=[12,33,56,36,24,46,34], enemyCells=[20,42,64,40];
+import {battleSlots45} from './slots45.mjs';
+export const allyCells=[12,33,56,36,24,46,34];
+const enemyCells=[20,42,64,40];
 export function begin(g, practice, sideQuest=false, wave=null) {
   const leader=hero43(g,g.leader);
   if (g.battle || (g.realm42 && !leader)) return false;
@@ -110,8 +112,9 @@ export function begin(g, practice, sideQuest=false, wave=null) {
     const e = g.area>=3&&beasts.length>=24?12+(g.area*3+i)%12:enemy[i];
     add(1, enemyCells[i], e, Math.min(cards[e].cap, wave?.[i] ?? (cards[e].enemy + Math.floor(g.area / 3))));
   };
+  const slots=g.realm42?battleSlots45(g):g.army;
   for (let i = 0; i < allyCells.length; i++) {
-    const t = g.army[i];
+    const t = slots[i];
     const n = t == null ? 0 : size(g,t);
     if (n>0) add(0, allyCells[i], t, n);
     if (i<enemyCells.length-1) addEnemy(i);

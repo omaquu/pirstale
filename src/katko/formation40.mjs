@@ -2,6 +2,7 @@
 import {cards} from './combat.mjs';
 import {armyLimit,fieldSize,trained,waiting} from './recruit.mjs';
 import {reserve42} from './roster42.mjs';
+import {slots45} from './slots45.mjs';
 import {plan43} from './muster43.mjs';
 import {gold,mint} from './ink35.mjs';
 import {deckPlan41,deckHeight41,slotHit43,fan42} from './deck41.mjs';
@@ -13,6 +14,8 @@ const inside=(x,y,r)=>x>=r.x&&x<r.x+r.w&&y>=r.y&&y<r.y+r.h;
 function roster(g){
   const post=g.posts42?.find(p=>p.scout===g.leader);
   const groups=[post,g].map(h=>(h?.army??[]).map(id=>({id,n:h.troops42?.[id]??(post?0:fieldSize(g,id)),rune:h.runes?.[id]})).filter(p=>p.n>0));
+  const placed=post?[post,g].map((h,j)=>slots45(h,j?post.scoutSlots45:post.slots45)
+    .map(id=>groups[j].find(unit=>unit.id===id))):groups;
   const reserve=[];
   let home=0,queue=0;
   for(let id=0;id<cards.length;id++){
@@ -20,7 +23,7 @@ function roster(g){
     queue+=waiting(g,id);
     if(n>0){reserve.push({id,n});home+=n}
   }
-  return {post,castleId:post?.id,groups,reserve,home,queue};
+  return {post,castleId:post?.id,groups,placed,reserve,home,queue};
 }
 function target(v,open,x,y){
   if(inside(x,y,v.reserve)||open&&inside(x,y,v.reserveArea))return {to:-1,index:0};
@@ -51,6 +54,9 @@ function commit(s,data,dest){
 }
 export function drop40(s,x,y){
   if(!s.drag40||s.fold40||s.map||s.m||s.g.battle||!s.deck43)return;
+  // Touch has no subsequent mouseout. Do not lift the newly exposed target
+  // across the header, notice or drawer before fresh pointer movement.
+  s.mx=s.my=-500;s.raisedHit41=null;
   return commit(s,s.drag40.data,target(s.deck43,s.reserveOpen43,x,y));
 }
 function hint(u,label,ok,cx,y){
@@ -107,17 +113,26 @@ export function formation40(s,u){
     s.rows40=s.deck43=null;s.lift41?.clear();
     c.save();table41(s,u,v);c.restore();return;
   }
+  v.drawerOpen=!!s.reserveOpen43;
   s.deck43=v;s.rows40=v.rows;
   const list=roster(s.g),pages=Math.max(1,Math.ceil(list.reserve.length/armyLimit));
   const page=s.reserve40=clamp(s.reserve40||0,0,pages-1);
   const selected=s.exchange40;
   if(selected){
     const group=selected.from<0?s.reserveOpen43&&list.reserve:list.groups[selected.from];
-    if(selected.castleId!==list.castleId||!group||!group.some(p=>p.id===selected.id))s.exchange40=null;
+    if(selected.castleId!==list.castleId||!group||!group.some(p=>p.id===selected.id)||
+      (selected.from>=0&&list.placed[selected.from][selected.i]?.id!==selected.id))s.exchange40=null;
   }
   c.save();
   const table=table41(s,u,v,list,page,pages);
-  for(const [j,row] of v.rows.entries())for(const [i,r] of row.slots.entries())slot(s,u,table,list,j,i,r,list.groups[j][i]);
+  for(const [j,row] of v.rows.entries())for(const [i,r] of row.slots.entries())slot(s,u,table,list,j,i,r,list.placed[j][i]);
+  if(list.post)for(const [j,{header:r}] of v.rows.entries()){
+    const title='Lähtöpaikat · '+(j?'Retki':'Linna');
+    const hot=over(s,r);
+    if(hot)s.tip=title;
+    if(r.w>155)u.txt('✥',r.x+14,r.y+r.h/2,Math.min(20,r.h*.8),hot?mint:gold,'center');
+    bind(u,r,title,()=>{s.exchange40=null;s.open('position45',j)});
+  }
   if(s.reserveOpen43){
     for(const [i,r] of v.reserveSlots.entries())slot(s,u,table,list,-1,i,r,list.reserve[page*armyLimit+i]);
   }
@@ -132,6 +147,8 @@ export function formation40(s,u){
     s.lifting41=true;
   }
   if(dest&&plan){
+    // Merging always lands on the existing species, even if a gap was targeted.
+    if(plan.index!=null)dest.index=plan.index;
     const r=dest.to<0?(inside(x,y,v.reserve)?v.reserve:v.reserveArea):v.rows[dest.to].slots[dest.index];
     if(dest.to>=0){
       const a=fan42(v,dest.to,dest.index,0);
@@ -148,7 +165,8 @@ export function formation40(s,u){
     if(label){
       const side=s.reserveOpen43&&v.sideNote;
       const width=side?v.drawer.x:W;
-      hint(side?{...u,W:width}:u,label,!note&&!plan?.error,width/2,Math.max(2,(s.reserveOpen43&&!side?v.drawer.y:v.y)-33));
+      const top=s.reserveOpen43&&!side?v.drawer.y:Math.min(v.y,v.rows[0].header.y);
+      hint(side?{...u,W:width}:u,label,!note&&!plan?.error,width/2,Math.max(2,top-33));
     }
   }
   c.restore();

@@ -12,6 +12,7 @@ export const plans = {
 };
 // Individual terrain sockets, registered to the cliff, river and moor. No rows or tiers.
 export const plots=[[277,448],[356,357],[670,349],[570,451],[151,363],[198,294],[805,366],[424,447],[756,275],[595,263],[344,266],[731,445]].map(([x,y])=>({x:x/9.6,y:y/5.4}));
+export const keepName45 = level => level===1 ? 'Kyläkeskus' : level===2 ? 'Paalulinnake' : 'Usvalinna';
 export const prefer = { castle: 5, dock: 4, smelt: 0, forge: 1, grove: 2, cook: 3, brew: 6, rune: 8, flame: 9, frost: 10 };
 // Capital districts: the two former spare slots now belong to housing and the market.
 export const prefer40={...prefer,frost:7};

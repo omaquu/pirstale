@@ -3,6 +3,7 @@ import {reserve42} from './roster42.mjs';
 import {council43} from './council-view43.mjs';
 import {bazaar42} from './bazaar42.mjs';
 import {efficiency42,mealTicks} from './supply42.mjs';
+import {position45} from './position45.mjs';
 import {fort42} from './fort42.mjs';
 import {resources42} from './guide42.mjs';
 import {packShelf42,heroes42,duty42} from './court42.mjs';
@@ -15,7 +16,7 @@ import {defenseMenu44} from './defenseMenu44.mjs';
 import { estate } from './estate36.mjs';
 import { shipment } from './ledger36.mjs';
 import { frame, rule } from './ornament36.mjs';
-import { plans, activeSite, lvl, keepers, progress, plotCount40 } from './plant.mjs';
+import { keepName45, plans, activeSite, lvl, keepers, progress, plotCount40 } from './plant.mjs';
 import { items, lines, hunts, prices, recipes, perks } from './data.mjs';
 import { remaining, buildTime, capacity, autoCost, lots } from './depot.mjs';
 import { leaders, cards, size, runes } from './combat.mjs';
@@ -72,6 +73,7 @@ export function menu(s, u) {
   const hub42=window.parent!==window&&window.frameElement?.title==='Kätkö 0.43';
   if(g.realm42){
     if(['heroSeat43','candidate43','workshop43','assign42'].includes(tab))return council43(s,u,hub42);
+    if(tab==='position45')return position45(s,u);
     if(tab==='train41')return fort42(s,u);
     if(tab==='resources42')return resources42(s,u);
     if(tab==='packs42'||tab==='picks')return packShelf42(s,u);
@@ -276,8 +278,8 @@ export function menu(s, u) {
       break;
     case 'walls': {
       const { level, next, job, reason } = wallPlan39(g);
-      title = 'Usvalinna  ·  Muurit';
-      sub = `Linna T${lvl(g, 'castle')}   ·   Muuri ${level}/3   ·   Torjunta +${level * 2}`;
+      title = keepName45(g.level.castle)+'  ·  Muurit';
+      sub = `Keskus T${lvl(g, 'castle')}   ·   Muuri ${level}/3   ·   Torjunta +${level * 2}`;
       if (job) {
         row(`${next.name}  ·  Rakenteilla`, remaining(job.end - g.last));
         if (demo) row('Viimeistele työmaa', 'Demo · kelaa seuraavaan valmistumiseen', act('finishSite'), true);
@@ -400,6 +402,7 @@ export function menu(s, u) {
     case 'cards':
       title = 'Kasarmi · sotajoukko';
       sub = post?`Linna ${post.army.filter(i=>post.troops42[i]>0).length}/7  ·  Retki ${g.army.filter(i=>g.troops42[i]>0).length}/7`:`${g.army.length}/7 ryhmää  ·  ${g.packs+(g.soldierPacks||0)} pakkaa`;
+      if(post&&!b&&!g.lost)row('Lähtöpaikat','Järjestä ryhmät taisteluareenalle',go('position45',0),true);
       if(post&&!b)row('Avaa reservi','Sijoita koulutetut ryhmät linnaan tai retkelle',openReserve);
       if(g.realm42){row('Värvää','Lisäkortit määräävät joukkojen koon',go('train41'),true);row('Pakkakammio',`Beast × ${g.packs} · Soldier × ${g.soldierPacks}`,go('packs42'),true)}
       else if (g.packs) row('Avaa pakka', 'Kolme korttia', act('open'), true);

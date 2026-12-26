@@ -104,7 +104,15 @@ const fragmentShader=`
    float glint=pow(max(0.,rivulet),12.)*rainfall;
    vec3 coat=mapFill*vec3(.62,.85,1.)*water*skyward*(.019+.12*glint+.12*(1.-n.z)+.058*skyward*skyward);
    vec3 diffuse=mapFill*(.79+.24*skyward)*(.59+.41*m.a)+mapKey*(.09+.72*nl);
-   gl_FragColor=vec4(albedo*diffuse+spec*mapKey+coat,pigment.a);
+   // Timber paintings have lit amber panes and lanterns. Recover their
+   // radiance from the same sample at both zooms, never from empty pixels.
+   vec3 color=albedo*diffuse+spec*mapKey+coat;
+   if(ember<-.5){
+    float glass=smoothstep(.48,.84,base.r)*smoothstep(.085,.29,base.g-base.b)
+               *(1.-smoothstep(.13,.25,base.b));
+    color+=base*glass*(1.-smoothstep(.03,.35,mapKey.g));
+   }
+   gl_FragColor=vec4(color,pigment.a);
    #include <colorspace_fragment>
   #endif
  }`;
@@ -151,7 +159,7 @@ export function propPass(renderer,cam,lighting,time,wet){
    if(dirty){
     rect.setXYZW(i,q.x,q.y,q.w,q.h);
     const fine=q.im.key?T.MathUtils.smoothstep(q.w*ratio/q.im.width,.91,1.4):0;
-    sheet.setXYZW(i,q.im.sheetX||0,q.im.sheetY||0,q.im.fine?-fine:fine,q.ember&&!q.im.village?1:0);
+    sheet.setXYZW(i,q.im.sheetX||0,q.im.sheetY||0,q.im.fine?-fine:fine,q.im.timber?-1:q.ember?1:0);
    }
    frame.setXYZW(i,u,v,layer,q.tree?wind*.014*Math.sin(t*1.8+q.phase):0);
   }

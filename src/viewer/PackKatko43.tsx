@@ -3,6 +3,7 @@ import { faceSize, imageWindow, paintCardSurface } from '../cards/face'
 import { tiers } from '../cards/heroes.mjs'
 import { attachEquipmentDepth } from './equipmentDepth'
 import { PackOpeningModal, type PackModalData } from './PackOpeningModal'
+import { art42 } from '../katko/soldier42-art.mjs'
 import cards from './PackKatkoCards.json'
 import './PackKatko43.css'
 
@@ -98,7 +99,11 @@ export function KatkoPackCard({ card, thumbnail = false }: { card: Print; thumbn
     aria-label={`${card.name}, ${card.tier}, ${card.hp} HP. ${card.skill}: ${card.brief}`}>
     <div style={{ left: `${x * 100 / faceSize.width}%`, top: `${y * 100 / faceSize.height}%`,
       width: `${width * 100 / faceSize.width}%`, height: `${height * 100 / faceSize.height}%` }}>
-      <img ref={image} alt="" src={`${root}${card.id}.webp`} draggable={false} />
+      <img ref={image} alt="" src={`${root}${card.id}.webp`} draggable={false}
+        onError={({currentTarget: img}) => {
+          const backup = `${import.meta.env.BASE_URL}katko43/art/${art42(card.id) ?? card.id}.webp`
+          if (img.getAttribute('src') !== backup) img.src = backup
+        }} />
       <canvas ref={depth} hidden />
     </div>
     <canvas ref={frame} {...faceSize} />

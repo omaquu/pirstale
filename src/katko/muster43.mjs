@@ -1,65 +1,77 @@
+import {slots45} from './slots45.mjs';
 import {campaignCards as cards,hero43} from './force35.mjs';
 import {reserve42} from './roster42.mjs';
 import {armyLimit} from './recruit.mjs';
 
 // A fallen group isn't a slot. Keep previews detached even across JSON reloads.
-function copyRow(h){
+function copyRow(h,saved){
   const army=h.army.filter(i=>h.troops42[i]>0), troops42={}, runes={};
   for(const i of army){
     troops42[i]=h.troops42[i];
     if(h.runes?.[i])runes[i]=h.runes[i];
   }
-  return {army,troops42,runes};
+  return {army,troops42,runes,slots:slots45(h,saved)};
 }
 function remove(h,i){
-  h.army.splice(h.army.indexOf(i),1);
+  h.slots[h.slots.indexOf(i)]=null;
+  h.army=h.slots.filter(id=>id!=null);
   delete h.troops42[i];
   delete h.runes[i];
 }
 function put(h,i,n,index,rune){
   const prev=h.troops42[i]??0;
   if(n+prev>cards[i].cap)throw Error('Vaihtuva ryhmä ei mahdu lähtöriville.');
-  if(!prev)h.army.splice(index,0,i);
+  if(!prev){
+    // Insert at the chosen slot. Shift neighbours only as far as the first gap.
+    let gap=h.slots.indexOf(null,index);
+    if(gap<0)gap=h.slots.lastIndexOf(null);
+    if(gap<0)throw Error('Kaikki seitsemän paikkaa ovat käytössä.');
+    h.slots.splice(gap,1);h.slots.splice(index,0,i);
+    h.army=h.slots.filter(id=>id!=null);
+  }
   h.troops42[i]=prev+n;
-  if(rune && !h.runes[i])h.runes[i]=rune;
+  if(rune && h.runes[i])throw Error('Irrota toinen riimu ennen yhdistämistä.');
+  if(rune)h.runes[i]=rune;
 }
 function reorder(h,i,index){
-  const a=h.army, from=a.indexOf(i), to=Math.min(index,a.length-1);
-  if(from===to)throw Error('Ryhmä on jo paikallaan.');
-  if(a.length===armyLimit)[a[from],a[to]]=[a[to],i];
-  else {a.splice(from,1);a.splice(to,0,i)}
-  return `Siirrä paikalle ${to+1}`;
+  const a=h.slots, from=a.indexOf(i);
+  if(from===index)throw Error('Valitse toinen lähtöpaikka.');
+  [a[from],a[index]]=[a[index],i];
+  h.army=a.filter(id=>id!=null);
+  return `Siirrä paikalle ${index+1}`;
 }
 // The reserve has no slots or runes. Its count follows from ready minus
 // deployments; never debit it again. A partial merge leaves its rune behind.
 function across(g,src,dst,id,n,index,to,other){
   const existing=dst?.troops42[id]??0;
-  // Two identical recruits are one reserve stack. Leave one available for
-  // the empty row, even if both completed offline. A sole deployed stack
-  // can likewise spare one for an empty row without abandoning its post.
-  const split=g.recruit43 && n>1 && dst && (src
-    ? src.army.length===1 && !dst.army.length
-    : !other.army.length);
-  const amount=split ? Math.min(src ? 1 : n-1,cards[id].cap-existing)
-    : dst ? Math.min(n,cards[id].cap-existing) : n;
-  if(amount<=0)throw Error('Ryhmä on jo täysi.');
-  const origin=src?.army.indexOf(id), rune=amount===n && src?.runes[id];
+  const last=src?.army.length===1, target=dst?.slots[index];
+  // Even an otherwise empty detachment can exchange its last group. When
+  // the recipient already has that species, merge only if the whole swap fits.
+  const swap=target!=null && target!==id && (last || (!existing && dst.army.length===armyLimit));
+  const room=cards[id].cap-existing;
+  if(room<=0)throw Error('Kohderyhmä on täysi.');
+  if(last&&!swap&&n===1)throw Error('Viimeinen yksikkö · vaihda eri ryhmään tai värvää lisää.');
+  if(last&&swap&&room<n)throw Error('Vaihda tyhjään paikkaan tai saman lajin ryhmään.');
+  // Two first recruits may complete offline together. Leave one available
+  // for the other empty row. A last deployed stack can spare one at a time.
+  const leaveOne=!src && g.recruit43 && n>1 && !other.army.length;
+  const amount=last&&!swap ? 1 : dst ? Math.min(n-Number(leaveOne),room) : n;
+  const origin=src?.slots.indexOf(id), rune=amount===n && src?.runes[id];
   if(src){
     if(amount===n)remove(src,id);
     else src.troops42[id]-=amount;
   }
-  let label=to===-1?'Siirrä reserviin':to===0?'Siirrä linnaan':'Siirrä retkelle';
-  if(existing)label='Yhdistä';
-  else if(dst?.army.length===armyLimit){
-    const other=dst.army[index];
-    available(g,other,dst.troops42[other]);
-    if(src)put(src,other,dst.troops42[other],origin,dst.runes[other]);
-    remove(dst,other);
-    label='Vaihda · '+cards[other].name;
+  const zone=to<0?'reserviin':to?'retkelle':'linnaan';
+  let label=(last&&!swap?'Jaa ':existing?'Yhdistä ':'Siirrä ')+zone;
+  const release=(!dst&&rune)||(swap&&!src&&dst.runes[target]);
+  if(swap){
+    available(g,target,dst.troops42[target]);
+    if(src)put(src,target,dst.troops42[target],origin,dst.runes[target]);
+    remove(dst,target);
+    label='Vaihda · '+cards[target].name;
   }
-  if(src && !src.army.length)throw Error('Jätä vähintään yksi ryhmä.');
   if(dst)put(dst,id,amount,index,rune);
-  return `${label} · ${amount}`;
+  return `${label} · ${amount}`+(release?' · Riimu vapautuu':'');
 }
 function castle(g,b,expedition){
   const p=typeof b==='string' && g.posts42.find(p=>p.id===b);
@@ -78,17 +90,17 @@ function available(g,i,n){
 // Older clients submit the entire expedition. Preserve retained counts exactly:
 // reordering isn't permission to refill from the reserve or another army.
 export function formation43(g,ids,b){
-  castle(g,b??g.posts42.find(p=>p.scout===g.leader)?.id,true);
+  const post=castle(g,b??g.posts42.find(p=>p.scout===g.leader)?.id,true);
   if(!Array.isArray(ids) || !ids.length || ids.length>armyLimit || new Set(ids).size!==ids.length)
     throw Error('Armeijassa on oltava 1–7 eri lajia.');
-  const next={army:[],troops42:{},runes:{}};
+  const next={army:[],troops42:{},runes:{},slots:Array(armyLimit).fill(null)};
   for(const i of ids){
     if(!Number.isSafeInteger(i) || !cards[i])throw Error('Tarkista ryhmä.');
     const kept=g.army.includes(i) && g.troops42[i]>0;
     const n=kept ? g.troops42[i] : Math.min(cards[i].cap,reserve42(g,i));
     put(next,i,available(g,i,n),next.army.length,kept && g.runes[i]);
   }
-  Object.assign(g,next);
+  commitRow(g,post,1,next);
 }
 function draft(g,a,b){
   if(!g?.realm42 || g.battle || g.lost)throw Error('Joukkoja ei voi siirtää nyt.');
@@ -98,21 +110,25 @@ function draft(g,a,b){
      || (to===-1 && (from===-1 || index!==0)))throw Error('Tarkista ryhmä ja paikka.');
   const expedition=from===1 || to===1;
   const post=castle(g,b,expedition);
-  const rows=[copyRow(post),copyRow(g)], src=rows[from], dst=rows[to];
+  const rows=[copyRow(post,post.slots45),copyRow(g,post.scoutSlots45)], src=rows[from], dst=rows[to];
   const n=src ? src.troops42[id] : reserve42(g,id);
   available(g,id,n);
   const label=from===to ? reorder(src,id,index) : across(g,src,dst,id,n,index,to,rows[1-to]);
-  return {label,post,rows,expedition,guard:from===0 || to===0};
+  return {label,index:dst?.slots.indexOf(id),post,rows,expedition,guard:from===0 || to===0};
 }
 export function plan43(g,a,b){
-  try {return {label:draft(g,a,b).label}}
+  try {const {label,index}=draft(g,a,b);return {label,index}}
   catch(e){return {error:e.message}}
+}
+function commitRow(g,post,side,{slots,...row}){
+  Object.assign(side?g:post,row);
+  post[side?'scoutSlots45':'slots45']=slots;
 }
 export function transfer43(g,a,b){
   const {label,post,rows,expedition,guard}=draft(g,a,b);
-  if(guard)Object.assign(post,rows[0]);
+  if(guard)commitRow(g,post,0,rows[0]);
   if(expedition){
-    Object.assign(g,rows[1]);
+    commitRow(g,post,1,rows[1]);
     if(g.chronicle)g.chronicle.done.army=true;
   }
   return label;

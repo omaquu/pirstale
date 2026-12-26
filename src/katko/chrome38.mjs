@@ -37,7 +37,22 @@ export function logFrame(u, x, y, w, h) {
     }
   c.restore();
 }
+// Extend the live sky through the transparent parent dock, before any HUD
+// is painted. Keep the iframe's own origin and pointer coordinates intact.
+function paintSky(s, canvas) {
+  const now = performance.now();
+  if (!canvas || (s.skyWidth45 === canvas.width && now < s.nextSky45)) return;
+  s.skyWidth45 = canvas.width;
+  s.nextSky45 = now + 250;
+  const sky = globalThis.frameElement?.closest('[data-v2-tab="hideout"]')?.querySelector('.katko43-sky');
+  if (!sky) return;
+  const height = Math.max(1, Math.round(canvas.height * 0.04));
+  if (sky.width !== canvas.width) sky.width = canvas.width;
+  if (sky.height !== height) sky.height = height;
+  sky.getContext('2d')?.drawImage(canvas, 0, 0, canvas.width, height, 0, 0, canvas.width, height);
+}
 export function crown(s, u, W) {
+  paintSky(s, u.c?.canvas);
   const { c, H, txt, hit } = u,
     g = s.g,
     narrow = W < 680,
@@ -45,30 +60,9 @@ export function crown(s, u, W) {
   const edge = narrow ? 5 : 12,
     y = short ? 4 : 9,
     h = short ? 40 : narrow ? 48 : 62;
-  const logo = W >= 910 ? Math.min(158, W * 0.13) : 0,
-    tools = W >= 1120 ? 196 : W >= 740 ? 116 : 0;
-  let x = edge + logo + (logo ? 10 : 0),
-    w = W - x - edge - tools - (tools ? 10 : 0);
-  if (logo) {
-    const vignette = c.createRadialGradient(
-      edge + logo / 2,
-      y + h / 2,
-      1,
-      edge + logo / 2,
-      y + h / 2,
-      logo * 0.77,
-    );
-    vignette.addColorStop(0, '#100921ed');
-    vignette.addColorStop(1, '#0e051300');
-    u.rect(0, 0, x + 5, h + y + 60, vignette);
-    c.save();
-    c.shadowColor = '#080210';
-    c.shadowBlur = 6;
-    u.sprite('logo', edge, y + (h - logo * 0.416) / 2, logo, logo * 0.416);
-    c.restore();
-  }
+  const tools = W >= 1120 ? 196 : W >= 740 ? 116 : 0;
   if (tools) {
-    x += w + 10;
+    const x = W - edge - tools;
     logFrame(u, x, y, tools, h);
     const title = s.map ? names[s.cv.stats?.weather] || 'Retki' : 'Päivä ' + g.day;
     txt(

@@ -178,6 +178,87 @@
   filter: drop-shadow(0 30px 30px rgba(0, 0, 0, 0.84));
 }
 
+.wv2-selected-card-stage.is-hover-preview .hero-card-shell {
+  transform: rotateX(4deg) rotateY(0deg) rotateZ(0deg) translateY(-4px) scale(1.02);
+  filter: drop-shadow(0 22px 26px rgba(0, 0, 0, 0.85)) drop-shadow(0 0 18px rgba(132, 240, 178, 0.42));
+}
+
+.wv2-hover-diff-box {
+  margin: -10px 0 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(132, 240, 178, 0.45);
+  background: linear-gradient(180deg, rgba(16, 26, 28, 0.92), rgba(10, 14, 22, 0.96));
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.65);
+  font-size: 11.5px;
+  color: #e8f5ee;
+}
+
+.wv2-hover-diff-box.is-replace {
+  border-color: rgba(246, 202, 102, 0.55);
+}
+
+.wv2-hover-diff-box.is-locked {
+  border-color: rgba(236, 128, 128, 0.45);
+  color: #f6c4c4;
+}
+
+.wv2-hover-diff-head {
+  font-weight: 700;
+  margin-bottom: 6px;
+  line-height: 1.3;
+  color: #f6e6be;
+}
+
+.wv2-hover-diff-head b {
+  color: #f2a4a4;
+}
+
+.wv2-hover-diff-head em {
+  font-style: normal;
+  color: #9bf6c4;
+}
+
+.wv2-hover-diff-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.wv2-hover-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.wv2-hover-chip.is-up {
+  border-color: rgba(114, 242, 168, 0.52);
+  background: rgba(28, 110, 66, 0.42);
+  color: #c8ffdf;
+}
+
+.wv2-hover-chip.is-down {
+  border-color: rgba(255, 132, 132, 0.52);
+  background: rgba(132, 32, 40, 0.45);
+  color: #ffd0d0;
+}
+
+.wv2-hover-chip.is-neutral {
+  color: #c9bedb;
+}
+
+.wv2-gear-socket.is-hover-target {
+  border-color: rgba(255, 214, 112, 0.95) !important;
+  box-shadow: 0 0 0 2px rgba(255, 214, 112, 0.42), 0 0 22px rgba(132, 240, 178, 0.35) !important;
+  transform: translateY(-2px);
+}
+
 .wv2-selected-quick-row {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

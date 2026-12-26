@@ -1,0 +1,20 @@
+{
+  "guard": {
+    "name": "Kallio",
+    "text": "+8 aloituskilpeä joukolle",
+    "shield": 8,
+    "color": "#8bd5ff"
+  },
+  "swift": {
+    "name": "Tuuli",
+    "text": "+1 heksa taisteluliikkeeseen",
+    "move": 1,
+    "color": "#92ffcf"
+  },
+  "ember": {
+    "name": "Hiillos",
+    "text": "+3 vahinkoa hyökkäyksen ensi-iskuun",
+    "first": 3,
+    "color": "#ffaf78"
+  }
+}

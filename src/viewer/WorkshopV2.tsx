@@ -503,7 +503,7 @@ export default function WorkshopV2({
   onStateChange: (next: PracticeTable) => void
   onSaveChange: (updater: Save | ((current: Save) => Save)) => void
 }) {
-  const [subTab, setSubTab] = useState<SubTab>('workshop')
+  const [subTab, setSubTab] = useState<SubTab>(() => location.hash === '#workshop/fusion' ? 'fusion' : 'workshop')
   const [workshopTray, setWorkshopTray] = useState<WorkshopTray>(() => loadWorkshopTray(save.profile))
   const [catalogSource, setCatalogSource] = useState<'workbench' | 'vault'>(() => {
     const initial = loadWorkshopTray(save.profile)

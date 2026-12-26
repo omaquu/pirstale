@@ -1,0 +1,95 @@
+"""Run from the repository root after a VITE_BASE=/ build. Disposable loopback only."""
+import re,base64, json, os, time, sqlite3, uuid, hmac, hashlib, secrets, tempfile, subprocess, threading, functools
+from pathlib import Path
+from http.server import SimpleHTTPRequestHandler,ThreadingHTTPServer
+from urllib.request import urlopen,Request
+from playwright.sync_api import sync_playwright
+class Quiet(SimpleHTTPRequestHandler):
+    def log_message(self,*a):pass
+    def copyfile(self,*args):
+        try: super().copyfile(*args)
+        except (BrokenPipeError,ConnectionAbortedError,ConnectionResetError):pass
+base='http://127.0.0.1:19044';api='http://127.0.0.1:19043'
+shots=Path(os.environ.get('KATKO_QA_DIR','dist'))
+def enc(s):return base64.urlsafe_b64encode(s).decode().rstrip('=')
+with tempfile.TemporaryDirectory() as tmp:
+    db=Path(tmp)/'qa.sqlite';con=sqlite3.connect(db)
+    for path in sorted(Path('migrations').glob('*.sql')):con.executescript(path.read_text(encoding='utf8'))
+    key=secrets.token_hex(32);owner=str(uuid.uuid4());now=int(time.time()*1000)
+    data={'profileId':owner,'name':'Koe','exp':now+240000,'provider':'local'}
+    raw=enc(json.dumps(data).encode()); data['token']=raw+'.'+enc(hmac.new(key.encode(),raw.encode(),hashlib.sha256).digest())
+    con.execute('insert into profiles values(?,?,?)',(owner,json.dumps({'gold':500,'heroPackInventory':{'usvavala':4}}),now));con.commit();con.close()
+    env={k:v for k,v in os.environ.items() if k.upper() in ('SYSTEMROOT','TEMP','TMP','PATH','WINDIR','USERPROFILE')}
+    admin=secrets.token_hex(32)
+    server=subprocess.Popen(['node','server/hosted-api.mjs'],env=dict(env,PIRSTALE_SQLITE_PATH=str(db),PORT='19043',PLAYER_SESSION_SECRET=key,PIRSTALE_ALLOWED_ORIGINS=base,PIRSTALE_KATKO43='1',PIRSTALE_ADMIN_TOKEN=admin),stdout=subprocess.PIPE)
+    class Static(ThreadingHTTPServer):
+        request_queue_size=128
+    static=Static(('127.0.0.1',19044),functools.partial(Quiet,directory='dist'));threading.Thread(target=static.serve_forever,daemon=True).start()
+    try:
+        assert b'127.0.0.1:19043' in server.stdout.readline()
+        assert json.load(urlopen(api+'/api/katko43/status'))['enabled']
+        def post(query,**args):
+            req=Request(api+'/api/workshop/table?'+query,json.dumps(args).encode(),{'Authorization':'Player '+data['token'],'Content-Type':'application/json'})
+            return json.load(urlopen(req))
+        def add():post('character=1',profile=owner,action=str(uuid.uuid4()),packId='usvavala')
+        add()
+        with sync_playwright() as pw:
+            b=pw.chromium.launch(channel='chrome',headless=True);q=b.new_page(viewport={'width':1440,'height':900});errors=[];issues=[]
+            q.add_init_script("""{const orig=Image.prototype.decode;Image.prototype.decode=function(){const t=Error().stack;return orig.call(this).catch(e=>{console.warn('DECODE',this.src.slice(0,120),t.slice(0,360));throw e})}}""")
+            q.on('console',lambda m:print(m.text[:510]) if m.text.startswith('DECODE') else None)
+            q.on('pageerror' ,lambda e: errors.append(str(e)[:180]+str(e.stack)[:170]))
+            q.on('response',lambda r:issues.append((r.status,r.url.split('?')[0][-80:])) if r.status>=400 else None)
+            # A release bundle pins its API base. Forward only those requests to
+            # our real disposable server; the test must never write to HP705.
+            def local(route):
+                url=route.request.url
+                prefix='https://pirstale-api.omaquu.com/'
+                if not url.startswith(prefix+'api/'):return route.abort()
+                r=route.fetch(url=api+'/'+url[len(prefix):],max_redirects=0,timeout=14000)
+                route.fulfill(response=r)
+            q.route(re.compile(r'^https?://(?!127\.0\.0\.1:1904[34]/)'),local)
+            q.on('requestfailed',lambda r:print('FAILED',r.url.split('?')[0][-50:],r.failure) if 'ABORTED' not in str(r.failure) else None)
+            q.add_init_script('if (top===self) {sessionStorage.setItem("pirstale.account.session", JSON.stringify('+json.dumps(data)+'));sessionStorage.setItem("pirstale.api.override",'+json.dumps(api)+')}')
+            q.add_init_script("if (location.pathname==='/katko43/index.html')history.replaceState(null,'','#qa')")
+            def enter():
+                f=q.locator('iframe[title="Kätkö 0.43"]');f.wait_for(timeout=20000);frame=f.element_handle().content_frame();q.wait_for_timeout(600)
+                frame.wait_for_function('()=>window.read35&&read35().areas.length&&!read35().busy',timeout=20000)
+                return frame
+            def labels():return frame.evaluate('read35().areas.map(a=>a[0])')
+            def click(name):
+                z=frame.evaluate('n=>read35().areas.find(a=>a[0]===n)||read35().areas.find(a=>a[0].startsWith(n))',name);assert z,(name,labels());q.mouse.click(*z[1:]);q.wait_for_timeout(300);frame.wait_for_function('!read35().busy');assert not frame.evaluate('read35().error'),frame.evaluate('read35().error')
+            try:
+                q.goto(base+'/play/#hideout',wait_until='domcontentloaded');frame=enter();assert 'Mirellan kauppaan' in labels(),labels();print('Needs second free Hero: PASS')
+                add();add();click('Päivitä');heroes=[n for n in labels() if n.startswith('Hero ·')];assert len(heroes)==3,labels()
+                click(heroes[0]);click(heroes[2]);click('Vahvista');frame.wait_for_function('read35().g && read35().menu');print('Hero & tutorial',frame.evaluate('read35().seats42'))
+                assert frame.evaluate('!read35().g.bag.some(Boolean) && !read35().g.ready.some(Boolean) && !read35().g.packs && !read35().g.soldierPacks')
+                order=post('katko43=1',op='packShop',args={'kind':'Soldier','action':str(uuid.uuid4())})
+                assert order['packs']['Soldier']==1 and order['g']['chronicle']['done']['pack']
+                q.screenshot(path=str(shots/'hub43-guide.jpg'));click('Avaa Usvalinna');click('Päivitä')
+                assert frame.evaluate('read35().g.chronicle.done.castle && read35().g.level.castle===1 && read35().g.construction[0].to===2')
+                for _ in range(3):
+                    if frame.evaluate('!!read35().menu'):q.keyboard.press('Escape');q.wait_for_timeout(130)
+                click('Tehtäväopas');click('Lunasta palkinto');assert frame.evaluate('read35().g.chronicle.next===1');q.keyboard.press('Escape');q.wait_for_timeout(300)
+                click('Retkikartta');frame.wait_for_function('!!read35().stats',timeout=12000);q.wait_for_timeout(1800);q.screenshot(path=str(shots/'hub43-map.jpg'));print('Castle timer, reward & map: PASS');click('Kaupunki');click('Kasarmi');click('Pakkakammio');click('Avaa Soldier');q.locator('dialog.pack-dialog[open]').wait_for(timeout=7500);q.wait_for_timeout(1800);q.screenshot(path=str(shots/'hub43-open.jpg'));print('Main pack animation: PASS')
+                q.reload(wait_until='domcontentloaded');frame=enter();assert frame.evaluate('read35().g.chronicle.next===1 && read35().g.construction[0].to===2');q.keyboard.press('Escape');q.wait_for_timeout(250);q.mouse.click(*next(a[1:] for a in frame.evaluate('read35().areas') if a[0]=='‹ Taistelu'));q.wait_for_function("location.hash==='#battle' && !document.querySelector('iframe[title]')");print('Reload & return: PASS')
+                q.evaluate("location.hash='inventory'");q.get_by_text('Joukot · Bossiraidi',exact=True).first.click(timeout=12000);q.locator('.unit-roster43 section button').first.click(timeout=5000);q.screenshot(path=str(shots/'hub43-vault.jpg'));print('Unit roster: PASS')
+                launch=Request(api+'/api/workshop/table?admin=1',json.dumps({'action':'open_raid','bossId':'kalma'}).encode(),{'X-Pirstale-Admin':admin,'Content-Type':'application/json'})
+                assert urlopen(launch).status==200
+                with q.expect_response(lambda r:'katko43=1' in r.url and r.request.method=='POST' and r.request.post_data_json.get('op')=='unitJoin',timeout=10000) as receipt:
+                    q.locator('.unit-roster43 footer button').click()
+                joined=receipt.value.json();assert receipt.value.ok,joined.get('error')
+                mine=next(s for s in joined['round']['slots'] if s['id']==joined['ownSlotId'])
+                assert 24<=mine['draft']['hero']['katkoUnit']<30
+                q.wait_for_function("location.hash==='#battle'");print('Soldier raid seat: PASS')
+                q.evaluate("location.hash='wiki/haku?q=sinikello'")
+                fox=q.locator('.game-wiki a[href^="#wiki/kortti/katko43-"]').filter(has_text='Sinikello').first
+                fox.click(timeout=12000)
+                q.locator('.game-wiki a[href="#wiki/pakka/katko43-Beast"]').first.click(timeout=7000)
+                fox.click(timeout=7000)
+                q.wait_for_function("location.hash.startsWith('#wiki/kortti/katko43-') && document.querySelector('.game-wiki')?.innerText.includes('Kastehelmi')",timeout=7000)
+                print('Wiki: Sinikello → Beast → Sinikello: PASS')
+                assert not errors and not issues,(errors,issues)
+            finally:
+                print('Errors',errors[:4],issues[:6]);q.screenshot(path=str(shots/'hub43-last.jpg'));b.close()
+    finally:
+        server.terminate();server.wait(timeout=15);static.shutdown();static.server_close()

@@ -545,6 +545,7 @@ function RealHeroCard25D({
               />
               <img
                 className="raid-printed-portrait"
+                crossOrigin={liveCard.katkoUnit == null ? undefined : 'anonymous'}
                 src={liveCard.art.portrait}
                 alt={liveCard.name}
                 draggable={false}

@@ -7,6 +7,9 @@
     "node": "^20.19.0 || >=22.12.0"
   },
   "scripts": {
+    "prebuild": "node scripts/build-katko43.mjs",
+    "prebuild:pages": "node scripts/build-katko43.mjs",
+    "predev": "node scripts/build-katko43.mjs",
     "bake:actors": "node scripts/bake-actors.cjs",
     "obs": "node serve-overlay.mjs",
     "dev": "vite --host 127.0.0.1 --port 5173 --strictPort",

@@ -175,7 +175,7 @@ export function ActorShadowProxies({
     <group>
       {/* Low-poly humanoid silhouette proxy meshes for every standing hero */}
       {!gaussianPlayers && actors.map((slot, index) => {
-        if (slot.fallen) return null
+        if (slot.fallen || slot.katkoUnit != null) return null
         const s = slot.scale
         return (
           <SeaFloatGroup key={`sp-${slot.id}`} active={sea} index={12 + slotIndexFor(index,actors.length)}>

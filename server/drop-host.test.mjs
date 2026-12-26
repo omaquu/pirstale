@@ -22,6 +22,13 @@ test('hosted drop endpoint is public and read-only; chat and HTTP claim injectio
   t.after(async()=>{if(host.exitCode===null){const exited=once(host,'exit');host.kill();await exited}rmSync(dir,{recursive:true,force:true})})
   await Promise.race([once(host.stdout,'data'),once(host,'exit').then(()=>{throw Error('host exited')})])
   const call=(path,method='GET',origin='https://omaquu.github.io',extra={})=>fetch(`http://127.0.0.1:${port}/api/${path}`,{method,headers:{Origin:origin,...extra}})
+  const status=await call('katko43/status')
+  assert.equal(status.status,200)
+  assert.deepEqual(await status.json(),{enabled:false})
+  assert.equal(status.headers.get('cache-control'),'no-store')
+  assert.equal((await call('katko43/status','POST')).status,405)
+  assert.equal((await call('katko43/status','OPTIONS')).status,204)
+  assert.equal((await call('katko43/status','GET','https://invalid.example')).status,403)
   const result=await call('drops');assert.equal(result.status,200)
   assert.equal(result.headers.get('cache-control'),'no-store');const json=await result.json();assert.equal(json.drop,null);assert.ok(Number.isInteger(json.now))
   const dropPreflight=await call('workshop/table?drops=1','OPTIONS','https://omaquu.github.io',{'Access-Control-Request-Method':'GET','Access-Control-Request-Headers':'authorization'})
@@ -73,12 +80,24 @@ test('hosted starter chest requires login, grants once per Twitch/Kick UUID, and
   }
   const socket=createServer();socket.listen(0,'127.0.0.1');await once(socket,'listening')
   const port=socket.address().port;await new Promise(r=>socket.close(r))
-  const host=spawn(process.execPath,['server/hosted-api.mjs'],{env:{PORT:String(port),PIRSTALE_SQLITE_PATH:path,PIRSTALE_ALLOWED_ORIGINS:'https://omaquu.github.io',PLAYER_SESSION_SECRET:secret,SystemRoot:process.env.SystemRoot??''},stdio:['ignore','pipe','inherit']})
+  const host=spawn(process.execPath,['server/hosted-api.mjs'],{env:{PORT:String(port),PIRSTALE_SQLITE_PATH:path,PIRSTALE_ALLOWED_ORIGINS:'https://omaquu.github.io',PIRSTALE_KATKO43:'1',PLAYER_SESSION_SECRET:secret,SystemRoot:process.env.SystemRoot??''},stdio:['ignore','pipe','inherit']})
   t.after(async()=>{if(host.exitCode===null){const exited=once(host,'exit');host.kill();await exited}rmSync(dir,{recursive:true,force:true})})
   await Promise.race([once(host.stdout,'data'),once(host,'exit').then(()=>{throw Error('host exited')})])
 
   const call=(sub,method='GET',extra={})=>fetch(`http://127.0.0.1:${port}/api/${sub}`,{method,headers:{Origin:'https://omaquu.github.io',...extra}})
 
+  const ready=await call('katko43/status')
+  assert.deepEqual(await ready.json(),{enabled:true})
+  assert.equal(ready.headers.get('access-control-allow-origin'),'https://omaquu.github.io')
+  const sync=await fetch(`http://127.0.0.1:${port}/api/workshop/table?katko43=1`,{
+    method:'POST',headers:{'Content-Type':'application/json',Authorization:sign(kickUuid,'KickKatsoja','kick')},
+    body:JSON.stringify({op:'sync',args:{}}),
+  })
+  assert.equal(sync.status,200)
+  const result=await sync.json()
+  assert.equal(result.g,null)
+  assert.equal(result.leaders[0].instance,chatHero.id)
+  assert.equal(result.needHeroes,1)
   // Logged-out visitor cannot claim starter chest
   assert.equal((await call('workshop/table?claim_starter_chest=1','POST')).status,401)
 

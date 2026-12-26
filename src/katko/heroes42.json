@@ -1,0 +1,137 @@
+[
+  {
+    "id": "kajo",
+    "name": "Kajo",
+    "title": "Majakkasotilas",
+    "affinity": "Lähitaistelija",
+    "lore": "Kajo pitää lyhtyä rannalla vielä kauan sen jälkeen, kun majakan tuli on sammunut.",
+    "weapon": "sword",
+    "gear": "Majakan terä",
+    "attack": [
+      [
+        "Valokaari",
+        "#f4bd65",
+        [
+          [
+            "hit",
+            1
+          ]
+        ]
+      ],
+      [
+        "Hehkuterä",
+        "#ff8940",
+        [
+          [
+            "sunder",
+            8
+          ],
+          [
+            "hit",
+            0.7
+          ]
+        ]
+      ]
+    ],
+    "support": [
+      "Lyhdyn loimu",
+      6,
+      6,
+      "Häikäisy",
+      7,
+      5
+    ],
+    "fx": "rauta",
+    "perk": "rauta"
+  },
+  {
+    "id": "luoto",
+    "name": "Luoto",
+    "title": "Luotosamaani",
+    "affinity": "Parantaja",
+    "lore": "Kun Luoto puhaltaa kotiloon, meri palauttaa yhden asian, jonka se on vienyt.",
+    "weapon": "wand",
+    "gear": "Vuorovesisauva",
+    "attack": [
+      [
+        "Vaahtopää",
+        "#82e7f2",
+        [
+          [
+            "hit",
+            0.6
+          ]
+        ]
+      ],
+      [
+        "Vuoksi",
+        "#578daa",
+        [
+          [
+            "hit",
+            0.42
+          ],
+          [
+            "burst",
+            0.22
+          ]
+        ]
+      ]
+    ],
+    "support": [
+      "Lähdevesi",
+      12,
+      1,
+      "Laskuvesi",
+      7,
+      4
+    ],
+    "fx": "sumu",
+    "perk": "sara"
+  },
+  {
+    "id": "vaski",
+    "name": "Vaski",
+    "title": "Kellotaikuri",
+    "affinity": "Taikuri",
+    "lore": "Vasken messinkikuoriainen käy aina minuutin edellä. Se ehtii varoittaa Vaskia juuri ajoissa.",
+    "weapon": "wand",
+    "gear": "Messinkisauva",
+    "attack": [
+      [
+        "Heiluri",
+        "#f9d984",
+        [
+          [
+            "hit",
+            0.6
+          ]
+        ]
+      ],
+      [
+        "Kaksoislyönti",
+        "#d79143",
+        [
+          [
+            "hit",
+            0.31
+          ],
+          [
+            "hit",
+            0.31
+          ]
+        ]
+      ]
+    ],
+    "support": [
+      "Aikakupla",
+      5,
+      8,
+      "Ruoste",
+      9,
+      3
+    ],
+    "fx": "sumu",
+    "perk": "sumu"
+  }
+]

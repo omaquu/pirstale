@@ -1,4 +1,5 @@
 import { fixedHero, usvavala } from './usvavala.mjs'
+import { units } from '../katko-actors/units.mjs'
 import { paintUsvaFrame } from './usvaFrame'
 import type { Card } from './card'
 import { finishes } from './equipment.mjs'
@@ -13,7 +14,7 @@ export const lilithPortraitWindow = { x: 100, y: 120, width: 312, height: 302 }
 export const landscapeWindow = { x: 3, y: 90, width: 506, height: 354 }
 
 export function portraitRectFor(heroName?: string) {
-  if (fixedHero(heroName)) return imageWindow
+  if (fixedHero(heroName) || units.some(unit => unit.name === heroName)) return imageWindow
   return heroName === 'Lilith' ? lilithPortraitWindow : portraitWindow
 }
 

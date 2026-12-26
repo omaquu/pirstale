@@ -1,5 +1,7 @@
 import { releasedPack } from '../cards/packRelease.mjs'
 import { packArt } from '../cards/artUrls'
+import { katkoPack, katkoPackKinds } from '../viewer/PackKatko43'
+import { useKatkoPacks } from './katkoPacks'
 import { MiniHeroCard } from '../viewer/HeroCard'
 import { CardProvenancePanel } from '../viewer/CardProvenancePanel'
 import { EquipmentCardFace, equipmentCardPrint } from '../viewer/EquipmentCardFace'
@@ -205,12 +207,14 @@ export function MerchantShop({ stock, balance, blocked, trade, inventory, packs,
   stock?: ShopStock; balance: number; blocked: boolean; trade: Trade; inventory: Record<string, number>; packs: number; mirellaDiscountPercent?: number
 }) {
   const [now,setNow] = useState(Date.now)
+  const katko = useKatkoPacks()
+  const wallet = katko.account
   useEffect(() => { const timer = setInterval(() => setNow(Date.now()),1000); return () => clearInterval(timer) },[])
   const seconds = Math.max(0, Math.ceil(((stock?.resetsAt ?? now) - now)/1000))
   const countdown = [Math.floor(seconds/3600), Math.floor(seconds/60)%60, seconds%60].map(n => String(n).padStart(2,'0')).join(':')
   return <section className="merchant-shop player-panel">
     {mirellaDiscountPercent > 0 && (
-      <p className="mirella-vip-banner">👑 Mirellan kauppiaankruunu aktiivinen valitulla hahmolla — saat <strong>−{mirellaDiscountPercent} %</strong> lisäalennuksen kaikista puodin tuotteista!</p>
+      <p className="mirella-vip-banner">👑 Mirellan kauppiaankruunu aktiivinen valitulla hahmolla — saat <strong>−{mirellaDiscountPercent} %</strong> lisäalennuksen puodin normaalivalikoimasta!</p>
     )}
     {stock && <p className="shelf-reset">Ostokiintiö uusiutuu <strong role="timer">{countdown}</strong></p>}
     <div className="merchant-shelf">
@@ -237,6 +241,27 @@ export function MerchantShop({ stock, balance, blocked, trade, inventory, packs,
         </article>
       })}
     </div>
+    {wallet && <>
+      <p className="shelf-reset">Kätkö · valitse yksi päivän pakka · jäljellä <strong>{wallet.packOffer.left}</strong>
+        {' · '}{wallet.packOffer.resetsAt > now ? `Uusi valinta ${formatTimeLeft(wallet.packOffer.resetsAt - now)} kuluttua` : 'Päivitetään…'}</p>
+      {katko.notice && <p className="shelf-reset" role="status">{katko.notice}</p>}
+      <div className="merchant-shelf">
+        {katkoPackKinds.map(kind => {
+          const pack = katkoPack(kind)
+          const { left, priceCents } = wallet.packOffer
+          const enough = Math.round(balance * 100) >= priceCents
+          return <article className="shelf-offer" key={kind} aria-label={pack.name}>
+            <img className="market-foil-pack" alt="" src={pack.cover} />
+            <h3>{pack.name}</h3><small>{pack.subtitle}</small>
+            <span>Omistat {wallet.packs[kind]}</span>
+            <button type="button" className="player-button" disabled={blocked || katko.busy || !left || !enough}
+              onClick={() => void katko.buy(kind)}>
+              {!left ? 'Päivän pakka ostettu' : `${enough ? 'Osta' : 'Kulta ei riitä'} · ${gold(priceCents / 100)}`}
+            </button>
+          </article>
+        })}
+      </div>
+    </>}
   </section>
 }
 

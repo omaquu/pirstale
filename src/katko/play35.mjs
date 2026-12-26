@@ -1,0 +1,794 @@
+import {loadUnits43} from './units43.mjs';
+import {townReady} from './town35.mjs';
+import {castlesReady} from './map35-paint.mjs';
+import {account43,route43} from './live43.mjs';
+import {enlist43} from './enlist43.mjs';
+import {seats42} from './roster42.mjs';
+import { timeFrame41 } from './cycle41.mjs';
+import { formation40, formationHeight40, drop40 } from './formation40.mjs';
+import { promenade40 as walkers40 } from './streets40.mjs';
+import { send as transact, demo } from './client.mjs';
+import { sidebarWidth } from './sidebar36.mjs';
+import { trafficStats } from './rail36.mjs';
+import { ink, surface, gold, mute } from './ink35.mjs';
+import { inspect, byPlot, menu } from './menus35.mjs';
+import { receipt38 } from './recap38.mjs';
+import { town, hud, attackButton } from './hud35.mjs';
+import { arena, gallery, replay, prewarm41 } from './arena35.mjs';
+import { bindRealm } from './realm.mjs';
+import { track, sample, marchClock40 } from './motion37.mjs';
+import { defaults37 } from './dev37.mjs';
+import { attackable, inReach, waypoint } from './intent35.mjs';
+import { trail } from './travel35.mjs';
+import { coords } from './land.mjs';
+import { reveal } from './vision.mjs';
+import { plans } from './plant.mjs';
+import { active } from './combat.mjs';
+const canvas = document.querySelector('#hud'),
+  game = canvas.parentElement,
+  cv = surface(1, 1),
+  camera = { x: 0, y: 0, z: innerWidth < 740 ? 0.78 : 1.03 };
+cv.id = 'mapview';
+cv.gameHUD = true;
+canvas.tabIndex = -1;
+cv.options = { ...defaults37, wind: 1, weather: 'auto', yaw: 0.22, pitch: 0.76, grid: false };
+const s = {
+  g: null,account43,route43,
+  demo,
+  dev: false,
+  ride(id) {
+    if (!id || s.attack38 || s.busy || s.anim || s.m || !s.map || s.model || s.g.battle || s.sideOpen) return;
+    s.select(id);
+    if (inReach(s.g, id)) {
+      const kind = waypoint(s.g, id).p?.kind;
+      if (['chest', 'well', 'wreck', 'castle', 'fort', 'town'].includes(kind) && !attackable(s.g, id))
+        return send('travel', id);
+      return;
+    }
+    if (s.g.at === id) return;
+    const path = trail(s.g, s.g.at, id);
+    if (!path.length) return tell('Kohteeseen ei ole kulkukelpoista reittiä.');
+    const end = path.filter((p) => p.n <= s.g.ap).at(-1);
+    if (!end) return tell('Liikepisteet eivät riitä.');
+    return send('travel', end === path.at(-1) ? id : end.id);
+  },
+  cv,
+  build40() {
+    const free = s.plots.filter((a) => !byPlot(s.g, a.plot));
+    const slot = free.find((a) => a.x > 25 && a.x < innerWidth - 25) || free[0];
+    if (slot) inspect(s, slot.plot);
+    else s.open('production');
+  },
+  pan: 0,
+  map: !!document.querySelector('[name=atlas-start]'),
+  reduce: matchMedia('(prefers-reduced-motion: reduce)').matches,
+  log: [],
+  stack: [],
+  price: 10,
+  mx: -500,
+  my: -500,
+  areas: [],
+  choice: 0,
+  focus: -1,
+  auto: false,
+  open(tab, key, plot) {
+    s.reserveOpen43=false;
+    s.sideOpen = false;
+    s.dev = false;
+    if (s.m) s.stack.push(s.m);
+    s.m = { tab, key, plot, page: 0 };
+    s.focus = -1;
+    s.pages = 1;
+  },
+  back() {
+    if (!s.stack.length) return s.close();
+    s.m = s.stack.pop();
+    s.focus = -1;
+  },
+  close() {
+    s.reserveOpen43=false;
+    // A dismissed inspector may cover a reserve card. Require fresh pointer
+    // movement before showing the underlying card over the new worksite.
+    if (s.m) {
+      s.overCard41=null;
+      s.mx = s.my = -500;
+      s.hover37 = null;
+    }
+    s.m = null;
+    s.stack = [];
+    s.focus = -1;
+  },
+  async gallery(id) {
+    if(account43){
+      if(s.busy||s.loading43)return;
+      const menu=s.m,model=s.model;
+      s.loading43=true;
+      try{await loadUnits43([id])}catch{tell('Mallin lataus katkesi. Yritä uudelleen.');return}
+      finally{s.loading43=false;dirty=true}
+      if(menu!==s.m||model!==s.model||s.g.battle)return;
+    }
+    s.sideOpen = false;
+    s.model = { id, yaw: 0.14, spin: true, pitch: 0.13, hit: -10 };
+  },
+  center() {
+    [camera.x, camera.y] = coords(s.g.at);
+    s.target = null;
+  },
+  swap() {
+    if (s.busy || s.g.battle) return;
+    s.close();
+    s.sideOpen = false;
+    s.dev = false;
+    s.map = !s.map;
+    s.center();
+    mount();
+  },
+  select(id) {
+    if (s.attack38 || s.busy || s.m || !s.map || s.model || s.g.battle) return;
+    if (s.dev && attackable(s.g, id)) s.dev = false;
+    s.target = id;
+    dirty = true;
+    s.sideOpen = false;
+  },
+  send,
+  warmField41(field) {
+    if (!field || !s.map || s.g.battle || s.model) return;
+    prewarm41(s.g, field)?.catch(e => console.warn('Taistelun esilataus:', e.message));
+  },
+};
+let warmKey41, warmPending41=false;
+function prepareRoster41(){
+  if (warmPending41 || document.hidden || !s.map || !s.g || s.g.battle || !cv.stats || !cv.isConnected || s.walk || s.target || s.busy || s.m || s.model || s.dev) return;
+  const key=[s.g.leader,...s.g.army].join(':');
+  if(key===warmKey41)return;
+  warmPending41=true;
+  const run=()=>{
+    warmPending41=false;
+    if (!cv.isConnected || document.hidden || s.walk || s.target || s.busy || s.g.battle || !s.map || s.model || s.m || s.dev) return;
+    warmKey41=key;
+    prewarm41(s.g)?.catch(e=>console.warn('Joukkojen esilataus:',e.message));
+  };
+  if(window.requestIdleCallback)requestIdleCallback(run,{timeout:600});else setTimeout(run,120);
+}
+function mount() {
+  if (s.map && !s.g.battle && !s.g.lost && !s.model) {
+    if (!cv.isConnected) {
+      cv.style.width = innerWidth - sidebarWidth(innerWidth, innerHeight) + 'px';
+      game.prepend(cv);
+      bindRealm(
+        cv,
+        () => s.g,
+        camera,
+        () => s.target,
+        () => s.walk,
+        s.select,
+        s.ride,
+        (x, y) => !!(s.attack38 || s.m || s.model || s.g.battle || s.sideOpen || s.walk || pick(x, y)),
+      );
+    }
+  } else cv.remove();
+}
+async function march(g, path, reduce) {
+  const p = track(coords(g.at), path);
+  if (!p.duration || reduce || document.hidden) return;
+  const sight = { ...g, chart: structuredClone(g.chart) };
+  const tick = marchClock40(performance.now());
+  let revealed = 0;
+  while (!document.hidden) {
+    const now = await new Promise(requestAnimationFrame);
+    const q = sample(p, tick(now));
+    while (revealed < q.passed) {
+      const a = path[revealed++];
+      sight.at = a.id;
+      reveal(sight, a.x, a.y);
+    }
+    if (q.passed === p.edges.length) break;
+    s.walk = Object.assign([q.x, q.y], q, { sight, ap: g.ap });
+    [camera.x, camera.y] = s.walk;
+  }
+  s.walk = null;
+}
+let nextSync = 0,
+  nextAuto = 0;
+function tell(msg) {
+  s.msg = String(msg);
+  s.until = performance.now() + 2950;
+  s.log.unshift(s.msg);
+  s.log.length = Math.min(25, s.log.length);
+}
+async function send(k, a, b, after) {
+  if (s.busy || s.anim) return;
+  s.busy = true;
+  if (k === 'assault') {
+    s.launch40 = true;
+    s.attack38 = null;
+    dirty = true;
+  }
+  s.error = null;
+  try {
+    const old = s.g,
+      route = k === 'travel' || k === 'assault' ? trail(old, old.at, a) : null,
+      requested = s.target,
+      { g, elapsed, reply, market,reset42,trade42,packOffer,patrolEndsAt } = await transact({ k, a, b, rev: old?.rev });
+    if(!g){
+      s.map=false;s.auto=false;s.model=null;s.attack38=null;s.target=null;s.walk=null;
+      if(cv.isConnected)cv.remove();
+      s.g=null;s.enrolling={role:'guard',page:0,patrolEndsAt};s.close();return;
+    }
+    s.enrolling=null;
+    if(account43&&g.battle&&!old?.battle){
+      s.loading43=true;
+      try{await loadUnits43(g.battle.units.map(unit=>unit.type))}
+      catch{ s.g=null;s.map=false;s.close();throw Error('Taistelu tallennettu. Ladataan joukkoja uudelleen…') }
+      finally{s.loading43=false}
+    }
+    if (route && !reset42 && g.at !== old.at) await march(old, route, s.reduce);
+    s.g = g;
+    if(trade42)s.trade42=trade42;
+    if(packOffer)s.packOffer42=packOffer;
+    s.seats42=g.realm42?seats42(g):null;
+    if(reset42){s.close();s.model=null;s.attack38=null;s.target=null;s.auto=false;s.map=false;s.log=[];s.center()}
+    s.synced38 = performance.now();
+    if (g.battle?.result) {
+      s.close();
+      s.until = 0;
+    }
+    if (old && route && !reset42 && old.at !== g.at) {
+      const dest = waypoint(g, g.at).title;
+      s.log.unshift(`${dest} · ${g.at}  /  ${route.at(-1)?.n ?? 0} LP`);
+    }
+    const completions = [];
+    if (old && !g.battle && !reset42) {
+      if(g.supply42?.missing&&!old.supply42?.missing)completions.push('Linnaväeltä puuttuu eväitä · Tuotanto → Huolto');
+      if(g.terms42?.unpaid&&!old.terms42?.unpaid)completions.push('Verot maksamatta · kaivokset hidastuvat');
+      for (const j of old.construction)
+        if (!g.construction.some((a) => a.k === j.k))
+          completions.push('Valmistui · ' + (j.k === 'walls' ? 'Muuri' : plans[j.k][0]) + ' T' + j.to);
+      s.log.unshift(...completions);
+    }
+    s.log.length = Math.min(25, s.log.length);
+    s.market = market || [];
+    if (k === 'assault' && g.battle) s.target = null;
+    if (k === 'restart') {
+      s.close();
+      s.map = true;
+      s.tile = null;
+      s.log = [];
+    }
+    if (!old || g.at !== old.at || g.leader !== old.leader || k === 'return' || k === 'retreat') s.center();
+    if (k === 'travel')
+      s.target = requested && requested !== g.at && !g.treasures.includes(requested) ? requested : null;
+    if (g.battle) {
+      s.attack38 = null;
+      s.timers38 = [];
+      s.log38 = s.nav38 = null;
+      s.dev = false;
+      s.map = true;
+      s.sideOpen = false;
+      if (!old?.battle) {
+        s.close();
+        s.model = null;
+        s.auto = false;
+      }
+      s.anim = s.reduce ? null : replay(old?.battle, g.battle, k, a, b);
+      nextAuto = performance.now() + 350;
+      if (g.battle.result) s.auto = false;
+    } else {
+      s.anim = null;
+      s.auto = false;
+    }
+    if(k==='collect'||k==='collector'){
+      // A receipt belongs to the town ledger, not the centre of the scene.
+      if(typeof reply==='string'&&reply)s.log.unshift(reply);
+      s.log.length=Math.min(25,s.log.length);s.until=0;s.msg='';
+    } else if (typeof reply === 'string' && reply) tell(reply);
+
+    if (reply?.picks) s.open('picks', reply.picks);
+    if (after&&!reset42) after();
+    if(!old&&!demo&&!g.battle&&!g.lost&&g.realm42&&!s.map&&(!g.rev||k==='enlist43'))s.open('guide40');
+    if (k === 'sync' && elapsed >= 60000 && !g.battle && !s.m) s.open('report');
+    if (g.battle && !old?.battle) s.close();
+    if (!['power', 'potion', 'sync'].includes(k)) s.choice = 0;
+    mount();
+    s.error = null;
+  } catch (e) {
+    tell(e.message);
+    s.error = e.message;
+    s.auto = false;
+    if (s.g && /Tilanne muuttui/.test(e.message)) s.close();
+    if (!s.g&&!s.enrolling) console.warn(e.message);
+  } finally {
+    s.busy = false;
+    s.launch40 = false;
+    const until = s.g?.construction.map((j) => j.end - s.g.last) ?? [];
+    nextSync = performance.now() + Math.max(50, Math.min(account43?5000:1500, ...until));
+    dirty = true;
+  }
+}
+function resize() {
+  if(s.drag40)game.style.cursor='default';
+  down = null;
+  s.drag40 = null;
+  s.mx = s.my = -500;
+  s.overCard41=null;
+  cv.style.width = innerWidth - sidebarWidth(innerWidth, innerHeight) + 'px';
+  s.sideOpen = false;
+  sizeHud();
+  dirty = true;
+}
+function sizeHud() {
+  const dpr =
+    !s.map && !s.g?.battle && !s.model
+      ? 1
+      : Math.max(1, Math.min(devicePixelRatio || 1, Math.sqrt(12e6 / (innerWidth * innerHeight))));
+  const w = Math.round(innerWidth * dpr),
+    h = Math.round(innerHeight * dpr);
+  if (canvas.width !== w || canvas.height !== h) {
+    canvas.width = w;
+    canvas.height = h;
+  }
+  canvas.logicalWidth = innerWidth;
+  canvas.logicalHeight = innerHeight;
+  canvas.getContext('2d').setTransform(w / innerWidth, 0, 0, h / innerHeight, 0, 0);
+}
+const pick = (x, y) => {
+    const has=(o)=>x>=o.x && x<=o.x+o.w && y>=o.y && y<=o.y+o.h && (!o.contains||o.contains(x,y));
+    const lifted=s.raisedHit41;
+    if(lifted&&!s.m&&!s.map&&!s.model&&!s.g?.lost&&!s.drag40){
+      if(has(lifted.info))return lifted.info;
+      if(has(lifted))return lifted;
+    }
+    return s.areas.findLast(has);
+  },
+  block = (e) => {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  };
+let down,
+  ignoreUntil = 0,
+  dirty = true,
+  last = 0;
+addEventListener('resize', resize);
+addEventListener(
+  'pointermove',
+  (e) => {
+    if (down?.area?.slider && down.pointer === e.pointerId) {
+      down.area.slider.set(e.clientX);
+      dirty = true;
+      block(e);
+      return;
+    }
+    if (s.map && !s.g?.battle) {
+      const next = pick(e.clientX, e.clientY),
+        prior = pick(s.mx, s.my);
+      if (s.m || s.hover37 || next !== prior) dirty = true;
+    }
+    s.mx = e.clientX;
+    s.my = e.clientY;
+    if (
+      down?.area?.drag40 &&
+      down.pointer === e.pointerId &&
+      !s.map &&
+      !s.m &&
+      (s.drag40 || Math.hypot(s.mx - down.x, s.my - down.y) > 7)
+    ) {
+      s.drag40 = { data: down.area.drag40, startX:down.x, startY:down.y, x:s.mx, y:s.my };
+      game.style.cursor='grabbing';
+      dirty = true;
+      block(e);
+      return;
+    }
+    s.focus = -1;
+    game.style.cursor = pick(s.mx, s.my)?.title ? 'pointer' : 'default';
+    if (down && s.model && !down.area) {
+      s.model.yaw += e.movementX * 0.012;
+      s.model.pitch = Math.max(-1.5, Math.min(1.5, s.model.pitch + e.movementY * 0.012));
+    }
+    if (
+      down &&
+      !s.map &&
+      !s.model &&
+      !s.m &&
+      s.city40?.span > 0 &&
+      (!down.area ||
+        s.plots?.some((q) => Math.abs(q.x - down.x) < q.w * 0.5 && down.y <= q.y && down.y > q.y - q.h))
+    )
+      s.pan = Math.min(1, Math.max(-1, down.pan + ((down.x - s.mx) * 2) / Math.max(1, s.city40.span)));
+  },
+  true,
+);
+addEventListener(
+  'pointerdown',
+  (e) => {
+    if (e.button) {
+      if (s.m || s.sideOpen || pick(e.clientX, e.clientY)) block(e);
+      return;
+    }
+    const x = e.clientX,
+      y = e.clientY,
+      area = pick(x, y);
+    if (area || s.model || !s.map || s.busy || s.g?.battle) {
+      // Cancelling pointerdown also cancels the browser's iframe focus change.
+      if (document.activeElement !== canvas) canvas.focus({ preventScroll: true });
+      block(e);
+      down = { x, y, area, pan: s.pan, pointer: e.pointerId };
+      if (area?.drag40) {
+        // Freeze the print at the exact moment of contact, even mid-lift.
+        down.area={...area,drag40:{...area.drag40}};
+        game.setPointerCapture(e.pointerId);
+      }
+      if (area?.slider) {
+        area.slider.set(x);
+        dirty = true;
+        game.setPointerCapture(e.pointerId);
+      }
+    }
+  },
+  true,
+);
+addEventListener('blur', () => {
+  if(s.drag40)game.style.cursor='default';
+  s.mx = s.my = -500;
+  down = null;
+  s.drag40 = null;
+  dirty = true;
+});
+document.addEventListener('pointerleave', () => {
+  s.mx = s.my = -500;
+  dirty = true;
+});
+addEventListener(
+  'pointercancel',
+  () => {
+    if(s.drag40)game.style.cursor='default';
+    down = null;
+    s.drag40 = null;
+    dirty = true;
+  },
+  true,
+);
+addEventListener(
+  'pointerup',
+  (e) => {
+    if (!down || down.pointer !== e.pointerId) return;
+    block(e);
+    ignoreUntil = performance.now() + 280;
+    const { area, x, y } = down;
+    down = null;
+    if (s.drag40) {
+      try {
+        if (!s.map && !s.m && !s.g?.battle) drop40(s, e.clientX, e.clientY);
+      } finally {
+        s.drag40 = null;
+        game.style.cursor=pick(e.clientX,e.clientY)?.title?'pointer':'default';
+        dirty = true;
+      }
+      return;
+    }
+    if (area?.slider) {
+      area.slider.set(e.clientX);
+      dirty = true;
+      return;
+    }
+    if (
+      area &&
+      Math.hypot(x - e.clientX, y - e.clientY) < 16 &&
+      pick(e.clientX, e.clientY)?.title === area.title
+    ) {
+      area.fn(e.clientX, e.clientY);
+      dirty = true;
+      draw(performance.now());
+    }
+  },
+  true,
+);
+addEventListener(
+  'click',
+  (e) => {
+    if (performance.now() < ignoreUntil) block(e);
+  },
+  true,
+);
+addEventListener(
+  'wheel',
+  (e) => {
+    if (
+      s.sideOpen ||
+      s.attack38 ||
+      (s.dev && pick(e.clientX, e.clientY)) ||
+      (s.map && !s.g?.battle && e.clientX > innerWidth - sidebarWidth(innerWidth, innerHeight))
+    ) {
+      block(e);
+      return;
+    }
+    if (s.m) {
+      dirty = true;
+      block(e);
+      s.m.page = Math.min(Math.max(0, s.pages - 1), Math.max(0, s.m.page + Math.sign(e.deltaY)));
+    }
+  },
+  { capture: true, passive: false },
+);
+addEventListener('keydown', (e) => {
+  if (!s.g || s.g.lost || e.ctrlKey || e.altKey || e.metaKey) return;
+  const k = e.key.toLowerCase();
+  dirty = true;
+  if (s.drag40) {
+    if (k === 'escape') {
+      s.drag40 = null;
+      game.style.cursor='default';
+      down = null;
+    }
+    return;
+  }
+  if (s.attack38 && s.map && !s.g.battle) {
+    const op = s.attack38;
+    if (k === 'escape') {
+      s.target = null;
+      s.attack38 = null;
+      s.focus = -1;
+    }
+    if (k === 'tab') s.focus = s.focus === 1 && op.ready ? 2 : 1;
+    if (k === 'enter' && !e.repeat) {
+      if (s.focus === 1) {
+        s.target = null;
+        s.attack38 = null;
+      } else if (op.ready) s.send(op.march ? 'assault' : 'fight', op.id);
+      s.focus = -1;
+    }
+    e.preventDefault();
+    return;
+  }
+  if (s.g.battle?.result) {
+    if (k === 'enter' && !e.repeat && !s.anim) {
+      block(e);
+      send('return');
+    }
+    return;
+  }
+  if (k === 'escape') {
+    if (s.dev) s.dev = false;
+    else if (s.sideOpen) s.sideOpen = false;
+    else if (s.model) s.model = null;
+    else if (s.m) s.back();
+    else if(s.reserveOpen43){s.reserveOpen43=false;s.focus=-1;s.overCard41=null;s.mx=s.my=-500;}
+    else if (s.target) s.target = null;
+    else if (s.map && !s.g.battle) s.swap();
+    else if (!s.g.battle) s.open('realm');
+    return;
+  }
+  const slider = s.areas[s.focus]?.slider;
+  if (slider && ['arrowleft', 'arrowright'].includes(k)) {
+    block(e);
+    const { key, step, min, max } = slider,
+      o = cv.options;
+    o[key] = Math.max(min, Math.min(max, o[key] + (k === 'arrowleft' ? -step : step)));
+    dirty = true;
+    return;
+  }
+  if (k === 'tab') {
+    block(e);
+    s.focus = (s.focus + (e.shiftKey ? -1 : 1) + s.areas.length) % s.areas.length;
+    return;
+  }
+  if (k === 'enter' && s.areas[s.focus]) {
+    block(e);
+    if (!e.repeat) s.areas[s.focus].fn();
+    return;
+  }
+  if (s.m || s.g.battle || s.model || s.busy || s.sideOpen) return;
+  if (s.map) {
+    const v = {
+      w: [0, -1],
+      a: [-1, 0],
+      s: [0, 1],
+      d: [1, 0],
+      arrowup: [0, -1],
+      arrowdown: [0, 1],
+      arrowleft: [-1, 0],
+      arrowright: [1, 0],
+    }[k];
+    if (v) {
+      block(e);
+      s.ride(
+        coords(s.g.at)
+          .map((a, i) => a + v[i])
+          .join(','),
+      );
+    }
+    if (k === 'enter' && s.target) s.ride(s.target);
+    if (k === ' ') s.center();
+  }
+  if (k === 'm') s.swap();
+  if (k === 'k') s.open('cards');
+  if (k === 'h') s.open('heroes');
+});
+function draw(now) {
+  dirty = false;
+  last = now;
+  sizeHud();
+  s.hover37 = null;
+  const u = ink(canvas, s),
+    { W, H, rect, txt, plate, c } = u;
+  const t = now / 1000;
+  s.tip = '';
+  s.menuHint = '';
+  c.clearRect(0, 0, W, H);
+  if (!s.g) {
+    if(s.enrolling)return enlist43(s,u);
+    if(s.error&&s.account43)u.button(W/2-90,H/2+40,180,40,'Palaa taisteluun',()=>route43('battle'));
+    txt(s.error || 'Pirstale   /   Kätkö', W / 2, H / 2, 24, gold, 'center', W - 28, true);
+    return;
+  }
+  const b = s.g.battle;
+  const hubExit = () => {
+    if (window.parent !== window && window.frameElement?.title === 'Kätkö 0.43') {
+      if (b) return;
+      const x = s.map ? W - sidebarWidth(W, H) - 129 : W > 1089 ? 295 : 8;
+      u.button(x, s.map ? 160 : W > 1089 ? 80 : 151, 118, 36, '‹ Taistelu', () => {
+        if(account43)route43('battle');else window.parent.location.hash = 'battle';
+      });
+    }
+  };
+  if (s.model) {
+    s.focus = Math.min(s.focus, 5);
+    if (cv.isConnected) cv.remove();
+    gallery(s, u, t);
+  } else {
+    if (s.g.lost) {
+      s.sideOpen = false;
+      rect(0, 0, W, H, '#15141e');
+      u.sprite('siege', 0, 0, W, H, true);
+      rect(0, 0, W, H, '#191020b0');
+      txt('Viimeinen linna on menetetty', W / 2, H * 0.37, 26, gold, 'center', W - 24, true);
+      txt('Korttisi säilyvät. Uusi linna, kartta ja varuskunta.', W / 2, H * 0.46, 15, mute, 'center', W - 28);
+      u.button(W / 2 - 127, H * 0.56, 254, 51, 'Aloita uusi kampanja', () => send('restart'), true);
+      hubExit();
+      return;
+    }
+    if (b) {
+      arena(s, u, t);
+      if (b.result) {
+        if (!s.anim) receipt38(s, u);
+        else s.areas.length = 0;
+        return;
+      }
+    } else {
+      if (!s.map) town(s, u, t, formationHeight40(W, H, !!s.fold40), walkers40);
+      else if (!cv.isConnected) mount();
+      hud(s, u);
+      if (!s.map) {
+        const [mx, my] = [s.mx, s.my];
+        if (s.m) s.mx = s.my = -500;
+        if(s.reserveOpen43 && !s.m){
+          // Modal drawer: don't let a miss activate a building through it.
+          s.areas.length=0;s.tip='';
+          u.hit(0,0,W,H,'Sulje reservi',()=>{s.reserveOpen43=false;s.focus=-1});
+        }
+        formation40(s, u);
+        s.mx = mx;
+        s.my = my;
+      }
+      if (s.g.pending?.length && !s.m && !s.sideOpen && !s.dev && !s.reserveOpen43)
+        u.button(
+          (W - (s.map ? sidebarWidth(W, H) : 0)) / 2 - 100,
+          W < 740 ? 160 : 120,
+          200,
+          39,
+          'Puolusta · ' + s.g.pending.length,
+          () => s.open('defend'),
+          true,
+        );
+    }
+    if (!s.m && !s.sideOpen && !s.dev && !s.reserveOpen43) hubExit();
+    if (s.m) {
+      s.areas.length = 0;
+      const aw = W - (s.map && !b ? sidebarWidth(W, H) : 0);
+      c.save();
+      c.beginPath();
+      c.rect(0, 0, aw, H);
+      c.clip();
+      menu(s, { ...u, W: aw });
+      c.restore();
+    }
+  }
+  attackButton(s, u);
+  const f = s.areas[s.focus];
+  if (f) {
+    c.lineWidth = 2;
+    c.strokeStyle = gold;
+    c.strokeRect(f.x, f.y, f.w, f.h);
+    c.lineWidth = 1;
+  }
+  const msg = s.loading43?'Ladataan joukkoja…':s.m ? (s.error && now<s.until ? s.error : s.menuHint) : now < s.until ? s.msg : s.hover37 ? null : s.tip;
+  if (msg && !s.attack38 && !s.hover37) {
+    const w = Math.min(W - 16, Math.max(145, msg.length * 7 + 30)),
+      y = now < s.until ? Math.min(H - 42, b ? 79 : H * 0.22) : Math.max(0, s.my - 48),
+      x = now < s.until ? (W - w) / 2 : Math.min(W - w, Math.max(0, s.mx - w / 2));
+    plate(x, y, w, 34);
+    txt(msg, x + w / 2, y + 17, 14, gold, 'center', w - 19);
+  }
+}
+function frame(now) {
+  if (!canvas.isConnected) return;
+  if (s.anim && now >= s.anim.start + s.anim.duration) {
+    s.anim = null;
+    nextAuto = now + 180;
+  }
+  const b = s.g?.battle;
+  timeFrame41(s, now);
+  if (s.map && !b) prepareRoster41();
+  if (!s.busy && !s.anim && !document.hidden) {
+    const deadline=s.g?.terms42?.ends;
+    const rollover=account43 && deadline && s.synced38!=null && s.g.last+now-s.synced38>=deadline;
+    if (!s.enrolling && (!b||rollover) && !down && now >= nextSync) send('sync');
+    else if (b && !b.result && !s.m && !s.model && now >= nextAuto && (s.auto || (!b.command && active(b)?.side)))
+      send('auto');
+  }
+  // The world has its own animation clock. Do not constantly rebuild the
+  // expensive static card hand and HUD during camera movement and travel.
+  const stamp =
+    s.map && !b && !s.model
+      ? [s.walk?.sight.at, s.walk?.spent, s.target, s.cv.stats?.weather, now < s.until, s.m?.tab].join('|')
+      : null;
+  if (stamp !== s.hudStamp) {
+    s.hudStamp = stamp;
+    dirty = true;
+  }
+  // Refresh only the UI while the map draws independently. During combat
+  // never quantize moving actors or card targeting to the old 32 ms interval.
+  const interval =
+    stamp != null && !s.m && !s.dev
+      ? s.walk
+        ? 80
+        : 240
+      : (b && !b.result && !s.m && !s.reduce) || s.drag40 || (!s.map && s.lifting41)
+        ? 0
+        : 32;
+  if (dirty || now - last >= interval) draw(now);
+  requestAnimationFrame(frame);
+}
+if (location.hash === '#qa')
+  window.read35 = () => ({
+    g: s.g,
+    seats42:s.seats42,trade42:s.trade42,packOffer42:s.packOffer42,
+    areas: s.areas.map(({ title, x, y, w, h }) => [title, x + w / 2, y + h / 2]),
+    plots: s.plots,
+    city40: s.city40,
+    lifts41: s.cardLifts41,
+    sun41: s.sun41,
+    workers41: s.workers41,
+    drag40: !!s.drag40,
+    fold40: !!s.fold40, reserveOpen43:!!s.reserveOpen43,
+    map: s.map,
+    stats: cv.stats,
+    markers: cv.combat38,
+    timers: s.timers38,
+    log: s.log38, ledger42:s.log,toast42:performance.now()<s.until?s.msg:null,
+    nav: s.nav38,
+    attack: s.attack38,
+    raised41: s.overCard41,
+    boxes: s.areas.map(({ title, x, y, w, h, drag40 }) => ({ title, x, y, w, h, drag40 })),
+    hover: s.hover37,
+    dev: s.dev,
+    light: cv.options,
+    walk: s.walk?.phase,
+    target: s.target,
+    route: s.target ? waypoint(s.g, s.target) : null,
+    freight: trafficStats(),
+    railWidth: sidebarWidth(innerWidth, innerHeight),
+    sideOpen: !!s.sideOpen,
+    menu: s.m,
+    model: s.model?.id,
+    busy: !!(s.busy || s.anim),
+    error: s.error,
+    fx: s.anim?.skill,
+  });
+resize();
+if(account43){
+  draw(performance.now());
+  Promise.all([townReady,castlesReady]).then(()=>requestAnimationFrame(frame)).catch(()=>{
+    s.error='Kaupungin lataus keskeytyi. Avaa Kätkö uudelleen.';
+    draw(performance.now());
+  });
+}else requestAnimationFrame(frame);

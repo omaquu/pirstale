@@ -5,15 +5,19 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { EquipmentCardFace, equipmentCardPrint, type EquipmentItem } from './EquipmentCardFace'
 import { MiniHeroCard } from './HeroCard'
-import { type PackModalData } from './PackRewardCards'
+import { type PackModalData as Rewards } from './PackRewardCards'
 import './workshop.css'
 import './PackOpeningModal.css'
 
-export type { PackModalData }
+// Printed expansion cards are presentation-only. Never add them to the hero or gear pool.
+export type PackModalData = Rewards & {
+  prints?: { name: string; tier: string; face: React.ReactNode }[]
+}
 
 type RarityTier = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary' | 'unique'
 
 type PackRevealEntry =
+  | { key: string; kind: 'print'; face: React.ReactNode; tier: RarityTier; name: string }
   | { key: string; kind: 'hero'; card: Card; tier: RarityTier; name: string }
   | { key: string; kind: 'item'; item: EquipmentItem; tier: RarityTier; name: string }
 
@@ -130,7 +134,9 @@ function playRevealSound(tier: RarityTier) {
   }
 }
 
-export function PackOpeningModal({ packId, name, remainingCount = 0, onCut, onClose, onCollect, collectLabel = 'Kerää korttivarastoon' }: {
+export function PackOpeningModal({ packId, name, remainingCount = 0, onCut, onClose, onCollect, collectLabel = 'Kerää korttivarastoon',
+  coverSrc, reverseSrc, muted = false, autoCut = false }: {
+  coverSrc?: string; reverseSrc?: string; muted?: boolean; autoCut?: boolean
   packId: string; name: string; remainingCount?: number; onCut: () => Promise<PackModalData | null>; onClose: () => void;
   onCollect: (pack: PackModalData) => void; collectLabel?: string
 }) {
@@ -148,8 +154,8 @@ export function PackOpeningModal({ packId, name, remainingCount = 0, onCut, onCl
   const opening = useRef(false)
   const cutStart = useRef<number | null>(null)
   const mounted = useRef(false)
-  const cover = packArt(packId)
-  const cardBackSrc = `${import.meta.env.BASE_URL}cards/nyx/usvavala/reverse.webp`
+  const cover = coverSrc ?? packArt(packId)
+  const cardBackSrc = reverseSrc ?? `${import.meta.env.BASE_URL}cards/nyx/usvavala/reverse.webp`
 
   // Build ordered stack: common/uncommon first -> rare/epic/legendary/unique LAST for maximum finale suspense!
   const deck = useMemo<PackRevealEntry[]>(() => {
@@ -168,7 +174,10 @@ export function PackOpeningModal({ packId, name, remainingCount = 0, onCut, onCl
       tier: normalizeTier(card.tierId),
       name: card.name,
     }))
-    return [...items, ...heroes].sort((a, b) => {
+    const prints: PackRevealEntry[] = (pack.prints ?? []).map(({ name, tier, face }, idx) => ({
+      key: `print-${idx}`, kind: 'print', name, tier: normalizeTier(tier), face,
+    }))
+    return [...items, ...heroes, ...prints].sort((a, b) => {
       const rankDiff = RARITY_RANK[a.tier] - RARITY_RANK[b.tier]
       if (rankDiff !== 0) return rankDiff
       return (a.kind === 'hero' ? 1 : 0) - (b.kind === 'hero' ? 1 : 0)
@@ -181,6 +190,7 @@ export function PackOpeningModal({ packId, name, remainingCount = 0, onCut, onCl
   useEffect(() => {
     const node = dialog.current
     mounted.current = true
+    if (autoCut) void cutPack()
     if (node && !node.open) {
       try { node.showModal() } catch {}
     }
@@ -230,7 +240,7 @@ export function PackOpeningModal({ packId, name, remainingCount = 0, onCut, onCl
     const nextEntry = deck[revealedCount]
     const nextCount = revealedCount + 1
     setRevealedCount(nextCount)
-    playRevealSound(nextEntry.tier)
+    if (!muted) playRevealSound(nextEntry.tier)
     if (RARITY_RANK[nextEntry.tier] >= RARITY_RANK.rare) {
       setFlashTier(nextEntry.tier)
       setBurstKey((k) => k + 1)
@@ -244,7 +254,7 @@ export function PackOpeningModal({ packId, name, remainingCount = 0, onCut, onCl
       if (RARITY_RANK[deck[i].tier] > RARITY_RANK[bestTier]) bestTier = deck[i].tier
     }
     setRevealedCount(totalCards)
-    playRevealSound(bestTier)
+    if (!muted) playRevealSound(bestTier)
     if (RARITY_RANK[bestTier] >= RARITY_RANK.rare) {
       setFlashTier(bestTier)
       setBurstKey((k) => k + 1)
@@ -258,6 +268,7 @@ export function PackOpeningModal({ packId, name, remainingCount = 0, onCut, onCl
       ref={dialog}
       className="pack-modal-backdrop pack-dialog"
       aria-label={name}
+      data-custom-print={reverseSrc ? true : undefined}
       onCancel={(event) => {
         event.preventDefault()
         if (zoomIdx !== null) {
@@ -321,7 +332,7 @@ export function PackOpeningModal({ packId, name, remainingCount = 0, onCut, onCl
               </h2>
               <p className="pack-reveal-hint" role="status">
                 {allRevealed
-                  ? 'Kaikki kortit paljastettu — klikkaa korttia tarkastellaksesi tai kerää varastoon.'
+                  ? pack.prints ? 'Avaa kortti lähempään tarkasteluun painamalla sitä.' : 'Kaikki kortit paljastettu — klikkaa korttia tarkastellaksesi tai kerää varastoon.'
                   : revealedCount === 0
                     ? 'Klikkaa pinoa kääntääksesi ensimmäisen kortin!'
                     : revealedCount === totalCards - 1
@@ -466,7 +477,7 @@ export function PackOpeningModal({ packId, name, remainingCount = 0, onCut, onCl
 
                       {/* Face-up large real card */}
                       <div className="pack-card-face pack-card-front">
-                        {entry.kind === 'hero' ? (
+                        {entry.kind === 'print' ? entry.face : entry.kind === 'hero' ? (
                           <MiniHeroCard card={entry.card} active={false} disabled={false} />
                         ) : (
                           <div className="collectible item-card" {...equipmentCardPrint(entry.item)}>
@@ -517,7 +528,7 @@ export function PackOpeningModal({ packId, name, remainingCount = 0, onCut, onCl
         >
           <div className="pack-zoom-card" onClick={(e) => e.stopPropagation()}>
             <button type="button" className="pack-zoom-close" aria-label="Sulje" onClick={() => setZoomIdx(null)}>✕</button>
-            {zoomedEntry.kind === 'hero' ? (
+            {zoomedEntry.kind === 'print' ? zoomedEntry.face : zoomedEntry.kind === 'hero' ? (
               <MiniHeroCard card={zoomedEntry.card} active={false} disabled={false} />
             ) : (
               <div className="collectible item-card" {...equipmentCardPrint(zoomedEntry.item)}>

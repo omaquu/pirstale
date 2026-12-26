@@ -19,6 +19,7 @@ import { HologramCard } from './HologramCard'
 import { RaidCardComposite, RaidCardLayer } from './RaidCardLayer'
 import { InkActors, type ActorSlot } from './InkActors'
 import { PlayerGaussian, usesPlayerGaussian } from './PlayerGaussian'
+import { raidUnit } from '../katko-actors/units.mjs'
 import { OverlayBloom } from './OverlayBloom'
 import { ForegroundCrt } from './ForegroundCrt'
 import { ForegroundVhs } from './ForegroundVhs'
@@ -75,6 +76,7 @@ const GodzillaArena = lazy(() => import('./godzilla/GodzillaArena'))
 const IkiTursoV2Arena = lazy(() => import('./ikiTursoV2/IkiTursoV2Arena'))
 const MuumipappaArena = lazy(() => import('./muumipappa/MuumipappaArena'))
 const WowPlayerArena = lazy(() => import('./wowPlayer/WowPlayerArena'))
+const RaidUnit = lazy(() => import('../katko-actors/RaidUnit'))
 const JackpotArena = lazy(() => import('./jackpot/JackpotArena'))
 const MinotaurLiveArena = lazy(() => import('./minotaur/MinotaurRaidPreview').then(m => ({ default: m.MinotaurLiveArena })))
 import IkiTursoActor, { IkiTreasure } from './ikiTurso/IkiTursoActor'
@@ -1303,6 +1305,7 @@ export function RaidScene({
     return {
       id: slot.id,
       draft: slot.draft,
+      katkoUnit: raidUnit(slot.draft.hero),
       position: atf.position,
       yaw: atf.yaw,
       scale: atf.scale,
@@ -1596,14 +1599,18 @@ export function RaidScene({
       </Suspense>
       <Suspense fallback={null}>
         <ArenaArtLayer kind="actors" renderOrder={4}>
-          {actorSlots.map((slot, index) => usesPlayerGaussian(slot) && !slot.fallen && (
+          {actorSlots.map((slot, index) => (slot.katkoUnit != null || usesPlayerGaussian(slot)) && !slot.fallen && (
             <SeaFloatGroup key={slot.id} active={legacySea} index={12 + slotIndexFor(index, count)}>
-              <PlayerGaussian slot={slot} reducedMotion={reducedMotion} castShadow />
+              {slot.katkoUnit == null
+                ? <PlayerGaussian slot={slot} reducedMotion={reducedMotion} castShadow />
+                : <Suspense fallback={null}>
+                    <RaidUnit key={slot.katkoUnit} id={slot.katkoUnit} slot={slot} partySize={count} reducedMotion={reducedMotion} />
+                  </Suspense>}
             </SeaFloatGroup>
           ))}
         </ArenaArtLayer>
       </Suspense>
-      {spider && actorSlots.map((slot) => slot.webbed && !slot.fallen && !usesPlayerGaussian(slot) && (
+      {spider && actorSlots.map((slot) => slot.webbed && !slot.fallen && slot.katkoUnit == null && !usesPlayerGaussian(slot) && (
         <group key={slot.id} position={slot.position} rotation-y={slot.yaw} scale={slot.scale * .67}>
           <SpiderSilkBinding reducedMotion={reducedMotion} />
         </group>
@@ -1722,7 +1729,7 @@ export function RaidScene({
                   shieldHp={slot.shieldHp}
                   burning={slot.burning}
                   charging={slot.charging}
-                  chargingSkillName={slot.chargingSkillName}
+                  chargingSkillName={actorSlots[index].katkoUnit != null ? slot.card.stats.synergy : slot.chargingSkillName}
                   frozen={slot.frozen}
                   stunned={slot.stunned}
                   webbed={slot.webbed}

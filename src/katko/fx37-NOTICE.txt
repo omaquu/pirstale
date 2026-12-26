@@ -1,0 +1,98 @@
+RustLab / ClassicFX — Kätkö 0.37 • Kuunruukki
+Origin: https://github.com/omaquu/rustlab/
+Revision: 312d170c74e880e1714592324409509f7a8829fe
+https://github.com/omaquu/rustlab/tree/312d170c74e880e1714592324409509f7a8829fe/classicfx
+
+Adapted from classicfx/src/mesh.rs and scene.wgsl: 3D strips, triangles,
+view-facing particles, gamma-2 density, unwrapped scrolling trails and heat.
+Port: fx37-mesh.mjs (Three.js/WebGL2, additive output, six-column mask layout).
+Rust techniques under classicfx/src/effects/ -> functions in fx37.mjs:
+  chain_lightning.rs -> lightning (interpolated noise, subdivision, forks)
+  crescent_slash.rs  -> slash (inclined fan, taper, dual sliding masks)
+  fireball.rs        -> wake, flame (spiral wake, cooling, blast lobes)
+  ground_slam.rs     -> wave (paired belts and glints), fracture adaptation
+  healing_light.rs   -> leaves (crosswind, folded leaf sections)
+  ice_spikes.rs      -> spires (growth, shoulders, crown, split)
+  impact_flash.rs    -> flash, sparks (cone, lifetime, streak axes)
+  poison_mist.rs     -> mist (two interleaved layers, eddies)
+  starwell.rs        -> orbit, stars (tilted trail, particle motion)
+  whirlwind.rs       -> vortex (axis, pulse, wind and crest)
+art/fx37-masks.webp: static monochrome masks repacked by qa/fx37-pack.py
+from classicfx/effects/{chain-lightning,crescent-slash,ground-slam,
+healing-light,ice-spikes,impact-flash,poison-mist,starwell,whirlwind,
+fireball}/atlas.png. Replaced duplicate halos with two reduced static
+fireball masks. No flipbook frames, music or external runtime scripts.
+
+Kätkö adaptation: real-time seeded combat cues, palette, timing, topology,
+counts, arrowheads, path anchoring, action combinations and shield variants.
+The ID -> flight -> impact mapping is in skills35.mjs; the exact shared
+technique calls per phase are in fx37.mjs (flight and contact switches).
+
+
+Action ID | Name | Kätkö flight / contact | Primary Rust contact technique(s)
+unit:0 | Raatelu | rake / slash | crescent_slash
+unit:1 | Huurrepyörre | gust / vortex | whirlwind
+unit:2 | Kivikylki | ram / slam | ground_slam, ice_spikes
+unit:3 | Kastevalo | star / astral | starwell
+unit:4 | Sirpaleisku | shard / shatter | ice_spikes
+unit:5 | Auringonpalo | flare / sun | fireball
+unit:6 | Häntäloitsu | tails / astral | starwell
+unit:7 | Metsäkilpi | ram / briar | healing_light, ice_spikes
+unit:8 | Syövytys | venom / acid | poison_mist
+unit:9 | Syöksy | dash / storm | chain_lightning, ground_slam
+unit:10 | Jäämurska | ram / ice | ice_spikes
+unit:11 | Lämmin tuuli | fire / flame | fireball
+unit:12 | Sirppiloikka | dash / crescent | crescent_slash
+unit:13 | Neulasade | needles / pierce | impact_flash
+unit:14 | Kilpimuuri | ram / bulwark | starwell, poison_mist (bubble mask)
+unit:15 | Ukkossyöksy | bolt / thunder | chain_lightning, ground_slam
+unit:16 | Kastehelmi | dew / ripple | starwell, ground_slam
+unit:17 | Punapihdit | rake / pincer | crescent_slash
+unit:18 | Jokikeihäs | lance / geyser | whirlwind, ground_slam
+unit:19 | Varjoaskel | shade / crescent | crescent_slash
+unit:20 | Kivikehä | ram / cairn | ground_slam, ice_spikes
+unit:21 | Unipöly | dust / sleep | poison_mist, starwell
+unit:22 | Routamurto | dash / frost | ice_spikes
+unit:23 | Mustan auringon henkäys | breath / eclipse | poison_mist, starwell
+unit:24 | Keihäänpisto | spear / pierce | impact_flash
+unit:25 | Sulkasade | arrows / pierce | impact_flash
+unit:26 | Haavaside | mend / grove | healing_light
+leader:rauta:0 | Kilvenheitto | disc / bulwark | starwell, poison_mist (bubble mask)
+leader:rauta:1 | Muurinmurtaja | hammer / slam | ground_slam, ice_spikes
+leader:rauta:2 | Linnan turva | disc / sanctum | healing_light, starwell
+leader:rauta:3 | Kilven kolahdus | disc / fracture | ground_slam, ice_spikes
+leader:sara:0 | Tarkka laukaus | arrow / pierce | impact_flash
+leader:sara:1 | Nuolisade | rain / pierce | impact_flash
+leader:sara:2 | Rajavartijan side | mend / grove | healing_light
+leader:sara:3 | Sokaiseva nuoli | arrow / sun | fireball
+leader:sumu:0 | Savulintu | wings / mist | poison_mist
+leader:sumu:1 | Kaksoisvarjo | twins / pincer | crescent_slash
+leader:sumu:2 | Usvahoito | mist / spring | starwell, ground_slam
+leader:sumu:3 | Varjokirous | shade / curse | poison_mist, starwell
+power:0 | Graniittivala | ground / cairn | ground_slam, ice_spikes
+power:1 | Pihkan kutsu | ground / grove | healing_light
+power:2 | Hiillos | ground / ember | fireball, starwell
+brace | Puolusta | ground / bulwark | starwell, poison_mist (bubble mask)
+potion | Hoitojuoma | ground / spring | starwell, ground_slam
+
+MIT License
+
+Copyright (c) 2026 octopus7
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

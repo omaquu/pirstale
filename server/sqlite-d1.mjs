@@ -26,13 +26,14 @@ export function createSqliteD1(database) {
   return {
     prepare,
     batch(statements) {
-      database.exec('BEGIN IMMEDIATE')
+      const nested = database.isTransaction
+      database.exec(nested ? 'SAVEPOINT workshop_batch' : 'BEGIN IMMEDIATE')
       try {
         const results = statements.map(statement => statement.execute())
-        database.exec('COMMIT')
+        database.exec(nested ? 'RELEASE workshop_batch' : 'COMMIT')
         return results
       } catch (error) {
-        database.exec('ROLLBACK')
+        if (database.isTransaction) database.exec(nested ? 'ROLLBACK TO workshop_batch; RELEASE workshop_batch' : 'ROLLBACK')
         throw error
       }
     },

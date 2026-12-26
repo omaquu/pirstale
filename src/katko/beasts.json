@@ -1,0 +1,934 @@
+[
+  {
+    "name": "Kekälesusi",
+    "tier": "Common",
+    "class": "Saaliinajaja",
+    "hp": 9,
+    "atk": 4,
+    "step": 4,
+    "range": 1,
+    "cap": 12,
+    "w": 15,
+    "skill": "Raatelu",
+    "text": "Kaksi peräkkäistä puolen voiman iskua.",
+    "ops": [
+      [
+        "hit",
+        0.5
+      ],
+      [
+        "hit",
+        0.5
+      ]
+    ],
+    "scale": 0.46,
+    "initial": 6,
+    "enemy": 4,
+    "lore": "Susi kantoi suussaan viimeisen hiilen palavasta kylästä. Sen pennut syntyivät keväällä turkki kipinöiden.",
+    "brief": "Kaksi puolen voiman iskua.",
+    "element": "Tuli",
+    "motion": "wolf",
+    "fx": "#ff7229",
+    "profile": {
+      "effect": "claw",
+      "release": 275,
+      "travel": 0,
+      "rate": 3.2,
+      "nod": 0.33,
+      "turn": -0.43,
+      "flap": 0,
+      "paw": 0.49,
+      "jump": 0.28
+    },
+    "series": "Valan pedot",
+    "moveMode": "walk",
+    "style": "close"
+  },
+  {
+    "name": "Huurrehuuhkaja",
+    "tier": "Common",
+    "class": "Kaukotaistelija",
+    "hp": 7,
+    "atk": 3,
+    "step": 3,
+    "range": 5,
+    "cap": 12,
+    "w": 15,
+    "skill": "Huurrepyörre",
+    "text": "Kolme siiveniskua nostaa jääpyörteen. Kantama 5.",
+    "ops": [
+      [
+        "hit",
+        1
+      ]
+    ],
+    "scale": 0.44,
+    "initial": 5,
+    "enemy": 3,
+    "lore": "Yön kylmimpänä tuntina huuhkaja pudottaa sulan. Se jää ilmaan odottamaan ensimmäistä valhetta.",
+    "brief": "Pyörre osuu 5 heksan päähän.",
+    "element": "Jää",
+    "motion": "wing",
+    "fx": "#6ceafa",
+    "profile": {
+      "effect": "vortex",
+      "release": 862,
+      "travel": 614,
+      "rate": 2.7,
+      "nod": 0.24,
+      "turn": 0.13,
+      "flap": 0.77,
+      "paw": 0,
+      "jump": 0.14
+    },
+    "series": "Valan pedot",
+    "moveMode": "fly",
+    "style": "magic"
+  },
+  {
+    "name": "Paasikarju",
+    "tier": "Common",
+    "class": "Etuvartija",
+    "hp": 15,
+    "atk": 3,
+    "step": 2,
+    "range": 1,
+    "cap": 12,
+    "w": 15,
+    "skill": "Kivikylki",
+    "text": "Saa iskun jälkeen suojaa 2 per karju.",
+    "ops": [
+      [
+        "hit",
+        1
+      ],
+      [
+        "shield",
+        2
+      ]
+    ],
+    "scale": 0.49,
+    "initial": 4,
+    "enemy": 3,
+    "lore": "Karju puski tien läpi sortuneen kaivoksen. Selkään juuttuneista kivistä kasvoi sille uusi selkäranka.",
+    "brief": "+2 suojaa karjua kohti.",
+    "element": "Maa",
+    "motion": "ram",
+    "fx": "#ffc482",
+    "profile": {
+      "effect": "ram",
+      "release": 423,
+      "travel": 0,
+      "rate": 2.65,
+      "nod": -0.31,
+      "turn": 0,
+      "flap": 0,
+      "paw": 0.27,
+      "jump": 0.12
+    },
+    "series": "Valan pedot",
+    "moveMode": "walk",
+    "style": "close"
+  },
+  {
+    "name": "Kuunhirvi",
+    "tier": "Rare",
+    "class": "Suojelija",
+    "hp": 16,
+    "atk": 5,
+    "step": 3,
+    "range": 3,
+    "cap": 6,
+    "w": 5,
+    "skill": "Kastevalo",
+    "text": "Parantaa iskun jälkeen haavoittunutta joukkoa 4 per hirvi.",
+    "ops": [
+      [
+        "hit",
+        1
+      ],
+      [
+        "heal",
+        4
+      ]
+    ],
+    "scale": 0.468,
+    "initial": 2,
+    "enemy": 2,
+    "lore": "Hirvi juo kuun kuvajaisen joka yö. Aamulla se laskee valon pisara kerrallaan haavoittuneiden huulille.",
+    "brief": "Parantaa 4 HP hirveä kohti.",
+    "element": "Kuu",
+    "motion": "stag",
+    "fx": "#49ffbc",
+    "profile": {
+      "effect": "moon",
+      "release": 452,
+      "travel": 240,
+      "rate": 1.87,
+      "nod": -0.33,
+      "turn": 0,
+      "flap": 0,
+      "paw": 0.43,
+      "jump": 0.13
+    },
+    "series": "Valan pedot",
+    "moveMode": "walk",
+    "style": "magic"
+  },
+  {
+    "name": "Surmapiikki",
+    "tier": "Epic",
+    "class": "Väijyjä",
+    "hp": 21,
+    "atk": 7,
+    "step": 3,
+    "range": 2,
+    "cap": 4,
+    "w": 3,
+    "skill": "Sirpaleisku",
+    "text": "Isku osuu myös kohteen viereisiin vihollisiin puoliteholla.",
+    "ops": [
+      [
+        "hit",
+        1
+      ],
+      [
+        "burst",
+        0.5
+      ]
+    ],
+    "scale": 0.466,
+    "initial": 1,
+    "enemy": 1,
+    "lore": "Louhijat luulivat luolan katossa välkkyvää kärkeä ametistiksi. Sitten koko katto lähti liikkeelle.",
+    "brief": "Viereisiin vihollisiin ½ vahinkoa.",
+    "element": "Varjo",
+    "motion": "sting",
+    "fx": "#cc72ff",
+    "profile": {
+      "effect": "splinter",
+      "release": 373,
+      "travel": 180,
+      "rate": 2.89,
+      "nod": 0.12,
+      "turn": 0,
+      "flap": 0,
+      "paw": 0,
+      "jump": 0
+    },
+    "series": "Valan pedot",
+    "moveMode": "walk",
+    "style": "magic"
+  },
+  {
+    "name": "Päivänkehrä",
+    "tier": "Unique",
+    "class": "Aurinkolohikäärme",
+    "hp": 48,
+    "atk": 16,
+    "step": 4,
+    "range": 3,
+    "cap": 1,
+    "w": 1,
+    "skill": "Auringonpalo",
+    "text": "Iskee ja saa 8 suojaa.",
+    "ops": [
+      [
+        "hit",
+        1
+      ],
+      [
+        "shield",
+        8
+      ]
+    ],
+    "scale": 0.503,
+    "initial": 1,
+    "enemy": 1,
+    "lore": "Lohikäärme söi kerran auringon. Yhä se herää ennen muita ja puhaltaa taivaalle uuden päivän.",
+    "brief": "Isku ja +8 suojaa.",
+    "element": "Kulta",
+    "motion": "wing",
+    "fx": "#ffdb62",
+    "profile": {
+      "effect": "sun",
+      "release": 445,
+      "travel": 286,
+      "rate": 2.65,
+      "nod": 0.43,
+      "turn": 0.12,
+      "flap": 0.65,
+      "paw": 0,
+      "jump": 0.19
+    },
+    "series": "Valan pedot",
+    "moveMode": "walk",
+    "style": "magic"
+  },
+  {
+    "name": "Usvakettu",
+    "tier": "Common",
+    "class": "Sivustakiertäjä",
+    "hp": 8,
+    "atk": 3,
+    "step": 5,
+    "range": 1,
+    "cap": 12,
+    "w": 15,
+    "skill": "Häntäloitsu",
+    "text": "Iskun jälkeen saa 1 suojaa kettua kohti.",
+    "ops": [
+      [
+        "hit",
+        1
+      ],
+      [
+        "shield",
+        1
+      ]
+    ],
+    "scale": 0.47,
+    "initial": 5,
+    "enemy": 4,
+    "lore": "Kettu pyyhkii jälkensä kahdella hännällä. Kolmannella se piirtää lumeen tien niille, jotka tahtoo pelastaa.",
+    "brief": "+1 suojaa kettua kohti.",
+    "element": "Usva",
+    "motion": "fox",
+    "fx": "#de8bff",
+    "profile": {
+      "effect": "mist",
+      "release": 320,
+      "travel": 0,
+      "rate": 3.23,
+      "nod": 0.26,
+      "turn": 0.47,
+      "flap": 0,
+      "paw": 0.46,
+      "jump": 0.39
+    },
+    "series": "Valan pedot",
+    "moveMode": "walk",
+    "style": "close"
+  },
+  {
+    "name": "Korpikonna",
+    "tier": "Common",
+    "class": "Kilvenkantaja",
+    "hp": 17,
+    "atk": 2,
+    "step": 2,
+    "range": 1,
+    "cap": 12,
+    "w": 15,
+    "skill": "Metsäkilpi",
+    "text": "Antaa heikoimmalle liittolaiselle 2 suojaa konnaa kohti.",
+    "ops": [
+      [
+        "hit",
+        1
+      ],
+      [
+        "ward",
+        2
+      ]
+    ],
+    "scale": 0.47,
+    "initial": 4,
+    "enemy": 3,
+    "lore": "Kun kylän vanha metsä katosi yön aikana, lapset löysivät sen aamulla joen toiselta puolelta. Se haukotteli.",
+    "brief": "Liittolaiselle +2 suojaa konnaa kohti.",
+    "element": "Metsä",
+    "motion": "shell",
+    "fx": "#b0e856",
+    "profile": {
+      "effect": "leaf",
+      "release": 463,
+      "travel": 0,
+      "rate": 2.26,
+      "nod": 0.19,
+      "turn": 0,
+      "flap": 0,
+      "paw": 0.29,
+      "jump": 0.51
+    },
+    "series": "Valan pedot",
+    "moveMode": "walk",
+    "style": "close"
+  },
+  {
+    "name": "Myrkkyharja",
+    "tier": "Rare",
+    "class": "Myrkyttäjä",
+    "hp": 12,
+    "atk": 5,
+    "step": 3,
+    "range": 3,
+    "cap": 6,
+    "w": 5,
+    "skill": "Syövytys",
+    "text": "Poistaa ensin 3 suojaa käärmettä kohti.",
+    "ops": [
+      [
+        "sunder",
+        3
+      ],
+      [
+        "hit",
+        1
+      ]
+    ],
+    "scale": 0.44,
+    "initial": 2,
+    "enemy": 2,
+    "lore": "Temppelin viimeinen vartija jätti kobralle vaskisen avaimen. Aamulla siitä oli jäljellä vain vihreä pisara.",
+    "brief": "Murtaa 3 suojaa käärmettä kohti.",
+    "element": "Myrkky",
+    "motion": "serpent",
+    "fx": "#c3ff30",
+    "profile": {
+      "effect": "venom",
+      "release": 470,
+      "travel": 220,
+      "rate": 1.9,
+      "nod": 0,
+      "turn": 0,
+      "flap": 0,
+      "paw": 0,
+      "jump": 0
+    },
+    "series": "Valan pedot",
+    "moveMode": "walk",
+    "style": "magic"
+  },
+  {
+    "name": "Myrskyaarnio",
+    "tier": "Rare",
+    "class": "Syöksyjä",
+    "hp": 15,
+    "atk": 6,
+    "step": 4,
+    "range": 1,
+    "cap": 6,
+    "w": 5,
+    "skill": "Syöksy",
+    "text": "Samalla vuorolla liikkuneen joukon isku on 50 % vahvempi.",
+    "ops": [
+      [
+        "charge",
+        1.5
+      ]
+    ],
+    "scale": 0.48,
+    "initial": 2,
+    "enemy": 2,
+    "lore": "Majakanvartija sitoi viestin aarnion jalkaan. Se palasi myrskystä mukanaan kokonainen laiva.",
+    "brief": "Liikkeen jälkeen +50 % vahinkoa.",
+    "element": "Salama",
+    "motion": "wing",
+    "fx": "#fff3ad",
+    "profile": {
+      "effect": "dive",
+      "release": 335,
+      "travel": 0,
+      "rate": 3.18,
+      "nod": 0.353,
+      "turn": 0.063,
+      "flap": 0.76,
+      "paw": 0.53,
+      "jump": 0.44
+    },
+    "series": "Valan pedot",
+    "moveMode": "fly",
+    "style": "close"
+  },
+  {
+    "name": "Kidekarhu",
+    "tier": "Epic",
+    "class": "Murtaja",
+    "hp": 26,
+    "atk": 7,
+    "step": 2,
+    "range": 1,
+    "cap": 4,
+    "w": 3,
+    "skill": "Jäämurska",
+    "text": "Iskee ja saa 4 suojaa karhua kohti.",
+    "ops": [
+      [
+        "hit",
+        1
+      ],
+      [
+        "shield",
+        4
+      ]
+    ],
+    "scale": 0.404,
+    "initial": 1,
+    "enemy": 1,
+    "lore": "Karhu nukkui jäätikön alla sata talvea. Kun se viimein käänsi kylkeä, vuorijonoon aukesi sola.",
+    "brief": "+4 suojaa karhua kohti.",
+    "element": "Jää",
+    "motion": "bear",
+    "fx": "#7bd6ff",
+    "profile": {
+      "effect": "glacier",
+      "release": 740,
+      "travel": 190,
+      "rate": 2.04,
+      "nod": 0.21,
+      "turn": -0.08,
+      "flap": 0,
+      "paw": 0.17,
+      "jump": 0.015
+    },
+    "series": "Valan pedot",
+    "moveMode": "walk",
+    "style": "close"
+  },
+  {
+    "name": "Roihulintu",
+    "tier": "Legendary",
+    "class": "Feeniks",
+    "hp": 31,
+    "atk": 10,
+    "step": 4,
+    "range": 4,
+    "cap": 2,
+    "w": 3,
+    "skill": "Lämmin tuuli",
+    "text": "Iskee ja parantaa haavoittunutta joukkoa 6 per lintu.",
+    "ops": [
+      [
+        "hit",
+        1
+      ],
+      [
+        "heal",
+        6
+      ]
+    ],
+    "scale": 0.493,
+    "initial": 1,
+    "enemy": 1,
+    "lore": "Joka syksy lintu palaa tuhkaksi samaan pesään. Keväällä sen ensimmäinen laulu sulattaa järven.",
+    "brief": "Parantaa 6 HP lintua kohti.",
+    "element": "Tuli",
+    "motion": "wing",
+    "fx": "#ff702c",
+    "profile": {
+      "effect": "flame",
+      "release": 438,
+      "travel": 340,
+      "rate": 3.04,
+      "nod": -0.23,
+      "turn": -0.27,
+      "flap": 0.92,
+      "paw": 0,
+      "jump": 0.35
+    },
+    "series": "Valan pedot",
+    "moveMode": "fly",
+    "style": "magic"
+  },
+  {
+    "name": "Vaski-ilves",
+    "tier": "Common",
+    "series": "Rajamaiden pedot",
+    "hp": 10,
+    "atk": 4,
+    "step": 4,
+    "range": 1,
+    "cap": 12,
+    "w": 15,
+    "initial": 5,
+    "enemy": 4,
+    "skill": "Sirppiloikka",
+    "ops": [
+      [
+        "charge",
+        1.5
+      ]
+    ],
+    "brief": "Liikkeestä puolitoistakertainen isku.",
+    "text": "Liikkeestä puolitoistakertainen isku.",
+    "lore": "Se piilotti torahampaansa keväisin sammaleeseen. Syksyyn mennessä niiden ympärille oli kasvanut kuparinen metsä.",
+    "element": "Vaski",
+    "motion": "cat",
+    "fx": "#ff944b",
+    "scale": 0.5,
+    "moveMode": "walk",
+    "style": "close",
+    "class": "Rynnäkkö"
+  },
+  {
+    "name": "Nuolasiili",
+    "tier": "Common",
+    "series": "Rajamaiden pedot",
+    "hp": 7,
+    "atk": 4,
+    "step": 2,
+    "range": 5,
+    "cap": 12,
+    "w": 15,
+    "initial": 5,
+    "enemy": 4,
+    "skill": "Neulasade",
+    "ops": [
+      [
+        "hit",
+        0.5
+      ],
+      [
+        "hit",
+        0.5
+      ]
+    ],
+    "brief": "Kaksi puolen voiman nuolta.",
+    "text": "Kaksi puolen voiman nuolta.",
+    "lore": "Ensimmäinen nuoli oli varoitus. Kun metsuri palasi kirveineen, koko rinne kohotti piikkinsä.",
+    "element": "Metsä",
+    "motion": "quill",
+    "fx": "#90ce73",
+    "scale": 0.5,
+    "moveMode": "walk",
+    "style": "bow",
+    "class": "Ampuja"
+  },
+  {
+    "name": "Rautamyski",
+    "tier": "Common",
+    "series": "Rajamaiden pedot",
+    "hp": 17,
+    "atk": 3,
+    "step": 2,
+    "range": 1,
+    "cap": 12,
+    "w": 15,
+    "initial": 5,
+    "enemy": 4,
+    "skill": "Kilpimuuri",
+    "ops": [
+      [
+        "hit",
+        1
+      ],
+      [
+        "ward",
+        3
+      ]
+    ],
+    "brief": "Isku ja suoja liittolaiselle.",
+    "text": "Isku ja suoja liittolaiselle.",
+    "lore": "Sillan viimeinen vartija jätti sille haarniskansa. Vieläkään se ei päästä sotilaita kulkemaan, vain lapset.",
+    "element": "Rauta",
+    "motion": "ox",
+    "fx": "#e3b178",
+    "scale": 0.5,
+    "moveMode": "walk",
+    "style": "close",
+    "class": "Vartija"
+  },
+  {
+    "name": "Salamahaukka",
+    "tier": "Common",
+    "series": "Rajamaiden pedot",
+    "hp": 8,
+    "atk": 4,
+    "step": 5,
+    "range": 1,
+    "cap": 12,
+    "w": 15,
+    "initial": 5,
+    "enemy": 4,
+    "skill": "Ukkossyöksy",
+    "ops": [
+      [
+        "charge",
+        1.5
+      ]
+    ],
+    "brief": "Iske liikkeestä 1,5× voimalla.",
+    "text": "Iske liikkeestä 1,5× voimalla.",
+    "lore": "Se oppi lentämään putoavan salaman rinnalla. Myrskyisänä yönä sen siivistä voi lukea reitin kotiin.",
+    "element": "Myrsky",
+    "motion": "wing",
+    "fx": "#54d9ff",
+    "scale": 0.5,
+    "moveMode": "fly",
+    "style": "close",
+    "class": "Lentäjä"
+  },
+  {
+    "name": "Sinikello",
+    "tier": "Common",
+    "series": "Rajamaiden pedot",
+    "hp": 8,
+    "atk": 2,
+    "step": 3,
+    "range": 3,
+    "cap": 12,
+    "w": 15,
+    "initial": 5,
+    "enemy": 4,
+    "skill": "Kastehelmi",
+    "ops": [
+      [
+        "hit",
+        1
+      ],
+      [
+        "heal",
+        3
+      ]
+    ],
+    "brief": "Isku ja haavoittuneen hoito.",
+    "text": "Isku ja haavoittuneen hoito.",
+    "lore": "Lääkitsijä kylvi viimeiset siemenensä jäniksen turkkiin. Nyt siniset kukat löytävät itse haavoittuneiden luo.",
+    "element": "Elämä",
+    "motion": "hare",
+    "fx": "#99d4ff",
+    "scale": 0.5,
+    "moveMode": "walk",
+    "style": "support",
+    "class": "Parantaja"
+  },
+  {
+    "name": "Granaattisarvi",
+    "tier": "Rare",
+    "series": "Rajamaiden pedot",
+    "hp": 16,
+    "atk": 6,
+    "step": 3,
+    "range": 1,
+    "cap": 8,
+    "w": 8,
+    "initial": 3,
+    "enemy": 2,
+    "skill": "Punapihdit",
+    "ops": [
+      [
+        "sunder",
+        5
+      ],
+      [
+        "hit",
+        1
+      ]
+    ],
+    "brief": "Murra 5 kilpeä ennen iskua.",
+    "text": "Murra 5 kilpeä ennen iskua.",
+    "lore": "Se kuoriutui kaivoksen ainoasta säröttömästä jalokivestä. Ensimmäiseksi se halkaisi louhoksen lukon.",
+    "element": "Kivi",
+    "motion": "horn",
+    "fx": "#ff4b3b",
+    "scale": 0.5,
+    "moveMode": "walk",
+    "style": "close",
+    "class": "Murtaja"
+  },
+  {
+    "name": "Jadekurki",
+    "tier": "Rare",
+    "series": "Rajamaiden pedot",
+    "hp": 11,
+    "atk": 6,
+    "step": 3,
+    "range": 5,
+    "cap": 8,
+    "w": 8,
+    "initial": 3,
+    "enemy": 2,
+    "skill": "Jokikeihäs",
+    "ops": [
+      [
+        "sunder",
+        2
+      ],
+      [
+        "hit",
+        1
+      ]
+    ],
+    "brief": "Vesikeihäs murtaa 2 kilpeä.",
+    "text": "Vesikeihäs murtaa 2 kilpeä.",
+    "lore": "Virta pysähtyy, kun kurki ojentaa kaulansa. Se odottaa, että veteen piiloutunut varjo räpäyttää silmäänsä.",
+    "element": "Vesi",
+    "motion": "beak",
+    "fx": "#52ebc0",
+    "scale": 0.5,
+    "moveMode": "walk",
+    "style": "bow",
+    "class": "Ampuja"
+  },
+  {
+    "name": "Hämykäpälä",
+    "tier": "Rare",
+    "series": "Rajamaiden pedot",
+    "hp": 12,
+    "atk": 6,
+    "step": 4,
+    "range": 1,
+    "cap": 8,
+    "w": 8,
+    "initial": 3,
+    "enemy": 2,
+    "skill": "Varjoaskel",
+    "ops": [
+      [
+        "hit",
+        1
+      ],
+      [
+        "shield",
+        2
+      ]
+    ],
+    "brief": "Ohita joukot ja kerää kilpeä.",
+    "text": "Ohita joukot ja kerää kilpeä.",
+    "lore": "Sen toinen häntä jäi kerran peilin taakse. Sen jälkeen peto on kulkenut yhtä aikaa kahdella polulla.",
+    "element": "Varjo",
+    "motion": "cat",
+    "fx": "#bb78fa",
+    "scale": 0.5,
+    "moveMode": "phase",
+    "style": "close",
+    "class": "Hiipijä"
+  },
+  {
+    "name": "Sammalsuomu",
+    "tier": "Epic",
+    "series": "Rajamaiden pedot",
+    "hp": 25,
+    "atk": 7,
+    "step": 2,
+    "range": 1,
+    "cap": 5,
+    "w": 4,
+    "initial": 2,
+    "enemy": 1,
+    "skill": "Kivikehä",
+    "ops": [
+      [
+        "hit",
+        1
+      ],
+      [
+        "shield",
+        5
+      ]
+    ],
+    "brief": "Isku ja 5 kilpeä itselle.",
+    "text": "Isku ja 5 kilpeä itselle.",
+    "lore": "Kyläläiset pystyttivät majakan vihreälle mäelle. Talvella mäki kääriytyi kerälle ja vei valon mukanaan.",
+    "element": "Maa",
+    "motion": "scale",
+    "fx": "#69ffa6",
+    "scale": 0.5,
+    "moveMode": "walk",
+    "style": "close",
+    "class": "Vartija"
+  },
+  {
+    "name": "Yösilmä",
+    "tier": "Epic",
+    "series": "Rajamaiden pedot",
+    "hp": 13,
+    "atk": 5,
+    "step": 4,
+    "range": 3,
+    "cap": 5,
+    "w": 4,
+    "initial": 2,
+    "enemy": 1,
+    "skill": "Unipöly",
+    "ops": [
+      [
+        "hit",
+        1
+      ],
+      [
+        "ward",
+        5
+      ]
+    ],
+    "brief": "Kaukoisku ja 5 suojaa toverille.",
+    "text": "Kaukoisku ja 5 suojaa toverille.",
+    "lore": "Sen siipien silmät vartioivat nukkuvia. Kun viimeinenkin lapsi herää, silmät sulkeutuvat aamuun.",
+    "element": "Uni",
+    "motion": "moth",
+    "fx": "#f3c561",
+    "scale": 0.5,
+    "moveMode": "fly",
+    "style": "support",
+    "class": "Lentävä tuki"
+  },
+  {
+    "name": "Kuurasapeli",
+    "tier": "Legendary",
+    "series": "Rajamaiden pedot",
+    "hp": 29,
+    "atk": 12,
+    "step": 4,
+    "range": 1,
+    "cap": 3,
+    "w": 2,
+    "initial": 1,
+    "enemy": 1,
+    "skill": "Routamurto",
+    "ops": [
+      [
+        "sunder",
+        4
+      ],
+      [
+        "charge",
+        1.5
+      ]
+    ],
+    "brief": "Kilvenmurto ja väkevä rynnäkkö.",
+    "text": "Kilvenmurto ja väkevä rynnäkkö.",
+    "lore": "Jääkausi päättyi, kun peto viimein haukotteli. Sen hampaiden välissä talvehtinut aurinko pääsi vapaaksi.",
+    "element": "Jää",
+    "motion": "cat",
+    "fx": "#71cdff",
+    "scale": 0.5,
+    "moveMode": "walk",
+    "style": "close",
+    "class": "Rynnäkkö"
+  },
+  {
+    "name": "Yönkruunu",
+    "tier": "Unique",
+    "series": "Rajamaiden pedot",
+    "hp": 44,
+    "atk": 16,
+    "step": 3,
+    "range": 4,
+    "cap": 1,
+    "w": 1,
+    "initial": 1,
+    "enemy": 1,
+    "skill": "Mustan auringon henkäys",
+    "ops": [
+      [
+        "hit",
+        1
+      ],
+      [
+        "burst",
+        0.45
+      ]
+    ],
+    "brief": "Tulihenkäys leviää viereisiin.",
+    "text": "Tulihenkäys leviää viereisiin.",
+    "lore": "Kun kuu söi auringon, yksi kipinä jäi lohikäärmeen sydämeen. Se varjelee sitä seuraavaa aamunkoittoa varten.",
+    "element": "Tuli",
+    "motion": "dragon",
+    "fx": "#ff912e",
+    "scale": 0.5,
+    "moveMode": "fly",
+    "style": "magic",
+    "class": "Lentävä ampuja"
+  }
+]

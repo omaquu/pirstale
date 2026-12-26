@@ -5,6 +5,14 @@ import { createWorkshopEngine } from '../server/workshop-core.mjs'
 type WorkshopDatabase = Parameters<typeof createDuelStorage>[0]
 export type RaidEnvironment = LoginEnv & {
   DB: WorkshopDatabase
+  PIRSTALE_KATKO43?: string
+  // Only the hosted Node process supplies this bridge. Never trust a client flag.
+  katko43?: {
+    project: (key: string, value: unknown) => unknown
+    restore: (key: string, value: unknown) => unknown
+    afterCommit: (send: () => unknown) => void
+    wrap: (engine: ReturnType<typeof createWorkshopEngine>) => ReturnType<typeof createWorkshopEngine>
+  }
   TWITCH_EXT_SECRET?: string
   PIRSTALE_ADMIN_TOKEN?: string
   PIRSTALE_DROP_PROVIDER?: string
@@ -115,13 +123,13 @@ type EconomyWrite = {
   marketLogEntry?: MarketLogEntry
 }
 
-function createD1Storage(db: WorkshopDatabase) {
+function createD1Storage(db: WorkshopDatabase, bridge?: RaidEnvironment['katko43']) {
   const duels = createDuelStorage(db)
   const writeProfile = (key: string, value: unknown) => db
     .prepare(
       'INSERT INTO profiles (id, data, updated_at) VALUES (?1, ?2, ?3) ON CONFLICT(id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at',
     )
-    .bind(key, JSON.stringify(value), Date.now())
+    .bind(key, JSON.stringify(bridge ? bridge.restore(key,value) : value), Date.now())
   const writeTable = (next: unknown) => db.prepare(
     'INSERT INTO table_state (id, data, updated_at) VALUES (?1, ?2, ?3) ON CONFLICT(id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at',
   ).bind(TABLE_ROW_ID, JSON.stringify(next), Date.now())
@@ -264,7 +272,9 @@ function createD1Storage(db: WorkshopDatabase) {
     },
     async getProfile(key: string) {
       const row = await db.prepare('SELECT data FROM profiles WHERE id = ?1').bind(key).first<{ data: string }>()
-      return row ? JSON.parse(row.data) : null
+      if (!row) return null
+      const profile = JSON.parse(row.data)
+      return bridge ? bridge.project(key, profile) : profile
     },
     async setProfile(key: string, value: unknown) {
       await db.batch([writeProfile(key,value), ...duels.profileWrite(key,value)])
@@ -360,7 +370,11 @@ export function createRaidEngine(env: RaidEnvironment) {
   const dropProvider = (env.PIRSTALE_DROP_PROVIDER ?? '').trim().toLowerCase()
   const chatDrops = dropProvider === 'twitch' || dropProvider === 'kick' || dropProvider === 'both'
     || dropProvider === 'twitch,kick' || dropProvider === 'kick,twitch'
-  return createWorkshopEngine({ storage: createD1Storage(env.DB), chatDrops, onDungeonNotice: env.onDungeonNotice ?? null, onRaidNotice: env.onRaidNotice ?? null })
+  const notice = (send?: (text:string) => unknown) => send && env.katko43
+    ? (text:string) => env.katko43!.afterCommit(() => send(text)) : send ?? null
+  const engine = createWorkshopEngine({ storage: createD1Storage(env.DB,env.katko43), chatDrops,
+    onDungeonNotice: notice(env.onDungeonNotice), onRaidNotice: notice(env.onRaidNotice) })
+  return env.katko43 ? env.katko43.wrap(engine) : engine
 }
 
 export function playerLoginRequest(request: Request, env: RaidEnvironment) {
@@ -396,6 +410,12 @@ export async function workshopRequest(
   }
 
   try {
+    // Only the server-side Kätkö adapter may supply a unit capability. A
+    // Workshop draft, including a real Hero with a forged marker, is never one.
+    const body = input as { unitTicket43?: unknown; katkoUnit?: unknown; hero?: {katkoUnit?: unknown} } | null
+    if (body && (body.unitTicket43 !== undefined || body.katkoUnit !== undefined || body.hero?.katkoUnit !== undefined)) {
+      return Response.json({ error: 'Valitse joukkokortti tililtäsi.' }, { status: 403, headers: cors })
+    }
     const authHeader = request.headers.get('Authorization')
     const session = authHeader?.startsWith('Player ') ? await verifySession(authHeader.slice(7), env.PLAYER_SESSION_SECRET) : null
     const twitchAuth = session ? { profileId: session.profileId, role: 'viewer' } : await verifyTwitchJwt(authHeader, env.TWITCH_EXT_SECRET)
@@ -404,6 +424,13 @@ export async function workshopRequest(
         status: 401,
         headers: { ...cors, 'Content-Type': 'application/json; charset=utf-8' },
       })
+    }
+    if (url.searchParams.has('katko43')) {
+      const status = !twitchAuth ? 401 : !env.katko43 || env.PIRSTALE_KATKO43 !== '1' ? 503
+        : request.method !== 'POST' ? 405
+        : url.searchParams.size !== 1 || url.searchParams.get('katko43') !== '1' ? 400 : 0
+      if (status) return Response.json({ error: status === 401 ? 'Kirjaudu Pirstaleen.' : status === 503
+        ? 'Kätkö ei ole käytössä.' : 'Virheellinen Kätkö-pyyntö.' }, { status, headers: { ...cors, 'Cache-Control': 'no-store' } })
     }
     if (url.searchParams.has('duels') && !twitchAuth) return new Response(JSON.stringify({error:'Kirjaudu kaksintaistelua varten.'}), {
       status:401,headers:{...cors,'Content-Type':'application/json; charset=utf-8'},

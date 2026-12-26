@@ -9,6 +9,10 @@
 .game-wiki .wiki-item-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 10rem), 1fr)); }
 .game-wiki .wiki-item-list > li { display: grid; justify-items: center; gap: .45rem; }
 .wiki-card-stage { perspective: 700px; width: min(100%, 12rem); }
+.wiki-unit-face { width: 100%; aspect-ratio: 512 / 720; }
+.game-wiki .wiki-item-list .wiki-unit-link { display: grid; justify-items: center; text-align: center; padding: .35rem; }
+.game-wiki .wiki-contents small { white-space: normal; text-align: center; }
+.game-wiki .wiki-source-list li { flex-wrap: wrap; }
 .game-wiki .wiki-card-stage :is(.item-card, .mini-hero-full-btn) {
   width: 100%;
   max-width: none;

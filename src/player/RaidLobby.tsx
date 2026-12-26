@@ -1,4 +1,6 @@
 import { packArt } from '../cards/artUrls'
+import { KatkoPackOpening, type KatkoPackKind } from '../viewer/PackKatko43'
+import { ownedKatkoPacks, useKatkoPacks } from './katkoPacks'
 import { releasedPack } from '../cards/packRelease.mjs'
 import { availableHeroPacks, findHeroPack, heroPacks } from '../cards/heroPacks.mjs'
 import { isBrowserLocalTable, workshopFetch } from '../cards/practice'
@@ -80,7 +82,8 @@ type OwnedPackEntry = {
   artId: string
   name: string
   subtitle: string
-  kind: 'booster' | 'hero'
+  kind: 'booster' | 'hero' | KatkoPackKind
+  cover?: string
   count: number
   color?: string
 }
@@ -121,6 +124,7 @@ export function PlayerInventory({
   onSaveChange?: (updater: Save | ((current: Save) => Save)) => void
 }) {
   const [heroFilter, setHeroFilter] = useState<'all' | 'upgraded' | 'base'>('all')
+  const katko = useKatkoPacks()
   const [openTarget, setOpenTarget] = useState<OwnedPackEntry | null>(null)
   const [opening, setOpening] = useState(false)
   const [packError, setPackError] = useState('')
@@ -297,6 +301,7 @@ export function PlayerInventory({
     }
   }
 
+  ownedPacks.push(...ownedKatkoPacks(katko.account))
   const totalPacks = ownedPacks.reduce((sum, entry) => sum + entry.count, 0)
   const tabs: [VaultSection, string][] = [
     ['heroes', 'Hahmokortit'],
@@ -570,7 +575,7 @@ export function PlayerInventory({
               >
                 <span className="vault-pack-surface vault-stack-card">
                   <span className="vault-pack-art-wrap">
-                    <img src={packArt(entry.artId)} alt="" draggable={false} />
+                    <img src={entry.cover ?? packArt(entry.artId)} alt="" draggable={false} />
                   </span>
                   <strong className="vault-pack-name">{entry.name}</strong>
                   <small className="vault-pack-sub">{entry.subtitle}</small>
@@ -729,7 +734,14 @@ export function PlayerInventory({
       })()}
     </dialog>
 
-    {openTarget && (
+    {openTarget && (openTarget.kind === 'Beast' || openTarget.kind === 'Soldier' ? (
+      <KatkoPackOpening
+        kind={openTarget.kind}
+        remainingCount={katko.account?.packs[openTarget.kind] ?? 0}
+        onOpen={kind => connected ? katko.open(kind) : Promise.reject(new Error('Ei yhteyttä.'))}
+        onClose={() => setOpenTarget(null)}
+      />
+    ) : (
       <PackOpeningModal
         packId={openTarget.artId}
         name={openTarget.name}
@@ -738,6 +750,6 @@ export function PlayerInventory({
         onClose={() => { if (!opening) setOpenTarget(null) }}
         onCollect={() => setOpenTarget(null)}
       />
-    )}
+    ))}
   </section>
 }

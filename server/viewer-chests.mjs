@@ -41,6 +41,7 @@ export function createViewerChests({
   homepageUrl = 'https://pirstale.omaquu.com/',
   isDropActive = () => false,
   openPack = null,
+  lockedHeroes = () => new Set(),
 } = {}) {
   const selectProfile = db.prepare('SELECT data FROM profiles WHERE id=?')
   const selectAllProfiles = db.prepare('SELECT id, data FROM profiles')
@@ -606,7 +607,8 @@ export function createViewerChests({
       db.exec('BEGIN IMMEDIATE')
       try {
         const profile = loadProfile(key)
-        const heroes = profile.heroes ?? []
+        const locked = lockedHeroes(key)
+        const heroes = (profile.heroes ?? []).filter(r => !locked.has(r.hero.id))
         if (!heroes.length) {
           db.exec('ROLLBACK')
           msg = `🔧 @${clean}: Sinulla ei ole vielä hahmokortteja korjattavaksi.`
@@ -631,7 +633,7 @@ export function createViewerChests({
             } else {
               const nextGold = roundGold(Math.max(0, curGold - cost))
               const nextCond = { ...target.condition, wounds: 0, fallen: false, spent: 0, repairingRounds: 0, repairingTotal: 0 }
-              const nextHeroes = heroes.map(r => (r.hero.id === target.hero.id ? { ...r, condition: nextCond } : r))
+              const nextHeroes = profile.heroes.map(r => (r.hero.id === target.hero.id ? { ...r, condition: nextCond } : r))
               const nextProfile = {
                 ...profile,
                 player: profile.player || clean,
@@ -726,8 +728,10 @@ export function createViewerChests({
           db.exec('ROLLBACK')
           msg = `⚔️ @${clean}: Saldosi (${formatCoins(g2 / 100)}🪙) ei riitä ${formatCoins(challenge.wagerCents / 100)}🪙 panokseen.`
         } else {
-          const b1 = Number(p1.heroes?.find(r => r.hero?.id === p1.active)?.hero?.tier ?? 0) * 3
-          const b2 = Number(p2.heroes?.find(r => r.hero?.id === p2.active)?.hero?.tier ?? 0) * 3
+          const bonus = (id, p) => lockedHeroes(id).has(p.active) ? 0
+            : Number(p.heroes?.find(r => r.hero?.id === p.active)?.hero?.tier ?? 0) * 3
+          const b1 = bonus(challenge.challengerKey,p1)
+          const b2 = bonus(key,p2)
           let r1 = pick(100) + 1 + b1
           let r2 = pick(100) + 1 + b2
           if (r1 === r2) r1 += 1

@@ -1,0 +1,13 @@
+.katko-pack-print { position: relative; width: 100%; height: 100%; }
+.katko-pack-print > div { position: absolute; overflow: hidden; border-radius: 1%; }
+.katko-pack-print :is(canvas, img) { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.katko-pack-print img[data-depth-hidden] { visibility: hidden; }
+.pack-dialog[data-custom-print] .pack-card-face { border-radius: 5% / 3.56%; }
+@media (max-width: 470px) {
+  .pack-dialog[data-custom-print] .pack-stack-arena {
+    --card-gap: 6px;
+    --card-w: calc((92vw - 2 * var(--card-gap)) / 3);
+  }
+  .pack-dialog[data-custom-print] .pack-rarity-banner { max-width: 100%; padding-inline: 3px; font-size: 2.4vw; }
+  .pack-dialog[data-custom-print] .pack-card-back-prompt { font-size: 2.4vw; padding: 4px; bottom: 8px; }
+}

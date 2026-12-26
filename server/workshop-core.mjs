@@ -1,4 +1,5 @@
 import { releasedPack, packRelease } from '../src/cards/packRelease.mjs'
+import { raidUnit43 } from '../src/cards/unitRaid43.mjs'
 import { betaCardSet, classicDrawPools, drawPack, eligibleGear, packCounts, packHasCards } from '../src/cards/packPools.mjs'
 import { readGameRules, updateGameRules } from '../src/cards/gameRules.mjs'
 import { cardDrawWeight } from '../src/cards/cardDropOdds.mjs'
@@ -139,6 +140,14 @@ import {
 
 const isKey = (value) => typeof value === 'string' && /^[a-f\d-]{36}$/i.test(value)
 const nextId = () => crypto.randomUUID()
+
+// The authenticated Kätkö adapter calls the engine in-process. JSON drafts
+// cannot create a symbol key. No global pending tokens or persisted authority.
+export const unitTicket43 = Symbol('Kätkö raid seat')
+
+const regularRaid43 = round => typeof round.scheduled === 'boolean' &&
+  round.bossId !== 'jackpot' && isOfficialRaidBoss(round.bossId)
+
 const roundGold = (v) => Math.round(Number(v || 0) * 100) / 100
 const defaultCatalogRules = normalizeCatalogRules(undefined)
 
@@ -900,11 +909,15 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
   const sim = round.slots.map((slot) => {
     const stats = cardStats(slot.draft, round.catalogRules ?? defaultCatalogRules)
     const hero = slot.draft.hero ?? starterHero
-    const canUlt = hasUltimateForTier(hero.tier)
+    const unit = raidUnit43(hero)
+    const canUlt = !unit && hasUltimateForTier(hero.tier)
     return {
       slot,
       stats,
       hero,
+      unit,
+      unitEvent: unit ? { katkoUnit: unit.id, unitSkill: unit.skill } : undefined,
+      unitUses: 0,
       canUlt,
       hp: slot.startHp,
       maxHp: slot.maxHp,
@@ -936,6 +949,7 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
         name: slot.draft.player || slot.draft.hero?.name || 'Sankari',
         heroName: slot.draft.hero?.name || 'Nyx',
         role: stats.role,
+        ...(unit ? { katkoUnit: unit.id, unitSkill: unit.skill } : {}),
         directDamage: 0,
         buffDamageGiven: 0,
         healingDone: 0,
@@ -2266,27 +2280,78 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
     }
   }
 
+  // One printed ability, one individual, one target boss. A charge is the raid
+  // lunge; burst has no adjacent enemy stacks. Preserve op order and never hit
+  // a dead target or count an absorbed hit as damage to the boss.
+  function castUnit(actor, strike) {
+    const unit = actor.unit
+    const event = { slotId: actor.slot.id, ...actor.unitEvent }
+    const label = `${labelOf(actor)}: ${unit.skill}`
+    const weakest = except => sim.filter(s => s.hp > 0 && s !== except)
+      .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp || a.hp - b.hp)[0]
+    let strikes = 0
+    for (const [op, amount] of unit.ops) {
+      if (op === 'hit' || op === 'charge') {
+        if (bossHp <= 0) break
+        if (strikes++) cursor += 440
+        strike(amount)
+      } else if (op === 'sunder' && kalmaShieldHp > 0) {
+        const damage = Math.min(amount, kalmaShieldHp)
+        kalmaShieldHp -= damage
+        timeline.push({ ...event, id: nextId(), atMs: cursor, kind: 'kalma_block', damage,
+          kalmaShieldHp, bossHp, ticker: `${label} – kilpi −${damage}` })
+      } else if (op === 'heal') {
+        const patient = weakest()
+        const healed = Math.min(amount, patient.maxHp - patient.hp)
+        if (!healed || actor.unitUses >= (unit.uses ?? Infinity)) continue
+        actor.unitUses++
+        patient.hp += healed
+        actor.report.healingDone += healed
+        timeline.push({ ...event, id: nextId(), atMs: cursor, kind: 'heal', targetId: patient.slot.id,
+          healed, slotHp: patient.hp, shieldAfter: patient.shieldHp, bossHp,
+          ticker: `${label} → ${labelOf(patient)} +${healed} HP` })
+      } else if (op === 'shield' || op === 'ward') {
+        const ally = op === 'ward' ? weakest(actor) : actor
+        if (!ally) continue
+        ally.shieldHp += amount
+        ally.shieldProviderId = actor.slot.id
+        const hit = { targetId: ally.slot.id, damage: 0, slotHp: ally.hp, shieldAfter: ally.shieldHp, ultAfter: ally.ult }
+        timeline.push({ ...event, id: nextId(), atMs: cursor, kind: 'buff_ultimate', ultimate: false,
+          targetId: ally.slot.id, shieldGrant: amount, shieldAfter: actor.shieldHp, hits: [hit], bossHp,
+          ticker: `${label} → ${labelOf(ally)} +${amount} suojaa` })
+      }
+    }
+  }
+
   if (isMimic) resolveMimicDisguise()
 
   function resolveMimicDisguise() {
     // Round 1: every hero strikes "Onnenpotti" and pulls the lever. Every spin loses.
     const dealt = new Map()
     sim.filter(hero => hero.hp > 0).forEach((actor, turn) => {
-      const elMod = elementMod(actor.stats.element)
-      const critical = Math.random() * 100 < Math.min(95, actor.stats.critical + actor.buffCrit)
-      const base = Math.max(2, Math.round((actor.stats.attack + actor.buffAtk) * elMod.mult))
-      const damage = damageBoss(critical ? Math.round(base * 1.5) : base, cursor)
-      dealt.set(actor.slot.id, damage)
-      actor.report.directDamage += damage
-      actor.hits += 1
-      const ultBefore = actor.ult
-      const ultGain = addUlt(actor, critical ? ultGainCrit : ultGainHit)
-      timeline.push({
-        id: nextId(), atMs: cursor, kind: 'attack', slotId: actor.slot.id, weapon: actor.slot.draft.weapon, damage, critical,
-        resisted: elMod.resisted, weakHit: elMod.weakHit, ultBefore, ultAfter: actor.ult, ultGain,
-        slotHp: actor.hp, shieldAfter: actor.shieldHp, bossHp,
-        ticker: critical ? `💥 ${labelOf(actor)} läimäisi Onnenpottia KRIITTISESTI!` : `🎰 ${labelOf(actor)} läimäisi Onnenpottia!`,
-      })
+      let total = 0
+      const strike = (scale = 1) => {
+        const elMod = elementMod(actor.stats.element)
+        const critical = Math.random() * 100 < Math.min(95, actor.stats.critical + actor.buffCrit)
+        const base = Math.max(2, Math.round((actor.stats.attack + actor.buffAtk) * elMod.mult * scale))
+        const damage = damageBoss(critical ? Math.round(base * 1.5) : base, cursor)
+        total += damage
+        actor.report.directDamage += damage
+        actor.hits += 1
+        const ultBefore = actor.ult
+        const ultGain = addUlt(actor, critical ? ultGainCrit : ultGainHit)
+        timeline.push({
+          id: nextId(), atMs: cursor, kind: 'attack', slotId: actor.slot.id, weapon: actor.slot.draft.weapon, damage, critical,
+          ...actor.unitEvent,
+          resisted: elMod.resisted, weakHit: elMod.weakHit, ultBefore, ultAfter: actor.ult, ultGain,
+          slotHp: actor.hp, shieldAfter: actor.shieldHp, bossHp,
+          ticker: actor.unit ? `${labelOf(actor)}: ${actor.unit.skill} (-${damage} HP)`
+            : critical ? `💥 ${labelOf(actor)} läimäisi Onnenpottia KRIITTISESTI!` : `🎰 ${labelOf(actor)} läimäisi Onnenpottia!`,
+        })
+      }
+      if (actor.unit) castUnit(actor, strike)
+      else strike()
+      dealt.set(actor.slot.id, total)
       const symbols = jackpotLossSymbols(Math.floor(Math.random() * 7) + turn)
       const spinAt = cursor + jackpotTiming.leverAfterHitMs
       timeline.push({
@@ -2465,6 +2530,9 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
         continue
       }
 
+      // Do not announce a cast for healers with no legal patient or uses left.
+      if (actor.unit?.target === 'ally' && (actor.unitUses >= actor.unit.uses ||
+          !sim.some(ally => ally.hp > 0 && ally.hp < ally.maxHp))) continue
       const queuedAct = !actor.consumedQueuedAction && actor.slot.queuedAction && actor.slot.queuedAction !== 'auto'
         ? actor.slot.queuedAction
         : null
@@ -2487,6 +2555,7 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
         kind: 'charge',
         slotId: actor.slot.id,
         weapon: actor.slot.draft.weapon,
+        ...actor.unitEvent,
         shieldBash: useShieldBash,
         taunted: useShieldBash,
         ultimate: useUlt,
@@ -2711,7 +2780,7 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
           }
         }
       } else {
-        const executeStrike = (isFollowup) => {
+        const executeStrike = (isFollowup, scale = 1) => {
           const webbedNow = actor.webbedTurns > 0
           if (webbedNow && !isFollowup) actor.webbedTurns = Math.max(0, actor.webbedTurns - 1)
           const blindedNow = actor.blindTurns > 0
@@ -2722,6 +2791,7 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
           if (blindMiss || weatherMiss || missesStrike(actor.stats)) {
             timeline.push({
               id: nextId(), atMs: cursor, kind: 'attack', slotId: actor.slot.id, weapon: actor.slot.draft.weapon,
+              ...actor.unitEvent,
               missed: true, blindMiss: blindMiss || undefined, weatherMiss: weatherMiss || undefined, doubleAttack: isFollowup, damage: 0, ultGain: 0, ultAfter: actor.ult,
               webbedTurns: actor.webbedTurns, slotHp: actor.hp, shieldAfter: actor.shieldHp, bossHp,
               ticker: blindMiss
@@ -2743,7 +2813,7 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
           const webMult = webbedNow ? 0.6 : 1
           const empMult = partyEmpWeakenedNow ? kittCombat.emp_pulse.weakenFactor : 1
           const fearMult = partyFearWeakenedNow ? gunslingerCombat.stare_down.fearFactor : 1
-          const debuffMult = webMult * empMult * fearMult * elMod.mult * paperworkFactor
+          const debuffMult = webMult * empMult * fearMult * elMod.mult * paperworkFactor * scale
           const unbuffedBase = Math.max(2, Math.round((actor.stats.attack + (nova ? 12 + actor.hero.tier * 2 : 0)) * debuffMult))
           const base = Math.max(2, Math.round((actor.stats.attack + actor.buffAtk + (nova ? 12 + actor.hero.tier * 2 : 0)) * debuffMult))
           const unbuffedDmg = critOnlyFromBuff ? unbuffedBase : critical ? Math.round(unbuffedBase * 1.5) : unbuffedBase
@@ -2759,6 +2829,7 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
             kind: 'attack',
             slotId: actor.slot.id,
             weapon: actor.slot.draft.weapon,
+            ...actor.unitEvent,
             shieldBash: useShieldBash && !isFollowup,
             taunted: useShieldBash && !isFollowup,
             damage,
@@ -2778,8 +2849,9 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
             slotHp: actor.hp,
             shieldAfter: actor.shieldHp,
             bossHp,
-            ticker:
-              useShieldBash && !isFollowup
+            ticker: actor.unit
+              ? `${labelOf(actor)}: ${actor.unit.skill} (-${damage} HP)`
+              : useShieldBash && !isFollowup
                 ? `🛡 ${labelOf(actor)} käytti Kilpi-iskun (-${damage} HP) — AGGRO 1 vuoroksi!`
                 : isFollowup
                   ? `⚡ ${labelOf(actor)} TUPLAISKU (-${damage} HP)!`
@@ -2791,7 +2863,8 @@ export function resolveBattle(round, rollD6 = () => Math.floor(Math.random() * 6
           })
         }
 
-        executeStrike(false)
+        if (actor.unit) castUnit(actor, scale => executeStrike(false, scale))
+        else executeStrike(false)
 
         // Epic+ Double Attack chance!
         if (bossHp > 0 && (actor.stats.doubleAttack ?? 0) > 0 && Math.random() * 100 < actor.stats.doubleAttack) {
@@ -2963,6 +3036,12 @@ export function createWorkshopEngine({
     let index = 0
     while (index < waitlist.length && slots.length < MAX_RAID_SLOTS) {
       const queued = waitlist[index++]
+      if (raidUnit43(queued.draft.hero)) {
+        // Unlike Hero equipment this permanent album card cannot be traded,
+        // broken or trained away while the queue reservation exists.
+        if (regularRaid43(round)) slots.push(queued)
+        continue
+      }
       const profile = await getProfile(queued.profile)
       const row = profile.heroes.find(r => r.hero.id === queued.draft.hero.id)
       if (!row || row.condition.generation !== queued.condition.generation ||
@@ -3013,12 +3092,14 @@ export function createWorkshopEngine({
       const profile = await getProfile(slot.profile)
       if (profile.lastSettledRoundId === round.id) continue
       const heroId = slot.draft.hero?.id ?? 'starter'
-      const row = profile.heroes.find((r) => r.hero.id === heroId)
-      if (!row) continue
+      const unit = raidUnit43(slot.draft.hero)
+      const row = unit ? null : profile.heroes.find(r => r.hero.id === heroId)
+      if (unit ? !regularRaid43(round) || !outcomes[slot.id] : !row) continue
       const outcome = outcomes[slot.id] ?? { hp: slot.startHp, ult: slot.startUlt, equipPacksWon: 0, heroPacksWon: 0, goldWon: 0 }
-      const tierMax = maxUsesForTier(row.hero.tier)
-      // Heroes ALWAYS recover to 100% full HP after every boss battle — ONLY durability (spent) wears down!
-      const nextCondition = {
+      const tierMax = unit ? Infinity : maxUsesForTier(row.hero.tier)
+      // A Kätkö print only occupies the seat. Never write it into a Hero row,
+      // consume the active Hero's durability, or carry an ultimate between raids.
+      const nextCondition = unit ? null : {
         ...row.condition,
         wounds: 0,
         spent: Number.isFinite(tierMax) && outcome.spendsDurability !== false ? Math.min(tierMax, (row.condition.spent ?? 0) + 1) : (row.condition.spent ?? 0),
@@ -3043,8 +3124,10 @@ export function createWorkshopEngine({
         heroPackInventory: nextHeroPackInventory,
         gold: roundGold((profile.gold ?? 0) + (outcome.goldWon ?? 0)),
         ...(outcome.gearWon?.length ? { gearStock: addGear(profile.gearStock ?? {}, outcome.gearWon) } : {}),
-        condition: profile.active === heroId ? nextCondition : profile.condition,
-        heroes: profile.heroes.map((r) => (r.hero.id === heroId ? { ...r, condition: nextCondition } : r)),
+        ...(unit ? {} : {
+          condition: profile.active === heroId ? nextCondition : profile.condition,
+          heroes: profile.heroes.map((r) => (r.hero.id === heroId ? { ...r, condition: nextCondition } : r)),
+        }),
       }, {
         category: 'battle',
         icon: round.bossId === 'jackpot' ? '🎰' : wonRaid ? '🏆' : '💀',
@@ -3053,11 +3136,11 @@ export function createWorkshopEngine({
           : wonRaid
             ? `Bossiraidi voitettu: ${round.bossName}`
             : `Bossiraidi hävitty: ${round.bossName}`,
-        detail: `${row.hero.name}${rewardParts.length ? ` · ${rewardParts.join(', ')}` : ''}`,
+        detail: `${unit?.name ?? row.hero.name}${rewardParts.length ? ` · ${rewardParts.join(', ')}` : ''}`,
         offline: true,
       }, now)
       await storage.setProfile(slot.profile, nextProfile)
-      if (nextState.draft?.hero?.id === heroId || (heroId === 'starter' && !nextState.draft?.hero)) {
+      if (!unit && (nextState.draft?.hero?.id === heroId || (heroId === 'starter' && !nextState.draft?.hero))) {
         nextState = { ...nextState, condition: nextCondition }
       }
     }
@@ -5800,6 +5883,7 @@ export function createWorkshopEngine({
         return { status: 409, body: { error: 'Korttisi ei ole tällä kierroksella.' } }
       }
       const slot = round.slots[slotIndex]
+      if (raidUnit43(slot.draft.hero)) return { status: 409, body: { error: 'Joukkokortti käyttää omaa taitoaan.' } }
       const updatedSlots = round.slots.map((s, idx) => (idx === slotIndex ? { ...s, queuedAction: chosen } : s))
 
       if (round.phase === 'PLAY_CARD') {
@@ -5898,31 +5982,49 @@ export function createWorkshopEngine({
     // Seat up to twelve players; overflow reservations keep their FIFO position.
     if (method === 'POST' && query.has('join')) {
       if (!isKey(key)) return { status: 400 }
+      if (input.hero?.katkoUnit != null || input.unitTicket43 != null) return { status: 403 }
       if (input.cancelQueue === true) {
         const waitlist = state.waitlist.filter(s => s.profile !== key)
         if (waitlist.length !== state.waitlist.length) state = await saveTable({ ...state, waitlist })
         return respond(privateData(await getProfile(key)))
       }
       if (state.round.phase !== 'PLAY_CARD' && !input.nextBoss) return { status: 409 }
-      let draft = readDraft(input)
-      if (!draft) return { status: 400 }
-      const profile = await getProfile(key)
-      const row = selected(profile)
-      if (!row || (draft.hero?.id ?? 'starter') !== profile.active) return { status: 409 }
-      const condition = row.condition
-      const tierMax = maxUsesForTier(row.hero.tier)
-      if (
-        (condition.repairingRounds ?? 0) > 0 ||
-        (Number.isFinite(tierMax) && (condition.spent ?? 0) >= tierMax)
-      ) {
-        return { status: 409 }
-      }
-      if ((input.generation ?? 1) !== condition.generation) return { status: 409 }
-      draft = readDraft(input, row.hero)
-      const savedProfile = withCard(profile, draft, condition)
-      await storage.setProfile(key, savedProfile)
-
       const round = state.round
+      const seated = round.phase === 'REWARD' ? null : round.slots.find(s => s.profile === key)
+      const queued = state.waitlist.find(s => s.profile === key)
+      if (raidUnit43(seated?.draft.hero) || raidUnit43(queued?.draft.hero)) {
+        return { status: 409, body: { error: 'Joukkokortti on jo ilmoitettu raidiin.' } }
+      }
+      const profile = await getProfile(key)
+      let savedProfile = profile
+      let draft, condition
+      const ticket = input[unitTicket43]
+      if (ticket) {
+        if (ticket.owner !== key || actorProfile !== key) return { status: 403 }
+        if (round.phase !== 'PLAY_CARD' || !regularRaid43(round) || seated || queued) {
+          return { status: 409, body: { error: 'Tarvitset vapaan paikan tavallisessa bossiraidissa.' } }
+        }
+        const name = input.player || profile.player || selected(profile)?.draft.player || ticket.hero.name
+        draft = { ...starterDraft, player: String(name).trim().slice(0, 25), hero: ticket.hero }
+        condition = { ...freshCondition }
+      } else {
+        draft = readDraft(input)
+        if (!draft) return { status: 400 }
+        const row = selected(profile)
+        if (!row || (draft.hero?.id ?? 'starter') !== profile.active) return { status: 409 }
+        condition = row.condition
+        const tierMax = maxUsesForTier(row.hero.tier)
+        if (
+          (condition.repairingRounds ?? 0) > 0 ||
+          (Number.isFinite(tierMax) && (condition.spent ?? 0) >= tierMax)
+        ) {
+          return { status: 409 }
+        }
+        if ((input.generation ?? 1) !== condition.generation) return { status: 409 }
+        draft = readDraft(input, row.hero)
+        savedProfile = withCard(profile, draft, condition)
+        await storage.setProfile(key, savedProfile)
+      }
       const rules = round.phase === 'PLAY_CARD' ? round.catalogRules ?? defaultCatalogRules : catalogRules
       const view = conditionOf(draft, condition, rules)
       const entry = {
@@ -5955,8 +6057,7 @@ export function createWorkshopEngine({
       state = await saveTable(
         {
           ...state,
-          draft,
-          condition,
+          ...(ticket ? {} : { draft, condition }),
           round: {
             ...round,
             bossMaxHp,

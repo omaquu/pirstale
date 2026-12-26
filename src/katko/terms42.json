@@ -1,0 +1,31 @@
+{
+  "days": 90,
+  "mealHours": 6,
+  "careBonus": 10,
+  "shortfall": 25,
+  "rentPerDay": 12,
+  "chestHours": 6,
+  "battleChance": 0.6,
+  "beastShare": 0.7,
+  "pulls": 3,
+  "soldierWeights": {
+    "Common": 15,
+    "Uncommon": 10,
+    "Rare": 6,
+    "Epic": 3,
+    "Legendary": 2,
+    "Unique": 1
+  },
+  "tierHours": [
+    0,
+    0,
+    0,
+    24,
+    96,
+    720
+  ],
+  "packKinds": [
+    "Beast",
+    "Soldier"
+  ]
+}

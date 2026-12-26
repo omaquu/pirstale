@@ -1,0 +1,143 @@
+// Town only. The client previews commands, never edits a formation locally.
+import {cards} from './combat.mjs';
+import {armyLimit,fieldSize,trained,waiting} from './recruit.mjs';
+import {reserve42} from './roster42.mjs';
+import {plan43} from './muster43.mjs';
+import {gold,mint} from './ink35.mjs';
+import {deckPlan41,deckHeight41,slotHit43} from './deck41.mjs';
+import {table41,hand41} from './table41.mjs';
+import {over,bind} from './table42.mjs';
+export const formationHeight40 = deckHeight41;
+const clamp=(v,l,h)=>Math.max(l,Math.min(v,h));
+const inside=(x,y,r)=>x>=r.x&&x<r.x+r.w&&y>=r.y&&y<r.y+r.h;
+function roster(g){
+  const post=g.posts42?.find(p=>p.scout===g.leader);
+  const groups=[post,g].map(h=>(h?.army??[]).map(id=>({id,n:h.troops42?.[id]??(post?0:fieldSize(g,id)),rune:h.runes?.[id]})).filter(p=>p.n>0));
+  const reserve=[];
+  let home=0,queue=0;
+  for(let id=0;id<cards.length;id++){
+    const n=g.realm42?reserve42(g,id):trained(g,id)-(g.army.includes(id)?fieldSize(g,id):0);
+    queue+=waiting(g,id);
+    if(n>0){reserve.push({id,n});home+=n}
+  }
+  return {post,castleId:post?.id,groups,reserve,home,queue};
+}
+function target(v,open,x,y){
+  if(inside(x,y,v.reserve)||open&&inside(x,y,v.reserveArea))return {to:-1,index:0};
+  for(const [to,row] of v.rows.entries()){
+    const index=row.slots.findIndex((_,i)=>inside(x,y,slotHit43(row,i)));
+    if(index>=0)return {to,index};
+  }
+}
+function proposal(s,data,dest){
+  if(!data||!dest)return;
+  const {id,from,castleId}=data,{to,index}=dest;
+  if(from===to&&(from===-1||index===data.i))return;
+  const a=[from,to,id,index];
+  if(s.g.realm42)return {...plan43(s.g,a,castleId),a};
+  // Pre-castle saves still issue their original expedition-only order.
+  if(!to||!from)return {error:'Tämä tallennus ei tue linnan joukkoja.'};
+  const ids=s.g.army.filter(i=>i!==id&&fieldSize(s.g,i));
+  if(to===1)ids.splice(index,Number(ids.length===armyLimit),id);
+  if(!ids.length)return {error:'Jätä vähintään yksi ryhmä retkelle.'};
+  return {ids,label:to<0?'Siirrä reserviin':'Siirrä retkelle'};
+}
+function commit(s,data,dest){
+  const plan=proposal(s,data,dest);
+  s.exchange40=null;s.notice40=null;s.overCard41=null;
+  if(plan?.error){s.notice40={msg:plan.error,until:performance.now()+2400};return}
+  if(plan?.ids)return s.send('formation40',plan.ids);
+  if(plan?.label)return s.send('transfer43',plan.a,data.castleId);
+}
+export function drop40(s,x,y){
+  if(!s.drag40||s.fold40||s.map||s.m||s.g.battle||!s.deck43)return;
+  return commit(s,s.drag40.data,target(s.deck43,s.reserveOpen43,x,y));
+}
+function hint(u,label,ok,cx,y){
+  const width=Math.min(u.W-8,Math.max(145,label.length*7+27));
+  const a=clamp(cx-width/2,4,u.W-width-4);
+  u.plate(a,y,width,29,ok?2:0);
+  u.txt(label,a+width/2,y+14,13,ok?mint:gold,'center',width-16);
+}
+function ghost(s,u,plan){
+  const {data,x,y,startX,startY}=s.drag40,{c}=u;
+  // Frozen at pointerdown, including a partially lifted print. Only clamp the hint.
+  const p=data.print,w=p.w,h=w*720/512,cx=p.x+x-startX,cy=p.y+y-startY;
+  c.save();c.translate(cx,cy);c.rotate(p.angle);c.globalAlpha=.88;
+  u.face(data.id,false,-w/2,-h/2,w,null);c.restore();
+  const edge=(Math.abs(Math.cos(p.angle))*h+Math.abs(Math.sin(p.angle))*w)/2;
+  hint(u,plan?.label||plan?.error||'Peru siirto',!!plan?.label,cx,clamp(cy-edge>=36?cy-edge-34:cy+edge+5,2,u.H-31));
+}
+function slot(s,u,table,list,from,i,r,unit){
+  const {castleId}=list,zone=from<0?'Reservi':from?'Retki':'Linna';
+  const dest={to:from,index:from<0?0:i};
+  const data=unit?{from,id:unit.id,i,castleId,deployed:from===1}:null;
+  const name=unit&&cards[unit.id].name;
+  const title=name?`${zone} · ${name} · ${unit.n}`:from<0?'Koulutus '+(i+1):`${zone} · Vapaa paikka ${i+1}`;
+  const detail=()=>{s.exchange40=null;s.open('card',unit.id)};
+  const use=()=>{
+    const source=s.exchange40;
+    if(source&&(from>=0||source.from>=0))return commit(s,source,dest);
+    s.notice40=null;
+    if(data){s.exchange40=source?.id===data.id?null:data;return}
+    s.exchange40=null;
+    if(from<0||!list.home)return s.open('train41');
+    s.cityLog40=false;s.reserveOpen43=true;s.focus=-1;
+  };
+  const bounds=from<0?r:slotHit43(s.deck43.rows[from],i);
+  bind(u,bounds,title,use);
+  const hit=s.areas.at(-1);
+  if(data)hit.drag40=data;
+  const active=s.drag40?.data??s.exchange40;
+  const selected=!!unit&&active?.from===from&&active.id===unit.id;
+  table.prints.push({...unit,empty:!unit,r,from,i,selected,use,detail,title,drag:data,
+    key:from+'-'+(unit?.id??'empty'+i),hot:over(s,bounds),hit});
+}
+export function formation40(s,u){
+  const {W,H,c}=u,v=deckPlan41(W,H,!!s.fold40);
+  s.hover37=null;s.cardLifts41=[];s.lifting41=false;s.raisedHit41=null;
+  if(s.fold40||s.m||s.drag40)s.overCard41=null;
+  if(s.drawerWasOpen43&&!s.reserveOpen43)s.exchange40=null;
+  s.drawerWasOpen43=!!s.reserveOpen43;
+  if(s.fold40||s.m){s.exchange40=null;s.reserveOpen43=false}
+  if(s.my>=v.y||s.drag40||s.reserveOpen43&&over(s,v.drawer))s.tip='';
+  u.hit(0,v.y,W,v.h,'',()=>{s.exchange40=null;s.reserveOpen43=false});
+  if(s.fold40){
+    s.rows40=s.deck43=null;s.lift41?.clear();
+    c.save();table41(s,u,v);c.restore();return;
+  }
+  s.deck43=v;s.rows40=v.rows;
+  const list=roster(s.g),pages=Math.max(1,Math.ceil(list.reserve.length/armyLimit));
+  const page=s.reserve40=clamp(s.reserve40||0,0,pages-1);
+  const selected=s.exchange40;
+  if(selected){
+    const group=selected.from<0?s.reserveOpen43&&list.reserve:list.groups[selected.from];
+    if(selected.castleId!==list.castleId||!group||!group.some(p=>p.id===selected.id))s.exchange40=null;
+  }
+  c.save();
+  const table=table41(s,u,v,list,page,pages);
+  for(const [j,row] of v.rows.entries())for(const [i,r] of row.slots.entries())slot(s,u,table,list,j,i,r,list.groups[j][i]);
+  if(s.reserveOpen43){
+    for(const [i,r] of v.reserveSlots.entries())slot(s,u,table,list,-1,i,r,list.reserve[page*armyLimit+i]);
+  }
+  const {x,y,data}=s.drag40??{x:s.mx,y:s.my,data:s.exchange40};
+  // The button toggles the drawer on click; only a deliberate drop there returns a stack.
+  const dest=!s.drag40&&over(s,v.reserve)?null:target(v,s.reserveOpen43,x,y);
+  const plan=proposal(s,data,dest);
+  hand41(s,u,v,table);
+  if(dest&&plan){
+    const r=dest.to<0?(inside(x,y,v.reserve)?v.reserve:v.reserveArea):v.rows[dest.to].slots[dest.index];
+    c.strokeStyle=plan.error?'#ff8b67':mint;c.lineWidth=2;c.strokeRect(r.x+1,r.y+1,r.w-2,r.h-2);
+  }
+  if(s.drag40)ghost(s,u,plan);
+  else if(!s.m){
+    const note=s.notice40?.until>performance.now()?s.notice40.msg:null;
+    const label=note||(data&&(plan?.label||plan?.error||'Valitse kohde · peru napauttamalla uudelleen'));
+    if(label){
+      const side=s.reserveOpen43&&v.sideNote;
+      const width=side?v.drawer.x:W;
+      hint(side?{...u,W:width}:u,label,!note&&!plan?.error,width/2,Math.max(2,(s.reserveOpen43&&!side?v.drawer.y:v.y)-33));
+    }
+  }
+  c.restore();
+}

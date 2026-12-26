@@ -99,9 +99,10 @@ test('Mirella exclusive 5-piece set has >= Rare tiers, 1 Legendary, 1 Unique, an
   }
 })
 
-test('daily quest burns delivered cards permanently (not added to Mirella resale stock), grants reward, and prevents double-claim', async () => {
+test('daily quest burns delivered cards permanently (not added to Mirella resale stock), grants reward, and prevents double-claim', async t => {
   const key = crypto.randomUUID()
   const now = Date.UTC(2026, 11, 25, 12, 0, 0)
+  t.mock.method(Date, 'now', () => now)
   const preview = buildMirellaQuests(key, now, {}, {})
   assert.equal(preview.daily.claimed, false)
   assert.equal(preview.daily.canClaim, false)
@@ -278,9 +279,10 @@ test('Mirella Unique crown grants extra 15% discount in Mirella shop ONLY when e
   assert.equal(buyCard.status, 200)
 })
 
-test('monthly quest burns delivered cards permanently, grants reward, and prevents double-claim within same month', async () => {
+test('monthly quest burns delivered cards permanently, grants reward, and prevents double-claim within same month', async t => {
   const key = crypto.randomUUID()
   const now = Date.UTC(2026, 11, 25, 12, 0, 0)
+  t.mock.method(Date, 'now', () => now)
   const preview = buildMirellaQuests(key, now, {}, {})
   assert.ok(preview.monthly)
   assert.equal(preview.monthly.slot, 'monthly')

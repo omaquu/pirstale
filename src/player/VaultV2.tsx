@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { UnitRoster43 } from './UnitRoster43'
 import { packArt } from '../cards/artUrls'
+import { KatkoPackOpening, type KatkoPackKind } from '../viewer/PackKatko43'
+import { ownedKatkoPacks, useKatkoPacks } from './katkoPacks'
 import { assembleCard, elements, type AwakenedGearCard, type PracticeTable } from '../cards/card'
 import { allConsumables, cardStats, heroPowerScore, heroUpgradeLevel, itemHiddenStatSpec, itemPerkText, itemTier, maxGearSlotsForTier, slotLabels, slots, starterDraft } from '../cards/equipment.mjs'
 import { heroAffinityOf, heroRoles, tiers } from '../cards/heroes.mjs'
@@ -68,7 +71,8 @@ type OwnedPackEntry = {
   artId: string
   name: string
   subtitle: string
-  kind: 'booster' | 'hero'
+  kind: 'booster' | 'hero' | KatkoPackKind
+  cover?: string
   count: number
   color?: string
 }
@@ -175,6 +179,7 @@ export default function VaultV2({
   const [workshopTray, setWorkshopTray] = useState<WorkshopTray>(() => loadWorkshopTray(save.profile))
   const [showcasePickerOpen, setShowcasePickerOpen] = useState(false)
   const [showcasePickerTab, setShowcasePickerTab] = useState<VaultTab>('heroes')
+  const katko = useKatkoPacks()
   const [openTarget, setOpenTarget] = useState<OwnedPackEntry | null>(null)
   const [opening, setOpening] = useState(false)
   const [notice, setNotice] = useState('')
@@ -586,6 +591,7 @@ export default function VaultV2({
       const freeTheme = availableHeroPacks(table?.rules?.catalog)[0]
       if (freeTheme) out.push({ key: 'voucher', packId: freeTheme.id, artId: freeTheme.id, name: 'Hahmopaketti', subtitle: `Avaa ${freeTheme.name}-teemapakka`, kind: 'hero', count: table!.characterPacks!, color: freeTheme.color })
     }
+    out.push(...ownedKatkoPacks(katko.account))
     const q = search.trim().toLowerCase()
     const filtered = q ? out.filter((p) => p.name.toLowerCase().includes(q) || p.subtitle.toLowerCase().includes(q)) : out
     if (sortBy === 'newest') {
@@ -601,7 +607,7 @@ export default function VaultV2({
       filtered.sort((a, b) => b.name.localeCompare(a.name, 'fi'))
     }
     return filtered
-  }, [table?.heroPackInventory, table?.packs, table?.characterPacks, table?.rules?.catalog, search, sortBy, newPackSet])
+  }, [katko.account, table?.heroPackInventory, table?.packs, table?.characterPacks, table?.rules?.catalog, search, sortBy, newPackSet])
 
   const totalPacks = ownedPacks.reduce((s, p) => s + p.count, 0)
   const totalGearCount = gearList.reduce((s, item) => s + countGear(item.id), 0) + awakenedGearList.length
@@ -723,7 +729,7 @@ export default function VaultV2({
               >
                 <span className="v2-vault-stack-count">×{pack.count}</span>
                 <div className="v2-vault-pedestal-card is-pack-card v2-parallax-card">
-                  <img className="v2-vault-pedestal-pack-img" src={packArt(pack.artId)} alt={pack.name} />
+                  <img className="v2-vault-pedestal-pack-img" src={pack.cover ?? packArt(pack.artId)} alt={pack.name} />
                   <span className="v2-parallax-glare" aria-hidden="true" />
                 </div>
                 <div className="v2-vault-pedestal-stand" aria-hidden="true" />
@@ -924,6 +930,7 @@ export default function VaultV2({
             </button>
           </div>
 
+          {katko.account?.freeUnits && <UnitRoster43 free={katko.account.freeUnits} />}
           <div className="v2-vault-dock-right">
             <input
               type="search"
@@ -1430,7 +1437,7 @@ export default function VaultV2({
                           onClick={() => setOpenTarget(entry)}
                         >
                           <div className="v2-vault-rack-card is-pack-rack v2-parallax-card">
-                            <img className="v2-vault-pedestal-pack-img" src={packArt(entry.artId)} alt={entry.name} />
+                            <img className="v2-vault-pedestal-pack-img" src={entry.cover ?? packArt(entry.artId)} alt={entry.name} />
                             <span className="v2-parallax-glare" aria-hidden="true" />
                           </div>
                         </button>
@@ -1491,7 +1498,7 @@ export default function VaultV2({
                     <div key={entry.key} className={`v2-vault-pack-card ${isNew ? 'is-new-card' : ''}`}>
                       {isNew && <span className="v2-vault-new-badge">✦ UUSI</span>}
                       <span className="v2-vault-pack-count">×{entry.count}</span>
-                      <img src={packArt(entry.artId)} alt={entry.name} onClick={() => { if (!opening && connected) setOpenTarget(entry) }} />
+                      <img src={entry.cover ?? packArt(entry.artId)} alt={entry.name} onClick={() => { if (!opening && connected) setOpenTarget(entry) }} />
                       <strong>{entry.name}</strong>
                       <small>{entry.subtitle}</small>
                       <div className="v2-vault-pack-btns">
@@ -1819,7 +1826,7 @@ export default function VaultV2({
                   >
                     {selected && <span className="v2-vault-pick-check">✓ Vitriinissä</span>}
                     <div className="v2-vault-pick-face is-pack-face">
-                      <img className="v2-vault-pedestal-pack-img" src={packArt(pack.artId)} alt={pack.name} />
+                      <img className="v2-vault-pedestal-pack-img" src={pack.cover ?? packArt(pack.artId)} alt={pack.name} />
                     </div>
                     <span className="v2-vault-brass-name">{pack.name} (×{pack.count})</span>
                   </button>
@@ -1830,7 +1837,14 @@ export default function VaultV2({
         </div>
       )}
 
-      {openTarget && (
+      {openTarget && (openTarget.kind === 'Beast' || openTarget.kind === 'Soldier' ? (
+        <KatkoPackOpening
+          kind={openTarget.kind}
+          remainingCount={katko.account?.packs[openTarget.kind] ?? 0}
+          onOpen={kind => connected ? katko.open(kind) : Promise.reject(new Error('Ei yhteyttä.'))}
+          onClose={() => setOpenTarget(null)}
+        />
+      ) : (
         <PackOpeningModal
           packId={openTarget.artId}
           name={openTarget.name}
@@ -1839,7 +1853,7 @@ export default function VaultV2({
           onClose={() => { if (!opening) setOpenTarget(null) }}
           onCollect={() => setOpenTarget(null)}
         />
-      )}
+      ))}
     </div>
   )
 }

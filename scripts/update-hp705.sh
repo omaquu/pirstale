@@ -57,11 +57,18 @@ elif command -v git >/dev/null 2>&1 && git rev-parse HEAD >/dev/null 2>&1; then
 fi
 chown -R root:root "$stage"
 chmod -R u=rwX,go=rX "$stage"
-(cd "$stage" && "$NODE_BIN" --test server/launch-packs.test.mjs server/hourly-drop.test.mjs server/drop-host.test.mjs server/sqlite-d1.test.mjs server/server-update.test.mjs)
+(cd "$stage" && "$NODE_BIN" --test server/launch-packs.test.mjs server/hourly-drop.test.mjs server/drop-host.test.mjs server/sqlite-d1.test.mjs server/server-update.test.mjs server/katko43.test.mjs server/unitRaid43.test.mjs)
 rollback() {
   trap - ERR INT TERM
   if [[ -d $prev ]]; then
     systemctl stop "$unit" || true
+    # Never restart an older, lock-blind writer after Kätkö has been enabled.
+    if [[ ! -f $prev/server/katko43/adapter.mjs && -f $app/server/katko43/migrate.mjs ]]; then
+      if ! runuser -u pirstale-api -- "$NODE_BIN" "$app/server/katko43/migrate.mjs" "$db" --require-legacy; then
+        printf 'Manual compatible rollback required. Service stopped. Backup: %s\n' "$safe" >&2
+        exit 1
+      fi
+    fi
     if [[ -d $app ]]; then mv "$app" "$stage.failed"; fi
     mv "$prev" "$app"
   fi
@@ -74,12 +81,13 @@ systemctl stop "$unit"
 "$NODE_BIN" scripts/hosted-backup.mjs "$db" "$safe/preview.sqlite"
 # Claim logic reads player_bans; add the table only when the live DB is still on 0004.
 runuser -u pirstale-api -- "$NODE_BIN" "$stage/scripts/ensure-player-bans.mjs" "$db" "$stage/migrations/0005_player_bans.sql"
-# Strip legacy non-Usvavala hero cards, starter Nyx/Lilith and unreleased packs from existing profiles.
-runuser -u pirstale-api -- "$NODE_BIN" "$stage/scripts/cleanup-non-usvavala.mjs" "$db"
+# Add the Kätkö tables without changing any player's inventory or jobs.
+runuser -u pirstale-api -- "$NODE_BIN" "$stage/server/katko43/migrate.mjs" "$db"
 mv "$app" "$prev"
 mv "$stage" "$app"
 systemctl start "$unit"
 curl -fsS --retry 8 --retry-connrefused --retry-delay 1 --max-time 5 http://127.0.0.1:8788/api/drops -o /dev/null
+curl -fsS --max-time 5 http://127.0.0.1:8788/api/katko43/status -o /dev/null
 for provider in twitch kick; do
   curl -fsS --max-time 5 "http://127.0.0.1:8788/api/auth/player?provider=$provider" -o /dev/null
 done

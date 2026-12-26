@@ -1,4 +1,5 @@
 import { heroLoreOf, heroPortraitFile, heroUltimateOf, tiers, starterHero } from './heroes.mjs'
+import { portraitFile, raidUnit, units } from '../katko-actors/units.mjs'
 import { heroRarityPerk, rarityPerkText } from './rarityPerks.mjs'
 import type { normalizeCatalogRules } from './catalogRules.mjs'
 import type { readGameRules } from './gameRules.mjs'
@@ -63,6 +64,8 @@ export type ChestDrop = {
 }
 
 export type CombatReportEntry = {
+  katkoUnit?: number
+  unitSkill?: string
   slotId: string
   profile?: string
   name: string
@@ -97,6 +100,8 @@ export type RoundSlot = {
 }
 
 export type BattleEvent = {
+  katkoUnit?: number
+  unitSkill?: string
   id: string
   atMs: number
   kind:
@@ -306,6 +311,7 @@ export type AttachedCardSlotInfo = {
 }
 
 export type Card = {
+  katkoUnit?: number
   tint:string
   tierId:string
   tierLabel:string
@@ -350,9 +356,11 @@ export const elements: Record<string, Card['element']> = {
 export function assembleCard(draft: Draft, condition = freshCondition, rules?: ReturnType<typeof normalizeCatalogRules>): Card {
   draft = enforceDraftLimits(draft)
   const hero = draft.hero ?? starterHero
-  const portraitFile = heroPortraitFile(hero.name)
+  const id = raidUnit(hero)
+  const unit = id === null ? undefined : units[id]
+  const portrait = id === null ? `${artPath}/${heroPortraitFile(hero.name)}` : `${import.meta.env.BASE_URL}katko43/art/${portraitFile(id)}`
   const weapon = weapons.find((item) => item.id === draft.weapon)
-  const art = { tail:'', wings: '', clothing: '', ears: '', glasses: '', portrait: `${artPath}/${portraitFile}`,
+  const art = { tail:'', wings: '', clothing: '', ears: '', glasses: '', portrait,
     weapon: `${artPath}/${weapon?.image ?? 'empty'}.png` }
   for (const slot of slots) {
     const item = equipment[slot].find((item) => item.id === draft.parts[slot])
@@ -363,8 +371,8 @@ export function assembleCard(draft: Draft, condition = freshCondition, rules?: R
   const grade = cardGrade(draft)
   const heroTier = hero.tier ?? 0
   const upgradeLevel = heroUpgradeLevel(hero)
-  const maxGearSlots = maxGearSlotsForTier(hero)
-  const hasUltimate = hasUltimateForTier(heroTier)
+  const maxGearSlots = unit ? 0 : maxGearSlotsForTier(hero)
+  const hasUltimate = !unit && hasUltimateForTier(heroTier)
   const tier = tiers[grade === 'unique' ? 5 : grade === 'legendary' ? 4 : heroTier] ?? tiers[0]
   const slotColors = [
     draft.weapon ? itemTier(draft.weapon).color : null,
@@ -437,7 +445,8 @@ export function assembleCard(draft: Draft, condition = freshCondition, rules?: R
   const ultDef = heroUltimateOf(hero.name)
   const rankPerks = rarityPerkText(heroRarityPerk(heroTier))
   return {
-    name: hero.name,
+    ...(id === null ? {} : { katkoUnit: id }),
+    name: unit?.name ?? hero.name,
     upgradeLevel,
     wearId: hero.id || hero.name,
     tint: tier.color,
@@ -454,9 +463,9 @@ export function assembleCard(draft: Draft, condition = freshCondition, rules?: R
     hasUltimate,
     ultimateName: hasUltimate ? ultDef.name : '',
     ultimateSummary: hasUltimate ? ultDef.summary : 'Ei Ultimatea (vaatii Epic+)',
-    heroPerks: [...rankPerks.bonuses, ...rankPerks.drawbacks],
-    lore: heroLoreOf(hero),
-    element: elements[stats.element],
+    heroPerks: unit ? [unit.series] : [...rankPerks.bonuses, ...rankPerks.drawbacks],
+    lore: unit?.lore ?? heroLoreOf(hero),
+    element: unit ? { ...elements[stats.element], label: unit.element } : elements[stats.element],
     art,
   }
 }

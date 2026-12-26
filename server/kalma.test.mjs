@@ -43,26 +43,40 @@ test('each surviving marked player takes one skull hit per later cast', () => {
   const events = encounter(12000, 3, 5)
   const summon = events.findIndex(ev => ev.kalmaMove === 'skulls')
   assert.ok(summon >= 0)
+  const hp = new Map([['hero-0', 5], ['hero-1', 600], ['hero-2', 600]])
+  assert.deepEqual(events[summon].kalmaSkullTargets, [...hp.keys()])
   const later = events.slice(summon + 1)
-  const casts = later.filter(ev => ev.kind === 'charge' || ev.kind === 'kalma_move')
+  const casts = later.flatMap((ev, i) => ev.kind === 'charge' || ev.kind === 'kalma_move' ? [i] : [])
+  assert.equal(casts[0], 0)
+  assert.ok(later.some(ev => ev.kind === 'kalma_move'))
+  for (const [i, start] of casts.entries()) {
+    assert.ok([...hp.values()].some(value => value > 0), 'no casts after a wipe')
+    const turn = later.slice(start, casts[i + 1])
+    const nextCast = later[casts[i + 1]]
+    const hits = turn.filter(ev => ev.kind === 'kalma_skull_hit')
+    // Scratch or vortex resolves before the skulls and can kill even the last target.
+    let after = turn[0].atMs
+    for (const hit of turn.filter(ev => ev.kind === 'kalma_hit')) {
+      hp.set(hit.targetId, Math.max(0, hp.get(hit.targetId) - hit.damage))
+      assert.equal(hit.slotHp, hp.get(hit.targetId))
+      after = hit.atMs
+    }
+    const targets = [...hp.keys()].filter(id => hp.get(id) > 0)
+    assert.deepEqual(hits.map(hit => hit.targetId), targets, `cast at ${turn[0].atMs} ms`)
+    for (const hit of hits) {
+      assert.ok(hit.atMs > after && (!nextCast || hit.atMs < nextCast.atMs))
+      assert.equal(hit.atMs, hits[0].atMs)
+      assert.deepEqual(hit.kalmaSkullTargets, targets)
+      const remaining = hp.get(hit.targetId)
+      assert.equal(hit.damage, Math.min(5, remaining))
+      hp.set(hit.targetId, remaining - hit.damage)
+      assert.equal(hit.slotHp, hp.get(hit.targetId))
+    }
+  }
   const strikes = later.filter(ev => ev.kind === 'kalma_skull_hit')
-  const byTime = new Map()
-  for (const hit of strikes) {
-    const group = byTime.get(hit.atMs) ?? []
-    group.push(hit)
-    byTime.set(hit.atMs, group)
-  }
-  assert.equal(byTime.size, casts.length)
-  for(const hits of byTime.values()) {
-    assert.equal(new Set(hits.map(hit=>hit.targetId)).size, hits.length)
-    assert.deepEqual(hits.map(hit=>hit.targetId),hits[0].kalmaSkullTargets)
-  }
-  assert.equal(byTime.values().next().value.length,3)
   assert.equal(strikes[0].targetId, 'hero-0')
   assert.equal(strikes[0].slotHp, 0)
   assert.ok(strikes.slice(1).every(ev => ev.targetId !== 'hero-0'))
-  assert.ok(strikes.every(ev => ev.slotHp > 0 ? ev.damage === 5 : ev.damage >= 1 && ev.damage <= 5))
-  assert.ok(strikes.at(-1).atMs > later.findLast(ev => ev.kind === 'kalma_move').atMs)
 })
 
 test('four orbiting skulls spread over a full formation and one over a solo player', () => {

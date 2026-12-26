@@ -21,7 +21,7 @@ export function usesPlayerGaussian(_slot: ActorSlot) {
   return hasPlayerBase
 }
 
-function StunBirdsHalo({ position, height, reducedMotion }: { position: [number, number, number]; height: number; reducedMotion: boolean }) {
+export function StunBirdsHalo({ position, height, reducedMotion }: { position: [number, number, number]; height: number; reducedMotion: boolean }) {
   const haloRef = useRef<Group>(null)
   const wingRefs = useRef<(Group | null)[]>([])
   useFrame(({ clock }) => {

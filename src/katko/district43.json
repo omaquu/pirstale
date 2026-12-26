@@ -1,0 +1,40 @@
+{
+  "shield": 5,
+  "tiers": {
+    "2": {
+      "hours": 2,
+      "cost": {
+        "ore": 10,
+        "ingots": 5,
+        "crystal": 1
+      }
+    },
+    "3": {
+      "hours": 6,
+      "cost": {
+        "ore": 20,
+        "ingots": 10,
+        "crystal": 3,
+        "shards": 10
+      }
+    },
+    "4": {
+      "hours": 12,
+      "cost": {
+        "ore": 40,
+        "ingots": 20,
+        "crystal": 6,
+        "shards": 20
+      }
+    },
+    "5": {
+      "hours": 24,
+      "cost": {
+        "ore": 75,
+        "ingots": 35,
+        "crystal": 12,
+        "shards": 40
+      }
+    }
+  }
+}

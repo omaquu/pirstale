@@ -73,6 +73,7 @@ const streamDemo = import.meta.env.VITE_STREAM_DEMO === '1'
 const availableTab = (name:string) => (!streamDemo || ['battle','hideout','workshop','inventory','binder','shop','log','wiki'].includes(name)) && (name !== 'workshop' || !isTwitchExtension())
 const GameWiki = lazy(() => import('./GameWiki'))
 const PlayerAvatarEditor = lazy(() => import('./PlayerAvatarEditor'))
+const Katko43 = lazy(() => import('./Katko43'))
 const HideoutRoom = lazy(() => import('./HideoutRoom'))
 const CardBinder = lazy(() => import('./CardBinder'))
 const ActivityLog = lazy(() => import('./ActivityLog'))
@@ -603,11 +604,11 @@ export default function PlayerHub() {
   const nonBattleRoomContent = tab !== 'battle' ? (
     <div className="lobby-room" data-hideout={tab === 'hideout' ? '1' : undefined} key={tab}>
       {tab === 'hideout' && <Suspense fallback={<p role="status">Avataan Usvakätköä…</p>}>
-        <HideoutRoom
+        <Katko43 key={save.profile}><HideoutRoom
           profileId={save.profile}
           state={state}
           onStateChange={(next) => setState((prev) => ({ ...(prev ?? {}), ...next, requestedProfile: save.profile } as PlayerState))}
-        />
+        /></Katko43>
       </Suspense>}
       {tab === 'workshop' && <Suspense fallback={<p role="status">Avataan korttipajaa.</p>}>
         {useV2Ui ? (

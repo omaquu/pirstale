@@ -1,4 +1,5 @@
 import { starterHero, heroBonuses, roleSynergyBonus, tiers } from './heroes.mjs'
+import { raidUnit43, unitStats43 } from './unitRaid43.mjs'
 import { fixedHero } from './usvavala.mjs'
 import { catalogCardFields, catalogCardRule, getCatalogRules, heroCatalogId } from './catalogRules.mjs'
 import { readAppearance } from './appearance.mjs'
@@ -709,7 +710,7 @@ export const freshCondition = { generation: 1, wounds: 0, spent: 0, fallen: fals
 export function conditionOf(draft, condition = freshCondition, rules = getCatalogRules()) {
   const maximum = cardStats(draft, rules).vitality
   const hp = condition.fallen ? 0 : Math.max(1, maximum - (condition.wounds ?? 0))
-  const tierMax = maxUsesForTier(draft?.hero?.tier ?? 0)
+  const tierMax = raidUnit43(draft?.hero) ? Infinity : maxUsesForTier(draft?.hero?.tier ?? 0)
   const infinite = !Number.isFinite(tierMax)
   const spent = infinite ? 0 : Math.max(0, Math.min(tierMax, condition.spent ?? 0))
   return {
@@ -727,6 +728,8 @@ export function conditionOf(draft, condition = freshCondition, rules = getCatalo
 
 /** @param {Draft} draft */
 export function cardStats(draft, rules = getCatalogRules()) {
+  const unit = raidUnit43(draft.hero)
+  if (unit) return unitStats43(unit)
   draft = enforceDraftLimits(draft)
   const weapon = weapons.find((item) => item.id === draft.weapon)
   const affinity = new Map(weapon ? [[weapon.element, 2]] : [])

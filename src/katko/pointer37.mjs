@@ -1,0 +1,3 @@
+// Hotspot lies at the crossing. System cursor remains available if SVG cursors are unsupported.
+export const swords = `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<defs><g id="blade" stroke="#241328" stroke-width="1.6" stroke-linejoin="round"><path fill="#ffb43c" d="M3 27l5-6 3 3-6 6-3-1z"/><path fill="#f8fbff" d="M8 20L24 4l6-2-2 7-16 15z"/><path stroke="#83a0be" d="M11 21L26 6"/><path fill="#ffcd69" d="M3 18l3-2 10 10-2 3z"/></g></defs><use href="#blade"/><use href="#blade" transform="translate(32 0) scale(-1 1)"/></svg>`)}") 16 16, crosshair`;

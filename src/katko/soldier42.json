@@ -1,0 +1,100 @@
+[
+  {
+    "id": 27,
+    "kind": "Soldier",
+    "name": "Vartijatar",
+    "tier": "Common",
+    "series": "Usvalinnan kaarti",
+    "hp": 15,
+    "atk": 3,
+    "step": 3,
+    "range": 1,
+    "cap": 12,
+    "w": 0,
+    "initial": 0,
+    "enemy": 1,
+    "skill": "Portinviilto",
+    "ops": [
+      [
+        "hit",
+        1
+      ]
+    ],
+    "brief": "Sivaltaa viereistä vihollista miekalla.",
+    "text": "Sivaltaa viereistä vihollista miekalla.",
+    "lore": "Portin alimpaan saranaan on sidottu punainen nauha. Vartijatar solmi sen siihen, kun hänen tyttärensä ylsi ensi kertaa salpaan.",
+    "element": "Rauta",
+    "motion": "sword",
+    "fx": "#ff906c",
+    "scale": 0.48,
+    "moveMode": "walk",
+    "style": "close",
+    "class": "Kilpivartija"
+  },
+  {
+    "id": 28,
+    "kind": "Soldier",
+    "name": "Varsijousimies",
+    "tier": "Rare",
+    "series": "Usvalinnan kaarti",
+    "hp": 11,
+    "atk": 7,
+    "step": 2,
+    "range": 6,
+    "cap": 6,
+    "w": 0,
+    "initial": 0,
+    "enemy": 1,
+    "skill": "Rautavasama",
+    "ops": [
+      [
+        "hit",
+        1
+      ]
+    ],
+    "brief": "Ampuu vasaman 2–6 ruudun päähän.",
+    "text": "Ampuu vasaman 2–6 ruudun päähän.",
+    "lore": "Muuriin on hakattu kuusi lovea. Niistä viimeisen kohdalla varsijousimies tietää, ettei tuuli enää ehdi kääntää vasamaa.",
+    "element": "Rauta",
+    "motion": "crossbow",
+    "fx": "#a9dcff",
+    "scale": 0.48,
+    "moveMode": "walk",
+    "style": "bow",
+    "class": "Tarkka-ampuja"
+  },
+  {
+    "id": 29,
+    "kind": "Soldier",
+    "name": "Aamupappi",
+    "tier": "Epic",
+    "series": "Usvalinnan kaarti",
+    "hp": 13,
+    "atk": 0,
+    "step": 3,
+    "range": 5,
+    "cap": 4,
+    "w": 0,
+    "initial": 0,
+    "enemy": 1,
+    "skill": "Aamunsiunaus",
+    "ops": [
+      [
+        "heal",
+        7
+      ]
+    ],
+    "brief": "Hoitaa liittolaista 7 HP. Kaksi hoitokertaa pinolla.",
+    "text": "Hoitaa liittolaista 7 HP. Kaksi hoitokertaa pinolla.",
+    "lore": "Pappi kiertää vuoteet ennen auringonnousua. Kukaan ei ole nähnyt, mistä hän saa ensimmäisen valonsäteen.",
+    "element": "Elämä",
+    "motion": "dawn",
+    "fx": "#ffce72",
+    "scale": 0.48,
+    "moveMode": "walk",
+    "style": "support",
+    "class": "Pappi",
+    "target": "ally",
+    "uses": 2
+  }
+]

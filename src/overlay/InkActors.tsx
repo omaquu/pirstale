@@ -72,6 +72,7 @@ export type TrialKind =
 export type Trial = { kind: TrialKind; at: number; seed: number }
 
 export type ActorSlot = {
+  katkoUnit?: number | null
   id: string
   draft: Draft
   position: [number, number, number]
@@ -1847,7 +1848,7 @@ function SplatStage({
 
   return (
     <>
-      {actors.map((slot, index) => usesPlayerGaussian(slot) ? null : (
+      {actors.map((slot, index) => slot.katkoUnit != null || usesPlayerGaussian(slot) ? null : (
         <PlayerSplatActor
           key={slot.id}
           slot={slot}

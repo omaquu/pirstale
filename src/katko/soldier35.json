@@ -1,0 +1,100 @@
+[
+  {
+    "id": 24,
+    "kind": "Soldier",
+    "name": "Keihäsmies",
+    "tier": "Common",
+    "series": "Usvalinnan kaarti",
+    "hp": 12,
+    "atk": 4,
+    "step": 3,
+    "range": 1,
+    "cap": 12,
+    "w": 0,
+    "initial": 0,
+    "enemy": 1,
+    "skill": "Keihäänpisto",
+    "ops": [
+      [
+        "hit",
+        1
+      ]
+    ],
+    "brief": "Iskee viereistä vihollista keihäällä.",
+    "text": "Iskee viereistä vihollista keihäällä.",
+    "lore": "Vartija painoi keihään perän siltaan. Kun sumu nousi, vain sillan tällä puolella näkyi jalanjälkiä.",
+    "element": "Rauta",
+    "motion": "spear",
+    "fx": "#ffbb67",
+    "scale": 0.48,
+    "moveMode": "walk",
+    "style": "close",
+    "class": "Etuvartija"
+  },
+  {
+    "id": 25,
+    "kind": "Soldier",
+    "name": "Jousimies",
+    "tier": "Uncommon",
+    "series": "Usvalinnan kaarti",
+    "hp": 9,
+    "atk": 5,
+    "step": 3,
+    "range": 5,
+    "cap": 9,
+    "w": 0,
+    "initial": 0,
+    "enemy": 1,
+    "skill": "Sulkasade",
+    "ops": [
+      [
+        "hit",
+        1
+      ]
+    ],
+    "brief": "Ampuu yhden nuolen 2–5 ruudun päähän.",
+    "text": "Ampuu yhden nuolen 2–5 ruudun päähän.",
+    "lore": "Jokaisen nuolen sulkaan on kirjoitettu yhden kyläläisen nimi. Viimeinen nuoli kuuluu ampujalle.",
+    "element": "Metsä",
+    "motion": "archer",
+    "fx": "#9de5a6",
+    "scale": 0.48,
+    "moveMode": "walk",
+    "style": "bow",
+    "class": "Jousiampuja"
+  },
+  {
+    "id": 26,
+    "kind": "Soldier",
+    "name": "Kenttäparantaja",
+    "tier": "Rare",
+    "series": "Usvalinnan kaarti",
+    "hp": 10,
+    "atk": 0,
+    "step": 3,
+    "range": 4,
+    "cap": 6,
+    "w": 0,
+    "initial": 0,
+    "enemy": 1,
+    "skill": "Haavaside",
+    "ops": [
+      [
+        "heal",
+        4
+      ]
+    ],
+    "brief": "Hoitaa liittolaista 4 HP. Kolme hoitokertaa pinolla.",
+    "text": "Hoitaa liittolaista 4 HP. Kolme hoitokertaa pinolla.",
+    "lore": "Parantaja kuulee haavoittuneen hengityksen taistelun läpi. Siksi tornin kellot vaikenevat hänen astuessaan portista.",
+    "element": "Elämä",
+    "motion": "medic",
+    "fx": "#75eaca",
+    "scale": 0.48,
+    "moveMode": "walk",
+    "style": "support",
+    "class": "Parantaja",
+    "target": "ally",
+    "uses": 3
+  }
+]

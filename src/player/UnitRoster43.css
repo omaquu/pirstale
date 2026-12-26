@@ -1,0 +1,8 @@
+.unit-roster43{max-width:min(1100px,94vw);max-height:88dvh;box-sizing:border-box;padding:0 20px;color:#fce8bc;background:#21171b;border:1px solid #c59251;border-radius:12px;overflow:auto}
+.unit-roster43::backdrop{background:#070413df}
+.unit-roster43 :is(header,footer){position:sticky;display:flex;align-items:center;justify-content:space-between;gap:12px;background:#21171b;z-index:2;padding:12px 0;flex-wrap:wrap}
+.unit-roster43 header{top:0}.unit-roster43 footer{bottom:0}.unit-roster43 h2{margin:0;font:700 26px Georgia}
+.unit-roster43 section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(204px,100%),1fr));gap:10px}
+.unit-roster43 button{color:inherit;background:#38282c;border:1px solid #855b39;border-radius:8px;cursor:pointer;padding:10px;font:600 14px system-ui}
+.unit-roster43 button:is(:hover,[aria-pressed=true]),.unit-roster43 footer button{background:#714629;border-color:#ffce77}
+.unit-roster43 button:disabled{opacity:.55}.unit-roster43 section button>span{display:block;max-width:250px;aspect-ratio:512/720;margin:0 auto 7px}

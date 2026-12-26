@@ -5,6 +5,7 @@ import { isAbsolute } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { bossHourMs, normalizeProfile, publicTableState } from './workshop-core.mjs'
 import { maxUsesForTier } from '../src/cards/equipment.mjs'
+import { createKatko43 } from './katko43/adapter.mjs'
 import { createSqliteD1 } from './sqlite-d1.mjs'
 import { corsHeaders, createRaidEngine, MAX_RULES_BODY_BYTES, playerLoginRequest, twitchIdToUuid, verifyTwitchJwt, workshopRequest } from '../worker/workshop-api.ts'
 import { verifySession } from '../worker/player-auth.ts'
@@ -23,10 +24,18 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invali
 // Test for the database before opening SQLite, which otherwise creates an empty one.
 if (!statSync(databasePath).isFile()) throw new Error('The SQLite database path must be a regular file.')
 const database = new DatabaseSync(databasePath, { timeout: 5000 })
-database.exec('PRAGMA journal_mode = WAL')
+database.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys=ON')
 database.prepare('SELECT id FROM table_state LIMIT 0').all()
 
-const env = { ...process.env, DB: createSqliteD1(database) }
+// Keep chat/drop jobs on their original connection. They have synchronous
+// BEGIN/COMMIT sections and must never commit or roll back a Workshop turn.
+// A second SQLite handle (not a second engine) serializes them via the WAL
+// writer lock, also if a future engine operation spans an event-loop turn.
+const workshopDb = new DatabaseSync(databasePath, { timeout: 5000 })
+workshopDb.exec('PRAGMA foreign_keys=ON')
+const env = { ...process.env, DB: createSqliteD1(workshopDb) }
+env.katko43 = createKatko43(workshopDb,env)
+if (env.katko43) database.exec('PRAGMA busy_timeout=0')
 const rawProvider = (env.PIRSTALE_DROP_PROVIDER ?? '').trim().toLowerCase()
 const requestedProviders = new Set()
 if (rawProvider === 'both') {
@@ -50,7 +59,8 @@ async function handleChatJoin(event, fallbackProvider) {
     const tbl = rawTable ? JSON.parse(rawTable) : null
     if (tbl?.round?.phase === 'PLAY_CARD') {
       const rawProf = database.prepare('SELECT data FROM profiles WHERE id=?').get(key)?.data
-      const profile = normalizeProfile(rawProf ? JSON.parse(rawProf) : undefined)
+      const raw = rawProf ? JSON.parse(rawProf) : undefined
+      const profile = normalizeProfile(raw && env.katko43 ? env.katko43.project(key,raw) : raw)
       const heroes = profile.heroes ?? []
       let activeRow = heroes.find(r => r.hero?.id === profile.active) ?? heroes[0]
       let starterGranted = null
@@ -199,6 +209,7 @@ const bridgeChat = {
   },
 }
 viewerChests = createViewerChests({
+  lockedHeroes: env.katko43?.locked,
   db: database,
   chat: bridgeChat,
   profileId: twitchIdToUuid,
@@ -280,7 +291,7 @@ async function tick() {
 }
 
 const maxBodyBytes = 4096
-const apiPaths = new Set(['/api/auth/player', '/api/workshop/table', '/api/drops', '/api/admin/server-update', '/api/admin/drop', '/api/chat/kick'])
+const apiPaths = new Set(['/api/katko43/status', '/api/auth/player', '/api/workshop/table', '/api/drops', '/api/admin/server-update', '/api/admin/drop', '/api/chat/kick'])
 for (const [name, instance] of chats) {
   if (instance.handle) apiPaths.add(`/api/chat/${name}`)
 }
@@ -289,7 +300,7 @@ const isTwitchExtOrigin = value => typeof value === 'string' && /^https:\/\/[a-z
 const server = createServer({ requestTimeout: 15000, headersTimeout: 10000 }, async (incoming, outgoing) => {
   try {
     const url = new URL(incoming.url, 'http://127.0.0.1')
-    if (!apiPaths.has(url.pathname)) {
+    if (!apiPaths.has(url.pathname) || (url.pathname === '/api/chat/kick' && !chats.has('kick') && !chatBots.connectedProviders().includes('kick'))) {
       outgoing.writeHead(404).end()
       return
     }
@@ -301,6 +312,14 @@ const server = createServer({ requestTimeout: 15000, headersTimeout: 10000 }, as
     }
 
     const method = incoming.method
+    if (url.pathname === '/api/katko43/status') {
+      const headers = origin ? { Origin: origin } : {}
+      const cors = { ...corsHeaders(new Request(url, { headers })), 'Cache-Control': 'no-store' }
+      if (method === 'OPTIONS') return outgoing.writeHead(204, cors).end()
+      if (method !== 'GET') return outgoing.writeHead(405, { ...cors, Allow:'GET, OPTIONS' }).end()
+      return outgoing.writeHead(200, { ...cors, 'Content-Type':'application/json' })
+        .end(JSON.stringify({ enabled: env.PIRSTALE_KATKO43 === '1' }))
+    }
     const isDropsRead = url.pathname === '/api/drops'
       || (url.pathname === '/api/workshop/table' && url.searchParams.has('drops'))
     if (isDropsRead) {
@@ -310,7 +329,7 @@ const server = createServer({ requestTimeout: 15000, headersTimeout: 10000 }, as
       if (method === 'OPTIONS') return outgoing.writeHead(204, cors).end()
       if (method !== 'GET') return outgoing.writeHead(405, { ...cors, Allow: 'GET, OPTIONS' }).end()
       const basePayload = (drops ?? manualDrops)?.publicState() ?? { now: Date.now(), drop: null, overlay: readOverlayLayout() }
-      const payload = { ...basePayload, chestAlert: viewerChests.publicAlert(), ...arcadeEvents.publicState() }
+      const payload = { ...basePayload, chestAlert: viewerChests.publicAlert(), ...arcadeEvents.publicState(), katko43: env.PIRSTALE_KATKO43 === '1' }
       return outgoing.writeHead(200, { ...cors, 'Content-Type': 'application/json' }).end(JSON.stringify(payload))
     }
     const isAdminClaw = url.pathname === '/api/workshop/table' && url.searchParams.has('admin_claw')

@@ -31,6 +31,7 @@ import { DraggablePanelV2 } from './DraggablePanelV2'
 import { PlayerChatBox } from './PlayerChatBox'
 import { UiSettingsModal } from './UiSettingsModal'
 import { PirstaleCoinIcon } from './PirstaleCoinIcon'
+import { DepthParallaxBackdrop } from './DepthParallaxBackdrop'
 import { resetPanelOffsets, updateUiSettings, useUiSettings } from './uiSettings'
 import './player.css'
 import './rooms.css'
@@ -167,7 +168,7 @@ export default function PlayerHub() {
     const timer = window.setTimeout(() => setAuctionVisible(true), 650)
     return () => clearTimeout(timer)
   }, [tab, auctionVisible])
-  const unreadLoot = useVaultNotice(state, save, tab === 'inventory' ? vaultShot : undefined)
+  const { unread: unreadLoot, unreadIds: unreadLootIds, recentNewIds: recentVaultNewIds } = useVaultNotice(state, save, tab === 'inventory' ? vaultShot : undefined)
   const activitySeenKey = `pirstale.activity.seen.${save.profile}`
   const [activitySeenAt, setActivitySeenAt] = useState<number>(() => {
     try { return Number(localStorage.getItem(`pirstale.activity.seen.${save.profile}`)) || 0 } catch { return 0 }
@@ -646,7 +647,7 @@ export default function PlayerHub() {
         />
       </Suspense>}
       {tab === 'wiki' && <Suspense fallback={<p role="status">Avataan peliwikiä.</p>}><GameWiki table={state?.requestedProfile === save.profile ? state : undefined} save={save} /></Suspense>}
-      {(tab === 'inventory' || tab === 'market' || tab === 'slots') && <div className={tab === 'slots' ? 'hall-panorama casino-panorama' : tab === 'market' ? 'hall-panorama auction-hall-3d' : tab === 'inventory' ? 'hall-panorama vault-hall-3d' : 'hall-panorama'}
+      {((!useV2Ui && tab === 'inventory') || tab === 'market' || tab === 'slots') && <div className={tab === 'slots' ? 'hall-panorama casino-panorama' : tab === 'market' ? 'hall-panorama auction-hall-3d' : tab === 'inventory' ? 'hall-panorama vault-hall-3d' : 'hall-panorama'}
         data-hall-view={tab === 'market' && auctionHallView ? '1' : undefined}
         style={stageFailed && tab !== 'slots' ? { backgroundImage: `url('${basePath}cards/market/hall-${tab}.webp')` } : undefined}>
         <RoomStage room={tab} shot={tab === 'market' ? auctionShot : tab === 'inventory' ? vaultShot : station ?? 'hall'} number={rouletteNumber} casino={tab === 'slots' ? casino : undefined}
@@ -799,6 +800,9 @@ export default function PlayerHub() {
             save={save}
             section={vaultShot}
             onSection={setVaultShot}
+            unreadSections={unreadLoot}
+            unreadIds={unreadLootIds}
+            recentNewIds={recentVaultNewIds}
             connected={connected && !updating}
             onTableChange={(next) => setState((prev) => ({ ...(prev ?? {}), ...next, requestedProfile: save.profile }))}
             onSaveChange={setSave}
@@ -839,12 +843,14 @@ export default function PlayerHub() {
       || playerSession()?.name?.toLowerCase() === 'omaquu'
       || isBrowserLocalTable(),
     )
-    const v2BackdropSrc = tab === 'binder'
-      ? `${basePath}cards/ui-v2-binder-bg.jpg`
-      : tab === 'workshop'
-        ? `${basePath}cards/ui-v2-workshop-bg.jpg`
-        : `${basePath}cards/ui-v2-backdrop.jpg`
-    const isFullBleed3dTab = tab === 'slots' || tab === 'market' || tab === 'shop' || tab === 'inventory' || tab === 'hideout'
+    const v2DepthBackdrop = tab === 'inventory'
+      ? { image: `${basePath}cards/ui-v2-vault-bg.jpg`, depth: `${basePath}cards/ui-v2-vault-bg-depth.webp`, cls: 'is-vault-table', strength: 0.018 }
+      : tab === 'binder'
+        ? { image: `${basePath}cards/ui-v2-binder-bg.jpg`, depth: `${basePath}cards/ui-v2-binder-bg-depth.webp`, cls: 'is-desk', strength: 0.016 }
+        : tab === 'workshop'
+          ? { image: `${basePath}cards/ui-v2-workshop-bg.jpg`, depth: `${basePath}cards/ui-v2-workshop-bg-depth.webp`, cls: 'is-workshop', strength: 0.016 }
+          : null
+    const isFullBleed3dTab = tab === 'slots' || tab === 'market' || tab === 'shop' || tab === 'hideout'
     return (
       <>
         <StudioTopBar />
@@ -854,15 +860,25 @@ export default function PlayerHub() {
           data-v2-tab={tab}
           data-layout-edit={layoutEditMode ? '1' : undefined}
         >
-          <img
-            className={`v2-backdrop-img ${tab === 'binder' ? 'is-desk' : tab === 'workshop' ? 'is-workshop' : ''}`}
-            src={v2BackdropSrc}
-            alt=""
-            aria-hidden="true"
-          />
-          <div className={`v2-backdrop-vignette ${tab === 'binder' || tab === 'workshop' ? 'is-soft' : ''}`} aria-hidden="true" />
-          {(tab === 'binder' || tab === 'workshop') && (
-            <div className={`v2-desk-fx ${tab === 'workshop' ? 'is-workshop' : 'is-binder'}`} aria-hidden="true">
+          {v2DepthBackdrop ? (
+            <DepthParallaxBackdrop
+              key={v2DepthBackdrop.image}
+              imageSrc={v2DepthBackdrop.image}
+              depthSrc={v2DepthBackdrop.depth}
+              className={v2DepthBackdrop.cls}
+              strength={v2DepthBackdrop.strength}
+            />
+          ) : (
+            <img
+              className="v2-backdrop-img"
+              src={`${basePath}cards/ui-v2-backdrop.jpg`}
+              alt=""
+              aria-hidden="true"
+            />
+          )}
+          <div className={`v2-backdrop-vignette ${v2DepthBackdrop ? 'is-soft' : ''}`} aria-hidden="true" />
+          {v2DepthBackdrop && (
+            <div className={`v2-desk-fx ${tab === 'workshop' ? 'is-workshop' : tab === 'inventory' ? 'is-vault' : 'is-binder'}`} aria-hidden="true">
               <div className="v2-desk-candle-glow" />
               <div className="v2-desk-candle-glow is-secondary" />
               <div className="v2-desk-grain-shimmer" />
@@ -1035,7 +1051,7 @@ export default function PlayerHub() {
           )}
 
           {tab !== 'battle' && (
-            <div className={`v2-fullstage ${isFullBleed3dTab ? 'is-3d-bleed' : ''} ${tab === 'binder' ? 'is-binder-bleed' : ''} ${tab === 'workshop' ? 'is-workshop-bleed' : ''}`}>
+            <div className={`v2-fullstage ${isFullBleed3dTab ? 'is-3d-bleed' : ''} ${tab === 'binder' ? 'is-binder-bleed' : ''} ${tab === 'workshop' ? 'is-workshop-bleed' : ''} ${tab === 'inventory' ? 'is-vault-bleed' : ''}`}>
               {nonBattleRoomContent}
             </div>
           )}

@@ -30,7 +30,17 @@ type HeroRow = NonNullable<PracticeTable['heroes']>[number]
 type VaultTab = 'heroes' | 'gear' | 'packs'
 type VaultViewMode = 'tables' | 'grid'
 type HeroFilter = 'all' | 'favorites' | 'upgraded' | 'base'
-type SortMode = 'default' | 'power' | 'rarity' | 'name' | 'hp' | 'attack' | 'shield'
+type SortMode = 'newest' | 'name' | 'name_desc' | 'rarity' | 'power' | 'count' | 'hp' | 'attack' | 'shield' | 'default'
+
+const TIER_RANK: Record<string, number> = Object.fromEntries(tiers.map((t, i) => [t.id, i]))
+
+function heroAcquiredAt(row: HeroRow): number {
+  const prov = row.hero.provenance
+  const firstAt = typeof prov?.foundAt === 'number' ? prov.foundAt : 0
+  const hist = prov?.history
+  const lastHistAt = Array.isArray(hist) && hist.length > 0 ? Number(hist[hist.length - 1]?.at ?? 0) : 0
+  return Math.max(firstAt, lastHistAt)
+}
 
 function onShelfCardParallaxMove(e: ReactPointerEvent<HTMLElement>) {
   const el = e.currentTarget
@@ -66,7 +76,7 @@ type OwnedPackEntry = {
 const SHOWCASE_STORAGE_KEY = 'pirstale:vault-showcase-v2'
 const LEGACY_SHOWCASE_KEY = 'pirstale:vault-showcase'
 const SHOWCASE_LIMIT = 6
-const GRID_PAGE_SIZE = 24
+const GRID_PAGE_SIZE = 60
 const SHELF_PAGE_SIZE = 4
 
 type ShowcaseEntry =
@@ -118,6 +128,9 @@ export default function VaultV2({
   save,
   section: controlledSection,
   onSection,
+  unreadSections = [],
+  unreadIds,
+  recentNewIds,
   connected = true,
   onTableChange,
   onSaveChange,
@@ -127,6 +140,9 @@ export default function VaultV2({
   save: Save
   section?: VaultTab
   onSection?: (next: VaultTab) => void
+  unreadSections?: VaultTab[]
+  unreadIds?: Record<VaultTab, string[]>
+  recentNewIds?: Record<VaultTab, string[]>
   connected?: boolean
   onTableChange?: (next: PracticeTable) => void
   onSaveChange?: (updater: Save | ((current: Save) => Save)) => void
@@ -138,7 +154,7 @@ export default function VaultV2({
     setLocalSection(next)
     onSection?.(next)
   }
-  const [viewMode, setViewMode] = useState<VaultViewMode>('grid')
+  const [viewMode] = useState<VaultViewMode>('grid')
   const [favoriteIds, setFavoriteIds] = useState<string[]>(() => loadCollection().favorites ?? [])
   const [heroFilter, setHeroFilter] = useState<HeroFilter>('all')
   const [packFilter, setPackFilter] = useState<string>('all')
@@ -147,7 +163,12 @@ export default function VaultV2({
   const [elementFilter, setElementFilter] = useState<string>('all')
   const [gearSlotFilter, setGearSlotFilter] = useState<string>('all')
   const [search, setSearch] = useState('')
-  const [sortBy, setSortBy] = useState<SortMode>('power')
+  const hasInitialNew = Boolean(
+    unreadSections.length
+    || (recentNewIds && (recentNewIds.heroes.length || recentNewIds.gear.length || recentNewIds.packs.length))
+    || (unreadIds && (unreadIds.heroes.length || unreadIds.gear.length || unreadIds.packs.length)),
+  )
+  const [sortBy, setSortBy] = useState<SortMode>(hasInitialNew ? 'newest' : 'power')
   const [page, setPage] = useState(1)
   const [shelfPage, setShelfPage] = useState(1)
   const [showcaseEntries, setShowcaseEntries] = useState<ShowcaseEntry[]>(() => loadShowcaseEntries())
@@ -167,6 +188,44 @@ export default function VaultV2({
   const inspectHeroRef = useRef<HTMLDivElement>(null)
   const equippedShelfRef = useRef<HTMLDivElement>(null)
   const baseShelfRef = useRef<HTMLDivElement>(null)
+  const handledNewSigRef = useRef('')
+
+  const newHeroSet = useMemo(
+    () => new Set<string>([...(recentNewIds?.heroes ?? []), ...(unreadIds?.heroes ?? [])]),
+    [recentNewIds?.heroes, unreadIds?.heroes],
+  )
+  const newGearSet = useMemo(
+    () => new Set<string>([...(recentNewIds?.gear ?? []), ...(unreadIds?.gear ?? [])]),
+    [recentNewIds?.gear, unreadIds?.gear],
+  )
+  const newPackSet = useMemo(
+    () => new Set<string>([...(recentNewIds?.packs ?? []), ...(unreadIds?.packs ?? [])]),
+    [recentNewIds?.packs, unreadIds?.packs],
+  )
+
+  const newArrivalSig = useMemo(() => {
+    const h = [...newHeroSet].sort().join(',')
+    const g = [...newGearSet].sort().join(',')
+    const p = [...newPackSet].sort().join(',')
+    return `${h}|${g}|${p}`
+  }, [newHeroSet, newGearSet, newPackSet])
+
+  // Whenever the player enters Varasto with a `!` notification (or receives fresh cards),
+  // automatically prioritize the newest cards FIRST and jump to the tab containing them if needed.
+  useEffect(() => {
+    if (newArrivalSig === '||' || newArrivalSig === handledNewSigRef.current) return
+    handledNewSigRef.current = newArrivalSig
+    setSortBy('newest')
+    const currentHasNew =
+      (section === 'heroes' && newHeroSet.size > 0)
+      || (section === 'gear' && newGearSet.size > 0)
+      || (section === 'packs' && newPackSet.size > 0)
+    if (!currentHasNew) {
+      if (newHeroSet.size > 0) setSection('heroes')
+      else if (newGearSet.size > 0) setSection('gear')
+      else if (newPackSet.size > 0) setSection('packs')
+    }
+  }, [newArrivalSig, section, newHeroSet, newGearSet, newPackSet])
 
   const scrollShelf = (ref: React.RefObject<HTMLDivElement | null>, dir: -1 | 1) => {
     const el = ref.current
@@ -341,10 +400,22 @@ export default function VaultV2({
     const baseMap = new Map<string, { key: string; rep: HeroRow; count: number; hasActive: boolean; power: number }>()
     const allRows: { row: HeroRow; eqCount: number; upLvl: number; active: boolean; power: number }[] = []
 
+    const heroIndexMap = new Map<string, number>()
+    heroes.forEach((r, idx) => heroIndexMap.set(r.hero.id, idx))
+
     const sortHero = (a: HeroRow, b: HeroRow) => {
+      if (sortBy === 'newest') {
+        const aNew = newHeroSet.has(a.hero.id) ? 1 : 0
+        const bNew = newHeroSet.has(b.hero.id) ? 1 : 0
+        if (bNew !== aNew) return bNew - aNew
+        const timeDiff = heroAcquiredAt(b) - heroAcquiredAt(a)
+        if (timeDiff !== 0) return timeDiff
+        return (heroIndexMap.get(b.hero.id) ?? 0) - (heroIndexMap.get(a.hero.id) ?? 0)
+      }
       if (sortBy === 'power') return heroPowerScore(b.draft) - heroPowerScore(a.draft) || b.hero.tier - a.hero.tier
       if (sortBy === 'rarity') return b.hero.tier - a.hero.tier || heroPowerScore(b.draft) - heroPowerScore(a.draft) || a.hero.name.localeCompare(b.hero.name, 'fi')
-      if (sortBy === 'name') return a.hero.name.localeCompare(b.hero.name, 'fi')
+      if (sortBy === 'name') return a.hero.name.localeCompare(b.hero.name, 'fi') || b.hero.tier - a.hero.tier
+      if (sortBy === 'name_desc') return b.hero.name.localeCompare(a.hero.name, 'fi') || b.hero.tier - a.hero.tier
       if (sortBy === 'hp') return cardStats(b.draft).vitality - cardStats(a.draft).vitality || b.hero.tier - a.hero.tier
       if (sortBy === 'attack') return cardStats(b.draft).attack - cardStats(a.draft).attack || b.hero.tier - a.hero.tier
       if (sortBy === 'shield') return cardStats(b.draft).shield - cardStats(a.draft).shield || b.hero.tier - a.hero.tier
@@ -405,15 +476,20 @@ export default function VaultV2({
       baseStacks: stacks,
       allFilteredHeroes: allRows,
     }
-  }, [heroes, activeHeroId, favoriteIds, search, packFilter, rarityFilter, roleFilter, elementFilter, heroFilter, sortBy])
+  }, [heroes, activeHeroId, favoriteIds, search, packFilter, rarityFilter, roleFilter, elementFilter, heroFilter, sortBy, newHeroSet])
 
   const countGear = (id: string) => (table?.browserCardsImported ? 0 : save.copies[id] ?? 0) + (table?.gearStock?.[id] ?? 0)
+  const recentLootItemIds = useMemo(() => {
+    const ids = new Set<string>()
+    for (const item of awardedItems(table?.loot ?? [])) ids.add(item.id)
+    return ids
+  }, [table?.loot])
   const awakenedGearList = useMemo(() => {
     const q = search.trim().toLowerCase()
     const raw = table?.awakenedGear ?? []
-    return raw
-      .map((card) => ({ card, item: allConsumables.find((c) => c.id === card.itemId) }))
-      .filter((x): x is { card: AwakenedGearCard; item: EquipmentItem } => {
+    const list = raw
+      .map((card, idx) => ({ card, idx, item: allConsumables.find((c) => c.id === card.itemId) }))
+      .filter((x): x is { card: AwakenedGearCard; idx: number; item: EquipmentItem } => {
         if (!x.item) return false
         if (q && !x.item.label.toLowerCase().includes(q)) return false
         if (rarityFilter !== 'all' && itemTier(x.item.id).tier !== rarityFilter) return false
@@ -421,7 +497,19 @@ export default function VaultV2({
         if (gearSlotFilter !== 'all' && x.item.slot !== gearSlotFilter) return false
         return true
       })
-  }, [table?.awakenedGear, search, rarityFilter, elementFilter, gearSlotFilter])
+    if (sortBy === 'newest') {
+      list.sort((a, b) => (b.card.createdAt ?? b.idx) - (a.card.createdAt ?? a.idx))
+    } else if (sortBy === 'name') {
+      list.sort((a, b) => a.item.label.localeCompare(b.item.label, 'fi'))
+    } else if (sortBy === 'name_desc') {
+      list.sort((a, b) => b.item.label.localeCompare(a.item.label, 'fi'))
+    } else if (sortBy === 'rarity') {
+      list.sort((a, b) => (TIER_RANK[itemTier(b.item.id).tier] ?? 0) - (TIER_RANK[itemTier(a.item.id).tier] ?? 0) || a.item.label.localeCompare(b.item.label, 'fi'))
+    } else {
+      list.sort((a, b) => (b.card.qualityPct ?? 0) - (a.card.qualityPct ?? 0) || a.item.label.localeCompare(b.item.label, 'fi'))
+    }
+    return list
+  }, [table?.awakenedGear, search, rarityFilter, elementFilter, gearSlotFilter, sortBy])
   const allOwnedGear = useMemo(
     () => allConsumables.filter((item) => countGear(item.id) > 0),
     [table?.gearStock, table?.browserCardsImported, save.copies],
@@ -436,10 +524,24 @@ export default function VaultV2({
       if (gearSlotFilter !== 'all' && item.slot !== gearSlotFilter) return false
       return true
     })
-    if (sortBy === 'name') list.sort((a, b) => a.label.localeCompare(b.label, 'fi'))
-    else list.sort((a, b) => countGear(b.id) - countGear(a.id) || a.label.localeCompare(b.label, 'fi'))
+    if (sortBy === 'newest') {
+      list.sort((a, b) => {
+        const aNew = newGearSet.has(a.id) ? 2 : recentLootItemIds.has(a.id) ? 1 : 0
+        const bNew = newGearSet.has(b.id) ? 2 : recentLootItemIds.has(b.id) ? 1 : 0
+        if (bNew !== aNew) return bNew - aNew
+        return (TIER_RANK[itemTier(b.id).tier] ?? 0) - (TIER_RANK[itemTier(a.id).tier] ?? 0) || a.label.localeCompare(b.label, 'fi')
+      })
+    } else if (sortBy === 'name') {
+      list.sort((a, b) => a.label.localeCompare(b.label, 'fi'))
+    } else if (sortBy === 'name_desc') {
+      list.sort((a, b) => b.label.localeCompare(a.label, 'fi'))
+    } else if (sortBy === 'rarity') {
+      list.sort((a, b) => (TIER_RANK[itemTier(b.id).tier] ?? 0) - (TIER_RANK[itemTier(a.id).tier] ?? 0) || a.label.localeCompare(b.label, 'fi'))
+    } else {
+      list.sort((a, b) => countGear(b.id) - countGear(a.id) || a.label.localeCompare(b.label, 'fi'))
+    }
     return list
-  }, [table?.gearStock, table?.browserCardsImported, save.copies, search, rarityFilter, elementFilter, gearSlotFilter, sortBy])
+  }, [table?.gearStock, table?.browserCardsImported, save.copies, search, rarityFilter, elementFilter, gearSlotFilter, sortBy, newGearSet, recentLootItemIds])
 
   const ownedPacks = useMemo(() => {
     const packInv = table?.heroPackInventory ?? {}
@@ -469,8 +571,22 @@ export default function VaultV2({
       const freeTheme = availableHeroPacks(table?.rules?.catalog)[0]
       if (freeTheme) out.push({ key: 'voucher', packId: freeTheme.id, artId: freeTheme.id, name: 'Hahmopaketti', subtitle: `Avaa ${freeTheme.name}-teemapakka`, kind: 'hero', count: table!.characterPacks!, color: freeTheme.color })
     }
-    return out
-  }, [table?.heroPackInventory, table?.packs, table?.characterPacks, table?.rules?.catalog])
+    const q = search.trim().toLowerCase()
+    const filtered = q ? out.filter((p) => p.name.toLowerCase().includes(q) || p.subtitle.toLowerCase().includes(q)) : out
+    if (sortBy === 'newest') {
+      filtered.sort((a, b) => {
+        const aNew = (newPackSet.has(a.packId) || (a.key === 'voucher' && newPackSet.has('generic'))) ? 1 : 0
+        const bNew = (newPackSet.has(b.packId) || (b.key === 'voucher' && newPackSet.has('generic'))) ? 1 : 0
+        if (bNew !== aNew) return bNew - aNew
+        return b.count - a.count || a.name.localeCompare(b.name, 'fi')
+      })
+    } else if (sortBy === 'name') {
+      filtered.sort((a, b) => a.name.localeCompare(b.name, 'fi'))
+    } else if (sortBy === 'name_desc') {
+      filtered.sort((a, b) => b.name.localeCompare(a.name, 'fi'))
+    }
+    return filtered
+  }, [table?.heroPackInventory, table?.packs, table?.characterPacks, table?.rules?.catalog, search, sortBy, newPackSet])
 
   const totalPacks = ownedPacks.reduce((s, p) => s + p.count, 0)
   const totalGearCount = gearList.reduce((s, item) => s + countGear(item.id), 0) + awakenedGearList.length
@@ -764,52 +880,27 @@ export default function VaultV2({
 
   return (
     <div className="v2-vault-room">
-      <header className="v2-vault-topbar">
-        <div className="v2-vault-title">
-          <span className="v2-vault-emblem" aria-hidden="true">🏛</span>
-          <div>
-            <h2>Pirstale · Varasto</h2>
-            <small>Korttiarkisto & Holvi</small>
-          </div>
-        </div>
-        <div className="v2-vault-actions">
-          {showStarter && (
-            <button type="button" className="v2-btn-gold" disabled={busy} onClick={() => void claimStarter()}>
-              🎁 Avaa Starter-arkku
-            </button>
-          )}
-          {personalChests > 0 && (
-            <button type="button" className="v2-btn-gold" disabled={busy} onClick={() => void openChests()}>
-              🎁 Avaa arkut ({personalChests}/3)
-            </button>
-          )}
-          <button type="button" className="v2-btn-obsidian" onClick={() => onGoTo('binder')}>📖 Keräilykortit</button>
-          <button type="button" className="v2-btn-gold" onClick={() => onGoTo('workshop')}>⚔ Avaa Korttipaja</button>
-        </div>
-      </header>
-
       {notice && <div className="v2-vault-notice" role="status">{notice}</div>}
 
-      {/* TOP COLLECTION FILTER & NAVIGATION BAR (Kokoelma-style controls + all Varasto filters!) */}
+      {/* BOXLESS TOP TABLETOP CONTROLS & FILTERS */}
       <nav className="v2-vault-dock is-top-bar" aria-label="Varaston suodattimet">
         <div className="v2-vault-dock-row">
           <div className="v2-vault-dock-tabs" role="tablist">
             <button type="button" role="tab" aria-selected={section === 'heroes'} className={section === 'heroes' ? 'is-active' : ''} onClick={() => setSection('heroes')}>
               🎴 Hahmokortit ({heroes.length})
+              {(unreadSections.includes('heroes') || newHeroSet.size > 0) && <span className="v2-vault-tab-dot" aria-label="Uusia hahmokortteja">!</span>}
             </button>
             <button type="button" role="tab" aria-selected={section === 'gear'} className={section === 'gear' ? 'is-active' : ''} onClick={() => setSection('gear')}>
-              ⚔ Aseet ja varusteet ({totalGearCount + awakenedGearList.length})
+              ⚔ Aseet ja varusteet ({totalGearCount})
+              {(unreadSections.includes('gear') || newGearSet.size > 0) && <span className="v2-vault-tab-dot" aria-label="Uusia aseita tai varusteita">!</span>}
             </button>
             <button type="button" role="tab" aria-selected={section === 'packs'} className={section === 'packs' ? 'is-active' : ''} onClick={() => setSection('packs')}>
               🃏 Pakat ({totalPacks})
+              {(unreadSections.includes('packs') || newPackSet.size > 0) && <span className="v2-vault-tab-dot" aria-label="Uusia pakkoja">!</span>}
             </button>
           </div>
 
           <div className="v2-vault-dock-right">
-            <div className="v2-vault-subfilters" role="group" aria-label="Näkymä">
-              <button type="button" className={viewMode === 'grid' ? 'is-active' : ''} onClick={() => setViewMode('grid')}>★ Kokoelma</button>
-              <button type="button" className={viewMode === 'tables' ? 'is-active' : ''} onClick={() => setViewMode('tables')}>🏛 Vitriini</button>
-            </div>
             <input
               type="search"
               className="v2-vault-search"
@@ -817,20 +908,34 @@ export default function VaultV2({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
-            <select className="v2-vault-sort" value={sortBy} onChange={(e) => setSortBy(e.target.value as SortMode)}>
-              {section === 'heroes' && <option value="power">Järjestä: Voima (korkein)</option>}
-              <option value="rarity">Harvinaisuus</option>
-              <option value="name">Nimi</option>
+            <select className="v2-vault-sort" aria-label="Järjestä kortit" value={sortBy} onChange={(e) => setSortBy(e.target.value as SortMode)}>
+              <option value="newest">Uusimmat ensin</option>
+              <option value="name">Aakkosjärjestys (A–Ö)</option>
+              <option value="name_desc">Aakkosjärjestys (Ö–A)</option>
+              {section !== 'packs' && <option value="rarity">Harvinaisuus</option>}
+              {section === 'heroes' && <option value="power">Voima (korkein)</option>}
+              {section !== 'heroes' && <option value="count">Määrä (eniten)</option>}
               {section === 'heroes' && <option value="hp">HP (korkein)</option>}
               {section === 'heroes' && <option value="attack">Hyökkäys (korkein)</option>}
               {section === 'heroes' && <option value="shield">Suoja (korkein)</option>}
-              <option value="default">Oletus</option>
             </select>
             {hasActiveFilters && (
               <button type="button" className="v2-vault-reset-btn" onClick={clearFilters}>
                 ✕ Tyhjennä
               </button>
             )}
+            {showStarter && (
+              <button type="button" className="v2-btn-gold" disabled={busy} onClick={() => void claimStarter()}>
+                🎁 Avaa Starter-arkku
+              </button>
+            )}
+            {personalChests > 0 && (
+              <button type="button" className="v2-btn-gold" disabled={busy} onClick={() => void openChests()}>
+                🎁 Avaa arkut ({personalChests}/3)
+              </button>
+            )}
+            <button type="button" className="v2-btn-obsidian" onClick={() => onGoTo('binder')}>📖 Keräilykortit</button>
+            <button type="button" className="v2-btn-gold" onClick={() => onGoTo('workshop')}>⚔ Korttipaja</button>
           </div>
         </div>
 
@@ -925,11 +1030,13 @@ export default function VaultV2({
                   const card = assembleCard(row.draft, row.condition)
                   const inShowcase = hasShowcaseEntry('hero', row.hero.id)
                   const isFav = favoriteIds.includes(row.hero.id)
+                  const isNew = newHeroSet.has(row.hero.id)
                   return (
                     <div
                       key={row.hero.id}
-                      className={`v2-vault-all-card is-col-tile ${active ? 'is-active' : ''}`}
+                      className={`v2-vault-all-card is-col-tile ${active ? 'is-active' : ''} ${isNew ? 'is-new-card' : ''}`}
                     >
+                      {isNew && <span className="v2-vault-new-badge">✦ UUSI</span>}
                       <span className="v2-vault-power-top-left" title="Kortin kokonaisvoima">⚡{power}</span>
                       <button
                         type="button"
@@ -1194,16 +1301,18 @@ export default function VaultV2({
                   const count = countGear(item.id)
                   const inShowcase = hasShowcaseEntry('gear', item.id)
                   const inWorkshop = gearInWorkshop(item.id)
+                  const isNew = newGearSet.has(item.id)
                   return (
                     <button
                       key={item.id}
                       type="button"
-                      className="collectible item-card v2-vault-gear-card v2-parallax-card"
+                      className={`collectible item-card v2-vault-gear-card v2-parallax-card ${isNew ? 'is-new-card' : ''}`}
                       {...equipmentCardPrint(item)}
                       onPointerMove={onShelfCardParallaxMove}
                       onPointerLeave={onShelfCardParallaxLeave}
                       onClick={() => setInspectCard({ kind: 'gear', item, count })}
                     >
+                      {isNew && <span className="v2-vault-new-badge">✦ UUSI</span>}
                       {count > 1 && <span className="v2-vault-stack-count">×{count}</span>}
                       {(inShowcase || inWorkshop) && (
                         <span className="v2-vault-power-top-left" title={inWorkshop ? 'Korttipajassa' : 'Lasivitriinissä'}>
@@ -1314,24 +1423,17 @@ export default function VaultV2({
             ) : (
               <div className="v2-vault-packs-grid">
                 {ownedPacks.map((entry) => {
-                  const inShowcase = hasShowcaseEntry('pack', entry.packId)
+                  const isNew = newPackSet.has(entry.packId) || (entry.key === 'voucher' && newPackSet.has('generic'))
                   return (
-                    <div key={entry.key} className="v2-vault-pack-card">
+                    <div key={entry.key} className={`v2-vault-pack-card ${isNew ? 'is-new-card' : ''}`}>
+                      {isNew && <span className="v2-vault-new-badge">✦ UUSI</span>}
                       <span className="v2-vault-pack-count">×{entry.count}</span>
-                      <img src={packArt(entry.artId)} alt={entry.name} />
+                      <img src={packArt(entry.artId)} alt={entry.name} onClick={() => { if (!opening && connected) setOpenTarget(entry) }} />
                       <strong>{entry.name}</strong>
                       <small>{entry.subtitle}</small>
                       <div className="v2-vault-pack-btns">
                         <button type="button" className="v2-btn-gold" disabled={opening || !connected} onClick={() => setOpenTarget(entry)}>
                           Avaa pakka
-                        </button>
-                        <button
-                          type="button"
-                          className={inShowcase ? 'v2-btn-gold' : 'v2-btn-obsidian'}
-                          disabled={!inShowcase && showcaseEntries.length >= SHOWCASE_LIMIT}
-                          onClick={() => toggleShowcaseEntry({ kind: 'pack', id: entry.packId })}
-                        >
-                          {inShowcase ? '✓ Vitriinissä' : '🏛 Vitriiniin'}
                         </button>
                       </div>
                     </div>

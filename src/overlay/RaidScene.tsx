@@ -1384,10 +1384,11 @@ export function RaidScene({
     camFocusInt = isUlt ? 0.95 : 0.45
   }
 
+  const isObs = isObsOverlayMode()
   return (
     <Canvas
       shadows
-      dpr={[1, 1.25]}
+      dpr={isObs ? 1 : [1, 1.25]}
       // Measure unscaled layout size so OBS .scene CSS translate/scale never double-scales or shifts the 3D arena off-center.
       resize={{ offsetSize: true }}
       gl={{ alpha: true, premultipliedAlpha: true, antialias: false, powerPreference: 'high-performance' }}

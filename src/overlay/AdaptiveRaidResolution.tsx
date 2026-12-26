@@ -1,5 +1,6 @@
 import { useFrame } from '@react-three/fiber'
 import { useRef } from 'react'
+import { isObsOverlayMode } from './devRenderSettings'
 
 export function AdaptiveRaidResolution() {
   const meter = useRef({ elapsed: 0, frames: 0, fast: 0, slow: 0 })
@@ -18,7 +19,7 @@ export function AdaptiveRaidResolution() {
     m.fast = average < .0205 ? m.fast + 1 : 0
     if (m.slow < 2 && m.fast < 5) return
     const ratio = gl.getPixelRatio()
-    const ceiling = Math.min(1.25, Math.max(1, window.devicePixelRatio || 1))
+    const ceiling = isObsOverlayMode() ? 1 : Math.min(1.25, Math.max(1, window.devicePixelRatio || 1))
     const next = m.slow >= 2 ? Math.max(.75, ratio - .25) : Math.min(ceiling, ratio + .25)
     if (next !== ratio) setDpr(next)
     m.slow = m.fast = 0

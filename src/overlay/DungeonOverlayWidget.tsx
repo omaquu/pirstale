@@ -143,30 +143,44 @@ export default function DungeonOverlayWidget() {
     }
     if (!liveObs) return
     let active = true
+    let pollTimer = 0
     const endpoint = new URL(tableUrl, location.href)
     endpoint.searchParams.set('dungeon', '1')
     const poll = async () => {
+      let hasDungeon = false
       try {
         const res = await fetch(endpoint.href, { method: 'GET', credentials: 'omit', cache: 'no-store' })
-        if (!res.ok) return
-        const data = await res.json() as { now?: number; dungeon?: LiveDungeonState | null }
-        if (!active) return
-        if (Number.isFinite(data.now)) clockOffsetRef.current = Number(data.now) - Date.now()
-        const next = data.dungeon ?? null
-        setDungeon(prev => {
-          // Avoid triggering unnecessary re-renders during running phase if same run ID & phase.
-          if (prev && next && prev.id === next.id && prev.phase === 'running' && next.phase === 'running') {
-            return prev
+        if (res.ok && active) {
+          const data = await res.json() as { now?: number; dungeon?: LiveDungeonState | null }
+          if (active) {
+            if (Number.isFinite(data.now)) clockOffsetRef.current = Number(data.now) - Date.now()
+            const next = data.dungeon ?? null
+            hasDungeon = Boolean(next)
+            setDungeon(prev => {
+              if (!prev && !next) return prev
+              // Avoid triggering unnecessary re-renders during running phase if same run ID & phase.
+              if (prev && next && prev.id === next.id && prev.phase === 'running' && next.phase === 'running') {
+                return prev
+              }
+              return next
+            })
           }
-          return next
-        })
+        }
       } catch { /* retry next poll */ }
+      if (active) {
+        pollTimer = window.setTimeout(() => void poll(), hasDungeon ? 2000 : 3500)
+      }
     }
     void poll()
-    const pollTimer = window.setInterval(() => void poll(), 2000)
-    const clockTimer = window.setInterval(() => setNowMs(Date.now()), 250)
-    return () => { active = false; clearInterval(pollTimer); clearInterval(clockTimer) }
+    return () => { active = false; clearTimeout(pollTimer) }
   }, [demoBundle])
+
+  useEffect(() => {
+    if (previewMode || !dungeon) return
+    setNowMs(Date.now())
+    const clockTimer = window.setInterval(() => setNowMs(Date.now()), 250)
+    return () => clearInterval(clockTimer)
+  }, [Boolean(dungeon)])
 
   if (!dungeon) return null
 

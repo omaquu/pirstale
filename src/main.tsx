@@ -4589,6 +4589,17 @@ function Overlay() {
 
   const obsIdleRef = useRef(obsIdleFade)
   obsIdleRef.current = obsIdleFade
+  // Unmount the 3D WebGL arena in OBS mode whenever idle (after the 450ms CSS fade-out finishes)
+  // so Pirstale releases its WebGL context & GPU queue completely and never lags other OBS alerts.
+  const [obsArenaMounted, setObsArenaMounted] = useState(() => !obsIdleFade)
+  useEffect(() => {
+    if (!obsIdleFade) {
+      setObsArenaMounted(true)
+      return
+    }
+    const timer = window.setTimeout(() => setObsArenaMounted(false), 650)
+    return () => clearTimeout(timer)
+  }, [obsIdleFade])
   const announcedRaidIdRef = useRef<string | null>(null)
   useEffect(() => {
     if (controls || !round || round.phase !== 'PLAY_CARD') return
@@ -4669,6 +4680,7 @@ function Overlay() {
       style={preview && seaActive && backdrop ? { background: 'radial-gradient(ellipse at center, #101827, #090e17 75%)' } : undefined}>
       {showcase && <div style={{position:'absolute',top:14,left:16,zIndex:15,font:'bold 13px system-ui',letterSpacing:2,color:'#ffe3a2',background:'#071321df',padding:'6px 12px',borderRadius:5}}>NÄYTÖS · USVAVALA</div>}
       <div className="scene" data-boss-enter={!controls && !arenaEmbed && roundActive ? '1' : undefined} style={obsSceneStyle}>
+        {obsArenaMounted && (
         <ViewErrorBoundary resetKey={`${bossId}:${round?.id ?? ''}:${round?.phase ?? ''}`} fallback={<p className="scene-error">3D-näkymä ei käynnistynyt. Tarkista WebGL 2 ja selaimen laitteistokiihdytys.</p>}>
           <Suspense fallback={null}>
             {myrskymeriActive ? (
@@ -4757,6 +4769,7 @@ function Overlay() {
             />}
           </Suspense>
         </ViewErrorBoundary>
+        )}
       </div>
 
       {(activeTicker || initiative) && (

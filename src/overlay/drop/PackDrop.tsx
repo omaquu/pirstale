@@ -312,14 +312,17 @@ function useDrop() {
           const time = now + (performance.now() - synced)
           const activeChest = validChest && validChest.endsAt > time ? validChest : null
           if (!frame(drop, time) && !activeChest) clearInterval(tick)
-          setSnapshot({ drop, chestAlert: activeChest, now: time, overlay })
+          setSnapshot((prev) => {
+            if (!drop && !activeChest && !prev.drop && !prev.chestAlert) return prev
+            return { drop, chestAlert: activeChest, now: time, overlay }
+          })
         }
         if (drop || validChest) tick = window.setInterval(update, 60)
         update()
       } catch { /* An interrupted poll must not pause the deadline. */ }
     }
     void poll()
-    const interval = setInterval(poll, 1500)
+    const interval = setInterval(poll, 2000)
     return () => { request?.abort(); clearInterval(interval); clearInterval(tick) }
   }, [])
   return snapshot

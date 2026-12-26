@@ -179,28 +179,41 @@ export default function ArcadeOverlayWidget() {
     if (previewMode === 'claw' || previewMode === 'wheel') setArenaRenderProfile('casino')
   }, [])
 
+  const hasActiveArcade = Boolean(previewMode === 'claw' || previewMode === 'wheel' || data?.claw || data?.wheel || leavingClaw || leavingWheel)
+
   useEffect(() => {
-    if (!isObs && previewMode !== 'claw' && previewMode !== 'wheel') return
+    if (!hasActiveArcade) return
+    setTickNow(Date.now())
     const timer = window.setInterval(() => setTickNow(Date.now()), 200)
     return () => window.clearInterval(timer)
-  }, [])
+  }, [hasActiveArcade])
 
   useEffect(() => {
     if (!isObs || previewMode === 'claw' || previewMode === 'wheel') return
     let active = true
+    let timerId = 0
     const poll = async () => {
+      let busyNow = false
       try {
         const res = await fetch(sourceUrl, { cache: 'no-store' })
-        if (!res.ok || !active) return
-        const json = await res.json() as ArcadePayload
-        if (!active) return
-        if (Number.isFinite(json.now)) offsetRef.current = json.now - Date.now()
-        setData(json)
+        if (res.ok && active) {
+          const json = await res.json() as ArcadePayload
+          if (active) {
+            if (Number.isFinite(json.now)) offsetRef.current = json.now - Date.now()
+            busyNow = Boolean(json.claw || json.wheel)
+            setData((prev) => {
+              if (!busyNow && !prev?.claw && !prev?.wheel) return prev
+              return json
+            })
+          }
+        }
       } catch { /* retry next tick */ }
+      if (active) {
+        timerId = window.setTimeout(() => void poll(), busyNow ? 1200 : 3000)
+      }
     }
     void poll()
-    const id = window.setInterval(() => void poll(), 1200)
-    return () => { active = false; window.clearInterval(id) }
+    return () => { active = false; window.clearTimeout(timerId) }
   }, [])
 
   const clockOffset = previewMode ? 0 : offsetRef.current
@@ -280,9 +293,9 @@ export default function ArcadeOverlayWidget() {
           <div className="arcade-obs-stage">
             <CanvasBoundary fallback={<div className="arcade-obs-fallback">🦾</div>}>
               <Canvas
-                dpr={[1.5, 2]}
+                dpr={isObs ? 1 : [1, 1.5]}
                 camera={{ position: [0, 1.72, 3.65], fov: 38, near: 0.1, far: 30 }}
-                gl={{ alpha: true, antialias: true, powerPreference: 'high-performance' }}
+                gl={{ alpha: true, antialias: false, powerPreference: 'high-performance' }}
                 onCreated={({ gl }) => { gl.setClearColor(0x000000, 0) }}
               >
                 <Suspense fallback={null}>
@@ -370,9 +383,9 @@ export default function ArcadeOverlayWidget() {
           <div className="arcade-obs-stage">
             <CanvasBoundary fallback={<div className="arcade-obs-fallback">🎡</div>}>
               <Canvas
-                dpr={[1.5, 2]}
+                dpr={isObs ? 1 : [1, 1.5]}
                 camera={{ position: [0, 1.56, 3.45], fov: 38, near: 0.1, far: 30 }}
-                gl={{ alpha: true, antialias: true, powerPreference: 'high-performance' }}
+                gl={{ alpha: true, antialias: false, powerPreference: 'high-performance' }}
                 onCreated={({ gl }) => { gl.setClearColor(0x000000, 0) }}
               >
                 <Suspense fallback={null}>

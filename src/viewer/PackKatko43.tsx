@@ -24,7 +24,7 @@ export function katkoPack(kind: KatkoPackKind) {
 
 type Print = typeof cards[number]
 
-function paint(ctx: CanvasRenderingContext2D, card: Print, angle: number) {
+export function paintUnitPrint(ctx: CanvasRenderingContext2D, card: Print, angle: number) {
   const { id: tierId, color: tint } = tiers.find(t => t.label === card.tier)!
   const grade = tierId === 'legendary' || tierId === 'unique' ? tierId : 'regular'
   paintCardSurface(ctx, { grade, tierId, tint }, angle)
@@ -63,25 +63,26 @@ function paint(ctx: CanvasRenderingContext2D, card: Print, angle: number) {
   text(`${card.series.toUpperCase()}  ·  ${serial} / ${series.length}`, 256, 686, 'bold 17px Georgia', tint, 430, 'center')
 }
 
-export function KatkoPackCard({ card }: { card: Print }) {
+export function KatkoPackCard({ card, thumbnail = false }: { card: Print; thumbnail?: boolean }) {
   const frame = useRef<HTMLCanvasElement>(null)
   const image = useRef<HTMLImageElement>(null)
   const depth = useRef<HTMLCanvasElement>(null)
   useLayoutEffect(() => {
     const host = frame.current!.parentElement!
     const ctx = frame.current!.getContext('2d')!
-    const engine = card.tier === 'Common' || card.tier === 'Uncommon' ? null :
+    const engine = thumbnail || card.tier === 'Common' || card.tier === 'Uncommon' ? null :
       attachEquipmentDepth(image.current!, depth.current!, `${root}depth/${card.id}.png`)
     const motion = matchMedia('(prefers-reduced-motion: reduce)')
     const move = (e: PointerEvent) => {
       if (motion.matches) return
       const b = host.getBoundingClientRect()
       const x = 2 * (e.clientX - b.left) / b.width - 1
-      paint(ctx, card, x)
+      paintUnitPrint(ctx, card, x)
       engine?.move(x, 2 * (e.clientY - b.top) / b.height - 1)
     }
-    const reset = () => { engine?.reset(); paint(ctx, card, 0) }
+    const reset = () => { engine?.reset(); paintUnitPrint(ctx, card, 0) }
     reset()
+    if (thumbnail) return
     host.addEventListener('pointermove', move)
     host.addEventListener('pointerleave', reset)
     host.addEventListener('pointercancel', reset)
@@ -91,7 +92,7 @@ export function KatkoPackCard({ card }: { card: Print }) {
       host.removeEventListener('pointerleave', reset)
       host.removeEventListener('pointercancel', reset)
     }
-  }, [card])
+  }, [card, thumbnail])
   const { x, y, width, height } = imageWindow
   return <div className="katko-pack-print" role="img" data-card-id={card.id}
     aria-label={`${card.name}, ${card.tier}, ${card.hp} HP. ${card.skill}: ${card.brief}`}>

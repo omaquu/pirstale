@@ -1,3 +1,4 @@
+import { UnitPocketFace, useUnitAlbum, type UnitPocket } from './UnitAlbum'
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { assembleCard, type PracticeTable } from '../cards/card'
 import { collection, freshCondition, heroPowerScore, heroUpgradeLevel, itemTier, slotLabels, starterDraft, weaponCards } from '../cards/equipment.mjs'
@@ -24,9 +25,9 @@ function heroEquippedCount(draft: NonNullable<PracticeTable['heroes']>[number]['
 }
 
 const basePath = import.meta.env.BASE_URL
-const SERIES_ORDER: SeriesId[] = ['usvavala', 'weapons', 'equipment']
+const SERIES_ORDER: SeriesId[] = ['usvavala', 'weapons', 'equipment', 'Beast', 'Soldier']
 
-type SeriesId = 'usvavala' | 'weapons' | 'equipment'
+type SeriesId = 'usvavala' | 'weapons' | 'equipment' | 'Beast' | 'Soldier'
 type StatusFilter = 'all' | 'in_binder' | 'available' | 'missing'
 
 const tierIndexOf = (tierId: string) => Math.max(0, tiers.findIndex((t) => t.id === tierId))
@@ -66,6 +67,7 @@ export default function CardBinderV2({
   connected?: boolean
   onTableChange?: (next: PracticeTable) => void
 }) {
+  const units = useUnitAlbum()
   const [series, setSeries] = useState<SeriesId>('usvavala')
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
   const [rarityFilter, setRarityFilter] = useState('all')
@@ -78,7 +80,7 @@ export default function CardBinderV2({
   const rightPageRef = useRef<HTMLDivElement>(null)
   const flipSeqRef = useRef(0)
 
-  type BinderSlotItem =
+  type BinderSlotItem = UnitPocket
     | {
         kind: 'hero'
         id: string
@@ -169,6 +171,11 @@ export default function CardBinderV2({
   const equipCollected = useMemo(() => sortedEquipment.filter((e) => (binderGear[e.id] ?? 0) > 0).length, [sortedEquipment, binderGear])
 
   const seriesMeta = useCallback((s: SeriesId) => {
+    if (s === 'Beast' || s === 'Soldier') {
+      const group = units[s]
+      return { title: s === 'Beast' ? 'Beast · Pedot' : 'Soldier · Sotilaat',
+        subtitle: units.known ? `${group.collected}/${group.total} löydetty · Ensimmäinen kortti tallentuu automaattisesti.` : 'Omistustiedot eivät ole saatavilla.' }
+    }
     if (s === 'usvavala') {
       return {
         title: 'Usvavala (Hahmot)',
@@ -185,7 +192,7 @@ export default function CardBinderV2({
       title: 'Varusteet',
       subtitle: `Kokoelman varustekortit — ${equipCollected}/${sortedEquipment.length} kansiossa`,
     }
-  }, [usvaCollected, weaponsCollected, sortedWeapons.length, equipCollected, sortedEquipment.length])
+  }, [units, usvaCollected, weaponsCollected, sortedWeapons.length, equipCollected, sortedEquipment.length])
 
   const buildSlotsForSeries = useCallback((targetSeries: SeriesId): BinderSlotItem[] => {
     const q = search.trim().toLowerCase()
@@ -198,6 +205,10 @@ export default function CardBinderV2({
       return true
     }
 
+    if (targetSeries === 'Beast' || targetSeries === 'Soldier') {
+      return units[targetSeries].cards.filter(slot => (slot.known || statusFilter === 'all') &&
+        matchFilters(slot.name,slot.tierId,slot.inBinderCount,slot.inInvCount))
+    }
     if (targetSeries === 'usvavala') {
       const out: BinderSlotItem[] = []
       for (const h of usvavala) {
@@ -249,7 +260,7 @@ export default function CardBinderV2({
       out.push({ kind: 'gear', id: item.id, name: item.label, tierId, inBinderCount: inB, inInvCount: inI, protectedInvCount: reservedInWorkshop, item })
     }
     return out
-  }, [search, rarityFilter, statusFilter, binderHeroes, invHeroes, activeHeroId, favoriteSet, trayHeroSet, trayGearSet, sortedWeapons, sortedEquipment, binderGear, invGear])
+  }, [units, search, rarityFilter, statusFilter, binderHeroes, invHeroes, activeHeroId, favoriteSet, trayHeroSet, trayGearSet, sortedWeapons, sortedEquipment, binderGear, invGear])
 
   const measureFlipLayout = useCallback((): BinderFlipLayout | undefined => {
     const coverEl = coverRef.current
@@ -420,8 +431,8 @@ export default function CardBinderV2({
     startPhysicalFlip(dir, nextSeries, 0)
   }, [series, flipSnap, startPhysicalFlip])
 
-  const totalCatalog = usvavala.length + sortedWeapons.length + sortedEquipment.length
-  const totalCollected = usvaCollected + weaponsCollected + equipCollected
+  const totalCatalog = usvavala.length + sortedWeapons.length + sortedEquipment.length + units.total
+  const totalCollected = usvaCollected + weaponsCollected + equipCollected + units.collected
   const totalPct = totalCatalog > 0 ? Math.round((totalCollected / totalCatalog) * 100) : 0
 
   async function mutateBinder(
@@ -510,7 +521,7 @@ export default function CardBinderV2({
         <div className="v2-binder-sleeve-frame">
           <span className="v2-binder-sleeve-slit" aria-hidden="true" />
           <div className="v2-binder-pocket-status">
-            {collected ? (
+            {slot.kind === 'unit' && !slot.known ? <span className="v2-pocket-badge is-dim">—</span> : collected ? (
               <span className="v2-pocket-badge is-green">✓ Kansiossa{slot.inBinderCount > 1 ? ` ×${slot.inBinderCount}` : ''}</span>
             ) : available ? (
               <span className="v2-pocket-badge is-violet">Varastossa ×{slot.inInvCount}</span>
@@ -522,7 +533,7 @@ export default function CardBinderV2({
           </div>
 
           <div className="v2-binder-pocket-card">
-            {slot.kind === 'hero' ? (
+            {slot.kind === 'unit' ? <UnitPocketFace slot={slot} /> : slot.kind === 'hero' ? (
               <MiniHeroCard card={slot.card} active={false} disabled showSlotHotspots />
             ) : (
               <div
@@ -540,7 +551,7 @@ export default function CardBinderV2({
         </div>
 
         <div className="v2-binder-pocket-actions">
-          {missing ? (
+          {slot.kind === 'unit' ? <span className="v2-pocket-missing-txt">{slot.name}</span> : missing ? (
             <span className="v2-pocket-missing-txt">Puuttuu sarjasta</span>
           ) : protectedOnly ? (
             <span
@@ -633,6 +644,10 @@ export default function CardBinderV2({
             <strong>Varusteet</strong>
             <span>{equipCollected}/{sortedEquipment.length}</span>
           </button>
+          {(['Beast','Soldier'] as const).map(kind => <button key={kind} type="button" role="tab" aria-selected={series === kind}
+            className={series === kind ? 'is-active' : ''} onClick={() => switchSeries(kind)}>
+            <strong>{kind}</strong><span>{units.known ? units[kind].collected : '–'}/{units[kind].total}</span>
+          </button>)}
         </nav>
 
         <div className="v2-binder-progress-plaque">
@@ -665,7 +680,7 @@ export default function CardBinderV2({
             {([
               ['all', 'Kaikki'],
               ['in_binder', 'Kansiossa'],
-              ['available', 'Varastossa'],
+              ['available', series === 'Beast' || series === 'Soldier' ? 'Vapaana raidiin' : 'Varastossa'],
               ['missing', 'Puuttuvat'],
             ] as [StatusFilter, string][]).map(([id, label]) => (
               <button key={id} type="button" className={statusFilter === id ? 'is-active' : ''} onClick={() => { setStatusFilter(id); setPage(0) }}>

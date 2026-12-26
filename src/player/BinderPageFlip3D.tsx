@@ -1,3 +1,5 @@
+import { paintUnitPrint } from '../viewer/PackKatko43'
+import type { UnitPocket } from './UnitAlbum'
 import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
 import { equipmentArt, equipmentBackdrop, hasGeneratedEquipmentArt, usesContainedEquipmentArt, usesWideEquipmentArt } from '../cards/artUrls'
@@ -7,7 +9,7 @@ import { faceSize, imageWindow, paintCardSurface, paintFace } from '../cards/fac
 import { cardWearLevels, cardWearSeed } from '../cards/wear'
 import type { EquipmentItem } from '../viewer/EquipmentCardFace'
 
-export type BinderFlipSlot =
+export type BinderFlipSlot = UnitPocket
   | {
       kind: 'hero'
       id: string
@@ -581,7 +583,15 @@ function paintBinderPageCanvas(
 
     if (slot) {
       // Paint REAL card face (Hero or Gear/Weapon)
-      const rendered = slot.kind === 'hero'
+      const rendered = slot.kind === 'unit' ? (() => {
+        const canvas = document.createElement('canvas')
+        canvas.width = faceSize.width; canvas.height = faceSize.height
+        const ctx = canvas.getContext('2d')!
+        const img = getOrLoadImage(`${import.meta.env.BASE_URL}cards/katko43/${slot.print.id}.webp`, onImageReady)
+        paintUnitPrint(ctx,slot.print,0)
+        if (img) drawCoverImage(ctx,img,imageWindow.x,imageWindow.y,imageWindow.width,imageWindow.height)
+        return canvas
+      })() : slot.kind === 'hero'
         ? renderHeroSlotCanvas(slot.card, onImageReady)
         : renderGearSlotCanvas(slot.item, onImageReady)
 
@@ -635,8 +645,9 @@ function paintBinderPageCanvas(
         sctx.restore()
       } else {
         const labels: Array<{ text: string; gold?: boolean }> = []
-        if (available) labels.push({ text: collected ? `+ Lisää (${slot.inInvCount})` : '+ Kansioon', gold: !collected })
-        if (collected) {
+        if (slot.kind === 'unit') labels.push({text:slot.name})
+        else if (available) labels.push({ text: collected ? `+ Lisää (${slot.inInvCount})` : '+ Kansioon', gold: !collected })
+        if (collected && slot.kind !== 'unit') {
           labels.push({ text: 'Varastoon' })
           labels.push({ text: 'Korttipajaan', gold: true })
         }

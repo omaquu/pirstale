@@ -1,3 +1,4 @@
+import { UnitPocketFace, useUnitAlbum } from './UnitAlbum'
 import { useMemo, useState } from 'react'
 import { assembleCard, type PracticeTable } from '../cards/card'
 import { collection, freshCondition, itemTier, slotLabels, starterDraft, weaponCards } from '../cards/equipment.mjs'
@@ -10,7 +11,7 @@ import { MiniHeroCard } from '../viewer/HeroCard'
 import { EquipmentCardFace, equipmentCardPrint, type EquipmentItem } from '../viewer/EquipmentCardFace'
 import './binder.css'
 
-type SeriesId = 'usvavala' | 'weapons' | 'equipment'
+type SeriesId = 'usvavala' | 'weapons' | 'equipment' | 'Beast' | 'Soldier'
 type StatusFilter = 'all' | 'in_binder' | 'available' | 'missing'
 
 const tierIndexOf = (tierId: string) => Math.max(0, tiers.findIndex((t) => t.id === tierId))
@@ -30,6 +31,7 @@ export default function CardBinder({
   connected?: boolean
   onTableChange?: (next: PracticeTable) => void
 }) {
+  const units = useUnitAlbum()
   const [series, setSeries] = useState<SeriesId>('usvavala')
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
   const [rarityFilter, setRarityFilter] = useState<string>('all')
@@ -105,11 +107,13 @@ export default function CardBinder({
     [sortedEquipment, binderGear],
   )
 
-  const totalCatalog = usvavala.length + sortedWeapons.length + sortedEquipment.length
-  const totalCollected = usvaCollected + weaponsCollected + equipCollected
-  const totalStoredCopies = binderHeroes.length + Object.values(binderGear).reduce((s, n) => s + n, 0)
+  const totalCatalog = usvavala.length + sortedWeapons.length + sortedEquipment.length + units.total
+  const totalCollected = usvaCollected + weaponsCollected + equipCollected + units.collected
+  const totalStoredCopies = units.copies + binderHeroes.length + Object.values(binderGear).reduce((s, n) => s + n, 0)
 
   const seriesMeta: Record<SeriesId, { label: string; icon: string; collected: number; total: number; desc: string }> = {
+    Beast: {label:'Beast',icon:'',collected:units.Beast.collected,total:units.Beast.total,desc:'Pedot · Kokoelma päivittyy automaattisesti.'},
+    Soldier: {label:'Soldier',icon:'',collected:units.Soldier.collected,total:units.Soldier.total,desc:'Sotilaat · Kokoelma päivittyy automaattisesti.'},
     usvavala: {
       label: 'Usvavala (Hahmot)',
       icon: '🌌',
@@ -431,6 +435,11 @@ export default function CardBinder({
         </div>
       </div>
 
+      {(series === 'Beast' || series === 'Soldier') && <div className="binder-grid">
+        {units[series].cards.filter(s => s.name.toLowerCase().includes(needle) && (rarityFilter==='all'||s.tierId===rarityFilter) &&
+          (statusFilter==='all'||(s.known && (statusFilter==='in_binder'?s.inBinderCount>0:statusFilter==='available'?s.inInvCount>0:s.inBinderCount===0))))
+          .map(s=><article key={s.id} className="binder-pocket"><UnitPocketFace slot={s}/><strong>{s.name} · {s.known ? `×${s.inBinderCount}` : '–'}</strong></article>)}
+      </div>}
       {series === 'usvavala' && renderUsvavalaGrid()}
       {series === 'weapons' && renderGearGrid(sortedWeapons)}
       {series === 'equipment' && renderGearGrid(sortedEquipment)}

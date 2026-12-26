@@ -110,7 +110,7 @@ async function command(db,engine,req,now,epoch) {
       : !Object.hasOwn(args,'heroId'),400,'Tarkista sankarikortin tunniste.')
   }
   const account=()=>({gold:load(db,id)?.gold ?? 0,packOffer:packOffer42(db,id,now),packs:wallet(db,id),
-    freeUnits:freeUnits43(db,id,now)})
+    ownedUnits:inventory42(db,id),freeUnits:freeUnits43(db,id,now)})
   if (op==='account') return account()
   if (op==='enlist') require43(args.season===season42(db,now,epoch),409,'Päivitä kauden tilanne.')
   if (op==='openPack'||op==='packShop') require43(['Beast','Soldier'].includes(args.kind),400,'Tarkista pakka.')

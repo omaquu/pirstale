@@ -90,7 +90,18 @@ with tempfile.TemporaryDirectory() as tmp:
                 add();add();click('Päivitä');heroes=[n for n in labels() if n.startswith('Hero ·')];assert len(heroes)==3,labels()
                 click(heroes[0]);click(heroes[2]);click('Vahvista');frame.wait_for_function('read35().g && read35().menu');print('Hero & tutorial',frame.evaluate('read35().seats42'))
                 assert frame.evaluate('!read35().g.bag.some(Boolean) && !read35().g.ready.some(Boolean) && !read35().g.packs && !read35().g.soldierPacks')
-                order=post('katko43=1',op='packShop',args={'kind':'Soldier','action':str(uuid.uuid4())})
+                q.evaluate("location.hash='shop'")
+                soldier=q.locator('article[aria-label="Soldier-pakka"] button')
+                beast=q.locator('article[aria-label="Beast-pakka"] button')
+                soldier.wait_for(timeout=15000)
+                q.wait_for_function('document.querySelectorAll("article[aria-label$=pakka] button:enabled").length===2',timeout=12000)
+                q.wait_for_timeout(1200);q.screenshot(path=str(shots/'mirella43-shelf.jpg'))
+                with q.expect_response(lambda r:'katko43=1' in r.url and r.request.method=='POST' and r.request.post_data_json.get('op')=='packShop') as result:
+                    soldier.click(timeout=5500)
+                assert result.value.ok, result.value.status
+                q.wait_for_timeout(650);assert beast.is_disabled() and soldier.is_disabled()
+                order=result.value.json()
+                q.evaluate("location.hash='hideout'");frame=enter();assert 'Avaa Usvalinna' in labels()
                 assert order['packs']['Soldier']==1 and order['g']['chronicle']['done']['pack']
                 q.screenshot(path=str(shots/'hub43-guide.jpg'));click('Avaa Usvalinna');click('Päivitä')
                 assert frame.evaluate('read35().g.chronicle.done.castle && read35().g.level.castle===1 && read35().g.construction[0].to===2')
@@ -125,6 +136,20 @@ with tempfile.TemporaryDirectory() as tmp:
                 mine=next(s for s in joined['round']['slots'] if s['id']==joined['ownSlotId'])
                 assert 24<=mine['draft']['hero']['katkoUnit']<30
                 q.wait_for_function("location.hash==='#battle'");print('Soldier raid seat: PASS')
+                r=post('katko43=1',op='account',args={})
+                q.evaluate("location.hash='binder'")
+                for name,n in [('Beast',24),('Soldier',6)]:
+                    tab=q.get_by_role('tab',name=re.compile(name)).first
+                    tab.click(timeout=12000)
+                    q.wait_for_function('(n)=>document.querySelectorAll(".unit-album-face").length===n && !document.querySelector(".v2-binder-flip-overlay")',arg=n,timeout=8000)
+                    q.wait_for_timeout(350);q.screenshot(path=str(shots/f'binder43-{name}.jpg'))
+                    found=q.locator('.v2-binder-pocket.is-collected .unit-album-face')
+                    assert found.count()==(sum(1 for n in r['ownedUnits'] if n) if name=='Soldier' else 0)
+                    if name=='Beast':
+                        field=q.locator('.v2-binder-filters input');field.fill('Sinikello');assert q.locator('.unit-album-face').count()==1;field.fill('')
+                    else:
+                        found.first.click(timeout=4500);d=q.locator('.unit-album-detail[open]');d.wait_for(timeout=3000);assert 'Omistat' in d.inner_text();q.screenshot(path=str(shots/'binder43-detail.jpg'));d.get_by_text('Sulje').click()
+                print('Mirella → Soldier, daily limit, Beast search, Soldier album & detail PASS')
                 q.evaluate("location.hash='wiki/haku?q=sinikello'")
                 fox=q.locator('.game-wiki a[href^="#wiki/kortti/katko43-"]').filter(has_text='Sinikello').first
                 fox.click(timeout=12000)

@@ -1,0 +1,35 @@
+.unit-album-face { display:block; padding:0; border:0; background:none; width:100%; aspect-ratio:512/720; cursor:zoom-in; pointer-events:auto; }
+.unit-album-face .katko-pack-print, .unit-album-print { border-radius:5% / 3.56%; overflow:hidden; }
+.unit-album-detail { box-sizing:border-box; width:min(94vw,480px); max-height:96dvh; border:1px solid #d6a757; border-radius:15px; background:radial-gradient(ellipse at top,#46314a,#130f19); color:#ffebc1; text-align:center; font:16px/1.35 Georgia,serif; padding:16px; }
+.unit-album-detail::backdrop { background:#090513ca; }
+.unit-album-print { width:min(100%,44dvh); aspect-ratio:512/720; margin:auto; }
+.unit-album-detail p {margin:10px auto}
+.v2-binder-top-row .v2-binder-bookmarks { max-width:100%; flex-wrap:wrap; padding-left:0; }
+.v2-binder-top-row .v2-binder-bookmarks button { padding-inline:clamp(5px,1vw,17px); }
+.v2-binder-pocket .unit-album-face { z-index:2; }
+.v2-binder-pocket:has(.unit-album-face) .v2-binder-pocket-status {pointer-events:none;z-index:4}
+
+/* Keep the book's scroll origin below the fixed player controls. */
+.player-hub[data-ui="v2"] .v2-fullstage.is-binder-bleed {
+  position:fixed; inset:clamp(214px, 24dvh, 222px) 0 0; overflow:auto; min-height:0;
+  padding:6px 12px 26px; display:block; overscroll-behavior:contain;
+}
+.is-binder-bleed .v2-binder-desk { min-height:0; justify-content:flex-start; }
+.is-binder-bleed .v2-binder-bookmarks button {white-space:nowrap;}
+@media (max-width:1024px) {
+  .player-hub[data-ui="v2"] .v2-fullstage.is-binder-bleed { top:min(292px,40dvh); }
+  .is-binder-bleed .v2-binder-top-row {padding:0 6px;gap:6px}
+  .is-binder-bleed .v2-binder-bookmarks {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));width:100%;gap:3px;}
+  .is-binder-bleed .v2-binder-bookmarks button {white-space:normal;overflow-wrap:anywhere; padding:6px 2px; font-size:clamp(11px,1.35vw,13px)}
+  .is-binder-bleed .v2-binder-progress-plaque {margin:0 auto 4px;}
+}
+@media (max-width:700px) {
+  .is-binder-bleed .v2-binder-cover {padding:12px;}
+  .is-binder-bleed .v2-binder-spread {grid-template-columns:1fr 8px 1fr;}
+  .is-binder-bleed .v2-binder-page {grid-template-columns:repeat(2,minmax(0,1fr));padding:2px;gap:7px;}
+  .is-binder-bleed .v2-binder-sleeve-frame {padding:10px 2px 3px;}
+  .is-binder-bleed .v2-binder-filters {gap:4px;}
+  .is-binder-bleed .v2-binder-filters :is(button,input,select) {max-width:100%;padding:5px;font-size:12px;}
+  .is-binder-bleed .v2-binder-pocket-actions {flex-wrap:wrap;}
+  .is-binder-bleed .v2-pocket-badge {font-size:9px;}
+}

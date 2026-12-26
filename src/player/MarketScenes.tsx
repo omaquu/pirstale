@@ -216,6 +216,29 @@ export function MerchantShop({ stock, balance, blocked, trade, inventory, packs,
     {mirellaDiscountPercent > 0 && (
       <p className="mirella-vip-banner">👑 Mirellan kauppiaankruunu aktiivinen valitulla hahmolla — saat <strong>−{mirellaDiscountPercent} %</strong> lisäalennuksen puodin normaalivalikoimasta!</p>
     )}
+    <>
+      {wallet ? <>
+      <p className="shelf-reset">Kätkö · valitse yksi päivän pakka · jäljellä <strong>{wallet.packOffer.left}</strong>
+        {' · '}{wallet.packOffer.resetsAt > now ? `Uusi valinta ${formatTimeLeft(wallet.packOffer.resetsAt - now)} kuluttua` : 'Päivitetään…'}</p>
+      {katko.notice && <p className="shelf-reset" role="status">{katko.notice}</p>}
+      </> : <p className="shelf-reset">Kätkö · Ostot vaativat kirjautumisen ja aktiivisen Kätkön.</p>}
+      <div className="merchant-shelf" style={{gridTemplateColumns:'repeat(2,minmax(0,1fr))'}}>
+        {katkoPackKinds.map(kind => {
+          const pack = katkoPack(kind)
+          const { left, priceCents } = wallet?.packOffer ?? {left:0,priceCents:0}
+          const enough = Math.round(balance * 100) >= priceCents
+          return <article className="shelf-offer" key={kind} aria-label={pack.name}>
+            <img className="market-foil-pack" alt="" src={pack.cover} />
+            <h3>{pack.name}</h3><small>{pack.subtitle}</small>
+            {wallet && <span>Omistat {wallet.packs[kind]}</span>}
+            <button type="button" className="player-button" disabled={blocked || katko.busy || !left || !enough}
+              onClick={() => void katko.buy(kind)}>
+              {!wallet ? 'Ei myynnissä juuri nyt' : !left ? 'Päivän pakka ostettu' : `${enough ? 'Osta' : 'Kulta ei riitä'} · ${gold(priceCents / 100)}`}
+            </button>
+          </article>
+        })}
+      </div>
+    </>
     {stock && <p className="shelf-reset">Ostokiintiö uusiutuu <strong role="timer">{countdown}</strong></p>}
     <div className="merchant-shelf">
       {stock?.offers.filter(offer => releasedPack(offer.id)).map((offer) => {
@@ -241,27 +264,6 @@ export function MerchantShop({ stock, balance, blocked, trade, inventory, packs,
         </article>
       })}
     </div>
-    {wallet && <>
-      <p className="shelf-reset">Kätkö · valitse yksi päivän pakka · jäljellä <strong>{wallet.packOffer.left}</strong>
-        {' · '}{wallet.packOffer.resetsAt > now ? `Uusi valinta ${formatTimeLeft(wallet.packOffer.resetsAt - now)} kuluttua` : 'Päivitetään…'}</p>
-      {katko.notice && <p className="shelf-reset" role="status">{katko.notice}</p>}
-      <div className="merchant-shelf">
-        {katkoPackKinds.map(kind => {
-          const pack = katkoPack(kind)
-          const { left, priceCents } = wallet.packOffer
-          const enough = Math.round(balance * 100) >= priceCents
-          return <article className="shelf-offer" key={kind} aria-label={pack.name}>
-            <img className="market-foil-pack" alt="" src={pack.cover} />
-            <h3>{pack.name}</h3><small>{pack.subtitle}</small>
-            <span>Omistat {wallet.packs[kind]}</span>
-            <button type="button" className="player-button" disabled={blocked || katko.busy || !left || !enough}
-              onClick={() => void katko.buy(kind)}>
-              {!left ? 'Päivän pakka ostettu' : `${enough ? 'Osta' : 'Kulta ei riitä'} · ${gold(priceCents / 100)}`}
-            </button>
-          </article>
-        })}
-      </div>
-    </>}
   </section>
 }
 

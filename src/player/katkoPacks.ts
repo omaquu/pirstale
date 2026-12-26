@@ -4,6 +4,7 @@ import { katkoPack, katkoPackKinds, type KatkoPackKind } from '../viewer/PackKat
 import { playerSession } from './account'
 
 type Wallet = {
+  ownedUnits?: number[]
   freeUnits?: number[]
   gold: number
   packs: Record<KatkoPackKind, number>

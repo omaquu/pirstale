@@ -19,14 +19,11 @@ void main() {
 `
 
 /**
- * Static single-pass PBR Depth Relief & Contact Shadow Shader:
- * - Zero mouse movement, zero animation loop (renders ONCE on load/resize -> 0% GPU/CPU usage!).
- * - Uses the AI PBR depth map to:
- *   1. Cast realistic directional contact shadows from tall props (candles, bottles, crystals, desk edges)
- *      onto the wooden tabletop below them so foreground objects visually lift OFF the table.
- *   2. Compute 3D surface normals from the depth gradient to add warm golden candlelight rim highlights
- *      and subtle cool shadow bevels on raised edges.
- *   3. Add gentle foreground/background depth separation (warm crisp lift on raised objects, deeper moody tabletop).
+ * Razor-sharp PBR Candlelight & Swaying Shadow Shader:
+ * - Native DPR resolution (crisp wood grain, zero blur!).
+ * - Multi-harmonic flickering candle flames in upper corners + gently drifting warm light pools across the table.
+ * - Cast shadows from candles, vials, crystals & desk edges subtly dance/sway in real time with the flame.
+ * - Throttled to an ultra-light ~22 FPS and auto-paused whenever a <dialog open> (e.g. PackOpeningModal) is active -> zero lag!
  */
 const FRAG_SRC = `
 precision mediump float;
@@ -34,6 +31,7 @@ uniform sampler2D uColor;
 uniform sampler2D uDepth;
 uniform vec2 uResolution;
 uniform vec2 uImageSize;
+uniform float uTime;
 uniform float uRelief;
 varying vec2 vUv;
 
@@ -55,74 +53,100 @@ float sampleDepth(vec2 uv) {
 
 void main() {
   vec2 uv = coverUv(vUv, uResolution, uImageSize);
-  vec4 base = texture2D(uColor, uv);
-  float d = sampleDepth(uv);
-
   vec2 px = vec2(1.0 / max(uImageSize.x, 1.0), 1.0 / max(uImageSize.y, 1.0));
 
-  // 1. Multi-radius Sobel-like depth gradient for crisp 3D surface normal
-  vec2 gStep = px * 2.4;
-  float dL = sampleDepth(uv - vec2(gStep.x, 0.0));
-  float dR = sampleDepth(uv + vec2(gStep.x, 0.0));
-  float dU = sampleDepth(uv - vec2(0.0, gStep.y));
-  float dD = sampleDepth(uv + vec2(0.0, gStep.y));
-  float dx = dR - dL;
-  float dy = dD - dU;
-  vec3 normal = normalize(vec3(-dx * 5.2 * uRelief, -dy * 5.2 * uRelief, 1.0));
+  // Crisp subtle unsharp boost so tabletop wood grain stays razor-sharp
+  vec3 cCenter = texture2D(uColor, uv).rgb;
+  vec3 cBlur = (
+    texture2D(uColor, clamp(uv + vec2(px.x, 0.0), 0.001, 0.999)).rgb +
+    texture2D(uColor, clamp(uv - vec2(px.x, 0.0), 0.001, 0.999)).rgb +
+    texture2D(uColor, clamp(uv + vec2(0.0, px.y), 0.001, 0.999)).rgb +
+    texture2D(uColor, clamp(uv - vec2(0.0, px.y), 0.001, 0.999)).rgb
+  ) * 0.25;
+  vec3 base = clamp(cCenter + (cCenter - cBlur) * 0.28, 0.0, 1.0);
 
-  // 2. Dual-candlelight raymarched directional cast shadows + contact AO onto the wooden tabletop
-  // Longer reach (12 steps, ~90px) with soft penumbra so candles, vials & crystals cast clear shadows across the table.
-  vec2 dirRight = normalize(vec2(0.58, -0.81));  // toward upper-right candle light
-  vec2 dirLeft  = normalize(vec2(-0.56, -0.83)); // toward upper-left candle light
-  float castRight = 0.0;
-  float castLeft = 0.0;
-  for (int i = 1; i <= 12; i++) {
+  float d = sampleDepth(uv);
+
+  // 1. Crisp 3D surface normal from depth map
+  vec2 gStep = px * 2.0;
+  float dx = sampleDepth(uv + vec2(gStep.x, 0.0)) - sampleDepth(uv - vec2(gStep.x, 0.0));
+  float dy = sampleDepth(uv + vec2(0.0, gStep.y)) - sampleDepth(uv - vec2(0.0, gStep.y));
+  vec3 normal = normalize(vec3(-dx * 4.8 * uRelief, -dy * 4.8 * uRelief, 1.0));
+
+  // 2. Organic flickering candle flames (intensity + gentle flame sway)
+  float f1 = 1.0
+    + 0.11 * sin(uTime * 3.7)
+    + 0.06 * sin(uTime * 8.3 + 1.1)
+    + 0.035 * sin(uTime * 15.1 + 2.4);
+  float f2 = 1.0
+    + 0.10 * sin(uTime * 3.1 + 2.2)
+    + 0.055 * sin(uTime * 7.6 + 0.5)
+    + 0.03 * sin(uTime * 13.9 + 4.0);
+
+  vec2 sway1 = vec2(sin(uTime * 2.3) * 0.035, cos(uTime * 2.9) * 0.025);
+  vec2 sway2 = vec2(cos(uTime * 2.1 + 1.4) * 0.035, sin(uTime * 2.6 + 0.8) * 0.025);
+
+  // Virtual candle light positions (upper-right & upper-left + warm ambient sweep)
+  vec2 candlePosR = vec2(0.84, 0.14) + sway1;
+  vec2 candlePosL = vec2(0.16, 0.18) + sway2;
+
+  vec2 toR = candlePosR - uv;
+  vec2 toL = candlePosL - uv;
+  float distR = length(toR * vec2(1.15, 1.0));
+  float distL = length(toL * vec2(1.15, 1.0));
+  float attenR = 1.0 / (1.0 + distR * distR * 2.35);
+  float attenL = 1.0 / (1.0 + distL * distL * 2.75);
+
+  // 3. Dynamic depth-map cast shadows swaying gently with the candle flames (8 crisp steps)
+  vec2 dirR = normalize(toR + vec2(0.0001));
+  vec2 dirL = normalize(toL + vec2(0.0001));
+  float castR = 0.0;
+  float castL = 0.0;
+  for (int i = 1; i <= 8; i++) {
     float fi = float(i);
-    float dist = fi * 7.5;
-    float falloff = 1.0 - (fi - 1.0) / 13.0;
-    float hR = sampleDepth(uv + dirRight * px * dist) - d - 0.012 * (1.0 + fi * 0.14);
-    float hL = sampleDepth(uv + dirLeft  * px * dist) - d - 0.012 * (1.0 + fi * 0.14);
-    castRight = max(castRight, clamp(hR * 4.2, 0.0, 1.0) * falloff);
-    castLeft  = max(castLeft,  clamp(hL * 4.2, 0.0, 1.0) * falloff);
+    float stepD = fi * 9.5;
+    float falloff = 1.0 - (fi - 1.0) / 9.0;
+    float hR = sampleDepth(uv + dirR * px * stepD) - d - 0.014 * (1.0 + fi * 0.12);
+    float hL = sampleDepth(uv + dirL * px * stepD) - d - 0.014 * (1.0 + fi * 0.12);
+    castR = max(castR, clamp(hR * 3.8, 0.0, 1.0) * falloff);
+    castL = max(castL, clamp(hL * 3.8, 0.0, 1.0) * falloff);
   }
-  float castShadow = clamp(castRight * 0.62 + castLeft * 0.44, 0.0, 0.88);
 
-  // Tight contact ambient occlusion right where objects sit on the tabletop
+  // Contact AO right around object bases
   float ringAvg = (
-    sampleDepth(uv + vec2(px.x * 10.0, 0.0)) +
-    sampleDepth(uv - vec2(px.x * 10.0, 0.0)) +
-    sampleDepth(uv + vec2(0.0, px.y * 10.0)) +
-    sampleDepth(uv - vec2(0.0, px.y * 10.0)) +
-    sampleDepth(uv + vec2(px.x * 6.0, -px.y * 6.0)) +
-    sampleDepth(uv + vec2(-px.x * 6.0, -px.y * 6.0))
-  ) / 6.0;
-  float cavityAo = clamp(max(0.0, ringAvg - d - 0.006) * 2.8, 0.0, 0.55);
+    sampleDepth(uv + vec2(px.x * 8.0, 0.0)) +
+    sampleDepth(uv - vec2(px.x * 8.0, 0.0)) +
+    sampleDepth(uv + vec2(0.0, px.y * 8.0)) +
+    sampleDepth(uv - vec2(0.0, px.y * 8.0))
+  ) * 0.25;
+  float cavityAo = clamp(max(0.0, ringAvg - d - 0.007) * 2.5, 0.0, 0.45);
 
-  // Only lower surfaces (tabletop) receive full cast shadows; tall objects stay crisp and lit
-  float shadowReceiver = 1.0 - smoothstep(0.68, 0.94, d) * 0.7;
-  float shadowFactor = clamp(1.0 - (castShadow * 0.62 + cavityAo * 0.55) * shadowReceiver * uRelief, 0.30, 1.0);
+  float receiver = 1.0 - smoothstep(0.66, 0.94, d) * 0.72;
+  float visR = clamp(1.0 - castR * 0.78 * receiver * uRelief, 0.22, 1.0);
+  float visL = clamp(1.0 - castL * 0.72 * receiver * uRelief, 0.28, 1.0);
+  float combinedShadow = clamp(mix(visR, visL, 0.42) * (1.0 - cavityAo * 0.55 * receiver), 0.34, 1.0);
 
-  // 3. Dual warm candlelight rim + subtle tabletop wood reflection sheen
-  vec3 keyLight = normalize(vec3(0.46, -0.58, 0.67));
-  vec3 fillLight = normalize(vec3(-0.48, -0.34, 0.81));
-  float keyDiff = max(0.0, dot(normal, keyLight));
-  float fillDiff = max(0.0, dot(normal, fillLight));
-  float edgeStrength = clamp(length(vec2(dx, dy)) * 10.5, 0.0, 1.0);
-  float rimSpec = pow(max(0.0, dot(normal, normalize(vec3(0.38, -0.62, 0.68)))), 2.8) * edgeStrength;
+  // 4. Moving candlelight diffuse + crisp rim highlights on candles, brass & crystals
+  vec3 lVecR = normalize(vec3(toR.x * 1.4, toR.y * 1.4, 0.58));
+  vec3 lVecL = normalize(vec3(toL.x * 1.4, toL.y * 1.4, 0.62));
+  float nDotR = max(0.0, dot(normal, lVecR));
+  float nDotL = max(0.0, dot(normal, lVecL));
+  float edgeMask = clamp(length(vec2(dx, dy)) * 10.0, 0.0, 1.0);
+  float rimR = pow(nDotR, 2.6) * edgeMask * attenR * f1 * visR;
+  float rimL = pow(nDotL, 2.6) * edgeMask * attenL * f2 * visL;
 
-  // Soft warm wood-polish specular reflection on unshadowed tabletop zones near the top candles
-  float tableFlat = 1.0 - smoothstep(0.02, 0.16, length(vec2(dx, dy)));
-  float topWarmGlow = smoothstep(0.85, 0.05, uv.y) * tableFlat * shadowFactor;
+  // Gently sweeping warm candle reflection across the flat tabletop
+  float sweep = 0.5 + 0.5 * sin(uv.x * 3.8 - uv.y * 2.1 + uTime * 0.75);
+  float candlePool = (attenR * f1 * visR * 0.85 + attenL * f2 * visL * 0.68);
+  float elevation = smoothstep(0.32, 0.88, d);
 
-  // 4. Foreground elevation pop: raised props stay crisp & warm while shadows carve deeply into the wood below
-  float elevation = smoothstep(0.30, 0.88, d);
-  vec3 col = base.rgb * shadowFactor;
-  // Cool tint slightly inside cast shadows so warm candlelight contrast pops
-  col = mix(col * vec3(0.86, 0.88, 1.04), col, shadowFactor);
-  col *= mix(0.92, 1.09, elevation);
-  col += vec3(1.0, 0.82, 0.48) * (keyDiff * 0.095 + rimSpec * 0.30) * (0.42 + 0.58 * elevation) * shadowFactor * uRelief;
-  col += vec3(1.0, 0.78, 0.42) * topWarmGlow * 0.06 * uRelief;
-  col += vec3(0.68, 0.74, 1.0) * fillDiff * 0.03 * uRelief;
+  vec3 col = base * combinedShadow;
+  col = mix(col * vec3(0.88, 0.90, 1.05), col, combinedShadow);
+  col *= mix(0.92, 1.08, elevation);
+  // Warm flickering firelight pool & moving reflection on tabletop
+  col += base * vec3(1.0, 0.76, 0.38) * (candlePool * 0.34 + sweep * 0.055 * combinedShadow) * uRelief;
+  // Crisp golden candlelight specular rims on raised props
+  col += vec3(1.0, 0.84, 0.48) * (rimR * 0.42 + rimL * 0.32 + (nDotR * attenR * f1 * visR + nDotL * attenL * f2 * visL) * 0.09) * uRelief;
 
   gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
 }
@@ -152,6 +176,7 @@ export function DepthParallaxBackdrop({ imageSrc, depthSrc, className = '', stre
     if (!gl) return
 
     let disposed = false
+    let rafId = 0
 
     const compile = (type: number, source: string) => {
       const sh = gl.createShader(type)
@@ -190,6 +215,7 @@ export function DepthParallaxBackdrop({ imageSrc, depthSrc, className = '', stre
     const uDepth = gl.getUniformLocation(prog, 'uDepth')
     const uResolution = gl.getUniformLocation(prog, 'uResolution')
     const uImageSize = gl.getUniformLocation(prog, 'uImageSize')
+    const uTime = gl.getUniformLocation(prog, 'uTime')
     const uRelief = gl.getUniformLocation(prog, 'uRelief')
 
     const makeTex = (unit: number, img: HTMLImageElement) => {
@@ -210,18 +236,26 @@ export function DepthParallaxBackdrop({ imageSrc, depthSrc, className = '', stre
     let imgH = 1080
     let texturesLoaded = false
     const reliefScale = strength < 0.2 ? 1.0 : strength
+    const reducedMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
-    const renderOnce = () => {
-      if (disposed || !texturesLoaded) return
-      const w = Math.max(1, Math.floor(window.innerWidth))
-      const h = Math.max(1, Math.floor(window.innerHeight))
+    const resize = () => {
+      if (disposed) return
+      // Full crisp native DPR (capped at 1.75) so wood grain & candlelight details are razor-sharp
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.75)
+      const w = Math.max(1, Math.floor(window.innerWidth * dpr))
+      const h = Math.max(1, Math.floor(window.innerHeight * dpr))
       if (canvas.width !== w || canvas.height !== h) {
         canvas.width = w
         canvas.height = h
       }
       gl.viewport(0, 0, canvas.width, canvas.height)
+    }
+
+    const draw = (tSec: number) => {
+      if (disposed || !texturesLoaded) return
       gl.uniform2f(uResolution, canvas.width, canvas.height)
       gl.uniform2f(uImageSize, imgW, imgH)
+      gl.uniform1f(uTime, tSec)
       gl.uniform1f(uRelief, reliefScale)
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
     }
@@ -229,9 +263,26 @@ export function DepthParallaxBackdrop({ imageSrc, depthSrc, className = '', stre
     let resizeTimer = 0
     const onResize = () => {
       window.clearTimeout(resizeTimer)
-      resizeTimer = window.setTimeout(renderOnce, 120)
+      resizeTimer = window.setTimeout(() => {
+        resize()
+        draw((performance.now() - startMs) / 1000)
+      }, 100)
     }
     window.addEventListener('resize', onResize)
+
+    const startMs = performance.now()
+    let lastDrawMs = 0
+    const FRAME_MS = 45 // ~22 FPS: organic silky candlelight flicker with ~65% less GPU load than 60 FPS!
+
+    const tick = (now: number) => {
+      if (disposed) return
+      rafId = requestAnimationFrame(tick)
+      if (now - lastDrawMs < FRAME_MS) return
+      // Pause immediately when tab is hidden or a modal dialog (e.g. PackOpeningModal) is open -> zero pack-opening lag!
+      if (document.hidden || document.querySelector('dialog[open]')) return
+      lastDrawMs = now
+      draw((now - startMs) / 1000)
+    }
 
     Promise.all([loadImg(imageSrc), loadImg(depthSrc)])
       .then(([colImg, depImg]) => {
@@ -243,8 +294,12 @@ export function DepthParallaxBackdrop({ imageSrc, depthSrc, className = '', stre
         gl.uniform1i(uColor, 0)
         gl.uniform1i(uDepth, 1)
         texturesLoaded = true
-        renderOnce()
+        resize()
+        draw(0)
         setGlReady(true)
+        if (!reducedMotion) {
+          rafId = requestAnimationFrame(tick)
+        }
       })
       .catch(() => {
         // Fallback <img> stays cleanly visible
@@ -252,6 +307,7 @@ export function DepthParallaxBackdrop({ imageSrc, depthSrc, className = '', stre
 
     return () => {
       disposed = true
+      if (rafId) cancelAnimationFrame(rafId)
       window.clearTimeout(resizeTimer)
       window.removeEventListener('resize', onResize)
       if (colorTex) gl.deleteTexture(colorTex)

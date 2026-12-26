@@ -250,6 +250,20 @@ test('Kick webhook delivers !join, !claim and chat commands even when optional f
   assert.equal(r2.status, 204)
   assert.equal(claims.length, 1)
 
+  // !roll with flat top-level broadcaster_user_id and sender.name (Kick Public API v1 format)
+  const rRoll = await mgr.handleKickWebhook(signedWebhook('m-roll-1', {
+    message_id: 'm-roll-1',
+    broadcaster_user_id: 777,
+    sender: { user_id: 9002, name: 'KickRullaaja' },
+    content: '!roll',
+    created_at: new Date().toISOString(),
+  }))
+  assert.equal(rRoll.status, 204)
+  assert.equal(claims.length, 2)
+  assert.equal(claims[1].id, '9002')
+  assert.equal(claims[1].name, 'KickRullaaja')
+  assert.equal(claims[1].provider, 'kick')
+
   // !boss command routes to onMessage
   const r3 = await mgr.handleKickWebhook(signedWebhook('m-boss-1', {
     message_id: 'm-boss-1',

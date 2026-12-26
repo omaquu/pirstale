@@ -278,7 +278,7 @@ export function ChatBotCard() {
           <button type="button" disabled={busy || (twLogin === null && kickId === null)} onClick={() => void saveChannel()}>Tallenna kanavat</button>
         </div>
       )}
-      {status && <small style={{ color: '#c8b4dc' }}>Kick: chattikomennot (!join, !claim, !boss, !open) vaativat Kick-sovelluksen Webhook-osoitteeksi <code>https://pirstale-api.omaquu.com/api/workshop/table?kick_webhook=1</code> (myös <code>/api/chat/kick</code> toimii). Redirect-osoite molemmissa: <code>{status.redirect}</code></small>}
+      {status && <small style={{ color: '#c8b4dc' }}>Kick: chattikomennot (!roll, !join, !claim, !boss, !open) vaativat Kick-sovelluksen Webhook-osoitteeksi <code>https://pirstale-api.omaquu.com/api/workshop/table?kick_webhook=1</code> (myös <code>/api/chat/kick</code> toimii). Redirect-osoite molemmissa: <code>{status.redirect}</code></small>}
       {status?.kick.connected && (
         <small style={{ display: 'block', marginTop: 4, color: status.kick.subscriptionError || status.kick.lastDropReason ? '#ffb4b4' : status.kick.listening ? '#9ee7c5' : '#ffd89a' }}>
           Kick-tila: {status.kick.subscriptionError ? `Webhook-tilausvirhe: ${status.kick.subscriptionError}` : status.kick.listening ? `Webhook-tilaus aktiivinen (kanava ${status.kick.channelId ?? '?'})` : 'Ei webhook-tilausta'}

@@ -24,7 +24,7 @@ function raidFailureReason(error: unknown) {
 export default {
   async fetch(request: Request, env: WorkerEnv, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url)
-    if (url.pathname === '/api/auth/player' || url.pathname === '/api/workshop/table') {
+    if (url.pathname === '/api/auth/player' || url.pathname === '/api/workshop/table' || url.pathname === '/api/chat/kick') {
       if (env.PIRSTALE_API_PAUSED === 'true') {
         return Response.json({ error: 'raid_unavailable', reason: 'maintenance' }, {
           status: 503,

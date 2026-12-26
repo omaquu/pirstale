@@ -280,7 +280,7 @@ async function tick() {
 }
 
 const maxBodyBytes = 4096
-const apiPaths = new Set(['/api/auth/player', '/api/workshop/table', '/api/drops', '/api/admin/server-update', '/api/admin/drop'])
+const apiPaths = new Set(['/api/auth/player', '/api/workshop/table', '/api/drops', '/api/admin/server-update', '/api/admin/drop', '/api/chat/kick'])
 for (const [name, instance] of chats) {
   if (instance.handle) apiPaths.add(`/api/chat/${name}`)
 }
@@ -475,7 +475,7 @@ const server = createServer({ requestTimeout: 15000, headersTimeout: 10000 }, as
       || (url.pathname === '/api/workshop/table' && url.searchParams.has('server_update'))
     const isChatBot = url.pathname === '/api/workshop/table' && url.searchParams.has('chat_bot')
     const isKickWebhook = (url.pathname === '/api/workshop/table' && url.searchParams.has('kick_webhook'))
-      || (url.pathname === '/api/chat/kick' && method === 'POST' && !chatHandler)
+      || (url.pathname === '/api/chat/kick' && method === 'POST' && (!chatHandler || chatBots.connectedProviders().includes('kick')))
     const response = isServerUpdate
       ? await serverUpdater.handle(request, corsHeaders(request))
       : isChatBot

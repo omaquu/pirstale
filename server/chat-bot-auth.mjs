@@ -351,6 +351,7 @@ export function createChatBotManager({
   let kickKeyUpdated = 0
   let kickSubscriptionId = null
   let kickSubError = null
+  let kickSubLastAttemptAt = 0
   let kickLastWebhookAt = null
   let kickLastDropReason = null
   let kickLastCommand = null
@@ -430,6 +431,7 @@ export function createChatBotManager({
   }
 
   async function ensureKickSubscription(accessToken, broadcasterId) {
+    kickSubLastAttemptAt = now()
     const targetId = Number(broadcasterId || kickChannelId())
     if (!Number.isSafeInteger(targetId) || targetId <= 0) {
       kickSubError = 'Kick-kanavan ID puuttuu.'
@@ -534,6 +536,11 @@ export function createChatBotManager({
     try {
       const access = await kickAccessToken()
       const channel = kickChannelId()
+      if (!kickSubscriptionId && now() - kickSubLastAttemptAt >= 300000) {
+        await ensureKickSubscription(access, channel).catch((err) => {
+          kickSubError = err instanceof Error ? err.message : 'Kick-webhook-tilaus epäonnistui.'
+        })
+      }
       const channels = await kickRequest(`channels?broadcaster_user_id=${channel}`, access)
       return Array.isArray(channels) && channels.some(row => row.broadcaster_user_id === channel && row.stream?.is_live === true)
     } catch {
@@ -735,6 +742,19 @@ export function createChatBotManager({
     return new Response(JSON.stringify({ error: 'Tuntematon toiminto.' }), { status: 400, headers })
   }
 
+  function parseKickTimestamp(value) {
+    if (typeof value === 'number' && Number.isFinite(value)) {
+      return value < 1e12 ? Math.round(value * 1000) : Math.round(value)
+    }
+    const raw = String(value ?? '').trim()
+    if (!raw) return NaN
+    if (/^\d{10,13}$/.test(raw)) {
+      const n = Number(raw)
+      return raw.length <= 10 ? n * 1000 : n
+    }
+    return Date.parse(raw)
+  }
+
   async function handleKickWebhook(request) {
     const curNow = now()
     kickLastWebhookAt = curNow
@@ -745,14 +765,16 @@ export function createChatBotManager({
     const header = name => request.headers.get(`Kick-Event-${name}`)?.trim() ?? null
     const id = header('Message-Id')
     const timestamp = header('Message-Timestamp')
-    const signature = header('Signature')
+    const rawSignature = header('Signature')
+    const signature = rawSignature ? rawSignature.replace(/\s+/g, '').replace(/-/g, '+').replace(/_/g, '/') : null
     const eventType = header('Type')
     const eventVersion = header('Version')
+    const headerAt = parseKickTimestamp(timestamp)
     const fresh = time => Number.isFinite(time) && time >= curNow - 300000 && time <= curNow + 60000
-    if (!id || !/^[\w.-]{1,128}$/.test(id) || !signature || !/^[A-Za-z0-9+/]+={0,2}$/.test(signature) || !fresh(Date.parse(timestamp))) {
+    if (!id || !/^[\w.:/-]{1,256}$/.test(id) || !signature || !/^[A-Za-z0-9+/]+={0,2}$/.test(signature) || !fresh(headerAt)) {
       kickLastDropReason = !id || !signature
         ? 'Puuttuva Kick-Event-otsikko (Message-Id / Signature)'
-        : !fresh(Date.parse(timestamp))
+        : !fresh(headerAt)
           ? `Vanhentunut webhook-aikaleima (${timestamp || 'puuttuu'})`
           : 'Virheellinen Kick-Event-otsikon muoto'
       console.warn('kick_webhook_401', kickLastDropReason)
@@ -795,12 +817,17 @@ export function createChatBotManager({
     const content = cleanChatText(data?.content ?? data?.message?.content)
     const sender = data?.sender ?? data?.author
     const messageId = nonempty(data?.message_id) ? data.message_id : (nonempty(data?.id) ? data.id : id)
-    const parsedAt = Date.parse(data?.created_at)
-    const headerAt = Date.parse(timestamp)
+    const parsedAt = parseKickTimestamp(data?.created_at)
     const at = Number.isFinite(parsedAt) ? parsedAt : headerAt
-    const broadcasterId = Number(data?.broadcaster?.user_id ?? data?.channel_id ?? data?.channelId)
+    const broadcasterId = Number(
+      data?.broadcaster?.user_id
+      ?? data?.broadcaster?.id
+      ?? data?.broadcaster_user_id
+      ?? data?.channel_id
+      ?? data?.channelId
+    )
     const expectedChannelId = Number(kickChannelId())
-    const senderId = Number(sender?.user_id ?? sender?.userId)
+    const senderId = Number(sender?.user_id ?? sender?.userId ?? sender?.id ?? data?.sender_user_id)
     if (broadcasterId !== expectedChannelId) {
       kickLastDropReason = `Kanava-ID ei täsmää (saatiin ${broadcasterId || '?'}, odotettiin ${expectedChannelId || '?'})`
       console.warn('kick_webhook_drop', kickLastDropReason)
@@ -826,9 +853,9 @@ export function createChatBotManager({
     if (kickSeen.has(messageId)) return new Response(null, { status: 204 })
     kickSeen.set(messageId, curNow + 330000)
     try {
-      const name = typeof sender.username === 'string' ? sender.username : (typeof sender.slug === 'string' ? sender.slug : '')
+      const name = String(sender?.username || sender?.name || sender?.slug || sender?.channel_slug || '').trim() || `kick-${senderId}`
       const cmd = chatCommandToken(content)
-      kickLastCommand = `${cmd || content.slice(0, 24) || '(tyhjä)'} · ${name || senderId}`
+      kickLastCommand = `${cmd || content.slice(0, 24) || '(tyhjä)'} · ${name}`
       if (cmd === '!join') await onJoin?.({ id: String(senderId), name, messageId, at, provider: 'kick' })
       else if (cmd === '!roll' || cmd === '!roll!' || cmd === '!claim' || cmd === '!claim!') await onClaim?.({ id: String(senderId), name, messageId, at, provider: 'kick' })
       else await onMessage?.({ id: String(senderId), name, text: content, messageId, at, provider: 'kick' })

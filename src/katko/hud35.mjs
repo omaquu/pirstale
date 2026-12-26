@@ -1,3 +1,4 @@
+import {trainingHud44} from './trainingHud44.mjs';
 import { twilight41 } from './lighting41.mjs';
 import { warmPeople41 } from './people41.mjs';
 import { signpost40 } from './guide40.mjs';
@@ -42,12 +43,22 @@ export function town(s, u, t, tray, walkers) {
     layer.width = width;
     layer.height = h;
   }
-  const ctx = layer.getContext('2d');
-  warmPeople41(width,h);
-  const boxes = paintTown(ctx, g, s.reduce ? 0 : t, null, s.pan, s.sun41);
-  if (walkers) walkers(ctx, boxes, g, s.reduce ? 0 : t);
-  twilight41(ctx, boxes, g, s.reduce ? 0 : t, s.sun41);
-  s.workers41=boxes.workers41?.length;
+  // Keep the layer and its hit geometry together. Hover and card drag can
+  // update every display frame without re-rendering the entire background.
+  const saved=s.townFrame44, period=m || s.reserveOpen43 ? 0.125 : 0.031;
+  const reuse=saved && saved.g===g && saved.width===width && saved.h===h && saved.pan===s.pan &&
+    saved.reduce===s.reduce && saved.tab===m?.tab && !s.dev && t>=saved.at && t-saved.at<period;
+  let boxes;
+  if(reuse)boxes=saved.boxes;
+  else {
+    const ctx = layer.getContext('2d');
+    warmPeople41(width,h);
+    boxes = paintTown(ctx, g, s.reduce ? 0 : t, null, s.pan, s.sun41);
+    if (walkers) walkers(ctx, boxes, g, s.reduce ? 0 : t);
+    twilight41(ctx, boxes, g, s.reduce ? 0 : t, s.sun41);
+    s.workers41=boxes.workers41?.length;
+    s.townFrame44={g,width,h,pan:s.pan,reduce:s.reduce,tab:m?.tab,at:t,boxes};
+  }
   rect(0, 0, W, u.H, '#100d15');
   c.drawImage(layer, scroll, 0, W, h, 0, top, W, h);
   s.plots = boxes
@@ -227,6 +238,7 @@ export function hud(s, u) {
       }
     }
     siteTimers(s, city, top);
+    trainingHud44(s,city);
     return;
   }
   let edge = 0;

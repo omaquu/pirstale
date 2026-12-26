@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {art,surface} from './relief.mjs';
 import {keeps} from './map36-keeps.mjs';
-import {sites,walls} from './map39-sites.mjs';
+import {sites,walls,works44} from './map39-sites.mjs';
 
 // The alpha readback is done once at original resolution, never on a frame.
 const alpha=new WeakMap();
@@ -23,7 +23,7 @@ export function hitArt(q,x,y){
 // no neighbouring sprites bleeding through transparent borders at far zoom.
 export function atlas(){
  const ids=[0,1,2,3,4,5,6,7,9,11,13,14,15].map(i=>'land'+i);
- const images=ids.map(id=>art[id]).concat([...keeps.values()],Object.values(sites),walls.slice(1));
+ const images=ids.map(id=>art[id]).concat([...keeps.values()],Object.values(sites),walls.slice(1),works44);
  const W=Math.max(...images.map(im=>im.width)),H=Math.max(...images.map(im=>im.height));
  const count=images.length,bytes=4*W*H*count,layers=new Map();
  const ink=new Uint8Array(bytes),relief=new Uint8Array(bytes);

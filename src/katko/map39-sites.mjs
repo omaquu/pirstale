@@ -2,9 +2,19 @@ import {surface} from './relief.mjs';
 
 // Keep the instanced array at 0.38's original layer size; the full-size
 // paintings share a second close-up sheet and are also the picking masters.
-export const sites={},walls=[null],fineSites=surface(1872,640);
+export const sites={},walls=[null],fineSites=surface(2048,1664);
+export const works44=[];
+// Shared 2x sheet: the original mine row followed by village and timber rows.
+// A separate native copy supplies the same silhouette for magnified picking.
+export function detail44(key,x,y,w=512,h=512){
+ const fine=surface(w,h),im=surface(w/2,h/2),c=im.getContext('2d');
+ fine.getContext('2d').drawImage(fineSites,x,y,w,h,0,0,w,h);
+ c.imageSmoothingQuality='high';c.drawImage(fine,0,0,w/2,h/2);
+ return Object.assign(im,{key,fine,sheetX:x/2,sheetY:y/2});
+}
 export async function prepareSites(closeSheet){
- const sharp=fineSites.getContext('2d');
+ const sharp=fineSites.getContext('2d'),village=new Image();
+ village.src=ART.map44;
  await Promise.all(['Ore','Shards','Cave'].map(async(name,i)=>{
   const fine=new Image();fine.src=ART['map39'+name];await fine.decode();
   const h=Math.round(fine.height/2),im=surface(312,h),c=im.getContext('2d');
@@ -15,7 +25,10 @@ export async function prepareSites(closeSheet){
   ][i];
   sites[name.toLowerCase()]=Object.assign(im,{key:name,fine,sheetX:i*312,peakX,peakY,glowX,glowY,glow});
  }));
- await closeSheet.decode();
+ await Promise.all([closeSheet.decode(),village.decode()]);
+ sharp.drawImage(village,0,640);
+ for(const x of [0,512,1024])works44.push(detail44('deck'+x,x,1152));
+ works44.push(detail44('rope',1650,1152,12,22),detail44('load',1536,1152,92,128));
  for(let n=1;n<=3;n++)walls[n]=curtain(n,closeSheet);
 }
 

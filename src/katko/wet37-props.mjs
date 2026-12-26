@@ -68,7 +68,7 @@ const fragmentShader=`
   #else
    vec4 pigment=texture(paintMap,coord,-.42);
    if(detail.z>0.)pigment=mix(pigment,textureLod(fineKeep,detail.xy,0.),detail.z);
-   if(detail.z<0.)pigment=mix(pigment,textureLod(fineSite,detail.xy*vec2(1600./936.,1068./320.),0.),-detail.z);
+   if(detail.z<0.)pigment=mix(pigment,textureLod(fineSite,detail.xy*vec2(3200.,2136.)/vec2(textureSize(fineSite,0)),0.),-detail.z);
    vec4 m=texture(reliefMap,coord,-.34);
    if(pigment.a<.004)discard;
    vec3 base=sRGBTransferEOTF(vec4(pigment.rgb/pigment.a,1.)).rgb;
@@ -151,7 +151,7 @@ export function propPass(renderer,cam,lighting,time,wet){
    if(dirty){
     rect.setXYZW(i,q.x,q.y,q.w,q.h);
     const fine=q.im.key?T.MathUtils.smoothstep(q.w*ratio/q.im.width,.91,1.4):0;
-    sheet.setXYZW(i,q.im.sheetX||0,q.im.sheetY||0,q.im.fine?-fine:fine,q.ember?1:0);
+    sheet.setXYZW(i,q.im.sheetX||0,q.im.sheetY||0,q.im.fine?-fine:fine,q.ember&&!q.im.village?1:0);
    }
    frame.setXYZW(i,u,v,layer,q.tree?wind*.014*Math.sin(t*1.8+q.phase):0);
   }

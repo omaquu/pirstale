@@ -28,7 +28,7 @@ const hot=(s,x,y,w,h)=>s.mx>=x&&s.mx<x+w&&s.my>=y&&s.my<y+h;
 export function packShelf42(s,u){
  const {g}=s,{c,rect,txt,plate,button,hit}=u;
  const rewards=s.m.tab==='picks',q=g.terms42;
- const d=sheet(s,u,rewards?'Kortit lisättiin kokoelmaan':'Pakkakammio',rewards?'Ensimmäinen jää albumiin. Lisäkappaleista voi kouluttaa joukkoja.':`Pakkasaalis: Beast ${Math.round(100*terms.beastShare)} %   ·   Soldier ${Math.round(100*(1-terms.beastShare))} %   ·   3 korttia / pakka`);
+ const d=sheet(s,u,rewards?'Kortit lisättiin kokoelmaan':'Pakkakammio',rewards?'Kaikki kortit säilyvät. Lisäkortit kasvattavat joukkojen enimmäismäärää.':`Pakkasaalis: Beast ${Math.round(100*terms.beastShare)} %   ·   Soldier ${Math.round(100*(1-terms.beastShare))} %   ·   3 korttia / pakka`);
  const {x,y,w,h}=d;
  if(rewards){
   const step=w/s.m.key.length, cw=Math.min(step*.93,Math.max(46,(h-102)*.69)),ch=cw*720/512;

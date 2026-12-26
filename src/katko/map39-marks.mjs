@@ -1,39 +1,7 @@
-import {art,dim} from './relief.mjs';
+import {dim} from './relief.mjs';
 import {fort39} from './fort39.mjs';
 import {drawBanner39} from './banner39.mjs';
 
-// A hoist with a suspended block rises from the *current* facade, not
-// tomorrow's. Do not cache progress or the job alongside projected roots.
-function stage(c,q,job,t){
- const wall=job.key==='walls';
- const rows=(wall?1:3)+Math.floor(2*job.progress);
- c.save();c.translate(q.x-q.w*(wall?.18:.16),q.y-q.h*(wall?.091:.145));
- c.scale(q.w/310,q.w/310);
- function beam(x,y,u,v,w){
-  c.save();c.translate(x,y);c.rotate(Math.atan2(v-y,u-x));
-  const len=Math.hypot(u-x,v-y);
-  c.fillStyle='#27151af5';c.fillRect(-1,-w/2-1,len+2,w+2);
-  c.drawImage(art.millBeam,0,-w/2,len,w);c.fillStyle='#efb668';c.fillRect(0,-w/2,len,.95);c.restore();
- }
- const y=-rows*24;
- c.save();c.transform(1,.21,0,1,0,0);
- for(let x=-54;x<=54;x+=27){
-  beam(x,0,x,y-11,4);
-  for(let n=0;x<54&&n<rows;n++){
-   const k=(n+x/27)&1;beam(x,-24*(n+k),x+27,-24*(n+1-k),2.6);
-  }
- }
- for(let v=0;v>=y;v-=24)beam(-59,v,59,v,4);
- beam(-57,y-9,57,y-9,2);c.restore();
- if(!wall){
-  beam(31,y+10,31,y-41,5);beam(31,y-5,56,y-37,3);beam(20,y-37,78,y-37,5);
-  const lift=y-21+(.5+.5*Math.sin(1.7*t))*42;
-  beam(70,y-37,70,lift,1.3);c.drawImage(art.millCog,65,y-42,10,10);
-  beam(70,lift,61,lift+8,1);beam(70,lift,79,lift+8,1);
-  c.drawImage(art.millPier,36,16,128,15,59,lift+7,22,10);beam(58,lift+17,82,lift+17,2);
- }
- c.restore();
-}
 function shield(c,owner){
  const own=owner==='player';
  c.beginPath();c.moveTo(-11,-9);c.lineTo(0,-12);c.lineTo(11,-9);c.lineTo(10,3);c.quadraticCurveTo(9,9,0,14);c.quadraticCurveTo(-9,9,-10,3);c.closePath();
@@ -68,10 +36,9 @@ export function siteMarks(c,g,q,t,wind){
  const {im,x,y,w,h,owner}=q;
  const f=im.gate?fort39(g,q.site):null;
  if(!owner&&!f)return;
- if(f)for(const job of f.jobs)stage(c,q,job,t);
  const staff=f?dim(w*.255,31,116):dim(h*.46,28,95);
  drawBanner39(c,x+w*(im.peakX??.05),y-h*(1-(im.peakY??.12)),staff,t,wind,owner,owner==='player'?g.people:f?.people??q.people);
- c.save();c.translate(x-w*(f?.355:.33),y-h*(f?.74:.8));
+ c.save();c.translate(x-w*(f?.355:.33),y-h*(im.village ? .86 : f ? .74 : .8));
  const scale=f?dim(w/223,.8,1.32):dim(w/145,.72,1.18);c.scale(scale,scale);
  if(f)level(c,f,owner);else shield(c,owner);
  c.restore();

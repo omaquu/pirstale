@@ -6,6 +6,8 @@ import {altitude,districts,chartScene,partiesInView,span} from './province.mjs';
 import {ground} from './map35-ground.mjs';
 import {meadow} from './meadow32.mjs';
 import {mapLight} from './wet37-light.mjs';
+import {workItems44} from './village44.mjs';
+import {works44} from './map39-sites.mjs';
 import {propPass} from './wet37-props.mjs';
 import {climate} from './traces.mjs';
 
@@ -30,7 +32,7 @@ export function landscape(){
  const chart=new T.DataTexture(new Uint8Array(4096),64,64,T.RedFormat);
  chart.magFilter=chart.minFilter=T.LinearFilter;
  const surface=ground(origin,{value:chart},time,wet,light.uniforms),cache=districts();
- const drawProps=propPass(renderer,cam,light.uniforms,time,wet);
+ const renderProps=propPass(renderer,cam,light.uniforms,time,wet);
  const floors=new T.Group();scene.add(sun,sky,floors);
  let grass,key,local,puddles,sightKey,ox,oy,projectionKey,projection;
  // A tile step can change live sightings without changing the persistent
@@ -101,7 +103,7 @@ export function landscape(){
   if(survey(g,x,y)||k!==key){refresh(g,x,y,r);key=k}
   else if(mobile!==sightKey)local.invaders=partiesInView(g,x,y,r+5);
   sightKey=mobile;
-  const cameraKey=[view.x,view.y,yaw,pitch,w,h,zoom,opts.headroom,g.level?.castle,g.walls].join(':');
+  const cameraKey=[view.x,view.y,yaw,pitch,w,h,zoom,opts.headroom,g.level?.castle,g.walls,JSON.stringify(g.strongholds43)].join(':');
   if(cameraKey!==projectionKey||projection?.points!==local.points){
    projectionKey=cameraKey;projection={points:local.points};
   }
@@ -131,6 +133,9 @@ export function landscape(){
    if(p&&known(g,Math.round(p.x+x),Math.round(p.z+y)))return projection.last=[p.x+x,p.z+y];
    const flat=ray.ray.intersectPlane(new T.Plane(new T.Vector3(0,1,0),-.35),new T.Vector3());return projection.last=[flat.x+x,flat.z+y];
   };
+  // Only permanent tier changes invalidate projection. Temporary work shares
+  // the terrain light and weather without changing selection or pathfinding.
+  const drawProps=(ctx,items,...args)=>renderProps(ctx,workItems44(g,items,works44,t),...args);
   return {...local,project,pick,day,drawProps,projection,joined,stats:{...state,puddles,bufferWidth:cv.width,bufferHeight:cv.height,propCalls:0,props:0,calls:renderer.info.render.calls,tris:renderer.info.render.triangles,...renderer.info.memory,cache:cache.size}};
  }
  // Only geometry, never sight, pricing, ownership, or GPU draws.

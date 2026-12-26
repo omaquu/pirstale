@@ -1,5 +1,5 @@
 import {wardPower43,settleDistricts43} from './province43.mjs';
-import {assign42,post42,defense42,freeHero,force42} from './roster42.mjs';
+import {assign42,post42,defense42,defensePost42,freeHero,force42,reserve42} from './roster42.mjs';
 import {formation43,transfer43} from './muster43.mjs';
 import {station37,adjacent37} from './nav37.mjs';
 import {scout} from './vision.mjs';
@@ -117,14 +117,15 @@ function reward(g,id,text) {
 }
 import {deploySiege39} from './siege39.mjs';
 import {fort39} from './fort39.mjs';
-function encounter(g, m, defender=1) {
+import {gateWave44} from './gateWave44.mjs';
+function encounter(g, m, defender=1, wave=null) {
   if(g.realm42 && defender===1 && ['fort','castle'].includes(m.kind))
     check(freeHero(g)!=null,'Vapauta uudelle linnalle puolustaja.');
   check(canFight(g),'Ei taisteluvalmiita joukkoja. Rekrytoi Usvalinnassa tai vaihda joukkoja Korteissa.');
   g.area = m.danger === 0 ? 0 : Math.floor(hash(m.x, m.y, g.seed ^ 42) * 4);
   g.cycle = 1 + Math.floor(m.danger / 2);
   const sideQuest = isMine(m);
-  const b = C.begin(g, false, sideQuest);
+  const b = C.begin(g, false, sideQuest, wave);
   check(b);
   b.sideQuest = sideQuest;
   b.id = m.id;
@@ -171,7 +172,7 @@ export function scout39(g, id) {
 // active party or spending the blessing it carries on the road.
 export function beginDefense(g, p, u) {
   const field = g.realm42 ? defense42(g,p,u.hero) : {...g,boon:null,leader:u.hero??g.leader};
-  encounter(field,p,0);
+  encounter(field,p,0,gateWave44(g,{at:p.id,hero:u.hero}));
   g.battle=field.battle;
   const b = g.battle;
   const post=g.posts42?.find(t=>t.id===p.id);
@@ -192,9 +193,49 @@ export function beginDefense(g, p, u) {
   b.log.push(`${p.name} · Torju hyökkäys: ${u.name}`);
 }
 
-function defend(g,id) {
+// Menu projection only. Drills and manual transfers can change the available
+// force while an alert is open, so recheck on the actual defend command.
+export function defense44(g,d) {
+  const p=site(...coords(d.at),g.seed);
+  const kind=d.hero!=null?'hero':isMine(p)?'mine':'castle';
+  const post=defensePost42(g,p,d.hero);
+  const leader=d.hero??post?.guard;
+  const last=kind==='castle' && !!post && g.posts42.length===1;
+  const consequence=kind==='hero'?'Partio menettää päivän jäljellä olevat liikepisteet.':
+    last?'Menetät viimeisen linnasi. Valtakunta kaatuu, kortit säilyvät.':
+    kind==='mine'?'Menetät alueen ja sen tuotannon.':'Menetät linnan. Korttisi säilyvät.';
+  const next=g.drills[0]?.next??null;
+  const reserve=[];
+  let count=0,reason='';
+  if(!post || !force42(g,leader))reason='Puolustajaa ei löytynyt.';
+  else {
+    const field=defense42(g,p,d.hero);
+    count=field.army.reduce((sum,i)=>sum+C.size(field,i),0);
+    if(!count){
+      const row=kind==='hero'?'Retki':'Linna';
+      for(const {id:type} of C.campaignCards){
+        const n=reserve42(g,type);
+        if(n>0 && g.ready[type]<g.bag[type])reserve.push({type,n});
+      }
+      reason=reserve.length?`Siirrä joukko reservistä ${row}-riville.`:
+        next!=null?`Koulutus kesken. Siirrä valmis joukko ${row}-riville.`:
+        `Ei joukkoja. Värvää ja siirrä joukko ${row}-riville tai luovuta.`;
+    }
+  }
+  return {kind,leader,castle:post?.id,count,ready:count>0,last,consequence,reason,reserve,next};
+}
+
+function pendingOrder(g,id) {
   const order = g.pending?.find(d=>d.id===id);
   check(g.campaign && order, 'Hyökkäys ei ole enää ajankohtainen.');
+  return order;
+}
+function defend(g,id) {
+  const order = pendingOrder(g,id);
+  if(g.realm42){
+    const plan=defense44(g,order);
+    check(plan.ready,plan.reason);
+  }
   const {at,attackerId,attacker,owner,hero,name} = order;
   let p = site(...coords(at),g.seed);
   if (hero == null) check(p && g.owners[at] === 'player');
@@ -206,28 +247,41 @@ function defend(g,id) {
   g.pending.splice(g.pending.indexOf(order),1);
 }
 
+// No synthetic battle, casualties, ward cost or rewards. The confirmation must
+// name both the current alert and the location shown to the player.
+function surrender44(g,id,at) {
+  const d=pendingOrder(g,id);
+  check(g.realm42 && typeof at==='string' && at===d.at,'Vahvista luovutettava kohde.');
+  const reply=resolveDefense(g,at,{...d,defenderId:'player'},true,'Luovutus');
+  g.pending=g.pending.filter(q=>q.id!==id);
+  return reply;
+}
 function finishDefense(g, s) {
-  const d = s.defense;
-  const p = site(...coords(s.id),g.seed);
   retire(g);
   g.battle = null;
   const lost = s.result === 'Tappio' || (g.campaign && !s.result);
+  return resolveDefense(g,s.id,s.defense,lost,s.result || 'Vetäytyminen');
+}
+function resolveDefense(g,id,d,lost,result) {
   if (d.hero != null) {
     const h = g.leader === d.hero ? g : g.wings.find(h=>h.index===d.hero);
     if (lost && h) {
-      h.at = station37(g,h.anchor,false,h.at);
+      if(!g.realm42){
+        h.at = station37(g,h.anchor,false,h.at);
+        g.pending = g.pending.filter(q=>q.hero!==d.hero);
+      }
       h.ap = 0;
-      g.pending = g.pending.filter(q=>q.hero!==d.hero);
     }
-    return news(g, `${d.name} · ${s.result || 'Vetäytyminen'} · ${d.attacker}`);
+    return news(g, `${d.name} · ${result} · ${d.attacker}`);
   }
-  if (lost && g.owners[s.id] === d.defenderId) {
+  const p = site(...coords(id),g.seed);
+  if (lost && g.owners[id] === d.defenderId) {
     transfer(g,p,d.owner);
-    if (g.campaign) g.pending = g.pending.filter(q=>q.at!==s.id);
+    if (g.campaign) g.pending = g.pending.filter(q=>q.at!==id || q.hero!=null);
     if (g.lost) return news(g, `${p.name} · Viimeinen linna menetetty. Valtakunta kaatui.`);
     return news(g, `${p.name} · ${d.attacker} valtasi alueen. Voit vallata sen takaisin.`);
   }
-  return news(g, `${p.name} · ${s.result || 'Vetäytyminen'} · Alue säilyi hallussasi.`);
+  return news(g, `${d.name} · ${result} · Alue säilyi hallussasi.`);
 }
 
 export function settleEncounter(g,s){
@@ -366,6 +420,7 @@ export function apply(g, { k, a, b }) {
   const m = world(g);
   switch (k) {
     case 'defend': return defend(g,a);
+    case 'surrender44': return surrender44(g,a,b);
     case 'standdown':
       check(index(a, C.leaders) && standDown(g, a), 'Vain toisen karttasankarin voi vapauttaa.');
       return C.leaders[a].name + ' on vapaa linnan töihin.';

@@ -1,6 +1,6 @@
 import { leaders } from './combat.mjs';
 import { now42, clock42 } from './fort42trim.mjs';
-import { activeSite } from './plant.mjs';
+import { timer44, goal44 } from './quest44data.mjs';
 import { items } from './data.mjs';
 import { tutorial42, resources42 } from './guide42.mjs';
 import { chapters40, chaptersFor, uses40, rewardText40 } from './chronicle40.mjs';
@@ -23,7 +23,7 @@ export function signpost40(s, u, top) {
   if (w < 88) return;
   let clock;
   if (book.path === 43 && q && !ready) {
-    const due = q.id === 'recruit' ? book.firstDue : activeSite(s.g,q.id === 'keep' ? 'castle' : q.id)?.end;
+    const due = timer44(s.g, q.id);
     if (due) clock = clock42(due-now42(s));
   }
   logFrame(u, x, y, w, h);
@@ -41,7 +41,7 @@ export function signpost40(s, u, top) {
   );
   if (!small)
     u.txt(
-      ready ? 'Valmis  ·  Lunasta palkinto' : clock ? `Jäljellä · ${clock}` : q?.step || 'Tehtäväketju valmis',
+      ready ? 'Valmis  ·  Lunasta palkinto' : clock ? `Jäljellä · ${clock}` : q && book.path === 43 ? goal44(q) : q?.step || 'Tehtäväketju valmis',
       x + 39,
       y + 36,
       13,

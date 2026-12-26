@@ -35,7 +35,8 @@ function commands(s,u,v){
  bind(u,log,'Retkiloki',()=>{s.exchange40=null;s.reserveOpen43=false;s.cityLog40=true});
  glyphs??=signs.map(p=>new Path2D(p));
  [0,1,2,6,5,4,3,7].forEach((i,j)=>{
-  const [name,tab]=actions[i],main=tab==='train41';
+  const [label,tab]=actions[i],main=tab==='train41';
+  const name=tab==='keep' && s.g.level.castle===1?'Kylä':label;
   const r=j<4?nav:tools,cols=j<4||phone?4:2,w=r.w/cols,h=r.h*cols/4;
   const hit={x:r.x+j%cols*w,y:r.y+Math.floor((j%4)/cols)*h,w,h},hot=over(s,hit);
   const a={x:hit.x+2,y:hit.y+2,w:w-4,h:h-4};

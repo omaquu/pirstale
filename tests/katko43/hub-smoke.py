@@ -123,15 +123,15 @@ with tempfile.TemporaryDirectory() as tmp:
                 assert result.value.ok, result.value.status
                 q.wait_for_timeout(650);assert beast.is_disabled() and soldier.is_disabled()
                 order=result.value.json()
-                q.evaluate("location.hash='hideout'");frame=enter();assert 'Avaa Usvalinna' in labels()
+                q.evaluate("location.hash='hideout'");frame=enter();assert 'Avaa Kylä' in labels()
                 assert order['packs']['Soldier']==1 and order['g']['chronicle']['done']['pack']
-                q.screenshot(path=str(shots/'hub43-guide.jpg'));click('Avaa Usvalinna');click('Päivitä')
+                q.screenshot(path=str(shots/'hub43-guide.jpg'));click('Avaa Kylä');click('Päivitä')
                 assert frame.evaluate('read35().g.chronicle.done.castle && read35().g.level.castle===1 && read35().g.construction[0].to===2')
                 for _ in range(3):
                     if frame.evaluate('!!read35().menu'):q.keyboard.press('Escape');q.wait_for_timeout(130)
                 click('Tehtäväopas');click('Lunasta palkinto');assert frame.evaluate('read35().g.chronicle.next===1');q.keyboard.press('Escape');q.wait_for_timeout(300)
                 click('Retkikartta');frame.wait_for_function('!!read35().stats',timeout=12000);q.wait_for_timeout(1800);q.screenshot(path=str(shots/'hub43-map.jpg'));print('Castle timer, reward & map: PASS');click('Kaupunki');click('Kasarmi');click('Pakkakammio');click('Avaa Soldier');q.locator('dialog.pack-dialog[open]').wait_for(timeout=7500);q.wait_for_timeout(1800);q.screenshot(path=str(shots/'hub43-open.jpg'));print('Main pack animation: PASS')
-                q.reload(wait_until='domcontentloaded');frame=enter();assert frame.evaluate('read35().g.chronicle.next===1 && read35().g.construction[0].to===2');q.keyboard.press('Escape');q.wait_for_timeout(250);frame_click(*next(a[1:] for a in frame.evaluate('read35().areas') if a[0]=='‹ Taistelu'));q.wait_for_function("location.hash==='#battle' && !document.querySelector('iframe[title]')");print('Reload & return: PASS')
+                q.reload(wait_until='domcontentloaded');frame=enter();assert frame.evaluate('read35().g.chronicle.next===1 && read35().g.construction[0].to===2');q.keyboard.press('Escape');q.wait_for_timeout(250);q.locator('.v2-nav-btn').filter(has_text='Taistelu').click();q.wait_for_function("location.hash==='#battle' && !document.querySelector('iframe[title]')");print('Reload & return: PASS')
                 q.evaluate("location.hash='inventory'");q.get_by_text('Joukot · Bossiraidi',exact=True).first.click(timeout=12000);q.locator('.unit-roster43 section button').first.click(timeout=5000);q.screenshot(path=str(shots/'hub43-vault.jpg'));print('Unit roster: PASS')
                 chosen=q.locator('.unit-roster43 section button').first.inner_text().split(' · ')[0].strip()
                 q.locator('.unit-roster43 footer').get_by_text('Lähetä Kätköön').click();frame=enter()
@@ -139,7 +139,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 q.screenshot(path=str(shots/'vault43-book.jpg'));click('×');q.wait_for_timeout(300)
                 original=frame.evaluate('read35().seats42[0]');click('Vaihda sankareita');q.wait_for_timeout(500)
                 swapped=frame.evaluate('read35().seats42[0]');assert original['guard']==swapped['scout'] and original['scout']==swapped['guard']
-                frame_click(*next(a[1:] for a in frame.evaluate('read35().areas') if a[0]=='‹ Taistelu'));q.wait_for_function("location.hash==='#battle'")
+                q.locator('.v2-nav-btn').filter(has_text='Taistelu').click();q.wait_for_function("location.hash==='#battle' && !document.querySelector('iframe[title=\"Kätkö 0.43\"]')")
                 q.evaluate("location.hash='inventory'");q.get_by_text('Joukot · Bossiraidi',exact=True).first.wait_for(timeout=12000)
                 q.get_by_role('tab',name=re.compile('Hahmokortit')).first.click(timeout=5500)
                 q.locator('.v2-vault-all-face').first.click(timeout=6500)
@@ -148,7 +148,13 @@ with tempfile.TemporaryDirectory() as tmp:
                 assert frame.evaluate('read35().seats42[0]')==swapped
                 click('Linna · ');click('Aseta puolustajaksi');assert frame.evaluate('read35().seats42[0].guard')!=swapped['guard']
                 print('Vault → exact unit, direct swap, Hero → assignment PASS')
-                frame_click(*next(a[1:] for a in frame.evaluate('read35().areas') if a[0]=='‹ Taistelu'));q.wait_for_function("location.hash==='#battle'");q.evaluate("location.hash='inventory'")
+                from campaign44 import training_reset
+                siege=os.environ.get('KATKO_QA_SIEGE')=='1'
+                frame=training_reset(q,db,owner,post,enter,shots,siege)
+                if siege:
+                    assert not errors and not issues,(errors,issues)
+                    raise SystemExit(0)
+                q.locator('.v2-nav-btn').filter(has_text='Taistelu').click();q.wait_for_function("location.hash==='#battle' && !document.querySelector('iframe[title=\"Kätkö 0.43\"]')");q.evaluate("location.hash='inventory'")
                 q.get_by_text('Joukot · Bossiraidi',exact=True).first.click(timeout=12000);q.locator('.unit-roster43 section button').first.click(timeout=5000)
                 launch=Request(api+'/api/workshop/table?admin=1',json.dumps({'action':'open_raid','bossId':'kalma'}).encode(),{'X-Pirstale-Admin':admin,'Content-Type':'application/json'})
                 assert urlopen(launch).status==200
@@ -157,7 +163,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 joined=receipt.value.json();assert receipt.value.ok,joined.get('error')
                 mine=next(s for s in joined['round']['slots'] if s['id']==joined['ownSlotId'])
                 assert 24<=mine['draft']['hero']['katkoUnit']<30
-                q.wait_for_function("location.hash==='#battle'");print('Soldier raid seat: PASS')
+                q.wait_for_function("location.hash==='#battle' && !document.querySelector('iframe[title=\"Kätkö 0.43\"]')");print('Soldier raid seat: PASS')
                 r=post('katko43=1',op='account',args={})
                 q.evaluate("location.hash='binder'")
                 for name,n in [('Beast',24),('Soldier',6)]:

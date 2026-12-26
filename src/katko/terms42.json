@@ -1,4 +1,8 @@
 {
+  "villageDefense": {
+    "untilTier": 2,
+    "waves": [[1,1],[2,1,1]]
+  },
   "mealHours": 6,
   "careBonus": 10,
   "shortfall": 25,

@@ -144,7 +144,7 @@ export const chapters42 = [
 ];
 // Only join42 opts in. A numeric cursor from 0.40/0.42 must never change meaning.
 export const chapters43 = [
-  { id: 'castle', name: 'Linnan päälliköt', step: 'Aloita linnan päivitys T1 → T2.', loot: { gold: 6 }, xp: 5 },
+  { id: 'castle', name: 'Kylän suojelijat', step: 'Aloita kylän päivitys tasolta T1 linnaan T2.', loot: { gold: 6 }, xp: 5 },
   { id: 'keep', name: 'Uusi linnansali', step: 'Odota, että linna saavuttaa T2:n.', loot: { ore: 6 }, xp: 15 },
   { id: 'dock', name: 'Kuormapiha', step: 'Rakenna Kuormapiha valmiiksi.', loot: { gold: 4 }, xp: 10 },
   { id: 'smelt', name: 'Sulaton tulet', step: 'Rakenna Sulatto valmiiksi.', loot: { ore: 4 }, xp: 10 },

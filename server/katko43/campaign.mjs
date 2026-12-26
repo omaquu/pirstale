@@ -189,5 +189,5 @@ export function campaign42(db,owner,now,epoch,op,args) {
   if (spare) lock.run(owner,spare,Number.MAX_SAFE_INTEGER);
   db.prepare(`INSERT INTO katko42_seasons VALUES(?,?,1,?)
     ON CONFLICT(owner,season) DO UPDATE SET game=excluded.game`).run(owner,season,JSON.stringify(g));
-  return structuredClone({...out,version:'43',season,ends,seats,leaders:roster,needHeroes:0});
+  return structuredClone({...out,version:'43',surrender44:true,season,ends,seats,leaders:roster,needHeroes:0});
 }

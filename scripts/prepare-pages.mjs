@@ -19,12 +19,23 @@ function guardObsEntry() {
   const url = new URL(location.href)
   if (url.searchParams.get('obs') !== '1') return
   let timer
+  let deferred
   let replacing = false
   function recover() {
-    if (replacing || navigator.onLine === false) return
+    if (replacing) return
+    if (navigator.onLine === false) {
+      window.addEventListener('online', recover, { once: true })
+      return
+    }
     const now = Date.now()
     const elapsed = now - Number(url.searchParams.get('_pirstaleRetry'))
-    if (elapsed >= 0 && elapsed < 30000) return
+    // A second broken lazy import is cached for the life of this document.
+    // Coalesce retries instead of dropping the only recovery signal.
+    if (elapsed >= 0 && elapsed < 30000) {
+      clearTimeout(deferred)
+      deferred = setTimeout(recover, 30050 - elapsed)
+      return
+    }
     replacing = true
     url.searchParams.set('_pirstaleRetry', String(now))
     location.replace(url.href)

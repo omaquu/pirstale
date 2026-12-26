@@ -4,6 +4,7 @@ import { houseArt36 } from './town35.mjs';
 import { now42 } from './fort42trim.mjs';
 import { chaptersFor, rewardText40 } from './chronicle40.mjs';
 import { lesson42, resourceInfo42 } from './guide42data.mjs';
+import { questBook44 } from './quest44book.mjs';
 import { logFrame } from './chrome38.mjs';
 import { icon, resource, rule } from './ornament36.mjs';
 import { gold, mint, light, mute, image } from './ink35.mjs';
@@ -276,7 +277,8 @@ export function tutorial42(s, u) {
   const chapters = chaptersFor(g), n = chapters.length,
     i = Math.max(0, Math.min(n - 1, m.key ?? next));
   const q = chapters[i],
-    lesson = lesson42(g, q, now42(s));
+    now = now42(s), lesson = lesson42(g, q, now);
+  if (g.chronicle.path === 43) return questBook44(s, u, chapters, i, lesson, now, visit);
   const { l, mid, width, start, foot, bh, thin } = frame(s, u, false, i);
   const past = i < next,
     ready = done[q.id],

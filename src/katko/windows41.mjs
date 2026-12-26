@@ -25,12 +25,12 @@ function windows(frame,key,rgba){
 }
 // All three tower families already have painted amber leaded glass. Lift the
 // actual coloured pixels instead of detecting dark seams in the stonework.
-function towerGlass(frame,data){
+function towerGlass(frame,data,village=false){
  const [,,w,h]=frame,cv=document.createElement('canvas');cv.width=w;cv.height=h;
  const c=cv.getContext('2d'),mask=c.createImageData(w,h);
  const lit=i=>data[i+3]>220&&data[i]>210&&data[i+1]>82&&data[i]-data[i+2]>96;
  // The first timber keep has a broad copper roof above the only window row.
- const start=frame[0]===8?.62:.49;
+ const start=village?.39:frame[0]===8?.62:.49;
  for(let i=4*w*Math.floor(h*start);i<4*w*h*.92;i+=4){
   if(!lit(i)||!lit(i-8*w)||!lit(i+8*w))continue;
   mask.data[i]=255;mask.data[i+1]=Math.min(195,data[i+1]+26);
@@ -43,6 +43,8 @@ function towerGlass(frame,data){
  panes.set(frame,cv);
 }
 export function registerGlass41(frame,key,data){
+ // The village has actual painted windows, not the keep’s arrow slits.
+ if(key==='village')return towerGlass(frame,data,true);
  if(['frost','flame','rune'].includes(key))return towerGlass(frame,data);
  const [,,w,h]=frame,spots=windows(frame,key,data);if(!spots.length)return;
  const cv=document.createElement('canvas');cv.width=w;cv.height=h;const c=cv.getContext('2d');

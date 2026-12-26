@@ -10,6 +10,8 @@ import {terms,pool42} from './economy42.mjs';
 import {changeClock41} from './cycle41.mjs';
 import { guide40 } from './guide40.mjs';
 import { wallShield39 } from './siege39.mjs';
+import {chestDelay44} from './surrender44.mjs';
+import {defenseMenu44} from './defenseMenu44.mjs';
 import { estate } from './estate36.mjs';
 import { shipment } from './ledger36.mjs';
 import { frame, rule } from './ornament36.mjs';
@@ -81,7 +83,7 @@ export function menu(s, u) {
       const pool=pool42(g,i),total=pool.reduce((a,e)=>a+e.w,0);
       row(i==='Beast'?'Näytä Soldier':'Näytä Beast','Vaihda pakkasarjaa',()=>{m.key=i==='Beast'?'Soldier':'Beast';m.page=0});
       row('Mistä saan pakkoja?',`Kartta-arkut, linnat, tori ja ${terms.chestHours} tunnin arkku`,go('season42'));
-      row('Unique · yksi malli sarjassa','Enintään kaksi kopiota: albumi ja koulutus.');
+      row('Unique · yksi malli sarjassa','Kaksi korttia mahdollistaa yhden yksikön.');
       for(const {id,w} of pool)row(cards[id].name,`${cards[id].tier}  ·  ${(w*100/total).toFixed(2)} %  ·  omia ${g.bag[id]}`,openCard(id),false,id);
       break;
     }
@@ -117,16 +119,27 @@ export function menu(s, u) {
     case 'goods40':
       return guide40(s, u);
     case 'defend':
-      title = 'Puolustus odottaa';
-      sub = 'Valitse taistelu · voit valmistautua kaupungissa';
-      for (const d of g.pending)
-        row(d.name, d.attacker + ' · Aloita taistelu', act('defend', d.id, null, close), true);
+    case 'yieldSite44':
+      ({title,sub}=defenseMenu44(s,row));
+      break;
+    case 'resetWorld44':
+      title = 'Aloitetaanko alusta?';
+      sub = 'Vain oma Kätkösi vaihtuu. Tätä ei voi perua.';
+      row('Peruuta', 'Jatka nykyistä peliä', back, true);
+      row('Alusta', 'Kartta, rakennukset, resurssit ja tehtävät');
+      row('Joukot', 'Myös joukot ja koulutusjono nollautuvat');
+      row('Säilyvät', 'Kaikki kortit, pakat, tilikulta ja kausi');
+      if(chestDelay44(g,g.last))row('Uuden kartan arkut','Avautuvat: '+remaining(chestDelay44(g,g.last)));
+      if(s.canSurrender44 && i===String(g.seed) && !b)
+        row('Vahvista luovutus', 'Aloita uusi kylä nykyisellä sankariparilla',act('resetWorld44',i,'LUOVU',close));
       break;
     case 'realm':
       title = 'Kätkö   /   Valtakunta';
       sub = 'Päivä ' + g.day + '   ·   ' + g.xp + ' kokemuspistettä';
       if(g.realm42){row('Pakkakammio','Avaa pakka tai lunasta linna-arkku',go('packs42'),true);row('Kausi ja ylläpito','Linnojen kulut ja eteneminen',go('season42'));row('Sankarit','Puolustaja ja retkijohtaja',go('heroes'));}
       if (g.realm40) row('Opas ja tehtävät', 'Ohjeet, resurssit ja palkinnot', go('guide40'));
+      if(g.recruit43 && s.canSurrender44 && !b && !g.lost)
+        row('Luovuta ja aloita alusta','Uusi kylä · vahvistus vaaditaan',go('resetWorld44',String(g.seed)));
       for (const [key, val] of Object.entries(peoples).filter(([k]) => k !== 'ember' || g.realm40))
         row(
           val,
@@ -388,7 +401,7 @@ export function menu(s, u) {
       title = 'Kasarmi · sotajoukko';
       sub = post?`Linna ${post.army.filter(i=>post.troops42[i]>0).length}/7  ·  Retki ${g.army.filter(i=>g.troops42[i]>0).length}/7`:`${g.army.length}/7 ryhmää  ·  ${g.packs+(g.soldierPacks||0)} pakkaa`;
       if(post&&!b)row('Avaa reservi','Sijoita koulutetut ryhmät linnaan tai retkelle',openReserve);
-      if(g.realm42){row('Värvää','Kouluta ylimääräiset kortit',go('train41'),true);row('Pakkakammio',`Beast × ${g.packs} · Soldier × ${g.soldierPacks}`,go('packs42'),true)}
+      if(g.realm42){row('Värvää','Lisäkortit määräävät joukkojen koon',go('train41'),true);row('Pakkakammio',`Beast × ${g.packs} · Soldier × ${g.soldierPacks}`,go('packs42'),true)}
       else if (g.packs) row('Avaa pakka', 'Kolme korttia', act('open'), true);
       if (g.drills.length)
         row(
@@ -439,7 +452,7 @@ export function menu(s, u) {
         rosterHint ? null : act('army', i),
         g.army.includes(i),
       );
-      if(g.realm42)row(`Kokoelma ${g.bag[i]} · koulutettavissa ${free(g,i)}`,!g.bag[i]?'Ei löydetty · etsi pakasta':g.bag[i]===1?'Ensimmäinen kortti säilyy albumissa.':'Kaatuneen voi kouluttaa uudestaan.',go('packs42'));
+      if(g.realm42)row(`Kokoelma ${g.bag[i]} · koulutettavissa ${free(g,i)}`,!g.bag[i]?'Ei löydetty · etsi pakasta':g.bag[i]===1?'Löydä toinen kortti, niin voit värvätä.':'Kortit säilyvät. Värvää kaatuneet uudelleen.',go('packs42'));
       if (free(g, i))
         row('Kouluta yksi', remaining(duration(i)) + ' · jonossa ' + waiting(g, i), act('recruit', i, 1));
       if (free(g, i) > 1)

@@ -46,24 +46,24 @@ export function lesson43(g, id, landmark, now = g.last) {
         enlisted ? `${leaders[post?.guard]?.name ?? 'Puolustaja'} jää linnaan. Kumpikin rivi alkaa tyhjänä. Sankari ei taistele yksin.` :
           `Puolustaja ${leaders[post?.guard]?.name ?? ''} johtaa Linna-riviä ja torjuu hyökkäykset kotona.`,
         `Retkijohtaja ${leaders[g.leader]?.name ?? ''} vie Retki-rivin kartalle. Molemmat ovat poissa raideista tehtävän ajan.`,
-        enlisted && copies43(g) ? `Usvalinna → Päivitä T2: ${ore} malmia ja ${ingots} harkkoa, ${time('castle',2)}. Lunasta sitten Keihäsmies-kortit oppaasta.` :
-          `Avaa Usvalinna ja valitse Päivitä → T2. Hinta: ${ore} malmia ja ${ingots} harkkoa. Aika: ${time('castle',2)}.`,
+        enlisted && copies43(g) ? `Kylä → Päivitä T2: ${ore} malmia ja ${ingots} harkkoa, ${time('castle',2)}. Lunasta sitten Keihäsmies-kortit oppaasta.` :
+          `Avaa kylä ja valitse Päivitä → T2. Hinta: ${ore} malmia ja ${ingots} harkkoa. Aika: ${time('castle',2)}.`,
       ], `Varastossa ${g.stock.ore} malmia ja ${g.stock.ingots} harkkoa` + (missing ? ' · Osta puuttuvat torilta.' : ''),
-      missing ? stock : link('Avaa Usvalinna','house','castle'));
+      missing ? stock : link('Avaa Kylä','house','castle'));
     }
     case 'keep': {
       const next = !work('castle') ? 'castle' : !built(g,'dock') ? 'dock' : !built(g,'smelt') ? 'smelt' : 'castle';
       if (enlisted) return lesson(['castle2',{unit:SPEAR43},'dock'], [
         `Päivitys kestää ${time('castle',2)} myös pelin ollessa suljettuna. Vuoron lopetus ei nopeuta työtä.`,
-        copies43(g) ? 'Lunasta T2-palkinto tästä. Saat kokoon kolme Keihäsmies-korttia: yhden albumiin ja kaksi koulutukseen.' :
-          'Keihäsmies-kortit ovat jo kokoelmassasi. Yksi jää albumiin. Voit kouluttaa lisäkappaleet uudelleen.',
+        copies43(g) ? 'Lunasta T2-palkinto tästä. Kolmella pysyvällä Keihäsmies-kortilla voit värvätä kaksi sotilasta.' :
+          'Keihäsmies-kortit ovat jo kokoelmassasi. Kortit eivät kulu. Kaatuneet voi värvätä uudelleen.',
         'Pakkaa ei tarvita. Voit rakentaa maksuttoman Kuormapihan jo odottaessasi.',
-      ], work('castle') ? `Linna T2 · jäljellä ${left(work('castle'))}` : 'Aloita päivitys Usvalinnassa.', house(next));
+      ], work('castle') ? `Linna T2 · jäljellä ${left(work('castle'))}` : 'Aloita päivitys kylässä.', house(next));
       return lesson(['castle1','castle2','dock'], [
-        'Linna puolustaa vielä tasolla T1. T2 vahvistaa portin torjuntaa.',
+        'Kylä puolustautuu vielä tasolla T1. T2 vahvistaa portin torjuntaa.',
         `Rakentaminen kestää ${time('castle',2)} myös pelin ollessa suljettuna. Vuoron lopetus ei nopeuta työtä.`,
         'Voit jo rakentaa maksuttoman Kuormapihan tai lähteä retkelle. Palaa oppaaseen lunastamaan palkinnot.',
-      ], work('castle') ? `Linna T2 · jäljellä ${left(work('castle'))}` : 'Avaa Usvalinna ja aloita päivitys T2:een.', house(next));
+      ], work('castle') ? `Linna T2 · jäljellä ${left(work('castle'))}` : 'Avaa kylä ja aloita päivitys T2:een.', house(next));
     }
     case 'dock':
       return lesson(['dock','map39Ore','shards'], [
@@ -108,12 +108,12 @@ export function lesson43(g, id, landmark, now = g.last) {
       const note = job ? `${cards[i].name} · jäljellä ${left(job.next)}` : i>=0 ? `${cards[i].name} · ${free(g,i)} vapaana · ${remaining(duration(i))} / kpl` :
         g.packs || g.soldierPacks ? 'Avaa pakka löytääksesi lisäkappaleita.' : chestNote;
       if (enlisted) return lesson([{unit:SPEAR43},'castle2',guard], [
-        'Ensimmäinen Keihäsmies-kortti jää albumiin. T2-palkinnon jälkeen voit kouluttaa kaksi ilman pakkaa.',
+        'Ensimmäinen kortti avaa lajin. Jokainen lisäkortti sallii yhden yksikön. T2-palkinto riittää kahteen.',
         `Valitse Värvää → Keihäsmies. Nosta määrä painikkeella + kahteen ja paina Kouluta. Aika: ${remaining(duration(SPEAR43))} / kpl.`,
         'Joukot valmistuvat yksi kerrallaan reserviin. Siirrä ensimmäinen linnaan ja toinen retkelle.',
       ], i>=0 ? note : 'Lunasta ensin linnan T2-palkinto.', i>=0 ? train : house('castle'));
       return lesson(['pack42Soldier',{unit:i<0 ? 24 : i},'castle2'], [
-        `Avaa halutessasi pakka ensin. Ensimmäinen kortti jää albumiin. Vain ylimääräiset kappaleet voi kouluttaa.`,
+        `Avaa halutessasi pakka ensin. Kortit eivät kulu. Värvää kaatuneet uudelleen samoilla korteilla.`,
         'Valitse Värvää ja laji, jolla on vapaita kortteja. Valitse määrä ja paina Kouluta.',
         'Odota ensimmäisen koulutuksen loppuun. Joukko menee reserviin. Kaatuneen tilalle voi kouluttaa uuden.',
       ], note, i>=0 ? train : packs, i>=0 ? packs : route(target('pack')));

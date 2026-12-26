@@ -1,0 +1,73 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {create43,dispatch42} from '../../src/katko/realm42.mjs';
+import {enqueue,finishDrills,free,retire} from '../../src/katko/recruit.mjs';
+import {startSites} from '../../src/katko/land.mjs';
+import {training44} from '../../src/katko/training44.mjs';
+import {buildTime} from '../../src/katko/depot.mjs';
+import {chestDelay44} from '../../src/katko/surrender44.mjs';
+const now=1_800_000_000_000;
+test('Vanhan tallennuksen synkronointi ei luo eikä siirrä arkun määräaikaa',()=>{
+  const g=create43(now,125);
+  const chest=startSites(g.seed).find(s=>s.kind==='chest').id;
+  dispatch42(g,{rev:g.rev,k:'travel',a:chest},now);
+  delete g.terms42.lastMapPack44;
+  const duration=buildTime('castle',2),time=now+2*duration;
+  for(const deadline of [undefined,time+1000]){
+    const save=structuredClone(g);
+    if(deadline!=null)save.terms42.mapPackAfter44=deadline;
+    dispatch42(save,{k:'sync'},now+duration);
+    dispatch42(save,{k:'sync'},time);
+    assert.equal(chestDelay44(save,time),(deadline??time)-time);
+    dispatch42(save,{rev:save.rev,k:'resetWorld44',a:String(save.seed),b:'LUOVU'},time);
+    assert.equal(save.terms42.mapPackAfter44,deadline);
+  }
+});
+test('Luovutus ei monista lähtöseudun korttipalkintoa',()=>{
+  const g=create43(now,125);
+  const chest=()=>startSites(g.seed).find(s=>s.kind==='chest').id;
+  const travel=()=>dispatch42(g,{rev:g.rev,k:'travel',a:chest()},now);
+  travel();assert.equal(g.packs+g.soldierPacks,1);
+  const duration=buildTime('castle',2);
+  dispatch42(g,{k:'sync'},now+1000);
+  assert.equal(chestDelay44(g,now+1000),duration-1000);
+  dispatch42(g,{rev:g.rev,k:'resetWorld44',a:String(g.seed),b:'LUOVU'},now+1000);
+  assert.equal(g.terms42.mapPackAfter44,now+duration);
+  assert.equal(chestDelay44(g,now+duration),0);
+  const before=structuredClone(g);
+  assert.throws(travel,/Uuden kartan arkut/);assert.deepEqual(g,before);
+  assert.equal(g.packs+g.soldierPacks,1);
+});
+for(const type of [0,24])test(`Kortti ${type}: menetys vapauttaa koulutuspaikan, ei kuluta yhtään korttia`,()=>{
+  const g=create43(now,123);
+  assert.equal(training44(g,now),null);
+  g.bag[type]=1;
+  assert.equal(free(g,type),0);
+  assert.throws(()=>enqueue(g,type,1));
+  g.bag[type]=3;
+  enqueue(g,type,2);
+  const {step,end}=g.drills[0];
+  assert.deepEqual(training44(g,now+step/2),{type,count:2,total:2,remaining:step/2,progress:0.5});
+  assert.equal(training44(g,end+1).progress,1);
+  assert.equal(g.ready[type],0);
+  finishDrills(g,now+step);
+  assert.equal(g.ready[type],1);assert.equal(training44(g,now+step).count,1);
+  finishDrills(g,end);g.last=end;
+  assert.equal(g.ready[type],2);assert.equal(free(g,type),0);
+  g.army=[type];g.troops42[type]=2;
+  g.battle={leader:g.leader,units:[{side:0,type,hp:0,deployed:2}]};
+  retire(g);retire(g);
+  assert.equal(g.ready[type],0);assert.equal(g.bag[type],3);assert.equal(free(g,type),2);
+  g.battle=null;enqueue(g,type,2);finishDrills(g,g.drills[0].end);
+  assert.equal(g.ready[type],2);assert.equal(g.bag[type],3);
+});
+test('Luovutus ei ohita taistelua tai käynnisty väärästä vahvistuksesta',()=>{
+  const g=create43(now,25);
+  const cmd={k:'resetWorld44',a:String(g.seed),b:'LUOVU',id:'change',rev:g.rev};
+  g.battle={};const before=structuredClone(g);
+  assert.throws(()=>dispatch42(g,cmd,now));assert.deepEqual(g,before);
+  g.battle=null;
+  assert.throws(()=>dispatch42(g,{...cmd,b:'ei'},now));
+  dispatch42(g,cmd,now);
+  assert.throws(()=>dispatch42(g,{...cmd,rev:g.rev,a:String(g.seed)},now));
+});

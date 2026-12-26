@@ -1,3 +1,4 @@
+import {surrender44,checkChest44,chestDelay44} from './surrender44.mjs';
 import {begin43} from './recruit43.mjs';
 import {district43,settleDistricts43} from './province43.mjs';
 import {provision42,provisionOrder42} from './supply42.mjs';
@@ -41,7 +42,10 @@ function renew(g,now,number){
  }
  if(g.heroIds42)next.heroIds42=g.heroIds42.slice();
  if(!expired){
-  next.terms42=prev;next.chronicle=g.chronicle;next.supply42={...g.supply42,careUntil:Math.max(0,g.supply42.careUntil-g.tick)};
+  next.terms42={...prev};
+  const delay=chestDelay44(g,now);
+  if(delay)next.terms42.mapPackAfter44=now+delay;
+  next.chronicle=g.chronicle;next.supply42={...g.supply42,careUntil:Math.max(0,g.supply42.careUntil-g.tick)};
  }
  next.rev=g.rev+1;next.processed=expired?[]:g.processed;
  next.notice=expired?'Uusi kausi · sankarit ja kortit säilyivät.':'Uusi valtakunta · kokoelma säilyi.';
@@ -75,6 +79,8 @@ function dispatch(g,cmd,time,exchange){
  }
  const count=seats42(g).length;
  g.supply42??=provision42();
+ if(k==='travel')checkChest44(g,a,now);
+ if(k==='resetWorld44')return surrender44(g,cmd,now,create43);
  if(k==='restart'){check(g.lost&&!g.battle);return renew(g,now,g.terms42.number)}
  if(k==='upgrade'){
   // A deadline can pass between the last client snapshot and this order.
@@ -106,7 +112,9 @@ function dispatch(g,cmd,time,exchange){
  const before=g.packs,wasResolved=!!g.battle?.summary38;
  const result=g.demoOffset!=null?playDemo(g,cmd,time):processTurn(g,cmd,now,exchange);
  settleDistricts43(g);
+ if(k==='defend' && g.battle?.gateWave44)g.terms42.gateWaves=(g.terms42.gateWaves??0)+1;
  const priorPacks=before+g.soldierPacks;
+ if(k==='travel' && g.packs>before)g.terms42.lastMapPack44=now;
  finishDrop42(g,before,wasResolved,cmd,result);
  if(g.chronicle?.path===43&&g.packs+g.soldierPacks>priorPacks)g.chronicle.done.pack=true;
  charge42(g,g.last,count);

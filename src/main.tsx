@@ -64,8 +64,8 @@ function refreshObsDocument() {
   window.dispatchEvent(new Event('pirstale:refresh-obs'))
 }
 window.addEventListener('vite:preloadError', (event) => {
-  event.preventDefault()
   if (obsBuild) return refreshObsDocument()
+  event.preventDefault()
   try {
     const last = Number(sessionStorage.getItem('pirstale.chunkReloadAt') ?? 0)
     if (Date.now() - last > 20000) {
@@ -251,6 +251,17 @@ class ViewErrorBoundary extends Component<{ children: ReactNode; fallback: React
   render() {
     return this.state.failed ? this.props.fallback : this.props.children
   }
+}
+
+// Only mounted while a lazy OBS layer is missing. A legitimate idle table
+// never mounts this watchdog. Release the timer once the layer renders.
+function ObsRecovery({ delay = 12000 }: { delay?: number }) {
+  useEffect(() => {
+    if (!obsBuild || arenaEmbed || showcase) return
+    const timer = window.setTimeout(refreshObsDocument, delay)
+    return () => clearTimeout(timer)
+  }, [delay])
+  return null
 }
 
 function Overlay() {
@@ -4696,8 +4707,8 @@ function Overlay() {
       {showcase && <div style={{position:'absolute',top:14,left:16,zIndex:15,font:'bold 13px system-ui',letterSpacing:2,color:'#ffe3a2',background:'#071321df',padding:'6px 12px',borderRadius:5}}>NÄYTÖS · USVAVALA</div>}
       <div className="scene" data-boss-enter={!controls && !arenaEmbed && roundActive ? '1' : undefined} style={obsSceneStyle}>
         {obsArenaMounted && (
-        <ViewErrorBoundary resetKey={`${bossId}:${round?.id ?? ''}:${round?.phase ?? ''}`} fallback={<p className="scene-error">3D-näkymä ei käynnistynyt. Tarkista WebGL 2 ja selaimen laitteistokiihdytys.</p>}>
-          <Suspense fallback={null}>
+        <ViewErrorBoundary resetKey={`${bossId}:${round?.id ?? ''}:${round?.phase ?? ''}`} fallback={obsBuild ? <ObsRecovery delay={1500} /> : <p className="scene-error">3D-näkymä ei käynnistynyt. Tarkista WebGL 2 ja selaimen laitteistokiihdytys.</p>}>
+          <Suspense fallback={<ObsRecovery />}>
             {myrskymeriActive ? (
               <MyrskymeriArena
                 slots={sceneSlots}
@@ -4811,7 +4822,9 @@ function Overlay() {
       )}
 
       {roundView?.jackpotShow?.turns?.length && roundView.mimicShow?.revealAt === undefined && roundClock < podiumStartsAt(round!) ? (
-        <Suspense fallback={null}><JackpotHud show={roundView.jackpotShow} /></Suspense>
+        <ViewErrorBoundary resetKey={round?.id} fallback={null}>
+          <Suspense fallback={<ObsRecovery />}><JackpotHud show={roundView.jackpotShow} /></Suspense>
+        </ViewErrorBoundary>
       ) : null}
 
       {!v2ArenaEmbed && (devHud.overlayBossBarEnabled || devHud.overlayDeckEnabled || devHud.overlayBossCardEnabled) && !obsIdleFade && !showCombatReport && !casinoHallPreview && !auctionHallPreview && (roundView ? roundView.bossId : bossId) !== 'jackpot' && !(roundView?.bossId === 'mimic' && roundView.mimicShow?.revealAt === undefined) && (!round || (round.phase !== 'PLAY_CARD' && round.phase !== 'IDLE')) && (() => {
@@ -4860,7 +4873,8 @@ function Overlay() {
                 ? round.startedAt - performance.timeOrigin
                 : undefined
         return (
-        <Suspense fallback={null}>
+        <ViewErrorBoundary resetKey={round?.id} fallback={null}>
+        <Suspense fallback={<ObsRecovery />}>
           <RaidOverlayHud
             bossId={hudBossId}
             bossName={activeBossName}
@@ -4899,10 +4913,12 @@ function Overlay() {
             }}
           />
         </Suspense>
+        </ViewErrorBoundary>
         )
       })()}
 
       {!v2ArenaEmbed && showCombatReport && round && (
+        <ViewErrorBoundary resetKey={round.id} fallback={null}>
         <Suspense fallback={null}>
           <CombatReportModal
             round={round}
@@ -4910,6 +4926,7 @@ function Overlay() {
             onClose={controls || arenaEmbed ? () => setReportDismissedId(round.id) : undefined}
           />
         </Suspense>
+        </ViewErrorBoundary>
       )}
 
       {localPreview && casinoHallPreview && <Suspense fallback={null}><CasinoHallPreview key={casinoPreviewStation ?? 'hall'} initialStation={casinoPreviewStation} onClose={() => { setCasinoHallPreview(false); setCasinoPreviewStation(null) }} /></Suspense>}
@@ -5513,6 +5530,6 @@ createRoot(document.getElementById('root')!).render(
       {previewQuery.get('view') === 'raid' ? <MinotaurRaidPreview /> : <MinotaurTrial />}
     </Suspense>
   ) : (
-    <><Overlay />{!showcase && !controls && !arenaEmbed && previewQuery.get('drops') !== '0' && dropAlert}{!showcase && !controls && !arenaEmbed && dungeonObsAlert}{!showcase && !controls && !arenaEmbed && arcadeObsAlert}</>
+    <>{obsBuild ? <ViewErrorBoundary fallback={<ObsRecovery delay={1500} />}><Overlay /></ViewErrorBoundary> : <Overlay />}{!showcase && !controls && !arenaEmbed && previewQuery.get('drops') !== '0' && dropAlert}{!showcase && !controls && !arenaEmbed && dungeonObsAlert}{!showcase && !controls && !arenaEmbed && arcadeObsAlert}</>
   ),
 )

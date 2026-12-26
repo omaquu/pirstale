@@ -26,10 +26,19 @@ def check(browser, mode):
                     held.append(route);return
                 if mode=='offline' and len(reads)==2: return route.abort('internetdisconnected')
                 v=tables['raid' if active else 'idle']
+                # Saved host settings take precedence over the URL's preview values.
+                if mode=='hud':v['rules']['overlay']['hud']['overlayBossBarEnabled']=True
             return route.fulfill(json=v,headers={'Access-Control-Allow-Origin':'*'})
         if u.netloc!='127.0.0.1:19059': return route.abort()
+        if mode=='hud' and u.path.startswith('/assets/RaidOverlayHud-') and u.path.endswith('.js') and len(visits)<=2 and not u.query:
+            failed.append(len(visits));return route.fulfill(status=404,body='gone')
+        if mode=='hung' and u.path.startswith('/assets/RaidScene-') and u.path.endswith('.js') and not held:
+            held.append(route);return
         if u.path=='/overlay/':
             visits.append(u.query);html=entry
+            if mode=='hud' and len(visits)==3:
+                # A new battle must render after two failed loads even if the first one ended.
+                tables.update(json.loads(subprocess.check_output(['node','tests/obs-round.mjs'])))
             if mode=='entry' and len(visits)==1:
                 html=re.sub(r'/assets/index-[^"/]+[.]js','/assets/expired.js',html)
             if mode in ('old','active-update') and len(visits)==1:
@@ -57,6 +66,16 @@ def check(browser, mode):
                 page.wait_for_timeout(100)
             assert len(reads)==2
         active=True
+        if mode in ('hud','hung'):
+            page.wait_for_timeout(6500 if mode=='hud' else 17000)
+            assert (set(failed)=={1,2} if mode=='hud' else len(held)==1), (failed,held)
+            assert len(visits)==2 and not errors,(visits,errors)
+            assert page.locator('main.overlay:not(.obs-hidden) .scene canvas').count()>0,'raid did not recover'
+            before=len(reads);page.wait_for_timeout(2500);assert len(reads)>before,'polling stopped'
+        if mode=='hud':
+            page.locator('.raid-overlay-hud').wait_for(state='attached',timeout=34000)
+            page.locator('.raid-hud-boss-bar').first.wait_for(timeout=4500)
+            assert len(visits)==3 and not errors,(visits,errors)
         if mode=='wake':
             page.evaluate("window.dispatchEvent(new CustomEvent('obsSourceVisibleChanged',{detail:{visible:true}}))")
             page.wait_for_timeout(950);assert len(reads)==3,'no fresh snapshot on OBS show'
@@ -65,7 +84,7 @@ def check(browser, mode):
         alpha=Image.open(io.BytesIO(page.screenshot(path=str(proof/f'obs44-{mode}.png'),omit_background=True))).convert('RGBA').getchannel('A')
         counts=alpha.histogram();assert counts[0]>0 and sum(counts[1:255])>0 and counts[255]>1000,(counts[0],counts[255])
         assert not errors and not page.locator('.scene-error:visible').count(),errors
-        assert len(visits)==(2 if mode in ('entry','old') else 1),visits
+        assert len(visits)==(3 if mode=='hud' else 2 if mode in ('entry','old','hung') else 1),visits
         if mode=='active-update':
             active=False
             page.wait_for_timeout(3900)
@@ -90,7 +109,7 @@ def check(browser, mode):
 with sync_playwright() as pw:
     browser=pw.chromium.launch(channel='chrome',headless=True)
     failures=[]
-    for kind in sys.argv[1:] or ['legacy','wake','entry','old','offline','rounds','active-update']:
+    for kind in sys.argv[1:] or ['legacy','wake','entry','old','offline','rounds','active-update','hud','hung']:
         try: check(browser,kind)
         except Exception as e: failures.append((kind,str(e)[:275]))
     browser.close();assert not failures,failures

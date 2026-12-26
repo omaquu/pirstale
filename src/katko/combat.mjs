@@ -78,7 +78,7 @@ export function openPack(g) {
 }
 // Keep cell 40 last for replay indices. Mines omit it before initiative is set.
 const allyCells=[12,33,56,36,24,46,34], enemyCells=[20,42,64,40];
-export function begin(g, practice, sideQuest=false) {
+export function begin(g, practice, sideQuest=false, wave=null) {
   const leader=hero43(g,g.leader);
   if (g.battle || (g.realm42 && !leader)) return false;
   normalizeArmy(g);
@@ -106,8 +106,9 @@ export function begin(g, practice, sideQuest=false) {
     [4, 3, 2, 0]
   ][g.area % 4];
   const addEnemy = i => {
+    if(wave && i>=wave.length)return;
     const e = g.area>=3&&beasts.length>=24?12+(g.area*3+i)%12:enemy[i];
-    add(1, enemyCells[i], e, Math.min(cards[e].cap, cards[e].enemy + Math.floor(g.area / 3)));
+    add(1, enemyCells[i], e, Math.min(cards[e].cap, wave?.[i] ?? (cards[e].enemy + Math.floor(g.area / 3))));
   };
   for (let i = 0; i < allyCells.length; i++) {
     const t = g.army[i];
@@ -129,6 +130,7 @@ export function begin(g, practice, sideQuest=false) {
     moved: false,
     blocks: sideQuest ? [15, 26, 48, 59] : [16, 60]
   };
+  if(wave)b.gateWave44=true;
   muster(g,b);
   b.turn=initiative(b)[0];
   return g.battle=b;

@@ -197,6 +197,7 @@ function tell(msg) {
   s.log.length = Math.min(25, s.log.length);
 }
 async function send(k, a, b, after) {
+  if(['endday','campday','day'].includes(k) && s.g?.pending?.length && !s.g.battle){s.open('defend');dirty=true;return}
   if (s.busy || s.anim) return;
   s.busy = true;
   if (k === 'assault') {
@@ -209,7 +210,7 @@ async function send(k, a, b, after) {
     const old = s.g,
       route = k === 'travel' || k === 'assault' ? trail(old, old.at, a) : null,
       requested = s.target,
-      { g, elapsed, reply, market,reset42,trade42,packOffer,patrolEndsAt,vault43,selectionOwner43,season } = await transact({ k, a, b, rev: old?.rev });
+      { g, elapsed, reply, market,reset42,trade42,packOffer,patrolEndsAt,vault43,selectionOwner43,season,surrender44 } = await transact({ k, a, b, rev: old?.rev });
     if(!g){
       prepareEnlist43(s,selectionOwner43,season,vault43,patrolEndsAt,false);
       s.map=false;s.auto=false;s.model=null;s.attack38=null;s.target=null;s.walk=null;
@@ -230,8 +231,13 @@ async function send(k, a, b, after) {
     s.g = g;
     if(trade42)s.trade42=trade42;
     if(packOffer)s.packOffer42=packOffer;
+    s.canSurrender44=account43 ? surrender44===true : !demo;
     s.seats42=g.realm42?seats42(g):null;
-    if(reset42){s.close();s.model=null;s.attack38=null;s.target=null;s.auto=false;s.map=false;s.log=[];s.center()}
+    if(reset42){s.close();s.model=null;s.attack38=null;s.target=null;s.auto=false;s.map=false;s.log=[];
+      s.pan=0;s.sideOpen=false;s.cityLog40=false;s.drag40=null;s.exchange40=null;s.walk=null;
+      s.center();
+      if(k==='resetWorld44')s.open('guide40');
+    }
     s.synced38 = performance.now();
     if (g.battle?.result) {
       s.close();
@@ -281,7 +287,7 @@ async function send(k, a, b, after) {
       s.anim = null;
       s.auto = false;
     }
-    if(k==='collect'||k==='collector'){
+    if(k==='collect'||k==='collector'||k==='transfer43'){
       // A receipt belongs to the town ledger, not the centre of the scene.
       if(typeof reply==='string'&&reply)s.log.unshift(reply);
       s.log.length=Math.min(25,s.log.length);s.until=0;s.msg='';
@@ -291,7 +297,7 @@ async function send(k, a, b, after) {
     if (after&&!reset42) after();
     if(!old&&!demo&&!g.battle&&!g.lost&&g.realm42&&!s.map&&(!g.rev||k==='enlist43'))s.open('guide40');
     if (k === 'sync' && elapsed >= 60000 && !g.battle && !s.m) s.open('report');
-    if (g.battle && !old?.battle) s.close();
+    if (g.battle && !old?.battle) {s.close();s.until=0;s.msg=''}
     if (!['power', 'potion', 'sync'].includes(k)) s.choice = 0;
     const unit=vault43?.unit??s.vaultUnit43;
     if(vault43||unit!=null){
@@ -313,7 +319,8 @@ async function send(k, a, b, after) {
     s.busy = false;
     s.launch40 = false;
     const until = s.g?.construction.map((j) => j.end - s.g.last) ?? [];
-    nextSync = performance.now() + Math.max(50, Math.min(account43?5000:1500, ...until));
+    if(s.g?.drills?.length)until.push(s.g.drills[0].next-s.g.last);
+    nextSync = performance.now() + Math.max(s.error?1500:100, Math.min(account43?5000:1500, ...until));
     dirty = true;
   }
 }
@@ -636,15 +643,6 @@ function draw(now) {
     return;
   }
   const b = s.g.battle;
-  const hubExit = () => {
-    if (window.parent !== window && window.frameElement?.title === 'Kätkö 0.43') {
-      if (b) return;
-      const x = s.map ? W - sidebarWidth(W, H) - 129 : W > 1089 ? 295 : 8;
-      u.button(x, s.map ? 160 : W > 1089 ? 80 : 151, 118, 36, '‹ Taistelu', () => {
-        if(account43)route43('battle');else window.parent.location.hash = 'battle';
-      });
-    }
-  };
   if (s.model) {
     s.focus = Math.min(s.focus, 5);
     if (cv.isConnected) cv.remove();
@@ -658,7 +656,6 @@ function draw(now) {
       txt('Viimeinen linna on menetetty', W / 2, H * 0.37, 26, gold, 'center', W - 24, true);
       txt('Korttisi säilyvät. Uusi linna, kartta ja varuskunta.', W / 2, H * 0.46, 15, mute, 'center', W - 28);
       u.button(W / 2 - 127, H * 0.56, 254, 51, 'Aloita uusi kampanja', () => send('restart'), true);
-      hubExit();
       return;
     }
     if (b) {
@@ -695,7 +692,6 @@ function draw(now) {
           true,
         );
     }
-    if (!s.m && !s.sideOpen && !s.dev && !s.reserveOpen43) hubExit();
     if (s.m) {
       s.areas.length = 0;
       const aw = W - (s.map && !b ? sidebarWidth(W, H) : 0);
@@ -726,6 +722,7 @@ function draw(now) {
 }
 function frame(now) {
   if (!canvas.isConnected) return;
+  if(document.hidden){requestAnimationFrame(frame);return}
   if (s.anim && now >= s.anim.start + s.anim.duration) {
     s.anim = null;
     nextAuto = now + 180;

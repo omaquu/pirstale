@@ -1,5 +1,6 @@
 import { wardPower43 } from './province43.mjs';
 import { lesson43 } from './quest43.mjs';
+import { chapter44 } from './quest44data.mjs';
 import terms from './terms42.json' with { type: 'json' };
 import { freeHero } from './roster42.mjs';
 import { lines, prices, recipes } from './data.mjs';
@@ -108,7 +109,7 @@ function landmark(g, kind) {
 
 // The last line of each lesson is a live cue. Short goals can be done in advance.
 export function lesson42(g, q, now = g.last) {
-  if (g.chronicle?.path === 43) return lesson43(g, q.id, landmark, now);
+  if (g.chronicle?.path === 43) return chapter44(g, q, lesson43(g, q.id, landmark, now), now);
   let { page, cta } = q;
   let target;
   const route = (id) => {
@@ -159,7 +160,7 @@ export function lesson42(g, q, now = g.last) {
             : chest
               ? 'Valitse Lunasta arkku ja avaa saamasi pakka.'
               : 'Etsi kartalta arkku ja ratsasta sen luo. Avaa saatu pakka.',
-          'Ensimmäinen kortti jää albumiin. Jokainen lisäkappale antaa yhden koulutettavan.',
+          'Kaikki kortit säilyvät. Jokainen lisäkortti avaa yhden paikan joukoissa.',
           `Pakkapalkinnot: ${beast} % Beast ja ${100 - beast} % Soldier. Mirellalla maksuväline on tilikulta.`,
         ],
         packed ? packs : chest ? 'Linnan arkku on valmis.' : route('pack'),

@@ -1,3 +1,4 @@
+import {village44} from './village44.mjs';
 import {registerGlass41} from './windows41.mjs';
 import {heavens41} from './lighting41.mjs';
 import {camera,sites,townLayout,townArt,elevation,imageRect,registerMask} from './town35layout.mjs';
@@ -24,6 +25,12 @@ const towerKey=key=>key==='flame'||key==='rune'||key==='frost';
 // Only the colour plate is enlarged. Keep masks, roof and door coordinates
 // on their original survey; both the courtyard and inspector use this path.
 function drawPlate(c,race,key,frame,x,y,w,h){
+ if(frame===townArt[race].castle[0]){
+  const {cell}=village44[race];
+  c.imageSmoothingQuality='high';
+  c.drawImage(imgs.villages,512*(cell%2),512*(cell>>1),512,512,x,y,w,h);
+  return;
+ }
  const keep=key==='castle'&&keeps[race];
  const [u,v,a,b]=frame,k=keep?2:1;
  if(w<a*k*.65)c.imageSmoothingQuality='medium';
@@ -36,13 +43,16 @@ function prepare(race,main){
  for(const [key,series] of Object.entries(townArt[race]))for(const frame of series){
   const im=towerKey(key)?imgs.Towers:main;
   const [x,y,w,h]=frame;
-  c.clearRect(0,0,w,h);c.drawImage(im,x,y,w,h,0,0,w,h);
+  c.clearRect(0,0,w,h);
+  const village=frame===townArt[race].castle[0];
+  if(village)drawPlate(c,race,key,frame,0,0,w,h);
+  else c.drawImage(im,x,y,w,h,0,0,w,h);
   const {data}=c.getImageData(0,0,w,h),mask=new Uint8Array(w*h);
   for(let i=0;i<mask.length;i++)mask[i]=data[i*4+3];
   registerMask(frame,mask);
-  registerGlass41(frame,key,data);
+  registerGlass41(frame,village?'village':key,data);
   const s=surface(Math.ceil(w/3),Math.ceil(h/3)).getContext('2d');
-  s.filter='blur(1px)';s.drawImage(im,x,y,w,h,0,0,s.canvas.width,s.canvas.height);
+  s.filter='blur(1px)';s.drawImage(c.canvas,0,0,w,h,0,0,s.canvas.width,s.canvas.height);
   s.filter='none';s.globalCompositeOperation='source-in';s.fillStyle='#160f20';s.fillRect(0,0,w,h);
   // Build only the bottom contour, avoiding a drop shadow around the skyline.
   const foot=surface(w,h+24).getContext('2d');
@@ -60,12 +70,13 @@ async function decode(name){
  const im=new Image();im.src=ART[name];await im.decode();return im;
 }
 const crownReady43=ART.crown43?decode('crown43').then(im=>imgs.crown43=im):null;
+const villages=decode('village44').then(im=>imgs.villages=im);
 const towers=decode('town40Towers').then(im=>imgs.Towers=im);
 export const townReady=Promise.all([ready,stoneReady,vergeReady41,crownReady43,
  ...Object.keys(townArt).flatMap(race=>[
   decode('town40'+race).then(im=>plates[race]=im),
   race!=='ember'&&decode('site38'+race).then(im=>keeps[race]=im),
-  Promise.all([decode(race==='ember'?'town40Forge':'city36'+race),towers]).then(([im])=>{
+  Promise.all([decode(race==='ember'?'town40Forge':'city36'+race),towers,villages]).then(([im])=>{
    prepare(race,im);imgs[race+'Art']=im;
   }),
  ]),
@@ -217,12 +228,17 @@ function house(c,box,site,race,t,g,preview,sky){
  drawPlate(c,race,key,frame,left,top,w,h);
  if(castle){
   const owner=g.owners?.[g.home]||g.owner||'player';
-  drawBanner39(c,px,py+z,Math.min(w*.146,py+z-(g.realm40?8:2)),t,g.wind??1,owner,race);
-  if(race!=='ember'){
-   const [a,b]=guardSocket[race][stage-1];
-   drawBanner39(c,left+w*a/210,top+h*b/200,w*.112,t+.15,g.wind??1,owner,race);
-  }else for(const side of [.157,.852]){
-   const f=side>.5?.1:0;halo(c,left+w*side,top+h*(.12+f-.030*(stage-1)),w*(.11+.015*sin(t*7+side)),'#ff44008e');
+  if(stage===1){
+   const {townX,townY}=village44[race];
+   drawBanner39(c,left+w*townX,top+h*townY+z,w*.146,t,g.wind??1,owner,race);
+  }else{
+   drawBanner39(c,px,py+z,Math.min(w*.146,py+z-(g.realm40?8:2)),t,g.wind??1,owner,race);
+   if(race!=='ember'){
+    const [a,b]=guardSocket[race][stage-1];
+    drawBanner39(c,left+w*a/210,top+h*b/200,w*.112,t+.15,g.wind??1,owner,race);
+   }else for(const side of [.157,.852]){
+    const f=side>.5?.1:0;halo(c,left+w*side,top+h*(.12+f-.030*(stage-1)),w*(.11+.015*sin(t*7+side)),'#ff44008e');
+   }
   }
   halo(c,x,y-5*z,12*z,'#ff942c3d');
  }

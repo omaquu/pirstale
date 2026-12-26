@@ -2,7 +2,7 @@ import {leaders} from './pirstale.mjs';
 import {campaignCards as cards,hero43} from './force35.mjs';
 import {budget} from './travel35.mjs';
 import {station37,adjacent37} from './nav37.mjs';
-import {coords,site} from './land.mjs';
+import {coords,site,isMine} from './land.mjs';
 
 // Only the new-world factory opts in. Old saves never acquire a seat or a copy on load.
 export function init42(g){
@@ -119,14 +119,21 @@ export function reinforce42(g,i,n,hero){
   }
   if(owner?.army.includes(i))owner.troops42[i]=Math.min(cards[i].cap,owner.troops42[i]+n);
 }
-// Mines have no seat of their own; the nearest held castle supplies their guard.
+// A castle fights with its own appointed guard. Only mines borrow the nearest
+// held post. A pursuit instead addresses the exact party, even on a mine tile.
+export function defensePost42(g,p,hero){
+  const held=g.posts42.filter(h=>g.owners[h.id]==='player');
+  if(hero!=null)return held.find(h=>h.scout===hero);
+  if(!p || g.owners[p.id]!=='player')return;
+  if(!isMine(p))return held.find(h=>h.id===p.id);
+  const distance=h=>{const [x,y]=coords(h.id);return Math.hypot(p.x-x,p.y-y)};
+  return held.sort((a,b)=>distance(a)-distance(b))[0];
+}
 export function defense42(g,p,hero){
-  if(hero==null){
-    const distance=h=>{const [x,y]=coords(h.id);return Math.hypot(p.x-x,p.y-y)};
-    hero=g.posts42.slice().sort((a,b)=>distance(a)-distance(b))[0]?.guard;
-  }
-  const h=force42(g,hero);
-  if(!h)throw Error('Puolustajaa ei löytynyt.');
+  const post=defensePost42(g,p,hero);
+  const h=hero==null ? post : party(g,hero);
+  hero??=post?.guard;
+  if(!post || !h || force42(g,hero)!==h)throw Error('Puolustajaa ei löytynyt.');
   const army=h.army.filter(i=>h.troops42[i]>0), troops42={...h.troops42};
   // Only pre-season 0.42 campaigns used emergency conscription for an
   // empty garrison. All dispatch42 worlds (including old saves) have terms42.
@@ -179,17 +186,21 @@ export function losePost42(g,id){
   g.posts42.splice(g.posts42.indexOf(p),1);
   setGate(g);
   if(p.scout==null)return;
-  retireScout(g,p.scout,party(g,p.scout).ap);
+  const h=party(g,p.scout);
+  const vacant=g.posts42.find(q=>q.scout==null && g.owners[q.id]==='player');
+  if(vacant && h){
+    // Rebase the duty only. The party and any separate pursuit stay in place.
+    vacant.scout=p.scout;
+    h.anchor=vacant.id;
+    return;
+  }
+  if(h)retireScout(g,p.scout,h.ap);
   g.pending=g.pending.filter(q=>q.hero!==p.scout);
   if(p.scout!==g.leader){
     g.wings=g.wings.filter(h=>h.index!==p.scout);
   }else if(g.wings.length){
     const {index,...next}=g.wings.shift();
     Object.assign(g,next,{leader:index});
-  }else if(g.posts42.length){
-    // Last mobile party, but a surviving castle has a vacant scout post.
-    g.posts42[0].scout=g.leader;
-    g.anchor=g.posts42[0].id;
   }
 }
 function atGate(g,h,id){

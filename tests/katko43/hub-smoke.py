@@ -55,6 +55,10 @@ with tempfile.TemporaryDirectory() as tmp:
             def enter():
                 f=q.locator('iframe[title="Kätkö 0.43"]');f.wait_for(timeout=20000);frame=f.element_handle().content_frame();q.wait_for_timeout(600)
                 frame.wait_for_function('()=>window.read35&&read35().areas.length&&!read35().busy',timeout=20000)
+                rev=q.evaluate('document.querySelector(\'meta[name=pirstale-build]\')?.content')
+                if rev:
+                    assert frame.url.endswith(f'?v={rev}#qa'),frame.url
+                    assert frame.evaluate('v=>[...document.scripts].filter(s=>s.src.endsWith("?v="+v)).length',rev)==2
                 host=f.bounding_box()
                 for selector in ('.v2-nav-btn[aria-pressed=true]', '.v2-util-btn:has-text("Peliwiki")','button[aria-label="Asetukset"]'):
                     button=q.locator(selector).first
@@ -95,7 +99,17 @@ with tempfile.TemporaryDirectory() as tmp:
                 q.locator('.v2-chest-loot-reveal').get_by_text('Sulje',exact=True).click(timeout=4000)
                 print('Chest 3/3 real items, flight and mobile: PASS')
                 q.goto(base+'/play/#hideout',wait_until='domcontentloaded');frame=enter();assert 'Mirellan kauppaan' in labels(),labels();print('Needs second free Hero: PASS')
-                add();add();click('Päivitä');heroes=[n for n in labels() if n.startswith('Hero ·')];assert len(heroes)==3,labels()
+                assert not set(labels()).intersection({'Taistelu','Varasto','Korttipaja','Päivitä'}),labels()
+                add();add()
+                frame.wait_for_function("read35().areas.some(a=>a[0]==='Valitse kaksi sankaria')",timeout=12000)
+                for w,h in [(3360,1440),(1280,720),(390,844),(844,390),(1440,900)]:
+                    q.set_viewport_size(dict(width=w,height=h));q.wait_for_timeout(300)
+                    boxes=frame.evaluate('read35().boxes');cta=next(a for a in boxes if a['title']=='Valitse kaksi sankaria')
+                    assert cta['w']>=min(360,w-32) and cta['h']>=(44 if h<450 else 56),cta
+                    assert frame.evaluate('read35().boxes.every(a=>a.y>=0&&a.x>=0&&a.x+a.w<=innerWidth+1&&a.y+a.h<=innerHeight+1)'),boxes
+                    assert max(a['y']+a['h'] for a in boxes if a['title'].startswith('Hero ·'))<cta['y'],boxes
+                    q.screenshot(path=str(shots/f'enlist44-{w}.jpg'))
+                heroes=[n for n in labels() if n.startswith('Hero ·')];assert len(heroes)==3,labels()
                 click(heroes[0]);click(heroes[2]);click('Vahvista');frame.wait_for_function('read35().g && read35().menu');print('Hero & tutorial',frame.evaluate('read35().seats42'))
                 assert frame.evaluate('!read35().g.bag.some(Boolean) && !read35().g.ready.some(Boolean) && !read35().g.packs && !read35().g.soldierPacks')
                 q.evaluate("location.hash='shop'")

@@ -364,24 +364,32 @@ export function subscribeTable(onState: (table: PracticeTable) => void, onConnec
     onState(value)
   }
 
-  async function snapshot() {
+  async function snapshot(request = new AbortController()) {
+    // Many OBS CEF builds have AbortController but no AbortSignal.any().
+    const cancel = () => request.abort()
+    abort.signal.addEventListener('abort', cancel, { once: true })
+    const deadline = window.setTimeout(cancel, 8500)
     let retryAfterMs = 0
     try {
       const response = await fetch(`${tableUrl}?snapshot=1&_t=${Date.now()}`, {
         cache: 'no-store',
-        signal: AbortSignal.any([abort.signal, AbortSignal.timeout(8500)]),
+        signal: request.signal,
       })
       const retryAfter = Number(response.headers.get('Retry-After'))
       if (Number.isFinite(retryAfter) && retryAfter > 0) retryAfterMs = retryAfter * 1000
       if (response.ok && response.headers.get('content-type')?.includes('application/json')) {
         const value = (await response.json()) as PracticeTable
+        if (request.signal.aborted) return { value: null, retryAfterMs }
         if (!streaming) receive(value)
         return { value, retryAfterMs }
       } else if (active && !streaming) {
         onConnection(false)
       }
     } catch {
-      if (active && !streaming) onConnection(false)
+      if (active && !streaming && !request.signal.aborted) onConnection(false)
+    } finally {
+      clearTimeout(deadline)
+      abort.signal.removeEventListener('abort', cancel)
     }
     return { value: null, retryAfterMs }
   }
@@ -416,32 +424,43 @@ export function subscribeTable(onState: (table: PracticeTable) => void, onConnec
     if (usesSnapshotPolling) {
       // These hosts return a single SSE event per response. Use one snapshot request at a time.
       let backoff = 1200
-      let pollingNow = false
-      async function pollSnapshot() {
-        if (!active || pollingNow) return
-        pollingNow = true
-        if (snapshotPoll !== undefined) {
-          clearTimeout(snapshotPoll)
-          snapshotPoll = undefined
-        }
-        try {
-          const { value, retryAfterMs } = await snapshot()
-          if (!active) return
-          const healthy = value?.version === 6
-          backoff = healthy ? 1200 : Math.min(Math.round(backoff * 1.5), 10000)
-          const interval = healthy ? (value.round?.phase === 'IDLE' ? 2200 : 1800) : Math.max(backoff, retryAfterMs)
-          snapshotPoll = window.setTimeout(() => { void pollSnapshot() }, interval)
-        } finally {
-          pollingNow = false
-        }
+      let pending: AbortController | undefined
+      let notBefore = 0
+      let lastWake = -Infinity
+      async function pollSnapshot(wake = false) {
+        if (!active || (pending && !wake)) return
+        if (wake && Date.now() < notBefore) return
+        if (snapshotPoll !== undefined) clearTimeout(snapshotPoll)
+        // A hidden browser source can be suspended in the middle of a fetch.
+        pending?.abort()
+        const request = new AbortController()
+        pending = request
+        const { value, retryAfterMs } = await snapshot(request)
+        if (!active || pending !== request) return
+        pending = undefined
+        const healthy = value?.version === 6
+        if (request.signal.aborted) onConnection(false)
+        backoff = healthy ? 1200 : Math.min(Math.round(backoff * 1.5), 10000)
+        notBefore = healthy ? 0 : Date.now() + retryAfterMs
+        const interval = healthy ? (value.round?.phase === 'IDLE' ? 2200 : 1800) : Math.max(backoff, retryAfterMs)
+        snapshotPoll = window.setTimeout(() => { void pollSnapshot() }, interval)
       }
-      const onWake = () => {
-        if (active && document.visibilityState !== 'hidden') void pollSnapshot()
+      const onWake = (event: Event) => {
+        if (event.type === 'pageshow' && !(event as PageTransitionEvent).persisted) return
+        if (event.type.startsWith('obsSource')) {
+          const detail = (event as CustomEvent).detail
+          if (detail?.visible === false || detail?.active === false) return
+        } else if (document.visibilityState === 'hidden') return
+        const now = performance.now()
+        if (now - lastWake < 350) return
+        lastWake = now
+        void pollSnapshot(true)
       }
-      window.addEventListener('online', onWake)
+      const events = ['online', 'pageshow', 'obsSourceVisibleChanged', 'obsSourceActiveChanged']
+      for (const name of events) window.addEventListener(name, onWake)
       document.addEventListener('visibilitychange', onWake)
       abort.signal.addEventListener('abort', () => {
-        window.removeEventListener('online', onWake)
+        for (const name of events) window.removeEventListener(name, onWake)
         document.removeEventListener('visibilitychange', onWake)
       })
       void pollSnapshot()

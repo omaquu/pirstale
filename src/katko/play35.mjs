@@ -735,7 +735,9 @@ function frame(now) {
   if (s.map && !b) prepareRoster41();
   if (!s.busy && !s.anim && !document.hidden) {
     const rollover=account43 && s.synced38!=null && now-s.synced38>=30000;
-    if (!s.enrolling && (!b||rollover) && !down && now >= nextSync) send('sync');
+    const pending=s.enrolling;
+    const refreshHeroes=account43 && pending && (pending.short || (pending.patrolEndsAt && Date.now() >= pending.patrolEndsAt));
+    if ((!pending||refreshHeroes) && (!b||rollover) && !down && now >= nextSync) send('sync');
     else if (b && !b.result && !s.m && !s.model && now >= nextAuto && (s.auto || (!b.command && active(b)?.side)))
       send('auto');
   }

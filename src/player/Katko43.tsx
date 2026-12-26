@@ -5,6 +5,8 @@ import { KatkoPackOpening, type KatkoPackKind } from '../viewer/PackKatko43'
 import { takeKatko43 } from './sendKatko43'
 import { playerSession } from './account'
 
+const build = document.querySelector<HTMLMetaElement>('meta[name="pirstale-build"]')?.content
+const revision = build ? `?v=${encodeURIComponent(build)}` : ''
 const commands = new Set(['sync', 'turn', 'assign', 'enlist'])
 const tabs = new Set(['battle', 'inventory', 'shop', 'market', 'workshop'])
 type Reveal = { kind: KatkoPackKind; picks: number[] }
@@ -87,7 +89,7 @@ export default function Katko43() {
       </section>
     </div>)
   return (<>
-    <iframe ref={frame} title="Kätkö 0.43" src={`${import.meta.env.BASE_URL}katko43/index.html`}
+    <iframe ref={frame} title="Kätkö 0.43" src={`${import.meta.env.BASE_URL}katko43/index.html${revision}`}
       className="katko43-frame" />
     {reveal && <KatkoPackOpening {...reveal} muted={false} onClose={()=>{setReveal(null);frame.current?.focus()}} />}
   </>)

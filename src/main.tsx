@@ -58,8 +58,14 @@ import { InitiativeDice } from './player/InitiativeDice'
 import { equipmentPack } from './player/trading.mjs'
 import './styles.css'
 
+const obsBuild = new URLSearchParams(location.search).get('obs') === '1'
+  ? document.querySelector<HTMLMetaElement>('meta[name="pirstale-build"]')?.content : undefined
+function refreshObsDocument() {
+  window.dispatchEvent(new Event('pirstale:refresh-obs'))
+}
 window.addEventListener('vite:preloadError', (event) => {
   event.preventDefault()
+  if (obsBuild) return refreshObsDocument()
   try {
     const last = Number(sessionStorage.getItem('pirstale.chunkReloadAt') ?? 0)
     if (Date.now() - last > 20000) {
@@ -231,6 +237,7 @@ class ViewErrorBoundary extends Component<{ children: ReactNode; fallback: React
     const msg = String(error?.message ?? '')
     const isStaleChunk = /Failed to fetch dynamically imported module|Importing a module script failed|Loading chunk|ChunkLoadError/i.test(msg)
     if (isStaleChunk) {
+      if (obsBuild) return refreshObsDocument()
       try {
         const last = Number(sessionStorage.getItem('pirstale.chunkReloadAt') ?? 0)
         if (Date.now() - last > 20000) {
@@ -4588,7 +4595,13 @@ function Overlay() {
   } : undefined
 
   const obsIdleRef = useRef(obsIdleFade)
-  obsIdleRef.current = obsIdleFade
+  obsIdleRef.current = obsIdleFade && !!table && connected
+  // Version and table requests are independent. Wait for a confirmed idle
+  // table even if the version response won the race or a raid was running.
+  const [obsUpdateDue, setObsUpdateDue] = useState(false)
+  useEffect(() => {
+    if (obsUpdateDue && connected && table && obsIdleFade) refreshObsDocument()
+  }, [obsUpdateDue, connected, !!table, obsIdleFade])
   // Unmount the 3D WebGL arena in OBS mode whenever idle (after the 450ms CSS fade-out finishes)
   // so Pirstale releases its WebGL context & GPU queue completely and never lags other OBS alerts.
   const [obsArenaMounted, setObsArenaMounted] = useState(() => !obsIdleFade)
@@ -4652,7 +4665,7 @@ function Overlay() {
 
   useEffect(() => {
     if (controls || !import.meta.env.PROD) return
-    let initialBuild: string | null = null
+    let initialBuild: string | null = obsBuild ?? null
     let pendingReload = false
     let stopped = false
     const check = async () => {
@@ -4663,7 +4676,9 @@ function Overlay() {
         if (!data?.build || stopped) return
         if (initialBuild === null) { initialBuild = data.build; return }
         if (data.build !== initialBuild) pendingReload = true
+        if (obsBuild && pendingReload && !obsIdleRef.current) setObsUpdateDue(true)
         if (pendingReload && obsIdleRef.current) {
+          if (obsBuild) return refreshObsDocument()
           // Force Chromium/OBS HTTP cache to revalidate index.html before reloading without changing the URL.
           await fetch(location.href, { cache: 'reload' }).catch(() => {})
           location.reload()

@@ -45,7 +45,7 @@ const boot=async()=>{
     const data=new Uint8Array(await response.arrayBuffer())
     let b='';for(let i=0;i<data.length;i+=24576)b+=btoa(String.fromCharCode(...data.subarray(i,i+24576)))
     ART['people41.low']=b
-    const js=document.createElement('script');js.src='./retki.js'
+    const js=document.createElement('script');js.src='./retki.js'+location.search
     js.onload=()=>label.remove();js.onerror=()=>label.textContent='Kätköä ei voitu ladata. Avaa näkymä uudelleen.'
     document.body.append(js)
   }catch{label.textContent='Joukkojen lataus katkesi. Avaa Kätkö uudelleen.'}

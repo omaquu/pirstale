@@ -12,7 +12,7 @@ export function prepareEnlist43(s,owner,season,vault,patrolEndsAt,started){
   if(storage)try{sessionStorage.removeItem(storage)}catch{}
   return;
  }
- const m=s.enrolling={role:'guard',page:0,patrolEndsAt,storage};
+ const m=s.enrolling={role:'guard',page:0,patrolEndsAt,storage,short:leaders.filter(h=>h?.instance).length<2};
  let saved;
  if(storage)try{saved=JSON.parse(sessionStorage.getItem(storage))}catch{}
  const find=id=>id?leaders.findIndex(h=>h?.instance===id):-1;
@@ -36,7 +36,7 @@ export function enlist43(s,u){
  const scene=image('town40vale');
  if(scene){const z=Math.max(W/scene.width,H/scene.height);c.drawImage(scene,(W-scene.width*z)/2,(H-scene.height*z)/2,scene.width*z,scene.height*z)}
  const fade=c.createLinearGradient(0,0,0,H);fade.addColorStop(0,'#100e1cfc');fade.addColorStop(.52,'#120d1b94');fade.addColorStop(1,'#0e0914ff');rect(0,0,W,H,fade);
- const max=Math.min(W-24,1120), top=low?86:narrow?147:155,base=H-(low?88:132), rowH=base-top;
+ const max=Math.min(W-24,1120), top=low?82:narrow?147:155,base=H-(low?76:narrow?102:118), rowH=base-top;
  const text=(str,y,size,color=light,serif=false)=>txt(str,mid,y,size,color,'center',max,serif);
  text('Valitse sankarikortit',low?16:36,low?21:narrow?25:36,gold,true);
  text('Valitut kortit ovat poissa bossiraideista ja muista tehtävistä.',low?37:70,narrow?12:16);
@@ -48,7 +48,7 @@ export function enlist43(s,u){
  const per=Math.max(1,Math.min(6,Math.floor(max/(narrow?110:148)))),pages=Math.max(1,Math.ceil(ids.length/per));
  if(m.focusCard!=null){m.page=Math.max(0,Math.floor(ids.indexOf(m.focusCard)/per));m.focusCard=null}
  m.page=Math.min(pages-1,m.page);
- const shown=ids.slice(m.page*per,(m.page+1)*per),cw=Math.min(255,Math.max(40,(rowH-28)*512/720),max/Math.max(1,shown.length)-10),ch=cw*720/512;
+ const shown=ids.slice(m.page*per,(m.page+1)*per),cw=Math.min(255,Math.max(20,(rowH-28)*512/720),max/Math.max(1,shown.length)-10),ch=cw*720/512;
  for(const [i,id] of shown.entries()){
   const x=mid+(i-shown.length/2)*(cw+10)+5,y=top+(rowH-ch-24)/2,job=id===m.guard?'Linna':id===m.scout?'Retki':'';
   const hot=s.mx>=x&&s.mx<=x+cw&&s.my>=y&&s.my<=y+ch+22;
@@ -64,14 +64,16 @@ export function enlist43(s,u){
  }
  const missing=Math.max(0,2-ids.length);
  if(!ids.length)text('Vapaita Usvavala-sankareita ei ole.',top+rowH/2,20,gold,true);
- const patrol=m.patrolEndsAt?`Vanha partio palaa ${new Date(m.patrolEndsAt).toLocaleString('fi-FI')}. Paina silloin Päivitä.`:'';
+ const patrol=m.patrolEndsAt?`Vanha partio palaa ${new Date(m.patrolEndsAt).toLocaleString('fi-FI')}. Tiedot päivittyvät automaattisesti.`:'';
  text(s.error||patrol||(missing?`Puuttuu ${missing} vapaata Hero-korttia. Vapauta kortti tai hanki Usvavala-pakka.`:both?'Linnan puolustaja jää kotiin. Retken johtaja liikkuu kartalla.':m.role==='guard'?'Valitse linnaa puolustava sankari.':'Valitse toinen sankari johtamaan retkeä.'),base+10,narrow?12:15,mint);
- const y=base+25,w=Math.min(286,max-96);
- if(pages>1){button(mid-w/2-44,y,39,36,'‹',()=>m.page=(m.page+pages-1)%pages);button(mid+w/2+5,y,39,36,'›',()=>m.page=(m.page+1)%pages)}
+ const y=base+25,h=low?44:narrow?56:64,w=Math.min(440,max-(pages>1?100:0));
+ if(pages>1){
+  button(mid-w/2-50,y,44,h,'‹',()=>m.page=(m.page+pages-1)%pages,false,26);
+  button(mid+w/2+6,y,44,h,'›',()=>m.page=(m.page+1)%pages,false,26);
+ }
  const key=i=>leaders[i].instance??leaders[i].id;
- button(mid-w/2,y,w,36,s.busy?'Tallennetaan…':missing?'Mirellan kauppaan':both?'Vahvista sankarit':'Valitse kaksi sankaria',()=>{
+ button(mid-w/2,y,w,h,s.busy?'Tallennetaan…':missing?'Mirellan kauppaan':both?'Vahvista sankarit':'Valitse kaksi sankaria',()=>{
+  if(s.busy||s.enrolling!==m)return;
   if(missing)s.route43('shop');else if(both)s.send('enlist43',key(m.guard),key(m.scout));
- },both||!!missing);
- if(s.account43){const actions=[['Taistelu','battle'],['Varasto','inventory'],['Korttipaja','workshop'],['Päivitä',null]],a=Math.min(139,max/4);
- actions.forEach(([label,tab],j)=>button(mid+(j-2)*a,H-(low?25:49),a-3,low?23:35,label,()=>tab?s.route43(tab):s.send('sync'),false,narrow?11:14))}
+ },both||!!missing,low||narrow?18:23);
 }

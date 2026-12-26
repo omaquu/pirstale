@@ -70,41 +70,58 @@ void main() {
   float dy = dD - dU;
   vec3 normal = normalize(vec3(-dx * 5.2 * uRelief, -dy * 5.2 * uRelief, 1.0));
 
-  // 2. Directional screen-space contact shadow & AO from taller objects (candles/props casting onto the table)
-  // Light comes warmly from upper-right & upper-left corners
-  vec2 shadowDir = normalize(vec2(-0.52, -0.85));
-  float occ = 0.0;
-  float stepPx = 5.5;
-  for (int i = 1; i <= 5; i++) {
+  // 2. Dual-candlelight raymarched directional cast shadows + contact AO onto the wooden tabletop
+  // Longer reach (12 steps, ~90px) with soft penumbra so candles, vials & crystals cast clear shadows across the table.
+  vec2 dirRight = normalize(vec2(0.58, -0.81));  // toward upper-right candle light
+  vec2 dirLeft  = normalize(vec2(-0.56, -0.83)); // toward upper-left candle light
+  float castRight = 0.0;
+  float castLeft = 0.0;
+  for (int i = 1; i <= 12; i++) {
     float fi = float(i);
-    float neighbor = sampleDepth(uv + shadowDir * px * (stepPx * fi));
-    float heightDiff = max(0.0, neighbor - d - 0.014);
-    occ += heightDiff * (1.15 - fi * 0.16);
+    float dist = fi * 7.5;
+    float falloff = 1.0 - (fi - 1.0) / 13.0;
+    float hR = sampleDepth(uv + dirRight * px * dist) - d - 0.012 * (1.0 + fi * 0.14);
+    float hL = sampleDepth(uv + dirLeft  * px * dist) - d - 0.012 * (1.0 + fi * 0.14);
+    castRight = max(castRight, clamp(hR * 4.2, 0.0, 1.0) * falloff);
+    castLeft  = max(castLeft,  clamp(hL * 4.2, 0.0, 1.0) * falloff);
   }
-  // Local contact ambient occlusion right around object bases where depth jumps sharply
-  float ringAvg = (
-    sampleDepth(uv + vec2(px.x * 7.0, 0.0)) +
-    sampleDepth(uv - vec2(px.x * 7.0, 0.0)) +
-    sampleDepth(uv + vec2(0.0, px.y * 7.0)) +
-    sampleDepth(uv - vec2(0.0, px.y * 7.0))
-  ) * 0.25;
-  float cavityAo = max(0.0, ringAvg - d - 0.008) * 1.45;
-  float shadowFactor = clamp(1.0 - (occ * 1.55 + cavityAo) * uRelief, 0.56, 1.0);
+  float castShadow = clamp(castRight * 0.62 + castLeft * 0.44, 0.0, 0.88);
 
-  // 3. Dual warm candlelight rim + subtle cool ambient bevel
-  vec3 keyLight = normalize(vec3(0.42, -0.58, 0.72));
-  vec3 fillLight = normalize(vec3(-0.48, -0.32, 0.82));
+  // Tight contact ambient occlusion right where objects sit on the tabletop
+  float ringAvg = (
+    sampleDepth(uv + vec2(px.x * 10.0, 0.0)) +
+    sampleDepth(uv - vec2(px.x * 10.0, 0.0)) +
+    sampleDepth(uv + vec2(0.0, px.y * 10.0)) +
+    sampleDepth(uv - vec2(0.0, px.y * 10.0)) +
+    sampleDepth(uv + vec2(px.x * 6.0, -px.y * 6.0)) +
+    sampleDepth(uv + vec2(-px.x * 6.0, -px.y * 6.0))
+  ) / 6.0;
+  float cavityAo = clamp(max(0.0, ringAvg - d - 0.006) * 2.8, 0.0, 0.55);
+
+  // Only lower surfaces (tabletop) receive full cast shadows; tall objects stay crisp and lit
+  float shadowReceiver = 1.0 - smoothstep(0.68, 0.94, d) * 0.7;
+  float shadowFactor = clamp(1.0 - (castShadow * 0.62 + cavityAo * 0.55) * shadowReceiver * uRelief, 0.30, 1.0);
+
+  // 3. Dual warm candlelight rim + subtle tabletop wood reflection sheen
+  vec3 keyLight = normalize(vec3(0.46, -0.58, 0.67));
+  vec3 fillLight = normalize(vec3(-0.48, -0.34, 0.81));
   float keyDiff = max(0.0, dot(normal, keyLight));
   float fillDiff = max(0.0, dot(normal, fillLight));
-  float edgeStrength = clamp(length(vec2(dx, dy)) * 9.0, 0.0, 1.0);
-  float rimSpec = pow(max(0.0, dot(normal, normalize(vec3(0.35, -0.62, 0.7)))), 3.0) * edgeStrength;
+  float edgeStrength = clamp(length(vec2(dx, dy)) * 10.5, 0.0, 1.0);
+  float rimSpec = pow(max(0.0, dot(normal, normalize(vec3(0.38, -0.62, 0.68)))), 2.8) * edgeStrength;
 
-  // 4. Foreground elevation pop: objects closer to camera (high depth) get subtle warmth & micro-clarity;
-  // lower tabletop background sits slightly deeper so candles/props visually float off the table.
-  float elevation = smoothstep(0.32, 0.88, d);
+  // Soft warm wood-polish specular reflection on unshadowed tabletop zones near the top candles
+  float tableFlat = 1.0 - smoothstep(0.02, 0.16, length(vec2(dx, dy)));
+  float topWarmGlow = smoothstep(0.85, 0.05, uv.y) * tableFlat * shadowFactor;
+
+  // 4. Foreground elevation pop: raised props stay crisp & warm while shadows carve deeply into the wood below
+  float elevation = smoothstep(0.30, 0.88, d);
   vec3 col = base.rgb * shadowFactor;
-  col *= mix(0.93, 1.07, elevation);
-  col += vec3(1.0, 0.82, 0.48) * (keyDiff * 0.085 + rimSpec * 0.24) * (0.45 + 0.55 * elevation) * uRelief;
+  // Cool tint slightly inside cast shadows so warm candlelight contrast pops
+  col = mix(col * vec3(0.86, 0.88, 1.04), col, shadowFactor);
+  col *= mix(0.92, 1.09, elevation);
+  col += vec3(1.0, 0.82, 0.48) * (keyDiff * 0.095 + rimSpec * 0.30) * (0.42 + 0.58 * elevation) * shadowFactor * uRelief;
+  col += vec3(1.0, 0.78, 0.42) * topWarmGlow * 0.06 * uRelief;
   col += vec3(0.68, 0.74, 1.0) * fillDiff * 0.03 * uRelief;
 
   gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);

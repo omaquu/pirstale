@@ -1,5 +1,36 @@
 import {leaders} from './pirstale.mjs';
 import {image,gold,mint,light} from './ink35.mjs';
+// Save only unconfirmed physical card ids. Resolve them against the server's
+// current roster every time: neither a new player nor a new season inherits them.
+function remember(m){
+ if(!m.storage)return;
+ try{sessionStorage.setItem(m.storage,JSON.stringify({guard:leaders[m.guard]?.instance,scout:leaders[m.scout]?.instance,role:m.role}))}catch{}
+}
+export function prepareEnlist43(s,owner,season,vault,patrolEndsAt,started){
+ const storage=owner&&season?`pirstale:enlist43:${owner}:${season}`:null;
+ if(started){
+  if(storage)try{sessionStorage.removeItem(storage)}catch{}
+  return;
+ }
+ const m=s.enrolling={role:'guard',page:0,patrolEndsAt,storage};
+ let saved;
+ if(storage)try{saved=JSON.parse(sessionStorage.getItem(storage))}catch{}
+ const find=id=>id?leaders.findIndex(h=>h?.instance===id):-1;
+ const guard=find(saved?.guard),scout=find(saved?.scout);
+ if(guard>=0)m.guard=guard;
+ if(scout>=0&&scout!==guard)m.scout=scout;
+ m.role=m.guard==null?'guard':m.scout==null?'scout':saved?.role==='guard'?'guard':'scout';
+ if(vault?.heroId){
+  const id=find(vault.heroId);
+  if(id<0)s.error=`${vault.name||'Kortti'} ei ole vapaa. Tarkista raidi, jono, kaksintaistelu ja kortin kunto.`;
+  else {
+   const job=m.guard===id?'guard':m.scout===id?'scout':m.role;
+   m[job]=id;m.role=job==='guard'?'scout':'guard';m.focusCard=id;
+  }
+ }
+ m.focusCard??=m.guard??m.scout;
+ remember(m);
+}
 export function enlist43(s,u){
  const {W,H,c,txt,rect,button,hit,face}=u, mid=W/2, m=s.enrolling, narrow=W<550,low=H<480;
  const scene=image('town40vale');
@@ -13,8 +44,10 @@ export function enlist43(s,u){
  const ids=leaders.flatMap((h,i)=>h&&h.id!=='vacant'?[i]:[]);
  const name=i=>leaders[i]?.name??'Valitse kortti';
  const width=Math.min(325,max/2-3),both=m.guard!=null&&m.scout!=null;
- for(const [j,key] of ['guard','scout'].entries())button(mid+(j?3:-width-3),low?48:105,width,low?29:36,(j?'2. Retki · ':'1. Linna · ')+name(m[key]),()=>m.role=key,m.role===key,narrow?12:15);
+ for(const [j,key] of ['guard','scout'].entries())button(mid+(j?3:-width-3),low?48:105,width,low?29:36,(j?'2. Retki · ':'1. Linna · ')+name(m[key]),()=>{m.role=key;m.focusCard=m[key];remember(m)},m.role===key,narrow?12:15);
  const per=Math.max(1,Math.min(6,Math.floor(max/(narrow?110:148)))),pages=Math.max(1,Math.ceil(ids.length/per));
+ if(m.focusCard!=null){m.page=Math.max(0,Math.floor(ids.indexOf(m.focusCard)/per));m.focusCard=null}
+ m.page=Math.min(pages-1,m.page);
  const shown=ids.slice(m.page*per,(m.page+1)*per),cw=Math.min(255,Math.max(40,(rowH-28)*512/720),max/Math.max(1,shown.length)-10),ch=cw*720/512;
  for(const [i,id] of shown.entries()){
   const x=mid+(i-shown.length/2)*(cw+10)+5,y=top+(rowH-ch-24)/2,job=id===m.guard?'Linna':id===m.scout?'Retki':'';
@@ -26,7 +59,7 @@ export function enlist43(s,u){
    if(s.busy)return;
    const other=m.role==='guard'?'scout':'guard';
    if(m[other]===id)m[other]=m[m.role];
-   m[m.role]=id;m.role=other;
+   m[m.role]=id;m.role=other;s.error=null;remember(m);
   });
  }
  const missing=Math.max(0,2-ids.length);

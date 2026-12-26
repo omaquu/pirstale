@@ -2,7 +2,7 @@ import {loadUnits43} from './units43.mjs';
 import {townReady} from './town35.mjs';
 import {castlesReady} from './map35-paint.mjs';
 import {account43,route43} from './live43.mjs';
-import {enlist43} from './enlist43.mjs';
+import {enlist43,prepareEnlist43} from './enlist43.mjs';
 import {seats42} from './roster42.mjs';
 import { timeFrame41 } from './cycle41.mjs';
 import { formation40, formationHeight40, drop40 } from './formation40.mjs';
@@ -209,19 +209,16 @@ async function send(k, a, b, after) {
     const old = s.g,
       route = k === 'travel' || k === 'assault' ? trail(old, old.at, a) : null,
       requested = s.target,
-      { g, elapsed, reply, market,reset42,trade42,packOffer,patrolEndsAt,vault43 } = await transact({ k, a, b, rev: old?.rev });
+      { g, elapsed, reply, market,reset42,trade42,packOffer,patrolEndsAt,vault43,selectionOwner43,season } = await transact({ k, a, b, rev: old?.rev });
     if(!g){
+      prepareEnlist43(s,selectionOwner43,season,vault43,patrolEndsAt,false);
       s.map=false;s.auto=false;s.model=null;s.attack38=null;s.target=null;s.walk=null;
       if(cv.isConnected)cv.remove();
-      s.g=null;s.enrolling={role:'guard',page:0,patrolEndsAt};s.close();
-      if(vault43?.heroId){
-        const index=leaders.findIndex(h=>h?.instance===vault43.heroId);
-        if(index>=0)Object.assign(s.enrolling,{guard:index,role:'scout'});
-        else s.error='Varaston sankari ei ole enää vapaa.';
-      }
+      s.g=null;s.close();
       if(Number.isInteger(vault43?.unit))s.vaultUnit43=vault43.unit;
       return;
     }
+    if(!old)prepareEnlist43(s,selectionOwner43,season,null,null,true);
     s.enrolling=null;
     if(account43&&g.battle&&!old?.battle){
       s.loading43=true;
@@ -300,7 +297,7 @@ async function send(k, a, b, after) {
     if(vault43||unit!=null){
       s.vaultUnit43=null;
       if(g.battle||g.lost)tell('Päätä taistelu tai aloita valtakunta ennen kortin siirtoa.');
-      else if(vault43?.heroId)s.open('vaultHero43',vault43.heroId);
+      else if(vault43?.heroId)s.open('vaultHero43',vault43.heroId,vault43.name);
       else if(Number.isInteger(unit)&&cards[unit]&&g.bag[unit]>0)s.open('train41',unit);
       else tell('Kortti ei ole enää käytettävissä.');
     }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
+import './katko-frame.css'
 import { isBrowserLocalTable, tableUrl, workshopFetch } from '../cards/practice'
 import { KatkoPackOpening, type KatkoPackKind } from '../viewer/PackKatko43'
 import { takeKatko43 } from './sendKatko43'
@@ -62,6 +62,7 @@ export default function Katko43() {
           delete state.reply
         }
         if(body.op==='sync') state.vault43=takeKatko43(owner)
+        if(owner) state.selectionOwner43=owner
         reply({state})
         if (body.op !== 'sync') window.dispatchEvent(new Event('pirstale:inventory'))
       } catch { reply({error:'Kätkö ei vastannut. Päivitä pelitilanne.'}) }
@@ -74,8 +75,8 @@ export default function Katko43() {
     const timer = window.setTimeout(() => setRetry(n => n + 1), 20000)
     return () => clearTimeout(timer)
   }, [mode, retry])
-  if (mode !== 'active') return createPortal(
-    <div style={{position:'fixed',inset:0,zIndex:1000,display:'grid',placeItems:'center',overflow:'auto',background:'rgba(12,9,21,.82)'}}>
+  if (mode !== 'active') return (
+    <div className="katko43-status">
       <section role="status" style={{textAlign:'center',padding:24,width:'min(94vw,480px)',boxSizing:'border-box',color:'#fff2d6',border:'1px solid #b78a48',borderRadius:14,background:'#21192e'}}>
         <h2 style={{fontFamily:'Georgia,serif',color:'#ffdc95',marginTop:0}}>Kätkö 0.43</h2>
         <p>{mode === 'error' ? 'Yhteys pelipalvelimeen katkesi.' : mode === 'pending' ? 'Tarkistetaan valtakuntaa…' : isBrowserLocalTable() ? 'Kätkö vaatii yhteyden Pirstaleen pelipalvelimeen.' : 'Uusi Kätkö odottaa palvelimen päivitystä. Peli avautuu automaattisesti, kun päivitys on valmis.'}</p>
@@ -84,10 +85,10 @@ export default function Katko43() {
           <button className="v2-btn-obsidian" onClick={()=>{location.hash='battle'}}>Takaisin taisteluun</button>
         </div>
       </section>
-    </div>,document.body)
-  return createPortal(<>
+    </div>)
+  return (<>
     <iframe ref={frame} title="Kätkö 0.43" src={`${import.meta.env.BASE_URL}katko43/index.html`}
-      style={{position:'fixed',inset:0,width:'100%',height:'100%',border:0,zIndex:1000,background:'#100c19'}} />
+      className="katko43-frame" />
     {reveal && <KatkoPackOpening {...reveal} muted={false} onClose={()=>{setReveal(null);frame.current?.focus()}} />}
-  </>,document.body)
+  </>)
 }

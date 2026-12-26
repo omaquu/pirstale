@@ -1009,7 +1009,7 @@ export default function PlayerHub() {
           </header>
 
           <div className="v2-banners">
-            {(message || !state) && (
+            {tab !== 'hideout' && (message || !state) && (
               <div className="player-feedback" role="status" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
                 <span>{message || 'Haetaan pelaajaprofiilia…'}</span>
                 {(!state || message === CONNECTION_ERROR_MSG) && (
@@ -1050,7 +1050,7 @@ export default function PlayerHub() {
             </div>
           )}
 
-          {tab !== 'battle' && (
+          {tab !== 'battle' && tab !== 'hideout' && (
             <DraggablePanelV2
               id="chat"
               label="Live-chat"

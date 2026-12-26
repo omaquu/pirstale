@@ -55,10 +55,18 @@ with tempfile.TemporaryDirectory() as tmp:
             def enter():
                 f=q.locator('iframe[title="Kätkö 0.43"]');f.wait_for(timeout=20000);frame=f.element_handle().content_frame();q.wait_for_timeout(600)
                 frame.wait_for_function('()=>window.read35&&read35().areas.length&&!read35().busy',timeout=20000)
+                host=f.bounding_box()
+                for selector in ('.v2-nav-btn[aria-pressed=true]', '.v2-util-btn:has-text("Peliwiki")','button[aria-label="Asetukset"]'):
+                    button=q.locator(selector).first
+                    b=button.bounding_box(); assert b['y']+b['height']<=host['y']+1,(b,host)
+                    assert button.evaluate('(b)=>{let r=b.getBoundingClientRect();return b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}'),selector
                 return frame
+            def frame_click(x,y):
+                box=frame.frame_element().bounding_box()
+                q.mouse.click(box['x']+x,box['y']+y)
             def labels():return frame.evaluate('read35().areas.map(a=>a[0])')
             def click(name):
-                z=frame.evaluate('n=>read35().areas.find(a=>a[0]===n)||read35().areas.find(a=>a[0].startsWith(n))',name);assert z,(name,labels());q.mouse.click(*z[1:]);q.wait_for_timeout(300);frame.wait_for_function('!read35().busy');assert not frame.evaluate('read35().error'),frame.evaluate('read35().error')
+                z=frame.evaluate('n=>read35().areas.find(a=>a[0]===n)||read35().areas.find(a=>a[0].startsWith(n))',name);assert z,(name,labels());frame_click(*z[1:]);q.wait_for_timeout(300);frame.wait_for_function('!read35().busy');assert not frame.evaluate('read35().error'),frame.evaluate('read35().error')
             try:
                 q.emulate_media(reduced_motion='no-preference')
                 q.goto(base+'/play/#battle',wait_until='domcontentloaded')
@@ -109,7 +117,7 @@ with tempfile.TemporaryDirectory() as tmp:
                     if frame.evaluate('!!read35().menu'):q.keyboard.press('Escape');q.wait_for_timeout(130)
                 click('Tehtäväopas');click('Lunasta palkinto');assert frame.evaluate('read35().g.chronicle.next===1');q.keyboard.press('Escape');q.wait_for_timeout(300)
                 click('Retkikartta');frame.wait_for_function('!!read35().stats',timeout=12000);q.wait_for_timeout(1800);q.screenshot(path=str(shots/'hub43-map.jpg'));print('Castle timer, reward & map: PASS');click('Kaupunki');click('Kasarmi');click('Pakkakammio');click('Avaa Soldier');q.locator('dialog.pack-dialog[open]').wait_for(timeout=7500);q.wait_for_timeout(1800);q.screenshot(path=str(shots/'hub43-open.jpg'));print('Main pack animation: PASS')
-                q.reload(wait_until='domcontentloaded');frame=enter();assert frame.evaluate('read35().g.chronicle.next===1 && read35().g.construction[0].to===2');q.keyboard.press('Escape');q.wait_for_timeout(250);q.mouse.click(*next(a[1:] for a in frame.evaluate('read35().areas') if a[0]=='‹ Taistelu'));q.wait_for_function("location.hash==='#battle' && !document.querySelector('iframe[title]')");print('Reload & return: PASS')
+                q.reload(wait_until='domcontentloaded');frame=enter();assert frame.evaluate('read35().g.chronicle.next===1 && read35().g.construction[0].to===2');q.keyboard.press('Escape');q.wait_for_timeout(250);frame_click(*next(a[1:] for a in frame.evaluate('read35().areas') if a[0]=='‹ Taistelu'));q.wait_for_function("location.hash==='#battle' && !document.querySelector('iframe[title]')");print('Reload & return: PASS')
                 q.evaluate("location.hash='inventory'");q.get_by_text('Joukot · Bossiraidi',exact=True).first.click(timeout=12000);q.locator('.unit-roster43 section button').first.click(timeout=5000);q.screenshot(path=str(shots/'hub43-vault.jpg'));print('Unit roster: PASS')
                 chosen=q.locator('.unit-roster43 section button').first.inner_text().split(' · ')[0].strip()
                 q.locator('.unit-roster43 footer').get_by_text('Lähetä Kätköön').click();frame=enter()
@@ -117,7 +125,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 q.screenshot(path=str(shots/'vault43-book.jpg'));click('×');q.wait_for_timeout(300)
                 original=frame.evaluate('read35().seats42[0]');click('Vaihda sankareita');q.wait_for_timeout(500)
                 swapped=frame.evaluate('read35().seats42[0]');assert original['guard']==swapped['scout'] and original['scout']==swapped['guard']
-                q.mouse.click(*next(a[1:] for a in frame.evaluate('read35().areas') if a[0]=='‹ Taistelu'));q.wait_for_function("location.hash==='#battle'")
+                frame_click(*next(a[1:] for a in frame.evaluate('read35().areas') if a[0]=='‹ Taistelu'));q.wait_for_function("location.hash==='#battle'")
                 q.evaluate("location.hash='inventory'");q.get_by_text('Joukot · Bossiraidi',exact=True).first.wait_for(timeout=12000)
                 q.get_by_role('tab',name=re.compile('Hahmokortit')).first.click(timeout=5500)
                 q.locator('.v2-vault-all-face').first.click(timeout=6500)
@@ -126,7 +134,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 assert frame.evaluate('read35().seats42[0]')==swapped
                 click('Linna · ');click('Aseta puolustajaksi');assert frame.evaluate('read35().seats42[0].guard')!=swapped['guard']
                 print('Vault → exact unit, direct swap, Hero → assignment PASS')
-                q.mouse.click(*next(a[1:] for a in frame.evaluate('read35().areas') if a[0]=='‹ Taistelu'));q.wait_for_function("location.hash==='#battle'");q.evaluate("location.hash='inventory'")
+                frame_click(*next(a[1:] for a in frame.evaluate('read35().areas') if a[0]=='‹ Taistelu'));q.wait_for_function("location.hash==='#battle'");q.evaluate("location.hash='inventory'")
                 q.get_by_text('Joukot · Bossiraidi',exact=True).first.click(timeout=12000);q.locator('.unit-roster43 section button').first.click(timeout=5000)
                 launch=Request(api+'/api/workshop/table?admin=1',json.dumps({'action':'open_raid','bossId':'kalma'}).encode(),{'X-Pirstale-Admin':admin,'Content-Type':'application/json'})
                 assert urlopen(launch).status==200

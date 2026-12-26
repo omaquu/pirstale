@@ -1,6 +1,6 @@
 import { playerSession } from './account'
 
-type Destination = {heroId:string} | {unit:number}
+type Destination = {heroId:string; name:string} | {unit:number}
 let pending: {owner:string; card:Destination} | undefined
 // Navigation only. The authoritative campaign must still accept the assignment or training.
 export function sendKatko43(card:Destination) {

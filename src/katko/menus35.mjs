@@ -360,10 +360,10 @@ export function menu(s, u) {
     }
     case 'vaultHero43': {
       const id=leaders.findIndex(h=>h?.instance===i);
-      title=id<0?'Kortti ei ole vapaa':leaders[id].name+' · Valitse tehtävä';
-      sub='Vahvista vaihto seuraavalla sivulla. Sankari ei voi osallistua samalla raidiin.';
+      title=id<0?`${p||'Kortti'} ei ole vapaa`:leaders[id].name+' · Valitse tehtävä';
+      sub=id<0?'Tarkista bossiraidi, jono, kaksintaistelu, partio ja kortin kunto.':'Valitse paikka ja vahvista vaihto. Valittu sankari ei voi osallistua raidiin.';
       if(id>=0)for(const castle of s.seats42)for(const job of ['guard','scout']){
-        row((job==='guard'?'Linna':'Retki')+' · '+castle.name,job==='guard'?'Puolusta linnaa':'Johda retkijoukkoa',()=>{
+        row((job==='guard'?'Linna':'Retki')+' · '+castle.name,`Nyt: ${leaders[castle[job]]?.name||'vapaa'} → ${leaders[id].name}`,()=>{
           s.open('candidate43',job,castle.id);s.m.identity=i;
         });
       }

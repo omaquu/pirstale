@@ -1524,6 +1524,12 @@ export default function VaultV2({
           {inspectCard.kind === 'hero' ? (() => {
             const { row, count, active } = inspectCard
             const card = assembleCard(row.draft, row.condition)
+            const reserved = row.condition.repairingRounds > 0 ? 'Kortti on korjattavana.'
+              : row.condition.fallen || (!card.condition.infinite && card.condition.uses <= 0) ? 'Korjaa kortti ensin Taistelussa.'
+              : table?.pendingUpgrade?.targetId === row.hero.id ? 'Viimeistele päivitys Korttipajassa.'
+              : table?.hideout?.patrol?.heroIds?.includes(row.hero.id) ? 'Odota partion paluuta.'
+              : table?.round && table.round.phase !== 'REWARD' && table.round.slots.some(s => s.id === table.ownSlotId && s.draft.hero?.id === row.hero.id)
+                ? 'Sankari on varattu bossiraidiin.' : ''
             const equippedItems = [
               row.draft.weapon ? allConsumables.find((x) => x.id === row.draft.weapon) : null,
               ...slots.map((s) => row.draft.parts?.[s] ? allConsumables.find((x) => x.id === row.draft.parts?.[s]) : null),
@@ -1562,8 +1568,10 @@ export default function VaultV2({
                         type="button"
                         hidden={!katko.account || !fixedHero(row.hero.name)}
                         className="v2-btn-gold"
-                        onClick={()=>{setInspectCard(null);sendKatko43({heroId:row.hero.id})}}
+                        disabled={!!reserved}
+                        onClick={()=>{setInspectCard(null);sendKatko43({heroId:row.hero.id,name:row.hero.name})}}
                       >Lähetä Kätköön</button>
+                      {katko.account && fixedHero(row.hero.name) && <small role="status">{reserved || 'Valitse Kätkössä Linna tai Retki ja vahvista tehtävä.'}</small>}
                       <button type="button"
                         className={heroInWorkshop(row.hero.id) ? 'v2-btn-gold' : 'v2-btn-obsidian'}
                         onClick={() => toggleHeroWorkshop(row)}

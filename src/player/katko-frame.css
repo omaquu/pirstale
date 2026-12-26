@@ -1,0 +1,56 @@
+/* Keep the host navigation separate from the canvas coordinate system. */
+.katko43-frame { display:block; width:100%; height:100%; border:0; background:#100c19; }
+.katko43-status { height:100%; display:grid; overflow:auto; place-items:center; background:#100c19; }
+.player-hub:not([data-ui="v2"]) :is(.katko43-frame,.katko43-status) {height:80dvh;}
+.player-hub[data-ui="v2"][data-v2-tab="hideout"] {
+  position:fixed; inset:46px 0 0; height:auto; min-height:0; overflow:hidden;
+  display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr);
+}
+[data-v2-tab="hideout"] .v2-fullstage.is-3d-bleed {
+  grid-row:2; min-width:0; min-height:0; padding:0;
+}
+[data-v2-tab="hideout"] .lobby-room[data-hideout="1"] { height:100%; min-height:0; }
+[data-v2-tab="hideout"] .v2-top-chrome {
+  grid-row:1; position:relative; inset:auto; flex-direction:row; align-items:center;
+  gap:10px; padding:5px 12px; min-width:0; background:linear-gradient(180deg,#100b1aea,#191224ee);
+  border-bottom:1px solid #e8b85c55;
+}
+[data-v2-tab="hideout"] .v2-top-left-col { flex-direction:row; align-items:center; min-width:0; }
+[data-v2-tab="hideout"] .v2-brand-logo img {height:clamp(50px,3.8vw,82px);}
+/* Dock both groups here without overwriting the user's saved battle layout. */
+[data-v2-tab="hideout"]:not([data-layout-edit]) .v2-top-chrome .v2-draggable {
+  transform:none !important; height:auto !important; width:auto !important;
+  min-width:0 !important; max-width:100% !important; touch-action:pan-x;
+}
+[data-v2-tab="hideout"]:not([data-layout-edit]) .v2-nav-panel .v2-nav-dock {
+  width:max-content; max-width:100%; flex-direction:row; flex-wrap:nowrap; align-items:stretch;
+  overflow-x:auto; overflow-y:hidden; padding:4px; box-sizing:border-box; scrollbar-width:thin;
+}
+[data-v2-tab="hideout"]:not([data-layout-edit]) .v2-nav-panel .v2-nav-btn {
+  flex-direction:column; justify-content:center; width:auto; min-width:0;
+  font-size:clamp(12px,.82vw,18px); padding:5px clamp(6px,.55vw,14px); gap:3px;
+}
+[data-v2-tab="hideout"] .v2-top-right {box-sizing:border-box;flex-shrink:0; padding:5px 7px;}
+[data-v2-tab="hideout"] .v2-top-right-row {justify-content:safe flex-end; gap:5px;}
+.player-hub[data-v2-tab="hideout"] .v2-top-right .account-menu {flex-wrap:nowrap;}
+[data-v2-tab="hideout"] .v2-top-right-row > * {flex:none;}
+[data-v2-tab="hideout"] .v2-top-right-row, [data-v2-tab="hideout"] .v2-nav-dock {scrollbar-width:thin;touch-action:pan-x;}
+[data-v2-tab="hideout"] .v2-top-right-row {overflow-x:auto;}
+[data-v2-tab="hideout"] .v2-top-chrome button:focus-visible {outline:2px solid #ffe595;outline-offset:-3px;}
+@media (max-width:1510px) {
+  [data-v2-tab="hideout"] .v2-brand-logo { display:none; }
+  .player-hub[data-v2-tab="hideout"] .v2-top-right :is(.v2-util-btn,.v2-util-gear,.account-menu button,.v2-gold-pill) {padding:5px 7px; font-size:13px;}
+}
+@media (max-width:1150px) {
+  [data-v2-tab="hideout"] .v2-top-chrome {flex-direction:column; align-items:stretch; gap:3px; padding:3px 4px;}
+  [data-v2-tab="hideout"] .v2-top-left-col {justify-content:center;}
+  [data-v2-tab="hideout"] .v2-top-right {align-self:center; padding:2px 4px;}
+  [data-v2-tab="hideout"] .v2-top-right-row {justify-content:safe center;}
+  [data-v2-tab="hideout"]:not([data-layout-edit]) .v2-nav-panel .v2-nav-btn {flex-direction:row; padding:3px 6px; min-height:32px;}
+  [data-v2-tab="hideout"] .v2-nav-btn .v2-nav-ico {font-size:16px;}
+  [data-v2-tab="hideout"]:not([data-layout-edit]) .v2-nav-panel .v2-nav-dock {padding:1px; gap:1px;}
+}
+@media (max-width:700px) {
+  [data-v2-tab="hideout"] .v2-nav-btn .v2-nav-ico {display:none;}
+  [data-v2-tab="hideout"] .v2-top-right-row {gap:3px;}
+}

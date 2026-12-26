@@ -4,7 +4,7 @@ type Props = {
   imageSrc: string
   depthSrc: string
   className?: string
-  /** Parallax displacement intensity in UV units (default 0.018). */
+  /** Relief depth intensity (default 1.0). */
   strength?: number
 }
 
@@ -18,14 +18,23 @@ void main() {
 }
 `
 
+/**
+ * Static single-pass PBR Depth Relief & Contact Shadow Shader:
+ * - Zero mouse movement, zero animation loop (renders ONCE on load/resize -> 0% GPU/CPU usage!).
+ * - Uses the AI PBR depth map to:
+ *   1. Cast realistic directional contact shadows from tall props (candles, bottles, crystals, desk edges)
+ *      onto the wooden tabletop below them so foreground objects visually lift OFF the table.
+ *   2. Compute 3D surface normals from the depth gradient to add warm golden candlelight rim highlights
+ *      and subtle cool shadow bevels on raised edges.
+ *   3. Add gentle foreground/background depth separation (warm crisp lift on raised objects, deeper moody tabletop).
+ */
 const FRAG_SRC = `
 precision mediump float;
 uniform sampler2D uColor;
 uniform sampler2D uDepth;
-uniform vec2 uOffset;
 uniform vec2 uResolution;
 uniform vec2 uImageSize;
-uniform float uTime;
+uniform float uRelief;
 varying vec2 vUv;
 
 vec2 coverUv(vec2 uv, vec2 canvasSize, vec2 imgSize) {
@@ -37,34 +46,68 @@ vec2 coverUv(vec2 uv, vec2 canvasSize, vec2 imgSize) {
   } else {
     scale.x = canvasAspect / imgAspect;
   }
-  // Slight 3% zoom margin so parallax displacement never exposes texture edges
-  return (uv - 0.5) * scale * 0.96 + 0.5;
+  return (uv - 0.5) * scale + 0.5;
+}
+
+float sampleDepth(vec2 uv) {
+  return texture2D(uDepth, clamp(uv, 0.002, 0.998)).r;
 }
 
 void main() {
-  vec2 baseUv = coverUv(vUv, uResolution, uImageSize);
+  vec2 uv = coverUv(vUv, uResolution, uImageSize);
+  vec4 base = texture2D(uColor, uv);
+  float d = sampleDepth(uv);
 
-  // Two-step parallax occlusion sampling using the AI PBR depth map
-  float d0 = texture2D(uDepth, baseUv).r;
-  vec2 uv1 = clamp(baseUv + uOffset * (d0 - 0.45), 0.002, 0.998);
-  float d1 = texture2D(uDepth, uv1).r;
-  float depth = mix(d0, d1, 0.55);
-  vec2 finalUv = clamp(baseUv + uOffset * (depth - 0.45), 0.002, 0.998);
+  vec2 px = vec2(1.0 / max(uImageSize.x, 1.0), 1.0 / max(uImageSize.y, 1.0));
 
-  vec4 color = texture2D(uColor, finalUv);
+  // 1. Multi-radius Sobel-like depth gradient for crisp 3D surface normal
+  vec2 gStep = px * 2.4;
+  float dL = sampleDepth(uv - vec2(gStep.x, 0.0));
+  float dR = sampleDepth(uv + vec2(gStep.x, 0.0));
+  float dU = sampleDepth(uv - vec2(0.0, gStep.y));
+  float dD = sampleDepth(uv + vec2(0.0, gStep.y));
+  float dx = dR - dL;
+  float dy = dD - dU;
+  vec3 normal = normalize(vec3(-dx * 5.2 * uRelief, -dy * 5.2 * uRelief, 1.0));
 
-  // Subtle candlelight relief micro-shading derived from local depth slope
-  vec2 px = vec2(1.8 / max(uImageSize.x, 1.0), 1.8 / max(uImageSize.y, 1.0));
-  float dx = texture2D(uDepth, clamp(finalUv + vec2(px.x, 0.0), 0.0, 1.0)).r
-           - texture2D(uDepth, clamp(finalUv - vec2(px.x, 0.0), 0.0, 1.0)).r;
-  float dy = texture2D(uDepth, clamp(finalUv + vec2(0.0, px.y), 0.0, 1.0)).r
-           - texture2D(uDepth, clamp(finalUv - vec2(0.0, px.y), 0.0, 1.0)).r;
-  vec3 normal = normalize(vec3(-dx * 2.2, -dy * 2.2, 1.0));
-  vec3 lightDir = normalize(vec3(-uOffset.x * 16.0, -0.35 - uOffset.y * 12.0, 1.0));
-  float rim = max(0.0, dot(normal, lightDir)) * 0.11;
+  // 2. Directional screen-space contact shadow & AO from taller objects (candles/props casting onto the table)
+  // Light comes warmly from upper-right & upper-left corners
+  vec2 shadowDir = normalize(vec2(-0.52, -0.85));
+  float occ = 0.0;
+  float stepPx = 5.5;
+  for (int i = 1; i <= 5; i++) {
+    float fi = float(i);
+    float neighbor = sampleDepth(uv + shadowDir * px * (stepPx * fi));
+    float heightDiff = max(0.0, neighbor - d - 0.014);
+    occ += heightDiff * (1.15 - fi * 0.16);
+  }
+  // Local contact ambient occlusion right around object bases where depth jumps sharply
+  float ringAvg = (
+    sampleDepth(uv + vec2(px.x * 7.0, 0.0)) +
+    sampleDepth(uv - vec2(px.x * 7.0, 0.0)) +
+    sampleDepth(uv + vec2(0.0, px.y * 7.0)) +
+    sampleDepth(uv - vec2(0.0, px.y * 7.0))
+  ) * 0.25;
+  float cavityAo = max(0.0, ringAvg - d - 0.008) * 1.45;
+  float shadowFactor = clamp(1.0 - (occ * 1.55 + cavityAo) * uRelief, 0.56, 1.0);
 
-  color.rgb += vec3(1.0, 0.84, 0.56) * rim;
-  gl_FragColor = vec4(color.rgb, 1.0);
+  // 3. Dual warm candlelight rim + subtle cool ambient bevel
+  vec3 keyLight = normalize(vec3(0.42, -0.58, 0.72));
+  vec3 fillLight = normalize(vec3(-0.48, -0.32, 0.82));
+  float keyDiff = max(0.0, dot(normal, keyLight));
+  float fillDiff = max(0.0, dot(normal, fillLight));
+  float edgeStrength = clamp(length(vec2(dx, dy)) * 9.0, 0.0, 1.0);
+  float rimSpec = pow(max(0.0, dot(normal, normalize(vec3(0.35, -0.62, 0.7)))), 3.0) * edgeStrength;
+
+  // 4. Foreground elevation pop: objects closer to camera (high depth) get subtle warmth & micro-clarity;
+  // lower tabletop background sits slightly deeper so candles/props visually float off the table.
+  float elevation = smoothstep(0.32, 0.88, d);
+  vec3 col = base.rgb * shadowFactor;
+  col *= mix(0.93, 1.07, elevation);
+  col += vec3(1.0, 0.82, 0.48) * (keyDiff * 0.085 + rimSpec * 0.24) * (0.45 + 0.55 * elevation) * uRelief;
+  col += vec3(0.68, 0.74, 1.0) * fillDiff * 0.03 * uRelief;
+
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
 }
 `
 
@@ -79,7 +122,7 @@ function loadImg(src: string): Promise<HTMLImageElement> {
   })
 }
 
-export function DepthParallaxBackdrop({ imageSrc, depthSrc, className = '', strength = 0.017 }: Props) {
+export function DepthParallaxBackdrop({ imageSrc, depthSrc, className = '', strength = 1.0 }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [glReady, setGlReady] = useState(false)
 
@@ -87,14 +130,11 @@ export function DepthParallaxBackdrop({ imageSrc, depthSrc, className = '', stre
     setGlReady(false)
     const canvas = canvasRef.current
     if (!canvas) return
-    const reducedMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
-    if (reducedMotion) return
 
-    const gl = canvas.getContext('webgl', { alpha: false, antialias: false, depth: false, preserveDrawingBuffer: false })
+    const gl = canvas.getContext('webgl', { alpha: false, antialias: false, depth: false, preserveDrawingBuffer: true })
     if (!gl) return
 
     let disposed = false
-    let rafId = 0
 
     const compile = (type: number, source: string) => {
       const sh = gl.createShader(type)
@@ -131,10 +171,9 @@ export function DepthParallaxBackdrop({ imageSrc, depthSrc, className = '', stre
 
     const uColor = gl.getUniformLocation(prog, 'uColor')
     const uDepth = gl.getUniformLocation(prog, 'uDepth')
-    const uOffset = gl.getUniformLocation(prog, 'uOffset')
     const uResolution = gl.getUniformLocation(prog, 'uResolution')
     const uImageSize = gl.getUniformLocation(prog, 'uImageSize')
-    const uTime = gl.getUniformLocation(prog, 'uTime')
+    const uRelief = gl.getUniformLocation(prog, 'uRelief')
 
     const makeTex = (unit: number, img: HTMLImageElement) => {
       const tex = gl.createTexture()
@@ -152,47 +191,11 @@ export function DepthParallaxBackdrop({ imageSrc, depthSrc, className = '', stre
     let depthTex: WebGLTexture | null = null
     let imgW = 1920
     let imgH = 1080
-    let targetX = 0
-    let targetY = 0
-    let curX = 0
-    let curY = 0
     let texturesLoaded = false
+    const reliefScale = strength < 0.2 ? 1.0 : strength
 
-    const drawFrame = () => {
+    const renderOnce = () => {
       if (disposed || !texturesLoaded) return
-      gl.uniform2f(uOffset, curX * strength, curY * strength)
-      gl.uniform2f(uResolution, canvas.width, canvas.height)
-      gl.uniform2f(uImageSize, imgW, imgH)
-      gl.uniform1f(uTime, 0)
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
-    }
-
-    const tick = () => {
-      rafId = 0
-      if (disposed || !texturesLoaded) return
-      if (document.hidden || document.querySelector('dialog[open]')) return
-      const dx = targetX - curX
-      const dy = targetY - curY
-      if (Math.abs(dx) < 0.001 && Math.abs(dy) < 0.001) {
-        curX = targetX
-        curY = targetY
-        drawFrame()
-        return
-      }
-      curX += dx * 0.12
-      curY += dy * 0.12
-      drawFrame()
-      rafId = requestAnimationFrame(tick)
-    }
-
-    const scheduleRender = () => {
-      if (disposed || !texturesLoaded || rafId !== 0) return
-      if (document.hidden || document.querySelector('dialog[open]')) return
-      rafId = requestAnimationFrame(tick)
-    }
-
-    const resize = () => {
-      // Cap at 1x native CSS pixel resolution so the fullscreen depth shader stays silky-smooth with zero lag
       const w = Math.max(1, Math.floor(window.innerWidth))
       const h = Math.max(1, Math.floor(window.innerHeight))
       if (canvas.width !== w || canvas.height !== h) {
@@ -200,26 +203,18 @@ export function DepthParallaxBackdrop({ imageSrc, depthSrc, className = '', stre
         canvas.height = h
       }
       gl.viewport(0, 0, canvas.width, canvas.height)
-      drawFrame()
+      gl.uniform2f(uResolution, canvas.width, canvas.height)
+      gl.uniform2f(uImageSize, imgW, imgH)
+      gl.uniform1f(uRelief, reliefScale)
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
     }
 
-    const onPointerMove = (e: PointerEvent) => {
-      const nx = (e.clientX / Math.max(1, window.innerWidth)) * 2 - 1
-      const ny = (e.clientY / Math.max(1, window.innerHeight)) * 2 - 1
-      targetX = Math.max(-1, Math.min(1, nx))
-      targetY = Math.max(-1, Math.min(1, ny))
-      scheduleRender()
+    let resizeTimer = 0
+    const onResize = () => {
+      window.clearTimeout(resizeTimer)
+      resizeTimer = window.setTimeout(renderOnce, 120)
     }
-
-    const onPointerLeave = () => {
-      targetX = 0
-      targetY = 0
-      scheduleRender()
-    }
-
-    window.addEventListener('resize', resize)
-    window.addEventListener('pointermove', onPointerMove, { passive: true })
-    window.addEventListener('blur', onPointerLeave)
+    window.addEventListener('resize', onResize)
 
     Promise.all([loadImg(imageSrc), loadImg(depthSrc)])
       .then(([colImg, depImg]) => {
@@ -231,7 +226,7 @@ export function DepthParallaxBackdrop({ imageSrc, depthSrc, className = '', stre
         gl.uniform1i(uColor, 0)
         gl.uniform1i(uDepth, 1)
         texturesLoaded = true
-        resize()
+        renderOnce()
         setGlReady(true)
       })
       .catch(() => {
@@ -240,10 +235,8 @@ export function DepthParallaxBackdrop({ imageSrc, depthSrc, className = '', stre
 
     return () => {
       disposed = true
-      if (rafId) cancelAnimationFrame(rafId)
-      window.removeEventListener('resize', resize)
-      window.removeEventListener('pointermove', onPointerMove)
-      window.removeEventListener('blur', onPointerLeave)
+      window.clearTimeout(resizeTimer)
+      window.removeEventListener('resize', onResize)
       if (colorTex) gl.deleteTexture(colorTex)
       if (depthTex) gl.deleteTexture(depthTex)
       if (buf) gl.deleteBuffer(buf)
